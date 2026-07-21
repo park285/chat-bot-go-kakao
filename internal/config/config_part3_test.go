@@ -20,6 +20,8 @@ func applyValidCLIProxyRuntimeConfig(cfg *Config) {
 	cfg.LawKeywordExtractionTimeout = 45 * time.Second
 	cfg.ImageVisionTimeout = 90 * time.Second
 	cfg.ImageVisionMinBudget = 30 * time.Second
+	cfg.ImageGroundingTimeout = DefaultImageGroundingTimeout
+	cfg.ImageGroundingHeaderTimeout = DefaultImageGroundingHeaderTimeout
 	cfg.CLIProxyDialTimeout = 3 * time.Second
 	cfg.CLIProxyResponseHeaderTimeout = 5 * time.Second
 	cfg.CLIProxyIdleConnTimeout = 90 * time.Second

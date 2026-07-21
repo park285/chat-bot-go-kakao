@@ -34,7 +34,7 @@ func TestImageGroundingFailsClosedWithoutWebSearch(t *testing.T) {
 		Timeout: time.Second, BreakerEnabled: false,
 	})
 	creator := &cliproxyImageCreatorAdapter{
-		client: client, model: appTestImageModel, size: appTestImageSize,
+		client: client, groundingClient: client, model: appTestImageModel, size: appTestImageSize,
 		quality: appTestImageQuality, moderation: appTestImageModeration,
 		grounding: config.DefaultImageGenerationGrounding, logger: slog.New(slog.DiscardHandler),
 	}
@@ -67,7 +67,7 @@ func TestImageGroundingFailsClosedWhenAllWebSearchCallsFail(t *testing.T) {
 		Timeout: time.Second, BreakerEnabled: false,
 	})
 	creator := &cliproxyImageCreatorAdapter{
-		client: client, model: appTestImageModel, size: appTestImageSize,
+		client: client, groundingClient: client, model: appTestImageModel, size: appTestImageSize,
 		quality: appTestImageQuality, moderation: appTestImageModeration,
 		grounding: config.DefaultImageGenerationGrounding, logger: slog.New(slog.DiscardHandler),
 	}
@@ -85,7 +85,7 @@ func TestImageGroundingFailsClosedWhenAllWebSearchCallsFail(t *testing.T) {
 func TestImageGroundingRejectsNonForceMode(t *testing.T) {
 	t.Parallel()
 
-	creator := &cliproxyImageCreatorAdapter{client: &cliproxy.Client{}, grounding: "off"}
+	creator := &cliproxyImageCreatorAdapter{client: &cliproxy.Client{}, groundingClient: &cliproxy.Client{}, grounding: "off"}
 	_, err := creator.groundImagePrompt(t.Context(), "draw subject")
 
 	if err == nil || !strings.Contains(err.Error(), "want force") {
@@ -139,7 +139,7 @@ func TestImageGroundingMapsCanceledContext(t *testing.T) {
 	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
-	creator := &cliproxyImageCreatorAdapter{client: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding}
+	creator := &cliproxyImageCreatorAdapter{client: client, groundingClient: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -163,7 +163,7 @@ func TestImageGroundingAllowsMultipleSearchCalls(t *testing.T) {
 		Timeout: time.Second, BreakerEnabled: false,
 	})
 	creator := &cliproxyImageCreatorAdapter{
-		client: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding,
+		client: client, groundingClient: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding,
 		logger: slog.New(slog.DiscardHandler),
 	}
 
@@ -174,6 +174,87 @@ func TestImageGroundingAllowsMultipleSearchCalls(t *testing.T) {
 
 	if !strings.Contains(prompt, "violet face") {
 		t.Fatalf("groundImagePrompt() = %q, want grounded fact", prompt)
+	}
+}
+
+func TestImageGroundingRetriesTransientProviderFailure(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+
+			_, _ = io.WriteString(w, `{"error":{"message":"transient-private-provider-message","type":"server_error"}}`)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+
+		_, _ = io.WriteString(w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"subject"}},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{\"visual_facts\":[\"grounded violet face\"],\"uncertainties\":[]}","annotations":[]}]}]}`)
+	}))
+	defer server.Close()
+
+	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
+		Timeout: 2 * time.Second, BreakerEnabled: false,
+	})
+	creator := &cliproxyImageCreatorAdapter{
+		client: client, groundingClient: client, model: appTestImageModel,
+		grounding: config.DefaultImageGenerationGrounding, logger: slog.New(slog.DiscardHandler),
+	}
+
+	prompt, err := creator.groundImagePrompt(t.Context(), "draw subject")
+	if err != nil {
+		t.Fatalf("groundImagePrompt() error = %v", err)
+	}
+
+	if calls.Load() != 2 {
+		t.Fatalf("HTTP calls = %d, want one transient failure and one successful retry", calls.Load())
+	}
+
+	if !strings.Contains(prompt, "grounded violet face") {
+		t.Fatalf("groundImagePrompt() = %q, want retried grounding facts", prompt)
+	}
+}
+
+func TestImageGroundingBoundsTransientProviderRetries(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Retry-After", "0")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+
+		_, _ = io.WriteString(w, `{"error":{"message":"private-provider-message","type":"server_error"}}`)
+	}))
+	defer server.Close()
+
+	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
+		Timeout: 2 * time.Second, BreakerEnabled: false,
+	})
+	creator := &cliproxyImageCreatorAdapter{
+		client: client, groundingClient: client, model: appTestImageModel,
+		grounding: config.DefaultImageGenerationGrounding,
+	}
+
+	_, err := creator.groundImagePrompt(t.Context(), "draw subject")
+	if err == nil {
+		t.Fatal("groundImagePrompt() error = nil")
+	}
+
+	if calls.Load() != 3 {
+		t.Fatalf("HTTP calls = %d, want initial request plus two bounded retries", calls.Load())
+	}
+
+	if strings.Contains(err.Error(), "private-provider-message") {
+		t.Fatalf("groundImagePrompt() leaked provider body: %v", err)
 	}
 }
 
@@ -192,7 +273,7 @@ func TestImageGroundingDoesNotLeakProviderErrorBody(t *testing.T) {
 		Timeout: time.Second, BreakerEnabled: false,
 	})
 	creator := &cliproxyImageCreatorAdapter{
-		client: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding,
+		client: client, groundingClient: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding,
 	}
 
 	_, err := creator.groundImagePrompt(t.Context(), "draw subject")

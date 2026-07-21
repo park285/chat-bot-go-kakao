@@ -47,6 +47,44 @@ func TestBuildImageRuntime_AppliesConfiguredPrimaryTimeout(t *testing.T) {
 	}
 }
 
+func TestCLIProxyImageGroundingUsesDedicatedTimeout(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeJSONRequestBody(t, r)
+		if !isImageGroundingRequest(body) {
+			t.Fatalf("request is not image grounding: %#v", body)
+		}
+
+		time.Sleep(75 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+
+		_, _ = w.Write([]byte(`{"id":"resp-ground","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"visual reference"}},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{\"visual_facts\":[\"grounded violet face\"],\"uncertainties\":[]}","annotations":[]}]}]}`))
+	}))
+	defer server.Close()
+
+	cfg, primaryClient := newCLIProxyImageRuntimeTestSetup(server.URL)
+
+	cfg.CLIProxyTimeout = 20 * time.Millisecond
+	cfg.CLIProxyResponseHeaderTimeout = 20 * time.Millisecond
+	cfg.ImageGroundingTimeout = 500 * time.Millisecond
+	cfg.ImageGroundingHeaderTimeout = 500 * time.Millisecond
+
+	creator, ok := buildCLIProxyImageCreator(&botBuildInput{Cfg: cfg, Logger: slog.New(slog.DiscardHandler)}, primaryClient).(*cliproxyImageCreatorAdapter)
+	if !ok {
+		t.Fatal("buildCLIProxyImageCreator() did not return cliproxy adapter")
+	}
+
+	prompt, err := creator.groundImagePrompt(t.Context(), "draw subject")
+	if err != nil {
+		t.Fatalf("groundImagePrompt() error = %v", err)
+	}
+
+	if !strings.Contains(prompt, "grounded violet face") {
+		t.Fatalf("groundImagePrompt() = %q, want dedicated-timeout response", prompt)
+	}
+}
+
 func TestCLIProxyImageCreatorEditUsesMultipartImagesEndpoint(t *testing.T) {
 	t.Parallel()
 

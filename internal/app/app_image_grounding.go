@@ -25,7 +25,7 @@ type imageGroundingBrief struct {
 }
 
 func (a *cliproxyImageCreatorAdapter) groundImagePrompt(ctx context.Context, userPrompt string) (string, error) {
-	if a == nil || a.client == nil {
+	if a == nil || a.groundingClient == nil {
 		return "", errors.New("image grounding client is unavailable")
 	}
 
@@ -33,14 +33,13 @@ func (a *cliproxyImageCreatorAdapter) groundImagePrompt(ctx context.Context, use
 		return "", fmt.Errorf("image grounding mode is %q, want force", a.grounding)
 	}
 
-	result, err := a.client.Complete(ctx, &cliproxy.CompletionRequest{
+	result, err := a.groundingClient.Complete(ctx, &cliproxy.CompletionRequest{
 		Messages: []cliproxy.Message{
 			{Role: cliproxy.MessageRoleDeveloper, Content: imageGroundingDeveloperInstruction()},
 			{Role: cliproxy.MessageRoleUser, Content: strings.TrimSpace(userPrompt)},
 		},
 		AllowWebSearch:   true,
 		RequireWebSearch: true,
-		DisableRetries:   true,
 		Model:            a.model,
 		ResponseFormat:   imageGroundingResponseFormat(),
 	})

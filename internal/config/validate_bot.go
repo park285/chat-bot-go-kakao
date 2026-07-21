@@ -136,6 +136,16 @@ func (c *Config) validateBotImageGeneration() []string {
 	problems = appendImageGenerationQuality(problems, c.ImageGenerationQuality)
 	problems = appendImageGenerationModeration(problems, c.ImageGenerationModeration)
 	problems = appendImageGenerationGrounding(problems, c.ImageGenerationGrounding)
+	problems = appendPositiveDuration(problems, int64(c.ImageGroundingTimeout), "IMAGE_GENERATION_GROUNDING_TIMEOUT must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.ImageGroundingHeaderTimeout), "IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT must be > 0")
+
+	if c.ImageGroundingHeaderTimeout > c.ImageGroundingTimeout {
+		problems = append(problems, "IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT must be <= IMAGE_GENERATION_GROUNDING_TIMEOUT")
+	}
+
+	if c.DrawJobTimeout > 0 && c.ImageGroundingTimeout > c.DrawJobTimeout {
+		problems = append(problems, "IMAGE_GENERATION_GROUNDING_TIMEOUT must be <= draw_pool.job_timeout_ms")
+	}
 
 	return problems
 }

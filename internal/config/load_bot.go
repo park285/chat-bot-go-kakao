@@ -137,6 +137,8 @@ func applyBotImageEnvConfig(cfg *Config) {
 	cfg.ImageGenerationQuality = strings.ToLower(strings.TrimSpace(envutil.String("IMAGE_GENERATION_QUALITY", DefaultImageGenerationQuality)))
 	cfg.ImageGenerationModeration = envutil.String("IMAGE_GENERATION_MODERATION", DefaultImageGenerationModeration)
 	cfg.ImageGenerationGrounding = strings.ToLower(strings.TrimSpace(envutil.String("IMAGE_GENERATION_GROUNDING", DefaultImageGenerationGrounding)))
+	cfg.ImageGroundingTimeout = envutil.Duration("IMAGE_GENERATION_GROUNDING_TIMEOUT", DefaultImageGroundingTimeout)
+	cfg.ImageGroundingHeaderTimeout = envutil.Duration("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", DefaultImageGroundingHeaderTimeout)
 	cfg.ImageQuotaDaily = envutil.Int("IMAGE_QUOTA_DAILY", 0)
 	cfg.ImageQuotaFailOpen = envutil.Bool("IMAGE_QUOTA_FAIL_OPEN", false)
 	cfg.ImageQuotaDisabled = envutil.Bool("IMAGE_QUOTA_DISABLED", false)

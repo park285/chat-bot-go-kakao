@@ -89,7 +89,7 @@ func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (Completi
 		return output, nil
 	}
 
-	if hasCompletionInputImages(req) || (req != nil && req.DisableRetries) {
+	if hasCompletionInputImages(req) || (req != nil && (req.DisableRetries || req.RequireWebSearch)) {
 		output, err := c.completeOpenAIResponsesDirect(ctx, req)
 		if err != nil {
 			return output, fmt.Errorf("complete responses directly: %w", err)

@@ -70,13 +70,15 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 			CLIProxyBreakerEnabled:        false,
 		},
 		ImageConfig: config.ImageConfig{
-			ImageGenerationEnabled:    true,
-			ImageGenerationModel:      appTestImageModel,
-			ImageEditModel:            "gpt-image-2",
-			ImageGenerationSize:       appTestImageSize,
-			ImageGenerationQuality:    appTestImageQuality,
-			ImageGenerationModeration: appTestImageModeration,
-			ImageGenerationGrounding:  config.DefaultImageGenerationGrounding,
+			ImageGenerationEnabled:      true,
+			ImageGenerationModel:        appTestImageModel,
+			ImageEditModel:              "gpt-image-2",
+			ImageGenerationSize:         appTestImageSize,
+			ImageGenerationQuality:      appTestImageQuality,
+			ImageGenerationModeration:   appTestImageModeration,
+			ImageGenerationGrounding:    config.DefaultImageGenerationGrounding,
+			ImageGroundingTimeout:       time.Second,
+			ImageGroundingHeaderTimeout: time.Second,
 		},
 	}
 
@@ -85,12 +87,13 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 
 func newTestCLIProxyImageCreator(client *cliproxy.Client) *cliproxyImageCreatorAdapter {
 	return &cliproxyImageCreatorAdapter{
-		client:     client,
-		model:      appTestImageModel,
-		editModel:  "gpt-image-2",
-		size:       appTestImageSize,
-		quality:    appTestImageQuality,
-		moderation: appTestImageModeration,
-		grounding:  config.DefaultImageGenerationGrounding,
+		client:          client,
+		groundingClient: client,
+		model:           appTestImageModel,
+		editModel:       "gpt-image-2",
+		size:            appTestImageSize,
+		quality:         appTestImageQuality,
+		moderation:      appTestImageModeration,
+		grounding:       config.DefaultImageGenerationGrounding,
 	}
 }

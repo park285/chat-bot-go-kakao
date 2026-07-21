@@ -214,6 +214,22 @@ func buildFallbackCLIProxyClient(in *botBuildInput) *cliproxy.Client {
 	)
 }
 
+func buildCLIProxyImageGroundingClient(in *botBuildInput) *cliproxy.Client {
+	options := cliProxyClientOptions(in, in.Cfg.CLIProxyProvider)
+
+	options.Timeout = in.Cfg.ImageGroundingTimeout
+	options.ResponseHeaderTimeout = in.Cfg.ImageGroundingHeaderTimeout
+
+	return cliproxy.NewClient(
+		in.Cfg.CLIProxyBaseURL,
+		in.Cfg.CLIProxyAPIKey,
+		in.Cfg.ImageGenerationModel,
+		in.Cfg.CLIProxyReasoningEffort,
+		in.Cfg.CLIProxyTemperature,
+		options,
+	)
+}
+
 func cliProxyClientOptions(in *botBuildInput, provider string) *cliproxy.ClientOptions {
 	return &cliproxy.ClientOptions{
 		Logger:                in.Logger,

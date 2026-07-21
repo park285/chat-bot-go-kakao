@@ -6,16 +6,18 @@ import (
 )
 
 const (
-	FixedChatModel                   = "gpt-5.6-terra"
-	DefaultImageGenerationModel      = FixedChatModel
-	DefaultImageEditModel            = "gpt-image-2"
-	DefaultImageGenerationSize       = "1024x1536"
-	DefaultImageGenerationQuality    = "high"
-	DefaultImageGenerationModeration = "low"
-	DefaultImageGenerationGrounding  = "force"
-	DefaultCLIProxyTimeout           = 3 * time.Minute
-	WebSearchModeDisabled            = "disabled"
-	WebSearchModeNative              = "native"
+	FixedChatModel                     = "gpt-5.6-terra"
+	DefaultImageGenerationModel        = FixedChatModel
+	DefaultImageEditModel              = "gpt-image-2"
+	DefaultImageGenerationSize         = "1024x1536"
+	DefaultImageGenerationQuality      = "high"
+	DefaultImageGenerationModeration   = "low"
+	DefaultImageGenerationGrounding    = "force"
+	DefaultImageGroundingTimeout       = 10 * time.Minute
+	DefaultImageGroundingHeaderTimeout = 10 * time.Minute
+	DefaultCLIProxyTimeout             = 3 * time.Minute
+	WebSearchModeDisabled              = "disabled"
+	WebSearchModeNative                = "native"
 )
 
 type IrisConfig struct {
@@ -67,27 +69,29 @@ type GeminiConfig struct {
 }
 
 type ImageConfig struct {
-	ImageGenerationEnabled    bool
-	ImageGenerationModel      string
-	ImageEditModel            string
-	ImageGenerationSize       string
-	ImageGenerationQuality    string
-	ImageGenerationModeration string
-	ImageGenerationGrounding  string
-	RetiredImageRoutingSet    bool // 은퇴한 이미지 backend 선택 환경변수 설정 여부
-	ImageQuotaDaily           int
-	ImageQuotaFailOpen        bool
-	ImageQuotaDisabled        bool
-	ImageQuotaExemptRoomIDs   []string
-	ImageQuotaExemptUserIDs   []string
-	ImageVisionTimeout        time.Duration
-	ImageVisionMinBudget      time.Duration
-	ImageThreadGraftReady     bool
-	CommandWorkers            int
-	CommandQueueSize          int
-	DrawWorkers               int
-	DrawQueueSize             int
-	DrawWorkerProfile         DrawWorkerProfile
+	ImageGenerationEnabled      bool
+	ImageGenerationModel        string
+	ImageEditModel              string
+	ImageGenerationSize         string
+	ImageGenerationQuality      string
+	ImageGenerationModeration   string
+	ImageGenerationGrounding    string
+	ImageGroundingTimeout       time.Duration
+	ImageGroundingHeaderTimeout time.Duration
+	RetiredImageRoutingSet      bool // 은퇴한 이미지 backend 선택 환경변수 설정 여부
+	ImageQuotaDaily             int
+	ImageQuotaFailOpen          bool
+	ImageQuotaDisabled          bool
+	ImageQuotaExemptRoomIDs     []string
+	ImageQuotaExemptUserIDs     []string
+	ImageVisionTimeout          time.Duration
+	ImageVisionMinBudget        time.Duration
+	ImageThreadGraftReady       bool
+	CommandWorkers              int
+	CommandQueueSize            int
+	DrawWorkers                 int
+	DrawQueueSize               int
+	DrawWorkerProfile           DrawWorkerProfile
 }
 
 type AIUsageConfig struct {

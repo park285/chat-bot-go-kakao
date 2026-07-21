@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
@@ -14,6 +15,8 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 	t.Setenv("IMAGE_GENERATION_QUALITY", "")
 	t.Setenv("IMAGE_GENERATION_MODERATION", "")
 	t.Setenv("IMAGE_GENERATION_GROUNDING", "")
+	t.Setenv("IMAGE_GENERATION_GROUNDING_TIMEOUT", "")
+	t.Setenv("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", "")
 
 	cfg, err := Load()
 	if err != nil {
@@ -47,6 +50,10 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 	if cfg.ImageGenerationGrounding != DefaultImageGenerationGrounding {
 		t.Fatalf("ImageGenerationGrounding = %q, want %q", cfg.ImageGenerationGrounding, DefaultImageGenerationGrounding)
 	}
+
+	if cfg.ImageGroundingTimeout != DefaultImageGroundingTimeout || cfg.ImageGroundingHeaderTimeout != DefaultImageGroundingHeaderTimeout {
+		t.Fatalf("image grounding timeouts = (%v,%v), want (%v,%v)", cfg.ImageGroundingTimeout, cfg.ImageGroundingHeaderTimeout, DefaultImageGroundingTimeout, DefaultImageGroundingHeaderTimeout)
+	}
 }
 
 func TestLoadCustomImageGenerationSettings(t *testing.T) {
@@ -58,6 +65,8 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 	t.Setenv("IMAGE_GENERATION_QUALITY", "medium")
 	t.Setenv("IMAGE_GENERATION_MODERATION", imageGenerationValueAuto)
 	t.Setenv("IMAGE_GENERATION_GROUNDING", "force")
+	t.Setenv("IMAGE_GENERATION_GROUNDING_TIMEOUT", "7m")
+	t.Setenv("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", "4m")
 
 	cfg, err := Load()
 	if err != nil {
@@ -91,6 +100,37 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 	if cfg.ImageGenerationGrounding != "force" {
 		t.Fatalf("ImageGenerationGrounding = %q, want force", cfg.ImageGenerationGrounding)
 	}
+
+	if cfg.ImageGroundingTimeout != 7*time.Minute || cfg.ImageGroundingHeaderTimeout != 4*time.Minute {
+		t.Fatalf("image grounding timeouts = (%v,%v), want (7m,4m)", cfg.ImageGroundingTimeout, cfg.ImageGroundingHeaderTimeout)
+	}
+}
+
+func TestValidateBotRejectsInvalidImageGroundingTimeouts(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.ImageGenerationEnabled = true
+	cfg.ImageGenerationModel = DefaultImageGenerationModel
+	cfg.ImageEditModel = DefaultImageEditModel
+	cfg.ImageGenerationSize = DefaultImageGenerationSize
+	cfg.ImageGenerationQuality = DefaultImageGenerationQuality
+	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
+	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
+	cfg.ImageGroundingTimeout = 5 * time.Minute
+	cfg.ImageGroundingHeaderTimeout = 6 * time.Minute
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT must be <= IMAGE_GENERATION_GROUNDING_TIMEOUT",
+	)
+
+	cfg.ImageGroundingHeaderTimeout = 4 * time.Minute
+	cfg.DrawJobTimeout = 4 * time.Minute
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"IMAGE_GENERATION_GROUNDING_TIMEOUT must be <= draw_pool.job_timeout_ms",
+	)
 }
 
 func TestApplyBotImageEnvConfigFlagsRetiredRoutingVariables(t *testing.T) {

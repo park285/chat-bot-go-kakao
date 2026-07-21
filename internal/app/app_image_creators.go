@@ -18,14 +18,15 @@ type imageCreatorIface interface {
 }
 
 type cliproxyImageCreatorAdapter struct {
-	client     *cliproxy.Client
-	model      string
-	editModel  string
-	size       string
-	quality    string
-	moderation string
-	grounding  string
-	logger     *slog.Logger
+	client          *cliproxy.Client
+	groundingClient *cliproxy.Client
+	model           string
+	editModel       string
+	size            string
+	quality         string
+	moderation      string
+	grounding       string
+	logger          *slog.Logger
 }
 
 func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
