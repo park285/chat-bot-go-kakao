@@ -68,6 +68,32 @@ func TestDrawStateWithoutImageBytesIsNotEditEvidence(t *testing.T) {
 	}
 }
 
+func TestOversizedDrawStateIsRejectedBeforeEditRequestCopy(t *testing.T) {
+	controller := Controller{Deps: Deps{
+		Runtime: &drawTestRuntime{},
+		DrawStates: fixedDrawStateRepository{
+			state: &ImageState{
+				Prompt: stateTestOldPrompt,
+				Image: DrawImageBlob{
+					Data:     make([]byte, drawStateMaxImageBytes+1),
+					MIMEType: testImageMimePng,
+				},
+				EditCount: 2,
+			},
+			ok: true,
+		},
+	}}
+	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
+
+	request, err := controller.BuildDrawGenerationRequest(t.Context(), meta, "밝게 바꿔줘", "system")
+	if err != nil {
+		t.Fatalf("BuildDrawGenerationRequest() error = %v", err)
+	}
+	if request.Edit() != nil {
+		t.Fatalf("oversized state edit = %#v, want fresh generation", request.Edit())
+	}
+}
+
 func TestThreadDrawStateWithImageBytesIsEditEvidence(t *testing.T) {
 	t.Parallel()
 
