@@ -70,7 +70,7 @@ func TestPaidWorkDerivesPartitionForNonWebhookCallers(t *testing.T) {
 	t.Parallel()
 
 	partition, err := paidWorkPartition(&messageContext{
-		RoomID:  "room",
+		RoomID:   "room",
 		ThreadID: "thread",
 		UserID:   " user-a ",
 	}, ExecutionLaneStandard)
