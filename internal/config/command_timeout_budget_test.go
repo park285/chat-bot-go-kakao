@@ -18,10 +18,6 @@ func TestCommandAskTimeoutBudgetUsesProviderPlusCleanup(t *testing.T) {
 		t.Fatalf("minimum = %v, want 615s", budget.Minimum)
 	}
 
-	if budget.Saturated {
-		t.Fatal("ordinary timeout budget unexpectedly saturated")
-	}
-
 	if got := minimumCommandAskJobTimeout(600*time.Second, 15*time.Second); got != 615*time.Second {
 		t.Fatalf("minimumCommandAskJobTimeout() = %v, want 615s", got)
 	}
@@ -87,20 +83,16 @@ func TestCommandAskTimeoutBudgetRejectsInvalidInputs(t *testing.T) {
 	}
 }
 
-func TestCommandAskTimeoutBudgetSaturatesOnOverflow(t *testing.T) {
+func TestCommandAskTimeoutBudgetRejectsOverflow(t *testing.T) {
 	t.Parallel()
 
-	budget, err := calculateCommandAskTimeoutBudget(maxCommandTimeoutDuration-time.Nanosecond, 2*time.Nanosecond)
-	if err != nil {
-		t.Fatalf("calculateCommandAskTimeoutBudget() error = %v", err)
-	}
+	const maxDuration = time.Duration(1<<63 - 1)
 
-	if budget.Minimum != maxCommandTimeoutDuration || !budget.Saturated {
-		t.Fatalf("overflow budget = %#v, want saturated max duration", budget)
+	if _, err := calculateCommandAskTimeoutBudget(maxDuration-time.Nanosecond, 2*time.Nanosecond); err == nil {
+		t.Fatal("calculateCommandAskTimeoutBudget(overflow) error = nil")
 	}
-
-	if got := minimumCommandAskJobTimeout(maxCommandTimeoutDuration-time.Nanosecond, 2*time.Nanosecond); got != maxCommandTimeoutDuration {
-		t.Fatalf("minimumCommandAskJobTimeout() = %v, want max duration", got)
+	if got := minimumCommandAskJobTimeout(maxDuration-time.Nanosecond, 2*time.Nanosecond); got != 0 {
+		t.Fatalf("minimumCommandAskJobTimeout(overflow) = %v, want 0", got)
 	}
 }
 
