@@ -10,26 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const (
-	queryGetThreadReplies = `SELECT thread_replies_enabled
-FROM user_preferences
-WHERE user_id = $1`
-	querySetThreadReplies = `INSERT INTO user_preferences (user_id, thread_replies_enabled, updated_at)
-VALUES ($1, $2, now())
-ON CONFLICT (user_id) DO UPDATE
-SET thread_replies_enabled = EXCLUDED.thread_replies_enabled,
-    updated_at = now()`
-	queryGetChatSettings = `SELECT chat_model, chat_temperature
-FROM user_preferences
-WHERE user_id = $1`
-	querySetChatSettings = `INSERT INTO user_preferences (user_id, chat_model, chat_temperature, created_at, updated_at)
-VALUES ($1, $2, $3, now(), now())
-ON CONFLICT (user_id) DO UPDATE SET
-    chat_model = EXCLUDED.chat_model,
-    chat_temperature = EXCLUDED.chat_temperature,
-    updated_at = now()`
-)
-
 type Store struct {
 	pool *pgxpool.Pool
 }

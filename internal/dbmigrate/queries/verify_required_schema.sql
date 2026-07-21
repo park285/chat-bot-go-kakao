@@ -88,14 +88,24 @@ actual_usage_constraints AS (
     FROM pg_constraint AS constraint_row
     WHERE constraint_row.conrelid = to_regclass('public.ai_usage_ledger')
 ),
+expected_preference_columns(column_name, udt_name, is_nullable, default_expression) AS (
+    VALUES
+        ('thread_replies_enabled', 'bool', 'NO', 'true'),
+        ('chat_model', 'text', 'NO', ''''''::text'),
+        ('chat_temperature', 'float8', 'YES', 'none')
+),
+actual_preference_columns AS (
+    SELECT column_name, udt_name, is_nullable, column_default
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'user_preferences'
+),
 required(name, present) AS (
     SELECT fixed.name, fixed.present
     FROM (VALUES
-        ('extension pg_trgm', EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')),
         ('table chatbotgo_observed_rooms', to_regclass('public.chatbotgo_observed_rooms') IS NOT NULL),
         ('table chat_summary_cursors', to_regclass('public.chat_summary_cursors') IS NOT NULL),
         ('table image_quota_usage', to_regclass('public.image_quota_usage') IS NOT NULL),
-        ('table memories', to_regclass('public.memories') IS NOT NULL),
         ('table nickname_projection_events', to_regclass('public.nickname_projection_events') IS NOT NULL),
         ('table nickname_projection_negative_queries', to_regclass('public.nickname_projection_negative_queries') IS NOT NULL),
         ('table nickname_projection_sync_state', to_regclass('public.nickname_projection_sync_state') IS NOT NULL),
@@ -104,18 +114,22 @@ required(name, present) AS (
         ('table user_preferences', to_regclass('public.user_preferences') IS NOT NULL),
         ('table ai_usage_ledger', to_regclass('public.ai_usage_ledger') IS NOT NULL),
         ('table question_reply_outbox', to_regclass('public.question_reply_outbox') IS NOT NULL),
-        ('table memory_capture_runs', to_regclass('public.memory_capture_runs') IS NOT NULL),
         ('table session_deletion_tombstones', to_regclass('public.session_deletion_tombstones') IS NOT NULL),
         ('table session_turn_applications', to_regclass('public.session_turn_applications') IS NOT NULL),
         ('table webhook_inbox', to_regclass('public.webhook_inbox') IS NOT NULL),
-        ('column user_preferences.thread_replies_enabled contract', EXISTS (
-            SELECT 1 FROM information_schema.columns
-            WHERE table_schema = 'public'
-              AND table_name = 'user_preferences'
-              AND column_name = 'thread_replies_enabled'
-              AND udt_name = 'bool'
-              AND is_nullable = 'NO'
-              AND column_default = 'true')),
+        ('retired long-term memory schema absent',
+            NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')
+            AND to_regclass('public.memories') IS NULL
+            AND to_regclass('public.memory_capture_runs') IS NULL
+            AND NOT EXISTS (
+                SELECT 1
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND (
+                    (table_name = 'user_preferences' AND column_name = 'memory_enabled')
+                    OR (table_name = 'question_reply_outbox' AND column_name IN ('capture_thread_id', 'memory_enabled'))
+                  )
+            )),
         ('index public.idx_ai_usage_ledger_user_date valid contract', EXISTS (
             SELECT 1
             FROM pg_index AS index_row
@@ -186,21 +200,15 @@ required(name, present) AS (
               AND index_class.relname = 'idx_session_turn_applications_retention'
               AND index_row.indisvalid AND index_row.indisready
               AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(applied_at, canonical_message_id)') > 0)),
-        ('index public.idx_memory_capture_runs_retention valid contract', EXISTS (
-            SELECT 1
-            FROM pg_index AS index_row
-            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
-            WHERE index_row.indrelid = to_regclass('public.memory_capture_runs')
-              AND index_class.relname = 'idx_memory_capture_runs_retention'
-              AND index_row.indisvalid AND index_row.indisready
-              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(completed_at, capture_id)') > 0)),
-        ('column question_reply_outbox exact payload contract', NOT EXISTS (
+        ('column question_reply_outbox post-memory exact payload contract',
+            (SELECT count(*) FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'question_reply_outbox') = 20
+            AND NOT EXISTS (
             SELECT 1 FROM (VALUES
                 ('canonical_message_id', 'text', 'NO'), ('user_id', 'text', 'NO'),
                 ('room_id', 'text', 'NO'), ('thread_id', 'text', 'NO'),
                 ('thread_scope', 'int4', 'NO'), ('client_request_id', 'text', 'NO'),
                 ('active_session_id', 'text', 'NO'), ('session_thread_id', 'text', 'NO'),
-                ('capture_thread_id', 'text', 'NO'), ('memory_enabled', 'bool', 'NO'),
                 ('reply_text', 'text', 'NO'), ('storage_text', 'text', 'NO'),
                 ('input_tokens', 'int8', 'NO'), ('output_tokens', 'int8', 'NO'),
                 ('total_tokens', 'int8', 'NO'), ('cached_input_tokens', 'int8', 'NO'),
@@ -288,67 +296,9 @@ required(name, present) AS (
               AND contype = 'p'
               AND convalidated
               AND strpos(lower(pg_get_constraintdef(oid)), 'primary key (canonical_message_id)') > 0)),
-        ('column memory_capture_runs contract', NOT EXISTS (
-            SELECT 1 FROM (VALUES
-                ('capture_id', 'text', 'NO'), ('scope_key', 'text', 'NO'),
-                ('room_id', 'text', 'NO'), ('user_id', 'text', 'NO'),
-                ('thread_id', 'text', 'NO'), ('record_count', 'int4', 'NO'),
-                ('completed_at', 'timestamptz', 'NO')
-            ) AS expected(column_name, udt_name, is_nullable)
-            LEFT JOIN information_schema.columns AS actual
-              ON actual.table_schema = 'public'
-             AND actual.table_name = 'memory_capture_runs'
-             AND actual.column_name = expected.column_name
-            WHERE actual.column_name IS NULL OR actual.udt_name <> expected.udt_name OR actual.is_nullable <> expected.is_nullable)),
-        ('constraint public.memory_capture_runs validated contract', NOT EXISTS (
-            SELECT 1 FROM (VALUES
-                ('memory_capture_runs_pkey'),
-                ('memory_capture_runs_capture_id_not_blank'),
-                ('memory_capture_runs_scope_key_not_blank'),
-                ('memory_capture_runs_room_id_not_blank'),
-                ('memory_capture_runs_record_count_nonnegative')
-            ) AS expected(constraint_name)
-            LEFT JOIN pg_constraint AS actual
-              ON actual.conrelid = to_regclass('public.memory_capture_runs')
-             AND actual.conname = expected.constraint_name
-             AND actual.convalidated
-            WHERE actual.oid IS NULL)),
-        ('column memories.scope_key', EXISTS (
-            SELECT 1 FROM information_schema.columns
-            WHERE table_schema = 'public' AND table_name = 'memories' AND column_name = 'scope_key')),
         ('column session_metadata.thread_id', EXISTS (
             SELECT 1 FROM information_schema.columns
-            WHERE table_schema = 'public' AND table_name = 'session_metadata' AND column_name = 'thread_id')),
-        ('constraint public.memories.memories_id_not_blank validated', EXISTS (
-            SELECT 1 FROM pg_constraint
-            WHERE conrelid = to_regclass('public.memories')
-              AND conname = 'memories_id_not_blank'
-              AND contype = 'c'
-              AND convalidated)),
-        ('constraint public.memories.memories_room_not_blank validated', EXISTS (
-            SELECT 1 FROM pg_constraint
-            WHERE conrelid = to_regclass('public.memories')
-              AND conname = 'memories_room_not_blank'
-              AND contype = 'c'
-              AND convalidated)),
-        ('constraint public.memories.memories_owner_scope_consistent validated', EXISTS (
-            SELECT 1 FROM pg_constraint
-            WHERE conrelid = to_regclass('public.memories')
-              AND conname = 'memories_owner_scope_consistent'
-              AND contype = 'c'
-              AND convalidated)),
-        ('constraint public.memories.memories_tags_json_array validated', EXISTS (
-            SELECT 1 FROM pg_constraint
-            WHERE conrelid = to_regclass('public.memories')
-              AND conname = 'memories_tags_json_array'
-              AND contype = 'c'
-              AND convalidated)),
-        ('constraint public.memories.memories_importance_range validated', EXISTS (
-            SELECT 1 FROM pg_constraint
-            WHERE conrelid = to_regclass('public.memories')
-              AND conname = 'memories_importance_range'
-              AND contype = 'c'
-              AND convalidated))
+            WHERE table_schema = 'public' AND table_name = 'session_metadata' AND column_name = 'thread_id'))
     ) AS fixed(name, present)
 
     UNION ALL
@@ -377,6 +327,19 @@ required(name, present) AS (
              END
     FROM expected_usage_columns AS expected
     LEFT JOIN actual_usage_columns AS actual USING (column_name)
+
+    UNION ALL
+
+    SELECT 'column user_preferences.' || expected.column_name || ' contract',
+           actual.column_name IS NOT NULL
+             AND actual.udt_name = expected.udt_name
+             AND actual.is_nullable = expected.is_nullable
+             AND CASE expected.default_expression
+                 WHEN 'none' THEN actual.column_default IS NULL
+                 ELSE actual.column_default = expected.default_expression
+             END
+    FROM expected_preference_columns AS expected
+    LEFT JOIN actual_preference_columns AS actual USING (column_name)
 
     UNION ALL
 
@@ -428,4 +391,4 @@ required(name, present) AS (
 SELECT name
 FROM required
 WHERE NOT coalesce(present, false)
-ORDER BY name
+ORDER BY name;
