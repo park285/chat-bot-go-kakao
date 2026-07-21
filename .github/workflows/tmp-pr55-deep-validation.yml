@@ -261,4 +261,5 @@ jobs:
       - name: Hot-path benchmarks
         run: |
           go test -run '^$' -bench 'Benchmark(IsDrawWork|Resolve.*ExecutionPartition)' -benchmem ./internal/bot/parse ./internal/bot/types
+          go test -run '^$' -bench '^BenchmarkPaidWorkLimiter' -benchmem ./internal/bot
           go test -run '^$' -bench 'BenchmarkCalculateAskTimeoutBudget' -benchmem ./internal/workerbudget
