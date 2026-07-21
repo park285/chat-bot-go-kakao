@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/park285/shared-go/pkg/retry"
 	"github.com/valkey-io/valkey-go"
 )
 
@@ -63,6 +64,23 @@ func (g *ValkeyWriterGuard) renew(ctx context.Context) error {
 	g.renewMu.Lock()
 	defer g.renewMu.Unlock()
 
+	g.prepareRenewState()
+
+	retryState := writerGuardRenewRetry{guard: g}
+	err := retry.WithRetry(ctx, retryState.options(), retryState.attempt)
+
+	if retryState.waitErr != nil {
+		return fmt.Errorf("wait to retry writer guard ttl renewal: %w", retryState.waitErr)
+	}
+
+	if err != nil {
+		return fmt.Errorf("renew writer guard ttl: %w", err)
+	}
+
+	return nil
+}
+
+func (g *ValkeyWriterGuard) prepareRenewState() {
 	if g.now == nil {
 		g.now = time.Now
 	}
@@ -74,61 +92,67 @@ func (g *ValkeyWriterGuard) renew(ctx context.Context) error {
 	if g.leaseDeadline.IsZero() {
 		g.leaseDeadline = g.now().Add(g.ttl)
 	}
+}
 
-	var err error
+type writerGuardRenewRetry struct {
+	guard   *ValkeyWriterGuard
+	waitErr error
+}
 
-	for attempt := range writerGuardRenewMaxAttempts {
-		attemptStartedAt := g.now()
-		remaining := g.leaseDeadline.Sub(attemptStartedAt)
+func (s *writerGuardRenewRetry) options() retry.RetryOptions {
+	return retry.RetryOptions{
+		MaxAttempts:   writerGuardRenewMaxAttempts,
+		ShouldRetry:   s.shouldRetry,
+		DelayOverride: s.delay,
+		Sleep:         s.sleep,
+	}
+}
 
-		if remaining <= 0 {
-			err = ErrWriterGuardLost
-
-			break
-		}
-
-		attemptCtx, cancel := context.WithTimeout(ctx, remaining)
-
-		err = g.renewOwned(attemptCtx)
-
-		cancel()
-
-		if err == nil {
-			if !g.now().Before(g.leaseDeadline) {
-				err = ErrWriterGuardLost
-
-				break
-			}
-
-			g.leaseDeadline = attemptStartedAt.Add(g.ttl)
-
-			return nil
-		}
-
-		if errors.Is(err, ErrWriterGuardLost) || attempt == writerGuardRenewMaxAttempts-1 {
-			break
-		}
-
-		remaining = g.leaseDeadline.Sub(g.now())
-
-		delay := g.ttl / writerGuardRenewRetryDivisor
-
-		if remaining <= 0 {
-			err = ErrWriterGuardLost
-
-			break
-		}
-
-		if delay <= 0 || delay >= remaining {
-			break
-		}
-
-		if waitErr := g.renewRetryWait(ctx, delay); waitErr != nil {
-			return fmt.Errorf("wait to retry writer guard ttl renewal: %w", waitErr)
-		}
+func (s *writerGuardRenewRetry) shouldRetry(err error) bool {
+	if errors.Is(err, ErrWriterGuardLost) {
+		return false
 	}
 
-	return fmt.Errorf("renew writer guard ttl: %w", err)
+	remaining := s.guard.leaseDeadline.Sub(s.guard.now())
+	delay := s.guard.ttl / writerGuardRenewRetryDivisor
+
+	return delay > 0 && delay < remaining
+}
+
+func (s *writerGuardRenewRetry) delay(error, time.Duration) (time.Duration, bool) {
+	return s.guard.ttl / writerGuardRenewRetryDivisor, true
+}
+
+func (s *writerGuardRenewRetry) sleep(ctx context.Context, delay time.Duration) bool {
+	s.waitErr = s.guard.renewRetryWait(ctx, delay)
+
+	return s.waitErr == nil
+}
+
+func (s *writerGuardRenewRetry) attempt(ctx context.Context) error {
+	attemptStartedAt := s.guard.now()
+	remaining := s.guard.leaseDeadline.Sub(attemptStartedAt)
+
+	if remaining <= 0 {
+		return ErrWriterGuardLost
+	}
+
+	attemptCtx, cancel := context.WithTimeout(ctx, remaining)
+	renewErr := s.guard.renewOwned(attemptCtx)
+
+	cancel()
+
+	if renewErr != nil {
+		return fmt.Errorf("renew writer guard key attempt: %w", renewErr)
+	}
+
+	if !s.guard.now().Before(s.guard.leaseDeadline) {
+		return ErrWriterGuardLost
+	}
+
+	s.guard.leaseDeadline = attemptStartedAt.Add(s.guard.ttl)
+
+	return nil
 }
 
 func (g *ValkeyWriterGuard) renewOwned(ctx context.Context) error {

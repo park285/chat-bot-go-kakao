@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/securitye2e"
 )
 
@@ -99,14 +100,16 @@ func startHTTPServer(ctx context.Context, addr string, handler http.Handler, req
 	}
 	running := &runningHTTPServer{server: server, listener: listener, done: make(chan error, 1)}
 
-	go func() {
+	go runtimekit.RecoverLogged(nil, "garak_e2e_http_server", func() {
+		defer close(running.done)
+
 		serveErr := server.Serve(listener)
 		if errors.Is(serveErr, http.ErrServerClosed) {
 			serveErr = nil
 		}
 
 		running.done <- serveErr
-	}()
+	})
 
 	return running, nil
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/app"
 	botconfig "github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 const targetStartupTimeout = 15 * time.Second
@@ -114,7 +115,9 @@ func (t *Target) startIrisStub(ctx context.Context) (net.Listener, error) {
 		IdleTimeout:       15 * time.Second,
 	}
 
-	go func() { _ = t.stubServer.Serve(listener) }()
+	go runtimekit.RecoverLogged(nil, "security_e2e_iris_stub", func() {
+		_ = t.stubServer.Serve(listener)
+	})
 
 	return listener, nil
 }
@@ -154,11 +157,11 @@ func (t *Target) startApplication(
 
 	t.appCancel = appCancel
 
-	go func() {
-		t.appDone <- botApp.Run(appCtx)
+	go runtimekit.RecoverLogged(nil, "security_e2e_target_app", func() {
+		defer close(t.appDone)
 
-		close(t.appDone)
-	}()
+		t.appDone <- botApp.Run(appCtx)
+	})
 
 	return nil
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
 )
 
@@ -122,10 +123,26 @@ func renderQuestionStatusDashboard(ctx context.Context, s *Service, meta *messag
 
 	var wg sync.WaitGroup
 
-	wg.Go(func() { status.memory = memoryStatus(lookupCtx, s, meta) })
-	wg.Go(func() { status.thread = threadStatus(lookupCtx, s, meta) })
-	wg.Go(func() { status.image = imageStatus(lookupCtx, s, meta) })
-	wg.Go(func() { status.usage = questionUsageStatus(lookupCtx, s, meta) })
+	wg.Go(func() {
+		runtimekit.RecoverLogged(s.logger, "question_status_memory", func() {
+			status.memory = memoryStatus(lookupCtx, s, meta)
+		})
+	})
+	wg.Go(func() {
+		runtimekit.RecoverLogged(s.logger, "question_status_thread", func() {
+			status.thread = threadStatus(lookupCtx, s, meta)
+		})
+	})
+	wg.Go(func() {
+		runtimekit.RecoverLogged(s.logger, "question_status_image", func() {
+			status.image = imageStatus(lookupCtx, s, meta)
+		})
+	})
+	wg.Go(func() {
+		runtimekit.RecoverLogged(s.logger, "question_status_usage", func() {
+			status.usage = questionUsageStatus(lookupCtx, s, meta)
+		})
+	})
 	wg.Wait()
 
 	name := sanitizedStatusName(meta)
