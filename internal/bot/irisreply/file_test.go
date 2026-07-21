@@ -194,7 +194,9 @@ func (r *closableReaderAt) Close() error {
 	return nil
 }
 
-var _ io.ReaderAt = (*closableReaderAt)(nil)
-var _ io.Closer = (*closableReaderAt)(nil)
-var _ iris.FileSender = (*fakeFileCapableClient)(nil)
-var _ filePathSender = (*fakeFileCapableClient)(nil)
+var (
+	_ io.ReaderAt     = (*closableReaderAt)(nil)
+	_ io.Closer       = (*closableReaderAt)(nil)
+	_ iris.FileSender = (*fakeFileCapableClient)(nil)
+	_ filePathSender  = (*fakeFileCapableClient)(nil)
+)
