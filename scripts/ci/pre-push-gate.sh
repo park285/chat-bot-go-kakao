@@ -136,6 +136,15 @@ provision_db_for_tests
 # 모든 패키지가 하나의 disposable DB를 공유하므로 패키지별 migration을 직렬화한다.
 echo "[pre-push] go test -count=1 -p=1 ./..."
 go test -count=1 -p=1 ./...
+
+# execution partition·timeout 회귀는 실제 claim SQL과 worker 경합을 포함하므로
+# 동일한 disposable DB에서 관련 패키지의 race suite까지 강제한다.
+echo "[pre-push] go test -race -count=1 -p=1 execution partition packages"
+go test -race -count=1 -p=1 \
+  ./internal/bot/... \
+  ./internal/config/... \
+  ./internal/cliproxy/... \
+  ./internal/webhookinbox/...
 cleanup_ephemeral_postgres
 
 # 의존성 취약점 스캔. dispatch-only GitHub workflow에는 두지 않고 로컬 풀게이트가 책임진다.
