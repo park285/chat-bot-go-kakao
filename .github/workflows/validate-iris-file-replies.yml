@@ -11,30 +11,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  diagnose-formatter:
+  diagnose-static:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
+      - name: Checkout target commit
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: 5df71250789f139bfb046d33813f2ce427e4702c
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Setup Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version: "1.26.5"
-          cache: false
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
 
-      - name: Download target tree and print formatter diff
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TARGET_SHA: dccb7af154cc1fe198132bb8d4f607363d57b040
+      - name: Responsibility gate
+        run: ./scripts/check-responsibility-gate.sh
+
+      - name: Modern Go syntax gate
+        run: ./scripts/check-modern-go.sh
+
+      - name: Formatter gate
+        shell: bash
         run: |
           set -euo pipefail
-          mkdir target
-          curl --fail --silent --show-error --location \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer ${GH_TOKEN}" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/park285/chat-bot-go-kakao/tarball/${TARGET_SHA}" \
-            | tar -xz --strip-components=1 -C target
-          cd target
           source scripts/lib/go-tooling.sh
-          ensure_golangci_lint >/tmp/golangci-tooling.log 2>&1
+          ensure_golangci_lint
           "${GOLANGCI_LINT_BIN}" fmt --diff
+
+      - name: Go fix drift gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          GO_FIX_LOG_PREFIX=diagnose
+          source scripts/lib/go-fix-drift.sh
+          source scripts/lib/go-tooling.sh
+          check_go_fix_drift
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Full golangci-lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          source scripts/lib/go-tooling.sh
+          ensure_golangci_lint
+          "${GOLANGCI_LINT_BIN}" run
