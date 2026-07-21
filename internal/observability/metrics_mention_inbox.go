@@ -11,21 +11,23 @@ import (
 var mentionDigestItemBuckets = []float64{1, 2, 5, 10, 20, 50}
 
 type mentionInboxMetrics struct {
-	record  *obsmetrics.CounterVec
-	resolve *obsmetrics.CounterVec
-	claim   *obsmetrics.CounterVec
-	send    *obsmetrics.CounterVec
-	items   *obsmetrics.Histogram
-	pending atomic.Int64
+	record      *obsmetrics.CounterVec
+	resolve     *obsmetrics.CounterVec
+	claim       *obsmetrics.CounterVec
+	send        *obsmetrics.CounterVec
+	policyBlock *obsmetrics.CounterVec
+	items       *obsmetrics.Histogram
+	pending     atomic.Int64
 }
 
 func newMentionInboxMetrics() *mentionInboxMetrics {
 	return &mentionInboxMetrics{
-		record:  newMentionInboxRecordMetric(),
-		resolve: newMentionInboxResolveMetric(),
-		claim:   newMentionDigestClaimMetric(),
-		send:    newMentionDigestSendMetric(),
-		items:   newMentionDigestItemsMetric(),
+		record:      newMentionInboxRecordMetric(),
+		resolve:     newMentionInboxResolveMetric(),
+		claim:       newMentionDigestClaimMetric(),
+		send:        newMentionDigestSendMetric(),
+		policyBlock: newMentionInboxPolicyBlockMetric(),
+		items:       newMentionDigestItemsMetric(),
 	}
 }
 
@@ -54,6 +56,13 @@ func newMentionDigestSendMetric() *obsmetrics.CounterVec {
 	return obsmetrics.NewCounterVec(
 		"chat_bot_mention_digest_send_total",
 		"Mention digest send outcomes by bounded result.",
+	)
+}
+
+func newMentionInboxPolicyBlockMetric() *obsmetrics.CounterVec {
+	return obsmetrics.NewCounterVec(
+		"chat_bot_mention_inbox_policy_block_total",
+		"Mention inbox access-policy blocks by bounded phase and scope.",
 	)
 }
 
@@ -101,6 +110,14 @@ func (m *mentionInboxMetrics) ObserveMentionDigestItems(count int) {
 	m.items.Observe(float64(count))
 }
 
+func (m *mentionInboxMetrics) ObserveMentionInboxPolicyBlock(phase, scope string, count int) {
+	if m == nil || m.policyBlock == nil || count <= 0 || !validMentionInboxPolicyBlock(phase, scope) {
+		return
+	}
+
+	m.policyBlock.Add(obsmetrics.Labels{"phase": phase, "scope": scope}, uint64(count))
+}
+
 func (m *mentionInboxMetrics) SetMentionDigestPending(count int) {
 	if m == nil {
 		return
@@ -123,6 +140,7 @@ func (m *mentionInboxMetrics) writeMentionInboxMetrics(w io.Writer) bool {
 		m.resolve,
 		m.claim,
 		m.send,
+		m.policyBlock,
 	} {
 		if counter != nil && !counter.WriteExposition(w) {
 			return false
@@ -144,6 +162,13 @@ func (m *mentionInboxMetrics) writeMentionInboxMetrics(w io.Writer) bool {
 		"Current bounded snapshot of pending mention inbox items.",
 		strconv.FormatInt(m.pending.Load(), 10),
 	)
+}
+
+func validMentionInboxPolicyBlock(phase, scope string) bool {
+	phaseValid := phase == "admission" || phase == "delivery"
+	scopeValid := scope == "global" || scope == "room" || scope == "user"
+
+	return phaseValid && scopeValid
 }
 
 func validMentionInboxRecordResult(result string) bool {

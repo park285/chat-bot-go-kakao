@@ -14,9 +14,8 @@ import (
 func TestAdmissionRecorderAppliesTenMinuteBoundaryAndDedup(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled:       true,
-		TargetUserIDs: []string{"9001"},
-		RecentWindow:  10 * time.Minute,
+		Enabled:      true,
+		RecentWindow: 10 * time.Minute,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
@@ -35,8 +34,7 @@ func TestAdmissionRecorderAppliesTenMinuteBoundaryAndDedup(t *testing.T) {
 func TestAdmissionRecorderDoesNotConsumeMentionAdmittedAfterReturnTimestamp(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled:       true,
-		TargetUserIDs: []string{"9001"},
+		Enabled: true,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
@@ -67,9 +65,8 @@ func TestAdmissionRecorderDoesNotConsumeMentionAdmittedAfterReturnTimestamp(t *t
 func TestAdmissionRecorderZeroRecentWindowClaimsImmediateMention(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled:       true,
-		TargetUserIDs: []string{"9001"},
-		RecentWindow:  0,
+		Enabled:      true,
+		RecentWindow: 0,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
@@ -90,8 +87,7 @@ func TestAdmissionRecorderZeroRecentWindowClaimsImmediateMention(t *testing.T) {
 func TestAdmissionRecorderClaimsAtMostFiftyAndKeepsOneActiveClaim(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled:       true,
-		TargetUserIDs: []string{"9001"},
+		Enabled: true,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
@@ -103,8 +99,7 @@ func TestAdmissionRecorderClaimsAtMostFiftyAndKeepsOneActiveClaim(t *testing.T) 
 func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled:       true,
-		TargetUserIDs: []string{"9001", "9002"},
+		Enabled: true,
 	}, nil)
 	admittedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	messages := []*webhook.Message{
@@ -164,11 +159,65 @@ func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *
 	}
 }
 
+func TestAdmissionRecorderAppliesRoomAndUserOptOutsIndependently(t *testing.T) {
+	pool := newMentionInboxTestPool(t)
+	metrics := &admissionPolicyMetrics{blocks: make(map[string]int)}
+	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
+		Enabled:         true,
+		DisabledRoomIDs: []string{"10"},
+		DisabledUserIDs: []string{"9001"},
+		RecentWindow:    0,
+	}, metrics)
+	admittedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
+
+	applyAdmission(t, pool, recorder, mentionWebhook("disabled-user", "1", "100", "8001", "A", "9001"), admittedAt)
+	applyAdmission(t, pool, recorder, mentionWebhook("enabled-user", "1", "101", "8001", "A", "9002"), admittedAt)
+	applyAdmission(t, pool, recorder, mentionWebhook("disabled-room", "10", "102", "8001", "A", "9002"), admittedAt)
+
+	var itemCount int
+
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_inbox_items").Scan(&itemCount); err != nil {
+		t.Fatalf("count opt-out mention inbox items: %v", err)
+	}
+
+	if itemCount != 1 {
+		t.Fatalf("opt-out mention inbox item count = %d, want 1 for enabled user only", itemCount)
+	}
+
+	applyAdmission(t, pool, recorder, returnWebhook("disabled-user-return", "1", "200", "9001", nil), admittedAt.Add(time.Second))
+	applyAdmission(t, pool, recorder, returnWebhook("enabled-user-return", "1", "201", "9002", nil), admittedAt.Add(time.Second))
+
+	var claimTarget string
+
+	if err := pool.QueryRow(t.Context(), "SELECT target_user_id FROM mention_digest_claims").Scan(&claimTarget); err != nil {
+		t.Fatalf("load opt-out digest claim: %v", err)
+	}
+
+	if claimTarget != "9002" {
+		t.Fatalf("opt-out digest target = %q, want enabled user", claimTarget)
+	}
+
+	if metrics.blocks["admission:room"] != 1 || metrics.blocks["admission:user"] != 2 {
+		t.Fatalf("policy block metrics = %v, want room=1 user=2", metrics.blocks)
+	}
+}
+
+type admissionPolicyMetrics struct {
+	blocks map[string]int
+}
+
+func (*admissionPolicyMetrics) ObserveMentionInboxRecord(string, int)  {}
+func (*admissionPolicyMetrics) ObserveMentionInboxResolve(string, int) {}
+func (*admissionPolicyMetrics) ObserveMentionDigestClaim(string)       {}
+
+func (metrics *admissionPolicyMetrics) ObserveMentionInboxPolicyBlock(phase, scope string, count int) {
+	metrics.blocks[phase+":"+scope] += count
+}
+
 func TestPostgresRepositoryKeepsPreparedBodyImmutableAndCompletesAtomically(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled:       true,
-		TargetUserIDs: []string{"9001"},
+		Enabled: true,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 

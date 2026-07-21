@@ -6,8 +6,8 @@
 
 ### 도메인 및 사용자 동작
 
-- `MENTION_INBOX_ENABLED=false` 기본 비활성화와 대상 사용자 allowlist를 추가했습니다.
-- 동일 방에서 대상 사용자를 멘션한 메시지만 수집하며 `is_mine`, self mention, banned room/user를 제외합니다.
+- `MENTION_INBOX_ENABLED=true` 기본 활성화와 room/user별 opt-out을 추가했습니다.
+- 동일 방의 멘션을 기본 수집하며 `is_mine`, self mention, disabled/banned room, disabled target user, banned user를 제외합니다.
 - room/message/thread 식별자는 양의 64-bit 정수 문자열로 canonicalize합니다.
 - 복귀 admission 시각을 기준으로 정확히 10분 이상 지난 pending item만 claim하고, 10분 미만 item은 `ignored/recent_return`으로 종료합니다.
 - 한 digest는 최대 50건, 15,000 Unicode code point로 제한하며 남은 건수는 다음 사용자 활동으로 넘깁니다.
@@ -37,8 +37,8 @@
 
 ### 설정, 문서, 관측성
 
-- enable flag, target allowlist, retention, prune interval, prune batch 설정과 startup validation을 추가했습니다.
-- record/resolve/claim/send counter, digest item histogram, bounded pending gauge를 추가했습니다.
+- global enable flag, disabled room/user 목록, retention, prune interval, prune batch 설정과 strict startup validation을 추가했습니다. 폐기된 target allowlist가 남아 있거나 parse 오류가 있으면 전체 ON으로 확대되지 않도록 시작을 차단합니다.
+- record/resolve/claim/send counter, bounded phase/scope policy-block counter, digest item histogram, bounded pending gauge를 추가했습니다.
 - `.env.example`과 `docs/MENTION_INBOX.md`에 운영 계약과 개인정보 경계를 기록했습니다.
 
 ## 2. 현재까지 수행한 검증
@@ -96,7 +96,7 @@ DB test는 `TEST_DATABASE_URL` 미설정으로 skip된 것이 아니라 gate가 
 - 운영 PostgreSQL backup/restore 절차 확인
 - `cmd/db-migrate`를 통한 `0024_mention_inbox.sql`, `0025_mention_digest_first_attempt.sql` 적용
 - OpenBao 또는 배포 환경에 mention inbox 설정 추가
-- 첫 rollout은 대상 사용자 1명과 테스트 방으로 제한
+- disabled room/user 운영 목록 검토
 - 실제 Kakao thread Markdown 표시와 redirect 링크 이동 실기기 확인
 - duplicate webhook 및 transient retry에서 중복 digest가 없는지 확인
 - metric/log 관측과 feature flag rollback 확인
@@ -147,10 +147,9 @@ full pre-push gate가 race, lint, canonical build, disposable PostgreSQL test, p
 ### E. 제한적 rollout
 
 1. migration을 먼저 적용합니다.
-2. `MENTION_INBOX_ENABLED=false` 상태로 새 binary를 배포해 startup/schema 상태를 확인합니다.
-3. 대상 사용자 1명만 `MENTION_INBOX_TARGET_USER_IDS`에 추가합니다.
-4. 테스트 방 외 capture가 발생하지 않도록 banned/allowlist 운영 값을 재확인합니다.
-5. flag를 켜고 아래 smoke를 수행합니다.
+2. `MENTION_INBOX_ENABLED=false` 상태로 새 binary를 배포해 startup/schema 상태를 확인할 수 있습니다.
+3. `MENTION_INBOX_DISABLED_ROOM_IDS`와 `MENTION_INBOX_DISABLED_USER_IDS`를 검토합니다.
+4. global flag를 켜고 아래 smoke를 수행합니다.
 
 ### F. Kakao smoke
 
@@ -173,7 +172,7 @@ PR을 ready-for-review로 바꾸기 전에는 다음이 모두 충족되어야 �
 
 운영 활성화 전에는 추가로 다음이 필요합니다.
 
-- 제한된 allowlist rollout 승인
+- 기본 ON 및 room/user opt-out rollout 승인
 - 실기기 thread/redirect smoke 통과
 - monitoring dashboard 또는 metric query 준비
 - feature flag rollback 절차 확인

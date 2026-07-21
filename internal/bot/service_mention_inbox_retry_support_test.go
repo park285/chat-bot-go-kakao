@@ -38,7 +38,6 @@ func newMentionInboxCarrierTestService(
 			MentionInboxFailureRepository: repository,
 			MentionInboxMetrics:           digestMetrics,
 			MarkdownReplier:               digestReplier,
-			MentionInboxTargetUserIDs:     []string{mentionInboxTestTargetUserID},
 		},
 	)
 	t.Cleanup(func() { _ = service.Close() })

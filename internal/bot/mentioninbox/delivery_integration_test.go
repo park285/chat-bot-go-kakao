@@ -10,8 +10,7 @@ import (
 func TestPostgresRepositoryRecordDeliveryStartKeepsFirstAttempt(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled:       true,
-		TargetUserIDs: []string{"9001"},
+		Enabled: true,
 	}, nil)
 	repository := mentioninbox.NewPostgresRepository(pool, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)

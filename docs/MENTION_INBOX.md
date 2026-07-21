@@ -1,12 +1,13 @@
 # Mention inbox thread digest
 
-`mentioninbox`는 운영 설정에 명시된 사용자가 같은 Kakao 방에서 놓친 멘션을, 그 사용자의 다음 메시지 thread에 한 번만 알려주는 opt-in 기능입니다.
+`mentioninbox`는 사용자가 같은 Kakao 방에서 놓친 멘션을 그 사용자의 다음 메시지 thread에 한 번만 알려주는 기능입니다. 기본값은 전체 room·user에 대해 켜져 있으며 room 또는 user 단위로 독립적으로 끌 수 있습니다.
 
 ## 사용자 동작
 
-- 기능은 기본적으로 꺼져 있습니다.
-- 대상 사용자가 아닌 사용자에 대한 inbox row는 만들지 않습니다.
-- 대상 사용자가 같은 방에 새 Kakao 메시지를 보내면 복귀로 판정합니다.
+- 기능은 기본적으로 켜져 있습니다. `MENTION_INBOX_ENABLED=false`는 전역 긴급 중단입니다.
+- room 또는 target user 중 하나라도 비활성화되어 있으면 그 대상의 멘션을 저장하지 않고 복귀 발송도 하지 않습니다.
+- user opt-out은 다른 user에게 영향을 주지 않습니다. 같은 room에서 A만 꺼져 있으면 B의 멘션은 계속 저장·발송합니다.
+- 사용자가 같은 방에 새 Kakao 메시지를 보내면 복귀로 판정합니다.
 - 복귀 admission 시각보다 `MENTION_INBOX_RECENT_WINDOW` 이상 오래된 pending 멘션만 digest에 포함합니다.
 - 기본 `10m` 미만의 멘션은 `ignored/recent_return`으로 종료하며 다음 활동에서 다시 표시하지 않습니다.
 - 테스트 시 `MENTION_INBOX_RECENT_WINDOW=0s`로 설정하면 복귀 메시지보다 늦게 admission된 항목을 제외한 모든 pending 멘션을 바로 digest에 포함합니다.
@@ -16,9 +17,10 @@
 ## 설정
 
 ```dotenv
-# 기본값 false. true일 때 target allowlist가 한 명 이상 필요합니다.
-MENTION_INBOX_ENABLED=false
-MENTION_INBOX_TARGET_USER_IDS=
+# 기본값 true. false는 전체 capture와 delivery를 중단합니다.
+MENTION_INBOX_ENABLED=true
+MENTION_INBOX_DISABLED_ROOM_IDS=
+MENTION_INBOX_DISABLED_USER_IDS=
 MENTION_INBOX_RECENT_WINDOW=10m
 
 # pending 및 terminal 데이터의 기본 보존 기간
@@ -27,7 +29,9 @@ MENTION_INBOX_PRUNE_INTERVAL=24h
 MENTION_INBOX_PRUNE_BATCH_SIZE=500
 ```
 
-`MENTION_INBOX_ENABLED=true`인데 target 목록이 비어 있거나 중복·빈 항목을 포함하거나 canonical positive decimal user ID가 아닌 값이 있으면 시작 검증이 실패합니다. recent window는 `0` 이상, 보존 기간은 `0`보다 크고 recent window 이상이어야 하며 prune batch는 1..10000 범위여야 합니다.
+disabled room/user 목록은 비어 있을 수 있으며 콤마로 구분한 canonical positive decimal ID만 허용합니다. 중복·빈 항목·선행 0·0·overflow 값은 global switch가 꺼져 있어도 시작 검증에 실패합니다. boolean, duration, integer 설정의 parse 오류도 기본값으로 대체하지 않고 시작을 차단합니다. 폐기된 `MENTION_INBOX_TARGET_USER_IDS` 또는 `_FILE`이 남아 있어도 전체 ON으로 확대되지 않도록 시작을 차단합니다. recent window는 `0` 이상, 보존 기간은 `0`보다 크고 recent window 이상이어야 하며 prune batch는 1..10000 범위여야 합니다.
+
+최종 판정은 `global ON && room ON && user ON`입니다. OFF 전환은 기존 pending row를 삭제하지 않지만 capture와 delivery 양쪽에서 즉시 차단합니다. retention 안에 다시 ON으로 전환하면 남아 있는 pending 항목은 이후 복귀 시 처리할 수 있습니다.
 
 기존 `BANNED_USER_IDS`와 `BANNED_ROOM_IDS`는 capture와 return trigger 양쪽에 동일하게 적용됩니다.
 
@@ -60,7 +64,7 @@ kakaotalk://chats?chat_id=<room>&message_id=<message>
 
 전체 deep link를 query-escape해 `https://redirect.zugu.io?url=...`로 보냅니다. 임의 scheme 또는 사용자 제공 URL은 허용하지 않습니다.
 
-원문 메시지 text는 저장하거나 digest에 다시 노출하지 않습니다. sender nickname snapshot은 저장 전에 제어문자를 제거하고 80 code point로 제한하며, 렌더 시 Markdown escape합니다. 로그와 metric label에는 raw user/room/message ID, nickname, 완성 URL, Markdown body를 기록하지 않습니다.
+원문 메시지 text는 저장하거나 digest에 다시 노출하지 않습니다. sender nickname snapshot은 저장 전에 제어문자를 제거하고 80 code point로 제한하며, 렌더 시 Markdown escape합니다. 로그와 metric label에는 raw user/room/message ID, nickname, 완성 URL, Markdown body를 기록하지 않습니다. opt-out 차단은 bounded `phase=admission|delivery`, `scope=global|room|user` label만 사용하는 `chat_bot_mention_inbox_policy_block_total`로 관측합니다.
 
 ## 스키마와 운영
 
@@ -71,4 +75,4 @@ kakaotalk://chats?chat_id=<room>&message_id=<message>
 
 서비스 시작 전 `cmd/db-migrate`로 migration을 적용해야 하며, schema verifier는 두 테이블의 필수 컬럼·제약·partial index와 `failed/permanent_failure` terminal 계약을 검사합니다.
 
-기능 rollout은 target 사용자 한 명과 테스트 방으로 제한해 시작하고, 실제 Kakao UI thread와 redirect 이동은 승인된 실기기 smoke에서 확인합니다. 기능을 끄면 새 capture와 전송이 즉시 중지되며 기존 데이터는 보존 기간에 따라 prune됩니다.
+운영 rollout에서는 disabled room/user 목록을 먼저 검토하고, 실제 Kakao UI thread와 redirect 이동을 승인된 실기기 smoke에서 확인합니다. global, room 또는 user를 끄면 해당 범위의 새 capture와 전송이 즉시 중지되며 기존 데이터는 보존 기간에 따라 prune됩니다.

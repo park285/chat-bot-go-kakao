@@ -11,13 +11,14 @@ func mentionInboxPolicy(cfg *config.Config) mentioninbox.Policy {
 	}
 
 	return mentioninbox.Policy{
-		Enabled:       cfg.MentionInboxEnabled,
-		TargetUserIDs: append([]string(nil), cfg.MentionInboxTargetUserIDs...),
-		BannedUserIDs: append([]string(nil), cfg.BannedUserIDs...),
-		BannedRoomIDs: append([]string(nil), cfg.BannedRoomIDs...),
-		RecentWindow:  cfg.MentionInboxRecentWindow,
-		Retention:     cfg.MentionInboxRetention,
-		ClaimLimit:    mentioninbox.MaxClaimItems,
+		Enabled:         cfg.MentionInboxEnabled,
+		DisabledRoomIDs: append([]string(nil), cfg.MentionInboxDisabledRoomIDs...),
+		DisabledUserIDs: append([]string(nil), cfg.MentionInboxDisabledUserIDs...),
+		BannedUserIDs:   append([]string(nil), cfg.BannedUserIDs...),
+		BannedRoomIDs:   append([]string(nil), cfg.BannedRoomIDs...),
+		RecentWindow:    cfg.MentionInboxRecentWindow,
+		Retention:       cfg.MentionInboxRetention,
+		ClaimLimit:      mentioninbox.MaxClaimItems,
 	}
 }
 

@@ -14,8 +14,7 @@ import (
 func TestPostgresRepositoryDeliveryAttemptLimitReleasesActiveClaimAndAllowsNextReturn(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled:       true,
-		TargetUserIDs: []string{"9001"},
+		Enabled: true,
 	}, nil)
 	repository := mentioninbox.NewPostgresRepository(pool, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
@@ -82,8 +81,7 @@ func recordFailureSequence(
 func TestPostgresRepositoryRecordSendFailureSerializesConcurrentCarriers(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled:       true,
-		TargetUserIDs: []string{"9001"},
+		Enabled: true,
 	}, nil)
 	metrics := &resolveMetricsRecorder{}
 	repository := mentioninbox.NewPostgresRepository(pool, metrics)
@@ -218,8 +216,7 @@ func assertClaimAttemptTimes(t *testing.T, pool *pgxpool.Pool, claimID string, w
 func TestPostgresRepositoryFailClaimTransitionsReadyClaim(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled:       true,
-		TargetUserIDs: []string{"9001"},
+		Enabled: true,
 	}, nil)
 	repository := mentioninbox.NewPostgresRepository(pool, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
@@ -241,8 +238,7 @@ func TestPostgresRepositoryFailClaimTransitionsReadyClaim(t *testing.T) {
 func TestPostgresRepositoryFailClaimSupportsPreparingClaimWithoutBody(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled:       true,
-		TargetUserIDs: []string{"9001"},
+		Enabled: true,
 	}, nil)
 	repository := mentioninbox.NewPostgresRepository(pool, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)

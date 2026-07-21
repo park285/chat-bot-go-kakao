@@ -5,28 +5,38 @@ import (
 	"strings"
 )
 
-type mentionInboxTargetValidation struct {
-	validCount          int
+type mentionInboxIDValidation struct {
 	hasBlankOrDuplicate bool
 	hasNonCanonical     bool
 }
 
 func (c *Config) validateBotMentionInbox() []string {
-	if c == nil || !c.MentionInboxEnabled {
+	if c == nil {
 		return nil
 	}
 
-	problems := make([]string, 0, 5)
-	targets := validateMentionInboxTargets(c.MentionInboxTargetUserIDs)
+	problems := make([]string, 0, 6)
 
-	if targets.validCount == 0 {
-		problems = append(problems, "MENTION_INBOX_TARGET_USER_IDS must contain at least one user when MENTION_INBOX_ENABLED=true")
-	} else if targets.hasBlankOrDuplicate {
-		problems = append(problems, "MENTION_INBOX_TARGET_USER_IDS must not contain blank or duplicate entries")
+	for _, ids := range []struct {
+		key     string
+		values  []string
+		bitSize int
+	}{
+		{key: "MENTION_INBOX_DISABLED_ROOM_IDS", values: c.MentionInboxDisabledRoomIDs, bitSize: 63},
+		{key: "MENTION_INBOX_DISABLED_USER_IDS", values: c.MentionInboxDisabledUserIDs, bitSize: 64},
+	} {
+		validation := validateMentionInboxIDs(ids.values, ids.bitSize)
+		if validation.hasBlankOrDuplicate {
+			problems = append(problems, ids.key+" must not contain blank or duplicate entries")
+		}
+
+		if validation.hasNonCanonical {
+			problems = append(problems, ids.key+" must contain canonical positive decimal IDs")
+		}
 	}
 
-	if targets.hasNonCanonical {
-		problems = append(problems, "MENTION_INBOX_TARGET_USER_IDS must contain canonical positive decimal user IDs")
+	if !c.MentionInboxEnabled {
+		return problems
 	}
 
 	if c.MentionInboxRecentWindow < 0 {
@@ -50,33 +60,32 @@ func (c *Config) validateBotMentionInbox() []string {
 	return problems
 }
 
-func validateMentionInboxTargets(rawTargets []string) mentionInboxTargetValidation {
-	result := mentionInboxTargetValidation{}
-	seen := make(map[string]struct{}, len(rawTargets))
+func validateMentionInboxIDs(rawIDs []string, bitSize int) mentionInboxIDValidation {
+	result := mentionInboxIDValidation{}
+	seen := make(map[string]struct{}, len(rawIDs))
 
-	for _, rawTarget := range rawTargets {
-		target := strings.TrimSpace(rawTarget)
-		if target == "" {
+	for _, rawID := range rawIDs {
+		id := strings.TrimSpace(rawID)
+		if id == "" {
 			result.hasBlankOrDuplicate = true
 
 			continue
 		}
 
-		value, err := strconv.ParseUint(target, 10, 64)
-		if err != nil || value == 0 || strconv.FormatUint(value, 10) != target {
+		value, err := strconv.ParseUint(id, 10, bitSize)
+		if err != nil || value == 0 || strconv.FormatUint(value, 10) != id {
 			result.hasNonCanonical = true
 
 			continue
 		}
 
-		if _, duplicate := seen[target]; duplicate {
+		if _, duplicate := seen[id]; duplicate {
 			result.hasBlankOrDuplicate = true
 
 			continue
 		}
 
-		seen[target] = struct{}{}
-		result.validCount++
+		seen[id] = struct{}{}
 	}
 
 	return result

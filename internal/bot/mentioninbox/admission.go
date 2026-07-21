@@ -18,12 +18,14 @@ type AdmissionRecorder struct {
 }
 
 type admissionObservation struct {
-	stored      int
-	duplicate   int
-	skipped     int
-	recent      int
-	expired     int
-	claimResult string
+	stored           int
+	duplicate        int
+	skipped          int
+	recent           int
+	expired          int
+	policyRoomBlocks int
+	policyUserBlocks int
+	claimResult      string
 }
 
 func NewAdmissionRecorder(policy Policy, metrics AdmissionMetrics) *AdmissionRecorder {
@@ -41,7 +43,7 @@ func (recorder *AdmissionRecorder) RecordAdmission(
 	message *webhook.Message,
 	admittedAt time.Time,
 ) (func(), error) {
-	if recorder == nil || !recorder.policy.enabled {
+	if recorder == nil || !recorder.policy.access.enabled {
 		return noopAdmissionCommit, nil
 	}
 
@@ -52,8 +54,7 @@ func (recorder *AdmissionRecorder) RecordAdmission(
 	input := normalizeAdmission(message)
 	observation := admissionObservation{}
 
-	if input.isMine || input.roomID == "" || recorder.policy.bannedRoom(input.roomID) ||
-		input.senderUserID == "" || recorder.policy.bannedUser(input.senderUserID) || !input.validMessageID {
+	if recorder.skipAdmission(input, &observation) {
 		observation.skipped = 1
 
 		return observation.commitHook(recorder.metrics), nil
@@ -65,6 +66,10 @@ func (recorder *AdmissionRecorder) RecordAdmission(
 
 	if err := recorder.captureMentions(ctx, tx, input, admittedAt.UTC(), &observation); err != nil {
 		return nil, fmt.Errorf("capture mention inbox admission: %w", err)
+	}
+
+	if recorder.returnBlockedByPolicy(input) {
+		observation.policyUserBlocks++
 	}
 
 	if !recorder.returnEligible(input) {
@@ -82,11 +87,26 @@ func (recorder *AdmissionRecorder) RecordAdmission(
 	return observation.commitHook(recorder.metrics), nil
 }
 
+func (recorder *AdmissionRecorder) skipAdmission(input normalizedAdmission, observation *admissionObservation) bool {
+	if recorder.policy.access.disabledRoom(input.roomID) {
+		observation.policyRoomBlocks++
+	}
+
+	return input.isMine || input.roomID == "" || observation.policyRoomBlocks > 0 || recorder.policy.bannedRoom(input.roomID) ||
+		input.senderUserID == "" || recorder.policy.bannedUser(input.senderUserID) || !input.validMessageID
+}
+
+func (recorder *AdmissionRecorder) returnBlockedByPolicy(input normalizedAdmission) bool {
+	return recorder.policy.access.BlockedScope(input.roomID, input.senderUserID) == PolicyScopeUser &&
+		!recorder.policy.bannedUser(input.senderUserID) && input.validThread &&
+		!isSystemProfileEvent(input.typeName, input.eventPayload)
+}
+
 func (recorder *AdmissionRecorder) lockAdmissionScopes(ctx context.Context, tx pgx.Tx, input normalizedAdmission) error {
 	targets := make(map[string]struct{}, len(input.mentions)+1)
 	for _, target := range input.mentions {
 		targetUserID := strings.TrimSpace(target.UserID)
-		if targetUserID == "" || targetUserID == input.senderUserID || !recorder.policy.target(targetUserID) || recorder.policy.bannedUser(targetUserID) {
+		if targetUserID == "" || targetUserID == input.senderUserID || !recorder.policy.access.Allows(input.roomID, targetUserID) || recorder.policy.bannedUser(targetUserID) {
 			continue
 		}
 
@@ -129,7 +149,13 @@ func (recorder *AdmissionRecorder) captureMentions(
 
 	for _, target := range input.mentions {
 		targetUserID := strings.TrimSpace(target.UserID)
-		if targetUserID == "" || targetUserID == input.senderUserID || !recorder.policy.target(targetUserID) || recorder.policy.bannedUser(targetUserID) {
+		if targetUserID == "" || targetUserID == input.senderUserID || recorder.policy.bannedUser(targetUserID) {
+			continue
+		}
+
+		if recorder.policy.access.BlockedScope(input.roomID, targetUserID) == PolicyScopeUser {
+			observation.policyUserBlocks++
+
 			continue
 		}
 
@@ -164,7 +190,7 @@ func (recorder *AdmissionRecorder) captureMentions(
 }
 
 func (recorder *AdmissionRecorder) returnEligible(input normalizedAdmission) bool {
-	return recorder.policy.target(input.senderUserID) &&
+	return recorder.policy.access.Allows(input.roomID, input.senderUserID) &&
 		!recorder.policy.bannedUser(input.senderUserID) &&
 		input.validThread &&
 		!isSystemProfileEvent(input.typeName, input.eventPayload)
@@ -194,6 +220,14 @@ func (observation admissionObservation) commitHook(metrics AdmissionMetrics) fun
 
 		if observation.claimResult != "" {
 			metrics.ObserveMentionDigestClaim(observation.claimResult)
+		}
+
+		if observation.policyRoomBlocks > 0 {
+			metrics.ObserveMentionInboxPolicyBlock(PolicyPhaseAdmission, PolicyScopeRoom, observation.policyRoomBlocks)
+		}
+
+		if observation.policyUserBlocks > 0 {
+			metrics.ObserveMentionInboxPolicyBlock(PolicyPhaseAdmission, PolicyScopeUser, observation.policyUserBlocks)
 		}
 	}
 }

@@ -34,6 +34,12 @@ const (
 	SendResultRetryable = "retryable"
 	SendResultPermanent = "permanent"
 
+	PolicyPhaseAdmission = "admission"
+	PolicyPhaseDelivery  = "delivery"
+	PolicyScopeGlobal    = "global"
+	PolicyScopeRoom      = "room"
+	PolicyScopeUser      = "user"
+
 	DefaultRetention     = 30 * 24 * time.Hour
 	DefaultPruneInterval = 24 * time.Hour
 	DefaultPruneBatch    = 500
@@ -116,6 +122,7 @@ type AdmissionMetrics interface {
 	ObserveMentionInboxRecord(result string, count int)
 	ObserveMentionInboxResolve(reason string, count int)
 	ObserveMentionDigestClaim(result string)
+	ObserveMentionInboxPolicyBlock(phase, scope string, count int)
 }
 
 type RepositoryMetrics interface {
@@ -126,6 +133,7 @@ type RepositoryMetrics interface {
 type DeliveryMetrics interface {
 	ObserveMentionDigestSend(result string)
 	ObserveMentionDigestItems(count int)
+	ObserveMentionInboxPolicyBlock(phase, scope string, count int)
 }
 
 type noopMetrics struct{}
@@ -146,9 +154,10 @@ func normalizeRepositoryMetrics(metrics RepositoryMetrics) RepositoryMetrics {
 	return metrics
 }
 
-func (noopMetrics) ObserveMentionInboxRecord(string, int)  {}
-func (noopMetrics) ObserveMentionInboxResolve(string, int) {}
-func (noopMetrics) ObserveMentionDigestClaim(string)       {}
-func (noopMetrics) ObserveMentionDigestSend(string)        {}
-func (noopMetrics) ObserveMentionDigestItems(int)          {}
-func (noopMetrics) SetMentionDigestPending(int)            {}
+func (noopMetrics) ObserveMentionInboxRecord(string, int)              {}
+func (noopMetrics) ObserveMentionInboxResolve(string, int)             {}
+func (noopMetrics) ObserveMentionDigestClaim(string)                   {}
+func (noopMetrics) ObserveMentionDigestSend(string)                    {}
+func (noopMetrics) ObserveMentionDigestItems(int)                      {}
+func (noopMetrics) ObserveMentionInboxPolicyBlock(string, string, int) {}
+func (noopMetrics) SetMentionDigestPending(int)                        {}

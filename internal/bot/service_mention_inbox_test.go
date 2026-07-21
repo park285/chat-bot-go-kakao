@@ -328,7 +328,6 @@ func TestHandleMentionInboxReturnSkipsMineInvalidAndBannedInputs(t *testing.T) {
 	for _, message := range []*IncomingMessage{
 		{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "200", IsMine: true},
 		{RoomID: "not-numeric", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"},
-		{RoomID: "1", UserID: "other", ChatLogID: "200"},
 		{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "not-numeric"},
 	} {
 		if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
@@ -360,7 +359,7 @@ func mentionInboxTestService(repository mentionInboxTestRepository, replier mark
 			repository:    repository,
 			failures:      repository,
 			replier:       replier,
-			targetUserIDs: map[string]struct{}{mentionInboxTestTargetUserID: {}},
+			accessPolicy:  mentioninbox.NewAccessPolicy(true, nil, nil),
 			bannedRoomIDs: make(map[string]struct{}),
 			bannedUserIDs: make(map[string]struct{}),
 			logger:        slog.New(slog.DiscardHandler),

@@ -13,8 +13,9 @@ import (
 )
 
 type mentionInboxMetricsStub struct {
-	sendResults []string
-	itemCounts  []int
+	sendResults  []string
+	itemCounts   []int
+	policyBlocks []string
 }
 
 func (stub *mentionInboxMetricsStub) ObserveMentionDigestSend(result string) {
@@ -23,6 +24,12 @@ func (stub *mentionInboxMetricsStub) ObserveMentionDigestSend(result string) {
 
 func (stub *mentionInboxMetricsStub) ObserveMentionDigestItems(count int) {
 	stub.itemCounts = append(stub.itemCounts, count)
+}
+
+func (stub *mentionInboxMetricsStub) ObserveMentionInboxPolicyBlock(phase, scope string, count int) {
+	for range count {
+		stub.policyBlocks = append(stub.policyBlocks, phase+":"+scope)
+	}
 }
 
 func TestIrisMessageHandlerProcessesCarrierAfterRetryableMentionDigestFailure(t *testing.T) {

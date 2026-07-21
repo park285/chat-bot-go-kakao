@@ -33,7 +33,7 @@ func (delivery *mentionInboxDelivery) returnIdentity(
 	roomID, roomOK := mentioninbox.CanonicalPositiveID(meta.RoomID)
 	userID := strings.TrimSpace(meta.UserID)
 
-	if !roomOK || userID == "" || !delivery.targetAllowed(userID) || delivery.blocked(roomID, userID) {
+	if !roomOK || userID == "" || delivery.blocked(roomID, userID) {
 		return "", "", false
 	}
 

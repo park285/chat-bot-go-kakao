@@ -162,12 +162,13 @@ type WorkerJobConfig struct {
 }
 
 type MentionInboxConfig struct {
-	MentionInboxEnabled        bool
-	MentionInboxTargetUserIDs  []string
-	MentionInboxRecentWindow   time.Duration
-	MentionInboxRetention      time.Duration
-	MentionInboxPruneInterval  time.Duration
-	MentionInboxPruneBatchSize int
+	MentionInboxEnabled         bool
+	MentionInboxDisabledRoomIDs []string
+	MentionInboxDisabledUserIDs []string
+	MentionInboxRecentWindow    time.Duration
+	MentionInboxRetention       time.Duration
+	MentionInboxPruneInterval   time.Duration
+	MentionInboxPruneBatchSize  int
 }
 
 type HTTPServerConfig struct {

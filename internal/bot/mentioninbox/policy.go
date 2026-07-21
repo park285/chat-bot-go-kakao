@@ -6,23 +6,57 @@ import (
 )
 
 type Policy struct {
-	Enabled       bool
-	TargetUserIDs []string
-	BannedUserIDs []string
-	BannedRoomIDs []string
-	RecentWindow  time.Duration
-	Retention     time.Duration
-	ClaimLimit    int
+	Enabled         bool
+	DisabledRoomIDs []string
+	DisabledUserIDs []string
+	BannedUserIDs   []string
+	BannedRoomIDs   []string
+	RecentWindow    time.Duration
+	Retention       time.Duration
+	ClaimLimit      int
 }
 
 type normalizedPolicy struct {
-	enabled       bool
-	targetUserIDs map[string]struct{}
+	access        AccessPolicy
 	bannedUserIDs map[string]struct{}
 	bannedRoomIDs map[string]struct{}
 	recentWindow  time.Duration
 	retention     time.Duration
 	claimLimit    int
+}
+
+type AccessPolicy struct {
+	enabled         bool
+	disabledRoomIDs map[string]struct{}
+	disabledUserIDs map[string]struct{}
+}
+
+func NewAccessPolicy(enabled bool, disabledRoomIDs, disabledUserIDs []string) AccessPolicy {
+	return AccessPolicy{
+		enabled:         enabled,
+		disabledRoomIDs: normalizedSet(disabledRoomIDs),
+		disabledUserIDs: normalizedSet(disabledUserIDs),
+	}
+}
+
+func (policy AccessPolicy) Allows(roomID, userID string) bool {
+	return policy.BlockedScope(roomID, userID) == ""
+}
+
+func (policy AccessPolicy) BlockedScope(roomID, userID string) string {
+	if !policy.enabled {
+		return PolicyScopeGlobal
+	}
+
+	if _, disabled := policy.disabledRoomIDs[strings.TrimSpace(roomID)]; disabled {
+		return PolicyScopeRoom
+	}
+
+	if _, disabled := policy.disabledUserIDs[strings.TrimSpace(userID)]; disabled {
+		return PolicyScopeUser
+	}
+
+	return ""
 }
 
 func (policy Policy) normalized() normalizedPolicy {
@@ -39,8 +73,7 @@ func (policy Policy) normalized() normalizedPolicy {
 	}
 
 	return normalizedPolicy{
-		enabled:       policy.Enabled,
-		targetUserIDs: normalizedSet(policy.TargetUserIDs),
+		access:        NewAccessPolicy(policy.Enabled, policy.DisabledRoomIDs, policy.DisabledUserIDs),
 		bannedUserIDs: normalizedSet(policy.BannedUserIDs),
 		bannedRoomIDs: normalizedSet(policy.BannedRoomIDs),
 		recentWindow:  recentWindow,
@@ -71,10 +104,10 @@ func normalizedSet(values []string) map[string]struct{} {
 	return result
 }
 
-func (policy normalizedPolicy) target(userID string) bool {
-	_, ok := policy.targetUserIDs[strings.TrimSpace(userID)]
+func (policy AccessPolicy) disabledRoom(roomID string) bool {
+	_, disabled := policy.disabledRoomIDs[strings.TrimSpace(roomID)]
 
-	return ok
+	return disabled
 }
 
 func (policy normalizedPolicy) bannedUser(userID string) bool {

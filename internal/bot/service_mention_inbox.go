@@ -21,7 +21,7 @@ type mentionInboxDelivery struct {
 	metrics       mentioninbox.DeliveryMetrics
 	replier       markdownReplier
 	profileLookup profile.LookupClient
-	targetUserIDs map[string]struct{}
+	accessPolicy  mentioninbox.AccessPolicy
 	bannedUserIDs map[string]struct{}
 	bannedRoomIDs map[string]struct{}
 	claimLocks    mentionInboxClaimLocks
@@ -39,7 +39,7 @@ func newMentionInboxDelivery(opts *Options, logger *slog.Logger) *mentionInboxDe
 		metrics:       opts.MentionInboxMetrics,
 		replier:       opts.MarkdownReplier,
 		profileLookup: opts.ProfileLookup,
-		targetUserIDs: normalizeUserIDSet(opts.MentionInboxTargetUserIDs),
+		accessPolicy:  mentioninbox.NewAccessPolicy(opts.MentionInboxEnabled, opts.MentionInboxDisabledRoomIDs, opts.MentionInboxDisabledUserIDs),
 		bannedUserIDs: normalizeUserIDSet(opts.BannedUserIDs),
 		bannedRoomIDs: normalizeRoomIDSet(opts.BannedRoomIDs),
 		logger:        logger,
@@ -292,13 +292,15 @@ func (delivery *mentionInboxDelivery) lookupNames(ctx context.Context, roomID st
 	return names
 }
 
-func (delivery *mentionInboxDelivery) targetAllowed(userID string) bool {
-	_, ok := delivery.targetUserIDs[strings.TrimSpace(userID)]
-
-	return ok
-}
-
 func (delivery *mentionInboxDelivery) blocked(roomID, userID string) bool {
+	if scope := delivery.accessPolicy.BlockedScope(roomID, userID); scope != "" {
+		if delivery.metrics != nil {
+			delivery.metrics.ObserveMentionInboxPolicyBlock(mentioninbox.PolicyPhaseDelivery, scope, 1)
+		}
+
+		return true
+	}
+
 	if _, banned := delivery.bannedRoomIDs[strings.TrimSpace(roomID)]; banned {
 		return true
 	}

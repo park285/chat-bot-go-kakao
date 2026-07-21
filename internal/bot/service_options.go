@@ -60,7 +60,8 @@ type Options struct {
 	MentionInboxRepository        mentioninbox.DeliveryRepository
 	MentionInboxFailureRepository mentioninbox.FailureRepository
 	MentionInboxMetrics           mentioninbox.DeliveryMetrics
-	MentionInboxTargetUserIDs     []string
+	MentionInboxDisabledRoomIDs   []string
+	MentionInboxDisabledUserIDs   []string
 }
 
 type AsyncOptions struct {
@@ -248,10 +249,6 @@ func validateMentionInboxOptions(opts *Options) error {
 
 	if isNilDependency(opts.MentionInboxFailureRepository) {
 		return errors.New("mention inbox failure repository is required when the mention inbox repository is configured")
-	}
-
-	if len(normalizeUserIDSet(opts.MentionInboxTargetUserIDs)) == 0 {
-		return errors.New("mention inbox target user IDs are required when the mention inbox repository is configured")
 	}
 
 	if isNilDependency(opts.MarkdownReplier) {
