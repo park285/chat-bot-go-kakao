@@ -101,6 +101,7 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 
 	meta := messageContextFromIncoming(msg)
 	parsed := parse.ParseCommand(msg.Text)
+	applyQuotedReply(&parsed, msg)
 
 	if (memberidentity.Controller{Deps: memberIdentityDepsVal(s)}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(meta)) {
 		return
