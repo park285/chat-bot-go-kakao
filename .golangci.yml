@@ -304,6 +304,3 @@ formatters:
   exclusions:
     generated: strict
     warn-unused: true
-    paths:
-      - scripts/perf/benchgate
-
