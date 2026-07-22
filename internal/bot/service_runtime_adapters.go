@@ -72,8 +72,8 @@ func (r serviceAnswerRuntime) StructuredResponseFormat(commandKind parse.Command
 	return r.structuredResponseFormat(commandKind)
 }
 
-func (r serviceAnswerRuntime) PrepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) (answer.AnswerOutput, error) {
-	out, err := prepareQuestionAnswerOutput(r.Service, meta, promptText, commandKind, model, rawAnswer)
+func (r serviceAnswerRuntime) PrepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model string, completion cliproxy.CompletionResult) (answer.AnswerOutput, error) {
+	out, err := prepareQuestionAnswerOutput(r.Service, meta, promptText, commandKind, model, completion)
 	if err != nil {
 		return answer.AnswerOutput{}, fmt.Errorf("prepare service answer output: %w", err)
 	}

@@ -53,9 +53,11 @@ func TestRunPipeline_HappyPath(t *testing.T) {
 			generateCalled = true
 
 			return cliproxy.CompletionResult{
-				Text:  "raw answer",
-				Model: testModel,
-				Usage: cliproxy.TokenUsage{InputTokens: 100, OutputTokens: 50},
+				Text:           "raw answer",
+				Model:          testModel,
+				Usage:          cliproxy.TokenUsage{InputTokens: 100, OutputTokens: 50},
+				WebSearchCalls: 1,
+				Citations:      cliproxy.CitationMetadata{{Title: "Source", URL: "https://example.com/source"}},
 			}, nil
 		},
 	)
@@ -67,6 +69,8 @@ func TestRunPipeline_HappyPath(t *testing.T) {
 	assert.True(t, runtime.mentionSent, "ask command should trigger mention")
 	assert.Contains(t, runtime.logStages, "start")
 	assert.Equal(t, []string{"record_usage", "send_answer", "finalize_usage"}, runtime.events)
+	assert.Equal(t, 1, runtime.preparedCompletion.WebSearchCalls)
+	assert.Equal(t, "https://example.com/source", runtime.preparedCompletion.Citations[0].URL)
 }
 
 //nolint:wsl_v5 // staged target의 모든 필드를 한 fixture에서 비교한다.

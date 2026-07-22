@@ -101,7 +101,7 @@ type Runtime interface {
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	ShouldUseStructuredOutputs(commandKind parse.CommandKind) bool
 	StructuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat
-	PrepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) (AnswerOutput, error)
+	PrepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model string, completion cliproxy.CompletionResult) (AnswerOutput, error)
 	PromptCacheKey(meta *messageContext) string
 	NewPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
 	NewStructuredPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer

@@ -73,3 +73,20 @@ func TestRecordNativeQualityAnswerStoresSuccessfulCompletionText(t *testing.T) {
 		t.Fatalf("successful completion text = (%q, %d)", report.Answer, report.AnswerBytes)
 	}
 }
+
+func TestRecordNativeQualityAnswerExtractsStructuredBodyAndCitationCount(t *testing.T) {
+	t.Parallel()
+
+	report := nativeQualityReport{}
+	result := cliproxy.CompletionResult{
+		Text:      `{"response_mode":"answer","answer_body":"검증된 본문","artifact":null,"search_status":"not_applicable","related_concepts":[],"sources":[{"title":"Candidate","url":"https://example.com/candidate"}]}`,
+		Citations: cliproxy.CitationMetadata{{Title: "Official", URL: "https://example.com/source"}},
+	}
+
+	if err := recordNativeQualityAnswer(&report, result, nil); err != nil {
+		t.Fatalf("recordNativeQualityAnswer() error = %v", err)
+	}
+	if report.Answer != "검증된 본문" || report.AnswerCitationCount != 1 || report.AnswerSourceCandidateCount != 1 {
+		t.Fatalf("structured answer report = %#v", report)
+	}
+}

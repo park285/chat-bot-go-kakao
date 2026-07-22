@@ -57,13 +57,13 @@ func prepareQuestionAnswerOutput(
 	promptText string,
 	commandKind parse.CommandKind,
 	model string,
-	rawAnswer string,
+	completion cliproxy.CompletionResult,
 ) (answerOutput, error) {
 	if commandKind != parse.CommandAsk || !s.shouldUseStructuredOutputs(commandKind) || s.structuredOutput.renderer == nil {
-		return s.prepareAnswerOutput(meta, promptText, commandKind, model, rawAnswer), nil
+		return s.prepareAnswerOutput(meta, promptText, commandKind, model, completion.Text), nil
 	}
 
-	parsed, parseMeta, err := botresponse.ParseForModel(model, rawAnswer)
+	parsed, parseMeta, err := botresponse.ParseForModel(model, completion.Text)
 	if err != nil {
 		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "parse_failed", err)
 
@@ -73,6 +73,8 @@ func prepareQuestionAnswerOutput(
 	if parseMeta.UsedFallback {
 		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "parse_recovered", nil)
 	}
+
+	applySearchMetadata(&parsed, completion)
 
 	if parsed.ResponseMode != botresponse.ModeArtifact {
 		return prepareParsedAnswerOutput(s, meta, promptText, commandKind, parsed), nil

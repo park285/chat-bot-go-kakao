@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func TestServiceStructuredOutputDepsPreserveOptions(t *testing.T) {
@@ -28,6 +29,23 @@ func TestServiceStructuredOutputDepsPreserveOptions(t *testing.T) {
 	require.Equal(t, simSchema, got.structuredOutput.simSchema)
 }
 
+func TestBotStructuredSchemaKeepsSearchStatusAsPlaceholder(t *testing.T) {
+	t.Parallel()
+
+	schema := testStructuredOutputSchemaByName(t, "bot")
+	properties, ok := schema["properties"].(map[string]any)
+	require.True(t, ok)
+
+	searchStatus, ok := properties["search_status"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, []any{"not_applicable"}, searchStatus["enum"])
+	require.Contains(t, searchStatus["description"], "placeholder")
+
+	sources, ok := properties["sources"].(map[string]any)
+	require.True(t, ok)
+	require.Contains(t, sources["description"], "Untrusted citation candidates")
+}
+
 func TestPrepareQuestionAnswerOutputBuildsSanitizedArtifact(t *testing.T) {
 	t.Parallel()
 
@@ -41,7 +59,7 @@ func TestPrepareQuestionAnswerOutputBuildsSanitizedArtifact(t *testing.T) {
 		"HTML 파일로 만들어줘",
 		parse.CommandAsk,
 		"gpt-test",
-		`{"response_mode":"artifact","answer_body":"요청하신 HTML 파일입니다.","artifact":{"format":"html","file_name":"report.html","language":"","content":"<h1>보고서</h1><script>alert(1)</script>"},"search_status":"not_applicable","related_concepts":[],"sources":[]}`,
+		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"요청하신 HTML 파일입니다.","artifact":{"format":"html","file_name":"report.html","language":"","content":"<h1>보고서</h1><script>alert(1)</script>"},"search_status":"not_applicable","related_concepts":[],"sources":[]}`},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, output.Artifact)
@@ -64,7 +82,103 @@ func TestPrepareQuestionAnswerOutputRejectsInvalidArtifact(t *testing.T) {
 		"파일로 만들어줘",
 		parse.CommandAsk,
 		"gpt-test",
-		`{"response_mode":"artifact","answer_body":"파일입니다.","artifact":{"format":"code","file_name":"malware.exe","language":"go","content":"package main"},"search_status":"not_applicable","related_concepts":[],"sources":[]}`,
+		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"파일입니다.","artifact":{"format":"code","file_name":"malware.exe","language":"go","content":"package main"},"search_status":"not_applicable","related_concepts":[],"sources":[]}`},
 	)
 	require.ErrorContains(t, err, "extension")
+}
+
+func TestPrepareQuestionAnswerOutputUsesObservedSearchMetadata(t *testing.T) {
+	t.Parallel()
+
+	opts := Options{}
+	applyStructuredOutputTestOptions(t, &opts)
+
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+
+	completion := cliproxy.CompletionResult{
+		Text:           `{"response_mode":"answer","answer_body":"보호대가 도움이 될 수 있습니다. ([MedlinePlus](https://example.com/wrist))","artifact":null,"search_status":"not_applicable","related_concepts":[],"sources":[{"title":"모델 출처","url":"https://unverified.example/source"}]}`,
+		WebSearchCalls: 1,
+		Citations: cliproxy.CitationMetadata{{
+			Title: "MedlinePlus Wrist guidance",
+			URL:   "https://example.com/wrist",
+		}},
+	}
+
+	output, err := prepareQuestionAnswerOutput(svc,
+		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		"손목 보호대가 도움 될까?",
+		parse.CommandAsk,
+		"gpt-test",
+		completion,
+	)
+	require.NoError(t, err)
+	require.Equal(t, "보호대가 도움이 될 수 있습니다. ([1])\n\n출처\n1. MedlinePlus Wrist guidance - https://example.com/wrist\n\n웹에서 확인함 · 출처 1개", output.ReplyText)
+	require.NotContains(t, output.ReplyText, "unverified.example")
+}
+
+func TestPrepareQuestionAnswerOutputReportsMissingObservedCitations(t *testing.T) {
+	t.Parallel()
+
+	opts := Options{}
+	applyStructuredOutputTestOptions(t, &opts)
+
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+	completion := cliproxy.CompletionResult{
+		Text:           `{"response_mode":"answer","answer_body":"검색했지만 확인 가능한 출처가 없습니다.","artifact":null,"search_status":"not_applicable","related_concepts":[],"sources":[]}`,
+		WebSearchCalls: 1,
+	}
+
+	output, err := prepareQuestionAnswerOutput(svc,
+		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		"검색해줘",
+		parse.CommandAsk,
+		"gpt-test",
+		completion,
+	)
+	require.NoError(t, err)
+	require.Equal(t, "검색했지만 확인 가능한 출처가 없습니다.\n\n확인 가능한 웹 출처 없음", output.ReplyText)
+}
+
+func TestPrepareQuestionAnswerOutputUsesBoundedSourceFallback(t *testing.T) {
+	t.Parallel()
+
+	opts := Options{}
+	applyStructuredOutputTestOptions(t, &opts)
+
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+	completion := cliproxy.CompletionResult{
+		Text:           `{"response_mode":"answer","answer_body":"RFC 원문을 확인했습니다. (rfc-editor.org( https://www.rfc-editor.org/rfc/rfc9114 ))","artifact":null,"search_status":"not_applicable","related_concepts":[],"sources":[{"title":"RFC 9114","url":"https://www.rfc-editor.org/rfc/rfc9114"},{"title":"안전하지 않은 후보","url":"http://example.com/source"}]}`,
+		WebSearchCalls: 1,
+	}
+
+	output, err := prepareQuestionAnswerOutput(svc,
+		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		"HTTP/3 RFC를 확인해줘",
+		parse.CommandAsk,
+		"gpt-test",
+		completion,
+	)
+	require.NoError(t, err)
+	require.Equal(t, "RFC 원문을 확인했습니다. ([1])\n\n출처\n1. RFC 9114 - https://www.rfc-editor.org/rfc/rfc9114\n\n웹에서 확인함 · 출처 1개", output.ReplyText)
+	require.NotContains(t, output.ReplyText, "http://example.com")
+}
+
+func TestPrepareQuestionAnswerOutputRemovesUnobservedSourceCandidates(t *testing.T) {
+	t.Parallel()
+
+	opts := Options{}
+	applyStructuredOutputTestOptions(t, &opts)
+
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+
+	completion := cliproxy.CompletionResult{Text: `{"response_mode":"answer","answer_body":"검색 없는 답변입니다.","artifact":null,"search_status":"not_applicable","related_concepts":[],"sources":[{"title":"임의 출처","url":"https://unverified.example/source"}]}`}
+	output, err := prepareQuestionAnswerOutput(svc,
+		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		"안정된 사실 질문",
+		parse.CommandAsk,
+		"gpt-test",
+		completion,
+	)
+	require.NoError(t, err)
+	require.Equal(t, "검색 없는 답변입니다.", output.ReplyText)
 }

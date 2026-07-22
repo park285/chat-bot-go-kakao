@@ -1,28 +1,28 @@
 ko:
   related_concepts_title: "알아두면 좋은 연관 개념"
-  sources_title: "검증된 출처"
+  sources_title: "출처"
   search_status:
-    web_search_used: "[웹 검색 적용]"
-    web_search_no_results: "[검색 결과 없음]"
-    web_search_error: "[검색 오류]"
+    web_search_used: "웹에서 확인함 · 출처 {sourceCount}개"
+    web_search_no_results: "확인 가능한 웹 출처 없음"
+    web_search_error: "웹 검색 오류"
 en:
   related_concepts_title: "Related concepts"
-  sources_title: "Verified sources"
+  sources_title: "Sources"
   search_status:
-    web_search_used: "[Web search used]"
-    web_search_no_results: "[No search results]"
-    web_search_error: "[Search error]"
+    web_search_used: "Checked on the web · {sourceCount} sources"
+    web_search_no_results: "No verifiable web sources"
+    web_search_error: "Web search error"
 ja:
   related_concepts_title: "関連して知っておくとよい概念"
-  sources_title: "確認済みの出典"
+  sources_title: "出典"
   search_status:
-    web_search_used: "[ウェブ検索を使用]"
-    web_search_no_results: "[検索結果なし]"
-    web_search_error: "[検索エラー]"
+    web_search_used: "ウェブで確認済み · 出典{sourceCount}件"
+    web_search_no_results: "確認可能なウェブ出典なし"
+    web_search_error: "ウェブ検索エラー"
 zh:
   related_concepts_title: "相关概念"
-  sources_title: "已验证来源"
+  sources_title: "来源"
   search_status:
-    web_search_used: "[已使用网页搜索]"
-    web_search_no_results: "[没有搜索结果]"
-    web_search_error: "[搜索错误]"
+    web_search_used: "已通过网页核实 · {sourceCount}个来源"
+    web_search_no_results: "没有可验证的网页来源"
+    web_search_error: "网页搜索错误"

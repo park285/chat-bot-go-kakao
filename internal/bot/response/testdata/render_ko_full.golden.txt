@@ -1,11 +1,11 @@
-[웹 검색 적용]
-
 정답 본문입니다.
 
 알아두면 좋은 연관 개념
 - 벡터 검색: 의미적으로 비슷한 문서를 찾는 방식입니다.
 - JSON Schema: 응답 구조를 강제하는 규약입니다.
 
-검증된 출처
+출처
 1. OpenAI Structured Outputs - https://example.com/structured
 2. JSON Schema - https://example.com/schema
+
+웹에서 확인함 · 출처 2개

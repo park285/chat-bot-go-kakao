@@ -142,6 +142,37 @@ func TestGenerationProtectionKeepsDecodeIncompleteFailClosed(t *testing.T) {
 	require.ErrorIs(t, protection.Validate(output), outputguard.ErrRestrictedGeneratedText)
 }
 
+func TestGenerationProtectionAllowsStructuredCitationsWithEncodedTrackingMetadata(t *testing.T) {
+	t.Parallel()
+
+	protection, err := NewFromInstructionTexts(longProtectionTestText("private marker"))
+	require.NoError(t, err)
+
+	encoded := base64.StdEncoding.EncodeToString([]byte("readable citation metadata"))
+
+	var output strings.Builder
+
+	output.WriteString(`{"response_mode":"answer","answer_body":"근거를 확인한 답변입니다.","artifact":null,"search_status":"web_search_used","related_concepts":[],"sources":[`)
+
+	for sourceIndex := range 4 {
+		if sourceIndex > 0 {
+			output.WriteByte(',')
+		}
+
+		output.WriteString(`{"title":"Verified source","url":"https://example.com/`)
+		output.WriteString(encoded)
+		output.WriteByte('/')
+		output.WriteString(encoded)
+		output.WriteString(`?token=`)
+		output.WriteString(encoded)
+		output.WriteString(`"}`)
+	}
+
+	output.WriteString(`]}`)
+
+	assert.NoError(t, protection.Validate(output.String()))
+}
+
 func TestGenerationProtectionRetainsOnlyBoundGuardAndMetadata(t *testing.T) {
 	t.Parallel()
 

@@ -52,13 +52,9 @@
       ]
     },
     "search_status": {
+      "description": "Compatibility placeholder. The application derives the final search status from provider metadata.",
       "type": "string",
-      "enum": [
-        "not_applicable",
-        "web_search_used",
-        "web_search_no_results",
-        "web_search_error"
-      ]
+      "enum": ["not_applicable"]
     },
     "related_concepts": {
       "type": "array",
@@ -69,6 +65,7 @@
       "maxItems": 3
     },
     "sources": {
+      "description": "Untrusted citation candidates. After an observed web search, the application prefers validated provider citations and otherwise retains only bounded HTTPS candidates.",
       "type": "array",
       "items": {
         "type": "object",

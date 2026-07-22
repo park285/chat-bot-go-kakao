@@ -40,54 +40,110 @@ var completionHTTPSURLPattern = regexp.MustCompile(`https://[^\s<>"\]\)]+`)
 const (
 	maxCompletionCitations        = 8
 	maxCitationURLBytes           = 2048
+	maxCitationTitleRunes         = 200
 	responseAnnotationURLCitation = "url_citation"
 	responseOutputContentTypeText = "output_text"
-	responseOutputItemTypeMessage = "message"
 )
 
-func extractResponseCitations(items []responses.ResponseOutputItemUnion) CitationMetadata {
-	citations := CitationMetadata{}
-	seen := make(map[string]struct{}, maxCompletionCitations)
+func extractResponseCitations(items []responses.ResponseOutputItemUnion, selectedText string) CitationMetadata {
+	item := selectedResponseMessage(items, selectedText)
+	if item == nil {
+		return nil
+	}
 
-	for i := range items {
-		item := &items[i]
-		if item.Type != responseOutputItemTypeMessage {
+	citations := make(CitationMetadata, 0, maxCompletionCitations)
+	seen := make(map[string]int, maxCompletionCitations)
+
+	for j := range item.Content {
+		content := &item.Content[j]
+		if content.Type != responseOutputContentTypeText {
 			continue
 		}
 
-		for j := range item.Content {
-			content := &item.Content[j]
-			if content.Type != responseOutputContentTypeText {
-				continue
-			}
-
-			for k := range content.Annotations {
-				annotation := &content.Annotations[k]
-				if annotation.Type != responseAnnotationURLCitation {
-					continue
-				}
-
-				citation, key, ok := normalizeCitationURL(annotation.URL)
-				if !ok {
-					continue
-				}
-
-				if _, exists := seen[key]; exists {
-					continue
-				}
-
-				seen[key] = struct{}{}
-				citations.URLs[citations.Count] = citation
-				citations.Count++
-
-				if citations.Count == maxCompletionCitations {
-					return citations
-				}
+		for k := range content.Annotations {
+			annotation := &content.Annotations[k]
+			if addResponseCitation(&citations, seen, annotation) {
+				return citations
 			}
 		}
 	}
 
 	return citations
+}
+
+func selectedResponseMessage(items []responses.ResponseOutputItemUnion, selectedText string) *responses.ResponseOutputItemUnion {
+	selectedText = strings.TrimSpace(selectedText)
+	if selectedText == "" {
+		return nil
+	}
+
+	var fallback *responses.ResponseOutputItemUnion
+
+	for i := range items {
+		item := &items[i]
+		if item.Type != payloadTypeMessage || item.Status != responseStatusCompleted || responseMessageText(item.Content) != selectedText {
+			continue
+		}
+
+		if item.Phase == responses.ResponseOutputMessagePhaseFinalAnswer {
+			return item
+		}
+
+		fallback = item
+	}
+
+	return fallback
+}
+
+func responseMessageText(content []responses.ResponseOutputMessageContentUnion) string {
+	var builder strings.Builder
+
+	for i := range content {
+		if content[i].Type == responseOutputContentTypeText {
+			builder.WriteString(content[i].Text)
+		}
+	}
+
+	return strings.TrimSpace(builder.String())
+}
+
+func addResponseCitation(
+	citations *CitationMetadata,
+	seen map[string]int,
+	annotation *responses.ResponseOutputTextAnnotationUnion,
+) bool {
+	if annotation.Type != responseAnnotationURLCitation {
+		return false
+	}
+
+	citation, key, ok := normalizeCitationURL(stripOpenAITrackingParam(annotation.URL))
+	if !ok {
+		return false
+	}
+
+	if existing, exists := seen[key]; exists {
+		if (*citations)[existing].Title == "" {
+			(*citations)[existing].Title = normalizeCitationTitle(annotation.Title)
+		}
+
+		return false
+	}
+
+	seen[key] = len(*citations)
+	*citations = append(*citations, Citation{Title: normalizeCitationTitle(annotation.Title), URL: citation})
+
+	return len(*citations) == maxCompletionCitations
+}
+
+func normalizeCitationTitle(raw string) string {
+	title := strings.Join(strings.Fields(raw), " ")
+	characters := []rune(title)
+
+	if len(characters) <= maxCitationTitleRunes {
+		return title
+	}
+
+	return string(characters[:maxCitationTitleRunes])
 }
 
 func normalizeCitationURL(raw string) (string, string, bool) {

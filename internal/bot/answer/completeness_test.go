@@ -3,6 +3,7 @@ package answer
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -124,7 +125,7 @@ func TestCorrectPromiseOnlyAnswerStopsAfterOneRetry(t *testing.T) {
 	req := &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "question"}}}
 
 	answer, err := ctrl.correctPromiseOnlyAnswer(t.Context(), req, cliproxy.CompletionResult{Text: "검색해볼게요."})
-	if !errors.Is(err, ErrPromiseOnlyAnswer) || answer != (cliproxy.CompletionResult{}) || len(generator.requests) != 1 {
+	if !errors.Is(err, ErrPromiseOnlyAnswer) || !reflect.DeepEqual(answer, cliproxy.CompletionResult{}) || len(generator.requests) != 1 {
 		t.Fatalf("correctPromiseOnlyAnswer() = (%#v, %v), calls=%d", answer, err, len(generator.requests))
 	}
 
@@ -141,7 +142,7 @@ func TestCorrectPromiseOnlyAnswerRejectsCorrectiveInstructionEcho(t *testing.T) 
 	req := &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "current request"}}}
 
 	answer, err := ctrl.correctPromiseOnlyAnswer(t.Context(), req, cliproxy.CompletionResult{Text: "찾아볼게요."})
-	if err == nil || answer != (cliproxy.CompletionResult{}) || len(generator.requests) != 1 {
+	if err == nil || !reflect.DeepEqual(answer, cliproxy.CompletionResult{}) || len(generator.requests) != 1 {
 		t.Fatalf("correctPromiseOnlyAnswer() = (%#v, %v), calls=%d", answer, err, len(generator.requests))
 	}
 }
@@ -154,7 +155,7 @@ func TestCorrectPromiseOnlyAnswerDoesNotRetryCompleteAnswer(t *testing.T) {
 	initial := cliproxy.CompletionResult{Text: "현재 확인된 답은 A입니다.", Model: testModel}
 	answer, err := ctrl.correctPromiseOnlyAnswer(t.Context(), &cliproxy.CompletionRequest{}, initial)
 
-	if err != nil || answer != initial || len(generator.requests) != 0 {
+	if err != nil || !reflect.DeepEqual(answer, initial) || len(generator.requests) != 0 {
 		t.Fatalf("correctPromiseOnlyAnswer() = (%#v, %v), calls=%d", answer, err, len(generator.requests))
 	}
 }

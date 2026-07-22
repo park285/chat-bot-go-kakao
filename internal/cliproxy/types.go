@@ -20,14 +20,15 @@ const (
 	MessageRoleDeveloper = messageRoleDeveloper
 	MessageRoleUser      = messageRoleUser
 
-	payloadFieldType     = "type"
-	payloadFieldRole     = "role"
-	payloadFieldContent  = "content"
-	payloadFieldText     = "text"
-	payloadTypeMessage   = "message"
-	payloadTypeInputText = "input_text"
-	toolChoiceAuto       = "auto"
-	toolChoiceRequired   = "required"
+	payloadFieldType        = "type"
+	payloadFieldRole        = "role"
+	payloadFieldContent     = "content"
+	payloadFieldText        = "text"
+	payloadTypeMessage      = "message"
+	payloadTypeInputText    = "input_text"
+	toolChoiceAuto          = "auto"
+	toolChoiceRequired      = "required"
+	responseStatusCompleted = "completed"
 
 	defaultSize         = "1024x1024"
 	defaultAction       = "generate"
@@ -79,10 +80,12 @@ type CompletionResult struct {
 	Citations      CitationMetadata
 }
 
-type CitationMetadata struct {
-	URLs  [maxCompletionCitations]string
-	Count uint8
+type Citation struct {
+	Title string
+	URL   string
 }
+
+type CitationMetadata []Citation
 
 type ImageGenerationRequest struct {
 	Prompt        string

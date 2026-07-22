@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -70,7 +71,7 @@ func loadRendererConfig(path string) (RendererConfig, error) {
 	}
 
 	if len(config.SectionOrder) == 0 {
-		config.SectionOrder = []string{"search_status", "answer_body", "related_concepts", "sources"}
+		config.SectionOrder = []string{"answer_body", "related_concepts", "sources", "search_status"}
 	}
 
 	return config, nil
@@ -97,7 +98,7 @@ func (r *Renderer) Render(resp *AssistantResponse, ctx RenderContext) (string, e
 		return "", fmt.Errorf("resolve labels: %w", err)
 	}
 
-	headerLines := r.headerLines(resp, ctx, labels)
+	headerLines := r.headerLines(ctx)
 	bodySections := r.bodySections(resp, labels)
 
 	if len(headerLines) == 0 && len(bodySections) == 0 {
@@ -115,17 +116,12 @@ func (r *Renderer) Render(resp *AssistantResponse, ctx RenderContext) (string, e
 	return strings.Join(headerLines, "\n") + "\n\n" + strings.Join(bodySections, "\n\n"), nil
 }
 
-func (r *Renderer) headerLines(resp *AssistantResponse, ctx RenderContext, labels Labels) []string {
-	lines := make([]string, 0, 2)
+func (r *Renderer) headerLines(ctx RenderContext) []string {
+	lines := make([]string, 0, 1)
 
 	for _, section := range r.config.SectionOrder {
-		switch section {
-		case "timestamp":
+		if section == "timestamp" {
 			if line := renderTimestamp(r.config.TimestampFormat, ctx.CurrentTime); line != "" {
-				lines = append(lines, line)
-			}
-		case "search_status":
-			if line := r.renderSearchStatus(resp.SearchStatus, labels); line != "" {
 				lines = append(lines, line)
 			}
 		}
@@ -140,7 +136,7 @@ func (r *Renderer) bodySections(resp *AssistantResponse, labels Labels) []string
 	for _, section := range r.config.SectionOrder {
 		switch section {
 		case "answer_body":
-			if body := strings.TrimSpace(resp.AnswerBody); body != "" {
+			if body := strings.TrimSpace(compactCitationLinks(resp.AnswerBody, resp.Sources)); body != "" {
 				sections = append(sections, body)
 			}
 		case "related_concepts":
@@ -150,6 +146,10 @@ func (r *Renderer) bodySections(resp *AssistantResponse, labels Labels) []string
 		case "sources":
 			if sectionText := renderSourcesSection(labels.SourcesTitle, resp.Sources); sectionText != "" {
 				sections = append(sections, sectionText)
+			}
+		case "search_status":
+			if line := r.renderSearchStatus(resp.SearchStatus, len(resp.Sources), labels); line != "" {
+				sections = append(sections, line)
 			}
 		}
 	}
@@ -165,7 +165,7 @@ func renderTimestamp(format string, currentTime time.Time) string {
 	return strings.ReplaceAll(format, "{currentTime}", currentTime.In(bottypes.KSTZone).Format(time.TimeOnly))
 }
 
-func (r *Renderer) renderSearchStatus(status SearchStatus, labels Labels) string {
+func (r *Renderer) renderSearchStatus(status SearchStatus, sourceCount int, labels Labels) string {
 	if status == "" || r.omitSearchStatus(status) {
 		return ""
 	}
@@ -174,7 +174,9 @@ func (r *Renderer) renderSearchStatus(status SearchStatus, labels Labels) string
 		return ""
 	}
 
-	return strings.TrimSpace(labels.SearchStatus[string(status)])
+	label := strings.TrimSpace(labels.SearchStatus[string(status)])
+
+	return strings.ReplaceAll(label, "{sourceCount}", strconv.Itoa(sourceCount))
 }
 
 func (r *Renderer) omitSearchStatus(status SearchStatus) bool {

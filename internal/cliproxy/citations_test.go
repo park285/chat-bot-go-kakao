@@ -14,8 +14,9 @@ func TestExtractResponseCitationsAppliesBoundsAndURLPolicy(t *testing.T) {
 	annotations := make([]responses.ResponseOutputTextAnnotationUnion, 0, maxCompletionCitations+6)
 	for i := range maxCompletionCitations + 2 {
 		annotations = append(annotations, responses.ResponseOutputTextAnnotationUnion{
-			Type: responseAnnotationURLCitation,
-			URL:  fmt.Sprintf("https://example.com/%d", i),
+			Type:  responseAnnotationURLCitation,
+			Title: fmt.Sprintf("Source %d", i),
+			URL:   fmt.Sprintf("https://example.com/%d", i),
 		})
 	}
 
@@ -27,21 +28,72 @@ func TestExtractResponseCitationsAppliesBoundsAndURLPolicy(t *testing.T) {
 	)
 
 	got := extractResponseCitations([]responses.ResponseOutputItemUnion{{
-		Type: "message",
+		Type: payloadTypeMessage, Status: responseStatusCompleted,
 		Content: []responses.ResponseOutputMessageContentUnion{{
-			Type: "output_text", Annotations: annotations,
+			Type: "output_text", Text: "final", Annotations: annotations,
 		}},
-	}})
+	}}, "final")
 
-	if int(got.Count) != maxCompletionCitations {
+	if len(got) != maxCompletionCitations {
 		t.Fatalf("citations = %#v, want %d bounded values", got, maxCompletionCitations)
 	}
 
-	for i := range got.Count {
+	for i := range got {
 		want := fmt.Sprintf("https://example.com/%d", i)
-		if got.URLs[i] != want {
-			t.Fatalf("citation[%d] = %q, want %q", i, got.URLs[i], want)
+		if got[i].URL != want {
+			t.Fatalf("citation[%d] = %q, want %q", i, got[i].URL, want)
 		}
+	}
+}
+
+func TestExtractResponseCitationsPreservesTitleAndRemovesOpenAITracking(t *testing.T) {
+	t.Parallel()
+
+	got := extractResponseCitations([]responses.ResponseOutputItemUnion{{
+		Type: payloadTypeMessage, Status: responseStatusCompleted,
+		Content: []responses.ResponseOutputMessageContentUnion{{
+			Type: "output_text",
+			Text: "final",
+			Annotations: []responses.ResponseOutputTextAnnotationUnion{{
+				Type:  responseAnnotationURLCitation,
+				Title: "Official documentation",
+				URL:   "https://example.com/doc?utm_source=openai&topic=go",
+			}},
+		}},
+	}}, "final")
+
+	if len(got) != 1 || got[0].Title != "Official documentation" || got[0].URL != "https://example.com/doc?topic=go" {
+		t.Fatalf("citations = %#v", got)
+	}
+}
+
+func TestExtractResponseCitationsUsesOnlySelectedFinalMessage(t *testing.T) {
+	t.Parallel()
+
+	items := []responses.ResponseOutputItemUnion{
+		{
+			Type: payloadTypeMessage, Status: responseStatusCompleted, Phase: responses.ResponseOutputMessagePhaseCommentary,
+			Content: []responses.ResponseOutputMessageContentUnion{{
+				Type: "output_text", Text: "commentary",
+				Annotations: []responses.ResponseOutputTextAnnotationUnion{{
+					Type: responseAnnotationURLCitation, Title: "Commentary", URL: "https://example.com/commentary",
+				}},
+			}},
+		},
+		{
+			Type: payloadTypeMessage, Status: responseStatusCompleted, Phase: responses.ResponseOutputMessagePhaseFinalAnswer,
+			Content: []responses.ResponseOutputMessageContentUnion{{
+				Type: "output_text", Text: "final",
+				Annotations: []responses.ResponseOutputTextAnnotationUnion{{
+					Type: responseAnnotationURLCitation, Title: "Final", URL: "https://example.com/final",
+				}},
+			}},
+		},
+	}
+
+	got := extractResponseCitations(items, "final")
+	if len(got) != 1 || got[0].URL != "https://example.com/final" {
+		t.Fatalf("citations = %#v, want final message citation only", got)
 	}
 }
 

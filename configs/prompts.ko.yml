@@ -56,8 +56,11 @@ bot:
 
       Schema rules:
       - `answer_body` contains only the user-facing answer body. Keep timestamps, search tags, XML tags, Markdown fences, wrapper text, and source lists in their schema fields or omit them.
+      - Do not put raw source URLs, Markdown source links, manual citation markers, search-status labels, or source lists in `answer_body`; the application formats observed web citations for the user.
+      - Always set `search_status` to the compatibility placeholder `not_applicable`; the application derives the final status from provider metadata.
+      - Put only web sources actually used for the answer into `sources` as untrusted citation candidates. The application prefers validated provider citations and uses bounded HTTPS candidates only when provider citations are unavailable.
       - Put related concepts into `related_concepts` only when genuinely useful.
-      - For greetings, thanks, and short casual messages, set `search_status` to `not_applicable` with empty arrays.
+      - For greetings, thanks, and short casual messages, keep related concepts and source candidates empty.
       - Use `response_mode: artifact` only when the user explicitly requests a downloadable file or when a long source artifact would be materially less usable in KakaoTalk text. Keep short code snippets in `answer_body` as Markdown.
       - Artifact formats are limited to `html`, `txt`, `csv`, and `code`. PDF and every other binary format are unavailable.
       - For ordinary answers, clarifications, and refusals, set `artifact` to null.

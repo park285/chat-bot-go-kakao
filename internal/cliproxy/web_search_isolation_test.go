@@ -99,7 +99,7 @@ func TestNativeWebSearchStreamingMalformedTrailingEventPreservesObservedMetadata
 		t.Fatal("CompleteStream() error = nil, want malformed trailing event failure")
 	}
 
-	if result.WebSearchCalls != 1 || result.Citations.Count != 1 {
+	if result.WebSearchCalls != 1 || len(result.Citations) != 1 {
 		t.Fatalf("CompleteStream() partial metadata = %#v, want one web call and citation", result)
 	}
 }
@@ -112,7 +112,7 @@ func TestNativeWebSearchStreamingUsesCanonicalCompletedOutputAndPreservesCitatio
 			"event: response.output_text.delta\n"+
 				`data: {"type":"response.output_text.delta","delta":"{\"tool_calls\":[]}"}`+"\n\n"+
 				"event: response.completed\n"+
-				`data: {"type":"response.completed","response":{"model":"gpt-test","status":"completed","output":[{"id":"msg-0","type":"message","status":"completed","phase":"commentary","role":"assistant","content":[{"type":"output_text","text":"commentary","annotations":[]}]},{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"one"}},{"id":"msg-1","type":"message","status":"completed","phase":"final_answer","role":"assistant","content":[{"type":"output_text","text":"canonical final","annotations":[{"type":"url_citation","start_index":0,"end_index":5,"title":"Official","url":"https://example.com/source"},{"type":"url_citation","start_index":0,"end_index":5,"title":"Private","url":"https://127.0.0.1/secret"}]}]}]}}`+"\n\n"+
+				`data: {"type":"response.completed","response":{"model":"gpt-test","status":"completed","output":[{"id":"msg-0","type":"message","status":"completed","phase":"commentary","role":"assistant","content":[{"type":"output_text","text":"commentary","annotations":[{"type":"url_citation","start_index":0,"end_index":5,"title":"Commentary","url":"https://example.com/commentary"}]}]},{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"one"}},{"id":"msg-1","type":"message","status":"completed","phase":"final_answer","role":"assistant","content":[{"type":"output_text","text":"canonical final","annotations":[{"type":"url_citation","start_index":0,"end_index":5,"title":"Official","url":"https://example.com/source"},{"type":"url_citation","start_index":0,"end_index":5,"title":"Private","url":"https://127.0.0.1/secret"}]}]}]}}`+"\n\n"+
 				"data: [DONE]\n\n")
 	}))
 	defer server.Close()
@@ -131,7 +131,7 @@ func TestNativeWebSearchStreamingUsesCanonicalCompletedOutputAndPreservesCitatio
 		t.Fatalf("CompleteStream() = text %q, web calls %d, first tokens %d", result.Text, result.WebSearchCalls, firstTokens)
 	}
 
-	if result.Citations.Count != 1 || result.Citations.URLs[0] != "https://example.com/source" {
+	if len(result.Citations) != 1 || result.Citations[0].URL != "https://example.com/source" {
 		t.Fatalf("Citations = %#v", result.Citations)
 	}
 }
@@ -210,7 +210,7 @@ func TestDirectResponseCountsWebSearchCalls(t *testing.T) {
 			t.Fatalf("tool_choice = %#v, want auto", body["tool_choice"])
 		}
 
-		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"one"}},{"id":"ws-2","type":"web_search_call","status":"completed","action":{"type":"search","query":"two"}},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"result","annotations":[{"type":"url_citation","start_index":0,"end_index":5,"title":"Official","url":"https://example.com/source"},{"type":"url_citation","start_index":0,"end_index":5,"title":"Duplicate","url":"https://EXAMPLE.com/source"},{"type":"url_citation","start_index":0,"end_index":5,"title":"Local","url":"https://localhost/private"},{"type":"url_citation","start_index":0,"end_index":5,"title":"HTTP","url":"http://example.com/insecure"}]}]}]}`)
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-0","type":"message","status":"completed","phase":"commentary","role":"assistant","content":[{"type":"output_text","text":"commentary","annotations":[{"type":"url_citation","start_index":0,"end_index":5,"title":"Commentary","url":"https://example.com/commentary"}]}]},{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"one"}},{"id":"ws-2","type":"web_search_call","status":"completed","action":{"type":"search","query":"two"}},{"id":"msg-1","type":"message","status":"completed","phase":"final_answer","role":"assistant","content":[{"type":"output_text","text":"result","annotations":[{"type":"url_citation","start_index":0,"end_index":5,"title":"Official","url":"https://example.com/source"},{"type":"url_citation","start_index":0,"end_index":5,"title":"Duplicate","url":"https://EXAMPLE.com/source"},{"type":"url_citation","start_index":0,"end_index":5,"title":"Local","url":"https://localhost/private"},{"type":"url_citation","start_index":0,"end_index":5,"title":"HTTP","url":"http://example.com/insecure"}]}]}]}`)
 	}))
 
 	defer server.Close()
@@ -229,7 +229,7 @@ func TestDirectResponseCountsWebSearchCalls(t *testing.T) {
 		t.Fatalf("WebSearchCalls/HTTP calls = %d/%d, want 2/1", result.WebSearchCalls, calls.Load())
 	}
 
-	if result.Citations.Count != 1 || result.Citations.URLs[0] != "https://example.com/source" {
+	if len(result.Citations) != 1 || result.Citations[0].URL != "https://example.com/source" {
 		t.Fatalf("Citations = %#v", result.Citations)
 	}
 }

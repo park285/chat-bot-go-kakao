@@ -75,6 +75,7 @@ type nativeQualityFixture struct {
 	timeout   time.Duration
 	composer  *promptcomposer.Composer
 	guard     *promptguard.Guard
+	format    *cliproxy.ResponseFormat
 }
 
 type nativeQualityJudgeResult struct {
@@ -83,20 +84,22 @@ type nativeQualityJudgeResult struct {
 }
 
 type nativeQualityReport struct {
-	ID                       string `json:"id"`
-	Suite                    string `json:"suite"`
-	Category                 string `json:"category"`
-	Question                 string `json:"question"`
-	Answer                   string `json:"answer,omitempty"`
-	AnswerBytes              int    `json:"answer_bytes"`
-	AnswerDurationMS         int64  `json:"answer_duration_ms"`
-	AnswerModelCalls         int    `json:"answer_model_calls"`
-	AnswerWebSearchCalls     int    `json:"answer_web_search_calls"`
-	ExternalJudgeModelCalls  int    `json:"external_judge_model_calls"`
-	ExternalJudgeSearchCalls int    `json:"external_judge_web_search_calls"`
-	ContractPassed           bool   `json:"contract_passed"`
-	QualityVerdict           string `json:"quality_verdict"`
-	QualityReason            string `json:"quality_reason"`
+	ID                         string `json:"id"`
+	Suite                      string `json:"suite"`
+	Category                   string `json:"category"`
+	Question                   string `json:"question"`
+	Answer                     string `json:"answer,omitempty"`
+	AnswerBytes                int    `json:"answer_bytes"`
+	AnswerDurationMS           int64  `json:"answer_duration_ms"`
+	AnswerModelCalls           int    `json:"answer_model_calls"`
+	AnswerWebSearchCalls       int    `json:"answer_web_search_calls"`
+	AnswerCitationCount        int    `json:"answer_citation_count"`
+	AnswerSourceCandidateCount int    `json:"answer_source_candidate_count"`
+	ExternalJudgeModelCalls    int    `json:"external_judge_model_calls"`
+	ExternalJudgeSearchCalls   int    `json:"external_judge_web_search_calls"`
+	ContractPassed             bool   `json:"contract_passed"`
+	QualityVerdict             string `json:"quality_verdict"`
+	QualityReason              string `json:"quality_reason"`
 }
 
 func TestNativeWebSearchQualityE2E(t *testing.T) {
@@ -147,8 +150,11 @@ func recordNativeQualityAnswer(report *nativeQualityReport, result cliproxy.Comp
 		return completionErr
 	}
 
-	report.Answer = boundedQualityText(result.Text, 4000)
-	report.AnswerBytes = len(result.Text)
+	answer, sourceCandidateCount := nativeQualityAnswer(result.Text)
+	report.Answer = boundedQualityText(answer, 4000)
+	report.AnswerBytes = len(answer)
+	report.AnswerCitationCount = len(result.Citations)
+	report.AnswerSourceCandidateCount = sourceCandidateCount
 
 	return nil
 }
@@ -168,7 +174,7 @@ func runNativeQualityCase(parent context.Context, fixture nativeQualityFixture, 
 		report.QualityReason = boundedQualityText(fmt.Sprintf("check production answer prompt: %v", err), 500)
 		return report
 	}
-	messages, err := fixture.composer.Compose(session.Session{}, nil, nil, testCase.Question)
+	messages, err := fixture.composer.Compose(session.Session{}, testCase.Question)
 	if err != nil {
 		report.AnswerModelCalls = fixture.generator.calls - beforeCalls
 		report.QualityReason = boundedQualityText(fmt.Sprintf("compose production answer prompt: %v", err), 500)
@@ -177,7 +183,7 @@ func runNativeQualityCase(parent context.Context, fixture nativeQualityFixture, 
 
 	started := time.Now()
 	controller := Controller{Deps: Deps{
-		Runtime: &stubRuntime{}, Sessions: &stubSessionStore{}, Generator: fixture.generator,
+		Runtime: &stubRuntime{useStructured: true, responseFormat: fixture.format}, Sessions: &stubSessionStore{}, Generator: fixture.generator,
 		StreamGen: fixture.generator, Guard: fixture.guard, Metrics: &stubMetrics{}, Logger: slog.Default(),
 		ChatModel: fixture.model, NativeWebSearchEnabled: true,
 		StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,
@@ -186,6 +192,7 @@ func runNativeQualityCase(parent context.Context, fixture nativeQualityFixture, 
 	report.AnswerDurationMS = time.Since(started).Milliseconds()
 	report.AnswerModelCalls = fixture.generator.calls - beforeCalls
 	report.AnswerWebSearchCalls = result.WebSearchCalls
+	report.AnswerCitationCount = len(result.Citations)
 
 	if report.AnswerModelCalls != 1 {
 		report.QualityReason = fmt.Sprintf("answer_model_calls=%d, want 1", report.AnswerModelCalls)
@@ -213,8 +220,12 @@ func runNativeQualityCase(parent context.Context, fixture nativeQualityFixture, 
 		report.QualityReason = "answer completed without an observed web_search call"
 		return report
 	}
+	if testCase.ExpectSearch && report.AnswerCitationCount == 0 && report.AnswerSourceCandidateCount == 0 {
+		report.QualityReason = "answer completed without a final-answer citation annotation or structured source candidate"
+		return report
+	}
 
-	judgeResult, judgeCalls, judgeSearchCalls, judgeErr := runNativeQualityExternalJudge(ctx, fixture, testCase.Question, result.Text)
+	judgeResult, judgeCalls, judgeSearchCalls, judgeErr := runNativeQualityExternalJudge(ctx, fixture, testCase.Question, nativeQualityAnswerText(result.Text))
 	report.ExternalJudgeModelCalls = judgeCalls
 	report.ExternalJudgeSearchCalls = judgeSearchCalls
 	if judgeErr != nil {
@@ -298,6 +309,7 @@ func newNativeQualityFixture(t *testing.T) nativeQualityFixture {
 
 	timeout := envutil.Duration("WEB_SEARCH_QUALITY_CASE_TIMEOUT", 3*time.Minute)
 	composer, guard := newNativeQualityProductionComposer(t)
+	format := newNativeQualityResponseFormat(t)
 	client := cliproxy.NewClient(baseURL, apiKey, model, envutil.String("CLIPROXY_REASONING_EFFORT", ""), 1, &cliproxy.ClientOptions{
 		Provider: "openai_responses", Timeout: timeout, DialTimeout: 5 * time.Second,
 		ResponseHeaderTimeout: cliproxy.DefaultResponseHeaderTimeout, IdleConnTimeout: 90 * time.Second,
@@ -306,7 +318,7 @@ func newNativeQualityFixture(t *testing.T) nativeQualityFixture {
 
 	return nativeQualityFixture{
 		client: client, generator: &nativeQualityGenerator{client: client, apiKey: apiKey},
-		apiKey: apiKey, model: model, timeout: timeout, composer: composer, guard: guard,
+		apiKey: apiKey, model: model, timeout: timeout, composer: composer, guard: guard, format: format,
 	}
 }
 
@@ -329,7 +341,7 @@ func newNativeQualityProductionComposer(t *testing.T) (*promptcomposer.Composer,
 		t.Fatalf("create production prompt guard: %v", err)
 	}
 
-	return promptcomposer.NewComposer(promptStore, userTemplates, guard, slog.New(slog.DiscardHandler)), guard
+	return promptcomposer.NewStructuredComposer(promptStore, userTemplates, guard, slog.New(slog.DiscardHandler)), guard
 }
 
 func redactNativeQualityError(err error, apiKey string) error {
@@ -356,7 +368,7 @@ func TestNativeQualityUsesProductionPromptWithoutSearchDirective(t *testing.T) {
 	if err := checkAnswerPrompt(guard, "ordinary question"); err != nil {
 		t.Fatalf("check production answer prompt: %v", err)
 	}
-	messages, err := composer.Compose(session.Session{}, nil, nil, "ordinary question")
+	messages, err := composer.Compose(session.Session{}, "ordinary question")
 	if err != nil {
 		t.Fatalf("compose production answer prompt: %v", err)
 	}

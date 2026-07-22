@@ -66,7 +66,7 @@ func decodeGeneratedImageResult(result, outputFormat string) ([]byte, string, er
 func hasFinalGeneratedImageResult(imageCall responses.ResponseOutputItemImageGenerationCall) bool {
 	status := strings.TrimSpace(imageCall.Status)
 	// Codex Responses SSE는 terminal event의 image_generation_call에서 status를 생략한다.
-	return (status == "" || status == "completed") && strings.TrimSpace(imageCall.Result) != ""
+	return (status == "" || status == responseStatusCompleted) && strings.TrimSpace(imageCall.Result) != ""
 }
 
 func extractGeneratedImage(response *responses.Response, outputFormat string) ([]byte, string, error) {

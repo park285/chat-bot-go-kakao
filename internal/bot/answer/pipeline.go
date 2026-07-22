@@ -78,7 +78,7 @@ func (s Controller) runPipeline(
 		return
 	}
 	parseModel := resolveStoredModel(answerResult.Model, s.Deps.ChatModel)
-	output, err := s.Deps.Runtime.PrepareAnswerOutput(meta, promptText, commandKind, parseModel, answerResult.Text)
+	output, err := s.Deps.Runtime.PrepareAnswerOutput(meta, promptText, commandKind, parseModel, answerResult)
 	if err != nil {
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("prepare answer output: %w", err))
 

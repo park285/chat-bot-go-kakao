@@ -305,17 +305,18 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 	if len(event.Response.Status) > 0 {
 		var status string
 
-		if err := json.Unmarshal(event.Response.Status, &status); err != nil || status != "completed" {
+		if err := json.Unmarshal(event.Response.Status, &status); err != nil || status != responseStatusCompleted {
 			return fmt.Errorf("validate response.completed status: %w", ErrMalformedProviderEnvelope)
 		}
 	}
 
 	state.usage = tokenUsageFromPreset(openaipreset.UsageFromResponseUsage(&event.Response.Usage))
 	state.webSearchCalls = countCompletedWebSearchCalls(event.Response.Output)
-	state.citations = extractResponseCitations(event.Response.Output)
 
 	completion := openaipreset.CompletionFromResponse(&responses.Response{Output: event.Response.Output}, state.model)
 	terminalText := strings.TrimSpace(completion.Text)
+
+	state.citations = extractResponseCitations(event.Response.Output, terminalText)
 
 	if len(terminalText) > maxTextStreamBytes {
 		return fmt.Errorf("response.completed text exceeds %d bytes: %w", maxTextStreamBytes, ErrResponseOutputTooLarge)

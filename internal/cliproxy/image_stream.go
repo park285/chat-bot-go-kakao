@@ -265,7 +265,7 @@ func processImageGenerationCompleted(state *imageGenerationStreamState, payload,
 		return fmt.Errorf("decode image generation completed event: %w", ErrMalformedProviderEnvelope)
 	}
 
-	if event.Type != responseCompletedEventType || event.Response == nil || strings.TrimSpace(event.Response.ID) == "" || event.Response.Status != "completed" || event.Response.Output == nil {
+	if event.Type != responseCompletedEventType || event.Response == nil || strings.TrimSpace(event.Response.ID) == "" || event.Response.Status != responseStatusCompleted || event.Response.Output == nil {
 		return fmt.Errorf("validate image generation completed event: %w", ErrMalformedProviderEnvelope)
 	}
 
@@ -344,7 +344,7 @@ func consumeImageGenerationOutputItem(state *imageGenerationStreamState, item *r
 
 		state.imageData = imageData
 		state.mimeType = mimeType
-	case "message":
+	case payloadTypeMessage:
 		if state.text.Len() == 0 {
 			response := &responses.Response{Output: []responses.ResponseOutputItemUnion{*item}}
 			completion := openaipreset.CompletionFromResponse(response, "")

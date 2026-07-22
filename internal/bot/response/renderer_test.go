@@ -117,10 +117,79 @@ func TestRenderUsesChineseLabelsForChineseLocale(t *testing.T) {
 		t.Fatalf("Render() error = %v", err)
 	}
 
-	for _, want := range []string{"[已使用网页搜索]", "相关概念", "已验证来源"} {
+	for _, want := range []string{"已通过网页核实", "相关概念", "来源"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("Render() = %q, want substring %q", got, want)
 		}
+	}
+}
+
+func TestRenderCompactsVerifiedInlineCitationLinks(t *testing.T) {
+	t.Parallel()
+
+	renderer := testRenderer(t)
+	resp := AssistantResponse{
+		ResponseMode: ModeAnswer,
+		AnswerBody:   "보호대가 도움이 될 수 있습니다. ([MedlinePlus](https://example.com/wrist))",
+		SearchStatus: SearchStatusWebSearchUsed,
+		Sources:      []Source{{Title: "MedlinePlus", URL: "https://example.com/wrist"}},
+	}
+
+	got, err := renderer.Render(&resp, RenderContext{Locale: "ko"})
+	if err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	if !strings.Contains(got, "도움이 될 수 있습니다. ([1])") {
+		t.Fatalf("Render() = %q, want compact citation marker", got)
+	}
+
+	if gotCount := strings.Count(got, "https://example.com/wrist"); gotCount != 1 {
+		t.Fatalf("Render() URL count = %d, want 1; output=%q", gotCount, got)
+	}
+
+	if strings.Index(got, "웹에서 확인함") < strings.Index(got, "출처") {
+		t.Fatalf("Render() = %q, want search status after sources", got)
+	}
+}
+
+func TestRenderCompactsObservedPlainCitationFormat(t *testing.T) {
+	t.Parallel()
+
+	renderer := testRenderer(t)
+	resp := AssistantResponse{
+		ResponseMode: ModeAnswer,
+		AnswerBody:   "보호대가 도움이 될 수 있습니다. (medlineplus.gov( https://example.com/wrist ))",
+		SearchStatus: SearchStatusWebSearchUsed,
+		Sources:      []Source{{Title: "MedlinePlus", URL: "https://example.com/wrist"}},
+	}
+
+	got, err := renderer.Render(&resp, RenderContext{Locale: "ko"})
+	if err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	if !strings.Contains(got, "도움이 될 수 있습니다. ([1])") || strings.Count(got, "https://example.com/wrist") != 1 {
+		t.Fatalf("Render() = %q, want one compact marker and one footer URL", got)
+	}
+}
+
+func TestLoadRendererConfigDefaultsToAnswerFirstOrder(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "renderer.yml")
+	if err := os.WriteFile(path, []byte("fallback_locale: ko\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	config, err := loadRendererConfig(path)
+	if err != nil {
+		t.Fatalf("loadRendererConfig() error = %v", err)
+	}
+
+	want := []string{"answer_body", "related_concepts", "sources", "search_status"}
+	if strings.Join(config.SectionOrder, ",") != strings.Join(want, ",") {
+		t.Fatalf("SectionOrder = %#v, want %#v", config.SectionOrder, want)
 	}
 }
 

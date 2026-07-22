@@ -1,9 +1,9 @@
 fallback_locale: en
 section_order:
-  - search_status
   - answer_body
   - related_concepts
   - sources
+  - search_status
 search_status:
   omit_when:
     - not_applicable

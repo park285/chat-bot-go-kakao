@@ -26,6 +26,7 @@ type stubRuntime struct {
 	logStages           []string
 	prepareOutput       AnswerOutput
 	prepareOutputErr    error
+	preparedCompletion  cliproxy.CompletionResult
 	responseFormat      *cliproxy.ResponseFormat
 	cacheKey            string
 	useStructured       bool
@@ -109,7 +110,9 @@ func (s *stubRuntime) StructuredResponseFormat(_ parse.CommandKind) *cliproxy.Re
 	return s.responseFormat
 }
 
-func (s *stubRuntime) PrepareAnswerOutput(_ *messageContext, _ string, _ parse.CommandKind, _, rawAnswer string) (AnswerOutput, error) {
+func (s *stubRuntime) PrepareAnswerOutput(_ *messageContext, _ string, _ parse.CommandKind, _ string, completion cliproxy.CompletionResult) (AnswerOutput, error) {
+	s.preparedCompletion = completion
+
 	if s.prepareOutputErr != nil {
 		return AnswerOutput{}, s.prepareOutputErr
 	}
@@ -118,7 +121,7 @@ func (s *stubRuntime) PrepareAnswerOutput(_ *messageContext, _ string, _ parse.C
 		return s.prepareOutput, nil
 	}
 
-	return AnswerOutput{ReplyText: rawAnswer, StorageText: rawAnswer}, nil
+	return AnswerOutput{ReplyText: completion.Text, StorageText: completion.Text}, nil
 }
 
 func (s *stubRuntime) PromptCacheKey(_ *messageContext) string {
