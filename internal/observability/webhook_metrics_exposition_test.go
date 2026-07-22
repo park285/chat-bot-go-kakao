@@ -176,13 +176,6 @@ func TestHistogramExpositionCumulativeInvariants(t *testing.T) {
 				})
 			},
 		},
-		{
-			name:   "agentmemory_upsert_batch_size",
-			metric: "chat_bot_agentmemory_upsert_batch_size",
-			record: func(m *Metrics) (uint64, float64) {
-				return observeBatchSizes(m, []int{1, 3, 4, 70})
-			},
-		},
 	}
 
 	for _, tc := range cases {
@@ -207,18 +200,6 @@ func observeDurations(m *Metrics, observe func(*Metrics, time.Duration), values 
 		observe(m, v)
 
 		sum += v.Seconds()
-	}
-
-	return uint64(len(values)), sum
-}
-
-func observeBatchSizes(m *Metrics, values []int) (uint64, float64) {
-	var sum float64
-
-	for _, v := range values {
-		m.ObserveAgentMemoryUpsertBatchSize(v)
-
-		sum += float64(v)
 	}
 
 	return uint64(len(values)), sum

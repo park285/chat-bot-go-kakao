@@ -2,7 +2,6 @@ package answer
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"testing"
 
@@ -56,74 +55,6 @@ func TestFinalizeStagedAnswerFailsClosedWithoutIdempotentSessionCapability(t *te
 	assert.Equal(t, 1, metrics.sessionAppendFailed)
 }
 
-func TestFinalizeStagedAnswerCapturesOnceAfterCommittedThenErrorRecovery(t *testing.T) {
-	t.Parallel()
-
-	sessions := &ambiguousIdempotentSessionStore{stubSessionStore: &stubSessionStore{}}
-	capture := &stubMemoryCapture{}
-	ctrl := Controller{Deps: Deps{
-		Runtime: &stubRuntime{}, Sessions: sessions, MemoryCapture: capture, Logger: testLogger(),
-	}}
-	staged := StagedReply{
-		CanonicalMessageID: "message:ambiguous", RoomID: idempotencyTestRoomID, UserID: idempotencyTestUserID,
-		SessionThreadID: idempotencyTestThreadID, CaptureThreadID: "capture-1", MemoryEnabled: true,
-		StorageText: testAnswerText, Model: testModel,
-	}
-
-	if ok := ctrl.finalizeStagedAnswer(t.Context(), staged, "prompt"); ok {
-		t.Fatal("first finalizeStagedAnswer() = true after ambiguous error, want retry")
-	}
-
-	if ok := ctrl.finalizeStagedAnswer(t.Context(), staged, "prompt"); !ok {
-		t.Fatal("retry finalizeStagedAnswer() = false, want applied marker recovery")
-	}
-
-	assert.Equal(t, 1, sessions.appendCalls)
-	assert.Equal(t, 1, capture.calls)
-}
-
-func TestFinalizeStagedAnswerRetryReusesCanonicalCaptureID(t *testing.T) {
-	t.Parallel()
-
-	sessions := &recordingIdempotentSessionStore{stubSessionStore: &stubSessionStore{}}
-	capture := &stubMemoryCapture{}
-	ctrl := Controller{Deps: Deps{Runtime: &stubRuntime{}, Sessions: sessions, MemoryCapture: capture, Logger: testLogger()}}
-	staged := StagedReply{
-		CanonicalMessageID: "message:capture-retry", RoomID: idempotencyTestRoomID, UserID: idempotencyTestUserID,
-		SessionThreadID: idempotencyTestThreadID, CaptureThreadID: "capture-1", MemoryEnabled: true,
-		StorageText: testAnswerText, Model: testModel,
-	}
-
-	for range 2 {
-		if ok := ctrl.finalizeStagedAnswer(t.Context(), staged, "prompt"); !ok {
-			t.Fatal("finalizeStagedAnswer() = false, want retry-safe success")
-		}
-	}
-
-	assert.Len(t, capture.captureIDs, 2)
-	assert.NotEmpty(t, capture.captureIDs[0])
-	assert.Equal(t, capture.captureIDs[0], capture.captureIDs[1])
-}
-
-func TestFinalizeStagedAnswerReturnsFailureWhenDurableCaptureFails(t *testing.T) {
-	t.Parallel()
-
-	sessions := &recordingIdempotentSessionStore{stubSessionStore: &stubSessionStore{}}
-	capture := &stubMemoryCapture{err: errors.New("capture unavailable")}
-	ctrl := Controller{Deps: Deps{Runtime: &stubRuntime{}, Sessions: sessions, MemoryCapture: capture, Logger: testLogger()}}
-	staged := StagedReply{
-		CanonicalMessageID: "message:capture-failure", RoomID: idempotencyTestRoomID, UserID: idempotencyTestUserID,
-		SessionThreadID: idempotencyTestThreadID, CaptureThreadID: "capture-1", MemoryEnabled: true,
-		StorageText: testAnswerText, Model: testModel,
-	}
-
-	if ok := ctrl.finalizeStagedAnswer(t.Context(), staged, "prompt"); ok {
-		t.Fatal("finalizeStagedAnswer() = true, want capture failure to retain retry state")
-	}
-
-	assert.Len(t, capture.captureIDs, 1)
-}
-
 func TestFinalizeStagedAnswerIncrementsManagedMetadataOnceAcrossRetry(t *testing.T) {
 	t.Parallel()
 
@@ -151,16 +82,15 @@ func TestFinalizeStagedAnswerStopsWhenManagedSessionWasDeleted(t *testing.T) {
 
 	found := false
 	metadata := &stubMetadataRepo{onceSessionFound: &found}
-	capture := &stubMemoryCapture{}
 	ctrl := Controller{Deps: Deps{
 		Runtime:      &stubRuntime{},
 		Sessions:     &recordingIdempotentSessionStore{stubSessionStore: &stubSessionStore{}},
-		MetadataRepo: metadata, MemoryCapture: capture, Logger: testLogger(),
+		MetadataRepo: metadata, Logger: testLogger(),
 	}}
 	staged := StagedReply{
 		CanonicalMessageID: "message:deleted-session", ActiveSessionID: "session-deleted",
 		RoomID: idempotencyTestRoomID, UserID: idempotencyTestUserID,
-		MemoryEnabled: true, StorageText: testAnswerText, Model: testModel,
+		StorageText: testAnswerText, Model: testModel,
 	}
 
 	if ok := ctrl.finalizeStagedAnswer(t.Context(), staged, "prompt"); ok {
@@ -168,7 +98,6 @@ func TestFinalizeStagedAnswerStopsWhenManagedSessionWasDeleted(t *testing.T) {
 	}
 
 	assert.Equal(t, 1, metadata.calls)
-	assert.Zero(t, capture.calls)
 }
 
 type recordingIdempotentSessionStore struct {
@@ -229,31 +158,6 @@ func (s *nonIdempotentSessionStore) AppendTurnPairManaged(ctx context.Context, s
 func (s *nonIdempotentSessionStore) Reset(ctx context.Context, roomID, threadID, userID string) error {
 	if err := s.inner.Reset(ctx, roomID, threadID, userID); err != nil {
 		return fmt.Errorf("reset non-idempotent session: %w", err)
-	}
-
-	return nil
-}
-
-type ambiguousIdempotentSessionStore struct {
-	*stubSessionStore
-
-	applied bool
-}
-
-func (s *ambiguousIdempotentSessionStore) AppendTurnPairIdempotent(_ context.Context, _, _, _, _, _ string, _ cliproxy.TokenUsage, _, _ string) error {
-	if !s.applied {
-		s.applied = true
-		s.appendCalls++
-
-		return errors.New("ambiguous response after commit")
-	}
-
-	return nil
-}
-
-func (s *ambiguousIdempotentSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, _, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
-	if err := s.AppendTurnPairIdempotent(ctx, roomID, "", userID, prompt, answer, usage, model, idempotencyKey); err != nil {
-		return fmt.Errorf("recover ambiguous managed append: %w", err)
 	}
 
 	return nil

@@ -68,10 +68,6 @@ func normalizeAdminAction(raw string) AdminAction {
 		return AdminActionSession
 	case "세션리셋", "세션초기화":
 		return AdminActionSessionReset
-	case "메모리":
-		return AdminActionMemory
-	case "메모리삭제":
-		return AdminActionMemoryDelete
 	default:
 		return AdminActionUsage
 	}

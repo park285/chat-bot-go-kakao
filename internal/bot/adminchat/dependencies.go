@@ -24,18 +24,6 @@ type AuditLogger interface {
 	List(ctx context.Context, options audit.AuditListOptions) (audit.AuditListPage, error)
 }
 
-type MemoryManager interface {
-	ListMemories(ctx context.Context, adminUserID, roomID, userID string, limit int) (MemoryListResult, error)
-	DeleteMemory(ctx context.Context, adminUserID, id string) error
-}
-
-type MemoryListResult struct {
-	ScopeKey string
-	Items    []MemoryItem
-}
-
-type MemoryItem = admin.MemoryPreview
-
 type SessionStore interface {
 	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
 	Reset(ctx context.Context, roomID, threadID, userID string) error
@@ -75,7 +63,6 @@ type Options struct {
 	Runtime          admin.RuntimeSummary
 	DependencyStatus func(context.Context) (admin.DependencyStatus, []string)
 	Audit            AuditLogger
-	Memory           MemoryManager
 }
 
 type Chat struct {
@@ -84,7 +71,6 @@ type Chat struct {
 	runtime          admin.RuntimeSummary
 	dependencyStatus func(context.Context) (admin.DependencyStatus, []string)
 	audit            AuditLogger
-	memory           MemoryManager
 }
 
 func NewChat(opts *Options) *Chat {
@@ -98,7 +84,6 @@ func NewChat(opts *Options) *Chat {
 		runtime:          opts.Runtime,
 		dependencyStatus: opts.DependencyStatus,
 		audit:            opts.Audit,
-		memory:           opts.Memory,
 	}
 	for _, roomID := range opts.RoomIDs {
 		roomID = strings.TrimSpace(roomID)

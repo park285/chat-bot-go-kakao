@@ -9,7 +9,6 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -121,21 +120,6 @@ func (c *Composer) ValidationCause(err error) error {
 	return nil
 }
 
-func (c *Composer) filterSafeMemories(hits []memcapture.Hit, memories []memcapture.Record) ([]memcapture.Hit, []memcapture.Record) {
-	if len(memories) == 0 {
-		return hits, memories
-	}
-
-	result := c.safeMemoryPromptRecords(memories)
-	if len(result.filteredRecords) == len(memories) {
-		return hits, memories
-	}
-
-	filteredHits := filterMemoryHitsByID(hits, result.safeIDs)
-
-	return filteredHits, result.filteredRecords
-}
-
 func (c *Composer) filterSafeSession(sess session.Session) session.Session {
 	filtered := sess
 
@@ -197,97 +181,4 @@ func (c *Composer) sessionContextAllowed(text string, rejected, unavailable *int
 	}
 
 	return false
-}
-
-type safeMemoryPromptRecordsResult struct {
-	filteredRecords []memcapture.Record
-	safeIDs         map[string]struct{}
-}
-
-func (c *Composer) safeMemoryPromptRecords(memories []memcapture.Record) safeMemoryPromptRecordsResult {
-	safeIDs := make(map[string]struct{}, len(memories))
-
-	filteredRecords := make([]memcapture.Record, 0, len(memories))
-	rejected := 0
-	invalid := 0
-	unavailable := 0
-
-	for i := range memories {
-		if !memoryGuardDocumentHasContent(&memories[i]) {
-			invalid++
-			continue
-		}
-
-		document, err := memcapture.MarshalGuardDocument(memcapture.GuardDocument{
-			Title: memories[i].Title, Summary: memories[i].Summary, Body: memories[i].Body, Tags: memories[i].Tags,
-		})
-		if err != nil {
-			invalid++
-			continue
-		}
-
-		if c.guard == nil {
-			unavailable++
-			continue
-		}
-
-		_, err = c.guard.Check(promptguard.CheckRequest{
-			Text:        string(document),
-			Source:      promptguard.SourceRetrievedMemory,
-			Enforcement: promptguard.EnforcementPersistent,
-		})
-		if err != nil {
-			var blocked *promptguard.BlockedError
-
-			if errors.As(err, &blocked) {
-				rejected++
-			} else {
-				unavailable++
-			}
-
-			continue
-		}
-
-		filteredRecords = append(filteredRecords, memories[i])
-		safeIDs[memories[i].ID] = struct{}{}
-	}
-
-	if c.logger != nil && (rejected > 0 || invalid > 0 || unavailable > 0) {
-		c.logger.Warn("memory_records_excluded",
-			slog.Int("guard_rejected", rejected),
-			slog.Int("invalid", invalid),
-			slog.Int("guard_unavailable", unavailable),
-		)
-	}
-
-	return safeMemoryPromptRecordsResult{filteredRecords: filteredRecords, safeIDs: safeIDs}
-}
-
-func memoryGuardDocumentHasContent(record *memcapture.Record) bool {
-	if record == nil {
-		return false
-	}
-
-	if strings.TrimSpace(record.Title) != "" || strings.TrimSpace(record.Summary) != "" || strings.TrimSpace(record.Body) != "" {
-		return true
-	}
-
-	for _, tag := range record.Tags {
-		if strings.TrimSpace(tag) != "" {
-			return true
-		}
-	}
-
-	return false
-}
-
-func filterMemoryHitsByID(hits []memcapture.Hit, safeIDs map[string]struct{}) []memcapture.Hit {
-	filteredHits := make([]memcapture.Hit, 0, len(hits))
-	for _, hit := range hits {
-		if _, ok := safeIDs[hit.ID]; ok {
-			filteredHits = append(filteredHits, hit)
-		}
-	}
-
-	return filteredHits
 }

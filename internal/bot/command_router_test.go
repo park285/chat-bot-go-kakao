@@ -41,8 +41,7 @@ func TestNewServiceComposesAndReusesCommandRouter(t *testing.T) {
 	svc := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: "ok"},
 		&stubReplier{},
 		allowGuard{},

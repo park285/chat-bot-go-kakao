@@ -53,7 +53,7 @@ func run(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, runtimeCfg.CommandTimeout)
 	defer cancel()
 
-	cfg, err := config.LoadMemoryMigrateContext(ctx)
+	cfg, err := config.LoadDatabaseMigrateContext(ctx)
 	if err != nil {
 		return fmt.Errorf("load db migrate config: %w", err)
 	}

@@ -310,36 +310,6 @@ func TestApplyBotCLIProxyEnvConfigFallsBackToKimiSettings(t *testing.T) {
 	}
 }
 
-func TestApplyMemoryGeminiEnvConfigUsesGlobalIndexDefault(t *testing.T) {
-	cfg := &Config{}
-
-	if err := applyMemoryGeminiEnvConfig(cfg); err != nil {
-		t.Fatalf("applyMemoryGeminiEnvConfig() error = %v", err)
-	}
-
-	if cfg.GeminiIndexModel != testModelGeminiFlashLite {
-		t.Fatalf("GeminiIndexModel = %q, want %q", cfg.GeminiIndexModel, testModelGeminiFlashLite)
-	}
-
-	if cfg.GCPIndexLocation != testLocationGlobal {
-		t.Fatalf("GCPIndexLocation = %q, want %q", cfg.GCPIndexLocation, testLocationGlobal)
-	}
-}
-
-func TestApplyMemoryGeminiEnvConfigLoadsIndexLocationOverride(t *testing.T) {
-	cfg := &Config{}
-
-	t.Setenv("MEMORY_INDEX_LOCATION", testLocationUSCentral1)
-
-	if err := applyMemoryGeminiEnvConfig(cfg); err != nil {
-		t.Fatalf("applyMemoryGeminiEnvConfig() error = %v", err)
-	}
-
-	if cfg.GCPIndexLocation != testLocationUSCentral1 {
-		t.Fatalf("GCPIndexLocation = %q, want %q", cfg.GCPIndexLocation, testLocationUSCentral1)
-	}
-}
-
 func TestApplyBotImageEnvConfig_DefaultsQuotaDisabled(t *testing.T) {
 	var cfg Config
 

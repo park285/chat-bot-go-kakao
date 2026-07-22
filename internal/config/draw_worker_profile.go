@@ -16,7 +16,7 @@ import (
 const (
 	defaultDrawWorkers              = 2
 	defaultDrawQueueSize            = 32
-	defaultDrawWorkerProfileVersion = 1
+	defaultDrawWorkerProfileVersion = 2
 	defaultDrawWorkerProfileID      = "chatbotgo-draw-env"
 	defaultDrawQueueMinPerWorker    = 8
 	defaultJobMaxQueueAgeMS         = 30_000
@@ -30,7 +30,6 @@ type ChatBotJobProfile struct {
 	Command        CommandJobProfile           `json:"command"`
 	DrawPool       DrawWorkerPoolProfile       `json:"draw_pool"`
 	SummaryPool    WorkerJobPoolProfile        `json:"summary_pool"`
-	CapturePool    CaptureJobPoolProfile       `json:"capture_pool"`
 	CompactionPool WorkerJobPoolProfile        `json:"compaction_pool"`
 	Shutdown       WorkerShutdownProfile       `json:"shutdown"`
 	Validation     DrawWorkerProfileValidation `json:"validation"`
@@ -67,12 +66,6 @@ type WorkerJobPoolProfile struct {
 	JobTimeoutMS     int `json:"job_timeout_ms"`
 	MaxQueueAgeMS    int `json:"max_queue_age_ms"`
 	CleanupTimeoutMS int `json:"cleanup_timeout_ms"`
-}
-
-type CaptureJobPoolProfile struct {
-	WorkerJobPoolProfile
-
-	DBCommitReserveMS int `json:"db_commit_reserve_ms"`
 }
 
 type WorkerShutdownProfile struct {
@@ -197,8 +190,6 @@ func normalizeDrawWorkerProfile(profile DrawWorkerProfile) DrawWorkerProfile {
 	profile.DrawPool.CleanupReserveMS = profileIntOrDefault(profile.DrawPool.CleanupReserveMS, defaultJobCleanupTimeoutMS)
 
 	profile.SummaryPool = normalizeWorkerJobPool(profile.SummaryPool, 4, 64, 120_000, defaultJobCleanupTimeoutMS)
-	profile.CapturePool.WorkerJobPoolProfile = normalizeWorkerJobPool(profile.CapturePool.WorkerJobPoolProfile, 4, 256, 20_000, 5_000)
-	profile.CapturePool.DBCommitReserveMS = profileIntOrDefault(profile.CapturePool.DBCommitReserveMS, 3_000)
 	profile.CompactionPool = normalizeWorkerJobPool(profile.CompactionPool, 2, 64, 20_000, 5_000)
 	profile.Shutdown.TimeoutMS = profileIntOrDefault(profile.Shutdown.TimeoutMS, 30_000)
 
@@ -236,7 +227,7 @@ func validateDrawWorkerProfile(profile DrawWorkerProfile, requireIdentity bool) 
 	var problems []string
 
 	if profile.Version != defaultDrawWorkerProfileVersion {
-		problems = append(problems, "job worker profile version must be 1")
+		problems = append(problems, "job worker profile version must be 2")
 	}
 
 	if requireIdentity && profile.ProfileID == "" {
@@ -258,14 +249,8 @@ func validateDrawWorkerProfile(profile DrawWorkerProfile, requireIdentity bool) 
 	problems = appendMinInt(problems, profile.DrawPool.PrimaryTimeoutMS, 0, "draw_pool.primary_timeout_ms must be >= 0")
 	problems = appendMinInt(problems, profile.DrawPool.CleanupReserveMS, 1, "draw_pool.cleanup_reserve_ms must be >= 1")
 	problems = append(problems, validateWorkerJobPool(profile.SummaryPool, "summary_pool")...)
-	problems = append(problems, validateWorkerJobPool(profile.CapturePool.WorkerJobPoolProfile, "capture_pool")...)
-	problems = appendMinInt(problems, profile.CapturePool.DBCommitReserveMS, 1, "capture_pool.db_commit_reserve_ms must be >= 1")
 	problems = append(problems, validateWorkerJobPool(profile.CompactionPool, "compaction_pool")...)
 	problems = appendMinInt(problems, profile.Shutdown.TimeoutMS, 1, "shutdown.timeout_ms must be >= 1")
-
-	if profile.CapturePool.DBCommitReserveMS >= profile.CapturePool.JobTimeoutMS {
-		problems = append(problems, "capture_pool.db_commit_reserve_ms must be < capture_pool.job_timeout_ms")
-	}
 
 	problems = appendMinInt(problems, profile.Validation.MinQueuePerWorker, 1, "validation.min_queue_per_worker must be >= 1")
 
@@ -299,7 +284,6 @@ func hashDrawWorkerProfile(profile DrawWorkerProfile) string {
 		Command        CommandJobProfile           `json:"command"`
 		DrawPool       DrawWorkerPoolProfile       `json:"draw_pool"`
 		SummaryPool    WorkerJobPoolProfile        `json:"summary_pool"`
-		CapturePool    CaptureJobPoolProfile       `json:"capture_pool"`
 		CompactionPool WorkerJobPoolProfile        `json:"compaction_pool"`
 		Shutdown       WorkerShutdownProfile       `json:"shutdown"`
 		Validation     DrawWorkerProfileValidation `json:"validation"`
@@ -310,7 +294,6 @@ func hashDrawWorkerProfile(profile DrawWorkerProfile) string {
 		Command:        profile.Command,
 		DrawPool:       profile.DrawPool,
 		SummaryPool:    profile.SummaryPool,
-		CapturePool:    profile.CapturePool,
 		CompactionPool: profile.CompactionPool,
 		Shutdown:       profile.Shutdown,
 		Validation:     profile.Validation,

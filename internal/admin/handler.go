@@ -35,12 +35,9 @@ type RuntimeSummary struct {
 	ChatbotJobProfileHash      string                    `json:"chatbotJobProfileHash,omitempty"`
 	EffectiveWorkerProfileHash string                    `json:"effectiveWorkerProfileHash,omitempty"`
 	SessionMaxTurns            int                       `json:"sessionMaxTurns"`
-	MemoryTopK                 int                       `json:"memoryTopK"`
-	MemoryContextLimit         int                       `json:"memoryContextLimit"`
 	HandlerTimeout             string                    `json:"handlerTimeout"`
 	ShutdownTimeout            string                    `json:"shutdownTimeout"`
 	WorkerShutdownTimeout      string                    `json:"workerShutdownTimeout"`
-	MemoryIndexTimeout         string                    `json:"memoryIndexTimeout"`
 	Transport                  string                    `json:"transport"`
 	DrawWorkerProfile          *DrawWorkerProfileSummary `json:"drawWorkerProfile,omitempty"`
 	DrawPool                   *DrawPoolSummary          `json:"drawPool,omitempty"`

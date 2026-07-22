@@ -25,12 +25,10 @@ func TestRunPipeline_ComposeError_ValidationCause(t *testing.T) {
 	}
 
 	sessions := &stubSessionStore{}
-	memory := &stubMemoryClient{}
 
 	ctrl := Controller{Deps: Deps{
 		Runtime:   runtime,
 		Sessions:  sessions,
-		Memory:    memory,
 		Generator: &stubGenerator{},
 		Guard:     &stubGuard{},
 		Metrics:   &stubMetrics{},
@@ -66,13 +64,11 @@ func TestRunPipeline_ComposeError_NonValidation(t *testing.T) {
 	}
 
 	sessions := &stubSessionStore{}
-	memory := &stubMemoryClient{}
 	metrics := &stubMetrics{}
 
 	ctrl := Controller{Deps: Deps{
 		Runtime:   runtime,
 		Sessions:  sessions,
-		Memory:    memory,
 		Generator: &stubGenerator{},
 		Guard:     &stubGuard{},
 		Messages:  testMessages(),
@@ -119,12 +115,10 @@ func TestRunPipeline_StructuredOutputsComposer(t *testing.T) {
 	}
 
 	sessions := &stubSessionStore{}
-	memory := &stubMemoryClient{}
 
 	ctrl := Controller{Deps: Deps{
 		Runtime:   runtime,
 		Sessions:  sessions,
-		Memory:    memory,
 		Generator: &stubGenerator{},
 		Guard:     &stubGuard{},
 		Metrics:   &stubMetrics{},
@@ -149,76 +143,6 @@ func TestRunPipeline_StructuredOutputsComposer(t *testing.T) {
 
 	require.Len(t, receivedMessages, 2)
 	assert.Equal(t, "structured", receivedMessages[0].Content)
-}
-
-func newMemoryPreferenceController(runtime *stubRuntime, memory *stubMemoryClient, globalEnabled bool) Controller {
-	return Controller{Deps: Deps{
-		Runtime:               runtime,
-		Memory:                memory,
-		LongTermMemoryEnabled: globalEnabled,
-		Logger:                testLogger(),
-	}}
-}
-
-func TestResolveMemoryPreference(t *testing.T) {
-	t.Parallel()
-
-	t.Run("disabled_globally", func(t *testing.T) {
-		t.Parallel()
-
-		runtime := &stubRuntime{}
-		ctrl := newMemoryPreferenceController(runtime, &stubMemoryClient{enabled: true}, false)
-
-		meta := testMeta()
-
-		meta.MemoryEnabled = true
-
-		ctrl.resolveMemoryPreference(t.Context(), meta, parse.CommandAsk)
-
-		assert.False(t, meta.MemoryEnabled)
-		assert.Contains(t, runtime.logStages, "memory_globally_disabled")
-	})
-
-	t.Run("user_preference_enabled", func(t *testing.T) {
-		t.Parallel()
-
-		runtime := &stubRuntime{}
-		ctrl := newMemoryPreferenceController(runtime, &stubMemoryClient{enabled: true}, true)
-
-		meta := testMeta()
-
-		ctrl.resolveMemoryPreference(t.Context(), meta, parse.CommandAsk)
-
-		assert.True(t, meta.MemoryEnabled)
-		assert.Contains(t, runtime.logStages, "memory_preference_loaded")
-	})
-
-	t.Run("user_preference_disabled", func(t *testing.T) {
-		t.Parallel()
-
-		runtime := &stubRuntime{}
-		ctrl := newMemoryPreferenceController(runtime, &stubMemoryClient{enabled: false}, true)
-
-		meta := testMeta()
-
-		ctrl.resolveMemoryPreference(t.Context(), meta, parse.CommandAsk)
-
-		assert.False(t, meta.MemoryEnabled)
-	})
-
-	t.Run("preference_check_error_disables_memory", func(t *testing.T) {
-		t.Parallel()
-
-		runtime := &stubRuntime{}
-		ctrl := newMemoryPreferenceController(runtime, &stubMemoryClient{enableErr: errors.New("connection refused")}, true)
-
-		meta := testMeta()
-
-		ctrl.resolveMemoryPreference(t.Context(), meta, parse.CommandAsk)
-
-		assert.False(t, meta.MemoryEnabled)
-		assert.Contains(t, runtime.logStages, "memory_preference_failed")
-	})
 }
 
 // -- sendFailStubRuntime: SendAnswer 실패를 시뮬레이션 --

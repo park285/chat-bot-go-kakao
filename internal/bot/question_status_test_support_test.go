@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-func (s *stubMemoryContextClient) ThreadRepliesEnabled(ctx context.Context, _ string) (bool, error) {
+func (s *stubUserPreferences) ThreadRepliesEnabled(ctx context.Context, _ string) (bool, error) {
 	s.threadReplyReads++
 
 	if s.threadReadStart != nil {
@@ -30,7 +30,7 @@ func (s *stubMemoryContextClient) ThreadRepliesEnabled(ctx context.Context, _ st
 	return s.threadReplies, s.threadRepliesErr
 }
 
-func (s *stubMemoryContextClient) SetThreadRepliesEnabled(_ context.Context, _ string, enabled bool) error {
+func (s *stubUserPreferences) SetThreadRepliesEnabled(_ context.Context, _ string, enabled bool) error {
 	s.setThreadCalls++
 
 	s.setThreadReplies = enabled

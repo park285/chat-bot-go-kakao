@@ -13,7 +13,7 @@ import (
 func TestBuildImageRuntime_FailsWhenQuotaDBMissingAndNotFailOpen(t *testing.T) {
 	t.Parallel()
 
-	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+	cfg := newBotHTTPTransportConfig(repoFilePaths{})
 
 	cfg.ImageQuotaDaily = 5
 	cfg.ImageQuotaFailOpen = false
@@ -44,7 +44,7 @@ func TestBuildImageRuntime_FailsWhenQuotaDBMissingAndNotFailOpen(t *testing.T) {
 func TestBuildImageRuntime_UsesUnavailableQuotaEnforcerWhenQuotaDBMissingAndFailOpen(t *testing.T) {
 	t.Parallel()
 
-	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+	cfg := newBotHTTPTransportConfig(repoFilePaths{})
 
 	cfg.ImageQuotaDaily = 5
 	cfg.ImageQuotaFailOpen = true
@@ -82,7 +82,7 @@ func TestBuildImageRuntime_UsesInMemoryCoordinationStores(t *testing.T) {
 	valkeyEnv := newTestValkeyClient(t)
 	t.Cleanup(valkeyEnv.cleanup)
 
-	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+	cfg := newBotHTTPTransportConfig(repoFilePaths{})
 
 	cfg.ImageQuotaFailOpen = true
 

@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 )
@@ -13,13 +12,12 @@ func newHotPathTestService(t *testing.T, replier *stubReplier, metrics *stubMetr
 
 	svc := newTestService(t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: testActionAnswer},
 		replier,
 		allowGuard{},
 		metrics,
-		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
+		Options{},
 	)
 	t.Cleanup(func() { _ = svc.Close() })
 

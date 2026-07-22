@@ -18,7 +18,7 @@ func newBuildBotRuntimeTestSetup(t *testing.T) buildBotRuntimeTestSetup {
 	dir := t.TempDir()
 	paths := writeRepoFiles(t, dir)
 
-	cfg := newMemoryHTTPTransportConfig(paths)
+	cfg := newBotHTTPTransportConfig(paths)
 
 	cfg.IrisBaseURL = "http://iris.example"
 	cfg.IrisBotToken = "bot-token"

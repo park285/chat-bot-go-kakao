@@ -25,7 +25,7 @@ func TestLoadBotStoresRequiresSessionErrorMessageAssets(t *testing.T) {
 			paths := writeRepoFiles(t, t.TempDir())
 			writeTestFile(t, paths.messagesPath, requiredMessagesYAMLExcept(t, sessionErrorKeys, missingKey))
 
-			_, _, _, err := loadBotStores(newMemoryHTTPTransportConfig(paths))
+			_, _, _, err := loadBotStores(newBotHTTPTransportConfig(paths))
 			if err == nil {
 				t.Fatalf("loadBotStores() error = nil, want missing %s error", missingKey)
 			}
@@ -67,7 +67,7 @@ func TestLoadBotStoresRequiresImageGenerationPrompts(t *testing.T) {
 			prompts := strings.Replace(testPromptsYAML, tt.old, tt.replacement, 1)
 			writeTestFile(t, paths.promptsPath, prompts)
 
-			_, _, _, err := loadBotStores(newMemoryHTTPTransportConfig(paths))
+			_, _, _, err := loadBotStores(newBotHTTPTransportConfig(paths))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("loadBotStores() error = %v, want %s", err, tt.want)
 			}
@@ -167,7 +167,7 @@ memory:
     user: "roomId: {roomId}"
 `)
 
-	cfg := newMemoryHTTPTransportConfig(repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath})
+	cfg := newBotHTTPTransportConfig(repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath})
 
 	_, _, _, err := loadBotStores(cfg)
 	if err == nil {
@@ -184,7 +184,7 @@ func TestLoadBotStores_DoesNotRequireRemovedSimLoadKeys(t *testing.T) {
 
 	dir := t.TempDir()
 	paths := writeRepoFiles(t, dir)
-	cfg := newMemoryHTTPTransportConfig(paths)
+	cfg := newBotHTTPTransportConfig(paths)
 
 	if _, _, _, err := loadBotStores(cfg); err != nil {
 		t.Fatalf("loadBotStores() error = %v", err)
@@ -238,7 +238,7 @@ func TestLoadBotStoresRejectsStandardTemplatePlaceholderDrift(t *testing.T) {
 
 	dir := t.TempDir()
 	paths := writeRepoFiles(t, dir)
-	cfg := newMemoryHTTPTransportConfig(paths)
+	cfg := newBotHTTPTransportConfig(paths)
 
 	writeTestFile(t, filepath.Join(paths.userTemplatesDir, "standard.tmpl"), "{examples}\n<task>\n{task}\n</task>\n")
 
@@ -300,7 +300,7 @@ memory:
     user: "roomId: {roomId}"
 `)
 
-	cfg := newMemoryHTTPTransportConfig(repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath})
+	cfg := newBotHTTPTransportConfig(repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath})
 
 	cfg.PromptsStructuredOutputs = true
 
@@ -321,7 +321,7 @@ func TestLoadBotStoresRejectsUnexpectedStandardUserTemplateVariable(t *testing.T
 	paths := writeRepoFiles(t, dir)
 	writeTestFile(t, filepath.Join(paths.userTemplatesDir, "standard.tmpl"), "{examples}\n<task>\n{task}\n</task>\n\n<context>\n{context}\n</context>\n\n<constraints>\n{constraints}\n</constraints>\n\n<desired_output>\n{desired_output}\n</desired_output>\n")
 
-	cfg := newMemoryHTTPTransportConfig(paths)
+	cfg := newBotHTTPTransportConfig(paths)
 
 	_, _, _, err := loadBotStores(cfg)
 	if err == nil {

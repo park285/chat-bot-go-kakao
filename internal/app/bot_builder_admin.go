@@ -7,7 +7,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
-	"github.com/kapu/chat-bot-go-kakao/internal/agentmemory"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 )
 
@@ -24,7 +23,6 @@ func buildAdminRuntime(in *botBuildInput, irisClient *iris.H2CClient) *bot.Admin
 	}
 
 	adminAuditLog := audit.NewValkeyAuditLog(in.ValkeyClient, in.Cfg.AdminAuditMaxEntries, in.Cfg.AdminAuditRetention)
-	adminMemoryClient := &botAdminMemoryClient{store: agentmemory.NewStoreWithMetrics(in.MetadataPool, in.Metrics)}
 
 	return &bot.AdminOptions{
 		RoomIDs:    append([]string(nil), in.Cfg.AdminRoomIDs...),
@@ -34,11 +32,10 @@ func buildAdminRuntime(in *botBuildInput, irisClient *iris.H2CClient) *bot.Admin
 			irisReady := func(ctx context.Context) bool {
 				return irisDependencyReady(ctx, in.Cfg, irisClient, in.Logger)
 			}
-			status := evaluateBotDependencyStatusWithIrisReady(checkCtx, in.Cfg.LongTermMemoryEnabled, in.ValkeyClient, in.MetadataPool, irisReady, in.QuotaDB)
+			status := evaluateBotDependencyStatusWithIrisReady(checkCtx, in.ValkeyClient, in.MetadataPool, irisReady, in.QuotaDB)
 
 			return status.Deps, status.Problems
 		},
-		Audit:  adminAuditLog,
-		Memory: adminMemoryClient,
+		Audit: adminAuditLog,
 	}
 }

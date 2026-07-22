@@ -13,7 +13,7 @@ import (
 func TestEnqueueImageQuestionJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
 	t.Parallel()
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
 		GenerationTimeout:  45 * time.Second,
 		ImageVisionTimeout: 90 * time.Second,
 	})

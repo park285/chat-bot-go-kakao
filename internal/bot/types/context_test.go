@@ -32,7 +32,6 @@ func TestMessageContextFieldsAllUsable(t *testing.T) {
 		Mentions: []IncomingMentionTarget{
 			{UserID: "u1", Nickname: "n1", At: []int{0}, Len: 2},
 		},
-		MemoryEnabled: true,
 	}
 
 	assertIdentityAndSessionFields(t, m)
@@ -62,7 +61,7 @@ func assertRoutingAndUserFields(t *testing.T, m MessageContext) {
 		t.Fatalf("routing fields mismatch: %+v", m)
 	}
 
-	if m.UserID != testUserID || m.SenderName != "sender" || !m.MemoryEnabled {
+	if m.UserID != testUserID || m.SenderName != "sender" {
 		t.Fatalf("user fields mismatch: %+v", m)
 	}
 
@@ -86,8 +85,8 @@ func TestMessageContextZeroValue(t *testing.T) {
 		t.Fatalf("zero Mentions expected nil, got %v", m.Mentions)
 	}
 
-	if m.ThreadScope != 0 || m.MemoryEnabled {
-		t.Fatalf("zero scalar fields mismatch: scope=%d memory=%v", m.ThreadScope, m.MemoryEnabled)
+	if m.ThreadScope != 0 {
+		t.Fatalf("zero scalar fields mismatch: scope=%d", m.ThreadScope)
 	}
 }
 
@@ -119,21 +118,6 @@ func TestSessionThreadKeyNilReceiver(t *testing.T) {
 
 	if got := m.SessionThreadKey(); got != "" {
 		t.Fatalf("nil receiver SessionThreadKey = %q, want empty", got)
-	}
-}
-
-func TestCaptureThreadIDPrefersActiveThreadID(t *testing.T) {
-	m := MessageContext{ActiveThreadID: "origin", ThreadID: "webhook"}
-	if got := m.CaptureThreadID(); got != "origin" {
-		t.Fatalf("CaptureThreadID with ActiveThreadID = %q, want %q", got, "origin")
-	}
-}
-
-func TestCaptureThreadIDFallsBackToThreadKey(t *testing.T) {
-	m := MessageContext{ActiveThreadID: "", ThreadID: "  webhook  "}
-	// ActiveThreadID가 비면 SessionThreadKey(trim 결과)로 fallback한다.
-	if got := m.CaptureThreadID(); got != "webhook" {
-		t.Fatalf("CaptureThreadID fallback = %q, want %q", got, "webhook")
 	}
 }
 

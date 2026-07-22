@@ -60,7 +60,7 @@ func assertLoadedDrawConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("draw queue = (%d,%d), want (3,24)", cfg.DrawWorkers, cfg.DrawQueueSize)
 	}
 
-	if cfg.DrawWorkerProfile.Version != 1 || cfg.DrawWorkerProfile.ProfileID != "chatbotgo-draw-env" || cfg.DrawWorkerProfile.Hash == "" || cfg.DrawWorkerProfile.Source != "env" {
+	if cfg.DrawWorkerProfile.Version != 2 || cfg.DrawWorkerProfile.ProfileID != "chatbotgo-draw-env" || cfg.DrawWorkerProfile.Hash == "" || cfg.DrawWorkerProfile.Source != "env" {
 		t.Fatalf("draw worker profile = %#v, want env profile with hash", cfg.DrawWorkerProfile)
 	}
 }
@@ -155,48 +155,8 @@ func assertLoadedSessionAndDatabaseConfig(t *testing.T, cfg *Config) {
 	}
 }
 
-func assertLoadedMemoryConfig(t *testing.T, cfg *Config) {
+func assertLoadedWebhookConfig(t *testing.T, cfg *Config) {
 	t.Helper()
-
-	for _, check := range []func(*testing.T, *Config){
-		assertLoadedMemoryWindowConfig,
-		assertLoadedMemoryIndexingConfig,
-		assertLoadedMemoryCorpusConfig,
-	} {
-		check(t, cfg)
-	}
-}
-
-func assertLoadedMemoryWindowConfig(t *testing.T, cfg *Config) {
-	t.Helper()
-
-	if cfg.MemoryTopK != 7 || cfg.MemoryContextLimit != 4 {
-		t.Fatalf("memory window = (%d,%d), want (7,4)", cfg.MemoryTopK, cfg.MemoryContextLimit)
-	}
-}
-
-func assertLoadedMemoryIndexingConfig(t *testing.T, cfg *Config) {
-	t.Helper()
-
-	if cfg.MemoryIndexWorkers != 6 || cfg.MemoryIndexQueueSize != 512 {
-		t.Fatalf("memory indexing = (%d,%d), want (6,512)", cfg.MemoryIndexWorkers, cfg.MemoryIndexQueueSize)
-	}
-
-	if cfg.MemoryIndexRateLimit != 3.5 || cfg.MemoryIndexRateBurst != 2 {
-		t.Fatalf("memory index rate = (%v,%d), want (3.5,2)", cfg.MemoryIndexRateLimit, cfg.MemoryIndexRateBurst)
-	}
-
-	if cfg.MemoryPruneBatchSize != 250 {
-		t.Fatalf("MemoryPruneBatchSize = %d, want 250", cfg.MemoryPruneBatchSize)
-	}
-}
-
-func assertLoadedMemoryCorpusConfig(t *testing.T, cfg *Config) {
-	t.Helper()
-
-	if cfg.GCPIndexLocation != testLocationGlobal {
-		t.Fatalf("GCPIndexLocation = %q, want %q", cfg.GCPIndexLocation, testLocationGlobal)
-	}
 
 	if cfg.WebhookMaxBodyBytes != 131072 {
 		t.Fatalf("WebhookMaxBodyBytes = %d, want %d", cfg.WebhookMaxBodyBytes, int64(131072))
@@ -238,7 +198,6 @@ func assertLoadedGuardConfig(t *testing.T, cfg *Config) {
 func newValidConfig() *Config {
 	cfg := newValidSharedConfig()
 	applyValidRuntimeConfig(cfg)
-	applyValidMemoryConfig(cfg)
 
 	return cfg
 }
@@ -259,7 +218,6 @@ func newValidSharedConfig() *Config {
 
 		PromptsStructuredOutputs: true,
 
-		LongTermMemoryEnabled: true,
 		Session: SessionConfig{
 			TTL:                24 * time.Hour,
 			MaxTurns:           12,
@@ -283,7 +241,7 @@ func newValidSharedConfig() *Config {
 			AdminRateWindow:      time.Minute,
 			AdminAuditMaxEntries: 100,
 			AdminAuditRetention:  24 * time.Hour,
-		}, MemoryStoreConfig: MemoryStoreConfig{}, WebhookConfig: WebhookConfig{
+		}, DatabaseConfig: DatabaseConfig{}, WebhookConfig: WebhookConfig{
 			WebhookWorkerCount:    16,
 			WebhookQueueSize:      1000,
 			WebhookEnqueueTimeout: 50 * time.Millisecond,

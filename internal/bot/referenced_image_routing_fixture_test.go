@@ -49,7 +49,7 @@ func newUnresolvedReplyFixture(t *testing.T) *unresolvedReplyFixture {
 	}
 
 	fixture.svc = newTestService(t,
-		&stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{},
+		&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{},
 		fixture.replier, allowGuard{}, &stubMetrics{},
 		Options{ImageOptions: ImageOptions{
 			ImageCreator:          fixture.creator,
@@ -128,7 +128,7 @@ func newResolvedReplyFixture(t *testing.T) *resolvedReplyFixture {
 	}
 
 	fixture.svc = newTestService(t,
-		&stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{},
+		&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{},
 		&stubReplier{}, allowGuard{}, &stubMetrics{},
 		Options{ImageOptions: ImageOptions{
 			ImageCreator:          fixture.creator,
@@ -220,7 +220,7 @@ func newThreadStateFixture(t *testing.T) *threadStateFixture {
 	}
 
 	fixture.svc = newTestService(t,
-		&stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{},
+		&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{},
 		&stubReplier{}, allowGuard{}, &stubMetrics{},
 		Options{ImageOptions: ImageOptions{
 			ImageCreator:          fixture.creator,

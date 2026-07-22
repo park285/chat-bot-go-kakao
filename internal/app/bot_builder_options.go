@@ -25,7 +25,6 @@ func buildBotOptions(
 		ImageVisionMinBudget:          in.Cfg.ImageVisionMinBudget,
 		AsyncOptions:                  buildAsyncOptions(in.Cfg),
 		LawOptions:                    buildLawOptions(in),
-		LongTermMemoryEnabled:         in.Cfg.LongTermMemoryEnabled,
 		NativeWebSearchEnabled:        deps.Boundary.NativeWebSearch,
 		BannedUserIDs:                 append([]string(nil), in.Cfg.BannedUserIDs...),
 		BannedRoomIDs:                 append([]string(nil), in.Cfg.BannedRoomIDs...),
@@ -77,14 +76,6 @@ func buildUsageRepository(in *botBuildInput) *usage.Repository {
 
 func buildAsyncOptions(cfg *config.Config) bot.AsyncOptions {
 	return bot.AsyncOptions{
-		CaptureTimeout:            cfg.IndexingTimeout,
-		CaptureWorkers:            cfg.MemoryIndexWorkers,
-		CaptureQueueSize:          cfg.MemoryIndexQueueSize,
-		CaptureRateLimit:          cfg.MemoryIndexRateLimit,
-		CaptureRateBurst:          cfg.MemoryIndexRateBurst,
-		CaptureMaxQueueAge:        cfg.CaptureMaxQueueAge,
-		CaptureCleanupTimeout:     cfg.CaptureCleanupTimeout,
-		CaptureDBCommitReserve:    cfg.CaptureDBCommitReserve,
 		CommandWorkers:            cfg.CommandWorkers,
 		CommandQueueSize:          cfg.CommandQueueSize,
 		CommandMaxQueueAge:        cfg.CommandMaxQueueAge,

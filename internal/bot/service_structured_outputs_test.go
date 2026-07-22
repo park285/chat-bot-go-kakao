@@ -34,7 +34,7 @@ func TestPrepareQuestionAnswerOutputBuildsSanitizedArtifact(t *testing.T) {
 	opts := Options{}
 	applyStructuredOutputTestOptions(t, &opts)
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
 	output, err := prepareQuestionAnswerOutput(svc,
 		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
@@ -57,7 +57,7 @@ func TestPrepareQuestionAnswerOutputRejectsInvalidArtifact(t *testing.T) {
 	opts := Options{}
 	applyStructuredOutputTestOptions(t, &opts)
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
 	_, err := prepareQuestionAnswerOutput(svc,
 		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},

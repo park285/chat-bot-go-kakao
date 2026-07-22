@@ -33,7 +33,7 @@ func TestEnqueueCommandJobQueueFullLogsWarnAndCountsMetric(t *testing.T) {
 	var buf bytes.Buffer
 
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
 	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 	svc.inlineCommandJobs = false
@@ -82,7 +82,7 @@ func TestHandleAskCommandQueueFullRepliesQueueFullAndSkipsAskAccepted(t *testing
 
 	metrics := &stubMetrics{}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
 	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}
@@ -111,7 +111,7 @@ func TestHandleAskCommandObservesAskAcceptedAfterEnqueueSuccess(t *testing.T) {
 	t.Parallel()
 
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!질문 안녕",

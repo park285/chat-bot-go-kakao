@@ -16,6 +16,10 @@ func TestQuestionStatusTerminalSchemaIsRepairedByRawMigrationReapply(t *testing.
 	if err != nil {
 		t.Fatalf("read migration: %v", err)
 	}
+	retirement, err := migrations.FS.ReadFile("0029_drop_long_term_memory.sql")
+	if err != nil {
+		t.Fatalf("read retirement migration: %v", err)
+	}
 
 	tests := []struct {
 		name       string
@@ -69,6 +73,9 @@ func TestQuestionStatusTerminalSchemaIsRepairedByRawMigrationReapply(t *testing.
 			if _, reapplyErr := db.ExecContext(t.Context(), string(migration)); reapplyErr != nil {
 				t.Fatalf("raw migration reapply: %v", reapplyErr)
 			}
+			if _, reapplyErr := db.ExecContext(t.Context(), string(retirement)); reapplyErr != nil {
+				t.Fatalf("retirement migration reapply: %v", reapplyErr)
+			}
 			if verifyErr := dbmigrate.VerifyRequiredSchema(t.Context(), db); verifyErr != nil {
 				t.Fatalf("VerifyRequiredSchema() after reapply = %v", verifyErr)
 			}
@@ -110,8 +117,15 @@ func TestQuestionReplyOutboxLegacyStateConstraintIsRepairedByRawMigrationReapply
 	if err != nil {
 		t.Fatalf("read migration: %v", err)
 	}
-	if _, err := db.ExecContext(t.Context(), string(migration)); err != nil {
-		t.Fatalf("raw migration reapply: %v", err)
+	if _, reapplyErr := db.ExecContext(t.Context(), string(migration)); reapplyErr != nil {
+		t.Fatalf("raw migration reapply: %v", reapplyErr)
+	}
+	retirement, err := migrations.FS.ReadFile("0029_drop_long_term_memory.sql")
+	if err != nil {
+		t.Fatalf("read retirement migration: %v", err)
+	}
+	if _, reapplyErr := db.ExecContext(t.Context(), string(retirement)); reapplyErr != nil {
+		t.Fatalf("retirement migration reapply: %v", reapplyErr)
 	}
 	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err != nil {
 		t.Fatalf("VerifyRequiredSchema() after reapply = %v", err)

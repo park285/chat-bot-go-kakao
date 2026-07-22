@@ -26,3 +26,4 @@
 0026 0026_question_status_dashboard.sql
 0027 0027_webhook_inbox_ordering_partition.sql
 0028 0028_question_reply_artifacts.sql
+0029 0029_drop_long_term_memory.sql

@@ -11,7 +11,6 @@ import (
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -64,14 +63,11 @@ func CurrentTimeInKSTNow() time.Time {
 
 func (c *Composer) Compose(
 	sess session.Session,
-	memoryHits []memcapture.Hit,
-	memories []memcapture.Record,
 	promptText string,
 ) ([]cliproxy.Message, error) {
-	memoryHits, memories = c.filterSafeMemories(memoryHits, memories)
 	sess = c.filterSafeSession(sess)
 
-	messages, err := c.buildMessages(sess, memoryHits, memories, promptText)
+	messages, err := c.buildMessages(sess, promptText)
 	if err != nil {
 		return nil, fmt.Errorf("build prompt messages: %w", err)
 	}
@@ -85,12 +81,10 @@ func (c *Composer) Compose(
 
 func (c *Composer) buildMessages(
 	sess session.Session,
-	memoryHits []memcapture.Hit,
-	memories []memcapture.Record,
 	promptText string,
 ) ([]cliproxy.Message, error) {
 	if c.structuredOutputsEnabled {
-		messages, err := c.buildStructuredMessages(sess, memoryHits, memories, promptText)
+		messages, err := c.buildStructuredMessages(sess, promptText)
 		if err != nil {
 			return nil, fmt.Errorf("build structured prompt messages: %w", err)
 		}
@@ -125,11 +119,6 @@ func (c *Composer) buildMessages(
 		return nil, fmt.Errorf("append answer guidance: %w", err)
 	}
 
-	messages, err = c.appendRenderedPromptContext(messages, memoryHits, memories)
-	if err != nil {
-		return nil, fmt.Errorf("append prompt context: %w", err)
-	}
-
 	messages = append(messages, session.ContextMessages(sess, "session memory")...)
 
 	timeContext, err := c.buildTimeContextUserMessage("bot.time_context")
@@ -151,8 +140,6 @@ func (c *Composer) buildMessages(
 
 func (c *Composer) buildStructuredMessages(
 	sess session.Session,
-	memoryHits []memcapture.Hit,
-	memories []memcapture.Record,
 	promptText string,
 ) ([]cliproxy.Message, error) {
 	baseInvariant, err := c.prompts.Static("bot.system")
@@ -185,11 +172,6 @@ func (c *Composer) buildStructuredMessages(
 	messages, err = c.appendAnswerGuidance(messages)
 	if err != nil {
 		return nil, fmt.Errorf("append answer guidance: %w", err)
-	}
-
-	messages, err = c.appendRenderedPromptContext(messages, memoryHits, memories)
-	if err != nil {
-		return nil, fmt.Errorf("append prompt context: %w", err)
 	}
 
 	messages = append(messages, session.ContextMessages(sess, "session memory")...)

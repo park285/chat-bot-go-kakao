@@ -137,7 +137,7 @@ func TestServiceCloseContextStopsAllPoolsConcurrently(t *testing.T) {
 func TestCommandJobTimeoutUsesPerKindBudget(t *testing.T) {
 	t.Parallel()
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubStreamGenerator{answer: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubStreamGenerator{answer: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
 		GenerationTimeout:  45 * time.Second,
 		ImageVisionTimeout: 90 * time.Second,
 		LawOptions: LawOptions{
@@ -185,7 +185,7 @@ func TestNewCommandPoolUsesManagedRuntime(t *testing.T) {
 func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 	t.Parallel()
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubStreamGenerator{answer: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubStreamGenerator{answer: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
 		GenerationTimeout:  45 * time.Second,
 		ImageVisionTimeout: 90 * time.Second,
 		LawOptions: LawOptions{
@@ -227,7 +227,7 @@ func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 	t.Parallel()
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
 		GenerationTimeout: 45 * time.Second,
 		StreamOptions:     StreamOptions{StreamGenerationTimeout: 3 * time.Minute},
 	})
@@ -280,7 +280,7 @@ func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 func TestEnqueueCommandJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
 	t.Parallel()
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
 		GenerationTimeout: 45 * time.Second,
 	})
 

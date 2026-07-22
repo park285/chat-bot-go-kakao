@@ -33,8 +33,6 @@ func (s *stubRuntime) StageQuestionReply(_ context.Context, meta *messageContext
 	staged.RoomID = meta.RoomID
 	staged.ActiveSessionID = meta.ActiveSessionID
 	staged.SessionThreadID = meta.SessionThreadKey()
-	staged.CaptureThreadID = meta.CaptureThreadID()
-	staged.MemoryEnabled = meta.MemoryEnabled
 	staged.Persisted = true
 
 	return staged, nil

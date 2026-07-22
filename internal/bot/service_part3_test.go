@@ -83,12 +83,10 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	return testutil.DecodeJSONLogLines(t, buf.String())
 }
 
-func newTestService(t *testing.T, sessions sessionStore, memoryClient memoryContextClient, publisher capturePublisher, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
+func newTestService(t *testing.T, sessions sessionStore, preferences userPreferencesStore, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
 	t.Helper()
 
-	opts.LongTermMemoryEnabled = true
-
-	svc, err := NewService(sessions, memoryClient, publisher, generator, replier, guard, testMessages(t), testPrompts(t), metrics, &opts, nil)
+	svc, err := NewService(sessions, preferences, generator, replier, guard, testMessages(t), testPrompts(t), metrics, &opts, nil)
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
 	}
@@ -113,8 +111,6 @@ func withAdminOptions(opts Options) Options {
 			WebhookWorkerCount: 16,
 			WebhookQueueSize:   1000,
 			SessionMaxTurns:    12,
-			MemoryTopK:         5,
-			MemoryContextLimit: 3,
 			Transport:          "h2c",
 		},
 		DependencyStatus: func(context.Context) (admin.DependencyStatus, []string) {
@@ -131,10 +127,10 @@ func assertCasualAskReply(t *testing.T, reply string) {
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: structuredAnswerPayload(t, reply)}
 	replier := &stubReplier{}
-	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}}
+	opts := Options{}
 	applyStructuredOutputTestOptions(t, &opts)
 
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, opts)
+	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, opts)
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 뭐해", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 

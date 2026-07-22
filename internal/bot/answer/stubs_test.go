@@ -11,7 +11,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -326,38 +325,13 @@ func (s *stubMetrics) ObserveWebSearchCalls(calls int) {
 
 var _ BotMetrics = (*stubMetrics)(nil)
 
-type stubMemoryClient struct {
-	ctx       memcapture.Context
-	loadErr   error
-	enabled   bool
-	enableErr error
-}
-
-func (s *stubMemoryClient) LoadContext(_ context.Context, _, _, _, _ string) (memcapture.Context, error) {
-	return s.ctx, s.loadErr
-}
-
-func (s *stubMemoryClient) ResetMemory(_ context.Context, _, _ string) error {
-	return nil
-}
-
-func (s *stubMemoryClient) IsMemoryEnabled(_ context.Context, _ string) (bool, error) {
-	return s.enabled, s.enableErr
-}
-
-func (s *stubMemoryClient) SetMemoryEnabled(_ context.Context, _ string, _ bool) error {
-	return nil
-}
-
-var _ MemoryContextClient = (*stubMemoryClient)(nil)
-
 type stubComposer struct {
 	messages []cliproxy.Message
 	err      error
 	causeErr error
 }
 
-func (s *stubComposer) Compose(_ session.Session, _ []memcapture.Hit, _ []memcapture.Record, _ string) ([]cliproxy.Message, error) {
+func (s *stubComposer) Compose(_ session.Session, _ string) ([]cliproxy.Message, error) {
 	if s.err != nil {
 		return nil, s.err
 	}

@@ -41,7 +41,6 @@ func applyChatBotJobProfile(cfg *Config) {
 	applyCommandJobProfile(cfg, profile)
 	applyDrawJobProfile(cfg, profile)
 	applySummaryJobProfile(cfg, profile)
-	applyCaptureJobProfile(cfg, profile)
 	applyCompactionJobProfile(cfg, profile)
 
 	cfg.WorkerShutdownTimeout = time.Duration(profile.Shutdown.TimeoutMS) * time.Millisecond
@@ -61,20 +60,6 @@ func resolveChatBotJobProfile(cfg *Config) ChatBotJobProfile {
 	)
 	if minimumAskTimeout > 0 {
 		profile.Command.AskTimeoutMS = durationMillisecondsCeil(minimumAskTimeout)
-	}
-
-	// 명시적 job profile이 없는 legacy env 경로도 시작 시점에는 하나의 immutable
-	// snapshot으로 승격한다. 기존 capture env 값을 잃지 않되 이후에는 profile 값만 적용한다.
-	if cfg.MemoryIndexWorkers > 0 {
-		profile.CapturePool.Workers = cfg.MemoryIndexWorkers
-	}
-
-	if cfg.MemoryIndexQueueSize > 0 {
-		profile.CapturePool.QueueSize = cfg.MemoryIndexQueueSize
-	}
-
-	if cfg.IndexingTimeout > 0 {
-		profile.CapturePool.JobTimeoutMS = int(cfg.IndexingTimeout / time.Millisecond)
 	}
 
 	if cfg.WorkerShutdownTimeout > 0 {
@@ -120,15 +105,6 @@ func applySummaryJobProfile(cfg *Config, profile ChatBotJobProfile) {
 	cfg.ChatSummaryJobTimeout = time.Duration(profile.SummaryPool.JobTimeoutMS) * time.Millisecond
 	cfg.ChatSummaryMaxQueueAge = time.Duration(profile.SummaryPool.MaxQueueAgeMS) * time.Millisecond
 	cfg.ChatSummaryCleanupTimeout = time.Duration(profile.SummaryPool.CleanupTimeoutMS) * time.Millisecond
-}
-
-func applyCaptureJobProfile(cfg *Config, profile ChatBotJobProfile) {
-	cfg.MemoryIndexWorkers = profile.CapturePool.Workers
-	cfg.MemoryIndexQueueSize = profile.CapturePool.QueueSize
-	cfg.IndexingTimeout = time.Duration(profile.CapturePool.JobTimeoutMS) * time.Millisecond
-	cfg.CaptureMaxQueueAge = time.Duration(profile.CapturePool.MaxQueueAgeMS) * time.Millisecond
-	cfg.CaptureCleanupTimeout = time.Duration(profile.CapturePool.CleanupTimeoutMS) * time.Millisecond
-	cfg.CaptureDBCommitReserve = time.Duration(profile.CapturePool.DBCommitReserveMS) * time.Millisecond
 }
 
 func applyCompactionJobProfile(cfg *Config, profile ChatBotJobProfile) {

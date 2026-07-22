@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 )
 
 func (c *Composer) appendAnswerGuidance(messages []cliproxy.Message) ([]cliproxy.Message, error) {
@@ -33,24 +32,6 @@ func (c *Composer) appendAnswerGuidance(messages []cliproxy.Message) ([]cliproxy
 	}, "\n\n")
 
 	return append(messages, cliproxy.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(guidance)}), nil
-}
-
-func (c *Composer) appendRenderedPromptContext(messages []cliproxy.Message, memoryHits []memcapture.Hit, memories []memcapture.Record) ([]cliproxy.Message, error) {
-	blocks := promptContextBlocks(memoryHits, memories)
-	for i := range blocks {
-		block := blocks[i]
-
-		message, ok, renderErr := c.renderMemoryBlock(&block)
-		if renderErr != nil {
-			return nil, fmt.Errorf("render prompt memory block: %w", renderErr)
-		}
-
-		if ok {
-			messages = append(messages, message)
-		}
-	}
-
-	return messages, nil
 }
 
 func (c *Composer) answerGuidancePromptKey(suffix string) string {

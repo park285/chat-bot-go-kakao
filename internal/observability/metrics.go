@@ -14,7 +14,7 @@ import (
 type WebhookDiagnostics = obsmetrics.WebhookDiagnostics
 
 // Metrics는 chatbotgo의 Prometheus 평문 메트릭 노출 단위다. 공통 obsmetrics.WebhookMetrics(prefix=chat_bot)에
-// webhook 계층을 위임하고, 도메인 메트릭(bot_*, guard_*, command_*, chatstats_*, agentmemory_*)은 로컬에 둔다.
+// webhook 계층을 위임하고, 도메인 메트릭(bot_*, guard_*, command_*, chatstats_*)은 로컬에 둔다.
 type Metrics struct {
 	*obsmetrics.WebhookMetrics
 	*mentionInboxMetrics
@@ -31,8 +31,6 @@ type Metrics struct {
 	botGenerationFailed              atomic.Uint64
 	botReplyFailed                   atomic.Uint64
 	botAnswerReplies                 atomic.Uint64
-	botMemoryCaptureEnqueueFailures  atomic.Uint64
-	botMemoryCaptureStaleDrops       atomic.Uint64
 	workerProfileDrift               atomic.Uint64
 	workerProfileMatch               atomic.Int64
 	irisProfileObservedAt            atomic.Int64
@@ -42,8 +40,6 @@ type Metrics struct {
 	drawAccepted                     atomic.Uint64
 	drawQueueFull                    atomic.Uint64
 	commandQueueFull                 atomic.Uint64
-	agentMemoryPruned                atomic.Uint64
-	agentMemoryPruneFailures         atomic.Uint64
 	questionUsagePruneSaturations    atomic.Uint64
 	sessionGhostPruned               atomic.Uint64
 	sessionGhostPrunePartialFailures atomic.Uint64
@@ -54,33 +50,29 @@ type Metrics struct {
 	chatStatsCursorEvictions atomic.Uint64
 	chatStatsCursorEntries   atomic.Int64
 
-	agentMemoryUpsertBatchSize *obsmetrics.Histogram
-	llmGenerationDuration      *obsmetrics.Histogram
-	guardEvaluations           *obsmetrics.CounterVec
-	webSearch                  webSearchMetrics
-	answer                     answerMetrics
-	workerDiagnosticsMu        sync.RWMutex
-	workerDiagnosticsSource    func() map[string]WorkerPoolDiagnostics
+	llmGenerationDuration   *obsmetrics.Histogram
+	guardEvaluations        *obsmetrics.CounterVec
+	webSearch               webSearchMetrics
+	answer                  answerMetrics
+	workerDiagnosticsMu     sync.RWMutex
+	workerDiagnosticsSource func() map[string]WorkerPoolDiagnostics
 }
 
 type questionHelpMetrics struct {
 	cardsThrottled atomic.Uint64
 }
 
-var agentMemoryUpsertBatchSizeBuckets = []float64{1, 2, 4, 8, 16, 32, 64}
-
 var llmGenerationDurationBuckets = []float64{0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 60, 120}
 
 func NewMetrics() *Metrics {
 	return &Metrics{
-		WebhookMetrics:             obsmetrics.NewWebhookMetrics("chat_bot"),
-		agentMemoryUpsertBatchSize: obsmetrics.NewHistogram(agentMemoryUpsertBatchSizeBuckets),
-		llmGenerationDuration:      obsmetrics.NewHistogram(llmGenerationDurationBuckets),
-		guardEvaluations:           newGuardEvaluationMetric(),
-		webSearch:                  newWebSearchMetrics(),
-		answer:                     newAnswerMetrics(),
-		artifactDeliveryMetrics:    newArtifactDeliveryMetrics(),
-		mentionInboxMetrics:        newMentionInboxMetrics(),
+		WebhookMetrics:          obsmetrics.NewWebhookMetrics("chat_bot"),
+		llmGenerationDuration:   obsmetrics.NewHistogram(llmGenerationDurationBuckets),
+		guardEvaluations:        newGuardEvaluationMetric(),
+		webSearch:               newWebSearchMetrics(),
+		answer:                  newAnswerMetrics(),
+		artifactDeliveryMetrics: newArtifactDeliveryMetrics(),
+		mentionInboxMetrics:     newMentionInboxMetrics(),
 	}
 }
 
@@ -109,24 +101,6 @@ func (m *Metrics) SetWebhookDiagnosticsSource(source func() WebhookDiagnostics) 
 	}
 
 	m.SetDiagnosticsSource(source)
-}
-
-func (m *Metrics) ObserveAgentMemoryUpsertBatchSize(size int) {
-	if m != nil && m.agentMemoryUpsertBatchSize != nil {
-		m.agentMemoryUpsertBatchSize.Observe(float64(size))
-	}
-}
-
-func (m *Metrics) ObserveAgentMemoryPruned(count int) {
-	if m != nil && count > 0 {
-		m.agentMemoryPruned.Add(uint64(count))
-	}
-}
-
-func (m *Metrics) ObserveAgentMemoryPruneFailure() {
-	if m != nil {
-		m.agentMemoryPruneFailures.Add(1)
-	}
 }
 
 func (m *Metrics) ObserveQuestionUsagePruneSaturation() {
@@ -237,12 +211,6 @@ func (m *Metrics) ObserveBotAnswerReply() {
 	}
 }
 
-func (m *Metrics) ObserveBotMemoryCaptureEnqueueFailure() {
-	if m != nil {
-		m.botMemoryCaptureEnqueueFailures.Add(1)
-	}
-}
-
 func (m *Metrics) ObserveBotAlreadyProcessing() {
 	if m != nil {
 		m.botAlreadyProcessing.Add(1)
@@ -301,12 +269,6 @@ func (m *Metrics) Handler() http.Handler {
 			!m.writeAnswerMetrics(w) ||
 			!m.writeMentionInboxMetrics(w) {
 			return
-		}
-
-		if m.agentMemoryUpsertBatchSize != nil {
-			if !obsmetrics.WriteHistogram(w, "chat_bot_agentmemory_upsert_batch_size", "Number of records submitted per agent memory UpsertBatch call.", m.agentMemoryUpsertBatchSize.Snapshot()) {
-				return
-			}
 		}
 
 		if m.llmGenerationDuration != nil {

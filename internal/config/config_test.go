@@ -11,9 +11,7 @@ import (
 const (
 	testModelKimiK26                           = "kimi-k2.6"
 	testPostgresURL                            = "postgres://localhost/chatbot"
-	testLocationGlobal                         = "global"
 	testLocationUSCentral1                     = "us-central1"
-	testModelGeminiFlashLite                   = "gemini-3.1-flash-lite-preview"
 	testGeminiAPIKey, testCLIProxyAPIKey       = "gemini-key", "proxy-key"
 	testIrisWebhookFixture, testIrisBotFixture = "test-webhook-token", "test-bot-token"
 	testProtocolH2C                            = "h2c"
@@ -30,7 +28,7 @@ func loadTestEnvValues() map[string]string {
 		loadRuntimeEnvValues(),
 		loadRetiredImageEnvValues(),
 		loadPromptAssetEnvValues(),
-		loadMemoryEnvValues(),
+		loadDatabaseEnvValues(),
 		loadGuardEnvValues(),
 	} {
 		maps.Copy(values, group)
@@ -73,7 +71,6 @@ func loadAdminEnvValues() map[string]string {
 		"ADMIN_RATE_WINDOW":               "2m",
 		"ADMIN_AUDIT_MAX_ENTRIES":         "250",
 		"ADMIN_AUDIT_RETENTION":           "168h",
-		"LONG_TERM_MEMORY_ENABLED":        testBoolTrue,
 	}
 }
 
@@ -121,8 +118,6 @@ func loadRuntimeEnvValues() map[string]string {
 		"GEMINI_APIKEY":                           testGeminiAPIKey,
 		"GCP_PROJECT":                             "test-project",
 		"GCP_LOCATION":                            testLocationUSCentral1,
-		"MEMORY_INDEX_LOCATION":                   testLocationGlobal,
-		"MEMORY_INDEX_MODEL":                      testModelGeminiFlashLite,
 		"VALKEY_URL":                              "redis://127.0.0.1:6379/1",
 		"VALKEY_DISABLE_CACHE":                    "false",
 		"SESSION_TTL":                             "2h",
@@ -163,20 +158,12 @@ func testUserTemplatesDir() string {
 	return filepath.Join("..", "..", "configs", "user_templates")
 }
 
-func loadMemoryEnvValues() map[string]string {
+func loadDatabaseEnvValues() map[string]string {
 	return map[string]string{
 		"DATABASE_MAX_OPEN_CONNS":     "30",
 		"DATABASE_MAX_IDLE_CONNS":     "12",
 		"DATABASE_CONN_MAX_LIFETIME":  "2h",
 		"DATABASE_CONN_MAX_IDLE_TIME": "20m",
-		"MEMORY_TOP_K":                "7",
-		"MEMORY_CONTEXT_LIMIT":        "4",
-		"MEMORY_INDEX_TIMEOUT":        "25s",
-		"MEMORY_INDEX_WORKERS":        "6",
-		"MEMORY_INDEX_QUEUE_SIZE":     "512",
-		"MEMORY_INDEX_RATE_LIMIT":     "3.5",
-		"MEMORY_INDEX_RATE_BURST":     "2",
-		"MEMORY_PRUNE_BATCH_SIZE":     "250",
 		"MESSAGES_PATH":               "messages.yml",
 		"PROMPTS_PATH":                "prompts.yml",
 	}
@@ -210,7 +197,7 @@ func assertConfigLoad(t *testing.T, cfg *Config) {
 	assertLoadedPromptAssetConfig(t, cfg)
 	assertLoadedAdminConfig(t, cfg)
 	assertLoadedRuntimeConfig(t, cfg)
-	assertLoadedMemoryConfig(t, cfg)
+	assertLoadedWebhookConfig(t, cfg)
 	assertLoadedGuardConfig(t, cfg)
 }
 
@@ -337,10 +324,6 @@ func assertLoadedAdminListConfig(t *testing.T, cfg *Config) {
 
 	if !cfg.ImageThreadGraftReady {
 		t.Fatal("ImageThreadGraftReady = false, want true")
-	}
-
-	if !cfg.LongTermMemoryEnabled {
-		t.Fatal("LongTermMemoryEnabled = false, want true")
 	}
 }
 

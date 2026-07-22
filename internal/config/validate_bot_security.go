@@ -45,7 +45,7 @@ func (c *Config) validateBotImageQuota() []string {
 		problems = append(problems, "DATABASE_URL is required when IMAGE_QUOTA_DAILY > 0")
 	}
 
-	if c.LongTermMemoryEnabled || strings.TrimSpace(c.DatabaseURL) != "" {
+	if strings.TrimSpace(c.DatabaseURL) != "" {
 		problems = appendMinInt(problems, c.DatabaseQuotaMaxOpenConns, 1, "DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 1")
 	}
 

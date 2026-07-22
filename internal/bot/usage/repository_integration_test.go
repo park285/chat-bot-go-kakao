@@ -76,14 +76,13 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
+
 	repository := NewRepository(db)
 	repository.now = func() time.Time { return time.Date(2026, time.July, 18, 15, 0, 0, 0, time.UTC) }
-
 	first := StagedReply{
 		CanonicalMessageID: "message:stage-1", UserID: "user-1", RoomID: "room-1",
 		ThreadID: "thread-original", ThreadScope: 2, ClientRequestID: "request-exact-1",
 		ActiveSessionID: "session-original", SessionThreadID: "session-thread-original",
-		CaptureThreadID: "capture-thread-original", MemoryEnabled: true,
 		ReplyText: "  exact reply\n", StorageText: "exact storage", InputTokens: 10,
 		Artifact:     &artifact.Prepared{Format: artifact.FormatTXT, FileName: "answer.txt", ContentType: "text/plain", Content: []byte("exact artifact")},
 		OutputTokens: 5, TotalTokens: 15, CachedInput: 3, ReasoningOutput: 2, Model: "model-a",
@@ -94,7 +93,7 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 	}
 	if staged.ReplyText != first.ReplyText || staged.ThreadID != first.ThreadID || staged.ClientRequestID != first.ClientRequestID ||
 		staged.ActiveSessionID != first.ActiveSessionID || staged.SessionThreadID != first.SessionThreadID ||
-		staged.CaptureThreadID != first.CaptureThreadID || staged.MemoryEnabled != first.MemoryEnabled || staged.Artifact == nil || string(staged.Artifact.Content) != "exact artifact" || !staged.Persisted {
+		staged.Artifact == nil || string(staged.Artifact.Content) != "exact artifact" || !staged.Persisted {
 		t.Fatalf("staged reply = %#v, want exact first payload", staged)
 	}
 
@@ -104,8 +103,6 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 	conflict.ClientRequestID = "different-request"
 	conflict.ActiveSessionID = "session-conflict"
 	conflict.SessionThreadID = "session-thread-conflict"
-	conflict.CaptureThreadID = "capture-thread-conflict"
-	conflict.MemoryEnabled = false
 	conflict.Artifact = &artifact.Prepared{Format: artifact.FormatTXT, FileName: "other.txt", ContentType: "text/plain", Content: []byte("different")}
 	conflict.TotalTokens = 999
 	winner, err := repository.StageReply(t.Context(), conflict)
@@ -114,7 +111,7 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 	}
 	if winner.ReplyText != first.ReplyText || winner.ThreadID != first.ThreadID || winner.ClientRequestID != first.ClientRequestID || winner.TotalTokens != first.TotalTokens ||
 		winner.ActiveSessionID != first.ActiveSessionID || winner.SessionThreadID != first.SessionThreadID ||
-		winner.CaptureThreadID != first.CaptureThreadID || winner.MemoryEnabled != first.MemoryEnabled || winner.Artifact == nil || string(winner.Artifact.Content) != "exact artifact" {
+		winner.Artifact == nil || string(winner.Artifact.Content) != "exact artifact" {
 		t.Fatalf("conflict winner = %#v, want persisted first payload and usage", winner)
 	}
 
@@ -194,9 +191,7 @@ func TestPruneBeforeReportsFullOutboxBatchIntegration(t *testing.T) {
 		t.Fatalf("insert old outbox rows: %v", err)
 	}
 
-	repository := NewRepository(db)
-
-	deleted, err := repository.PruneBefore(t.Context(), time.Now().Add(-30*24*time.Hour), 1)
+	deleted, err := NewRepository(db).PruneBefore(t.Context(), time.Now().Add(-30*24*time.Hour), 1)
 	if err != nil {
 		t.Fatalf("PruneBefore() error = %v", err)
 	}

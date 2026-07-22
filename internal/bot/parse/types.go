@@ -21,9 +21,6 @@ const (
 	CommandDesignatedList   CommandKind = "designated_list"
 	CommandDesignatedSearch CommandKind = "designated_search"
 	CommandReset            CommandKind = "reset"
-	CommandResetMemory      CommandKind = "reset_memory"
-	CommandMemoryOff        CommandKind = "memory_off"
-	CommandMemoryOn         CommandKind = "memory_on"
 	CommandSim              CommandKind = "sim_help"
 	CommandSimStart         CommandKind = "sim_start"
 	CommandSimAction        CommandKind = "sim_action"
@@ -71,6 +68,4 @@ const (
 	AdminActionAudit        AdminAction = "audit"
 	AdminActionSession      AdminAction = "session"
 	AdminActionSessionReset AdminAction = "session_reset"
-	AdminActionMemory       AdminAction = "memory"
-	AdminActionMemoryDelete AdminAction = "memory_delete"
 )

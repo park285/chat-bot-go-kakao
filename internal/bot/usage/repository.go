@@ -15,11 +15,10 @@ import (
 
 const MaxPruneBatch = 1000
 
-// ErrSessionDeletionInProgress는 managed session 삭제 결과가 아직 확정되지 않았음을 나타낸다.
-var ErrSessionDeletionInProgress = errors.New("managed session deletion is in progress")
-
-// ErrSessionDeleted는 질문이 참조한 managed session이 이미 삭제됐음을 나타낸다.
-var ErrSessionDeleted = errors.New("managed session has been deleted")
+var (
+	ErrSessionDeletionInProgress = errors.New("managed session deletion is in progress")
+	ErrSessionDeleted            = errors.New("managed session has been deleted")
+)
 
 type DailyUsage struct {
 	UsedDate time.Time
@@ -40,8 +39,6 @@ type StagedReply struct {
 	ClientRequestID    string
 	ActiveSessionID    string
 	SessionThreadID    string
-	CaptureThreadID    string
-	MemoryEnabled      bool
 	ReplyText          string
 	StorageText        string
 	Artifact           *artifact.Prepared
@@ -67,7 +64,6 @@ func NewRepository(db *sql.DB) *Repository {
 	return &Repository{db: db, now: time.Now}
 }
 
-// CanonicalTokens는 provider total이 양수면 이를 우선하고, 없으면 구성 항목을 안전하게 합산한다.
 func CanonicalTokens(total, input, output int64) (int64, error) {
 	if total < 0 || input < 0 || output < 0 {
 		return 0, errors.New("token counts must not be negative")
@@ -111,7 +107,7 @@ func (r *Repository) Record(ctx context.Context, canonicalMessageID, userID stri
 	return nil
 }
 
-//nolint:wsl_v5,nlreturn // 입력 검증과 단일 SQL 결과를 순서대로 반환한다.
+//nolint:wsl_v5 // 입력 검증과 단일 SQL 결과를 순서대로 반환한다.
 func (r *Repository) Reserve(ctx context.Context, canonicalMessageID, userID string, tokens int64) (Reservation, error) {
 	canonicalMessageID, userID = strings.TrimSpace(canonicalMessageID), strings.TrimSpace(userID)
 	if canonicalMessageID == "" || userID == "" || tokens <= 0 {
@@ -122,14 +118,14 @@ func (r *Repository) Reserve(ctx context.Context, canonicalMessageID, userID str
 	}
 	var reserved int64
 	var delivered bool
-	err := r.db.QueryRowContext(ctx, queryReserve, canonicalMessageID, userID, kstDate(r.clock()), tokens).Scan(&reserved, &delivered)
-	if err != nil {
+	if err := r.db.QueryRowContext(ctx, queryReserve, canonicalMessageID, userID, kstDate(r.clock()), tokens).Scan(&reserved, &delivered); err != nil {
 		return Reservation{}, fmt.Errorf("reserve AI usage: %w", err)
 	}
+
 	return Reservation{Tokens: reserved, Delivered: delivered}, nil
 }
 
-//nolint:wsl_v5,nlreturn // 입력 검증 뒤 단일 ledger 갱신을 수행한다.
+//nolint:wsl_v5 // 입력 검증 뒤 단일 ledger 갱신을 수행한다.
 func (r *Repository) Finalize(ctx context.Context, canonicalMessageID string, tokens int64, preserve bool) error {
 	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
 	if canonicalMessageID == "" || tokens < 0 {
@@ -152,13 +148,11 @@ func (r *Repository) Finalize(ctx context.Context, canonicalMessageID string, to
 	if updated != 1 {
 		return errors.New("finalize AI usage: reservation is missing")
 	}
+
 	return nil
 }
 
-// StageReply는 exact reply와 pending usage를 한 transaction에서 생성한다.
-// 동일 canonical identity가 이미 있으면 최초 staged payload를 반환한다.
-//
-//nolint:wsl_v5,nlreturn // exact payload와 ledger를 한 transaction에서 단계별로 처리한다.
+//nolint:wsl_v5 // exact payload와 ledger를 한 transaction에서 단계별로 처리한다.
 func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (StagedReply, error) {
 	staged.CanonicalMessageID = strings.TrimSpace(staged.CanonicalMessageID)
 	staged.UserID = strings.TrimSpace(staged.UserID)
@@ -167,7 +161,6 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 	staged.ClientRequestID = strings.TrimSpace(staged.ClientRequestID)
 	staged.ActiveSessionID = strings.TrimSpace(staged.ActiveSessionID)
 	staged.SessionThreadID = strings.TrimSpace(staged.SessionThreadID)
-	staged.CaptureThreadID = strings.TrimSpace(staged.CaptureThreadID)
 	staged.Model = strings.TrimSpace(staged.Model)
 	if err := validateStagedReply(staged); err != nil {
 		return StagedReply{}, fmt.Errorf("validate staged question reply: %w", err)
@@ -192,7 +185,6 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 		artifactFormat, artifactFileName, artifactContentType, artifactContent,
 		staged.InputTokens, staged.OutputTokens, staged.TotalTokens, staged.CachedInput,
 		staged.ReasoningOutput, staged.Model, staged.ActiveSessionID, staged.SessionThreadID,
-		staged.CaptureThreadID, staged.MemoryEnabled,
 	); err != nil {
 		return StagedReply{}, fmt.Errorf("stage question reply: %w", err)
 	}
@@ -201,7 +193,6 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 	if err != nil {
 		return StagedReply{}, fmt.Errorf("read staged question reply: %w", err)
 	}
-
 	tokens, err := CanonicalTokens(int64(result.TotalTokens), int64(result.InputTokens), int64(result.OutputTokens))
 	if err != nil {
 		return StagedReply{}, fmt.Errorf("canonicalize staged usage: %w", err)
@@ -211,15 +202,15 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 			return StagedReply{}, fmt.Errorf("reserve staged AI usage: %w", err)
 		}
 	}
-
 	if err := tx.Commit(); err != nil {
 		return StagedReply{}, fmt.Errorf("commit question reply stage: %w", err)
 	}
 	result.Persisted = true
+
 	return result, nil
 }
 
-//nolint:wsl_v5,nlreturn // not-found와 저장소 오류를 구분한다.
+//nolint:wsl_v5 // not-found와 저장소 오류를 구분한다.
 func (r *Repository) LoadReply(ctx context.Context, canonicalMessageID string) (StagedReply, bool, error) {
 	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
 	if canonicalMessageID == "" {
@@ -236,10 +227,11 @@ func (r *Repository) LoadReply(ctx context.Context, canonicalMessageID string) (
 		return StagedReply{}, false, fmt.Errorf("load question reply: %w", err)
 	}
 	staged.Persisted = true
+
 	return staged, true, nil
 }
 
-//nolint:wsl_v5,nlreturn // outbox와 ledger를 동일 transaction에서 확정한다.
+//nolint:wsl_v5 // outbox와 ledger를 동일 transaction에서 확정한다.
 func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID string) error {
 	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
 	if canonicalMessageID == "" || r == nil || r.db == nil {
@@ -250,12 +242,11 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 		return fmt.Errorf("begin question reply delivery: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
 	var totalTokens, inputTokens, outputTokens int64
-	err = tx.QueryRowContext(ctx, queryMarkReplyDelivered, canonicalMessageID).Scan(&totalTokens, &inputTokens, &outputTokens)
-	if errors.Is(err, sql.ErrNoRows) {
+	if err = tx.QueryRowContext(ctx, queryMarkReplyDelivered, canonicalMessageID).Scan(&totalTokens, &inputTokens, &outputTokens); errors.Is(err, sql.ErrNoRows) {
 		return errors.New("mark question reply delivered: staged reply is missing or blocked")
-	}
-	if err != nil {
+	} else if err != nil {
 		return fmt.Errorf("mark question reply delivered: %w", err)
 	}
 	tokens, err := CanonicalTokens(totalTokens, inputTokens, outputTokens)
@@ -263,10 +254,10 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 		return fmt.Errorf("canonicalize delivered question reply usage: %w", err)
 	}
 	if tokens == 0 {
-		err = tx.Commit()
-		if err != nil {
+		if err = tx.Commit(); err != nil {
 			return fmt.Errorf("commit zero-usage question reply delivery: %w", err)
 		}
+
 		return nil
 	}
 	usageResult, err := tx.ExecContext(ctx, queryFinalizeStagedUsage, canonicalMessageID)
@@ -283,10 +274,11 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit question reply delivery: %w", err)
 	}
+
 	return nil
 }
 
-//nolint:wsl_v5,nlreturn // conflict 상태만 저장하며 원문 오류는 저장하지 않는다.
+//nolint:wsl_v5 // conflict 상태만 저장하며 원문 오류는 저장하지 않는다.
 func (r *Repository) BlockReply(ctx context.Context, canonicalMessageID string) error {
 	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
 	if canonicalMessageID == "" || r == nil || r.db == nil {
@@ -303,12 +295,13 @@ func (r *Repository) BlockReply(ctx context.Context, canonicalMessageID string) 
 	if updated != 1 {
 		return errors.New("block conflicting question reply: staged reply is missing or terminal")
 	}
+
 	return nil
 }
 
 type rowScanner interface{ Scan(...any) error }
 
-//nolint:wsl_v5,nlreturn // SQL column order와 struct mapping을 한곳에 둔다.
+//nolint:wsl_v5 // SQL column order와 struct mapping을 한곳에 둔다.
 func scanStagedReply(row rowScanner) (StagedReply, error) {
 	var staged StagedReply
 	var artifactFormat, artifactFileName, artifactContentType string
@@ -318,7 +311,7 @@ func scanStagedReply(row rowScanner) (StagedReply, error) {
 		&artifactFormat, &artifactFileName, &artifactContentType, &artifactContent,
 		&staged.InputTokens, &staged.OutputTokens, &staged.TotalTokens, &staged.CachedInput,
 		&staged.ReasoningOutput, &staged.Model, &staged.ActiveSessionID, &staged.SessionThreadID,
-		&staged.CaptureThreadID, &staged.MemoryEnabled, &state); err != nil {
+		&state); err != nil {
 		return StagedReply{}, fmt.Errorf("load staged question reply: %w", err)
 	}
 	if artifactFormat != "" {
@@ -333,10 +326,11 @@ func scanStagedReply(row rowScanner) (StagedReply, error) {
 	staged.Blocked = state == "blocked"
 	staged.Finalized = state == "finalized"
 	staged.Canceled = state == "canceled"
+
 	return staged, nil
 }
 
-//nolint:wsl_v5,nlreturn // DB constraint 이전에 값 불변식을 확인한다.
+//nolint:wsl_v5 // DB constraint 이전에 값 불변식을 확인한다.
 func validateStagedReply(staged StagedReply) error {
 	if staged.CanonicalMessageID == "" || staged.UserID == "" || staged.RoomID == "" || staged.ClientRequestID == "" || strings.TrimSpace(staged.ReplyText) == "" {
 		return errors.New("canonical identity, user id, reply target, request id, and reply text are required")
@@ -352,6 +346,7 @@ func validateStagedReply(staged StagedReply) error {
 			return fmt.Errorf("validate staged artifact: %w", err)
 		}
 	}
+
 	return nil
 }
 

@@ -162,9 +162,7 @@ func (a *App) requireH3Webhook(next http.Handler) http.Handler {
 }
 
 func (a *App) dependencyStatus(ctx context.Context) runtimekit.DependencyStatusSnapshot {
-	memoryEnabled := a.cfg != nil && a.cfg.LongTermMemoryEnabled
-
-	status := evaluateBotDependencyStatusWithIrisReady(ctx, memoryEnabled, a.valkeyClient, a.metadataPool, a.irisDependencyReady, a.quotaDB)
+	status := evaluateBotDependencyStatusWithIrisReady(ctx, a.valkeyClient, a.metadataPool, a.irisDependencyReady, a.quotaDB)
 	if a.writerGuard != nil && a.writerGuard.Err() != nil {
 		status.Problems = append(status.Problems, "writer-guard")
 	}
@@ -197,17 +195,14 @@ func (a *App) readyTimeout() time.Duration {
 	return a.cfg.ReadyTimeout
 }
 
-func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, memoryEnabled bool, valkeyClient valkey.Client, metadataPool *pgxpool.Pool, irisReady func(context.Context) bool, quotaDB *sql.DB) runtimekit.DependencyStatusSnapshot {
+func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, valkeyClient valkey.Client, metadataPool *pgxpool.Pool, irisReady func(context.Context) bool, quotaDB *sql.DB) runtimekit.DependencyStatusSnapshot {
 	checks := []runtimekit.DependencyCheck{
 		runtimekit.NewValkeyDependencyCheck(valkeyClient),
 		runtimekit.NewDependencyCheck("iris", irisReady, func(report *admin.DependencyStatus) { report.Iris = true }),
 	}
 
-	if memoryEnabled {
-		checks = append(checks,
-			runtimekit.NewErrorPingDependencyCheck("postgres", metadataPool, func(report *admin.DependencyStatus) { report.Postgres = true }),
-			newPGTrgmDependencyCheck(metadataPool),
-		)
+	if metadataPool != nil {
+		checks = append(checks, runtimekit.NewErrorPingDependencyCheck("postgres", metadataPool, func(report *admin.DependencyStatus) { report.Postgres = true }))
 	}
 
 	if quotaDB != nil {
@@ -219,16 +214,4 @@ func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, memoryEnabled
 	}
 
 	return runtimekit.EvaluateDependencyStatus(ctx, checks...)
-}
-
-func newPGTrgmDependencyCheck(pool *pgxpool.Pool) runtimekit.DependencyCheck {
-	return runtimekit.NewDependencyCheck("pg_trgm", func(ctx context.Context) bool {
-		if pool == nil {
-			return false
-		}
-
-		var present int
-
-		return pool.QueryRow(ctx, queryPGTrgmPresent).Scan(&present) == nil
-	}, nil)
 }

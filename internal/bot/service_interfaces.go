@@ -7,9 +7,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
@@ -21,24 +19,9 @@ type sessionStore interface {
 	Reset(ctx context.Context, roomID, threadID, userID string) error
 }
 
-//nolint:interfacebloat // Bot 런타임 경계가 메모리 컨텍스트와 사용자 chat 설정을 함께 둔다.
-type memoryContextClient interface {
-	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (memcapture.Context, error)
-	ResetMemory(ctx context.Context, roomID, userID string) error
-	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
-	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
+type userPreferencesStore interface {
 	ThreadRepliesEnabled(ctx context.Context, userID string) (bool, error)
 	SetThreadRepliesEnabled(ctx context.Context, userID string, enabled bool) error
-	GetChatSettings(ctx context.Context, userID string) (UserChatSettings, error)
-	SetChatSettings(ctx context.Context, userID string, patch UserChatSettingsPatch) (UserChatSettings, error)
-}
-
-type UserChatSettings = bottypes.UserChatSettings
-
-type UserChatSettingsPatch = bottypes.UserChatSettingsPatch
-
-type capturePublisher interface {
-	Publish(ctx context.Context, input *memcapture.CaptureRequest) error
 }
 
 type simStateStore interface {

@@ -32,8 +32,8 @@ func TestServiceIgnoresMutedUser(t *testing.T) {
 	generator := &stubGenerator{reply: "ok"}
 	replier := &stubReplier{}
 	tracker := &fakeTracker{muted: true}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
-		AsyncOptions:      AsyncOptions{CaptureTimeout: time.Second},
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{
+		AsyncOptions:      AsyncOptions{},
 		EscalationTracker: tracker,
 	})
 
@@ -54,8 +54,8 @@ func TestServiceRecordsViolationOnGuardBlock(t *testing.T) {
 	generator := &stubGenerator{reply: "ok"}
 	replier := &stubReplier{}
 	tracker := &fakeTracker{recordResult: abuse.Result{Muted: true, Duration: 5 * time.Minute}}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, contextBlockedGuard{}, nil, Options{
-		AsyncOptions:      AsyncOptions{CaptureTimeout: time.Second},
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, contextBlockedGuard{}, nil, Options{
+		AsyncOptions:      AsyncOptions{},
 		EscalationTracker: tracker,
 	})
 
@@ -72,8 +72,8 @@ func TestServiceAllowsUnmutedUser(t *testing.T) {
 	generator := &stubGenerator{reply: "ok"}
 	replier := &stubReplier{}
 	tracker := &fakeTracker{muted: false}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
-		AsyncOptions:      AsyncOptions{CaptureTimeout: time.Second},
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{
+		AsyncOptions:      AsyncOptions{},
 		EscalationTracker: tracker,
 	})
 

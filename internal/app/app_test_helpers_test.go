@@ -133,7 +133,6 @@ bot:
       unavailable: "admin_unavailable"
   reset:
     done: "reset_done"
-    memory_done: "reset_memory_done"
   sim:
     help:
       idle: "sim_help_idle"
@@ -161,12 +160,6 @@ bot:
   notify:
     progress: "notify_progress"
     progress_extended: "notify_progress_extended"
-  memory:
-    disabled: "memory_disabled"
-    enabled: "memory_enabled"
-    already_disabled: "memory_already_disabled"
-    already_enabled: "memory_already_enabled"
-    toggle_failed: "memory_toggle_failed"
   session:
     list_empty: "session_list_empty"
     list_header: "session_list_header"
@@ -194,7 +187,6 @@ bot:
     safety_blocked: "safety_blocked"
     template_failed: "template_failed"
     session_reset_failed: "session_reset_failed"
-    memory_reset_failed: "memory_reset_failed"
     answer_blocked: "answer_blocked"
     already_processing: "already_processing"
 `
@@ -308,7 +300,7 @@ func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
 	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath, lawPromptsPath: lawPromptsPath, userTemplatesDir: userTemplatesDir}
 }
 
-func newMemoryHTTPTransportConfig(paths repoFilePaths) *config.Config {
+func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 	userTemplatesDir := paths.userTemplatesDir
 	if userTemplatesDir == "" {
 		userTemplatesDir = "configs/user_templates"
@@ -338,14 +330,9 @@ func newMemoryHTTPTransportConfig(paths repoFilePaths) *config.Config {
 			CLIProxyMaxIdleConns:          10,
 			CLIProxyMaxIdleConnsPerHost:   10,
 			CLIProxyBreakerEnabled:        false,
-		}, GeminiConfig: config.GeminiConfig{GeminiTimeout: 20 * time.Second}, ImageConfig: config.ImageConfig{
+		}, ImageConfig: config.ImageConfig{
 			ImageVisionTimeout:   90 * time.Second,
 			ImageVisionMinBudget: 30 * time.Second,
-		}, MemoryStoreConfig: config.MemoryStoreConfig{
-			MemoryIndexWorkers:   1,
-			MemoryIndexQueueSize: 8,
-			MemoryIndexRateBurst: 1,
-			IndexingTimeout:      5 * time.Second,
 		}, AssetPathsConfig: config.AssetPathsConfig{
 			MessagesPath:     paths.messagesPath,
 			PromptsPath:      paths.promptsPath,

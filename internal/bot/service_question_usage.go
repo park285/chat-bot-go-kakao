@@ -134,8 +134,6 @@ func stageQuestionReply(ctx context.Context, s *Service, meta *messageContext, s
 	}
 	staged.ActiveSessionID = meta.ActiveSessionID
 	staged.SessionThreadID = meta.SessionThreadKey()
-	staged.CaptureThreadID = meta.CaptureThreadID()
-	staged.MemoryEnabled = meta.MemoryEnabled
 	outbox, ok := s.questionStatus.usage.(questionReplyOutbox)
 	if !ok {
 		tokenUsage := cliproxy.TokenUsage{InputTokens: staged.InputTokens, OutputTokens: staged.OutputTokens, TotalTokens: staged.TotalTokens, CachedInput: staged.CachedInput, ReasoningOutput: staged.ReasoningOutput}

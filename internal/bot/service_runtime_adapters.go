@@ -106,7 +106,6 @@ func answerDepsVal(s *Service) answer.Deps {
 		Runtime: serviceAnswerRuntime{s},
 
 		Sessions:         s.sessions,
-		Memory:           s.memory,
 		Generator:        s.generator,
 		Guard:            s.guard,
 		Messages:         s.messages,
@@ -117,8 +116,7 @@ func answerDepsVal(s *Service) answer.Deps {
 		WebSearchMetrics: s.metrics,
 		Logger:           s.logger,
 
-		MemoryCapture: s.memoryCapture,
-		MetadataRepo:  s.metadataRepo,
+		MetadataRepo: s.metadataRepo,
 
 		StreamGen:               s.streamGen,
 		GenerationTimeout:       s.generationTimeout,
@@ -127,7 +125,6 @@ func answerDepsVal(s *Service) answer.Deps {
 		StreamNotifySecondDelay: s.streamNotifySecondDelay,
 		SessionAppendTimeout:    s.sessionAppendTimeout,
 		ImageVisionMinBudget:    s.imageVisionMinBudget,
-		LongTermMemoryEnabled:   s.longTermMemoryEnabled,
 		ChatModel:               s.defaultChatModel,
 		NativeWebSearchEnabled:  s.nativeWebSearchEnabled,
 	}

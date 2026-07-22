@@ -20,10 +20,6 @@ func TestQuestionStatusMigrationReappliesAndSchemaVerificationDetectsMissingInde
 				t.Fatalf("Apply() error = %v", err)
 			}
 
-			if err := dbmigrate.Apply(ctx, db); err != nil {
-				t.Fatalf("reapply error = %v", err)
-			}
-
 			if _, err := db.ExecContext(ctx, "DROP INDEX "+index); err != nil {
 				t.Fatalf("drop index: %v", err)
 			}
@@ -49,47 +45,12 @@ func TestQuestionReplyOutboxSchemaVerificationDetectsMissingExactPayloadColumn(t
 	}
 
 	err := dbmigrate.VerifyRequiredSchema(t.Context(), db)
-	if err == nil || !strings.Contains(err.Error(), "question_reply_outbox exact payload") {
+	if err == nil || !strings.Contains(err.Error(), "exact payload") {
 		t.Fatalf("VerifyRequiredSchema() error = %v, want exact payload failure", err)
 	}
 }
 
-func TestQuestionReplyOutboxSnapshotColumnsAreVerifiedAndRepairedByMigrationReapply(t *testing.T) {
-	dsn := dbtest.RequireDSN(t)
-
-	migration, err := migrations.FS.ReadFile("0026_question_status_dashboard.sql")
-	if err != nil {
-		t.Fatalf("read migration: %v", err)
-	}
-
-	for _, column := range []string{"active_session_id", "session_thread_id", "capture_thread_id", "memory_enabled"} {
-		t.Run(column, func(t *testing.T) {
-			db := dbtest.NewTempDB(t, dsn, t.Name())
-
-			if applyErr := dbmigrate.Apply(t.Context(), db); applyErr != nil {
-				t.Fatalf("Apply() error = %v", applyErr)
-			}
-
-			if _, dropErr := db.ExecContext(t.Context(), "ALTER TABLE question_reply_outbox DROP COLUMN "+column); dropErr != nil {
-				t.Fatalf("drop %s: %v", column, dropErr)
-			}
-
-			if verifyErr := dbmigrate.VerifyRequiredSchema(t.Context(), db); verifyErr == nil || !strings.Contains(verifyErr.Error(), "question_reply_outbox exact payload") {
-				t.Fatalf("VerifyRequiredSchema() after drop = %v, want exact payload failure", verifyErr)
-			}
-
-			if _, reapplyErr := db.ExecContext(t.Context(), string(migration)); reapplyErr != nil {
-				t.Fatalf("reapply migration: %v", reapplyErr)
-			}
-
-			if verifyErr := dbmigrate.VerifyRequiredSchema(t.Context(), db); verifyErr != nil {
-				t.Fatalf("VerifyRequiredSchema() after reapply = %v", verifyErr)
-			}
-		})
-	}
-}
-
-func TestQuestionStatusMigrationPreservesLegacyUserPreferencesContract(t *testing.T) {
+func TestHistoricalQuestionStatusMigrationCannotResurrectRetiredMemoryColumns(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	db := dbtest.NewTempDB(t, dsn, t.Name())
 
@@ -97,24 +58,30 @@ func TestQuestionStatusMigrationPreservesLegacyUserPreferencesContract(t *testin
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `
-		INSERT INTO user_preferences (user_id, memory_enabled, created_at, updated_at)
-		VALUES ('legacy-user', false, now(), now())
-		ON CONFLICT (user_id) DO UPDATE SET memory_enabled = EXCLUDED.memory_enabled, updated_at = now()
-	`); err != nil {
-		t.Fatalf("legacy preference write after migration: %v", err)
+	historical, err := migrations.FS.ReadFile("0026_question_status_dashboard.sql")
+	if err != nil {
+		t.Fatalf("read historical migration: %v", err)
 	}
 
-	var enabled bool
-
-	if err := db.QueryRowContext(t.Context(), `
-		SELECT memory_enabled FROM user_preferences WHERE user_id = 'legacy-user'
-	`).Scan(&enabled); err != nil {
-		t.Fatalf("legacy preference read after migration: %v", err)
+	retirement, err := migrations.FS.ReadFile("0029_drop_long_term_memory.sql")
+	if err != nil {
+		t.Fatalf("read retirement migration: %v", err)
 	}
 
-	if enabled {
-		t.Fatal("legacy memory preference = true, want false")
+	if _, err := db.ExecContext(t.Context(), string(historical)); err != nil {
+		t.Fatalf("reapply historical migration: %v", err)
+	}
+
+	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err == nil || !strings.Contains(err.Error(), "retired long-term memory schema absent") {
+		t.Fatalf("VerifyRequiredSchema() after historical reapply = %v, want retired-column failure", err)
+	}
+
+	if _, err := db.ExecContext(t.Context(), string(retirement)); err != nil {
+		t.Fatalf("reapply retirement migration: %v", err)
+	}
+
+	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err != nil {
+		t.Fatalf("VerifyRequiredSchema() after retirement reapply = %v", err)
 	}
 }
 

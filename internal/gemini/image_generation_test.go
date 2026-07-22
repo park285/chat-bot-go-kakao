@@ -296,7 +296,6 @@ func TestGenerateImageUsesImageAPI(t *testing.T) {
 		models:        defaultFake,
 		imageModels:   imageFake,
 		imageGenModel: "image-model",
-		timeout:       1,
 	}
 
 	got, err := client.GenerateImage(t.Context(), "draw", "")

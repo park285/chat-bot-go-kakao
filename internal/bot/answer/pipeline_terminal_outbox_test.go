@@ -18,7 +18,7 @@ func TestRunPipeline_FinalizedTransitionFailureReopensSafely(t *testing.T) {
 	clearOK := false
 	staged := StagedReply{ReplyText: "cleanup answer", StorageText: "cleanup storage", Persisted: true, Delivered: true}
 	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true, clearOK: &clearOK}
-	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Memory: &stubMemoryClient{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
+	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 
 	ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAsk, time.Second,
 		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
@@ -39,7 +39,7 @@ func TestRunPipeline_TerminalStageSkipsSendAndSideEffects(t *testing.T) {
 	} {
 		runtime := &stubRuntime{stagedReply: terminal, stagedReplyFound: true}
 		sessions := &recordingIdempotentSessionStore{stubSessionStore: &stubSessionStore{}}
-		ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Memory: &stubMemoryClient{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
+		ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 
 		ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAsk, time.Second,
 			func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
@@ -67,7 +67,7 @@ func TestRunPipeline_FinalizedMarkerCleanupFailureRetriesOnlyCleanup(t *testing.
 	staged := StagedReply{CanonicalMessageID: "message:cleanup", ActiveSessionID: "session-1", Persisted: true, Finalized: true}
 	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
 	sessions := &recordingIdempotentSessionStore{stubSessionStore: &stubSessionStore{cleanupErr: errors.New("valkey unavailable")}}
-	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Memory: &stubMemoryClient{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
+	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 
 	ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAsk, time.Second,
 		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {

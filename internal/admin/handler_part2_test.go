@@ -125,9 +125,6 @@ func TestBuildStatusResponseWithWebhookReceive(t *testing.T) {
 		Session: config.SessionConfig{
 			MaxTurns: 12,
 		},
-		MemoryStoreConfig: config.MemoryStoreConfig{
-			MemoryTopK: 7,
-		},
 		WebhookConfig: config.WebhookConfig{
 			WorkerProfileHash: "profile-hash-1",
 		},
@@ -155,10 +152,6 @@ func TestBuildStatusResponseWithWebhookReceive(t *testing.T) {
 
 	if resp.Runtime.SessionMaxTurns != 12 {
 		t.Fatalf("SessionMaxTurns = %d, want 12", resp.Runtime.SessionMaxTurns)
-	}
-
-	if resp.Runtime.MemoryTopK != 7 {
-		t.Fatalf("MemoryTopK = %d, want 7", resp.Runtime.MemoryTopK)
 	}
 
 	if resp.Runtime.WorkerProfileHash != "profile-hash-1" {

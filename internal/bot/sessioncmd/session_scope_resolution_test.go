@@ -42,25 +42,6 @@ func TestSessionKeyArgs_Legacy(t *testing.T) {
 	assertSessionKeyArgs(t, meta, sessionStoreKeys{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID})
 }
 
-func TestCaptureThreadID_WithActiveThread(t *testing.T) {
-	meta := &messageContext{
-		ThreadID:       testWebhookThread,
-		ActiveThreadID: testOriginThread,
-	}
-
-	if got := meta.CaptureThreadID(); got != testOriginThread {
-		t.Fatalf("captureThreadID() = %q, want %q", got, testOriginThread)
-	}
-}
-
-func TestCaptureThreadID_Legacy(t *testing.T) {
-	meta := &messageContext{ThreadID: testWebhookThread}
-
-	if got := meta.CaptureThreadID(); got != testWebhookThread {
-		t.Fatalf("captureThreadID() = %q, want %q", got, testWebhookThread)
-	}
-}
-
 func TestUserLockKey_SessionScope(t *testing.T) {
 	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 	got := userLockKey(meta, UserLockScopeSession)

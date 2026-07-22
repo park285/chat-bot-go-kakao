@@ -166,7 +166,6 @@ func TestValidate(t *testing.T) {
 		"RESPONSE_SCHEMA_DIR is required",
 		"UI_LABELS_PATH is required",
 		"RESPONSE_RENDERER_PATH is required",
-		"MEMORY_CONTEXT_LIMIT must be <= MEMORY_TOP_K",
 		"OTEL_TRACE_SAMPLE_RATIO must be between 0 and 1",
 		"READY_CACHE_TTL must be >= 0",
 		"READY_TIMEOUT must be >= 0",
@@ -179,9 +178,6 @@ func TestValidate(t *testing.T) {
 		"ADMIN_AUDIT_RETENTION must be > 0",
 		"IRIS_MAX_IDLE_CONNS_PER_HOST must be <= IRIS_MAX_IDLE_CONNS",
 		"CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS must be >= 1 when breaker is enabled",
-		"MEMORY_INDEX_WORKERS must be >= 1",
-		"MEMORY_INDEX_QUEUE_SIZE must be >= 1",
-		"MEMORY_INDEX_RATE_BURST must be >= 1",
 		"receive.max_body_bytes must be >= 1",
 		"LAW_KEYWORD_EXTRACTION_TIMEOUT must be > 0",
 		"CLIPROXY_IDLE_CONN_TIMEOUT must be > 0",
@@ -289,18 +285,13 @@ func TestValidateMethodsWrapValidationProblems(t *testing.T) {
 	if err := cfg.ValidateBot(); err == nil || !strings.Contains(err.Error(), "validate bot config:") {
 		t.Fatalf("ValidateBot() error = %v, want wrapped validation context", err)
 	}
-
-	if err := cfg.ValidateMemory(); err == nil || !strings.Contains(err.Error(), "validate memory config:") {
-		t.Fatalf("ValidateMemory() error = %v, want wrapped validation context", err)
-	}
 }
 
-func TestValidateBotRequiresDatabaseURLWhenMemoryDisabled(t *testing.T) {
+func TestValidateBotRequiresDatabaseURL(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.LongTermMemoryEnabled = false
 	cfg.DatabaseURL = ""
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
@@ -326,6 +317,7 @@ func TestValidateBotRequiresDatabaseWhenImageQuotaEnabled(t *testing.T) {
 	cfg := newValidSplitBotConfig()
 
 	cfg.ImageQuotaDaily = 5
+	cfg.DatabaseURL = ""
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"DATABASE_URL is required when IMAGE_QUOTA_DAILY > 0",

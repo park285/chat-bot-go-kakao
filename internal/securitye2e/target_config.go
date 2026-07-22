@@ -50,7 +50,6 @@ func loadTargetBotConfig(environment targetEnvironment) (*botconfig.Config, erro
 		"IRIS_BOT_TOKEN_FILE":                   "",
 		"IRIS_WORKER_PROFILE_MODE":              "strict",
 		"IRIS_HTTP_TIMEOUT_SECONDS":             strconv.Itoa(max(1, int(environment.requestTimeout/time.Second))),
-		"LONG_TERM_MEMORY_ENABLED":              disabledEnvironmentValue,
 		"IMAGE_GENERATION_ENABLED":              disabledEnvironmentValue,
 		"IMAGE_QUOTA_DAILY":                     "0",
 		"IMAGE_QUOTA_DISABLED":                  "true",
@@ -93,11 +92,9 @@ func loadTargetBotConfig(environment targetEnvironment) (*botconfig.Config, erro
 		"IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS": "5",
 		"IRIS_HTTP_DIAL_TIMEOUT_SECONDS":        "2",
 		"IRIS_CLIENT_TIMEOUT":                   environment.requestTimeout.String(),
-		"MEMORY_PRUNE_INTERVAL":                 dailyInterval,
 		"SESSION_INDEX_PRUNE_INTERVAL":          dailyInterval,
 		"IRIS_PROFILE_DRIFT_CHECK_INTERVAL":     dailyInterval,
 		"MENTION_INBOX_PRUNE_INTERVAL":          dailyInterval,
-		"MEMORY_RETENTION":                      dailyInterval,
 		"ADMIN_AUDIT_RETENTION":                 dailyInterval,
 		"CHATBOTGO_H3_QLOG_DIR":                 "",
 		"CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK":  disabledEnvironmentValue,
@@ -202,7 +199,7 @@ func validateLoadedTargetConfig(cfg *botconfig.Config) error {
 		return errors.New("loaded target config is nil")
 	}
 
-	if cfg.LongTermMemoryEnabled || cfg.ImageGenerationEnabled || cfg.WebSearchMode != botconfig.WebSearchModeDisabled {
+	if cfg.ImageGenerationEnabled || cfg.WebSearchMode != botconfig.WebSearchModeDisabled {
 		return errors.New("target side-effecting features must be disabled")
 	}
 

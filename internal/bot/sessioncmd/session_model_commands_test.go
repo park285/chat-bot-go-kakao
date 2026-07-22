@@ -38,19 +38,14 @@ func TestHandleIncomingModelFormsAreReadOnly(t *testing.T) {
 		t.Run(input, func(t *testing.T) {
 			t.Parallel()
 
-			memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: persistedLegacyModel}}
 			replier := &collectingReplier{}
 			svc := newPartialServiceForTest(partialServiceForTest{
-				memory: memoryClient, irisClient: replier, messages: fixedModelTestMessages(t),
+				irisClient: replier, messages: fixedModelTestMessages(t),
 				defaultChatModel: fixedChatModel,
 			})
 
 			svc.HandleIncoming(t.Context(), &IncomingMessage{Text: input, RoomID: testRoomID, UserID: testUserID})
 			assertSingleReply(t, replier.messages, "현재 모델: gpt-5.6-terra")
-
-			if memoryClient.chatSetCalls != 0 {
-				t.Fatalf("SetChatSettings calls = %d, want 0", memoryClient.chatSetCalls)
-			}
 		})
 	}
 }
@@ -58,10 +53,9 @@ func TestHandleIncomingModelFormsAreReadOnly(t *testing.T) {
 func TestModelHandlerReportsFixedStatusWithoutWrites(t *testing.T) {
 	t.Parallel()
 
-	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: persistedLegacyModel}}
 	replier := &collectingReplier{}
 	svc := newPartialServiceForTest(partialServiceForTest{
-		memory: memoryClient, irisClient: replier, messages: fixedModelTestMessages(t), defaultChatModel: fixedChatModel,
+		irisClient: replier, messages: fixedModelTestMessages(t), defaultChatModel: fixedChatModel,
 	})
 	controller := Controller{Deps: svc.Deps()}
 	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
@@ -69,18 +63,13 @@ func TestModelHandlerReportsFixedStatusWithoutWrites(t *testing.T) {
 	controller.handleSessionModelCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModel})
 
 	assertSingleReply(t, replier.messages, "현재 모델: gpt-5.6-terra")
-
-	if memoryClient.chatSetCalls != 0 {
-		t.Fatalf("SetChatSettings calls = %d, want 0", memoryClient.chatSetCalls)
-	}
 }
 
-func TestLoadUserChatSettingsIgnoresPersistedModelAndTemperature(t *testing.T) {
+func TestLoadUserChatSettingsUsesFixedModelAndClearsTemperature(t *testing.T) {
 	t.Parallel()
 
 	temperature := 0.3
-	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: persistedLegacyModel, Temperature: &temperature}}
-	svc := newPartialServiceForTest(partialServiceForTest{memory: memoryClient, defaultChatModel: fixedChatModel})
+	svc := newPartialServiceForTest(partialServiceForTest{defaultChatModel: fixedChatModel})
 	meta := &messageContext{SessionModel: persistedLegacyModel, SessionTemperature: &temperature}
 
 	(Controller{Deps: svc.Deps()}).loadUserChatSettings(t.Context(), meta)
@@ -88,26 +77,21 @@ func TestLoadUserChatSettingsIgnoresPersistedModelAndTemperature(t *testing.T) {
 	if meta.SessionModel != fixedChatModel || meta.SessionTemperature != nil {
 		t.Fatalf("session overrides = model %q temperature %v", meta.SessionModel, meta.SessionTemperature)
 	}
-
-	if memoryClient.chatSetCalls != 0 {
-		t.Fatalf("SetChatSettings calls = %d, want 0", memoryClient.chatSetCalls)
-	}
 }
 
 func TestHandleIncomingTemperatureCommandIgnored(t *testing.T) {
 	t.Parallel()
 
-	memoryClient := &stubMemoryContextClient{}
 	replier := &collectingReplier{}
 	metrics := &stubMetrics{}
 	svc := newPartialServiceForTest(partialServiceForTest{
-		memory: memoryClient, irisClient: replier, messages: fixedModelTestMessages(t), metrics: metrics,
+		irisClient: replier, messages: fixedModelTestMessages(t), metrics: metrics,
 	})
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!온도 0.7", RoomID: testRoomID, UserID: testUserID})
 
-	if memoryClient.chatSetCalls != 0 || len(replier.messages) != 0 || metrics.ignored != 1 {
-		t.Fatalf("writes/replies/ignored = %d/%v/%d", memoryClient.chatSetCalls, replier.messages, metrics.ignored)
+	if len(replier.messages) != 0 || metrics.ignored != 1 {
+		t.Fatalf("replies/ignored = %v/%d", replier.messages, metrics.ignored)
 	}
 }
 

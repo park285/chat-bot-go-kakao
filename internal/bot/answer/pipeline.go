@@ -4,13 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"sync"
 	"time"
 
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -55,8 +53,6 @@ func (s Controller) runPipeline(
 			return
 		}
 	}
-
-	s.resolveMemoryPreference(ctx, meta, commandKind)
 
 	composer := s.Deps.Runtime.NewPromptComposer(s.Deps.Prompts, s.Deps.UserTemplates, s.Deps.Guard, s.Deps.Logger)
 	if s.Deps.Runtime.ShouldUseStructuredOutputs(commandKind) {
@@ -195,80 +191,18 @@ func (s Controller) prepareAskRequest(
 	return nil
 }
 
-func (s Controller) loadPromptInputs(ctx context.Context, meta *messageContext, promptText string) (session.Session, memcapture.Context) {
+func (s Controller) loadPromptInputs(ctx context.Context, meta *messageContext) session.Session {
 	loadCtx, cancel := s.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	var (
-		wg           sync.WaitGroup
-		sessionState session.Session
-		contextBlock memcapture.Context
-		loadErr      error
-		memoryErr    error
-	)
-
-	// crosscutting:allow 짧게 사는 load를 아래 wg.Wait로 동기 합류시킨다
-	wg.Go(func() {
-		keys := meta.SessionKeyArgs()
-
-		sessionState, loadErr = s.Deps.Sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
-	})
-
-	if meta.MemoryEnabled {
-		// crosscutting:allow 짧게 사는 load를 아래 wg.Wait로 동기 합류시킨다
-		wg.Go(func() {
-			captureThread := meta.CaptureThreadID()
-
-			contextBlock, memoryErr = s.Deps.Memory.LoadContext(loadCtx, meta.RoomID, captureThread, meta.UserID, promptText)
-		})
-	}
-
-	wg.Wait()
+	keys := meta.SessionKeyArgs()
+	sessionState, loadErr := s.Deps.Sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
 
 	if loadErr != nil && s.Deps.Logger != nil {
 		s.Deps.Logger.Warn("session_load_failed", slog.Any("error", loadErr))
 	}
 
-	if memoryErr != nil && s.Deps.Logger != nil {
-		s.Deps.Logger.Warn("memory_context_load_failed", slog.Any("error", memoryErr))
-	}
-
-	return sessionState, contextBlock
-}
-
-func (s Controller) resolveMemoryPreference(ctx context.Context, meta *messageContext, commandKind parse.CommandKind) {
-	meta.MemoryEnabled = false
-
-	if !s.Deps.LongTermMemoryEnabled {
-		s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "memory_globally_disabled", nil)
-
-		return
-	}
-
-	prefCtx, prefCancel := s.Deps.Runtime.NewDependencyContext(ctx)
-	defer prefCancel()
-
-	prefStartedAt := time.Now()
-
-	enabled, prefErr := s.Deps.Memory.IsMemoryEnabled(prefCtx, meta.UserID)
-	if prefErr != nil {
-		s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "memory_preference_failed", []any{
-			slog.Duration("elapsed", time.Since(prefStartedAt)),
-			slog.Any("error", prefErr),
-		})
-
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("memory_preference_check_failed", slog.Any("error", prefErr), slog.String("user_id", meta.UserID))
-		}
-
-		return
-	}
-
-	meta.MemoryEnabled = enabled
-	s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "memory_preference_loaded", []any{
-		slog.Duration("elapsed", time.Since(prefStartedAt)),
-		slog.Bool("memory_enabled", enabled),
-	})
+	return sessionState
 }
 
 func (s Controller) composeAnswerMessages(
@@ -279,22 +213,15 @@ func (s Controller) composeAnswerMessages(
 	composer PromptComposer,
 ) ([]cliproxy.Message, error) {
 	loadStartedAt := time.Now()
-	sessionState, contextBlock := s.loadPromptInputs(ctx, meta, promptText)
+	sessionState := s.loadPromptInputs(ctx, meta)
 	s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "prompt_inputs_loaded", []any{
 		slog.Duration("elapsed", time.Since(loadStartedAt)),
 		slog.Int("session_turns", len(sessionState.Turns)),
-		slog.Int("memory_hits", len(contextBlock.PersonalHits)),
-		slog.Int("memory_records", len(contextBlock.PersonalRecords)),
 	})
 
 	composeStartedAt := time.Now()
 
-	messages, err := composer.Compose(
-		sessionState,
-		contextBlock.PersonalHits,
-		contextBlock.PersonalRecords,
-		promptText,
-	)
+	messages, err := composer.Compose(sessionState, promptText)
 	if err != nil {
 		return nil, fmt.Errorf("compose answer messages: %w", err)
 	}

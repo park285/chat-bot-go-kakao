@@ -1,29 +1,6 @@
 package bot
 
-import (
-	"log/slog"
-
-	"github.com/park285/shared-go/pkg/workerpool"
-	"golang.org/x/time/rate"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
-)
-
-func newCaptureLimiter(opts *Options) *rate.Limiter {
-	if opts.CaptureRateLimit <= 0 {
-		return nil
-	}
-
-	return rate.NewLimiter(rate.Limit(opts.CaptureRateLimit), opts.CaptureRateBurst)
-}
-
-func newCapturePool(opts *Options) managedTaskQueue {
-	return workerpool.NewManaged(workerpool.ManagedConfig{
-		Workers:         opts.CaptureWorkers,
-		QueueSize:       opts.CaptureQueueSize,
-		FinalizeTimeout: opts.CaptureCleanupTimeout,
-	})
-}
+import "github.com/park285/shared-go/pkg/workerpool"
 
 func newCommandPool(opts *Options) managedTaskQueue {
 	return workerpool.NewManaged(workerpool.ManagedConfig{
@@ -79,16 +56,4 @@ func defaultSessionMaxPinned(n int) int {
 	}
 
 	return n
-}
-
-func newMemoryCaptureCoordinatorIfEnabled(enabled bool, publisher capturePublisher, opts *Options, pool managedTaskQueue, limiter *rate.Limiter, logger *slog.Logger, metrics botMetrics) *memcapture.Coordinator {
-	if !enabled {
-		return nil
-	}
-
-	return memcapture.NewManagedCoordinator(publisher, memcapture.Config{
-		JobTimeout:      opts.CaptureTimeout,
-		MaxQueueAge:     opts.CaptureMaxQueueAge,
-		DBCommitReserve: opts.CaptureDBCommitReserve,
-	}, pool, limiter, logger, metrics)
 }

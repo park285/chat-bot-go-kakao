@@ -46,8 +46,8 @@ func TestThreadRepliesOffChangesOnlyOutboundReplyFields(t *testing.T) {
 	}
 
 	keys := meta.SessionKeyArgs()
-	if keys.ThreadID != captureTestThreadID || meta.CaptureThreadID() != "active-thread" || meta.ObservedThreadID != captureTestThreadID {
-		t.Fatalf("inbound identities changed: keys=%#v capture=%q observed=%q", keys, meta.CaptureThreadID(), meta.ObservedThreadID)
+	if keys.ThreadID != captureTestThreadID || meta.ObservedThreadID != captureTestThreadID {
+		t.Fatalf("inbound identities changed: keys=%#v observed=%q", keys, meta.ObservedThreadID)
 	}
 }
 

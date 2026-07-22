@@ -59,7 +59,6 @@ func TestRepositoryBotPromptSectionsStayWithinBudget(t *testing.T) {
 		{key: "bot.structured.developer", maxChars: 2400, maxLines: 24},
 		{key: "sim.system", maxChars: 1800, maxLines: 24},
 		{key: "sim.developer", maxChars: 800, maxLines: 12},
-		{key: "memory.extract.system", maxChars: 1300, maxLines: 14},
 		{key: "bot.final_output_rules", maxChars: 3300, maxLines: 20},
 	}
 

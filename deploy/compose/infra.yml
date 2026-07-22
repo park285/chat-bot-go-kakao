@@ -101,7 +101,6 @@ services:
       <<: *app-file-log-env
       GOMEMLIMIT: 450MiB
       SERVER_PORT: 30001
-      LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
     depends_on:
       valkey: {condition: service_healthy}
       postgres: {condition: service_healthy}

@@ -125,7 +125,7 @@ func TestEvaluateBotDependencyStatusWithIrisReady(t *testing.T) {
 
 	var irisHits atomic.Int32
 
-	status := evaluateBotDependencyStatusWithIrisReady(t.Context(), false, nil, nil, func(context.Context) bool {
+	status := evaluateBotDependencyStatusWithIrisReady(t.Context(), nil, nil, func(context.Context) bool {
 		irisHits.Add(1)
 
 		return true

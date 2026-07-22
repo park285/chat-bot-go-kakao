@@ -45,36 +45,3 @@ var (
 	_ SessionMetadataRepo           = (*stubMetadataRepo)(nil)
 	_ IdempotentSessionMetadataRepo = (*stubMetadataRepo)(nil)
 )
-
-type stubMemoryCapture struct {
-	calls      int
-	captureIDs []string
-	roomID     string
-	userID     string
-	threadID   string
-	answer     string
-	err        error
-}
-
-func (s *stubMemoryCapture) Capture(_ context.Context, captureID, roomID, userID, threadID, _, answer, _ string) error {
-	s.calls++
-
-	s.captureIDs = append(s.captureIDs, captureID)
-	s.roomID = roomID
-	s.userID = userID
-	s.threadID = threadID
-	s.answer = answer
-
-	return s.err
-}
-
-func (s *stubMemoryCapture) Enqueue(_ context.Context, roomID, userID, threadID, _, answer, _ string) {
-	s.calls++
-
-	s.roomID = roomID
-	s.userID = userID
-	s.threadID = threadID
-	s.answer = answer
-}
-
-var _ MemoryCaptureCoordinator = (*stubMemoryCapture)(nil)

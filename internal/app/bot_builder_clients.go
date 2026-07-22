@@ -11,12 +11,9 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/agentmemory"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
-	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
+	"github.com/kapu/chat-bot-go-kakao/internal/userprefs"
 )
 
 func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClients, error) {
@@ -47,29 +44,7 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		return boundaryClients{}, fmt.Errorf("build iris client: %w", err)
 	}
 
-	agentStore := agentmemory.NewStoreWithMetrics(in.MetadataPool, in.Metrics)
-	contextClient := botMemoryContextContract(&botMemoryContextClient{
-		store:    agentStore,
-		limit:    configuredMemoryContextLimit(in),
-		disabled: !in.Cfg.LongTermMemoryEnabled,
-	})
-	publisher := interface {
-		Publish(context.Context, *memcapture.CaptureRequest) error
-	}(disabledCapturePublisher{})
-
-	if in.Cfg.LongTermMemoryEnabled {
-		extractor, extractorErr := buildAgentMemoryExtractor(ctx, in)
-		if extractorErr != nil {
-			return boundaryClients{}, fmt.Errorf("build agent memory extractor: %w", extractorErr)
-		}
-
-		publisher = &agentMemoryCapturePublisher{
-			store:     agentStore,
-			extractor: extractor,
-			validator: guard,
-			logger:    in.Logger,
-		}
-	}
+	contextClient := botMemoryContextContract(userprefs.NewStore(in.MetadataPool))
 
 	return boundaryClients{
 		Guard:           guard,
@@ -77,7 +52,6 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		Generator:       generator,
 		NativeWebSearch: webSearch.native,
 		IrisClient:      irisClient,
-		Publisher:       publisher,
 		ContextClient:   contextClient,
 		HangangReporter: buildHangangReporter(in),
 	}, nil
@@ -116,80 +90,6 @@ func buildPromptGuard(in *botBuildInput) (*promptguard.Guard, error) {
 	}
 
 	return guard, nil
-}
-
-func configuredMemoryContextLimit(in *botBuildInput) int {
-	if in == nil || in.Cfg == nil {
-		return defaultMemoryContextLimit
-	}
-
-	if in.Cfg.MemoryContextLimit > 0 {
-		return in.Cfg.MemoryContextLimit
-	}
-
-	if in.Cfg.MemoryTopK > 0 {
-		return in.Cfg.MemoryTopK
-	}
-
-	return defaultMemoryContextLimit
-}
-
-func buildAgentMemoryExtractor(ctx context.Context, in *botBuildInput) (memoryExtractor, error) {
-	promptStore := in.PromptStore
-	if promptStore == nil {
-		var err error
-
-		promptStore, err = prompt.NewStoreFromPath(in.Cfg.PromptsPath)
-		if err != nil {
-			return nil, fmt.Errorf("load memory prompts: %w", err)
-		}
-	}
-
-	if err := promptStore.RequireStatic("memory.extract.system"); err != nil {
-		return nil, fmt.Errorf("require memory extract system prompt: %w", err)
-	}
-
-	if err := promptStore.Require("memory.extract.user"); err != nil {
-		return nil, fmt.Errorf("require memory extract user prompt: %w", err)
-	}
-
-	if strings.TrimSpace(in.Cfg.GCPProject) == "" {
-		apiKeyAPI, err := gemini.NewAPIKeyModelAPI(ctx, in.Cfg.GeminiAPIKey, in.Cfg.GeminiTimeout, in.Logger)
-		if err != nil {
-			return nil, fmt.Errorf("create gemini api-key model api: %w", err)
-		}
-
-		return geminiMemoryExtractor{
-			client: gemini.NewIndexOnlyClient(apiKeyAPI, in.Cfg.GeminiIndexModel, in.Cfg.GeminiTimeout, promptStore, in.Logger),
-		}, nil
-	}
-
-	var opts []gemini.ClientOption
-
-	if in.Cfg.GCPIndexLocation != "" && in.Cfg.GCPIndexLocation != in.Cfg.GCPLocation {
-		indexAPI, err := gemini.NewIndexModelAPI(ctx, in.Cfg.GCPProject, in.Cfg.GCPIndexLocation, in.Cfg.GeminiTimeout, in.Logger)
-		if err != nil {
-			return nil, fmt.Errorf("create gemini index model api: %w", err)
-		}
-
-		opts = append(opts, gemini.WithIndexModels(indexAPI))
-	}
-
-	if in.Cfg.GeminiAPIKey != "" {
-		apiKeyAPI, err := gemini.NewAPIKeyModelAPI(ctx, in.Cfg.GeminiAPIKey, in.Cfg.GeminiTimeout, in.Logger)
-		if err != nil {
-			return nil, fmt.Errorf("create gemini api-key model api: %w", err)
-		}
-
-		opts = append(opts, gemini.WithIndexModels(apiKeyAPI))
-	}
-
-	geminiClient, err := gemini.NewClient(ctx, in.Cfg.GCPProject, in.Cfg.GCPLocation, in.Cfg.GeminiIndexModel, "", "", in.Cfg.GeminiTimeout, promptStore, in.Logger, opts...)
-	if err != nil {
-		return nil, fmt.Errorf("create gemini client: %w", err)
-	}
-
-	return geminiMemoryExtractor{client: geminiClient}, nil
 }
 
 func buildCLIProxyClient(in *botBuildInput) *cliproxy.Client {

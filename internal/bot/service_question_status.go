@@ -18,7 +18,6 @@ import (
 const statusUnavailable = "확인 불가"
 
 type questionStatus struct {
-	memory string
 	thread string
 	image  string
 	usage  string
@@ -29,14 +28,14 @@ func loadThreadReplyPreference(ctx context.Context, s *Service, meta *messageCon
 		return
 	}
 
-	if s == nil || s.memory == nil {
+	if s == nil || s.userPreferences == nil {
 		return
 	}
 
 	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.lookupTimeout)
 	defer cancel()
 
-	enabled, err := s.memory.ThreadRepliesEnabled(lookupCtx, meta.UserID)
+	enabled, err := s.userPreferences.ThreadRepliesEnabled(lookupCtx, meta.UserID)
 	if err != nil {
 		logThreadReplyPreferenceLookupFailure(s, meta, err)
 
@@ -66,14 +65,14 @@ func handleThreadReplyToggle(ctx context.Context, s *Service, meta *messageConte
 		return
 	}
 
-	if s.memory == nil || meta == nil {
+	if s.userPreferences == nil || meta == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.thread.toggle_failed"), replyPolicy{failureLog: "send_thread_toggle_failure_message_failed"})
 
 		return
 	}
 
 	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.lookupTimeout)
-	err := s.memory.SetThreadRepliesEnabled(lookupCtx, meta.UserID, enabled)
+	err := s.userPreferences.SetThreadRepliesEnabled(lookupCtx, meta.UserID, enabled)
 
 	cancel()
 
@@ -116,18 +115,13 @@ func questionStatusCompactDashboard(ctx context.Context, s *Service, meta *messa
 }
 
 func renderQuestionStatusDashboard(ctx context.Context, s *Service, meta *messageContext, includeHelp bool) string {
-	status := questionStatus{memory: statusUnavailable, thread: statusUnavailable, image: statusUnavailable, usage: statusUnavailable}
+	status := questionStatus{thread: statusUnavailable, image: statusUnavailable, usage: statusUnavailable}
 	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.lookupTimeout)
 
 	defer cancel()
 
 	var wg sync.WaitGroup
 
-	wg.Go(func() {
-		runtimekit.RecoverLogged(s.logger, "question_status_memory", func() {
-			status.memory = memoryStatus(lookupCtx, s, meta)
-		})
-	})
 	wg.Go(func() {
 		runtimekit.RecoverLogged(s.logger, "question_status_thread", func() {
 			status.thread = threadStatus(lookupCtx, s, meta)
@@ -165,7 +159,6 @@ func renderQuestionStatusDashboard(ctx context.Context, s *Service, meta *messag
 
 	return s.messages.Get(templateKey,
 		messageprovider.P("Name", name),
-		messageprovider.P("Memory", status.memory),
 		messageprovider.P("Thread", status.thread),
 		messageprovider.P("Image", status.image),
 		messageprovider.P("Usage", status.usage),
@@ -173,33 +166,16 @@ func renderQuestionStatusDashboard(ctx context.Context, s *Service, meta *messag
 	)
 }
 
-func memoryStatus(ctx context.Context, s *Service, meta *messageContext) string {
-	if !s.longTermMemoryEnabled {
-		return "OFF"
-	}
-
-	if s.memory == nil || meta == nil {
-		return statusUnavailable
-	}
-
-	enabled, err := s.memory.IsMemoryEnabled(ctx, meta.UserID)
-	if err != nil {
-		return statusUnavailable
-	}
-
-	return onOff(enabled)
-}
-
 func threadStatus(ctx context.Context, s *Service, meta *messageContext) string {
 	if meta == nil {
 		return statusUnavailable
 	}
 
-	if s == nil || s.memory == nil {
+	if s == nil || s.userPreferences == nil {
 		return statusUnavailable
 	}
 
-	enabled, err := s.memory.ThreadRepliesEnabled(ctx, meta.UserID)
+	enabled, err := s.userPreferences.ThreadRepliesEnabled(ctx, meta.UserID)
 	if err != nil {
 		logThreadReplyPreferenceLookupFailure(s, meta, err)
 

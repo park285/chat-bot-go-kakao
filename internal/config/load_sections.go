@@ -13,9 +13,9 @@ func loadConfigFromEnvWithOptions(ctx context.Context, role string, level slog.L
 
 	applySharedRuntimeEnvConfig(cfg)
 
-	if role == "memory" {
-		if err := applyMemoryRuntimeEnvConfig(cfg); err != nil {
-			return nil, fmt.Errorf("apply memory runtime env config: %w", err)
+	if role == "database" {
+		if err := applyDatabaseRuntimeEnvConfig(cfg); err != nil {
+			return nil, fmt.Errorf("apply database runtime env config: %w", err)
 		}
 
 		return cfg, nil
@@ -29,8 +29,8 @@ func loadConfigFromEnvWithOptions(ctx context.Context, role string, level slog.L
 
 	applyLawBotEnvConfig(cfg)
 
-	if err := applyMemoryRuntimeEnvConfig(cfg); err != nil {
-		return nil, fmt.Errorf("apply memory runtime env config: %w", err)
+	if err := applyDatabaseRuntimeEnvConfig(cfg); err != nil {
+		return nil, fmt.Errorf("apply database runtime env config: %w", err)
 	}
 
 	applyChatBotJobProfile(cfg)

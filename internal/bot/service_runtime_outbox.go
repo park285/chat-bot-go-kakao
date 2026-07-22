@@ -80,7 +80,6 @@ func stagedReplyToAnswer(staged usage.StagedReply) answer.StagedReply {
 		ReplyText:          staged.ReplyText, StorageText: staged.StorageText, Artifact: staged.Artifact.Clone(),
 		UserID: staged.UserID, RoomID: staged.RoomID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope, ClientRequestID: staged.ClientRequestID,
 		ActiveSessionID: staged.ActiveSessionID, SessionThreadID: staged.SessionThreadID,
-		CaptureThreadID: staged.CaptureThreadID, MemoryEnabled: staged.MemoryEnabled,
 		Usage: cliproxy.TokenUsage{InputTokens: staged.InputTokens, OutputTokens: staged.OutputTokens, TotalTokens: staged.TotalTokens, CachedInput: staged.CachedInput, ReasoningOutput: staged.ReasoningOutput},
 		Model: staged.Model, Delivered: staged.Delivered, Blocked: staged.Blocked,
 		Finalized: staged.Finalized, Canceled: staged.Canceled, Persisted: staged.Persisted,

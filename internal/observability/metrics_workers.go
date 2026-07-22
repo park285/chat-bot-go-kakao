@@ -24,12 +24,6 @@ type WorkerPoolDiagnostics struct {
 	FinalizerPanicked            uint64
 }
 
-func (m *Metrics) ObserveBotMemoryCaptureStaleDrop() {
-	if m != nil {
-		m.botMemoryCaptureStaleDrops.Add(1)
-	}
-}
-
 func (m *Metrics) ObserveWorkerProfile(expectedHash, observedHash string, observedAt time.Time) {
 	if m == nil {
 		return

@@ -136,7 +136,6 @@ func assertResolveActiveSessionCreatesFreshSession(t *testing.T, meta *messageCo
 	svc := newPartialServiceForTest(partialServiceForTest{
 		catalog:      catalog,
 		metadataRepo: repo,
-		memory:       &stubMemoryContextClient{},
 	})
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {

@@ -35,14 +35,6 @@ type botRuntimeEnvConfigOptions struct {
 	SkipWebhookWorkerProfile bool
 }
 
-func applyBotRuntimeEnvConfig(ctx context.Context, cfg *Config) error {
-	if err := applyBotRuntimeEnvConfigWithOptions(ctx, cfg, botRuntimeEnvConfigOptions{}); err != nil {
-		return fmt.Errorf("apply bot runtime env config with options: %w", err)
-	}
-
-	return nil
-}
-
 func applyBotRuntimeEnvConfigWithOptions(ctx context.Context, cfg *Config, options botRuntimeEnvConfigOptions) error {
 	applyBotHTTPTransportEnvConfig(cfg)
 

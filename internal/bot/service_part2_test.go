@@ -269,33 +269,6 @@ func (s *stubAdminAudit) List(_ context.Context, _ audit.AuditListOptions) (audi
 	return s.page, s.err
 }
 
-type stubAdminMemory struct {
-	listResp      AdminMemoryListResult
-	listErr       error
-	deleteErr     error
-	lastAdminUser string
-	lastRoomID    string
-	lastUserID    string
-	lastID        string
-	lastLimit     int
-}
-
-func (s *stubAdminMemory) ListMemories(_ context.Context, adminUserID, roomID, userID string, limit int) (AdminMemoryListResult, error) {
-	s.lastAdminUser = adminUserID
-	s.lastRoomID = roomID
-	s.lastUserID = userID
-	s.lastLimit = limit
-
-	return s.listResp, s.listErr
-}
-
-func (s *stubAdminMemory) DeleteMemory(_ context.Context, adminUserID, id string) error {
-	s.lastAdminUser = adminUserID
-	s.lastID = id
-
-	return s.deleteErr
-}
-
 func testMessages(t *testing.T) *messageprovider.Provider {
 	t.Helper()
 
@@ -334,10 +307,6 @@ bot:
       desired_output: "structured developer desired output"
   final_output_rules: "final output rules"
   time_context: "time context {currentTime}"
-  memory:
-    header: "memory header"
-    item: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} [{tags}]"
-    item_with_body: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} | {body} [{tags}]"
 sim:
   system: "sim system"
   developer: "sim developer"
@@ -357,10 +326,6 @@ sim:
     system: "sim state update system"
     developer: "sim state update developer"
     user: "sim state update user\nstate={state}\nprompt={prompt}\nnarrative={narrative}"
-memory:
-  extract:
-    system: "extract system"
-    user: "roomId: {roomId}"
 `)
 	if err != nil {
 		t.Fatalf("NewStoreFromYAML() error = %v", err)

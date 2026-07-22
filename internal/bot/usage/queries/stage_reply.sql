@@ -10,7 +10,7 @@ INSERT INTO question_reply_outbox (
     artifact_format, artifact_file_name, artifact_content_type, artifact_content,
     input_tokens, output_tokens, total_tokens, cached_input_tokens,
     reasoning_output_tokens, model, active_session_id, session_thread_id,
-    capture_thread_id, memory_enabled, state, terminal_at
+    state, terminal_at
 )
 SELECT $1, $2, $3,
        CASE WHEN deleted THEN '' ELSE $4 END,
@@ -30,8 +30,6 @@ SELECT $1, $2, $3,
        CASE WHEN deleted THEN '' ELSE $18 END,
        $19,
        CASE WHEN deleted THEN '' ELSE $20 END,
-       CASE WHEN deleted THEN '' ELSE $21 END,
-       CASE WHEN deleted THEN false ELSE $22 END,
        CASE WHEN deleted THEN 'canceled' ELSE 'staged' END,
        CASE WHEN deleted THEN now() ELSE NULL END
 FROM session_state

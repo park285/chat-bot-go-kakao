@@ -26,11 +26,9 @@ func (s *Service) newDependencyContext(ctx context.Context) (context.Context, co
 
 // generation_started의 elapsed_before_generation이 이 구간들의 소요 시간을 요약하므로 INFO에서는 잉여다.
 var debugAnswerPipelineStages = map[string]struct{}{
-	"start":                    {},
-	"memory_globally_disabled": {},
-	"memory_preference_loaded": {},
-	"prompt_inputs_loaded":     {},
-	"prompt_composed":          {},
+	"start":                {},
+	"prompt_inputs_loaded": {},
+	"prompt_composed":      {},
 }
 
 func (s *Service) logAnswerPipelineStage(meta *messageContext, commandKind parse.CommandKind, stage string, extra []any) {

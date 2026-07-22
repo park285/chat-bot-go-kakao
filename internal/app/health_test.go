@@ -46,7 +46,7 @@ func TestAppDependencyStatusMapsFields(t *testing.T) {
 			t.Parallel()
 
 			app := &App{
-				cfg:        &config.Config{LongTermMemoryEnabled: false},
+				cfg:        &config.Config{},
 				irisClient: boolCloserStub(tt.irisFallbackReady),
 			}
 

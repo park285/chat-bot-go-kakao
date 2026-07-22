@@ -14,7 +14,7 @@ import (
 func TestQuestionUsageFailOnceRecoveryRecordsOnlyActuallySentAttempt(t *testing.T) {
 	repo := &statusUsageRepo{recordErrs: []error{errors.New("transient"), nil}}
 	markdown := &stubMarkdownReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{MarkdownReplier: markdown})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{MarkdownReplier: markdown})
 
 	svc.questionStatus.usage = repo
 	svc.questionStatus.lookupTimeout = time.Second

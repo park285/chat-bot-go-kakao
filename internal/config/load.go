@@ -38,32 +38,10 @@ func LoadBot() (*Config, error) {
 	return cfg, nil
 }
 
-func LoadMemory() (*Config, error) {
-	cfg, err := loadWithContext(context.Background(), "memory")
+func LoadDatabaseMigrateContext(ctx context.Context) (*Config, error) {
+	cfg, err := loadWithContext(ctx, "database")
 	if err != nil {
-		return nil, fmt.Errorf("load memory config: %w", err)
-	}
-
-	if err := cfg.ValidateMemory(); err != nil {
-		return nil, fmt.Errorf("validate loaded memory config: %w", err)
-	}
-
-	return cfg, nil
-}
-
-func LoadMemoryMigrate() (*Config, error) {
-	cfg, err := LoadMemoryMigrateContext(context.Background())
-	if err != nil {
-		return nil, fmt.Errorf("load memory migrate config: %w", err)
-	}
-
-	return cfg, nil
-}
-
-func LoadMemoryMigrateContext(ctx context.Context) (*Config, error) {
-	cfg, err := loadWithContext(ctx, "memory")
-	if err != nil {
-		return nil, fmt.Errorf("load memory migrate config: %w", err)
+		return nil, fmt.Errorf("load database migrate config: %w", err)
 	}
 
 	return cfg, nil
@@ -103,31 +81,11 @@ func loadWithContextOptions(ctx context.Context, role string, options loadRuntim
 	return cfg, nil
 }
 
-func loadRoleEnvConfig(role string, level slog.Level) *Config {
-	cfg, err := loadRoleEnvConfigWithError(context.Background(), role, level)
-	if err != nil {
-		return &Config{LogLevel: level}
-	}
-
-	return cfg
-}
-
-func loadRoleEnvConfigWithError(ctx context.Context, role string, level slog.Level) (*Config, error) {
-	cfg, err := loadRoleEnvConfigWithErrorOptions(ctx, role, level, loadRuntimeOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("load role env config with options: %w", err)
-	}
-
-	return cfg, nil
-}
-
 func loadRoleEnvConfigWithErrorOptions(ctx context.Context, role string, level slog.Level, options loadRuntimeOptions) (*Config, error) {
 	cfg, err := loadConfigFromEnvWithOptions(ctx, role, level, options)
 	if err != nil {
 		return nil, fmt.Errorf("load config from env: %w", err)
 	}
-
-	applyRoleDefaults(cfg, role)
 
 	return cfg, nil
 }

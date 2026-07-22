@@ -78,14 +78,14 @@ func TestQuestionStatusDashboardIncludesPersonalizedFieldsAndFullHelp(t *testing
 bot:
   usage: "all current help categories"
   status:
-    dashboard: "{Name}|{Memory}|{Thread}|{Image}|{Usage}|{Help}"
+    dashboard: "{Name}|{Thread}|{Image}|{Usage}|{Help}"
 `)
 	if err != nil {
 		t.Fatalf("NewFromYAML() error = %v", err)
 	}
 
-	memory := &stubMemoryContextClient{memoryEnabled: true, threadReplies: false, threadRepliesSet: true}
-	svc := newTestService(t, &stubSessionStore{}, memory, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{LongTermMemoryEnabled: true})
+	preferences := &stubUserPreferences{threadReplies: false, threadRepliesSet: true}
+	svc := newTestService(t, &stubSessionStore{}, preferences, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
 
 	svc.messages = messages
 	svc.questionStatus = questionStatusDeps{
@@ -96,7 +96,7 @@ bot:
 	meta := &messageContext{UserID: captureTestUserID, SenderName: "\n테\t스트\x00", ThreadID: captureTestThreadID, ThreadScope: 2}
 	got := questionStatusDashboard(t.Context(), svc, meta)
 
-	for _, want := range []string{"테스트", "ON", "OFF", "비활성", "2500 토큰", questionHelpCatalog.TextCommand, "!세션 핀 <번호>"} {
+	for _, want := range []string{"테스트", "OFF", "비활성", "2500 토큰", questionHelpCatalog.TextCommand, "!세션 핀 <번호>"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("dashboard = %q, want %q", got, want)
 		}
@@ -119,14 +119,13 @@ func TestRepositoryQuestionStatusDashboardUsesCompactPlaintextCard(t *testing.T)
 
 	compact := messages.Get("bot.status.dashboard",
 		messageprovider.P("Name", "테스트"),
-		messageprovider.P("Memory", "ON"),
 		messageprovider.P("Thread", "OFF"),
 		messageprovider.P("Image", "1/3"),
 		messageprovider.P("Usage", "2000 토큰"),
 		messageprovider.P("Help", "all help categories"),
 	)
 
-	for _, want := range []string{"════════════════════", "⭐【AI 현황】", "👤 테스트", "🧠", "💬", "🎨", "⚡", "아래 명령어 카드"} {
+	for _, want := range []string{"════════════════════", "⭐【AI 현황】", "👤 테스트", "💬", "🎨", "⚡", "아래 명령어 카드"} {
 		if !strings.Contains(compact, want) {
 			t.Fatalf("compact dashboard = %q, want %q", compact, want)
 		}
@@ -138,7 +137,6 @@ func TestRepositoryQuestionStatusDashboardUsesCompactPlaintextCard(t *testing.T)
 
 	fallback := messages.Get("bot.status.dashboard_with_help",
 		messageprovider.P("Name", "테스트"),
-		messageprovider.P("Memory", "ON"),
 		messageprovider.P("Thread", "OFF"),
 		messageprovider.P("Image", "1/3"),
 		messageprovider.P("Usage", "2000 토큰"),
@@ -161,9 +159,9 @@ func TestRepositoryQuestionStatusDashboardUsesCompactPlaintextCard(t *testing.T)
 }
 
 func TestThreadPreferenceFailurePreservesInboundRouteAndStatusIsUnavailable(t *testing.T) {
-	memory := &stubMemoryContextClient{threadRepliesErr: errors.New("db unavailable")}
+	preferences := &stubUserPreferences{threadRepliesErr: errors.New("db unavailable")}
 	svc := &Service{
-		serviceCoreDeps:      &serviceCoreDeps{memory: memory},
+		serviceCoreDeps:      &serviceCoreDeps{userPreferences: preferences},
 		serviceFeatureDeps:   &serviceFeatureDeps{questionStatus: questionStatusDeps{lookupTimeout: time.Second}},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
@@ -183,17 +181,17 @@ func TestThreadPreferenceFailurePreservesInboundRouteAndStatusIsUnavailable(t *t
 }
 
 func TestAskUsageLoadsOffPreferenceAndRoutesToRoot(t *testing.T) {
-	memory := &stubMemoryContextClient{threadRepliesSet: true, threadReplies: false}
+	preferences := &stubUserPreferences{threadRepliesSet: true, threadReplies: false}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, memory, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
+	svc := newTestService(t, &stubSessionStore{}, preferences, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text: testAskBare, RoomID: captureTestRoomID, UserID: captureTestUserID,
 		ThreadID: captureTestThreadID, ThreadScope: 2,
 	})
 
-	if memory.threadReplyReads != 1 {
-		t.Fatalf("thread preference reads = %d, want 1", memory.threadReplyReads)
+	if preferences.threadReplyReads != 1 {
+		t.Fatalf("thread preference reads = %d, want 1", preferences.threadReplyReads)
 	}
 
 	if len(replier.commands) != 1 {
@@ -235,10 +233,10 @@ bot:
 		t.Fatalf("NewFromYAML() error = %v", err)
 	}
 
-	memory := &stubMemoryContextClient{}
+	preferences := &stubUserPreferences{}
 	replier := &stubReplier{}
 	svc := &Service{
-		serviceCoreDeps:      &serviceCoreDeps{memory: memory, irisClient: replier, messages: messages},
+		serviceCoreDeps:      &serviceCoreDeps{userPreferences: preferences, irisClient: replier, messages: messages},
 		serviceFeatureDeps:   &serviceFeatureDeps{questionStatus: questionStatusDeps{lookupTimeout: time.Second}},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
@@ -246,8 +244,8 @@ bot:
 
 	handleThreadReplyToggle(t.Context(), svc, meta, false)
 
-	if memory.setThreadCalls != 1 || memory.setThreadReplies || !meta.ThreadRepliesKnown || meta.ThreadRepliesEnabled {
-		t.Fatalf("persisted preference = calls %d, set %v, known %v, enabled %v", memory.setThreadCalls, memory.setThreadReplies, meta.ThreadRepliesKnown, meta.ThreadRepliesEnabled)
+	if preferences.setThreadCalls != 1 || preferences.setThreadReplies || !meta.ThreadRepliesKnown || meta.ThreadRepliesEnabled {
+		t.Fatalf("persisted preference = calls %d, set %v, known %v, enabled %v", preferences.setThreadCalls, preferences.setThreadReplies, meta.ThreadRepliesKnown, meta.ThreadRepliesEnabled)
 	}
 
 	if len(replier.commands) != 1 || replier.commands[0].ThreadID != "" || replier.commands[0].ThreadScope != 0 {
@@ -265,8 +263,8 @@ func TestIgnoredAndObservationOnlyMessagesSkipThreadPreferenceRead(t *testing.T)
 		{name: "member identity event", msg: &IncomingMessage{Text: "!질문 command-looking event", RoomID: captureTestRoomID, UserID: captureTestUserID, Type: memberidentity.MemberNicknameUpdatedEventType}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			memory := &stubMemoryContextClient{threadReadBlock: make(chan struct{})}
-			svc := newTestService(t, &stubSessionStore{}, memory, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
+			preferences := &stubUserPreferences{threadReadBlock: make(chan struct{})}
+			svc := newTestService(t, &stubSessionStore{}, preferences, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
 			done := make(chan struct{})
 
 			go func() {
@@ -280,8 +278,8 @@ func TestIgnoredAndObservationOnlyMessagesSkipThreadPreferenceRead(t *testing.T)
 				t.Fatal("ignored input blocked on thread preference read")
 			}
 
-			if memory.threadReplyReads != 0 {
-				t.Fatalf("thread preference reads = %d, want 0", memory.threadReplyReads)
+			if preferences.threadReplyReads != 0 {
+				t.Fatalf("thread preference reads = %d, want 0", preferences.threadReplyReads)
 			}
 		})
 	}
@@ -290,8 +288,8 @@ func TestIgnoredAndObservationOnlyMessagesSkipThreadPreferenceRead(t *testing.T)
 func TestAcceptedOutboundCommandLoadsThreadPreference(t *testing.T) {
 	started := make(chan struct{}, 1)
 	release := make(chan struct{})
-	memory := &stubMemoryContextClient{threadReadStart: started, threadReadBlock: release}
-	svc := newTestService(t, &stubSessionStore{}, memory, &stubPublisher{}, &stubGenerator{reply: "ok"}, &stubReplier{}, allowGuard{}, nil, Options{})
+	preferences := &stubUserPreferences{threadReadStart: started, threadReadBlock: release}
+	svc := newTestService(t, &stubSessionStore{}, preferences, &stubGenerator{reply: "ok"}, &stubReplier{}, allowGuard{}, nil, Options{})
 	done := make(chan struct{})
 
 	go func() {
@@ -319,8 +317,8 @@ func TestAcceptedOutboundCommandLoadsThreadPreference(t *testing.T) {
 		t.Fatal("accepted command did not resume after preference read")
 	}
 
-	if memory.threadReplyReads != 1 {
-		t.Fatalf("thread preference reads = %d, want 1", memory.threadReplyReads)
+	if preferences.threadReplyReads != 1 {
+		t.Fatalf("thread preference reads = %d, want 1", preferences.threadReplyReads)
 	}
 }
 
@@ -337,7 +335,7 @@ bot:
 
 	reports := 0
 	svc := &Service{
-		serviceCoreDeps: &serviceCoreDeps{memory: &stubMemoryContextClient{}, irisClient: &stubReplier{err: errors.New("send failed")}, messages: messages},
+		serviceCoreDeps: &serviceCoreDeps{userPreferences: &stubUserPreferences{}, irisClient: &stubReplier{err: errors.New("send failed")}, messages: messages},
 		serviceFeatureDeps: &serviceFeatureDeps{questionStatus: questionStatusDeps{
 			lookupTimeout: time.Second,
 			reportFailure: func(context.Context) { reports++ },

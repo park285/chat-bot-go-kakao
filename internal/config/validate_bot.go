@@ -28,8 +28,7 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotWebSearch()...)
 	problems = append(problems, c.validateBotStructuredOutputs()...)
 	problems = append(problems, c.validateBotMessagesAndSession()...)
-	problems = append(problems, c.validateBotWebhookAndAgentMemory()...)
-	problems = append(problems, c.validateBotCaptureProducer()...)
+	problems = append(problems, c.validateBotWebhookAndStorage()...)
 	problems = append(problems, c.validateBotDiagnostics()...)
 
 	return problems
@@ -354,7 +353,7 @@ func (c *Config) validateBotMessagesAndSession() []string {
 	return problems
 }
 
-func (c *Config) validateBotWebhookAndAgentMemory() []string {
+func (c *Config) validateBotWebhookAndStorage() []string {
 	var problems []string
 
 	problems = appendMinInt(problems, c.WebhookWorkerCount, 1, "receive.workers must be >= 1")
@@ -374,21 +373,21 @@ func (c *Config) validateBotWebhookAndAgentMemory() []string {
 
 	problems = appendRequiredString(problems, c.DatabaseURL, "DATABASE_URL is required")
 
-	if !c.LongTermMemoryEnabled {
-		return problems
-	}
-
-	if strings.TrimSpace(c.GCPProject) == "" && strings.TrimSpace(c.GeminiAPIKey) == "" {
-		problems = append(problems, "GCP_PROJECT or GEMINI_APIKEY is required")
-	}
-
-	problems = appendRequiredString(problems, c.GeminiIndexModel, "MEMORY_INDEX_MODEL is required")
-	problems = appendMinInt(problems, c.MemoryTopK, 1, "MEMORY_TOP_K must be >= 1")
-	problems = appendMinInt(problems, c.MemoryContextLimit, 1, "MEMORY_CONTEXT_LIMIT must be >= 1")
-
-	if c.MemoryContextLimit > c.MemoryTopK {
-		problems = append(problems, "MEMORY_CONTEXT_LIMIT must be <= MEMORY_TOP_K")
-	}
-
 	return problems
+}
+
+func (c *Config) validateDrawWorkerPool() []string {
+	profile := normalizeDrawWorkerProfile(c.DrawWorkerProfile)
+	if profile.Version == 0 {
+		profile.Version = defaultDrawWorkerProfileVersion
+	}
+
+	if profile.Validation.MinQueuePerWorker == 0 {
+		profile.Validation.MinQueuePerWorker = defaultDrawQueueMinPerWorker
+	}
+
+	profile.DrawPool.Workers = c.DrawWorkers
+	profile.DrawPool.QueueSize = c.DrawQueueSize
+
+	return validateDrawWorkerProfile(profile, false)
 }

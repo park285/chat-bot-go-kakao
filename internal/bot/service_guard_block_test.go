@@ -2,7 +2,6 @@ package bot
 
 import (
 	"testing"
-	"time"
 
 	"github.com/park285/iris-client-go/webhook"
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
@@ -27,7 +26,7 @@ func TestServiceGuardBlockRecordsDedicatedMetric(t *testing.T) {
 	generator := &stubGenerator{reply: "ok"}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, contextBlockedGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, contextBlockedGuard{}, metrics, Options{})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskCommand, Room: captureTestRoomID})
 

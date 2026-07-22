@@ -6,8 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/time/rate"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
@@ -15,27 +13,26 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
-	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
 )
 
 type serviceCoreDeps struct {
-	sessions   sessionStore
-	memory     memoryContextClient
-	generator  generator
-	irisClient replier
-	guard      promptGuard
-	messages   *messageprovider.Provider
-	prompts    *prompt.Store
-	metrics    botMetrics
-	logger     *slog.Logger
+	sessions        sessionStore
+	userPreferences userPreferencesStore
+	generator       generator
+	irisClient      replier
+	guard           promptGuard
+	messages        *messageprovider.Provider
+	prompts         *prompt.Store
+	metrics         botMetrics
+	logger          *slog.Logger
 }
 
 func newServiceCoreDeps(
 	sessions sessionStore,
-	memory memoryContextClient,
+	preferences userPreferencesStore,
 	generator generator,
 	irisClient replier,
 	guard promptGuard,
@@ -45,42 +42,30 @@ func newServiceCoreDeps(
 	logger *slog.Logger,
 ) *serviceCoreDeps {
 	return &serviceCoreDeps{
-		sessions:   sessions,
-		memory:     memory,
-		generator:  generator,
-		irisClient: irisClient,
-		guard:      guard,
-		messages:   messages,
-		prompts:    prompts,
-		metrics:    metrics,
-		logger:     logger,
+		sessions:        sessions,
+		userPreferences: preferences,
+		generator:       generator,
+		irisClient:      irisClient,
+		guard:           guard,
+		messages:        messages,
+		prompts:         prompts,
+		metrics:         metrics,
+		logger:          logger,
 	}
 }
 
 type serviceAsyncDeps struct {
-	memoryCapture   *memcapture.Coordinator
-	indexPool       managedTaskQueue
-	indexLimiter    *rate.Limiter
 	commandPool     managedTaskQueue
 	drawPool        managedTaskQueue
 	chatSummaryPool managedTaskQueue
 }
 
 func newServiceAsyncDeps(
-	opts *Options,
-	publisher capturePublisher,
-	pool managedTaskQueue,
-	limiter *rate.Limiter,
 	commandPool managedTaskQueue,
 	drawPool managedTaskQueue,
 	chatSummaryPool managedTaskQueue,
-	logger *slog.Logger,
-	metrics botMetrics,
 ) *serviceAsyncDeps {
 	return &serviceAsyncDeps{
-		memoryCapture:   newMemoryCaptureCoordinatorIfEnabled(opts.LongTermMemoryEnabled, publisher, opts, pool, limiter, logger, metrics),
-		indexPool:       pool,
-		indexLimiter:    limiter,
 		commandPool:     commandPool,
 		drawPool:        drawPool,
 		chatSummaryPool: chatSummaryPool,
@@ -280,7 +265,6 @@ type serviceRuntimeConfig struct {
 	imageQuotaExemptRooms        map[string]struct{}
 	imageQuotaExemptUsers        map[string]struct{}
 	imageThreadGraftReady        bool
-	longTermMemoryEnabled        bool
 	nativeWebSearchEnabled       bool
 }
 
@@ -335,7 +319,6 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		imageQuotaExemptRooms:        normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
 		imageQuotaExemptUsers:        normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),
 		imageThreadGraftReady:        opts.ImageThreadGraftReady,
-		longTermMemoryEnabled:        opts.LongTermMemoryEnabled,
 		nativeWebSearchEnabled:       opts.NativeWebSearchEnabled,
 	}
 }

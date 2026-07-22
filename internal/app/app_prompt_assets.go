@@ -56,15 +56,6 @@ var requiredBotMessageKeys = []string{
 	"bot.notify.progress",
 	"bot.notify.progress_extended",
 	"bot.convert.usage",
-	// 메모리 토글
-	"bot.memory.disabled",
-	"bot.memory.enabled",
-	"bot.memory.already_disabled",
-	"bot.memory.already_enabled",
-	"bot.memory.toggle_failed",
-	// 리셋
-	"bot.reset.memory_done",
-	"bot.errors.memory_reset_failed",
 	// 세션 관리
 	"bot.session.list_empty",
 	"bot.session.list_header",
@@ -89,9 +80,6 @@ var requiredBotMessageKeys = []string{
 
 var requiredDynamicBotPromptKeys = []string{
 	"bot.time_context",
-	"bot.memory.header",
-	"bot.memory.item",
-	"bot.memory.item_with_body",
 	"chat_summary.user",
 	"sim.time_context",
 	"sim.state.header",

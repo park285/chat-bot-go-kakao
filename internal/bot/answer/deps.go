@@ -11,7 +11,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -25,7 +24,6 @@ type Deps struct {
 	Runtime Runtime
 
 	Sessions         SessionStore
-	Memory           MemoryContextClient
 	Generator        Generator
 	Guard            PromptGuard
 	Messages         *messageprovider.Provider
@@ -36,8 +34,7 @@ type Deps struct {
 	WebSearchMetrics WebSearchCallMetrics
 	Logger           *slog.Logger
 
-	MemoryCapture MemoryCaptureCoordinator
-	MetadataRepo  SessionMetadataRepo
+	MetadataRepo SessionMetadataRepo
 
 	StreamGen               StreamGenerator
 	GenerationTimeout       time.Duration
@@ -46,7 +43,6 @@ type Deps struct {
 	StreamNotifySecondDelay time.Duration
 	SessionAppendTimeout    time.Duration
 	ImageVisionMinBudget    time.Duration
-	LongTermMemoryEnabled   bool
 	ChatModel               string
 	NativeWebSearchEnabled  bool
 }
@@ -72,8 +68,6 @@ type StagedReply struct {
 	ClientRequestID    string
 	ActiveSessionID    string
 	SessionThreadID    string
-	CaptureThreadID    string
-	MemoryEnabled      bool
 	Usage              cliproxy.TokenUsage
 	Model              string
 	Delivered          bool
@@ -178,13 +172,6 @@ type SessionIdempotencyCleaner interface {
 	RemoveManagedAppliedExchange(ctx context.Context, sessionID, idempotencyKey string) error
 }
 
-type MemoryContextClient interface {
-	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (memcapture.Context, error)
-	ResetMemory(ctx context.Context, roomID, userID string) error
-	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
-	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
-}
-
 type SessionMetadataRepo interface {
 	IncrementTurnCount(ctx context.Context, sessionID, promptText string) error
 }
@@ -193,13 +180,8 @@ type IdempotentSessionMetadataRepo interface {
 	IncrementTurnCountOnce(ctx context.Context, sessionID, canonicalMessageID, promptText string) (session.TurnCountApplyResult, error)
 }
 
-type MemoryCaptureCoordinator interface {
-	Enqueue(ctx context.Context, roomID, userID, threadID, promptText, answer, model string)
-	Capture(ctx context.Context, captureID, roomID, userID, threadID, promptText, answer, model string) error
-}
-
 type PromptComposer interface {
-	Compose(sess session.Session, memoryHits []memcapture.Hit, memories []memcapture.Record, promptText string) ([]cliproxy.Message, error)
+	Compose(sess session.Session, promptText string) ([]cliproxy.Message, error)
 	ValidationCause(err error) error
 }
 
