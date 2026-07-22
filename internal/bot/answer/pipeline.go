@@ -33,6 +33,7 @@ func (s Controller) runPipeline(
 	generate GenerateFunc,
 ) {
 	pipelineStartedAt := time.Now()
+	decodedStructuredOutput := s.Deps.Runtime.ShouldUseStructuredOutputs(commandKind)
 
 	if err := checkAnswerPrompt(s.Deps.Guard, promptText); err != nil {
 		s.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
@@ -55,7 +56,7 @@ func (s Controller) runPipeline(
 	}
 
 	composer := s.Deps.Runtime.NewPromptComposer(s.Deps.Prompts, s.Deps.UserTemplates, s.Deps.Guard, s.Deps.Logger)
-	if s.Deps.Runtime.ShouldUseStructuredOutputs(commandKind) {
+	if decodedStructuredOutput {
 		composer = s.Deps.Runtime.NewStructuredPromptComposer(s.Deps.Prompts, s.Deps.UserTemplates, s.Deps.Guard, s.Deps.Logger)
 	}
 
@@ -85,14 +86,8 @@ func (s Controller) runPipeline(
 		return
 	}
 
-	if err := validateAnswerOutputs(protection, output, false); err != nil {
+	if err := validateAnswerOutputs(protection, output, decodedStructuredOutput); err != nil {
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)
-
-		return
-	}
-
-	if err := validateAnswerText(protection, output.StorageText, false); err != nil {
-		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("validate storage text before persistence: %w", err))
 
 		return
 	}

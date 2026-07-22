@@ -21,7 +21,15 @@ func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptT
 		})
 }
 
-func validateLateAskOutput(protection generationprotect.GenerationProtection, text string) error {
+func validateLateAskOutput(
+	protection generationprotect.GenerationProtection,
+	text string,
+	responseFormat *cliproxy.ResponseFormat,
+) error {
+	if responseFormat != nil && responseFormat.Strict {
+		return nil
+	}
+
 	if err := protection.Validate(text); err != nil {
 		return fmt.Errorf("validate late ask output: %w", err)
 	}
@@ -40,7 +48,7 @@ func (s Controller) completeAskRequest(
 		return answer, fmt.Errorf("complete answer: %w", err)
 	}
 
-	if validationErr := validateLateAskOutput(protection, answer.Text); validationErr != nil {
+	if validationErr := validateLateAskOutput(protection, answer.Text, req.ResponseFormat); validationErr != nil {
 		return answer, fmt.Errorf("validate raw answer: %w", validationErr)
 	}
 
@@ -74,7 +82,7 @@ func (s Controller) completeStreamingAskRequest(
 		return answer, fmt.Errorf("streaming generation: %w", err)
 	}
 
-	if validationErr := validateLateAskOutput(protection, answer.Text); validationErr != nil {
+	if validationErr := validateLateAskOutput(protection, answer.Text, req.ResponseFormat); validationErr != nil {
 		return answer, fmt.Errorf("validate raw streamed answer: %w", validationErr)
 	}
 

@@ -122,7 +122,7 @@ func TestCorrectPromiseOnlyAnswerStopsAfterOneRetry(t *testing.T) {
 	generator := &completionSequenceGenerator{results: []cliproxy.CompletionResult{{Text: "확인해보겠습니다."}}}
 	metrics := &stubMetrics{}
 	ctrl := Controller{Deps: Deps{Generator: generator, Metrics: metrics}}
-	req := &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "question"}}}
+	req := &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: answerTestQuestion}}}
 
 	answer, err := ctrl.correctPromiseOnlyAnswer(t.Context(), req, cliproxy.CompletionResult{Text: "검색해볼게요."})
 	if !errors.Is(err, ErrPromiseOnlyAnswer) || !reflect.DeepEqual(answer, cliproxy.CompletionResult{}) || len(generator.requests) != 1 {

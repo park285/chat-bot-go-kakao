@@ -148,7 +148,7 @@ func TestRunPipeline_UsageFailureDoesNotSuppressConfirmedAnswer(t *testing.T) {
 		Logger:   testLogger(),
 	}}
 
-	ctrl.runPipeline(t.Context(), testMeta(), "question", parse.CommandAsk, time.Second,
+	ctrl.runPipeline(t.Context(), testMeta(), answerTestQuestion, parse.CommandAsk, time.Second,
 		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			return cliproxy.CompletionResult{Text: "must not be sent", Usage: cliproxy.TokenUsage{TotalTokens: 9}}, nil
 		})
@@ -175,7 +175,7 @@ func TestShouldRecordQuestionUsageAllowlist(t *testing.T) {
 func TestRunPipelineConflictDoesNotFinalize(t *testing.T) {
 	runtime := &stubRuntime{deliveryOutcome: DeliveryConflict}
 	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
-	ctrl.runPipeline(t.Context(), testMeta(), "question", parse.CommandAsk, time.Second, func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+	ctrl.runPipeline(t.Context(), testMeta(), answerTestQuestion, parse.CommandAsk, time.Second, func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
 		return cliproxy.CompletionResult{Text: "answer", Usage: cliproxy.TokenUsage{TotalTokens: 3}}, nil
 	})
 	assert.NotContains(t, runtime.events, "finalize_usage")
@@ -257,7 +257,7 @@ func TestRunPipeline_ValidationBlocked(t *testing.T) {
 		promptComposer: &stubComposer{messages: []cliproxy.Message{
 			{Role: cliproxy.MessageRoleSystem, Content: protected},
 			{Role: cliproxy.MessageRoleDeveloper, Content: "developer instruction"},
-			{Role: cliproxy.MessageRoleUser, Content: "question"},
+			{Role: cliproxy.MessageRoleUser, Content: answerTestQuestion},
 		}},
 		prepareOutput: AnswerOutput{
 			ReplyText:   protected,
@@ -297,12 +297,12 @@ func TestRunPipeline_ValidationBlocked(t *testing.T) {
 func TestRunPipelineRejectsMissingCanonicalProtectionBeforeGeneration(t *testing.T) {
 	t.Parallel()
 
-	runtime := &stubRuntime{promptComposer: &stubComposer{messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "question"}}}}
+	runtime := &stubRuntime{promptComposer: &stubComposer{messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: answerTestQuestion}}}}
 	ctrl := Controller{Deps: Deps{
 		Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger(),
 	}}
 
-	ctrl.runPipeline(t.Context(), testMeta(), "question", parse.CommandAsk, 5*time.Second,
+	ctrl.runPipeline(t.Context(), testMeta(), answerTestQuestion, parse.CommandAsk, 5*time.Second,
 		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			t.Fatal("generation ran without canonical protected text")
 

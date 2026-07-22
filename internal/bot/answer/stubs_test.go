@@ -15,6 +15,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
+const answerTestQuestion = "question"
+
 type stubRuntime struct {
 	mu                  sync.Mutex
 	guardFailures       []error
