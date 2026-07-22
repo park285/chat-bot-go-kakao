@@ -327,18 +327,11 @@ func TestValidateBotRequiresForcedImageGrounding(t *testing.T) {
 	assertErrorContainsAll(t, cfg.ValidateBot(), "IMAGE_GENERATION_GROUNDING must be force")
 }
 
-func TestValidateDrawWorkerProfileDoesNotReserveRemovedImageFallback(t *testing.T) {
-	t.Parallel()
+func TestLoadWorkerProfileRejectsRetiredFallbackReserve(t *testing.T) {
+	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{"version":2,"profile_id":"retired-fallback","draw_pool":{"fallback_reserve_ms":19000}}`)
 
-	profile := newEnvDrawWorkerProfile(2, 32)
-
-	profile.DrawPool.JobTimeoutMS = 20_000
-	profile.DrawPool.FallbackReserveMS = 19_000
-	profile.DrawPool.CleanupReserveMS = 15_000
-
-	for _, problem := range validateDrawWorkerProfile(profile, true) {
-		if strings.Contains(problem, "fallback_reserve_ms") {
-			t.Fatalf("validateDrawWorkerProfile() problem = %q, removed fallback reserve must not constrain single-backend runtime", problem)
-		}
+	_, err := loadDrawWorkerProfileFromEnv(2, 32)
+	if err == nil || !strings.Contains(err.Error(), `unknown field "fallback_reserve_ms"`) {
+		t.Fatalf("loadDrawWorkerProfileFromEnv() error = %v, want retired fallback_reserve_ms rejection", err)
 	}
 }
