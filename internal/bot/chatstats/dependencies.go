@@ -39,7 +39,7 @@ type Analytics interface {
 	QueryRecentMessages(ctx context.Context, req iris.QueryRecentMessagesRequest) (*iris.RecentMessagesResponse, error)
 	QueryMemberStats(ctx context.Context, req iris.QueryMemberStatsRequest) (*iris.StatsResponse, error)
 	GetMembers(ctx context.Context, chatID int64) (*iris.MemberListResponse, error)
-	GetRoomUserEvents(ctx context.Context, chatID, userID int64, limit int, after int64) ([]iris.RoomEventRecord, error)
+	GetRoomUserEventsBefore(ctx context.Context, chatID, userID int64, limit int, before int64) ([]iris.RoomEventRecord, error)
 }
 
 type CursorStore interface {
@@ -171,14 +171,14 @@ func latestNicknameFromHistory(history []NicknameHistoryEntry) string {
 	return strings.TrimSpace(history[0].OldNickname)
 }
 
-func maxRoomEventID(records []iris.RoomEventRecord) int64 {
-	var maxID int64
+func minRoomEventID(records []iris.RoomEventRecord) int64 {
+	var minID int64
 
 	for i := range records {
-		if records[i].ID > maxID {
-			maxID = records[i].ID
+		if records[i].ID > 0 && (minID == 0 || records[i].ID < minID) {
+			minID = records[i].ID
 		}
 	}
 
-	return maxID
+	return minID
 }

@@ -48,7 +48,7 @@ func (summaryThrottleAnalyticsStub) GetMembers(context.Context, int64) (*iris.Me
 	return &iris.MemberListResponse{}, nil
 }
 
-func (summaryThrottleAnalyticsStub) GetRoomUserEvents(context.Context, int64, int64, int, int64) ([]iris.RoomEventRecord, error) {
+func (summaryThrottleAnalyticsStub) GetRoomUserEventsBefore(context.Context, int64, int64, int, int64) ([]iris.RoomEventRecord, error) {
 	return nil, nil
 }
 

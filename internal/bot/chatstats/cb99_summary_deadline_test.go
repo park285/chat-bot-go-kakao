@@ -88,7 +88,7 @@ func (stubSummaryAnalytics) GetMembers(_ context.Context, _ int64) (*iris.Member
 	return &iris.MemberListResponse{}, nil
 }
 
-func (stubSummaryAnalytics) GetRoomUserEvents(_ context.Context, _, _ int64, _ int, _ int64) ([]iris.RoomEventRecord, error) {
+func (stubSummaryAnalytics) GetRoomUserEventsBefore(_ context.Context, _, _ int64, _ int, _ int64) ([]iris.RoomEventRecord, error) {
 	return nil, nil
 }
 

@@ -42,7 +42,7 @@ func (*orderingSummaryAnalytics) GetMembers(context.Context, int64) (*iris.Membe
 	return &iris.MemberListResponse{}, nil
 }
 
-func (*orderingSummaryAnalytics) GetRoomUserEvents(context.Context, int64, int64, int, int64) ([]iris.RoomEventRecord, error) {
+func (*orderingSummaryAnalytics) GetRoomUserEventsBefore(context.Context, int64, int64, int, int64) ([]iris.RoomEventRecord, error) {
 	return nil, nil
 }
 

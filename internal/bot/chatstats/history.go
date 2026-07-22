@@ -16,12 +16,12 @@ const (
 
 func (c Controller) loadChatStatsRoomEvents(ctx context.Context, roomID, targetUserID int64) ([]iris.RoomEventRecord, bool, error) {
 	records := make([]iris.RoomEventRecord, 0)
-	after := int64(0)
+	before := int64(0)
 
 	for {
-		page, err := c.Deps.Analytics.GetRoomUserEvents(ctx, roomID, targetUserID, ChatStatsEventPageLimit, after)
+		page, err := c.Deps.Analytics.GetRoomUserEventsBefore(ctx, roomID, targetUserID, ChatStatsEventPageLimit, before)
 		if err != nil {
-			return nil, false, fmt.Errorf("get room events after %d: %w", after, err)
+			return nil, false, fmt.Errorf("get room events before %d: %w", before, err)
 		}
 
 		records = append(records, page...)
@@ -30,7 +30,7 @@ func (c Controller) loadChatStatsRoomEvents(ctx context.Context, roomID, targetU
 		}
 
 		if len(records) >= chatStatsMaxTotalEvents {
-			truncated, err := c.hasMoreChatStatsRoomEvents(ctx, roomID, targetUserID, page)
+			truncated, err := c.hasOlderChatStatsRoomEvents(ctx, roomID, targetUserID, page)
 			if err != nil {
 				c.logChatStatsTruncationCheckFailure(roomID, targetUserID, err)
 
@@ -40,24 +40,24 @@ func (c Controller) loadChatStatsRoomEvents(ctx context.Context, roomID, targetU
 			return records[:chatStatsMaxTotalEvents], truncated, nil
 		}
 
-		nextAfter := maxRoomEventID(page)
-		if nextAfter <= after {
+		nextBefore := minRoomEventID(page)
+		if nextBefore == 0 || (before > 0 && nextBefore >= before) {
 			return records, false, nil
 		}
 
-		after = nextAfter
+		before = nextBefore
 	}
 }
 
-func (c Controller) hasMoreChatStatsRoomEvents(ctx context.Context, roomID, targetUserID int64, lastPage []iris.RoomEventRecord) (bool, error) {
-	after := maxRoomEventID(lastPage)
-	if after == 0 {
+func (c Controller) hasOlderChatStatsRoomEvents(ctx context.Context, roomID, targetUserID int64, lastPage []iris.RoomEventRecord) (bool, error) {
+	before := minRoomEventID(lastPage)
+	if before == 0 {
 		return false, nil
 	}
 
-	page, err := c.Deps.Analytics.GetRoomUserEvents(ctx, roomID, targetUserID, 1, after)
+	page, err := c.Deps.Analytics.GetRoomUserEventsBefore(ctx, roomID, targetUserID, 1, before)
 	if err != nil {
-		return false, fmt.Errorf("check room events after cap %d: %w", after, err)
+		return false, fmt.Errorf("check room events before cap %d: %w", before, err)
 	}
 
 	return len(page) > 0, nil

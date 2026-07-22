@@ -2,6 +2,7 @@ package chatstats
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +27,7 @@ func (s mentionStatsAnalyticsStub) GetMembers(context.Context, int64) (*iris.Mem
 	return &iris.MemberListResponse{Members: s.members}, nil
 }
 
-func (s mentionStatsAnalyticsStub) GetRoomUserEvents(context.Context, int64, int64, int, int64) ([]iris.RoomEventRecord, error) {
+func (s mentionStatsAnalyticsStub) GetRoomUserEventsBefore(context.Context, int64, int64, int, int64) ([]iris.RoomEventRecord, error) {
 	return append([]iris.RoomEventRecord(nil), s.events...), nil
 }
 
@@ -46,11 +47,11 @@ func (s pagedMentionStatsAnalyticsStub) GetMembers(context.Context, int64) (*iri
 	return &iris.MemberListResponse{}, nil
 }
 
-func (s pagedMentionStatsAnalyticsStub) GetRoomUserEvents(_ context.Context, _, _ int64, limit int, after int64) ([]iris.RoomEventRecord, error) {
+func (s pagedMentionStatsAnalyticsStub) GetRoomUserEventsBefore(_ context.Context, _, _ int64, limit int, before int64) ([]iris.RoomEventRecord, error) {
 	out := make([]iris.RoomEventRecord, 0, limit)
 
-	for _, event := range s.events {
-		if event.ID <= after {
+	for _, event := range slices.Backward(s.events) {
+		if before > 0 && event.ID >= before {
 			continue
 		}
 
@@ -169,5 +170,53 @@ func TestBuildMentionChatStatsMarksTruncatedWhenHistoryExceedsCap(t *testing.T) 
 
 	if got := RenderMentionChatStats(stats); !strings.Contains(got, "최대 10,000건 기준") {
 		t.Fatalf("RenderMentionChatStats() missing cap note:\n%s", got)
+	}
+}
+
+func TestBuildMentionChatStatsIncludesTodayInsideLatestCappedWindow(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now().In(ChatStatsTimeZone)
+	events := make([]iris.RoomEventRecord, chatStatsMaxTotalEvents+1)
+
+	for i := range events {
+		eventTime := now.AddDate(0, 0, -1)
+
+		if i == len(events)-1 {
+			eventTime = now
+		}
+
+		events[i] = iris.RoomEventRecord{
+			ID:          int64(i + 1),
+			UserID:      456,
+			EventType:   "1",
+			Payload:     `{"text":"message"}`,
+			CreatedAtMs: eventTime.UnixMilli(),
+		}
+	}
+
+	ctrl := Controller{Deps: Deps{Analytics: pagedMentionStatsAnalyticsStub{events: events}}}
+
+	stats, err := ctrl.buildMentionChatStats(
+		t.Context(),
+		&MessageMeta{RoomID: "123"},
+		123,
+		456,
+		MentionTarget{UserID: "456"},
+	)
+	if err != nil {
+		t.Fatalf("buildMentionChatStats() error = %v", err)
+	}
+
+	if stats.Today.MessageCount != 1 {
+		t.Fatalf("Today.MessageCount = %d, want latest today's message included", stats.Today.MessageCount)
+	}
+
+	if stats.Total.MessageCount != chatStatsMaxTotalEvents {
+		t.Fatalf("Total.MessageCount = %d, want capped %d", stats.Total.MessageCount, chatStatsMaxTotalEvents)
+	}
+
+	if !stats.Truncated {
+		t.Fatal("Truncated = false, want true when an older event exists beyond the latest window")
 	}
 }
