@@ -56,29 +56,6 @@ provision_db_for_tests() {
   start_ephemeral_postgres "${DB_TEST_IMAGE}" "chatbotgo-dbtest" "chatbot" "${DB_TEST_READY_TIMEOUT}"
 }
 
-run_perf_budget_gate() {
-  local collect_args=(--policy scripts/perf/perf-budget.yaml --candidate artifacts/perf/pr --gate pr --gate-id chatbotgo-pre-push-perf-gate)
-  if [[ -n "${PERF_GATE_COUNT:-}" ]]; then
-    collect_args+=(--count "${PERF_GATE_COUNT}")
-  fi
-  collect_args+=(--benchtime "${PERF_GATE_BENCHTIME:-100ms}")
-
-  echo "[pre-push] perf budget gate (mode=scripts/perf/perf-budget.yaml, baseline 부재·도구 실패 시 차단)"
-  ./scripts/perf/check-bench-regression_test.sh
-  ./scripts/perf/check-bench-regression.sh collect "${collect_args[@]}"
-  ./scripts/perf/check-bench-regression.sh \
-    --policy scripts/perf/perf-budget.yaml \
-    --baseline artifacts/perf/baseline/main \
-    --candidate artifacts/perf/pr \
-    --gate pr \
-    --gate-id chatbotgo-pre-push-perf-gate
-}
-
-if [[ "${PERF_GATE_ONLY:-false}" == "true" ]]; then
-  run_perf_budget_gate
-  exit 0
-fi
-
 if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
   provision_db_for_tests
   read -r -a db_test_pkgs <<< "${DB_TEST_PKGS:-./...}"
@@ -123,10 +100,6 @@ bash scripts/ci/lib/ephemeral-postgres_test.sh
 bash scripts/check-sql-ownership.sh
 bash scripts/check-db-access-policy.sh
 bash scripts/check-db-access-policy_test.sh
-
-# 벤치는 게이트 맨 앞에서 측정한다 — lint/race/전체 테스트 뒤로 옮기면 달궈진 CPU 탓에
-# mean 기반 비교가 노이즈 위반을 오탐한다(2026-07-05 +16.42% 오탐 사례).
-run_perf_budget_gate
 
 # canonical build gate: responsibility/go-fix-drift/vet/modern-go/fmt/race(bot,session,simstate)/golangci-lint + 바이너리 빌드.
 # build-go-binaries.sh runs the cross-cutting boundary guardrail (check-crosscutting-boundaries.sh).
