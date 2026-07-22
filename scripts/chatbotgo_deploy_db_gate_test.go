@@ -9,29 +9,38 @@ import (
 	"testing"
 )
 
-func TestChatbotgoRedeployChecksRetiredMemorySchemaAfterMigration(t *testing.T) {
+func TestChatbotgoRedeployOrdersRetirementMigrationSafely(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "chatbotgo-redeploy.sh"))
 	if err != nil {
 		t.Fatalf("ReadFile chatbotgo-redeploy.sh error = %v", err)
 	}
 
 	content := string(data)
+	stop := `compose stop bot-chatbotgo`
 	migration := `compose run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo`
 	check := `scripts/db/check-retired-long-term-memory-schema.sh`
+	start := `compose up -d --force-recreate bot-chatbotgo`
 
 	for _, fragment := range []string{
+		stop,
 		migration,
 		`PSQL_DOCKER_COMPOSE_FILE="$INFRA_COMPOSE_FILE"`,
 		`PSQL_COMPOSE_ENV_FILE="$CHATBOTGO_COMMON_ENV_FILE"`,
 		check,
+		start,
 	} {
 		if !strings.Contains(content, fragment) {
 			t.Fatalf("chatbotgo-redeploy.sh missing retired-memory schema gate %q", fragment)
 		}
 	}
 
-	if strings.Index(content, migration) > strings.Index(content, check) {
-		t.Fatal("retired-memory schema check must run after db-migrate applies migration 0029")
+	stopIndex := strings.Index(content, stop)
+	migrationIndex := strings.Index(content, migration)
+	checkIndex := strings.Index(content, check)
+	startIndex := strings.Index(content, start)
+
+	if stopIndex >= migrationIndex || migrationIndex >= checkIndex || checkIndex >= startIndex {
+		t.Fatal("redeploy must stop the old bot, migrate, verify retired schema, then start the new bot")
 	}
 }
 
