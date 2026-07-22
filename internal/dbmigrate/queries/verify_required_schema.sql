@@ -202,7 +202,7 @@ required(name, present) AS (
               AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(applied_at, canonical_message_id)') > 0)),
         ('column question_reply_outbox post-memory exact payload contract',
             (SELECT count(*) FROM information_schema.columns
-             WHERE table_schema = 'public' AND table_name = 'question_reply_outbox') = 20
+             WHERE table_schema = 'public' AND table_name = 'question_reply_outbox') = 24
             AND NOT EXISTS (
             SELECT 1 FROM (VALUES
                 ('canonical_message_id', 'text', 'NO'), ('user_id', 'text', 'NO'),
@@ -210,6 +210,8 @@ required(name, present) AS (
                 ('thread_scope', 'int4', 'NO'), ('client_request_id', 'text', 'NO'),
                 ('active_session_id', 'text', 'NO'), ('session_thread_id', 'text', 'NO'),
                 ('reply_text', 'text', 'NO'), ('storage_text', 'text', 'NO'),
+                ('artifact_format', 'text', 'NO'), ('artifact_file_name', 'text', 'NO'),
+                ('artifact_content_type', 'text', 'NO'), ('artifact_content', 'bytea', 'NO'),
                 ('input_tokens', 'int8', 'NO'), ('output_tokens', 'int8', 'NO'),
                 ('total_tokens', 'int8', 'NO'), ('cached_input_tokens', 'int8', 'NO'),
                 ('reasoning_output_tokens', 'int8', 'NO'), ('model', 'text', 'NO'),
@@ -237,7 +239,8 @@ required(name, present) AS (
                 ('question_reply_outbox_tokens_nonnegative'),
                 ('question_reply_outbox_state_valid'),
                 ('question_reply_outbox_delivery_time_consistent'),
-                ('question_reply_outbox_terminal_time_consistent')
+                ('question_reply_outbox_terminal_time_consistent'),
+                ('question_reply_outbox_artifact_consistent')
             ) AS expected(constraint_name)
             LEFT JOIN pg_constraint AS actual
               ON actual.conrelid = to_regclass('public.question_reply_outbox')

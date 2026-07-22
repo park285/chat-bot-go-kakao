@@ -12,6 +12,7 @@ const (
 	ModeAnswer        Mode = "answer"
 	ModeClarification Mode = "clarification"
 	ModeRefusal       Mode = "refusal"
+	ModeArtifact      Mode = "artifact"
 )
 
 type SearchStatus string
@@ -28,9 +29,17 @@ type Source struct {
 	URL   string `json:"url"`
 }
 
+type Artifact struct {
+	Format   string `json:"format"`
+	FileName string `json:"file_name"`
+	Language string `json:"language"`
+	Content  string `json:"content"`
+}
+
 type AssistantResponse struct {
 	ResponseMode    Mode         `json:"response_mode"`
 	AnswerBody      string       `json:"answer_body"`
+	Artifact        *Artifact    `json:"artifact,omitempty"`
 	SearchStatus    SearchStatus `json:"search_status"`
 	RelatedConcepts []string     `json:"related_concepts"`
 	Sources         []Source     `json:"sources"`
@@ -40,6 +49,12 @@ func (r *AssistantResponse) Normalize() {
 	r.ResponseMode = Mode(strings.TrimSpace(string(r.ResponseMode)))
 	r.AnswerBody = strings.TrimSpace(r.AnswerBody)
 	r.SearchStatus = SearchStatus(strings.TrimSpace(string(r.SearchStatus)))
+
+	if r.Artifact != nil {
+		r.Artifact.Format = strings.ToLower(strings.TrimSpace(r.Artifact.Format))
+		r.Artifact.FileName = strings.TrimSpace(r.Artifact.FileName)
+		r.Artifact.Language = strings.ToLower(strings.TrimSpace(r.Artifact.Language))
+	}
 
 	if r.RelatedConcepts == nil {
 		r.RelatedConcepts = []string{}
@@ -68,6 +83,10 @@ func (r *AssistantResponse) Validate() error {
 		return errors.New("answer_body must not be empty")
 	}
 
+	if err := r.validateArtifact(); err != nil {
+		return fmt.Errorf("validate response artifact: %w", err)
+	}
+
 	if !validSearchStatus(r.SearchStatus) {
 		return fmt.Errorf("invalid search_status %q", r.SearchStatus)
 	}
@@ -85,9 +104,37 @@ func (r *AssistantResponse) Validate() error {
 	return nil
 }
 
+func (r *AssistantResponse) validateArtifact() error {
+	if r.ResponseMode != ModeArtifact {
+		if r.Artifact != nil {
+			return errors.New("artifact must be absent unless response_mode is artifact")
+		}
+
+		return nil
+	}
+
+	if r.Artifact == nil {
+		return errors.New("artifact is required for artifact response_mode")
+	}
+
+	if r.Artifact.Format == "" {
+		return errors.New("artifact.format must not be empty")
+	}
+
+	if r.Artifact.FileName == "" {
+		return errors.New("artifact.file_name must not be empty")
+	}
+
+	if r.Artifact.Content == "" {
+		return errors.New("artifact.content must not be empty")
+	}
+
+	return nil
+}
+
 func validMode(mode Mode) bool {
 	switch mode {
-	case ModeAnswer, ModeClarification, ModeRefusal:
+	case ModeAnswer, ModeClarification, ModeRefusal, ModeArtifact:
 		return true
 	default:
 		return false

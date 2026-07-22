@@ -168,6 +168,66 @@ func TestSendFileReplyRejectsMissingAcceptedResponse(t *testing.T) {
 	assert.Equal(t, 1, client.fileCalls)
 }
 
+func TestSendFileReplyConfirmedReportsAdmissionOutcome(t *testing.T) {
+	t.Parallel()
+
+	duplicate := true
+	tests := []struct {
+		name      string
+		accepted  *iris.ReplyAcceptedResponse
+		sendErr   error
+		want      DeliveryOutcome
+		wantError bool
+	}{
+		{
+			name:     "fresh",
+			accepted: newFakeFileCapableClient().fileAccepted,
+			want:     DeliveryFresh,
+		},
+		{
+			name: "duplicate",
+			accepted: &iris.ReplyAcceptedResponse{
+				Success: true, Delivery: testFileDeliverySent, RequestID: "file-duplicate-1", Duplicate: &duplicate,
+			},
+			want: DeliveryDuplicate,
+		},
+		{
+			name:    "conflict",
+			sendErr: &iris.HTTPError{StatusCode: http.StatusConflict, URL: iris.PathReply},
+			want:    DeliveryConflict,
+		},
+		{
+			name:      "missing accepted response",
+			want:      DeliveryUnknown,
+			wantError: true,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			client := newFakeFileCapableClient()
+
+			client.fileAccepted = testCase.accepted
+			client.fileErr = testCase.sendErr
+
+			sender := NewSender(client)
+
+			outcome, err := sender.SendFileReplyConfirmed(t.Context(), validFileReplyCommand())
+
+			if testCase.wantError {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+
+			assert.Equal(t, testCase.want, outcome)
+			assert.Equal(t, 1, client.fileCalls)
+		})
+	}
+}
+
 func newFakeFileCapableClient() *fakeFileCapableClient {
 	return &fakeFileCapableClient{
 		fakeIrisClient: &fakeIrisClient{},

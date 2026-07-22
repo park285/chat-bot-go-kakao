@@ -13,6 +13,35 @@
   연결했습니다. caller-owned `ReaderAt`과 SDK-owned path descriptor 수명, 필수
   `clientRequestId`, thread 및 reply-status 계약을 보존하며 downstream 중복 retry를
   추가하지 않습니다.
+- 새 이미지 생성 전에 OpenAI Responses의 완료된 `web_search` 결과가 반드시 존재하도록
+  `IMAGE_GENERATION_GROUNDING=force` 계약을 추가했습니다. 한 Responses 실행 안의 복수 검색을
+  허용하되 검색이 실행되지 않았거나 실패한 검색만 존재하면 fail closed 처리합니다.
+
+### 변경
+
+- 이미지 생성과 편집을 ChatBotGo 프로세스 내부의 Responses `image_generation` 경로로
+  통합하고 legacy IMA2 HTTP/CLI backend와 선택 분기를 제거했습니다. 은퇴한
+  `IMAGE_GENERATION_BACKEND`·`IMA2_*` 설정은 시작 검증에서 명시적으로 거부합니다.
+- 이미지 모델·편집 모델·크기·품질·moderation 설정을 OpenBao 환경에서 provider payload까지
+  전달하고, grounding 전용 request/header timeout을 일반 채팅 client와 분리했습니다.
+- webhook 처리와 paid work limiter가 같은 execution partition을 사용하도록 수렴하여
+  room/thread ordering과 동시 작업 상한의 소유자를 단일화했습니다.
+
+### 수정
+
+- transient grounding 오류는 제한된 재시도 예산 안에서만 재시도하고, 영구 오류·malformed
+  결과·검색 미실행은 즉시 거부하도록 했습니다.
+- grounding provider 오류는 HTTP status 분류만 운영 진단에 남기고 응답 본문은 로그와 사용자
+  오류에서 제거했습니다. 4xx와 5xx는 content-free 상태로 구분해 관측할 수 있습니다.
+- failed `web_search_call`만 있는 응답을 성공 grounding으로 오인하던 direct/streaming 경로를
+  같은 완료 검색 집계로 고쳤습니다.
+
+### 성능
+
+- Iris webhook 변환에서 불필요한 전체 Unicode trim scan을 줄이고 thread 정규화 책임을
+  canonical resolver로 모았습니다.
+- 느낌표가 없는 일반 채팅은 command 후보 탐색을 즉시 건너뛰어 기존 command 동작과
+  zero-allocation 계약을 유지했습니다.
 
 ## v0.1.0 - 2026-07-15
 

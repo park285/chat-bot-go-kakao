@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -38,6 +39,7 @@ type StagedReply struct {
 	SessionThreadID    string
 	ReplyText          string
 	StorageText        string
+	Artifact           *artifact.Prepared
 	InputTokens        int
 	OutputTokens       int
 	TotalTokens        int
@@ -167,8 +169,11 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 	if err = guardSessionReplyStage(ctx, tx, staged.ActiveSessionID); err != nil {
 		return StagedReply{}, fmt.Errorf("guard staged question reply session: %w", err)
 	}
+
+	artifactFormat, artifactFileName, artifactContentType, artifactContent := stagedArtifactFields(staged.Artifact)
 	if _, err = tx.ExecContext(ctx, queryStageReply,
 		staged.CanonicalMessageID, staged.UserID, staged.RoomID, staged.ThreadID, staged.ThreadScope, staged.ClientRequestID, staged.ReplyText, staged.StorageText,
+		artifactFormat, artifactFileName, artifactContentType, artifactContent,
 		staged.InputTokens, staged.OutputTokens, staged.TotalTokens, staged.CachedInput,
 		staged.ReasoningOutput, staged.Model, staged.ActiveSessionID, staged.SessionThreadID,
 	); err != nil {
@@ -289,12 +294,23 @@ type rowScanner interface{ Scan(...any) error }
 //nolint:wsl_v5,nlreturn // SQL column order와 struct mapping을 한곳에 둔다.
 func scanStagedReply(row rowScanner) (StagedReply, error) {
 	var staged StagedReply
+	var artifactFormat, artifactFileName, artifactContentType string
+	var artifactContent []byte
 	var state string
 	if err := row.Scan(&staged.CanonicalMessageID, &staged.UserID, &staged.RoomID, &staged.ThreadID, &staged.ThreadScope, &staged.ClientRequestID, &staged.ReplyText, &staged.StorageText,
+		&artifactFormat, &artifactFileName, &artifactContentType, &artifactContent,
 		&staged.InputTokens, &staged.OutputTokens, &staged.TotalTokens, &staged.CachedInput,
 		&staged.ReasoningOutput, &staged.Model, &staged.ActiveSessionID, &staged.SessionThreadID,
 		&state); err != nil {
 		return StagedReply{}, fmt.Errorf("load staged question reply: %w", err)
+	}
+	if artifactFormat != "" {
+		prepared, err := artifact.Restore(artifact.Format(artifactFormat), artifactFileName, artifactContentType, artifactContent)
+		if err != nil {
+			return StagedReply{}, fmt.Errorf("restore staged question artifact: %w", err)
+		}
+
+		staged.Artifact = prepared
 	}
 	staged.Delivered = state == "delivered"
 	staged.Blocked = state == "blocked"
@@ -315,8 +331,21 @@ func validateStagedReply(staged StagedReply) error {
 	if staged.InputTokens < 0 || staged.OutputTokens < 0 || staged.TotalTokens < 0 || staged.CachedInput < 0 || staged.ReasoningOutput < 0 {
 		return errors.New("staged token counts must not be negative")
 	}
+	if staged.Artifact != nil {
+		if _, err := artifact.Restore(staged.Artifact.Format, staged.Artifact.FileName, staged.Artifact.ContentType, staged.Artifact.Content); err != nil {
+			return fmt.Errorf("validate staged artifact: %w", err)
+		}
+	}
 
 	return nil
+}
+
+func stagedArtifactFields(prepared *artifact.Prepared) (string, string, string, []byte) {
+	if prepared == nil {
+		return "", "", "", []byte{}
+	}
+
+	return string(prepared.Format), prepared.FileName, prepared.ContentType, prepared.Content
 }
 
 func (r *Repository) Get(ctx context.Context, userID string) (DailyUsage, error) {

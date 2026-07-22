@@ -43,7 +43,8 @@ func TestManifestOrder(t *testing.T) {
 		"0025_mention_digest_first_attempt.sql",
 		"0026_question_status_dashboard.sql",
 		"0027_webhook_inbox_ordering_partition.sql",
-		"0028_drop_long_term_memory.sql",
+		"0028_question_reply_artifacts.sql",
+		"0029_drop_long_term_memory.sql",
 	}
 
 	if len(got) != len(want) {

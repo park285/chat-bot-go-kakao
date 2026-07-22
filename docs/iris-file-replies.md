@@ -4,10 +4,10 @@ ChatBotGo exposes Iris `type=file` as an optional reply capability without chang
 text/image `replier` contract. The production `irisreply.Sender` implements the capability because
 its `iris.H2CClient` uses `iris-client-go v1.1.0`.
 
-This change does not add a speculative chat command. A feature that actually produces a generic
-file can call the package-level service API below. Existing image and draw paths continue to use
-Kakao image replies because image replies and generic file replies have different user-visible
-behavior.
+Existing image and draw paths continue to use Kakao image replies because image replies and generic
+file replies have different user-visible behavior. Callers that already own a file can use the
+package-level service API below. The normal model answer path can also produce the bounded text
+artifacts described later in this document.
 
 ## Random-access source
 
@@ -65,3 +65,29 @@ explicit dependency and preserves that structural invariant.
   deterministic retry-body validation remain owned by `iris-client-go`.
 - The Iris limits are one file, 30 MiB maximum file size, 31 MiB maximum multipart body, 64 KiB
   metadata, 255 UTF-8 bytes for the file name and 127 bytes for the MIME type.
+
+## Model-generated artifacts
+
+When strict structured outputs are available, the normal `!질문` path can select
+`response_mode: artifact`. Supported formats are `html`, `txt`, `csv`, and `code`; PDF and binary
+generation are not supported. Short code remains a normal Markdown answer unless the user asks for
+a downloadable file or the source is materially less usable in chat.
+
+The model returns UTF-8 source, a base file name, and an allowlisted format. It cannot provide a
+filesystem path, URL, MIME type, or executable action. The application owns the remaining contract:
+
+- source is limited to 128 KiB and one artifact per answer;
+- HTML is parsed as a fragment, active/resource-loading subtrees and attributes are removed, and a
+  static document with a restrictive CSP is produced;
+- CSV is parsed and reserialized, with spreadsheet formula-leading cells escaped;
+- code languages and extensions are mapped by a fixed allowlist, and code is never executed;
+- file names reject path separators, controls, and mismatched extensions;
+- exact sanitized bytes are atomically staged with usage in `question_reply_outbox` before delivery;
+- `ClientRequestID` is derived from the canonical message identity and artifact digest;
+- confirmed fresh/duplicate/conflict delivery uses the same outbox state machine as text answers;
+- finalized, blocked, and session-deletion transitions scrub artifact bytes immediately, while retention
+  removes terminal tombstones on the existing schedule.
+
+If strict structured outputs, durable outbox persistence, or confirmed Iris file delivery is
+unavailable, artifact delivery fails closed. Providers without strict structured output support keep
+the existing text answer behavior and are not told that artifact generation is available.
