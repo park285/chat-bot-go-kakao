@@ -368,30 +368,3 @@ func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.Rep
 
 	return nil
 }
-
-func buildSendOptions(threadID string, threadScope int, clientRequestID string) []iris.SendOption {
-	var opts []iris.SendOption
-
-	if trimmedClientRequestID := strings.TrimSpace(clientRequestID); trimmedClientRequestID != "" {
-		opts = append(opts, iris.WithClientRequestID(trimmedClientRequestID))
-	}
-
-	if trimmedThreadID := strings.TrimSpace(threadID); trimmedThreadID != "" {
-		opts = append(opts, iris.WithThreadID(trimmedThreadID))
-	}
-
-	if threadScope > 0 {
-		opts = append(opts, iris.WithThreadScope(threadScope))
-	}
-
-	return opts
-}
-
-func buildImageSendOptions(command draw.ImageReplyCommand) []iris.SendOption {
-	opts := buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
-	if mimeType := strings.TrimSpace(command.MIMEType); mimeType != "" {
-		opts = append(opts, iris.WithImageContentType(mimeType))
-	}
-
-	return opts
-}

@@ -98,6 +98,39 @@ func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
 	assert.Equal(t, int32(1), statusCalls.Load())
 }
 
+func TestSendFileReplyDowngradesInvalidThreadToRoomRoot(t *testing.T) {
+	t.Parallel()
+
+	payload := []byte("html-artifact")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		metadata, _, _, gotPayload, requestErr := readFileReplyRequest(r)
+		if !assert.NoError(t, requestErr) {
+			return
+		}
+
+		assert.Empty(t, metadata.ThreadID)
+		assert.Zero(t, metadata.ThreadScope)
+		assert.Equal(t, payload, gotPayload)
+		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+			Success: true, Delivery: testFileDeliverySent, RequestID: "file-root-1",
+			Room: captureTestRoomID, Type: replyKindFile,
+		}))
+	}))
+
+	defer server.Close()
+
+	client := iris.NewH2CClient(server.URL, "bot-token", iris.WithTransport("http1"))
+	sender := NewSender(client)
+
+	err := sender.SendFileReply(t.Context(), bottypes.FileReplyCommand{
+		RoomID: captureTestRoomID, FileName: "artifact.html", ContentType: "text/html",
+		ByteLength: int64(len(payload)), ReaderAt: bytes.NewReader(payload),
+		ClientRequestID: "chatbotgo:file:invalid-thread", ThreadID: "thread-alpha", ThreadScope: 2,
+	})
+
+	require.NoError(t, err)
+}
+
 func TestSendFileReplyDelegatesRetryToIrisClient(t *testing.T) {
 	t.Parallel()
 

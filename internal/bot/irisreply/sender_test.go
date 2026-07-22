@@ -66,7 +66,7 @@ func TestSendImageReply_WithThread(t *testing.T) {
 	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
 		RoomID:      captureTestRoomID,
 		ImageData:   []byte("base64data"),
-		ThreadID:    "thread-42",
+		ThreadID:    "42",
 		ThreadScope: 2,
 	})
 
@@ -220,6 +220,32 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, "chatbotgo:log-42:reply-v1", got.ClientRequestID)
+}
+
+func TestValidReplyThreadID(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		value string
+		want  bool
+	}{
+		{value: "0", want: true},
+		{value: "3796822474849894401", want: true},
+		{value: "9223372036854775807", want: true},
+		{value: ""},
+		{value: "thread-alpha"},
+		{value: "9223372036854775808"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.value, func(t *testing.T) {
+			t.Parallel()
+
+			if got := validReplyThreadID(test.value); got != test.want {
+				t.Fatalf("validReplyThreadID(%q) = %v, want %v", test.value, got, test.want)
+			}
+		})
+	}
 }
 
 func TestIrisReplySender_RetriesConnectionRefused(t *testing.T) {
