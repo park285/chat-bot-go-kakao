@@ -34,7 +34,10 @@ func TestEnvExampleWorkerProfileMeetsDefaultAskTimeoutBudget(t *testing.T) {
 
 	var profile DrawWorkerProfile
 
-	if err := json.Unmarshal([]byte(profileJSON), &profile); err != nil {
+	decoder := json.NewDecoder(strings.NewReader(profileJSON))
+	decoder.DisallowUnknownFields()
+
+	if err := decoder.Decode(&profile); err != nil {
 		t.Fatalf("decode .env.example worker profile: %v", err)
 	}
 

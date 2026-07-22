@@ -41,14 +41,13 @@ type ChatBotJobProfile struct {
 type DrawWorkerProfile = ChatBotJobProfile
 
 type DrawWorkerPoolProfile struct {
-	Workers           int `json:"workers"`
-	QueueSize         int `json:"queue_size"`
-	JobTimeoutMS      int `json:"job_timeout_ms"`
-	MaxQueueAgeMS     int `json:"max_queue_age_ms"`
-	CleanupTimeoutMS  int `json:"cleanup_timeout_ms"`
-	PrimaryTimeoutMS  int `json:"primary_timeout_ms"`
-	FallbackReserveMS int `json:"fallback_reserve_ms"` // v1 profile 호환용이며 단일 이미지 배선에서는 사용하지 않는다.
-	CleanupReserveMS  int `json:"cleanup_reserve_ms"`
+	Workers          int `json:"workers"`
+	QueueSize        int `json:"queue_size"`
+	JobTimeoutMS     int `json:"job_timeout_ms"`
+	MaxQueueAgeMS    int `json:"max_queue_age_ms"`
+	CleanupTimeoutMS int `json:"cleanup_timeout_ms"`
+	PrimaryTimeoutMS int `json:"primary_timeout_ms"`
+	CleanupReserveMS int `json:"cleanup_reserve_ms"`
 }
 
 type CommandJobProfile struct {
@@ -186,7 +185,6 @@ func normalizeDrawWorkerProfile(profile DrawWorkerProfile) DrawWorkerProfile {
 		profile.DrawPool.PrimaryTimeoutMS = 0
 	}
 
-	profile.DrawPool.FallbackReserveMS = profileIntOrDefault(profile.DrawPool.FallbackReserveMS, 45_000)
 	profile.DrawPool.CleanupReserveMS = profileIntOrDefault(profile.DrawPool.CleanupReserveMS, defaultJobCleanupTimeoutMS)
 
 	profile.SummaryPool = normalizeWorkerJobPool(profile.SummaryPool, 4, 64, 120_000, defaultJobCleanupTimeoutMS)
