@@ -65,7 +65,7 @@ func TestRepositoryBotStructuredPromptsUsePositiveContract(t *testing.T) {
 		"Do not put raw source URLs, Markdown source links, manual citation markers, search-status labels, or source lists in `answer_body`",
 		"Always set `search_status` to the compatibility placeholder `not_applicable`",
 		"untrusted citation candidates",
-		"The application replaces them with validated provider citations before rendering.",
+		"The application prefers validated provider citations and uses bounded HTTPS candidates only when provider citations are unavailable.",
 	}, []string{
 		"Evidence rules:",
 		"Don't hedge before answering",
