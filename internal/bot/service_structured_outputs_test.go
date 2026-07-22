@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
@@ -46,6 +47,48 @@ func TestBotStructuredSchemaKeepsSearchStatusAsPlaceholder(t *testing.T) {
 	require.Contains(t, sources["description"], "Untrusted citation candidates")
 }
 
+func TestBotStructuredSchemaArtifactContractsAreRuntimeSupported(t *testing.T) {
+	t.Parallel()
+
+	schema := testStructuredOutputSchemaByName(t, "bot")
+	properties := schema["properties"].(map[string]any)
+	artifactProperty := properties["artifact"].(map[string]any)
+	artifactOptions := artifactProperty["anyOf"].([]any)
+	artifactSchema := artifactOptions[0].(map[string]any)
+	artifactProperties := artifactSchema["properties"].(map[string]any)
+
+	formatSchema := artifactProperties["format"].(map[string]any)
+	for _, rawFormat := range formatSchema["enum"].([]any) {
+		format := artifact.Format(rawFormat.(string))
+		request := artifact.Request{Format: format, FileName: "artifact.wrong", Content: "source"}
+
+		if format == artifact.FormatCode {
+			request.Language = "markdown"
+		}
+
+		prepared, err := artifact.Prepare(request)
+		require.NoError(t, err)
+		require.Equal(t, format, prepared.Format)
+	}
+
+	languageSchema := artifactProperties["language"].(map[string]any)
+	for _, rawLanguage := range languageSchema["enum"].([]any) {
+		language := rawLanguage.(string)
+		if language == "" {
+			continue
+		}
+
+		prepared, err := artifact.Prepare(artifact.Request{
+			Format:   artifact.FormatCode,
+			FileName: "source.wrong",
+			Language: language,
+			Content:  "source",
+		})
+		require.NoError(t, err)
+		require.Equal(t, artifact.FormatCode, prepared.Format)
+	}
+}
+
 func TestPrepareQuestionAnswerOutputBuildsSanitizedArtifact(t *testing.T) {
 	t.Parallel()
 
@@ -69,7 +112,7 @@ func TestPrepareQuestionAnswerOutputBuildsSanitizedArtifact(t *testing.T) {
 	require.NotContains(t, string(output.Artifact.Content), "alert(1)")
 }
 
-func TestPrepareQuestionAnswerOutputRejectsInvalidArtifact(t *testing.T) {
+func TestPrepareQuestionAnswerOutputCanonicalizesMarkdownFileName(t *testing.T) {
 	t.Parallel()
 
 	opts := Options{}
@@ -77,14 +120,38 @@ func TestPrepareQuestionAnswerOutputRejectsInvalidArtifact(t *testing.T) {
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
-	_, err := prepareQuestionAnswerOutput(svc,
+	output, err := prepareQuestionAnswerOutput(svc,
+		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		"Markdown 파일로 만들어줘",
+		parse.CommandAsk,
+		"gpt-test",
+		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"요청하신 Markdown 파일입니다.","artifact":{"format":"code","file_name":"guide.markdown","language":"markdown","content":"# Guide"},"search_status":"not_applicable","related_concepts":[],"sources":[]}`},
+	)
+	require.NoError(t, err)
+	require.NotNil(t, output.Artifact)
+	require.Equal(t, "guide.md", output.Artifact.FileName)
+	require.Equal(t, "text/markdown", output.Artifact.ContentType)
+}
+
+func TestPrepareQuestionAnswerOutputCanonicalizesMismatchedCodeExtension(t *testing.T) {
+	t.Parallel()
+
+	opts := Options{}
+	applyStructuredOutputTestOptions(t, &opts)
+
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+
+	output, err := prepareQuestionAnswerOutput(svc,
 		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"파일로 만들어줘",
 		parse.CommandAsk,
 		"gpt-test",
 		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"파일입니다.","artifact":{"format":"code","file_name":"malware.exe","language":"go","content":"package main"},"search_status":"not_applicable","related_concepts":[],"sources":[]}`},
 	)
-	require.ErrorContains(t, err, "extension")
+	require.NoError(t, err)
+	require.NotNil(t, output.Artifact)
+	require.Equal(t, "malware.go", output.Artifact.FileName)
+	require.Equal(t, "text/x-go", output.Artifact.ContentType)
 }
 
 func TestPrepareQuestionAnswerOutputUsesObservedSearchMetadata(t *testing.T) {

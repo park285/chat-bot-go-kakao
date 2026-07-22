@@ -70,7 +70,123 @@ func TestPrepareCodeUsesAllowlistedLanguageContract(t *testing.T) {
 	assert.Equal(t, FormatCode, prepared.Format)
 }
 
-func TestPrepareRejectsUnsafeOrMismatchedRequests(t *testing.T) {
+func TestPrepareCanonicalizesGeneratedArtifactMetadata(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name            string
+		request         Request
+		wantFormat      Format
+		wantFileName    string
+		wantContentType string
+	}{
+		{
+			name:            "markdown extension alias",
+			request:         Request{Format: FormatCode, FileName: "guide.markdown", Language: "markdown", Content: "# Guide"},
+			wantFormat:      FormatCode,
+			wantFileName:    "guide.md",
+			wantContentType: "text/markdown",
+		},
+		{
+			name:            "code extension from language",
+			request:         Request{Format: FormatCode, FileName: "main.py", Language: "go", Content: "package main"},
+			wantFormat:      FormatCode,
+			wantFileName:    "main.go",
+			wantContentType: "text/x-go",
+		},
+		{
+			name:            "non-code language ignored",
+			request:         Request{Format: FormatHTML, FileName: "report.svg", Language: "javascript", Content: "<p>report</p>"},
+			wantFormat:      FormatHTML,
+			wantFileName:    "report.html",
+			wantContentType: "text/html",
+		},
+		{
+			name:            "unsafe file name discarded",
+			request:         Request{Format: FormatTXT, FileName: "../secret.exe", Content: "report"},
+			wantFormat:      FormatTXT,
+			wantFileName:    "artifact.txt",
+			wantContentType: contentTypeText,
+		},
+		{
+			name:            "code language inferred from extension",
+			request:         Request{Format: FormatCode, FileName: "script.py", Content: "print('ok')"},
+			wantFormat:      FormatCode,
+			wantFileName:    "script.py",
+			wantContentType: "text/x-python",
+		},
+		{
+			name:            "unknown code contract downgraded to text",
+			request:         Request{Format: FormatCode, FileName: "program.bf", Language: "brainfuck", Content: "+[-->-[>>+>-----<<]<--<---]>-.>>>+."},
+			wantFormat:      FormatTXT,
+			wantFileName:    "program.txt",
+			wantContentType: contentTypeText,
+		},
+		{
+			name:            "missing code metadata downgraded to safe default",
+			request:         Request{Format: FormatCode, Content: "plain source"},
+			wantFormat:      FormatTXT,
+			wantFileName:    "artifact.txt",
+			wantContentType: contentTypeText,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			prepared, err := Prepare(testCase.request)
+			require.NoError(t, err)
+			assert.Equal(t, testCase.wantFormat, prepared.Format)
+			assert.Equal(t, testCase.wantFileName, prepared.FileName)
+			assert.Equal(t, testCase.wantContentType, prepared.ContentType)
+		})
+	}
+}
+
+func TestPrepareCanonicalizesEverySupportedCodeExtension(t *testing.T) {
+	t.Parallel()
+
+	for language, contract := range codeContracts {
+		t.Run(language, func(t *testing.T) {
+			t.Parallel()
+
+			prepared, err := Prepare(Request{
+				Format:   FormatCode,
+				FileName: "source.wrong",
+				Language: language,
+				Content:  "source",
+			})
+			require.NoError(t, err)
+			assert.Equal(t, "source"+contract.extension, prepared.FileName)
+			assert.Equal(t, contract.contentType, prepared.ContentType)
+		})
+	}
+}
+
+func TestPrepareDiscardsUnsafeGeneratedFileNames(t *testing.T) {
+	t.Parallel()
+
+	fileNames := []string{
+		"",
+		".",
+		"..",
+		"../secret.txt",
+		`folder\secret.txt`,
+		`quote".txt`,
+		"semi;.txt",
+		"line\nbreak.txt",
+		strings.Repeat("a", maxFileNameBytes+1) + ".txt",
+	}
+
+	for _, fileName := range fileNames {
+		prepared, err := Prepare(Request{Format: FormatTXT, FileName: fileName, Content: "safe"})
+		require.NoError(t, err)
+		assert.Equal(t, "artifact.txt", prepared.FileName)
+	}
+}
+
+func TestPrepareRejectsUnsafeContentOrUnsupportedFormat(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -78,11 +194,7 @@ func TestPrepareRejectsUnsafeOrMismatchedRequests(t *testing.T) {
 		request Request
 		wantErr string
 	}{
-		{name: "path filename", request: Request{Format: FormatTXT, FileName: "../secret.txt", Content: "x"}, wantErr: "file name"},
 		{name: "unknown format", request: Request{Format: "pdf", FileName: "report.pdf", Content: "x"}, wantErr: "format"},
-		{name: "unknown language", request: Request{Format: FormatCode, FileName: "x.foo", Language: "unknown", Content: "x"}, wantErr: "language"},
-		{name: "mismatched extension", request: Request{Format: FormatCode, FileName: "x.py", Language: "go", Content: "x"}, wantErr: "extension"},
-		{name: "active html filename", request: Request{Format: FormatHTML, FileName: "x.svg", Content: "<p>x</p>"}, wantErr: "extension"},
 		{name: "invalid csv", request: Request{Format: FormatCSV, FileName: "x.csv", Content: `"unterminated`}, wantErr: "CSV"},
 		{name: "binary text", request: Request{Format: FormatTXT, FileName: "x.txt", Content: "a\x00b"}, wantErr: "NUL"},
 		{name: "oversized", request: Request{Format: FormatTXT, FileName: "x.txt", Content: strings.Repeat("x", MaxSourceBytes+1)}, wantErr: "too large"},
@@ -101,7 +213,7 @@ func TestPrepareRejectsUnsafeOrMismatchedRequests(t *testing.T) {
 func TestPreparedCloneDoesNotAliasContent(t *testing.T) {
 	t.Parallel()
 
-	original := &Prepared{Format: FormatTXT, FileName: "x.txt", ContentType: "text/plain", Content: []byte("original")}
+	original := &Prepared{Format: FormatTXT, FileName: "x.txt", ContentType: contentTypeText, Content: []byte("original")}
 	clone := original.Clone()
 	require.NotNil(t, clone)
 
@@ -117,8 +229,14 @@ func TestRestoreValidatesPersistedArtifactContract(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "main.go", restored.FileName)
 
-	_, err = Restore(FormatCode, "main.go", "text/plain", []byte("package main\n"))
+	_, err = Restore(FormatCode, "main.go", contentTypeText, []byte("package main\n"))
 	require.ErrorContains(t, err, "content type")
+
+	_, err = Restore(FormatTXT, "../secret.txt", contentTypeText, []byte("secret"))
+	require.ErrorContains(t, err, "file name")
+
+	_, err = Restore(FormatTXT, "report.svg", contentTypeText, []byte("report"))
+	require.ErrorContains(t, err, "extension")
 }
 
 var benchmarkArtifact *Prepared

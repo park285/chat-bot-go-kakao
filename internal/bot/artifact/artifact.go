@@ -23,6 +23,7 @@ const (
 	maxFileNameBytes = 180
 	maxCSVRows       = 5000
 	maxCSVColumns    = 100
+	contentTypeText  = "text/plain"
 )
 
 type Request struct {
@@ -52,7 +53,7 @@ func (p *Prepared) Clone() *Prepared {
 }
 
 func Restore(format Format, fileName, contentType string, content []byte) (*Prepared, error) {
-	request := requestForStoredContract(Request{Format: format, FileName: strings.TrimSpace(fileName)})
+	request := inferCodeLanguage(Request{Format: format, FileName: strings.TrimSpace(fileName)})
 
 	extension, expectedContentType, err := resolveContract(request)
 	if err != nil {
@@ -83,7 +84,7 @@ func Restore(format Format, fileName, contentType string, content []byte) (*Prep
 	}, nil
 }
 
-func requestForStoredContract(request Request) Request {
+func inferCodeLanguage(request Request) Request {
 	if request.Format != FormatCode {
 		return request
 	}
@@ -126,6 +127,7 @@ var codeContracts = map[string]codeContract{
 func Prepare(request Request) (*Prepared, error) {
 	request.FileName = strings.TrimSpace(request.FileName)
 	request.Language = strings.ToLower(strings.TrimSpace(request.Language))
+	request = normalizeGeneratedContract(request)
 
 	if err := validateSource(request.Content); err != nil {
 		return nil, fmt.Errorf("validate artifact source: %w", err)
@@ -135,6 +137,8 @@ func Prepare(request Request) (*Prepared, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve artifact contract: %w", err)
 	}
+
+	request.FileName = normalizeGeneratedFileName(request.FileName, extension)
 
 	if validationErr := validateFileName(request.FileName, extension); validationErr != nil {
 		return nil, fmt.Errorf("validate artifact file name: %w", validationErr)
@@ -151,6 +155,52 @@ func Prepare(request Request) (*Prepared, error) {
 		ContentType: contentType,
 		Content:     content,
 	}, nil
+}
+
+func normalizeGeneratedContract(request Request) Request {
+	switch request.Format {
+	case FormatHTML, FormatTXT, FormatCSV:
+		request.Language = ""
+	case FormatCode:
+		if _, ok := codeContracts[request.Language]; ok {
+			return request
+		}
+
+		inferred := inferCodeLanguage(request)
+		if _, ok := codeContracts[inferred.Language]; ok {
+			return inferred
+		}
+
+		request.Format = FormatTXT
+		request.Language = ""
+	}
+
+	return request
+}
+
+func normalizeGeneratedFileName(fileName, expectedExtension string) string {
+	fallback := "artifact" + expectedExtension
+
+	if validateFileNameShape(fileName) != nil {
+		return fallback
+	}
+
+	extension := filepath.Ext(fileName)
+	if strings.EqualFold(extension, expectedExtension) {
+		return fileName
+	}
+
+	baseName := strings.TrimSpace(strings.TrimSuffix(fileName, extension))
+	if baseName == "" {
+		return fallback
+	}
+
+	normalized := baseName + expectedExtension
+	if validateFileName(normalized, expectedExtension) != nil {
+		return fallback
+	}
+
+	return normalized
 }
 
 func validateSource(content string) error {
@@ -186,7 +236,7 @@ func resolveContract(request Request) (string, string, error) {
 			return "", "", errors.New("TXT artifact language must be empty")
 		}
 
-		return ".txt", "text/plain", nil
+		return ".txt", contentTypeText, nil
 	case FormatCSV:
 		if request.Language != "" {
 			return "", "", errors.New("CSV artifact language must be empty")
@@ -206,6 +256,18 @@ func resolveContract(request Request) (string, string, error) {
 }
 
 func validateFileName(fileName, expectedExtension string) error {
+	if err := validateFileNameShape(fileName); err != nil {
+		return fmt.Errorf("validate file name shape: %w", err)
+	}
+
+	if !strings.EqualFold(filepath.Ext(fileName), expectedExtension) {
+		return fmt.Errorf("file name extension must be %q", expectedExtension)
+	}
+
+	return nil
+}
+
+func validateFileNameShape(fileName string) error {
 	if fileName == "" || fileName == "." || fileName == ".." {
 		return errors.New("file name is required")
 	}
@@ -222,10 +284,6 @@ func validateFileName(fileName, expectedExtension string) error {
 		if unicode.IsControl(char) {
 			return errors.New("file name contains a control character")
 		}
-	}
-
-	if !strings.EqualFold(filepath.Ext(fileName), expectedExtension) {
-		return fmt.Errorf("file name extension must be %q", expectedExtension)
 	}
 
 	return nil
