@@ -61,7 +61,6 @@ func newAdapterMessageContextFixture(prefix string, temperature float64) *messag
 			At:       []int{1, 3},
 			Len:      2,
 		}},
-		MemoryEnabled: true,
 	}
 }
 

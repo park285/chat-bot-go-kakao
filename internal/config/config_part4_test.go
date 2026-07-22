@@ -1,18 +1,11 @@
 package config
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 )
-
-func applyInvalidMemoryValidationFields(cfg *Config) {
-	cfg.MemoryIndexWorkers = 0
-	cfg.MemoryIndexQueueSize = -1
-	cfg.MemoryIndexRateBurst = 0
-}
 
 func writeStructuredOutputSchemaFixtureDir(t *testing.T, files map[string]string) string {
 	t.Helper()
@@ -41,110 +34,6 @@ func writeStructuredOutputFixtureFile(t *testing.T, name, content string) string
 	}
 
 	return path
-}
-
-func invalidateCaptureProducerSettings(cfg *Config) {
-	cfg.IndexingTimeout = 0
-	cfg.MemoryIndexWorkers = 0
-	cfg.MemoryIndexQueueSize = -1
-	cfg.MemoryIndexRateLimit = -1
-	cfg.MemoryIndexRateBurst = 0
-}
-
-func applyBotRuntimeEnvConfigForBoundaryTest(cfg *Config) {
-	_ = applyBotRuntimeEnvConfig(context.Background(), cfg)
-}
-
-func applyMemoryRuntimeEnvConfigForBoundaryTest(cfg *Config) {
-	_ = applyMemoryRuntimeEnvConfig(cfg)
-}
-
-func newBotRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
-	return newRuntimeBoundaryTestCase(
-		"bot keeps memory runtime fields untouched",
-		&Config{GeminiConfig: GeminiConfig{GeminiAPIKey: "keep-gemini", GCPProject: "keep-project", GCPLocation: "keep-location"}, MemoryStoreConfig: MemoryStoreConfig{DatabaseURL: "keep-db"}},
-		applyBotRuntimeEnvConfigForBoundaryTest,
-		map[string]string{
-			"CLIPROXY_API_KEY": testCLIProxyAPIKey,
-			"MESSAGES_PATH":    "messages.bot.yml",
-		},
-		runtimeFieldExpectations("bot-mutated"),
-		runtimeFieldExpectations("bot-untouched"),
-	)
-}
-
-func newMemoryRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
-	return newRuntimeBoundaryTestCase(
-		"memory keeps bot runtime fields untouched",
-		&Config{CLIProxyConfig: CLIProxyConfig{CLIProxyAPIKey: "keep-proxy"}, AssetPathsConfig: AssetPathsConfig{MessagesPath: "keep-messages"}},
-		applyMemoryRuntimeEnvConfigForBoundaryTest,
-		map[string]string{
-			"GEMINI_APIKEY":         testGeminiAPIKey,
-			"GCP_PROJECT":           "test-project",
-			"GCP_LOCATION":          testLocationUSCentral1,
-			"DATABASE_URL":          testPostgresURL,
-			"MEMORY_INDEX_LOCATION": testLocationGlobal,
-			"MEMORY_INDEX_MODEL":    testModelGeminiFlashLite,
-		},
-		runtimeFieldExpectations("memory-mutated"),
-		runtimeFieldExpectations("memory-untouched"),
-	)
-}
-
-func runtimeFieldExpectations(kind string) []stringFieldExpectation {
-	switch kind {
-	case "bot-mutated":
-		return newStringFieldExpectations(
-			stringFieldSpec{label: "CLIProxyAPIKey", want: testCLIProxyAPIKey},
-			stringFieldSpec{label: "MessagesPath", want: "messages.bot.yml"},
-		)
-	case "bot-untouched":
-		return newStringFieldExpectations(
-			stringFieldSpec{label: "DatabaseURL", want: "keep-db"},
-			stringFieldSpec{label: "GeminiAPIKey", want: "keep-gemini"},
-			stringFieldSpec{label: "GCPProject", want: "keep-project"},
-			stringFieldSpec{label: "GCPLocation", want: "keep-location"},
-		)
-	case "memory-mutated":
-		return newStringFieldExpectations(
-			stringFieldSpec{label: "GeminiAPIKey", want: testGeminiAPIKey},
-			stringFieldSpec{label: "GCPProject", want: "test-project"},
-			stringFieldSpec{label: "GCPLocation", want: testLocationUSCentral1},
-			stringFieldSpec{label: "GCPIndexLocation", want: testLocationGlobal},
-			stringFieldSpec{label: "DatabaseURL", want: testPostgresURL},
-			stringFieldSpec{label: "GeminiIndexModel", want: testModelGeminiFlashLite},
-		)
-	case "memory-untouched":
-		return newStringFieldExpectations(
-			stringFieldSpec{label: "CLIProxyAPIKey", want: "keep-proxy"},
-			stringFieldSpec{label: "MessagesPath", want: "keep-messages"},
-		)
-	default:
-		panic("unknown runtime field expectation kind: " + kind)
-	}
-}
-
-func assertRuntimeEnvLeavesUntouched(
-	t *testing.T,
-	cfg *Config,
-	apply func(*Config),
-	env map[string]string,
-	mutated []stringFieldExpectation,
-	untouched []stringFieldExpectation,
-) {
-	t.Helper()
-
-	runApplyRuntimeEnvConfigTest(
-		t,
-		cfg,
-		apply,
-		envSetter(env),
-		func(t *testing.T, cfg *Config) {
-			t.Helper()
-			assertStringFields(t, cfg, mutated)
-		},
-		untouched,
-	)
 }
 
 func applyValidRuntimeConfig(cfg *Config) {

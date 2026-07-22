@@ -62,14 +62,6 @@ func (c Controller) executeAdminCommand(ctx context.Context, principal admin.Pri
 		parse.AdminActionAudit:        func() (string, error) { return c.handleAdminAudit(ctx, principal, command) },
 		parse.AdminActionSession:      func() (string, error) { return c.handleAdminSession(ctx, principal, command) },
 		parse.AdminActionSessionReset: func() (string, error) { return c.handleAdminSessionReset(ctx, principal, command) },
-		parse.AdminActionMemory:       func() (string, error) { return c.handleAdminMemoryList(ctx, principal, command) },
-		parse.AdminActionMemoryDelete: func() (string, error) {
-			return c.runOperatorIDAction(ctx, principal, command,
-				func(id string) error { return c.chat.memory.DeleteMemory(ctx, principal.UserID, id) },
-				"메모리 삭제 실패",
-				"메모리 삭제 완료: id=%s",
-			)
-		},
 	}
 
 	handler, ok := handlers[command.Action]
@@ -190,61 +182,6 @@ func (c Controller) handleAdminSessionReset(ctx context.Context, principal admin
 	}
 
 	return fmt.Sprintf("세션 리셋 완료: room=%s thread=%s user=%s", roomID, threadID, userID), nil
-}
-
-func (c Controller) handleAdminMemoryList(ctx context.Context, principal admin.Principal, command *parse.AdminCommand) (string, error) {
-	if c.chat == nil || c.chat.memory == nil {
-		return c.adminErrorMessage("unavailable"), nil
-	}
-
-	roomID := strings.TrimSpace(command.Options[optionKeyRoomID])
-
-	userID := strings.TrimSpace(command.Options["userId"])
-	if roomID == "" && userID == "" {
-		return "", fmt.Errorf("%s\n%s", "roomId or userId is required", c.adminInvalidMessage())
-	}
-
-	limit, err := parsePositiveInt(command.Options, "limit", 10, 50)
-	if err != nil {
-		return "", fmt.Errorf("%s\n%s", err.Error(), c.adminInvalidMessage())
-	}
-
-	result, err := c.chat.memory.ListMemories(ctx, principal.UserID, roomID, userID, limit)
-	if err != nil {
-		return "", fmt.Errorf("메모리 조회 실패: %w", err)
-	}
-
-	lines := []string{
-		fmt.Sprintf("관리자 메모리: scope=%s count=%d", result.ScopeKey, len(result.Items)),
-	}
-	for i := range result.Items {
-		item := result.Items[i]
-
-		lines = append(lines, fmt.Sprintf("%d. id=%s importance=%.2f title=%s summary=%s body=%s", i+1, item.ID, item.Importance, item.Title, item.Summary, item.BodyPreview))
-	}
-
-	return strings.Join(lines, "\n"), nil
-}
-
-func (c Controller) runOperatorIDAction(_ context.Context, principal admin.Principal, command *parse.AdminCommand, action func(id string) error, failureMessage, successFormat string) (string, error) {
-	if !principal.Role.Allows(admin.RoleOperator) {
-		return "", fmt.Errorf("%s", c.adminErrorMessage("forbidden"))
-	}
-
-	if c.chat == nil || c.chat.memory == nil {
-		return c.adminErrorMessage("unavailable"), nil
-	}
-
-	id := lookupOption(command.Options, command.Positionals, "id", 0)
-	if id == "" {
-		return "", fmt.Errorf("%s\n%s", "id is required", c.adminInvalidMessage())
-	}
-
-	if err := action(id); err != nil {
-		return "", fmt.Errorf("%s: %w", failureMessage, err)
-	}
-
-	return fmt.Sprintf(successFormat, id), nil
 }
 
 func (c Controller) adminUsageMessage() string {

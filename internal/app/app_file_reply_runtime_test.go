@@ -46,7 +46,7 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 
 	defer server.Close()
 
-	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+	cfg := newBotHTTPTransportConfig(repoFilePaths{})
 
 	cfg.IrisBaseURL = server.URL
 	cfg.IrisBotToken = "bot-token"

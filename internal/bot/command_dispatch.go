@@ -13,7 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/law"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memorycmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
@@ -39,7 +38,6 @@ type commandControllers struct {
 	draw      draw.Controller
 	image     image.Controller
 	law       law.Controller
-	memory    memorycmd.Controller
 	profile   profile.Controller
 	session   sessioncmd.Controller
 	sim       sim.Controller
@@ -54,7 +52,6 @@ func newCommandRouter(service *Service) *commandRouter {
 			draw:      newDrawPackageController(service),
 			image:     newImagePackageController(service),
 			law:       newLawPackageController(service),
-			memory:    memorycmd.Controller{Deps: memoryCmdDepsVal(service)},
 			profile:   profile.Controller{Deps: profileDepsVal(service)},
 			session:   sessioncmd.Controller{Deps: sessionCmdDeps(service)},
 			sim:       sim.Controller{Deps: simDepsVal(service)},
@@ -154,15 +151,6 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 	},
 	parse.CommandReset: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		r.controllers.session.HandleResetCommand(ctx, meta, parsed)
-	},
-	parse.CommandResetMemory: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		r.controllers.session.HandleResetMemoryCommand(ctx, meta, parsed)
-	},
-	parse.CommandMemoryOff: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		r.controllers.memory.HandleMemoryOffCommand(ctx, meta, parsed)
-	},
-	parse.CommandMemoryOn: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		r.controllers.memory.HandleMemoryOnCommand(ctx, meta, parsed)
 	},
 	parse.CommandHangang: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		r.service.handleHangangCommand(ctx, meta, parsed)

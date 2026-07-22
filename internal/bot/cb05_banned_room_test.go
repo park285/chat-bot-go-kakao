@@ -2,7 +2,6 @@ package bot
 
 import (
 	"testing"
-	"time"
 
 	webhook "github.com/park285/iris-client-go/webhook"
 )
@@ -15,7 +14,7 @@ func TestCB05BannedRoomIDsRejected_c1d90ea4(t *testing.T) {
 	generator := &stubGenerator{reply: "ok"}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, BannedRoomIDs: []string{testBannedRoom}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{}, BannedRoomIDs: []string{testBannedRoom}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskCommand, Room: testBannedRoom, JSON: &webhook.MessageJSON{UserID: "user-allowed"}})
 
@@ -27,7 +26,7 @@ func TestCB05BannedRoomIDsRejected_c1d90ea4(t *testing.T) {
 func TestCB05NonBannedRoomAccepted_c1d90ea4(t *testing.T) {
 	t.Parallel()
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "ok"}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, BannedRoomIDs: []string{testBannedRoom}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: "ok"}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{AsyncOptions: AsyncOptions{}, BannedRoomIDs: []string{testBannedRoom}})
 
 	meta := &messageContext{RoomID: "room-allowed", UserID: "user-allowed"}
 	if svc.rejectIfBanned(meta) {

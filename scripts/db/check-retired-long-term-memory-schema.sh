@@ -85,7 +85,7 @@ if [[ -n "$remaining" ]]; then
   while IFS= read -r item; do
     printf '  - %s\n' "$item" >&2
   done <<<"$remaining"
-  echo "[long-term-memory-schema-check] apply scripts/migrations/0028_drop_long_term_memory.sql through cmd/db-migrate, then rerun this check" >&2
+  echo "[long-term-memory-schema-check] apply scripts/migrations/0029_drop_long_term_memory.sql through cmd/db-migrate, then rerun this check" >&2
   exit 1
 fi
 

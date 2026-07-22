@@ -21,11 +21,6 @@ benchmarks:
   BenchmarkIncomingMessageFromIris: { package: ./internal/bot, class: critical, gate: pr, harness_files: [internal/bot/iris_handler_bench_test.go] }
   BenchmarkParseCommandPlainChat: { package: ./internal/bot/parse, class: critical, gate: pr, harness_files: [internal/bot/parse/parse_bench_test.go] }
   BenchmarkParseCommandQuestion: { package: ./internal/bot/parse, class: hotpath, gate: pr, harness_files: [internal/bot/parse/parse_bench_test.go] }
-  BenchmarkNormalizeMemoryRecord: { package: ./internal/agentmemory, class: hotpath, gate: pr, harness_files: [internal/agentmemory/store_bench_test.go] }
-  BenchmarkRankCandidatesShortQuery: { package: ./internal/agentmemory, class: hotpath, gate: pr, harness_files: [internal/agentmemory/store_bench_test.go] }
-  BenchmarkRankCandidatesLongQuery: { package: ./internal/agentmemory, class: hotpath, gate: nightly, harness_files: [internal/agentmemory/store_bench_test.go] }
-  BenchmarkUpsertArgsBuild: { package: ./internal/agentmemory, class: build_path, gate: pr, harness_files: [internal/agentmemory/store_bench_test.go] }
-  BenchmarkUpsertBatchArgsBuild: { package: ./internal/agentmemory, class: build_path, gate: pr, harness_files: [internal/agentmemory/store_bench_test.go] }
   BenchmarkLLMResponseParse: { package: ./internal/bot/response, class: hotpath, gate: pr, harness_files: [internal/bot/response/parser_bench_test.go] }
   BenchmarkMarkdownPlaceholderRestore: { package: ./internal/plaintext, class: hotpath, gate: nightly, harness_files: [internal/plaintext/markdown_protect_bench_test.go] }
 settings:

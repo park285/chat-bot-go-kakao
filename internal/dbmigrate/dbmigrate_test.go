@@ -123,6 +123,7 @@ func TestVerifyRequiredSchemaFailsBeforeApply(t *testing.T) {
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing schema failure")
 	}
+
 	if !strings.Contains(err.Error(), "run cmd/db-migrate before service start") {
 		t.Fatalf("VerifyRequiredSchema() error = %v, want db-migrate guidance", err)
 	}
@@ -135,6 +136,7 @@ func TestVerifyRequiredSchemaPassesAfterApply(t *testing.T) {
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
+
 	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err != nil {
 		t.Fatalf("VerifyRequiredSchema() error = %v", err)
 	}
@@ -145,7 +147,9 @@ func TestRequiredSchemaVerifiersCoverDurableRuntimeAndMemoryRetirement(t *testin
 	if err != nil {
 		t.Fatalf("read runtime verifier SQL: %v", err)
 	}
+
 	runtimeQuery := string(runtimeRaw)
+
 	for _, fragment := range []string{
 		"chatbotgo_observed_rooms",
 		"chat_summary_cursors",
@@ -173,7 +177,7 @@ func TestRequiredSchemaVerifiersCoverDurableRuntimeAndMemoryRetirement(t *testin
 		"memory_capture_runs",
 		"memory_enabled",
 		"capture_thread_id",
-		"post-memory exact payload contract",
+		"exact payload contract",
 		"chat_model",
 		"chat_temperature",
 	} {

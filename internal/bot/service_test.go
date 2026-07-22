@@ -3,11 +3,9 @@ package bot
 import (
 	"context"
 	"strings"
-	"sync"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -82,23 +80,7 @@ func (s *stubSessionStore) Reset(_ context.Context, roomID, threadID, userID str
 	return s.resetErr
 }
 
-type stubMemoryContextClient struct {
-	context          memcapture.Context
-	err              error
-	loadCalls        int
-	loadRoom         string
-	loadThread       string
-	loadUser         string
-	loadQuery        string
-	resetErr         error
-	resetCalls       int
-	resetRoom        string
-	resetUser        string
-	memoryEnabled    bool
-	memoryEnabledErr error
-	setCalls         int
-	setEnabled       bool
-	setErr           error
+type stubUserPreferences struct {
 	threadReplies    bool
 	threadRepliesSet bool
 	threadRepliesErr error
@@ -108,105 +90,6 @@ type stubMemoryContextClient struct {
 	setThreadCalls   int
 	setThreadReplies bool
 	setThreadErr     error
-	chatSettings     UserChatSettings
-	chatSettingsErr  error
-	chatSetCalls     int
-	chatSetPatch     UserChatSettingsPatch
-}
-
-func (s *stubMemoryContextClient) LoadContext(_ context.Context, roomID, threadID, userID, query string) (memcapture.Context, error) {
-	s.loadCalls++
-
-	s.loadRoom = roomID
-	s.loadThread = threadID
-	s.loadUser = userID
-	s.loadQuery = query
-
-	return s.context, s.err
-}
-
-func (s *stubMemoryContextClient) ResetMemory(_ context.Context, roomID, userID string) error {
-	s.resetCalls++
-
-	s.resetRoom = roomID
-	s.resetUser = userID
-
-	return s.resetErr
-}
-
-func (s *stubMemoryContextClient) IsMemoryEnabled(_ context.Context, _ string) (bool, error) {
-	return s.memoryEnabled, s.memoryEnabledErr
-}
-
-func (s *stubMemoryContextClient) SetMemoryEnabled(_ context.Context, _ string, enabled bool) error {
-	s.setCalls++
-
-	s.setEnabled = enabled
-
-	return s.setErr
-}
-
-func (s *stubMemoryContextClient) GetChatSettings(context.Context, string) (UserChatSettings, error) {
-	return s.chatSettings, s.chatSettingsErr
-}
-
-func (s *stubMemoryContextClient) SetChatSettings(_ context.Context, _ string, patch UserChatSettingsPatch) (UserChatSettings, error) {
-	s.chatSetCalls++
-
-	s.chatSetPatch = patch
-
-	if s.chatSettingsErr != nil {
-		return UserChatSettings{}, s.chatSettingsErr
-	}
-
-	if patch.ClearModel {
-		s.chatSettings.Model = ""
-	}
-
-	if patch.Model != nil {
-		s.chatSettings.Model = *patch.Model
-	}
-
-	if patch.ClearTemperature {
-		s.chatSettings.Temperature = nil
-	}
-
-	if patch.Temperature != nil {
-		temp := *patch.Temperature
-
-		s.chatSettings.Temperature = &temp
-	}
-
-	return s.chatSettings, nil
-}
-
-type stubPublisher struct {
-	mu       sync.Mutex
-	requests []memcapture.CaptureRequest
-	err      error
-}
-
-func (s *stubPublisher) Publish(_ context.Context, input *memcapture.CaptureRequest) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.requests = append(s.requests, *input)
-
-	return s.err
-}
-
-func (s *stubPublisher) requestCount() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return len(s.requests)
-}
-
-func (s *stubPublisher) snapshotRequests() []memcapture.CaptureRequest {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return append([]memcapture.CaptureRequest(nil), s.requests...)
 }
 
 type stubGenerator struct {
@@ -281,7 +164,6 @@ bot:
     quota_remaining: "quota_remaining"
   reset:
     done: "reset_done"
-    memory_done: "reset_memory_done"
   sim:
     help:
       idle: "sim_help_idle"
@@ -306,12 +188,6 @@ bot:
     errors:
       compacting: "sim_compacting_error"
       state_update_failed: "sim_state_update_failed"
-  memory:
-    disabled: "memory_disabled"
-    enabled: "memory_enabled"
-    already_disabled: "memory_already_disabled"
-    already_enabled: "memory_already_enabled"
-    toggle_failed: "memory_toggle_failed"
   session:
     errors:
       delete_retry_required: "delete_retry_required"
@@ -325,7 +201,6 @@ bot:
     safety_blocked: "safety_blocked"
     template_failed: "template_failed"
     session_reset_failed: "session_reset_failed"
-    memory_reset_failed: "memory_reset_failed"
     answer_blocked: "answer_blocked"
     already_processing: "already_processing"
 `

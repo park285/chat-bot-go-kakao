@@ -174,17 +174,10 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			CLIProxyMaxIdleConns:          10,
 			CLIProxyMaxIdleConnsPerHost:   10,
 			CLIProxyBreakerEnabled:        false,
-		}, GeminiConfig: config.GeminiConfig{
-			GeminiAPIKey:     "dummy",
-			GeminiIndexModel: "gemini-3.1-flash-lite-preview",
-			GeminiTimeout:    5 * time.Second,
-		}, MemoryStoreConfig: config.MemoryStoreConfig{
+		}, DatabaseConfig: config.DatabaseConfig{
 			DatabaseURL:          databaseURL,
 			DatabaseMaxOpenConns: 4,
 			DatabaseMaxIdleConns: 2,
-			MemoryTopK:           5,
-			MemoryContextLimit:   3,
-			IndexingTimeout:      5 * time.Second,
 		}, WebhookConfig: config.WebhookConfig{
 			WebhookWorkerCount:    1,
 			WebhookQueueSize:      8,

@@ -70,7 +70,7 @@ func TestHandleAskKeepsSessionLockUntilAskLockIsAcquired(t *testing.T) {
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: "old session answer"}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{
 		UserLocker:               locker,
 		SessionManagementOptions: SessionManagementOptions{Catalog: catalog, MetadataRepo: metadata},
 	})
@@ -114,7 +114,7 @@ func TestHandleAskKeepsSessionLockUntilAskLockIsAcquired(t *testing.T) {
 //nolint:wsl_v5 // failure injection과 lock 재획득을 순서대로 검증한다.
 func TestResolveSessionAndAcquireAskReleasesSessionLockOnResolveFailure(t *testing.T) {
 	locker := userlock.NewInMemoryLocker()
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
 		UserLocker: locker,
 		SessionManagementOptions: SessionManagementOptions{
 			Catalog: &stubCatalogForResolve{activeErr: errors.New("catalog unavailable"), createErr: errors.New("create unavailable")}, MetadataRepo: &stubMetadataRepoForResolve{},
@@ -140,7 +140,7 @@ func TestResolveSessionAndAcquireAskReleasesSessionLockOnAskLockFailure(t *testi
 	locker := userlock.NewInMemoryLocker()
 	catalog := &stubCatalogForResolve{activeSessionID: sessionID}
 	metadata := &stubMetadataRepoForResolve{metas: []session.SessionMetadata{{SessionID: sessionID, ThreadID: "thread-ask-locked"}}}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
 		UserLocker: locker, SessionManagementOptions: SessionManagementOptions{Catalog: catalog, MetadataRepo: metadata},
 	})
 
@@ -170,7 +170,7 @@ func TestHandleAskQueueFailureReleasesResolvedAskLock(t *testing.T) {
 	locker := userlock.NewInMemoryLocker()
 	catalog := &stubCatalogForResolve{activeSessionID: sessionID}
 	metadata := &stubMetadataRepoForResolve{metas: []session.SessionMetadata{{SessionID: sessionID, ThreadID: "thread-queue"}}}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
 		UserLocker: locker, SessionManagementOptions: SessionManagementOptions{Catalog: catalog, MetadataRepo: metadata},
 	})
 	svc.inlineCommandJobs = false

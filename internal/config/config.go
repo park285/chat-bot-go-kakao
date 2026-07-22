@@ -59,15 +59,6 @@ type CLIProxyConfig struct {
 	CLIProxyIdleConnTimeout       time.Duration
 }
 
-type GeminiConfig struct {
-	GeminiAPIKey     string
-	GCPProject       string
-	GCPLocation      string
-	GCPIndexLocation string
-	GeminiIndexModel string
-	GeminiTimeout    time.Duration
-}
-
 type ImageConfig struct {
 	ImageGenerationEnabled      bool
 	ImageGenerationModel        string
@@ -102,23 +93,13 @@ type AIUsageConfig struct {
 	aiUsageConfigLoaded         bool
 }
 
-type MemoryStoreConfig struct {
+type DatabaseConfig struct {
 	DatabaseURL               string
 	DatabaseMaxOpenConns      int
 	DatabaseQuotaMaxOpenConns int
 	DatabaseMaxIdleConns      int
 	DatabaseConnMaxLifetime   time.Duration
 	DatabaseConnMaxIdleTime   time.Duration
-	MemoryTopK                int
-	MemoryContextLimit        int
-	IndexingTimeout           time.Duration
-	MemoryIndexWorkers        int
-	MemoryIndexQueueSize      int
-	MemoryIndexRateLimit      float64
-	MemoryIndexRateBurst      int
-	MemoryRetention           time.Duration
-	MemoryPruneInterval       time.Duration
-	MemoryPruneBatchSize      int
 }
 
 type WebhookConfig struct {
@@ -158,9 +139,6 @@ type WorkerJobConfig struct {
 	ChatSummaryJobTimeout     time.Duration
 	ChatSummaryMaxQueueAge    time.Duration
 	ChatSummaryCleanupTimeout time.Duration
-	CaptureMaxQueueAge        time.Duration
-	CaptureCleanupTimeout     time.Duration
-	CaptureDBCommitReserve    time.Duration
 	CompactionWorkers         int
 	CompactionQueueSize       int
 	CompactionJobTimeout      time.Duration
@@ -285,11 +263,10 @@ type Config struct {
 	AdminConfig
 	IrisConfig
 	CLIProxyConfig
-	GeminiConfig
 	ImageConfig
 	AIUsageConfig
 
-	MemoryStoreConfig
+	DatabaseConfig
 	WorkerJobConfig
 	MentionInboxConfig
 
@@ -321,7 +298,6 @@ type Config struct {
 	BannedRoomIDs                []string
 	DesignatedUserNames          map[string]string
 	NicknameHistoryDisplayLimits map[string]int
-	LongTermMemoryEnabled        bool
 	PlaintextRenderEnabled       bool
 	PromptsStructuredOutputs     bool
 }

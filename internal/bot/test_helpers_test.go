@@ -1,13 +1,10 @@
 package bot
 
 import (
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -27,27 +24,6 @@ func testPromptSession() session.Session {
 	}
 }
 
-func testPersonalHits() []memcapture.Hit {
-	return []memcapture.Hit{
-		{ID: "m1", Score: 0.91},
-		{ID: "m2", Score: 0.87},
-	}
-}
-
-func testPersonalRecords() []memcapture.Record {
-	return []memcapture.Record{
-		{ID: "m1", Title: "Title 1", Summary: "Summary 1", Importance: 0.7, CreatedAt: time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC)},
-		{ID: "m2", Title: "Title 2", Summary: "Summary 2", Body: "Body 2", Importance: 0.9, CreatedAt: time.Date(2026, time.March, 11, 0, 0, 0, 0, time.UTC)},
-	}
-}
-
-func testMemoryContext() memcapture.Context {
-	return memcapture.Context{
-		PersonalHits:    testPersonalHits(),
-		PersonalRecords: testPersonalRecords(),
-	}
-}
-
 func assertSingleReply(t *testing.T, messages []string, want string) {
 	t.Helper()
 
@@ -64,19 +40,6 @@ func assertNoReplies(t *testing.T, messages []string) {
 	}
 }
 
-func waitForPublisherRequests(t *testing.T, publisher *stubPublisher, want int) {
-	t.Helper()
-
-	deadline := time.Now().Add(500 * time.Millisecond)
-	for publisher.requestCount() < want && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-
-	if got := publisher.snapshotRequests(); len(got) != want {
-		t.Fatalf("publisher.requests = %#v, want %d requests", got, want)
-	}
-}
-
 func assertMessagesPrefix(t *testing.T, got, want []cliproxy.Message) {
 	t.Helper()
 
@@ -87,23 +50,11 @@ func assertMessagesPrefix(t *testing.T, got, want []cliproxy.Message) {
 	}
 }
 
-func assertPromptContextMemoryBlock(t *testing.T, got []cliproxy.Message) {
-	t.Helper()
-
-	for _, message := range got {
-		if message.Role == promptcomposer.MessageRoleUser && strings.Contains(message.Content, "memory header") {
-			return
-		}
-	}
-
-	t.Fatalf("prompt memory block missing from %#v", got)
-}
-
 type partialServiceForTest struct {
 	catalog            sessionCatalog
 	defaultChatModel   string
 	irisClient         replier
-	memory             memoryContextClient
+	userPreferences    userPreferencesStore
 	messages           *messageprovider.Provider
 	metadataRepo       sessionMetadataRepo
 	metrics            botMetrics
@@ -117,11 +68,11 @@ type partialServiceForTest struct {
 func newPartialServiceForTest(in partialServiceForTest) *Service {
 	return &Service{
 		serviceCoreDeps: &serviceCoreDeps{
-			sessions:   in.sessions,
-			memory:     in.memory,
-			irisClient: in.irisClient,
-			messages:   in.messages,
-			metrics:    in.metrics,
+			sessions:        in.sessions,
+			userPreferences: in.userPreferences,
+			irisClient:      in.irisClient,
+			messages:        in.messages,
+			metrics:         in.metrics,
 		},
 		serviceFeatureDeps: &serviceFeatureDeps{
 			userLocker: in.userLocker,

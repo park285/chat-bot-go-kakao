@@ -44,8 +44,7 @@ func TestCommandRuntimeUsesValidatedAskTimeoutUnchanged(t *testing.T) {
 	svc := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubStreamGenerator{answer: testActionAnswer},
 		&stubReplier{},
 		allowGuard{},
@@ -85,8 +84,7 @@ func TestCommandTimeoutFinalizerDetachesAndBoundsCleanupExactlyOnce(t *testing.T
 	svc := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: testActionAnswer},
 		replier,
 		allowGuard{},
@@ -94,7 +92,6 @@ func TestCommandTimeoutFinalizerDetachesAndBoundsCleanupExactlyOnce(t *testing.T
 		Options{
 			GenerationTimeout: time.Second,
 			AsyncOptions: AsyncOptions{
-				CaptureTimeout:        time.Second,
 				CommandCleanupTimeout: 250 * time.Millisecond,
 			},
 		},

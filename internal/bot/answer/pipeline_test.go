@@ -14,6 +14,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
+const (
+	exactStagedReplyText   = "exact reply"
+	exactStagedStorageText = "exact storage"
+)
+
 func TestRunPipeline_HappyPath(t *testing.T) {
 	t.Parallel()
 
@@ -25,18 +30,14 @@ func TestRunPipeline_HappyPath(t *testing.T) {
 	}
 
 	sessions := &stubSessionStore{}
-	memory := &stubMemoryClient{}
-	capture := &stubMemoryCapture{}
 
 	ctrl := Controller{Deps: Deps{
-		Runtime:       runtime,
-		Sessions:      sessions,
-		Memory:        memory,
-		Generator:     &stubGenerator{},
-		Guard:         &stubGuard{},
-		Metrics:       &stubMetrics{},
-		Logger:        testLogger(),
-		MemoryCapture: capture,
+		Runtime:   runtime,
+		Sessions:  sessions,
+		Generator: &stubGenerator{},
+		Guard:     &stubGuard{},
+		Metrics:   &stubMetrics{},
+		Logger:    testLogger(),
 	}}
 
 	meta := testMeta()
@@ -80,7 +81,7 @@ func TestRunPipeline_ReusesExactStagedReplyBeforeGeneration(t *testing.T) {
 	}
 	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
 	sessions := &stubSessionStore{}
-	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Memory: &stubMemoryClient{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
+	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 	meta := testMeta()
 	meta.RoomID = "room-changed"
 	meta.ThreadID = "thread-changed"
@@ -104,7 +105,7 @@ func TestRunPipeline_DeliveredStageSkipsNetworkAndCompletesSession(t *testing.T)
 	staged := StagedReply{ReplyText: exactStagedReplyText, StorageText: exactStagedStorageText, Model: "model-a", Persisted: true, Delivered: true}
 	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
 	sessions := &stubSessionStore{}
-	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Memory: &stubMemoryClient{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
+	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 	ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAsk, time.Second,
 		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			t.Fatal("generation must be skipped")
@@ -121,7 +122,7 @@ func TestRunPipeline_SessionFailureRetainsDeliveredStageForRetry(t *testing.T) {
 	staged := StagedReply{ReplyText: "retry answer", StorageText: "retry storage", Persisted: true, Delivered: true}
 	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
 	sessions := &stubSessionStore{appendErr: errors.New("session unavailable")}
-	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Memory: &stubMemoryClient{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
+	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 	ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAsk, time.Second,
 		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			return cliproxy.CompletionResult{}, nil
@@ -138,7 +139,6 @@ func TestRunPipeline_UsageFailureDoesNotSuppressConfirmedAnswer(t *testing.T) {
 	ctrl := Controller{Deps: Deps{
 		Runtime:  runtime,
 		Sessions: &stubSessionStore{},
-		Memory:   &stubMemoryClient{},
 		Guard:    &stubGuard{},
 		Metrics:  &stubMetrics{},
 		Logger:   testLogger(),
@@ -161,7 +161,7 @@ func TestShouldRecordQuestionUsageAllowlist(t *testing.T) {
 		}
 	}
 
-	for _, kind := range []parse.CommandKind{parse.CommandAskUsage, parse.CommandDrawImage, parse.CommandMemoryOn, parse.CommandProfile} {
+	for _, kind := range []parse.CommandKind{parse.CommandAskUsage, parse.CommandDrawImage, parse.CommandProfile} {
 		if shouldRecordQuestionUsage(kind) {
 			t.Fatalf("shouldRecordQuestionUsage(%q) = true", kind)
 		}
@@ -170,7 +170,7 @@ func TestShouldRecordQuestionUsageAllowlist(t *testing.T) {
 
 func TestRunPipelineConflictDoesNotFinalize(t *testing.T) {
 	runtime := &stubRuntime{deliveryOutcome: DeliveryConflict}
-	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Memory: &stubMemoryClient{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
+	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 	ctrl.runPipeline(t.Context(), testMeta(), "question", parse.CommandAsk, time.Second, func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
 		return cliproxy.CompletionResult{Text: "answer", Usage: cliproxy.TokenUsage{TotalTokens: 3}}, nil
 	})
@@ -216,12 +216,10 @@ func TestRunPipeline_GenerationError_StopsPipeline(t *testing.T) {
 
 	runtime := &stubRuntime{}
 	sessions := &stubSessionStore{}
-	memory := &stubMemoryClient{}
 
 	ctrl := Controller{Deps: Deps{
 		Runtime:   runtime,
 		Sessions:  sessions,
-		Memory:    memory,
 		Generator: &stubGenerator{},
 		Guard:     &stubGuard{},
 		Metrics:   &stubMetrics{},
@@ -264,12 +262,10 @@ func TestRunPipeline_ValidationBlocked(t *testing.T) {
 	}
 
 	sessions := &stubSessionStore{}
-	memory := &stubMemoryClient{}
 
 	ctrl := Controller{Deps: Deps{
 		Runtime:   runtime,
 		Sessions:  sessions,
-		Memory:    memory,
 		Generator: &stubGenerator{},
 		Guard:     &stubGuard{},
 		Metrics:   &stubMetrics{},
@@ -299,7 +295,7 @@ func TestRunPipelineRejectsMissingCanonicalProtectionBeforeGeneration(t *testing
 
 	runtime := &stubRuntime{promptComposer: &stubComposer{messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "question"}}}}
 	ctrl := Controller{Deps: Deps{
-		Runtime: runtime, Sessions: &stubSessionStore{}, Memory: &stubMemoryClient{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger(),
+		Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger(),
 	}}
 
 	ctrl.runPipeline(t.Context(), testMeta(), "question", parse.CommandAsk, 5*time.Second,
@@ -327,12 +323,10 @@ func TestRunPipeline_SendAnswerFailed_SkipsFinalize(t *testing.T) {
 	sendFailRuntime := &sendFailStubRuntime{stubRuntime: runtime}
 
 	sessions := &stubSessionStore{}
-	memory := &stubMemoryClient{}
 
 	ctrl := Controller{Deps: Deps{
 		Runtime:   sendFailRuntime,
 		Sessions:  sessions,
-		Memory:    memory,
 		Generator: &stubGenerator{},
 		Guard:     &stubGuard{},
 		Metrics:   &stubMetrics{},

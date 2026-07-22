@@ -15,7 +15,7 @@ const (
 
 func nativeSearchTestController(generator *stubGenerator, runtime *stubRuntime, metrics *stubMetrics) Controller {
 	return Controller{Deps: Deps{
-		Runtime: runtime, Sessions: &stubSessionStore{}, Memory: &stubMemoryClient{}, Generator: generator,
+		Runtime: runtime, Sessions: &stubSessionStore{}, Generator: generator,
 		Guard: &stubGuard{}, Messages: testMessages(), Metrics: metrics, WebSearchMetrics: metrics, Logger: testLogger(),
 		ChatModel: nativeWebSearchTestModel, NativeWebSearchEnabled: true,
 	}}
@@ -59,7 +59,7 @@ func TestHandleAskDisabledUsesExactlyOneCompletionWithoutTool(t *testing.T) {
 
 	generator := &stubGenerator{result: cliproxy.CompletionResult{Text: "safe answer", Model: testModel}}
 	ctrl := Controller{Deps: Deps{
-		Runtime: &stubRuntime{}, Sessions: &stubSessionStore{}, Memory: &stubMemoryClient{}, Generator: generator,
+		Runtime: &stubRuntime{}, Sessions: &stubSessionStore{}, Generator: generator,
 		Guard: &stubGuard{}, Messages: testMessages(), Metrics: &stubMetrics{}, Logger: testLogger(), ChatModel: testModel,
 	}}
 

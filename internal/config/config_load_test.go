@@ -34,7 +34,7 @@ func TestLoadDerivesEnvAskJobTimeoutFromStreamAndCleanupTimeouts(t *testing.T) {
 func TestLoadRejectsExplicitAskJobTimeoutWithoutStreamCleanupHeadroom(t *testing.T) {
 	setLoadTestEnv(t)
 	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{
-		"version":1,
+		"version": 2,
 		"profile_id":"chatbotgo-timeout-mismatch",
 		"command":{"ask_timeout_ms":180000,"cleanup_timeout_ms":15000},
 		"draw_pool":{"workers":1,"queue_size":8},
@@ -87,7 +87,7 @@ func TestLoadDrawWorkerProfileJSONOverridesDrawEnv(t *testing.T) {
 	setLoadTestEnv(t)
 	t.Setenv("DRAW_WORKERS", "1")
 	t.Setenv("DRAW_QUEUE_SIZE", "8")
-	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{"version":1,"profile_id":"chatbotgo-prod-draw-20260526","command":{"ask_timeout_ms":255000},"draw_pool":{"workers":4,"queue_size":32},"validation":{"min_queue_per_worker":8}}`)
+	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{"version": 2,"profile_id":"chatbotgo-prod-draw-20260526","command":{"ask_timeout_ms":255000},"draw_pool":{"workers":4,"queue_size":32},"validation":{"min_queue_per_worker":8}}`)
 
 	cfg, err := Load()
 	if err != nil {
@@ -106,7 +106,7 @@ func TestLoadDrawWorkerProfileJSONOverridesDrawEnv(t *testing.T) {
 func TestLoadWorkerProfileAppliesDurableInboxPool(t *testing.T) {
 	setLoadTestEnv(t)
 	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{
-		"version":1,
+		"version": 2,
 		"profile_id":"chatbotgo-inbox-test",
 		"command":{"ask_timeout_ms":255000},
 		"inbox_pool":{"workers":3,"queue_size":24,"job_timeout_ms":42000,"max_queue_age_ms":180000,"cleanup_timeout_ms":7000},
@@ -132,7 +132,7 @@ func TestLoadDrawWorkerProfileJSONFileOverridesDrawEnv(t *testing.T) {
 	setLoadTestEnv(t)
 	t.Setenv("DRAW_WORKERS", "1")
 	t.Setenv("DRAW_QUEUE_SIZE", "8")
-	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON_FILE", writeStructuredOutputFixtureFile(t, "worker-profile.json", `{"version":1,"profile_id":"chatbotgo-file-draw","command":{"ask_timeout_ms":255000},"draw_pool":{"workers":4,"queue_size":32},"validation":{"min_queue_per_worker":8}}`))
+	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON_FILE", writeStructuredOutputFixtureFile(t, "worker-profile.json", `{"version": 2,"profile_id":"chatbotgo-file-draw","command":{"ask_timeout_ms":255000},"draw_pool":{"workers":4,"queue_size":32},"validation":{"min_queue_per_worker":8}}`))
 
 	cfg, err := Load()
 	if err != nil {
@@ -150,7 +150,7 @@ func TestLoadDrawWorkerProfileJSONFileOverridesDrawEnv(t *testing.T) {
 
 func TestLoadRejectsDrawWorkerProfileWithUndersizedQueue(t *testing.T) {
 	setLoadTestEnv(t)
-	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{"version":1,"profile_id":"chatbotgo-bad-draw","draw_pool":{"workers":4,"queue_size":16},"validation":{"min_queue_per_worker":8}}`)
+	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{"version": 2,"profile_id":"chatbotgo-bad-draw","draw_pool":{"workers":4,"queue_size":16},"validation":{"min_queue_per_worker":8}}`)
 
 	_, err := Load()
 	if err == nil || !strings.Contains(err.Error(), "draw_pool.queue_size must be >= draw_pool.workers * validation.min_queue_per_worker") {
@@ -174,8 +174,8 @@ func TestLoadRejectsUnknownAndTrailingJobProfileFields(t *testing.T) {
 		raw  string
 		want string
 	}{
-		{name: "unknown", raw: `{"version":1,"profile_id":"bad","unknown":true}`, want: "unknown field"},
-		{name: "trailing", raw: `{"version":1,"profile_id":"bad"}{}`, want: "multiple JSON values"},
+		{name: "unknown", raw: `{"version": 2,"profile_id":"bad","unknown":true}`, want: "unknown field"},
+		{name: "trailing", raw: `{"version": 2,"profile_id":"bad"}{}`, want: "multiple JSON values"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setLoadTestEnv(t)
@@ -229,22 +229,6 @@ func TestEnvExampleOmitsRemovedSessionCompressVars(t *testing.T) {
 	}
 }
 
-func TestEnvExampleIncludesRequiredAgentMemoryFields(t *testing.T) {
-	t.Parallel()
-
-	keys := loadExampleEnvKeys(t)
-
-	for _, key := range []string{
-		"GCP_PROJECT",
-		"MEMORY_INDEX_MODEL",
-		"DATABASE_URL",
-	} {
-		if _, ok := keys[key]; !ok {
-			t.Fatalf(".env.example missing required agent-memory key %q", key)
-		}
-	}
-}
-
 func TestEnvExampleIncludesStructuredOutputFields(t *testing.T) {
 	t.Parallel()
 
@@ -282,19 +266,12 @@ func TestLoadFunctionsWrapErrors(t *testing.T) {
 			load:  LoadBot,
 			wants: []string{"validate loaded bot config", "CLIPROXY_API_KEY is required"},
 		},
-		{
-			name:  "LoadMemory wraps validation",
-			level: "info",
-			load:  LoadMemory,
-			wants: []string{"validate loaded memory config", "DATABASE_URL is required"},
-		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			t.Setenv("LOG_LEVEL", tc.level)
-			t.Setenv("LONG_TERM_MEMORY_ENABLED", testBoolTrue)
 
 			if tc.name == "LoadBot wraps validation" {
 				server := newIrisRuntimeDiagnosticsServer(t, loadTestWorkerProfileDiagnosticsJSON())
@@ -310,14 +287,14 @@ func TestLoadFunctionsWrapErrors(t *testing.T) {
 	}
 }
 
-func TestLoadMemoryMigrateSkipsFullRuntimeValidation(t *testing.T) {
+func TestLoadDatabaseMigrateSkipsFullRuntimeValidation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("LOG_LEVEL", "info")
 	t.Setenv("DATABASE_URL", testPostgresURL)
 
-	cfg, err := LoadMemoryMigrate()
+	cfg, err := LoadDatabaseMigrateContext(t.Context())
 	if err != nil {
-		t.Fatalf("LoadMemoryMigrate() error = %v", err)
+		t.Fatalf("LoadDatabaseMigrateContext() error = %v", err)
 	}
 
 	if cfg.DatabaseURL != testPostgresURL {

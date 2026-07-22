@@ -148,26 +148,6 @@ func TestValidateBotRejectsInvalidCLIProxyProvider(t *testing.T) {
 	)
 }
 
-func TestValidateBotRequiresCaptureProducerSettings(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.LongTermMemoryEnabled = true
-	applyValidDatabaseRuntimeConfig(cfg)
-	applyValidMemoryConfig(cfg)
-
-	invalidateCaptureProducerSettings(cfg)
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"MEMORY_INDEX_TIMEOUT must be > 0",
-		"MEMORY_INDEX_WORKERS must be >= 1",
-		"MEMORY_INDEX_QUEUE_SIZE must be >= 1",
-		"MEMORY_INDEX_RATE_LIMIT must be >= 0",
-		"MEMORY_INDEX_RATE_BURST must be >= 1",
-	)
-}
-
 func TestValidateBotRequiresDrawQueueSettings(t *testing.T) {
 	t.Parallel()
 
@@ -210,66 +190,4 @@ func TestValidateBotRejectsActualDrawQueueWhenProfileIsStale(t *testing.T) {
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"draw_pool.queue_size must be >= draw_pool.workers * validation.min_queue_per_worker",
 	)
-}
-
-func TestValidateBotRequiresAgentMemoryRuntimeSettings(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.LongTermMemoryEnabled = true
-	cfg.DatabaseURL = ""
-	cfg.GCPProject = ""
-	cfg.GeminiIndexModel = ""
-	cfg.MemoryTopK = 0
-	cfg.MemoryContextLimit = 0
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"DATABASE_URL is required",
-		"GCP_PROJECT or GEMINI_APIKEY is required",
-		"MEMORY_INDEX_MODEL is required",
-		"MEMORY_TOP_K must be >= 1",
-		"MEMORY_CONTEXT_LIMIT must be >= 1",
-	)
-}
-
-func TestValidateBotAcceptsAgentMemoryWithAPIKeyOnly(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.LongTermMemoryEnabled = true
-	cfg.DatabaseURL = testPostgresURL
-	cfg.GCPProject = ""
-	cfg.GeminiAPIKey = testGeminiAPIKey
-	cfg.GeminiIndexModel = testModelGeminiFlashLite
-
-	if err := cfg.ValidateBot(); err != nil {
-		t.Fatalf("ValidateBot() error = %v, want nil", err)
-	}
-}
-
-func TestValidateMemoryAllowsSplitRuntimeWithoutIrisOrCLIProxy(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitMemoryConfig()
-	if err := cfg.ValidateMemory(); err != nil {
-		t.Fatalf("ValidateMemory() error = %v", err)
-	}
-}
-
-func TestValidateMemoryIgnoresStructuredOutputAssetsWhenFeatureEnabled(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitMemoryConfig()
-
-	cfg.PromptsStructuredOutputs = true
-	cfg.ResponseSchemaDir = ""
-	cfg.UILabelsPath = ""
-	cfg.ResponseRendererPath = ""
-	cfg.UserTemplatesDir = ""
-
-	if err := cfg.ValidateMemory(); err != nil {
-		t.Fatalf("ValidateMemory() error = %v", err)
-	}
 }

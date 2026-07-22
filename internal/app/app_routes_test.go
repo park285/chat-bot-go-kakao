@@ -357,12 +357,7 @@ func adminRoutesTestConfig() *config.Config {
 			AdminRateWindow:      time.Minute,
 			AdminAuditMaxEntries: 100,
 			AdminAuditRetention:  24 * time.Hour,
-		}, IrisConfig: config.IrisConfig{IrisTransport: "h2c"}, MemoryStoreConfig: config.MemoryStoreConfig{
-			MemoryTopK:         5,
-			MemoryContextLimit: 3,
-
-			IndexingTimeout: 20 * time.Second,
-		}, WebhookConfig: config.WebhookConfig{
+		}, IrisConfig: config.IrisConfig{IrisTransport: "h2c"}, WebhookConfig: config.WebhookConfig{
 			WebhookWorkerCount: 16,
 			WebhookQueueSize:   1000,
 

@@ -49,7 +49,6 @@ type partialServiceForTest struct {
 	catalog            Catalog
 	defaultChatModel   string
 	irisClient         replier
-	memory             MemoryContextClient
 	messages           *messageprovider.Provider
 	metadataRepo       MetadataRepo
 	replyOutbox        SessionReplyDeletionCoordinator
@@ -75,7 +74,6 @@ func (s *testService) Deps() Deps {
 		MetadataRepo:       s.in.metadataRepo,
 		ReplyOutbox:        s.in.replyOutbox,
 		Sessions:           s.in.sessions,
-		Memory:             s.in.memory,
 		Messages:           s.in.messages,
 		SessionMaxCount:    s.in.sessionMaxCount,
 		SessionMaxListSize: s.in.sessionMaxListSize,
@@ -178,55 +176,6 @@ func (s *stubSessionStore) Reset(_ context.Context, roomID, threadID, userID str
 	s.resetUser = userID
 
 	return s.resetErr
-}
-
-type stubMemoryContextClient struct {
-	chatSettings    UserChatSettings
-	chatSettingsErr error
-	chatSetCalls    int
-	chatSetPatch    UserChatSettingsPatch
-	resetErr        error
-	resetCalls      int
-}
-
-func (s *stubMemoryContextClient) ResetMemory(context.Context, string, string) error {
-	s.resetCalls++
-
-	return s.resetErr
-}
-
-func (s *stubMemoryContextClient) GetChatSettings(context.Context, string) (UserChatSettings, error) {
-	return s.chatSettings, s.chatSettingsErr
-}
-
-func (s *stubMemoryContextClient) SetChatSettings(_ context.Context, _ string, patch UserChatSettingsPatch) (UserChatSettings, error) {
-	s.chatSetCalls++
-
-	s.chatSetPatch = patch
-
-	if s.chatSettingsErr != nil {
-		return UserChatSettings{}, s.chatSettingsErr
-	}
-
-	if patch.ClearModel {
-		s.chatSettings.Model = ""
-	}
-
-	if patch.Model != nil {
-		s.chatSettings.Model = *patch.Model
-	}
-
-	if patch.ClearTemperature {
-		s.chatSettings.Temperature = nil
-	}
-
-	if patch.Temperature != nil {
-		temp := *patch.Temperature
-
-		s.chatSettings.Temperature = &temp
-	}
-
-	return s.chatSettings, nil
 }
 
 type stubMetrics struct {

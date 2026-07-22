@@ -3,7 +3,6 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -26,25 +25,6 @@ func TestGuardV3CleansOverlayPath(t *testing.T) {
 
 	if cfg.GuardRulepacksDir != "approved-overlay" {
 		t.Fatalf("GuardRulepacksDir = %q, want cleaned overlay path", cfg.GuardRulepacksDir)
-	}
-}
-
-func TestLongTermMemoryRequiresGuard(t *testing.T) {
-	t.Parallel()
-
-	cfg := &Config{LongTermMemoryEnabled: true}
-
-	cfg.GuardEnabled = false
-
-	problems := strings.Join(cfg.validateMemorySpecific(), "\n")
-
-	if !strings.Contains(problems, "GUARD_ENABLED must be true when LONG_TERM_MEMORY_ENABLED is true") {
-		t.Fatalf("validation problems = %q", problems)
-	}
-
-	cfg.LongTermMemoryEnabled = false
-	if problems := cfg.validateMemorySpecific(); len(problems) != 0 {
-		t.Fatalf("disabled memory validation problems = %#v, want none", problems)
 	}
 }
 

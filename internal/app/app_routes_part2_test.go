@@ -19,7 +19,7 @@ func assertAdminStatusReady(t *testing.T, handler http.Handler) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ready"`) || !strings.Contains(rec.Body.String(), `"adminUserId":"admin-1"`) || !strings.Contains(rec.Body.String(), `"sessionMaxTurns":12`) || !strings.Contains(rec.Body.String(), `"memoryTopK":5`) {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ready"`) || !strings.Contains(rec.Body.String(), `"adminUserId":"admin-1"`) || !strings.Contains(rec.Body.String(), `"sessionMaxTurns":12`) {
 		t.Fatalf("admin status = %d body=%q", rec.Code, rec.Body.String())
 	}
 }

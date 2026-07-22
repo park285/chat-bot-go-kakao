@@ -91,7 +91,7 @@ func TestHandleAskCommandQueueFullNoticeSuppressedWithinWindow(t *testing.T) {
 
 	metrics := &stubMetrics{}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
 	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}
@@ -135,7 +135,7 @@ func TestHandleAskCommandQueueFullNoticeRetriesAfterSendFailure(t *testing.T) {
 
 	metrics := &stubMetrics{}
 	replier := &stubReplier{err: errors.New("send failed")}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
 	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}

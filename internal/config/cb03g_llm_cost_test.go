@@ -84,15 +84,3 @@ func TestWebSearchSelectiveIsolatedIsRejected(t *testing.T) {
 		t.Fatalf("validateBotWebSearch() = %v, missing %q", problems, want)
 	}
 }
-
-func TestMemoryValidationDoesNotOwnWebSearchMode(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitMemoryConfig()
-
-	cfg.WebSearchMode = "memory-sentinel"
-
-	if err := cfg.ValidateMemory(); err != nil {
-		t.Fatalf("ValidateMemory() error = %v", err)
-	}
-}

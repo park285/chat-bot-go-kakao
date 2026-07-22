@@ -61,7 +61,7 @@ func TestQuestionHelpCardsMatchApprovedStaticAssetContract(t *testing.T) {
 		asset  string
 		sha256 string
 	}{
-		{id: "basic", asset: "commands-basic.png", sha256: "8c1e74f7897865b2abcc3520415265d4e2f4cd80520f3fca0ae20fdb6e35f771"},
+		{id: "basic", asset: "commands-basic.png", sha256: "931911f00dc79b0134d5c1586dccd76a6a4734209b640b2f2b853a25c295df17"},
 		{id: "session-user", asset: "commands-session-user.png", sha256: "97060d10081526e44625f45f056f4f42c72399784a572a959c0de11c96ae0ae9"},
 		{id: "image-tools", asset: "commands-image-tools.png", sha256: "dd15d866eb3f05ead9ce76f17b0a3c0ee6de38a75d033e117cfac23804e95ea9"},
 	}
@@ -142,7 +142,7 @@ func TestQuestionHelpCommandsSendCompactStatusAndEmbeddedCards(t *testing.T) {
 			imageReplies := &statusImageReplier{}
 			textReplies := &stubReplier{}
 			generator := &stubGenerator{reply: "must not run"}
-			svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, textReplies, allowGuard{}, nil, Options{
+			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, textReplies, allowGuard{}, nil, Options{
 				ImageOptions:  ImageOptions{ImageReplier: imageReplies},
 				QuotaEnforcer: quota.NewEnforcer(quotaRepo, 3, nil),
 			})
@@ -229,7 +229,7 @@ func TestQuestionHelpExplicitTextCommandSkipsCards(t *testing.T) {
 	imageReplies := &statusImageReplier{}
 	textReplies := &stubReplier{}
 	generator := &stubGenerator{reply: "must not run"}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, textReplies, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, textReplies, allowGuard{}, nil, Options{
 		ImageOptions: ImageOptions{ImageReplier: imageReplies},
 	})
 
@@ -258,7 +258,7 @@ func TestQuestionHelpFallsBackToFullPlaintextWithoutImageReplier(t *testing.T) {
 
 	textReplies := &stubReplier{}
 	generator := &stubGenerator{reply: "must not run"}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, textReplies, allowGuard{}, nil, Options{})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, textReplies, allowGuard{}, nil, Options{})
 
 	svc.messages = messages
 
@@ -282,7 +282,7 @@ func TestQuestionHelpFallsBackToFullPlaintextWithTypedNilImageReplier(t *testing
 	}
 
 	textReplies := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, textReplies, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, textReplies, allowGuard{}, nil, Options{
 		ImageOptions: ImageOptions{ImageReplier: imageReplies},
 	})
 
@@ -323,7 +323,7 @@ func TestQuestionHelpImageFailureRetryFallsBackToPlaintextWithinWindow(t *testin
 	imageReplies := &statusImageReplier{failAt: 2, err: errors.New("image send failed")}
 	textReplies := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, textReplies, allowGuard{}, metrics, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, textReplies, allowGuard{}, metrics, Options{
 		ImageOptions: ImageOptions{ImageReplier: imageReplies},
 	})
 
@@ -372,8 +372,8 @@ func TestQuestionHelpCardsPreserveStoredThreadRoute(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			imageReplies := &statusImageReplier{}
 			textReplies := &stubReplier{}
-			memory := &stubMemoryContextClient{threadReplies: test.enabled, threadRepliesSet: true}
-			svc := newTestService(t, &stubSessionStore{}, memory, &stubPublisher{}, &stubGenerator{}, textReplies, allowGuard{}, nil, Options{
+			preferences := &stubUserPreferences{threadReplies: test.enabled, threadRepliesSet: true}
+			svc := newTestService(t, &stubSessionStore{}, preferences, &stubGenerator{}, textReplies, allowGuard{}, nil, Options{
 				ImageOptions: ImageOptions{ImageReplier: imageReplies},
 			})
 

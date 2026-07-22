@@ -3,7 +3,6 @@ package adminchat
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,7 +22,7 @@ func TestHandleAdminCommand_UsageAction(t *testing.T) {
 	reply := &replyCapture{}
 	ctrl := newTestController(
 		newTestChat([]string{testRoomID}, []string{"u1"}, nil),
-		&stubSessionStore{}, nil, nil, reply,
+		&stubSessionStore{}, nil, reply,
 	)
 
 	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
@@ -80,24 +79,11 @@ var adminDispatchCases = []adminDispatchCase{
 		command: &parse.AdminCommand{Action: parse.AdminActionSessionReset, Positionals: []string{"r1"}, Options: map[string]string{}},
 		contain: "세션 리셋 완료",
 	},
-	{
-		action:  parse.AdminActionMemory,
-		command: &parse.AdminCommand{Action: parse.AdminActionMemory, Options: map[string]string{optionKeyRoomID: "r1"}},
-		contain: "관리자 메모리",
-	},
-	{
-		action:  parse.AdminActionMemoryDelete,
-		command: &parse.AdminCommand{Action: parse.AdminActionMemoryDelete, Positionals: []string{"m1"}, Options: map[string]string{}},
-		contain: "메모리 삭제 완료",
-	},
 }
 
 func newAllActionsDispatchController(t *testing.T) Controller {
 	t.Helper()
 
-	mem := &stubMemoryManager{
-		listResult: MemoryListResult{ScopeKey: "room:r1"},
-	}
 	auditLog := &stubAuditLogger{
 		listPage: audit.AuditListPage{},
 	}
@@ -109,7 +95,6 @@ func newAllActionsDispatchController(t *testing.T) Controller {
 		return admin.DependencyStatus{}, nil
 	}
 	chat.audit = auditLog
-	chat.memory = mem
 
 	return NewController(Dependencies{
 		Chat:     chat,
@@ -141,7 +126,6 @@ type adminErrorPropagationCase struct {
 	action  parse.AdminAction
 	opts    map[string]string
 	pos     []string
-	mem     *stubMemoryManager
 	sess    *stubSessionStore
 	contain string
 }
@@ -152,7 +136,6 @@ var adminErrorPropagationCases = []adminErrorPropagationCase{
 		action:  parse.AdminActionSession,
 		opts:    map[string]string{optionKeyRoomID: "r1"},
 		sess:    &stubSessionStore{loadErr: errors.New("valkey timeout")},
-		mem:     &stubMemoryManager{},
 		contain: "세션 조회 실패",
 	},
 	{
@@ -161,25 +144,7 @@ var adminErrorPropagationCases = []adminErrorPropagationCase{
 		pos:     []string{"r1"},
 		opts:    map[string]string{},
 		sess:    &stubSessionStore{resetErr: errors.New("write failed")},
-		mem:     &stubMemoryManager{},
 		contain: "세션 리셋 실패",
-	},
-	{
-		name:    "memory list error",
-		action:  parse.AdminActionMemory,
-		opts:    map[string]string{optionKeyRoomID: "r1"},
-		sess:    &stubSessionStore{},
-		mem:     &stubMemoryManager{listErr: errors.New("pg down")},
-		contain: "메모리 조회 실패",
-	},
-	{
-		name:    "memory delete error",
-		action:  parse.AdminActionMemoryDelete,
-		pos:     []string{"m1"},
-		opts:    map[string]string{},
-		sess:    &stubSessionStore{},
-		mem:     &stubMemoryManager{deleteErr: errors.New("not found")},
-		contain: "메모리 삭제 실패",
 	},
 }
 
@@ -194,7 +159,7 @@ func TestHandleAdminCommand_ErrorPropagation(t *testing.T) {
 			// admin으로 모든 권한 게이트 통과
 			ctrl := newTestController(
 				newTestChat([]string{testRoomID}, []string{testAdminID}, nil),
-				tt.sess, tt.mem, &stubAuditLogger{}, reply,
+				tt.sess, &stubAuditLogger{}, reply,
 			)
 
 			ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: testAdminID}, &parse.AdminCommand{
@@ -207,68 +172,4 @@ func TestHandleAdminCommand_ErrorPropagation(t *testing.T) {
 			assert.Contains(t, reply.messages[0], tt.contain)
 		})
 	}
-}
-
-// --- runOperatorIDAction 직접 검증 ---
-
-func TestRunOperatorIDAction_NilMemory(t *testing.T) {
-	t.Parallel()
-
-	// chat.memory가 nil이면 unavailable 반환
-	chat := newTestChat([]string{testRoomID}, []string{testOperatorID}, map[string]string{testOperatorID: testRoleOperator})
-
-	reply := &replyCapture{}
-	ctrl := NewController(Dependencies{
-		Chat:                chat,
-		SendReplyWithPolicy: reply.sendReply,
-	})
-
-	principal := admin.Principal{UserID: testOperatorID, Role: admin.RoleOperator}
-	msg, err := ctrl.runOperatorIDAction(
-		t.Context(), principal,
-		&parse.AdminCommand{Positionals: []string{"id-1"}, Options: map[string]string{}},
-		func(_ string) error { return nil },
-		"fail", "ok: id=%s",
-	)
-
-	require.NoError(t, err)
-	assert.Contains(t, msg, "bot.admin.errors.unavailable")
-}
-
-// --- 메모리 리스트 포맷 검증 ---
-
-func TestHandleAdminCommand_MemoryList_Format(t *testing.T) {
-	t.Parallel()
-
-	mem := &stubMemoryManager{
-		listResult: MemoryListResult{
-			ScopeKey: "room:target",
-			Items: []MemoryItem{
-				{ID: "m1", Title: "first", Summary: "s1", Importance: 0.95, BodyPreview: "body1"},
-				{ID: "m2", Title: "second", Summary: "s2", Importance: 0.5, BodyPreview: "body2"},
-			},
-		},
-	}
-	reply := &replyCapture{}
-	ctrl := newTestController(
-		newTestChat([]string{testRoomID}, []string{"u1"}, nil),
-		&stubSessionStore{}, mem, nil, reply,
-	)
-
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
-		Action:  parse.AdminActionMemory,
-		Options: map[string]string{optionKeyRoomID: "target"},
-	})
-
-	require.Len(t, reply.messages, 1)
-
-	msg := reply.messages[0]
-
-	lines := strings.Split(msg, "\n")
-	require.Len(t, lines, 3)
-	assert.Contains(t, lines[0], "scope=room:target")
-	assert.Contains(t, lines[0], "count=2")
-	assert.True(t, strings.HasPrefix(lines[1], "1."))
-	assert.Contains(t, lines[1], "importance=0.95")
-	assert.True(t, strings.HasPrefix(lines[2], "2."))
 }

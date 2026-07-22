@@ -205,8 +205,7 @@ func newMinimalServiceWithStreamGenOptions(t *testing.T, replier *stubReplier, g
 
 	svc, err := NewService(
 		&stubSessionStore{session: testPromptSession()},
-		&stubMemoryContextClient{context: testMemoryContext()},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		gen,
 		replier,
 		allowGuard{},

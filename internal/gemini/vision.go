@@ -45,6 +45,25 @@ func wrapVisionGenerateError(ctx context.Context, err error) error {
 	return fmt.Errorf("gemini vision generate: %w", err)
 }
 
+func extractGenerateContentText(resp *genai.GenerateContentResponse) string {
+	if resp == nil || len(resp.Candidates) == 0 || resp.Candidates[0] == nil || resp.Candidates[0].Content == nil {
+		return ""
+	}
+
+	parts := make([]string, 0, len(resp.Candidates[0].Content.Parts))
+	for _, part := range resp.Candidates[0].Content.Parts {
+		if part == nil {
+			continue
+		}
+
+		if trimmed := strings.TrimSpace(part.Text); trimmed != "" {
+			parts = append(parts, trimmed)
+		}
+	}
+
+	return strings.Join(parts, "\n")
+}
+
 func (c *Client) buildVisionRequest(ctx context.Context, messages []cliproxy.Message, imageData []byte, mimeType string) (*genai.GenerateContentConfig, []*genai.Content, error) {
 	temperature := float32(0.5)
 	config := &genai.GenerateContentConfig{

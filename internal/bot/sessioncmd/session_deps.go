@@ -19,7 +19,6 @@ type Deps struct {
 	MetadataRepo          MetadataRepo
 	ReplyOutbox           SessionReplyDeletionCoordinator
 	Sessions              SessionStore
-	Memory                MemoryContextClient
 	Logger                *slog.Logger
 	Messages              *messageprovider.Provider
 	SessionMaxCount       int
@@ -28,7 +27,6 @@ type Deps struct {
 	DefaultChatModel      string
 	SessionTemperatureMin float64
 	SessionTemperatureMax float64
-	LongTermMemoryEnabled bool
 	Runtime               Runtime
 }
 
@@ -80,16 +78,6 @@ type SessionReplyDeletionCoordinator interface {
 	AbortSessionDeletion(ctx context.Context, sessionID string) error
 }
 
-type MemoryContextClient interface {
-	ResetMemory(ctx context.Context, roomID, userID string) error
-	GetChatSettings(ctx context.Context, userID string) (bottypes.UserChatSettings, error)
-	SetChatSettings(ctx context.Context, userID string, patch bottypes.UserChatSettingsPatch) (bottypes.UserChatSettings, error)
-}
-
 type messageContext = bottypes.MessageContext
 
 type sessionStoreKeys = bottypes.SessionStoreKeys
-
-type UserChatSettings = bottypes.UserChatSettings
-
-type UserChatSettingsPatch = bottypes.UserChatSettingsPatch

@@ -8,14 +8,12 @@
       "id": "basic",
       "title": "기본 · 대화",
       "asset": "commands-basic.png",
-      "sha256": "8c1e74f7897865b2abcc3520415265d4e2f4cd80520f3fca0ae20fdb6e35f771",
+      "sha256": "931911f00dc79b0134d5c1586dccd76a6a4734209b640b2f2b853a25c295df17",
       "entries": [
         {"syntax": "!질문 <질문 내용>", "description": "AI 질문과 이미지 분석"},
         {"syntax": "!도움 · !도움 질문", "description": "AI 현황과 전체 명령 안내"},
         {"syntax": "!질문 쓰레드 켜기 · 끄기", "description": "답장 위치 설정"},
         {"syntax": "!리셋", "description": "현재 대화 컨텍스트 초기화"},
-        {"syntax": "!리셋 메모리", "description": "저장된 장기 기억 삭제"},
-        {"syntax": "!리셋 메모리켜기 · 끄기", "description": "장기 기억 사용 설정"},
         {"syntax": "!요약", "description": "최근 대화 요약"},
         {"syntax": "!모델", "description": "현재 고정 모델 확인"}
       ]

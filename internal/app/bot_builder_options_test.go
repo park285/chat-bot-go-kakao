@@ -24,13 +24,6 @@ func TestBuildAsyncOptions_MapsConfig(t *testing.T) {
 	t.Parallel()
 
 	cfg := &config.Config{
-		MemoryStoreConfig: config.MemoryStoreConfig{
-			IndexingTimeout:      11 * time.Second,
-			MemoryIndexWorkers:   3,
-			MemoryIndexQueueSize: 5,
-			MemoryIndexRateLimit: 2.5,
-			MemoryIndexRateBurst: 7,
-		},
 		ImageConfig: config.ImageConfig{
 			CommandWorkers:   9,
 			CommandQueueSize: 13,
@@ -40,26 +33,6 @@ func TestBuildAsyncOptions_MapsConfig(t *testing.T) {
 	}
 
 	got := buildAsyncOptions(cfg)
-
-	if got.CaptureTimeout != cfg.IndexingTimeout {
-		t.Errorf("CaptureTimeout = %v, want %v", got.CaptureTimeout, cfg.IndexingTimeout)
-	}
-
-	if got.CaptureWorkers != cfg.MemoryIndexWorkers {
-		t.Errorf("CaptureWorkers = %d, want %d", got.CaptureWorkers, cfg.MemoryIndexWorkers)
-	}
-
-	if got.CaptureQueueSize != cfg.MemoryIndexQueueSize {
-		t.Errorf("CaptureQueueSize = %d, want %d", got.CaptureQueueSize, cfg.MemoryIndexQueueSize)
-	}
-
-	if got.CaptureRateLimit != cfg.MemoryIndexRateLimit {
-		t.Errorf("CaptureRateLimit = %v, want %v", got.CaptureRateLimit, cfg.MemoryIndexRateLimit)
-	}
-
-	if got.CaptureRateBurst != cfg.MemoryIndexRateBurst {
-		t.Errorf("CaptureRateBurst = %d, want %d", got.CaptureRateBurst, cfg.MemoryIndexRateBurst)
-	}
 
 	if got.CommandWorkers != cfg.CommandWorkers {
 		t.Errorf("CommandWorkers = %d, want %d", got.CommandWorkers, cfg.CommandWorkers)

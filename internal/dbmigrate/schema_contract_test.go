@@ -30,16 +30,21 @@ func TestNicknameProjectionEventsPKIncludesUserID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("query PK columns: %v", err)
 	}
+
 	defer func() { _ = rows.Close() }()
 
 	var got []string
+
 	for rows.Next() {
 		var column string
+
 		if scanErr := rows.Scan(&column); scanErr != nil {
 			t.Fatalf("scan PK column: %v", scanErr)
 		}
+
 		got = append(got, column)
 	}
+
 	if rows.Err() != nil {
 		t.Fatalf("iterate PK columns: %v", rows.Err())
 	}
@@ -48,6 +53,7 @@ func TestNicknameProjectionEventsPKIncludesUserID(t *testing.T) {
 	if len(got) != len(want) {
 		t.Fatalf("PK columns = %v, want %v", got, want)
 	}
+
 	for i := range want {
 		if got[i] != want[i] {
 			t.Fatalf("PK columns = %v, want %v", got, want)

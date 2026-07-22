@@ -142,7 +142,6 @@ func (a *App) Close(ctx context.Context) error {
 
 	maintenanceCtx, maintenanceCancel := boundedShutdownContext(ctx, workerTimeout)
 	a.stopGhostPruneLoop(maintenanceCtx)
-	a.stopMemoryPruneLoop(maintenanceCtx)
 	a.stopReadyCacheWarmer(maintenanceCtx)
 	a.stopWorkerProfileDriftLoop(maintenanceCtx)
 	maintenanceCancel()

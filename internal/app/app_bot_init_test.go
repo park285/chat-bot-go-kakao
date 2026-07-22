@@ -26,7 +26,7 @@ func TestPrepareBotInitRequiresStructuredLawPromptWhenStructuredOutputsEnabled(t
 	writeTestFile(t, filepath.Join(configDir, "prompts.law.yml"), "law:\n  system: \"law system {law_text}\"\n  developer: \"law developer\"\n  followup_developer: \"law followup developer\"\n  no_results: \"law no results\"\n")
 	t.Chdir(dir)
 
-	cfg := newMemoryHTTPTransportConfig(paths)
+	cfg := newBotHTTPTransportConfig(paths)
 
 	cfg.PromptsStructuredOutputs = true
 	cfg.LawBotBeopmangURL = testBeopmangURL
@@ -57,7 +57,7 @@ func TestPrepareBotInitRequiresLawPromptBundleWhenLawProviderEnabled(t *testing.
 	writeTestFile(t, filepath.Join(configDir, "prompts.law.yml"), "law:\n  system: \"\"\n  no_results: \"\"\n")
 	t.Chdir(dir)
 
-	cfg := newMemoryHTTPTransportConfig(paths)
+	cfg := newBotHTTPTransportConfig(paths)
 
 	cfg.LawBotBeopmangURL = testBeopmangURL
 
@@ -79,7 +79,7 @@ func TestPrepareBotInitRequiresDatabaseStorage(t *testing.T) {
 	paths := writeRepoFiles(t, dir)
 	t.Chdir(dir)
 
-	cfg := newMemoryHTTPTransportConfig(paths)
+	cfg := newBotHTTPTransportConfig(paths)
 
 	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.DiscardHandler), valkeyEnv.client)
 	if err == nil {

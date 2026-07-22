@@ -72,7 +72,7 @@ func TestServiceAppliesPlaintextRendererBeforeReplyAndPersist(t *testing.T) {
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: "# 제목\n- **강조** 항목\n> 인용\n$\\frac{x+1}{\\sqrt{2}}$"}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, AnswerRenderer: plaintext.Render})
+	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{}, AnswerRenderer: plaintext.Render})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
@@ -96,7 +96,7 @@ func TestServiceSkipsUsageReplyForBannedUser(t *testing.T) {
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "ok"}, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, BannedUserIDs: []string{testBannedUser}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: "ok"}, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{}, BannedUserIDs: []string{testBannedUser}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskBare, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: testBannedUser}})
 
@@ -111,7 +111,7 @@ func TestServiceSkipsAskForBannedUser(t *testing.T) {
 	generator := &stubGenerator{reply: "ok"}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, BannedUserIDs: []string{testBannedUser}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{}, BannedUserIDs: []string{testBannedUser}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: testBannedUser}})
 
@@ -125,7 +125,7 @@ func TestServiceGenerationFailureUsesDetachedReplyContext(t *testing.T) {
 
 	generator := &stubGenerator{err: errors.New("boom")}
 	replier := &ctxAwareReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -145,13 +145,12 @@ func TestServiceGenerationFailureLogIncludesSafeContext(t *testing.T) {
 	svc := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{err: context.DeadlineExceeded},
 		&stubReplier{},
 		allowGuard{},
 		nil,
-		Options{GenerationTimeout: 2 * time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
+		Options{GenerationTimeout: 2 * time.Second, AsyncOptions: AsyncOptions{}},
 	)
 
 	svc.logger = logger

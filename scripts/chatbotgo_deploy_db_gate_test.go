@@ -17,7 +17,7 @@ func TestChatbotgoRedeployChecksRetiredMemorySchemaAfterMigration(t *testing.T) 
 
 	content := string(data)
 	migration := `compose run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo`
-	check := `scripts/db/check-memory-recall-indexes.sh`
+	check := `scripts/db/check-retired-long-term-memory-schema.sh`
 
 	for _, fragment := range []string{
 		migration,
@@ -31,7 +31,7 @@ func TestChatbotgoRedeployChecksRetiredMemorySchemaAfterMigration(t *testing.T) 
 	}
 
 	if strings.Index(content, migration) > strings.Index(content, check) {
-		t.Fatal("retired-memory schema check must run after db-migrate applies migration 0028")
+		t.Fatal("retired-memory schema check must run after db-migrate applies migration 0029")
 	}
 }
 
@@ -43,6 +43,7 @@ extension pg_trgm
 table memories
 table memory_capture_runs
 `
+
 	output, err := runLongTermMemorySchemaCheckScript(t, psqlOutput)
 	if err == nil {
 		t.Fatalf("expected retired schema check to fail, output:\n%s", output)
@@ -56,7 +57,7 @@ table memory_capture_runs
 		"extension pg_trgm",
 		"table memories",
 		"table memory_capture_runs",
-		"0028_drop_long_term_memory.sql",
+		"0029_drop_long_term_memory.sql",
 	} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("schema check output missing %q:\n%s", want, output)
@@ -65,12 +66,13 @@ table memory_capture_runs
 }
 
 func TestLongTermMemorySchemaCheckQueriesOnlyRetiredObjects(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "db", "check-memory-recall-indexes.sh"))
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "db", "check-retired-long-term-memory-schema.sh"))
 	if err != nil {
-		t.Fatalf("ReadFile check-memory-recall-indexes.sh error = %v", err)
+		t.Fatalf("ReadFile check-retired-long-term-memory-schema.sh error = %v", err)
 	}
 
 	content := string(data)
+
 	for _, fragment := range []string{
 		"to_regclass('public.memories')",
 		"to_regclass('public.memory_capture_runs')",
@@ -105,8 +107,9 @@ func TestLongTermMemorySchemaCheckCanUseComposePostgres(t *testing.T) {
 		t.Fatalf("WriteFile fake docker error = %v", err)
 	}
 
-	script := filepath.Join(repoRoot(t), "scripts", "db", "check-memory-recall-indexes.sh")
+	script := filepath.Join(repoRoot(t), "scripts", "db", "check-retired-long-term-memory-schema.sh")
 	cmd := exec.CommandContext(t.Context(), "bash", script) //nolint:gosec // 테스트용 고정 스크립트 경로입니다.
+
 	cmd.Env = append(os.Environ(),
 		"PATH="+dir+":"+os.Getenv("PATH"),
 		"PSQL_DOCKER_COMPOSE_FILE=/tmp/infra.yml",
@@ -120,6 +123,7 @@ func TestLongTermMemorySchemaCheckCanUseComposePostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compose-mode schema check failed: %v output:\n%s", err, output)
 	}
+
 	if !strings.Contains(string(output), "retired schema absent") {
 		t.Fatalf("compose-mode output missing success summary:\n%s", output)
 	}
@@ -128,6 +132,7 @@ func TestLongTermMemorySchemaCheckCanUseComposePostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read fake docker argv: %v", err)
 	}
+
 	want := "compose --env-file /tmp/common.env -f /tmp/infra.yml exec -T postgres-test psql -U chatbot-user -d chatbot-db -X -qAt -v ON_ERROR_STOP=1"
 	if !strings.Contains(string(argv), want) {
 		t.Fatalf("fake docker argv missing %q:\n%s", want, argv)
@@ -143,7 +148,7 @@ func TestLongTermMemorySchemaCheckPassesDatabaseURLViaEnvironment(t *testing.T) 
 		t.Fatalf("WriteFile fake psql error = %v", err)
 	}
 
-	script := filepath.Join(repoRoot(t), "scripts", "db", "check-memory-recall-indexes.sh")
+	script := filepath.Join(repoRoot(t), "scripts", "db", "check-retired-long-term-memory-schema.sh")
 	cmd := exec.CommandContext(t.Context(), "bash", script) //nolint:gosec // 테스트용 고정 스크립트 경로입니다.
 	dsnURL := &url.URL{
 		Scheme: "postgres",
@@ -152,6 +157,7 @@ func TestLongTermMemorySchemaCheckPassesDatabaseURLViaEnvironment(t *testing.T) 
 		Path:   "/chatbot",
 	}
 	dsn := dsnURL.String()
+
 	cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "DATABASE_URL="+dsn)
 
 	output, err := cmd.CombinedOutput()
@@ -163,6 +169,7 @@ func TestLongTermMemorySchemaCheckPassesDatabaseURLViaEnvironment(t *testing.T) 
 	if err != nil {
 		t.Fatalf("read fake psql argv: %v", err)
 	}
+
 	if strings.Contains(string(argv), dsn) || strings.Contains(string(argv), t.Name()) {
 		t.Fatalf("psql argv leaked DATABASE_URL: %s", argv)
 	}
@@ -171,6 +178,7 @@ func TestLongTermMemorySchemaCheckPassesDatabaseURLViaEnvironment(t *testing.T) 
 	if err != nil {
 		t.Fatalf("read fake psql PGDATABASE: %v", err)
 	}
+
 	if strings.TrimSpace(string(gotDSN)) != dsn {
 		t.Fatalf("PGDATABASE = %q, want DATABASE_URL", strings.TrimSpace(string(gotDSN)))
 	}
@@ -181,6 +189,7 @@ func TestLongTermMemorySchemaCheckPassesWhenRetiredObjectsAreAbsent(t *testing.T
 	if err != nil {
 		t.Fatalf("expected schema check to pass, err=%v output:\n%s", err, output)
 	}
+
 	if !strings.Contains(output, "retired schema absent") {
 		t.Fatalf("schema check success output missing summary:\n%s", output)
 	}
@@ -192,13 +201,16 @@ func runLongTermMemorySchemaCheckScript(t *testing.T, psqlOutput string) (string
 	dir := t.TempDir()
 	fakePSQL := filepath.Join(dir, "psql")
 	fixture := "#!/usr/bin/env bash\nset -euo pipefail\nprintf '%s' " + shellQuote(psqlOutput) + "\n"
+
 	if err := os.WriteFile(fakePSQL, []byte(fixture), 0o700); err != nil { //nolint:gosec // 테스트용 fake psql fixture입니다.
 		t.Fatalf("WriteFile fake psql error = %v", err)
 	}
 
-	script := filepath.Join(repoRoot(t), "scripts", "db", "check-memory-recall-indexes.sh")
+	script := filepath.Join(repoRoot(t), "scripts", "db", "check-retired-long-term-memory-schema.sh")
 	cmd := exec.CommandContext(t.Context(), "bash", script) //nolint:gosec // 테스트용 고정 스크립트 경로입니다.
+
 	cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "DATABASE_URL=postgres://fixture.invalid/chatbot")
+
 	output, err := cmd.CombinedOutput()
 
 	return string(output), err

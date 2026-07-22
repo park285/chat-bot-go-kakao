@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
-	"time"
 
 	"github.com/park285/iris-client-go/webhook"
 	stringutil "github.com/park285/shared-go/pkg/stringutil"
@@ -17,7 +16,7 @@ func TestServiceUsesConversationScopedPromptCacheKey(t *testing.T) {
 
 	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 
 	threadID := captureTestThreadID
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
@@ -43,10 +42,10 @@ func TestServiceDirectChatUsesChatLogThreadReply(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
-	memoryClient := &stubMemoryContextClient{memoryEnabled: true}
+	preferences := &stubUserPreferences{}
 	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, sessions, preferences, generator, replier, allowGuard{}, nil, Options{})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  testAskCommand,
@@ -73,10 +72,6 @@ func TestServiceDirectChatUsesChatLogThreadReply(t *testing.T) {
 		t.Fatalf("session append thread = %q, want %q", sessions.appendedThread, logicalThreadKey)
 	}
 
-	if memoryClient.loadThread != logicalThreadKey {
-		t.Fatalf("memory load thread = %q, want %q", memoryClient.loadThread, logicalThreadKey)
-	}
-
 	if len(replier.commands) != 1 {
 		t.Fatalf("reply commands = %d, want 1", len(replier.commands))
 	}
@@ -95,7 +90,7 @@ func TestServiceDirectChatAskUsageOpensChatLogThread(t *testing.T) {
 
 	generator := &stubGenerator{reply: chatSummaryUnusedReply}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  testAskBare,

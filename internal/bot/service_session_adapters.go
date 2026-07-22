@@ -86,7 +86,6 @@ func sessionCmdDeps(s *Service) sessioncmd.Deps {
 		Catalog:               s.catalog,
 		MetadataRepo:          s.metadataRepo,
 		Sessions:              s.sessions,
-		Memory:                s.memory,
 		Logger:                s.logger,
 		Messages:              s.messages,
 		SessionMaxCount:       s.sessionMaxCount,
@@ -95,7 +94,6 @@ func sessionCmdDeps(s *Service) sessioncmd.Deps {
 		DefaultChatModel:      s.defaultChatModel,
 		SessionTemperatureMin: s.sessionTemperatureMin,
 		SessionTemperatureMax: s.sessionTemperatureMax,
-		LongTermMemoryEnabled: s.longTermMemoryEnabled,
 		Runtime:               serviceSessionRuntime{s},
 	}
 

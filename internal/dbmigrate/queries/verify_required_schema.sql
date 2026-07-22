@@ -91,7 +91,7 @@ actual_usage_constraints AS (
 expected_preference_columns(column_name, udt_name, is_nullable, default_expression) AS (
     VALUES
         ('thread_replies_enabled', 'bool', 'NO', 'true'),
-        ('chat_model', 'text', 'NO', ''''''::text'),
+        ('chat_model', 'text', 'NO', '''''::text'),
         ('chat_temperature', 'float8', 'YES', 'none')
 ),
 actual_preference_columns AS (
@@ -200,8 +200,8 @@ required(name, present) AS (
               AND index_class.relname = 'idx_session_turn_applications_retention'
               AND index_row.indisvalid AND index_row.indisready
               AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(applied_at, canonical_message_id)') > 0)),
-        ('column question_reply_outbox post-memory exact payload contract',
-            (SELECT count(*) FROM information_schema.columns
+        ('column question_reply_outbox exact payload contract',
+            (SELECT count(column_name) FROM information_schema.columns
              WHERE table_schema = 'public' AND table_name = 'question_reply_outbox') = 24
             AND NOT EXISTS (
             SELECT 1 FROM (VALUES

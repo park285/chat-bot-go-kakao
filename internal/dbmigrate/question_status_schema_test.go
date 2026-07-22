@@ -19,9 +19,11 @@ func TestQuestionStatusMigrationReappliesAndSchemaVerificationDetectsMissingInde
 			if err := dbmigrate.Apply(ctx, db); err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}
+
 			if _, err := db.ExecContext(ctx, "DROP INDEX "+index); err != nil {
 				t.Fatalf("drop index: %v", err)
 			}
+
 			err := dbmigrate.VerifyRequiredSchema(ctx, db)
 			if err == nil || !strings.Contains(err.Error(), index) {
 				t.Fatalf("VerifyRequiredSchema() error = %v, want missing %s", err, index)
@@ -37,13 +39,14 @@ func TestQuestionReplyOutboxSchemaVerificationDetectsMissingExactPayloadColumn(t
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
+
 	if _, err := db.ExecContext(t.Context(), "ALTER TABLE question_reply_outbox DROP COLUMN client_request_id"); err != nil {
 		t.Fatalf("drop client_request_id: %v", err)
 	}
 
 	err := dbmigrate.VerifyRequiredSchema(t.Context(), db)
-	if err == nil || !strings.Contains(err.Error(), "post-memory exact payload") {
-		t.Fatalf("VerifyRequiredSchema() error = %v, want post-memory exact payload failure", err)
+	if err == nil || !strings.Contains(err.Error(), "exact payload") {
+		t.Fatalf("VerifyRequiredSchema() error = %v, want exact payload failure", err)
 	}
 }
 
@@ -59,7 +62,8 @@ func TestHistoricalQuestionStatusMigrationCannotResurrectRetiredMemoryColumns(t 
 	if err != nil {
 		t.Fatalf("read historical migration: %v", err)
 	}
-	retirement, err := migrations.FS.ReadFile("0028_drop_long_term_memory.sql")
+
+	retirement, err := migrations.FS.ReadFile("0029_drop_long_term_memory.sql")
 	if err != nil {
 		t.Fatalf("read retirement migration: %v", err)
 	}
@@ -67,12 +71,15 @@ func TestHistoricalQuestionStatusMigrationCannotResurrectRetiredMemoryColumns(t 
 	if _, err := db.ExecContext(t.Context(), string(historical)); err != nil {
 		t.Fatalf("reapply historical migration: %v", err)
 	}
+
 	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err == nil || !strings.Contains(err.Error(), "retired long-term memory schema absent") {
 		t.Fatalf("VerifyRequiredSchema() after historical reapply = %v, want retired-column failure", err)
 	}
+
 	if _, err := db.ExecContext(t.Context(), string(retirement)); err != nil {
 		t.Fatalf("reapply retirement migration: %v", err)
 	}
+
 	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err != nil {
 		t.Fatalf("VerifyRequiredSchema() after retirement reapply = %v", err)
 	}
@@ -93,9 +100,11 @@ func TestQuestionStatusSchemaVerificationDetectsMissingUsageConstraints(t *testi
 			if err := dbmigrate.Apply(ctx, db); err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}
+
 			if _, err := db.ExecContext(ctx, "ALTER TABLE ai_usage_ledger DROP CONSTRAINT "+constraint); err != nil {
 				t.Fatalf("drop constraint: %v", err)
 			}
+
 			err := dbmigrate.VerifyRequiredSchema(ctx, db)
 			if err == nil || !strings.Contains(err.Error(), constraint) {
 				t.Fatalf("VerifyRequiredSchema() error = %v, want missing %s", err, constraint)

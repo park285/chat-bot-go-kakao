@@ -33,6 +33,7 @@ func TestVerifyRequiredSchemaDetectsDroppedLoadBearingColumns(t *testing.T) {
 			if err := dbmigrate.Apply(ctx, db); err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}
+
 			if _, err := db.ExecContext(ctx, tc.drop); err != nil {
 				t.Fatalf("drop column: %v", err)
 			}
@@ -41,6 +42,7 @@ func TestVerifyRequiredSchemaDetectsDroppedLoadBearingColumns(t *testing.T) {
 			if err == nil {
 				t.Fatalf("VerifyRequiredSchema() = nil, want missing column failure for %s", tc.want)
 			}
+
 			if !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("VerifyRequiredSchema() error = %v, want mention of %s", err, tc.want)
 			}

@@ -16,6 +16,7 @@ func TestLongTermMemoryObjectsAreAbsentAfterApplyIntegration(t *testing.T) {
 	}
 
 	var retiredCount int
+
 	if err := db.QueryRowContext(t.Context(), `
 		SELECT
 			(to_regclass('public.memories') IS NOT NULL)::int
@@ -29,6 +30,7 @@ func TestLongTermMemoryObjectsAreAbsentAfterApplyIntegration(t *testing.T) {
 				  AND column_name IN ('capture_thread_id', 'memory_enabled'))::int`).Scan(&retiredCount); err != nil {
 		t.Fatalf("query retired schema count: %v", err)
 	}
+
 	if retiredCount != 0 {
 		t.Fatalf("retired long-term-memory object count = %d, want 0", retiredCount)
 	}

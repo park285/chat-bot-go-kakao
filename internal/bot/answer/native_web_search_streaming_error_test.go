@@ -21,7 +21,7 @@ func TestHandleAskNativeStreamingErrorStillObservesWebSearchCalls(t *testing.T) 
 		{Role: cliproxy.MessageRoleUser, Content: testCurrentQuestion},
 	}}}
 	ctrl := Controller{Deps: Deps{
-		Runtime: runtime, Sessions: &stubSessionStore{}, Memory: &stubMemoryClient{}, Generator: generator,
+		Runtime: runtime, Sessions: &stubSessionStore{}, Generator: generator,
 		StreamGen: generator, Guard: &stubGuard{}, Messages: testMessages(), Metrics: metrics, WebSearchMetrics: metrics, Logger: testLogger(),
 		ChatModel: nativeWebSearchTestModel, NativeWebSearchEnabled: true,
 		StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,

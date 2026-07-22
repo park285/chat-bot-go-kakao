@@ -147,8 +147,7 @@ func TestAcquirePaidWorkReportsContention(t *testing.T) {
 	service := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{},
 		replier,
 		allowGuard{},
@@ -186,8 +185,7 @@ func TestAcquirePaidWorkInvariantFailureDoesNotMasqueradeAsContention(t *testing
 	service := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{},
 		replier,
 		allowGuard{},
@@ -228,8 +226,7 @@ func TestAcquirePaidWorkContentionReplyFailureRequestsRetry(t *testing.T) {
 	service := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{},
 		replier,
 		allowGuard{},
@@ -270,8 +267,7 @@ func TestAcquirePaidWorkSuppressesReplyWhenRequestCanceled(t *testing.T) {
 	service := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{},
 		replier,
 		allowGuard{},

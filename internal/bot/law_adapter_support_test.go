@@ -32,7 +32,7 @@ func newLawTestService(t *testing.T, opts ...func(*lawTestService)) *lawTestServ
 	}
 
 	options := Options{
-		AsyncOptions:         AsyncOptions{CaptureTimeout: time.Second},
+		AsyncOptions:         AsyncOptions{},
 		GenerationTimeout:    time.Second,
 		SessionAppendTimeout: time.Second,
 		SessionManagementOptions: SessionManagementOptions{
@@ -50,8 +50,7 @@ func newLawTestService(t *testing.T, opts ...func(*lawTestService)) *lawTestServ
 	h.service = newTestService(
 		t,
 		h.sessions,
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		h.generator,
 		h.replier,
 		allowGuard{},

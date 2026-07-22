@@ -40,8 +40,7 @@ type replyPolicy struct {
 
 func NewService(
 	sessions sessionStore,
-	memoryService memoryContextClient,
-	publisher capturePublisher,
+	preferences userPreferencesStore,
 	generator generator,
 	irisClient replier,
 	guard promptGuard,
@@ -55,7 +54,7 @@ func NewService(
 		logger = slog.Default()
 	}
 
-	if err := validateServiceDependencies(sessions, memoryService, publisher, generator, irisClient, guard, messages, prompts); err != nil {
+	if err := validateServiceDependencies(sessions, preferences, generator, irisClient, guard, messages, prompts); err != nil {
 		return nil, fmt.Errorf("validate service dependencies: %w", err)
 	}
 
@@ -65,13 +64,11 @@ func NewService(
 	}
 
 	metricSet := newBotMetrics(metrics)
-	limiter := newCaptureLimiter(opts)
-	pool := newCapturePool(opts)
 	commandPool := newCommandPool(opts)
 	drawPool := newDrawPool(opts)
 	chatSummaryPool := newChatSummaryPool(opts)
-	coreDeps := newServiceCoreDeps(sessions, memoryService, generator, irisClient, guard, messages, prompts, metricSet, logger)
-	asyncDeps := newServiceAsyncDeps(opts, publisher, pool, limiter, commandPool, drawPool, chatSummaryPool, logger, metricSet)
+	coreDeps := newServiceCoreDeps(sessions, preferences, generator, irisClient, guard, messages, prompts, metricSet, logger)
+	asyncDeps := newServiceAsyncDeps(commandPool, drawPool, chatSummaryPool)
 	featureDeps := newServiceFeatureDeps(opts)
 	sessionDeps := newServiceSessionDeps(opts)
 	runtimeConfig := newServiceRuntimeConfig(opts, generator)
@@ -91,8 +88,7 @@ func NewService(
 
 func validateServiceDependencies(
 	sessions sessionStore,
-	memoryService memoryContextClient,
-	publisher capturePublisher,
+	preferences userPreferencesStore,
 	generator generator,
 	irisClient replier,
 	guard promptGuard,
@@ -100,8 +96,7 @@ func validateServiceDependencies(
 	prompts *prompt.Store,
 ) error {
 	if isNilDependency(sessions) ||
-		isNilDependency(memoryService) ||
-		isNilDependency(publisher) ||
+		isNilDependency(preferences) ||
 		isNilDependency(generator) ||
 		isNilDependency(irisClient) ||
 		isNilDependency(guard) ||

@@ -169,7 +169,7 @@ func TestHandleAskFillsUsageForCorrectedStreamingAnswer(t *testing.T) {
 		Text: "완결된 답변입니다.", Model: testModel, Usage: cliproxy.TokenUsage{OutputTokens: 7},
 	}}}
 	ctrl := Controller{Deps: Deps{
-		Runtime: &stubRuntime{}, Sessions: sessions, Memory: &stubMemoryClient{},
+		Runtime: &stubRuntime{}, Sessions: sessions,
 		Generator: correction, StreamGen: promiseStreamCounter{count: inputTokens},
 		Guard: &stubGuard{}, Messages: testMessages(), Metrics: &stubMetrics{}, Logger: testLogger(),
 		ChatModel: testModel, StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,

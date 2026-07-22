@@ -20,7 +20,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
-	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -34,16 +33,9 @@ type builtBotRuntime struct {
 	IrisClient *iris.H2CClient
 }
 
-//nolint:interfacebloat // App 배선이 bot 메모리와 사용자 chat 설정을 하나의 경계 클라이언트에 둔다.
 type botMemoryContextContract interface {
-	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (memcapture.Context, error)
-	ResetMemory(ctx context.Context, roomID, userID string) error
-	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
-	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
 	ThreadRepliesEnabled(ctx context.Context, userID string) (bool, error)
 	SetThreadRepliesEnabled(ctx context.Context, userID string, enabled bool) error
-	GetChatSettings(ctx context.Context, userID string) (bot.UserChatSettings, error)
-	SetChatSettings(ctx context.Context, userID string, patch bot.UserChatSettingsPatch) (bot.UserChatSettings, error)
 }
 
 type botBuildInput struct {
@@ -75,9 +67,6 @@ type boundaryClients struct {
 	Generator       chatGenerator
 	NativeWebSearch bool
 	IrisClient      *iris.H2CClient
-	Publisher       interface {
-		Publish(context.Context, *memcapture.CaptureRequest) error
-	}
 	ContextClient   botMemoryContextContract
 	HangangReporter *hangang.Reporter
 }

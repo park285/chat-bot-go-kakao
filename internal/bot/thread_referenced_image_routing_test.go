@@ -29,8 +29,7 @@ func TestThreadResolvedReferenceBlockedByGateSkipsDrawState(t *testing.T) {
 	downloadCalls := 0
 	svc := newTestService(t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{},
 		&stubReplier{},
 		allowGuard{},
@@ -91,8 +90,7 @@ func TestThreadResolvedReferenceWithoutDrawStateUsesRootURL(t *testing.T) {
 	downloadedExpectedReference := false
 	svc := newTestService(t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{},
 		&stubReplier{},
 		allowGuard{},

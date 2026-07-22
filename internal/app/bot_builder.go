@@ -98,7 +98,6 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 	service, err := bot.NewService( //nolint:contextcheck // 사용량 정리는 Service 수명 주기 context를 소유하고 CloseContext에서 종료한다.
 		in.SessionStore,
 		deps.Boundary.ContextClient,
-		deps.Boundary.Publisher,
 		deps.Boundary.Generator,
 		deps.Reply.ReplySender,
 		deps.Boundary.Guard,

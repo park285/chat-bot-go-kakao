@@ -92,7 +92,7 @@ func (s *snapshotOutbox) StageReply(_ context.Context, staged usage.StagedReply)
 
 func TestSendAnswerConfirmedFailsClosedWithoutConfirmedSender(t *testing.T) {
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
 
 	outcome, sent := sendAnswerConfirmed(t.Context(), svc, &messageContext{
 		RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:confirmed-required",
@@ -108,7 +108,7 @@ func TestSendAnswerConfirmedFailsClosedWithoutConfirmedSender(t *testing.T) {
 
 func TestSendStagedAnswerConfirmedSendsArtifactThroughConfirmedFileCapability(t *testing.T) {
 	fileReply := &confirmedFileReplyStub{outcome: irisreply.DeliveryDuplicate}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, fileReply, allowGuard{}, nil, Options{})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, fileReply, allowGuard{}, nil, Options{})
 	prepared := &artifact.Prepared{
 		Format: artifact.FormatTXT, FileName: "notes.txt", ContentType: "text/plain", Content: []byte("hello"),
 	}
@@ -131,7 +131,7 @@ func TestSendStagedAnswerConfirmedSendsArtifactThroughConfirmedFileCapability(t 
 
 func TestLoadQuestionReplyRejectsPendingSessionDeletionBeforeOutboxLoad(t *testing.T) {
 	outbox := &deletingSessionOutbox{guardErr: usage.ErrSessionDeletionInProgress}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
 	svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
 
 	_, found, err := loadQuestionReply(t.Context(), svc, &messageContext{
@@ -159,7 +159,7 @@ func TestSessionDeletionGuardTerminatesQuestionBeforeGeneration(t *testing.T) {
 			generator := &stubGenerator{reply: "must not generate", usage: cliproxy.TokenUsage{TotalTokens: 99}}
 			replier := &stubReplier{}
 			retryReports, permanentReports := 0, 0
-			svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{})
+			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 			svc.questionStatus = questionStatusDeps{
 				usage: outbox, writeTimeout: time.Second,
 				reportFailure:   func(context.Context) { retryReports++ },
@@ -185,7 +185,7 @@ func TestSessionDeletionGuardTerminatesQuestionBeforeGeneration(t *testing.T) {
 
 func TestDeliveryConflictRetriesWhenBlockedStateCannotPersist(t *testing.T) {
 	reports := 0
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
 	svc.questionStatus = questionStatusDeps{
 		usage: blockFailOutbox{}, writeTimeout: time.Second,
 		reportFailure: func(context.Context) { reports++ },
@@ -200,14 +200,13 @@ func TestDeliveryConflictRetriesWhenBlockedStateCannotPersist(t *testing.T) {
 	}
 }
 
-func TestStageQuestionReplySnapshotsSessionAndMemoryDestination(t *testing.T) {
+func TestStageQuestionReplySnapshotsSessionDestination(t *testing.T) {
 	outbox := &snapshotOutbox{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
 	svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
 	meta := &messageContext{
 		CanonicalMessageID: "message:snapshot", UserID: "user-original", RoomID: "room-original",
 		ThreadID: "delivery-thread", ThreadScope: 2, ActiveSessionID: "session-original",
-		ActiveThreadID: "capture-thread-original", MemoryEnabled: true,
 	}
 
 	result, err := stageQuestionReply(t.Context(), svc, meta, usage.StagedReply{ReplyText: "answer", StorageText: "stored"})
@@ -218,12 +217,11 @@ func TestStageQuestionReplySnapshotsSessionAndMemoryDestination(t *testing.T) {
 	if outbox.staged.ThreadID != "delivery-thread" || outbox.staged.SessionThreadID != "delivery-thread" {
 		t.Fatalf("delivery/session threads = %q/%q, want independently staged delivery-thread", outbox.staged.ThreadID, outbox.staged.SessionThreadID)
 	}
-	if outbox.staged.ActiveSessionID != "session-original" || outbox.staged.CaptureThreadID != "capture-thread-original" || !outbox.staged.MemoryEnabled {
-		t.Fatalf("staged snapshot = %#v, want original session and memory destination", outbox.staged)
+	if outbox.staged.ActiveSessionID != "session-original" {
+		t.Fatalf("staged snapshot = %#v, want original session destination", outbox.staged)
 	}
 	converted := stagedReplyToAnswer(result)
-	if converted.CanonicalMessageID != "message:snapshot" || converted.ActiveSessionID != outbox.staged.ActiveSessionID || converted.SessionThreadID != outbox.staged.SessionThreadID ||
-		converted.CaptureThreadID != outbox.staged.CaptureThreadID || converted.MemoryEnabled != outbox.staged.MemoryEnabled {
+	if converted.CanonicalMessageID != "message:snapshot" || converted.ActiveSessionID != outbox.staged.ActiveSessionID || converted.SessionThreadID != outbox.staged.SessionThreadID {
 		t.Fatalf("answer staged snapshot = %#v, want repository snapshot", converted)
 	}
 }

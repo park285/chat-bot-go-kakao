@@ -5,14 +5,10 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memorycmd"
-	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
 type (
-	AdminOptions          = adminchat.Options
-	AdminMemoryListResult = adminchat.MemoryListResult
-	AdminMemoryItem       = adminchat.MemoryItem
+	AdminOptions = adminchat.Options
 )
 
 func adminchatDepsVal(s *Service) adminchat.Dependencies {
@@ -26,32 +22,6 @@ func adminchatDepsVal(s *Service) adminchat.Dependencies {
 		},
 	}
 }
-
-type serviceMemoryCmdRuntime struct{ *Service }
-
-func (r serviceMemoryCmdRuntime) SendReplyWithPolicy(ctx context.Context, meta *memorycmd.MessageMeta, message, failureLog string) bool {
-	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
-}
-
-type serviceMemoryCmdMessages struct {
-	provider *messageprovider.Provider
-}
-
-func (m serviceMemoryCmdMessages) Get(key string) string {
-	return m.provider.Get(key)
-}
-
-func memoryCmdDepsVal(s *Service) memorycmd.Deps {
-	return memorycmd.Deps{
-		Runtime:               serviceMemoryCmdRuntime{s},
-		Memory:                s.memory,
-		Messages:              serviceMemoryCmdMessages{provider: s.messages},
-		Logger:                s.logger,
-		LongTermMemoryEnabled: s.longTermMemoryEnabled,
-	}
-}
-
-var _ memorycmd.Runtime = serviceMemoryCmdRuntime{}
 
 type serviceMemberIdentityRuntime struct{ *Service }
 

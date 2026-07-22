@@ -25,14 +25,13 @@ func newMentionInboxCarrierTestService(
 	service := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: "ok"},
 		&stubReplier{},
 		allowGuard{},
 		botMetrics,
 		Options{
-			AsyncOptions:                  AsyncOptions{CaptureTimeout: time.Second},
+			AsyncOptions:                  AsyncOptions{},
 			MentionInboxEnabled:           true,
 			MentionInboxRepository:        repository,
 			MentionInboxFailureRepository: repository,

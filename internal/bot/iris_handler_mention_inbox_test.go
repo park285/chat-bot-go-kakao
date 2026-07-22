@@ -57,8 +57,7 @@ func TestIrisMessageHandlerObserverRouteSkipsCommandPipeline(t *testing.T) {
 	service := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: "ok"},
 		replier,
 		allowGuard{},
@@ -103,8 +102,7 @@ func TestIrisMessageHandlerRejectsUnknownRoute(t *testing.T) {
 	service := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: "ok"},
 		replier,
 		allowGuard{},
@@ -133,8 +131,7 @@ func TestIrisMessageHandlerContinuesWhenMentionInboxIsDisabled(t *testing.T) {
 	service := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: "ok"},
 		replier,
 		allowGuard{},
@@ -160,8 +157,7 @@ func TestIrisMessageHandlerIgnoresInjectedRepositoryWhenMentionInboxIsDisabled(t
 	service := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: "ok"},
 		replier,
 		allowGuard{},

@@ -7,7 +7,7 @@ type MessageContext struct {
 	RoomID               string
 	ThreadID             string   // Iris reply용 실제 webhook thread
 	ActiveSessionID      string   // 세션 연산용 session_id (resolveActiveSession 결과)
-	ActiveThreadID       string   // 세션의 origin thread (메모리 연속성)
+	ActiveThreadID       string   // compatibility field for the session origin thread
 	SessionModel         string   // compatibility field; runtime always pins the configured primary model
 	SessionTemperature   *float64 // compatibility field; runtime ignores persisted overrides
 	ThreadScope          int
@@ -18,7 +18,6 @@ type MessageContext struct {
 	UserID               string
 	SenderName           string
 	Mentions             []IncomingMentionTarget
-	MemoryEnabled        bool
 	CanonicalMessageID   string
 	ThreadRepliesEnabled bool
 	ThreadRepliesKnown   bool
@@ -63,16 +62,6 @@ func (m *MessageContext) SessionKeyArgs() SessionStoreKeys {
 		ThreadID: m.SessionThreadKey(),
 		UserID:   m.UserID,
 	}
-}
-
-// CaptureThreadID는 메모리 캡처에 사용할 thread ID를 반환한다.
-// 세션의 origin thread (ActiveThreadID)가 있으면 사용, 없으면 webhook thread를 사용한다.
-func (m *MessageContext) CaptureThreadID() string {
-	if m.ActiveThreadID != "" {
-		return m.ActiveThreadID
-	}
-
-	return m.SessionThreadKey()
 }
 
 func (m *MessageContext) SessionThreadKey() string {

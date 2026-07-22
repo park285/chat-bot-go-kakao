@@ -17,13 +17,12 @@ func TestCommandInboxOutcomeStopsTimeoutRetryAfterFailureNotice(t *testing.T) {
 	svc := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: testActionAnswer},
 		replier,
 		allowGuard{},
 		&stubMetrics{},
-		Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
+		Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}},
 	)
 
 	outcome := commandInboxOutcome(
@@ -50,13 +49,12 @@ func TestCommandInboxOutcomeRetriesTimeoutWhenFailureNoticeFails(t *testing.T) {
 	svc := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: testActionAnswer},
 		replier,
 		allowGuard{},
 		&stubMetrics{},
-		Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
+		Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}},
 	)
 
 	outcome := commandInboxOutcome(

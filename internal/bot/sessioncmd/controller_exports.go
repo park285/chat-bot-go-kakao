@@ -32,21 +32,6 @@ func (s Controller) HandleResetCommand(ctx context.Context, meta *messageContext
 	s.handleReset(ctx, meta)
 }
 
-func (s Controller) HandleResetMemoryCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
-	if !s.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
-		return
-	}
-
-	releaseAsk := s.Deps.Runtime.AcquireAskLockForMutation(ctx, meta)
-	if releaseAsk == nil {
-		return
-	}
-
-	defer releaseAsk()
-
-	s.handleResetMemory(ctx, meta)
-}
-
 func (s Controller) HandleSessionListCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	s.handleSessionListCommand(ctx, meta, parsed)
 }

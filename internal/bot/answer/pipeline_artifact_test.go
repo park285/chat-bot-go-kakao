@@ -23,7 +23,7 @@ func TestRunPipeline_StagesGeneratedArtifact(t *testing.T) {
 		ReplyText: "파일입니다.", StorageText: "파일입니다.", Artifact: prepared,
 	}}
 	ctrl := Controller{Deps: Deps{
-		Runtime: runtime, Sessions: &stubSessionStore{}, Memory: &stubMemoryClient{},
+		Runtime: runtime, Sessions: &stubSessionStore{},
 		Generator: &stubGenerator{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger(),
 	}}
 

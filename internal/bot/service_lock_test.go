@@ -14,10 +14,6 @@ func TestWithDefaultOptions(t *testing.T) {
 
 	got := withDefaultOptions(&Options{})
 
-	if got.CaptureTimeout != 20*time.Second {
-		t.Fatalf("CaptureTimeout = %v, want %v", got.CaptureTimeout, 20*time.Second)
-	}
-
 	if got.GenerationTimeout != 45*time.Second {
 		t.Fatalf("GenerationTimeout = %v, want %v", got.GenerationTimeout, 45*time.Second)
 	}
@@ -36,14 +32,6 @@ func TestWithDefaultOptions(t *testing.T) {
 
 	if got.SessionAppendTimeout != 3*time.Second {
 		t.Fatalf("SessionAppendTimeout = %v, want %v", got.SessionAppendTimeout, 3*time.Second)
-	}
-
-	if got.CaptureWorkers != 4 {
-		t.Fatalf("CaptureWorkers = %d, want %d", got.CaptureWorkers, 4)
-	}
-
-	if got.CaptureQueueSize != 256 {
-		t.Fatalf("CaptureQueueSize = %d, want %d", got.CaptureQueueSize, 256)
 	}
 
 	if got.CommandWorkers != 4 {
@@ -69,10 +57,6 @@ func TestWithDefaultOptions(t *testing.T) {
 	if got.DrawQueueSize != 32 {
 		t.Fatalf("DrawQueueSize = %d, want %d", got.DrawQueueSize, 32)
 	}
-
-	if got.CaptureRateBurst != 1 {
-		t.Fatalf("CaptureRateBurst = %d, want %d", got.CaptureRateBurst, 1)
-	}
 }
 
 func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
@@ -84,7 +68,7 @@ func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 	gen := &blockingGenerator{reply: testActionAnswer, started: started, unblock: unblock}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, gen, replier, allowGuard{}, metrics, Options{})
 
 	// goroutine에서 첫 번째 질문 처리 시작 (blocking)
 	done := make(chan struct{})
@@ -139,7 +123,7 @@ func TestServiceAllowsDifferentUserWhileProcessing(t *testing.T) {
 	gen := &blockingGenerator{reply: testActionAnswer, started: started, unblock: unblock}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, gen, replier, allowGuard{}, metrics, Options{})
 
 	done := make(chan struct{})
 
@@ -184,7 +168,7 @@ func TestServiceAskLockRemainsRoomScopedWhilePaidWorkAdmissionIsGlobal(t *testin
 	gen := &blockingGenerator{reply: testActionAnswer, started: started, unblock: unblock}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, gen, replier, allowGuard{}, metrics, Options{})
 
 	svc.paidWork = newPaidWorkLimiter(0, 0)
 
@@ -230,7 +214,7 @@ func TestHandleAskCommandReturnsWhileAnswerJobRuns(t *testing.T) {
 	unblock := make(chan struct{})
 	gen := &blockingGenerator{reply: testActionAnswer, started: started, unblock: unblock}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, gen, replier, allowGuard{}, nil, Options{})
 
 	svc.inlineCommandJobs = false
 
@@ -266,9 +250,8 @@ func TestHandleAskCommandReturnsWhileAnswerJobRuns(t *testing.T) {
 func TestCommandLockTimeoutIncludesQueueWait(t *testing.T) {
 	t.Parallel()
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{
 		AsyncOptions: AsyncOptions{
-			CaptureTimeout:        time.Second,
 			CommandWorkers:        2,
 			CommandQueueSize:      4,
 			CommandMaxQueueAge:    20 * time.Millisecond,
@@ -319,11 +302,10 @@ func TestCommandLockTimeoutsUseKindSpecificJobBudgets(t *testing.T) {
 	}
 }
 
-func TestCloseDropsQueuedCommandJobsBeforeMemoryCapturePool(t *testing.T) {
+func TestCloseDropsQueuedCommandJobs(t *testing.T) {
 	t.Parallel()
 
-	publisher := &stubPublisher{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{memoryEnabled: true}, publisher, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{})
 
 	svc.inlineCommandJobs = false
 
@@ -331,9 +313,5 @@ func TestCloseDropsQueuedCommandJobsBeforeMemoryCapturePool(t *testing.T) {
 
 	if err := svc.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
-	}
-
-	if got := publisher.requestCount(); got != 0 {
-		t.Fatalf("memory capture requests = %d, want 0 for command dropped during shutdown", got)
 	}
 }

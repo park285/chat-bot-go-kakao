@@ -44,13 +44,12 @@ func (s *Service) CloseContext(ctx context.Context) error {
 		pool managedTaskQueue
 	}
 
-	targets := make([]closeTarget, 0, 4)
+	targets := make([]closeTarget, 0, 3)
 
 	for _, target := range []closeTarget{
 		{name: "command", pool: s.commandPool},
 		{name: "draw", pool: s.drawPool},
 		{name: "chat summary", pool: s.chatSummaryPool},
-		{name: "index", pool: s.indexPool},
 	} {
 		if target.pool != nil {
 			targets = append(targets, target)

@@ -17,21 +17,20 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
-func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testing.T) {
+func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{session: testPromptSession()}
-	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: testMemoryContext()}
-	publisher := &stubPublisher{}
+	preferences := &stubUserPreferences{}
 	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, memoryClient, publisher, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}})
+	svc := newTestService(t, sessions, preferences, generator, replier, allowGuard{}, nil, Options{})
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	threadID := " thread-1 "
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 current prompt", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &threadID}})
 
-	if generator.calls != 1 || len(generator.input.Messages) != 9 {
+	if generator.calls != 1 || len(generator.input.Messages) != 8 {
 		t.Fatalf("generator calls/input = %d/%d", generator.calls, len(generator.input.Messages))
 	}
 
@@ -41,7 +40,6 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 		{Role: promptcomposer.MessageRoleDeveloper, Content: "final output rules"},
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
-	assertPromptContextMemoryBlock(t, generator.input.Messages)
 	assertNativeWebSearchContextPlacement(t, generator.input.Messages)
 
 	assertInstructionOrderingValid(t, generator.input.Messages)
@@ -56,12 +54,6 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	}
 
 	assertSingleReply(t, replier.messages, testActionAnswer)
-	waitForPublisherRequests(t, publisher, 1)
-
-	requests := publisher.snapshotRequests()
-	if requests[0].Prompt != "current prompt" || requests[0].Answer != testActionAnswer {
-		t.Fatalf("publisher.requests = %#v", requests)
-	}
 }
 
 func assertNativeWebSearchContextPlacement(t *testing.T, msgs []cliproxy.Message) {
@@ -101,7 +93,7 @@ func TestServiceGeneratorUsesDetachedContext(t *testing.T) {
 
 	generator := &ctxAwareGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -126,7 +118,7 @@ func TestServiceFinalizeAnswerPassesUsageToSessionStore(t *testing.T) {
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: testActionAnswer, usage: usage}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{})
+	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
@@ -143,7 +135,7 @@ func TestServiceFinalizeAnswerStoresActualCompletionModel(t *testing.T) {
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: testActionAnswer, model: "gpt-5.4-mini-actual"}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{})
+	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 
 	meta := &webhook.MessageJSON{UserID: captureTestUserID}
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskCommand, Room: captureTestRoomID, JSON: meta})
@@ -159,7 +151,7 @@ func TestServiceFinalizeAnswerUsesDetachedSessionAppendContext(t *testing.T) {
 	sessions := &ctxAwareSessionStore{}
 	generator := &ctxAwareGenerator{reply: testActionAnswer}
 	replier := &ctxAwareReplier{}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -180,7 +172,7 @@ func TestServiceFinalizeAnswerUsesDetachedSessionAppendContext(t *testing.T) {
 func TestServiceNewSessionAppendContextRemainsChildOfJob(t *testing.T) {
 	t.Parallel()
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{})
 
 	parentCtx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -210,7 +202,7 @@ func TestServiceLogsQuestionMetadataWithoutContentOrHash(t *testing.T) {
 
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
 	svc.logger = logger
 
@@ -257,7 +249,7 @@ func TestServiceLogsIgnoredMessageWithoutPromptPreview(t *testing.T) {
 	var buf bytes.Buffer
 
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{})
 
 	svc.logger = logger
 
@@ -284,7 +276,7 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 	var infoBuf bytes.Buffer
 
 	infoLogger := slog.New(slog.NewJSONHandler(&infoBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	infoSvc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	infoSvc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{})
 
 	infoSvc.logger = infoLogger
 
@@ -301,7 +293,7 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 	var debugBuf bytes.Buffer
 
 	debugLogger := slog.New(slog.NewJSONHandler(&debugBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	debugSvc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	debugSvc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{})
 
 	debugSvc.logger = debugLogger
 
@@ -331,7 +323,7 @@ func TestAnswerPipelineStageLogLevels(t *testing.T) {
 	var buf bytes.Buffer
 
 	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
 	svc.logger = logger
 

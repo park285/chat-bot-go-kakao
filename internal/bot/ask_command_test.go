@@ -218,8 +218,7 @@ func newAskCommandTestService(
 	svc := newTestService(
 		t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		generator,
 		replier,
 		allowGuard{},

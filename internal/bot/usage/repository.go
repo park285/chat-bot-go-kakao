@@ -15,8 +15,10 @@ import (
 
 const MaxPruneBatch = 1000
 
-var ErrSessionDeletionInProgress = errors.New("managed session deletion is in progress")
-var ErrSessionDeleted = errors.New("managed session has been deleted")
+var (
+	ErrSessionDeletionInProgress = errors.New("managed session deletion is in progress")
+	ErrSessionDeleted            = errors.New("managed session has been deleted")
+)
 
 type DailyUsage struct {
 	UsedDate time.Time
@@ -66,9 +68,11 @@ func CanonicalTokens(total, input, output int64) (int64, error) {
 	if total < 0 || input < 0 || output < 0 {
 		return 0, errors.New("token counts must not be negative")
 	}
+
 	if total > 0 {
 		return total, nil
 	}
+
 	if input > math.MaxInt64-output {
 		return 0, errors.New("token count overflow")
 	}
@@ -79,18 +83,23 @@ func CanonicalTokens(total, input, output int64) (int64, error) {
 func (r *Repository) Record(ctx context.Context, canonicalMessageID, userID string, tokens int64) error {
 	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
 	userID = strings.TrimSpace(userID)
+
 	if canonicalMessageID == "" {
 		return errors.New("canonical message id is required")
 	}
+
 	if userID == "" {
 		return errors.New("user id is required")
 	}
+
 	if tokens <= 0 {
 		return errors.New("tokens must be positive")
 	}
+
 	if r == nil || r.db == nil {
 		return errors.New("usage repository unavailable")
 	}
+
 	if _, err := r.db.ExecContext(ctx, queryRecord, canonicalMessageID, userID, kstDate(r.clock()), tokens); err != nil {
 		return fmt.Errorf("record AI usage: %w", err)
 	}
@@ -98,7 +107,7 @@ func (r *Repository) Record(ctx context.Context, canonicalMessageID, userID stri
 	return nil
 }
 
-//nolint:wsl_v5,nlreturn // 입력 검증과 단일 SQL 결과를 순서대로 반환한다.
+//nolint:wsl_v5 // 입력 검증과 단일 SQL 결과를 순서대로 반환한다.
 func (r *Repository) Reserve(ctx context.Context, canonicalMessageID, userID string, tokens int64) (Reservation, error) {
 	canonicalMessageID, userID = strings.TrimSpace(canonicalMessageID), strings.TrimSpace(userID)
 	if canonicalMessageID == "" || userID == "" || tokens <= 0 {
@@ -116,7 +125,7 @@ func (r *Repository) Reserve(ctx context.Context, canonicalMessageID, userID str
 	return Reservation{Tokens: reserved, Delivered: delivered}, nil
 }
 
-//nolint:wsl_v5,nlreturn // 입력 검증 뒤 단일 ledger 갱신을 수행한다.
+//nolint:wsl_v5 // 입력 검증 뒤 단일 ledger 갱신을 수행한다.
 func (r *Repository) Finalize(ctx context.Context, canonicalMessageID string, tokens int64, preserve bool) error {
 	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
 	if canonicalMessageID == "" || tokens < 0 {
@@ -143,7 +152,7 @@ func (r *Repository) Finalize(ctx context.Context, canonicalMessageID string, to
 	return nil
 }
 
-//nolint:wsl_v5,nlreturn // exact payload와 ledger를 한 transaction에서 단계별로 처리한다.
+//nolint:wsl_v5 // exact payload와 ledger를 한 transaction에서 단계별로 처리한다.
 func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (StagedReply, error) {
 	staged.CanonicalMessageID = strings.TrimSpace(staged.CanonicalMessageID)
 	staged.UserID = strings.TrimSpace(staged.UserID)
@@ -201,7 +210,7 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 	return result, nil
 }
 
-//nolint:wsl_v5,nlreturn // not-found와 저장소 오류를 구분한다.
+//nolint:wsl_v5 // not-found와 저장소 오류를 구분한다.
 func (r *Repository) LoadReply(ctx context.Context, canonicalMessageID string) (StagedReply, bool, error) {
 	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
 	if canonicalMessageID == "" {
@@ -222,7 +231,7 @@ func (r *Repository) LoadReply(ctx context.Context, canonicalMessageID string) (
 	return staged, true, nil
 }
 
-//nolint:wsl_v5,nlreturn // outbox와 ledger를 동일 transaction에서 확정한다.
+//nolint:wsl_v5 // outbox와 ledger를 동일 transaction에서 확정한다.
 func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID string) error {
 	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
 	if canonicalMessageID == "" || r == nil || r.db == nil {
@@ -248,6 +257,7 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 		if err = tx.Commit(); err != nil {
 			return fmt.Errorf("commit zero-usage question reply delivery: %w", err)
 		}
+
 		return nil
 	}
 	usageResult, err := tx.ExecContext(ctx, queryFinalizeStagedUsage, canonicalMessageID)
@@ -268,7 +278,7 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 	return nil
 }
 
-//nolint:wsl_v5,nlreturn // conflict 상태만 저장하며 원문 오류는 저장하지 않는다.
+//nolint:wsl_v5 // conflict 상태만 저장하며 원문 오류는 저장하지 않는다.
 func (r *Repository) BlockReply(ctx context.Context, canonicalMessageID string) error {
 	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
 	if canonicalMessageID == "" || r == nil || r.db == nil {
@@ -291,7 +301,7 @@ func (r *Repository) BlockReply(ctx context.Context, canonicalMessageID string) 
 
 type rowScanner interface{ Scan(...any) error }
 
-//nolint:wsl_v5,nlreturn // SQL column order와 struct mapping을 한곳에 둔다.
+//nolint:wsl_v5 // SQL column order와 struct mapping을 한곳에 둔다.
 func scanStagedReply(row rowScanner) (StagedReply, error) {
 	var staged StagedReply
 	var artifactFormat, artifactFileName, artifactContentType string
@@ -320,7 +330,7 @@ func scanStagedReply(row rowScanner) (StagedReply, error) {
 	return staged, nil
 }
 
-//nolint:wsl_v5,nlreturn // DB constraint 이전에 값 불변식을 확인한다.
+//nolint:wsl_v5 // DB constraint 이전에 값 불변식을 확인한다.
 func validateStagedReply(staged StagedReply) error {
 	if staged.CanonicalMessageID == "" || staged.UserID == "" || staged.RoomID == "" || staged.ClientRequestID == "" || strings.TrimSpace(staged.ReplyText) == "" {
 		return errors.New("canonical identity, user id, reply target, request id, and reply text are required")
@@ -353,12 +363,15 @@ func (r *Repository) Get(ctx context.Context, userID string) (DailyUsage, error)
 	if userID == "" {
 		return DailyUsage{}, errors.New("user id is required")
 	}
+
 	if r == nil || r.db == nil {
 		return DailyUsage{}, errors.New("usage repository unavailable")
 	}
 
 	date := kstDate(r.clock())
+
 	var tokens int64
+
 	if err := r.db.QueryRowContext(ctx, queryGet, userID, date).Scan(&tokens); err != nil {
 		return DailyUsage{}, fmt.Errorf("get daily AI usage: %w", err)
 	}

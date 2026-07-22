@@ -47,7 +47,7 @@ func TestLoadWithContextLoadsSharedDotEnvParser(t *testing.T) {
 	t.Setenv("CHATBOTGO_LOAD_DOTENV", "true")
 	t.Setenv("CHATBOTGO_DOTENV_PATH", path)
 
-	cfg, err := loadWithContext(t.Context(), "memory")
+	cfg, err := loadWithContext(t.Context(), "database")
 	if err != nil {
 		t.Fatalf("loadWithContext() error = %v", err)
 	}
@@ -102,7 +102,7 @@ func TestLoadWithContextDoesNotLoadDotEnvByDefault(t *testing.T) {
 		t.Fatalf("WriteFile(.env) error = %v", err)
 	}
 
-	cfg, err := loadWithContext(t.Context(), "memory")
+	cfg, err := loadWithContext(t.Context(), "database")
 	if err != nil {
 		t.Fatalf("loadWithContext() error = %v", err)
 	}
@@ -132,7 +132,7 @@ func TestLoadWithContextFailsClosedOnInsecureSecretFile(t *testing.T) {
 
 	t.Setenv("DATABASE_URL_FILE", secretPath)
 
-	_, err := loadWithContext(t.Context(), "memory")
+	_, err := loadWithContext(t.Context(), "database")
 	if err == nil {
 		t.Fatal("loadWithContext() error = nil, want fail-closed error for insecure DATABASE_URL_FILE")
 	}
@@ -151,7 +151,7 @@ func TestLoadWithContextLoadsDotEnvWithExplicitOptIn(t *testing.T) {
 		t.Fatalf("WriteFile(local.env) error = %v", err)
 	}
 
-	cfg, err := loadWithContext(t.Context(), "memory")
+	cfg, err := loadWithContext(t.Context(), "database")
 	if err != nil {
 		t.Fatalf("loadWithContext() error = %v", err)
 	}

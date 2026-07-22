@@ -17,13 +17,12 @@ func TestHandleIncoming_DispatchesKnownCommand(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newTestService(t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: "ok"},
 		replier,
 		allowGuard{},
 		metrics,
-		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, Hangang: hangang},
+		Options{AsyncOptions: AsyncOptions{}, Hangang: hangang},
 	)
 	t.Cleanup(func() { _ = svc.Close() })
 
@@ -53,13 +52,12 @@ func TestHandleIncoming_IgnoresUnknownCommand(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newTestService(t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: "ok"},
 		replier,
 		allowGuard{},
 		metrics,
-		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
+		Options{},
 	)
 	t.Cleanup(func() { _ = svc.Close() })
 
@@ -86,13 +84,12 @@ func TestHandleIncoming_RejectsBannedUser(t *testing.T) {
 	generator := &stubGenerator{reply: "ok"}
 	svc := newTestService(t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		generator,
 		replier,
 		allowGuard{},
 		metrics,
-		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, BannedUserIDs: []string{testBannedUser}},
+		Options{AsyncOptions: AsyncOptions{}, BannedUserIDs: []string{testBannedUser}},
 	)
 	t.Cleanup(func() { _ = svc.Close() })
 
@@ -126,13 +123,12 @@ func TestHandleIncoming_NilMessage(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newTestService(t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: "ok"},
 		replier,
 		allowGuard{},
 		metrics,
-		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
+		Options{},
 	)
 	t.Cleanup(func() { _ = svc.Close() })
 
@@ -154,13 +150,12 @@ func TestHandleIncoming_EmptyTextAndRoom(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newTestService(t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: "ok"},
 		replier,
 		allowGuard{},
 		metrics,
-		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
+		Options{},
 	)
 	t.Cleanup(func() { _ = svc.Close() })
 
@@ -176,13 +171,12 @@ func TestClose_ShutsDownPools(t *testing.T) {
 
 	svc := newTestService(t,
 		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
+		&stubUserPreferences{},
 		&stubGenerator{reply: "ok"},
 		&stubReplier{},
 		allowGuard{},
 		nil,
-		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
+		Options{},
 	)
 
 	if err := svc.Close(); err != nil {
@@ -205,12 +199,12 @@ func TestAcquireUserLock_Success(t *testing.T) {
 
 	locker := userlock.NewInMemoryLocker()
 	svc := newPartialServiceForTest(partialServiceForTest{
-		sessions:   &stubSessionStore{},
-		memory:     &stubMemoryContextClient{},
-		irisClient: &stubReplier{},
-		messages:   testMessages(t),
-		metrics:    &stubMetrics{},
-		userLocker: locker,
+		sessions:        &stubSessionStore{},
+		userPreferences: &stubUserPreferences{},
+		irisClient:      &stubReplier{},
+		messages:        testMessages(t),
+		metrics:         &stubMetrics{},
+		userLocker:      locker,
 	})
 
 	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
@@ -234,12 +228,12 @@ func TestAcquireUserLock_AlreadyHeld(t *testing.T) {
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	svc := newPartialServiceForTest(partialServiceForTest{
-		sessions:   &stubSessionStore{},
-		memory:     &stubMemoryContextClient{},
-		irisClient: replier,
-		messages:   testMessages(t),
-		metrics:    metrics,
-		userLocker: locker,
+		sessions:        &stubSessionStore{},
+		userPreferences: &stubUserPreferences{},
+		irisClient:      replier,
+		messages:        testMessages(t),
+		metrics:         metrics,
+		userLocker:      locker,
 	})
 
 	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
@@ -272,12 +266,12 @@ func TestAcquireUserLock_EmptyUserID(t *testing.T) {
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	svc := newPartialServiceForTest(partialServiceForTest{
-		sessions:   &stubSessionStore{},
-		memory:     &stubMemoryContextClient{},
-		irisClient: replier,
-		messages:   testMessages(t),
-		metrics:    metrics,
-		userLocker: locker,
+		sessions:        &stubSessionStore{},
+		userPreferences: &stubUserPreferences{},
+		irisClient:      replier,
+		messages:        testMessages(t),
+		metrics:         metrics,
+		userLocker:      locker,
 	})
 
 	meta := &messageContext{RoomID: captureTestRoomID, UserID: ""}
@@ -297,12 +291,12 @@ func TestAcquireUserLock_ReleaseAllowsReacquire(t *testing.T) {
 
 	locker := userlock.NewInMemoryLocker()
 	svc := newPartialServiceForTest(partialServiceForTest{
-		sessions:   &stubSessionStore{},
-		memory:     &stubMemoryContextClient{},
-		irisClient: &stubReplier{},
-		messages:   testMessages(t),
-		metrics:    &stubMetrics{},
-		userLocker: locker,
+		sessions:        &stubSessionStore{},
+		userPreferences: &stubUserPreferences{},
+		irisClient:      &stubReplier{},
+		messages:        testMessages(t),
+		metrics:         &stubMetrics{},
+		userLocker:      locker,
 	})
 
 	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
@@ -327,11 +321,11 @@ func TestObserveIgnoredCommand(t *testing.T) {
 
 	metrics := &stubMetrics{}
 	svc := newPartialServiceForTest(partialServiceForTest{
-		sessions:   &stubSessionStore{},
-		memory:     &stubMemoryContextClient{},
-		irisClient: &stubReplier{},
-		messages:   testMessages(t),
-		metrics:    metrics,
+		sessions:        &stubSessionStore{},
+		userPreferences: &stubUserPreferences{},
+		irisClient:      &stubReplier{},
+		messages:        testMessages(t),
+		metrics:         metrics,
 	})
 
 	svc.observeIgnoredCommand()

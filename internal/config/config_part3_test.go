@@ -41,87 +41,8 @@ func applyValidDatabaseRuntimeConfig(cfg *Config) {
 	cfg.DatabaseConnMaxIdleTime = 15 * time.Minute
 }
 
-func applyValidMemoryConfig(cfg *Config) {
-	cfg.GeminiAPIKey = testGeminiAPIKey
-	cfg.GCPProject = "test-project"
-	cfg.GCPLocation = testLocationUSCentral1
-	cfg.GCPIndexLocation = testLocationGlobal
-	cfg.GeminiIndexModel = testModelGeminiFlashLite
-	cfg.MemoryTopK = 5
-	cfg.MemoryContextLimit = 3
-	cfg.IndexingTimeout = 20 * time.Second
-	cfg.MemoryIndexWorkers = 4
-	cfg.MemoryIndexQueueSize = 256
-	cfg.MemoryIndexRateLimit = 2
-	cfg.MemoryIndexRateBurst = 1
-}
-
 func newValidSplitBotConfig() *Config {
-	cfg := newValidConfig()
-
-	clearBotMemoryOnlyFields(cfg)
-
-	return cfg
-}
-
-func newValidSplitMemoryConfig() *Config {
-	cfg := newValidConfig()
-
-	clearMemoryRuntimeOnlyFields(cfg)
-
-	return cfg
-}
-
-func clearBotMemoryOnlyFields(cfg *Config) {
-	cfg.LongTermMemoryEnabled = false
-	cfg.GeminiAPIKey = ""
-	cfg.GeminiIndexModel = ""
-	cfg.DatabaseURL = ""
-	cfg.DatabaseMaxOpenConns = 0
-	cfg.DatabaseMaxIdleConns = 0
-	cfg.DatabaseConnMaxLifetime = 0
-	cfg.DatabaseConnMaxIdleTime = 0
-}
-
-func clearMemoryRuntimeOnlyFields(cfg *Config) {
-	clearMemoryRuntimeBotEndpointFields(cfg)
-	clearMemoryRuntimeCLIProxyFields(cfg)
-	clearMemoryRuntimeLocalServiceFields(cfg)
-}
-
-func clearMemoryRuntimeBotEndpointFields(cfg *Config) {
-	cfg.ServerPort = 30002
-	cfg.LogFile = "memory.log"
-	cfg.OTelServiceName = "chat-bot-go-kakao-memory"
-	cfg.AdminEnabled = false
-	cfg.AdminToken = ""
-	cfg.AdminUserIDs = nil
-	cfg.AdminUserRoles = nil
-	cfg.AdminRoomIDs = nil
-	cfg.IrisMaxIdleConns = 0
-	cfg.IrisMaxIdleConnsPerHost = 0
-	cfg.IrisIdleConnTimeout = 0
-}
-
-func clearMemoryRuntimeCLIProxyFields(cfg *Config) {
-	cfg.CLIProxyBaseURL = ""
-	cfg.CLIProxyAPIKey = ""
-	cfg.CLIProxyModel = ""
-	cfg.CLIProxyMaxIdleConns = 0
-	cfg.CLIProxyMaxIdleConnsPerHost = 0
-	cfg.CLIProxyDialTimeout = 0
-	cfg.CLIProxyResponseHeaderTimeout = 0
-	cfg.CLIProxyIdleConnTimeout = 0
-	cfg.CLIProxyBreakerEnabled = false
-	cfg.CLIProxyBreakerInterval = 0
-	cfg.CLIProxyBreakerOpenTimeout = 0
-	cfg.CLIProxyBreakerFailureCount = 0
-	cfg.CLIProxyBreakerHalfOpenMax = 0
-}
-
-func clearMemoryRuntimeLocalServiceFields(cfg *Config) {
-	cfg.MessagesPath = ""
-	cfg.MemoryIndexRateLimit = 0
+	return newValidConfig()
 }
 
 func assertErrorContainsAll(t *testing.T, err error, wants ...string) {
@@ -170,132 +91,6 @@ func loadExampleEnvKeys(t *testing.T) map[string]struct{} {
 	return keys
 }
 
-func assertRuntimeFieldsUntouched(
-	t *testing.T,
-	cfg *Config,
-	apply func(*Config),
-	setEnv func(*testing.T),
-	assertMutated func(*testing.T, *Config),
-	assertUntouched func(*testing.T, *Config),
-) {
-	t.Helper()
-
-	setEnv(t)
-	apply(cfg)
-	assertMutated(t, cfg)
-	assertUntouched(t, cfg)
-}
-
-type stringFieldExpectation struct {
-	label   string
-	current func(*Config) string
-	want    string
-}
-
-type stringFieldSpec struct {
-	label string
-	want  string
-}
-
-func assertStringFields(t *testing.T, cfg *Config, fields []stringFieldExpectation) {
-	t.Helper()
-
-	for _, field := range fields {
-		if got := field.current(cfg); got != field.want {
-			t.Fatalf("%s = %q, want %q", field.label, got, field.want)
-		}
-	}
-}
-
-func runApplyRuntimeEnvConfigTest(
-	t *testing.T,
-	cfg *Config,
-	apply func(*Config),
-	setEnv func(*testing.T),
-	assertMutated func(*testing.T, *Config),
-	untouched []stringFieldExpectation,
-) {
-	t.Helper()
-
-	assertRuntimeFieldsUntouched(t, cfg, apply, setEnv, assertMutated, func(t *testing.T, cfg *Config) {
-		t.Helper()
-		assertStringFields(t, cfg, untouched)
-	})
-}
-
-func envSetter(env map[string]string) func(*testing.T) {
-	return func(t *testing.T) {
-		t.Helper()
-
-		for key, value := range env {
-			t.Setenv(key, value)
-		}
-	}
-}
-
-func newStringFieldExpectation(label string, current func(*Config) string, want string) stringFieldExpectation {
-	return stringFieldExpectation{label: label, current: current, want: want}
-}
-
-type runtimeBoundaryTestCase struct {
-	name      string
-	cfg       *Config
-	apply     func(*Config)
-	env       map[string]string
-	mutated   []stringFieldExpectation
-	untouched []stringFieldExpectation
-}
-
-func newRuntimeBoundaryTestCase(
-	name string,
-	cfg *Config,
-	apply func(*Config),
-	env map[string]string,
-	mutated []stringFieldExpectation,
-	untouched []stringFieldExpectation,
-) runtimeBoundaryTestCase {
-	return runtimeBoundaryTestCase{
-		name:      name,
-		cfg:       cfg,
-		apply:     apply,
-		env:       env,
-		mutated:   mutated,
-		untouched: untouched,
-	}
-}
-
-func newStringFieldExpectations(specs ...stringFieldSpec) []stringFieldExpectation {
-	fields := make([]stringFieldExpectation, 0, len(specs))
-	for _, spec := range specs {
-		fields = append(fields, newStringFieldExpectation(spec.label, configStringField(spec.label), spec.want))
-	}
-
-	return fields
-}
-
-func configStringField(label string) func(*Config) string {
-	switch label {
-	case "CLIProxyAPIKey":
-		return func(cfg *Config) string { return cfg.CLIProxyAPIKey }
-	case "MessagesPath":
-		return func(cfg *Config) string { return cfg.MessagesPath }
-	case "DatabaseURL":
-		return func(cfg *Config) string { return cfg.DatabaseURL }
-	case "GeminiAPIKey":
-		return func(cfg *Config) string { return cfg.GeminiAPIKey }
-	case "GCPProject":
-		return func(cfg *Config) string { return cfg.GCPProject }
-	case "GCPLocation":
-		return func(cfg *Config) string { return cfg.GCPLocation }
-	case "GCPIndexLocation":
-		return func(cfg *Config) string { return cfg.GCPIndexLocation }
-	case "GeminiIndexModel":
-		return func(cfg *Config) string { return cfg.GeminiIndexModel }
-	default:
-		panic("unknown config field label: " + label)
-	}
-}
-
 func invalidConfigForValidation(valid *Config) *Config {
 	invalid := *valid
 
@@ -307,12 +102,9 @@ func invalidConfigForValidation(valid *Config) *Config {
 func applyInvalidValidationFields(cfg *Config) {
 	applyInvalidSharedValidationFields(cfg)
 	applyInvalidBotValidationFields(cfg)
-	applyInvalidMemoryValidationFields(cfg)
 }
 
 func applyInvalidSharedValidationFields(cfg *Config) {
-	cfg.MemoryContextLimit = 6
-	cfg.MemoryTopK = 5
 	cfg.LogFormat = "yaml"
 	cfg.LogDir = ""
 	cfg.LogFile = ""

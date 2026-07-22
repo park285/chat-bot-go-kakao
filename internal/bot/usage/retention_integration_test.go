@@ -37,24 +37,30 @@ func TestPruneBeforeRemovesAgedOutboxOrphansButProtectsActiveInboxIntegration(t 
 		{messageID: "old-staged-retry", state: retentionStateStaged, createdAt: old, inboxStatus: "retry", wantPresent: true},
 		{messageID: "recent-staged-orphan", state: retentionStateStaged, createdAt: recent, wantPresent: true},
 	}
+
 	for _, fixture := range fixtures {
 		insertRetentionOutbox(t, db, fixture.messageID, fixture.state, fixture.createdAt)
 		insertRetentionLedger(t, db, fixture.messageID, fixture.state, fixture.createdAt)
+
 		if fixture.inboxStatus != "" {
 			insertRetentionInbox(t, db, fixture.messageID, fixture.inboxStatus, old)
 		}
 	}
+
 	deleted, err := NewRepository(db).PruneBefore(t.Context(), recent.Add(-30*24*time.Hour), 100)
 	if err != nil {
 		t.Fatalf("PruneBefore() error = %v", err)
 	}
+
 	if deleted != 5 {
 		t.Fatalf("PruneBefore() deleted = %d, want maximum target count 5", deleted)
 	}
+
 	for _, fixture := range fixtures {
 		if present := retentionRowExists(t, db, "question_reply_outbox", fixture.messageID); present != fixture.wantPresent {
 			t.Errorf("outbox %q present = %v, want %v", fixture.messageID, present, fixture.wantPresent)
 		}
+
 		if present := retentionRowExists(t, db, "ai_usage_ledger", fixture.messageID); present != fixture.wantPresent {
 			t.Errorf("usage ledger %q present = %v, want %v", fixture.messageID, present, fixture.wantPresent)
 		}
@@ -65,6 +71,7 @@ func TestPruneBeforeRemovesConvergedSessionTurnsAndPreservesReplayDependenciesIn
 	db := newRetentionTestDB(t)
 	old := time.Now().UTC().Add(-60 * 24 * time.Hour)
 	recent := time.Now().UTC()
+
 	insertRetentionSession(t, db, "retention-session")
 	insertRetentionTurn(t, db, "retention-session", "old-turn-terminal-outbox", old)
 	insertRetentionOutbox(t, db, "old-turn-terminal-outbox", retentionStateFinalized, recent)
@@ -81,9 +88,11 @@ func TestPruneBeforeRemovesConvergedSessionTurnsAndPreservesReplayDependenciesIn
 	if err != nil {
 		t.Fatalf("PruneBefore() error = %v", err)
 	}
+
 	if deleted != 2 {
 		t.Fatalf("PruneBefore() deleted = %d, want maximum target count 2", deleted)
 	}
+
 	wants := map[string]bool{
 		"old-turn-terminal-outbox": false,
 		"old-turn-no-outbox":       false,
@@ -96,9 +105,11 @@ func TestPruneBeforeRemovesConvergedSessionTurnsAndPreservesReplayDependenciesIn
 			t.Errorf("session turn %q present = %v, want %v", messageID, present, wantPresent)
 		}
 	}
+
 	if !retentionRowExists(t, db, "question_reply_outbox", "old-turn-terminal-outbox") {
 		t.Fatal("recent terminal outbox was removed while pruning its aged converged turn application")
 	}
+
 	for _, table := range []string{"question_reply_outbox", "session_turn_applications", "ai_usage_ledger"} {
 		if !retentionRowExists(t, db, table, "old-turn-active-inbox") {
 			t.Errorf("active retry dependency %s was pruned", table)
@@ -110,26 +121,33 @@ func TestPruneBeforeReportsFullSessionTurnBatchIntegration(t *testing.T) {
 	db := newRetentionTestDB(t)
 	old := time.Now().UTC().Add(-60 * 24 * time.Hour)
 	cutoff := time.Now().UTC().Add(-30 * 24 * time.Hour)
+
 	insertRetentionSession(t, db, "bounded-session")
 	insertRetentionTurn(t, db, "bounded-session", "bounded-turn-1", old)
 	insertRetentionTurn(t, db, "bounded-session", "bounded-turn-2", old)
+
 	repository := NewRepository(db)
+
 	for call, wantRemaining := range []int{1, 0} {
 		deleted, err := repository.PruneBefore(t.Context(), cutoff, 1)
 		if err != nil {
 			t.Fatalf("PruneBefore() call %d error = %v", call+1, err)
 		}
+
 		if deleted != 1 {
 			t.Fatalf("PruneBefore() call %d deleted = %d, want full batch signal 1", call+1, deleted)
 		}
+
 		if remaining := retentionRowCount(t, db, "session_turn_applications"); remaining != wantRemaining {
 			t.Fatalf("remaining session turns after call %d = %d, want %d", call+1, remaining, wantRemaining)
 		}
 	}
+
 	deleted, err := repository.PruneBefore(t.Context(), cutoff, 1)
 	if err != nil {
 		t.Fatalf("final PruneBefore() error = %v", err)
 	}
+
 	if deleted != 0 {
 		t.Fatalf("final PruneBefore() deleted = %d, want 0", deleted)
 	}
@@ -137,17 +155,23 @@ func TestPruneBeforeReportsFullSessionTurnBatchIntegration(t *testing.T) {
 
 func TestDeliveryFinalizationFailsClosedWithoutUsageReservationIntegration(t *testing.T) {
 	db := newRetentionTestDB(t)
+
 	const messageID = "missing-usage-reservation"
+
 	insertRetentionOutbox(t, db, messageID, retentionStateStaged, time.Now().UTC())
+
 	repository := NewRepository(db)
 	err := repository.MarkReplyDelivered(t.Context(), messageID)
+
 	if err == nil || !strings.Contains(err.Error(), "reservation is missing") {
 		t.Fatalf("MarkReplyDelivered() error = %v, want missing reservation", err)
 	}
+
 	loaded, found, err := repository.LoadReply(t.Context(), messageID)
 	if err != nil || !found || loaded.Delivered {
 		t.Fatalf("LoadReply() after failed delivery = %#v, found=%v error=%v, want staged rollback", loaded, found, err)
 	}
+
 	err = repository.Finalize(t.Context(), "missing-direct-reservation", 2, false)
 	if err == nil || !strings.Contains(err.Error(), "reservation is missing") {
 		t.Fatalf("Finalize() error = %v, want missing reservation", err)
@@ -162,31 +186,39 @@ func TestZeroUsageReplyDeliveryAndFinalizationWithoutLedgerIntegration(t *testin
 		ClientRequestID: "zero-request", ReplyText: "zero usage exact reply", StorageText: "zero usage storage",
 		SessionThreadID: "zero-thread",
 	}
+
 	result, err := repository.StageReply(t.Context(), staged)
 	if err != nil {
 		t.Fatalf("StageReply() error = %v", err)
 	}
+
 	if !result.Persisted || result.TotalTokens != 0 || result.InputTokens != 0 || result.OutputTokens != 0 {
 		t.Fatalf("StageReply() = %#v, want persisted zero-token reply", result)
 	}
+
 	if rows := retentionRowCount(t, db, "ai_usage_ledger"); rows != 0 {
 		t.Fatalf("usage ledger rows after zero-token stage = %d, want 0", rows)
 	}
+
 	for attempt := 1; attempt <= 2; attempt++ {
 		if markErr := repository.MarkReplyDelivered(t.Context(), staged.CanonicalMessageID); markErr != nil {
 			t.Fatalf("MarkReplyDelivered() attempt %d error = %v", attempt, markErr)
 		}
 	}
+
 	if clearErr := repository.ClearReply(t.Context(), staged.CanonicalMessageID); clearErr != nil {
 		t.Fatalf("ClearReply() error = %v", clearErr)
 	}
+
 	loaded, found, err := repository.LoadReply(t.Context(), staged.CanonicalMessageID)
 	if err != nil || !found || !loaded.Finalized || loaded.ReplyText != "[finalized]" || loaded.StorageText != "" {
 		t.Fatalf("LoadReply() after zero usage finalization = %#v, found=%v error=%v", loaded, found, err)
 	}
+
 	if rows := retentionRowCount(t, db, "ai_usage_ledger"); rows != 0 {
 		t.Fatalf("usage ledger rows after zero-token finalization = %d, want 0", rows)
 	}
+
 	if finalizeErr := repository.Finalize(t.Context(), "zero-direct-finalize", 0, false); finalizeErr != nil {
 		t.Fatalf("Finalize() zero-token no-op error = %v", finalizeErr)
 	}
@@ -194,22 +226,28 @@ func TestZeroUsageReplyDeliveryAndFinalizationWithoutLedgerIntegration(t *testin
 
 func newRetentionTestDB(t *testing.T) *sql.DB {
 	t.Helper()
+
 	db := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
+
 	return db
 }
 
 func insertRetentionOutbox(t *testing.T, db *sql.DB, messageID, state string, createdAt time.Time) {
 	t.Helper()
+
 	var deliveredAt, terminalAt any
+
 	if state == retentionStateDelivered || state == retentionStateFinalized {
 		deliveredAt = createdAt
 	}
+
 	if state == "blocked" || state == retentionStateFinalized || state == "canceled" {
 		terminalAt = createdAt
 	}
+
 	if _, err := db.ExecContext(t.Context(), `
 		INSERT INTO question_reply_outbox (
 			canonical_message_id, user_id, room_id, thread_id, thread_scope,
@@ -225,6 +263,7 @@ func insertRetentionOutbox(t *testing.T, db *sql.DB, messageID, state string, cr
 
 func insertRetentionInbox(t *testing.T, db *sql.DB, messageID, status string, createdAt time.Time) {
 	t.Helper()
+
 	if _, err := db.ExecContext(t.Context(), `
 		INSERT INTO webhook_inbox (
 			message_id, ordering_key, payload, status, created_at, updated_at, completed_at
@@ -237,10 +276,13 @@ func insertRetentionInbox(t *testing.T, db *sql.DB, messageID, status string, cr
 
 func insertRetentionLedger(t *testing.T, db *sql.DB, messageID, outboxState string, createdAt time.Time) {
 	t.Helper()
+
 	usageState := "pending"
+
 	if outboxState == retentionStateDelivered || outboxState == retentionStateFinalized {
 		usageState = retentionStateDelivered
 	}
+
 	if _, err := db.ExecContext(t.Context(), `
 		INSERT INTO ai_usage_ledger (
 			canonical_message_id, user_id, used_date, token_count, state, created_at
@@ -251,6 +293,7 @@ func insertRetentionLedger(t *testing.T, db *sql.DB, messageID, outboxState stri
 
 func insertRetentionSession(t *testing.T, db *sql.DB, sessionID string) {
 	t.Helper()
+
 	if _, err := db.ExecContext(t.Context(), `
 		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
 		VALUES ($1, 'retention-room', 'retention-user', 1)`, sessionID); err != nil {
@@ -260,6 +303,7 @@ func insertRetentionSession(t *testing.T, db *sql.DB, sessionID string) {
 
 func insertRetentionTurn(t *testing.T, db *sql.DB, sessionID, messageID string, appliedAt time.Time) {
 	t.Helper()
+
 	if _, err := db.ExecContext(t.Context(), `
 		INSERT INTO session_turn_applications (session_id, canonical_message_id, applied_at)
 		VALUES ($1, $2, $3)`, sessionID, messageID, appliedAt); err != nil {
@@ -269,20 +313,28 @@ func insertRetentionTurn(t *testing.T, db *sql.DB, sessionID, messageID string, 
 
 func retentionRowExists(t *testing.T, db *sql.DB, table, messageID string) bool {
 	t.Helper()
+
 	query := "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE canonical_message_id = $1)"
+
 	var exists bool
+
 	if err := db.QueryRowContext(t.Context(), query, messageID).Scan(&exists); err != nil {
 		t.Fatalf("check %s row %q: %v", table, messageID, err)
 	}
+
 	return exists
 }
 
 func retentionRowCount(t *testing.T, db *sql.DB, table string) int {
 	t.Helper()
+
 	query := "SELECT count(*) FROM " + table
+
 	var count int
+
 	if err := db.QueryRowContext(t.Context(), query).Scan(&count); err != nil {
 		t.Fatalf("count %s rows: %v", table, err)
 	}
+
 	return count
 }

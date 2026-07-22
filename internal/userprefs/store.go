@@ -39,6 +39,7 @@ func (s *Store) ThreadRepliesEnabled(ctx context.Context, userID string) (bool, 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return true, nil
 	}
+
 	if err != nil {
 		return true, fmt.Errorf("query thread reply preference: %w", err)
 	}
@@ -79,6 +80,7 @@ func (s *Store) GetChatSettings(ctx context.Context, userID string) (ChatSetting
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ChatSettings{}, nil
 	}
+
 	if err != nil {
 		return ChatSettings{}, fmt.Errorf("query chat settings: %w", err)
 	}

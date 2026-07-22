@@ -5,17 +5,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"strings"
 	"testing"
 	"time"
 
 	"google.golang.org/genai"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 const (
-	testIndexModel = "index-model"
 	testDrawPrompt = "draw a train"
 	testQuestion   = "question"
 	testContent    = "one"
@@ -94,59 +90,13 @@ func (f *fakeModelAPI) Backend() genai.Backend {
 	return f.backend
 }
 
-func testPromptStore(t *testing.T) *prompt.Store {
-	t.Helper()
-
-	store, err := prompt.NewStoreFromYAML(`
-memory:
-  extract:
-    system: "extract system"
-    user: "{payload_json}"
-`)
-	if err != nil {
-		t.Fatalf("NewStoreFromYAML() error = %v", err)
-	}
-
-	return store
-}
-
 func testClient(t *testing.T, models modelAPI) *Client {
 	t.Helper()
 
 	return &Client{
 		models:        models,
-		indexModel:    testIndexModel,
 		visionModel:   "vision-model",
 		imageGenModel: "image-gen-model",
-		timeout:       time.Second,
-		prompts:       testPromptStore(t),
-	}
-}
-
-func promptStoreFromYAML(t *testing.T, content string) *prompt.Store {
-	t.Helper()
-
-	store, err := prompt.NewStoreFromYAML(content)
-	if err != nil {
-		t.Fatalf("NewStoreFromYAML() error = %v", err)
-	}
-
-	return store
-}
-
-func assertExtractMemoriesPromptError(t *testing.T, promptYAML, want string) {
-	t.Helper()
-
-	client := &Client{
-		models:     &fakeModelAPI{},
-		indexModel: testIndexModel,
-		timeout:    time.Second,
-		prompts:    promptStoreFromYAML(t, promptYAML),
-	}
-
-	_, err := client.ExtractMemories(t.Context(), MemoryExtractionInput{})
-	if err == nil || !strings.Contains(err.Error(), want) {
-		t.Fatalf("ExtractMemories() error = %v", err)
 	}
 }
 
@@ -166,7 +116,7 @@ func TestNewClientUsesDefaultTimeoutAndTrimsModels(t *testing.T) {
 		return fake, nil
 	}
 
-	client, err := NewClient(t.Context(), "test-project", "us-central1", " index-model ", " vision-model ", " image-gen-model ", 0, testPromptStore(t), nil)
+	client, err := NewClient(t.Context(), "test-project", "us-central1", " vision-model ", " image-gen-model ", 0, nil)
 	if err != nil {
 		t.Fatalf("NewClient() error = %v", err)
 	}
@@ -201,10 +151,6 @@ func assertNewClientFactoryArgs(t *testing.T, client *Client, fake *fakeModelAPI
 func assertNewClientModels(t *testing.T, client *Client) {
 	t.Helper()
 
-	if client.IndexModel() != testIndexModel {
-		t.Fatalf("IndexModel() = %q, want %q", client.IndexModel(), testIndexModel)
-	}
-
 	if client.VisionModel() != "vision-model" {
 		t.Fatalf("VisionModel() = %q, want %q", client.VisionModel(), "vision-model")
 	}
@@ -217,7 +163,7 @@ func assertNewClientModels(t *testing.T, client *Client) {
 func assertNewClientMetadata(t *testing.T, client *Client) {
 	t.Helper()
 
-	if client.timeout != 20*time.Second || client.logger == nil {
+	if client.logger == nil {
 		t.Fatalf("client = %#v", client)
 	}
 }
