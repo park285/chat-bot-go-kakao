@@ -12,19 +12,15 @@ import (
 func TestRepositoryIdempotencyKSTAndBoundedPruneIntegration(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	db := dbtest.NewTempDB(t, dsn, t.Name())
-
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
 	repository := NewRepository(db)
-
 	repository.now = func() time.Time { return time.Date(2026, time.July, 18, 15, 0, 0, 0, time.UTC) }
-
 	if err := repository.Record(t.Context(), "message:1", "user-1", 12); err != nil {
 		t.Fatalf("Record() error = %v", err)
 	}
-
 	for _, tokens := range []int64{0, -1} {
 		if _, insertErr := db.ExecContext(t.Context(), `
 			INSERT INTO ai_usage_ledger (canonical_message_id, user_id, used_date, token_count)
@@ -32,7 +28,6 @@ func TestRepositoryIdempotencyKSTAndBoundedPruneIntegration(t *testing.T) {
 			t.Fatalf("database accepted token_count %d, want strict-positive constraint failure", tokens)
 		}
 	}
-
 	if err := repository.Record(t.Context(), "message:1", "user-1", 99); err != nil {
 		t.Fatalf("idempotent Record() error = %v", err)
 	}
@@ -41,27 +36,22 @@ func TestRepositoryIdempotencyKSTAndBoundedPruneIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}
-
 	if daily.Tokens != 12 || daily.UsedDate.Day() != 19 {
 		t.Fatalf("DailyUsage = %#v, want 12 tokens on KST July 19", daily)
 	}
-
 	if _, insertErr := db.ExecContext(t.Context(), `
 		INSERT INTO ai_usage_ledger (canonical_message_id, user_id, used_date, token_count)
 		VALUES ('old:1', 'user-1', DATE '2026-07-01', 1),
 		       ('old:2', 'user-1', DATE '2026-07-02', 1)`); insertErr != nil {
 		t.Fatalf("insert old usage: %v", insertErr)
 	}
-
 	deleted, err := repository.PruneBefore(t.Context(), time.Date(2026, time.July, 10, 0, 0, 0, 0, time.UTC), 1)
 	if err != nil {
 		t.Fatalf("PruneBefore() error = %v", err)
 	}
-
 	if deleted != 1 {
 		t.Fatalf("PruneBefore() deleted = %d, want bounded 1", deleted)
 	}
-
 	daily, err = repository.Get(t.Context(), "user-1")
 	if err != nil || daily.Tokens != 12 {
 		t.Fatalf("current daily usage after prune = %#v, %v", daily, err)
@@ -75,14 +65,13 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
+
 	repository := NewRepository(db)
 	repository.now = func() time.Time { return time.Date(2026, time.July, 18, 15, 0, 0, 0, time.UTC) }
-
 	first := StagedReply{
 		CanonicalMessageID: "message:stage-1", UserID: "user-1", RoomID: "room-1",
 		ThreadID: "thread-original", ThreadScope: 2, ClientRequestID: "request-exact-1",
 		ActiveSessionID: "session-original", SessionThreadID: "session-thread-original",
-		CaptureThreadID: "capture-thread-original", MemoryEnabled: true,
 		ReplyText: "  exact reply\n", StorageText: "exact storage", InputTokens: 10,
 		OutputTokens: 5, TotalTokens: 15, CachedInput: 3, ReasoningOutput: 2, Model: "model-a",
 	}
@@ -91,8 +80,7 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 		t.Fatalf("StageReply() error = %v", err)
 	}
 	if staged.ReplyText != first.ReplyText || staged.ThreadID != first.ThreadID || staged.ClientRequestID != first.ClientRequestID ||
-		staged.ActiveSessionID != first.ActiveSessionID || staged.SessionThreadID != first.SessionThreadID ||
-		staged.CaptureThreadID != first.CaptureThreadID || staged.MemoryEnabled != first.MemoryEnabled || !staged.Persisted {
+		staged.ActiveSessionID != first.ActiveSessionID || staged.SessionThreadID != first.SessionThreadID || !staged.Persisted {
 		t.Fatalf("staged reply = %#v, want exact first payload", staged)
 	}
 
@@ -102,16 +90,13 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 	conflict.ClientRequestID = "different-request"
 	conflict.ActiveSessionID = "session-conflict"
 	conflict.SessionThreadID = "session-thread-conflict"
-	conflict.CaptureThreadID = "capture-thread-conflict"
-	conflict.MemoryEnabled = false
 	conflict.TotalTokens = 999
 	winner, err := repository.StageReply(t.Context(), conflict)
 	if err != nil {
 		t.Fatalf("conflicting StageReply() error = %v", err)
 	}
 	if winner.ReplyText != first.ReplyText || winner.ThreadID != first.ThreadID || winner.ClientRequestID != first.ClientRequestID || winner.TotalTokens != first.TotalTokens ||
-		winner.ActiveSessionID != first.ActiveSessionID || winner.SessionThreadID != first.SessionThreadID ||
-		winner.CaptureThreadID != first.CaptureThreadID || winner.MemoryEnabled != first.MemoryEnabled {
+		winner.ActiveSessionID != first.ActiveSessionID || winner.SessionThreadID != first.SessionThreadID {
 		t.Fatalf("conflict winner = %#v, want persisted first payload and usage", winner)
 	}
 
@@ -171,11 +156,9 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 func TestPruneBeforeReportsFullOutboxBatchIntegration(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	db := dbtest.NewTempDB(t, dsn, t.Name())
-
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
-
 	if _, err := db.ExecContext(t.Context(), `
 		INSERT INTO question_reply_outbox (
 			canonical_message_id, user_id, room_id, thread_id, thread_scope,
@@ -191,23 +174,17 @@ func TestPruneBeforeReportsFullOutboxBatchIntegration(t *testing.T) {
 		t.Fatalf("insert old outbox rows: %v", err)
 	}
 
-	repository := NewRepository(db)
-
-	deleted, err := repository.PruneBefore(t.Context(), time.Now().Add(-30*24*time.Hour), 1)
+	deleted, err := NewRepository(db).PruneBefore(t.Context(), time.Now().Add(-30*24*time.Hour), 1)
 	if err != nil {
 		t.Fatalf("PruneBefore() error = %v", err)
 	}
-
 	if deleted != 1 {
 		t.Fatalf("PruneBefore() deleted = %d, want full outbox batch signal 1", deleted)
 	}
-
 	var remaining int
-
 	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM question_reply_outbox`).Scan(&remaining); err != nil {
 		t.Fatalf("count remaining outbox rows: %v", err)
 	}
-
 	if remaining != 1 {
 		t.Fatalf("remaining outbox rows = %d, want 1", remaining)
 	}

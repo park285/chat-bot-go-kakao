@@ -19,8 +19,6 @@ WITH committed AS (
         reasoning_output_tokens = 0,
         model = '',
         session_thread_id = '',
-        capture_thread_id = '',
-        memory_enabled = false,
         delivered_at = NULL,
         terminal_at = COALESCE(terminal_at, now())
     WHERE active_session_id = $1

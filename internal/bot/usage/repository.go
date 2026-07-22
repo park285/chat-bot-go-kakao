@@ -14,10 +14,7 @@ import (
 
 const MaxPruneBatch = 1000
 
-// ErrSessionDeletionInProgress는 managed session 삭제 결과가 아직 확정되지 않았음을 나타낸다.
 var ErrSessionDeletionInProgress = errors.New("managed session deletion is in progress")
-
-// ErrSessionDeleted는 질문이 참조한 managed session이 이미 삭제됐음을 나타낸다.
 var ErrSessionDeleted = errors.New("managed session has been deleted")
 
 type DailyUsage struct {
@@ -39,8 +36,6 @@ type StagedReply struct {
 	ClientRequestID    string
 	ActiveSessionID    string
 	SessionThreadID    string
-	CaptureThreadID    string
-	MemoryEnabled      bool
 	ReplyText          string
 	StorageText        string
 	InputTokens        int
@@ -65,16 +60,13 @@ func NewRepository(db *sql.DB) *Repository {
 	return &Repository{db: db, now: time.Now}
 }
 
-// CanonicalTokens는 provider total이 양수면 이를 우선하고, 없으면 구성 항목을 안전하게 합산한다.
 func CanonicalTokens(total, input, output int64) (int64, error) {
 	if total < 0 || input < 0 || output < 0 {
 		return 0, errors.New("token counts must not be negative")
 	}
-
 	if total > 0 {
 		return total, nil
 	}
-
 	if input > math.MaxInt64-output {
 		return 0, errors.New("token count overflow")
 	}
@@ -85,23 +77,18 @@ func CanonicalTokens(total, input, output int64) (int64, error) {
 func (r *Repository) Record(ctx context.Context, canonicalMessageID, userID string, tokens int64) error {
 	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
 	userID = strings.TrimSpace(userID)
-
 	if canonicalMessageID == "" {
 		return errors.New("canonical message id is required")
 	}
-
 	if userID == "" {
 		return errors.New("user id is required")
 	}
-
 	if tokens <= 0 {
 		return errors.New("tokens must be positive")
 	}
-
 	if r == nil || r.db == nil {
 		return errors.New("usage repository unavailable")
 	}
-
 	if _, err := r.db.ExecContext(ctx, queryRecord, canonicalMessageID, userID, kstDate(r.clock()), tokens); err != nil {
 		return fmt.Errorf("record AI usage: %w", err)
 	}
@@ -120,10 +107,10 @@ func (r *Repository) Reserve(ctx context.Context, canonicalMessageID, userID str
 	}
 	var reserved int64
 	var delivered bool
-	err := r.db.QueryRowContext(ctx, queryReserve, canonicalMessageID, userID, kstDate(r.clock()), tokens).Scan(&reserved, &delivered)
-	if err != nil {
+	if err := r.db.QueryRowContext(ctx, queryReserve, canonicalMessageID, userID, kstDate(r.clock()), tokens).Scan(&reserved, &delivered); err != nil {
 		return Reservation{}, fmt.Errorf("reserve AI usage: %w", err)
 	}
+
 	return Reservation{Tokens: reserved, Delivered: delivered}, nil
 }
 
@@ -150,12 +137,10 @@ func (r *Repository) Finalize(ctx context.Context, canonicalMessageID string, to
 	if updated != 1 {
 		return errors.New("finalize AI usage: reservation is missing")
 	}
+
 	return nil
 }
 
-// StageReply는 exact reply와 pending usage를 한 transaction에서 생성한다.
-// 동일 canonical identity가 이미 있으면 최초 staged payload를 반환한다.
-//
 //nolint:wsl_v5,nlreturn // exact payload와 ledger를 한 transaction에서 단계별로 처리한다.
 func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (StagedReply, error) {
 	staged.CanonicalMessageID = strings.TrimSpace(staged.CanonicalMessageID)
@@ -165,7 +150,6 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 	staged.ClientRequestID = strings.TrimSpace(staged.ClientRequestID)
 	staged.ActiveSessionID = strings.TrimSpace(staged.ActiveSessionID)
 	staged.SessionThreadID = strings.TrimSpace(staged.SessionThreadID)
-	staged.CaptureThreadID = strings.TrimSpace(staged.CaptureThreadID)
 	staged.Model = strings.TrimSpace(staged.Model)
 	if err := validateStagedReply(staged); err != nil {
 		return StagedReply{}, fmt.Errorf("validate staged question reply: %w", err)
@@ -183,12 +167,10 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 	if err = guardSessionReplyStage(ctx, tx, staged.ActiveSessionID); err != nil {
 		return StagedReply{}, fmt.Errorf("guard staged question reply session: %w", err)
 	}
-
 	if _, err = tx.ExecContext(ctx, queryStageReply,
 		staged.CanonicalMessageID, staged.UserID, staged.RoomID, staged.ThreadID, staged.ThreadScope, staged.ClientRequestID, staged.ReplyText, staged.StorageText,
 		staged.InputTokens, staged.OutputTokens, staged.TotalTokens, staged.CachedInput,
 		staged.ReasoningOutput, staged.Model, staged.ActiveSessionID, staged.SessionThreadID,
-		staged.CaptureThreadID, staged.MemoryEnabled,
 	); err != nil {
 		return StagedReply{}, fmt.Errorf("stage question reply: %w", err)
 	}
@@ -197,7 +179,6 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 	if err != nil {
 		return StagedReply{}, fmt.Errorf("read staged question reply: %w", err)
 	}
-
 	tokens, err := CanonicalTokens(int64(result.TotalTokens), int64(result.InputTokens), int64(result.OutputTokens))
 	if err != nil {
 		return StagedReply{}, fmt.Errorf("canonicalize staged usage: %w", err)
@@ -207,11 +188,11 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 			return StagedReply{}, fmt.Errorf("reserve staged AI usage: %w", err)
 		}
 	}
-
 	if err := tx.Commit(); err != nil {
 		return StagedReply{}, fmt.Errorf("commit question reply stage: %w", err)
 	}
 	result.Persisted = true
+
 	return result, nil
 }
 
@@ -232,6 +213,7 @@ func (r *Repository) LoadReply(ctx context.Context, canonicalMessageID string) (
 		return StagedReply{}, false, fmt.Errorf("load question reply: %w", err)
 	}
 	staged.Persisted = true
+
 	return staged, true, nil
 }
 
@@ -246,12 +228,11 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 		return fmt.Errorf("begin question reply delivery: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
 	var totalTokens, inputTokens, outputTokens int64
-	err = tx.QueryRowContext(ctx, queryMarkReplyDelivered, canonicalMessageID).Scan(&totalTokens, &inputTokens, &outputTokens)
-	if errors.Is(err, sql.ErrNoRows) {
+	if err = tx.QueryRowContext(ctx, queryMarkReplyDelivered, canonicalMessageID).Scan(&totalTokens, &inputTokens, &outputTokens); errors.Is(err, sql.ErrNoRows) {
 		return errors.New("mark question reply delivered: staged reply is missing or blocked")
-	}
-	if err != nil {
+	} else if err != nil {
 		return fmt.Errorf("mark question reply delivered: %w", err)
 	}
 	tokens, err := CanonicalTokens(totalTokens, inputTokens, outputTokens)
@@ -259,8 +240,7 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 		return fmt.Errorf("canonicalize delivered question reply usage: %w", err)
 	}
 	if tokens == 0 {
-		err = tx.Commit()
-		if err != nil {
+		if err = tx.Commit(); err != nil {
 			return fmt.Errorf("commit zero-usage question reply delivery: %w", err)
 		}
 		return nil
@@ -279,6 +259,7 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit question reply delivery: %w", err)
 	}
+
 	return nil
 }
 
@@ -299,6 +280,7 @@ func (r *Repository) BlockReply(ctx context.Context, canonicalMessageID string) 
 	if updated != 1 {
 		return errors.New("block conflicting question reply: staged reply is missing or terminal")
 	}
+
 	return nil
 }
 
@@ -311,13 +293,14 @@ func scanStagedReply(row rowScanner) (StagedReply, error) {
 	if err := row.Scan(&staged.CanonicalMessageID, &staged.UserID, &staged.RoomID, &staged.ThreadID, &staged.ThreadScope, &staged.ClientRequestID, &staged.ReplyText, &staged.StorageText,
 		&staged.InputTokens, &staged.OutputTokens, &staged.TotalTokens, &staged.CachedInput,
 		&staged.ReasoningOutput, &staged.Model, &staged.ActiveSessionID, &staged.SessionThreadID,
-		&staged.CaptureThreadID, &staged.MemoryEnabled, &state); err != nil {
+		&state); err != nil {
 		return StagedReply{}, fmt.Errorf("load staged question reply: %w", err)
 	}
 	staged.Delivered = state == "delivered"
 	staged.Blocked = state == "blocked"
 	staged.Finalized = state == "finalized"
 	staged.Canceled = state == "canceled"
+
 	return staged, nil
 }
 
@@ -332,6 +315,7 @@ func validateStagedReply(staged StagedReply) error {
 	if staged.InputTokens < 0 || staged.OutputTokens < 0 || staged.TotalTokens < 0 || staged.CachedInput < 0 || staged.ReasoningOutput < 0 {
 		return errors.New("staged token counts must not be negative")
 	}
+
 	return nil
 }
 
@@ -340,15 +324,12 @@ func (r *Repository) Get(ctx context.Context, userID string) (DailyUsage, error)
 	if userID == "" {
 		return DailyUsage{}, errors.New("user id is required")
 	}
-
 	if r == nil || r.db == nil {
 		return DailyUsage{}, errors.New("usage repository unavailable")
 	}
 
 	date := kstDate(r.clock())
-
 	var tokens int64
-
 	if err := r.db.QueryRowContext(ctx, queryGet, userID, date).Scan(&tokens); err != nil {
 		return DailyUsage{}, fmt.Errorf("get daily AI usage: %w", err)
 	}
