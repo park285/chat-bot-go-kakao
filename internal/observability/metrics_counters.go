@@ -40,7 +40,6 @@ func scalarCounters(m *Metrics) []scalarCounter {
 		{"chat_bot_bot_session_append_failures_total", "Total number of session-history append failures after a reply was already sent.", m.botSessionAppendFailures.Load()},
 		{"chat_bot_iris_webhook_route_rejected_total", "Total number of Iris webhooks rejected because their route is not owned by ChatBotGo.", m.irisWebhookRouteRejected.Load()},
 		{"chat_bot_kakao_feed_event_total", "Total number of kakao_feed typed events accepted on the primary route (rejected feeds count only in iris_webhook_route_rejected_total).", m.kakaoFeedEvents.Load()},
-		{"chat_bot_kakao_feed_event_degraded_total", "Total number of kakao_feed typed events with a degraded status (unknown, schema_error, decode_error).", m.kakaoFeedEventsDegraded.Load()},
 		{"chat_bot_command_queue_full_total", "Total number of command jobs dropped because the command pool queue was full.", m.commandQueueFull.Load()},
 		{"chat_bot_question_usage_prune_saturated_total", "Total number of question usage prune passes that exhausted the bounded batch allowance.", m.questionUsagePruneSaturations.Load()},
 		{"chat_bot_session_ghost_pruned_total", "Total number of ghost session-index entries removed by the prune loop.", m.sessionGhostPruned.Load()},
