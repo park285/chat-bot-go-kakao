@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -32,7 +33,11 @@ type imageEditResponse struct {
 
 type imageEditErrorResponse struct {
 	Error struct {
-		Code string `json:"code"`
+		Code              string `json:"code"`
+		ModerationDetails struct {
+			ModerationStage string   `json:"moderation_stage"`
+			Categories      []string `json:"categories"`
+		} `json:"moderation_details"`
 	} `json:"error"`
 }
 
@@ -195,7 +200,7 @@ func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType stri
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("classify image edit provider response: %w", imageEditProviderError(resp))
+		return nil, fmt.Errorf("classify image edit provider response: %w", imageEditProviderError(resp, c.logger))
 	}
 
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxImageEditResponseBytes+1))
@@ -226,7 +231,7 @@ func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType stri
 	}, nil
 }
 
-func imageEditProviderError(resp *http.Response) error {
+func imageEditProviderError(resp *http.Response, logger *slog.Logger) error {
 	statusErr := contentFreeProviderStatusError("image edit", resp.StatusCode)
 
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxImageEditErrorResponseBytes+1))
@@ -244,5 +249,17 @@ func imageEditProviderError(resp *http.Response) error {
 		return statusErr
 	}
 
+	logImageEditModerationBlock(logger, &decoded)
+
 	return fmt.Errorf("%w: %w", ErrImageGenerationRefused, statusErr)
+}
+
+func logImageEditModerationBlock(logger *slog.Logger, decoded *imageEditErrorResponse) {
+	if logger == nil {
+		return
+	}
+
+	logger.Warn("image_edit_moderation_blocked",
+		"moderation_stage", strings.TrimSpace(decoded.Error.ModerationDetails.ModerationStage),
+		"categories", strings.Join(decoded.Error.ModerationDetails.Categories, ","))
 }

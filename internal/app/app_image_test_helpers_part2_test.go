@@ -89,7 +89,6 @@ func newCLIProxyImageEditServer(t *testing.T, expectedEdit string) *httptest.Ser
 		}
 
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		//nolint:gosec // httptest body는 바로 위 MaxBytesReader로 1MiB 제한된다.
 		if err := r.ParseMultipartForm(1 << 20); err != nil {
 			t.Fatalf("ParseMultipartForm() error = %v", err)
 		}
@@ -109,10 +108,14 @@ func newCLIProxyImageEditServer(t *testing.T, expectedEdit string) *httptest.Ser
 
 		prompt := r.FormValue("prompt")
 
-		for _, want := range []string{testDrawSafely, expectedEdit, imageGenerationVisibleTextContract()} {
+		for _, want := range []string{expectedEdit, imageGenerationVisibleTextContract()} {
 			if !strings.Contains(prompt, want) {
 				t.Fatalf("prompt = %q, want substring %q", prompt, want)
 			}
+		}
+
+		if strings.Contains(prompt, testDrawSafely) {
+			t.Fatalf("prompt = %q, want no prompt-preparation system instruction", prompt)
 		}
 
 		file, header, err := r.FormFile("image")

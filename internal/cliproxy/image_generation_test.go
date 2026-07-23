@@ -4,9 +4,79 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func newImageGenerationBadRequestServer(requests *atomic.Int32) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		http.Error(w, "bad request", http.StatusBadRequest)
+	}))
+}
+
+func newImageGenerationBreakerTestClient(serverURL string) *Client {
+	return NewClient(serverURL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+		Timeout:             time.Second,
+		BreakerEnabled:      true,
+		BreakerFailureCount: 1,
+	})
+}
+
+func failingImageEditRequest(excludeFromBreaker bool) *ImageGenerationRequest {
+	return &ImageGenerationRequest{
+		Prompt:       testImagePrompt,
+		Action:       "edit",
+		OutputFormat: defaultOutputFormat,
+		InputImages: []ImageGenerationInputImage{
+			{Data: []byte("previous-image"), MIMEType: imageEditPNGMediaType},
+		},
+		ExcludeFailuresFromBreaker: excludeFromBreaker,
+	}
+}
+
+func TestGenerateImageExcludesFlaggedFailuresFromBreaker(t *testing.T) {
+	t.Parallel()
+
+	var requests atomic.Int32
+
+	server := newImageGenerationBadRequestServer(&requests)
+	defer server.Close()
+
+	client := newImageGenerationBreakerTestClient(server.URL)
+
+	for range 2 {
+		if _, err := client.GenerateImage(t.Context(), failingImageEditRequest(true)); err == nil {
+			t.Fatal("GenerateImage() error = nil, want provider status failure")
+		}
+	}
+
+	if got := requests.Load(); got != 2 {
+		t.Fatalf("provider requests = %d, want 2 (excluded failures must not open breaker)", got)
+	}
+}
+
+func TestGenerateImageCountsUnflaggedFailuresInBreaker(t *testing.T) {
+	t.Parallel()
+
+	var requests atomic.Int32
+
+	server := newImageGenerationBadRequestServer(&requests)
+	defer server.Close()
+
+	client := newImageGenerationBreakerTestClient(server.URL)
+
+	for range 2 {
+		if _, err := client.GenerateImage(t.Context(), failingImageEditRequest(false)); err == nil {
+			t.Fatal("GenerateImage() error = nil, want provider status failure or open breaker")
+		}
+	}
+
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("provider requests = %d, want 1 (unflagged failure must open breaker)", got)
+	}
+}
 
 func TestGenerateImage(t *testing.T) {
 	t.Parallel()

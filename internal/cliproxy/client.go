@@ -138,7 +138,7 @@ func (c *Client) GenerateImage(ctx context.Context, req *ImageGenerationRequest)
 
 	result, err := executeWithBreaker(ctx, c.breaker, func() (*ImageGenerationResult, error) {
 		result, streamErr := c.runImageGenerationStream(ctx, payload, model, outputFormat)
-		if strings.TrimSpace(req.InputFidelity) != "" && IsProviderStatus(streamErr, http.StatusBadRequest) {
+		if streamErr != nil && imageGenerationBreakerExempt(req, streamErr) {
 			streamErr = excludeFromBreakerAccounting(streamErr)
 		}
 
@@ -153,6 +153,14 @@ func (c *Client) GenerateImage(ctx context.Context, req *ImageGenerationRequest)
 	}
 
 	return result, nil
+}
+
+func imageGenerationBreakerExempt(req *ImageGenerationRequest, err error) bool {
+	if req.ExcludeFailuresFromBreaker {
+		return true
+	}
+
+	return strings.TrimSpace(req.InputFidelity) != "" && IsProviderStatus(err, http.StatusBadRequest)
 }
 
 func (c *Client) resolvedModel(req *CompletionRequest) string {

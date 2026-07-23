@@ -98,6 +98,10 @@ type ImageGenerationRequest struct {
 	OutputFormat  string
 	InputImages   []ImageGenerationInputImage
 	InputFidelity string
+
+	// 투기적 재시도 전용: 실패가 예상되는 부가 시도라 provider 건강 신호가 아니며,
+	// breaker는 채팅 트래픽과 공유되므로 여기 실패가 집계되면 전체 트래픽이 차단된다.
+	ExcludeFailuresFromBreaker bool
 }
 
 type ImageGenerationInputImage struct {

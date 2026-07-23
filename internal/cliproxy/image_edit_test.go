@@ -1,9 +1,11 @@
 package cliproxy
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -274,5 +276,42 @@ func assertImageEditFile(t *testing.T, r *http.Request) {
 
 	if string(data) != "previous-image" {
 		t.Fatalf("image data = %q, want previous-image", data)
+	}
+}
+
+func TestGenerateImageEditLogsModerationDetails(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+
+		_, _ = io.WriteString(w, `{"error":{"message":"private-provider-message","type":"image_generation_user_error","code":"moderation_blocked","moderation_details":{"moderation_stage":"input","categories":["sexual","violence"]}}}`)
+	}))
+	defer server.Close()
+
+	var logs bytes.Buffer
+
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+		Timeout:        time.Second,
+		BreakerEnabled: false,
+		Logger:         slog.New(slog.NewTextHandler(&logs, nil)),
+	})
+
+	_, err := client.GenerateImageEdit(t.Context(), testImageEditRequest())
+	if !errors.Is(err, ErrImageGenerationRefused) {
+		t.Fatalf("GenerateImageEdit() error = %v, want ErrImageGenerationRefused", err)
+	}
+
+	logged := logs.String()
+
+	for _, want := range []string{"image_edit_moderation_blocked", "moderation_stage=input", "categories=sexual,violence"} {
+		if !strings.Contains(logged, want) {
+			t.Fatalf("logs = %q, want substring %q", logged, want)
+		}
+	}
+
+	if strings.Contains(logged, "private-provider-message") {
+		t.Fatalf("logs leaked provider message: %q", logged)
 	}
 }
