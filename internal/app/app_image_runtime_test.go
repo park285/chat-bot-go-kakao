@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 )
 
@@ -63,16 +62,13 @@ func TestBuildImageRuntime_UsesUnavailableQuotaEnforcerWhenQuotaDBMissingAndFail
 		t.Fatal("QuotaEnforcer = nil, want unavailable enforcer")
 	}
 
-	// failOpen=true이므로 unavailable enforcer가 생성 함수를 통과시킨다.
-	result, _, execErr := runtime.QuotaEnforcer.Execute(t.Context(), "user-1", func() (*bot.DrawImageResult, error) {
-		return &bot.DrawImageResult{Text: "ok"}, nil
-	})
-	if execErr != nil {
-		t.Fatalf("Execute() error = %v, want nil for failOpen", execErr)
+	reservation, reserveErr := runtime.QuotaEnforcer.Reserve(t.Context(), "user-1")
+	if reserveErr != nil {
+		t.Fatalf("Reserve() error = %v, want nil for failOpen", reserveErr)
 	}
 
-	if result == nil || result.Text != "ok" {
-		t.Fatalf("Execute() result = %v, want text=ok", result)
+	if reservation.Remaining != -1 {
+		t.Fatalf("Reserve() remaining = %d, want -1 for unavailable fail-open enforcer", reservation.Remaining)
 	}
 }
 

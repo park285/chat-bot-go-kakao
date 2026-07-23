@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -142,25 +141,6 @@ func (e *Enforcer) Reserve(ctx context.Context, userID string) (Reservation, err
 	}
 
 	return Reservation{Remaining: e.limit - reserved.Used, UsedDate: today}, nil
-}
-
-func (e *Enforcer) Execute(ctx context.Context, userID string, fn func() (*draw.DrawImageResult, error)) (*draw.DrawImageResult, int, error) {
-	reservation, err := e.Reserve(ctx, userID)
-	if err != nil {
-		return nil, reservation.Remaining, fmt.Errorf("reserve image quota: %w", err)
-	}
-
-	result, fnErr := fn()
-	if fnErr != nil {
-		// remaining >= 0일 때만 실제 예약이 소비된 상태다(fail-open/미가용 경로는 -1).
-		if reservation.Remaining >= 0 {
-			e.Release(ctx, userID, reservation.UsedDate)
-		}
-
-		return nil, reservation.Remaining, fmt.Errorf("image generation: %w", fnErr)
-	}
-
-	return result, reservation.Remaining, nil
 }
 
 const quotaReleaseTimeout = 3 * time.Second

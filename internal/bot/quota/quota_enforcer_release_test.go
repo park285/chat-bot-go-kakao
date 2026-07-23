@@ -11,61 +11,28 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func TestEnforcerGenerationFailureReleasesReservation(t *testing.T) {
-	t.Parallel()
-
-	genErr := errors.New("generation failed")
-	repo := &stubRepo{usage: 1}
-	e := NewEnforcer(repo, 5, nullLogger())
-
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		return nil, genErr
-	})
-
-	assert.Nil(t, result)
-	assert.Equal(t, 3, remaining)
-	require.ErrorIs(t, err, genErr)
-	assert.Equal(t, 1, repo.releaseCalls, "failed generation must release the reserved quota unit")
-}
-
-func TestEnforcerGenerationSuccessDoesNotRelease(t *testing.T) {
+func TestEnforcerReleaseDecrementsReservedUnit(t *testing.T) {
 	t.Parallel()
 
 	repo := &stubRepo{usage: 1}
 	e := NewEnforcer(repo, 5, nullLogger())
 
-	_, _, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		return &draw.DrawImageResult{Text: testImgText}, nil
-	})
-
+	reservation, err := e.Reserve(t.Context(), "user1")
 	require.NoError(t, err)
-	assert.Equal(t, 0, repo.releaseCalls)
+
+	released := e.Release(t.Context(), "user1", reservation.UsedDate)
+
+	assert.True(t, released)
+	assert.Equal(t, 1, repo.releaseCalls)
+	assert.Equal(t, repo.reserveDate, repo.releaseDate)
 }
 
-func TestEnforcerFailOpenGenerationFailureDoesNotRelease(t *testing.T) {
+func TestEnforcerReleaseFailureIsLogged(t *testing.T) {
 	t.Parallel()
 
-	genErr := errors.New("generation failed")
-	repo := &stubRepo{reserveErr: errors.New("db error")}
-	e := NewEnforcerWithPolicy(repo, 5, true, nullLogger())
-
-	_, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		return nil, genErr
-	})
-
-	assert.Equal(t, -1, remaining)
-	require.ErrorIs(t, err, genErr)
-	assert.Equal(t, 0, repo.releaseCalls, "nothing was reserved, nothing to release")
-}
-
-func TestEnforcerReleaseFailureIsLoggedAndDoesNotMaskGenerationError(t *testing.T) {
-	t.Parallel()
-
-	genErr := errors.New("generation failed")
 	repo := &stubRepo{usage: 1, releaseErr: errors.New("release boom")}
 
 	var buf bytes.Buffer
@@ -73,16 +40,17 @@ func TestEnforcerReleaseFailureIsLoggedAndDoesNotMaskGenerationError(t *testing.
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
 	e := NewEnforcer(repo, 5, logger)
 
-	_, _, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		return nil, genErr
-	})
+	reservation, err := e.Reserve(t.Context(), "user1")
+	require.NoError(t, err)
 
-	require.ErrorIs(t, err, genErr)
+	released := e.Release(t.Context(), "user1", reservation.UsedDate)
+
+	assert.False(t, released)
 	assert.Equal(t, 1, repo.releaseCalls)
 	assert.Contains(t, buf.String(), "quota_release_failed")
 }
 
-func TestEnforcerGenerationFailureReleasesReservedDateAcrossKSTMidnight(t *testing.T) {
+func TestEnforcerReleaseUsesReservedDateAcrossKSTMidnight(t *testing.T) {
 	t.Parallel()
 
 	beforeMidnight := time.Date(2026, time.July, 10, 23, 59, 59, 0, bottypes.KSTZone)
@@ -90,41 +58,35 @@ func TestEnforcerGenerationFailureReleasesReservedDateAcrossKSTMidnight(t *testi
 	repo := &stubRepo{usage: 1}
 	e := NewEnforcer(repo, 5, nullLogger())
 
-	nowCalls := 0
+	e.now = func() time.Time { return beforeMidnight }
 
-	e.now = func() time.Time {
-		nowCalls++
-		if nowCalls == 1 {
-			return beforeMidnight
-		}
+	reservation, err := e.Reserve(t.Context(), "user1")
+	require.NoError(t, err)
 
-		return afterMidnight
-	}
+	e.now = func() time.Time { return afterMidnight }
 
-	_, _, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		return nil, errors.New("generation failed")
-	})
+	released := e.Release(t.Context(), "user1", reservation.UsedDate)
 
-	require.Error(t, err)
-	assert.Equal(t, 1, nowCalls)
+	assert.True(t, released)
 	assert.Equal(t, repo.reserveDate, repo.releaseDate)
 	assert.Equal(t, 10, repo.releaseDate.Day())
 }
 
-func TestEnforcerGenerationFailureReleaseIgnoresCanceledContext(t *testing.T) {
+func TestEnforcerReleaseIgnoresCanceledContext(t *testing.T) {
 	t.Parallel()
 
 	repo := &stubRepo{usage: 1}
 	e := NewEnforcer(repo, 5, nullLogger())
+
+	reservation, err := e.Reserve(t.Context(), "user1")
+	require.NoError(t, err)
+
 	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
 
-	_, _, err := e.Execute(ctx, "user1", func() (*draw.DrawImageResult, error) {
-		cancel()
+	released := e.Release(ctx, "user1", reservation.UsedDate)
 
-		return nil, context.Canceled
-	})
-
-	require.ErrorIs(t, err, context.Canceled)
+	assert.True(t, released)
 	assert.Equal(t, 1, repo.releaseCalls)
 	assert.NoError(t, repo.releaseCtxErr)
 }

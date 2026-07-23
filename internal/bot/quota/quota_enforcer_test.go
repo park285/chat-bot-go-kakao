@@ -10,13 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-)
-
-const (
-	testMimePNG = "image/png"
-	testImgText = "img"
 )
 
 type stubRepo struct {
@@ -176,24 +170,17 @@ func TestEnforcerSuccess(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	okResult := &draw.DrawImageResult{Text: testImgText, ImageData: []byte("data"), MIMEType: testMimePNG}
 
 	repo := &stubRepo{usage: 2}
 	e := NewEnforcer(repo, 5, nullLogger())
 
 	e.now = func() time.Time { return fixedTime }
 
-	fnCalled := false
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		fnCalled = true
-
-		return okResult, nil
-	})
+	reservation, err := e.Reserve(t.Context(), "user1")
 
 	require.NoError(t, err)
-	assert.True(t, fnCalled)
-	assert.Equal(t, okResult, result)
-	assert.Equal(t, 2, remaining)
+	assert.Equal(t, 2, reservation.Remaining)
+	assert.Equal(t, kstToday(fixedTime), reservation.UsedDate)
 	assert.Equal(t, 1, repo.reserveCalls)
 }
 
@@ -201,23 +188,15 @@ func TestEnforcerExceeded(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	okResult := &draw.DrawImageResult{Text: testImgText, ImageData: []byte("data"), MIMEType: testMimePNG}
 
 	repo := &stubRepo{usage: 5}
 	e := NewEnforcer(repo, 5, nullLogger())
 
 	e.now = func() time.Time { return fixedTime }
 
-	fnCalled := false
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		fnCalled = true
+	reservation, err := e.Reserve(t.Context(), "user1")
 
-		return okResult, nil
-	})
-
-	assert.Nil(t, result)
-	assert.Equal(t, 0, remaining)
-	assert.False(t, fnCalled, "fn must not be called when quota is exceeded")
+	assert.Equal(t, 0, reservation.Remaining)
 	require.ErrorIs(t, err, ErrExceeded)
 
 	var qe *ExceededError
@@ -232,43 +211,15 @@ func TestEnforcerExceededAboveLimit(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	okResult := &draw.DrawImageResult{Text: testImgText, ImageData: []byte("data"), MIMEType: testMimePNG}
 
 	repo := &stubRepo{usage: 7}
 	e := NewEnforcer(repo, 5, nullLogger())
 
 	e.now = func() time.Time { return fixedTime }
 
-	fnCalled := false
-	_, _, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		fnCalled = true
+	_, err := e.Reserve(t.Context(), "user1")
 
-		return okResult, nil
-	})
-
-	assert.False(t, fnCalled)
 	assert.ErrorIs(t, err, ErrExceeded)
-}
-
-func TestEnforcerGenerationFails(t *testing.T) {
-	t.Parallel()
-
-	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	genErr := errors.New("generation failed")
-
-	repo := &stubRepo{usage: 1}
-	e := NewEnforcer(repo, 5, nullLogger())
-
-	e.now = func() time.Time { return fixedTime }
-
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		return nil, genErr
-	})
-
-	assert.Nil(t, result)
-	assert.Equal(t, 3, remaining)
-	require.ErrorIs(t, err, genErr)
-	assert.Equal(t, 1, repo.reserveCalls, "reserve must still be called before generation")
 }
 
 func TestEnforcerReserveError_FailClosed(t *testing.T) {
@@ -282,23 +233,17 @@ func TestEnforcerReserveError_FailClosed(t *testing.T) {
 
 	e.now = func() time.Time { return fixedTime }
 
-	fnCalled := false
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		fnCalled = true
-		return &draw.DrawImageResult{Text: testImgText}, nil
-	})
+	reservation, err := e.Reserve(t.Context(), "user1")
 
-	assert.Nil(t, result)
-	assert.False(t, fnCalled)
-	assert.Equal(t, -1, remaining)
+	assert.Equal(t, -1, reservation.Remaining)
 	require.ErrorContains(t, err, "reserve image quota")
+	require.ErrorIs(t, err, dbErr)
 }
 
 func TestEnforcerReserveError_FailOpen(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	okResult := &draw.DrawImageResult{Text: testImgText, ImageData: []byte("data"), MIMEType: testMimePNG}
 	dbErr := errors.New("db connection error")
 
 	repo := &stubRepo{reserveErr: dbErr}
@@ -306,72 +251,33 @@ func TestEnforcerReserveError_FailOpen(t *testing.T) {
 
 	e.now = func() time.Time { return fixedTime }
 
-	fnCalled := false
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		fnCalled = true
-
-		return okResult, nil
-	})
+	reservation, err := e.Reserve(t.Context(), "user1")
 
 	require.NoError(t, err)
-	assert.True(t, fnCalled)
-	assert.Equal(t, okResult, result)
-	assert.Equal(t, -1, remaining)
+	assert.Equal(t, -1, reservation.Remaining)
+	assert.Equal(t, 1, repo.reserveCalls)
 }
 
 func TestEnforcerUnavailable_FailClosed(t *testing.T) {
 	t.Parallel()
 
 	e := NewUnavailableEnforcer(5, false, nullLogger())
-	fnCalled := false
 
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		fnCalled = true
-		return &draw.DrawImageResult{Text: testImgText}, nil
-	})
+	reservation, err := e.Reserve(t.Context(), "user1")
 
-	assert.Nil(t, result)
-	assert.False(t, fnCalled)
-	assert.Equal(t, -1, remaining)
+	assert.Equal(t, -1, reservation.Remaining)
 	require.ErrorIs(t, err, ErrUnavailable)
 }
 
 func TestEnforcerUnavailable_FailOpen(t *testing.T) {
 	t.Parallel()
 
-	okResult := &draw.DrawImageResult{Text: testImgText, ImageData: []byte("data"), MIMEType: testMimePNG}
 	e := NewUnavailableEnforcer(5, true, nullLogger())
-	fnCalled := false
 
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		fnCalled = true
-		return okResult, nil
-	})
+	reservation, err := e.Reserve(t.Context(), "user1")
 
 	require.NoError(t, err)
-	assert.True(t, fnCalled)
-	assert.Equal(t, okResult, result)
-	assert.Equal(t, -1, remaining)
-}
-
-func TestEnforcerReserveError_FailOpen_GenerationFails(t *testing.T) {
-	t.Parallel()
-
-	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	genErr := errors.New("generation failed")
-
-	repo := &stubRepo{reserveErr: errors.New("db error")}
-	e := NewEnforcerWithPolicy(repo, 5, true, nullLogger())
-
-	e.now = func() time.Time { return fixedTime }
-
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
-		return nil, genErr
-	})
-
-	assert.Nil(t, result)
-	assert.Equal(t, -1, remaining)
-	require.ErrorIs(t, err, genErr)
+	assert.Equal(t, -1, reservation.Remaining)
 }
 
 func TestEnforcerLimit(t *testing.T) {
@@ -388,10 +294,8 @@ func TestEnforcer(t *testing.T) {
 	t.Run("success", TestEnforcerSuccess)
 	t.Run("exceeded at limit", TestEnforcerExceeded)
 	t.Run("exceeded above limit", TestEnforcerExceededAboveLimit)
-	t.Run("generation fails", TestEnforcerGenerationFails)
 	t.Run("reserve error fail closed", TestEnforcerReserveError_FailClosed)
 	t.Run("reserve error fail open", TestEnforcerReserveError_FailOpen)
-	t.Run("reserve error fail open generation fails", TestEnforcerReserveError_FailOpen_GenerationFails)
 	t.Run("unavailable fail closed", TestEnforcerUnavailable_FailClosed)
 	t.Run("unavailable fail open", TestEnforcerUnavailable_FailOpen)
 	t.Run("limit accessor", TestEnforcerLimit)

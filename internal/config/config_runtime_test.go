@@ -274,42 +274,6 @@ func TestApplyBotCLIProxyEnvConfig_LoadsProvider(t *testing.T) {
 	}
 }
 
-func TestApplyBotCLIProxyEnvConfigFallsBackToKimiSettings(t *testing.T) {
-	cfg := &Config{}
-
-	t.Setenv("CLIPROXY_BASE_URL", "")
-	t.Setenv("CLIPROXY_API_KEY", "")
-	t.Setenv("CLIPROXY_API_KEY_FILE", "")
-	t.Setenv("CLIPROXY_PROVIDER", "")
-	t.Setenv("CHAT_MODEL", "")
-	t.Setenv("KIMI_API_KEY", "kimi-key")
-	t.Setenv("KIMI_BASE_URL", "")
-
-	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
-	}
-
-	if err := applyKimiCLIProxyFallback(cfg); err != nil {
-		t.Fatalf("applyKimiCLIProxyFallback() error = %v", err)
-	}
-
-	if cfg.CLIProxyBaseURL != "https://api.moonshot.ai" {
-		t.Fatalf("CLIProxyBaseURL = %q, want %q", cfg.CLIProxyBaseURL, "https://api.moonshot.ai")
-	}
-
-	if cfg.CLIProxyAPIKey != "kimi-key" {
-		t.Fatalf("CLIProxyAPIKey = %q, want %q", cfg.CLIProxyAPIKey, "kimi-key")
-	}
-
-	if cfg.CLIProxyModel != testModelKimiK26 {
-		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, testModelKimiK26)
-	}
-
-	if cfg.CLIProxyProvider != "moonshot_chat_completions" {
-		t.Fatalf("CLIProxyProvider = %q, want %q", cfg.CLIProxyProvider, "moonshot_chat_completions")
-	}
-}
-
 func TestApplyBotImageEnvConfig_DefaultsQuotaDisabled(t *testing.T) {
 	var cfg Config
 

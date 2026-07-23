@@ -246,15 +246,6 @@ func (a *App) stopGhostPruneLoop(ctx context.Context) {
 	}
 }
 
-func (a *App) closeSteps() []lifecycle.CloseStep {
-	steps := append(a.h3IngressCloseSteps(), a.webhookAdmissionCloseSteps()...)
-
-	steps = append(steps, a.workerCloseSteps()...)
-	steps = append(steps, a.resourceCloseSteps()...)
-
-	return steps
-}
-
 func (a *App) h3IngressCloseSteps() []lifecycle.CloseStep {
 	if a == nil || a.h3Server == nil {
 		return nil

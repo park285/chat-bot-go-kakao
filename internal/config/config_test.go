@@ -9,10 +9,8 @@ import (
 )
 
 const (
-	testModelKimiK26                           = "kimi-k2.6"
 	testPostgresURL                            = "postgres://localhost/chatbot"
-	testLocationUSCentral1                     = "us-central1"
-	testGeminiAPIKey, testCLIProxyAPIKey       = "gemini-key", "proxy-key"
+	testCLIProxyAPIKey                         = "proxy-key"
 	testIrisWebhookFixture, testIrisBotFixture = "test-webhook-token", "test-bot-token"
 	testProtocolH2C                            = "h2c"
 	testProtocolHTTP2                          = "http2"
@@ -115,9 +113,6 @@ func loadRuntimeEnvValues() map[string]string {
 		"CLIPROXY_BREAKER_OPEN_TIMEOUT":           "25s",
 		"CLIPROXY_BREAKER_FAILURE_COUNT":          "7",
 		"CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS": "2",
-		"GEMINI_APIKEY":                           testGeminiAPIKey,
-		"GCP_PROJECT":                             "test-project",
-		"GCP_LOCATION":                            testLocationUSCentral1,
 		"VALKEY_URL":                              "redis://127.0.0.1:6379/1",
 		"VALKEY_DISABLE_CACHE":                    "false",
 		"SESSION_TTL":                             "2h",
