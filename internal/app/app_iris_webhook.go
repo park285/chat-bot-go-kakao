@@ -30,14 +30,21 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 		webhook.WithMaxBodyBytes(cfg.WebhookMaxBodyBytes),
 	}
 
-	if admitter, ok := handler.(webhook.MessageAdmitter); ok {
-		webhookOptions = append(webhookOptions, webhook.WithDurableAdmission(admitter))
-	} else if taskPool != nil {
-		webhookOptions = append(webhookOptions, webhook.WithTaskPool(taskPool))
-	}
-
 	if valkeyClient != nil {
 		webhookOptions = append(webhookOptions, valkeydedup.Option(valkeyClient))
+	}
+
+	if admitter, ok := handler.(webhook.MessageAdmitter); ok {
+		wh, err := iris.NewDurableWebhookHandler(admitter, webhookOptions...)
+		if err != nil {
+			return nil, fmt.Errorf("new iris durable webhook handler: %w", err)
+		}
+
+		return wh, nil
+	}
+
+	if taskPool != nil {
+		webhookOptions = append(webhookOptions, webhook.WithTaskPool(taskPool))
 	}
 
 	wh, err := iris.NewWebhookHandler(handler, webhookOptions...)
