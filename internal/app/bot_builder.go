@@ -44,7 +44,7 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (builtBotRuntime, e
 	}
 
 	return builtBotRuntime{
-		Handler:    bot.NewIrisMessageHandler(service),
+		Handler:    bot.NewKakaoFeedEventHandler(in.Logger, in.Metrics, bot.NewIrisMessageHandler(service)),
 		Service:    service,
 		IrisClient: clients.IrisClient,
 	}, nil
