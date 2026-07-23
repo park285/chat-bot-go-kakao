@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -15,7 +14,6 @@ import (
 )
 
 const (
-	defaultModelKimi            = "kimi-k2.6"
 	defaultChatModel            = FixedChatModel
 	irisWorkerProfileModeEnv    = "IRIS_WORKER_PROFILE_MODE"
 	irisWorkerProfileModeAuto   = "auto"
@@ -208,84 +206,6 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.HangangAPIURL = envutil.String("HANGANG_API_URL", "https://api.hangang.life/")
 	cfg.HangangFallbackURL = envutil.String("HANGANG_FALLBACK_URL", "https://api.ivl.is/hangangtemp")
 	cfg.HangangAPITimeout = envutil.Duration("HANGANG_API_TIMEOUT", 5*time.Second)
-}
-
-func applyKimiCLIProxyFallback(cfg *Config) error {
-	kimiAPIKey, err := envutil.FirstStringOrSecretFile([]string{"KIMI_API_KEY", "MOONSHOT_API_KEY"}, "")
-	if err != nil {
-		return fmt.Errorf("load Kimi API key: %w", err)
-	}
-
-	if strings.TrimSpace(kimiAPIKey) == "" {
-		return nil
-	}
-
-	if strings.TrimSpace(cfg.CLIProxyBaseURL) == "" && strings.TrimSpace(cfg.CLIProxyAPIKey) == "" {
-		cfg.CLIProxyBaseURL = envutil.String("KIMI_BASE_URL", envutil.String("MOONSHOT_BASE_URL", "https://api.moonshot.ai"))
-	}
-
-	if !isMoonshotBaseURL(cfg.CLIProxyBaseURL) {
-		return nil
-	}
-
-	if strings.TrimSpace(cfg.CLIProxyAPIKey) == "" {
-		cfg.CLIProxyAPIKey = kimiAPIKey
-	}
-
-	if strings.TrimSpace(os.Getenv("CLIPROXY_PROVIDER")) == "" {
-		cfg.CLIProxyProvider = "moonshot_chat_completions"
-	}
-
-	if strings.TrimSpace(os.Getenv("CHAT_MODEL")) == "" {
-		cfg.CLIProxyModel = defaultModelKimi
-	}
-
-	return nil
-}
-
-const moonshotAPIHost = "api.moonshot.ai"
-
-func isMoonshotBaseURL(raw string) bool {
-	return isMoonshotHost(baseURLHost(raw))
-}
-
-func isMoonshotHost(host string) bool {
-	host = strings.ToLower(strings.TrimSpace(host))
-	if host == "" {
-		return false
-	}
-
-	return host == moonshotAPIHost || strings.HasSuffix(host, "."+moonshotAPIHost)
-}
-
-func baseURLHost(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ""
-	}
-
-	parsed, err := url.Parse(trimmed)
-	if err != nil || parsed.Host == "" {
-		return ""
-	}
-
-	return parsed.Hostname()
-}
-
-func redactBaseURL(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ""
-	}
-
-	parsed, err := url.Parse(trimmed)
-	if err != nil || parsed.Host == "" {
-		return "[redacted-url]"
-	}
-
-	sanitized := url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: parsed.Path}
-
-	return sanitized.String()
 }
 
 func safeUint32FromEnv(key string, fallback int) uint32 {

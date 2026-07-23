@@ -22,11 +22,6 @@ func TestReadMethodsReturnDefaultsForBlankUser(t *testing.T) {
 	if err != nil || !enabled {
 		t.Fatalf("ThreadRepliesEnabled(blank) = %v, %v; want true, nil", enabled, err)
 	}
-
-	settings, err := store.GetChatSettings(t.Context(), " \n ")
-	if err != nil || settings != (ChatSettings{}) {
-		t.Fatalf("GetChatSettings(blank) = %#v, %v; want zero, nil", settings, err)
-	}
 }
 
 func TestWriteMethodsRejectUnavailableStore(t *testing.T) {
@@ -36,9 +31,5 @@ func TestWriteMethodsRejectUnavailableStore(t *testing.T) {
 
 	if err := store.SetThreadRepliesEnabled(t.Context(), "user-1", false); err == nil {
 		t.Fatal("SetThreadRepliesEnabled() error = nil with unavailable store")
-	}
-
-	if err := store.SetChatSettings(t.Context(), "user-1", ChatSettings{}); err == nil {
-		t.Fatal("SetChatSettings() error = nil with unavailable store")
 	}
 }

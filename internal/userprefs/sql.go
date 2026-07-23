@@ -26,6 +26,4 @@ func mustQuery(name string) string {
 var (
 	queryGetThreadReplies = mustQuery("queries/get_thread_replies_enabled.sql")
 	querySetThreadReplies = mustQuery("queries/set_thread_replies_enabled.sql")
-	queryGetChatSettings  = mustQuery("queries/get_chat_settings.sql")
-	querySetChatSettings  = mustQuery("queries/set_chat_settings.sql")
 )

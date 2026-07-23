@@ -2,7 +2,6 @@ package userlock
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -81,17 +80,4 @@ func (h *inMemoryHandle) Release(_ context.Context) error {
 
 func (l inMemoryLock) expired(now time.Time) bool {
 	return !l.expiresAt.IsZero() && !now.Before(l.expiresAt)
-}
-
-func (l *InMemoryLocker) MustAcquireForTest(ctx context.Context, key string, ttl time.Duration) Handle {
-	handle, ok, err := l.Acquire(ctx, key, ttl)
-	if err != nil {
-		panic(fmt.Sprintf("acquire test user lock: %v", err))
-	}
-
-	if !ok {
-		panic("acquire test user lock: already held")
-	}
-
-	return handle
 }

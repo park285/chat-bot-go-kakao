@@ -35,22 +35,8 @@ func TestPreferencesPersistAfterLongTermMemoryRemovalIntegration(t *testing.T) {
 		t.Fatalf("SetThreadRepliesEnabled() error = %v", setErr)
 	}
 
-	temperature := 0.7
-	if setErr := store.SetChatSettings(t.Context(), "user-1", ChatSettings{Model: "model-a", Temperature: &temperature}); setErr != nil {
-		t.Fatalf("SetChatSettings() error = %v", setErr)
-	}
-
 	enabled, err = store.ThreadRepliesEnabled(t.Context(), "user-1")
 	if err != nil || enabled {
 		t.Fatalf("stored thread preference = %v, %v; want false, nil", enabled, err)
-	}
-
-	settings, err := store.GetChatSettings(t.Context(), "user-1")
-	if err != nil {
-		t.Fatalf("GetChatSettings() error = %v", err)
-	}
-
-	if settings.Model != "model-a" || settings.Temperature == nil || *settings.Temperature != temperature {
-		t.Fatalf("GetChatSettings() = %#v, want persisted model and temperature", settings)
 	}
 }
