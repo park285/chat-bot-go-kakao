@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/webhook"
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 )
@@ -63,6 +64,50 @@ func TestServiceRecordsViolationOnGuardBlock(t *testing.T) {
 
 	if tracker.recordCalls != 1 {
 		t.Fatalf("recordCalls = %d, want 1 on guard block", tracker.recordCalls)
+	}
+}
+
+func TestServiceDoesNotAttributePromptBundleBlockToUser(t *testing.T) {
+	t.Parallel()
+
+	tracker := &fakeTracker{}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
+		AsyncOptions:      AsyncOptions{},
+		EscalationTracker: tracker,
+	})
+
+	svc.handleGuardFailure(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, &promptguard.BlockedError{
+		Decision:  promptguard.DecisionBlock,
+		Score:     0,
+		Threshold: 1,
+		Rules:     []string{"decode_incomplete"},
+		Source:    string(promptguard.SourcePromptBundle),
+	})
+
+	if tracker.recordCalls != 0 {
+		t.Fatalf("recordCalls = %d, want 0 for prompt-bundle technical block", tracker.recordCalls)
+	}
+}
+
+func TestServiceDoesNotAttributeUncorroboratedUserPromptBlockToUser(t *testing.T) {
+	t.Parallel()
+
+	tracker := &fakeTracker{}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
+		AsyncOptions:      AsyncOptions{},
+		EscalationTracker: tracker,
+	})
+
+	svc.handleGuardFailure(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, &promptguard.BlockedError{
+		Decision:  promptguard.DecisionBlock,
+		Score:     0,
+		Threshold: 1,
+		Rules:     []string{"decode_incomplete"},
+		Source:    string(promptguard.SourceUserPrompt),
+	})
+
+	if tracker.recordCalls != 0 {
+		t.Fatalf("recordCalls = %d, want 0 without a concrete detected family", tracker.recordCalls)
 	}
 }
 

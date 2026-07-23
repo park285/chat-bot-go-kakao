@@ -27,9 +27,15 @@ type stubCatalogForResolve struct {
 	createdRef      session.SessionRef
 	createErr       error
 	setActiveID     string
+	setActiveErr    error
+	deletedID       string
 }
 
 func (c *stubCatalogForResolve) CreateSession(context.Context, string, string, string) (session.SessionRef, error) {
+	if c.createErr == nil {
+		c.setActiveID = c.createdRef.SessionID
+	}
+
 	return c.createdRef, c.createErr
 }
 
@@ -44,79 +50,18 @@ func (c *stubCatalogForResolve) GetActiveSession(context.Context, string, string
 func (c *stubCatalogForResolve) SetActiveSession(_ context.Context, _, _, sessionID string) error {
 	c.setActiveID = sessionID
 
-	return nil
+	return c.setActiveErr
 }
 
-func (c *stubCatalogForResolve) DeleteSession(context.Context, string, string, string) error {
+func (c *stubCatalogForResolve) DeleteSession(_ context.Context, _, _, sessionID string) error {
+	c.deletedID = sessionID
+
 	return nil
 }
 
 func (c *stubCatalogForResolve) PinSession(context.Context, string) error { return nil }
 
 func (c *stubCatalogForResolve) UnpinSession(context.Context, string) error { return nil }
-
-type stubMetadataRepoForResolve struct {
-	metas        []session.SessionMetadata
-	getErr       error
-	bySeq        *session.SessionMetadata
-	seqErr       error
-	nextSeqVal   int
-	upsertCalled bool
-	upsertMeta   *session.SessionMetadata
-}
-
-func (r *stubMetadataRepoForResolve) GetBySessionIDs(_ context.Context, _ []string) ([]session.SessionMetadata, error) {
-	return r.metas, r.getErr
-}
-
-func (r *stubMetadataRepoForResolve) GetBySeq(_ context.Context, _, _ string, _ int) (*session.SessionMetadata, error) {
-	if r.seqErr != nil {
-		return nil, r.seqErr
-	}
-
-	return r.bySeq, nil
-}
-
-func (r *stubMetadataRepoForResolve) Upsert(_ context.Context, meta *session.SessionMetadata) error {
-	r.upsertCalled = true
-	r.upsertMeta = meta
-
-	return nil
-}
-
-func (r *stubMetadataRepoForResolve) Delete(context.Context, string) error { return nil }
-
-func (r *stubMetadataRepoForResolve) ResetTurnCount(context.Context, string) error { return nil }
-
-func (r *stubMetadataRepoForResolve) IncrementTurnCount(context.Context, string, string) error {
-	return nil
-}
-
-func (r *stubMetadataRepoForResolve) UpdateSummary(context.Context, string, string) error {
-	return nil
-}
-
-func (r *stubMetadataRepoForResolve) SetPinned(context.Context, string, bool) error {
-	return nil
-}
-
-func (r *stubMetadataRepoForResolve) UpdateModel(context.Context, string, string) error { return nil }
-
-func (r *stubMetadataRepoForResolve) UpdateTemperature(context.Context, string, *float64) error {
-	return nil
-}
-
-func (r *stubMetadataRepoForResolve) CountPinned(context.Context, string, string) (int, error) {
-	return 0, nil
-}
-
-func (r *stubMetadataRepoForResolve) NextSeq(context.Context, string, string) (int, error) {
-	if r.nextSeqVal > 0 {
-		return r.nextSeqVal, nil
-	}
-
-	return 1, nil
-}
 
 const newSessionID = "SID-NEW"
 
@@ -127,11 +72,7 @@ func assertResolveActiveSessionCreatesFreshSession(t *testing.T, meta *messageCo
 		activeSessionID: testSessionIDExist,
 		createdRef:      session.SessionRef{SessionID: newSessionID},
 	}
-	repo := &stubMetadataRepoForResolve{
-		metas: []session.SessionMetadata{
-			{SessionID: testSessionIDExist, ThreadID: testOriginThread},
-		},
-	}
+	repo := &stubMetadataRepoForResolve{}
 
 	svc := newPartialServiceForTest(partialServiceForTest{
 		catalog:      catalog,
@@ -245,6 +186,9 @@ type stubCatalogForNew struct {
 
 func (c *stubCatalogForNew) CreateSession(context.Context, string, string, string) (session.SessionRef, error) {
 	c.createHits++
+	if c.createErr == nil {
+		c.setActiveID = c.createdRef.SessionID
+	}
 
 	return c.createdRef, c.createErr
 }

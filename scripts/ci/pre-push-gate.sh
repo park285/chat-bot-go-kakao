@@ -95,6 +95,7 @@ bash scripts/ci/check-workflow-secrets.sh
 bash scripts/ci/check-workflow-secrets_test.sh
 python3 scripts/ci/check-workflow-ci-owner.py
 python3 scripts/ci/check-workflow-ci-owner_test.py
+bash scripts/lib/go-tooling_test.sh
 while IFS= read -r script; do
   bash -n "$script"
 done < <(find scripts -type f -name '*.sh' | sort)

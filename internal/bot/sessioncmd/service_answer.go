@@ -2,6 +2,7 @@ package sessioncmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -14,120 +15,95 @@ func (s Controller) resolveActiveSession(ctx context.Context, meta *messageConte
 		return nil
 	}
 
-	sessionID, err := s.resolveOrCreateSession(ctx, meta)
-	if err != nil {
-		return fmt.Errorf("resolve active session: %w", err)
+	if s.Deps.MetadataRepo == nil {
+		return errors.New("resolve active session: session metadata repository is unavailable")
 	}
 
-	meta.ActiveSessionID = sessionID
-	s.ensureResolvedSessionMetadata(ctx, meta, sessionID)
-	s.loadSessionThreadFromMetadata(ctx, meta, sessionID)
-	s.loadUserChatSettings(ctx, meta)
-
-	if shouldStartNewSessionForIncomingThread(meta) {
-		_, nextSessionID, createErr := s.createAndActivateSessionLocked(ctx, meta)
-		if createErr != nil {
-			return fmt.Errorf("create session for incoming thread: %w", createErr)
+	threadID := meta.SessionThreadKey()
+	if threadID == "" {
+		if err := s.resolveRootActiveSession(ctx, meta); err != nil {
+			return fmt.Errorf("resolve root conversation scope: %w", err)
 		}
-
-		meta.ActiveSessionID = nextSessionID
-		s.loadUserChatSettings(ctx, meta)
+	} else if err := s.resolveThreadActiveSession(ctx, meta, threadID); err != nil {
+		return fmt.Errorf("resolve thread conversation scope: %w", err)
 	}
+
+	s.loadUserChatSettings(ctx, meta)
 
 	return nil
 }
 
-func shouldStartNewSessionForIncomingThread(meta *messageContext) bool {
-	if meta == nil {
-		return false
+func (s Controller) resolveThreadActiveSession(ctx context.Context, meta *messageContext, threadID string) error {
+	metadata, err := s.Deps.MetadataRepo.GetLatestByThread(ctx, meta.RoomID, meta.UserID, threadID)
+	switch {
+	case errors.Is(err, session.ErrMetadataNotFound):
+		_, _, createErr := s.createAndActivateSessionLocked(ctx, meta)
+		if createErr != nil {
+			return fmt.Errorf("create session for conversation scope: %w", createErr)
+		}
+
+		return nil
+	case err != nil:
+		return fmt.Errorf("resolve session metadata by thread: %w", err)
 	}
 
-	if meta.ThreadScope <= 0 && strings.TrimSpace(meta.ObservedThreadID) == "" {
-		return false
+	if metadata.RoomID != meta.RoomID || metadata.UserID != meta.UserID || strings.TrimSpace(metadata.ThreadID) != threadID {
+		return errors.New("resolve active session: metadata scope mismatch")
 	}
 
-	currentThreadID := meta.SessionThreadKey()
-	activeThreadID := strings.TrimSpace(meta.ActiveThreadID)
-
-	if currentThreadID == "" || activeThreadID == "" {
-		return false
+	if err := s.Deps.Catalog.SetActiveSession(ctx, meta.RoomID, meta.UserID, metadata.SessionID); err != nil {
+		return fmt.Errorf("restore active session for conversation scope: %w", err)
 	}
 
-	return currentThreadID != activeThreadID
+	meta.ActiveSessionID = metadata.SessionID
+	meta.ActiveThreadID = strings.TrimSpace(metadata.ThreadID)
+
+	return nil
 }
 
-func (s Controller) resolveOrCreateSession(ctx context.Context, meta *messageContext) (string, error) {
+func (s Controller) resolveRootActiveSession(ctx context.Context, meta *messageContext) error {
 	sessionID, err := s.Deps.Catalog.GetActiveSession(ctx, meta.RoomID, meta.UserID)
-	if err != nil && s.Deps.Logger != nil {
-		s.Deps.Logger.Warn("get_active_session_failed", slog.Any("error", err))
+	if err != nil {
+		return fmt.Errorf("resolve root active session: %w", err)
 	}
 
-	if sessionID != "" {
-		return sessionID, nil
+	if sessionID == "" {
+		if createErr := s.createRootSession(ctx, meta); createErr != nil {
+			return fmt.Errorf("create missing root session: %w", createErr)
+		}
+
+		return nil
 	}
 
-	ref, createErr := s.Deps.Catalog.CreateSession(ctx, meta.RoomID, meta.UserID, meta.SessionThreadKey())
-	if createErr != nil {
-		return "", fmt.Errorf("create session: %w", createErr)
+	metas, err := s.Deps.MetadataRepo.GetBySessionIDs(ctx, []string{sessionID})
+	if err != nil {
+		return fmt.Errorf("resolve root session metadata: %w", err)
 	}
 
-	return ref.SessionID, nil
+	if len(metas) == 0 {
+		if createErr := s.createRootSession(ctx, meta); createErr != nil {
+			return fmt.Errorf("replace stale root session: %w", createErr)
+		}
+
+		return nil
+	}
+
+	if len(metas) != 1 || metas[0].SessionID != sessionID || metas[0].RoomID != meta.RoomID || metas[0].UserID != meta.UserID {
+		return errors.New("resolve root active session: metadata scope mismatch")
+	}
+
+	meta.ActiveSessionID = sessionID
+	meta.ActiveThreadID = strings.TrimSpace(metas[0].ThreadID)
+
+	return nil
 }
 
-func (s Controller) ensureResolvedSessionMetadata(ctx context.Context, meta *messageContext, sessionID string) {
-	if s.Deps.MetadataRepo == nil || meta == nil || strings.TrimSpace(sessionID) == "" {
-		return
+func (s Controller) createRootSession(ctx context.Context, meta *messageContext) error {
+	if _, _, err := s.createAndActivateSessionLocked(ctx, meta); err != nil {
+		return fmt.Errorf("create root session: %w", err)
 	}
 
-	metas, metaErr := s.Deps.MetadataRepo.GetBySessionIDs(ctx, []string{sessionID})
-	if metaErr != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("session_metadata_lookup_failed", slog.Any("error", metaErr), slog.String("session_id", sessionID))
-		}
-
-		return
-	}
-
-	if len(metas) > 0 {
-		return
-	}
-
-	seq, seqErr := s.Deps.MetadataRepo.NextSeq(ctx, meta.RoomID, meta.UserID)
-	if seqErr != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("session_metadata_backfill_seq_failed",
-				slog.Any("error", seqErr),
-				slog.String("room", meta.RoomID),
-				slog.String("user_id", meta.UserID),
-				slog.String("session_id", sessionID),
-			)
-		}
-
-		return
-	}
-
-	upsertSessionMetadataBestEffort(ctx, s.Deps.Logger, s.Deps.MetadataRepo, &session.SessionMetadata{
-		SessionID: sessionID,
-		RoomID:    meta.RoomID,
-		UserID:    meta.UserID,
-		ThreadID:  meta.SessionThreadKey(),
-		Seq:       seq,
-	})
-}
-
-func (s Controller) loadSessionThreadFromMetadata(ctx context.Context, meta *messageContext, sessionID string) {
-	if s.Deps.MetadataRepo != nil {
-		metas, metaErr := s.Deps.MetadataRepo.GetBySessionIDs(ctx, []string{sessionID})
-		if metaErr == nil && len(metas) > 0 {
-			if metas[0].ThreadID != "" {
-				meta.ActiveThreadID = metas[0].ThreadID
-			}
-		}
-	}
-
-	if meta.ActiveThreadID == "" {
-		meta.ActiveThreadID = meta.SessionThreadKey()
-	}
+	return nil
 }
 
 func (s Controller) loadUserChatSettings(_ context.Context, meta *messageContext) {

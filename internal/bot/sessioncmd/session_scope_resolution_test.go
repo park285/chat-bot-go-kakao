@@ -141,8 +141,11 @@ func TestResolveActiveSession_CatalogNil(t *testing.T) {
 func TestResolveActiveSession_ExistingActive(t *testing.T) {
 	catalog := &stubCatalogForResolve{activeSessionID: testSessionIDExist}
 	repo := &stubMetadataRepoForResolve{
-		metas: []session.SessionMetadata{
-			{SessionID: testSessionIDExist, ThreadID: testOriginThread},
+		byThread: &session.SessionMetadata{
+			SessionID: testSessionIDExist,
+			RoomID:    testRoomID,
+			UserID:    testUserID,
+			ThreadID:  testWebhookThread,
 		},
 	}
 
@@ -157,12 +160,109 @@ func TestResolveActiveSession_ExistingActive(t *testing.T) {
 		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, testSessionIDExist)
 	}
 
-	if meta.ActiveThreadID != testOriginThread {
-		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, testOriginThread)
+	if meta.ActiveThreadID != testWebhookThread {
+		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, testWebhookThread)
+	}
+
+	if repo.threadRoom != testRoomID || repo.threadUser != testUserID || repo.threadID != testWebhookThread {
+		t.Fatalf("thread lookup = (%q,%q,%q), want (%q,%q,%q)",
+			repo.threadRoom, repo.threadUser, repo.threadID, testRoomID, testUserID, testWebhookThread)
 	}
 }
 
-func TestResolveActiveSession_CreatesWhenNoActive(t *testing.T) {
+func TestResolveActiveSession_ExactThreadBindingOverridesRoomUserActivePointer(t *testing.T) {
+	catalog := &stubCatalogForResolve{activeSessionID: "SID-OTHER-THREAD"}
+	repo := &stubMetadataRepoForResolve{byThread: &session.SessionMetadata{
+		SessionID: "SID-EXACT-THREAD",
+		RoomID:    testRoomID,
+		UserID:    testUserID,
+		ThreadID:  testThreadID,
+	}}
+
+	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, ThreadScope: 1, UserID: testUserID}
+
+	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
+		t.Fatalf("resolveActiveSession() error = %v", err)
+	}
+
+	if meta.ActiveSessionID != "SID-EXACT-THREAD" {
+		t.Fatalf("ActiveSessionID = %q, want exact thread session", meta.ActiveSessionID)
+	}
+
+	if catalog.setActiveID != "SID-EXACT-THREAD" {
+		t.Fatalf("SetActiveSession() session = %q, want exact thread session", catalog.setActiveID)
+	}
+}
+
+func TestResolveActiveSession_ThreadMetadataFailureDoesNotReuseRoomUserActivePointer(t *testing.T) {
+	catalog := &stubCatalogForResolve{activeSessionID: "SID-OTHER-THREAD"}
+	repo := &stubMetadataRepoForResolve{threadErr: errors.New("metadata unavailable")}
+
+	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, ThreadScope: 1, UserID: testUserID}
+
+	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
+		t.Fatal("resolveActiveSession() error = nil, want metadata failure")
+	}
+
+	if meta.ActiveSessionID != "" {
+		t.Fatalf("ActiveSessionID = %q, want empty after failed exact lookup", meta.ActiveSessionID)
+	}
+}
+
+func TestResolveActiveSession_RejectsMetadataScopeMismatch(t *testing.T) {
+	catalog := &stubCatalogForResolve{}
+	repo := &stubMetadataRepoForResolve{byThread: &session.SessionMetadata{
+		SessionID: "SID-WRONG-OWNER",
+		RoomID:    "other-room",
+		UserID:    testUserID,
+		ThreadID:  testThreadID,
+	}}
+
+	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+
+	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
+		t.Fatal("resolveActiveSession() error = nil, want metadata scope mismatch")
+	}
+
+	if meta.ActiveSessionID != "" || catalog.setActiveID != "" {
+		t.Fatalf("mismatched metadata was activated: meta=%q catalog=%q", meta.ActiveSessionID, catalog.setActiveID)
+	}
+}
+
+func TestResolveActiveSession_ActivePointerRestoreFailureFailsClosed(t *testing.T) {
+	catalog := &stubCatalogForResolve{setActiveErr: errors.New("valkey write failed")}
+	repo := &stubMetadataRepoForResolve{byThread: &session.SessionMetadata{
+		SessionID: "SID-EXACT-THREAD",
+		RoomID:    testRoomID,
+		UserID:    testUserID,
+		ThreadID:  testThreadID,
+	}}
+
+	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+
+	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
+		t.Fatal("resolveActiveSession() error = nil, want active pointer restore failure")
+	}
+
+	if meta.ActiveSessionID != "" {
+		t.Fatalf("ActiveSessionID = %q, want empty after failed restore", meta.ActiveSessionID)
+	}
+}
+
+func TestResolveActiveSession_RequiresMetadataRepositoryForManagedSessions(t *testing.T) {
+	svc := newPartialServiceForTest(partialServiceForTest{catalog: &stubCatalogForResolve{}})
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+
+	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
+		t.Fatal("resolveActiveSession() error = nil, want missing metadata repository failure")
+	}
+}
+
+func TestResolveActiveSession_CreatesWhenConversationScopeIsMissing(t *testing.T) {
 	catalog := &stubCatalogForResolve{
 		activeSessionID: "",
 		createdRef:      session.SessionRef{SessionID: "SID-CREATED"},
@@ -180,13 +280,12 @@ func TestResolveActiveSession_CreatesWhenNoActive(t *testing.T) {
 		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, "SID-CREATED")
 	}
 
-	// metadata 없을 때 webhook threadID로 fallback
 	if meta.ActiveThreadID != "fresh-thread" {
 		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, "fresh-thread")
 	}
 }
 
-func TestResolveActiveSession_CreateBackfillsMetadata(t *testing.T) {
+func TestResolveActiveSession_CreatePersistsConversationScopeMetadata(t *testing.T) {
 	catalog := &stubCatalogForResolve{
 		activeSessionID: "",
 		createdRef:      session.SessionRef{SessionID: "SID-CREATED"},
@@ -201,7 +300,7 @@ func TestResolveActiveSession_CreateBackfillsMetadata(t *testing.T) {
 	}
 
 	if !repo.upsertCalled || repo.upsertMeta == nil {
-		t.Fatal("expected metadata backfill upsert to be called")
+		t.Fatal("expected new session metadata upsert to be called")
 	}
 
 	if repo.upsertMeta.SessionID != "SID-CREATED" || repo.upsertMeta.ThreadID != "fresh-thread" || repo.upsertMeta.Seq != 7 {
@@ -215,11 +314,31 @@ func TestResolveActiveSession_CreateError(t *testing.T) {
 		createErr:       errors.New("valkey down"),
 	}
 
-	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog})
+	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: &stubMetadataRepoForResolve{}})
 	meta := &messageContext{RoomID: testRoomID, ThreadID: "t1", UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
 		t.Fatal("expected error, got nil")
+	}
+}
+
+func TestResolveActiveSession_MetadataWriteFailureRollsBackEmptyCatalogSession(t *testing.T) {
+	catalog := &stubCatalogForResolve{createdRef: session.SessionRef{SessionID: "SID-ROLLBACK"}}
+	repo := &stubMetadataRepoForResolve{upsertErr: errors.New("metadata write failed")}
+
+	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+
+	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
+		t.Fatal("resolveActiveSession() error = nil, want metadata write failure")
+	}
+
+	if catalog.deletedID != "SID-ROLLBACK" {
+		t.Fatalf("rolled back session = %q, want SID-ROLLBACK", catalog.deletedID)
+	}
+
+	if meta.ActiveSessionID != "" {
+		t.Fatalf("ActiveSessionID = %q, want empty after rollback", meta.ActiveSessionID)
 	}
 }
 
