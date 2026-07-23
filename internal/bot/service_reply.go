@@ -236,7 +236,10 @@ func (s *Service) handleGuardFailure(ctx context.Context, meta *messageContext, 
 		s.metrics.ObserveBotSafetyBlocked()
 		s.metrics.ObserveGuardBlock()
 		logGuardBlock(s.logger, meta, blocked)
-		s.escalationCtl.recordViolation(ctx, meta)
+
+		if shouldAttributeGuardBlockToUser(blocked) {
+			s.escalationCtl.recordViolation(ctx, meta)
+		}
 
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.safety_blocked"), replyPolicy{failureLog: "send_safety_block_message_failed"})
 
@@ -246,6 +249,14 @@ func (s *Service) handleGuardFailure(ctx context.Context, meta *messageContext, 
 	s.metrics.ObserveBotTemplateFailure()
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.template_failed"), replyPolicy{failureLog: "send_guard_failure_message_failed"})
+}
+
+func shouldAttributeGuardBlockToUser(blocked *promptguard.BlockedError) bool {
+	if blocked == nil || blocked.Decision != promptguard.DecisionBlock || blocked.Source != string(promptguard.SourceUserPrompt) {
+		return false
+	}
+
+	return len(blocked.Families) > 0
 }
 
 func logGuardBlock(logger *slog.Logger, meta *messageContext, blocked *promptguard.BlockedError) {
