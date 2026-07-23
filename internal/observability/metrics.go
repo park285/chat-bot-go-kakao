@@ -37,6 +37,8 @@ type Metrics struct {
 	botAlreadyProcessing             atomic.Uint64
 	botSessionAppendFailures         atomic.Uint64
 	irisWebhookRouteRejected         atomic.Uint64
+	kakaoFeedEvents                  atomic.Uint64
+	kakaoFeedEventsDegraded          atomic.Uint64
 	drawAccepted                     atomic.Uint64
 	drawQueueFull                    atomic.Uint64
 	commandQueueFull                 atomic.Uint64
@@ -142,6 +144,18 @@ func (m *Metrics) ObserveBotSessionAppendFailure() {
 func (m *Metrics) ObserveIrisWebhookRouteRejected() {
 	if m != nil {
 		m.irisWebhookRouteRejected.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveKakaoFeedEvent() {
+	if m != nil {
+		m.kakaoFeedEvents.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveKakaoFeedEventDegraded() {
+	if m != nil {
+		m.kakaoFeedEventsDegraded.Add(1)
 	}
 }
 
