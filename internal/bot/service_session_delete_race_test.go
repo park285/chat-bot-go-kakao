@@ -64,7 +64,12 @@ func TestHandleAskKeepsSessionLockUntilAskLockIsAcquired(t *testing.T) {
 	}
 	catalog := &deletionGapCatalog{stubCatalogForResolve: stubCatalogForResolve{activeSessionID: sessionID}}
 	metadata := &stubMetadataRepoForResolve{
-		metas: []session.SessionMetadata{{SessionID: sessionID, ThreadID: "thread-old"}},
+		metas: []session.SessionMetadata{{
+			SessionID: sessionID,
+			RoomID:    captureTestRoomID,
+			UserID:    captureTestUserID,
+			ThreadID:  "thread-old",
+		}},
 		bySeq: &session.SessionMetadata{SessionID: sessionID, Seq: 1},
 	}
 	sessions := &stubSessionStore{}
@@ -139,7 +144,12 @@ func TestResolveSessionAndAcquireAskReleasesSessionLockOnAskLockFailure(t *testi
 
 	locker := userlock.NewInMemoryLocker()
 	catalog := &stubCatalogForResolve{activeSessionID: sessionID}
-	metadata := &stubMetadataRepoForResolve{metas: []session.SessionMetadata{{SessionID: sessionID, ThreadID: "thread-ask-locked"}}}
+	metadata := &stubMetadataRepoForResolve{metas: []session.SessionMetadata{{
+		SessionID: sessionID,
+		RoomID:    captureTestRoomID,
+		UserID:    captureTestUserID,
+		ThreadID:  "thread-ask-locked",
+	}}}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
 		UserLocker: locker, SessionManagementOptions: SessionManagementOptions{Catalog: catalog, MetadataRepo: metadata},
 	})
@@ -169,7 +179,12 @@ func TestHandleAskQueueFailureReleasesResolvedAskLock(t *testing.T) {
 
 	locker := userlock.NewInMemoryLocker()
 	catalog := &stubCatalogForResolve{activeSessionID: sessionID}
-	metadata := &stubMetadataRepoForResolve{metas: []session.SessionMetadata{{SessionID: sessionID, ThreadID: "thread-queue"}}}
+	metadata := &stubMetadataRepoForResolve{metas: []session.SessionMetadata{{
+		SessionID: sessionID,
+		RoomID:    captureTestRoomID,
+		UserID:    captureTestUserID,
+		ThreadID:  "thread-queue",
+	}}}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
 		UserLocker: locker, SessionManagementOptions: SessionManagementOptions{Catalog: catalog, MetadataRepo: metadata},
 	})

@@ -6,6 +6,8 @@
 
 `!질문 쓰레드 켜기|끄기` 또는 `!질문 인쓰레드 켜기|끄기`로 사용자별 답장 위치를 저장할 수 있습니다. 끄더라도 수신 쓰레드는 세션과 이미지 상관관계에 계속 사용되고 outbound 답장만 채팅방 루트로 전송됩니다.
 
+관리형 대화 세션은 PostgreSQL `session_metadata`의 정확한 `room_id + user_id + thread_id` 바인딩으로 복원합니다. Valkey의 `room + user` 활성 포인터는 세션 목록·전환과 루트 대화의 명시적 현재 선택만 나타내며, 쓰레드가 있는 요청에서 다른 쓰레드의 대화 컨텍스트를 선택하는 근거로 사용하지 않습니다. 메타데이터 조회가 실패하면 다른 활성 세션으로 fallback하지 않습니다.
+
 사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 보존 기간은 `receive.dedup_ttl_ms`보다 짧게 설정할 수 없습니다.
 
 배포 순서는 기존 서비스 중지, 데이터베이스 백업, `cmd/db-migrate` 실행, 새 `cmd/bot` 바이너리 기동입니다. `0029_drop_long_term_memory.sql`은 장기기억 테이블·열과 `pg_trgm` extension을 제거하는 destructive forward-only migration입니다. 적용 후 이전 바이너리로 되돌리려면 migration 적용 전 백업을 복원해야 합니다.

@@ -54,6 +54,18 @@ func (r *stubMetadataRepoForResolve) GetBySessionIDs(_ context.Context, _ []stri
 	return r.metas, r.getErr
 }
 
+func (r *stubMetadataRepoForResolve) GetLatestByThread(context.Context, string, string, string) (*session.SessionMetadata, error) {
+	if r.getErr != nil {
+		return nil, r.getErr
+	}
+
+	if len(r.metas) == 0 {
+		return nil, session.ErrMetadataNotFound
+	}
+
+	return &r.metas[0], nil
+}
+
 func (r *stubMetadataRepoForResolve) GetBySeq(_ context.Context, _, _ string, _ int) (*session.SessionMetadata, error) {
 	if r.seqErr != nil {
 		return nil, r.seqErr

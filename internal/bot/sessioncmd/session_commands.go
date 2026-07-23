@@ -342,16 +342,16 @@ func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *me
 		return 0, "", fmt.Errorf("create session: %w", createErr)
 	}
 
-	upsertSessionMetadataBestEffort(ctx, s.Deps.Logger, s.Deps.MetadataRepo, &session.SessionMetadata{
+	if upsertErr := s.Deps.MetadataRepo.Upsert(ctx, &session.SessionMetadata{
 		SessionID: ref.SessionID,
 		RoomID:    meta.RoomID,
 		UserID:    meta.UserID,
 		ThreadID:  threadID,
 		Seq:       seq,
-	})
+	}); upsertErr != nil {
+		rollbackErr := s.rollbackNewSessionAfterMetadataFailure(ctx, meta, ref.SessionID, upsertErr)
 
-	if setErr := s.Deps.Catalog.SetActiveSession(ctx, meta.RoomID, meta.UserID, ref.SessionID); setErr != nil && s.Deps.Logger != nil {
-		s.Deps.Logger.Warn("session_new_set_active_failed", slog.Any("error", setErr))
+		return 0, "", fmt.Errorf("store new session metadata: %w", rollbackErr)
 	}
 
 	meta.ActiveSessionID = ref.SessionID

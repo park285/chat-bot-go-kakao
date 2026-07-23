@@ -21,22 +21,25 @@ func TestPromptCacheKeyTemperaturesShareSameKey(t *testing.T) {
 	}
 }
 
-func TestLoadSessionThreadFromMetadataIgnoresStoredModelAndTemperature(t *testing.T) {
+func TestResolveActiveSessionIgnoresStoredModelAndTemperature(t *testing.T) {
 	t.Parallel()
 
 	temperature := 1.2
 	repo := &stubMetadataRepoForModelTemp{
 		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			metas: []session.SessionMetadata{{
-				SessionID: "SID-INT", ThreadID: testOriginThread,
+			byThread: &session.SessionMetadata{
+				SessionID: "SID-INT", RoomID: testRoomID, UserID: testUserID, ThreadID: testOriginThread,
 				Model: "grok-4.5", Temperature: &temperature,
-			}},
+			},
 		},
 	}
-	svc := newPartialServiceForTest(partialServiceForTest{metadataRepo: repo})
-	meta := &messageContext{ThreadID: testWebhookThread}
+	catalog := &stubCatalogForResolve{}
+	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testOriginThread}
 
-	(Controller{Deps: svc.Deps()}).loadSessionThreadFromMetadata(t.Context(), meta, "SID-INT")
+	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
+		t.Fatalf("resolveActiveSession() error = %v", err)
+	}
 
 	if meta.ActiveThreadID != testOriginThread {
 		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, testOriginThread)
@@ -46,7 +49,6 @@ func TestLoadSessionThreadFromMetadataIgnoresStoredModelAndTemperature(t *testin
 		t.Fatalf("stored overrides leaked: model=%q temperature=%v", meta.SessionModel, meta.SessionTemperature)
 	}
 
-	meta.ActiveSessionID = "SID-INT"
 	if got, want := promptCacheKey(meta), "kakao:"+stringutil.TruncatedLogHash("SID-INT"); got != want {
 		t.Fatalf("promptCacheKey() = %q, want %q", got, want)
 	}
