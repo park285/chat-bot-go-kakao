@@ -222,6 +222,35 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 	require.Equal(t, "chatbotgo:log-42:reply-v1", got.ClientRequestID)
 }
 
+func TestIrisReplySenderSendsMarkdownMention(t *testing.T) {
+	t.Parallel()
+
+	var got iris.ReplyRequest
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, iris.PathReply, r.URL.Path)
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&got))
+		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+			Success: true, Delivery: testFileDeliverySent, RequestID: "req-markdown-mention",
+			Room: captureTestRoomID, Type: "markdown",
+		}))
+	}))
+
+	defer server.Close()
+
+	client := iris.NewH2CClient(server.URL, "", iris.WithTransport("http1"))
+	sender := NewSender(client)
+	err := sender.SendMarkdownReply(t.Context(), bottypes.MarkdownReplyCommand{
+		RoomID: captureTestRoomID, Markdown: "@홍길동\n\n**hello**",
+		Mention: &bottypes.MentionTarget{UserID: 123456789, Nickname: "홍길동"},
+	})
+
+	require.NoError(t, err)
+	require.Len(t, got.Mentions, 1)
+	assert.Equal(t, int64(123456789), got.Mentions[0].UserID)
+	assert.Equal(t, "홍길동", got.Mentions[0].Nickname)
+}
+
 func TestValidReplyThreadID(t *testing.T) {
 	t.Parallel()
 

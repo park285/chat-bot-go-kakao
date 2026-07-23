@@ -67,14 +67,14 @@ func TestCB07CanonicalSenderNicknameResolvesByUserID_2694e952(t *testing.T) {
 	svc := &Service{
 		serviceFeatureDeps: &serviceFeatureDeps{
 			profileLookup: canonicalLookupStub{
-				members: []profile.NicknameMember{{UserID: "12345", Nickname: "CanonNick"}},
+				members: []profile.NicknameMember{{UserID: "12345", Nickname: testCanonicalMentionNickname}},
 			},
 		},
 	}
 
 	meta := &messageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "spoofed"}
 
-	if got := canonicalSenderNickname(t.Context(), svc.profileLookup, meta); got != "CanonNick" {
+	if got := canonicalSenderNickname(t.Context(), svc.profileLookup, meta); got != testCanonicalMentionNickname {
 		t.Fatalf("canonicalSenderNickname = %q, want CanonNick", got)
 	}
 }
@@ -98,6 +98,38 @@ func TestCB07CanonicalLookupFailureFallsBackToSenderName_2694e952(t *testing.T) 
 	target, ok := mentionTargetFromContext(meta, canonical)
 	if !ok || target.Nickname != "FallbackNick" {
 		t.Fatalf("fallback target = %#v ok=%v, want sender-name fallback", target, ok)
+	}
+}
+
+func TestPrepareMentionedAnswerPersistsCanonicalPrefixAndTarget(t *testing.T) {
+	t.Parallel()
+
+	svc := &Service{serviceFeatureDeps: &serviceFeatureDeps{profileLookup: canonicalLookupStub{
+		members: []profile.NicknameMember{{UserID: "12345", Nickname: testCanonicalMentionNickname}},
+	}}}
+	meta := &messageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "stale"}
+
+	prepared := prepareMentionedAnswer(t.Context(), svc, meta, "answer")
+	if prepared != "@"+testCanonicalMentionNickname+"\n\nanswer" {
+		t.Fatalf("prepared answer = %q, want canonical mentioned answer", prepared)
+	}
+
+	target, ok := mentionedAnswerTarget(meta, prepared)
+	if !ok || target.UserID != 12345 || target.Nickname != testCanonicalMentionNickname {
+		t.Fatalf("mentioned target = %#v ok=%v, want canonical target", target, ok)
+	}
+}
+
+func TestPrepareMentionedAnswerRejectsMultilineNickname(t *testing.T) {
+	t.Parallel()
+
+	svc := &Service{serviceFeatureDeps: &serviceFeatureDeps{profileLookup: canonicalLookupStub{
+		members: []profile.NicknameMember{{UserID: "12345", Nickname: "bad\nname"}},
+	}}}
+	meta := &messageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "fallback"}
+
+	if got := prepareMentionedAnswer(t.Context(), svc, meta, "answer"); got != "answer" {
+		t.Fatalf("prepared answer = %q, want unmentioned fallback", got)
 	}
 }
 

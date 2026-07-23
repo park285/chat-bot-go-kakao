@@ -2,6 +2,7 @@ package bot
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -207,7 +208,7 @@ func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T
 	}
 }
 
-func TestServiceAskSendsMentionBeforeGeneratedAnswer(t *testing.T) {
+func TestServiceAskSendsMentionWithGeneratedAnswer(t *testing.T) {
 	t.Parallel()
 
 	generator := &stubGenerator{reply: testAnswerBody}
@@ -222,15 +223,11 @@ func TestServiceAskSendsMentionBeforeGeneratedAnswer(t *testing.T) {
 		JSON:   &webhook.MessageJSON{UserID: testMentionUserID},
 	})
 
-	if got, want := replier.messages, []string{testMentionMessage, testAnswerBody}; !equalStringSlices(got, want) {
+	if got, want := replier.messages, []string{"@" + testMentionNickname + "\n\n" + testAnswerBody}; !slices.Equal(got, want) {
 		t.Fatalf("messages = %#v, want %#v", got, want)
 	}
 
-	assertMentionReplyCommand(t, replier.commands[0], captureTestRoomID, testMentionNickname, testMentionUserIDInt)
-
-	if replier.commands[1].Mention != nil {
-		t.Fatalf("answer command mention = %+v, want nil", replier.commands[1].Mention)
-	}
+	assertMentionedAnswerCommand(t, replier.commands[0], captureTestRoomID, testMentionNickname, testMentionUserIDInt, testAnswerBody)
 }
 
 func TestServiceAskSkipsMentionWhenMetadataInvalid(t *testing.T) {
@@ -255,7 +252,7 @@ func TestServiceAskSkipsMentionWhenMetadataInvalid(t *testing.T) {
 	}
 }
 
-func TestServiceAskContinuesWhenMentionReplyFails(t *testing.T) {
+func TestServiceAskDoesNotDuplicateAnswerWhenMentionedDeliveryFails(t *testing.T) {
 	t.Parallel()
 
 	generator := &stubGenerator{reply: testAnswerBody}
@@ -270,13 +267,9 @@ func TestServiceAskContinuesWhenMentionReplyFails(t *testing.T) {
 		JSON:   &webhook.MessageJSON{UserID: testMentionUserID},
 	})
 
-	if got, want := replier.messages, []string{testMentionMessage, testAnswerBody}; !equalStringSlices(got, want) {
+	if got, want := replier.messages, []string{"@" + testMentionNickname + "\n\n" + testAnswerBody}; !slices.Equal(got, want) {
 		t.Fatalf("messages = %#v, want %#v", got, want)
 	}
 
-	assertMentionReplyCommand(t, replier.commands[0], captureTestRoomID, testMentionNickname, testMentionUserIDInt)
-
-	if replier.commands[1].Mention != nil {
-		t.Fatalf("answer command mention = %+v, want nil", replier.commands[1].Mention)
-	}
+	assertMentionedAnswerCommand(t, replier.commands[0], captureTestRoomID, testMentionNickname, testMentionUserIDInt, testAnswerBody)
 }

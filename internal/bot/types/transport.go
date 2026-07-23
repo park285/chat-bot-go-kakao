@@ -49,4 +49,5 @@ type MarkdownReplyCommand struct {
 	ClientRequestID string
 	ThreadID        string
 	ThreadScope     int
+	Mention         *MentionTarget
 }

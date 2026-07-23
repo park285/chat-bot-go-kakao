@@ -32,10 +32,6 @@ func (r serviceAnswerRuntime) SendReplyWithPolicy(ctx context.Context, meta *mes
 	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
 }
 
-func (r serviceAnswerRuntime) SendAnswer(ctx context.Context, meta *messageContext, answerText string) bool {
-	return r.sendAnswer(ctx, meta, answerText)
-}
-
 func (r serviceAnswerRuntime) RecordQuestionUsage(ctx context.Context, meta *messageContext, tokenUsage cliproxy.TokenUsage) bool {
 	return recordQuestionUsage(ctx, r.Service, meta, tokenUsage)
 }
@@ -143,7 +139,7 @@ func (r serviceSimRuntime) NotifyQueueFull(ctx context.Context, meta *messageCon
 }
 
 func (r serviceSimRuntime) SendSimAnswer(ctx context.Context, meta *messageContext, text string) bool {
-	return r.sendAnswer(ctx, meta, text)
+	return r.sendAnswer(ctx, meta, text, false)
 }
 
 func (r serviceSimRuntime) RejectIfBanned(meta *messageContext) bool {

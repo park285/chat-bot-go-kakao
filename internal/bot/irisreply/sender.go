@@ -145,7 +145,7 @@ func (a *Sender) SendImageReplies(ctx context.Context, commands []draw.ImageRepl
 }
 
 func (a *Sender) SendMarkdownReply(ctx context.Context, command bottypes.MarkdownReplyCommand) error {
-	opts := buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
+	opts := buildMarkdownReplyCommandSendOptions(command)
 	if err := a.sendReplyCommand(ctx, command.RoomID, command.Markdown, opts, replyKindMarkdown); err != nil {
 		return fmt.Errorf("send iris markdown reply: %w", err)
 	}
@@ -162,7 +162,7 @@ func (a *Sender) SendMarkdownReplyConfirmed(
 		ctx,
 		command.RoomID,
 		command.Markdown,
-		buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID),
+		buildMarkdownReplyCommandSendOptions(command),
 		replyKindMarkdown,
 	)
 	if err != nil {
@@ -173,11 +173,24 @@ func (a *Sender) SendMarkdownReplyConfirmed(
 }
 
 func buildReplyCommandSendOptions(command bottypes.ReplyCommand) []iris.SendOption {
-	opts := buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
-	if command.Mention != nil {
+	return appendMentionSendOption(
+		buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID),
+		command.Mention,
+	)
+}
+
+func buildMarkdownReplyCommandSendOptions(command bottypes.MarkdownReplyCommand) []iris.SendOption {
+	return appendMentionSendOption(
+		buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID),
+		command.Mention,
+	)
+}
+
+func appendMentionSendOption(opts []iris.SendOption, mention *bottypes.MentionTarget) []iris.SendOption {
+	if mention != nil {
 		opts = append(opts, iris.WithMention(iris.ReplyMention{
-			UserID:   command.Mention.UserID,
-			Nickname: strings.TrimSpace(command.Mention.Nickname),
+			UserID:   mention.UserID,
+			Nickname: strings.TrimSpace(mention.Nickname),
 		}))
 	}
 

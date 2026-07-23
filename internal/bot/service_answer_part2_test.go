@@ -31,39 +31,25 @@ func (r *mentionFailingReplier) SendReply(_ context.Context, command ReplyComman
 	return nil
 }
 
-func assertMentionReplyCommand(t *testing.T, command ReplyCommand, wantRoom, wantNickname string, wantUserID int64) {
+func assertMentionedAnswerCommand(t *testing.T, command ReplyCommand, wantRoom, wantNickname string, wantUserID int64, answer string) {
 	t.Helper()
 
 	if command.RoomID != wantRoom {
 		t.Fatalf("mention room = %q, want %q", command.RoomID, wantRoom)
 	}
 
-	wantMessage := "@" + wantNickname + " "
+	wantMessage := "@" + wantNickname + "\n\n" + answer
 	if command.Message != wantMessage {
-		t.Fatalf("mention message = %q, want %q", command.Message, wantMessage)
+		t.Fatalf("mentioned answer = %q, want %q", command.Message, wantMessage)
 	}
 
 	if command.Mention == nil {
-		t.Fatal("mention command target = nil")
+		t.Fatal("mentioned answer target = nil")
 	}
 
 	if command.Mention.UserID != wantUserID || command.Mention.Nickname != wantNickname {
 		t.Fatalf("mention target = %+v, want user %d nickname %q", command.Mention, wantUserID, wantNickname)
 	}
-}
-
-func equalStringSlices(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-
-	return true
 }
 
 func TestServiceAppliesPlaintextRendererBeforeReplyAndPersist(t *testing.T) {

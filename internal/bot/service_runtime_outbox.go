@@ -94,6 +94,6 @@ func (r serviceAnswerRuntime) ClearQuestionReply(ctx context.Context, meta *mess
 	return clearQuestionReply(ctx, r.Service, meta)
 }
 
-func (r serviceAnswerRuntime) SendAnswerConfirmed(ctx context.Context, meta *messageContext, staged answer.StagedReply) (answer.DeliveryOutcome, bool) {
-	return sendStagedAnswerConfirmed(ctx, r.Service, meta, staged)
+func (r serviceAnswerRuntime) SendAnswerConfirmed(ctx context.Context, meta *messageContext, staged answer.StagedReply, mention bool) (answer.DeliveryOutcome, bool) {
+	return sendStagedAnswerConfirmed(ctx, r.Service, meta, staged, mention)
 }

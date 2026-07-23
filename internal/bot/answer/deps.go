@@ -89,11 +89,12 @@ type Runtime interface {
 	StageQuestionReply(ctx context.Context, meta *messageContext, staged StagedReply) (StagedReply, error)
 	MarkQuestionReplyDelivered(ctx context.Context, meta *messageContext, usage cliproxy.TokenUsage) bool
 	ClearQuestionReply(ctx context.Context, meta *messageContext) bool
-	SendAnswerConfirmed(ctx context.Context, meta *messageContext, staged StagedReply) (DeliveryOutcome, bool)
+	SendAnswerConfirmed(ctx context.Context, meta *messageContext, staged StagedReply, mention bool) (DeliveryOutcome, bool)
 	HandleQuestionReplyError(ctx context.Context, meta *messageContext, err error)
 	ReportQuestionUsageFailure(ctx context.Context)
 	ReportQuestionDeliveryConflict(ctx context.Context, meta *messageContext)
-	SendAnswer(ctx context.Context, meta *messageContext, answer string) bool
+	PrepareMentionedAnswer(ctx context.Context, meta *messageContext, answer string) string
+	SendAnswer(ctx context.Context, meta *messageContext, answer string, mention bool) bool
 	SendResponseMention(ctx context.Context, meta *messageContext, failureLog string)
 	LogAnswerPipelineStage(meta *messageContext, commandKind parse.CommandKind, stage string, extra []any)
 	NewSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc)

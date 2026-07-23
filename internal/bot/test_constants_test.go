@@ -5,11 +5,12 @@ const (
 	captureTestUserID   = "user-1"
 	captureTestThreadID = "thread-1"
 
-	testGenerationFailedMessage = "generation_failed"
-	testMentionMessage          = "@홍길동 "
-	testMentionNickname         = "홍길동"
-	testMentionUserID           = "123456789"
-	testMentionUserIDInt        = int64(123456789)
+	testGenerationFailedMessage  = "generation_failed"
+	testMentionMessage           = "@홍길동 "
+	testCanonicalMentionNickname = "CanonNick"
+	testMentionNickname          = "홍길동"
+	testMentionUserID            = "123456789"
+	testMentionUserIDInt         = int64(123456789)
 
 	testActionAnswer            = "answer"
 	testActionAlreadyProcessing = "already_processing"

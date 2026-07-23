@@ -91,6 +91,9 @@ func (s Controller) runPipeline(
 
 		return
 	}
+	if shouldMentionGeneratedAnswer(commandKind) && output.Artifact == nil {
+		output.ReplyText = s.Deps.Runtime.PrepareMentionedAnswer(ctx, meta, output.ReplyText)
+	}
 
 	if shouldRecordQuestionUsage(commandKind) {
 		staged, err := s.Deps.Runtime.StageQuestionReply(ctx, meta, StagedReply{
@@ -232,11 +235,7 @@ func (s Controller) composeAnswerMessages(
 func (s Controller) sendAnswerAndLog(ctx context.Context, meta *messageContext, commandKind parse.CommandKind, answer string) bool {
 	sendStartedAt := time.Now()
 
-	if shouldMentionGeneratedAnswer(commandKind) {
-		s.Deps.Runtime.SendResponseMention(ctx, meta, "send_answer_mention_failed")
-	}
-
-	if !s.Deps.Runtime.SendAnswer(ctx, meta, answer) {
+	if !s.Deps.Runtime.SendAnswer(ctx, meta, answer, shouldMentionGeneratedAnswer(commandKind)) {
 		s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "reply_failed", []any{
 			slog.Duration("elapsed", time.Since(sendStartedAt)),
 		})

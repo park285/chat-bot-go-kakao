@@ -38,10 +38,11 @@ func (s Controller) deliverStagedQuestionReply(ctx context.Context, meta *messag
 	}
 
 	if !staged.Delivered {
-		if shouldMentionGeneratedAnswer(commandKind) {
+		mention := shouldMentionGeneratedAnswer(commandKind)
+		if shouldSendSeparateResponseMention(mention, staged.Artifact != nil) {
 			s.Deps.Runtime.SendResponseMention(ctx, meta, "send_answer_mention_failed")
 		}
-		delivery, sent := s.Deps.Runtime.SendAnswerConfirmed(ctx, meta, staged)
+		delivery, sent := s.Deps.Runtime.SendAnswerConfirmed(ctx, meta, staged, mention)
 		if !sent || delivery == DeliveryUnknown {
 			s.Deps.Runtime.ReportQuestionUsageFailure(ctx)
 			return
@@ -72,6 +73,10 @@ func (s Controller) deliverStagedQuestionReply(ctx context.Context, meta *messag
 	if err := s.cleanupStagedAnswerMarker(ctx, staged); err != nil {
 		s.reportSessionMarkerCleanupFailure(ctx, err)
 	}
+}
+
+func shouldSendSeparateResponseMention(mention, artifact bool) bool {
+	return mention && artifact
 }
 
 func (s Controller) reportSessionMarkerCleanupFailure(ctx context.Context, err error) {

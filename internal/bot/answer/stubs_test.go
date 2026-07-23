@@ -25,6 +25,7 @@ type stubRuntime struct {
 	replySent           []string
 	answerSent          []string
 	mentionSent         bool
+	responseMentionSent bool
 	logStages           []string
 	prepareOutput       AnswerOutput
 	prepareOutputErr    error
@@ -63,9 +64,14 @@ func (s *stubRuntime) SendReplyWithPolicy(_ context.Context, _ *messageContext, 
 	return true
 }
 
-func (s *stubRuntime) SendAnswer(_ context.Context, _ *messageContext, answer string) bool {
+func (s *stubRuntime) PrepareMentionedAnswer(_ context.Context, _ *messageContext, answer string) string {
+	return answer
+}
+
+func (s *stubRuntime) SendAnswer(_ context.Context, _ *messageContext, answer string, mention bool) bool {
 	s.events = append(s.events, "send_answer")
 	s.answerSent = append(s.answerSent, answer)
+	s.mentionSent = mention
 
 	return true
 }
