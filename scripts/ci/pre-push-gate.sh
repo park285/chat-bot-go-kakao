@@ -93,6 +93,8 @@ echo "════════════════════════�
 # dispatch-only ci.yml의 secret-free fast-gate 계약을 로컬 push 게이트에서도 검증한다.
 bash scripts/ci/check-workflow-secrets.sh
 bash scripts/ci/check-workflow-secrets_test.sh
+python3 scripts/ci/check-workflow-ci-owner.py
+python3 scripts/ci/check-workflow-ci-owner_test.py
 while IFS= read -r script; do
   bash -n "$script"
 done < <(find scripts -type f -name '*.sh' | sort)
