@@ -54,7 +54,7 @@ func (s *stubRuntime) ClearQuestionReply(context.Context, *messageContext) bool 
 	return true
 }
 
-func (s *stubRuntime) SendAnswerConfirmed(ctx context.Context, meta *messageContext, staged StagedReply) (DeliveryOutcome, bool) {
+func (s *stubRuntime) SendAnswerConfirmed(ctx context.Context, meta *messageContext, staged StagedReply, mention bool) (DeliveryOutcome, bool) {
 	s.sentStaged = append(s.sentStaged, staged)
 
 	outcome := s.deliveryOutcome
@@ -63,9 +63,9 @@ func (s *stubRuntime) SendAnswerConfirmed(ctx context.Context, meta *messageCont
 		outcome = DeliveryFresh
 	}
 
-	return outcome, s.SendAnswer(ctx, meta, staged.ReplyText)
+	return outcome, s.SendAnswer(ctx, meta, staged.ReplyText, mention)
 }
 
 func (s *stubRuntime) SendResponseMention(_ context.Context, _ *messageContext, _ string) {
-	s.mentionSent = true
+	s.responseMentionSent = true
 }

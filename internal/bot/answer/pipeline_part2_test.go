@@ -151,10 +151,10 @@ type sendFailStubRuntime struct {
 	*stubRuntime
 }
 
-func (s *sendFailStubRuntime) SendAnswer(_ context.Context, _ *messageContext, _ string) bool {
+func (s *sendFailStubRuntime) SendAnswer(_ context.Context, _ *messageContext, _ string, _ bool) bool {
 	return false
 }
 
-func (s *sendFailStubRuntime) SendAnswerConfirmed(context.Context, *messageContext, StagedReply) (DeliveryOutcome, bool) {
+func (s *sendFailStubRuntime) SendAnswerConfirmed(context.Context, *messageContext, StagedReply, bool) (DeliveryOutcome, bool) {
 	return DeliveryUnknown, false
 }

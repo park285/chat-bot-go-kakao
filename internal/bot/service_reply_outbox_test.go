@@ -24,6 +24,23 @@ type confirmedFileReplyStub struct {
 	err     error
 }
 
+type confirmedMarkdownReplyStub struct {
+	stubReplier
+
+	command MarkdownReplyCommand
+	outcome irisreply.DeliveryOutcome
+}
+
+func (s *confirmedMarkdownReplyStub) SendMarkdownReply(context.Context, MarkdownReplyCommand) error {
+	return nil
+}
+
+func (s *confirmedMarkdownReplyStub) SendMarkdownReplyConfirmed(_ context.Context, command MarkdownReplyCommand) (irisreply.DeliveryOutcome, error) {
+	s.command = command
+
+	return s.outcome, nil
+}
+
 func (s *confirmedFileReplyStub) SendFileReplyConfirmed(_ context.Context, command FileReplyCommand) (irisreply.DeliveryOutcome, error) {
 	s.command = command
 	if command.ReaderAt != nil && command.ByteLength >= 0 {
@@ -117,7 +134,7 @@ func TestSendStagedAnswerConfirmedSendsArtifactThroughConfirmedFileCapability(t 
 		ClientRequestID: "artifact-request-1", Artifact: prepared,
 	}
 
-	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, nil, staged)
+	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, nil, staged, false)
 	if !sent || outcome != answer.DeliveryDuplicate {
 		t.Fatalf("sendStagedAnswerConfirmed() = %v, %v, want duplicate/true", outcome, sent)
 	}
@@ -126,6 +143,29 @@ func TestSendStagedAnswerConfirmedSendsArtifactThroughConfirmedFileCapability(t 
 	}
 	if fileReply.command.FileName != "notes.txt" || fileReply.command.ContentType != "text/plain" || fileReply.command.ClientRequestID != "artifact-request-1" {
 		t.Fatalf("file command = %#v", fileReply.command)
+	}
+}
+
+func TestSendStagedAnswerConfirmedCarriesMentionOnMarkdownReply(t *testing.T) {
+	replier := &confirmedMarkdownReplyStub{outcome: irisreply.DeliveryFresh}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{
+		MarkdownReplier: replier,
+	})
+	meta := &messageContext{UserID: "12345", SenderName: testCanonicalMentionNickname}
+	staged := answer.StagedReply{
+		RoomID: captureTestRoomID, ClientRequestID: "mention-request-1",
+		ReplyText: "@" + testCanonicalMentionNickname + "\n\nanswer",
+	}
+
+	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, true)
+	if !sent || outcome != answer.DeliveryFresh {
+		t.Fatalf("sendStagedAnswerConfirmed() = %v, %v, want fresh/true", outcome, sent)
+	}
+	if replier.command.Mention == nil || replier.command.Mention.UserID != 12345 || replier.command.Mention.Nickname != testCanonicalMentionNickname {
+		t.Fatalf("markdown mention = %#v, want persisted canonical target", replier.command.Mention)
+	}
+	if replier.command.Markdown != staged.ReplyText {
+		t.Fatalf("markdown payload = %q, want exact staged payload %q", replier.command.Markdown, staged.ReplyText)
 	}
 }
 

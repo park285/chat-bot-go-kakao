@@ -67,6 +67,7 @@ func TestRunPipeline_HappyPath(t *testing.T) {
 	assert.Equal(t, "formatted reply", runtime.answerSent[0])
 	assert.Equal(t, 1, sessions.appendCalls)
 	assert.True(t, runtime.mentionSent, "ask command should trigger mention")
+	assert.False(t, runtime.responseMentionSent, "markdown answer should not send a separate mention reply")
 	assert.Contains(t, runtime.logStages, "start")
 	assert.Equal(t, []string{"record_usage", "send_answer", "finalize_usage"}, runtime.events)
 	assert.Equal(t, 1, runtime.preparedCompletion.WebSearchCalls)

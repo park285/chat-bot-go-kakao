@@ -14,8 +14,6 @@ import (
 
 	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
-	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 )
 
 func replyCommand(meta *messageContext, message string) ReplyCommand {
@@ -40,10 +38,10 @@ func sendAnswerConfirmed(ctx context.Context, s *Service, meta *messageContext, 
 		staged.RoomID = meta.RoomID
 		staged.ThreadID, staged.ThreadScope = meta.OutboundThread()
 	}
-	return sendStagedAnswerConfirmed(ctx, s, meta, staged)
+	return sendStagedAnswerConfirmed(ctx, s, meta, staged, false)
 }
 
-func sendStagedAnswerConfirmed(ctx context.Context, s *Service, _ *messageContext, staged answerpkg.StagedReply) (answerpkg.DeliveryOutcome, bool) {
+func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *messageContext, staged answerpkg.StagedReply, mention bool) (answerpkg.DeliveryOutcome, bool) {
 	if staged.Artifact != nil {
 		return sendStagedArtifactConfirmed(ctx, s, staged)
 	}
@@ -54,6 +52,9 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, _ *messageContex
 		cmd := MarkdownReplyCommand{
 			Markdown: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
 			RoomID: staged.RoomID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
+		}
+		if mention {
+			cmd.Mention, _ = mentionedAnswerTarget(meta, staged.ReplyText)
 		}
 		outcome, err := sender.SendMarkdownReplyConfirmed(replyContext(ctx), cmd)
 		confirmed := outcome == irisreply.DeliveryFresh || outcome == irisreply.DeliveryDuplicate
@@ -126,50 +127,8 @@ func replyDedupSeed(meta *messageContext) string {
 	}, "\x1f")
 }
 
-func mentionReplyCommand(meta *messageContext, canonicalNickname string) (ReplyCommand, bool) {
-	target, ok := mentionTargetFromContext(meta, canonicalNickname)
-	if !ok {
-		return ReplyCommand{}, false
-	}
-
-	visibleNickname := strings.TrimSpace(plaintext.StripBidiControls(target.Nickname))
-	if visibleNickname == "" {
-		visibleNickname = "사용자"
-	}
-
-	cmd := replyCommand(meta, "@"+visibleNickname+" ")
-
-	cmd.Mention = target
-
-	return cmd, true
-}
-
-func mentionTargetFromContext(meta *messageContext, canonicalNickname string) (*MentionTarget, bool) {
-	if meta == nil {
-		return nil, false
-	}
-
-	userIDText := strings.TrimSpace(meta.UserID)
-
-	nickname := strings.TrimSpace(canonicalNickname)
-	if nickname == "" {
-		nickname = strings.TrimSpace(meta.SenderName)
-	}
-
-	if userIDText == "" || nickname == "" {
-		return nil, false
-	}
-
-	userID, err := strconv.ParseInt(userIDText, 10, 64)
-	if err != nil || userID <= 0 {
-		return nil, false
-	}
-
-	return &MentionTarget{UserID: userID, Nickname: nickname}, true
-}
-
-func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer string) bool {
-	return s.applyReplyPolicy(sendGeneratedAnswer(ctx, s, meta, answer), meta, replyPolicy{
+func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer string, mention bool) bool {
+	return s.applyReplyPolicy(sendGeneratedAnswer(ctx, s, meta, answer, mention), meta, replyPolicy{
 		failureLog: "send_answer_failed",
 		observeSuccess: func(metrics botMetrics) {
 			metrics.ObserveBotAnswerReply()
@@ -180,13 +139,18 @@ func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer s
 	})
 }
 
-func sendGeneratedAnswer(ctx context.Context, s *Service, meta *messageContext, answer string) error {
+func sendGeneratedAnswer(ctx context.Context, s *Service, meta *messageContext, answer string, mention bool) error {
 	clientRequestID := generatedAnswerClientRequestID(meta, answer)
+	target, _ := mentionedAnswerTarget(meta, answer)
+	if !mention {
+		target = nil
+	}
 
 	if s.markdownReplier == nil {
 		cmd := replyCommand(meta, answer)
 
 		cmd.ClientRequestID = clientRequestID
+		cmd.Mention = target
 
 		if err := s.irisClient.SendReply(replyContext(ctx), cmd); err != nil {
 			return fmt.Errorf("send generated iris reply: %w", err)
@@ -195,7 +159,7 @@ func sendGeneratedAnswer(ctx context.Context, s *Service, meta *messageContext, 
 		return nil
 	}
 
-	cmd := MarkdownReplyCommand{Markdown: answer, ClientRequestID: clientRequestID}
+	cmd := MarkdownReplyCommand{Markdown: answer, ClientRequestID: clientRequestID, Mention: target}
 
 	if meta != nil {
 		cmd.RoomID = meta.RoomID
@@ -286,48 +250,6 @@ func (s *Service) sendReplyWithPolicy(ctx context.Context, meta *messageContext,
 
 func (s *Service) sendMarkdownReplyWithPolicy(ctx context.Context, meta *messageContext, markdown string, policy replyPolicy) bool {
 	return s.applyReplyPolicy(s.sendMarkdownReply(ctx, meta, markdown), meta, policy)
-}
-
-func (s *Service) sendResponseMention(ctx context.Context, meta *messageContext, failureLog string) {
-	if s == nil || s.irisClient == nil {
-		return
-	}
-
-	cmd, ok := mentionReplyCommand(meta, canonicalSenderNickname(ctx, s.profileLookup, meta))
-	if !ok {
-		return
-	}
-
-	replyCtx := replyContext(ctx)
-	if err := s.irisClient.SendReply(replyCtx, cmd); err != nil && s.logger != nil {
-		s.logger.Warn(failureLog, slog.Any("error", err), slog.String("room", meta.RoomID))
-	}
-}
-
-func canonicalSenderNickname(ctx context.Context, lookup profile.LookupClient, meta *messageContext) string {
-	if lookup == nil || meta == nil {
-		return ""
-	}
-
-	userID := strings.TrimSpace(meta.UserID)
-	roomID := strings.TrimSpace(meta.RoomID)
-
-	if userID == "" || roomID == "" {
-		return ""
-	}
-
-	members, err := lookup.ListMembersByUserID(ctx, roomID, []string{userID})
-	if err != nil {
-		return ""
-	}
-
-	for i := range members {
-		if strings.TrimSpace(members[i].UserID) == userID {
-			return strings.TrimSpace(members[i].Nickname)
-		}
-	}
-
-	return ""
 }
 
 func (s *Service) applyReplyPolicy(err error, meta *messageContext, policy replyPolicy) bool {

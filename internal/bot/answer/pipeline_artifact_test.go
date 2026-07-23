@@ -36,6 +36,7 @@ func TestRunPipeline_StagesGeneratedArtifact(t *testing.T) {
 	require.NotNil(t, runtime.sentStaged[0].Artifact)
 	assert.Equal(t, "answer.txt", runtime.sentStaged[0].Artifact.FileName)
 	assert.Equal(t, "artifact body", string(runtime.sentStaged[0].Artifact.Content))
+	assert.True(t, runtime.responseMentionSent, "artifact transport needs a separate mention reply")
 }
 
 func TestRunPipeline_RefusesNonDurableArtifactDelivery(t *testing.T) {
