@@ -38,7 +38,6 @@ type Metrics struct {
 	botSessionAppendFailures         atomic.Uint64
 	irisWebhookRouteRejected         atomic.Uint64
 	kakaoFeedEvents                  atomic.Uint64
-	kakaoFeedEventsDegraded          atomic.Uint64
 	drawAccepted                     atomic.Uint64
 	drawQueueFull                    atomic.Uint64
 	commandQueueFull                 atomic.Uint64
@@ -54,6 +53,7 @@ type Metrics struct {
 
 	llmGenerationDuration   *obsmetrics.Histogram
 	guardEvaluations        *obsmetrics.CounterVec
+	kakaoFeedEventsDegraded *obsmetrics.CounterVec
 	webSearch               webSearchMetrics
 	answer                  answerMetrics
 	workerDiagnosticsMu     sync.RWMutex
@@ -71,6 +71,7 @@ func NewMetrics() *Metrics {
 		WebhookMetrics:          obsmetrics.NewWebhookMetrics("chat_bot"),
 		llmGenerationDuration:   obsmetrics.NewHistogram(llmGenerationDurationBuckets),
 		guardEvaluations:        newGuardEvaluationMetric(),
+		kakaoFeedEventsDegraded: newKakaoFeedDegradedMetric(),
 		webSearch:               newWebSearchMetrics(),
 		answer:                  newAnswerMetrics(),
 		artifactDeliveryMetrics: newArtifactDeliveryMetrics(),
@@ -150,12 +151,6 @@ func (m *Metrics) ObserveIrisWebhookRouteRejected() {
 func (m *Metrics) ObserveKakaoFeedEvent() {
 	if m != nil {
 		m.kakaoFeedEvents.Add(1)
-	}
-}
-
-func (m *Metrics) ObserveKakaoFeedEventDegraded() {
-	if m != nil {
-		m.kakaoFeedEventsDegraded.Add(1)
 	}
 }
 
@@ -281,7 +276,8 @@ func (m *Metrics) Handler() http.Handler {
 		if !m.writeGuardMetrics(w) ||
 			!m.writeWebSearchMetrics(w) ||
 			!m.writeAnswerMetrics(w) ||
-			!m.writeMentionInboxMetrics(w) {
+			!m.writeMentionInboxMetrics(w) ||
+			!m.writeKakaoFeedMetrics(w) {
 			return
 		}
 

@@ -12,7 +12,7 @@ import (
 
 type kakaoFeedEventMetrics interface {
 	ObserveKakaoFeedEvent()
-	ObserveKakaoFeedEventDegraded()
+	ObserveKakaoFeedEventDegraded(status string)
 }
 
 type kakaoFeedEventHandler struct {
@@ -64,7 +64,7 @@ func (h *kakaoFeedEventHandler) observeFeedEvent(mc webhook.MessageContext) {
 	}
 
 	if hasMetrics && isDegradedKakaoFeedStatus(status) {
-		metrics.ObserveKakaoFeedEventDegraded()
+		metrics.ObserveKakaoFeedEventDegraded(status)
 	}
 }
 

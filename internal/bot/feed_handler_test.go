@@ -18,14 +18,19 @@ const kakaoFeedRecognizedUserJoinedPayload = `{"type":"kakao_feed","schemaVersio
 type feedStubMetrics struct {
 	noopBotMetrics
 
-	feedEvents    int
-	feedDegraded  int
-	routeRejected int
+	feedEvents         int
+	feedDegraded       int
+	feedDegradedStatus string
+	routeRejected      int
 }
 
 func (m *feedStubMetrics) ObserveKakaoFeedEvent() { m.feedEvents++ }
 
-func (m *feedStubMetrics) ObserveKakaoFeedEventDegraded() { m.feedDegraded++ }
+func (m *feedStubMetrics) ObserveKakaoFeedEventDegraded(status string) {
+	m.feedDegraded++
+
+	m.feedDegradedStatus = status
+}
 
 func (m *feedStubMetrics) ObserveIrisWebhookRouteRejected() { m.routeRejected++ }
 
@@ -99,21 +104,24 @@ func TestKakaoFeedHandlerRecognizedFeedObservedWithoutNext(t *testing.T) {
 func TestKakaoFeedHandlerDegradedStatusesCountDegraded(t *testing.T) {
 	t.Parallel()
 
-	for _, payload := range []string{
-		`{"type":"kakao_feed","schemaVersion":1,"status":"unknown","feedType":99}`,
-		`{"type":"kakao_feed","schemaVersion":1,"status":"schema_error","feedType":1}`,
-		`{"type":"kakao_feed","schemaVersion":1,"status":"decode_error"}`,
+	for _, tc := range []struct {
+		payload string
+		status  string
+	}{
+		{`{"type":"kakao_feed","schemaVersion":1,"status":"unknown","feedType":99}`, "unknown"},
+		{`{"type":"kakao_feed","schemaVersion":1,"status":"schema_error","feedType":1}`, "schema_error"},
+		{`{"type":"kakao_feed","schemaVersion":1,"status":"decode_error"}`, "decode_error"},
 	} {
 		metrics, next, _, handler := newFeedHandlerFixture()
 
-		handler.HandleMessage(t.Context(), newKakaoFeedTestMessage(irisroute.Primary, payload))
+		handler.HandleMessage(t.Context(), newKakaoFeedTestMessage(irisroute.Primary, tc.payload))
 
 		if len(next.msgs) != 0 {
-			t.Fatalf("payload %s: next handler calls = %d, want 0", payload, len(next.msgs))
+			t.Fatalf("payload %s: next handler calls = %d, want 0", tc.payload, len(next.msgs))
 		}
 
-		if metrics.feedEvents != 1 || metrics.feedDegraded != 1 {
-			t.Fatalf("payload %s: counters = %+v, want feedEvents=1 feedDegraded=1", payload, *metrics)
+		if metrics.feedEvents != 1 || metrics.feedDegraded != 1 || metrics.feedDegradedStatus != tc.status {
+			t.Fatalf("payload %s: counters = %+v, want feedEvents=1 feedDegraded=1 status=%s", tc.payload, *metrics, tc.status)
 		}
 	}
 }
