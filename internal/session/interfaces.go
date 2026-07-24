@@ -27,6 +27,9 @@ type MetadataRepo interface {
 	Upsert(ctx context.Context, meta *SessionMetadata) error
 	GetBySessionIDs(ctx context.Context, sessionIDs []string) ([]SessionMetadata, error)
 	GetLatestByThread(ctx context.Context, roomID, userID, threadID string) (*SessionMetadata, error)
+	ResolveByThread(ctx context.Context, roomID, userID, threadID string) (*SessionMetadata, ThreadResolutionSource, error)
+	BindThread(ctx context.Context, roomID, userID, threadID, sessionID string) (bool, error)
+	UnbindThread(ctx context.Context, roomID, userID, threadID, sessionID string) (bool, error)
 	GetBySeq(ctx context.Context, roomID, userID string, seq int) (*SessionMetadata, error)
 	Delete(ctx context.Context, sessionID string) error
 	SetPinned(ctx context.Context, sessionID string, pinned bool) error
