@@ -377,13 +377,16 @@ AFTER INSERT ON question_reply_outbox
 FOR EACH ROW
 EXECUTE FUNCTION bind_question_reply_thread();
 
--- retained outbox 중 owner metadata가 남은 행만 오래된 순서로 재생해 최초 binding을 보존한다.
+-- exact metadata가 없는 retained outbox만 thread별 최초 기록으로 승격한다.
+-- exact metadata는 resolution의 우선 owner이며, 같은 thread의 후속 outbox는
+-- 최초 immutable binding을 바꾸지 않으므로 backfill 대상에서 제외한다.
 DO $backfill$
 DECLARE
     retained RECORD;
 BEGIN
     FOR retained IN
-        SELECT outbox.room_id,
+        SELECT DISTINCT ON (outbox.room_id, outbox.user_id, outbox.thread_id)
+               outbox.room_id,
                outbox.user_id,
                outbox.thread_id,
                outbox.active_session_id
@@ -397,7 +400,18 @@ BEGIN
                 AND metadata.user_id = outbox.user_id
                 AND metadata.session_id = outbox.active_session_id
           )
-        ORDER BY outbox.created_at, outbox.canonical_message_id
+          AND NOT EXISTS (
+              SELECT 1
+              FROM session_metadata AS exact
+              WHERE exact.room_id = outbox.room_id
+                AND exact.user_id = outbox.user_id
+                AND exact.thread_id = outbox.thread_id
+          )
+        ORDER BY outbox.room_id,
+                 outbox.user_id,
+                 outbox.thread_id,
+                 outbox.created_at,
+                 outbox.canonical_message_id
     LOOP
         PERFORM bind_session_thread(
             retained.room_id,
