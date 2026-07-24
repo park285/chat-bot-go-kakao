@@ -1,5 +1,9 @@
 -- Open-chat reply thread와 managed session 사이의 immutable durable binding.
--- 200은 Valkey session catalog의 owner별 hard cap과 같은 도메인 한계다.
+-- owner당 200은 Valkey session index의 oldest-trim과 같은 의미의 상한이다: binding은
+-- 답변된 root 질문마다 1개씩 쌓이므로 cap 도달 시 가장 오래된 binding을 축출하고,
+-- 하드 실패(구 PTB03)는 존재하지 않는다.
+-- production 적용 이후에는 이 파일을 in-place 수정하지 말 것. 정책·스키마 변경은
+-- 후속 migration으로만 하며, 그 순간 "0030 재적용 repair" 계약은 무효가 된다.
 
 DO $migration$
 BEGIN
@@ -141,12 +145,15 @@ ALTER TABLE session_thread_bindings
 ALTER TABLE session_thread_bindings
     VALIDATE CONSTRAINT session_thread_bindings_owner_fkey;
 
+DROP FUNCTION IF EXISTS bind_session_thread_internal(TEXT, TEXT, TEXT, TEXT, BOOLEAN);
+
 CREATE OR REPLACE FUNCTION bind_session_thread_internal(
     requested_room_id TEXT,
     requested_user_id TEXT,
     requested_thread_id TEXT,
     requested_session_id TEXT,
-    lock_session BOOLEAN
+    lock_session BOOLEAN,
+    requested_bound_at TIMESTAMPTZ DEFAULT now()
 ) RETURNS BOOLEAN
 LANGUAGE plpgsql
 AS $function$
@@ -158,6 +165,7 @@ DECLARE
     existing_session_id   TEXT;
     exact_session_id      TEXT;
     binding_count         INTEGER;
+    evicted_count         INTEGER;
 BEGIN
     IF normalized_room_id = '' OR normalized_user_id = '' OR
        normalized_thread_id = '' OR normalized_session_id = '' THEN
@@ -249,16 +257,31 @@ BEGIN
       AND binding.user_id = normalized_user_id;
 
     IF binding_count >= 200 THEN
-        RAISE EXCEPTION 'session thread binding capacity exceeded'
-            USING ERRCODE = 'PTB03';
+        DELETE FROM session_thread_bindings AS victim
+        USING (
+            SELECT binding.thread_id
+            FROM session_thread_bindings AS binding
+            WHERE binding.room_id = normalized_room_id
+              AND binding.user_id = normalized_user_id
+            ORDER BY binding.created_at, binding.thread_id
+            LIMIT (binding_count - 199)
+        ) AS oldest
+        WHERE victim.room_id = normalized_room_id
+          AND victim.user_id = normalized_user_id
+          AND victim.thread_id = oldest.thread_id;
+
+        GET DIAGNOSTICS evicted_count = ROW_COUNT;
+        RAISE LOG 'session thread binding cap eviction: room=%, user=%, evicted=%',
+            normalized_room_id, normalized_user_id, evicted_count;
     END IF;
 
-    INSERT INTO session_thread_bindings (room_id, user_id, thread_id, session_id)
+    INSERT INTO session_thread_bindings (room_id, user_id, thread_id, session_id, created_at)
     VALUES (
         normalized_room_id,
         normalized_user_id,
         normalized_thread_id,
-        normalized_session_id
+        normalized_session_id,
+        requested_bound_at
     );
 
     RETURN true;
@@ -377,47 +400,76 @@ AFTER INSERT ON question_reply_outbox
 FOR EACH ROW
 EXECUTE FUNCTION bind_question_reply_thread();
 
--- exact metadata가 없는 retained outbox만 thread별 최초 기록으로 승격한다.
--- exact metadata는 resolution의 우선 owner이며, 같은 thread의 후속 outbox는
--- 최초 immutable binding을 바꾸지 않으므로 backfill 대상에서 제외한다.
+-- retained outbox의 thread별 최초 기록만 binding으로 승격한다. exact metadata 소유
+-- thread, 이미 binding이 있는 thread(first-binding-wins — 재적용이 라이브 binding과
+-- 충돌하면 안 됨), 삭제 중/삭제된 세션은 제외해 backfill이 PTB01/PTB02로 migration
+-- 전체를 abort시킬 수 없게 한다. first_seen 오름차순으로 순회하므로 owner당 200개
+-- 초과분은 축출 규칙이 오래된 thread부터 밀어내 최신 200개가 남는다.
 DO $backfill$
 DECLARE
     retained RECORD;
 BEGIN
     FOR retained IN
-        SELECT DISTINCT ON (outbox.room_id, outbox.user_id, outbox.thread_id)
-               outbox.room_id,
-               outbox.user_id,
-               outbox.thread_id,
-               outbox.active_session_id
-        FROM question_reply_outbox AS outbox
-        WHERE btrim(outbox.thread_id) <> ''
-          AND btrim(outbox.active_session_id) <> ''
-          AND EXISTS (
-              SELECT 1
-              FROM session_metadata AS metadata
-              WHERE metadata.room_id = outbox.room_id
-                AND metadata.user_id = outbox.user_id
-                AND metadata.session_id = outbox.active_session_id
-          )
-          AND NOT EXISTS (
-              SELECT 1
-              FROM session_metadata AS exact
-              WHERE exact.room_id = outbox.room_id
-                AND exact.user_id = outbox.user_id
-                AND exact.thread_id = outbox.thread_id
-          )
-        ORDER BY outbox.room_id,
-                 outbox.user_id,
-                 outbox.thread_id,
-                 outbox.created_at,
-                 outbox.canonical_message_id
+        SELECT candidate.room_id,
+               candidate.user_id,
+               candidate.thread_id,
+               candidate.active_session_id,
+               candidate.first_seen_at
+        FROM (
+            SELECT DISTINCT ON (outbox.room_id, outbox.user_id, outbox.thread_id)
+                   outbox.room_id,
+                   outbox.user_id,
+                   outbox.thread_id,
+                   outbox.active_session_id,
+                   outbox.created_at AS first_seen_at
+            FROM question_reply_outbox AS outbox
+            WHERE btrim(outbox.thread_id) <> ''
+              AND btrim(outbox.active_session_id) <> ''
+              AND EXISTS (
+                  SELECT 1
+                  FROM session_metadata AS metadata
+                  WHERE metadata.room_id = outbox.room_id
+                    AND metadata.user_id = outbox.user_id
+                    AND metadata.session_id = outbox.active_session_id
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM session_metadata AS exact
+                  WHERE exact.room_id = outbox.room_id
+                    AND exact.user_id = outbox.user_id
+                    AND exact.thread_id = outbox.thread_id
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM session_thread_bindings AS bound
+                  WHERE bound.room_id = outbox.room_id
+                    AND bound.user_id = outbox.user_id
+                    AND bound.thread_id = outbox.thread_id
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM session_deletion_tombstones AS tombstone
+                  WHERE tombstone.session_id = outbox.active_session_id
+                    AND tombstone.state IN ('deleting', 'deleted')
+              )
+            ORDER BY outbox.room_id,
+                     outbox.user_id,
+                     outbox.thread_id,
+                     outbox.created_at,
+                     outbox.canonical_message_id
+        ) AS candidate
+        ORDER BY candidate.room_id,
+                 candidate.user_id,
+                 candidate.first_seen_at,
+                 candidate.thread_id
     LOOP
-        PERFORM bind_session_thread(
+        PERFORM bind_session_thread_internal(
             retained.room_id,
             retained.user_id,
             retained.thread_id,
-            retained.active_session_id
+            retained.active_session_id,
+            true,
+            retained.first_seen_at
         );
     END LOOP;
 END

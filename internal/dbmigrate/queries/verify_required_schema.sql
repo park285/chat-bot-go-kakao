@@ -356,6 +356,8 @@ required(name, present) AS (
             WHERE actual.oid IS NULL)),
         ('function public.bind_session_thread contract',
             to_regprocedure('public.bind_session_thread(text,text,text,text)') IS NOT NULL),
+        ('function public.bind_session_thread_internal eviction contract',
+            to_regprocedure('public.bind_session_thread_internal(text,text,text,text,boolean,timestamptz)') IS NOT NULL),
         ('trigger public.session_metadata_thread_guard contract', EXISTS (
             SELECT 1
             FROM pg_trigger

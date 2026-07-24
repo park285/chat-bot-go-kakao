@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
@@ -11,12 +12,18 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
 )
 
+type sessionThreadBindingMetrics interface {
+	ObserveSessionThreadBindingFailure(code string)
+}
+
 func (r serviceAnswerRuntime) ReportQuestionUsageFailure(ctx context.Context) {
 	reportQuestionProcessingFailure(ctx, r.Service)
 }
 
 func (r serviceAnswerRuntime) HandleQuestionReplyError(ctx context.Context, meta *messageContext, err error) {
 	if session.IsThreadBindingPermanentError(err) {
+		r.reportThreadBindingPermanentFailure(meta, err)
+
 		_ = r.sendReplyWithPolicy(ctx, meta, r.messages.Get("bot.errors.generation_failed"), replyPolicy{
 			failureLog: "send_thread_binding_failure_message_failed",
 		})
@@ -59,6 +66,23 @@ func (r serviceAnswerRuntime) HandleQuestionReplyError(ctx context.Context, meta
 	}
 
 	webhookinbox.ReportProcessingPermanentFailure(ctx)
+}
+
+func (r serviceAnswerRuntime) reportThreadBindingPermanentFailure(meta *messageContext, err error) {
+	sqlState := session.ThreadBindingSQLState(err)
+
+	if metrics, ok := r.metrics.(sessionThreadBindingMetrics); ok {
+		metrics.ObserveSessionThreadBindingFailure(sqlState)
+	}
+
+	if r.logger != nil {
+		r.logger.Warn("question_thread_binding_permanent_failure",
+			slog.Any("error", err),
+			slog.String("room", meta.RoomID),
+			slog.String("user_id", meta.UserID),
+			slog.String("sqlstate", sqlState),
+		)
+	}
 }
 
 func (r serviceAnswerRuntime) ReportQuestionDeliveryConflict(ctx context.Context, meta *messageContext) {

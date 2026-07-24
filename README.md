@@ -10,11 +10,22 @@
 
 사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 보존 기간은 `receive.dedup_ttl_ms`보다 짧게 설정할 수 없습니다.
 
-배포 순서는 기존 서비스 중지, 데이터베이스 백업, `cmd/db-migrate` 실행, 새 `cmd/bot` 바이너리 기동입니다. `0029_drop_long_term_memory.sql`은 장기기억 테이블·열과 `pg_trgm` extension을 제거하는 destructive forward-only migration입니다. 적용 후 이전 바이너리로 되돌리려면 migration 적용 전 백업을 복원해야 합니다. `0030_session_thread_bindings.sql`은 session origin을 보존하면서 open-chat reply thread를 managed session에 연결하는 additive migration입니다. rollback 시 table과 trigger를 유지해야 구 binary의 metadata rebind를 immutable alias로 승격할 수 있습니다.
+배포 순서는 기존 서비스 중지, 데이터베이스 백업, `cmd/db-migrate` 실행, 새 `cmd/bot` 바이너리 기동입니다. `0029_drop_long_term_memory.sql`은 장기기억 테이블·열과 `pg_trgm` extension을 제거하는 destructive forward-only migration입니다. 적용 후 이전 바이너리로 되돌리려면 migration 적용 전 백업을 복원해야 합니다. `0030_session_thread_bindings.sql`은 session origin을 보존하면서 open-chat reply thread를 managed session에 연결하는 additive migration이며, 재적용에 안전하게 작성되었습니다. rollout·rollback·roll-forward 절차는 아래 `session thread binding 운영` 항목을 따릅니다.
 
 Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 
 답변 생성과 세션 단위 대화 맥락 관리를 단일 Go 봇 서비스가 담당하는 통합 챗봇 백엔드입니다.
+
+### session thread binding 운영 (migration 0030)
+
+`0030_session_thread_bindings.sql`은 `session_thread_bindings` table, `bind_session_thread` 함수, `session_metadata`와 `question_reply_outbox` 위의 guard trigger 두 개를 추가해 open-chat reply thread를 managed session에 immutable하게 연결합니다. `IF NOT EXISTS`·`CREATE OR REPLACE`·`NOT VALID` → `VALIDATE` 패턴으로 작성되어 재적용해도 기존 binding을 보존합니다.
+
+* **Rollout:** 표준 경로는 `scripts/chatbotgo-redeploy.sh`이며 compose stop → `cmd/db-migrate` → compose up 순으로 진행합니다. 수동 migration은 반드시 `cmd/bot`을 정지한 뒤 실행하십시오. 라이브 `StageReply` 트랜잭션이 `question_reply_outbox`에 INSERT하는 동안 0030의 `CREATE TRIGGER ... ON question_reply_outbox`가 요구하는 테이블 lock과 교착할 수 있습니다. `chatbotgo-redeploy.sh`는 `set -euo pipefail`이라 migration이 실패하면 bot이 정지된 상태로 스크립트가 종료되므로, 원인을 조치한 뒤 스크립트를 재실행하는 것이 복구 절차입니다. 0030 eviction 개정판을 배포하기 전에는 `SELECT 1 FROM schema_migrations WHERE filename = '0030_session_thread_bindings.sql'`로 구판(PTB03 버전) 적용 여부를 확인하고, row가 있으면 삭제한 뒤 migrate를 실행하십시오 — filename 기준 ledger가 신판 내용을 skip해 기동 verify가 실패합니다.
+* **Rollback (구 binary + 신 schema):** binding이 있는 thread에서 구 binary가 exact metadata를 INSERT하면 guard trigger가 `PTB01`로 거부합니다. 해당 thread의 신규 세션 생성·질문이 반복 실패하고, 구 binary에는 permanent 분류(`IsThreadBindingPermanentError`)가 없어 `webhook_inbox` retry 한도까지 LLM 재생성을 반복합니다. 따라서 rollback은 단기 완화로만 사용하고 roll-forward를 권장합니다.
+* **Roll-forward (수동 완화 후 복구):** trigger나 스키마 객체를 수동으로 drop해 완화했다면, `schema_migrations` ledger에서 `0030_session_thread_bindings.sql` row를 삭제한 뒤 `cmd/db-migrate`를 재실행합니다(0030은 재적용에 안전). ledger는 filename 기준이라 row를 남겨 두면 재적용이 skip되고, 기동 시 `VerifyRequiredSchemaPGX`가 누락 객체를 감지해 실패합니다. `session_thread_bindings_owner_fkey`까지 drop한 상태에서 세션 삭제가 있었다면 재적용 전에 orphan binding row를 정리해야 `VALIDATE CONSTRAINT`가 통과합니다.
+* **Cap:** binding은 owner(`room_id` + `user_id`)당 최대 200개이며, 답변된 open-chat root 질문마다 1개씩 쌓입니다. cap에 도달하면 새 binding이 가장 오래된 binding을 축출합니다(Valkey session index의 oldest-trim과 같은 의미 — 하드 거부였던 `PTB03`은 제거됨). 축출된 thread는 unbound로 돌아가 활성 포인터 규칙으로 동작하고, 소유 session이 삭제되면 FK cascade로 즉시 capacity가 회수됩니다. migration backfill도 같은 규칙으로 owner당 최신 200개 thread만 승격합니다.
+* **계측:** binding 실패는 `chat_bot_session_thread_binding_failures_total{code}` counter로 관측하며 `code`는 `ptb01`·`ptb02`·`other`입니다. legacy try-lock 경합 `55P03`은 구 binary의 UPDATE 경로에서만 발생하므로 이 counter에는 나타나지 않습니다. cap 축출은 PostgreSQL server log의 `session thread binding cap eviction` 라인으로 관측합니다.
+* **Legacy 호환 경로 퇴역:** 0030 이전 binary로의 rollback 가능성이 사라지면 `guard_session_metadata_thread`의 UPDATE branch(구 binary rebind → alias 승격), try-lock arm(`55P03`), legacy 전용 테스트(`internal/session/thread_binding_test.go`의 `TestSessionMetadataLegacyThreadUpdateCreatesAliasWithoutChangingOrigin`와 `internal/session/thread_binding_locking_test.go`의 `TestLegacyMetadataThreadUpdateDoesNotWaitOnBindingOwnerLock`)를 후속 migration과 테스트 정리로 제거합니다.
 
 ---
 

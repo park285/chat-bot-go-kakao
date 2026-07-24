@@ -51,13 +51,14 @@ type Metrics struct {
 	chatStatsCursorEvictions atomic.Uint64
 	chatStatsCursorEntries   atomic.Int64
 
-	llmGenerationDuration   *obsmetrics.Histogram
-	guardEvaluations        *obsmetrics.CounterVec
-	kakaoFeedEventsDegraded *obsmetrics.CounterVec
-	webSearch               webSearchMetrics
-	answer                  answerMetrics
-	workerDiagnosticsMu     sync.RWMutex
-	workerDiagnosticsSource func() map[string]WorkerPoolDiagnostics
+	llmGenerationDuration        *obsmetrics.Histogram
+	guardEvaluations             *obsmetrics.CounterVec
+	kakaoFeedEventsDegraded      *obsmetrics.CounterVec
+	sessionThreadBindingFailures *obsmetrics.CounterVec
+	webSearch                    webSearchMetrics
+	answer                       answerMetrics
+	workerDiagnosticsMu          sync.RWMutex
+	workerDiagnosticsSource      func() map[string]WorkerPoolDiagnostics
 }
 
 type questionHelpMetrics struct {
@@ -68,14 +69,15 @@ var llmGenerationDurationBuckets = []float64{0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 
 
 func NewMetrics() *Metrics {
 	return &Metrics{
-		WebhookMetrics:          obsmetrics.NewWebhookMetrics("chat_bot"),
-		llmGenerationDuration:   obsmetrics.NewHistogram(llmGenerationDurationBuckets),
-		guardEvaluations:        newGuardEvaluationMetric(),
-		kakaoFeedEventsDegraded: newKakaoFeedDegradedMetric(),
-		webSearch:               newWebSearchMetrics(),
-		answer:                  newAnswerMetrics(),
-		artifactDeliveryMetrics: newArtifactDeliveryMetrics(),
-		mentionInboxMetrics:     newMentionInboxMetrics(),
+		WebhookMetrics:               obsmetrics.NewWebhookMetrics("chat_bot"),
+		llmGenerationDuration:        obsmetrics.NewHistogram(llmGenerationDurationBuckets),
+		guardEvaluations:             newGuardEvaluationMetric(),
+		kakaoFeedEventsDegraded:      newKakaoFeedDegradedMetric(),
+		sessionThreadBindingFailures: newSessionThreadBindingFailureMetric(),
+		webSearch:                    newWebSearchMetrics(),
+		answer:                       newAnswerMetrics(),
+		artifactDeliveryMetrics:      newArtifactDeliveryMetrics(),
+		mentionInboxMetrics:          newMentionInboxMetrics(),
 	}
 }
 
@@ -277,7 +279,8 @@ func (m *Metrics) Handler() http.Handler {
 			!m.writeWebSearchMetrics(w) ||
 			!m.writeAnswerMetrics(w) ||
 			!m.writeMentionInboxMetrics(w) ||
-			!m.writeKakaoFeedMetrics(w) {
+			!m.writeKakaoFeedMetrics(w) ||
+			!m.writeSessionThreadBindingMetrics(w) {
 			return
 		}
 
