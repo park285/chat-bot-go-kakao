@@ -4,9 +4,12 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
+
+const threadBindingCompensateTimeout = 10 * time.Second
 
 func (s Controller) bindLoadedSessionThread(
 	ctx context.Context,
@@ -31,6 +34,7 @@ func (s Controller) bindLoadedSessionThread(
 	if s.Deps.Logger != nil {
 		s.Deps.Logger.Warn("session_load_thread_bind_failed",
 			slog.Any("error", err),
+			slog.String("sqlstate", session.ThreadBindingSQLState(err)),
 			slog.String("session_id", md.SessionID),
 		)
 	}
@@ -41,9 +45,13 @@ func (s Controller) bindLoadedSessionThread(
 }
 
 func (s Controller) compensateLoadedSessionBinding(ctx context.Context, binding session.ThreadBinding) {
-	if err := s.Deps.MetadataRepo.DeleteThreadBinding(ctx, binding); err != nil && s.Deps.Logger != nil {
+	deleteCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), threadBindingCompensateTimeout)
+	defer cancel()
+
+	if err := s.Deps.MetadataRepo.DeleteThreadBinding(deleteCtx, binding); err != nil && s.Deps.Logger != nil {
 		s.Deps.Logger.Warn("session_load_thread_binding_rollback_failed",
 			slog.Any("error", err),
+			slog.String("sqlstate", session.ThreadBindingSQLState(err)),
 			slog.String("session_id", binding.SessionID),
 		)
 	}

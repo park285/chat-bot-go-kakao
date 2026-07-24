@@ -143,7 +143,7 @@ func TestPGMetadataRepoThreadBindingOwnerIsolationAndCascade(t *testing.T) {
 	}
 }
 
-func TestPGMetadataRepoThreadBindingCapacityRecoversAfterCascade(t *testing.T) {
+func TestPGMetadataRepoThreadBindingCapacityEvictsOldestBinding(t *testing.T) {
 	repo, pool := setupMetadataRepo(t)
 	ctx := t.Context()
 	owner := newThreadBindingOwner("capacity")
@@ -154,14 +154,34 @@ func TestPGMetadataRepoThreadBindingCapacityRecoversAfterCascade(t *testing.T) {
 		t.Fatalf("Upsert(root) error = %v", err)
 	}
 
-	for index := range 200 {
+	for index := range sessionIndexMaxEntries {
 		if _, err := repo.BindThread(ctx, owner.binding(fmt.Sprintf("thread-%03d", index), root.SessionID)); err != nil {
 			t.Fatalf("BindThread(%d) error = %v", index, err)
 		}
 	}
 
-	if _, err := repo.BindThread(ctx, owner.binding("thread-over-cap", root.SessionID)); !errors.Is(err, ErrThreadBindingCapacity) {
-		t.Fatalf("over-cap BindThread() error = %v, want %v", err, ErrThreadBindingCapacity)
+	if created, err := repo.BindThread(ctx, owner.binding("thread-over-cap", root.SessionID)); err != nil || !created {
+		t.Fatalf("over-cap BindThread() = %v, %v, want true/nil", created, err)
+	}
+
+	var bindingCount int
+
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM session_thread_bindings WHERE room_id = $1 AND user_id = $2`,
+		owner.roomID, owner.userID,
+	).Scan(&bindingCount); err != nil {
+		t.Fatalf("count bindings: %v", err)
+	}
+
+	if bindingCount != sessionIndexMaxEntries {
+		t.Fatalf("binding count = %d, want %d", bindingCount, sessionIndexMaxEntries)
+	}
+
+	if _, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, "thread-000"); !errors.Is(err, ErrMetadataNotFound) {
+		t.Fatalf("evicted thread resolution error = %v, want %v", err, ErrMetadataNotFound)
+	}
+
+	if resolved, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, "thread-over-cap"); err != nil || resolved.Metadata.SessionID != root.SessionID {
+		t.Fatalf("over-cap thread resolution = %#v, %v", resolved, err)
 	}
 
 	if err := repo.Delete(ctx, root.SessionID); err != nil {
@@ -314,7 +334,7 @@ func TestPGMetadataRepoThreadBindingRejectsDeletingOwner(t *testing.T) {
 }
 
 func TestIsThreadBindingPermanentErrorRecognizesDatabaseSQLStates(t *testing.T) {
-	for _, code := range []string{threadBindingConflictSQLState, threadBindingOwnerSQLState, threadBindingCapacitySQLState} {
+	for _, code := range []string{threadBindingConflictSQLState, threadBindingOwnerSQLState} {
 		if !IsThreadBindingPermanentError(fmt.Errorf("wrapped: %w", &pgconn.PgError{Code: code})) {
 			t.Fatalf("SQLSTATE %s was not classified permanent", code)
 		}
@@ -322,6 +342,14 @@ func TestIsThreadBindingPermanentErrorRecognizesDatabaseSQLStates(t *testing.T) 
 
 	if IsThreadBindingPermanentError(&pgconn.PgError{Code: "40001"}) {
 		t.Fatal("serialization failure classified permanent")
+	}
+
+	if got := ThreadBindingSQLState(fmt.Errorf("wrapped: %w", &pgconn.PgError{Code: threadBindingConflictSQLState})); got != threadBindingConflictSQLState {
+		t.Fatalf("ThreadBindingSQLState(pg error) = %q, want %q", got, threadBindingConflictSQLState)
+	}
+
+	if got := ThreadBindingSQLState(errors.New("plain failure")); got != "" {
+		t.Fatalf("ThreadBindingSQLState(plain error) = %q, want empty", got)
 	}
 }
 

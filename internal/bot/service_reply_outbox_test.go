@@ -6,8 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
@@ -244,6 +247,65 @@ func TestThreadBindingFailureIsPermanentAfterGeneration(t *testing.T) {
 		t.Fatalf("processing reports retry=%d permanent=%d, want 0/1", retryReports, permanentReports)
 	}
 	assertSingleReply(t, replier.messages, testGenerationFailedMessage)
+}
+
+type threadBindingMetricsStub struct {
+	stubMetrics
+
+	codes []string
+}
+
+func (s *threadBindingMetricsStub) ObserveSessionThreadBindingFailure(code string) {
+	s.codes = append(s.codes, code)
+}
+
+func TestHandleQuestionReplyErrorRecordsThreadBindingSQLState(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		err       error
+		wantCodes []string
+	}{
+		{
+			name:      "conflict",
+			err:       fmt.Errorf("stage exact question reply: %w", fmt.Errorf("%w: %w", session.ErrThreadBindingConflict, &pgconn.PgError{Code: "PTB01"})),
+			wantCodes: []string{"PTB01"},
+		},
+		{
+			name:      "owner_unavailable",
+			err:       fmt.Errorf("bind session thread: %w", fmt.Errorf("%w: %w", session.ErrThreadBindingOwnerUnavailable, &pgconn.PgError{Code: "PTB02"})),
+			wantCodes: []string{"PTB02"},
+		},
+		{
+			name:      "non_thread_binding_error_not_recorded",
+			err:       usage.ErrSessionDeleted,
+			wantCodes: nil,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			metrics := &threadBindingMetricsStub{}
+			replier := &stubReplier{}
+			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, metrics, Options{})
+			permanentReports := 0
+			svc.questionStatus = questionStatusDeps{
+				usage: blockFailOutbox{}, writeTimeout: time.Second,
+				reportFailure:   func(context.Context) {},
+				reportPermanent: func(context.Context) { permanentReports++ },
+			}
+
+			(serviceAnswerRuntime{Service: svc}).HandleQuestionReplyError(
+				t.Context(),
+				&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+				test.err,
+			)
+
+			if !slices.Equal(metrics.codes, test.wantCodes) {
+				t.Fatalf("thread binding failure codes = %#v, want %#v", metrics.codes, test.wantCodes)
+			}
+			if permanentReports != 1 {
+				t.Fatalf("permanent reports = %d, want 1", permanentReports)
+			}
+		})
+	}
 }
 
 func TestDeliveryConflictRetriesWhenBlockedStateCannotPersist(t *testing.T) {

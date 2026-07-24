@@ -13,13 +13,11 @@ import (
 var (
 	ErrThreadBindingConflict         = errors.New("session thread binding conflicts with an existing owner")
 	ErrThreadBindingOwnerUnavailable = errors.New("session thread binding owner is unavailable")
-	ErrThreadBindingCapacity         = errors.New("session thread binding capacity exceeded")
 )
 
 const (
 	threadBindingConflictSQLState = "PTB01"
 	threadBindingOwnerSQLState    = "PTB02"
-	threadBindingCapacitySQLState = "PTB03"
 )
 
 // ResolveThread는 exact metadata를 우선하고 durable binding을 차선으로 조회한다.
@@ -81,8 +79,7 @@ func (r *PGMetadataRepo) DeleteThreadBinding(ctx context.Context, binding Thread
 // IsThreadBindingPermanentError는 retry로 바뀌지 않는 binding 불변식 위반을 판별한다.
 func IsThreadBindingPermanentError(err error) bool {
 	if errors.Is(err, ErrThreadBindingConflict) ||
-		errors.Is(err, ErrThreadBindingOwnerUnavailable) ||
-		errors.Is(err, ErrThreadBindingCapacity) {
+		errors.Is(err, ErrThreadBindingOwnerUnavailable) {
 		return true
 	}
 
@@ -93,11 +90,19 @@ func IsThreadBindingPermanentError(err error) bool {
 	}
 
 	switch pgErr.Code {
-	case threadBindingConflictSQLState, threadBindingOwnerSQLState, threadBindingCapacitySQLState:
+	case threadBindingConflictSQLState, threadBindingOwnerSQLState:
 		return true
 	default:
 		return false
 	}
+}
+
+func ThreadBindingSQLState(err error) string {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return pgErr.Code
+	}
+
+	return ""
 }
 
 func scanThreadResolution(row pgx.Row) (ThreadResolution, error) {
@@ -135,8 +140,6 @@ func classifyThreadBindingError(err error) error {
 		return fmt.Errorf("%w: %w", ErrThreadBindingConflict, err)
 	case threadBindingOwnerSQLState:
 		return fmt.Errorf("%w: %w", ErrThreadBindingOwnerUnavailable, err)
-	case threadBindingCapacitySQLState:
-		return fmt.Errorf("%w: %w", ErrThreadBindingCapacity, err)
 	default:
 		return err
 	}

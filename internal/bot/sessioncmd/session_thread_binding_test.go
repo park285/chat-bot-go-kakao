@@ -100,6 +100,36 @@ func TestHandleSessionLoadCommand_PointerFailureCompensatesNewBinding(t *testing
 	assertSingleReply(t, replier.messages, "load_failed")
 }
 
+func TestHandleSessionLoadCommand_CompensationSurvivesCanceledParentContext(t *testing.T) {
+	catalog := &stubCatalogForLoad{activeSessionID: testOldSessionID, setErr: errors.New("valkey unavailable")}
+	repo := &stubMetadataRepoForResolve{
+		bySeq:        &session.SessionMetadata{SessionID: testTargetSessionID, ThreadID: testOriginThread, Seq: 3},
+		bindCreated:  true,
+		deleteCtxErr: errors.New("sentinel: delete not called"),
+	}
+	replier := &collectingReplier{}
+	svc := newPartialServiceForTest(partialServiceForTest{
+		catalog: catalog, metadataRepo: repo, irisClient: replier,
+		messages: sessionTestMessages(t),
+	})
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID, ActiveSessionID: testOldSessionID}
+
+	canceledCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(
+		canceledCtx, meta, parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"},
+	)
+
+	if repo.deleted != repo.bound {
+		t.Fatalf("compensated binding = %#v, want %#v", repo.deleted, repo.bound)
+	}
+
+	if repo.deleteCtxErr != nil {
+		t.Fatalf("compensating delete saw dead context: %v", repo.deleteCtxErr)
+	}
+}
+
 func TestHandleSessionNewCommand_ThreadBindingConflictRollsBackCatalogSession(t *testing.T) {
 	catalog := &stubCatalogForResolve{createdRef: session.SessionRef{SessionID: "NEW-CONFLICT-SID"}}
 	repo := &stubMetadataRepoForResolve{nextSeqVal: 5, upsertErr: session.ErrThreadBindingConflict}

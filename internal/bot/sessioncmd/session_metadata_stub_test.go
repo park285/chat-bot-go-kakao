@@ -27,6 +27,7 @@ type stubMetadataRepoForResolve struct {
 	bound        session.ThreadBinding
 	deleted      session.ThreadBinding
 	deleteErr    error
+	deleteCtxErr error
 }
 
 func (r *stubMetadataRepoForResolve) GetBySessionIDs(_ context.Context, _ []string) ([]session.SessionMetadata, error) {
@@ -62,8 +63,9 @@ func (r *stubMetadataRepoForResolve) BindThread(_ context.Context, binding sessi
 	return r.bindCreated, r.bindErr
 }
 
-func (r *stubMetadataRepoForResolve) DeleteThreadBinding(_ context.Context, binding session.ThreadBinding) error {
+func (r *stubMetadataRepoForResolve) DeleteThreadBinding(ctx context.Context, binding session.ThreadBinding) error {
 	r.deleted = binding
+	r.deleteCtxErr = ctx.Err()
 
 	return r.deleteErr
 }
