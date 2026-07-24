@@ -26,7 +26,9 @@ type Pinner interface {
 type MetadataRepo interface {
 	Upsert(ctx context.Context, meta *SessionMetadata) error
 	GetBySessionIDs(ctx context.Context, sessionIDs []string) ([]SessionMetadata, error)
-	GetLatestByThread(ctx context.Context, roomID, userID, threadID string) (*SessionMetadata, error)
+	ResolveThread(ctx context.Context, roomID, userID, threadID string) (ThreadResolution, error)
+	BindThread(ctx context.Context, binding ThreadBinding) (bool, error)
+	DeleteThreadBinding(ctx context.Context, binding ThreadBinding) error
 	GetBySeq(ctx context.Context, roomID, userID string, seq int) (*SessionMetadata, error)
 	Delete(ctx context.Context, sessionID string) error
 	SetPinned(ctx context.Context, sessionID string, pinned bool) error
@@ -38,6 +40,28 @@ type MetadataRepo interface {
 	IncrementTurnCount(ctx context.Context, sessionID, preview string) error
 	IncrementTurnCountOnce(ctx context.Context, sessionID, canonicalMessageID, preview string) (TurnCountApplyResult, error)
 	UpdateSummary(ctx context.Context, sessionID, summary string) error
+}
+
+// ThreadBinding은 관찰된 reply thread를 managed session에 불변으로 연결한다.
+type ThreadBinding struct {
+	RoomID    string
+	UserID    string
+	ThreadID  string
+	SessionID string
+}
+
+// ThreadResolutionSource는 thread가 어느 영속 경로에서 해석됐는지 나타낸다.
+type ThreadResolutionSource string
+
+const (
+	ThreadResolutionExactMetadata  ThreadResolutionSource = "exact_metadata"
+	ThreadResolutionDurableBinding ThreadResolutionSource = "durable_binding"
+)
+
+// ThreadResolution은 해석된 metadata와 선택된 영속 경로를 함께 반환한다.
+type ThreadResolution struct {
+	Metadata SessionMetadata
+	Source   ThreadResolutionSource
 }
 
 // TurnCountApplyResult는 canonical message 단위 turn_count 반영 결과를 구분한다.

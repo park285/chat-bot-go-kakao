@@ -15,19 +15,25 @@ type stubMetadataRepoForResolve struct {
 	threadUser   string
 	threadID     string
 	threadHits   int
+	threadSource session.ThreadResolutionSource
 	bySeq        *session.SessionMetadata
 	seqErr       error
 	nextSeqVal   int
 	upsertCalled bool
 	upsertMeta   *session.SessionMetadata
 	upsertErr    error
+	bindCreated  bool
+	bindErr      error
+	bound        session.ThreadBinding
+	deleted      session.ThreadBinding
+	deleteErr    error
 }
 
 func (r *stubMetadataRepoForResolve) GetBySessionIDs(_ context.Context, _ []string) ([]session.SessionMetadata, error) {
 	return r.metas, r.getErr
 }
 
-func (r *stubMetadataRepoForResolve) GetLatestByThread(_ context.Context, roomID, userID, threadID string) (*session.SessionMetadata, error) {
+func (r *stubMetadataRepoForResolve) ResolveThread(_ context.Context, roomID, userID, threadID string) (session.ThreadResolution, error) {
 	r.threadHits++
 
 	r.threadRoom = roomID
@@ -35,14 +41,31 @@ func (r *stubMetadataRepoForResolve) GetLatestByThread(_ context.Context, roomID
 	r.threadID = threadID
 
 	if r.threadErr != nil {
-		return nil, r.threadErr
+		return session.ThreadResolution{}, r.threadErr
 	}
 
 	if r.byThread == nil {
-		return nil, session.ErrMetadataNotFound
+		return session.ThreadResolution{}, session.ErrMetadataNotFound
 	}
 
-	return r.byThread, nil
+	source := r.threadSource
+	if source == "" {
+		source = session.ThreadResolutionExactMetadata
+	}
+
+	return session.ThreadResolution{Metadata: *r.byThread, Source: source}, nil
+}
+
+func (r *stubMetadataRepoForResolve) BindThread(_ context.Context, binding session.ThreadBinding) (bool, error) {
+	r.bound = binding
+
+	return r.bindCreated, r.bindErr
+}
+
+func (r *stubMetadataRepoForResolve) DeleteThreadBinding(_ context.Context, binding session.ThreadBinding) error {
+	r.deleted = binding
+
+	return r.deleteErr
 }
 
 func (r *stubMetadataRepoForResolve) GetBySeq(_ context.Context, _, _ string, _ int) (*session.SessionMetadata, error) {

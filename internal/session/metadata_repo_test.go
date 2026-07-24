@@ -44,7 +44,13 @@ func TestPGMetadataRepo_NilReceiverPanics(t *testing.T) {
 	}{
 		{"Upsert", func() { _ = repo.Upsert(ctx, &SessionMetadata{}) }},
 		{"GetBySessionIDs", func() { _, _ = repo.GetBySessionIDs(ctx, []string{"x"}) }},
-		{"GetLatestByThread", func() { _, _ = repo.GetLatestByThread(ctx, "r", "u", "t") }},
+		{"ResolveThread", func() { _, _ = repo.ResolveThread(ctx, "r", "u", "t") }},
+		{"BindThread", func() {
+			_, _ = repo.BindThread(ctx, ThreadBinding{RoomID: "r", UserID: "u", ThreadID: "t", SessionID: "s"})
+		}},
+		{"DeleteThreadBinding", func() {
+			_ = repo.DeleteThreadBinding(ctx, ThreadBinding{RoomID: "r", UserID: "u", ThreadID: "t", SessionID: "s"})
+		}},
 		{"GetBySeq", func() { _, _ = repo.GetBySeq(ctx, "r", "u", 1) }},
 		{"Delete", func() { _ = repo.Delete(ctx, "x") }},
 		{"SetPinned", func() { _ = repo.SetPinned(ctx, "x", true) }},
@@ -73,7 +79,7 @@ func TestPGMetadataRepo_NilReceiverPanics(t *testing.T) {
 	}
 }
 
-func TestPGMetadataRepoGetLatestByThreadUsesExactConversationScope(t *testing.T) {
+func TestPGMetadataRepoResolveThreadUsesExactConversationScope(t *testing.T) {
 	repo, pool := setupMetadataRepo(t)
 	ctx := t.Context()
 
@@ -88,10 +94,9 @@ func TestPGMetadataRepoGetLatestByThreadUsesExactConversationScope(t *testing.T)
 
 	now := time.Now().UTC()
 	fixtures := []SessionMetadata{
-		{SessionID: "sid-thread-old-" + stamp, RoomID: roomID, UserID: userID, ThreadID: "thread-a", Seq: 1, UpdatedAt: now.Add(-2 * time.Hour)},
-		{SessionID: "sid-thread-latest-" + stamp, RoomID: roomID, UserID: userID, ThreadID: "thread-a", Seq: 2, UpdatedAt: now.Add(-time.Hour)},
-		{SessionID: "sid-other-thread-" + stamp, RoomID: roomID, UserID: userID, ThreadID: "thread-b", Seq: 3, UpdatedAt: now},
-		{SessionID: "sid-root-" + stamp, RoomID: roomID, UserID: userID, ThreadID: "", Seq: 4, UpdatedAt: now.Add(-30 * time.Minute)},
+		{SessionID: "sid-thread-" + stamp, RoomID: roomID, UserID: userID, ThreadID: "thread-a", Seq: 1, UpdatedAt: now.Add(-time.Hour)},
+		{SessionID: "sid-other-thread-" + stamp, RoomID: roomID, UserID: userID, ThreadID: "thread-b", Seq: 2, UpdatedAt: now},
+		{SessionID: "sid-root-" + stamp, RoomID: roomID, UserID: userID, ThreadID: "", Seq: 3, UpdatedAt: now.Add(-30 * time.Minute)},
 	}
 
 	for i := range fixtures {
@@ -100,26 +105,17 @@ func TestPGMetadataRepoGetLatestByThreadUsesExactConversationScope(t *testing.T)
 		}
 	}
 
-	thread, err := repo.GetLatestByThread(ctx, roomID, userID, "thread-a")
+	resolved, err := repo.ResolveThread(ctx, roomID, userID, "thread-a")
 	if err != nil {
-		t.Fatalf("GetLatestByThread(thread-a) error = %v", err)
+		t.Fatalf("ResolveThread(thread-a) error = %v", err)
 	}
 
-	if thread.SessionID != fixtures[1].SessionID {
-		t.Fatalf("thread session = %q, want latest exact binding %q", thread.SessionID, fixtures[1].SessionID)
+	if resolved.Metadata.SessionID != fixtures[0].SessionID || resolved.Source != ThreadResolutionExactMetadata {
+		t.Fatalf("thread resolution = %#v, want exact metadata %q", resolved, fixtures[0].SessionID)
 	}
 
-	root, err := repo.GetLatestByThread(ctx, roomID, userID, "")
-	if err != nil {
-		t.Fatalf("GetLatestByThread(root) error = %v", err)
-	}
-
-	if root.SessionID != fixtures[3].SessionID {
-		t.Fatalf("root session = %q, want exact root binding %q", root.SessionID, fixtures[3].SessionID)
-	}
-
-	if _, err := repo.GetLatestByThread(ctx, roomID, userID, "missing-thread"); !errors.Is(err, ErrMetadataNotFound) {
-		t.Fatalf("GetLatestByThread(missing) error = %v, want %v", err, ErrMetadataNotFound)
+	if _, err := repo.ResolveThread(ctx, roomID, userID, "missing-thread"); !errors.Is(err, ErrMetadataNotFound) {
+		t.Fatalf("ResolveThread(missing) error = %v, want %v", err, ErrMetadataNotFound)
 	}
 }
 

@@ -43,16 +43,33 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *messageC
 		return
 	}
 
+	previousActiveSessionID := meta.ActiveSessionID
+
 	meta.ActiveSessionID = md.SessionID
 
 	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeAsk, sessionLockTimeout)
 	if !askOK {
+		meta.ActiveSessionID = previousActiveSessionID
+
 		return
 	}
 
 	defer releaseAsk()
 
+	binding, bindingCreated, bindOK := s.bindLoadedSessionThread(ctx, meta, md)
+	if !bindOK {
+		meta.ActiveSessionID = previousActiveSessionID
+
+		return
+	}
+
 	if err := s.Deps.Catalog.SetActiveSession(ctx, meta.RoomID, meta.UserID, md.SessionID); err != nil {
+		if bindingCreated {
+			s.compensateLoadedSessionBinding(ctx, binding)
+		}
+
+		meta.ActiveSessionID = previousActiveSessionID
+
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Warn("session_load_set_active_failed",
 				slog.Any("error", err),
@@ -65,9 +82,8 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *messageC
 		return
 	}
 
-	loadedThreadID := resolveLoadedSessionThreadID(meta, md)
+	loadedThreadID := strings.TrimSpace(md.ThreadID)
 	setLoadedSessionThreadID(meta, loadedThreadID)
-	s.rebindLoadedSessionMetadataBestEffort(ctx, md, loadedThreadID)
 
 	s.Deps.Runtime.SendSessionReply(ctx, meta,
 		s.Deps.Messages.Get("bot.session.load_done", messageprovider.P("Seq", seq)),
@@ -75,34 +91,10 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *messageC
 	)
 }
 
-func resolveLoadedSessionThreadID(meta *messageContext, md *session.SessionMetadata) string {
-	if meta != nil && meta.SessionThreadKey() != "" {
-		return meta.SessionThreadKey()
-	}
-
-	if md != nil {
-		return strings.TrimSpace(md.ThreadID)
-	}
-
-	return ""
-}
-
 func setLoadedSessionThreadID(meta *messageContext, threadID string) {
 	if threadID != "" {
 		meta.ActiveThreadID = threadID
 	}
-}
-
-func (s Controller) rebindLoadedSessionMetadataBestEffort(ctx context.Context, md *session.SessionMetadata, threadID string) {
-	if s.Deps.MetadataRepo == nil || md == nil || strings.TrimSpace(threadID) == "" {
-		return
-	}
-
-	updated := *md
-
-	updated.ThreadID = threadID
-
-	upsertSessionMetadataBestEffort(ctx, s.Deps.Logger, s.Deps.MetadataRepo, &updated)
 }
 
 func (s Controller) loadSessionMetadataBySeq(ctx context.Context, meta *messageContext, seq int) (*session.SessionMetadata, bool) {

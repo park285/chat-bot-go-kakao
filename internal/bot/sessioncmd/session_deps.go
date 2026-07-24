@@ -57,7 +57,9 @@ type Catalog interface {
 //nolint:interfacebloat // 세션 명령은 메타데이터 저장소의 현재 기능 경계를 그대로 사용한다.
 type MetadataRepo interface {
 	GetBySessionIDs(ctx context.Context, sessionIDs []string) ([]session.SessionMetadata, error)
-	GetLatestByThread(ctx context.Context, roomID, userID, threadID string) (*session.SessionMetadata, error)
+	ResolveThread(ctx context.Context, roomID, userID, threadID string) (session.ThreadResolution, error)
+	BindThread(ctx context.Context, binding session.ThreadBinding) (bool, error)
+	DeleteThreadBinding(ctx context.Context, binding session.ThreadBinding) error
 	GetBySeq(ctx context.Context, roomID, userID string, seq int) (*session.SessionMetadata, error)
 	Upsert(ctx context.Context, meta *session.SessionMetadata) error
 	Delete(ctx context.Context, sessionID string) error

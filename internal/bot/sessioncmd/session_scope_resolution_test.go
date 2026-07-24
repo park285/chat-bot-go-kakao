@@ -10,15 +10,18 @@ import (
 )
 
 const (
-	testRoomID         = "room1"
-	testUserID         = "user1"
-	testThreadID       = "thread1"
-	testNewThread      = "new-thread"
-	testOriginThread   = "origin-thread"
-	testWebhookThread  = "webhook-thread"
-	testModelGPT54     = "gpt-5.4"
-	testModelGPT54Mini = "gpt-5.4-mini"
-	testSessionIDExist = "SID-EXIST"
+	testRoomID          = "room1"
+	testUserID          = "user1"
+	testThreadID        = "thread1"
+	testNewThread       = "new-thread"
+	testOriginThread    = "origin-thread"
+	testWebhookThread   = "webhook-thread"
+	testModelGPT54      = "gpt-5.4"
+	testModelGPT54Mini  = "gpt-5.4-mini"
+	testSessionIDExist  = "SID-EXIST"
+	testRootSessionID   = "SID-ROOT"
+	testOldSessionID    = "OLD-SID"
+	testTargetSessionID = "TARGET-SID"
 )
 
 func TestSessionKeyArgs_WithActiveSession(t *testing.T) {
@@ -192,6 +195,30 @@ func TestResolveActiveSession_ExactThreadBindingOverridesRoomUserActivePointer(t
 
 	if catalog.setActiveID != "SID-EXACT-THREAD" {
 		t.Fatalf("SetActiveSession() session = %q, want exact thread session", catalog.setActiveID)
+	}
+}
+
+func TestResolveActiveSession_DurableBindingRestoresSessionDespiteChangedActivePointer(t *testing.T) {
+	catalog := &stubCatalogForResolve{activeSessionID: "SID-OTHER-THREAD"}
+	repo := &stubMetadataRepoForResolve{
+		byThread: &session.SessionMetadata{
+			SessionID: testRootSessionID, RoomID: testRoomID, UserID: testUserID, ThreadID: testOriginThread,
+		},
+		threadSource: session.ThreadResolutionDurableBinding,
+	}
+	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
+	meta := &messageContext{RoomID: testRoomID, ThreadID: "reply-thread", ThreadScope: 2, UserID: testUserID}
+
+	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
+		t.Fatalf("resolveActiveSession() error = %v", err)
+	}
+
+	if meta.ActiveSessionID != testRootSessionID || meta.ActiveThreadID != testOriginThread {
+		t.Fatalf("resolved session = (%q,%q), want durable root with immutable origin", meta.ActiveSessionID, meta.ActiveThreadID)
+	}
+
+	if catalog.setActiveID != testRootSessionID {
+		t.Fatalf("restored active pointer = %q, want SID-ROOT", catalog.setActiveID)
 	}
 }
 

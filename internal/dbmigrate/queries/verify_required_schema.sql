@@ -301,7 +301,75 @@ required(name, present) AS (
               AND strpos(lower(pg_get_constraintdef(oid)), 'primary key (canonical_message_id)') > 0)),
         ('column session_metadata.thread_id', EXISTS (
             SELECT 1 FROM information_schema.columns
-            WHERE table_schema = 'public' AND table_name = 'session_metadata' AND column_name = 'thread_id'))
+            WHERE table_schema = 'public' AND table_name = 'session_metadata' AND column_name = 'thread_id')),
+        ('column session_thread_bindings contract', NOT EXISTS (
+            SELECT 1 FROM (VALUES
+                ('room_id', 'text', 'NO'), ('user_id', 'text', 'NO'),
+                ('thread_id', 'text', 'NO'), ('session_id', 'text', 'NO'),
+                ('created_at', 'timestamptz', 'NO')
+            ) AS expected(column_name, udt_name, is_nullable)
+            LEFT JOIN information_schema.columns AS actual
+              ON actual.table_schema = 'public'
+             AND actual.table_name = 'session_thread_bindings'
+             AND actual.column_name = expected.column_name
+            WHERE actual.column_name IS NULL
+               OR actual.udt_name <> expected.udt_name
+               OR actual.is_nullable <> expected.is_nullable)),
+        ('constraint public.session_thread_bindings primary key contract', EXISTS (
+            SELECT 1
+            FROM pg_constraint
+            WHERE conrelid = to_regclass('public.session_thread_bindings')
+              AND conname = 'session_thread_bindings_pkey'
+              AND contype = 'p'
+              AND convalidated
+              AND strpos(lower(pg_get_constraintdef(oid)), 'primary key (room_id, user_id, thread_id)') > 0)),
+        ('constraint public.session_metadata owner session key contract', EXISTS (
+            SELECT 1
+            FROM pg_constraint
+            WHERE conrelid = to_regclass('public.session_metadata')
+              AND conname = 'session_metadata_owner_session_key'
+              AND contype = 'u'
+              AND convalidated
+              AND strpos(lower(pg_get_constraintdef(oid)), 'unique (room_id, user_id, session_id)') > 0)),
+        ('constraint public.session_thread_bindings owner cascade contract', EXISTS (
+            SELECT 1
+            FROM pg_constraint
+            WHERE conrelid = to_regclass('public.session_thread_bindings')
+              AND conname = 'session_thread_bindings_owner_fkey'
+              AND contype = 'f'
+              AND convalidated
+              AND confrelid = to_regclass('public.session_metadata')
+              AND confdeltype = 'c'
+              AND strpos(lower(pg_get_constraintdef(oid)), 'foreign key (room_id, user_id, session_id)') > 0)),
+        ('constraint public.session_thread_bindings blank identity contract', NOT EXISTS (
+            SELECT 1
+            FROM (VALUES
+                ('session_thread_bindings_room_not_blank'),
+                ('session_thread_bindings_user_not_blank'),
+                ('session_thread_bindings_thread_not_blank'),
+                ('session_thread_bindings_session_not_blank')
+            ) AS expected(constraint_name)
+            LEFT JOIN pg_constraint AS actual
+              ON actual.conrelid = to_regclass('public.session_thread_bindings')
+             AND actual.conname = expected.constraint_name
+             AND actual.convalidated
+            WHERE actual.oid IS NULL)),
+        ('function public.bind_session_thread contract',
+            to_regprocedure('public.bind_session_thread(text,text,text,text)') IS NOT NULL),
+        ('trigger public.session_metadata_thread_guard contract', EXISTS (
+            SELECT 1
+            FROM pg_trigger
+            WHERE tgrelid = to_regclass('public.session_metadata')
+              AND tgname = 'session_metadata_thread_guard'
+              AND tgenabled <> 'D'
+              AND NOT tgisinternal)),
+        ('trigger public.question_reply_outbox_thread_binding contract', EXISTS (
+            SELECT 1
+            FROM pg_trigger
+            WHERE tgrelid = to_regclass('public.question_reply_outbox')
+              AND tgname = 'question_reply_outbox_thread_binding'
+              AND tgenabled <> 'D'
+              AND NOT tgisinternal))
     ) AS fixed(name, present)
 
     UNION ALL

@@ -26,7 +26,9 @@ func mustQuery(name string) string {
 var (
 	queryUpsertMetadata         = mustQuery("queries/upsert_metadata.sql")
 	queryGetMetadataByIDs       = mustQuery("queries/get_metadata_by_session_ids.sql")
-	queryGetLatestByThread      = mustQuery("queries/get_latest_metadata_by_thread.sql")
+	queryResolveThread          = mustQuery("queries/resolve_thread.sql")
+	queryBindThread             = mustQuery("queries/bind_thread.sql")
+	queryDeleteThreadBinding    = mustQuery("queries/delete_thread_binding.sql")
 	queryGetMetadataBySeq       = mustQuery("queries/get_metadata_by_seq.sql")
 	queryDeleteMetadata         = mustQuery("queries/delete_metadata.sql")
 	querySetPinned              = mustQuery("queries/set_pinned.sql")

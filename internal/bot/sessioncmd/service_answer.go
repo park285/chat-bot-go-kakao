@@ -34,7 +34,7 @@ func (s Controller) resolveActiveSession(ctx context.Context, meta *messageConte
 }
 
 func (s Controller) resolveThreadActiveSession(ctx context.Context, meta *messageContext, threadID string) error {
-	metadata, err := s.Deps.MetadataRepo.GetLatestByThread(ctx, meta.RoomID, meta.UserID, threadID)
+	resolution, err := s.Deps.MetadataRepo.ResolveThread(ctx, meta.RoomID, meta.UserID, threadID)
 	switch {
 	case errors.Is(err, session.ErrMetadataNotFound):
 		_, _, createErr := s.createAndActivateSessionLocked(ctx, meta)
@@ -42,13 +42,24 @@ func (s Controller) resolveThreadActiveSession(ctx context.Context, meta *messag
 			return fmt.Errorf("create session for conversation scope: %w", createErr)
 		}
 
+		s.logThreadResolution("new_session")
+
 		return nil
 	case err != nil:
 		return fmt.Errorf("resolve session metadata by thread: %w", err)
 	}
 
-	if metadata.RoomID != meta.RoomID || metadata.UserID != meta.UserID || strings.TrimSpace(metadata.ThreadID) != threadID {
+	metadata := &resolution.Metadata
+	if metadata.RoomID != meta.RoomID || metadata.UserID != meta.UserID {
 		return errors.New("resolve active session: metadata scope mismatch")
+	}
+
+	if resolution.Source == session.ThreadResolutionExactMetadata && strings.TrimSpace(metadata.ThreadID) != threadID {
+		return errors.New("resolve active session: exact metadata thread mismatch")
+	}
+
+	if resolution.Source != session.ThreadResolutionExactMetadata && resolution.Source != session.ThreadResolutionDurableBinding {
+		return errors.New("resolve active session: unknown thread resolution source")
 	}
 
 	if err := s.Deps.Catalog.SetActiveSession(ctx, meta.RoomID, meta.UserID, metadata.SessionID); err != nil {
@@ -58,7 +69,17 @@ func (s Controller) resolveThreadActiveSession(ctx context.Context, meta *messag
 	meta.ActiveSessionID = metadata.SessionID
 	meta.ActiveThreadID = strings.TrimSpace(metadata.ThreadID)
 
+	s.logThreadResolution(string(resolution.Source))
+
 	return nil
+}
+
+func (s Controller) logThreadResolution(source string) {
+	if s.Deps.Logger == nil {
+		return
+	}
+
+	s.Deps.Logger.Info("session_thread_resolved", slog.String("source", source))
 }
 
 func (s Controller) resolveRootActiveSession(ctx context.Context, meta *messageContext) error {

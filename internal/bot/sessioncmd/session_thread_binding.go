@@ -1,0 +1,50 @@
+package sessioncmd
+
+import (
+	"context"
+	"log/slog"
+	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
+)
+
+func (s Controller) bindLoadedSessionThread(
+	ctx context.Context,
+	meta *messageContext,
+	md *session.SessionMetadata,
+) (session.ThreadBinding, bool, bool) {
+	binding := session.ThreadBinding{
+		RoomID:    meta.RoomID,
+		UserID:    meta.UserID,
+		ThreadID:  strings.TrimSpace(meta.ThreadID),
+		SessionID: md.SessionID,
+	}
+	if binding.ThreadID == "" {
+		return binding, false, true
+	}
+
+	created, err := s.Deps.MetadataRepo.BindThread(ctx, binding)
+	if err == nil {
+		return binding, created, true
+	}
+
+	if s.Deps.Logger != nil {
+		s.Deps.Logger.Warn("session_load_thread_bind_failed",
+			slog.Any("error", err),
+			slog.String("session_id", md.SessionID),
+		)
+	}
+
+	s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.load_failed"), "send_session_load_failed_message_failed")
+
+	return binding, false, false
+}
+
+func (s Controller) compensateLoadedSessionBinding(ctx context.Context, binding session.ThreadBinding) {
+	if err := s.Deps.MetadataRepo.DeleteThreadBinding(ctx, binding); err != nil && s.Deps.Logger != nil {
+		s.Deps.Logger.Warn("session_load_thread_binding_rollback_failed",
+			slog.Any("error", err),
+			slog.String("session_id", binding.SessionID),
+		)
+	}
+}
