@@ -281,8 +281,6 @@ func TestBuildSessionManagementOptions_MapsInput(t *testing.T) {
 	cfg.Session.MaxListSize = 21
 	cfg.Session.MaxCount = 31
 	cfg.Session.MaxPinned = 11
-	cfg.Session.TemperatureMin = 0.3
-	cfg.Session.TemperatureMax = 1.7
 
 	in := &botBuildInput{Cfg: cfg}
 
@@ -302,13 +300,5 @@ func TestBuildSessionManagementOptions_MapsInput(t *testing.T) {
 
 	if got.DefaultChatModel != wantModel {
 		t.Errorf("DefaultChatModel = %q, want %q", got.DefaultChatModel, wantModel)
-	}
-
-	if got.SessionTemperatureMin != 0.3 {
-		t.Errorf("SessionTemperatureMin = %v, want 0.3", got.SessionTemperatureMin)
-	}
-
-	if got.SessionTemperatureMax != 1.7 {
-		t.Errorf("SessionTemperatureMax = %v, want 1.7", got.SessionTemperatureMax)
 	}
 }

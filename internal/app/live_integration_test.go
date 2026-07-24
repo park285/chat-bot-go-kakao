@@ -135,7 +135,6 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			MaxPinned:          10,
 			MaxListSize:        20,
 			IndexPruneInterval: time.Hour,
-			TemperatureMax:     1.5,
 		}, ObservabilityConfig: config.ObservabilityConfig{
 			OTelServiceName:      "chat-bot-go-kakao",
 			OTelTraceSampleRatio: 0.1,

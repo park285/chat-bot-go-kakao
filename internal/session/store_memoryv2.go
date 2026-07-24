@@ -21,6 +21,7 @@ type MemoryV2Runtime struct {
 	generator      memoryV2PatchGenerator
 	budget         memoryv2.BudgetPolicy
 	prune          memoryv2.PrunePolicy
+	contextWindows memoryv2.ContextWindowResolver
 	ttlSeconds     int
 	defaultModel   string
 	compactTimeout time.Duration
@@ -39,17 +40,19 @@ type MemoryV2Runtime struct {
 }
 
 type MemoryV2Options struct {
-	PatchClient              *cliproxy.Client
-	PatchModel               string
-	DefaultModel             string
-	PatchTimeout             time.Duration
-	CompactTimeout           time.Duration
-	Logger                   *slog.Logger
-	Guard                    memoryv2.Guard
-	CompactionWorkers        int
-	CompactionQueueSize      int
-	CompactionMaxQueueAge    time.Duration
-	CompactionCleanupTimeout time.Duration
+	PatchClient                *cliproxy.Client
+	PatchModel                 string
+	DefaultModel               string
+	PatchTimeout               time.Duration
+	CompactTimeout             time.Duration
+	Logger                     *slog.Logger
+	Guard                      memoryv2.Guard
+	CompactionWorkers          int
+	CompactionQueueSize        int
+	CompactionMaxQueueAge      time.Duration
+	CompactionCleanupTimeout   time.Duration
+	ModelContextWindows        map[string]int
+	ModelContextWindowFallback int
 }
 
 const (
@@ -89,6 +92,7 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) {
 
 	s.memoryV2.logger = opts.Logger
 	s.memoryV2.guard = opts.Guard
+	s.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(opts.ModelContextWindows, opts.ModelContextWindowFallback)
 	s.memoryV2.repo.SetLogger(opts.Logger)
 
 	defaultModel := resolveMemoryV2DefaultModel(opts)
@@ -215,7 +219,7 @@ func (s *Store) maybeCompactMemoryV2(ctx context.Context, sid string) (bool, err
 }
 
 func (s *Store) compactMemoryV2Snapshot(ctx context.Context, sid string, snapshot *memoryv2.Snapshot) (bool, error) {
-	decision := memoryv2.ShouldCompact(&s.memoryV2.budget, &snapshot.RecentMeta, s.memoryV2.defaultModel)
+	decision := memoryv2.ShouldCompact(&s.memoryV2.budget, &snapshot.RecentMeta, s.memoryV2.defaultModel, s.memoryV2.contextWindows)
 
 	compacted, err := s.compactMemoryV2SnapshotWithDecision(ctx, sid, snapshot, decision)
 	if err != nil {

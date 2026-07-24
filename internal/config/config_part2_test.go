@@ -129,16 +129,6 @@ func assertLoadedSessionConfig(t *testing.T, cfg *Config) {
 	if cfg.Session.IndexPruneInterval != 30*time.Minute {
 		t.Fatalf("Session.IndexPruneInterval = %v, want %v", cfg.Session.IndexPruneInterval, 30*time.Minute)
 	}
-
-	assertLoadedSessionTemperatureConfig(t, cfg)
-}
-
-func assertLoadedSessionTemperatureConfig(t *testing.T, cfg *Config) {
-	t.Helper()
-
-	if cfg.Session.TemperatureMin != 1.0 || cfg.Session.TemperatureMax != 1.0 {
-		t.Fatalf("session temp = (%v,%v), want (1.0,1.0)", cfg.Session.TemperatureMin, cfg.Session.TemperatureMax)
-	}
 }
 
 func assertLoadedSessionAndDatabaseConfig(t *testing.T, cfg *Config) {
@@ -225,7 +215,6 @@ func newValidSharedConfig() *Config {
 			MaxPinned:          10,
 			MaxListSize:        20,
 			IndexPruneInterval: time.Hour,
-			TemperatureMax:     1.5,
 		}, ObservabilityConfig: ObservabilityConfig{
 			OTelServiceName:      "chat-bot-go-kakao",
 			OTelTraceSampleRatio: 0.1,

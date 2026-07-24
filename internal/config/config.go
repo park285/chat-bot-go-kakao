@@ -37,26 +37,28 @@ type IrisConfig struct {
 }
 
 type CLIProxyConfig struct {
-	CLIProxyBaseURL               string
-	CLIProxyAPIKey                string
-	CLIProxyModel                 string
-	CLIProxyProvider              string
-	FallbackChatModel             string
-	FallbackChatProvider          string
-	CLIProxyReasoningEffort       string
-	CLIProxyTemperature           float64
-	CLIProxyMaxIdleConns          int
-	CLIProxyMaxIdleConnsPerHost   int
-	CLIProxyBreakerEnabled        bool
-	CLIProxyBreakerInterval       time.Duration
-	CLIProxyBreakerOpenTimeout    time.Duration
-	CLIProxyBreakerFailureCount   uint32
-	CLIProxyBreakerHalfOpenMax    uint32
-	CLIProxyTimeout               time.Duration
-	CLIProxyStreamTimeout         time.Duration
-	CLIProxyDialTimeout           time.Duration
-	CLIProxyResponseHeaderTimeout time.Duration
-	CLIProxyIdleConnTimeout       time.Duration
+	CLIProxyBaseURL                    string
+	CLIProxyAPIKey                     string
+	CLIProxyModel                      string
+	CLIProxyProvider                   string
+	FallbackChatModel                  string
+	FallbackChatProvider               string
+	CLIProxyReasoningEffort            string
+	CLIProxyTemperature                float64
+	CLIProxyMaxIdleConns               int
+	CLIProxyMaxIdleConnsPerHost        int
+	CLIProxyBreakerEnabled             bool
+	CLIProxyBreakerInterval            time.Duration
+	CLIProxyBreakerOpenTimeout         time.Duration
+	CLIProxyBreakerFailureCount        uint32
+	CLIProxyBreakerHalfOpenMax         uint32
+	CLIProxyTimeout                    time.Duration
+	CLIProxyStreamTimeout              time.Duration
+	CLIProxyDialTimeout                time.Duration
+	CLIProxyResponseHeaderTimeout      time.Duration
+	CLIProxyIdleConnTimeout            time.Duration
+	CLIProxyModelContextWindows        map[string]int
+	CLIProxyModelContextWindowFallback int
 }
 
 type ImageConfig struct {
@@ -311,6 +313,4 @@ type SessionConfig struct {
 	MaxListSize                    int           // SESSION_MAX_LIST_SIZE (기본 20)
 	IndexPruneInterval             time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
 	RetiredAllowedModelsConfigured bool          // 은퇴한 SESSION_ALLOWED_MODELS(_FILE) 설정 여부
-	TemperatureMin                 float64       // 고정 completion temperature 하한 (항상 1.0)
-	TemperatureMax                 float64       // 고정 completion temperature 상한 (항상 1.0)
 }

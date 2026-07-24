@@ -151,13 +151,11 @@ func buildBotStreamOptions(cfg *config.Config) bot.StreamOptions {
 
 func buildSessionManagementOptions(in *botBuildInput) bot.SessionManagementOptions {
 	return bot.SessionManagementOptions{
-		Catalog:               in.Catalog,
-		MetadataRepo:          in.MetadataRepo,
-		SessionMaxCount:       in.Cfg.Session.MaxCount,
-		SessionMaxListSize:    in.Cfg.Session.MaxListSize,
-		SessionMaxPinned:      in.Cfg.Session.MaxPinned,
-		DefaultChatModel:      in.Cfg.CLIProxyModel,
-		SessionTemperatureMin: in.Cfg.Session.TemperatureMin,
-		SessionTemperatureMax: in.Cfg.Session.TemperatureMax,
+		Catalog:            in.Catalog,
+		MetadataRepo:       in.MetadataRepo,
+		SessionMaxCount:    in.Cfg.Session.MaxCount,
+		SessionMaxListSize: in.Cfg.Session.MaxListSize,
+		SessionMaxPinned:   in.Cfg.Session.MaxPinned,
+		DefaultChatModel:   in.Cfg.CLIProxyModel,
 	}
 }

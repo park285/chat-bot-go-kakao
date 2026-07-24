@@ -115,14 +115,12 @@ type LawOptions struct {
 }
 
 type SessionManagementOptions struct {
-	Catalog               sessionCatalog      // nil이면 세션 관리 비활성화
-	MetadataRepo          sessionMetadataRepo // nil이면 메타데이터 비활성화
-	SessionMaxCount       int                 // 유저별 세션 최대 수 (기본 50)
-	SessionMaxListSize    int                 // 세션 목록 최대 항목 수 (기본 20)
-	SessionMaxPinned      int                 // 핀 세션 최대 수 (기본 10)
-	DefaultChatModel      string              // 시스템 기본 모델
-	SessionTemperatureMin float64             // 사용자 temperature 하한
-	SessionTemperatureMax float64             // 사용자 temperature 상한
+	Catalog            sessionCatalog      // nil이면 세션 관리 비활성화
+	MetadataRepo       sessionMetadataRepo // nil이면 메타데이터 비활성화
+	SessionMaxCount    int                 // 유저별 세션 최대 수 (기본 50)
+	SessionMaxListSize int                 // 세션 목록 최대 항목 수 (기본 20)
+	SessionMaxPinned   int                 // 핀 세션 최대 수 (기본 10)
+	DefaultChatModel   string              // 시스템 기본 모델
 }
 
 type StructuredOutputOptions struct {

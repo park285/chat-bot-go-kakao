@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -187,7 +188,73 @@ func applyBotCLIProxyEnvConfig(cfg *Config) error {
 	cfg.CLIProxyBreakerFailureCount = safeUint32FromEnv("CLIPROXY_BREAKER_FAILURE_COUNT", 5)
 	cfg.CLIProxyBreakerHalfOpenMax = safeUint32FromEnv("CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS", 1)
 
+	windows, err := parseModelContextWindows(os.Getenv("CLIPROXY_MODEL_CONTEXT_WINDOWS"))
+	if err != nil {
+		return fmt.Errorf("load CLIPROXY_MODEL_CONTEXT_WINDOWS: %w", err)
+	}
+
+	cfg.CLIProxyModelContextWindows = windows
+
+	fallback, err := parseModelContextWindowFallback(os.Getenv("CLIPROXY_MODEL_CONTEXT_WINDOW_FALLBACK"))
+	if err != nil {
+		return fmt.Errorf("load CLIPROXY_MODEL_CONTEXT_WINDOW_FALLBACK: %w", err)
+	}
+
+	cfg.CLIProxyModelContextWindowFallback = fallback
+
 	return nil
+}
+
+func parseModelContextWindows(raw string) (map[string]int, error) {
+	windows := make(map[string]int)
+
+	for entry := range strings.SplitSeq(strings.TrimSpace(raw), ",") {
+		trimmed := strings.TrimSpace(entry)
+		if trimmed == "" {
+			continue
+		}
+
+		key, value, ok := strings.Cut(trimmed, "=")
+		if !ok {
+			return nil, fmt.Errorf("entry %q: expected model=window", trimmed)
+		}
+
+		model := strings.ToLower(strings.TrimSpace(key))
+		if model == "" {
+			return nil, fmt.Errorf("entry %q: empty model key", trimmed)
+		}
+
+		window, err := strconv.Atoi(strings.TrimSpace(value))
+		if err != nil {
+			return nil, fmt.Errorf("entry %q: %w", trimmed, err)
+		}
+
+		if window <= 0 {
+			return nil, fmt.Errorf("entry %q: window must be positive", trimmed)
+		}
+
+		windows[model] = window
+	}
+
+	return windows, nil
+}
+
+func parseModelContextWindowFallback(raw string) (int, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, nil
+	}
+
+	window, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, fmt.Errorf("invalid window %q: %w", raw, err)
+	}
+
+	if window <= 0 {
+		return 0, fmt.Errorf("invalid window %q: must be positive", raw)
+	}
+
+	return window, nil
 }
 
 func applyBotSessionAndMessageEnvConfig(cfg *Config) {
@@ -198,8 +265,6 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.Session.MaxListSize = envutil.Int("SESSION_MAX_LIST_SIZE", 20)
 	cfg.Session.IndexPruneInterval = envutil.Duration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
 	cfg.Session.RetiredAllowedModelsConfigured = strings.TrimSpace(os.Getenv("SESSION_ALLOWED_MODELS")) != "" || strings.TrimSpace(os.Getenv("SESSION_ALLOWED_MODELS_FILE")) != ""
-	cfg.Session.TemperatureMin = 1.0
-	cfg.Session.TemperatureMax = 1.0
 
 	cfg.MessagesPath = envutil.String("MESSAGES_PATH", "configs/messages.ko.yml")
 	cfg.HangangCommentsPath = envutil.String("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")

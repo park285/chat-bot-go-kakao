@@ -16,7 +16,7 @@ type TriggerDecision struct {
 	UsedFallbackWindow bool
 }
 
-func ShouldCompact(policy *BudgetPolicy, meta *RecentMeta, fallbackModel string) TriggerDecision {
+func ShouldCompact(policy *BudgetPolicy, meta *RecentMeta, fallbackModel string, windows ContextWindowResolver) TriggerDecision {
 	decision := TriggerDecision{}
 
 	if policy == nil || meta == nil {
@@ -30,7 +30,7 @@ func ShouldCompact(policy *BudgetPolicy, meta *RecentMeta, fallbackModel string)
 
 	decision.Model = model
 
-	window, source := LookupContextWindow(model)
+	window, source := windows.Lookup(model)
 
 	decision.ContextWindow = window
 	decision.UsedFallbackWindow = source == ContextWindowSourceFallback
@@ -76,7 +76,7 @@ func ShouldCompact(policy *BudgetPolicy, meta *RecentMeta, fallbackModel string)
 	return decision
 }
 
-func ShouldCompactCurrentInput(policy *BudgetPolicy, meta *RecentMeta, currentModel string, inputTokens int) TriggerDecision {
+func ShouldCompactCurrentInput(policy *BudgetPolicy, meta *RecentMeta, currentModel string, inputTokens int, windows ContextWindowResolver) TriggerDecision {
 	decision := TriggerDecision{}
 
 	if policy == nil || meta == nil || inputTokens <= 0 {
@@ -90,7 +90,7 @@ func ShouldCompactCurrentInput(policy *BudgetPolicy, meta *RecentMeta, currentMo
 
 	decision.Model = model
 
-	window, source := LookupContextWindow(model)
+	window, source := windows.Lookup(model)
 
 	decision.ContextWindow = window
 	decision.UsedFallbackWindow = source == ContextWindowSourceFallback

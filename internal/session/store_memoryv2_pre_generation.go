@@ -132,7 +132,7 @@ func (s *Store) maybeCompactMemoryV2ForCurrentInput(ctx context.Context, sid, mo
 		return false, fmt.Errorf("load snapshot for pre-generation compaction: %w", err)
 	}
 
-	decision := memoryv2.ShouldCompactCurrentInput(&s.memoryV2.budget, &snapshot.RecentMeta, firstNonEmptyString(model, s.memoryV2.defaultModel), inputTokens)
+	decision := memoryv2.ShouldCompactCurrentInput(&s.memoryV2.budget, &snapshot.RecentMeta, firstNonEmptyString(model, s.memoryV2.defaultModel), inputTokens, s.memoryV2.contextWindows)
 
 	compacted, err := s.compactMemoryV2SnapshotWithDecision(ctx, sid, &snapshot, decision)
 	if err != nil {

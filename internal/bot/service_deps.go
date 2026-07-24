@@ -223,26 +223,22 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 }
 
 type serviceSessionDeps struct {
-	catalog               sessionCatalog
-	metadataRepo          sessionMetadataRepo
-	sessionMaxCount       int
-	sessionMaxListSize    int
-	sessionMaxPinned      int
-	defaultChatModel      string
-	sessionTemperatureMin float64
-	sessionTemperatureMax float64
+	catalog            sessionCatalog
+	metadataRepo       sessionMetadataRepo
+	sessionMaxCount    int
+	sessionMaxListSize int
+	sessionMaxPinned   int
+	defaultChatModel   string
 }
 
 func newServiceSessionDeps(opts *Options) *serviceSessionDeps {
 	return &serviceSessionDeps{
-		catalog:               opts.Catalog,
-		metadataRepo:          opts.MetadataRepo,
-		sessionMaxCount:       defaultSessionMaxCount(opts.SessionMaxCount),
-		sessionMaxListSize:    defaultSessionMaxListSize(opts.SessionMaxListSize),
-		sessionMaxPinned:      defaultSessionMaxPinned(opts.SessionMaxPinned),
-		defaultChatModel:      strings.TrimSpace(opts.DefaultChatModel),
-		sessionTemperatureMin: opts.SessionTemperatureMin,
-		sessionTemperatureMax: opts.SessionTemperatureMax,
+		catalog:            opts.Catalog,
+		metadataRepo:       opts.MetadataRepo,
+		sessionMaxCount:    defaultSessionMaxCount(opts.SessionMaxCount),
+		sessionMaxListSize: defaultSessionMaxListSize(opts.SessionMaxListSize),
+		sessionMaxPinned:   defaultSessionMaxPinned(opts.SessionMaxPinned),
+		defaultChatModel:   strings.TrimSpace(opts.DefaultChatModel),
 	}
 }
 
