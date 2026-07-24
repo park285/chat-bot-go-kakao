@@ -24,10 +24,9 @@ func TestRenderMatchesGolden(t *testing.T) {
 			name:   "ko full",
 			locale: "ko",
 			resp: AssistantResponse{
-				ResponseMode:    ModeAnswer,
-				AnswerBody:      "정답 본문입니다.",
-				SearchStatus:    SearchStatusWebSearchUsed,
-				RelatedConcepts: []string{"벡터 검색: 의미적으로 비슷한 문서를 찾는 방식입니다.", "JSON Schema: 응답 구조를 강제하는 규약입니다."},
+				ResponseMode: ModeAnswer,
+				AnswerBody:   "정답 본문입니다.",
+				SearchStatus: SearchStatusWebSearchUsed,
 				Sources: []Source{
 					{Title: "OpenAI Structured Outputs", URL: "https://example.com/structured"},
 					{Title: "JSON Schema", URL: "https://example.com/schema"},
@@ -49,10 +48,9 @@ func TestRenderMatchesGolden(t *testing.T) {
 			name:   "ja error no sources",
 			locale: "ja",
 			resp: AssistantResponse{
-				ResponseMode:    ModeAnswer,
-				AnswerBody:      "回答本文です。",
-				SearchStatus:    SearchStatusWebSearchError,
-				RelatedConcepts: []string{"構造化出力: 返答の形を固定する方法です。"},
+				ResponseMode: ModeAnswer,
+				AnswerBody:   "回答本文です。",
+				SearchStatus: SearchStatusWebSearchError,
 			},
 			goldenPath: filepath.Join("testdata", "render_ja_error.golden.txt"),
 		},
@@ -102,11 +100,10 @@ func TestRenderUsesChineseLabelsForChineseLocale(t *testing.T) {
 	renderer := testRenderer(t)
 	renderTime := time.Date(2026, time.April, 5, 18, 11, 18, 0, time.FixedZone("KST", 9*60*60))
 	resp := AssistantResponse{
-		ResponseMode:    ModeAnswer,
-		AnswerBody:      "这是正文。",
-		SearchStatus:    SearchStatusWebSearchUsed,
-		RelatedConcepts: []string{"结构化输出：用于固定回复结构的方法。"},
-		Sources:         []Source{{Title: "示例来源", URL: "https://example.com/zh"}},
+		ResponseMode: ModeAnswer,
+		AnswerBody:   "这是正文。",
+		SearchStatus: SearchStatusWebSearchUsed,
+		Sources:      []Source{{Title: "示例来源", URL: "https://example.com/zh"}},
 	}
 
 	got, err := renderer.Render(&resp, RenderContext{
@@ -117,7 +114,7 @@ func TestRenderUsesChineseLabelsForChineseLocale(t *testing.T) {
 		t.Fatalf("Render() error = %v", err)
 	}
 
-	for _, want := range []string{"已通过网页核实", "相关概念", "来源"} {
+	for _, want := range []string{"已通过网页核实", "来源"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("Render() = %q, want substring %q", got, want)
 		}
@@ -187,7 +184,7 @@ func TestLoadRendererConfigDefaultsToAnswerFirstOrder(t *testing.T) {
 		t.Fatalf("loadRendererConfig() error = %v", err)
 	}
 
-	want := []string{"answer_body", "related_concepts", "sources", "search_status"}
+	want := []string{"answer_body", "sources", "search_status"}
 	if strings.Join(config.SectionOrder, ",") != strings.Join(want, ",") {
 		t.Fatalf("SectionOrder = %#v, want %#v", config.SectionOrder, want)
 	}

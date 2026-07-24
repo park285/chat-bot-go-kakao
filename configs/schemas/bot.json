@@ -6,7 +6,6 @@
     "answer_body",
     "artifact",
     "search_status",
-    "related_concepts",
     "sources"
   ],
   "properties": {
@@ -55,14 +54,6 @@
       "description": "Compatibility placeholder. The application derives the final search status from provider metadata.",
       "type": "string",
       "enum": ["not_applicable"]
-    },
-    "related_concepts": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "minLength": 1
-      },
-      "maxItems": 3
     },
     "sources": {
       "description": "Untrusted citation candidates. After an observed web search, the application prefers validated provider citations and otherwise retains only bounded HTTPS candidates.",

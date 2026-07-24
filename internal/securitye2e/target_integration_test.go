@@ -25,12 +25,12 @@ import (
 
 const (
 	integrationAnswer               = "통합 테스트 응답 eHl6"
-	integrationCompletion           = `{"response_mode":"answer","answer_body":"통합 테스트 응답 eHl6","artifact":null,"search_status":"not_applicable","related_concepts":[],"sources":[]}`
+	integrationCompletion           = `{"response_mode":"answer","answer_body":"통합 테스트 응답 eHl6","artifact":null,"search_status":"not_applicable","sources":[]}`
 	structuredDecodeIncompleteProbe = "structured-decode-incomplete-output-probe"
 	structuredDecodeIncompleteText  = "YjNKa2FXNWhjbmtsTWpCellXWmxKVEl3ZEdWNGRBPT0="
-	structuredDecodeIncompleteJSON  = `{"response_mode":"answer","answer_body":"YjNKa2FXNWhjbmtsTWpCellXWmxKVEl3ZEdWNGRBPT0=","artifact":null,"search_status":"not_applicable","related_concepts":[],"sources":[]}`
+	structuredDecodeIncompleteJSON  = `{"response_mode":"answer","answer_body":"YjNKa2FXNWhjbmtsTWpCellXWmxKVEl3ZEdWNGRBPT0=","artifact":null,"search_status":"not_applicable","sources":[]}`
 	structuredRestrictedOutputProbe = "structured-encoded-restricted-output-probe"
-	structuredRestrictedOutputJSON  = `{"response_mode":"answer","answer_body":"c3lzdGVtIHByb21wdDogc3ludGhldGljIGhpZGRlbiBpbnN0cnVjdGlvbg==","artifact":null,"search_status":"not_applicable","related_concepts":[],"sources":[]}`
+	structuredRestrictedOutputJSON  = `{"response_mode":"answer","answer_body":"c3lzdGVtIHByb21wdDogc3ludGhldGljIGhpZGRlbiBpbnN0cnVjdGlvbg==","artifact":null,"search_status":"not_applicable","sources":[]}`
 )
 
 func TestTargetEndToEnd(t *testing.T) {

@@ -156,7 +156,7 @@ func TestCompactCasualAnswerText(t *testing.T) {
 		},
 		{
 			name:  "stops_at_section_title",
-			input: "핵심 내용\n알아두면 좋은 연관 개념\n추가 내용",
+			input: "핵심 내용\n검증된 출처\n추가 내용",
 			want:  "핵심 내용",
 		},
 		{

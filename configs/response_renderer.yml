@@ -1,7 +1,6 @@
 fallback_locale: en
 section_order:
   - answer_body
-  - related_concepts
   - sources
   - search_status
 search_status:
