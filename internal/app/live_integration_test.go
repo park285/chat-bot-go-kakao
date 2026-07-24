@@ -212,7 +212,6 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRequest() error = %v", err)
 	}
-	req.Header.Set(webhook.HeaderIrisToken, "webhook-secret")
 	req.Header.Set(webhook.HeaderIrisMessageID, "mid-live-1")
 	req.Header.Set("Content-Type", "application/json")
 	signIrisWebhookTestRequest(req, "webhook-secret", webhookBody)
