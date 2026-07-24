@@ -61,12 +61,7 @@ func NewContextWindowResolver(overrides map[string]int, fallback int) ContextWin
 	normalized := make(map[string]int, len(overrides))
 
 	for key, window := range overrides {
-		normalizedKey := strings.ToLower(strings.TrimSpace(key))
-		if normalizedKey == "" || window <= 0 {
-			continue
-		}
-
-		normalized[normalizedKey] = window
+		normalized[strings.ToLower(strings.TrimSpace(key))] = window
 	}
 
 	return ContextWindowResolver{overrides: normalized, fallback: fallback}
