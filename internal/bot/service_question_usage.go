@@ -10,6 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 func recordQuestionUsage(ctx context.Context, s *Service, meta *messageContext, tokenUsage cliproxy.TokenUsage) bool {
@@ -146,7 +147,11 @@ func stageQuestionReply(ctx context.Context, s *Service, meta *messageContext, s
 	defer cancel()
 	result, err := outbox.StageReply(writeCtx, staged)
 	if err != nil {
-		logUsageFailure(s, meta, err)
+		// thread binding permanent 실패는 HandleQuestionReplyError가 sqlstate와 함께
+		// 분류 로그를 남기므로 여기서 중복 방출하지 않는다.
+		if !session.IsThreadBindingPermanentError(err) {
+			logUsageFailure(s, meta, err)
+		}
 		return usage.StagedReply{}, fmt.Errorf("stage exact question reply: %w", err)
 	}
 	return result, nil
