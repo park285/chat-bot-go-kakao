@@ -81,17 +81,19 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 
 	if in.SessionStore != nil {
 		in.SessionStore.ConfigureMemoryV2(session.MemoryV2Options{
-			PatchClient:              patchClient,
-			PatchModel:               in.Cfg.CLIProxyModel,
-			DefaultModel:             in.Cfg.CLIProxyModel,
-			PatchTimeout:             in.Cfg.CLIProxyTimeout,
-			CompactTimeout:           in.Cfg.CompactionJobTimeout,
-			CompactionWorkers:        in.Cfg.CompactionWorkers,
-			CompactionQueueSize:      in.Cfg.CompactionQueueSize,
-			CompactionMaxQueueAge:    in.Cfg.CompactionMaxQueueAge,
-			CompactionCleanupTimeout: in.Cfg.CompactionCleanupTimeout,
-			Logger:                   in.Logger,
-			Guard:                    deps.Boundary.Guard,
+			PatchClient:                patchClient,
+			PatchModel:                 in.Cfg.CLIProxyModel,
+			DefaultModel:               in.Cfg.CLIProxyModel,
+			PatchTimeout:               in.Cfg.CLIProxyTimeout,
+			CompactTimeout:             in.Cfg.CompactionJobTimeout,
+			CompactionWorkers:          in.Cfg.CompactionWorkers,
+			CompactionQueueSize:        in.Cfg.CompactionQueueSize,
+			CompactionMaxQueueAge:      in.Cfg.CompactionMaxQueueAge,
+			CompactionCleanupTimeout:   in.Cfg.CompactionCleanupTimeout,
+			Logger:                     in.Logger,
+			Guard:                      deps.Boundary.Guard,
+			ModelContextWindows:        in.Cfg.CLIProxyModelContextWindows,
+			ModelContextWindowFallback: in.Cfg.CLIProxyModelContextWindowFallback,
 		})
 	}
 

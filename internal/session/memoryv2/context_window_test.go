@@ -21,20 +21,28 @@ func TestLookupContextWindowKnownModelFamilies(t *testing.T) {
 		{name: "gpt 5.6 prefix", model: "gpt-5.6-future-variant", want: 257000},
 	}
 
+	resolver := NewContextWindowResolver(nil, 0)
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, source := LookupContextWindow(tt.model)
+			got, source := resolver.Lookup(tt.model)
 			if got != tt.want || source != ContextWindowSourceKnown {
-				t.Fatalf("LookupContextWindow(%q) = (%d, %q), want (%d, %q)", tt.model, got, source, tt.want, ContextWindowSourceKnown)
+				t.Fatalf("Lookup(%q) = (%d, %q), want (%d, %q)", tt.model, got, source, tt.want, ContextWindowSourceKnown)
 			}
 		})
 	}
 }
 
-func TestLookupContextWindowUsesEnvOverride(t *testing.T) {
-	t.Setenv("CLIPROXY_MODEL_CONTEXT_WINDOWS", "gpt-5.6-terra=372000, gpt-5.3-codex-spark=123456, claude-opus-4-1=654321")
+func TestContextWindowResolverUsesOverride(t *testing.T) {
+	t.Parallel()
+
+	resolver := NewContextWindowResolver(map[string]int{
+		"gpt-5.6-terra":       372000,
+		"gpt-5.3-codex-spark": 123456,
+		"claude-opus-4-1":     654321,
+	}, 0)
 
 	tests := []struct {
 		name  string
@@ -47,24 +55,31 @@ func TestLookupContextWindowUsesEnvOverride(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, source := LookupContextWindow(tt.model)
+			t.Parallel()
+
+			got, source := resolver.Lookup(tt.model)
 			if got != tt.want || source != ContextWindowSourceOverride {
-				t.Fatalf("LookupContextWindow(%q) = (%d, %q), want (%d, %q)", tt.model, got, source, tt.want, ContextWindowSourceOverride)
+				t.Fatalf("Lookup(%q) = (%d, %q), want (%d, %q)", tt.model, got, source, tt.want, ContextWindowSourceOverride)
 			}
 		})
 	}
 }
 
-func TestLookupContextWindowGPT56CannotBeOverridden(t *testing.T) {
-	t.Setenv("CLIPROXY_MODEL_CONTEXT_WINDOWS", "gpt-5.6-terra=372000,gpt-5.3=123456")
+func TestContextWindowResolverGPT56CannotBeOverridden(t *testing.T) {
+	t.Parallel()
 
-	window, source := LookupContextWindow("gpt-5.6-terra")
+	resolver := NewContextWindowResolver(map[string]int{
+		"gpt-5.6-terra": 372000,
+		"gpt-5.3":       123456,
+	}, 0)
+
+	window, source := resolver.Lookup("gpt-5.6-terra")
 	if window != contextWindowGPT56 || source != ContextWindowSourceKnown {
-		t.Fatalf("LookupContextWindow(gpt-5.6-terra) = (%d, %q), want (%d, %q)", window, source, contextWindowGPT56, ContextWindowSourceKnown)
+		t.Fatalf("Lookup(gpt-5.6-terra) = (%d, %q), want (%d, %q)", window, source, contextWindowGPT56, ContextWindowSourceKnown)
 	}
 
-	window, source = LookupContextWindow("gpt-5.3")
+	window, source = resolver.Lookup("gpt-5.3")
 	if window != 123456 || source != ContextWindowSourceOverride {
-		t.Fatalf("LookupContextWindow(gpt-5.3) = (%d, %q), want (123456, %q)", window, source, ContextWindowSourceOverride)
+		t.Fatalf("Lookup(gpt-5.3) = (%d, %q), want (123456, %q)", window, source, ContextWindowSourceOverride)
 	}
 }

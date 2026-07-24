@@ -1,10 +1,6 @@
 package memoryv2
 
-import (
-	"os"
-	"strconv"
-	"strings"
-)
+import "strings"
 
 const (
 	DefaultContextWindow = 32000
@@ -54,17 +50,39 @@ var knownContextWindowPrefixes = []struct {
 	{prefix: "claude-sonnet", window: 200000},
 }
 
-func LookupContextWindow(model string) (int, ContextWindowSource) {
+// ContextWindowResolver는 부팅 시 1회 파싱·검증된 모델별 override와 fallback을 담아
+// turn마다 재파싱 없이 context window를 결정한다.
+type ContextWindowResolver struct {
+	overrides map[string]int
+	fallback  int
+}
+
+func NewContextWindowResolver(overrides map[string]int, fallback int) ContextWindowResolver {
+	normalized := make(map[string]int, len(overrides))
+
+	for key, window := range overrides {
+		normalizedKey := strings.ToLower(strings.TrimSpace(key))
+		if normalizedKey == "" || window <= 0 {
+			continue
+		}
+
+		normalized[normalizedKey] = window
+	}
+
+	return ContextWindowResolver{overrides: normalized, fallback: fallback}
+}
+
+func (r ContextWindowResolver) Lookup(model string) (int, ContextWindowSource) {
 	normalized := strings.ToLower(strings.TrimSpace(model))
 	if normalized == "" {
-		return contextWindowFallback(), ContextWindowSourceFallback
+		return r.fallbackWindow(), ContextWindowSourceFallback
 	}
 
 	if isGPT56Family(normalized) {
 		return contextWindowGPT56, ContextWindowSourceKnown
 	}
 
-	if window, ok := contextWindowOverrides()[normalized]; ok {
+	if window, ok := r.overrides[normalized]; ok {
 		return window, ContextWindowSourceOverride
 	}
 
@@ -78,53 +96,17 @@ func LookupContextWindow(model string) (int, ContextWindowSource) {
 		}
 	}
 
-	return contextWindowFallback(), ContextWindowSourceFallback
+	return r.fallbackWindow(), ContextWindowSourceFallback
+}
+
+func (r ContextWindowResolver) fallbackWindow() int {
+	if r.fallback <= 0 {
+		return DefaultContextWindow
+	}
+
+	return r.fallback
 }
 
 func isGPT56Family(model string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "gpt-5.6")
-}
-
-func contextWindowOverrides() map[string]int {
-	raw := strings.TrimSpace(os.Getenv("CLIPROXY_MODEL_CONTEXT_WINDOWS"))
-	if raw == "" {
-		return nil
-	}
-
-	overrides := make(map[string]int)
-
-	for entry := range strings.SplitSeq(raw, ",") {
-		key, value, ok := strings.Cut(strings.TrimSpace(entry), "=")
-		if !ok {
-			continue
-		}
-
-		window, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil || window <= 0 {
-			continue
-		}
-
-		normalizedKey := strings.ToLower(strings.TrimSpace(key))
-		if normalizedKey == "" {
-			continue
-		}
-
-		overrides[normalizedKey] = window
-	}
-
-	return overrides
-}
-
-func contextWindowFallback() int {
-	raw := strings.TrimSpace(os.Getenv("CLIPROXY_MODEL_CONTEXT_WINDOW_FALLBACK"))
-	if raw == "" {
-		return DefaultContextWindow
-	}
-
-	window, err := strconv.Atoi(raw)
-	if err != nil || window <= 0 {
-		return DefaultContextWindow
-	}
-
-	return window
 }

@@ -37,26 +37,28 @@ type IrisConfig struct {
 }
 
 type CLIProxyConfig struct {
-	CLIProxyBaseURL               string
-	CLIProxyAPIKey                string
-	CLIProxyModel                 string
-	CLIProxyProvider              string
-	FallbackChatModel             string
-	FallbackChatProvider          string
-	CLIProxyReasoningEffort       string
-	CLIProxyTemperature           float64
-	CLIProxyMaxIdleConns          int
-	CLIProxyMaxIdleConnsPerHost   int
-	CLIProxyBreakerEnabled        bool
-	CLIProxyBreakerInterval       time.Duration
-	CLIProxyBreakerOpenTimeout    time.Duration
-	CLIProxyBreakerFailureCount   uint32
-	CLIProxyBreakerHalfOpenMax    uint32
-	CLIProxyTimeout               time.Duration
-	CLIProxyStreamTimeout         time.Duration
-	CLIProxyDialTimeout           time.Duration
-	CLIProxyResponseHeaderTimeout time.Duration
-	CLIProxyIdleConnTimeout       time.Duration
+	CLIProxyBaseURL                    string
+	CLIProxyAPIKey                     string
+	CLIProxyModel                      string
+	CLIProxyProvider                   string
+	FallbackChatModel                  string
+	FallbackChatProvider               string
+	CLIProxyReasoningEffort            string
+	CLIProxyTemperature                float64
+	CLIProxyMaxIdleConns               int
+	CLIProxyMaxIdleConnsPerHost        int
+	CLIProxyBreakerEnabled             bool
+	CLIProxyBreakerInterval            time.Duration
+	CLIProxyBreakerOpenTimeout         time.Duration
+	CLIProxyBreakerFailureCount        uint32
+	CLIProxyBreakerHalfOpenMax         uint32
+	CLIProxyTimeout                    time.Duration
+	CLIProxyStreamTimeout              time.Duration
+	CLIProxyDialTimeout                time.Duration
+	CLIProxyResponseHeaderTimeout      time.Duration
+	CLIProxyIdleConnTimeout            time.Duration
+	CLIProxyModelContextWindows        map[string]int
+	CLIProxyModelContextWindowFallback int
 }
 
 type ImageConfig struct {
