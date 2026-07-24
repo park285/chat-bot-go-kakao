@@ -333,7 +333,7 @@ func sessionReplyFixture(messageID, sessionID string) StagedReply {
 		CanonicalMessageID: messageID,
 		UserID:             "user-session-delete",
 		RoomID:             "room-session-delete",
-		ThreadID:           "thread-session-delete",
+		ThreadID:           "thread:" + sessionID,
 		ThreadScope:        2,
 		ClientRequestID:    "request:" + messageID,
 		ActiveSessionID:    sessionID,
@@ -355,6 +355,16 @@ func newSessionDeletionTestDB(t *testing.T) *sql.DB {
 	db := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
+	}
+
+	if _, err := db.ExecContext(t.Context(), `
+		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
+		VALUES ('session-delete', 'room-session-delete', 'user-session-delete', 1),
+		       ('session-terminal', 'room-session-delete', 'user-session-delete', 2),
+		       ('session-live', 'room-session-delete', 'user-session-delete', 3),
+		       ('session-delete-failed', 'room-session-delete', 'user-session-delete', 4)
+	`); err != nil {
+		t.Fatalf("insert managed session fixtures: %v", err)
 	}
 
 	return db

@@ -45,6 +45,7 @@ func TestManifestOrder(t *testing.T) {
 		"0027_webhook_inbox_ordering_partition.sql",
 		"0028_question_reply_artifacts.sql",
 		"0029_drop_long_term_memory.sql",
+		"0030_session_thread_bindings.sql",
 	}
 
 	if len(got) != len(want) {
@@ -159,6 +160,10 @@ func TestRequiredSchemaVerifiersCoverDurableRuntimeAndMemoryRetirement(t *testin
 		"user_preferences",
 		"ai_usage_ledger",
 		"question_reply_outbox",
+		"session_thread_bindings",
+		"bind_session_thread",
+		"session_metadata_thread_guard",
+		"question_reply_outbox_thread_binding",
 		"webhook_inbox",
 		"idx_webhook_inbox_claim",
 		"idx_webhook_inbox_ordering_partition",

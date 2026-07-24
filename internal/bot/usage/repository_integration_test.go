@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 func TestRepositoryIdempotencyKSTAndBoundedPruneIntegration(t *testing.T) {
@@ -79,6 +81,12 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 
 	repository := NewRepository(db)
 	repository.now = func() time.Time { return time.Date(2026, time.July, 18, 15, 0, 0, 0, time.UTC) }
+	if _, err := db.ExecContext(t.Context(), `
+		INSERT INTO session_metadata (session_id, room_id, user_id, thread_id, seq)
+		VALUES ('session-original', 'room-1', 'user-1', 'session-thread-original', 1)
+	`); err != nil {
+		t.Fatalf("insert managed session metadata: %v", err)
+	}
 	first := StagedReply{
 		CanonicalMessageID: "message:stage-1", UserID: "user-1", RoomID: "room-1",
 		ThreadID: "thread-original", ThreadScope: 2, ClientRequestID: "request-exact-1",
@@ -96,6 +104,7 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 		staged.Artifact == nil || string(staged.Artifact.Content) != "exact artifact" || !staged.Persisted {
 		t.Fatalf("staged reply = %#v, want exact first payload", staged)
 	}
+	assertDurableThreadBinding(t, db, first)
 
 	conflict := first
 	conflict.ReplyText = "different reply"
@@ -165,6 +174,73 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 	}
 	if _, found, err := repository.LoadReply(t.Context(), blocked.CanonicalMessageID); err != nil || found {
 		t.Fatalf("blocked LoadReply() after retention found=%v error=%v", found, err)
+	}
+	assertDurableThreadBinding(t, db, first)
+}
+
+func assertDurableThreadBinding(t *testing.T, db *sql.DB, staged StagedReply) {
+	t.Helper()
+
+	var boundSessionID string
+
+	if err := db.QueryRowContext(t.Context(), `
+		SELECT session_id
+		FROM session_thread_bindings
+		WHERE room_id = $1 AND user_id = $2 AND thread_id = $3
+	`, staged.RoomID, staged.UserID, staged.ThreadID).Scan(&boundSessionID); err != nil {
+		t.Fatalf("read durable thread binding: %v", err)
+	}
+
+	if boundSessionID != staged.ActiveSessionID {
+		t.Fatalf("bound session = %q, want %q", boundSessionID, staged.ActiveSessionID)
+	}
+}
+
+func TestRepositoryThreadBindingConflictRollsBackOutboxAndUsageIntegration(t *testing.T) {
+	dsn := dbtest.RequireDSN(t)
+	db := dbtest.NewTempDB(t, dsn, t.Name())
+
+	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+
+	if _, err := db.ExecContext(t.Context(), `
+		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
+		VALUES ('session-first', 'room-conflict', 'user-conflict', 1),
+		       ('session-second', 'room-conflict', 'user-conflict', 2)
+	`); err != nil {
+		t.Fatalf("insert managed sessions: %v", err)
+	}
+
+	if _, err := db.ExecContext(t.Context(), `SELECT bind_session_thread($1, $2, $3, $4)`,
+		"room-conflict", "user-conflict", "thread-conflict", "session-first"); err != nil {
+		t.Fatalf("seed immutable binding: %v", err)
+	}
+
+	staged := StagedReply{
+		CanonicalMessageID: "message:binding-conflict", UserID: "user-conflict", RoomID: "room-conflict",
+		ThreadID: "thread-conflict", ThreadScope: 2, ClientRequestID: "request-binding-conflict",
+		ActiveSessionID: "session-second", ReplyText: "must roll back", TotalTokens: 11,
+	}
+	if _, err := NewRepository(db).StageReply(t.Context(), staged); !session.IsThreadBindingPermanentError(err) {
+		t.Fatalf("StageReply(conflict) error = %v, want permanent binding failure", err)
+	}
+
+	for table, keyColumn := range map[string]string{
+		"question_reply_outbox": "canonical_message_id",
+		"ai_usage_ledger":       "canonical_message_id",
+	} {
+		var count int
+
+		query := "SELECT count(*) FROM " + table + " WHERE " + keyColumn + " = $1"
+
+		if err := db.QueryRowContext(t.Context(), query, staged.CanonicalMessageID).Scan(&count); err != nil {
+			t.Fatalf("count %s rollback rows: %v", table, err)
+		}
+
+		if count != 0 {
+			t.Fatalf("%s rows after binding conflict = %d, want 0", table, count)
+		}
 	}
 }
 

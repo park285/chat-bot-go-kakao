@@ -67,20 +67,6 @@ func (r *PGMetadataRepo) GetBySessionIDs(ctx context.Context, sessionIDs []strin
 	return metas, nil
 }
 
-// GetLatestByThread는 정확히 일치하는 방·사용자·쓰레드 범위의 최신 세션을 조회한다.
-func (r *PGMetadataRepo) GetLatestByThread(ctx context.Context, roomID, userID, threadID string) (*SessionMetadata, error) {
-	meta, err := scanSingleMetadata(r.pool.QueryRow(ctx, queryGetLatestByThread, roomID, userID, threadID))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrMetadataNotFound
-		}
-
-		return nil, fmt.Errorf("get latest session metadata by thread: %w", err)
-	}
-
-	return meta, nil
-}
-
 // GetBySeq는 특정 (room, user, seq) 조합의 메타데이터를 조회한다.
 func (r *PGMetadataRepo) GetBySeq(ctx context.Context, roomID, userID string, seq int) (*SessionMetadata, error) {
 	meta, err := scanSingleMetadata(r.pool.QueryRow(ctx, queryGetMetadataBySeq, roomID, userID, seq))

@@ -10,7 +10,7 @@
 
 사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 보존 기간은 `receive.dedup_ttl_ms`보다 짧게 설정할 수 없습니다.
 
-배포 순서는 기존 서비스 중지, 데이터베이스 백업, `cmd/db-migrate` 실행, 새 `cmd/bot` 바이너리 기동입니다. `0029_drop_long_term_memory.sql`은 장기기억 테이블·열과 `pg_trgm` extension을 제거하는 destructive forward-only migration입니다. 적용 후 이전 바이너리로 되돌리려면 migration 적용 전 백업을 복원해야 합니다.
+배포 순서는 기존 서비스 중지, 데이터베이스 백업, `cmd/db-migrate` 실행, 새 `cmd/bot` 바이너리 기동입니다. `0029_drop_long_term_memory.sql`은 장기기억 테이블·열과 `pg_trgm` extension을 제거하는 destructive forward-only migration입니다. 적용 후 이전 바이너리로 되돌리려면 migration 적용 전 백업을 복원해야 합니다. `0030_session_thread_bindings.sql`은 session origin을 보존하면서 open-chat reply thread를 managed session에 연결하는 additive migration입니다. rollback 시 table과 trigger를 유지해야 구 binary의 metadata rebind를 immutable alias로 승격할 수 있습니다.
 
 Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 

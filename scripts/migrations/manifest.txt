@@ -27,3 +27,4 @@
 0027 0027_webhook_inbox_ordering_partition.sql
 0028 0028_question_reply_artifacts.sql
 0029 0029_drop_long_term_memory.sql
+0030 0030_session_thread_bindings.sql

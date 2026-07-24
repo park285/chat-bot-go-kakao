@@ -80,17 +80,6 @@ func (s Controller) loadSessionListMetadata(ctx context.Context, refs []session.
 	return result
 }
 
-func upsertSessionMetadataBestEffort(ctx context.Context, logger *slog.Logger, repo MetadataRepo, meta *session.SessionMetadata) {
-	if err := repo.Upsert(ctx, meta); err != nil && logger != nil {
-		logger.Warn("session_metadata_upsert_failed",
-			slog.Any("error", err),
-			slog.String("room", meta.RoomID),
-			slog.String("user_id", meta.UserID),
-			slog.String("session_id", meta.SessionID),
-		)
-	}
-}
-
 type metadataErrorReply struct {
 	message    string
 	failureLog string

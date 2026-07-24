@@ -1,0 +1,33 @@
+WITH candidates AS (
+    SELECT metadata.session_id, metadata.room_id, metadata.user_id, metadata.thread_id,
+           metadata.seq, metadata.preview, metadata.summary, metadata.turn_count,
+           metadata.pinned, metadata.model, metadata.temperature,
+           metadata.created_at, metadata.updated_at,
+           'exact_metadata'::text AS resolution_source, 0 AS resolution_priority
+    FROM session_metadata AS metadata
+    WHERE metadata.room_id = $1
+      AND metadata.user_id = $2
+      AND metadata.thread_id = $3
+
+    UNION ALL
+
+    SELECT metadata.session_id, metadata.room_id, metadata.user_id, metadata.thread_id,
+           metadata.seq, metadata.preview, metadata.summary, metadata.turn_count,
+           metadata.pinned, metadata.model, metadata.temperature,
+           metadata.created_at, metadata.updated_at,
+           'durable_binding'::text AS resolution_source, 1 AS resolution_priority
+    FROM session_thread_bindings AS binding
+    JOIN session_metadata AS metadata
+      ON metadata.room_id = binding.room_id
+     AND metadata.user_id = binding.user_id
+     AND metadata.session_id = binding.session_id
+    WHERE binding.room_id = $1
+      AND binding.user_id = $2
+      AND binding.thread_id = $3
+)
+SELECT session_id, room_id, user_id, thread_id, seq, preview, summary,
+       turn_count, pinned, model, temperature, created_at, updated_at,
+       resolution_source
+FROM candidates
+ORDER BY resolution_priority, updated_at DESC, seq DESC
+LIMIT 1

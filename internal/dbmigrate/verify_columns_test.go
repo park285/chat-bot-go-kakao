@@ -17,7 +17,7 @@ func TestVerifyRequiredSchemaDetectsDroppedLoadBearingColumns(t *testing.T) {
 		drop string
 		want string
 	}{
-		{name: "session_metadata.thread_id", drop: "ALTER TABLE session_metadata DROP COLUMN thread_id", want: "session_metadata.thread_id"},
+		{name: "session_metadata.thread_id", drop: "ALTER TABLE session_metadata DROP COLUMN thread_id CASCADE", want: "session_metadata.thread_id"},
 		{name: "webhook_inbox.completed_at", drop: "ALTER TABLE webhook_inbox DROP COLUMN completed_at", want: "webhook_inbox.completed_at"},
 		{name: "webhook_inbox.last_error", drop: "ALTER TABLE webhook_inbox DROP COLUMN last_error", want: "webhook_inbox.last_error"},
 		{name: "webhook_inbox.ordering_partition", drop: "ALTER TABLE webhook_inbox DROP COLUMN ordering_partition", want: "webhook_inbox.ordering_partition"},

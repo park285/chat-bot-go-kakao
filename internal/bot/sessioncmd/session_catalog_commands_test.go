@@ -10,10 +10,10 @@ import (
 )
 
 func TestHandleSessionLoadCommand_Success(t *testing.T) {
-	catalog := &stubCatalogForLoad{activeSessionID: "OLD-SID"}
+	catalog := &stubCatalogForLoad{activeSessionID: testOldSessionID}
 	repo := &stubMetadataRepoForResolve{
 		bySeq: &session.SessionMetadata{
-			SessionID: "TARGET-SID",
+			SessionID: testTargetSessionID,
 			ThreadID:  "target-thread",
 			Seq:       3,
 		},
@@ -38,20 +38,21 @@ func TestHandleSessionLoadCommand_Success(t *testing.T) {
 		t.Fatal("SetActiveSession was not called")
 	}
 
-	if catalog.setActiveID != "TARGET-SID" {
-		t.Fatalf("SetActiveSession called with %q, want %q", catalog.setActiveID, "TARGET-SID")
+	if catalog.setActiveID != testTargetSessionID {
+		t.Fatalf("SetActiveSession called with %q, want %q", catalog.setActiveID, testTargetSessionID)
 	}
 
-	if meta.ActiveSessionID != "TARGET-SID" {
-		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, "TARGET-SID")
+	if meta.ActiveSessionID != testTargetSessionID {
+		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, testTargetSessionID)
 	}
 
-	if meta.ActiveThreadID != testWebhookThread {
-		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, testWebhookThread)
+	if meta.ActiveThreadID != "target-thread" {
+		t.Fatalf("activeThreadID = %q, want immutable metadata origin", meta.ActiveThreadID)
 	}
 
-	if !repo.upsertCalled || repo.upsertMeta == nil || repo.upsertMeta.ThreadID != testWebhookThread {
-		t.Fatalf("upsertMeta = %#v, want thread rebind to webhook-thread", repo.upsertMeta)
+	wantBinding := (session.ThreadBinding{RoomID: testRoomID, UserID: testUserID, ThreadID: testWebhookThread, SessionID: testTargetSessionID})
+	if repo.bound != wantBinding || repo.upsertCalled {
+		t.Fatalf("binding = %#v, upsertCalled=%v, want durable alias without metadata mutation", repo.bound, repo.upsertCalled)
 	}
 
 	if len(replier.messages) != 1 || replier.messages[0] != "loaded 3" {
@@ -84,12 +85,13 @@ func TestHandleSessionLoadCommand_AlreadyCurrent(t *testing.T) {
 		t.Fatalf("SetActiveSession state = called:%v id:%q", catalog.setActiveCalled, catalog.setActiveID)
 	}
 
-	if meta.ActiveThreadID != testNewThread {
-		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, testNewThread)
+	if meta.ActiveThreadID != "old-thread" {
+		t.Fatalf("activeThreadID = %q, want immutable metadata origin", meta.ActiveThreadID)
 	}
 
-	if !repo.upsertCalled || repo.upsertMeta == nil || repo.upsertMeta.ThreadID != testNewThread {
-		t.Fatalf("upsertMeta = %#v, want thread rebind to new-thread", repo.upsertMeta)
+	wantBinding := (session.ThreadBinding{RoomID: testRoomID, UserID: testUserID, ThreadID: testNewThread, SessionID: "SAME-SID"})
+	if repo.bound != wantBinding || repo.upsertCalled {
+		t.Fatalf("binding = %#v, upsertCalled=%v, want durable alias without metadata mutation", repo.bound, repo.upsertCalled)
 	}
 
 	if len(replier.messages) != 1 || replier.messages[0] != "loaded 1" {

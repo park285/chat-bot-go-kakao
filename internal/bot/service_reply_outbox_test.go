@@ -4,6 +4,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 type confirmedFileReplyStub struct {
@@ -221,6 +223,27 @@ func TestSessionDeletionGuardTerminatesQuestionBeforeGeneration(t *testing.T) {
 			assertSingleReply(t, replier.messages, test.wantReply)
 		})
 	}
+}
+
+func TestThreadBindingFailureIsPermanentAfterGeneration(t *testing.T) {
+	retryReports, permanentReports := 0, 0
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
+	svc.questionStatus = questionStatusDeps{
+		reportFailure:   func(context.Context) { retryReports++ },
+		reportPermanent: func(context.Context) { permanentReports++ },
+	}
+
+	(serviceAnswerRuntime{Service: svc}).HandleQuestionReplyError(
+		t.Context(),
+		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		fmt.Errorf("stage exact question reply: %w", session.ErrThreadBindingConflict),
+	)
+
+	if retryReports != 0 || permanentReports != 1 {
+		t.Fatalf("processing reports retry=%d permanent=%d, want 0/1", retryReports, permanentReports)
+	}
+	assertSingleReply(t, replier.messages, testGenerationFailedMessage)
 }
 
 func TestDeliveryConflictRetriesWhenBlockedStateCannotPersist(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
 )
 
@@ -15,6 +16,21 @@ func (r serviceAnswerRuntime) ReportQuestionUsageFailure(ctx context.Context) {
 }
 
 func (r serviceAnswerRuntime) HandleQuestionReplyError(ctx context.Context, meta *messageContext, err error) {
+	if session.IsThreadBindingPermanentError(err) {
+		_ = r.sendReplyWithPolicy(ctx, meta, r.messages.Get("bot.errors.generation_failed"), replyPolicy{
+			failureLog: "send_thread_binding_failure_message_failed",
+		})
+		if r.questionStatus.reportPermanent != nil {
+			r.questionStatus.reportPermanent(ctx)
+
+			return
+		}
+
+		webhookinbox.ReportProcessingPermanentFailure(ctx)
+
+		return
+	}
+
 	var messageKey, failureLog string
 
 	switch {
