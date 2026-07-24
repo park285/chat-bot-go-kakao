@@ -46,6 +46,7 @@ func TestManifestOrder(t *testing.T) {
 		"0028_question_reply_artifacts.sql",
 		"0029_drop_long_term_memory.sql",
 		"0030_session_thread_bindings.sql",
+		"0031_session_metadata_thread_index.sql",
 	}
 
 	if len(got) != len(want) {
