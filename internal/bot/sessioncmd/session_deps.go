@@ -15,19 +15,17 @@ type Controller struct {
 }
 
 type Deps struct {
-	Catalog               Catalog
-	MetadataRepo          MetadataRepo
-	ReplyOutbox           SessionReplyDeletionCoordinator
-	Sessions              SessionStore
-	Logger                *slog.Logger
-	Messages              *messageprovider.Provider
-	SessionMaxCount       int
-	SessionMaxListSize    int
-	SessionMaxPinned      int
-	DefaultChatModel      string
-	SessionTemperatureMin float64
-	SessionTemperatureMax float64
-	Runtime               Runtime
+	Catalog            Catalog
+	MetadataRepo       MetadataRepo
+	ReplyOutbox        SessionReplyDeletionCoordinator
+	Sessions           SessionStore
+	Logger             *slog.Logger
+	Messages           *messageprovider.Provider
+	SessionMaxCount    int
+	SessionMaxListSize int
+	SessionMaxPinned   int
+	DefaultChatModel   string
+	Runtime            Runtime
 }
 
 type Runtime interface {

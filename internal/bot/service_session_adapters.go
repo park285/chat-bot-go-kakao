@@ -83,18 +83,16 @@ func (r serviceSessionRuntime) AcquireAskLockForMutation(ctx context.Context, me
 
 func sessionCmdDeps(s *Service) sessioncmd.Deps {
 	deps := sessioncmd.Deps{
-		Catalog:               s.catalog,
-		MetadataRepo:          s.metadataRepo,
-		Sessions:              s.sessions,
-		Logger:                s.logger,
-		Messages:              s.messages,
-		SessionMaxCount:       s.sessionMaxCount,
-		SessionMaxListSize:    s.sessionMaxListSize,
-		SessionMaxPinned:      s.sessionMaxPinned,
-		DefaultChatModel:      s.defaultChatModel,
-		SessionTemperatureMin: s.sessionTemperatureMin,
-		SessionTemperatureMax: s.sessionTemperatureMax,
-		Runtime:               serviceSessionRuntime{s},
+		Catalog:            s.catalog,
+		MetadataRepo:       s.metadataRepo,
+		Sessions:           s.sessions,
+		Logger:             s.logger,
+		Messages:           s.messages,
+		SessionMaxCount:    s.sessionMaxCount,
+		SessionMaxListSize: s.sessionMaxListSize,
+		SessionMaxPinned:   s.sessionMaxPinned,
+		DefaultChatModel:   s.defaultChatModel,
+		Runtime:            serviceSessionRuntime{s},
 	}
 
 	if coordinator, ok := s.questionStatus.usage.(sessioncmd.SessionReplyDeletionCoordinator); ok {

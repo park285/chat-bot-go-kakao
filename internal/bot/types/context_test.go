@@ -217,27 +217,3 @@ func TestResolveStoredModelTrimsResult(t *testing.T) {
 		t.Fatalf("ResolveStoredModel all-blank = %q, want empty", got)
 	}
 }
-
-func TestUserChatSettingsPatchFieldsUsable(t *testing.T) {
-	model := "gpt"
-	temp := 0.3
-	patch := UserChatSettingsPatch{
-		Model:            &model,
-		Temperature:      &temp,
-		ClearModel:       true,
-		ClearTemperature: false,
-	}
-
-	if patch.Model == nil || *patch.Model != "gpt" || patch.Temperature == nil || *patch.Temperature != 0.3 {
-		t.Fatalf("patch pointer fields mismatch: %+v", patch)
-	}
-
-	if !patch.ClearModel || patch.ClearTemperature {
-		t.Fatalf("patch clear flags mismatch: %+v", patch)
-	}
-
-	settings := UserChatSettings{Model: "gpt", Temperature: &temp}
-	if settings.Model != "gpt" || settings.Temperature == nil {
-		t.Fatalf("settings fields mismatch: %+v", settings)
-	}
-}

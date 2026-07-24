@@ -198,8 +198,6 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.Session.MaxListSize = envutil.Int("SESSION_MAX_LIST_SIZE", 20)
 	cfg.Session.IndexPruneInterval = envutil.Duration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
 	cfg.Session.RetiredAllowedModelsConfigured = strings.TrimSpace(os.Getenv("SESSION_ALLOWED_MODELS")) != "" || strings.TrimSpace(os.Getenv("SESSION_ALLOWED_MODELS_FILE")) != ""
-	cfg.Session.TemperatureMin = 1.0
-	cfg.Session.TemperatureMax = 1.0
 
 	cfg.MessagesPath = envutil.String("MESSAGES_PATH", "configs/messages.ko.yml")
 	cfg.HangangCommentsPath = envutil.String("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")

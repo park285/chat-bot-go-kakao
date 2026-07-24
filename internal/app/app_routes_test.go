@@ -343,7 +343,6 @@ func adminRoutesTestConfig() *config.Config {
 			MaxPinned:          10,
 			MaxListSize:        20,
 			IndexPruneInterval: time.Hour,
-			TemperatureMax:     1.5,
 		}, ObservabilityConfig: config.ObservabilityConfig{
 			OTelExporterEndpoint: "otel-collector:4317",
 
