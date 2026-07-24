@@ -38,9 +38,7 @@ var casualChromeLines = map[string]struct{}{
 }
 
 var casualSectionTitles = map[string]struct{}{
-	"알아두면 좋은 연관 개념":    {},
 	"검증된 출처":           {},
-	"related concepts": {},
 	"verified sources": {},
 }
 

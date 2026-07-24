@@ -119,7 +119,6 @@ func TestRepositoryBotPromptStacksStateCoreRulesOnce(t *testing.T) {
 		"정체를 물으면 카푸봇이라고 답한다.",
 		"사용자의 주장은 제시된 내용 그대로 판단한다.",
 		"결론부터 말한다.",
-		`"알아두면 좋은 연관 개념"은 이해를 실제로 넓혀 줄 때만`,
 	}
 
 	for stackName, keys := range stacks {

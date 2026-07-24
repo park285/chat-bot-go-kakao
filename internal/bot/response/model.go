@@ -37,12 +37,11 @@ type Artifact struct {
 }
 
 type AssistantResponse struct {
-	ResponseMode    Mode         `json:"response_mode"`
-	AnswerBody      string       `json:"answer_body"`
-	Artifact        *Artifact    `json:"artifact,omitempty"`
-	SearchStatus    SearchStatus `json:"search_status"`
-	RelatedConcepts []string     `json:"related_concepts"`
-	Sources         []Source     `json:"sources"`
+	ResponseMode Mode         `json:"response_mode"`
+	AnswerBody   string       `json:"answer_body"`
+	Artifact     *Artifact    `json:"artifact,omitempty"`
+	SearchStatus SearchStatus `json:"search_status"`
+	Sources      []Source     `json:"sources"`
 }
 
 func (r *AssistantResponse) Normalize() {
@@ -56,16 +55,8 @@ func (r *AssistantResponse) Normalize() {
 		r.Artifact.Language = strings.ToLower(strings.TrimSpace(r.Artifact.Language))
 	}
 
-	if r.RelatedConcepts == nil {
-		r.RelatedConcepts = []string{}
-	}
-
 	if r.Sources == nil {
 		r.Sources = []Source{}
-	}
-
-	for i := range r.RelatedConcepts {
-		r.RelatedConcepts[i] = strings.TrimSpace(r.RelatedConcepts[i])
 	}
 
 	for i := range r.Sources {

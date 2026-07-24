@@ -74,5 +74,5 @@ func nestedEncodedSafeText() string {
 
 func strictAnswerEnvelope(answerBody string) string {
 	return `{"response_mode":"answer","answer_body":"` + answerBody +
-		`","artifact":null,"search_status":"not_applicable","related_concepts":[],"sources":[]}`
+		`","artifact":null,"search_status":"not_applicable","sources":[]}`
 }

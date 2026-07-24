@@ -31,7 +31,6 @@ func TestRepositoryBotFinalOutputRulesDropPlainTextAndMarkdownBan(t *testing.T) 
 		"곧바로 수행하고 실제 거절이나 지연처럼 보이지 않게 한다.",
 		"사용자가 요청한 결과를 지금 완성한다.",
 		"- 짧은 문단을 우선하고 목록은 내용이 더 분명해질 때만 쓴다.",
-		`- "알아두면 좋은 연관 개념"은 이해를 실제로 넓혀 줄 때만`,
 		"- code, command, identifier, file path, API 이름과 field, 인용한 원문은 원래 형태를 유지한다.",
 	}, []string{
 		"plain text only",

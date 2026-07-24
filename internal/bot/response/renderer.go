@@ -71,7 +71,7 @@ func loadRendererConfig(path string) (RendererConfig, error) {
 	}
 
 	if len(config.SectionOrder) == 0 {
-		config.SectionOrder = []string{"answer_body", "related_concepts", "sources", "search_status"}
+		config.SectionOrder = []string{"answer_body", "sources", "search_status"}
 	}
 
 	return config, nil
@@ -139,10 +139,6 @@ func (r *Renderer) bodySections(resp *AssistantResponse, labels Labels) []string
 			if body := strings.TrimSpace(compactCitationLinks(resp.AnswerBody, resp.Sources)); body != "" {
 				sections = append(sections, body)
 			}
-		case "related_concepts":
-			if sectionText := renderBulletedSection(labels.RelatedConceptsTitle, resp.RelatedConcepts); sectionText != "" {
-				sections = append(sections, sectionText)
-			}
 		case "sources":
 			if sectionText := renderSourcesSection(labels.SourcesTitle, resp.Sources); sectionText != "" {
 				sections = append(sections, sectionText)
@@ -187,29 +183,6 @@ func (r *Renderer) omitSearchStatus(status SearchStatus) bool {
 	}
 
 	return false
-}
-
-func renderBulletedSection(title string, items []string) string {
-	filtered := make([]string, 0, len(items))
-	for _, item := range items {
-		if trimmed := strings.TrimSpace(item); trimmed != "" {
-			filtered = append(filtered, trimmed)
-		}
-	}
-
-	if len(filtered) == 0 {
-		return ""
-	}
-
-	lines := make([]string, 0, len(filtered)+1)
-
-	lines = append(lines, strings.TrimSpace(title))
-
-	for _, item := range filtered {
-		lines = append(lines, "- "+item)
-	}
-
-	return strings.Join(lines, "\n")
 }
 
 func renderSourcesSection(title string, sources []Source) string {

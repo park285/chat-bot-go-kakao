@@ -47,7 +47,6 @@ law:
     Answer exclusively from the provided legal materials.
     Keep all grounded legal analysis inside `answer_body`.
     Set `search_status` to `not_applicable`.
-    Use `related_concepts` only when they are directly grounded and genuinely useful; otherwise return an empty array.
     Use `sources` only when provided-material citations fit the required two-field shape with real URLs; otherwise return an empty array.
 
   keyword_system: |

@@ -68,7 +68,7 @@ func structuredAnswerPayload(t *testing.T, answerBody string) string {
 
 	payload, err := json.Marshal(map[string]any{
 		"response_mode": "answer", "answer_body": answerBody, "artifact": nil,
-		"search_status": "not_applicable", "related_concepts": []string{}, "sources": []any{},
+		"search_status": "not_applicable", "sources": []any{},
 	})
 	if err != nil {
 		t.Fatalf("marshal structured answer: %v", err)

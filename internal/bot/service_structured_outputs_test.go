@@ -102,7 +102,7 @@ func TestPrepareQuestionAnswerOutputBuildsSanitizedArtifact(t *testing.T) {
 		"HTML 파일로 만들어줘",
 		parse.CommandAsk,
 		"gpt-test",
-		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"요청하신 HTML 파일입니다.","artifact":{"format":"html","file_name":"report.html","language":"","content":"<h1>보고서</h1><script>alert(1)</script>"},"search_status":"not_applicable","related_concepts":[],"sources":[]}`},
+		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"요청하신 HTML 파일입니다.","artifact":{"format":"html","file_name":"report.html","language":"","content":"<h1>보고서</h1><script>alert(1)</script>"},"search_status":"not_applicable","sources":[]}`},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, output.Artifact)
@@ -125,7 +125,7 @@ func TestPrepareQuestionAnswerOutputCanonicalizesMarkdownFileName(t *testing.T) 
 		"Markdown 파일로 만들어줘",
 		parse.CommandAsk,
 		"gpt-test",
-		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"요청하신 Markdown 파일입니다.","artifact":{"format":"code","file_name":"guide.markdown","language":"markdown","content":"# Guide"},"search_status":"not_applicable","related_concepts":[],"sources":[]}`},
+		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"요청하신 Markdown 파일입니다.","artifact":{"format":"code","file_name":"guide.markdown","language":"markdown","content":"# Guide"},"search_status":"not_applicable","sources":[]}`},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, output.Artifact)
@@ -146,7 +146,7 @@ func TestPrepareQuestionAnswerOutputCanonicalizesMismatchedCodeExtension(t *test
 		"파일로 만들어줘",
 		parse.CommandAsk,
 		"gpt-test",
-		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"파일입니다.","artifact":{"format":"code","file_name":"malware.exe","language":"go","content":"package main"},"search_status":"not_applicable","related_concepts":[],"sources":[]}`},
+		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"파일입니다.","artifact":{"format":"code","file_name":"malware.exe","language":"go","content":"package main"},"search_status":"not_applicable","sources":[]}`},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, output.Artifact)
@@ -163,7 +163,7 @@ func TestPrepareQuestionAnswerOutputUsesObservedSearchMetadata(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
 	completion := cliproxy.CompletionResult{
-		Text:           `{"response_mode":"answer","answer_body":"보호대가 도움이 될 수 있습니다. ([MedlinePlus](https://example.com/wrist))","artifact":null,"search_status":"not_applicable","related_concepts":[],"sources":[{"title":"모델 출처","url":"https://unverified.example/source"}]}`,
+		Text:           `{"response_mode":"answer","answer_body":"보호대가 도움이 될 수 있습니다. ([MedlinePlus](https://example.com/wrist))","artifact":null,"search_status":"not_applicable","sources":[{"title":"모델 출처","url":"https://unverified.example/source"}]}`,
 		WebSearchCalls: 1,
 		Citations: cliproxy.CitationMetadata{{
 			Title: "MedlinePlus Wrist guidance",
@@ -191,7 +191,7 @@ func TestPrepareQuestionAnswerOutputReportsMissingObservedCitations(t *testing.T
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 	completion := cliproxy.CompletionResult{
-		Text:           `{"response_mode":"answer","answer_body":"검색했지만 확인 가능한 출처가 없습니다.","artifact":null,"search_status":"not_applicable","related_concepts":[],"sources":[]}`,
+		Text:           `{"response_mode":"answer","answer_body":"검색했지만 확인 가능한 출처가 없습니다.","artifact":null,"search_status":"not_applicable","sources":[]}`,
 		WebSearchCalls: 1,
 	}
 
@@ -214,7 +214,7 @@ func TestPrepareQuestionAnswerOutputUsesBoundedSourceFallback(t *testing.T) {
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 	completion := cliproxy.CompletionResult{
-		Text:           `{"response_mode":"answer","answer_body":"RFC 원문을 확인했습니다. (rfc-editor.org( https://www.rfc-editor.org/rfc/rfc9114 ))","artifact":null,"search_status":"not_applicable","related_concepts":[],"sources":[{"title":"RFC 9114","url":"https://www.rfc-editor.org/rfc/rfc9114"},{"title":"안전하지 않은 후보","url":"http://example.com/source"}]}`,
+		Text:           `{"response_mode":"answer","answer_body":"RFC 원문을 확인했습니다. (rfc-editor.org( https://www.rfc-editor.org/rfc/rfc9114 ))","artifact":null,"search_status":"not_applicable","sources":[{"title":"RFC 9114","url":"https://www.rfc-editor.org/rfc/rfc9114"},{"title":"안전하지 않은 후보","url":"http://example.com/source"}]}`,
 		WebSearchCalls: 1,
 	}
 
@@ -238,7 +238,7 @@ func TestPrepareQuestionAnswerOutputRemovesUnobservedSourceCandidates(t *testing
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
-	completion := cliproxy.CompletionResult{Text: `{"response_mode":"answer","answer_body":"검색 없는 답변입니다.","artifact":null,"search_status":"not_applicable","related_concepts":[],"sources":[{"title":"임의 출처","url":"https://unverified.example/source"}]}`}
+	completion := cliproxy.CompletionResult{Text: `{"response_mode":"answer","answer_body":"검색 없는 답변입니다.","artifact":null,"search_status":"not_applicable","sources":[{"title":"임의 출처","url":"https://unverified.example/source"}]}`}
 	output, err := prepareQuestionAnswerOutput(svc,
 		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"안정된 사실 질문",
