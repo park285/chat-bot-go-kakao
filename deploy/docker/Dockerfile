@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # 이미지는 host bin/*가 아니라 Docker build context의 Go source에서 직접 바이너리를 만든다.
 # timetzdata가 임베드돼 있어 distroless(zoneinfo 없음)에서도 time.LoadLocation("Asia/Seoul")가 동작한다.
-FROM --platform=$BUILDPLATFORM golang:1.26.5-bookworm@sha256:18aedc16aa19b3fd7ded7245fc14b109e054d65d22ed53c355c899582bbb2113 AS build-base
+FROM --platform=$BUILDPLATFORM golang:1.26.5-bookworm@sha256:1ecb7edf62a0408027bd5729dfd6b1b8766e578e8df93995b225dfd0944eb651 AS build-base
 
 WORKDIR /src
 ENV CGO_ENABLED=0 \
@@ -56,7 +56,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/db-migrate ./cmd/db-migrate && \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/healthcheck ./cmd/healthcheck
 
-FROM gcr.io/distroless/static-debian12@sha256:20bc6c0bc4d625a22a8fde3e55f6515709b32055ef8fb9cfbddaa06d1760f838 AS runtime-base
+FROM gcr.io/distroless/static-debian12@sha256:a9fcaedd4c9b59e12dd65d954f0b5044f19b0647a8a3712e77205df9e7b102cd AS runtime-base
 
 ARG VERSION=dev
 ARG REVISION=unknown
