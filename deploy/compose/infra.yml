@@ -86,7 +86,7 @@ x-deploy-valkey: &deploy-valkey
 x-deploy-postgres: &deploy-postgres
   resources:
     limits:
-      memory: 2g
+      memory: 4g
       pids: 256
 
 services:
@@ -142,7 +142,7 @@ services:
     <<: [*restart-logging, *db-security]
     # PG17 구 볼륨(pgdata)은 분리 보존 — 라이브 데이터는 pgdata18로 이전 완료(2026-06 PG18 전환).
     image: ${POSTGRES_IMAGE:-postgres:18@sha256:4aabea78cf39b90e834caf3af7d602a18565f6fe2508705c8d01aa63245c2e20}
-    shm_size: 512mb
+    shm_size: 1gb
     command:
       - postgres
       - "-c"
@@ -160,11 +160,11 @@ services:
       - "-c"
       - "track_wal_io_timing=on"
       - "-c"
-      - "shared_buffers=512MB"
+      - "shared_buffers=1GB"
       - "-c"
-      - "effective_cache_size=1536MB"
+      - "effective_cache_size=3GB"
       - "-c"
-      - "maintenance_work_mem=256MB"
+      - "maintenance_work_mem=512MB"
       - "-c"
       - "work_mem=16MB"
       - "-c"
