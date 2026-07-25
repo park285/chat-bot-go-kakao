@@ -6,8 +6,8 @@ import (
 )
 
 const (
-	FixedChatModel                     = "gpt-5.6-terra"
-	DefaultImageGenerationModel        = FixedChatModel
+	DefaultChatModel                   = "gpt-5.6-terra"
+	DefaultImageGenerationModel        = DefaultChatModel
 	DefaultImageEditModel              = "gpt-image-2"
 	DefaultImageGenerationSize         = "1024x1536"
 	DefaultImageGenerationQuality      = "high"

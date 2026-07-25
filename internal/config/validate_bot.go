@@ -285,10 +285,6 @@ func (c *Config) validateBotCLIProxy() []string {
 	problems = appendRequiredString(problems, c.CLIProxyBaseURL, "CLIPROXY_BASE_URL is required")
 	problems = appendRequiredString(problems, c.CLIProxyModel, "CHAT_MODEL is required")
 
-	if model := strings.TrimSpace(c.CLIProxyModel); model != "" && model != FixedChatModel {
-		problems = append(problems, fmt.Sprintf("CHAT_MODEL must be %s", FixedChatModel))
-	}
-
 	if strings.Contains(strings.ToLower(strings.TrimSpace(c.FallbackChatModel)), "grok") {
 		problems = append(problems, "FALLBACK_CHAT_MODEL must not use Grok")
 	}

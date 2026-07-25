@@ -2,7 +2,7 @@
 
 ## Runtime contract
 
-일반 답변 모델은 `CHAT_MODEL=gpt-5.6-terra`로 고정됩니다. 이미지 생성 모델의 기본값은 `IMAGE_GENERATION_MODEL=gpt-5.6-terra`이며 기존 설정으로 override할 수 있습니다. `WEB_SEARCH_MODE`는 다음 두 값만 지원합니다.
+일반 답변 모델의 기본값은 `CHAT_MODEL=gpt-5.6-terra`이며 운영 설정으로 변경할 수 있습니다. 이미지 생성 모델의 기본값은 `IMAGE_GENERATION_MODEL=gpt-5.6-terra`이며 별도로 override할 수 있습니다. `WEB_SEARCH_MODE`는 다음 두 값만 지원합니다.
 
 - `native`(기본값): 일반 답변의 단일 OpenAI Responses completion에 `web_search`를 `auto`로 허용합니다.
 - `disabled`: 일반 답변에서 provider web search tool을 허용하지 않습니다.

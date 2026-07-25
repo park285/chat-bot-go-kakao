@@ -260,6 +260,20 @@ func TestApplyBotCLIProxyEnvConfig_DefaultModel(t *testing.T) {
 	}
 }
 
+func TestApplyBotCLIProxyEnvConfig_ConfiguredModel(t *testing.T) {
+	t.Setenv("CHAT_MODEL", "gpt-5.6-sol")
+
+	cfg := &Config{}
+
+	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	}
+
+	if cfg.CLIProxyModel != "gpt-5.6-sol" {
+		t.Fatalf("CLIProxyModel = %q, want gpt-5.6-sol", cfg.CLIProxyModel)
+	}
+}
+
 func TestApplyBotCLIProxyEnvConfig_LoadsProvider(t *testing.T) {
 	cfg := &Config{}
 

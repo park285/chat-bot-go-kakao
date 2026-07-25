@@ -95,7 +95,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"DRAW_QUEUE_SIZE":                         "24",
 		"CLIPROXY_BASE_URL":                       "http://proxy.example/v1",
 		"CLIPROXY_API_KEY":                        testCLIProxyAPIKey,
-		"CHAT_MODEL":                              FixedChatModel,
+		"CHAT_MODEL":                              DefaultChatModel,
 		"CLIPROXY_TEMPERATURE":                    "0.75",
 		"CLIPROXY_MAX_IDLE_CONNS":                 "40",
 		"CLIPROXY_MAX_IDLE_CONNS_PER_HOST":        "18",

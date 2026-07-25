@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	defaultChatModel            = FixedChatModel
+	defaultChatModel            = DefaultChatModel
 	irisWorkerProfileModeEnv    = "IRIS_WORKER_PROFILE_MODE"
 	irisWorkerProfileModeAuto   = "auto"
 	irisWorkerProfileModeStrict = "strict"

@@ -23,7 +23,7 @@ type IncomingMessage = bottypes.IncomingMessage
 
 const userLockScopeImage = UserLockScopeImage
 
-const fixedChatModel = config.FixedChatModel
+const configuredChatModel = config.DefaultChatModel
 
 func assertSingleReply(t *testing.T, messages []string, want string) {
 	t.Helper()

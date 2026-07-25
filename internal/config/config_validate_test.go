@@ -2,7 +2,6 @@ package config
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,20 +19,16 @@ func TestValidateRejectsRetiredSessionAllowedModels(t *testing.T) {
 	)
 }
 
-func TestValidateBotRejectsNonTerraChatModel(t *testing.T) {
-	cfg := &Config{}
+func TestValidateBotAcceptsConfiguredChatModel(t *testing.T) {
+	t.Parallel()
 
-	cfg.CLIProxyAPIKey = testCLIProxyAPIKey
-	cfg.CLIProxyBaseURL = "http://proxy.example/v1"
-	cfg.CLIProxyModel = "gpt-5.6-luna"
-	cfg.CLIProxyProvider = "openai_responses"
+	cfg := newValidConfig()
 
-	problems := cfg.validateBotCLIProxy()
-	if slices.Contains(problems, "CHAT_MODEL must be gpt-5.6-terra") {
-		return
+	cfg.CLIProxyModel = "gpt-5.6-sol"
+
+	if err := cfg.ValidateBot(); err != nil {
+		t.Fatalf("ValidateBot() error = %v", err)
 	}
-
-	t.Fatalf("validateBotCLIProxy() problems = %q, want Terra-only rejection", problems)
 }
 
 func TestValidateBotRejectsAskJobTimeoutWithoutStreamCleanupHeadroom(t *testing.T) {

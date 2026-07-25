@@ -63,7 +63,7 @@ func loadTargetBotConfig(environment targetEnvironment) (*botconfig.Config, erro
 		"READY_RUNTIME_PUBLIC":                  disabledEnvironmentValue,
 		"CLIPROXY_PROVIDER":                     "openai_responses",
 		"CLIPROXY_BREAKER_ENABLED":              disabledEnvironmentValue,
-		"CHAT_MODEL":                            botconfig.FixedChatModel,
+		"CHAT_MODEL":                            botconfig.DefaultChatModel,
 		"FALLBACK_CHAT_MODEL":                   "",
 		"SESSION_ALLOWED_MODELS":                "",
 		"SESSION_ALLOWED_MODELS_FILE":           "",

@@ -41,7 +41,7 @@ func TestHandleIncomingModelFormsAreReadOnly(t *testing.T) {
 			replier := &collectingReplier{}
 			svc := newPartialServiceForTest(partialServiceForTest{
 				irisClient: replier, messages: fixedModelTestMessages(t),
-				defaultChatModel: fixedChatModel,
+				defaultChatModel: configuredChatModel,
 			})
 
 			svc.HandleIncoming(t.Context(), &IncomingMessage{Text: input, RoomID: testRoomID, UserID: testUserID})
@@ -55,7 +55,7 @@ func TestModelHandlerReportsFixedStatusWithoutWrites(t *testing.T) {
 
 	replier := &collectingReplier{}
 	svc := newPartialServiceForTest(partialServiceForTest{
-		irisClient: replier, messages: fixedModelTestMessages(t), defaultChatModel: fixedChatModel,
+		irisClient: replier, messages: fixedModelTestMessages(t), defaultChatModel: configuredChatModel,
 	})
 	controller := Controller{Deps: svc.Deps()}
 	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
@@ -69,12 +69,12 @@ func TestLoadUserChatSettingsUsesFixedModelAndClearsTemperature(t *testing.T) {
 	t.Parallel()
 
 	temperature := 0.3
-	svc := newPartialServiceForTest(partialServiceForTest{defaultChatModel: fixedChatModel})
+	svc := newPartialServiceForTest(partialServiceForTest{defaultChatModel: configuredChatModel})
 	meta := &messageContext{SessionModel: persistedLegacyModel, SessionTemperature: &temperature}
 
 	(Controller{Deps: svc.Deps()}).loadUserChatSettings(t.Context(), meta)
 
-	if meta.SessionModel != fixedChatModel || meta.SessionTemperature != nil {
+	if meta.SessionModel != configuredChatModel || meta.SessionTemperature != nil {
 		t.Fatalf("session overrides = model %q temperature %v", meta.SessionModel, meta.SessionTemperature)
 	}
 }
@@ -99,9 +99,9 @@ func TestPromptCacheKeyUsesFixedRuntimeModelAndIgnoresTemperature(t *testing.T) 
 	t.Parallel()
 
 	temperature := 0.7
-	meta := &messageContext{ActiveSessionID: "SID-CK", SessionModel: fixedChatModel, SessionTemperature: &temperature}
+	meta := &messageContext{ActiveSessionID: "SID-CK", SessionModel: configuredChatModel, SessionTemperature: &temperature}
 	got := promptCacheKey(meta)
-	want := "kakao:" + stringutil.TruncatedLogHash("SID-CK:"+fixedChatModel)
+	want := "kakao:" + stringutil.TruncatedLogHash("SID-CK:"+configuredChatModel)
 
 	if got != want {
 		t.Fatalf("promptCacheKey() = %q, want %q", got, want)

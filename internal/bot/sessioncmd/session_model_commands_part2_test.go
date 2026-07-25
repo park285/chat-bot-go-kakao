@@ -13,8 +13,8 @@ func TestPromptCacheKeyTemperaturesShareSameKey(t *testing.T) {
 
 	t1 := 0.701
 	t2 := 0.704
-	meta1 := &messageContext{ActiveSessionID: "SID-CK", SessionModel: fixedChatModel, SessionTemperature: &t1}
-	meta2 := &messageContext{ActiveSessionID: "SID-CK", SessionModel: fixedChatModel, SessionTemperature: &t2}
+	meta1 := &messageContext{ActiveSessionID: "SID-CK", SessionModel: configuredChatModel, SessionTemperature: &t1}
+	meta2 := &messageContext{ActiveSessionID: "SID-CK", SessionModel: configuredChatModel, SessionTemperature: &t2}
 
 	if key1, key2 := promptCacheKey(meta1), promptCacheKey(meta2); key1 != key2 {
 		t.Fatalf("temperature should not affect cache keys: %q vs %q", key1, key2)

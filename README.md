@@ -94,7 +94,7 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compo
 모든 동작 설정은 환경 변수로 통제됩니다. 세부 스펙은 `.env.example` 파일을 참조하시기 바랍니다.
 
 * **민감 키 관리:** `*_FILE` 접미사를 지원하여 파일 경로에서 직접 키를 주입할 수 있습니다 (예: `CLIPROXY_API_KEY_FILE`).
-* **모델 기본값:** 일반 답변과 새 이미지 생성의 기본값은 `gpt-5.6-terra`입니다. 이미지 생성은 ChatBotGo 프로세스 안의 Responses `image_generation` 경로를 사용하며, 모델·편집 모델·크기·품질·moderation은 각각 `IMAGE_GENERATION_MODEL`, `IMAGE_EDIT_MODEL`, `IMAGE_GENERATION_SIZE`, `IMAGE_GENERATION_QUALITY`, `IMAGE_GENERATION_MODERATION`으로 배포 시 변경할 수 있습니다. `IMAGE_GENERATION_GROUNDING=force`는 필수이며 한 Responses 실행 안에서 모델이 필요한 만큼 `web_search`를 수행할 수 있습니다. 검색이 실제로 실행되지 않으면 이미지 생성 전에 실패합니다. grounding의 non-streaming 예산은 `IMAGE_GENERATION_GROUNDING_TIMEOUT`과 `IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT`이 소유하므로 일반 채팅의 `CLIPROXY_TIMEOUT`과 독립적으로 조정할 수 있습니다. 별도 IMA2 HTTP/CLI runtime은 사용하지 않으며 `IMAGE_GENERATION_BACKEND`와 `IMA2_*`는 기동 시 거부되는 은퇴 변수입니다. `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`를 포함한 `gpt-5.6*` session context window는 257,000 tokens이며 `CLIPROXY_MODEL_CONTEXT_WINDOWS` override보다 이 known-model 계약이 우선합니다. 사용자 chat 모델 전환은 제거되었으며, `!모델` 명령은 현재 고정 chat 모델을 조회만 합니다. 은퇴 변수 `SESSION_ALLOWED_MODELS`(_FILE)를 설정하면 기동 시 검증에서 거부됩니다.
+* **모델 기본값:** 일반 답변과 새 이미지 생성의 기본값은 `gpt-5.6-terra`입니다. 운영자는 `CHAT_MODEL`로 일반 답변 모델을 변경할 수 있으며, 사용자별 모델 전환은 지원하지 않습니다. 이미지 생성은 ChatBotGo 프로세스 안의 Responses `image_generation` 경로를 사용하며, 모델·편집 모델·크기·품질·moderation은 각각 `IMAGE_GENERATION_MODEL`, `IMAGE_EDIT_MODEL`, `IMAGE_GENERATION_SIZE`, `IMAGE_GENERATION_QUALITY`, `IMAGE_GENERATION_MODERATION`으로 배포 시 변경할 수 있습니다. `IMAGE_GENERATION_GROUNDING=force`는 필수이며 한 Responses 실행 안에서 모델이 필요한 만큼 `web_search`를 수행할 수 있습니다. 검색이 실제로 실행되지 않으면 이미지 생성 전에 실패합니다. grounding의 non-streaming 예산은 `IMAGE_GENERATION_GROUNDING_TIMEOUT`과 `IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT`이 소유하므로 일반 채팅의 `CLIPROXY_TIMEOUT`과 독립적으로 조정할 수 있습니다. 별도 IMA2 HTTP/CLI runtime은 사용하지 않으며 `IMAGE_GENERATION_BACKEND`와 `IMA2_*`는 기동 시 거부되는 은퇴 변수입니다. `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`를 포함한 `gpt-5.6*` session context window는 257,000 tokens이며 `CLIPROXY_MODEL_CONTEXT_WINDOWS` override보다 이 known-model 계약이 우선합니다. `!모델` 명령은 현재 운영 모델을 조회만 합니다. 은퇴 변수 `SESSION_ALLOWED_MODELS`(_FILE)를 설정하면 기동 시 검증에서 거부됩니다.
 * **환경 변수 파일 수동 로드:** 로컬 개발 환경에서 `.env` 파일을 읽으려면 `CHATBOTGO_LOAD_DOTENV=true`를 반드시 명시적으로 전달해야 합니다.
 * **운영 환경 설정:** 운영 서버에서는 OpenBao Agent가 실시간으로 렌더링하는 `/run/chatbotgo/common.env` 및 `/run/chatbotgo/bot.env` 파일을 프로덕션 설정의 진실원(SSOT)으로 삼습니다. `.runlogs/*` 경로는 진단 편의를 위해 기록되는 보조 출력 파일이므로 이를 임의로 수정하여 설정을 시도하지 마십시오.
 * **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다.
@@ -135,7 +135,7 @@ cd /path/to/cliproxyapi
 | `!질문 <질문 내용>` | LLM 기반 질의응답 및 답변 생성 |
 | `!세션` / `!세션 <번호>` / `!세션 새로` | 활성 대화 세션 목록 조회, 세션 변경 및 신규 세션 개설 |
 | `!세션 삭제 <번호>` | 지정된 대화 세션 내역 영구 삭제 |
-| `!모델` | 현재 고정 모델(gpt-5.6-terra) 조회 (읽기 전용, 변경 불가) |
+| `!모델` | 현재 운영 모델 조회 (읽기 전용, 변경 불가) |
 | `!리셋` | 현재 활성화된 세션의 대화 컨텍스트 초기화 |
 | `!관리자 상태` | 챗봇 런타임 진단 상태 조회 (관리자 전용 대화방에서만 작동) |
 
