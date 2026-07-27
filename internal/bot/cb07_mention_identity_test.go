@@ -5,7 +5,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type canonicalLookupStub struct {
@@ -25,7 +27,7 @@ func (c canonicalLookupStub) ListMembersByUserID(context.Context, string, []stri
 	return c.members, c.err
 }
 
-func (c canonicalLookupStub) ListNicknameHistory(context.Context, string, string, int) ([]profile.NicknameHistoryEntry, error) {
+func (c canonicalLookupStub) ListNicknameHistory(context.Context, string, string, int) ([]chatstats.NicknameHistoryEntry, error) {
 	return nil, nil
 }
 
@@ -45,7 +47,7 @@ func TestCB07MentionNicknameDerivedFromCanonicalIdentity_2694e952(t *testing.T) 
 func TestCB07SpoofedSenderNameNotRenderedInReply_2694e952(t *testing.T) {
 	t.Parallel()
 
-	meta := &messageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "spoofed @everyone admin"}
+	meta := &types.MessageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "spoofed @everyone admin"}
 
 	target, ok := mentionTargetFromContext(meta, "RealNickname")
 	if !ok {
@@ -72,7 +74,7 @@ func TestCB07CanonicalSenderNicknameResolvesByUserID_2694e952(t *testing.T) {
 		},
 	}
 
-	meta := &messageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "spoofed"}
+	meta := &types.MessageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "spoofed"}
 
 	if got := canonicalSenderNickname(t.Context(), svc.profileLookup, meta); got != testCanonicalMentionNickname {
 		t.Fatalf("canonicalSenderNickname = %q, want CanonNick", got)
@@ -88,7 +90,7 @@ func TestCB07CanonicalLookupFailureFallsBackToSenderName_2694e952(t *testing.T) 
 		},
 	}
 
-	meta := &messageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "FallbackNick"}
+	meta := &types.MessageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "FallbackNick"}
 
 	canonical := canonicalSenderNickname(t.Context(), svc.profileLookup, meta)
 	if canonical != "" {
@@ -107,7 +109,7 @@ func TestPrepareMentionedAnswerPersistsCanonicalPrefixAndTarget(t *testing.T) {
 	svc := &Service{serviceFeatureDeps: &serviceFeatureDeps{profileLookup: canonicalLookupStub{
 		members: []profile.NicknameMember{{UserID: "12345", Nickname: testCanonicalMentionNickname}},
 	}}}
-	meta := &messageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "stale"}
+	meta := &types.MessageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "stale"}
 
 	prepared := prepareMentionedAnswer(t.Context(), svc, meta, "answer")
 	if prepared != "@"+testCanonicalMentionNickname+"\n\nanswer" {
@@ -126,7 +128,7 @@ func TestPrepareMentionedAnswerRejectsMultilineNickname(t *testing.T) {
 	svc := &Service{serviceFeatureDeps: &serviceFeatureDeps{profileLookup: canonicalLookupStub{
 		members: []profile.NicknameMember{{UserID: "12345", Nickname: "bad\nname"}},
 	}}}
-	meta := &messageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "fallback"}
+	meta := &types.MessageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "fallback"}
 
 	if got := prepareMentionedAnswer(t.Context(), svc, meta, "answer"); got != "answer" {
 		t.Fatalf("prepared answer = %q, want unmentioned fallback", got)
@@ -134,7 +136,7 @@ func TestPrepareMentionedAnswerRejectsMultilineNickname(t *testing.T) {
 }
 
 func canonicalSenderNicknameOverride(canonical, sender string) string {
-	meta := &messageContext{UserID: "1", SenderName: sender}
+	meta := &types.MessageContext{UserID: "1", SenderName: sender}
 
 	target, ok := mentionTargetFromContext(meta, canonical)
 	if !ok {

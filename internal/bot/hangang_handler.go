@@ -4,9 +4,10 @@ import (
 	"context"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func (s *Service) handleHangangCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
+func (s *Service) handleHangangCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if s.hangang == nil {
 		sendHangangError(ctx, s, meta, "hangang reporter is nil")
 
@@ -23,6 +24,6 @@ func (s *Service) handleHangangCommand(ctx context.Context, meta *messageContext
 	s.sendReplyWithPolicy(ctx, meta, result, replyPolicy{failureLog: "send_hangang_reply_failed"})
 }
 
-func sendHangangError(ctx context.Context, s *Service, meta *messageContext, detail string) {
+func sendHangangError(ctx context.Context, s *Service, meta *types.MessageContext, detail string) {
 	s.sendLoggedFailureReply(ctx, meta, "hangang_report_failed", detail, "bot.hangang.error", "send_hangang_error_message_failed")
 }

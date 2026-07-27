@@ -2,13 +2,16 @@ package bot
 
 import (
 	"github.com/park285/iris-client-go/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 // ResolveWebhookExecutionPartition maps an admitted webhook onto the canonical
 // execution partition shared with the paid-work limiter.
-func ResolveWebhookExecutionPartition(message *webhook.Message) (ExecutionPartition, bool) {
+func ResolveWebhookExecutionPartition(message *webhook.Message) (types.ExecutionPartition, bool) {
 	if message == nil || message.JSON == nil {
-		return ExecutionPartition{}, false
+		return types.ExecutionPartition{}, false
 	}
 
 	threadID := ""
@@ -17,12 +20,20 @@ func ResolveWebhookExecutionPartition(message *webhook.Message) (ExecutionPartit
 		threadID = *message.JSON.ThreadID
 	}
 
-	return ResolveExecutionPartition(
+	return types.ResolveExecutionPartition(
 		message.JSON.UserID,
 		message.Room,
 		threadID,
 		executionLaneForMessage(message.Msg),
 	)
+}
+
+func executionLaneForMessage(text string) types.ExecutionLane {
+	if parse.IsDrawWork(text) {
+		return types.ExecutionLaneDraw
+	}
+
+	return types.ExecutionLaneStandard
 }
 
 // WebhookOrderingPartitionKey returns the legacy-compatible raw partition key

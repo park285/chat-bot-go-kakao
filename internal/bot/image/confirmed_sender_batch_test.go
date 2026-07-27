@@ -7,6 +7,8 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 )
 
 type fakeConfirmedIrisSender struct {
@@ -112,10 +114,10 @@ func TestConfirmedIrisImageReplySenderDelegatesSingleCommand(t *testing.T) {
 	require.Empty(t, fake.statusRequests)
 }
 
-func confirmedBatchImageReplyCommands() []ImageReplyCommand {
+func confirmedBatchImageReplyCommands() []draw.ImageReplyCommand {
 	const roomID = "confirmed-batch-room"
 
-	return []ImageReplyCommand{
+	return []draw.ImageReplyCommand{
 		{
 			RoomID:          roomID,
 			ImageData:       []byte("first-card"),

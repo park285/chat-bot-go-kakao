@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -53,7 +54,7 @@ func TestStageQuestionReplySkipsUsageLogForThreadBindingError(t *testing.T) {
 				writeTimeout: time.Second,
 			}
 
-			meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "msg-stage-1"}
+			meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "msg-stage-1"}
 
 			if _, err := stageQuestionReply(t.Context(), svc, meta, usage.StagedReply{}); err == nil {
 				t.Fatal("stageQuestionReply() error = nil, want stage failure")

@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/valkey-io/valkey-go"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 const (
@@ -19,7 +21,7 @@ func TestAppendExchangeSkipsDuplicateIdempotencyKeyAndAppendsDistinctKey(t *test
 	sid := "sid-idempotent"
 	params := AppendParams{
 		SID: sid, RoomID: appendTestRoomID, UserID: appendTestUserID, IdempotencyKey: "message:1",
-		UserTurn: Turn{Content: "첫 질문", Role: RoleUser}, AssistTurn: Turn{Content: "첫 답변", Role: RoleAssistant},
+		UserTurn: memtypes.Turn{Content: "첫 질문", Role: memtypes.RoleUser}, AssistTurn: memtypes.Turn{Content: "첫 답변", Role: memtypes.RoleAssistant},
 		TTLSeconds: 120, Model: testModelGPT54,
 	}
 
@@ -60,7 +62,7 @@ func TestAppendExchangeRecognizesAppliedKeyAfterRepositoryRestart(t *testing.T) 
 	repo, _, client := newTestRepository(t)
 	params := AppendParams{
 		SID: "sid-restart", RoomID: appendTestRoomID, UserID: appendTestUserID, IdempotencyKey: "message:restart",
-		UserTurn: Turn{Content: "질문", Role: RoleUser}, AssistTurn: Turn{Content: "답변", Role: RoleAssistant},
+		UserTurn: memtypes.Turn{Content: "질문", Role: memtypes.RoleUser}, AssistTurn: memtypes.Turn{Content: "답변", Role: memtypes.RoleAssistant},
 		TTLSeconds: 120, Model: testModelGPT54,
 	}
 
@@ -87,7 +89,7 @@ func TestAppendExchangeAppliedMarkerFollowsTTLAndPinnedState(t *testing.T) {
 		repo, server, _ := newTestRepository(t)
 		params := AppendParams{
 			SID: "sid-marker-ttl", RoomID: appendTestRoomID, UserID: appendTestUserID, IdempotencyKey: "message:ttl",
-			UserTurn: Turn{Content: "질문", Role: RoleUser}, AssistTurn: Turn{Content: "답변", Role: RoleAssistant},
+			UserTurn: memtypes.Turn{Content: "질문", Role: memtypes.RoleUser}, AssistTurn: memtypes.Turn{Content: "답변", Role: memtypes.RoleAssistant},
 			TTLSeconds: 120, Model: testModelGPT54,
 		}
 
@@ -106,7 +108,7 @@ func TestAppendExchangeAppliedMarkerFollowsTTLAndPinnedState(t *testing.T) {
 		repo, server, client := newTestRepository(t)
 		params := AppendParams{
 			SID: "sid-marker-pinned", RoomID: appendTestRoomID, UserID: appendTestUserID, IdempotencyKey: "message:pinned",
-			UserTurn: Turn{Content: "질문", Role: RoleUser}, AssistTurn: Turn{Content: "답변", Role: RoleAssistant},
+			UserTurn: memtypes.Turn{Content: "질문", Role: memtypes.RoleUser}, AssistTurn: memtypes.Turn{Content: "답변", Role: memtypes.RoleAssistant},
 			TTLSeconds: 120, Model: testModelGPT54,
 		}
 

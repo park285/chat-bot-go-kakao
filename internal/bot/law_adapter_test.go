@@ -7,11 +7,12 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/law"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 )
 
 // 별칭이 깨지면(독립 struct로 회귀하면) 아래 대입이 컴파일 단계에서 실패한다.
-var _ *law.MessageMeta = (*messageContext)(nil)
+var _ *types.MessageContext = (*types.MessageContext)(nil)
 
 func TestLawControllerHandleLawCommand(t *testing.T) {
 	t.Parallel()
@@ -55,10 +56,10 @@ func TestLawControllerHandleLawTipCommand(t *testing.T) {
 	requireReplyCommandMatchesLawAdapterMeta(t, h.replier.commands[0], meta, law.LawUsageTip)
 }
 
-func richLawAdapterMessageContext() *messageContext {
+func richLawAdapterMessageContext() *types.MessageContext {
 	temp := 0.73
 
-	return &messageContext{
+	return &types.MessageContext{
 		RoomID:             "room-law-adapter",
 		ThreadID:           "thread-law-adapter",
 		ActiveSessionID:    "session-law-adapter",
@@ -73,7 +74,7 @@ func richLawAdapterMessageContext() *messageContext {
 	}
 }
 
-func requireReplyCommandMatchesLawAdapterMeta(t *testing.T, got ReplyCommand, meta *messageContext, message string) {
+func requireReplyCommandMatchesLawAdapterMeta(t *testing.T, got types.ReplyCommand, meta *types.MessageContext, message string) {
 	t.Helper()
 
 	require.Equal(t, meta.RoomID, got.RoomID)

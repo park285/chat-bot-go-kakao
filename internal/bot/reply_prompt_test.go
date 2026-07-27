@@ -10,6 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestReferencedReplyText(t *testing.T) {
@@ -118,7 +119,7 @@ func TestApplyQuotedReplyMarksTruncatedContext(t *testing.T) {
 	t.Parallel()
 
 	parsed := parse.ParseCommand("!질문 설명해줘")
-	applyQuotedReply(&parsed, &IncomingMessage{
+	applyQuotedReply(&parsed, &types.IncomingMessage{
 		Type:       image.ReplyMessageType,
 		Attachment: quotedTextAttachment(strings.Repeat("가", maxQuotedReplyRunes+1)),
 	})

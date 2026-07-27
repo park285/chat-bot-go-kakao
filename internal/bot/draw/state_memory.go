@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type inMemoryDrawStateStore struct {
@@ -27,7 +29,7 @@ func NewInMemoryStateStore() StateRepository {
 	return newInMemoryDrawStateStore()
 }
 
-func (s *inMemoryDrawStateStore) Store(_ context.Context, state *ImageState, meta *MessageMeta) error {
+func (s *inMemoryDrawStateStore) Store(_ context.Context, state *ImageState, meta *types.MessageContext) error {
 	limits := normalizeDrawStateLimits(s.limits)
 
 	prepared, err := prepareDrawStateRecord(state, meta, s.now(), limits.maxTTL, limits)
@@ -111,7 +113,7 @@ func (s *inMemoryDrawStateStore) storeRecordLocked(keys []string, record *drawSt
 }
 
 //nolint:nilnil // bool=false로 미존재를 표현하는 저장소 계약이다.
-func (s *inMemoryDrawStateStore) Get(_ context.Context, meta *MessageMeta) (*ImageState, bool, error) {
+func (s *inMemoryDrawStateStore) Get(_ context.Context, meta *types.MessageContext) (*ImageState, bool, error) {
 	keys, err := drawStateLookupScopes(meta)
 	if err != nil {
 		return nil, false, fmt.Errorf("resolve draw state scopes: %w", err)

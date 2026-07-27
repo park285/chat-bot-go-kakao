@@ -6,6 +6,7 @@ import (
 
 	stringutil "github.com/park285/shared-go/pkg/stringutil"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -25,28 +26,28 @@ const (
 )
 
 func TestSessionKeyArgs_WithActiveSession(t *testing.T) {
-	meta := &messageContext{
+	meta := &types.MessageContext{
 		RoomID:          testRoomID,
 		ThreadID:        testThreadID,
 		UserID:          testUserID,
 		ActiveSessionID: "01JAXYZ123456789ABCDEFGHIJ",
 	}
 
-	assertSessionKeyArgs(t, meta, sessionStoreKeys{RoomID: "01JAXYZ123456789ABCDEFGHIJ"})
+	assertSessionKeyArgs(t, meta, types.SessionStoreKeys{RoomID: "01JAXYZ123456789ABCDEFGHIJ"})
 }
 
 func TestSessionKeyArgs_Legacy(t *testing.T) {
-	meta := &messageContext{
+	meta := &types.MessageContext{
 		RoomID:   testRoomID,
 		ThreadID: testThreadID,
 		UserID:   testUserID,
 	}
 
-	assertSessionKeyArgs(t, meta, sessionStoreKeys{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID})
+	assertSessionKeyArgs(t, meta, types.SessionStoreKeys{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID})
 }
 
 func TestUserLockKey_SessionScope(t *testing.T) {
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 	got := userLockKey(meta, UserLockScopeSession)
 
 	want := "bot:lock:session:room1:user1"
@@ -56,7 +57,7 @@ func TestUserLockKey_SessionScope(t *testing.T) {
 }
 
 func TestUserLockKey_AskWithActiveSessionID(t *testing.T) {
-	meta := &messageContext{
+	meta := &types.MessageContext{
 		RoomID:          testRoomID,
 		ThreadID:        testThreadID,
 		UserID:          testUserID,
@@ -71,7 +72,7 @@ func TestUserLockKey_AskWithActiveSessionID(t *testing.T) {
 }
 
 func TestUserLockKey_ImageWithActiveSessionID(t *testing.T) {
-	meta := &messageContext{
+	meta := &types.MessageContext{
 		RoomID:          testRoomID,
 		ThreadID:        testThreadID,
 		UserID:          testUserID,
@@ -86,7 +87,7 @@ func TestUserLockKey_ImageWithActiveSessionID(t *testing.T) {
 }
 
 func TestUserLockKey_AskLegacy(t *testing.T) {
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 	got := userLockKey(meta, UserLockScopeAsk)
 
 	want := "bot:lock:ask:room1:thread1:user1"
@@ -98,7 +99,7 @@ func TestUserLockKey_AskLegacy(t *testing.T) {
 // --- promptCacheKey 테스트 ---
 
 func TestPromptCacheKey_ActiveSession(t *testing.T) {
-	meta := &messageContext{
+	meta := &types.MessageContext{
 		RoomID:          testRoomID,
 		ThreadID:        testThreadID,
 		UserID:          testUserID,
@@ -117,7 +118,7 @@ func TestPromptCacheKey_ActiveSession(t *testing.T) {
 }
 
 func TestPromptCacheKey_Legacy(t *testing.T) {
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 	got := promptCacheKey(meta)
 
 	want := "kakao:" + stringutil.TruncatedLogHash("room1:thread1:user1")
@@ -130,7 +131,7 @@ func TestPromptCacheKey_Legacy(t *testing.T) {
 
 func TestResolveActiveSession_CatalogNil(t *testing.T) {
 	svc := newPartialServiceForTest(partialServiceForTest{})
-	meta := &messageContext{ThreadID: "t1"}
+	meta := &types.MessageContext{ThreadID: "t1"}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
@@ -153,7 +154,7 @@ func TestResolveActiveSession_ExistingActive(t *testing.T) {
 	}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
@@ -183,7 +184,7 @@ func TestResolveActiveSession_ExactThreadBindingOverridesRoomUserActivePointer(t
 	}}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, ThreadScope: 1, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, ThreadScope: 1, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("resolveActiveSession() error = %v", err)
@@ -207,7 +208,7 @@ func TestResolveActiveSession_DurableBindingRestoresSessionDespiteChangedActiveP
 		threadSource: session.ThreadResolutionDurableBinding,
 	}
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: "reply-thread", ThreadScope: 2, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: "reply-thread", ThreadScope: 2, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("resolveActiveSession() error = %v", err)
@@ -227,7 +228,7 @@ func TestResolveActiveSession_ThreadMetadataFailureDoesNotReuseRoomUserActivePoi
 	repo := &stubMetadataRepoForResolve{threadErr: errors.New("metadata unavailable")}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, ThreadScope: 1, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, ThreadScope: 1, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
 		t.Fatal("resolveActiveSession() error = nil, want metadata failure")
@@ -248,7 +249,7 @@ func TestResolveActiveSession_RejectsMetadataScopeMismatch(t *testing.T) {
 	}}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
 		t.Fatal("resolveActiveSession() error = nil, want metadata scope mismatch")
@@ -269,7 +270,7 @@ func TestResolveActiveSession_ActivePointerRestoreFailureFailsClosed(t *testing.
 	}}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
 		t.Fatal("resolveActiveSession() error = nil, want active pointer restore failure")
@@ -282,7 +283,7 @@ func TestResolveActiveSession_ActivePointerRestoreFailureFailsClosed(t *testing.
 
 func TestResolveActiveSession_RequiresMetadataRepositoryForManagedSessions(t *testing.T) {
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: &stubCatalogForResolve{}})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
 		t.Fatal("resolveActiveSession() error = nil, want missing metadata repository failure")
@@ -297,7 +298,7 @@ func TestResolveActiveSession_CreatesWhenConversationScopeIsMissing(t *testing.T
 	repo := &stubMetadataRepoForResolve{}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: "fresh-thread", UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: "fresh-thread", UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
@@ -320,7 +321,7 @@ func TestResolveActiveSession_CreatePersistsConversationScopeMetadata(t *testing
 	repo := &stubMetadataRepoForResolve{nextSeqVal: 7}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: "fresh-thread", UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: "fresh-thread", UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
@@ -342,7 +343,7 @@ func TestResolveActiveSession_CreateError(t *testing.T) {
 	}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: &stubMetadataRepoForResolve{}})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: "t1", UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: "t1", UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
 		t.Fatal("expected error, got nil")
@@ -354,7 +355,7 @@ func TestResolveActiveSession_MetadataWriteFailureRollsBackEmptyCatalogSession(t
 	repo := &stubMetadataRepoForResolve{upsertErr: errors.New("metadata write failed")}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
 		t.Fatal("resolveActiveSession() error = nil, want metadata write failure")
@@ -370,7 +371,7 @@ func TestResolveActiveSession_MetadataWriteFailureRollsBackEmptyCatalogSession(t
 }
 
 func TestResolveActiveSession_NewThreadCreatesFreshSession(t *testing.T) {
-	assertResolveActiveSessionCreatesFreshSession(t, &messageContext{
+	assertResolveActiveSessionCreatesFreshSession(t, &types.MessageContext{
 		RoomID:      testRoomID,
 		ThreadID:    testNewThread,
 		ThreadScope: 2,
@@ -379,7 +380,7 @@ func TestResolveActiveSession_NewThreadCreatesFreshSession(t *testing.T) {
 }
 
 func TestResolveActiveSession_NewThreadCreatesFreshSessionWithoutThreadScope(t *testing.T) {
-	assertResolveActiveSessionCreatesFreshSession(t, &messageContext{
+	assertResolveActiveSessionCreatesFreshSession(t, &types.MessageContext{
 		RoomID:           testRoomID,
 		ThreadID:         testNewThread,
 		ObservedThreadID: testNewThread,

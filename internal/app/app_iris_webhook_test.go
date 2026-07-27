@@ -16,7 +16,7 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
 //nolint:gosec // 테스트용 webhook auth fixture다.

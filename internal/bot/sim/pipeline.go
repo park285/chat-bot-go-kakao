@@ -12,12 +12,12 @@ import (
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-func (s Controller) runSimulationPipeline(ctx context.Context, meta *messageContext, promptText string, commandKind parse.CommandKind) {
+func (s Controller) runSimulationPipeline(ctx context.Context, meta *types.MessageContext, promptText string, commandKind parse.CommandKind) {
 	if err := checkSimGuard(s.Deps.Guard, promptText, promptguard.SourceUserPrompt, promptguard.EnforcementInteractive); err != nil {
 		s.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
 
@@ -53,7 +53,7 @@ func (s Controller) runSimulationPipeline(ctx context.Context, meta *messageCont
 	s.commitSimulationTurn(ctx, meta, normalizedPrompt, &turnState, &turnResult)
 }
 
-func (s Controller) loadSimulationSessionForPipeline(ctx context.Context, meta *messageContext) (session.Session, bool) {
+func (s Controller) loadSimulationSessionForPipeline(ctx context.Context, meta *types.MessageContext) (session.Session, bool) {
 	sess, err := s.loadSimulationSession(ctx, meta)
 	if err != nil {
 		if s.Deps.Logger != nil {
@@ -68,7 +68,7 @@ func (s Controller) loadSimulationSessionForPipeline(ctx context.Context, meta *
 	return sess, true
 }
 
-func (s Controller) generateSimulationNarrative(ctx context.Context, meta *messageContext, turnState *simulationTurnState, sess session.Session, normalizedPrompt string, commandKind parse.CommandKind) (simulationNarrativeResult, bool) {
+func (s Controller) generateSimulationNarrative(ctx context.Context, meta *types.MessageContext, turnState *simulationTurnState, sess session.Session, normalizedPrompt string, commandKind parse.CommandKind) (simulationNarrativeResult, bool) {
 	messages, err := s.composeSimulationNarrativeMessages(turnState, sess, normalizedPrompt, commandKind)
 	if err != nil {
 		s.handleSimComposeError(ctx, meta, err)
@@ -142,7 +142,7 @@ func (s Controller) composeSimulationNarrativeMessages(turnState *simulationTurn
 	return messages, nil
 }
 
-func (s Controller) processSimulationNarrativeOutput(meta *messageContext, normalizedPrompt string, commandKind parse.CommandKind, model, narrative string) simulationNarrativeResult {
+func (s Controller) processSimulationNarrativeOutput(meta *types.MessageContext, normalizedPrompt string, commandKind parse.CommandKind, model, narrative string) simulationNarrativeResult {
 	rawNarrative := narrative
 	renderedNarrative := s.Deps.Runtime.RenderAnswerOutput(narrative)
 
@@ -192,7 +192,7 @@ func validateSimulationNarrativeResult(runtime Runtime, result simulationNarrati
 	return nil
 }
 
-func (s Controller) updateSimulationStateForTurn(ctx, generationCtx context.Context, meta *messageContext, turnState *simulationTurnState, turnResult *simulationTurnResult, normalizedPrompt, rawNarrative string) {
+func (s Controller) updateSimulationStateForTurn(ctx, generationCtx context.Context, meta *types.MessageContext, turnState *simulationTurnState, turnResult *simulationTurnResult, normalizedPrompt, rawNarrative string) {
 	nextState, ok := s.generateSimulationStateUpdate(generationCtx, meta, &turnState.state, normalizedPrompt, rawNarrative)
 	if !ok {
 		return
@@ -213,4 +213,4 @@ func (s Controller) updateSimulationStateForTurn(ctx, generationCtx context.Cont
 	turnResult.stateUpdateFailed = false
 }
 
-var resolveStoredModel = bottypes.ResolveStoredModel
+var resolveStoredModel = types.ResolveStoredModel

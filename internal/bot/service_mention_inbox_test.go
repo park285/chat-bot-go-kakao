@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const mentionInboxTestTargetUserID = "target"
@@ -173,11 +174,11 @@ func (*mentionInboxRepositoryStub) CountPending(context.Context) (int, error) { 
 
 type markdownReplierStub struct {
 	mu       sync.Mutex
-	commands []MarkdownReplyCommand
+	commands []types.MarkdownReplyCommand
 	errors   []error
 }
 
-func (stub *markdownReplierStub) SendMarkdownReply(_ context.Context, command MarkdownReplyCommand) error {
+func (stub *markdownReplierStub) SendMarkdownReply(_ context.Context, command types.MarkdownReplyCommand) error {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
 
@@ -220,7 +221,7 @@ func TestHandleMentionInboxReturnPreparesOnceAndRetriesStableCommand(t *testing.
 	}
 	replier := &markdownReplierStub{errors: []error{errors.New("temporary transport failure"), nil}}
 	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 	meta := messageContextFromIncoming(message)
 
 	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, meta) {
@@ -300,7 +301,7 @@ func TestHandleMentionInboxReturnPassesQuietlyWhenConcurrentCarrierResolvedClaim
 
 	service.mentionInboxDelivery.metrics = metrics
 
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want quiet pass after concurrent resolution")
@@ -325,7 +326,7 @@ func TestHandleMentionInboxReturnSkipsMineInvalidAndBannedInputs(t *testing.T) {
 	replier := &markdownReplierStub{}
 	service := mentionInboxTestService(repository, replier)
 
-	for _, message := range []*IncomingMessage{
+	for _, message := range []*types.IncomingMessage{
 		{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "200", IsMine: true},
 		{RoomID: "not-numeric", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"},
 		{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "not-numeric"},
@@ -337,7 +338,7 @@ func TestHandleMentionInboxReturnSkipsMineInvalidAndBannedInputs(t *testing.T) {
 
 	service.mentionInboxDelivery.bannedRoomIDs["1"] = struct{}{}
 
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"}
 
 	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("banned room result = false, want skipped success")

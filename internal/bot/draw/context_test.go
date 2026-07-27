@@ -1,11 +1,15 @@
 package draw
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+)
 
 func TestReplyClientRequestIDFallbackWhenNoChatLogID(t *testing.T) {
 	t.Parallel()
 
-	base := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
+	base := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
 
 	first := replyClientRequestID(base, "image", "payload-a")
 	if first == "" {
@@ -20,17 +24,17 @@ func TestReplyClientRequestIDFallbackWhenNoChatLogID(t *testing.T) {
 		t.Fatalf("clientRequestID = %q, want payload-sensitive id", first)
 	}
 
-	otherUser := &MessageMeta{RoomID: testRoomID, UserID: "user-2", ThreadID: testThreadID}
+	otherUser := &types.MessageContext{RoomID: testRoomID, UserID: "user-2", ThreadID: testThreadID}
 	if replyClientRequestID(otherUser, "image", "payload-a") == first {
 		t.Fatal("distinct user produced same dedup id, want user-distinct fallback")
 	}
 
-	withChatLog := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ChatLogID: "3796822474849894401"}
+	withChatLog := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ChatLogID: "3796822474849894401"}
 	if replyClientRequestID(withChatLog, "image", "payload-a") == first {
 		t.Fatal("fallback id collided with chatLogId-based id, want namespace separation")
 	}
 
-	noRoom := &MessageMeta{UserID: testUserID}
+	noRoom := &types.MessageContext{UserID: testUserID}
 	if id := replyClientRequestID(noRoom, "image", "payload-a"); id != "" {
 		t.Fatalf("clientRequestID = %q with no room/chatLogId, want empty (no-dedup)", id)
 	}

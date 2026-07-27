@@ -6,8 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
@@ -19,8 +20,8 @@ func TestQuestionUsageFailOnceRecoveryRecordsOnlyActuallySentAttempt(t *testing.
 	svc.questionStatus.usage = repo
 	svc.questionStatus.lookupTimeout = time.Second
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:durable-1"}
-	controller := answer.Controller{Deps: answerDepsVal(svc)}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:durable-1"}
+	controller := answerpipeline.Controller{Deps: answerDepsVal(svc)}
 
 	runAttempt := func(text string, tokens int) {
 		controller.RunAnswerPipeline(t.Context(), meta, "question", parse.CommandAsk, time.Second,

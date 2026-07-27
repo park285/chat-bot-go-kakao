@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func newHotPathTestService(t *testing.T, replier *stubReplier, metrics *stubMetrics) *Service {
@@ -35,7 +36,7 @@ func TestHandleIncomingPlainCommandPathCharacterization(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics)
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &IncomingMessage{
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
 		Text:   testAskHello,
 		RoomID: captureTestRoomID,
 		UserID: captureTestUserID,
@@ -57,7 +58,7 @@ func TestHandleIncomingAttachedImageAskPathCharacterization(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics)
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &IncomingMessage{
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
 		Text:       "!질문 이 사진 뭐야",
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
@@ -77,7 +78,7 @@ func TestHandleIncomingAttachedImageNoCommandPathCharacterization(t *testing.T) 
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics)
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &IncomingMessage{
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
 		Text:       "그냥 사진",
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
@@ -101,7 +102,7 @@ func TestHandleIncomingReferencedImageAskPathCharacterization(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics)
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &IncomingMessage{
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
 		Text:        "!질문 원본 이미지 분석",
 		RoomID:      captureTestRoomID,
 		UserID:      captureTestUserID,
@@ -121,7 +122,7 @@ func TestMessageContextMentionAttachmentFallbackCharacterization(t *testing.T) {
 
 	attachment := `{"mentions":[{"user_id":"8691114094424718810","name":"카푸치노","at":[4],"len":4}]}`
 
-	fromAttachment := messageContextFromIncoming(&IncomingMessage{
+	fromAttachment := messageContextFromIncoming(&types.IncomingMessage{
 		Text:       "!누구 @카푸치노",
 		RoomID:     captureTestRoomID,
 		UserID:     testOperatorID,
@@ -136,12 +137,12 @@ func TestMessageContextMentionAttachmentFallbackCharacterization(t *testing.T) {
 		t.Fatalf("attachment-only Mentions[0] = %#v, want attachment-derived mention", got)
 	}
 
-	explicit := messageContextFromIncoming(&IncomingMessage{
+	explicit := messageContextFromIncoming(&types.IncomingMessage{
 		Text:       "@x",
 		RoomID:     captureTestRoomID,
 		UserID:     testOperatorID,
 		Attachment: attachment,
-		Mentions: []IncomingMentionTarget{
+		Mentions: []types.IncomingMentionTarget{
 			{UserID: "222", Nickname: "fromExplicit", At: []int{0}, Len: 1},
 		},
 	})
@@ -154,7 +155,7 @@ func TestMessageContextMentionAttachmentFallbackCharacterization(t *testing.T) {
 		t.Fatalf("explicit Mentions[0] = %#v, want explicit mention preserved over attachment", got)
 	}
 
-	none := messageContextFromIncoming(&IncomingMessage{
+	none := messageContextFromIncoming(&types.IncomingMessage{
 		Text:   "hello",
 		RoomID: captureTestRoomID,
 		UserID: testOperatorID,
@@ -164,7 +165,7 @@ func TestMessageContextMentionAttachmentFallbackCharacterization(t *testing.T) {
 		t.Fatalf("no-mention Mentions = %#v, want nil", none.Mentions)
 	}
 
-	malformed := messageContextFromIncoming(&IncomingMessage{
+	malformed := messageContextFromIncoming(&types.IncomingMessage{
 		Text:       "hello",
 		RoomID:     captureTestRoomID,
 		UserID:     testOperatorID,
@@ -183,7 +184,7 @@ func TestHandleIncomingReferencedImageNonCommandFallsThroughCharacterization(t *
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics)
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &IncomingMessage{
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
 		Text:        "그냥 답글",
 		RoomID:      captureTestRoomID,
 		UserID:      captureTestUserID,

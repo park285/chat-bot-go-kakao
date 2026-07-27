@@ -6,9 +6,10 @@ import (
 	"log/slog"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
-func filterMemoryV2CompactionTurns(guard memoryv2.Guard, logger *slog.Logger, turns []memoryv2.Turn) (memoryv2.ChatLogFilterResult, error) {
+func filterMemoryV2CompactionTurns(guard memoryv2.Guard, logger *slog.Logger, turns []memtypes.Turn) (memoryv2.ChatLogFilterResult, error) {
 	filtered, err := memoryv2.FilterChatLogForCompaction(guard, turns)
 	if err != nil {
 		return memoryv2.ChatLogFilterResult{}, fmt.Errorf("filter memoryv2 chat log: %w", err)
@@ -23,10 +24,10 @@ func filterMemoryV2CompactionTurns(guard memoryv2.Guard, logger *slog.Logger, tu
 	return filtered, nil
 }
 
-func filterMemoryV2PatchForPersistence(guard memoryv2.Guard, logger *slog.Logger, patch *memoryv2.Patch) (memoryv2.Patch, error) {
+func filterMemoryV2PatchForPersistence(guard memoryv2.Guard, logger *slog.Logger, patch *memtypes.Patch) (memtypes.Patch, error) {
 	filtered, err := memoryv2.FilterPatchForPersistence(guard, patch)
 	if err != nil {
-		return memoryv2.Patch{}, fmt.Errorf("filter memoryv2 patch: %w", err)
+		return memtypes.Patch{}, fmt.Errorf("filter memoryv2 patch: %w", err)
 	}
 
 	if (filtered.RejectedFields > 0 || filtered.AggregateFallback) && logger != nil {

@@ -21,8 +21,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
 type liveHandler struct {

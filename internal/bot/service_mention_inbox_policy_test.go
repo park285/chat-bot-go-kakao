@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestHandleMentionInboxReturnHonorsIndependentRoomAndUserOptOuts(t *testing.T) {
@@ -11,7 +12,7 @@ func TestHandleMentionInboxReturnHonorsIndependentRoomAndUserOptOuts(t *testing.
 	replier := &markdownReplierStub{}
 	metrics := &mentionInboxMetricsStub{}
 	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"}
 
 	service.mentionInboxDelivery.metrics = metrics
 
@@ -38,7 +39,7 @@ func TestHandleMentionInboxReturnKeepsClaimPendingUntilUserOptIn(t *testing.T) {
 	repository := &mentionInboxRepositoryStub{claim: readyMentionInboxClaim(0)}
 	replier := &markdownReplierStub{}
 	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"}
 
 	service.mentionInboxDelivery.accessPolicy = mentioninbox.NewAccessPolicy(true, nil, []string{mentionInboxTestTargetUserID})
 	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {

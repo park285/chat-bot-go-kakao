@@ -8,6 +8,7 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -16,11 +17,11 @@ type drawTestRuntime struct {
 	reserveQuota           func(context.Context, string) (int, *QuotaExceeded, bool, error)
 	releaseQuota           func(context.Context, string, QuotaReservation) bool
 	quotaLimit             func() int
-	finalizeAnswer         func(context.Context, *MessageMeta, string, string, cliproxy.TokenUsage, string)
-	sendResponseMention    func(context.Context, *MessageMeta, string)
-	sendReplyWithPolicy    func(context.Context, *MessageMeta, string, ReplyPolicy) bool
-	isImageQuotaExemptRoom func(*MessageMeta) bool
-	isImageQuotaExemptUser func(*MessageMeta) bool
+	finalizeAnswer         func(context.Context, *types.MessageContext, string, string, cliproxy.TokenUsage, string)
+	sendResponseMention    func(context.Context, *types.MessageContext, string)
+	sendReplyWithPolicy    func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool
+	isImageQuotaExemptRoom func(*types.MessageContext) bool
+	isImageQuotaExemptUser func(*types.MessageContext) bool
 }
 
 var _ Runtime = (*drawTestRuntime)(nil)
@@ -63,7 +64,7 @@ func (r *drawTestRuntime) NewDependencyContext(ctx context.Context) (context.Con
 	return context.WithCancel(ctx)
 }
 
-func (r *drawTestRuntime) AcquireUserLock(context.Context, *MessageMeta, LockScope, time.Duration) (func(), bool) {
+func (r *drawTestRuntime) AcquireUserLock(context.Context, *types.MessageContext, types.LockScope, time.Duration) (func(), bool) {
 	return func() {}, true
 }
 
@@ -79,21 +80,21 @@ func (r *drawTestRuntime) DrawLockTimeout() time.Duration {
 	return drawMaxQueueAge + drawImageTimeout + lockSlack
 }
 
-func (r *drawTestRuntime) RejectIfBanned(*MessageMeta) bool {
+func (r *drawTestRuntime) RejectIfBanned(*types.MessageContext) bool {
 	return false
 }
 
-func (r *drawTestRuntime) SkipThreadedImageIfGraftNotReady(*MessageMeta) bool {
+func (r *drawTestRuntime) SkipThreadedImageIfGraftNotReady(*types.MessageContext) bool {
 	return false
 }
 
-func (r *drawTestRuntime) ResolveActiveSessionUnderLock(context.Context, *MessageMeta) bool {
+func (r *drawTestRuntime) ResolveActiveSessionUnderLock(context.Context, *types.MessageContext) bool {
 	return true
 }
 
 func (r *drawTestRuntime) ObserveIgnoredCommand() {}
 
-func (r *drawTestRuntime) SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool {
+func (r *drawTestRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
 	if r.sendReplyWithPolicy == nil {
 		return true
 	}
@@ -101,19 +102,19 @@ func (r *drawTestRuntime) SendReplyWithPolicy(ctx context.Context, meta *Message
 	return r.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
-func (r *drawTestRuntime) NotifyQueueFull(ctx context.Context, meta *MessageMeta, failureLog string) {
-	r.SendReplyWithPolicy(ctx, meta, "bot.draw.queue_full", ReplyPolicy{FailureLog: failureLog})
+func (r *drawTestRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
+	r.SendReplyWithPolicy(ctx, meta, "bot.draw.queue_full", types.ReplyPolicy{FailureLog: failureLog})
 }
 
-func (r *drawTestRuntime) SendResponseMention(ctx context.Context, meta *MessageMeta, failureLog string) {
+func (r *drawTestRuntime) SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string) {
 	if r.sendResponseMention != nil {
 		r.sendResponseMention(ctx, meta, failureLog)
 	}
 }
 
-func (r *drawTestRuntime) HandleGuardFailure(context.Context, *MessageMeta, error) {}
+func (r *drawTestRuntime) HandleGuardFailure(context.Context, *types.MessageContext, error) {}
 
-func (r *drawTestRuntime) FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string) {
+func (r *drawTestRuntime) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) {
 	if r.finalizeAnswer != nil {
 		r.finalizeAnswer(ctx, meta, promptText, answer, usage, model)
 	}
@@ -121,7 +122,7 @@ func (r *drawTestRuntime) FinalizeAnswer(ctx context.Context, meta *MessageMeta,
 
 func (r *drawTestRuntime) LogImageDownloadFailure(string, error, string) {}
 
-func (r *drawTestRuntime) IsImageQuotaExemptRoom(meta *MessageMeta) bool {
+func (r *drawTestRuntime) IsImageQuotaExemptRoom(meta *types.MessageContext) bool {
 	if r.isImageQuotaExemptRoom == nil {
 		return false
 	}
@@ -129,7 +130,7 @@ func (r *drawTestRuntime) IsImageQuotaExemptRoom(meta *MessageMeta) bool {
 	return r.isImageQuotaExemptRoom(meta)
 }
 
-func (r *drawTestRuntime) IsImageQuotaExemptUser(meta *MessageMeta) bool {
+func (r *drawTestRuntime) IsImageQuotaExemptUser(meta *types.MessageContext) bool {
 	if r.isImageQuotaExemptUser == nil {
 		return false
 	}
@@ -218,7 +219,7 @@ func (m *drawTestMetrics) ObserveDrawQueueFull() {
 
 func TestFinalizeDrawStoresStateAndAppendsSessionAnswer(t *testing.T) {
 	store := newInMemoryDrawStateStore()
-	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	var (
 		finalizedPrompt string
@@ -227,7 +228,7 @@ func TestFinalizeDrawStoresStateAndAppendsSessionAnswer(t *testing.T) {
 
 	ctrl := Controller{Deps: Deps{
 		Runtime: &drawTestRuntime{
-			finalizeAnswer: func(_ context.Context, _ *MessageMeta, promptText, answer string, _ cliproxy.TokenUsage, _ string) {
+			finalizeAnswer: func(_ context.Context, _ *types.MessageContext, promptText, answer string, _ cliproxy.TokenUsage, _ string) {
 				finalizedPrompt = promptText
 				finalizedAnswer = answer
 			},

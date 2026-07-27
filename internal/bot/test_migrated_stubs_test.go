@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const chatSummaryUnusedReply = "unused"
@@ -23,11 +24,11 @@ func (s *stubHangangReporter) Report(_ context.Context) (string, error) {
 type stubMarkdownReplier struct {
 	calls    int
 	messages []string
-	commands []MarkdownReplyCommand
+	commands []types.MarkdownReplyCommand
 	err      error
 }
 
-func (s *stubMarkdownReplier) SendMarkdownReply(_ context.Context, command MarkdownReplyCommand) error {
+func (s *stubMarkdownReplier) SendMarkdownReply(_ context.Context, command types.MarkdownReplyCommand) error {
 	s.calls++
 
 	s.messages = append(s.messages, command.Markdown)

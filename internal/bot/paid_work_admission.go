@@ -6,16 +6,18 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func paidWorkPartition(meta *messageContext, lane ExecutionLane) (ExecutionPartition, error) {
+func paidWorkPartition(meta *types.MessageContext, lane types.ExecutionLane) (types.ExecutionPartition, error) {
 	if meta == nil {
-		return ExecutionPartition{}, ErrPaidWorkIdentityUnavailable
+		return types.ExecutionPartition{}, ErrPaidWorkIdentityUnavailable
 	}
 
 	if partition := meta.ExecutionPartition; partition.Valid() {
 		if partition.Lane() != lane {
-			return ExecutionPartition{}, fmt.Errorf(
+			return types.ExecutionPartition{}, fmt.Errorf(
 				"%w: resolved=%s requested=%s",
 				ErrPaidWorkLaneMismatch,
 				partition.Lane(),
@@ -26,15 +28,15 @@ func paidWorkPartition(meta *messageContext, lane ExecutionLane) (ExecutionParti
 		return partition, nil
 	}
 
-	partition, ok := ResolveExecutionPartition(meta.UserID, meta.RoomID, meta.ThreadID, lane)
+	partition, ok := types.ResolveExecutionPartition(meta.UserID, meta.RoomID, meta.ThreadID, lane)
 	if !ok {
-		return ExecutionPartition{}, ErrPaidWorkIdentityUnavailable
+		return types.ExecutionPartition{}, ErrPaidWorkIdentityUnavailable
 	}
 
 	return partition, nil
 }
 
-func acquirePaidWork(ctx context.Context, service *Service, meta *messageContext, lane ExecutionLane) (func(), bool) {
+func acquirePaidWork(ctx context.Context, service *Service, meta *types.MessageContext, lane types.ExecutionLane) (func(), bool) {
 	if service == nil || service.paidWork == nil {
 		return func() {}, true
 	}
@@ -70,7 +72,7 @@ func acquirePaidWork(ctx context.Context, service *Service, meta *messageContext
 	return nil, false
 }
 
-func reportPaidWorkContention(ctx context.Context, service *Service, meta *messageContext, lane ExecutionLane, err error) {
+func reportPaidWorkContention(ctx context.Context, service *Service, meta *types.MessageContext, lane types.ExecutionLane, err error) {
 	if service.logger != nil {
 		service.logger.Info("bot_paid_work_admission_rejected",
 			slog.String("user_id", paidWorkUserID(meta)),
@@ -88,7 +90,7 @@ func reportPaidWorkContention(ctx context.Context, service *Service, meta *messa
 	}
 }
 
-func reportPaidWorkInvariantFailure(ctx context.Context, service *Service, meta *messageContext, lane ExecutionLane, err error) {
+func reportPaidWorkInvariantFailure(ctx context.Context, service *Service, meta *types.MessageContext, lane types.ExecutionLane, err error) {
 	if service.logger != nil {
 		service.logger.Error("bot_paid_work_partition_failed",
 			slog.String("user_id", paidWorkUserID(meta)),
@@ -100,7 +102,7 @@ func reportPaidWorkInvariantFailure(ctx context.Context, service *Service, meta 
 	reportQuestionProcessingFailure(ctx, service)
 }
 
-func paidWorkUserID(meta *messageContext) string {
+func paidWorkUserID(meta *types.MessageContext) string {
 	if meta == nil {
 		return ""
 	}
@@ -108,12 +110,12 @@ func paidWorkUserID(meta *messageContext) string {
 	return strings.TrimSpace(meta.UserID)
 }
 
-func runPaidCommandJob(ctx context.Context, service *Service, meta *messageContext, run func(context.Context, *messageContext)) {
+func runPaidCommandJob(ctx context.Context, service *Service, meta *types.MessageContext, run func(context.Context, *types.MessageContext)) {
 	if run == nil {
 		return
 	}
 
-	release, ok := acquirePaidWork(ctx, service, meta, ExecutionLaneStandard)
+	release, ok := acquirePaidWork(ctx, service, meta, types.ExecutionLaneStandard)
 	if !ok {
 		return
 	}

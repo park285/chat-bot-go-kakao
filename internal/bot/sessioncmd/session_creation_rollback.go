@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func (s Controller) rollbackNewSessionAfterMetadataFailure(
 	ctx context.Context,
-	meta *messageContext,
+	meta *types.MessageContext,
 	sessionID string,
 	metadataErr error,
 ) error {

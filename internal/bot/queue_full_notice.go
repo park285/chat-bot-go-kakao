@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 // 억제 창은 webhook inbox 재시도 전체 구간(MaxAttempts 6, 지수 backoff 약 31초)을 덮어야 한다.
@@ -44,7 +46,7 @@ func (g *queueFullNoticeGate) release(roomID, messageKey string, stamped time.Ti
 	}
 }
 
-func notifyQueueFull(ctx context.Context, s *Service, meta *messageContext, messageKey, failureLog string) {
+func notifyQueueFull(ctx context.Context, s *Service, meta *types.MessageContext, messageKey, failureLog string) {
 	if meta == nil {
 		return
 	}

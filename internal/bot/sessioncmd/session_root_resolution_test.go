@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -17,7 +18,7 @@ func TestResolveActiveSession_RootUsesExplicitRoomUserSelection(t *testing.T) {
 	}}}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("resolveActiveSession() error = %v", err)
@@ -37,7 +38,7 @@ func TestResolveActiveSession_RootActiveMetadataFailureFailsClosed(t *testing.T)
 	repo := &stubMetadataRepoForResolve{getErr: errors.New("metadata unavailable")}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
 		t.Fatal("resolveActiveSession() error = nil, want metadata failure")
@@ -53,7 +54,7 @@ func TestResolveActiveSession_RootWithoutSelectionCreatesRootSession(t *testing.
 	repo := &stubMetadataRepoForResolve{}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("resolveActiveSession() error = %v", err)
@@ -72,7 +73,7 @@ func TestResolveActiveSession_RootStaleSelectionCreatesRootSession(t *testing.T)
 	repo := &stubMetadataRepoForResolve{}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("resolveActiveSession() error = %v", err)

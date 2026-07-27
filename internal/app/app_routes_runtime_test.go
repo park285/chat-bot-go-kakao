@@ -10,7 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
 func TestRoutesReadyRuntimeIncludesDrawWorkerRuntime(t *testing.T) {
@@ -36,7 +36,7 @@ func TestRoutesReadyRuntimeIncludesDrawWorkerRuntime(t *testing.T) {
 			ImageConfig: config.ImageConfig{
 				DrawWorkers:   4,
 				DrawQueueSize: 32,
-				DrawWorkerProfile: config.DrawWorkerProfile{
+				DrawWorkerProfile: config.ChatBotJobProfile{
 					Version:    1,
 					ProfileID:  "chatbotgo-prod-draw-20260526",
 					Source:     "profile-json",

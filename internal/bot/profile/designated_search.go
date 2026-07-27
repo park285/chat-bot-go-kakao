@@ -6,9 +6,10 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func (c Controller) HandleDesignatedSearchCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+func (c Controller) HandleDesignatedSearchCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}

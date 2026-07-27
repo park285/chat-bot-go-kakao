@@ -8,24 +8,11 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
-
-type (
-	chatAnalyticsClient            = chatstats.Analytics
-	chatSummaryCursorStore         = chatstats.CursorStore
-	ChatSummaryCursorStore         = chatstats.CursorStore
-	ChatSummaryCursorStoreMetrics  = chatstats.CursorStoreMetrics
-	PostgresChatSummaryCursorStore = chatstats.PostgresCursorStore
-)
-
-var NewPostgresChatSummaryCursorStore = chatstats.NewPostgresCursorStore
 
 func newInMemoryChatSummaryCursorStore() chatstats.CursorStore {
 	return chatstats.NewInMemoryCursorStore()
-}
-
-func NewInMemoryChatSummaryCursorStoreWithMetrics(metrics ChatSummaryCursorStoreMetrics) ChatSummaryCursorStore {
-	return chatstats.NewInMemoryCursorStoreWithMetrics(0, metrics)
 }
 
 func chatstatsDepsVal(s *Service) chatstats.Deps {
@@ -43,19 +30,19 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 		GenerationTimeout: s.workerPolicy.chatSummaryJobTimeout,
 		JobTimeout:        s.workerPolicy.chatSummaryJobTimeout,
 		MaxQueueAge:       s.workerPolicy.chatSummaryMaxQueueAge,
-		AcquirePaidWork: func(ctx context.Context, meta *chatstats.MessageMeta) (func(), bool) {
-			return acquirePaidWork(ctx, s, meta, executionLaneStandard)
+		AcquirePaidWork: func(ctx context.Context, meta *types.MessageContext) (func(), bool) {
+			return acquirePaidWork(ctx, s, meta, types.ExecutionLaneStandard)
 		},
-		RejectIfBanned: func(meta *chatstats.MessageMeta) bool {
+		RejectIfBanned: func(meta *types.MessageContext) bool {
 			return s.rejectIfBanned(meta)
 		},
-		SendReplyWithPolicy: func(ctx context.Context, meta *chatstats.MessageMeta, message string, policy chatstats.ReplyPolicy) bool {
+		SendReplyWithPolicy: func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
 			return s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
 		},
-		SendChatAnalyticsError: func(ctx context.Context, meta *chatstats.MessageMeta, detail string) {
+		SendChatAnalyticsError: func(ctx context.Context, meta *types.MessageContext, detail string) {
 			s.sendLoggedFailureReply(ctx, meta, "chat_analytics_failed", detail, "bot.errors.generation_failed", "send_chat_analytics_error_failed")
 		},
-		HandleAnswerBlocked: func(ctx context.Context, meta *chatstats.MessageMeta, err error) {
+		HandleAnswerBlocked: func(ctx context.Context, meta *types.MessageContext, err error) {
 			s.handleAnswerBlocked(ctx, meta, err)
 		},
 		ValidateGeneratedAnswer:       validateGeneratedAnswer,

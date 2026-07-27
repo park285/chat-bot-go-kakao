@@ -11,9 +11,9 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )

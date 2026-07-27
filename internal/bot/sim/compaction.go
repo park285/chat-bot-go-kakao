@@ -11,6 +11,7 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
@@ -23,7 +24,7 @@ const (
 
 var errSimCheckpointSessionReset = errors.New("simulation checkpoint session reset failed")
 
-func (s Controller) compactSimulation(ctx context.Context, meta *messageContext, state *simstate.SimState, reason string) (*simstate.Checkpoint, error) {
+func (s Controller) compactSimulation(ctx context.Context, meta *types.MessageContext, state *simstate.SimState, reason string) (*simstate.Checkpoint, error) {
 	if err := s.validateSimState(state); err != nil {
 		return nil, fmt.Errorf("validate sim state before compaction: %w", err)
 	}
@@ -86,7 +87,7 @@ func (s Controller) compactSimulation(ctx context.Context, meta *messageContext,
 	}, nil
 }
 
-func (s Controller) renderSimCompactionPrompt(ctx context.Context, meta *messageContext, state *simstate.SimState, reason string) (string, error) {
+func (s Controller) renderSimCompactionPrompt(ctx context.Context, meta *types.MessageContext, state *simstate.SimState, reason string) (string, error) {
 	sess := session.Session{}
 
 	if s.Deps.SimSessions != nil {
@@ -170,7 +171,7 @@ func (s Controller) parseCompactedSimulationState(output string, previous *simst
 	return &hydrated, nil
 }
 
-func (s Controller) applyCheckpointState(ctx context.Context, meta *messageContext, previousState *simstate.SimState, hadPreviousState bool, checkpoint *simstate.Checkpoint, persistCheckpoint bool) error {
+func (s Controller) applyCheckpointState(ctx context.Context, meta *types.MessageContext, previousState *simstate.SimState, hadPreviousState bool, checkpoint *simstate.Checkpoint, persistCheckpoint bool) error {
 	if checkpoint == nil {
 		return errors.New("simulation checkpoint is nil")
 	}
@@ -230,7 +231,7 @@ type autoCheckpointResult struct {
 	compacted bool
 }
 
-func (s Controller) maybeAutoCheckpointBeforeTurn(ctx context.Context, meta *messageContext, state *simstate.SimState, hasState bool) (autoCheckpointResult, error) {
+func (s Controller) maybeAutoCheckpointBeforeTurn(ctx context.Context, meta *types.MessageContext, state *simstate.SimState, hasState bool) (autoCheckpointResult, error) {
 	if !hasState || !shouldAutoCheckpointBeforeNextTurn(state) {
 		return autoCheckpointResult{state: *state}, nil
 	}
@@ -266,7 +267,7 @@ func (s Controller) maybeAutoCheckpointBeforeTurn(ctx context.Context, meta *mes
 	return autoCheckpointResult{state: checkpoint.State, compacted: true}, nil
 }
 
-func (s Controller) rollbackLoadedSimState(ctx context.Context, meta *messageContext, previousState *simstate.SimState, hadPreviousState bool) {
+func (s Controller) rollbackLoadedSimState(ctx context.Context, meta *types.MessageContext, previousState *simstate.SimState, hadPreviousState bool) {
 	if !hadPreviousState {
 		if err := s.Deps.SimStates.Reset(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID); err != nil && s.Deps.Logger != nil {
 			s.Deps.Logger.Warn("sim_state_reset_after_failed_load_failed", slog.Any("error", err))

@@ -11,6 +11,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -25,7 +26,7 @@ func TestHandleAdminCommand_UsageAction(t *testing.T) {
 		&stubSessionStore{}, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
 		Action:  parse.AdminActionUsage,
 		Options: map[string]string{},
 	})
@@ -162,7 +163,7 @@ func TestHandleAdminCommand_ErrorPropagation(t *testing.T) {
 				tt.sess, &stubAuditLogger{}, reply,
 			)
 
-			ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: testAdminID}, &parse.AdminCommand{
+			ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: testAdminID}, &parse.AdminCommand{
 				Action:      tt.action,
 				Options:     tt.opts,
 				Positionals: tt.pos,

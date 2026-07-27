@@ -7,6 +7,8 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/park285/shared-go/pkg/workerpool"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const testSummaryCommand = "!요약"
@@ -67,7 +69,7 @@ func TestCB99AsyncChatSummaryThrottledPerUser_57aa77f8(t *testing.T) {
 	svc.inlineCommandJobs = false
 	svc.chatSummaryPool = summaryQueue
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeSummary, 0)
 	require.True(t, ok)
 

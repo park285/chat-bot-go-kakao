@@ -1,0 +1,199 @@
+package generation
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	outputguard "github.com/park285/shared-go/pkg/outputguard"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+)
+
+type Engine struct {
+	Deps contracts.Deps
+}
+
+var ErrInsufficientImageVisionBudget = errors.New("insufficient image vision budget")
+
+func (e Engine) Execute(
+	ctx context.Context,
+	messages []cliproxy.Message,
+	generate contracts.GenerateFunc,
+) (cliproxy.CompletionResult, error) {
+	answer, err := generate(ctx, messages)
+	if err != nil {
+		return answer, fmt.Errorf("execute generation: %w", err)
+	}
+
+	if cause := context.Cause(ctx); cause != nil {
+		return answer, fmt.Errorf("generation context done: %w", cause)
+	}
+
+	return answer, nil
+}
+
+func (e Engine) Generate(
+	ctx context.Context,
+	meta *types.MessageContext,
+	promptText string,
+	commandKind parse.CommandKind,
+	generationTimeout time.Duration,
+	elapsedBeforeGeneration time.Duration,
+	messages []cliproxy.Message,
+	generate contracts.GenerateFunc,
+) (cliproxy.CompletionResult, error) {
+	if err := e.EnsureRequestBudget(ctx, commandKind); err != nil {
+		attrs := []any{
+			slog.Duration("generation_timeout", generationTimeout),
+			slog.String("generation_kind", KindForLog(commandKind)),
+			slog.Duration("elapsed_before_generation", elapsedBeforeGeneration),
+			slog.Any("error", err),
+		}
+
+		attrs = AppendImageVisionBudget(e.Deps.ImageVisionMinBudget, commandKind, attrs)
+		attrs = AppendTimeoutRemaining(ctx, attrs, "request_timeout_remaining_at_generation_start")
+		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_skipped", attrs)
+
+		e.Deps.Runtime.HandleGenerationError(ctx, meta, promptText, generationTimeout, err)
+
+		return cliproxy.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
+	}
+
+	generationCtx, cancel := e.Deps.Runtime.NewGenerationContext(ctx, generationTimeout)
+	defer cancel()
+
+	generateStartedAt := time.Now()
+
+	attrs := []any{
+		slog.Duration("generation_timeout", generationTimeout),
+		slog.String("generation_kind", KindForLog(commandKind)),
+		slog.Duration("elapsed_before_generation", elapsedBeforeGeneration),
+	}
+
+	attrs = AppendImageVisionBudget(e.Deps.ImageVisionMinBudget, commandKind, attrs)
+	attrs = AppendTimeoutRemaining(ctx, attrs, "request_timeout_remaining_at_generation_start")
+	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_started", attrs)
+
+	answer, err := e.Execute(generationCtx, messages, generate)
+	e.observeWebSearchCalls(answer.WebSearchCalls)
+
+	if err != nil {
+		if e.handleBlockedGenerationOutput(ctx, meta, commandKind, generateStartedAt, err) {
+			return cliproxy.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
+		}
+
+		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_failed", []any{
+			slog.Duration("elapsed", time.Since(generateStartedAt)),
+			slog.Any("error", err),
+			slog.Any("generation_ctx_err", generationCtx.Err()),
+		})
+
+		e.Deps.Runtime.HandleGenerationError(ctx, meta, promptText, generationTimeout, err)
+
+		return cliproxy.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
+	}
+
+	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_succeeded", []any{
+		slog.Duration("elapsed", time.Since(generateStartedAt)),
+		slog.Int("answer_length", utf8.RuneCountInString(strings.TrimSpace(answer.Text))),
+	})
+
+	if metrics := llmMetrics(e.Deps); metrics != nil {
+		metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
+	}
+
+	return answer, nil
+}
+
+func (e Engine) observeWebSearchCalls(calls int) {
+	if e.Deps.WebSearchMetrics != nil {
+		e.Deps.WebSearchMetrics.ObserveWebSearchCalls(calls)
+	}
+}
+
+func (e Engine) handleBlockedGenerationOutput(
+	ctx context.Context,
+	meta *types.MessageContext,
+	commandKind parse.CommandKind,
+	generateStartedAt time.Time,
+	err error,
+) bool {
+	if !errors.Is(err, outputguard.ErrRestrictedGeneratedText) {
+		return false
+	}
+
+	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_blocked", []any{
+		slog.Duration("elapsed", time.Since(generateStartedAt)),
+		slog.Any("error", err),
+	})
+
+	e.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("validate generated answer: %w", err))
+
+	return true
+}
+
+func llmMetrics(d contracts.Deps) contracts.BotLLMMetrics {
+	if d.LLMMetrics != nil {
+		return d.LLMMetrics
+	}
+
+	if metrics, ok := d.Metrics.(contracts.BotLLMMetrics); ok {
+		return metrics
+	}
+
+	return nil
+}
+
+func (e Engine) EnsureRequestBudget(ctx context.Context, commandKind parse.CommandKind) error {
+	if commandKind != parse.CommandAskImage || e.Deps.ImageVisionMinBudget <= 0 {
+		return nil
+	}
+
+	remaining, ok := types.RequestTimeoutRemaining(ctx)
+	if !ok {
+		return nil
+	}
+
+	if remaining >= e.Deps.ImageVisionMinBudget {
+		return nil
+	}
+
+	return fmt.Errorf("%w: remaining=%s min=%s", ErrInsufficientImageVisionBudget, remaining, e.Deps.ImageVisionMinBudget)
+}
+
+func KindForLog(commandKind parse.CommandKind) string {
+	if commandKind == parse.CommandAskImage {
+		return "image"
+	}
+
+	return "text"
+}
+
+func AppendImageVisionBudget(imageVisionMinBudget time.Duration, commandKind parse.CommandKind, attrs []any) []any {
+	if commandKind != parse.CommandAskImage {
+		return attrs
+	}
+
+	return append(attrs, slog.Duration("min_image_vision_budget", imageVisionMinBudget))
+}
+
+func AppendTimeoutRemaining(ctx context.Context, attrs []any, key string) []any {
+	if ctx == nil {
+		return attrs
+	}
+
+	remaining, ok := types.RequestTimeoutRemaining(ctx)
+	if !ok {
+		return attrs
+	}
+
+	return append(attrs, slog.Duration(key, remaining))
+}

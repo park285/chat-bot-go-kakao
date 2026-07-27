@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -16,7 +17,7 @@ const sessionDeleteAttempts = 2
 
 const sessionDeleteProbeLimit = 1000
 
-func (s Controller) handleSessionDeleteCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+func (s Controller) handleSessionDeleteCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
@@ -31,7 +32,7 @@ func (s Controller) handleSessionDeleteCommand(ctx context.Context, meta *messag
 	}
 
 	// 세션 변경 락 획득
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, sessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, SessionLockTimeout)
 	if !ok {
 		return
 	}
@@ -47,7 +48,7 @@ func (s Controller) handleSessionDeleteCommand(ctx context.Context, meta *messag
 	s.Deps.Runtime.SendSessionReply(ctx, meta, formatDeleteResults(deleted, s.Deps.Messages), "send_session_delete_result_message_failed")
 }
 
-func (s Controller) deleteSessionBySeq(ctx context.Context, meta *messageContext, seq int) deleteResult {
+func (s Controller) deleteSessionBySeq(ctx context.Context, meta *types.MessageContext, seq int) deleteResult {
 	md, lookupErr := s.Deps.MetadataRepo.GetBySeq(ctx, meta.RoomID, meta.UserID, seq)
 	if lookupErr != nil {
 		if errors.Is(lookupErr, session.ErrMetadataNotFound) {
@@ -60,7 +61,7 @@ func (s Controller) deleteSessionBySeq(ctx context.Context, meta *messageContext
 	// 진행 중인 질문 완료를 대기하기 위해 대상 세션의 ask lock 획득
 	meta.ActiveSessionID = md.SessionID
 
-	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeAsk, sessionLockTimeout)
+	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeAsk, SessionLockTimeout)
 	if !askOK {
 		return deleteResult{Seq: seq, Failed: true}
 	}
@@ -102,7 +103,7 @@ func (s Controller) deleteSessionBySeq(ctx context.Context, meta *messageContext
 	return deleteResult{Seq: seq}
 }
 
-func (s Controller) catalogStillContainsSession(ctx context.Context, meta *messageContext, sessionID string) bool {
+func (s Controller) catalogStillContainsSession(ctx context.Context, meta *types.MessageContext, sessionID string) bool {
 	refs, err := s.Deps.Catalog.ListSessions(ctx, meta.RoomID, meta.UserID, sessionDeleteProbeLimit)
 	if err != nil {
 		if s.Deps.Logger != nil {
@@ -132,7 +133,7 @@ func (s Controller) abortSessionDeletion(ctx context.Context, sessionID string) 
 }
 
 // deleteSessionCatalog는 멱등 삭제의 ambiguous/transient 실패를 한 번 재시도한다.
-func (s Controller) deleteSessionCatalog(ctx context.Context, meta *messageContext, sessionID string) bool {
+func (s Controller) deleteSessionCatalog(ctx context.Context, meta *types.MessageContext, sessionID string) bool {
 	for attempt := 1; attempt <= sessionDeleteAttempts; attempt++ {
 		err := s.Deps.Catalog.DeleteSession(ctx, meta.RoomID, meta.UserID, sessionID)
 		if err == nil {

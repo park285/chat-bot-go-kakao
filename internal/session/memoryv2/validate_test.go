@@ -4,12 +4,14 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 func TestValidatePatchRejectsMissingSchemaVersion(t *testing.T) {
 	t.Parallel()
 
-	err := ValidatePatch(&Patch{}, &CanonicalState{}, nil)
+	err := ValidatePatch(&memtypes.Patch{}, &memtypes.CanonicalState{}, nil)
 	if !errors.Is(err, ErrInvalidPatchSchema) {
 		t.Fatalf("ValidatePatch() error = %v, want %v", err, ErrInvalidPatchSchema)
 	}
@@ -19,16 +21,16 @@ func TestValidatePatchRejectsUnknownEvidenceTurnID(t *testing.T) {
 	t.Parallel()
 
 	err := ValidatePatch(
-		&Patch{
+		&memtypes.Patch{
 			PatchSchemaVersion: 1,
 			MergeVersion:       1,
-			SetSessionGoal: &GoalPatch{
+			SetSessionGoal: &memtypes.GoalPatch{
 				Priority:        PriorityNormal,
 				EvidenceTurnIDs: []int64{99},
 			},
 		},
-		&CanonicalState{},
-		[]Turn{{TurnID: 1}},
+		&memtypes.CanonicalState{},
+		[]memtypes.Turn{{TurnID: 1}},
 	)
 	if !errors.Is(err, ErrInvalidPatchEvidence) {
 		t.Fatalf("ValidatePatch() error = %v, want %v", err, ErrInvalidPatchEvidence)
@@ -41,10 +43,10 @@ func TestValidatePatchRejectsUnknownTargetID(t *testing.T) {
 	targetID := "fact_999"
 
 	err := ValidatePatch(
-		&Patch{
+		&memtypes.Patch{
 			PatchSchemaVersion: 1,
 			MergeVersion:       1,
-			UpsertFacts: []PatchItem{{
+			UpsertFacts: []memtypes.PatchItem{{
 				TargetID:        &targetID,
 				Text:            "새 텍스트",
 				Status:          StatusActive,
@@ -52,8 +54,8 @@ func TestValidatePatchRejectsUnknownTargetID(t *testing.T) {
 				EvidenceTurnIDs: []int64{1},
 			}},
 		},
-		&CanonicalState{Facts: []Item{{ID: testFactID}}},
-		[]Turn{{TurnID: 1}},
+		&memtypes.CanonicalState{Facts: []memtypes.Item{{ID: testFactID}}},
+		[]memtypes.Turn{{TurnID: 1}},
 	)
 	if !errors.Is(err, ErrInvalidPatchTarget) {
 		t.Fatalf("ValidatePatch() error = %v, want %v", err, ErrInvalidPatchTarget)
@@ -66,10 +68,10 @@ func TestValidatePatchRejectsCrossSectionTargetID(t *testing.T) {
 	targetID := testDecisionID
 
 	err := ValidatePatch(
-		&Patch{
+		&memtypes.Patch{
 			PatchSchemaVersion: 1,
 			MergeVersion:       1,
-			UpsertFacts: []PatchItem{{
+			UpsertFacts: []memtypes.PatchItem{{
 				TargetID:        &targetID,
 				Text:            "새 팩트",
 				Status:          StatusActive,
@@ -77,8 +79,8 @@ func TestValidatePatchRejectsCrossSectionTargetID(t *testing.T) {
 				EvidenceTurnIDs: []int64{1},
 			}},
 		},
-		&CanonicalState{Decisions: []DecisionItem{{Item: Item{ID: testDecisionID}}}},
-		[]Turn{{TurnID: 1}},
+		&memtypes.CanonicalState{Decisions: []memtypes.DecisionItem{{Item: memtypes.Item{ID: testDecisionID}}}},
+		[]memtypes.Turn{{TurnID: 1}},
 	)
 	if !errors.Is(err, ErrInvalidPatchTarget) {
 		t.Fatalf("ValidatePatch() error = %v, want %v", err, ErrInvalidPatchTarget)
@@ -89,11 +91,11 @@ func TestValidatePatchRejectsInvalidOwner(t *testing.T) {
 	t.Parallel()
 
 	err := ValidatePatch(
-		&Patch{
+		&memtypes.Patch{
 			PatchSchemaVersion: 1,
 			MergeVersion:       1,
-			UpsertOpenItems: []PatchOpenItem{{
-				PatchItem: PatchItem{
+			UpsertOpenItems: []memtypes.PatchOpenItem{{
+				PatchItem: memtypes.PatchItem{
 					Text:            "후속 작업",
 					Status:          StatusActive,
 					Priority:        PriorityNormal,
@@ -102,8 +104,8 @@ func TestValidatePatchRejectsInvalidOwner(t *testing.T) {
 				Owner: "nobody",
 			}},
 		},
-		&CanonicalState{},
-		[]Turn{{TurnID: 1}},
+		&memtypes.CanonicalState{},
+		[]memtypes.Turn{{TurnID: 1}},
 	)
 	if !errors.Is(err, ErrInvalidPatchSchema) {
 		t.Fatalf("ValidatePatch() error = %v, want %v", err, ErrInvalidPatchSchema)
@@ -119,7 +121,7 @@ func TestValidatePatchRejectsSemanticSchemaViolations(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := ValidatePatch(&tc.patch, &CanonicalState{}, []Turn{{TurnID: 1}})
+			err := ValidatePatch(&tc.patch, &memtypes.CanonicalState{}, []memtypes.Turn{{TurnID: 1}})
 			if !errors.Is(err, ErrInvalidPatchSchema) {
 				t.Fatalf("ValidatePatch() error = %v, want %v", err, ErrInvalidPatchSchema)
 			}
@@ -133,17 +135,17 @@ func TestValidatePatchRejectsGoalWithoutEvidence(t *testing.T) {
 	goalText := "새 목표"
 
 	err := ValidatePatch(
-		&Patch{
+		&memtypes.Patch{
 			PatchSchemaVersion: 1,
 			MergeVersion:       1,
-			SetSessionGoal: &GoalPatch{
+			SetSessionGoal: &memtypes.GoalPatch{
 				Text:            &goalText,
 				Priority:        PriorityNormal,
 				EvidenceTurnIDs: nil,
 			},
 		},
-		&CanonicalState{},
-		[]Turn{{TurnID: 1}},
+		&memtypes.CanonicalState{},
+		[]memtypes.Turn{{TurnID: 1}},
 	)
 	if !errors.Is(err, ErrInvalidPatchSchema) {
 		t.Fatalf("ValidatePatch() error = %v, want %v", err, ErrInvalidPatchSchema)
@@ -153,15 +155,15 @@ func TestValidatePatchRejectsGoalWithoutEvidence(t *testing.T) {
 //nolint:funlen,maintidx // 테스트 케이스를 한데 모아 schema 위반 매트릭스를 보존한다.
 func semanticSchemaViolationCases(goalText string) []struct {
 	name  string
-	patch Patch
+	patch memtypes.Patch
 } {
 	return []struct {
 		name  string
-		patch Patch
+		patch memtypes.Patch
 	}{
 		{
 			name: "segment summary too long",
-			patch: Patch{
+			patch: memtypes.Patch{
 				PatchSchemaVersion: 1,
 				MergeVersion:       1,
 				SegmentSummary:     strings.Repeat("a", 6001),
@@ -169,18 +171,18 @@ func semanticSchemaViolationCases(goalText string) []struct {
 		},
 		{
 			name: "too many fact items",
-			patch: Patch{
+			patch: memtypes.Patch{
 				PatchSchemaVersion: 1,
 				MergeVersion:       1,
-				UpsertFacts:        make([]PatchItem, 65),
+				UpsertFacts:        make([]memtypes.PatchItem, 65),
 			},
 		},
 		{
 			name: "empty goal text",
-			patch: Patch{
+			patch: memtypes.Patch{
 				PatchSchemaVersion: 1,
 				MergeVersion:       1,
-				SetSessionGoal: &GoalPatch{
+				SetSessionGoal: &memtypes.GoalPatch{
 					Text:            &goalText,
 					Priority:        PriorityNormal,
 					EvidenceTurnIDs: []int64{1},
@@ -189,11 +191,11 @@ func semanticSchemaViolationCases(goalText string) []struct {
 		},
 		{
 			name: "decision empty decision",
-			patch: Patch{
+			patch: memtypes.Patch{
 				PatchSchemaVersion: 1,
 				MergeVersion:       1,
-				UpsertDecisions: []PatchDecision{{
-					PatchItem: PatchItem{
+				UpsertDecisions: []memtypes.PatchDecision{{
+					PatchItem: memtypes.PatchItem{
 						Text:            "결정",
 						Status:          StatusActive,
 						Priority:        PriorityNormal,
@@ -206,11 +208,11 @@ func semanticSchemaViolationCases(goalText string) []struct {
 		},
 		{
 			name: "artifact empty kind",
-			patch: Patch{
+			patch: memtypes.Patch{
 				PatchSchemaVersion: 1,
 				MergeVersion:       1,
-				UpsertArtifacts: []PatchArtifact{{
-					PatchItem: PatchItem{
+				UpsertArtifacts: []memtypes.PatchArtifact{{
+					PatchItem: memtypes.PatchItem{
 						Text:            "아티팩트",
 						Status:          StatusActive,
 						Priority:        PriorityNormal,
@@ -224,11 +226,11 @@ func semanticSchemaViolationCases(goalText string) []struct {
 		},
 		{
 			name: "artifact empty value",
-			patch: Patch{
+			patch: memtypes.Patch{
 				PatchSchemaVersion: 1,
 				MergeVersion:       1,
-				UpsertArtifacts: []PatchArtifact{{
-					PatchItem: PatchItem{
+				UpsertArtifacts: []memtypes.PatchArtifact{{
+					PatchItem: memtypes.PatchItem{
 						Text:            "아티팩트",
 						Status:          StatusActive,
 						Priority:        PriorityNormal,
@@ -242,10 +244,10 @@ func semanticSchemaViolationCases(goalText string) []struct {
 		},
 		{
 			name: "text too long",
-			patch: Patch{
+			patch: memtypes.Patch{
 				PatchSchemaVersion: 1,
 				MergeVersion:       1,
-				UpsertFacts: []PatchItem{{
+				UpsertFacts: []memtypes.PatchItem{{
 					Text:            strings.Repeat("a", 4001),
 					Status:          StatusActive,
 					Priority:        PriorityNormal,

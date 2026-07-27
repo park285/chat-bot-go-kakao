@@ -11,8 +11,8 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
 func newMentionInboxTestPool(t *testing.T) *pgxpool.Pool {

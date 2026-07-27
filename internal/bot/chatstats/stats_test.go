@@ -8,6 +8,8 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type mentionStatsAnalyticsStub struct {
@@ -91,10 +93,10 @@ func TestBuildMentionChatStatsUsesCurrentRoomMemberNicknameWhenMentionNameMissin
 
 	stats, err := ctrl.buildMentionChatStats(
 		t.Context(),
-		&MessageMeta{RoomID: "123"},
+		&types.MessageContext{RoomID: "123"},
 		roomID,
 		targetUserID,
-		MentionTarget{UserID: "456"},
+		types.IncomingMentionTarget{UserID: "456"},
 	)
 	if err != nil {
 		t.Fatalf("buildMentionChatStats() error = %v", err)
@@ -129,10 +131,10 @@ func TestBuildMentionChatStatsIgnoresUnresolvedMemberNicknameBeforeHistory(t *te
 
 	stats, err := ctrl.buildMentionChatStats(
 		t.Context(),
-		&MessageMeta{RoomID: "123"},
+		&types.MessageContext{RoomID: "123"},
 		roomID,
 		targetUserID,
-		MentionTarget{UserID: "456"},
+		types.IncomingMentionTarget{UserID: "456"},
 	)
 	if err != nil {
 		t.Fatalf("buildMentionChatStats() error = %v", err)
@@ -155,10 +157,10 @@ func TestBuildMentionChatStatsMarksTruncatedWhenHistoryExceedsCap(t *testing.T) 
 
 	stats, err := ctrl.buildMentionChatStats(
 		t.Context(),
-		&MessageMeta{RoomID: "123"},
+		&types.MessageContext{RoomID: "123"},
 		123,
 		456,
-		MentionTarget{UserID: "456"},
+		types.IncomingMentionTarget{UserID: "456"},
 	)
 	if err != nil {
 		t.Fatalf("buildMentionChatStats() error = %v", err)
@@ -176,7 +178,7 @@ func TestBuildMentionChatStatsMarksTruncatedWhenHistoryExceedsCap(t *testing.T) 
 func TestBuildMentionChatStatsIncludesTodayInsideLatestCappedWindow(t *testing.T) {
 	t.Parallel()
 
-	now := time.Now().In(ChatStatsTimeZone)
+	now := time.Now().In(types.KSTZone)
 	events := make([]iris.RoomEventRecord, chatStatsMaxTotalEvents+1)
 
 	for i := range events {
@@ -199,10 +201,10 @@ func TestBuildMentionChatStatsIncludesTodayInsideLatestCappedWindow(t *testing.T
 
 	stats, err := ctrl.buildMentionChatStats(
 		t.Context(),
-		&MessageMeta{RoomID: "123"},
+		&types.MessageContext{RoomID: "123"},
 		123,
 		456,
-		MentionTarget{UserID: "456"},
+		types.IncomingMentionTarget{UserID: "456"},
 	)
 	if err != nil {
 		t.Fatalf("buildMentionChatStats() error = %v", err)

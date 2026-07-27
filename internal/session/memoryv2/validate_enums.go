@@ -2,9 +2,11 @@ package memoryv2
 
 import (
 	"strings"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
-func stateOpenItemIndex(items []OpenItem) map[string]struct{} {
+func stateOpenItemIndex(items []memtypes.OpenItem) map[string]struct{} {
 	index := make(map[string]struct{}, len(items))
 	for i := range items {
 		index[items[i].ID] = struct{}{}
@@ -13,7 +15,7 @@ func stateOpenItemIndex(items []OpenItem) map[string]struct{} {
 	return index
 }
 
-func stateArtifactIndex(items []ArtifactItem) map[string]struct{} {
+func stateArtifactIndex(items []memtypes.ArtifactItem) map[string]struct{} {
 	index := make(map[string]struct{}, len(items))
 	for i := range items {
 		index[items[i].ID] = struct{}{}

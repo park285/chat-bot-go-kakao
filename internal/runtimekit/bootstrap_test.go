@@ -11,7 +11,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
 func TestBuildRuntimeBootstrapCleansUpOnTracingFailure(t *testing.T) {

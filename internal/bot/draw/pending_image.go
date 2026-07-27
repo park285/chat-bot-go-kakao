@@ -7,6 +7,7 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -15,7 +16,7 @@ type drawEditPromptSnapshot struct {
 	systemInstruction string
 }
 
-func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *MessageMeta, imageURL, promptText string, observeAccepted bool) {
+func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, promptText string, observeAccepted bool) {
 	if s.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
@@ -32,7 +33,7 @@ func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *Messa
 	}
 
 	if isNilDependency(s.Deps.ImageCreator) || isNilDependency(s.Deps.ImageReplier) {
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.unavailable"), ReplyPolicy{
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.unavailable"), types.ReplyPolicy{
 			FailureLog: "send_draw_unavailable_message_failed",
 		})
 
@@ -61,7 +62,7 @@ func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *Messa
 
 	request := s.buildUploadedDrawEditRequest(snapshot.prompt, snapshot.systemInstruction, baseImage)
 
-	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeDraw, s.Deps.Runtime.DrawLockTimeout())
+	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, s.Deps.Runtime.DrawLockTimeout())
 	if !locked {
 		return
 	}
@@ -73,11 +74,11 @@ func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *Messa
 	}
 }
 
-func (s Controller) HandleIncomingDrawImageEdit(ctx context.Context, meta *MessageMeta, imageURL, promptText string, observeAccepted bool) {
+func (s Controller) HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, promptText string, observeAccepted bool) {
 	s.handleIncomingDrawImageEdit(ctx, meta, imageURL, promptText, observeAccepted)
 }
 
-func (s Controller) buildDrawEditPromptSnapshot(ctx context.Context, meta *MessageMeta, promptText string) (drawEditPromptSnapshot, bool) {
+func (s Controller) buildDrawEditPromptSnapshot(ctx context.Context, meta *types.MessageContext, promptText string) (drawEditPromptSnapshot, bool) {
 	release, ok := s.acquireDrawSnapshotLock(ctx, meta)
 	if !ok {
 		return drawEditPromptSnapshot{}, false
@@ -91,7 +92,7 @@ func (s Controller) buildDrawEditPromptSnapshot(ctx context.Context, meta *Messa
 	}, true
 }
 
-func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *MessageMeta, imageURL string) (DrawImageBlob, bool) {
+func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *types.MessageContext, imageURL string) (DrawImageBlob, bool) {
 	if s.Deps.Logger != nil {
 		s.Deps.Logger.Debug("image_download_attempt",
 			slog.String("room", meta.RoomID),
@@ -102,7 +103,7 @@ func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *Message
 	result, err := s.Deps.Runtime.DownloadImage(ctx, imageURL)
 	if err != nil {
 		s.Deps.Runtime.LogImageDownloadFailure(meta.UserID, err, imageURL)
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.image.download_failed"), ReplyPolicy{
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.image.download_failed"), types.ReplyPolicy{
 			FailureLog: "send_draw_edit_image_download_failure_message_failed",
 		})
 
@@ -130,7 +131,7 @@ func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *Message
 	}, true
 }
 
-func (s Controller) reserveDrawQuota(ctx context.Context, meta *MessageMeta) (QuotaReservation, bool) {
+func (s Controller) reserveDrawQuota(ctx context.Context, meta *types.MessageContext) (QuotaReservation, bool) {
 	if s.Deps.Runtime.IsImageQuotaExemptRoom(meta) || s.Deps.Runtime.IsImageQuotaExemptUser(meta) {
 		return QuotaReservation{Remaining: -1}, true
 	}
@@ -144,7 +145,7 @@ func (s Controller) reserveDrawQuota(ctx context.Context, meta *MessageMeta) (Qu
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.quota_exceeded",
 			messageprovider.P("Used", qe.Used),
 			messageprovider.P("Limit", qe.Limit),
-		), ReplyPolicy{
+		), types.ReplyPolicy{
 			FailureLog: "send_draw_quota_exceeded_message_failed",
 		})
 
@@ -152,7 +153,7 @@ func (s Controller) reserveDrawQuota(ctx context.Context, meta *MessageMeta) (Qu
 	}
 
 	if unavailable {
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.quota_unavailable"), ReplyPolicy{
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.quota_unavailable"), types.ReplyPolicy{
 			FailureLog: "send_draw_quota_unavailable_message_failed",
 		})
 

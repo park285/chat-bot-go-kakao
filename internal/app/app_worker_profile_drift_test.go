@@ -12,7 +12,7 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
 const testObservedIrisProfileHash = "092404374e6b5758fc6b629e8733198df390a7bfd167ef646f07646d124b31ad"

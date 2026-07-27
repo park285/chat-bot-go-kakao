@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -23,7 +24,7 @@ func TestHandleSessionDeleteRetryConvergesAfterCommitFailure(t *testing.T) {
 		irisClient: replier, messages: phase4TestMessages(t),
 	})
 	controller := Controller{Deps: svc.Deps()}
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	command := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"}
 
 	controller.handleSessionDeleteCommand(t.Context(), meta, command)
@@ -52,7 +53,7 @@ func TestHandleSessionDeleteRetryConvergesAfterMetadataFailure(t *testing.T) {
 		irisClient: replier, messages: phase4TestMessages(t),
 	})
 	controller := Controller{Deps: svc.Deps()}
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	command := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"}
 
 	controller.handleSessionDeleteCommand(t.Context(), meta, command)

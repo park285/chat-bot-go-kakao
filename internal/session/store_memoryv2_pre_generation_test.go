@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 func TestCompactBeforeGenerationRunsWhenCurrentInputExceedsBudget(t *testing.T) {
@@ -19,7 +19,7 @@ func TestCompactBeforeGenerationRunsWhenCurrentInputExceedsBudget(t *testing.T) 
 	store.memoryV2.budget.TargetTailTokens = 1000
 
 	generator := &stubMemoryV2PatchGenerator{
-		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
+		patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
 	}
 
 	store.memoryV2.generator = generator
@@ -49,7 +49,7 @@ func TestCompactBeforeGenerationFailsWhenEmergencyInputCannotCompact(t *testing.
 
 	store.memoryV2.defaultModel = unknownMemoryV2TestModel
 	store.memoryV2.generator = &stubMemoryV2PatchGenerator{
-		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
+		patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
 	}
 
 	_, err := store.CompactBeforeGeneration(t.Context(), "sid-no-prefix", "", "", unknownMemoryV2TestModel, 15000)
@@ -66,7 +66,7 @@ func TestCompactBeforeGenerationTimesOutWaitingForInFlightCompaction(t *testing.
 	store.memoryV2.defaultModel = unknownMemoryV2TestModel
 	store.memoryV2.compactTimeout = 10 * time.Millisecond
 	store.memoryV2.generator = &stubMemoryV2PatchGenerator{
-		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
+		patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
 	}
 
 	sid := sessionScopeID("room-pre-generation-busy", "", "")

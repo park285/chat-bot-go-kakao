@@ -11,11 +11,12 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
-func (s Controller) guardSimState(ctx context.Context, meta *messageContext, state *simstate.SimState) bool {
+func (s Controller) guardSimState(ctx context.Context, meta *types.MessageContext, state *simstate.SimState) bool {
 	if err := s.validateSimState(state); err != nil {
 		s.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
 
@@ -67,7 +68,7 @@ func validateSimCheckpoint(guard PromptGuard, checkpoint *simstate.Checkpoint) e
 	return nil
 }
 
-func (s Controller) persistSimulationState(ctx context.Context, meta *messageContext, state *simstate.SimState) error {
+func (s Controller) persistSimulationState(ctx context.Context, meta *types.MessageContext, state *simstate.SimState) error {
 	if err := s.validateSimState(state); err != nil {
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Warn("sim_state_update_validation_failed", slog.Any("error", unwrapSimStateValidationError(err)))
@@ -97,7 +98,7 @@ func unwrapSimStateValidationError(err error) error {
 	return err
 }
 
-func (s Controller) generateSimulationStateUpdate(ctx context.Context, meta *messageContext, prev *simstate.SimState, promptText, narrative string) (simstate.SimState, bool) {
+func (s Controller) generateSimulationStateUpdate(ctx context.Context, meta *types.MessageContext, prev *simstate.SimState, promptText, narrative string) (simstate.SimState, bool) {
 	userPrompt, ok := s.buildSimStateUpdatePrompt(prev, promptText, narrative)
 	if !ok {
 		return simstate.SimState{}, false
@@ -143,7 +144,7 @@ func buildSimulationStateUpdateMessages(static func(string) (string, error), use
 	}, "", nil
 }
 
-func completeSimulationStateUpdate(ctx context.Context, deps *Deps, meta *messageContext, messages []cliproxy.Message) (simstate.SimState, bool) {
+func completeSimulationStateUpdate(ctx context.Context, deps *Deps, meta *types.MessageContext, messages []cliproxy.Message) (simstate.SimState, bool) {
 	protection, err := generationprotect.NewGenerationProtection(messages)
 	if err != nil {
 		if deps.Logger != nil {

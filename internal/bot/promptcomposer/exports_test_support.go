@@ -19,9 +19,3 @@ func SetCurrentTimeInKST(fn func() time.Time) func() {
 		currentTimeInKSTMu.Unlock()
 	}
 }
-
-const (
-	MessageRoleSystem    = messageRoleSystem
-	MessageRoleDeveloper = messageRoleDeveloper
-	MessageRoleUser      = messageRoleUser
-)

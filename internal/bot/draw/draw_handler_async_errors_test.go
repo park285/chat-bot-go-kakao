@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type contextRecordingDrawStateStore struct {
@@ -45,7 +46,7 @@ type contextRecordingDrawStateSnapshot struct {
 	getHasDeadline   bool
 }
 
-func (s *contextRecordingDrawStateStore) Store(ctx context.Context, state *ImageState, _ *MessageMeta) error {
+func (s *contextRecordingDrawStateStore) Store(ctx context.Context, state *ImageState, _ *types.MessageContext) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -72,7 +73,7 @@ func (s *contextRecordingDrawStateStore) Store(ctx context.Context, state *Image
 	return nil
 }
 
-func (s *contextRecordingDrawStateStore) Get(ctx context.Context, _ *MessageMeta) (*ImageState, bool, error) {
+func (s *contextRecordingDrawStateStore) Get(ctx context.Context, _ *types.MessageContext) (*ImageState, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -136,7 +137,7 @@ func TestHandleDrawImage_BackgroundJobStoresStateAfterRequestContextCanceled(t *
 	done := make(chan struct{})
 
 	go func() {
-		h.ctrl.HandleDrawImageCommand(ctx, &MessageMeta{
+		h.ctrl.HandleDrawImageCommand(ctx, &types.MessageContext{
 			RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2,
 		}, parseDrawCommand("잠자는 캐릭터"))
 		close(done)
@@ -168,7 +169,7 @@ func TestHandleDrawImage_GuardBlocked(t *testing.T) {
 		h.guard = &drawTestGuard{errBySource: map[string]error{"image_prompt": errors.New("blocked")}}
 	})
 
-	h.handleDraw(t, "bad", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "bad", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, 0, h.creator.calls)
@@ -181,7 +182,7 @@ func TestHandleDrawImage_GenerationFailed(t *testing.T) {
 
 	h.creator.err = errors.New("gen failed")
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawAccepted, "draw_failed"}, h.replySnapshot())
@@ -196,7 +197,7 @@ func TestHandleDrawImage_GenerationRefusedRepliesSafetyMessage(t *testing.T) {
 	h.creator.err = fmt.Errorf("generate image: %w", ErrImageGenerationRefused)
 	h.ctrl.Deps.Logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawAccepted, "safety_blocked"}, h.replySnapshot())
@@ -218,7 +219,7 @@ func TestHandleDrawImage_ImageCreatorNil(t *testing.T) {
 		h.imageCreator = (*stubImageCreator)(nil)
 	})
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 
 	assert.Equal(t, []string{"draw_unavailable"}, h.replySnapshot())
 }
@@ -229,7 +230,7 @@ func TestHandleDrawImage_ImageReplierNil(t *testing.T) {
 		h.imageReplier = (*recordingImageReplier)(nil)
 	})
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 
 	assert.Equal(t, []string{"draw_unavailable"}, h.replySnapshot())
 }
@@ -239,7 +240,7 @@ func TestHandleDrawImage_ImageSendFails(t *testing.T) {
 
 	h.replier.err = errors.New("send failed")
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawAccepted, "image_send_failed"}, h.replySnapshot())
@@ -250,7 +251,7 @@ func TestHandleDrawImage_NoImageData(t *testing.T) {
 
 	h.creator.result = &DrawImageResult{Text: "text only"}
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawAccepted, "draw_no_image"}, h.replySnapshot())
@@ -266,7 +267,7 @@ func TestHandleDrawImage_NoImagePartLogsWarning(t *testing.T) {
 	h.creator.err = fmt.Errorf("generate image: %w", ErrNoImageGenerated)
 	h.ctrl.Deps.Logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawAccepted, "draw_no_image"}, h.replySnapshot())
@@ -290,7 +291,7 @@ func TestHandleIncomingImageDrawEdit_DownloadFailed(t *testing.T) {
 		}
 	})
 
-	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: testUserID}, "https://example.invalid/image.png", "더 선명하게", true)
+	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: testUserID}, "https://example.invalid/image.png", "더 선명하게", true)
 	h.wait(t)
 
 	assert.Equal(t, []string{"image_download_failed"}, h.replySnapshot())

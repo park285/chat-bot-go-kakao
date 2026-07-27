@@ -6,6 +6,8 @@ import (
 
 	json "github.com/park285/shared-go/pkg/json"
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 const (
@@ -18,18 +20,18 @@ type Guard interface {
 }
 
 type PatchFilterResult struct {
-	Patch             Patch
+	Patch             memtypes.Patch
 	RejectedFields    int
 	RejectedItems     int
 	AggregateFallback bool
 }
 
 type ChatLogFilterResult struct {
-	Turns            []Turn
+	Turns            []memtypes.Turn
 	RejectedMessages int
 }
 
-func FilterPatchForPersistence(guard Guard, patch *Patch) (PatchFilterResult, error) {
+func FilterPatchForPersistence(guard Guard, patch *memtypes.Patch) (PatchFilterResult, error) {
 	if guard == nil {
 		return PatchFilterResult{}, promptguard.ErrGuardUnavailable
 	}
@@ -38,7 +40,7 @@ func FilterPatchForPersistence(guard Guard, patch *Patch) (PatchFilterResult, er
 		return PatchFilterResult{}, ErrInvalidPatchSchema
 	}
 
-	result := PatchFilterResult{Patch: Patch{
+	result := PatchFilterResult{Patch: memtypes.Patch{
 		PatchSchemaVersion: patch.PatchSchemaVersion,
 		MergeVersion:       patch.MergeVersion,
 		SegmentSummary:     patch.SegmentSummary,
@@ -77,12 +79,12 @@ func FilterPatchForPersistence(guard Guard, patch *Patch) (PatchFilterResult, er
 	return result, nil
 }
 
-func FilterChatLogForCompaction(guard Guard, turns []Turn) (ChatLogFilterResult, error) {
+func FilterChatLogForCompaction(guard Guard, turns []memtypes.Turn) (ChatLogFilterResult, error) {
 	if guard == nil {
 		return ChatLogFilterResult{}, promptguard.ErrGuardUnavailable
 	}
 
-	result := ChatLogFilterResult{Turns: append([]Turn(nil), turns...)}
+	result := ChatLogFilterResult{Turns: append([]memtypes.Turn(nil), turns...)}
 	for i := range result.Turns {
 		rejected, err := checkGuardText(guard, result.Turns[i].Content, promptguard.SourceChatLog)
 		if err != nil {
@@ -98,7 +100,7 @@ func FilterChatLogForCompaction(guard Guard, turns []Turn) (ChatLogFilterResult,
 	return result, nil
 }
 
-func filterPatchGoal(guard Guard, patch *Patch, result *PatchFilterResult) error {
+func filterPatchGoal(guard Guard, patch *memtypes.Patch, result *PatchFilterResult) error {
 	if patch.SetSessionGoal == nil {
 		return nil
 	}
@@ -127,7 +129,7 @@ func filterPatchGoal(guard Guard, patch *Patch, result *PatchFilterResult) error
 	return nil
 }
 
-func filterPatchItems(guard Guard, patch *Patch, result *PatchFilterResult) error {
+func filterPatchItems(guard Guard, patch *memtypes.Patch, result *PatchFilterResult) error {
 	var err error
 
 	result.Patch.UpsertFacts, err = filterPatchItemSlice(guard, patch.UpsertFacts, result)
@@ -158,8 +160,8 @@ func filterPatchItems(guard Guard, patch *Patch, result *PatchFilterResult) erro
 	return nil
 }
 
-func filterPatchItemSlice(guard Guard, items []PatchItem, result *PatchFilterResult) ([]PatchItem, error) {
-	filtered := make([]PatchItem, 0, len(items))
+func filterPatchItemSlice(guard Guard, items []memtypes.PatchItem, result *PatchFilterResult) ([]memtypes.PatchItem, error) {
+	filtered := make([]memtypes.PatchItem, 0, len(items))
 	for i := range items {
 		rejected, err := checkPatchFields(guard, items[i].Text)
 		if err != nil {
@@ -178,8 +180,8 @@ func filterPatchItemSlice(guard Guard, items []PatchItem, result *PatchFilterRes
 	return filtered, nil
 }
 
-func filterPatchDecisionSlice(guard Guard, items []PatchDecision, result *PatchFilterResult) ([]PatchDecision, error) {
-	filtered := make([]PatchDecision, 0, len(items))
+func filterPatchDecisionSlice(guard Guard, items []memtypes.PatchDecision, result *PatchFilterResult) ([]memtypes.PatchDecision, error) {
+	filtered := make([]memtypes.PatchDecision, 0, len(items))
 	for i := range items {
 		rejected, err := checkPatchFields(guard, items[i].Text, items[i].Topic, items[i].Decision)
 		if err != nil {
@@ -198,8 +200,8 @@ func filterPatchDecisionSlice(guard Guard, items []PatchDecision, result *PatchF
 	return filtered, nil
 }
 
-func filterPatchOpenItemSlice(guard Guard, items []PatchOpenItem, result *PatchFilterResult) ([]PatchOpenItem, error) {
-	filtered := make([]PatchOpenItem, 0, len(items))
+func filterPatchOpenItemSlice(guard Guard, items []memtypes.PatchOpenItem, result *PatchFilterResult) ([]memtypes.PatchOpenItem, error) {
+	filtered := make([]memtypes.PatchOpenItem, 0, len(items))
 	for i := range items {
 		rejected, err := checkPatchFields(guard, items[i].Text, items[i].Owner)
 		if err != nil {
@@ -218,8 +220,8 @@ func filterPatchOpenItemSlice(guard Guard, items []PatchOpenItem, result *PatchF
 	return filtered, nil
 }
 
-func filterPatchArtifactSlice(guard Guard, items []PatchArtifact, result *PatchFilterResult) ([]PatchArtifact, error) {
-	filtered := make([]PatchArtifact, 0, len(items))
+func filterPatchArtifactSlice(guard Guard, items []memtypes.PatchArtifact, result *PatchFilterResult) ([]memtypes.PatchArtifact, error) {
+	filtered := make([]memtypes.PatchArtifact, 0, len(items))
 	for i := range items {
 		rejected, err := checkPatchFields(guard, items[i].Text, items[i].Name, items[i].Kind, items[i].Value)
 		if err != nil {
@@ -278,8 +280,8 @@ func checkGuardText(guard Guard, text string, source promptguard.Source) (bool, 
 	return false, promptguard.ErrGuardUnavailable
 }
 
-func emptyPersistentPatch(source *Patch) Patch {
-	return Patch{
+func emptyPersistentPatch(source *memtypes.Patch) memtypes.Patch {
+	return memtypes.Patch{
 		PatchSchemaVersion: source.PatchSchemaVersion,
 		MergeVersion:       source.MergeVersion,
 		SegmentSummary:     OmittedSegmentSummary,

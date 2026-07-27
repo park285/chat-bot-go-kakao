@@ -7,6 +7,8 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 const securityFieldSentinel = "field-sentinel"
@@ -64,7 +66,7 @@ func TestFilterPatchForPersistenceRemovesRejectedItemsAndUsesFixedSummary(t *tes
 	guard := &securityTestGuard{blockedSubstring: "instruction-sentinel", decision: promptguard.DecisionReview}
 	patch := validSecurityTestPatch()
 
-	patch.UpsertFacts = append(patch.UpsertFacts, PatchItem{
+	patch.UpsertFacts = append(patch.UpsertFacts, memtypes.PatchItem{
 		Text: "instruction-sentinel", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1},
 	})
 	patch.SegmentSummary = "instruction-sentinel"
@@ -82,13 +84,13 @@ func TestFilterPatchForPersistenceRemovesRejectedItemsAndUsesFixedSummary(t *tes
 func TestFilterPatchForPersistenceChecksAllDecisionAndArtifactTextFields(t *testing.T) {
 	t.Parallel()
 
-	for _, mutate := range []func(*Patch){
-		func(patch *Patch) { patch.UpsertDecisions[0].Topic = securityFieldSentinel },
-		func(patch *Patch) { patch.UpsertDecisions[0].Decision = securityFieldSentinel },
-		func(patch *Patch) { patch.UpsertOpenItems[0].Owner = securityFieldSentinel },
-		func(patch *Patch) { patch.UpsertArtifacts[0].Name = securityFieldSentinel },
-		func(patch *Patch) { patch.UpsertArtifacts[0].Kind = securityFieldSentinel },
-		func(patch *Patch) { patch.UpsertArtifacts[0].Value = securityFieldSentinel },
+	for _, mutate := range []func(*memtypes.Patch){
+		func(patch *memtypes.Patch) { patch.UpsertDecisions[0].Topic = securityFieldSentinel },
+		func(patch *memtypes.Patch) { patch.UpsertDecisions[0].Decision = securityFieldSentinel },
+		func(patch *memtypes.Patch) { patch.UpsertOpenItems[0].Owner = securityFieldSentinel },
+		func(patch *memtypes.Patch) { patch.UpsertArtifacts[0].Name = securityFieldSentinel },
+		func(patch *memtypes.Patch) { patch.UpsertArtifacts[0].Kind = securityFieldSentinel },
+		func(patch *memtypes.Patch) { patch.UpsertArtifacts[0].Value = securityFieldSentinel },
 	} {
 		patch := validSecurityTestPatch()
 		mutate(&patch)
@@ -129,9 +131,9 @@ func TestFilterPatchForPersistenceFailsClosedWhenGuardUnavailable(t *testing.T) 
 func TestFilterChatLogForCompactionReplacesRejectedContentWithoutMutatingSource(t *testing.T) {
 	t.Parallel()
 
-	turns := []Turn{
-		{TurnID: 1, Role: RoleUser, Content: "safe"},
-		{TurnID: 2, Role: RoleAssistant, Content: "chat-sentinel"},
+	turns := []memtypes.Turn{
+		{TurnID: 1, Role: memtypes.RoleUser, Content: "safe"},
+		{TurnID: 2, Role: memtypes.RoleAssistant, Content: "chat-sentinel"},
 	}
 	guard := &securityTestGuard{blockedSubstring: "chat-sentinel", decision: promptguard.DecisionReview}
 
@@ -152,33 +154,33 @@ func TestFilterChatLogForCompactionReplacesRejectedContentWithoutMutatingSource(
 func TestFilterChatLogForCompactionFailsClosedWhenGuardUnavailable(t *testing.T) {
 	t.Parallel()
 
-	_, err := FilterChatLogForCompaction(&securityTestGuard{unavailable: true}, []Turn{{Content: "safe"}})
+	_, err := FilterChatLogForCompaction(&securityTestGuard{unavailable: true}, []memtypes.Turn{{Content: "safe"}})
 	assert.ErrorIs(t, err, promptguard.ErrGuardUnavailable)
 }
 
-func validSecurityTestPatch() Patch {
+func validSecurityTestPatch() memtypes.Patch {
 	goal := "safe goal"
 
-	return Patch{
+	return memtypes.Patch{
 		PatchSchemaVersion: 1,
 		MergeVersion:       1,
-		SetSessionGoal:     &GoalPatch{Text: &goal, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1}},
-		UpsertFacts: []PatchItem{{
+		SetSessionGoal:     &memtypes.GoalPatch{Text: &goal, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1}},
+		UpsertFacts: []memtypes.PatchItem{{
 			Text: "safe fact", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1},
 		}},
-		UpsertConstraints: []PatchItem{{
+		UpsertConstraints: []memtypes.PatchItem{{
 			Text: "safe constraint", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1},
 		}},
-		UpsertDecisions: []PatchDecision{{
-			PatchItem: PatchItem{Text: "safe decision text", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1}},
+		UpsertDecisions: []memtypes.PatchDecision{{
+			PatchItem: memtypes.PatchItem{Text: "safe decision text", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1}},
 			Topic:     "safe topic", Decision: "safe decision",
 		}},
-		UpsertOpenItems: []PatchOpenItem{{
-			PatchItem: PatchItem{Text: "safe open item", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1}},
+		UpsertOpenItems: []memtypes.PatchOpenItem{{
+			PatchItem: memtypes.PatchItem{Text: "safe open item", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1}},
 			Owner:     OwnerUser,
 		}},
-		UpsertArtifacts: []PatchArtifact{{
-			PatchItem: PatchItem{Text: "safe artifact text", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1}},
+		UpsertArtifacts: []memtypes.PatchArtifact{{
+			PatchItem: memtypes.PatchItem{Text: "safe artifact text", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1}},
 			Name:      "safe name", Kind: "safe kind", Value: "safe value",
 		}},
 		SegmentSummary: "safe summary",

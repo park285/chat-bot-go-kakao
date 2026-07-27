@@ -9,7 +9,8 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 type mentionInboxMetricsStub struct {
@@ -76,7 +77,7 @@ func TestHandleMentionInboxReturnSerializesConcurrentCarriersForSameClaim(t *tes
 		release: release,
 	}
 	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 	results := make(chan bool, 2)
 
 	go func() {
@@ -140,7 +141,7 @@ func TestHandleMentionInboxReturnFailureSequenceTerminalizesAtAttemptCap(t *test
 
 	service.mentionInboxDelivery.metrics = metrics
 
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	for attempt := 1; attempt <= mentioninbox.MaxDeliveryAttempts; attempt++ {
 		if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
@@ -209,7 +210,7 @@ func TestHandleMentionInboxReturnContinuesWhenSendFailureRecordCannotCommit(t *t
 
 	service.mentionInboxDelivery.metrics = metrics
 
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want carrier processing despite record failure")
@@ -236,7 +237,7 @@ func TestHandleMentionInboxReturnCompletionFailureKeepsFirstAttemptCutoff(t *tes
 	}
 	replier := &markdownReplierStub{}
 	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	if service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = true, want durable retry after completion failure")
@@ -291,7 +292,7 @@ func TestHandleMentionInboxReturnDoesNotSendWithoutDeliveryStartRecord(t *testin
 	}
 	replier := &markdownReplierStub{}
 	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	if service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = true, want durable retry before unrecorded egress")

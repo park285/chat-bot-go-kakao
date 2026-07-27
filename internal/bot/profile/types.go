@@ -5,7 +5,8 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type irisNicknameHistorySearchClient interface {
@@ -16,7 +17,7 @@ type LookupClient interface {
 	LookupProfileImages(ctx context.Context, roomID, userID string) ([]string, error)
 	ListMembers(ctx context.Context, roomID string) ([]NicknameMember, error)
 	ListMembersByUserID(ctx context.Context, roomID string, userIDs []string) ([]NicknameMember, error)
-	ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error)
+	ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]chatstats.NicknameHistoryEntry, error)
 	SearchNicknameByExact(ctx context.Context, roomID, nickname string) ([]NicknameLookupResult, error)
 }
 
@@ -32,7 +33,7 @@ type NicknameMember struct {
 type NicknameLookupResult struct {
 	UserID   string
 	Nickname string
-	History  []NicknameHistoryEntry
+	History  []chatstats.NicknameHistoryEntry
 }
 
 type NickSearchSource string
@@ -47,7 +48,7 @@ type NickSearchMatch struct {
 	UserID      string
 	CurrentNick string
 	Sources     []NickSearchSource
-	History     []NicknameHistoryEntry
+	History     []chatstats.NicknameHistoryEntry
 }
 
-var nicknameHistoryTimeZone = bottypes.KSTZone
+var nicknameHistoryTimeZone = types.KSTZone

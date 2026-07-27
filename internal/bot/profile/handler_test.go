@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const profileTestRoomID = "room-1"
@@ -19,7 +21,7 @@ func TestSendProfileImageUsesProviderURLOnly(t *testing.T) {
 	}
 	ctrl := Controller{Deps: Deps{Runtime: rt}}
 
-	ok := ctrl.sendProfileImage(t.Context(), t.Context(), &messageContext{RoomID: profileTestRoomID}, "target-1", thumbnailURL, 1, 1)
+	ok := ctrl.sendProfileImage(t.Context(), t.Context(), &types.MessageContext{RoomID: profileTestRoomID}, "target-1", thumbnailURL, 1, 1)
 	if !ok {
 		t.Fatal("sendProfileImage() = false, want true")
 	}
@@ -56,7 +58,7 @@ func TestSendProfileImagePreservesThreadReplyContext(t *testing.T) {
 
 	rt := &stubReplyRuntime{}
 	ctrl := Controller{Deps: Deps{Runtime: rt}}
-	meta := &messageContext{RoomID: profileTestRoomID, ThreadID: "thread-1", ThreadScope: 2}
+	meta := &types.MessageContext{RoomID: profileTestRoomID, ThreadID: "thread-1", ThreadScope: 2}
 
 	ok := ctrl.sendProfileImage(t.Context(), t.Context(), meta, "target-1", "https://example.com/profile.jpg", 1, 1)
 	if !ok {
@@ -87,7 +89,7 @@ func TestSendProfileImagePreservesDownloadedMIMEType(t *testing.T) {
 	}
 	ctrl := Controller{Deps: Deps{Runtime: rt}}
 
-	ok := ctrl.sendProfileImage(t.Context(), t.Context(), &messageContext{RoomID: profileTestRoomID}, "target-1", profileURL, 1, 1)
+	ok := ctrl.sendProfileImage(t.Context(), t.Context(), &types.MessageContext{RoomID: profileTestRoomID}, "target-1", profileURL, 1, 1)
 	if !ok {
 		t.Fatal("sendProfileImage() = false, want true")
 	}

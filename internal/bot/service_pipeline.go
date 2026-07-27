@@ -9,9 +9,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	answergeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func (s *Service) newDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -31,7 +31,7 @@ var debugAnswerPipelineStages = map[string]struct{}{
 	"prompt_composed":      {},
 }
 
-func (s *Service) logAnswerPipelineStage(meta *messageContext, commandKind parse.CommandKind, stage string, extra []any) {
+func (s *Service) logAnswerPipelineStage(meta *types.MessageContext, commandKind parse.CommandKind, stage string, extra []any) {
 	if s == nil || s.logger == nil {
 		return
 	}
@@ -58,7 +58,7 @@ func (s *Service) logAnswerPipelineStage(meta *messageContext, commandKind parse
 	s.logger.Log(context.Background(), level, "answer_pipeline_stage", attrs...)
 }
 
-func (s *Service) handleAnswerBlocked(ctx context.Context, meta *messageContext, err error) {
+func (s *Service) handleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error) {
 	s.metrics.ObserveBotSafetyBlocked()
 
 	if s.logger != nil {
@@ -90,7 +90,7 @@ func validateAnswerOutputs(output answerOutput) error {
 	return nil
 }
 
-func (s *Service) handleGenerationError(ctx context.Context, meta *messageContext, promptText string, generationTimeout time.Duration, err error) {
+func (s *Service) handleGenerationError(ctx context.Context, meta *types.MessageContext, promptText string, generationTimeout time.Duration, err error) {
 	s.metrics.ObserveBotGenerationFailure()
 
 	if s.logger != nil {
@@ -115,7 +115,7 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *messageContex
 
 func classifyGenerationError(err error) string {
 	switch {
-	case errors.Is(err, answer.ErrInsufficientImageVisionBudget):
+	case errors.Is(err, answergeneration.ErrInsufficientImageVisionBudget):
 		return "insufficient_generation_budget"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "deadline_exceeded"
@@ -143,7 +143,7 @@ func appendRequestTimeoutRemainingAs(ctx context.Context, attrs []any, key strin
 	return append(attrs, slog.Duration(key, remaining))
 }
 
-var requestTimeoutRemaining = bottypes.RequestTimeoutRemaining
+var requestTimeoutRemaining = types.RequestTimeoutRemaining
 
 func appendContextErr(ctx context.Context, attrs []any, key string) []any {
 	if ctx == nil || ctx.Err() == nil {

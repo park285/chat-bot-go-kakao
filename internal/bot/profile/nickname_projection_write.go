@@ -7,6 +7,8 @@ import (
 	"math"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
 func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, roomID string, resp irisNicknameSearchResult) error {
@@ -298,7 +300,7 @@ func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomI
 	return nil
 }
 
-func projectionEventSourceLogID(roomID, userID string, idx int, entry NicknameHistoryEntry) int64 {
+func projectionEventSourceLogID(roomID, userID string, idx int, entry chatstats.NicknameHistoryEntry) int64 {
 	h := int64(idx + 1)
 
 	for _, r := range roomID + ":" + userID {

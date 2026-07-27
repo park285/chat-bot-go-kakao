@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -35,7 +36,7 @@ type drawHandlerHarness struct {
 	finalized         []drawFinalizedAnswer
 	downloadFailures  []string
 	heldLocks         map[string]bool
-	blockedScopes     map[LockScope]bool
+	blockedScopes     map[types.LockScope]bool
 	bannedUsers       map[string]bool
 	quotaExemptRooms  map[string]bool
 	quotaExemptUsers  map[string]bool
@@ -46,7 +47,7 @@ type drawHandlerHarness struct {
 	downloadImage        func(context.Context, string) (*ImageDownloadResult, error)
 	reserveQuota         func(context.Context, string) (QuotaReservation, *QuotaExceeded, bool, error)
 	releaseQuota         func(context.Context, string, QuotaReservation) bool
-	resolveActiveSession func(context.Context, *MessageMeta) bool
+	resolveActiveSession func(context.Context, *types.MessageContext) bool
 	newDependencyContext func(context.Context) (context.Context, context.CancelFunc)
 	newGenerationContext func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
@@ -70,7 +71,7 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 		guard:         &drawTestGuard{},
 		metrics:       &drawTestMetrics{},
 		heldLocks:     map[string]bool{},
-		blockedScopes: map[LockScope]bool{},
+		blockedScopes: map[types.LockScope]bool{},
 		bannedUsers:   map[string]bool{},
 		graftReady:    true,
 		downloadImage: func(context.Context, string) (*ImageDownloadResult, error) {
@@ -140,13 +141,13 @@ image_generation:
 	return store
 }
 
-func (h *drawHandlerHarness) handleDraw(t *testing.T, promptText string, meta *MessageMeta) {
+func (h *drawHandlerHarness) handleDraw(t *testing.T, promptText string, meta *types.MessageContext) {
 	t.Helper()
 
 	h.ctrl.HandleDrawImageCommand(t.Context(), meta, parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: promptText})
 }
 
-func (h *drawHandlerHarness) handleParsedDraw(t *testing.T, raw string, meta *MessageMeta) {
+func (h *drawHandlerHarness) handleParsedDraw(t *testing.T, raw string, meta *types.MessageContext) {
 	t.Helper()
 
 	parsed := parse.ParseCommand(raw)
@@ -166,7 +167,7 @@ func (h *drawHandlerHarness) replySnapshot() []string {
 	return append([]string(nil), h.replies...)
 }
 
-func (h *drawHandlerHarness) acquireUserLock(_ context.Context, meta *MessageMeta, scope LockScope, _ time.Duration) (func(), bool) {
+func (h *drawHandlerHarness) acquireUserLock(_ context.Context, meta *types.MessageContext, scope types.LockScope, _ time.Duration) (func(), bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -194,7 +195,7 @@ func (h *drawHandlerHarness) acquireUserLock(_ context.Context, meta *MessageMet
 	}, true
 }
 
-func drawHandlerLockKey(meta *MessageMeta, scope LockScope) string {
+func drawHandlerLockKey(meta *types.MessageContext, scope types.LockScope) string {
 	if meta == nil {
 		return string(scope)
 	}
@@ -210,7 +211,7 @@ func drawHandlerLockKey(meta *MessageMeta, scope LockScope) string {
 	return fmt.Sprintf("%s:%s:%s:%s", scope, roomID, threadID, meta.UserID)
 }
 
-func (h *drawHandlerHarness) rejectIfBanned(meta *MessageMeta) bool {
+func (h *drawHandlerHarness) rejectIfBanned(meta *types.MessageContext) bool {
 	if meta != nil && h.bannedUsers[meta.UserID] {
 		h.observeIgnoredCommand()
 
@@ -220,11 +221,11 @@ func (h *drawHandlerHarness) rejectIfBanned(meta *MessageMeta) bool {
 	return false
 }
 
-func (h *drawHandlerHarness) skipThreadedImageIfGraftNotReady(meta *MessageMeta) bool {
+func (h *drawHandlerHarness) skipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool {
 	return !h.graftReady && meta != nil && strings.TrimSpace(meta.ThreadID) != "" && meta.ThreadScope > 0
 }
 
-func (h *drawHandlerHarness) resolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool {
+func (h *drawHandlerHarness) resolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	if h.resolveActiveSession != nil {
 		return h.resolveActiveSession(ctx, meta)
 	}
@@ -239,7 +240,7 @@ func (h *drawHandlerHarness) observeIgnoredCommand() {
 	h.mu.Unlock()
 }
 
-func (h *drawHandlerHarness) sendReplyWithPolicy(_ context.Context, _ *MessageMeta, message string, _ ReplyPolicy) bool {
+func (h *drawHandlerHarness) sendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
 	h.mu.Lock()
 
 	h.replies = append(h.replies, message)
@@ -248,19 +249,19 @@ func (h *drawHandlerHarness) sendReplyWithPolicy(_ context.Context, _ *MessageMe
 	return true
 }
 
-func (h *drawHandlerHarness) sendResponseMention(_ context.Context, meta *MessageMeta, _ string) {
+func (h *drawHandlerHarness) sendResponseMention(_ context.Context, meta *types.MessageContext, _ string) {
 	if meta == nil || strings.TrimSpace(meta.SenderName) == "" {
 		return
 	}
 
-	h.sendReplyWithPolicy(context.Background(), meta, "@"+meta.SenderName+" ", ReplyPolicy{})
+	h.sendReplyWithPolicy(context.Background(), meta, "@"+meta.SenderName+" ", types.ReplyPolicy{})
 }
 
-func (h *drawHandlerHarness) handleGuardFailure(_ context.Context, _ *MessageMeta, _ error) {
-	h.sendReplyWithPolicy(context.Background(), nil, "safety_blocked", ReplyPolicy{})
+func (h *drawHandlerHarness) handleGuardFailure(_ context.Context, _ *types.MessageContext, _ error) {
+	h.sendReplyWithPolicy(context.Background(), nil, "safety_blocked", types.ReplyPolicy{})
 }
 
-func (h *drawHandlerHarness) finalizeAnswer(_ context.Context, _ *MessageMeta, promptText, answer string, _ cliproxy.TokenUsage, _ string) {
+func (h *drawHandlerHarness) finalizeAnswer(_ context.Context, _ *types.MessageContext, promptText, answer string, _ cliproxy.TokenUsage, _ string) {
 	h.mu.Lock()
 
 	h.finalized = append(h.finalized, drawFinalizedAnswer{prompt: promptText, answer: answer})
@@ -274,11 +275,11 @@ func (h *drawHandlerHarness) logImageDownloadFailure(_ string, err error, imageU
 	h.mu.Unlock()
 }
 
-func (h *drawHandlerHarness) isImageQuotaExemptRoom(meta *MessageMeta) bool {
+func (h *drawHandlerHarness) isImageQuotaExemptRoom(meta *types.MessageContext) bool {
 	return meta != nil && h.quotaExemptRooms[meta.RoomID]
 }
 
-func (h *drawHandlerHarness) isImageQuotaExemptUser(meta *MessageMeta) bool {
+func (h *drawHandlerHarness) isImageQuotaExemptUser(meta *types.MessageContext) bool {
 	return meta != nil && h.quotaExemptUsers[meta.UserID]
 }
 
@@ -290,7 +291,7 @@ func assertDrawImageCommandSuccess(t *testing.T, commandText string) {
 
 	h.creator.result = &DrawImageResult{Text: "고양이 이미지", ImageData: imageData, MIMEType: testImageMimePng}
 
-	h.handleParsedDraw(t, commandText, &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleParsedDraw(t, commandText, &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, 1, h.creator.calls)
@@ -306,7 +307,7 @@ func TestHandleDrawImageSendsMentionBeforeImage(t *testing.T) {
 
 	h.creator.result = &DrawImageResult{Text: "고양이 이미지", ImageData: imageData, MIMEType: testImageMimePng}
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testMentionUserID, SenderName: testMentionNickname})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testMentionUserID, SenderName: testMentionNickname})
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawAccepted, testMentionMessage}, h.replySnapshot())
@@ -317,7 +318,7 @@ func TestHandleDrawImageSendsMentionBeforeImage(t *testing.T) {
 func TestHandleDrawImageTip(t *testing.T) {
 	h := newDrawHandlerHarness(t)
 
-	h.ctrl.HandleDrawImageTipCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: testUserID}, parse.ParsedCommand{Kind: parse.CommandDrawImageTip})
+	h.ctrl.HandleDrawImageTipCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: testUserID}, parse.ParsedCommand{Kind: parse.CommandDrawImageTip})
 
 	assert.Equal(t, []string{"draw_usage"}, h.replySnapshot())
 }
@@ -327,7 +328,7 @@ func TestHandleDrawImageTip_BannedUser(t *testing.T) {
 		h.bannedUsers["banned"] = true
 	})
 
-	h.ctrl.HandleDrawImageTipCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "banned"}, parse.ParsedCommand{Kind: parse.CommandDrawImageTip})
+	h.ctrl.HandleDrawImageTipCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "banned"}, parse.ParsedCommand{Kind: parse.CommandDrawImageTip})
 
 	assert.Empty(t, h.replySnapshot())
 	assert.Equal(t, 1, h.ignored)

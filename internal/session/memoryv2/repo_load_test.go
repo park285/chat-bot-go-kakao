@@ -7,6 +7,8 @@ import (
 
 	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 func TestLoadOrMigrateOldRecentOnlySnapshotFailsClosed(t *testing.T) {
@@ -67,14 +69,14 @@ func TestLoadOrMigrateStateOnlySnapshotPreservesSummaryState(t *testing.T) {
 	repo, _, client := newTestRepository(t)
 	sid := "sid-state-only"
 
-	stateJSON := mustMarshalState(t, &CanonicalState{
+	stateJSON := mustMarshalState(t, &memtypes.CanonicalState{
 		SchemaVersion: 1,
-		SessionGoal: &GoalField{
+		SessionGoal: &memtypes.GoalField{
 			Text:          "keep summary",
 			Priority:      "high",
 			UpdatedTurnID: 4,
 		},
-		Facts: []Item{{
+		Facts: []memtypes.Item{{
 			ID:                "fact-1",
 			Text:              "compacted fact",
 			LastTouchedTurnID: 4,
@@ -121,7 +123,7 @@ func TestLoadOrMigrateStateOnlySnapshotPreservesSummaryState(t *testing.T) {
 	}
 }
 
-func mustMarshalState(t *testing.T, state *CanonicalState) string {
+func mustMarshalState(t *testing.T, state *memtypes.CanonicalState) string {
 	t.Helper()
 
 	raw, err := json.Marshal(state)

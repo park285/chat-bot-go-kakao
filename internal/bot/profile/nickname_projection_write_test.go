@@ -1,14 +1,18 @@
 package profile
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
+)
 
 func TestCollectProjectionEventRowsDedupesCollidingSourceLogID(t *testing.T) {
 	t.Parallel()
 
-	entry := NicknameHistoryEntry{OldNickname: "a", NewNickname: "b", Timestamp: 1000}
+	entry := chatstats.NicknameHistoryEntry{OldNickname: "a", NewNickname: "b", Timestamp: 1000}
 	matches := []NicknameLookupResult{
-		{UserID: "dup-user", History: []NicknameHistoryEntry{entry}},
-		{UserID: "dup-user", History: []NicknameHistoryEntry{entry}},
+		{UserID: "dup-user", History: []chatstats.NicknameHistoryEntry{entry}},
+		{UserID: "dup-user", History: []chatstats.NicknameHistoryEntry{entry}},
 	}
 
 	rows := collectProjectionEventRows("room-collide", matches)
@@ -32,7 +36,7 @@ func TestCollectProjectionEventRowsKeepsDistinctEntries(t *testing.T) {
 	t.Parallel()
 
 	matches := []NicknameLookupResult{
-		{UserID: "u1", History: []NicknameHistoryEntry{
+		{UserID: "u1", History: []chatstats.NicknameHistoryEntry{
 			{OldNickname: "a", NewNickname: "b", Timestamp: 1000},
 			{OldNickname: "b", NewNickname: "c", Timestamp: 2000},
 		}},
@@ -116,14 +120,14 @@ func seedProjectionWriteThroughBatchDeleteRows(t *testing.T, store *PostgresNick
 		matches: []NicknameLookupResult{
 			{
 				UserID: "user-a",
-				History: []NicknameHistoryEntry{
+				History: []chatstats.NicknameHistoryEntry{
 					{OldNickname: "옛A1", NewNickname: "옛A2", Timestamp: 1000},
 					{OldNickname: "옛A2", NewNickname: "옛A3", Timestamp: 1001},
 				},
 			},
 			{
 				UserID: "user-b",
-				History: []NicknameHistoryEntry{
+				History: []chatstats.NicknameHistoryEntry{
 					{OldNickname: "옛B1", NewNickname: "옛B2", Timestamp: 2000},
 				},
 			},
@@ -153,13 +157,13 @@ func rewriteProjectionMatchedUsers(t *testing.T, store *PostgresNicknameProjecti
 		matches: []NicknameLookupResult{
 			{
 				UserID: " user-a ",
-				History: []NicknameHistoryEntry{
+				History: []chatstats.NicknameHistoryEntry{
 					{OldNickname: "새A1", NewNickname: "새A2", Timestamp: 3000},
 				},
 			},
 			{
 				UserID: "user-a",
-				History: []NicknameHistoryEntry{
+				History: []chatstats.NicknameHistoryEntry{
 					{OldNickname: "새A2", NewNickname: "새A3", Timestamp: 3001},
 				},
 			},
@@ -199,7 +203,7 @@ func TestPostgresNicknameProjectionWriteThroughBatchUpsertsHistory(t *testing.T)
 		matches: []NicknameLookupResult{
 			{
 				UserID: "user-a",
-				History: []NicknameHistoryEntry{
+				History: []chatstats.NicknameHistoryEntry{
 					{OldNickname: "A0", NewNickname: "A1", Timestamp: 1000},
 					{OldNickname: "A1", NewNickname: "A2", Timestamp: 1001},
 					{OldNickname: "A2", NewNickname: "A3", Timestamp: 1002},
@@ -207,7 +211,7 @@ func TestPostgresNicknameProjectionWriteThroughBatchUpsertsHistory(t *testing.T)
 			},
 			{
 				UserID: "user-b",
-				History: []NicknameHistoryEntry{
+				History: []chatstats.NicknameHistoryEntry{
 					{OldNickname: "B0", NewNickname: "B1", Timestamp: 2000},
 					{OldNickname: "B1", NewNickname: "B2", Timestamp: 2001},
 				},

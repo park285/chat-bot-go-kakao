@@ -3,8 +3,8 @@ package chatstats
 import (
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
 func TestPostgresCursorStoreStoreMonotonic(t *testing.T) {

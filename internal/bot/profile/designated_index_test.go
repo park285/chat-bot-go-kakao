@@ -3,6 +3,8 @@ package profile
 import (
 	"slices"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
 )
 
 func TestBuildDesignatedNameIndexMatchesReverseScan(t *testing.T) {
@@ -17,7 +19,7 @@ func TestBuildDesignatedNameIndexMatchesReverseScan(t *testing.T) {
 		"otherroom": {"888": "남의방고정닉"},
 	}
 
-	index, stats := BuildDesignatedNameIndex(roomScoped)
+	index, stats := designated.Build(roomScoped)
 	if index == nil {
 		t.Fatal("BuildDesignatedNameIndex() = nil, want index")
 	}
@@ -27,7 +29,7 @@ func TestBuildDesignatedNameIndexMatchesReverseScan(t *testing.T) {
 	}
 
 	for _, query := range []string{testDesignatedName, "다른고정닉", "남의방고정닉", testMissingNick} {
-		gotIndex := index.lookup(testRoomID, query)
+		gotIndex := index.Lookup(testRoomID, query)
 		gotScan := reverseDesignatedLookup(roomScoped[testRoomID], query)
 
 		if !slices.Equal(gotIndex, gotScan) {
@@ -35,11 +37,11 @@ func TestBuildDesignatedNameIndexMatchesReverseScan(t *testing.T) {
 		}
 	}
 
-	if leaked := index.lookup(testRoomID, "남의방고정닉"); len(leaked) != 0 {
+	if leaked := index.Lookup(testRoomID, "남의방고정닉"); len(leaked) != 0 {
 		t.Fatalf("cross-room leak: %#v", leaked)
 	}
 
-	multi := index.lookup(testRoomID, testDesignatedName)
+	multi := index.Lookup(testRoomID, testDesignatedName)
 	if !slices.Equal(multi, []string{"777", "778"}) {
 		t.Fatalf("multi-match = %#v, want sorted [777 778]", multi)
 	}
@@ -48,7 +50,7 @@ func TestBuildDesignatedNameIndexMatchesReverseScan(t *testing.T) {
 func TestBuildDesignatedNameIndexEmpty(t *testing.T) {
 	t.Parallel()
 
-	index, stats := BuildDesignatedNameIndex(nil)
+	index, stats := designated.Build(nil)
 	if index != nil {
 		t.Fatalf("index = %#v, want nil", index)
 	}
@@ -75,7 +77,7 @@ func TestReverseDesignatedLookupForRoomUsesIndexWhenPresent(t *testing.T) {
 	t.Parallel()
 
 	roomScoped := map[string]map[string]string{testRoomID: {"777": testDesignatedName}}
-	index, _ := BuildDesignatedNameIndex(roomScoped)
+	index, _ := designated.Build(roomScoped)
 
 	ctrl := Controller{Deps: Deps{
 		DesignatedNames: nil,

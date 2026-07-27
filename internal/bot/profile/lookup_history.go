@@ -11,9 +11,11 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 	json "github.com/park285/shared-go/pkg/json"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
-func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error) {
+func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]chatstats.NicknameHistoryEntry, error) {
 	chatID, err := l.parseChatID(roomID)
 	if err != nil {
 		return nil, fmt.Errorf("resolve chat id for nickname history lookup: %w", err)
@@ -31,7 +33,7 @@ func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, use
 		return nil, fmt.Errorf("get room events: %w", err)
 	}
 
-	history := make([]NicknameHistoryEntry, 0, len(records))
+	history := make([]chatstats.NicknameHistoryEntry, 0, len(records))
 	for i := range records {
 		record := records[i]
 		if record.EventType != iris.EventTypeMemberNicknameUpdated {
@@ -179,8 +181,8 @@ func searchNicknameByExactViaIris(ctx context.Context, client irisNicknameHistor
 	return results, resp.DurableHeadSourceLogID, resp.Truncated, nil
 }
 
-func nicknameHistoryFromSearchMatch(match iris.NicknameHistorySearchMatch) []NicknameHistoryEntry {
-	history := make([]NicknameHistoryEntry, 0, len(match.History))
+func nicknameHistoryFromSearchMatch(match iris.NicknameHistorySearchMatch) []chatstats.NicknameHistoryEntry {
+	history := make([]chatstats.NicknameHistoryEntry, 0, len(match.History))
 	for i := range match.History {
 		entry := match.History[i]
 
@@ -191,7 +193,7 @@ func nicknameHistoryFromSearchMatch(match iris.NicknameHistorySearchMatch) []Nic
 			continue
 		}
 
-		history = append(history, NicknameHistoryEntry{
+		history = append(history, chatstats.NicknameHistoryEntry{
 			OldNickname: old,
 			NewNickname: current,
 			Timestamp:   NormalizeEventTimestamp(entry.CreatedAtMs),
@@ -207,11 +209,11 @@ func sortNicknameLookupResults(results []NicknameLookupResult) {
 	})
 }
 
-func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, NicknameHistoryEntry, bool) {
+func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, chatstats.NicknameHistoryEntry, bool) {
 	var payload iris.MemberNicknameUpdatedEvent
 
 	if err := json.Unmarshal([]byte(record.Payload), &payload); err != nil {
-		return 0, NicknameHistoryEntry{}, false
+		return 0, chatstats.NicknameHistoryEntry{}, false
 	}
 
 	userID := record.UserID
@@ -220,29 +222,29 @@ func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, Nic
 	}
 
 	if userID <= 0 {
-		return 0, NicknameHistoryEntry{}, false
+		return 0, chatstats.NicknameHistoryEntry{}, false
 	}
 
-	entry := NicknameHistoryEntry{
+	entry := chatstats.NicknameHistoryEntry{
 		OldNickname: strings.TrimSpace(payload.PreviousDisplayName),
 		NewNickname: strings.TrimSpace(payload.CurrentDisplayName),
 		Timestamp:   NormalizeEventTimestamp(payload.CreatedAtMs),
 	}
 
 	if strings.TrimSpace(entry.OldNickname) == "" && strings.TrimSpace(entry.NewNickname) == "" {
-		return 0, NicknameHistoryEntry{}, false
+		return 0, chatstats.NicknameHistoryEntry{}, false
 	}
 
 	return userID, entry, true
 }
 
-func sortNicknameHistory(history []NicknameHistoryEntry) {
-	slices.SortStableFunc(history, func(a, b NicknameHistoryEntry) int {
+func sortNicknameHistory(history []chatstats.NicknameHistoryEntry) {
+	slices.SortStableFunc(history, func(a, b chatstats.NicknameHistoryEntry) int {
 		return cmp.Compare(NormalizeEventTimestamp(b.Timestamp), NormalizeEventTimestamp(a.Timestamp))
 	})
 }
 
-func latestNicknameFromHistory(history []NicknameHistoryEntry) string {
+func latestNicknameFromHistory(history []chatstats.NicknameHistoryEntry) string {
 	if len(history) == 0 {
 		return ""
 	}
@@ -254,7 +256,7 @@ func latestNicknameFromHistory(history []NicknameHistoryEntry) string {
 	return strings.TrimSpace(history[0].OldNickname)
 }
 
-func latestNicknameHistoryTimestamp(history []NicknameHistoryEntry) int64 {
+func latestNicknameHistoryTimestamp(history []chatstats.NicknameHistoryEntry) int64 {
 	if len(history) == 0 {
 		return 0
 	}

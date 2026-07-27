@@ -6,14 +6,15 @@ import (
 
 	"github.com/park285/shared-go/pkg/workerpool"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 func commandInboxOutcome(
 	cleanupCtx context.Context,
 	service *Service,
 	commandKind string,
-	meta *messageContext,
+	meta *types.MessageContext,
 	outcome workerpool.JobOutcome,
 ) workerpool.JobOutcome {
 	if outcome != workerpool.JobOutcomeTimeout {

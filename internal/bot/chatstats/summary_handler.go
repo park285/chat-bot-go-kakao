@@ -11,7 +11,8 @@ import (
 	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 const (
@@ -27,7 +28,7 @@ type chatSummarySourceMessage struct {
 	CreatedAt int64
 }
 
-func (c Controller) HandleChatSummaryCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand, release func()) {
+func (c Controller) HandleChatSummaryCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand, release func()) {
 	if c.Deps.RejectIfBanned(meta) {
 		releaseSummaryLock(release)
 
@@ -54,7 +55,7 @@ func releaseSummaryLock(release func()) {
 	}
 }
 
-func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta, release func()) bool {
+func (c Controller) enqueueChatSummary(ctx context.Context, meta *types.MessageContext, release func()) bool {
 	if c.Deps.SummaryPool == nil {
 		releaseSummaryLock(release)
 
@@ -106,7 +107,7 @@ func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta, r
 	return result.Accepted
 }
 
-func (c Controller) runQueuedChatSummary(ctx context.Context, meta *MessageMeta, state *summaryJobState) {
+func (c Controller) runQueuedChatSummary(ctx context.Context, meta *types.MessageContext, state *summaryJobState) {
 	if c.Deps.AcquirePaidWork != nil {
 		releasePaidWork, admitted := c.Deps.AcquirePaidWork(ctx, meta)
 		if !admitted {
@@ -116,7 +117,7 @@ func (c Controller) runQueuedChatSummary(ctx context.Context, meta *MessageMeta,
 		defer releasePaidWork()
 	}
 
-	state.progressSent = c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.progress"), ReplyPolicy{
+	state.progressSent = c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.progress"), types.ReplyPolicy{
 		FailureLog: "send_chat_summary_progress_failed",
 	})
 	if !state.progressSent {
@@ -163,7 +164,7 @@ func summaryOutcomeDetail(outcome workerpool.JobOutcome) string {
 	}
 }
 
-func (c Controller) runChatSummary(ctx context.Context, meta *MessageMeta) error {
+func (c Controller) runChatSummary(ctx context.Context, meta *types.MessageContext) error {
 	roomID, err := parseSummaryInt64(meta.RoomID, "room id")
 	if err != nil {
 		return fmt.Errorf("parse chat summary room id: %w", err)
@@ -177,7 +178,7 @@ func (c Controller) runChatSummary(ctx context.Context, meta *MessageMeta) error
 	}
 
 	if len(messages) == 0 {
-		c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.empty"), ReplyPolicy{FailureLog: "send_empty_chat_summary_message_failed"})
+		c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.empty"), types.ReplyPolicy{FailureLog: "send_empty_chat_summary_message_failed"})
 
 		return nil
 	}
@@ -197,7 +198,7 @@ func (c Controller) runChatSummary(ctx context.Context, meta *MessageMeta) error
 	}
 
 	finalReply := RenderChatSummaryReply(len(sourceMessages), summary)
-	if !c.Deps.SendReplyWithPolicy(ctx, meta, finalReply, ReplyPolicy{FailureLog: "send_chat_summary_final_failed"}) {
+	if !c.Deps.SendReplyWithPolicy(ctx, meta, finalReply, types.ReplyPolicy{FailureLog: "send_chat_summary_final_failed"}) {
 		return nil
 	}
 
@@ -216,7 +217,7 @@ func (c Controller) runChatSummary(ctx context.Context, meta *MessageMeta) error
 	return nil
 }
 
-func (c Controller) HandleChatVolumeCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
+func (c Controller) HandleChatVolumeCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if c.Deps.RejectIfBanned(meta) {
 		return
 	}
@@ -243,12 +244,12 @@ func (c Controller) HandleChatVolumeCommand(ctx context.Context, meta *MessageMe
 		return
 	}
 
-	c.Deps.SendReplyWithPolicy(ctx, meta, renderChatVolumeReply(resp), ReplyPolicy{FailureLog: "send_chat_volume_reply_failed"})
+	c.Deps.SendReplyWithPolicy(ctx, meta, renderChatVolumeReply(resp), types.ReplyPolicy{FailureLog: "send_chat_volume_reply_failed"})
 }
 
-func cloneMessageMeta(meta *MessageMeta) *MessageMeta {
+func cloneMessageMeta(meta *types.MessageContext) *types.MessageContext {
 	if meta == nil {
-		return &MessageMeta{}
+		return &types.MessageContext{}
 	}
 
 	cloned := *meta

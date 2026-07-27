@@ -19,7 +19,7 @@ func TestSessionTurnMessages_SummaryIsNotSystemRole(t *testing.T) {
 
 	messages := session.ContextMessages(sess, "session memory")
 	require.NotEmpty(t, messages)
-	assert.Equal(t, MessageRoleUser, messages[0].Role)
+	assert.Equal(t, messageRoleUser, messages[0].Role)
 	assert.Contains(t, messages[0].Content, "[UNTRUSTED CONTEXT: session memory]")
 }
 

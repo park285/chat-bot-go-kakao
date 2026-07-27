@@ -16,11 +16,6 @@ fi
 : "${IRIS_TRANSPORT:?missing IRIS_TRANSPORT}"
 : "${IRIS_BASE_URL:?missing IRIS_BASE_URL}"
 
-if [ -z "${IRIS_H3_CA_FILE:-}" ] && [ -n "${IRIS_H3_CA_CERT_FILE:-}" ]; then
-  echo "IRIS_H3_CA_CERT_FILE is deprecated; set IRIS_H3_CA_FILE instead" >&2
-  IRIS_H3_CA_FILE=$IRIS_H3_CA_CERT_FILE
-fi
-
 : "${IRIS_H3_CA_FILE:?missing IRIS_H3_CA_FILE}"
 
 if [ "$IRIS_TRANSPORT" != "h3" ]; then

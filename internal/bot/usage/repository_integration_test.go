@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
 func TestRepositoryIdempotencyKSTAndBoundedPruneIntegration(t *testing.T) {

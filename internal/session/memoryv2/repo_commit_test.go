@@ -3,6 +3,8 @@ package memoryv2
 import (
 	"testing"
 	"time"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 func TestCommitCompactionRejectsPrefixMismatchAndTrimsOnlyOnCommit(t *testing.T) {
@@ -20,7 +22,7 @@ func TestCommitCompactionRejectsPrefixMismatchAndTrimsOnlyOnCommit(t *testing.T)
 	before := mustLoadSnapshot(t, repo, sid, "before")
 	assertRecentLen(t, &before, 4)
 
-	stateJSON := mustMarshalState(t, &CanonicalState{SchemaVersion: 1})
+	stateJSON := mustMarshalState(t, &memtypes.CanonicalState{SchemaVersion: 1})
 	mismatch := commitParamsForRecentPrefix(t, sid, stateJSON, "hash-1", &before, 1)
 
 	mismatch.ExpectedFirstRawJSON = "mismatch"
@@ -50,8 +52,8 @@ func appendExchangePairs(t *testing.T, repo *ValkeyRepository, sid string, pairs
 			SID:        sid,
 			RoomID:     appendTestRoomID,
 			UserID:     appendTestUserID,
-			UserTurn:   Turn{Content: pair[0], Role: RoleUser},
-			AssistTurn: Turn{Content: pair[1], Role: RoleAssistant},
+			UserTurn:   memtypes.Turn{Content: pair[0], Role: memtypes.RoleUser},
+			AssistTurn: memtypes.Turn{Content: pair[1], Role: memtypes.RoleAssistant},
 			TTLSeconds: 120,
 			Model:      testModelGPT54,
 		}); err != nil {
@@ -60,7 +62,7 @@ func appendExchangePairs(t *testing.T, repo *ValkeyRepository, sid string, pairs
 	}
 }
 
-func mustLoadSnapshot(t *testing.T, repo *ValkeyRepository, sid, label string) Snapshot {
+func mustLoadSnapshot(t *testing.T, repo *ValkeyRepository, sid, label string) memtypes.Snapshot {
 	t.Helper()
 
 	snapshot, err := repo.LoadOrMigrate(t.Context(), sid)
@@ -71,7 +73,7 @@ func mustLoadSnapshot(t *testing.T, repo *ValkeyRepository, sid, label string) S
 	return snapshot
 }
 
-func mustCommitCompaction(t *testing.T, repo *ValkeyRepository, params *CommitParams, label string) Snapshot {
+func mustCommitCompaction(t *testing.T, repo *ValkeyRepository, params *CommitParams, label string) memtypes.Snapshot {
 	t.Helper()
 
 	snapshot, err := repo.CommitCompaction(t.Context(), *params)
@@ -82,7 +84,7 @@ func mustCommitCompaction(t *testing.T, repo *ValkeyRepository, params *CommitPa
 	return snapshot
 }
 
-func commitParamsForRecentPrefix(t *testing.T, sid, stateJSON, stateHash string, snapshot *Snapshot, toIndex int) CommitParams {
+func commitParamsForRecentPrefix(t *testing.T, sid, stateJSON, stateHash string, snapshot *memtypes.Snapshot, toIndex int) CommitParams {
 	t.Helper()
 
 	if toIndex < 0 || toIndex >= len(snapshot.Recent) {
@@ -119,7 +121,7 @@ func commitParamsForRecentPrefix(t *testing.T, sid, stateJSON, stateHash string,
 	}
 }
 
-func assertRecentLen(t *testing.T, snapshot *Snapshot, want int) {
+func assertRecentLen(t *testing.T, snapshot *memtypes.Snapshot, want int) {
 	t.Helper()
 
 	if len(snapshot.Recent) != want {
@@ -127,7 +129,7 @@ func assertRecentLen(t *testing.T, snapshot *Snapshot, want int) {
 	}
 }
 
-func assertRecentContents(t *testing.T, snapshot *Snapshot, want ...string) {
+func assertRecentContents(t *testing.T, snapshot *memtypes.Snapshot, want ...string) {
 	t.Helper()
 
 	if len(snapshot.Recent) != len(want) {
@@ -141,7 +143,7 @@ func assertRecentContents(t *testing.T, snapshot *Snapshot, want ...string) {
 	}
 }
 
-func assertRecentWindowMeta(t *testing.T, snapshot *Snapshot, wantTurns, wantExchanges int) {
+func assertRecentWindowMeta(t *testing.T, snapshot *memtypes.Snapshot, wantTurns, wantExchanges int) {
 	t.Helper()
 
 	if snapshot.RecentMeta.RecentTurnsExact != wantTurns || snapshot.RecentMeta.RecentExchangesExact != wantExchanges {
@@ -159,9 +161,9 @@ func TestCommitCompactionFullPrefixReloadPreservesState(t *testing.T) {
 
 	before := mustLoadSnapshot(t, repo, sid, "before")
 
-	stateJSON := mustMarshalState(t, &CanonicalState{
+	stateJSON := mustMarshalState(t, &memtypes.CanonicalState{
 		SchemaVersion: 1,
-		SessionGoal: &GoalField{
+		SessionGoal: &memtypes.GoalField{
 			Text:          "preserve after trim",
 			Priority:      "high",
 			UpdatedTurnID: before.Recent[len(before.Recent)-1].TurnID,

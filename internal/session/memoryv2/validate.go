@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 var (
@@ -20,7 +22,7 @@ const (
 	maxPatchItemsPerSection   = 64
 )
 
-func ValidatePatch(patch *Patch, state *CanonicalState, turns []Turn) error {
+func ValidatePatch(patch *memtypes.Patch, state *memtypes.CanonicalState, turns []memtypes.Turn) error {
 	if err := validateSchema(patch); err != nil {
 		return fmt.Errorf("validate patch schema: %w", err)
 	}
@@ -36,7 +38,7 @@ func ValidatePatch(patch *Patch, state *CanonicalState, turns []Turn) error {
 	return nil
 }
 
-func validateSchema(patch *Patch) error {
+func validateSchema(patch *memtypes.Patch) error {
 	if err := validatePatchHeader(patch); err != nil {
 		return fmt.Errorf("patch header: %w", err)
 	}
@@ -68,7 +70,7 @@ func validateSchema(patch *Patch) error {
 	return nil
 }
 
-func validatePatchHeader(patch *Patch) error {
+func validatePatchHeader(patch *memtypes.Patch) error {
 	if patch == nil {
 		return fmt.Errorf("%w: nil patch", ErrInvalidPatchSchema)
 	}
@@ -96,7 +98,7 @@ func validatePatchHeader(patch *Patch) error {
 	return nil
 }
 
-func validateGoalPatchSchema(goal *GoalPatch) error {
+func validateGoalPatchSchema(goal *memtypes.GoalPatch) error {
 	if goal == nil {
 		return nil
 	}
@@ -116,7 +118,7 @@ func validateGoalPatchSchema(goal *GoalPatch) error {
 	return nil
 }
 
-func validateFactPatchesSchema(items []PatchItem) error {
+func validateFactPatchesSchema(items []memtypes.PatchItem) error {
 	if err := validatePatchItemViews("fact", len(items), func(i int) patchItemView {
 		return patchItemViewFromPatchItem(&items[i])
 	}); err != nil {
@@ -126,7 +128,7 @@ func validateFactPatchesSchema(items []PatchItem) error {
 	return nil
 }
 
-func validateConstraintPatchesSchema(items []PatchItem) error {
+func validateConstraintPatchesSchema(items []memtypes.PatchItem) error {
 	if err := validatePatchItemViews("constraint", len(items), func(i int) patchItemView {
 		return patchItemViewFromPatchItem(&items[i])
 	}); err != nil {
@@ -136,7 +138,7 @@ func validateConstraintPatchesSchema(items []PatchItem) error {
 	return nil
 }
 
-func validateDecisionPatchesSchema(items []PatchDecision) error {
+func validateDecisionPatchesSchema(items []memtypes.PatchDecision) error {
 	if err := validatePatchItemViews("decision", len(items), func(i int) patchItemView {
 		return patchItemViewFromPatchItem(&items[i].PatchItem)
 	}); err != nil {
@@ -152,7 +154,7 @@ func validateDecisionPatchesSchema(items []PatchDecision) error {
 	return nil
 }
 
-func validateOpenItemPatchesSchema(items []PatchOpenItem) error {
+func validateOpenItemPatchesSchema(items []memtypes.PatchOpenItem) error {
 	if err := validatePatchItemViews("open_item", len(items), func(i int) patchItemView {
 		return patchItemViewFromPatchItem(&items[i].PatchItem)
 	}); err != nil {
@@ -168,7 +170,7 @@ func validateOpenItemPatchesSchema(items []PatchOpenItem) error {
 	return nil
 }
 
-func validateArtifactPatchesSchema(items []PatchArtifact) error {
+func validateArtifactPatchesSchema(items []memtypes.PatchArtifact) error {
 	if err := validatePatchItemViews("artifact", len(items), func(i int) patchItemView {
 		return patchItemViewFromPatchItem(&items[i].PatchItem)
 	}); err != nil {
@@ -199,7 +201,7 @@ func validatePatchItemViews(section string, count int, viewAt func(int) patchIte
 	return nil
 }
 
-func validateEvidence(patch *Patch, turns []Turn) error {
+func validateEvidence(patch *memtypes.Patch, turns []memtypes.Turn) error {
 	allowed := make(map[int64]struct{}, len(turns))
 	for _, turn := range turns {
 		allowed[turn.TurnID] = struct{}{}
@@ -216,7 +218,7 @@ func validateEvidence(patch *Patch, turns []Turn) error {
 	return nil
 }
 
-func validateTargets(patch *Patch, state *CanonicalState) error {
+func validateTargets(patch *memtypes.Patch, state *memtypes.CanonicalState) error {
 	facts := stateItemIndex(state.Facts)
 	constraints := stateItemIndex(state.Constraints)
 	decisions := stateDecisionIndex(state.Decisions)
@@ -274,7 +276,7 @@ type patchItemView struct {
 	EvidenceTurnIDs []int64
 }
 
-func patchItemViewFromPatchItem(p *PatchItem) patchItemView {
+func patchItemViewFromPatchItem(p *memtypes.PatchItem) patchItemView {
 	return patchItemView{
 		TargetID:        p.TargetID,
 		Text:            p.Text,
@@ -335,7 +337,7 @@ func validateTargetInIndex(section string, targetID *string, index map[string]st
 	return nil
 }
 
-func patchEvidenceIDs(patch *Patch) [][]int64 {
+func patchEvidenceIDs(patch *memtypes.Patch) [][]int64 {
 	ids := make([][]int64, 0, 1+len(patch.UpsertFacts)+len(patch.UpsertConstraints)+len(patch.UpsertDecisions)+len(patch.UpsertOpenItems)+len(patch.UpsertArtifacts))
 	if patch.SetSessionGoal != nil {
 		ids = append(ids, patch.SetSessionGoal.EvidenceTurnIDs)
@@ -364,7 +366,7 @@ func patchEvidenceIDs(patch *Patch) [][]int64 {
 	return ids
 }
 
-func stateItemIndex(items []Item) map[string]struct{} {
+func stateItemIndex(items []memtypes.Item) map[string]struct{} {
 	index := make(map[string]struct{}, len(items))
 	for i := range items {
 		index[items[i].ID] = struct{}{}
@@ -373,7 +375,7 @@ func stateItemIndex(items []Item) map[string]struct{} {
 	return index
 }
 
-func stateDecisionIndex(items []DecisionItem) map[string]struct{} {
+func stateDecisionIndex(items []memtypes.DecisionItem) map[string]struct{} {
 	index := make(map[string]struct{}, len(items))
 	for i := range items {
 		index[items[i].ID] = struct{}{}

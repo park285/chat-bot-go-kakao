@@ -8,6 +8,7 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
@@ -69,37 +70,37 @@ type simTestRuntime struct {
 	sessionAppendFail int
 }
 
-func (r *simTestRuntime) SendSimReply(_ context.Context, _ *messageContext, message, _ string) bool {
+func (r *simTestRuntime) SendSimReply(_ context.Context, _ *types.MessageContext, message, _ string) bool {
 	r.replies = append(r.replies, message)
 	return true
 }
 
-func (r *simTestRuntime) NotifyQueueFull(_ context.Context, _ *messageContext, _ string) {
+func (r *simTestRuntime) NotifyQueueFull(_ context.Context, _ *types.MessageContext, _ string) {
 	r.replies = append(r.replies, "bot.errors.queue_full")
 }
 
-func (r *simTestRuntime) SendSimAnswer(_ context.Context, _ *messageContext, answer string) bool {
+func (r *simTestRuntime) SendSimAnswer(_ context.Context, _ *types.MessageContext, answer string) bool {
 	r.answers = append(r.answers, answer)
 	return r.sendAnswerOK
 }
 
-func (r *simTestRuntime) RejectIfBanned(*messageContext) bool {
+func (r *simTestRuntime) RejectIfBanned(*types.MessageContext) bool {
 	return r.rejected
 }
 
-func (r *simTestRuntime) HandleAnswerBlocked(_ context.Context, _ *messageContext, err error) {
+func (r *simTestRuntime) HandleAnswerBlocked(_ context.Context, _ *types.MessageContext, err error) {
 	r.answerBlocked = append(r.answerBlocked, err)
 }
 
-func (r *simTestRuntime) HandleGenerationError(_ context.Context, _ *messageContext, _ string, _ time.Duration, err error) {
+func (r *simTestRuntime) HandleGenerationError(_ context.Context, _ *types.MessageContext, _ string, _ time.Duration, err error) {
 	r.generationErrors = append(r.generationErrors, err)
 }
 
-func (r *simTestRuntime) HandleGuardFailure(_ context.Context, _ *messageContext, err error) {
+func (r *simTestRuntime) HandleGuardFailure(_ context.Context, _ *types.MessageContext, err error) {
 	r.guardFailures = append(r.guardFailures, err)
 }
 
-func (r *simTestRuntime) AcquireUserLock(context.Context, *messageContext, UserLockScope, time.Duration) (func(), bool) {
+func (r *simTestRuntime) AcquireUserLock(context.Context, *types.MessageContext, UserLockScope, time.Duration) (func(), bool) {
 	if r.lockDenied {
 		return nil, false
 	}
@@ -123,7 +124,7 @@ func (r *simTestRuntime) StructuredResponseFormat(parse.CommandKind) *cliproxy.R
 	return r.responseFormat
 }
 
-func (r *simTestRuntime) LogStructuredOutputFallback(_ *messageContext, _ parse.CommandKind, reason string, _ error) {
+func (r *simTestRuntime) LogStructuredOutputFallback(_ *types.MessageContext, _ parse.CommandKind, reason string, _ error) {
 	r.fallbackReasons = append(r.fallbackReasons, reason)
 }
 
@@ -135,7 +136,7 @@ func (r *simTestRuntime) RenderAnswerOutput(answer string) string {
 	return strings.TrimSpace(answer)
 }
 
-func (r *simTestRuntime) EnqueueCommandJob(ctx context.Context, meta *messageContext, release func(), run func(context.Context, *messageContext)) bool {
+func (r *simTestRuntime) EnqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool {
 	r.enqueued++
 
 	if r.queueFull {
@@ -154,7 +155,7 @@ func (r *simTestRuntime) CommandLockTimeout(jobTimeout time.Duration) time.Durat
 	return jobTimeout + time.Second
 }
 
-func (r *simTestRuntime) PromptCacheKey(*messageContext) string {
+func (r *simTestRuntime) PromptCacheKey(*types.MessageContext) string {
 	return "cache-key"
 }
 

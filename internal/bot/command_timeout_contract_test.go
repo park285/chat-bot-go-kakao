@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/park285/shared-go/pkg/workerpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type capturingCommandQueue struct {
@@ -28,7 +30,7 @@ type cleanupContextReplier struct {
 	hasDeadline bool
 }
 
-func (r *cleanupContextReplier) SendReply(ctx context.Context, command ReplyCommand) error {
+func (r *cleanupContextReplier) SendReply(ctx context.Context, command types.ReplyCommand) error {
 	r.messages = append(r.messages, command.Message)
 	r.ctxErr = ctx.Err()
 	r.deadline, r.hasDeadline = ctx.Deadline()
@@ -68,7 +70,7 @@ func TestCommandRuntimeUsesValidatedAskTimeoutUnchanged(t *testing.T) {
 	svc.commandPool = queue
 	svc.inlineCommandJobs = false
 
-	if accepted := enqueueCommandJob(t.Context(), svc, "ask", &messageContext{RoomID: testRoomID, UserID: "user"}, func() {}, func(context.Context, *messageContext) {}); !accepted {
+	if accepted := enqueueCommandJob(t.Context(), svc, "ask", &types.MessageContext{RoomID: testRoomID, UserID: "user"}, func() {}, func(context.Context, *types.MessageContext) {}); !accepted {
 		t.Fatal("enqueueCommandJob() = false, want true")
 	}
 
@@ -111,9 +113,9 @@ func TestCommandTimeoutFinalizerDetachesAndBoundsCleanupExactlyOnce(t *testing.T
 		generationCtx,
 		svc,
 		"ask",
-		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		func() { releaseCount++ },
-		func(context.Context, *messageContext) {},
+		func(context.Context, *types.MessageContext) {},
 	); !accepted {
 		t.Fatal("enqueueCommandJob() = false, want true")
 	}

@@ -8,16 +8,19 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const nickSearchMaxMatches = 50
 
-func (c Controller) HandleNickSearchTipCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
+func (c Controller) HandleNickSearchTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.nicksearch.usage"), "send_nicksearch_usage_message_failed")
 }
 
-func (c Controller) HandleNickSearchCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+func (c Controller) HandleNickSearchCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
@@ -50,7 +53,7 @@ func (c Controller) HandleNickSearchCommand(ctx context.Context, meta *messageCo
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send_nicksearch_result_message_failed")
 }
 
-func (c Controller) collectNickSearchMatches(ctx context.Context, meta *messageContext, query string) ([]NickSearchMatch, bool) {
+func (c Controller) collectNickSearchMatches(ctx context.Context, meta *types.MessageContext, query string) ([]NickSearchMatch, bool) {
 	matchByID := make(map[string]*NickSearchMatch)
 	order := make([]string, 0)
 
@@ -163,7 +166,7 @@ func resolveNickSearchCurrentNicknames(matchByID map[string]*NickSearchMatch, or
 // NewNickname이 비어 있으면(탈퇴·닉 삭제 등 old-only 이벤트) 현재 닉을 알 수 없으므로 빈 문자열을
 // 반환해 과거 닉(OldNickname)이 현재 닉처럼 표기되는 것을 막는다. History는 SearchNicknameByExact가
 // 최신순으로 정렬해 넘기므로 history[0]이 최신 이벤트다.
-func confirmedCurrentNicknameFromHistory(history []NicknameHistoryEntry) string {
+func confirmedCurrentNicknameFromHistory(history []chatstats.NicknameHistoryEntry) string {
 	if len(history) == 0 {
 		return ""
 	}
@@ -172,7 +175,7 @@ func confirmedCurrentNicknameFromHistory(history []NicknameHistoryEntry) string 
 }
 
 func reverseDesignatedLookup(designatedNames map[string]string, query string) []string {
-	target := designatedSearchKey(query)
+	target := designated.SearchKey(query)
 	if target == "" || len(designatedNames) == 0 {
 		return nil
 	}
@@ -180,7 +183,7 @@ func reverseDesignatedLookup(designatedNames map[string]string, query string) []
 	userIDs := make([]string, 0)
 
 	for userID, name := range designatedNames {
-		if designatedSearchKey(name) == target {
+		if designated.SearchKey(name) == target {
 			if trimmed := strings.TrimSpace(userID); trimmed != "" {
 				userIDs = append(userIDs, trimmed)
 			}
@@ -282,11 +285,11 @@ func nickSearchSourceLabel(sources []NickSearchSource, query string) string {
 	return strings.Join(labels, ", ")
 }
 
-func (c Controller) sendNickSearchReply(ctx context.Context, meta *messageContext, key, failureLog string) {
+func (c Controller) sendNickSearchReply(ctx context.Context, meta *types.MessageContext, key, failureLog string) {
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get(key), failureLog)
 }
 
-func (c Controller) logNickSearchFailure(meta *messageContext, query string, err error) {
+func (c Controller) logNickSearchFailure(meta *types.MessageContext, query string, err error) {
 	if c.Deps.Logger == nil {
 		return
 	}

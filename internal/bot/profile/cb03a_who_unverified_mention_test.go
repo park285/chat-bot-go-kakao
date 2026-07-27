@@ -1,6 +1,10 @@
 package profile
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+)
 
 func TestCB03aUnverifiedMentionIDsDroppedBeforeHistoryLookup_b58ac168(t *testing.T) {
 	t.Parallel()
@@ -15,12 +19,12 @@ func TestCB03aUnverifiedMentionIDsDroppedBeforeHistoryLookup_b58ac168(t *testing
 	rt := &stubReplyRuntime{}
 	ctrl := Controller{Deps: Deps{ProfileLookup: lookup, Runtime: rt}}
 
-	mentions := []IncomingMentionTarget{
+	mentions := []types.IncomingMentionTarget{
 		{UserID: "100", Nickname: "spoofed"},
 		{UserID: "999", Nickname: "attacker-fabricated"},
 	}
 
-	members, ok := ctrl.lookupWhoMentionMembers(t.Context(), &messageContext{RoomID: testRoomID}, mentions)
+	members, ok := ctrl.lookupWhoMentionMembers(t.Context(), &types.MessageContext{RoomID: testRoomID}, mentions)
 	if !ok {
 		t.Fatal("lookupWhoMentionMembers returned ok=false for a verified mention")
 	}
@@ -41,11 +45,11 @@ func TestCB03aAllUnverifiedMentionsYieldNotFound_b58ac168(t *testing.T) {
 	rt := &stubReplyRuntime{}
 	ctrl := Controller{Deps: Deps{ProfileLookup: lookup, Runtime: rt}}
 
-	mentions := []IncomingMentionTarget{
+	mentions := []types.IncomingMentionTarget{
 		{UserID: "999", Nickname: "attacker-fabricated"},
 	}
 
-	_, ok := ctrl.lookupWhoMentionMembers(t.Context(), &messageContext{RoomID: testRoomID}, mentions)
+	_, ok := ctrl.lookupWhoMentionMembers(t.Context(), &types.MessageContext{RoomID: testRoomID}, mentions)
 	if ok {
 		t.Fatal("unverified mention IDs should not resolve to members")
 	}

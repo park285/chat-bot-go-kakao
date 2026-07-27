@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -12,10 +13,9 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
-//nolint:nilnil // nil runtime은 저장소 없는 단위 테스트 배선에서 durable inbox가 비활성임을 나타낸다.
 func buildWebhookInboxRuntime(
 	ctx context.Context,
 	pool *pgxpool.Pool,
@@ -24,10 +24,8 @@ func buildWebhookInboxRuntime(
 	logger *slog.Logger,
 	metricSources ...mentioninbox.AdmissionMetrics,
 ) (*webhookinbox.Runtime, webhook.MessageHandler, error) {
-	// 정상 기동 경로에서는 DATABASE_URL 검증 때문에 pool이 항상 존재한다. nil은
-	// 저장소 없는 단위 테스트용 수동 Config 경로와의 호환을 위해서만 유지한다.
 	if pool == nil {
-		return nil, downstream, nil
+		return nil, nil, errors.New("create durable webhook inbox runtime: postgres pool is nil")
 	}
 
 	runtimeConfig := webhookInboxRuntimeConfig(cfg, logger)

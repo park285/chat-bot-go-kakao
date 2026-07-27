@@ -5,9 +5,11 @@ import (
 	"net/url"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func snapshotDrawStateMeta(meta *MessageMeta) drawStateMeta {
+func snapshotDrawStateMeta(meta *types.MessageContext) drawStateMeta {
 	if meta == nil {
 		return drawStateMeta{}
 	}
@@ -24,8 +26,8 @@ func snapshotDrawStateMeta(meta *MessageMeta) drawStateMeta {
 	}
 }
 
-func drawStateMetaToMessageMeta(meta drawStateMeta) *MessageMeta {
-	return &MessageMeta{
+func drawStateMetaToMessageMeta(meta drawStateMeta) *types.MessageContext {
+	return &types.MessageContext{
 		RoomID:           meta.RoomID,
 		ThreadID:         meta.ThreadID,
 		ThreadScope:      meta.ThreadScope,
@@ -37,7 +39,7 @@ func drawStateMetaToMessageMeta(meta drawStateMeta) *MessageMeta {
 	}
 }
 
-func drawStateStoreKeys(meta *MessageMeta) ([]string, error) {
+func drawStateStoreKeys(meta *types.MessageContext) ([]string, error) {
 	keys, err := drawStateTaggedScopes(meta)
 	if err != nil {
 		return nil, fmt.Errorf("resolve draw state store keys: %w", err)
@@ -46,7 +48,7 @@ func drawStateStoreKeys(meta *MessageMeta) ([]string, error) {
 	return keys, nil
 }
 
-func drawStateLookupScopes(meta *MessageMeta) ([]string, error) {
+func drawStateLookupScopes(meta *types.MessageContext) ([]string, error) {
 	keys, err := drawStateTaggedScopes(meta)
 	if err != nil {
 		return nil, fmt.Errorf("resolve draw state lookup scopes: %w", err)
@@ -60,7 +62,7 @@ func drawStateLookupScopes(meta *MessageMeta) ([]string, error) {
 	return appendUniqueDrawStateKeys(keys, legacy), nil
 }
 
-func drawStateScopes(meta *MessageMeta) ([]string, error) {
+func drawStateScopes(meta *types.MessageContext) ([]string, error) {
 	keys, err := drawStateScopesWithBuilder(meta, func(encodedRoom, encodedUser, scope string) string {
 		return drawStateKeyPrefix + encodedRoom + ":" + scope + ":" + encodedUser
 	})
@@ -71,7 +73,7 @@ func drawStateScopes(meta *MessageMeta) ([]string, error) {
 	return keys, nil
 }
 
-func drawStateTaggedScopes(meta *MessageMeta) ([]string, error) {
+func drawStateTaggedScopes(meta *types.MessageContext) ([]string, error) {
 	keys, err := drawStateScopesWithBuilder(meta, func(encodedRoom, encodedUser, scope string) string {
 		return drawStateKeyPrefix + "{" + encodedRoom + ":" + encodedUser + "}:" + scope + ":" + encodedUser
 	})
@@ -83,7 +85,7 @@ func drawStateTaggedScopes(meta *MessageMeta) ([]string, error) {
 }
 
 func drawStateScopesWithBuilder(
-	meta *MessageMeta,
+	meta *types.MessageContext,
 	build func(encodedRoom, encodedUser, scope string) string,
 ) ([]string, error) {
 	if meta == nil {

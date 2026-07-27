@@ -12,18 +12,19 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 	stringutil "github.com/park285/shared-go/pkg/stringutil"
 
-	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func replyCommand(meta *messageContext, message string) ReplyCommand {
+func replyCommand(meta *types.MessageContext, message string) types.ReplyCommand {
 	if meta == nil {
-		return ReplyCommand{Message: message}
+		return types.ReplyCommand{Message: message}
 	}
 
 	threadID, threadScope := meta.OutboundThread()
 
-	return ReplyCommand{
+	return types.ReplyCommand{
 		RoomID:          meta.RoomID,
 		Message:         message,
 		ClientRequestID: replyClientRequestID(meta, "reply", message),
@@ -32,8 +33,8 @@ func replyCommand(meta *messageContext, message string) ReplyCommand {
 	}
 }
 
-func sendAnswerConfirmed(ctx context.Context, s *Service, meta *messageContext, answer string) (answerpkg.DeliveryOutcome, bool) {
-	staged := answerpkg.StagedReply{ReplyText: answer, ClientRequestID: generatedAnswerClientRequestID(meta, answer)}
+func sendAnswerConfirmed(ctx context.Context, s *Service, meta *types.MessageContext, answer string) (contracts.DeliveryOutcome, bool) {
+	staged := contracts.StagedReply{ReplyText: answer, ClientRequestID: generatedAnswerClientRequestID(meta, answer)}
 	if meta != nil {
 		staged.RoomID = meta.RoomID
 		staged.ThreadID, staged.ThreadScope = meta.OutboundThread()
@@ -41,15 +42,15 @@ func sendAnswerConfirmed(ctx context.Context, s *Service, meta *messageContext, 
 	return sendStagedAnswerConfirmed(ctx, s, meta, staged, false)
 }
 
-func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *messageContext, staged answerpkg.StagedReply, mention bool) (answerpkg.DeliveryOutcome, bool) {
+func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.MessageContext, staged contracts.StagedReply, mention bool) (contracts.DeliveryOutcome, bool) {
 	if staged.Artifact != nil {
 		return sendStagedArtifactConfirmed(ctx, s, staged)
 	}
 
 	if sender, ok := s.markdownReplier.(interface {
-		SendMarkdownReplyConfirmed(context.Context, MarkdownReplyCommand) (irisreply.DeliveryOutcome, error)
+		SendMarkdownReplyConfirmed(context.Context, types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error)
 	}); ok {
-		cmd := MarkdownReplyCommand{
+		cmd := types.MarkdownReplyCommand{
 			Markdown: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
 			RoomID: staged.RoomID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
 		}
@@ -68,23 +69,23 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *messageCon
 	// usage/outbox 경로는 handoff_completed를 증명할 수 없는 legacy sender로
 	// 성공을 추정하지 않는다. 일반 command는 기존 sendAnswer 경로를 계속 사용한다.
 	s.metrics.ObserveBotReplyFailure()
-	return answerpkg.DeliveryUnknown, false
+	return contracts.DeliveryUnknown, false
 }
 
-func mapDeliveryOutcome(outcome irisreply.DeliveryOutcome) answerpkg.DeliveryOutcome {
+func mapDeliveryOutcome(outcome irisreply.DeliveryOutcome) contracts.DeliveryOutcome {
 	switch outcome {
 	case irisreply.DeliveryFresh:
-		return answerpkg.DeliveryFresh
+		return contracts.DeliveryFresh
 	case irisreply.DeliveryDuplicate:
-		return answerpkg.DeliveryDuplicate
+		return contracts.DeliveryDuplicate
 	case irisreply.DeliveryConflict:
-		return answerpkg.DeliveryConflict
+		return contracts.DeliveryConflict
 	default:
-		return answerpkg.DeliveryUnknown
+		return contracts.DeliveryUnknown
 	}
 }
 
-func replyClientRequestID(meta *messageContext, kind, payload string) string {
+func replyClientRequestID(meta *types.MessageContext, kind, payload string) string {
 	if meta == nil {
 		return ""
 	}
@@ -104,7 +105,7 @@ func replyClientRequestID(meta *messageContext, kind, payload string) string {
 	return strings.Join(parts, ":")
 }
 
-func replyDedupSeed(meta *messageContext) string {
+func replyDedupSeed(meta *types.MessageContext) string {
 	if canonicalMessageID := strings.TrimSpace(meta.CanonicalMessageID); canonicalMessageID != "" {
 		return "canonical\x1f" + canonicalMessageID
 	}
@@ -127,7 +128,7 @@ func replyDedupSeed(meta *messageContext) string {
 	}, "\x1f")
 }
 
-func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer string, mention bool) bool {
+func (s *Service) sendAnswer(ctx context.Context, meta *types.MessageContext, answer string, mention bool) bool {
 	return s.applyReplyPolicy(sendGeneratedAnswer(ctx, s, meta, answer, mention), meta, replyPolicy{
 		failureLog: "send_answer_failed",
 		observeSuccess: func(metrics botMetrics) {
@@ -139,7 +140,7 @@ func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer s
 	})
 }
 
-func sendGeneratedAnswer(ctx context.Context, s *Service, meta *messageContext, answer string, mention bool) error {
+func sendGeneratedAnswer(ctx context.Context, s *Service, meta *types.MessageContext, answer string, mention bool) error {
 	clientRequestID := generatedAnswerClientRequestID(meta, answer)
 	target, _ := mentionedAnswerTarget(meta, answer)
 	if !mention {
@@ -159,7 +160,7 @@ func sendGeneratedAnswer(ctx context.Context, s *Service, meta *messageContext, 
 		return nil
 	}
 
-	cmd := MarkdownReplyCommand{Markdown: answer, ClientRequestID: clientRequestID, Mention: target}
+	cmd := types.MarkdownReplyCommand{Markdown: answer, ClientRequestID: clientRequestID, Mention: target}
 
 	if meta != nil {
 		cmd.RoomID = meta.RoomID
@@ -173,7 +174,7 @@ func sendGeneratedAnswer(ctx context.Context, s *Service, meta *messageContext, 
 	return nil
 }
 
-func generatedAnswerClientRequestID(meta *messageContext, payload string) string {
+func generatedAnswerClientRequestID(meta *types.MessageContext, payload string) string {
 	if meta == nil {
 		return ""
 	}
@@ -193,7 +194,7 @@ func (s *Service) renderAnswerOutput(answer string) string {
 	return s.answerRenderer(answer)
 }
 
-func (s *Service) handleGuardFailure(ctx context.Context, meta *messageContext, err error) {
+func (s *Service) handleGuardFailure(ctx context.Context, meta *types.MessageContext, err error) {
 	var blocked *promptguard.BlockedError
 
 	if errors.As(err, &blocked) {
@@ -223,7 +224,7 @@ func shouldAttributeGuardBlockToUser(blocked *promptguard.BlockedError) bool {
 	return len(blocked.Families) > 0
 }
 
-func logGuardBlock(logger *slog.Logger, meta *messageContext, blocked *promptguard.BlockedError) {
+func logGuardBlock(logger *slog.Logger, meta *types.MessageContext, blocked *promptguard.BlockedError) {
 	if logger == nil || blocked == nil {
 		return
 	}
@@ -244,15 +245,15 @@ func logGuardBlock(logger *slog.Logger, meta *messageContext, blocked *promptgua
 	)
 }
 
-func (s *Service) sendReplyWithPolicy(ctx context.Context, meta *messageContext, message string, policy replyPolicy) bool {
+func (s *Service) sendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy replyPolicy) bool {
 	return s.applyReplyPolicy(s.sendReply(ctx, meta, message), meta, policy)
 }
 
-func (s *Service) sendMarkdownReplyWithPolicy(ctx context.Context, meta *messageContext, markdown string, policy replyPolicy) bool {
+func (s *Service) sendMarkdownReplyWithPolicy(ctx context.Context, meta *types.MessageContext, markdown string, policy replyPolicy) bool {
 	return s.applyReplyPolicy(s.sendMarkdownReply(ctx, meta, markdown), meta, policy)
 }
 
-func (s *Service) applyReplyPolicy(err error, meta *messageContext, policy replyPolicy) bool {
+func (s *Service) applyReplyPolicy(err error, meta *types.MessageContext, policy replyPolicy) bool {
 	if err == nil {
 		if policy.observeSuccess != nil {
 			policy.observeSuccess(s.metrics)
@@ -279,7 +280,7 @@ func (s *Service) applyReplyPolicy(err error, meta *messageContext, policy reply
 	return false
 }
 
-func (s *Service) sendReply(ctx context.Context, meta *messageContext, message string) error {
+func (s *Service) sendReply(ctx context.Context, meta *types.MessageContext, message string) error {
 	replyCtx := replyContext(ctx)
 	if err := s.irisClient.SendReply(replyCtx, replyCommand(meta, message)); err != nil {
 		return fmt.Errorf("send iris reply: %w", err)
@@ -288,7 +289,7 @@ func (s *Service) sendReply(ctx context.Context, meta *messageContext, message s
 	return nil
 }
 
-func (s *Service) sendMarkdownReply(ctx context.Context, meta *messageContext, markdown string) error {
+func (s *Service) sendMarkdownReply(ctx context.Context, meta *types.MessageContext, markdown string) error {
 	if s.markdownReplier == nil {
 		if err := s.sendReply(ctx, meta, markdown); err != nil {
 			return fmt.Errorf("send markdown reply fallback: %w", err)
@@ -298,7 +299,7 @@ func (s *Service) sendMarkdownReply(ctx context.Context, meta *messageContext, m
 	}
 
 	replyCtx := replyContext(ctx)
-	cmd := MarkdownReplyCommand{Markdown: markdown}
+	cmd := types.MarkdownReplyCommand{Markdown: markdown}
 
 	if meta != nil {
 		cmd.RoomID = meta.RoomID

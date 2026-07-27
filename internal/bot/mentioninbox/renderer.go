@@ -8,7 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
 const maxDisplayNameRunes = 80

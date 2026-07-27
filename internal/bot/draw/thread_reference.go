@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type ThreadReferenceHandler struct {
@@ -21,72 +23,19 @@ func NewThreadReferenceHandler(controller Controller) ThreadReferenceHandler {
 	return ThreadReferenceHandler{controller: controller}
 }
 
-func (h ThreadReferenceHandler) HandleIncomingDrawImage(ctx context.Context, meta *MessageMeta, imageURL, promptText string) {
+func (h ThreadReferenceHandler) HandleIncomingDrawImage(ctx context.Context, meta *types.MessageContext, imageURL, promptText string) {
 	s := h.controller
 
-	if s.Deps.Runtime.RejectIfBanned(meta) {
+	if !h.acceptIncomingDraw(ctx, meta, promptText) {
 		return
 	}
 
-	if s.Deps.Runtime.SkipThreadedImageIfGraftNotReady(meta) {
-		return
-	}
-
-	userID := strings.TrimSpace(meta.UserID)
-	if userID == "" {
-		s.Deps.Runtime.ObserveIgnoredCommand()
-
-		return
-	}
-
-	if isNilDependency(s.Deps.ImageCreator) || isNilDependency(s.Deps.ImageReplier) {
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.unavailable"), ReplyPolicy{
-			FailureLog: "send_draw_unavailable_message_failed",
-		})
-
-		return
-	}
-
-	if err := checkDrawGuard(s.Deps.Guard, promptText, promptguard.SourceImagePrompt, promptguard.EnforcementInteractive); err != nil {
-		s.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
-
-		return
-	}
-
-	if !s.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
-		return
-	}
-
-	snapshot, ok := h.buildSnapshot(ctx, meta, promptText)
+	request, ok := h.requestForThreadReference(ctx, meta, imageURL, promptText)
 	if !ok {
 		return
 	}
 
-	var request drawGenerationRequest
-
-	if snapshot.state != nil {
-		var err error
-
-		request, err = s.buildDrawGenerationRequestFromState(
-			snapshot.systemInstruction,
-			snapshot.prompt,
-			snapshot.state,
-		)
-		if err != nil {
-			s.handleDrawGenerationError(ctx, meta, err)
-
-			return
-		}
-	} else {
-		baseImage, downloaded := s.downloadDrawEditBaseImage(ctx, meta, imageURL)
-		if !downloaded {
-			return
-		}
-
-		request = s.buildUploadedDrawEditRequest(snapshot.prompt, snapshot.systemInstruction, baseImage)
-	}
-
-	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeDraw, s.Deps.Runtime.DrawLockTimeout())
+	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, s.Deps.Runtime.DrawLockTimeout())
 	if !locked {
 		return
 	}
@@ -96,9 +45,80 @@ func (h ThreadReferenceHandler) HandleIncomingDrawImage(ctx context.Context, met
 	}
 }
 
+func (h ThreadReferenceHandler) acceptIncomingDraw(ctx context.Context, meta *types.MessageContext, promptText string) bool {
+	s := h.controller
+
+	if s.Deps.Runtime.RejectIfBanned(meta) {
+		return false
+	}
+
+	if s.Deps.Runtime.SkipThreadedImageIfGraftNotReady(meta) {
+		return false
+	}
+
+	userID := strings.TrimSpace(meta.UserID)
+	if userID == "" {
+		s.Deps.Runtime.ObserveIgnoredCommand()
+
+		return false
+	}
+
+	if isNilDependency(s.Deps.ImageCreator) || isNilDependency(s.Deps.ImageReplier) {
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.unavailable"), types.ReplyPolicy{
+			FailureLog: "send_draw_unavailable_message_failed",
+		})
+
+		return false
+	}
+
+	if err := checkDrawGuard(s.Deps.Guard, promptText, promptguard.SourceImagePrompt, promptguard.EnforcementInteractive); err != nil {
+		s.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
+
+		return false
+	}
+
+	return s.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta)
+}
+
+func (h ThreadReferenceHandler) requestForThreadReference(
+	ctx context.Context,
+	meta *types.MessageContext,
+	imageURL string,
+	promptText string,
+) (drawGenerationRequest, bool) {
+	s := h.controller
+
+	snapshot, ok := h.buildSnapshot(ctx, meta, promptText)
+	if !ok {
+		return drawGenerationRequest{}, false
+	}
+
+	if snapshot.state != nil {
+		request, err := s.buildDrawGenerationRequestFromState(
+			snapshot.systemInstruction,
+			snapshot.prompt,
+			snapshot.state,
+		)
+		if err != nil {
+			s.handleDrawGenerationError(ctx, meta, err)
+
+			return drawGenerationRequest{}, false
+		}
+
+		return request, true
+	}
+
+	baseImage, downloaded := s.downloadDrawEditBaseImage(ctx, meta, imageURL)
+	if !downloaded {
+		return drawGenerationRequest{}, false
+	}
+
+	return s.buildUploadedDrawEditRequest(snapshot.prompt, snapshot.systemInstruction, baseImage), true
+}
+
 func (h ThreadReferenceHandler) buildSnapshot(
 	ctx context.Context,
-	meta *MessageMeta,
+	meta *types.MessageContext,
 	promptText string,
 ) (threadReferencedDrawSnapshot, bool) {
 	s := h.controller

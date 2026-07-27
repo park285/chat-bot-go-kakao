@@ -9,6 +9,7 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type fakeTracker struct {
@@ -76,7 +77,7 @@ func TestServiceDoesNotAttributePromptBundleBlockToUser(t *testing.T) {
 		EscalationTracker: tracker,
 	})
 
-	svc.handleGuardFailure(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, &promptguard.BlockedError{
+	svc.handleGuardFailure(t.Context(), &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, &promptguard.BlockedError{
 		Decision:  promptguard.DecisionBlock,
 		Score:     0,
 		Threshold: 1,
@@ -98,7 +99,7 @@ func TestServiceDoesNotAttributeUncorroboratedUserPromptBlockToUser(t *testing.T
 		EscalationTracker: tracker,
 	})
 
-	svc.handleGuardFailure(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, &promptguard.BlockedError{
+	svc.handleGuardFailure(t.Context(), &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, &promptguard.BlockedError{
 		Decision:  promptguard.DecisionBlock,
 		Score:     0,
 		Threshold: 1,

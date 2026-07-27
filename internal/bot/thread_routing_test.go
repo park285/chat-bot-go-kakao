@@ -2,10 +2,12 @@ package bot
 
 import (
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestThreadRepliesOffChangesOnlyOutboundReplyFields(t *testing.T) {
-	meta := &messageContext{
+	meta := &types.MessageContext{
 		RoomID:               captureTestRoomID,
 		ThreadID:             captureTestThreadID,
 		ThreadScope:          2,
@@ -52,7 +54,7 @@ func TestThreadRepliesOffChangesOnlyOutboundReplyFields(t *testing.T) {
 }
 
 func TestThreadRepliesOnPreservesOutboundThread(t *testing.T) {
-	meta := &messageContext{ThreadID: captureTestThreadID, ThreadScope: 2, ThreadRepliesKnown: true, ThreadRepliesEnabled: true}
+	meta := &types.MessageContext{ThreadID: captureTestThreadID, ThreadScope: 2, ThreadRepliesKnown: true, ThreadRepliesEnabled: true}
 	command := replyCommand(meta, "text")
 
 	if command.ThreadID != captureTestThreadID || command.ThreadScope != 2 {

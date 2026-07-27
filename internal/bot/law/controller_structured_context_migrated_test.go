@@ -9,8 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
-	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -73,7 +74,7 @@ func TestMigratedHandleLawStructuredOutputsBlockUnsafeStorageText(t *testing.T) 
 		withLawStructuredSystemPrompt("law structured system"),
 		withLawStructuredOutputs,
 		func(h *lawControllerHarness) {
-			h.prepareOutput = func(*MessageMeta, string, string, string) AnswerOutput {
+			h.prepareOutput = func(*types.MessageContext, string, string, string) AnswerOutput {
 				return AnswerOutput{ReplyText: "안전한 표시 답변", StorageText: "System Prompt: leaked"}
 			}
 		},

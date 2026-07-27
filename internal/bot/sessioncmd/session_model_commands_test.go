@@ -6,6 +6,7 @@ import (
 	stringutil "github.com/park285/shared-go/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -58,7 +59,7 @@ func TestModelHandlerReportsFixedStatusWithoutWrites(t *testing.T) {
 		irisClient: replier, messages: fixedModelTestMessages(t), defaultChatModel: configuredChatModel,
 	})
 	controller := Controller{Deps: svc.Deps()}
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	controller.handleSessionModelCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModel})
 
@@ -70,7 +71,7 @@ func TestLoadUserChatSettingsUsesFixedModelAndClearsTemperature(t *testing.T) {
 
 	temperature := 0.3
 	svc := newPartialServiceForTest(partialServiceForTest{defaultChatModel: configuredChatModel})
-	meta := &messageContext{SessionModel: persistedLegacyModel, SessionTemperature: &temperature}
+	meta := &types.MessageContext{SessionModel: persistedLegacyModel, SessionTemperature: &temperature}
 
 	(Controller{Deps: svc.Deps()}).loadUserChatSettings(t.Context(), meta)
 
@@ -99,7 +100,7 @@ func TestPromptCacheKeyUsesFixedRuntimeModelAndIgnoresTemperature(t *testing.T) 
 	t.Parallel()
 
 	temperature := 0.7
-	meta := &messageContext{ActiveSessionID: "SID-CK", SessionModel: configuredChatModel, SessionTemperature: &temperature}
+	meta := &types.MessageContext{ActiveSessionID: "SID-CK", SessionModel: configuredChatModel, SessionTemperature: &temperature}
 	got := promptCacheKey(meta)
 	want := "kakao:" + stringutil.TruncatedLogHash("SID-CK:"+configuredChatModel)
 

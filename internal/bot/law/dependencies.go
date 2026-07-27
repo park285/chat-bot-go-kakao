@@ -7,14 +7,12 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
-
-type MessageMeta = bottypes.MessageContext
 
 type AnswerOutput struct {
 	ReplyText   string
@@ -34,8 +32,6 @@ type ReplyPolicy struct {
 	ObserveSuccess func(Metrics)
 	ObserveFailure func(Metrics)
 }
-
-type LockScope = bottypes.LockScope
 
 type Metrics interface {
 	ObserveBotAskAccepted()
@@ -59,23 +55,23 @@ type PromptGuard interface {
 
 //nolint:interfacebloat // 법령 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
-	RejectIfBanned(meta *MessageMeta) bool
-	SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
-	NotifyQueueFull(ctx context.Context, meta *MessageMeta, failureLog string)
-	ResolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool
-	AcquireUserLock(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
+	RejectIfBanned(meta *types.MessageContext) bool
+	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy ReplyPolicy) bool
+	NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
+	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
+	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	CommandLockTimeout(jobTimeout time.Duration) time.Duration
-	EnqueueCommandJob(ctx context.Context, meta *MessageMeta, release func(), run func(context.Context, *MessageMeta)) bool
+	EnqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
-	PrepareAnswerOutput(meta *MessageMeta, query, model, rawAnswer string) AnswerOutput
+	PrepareAnswerOutput(meta *types.MessageContext, query, model, rawAnswer string) AnswerOutput
 	ValidateAnswerOutputs(output AnswerOutput) error
-	HandleAnswerBlocked(ctx context.Context, meta *MessageMeta, err error)
-	HandleGuardFailure(ctx context.Context, meta *MessageMeta, err error)
-	FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string)
+	HandleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error)
+	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
+	FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string)
 	ShouldUseStructuredOutputs() bool
 	StructuredResponseFormat() *cliproxy.ResponseFormat
-	PromptCacheKey(meta *MessageMeta) string
+	PromptCacheKey(meta *types.MessageContext) string
 	WithTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	IsNilLawProvider() bool
 }
@@ -120,4 +116,4 @@ func (c Controller) lawContextLookupTimeout() time.Duration {
 	return defaultLawContextLookupTimeout
 }
 
-var resolveStoredModel = bottypes.ResolveStoredModel
+var resolveStoredModel = types.ResolveStoredModel

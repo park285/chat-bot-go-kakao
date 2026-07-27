@@ -3,20 +3,22 @@ package memoryv2
 import (
 	"reflect"
 	"testing"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 //nolint:maintidx // 하나의 proof에서 merge 핵심 경로를 함께 검증한다.
 func TestMergePatchUpdatesExistingEntriesAndCreatesNewOnes(t *testing.T) {
 	t.Parallel()
 
-	state := CanonicalState{
-		SessionGoal: &GoalField{
+	state := memtypes.CanonicalState{
+		SessionGoal: &memtypes.GoalField{
 			Text:            "기존 목표",
 			Priority:        PriorityNormal,
 			UpdatedTurnID:   2,
 			EvidenceTurnIDs: []int64{2},
 		},
-		Facts: []Item{{
+		Facts: []memtypes.Item{{
 			ID:                testFactID,
 			Text:              "Go 1.26.1 사용",
 			Status:            StatusActive,
@@ -28,13 +30,13 @@ func TestMergePatchUpdatesExistingEntriesAndCreatesNewOnes(t *testing.T) {
 
 	targetID := testFactID
 	goalText := "세션 메모리 v2 도입"
-	patch := Patch{
-		SetSessionGoal: &GoalPatch{
+	patch := memtypes.Patch{
+		SetSessionGoal: &memtypes.GoalPatch{
 			Text:            &goalText,
 			Priority:        PriorityHigh,
 			EvidenceTurnIDs: []int64{5, 3},
 		},
-		UpsertFacts: []PatchItem{
+		UpsertFacts: []memtypes.PatchItem{
 			{
 				TargetID:        &targetID,
 				Text:            "Go 1.26.1 유지",
@@ -49,8 +51,8 @@ func TestMergePatchUpdatesExistingEntriesAndCreatesNewOnes(t *testing.T) {
 				EvidenceTurnIDs: []int64{5},
 			},
 		},
-		UpsertDecisions: []PatchDecision{{
-			PatchItem: PatchItem{
+		UpsertDecisions: []memtypes.PatchDecision{{
+			PatchItem: memtypes.PatchItem{
 				Text:            "Structured Outputs를 사용한다",
 				Status:          StatusActive,
 				Priority:        PriorityHigh,
@@ -99,15 +101,15 @@ func TestMergePatchUpdatesExistingEntriesAndCreatesNewOnes(t *testing.T) {
 func TestMergePatchAssignsNextIDAfterMaxExistingSequence(t *testing.T) {
 	t.Parallel()
 
-	state := CanonicalState{
-		Facts: []Item{
+	state := memtypes.CanonicalState{
+		Facts: []memtypes.Item{
 			{ID: testFactID, Text: "기존 1", Status: StatusActive, Priority: PriorityNormal},
 			{ID: "fact_003", Text: "기존 3", Status: StatusActive, Priority: PriorityNormal},
 		},
 	}
 
-	patch := Patch{
-		UpsertFacts: []PatchItem{{
+	patch := memtypes.Patch{
+		UpsertFacts: []memtypes.PatchItem{{
 			Text:            "새 팩트",
 			Status:          StatusActive,
 			Priority:        PriorityNormal,
@@ -129,8 +131,8 @@ func TestMergePatchTrimsTargetIDWhenMatchingExistingItem(t *testing.T) {
 	t.Parallel()
 
 	targetID := " fact_001 "
-	state := CanonicalState{
-		Facts: []Item{{
+	state := memtypes.CanonicalState{
+		Facts: []memtypes.Item{{
 			ID:              testFactID,
 			Text:            "기존 팩트",
 			Status:          StatusActive,
@@ -139,8 +141,8 @@ func TestMergePatchTrimsTargetIDWhenMatchingExistingItem(t *testing.T) {
 		}},
 	}
 
-	patch := Patch{
-		UpsertFacts: []PatchItem{{
+	patch := memtypes.Patch{
+		UpsertFacts: []memtypes.PatchItem{{
 			TargetID:        &targetID,
 			Text:            "수정된 팩트",
 			Status:          StatusActive,

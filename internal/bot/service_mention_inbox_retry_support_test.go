@@ -10,7 +10,8 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 func newMentionInboxCarrierTestService(
@@ -203,12 +204,12 @@ type blockingMentionInboxReplier struct {
 	once     sync.Once
 	started  chan struct{}
 	release  <-chan struct{}
-	commands []MarkdownReplyCommand
+	commands []types.MarkdownReplyCommand
 }
 
 func (replier *blockingMentionInboxReplier) SendMarkdownReply(
 	_ context.Context,
-	command MarkdownReplyCommand,
+	command types.MarkdownReplyCommand,
 ) error {
 	replier.mu.Lock()
 

@@ -57,9 +57,9 @@ func TestBuildIrisWorkerProfilePreflightZeroProfileFails(t *testing.T) {
 func TestLoadBotForPreflightDoesNotRequireLiveWorkerProfile(t *testing.T) {
 	setLoadTestEnv(t)
 	t.Setenv("IRIS_BASE_URL", "http://127.0.0.1:1")
-	t.Setenv("IRIS_CLIENT_TIMEOUT", "20ms")
-	t.Setenv("IRIS_DIAL_TIMEOUT", "1ms")
-	t.Setenv("IRIS_RESPONSE_HEADER_TIMEOUT", "1ms")
+	t.Setenv("IRIS_HTTP_TIMEOUT_SECONDS", "1")
+	t.Setenv("IRIS_HTTP_DIAL_TIMEOUT_SECONDS", "1")
+	t.Setenv("IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS", "1")
 
 	cfg, err := LoadBotForPreflight(t.Context())
 	if err != nil {
@@ -93,20 +93,4 @@ func contextWithTimeout(t *testing.T, timeout time.Duration) (context.Context, c
 	t.Helper()
 
 	return context.WithTimeout(t.Context(), timeout)
-}
-
-func TestForceIrisWorkerProfileModeEnv(t *testing.T) {
-	t.Setenv(irisWorkerProfileModeEnv, irisWorkerProfileModeStrict)
-
-	restore := forceIrisWorkerProfileModeEnv(irisWorkerProfileModeAuto)
-
-	if got := resolveIrisWorkerProfileMode(); got != irisWorkerProfileModeAuto {
-		t.Fatalf("mode during preflight load = %q, want %q", got, irisWorkerProfileModeAuto)
-	}
-
-	restore()
-
-	if got := resolveIrisWorkerProfileMode(); got != irisWorkerProfileModeStrict {
-		t.Fatalf("mode after restore = %q, want %q", got, irisWorkerProfileModeStrict)
-	}
 }

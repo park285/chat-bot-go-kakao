@@ -6,10 +6,12 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func (c Controller) HandleIncomingObservedImageCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) bool {
+func (c Controller) HandleIncomingObservedImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) bool {
 	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
 		return false
 	}
@@ -47,7 +49,7 @@ func (c Controller) HandleIncomingObservedImageCommand(ctx context.Context, meta
 	}
 }
 
-func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) bool {
+func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) bool {
 	imageURL, ok := c.observedImageURL(ctx, meta)
 	if !ok {
 		return false
@@ -64,7 +66,7 @@ func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *Me
 	return true
 }
 
-func (c Controller) RememberObservedImage(ctx context.Context, meta *MessageMeta, imageURL string) {
+func (c Controller) RememberObservedImage(ctx context.Context, meta *types.MessageContext, imageURL string) {
 	if c.Deps.ObservedImages == nil || strings.TrimSpace(imageURL) == "" {
 		return
 	}
@@ -73,7 +75,7 @@ func (c Controller) RememberObservedImage(ctx context.Context, meta *MessageMeta
 	defer cancel()
 
 	if err := c.Deps.ObservedImages.Store(storeCtx, meta, imageURL); err != nil {
-		if c.Deps.Logger != nil && !errors.Is(err, ErrObservedAnchorKey) {
+		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_store_failed",
 				slog.Any("error", err),
 				slog.String("room", meta.RoomID),
@@ -88,7 +90,7 @@ func (c Controller) RememberObservedImage(ctx context.Context, meta *MessageMeta
 	}
 }
 
-func (c Controller) observedImageURL(ctx context.Context, meta *MessageMeta) (string, bool) {
+func (c Controller) observedImageURL(ctx context.Context, meta *types.MessageContext) (string, bool) {
 	if c.Deps.ObservedImages == nil {
 		return "", false
 	}
@@ -98,7 +100,7 @@ func (c Controller) observedImageURL(ctx context.Context, meta *MessageMeta) (st
 
 	imageURL, ok, err := c.Deps.ObservedImages.Get(loadCtx, meta)
 	if err != nil {
-		if c.Deps.Logger != nil && !errors.Is(err, ErrObservedAnchorKey) {
+		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_lookup_failed",
 				slog.Any("error", err),
 				slog.String("room", meta.RoomID),

@@ -7,13 +7,14 @@ import (
 
 	json "github.com/park285/shared-go/pkg/json"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestImageGraftFlag_Preserved_6c348df6(t *testing.T) {
 	t.Parallel()
 
-	meta := &messageContext{
+	meta := &types.MessageContext{
 		RoomID:             captureTestRoomID,
 		UserID:             captureTestUserID,
 		ChatLogID:          "per-message-12345",
@@ -46,7 +47,7 @@ func TestImageGraftFlag_Preserved_6c348df6(t *testing.T) {
 		t.Fatalf("image meta SessionThreadKey() = %q, want %q (must match direct dispatch)", got, wantKey)
 	}
 
-	record := image.NewObservedRecord("https://example.test/observed.png", imageMeta, time.Now())
+	record := imageobserved.NewRecord("https://example.test/observed.png", imageMeta, time.Now())
 
 	raw, err := json.Marshal(record)
 	if err != nil {
@@ -61,7 +62,7 @@ func TestImageGraftFlag_Preserved_6c348df6(t *testing.T) {
 		t.Fatalf("persisted record missing canonical message identity: %s", raw)
 	}
 
-	var decoded image.ObservedRecord
+	var decoded imageobserved.Record
 
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		t.Fatalf("unmarshal observed record: %v", err)
@@ -83,7 +84,7 @@ func TestImageGraftFlag_LegacyRecordDecodesToZeroValue_6c348df6(t *testing.T) {
 
 	const legacyRecord = `{"imageUrl":"https://example.test/legacy.png","meta":{"roomId":"room-1","threadId":"3796822474849894401","chatLogId":"3796822474849894401","userId":"user-1"},"storedAt":"2026-04-29T00:00:00Z"}`
 
-	var decoded image.ObservedRecord
+	var decoded imageobserved.Record
 
 	if err := json.Unmarshal([]byte(legacyRecord), &decoded); err != nil {
 		t.Fatalf("unmarshal legacy record: %v", err)

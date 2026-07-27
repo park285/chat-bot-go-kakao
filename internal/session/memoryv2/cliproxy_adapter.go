@@ -8,6 +8,7 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 type CliproxyCompletionClient struct {
@@ -57,7 +58,7 @@ func (client *CliproxyCompletionClient) Complete(ctx context.Context, req Comple
 
 	return CompletionResult{
 		Text: res.Text,
-		Usage: RequestUsage{
+		Usage: memtypes.RequestUsage{
 			InputTokens:     res.Usage.InputTokens,
 			OutputTokens:    res.Usage.OutputTokens,
 			TotalTokens:     res.Usage.TotalTokens,

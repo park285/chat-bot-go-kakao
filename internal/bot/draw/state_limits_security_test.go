@@ -8,6 +8,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestDrawStateBackendsEnforceRawAndEncodedRecordLimits(t *testing.T) {
@@ -24,7 +26,7 @@ func TestDrawStateBackendsEnforceRawAndEncodedRecordLimits(t *testing.T) {
 
 			err := backend.store.Store(t.Context(), &ImageState{
 				Image: DrawImageBlob{Data: make([]byte, limits.maxImageBytes+1), MIMEType: testImageMimePng},
-			}, &MessageMeta{RoomID: "room-raw", UserID: "user-raw"})
+			}, &types.MessageContext{RoomID: "room-raw", UserID: "user-raw"})
 			if !errors.Is(err, ErrDrawStateLimitExceeded) {
 				t.Fatalf("Store() error = %v, want ErrDrawStateLimitExceeded", err)
 			}
@@ -35,7 +37,7 @@ func TestDrawStateBackendsEnforceRawAndEncodedRecordLimits(t *testing.T) {
 
 			err := backend.store.Store(t.Context(), &ImageState{
 				Image: DrawImageBlob{Data: make([]byte, 120), MIMEType: testImageMimePng},
-			}, &MessageMeta{RoomID: "room-encoded", UserID: "user-encoded"})
+			}, &types.MessageContext{RoomID: "room-encoded", UserID: "user-encoded"})
 			if !errors.Is(err, ErrDrawStateLimitExceeded) {
 				t.Fatalf("Store() error = %v, want encoded-size limit error", err)
 			}
@@ -60,19 +62,19 @@ func TestDrawStateBackendsEnforceUserAndGlobalAggregates(t *testing.T) {
 			t.Parallel()
 
 			state := &ImageState{Image: DrawImageBlob{Data: []byte("image"), MIMEType: testImageMimePng}}
-			if err := backend.store.Store(t.Context(), state, &MessageMeta{RoomID: testRoomID, UserID: testUserID}); err != nil {
+			if err := backend.store.Store(t.Context(), state, &types.MessageContext{RoomID: testRoomID, UserID: testUserID}); err != nil {
 				t.Fatalf("first Store(): %v", err)
 			}
 
-			if err := backend.store.Store(t.Context(), state, &MessageMeta{RoomID: "room-2", UserID: testUserID}); !errors.Is(err, ErrDrawStateLimitExceeded) {
+			if err := backend.store.Store(t.Context(), state, &types.MessageContext{RoomID: "room-2", UserID: testUserID}); !errors.Is(err, ErrDrawStateLimitExceeded) {
 				t.Fatalf("same-user Store() error = %v, want user aggregate limit", err)
 			}
 
-			if err := backend.store.Store(t.Context(), state, &MessageMeta{RoomID: "room-2", UserID: "user-2"}); err != nil {
+			if err := backend.store.Store(t.Context(), state, &types.MessageContext{RoomID: "room-2", UserID: "user-2"}); err != nil {
 				t.Fatalf("second user Store(): %v", err)
 			}
 
-			if err := backend.store.Store(t.Context(), state, &MessageMeta{RoomID: "room-3", UserID: "user-3"}); !errors.Is(err, ErrDrawStateLimitExceeded) {
+			if err := backend.store.Store(t.Context(), state, &types.MessageContext{RoomID: "room-3", UserID: "user-3"}); !errors.Is(err, ErrDrawStateLimitExceeded) {
 				t.Fatalf("global Store() error = %v, want global cardinality limit", err)
 			}
 		})
@@ -83,7 +85,7 @@ func TestDrawStateBackendsEnforceAggregateEncodedBytes(t *testing.T) {
 	t.Parallel()
 
 	state := &ImageState{Image: DrawImageBlob{Data: []byte("image-payload"), MIMEType: testImageMimePng}}
-	meta := &MessageMeta{RoomID: "room-a", UserID: "user-a"}
+	meta := &types.MessageContext{RoomID: "room-a", UserID: "user-a"}
 
 	prepared, err := prepareDrawStateRecord(state, meta, time.Now(), drawStateTTL, defaultDrawStateLimits())
 	if err != nil {
@@ -105,11 +107,11 @@ func TestDrawStateBackendsEnforceAggregateEncodedBytes(t *testing.T) {
 				t.Fatalf("first Store(): %v", err)
 			}
 
-			if err := backend.store.Store(t.Context(), state, &MessageMeta{RoomID: "room-b", UserID: "user-a"}); !errors.Is(err, ErrDrawStateLimitExceeded) {
+			if err := backend.store.Store(t.Context(), state, &types.MessageContext{RoomID: "room-b", UserID: "user-a"}); !errors.Is(err, ErrDrawStateLimitExceeded) {
 				t.Fatalf("per-user bytes error = %v, want ErrDrawStateLimitExceeded", err)
 			}
 
-			if err := backend.store.Store(t.Context(), state, &MessageMeta{RoomID: "room-b", UserID: "user-b"}); !errors.Is(err, ErrDrawStateLimitExceeded) {
+			if err := backend.store.Store(t.Context(), state, &types.MessageContext{RoomID: "room-b", UserID: "user-b"}); !errors.Is(err, ErrDrawStateLimitExceeded) {
 				t.Fatalf("global bytes error = %v, want ErrDrawStateLimitExceeded", err)
 			}
 		})
@@ -146,7 +148,7 @@ func TestValkeyDrawStateRejectsTTLAbovePolicyMaximum(t *testing.T) {
 
 	store := NewValkeyDrawStateStore(client, limits.maxTTL+time.Second, slog.Default())
 
-	err = store.Store(t.Context(), &ImageState{Image: DrawImageBlob{Data: []byte("image")}}, &MessageMeta{
+	err = store.Store(t.Context(), &ImageState{Image: DrawImageBlob{Data: []byte("image")}}, &types.MessageContext{
 		RoomID: testRoomID,
 		UserID: testUserID,
 	})

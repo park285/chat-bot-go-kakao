@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"sync/atomic"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestPaidWorkLimiterAllocationBudget(t *testing.T) {
 	limiter := newPaidWorkLimiter(0, 0)
-	partition, ok := ResolveExecutionPartition("allocation-user", "allocation-room", "allocation-thread", ExecutionLaneStandard)
+	partition, ok := types.ResolveExecutionPartition("allocation-user", "allocation-room", "allocation-thread", types.ExecutionLaneStandard)
 
 	if !ok {
 		t.Fatal("ResolveExecutionPartition() failed")
@@ -41,7 +43,7 @@ func TestPaidWorkLimiterAllocationBudget(t *testing.T) {
 
 func BenchmarkPaidWorkLimiterUncontended(b *testing.B) {
 	limiter := newPaidWorkLimiter(0, 0)
-	partition, ok := ResolveExecutionPartition("benchmark-user", "benchmark-room", "benchmark-thread", ExecutionLaneStandard)
+	partition, ok := types.ResolveExecutionPartition("benchmark-user", "benchmark-room", "benchmark-thread", types.ExecutionLaneStandard)
 
 	if !ok {
 		b.Fatal("ResolveExecutionPartition() failed")
@@ -83,11 +85,11 @@ func BenchmarkPaidWorkLimiterParallelPartitions(b *testing.B) {
 	b.ReportAllocs()
 	b.RunParallel(func(pb *testing.PB) {
 		id := workerID.Add(1)
-		partition, ok := ResolveExecutionPartition(
+		partition, ok := types.ResolveExecutionPartition(
 			fmt.Sprintf("benchmark-user-%d", id),
 			"benchmark-room",
 			"benchmark-thread",
-			ExecutionLaneStandard,
+			types.ExecutionLaneStandard,
 		)
 
 		if !ok {

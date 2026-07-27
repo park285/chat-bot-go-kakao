@@ -6,14 +6,16 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestNicknameRenderersStripBidiControlsAndUsePlaceholders(t *testing.T) {
 	const bidi = "\u202e"
 
 	who := renderWhoNicknameHistoryMessages([]NicknameLookupResult{{
-		UserID: "1", Nickname: bidi, History: []NicknameHistoryEntry{{OldNickname: bidi, NewNickname: "새" + bidi + "닉"}},
+		UserID: "1", Nickname: bidi, History: []chatstats.NicknameHistoryEntry{{OldNickname: bidi, NewNickname: "새" + bidi + "닉"}},
 	}}, map[string]string{"1": "고" + bidi + "정"})[0]
 	nickSearch := renderNickSearchMessage("과"+bidi+"거", []NickSearchMatch{{
 		UserID: "1", CurrentNick: bidi, Sources: []NickSearchSource{NickSearchSourcePast},
@@ -83,7 +85,7 @@ func TestNickSearchPreservesRawExactQueryButSanitizesReply(t *testing.T) {
 		ProfileLookup: lookup, Runtime: runtime, Messages: newNickSearchTestMessages(t), DesignatedNames: map[string]map[string]string{},
 	}}
 
-	controller.HandleNickSearchCommand(t.Context(), &messageContext{RoomID: testRoomID}, parse.ParsedCommand{Prompt: query})
+	controller.HandleNickSearchCommand(t.Context(), &types.MessageContext{RoomID: testRoomID}, parse.ParsedCommand{Prompt: query})
 
 	if lookup.query != query {
 		t.Fatalf("SearchNicknameByExact query = %q, want raw %q", lookup.query, query)

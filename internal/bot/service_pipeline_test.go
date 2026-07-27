@@ -13,7 +13,7 @@ import (
 	stringutil "github.com/park285/shared-go/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
@@ -35,9 +35,9 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 	}
 
 	wantPrefix := []cliproxy.Message{
-		{Role: promptcomposer.MessageRoleSystem, Content: "test system instruction"},
-		{Role: promptcomposer.MessageRoleDeveloper, Content: "developer"},
-		{Role: promptcomposer.MessageRoleDeveloper, Content: "final output rules"},
+		{Role: cliproxy.MessageRoleSystem, Content: "test system instruction"},
+		{Role: cliproxy.MessageRoleDeveloper, Content: "developer"},
+		{Role: cliproxy.MessageRoleDeveloper, Content: "final output rules"},
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
 	assertNativeWebSearchContextPlacement(t, generator.input.Messages)
@@ -60,17 +60,17 @@ func assertNativeWebSearchContextPlacement(t *testing.T, msgs []cliproxy.Message
 	t.Helper()
 
 	for _, msg := range msgs {
-		if msg.Role == promptcomposer.MessageRoleDeveloper && strings.HasPrefix(msg.Content, "TRUSTED_WEB_SEARCH_STATUS\n") {
+		if msg.Role == cliproxy.MessageRoleDeveloper && strings.HasPrefix(msg.Content, "TRUSTED_WEB_SEARCH_STATUS\n") {
 			t.Fatal("legacy trusted web search status developer message present")
 		}
 	}
 
-	if timeContext := msgs[len(msgs)-2]; timeContext.Role != promptcomposer.MessageRoleUser ||
+	if timeContext := msgs[len(msgs)-2]; timeContext.Role != cliproxy.MessageRoleUser ||
 		timeContext.Content != "time context 2026-03-14 18:11" {
 		t.Fatalf("time-context message = %#v, want user message %q", timeContext, "time context 2026-03-14 18:11")
 	}
 
-	if finalPrompt := msgs[len(msgs)-1]; finalPrompt.Role != promptcomposer.MessageRoleUser {
+	if finalPrompt := msgs[len(msgs)-1]; finalPrompt.Role != cliproxy.MessageRoleUser {
 		t.Fatalf("final message = %#v, want user prompt", finalPrompt)
 	}
 }
@@ -280,7 +280,7 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 
 	infoSvc.logger = infoLogger
 
-	infoSvc.HandleIncoming(t.Context(), &IncomingMessage{
+	infoSvc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Type:   image.ImageMessageType,
 		RoomID: captureTestRoomID,
 		UserID: captureTestUserID,
@@ -297,7 +297,7 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 
 	debugSvc.logger = debugLogger
 
-	debugSvc.HandleIncoming(t.Context(), &IncomingMessage{
+	debugSvc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Type:   image.ImageMessageType,
 		RoomID: captureTestRoomID,
 		UserID: captureTestUserID,

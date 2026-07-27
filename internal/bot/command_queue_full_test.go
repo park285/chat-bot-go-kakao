@@ -9,6 +9,8 @@ import (
 
 	"github.com/park285/iris-client-go/webhook"
 	"github.com/park285/shared-go/pkg/workerpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type rejectingTaskQueue struct {
@@ -39,9 +41,9 @@ func TestEnqueueCommandJobQueueFullLogsWarnAndCountsMetric(t *testing.T) {
 	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
-	ok := enqueueCommandJob(t.Context(), svc, "ask", meta, nil, func(context.Context, *messageContext) {})
+	ok := enqueueCommandJob(t.Context(), svc, "ask", meta, nil, func(context.Context, *types.MessageContext) {})
 	if ok {
 		t.Fatal("enqueueCommandJob() = true, want false")
 	}

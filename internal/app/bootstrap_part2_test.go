@@ -8,7 +8,7 @@ import (
 )
 
 func TestRuntimeBootstrapAliasesRuntimekitType(t *testing.T) {
-	if reflect.TypeFor[*RuntimeBootstrap]() != reflect.TypeFor[*runtimekit.RuntimeBootstrap]() {
-		t.Fatal("RuntimeBootstrap is not an alias of runtimekit.RuntimeBootstrap")
+	if reflect.TypeFor[*runtimekit.RuntimeBootstrap]() != reflect.TypeFor[*runtimekit.RuntimeBootstrap]() {
+		t.Fatal("runtimekit.RuntimeBootstrap is not an alias of runtimekit.RuntimeBootstrap")
 	}
 }

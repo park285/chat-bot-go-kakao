@@ -8,21 +8,20 @@ import (
 	"fmt"
 	"time"
 
-	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
-
-type drawStateRepository = draw.StateRepository
 
 func newInMemoryDrawStateStore() draw.StateRepository {
 	return draw.NewInMemoryStateStore()
 }
 
-func cloneMessageContext(meta *messageContext) *messageContext {
+func cloneMessageContext(meta *types.MessageContext) *types.MessageContext {
 	if meta == nil {
-		return &messageContext{}
+		return &types.MessageContext{}
 	}
 
 	cloned := *meta
@@ -30,14 +29,14 @@ func cloneMessageContext(meta *messageContext) *messageContext {
 	return &cloned
 }
 
-func imageReplyCommandWithMIME(meta *messageContext, imageData []byte, mimeType string) ImageReplyCommand {
+func imageReplyCommandWithMIME(meta *types.MessageContext, imageData []byte, mimeType string) draw.ImageReplyCommand {
 	if meta == nil {
-		return ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
+		return draw.ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
 	}
 
 	threadID, threadScope := meta.OutboundThread()
 
-	return ImageReplyCommand{
+	return draw.ImageReplyCommand{
 		RoomID:          meta.RoomID,
 		ImageData:       append([]byte(nil), imageData...),
 		MIMEType:        mimeType,
@@ -47,7 +46,7 @@ func imageReplyCommandWithMIME(meta *messageContext, imageData []byte, mimeType 
 	}
 }
 
-func imageReplyClientRequestID(meta *messageContext, imageData []byte) string {
+func imageReplyClientRequestID(meta *types.MessageContext, imageData []byte) string {
 	sum := sha256.Sum256(imageData)
 	return replyClientRequestID(meta, "image", hex.EncodeToString(sum[:]))
 }
@@ -129,7 +128,7 @@ func (r serviceDrawRuntime) NewDependencyContext(ctx context.Context) (context.C
 	return r.newDependencyContext(ctx)
 }
 
-func (r serviceDrawRuntime) AcquireUserLock(ctx context.Context, meta *draw.MessageMeta, scope draw.LockScope, ttl time.Duration) (func(), bool) {
+func (r serviceDrawRuntime) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
 	return r.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
 }
 
@@ -145,15 +144,15 @@ func (r serviceDrawRuntime) DrawLockTimeout() time.Duration {
 	return r.workerPolicy.drawMaxQueueAge + r.workerPolicy.drawJobTimeout + r.workerPolicy.drawCleanupTimeout + userLockSlack
 }
 
-func (r serviceDrawRuntime) RejectIfBanned(meta *draw.MessageMeta) bool {
+func (r serviceDrawRuntime) RejectIfBanned(meta *types.MessageContext) bool {
 	return r.rejectIfBanned(meta)
 }
 
-func (r serviceDrawRuntime) SkipThreadedImageIfGraftNotReady(meta *draw.MessageMeta) bool {
+func (r serviceDrawRuntime) SkipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool {
 	return r.skipThreadedImageIfGraftNotReady(meta)
 }
 
-func (r serviceDrawRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *draw.MessageMeta) bool {
+func (r serviceDrawRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	return r.resolveActiveSessionUnderLock(ctx, meta)
 }
 
@@ -161,35 +160,35 @@ func (r serviceDrawRuntime) ObserveIgnoredCommand() {
 	r.observeIgnoredCommand()
 }
 
-func (r serviceDrawRuntime) SendReplyWithPolicy(ctx context.Context, meta *draw.MessageMeta, message string, policy draw.ReplyPolicy) bool {
+func (r serviceDrawRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
 	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
 }
 
-func (r serviceDrawRuntime) NotifyQueueFull(ctx context.Context, meta *draw.MessageMeta, failureLog string) {
+func (r serviceDrawRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
 	notifyQueueFull(ctx, r.Service, meta, "bot.draw.queue_full", failureLog)
 }
 
-func (r serviceDrawRuntime) SendResponseMention(ctx context.Context, meta *draw.MessageMeta, failureLog string) {
+func (r serviceDrawRuntime) SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string) {
 	r.sendResponseMention(ctx, meta, failureLog)
 }
 
-func (r serviceDrawRuntime) HandleGuardFailure(ctx context.Context, meta *draw.MessageMeta, err error) {
+func (r serviceDrawRuntime) HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error) {
 	r.handleGuardFailure(ctx, meta, err)
 }
 
-func (r serviceDrawRuntime) FinalizeAnswer(ctx context.Context, meta *draw.MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string) {
-	(answerpkg.Controller{Deps: answerDepsVal(r.Service)}).FinalizeAnswer(ctx, meta, promptText, answer, usage, model)
+func (r serviceDrawRuntime) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) {
+	(answerpipeline.Controller{Deps: answerDepsVal(r.Service)}).FinalizeAnswer(ctx, meta, promptText, answer, usage, model)
 }
 
 func (r serviceDrawRuntime) LogImageDownloadFailure(userID string, err error, imageURL string) {
 	newImagePackageController(r.Service).LogImageDownloadFailure(userID, err, imageURL)
 }
 
-func (r serviceDrawRuntime) IsImageQuotaExemptRoom(meta *draw.MessageMeta) bool {
+func (r serviceDrawRuntime) IsImageQuotaExemptRoom(meta *types.MessageContext) bool {
 	return isImageQuotaExemptRoom(r.imageQuotaExemptRooms, meta)
 }
 
-func (r serviceDrawRuntime) IsImageQuotaExemptUser(meta *draw.MessageMeta) bool {
+func (r serviceDrawRuntime) IsImageQuotaExemptUser(meta *types.MessageContext) bool {
 	return isImageQuotaExemptUser(r.imageQuotaExemptUsers, meta)
 }
 
@@ -207,8 +206,8 @@ func drawDepsVal(s *Service) draw.Deps {
 		Logger:       s.logger,
 		DrawPool:     s.drawPool,
 		DrawStates:   s.drawStates,
-		AcquirePaidWork: func(ctx context.Context, meta *draw.MessageMeta) (func(), bool) {
-			return acquirePaidWork(ctx, s, meta, executionLaneDraw)
+		AcquirePaidWork: func(ctx context.Context, meta *types.MessageContext) (func(), bool) {
+			return acquirePaidWork(ctx, s, meta, types.ExecutionLaneDraw)
 		},
 		JobTimeout:  s.workerPolicy.drawJobTimeout,
 		MaxQueueAge: s.workerPolicy.drawMaxQueueAge,

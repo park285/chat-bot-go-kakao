@@ -8,14 +8,19 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 type serviceCoreDeps struct {
@@ -76,16 +81,16 @@ type serviceFeatureDeps struct {
 	imageGen           ImageGenerator
 	userTemplates      *prompt.UserTemplateStore
 	hangang            hangangReporter
-	chatAnalytics      chatAnalyticsClient
-	chatSummaryCursors chatSummaryCursorStore
+	chatAnalytics      chatstats.Analytics
+	chatSummaryCursors chatstats.CursorStore
 	admin              *adminchat.Chat
 	sim                serviceSimDeps
-	observedImages     image.ObservedRepository
-	drawStates         drawStateRepository
-	userLocker         userLocker
+	observedImages     imageobserved.Repository
+	drawStates         draw.StateRepository
+	userLocker         userlock.Locker
 	escalation         abuse.Tracker
-	imageCreator       imageCreator
-	imageReplier       imageReplier
+	imageCreator       draw.ImageCreator
+	imageReplier       draw.ReplySender
 	profileLookup      profile.LookupClient
 	observedRoomStore  profile.ObservedRoomStore
 	nicknameProjection profile.NicknameProjectionStore
@@ -125,7 +130,7 @@ type serviceLawDeps struct {
 }
 
 type questionStatusDeps struct {
-	helpCards       *questionHelpCardLimiter
+	helpCards       *questionhelp.Limiter
 	usage           questionUsageRepository
 	retentionDays   int
 	lookupTimeout   time.Duration
@@ -191,7 +196,7 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 		nicknameProjection: opts.NicknameProjection,
 		quotaEnforcer:      opts.QuotaEnforcer,
 		questionStatus: questionStatusDeps{
-			helpCards:       newQuestionHelpCardLimiter(questionHelpCardWindow),
+			helpCards:       questionhelp.NewLimiter(questionhelp.DefaultWindow),
 			usage:           usageRepository,
 			retentionDays:   opts.AIUsageRetentionDays,
 			lookupTimeout:   opts.QuestionStatusLookupTimeout,
@@ -256,7 +261,7 @@ type serviceRuntimeConfig struct {
 	bannedUserIDs                map[string]struct{}
 	bannedRoomIDs                map[string]struct{}
 	designatedUserNames          map[string]map[string]string
-	designatedNameIndex          profile.DesignatedNameIndex
+	designatedNameIndex          designated.Index
 	nicknameHistoryDisplayLimits map[string]map[string]int
 	imageQuotaExemptRooms        map[string]struct{}
 	imageQuotaExemptUsers        map[string]struct{}
@@ -281,7 +286,7 @@ type managedWorkerPolicy struct {
 
 func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntimeConfig {
 	designatedUserNames := normalizeRoomScopedUserNames(opts.DesignatedUserNames)
-	designatedNameIndex, _ := profile.BuildDesignatedNameIndex(designatedUserNames)
+	designatedNameIndex, _ := designated.Build(designatedUserNames)
 
 	return &serviceRuntimeConfig{
 		generationTimeout:    opts.GenerationTimeout,

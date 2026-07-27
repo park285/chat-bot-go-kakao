@@ -10,6 +10,7 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestHandleMentionInboxReturnTerminalizesTamperedClaimAndContinues(t *testing.T) {
@@ -30,7 +31,7 @@ func TestHandleMentionInboxReturnTerminalizesTamperedClaimAndContinues(t *testin
 	}
 	replier := &markdownReplierStub{}
 	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want original message pipeline to continue")
@@ -58,7 +59,7 @@ func TestHandleMentionInboxReturnTerminalizesIrisPermanentFailure(t *testing.T) 
 	repository := &mentionInboxRepositoryStub{claim: readyMentionInboxClaim(0)}
 	replier := &markdownReplierStub{errors: []error{iris.ErrPermanent}}
 	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want permanent failure to be terminalized")
@@ -88,7 +89,7 @@ func TestHandleMentionInboxReturnTerminalizesPersistentIrisConflict(t *testing.T
 
 	service.mentionInboxDelivery.metrics = metrics
 
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want persistent conflict to terminalize claim")
@@ -131,7 +132,7 @@ func TestHandleMentionInboxReturnExpiresRetryFromFirstAttempt(t *testing.T) {
 
 	service.mentionInboxDelivery.metrics = metrics
 
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want expired retry to terminalize claim")
@@ -166,7 +167,7 @@ func TestHandleMentionInboxReturnExpiresLegacyRetryWithoutFirstAttempt(t *testin
 
 	replier := &markdownReplierStub{}
 	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want legacy retry to terminalize claim")
@@ -203,7 +204,7 @@ func TestHandleMentionInboxReturnRetriesWhenPermanentResolutionCannotCommit(t *t
 		failErr: errors.New("temporary database failure"),
 	}
 	service := mentionInboxTestService(repository, &markdownReplierStub{})
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	if service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = true, want durable retry until failure resolution commits")

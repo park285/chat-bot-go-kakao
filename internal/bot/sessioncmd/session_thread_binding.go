@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -13,7 +14,7 @@ const threadBindingCompensateTimeout = 10 * time.Second
 
 func (s Controller) bindLoadedSessionThread(
 	ctx context.Context,
-	meta *messageContext,
+	meta *types.MessageContext,
 	md *session.SessionMetadata,
 ) (session.ThreadBinding, bool, bool) {
 	binding := session.ThreadBinding{

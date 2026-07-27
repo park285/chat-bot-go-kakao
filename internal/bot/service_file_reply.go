@@ -4,18 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 var ErrFileReplyUnavailable = errors.New("bot: file reply capability is unavailable")
 
 type fileReplier interface {
-	SendFileReply(context.Context, FileReplyCommand) error
-	SendFilePathReply(context.Context, FilePathReplyCommand) error
+	SendFileReply(context.Context, types.FileReplyCommand) error
+	SendFilePathReply(context.Context, types.FilePathReplyCommand) error
 }
 
 // SendFileReply는 Service의 method surface를 늘리지 않고 caller 소유 random-access source를
 // 선택적 file-reply capability로 전달합니다.
-func SendFileReply(ctx context.Context, service *Service, command FileReplyCommand) error {
+func SendFileReply(ctx context.Context, service *Service, command types.FileReplyCommand) error {
 	replier, err := resolveFileReplier(service)
 	if err != nil {
 		return fmt.Errorf("resolve bot file replier: %w", err)
@@ -30,7 +32,7 @@ func SendFileReply(ctx context.Context, service *Service, command FileReplyComma
 
 // SendFilePathReply는 regular file path를 선택적 file-reply capability로 전달합니다.
 // Descriptor 수명은 Iris SDK가 소유합니다.
-func SendFilePathReply(ctx context.Context, service *Service, command FilePathReplyCommand) error {
+func SendFilePathReply(ctx context.Context, service *Service, command types.FilePathReplyCommand) error {
 	replier, err := resolveFileReplier(service)
 	if err != nil {
 		return fmt.Errorf("resolve bot file path replier: %w", err)

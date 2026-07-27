@@ -9,6 +9,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 const (
@@ -18,7 +19,7 @@ const (
 
 type stubMemoryV2PatchGenerator struct {
 	calls int
-	patch memoryv2.Patch
+	patch memtypes.Patch
 	err   error
 	input memoryv2.PatchGenInput
 }
@@ -41,7 +42,7 @@ type countingMemoryV2PatchGenerator struct {
 	started chan int
 }
 
-func (g *stubMemoryV2PatchGenerator) GeneratePatch(_ context.Context, input memoryv2.PatchGenInput) (memoryv2.Patch, error) {
+func (g *stubMemoryV2PatchGenerator) GeneratePatch(_ context.Context, input memoryv2.PatchGenInput) (memtypes.Patch, error) {
 	g.calls++
 
 	g.input = input
@@ -49,7 +50,7 @@ func (g *stubMemoryV2PatchGenerator) GeneratePatch(_ context.Context, input memo
 	return g.patch, g.err
 }
 
-func (g *blockingMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memoryv2.PatchGenInput) (memoryv2.Patch, error) {
+func (g *blockingMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memoryv2.PatchGenInput) (memtypes.Patch, error) {
 	select {
 	case g.started <- struct{}{}:
 	default:
@@ -57,10 +58,10 @@ func (g *blockingMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memo
 
 	<-g.blocked
 
-	return memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}, nil
+	return memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}, nil
 }
 
-func (g *stagedMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memoryv2.PatchGenInput) (memoryv2.Patch, error) {
+func (g *stagedMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memoryv2.PatchGenInput) (memtypes.Patch, error) {
 	g.mu.Lock()
 
 	g.calls++
@@ -77,10 +78,10 @@ func (g *stagedMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memory
 		<-g.blocked
 	}
 
-	return memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}, nil
+	return memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}, nil
 }
 
-func (g *countingMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memoryv2.PatchGenInput) (memoryv2.Patch, error) {
+func (g *countingMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memoryv2.PatchGenInput) (memtypes.Patch, error) {
 	g.mu.Lock()
 
 	g.calls++
@@ -93,7 +94,7 @@ func (g *countingMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memo
 	default:
 	}
 
-	return memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}, nil
+	return memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}, nil
 }
 
 func TestAppendMemoryV2StoresCompletionModel(t *testing.T) {
@@ -134,7 +135,7 @@ func TestMaybeCompactMemoryV2SkipsBelowBudgetTrigger(t *testing.T) {
 	store.memoryV2.budget.TargetTailTokens = 1000
 
 	generator := &stubMemoryV2PatchGenerator{
-		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
+		patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
 	}
 
 	store.memoryV2.generator = generator
@@ -167,7 +168,7 @@ func TestMaybeCompactMemoryV2RunsWhenLastInputExceedsBudget(t *testing.T) {
 	store.memoryV2.budget.TargetTailTokens = 1000
 
 	generator := &stubMemoryV2PatchGenerator{
-		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
+		patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
 	}
 
 	store.memoryV2.generator = generator
@@ -268,7 +269,7 @@ func TestAppendMemoryV2RerunsCompactionWhenAppendArrivesDuringInFlight(t *testin
 	waitForCompactionIdle(t, store, sid)
 
 	store.memoryV2.generator = &stubMemoryV2PatchGenerator{
-		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
+		patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
 	}
 
 	compacted, err := store.maybeCompactMemoryV2(t.Context(), sid)
@@ -342,13 +343,13 @@ func appendMemoryV2ExchangeWithoutScheduling(ctx context.Context, store *Store, 
 		SID:      sid,
 		RoomID:   "room",
 		UserID:   "user",
-		UserTurn: memoryv2.Turn{Role: memoryv2.RoleUser, Content: "질문-hook", ReplayTokensEst: 700},
-		AssistTurn: memoryv2.Turn{
-			Role:            memoryv2.RoleAssistant,
+		UserTurn: memtypes.Turn{Role: memtypes.RoleUser, Content: "질문-hook", ReplayTokensEst: 700},
+		AssistTurn: memtypes.Turn{
+			Role:            memtypes.RoleAssistant,
 			Content:         "답변-hook",
 			ReplayTokensEst: 700,
 		},
-		Usage: memoryv2.RequestUsage{
+		Usage: memtypes.RequestUsage{
 			InputTokens:  13000,
 			OutputTokens: 300,
 		},

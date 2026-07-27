@@ -7,18 +7,19 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type referencedImageRoutingObservedStore struct {
-	store image.ObservedRepository
+	store imageobserved.Repository
 
 	mu         sync.Mutex
 	getCalls   int
 	storeCalls int
 }
 
-func (s *referencedImageRoutingObservedStore) Store(ctx context.Context, meta *image.MessageMeta, imageURL string) error {
+func (s *referencedImageRoutingObservedStore) Store(ctx context.Context, meta *types.MessageContext, imageURL string) error {
 	s.mu.Lock()
 
 	s.storeCalls++
@@ -27,7 +28,7 @@ func (s *referencedImageRoutingObservedStore) Store(ctx context.Context, meta *i
 	return s.store.Store(ctx, meta, imageURL) //nolint:wrapcheck // test spy는 저장소 계약을 그대로 전달한다.
 }
 
-func (s *referencedImageRoutingObservedStore) Get(ctx context.Context, meta *image.MessageMeta) (string, bool, error) {
+func (s *referencedImageRoutingObservedStore) Get(ctx context.Context, meta *types.MessageContext) (string, bool, error) {
 	s.mu.Lock()
 
 	s.getCalls++
@@ -51,7 +52,7 @@ type referencedImageRoutingDrawStateStore struct {
 	storeCalls int
 }
 
-func (s *referencedImageRoutingDrawStateStore) Store(_ context.Context, _ *draw.ImageState, _ *draw.MessageMeta) error {
+func (s *referencedImageRoutingDrawStateStore) Store(_ context.Context, _ *draw.ImageState, _ *types.MessageContext) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -60,7 +61,7 @@ func (s *referencedImageRoutingDrawStateStore) Store(_ context.Context, _ *draw.
 	return nil
 }
 
-func (s *referencedImageRoutingDrawStateStore) Get(_ context.Context, _ *draw.MessageMeta) (*draw.ImageState, bool, error) {
+func (s *referencedImageRoutingDrawStateStore) Get(_ context.Context, _ *types.MessageContext) (*draw.ImageState, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -90,17 +91,17 @@ type referencedImageRoutingCreator struct {
 	called        chan struct{}
 }
 
-func (c *referencedImageRoutingCreator) GenerateImage(context.Context, string, string) (*DrawImageResult, error) {
+func (c *referencedImageRoutingCreator) GenerateImage(context.Context, string, string) (*draw.DrawImageResult, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	c.generateCalls++
 	c.signalCalled()
 
-	return &DrawImageResult{ImageData: []byte("generated"), MIMEType: testMIMEImagePNG}, nil
+	return &draw.DrawImageResult{ImageData: []byte("generated"), MIMEType: testMIMEImagePNG}, nil
 }
 
-func (c *referencedImageRoutingCreator) GenerateImageEdit(_ context.Context, request *DrawImageEditRequest) (*DrawImageResult, error) {
+func (c *referencedImageRoutingCreator) GenerateImageEdit(_ context.Context, request *draw.DrawImageEditRequest) (*draw.DrawImageResult, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -112,7 +113,7 @@ func (c *referencedImageRoutingCreator) GenerateImageEdit(_ context.Context, req
 
 	c.signalCalled()
 
-	return &DrawImageResult{ImageData: []byte("edited"), MIMEType: testMIMEImagePNG}, nil
+	return &draw.DrawImageResult{ImageData: []byte("edited"), MIMEType: testMIMEImagePNG}, nil
 }
 
 func (c *referencedImageRoutingCreator) snapshot() (int, int, []byte) {
@@ -148,7 +149,7 @@ type referencedImageRoutingImageReplier struct {
 	calls int
 }
 
-func (r *referencedImageRoutingImageReplier) SendImageReply(context.Context, ImageReplyCommand) error {
+func (r *referencedImageRoutingImageReplier) SendImageReply(context.Context, draw.ImageReplyCommand) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 

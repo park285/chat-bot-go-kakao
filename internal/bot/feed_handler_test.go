@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/park285/iris-client-go/iris"
 	"github.com/park285/iris-client-go/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
-	"github.com/kapu/chat-bot-go-kakao/internal/irisroute"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/irisroute"
 )
 
 const kakaoFeedRecognizedUserJoinedPayload = `{"type":"kakao_feed","schemaVersion":1,"status":"recognized","kind":"user_joined","feedType":1,"members":[{"userId":"9990001","nickname":"멤버닉1"},{"userId":"9990002","nickname":"멤버닉2"}]}`
@@ -210,7 +210,7 @@ func TestKakaoFeedHandlerMemberNicknameSemanticEventPassesThrough(t *testing.T) 
 			ChatID:       captureTestRoomID,
 			UserID:       captureTestUserID,
 			Type:         "0",
-			EventPayload: []byte(`{"type":"` + memberidentity.MemberNicknameUpdatedEventType + `","userId":"user-1","nickname":"새닉"}`),
+			EventPayload: []byte(`{"type":"` + iris.EventTypeMemberNicknameUpdated + `","userId":"user-1","nickname":"새닉"}`),
 		},
 	}
 

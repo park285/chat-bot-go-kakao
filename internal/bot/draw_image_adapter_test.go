@@ -5,15 +5,14 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 // 별칭이 깨지면(독립 struct로 회귀하면) 아래 대입이 컴파일 단계에서 실패한다.
 var (
-	_ *draw.MessageMeta  = (*messageContext)(nil)
-	_ *image.MessageMeta = (*messageContext)(nil)
+	_ *types.MessageContext = (*types.MessageContext)(nil)
+	_ *types.MessageContext = (*types.MessageContext)(nil)
 )
 
 func TestDrawControllerDelegation(t *testing.T) {
@@ -42,8 +41,8 @@ func TestImageControllerDelegation(t *testing.T) {
 	require.Equal(t, legacyReplier.commands, packageReplier.commands)
 }
 
-func newAdapterMessageContextFixture(prefix string, temperature float64) *messageContext {
-	return &messageContext{
+func newAdapterMessageContextFixture(prefix string, temperature float64) *types.MessageContext {
+	return &types.MessageContext{
 		RoomID:             prefix + "-room",
 		ThreadID:           prefix + "-thread",
 		ActiveSessionID:    prefix + "-active-session",
@@ -55,7 +54,7 @@ func newAdapterMessageContextFixture(prefix string, temperature float64) *messag
 		ChatLogID:          prefix + "-chat-log",
 		UserID:             prefix + "-user",
 		SenderName:         prefix + "-sender",
-		Mentions: []IncomingMentionTarget{{
+		Mentions: []types.IncomingMentionTarget{{
 			UserID:   prefix + "-mentioned-user",
 			Nickname: prefix + "-mentioned-nickname",
 			At:       []int{1, 3},

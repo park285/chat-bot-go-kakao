@@ -3,7 +3,6 @@ package config
 import (
 	"context"
 	"fmt"
-	"os"
 
 	"github.com/park285/shared-go/pkg/workerconfig"
 )
@@ -20,13 +19,7 @@ type IrisWorkerProfilePreflight struct {
 }
 
 func LoadBotForPreflight(ctx context.Context) (*Config, error) {
-	// 진단용 config load에서는 fetch를 생략하고 auto(strict alias)로 mode parsing만 통과시킨다.
-	// 실제 envelope identity/hash 검증은 PreflightIrisWorkerProfile의 fetch가 수행한다.
-	restore := forceIrisWorkerProfileModeEnv(irisWorkerProfileModeAuto)
 	cfg, err := loadWithContextOptions(ctx, "bot", loadRuntimeOptions{SkipBotWebhookProfile: true})
-
-	restore()
-
 	if err != nil {
 		return nil, fmt.Errorf("load bot config for preflight: %w", err)
 	}
@@ -34,26 +27,10 @@ func LoadBotForPreflight(ctx context.Context) (*Config, error) {
 	return cfg, nil
 }
 
-func forceIrisWorkerProfileModeEnv(mode string) func() {
-	prev, had := os.LookupEnv(irisWorkerProfileModeEnv)
-
-	_ = os.Setenv(irisWorkerProfileModeEnv, mode)
-
-	return func() {
-		if had {
-			_ = os.Setenv(irisWorkerProfileModeEnv, prev)
-
-			return
-		}
-
-		_ = os.Unsetenv(irisWorkerProfileModeEnv)
-	}
-}
-
 func (c *Config) PreflightIrisWorkerProfile(ctx context.Context) IrisWorkerProfilePreflight {
 	profile, err := fetchIrisBotWebhookWorkerProfile(ctx, c)
 
-	return buildIrisWorkerProfilePreflight(resolveIrisWorkerProfileMode(), profile, err)
+	return buildIrisWorkerProfilePreflight("strict", profile, err)
 }
 
 func buildIrisWorkerProfilePreflight(mode string, profile workerconfig.IrisBotWebhookWorkerProfile, fetchErr error) IrisWorkerProfilePreflight {

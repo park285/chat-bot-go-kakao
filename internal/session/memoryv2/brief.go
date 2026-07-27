@@ -4,11 +4,13 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 type BriefRenderer struct{}
 
-func (r *BriefRenderer) Render(state *CanonicalState) string {
+func (r *BriefRenderer) Render(state *memtypes.CanonicalState) string {
 	var builder strings.Builder
 
 	if state.SessionGoal != nil && strings.TrimSpace(state.SessionGoal.Text) != "" {
@@ -43,7 +45,7 @@ func (r *BriefRenderer) Render(state *CanonicalState) string {
 	return strings.TrimSpace(builder.String())
 }
 
-func activeTextLines(items []Item, limit int) []string {
+func activeTextLines(items []memtypes.Item, limit int) []string {
 	items = sortItems(items)
 
 	lines := make([]string, 0, min(limit, len(items)))
@@ -61,7 +63,7 @@ func activeTextLines(items []Item, limit int) []string {
 	return lines
 }
 
-func activeDecisionLines(items []DecisionItem, limit int) []string {
+func activeDecisionLines(items []memtypes.DecisionItem, limit int) []string {
 	items = sortDecisionItems(items)
 
 	lines := make([]string, 0, min(limit, len(items)))
@@ -84,7 +86,7 @@ func activeDecisionLines(items []DecisionItem, limit int) []string {
 	return lines
 }
 
-func activeOpenItemLines(items []OpenItem, limit int) []string {
+func activeOpenItemLines(items []memtypes.OpenItem, limit int) []string {
 	items = sortOpenItems(items)
 
 	lines := make([]string, 0, min(limit, len(items)))
@@ -107,7 +109,7 @@ func activeOpenItemLines(items []OpenItem, limit int) []string {
 	return lines
 }
 
-func activeArtifactLines(items []ArtifactItem, limit int) []string {
+func activeArtifactLines(items []memtypes.ArtifactItem, limit int) []string {
 	items = sortArtifactItems(items)
 
 	lines := make([]string, 0, min(limit, len(items)))
@@ -130,35 +132,35 @@ func activeArtifactLines(items []ArtifactItem, limit int) []string {
 	return lines
 }
 
-func sortItems(items []Item) []Item {
+func sortItems(items []memtypes.Item) []memtypes.Item {
 	return sortByRank(items,
-		func(item *Item) string { return item.Priority },
-		func(item *Item) int64 { return item.LastTouchedTurnID },
-		func(item *Item) string { return item.ID },
+		func(item *memtypes.Item) string { return item.Priority },
+		func(item *memtypes.Item) int64 { return item.LastTouchedTurnID },
+		func(item *memtypes.Item) string { return item.ID },
 	)
 }
 
-func sortDecisionItems(items []DecisionItem) []DecisionItem {
+func sortDecisionItems(items []memtypes.DecisionItem) []memtypes.DecisionItem {
 	return sortByRank(items,
-		func(item *DecisionItem) string { return item.Priority },
-		func(item *DecisionItem) int64 { return item.LastTouchedTurnID },
-		func(item *DecisionItem) string { return item.ID },
+		func(item *memtypes.DecisionItem) string { return item.Priority },
+		func(item *memtypes.DecisionItem) int64 { return item.LastTouchedTurnID },
+		func(item *memtypes.DecisionItem) string { return item.ID },
 	)
 }
 
-func sortOpenItems(items []OpenItem) []OpenItem {
+func sortOpenItems(items []memtypes.OpenItem) []memtypes.OpenItem {
 	return sortByRank(items,
-		func(item *OpenItem) string { return item.Priority },
-		func(item *OpenItem) int64 { return item.LastTouchedTurnID },
-		func(item *OpenItem) string { return item.ID },
+		func(item *memtypes.OpenItem) string { return item.Priority },
+		func(item *memtypes.OpenItem) int64 { return item.LastTouchedTurnID },
+		func(item *memtypes.OpenItem) string { return item.ID },
 	)
 }
 
-func sortArtifactItems(items []ArtifactItem) []ArtifactItem {
+func sortArtifactItems(items []memtypes.ArtifactItem) []memtypes.ArtifactItem {
 	return sortByRank(items,
-		func(item *ArtifactItem) string { return item.Priority },
-		func(item *ArtifactItem) int64 { return item.LastTouchedTurnID },
-		func(item *ArtifactItem) string { return item.ID },
+		func(item *memtypes.ArtifactItem) string { return item.Priority },
+		func(item *memtypes.ArtifactItem) int64 { return item.LastTouchedTurnID },
+		func(item *memtypes.ArtifactItem) string { return item.ID },
 	)
 }
 

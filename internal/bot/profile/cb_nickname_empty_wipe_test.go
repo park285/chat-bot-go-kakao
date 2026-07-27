@@ -2,6 +2,8 @@ package profile
 
 import (
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
 func TestNicknameCache_EmptyResultNoWipe_ab805d3f(t *testing.T) {
@@ -17,7 +19,7 @@ func TestNicknameCache_EmptyResultNoWipe_ab805d3f(t *testing.T) {
 			{
 				UserID:   "111",
 				Nickname: "현재닉",
-				History: []NicknameHistoryEntry{
+				History: []chatstats.NicknameHistoryEntry{
 					{OldNickname: "과거닉", NewNickname: "현재닉", Timestamp: 1778226335},
 				},
 			},

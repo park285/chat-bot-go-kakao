@@ -4,12 +4,12 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/park285/iris-client-go/iris"
 	"github.com/park285/iris-client-go/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/irisroute"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/irisroute"
 )
 
 type normalizedAdmission struct {
@@ -104,7 +104,7 @@ func replyThreadTarget(
 }
 
 func isSystemProfileEvent(typeName string, eventPayload json.RawMessage) bool {
-	if strings.TrimSpace(typeName) == string(memberidentity.MemberNicknameUpdatedEventType) {
+	if strings.TrimSpace(typeName) == string(iris.EventTypeMemberNicknameUpdated) {
 		return true
 	}
 
@@ -120,5 +120,5 @@ func isSystemProfileEvent(typeName string, eventPayload json.RawMessage) bool {
 		return false
 	}
 
-	return strings.TrimSpace(payload.Type) == string(memberidentity.MemberNicknameUpdatedEventType)
+	return strings.TrimSpace(payload.Type) == string(iris.EventTypeMemberNicknameUpdated)
 }

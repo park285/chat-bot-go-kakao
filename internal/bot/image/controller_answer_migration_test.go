@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestHandleIncomingImageCommand_WithQuestionCommandRunsAnswerBridge(t *testing.T) {
@@ -93,7 +94,7 @@ func TestHandleIncomingObservedImageCommand_UsesObservedRootImage(t *testing.T) 
 	rootMeta := testOpenChatMeta(testImageChatLogID)
 	ctrl.RememberObservedImage(t.Context(), rootMeta, "https://example.test/thread-root.png")
 
-	askMeta := &MessageMeta{
+	askMeta := &types.MessageContext{
 		RoomID:             captureTestRoomID,
 		UserID:             captureTestUserID,
 		ChatLogID:          "ask-chat-log-1",
@@ -127,7 +128,7 @@ func TestHandleIncomingImageCommand_UsesResolvedActiveSessionMeta(t *testing.T) 
 
 	h := newImageControllerHarness(t)
 
-	h.resolveFn = func(_ context.Context, meta *MessageMeta) bool {
+	h.resolveFn = func(_ context.Context, meta *types.MessageContext) bool {
 		meta.ActiveSessionID = "SID-IMAGE"
 		meta.ActiveThreadID = "thread-active"
 
@@ -236,7 +237,7 @@ func TestEnqueueImageQuestion_UserLockContentionSkipsAnswer(t *testing.T) {
 
 	h := newImageControllerHarness(t)
 
-	h.locks.fail[LockScopeAsk] = true
+	h.locks.fail[types.LockScopeAsk] = true
 
 	ok := h.controller().EnqueueImageQuestion(t.Context(), testImageMeta(), "https://example.test/image.jpg", testPromptWhatImage)
 	if ok {

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -28,7 +29,7 @@ func TestHandleSessionDeletePreparesThenCommitsOutboxAroundCatalogDeletion(t *te
 	})
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
-		&messageContext{RoomID: testRoomID, UserID: testUserID},
+		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
 
@@ -59,7 +60,7 @@ func TestHandleSessionDeleteStopsWhenOutboxPreparationFails(t *testing.T) {
 	})
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
-		&messageContext{RoomID: testRoomID, UserID: testUserID},
+		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
 
@@ -85,7 +86,7 @@ func TestHandleSessionDeleteRetriesIdempotentStoreDeletes(t *testing.T) {
 	})
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
-		&messageContext{RoomID: testRoomID, UserID: testUserID},
+		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
 
@@ -111,7 +112,7 @@ func TestHandleSessionDeleteReportsFailureAfterPermanentMetadataDeleteError(t *t
 	})
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
-		&messageContext{RoomID: testRoomID, UserID: testUserID},
+		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
 
@@ -137,7 +138,7 @@ func TestHandleSessionDeleteKeepsMetadataWhenDeletionCommitFails(t *testing.T) {
 	})
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
-		&messageContext{RoomID: testRoomID, UserID: testUserID},
+		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
 
@@ -166,7 +167,7 @@ func TestHandleSessionDeleteCompensatesExplicitPermanentCatalogError(t *testing.
 	})
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
-		&messageContext{RoomID: testRoomID, UserID: testUserID},
+		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
 
@@ -199,7 +200,7 @@ func TestHandleSessionDeleteReportsCompensationFailureWithoutContinuing(t *testi
 	})
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
-		&messageContext{RoomID: testRoomID, UserID: testUserID},
+		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
 
@@ -227,7 +228,7 @@ func TestHandleSessionDeleteKeepsPendingTombstoneWhenCatalogFailureIsAmbiguous(t
 	})
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
-		&messageContext{RoomID: testRoomID, UserID: testUserID},
+		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
 

@@ -18,7 +18,7 @@ func TestPrePushGateRunsPartitionRaceSuiteWithPostgres(t *testing.T) {
 	script := string(data)
 
 	provision := strings.LastIndex(script, "\nprovision_db_for_tests\n")
-	raceCommand := strings.Index(script, "\ngo test -race -count=1 -p=1 \\\n  ./internal/bot/... \\\n  ./internal/config/... \\\n  ./internal/cliproxy/... \\\n  ./internal/webhookinbox/...\n")
+	raceCommand := strings.Index(script, "\ngo test -race -count=1 -p=1 \\\n  ./internal/bot/... \\\n  ./internal/config/... \\\n  ./internal/cliproxy/... \\\n  ./internal/storage/webhookinbox/...\n")
 	cleanup := strings.LastIndex(script, "\ncleanup_ephemeral_postgres\n")
 
 	if provision < 0 || raceCommand < 0 || cleanup < 0 {

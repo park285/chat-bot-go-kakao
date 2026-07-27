@@ -1,4 +1,4 @@
 scripts/check-go-modernization-gates.sh:
-internal/moderncheck/checker.go:
-internal/moderncheck/checker_test.go:
-internal/moderncheck/grep_rules.go:
+internal/testsupport/moderncheck/checker.go:
+internal/testsupport/moderncheck/checker_test.go:
+internal/testsupport/moderncheck/grep_rules.go:

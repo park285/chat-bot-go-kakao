@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 var testQuotaUsedDate = time.Date(2026, time.July, 10, 0, 0, 0, 0, time.FixedZone("KST", 9*60*60))
@@ -25,7 +27,7 @@ func TestHandleDrawImage_QuotaExceeded(t *testing.T) {
 		return -1, &QuotaExceeded{Used: 5, Limit: 5}, false, errors.New("quota exceeded")
 	}))
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, 0, h.creator.calls, "imageCreator must not be called when quota is exceeded")
@@ -38,7 +40,7 @@ func TestHandleIncomingImageDrawEdit_QuotaExceededDoesNotSendAccepted(t *testing
 		return -1, &QuotaExceeded{Used: 5, Limit: 5}, false, errors.New("quota exceeded")
 	}))
 
-	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{
+	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2,
 	}, "https://example.test/image.jpg", "더 선명하게", true)
 	h.wait(t)
@@ -55,7 +57,7 @@ func TestHandleDrawImage_QuotaExemptRoom_BypassesQuota(t *testing.T) {
 		h.quotaExemptRooms = map[string]bool{"room-exempt": true}
 	})
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: "room-exempt", UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: "room-exempt", UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, 1, h.creator.calls, "imageCreator must be called for exempt rooms")
@@ -70,7 +72,7 @@ func TestHandleDrawImage_QuotaExemptUser_BypassesQuota(t *testing.T) {
 		h.quotaExemptUsers = map[string]bool{"243338321": true}
 	})
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: "243338321"})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: "243338321"})
 	h.wait(t)
 
 	assert.Equal(t, 1, h.creator.calls, "imageCreator must be called for exempt users")
@@ -83,7 +85,7 @@ func TestHandleDrawImage_QuotaSuccess_ShowsRemaining(t *testing.T) {
 		return 2, nil, false, nil
 	}))
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, 1, h.creator.calls)
@@ -98,7 +100,7 @@ func TestHandleDrawImage_QuotaGenerationFailed_ShowsRemaining(t *testing.T) {
 
 	h.creator.err = errors.New("gen failed")
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawAccepted, "draw_failed", "quota_remaining:3"}, h.replySnapshot())
@@ -119,7 +121,7 @@ func TestHandleDrawImage_FailOpenGenerationFailureDoesNotReleaseQuota(t *testing
 
 	h.creator.err = errors.New("gen failed")
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, 0, releaseCalls)
@@ -139,7 +141,7 @@ func TestHandleDrawImage_QuotaImageSendFailed_ShowsRemaining(t *testing.T) {
 
 	h.replier.err = errors.New("send failed")
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawAccepted, "image_send_failed", "quota_remaining:2"}, h.replySnapshot())
@@ -153,7 +155,7 @@ func TestHandleDrawImage_QuotaNoImage_ShowsRemaining(t *testing.T) {
 
 	h.creator.result = &DrawImageResult{Text: "text only"}
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawAccepted, "draw_no_image", "quota_remaining:3"}, h.replySnapshot())
@@ -175,7 +177,7 @@ func TestHandleDrawImage_QuotaNoImage_ReleasesReservation(t *testing.T) {
 
 	h.creator.result = &DrawImageResult{Text: "text only"}
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	require.Len(t, released, 1)
@@ -197,7 +199,7 @@ func TestHandleDrawImage_QuotaGenerationPanic_ReleasesReservation(t *testing.T) 
 		}
 	})
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	require.Len(t, released, 1)
@@ -208,7 +210,7 @@ func TestHandleDrawImage_QuotaGenerationPanic_ReleasesReservation(t *testing.T) 
 func TestHandleDrawImage_QuotaNil_NoQuotaLogic(t *testing.T) {
 	h := newDrawHandlerHarness(t)
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, 1, h.creator.calls)
@@ -221,7 +223,7 @@ func TestHandleDrawImage_QuotaBackendUnavailable_StrictMode(t *testing.T) {
 		return -1, nil, true, errors.New("unavailable")
 	}))
 
-	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Equal(t, 0, h.creator.calls)

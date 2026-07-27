@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -15,9 +15,6 @@ const (
 	ChatStatsBarWidth       = 12
 	chatStatsUsageMessage   = "사용법: !채팅 @닉네임"
 )
-
-// ChatStatsTimeZone은 KST SSOT를 참조한다.
-var ChatStatsTimeZone = bottypes.KSTZone
 
 type ChatStatsPeriodCounters struct {
 	MessageCount int
@@ -35,7 +32,7 @@ type ChatStatsResult struct {
 	Truncated bool
 }
 
-func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) {
+func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if c.Deps.RejectIfBanned(meta) {
 		return
 	}
@@ -48,7 +45,7 @@ func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *MessageMet
 
 	target, ok := chatStatsMentionTarget(meta, parsed.Prompt, c.Deps.MentionTargetsWithPromptNames)
 	if !ok {
-		c.Deps.SendReplyWithPolicy(ctx, meta, chatStatsUsageMessage, ReplyPolicy{FailureLog: "send_chat_stats_usage_failed"})
+		c.Deps.SendReplyWithPolicy(ctx, meta, chatStatsUsageMessage, types.ReplyPolicy{FailureLog: "send_chat_stats_usage_failed"})
 
 		return
 	}
@@ -62,7 +59,7 @@ func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *MessageMet
 
 	targetUserID, err := parseSummaryInt64(target.UserID, "mention user id")
 	if err != nil {
-		c.Deps.SendReplyWithPolicy(ctx, meta, "멘션 대상의 userId를 확인할 수 없습니다.", ReplyPolicy{FailureLog: "send_chat_stats_invalid_mention_failed"})
+		c.Deps.SendReplyWithPolicy(ctx, meta, "멘션 대상의 userId를 확인할 수 없습니다.", types.ReplyPolicy{FailureLog: "send_chat_stats_invalid_mention_failed"})
 
 		return
 	}
@@ -74,17 +71,17 @@ func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *MessageMet
 		return
 	}
 
-	c.Deps.SendReplyWithPolicy(ctx, meta, RenderMentionChatStats(stats), ReplyPolicy{FailureLog: "send_chat_stats_reply_failed"})
+	c.Deps.SendReplyWithPolicy(ctx, meta, RenderMentionChatStats(stats), types.ReplyPolicy{FailureLog: "send_chat_stats_reply_failed"})
 }
 
-func chatStatsMentionTarget(meta *MessageMeta, prompt string, mentionTargetsWithPromptNames func(string, []MentionTarget) []MentionTarget) (MentionTarget, bool) {
+func chatStatsMentionTarget(meta *types.MessageContext, prompt string, mentionTargetsWithPromptNames func(string, []types.IncomingMentionTarget) []types.IncomingMentionTarget) (types.IncomingMentionTarget, bool) {
 	if meta == nil {
-		return MentionTarget{}, false
+		return types.IncomingMentionTarget{}, false
 	}
 
 	mentions := mentionTargetsWithPromptNames(prompt, meta.Mentions)
 	if len(mentions) == 0 {
-		return MentionTarget{}, false
+		return types.IncomingMentionTarget{}, false
 	}
 
 	return mentions[0], true
@@ -92,17 +89,17 @@ func chatStatsMentionTarget(meta *MessageMeta, prompt string, mentionTargetsWith
 
 func (c Controller) buildMentionChatStats(
 	ctx context.Context,
-	meta *MessageMeta,
+	meta *types.MessageContext,
 	roomID int64,
 	targetUserID int64,
-	target MentionTarget,
+	target types.IncomingMentionTarget,
 ) (ChatStatsResult, error) {
 	records, truncated, err := c.loadChatStatsRoomEvents(ctx, roomID, targetUserID)
 	if err != nil {
 		return ChatStatsResult{}, fmt.Errorf("load chat stats room events: %w", err)
 	}
 
-	stats := SummarizeChatStatsEvents(records, targetUserID, time.Now().In(ChatStatsTimeZone))
+	stats := SummarizeChatStatsEvents(records, targetUserID, time.Now().In(types.KSTZone))
 
 	stats.Truncated = truncated
 

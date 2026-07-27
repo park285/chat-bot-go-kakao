@@ -9,10 +9,11 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/park285/iris-client-go/valkeydedup"
 	"github.com/park285/iris-client-go/webhook"
+	"github.com/park285/shared-go/pkg/obsmetrics"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
 func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, handler webhook.MessageHandler, taskPool webhook.TaskPool) (*webhook.Handler, error) {
@@ -60,10 +61,10 @@ func bindWebhookDiagnostics(metrics *observability.Metrics, wh *webhook.Handler)
 		return
 	}
 
-	metrics.SetWebhookDiagnosticsSource(func() observability.WebhookDiagnostics {
+	metrics.SetDiagnosticsSource(func() obsmetrics.WebhookDiagnostics {
 		d := wh.Diagnostics()
 
-		return observability.WebhookDiagnostics{
+		return obsmetrics.WebhookDiagnostics{
 			WorkersConfigured: d.WorkersConfigured,
 			QueueSize:         d.QueueSize,
 			Pending:           d.Pending,

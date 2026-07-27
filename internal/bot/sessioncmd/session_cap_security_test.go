@@ -3,6 +3,7 @@ package sessioncmd
 import (
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -22,7 +23,7 @@ func TestCreateAndActivateSessionChecksMaxCountBeforeMetadataGrowth_ee71bffa(t *
 		Messages:        phase4TestMessages(t),
 		SessionMaxCount: 2,
 	}}
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
 	_, _, err := controller.createAndActivateSessionLocked(t.Context(), meta)
 	if err == nil {

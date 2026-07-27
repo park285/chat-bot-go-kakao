@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -29,10 +29,10 @@ type Deps struct {
 }
 
 type Runtime interface {
-	SendSessionReply(ctx context.Context, meta *messageContext, message, failureLog string) bool
-	AcquireSessionUserLock(ctx context.Context, meta *messageContext, scope UserLockScope, ttl time.Duration) (func(), bool)
-	ResolveActiveSessionUnderLock(ctx context.Context, meta *messageContext) bool
-	AcquireAskLockForMutation(ctx context.Context, meta *messageContext) func()
+	SendSessionReply(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
+	AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope UserLockScope, ttl time.Duration) (func(), bool)
+	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
+	AcquireAskLockForMutation(ctx context.Context, meta *types.MessageContext) func()
 }
 
 type UserLockScope string
@@ -78,7 +78,3 @@ type SessionReplyDeletionCoordinator interface {
 	CommitSessionDeletion(ctx context.Context, sessionID string) error
 	AbortSessionDeletion(ctx context.Context, sessionID string) error
 }
-
-type messageContext = bottypes.MessageContext
-
-type sessionStoreKeys = bottypes.SessionStoreKeys

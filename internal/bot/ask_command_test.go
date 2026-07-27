@@ -6,6 +6,9 @@ import (
 
 	"github.com/park285/shared-go/pkg/workerpool"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type askCommandRecordingQueue struct {
@@ -71,7 +74,7 @@ func TestAskCommandUsageObservesAcceptedAndRepliesWithUsage(t *testing.T) {
 	require.Equal(t, 1, metrics.usageReplies)
 	require.Len(t, replier.commands, 1)
 	require.Equal(t, captureTestRoomID, replier.commands[0].RoomID)
-	require.Equal(t, questionHelpPlaintext(), replier.commands[0].Message)
+	require.Equal(t, questionhelp.Plaintext(), replier.commands[0].Message)
 }
 
 func TestAskCommandRejectsBannedUserEarly(t *testing.T) {
@@ -114,7 +117,7 @@ func TestAskCommandResolveActiveSessionFalseReturnsEarly(t *testing.T) {
 	svc.inlineCommandJobs = false
 	svc.commandPool = queue
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeSession, 0)
 	require.True(t, ok)
 
@@ -141,7 +144,7 @@ func TestAskCommandUserLockNotAcquiredReturnsEarly(t *testing.T) {
 	svc.inlineCommandJobs = false
 	svc.commandPool = queue
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, 0)
 	require.True(t, ok)
 
@@ -198,7 +201,7 @@ func TestAskCommandQueueFullFallbackRepliesQueueFull(t *testing.T) {
 	require.Zero(t, generator.calls)
 	require.Equal(t, []string{"queue_full"}, replier.messages)
 
-	release, ok := svc.acquireUserLock(t.Context(), &messageContext{
+	release, ok := svc.acquireUserLock(t.Context(), &types.MessageContext{
 		RoomID: captureTestRoomID,
 		UserID: captureTestUserID,
 	}, userLockScopeAsk, 0)
@@ -232,8 +235,8 @@ func newAskCommandTestService(
 	return svc
 }
 
-func askCommandMessage(text, userID string) *IncomingMessage {
-	return &IncomingMessage{
+func askCommandMessage(text, userID string) *types.IncomingMessage {
+	return &types.IncomingMessage{
 		Text:   text,
 		RoomID: captureTestRoomID,
 		UserID: userID,

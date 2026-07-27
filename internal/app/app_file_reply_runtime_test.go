@@ -15,12 +15,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type runtimeFileReplier interface {
-	SendFileReply(context.Context, bot.FileReplyCommand) error
-	SendFilePathReply(context.Context, bot.FilePathReplyCommand) error
+	SendFileReply(context.Context, types.FileReplyCommand) error
+	SendFilePathReply(context.Context, types.FilePathReplyCommand) error
 }
 
 func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
@@ -61,7 +61,7 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 	fileReplier, ok := replies.ReplySender.(runtimeFileReplier)
 	require.True(t, ok, "production reply sender must expose the optional Iris file capability")
 
-	err = fileReplier.SendFileReply(t.Context(), bot.FileReplyCommand{
+	err = fileReplier.SendFileReply(t.Context(), types.FileReplyCommand{
 		RoomID:          testRoomID,
 		FileName:        "runtime.bin",
 		ContentType:     "application/octet-stream",

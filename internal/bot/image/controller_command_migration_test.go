@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestHandleAskImageCommand_WithoutAttachedImageShowsUsage(t *testing.T) {
@@ -32,7 +33,7 @@ func TestHandleAskImageCommand_CoordinationKeyUnavailableShowsUsageOnly(t *testi
 
 	h := newImageControllerHarness(t)
 
-	h.controller().HandleAskImageCommand(t.Context(), &MessageMeta{UserID: captureTestUserID}, parse.ParsedCommand{
+	h.controller().HandleAskImageCommand(t.Context(), &types.MessageContext{UserID: captureTestUserID}, parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAskImage,
 		Prompt:   testPromptWhatImage,
@@ -254,7 +255,7 @@ func TestHandleIncomingImageCommand_BannedUserIgnored(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
-	meta := &MessageMeta{RoomID: captureTestRoomID, UserID: testBannedUser}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: testBannedUser}
 
 	handled := h.controller().HandleIncomingImageCommand(t.Context(), meta, "https://example.test/image.jpg", parse.ParsedCommand{
 		Accepted: true,
@@ -279,7 +280,7 @@ func TestHandleIncomingImageCommand_UserIDRequired(t *testing.T) {
 
 	h := newImageControllerHarness(t)
 
-	handled := h.controller().HandleIncomingImageCommand(t.Context(), &MessageMeta{RoomID: captureTestRoomID}, "https://example.test/image.jpg", parse.ParsedCommand{
+	handled := h.controller().HandleIncomingImageCommand(t.Context(), &types.MessageContext{RoomID: captureTestRoomID}, "https://example.test/image.jpg", parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAsk,
 		Prompt:   testPromptDescribeImage,

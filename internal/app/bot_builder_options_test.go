@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
@@ -16,8 +16,8 @@ type stubOptionsImageCreator struct{}
 
 func (stubOptionsImageCreator) GenerateImage(
 	context.Context, string, string,
-) (*bot.DrawImageResult, error) {
-	return &bot.DrawImageResult{}, nil
+) (*draw.DrawImageResult, error) {
+	return &draw.DrawImageResult{}, nil
 }
 
 func TestBuildAsyncOptions_MapsConfig(t *testing.T) {

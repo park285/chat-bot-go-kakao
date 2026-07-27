@@ -9,7 +9,7 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 	json "github.com/park285/shared-go/pkg/json"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
@@ -58,7 +58,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 		t.Fatalf("buildReplyRuntime() error = %v", err)
 	}
 
-	if err := replys.ReplySender.SendReply(t.Context(), bot.ReplyCommand{RoomID: testRoomID, Message: "hello"}); err != nil {
+	if err := replys.ReplySender.SendReply(t.Context(), types.ReplyCommand{RoomID: testRoomID, Message: "hello"}); err != nil {
 		t.Fatalf("SendReply() error = %v", err)
 	}
 

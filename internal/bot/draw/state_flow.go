@@ -5,15 +5,16 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
-func (s Controller) finalizeDraw(ctx context.Context, meta *MessageMeta, promptText string, result *DrawImageResult, request drawGenerationRequest) {
+func (s Controller) finalizeDraw(ctx context.Context, meta *types.MessageContext, promptText string, result *DrawImageResult, request drawGenerationRequest) {
 	s.storeDrawState(ctx, meta, promptText, result, request)
 	s.appendDrawSession(ctx, meta, promptText, result, request)
 }
 
-func (s Controller) storeDrawState(ctx context.Context, meta *MessageMeta, promptText string, result *DrawImageResult, request drawGenerationRequest) {
+func (s Controller) storeDrawState(ctx context.Context, meta *types.MessageContext, promptText string, result *DrawImageResult, request drawGenerationRequest) {
 	if s.Deps.DrawStates == nil || result == nil || len(result.ImageData) == 0 {
 		return
 	}
@@ -32,7 +33,7 @@ func (s Controller) storeDrawState(ctx context.Context, meta *MessageMeta, promp
 	}
 }
 
-func (s Controller) appendDrawSession(ctx context.Context, meta *MessageMeta, promptText string, result *DrawImageResult, request drawGenerationRequest) {
+func (s Controller) appendDrawSession(ctx context.Context, meta *types.MessageContext, promptText string, result *DrawImageResult, request drawGenerationRequest) {
 	answer := drawSessionAnswerText(result, request)
 	if strings.TrimSpace(answer) == "" {
 		return

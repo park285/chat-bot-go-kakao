@@ -8,9 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/park285/iris-client-go/iris"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
@@ -93,10 +96,10 @@ bot:
 		lookupTimeout: time.Second,
 	}
 
-	meta := &messageContext{UserID: captureTestUserID, SenderName: "\n테\t스트\x00", ThreadID: captureTestThreadID, ThreadScope: 2}
+	meta := &types.MessageContext{UserID: captureTestUserID, SenderName: "\n테\t스트\x00", ThreadID: captureTestThreadID, ThreadScope: 2}
 	got := questionStatusDashboard(t.Context(), svc, meta)
 
-	for _, want := range []string{"테스트", "OFF", "비활성", "2500 토큰", questionHelpCatalog.TextCommand, "!세션 핀 <번호>"} {
+	for _, want := range []string{"테스트", "OFF", "비활성", "2500 토큰", questionhelp.CurrentCatalog().TextCommand, "!세션 핀 <번호>"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("dashboard = %q, want %q", got, want)
 		}
@@ -146,7 +149,7 @@ func TestRepositoryQuestionStatusDashboardUsesCompactPlaintextCard(t *testing.T)
 		t.Fatalf("fallback dashboard = %q, want full plaintext help", fallback)
 	}
 
-	help := questionHelpPlaintext()
+	help := questionhelp.Plaintext()
 	if !strings.Contains(help, "이미지 첨부 + !질문") || !strings.Contains(help, "이미지에 답장 + !질문") {
 		t.Fatalf("question help = %q, want current image analysis command", help)
 	}
@@ -165,7 +168,7 @@ func TestThreadPreferenceFailurePreservesInboundRouteAndStatusIsUnavailable(t *t
 		serviceFeatureDeps:   &serviceFeatureDeps{questionStatus: questionStatusDeps{lookupTimeout: time.Second}},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
-	meta := &messageContext{ThreadID: captureTestThreadID, ThreadScope: 2, UserID: captureTestUserID}
+	meta := &types.MessageContext{ThreadID: captureTestThreadID, ThreadScope: 2, UserID: captureTestUserID}
 
 	loadThreadReplyPreference(t.Context(), svc, meta)
 
@@ -185,7 +188,7 @@ func TestAskUsageLoadsOffPreferenceAndRoutesToRoot(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, preferences, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
 
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text: testAskBare, RoomID: captureTestRoomID, UserID: captureTestUserID,
 		ThreadID: captureTestThreadID, ThreadScope: 2,
 	})
@@ -204,7 +207,7 @@ func TestAskUsageLoadsOffPreferenceAndRoutesToRoot(t *testing.T) {
 }
 
 func TestImageStatusUsesRuntimeLimitAndExemption(t *testing.T) {
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	svc := &Service{
 		serviceFeatureDeps: &serviceFeatureDeps{quotaEnforcer: quota.NewEnforcer(&statusQuotaRepo{used: 3}, 7, nil)},
 		serviceRuntimeConfig: &serviceRuntimeConfig{
@@ -240,7 +243,7 @@ bot:
 		serviceFeatureDeps:   &serviceFeatureDeps{questionStatus: questionStatusDeps{lookupTimeout: time.Second}},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
-	meta := &messageContext{UserID: captureTestUserID, ThreadID: captureTestThreadID, ThreadScope: 2}
+	meta := &types.MessageContext{UserID: captureTestUserID, ThreadID: captureTestThreadID, ThreadScope: 2}
 
 	handleThreadReplyToggle(t.Context(), svc, meta, false)
 
@@ -256,11 +259,11 @@ bot:
 func TestIgnoredAndObservationOnlyMessagesSkipThreadPreferenceRead(t *testing.T) {
 	for _, test := range []struct {
 		name string
-		msg  *IncomingMessage
+		msg  *types.IncomingMessage
 	}{
-		{name: "ordinary ignored text", msg: &IncomingMessage{Text: "ordinary text", RoomID: captureTestRoomID, UserID: captureTestUserID}},
-		{name: "plain observed image", msg: &IncomingMessage{Text: "plain image", RoomID: captureTestRoomID, UserID: captureTestUserID, Type: image.ImageMessageType, Attachment: `{"url":"https://example.test/image.jpg"}`}},
-		{name: "member identity event", msg: &IncomingMessage{Text: "!질문 command-looking event", RoomID: captureTestRoomID, UserID: captureTestUserID, Type: memberidentity.MemberNicknameUpdatedEventType}},
+		{name: "ordinary ignored text", msg: &types.IncomingMessage{Text: "ordinary text", RoomID: captureTestRoomID, UserID: captureTestUserID}},
+		{name: "plain observed image", msg: &types.IncomingMessage{Text: "plain image", RoomID: captureTestRoomID, UserID: captureTestUserID, Type: image.ImageMessageType, Attachment: `{"url":"https://example.test/image.jpg"}`}},
+		{name: "member identity event", msg: &types.IncomingMessage{Text: "!질문 command-looking event", RoomID: captureTestRoomID, UserID: captureTestUserID, Type: iris.EventTypeMemberNicknameUpdated}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			preferences := &stubUserPreferences{threadReadBlock: make(chan struct{})}
@@ -293,7 +296,7 @@ func TestAcceptedOutboundCommandLoadsThreadPreference(t *testing.T) {
 	done := make(chan struct{})
 
 	go func() {
-		svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!질문 hello", RoomID: captureTestRoomID, UserID: captureTestUserID})
+		svc.HandleIncoming(t.Context(), &types.IncomingMessage{Text: "!질문 hello", RoomID: captureTestRoomID, UserID: captureTestUserID})
 		close(done)
 	}()
 
@@ -343,7 +346,7 @@ bot:
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
 
-	handleThreadReplyToggle(t.Context(), svc, &messageContext{UserID: captureTestUserID}, false)
+	handleThreadReplyToggle(t.Context(), svc, &types.MessageContext{UserID: captureTestUserID}, false)
 
 	if reports != 1 {
 		t.Fatalf("processing failure reports = %d, want 1", reports)

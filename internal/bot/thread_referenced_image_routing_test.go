@@ -6,6 +6,8 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestThreadResolvedReferencePreservesLatestDrawState(t *testing.T) {
@@ -39,7 +41,7 @@ func TestThreadResolvedReferenceBlockedByGateSkipsDrawState(t *testing.T) {
 			ImageOptions: ImageOptions{
 				ImageCreator:          creator,
 				ImageReplier:          &referencedImageRoutingImageReplier{},
-				ObservedImageStore:    image.NewInMemoryObservedStore(),
+				ObservedImageStore:    imageobserved.NewInMemoryStore(),
 				DrawStateStore:        drawStates,
 				ImageThreadGraftReady: true,
 			},
@@ -52,7 +54,7 @@ func TestThreadResolvedReferenceBlockedByGateSkipsDrawState(t *testing.T) {
 		return &image.ImageDownloadResult{Data: []byte("unexpected-download"), MIMEType: testMIMEImageJPEG}, nil
 	}
 
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:        "!그림 수정해줘",
 		RoomID:      roomID,
 		UserID:      userID,
@@ -82,7 +84,7 @@ func TestThreadResolvedReferenceWithoutDrawStateUsesRootURL(t *testing.T) {
 		userID   = "thread-root-user"
 	)
 
-	observed := &referencedImageRoutingObservedStore{store: image.NewInMemoryObservedStore()}
+	observed := &referencedImageRoutingObservedStore{store: imageobserved.NewInMemoryStore()}
 	drawStates := &referencedImageRoutingDrawStateStore{}
 	creator := &referencedImageRoutingCreator{called: make(chan struct{}, 1)}
 	imageReplier := &referencedImageRoutingImageReplier{}
@@ -112,7 +114,7 @@ func TestThreadResolvedReferenceWithoutDrawStateUsesRootURL(t *testing.T) {
 		return &image.ImageDownloadResult{Data: []byte("thread-root-source"), MIMEType: testMIMEImageJPEG}, nil
 	}
 
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:        "!그림 처음 수정해줘",
 		RoomID:      roomID,
 		UserID:      userID,

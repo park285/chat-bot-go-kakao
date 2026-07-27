@@ -10,7 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -42,23 +42,23 @@ type Deps struct {
 
 //nolint:interfacebloat // 시뮬레이션 답변 파이프라인 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
-	SendSimReply(ctx context.Context, meta *messageContext, message, failureLog string) bool
-	NotifyQueueFull(ctx context.Context, meta *messageContext, failureLog string)
-	SendSimAnswer(ctx context.Context, meta *messageContext, answer string) bool
-	RejectIfBanned(meta *messageContext) bool
-	HandleAnswerBlocked(ctx context.Context, meta *messageContext, err error)
-	HandleGenerationError(ctx context.Context, meta *messageContext, promptText string, generationTimeout time.Duration, err error)
-	HandleGuardFailure(ctx context.Context, meta *messageContext, err error)
-	AcquireUserLock(ctx context.Context, meta *messageContext, scope UserLockScope, ttl time.Duration) (func(), bool)
+	SendSimReply(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
+	NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
+	SendSimAnswer(ctx context.Context, meta *types.MessageContext, answer string) bool
+	RejectIfBanned(meta *types.MessageContext) bool
+	HandleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error)
+	HandleGenerationError(ctx context.Context, meta *types.MessageContext, promptText string, generationTimeout time.Duration, err error)
+	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
+	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope UserLockScope, ttl time.Duration) (func(), bool)
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc)
 	ShouldUseStructuredOutputs(commandKind parse.CommandKind) bool
 	StructuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat
-	LogStructuredOutputFallback(meta *messageContext, commandKind parse.CommandKind, reason string, err error)
+	LogStructuredOutputFallback(meta *types.MessageContext, commandKind parse.CommandKind, reason string, err error)
 	RenderAnswerOutput(answer string) string
-	EnqueueCommandJob(ctx context.Context, meta *messageContext, release func(), run func(context.Context, *messageContext)) bool
+	EnqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool
 	CommandLockTimeout(jobTimeout time.Duration) time.Duration
-	PromptCacheKey(meta *messageContext) string
+	PromptCacheKey(meta *types.MessageContext) string
 	ValidateGeneratedAnswer(answer string) error
 	ObserveSessionAppendFailure()
 }
@@ -128,7 +128,5 @@ type SimHistoryStore interface {
 type StructuredOutputRenderer interface {
 	Render(resp *botresponse.AssistantResponse, ctx botresponse.RenderContext) (string, error)
 }
-
-type messageContext = bottypes.MessageContext
 
 const userLockSlack = 15 * time.Second

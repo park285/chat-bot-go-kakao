@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestReportAppRunFailureLogsErrorEvent(t *testing.T) {

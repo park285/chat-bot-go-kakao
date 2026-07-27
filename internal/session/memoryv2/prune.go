@@ -1,5 +1,7 @@
 package memoryv2
 
+import memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+
 type PrunePolicy struct {
 	ActiveCap   int
 	InactiveCap int
@@ -9,7 +11,7 @@ func DefaultPrunePolicy() PrunePolicy {
 	return PrunePolicy{ActiveCap: 24, InactiveCap: 8}
 }
 
-func PruneState(state *CanonicalState, policy PrunePolicy) {
+func PruneState(state *memtypes.CanonicalState, policy PrunePolicy) {
 	state.Facts = pruneItems(state.Facts, policy)
 	state.Constraints = pruneItems(state.Constraints, policy)
 	state.Decisions = pruneDecisionItems(state.Decisions, policy)
@@ -17,43 +19,43 @@ func PruneState(state *CanonicalState, policy PrunePolicy) {
 	state.Artifacts = pruneArtifactItems(state.Artifacts, policy)
 }
 
-func pruneItems(items []Item, policy PrunePolicy) []Item {
+func pruneItems(items []memtypes.Item, policy PrunePolicy) []memtypes.Item {
 	return pruneByStatus(
 		items,
 		policy,
 		sortItems,
-		func(item *Item) string { return item.Status },
-		func(item *Item) { item.Status = StatusArchived },
+		func(item *memtypes.Item) string { return item.Status },
+		func(item *memtypes.Item) { item.Status = StatusArchived },
 	)
 }
 
-func pruneDecisionItems(items []DecisionItem, policy PrunePolicy) []DecisionItem {
+func pruneDecisionItems(items []memtypes.DecisionItem, policy PrunePolicy) []memtypes.DecisionItem {
 	return pruneByStatus(
 		items,
 		policy,
 		sortDecisionItems,
-		func(item *DecisionItem) string { return item.Status },
-		func(item *DecisionItem) { item.Status = StatusArchived },
+		func(item *memtypes.DecisionItem) string { return item.Status },
+		func(item *memtypes.DecisionItem) { item.Status = StatusArchived },
 	)
 }
 
-func pruneOpenItems(items []OpenItem, policy PrunePolicy) []OpenItem {
+func pruneOpenItems(items []memtypes.OpenItem, policy PrunePolicy) []memtypes.OpenItem {
 	return pruneByStatus(
 		items,
 		policy,
 		sortOpenItems,
-		func(item *OpenItem) string { return item.Status },
-		func(item *OpenItem) { item.Status = StatusArchived },
+		func(item *memtypes.OpenItem) string { return item.Status },
+		func(item *memtypes.OpenItem) { item.Status = StatusArchived },
 	)
 }
 
-func pruneArtifactItems(items []ArtifactItem, policy PrunePolicy) []ArtifactItem {
+func pruneArtifactItems(items []memtypes.ArtifactItem, policy PrunePolicy) []memtypes.ArtifactItem {
 	return pruneByStatus(
 		items,
 		policy,
 		sortArtifactItems,
-		func(item *ArtifactItem) string { return item.Status },
-		func(item *ArtifactItem) { item.Status = StatusArchived },
+		func(item *memtypes.ArtifactItem) string { return item.Status },
+		func(item *memtypes.ArtifactItem) { item.Status = StatusArchived },
 	)
 }
 

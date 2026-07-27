@@ -5,9 +5,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/park285/iris-client-go/iris"
 	"github.com/park285/iris-client-go/webhook"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 )
 
 func TestIncomingMentionTargetsFromWebhookMentions(t *testing.T) {
@@ -111,7 +110,7 @@ func TestSemanticEventPayloadText(t *testing.T) {
 		{
 			name: "type matches member_nickname_updated returns trimmed payload",
 			msg: &webhook.MessageJSON{
-				Type:         memberidentity.MemberNicknameUpdatedEventType,
+				Type:         iris.EventTypeMemberNicknameUpdated,
 				EventPayload: json.RawMessage("  " + nicknamePayload + "  "),
 			},
 			want: nicknamePayload,
@@ -135,7 +134,7 @@ func TestSemanticEventPayloadText(t *testing.T) {
 		{
 			name: "matching type with empty payload returns empty",
 			msg: &webhook.MessageJSON{
-				Type:         memberidentity.MemberNicknameUpdatedEventType,
+				Type:         iris.EventTypeMemberNicknameUpdated,
 				EventPayload: nil,
 			},
 			want: "",

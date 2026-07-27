@@ -1,12 +1,16 @@
 package memoryv2
 
-import "testing"
+import (
+	"testing"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+)
 
 func TestPruneStateArchivesOverflowingActiveItems(t *testing.T) {
 	t.Parallel()
 
-	state := CanonicalState{
-		Facts: []Item{
+	state := memtypes.CanonicalState{
+		Facts: []memtypes.Item{
 			{ID: testFactID, Text: "가장 중요", Status: StatusActive, Priority: PriorityHigh, LastTouchedTurnID: 9},
 			{ID: "fact_002", Text: "두 번째", Status: StatusActive, Priority: PriorityNormal, LastTouchedTurnID: 8},
 			{ID: "fact_003", Text: "세 번째", Status: StatusActive, Priority: PriorityNormal, LastTouchedTurnID: 7},

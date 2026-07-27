@@ -9,10 +9,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
 func TestOpenChatQ1A1Q2RestoresManagedSessionThroughPostgresIntegration(t *testing.T) {
@@ -95,10 +96,10 @@ func resolveContinuityQ1(
 	userID string,
 	rootID string,
 	threadID string,
-) *messageContext {
+) *types.MessageContext {
 	t.Helper()
 
-	q1 := messageContextFromIncoming(&IncomingMessage{
+	q1 := messageContextFromIncoming(&types.IncomingMessage{
 		RoomID: roomID, UserID: userID, ChatLogID: threadID, RoomType: "OM",
 		CanonicalMessageID: "message:q1",
 	})
@@ -118,7 +119,7 @@ func resolveContinuityQ1(
 	return q1
 }
 
-func stageContinuityA1(t *testing.T, service *Service, q1 *messageContext, rootID, threadID string) {
+func stageContinuityA1(t *testing.T, service *Service, q1 *types.MessageContext, rootID, threadID string) {
 	t.Helper()
 
 	staged, err := stageQuestionReply(
@@ -144,7 +145,7 @@ func resolveContinuityQ2(
 ) {
 	t.Helper()
 
-	q2 := messageContextFromIncoming(&IncomingMessage{
+	q2 := messageContextFromIncoming(&types.IncomingMessage{
 		RoomID: roomID, UserID: userID, ThreadID: threadID, ThreadScope: 2,
 		CanonicalMessageID: "message:q2",
 	})

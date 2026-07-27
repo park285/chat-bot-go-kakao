@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	types "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type chatStatsNicknameHistoryGroup struct {
@@ -208,7 +210,7 @@ func chatStatsHistoryTimestamp(timestamp int64) string {
 		return "시간 정보 없음"
 	}
 
-	return time.Unix(normalizeEventTimestamp(timestamp), 0).In(ChatStatsTimeZone).Format("2006-01-02 15:04")
+	return time.Unix(normalizeEventTimestamp(timestamp), 0).In(types.KSTZone).Format("2006-01-02 15:04")
 }
 
 func chatStatsAverageChars(total ChatStatsPeriodCounters) float64 {

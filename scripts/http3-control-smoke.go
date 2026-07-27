@@ -18,7 +18,7 @@ import (
 
 func main() {
 	baseURL := strings.TrimRight(os.Getenv("IRIS_BASE_URL"), "/")
-	caFile := envWithLegacy("IRIS_H3_CA_FILE", "IRIS_H3_CA_CERT_FILE")
+	caFile := strings.TrimSpace(os.Getenv("IRIS_H3_CA_FILE"))
 	serverName := os.Getenv("IRIS_H3_SERVER_NAME")
 	if baseURL == "" || caFile == "" {
 		fatalf("IRIS_BASE_URL and IRIS_H3_CA_FILE are required")
@@ -60,20 +60,6 @@ func main() {
 		fatalf("GET /ready status=%d body=%s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	fmt.Printf("HTTP/3 /ready ok: status=%d body=%s\n", resp.StatusCode, strings.TrimSpace(string(body)))
-}
-
-func envWithLegacy(newKey, oldKey string) string {
-	if value := strings.TrimSpace(os.Getenv(newKey)); value != "" {
-		return value
-	}
-
-	if value := strings.TrimSpace(os.Getenv(oldKey)); value != "" {
-		fmt.Fprintf(os.Stderr, "%s is deprecated; set %s instead\n", oldKey, newKey)
-
-		return value
-	}
-
-	return ""
 }
 
 func fatalf(format string, args ...any) {

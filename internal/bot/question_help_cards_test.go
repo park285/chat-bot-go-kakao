@@ -3,37 +3,38 @@ package bot
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
 type statusImageReplier struct {
-	commands   []ImageReplyCommand
+	commands   []draw.ImageReplyCommand
 	batchCalls int
 	failAt     int
 	err        error
 }
 
 type singleStatusImageReplier struct {
-	commands []ImageReplyCommand
+	commands []draw.ImageReplyCommand
 }
 
-func (r *singleStatusImageReplier) SendImageReply(_ context.Context, command ImageReplyCommand) error {
+func (r *singleStatusImageReplier) SendImageReply(_ context.Context, command draw.ImageReplyCommand) error {
 	r.commands = append(r.commands, command)
 
 	return nil
 }
 
-func (r *statusImageReplier) SendImageReply(_ context.Context, command ImageReplyCommand) error {
+func (r *statusImageReplier) SendImageReply(_ context.Context, command draw.ImageReplyCommand) error {
 	r.commands = append(r.commands, command)
 
 	if r.failAt > 0 && len(r.commands) == r.failAt {
@@ -43,7 +44,7 @@ func (r *statusImageReplier) SendImageReply(_ context.Context, command ImageRepl
 	return nil
 }
 
-func (r *statusImageReplier) SendImageReplies(ctx context.Context, commands []ImageReplyCommand) error {
+func (r *statusImageReplier) SendImageReplies(ctx context.Context, commands []draw.ImageReplyCommand) error {
 	r.batchCalls++
 
 	for _, command := range commands {
@@ -53,79 +54,6 @@ func (r *statusImageReplier) SendImageReplies(ctx context.Context, commands []Im
 	}
 
 	return nil
-}
-
-func TestQuestionHelpCardsMatchApprovedStaticAssetContract(t *testing.T) {
-	expected := []struct {
-		id     string
-		asset  string
-		sha256 string
-	}{
-		{id: "basic", asset: "commands-basic.png", sha256: "931911f00dc79b0134d5c1586dccd76a6a4734209b640b2f2b853a25c295df17"},
-		{id: "session-user", asset: "commands-session-user.png", sha256: "97060d10081526e44625f45f056f4f42c72399784a572a959c0de11c96ae0ae9"},
-		{id: "image-tools", asset: "commands-image-tools.png", sha256: "dd15d866eb3f05ead9ce76f17b0a3c0ee6de38a75d033e117cfac23804e95ea9"},
-	}
-	if len(questionHelpCards) != len(expected) {
-		t.Fatalf("help card count = %d, want %d", len(questionHelpCards), len(expected))
-	}
-
-	pngSignature := []byte("\x89PNG\r\n\x1a\n")
-
-	for i, want := range expected {
-		card := questionHelpCards[i]
-		if card.id != want.id {
-			t.Fatalf("help card %d ID = %q, want %q", i, card.id, want.id)
-		}
-
-		if card.asset != want.asset || card.sha256 != want.sha256 {
-			t.Fatalf("help card %q metadata = (%q,%q), want (%q,%q)", card.id, card.asset, card.sha256, want.asset, want.sha256)
-		}
-
-		if !bytes.HasPrefix(card.data, pngSignature) {
-			t.Fatalf("help card %q does not have a PNG signature", card.id)
-		}
-
-		sum := sha256.Sum256(card.data)
-		if got := hex.EncodeToString(sum[:]); got != want.sha256 {
-			t.Fatalf("help card %q SHA-256 = %q, want approved %q", card.id, got, want.sha256)
-		}
-	}
-}
-
-func TestQuestionHelpCatalogOwnsCompletePlaintextSemantics(t *testing.T) {
-	help := questionHelpPlaintext()
-
-	if !strings.Contains(help, questionHelpCatalog.TextCommand) {
-		t.Fatalf("plaintext help = %q, want accessible command %q", help, questionHelpCatalog.TextCommand)
-	}
-
-	for _, card := range questionHelpCatalog.Cards {
-		if !strings.Contains(help, card.Title) {
-			t.Fatalf("plaintext help missing card title %q", card.Title)
-		}
-
-		for _, entry := range card.Entries {
-			if !strings.Contains(help, entry.Syntax) || !strings.Contains(help, entry.Description) {
-				t.Fatalf("plaintext help missing catalog entry %#v", entry)
-			}
-		}
-	}
-
-	for _, note := range questionHelpCatalog.Notes {
-		if !strings.Contains(help, note) {
-			t.Fatalf("plaintext help missing catalog note %q", note)
-		}
-	}
-
-	for _, example := range questionHelpCatalog.Examples {
-		if !strings.Contains(help, example) {
-			t.Fatalf("plaintext help missing catalog example %q", example)
-		}
-	}
-
-	if strings.Contains(help, "!이미지") {
-		t.Fatalf("plaintext help exposes legacy image alias: %q", help)
-	}
 }
 
 func TestQuestionHelpCommandsSendCompactStatusAndEmbeddedCards(t *testing.T) {
@@ -149,7 +77,7 @@ func TestQuestionHelpCommandsSendCompactStatusAndEmbeddedCards(t *testing.T) {
 
 			svc.messages = messages
 
-			incoming := &IncomingMessage{
+			incoming := &types.IncomingMessage{
 				Text:        input,
 				RoomID:      captureTestRoomID,
 				UserID:      captureTestUserID,
@@ -167,8 +95,8 @@ func TestQuestionHelpCommandsSendCompactStatusAndEmbeddedCards(t *testing.T) {
 				t.Fatalf("text replies = %#v, want one compact status", textReplies.commands)
 			}
 
-			if !strings.Contains(textReplies.commands[0].Message, questionHelpCatalog.TextCommand) {
-				t.Fatalf("compact status = %q, want discoverable text command %q", textReplies.commands[0].Message, questionHelpCatalog.TextCommand)
+			if !strings.Contains(textReplies.commands[0].Message, questionhelp.CurrentCatalog().TextCommand) {
+				t.Fatalf("compact status = %q, want discoverable text command %q", textReplies.commands[0].Message, questionhelp.CurrentCatalog().TextCommand)
 			}
 
 			assertQuestionHelpCardReplies(t, imageReplies, messageContextFromIncoming(incoming))
@@ -176,25 +104,25 @@ func TestQuestionHelpCommandsSendCompactStatusAndEmbeddedCards(t *testing.T) {
 	}
 }
 
-func assertQuestionHelpCardReplies(t *testing.T, imageReplies *statusImageReplier, meta *messageContext) {
+func assertQuestionHelpCardReplies(t *testing.T, imageReplies *statusImageReplier, meta *types.MessageContext) {
 	t.Helper()
 
-	if len(imageReplies.commands) != len(questionHelpCards) {
-		t.Fatalf("image replies = %d, want %d", len(imageReplies.commands), len(questionHelpCards))
+	if len(imageReplies.commands) != len(questionhelp.Cards()) {
+		t.Fatalf("image replies = %d, want %d", len(imageReplies.commands), len(questionhelp.Cards()))
 	}
 
 	if imageReplies.batchCalls != 1 {
 		t.Fatalf("ordered image batch calls = %d, want 1", imageReplies.batchCalls)
 	}
 
-	for i, card := range questionHelpCards {
+	for i, card := range questionhelp.Cards() {
 		command := imageReplies.commands[i]
 
-		if !bytes.Equal(command.ImageData, card.data) || command.MIMEType != testMIMEImagePNG {
-			t.Fatalf("image reply %d does not match embedded card %q", i, card.id)
+		if !bytes.Equal(command.ImageData, card.Data) || command.MIMEType != testMIMEImagePNG {
+			t.Fatalf("image reply %d does not match embedded card %q", i, card.ID)
 		}
 
-		if command.ClientRequestID != questionHelpClientRequestID(meta, card.id) {
+		if command.ClientRequestID != questionHelpClientRequestID(meta, card.ID) {
 			t.Fatalf("image reply %d client request ID = %q, want deterministic card ID", i, command.ClientRequestID)
 		}
 	}
@@ -203,19 +131,19 @@ func assertQuestionHelpCardReplies(t *testing.T, imageReplies *statusImageReplie
 func TestQuestionHelpCardsFallBackToSequentialImageReplies(t *testing.T) {
 	imageReplies := &singleStatusImageReplier{}
 	svc := &Service{serviceFeatureDeps: &serviceFeatureDeps{imageReplier: imageReplies}}
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "help-fallback-1"}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "help-fallback-1"}
 
 	if err := sendQuestionHelpCards(t.Context(), svc, meta); err != nil {
 		t.Fatalf("sendQuestionHelpCards() error = %v", err)
 	}
 
-	if len(imageReplies.commands) != len(questionHelpCards) {
-		t.Fatalf("sequential image replies = %d, want %d", len(imageReplies.commands), len(questionHelpCards))
+	if len(imageReplies.commands) != len(questionhelp.Cards()) {
+		t.Fatalf("sequential image replies = %d, want %d", len(imageReplies.commands), len(questionhelp.Cards()))
 	}
 
-	for i, card := range questionHelpCards {
-		if got := imageReplies.commands[i].ClientRequestID; got != questionHelpClientRequestID(meta, card.id) {
-			t.Fatalf("sequential image reply %d client request ID = %q, want card %q ID", i, got, card.id)
+	for i, card := range questionhelp.Cards() {
+		if got := imageReplies.commands[i].ClientRequestID; got != questionHelpClientRequestID(meta, card.ID) {
+			t.Fatalf("sequential image reply %d client request ID = %q, want card %q ID", i, got, card.ID)
 		}
 	}
 }
@@ -235,7 +163,7 @@ func TestQuestionHelpExplicitTextCommandSkipsCards(t *testing.T) {
 
 	svc.messages = messages
 
-	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: questionHelpCatalog.TextCommand, RoomID: captureTestRoomID, UserID: captureTestUserID})
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{Text: questionhelp.CurrentCatalog().TextCommand, RoomID: captureTestRoomID, UserID: captureTestUserID})
 
 	if generator.calls != 0 || len(imageReplies.commands) != 0 || len(textReplies.commands) != 1 {
 		t.Fatalf("generation calls = %d, image replies = %d, text replies = %d; want 0, 0, 1", generator.calls, len(imageReplies.commands), len(textReplies.commands))
@@ -243,7 +171,7 @@ func TestQuestionHelpExplicitTextCommandSkipsCards(t *testing.T) {
 
 	help := textReplies.commands[0].Message
 
-	for _, card := range questionHelpCatalog.Cards {
+	for _, card := range questionhelp.CurrentCatalog().Cards {
 		if !strings.Contains(help, card.Title) {
 			t.Fatalf("explicit text help missing card title %q: %q", card.Title, help)
 		}
@@ -262,7 +190,7 @@ func TestQuestionHelpFallsBackToFullPlaintextWithoutImageReplier(t *testing.T) {
 
 	svc.messages = messages
 
-	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!도움", RoomID: captureTestRoomID, UserID: captureTestUserID})
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{Text: "!도움", RoomID: captureTestRoomID, UserID: captureTestUserID})
 
 	if generator.calls != 0 || len(textReplies.commands) != 1 {
 		t.Fatalf("generation calls = %d, text replies = %d, want zero and one", generator.calls, len(textReplies.commands))
@@ -288,7 +216,7 @@ func TestQuestionHelpFallsBackToFullPlaintextWithTypedNilImageReplier(t *testing
 
 	svc.messages = messages
 
-	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!도움", RoomID: captureTestRoomID, UserID: captureTestUserID})
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{Text: "!도움", RoomID: captureTestRoomID, UserID: captureTestUserID})
 
 	if len(textReplies.commands) != 1 || !strings.Contains(textReplies.commands[0].Message, "사용 가능한 명령:") {
 		t.Fatalf("typed-nil fallback replies = %#v, want full plaintext help", textReplies.commands)
@@ -296,9 +224,9 @@ func TestQuestionHelpFallsBackToFullPlaintextWithTypedNilImageReplier(t *testing
 }
 
 func TestQuestionHelpComponentIDsUseCanonicalMessageIdentity(t *testing.T) {
-	first := &messageContext{RoomID: "room-1", UserID: captureTestUserID, ChatLogID: "shared-help-log", CanonicalMessageID: "canonical-help-1"}
-	retry := &messageContext{RoomID: "room-2", UserID: captureTestUserID, ChatLogID: "different-help-log", CanonicalMessageID: "canonical-help-1"}
-	second := &messageContext{RoomID: "room-2", UserID: captureTestUserID, ChatLogID: "shared-help-log", CanonicalMessageID: "canonical-help-2"}
+	first := &types.MessageContext{RoomID: "room-1", UserID: captureTestUserID, ChatLogID: "shared-help-log", CanonicalMessageID: "canonical-help-1"}
+	retry := &types.MessageContext{RoomID: "room-2", UserID: captureTestUserID, ChatLogID: "different-help-log", CanonicalMessageID: "canonical-help-1"}
+	second := &types.MessageContext{RoomID: "room-2", UserID: captureTestUserID, ChatLogID: "shared-help-log", CanonicalMessageID: "canonical-help-2"}
 
 	firstID := questionHelpClientRequestID(first, "basic")
 	if retryID := questionHelpClientRequestID(retry, "basic"); retryID != firstID {
@@ -309,7 +237,7 @@ func TestQuestionHelpComponentIDsUseCanonicalMessageIdentity(t *testing.T) {
 		t.Fatalf("distinct canonical messages share component ID %q", firstID)
 	}
 
-	if noRoomID := questionHelpClientRequestID(&messageContext{ChatLogID: "shared-help-log"}, "basic"); noRoomID != "" {
+	if noRoomID := questionHelpClientRequestID(&types.MessageContext{ChatLogID: "shared-help-log"}, "basic"); noRoomID != "" {
 		t.Fatalf("roomless legacy ChatLogID produced component ID %q, want no dedup", noRoomID)
 	}
 }
@@ -333,7 +261,7 @@ func TestQuestionHelpImageFailureRetryFallsBackToPlaintextWithinWindow(t *testin
 
 	svc.questionStatus.reportFailure = func(context.Context) { reports++ }
 
-	incoming := &IncomingMessage{Text: bareQuestionHelpCommand(), RoomID: captureTestRoomID, UserID: captureTestUserID, ChatLogID: "help-retry-log"}
+	incoming := &types.IncomingMessage{Text: bareQuestionHelpCommand(), RoomID: captureTestRoomID, UserID: captureTestUserID, ChatLogID: "help-retry-log"}
 
 	svc.HandleIncoming(t.Context(), incoming)
 
@@ -354,7 +282,7 @@ func TestQuestionHelpImageFailureRetryFallsBackToPlaintextWithinWindow(t *testin
 		t.Fatal("plaintext fallback reused the compact status component ID")
 	}
 
-	if fallback := textReplies.commands[1].Message; !strings.Contains(fallback, questionHelpCatalog.Heading) || strings.Contains(fallback, "아래 명령어 카드") {
+	if fallback := textReplies.commands[1].Message; !strings.Contains(fallback, questionhelp.CurrentCatalog().Heading) || strings.Contains(fallback, "아래 명령어 카드") {
 		t.Fatalf("retry fallback = %q, want full plaintext without compact card prompt", fallback)
 	}
 }
@@ -377,13 +305,13 @@ func TestQuestionHelpCardsPreserveStoredThreadRoute(t *testing.T) {
 				ImageOptions: ImageOptions{ImageReplier: imageReplies},
 			})
 
-			svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!도움 질문", RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: captureTestThreadID, ThreadScope: 2})
+			svc.HandleIncoming(t.Context(), &types.IncomingMessage{Text: "!도움 질문", RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: captureTestThreadID, ThreadScope: 2})
 
 			if len(textReplies.commands) != 1 || len(imageReplies.commands) != 3 {
 				t.Fatalf("reply counts = text %d image %d, want 1 and 3", len(textReplies.commands), len(imageReplies.commands))
 			}
 
-			commands := append([]ImageReplyCommand(nil), imageReplies.commands...)
+			commands := append([]draw.ImageReplyCommand(nil), imageReplies.commands...)
 
 			for i, command := range commands {
 				if command.ThreadID != test.wantThread || command.ThreadScope != test.wantScope {

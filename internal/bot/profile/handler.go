@@ -6,14 +6,16 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func (c Controller) HandleProfileTipCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
+func (c Controller) HandleProfileTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.usage"), "send_profile_usage_message_failed")
 }
 
-func (c Controller) HandleProfileCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+func (c Controller) HandleProfileCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
@@ -49,7 +51,7 @@ func (c Controller) HandleProfileCommand(ctx context.Context, meta *messageConte
 	c.sendProfileImages(ctx, meta, targetUserID, imageURLs)
 }
 
-func (c Controller) sendProfileImages(ctx context.Context, meta *messageContext, targetUserID string, imageURLs []string) {
+func (c Controller) sendProfileImages(ctx context.Context, meta *types.MessageContext, targetUserID string, imageURLs []string) {
 	replyCtx := c.Deps.Runtime.ReplyContext(ctx)
 	profileCount := len(imageURLs)
 
@@ -63,13 +65,13 @@ func (c Controller) sendProfileImages(ctx context.Context, meta *messageContext,
 func (c Controller) sendProfileImage(
 	ctx context.Context,
 	replyCtx context.Context,
-	meta *messageContext,
+	meta *types.MessageContext,
 	targetUserID string,
 	imageURL string,
 	profileIndex int,
 	profileCount int,
 ) bool {
-	var result *ImageDownloadResult
+	var result *image.ImageDownloadResult
 
 	var err error
 
@@ -105,7 +107,7 @@ func (c Controller) sendProfileImage(
 }
 
 func (c Controller) logProfileImageDownloadAttempt(
-	meta *messageContext,
+	meta *types.MessageContext,
 	targetUserID string,
 	candidateIndex int,
 	candidateCount int,
@@ -127,7 +129,7 @@ func (c Controller) logProfileImageDownloadAttempt(
 
 func (c Controller) handleProfileImageDownloadFailure(
 	ctx context.Context,
-	meta *messageContext,
+	meta *types.MessageContext,
 	targetUserID string,
 	_ string,
 	profileIndex int,
@@ -149,9 +151,9 @@ func (c Controller) handleProfileImageDownloadFailure(
 }
 
 func (c Controller) logProfileImageDownloadSuccess(
-	meta *messageContext,
+	meta *types.MessageContext,
 	targetUserID string,
-	result *ImageDownloadResult,
+	result *image.ImageDownloadResult,
 	profileIndex int,
 	profileCount int,
 ) {
@@ -170,7 +172,7 @@ func (c Controller) logProfileImageDownloadSuccess(
 
 func (c Controller) handleProfileImageSendFailure(
 	ctx context.Context,
-	meta *messageContext,
+	meta *types.MessageContext,
 	targetUserID string,
 	profileIndex int,
 	profileCount int,
@@ -190,7 +192,7 @@ func (c Controller) handleProfileImageSendFailure(
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.image_send_failed"), "send_profile_image_send_failure_message_failed")
 }
 
-func (c Controller) handleProfileLookupFailure(ctx context.Context, meta *messageContext, targetUserID string, err error) {
+func (c Controller) handleProfileLookupFailure(ctx context.Context, meta *types.MessageContext, targetUserID string, err error) {
 	if c.Deps.Logger != nil {
 		c.Deps.Logger.Warn("profile_lookup_failed",
 			slog.String("room", meta.RoomID),

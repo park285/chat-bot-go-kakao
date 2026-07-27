@@ -9,6 +9,7 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
@@ -25,7 +26,7 @@ func TestCommitSimulationTurnAppendsHistoryAndRollsBackOnSendFailure(t *testing.
 		SimSessions: sessionStore,
 		SimHistory:  historyStore,
 	}}
-	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
+	meta := &types.MessageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 	next := simTestState()
 
 	next.Session.Turn = 20
@@ -58,7 +59,7 @@ func TestCommitSimulationTurnAppendsHistoryAndRollsBackOnSendFailure(t *testing.
 }
 
 func TestApplyCheckpointStatePersistsHistoryAndRollsBackOnResetFailure(t *testing.T) {
-	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
+	meta := &types.MessageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 	previous := simTestState()
 	checkpoint := &simstate.Checkpoint{
 		Version:    simstate.SaveVersion,
@@ -128,7 +129,7 @@ func TestPersistSimulationStateRejectsReviewAndKeepsCurrentState(t *testing.T) {
 		Guard:     guard,
 		SimStates: stateStore,
 	}}
-	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
+	meta := &types.MessageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 
 	err := ctrl.persistSimulationState(t.Context(), meta, &next)
 	if err == nil {
@@ -158,7 +159,7 @@ func TestApplyCheckpointStateRejectsUnsafeCheckpointBeforeAnyWrite(t *testing.T)
 	ctrl := Controller{Deps: Deps{
 		Runtime: &simTestRuntime{}, Guard: guard, SimStates: stateStore, SimCheckpoints: checkpointStore, SimSessions: sessionStore,
 	}}
-	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
+	meta := &types.MessageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 
 	err := ctrl.applyCheckpointState(t.Context(), meta, &previous, true, checkpoint, true)
 	if err == nil {
@@ -187,7 +188,7 @@ func TestLoadSimulationTurnStateExcludesUnsafeLegacyStateWithoutDeletingIt(t *te
 	ctrl := Controller{Deps: Deps{
 		Runtime: runtime, Guard: guard, SimStates: stateStore, SimSessions: &simTestSessionStore{},
 	}}
-	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
+	meta := &types.MessageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 
 	loaded, ok := ctrl.loadSimulationTurnState(t.Context(), meta)
 
@@ -221,7 +222,7 @@ func requireSimulationGuardRequests(t *testing.T, requests []promptguard.CheckRe
 }
 
 func TestLoadSimulationTurnStateAndResetCommand(t *testing.T) {
-	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
+	meta := &types.MessageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 	runtime := &simTestRuntime{sendAnswerOK: true}
 	ctrl := Controller{Deps: Deps{
 		Runtime: runtime,

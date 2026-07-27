@@ -13,7 +13,7 @@ func (c *Config) Validate() error {
 		c.validateBotSpecific(),
 		c.validateCommandTimeoutBudget(),
 		c.validateBotMentionInbox(),
-		c.validateIrisWorkerProfileFadeout(),
+		c.validateIrisWorkerProfile(),
 	); err != nil {
 		return fmt.Errorf("validate config: %w", err)
 	}
@@ -28,7 +28,7 @@ func (c *Config) ValidateBot() error {
 		c.validateBotSpecific(),
 		c.validateCommandTimeoutBudget(),
 		c.validateBotMentionInbox(),
-		c.validateIrisWorkerProfileFadeout(),
+		c.validateIrisWorkerProfile(),
 	); err != nil {
 		return fmt.Errorf("validate bot config: %w", err)
 	}

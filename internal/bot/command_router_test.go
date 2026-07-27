@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestCommandRouterCoversDeclaredCommandKinds(t *testing.T) {
@@ -63,7 +64,7 @@ func TestNewServiceComposesAndReusesCommandRouter(t *testing.T) {
 		t.Fatal("command router was not composed for its owning service")
 	}
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandAskUsage}
 
 	if !dispatchCommand(withInlineCommandJobs(t.Context()), svc, meta, parsed) {
@@ -80,7 +81,7 @@ func TestDispatchCommandUsesNarrowDispatcherSeam(t *testing.T) {
 	svc := &Service{commands: dispatcher}
 	parsed := parse.ParsedCommand{Kind: parse.CommandAsk}
 
-	if !dispatchCommand(t.Context(), svc, &messageContext{}, parsed) {
+	if !dispatchCommand(t.Context(), svc, &types.MessageContext{}, parsed) {
 		t.Fatal("dispatchCommand() = false, want injected result")
 	}
 
@@ -88,7 +89,7 @@ func TestDispatchCommandUsesNarrowDispatcherSeam(t *testing.T) {
 		t.Fatalf("dispatcher = %+v, want one CommandAsk call", dispatcher)
 	}
 
-	if dispatchCommand(t.Context(), &Service{}, &messageContext{}, parsed) {
+	if dispatchCommand(t.Context(), &Service{}, &types.MessageContext{}, parsed) {
 		t.Fatal("dispatchCommand() with nil dispatcher = true, want false")
 	}
 }
@@ -99,7 +100,7 @@ type recordingCommandDispatcher struct {
 	lastKind parse.CommandKind
 }
 
-func (d *recordingCommandDispatcher) dispatch(_ context.Context, _ *messageContext, parsed parse.ParsedCommand) bool {
+func (d *recordingCommandDispatcher) dispatch(_ context.Context, _ *types.MessageContext, parsed parse.ParsedCommand) bool {
 	d.calls++
 
 	d.lastKind = parsed.Kind

@@ -4,15 +4,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/workerbudget"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
-type commandAskTimeoutBudget = workerbudget.AskTimeoutBudget
-
-func calculateCommandAskTimeoutBudget(streamTimeout, cleanupTimeout time.Duration) (commandAskTimeoutBudget, error) {
+func calculateCommandAskTimeoutBudget(streamTimeout, cleanupTimeout time.Duration) (workerbudget.AskTimeoutBudget, error) {
 	budget, err := workerbudget.CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout)
 	if err != nil {
-		return commandAskTimeoutBudget{}, fmt.Errorf("calculate command ask timeout budget: %w", err)
+		return workerbudget.AskTimeoutBudget{}, fmt.Errorf("calculate command ask timeout budget: %w", err)
 	}
 
 	return budget, nil

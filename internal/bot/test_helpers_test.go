@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -62,7 +63,7 @@ type partialServiceForTest struct {
 	sessionMaxCount    int
 	sessionMaxListSize int
 	sessionMaxPinned   int
-	userLocker         userLocker
+	userLocker         userlock.Locker
 }
 
 func newPartialServiceForTest(in partialServiceForTest) *Service {

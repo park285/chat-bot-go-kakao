@@ -10,12 +10,13 @@ import (
 	outputguard "github.com/park285/shared-go/pkg/outputguard"
 
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-func (c Controller) generateLawFollowUpReply(ctx context.Context, meta *MessageMeta, query string, sess session.Session) (AnswerResult, bool) {
+func (c Controller) generateLawFollowUpReply(ctx context.Context, meta *types.MessageContext, query string, sess session.Session) (AnswerResult, bool) {
 	answer, err := c.generateLawFollowUpAnswer(ctx, meta, query, sess)
 	if err != nil {
 		if errors.Is(err, outputguard.ErrRestrictedGeneratedText) {
@@ -35,7 +36,7 @@ func (c Controller) generateLawFollowUpReply(ctx context.Context, meta *MessageM
 	return c.buildLawAnswerResult(ctx, meta, query, answer, true)
 }
 
-func (c Controller) buildLawAnswerResult(ctx context.Context, meta *MessageMeta, query string, answer cliproxy.CompletionResult, followUp bool) (AnswerResult, bool) {
+func (c Controller) buildLawAnswerResult(ctx context.Context, meta *types.MessageContext, query string, answer cliproxy.CompletionResult, followUp bool) (AnswerResult, bool) {
 	parseModel := resolveStoredModel(answer.Model, c.Deps.ChatModel)
 	output := c.Deps.Runtime.PrepareAnswerOutput(meta, query, parseModel, answer.Text)
 
@@ -108,11 +109,11 @@ func PreserveLawGrounding(model, rawAnswer, storageText string) string {
 	return strings.TrimSpace(storageText) + "\n\n(근거: " + strings.Join(titles, ", ") + ")"
 }
 
-func (c Controller) handleLawFollowUp(ctx context.Context, meta *MessageMeta, query string, sess session.Session) (AnswerResult, bool) {
+func (c Controller) handleLawFollowUp(ctx context.Context, meta *types.MessageContext, query string, sess session.Session) (AnswerResult, bool) {
 	return c.generateLawFollowUpReply(ctx, meta, query, sess)
 }
 
-func (c Controller) generateLawReply(ctx context.Context, meta *MessageMeta, query, lawContext string, sess session.Session) (AnswerResult, bool) {
+func (c Controller) generateLawReply(ctx context.Context, meta *types.MessageContext, query, lawContext string, sess session.Session) (AnswerResult, bool) {
 	answer, err := c.GenerateLawAnswer(ctx, meta, query, lawContext, sess)
 	if err != nil {
 		if errors.Is(err, outputguard.ErrRestrictedGeneratedText) {
@@ -144,7 +145,7 @@ func (c Controller) BuildLawContext(ctx context.Context, plan *lawbot.RetrievalP
 	return lawContext, nil
 }
 
-func (c Controller) handleLawSearchWithFallback(ctx context.Context, meta *MessageMeta, originalQuery string, plan *lawbot.RetrievalPlan, sess session.Session) (AnswerResult, bool) {
+func (c Controller) handleLawSearchWithFallback(ctx context.Context, meta *types.MessageContext, originalQuery string, plan *lawbot.RetrievalPlan, sess session.Session) (AnswerResult, bool) {
 	combinedContext, err := c.BuildLawContext(ctx, plan)
 	if err != nil {
 		c.Deps.Logger.Error("law_context_build_failed", slog.Any("error", err))

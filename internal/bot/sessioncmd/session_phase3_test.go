@@ -5,13 +5,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-// --- messageContext 헬퍼 테스트 ---
+// --- types.MessageContext 헬퍼 테스트 ---
 
-func assertSessionKeyArgs(t *testing.T, meta *messageContext, want sessionStoreKeys) {
+func assertSessionKeyArgs(t *testing.T, meta *types.MessageContext, want types.SessionStoreKeys) {
 	t.Helper()
 
 	keys := meta.SessionKeyArgs()
@@ -65,7 +66,7 @@ func (c *stubCatalogForResolve) UnpinSession(context.Context, string) error { re
 
 const newSessionID = "SID-NEW"
 
-func assertResolveActiveSessionCreatesFreshSession(t *testing.T, meta *messageContext) {
+func assertResolveActiveSessionCreatesFreshSession(t *testing.T, meta *types.MessageContext) {
 	t.Helper()
 
 	catalog := &stubCatalogForResolve{

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -24,7 +25,7 @@ func TestInMemoryDrawStateStoreScopesCopiesAndExpires(t *testing.T) {
 
 	store.now = func() time.Time { return now }
 
-	meta := &MessageMeta{
+	meta := &types.MessageContext{
 		RoomID:           "room/1",
 		UserID:           "user 1",
 		ObservedThreadID: "thread/1",
@@ -81,22 +82,22 @@ func TestInMemoryDrawStateStoreScopesCopiesAndExpires(t *testing.T) {
 func TestDrawStateScopesSelectMostSpecificKeys(t *testing.T) {
 	tests := []struct {
 		name    string
-		meta    *MessageMeta
+		meta    *types.MessageContext
 		want    []string
 		wantErr bool
 	}{
 		{name: "nil meta", wantErr: true},
-		{name: "missing user", meta: &MessageMeta{RoomID: testRoomID}, wantErr: true},
+		{name: "missing user", meta: &types.MessageContext{RoomID: testRoomID}, wantErr: true},
 		{
 			name: "observed thread stores thread scope",
-			meta: &MessageMeta{RoomID: "room/1", UserID: "user 1", ObservedThreadID: "thread/1"},
+			meta: &types.MessageContext{RoomID: "room/1", UserID: "user 1", ObservedThreadID: "thread/1"},
 			want: []string{
 				"bot:draw:state:room%2F1:thread:thread%2F1:user+1",
 			},
 		},
 		{
 			name: "observed open chat thread also stores anchor scope",
-			meta: &MessageMeta{RoomID: "room/1", UserID: "user 1", ObservedThreadID: "thread/1", RoomLinkID: "open"},
+			meta: &types.MessageContext{RoomID: "room/1", UserID: "user 1", ObservedThreadID: "thread/1", RoomLinkID: "open"},
 			want: []string{
 				"bot:draw:state:room%2F1:thread:thread%2F1:user+1",
 				"bot:draw:state:room%2F1:anchor:thread%2F1:user+1",
@@ -104,22 +105,22 @@ func TestDrawStateScopesSelectMostSpecificKeys(t *testing.T) {
 		},
 		{
 			name: "reply thread",
-			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: stateTestThreadID},
+			meta: &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: stateTestThreadID},
 			want: []string{"bot:draw:state:room:thread:thread:user"},
 		},
 		{
 			name: "chat log without thread falls back to room root",
-			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID},
+			meta: &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID},
 			want: []string{"bot:draw:state:room:room-root:user"},
 		},
 		{
 			name: "open chat anchor",
-			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID, RoomType: "OM"},
+			meta: &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID, RoomType: "OM"},
 			want: []string{"bot:draw:state:room:anchor:chat:user"},
 		},
 		{
 			name: "room root",
-			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID},
+			meta: &types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 			want: []string{"bot:draw:state:room:room-root:user"},
 		},
 	}
@@ -159,7 +160,7 @@ func TestDrawStateRecordLegacyDecodeYieldsNonOpenScope(t *testing.T) {
 		t.Fatalf("legacy meta = %#v, want zero RoomType/RoomLinkID", record.Meta)
 	}
 
-	legacyMeta := &MessageMeta{RoomType: record.Meta.RoomType, RoomLinkID: record.Meta.RoomLinkID}
+	legacyMeta := &types.MessageContext{RoomType: record.Meta.RoomType, RoomLinkID: record.Meta.RoomLinkID}
 	if isOpenChat(legacyMeta) {
 		t.Fatal("isOpenChat(legacy meta) = true, want false for absent open-chat markers")
 	}
@@ -172,15 +173,15 @@ func TestDrawStateRecordLegacyDecodeYieldsNonOpenScope(t *testing.T) {
 func TestReusableDrawStateScopesRequireImageContinuity(t *testing.T) {
 	tests := []struct {
 		name string
-		meta *MessageMeta
+		meta *types.MessageContext
 		want bool
 	}{
 		{name: "nil"},
-		{name: "room root", meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID}},
-		{name: "closed chat log", meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID}},
-		{name: "thread", meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: stateTestThreadID}, want: true},
-		{name: "observed thread", meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ObservedThreadID: "observed"}, want: true},
-		{name: "open chat anchor", meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID, RoomType: "OM"}, want: true},
+		{name: "room root", meta: &types.MessageContext{RoomID: testRoomID, UserID: testUserID}},
+		{name: "closed chat log", meta: &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID}},
+		{name: "thread", meta: &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: stateTestThreadID}, want: true},
+		{name: "observed thread", meta: &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ObservedThreadID: "observed"}, want: true},
+		{name: "open chat anchor", meta: &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID, RoomType: "OM"}, want: true},
 	}
 
 	for _, tt := range tests {
@@ -194,7 +195,7 @@ func TestReusableDrawStateScopesRequireImageContinuity(t *testing.T) {
 
 func TestBuildDrawGenerationRequestRootPromptDoesNotReuseStoredImage(t *testing.T) {
 	store := newInMemoryDrawStateStore()
-	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: store}}
 
 	if err := store.Store(t.Context(), &ImageState{
@@ -204,9 +205,9 @@ func TestBuildDrawGenerationRequestRootPromptDoesNotReuseStoredImage(t *testing.
 		t.Fatalf("Store() error = %v", err)
 	}
 
-	request, err := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "배경을 밤하늘로 변경해줘", "system")
+	request, err := ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "배경을 밤하늘로 변경해줘", "system")
 	if err != nil {
-		t.Fatalf("BuildDrawGenerationRequest() error = %v", err)
+		t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
 	}
 
 	if request.Edit() != nil {
@@ -217,16 +218,16 @@ func TestBuildDrawGenerationRequestRootPromptDoesNotReuseStoredImage(t *testing.
 //nolint:gocyclo // 통합 테스트 함수로 단일 시나리오의 순차 검증이 복잡도를 높인다.
 func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 	store := newInMemoryDrawStateStore()
-	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: store, Prompts: testDrawPrompts(t)}}
 
-	request, err := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "draw a new city", "system")
+	request, err := ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "draw a new city", "system")
 	if err != nil {
-		t.Fatalf("BuildDrawGenerationRequest() error = %v", err)
+		t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
 	}
 
 	if request.Edit() != nil || request.Prompt() != "draw a new city" {
-		t.Fatalf("BuildDrawGenerationRequest() = %#v, want plain generation request", request)
+		t.Fatalf("buildDrawGenerationRequestForTest() = %#v, want plain generation request", request)
 	}
 
 	if storeErr := store.Store(t.Context(), &ImageState{
@@ -237,13 +238,13 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 		t.Fatalf("Store() error = %v", storeErr)
 	}
 
-	editRequest, err := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "make it brighter", "system")
+	editRequest, err := ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "make it brighter", "system")
 	if err != nil {
-		t.Fatalf("BuildDrawGenerationRequest() edit error = %v", err)
+		t.Fatalf("buildDrawGenerationRequestForTest() edit error = %v", err)
 	}
 
 	if editRequest.Edit() == nil {
-		t.Fatal("BuildDrawGenerationRequest() edit = nil, want edit request")
+		t.Fatal("buildDrawGenerationRequestForTest() edit = nil, want edit request")
 	}
 
 	edit := editRequest.Edit()
@@ -263,9 +264,9 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 		t.Fatalf("Store() refresh state error = %v", storeErr)
 	}
 
-	refreshRequest, err := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "change the previous image to snow", "system")
+	refreshRequest, err := ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "change the previous image to snow", "system")
 	if err != nil {
-		t.Fatalf("BuildDrawGenerationRequest() refresh error = %v", err)
+		t.Fatalf("buildDrawGenerationRequestForTest() refresh error = %v", err)
 	}
 
 	if refreshRequest.Edit() == nil || !refreshRequest.Edit().Refresh {
@@ -302,7 +303,7 @@ func TestBuildDrawPromptWithSessionContext(t *testing.T) {
 		},
 	}}
 	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, Sessions: sessions, Guard: guard}}
-	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ActiveSessionID: "active-session"}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ActiveSessionID: "active-session"}
 
 	got := ctrl.buildDrawPromptWithSessionContext(t.Context(), meta, "draw them again")
 
@@ -362,7 +363,7 @@ func TestDrawRequestAndReplyHelpers(t *testing.T) {
 		t.Fatalf("drawSessionAnswerText(refresh) = %q, want refresh mode", got)
 	}
 
-	meta := &MessageMeta{RoomID: testRoomID, ThreadID: stateTestThreadID, ThreadScope: 7, ChatLogID: stateTestChatLogID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: stateTestThreadID, ThreadScope: 7, ChatLogID: stateTestChatLogID}
 	image := []byte("image")
 	command := imageReplyCommand(meta, image)
 
@@ -376,7 +377,7 @@ func TestDrawRequestAndReplyHelpers(t *testing.T) {
 		t.Fatalf("imageReplyCommand() image data = %q, want copied image", command.ImageData)
 	}
 
-	if got := cloneMessageContext(nil); got == nil || !reflect.DeepEqual(*got, MessageMeta{}) {
+	if got := cloneMessageContext(nil); got == nil || !reflect.DeepEqual(*got, types.MessageContext{}) {
 		t.Fatalf("cloneMessageContext(nil) = %#v, want empty meta", got)
 	}
 }

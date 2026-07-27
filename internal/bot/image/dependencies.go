@@ -7,55 +7,45 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
-
-type MessageMeta = bottypes.MessageContext
 
 type ImageDownloadResult struct {
 	Data     []byte
 	MIMEType string
 }
 
-type ReplyPolicy = bottypes.ReplyPolicy
-
-type LockScope = bottypes.LockScope
-
-const (
-	LockScopeAsk   = bottypes.LockScopeAsk
-	LockScopeImage = bottypes.LockScopeImage
-)
-
 type Metrics interface {
 	ObserveBotAskAccepted()
 }
 
 type DrawBridge interface {
-	HandleIncomingDrawImageEdit(ctx context.Context, meta *MessageMeta, imageURL, prompt string, observeAccepted bool)
-	HandleIncomingThreadReferencedDrawImage(ctx context.Context, meta *MessageMeta, imageURL, prompt string)
-	LoadPreviousDrawState(ctx context.Context, meta *MessageMeta) (hasState bool)
-	HandleDrawImageCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand)
+	HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, prompt string, observeAccepted bool)
+	HandleIncomingThreadReferencedDrawImage(ctx context.Context, meta *types.MessageContext, imageURL, prompt string)
+	LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (hasState bool)
+	HandleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand)
 }
 
 type AnswerBridge interface {
-	RunImageAnswerPipeline(ctx context.Context, meta *MessageMeta, prompt string, imageData []byte, mimeType string)
+	RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, imageData []byte, mimeType string)
 	SupportsVision() bool
 }
 
 //nolint:interfacebloat // 이미지 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
-	RejectIfBanned(meta *MessageMeta) bool
+	RejectIfBanned(meta *types.MessageContext) bool
 	ObserveIgnoredCommand()
-	SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
-	NotifyQueueFull(ctx context.Context, meta *MessageMeta, failureLog string)
-	ResolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool
+	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
+	NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
+	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
-	AcquireUserLock(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
+	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	ImageLockTimeout() time.Duration
-	EnqueueCommandJob(ctx context.Context, meta *MessageMeta, release func(), task func(jobCtx context.Context)) bool
-	HandleGuardFailure(ctx context.Context, meta *MessageMeta, err error)
+	EnqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), task func(jobCtx context.Context)) bool
+	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
 	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
 	DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
 	LogImageDownloadFailure(userID string, err error, imageURL string)
@@ -64,7 +54,7 @@ type Runtime interface {
 type Deps struct {
 	Runtime Runtime
 
-	ObservedImages ObservedRepository
+	ObservedImages observed.Repository
 	Metrics        Metrics
 	Messages       *messageprovider.Provider
 	Logger         *slog.Logger

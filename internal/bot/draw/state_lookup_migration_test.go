@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestValkeyDrawStateStoreGetSelectsNewestValidTaggedOrLegacyCandidate(t *testing.T) {
@@ -129,7 +131,7 @@ func TestDrawStateBackendsExpiredTaggedCandidateFallsBackToValidLegacy(t *testin
 	})
 }
 
-func assertDrawStateLookupPrompt(t *testing.T, store StateRepository, meta *MessageMeta, wantPrompt string) {
+func assertDrawStateLookupPrompt(t *testing.T, store StateRepository, meta *types.MessageContext, wantPrompt string) {
 	t.Helper()
 
 	got, found, err := store.Get(t.Context(), meta)

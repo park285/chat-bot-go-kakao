@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestRecoverLoggedRecoversPanicAndLogsError(t *testing.T) {

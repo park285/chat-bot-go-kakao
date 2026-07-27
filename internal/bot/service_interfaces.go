@@ -5,8 +5,8 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
@@ -62,18 +62,8 @@ type ImageGenerator interface {
 	CompleteWithImage(ctx context.Context, req cliproxy.ImageCompletionRequest) (string, error)
 }
 
-type DrawImageResult = draw.DrawImageResult
-
-type DrawImageBlob = draw.DrawImageBlob
-
-type DrawImageEditRequest = draw.DrawImageEditRequest
-
-type imageCreator = draw.ImageCreator
-
-type imageReplier = draw.ReplySender
-
 type markdownReplier interface {
-	SendMarkdownReply(ctx context.Context, command MarkdownReplyCommand) error
+	SendMarkdownReply(ctx context.Context, command types.MarkdownReplyCommand) error
 }
 
 type structuredOutputRenderer interface {
@@ -81,7 +71,7 @@ type structuredOutputRenderer interface {
 }
 
 type replier interface {
-	SendReply(ctx context.Context, command ReplyCommand) error
+	SendReply(ctx context.Context, command types.ReplyCommand) error
 }
 
 type promptGuard interface {

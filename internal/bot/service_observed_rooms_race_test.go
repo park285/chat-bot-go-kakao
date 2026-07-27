@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func newObservedRoomTestService(store profile.ObservedRoomStore) *Service {
@@ -52,7 +53,7 @@ func TestServiceObserveIncomingRoomSingleFlightUnderConcurrentFirstSight(t *test
 
 	for range 2 {
 		wg.Go(func() {
-			svc.observeIncomingRoom(t.Context(), &IncomingMessage{RoomID: captureTestRoomID})
+			svc.observeIncomingRoom(t.Context(), &types.IncomingMessage{RoomID: captureTestRoomID})
 		})
 	}
 
@@ -89,12 +90,12 @@ func TestServiceObserveIncomingRoomRetriesAfterInFlightFailure(t *testing.T) {
 	store := &countingObservedRoomStore{err: errors.New("transient")}
 	svc := newObservedRoomTestService(store)
 
-	svc.observeIncomingRoom(t.Context(), &IncomingMessage{RoomID: captureTestRoomID})
+	svc.observeIncomingRoom(t.Context(), &types.IncomingMessage{RoomID: captureTestRoomID})
 
 	store.err = nil
 
-	svc.observeIncomingRoom(t.Context(), &IncomingMessage{RoomID: captureTestRoomID})
-	svc.observeIncomingRoom(t.Context(), &IncomingMessage{RoomID: captureTestRoomID})
+	svc.observeIncomingRoom(t.Context(), &types.IncomingMessage{RoomID: captureTestRoomID})
+	svc.observeIncomingRoom(t.Context(), &types.IncomingMessage{RoomID: captureTestRoomID})
 
 	if got := store.calls.Load(); got != 2 {
 		t.Fatalf("ObserveRoom calls = %d, want 2 (failure retried once, success deduplicated)", got)

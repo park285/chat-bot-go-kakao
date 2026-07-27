@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"log/slog"
-	"os"
 	"strings"
 
 	iris "github.com/park285/iris-client-go/iris"
@@ -13,18 +11,6 @@ import (
 )
 
 func applyBotWebhookEnvConfig(ctx context.Context, cfg *Config) error {
-	mode := resolveIrisWorkerProfileMode()
-	if mode == irisWorkerProfileModeLegacy {
-		return fmt.Errorf("%s=%s is retired; allowed values are auto or strict", irisWorkerProfileModeEnv, mode)
-	}
-
-	if mode == irisWorkerProfileModeAuto {
-		slog.Warn(
-			"iris_worker_profile_mode_auto_deprecated",
-			slog.String("replacement", irisWorkerProfileModeStrict),
-		)
-	}
-
 	profile, err := fetchIrisBotWebhookWorkerProfile(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("fetch Iris bot webhook worker profile: %w", err)
@@ -33,17 +19,6 @@ func applyBotWebhookEnvConfig(ctx context.Context, cfg *Config) error {
 	applyIrisBotWebhookWorkerProfile(cfg, profile)
 
 	return nil
-}
-
-func resolveIrisWorkerProfileMode() string {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv(irisWorkerProfileModeEnv))) {
-	case irisWorkerProfileModeStrict:
-		return irisWorkerProfileModeStrict
-	case irisWorkerProfileModeLegacy, "off", "disabled":
-		return irisWorkerProfileModeLegacy
-	default:
-		return irisWorkerProfileModeAuto
-	}
 }
 
 func fetchIrisBotWebhookWorkerProfile(ctx context.Context, cfg *Config) (workerconfig.IrisBotWebhookWorkerProfile, error) {

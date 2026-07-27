@@ -1,8 +1,6 @@
 package config
 
 import (
-	"bytes"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -80,8 +78,6 @@ func loadTestWorkerProfileDiagnosticsJSON() string {
 }
 
 func TestApplyBotWebhookEnvConfigRejectsProducerHashMismatch(t *testing.T) {
-	t.Setenv(irisWorkerProfileModeEnv, irisWorkerProfileModeStrict)
-
 	diagnostics := strings.Replace(
 		loadTestWorkerProfileDiagnosticsJSON(),
 		"092404374e6b5758fc6b629e8733198df390a7bfd167ef646f07646d124b31ad",
@@ -98,27 +94,6 @@ func TestApplyBotWebhookEnvConfigRejectsProducerHashMismatch(t *testing.T) {
 
 	if !strings.Contains(err.Error(), "profileHash") {
 		t.Fatalf("applyBotWebhookEnvConfig() error = %v", err)
-	}
-}
-
-func TestApplyBotWebhookEnvConfigWarnsThatAutoIsStrictAlias(t *testing.T) {
-	t.Setenv(irisWorkerProfileModeEnv, irisWorkerProfileModeAuto)
-
-	server := newIrisRuntimeDiagnosticsServer(t, loadTestWorkerProfileDiagnosticsJSON())
-
-	var logs bytes.Buffer
-
-	previous := slog.Default()
-
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
-
-	if err := applyBotWebhookEnvConfig(t.Context(), testIrisProfileConfig(server.URL)); err != nil {
-		t.Fatalf("applyBotWebhookEnvConfig() error = %v", err)
-	}
-
-	if !strings.Contains(logs.String(), "iris_worker_profile_mode_auto_deprecated") {
-		t.Fatalf("logs = %s, want auto strict-alias warning", logs.String())
 	}
 }
 

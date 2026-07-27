@@ -5,7 +5,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
-	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 func NormalizeTurnMessages(turns []Turn) []cliproxy.Message {
@@ -16,8 +16,8 @@ func NormalizeTurnMessages(turns []Turn) []cliproxy.Message {
 		}
 
 		role := strings.ToLower(strings.TrimSpace(turn.Role))
-		if role != string(memoryv2.RoleAssistant) {
-			role = string(memoryv2.RoleUser)
+		if role != string(memtypes.RoleAssistant) {
+			role = string(memtypes.RoleUser)
 		}
 
 		messages = append(messages, cliproxy.Message{Role: role, Content: turn.Content})

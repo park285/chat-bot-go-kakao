@@ -14,9 +14,9 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
@@ -30,7 +30,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	bundle, err := prepareBotInit(ctx, cfg, logger, valkeyClient)
 	if err != nil {
-		CloseRuntimeOnInitError(ctx, runtime, logger)
+		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
 
 		return nil, fmt.Errorf("prepare bot init: %w", err)
 	}
@@ -38,7 +38,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	botRuntime, err := buildBotRuntimeForApp(ctx, bundle.toBotBuildInput(cfg, logger, metrics, valkeyClient))
 	if err != nil {
 		bundle.closeOnInitFailure(logger)
-		CloseRuntimeOnInitError(ctx, runtime, logger)
+		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
 
 		return nil, fmt.Errorf("build bot service: %w", err)
 	}
@@ -49,7 +49,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		_ = botRuntime.IrisClient.Close()
 
 		bundle.closeOnInitFailure(logger)
-		CloseRuntimeOnInitError(ctx, runtime, logger)
+		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
 
 		return nil, fmt.Errorf("build durable webhook inbox: %w", err)
 	}
@@ -64,7 +64,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		_ = botRuntime.IrisClient.Close()
 
 		bundle.closeOnInitFailure(logger)
-		CloseRuntimeOnInitError(ctx, runtime, logger)
+		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
 
 		return nil, fmt.Errorf("create iris webhook handler: %w", err)
 	}

@@ -10,7 +10,8 @@ import (
 	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 const (
@@ -20,7 +21,7 @@ const (
 	lockSlack                  = 15 * time.Second
 )
 
-func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) {
+func (s Controller) handleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
@@ -30,7 +31,7 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMet
 	}
 
 	if isNilDependency(s.Deps.ImageCreator) || isNilDependency(s.Deps.ImageReplier) {
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.unavailable"), ReplyPolicy{
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.unavailable"), types.ReplyPolicy{
 			FailureLog: "send_draw_unavailable_message_failed",
 		})
 
@@ -63,7 +64,7 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMet
 		return
 	}
 
-	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeDraw, s.Deps.Runtime.DrawLockTimeout())
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, s.Deps.Runtime.DrawLockTimeout())
 	if !ok {
 		return
 	}
@@ -76,7 +77,7 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMet
 	}
 }
 
-func (s Controller) HandleDrawImageCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) {
+func (s Controller) HandleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	s.handleDrawImageCommand(ctx, meta, parsed)
 }
 
@@ -88,11 +89,11 @@ func drawAcceptedMessageKey(request drawGenerationRequest) string {
 	return "bot.draw.accepted"
 }
 
-func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, acceptedMessageKey string, release func()) bool {
+func (s Controller) enqueueDraw(ctx context.Context, meta *types.MessageContext, promptText string, request drawGenerationRequest, acceptedMessageKey string, release func()) bool {
 	return s.enqueueDrawJob(ctx, meta, promptText, request, acceptedMessageKey, release, true)
 }
 
-func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, release func(), observeAccepted bool) bool {
+func (s Controller) enqueueDrawEdit(ctx context.Context, meta *types.MessageContext, promptText string, request drawGenerationRequest, release func(), observeAccepted bool) bool {
 	return s.enqueueDrawJob(ctx, meta, promptText, request, "bot.draw.edit_accepted", release, observeAccepted)
 }
 
@@ -103,7 +104,7 @@ type drawJobState struct {
 
 func (s Controller) enqueueDrawJob(
 	ctx context.Context,
-	meta *MessageMeta,
+	meta *types.MessageContext,
 	promptText string,
 	request drawGenerationRequest,
 	acceptedMessageKey string,
@@ -159,7 +160,7 @@ func (s Controller) enqueueDrawJob(
 				s.Deps.Metrics.ObserveBotAskAccepted()
 			}
 
-			s.Deps.Runtime.SendReplyWithPolicy(jobCtx, jobMeta, s.Deps.Messages.Get(acceptedMessageKey), ReplyPolicy{
+			s.Deps.Runtime.SendReplyWithPolicy(jobCtx, jobMeta, s.Deps.Messages.Get(acceptedMessageKey), types.ReplyPolicy{
 				FailureLog: "send_draw_edit_accepted_message_failed",
 			})
 
@@ -180,7 +181,7 @@ func (s Controller) enqueueDrawJob(
 
 func (s Controller) finalizeDrawJob(
 	ctx context.Context,
-	meta *MessageMeta,
+	meta *types.MessageContext,
 	reservation QuotaReservation,
 	state *drawJobState,
 	release func(),
@@ -239,7 +240,7 @@ func (s Controller) drawMaxQueueAge() time.Duration {
 	return drawMaxQueueAge
 }
 
-func logDrawQueueFull(logger *slog.Logger, meta *MessageMeta) {
+func logDrawQueueFull(logger *slog.Logger, meta *types.MessageContext) {
 	if logger == nil || meta == nil {
 		return
 	}
@@ -250,27 +251,27 @@ func logDrawQueueFull(logger *slog.Logger, meta *MessageMeta) {
 	)
 }
 
-func (s Controller) handleDrawImageTipCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
+func (s Controller) handleDrawImageTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if s.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
 
-	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.usage"), ReplyPolicy{
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.usage"), types.ReplyPolicy{
 		FailureLog: "send_draw_usage_message_failed",
 	})
 }
 
-func (s Controller) HandleDrawImageTipCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) {
+func (s Controller) HandleDrawImageTipCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	s.handleDrawImageTipCommand(ctx, meta, parsed)
 }
 
-func (s Controller) acquireDrawSnapshotLock(ctx context.Context, meta *MessageMeta) (func(), bool) {
-	releaseAsk, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeAsk, s.Deps.Runtime.AskLockTimeout())
+func (s Controller) acquireDrawSnapshotLock(ctx context.Context, meta *types.MessageContext) (func(), bool) {
+	releaseAsk, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeAsk, s.Deps.Runtime.AskLockTimeout())
 	if !ok {
 		return nil, false
 	}
 
-	releaseImage, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeImage, s.Deps.Runtime.ImageLockTimeout())
+	releaseImage, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeImage, s.Deps.Runtime.ImageLockTimeout())
 	if !ok {
 		releaseAsk()
 

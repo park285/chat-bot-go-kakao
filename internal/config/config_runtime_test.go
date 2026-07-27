@@ -1,9 +1,6 @@
 package config
 
 import (
-	"bytes"
-	"log/slog"
-	"strings"
 	"testing"
 	"time"
 )
@@ -144,36 +141,17 @@ func TestApplyBotIrisEnvConfigDefaultsWebhookRequireHMACTrue(t *testing.T) {
 	}
 }
 
-func TestApplyBotIrisEnvConfigFallsBackToLegacyH3CAFile(t *testing.T) {
-	var logs bytes.Buffer
-
-	previous := slog.Default()
-
-	t.Cleanup(func() { slog.SetDefault(previous) })
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
-
+func TestApplyBotIrisEnvConfigUsesH3CAFile(t *testing.T) {
 	cfg := &Config{}
 
-	t.Setenv("IRIS_H3_CA_CERT_FILE", "  /run/iris/legacy-h3-ca.crt  ")
+	t.Setenv("IRIS_H3_CA_FILE", "  /run/iris/h3-ca.crt  ")
 
 	if err := applyBotIrisEnvConfig(cfg); err != nil {
 		t.Fatalf("applyBotIrisEnvConfig() error = %v", err)
 	}
 
-	if cfg.IrisH3CACertFile != "/run/iris/legacy-h3-ca.crt" {
+	if cfg.IrisH3CACertFile != "/run/iris/h3-ca.crt" {
 		t.Fatalf("IrisH3CACertFile = %q", cfg.IrisH3CACertFile)
-	}
-
-	assertLogContains(t, logs.String(), "IRIS_H3_CA_CERT_FILE", "IRIS_H3_CA_FILE")
-}
-
-func assertLogContains(t *testing.T, logs string, values ...string) {
-	t.Helper()
-
-	for _, value := range values {
-		if !strings.Contains(logs, value) {
-			t.Fatalf("logs = %s, want substring %q", logs, value)
-		}
 	}
 }
 

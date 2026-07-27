@@ -7,10 +7,10 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 )
 
-func buildAdminRuntime(in *botBuildInput, irisClient *iris.H2CClient) *bot.AdminOptions {
+func buildAdminRuntime(in *botBuildInput, irisClient *iris.H2CClient) *adminchat.Options {
 	var adminAuthorizer *admin.Authorizer
 
 	if in.Cfg.AdminEnabled {
@@ -24,7 +24,7 @@ func buildAdminRuntime(in *botBuildInput, irisClient *iris.H2CClient) *bot.Admin
 
 	adminAuditLog := audit.NewValkeyAuditLog(in.ValkeyClient, in.Cfg.AdminAuditMaxEntries, in.Cfg.AdminAuditRetention)
 
-	return &bot.AdminOptions{
+	return &adminchat.Options{
 		RoomIDs:    append([]string(nil), in.Cfg.AdminRoomIDs...),
 		Authorizer: adminAuthorizer,
 		Runtime:    admin.BuildRuntimeSummary(in.Cfg, in.Metrics),

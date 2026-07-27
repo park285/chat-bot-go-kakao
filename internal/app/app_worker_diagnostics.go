@@ -3,7 +3,7 @@ package app
 import (
 	"github.com/park285/shared-go/pkg/workerpool"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
 type workerPoolSnapshotSource interface {

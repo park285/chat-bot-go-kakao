@@ -9,6 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -17,9 +18,9 @@ const (
 	optionKeySince  = "since"
 )
 
-func (c Controller) HandleAdminCommand(ctx context.Context, meta *MessageMeta, command *parse.AdminCommand) {
+func (c Controller) HandleAdminCommand(ctx context.Context, meta *types.MessageContext, command *parse.AdminCommand) {
 	if command == nil {
-		c.sendReplyWithPolicy(ctx, meta, c.adminInvalidMessage(), ReplyPolicy{FailureLog: "send_admin_invalid_message_failed"})
+		c.sendReplyWithPolicy(ctx, meta, c.adminInvalidMessage(), types.ReplyPolicy{FailureLog: "send_admin_invalid_message_failed"})
 
 		return
 	}
@@ -43,7 +44,7 @@ func (c Controller) HandleAdminCommand(ctx context.Context, meta *MessageMeta, c
 			c.logger.Warn("admin_chat_command_failed", slog.Any("error", err), slog.String("action", string(command.Action)), slog.String("room", meta.RoomID), slog.String("user_id", meta.UserID))
 		}
 
-		c.sendReplyWithPolicy(ctx, meta, err.Error(), ReplyPolicy{FailureLog: "send_admin_failure_message_failed"})
+		c.sendReplyWithPolicy(ctx, meta, err.Error(), types.ReplyPolicy{FailureLog: "send_admin_failure_message_failed"})
 
 		return
 	}
@@ -52,7 +53,7 @@ func (c Controller) HandleAdminCommand(ctx context.Context, meta *MessageMeta, c
 		message = c.adminUsageMessage()
 	}
 
-	c.sendReplyWithPolicy(ctx, meta, message, ReplyPolicy{FailureLog: "send_admin_message_failed"})
+	c.sendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: "send_admin_message_failed"})
 }
 
 func (c Controller) executeAdminCommand(ctx context.Context, principal admin.Principal, command *parse.AdminCommand) (string, error) {

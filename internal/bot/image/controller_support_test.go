@@ -10,7 +10,9 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -21,6 +23,7 @@ const (
 	testMIMEImagePNG          = "image/png"
 	testOpenChatID            = "open-chat-1"
 	testAnchorID              = "anchor-1"
+	testImageChatLogID        = "image-chat-log-1"
 	testBannedUser            = "banned-user"
 )
 
@@ -39,7 +42,7 @@ bot:
 `
 
 type imageControllerHarness struct {
-	observed *InMemoryObservedStore
+	observed *observed.InMemoryStore
 	metrics  *stubImageMetrics
 	draw     *stubImageDrawBridge
 	answer   *stubImageAnswerBridge
@@ -50,12 +53,12 @@ type imageControllerHarness struct {
 	logs     bytes.Buffer
 
 	replies          []string
-	replyPolicies    []ReplyPolicy
+	replyPolicies    []types.ReplyPolicy
 	ignoredCommands  int
 	rejectedCommands int
 	resolveCalls     int
 	resolveOK        bool
-	resolveFn        func(context.Context, *MessageMeta) bool
+	resolveFn        func(context.Context, *types.MessageContext) bool
 	queueReject      bool
 	inlineJobs       bool
 	jobWG            sync.WaitGroup
@@ -77,7 +80,7 @@ func newImageControllerHarness(t *testing.T) *imageControllerHarness {
 	}
 
 	h := &imageControllerHarness{
-		observed:       NewInMemoryObservedStore(),
+		observed:       observed.NewInMemoryStore(),
 		metrics:        &stubImageMetrics{},
 		draw:           &stubImageDrawBridge{},
 		answer:         &stubImageAnswerBridge{},
@@ -111,7 +114,7 @@ type imageRuntimeStub struct {
 
 var _ Runtime = imageRuntimeStub{}
 
-func (r imageRuntimeStub) RejectIfBanned(meta *MessageMeta) bool {
+func (r imageRuntimeStub) RejectIfBanned(meta *types.MessageContext) bool {
 	if meta != nil && meta.UserID == testBannedUser {
 		r.h.rejectedCommands++
 
@@ -125,18 +128,18 @@ func (r imageRuntimeStub) ObserveIgnoredCommand() {
 	r.h.ignoredCommands++
 }
 
-func (r imageRuntimeStub) SendReplyWithPolicy(_ context.Context, _ *MessageMeta, message string, policy ReplyPolicy) bool {
+func (r imageRuntimeStub) SendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message string, policy types.ReplyPolicy) bool {
 	r.h.replies = append(r.h.replies, message)
 	r.h.replyPolicies = append(r.h.replyPolicies, policy)
 
 	return true
 }
 
-func (r imageRuntimeStub) NotifyQueueFull(ctx context.Context, meta *MessageMeta, failureLog string) {
-	r.SendReplyWithPolicy(ctx, meta, r.h.messages.Get("bot.errors.queue_full"), ReplyPolicy{FailureLog: failureLog})
+func (r imageRuntimeStub) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
+	r.SendReplyWithPolicy(ctx, meta, r.h.messages.Get("bot.errors.queue_full"), types.ReplyPolicy{FailureLog: failureLog})
 }
 
-func (r imageRuntimeStub) ResolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool {
+func (r imageRuntimeStub) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	r.h.resolveCalls++
 	if r.h.resolveFn != nil {
 		return r.h.resolveFn(ctx, meta)
@@ -149,7 +152,7 @@ func (r imageRuntimeStub) NewDependencyContext(ctx context.Context) (context.Con
 	return context.WithCancel(ctx)
 }
 
-func (r imageRuntimeStub) AcquireUserLock(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool) {
+func (r imageRuntimeStub) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
 	return r.h.locks.acquire(ctx, meta, scope, ttl, func() {
 		r.h.replies = append(r.h.replies, r.h.messages.Get("bot.errors.already_processing"))
 	})
@@ -159,7 +162,7 @@ func (r imageRuntimeStub) ImageLockTimeout() time.Duration {
 	return time.Minute
 }
 
-func (r imageRuntimeStub) EnqueueCommandJob(ctx context.Context, _ *MessageMeta, release func(), task func(jobCtx context.Context)) bool {
+func (r imageRuntimeStub) EnqueueCommandJob(ctx context.Context, _ *types.MessageContext, release func(), task func(jobCtx context.Context)) bool {
 	if r.h.queueReject {
 		release()
 
@@ -183,7 +186,7 @@ func (r imageRuntimeStub) EnqueueCommandJob(ctx context.Context, _ *MessageMeta,
 	return true
 }
 
-func (r imageRuntimeStub) HandleGuardFailure(_ context.Context, _ *MessageMeta, _ error) {
+func (r imageRuntimeStub) HandleGuardFailure(_ context.Context, _ *types.MessageContext, _ error) {
 	r.h.replies = append(r.h.replies, r.h.messages.Get("bot.errors.safety_blocked"))
 }
 
@@ -239,7 +242,7 @@ func (m *stubImageMetrics) ObserveBotAskAccepted() {
 }
 
 type imageDrawEditCall struct {
-	meta            MessageMeta
+	meta            types.MessageContext
 	imageURL        string
 	prompt          string
 	observeAccepted bool
@@ -252,7 +255,7 @@ type stubImageDrawBridge struct {
 	hasPreviousState     bool
 }
 
-func (d *stubImageDrawBridge) HandleIncomingDrawImageEdit(_ context.Context, meta *MessageMeta, imageURL, prompt string, observeAccepted bool) {
+func (d *stubImageDrawBridge) HandleIncomingDrawImageEdit(_ context.Context, meta *types.MessageContext, imageURL, prompt string, observeAccepted bool) {
 	d.editCalls = append(d.editCalls, imageDrawEditCall{
 		meta:            *meta,
 		imageURL:        imageURL,
@@ -261,7 +264,7 @@ func (d *stubImageDrawBridge) HandleIncomingDrawImageEdit(_ context.Context, met
 	})
 }
 
-func (d *stubImageDrawBridge) HandleIncomingThreadReferencedDrawImage(_ context.Context, meta *MessageMeta, imageURL, prompt string) {
+func (d *stubImageDrawBridge) HandleIncomingThreadReferencedDrawImage(_ context.Context, meta *types.MessageContext, imageURL, prompt string) {
 	d.threadReferenceCalls = append(d.threadReferenceCalls, imageDrawEditCall{
 		meta:     *meta,
 		imageURL: imageURL,
@@ -269,16 +272,16 @@ func (d *stubImageDrawBridge) HandleIncomingThreadReferencedDrawImage(_ context.
 	})
 }
 
-func (d *stubImageDrawBridge) LoadPreviousDrawState(_ context.Context, _ *MessageMeta) bool {
+func (d *stubImageDrawBridge) LoadPreviousDrawState(_ context.Context, _ *types.MessageContext) bool {
 	return d.hasPreviousState
 }
 
-func (d *stubImageDrawBridge) HandleDrawImageCommand(_ context.Context, _ *MessageMeta, parsed parse.ParsedCommand) {
+func (d *stubImageDrawBridge) HandleDrawImageCommand(_ context.Context, _ *types.MessageContext, parsed parse.ParsedCommand) {
 	d.drawCommandCalls = append(d.drawCommandCalls, parsed)
 }
 
 type imageAnswerCall struct {
-	meta     MessageMeta
+	meta     types.MessageContext
 	prompt   string
 	data     []byte
 	mimeType string
@@ -296,7 +299,7 @@ func (a *stubImageAnswerBridge) SupportsVision() bool {
 	return !a.noVision
 }
 
-func (a *stubImageAnswerBridge) RunImageAnswerPipeline(_ context.Context, meta *MessageMeta, prompt string, imageData []byte, mimeType string) {
+func (a *stubImageAnswerBridge) RunImageAnswerPipeline(_ context.Context, meta *types.MessageContext, prompt string, imageData []byte, mimeType string) {
 	a.mu.Lock()
 
 	a.calls = append(a.calls, imageAnswerCall{
@@ -329,17 +332,17 @@ func (a *stubImageAnswerBridge) snapshotCalls() []imageAnswerCall {
 type stubImageLocks struct {
 	mu   sync.Mutex
 	held map[string]bool
-	fail map[LockScope]bool
+	fail map[types.LockScope]bool
 }
 
 func newStubImageLocks() *stubImageLocks {
 	return &stubImageLocks{
 		held: make(map[string]bool),
-		fail: make(map[LockScope]bool),
+		fail: make(map[types.LockScope]bool),
 	}
 }
 
-func (l *stubImageLocks) acquire(_ context.Context, meta *MessageMeta, scope LockScope, _ time.Duration, onBusy func()) (func(), bool) {
+func (l *stubImageLocks) acquire(_ context.Context, meta *types.MessageContext, scope types.LockScope, _ time.Duration, onBusy func()) (func(), bool) {
 	key := string(scope) + ":" + meta.RoomID + ":" + meta.SessionThreadKey() + ":" + meta.ActiveSessionID + ":" + meta.UserID
 
 	l.mu.Lock()
@@ -361,12 +364,12 @@ func (l *stubImageLocks) acquire(_ context.Context, meta *MessageMeta, scope Loc
 	}, true
 }
 
-func testImageMeta() *MessageMeta {
-	return &MessageMeta{RoomID: captureTestRoomID, UserID: captureTestUserID}
+func testImageMeta() *types.MessageContext {
+	return &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 }
 
-func testOpenChatMeta(chatLogID string) *MessageMeta {
-	return &MessageMeta{
+func testOpenChatMeta(chatLogID string) *types.MessageContext {
+	return &types.MessageContext{
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
 		ChatLogID:  chatLogID,

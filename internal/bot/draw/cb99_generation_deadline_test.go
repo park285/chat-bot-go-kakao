@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestDrawJobBudgetStartsAtDequeueAndIgnoresInboundDeadline(t *testing.T) {
@@ -21,7 +23,7 @@ func TestDrawJobBudgetStartsAtDequeueAndIgnoresInboundDeadline(t *testing.T) {
 	inbound, cancel := context.WithDeadline(t.Context(), time.Now().Add(5*time.Second))
 	t.Cleanup(cancel)
 
-	h.ctrl.HandleDrawImageCommand(inbound, &MessageMeta{RoomID: testRoomID, UserID: testUserID}, parseDrawCommand("a red apple"))
+	h.ctrl.HandleDrawImageCommand(inbound, &types.MessageContext{RoomID: testRoomID, UserID: testUserID}, parseDrawCommand("a red apple"))
 	h.wait(t)
 
 	if creator.calls != 1 {
@@ -53,7 +55,7 @@ func TestCB99DrawDetachedJobUsesTimeoutWhenRequestDeadlineLonger_e26dd55a(t *tes
 	inbound, cancel := context.WithDeadline(t.Context(), time.Now().Add(30*time.Minute))
 	t.Cleanup(cancel)
 
-	h.ctrl.HandleDrawImageCommand(inbound, &MessageMeta{RoomID: "room-2", UserID: "user-2"}, parseDrawCommand("a blue car"))
+	h.ctrl.HandleDrawImageCommand(inbound, &types.MessageContext{RoomID: "room-2", UserID: "user-2"}, parseDrawCommand("a blue car"))
 	h.wait(t)
 
 	if !creator.hasDeadline {

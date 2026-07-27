@@ -9,7 +9,7 @@ import (
 	stringutil "github.com/park285/shared-go/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -17,9 +17,9 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-type ReplyCommand = bottypes.ReplyCommand
+type ReplyCommand = types.ReplyCommand
 
-type IncomingMessage = bottypes.IncomingMessage
+type IncomingMessage = types.IncomingMessage
 
 const userLockScopeImage = UserLockScopeImage
 
@@ -88,7 +88,7 @@ func (s *testService) Deps() Deps {
 
 func (s *testService) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 	parsed := parse.ParseCommand(msg.Text)
-	meta := &messageContext{RoomID: msg.RoomID, ThreadID: msg.ThreadID, UserID: msg.UserID}
+	meta := &types.MessageContext{RoomID: msg.RoomID, ThreadID: msg.ThreadID, UserID: msg.UserID}
 	controller := Controller{Deps: s.Deps()}
 
 	switch parsed.Kind {
@@ -111,7 +111,7 @@ type testSessionRuntime struct {
 	locker  userLocker
 }
 
-func (r testSessionRuntime) SendSessionReply(ctx context.Context, meta *messageContext, message, _ string) bool {
+func (r testSessionRuntime) SendSessionReply(ctx context.Context, meta *types.MessageContext, message, _ string) bool {
 	if r.replier == nil {
 		return true
 	}
@@ -121,7 +121,7 @@ func (r testSessionRuntime) SendSessionReply(ctx context.Context, meta *messageC
 	return true
 }
 
-func (r testSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *messageContext, scope UserLockScope, ttl time.Duration) (func(), bool) {
+func (r testSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope UserLockScope, ttl time.Duration) (func(), bool) {
 	if r.locker == nil {
 		return func() {}, true
 	}
@@ -134,7 +134,7 @@ func (r testSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *me
 	return func() { _ = handle.Release(ctx) }, true
 }
 
-func (r testSessionRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *messageContext) bool {
+func (r testSessionRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	if r.deps == nil {
 		return true
 	}
@@ -142,7 +142,7 @@ func (r testSessionRuntime) ResolveActiveSessionUnderLock(ctx context.Context, m
 	return (Controller{Deps: *r.deps}).ResolveActiveSession(ctx, meta) == nil
 }
 
-func (r testSessionRuntime) AcquireAskLockForMutation(context.Context, *messageContext) func() {
+func (r testSessionRuntime) AcquireAskLockForMutation(context.Context, *types.MessageContext) func() {
 	return func() {}
 }
 
@@ -182,7 +182,7 @@ type stubMetrics struct {
 	ignored int
 }
 
-func userLockKey(meta *messageContext, scope UserLockScope) string {
+func userLockKey(meta *types.MessageContext, scope UserLockScope) string {
 	if meta == nil {
 		return ""
 	}
@@ -210,7 +210,7 @@ func userLockKey(meta *messageContext, scope UserLockScope) string {
 	return "bot:lock:" + string(scope) + ":" + roomID + ":" + threadID + ":" + userID
 }
 
-func promptCacheKey(meta *messageContext) string {
+func promptCacheKey(meta *types.MessageContext) string {
 	if meta.ActiveSessionID != "" {
 		parts := []string{meta.ActiveSessionID}
 		if meta.SessionModel != "" {

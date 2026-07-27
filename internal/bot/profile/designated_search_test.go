@@ -5,7 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -26,18 +30,18 @@ type stubReplyRuntime struct {
 	downloadDataByURL map[string][]byte
 	downloadMIMEByURL map[string]string
 	sentImages        [][]byte
-	sentImageCommands []ImageReplyCommand
+	sentImageCommands []draw.ImageReplyCommand
 }
 
-func (s *stubReplyRuntime) SendReplyWithPolicy(_ context.Context, _ *messageContext, message, _ string) bool {
+func (s *stubReplyRuntime) SendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message, _ string) bool {
 	s.messages = append(s.messages, message)
 
 	return true
 }
 
-func (s *stubReplyRuntime) RejectIfBanned(_ *messageContext) bool { return s.banned }
+func (s *stubReplyRuntime) RejectIfBanned(_ *types.MessageContext) bool { return s.banned }
 
-func (s *stubReplyRuntime) DownloadImage(_ context.Context, imageURL string) (*ImageDownloadResult, error) {
+func (s *stubReplyRuntime) DownloadImage(_ context.Context, imageURL string) (*image.ImageDownloadResult, error) {
 	s.downloadedURLs = append(s.downloadedURLs, imageURL)
 	if err := s.downloadErrs[imageURL]; err != nil {
 		return nil, err
@@ -53,10 +57,10 @@ func (s *stubReplyRuntime) DownloadImage(_ context.Context, imageURL string) (*I
 		mimeType = "image/jpeg"
 	}
 
-	return &ImageDownloadResult{Data: append([]byte(nil), data...), MIMEType: mimeType}, nil
+	return &image.ImageDownloadResult{Data: append([]byte(nil), data...), MIMEType: mimeType}, nil
 }
 
-func (s *stubReplyRuntime) SendImageReply(_ context.Context, cmd ImageReplyCommand) error {
+func (s *stubReplyRuntime) SendImageReply(_ context.Context, cmd draw.ImageReplyCommand) error {
 	s.sentImageCommands = append(s.sentImageCommands, cmd)
 	s.sentImages = append(s.sentImages, append([]byte(nil), cmd.ImageData...))
 
@@ -65,12 +69,12 @@ func (s *stubReplyRuntime) SendImageReply(_ context.Context, cmd ImageReplyComma
 
 func (s *stubReplyRuntime) ReplyContext(ctx context.Context) context.Context { return ctx }
 
-func (s *stubReplyRuntime) MentionTargetsWithPromptNames(_ string, targets []IncomingMentionTarget) []IncomingMentionTarget {
+func (s *stubReplyRuntime) MentionTargetsWithPromptNames(_ string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget {
 	return targets
 }
 
-func (s *stubReplyRuntime) ImageReplyCommand(meta *messageContext, imageData []byte, mimeType string) ImageReplyCommand {
-	cmd := ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
+func (s *stubReplyRuntime) ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) draw.ImageReplyCommand {
+	cmd := draw.ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
 
 	if meta != nil {
 		cmd.RoomID = meta.RoomID
@@ -170,7 +174,7 @@ func assertDesignatedSearchCommand(t *testing.T, tt designatedSearchCommandCase)
 	t.Helper()
 
 	rt := &stubReplyRuntime{}
-	designatedIndex, _ := BuildDesignatedNameIndex(tt.designated)
+	designatedIndex, _ := designated.Build(tt.designated)
 
 	ctrl := Controller{Deps: Deps{
 		Runtime:         rt,
@@ -180,7 +184,7 @@ func assertDesignatedSearchCommand(t *testing.T, tt designatedSearchCommandCase)
 		Messages:        newDesignatedTestMessages(t),
 	}}
 
-	ctrl.HandleDesignatedSearchCommand(t.Context(), &messageContext{RoomID: testRoomID},
+	ctrl.HandleDesignatedSearchCommand(t.Context(), &types.MessageContext{RoomID: testRoomID},
 		parse.ParsedCommand{Kind: parse.CommandDesignatedSearch, Prompt: tt.query})
 
 	if len(rt.messages) != 1 {
@@ -209,7 +213,7 @@ func TestHandleDesignatedSearchCommandBannedUserSilent(t *testing.T) {
 		Messages:        newDesignatedTestMessages(t),
 	}}
 
-	ctrl.HandleDesignatedSearchCommand(t.Context(), &messageContext{RoomID: testRoomID},
+	ctrl.HandleDesignatedSearchCommand(t.Context(), &types.MessageContext{RoomID: testRoomID},
 		parse.ParsedCommand{Kind: parse.CommandDesignatedSearch, Prompt: testDesignatedName})
 
 	if len(rt.messages) != 0 {

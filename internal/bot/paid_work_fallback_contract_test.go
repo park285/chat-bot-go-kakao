@@ -1,16 +1,20 @@
 package bot
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+)
 
 func TestPaidWorkLimiterSerializesIdentityLessLanes(t *testing.T) {
 	t.Parallel()
 
-	standard, ok := ResolveExecutionPartition("", "room", "thread", ExecutionLaneStandard)
+	standard, ok := types.ResolveExecutionPartition("", "room", "thread", types.ExecutionLaneStandard)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(standard fallback) failed")
 	}
 
-	draw, ok := ResolveExecutionPartition("", "room", "thread", ExecutionLaneDraw)
+	draw, ok := types.ResolveExecutionPartition("", "room", "thread", types.ExecutionLaneDraw)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(draw fallback) failed")
 	}
@@ -25,12 +29,12 @@ func TestPaidWorkLimiterSerializesIdentityLessLanes(t *testing.T) {
 func TestPaidWorkLimiterKeepsDifferentFallbackThreadsIndependent(t *testing.T) {
 	t.Parallel()
 
-	first, ok := ResolveExecutionPartition("", "room", "thread-a", ExecutionLaneStandard)
+	first, ok := types.ResolveExecutionPartition("", "room", "thread-a", types.ExecutionLaneStandard)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(first fallback) failed")
 	}
 
-	second, ok := ResolveExecutionPartition("", "room", "thread-b", ExecutionLaneDraw)
+	second, ok := types.ResolveExecutionPartition("", "room", "thread-b", types.ExecutionLaneDraw)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(second fallback) failed")
 	}

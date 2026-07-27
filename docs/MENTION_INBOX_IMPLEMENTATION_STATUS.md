@@ -115,10 +115,10 @@ DB test는 `TEST_DATABASE_URL` 미설정으로 skip된 것이 아니라 gate가 
 ### B. targeted test
 
 ```bash
-go test ./internal/bot/mentioninbox ./internal/webhookinbox -count=1
+go test ./internal/bot/mentioninbox ./internal/storage/webhookinbox -count=1
 go test ./internal/bot ./internal/bot/irisreply -count=1
-go test ./internal/config ./internal/app ./internal/observability -count=1
-go test ./internal/dbmigrate -count=1
+go test ./internal/config ./internal/app ./internal/platform/observability -count=1
+go test ./internal/storage/dbmigrate -count=1
 ```
 
 PostgreSQL test는 repository pre-push gate가 생성한 disposable DB에서 실행하고, 로그의 `TEST_DATABASE_URL exported` 및 전체 package 결과를 확인합니다.

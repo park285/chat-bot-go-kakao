@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -40,5 +39,3 @@ type sessionMetadataRepo interface {
 	UpdateModel(ctx context.Context, sessionID, model string) error
 	UpdateTemperature(ctx context.Context, sessionID string, temperature *float64) error
 }
-
-type messageContext = bottypes.MessageContext

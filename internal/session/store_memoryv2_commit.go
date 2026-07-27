@@ -9,6 +9,7 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 func firstNonEmptyString(values ...string) string {
@@ -21,7 +22,7 @@ func firstNonEmptyString(values ...string) string {
 	return ""
 }
 
-func countExchangeGroups(turns []memoryv2.Turn) int {
+func countExchangeGroups(turns []memtypes.Turn) int {
 	if len(turns) == 0 {
 		return 0
 	}
@@ -62,11 +63,11 @@ func sessionScopeID(roomID, threadID, userID string) string {
 
 func buildMemoryV2CommitParams(
 	sid string,
-	snapshot *memoryv2.Snapshot,
-	prefix []memoryv2.Turn,
+	snapshot *memtypes.Snapshot,
+	prefix []memtypes.Turn,
 	replay int,
-	patch *memoryv2.Patch,
-	nextState *memoryv2.CanonicalState,
+	patch *memtypes.Patch,
+	nextState *memtypes.CanonicalState,
 	ttlSeconds int,
 ) (memoryv2.CommitParams, error) {
 	stateJSON, err := json.Marshal(nextState)
@@ -111,7 +112,7 @@ func buildMemoryV2CommitParams(
 	}, nil
 }
 
-func marshalMemoryTurn(turn *memoryv2.Turn) (string, error) {
+func marshalMemoryTurn(turn *memtypes.Turn) (string, error) {
 	raw, err := json.Marshal(turn)
 	if err != nil {
 		return "", fmt.Errorf("marshal memory turn: %w", err)
@@ -120,7 +121,7 @@ func marshalMemoryTurn(turn *memoryv2.Turn) (string, error) {
 	return string(raw), nil
 }
 
-func marshalMemoryPatch(patch *memoryv2.Patch) (string, error) {
+func marshalMemoryPatch(patch *memtypes.Patch) (string, error) {
 	raw, err := json.Marshal(patch)
 	if err != nil {
 		return "", fmt.Errorf("marshal memory patch: %w", err)

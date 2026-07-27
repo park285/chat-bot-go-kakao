@@ -12,16 +12,18 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/integrations/hangang"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
@@ -73,20 +75,20 @@ type boundaryClients struct {
 
 type replyRuntime struct {
 	ReplySender interface {
-		SendReply(context.Context, bot.ReplyCommand) error
+		SendReply(context.Context, types.ReplyCommand) error
 	}
 	ImageReplier interface {
-		SendImageReply(context.Context, bot.ImageReplyCommand) error
+		SendImageReply(context.Context, draw.ImageReplyCommand) error
 	}
 	MarkdownReplier interface {
-		SendMarkdownReply(context.Context, bot.MarkdownReplyCommand) error
+		SendMarkdownReply(context.Context, types.MarkdownReplyCommand) error
 	}
 }
 
 type imageRuntime struct {
 	ImageCreator   imageCreatorIface
 	QuotaEnforcer  *quota.Enforcer
-	ObservedStore  *botimage.ValkeyObservedStore
+	ObservedStore  *imageobserved.ValkeyStore
 	DrawStateStore *draw.ValkeyDrawStateStore
 	UserLocker     userlock.Locker
 }
@@ -102,6 +104,6 @@ type botCoreDeps struct {
 	Boundary boundaryClients
 	Reply    replyRuntime
 	Image    imageRuntime
-	Admin    *bot.AdminOptions
+	Admin    *adminchat.Options
 	Sim      simStores
 }

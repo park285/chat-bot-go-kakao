@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 )
 
 var (

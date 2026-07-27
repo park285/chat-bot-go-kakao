@@ -12,8 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -65,7 +66,7 @@ type lawControllerHarness struct {
 	releaseCalls    atomic.Int64
 
 	answerRenderer func(string) string
-	prepareOutput  func(meta *MessageMeta, query, model, rawAnswer string) AnswerOutput
+	prepareOutput  func(meta *types.MessageContext, query, model, rawAnswer string) AnswerOutput
 	validateOutput func(AnswerOutput) error
 
 	answerBlocked  int
@@ -137,8 +138,8 @@ func newLawControllerHarness(t *testing.T, opts ...func(*lawControllerHarness)) 
 	return h
 }
 
-func testLawMeta() *MessageMeta {
-	return &MessageMeta{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+func testLawMeta() *types.MessageContext {
+	return &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 }
 
 func assertSingleLawReply(t *testing.T, messages []string, want string) {
@@ -207,7 +208,7 @@ func withLawStructuredOutputs(h *lawControllerHarness) {
 	h.responseFormat = &cliproxy.ResponseFormat{Name: "law_response"}
 }
 
-func (h *lawControllerHarness) rejectIfBanned(meta *MessageMeta) bool {
+func (h *lawControllerHarness) rejectIfBanned(meta *types.MessageContext) bool {
 	if h.bannedUserID != "" && meta != nil && meta.UserID == h.bannedUserID {
 		h.rejected++
 		return true
@@ -216,7 +217,7 @@ func (h *lawControllerHarness) rejectIfBanned(meta *MessageMeta) bool {
 	return false
 }
 
-func (h *lawControllerHarness) sendReplyWithPolicy(_ context.Context, _ *MessageMeta, message string, policy ReplyPolicy) bool {
+func (h *lawControllerHarness) sendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message string, policy ReplyPolicy) bool {
 	if h.replyErr != nil {
 		h.replyFailures++
 
@@ -236,7 +237,7 @@ func (h *lawControllerHarness) sendReplyWithPolicy(_ context.Context, _ *Message
 	return true
 }
 
-func (h *lawControllerHarness) enqueueCommandJob(ctx context.Context, meta *MessageMeta, release func(), run func(context.Context, *MessageMeta)) bool {
+func (h *lawControllerHarness) enqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool {
 	if h.queueFull {
 		release()
 
@@ -259,7 +260,7 @@ func (h *lawControllerHarness) enqueueCommandJob(ctx context.Context, meta *Mess
 	return true
 }
 
-func (h *lawControllerHarness) prepareAnswer(meta *MessageMeta, query, model, rawAnswer string) AnswerOutput {
+func (h *lawControllerHarness) prepareAnswer(meta *types.MessageContext, query, model, rawAnswer string) AnswerOutput {
 	if h.prepareOutput != nil {
 		return h.prepareOutput(meta, query, model, rawAnswer)
 	}
@@ -292,19 +293,19 @@ func (h *lawControllerHarness) validateAnswer(output AnswerOutput) error {
 	return nil
 }
 
-func (h *lawControllerHarness) handleAnswerBlocked(context.Context, *MessageMeta, error) {
+func (h *lawControllerHarness) handleAnswerBlocked(context.Context, *types.MessageContext, error) {
 	h.answerBlocked++
 
 	h.replies = append(h.replies, h.messages.Get("bot.errors.answer_blocked"))
 }
 
-func (h *lawControllerHarness) handleGuardFailure(context.Context, *MessageMeta, error) {
+func (h *lawControllerHarness) handleGuardFailure(context.Context, *types.MessageContext, error) {
 	h.guardFailures++
 
 	h.replies = append(h.replies, h.messages.Get("bot.errors.template_failed"))
 }
 
-func (h *lawControllerHarness) finalizeAnswer(_ context.Context, meta *MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string) {
+func (h *lawControllerHarness) finalizeAnswer(_ context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) {
 	h.finalizeCalls++
 
 	h.appendedPrompt = promptText

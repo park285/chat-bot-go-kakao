@@ -10,6 +10,8 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 	json "github.com/park285/shared-go/pkg/json"
 	stringutil "github.com/park285/shared-go/pkg/stringutil"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func renderChatSummaryPromptMessages(messages []chatSummarySourceMessage) string {
@@ -117,7 +119,7 @@ func RenderChatSummaryReply(count int, summary string) string {
 	return b.String()
 }
 
-func (c Controller) loadChatSummaryNicknames(ctx context.Context, meta *MessageMeta, roomID int64) map[int64]string {
+func (c Controller) loadChatSummaryNicknames(ctx context.Context, meta *types.MessageContext, roomID int64) map[int64]string {
 	members, err := c.Deps.Analytics.GetMembers(ctx, roomID)
 	if err != nil {
 		if c.Deps.Logger != nil {

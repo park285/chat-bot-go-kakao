@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type panicOnceMarkdownReplier struct {
@@ -12,7 +14,7 @@ type panicOnceMarkdownReplier struct {
 	calls int
 }
 
-func (replier *panicOnceMarkdownReplier) SendMarkdownReply(context.Context, MarkdownReplyCommand) error {
+func (replier *panicOnceMarkdownReplier) SendMarkdownReply(context.Context, types.MarkdownReplyCommand) error {
 	replier.mu.Lock()
 	defer replier.mu.Unlock()
 
@@ -27,7 +29,7 @@ func (replier *panicOnceMarkdownReplier) SendMarkdownReply(context.Context, Mark
 func TestHandleMentionInboxReturnReleasesClaimLockAfterPanic(t *testing.T) {
 	repository := &mentionInboxRepositoryStub{claim: readyMentionInboxClaim(0)}
 	service := mentionInboxTestService(repository, &panicOnceMarkdownReplier{})
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	func() {
 		defer func() {

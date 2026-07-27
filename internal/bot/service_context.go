@@ -5,13 +5,13 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
+func messageContextFromIncoming(msg *types.IncomingMessage) *types.MessageContext {
 	if msg == nil {
-		return &messageContext{}
+		return &types.MessageContext{}
 	}
 
 	mentionTargets := mentions.NormalizedTargets(msg.Mentions)
@@ -19,7 +19,7 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 		mentionTargets = mentions.TargetsFromAttachment(msg.Attachment)
 	}
 
-	meta := &messageContext{
+	meta := &types.MessageContext{
 		RoomID:             strings.TrimSpace(msg.RoomID),
 		UserID:             strings.TrimSpace(msg.UserID),
 		ChatLogID:          strings.TrimSpace(msg.ChatLogID),
@@ -46,11 +46,11 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 	return meta
 }
 
-func isEmptyMessageContext(meta *messageContext) bool {
+func isEmptyMessageContext(meta *types.MessageContext) bool {
 	return meta.ChatLogID == "" && meta.ThreadID == "" && meta.UserID == "" && meta.RoomID == ""
 }
 
-func normalizeMessageThreadContext(meta *messageContext) {
+func normalizeMessageThreadContext(meta *types.MessageContext) {
 	if meta.ThreadID == "" && meta.ChatLogID != "" {
 		meta.ThreadID = meta.ChatLogID
 		meta.ThreadFromChatLogGraft = isOpenChatContext(meta)
@@ -61,7 +61,7 @@ func normalizeMessageThreadContext(meta *messageContext) {
 	}
 }
 
-func isOpenChatContext(meta *messageContext) bool {
+func isOpenChatContext(meta *types.MessageContext) bool {
 	if meta == nil {
 		return false
 	}
@@ -79,7 +79,7 @@ func normalizeUserIDSet(userIDs []string) map[string]struct{} {
 }
 
 func normalizeStringSet(values []string) map[string]struct{} {
-	return bottypes.NormalizeStringSet(values)
+	return types.NormalizeStringSet(values)
 }
 
 func normalizeRoomIDSet(roomIDs []string) map[string]struct{} {
@@ -181,7 +181,7 @@ func warnIfDesignatedNamesDropped(logger *slog.Logger, input map[string]string, 
 	)
 }
 
-func logDesignatedNameIndexBuilt(logger *slog.Logger, scoped map[string]map[string]string, index profile.DesignatedNameIndex) {
+func logDesignatedNameIndexBuilt(logger *slog.Logger, scoped map[string]map[string]string, index designated.Index) {
 	if logger == nil || len(index) == 0 {
 		return
 	}
@@ -205,7 +205,7 @@ func logDesignatedNameIndexBuilt(logger *slog.Logger, scoped map[string]map[stri
 	)
 }
 
-func isBannedUser(bannedUserIDs map[string]struct{}, meta *messageContext) bool {
+func isBannedUser(bannedUserIDs map[string]struct{}, meta *types.MessageContext) bool {
 	if len(bannedUserIDs) == 0 {
 		return false
 	}
@@ -215,7 +215,7 @@ func isBannedUser(bannedUserIDs map[string]struct{}, meta *messageContext) bool 
 	return ok
 }
 
-func isBannedRoom(bannedRoomIDs map[string]struct{}, meta *messageContext) bool {
+func isBannedRoom(bannedRoomIDs map[string]struct{}, meta *types.MessageContext) bool {
 	if len(bannedRoomIDs) == 0 {
 		return false
 	}
@@ -238,7 +238,7 @@ func nicknameHistoryDisplayLimit(limits map[string]map[string]int, roomID, userI
 	return roomLimits[strings.TrimSpace(userID)]
 }
 
-func isImageQuotaExemptRoom(imageQuotaExemptRooms map[string]struct{}, meta *messageContext) bool {
+func isImageQuotaExemptRoom(imageQuotaExemptRooms map[string]struct{}, meta *types.MessageContext) bool {
 	if len(imageQuotaExemptRooms) == 0 || meta == nil {
 		return false
 	}
@@ -248,7 +248,7 @@ func isImageQuotaExemptRoom(imageQuotaExemptRooms map[string]struct{}, meta *mes
 	return ok
 }
 
-func isImageQuotaExemptUser(imageQuotaExemptUsers map[string]struct{}, meta *messageContext) bool {
+func isImageQuotaExemptUser(imageQuotaExemptUsers map[string]struct{}, meta *types.MessageContext) bool {
 	if len(imageQuotaExemptUsers) == 0 || meta == nil {
 		return false
 	}
@@ -258,7 +258,7 @@ func isImageQuotaExemptUser(imageQuotaExemptUsers map[string]struct{}, meta *mes
 	return ok
 }
 
-func (s *Service) rejectIfBanned(meta *messageContext) bool {
+func (s *Service) rejectIfBanned(meta *types.MessageContext) bool {
 	if s == nil {
 		return false
 	}
@@ -280,7 +280,7 @@ func (s *Service) rejectIfBanned(meta *messageContext) bool {
 	return false
 }
 
-func (s *Service) skipThreadedImageIfGraftNotReady(meta *messageContext) bool {
+func (s *Service) skipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool {
 	if s.imageThreadGraftReady {
 		return false
 	}
@@ -300,7 +300,7 @@ func (s *Service) skipThreadedImageIfGraftNotReady(meta *messageContext) bool {
 	return true
 }
 
-func logBannedUser(logger *slog.Logger, meta *messageContext) {
+func logBannedUser(logger *slog.Logger, meta *types.MessageContext) {
 	if logger == nil {
 		return
 	}
@@ -314,7 +314,7 @@ func logBannedUser(logger *slog.Logger, meta *messageContext) {
 	)
 }
 
-func logBannedRoom(logger *slog.Logger, meta *messageContext) {
+func logBannedRoom(logger *slog.Logger, meta *types.MessageContext) {
 	if logger == nil {
 		return
 	}

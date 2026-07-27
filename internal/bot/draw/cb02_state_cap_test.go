@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestCB02DrawStateStoreTTLAndPerUserCap_487d4414(t *testing.T) {
@@ -17,7 +19,7 @@ func TestCB02DrawStateStoreTTLAndPerUserCap_487d4414(t *testing.T) {
 	}
 
 	for i := range drawStateMaxRecords + 500 {
-		meta := &MessageMeta{
+		meta := &types.MessageContext{
 			RoomID: "room-" + strconv.Itoa(i),
 			UserID: "user-" + strconv.Itoa(i),
 		}
@@ -53,7 +55,7 @@ func TestCB02DrawStateExpiresAfterTTL_487d4414(t *testing.T) {
 		now:   func() time.Time { return now },
 	}
 
-	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	if err := store.Store(t.Context(), &ImageState{Prompt: "p", Image: DrawImageBlob{Data: []byte("x")}}, meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}

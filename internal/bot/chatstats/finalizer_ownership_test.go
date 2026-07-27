@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/park285/shared-go/pkg/workerpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type summaryOwnershipQueue struct {
@@ -47,7 +49,7 @@ func TestEnqueueChatSummaryRejectedFinalizerOwnership(t *testing.T) {
 
 			released := make(chan struct{}, 2)
 
-			accepted := controller.enqueueChatSummary(t.Context(), &MessageMeta{}, func() {
+			accepted := controller.enqueueChatSummary(t.Context(), &types.MessageContext{}, func() {
 				releaseCalls.Add(1)
 
 				released <- struct{}{}

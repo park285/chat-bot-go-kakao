@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
@@ -82,10 +81,10 @@ func TestCLIProxyImageCreatorEditRefusalFallsBackToResponsesEdit(t *testing.T) {
 
 	adapter := newTestCLIProxyImageCreator(newModerationBlockedEditClient(server.URL))
 
-	result, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
+	result, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 		Prompt:            appTestEditRefusalPrompt,
 		SystemInstruction: testDrawSafely,
-		BaseImage:         bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+		BaseImage:         draw.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
 	})
 	if err != nil {
 		t.Fatalf("GenerateImageEdit() error = %v", err)
@@ -174,10 +173,10 @@ func TestCLIProxyImageCreatorEditRefusalFallbackFailureKeepsRefusal(t *testing.T
 
 	adapter := newTestCLIProxyImageCreator(newModerationBlockedEditClient(server.URL))
 
-	_, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
+	_, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 		Prompt:            appTestEditRefusalPrompt,
 		SystemInstruction: testDrawSafely,
-		BaseImage:         bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+		BaseImage:         draw.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
 	})
 	if !errors.Is(err, draw.ErrImageGenerationRefused) {
 		t.Fatalf("GenerateImageEdit() error = %v, want terminal draw.ErrImageGenerationRefused", err)
@@ -206,10 +205,10 @@ func TestCLIProxyImageCreatorEditFallbackFailuresDoNotOpenSharedBreaker(t *testi
 	adapter := newTestCLIProxyImageCreator(client)
 
 	for range 2 {
-		_, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
+		_, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 			Prompt:            appTestEditRefusalPrompt,
 			SystemInstruction: testDrawSafely,
-			BaseImage:         bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+			BaseImage:         draw.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
 		})
 		if !errors.Is(err, draw.ErrImageGenerationRefused) {
 			t.Fatalf("GenerateImageEdit() error = %v, want refusal on every attempt", err)

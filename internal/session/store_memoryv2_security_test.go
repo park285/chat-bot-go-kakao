@@ -11,6 +11,7 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 type memoryV2TestGuard struct {
@@ -49,7 +50,7 @@ func TestMaybeCompactMemoryV2PreservesSourceTurnsWhenGuardUnavailable(t *testing
 	store.memoryV2.guard = &memoryV2TestGuard{unavailable: true}
 
 	generator := &stubMemoryV2PatchGenerator{
-		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
+		patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
 	}
 
 	store.memoryV2.generator = generator
@@ -99,7 +100,7 @@ func TestMaybeCompactMemoryV2SanitizesChatLogBeforeGeneration(t *testing.T) {
 	store.memoryV2.logger = slog.New(slog.NewTextHandler(&logs, nil))
 
 	generator := &stubMemoryV2PatchGenerator{
-		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
+		patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
 	}
 
 	store.memoryV2.generator = generator
@@ -161,11 +162,11 @@ func TestMaybeCompactMemoryV2PersistsOnlySafePatchItems(t *testing.T) {
 
 	evidenceID := snapshot.Recent[0].TurnID
 
-	store.memoryV2.generator = &stubMemoryV2PatchGenerator{patch: memoryv2.Patch{
+	store.memoryV2.generator = &stubMemoryV2PatchGenerator{patch: memtypes.Patch{
 		PatchSchemaVersion: 1,
 		MergeVersion:       1,
 		SegmentSummary:     "safe summary",
-		UpsertFacts: []memoryv2.PatchItem{
+		UpsertFacts: []memtypes.PatchItem{
 			{Text: "safe fact", Status: memoryv2.StatusActive, Priority: memoryv2.PriorityNormal, EvidenceTurnIDs: []int64{evidenceID}},
 			{Text: sentinel, Status: memoryv2.StatusActive, Priority: memoryv2.PriorityNormal, EvidenceTurnIDs: []int64{evidenceID}},
 		},
@@ -210,11 +211,11 @@ func TestMaybeCompactMemoryV2DoesNotExposeInvalidPatchContentInErrors(t *testing
 		t.Fatalf("LoadOrMigrate() error = %v", err)
 	}
 
-	store.memoryV2.generator = &stubMemoryV2PatchGenerator{patch: memoryv2.Patch{
+	store.memoryV2.generator = &stubMemoryV2PatchGenerator{patch: memtypes.Patch{
 		PatchSchemaVersion: 1,
 		MergeVersion:       1,
 		SegmentSummary:     "summary",
-		UpsertFacts: []memoryv2.PatchItem{{
+		UpsertFacts: []memtypes.PatchItem{{
 			Text: "fact", Status: memoryv2.StatusActive, Priority: sentinel, EvidenceTurnIDs: []int64{snapshot.Recent[0].TurnID},
 		}},
 	}}

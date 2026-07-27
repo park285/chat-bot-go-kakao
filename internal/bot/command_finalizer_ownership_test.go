@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/park285/shared-go/pkg/workerpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type commandOwnershipQueue struct {
@@ -54,11 +56,11 @@ func TestEnqueueCommandJobRejectedFinalizerOwnership(t *testing.T) {
 
 			released := make(chan struct{}, 2)
 
-			accepted := enqueueCommandJob(t.Context(), svc, "test", &messageContext{}, func() {
+			accepted := enqueueCommandJob(t.Context(), svc, "test", &types.MessageContext{}, func() {
 				releaseCalls.Add(1)
 
 				released <- struct{}{}
-			}, func(context.Context, *messageContext) {})
+			}, func(context.Context, *types.MessageContext) {})
 			if accepted {
 				t.Fatal("enqueueCommandJob() = true, want false")
 			}

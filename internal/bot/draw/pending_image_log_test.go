@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestDownloadDrawEditBaseImageAttemptLogRedactsURL(t *testing.T) {
@@ -20,7 +22,7 @@ func TestDownloadDrawEditBaseImageAttemptLogRedactsURL(t *testing.T) {
 
 	_, ok := h.ctrl.downloadDrawEditBaseImage(
 		t.Context(),
-		&MessageMeta{RoomID: "redacted-log-room", UserID: "redacted-log-user"},
+		&types.MessageContext{RoomID: "redacted-log-room", UserID: "redacted-log-user"},
 		"https://cdn.invalid/image?token="+sensitiveMarker,
 	)
 	if !ok {

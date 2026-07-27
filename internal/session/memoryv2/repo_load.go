@@ -7,58 +7,60 @@ import (
 	"strings"
 
 	"github.com/valkey-io/valkey-go"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 var errUnsupportedSessionMemorySnapshot = errors.New("unsupported session memory snapshot")
 
-func (r *ValkeyRepository) LoadOrMigrate(ctx context.Context, sid string) (Snapshot, error) {
+func (r *ValkeyRepository) LoadOrMigrate(ctx context.Context, sid string) (memtypes.Snapshot, error) {
 	client, err := r.clientOrError()
 	if err != nil {
-		return Snapshot{}, fmt.Errorf("load repository client: %w", err)
+		return memtypes.Snapshot{}, fmt.Errorf("load repository client: %w", err)
 	}
 
 	stateResp, metaResp, recentResp, recentMetaResp := r.loadSnapshotResponses(ctx, client, sid)
 
 	loadErr := firstResultError(stateResp, metaResp, recentResp, recentMetaResp)
 	if loadErr != nil {
-		return Snapshot{}, fmt.Errorf("load session memory bundle: %w", loadErr)
+		return memtypes.Snapshot{}, fmt.Errorf("load session memory bundle: %w", loadErr)
 	}
 
 	recentValues, err := recentResp.AsStrSlice()
 	if err != nil && !valkey.IsValkeyNil(err) {
-		return Snapshot{}, fmt.Errorf("decode recent list: %w", err)
+		return memtypes.Snapshot{}, fmt.Errorf("decode recent list: %w", err)
 	}
 
 	stateRaw, err := stateResp.ToString()
 	if err != nil && !valkey.IsValkeyNil(err) {
-		return Snapshot{}, fmt.Errorf("decode state json: %w", err)
+		return memtypes.Snapshot{}, fmt.Errorf("decode state json: %w", err)
 	}
 
 	recentMetaValues, err := recentMetaResp.AsStrMap()
 	if err != nil && !valkey.IsValkeyNil(err) {
-		return Snapshot{}, fmt.Errorf("decode recent meta hash: %w", err)
+		return memtypes.Snapshot{}, fmt.Errorf("decode recent meta hash: %w", err)
 	}
 
 	if strings.TrimSpace(stateRaw) == "" && len(recentMetaValues) > 0 {
 		snapshot, decodeErr := decodeV2RecentOnlySnapshot(sid, recentValues, recentMetaValues)
 		if decodeErr != nil {
-			return Snapshot{}, fmt.Errorf("decode v2 recent-only snapshot: %w", decodeErr)
+			return memtypes.Snapshot{}, fmt.Errorf("decode v2 recent-only snapshot: %w", decodeErr)
 		}
 
 		return snapshot, nil
 	}
 
 	if len(recentValues) == 0 && strings.TrimSpace(stateRaw) == "" {
-		return Snapshot{SID: sid}, nil
+		return memtypes.Snapshot{SID: sid}, nil
 	}
 
 	if strings.TrimSpace(stateRaw) == "" {
-		return Snapshot{}, errUnsupportedSessionMemorySnapshot
+		return memtypes.Snapshot{}, errUnsupportedSessionMemorySnapshot
 	}
 
 	snapshot, decodeErr := decodeSnapshot(sid, stateRaw, metaResp, recentValues, recentMetaResp)
 	if decodeErr != nil {
-		return Snapshot{}, fmt.Errorf("decode full snapshot: %w", decodeErr)
+		return memtypes.Snapshot{}, fmt.Errorf("decode full snapshot: %w", decodeErr)
 	}
 
 	return snapshot, nil

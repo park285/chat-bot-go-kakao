@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -34,7 +35,7 @@ func TestHandleSessionLoadCommand_BindingConflictFailsBeforePointerChange(t *tes
 		catalog: catalog, metadataRepo: repo, irisClient: replier,
 		messages: sessionTestMessages(t),
 	})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID, ActiveSessionID: testOldSessionID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID, ActiveSessionID: testOldSessionID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(
 		t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"},
@@ -56,7 +57,7 @@ func TestHandleSessionLoadCommand_AskLockFailureRestoresRequestSession(t *testin
 	svc := newPartialServiceForTest(partialServiceForTest{
 		catalog: catalog, metadataRepo: repo, userLocker: locker,
 	})
-	meta := &messageContext{
+	meta := &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ActiveSessionID: testOldSessionID,
 	}
 
@@ -83,7 +84,7 @@ func TestHandleSessionLoadCommand_PointerFailureCompensatesNewBinding(t *testing
 		catalog: catalog, metadataRepo: repo, irisClient: replier,
 		messages: sessionTestMessages(t),
 	})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID, ActiveSessionID: testOldSessionID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID, ActiveSessionID: testOldSessionID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(
 		t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"},
@@ -112,7 +113,7 @@ func TestHandleSessionLoadCommand_CompensationSurvivesCanceledParentContext(t *t
 		catalog: catalog, metadataRepo: repo, irisClient: replier,
 		messages: sessionTestMessages(t),
 	})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID, ActiveSessionID: testOldSessionID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID, ActiveSessionID: testOldSessionID}
 
 	canceledCtx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -138,7 +139,7 @@ func TestHandleSessionNewCommand_ThreadBindingConflictRollsBackCatalogSession(t 
 		catalog: catalog, metadataRepo: repo, irisClient: replier,
 		messages: phase4TestMessages(t),
 	})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionNewCommand(
 		t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionNew},

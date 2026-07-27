@@ -7,6 +7,8 @@ import (
 	"strconv"
 
 	"github.com/valkey-io/valkey-go"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 var (
@@ -16,22 +18,22 @@ var (
 )
 
 //nolint:maintidx // compaction commit은 prefix 검증과 Valkey transaction 구성이 한 불변식이라 한 흐름으로 유지한다.
-func (r *ValkeyRepository) CommitCompaction(ctx context.Context, params CommitParams) (Snapshot, error) {
+func (r *ValkeyRepository) CommitCompaction(ctx context.Context, params CommitParams) (memtypes.Snapshot, error) {
 	client, err := r.clientOrError()
 	if err != nil {
-		return Snapshot{}, fmt.Errorf("commit repository client: %w", err)
+		return memtypes.Snapshot{}, fmt.Errorf("commit repository client: %w", err)
 	}
 
 	r.sessionLocks.Lock(params.SID)
 	defer r.sessionLocks.Unlock(params.SID)
 
 	if prefixErr := r.verifyCommitPrefix(ctx, client, params); prefixErr != nil {
-		return Snapshot{}, fmt.Errorf("verify commit prefix: %w", prefixErr)
+		return memtypes.Snapshot{}, fmt.Errorf("verify commit prefix: %w", prefixErr)
 	}
 
 	pinned, err := r.sessionPinned(ctx, client, params.SID)
 	if err != nil {
-		return Snapshot{}, fmt.Errorf("load pinned state before commit: %w", err)
+		return memtypes.Snapshot{}, fmt.Errorf("load pinned state before commit: %w", err)
 	}
 
 	now := r.now()
@@ -80,12 +82,12 @@ func (r *ValkeyRepository) CommitCompaction(ctx context.Context, params CommitPa
 
 		return commands
 	}); txErr != nil {
-		return Snapshot{}, fmt.Errorf("commit compaction transaction: %w", txErr)
+		return memtypes.Snapshot{}, fmt.Errorf("commit compaction transaction: %w", txErr)
 	}
 
 	snapshot, err := r.LoadOrMigrate(ctx, params.SID)
 	if err != nil {
-		return Snapshot{}, fmt.Errorf("reload snapshot after commit: %w", err)
+		return memtypes.Snapshot{}, fmt.Errorf("reload snapshot after commit: %w", err)
 	}
 
 	return snapshot, nil

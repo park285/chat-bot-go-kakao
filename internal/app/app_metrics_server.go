@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
 // 운영 표면이 H3+mTLS 전용이라 Prometheus가 직접 scrape하지 못해,

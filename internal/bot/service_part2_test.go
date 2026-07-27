@@ -14,6 +14,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -126,13 +127,13 @@ func (g *ctxAwareGenerator) Complete(ctx context.Context, _ *cliproxy.Completion
 type stubReplier struct {
 	calls    int
 	messages []string
-	commands []ReplyCommand
+	commands []types.ReplyCommand
 	err      error
 	started  chan struct{}
 	release  chan struct{}
 }
 
-func (s *stubReplier) SendReply(ctx context.Context, command ReplyCommand) error {
+func (s *stubReplier) SendReply(ctx context.Context, command types.ReplyCommand) error {
 	s.calls++
 
 	s.messages = append(s.messages, command.Message)
@@ -158,7 +159,7 @@ func (s *stubReplier) SendReply(ctx context.Context, command ReplyCommand) error
 
 type ctxAwareReplier struct{ stubReplier }
 
-func (r *ctxAwareReplier) SendReply(ctx context.Context, command ReplyCommand) error {
+func (r *ctxAwareReplier) SendReply(ctx context.Context, command types.ReplyCommand) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("reply context error: %w", err)
 	}

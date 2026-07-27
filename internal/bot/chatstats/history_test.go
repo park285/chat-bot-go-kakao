@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestLoadChatStatsNicknameHistoryUsesProfileHistory(t *testing.T) {
@@ -17,7 +19,7 @@ func TestLoadChatStatsNicknameHistoryUsesProfileHistory(t *testing.T) {
 		ProfileHistory: &stubProfileHistoryLookup{history: profileHistory},
 	}}
 
-	got := ctrl.loadChatStatsNicknameHistory(t.Context(), &MessageMeta{RoomID: "room-1"}, "user-1")
+	got := ctrl.loadChatStatsNicknameHistory(t.Context(), &types.MessageContext{RoomID: "room-1"}, "user-1")
 	if len(got) != len(profileHistory) {
 		t.Fatalf("loadChatStatsNicknameHistory() = %#v, want profile history %#v", got, profileHistory)
 	}
@@ -36,7 +38,7 @@ func TestLoadChatStatsNicknameHistoryReturnsEmptyOnProfileHistoryError(t *testin
 		ProfileHistory: &stubProfileHistoryLookup{err: errors.New("iris unavailable")},
 	}}
 
-	got := ctrl.loadChatStatsNicknameHistory(t.Context(), &MessageMeta{RoomID: "room-1"}, "user-1")
+	got := ctrl.loadChatStatsNicknameHistory(t.Context(), &types.MessageContext{RoomID: "room-1"}, "user-1")
 	if len(got) != 0 {
 		t.Fatalf("loadChatStatsNicknameHistory() = %#v, want empty on error", got)
 	}
@@ -60,7 +62,7 @@ func TestCB03aChatStatsNicknameHistoryUsesBoundedLimit_7f98ddd6(t *testing.T) {
 	lookup := &stubProfileHistoryLookup{}
 	ctrl := Controller{Deps: Deps{ProfileHistory: lookup}}
 
-	ctrl.loadChatStatsNicknameHistory(t.Context(), &MessageMeta{RoomID: "room-1"}, "user-1")
+	ctrl.loadChatStatsNicknameHistory(t.Context(), &types.MessageContext{RoomID: "room-1"}, "user-1")
 
 	if lookup.lastLimit != chatStatsNicknameHistoryCap {
 		t.Fatalf("ListNicknameHistory limit = %d, want bounded %d (not hardcoded 0)", lookup.lastLimit, chatStatsNicknameHistoryCap)

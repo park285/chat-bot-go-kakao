@@ -10,16 +10,12 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 	"github.com/park285/shared-go/pkg/workerpool"
 
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
-
-type MessageMeta = bottypes.MessageContext
-
-type MentionTarget = bottypes.IncomingMentionTarget
 
 type NicknameHistoryEntry struct {
 	OldNickname string
@@ -32,8 +28,6 @@ type Scope struct {
 	UserID   string
 	ThreadID string
 }
-
-type ReplyPolicy = bottypes.ReplyPolicy
 
 type Analytics interface {
 	QueryRecentMessages(ctx context.Context, req iris.QueryRecentMessagesRequest) (*iris.RecentMessagesResponse, error)
@@ -93,18 +87,16 @@ type Deps struct {
 	GenerationTimeout time.Duration
 	JobTimeout        time.Duration
 	MaxQueueAge       time.Duration
-	AcquirePaidWork   func(ctx context.Context, meta *MessageMeta) (func(), bool)
+	AcquirePaidWork   func(ctx context.Context, meta *types.MessageContext) (func(), bool)
 
-	RejectIfBanned                func(meta *MessageMeta) bool
-	SendReplyWithPolicy           func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
-	SendChatAnalyticsError        func(ctx context.Context, meta *MessageMeta, detail string)
-	HandleAnswerBlocked           func(ctx context.Context, meta *MessageMeta, err error)
+	RejectIfBanned                func(meta *types.MessageContext) bool
+	SendReplyWithPolicy           func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
+	SendChatAnalyticsError        func(ctx context.Context, meta *types.MessageContext, detail string)
+	HandleAnswerBlocked           func(ctx context.Context, meta *types.MessageContext, err error)
 	ValidateGeneratedAnswer       func(answer string) error
 	NewGenerationContext          func(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
-	MentionTargetsWithPromptNames func(prompt string, targets []MentionTarget) []MentionTarget
+	MentionTargetsWithPromptNames func(prompt string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget
 }
-
-type Dependencies = Deps
 
 type Controller struct {
 	Deps Deps
@@ -118,7 +110,7 @@ func NormalizeScope(scope Scope) Scope {
 	}
 }
 
-func ScopeFromMeta(meta *MessageMeta) Scope {
+func ScopeFromMeta(meta *types.MessageContext) Scope {
 	if meta == nil {
 		return Scope{}
 	}

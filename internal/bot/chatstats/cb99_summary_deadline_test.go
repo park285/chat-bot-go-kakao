@@ -9,6 +9,7 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/park285/shared-go/pkg/workerpool"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -143,9 +144,9 @@ func newSummaryDeadlineController(t *testing.T, gen *deadlineRecordingGenerator,
 		Metrics:                 noopSummaryMetrics{},
 		GenerationTimeout:       generationTimeout,
 		NewGenerationContext:    context.WithTimeout,
-		RejectIfBanned:          func(*MessageMeta) bool { return false },
-		SendReplyWithPolicy:     func(context.Context, *MessageMeta, string, ReplyPolicy) bool { return true },
-		SendChatAnalyticsError:  func(context.Context, *MessageMeta, string) {},
+		RejectIfBanned:          func(*types.MessageContext) bool { return false },
+		SendReplyWithPolicy:     func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool { return true },
+		SendChatAnalyticsError:  func(context.Context, *types.MessageContext, string) {},
 		ValidateGeneratedAnswer: func(string) error { return nil },
 	}}
 }
@@ -159,7 +160,7 @@ func runSummaryDeadlineCase(t *testing.T, deadlineUntil, generationTimeout time.
 	inbound, cancel := context.WithDeadline(t.Context(), time.Now().Add(deadlineUntil))
 	t.Cleanup(cancel)
 
-	if ok := c.enqueueChatSummary(inbound, &MessageMeta{RoomID: "1"}, func() {}); !ok {
+	if ok := c.enqueueChatSummary(inbound, &types.MessageContext{RoomID: "1"}, func() {}); !ok {
 		t.Fatal("enqueueChatSummary returned not ok")
 	}
 

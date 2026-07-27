@@ -1,9 +1,6 @@
 package config
 
 import (
-	"bytes"
-	"log/slog"
-	"strings"
 	"testing"
 	"time"
 )
@@ -59,47 +56,11 @@ func TestApplyBotClientTimeoutEnvConfigUsesNewSecondVars(t *testing.T) {
 	t.Setenv("IRIS_HTTP_TIMEOUT_SECONDS", "12")
 	t.Setenv("IRIS_HTTP_DIAL_TIMEOUT_SECONDS", "4")
 	t.Setenv("IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS", "8")
-	t.Setenv("IRIS_CLIENT_TIMEOUT", "1ms")
-	t.Setenv("IRIS_DIAL_TIMEOUT", "1ms")
-	t.Setenv("IRIS_RESPONSE_HEADER_TIMEOUT", "1ms")
 
 	applyBotClientTimeoutEnvConfig(cfg)
 
 	if cfg.IrisClientTimeout != 12*time.Second || cfg.IrisDialTimeout != 4*time.Second || cfg.IrisResponseHeaderTimeout != 8*time.Second {
 		t.Fatalf("iris timeouts = (%v,%v,%v), want (12s,4s,8s)", cfg.IrisClientTimeout, cfg.IrisDialTimeout, cfg.IrisResponseHeaderTimeout)
-	}
-}
-
-func TestApplyBotClientTimeoutEnvConfigFallsBackToLegacyDurationVars(t *testing.T) {
-	var logs bytes.Buffer
-
-	previous := slog.Default()
-
-	t.Cleanup(func() { slog.SetDefault(previous) })
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
-
-	cfg := &Config{}
-
-	t.Setenv("IRIS_HTTP_TIMEOUT_SECONDS", "")
-	t.Setenv("IRIS_HTTP_DIAL_TIMEOUT_SECONDS", "")
-	t.Setenv("IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS", "")
-	t.Setenv("IRIS_CLIENT_TIMEOUT", "1500ms")
-	t.Setenv("IRIS_DIAL_TIMEOUT", "250ms")
-	t.Setenv("IRIS_RESPONSE_HEADER_TIMEOUT", "750ms")
-
-	applyBotClientTimeoutEnvConfig(cfg)
-
-	if cfg.IrisClientTimeout != 1500*time.Millisecond || cfg.IrisDialTimeout != 250*time.Millisecond || cfg.IrisResponseHeaderTimeout != 750*time.Millisecond {
-		t.Fatalf("iris legacy timeouts = (%v,%v,%v)", cfg.IrisClientTimeout, cfg.IrisDialTimeout, cfg.IrisResponseHeaderTimeout)
-	}
-
-	got := logs.String()
-	assertLogContains(t, got, "IRIS_CLIENT_TIMEOUT", "IRIS_HTTP_TIMEOUT_SECONDS")
-	assertLogContains(t, got, "IRIS_DIAL_TIMEOUT", "IRIS_HTTP_DIAL_TIMEOUT_SECONDS")
-	assertLogContains(t, got, "IRIS_RESPONSE_HEADER_TIMEOUT", "IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS")
-
-	if count := strings.Count(got, "deprecated environment variable used"); count != 3 {
-		t.Fatalf("legacy timeout warning count = %d, want 3; logs=%s", count, got)
 	}
 }
 
@@ -109,7 +70,6 @@ func TestApplyBotClientTimeoutEnvConfigRejectsNonPositiveValues(t *testing.T) {
 	t.Setenv("IRIS_HTTP_TIMEOUT_SECONDS", "0")
 	t.Setenv("IRIS_HTTP_DIAL_TIMEOUT_SECONDS", "-3")
 	t.Setenv("IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS", "")
-	t.Setenv("IRIS_RESPONSE_HEADER_TIMEOUT", "0s")
 
 	applyBotClientTimeoutEnvConfig(cfg)
 

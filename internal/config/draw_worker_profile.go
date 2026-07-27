@@ -37,9 +37,6 @@ type ChatBotJobProfile struct {
 	Hash           string                      `json:"-"`
 }
 
-// DrawWorkerProfile은 기존 config/API 호출부를 위한 호환 별칭이다.
-type DrawWorkerProfile = ChatBotJobProfile
-
 type DrawWorkerPoolProfile struct {
 	Workers          int `json:"workers"`
 	QueueSize        int `json:"queue_size"`
@@ -75,38 +72,38 @@ type DrawWorkerProfileValidation struct {
 	MinQueuePerWorker int `json:"min_queue_per_worker"`
 }
 
-func loadDrawWorkerProfileFromEnv(drawWorkers, drawQueueSize int) (DrawWorkerProfile, error) {
+func loadDrawWorkerProfileFromEnv(drawWorkers, drawQueueSize int) (ChatBotJobProfile, error) {
 	raw, source, err := readDrawWorkerProfileJSON()
 	if err != nil {
-		return DrawWorkerProfile{}, fmt.Errorf("read draw worker profile json: %w", err)
+		return ChatBotJobProfile{}, fmt.Errorf("read draw worker profile json: %w", err)
 	}
 
 	if strings.TrimSpace(raw) == "" {
 		return newEnvDrawWorkerProfile(drawWorkers, drawQueueSize), nil
 	}
 
-	var profile DrawWorkerProfile
+	var profile ChatBotJobProfile
 
 	decoder := json.NewDecoder(bytes.NewReader([]byte(raw)))
 	decoder.DisallowUnknownFields()
 
 	if err := decoder.Decode(&profile); err != nil {
-		return DrawWorkerProfile{}, fmt.Errorf("decode CHATBOTGO_WORKER_PROFILE_JSON: %w", err)
+		return ChatBotJobProfile{}, fmt.Errorf("decode CHATBOTGO_WORKER_PROFILE_JSON: %w", err)
 	}
 
 	var trailing struct{}
 
 	if err := decoder.Decode(&trailing); err == nil {
-		return DrawWorkerProfile{}, errors.New("decode CHATBOTGO_WORKER_PROFILE_JSON: multiple JSON values")
+		return ChatBotJobProfile{}, errors.New("decode CHATBOTGO_WORKER_PROFILE_JSON: multiple JSON values")
 	} else if !errors.Is(err, io.EOF) {
-		return DrawWorkerProfile{}, fmt.Errorf("decode CHATBOTGO_WORKER_PROFILE_JSON trailing value: %w", err)
+		return ChatBotJobProfile{}, fmt.Errorf("decode CHATBOTGO_WORKER_PROFILE_JSON trailing value: %w", err)
 	}
 
 	profile.Source = source
 	profile = normalizeDrawWorkerProfile(profile)
 
 	if err := validateLoadedDrawWorkerProfile(profile); err != nil {
-		return DrawWorkerProfile{}, fmt.Errorf("validate ChatBotGo job worker profile: %w", err)
+		return ChatBotJobProfile{}, fmt.Errorf("validate ChatBotGo job worker profile: %w", err)
 	}
 
 	profile.Hash = hashDrawWorkerProfile(profile)
@@ -138,8 +135,8 @@ func readDrawWorkerProfileJSON() (string, string, error) {
 	return raw, "profile-json-file", nil
 }
 
-func newEnvDrawWorkerProfile(drawWorkers, drawQueueSize int) DrawWorkerProfile {
-	profile := DrawWorkerProfile{
+func newEnvDrawWorkerProfile(drawWorkers, drawQueueSize int) ChatBotJobProfile {
+	profile := ChatBotJobProfile{
 		Version:   defaultDrawWorkerProfileVersion,
 		ProfileID: defaultDrawWorkerProfileID,
 		DrawPool: DrawWorkerPoolProfile{
@@ -156,7 +153,7 @@ func newEnvDrawWorkerProfile(drawWorkers, drawQueueSize int) DrawWorkerProfile {
 	return profile
 }
 
-func normalizeDrawWorkerProfile(profile DrawWorkerProfile) DrawWorkerProfile {
+func normalizeDrawWorkerProfile(profile ChatBotJobProfile) ChatBotJobProfile {
 	profile.ProfileID = strings.TrimSpace(profile.ProfileID)
 	profile.Source = strings.TrimSpace(profile.Source)
 
@@ -212,7 +209,7 @@ func profileIntOrDefault(value, fallback int) int {
 	return fallback
 }
 
-func validateLoadedDrawWorkerProfile(profile DrawWorkerProfile) error {
+func validateLoadedDrawWorkerProfile(profile ChatBotJobProfile) error {
 	problems := validateDrawWorkerProfile(profile, true)
 	if len(problems) == 0 {
 		return nil
@@ -221,7 +218,7 @@ func validateLoadedDrawWorkerProfile(profile DrawWorkerProfile) error {
 	return fmt.Errorf("validate CHATBOTGO_WORKER_PROFILE_JSON: %s", strings.Join(problems, "; "))
 }
 
-func validateDrawWorkerProfile(profile DrawWorkerProfile, requireIdentity bool) []string {
+func validateDrawWorkerProfile(profile ChatBotJobProfile, requireIdentity bool) []string {
 	var problems []string
 
 	if profile.Version != defaultDrawWorkerProfileVersion {
@@ -274,7 +271,7 @@ func validateWorkerJobPool(profile WorkerJobPoolProfile, path string) []string {
 	return problems
 }
 
-func hashDrawWorkerProfile(profile DrawWorkerProfile) string {
+func hashDrawWorkerProfile(profile ChatBotJobProfile) string {
 	canonical := struct {
 		Version        int                         `json:"version"`
 		ProfileID      string                      `json:"profile_id"`

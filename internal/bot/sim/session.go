@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
@@ -30,7 +31,7 @@ type simulationNarrativeResult struct {
 	rendered string
 }
 
-func (s Controller) loadSimResumeCheckpoint(ctx context.Context, meta *messageContext) (*simstate.Checkpoint, bool) {
+func (s Controller) loadSimResumeCheckpoint(ctx context.Context, meta *types.MessageContext) (*simstate.Checkpoint, bool) {
 	checkpoint, ok, err := s.Deps.SimCheckpoints.LoadCheckpoint(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID)
 	if err != nil {
 		if s.Deps.Logger != nil {
@@ -51,7 +52,7 @@ func (s Controller) loadSimResumeCheckpoint(ctx context.Context, meta *messageCo
 	return &checkpoint, true
 }
 
-func (s Controller) applySimResumeCheckpoint(ctx context.Context, meta *messageContext, checkpoint *simstate.Checkpoint) bool {
+func (s Controller) applySimResumeCheckpoint(ctx context.Context, meta *types.MessageContext, checkpoint *simstate.Checkpoint) bool {
 	previousState, hadPreviousState, err := s.Deps.SimStates.Load(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID)
 	if err != nil {
 		if s.Deps.Logger != nil {
@@ -82,7 +83,7 @@ func (s Controller) applySimResumeCheckpoint(ctx context.Context, meta *messageC
 	return true
 }
 
-func (s Controller) hasActiveSimState(ctx context.Context, meta *messageContext) (bool, error) {
+func (s Controller) hasActiveSimState(ctx context.Context, meta *types.MessageContext) (bool, error) {
 	if s.Deps.SimStates == nil {
 		return false, nil
 	}
@@ -99,7 +100,7 @@ func (s Controller) hasActiveSimState(ctx context.Context, meta *messageContext)
 	return ok, nil
 }
 
-func (s Controller) loadSimulationSession(ctx context.Context, meta *messageContext) (session.Session, error) {
+func (s Controller) loadSimulationSession(ctx context.Context, meta *types.MessageContext) (session.Session, error) {
 	sess, err := s.Deps.SimSessions.Load(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID)
 	if err != nil {
 		return session.Session{}, fmt.Errorf("load sim session: %w", err)
@@ -108,7 +109,7 @@ func (s Controller) loadSimulationSession(ctx context.Context, meta *messageCont
 	return sess, nil
 }
 
-func (s Controller) loadSimulationTurnState(ctx context.Context, meta *messageContext) (simulationTurnState, bool) {
+func (s Controller) loadSimulationTurnState(ctx context.Context, meta *types.MessageContext) (simulationTurnState, bool) {
 	if s.Deps.SimStates == nil || s.Deps.SimSessions == nil {
 		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send_sim_unavailable_message_failed")
 
@@ -154,7 +155,7 @@ func (s Controller) loadSimulationTurnState(ctx context.Context, meta *messageCo
 
 func (s Controller) commitSimulationTurn(
 	ctx context.Context,
-	meta *messageContext,
+	meta *types.MessageContext,
 	promptText string,
 	turnState *simulationTurnState,
 	turnResult *simulationTurnResult,
@@ -202,7 +203,7 @@ func (s Controller) commitSimulationTurn(
 	}
 }
 
-func (s Controller) loadSimulationHistory(ctx context.Context, meta *messageContext) ([]simstate.TurnRecord, error) {
+func (s Controller) loadSimulationHistory(ctx context.Context, meta *types.MessageContext) ([]simstate.TurnRecord, error) {
 	if s.Deps.SimHistory == nil {
 		return []simstate.TurnRecord{}, nil
 	}
@@ -215,7 +216,7 @@ func (s Controller) loadSimulationHistory(ctx context.Context, meta *messageCont
 	return records, nil
 }
 
-func (s Controller) appendSimulationHistory(ctx context.Context, meta *messageContext, record *simstate.TurnRecord) error {
+func (s Controller) appendSimulationHistory(ctx context.Context, meta *types.MessageContext, record *simstate.TurnRecord) error {
 	if s.Deps.SimHistory == nil {
 		return nil
 	}
@@ -227,7 +228,7 @@ func (s Controller) appendSimulationHistory(ctx context.Context, meta *messageCo
 	return nil
 }
 
-func (s Controller) handleSimComposeError(ctx context.Context, meta *messageContext, err error) {
+func (s Controller) handleSimComposeError(ctx context.Context, meta *types.MessageContext, err error) {
 	var validationErr *promptValidationError
 
 	if errors.As(err, &validationErr) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
@@ -53,7 +54,7 @@ func (r drawRuntimeStub) NewDependencyContext(ctx context.Context) (context.Cont
 	return context.WithCancel(ctx)
 }
 
-func (r drawRuntimeStub) AcquireUserLock(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool) {
+func (r drawRuntimeStub) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
 	return r.h.acquireUserLock(ctx, meta, scope, ttl)
 }
 
@@ -69,15 +70,15 @@ func (r drawRuntimeStub) DrawLockTimeout() time.Duration {
 	return drawMaxQueueAge + drawImageTimeout + lockSlack
 }
 
-func (r drawRuntimeStub) RejectIfBanned(meta *MessageMeta) bool {
+func (r drawRuntimeStub) RejectIfBanned(meta *types.MessageContext) bool {
 	return r.h.rejectIfBanned(meta)
 }
 
-func (r drawRuntimeStub) SkipThreadedImageIfGraftNotReady(meta *MessageMeta) bool {
+func (r drawRuntimeStub) SkipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool {
 	return r.h.skipThreadedImageIfGraftNotReady(meta)
 }
 
-func (r drawRuntimeStub) ResolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool {
+func (r drawRuntimeStub) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	return r.h.resolveActiveSessionUnderLock(ctx, meta)
 }
 
@@ -85,23 +86,23 @@ func (r drawRuntimeStub) ObserveIgnoredCommand() {
 	r.h.observeIgnoredCommand()
 }
 
-func (r drawRuntimeStub) SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool {
+func (r drawRuntimeStub) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
 	return r.h.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
-func (r drawRuntimeStub) NotifyQueueFull(ctx context.Context, meta *MessageMeta, failureLog string) {
-	r.h.sendReplyWithPolicy(ctx, meta, r.h.ctrl.Deps.Messages.Get("bot.draw.queue_full"), ReplyPolicy{FailureLog: failureLog})
+func (r drawRuntimeStub) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
+	r.h.sendReplyWithPolicy(ctx, meta, r.h.ctrl.Deps.Messages.Get("bot.draw.queue_full"), types.ReplyPolicy{FailureLog: failureLog})
 }
 
-func (r drawRuntimeStub) SendResponseMention(ctx context.Context, meta *MessageMeta, failureLog string) {
+func (r drawRuntimeStub) SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string) {
 	r.h.sendResponseMention(ctx, meta, failureLog)
 }
 
-func (r drawRuntimeStub) HandleGuardFailure(ctx context.Context, meta *MessageMeta, err error) {
+func (r drawRuntimeStub) HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error) {
 	r.h.handleGuardFailure(ctx, meta, err)
 }
 
-func (r drawRuntimeStub) FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string) {
+func (r drawRuntimeStub) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) {
 	r.h.finalizeAnswer(ctx, meta, promptText, answer, usage, model)
 }
 
@@ -109,10 +110,10 @@ func (r drawRuntimeStub) LogImageDownloadFailure(userID string, err error, image
 	r.h.logImageDownloadFailure(userID, err, imageURL)
 }
 
-func (r drawRuntimeStub) IsImageQuotaExemptRoom(meta *MessageMeta) bool {
+func (r drawRuntimeStub) IsImageQuotaExemptRoom(meta *types.MessageContext) bool {
 	return r.h.isImageQuotaExemptRoom(meta)
 }
 
-func (r drawRuntimeStub) IsImageQuotaExemptUser(meta *MessageMeta) bool {
+func (r drawRuntimeStub) IsImageQuotaExemptUser(meta *types.MessageContext) bool {
 	return r.h.isImageQuotaExemptUser(meta)
 }

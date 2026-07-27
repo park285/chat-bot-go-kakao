@@ -3,12 +3,14 @@ package bot
 import (
 	"testing"
 	"unicode"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestMentionReplySanitizesVisiblePrefixButPreservesRawMetadata(t *testing.T) {
 	const rawNickname = "민\u202e수"
 
-	cmd, ok := mentionReplyCommand(&messageContext{RoomID: "1", UserID: "7"}, rawNickname)
+	cmd, ok := mentionReplyCommand(&types.MessageContext{RoomID: "1", UserID: "7"}, rawNickname)
 	if !ok {
 		t.Fatal("mentionReplyCommand() ok = false")
 	}
@@ -25,7 +27,7 @@ func TestMentionReplySanitizesVisiblePrefixButPreservesRawMetadata(t *testing.T)
 func TestMentionReplyControlsOnlyUsesVisiblePlaceholderAndRawMetadata(t *testing.T) {
 	const rawNickname = "\u202e"
 
-	cmd, ok := mentionReplyCommand(&messageContext{RoomID: "1", UserID: "7"}, rawNickname)
+	cmd, ok := mentionReplyCommand(&types.MessageContext{RoomID: "1", UserID: "7"}, rawNickname)
 	if !ok {
 		t.Fatal("mentionReplyCommand() ok = false")
 	}
@@ -36,15 +38,15 @@ func TestMentionReplyControlsOnlyUsesVisiblePlaceholderAndRawMetadata(t *testing
 }
 
 func TestQuestionStatusNameStripsBidiControlsBeforePlaceholderAndTruncation(t *testing.T) {
-	if got := sanitizedStatusName(&messageContext{SenderName: "테\u202e스트"}); got != "테스트" {
+	if got := sanitizedStatusName(&types.MessageContext{SenderName: "테\u202e스트"}); got != "테스트" {
 		t.Fatalf("sanitizedStatusName() = %q, want %q", got, "테스트")
 	}
 
-	if got := sanitizedStatusName(&messageContext{SenderName: "\u202d\u202e"}); got != "사용자" {
+	if got := sanitizedStatusName(&types.MessageContext{SenderName: "\u202d\u202e"}); got != "사용자" {
 		t.Fatalf("sanitizedStatusName() = %q, want placeholder", got)
 	}
 
-	got := sanitizedStatusName(&messageContext{SenderName: "가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하\u202e"})
+	got := sanitizedStatusName(&types.MessageContext{SenderName: "가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하\u202e"})
 	if len([]rune(got)) != 40 {
 		t.Fatalf("sanitizedStatusName rune count = %d, want 40", len([]rune(got)))
 	}

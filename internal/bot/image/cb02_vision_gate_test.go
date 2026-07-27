@@ -1,6 +1,10 @@
 package image
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+)
 
 func TestCB02ImageMultimodalCheckedBeforeDownload_253f5ecd(t *testing.T) {
 	t.Parallel()
@@ -10,7 +14,7 @@ func TestCB02ImageMultimodalCheckedBeforeDownload_253f5ecd(t *testing.T) {
 	h.answer.noVision = true
 
 	ctrl := h.controller()
-	ctrl.ProcessImageQuestion(t.Context(), &MessageMeta{UserID: "user-1", RoomID: "room-1"}, "https://cdn.example/image.jpg", "describe")
+	ctrl.ProcessImageQuestion(t.Context(), &types.MessageContext{UserID: "user-1", RoomID: "room-1"}, "https://cdn.example/image.jpg", "describe")
 
 	if len(h.downloadURLs) != 0 {
 		t.Fatalf("download was attempted before vision support check: %#v", h.downloadURLs)
@@ -33,7 +37,7 @@ func TestCB02ImageDownloadProceedsWhenVisionSupported_253f5ecd(t *testing.T) {
 	h.answer.noVision = false
 
 	ctrl := h.controller()
-	ctrl.ProcessImageQuestion(t.Context(), &MessageMeta{UserID: "user-1", RoomID: "room-1"}, "https://cdn.example/image.jpg", "describe")
+	ctrl.ProcessImageQuestion(t.Context(), &types.MessageContext{UserID: "user-1", RoomID: "room-1"}, "https://cdn.example/image.jpg", "describe")
 
 	if len(h.downloadURLs) != 1 {
 		t.Fatalf("download not attempted with vision support: %#v", h.downloadURLs)

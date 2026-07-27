@@ -99,7 +99,7 @@ func TestLoadDrawWorkerProfileJSONOverridesDrawEnv(t *testing.T) {
 	}
 
 	if cfg.DrawWorkerProfile.ProfileID != "chatbotgo-prod-draw-20260526" || cfg.DrawWorkerProfile.Hash == "" || cfg.DrawWorkerProfile.Source != "profile-json" {
-		t.Fatalf("DrawWorkerProfile = %#v, want profile-json source with hash", cfg.DrawWorkerProfile)
+		t.Fatalf("ChatBotJobProfile = %#v, want profile-json source with hash", cfg.DrawWorkerProfile)
 	}
 }
 
@@ -144,7 +144,7 @@ func TestLoadDrawWorkerProfileJSONFileOverridesDrawEnv(t *testing.T) {
 	}
 
 	if cfg.DrawWorkerProfile.ProfileID != "chatbotgo-file-draw" || cfg.DrawWorkerProfile.Source != "profile-json-file" {
-		t.Fatalf("DrawWorkerProfile = %#v, want profile-json-file source", cfg.DrawWorkerProfile)
+		t.Fatalf("ChatBotJobProfile = %#v, want profile-json-file source", cfg.DrawWorkerProfile)
 	}
 }
 

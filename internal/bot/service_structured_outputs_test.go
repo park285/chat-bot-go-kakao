@@ -7,6 +7,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
@@ -98,7 +99,7 @@ func TestPrepareQuestionAnswerOutputBuildsSanitizedArtifact(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
 	output, err := prepareQuestionAnswerOutput(svc,
-		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"HTML 파일로 만들어줘",
 		parse.CommandAsk,
 		"gpt-test",
@@ -121,7 +122,7 @@ func TestPrepareQuestionAnswerOutputCanonicalizesMarkdownFileName(t *testing.T) 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
 	output, err := prepareQuestionAnswerOutput(svc,
-		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"Markdown 파일로 만들어줘",
 		parse.CommandAsk,
 		"gpt-test",
@@ -142,7 +143,7 @@ func TestPrepareQuestionAnswerOutputCanonicalizesMismatchedCodeExtension(t *test
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
 	output, err := prepareQuestionAnswerOutput(svc,
-		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"파일로 만들어줘",
 		parse.CommandAsk,
 		"gpt-test",
@@ -172,7 +173,7 @@ func TestPrepareQuestionAnswerOutputUsesObservedSearchMetadata(t *testing.T) {
 	}
 
 	output, err := prepareQuestionAnswerOutput(svc,
-		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"손목 보호대가 도움 될까?",
 		parse.CommandAsk,
 		"gpt-test",
@@ -196,7 +197,7 @@ func TestPrepareQuestionAnswerOutputReportsMissingObservedCitations(t *testing.T
 	}
 
 	output, err := prepareQuestionAnswerOutput(svc,
-		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"검색해줘",
 		parse.CommandAsk,
 		"gpt-test",
@@ -219,7 +220,7 @@ func TestPrepareQuestionAnswerOutputUsesBoundedSourceFallback(t *testing.T) {
 	}
 
 	output, err := prepareQuestionAnswerOutput(svc,
-		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"HTTP/3 RFC를 확인해줘",
 		parse.CommandAsk,
 		"gpt-test",
@@ -240,7 +241,7 @@ func TestPrepareQuestionAnswerOutputRemovesUnobservedSourceCandidates(t *testing
 
 	completion := cliproxy.CompletionResult{Text: `{"response_mode":"answer","answer_body":"검색 없는 답변입니다.","artifact":null,"search_status":"not_applicable","sources":[{"title":"임의 출처","url":"https://unverified.example/source"}]}`}
 	output, err := prepareQuestionAnswerOutput(svc,
-		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"안정된 사실 질문",
 		parse.CommandAsk,
 		"gpt-test",

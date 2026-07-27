@@ -10,14 +10,16 @@ import (
 
 	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 const defaultCatalogRefreshInterval = 30 * time.Second
 
-func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendParams) (RecentMeta, error) {
+func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendParams) (memtypes.RecentMeta, error) {
 	client, err := r.clientOrError()
 	if err != nil {
-		return RecentMeta{}, fmt.Errorf("append repository client: %w", err)
+		return memtypes.RecentMeta{}, fmt.Errorf("append repository client: %w", err)
 	}
 
 	r.sessionLocks.Lock(params.SID)
@@ -27,7 +29,7 @@ func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendPara
 
 	appliedMeta, applied, err := r.loadAppliedExchangeMeta(ctx, client, params.SID, params.IdempotencyKey)
 	if err != nil {
-		return RecentMeta{}, fmt.Errorf("load applied exchange marker: %w", err)
+		return memtypes.RecentMeta{}, fmt.Errorf("load applied exchange marker: %w", err)
 	}
 
 	if applied {
@@ -36,37 +38,37 @@ func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendPara
 
 	snapshot, err := r.LoadOrMigrate(ctx, params.SID)
 	if err != nil {
-		return RecentMeta{}, fmt.Errorf("load session before append: %w", err)
+		return memtypes.RecentMeta{}, fmt.Errorf("load session before append: %w", err)
 	}
 
 	userTurn, assistTurn := r.completeExchangeTurns(snapshot.RecentMeta, params)
 
 	userJSON, err := json.Marshal(userTurn)
 	if err != nil {
-		return RecentMeta{}, fmt.Errorf("marshal user turn: %w", err)
+		return memtypes.RecentMeta{}, fmt.Errorf("marshal user turn: %w", err)
 	}
 
 	assistJSON, err := json.Marshal(assistTurn)
 	if err != nil {
-		return RecentMeta{}, fmt.Errorf("marshal assistant turn: %w", err)
+		return memtypes.RecentMeta{}, fmt.Errorf("marshal assistant turn: %w", err)
 	}
 
 	now := r.now()
 
 	pinned, err := r.sessionPinned(ctx, client, params.SID)
 	if err != nil {
-		return RecentMeta{}, fmt.Errorf("load pinned state before append: %w", err)
+		return memtypes.RecentMeta{}, fmt.Errorf("load pinned state before append: %w", err)
 	}
 
 	recentLen, err := r.runAppendExchangeTransaction(ctx, client, params, userTurn, assistTurn, userJSON, assistJSON, now, pinned)
 	if err != nil {
-		return RecentMeta{}, fmt.Errorf("run append exchange transaction: %w", err)
+		return memtypes.RecentMeta{}, fmt.Errorf("run append exchange transaction: %w", err)
 	}
 
 	if recentLen > int64(r.recentEmergencyCeiling) {
 		resp := client.Do(ctx, client.B().Hset().Key(RecentMetaKey(params.SID)).FieldValue().FieldValue("overflow_flag", "1").Build())
 		if respErr := resp.Error(); respErr != nil {
-			return RecentMeta{}, fmt.Errorf("set append overflow flag: %w", respErr)
+			return memtypes.RecentMeta{}, fmt.Errorf("set append overflow flag: %w", respErr)
 		}
 	}
 
@@ -74,7 +76,7 @@ func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendPara
 
 	recentMeta, err := r.loadRecentMeta(ctx, client, params.SID)
 	if err != nil {
-		return RecentMeta{}, fmt.Errorf("reload recent meta after append: %w", err)
+		return memtypes.RecentMeta{}, fmt.Errorf("reload recent meta after append: %w", err)
 	}
 
 	return recentMeta, nil
@@ -84,7 +86,7 @@ func (r *ValkeyRepository) runAppendExchangeTransaction(
 	ctx context.Context,
 	client valkey.Client,
 	params AppendParams,
-	userTurn, assistTurn Turn,
+	userTurn, assistTurn memtypes.Turn,
 	userJSON, assistJSON []byte,
 	now time.Time,
 	pinned bool,
@@ -135,25 +137,25 @@ func (r *ValkeyRepository) runAppendExchangeTransaction(
 	return recentLen, nil
 }
 
-func (r *ValkeyRepository) loadAppliedExchangeMeta(ctx context.Context, client valkey.Client, sid, idempotencyKey string) (RecentMeta, bool, error) {
+func (r *ValkeyRepository) loadAppliedExchangeMeta(ctx context.Context, client valkey.Client, sid, idempotencyKey string) (memtypes.RecentMeta, bool, error) {
 	if idempotencyKey == "" {
-		return RecentMeta{}, false, nil
+		return memtypes.RecentMeta{}, false, nil
 	}
 
 	// 이 사전 확인은 process-local session lock과 단일 writer guard를 전제로 한다.
 	// 여러 writer가 생기면 원자적 compare-and-append 프로토콜로 다시 설계해야 한다.
 	applied, err := r.exchangeAlreadyApplied(ctx, client, sid, idempotencyKey)
 	if err != nil {
-		return RecentMeta{}, false, fmt.Errorf("check applied exchange before append: %w", err)
+		return memtypes.RecentMeta{}, false, fmt.Errorf("check applied exchange before append: %w", err)
 	}
 
 	if !applied {
-		return RecentMeta{}, false, nil
+		return memtypes.RecentMeta{}, false, nil
 	}
 
 	recentMeta, err := r.loadRecentMeta(ctx, client, sid)
 	if err != nil {
-		return RecentMeta{}, false, fmt.Errorf("load recent meta for applied exchange: %w", err)
+		return memtypes.RecentMeta{}, false, fmt.Errorf("load recent meta for applied exchange: %w", err)
 	}
 
 	return recentMeta, true, nil
@@ -229,7 +231,7 @@ func (r *ValkeyRepository) refreshAppendCatalogKeys(ctx context.Context, client 
 	)
 }
 
-func (r *ValkeyRepository) completeExchangeTurns(recentMeta RecentMeta, params AppendParams) (Turn, Turn) {
+func (r *ValkeyRepository) completeExchangeTurns(recentMeta memtypes.RecentMeta, params AppendParams) (memtypes.Turn, memtypes.Turn) {
 	now := r.now()
 	exchangeID := recentMeta.ExchangeSeq + 1
 	userTurnID := recentMeta.TurnSeq + 1
@@ -237,7 +239,7 @@ func (r *ValkeyRepository) completeExchangeTurns(recentMeta RecentMeta, params A
 
 	userTurn := params.UserTurn
 	if userTurn.Role == "" {
-		userTurn.Role = RoleUser
+		userTurn.Role = memtypes.RoleUser
 	}
 
 	userTurn.TurnID = userTurnID
@@ -253,7 +255,7 @@ func (r *ValkeyRepository) completeExchangeTurns(recentMeta RecentMeta, params A
 
 	assistTurn := params.AssistTurn
 	if assistTurn.Role == "" {
-		assistTurn.Role = RoleAssistant
+		assistTurn.Role = memtypes.RoleAssistant
 	}
 
 	assistTurn.TurnID = assistTurnID
@@ -270,15 +272,15 @@ func (r *ValkeyRepository) completeExchangeTurns(recentMeta RecentMeta, params A
 	return userTurn, assistTurn
 }
 
-func (r *ValkeyRepository) loadRecentMeta(ctx context.Context, client valkey.Client, sid string) (RecentMeta, error) {
+func (r *ValkeyRepository) loadRecentMeta(ctx context.Context, client valkey.Client, sid string) (memtypes.RecentMeta, error) {
 	resp := client.Do(ctx, client.B().Hgetall().Key(RecentMetaKey(sid)).Build())
 	if err := resp.Error(); err != nil && !valkey.IsValkeyNil(err) {
-		return RecentMeta{}, fmt.Errorf("load recent meta hash: %w", err)
+		return memtypes.RecentMeta{}, fmt.Errorf("load recent meta hash: %w", err)
 	}
 
 	meta, err := decodeRecentMeta(resp)
 	if err != nil {
-		return RecentMeta{}, fmt.Errorf("decode recent meta hash: %w", err)
+		return memtypes.RecentMeta{}, fmt.Errorf("decode recent meta hash: %w", err)
 	}
 
 	if meta.UpdatedAt.IsZero() {

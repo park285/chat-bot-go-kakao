@@ -1,6 +1,10 @@
 package memoryv2
 
-import "strings"
+import (
+	"strings"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+)
 
 const reasonCurrentInputEmergencyBudget = "current_input_emergency_budget"
 
@@ -16,7 +20,7 @@ type TriggerDecision struct {
 	UsedFallbackWindow bool
 }
 
-func ShouldCompact(policy *BudgetPolicy, meta *RecentMeta, fallbackModel string, windows ContextWindowResolver) TriggerDecision {
+func ShouldCompact(policy *memtypes.BudgetPolicy, meta *memtypes.RecentMeta, fallbackModel string, windows ContextWindowResolver) TriggerDecision {
 	decision := TriggerDecision{}
 
 	if policy == nil || meta == nil {
@@ -76,7 +80,7 @@ func ShouldCompact(policy *BudgetPolicy, meta *RecentMeta, fallbackModel string,
 	return decision
 }
 
-func ShouldCompactCurrentInput(policy *BudgetPolicy, meta *RecentMeta, currentModel string, inputTokens int, windows ContextWindowResolver) TriggerDecision {
+func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.RecentMeta, currentModel string, inputTokens int, windows ContextWindowResolver) TriggerDecision {
 	decision := TriggerDecision{}
 
 	if policy == nil || meta == nil || inputTokens <= 0 {

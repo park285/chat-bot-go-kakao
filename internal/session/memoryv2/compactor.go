@@ -1,11 +1,13 @@
 package memoryv2
 
+import memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+
 type CompactPrefix struct {
-	Turns  []Turn
+	Turns  []memtypes.Turn
 	Replay int
 }
 
-func ChoosePrefixToCompact(recent []Turn, targetTailExchanges, targetTailTokens, minReplay, maxReplay int) CompactPrefix {
+func ChoosePrefixToCompact(recent []memtypes.Turn, targetTailExchanges, targetTailTokens, minReplay, maxReplay int) CompactPrefix {
 	if len(recent) == 0 {
 		return CompactPrefix{}
 	}
@@ -22,7 +24,7 @@ func ChoosePrefixToCompact(recent []Turn, targetTailExchanges, targetTailTokens,
 		keepIndex = groups[tailStartGroup].start
 	}
 
-	prefix := append([]Turn(nil), recent[:keepIndex]...)
+	prefix := append([]memtypes.Turn(nil), recent[:keepIndex]...)
 
 	replay := sumReplayTokens(prefix)
 	if replay < minReplay {
@@ -63,7 +65,7 @@ func normalizeKeepGroups(targetTailExchanges, totalGroups int) int {
 	return targetTailExchanges
 }
 
-func trimPrefixGroupsToMax(prefix []Turn, replay, maxReplay int) CompactPrefix {
+func trimPrefixGroupsToMax(prefix []memtypes.Turn, replay, maxReplay int) CompactPrefix {
 	prefixGroups := groupTurnsByExchange(prefix)
 
 	for len(prefixGroups) > 0 && replay > maxReplay {
@@ -73,12 +75,12 @@ func trimPrefixGroupsToMax(prefix []Turn, replay, maxReplay int) CompactPrefix {
 	return CompactPrefix{Turns: prefix, Replay: replay}
 }
 
-func popLastPrefixGroup(prefix []Turn, replay int, groups []exchangeGroup) ([]Turn, int, []exchangeGroup) {
+func popLastPrefixGroup(prefix []memtypes.Turn, replay int, groups []exchangeGroup) ([]memtypes.Turn, int, []exchangeGroup) {
 	last := groups[len(groups)-1]
 	return prefix[:last.start], replay - last.tokens, groups[:len(groups)-1]
 }
 
-func sumReplayTokens(turns []Turn) int {
+func sumReplayTokens(turns []memtypes.Turn) int {
 	sum := 0
 
 	for _, turn := range turns {
@@ -94,7 +96,7 @@ type exchangeGroup struct {
 	tokens int
 }
 
-func groupTurnsByExchange(turns []Turn) []exchangeGroup {
+func groupTurnsByExchange(turns []memtypes.Turn) []exchangeGroup {
 	if len(turns) == 0 {
 		return nil
 	}

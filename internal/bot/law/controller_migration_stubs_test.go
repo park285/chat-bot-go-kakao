@@ -10,8 +10,8 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/integrations/beopmang"
 )
 
 type testLawGenerator struct {

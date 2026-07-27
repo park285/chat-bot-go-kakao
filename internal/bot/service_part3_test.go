@@ -13,12 +13,13 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
+	answerpresentation "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/presentation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
-	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func testStructuredOutputSchemaByName(t *testing.T, name string) map[string]any {
@@ -102,7 +103,7 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 }
 
 func withAdminOptions(opts Options) Options {
-	opts.Admin = &AdminOptions{
+	opts.Admin = &adminchat.Options{
 		RoomIDs:    []string{testAdminRoom},
 		Authorizer: admin.NewAuthorizer("secret", []string{"admin-1", testViewerID, testOperatorID}, map[string]string{testViewerID: "viewer", testOperatorID: "operator"}, httputil.NewFixedWindowRateLimiter(10, time.Minute, httputil.FixedWindowOptions{})),
 		Runtime: admin.RuntimeSummary{
@@ -134,10 +135,10 @@ func assertCasualAskReply(t *testing.T, reply string) {
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 뭐해", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
-	assertSingleReply(t, replier.messages, answer.CompactCasualReply)
+	assertSingleReply(t, replier.messages, answerpresentation.CompactCasualReply)
 
-	if got := sessions.appendedAnswer; got != answer.CompactCasualReply {
-		t.Fatalf("persisted answer = %q, want %q", got, answer.CompactCasualReply)
+	if got := sessions.appendedAnswer; got != answerpresentation.CompactCasualReply {
+		t.Fatalf("persisted answer = %q, want %q", got, answerpresentation.CompactCasualReply)
 	}
 }
 

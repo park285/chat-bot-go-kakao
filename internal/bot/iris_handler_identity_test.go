@@ -5,7 +5,8 @@ import (
 
 	"github.com/park285/iris-client-go/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 func TestCanonicalMessageIDFromIrisContextPrefersRuntimeIdentity(t *testing.T) {
@@ -41,7 +42,7 @@ func TestCanonicalMessageIDFromIrisContextFallsBackAcrossStableBranches(t *testi
 }
 
 func TestCanonicalMessageIDPropagatesIntoMessageContext(t *testing.T) {
-	incoming := &IncomingMessage{CanonicalMessageID: " message:1 "}
+	incoming := &types.IncomingMessage{CanonicalMessageID: " message:1 "}
 	if got := messageContextFromIncoming(incoming).CanonicalMessageID; got != "message:1" {
 		t.Fatalf("MessageContext.CanonicalMessageID = %q, want message:1", got)
 	}

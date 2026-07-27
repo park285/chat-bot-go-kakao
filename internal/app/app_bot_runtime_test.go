@@ -13,9 +13,9 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 )
 
 func TestBuildBotRuntime_ReturnsServiceAndClients(t *testing.T) {

@@ -7,18 +7,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	drawgeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/draw/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 type stubImageCreator struct {
-	result *bot.DrawImageResult
+	result *draw.DrawImageResult
 	err    error
 	calls  int
 }
 
-func (c *stubImageCreator) GenerateImage(_ context.Context, _, _ string) (*bot.DrawImageResult, error) {
+func (c *stubImageCreator) GenerateImage(_ context.Context, _, _ string) (*draw.DrawImageResult, error) {
 	c.calls++
 
 	if c.err != nil {
@@ -36,9 +36,9 @@ func TestIncompleteStream_NoFallback_23325edd(t *testing.T) {
 	}
 
 	primary := &stubImageCreator{err: mapCliproxyImageError(cliproxy.ErrIncompleteImageStream)}
-	fallback := &stubImageCreator{result: &bot.DrawImageResult{MIMEType: "image/png", ImageData: []byte("gemini-png")}}
+	fallback := &stubImageCreator{result: &draw.DrawImageResult{MIMEType: "image/png", ImageData: []byte("gemini-png")}}
 
-	chain := draw.NewChainedImageCreator(primary, fallback, time.Second, 100*time.Millisecond, slog.New(slog.DiscardHandler))
+	chain := drawgeneration.NewChainedImageCreator(primary, fallback, time.Second, 100*time.Millisecond, slog.New(slog.DiscardHandler))
 
 	_, err := chain.GenerateImage(t.Context(), "prompt", "system")
 	if err == nil {

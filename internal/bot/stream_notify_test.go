@@ -10,7 +10,8 @@ import (
 
 	"github.com/park285/iris-client-go/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
@@ -77,7 +78,7 @@ func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
 	doneCh := make(chan struct{})
 	close(doneCh) // 즉시 완료
 
-	(answer.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(t.Context(), &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
+	(answerpipeline.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(t.Context(), &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 	assertNoReplies(t, replier.messages)
 }
 
@@ -106,7 +107,7 @@ func assertStreamNotifierCount(t *testing.T, firstDelay, secondDelay time.Durati
 	finished := make(chan struct{})
 
 	go func() {
-		(answer.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(t.Context(), &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
+		(answerpipeline.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(t.Context(), &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 		close(finished)
 	}()
 
@@ -144,7 +145,7 @@ func TestRunStreamNotifiers_ContextCancelStops(t *testing.T) {
 	cancel() // 즉시 취소
 
 	doneCh := make(chan struct{})
-	(answer.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(ctx, &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
+	(answerpipeline.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(ctx, &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 	assertNoReplies(t, replier.messages)
 }
 
@@ -158,9 +159,9 @@ func TestRunWithProgressNotifiersJoinsInFlightReply(t *testing.T) {
 	result := make(chan error, 1)
 
 	go func() {
-		_, err := (answer.Controller{Deps: answerDepsVal(svc)}).RunWithProgressNotifiers(
+		_, err := (answerpipeline.Controller{Deps: answerDepsVal(svc)}).RunWithProgressNotifiers(
 			t.Context(),
-			&messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID},
+			&types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID},
 			func() (cliproxy.CompletionResult, error) {
 				select {
 				case <-replier.started:

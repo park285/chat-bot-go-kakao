@@ -12,7 +12,8 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 type mentionInboxDelivery struct {
@@ -46,7 +47,7 @@ func newMentionInboxDelivery(opts *Options, logger *slog.Logger) *mentionInboxDe
 	}
 }
 
-func (delivery *mentionInboxDelivery) handleReturn(ctx context.Context, msg *IncomingMessage, meta *messageContext) bool {
+func (delivery *mentionInboxDelivery) handleReturn(ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext) bool {
 	roomID, userID, eligible := delivery.returnIdentity(msg, meta)
 	if !eligible {
 		return true
@@ -139,7 +140,7 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 		return true
 	}
 
-	sendErr := delivery.replier.SendMarkdownReply(ctx, MarkdownReplyCommand{
+	sendErr := delivery.replier.SendMarkdownReply(ctx, types.MarkdownReplyCommand{
 		RoomID:          claim.RoomID,
 		Markdown:        claim.MarkdownBody,
 		ClientRequestID: mentioninbox.ClientRequestID(claim.ID),

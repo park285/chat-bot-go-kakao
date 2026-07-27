@@ -3,6 +3,8 @@ package profile
 import (
 	"strings"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
 const testCurrentNickname = "생각이 떠오른 스카피"
@@ -64,7 +66,7 @@ func TestRenderWhoNicknameHistoryMessagesIncludesDesignatedLine(t *testing.T) {
 	results := []NicknameLookupResult{{
 		UserID:   "5011091868391606111",
 		Nickname: testCurrentNickname,
-		History: []NicknameHistoryEntry{{
+		History: []chatstats.NicknameHistoryEntry{{
 			OldNickname: "행복한 춘식이",
 			NewNickname: testCurrentNickname,
 			Timestamp:   1778226335000,

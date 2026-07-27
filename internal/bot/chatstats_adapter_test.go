@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
@@ -62,7 +63,7 @@ func (l *limitRecordingProfileLookup) ListMembersByUserID(context.Context, strin
 	return nil, nil
 }
 
-func (l *limitRecordingProfileLookup) ListNicknameHistory(_ context.Context, _, _ string, limit int) ([]profile.NicknameHistoryEntry, error) {
+func (l *limitRecordingProfileLookup) ListNicknameHistory(_ context.Context, _, _ string, limit int) ([]chatstats.NicknameHistoryEntry, error) {
 	l.lastLimit = limit
 
 	return nil, nil

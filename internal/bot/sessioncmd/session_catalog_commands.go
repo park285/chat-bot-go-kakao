@@ -6,12 +6,13 @@ import (
 	"log/slog"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 // handleSessionListCommand는 !세션 명령을 처리하여 세션 목록을 표시한다.
-func (s Controller) handleSessionListCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
+func (s Controller) handleSessionListCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if s.Deps.Catalog == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 

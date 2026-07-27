@@ -7,6 +7,7 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestWithDefaultOptions(t *testing.T) {
@@ -231,7 +232,7 @@ func TestHandleAskCommandReturnsWhileAnswerJobRuns(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		svc.handleAskCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: testHello})
+		svc.handleAskCommand(t.Context(), &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: testHello})
 	}()
 
 	select {
@@ -309,7 +310,7 @@ func TestCloseDropsQueuedCommandJobs(t *testing.T) {
 
 	svc.inlineCommandJobs = false
 
-	svc.handleAskCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: testHello})
+	svc.handleAskCommand(t.Context(), &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: testHello})
 
 	if err := svc.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)

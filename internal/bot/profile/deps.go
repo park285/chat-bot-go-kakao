@@ -5,10 +5,10 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -20,7 +20,7 @@ type Deps struct {
 	Runtime                      Runtime
 	ProfileLookup                LookupClient
 	DesignatedNames              map[string]map[string]string
-	DesignatedIndex              DesignatedNameIndex
+	DesignatedIndex              designated.Index
 	NicknameHistoryDisplayLimits map[string]map[string]int
 	Messages                     *messageprovider.Provider
 	Logger                       *slog.Logger
@@ -32,7 +32,7 @@ func (c Controller) designatedNamesForRoom(roomID string) map[string]string {
 
 func (c Controller) reverseDesignatedLookupForRoom(roomID, query string) []string {
 	if c.Deps.DesignatedIndex != nil {
-		return c.Deps.DesignatedIndex.lookup(roomID, query)
+		return c.Deps.DesignatedIndex.Lookup(roomID, query)
 	}
 
 	return reverseDesignatedLookup(c.designatedNamesForRoom(roomID), query)
@@ -55,21 +55,11 @@ func (c Controller) nicknameHistoryDisplayLimit(roomID, userID string) int {
 
 //nolint:interfacebloat // 프로필 조회 + 닉네임 이력 + 이미지 응답 런타임 경계.
 type Runtime interface {
-	SendReplyWithPolicy(ctx context.Context, meta *messageContext, message, failureLog string) bool
-	RejectIfBanned(meta *messageContext) bool
-	DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
-	SendImageReply(ctx context.Context, cmd ImageReplyCommand) error
+	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
+	RejectIfBanned(meta *types.MessageContext) bool
+	DownloadImage(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error)
+	SendImageReply(ctx context.Context, cmd draw.ImageReplyCommand) error
 	ReplyContext(ctx context.Context) context.Context
-	MentionTargetsWithPromptNames(prompt string, targets []IncomingMentionTarget) []IncomingMentionTarget
-	ImageReplyCommand(meta *messageContext, imageData []byte, mimeType string) ImageReplyCommand
+	MentionTargetsWithPromptNames(prompt string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget
+	ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) draw.ImageReplyCommand
 }
-
-type messageContext = bottypes.MessageContext
-
-type IncomingMentionTarget = bottypes.IncomingMentionTarget
-
-type ImageReplyCommand = draw.ImageReplyCommand
-
-type ImageDownloadResult = image.ImageDownloadResult
-
-type NicknameHistoryEntry = chatstats.NicknameHistoryEntry

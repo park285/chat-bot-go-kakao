@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"unicode"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestNicknameUpdateSanitizesNotificationAndLogButKeepsRawEventEquality(t *testing.T) {
@@ -17,7 +19,7 @@ func TestNicknameUpdateSanitizesNotificationAndLogButKeepsRawEventEquality(t *te
 		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
 	}}
 
-	controller.HandleMemberNicknameUpdated(t.Context(), `{"type":"member_nickname_updated","sourceLogId":7,"chatId":8,"userId":9,"previousDisplayName":"같음","currentDisplayName":"같\u202e음","createdAtMs":10}`, &MessageMeta{})
+	controller.HandleMemberNicknameUpdated(t.Context(), `{"type":"member_nickname_updated","sourceLogId":7,"chatId":8,"userId":9,"previousDisplayName":"같음","currentDisplayName":"같\u202e음","createdAtMs":10}`, &types.MessageContext{})
 
 	if runtime.calls != 1 {
 		t.Fatalf("notification calls = %d, want 1 because raw event names differ", runtime.calls)
@@ -35,7 +37,7 @@ func TestNicknameUpdateControlsOnlyUsesDisplayPlaceholders(t *testing.T) {
 	runtime := &recordingRuntime{}
 	controller := Controller{Deps: Deps{Runtime: runtime, Messages: newTestMessages(t), NicknameEvents: NewNicknameEventDeduper()}}
 
-	controller.HandleMemberNicknameUpdated(t.Context(), `{"type":"member_nickname_updated","sourceLogId":7,"chatId":8,"userId":9,"previousDisplayName":"\u202d","currentDisplayName":"\u202e","createdAtMs":10}`, &MessageMeta{})
+	controller.HandleMemberNicknameUpdated(t.Context(), `{"type":"member_nickname_updated","sourceLogId":7,"chatId":8,"userId":9,"previousDisplayName":"\u202d","currentDisplayName":"\u202e","createdAtMs":10}`, &types.MessageContext{})
 
 	if runtime.calls != 1 || !strings.Contains(runtime.messages[0], "(이전 닉 없음)") || !strings.Contains(runtime.messages[0], "(현재 닉 없음)") {
 		t.Fatalf("messages = %#v, want controls-only placeholders", runtime.messages)

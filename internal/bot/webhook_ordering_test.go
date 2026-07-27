@@ -4,12 +4,14 @@ import (
 	"testing"
 
 	"github.com/park285/iris-client-go/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestExecutionPartitionConcurrencyMatrix(t *testing.T) {
 	t.Parallel()
 
-	partition := func(userID, text string) ExecutionPartition {
+	partition := func(userID, text string) types.ExecutionPartition {
 		t.Helper()
 
 		resolved, ok := ResolveWebhookExecutionPartition(&webhook.Message{
@@ -50,12 +52,12 @@ func TestExecutionPartitionConcurrencyMatrix(t *testing.T) {
 func TestExecutionPartitionPersistedEncodingCompatibility(t *testing.T) {
 	t.Parallel()
 
-	standard, ok := ResolveExecutionPartition(" user-1 ", testRoomID, "thread", ExecutionLaneStandard)
+	standard, ok := types.ResolveExecutionPartition(" user-1 ", testRoomID, "thread", types.ExecutionLaneStandard)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(standard) failed")
 	}
 
-	draw, ok := ResolveExecutionPartition("user-1", testRoomID, "thread", ExecutionLaneDraw)
+	draw, ok := types.ResolveExecutionPartition("user-1", testRoomID, "thread", types.ExecutionLaneDraw)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(draw) failed")
 	}
@@ -129,7 +131,7 @@ func TestExecutionPartitionFallsBackToRoomThreadWithoutIdentity(t *testing.T) {
 func TestResolveExecutionPartitionRejectsUnknownLane(t *testing.T) {
 	t.Parallel()
 
-	if _, ok := ResolveExecutionPartition("user-1", testRoomID, "thread", ExecutionLane("unknown")); ok {
+	if _, ok := types.ResolveExecutionPartition("user-1", testRoomID, "thread", types.ExecutionLane("unknown")); ok {
 		t.Fatal("ResolveExecutionPartition() accepted an unknown lane")
 	}
 }

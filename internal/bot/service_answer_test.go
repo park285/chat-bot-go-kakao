@@ -9,8 +9,10 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
 func TestHandleAskUsageCommandUsesCatalogHelp(t *testing.T) {
@@ -43,9 +45,9 @@ bot:
 		t.Fatalf("NewService() error = %v", err)
 	}
 
-	svc.handleAskUsageCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{})
+	svc.handleAskUsageCommand(t.Context(), &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{})
 
-	assertSingleReply(t, replier.messages, questionHelpPlaintext())
+	assertSingleReply(t, replier.messages, questionhelp.Plaintext())
 
 	if metrics.usageReplies != 1 {
 		t.Fatalf("usageReplies = %d, want 1", metrics.usageReplies)
@@ -75,7 +77,7 @@ func TestServiceSimpleTemplateReplies(t *testing.T) {
 		guard     promptGuard
 		wantReply string
 	}{
-		{name: "usage", message: testAskBare, guard: allowGuard{}, wantReply: questionHelpPlaintext()},
+		{name: "usage", message: testAskBare, guard: allowGuard{}, wantReply: questionhelp.Plaintext()},
 		{name: "guard failure", message: testAskCommand, guard: failingGuard{}, wantReply: "template_failed"},
 	}
 	for _, tc := range cases {

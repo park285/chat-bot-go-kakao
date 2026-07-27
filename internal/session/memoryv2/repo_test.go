@@ -7,6 +7,8 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 func newTestRepository(t *testing.T) (*ValkeyRepository, *miniredis.Miniredis, valkey.Client) {
@@ -44,7 +46,7 @@ func mustMarshalTurn(t *testing.T, turn any) string {
 	return string(raw)
 }
 
-func loadStoredTurns(t *testing.T, client valkey.Client, sid string) []Turn {
+func loadStoredTurns(t *testing.T, client valkey.Client, sid string) []memtypes.Turn {
 	t.Helper()
 
 	values, err := client.Do(t.Context(), client.B().Lrange().Key(RecentKey(sid)).Start(0).Stop(-1).Build()).AsStrSlice()
@@ -52,9 +54,9 @@ func loadStoredTurns(t *testing.T, client valkey.Client, sid string) []Turn {
 		t.Fatalf("Lrange() error = %v", err)
 	}
 
-	turns := make([]Turn, 0, len(values))
+	turns := make([]memtypes.Turn, 0, len(values))
 	for _, value := range values {
-		var turn Turn
+		var turn memtypes.Turn
 
 		if err := json.Unmarshal([]byte(value), &turn); err != nil {
 			t.Fatalf("Unmarshal() error = %v", err)

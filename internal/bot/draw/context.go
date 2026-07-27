@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	stringutil "github.com/park285/shared-go/pkg/stringutil"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -25,7 +27,7 @@ func replyContext(ctx context.Context) context.Context {
 	return ctx
 }
 
-func replyClientRequestID(meta *MessageMeta, kind, payload string) string {
+func replyClientRequestID(meta *types.MessageContext, kind, payload string) string {
 	if meta == nil {
 		return ""
 	}
@@ -45,7 +47,7 @@ func replyClientRequestID(meta *MessageMeta, kind, payload string) string {
 	return strings.Join(parts, ":")
 }
 
-func replyDedupSeed(meta *MessageMeta) string {
+func replyDedupSeed(meta *types.MessageContext) string {
 	if chatLogID := strings.TrimSpace(meta.ChatLogID); chatLogID != "" {
 		return chatLogID
 	}

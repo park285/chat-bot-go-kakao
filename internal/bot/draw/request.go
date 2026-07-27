@@ -8,6 +8,7 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -24,9 +25,7 @@ type drawGenerationRequest struct {
 	previousState     *ImageState
 }
 
-type GenerationRequest = drawGenerationRequest
-
-func NewGenerationRequestForEdit(edit *DrawImageEditRequest) GenerationRequest {
+func newGenerationRequestForEdit(edit *DrawImageEditRequest) drawGenerationRequest {
 	return drawGenerationRequest{edit: edit}
 }
 
@@ -38,7 +37,7 @@ func (r drawGenerationRequest) Prompt() string {
 	return r.prompt
 }
 
-func (s Controller) handleDrawRequest(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest) bool {
+func (s Controller) handleDrawRequest(ctx context.Context, meta *types.MessageContext, promptText string, request drawGenerationRequest) bool {
 	result, err := s.generateDrawImage(ctx, request)
 	if err != nil {
 		s.handleDrawGenerationError(ctx, meta, err)
@@ -61,7 +60,7 @@ func (s Controller) handleDrawRequest(ctx context.Context, meta *MessageMeta, pr
 	return imageAcquired
 }
 
-func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *MessageMeta, promptText, systemInstruction string) (drawGenerationRequest, error) {
+func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *types.MessageContext, promptText, systemInstruction string) (drawGenerationRequest, error) {
 	state, ok := s.loadPreviousDrawState(ctx, meta)
 	latestPrompt := s.buildDrawPromptWithSessionContext(ctx, meta, promptText)
 
@@ -119,10 +118,10 @@ func (s Controller) buildDrawGenerationRequestFromState(
 	return request, nil
 }
 
-func (s Controller) BuildDrawGenerationRequest(ctx context.Context, meta *MessageMeta, promptText, systemInstruction string) (GenerationRequest, error) {
+func (s Controller) buildDrawGenerationRequestForTest(ctx context.Context, meta *types.MessageContext, promptText, systemInstruction string) (drawGenerationRequest, error) {
 	request, err := s.buildDrawGenerationRequest(ctx, meta, promptText, systemInstruction)
 	if err != nil {
-		return GenerationRequest{}, fmt.Errorf("build draw generation request: %w", err)
+		return drawGenerationRequest{}, fmt.Errorf("build draw generation request: %w", err)
 	}
 
 	return request, nil
@@ -165,7 +164,7 @@ func cloneDrawGenerationRequest(request drawGenerationRequest) drawGenerationReq
 	return cloned
 }
 
-func (s Controller) buildDrawPromptWithSessionContext(ctx context.Context, meta *MessageMeta, promptText string) string {
+func (s Controller) buildDrawPromptWithSessionContext(ctx context.Context, meta *types.MessageContext, promptText string) string {
 	promptText = strings.TrimSpace(promptText)
 	if promptText == "" || meta == nil || isNilDependency(s.Deps.Sessions) {
 		return promptText

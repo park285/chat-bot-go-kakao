@@ -9,14 +9,15 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-const sessionLockTimeout = 30 * time.Second
+const SessionLockTimeout = 30 * time.Second
 
 // handleSessionLoadCommand는 !세션 [번호] 명령을 처리하여 지정 세션을 활성화한다.
-func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
@@ -31,7 +32,7 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *messageC
 	}
 
 	// 1. 세션 변경 락 (room:user 단위)
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, sessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, SessionLockTimeout)
 	if !ok {
 		return
 	}
@@ -47,7 +48,7 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *messageC
 
 	meta.ActiveSessionID = md.SessionID
 
-	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeAsk, sessionLockTimeout)
+	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeAsk, SessionLockTimeout)
 	if !askOK {
 		meta.ActiveSessionID = previousActiveSessionID
 
@@ -91,13 +92,13 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *messageC
 	)
 }
 
-func setLoadedSessionThreadID(meta *messageContext, threadID string) {
+func setLoadedSessionThreadID(meta *types.MessageContext, threadID string) {
 	if threadID != "" {
 		meta.ActiveThreadID = threadID
 	}
 }
 
-func (s Controller) loadSessionMetadataBySeq(ctx context.Context, meta *messageContext, seq int) (*session.SessionMetadata, bool) {
+func (s Controller) loadSessionMetadataBySeq(ctx context.Context, meta *types.MessageContext, seq int) (*session.SessionMetadata, bool) {
 	md, lookupErr := s.Deps.MetadataRepo.GetBySeq(ctx, meta.RoomID, meta.UserID, seq)
 	if lookupErr != nil {
 		reply := classifyMetadataError(lookupErr, s.Deps.Messages)
@@ -114,7 +115,7 @@ func (s Controller) loadSessionMetadataBySeq(ctx context.Context, meta *messageC
 	return md, true
 }
 
-func (s Controller) handleSessionPinCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+func (s Controller) handleSessionPinCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
@@ -128,7 +129,7 @@ func (s Controller) handleSessionPinCommand(ctx context.Context, meta *messageCo
 		return
 	}
 
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, sessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, SessionLockTimeout)
 	if !ok {
 		return
 	}
@@ -165,7 +166,7 @@ func replySessionAlreadyPinned(
 	ctx context.Context,
 	runtime Runtime,
 	messages *messageprovider.Provider,
-	meta *messageContext,
+	meta *types.MessageContext,
 	seq int,
 	md *session.SessionMetadata,
 ) bool {
@@ -183,7 +184,7 @@ func replySessionAlreadyPinned(
 
 func ensureSessionPinAllowed(
 	ctx context.Context,
-	meta *messageContext,
+	meta *types.MessageContext,
 	repo MetadataRepo,
 	runtime Runtime,
 	messages *messageprovider.Provider,
@@ -213,7 +214,7 @@ func ensureSessionPinAllowed(
 	return true
 }
 
-func (s Controller) persistSessionPin(ctx context.Context, meta *messageContext, md *session.SessionMetadata) bool {
+func (s Controller) persistSessionPin(ctx context.Context, meta *types.MessageContext, md *session.SessionMetadata) bool {
 	if pinErr := s.Deps.Catalog.PinSession(ctx, md.SessionID); pinErr != nil {
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Warn("session_pin_failed", slog.Any("error", pinErr), slog.String("session_id", md.SessionID))
@@ -232,7 +233,7 @@ func (s Controller) persistSessionPin(ctx context.Context, meta *messageContext,
 }
 
 // handleSessionUnpinCommand는 !세션 핀해제 [번호] 명령을 처리한다.
-func (s Controller) handleSessionUnpinCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+func (s Controller) handleSessionUnpinCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
@@ -246,7 +247,7 @@ func (s Controller) handleSessionUnpinCommand(ctx context.Context, meta *message
 		return
 	}
 
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, sessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, SessionLockTimeout)
 	if !ok {
 		return
 	}
@@ -281,7 +282,7 @@ func (s Controller) handleSessionUnpinCommand(ctx context.Context, meta *message
 	)
 }
 
-func (s Controller) handleSessionNewCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
+func (s Controller) handleSessionNewCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
@@ -289,7 +290,7 @@ func (s Controller) handleSessionNewCommand(ctx context.Context, meta *messageCo
 	}
 
 	// 세션 변경 락 획득
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, sessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, SessionLockTimeout)
 	if !ok {
 		return
 	}
@@ -309,7 +310,7 @@ func (s Controller) handleSessionNewCommand(ctx context.Context, meta *messageCo
 	)
 }
 
-func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *messageContext) (int, string, error) {
+func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *types.MessageContext) (int, string, error) {
 	threadID := meta.SessionThreadKey()
 
 	if err := s.ensureSessionBelowMaxCount(ctx, meta); err != nil {
@@ -354,7 +355,7 @@ func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *me
 	return seq, ref.SessionID, nil
 }
 
-func (s Controller) ensureSessionBelowMaxCount(ctx context.Context, meta *messageContext) error {
+func (s Controller) ensureSessionBelowMaxCount(ctx context.Context, meta *types.MessageContext) error {
 	maxCount := s.Deps.SessionMaxCount
 	if maxCount <= 0 {
 		return nil

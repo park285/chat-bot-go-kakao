@@ -8,30 +8,32 @@ import (
 
 	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
-func decodeSnapshot(sid, stateRaw string, metaResp valkey.ValkeyResult, recentValues []string, recentMetaResp valkey.ValkeyResult) (Snapshot, error) {
-	state := CanonicalState{}
+func decodeSnapshot(sid, stateRaw string, metaResp valkey.ValkeyResult, recentValues []string, recentMetaResp valkey.ValkeyResult) (memtypes.Snapshot, error) {
+	state := memtypes.CanonicalState{}
 	if err := json.Unmarshal([]byte(stateRaw), &state); err != nil {
-		return Snapshot{}, fmt.Errorf("unmarshal state json: %w", err)
+		return memtypes.Snapshot{}, fmt.Errorf("unmarshal state json: %w", err)
 	}
 
 	recent, err := decodeRecentTurns(recentValues)
 	if err != nil {
-		return Snapshot{}, fmt.Errorf("decode recent turns: %w", err)
+		return memtypes.Snapshot{}, fmt.Errorf("decode recent turns: %w", err)
 	}
 
 	stateMeta, err := decodeStateMeta(metaResp)
 	if err != nil {
-		return Snapshot{}, fmt.Errorf("decode state meta: %w", err)
+		return memtypes.Snapshot{}, fmt.Errorf("decode state meta: %w", err)
 	}
 
 	recentMeta, err := decodeRecentMeta(recentMetaResp)
 	if err != nil {
-		return Snapshot{}, fmt.Errorf("decode recent meta: %w", err)
+		return memtypes.Snapshot{}, fmt.Errorf("decode recent meta: %w", err)
 	}
 
-	return Snapshot{
+	return memtypes.Snapshot{
 		SID:        sid,
 		State:      state,
 		StateMeta:  stateMeta,
@@ -40,18 +42,18 @@ func decodeSnapshot(sid, stateRaw string, metaResp valkey.ValkeyResult, recentVa
 	}, nil
 }
 
-func decodeV2RecentOnlySnapshot(sid string, recentValues []string, recentMetaValues map[string]string) (Snapshot, error) {
+func decodeV2RecentOnlySnapshot(sid string, recentValues []string, recentMetaValues map[string]string) (memtypes.Snapshot, error) {
 	recent, err := decodeRecentTurns(recentValues)
 	if err != nil {
-		return Snapshot{}, fmt.Errorf("decode recent turns: %w", err)
+		return memtypes.Snapshot{}, fmt.Errorf("decode recent turns: %w", err)
 	}
 
-	return Snapshot{
+	return memtypes.Snapshot{
 		SID: sid,
-		State: CanonicalState{
+		State: memtypes.CanonicalState{
 			SchemaVersion: 1,
 		},
-		StateMeta: StateMeta{
+		StateMeta: memtypes.StateMeta{
 			SchemaVersion:   1,
 			MergeVersion:    1,
 			RendererVersion: 1,
@@ -62,10 +64,10 @@ func decodeV2RecentOnlySnapshot(sid string, recentValues []string, recentMetaVal
 	}, nil
 }
 
-func decodeRecentTurns(values []string) ([]Turn, error) {
-	turns := make([]Turn, 0, len(values))
+func decodeRecentTurns(values []string) ([]memtypes.Turn, error) {
+	turns := make([]memtypes.Turn, 0, len(values))
 	for _, value := range values {
-		var turn Turn
+		var turn memtypes.Turn
 
 		if err := json.Unmarshal([]byte(value), &turn); err != nil {
 			return nil, fmt.Errorf("unmarshal turn: %w", err)
@@ -77,13 +79,13 @@ func decodeRecentTurns(values []string) ([]Turn, error) {
 	return turns, nil
 }
 
-func decodeStateMeta(resp valkey.ValkeyResult) (StateMeta, error) {
+func decodeStateMeta(resp valkey.ValkeyResult) (memtypes.StateMeta, error) {
 	values, err := resp.AsStrMap()
 	if err != nil && !valkey.IsValkeyNil(err) {
-		return StateMeta{}, fmt.Errorf("read state meta hash: %w", err)
+		return memtypes.StateMeta{}, fmt.Errorf("read state meta hash: %w", err)
 	}
 
-	return StateMeta{
+	return memtypes.StateMeta{
 		SchemaVersion:           parseInt(values["schema_version"]),
 		SummaryVersion:          int64(parseInt(values["summary_version"])),
 		SegmentSeq:              int64(parseInt(values["segment_seq"])),
@@ -97,17 +99,17 @@ func decodeStateMeta(resp valkey.ValkeyResult) (StateMeta, error) {
 	}, nil
 }
 
-func decodeRecentMeta(resp valkey.ValkeyResult) (RecentMeta, error) {
+func decodeRecentMeta(resp valkey.ValkeyResult) (memtypes.RecentMeta, error) {
 	values, err := resp.AsStrMap()
 	if err != nil && !valkey.IsValkeyNil(err) {
-		return RecentMeta{}, fmt.Errorf("read recent meta hash: %w", err)
+		return memtypes.RecentMeta{}, fmt.Errorf("read recent meta hash: %w", err)
 	}
 
 	return decodeRecentMetaMap(values), nil
 }
 
-func decodeRecentMetaMap(values map[string]string) RecentMeta {
-	return RecentMeta{
+func decodeRecentMetaMap(values map[string]string) memtypes.RecentMeta {
+	return memtypes.RecentMeta{
 		TurnSeq:                      int64(parseInt(values["turn_seq"])),
 		ExchangeSeq:                  int64(parseInt(values["exchange_seq"])),
 		RecentTurnsExact:             parseInt(values["recent_turns_exact"]),

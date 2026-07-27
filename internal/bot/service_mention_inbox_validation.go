@@ -6,19 +6,21 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
+	"github.com/park285/iris-client-go/iris"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func (delivery *mentionInboxDelivery) returnIdentity(
-	msg *IncomingMessage,
-	meta *messageContext,
+	msg *types.IncomingMessage,
+	meta *types.MessageContext,
 ) (string, string, bool) {
 	if delivery == nil || delivery.repository == nil || msg == nil || msg.IsMine {
 		return "", "", false
 	}
 
-	if strings.TrimSpace(msg.Type) == string(memberidentity.MemberNicknameUpdatedEventType) {
+	if strings.TrimSpace(msg.Type) == string(iris.EventTypeMemberNicknameUpdated) {
 		return "", "", false
 	}
 
@@ -149,7 +151,7 @@ func validateMentionDigestItems(claim mentioninbox.Claim, items []mentioninbox.I
 	return nil
 }
 
-func validMentionInboxReturnTarget(msg *IncomingMessage) bool {
+func validMentionInboxReturnTarget(msg *types.IncomingMessage) bool {
 	if msg == nil {
 		return false
 	}

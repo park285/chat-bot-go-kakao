@@ -9,27 +9,28 @@ import (
 
 	stringutil "github.com/park285/shared-go/pkg/stringutil"
 
-	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func sendStagedArtifactConfirmed(
 	ctx context.Context,
 	s *Service,
-	staged answerpkg.StagedReply,
-) (answerpkg.DeliveryOutcome, bool) {
+	staged contracts.StagedReply,
+) (contracts.DeliveryOutcome, bool) {
 	sender, ok := s.irisClient.(interface {
-		SendFileReplyConfirmed(context.Context, FileReplyCommand) (irisreply.DeliveryOutcome, error)
+		SendFileReplyConfirmed(context.Context, types.FileReplyCommand) (irisreply.DeliveryOutcome, error)
 	})
 	if !ok || isNilDependency(sender) {
 		s.metrics.ObserveBotReplyFailure()
 		observeArtifactReply(s.metrics, staged.Artifact.Format, "unavailable")
 
-		return answerpkg.DeliveryUnknown, false
+		return contracts.DeliveryUnknown, false
 	}
 
-	command := FileReplyCommand{
+	command := types.FileReplyCommand{
 		RoomID: staged.RoomID, FileName: staged.Artifact.FileName, ContentType: staged.Artifact.ContentType,
 		ByteLength: int64(len(staged.Artifact.Content)), ReaderAt: bytes.NewReader(staged.Artifact.Content),
 		ClientRequestID: staged.ClientRequestID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
@@ -75,7 +76,7 @@ func artifactDeliveryStatus(outcome irisreply.DeliveryOutcome, err error) string
 	}
 }
 
-func generatedArtifactClientRequestID(meta *messageContext, prepared *artifact.Prepared) string {
+func generatedArtifactClientRequestID(meta *types.MessageContext, prepared *artifact.Prepared) string {
 	if meta == nil || prepared == nil {
 		return ""
 	}

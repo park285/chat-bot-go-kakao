@@ -18,8 +18,6 @@ const (
 	DefaultImageReplyPollTimeout  = 12 * time.Second
 )
 
-type ImageReplyCommand = draw.ImageReplyCommand
-
 type ConfirmedIrisImageReplySender struct {
 	sender       iris.Sender
 	logger       *slog.Logger
@@ -46,7 +44,7 @@ func NewConfirmedIrisImageReplySender(sender iris.Sender, logger *slog.Logger) *
 	}
 }
 
-func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, command ImageReplyCommand) error {
+func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, command draw.ImageReplyCommand) error {
 	if s == nil {
 		return nil
 	}
@@ -69,7 +67,7 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 	return nil
 }
 
-func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, commands []ImageReplyCommand) error {
+func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, commands []draw.ImageReplyCommand) error {
 	if s == nil || len(commands) == 0 {
 		return nil
 	}

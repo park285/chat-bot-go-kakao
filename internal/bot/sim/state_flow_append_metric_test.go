@@ -3,10 +3,12 @@ package sim
 import (
 	"errors"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestCommitSimulationTurnObservesSessionAppendFailure(t *testing.T) {
-	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
+	meta := &types.MessageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 	next := simTestState()
 
 	next.Session.Turn = 20

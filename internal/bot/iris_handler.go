@@ -8,12 +8,13 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/park285/iris-client-go/iris"
 	"github.com/park285/iris-client-go/webhook"
 	json "github.com/park285/shared-go/pkg/json"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
-	"github.com/kapu/chat-bot-go-kakao/internal/irisroute"
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/irisroute"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 type irisMessageHandlerAdapter struct {
@@ -89,8 +90,8 @@ func canonicalMessageIDFromIrisContext(ctx context.Context, msg *webhook.Message
 	return messageID
 }
 
-func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
-	incoming := IncomingMessage{}
+func incomingMessageFromIris(msg *webhook.Message) types.IncomingMessage {
+	incoming := types.IncomingMessage{}
 
 	if msg == nil {
 		return incoming
@@ -151,19 +152,19 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 	return incoming
 }
 
-func incomingMentionTargetsFromWebhookMentions(webhookMentions []webhook.WebhookMention) []IncomingMentionTarget {
+func incomingMentionTargetsFromWebhookMentions(webhookMentions []webhook.WebhookMention) []types.IncomingMentionTarget {
 	if len(webhookMentions) == 0 {
 		return nil
 	}
 
-	targets := make([]IncomingMentionTarget, 0, len(webhookMentions))
+	targets := make([]types.IncomingMentionTarget, 0, len(webhookMentions))
 	for _, mention := range webhookMentions {
 		userID := strings.TrimSpace(mention.UserID)
 		if userID == "" {
 			continue
 		}
 
-		targets = append(targets, IncomingMentionTarget{
+		targets = append(targets, types.IncomingMentionTarget{
 			UserID:   userID,
 			Nickname: trimWebhookDisplayText(mention.Nickname),
 			At:       append([]int(nil), mention.At...),
@@ -195,10 +196,10 @@ func semanticEventPayloadText(msg *webhook.MessageJSON) string {
 	}
 
 	switch strings.TrimSpace(msg.Type) {
-	case memberidentity.MemberNicknameUpdatedEventType:
+	case iris.EventTypeMemberNicknameUpdated:
 		return strings.TrimSpace(string(msg.EventPayload))
 	default:
-		if eventPayloadType(msg.EventPayload) == memberidentity.MemberNicknameUpdatedEventType {
+		if eventPayloadType(msg.EventPayload) == iris.EventTypeMemberNicknameUpdated {
 			return strings.TrimSpace(string(msg.EventPayload))
 		}
 

@@ -13,13 +13,14 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 type MemoryV2Runtime struct {
 	repo           *memoryv2.ValkeyRepository
 	renderer       *memoryv2.BriefRenderer
 	generator      memoryV2PatchGenerator
-	budget         memoryv2.BudgetPolicy
+	budget         memtypes.BudgetPolicy
 	prune          memoryv2.PrunePolicy
 	contextWindows memoryv2.ContextWindowResolver
 	ttlSeconds     int
@@ -63,7 +64,7 @@ const (
 )
 
 type memoryV2PatchGenerator interface {
-	GeneratePatch(ctx context.Context, input memoryv2.PatchGenInput) (memoryv2.Patch, error)
+	GeneratePatch(ctx context.Context, input memoryv2.PatchGenInput) (memtypes.Patch, error)
 }
 
 func NewMemoryV2Runtime(client valkey.Client, ttl time.Duration) *MemoryV2Runtime {
@@ -135,7 +136,7 @@ func (s *Store) loadMemoryV2(ctx context.Context, sid string) (Session, error) {
 	}, nil
 }
 
-func mapRecentTurns(turns []memoryv2.Turn) []Turn {
+func mapRecentTurns(turns []memtypes.Turn) []Turn {
 	mapped := make([]Turn, 0, len(turns))
 	for i := range turns {
 		mapped = append(mapped, Turn{
@@ -164,9 +165,9 @@ func (s *Store) appendMemoryV2WithKey(ctx context.Context, sid, roomID, userID, 
 		RoomID:         roomID,
 		UserID:         userID,
 		IdempotencyKey: idempotencyKey,
-		UserTurn:       memoryv2.Turn{Role: memoryv2.RoleUser, Content: prompt},
-		AssistTurn:     memoryv2.Turn{Role: memoryv2.RoleAssistant, Content: answer},
-		Usage: memoryv2.RequestUsage{
+		UserTurn:       memtypes.Turn{Role: memtypes.RoleUser, Content: prompt},
+		AssistTurn:     memtypes.Turn{Role: memtypes.RoleAssistant, Content: answer},
+		Usage: memtypes.RequestUsage{
 			InputTokens:     usage.InputTokens,
 			OutputTokens:    usage.OutputTokens,
 			TotalTokens:     usage.TotalTokens,
@@ -218,7 +219,7 @@ func (s *Store) maybeCompactMemoryV2(ctx context.Context, sid string) (bool, err
 	return compactedAny, nil
 }
 
-func (s *Store) compactMemoryV2Snapshot(ctx context.Context, sid string, snapshot *memoryv2.Snapshot) (bool, error) {
+func (s *Store) compactMemoryV2Snapshot(ctx context.Context, sid string, snapshot *memtypes.Snapshot) (bool, error) {
 	decision := memoryv2.ShouldCompact(&s.memoryV2.budget, &snapshot.RecentMeta, s.memoryV2.defaultModel, s.memoryV2.contextWindows)
 
 	compacted, err := s.compactMemoryV2SnapshotWithDecision(ctx, sid, snapshot, decision)
@@ -229,7 +230,7 @@ func (s *Store) compactMemoryV2Snapshot(ctx context.Context, sid string, snapsho
 	return compacted, nil
 }
 
-func (s *Store) compactMemoryV2SnapshotWithDecision(ctx context.Context, sid string, snapshot *memoryv2.Snapshot, decision memoryv2.TriggerDecision) (bool, error) {
+func (s *Store) compactMemoryV2SnapshotWithDecision(ctx context.Context, sid string, snapshot *memtypes.Snapshot, decision memoryv2.TriggerDecision) (bool, error) {
 	if decision.UsedFallbackWindow && s.memoryV2.logger != nil {
 		s.memoryV2.logger.Warn("session_memoryv2_context_window_fallback",
 			slog.String("sid", sid),

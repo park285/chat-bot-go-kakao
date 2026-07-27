@@ -1,11 +1,15 @@
 package memoryv2
 
-import "testing"
+import (
+	"testing"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+)
 
 func TestChoosePrefixToCompactKeepsRecentTailExchanges(t *testing.T) {
 	t.Parallel()
 
-	recent := []Turn{
+	recent := []memtypes.Turn{
 		{TurnID: 1, ExchangeID: 1, ReplayTokensEst: 400},
 		{TurnID: 2, ExchangeID: 1, ReplayTokensEst: 200},
 		{TurnID: 3, ExchangeID: 2, ReplayTokensEst: 500},
@@ -27,7 +31,7 @@ func TestChoosePrefixToCompactKeepsRecentTailExchanges(t *testing.T) {
 func TestChoosePrefixToCompactReturnsSingleOversizedTurn(t *testing.T) {
 	t.Parallel()
 
-	recent := []Turn{
+	recent := []memtypes.Turn{
 		{TurnID: 1, ExchangeID: 1, ReplayTokensEst: 6000},
 		{TurnID: 2, ExchangeID: 2, ReplayTokensEst: 300},
 		{TurnID: 3, ExchangeID: 2, ReplayTokensEst: 300},

@@ -7,7 +7,7 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 	json "github.com/park285/shared-go/pkg/json"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/irisroute"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/irisroute"
 )
 
 type kakaoFeedEventMetrics interface {

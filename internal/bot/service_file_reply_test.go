@@ -7,21 +7,23 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type recordingFileReplier struct {
-	fileCommands     []FileReplyCommand
-	filePathCommands []FilePathReplyCommand
+	fileCommands     []types.FileReplyCommand
+	filePathCommands []types.FilePathReplyCommand
 	fileErr          error
 	filePathErr      error
 }
 
-func (r *recordingFileReplier) SendFileReply(_ context.Context, command FileReplyCommand) error {
+func (r *recordingFileReplier) SendFileReply(_ context.Context, command types.FileReplyCommand) error {
 	r.fileCommands = append(r.fileCommands, command)
 	return r.fileErr
 }
 
-func (r *recordingFileReplier) SendFilePathReply(_ context.Context, command FilePathReplyCommand) error {
+func (r *recordingFileReplier) SendFilePathReply(_ context.Context, command types.FilePathReplyCommand) error {
 	r.filePathCommands = append(r.filePathCommands, command)
 	return r.filePathErr
 }
@@ -30,7 +32,7 @@ func TestSendFileReplyRejectsMissingCapability(t *testing.T) {
 	t.Parallel()
 
 	service := &Service{serviceCoreDeps: &serviceCoreDeps{irisClient: &replyOnlyStub{}}}
-	err := SendFileReply(t.Context(), service, FileReplyCommand{})
+	err := SendFileReply(t.Context(), service, types.FileReplyCommand{})
 
 	require.ErrorIs(t, err, ErrFileReplyUnavailable)
 }
@@ -41,7 +43,7 @@ func TestSendFileReplyForwardsToOptionalCapability(t *testing.T) {
 	replier := &recordingFileReplier{}
 	service := &Service{serviceCoreDeps: &serviceCoreDeps{irisClient: replier}}
 	payload := []byte("payload")
-	command := FileReplyCommand{
+	command := types.FileReplyCommand{
 		RoomID:          captureTestRoomID,
 		FileName:        "report.pdf",
 		ContentType:     "application/pdf",
@@ -62,7 +64,7 @@ func TestSendFilePathReplyForwardsAndWrapsErrors(t *testing.T) {
 
 	replier := &recordingFileReplier{filePathErr: assert.AnError}
 	service := &Service{serviceCoreDeps: &serviceCoreDeps{irisClient: replier}}
-	command := FilePathReplyCommand{
+	command := types.FilePathReplyCommand{
 		RoomID:          captureTestRoomID,
 		Path:            "/tmp/report.pdf",
 		ContentType:     "application/pdf",
@@ -81,18 +83,18 @@ func TestSendFileReplyRejectsNilService(t *testing.T) {
 
 	var service *Service
 
-	err := SendFileReply(t.Context(), service, FileReplyCommand{})
+	err := SendFileReply(t.Context(), service, types.FileReplyCommand{})
 
 	require.ErrorIs(t, err, ErrFileReplyUnavailable)
 }
 
 type replyOnlyStub struct{}
 
-func (*replyOnlyStub) SendReply(context.Context, ReplyCommand) error {
+func (*replyOnlyStub) SendReply(context.Context, types.ReplyCommand) error {
 	return nil
 }
 
-func (*recordingFileReplier) SendReply(context.Context, ReplyCommand) error {
+func (*recordingFileReplier) SendReply(context.Context, types.ReplyCommand) error {
 	return nil
 }
 

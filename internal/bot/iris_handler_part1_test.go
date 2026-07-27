@@ -6,9 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/park285/iris-client-go/iris"
 	"github.com/park285/iris-client-go/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestIncomingMessageFromIrisNilMessageReturnsZeroValue(t *testing.T) {
@@ -16,7 +17,7 @@ func TestIncomingMessageFromIrisNilMessageReturnsZeroValue(t *testing.T) {
 
 	incoming := incomingMessageFromIris(nil)
 
-	if !reflect.DeepEqual(incoming, IncomingMessage{}) {
+	if !reflect.DeepEqual(incoming, types.IncomingMessage{}) {
 		t.Fatalf("incoming = %#v, want zero IncomingMessage", incoming)
 	}
 }
@@ -263,7 +264,7 @@ func TestIncomingMessageFromIrisTypeFromEventPayloadOnlyWhenTypeEmpty(t *testing
 		},
 	})
 
-	if emptyType.Type != memberidentity.MemberNicknameUpdatedEventType {
+	if emptyType.Type != iris.EventTypeMemberNicknameUpdated {
 		t.Fatalf("Type = %q, want event payload type fallback", emptyType.Type)
 	}
 

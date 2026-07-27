@@ -6,6 +6,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 func seedMemoryV2Exchange(t *testing.T, store *Store, sid string, inputTokens int) {
@@ -20,13 +21,13 @@ func seedMemoryV2ExchangeWithContent(t *testing.T, store *Store, sid, prompt, an
 		SID:      sid,
 		RoomID:   "room-1",
 		UserID:   "user-1",
-		UserTurn: memoryv2.Turn{Role: memoryv2.RoleUser, Content: prompt, ReplayTokensEst: 700},
-		AssistTurn: memoryv2.Turn{
-			Role:            memoryv2.RoleAssistant,
+		UserTurn: memtypes.Turn{Role: memtypes.RoleUser, Content: prompt, ReplayTokensEst: 700},
+		AssistTurn: memtypes.Turn{
+			Role:            memtypes.RoleAssistant,
 			Content:         answer,
 			ReplayTokensEst: 700,
 		},
-		Usage: memoryv2.RequestUsage{
+		Usage: memtypes.RequestUsage{
 			InputTokens:  inputTokens,
 			OutputTokens: 300,
 		},

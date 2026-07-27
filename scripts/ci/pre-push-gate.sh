@@ -120,7 +120,7 @@ go test -race -count=1 -p=1 \
   ./internal/bot/... \
   ./internal/config/... \
   ./internal/cliproxy/... \
-  ./internal/webhookinbox/...
+  ./internal/storage/webhookinbox/...
 cleanup_ephemeral_postgres
 
 # 의존성 취약점 스캔. dispatch-only GitHub workflow에는 두지 않고 로컬 풀게이트가 책임진다.

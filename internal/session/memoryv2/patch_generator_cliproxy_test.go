@@ -8,6 +8,8 @@ import (
 	"time"
 
 	json "github.com/park285/shared-go/pkg/json"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 type stubPromptRenderer struct{}
@@ -31,7 +33,7 @@ func (c *stubCompletionClient) Complete(_ context.Context, req CompletionRequest
 		return *c.result, nil
 	}
 
-	raw, err := json.Marshal(Patch{
+	raw, err := json.Marshal(memtypes.Patch{
 		PatchSchemaVersion: 1,
 		MergeVersion:       1,
 		SegmentSummary:     "segment summary",
@@ -72,13 +74,13 @@ func TestCLIProxyPatchGeneratorGeneratePatchBuildsStructuredOutputRequest(t *tes
 	}
 
 	input := PatchGenInput{
-		ExistingState: CanonicalState{
-			Facts: []Item{{ID: testFactID, Text: "Go 1.26.1 사용"}},
+		ExistingState: memtypes.CanonicalState{
+			Facts: []memtypes.Item{{ID: testFactID, Text: "Go 1.26.1 사용"}},
 		},
-		ExistingIndex: BuildExistingIndex(CanonicalState{
-			Facts: []Item{{ID: testFactID, Text: "Go 1.26.1 사용"}},
+		ExistingIndex: BuildExistingIndex(memtypes.CanonicalState{
+			Facts: []memtypes.Item{{ID: testFactID, Text: "Go 1.26.1 사용"}},
 		}),
-		Turns: []Turn{{TurnID: 10, ExchangeID: 5, Role: RoleUser, Content: "질문", ReplayTokensEst: 12}},
+		Turns: []memtypes.Turn{{TurnID: 10, ExchangeID: 5, Role: memtypes.RoleUser, Content: "질문", ReplayTokensEst: 12}},
 	}
 
 	patch, err := generator.GeneratePatch(t.Context(), input)
@@ -121,12 +123,12 @@ func TestCLIProxyPatchGeneratorKeepsSnapshotsAndTurnsInUserLayer(t *testing.T) {
 
 	client := &stubCompletionClient{}
 	generator := NewCLIProxyPatchGenerator(client, EmbeddedPromptRenderer{}, "gpt-5.4-nano", time.Second, PatchSchemaJSON)
-	state := CanonicalState{Facts: []Item{{ID: testFactID, Text: snapshotSentinel}}}
+	state := memtypes.CanonicalState{Facts: []memtypes.Item{{ID: testFactID, Text: snapshotSentinel}}}
 
 	_, err := generator.GeneratePatch(t.Context(), PatchGenInput{
 		ExistingState: state,
 		ExistingIndex: BuildExistingIndex(state),
-		Turns:         []Turn{{TurnID: 10, ExchangeID: 5, Role: RoleUser, Content: turnSentinel}},
+		Turns:         []memtypes.Turn{{TurnID: 10, ExchangeID: 5, Role: memtypes.RoleUser, Content: turnSentinel}},
 	})
 	if err != nil {
 		t.Fatalf("GeneratePatch() error = %v", err)
@@ -192,15 +194,15 @@ func TestCLIProxyPatchGeneratorRejectsProtectedInstructionOutput(t *testing.T) {
 func TestBuildExistingIndexUsesNormalizedKeys(t *testing.T) {
 	t.Parallel()
 
-	index := BuildExistingIndex(CanonicalState{
-		Facts: []Item{{ID: testFactID, Text: " Go   1.26.1 사용 "}},
-		Decisions: []DecisionItem{{
-			Item:     Item{ID: testDecisionID},
+	index := BuildExistingIndex(memtypes.CanonicalState{
+		Facts: []memtypes.Item{{ID: testFactID, Text: " Go   1.26.1 사용 "}},
+		Decisions: []memtypes.DecisionItem{{
+			Item:     memtypes.Item{ID: testDecisionID},
 			Topic:    "Patch Generator",
 			Decision: "Structured Outputs",
 		}},
-		OpenItems: []OpenItem{{
-			Item:  Item{ID: "open_001", Text: " smoke test 추가 "},
+		OpenItems: []memtypes.OpenItem{{
+			Item:  memtypes.Item{ID: "open_001", Text: " smoke test 추가 "},
 			Owner: OwnerAssistant,
 		}},
 	})

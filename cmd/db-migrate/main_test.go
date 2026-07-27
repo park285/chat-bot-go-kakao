@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
 func TestRunFailsFastWhenMigrationAdvisoryLockIsHeld(t *testing.T) {

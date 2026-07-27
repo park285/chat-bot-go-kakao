@@ -11,19 +11,13 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
-
-const (
-	MemberNicknameUpdatedEventType = iris.EventTypeMemberNicknameUpdated
-)
-
-type MessageMeta = bottypes.MessageContext
 
 type Runtime interface {
-	SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message, failureLog string) bool
+	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
 }
 
 type NicknameProjectionInvalidator interface {
@@ -102,11 +96,11 @@ func (d *NicknameEventDeduper) contains(chatID, sourceLogID int64) bool {
 	return ok
 }
 
-func (c Controller) HandleMemberIdentityEvent(ctx context.Context, msgType, msgText string, meta *MessageMeta) bool {
+func (c Controller) HandleMemberIdentityEvent(ctx context.Context, msgType, msgText string, meta *types.MessageContext) bool {
 	meta = ensureMeta(meta)
 
 	switch strings.TrimSpace(msgType) {
-	case MemberNicknameUpdatedEventType:
+	case iris.EventTypeMemberNicknameUpdated:
 		c.HandleMemberNicknameUpdated(ctx, msgText, meta)
 
 		return true
@@ -115,13 +109,13 @@ func (c Controller) HandleMemberIdentityEvent(ctx context.Context, msgType, msgT
 	}
 }
 
-func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText string, meta *MessageMeta) {
+func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText string, meta *types.MessageContext) {
 	meta = ensureMeta(meta)
 
 	var event iris.MemberNicknameUpdatedEvent
 
 	if !decodeMemberIdentityEvent(msgText, &event) {
-		c.logMemberIdentityDecodeFailure(meta, MemberNicknameUpdatedEventType, msgText)
+		c.logMemberIdentityDecodeFailure(meta, iris.EventTypeMemberNicknameUpdated, msgText)
 
 		return
 	}
@@ -228,7 +222,7 @@ func decodeMemberIdentityEvent(raw string, target any) bool {
 	return json.Unmarshal([]byte(raw), target) == nil
 }
 
-func (c Controller) logMemberIdentityDecodeFailure(meta *MessageMeta, eventType, raw string) {
+func (c Controller) logMemberIdentityDecodeFailure(meta *types.MessageContext, eventType, raw string) {
 	meta = ensureMeta(meta)
 
 	if c.Deps.Logger == nil {
@@ -244,9 +238,9 @@ func (c Controller) logMemberIdentityDecodeFailure(meta *MessageMeta, eventType,
 	)
 }
 
-func ensureMeta(meta *MessageMeta) *MessageMeta {
+func ensureMeta(meta *types.MessageContext) *types.MessageContext {
 	if meta == nil {
-		return &MessageMeta{}
+		return &types.MessageContext{}
 	}
 
 	return meta

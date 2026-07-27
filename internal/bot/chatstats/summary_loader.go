@@ -10,6 +10,8 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const chatSummaryMaxLookback = 7 * 24 * time.Hour
@@ -31,7 +33,7 @@ type chatSummaryMessageCollector struct {
 	triggerID int64
 }
 
-func (c Controller) loadChatSummaryMessages(ctx context.Context, meta *MessageMeta, roomID int64, scope Scope) ([]iris.RecentMessage, error) {
+func (c Controller) loadChatSummaryMessages(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope) ([]iris.RecentMessage, error) {
 	pageCursor := c.initialChatSummaryPageCursor(ctx, scope)
 
 	if pageCursor.mode == chatSummaryPageModeAfter {
@@ -62,7 +64,7 @@ func filterChatSummaryRecency(messages []iris.RecentMessage, minCreatedAt int64)
 	return kept
 }
 
-func (c Controller) tryIncrementalFetch(ctx context.Context, meta *MessageMeta, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, error) {
+func (c Controller) tryIncrementalFetch(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, error) {
 	messages, pageFull, err := c.fetchSinglePage(ctx, meta, roomID, scope, pageCursor)
 	if err != nil {
 		return nil, false, fmt.Errorf("load chat summary messages after cursor: %w", err)
@@ -86,7 +88,7 @@ func (c Controller) tryIncrementalFetch(ctx context.Context, meta *MessageMeta, 
 	return nil, false, nil
 }
 
-func (c Controller) fetchSinglePage(ctx context.Context, meta *MessageMeta, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, error) {
+func (c Controller) fetchSinglePage(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, error) {
 	recentReq, err := buildChatSummaryRecentMessagesRequest(roomID, scope, pageCursor, chatSummaryPageLimit)
 	if err != nil {
 		return nil, false, fmt.Errorf("build recent messages request: %w", err)

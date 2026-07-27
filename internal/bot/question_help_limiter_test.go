@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -25,19 +27,19 @@ func TestQuestionHelpCardsThrottleRepeatedUserRoomToFullPlaintext(t *testing.T) 
 	})
 
 	svc.messages = messages
-	svc.questionStatus.helpCards.now = func() time.Time {
+	svc.questionStatus.helpCards.SetClock(func() time.Time {
 		return time.Date(2026, time.July, 19, 12, 0, 30, 0, time.UTC)
-	}
+	})
 
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text: "!도움", RoomID: captureTestRoomID, UserID: captureTestUserID, ChatLogID: "help-first",
 	})
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text: "!도움 질문", RoomID: captureTestRoomID, UserID: captureTestUserID, ChatLogID: "help-repeat",
 	})
 
-	if imageReplies.batchCalls != 1 || len(imageReplies.commands) != len(questionHelpCards) {
-		t.Fatalf("image batches = %d commands = %d, want one batch of %d", imageReplies.batchCalls, len(imageReplies.commands), len(questionHelpCards))
+	if imageReplies.batchCalls != 1 || len(imageReplies.commands) != len(questionhelp.Cards()) {
+		t.Fatalf("image batches = %d commands = %d, want one batch of %d", imageReplies.batchCalls, len(imageReplies.commands), len(questionhelp.Cards()))
 	}
 
 	if len(textReplies.commands) != 2 {
@@ -45,7 +47,7 @@ func TestQuestionHelpCardsThrottleRepeatedUserRoomToFullPlaintext(t *testing.T) 
 	}
 
 	fallback := textReplies.commands[1].Message
-	if !strings.Contains(fallback, questionHelpCatalog.Heading) || strings.Contains(fallback, "아래 명령어 카드") {
+	if !strings.Contains(fallback, questionhelp.CurrentCatalog().Heading) || strings.Contains(fallback, "아래 명령어 카드") {
 		t.Fatalf("throttled fallback = %q, want full plaintext without compact card prompt", fallback)
 	}
 
@@ -56,9 +58,9 @@ func TestQuestionHelpCardsThrottleRepeatedUserRoomToFullPlaintext(t *testing.T) 
 
 func TestQuestionHelpCardLimiterResetsAtNextFixedWindow(t *testing.T) {
 	now := time.Date(2026, time.July, 19, 12, 0, 30, 0, time.UTC)
-	limiter := newQuestionHelpCardLimiter(time.Minute)
+	limiter := questionhelp.NewLimiter(time.Minute)
 
-	limiter.now = func() time.Time { return now }
+	limiter.SetClock(func() time.Time { return now })
 
 	if !limiter.Allow(testRoomID, "user") {
 		t.Fatal("first Allow() = false, want true")
@@ -76,11 +78,11 @@ func TestQuestionHelpCardLimiterResetsAtNextFixedWindow(t *testing.T) {
 }
 
 func TestQuestionHelpCardLimiterAllowsOnlyOneConcurrentBatchPerUserRoom(t *testing.T) {
-	limiter := newQuestionHelpCardLimiter(time.Minute)
+	limiter := questionhelp.NewLimiter(time.Minute)
 
-	limiter.now = func() time.Time {
+	limiter.SetClock(func() time.Time {
 		return time.Date(2026, time.July, 19, 12, 0, 30, 0, time.UTC)
-	}
+	})
 
 	var (
 		allowed atomic.Int64

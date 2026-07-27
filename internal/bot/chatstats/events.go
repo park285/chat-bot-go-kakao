@@ -7,6 +7,8 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 	json "github.com/park285/shared-go/pkg/json"
+
+	types "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type chatStatsEventPayload struct {
@@ -116,13 +118,13 @@ func chatStatsUnixTime(timestamp int64) time.Time {
 
 	switch {
 	case absTimestamp >= 100_000_000_000_000_000:
-		return time.Unix(0, timestamp).In(ChatStatsTimeZone)
+		return time.Unix(0, timestamp).In(types.KSTZone)
 	case absTimestamp >= 100_000_000_000_000:
-		return time.UnixMicro(timestamp).In(ChatStatsTimeZone)
+		return time.UnixMicro(timestamp).In(types.KSTZone)
 	case absTimestamp >= 100_000_000_000:
-		return time.UnixMilli(timestamp).In(ChatStatsTimeZone)
+		return time.UnixMilli(timestamp).In(types.KSTZone)
 	default:
-		return time.Unix(timestamp, 0).In(ChatStatsTimeZone)
+		return time.Unix(timestamp, 0).In(types.KSTZone)
 	}
 }
 

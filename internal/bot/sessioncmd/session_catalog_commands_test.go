@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -29,7 +30,7 @@ func TestHandleSessionLoadCommand_Success(t *testing.T) {
 		messages:     sessionTestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
@@ -76,7 +77,7 @@ func TestHandleSessionLoadCommand_AlreadyCurrent(t *testing.T) {
 		messages:     sessionTestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testNewThread, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testNewThread, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "1"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
@@ -109,7 +110,7 @@ func TestHandleSessionLoadCommand_InvalidNumber(t *testing.T) {
 		messages:     sessionTestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "abc"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
@@ -134,7 +135,7 @@ func TestHandleSessionLoadCommand_NotFound(t *testing.T) {
 		messages:     sessionTestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "99"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
@@ -152,7 +153,7 @@ func TestHandleSessionLoadCommand_CatalogNil(t *testing.T) {
 		messages:   sessionTestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "1"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
@@ -180,7 +181,7 @@ func TestHandleSessionNewCommand_Success(t *testing.T) {
 		messages:     phase4TestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionNew}
 
 	(Controller{Deps: svc.Deps()}).handleSessionNewCommand(t.Context(), meta, parsed)
@@ -206,7 +207,7 @@ func TestHandleSessionNewCommand_CatalogNil(t *testing.T) {
 	replier := &collectingReplier{}
 
 	svc := newPartialServiceForTest(partialServiceForTest{irisClient: replier, messages: phase4TestMessages(t)})
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionNewCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionNew})
 
@@ -233,7 +234,7 @@ func TestHandleSessionDeleteCommand_Single(t *testing.T) {
 		messages:     phase4TestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(), meta, parsed)
@@ -265,7 +266,7 @@ func TestHandleSessionDeleteCommand_HidesPinnedIndicator(t *testing.T) {
 		messages:     phase4TestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "2"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(), meta, parsed)
@@ -293,7 +294,7 @@ func TestHandleSessionDeleteCommand_NotFound(t *testing.T) {
 		messages:     phase4TestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "99"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(), meta, parsed)
@@ -313,7 +314,7 @@ func TestHandleSessionDeleteCommand_InvalidInput(t *testing.T) {
 		messages:     phase4TestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "abc"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(), meta, parsed)
@@ -348,7 +349,7 @@ func TestHandleSessionListCommand_ShowsAllSessionsWithoutPinnedIndicator(t *test
 		sessionMaxListSize: 20,
 	})
 
-	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionListCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionList})
 

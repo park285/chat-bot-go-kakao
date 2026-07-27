@@ -11,6 +11,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -57,7 +58,7 @@ type replyCapture struct {
 	messages []string
 }
 
-func (r *replyCapture) sendReply(_ context.Context, _ *MessageMeta, message string, _ ReplyPolicy) bool {
+func (r *replyCapture) sendReply(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
 	r.messages = append(r.messages, message)
 	return true
 }
@@ -93,7 +94,7 @@ func TestHandleAdminCommand_NilCommand_SendsInvalidMessage(t *testing.T) {
 		&stubSessionStore{}, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, nil)
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, nil)
 
 	require.Len(t, reply.messages, 1)
 	assert.Contains(t, reply.messages[0], "bot.admin.errors.invalid")
@@ -110,7 +111,7 @@ func TestHandleAdminCommand_DisabledChat_NoReply(t *testing.T) {
 		SendReplyWithPolicy: reply.sendReply,
 	})
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
 	assert.Empty(t, reply.messages)
 }
 
@@ -123,7 +124,7 @@ func TestHandleAdminCommand_DisallowedRoom_NoReply(t *testing.T) {
 		&stubSessionStore{}, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-other", UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: "room-other", UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
 	assert.Empty(t, reply.messages)
 }
 
@@ -136,7 +137,7 @@ func TestHandleAdminCommand_UnauthorizedUser_NoReply(t *testing.T) {
 		&stubSessionStore{}, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "stranger"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "stranger"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
 	assert.Empty(t, reply.messages)
 }
 
@@ -149,7 +150,7 @@ func TestHandleAdminCommand_UnknownAction_SendsUsage(t *testing.T) {
 		&stubSessionStore{}, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: "bogus"})
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: "bogus"})
 
 	require.Len(t, reply.messages, 1)
 	assert.Contains(t, reply.messages[0], "bot.admin.usage")
@@ -166,7 +167,7 @@ func TestHandleAdminCommand_Status_NoDependencyStatus(t *testing.T) {
 		&stubSessionStore{}, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
 
 	require.Len(t, reply.messages, 1)
 	assert.Contains(t, reply.messages[0], "bot.admin.errors.unavailable")
@@ -187,7 +188,7 @@ func TestHandleAdminCommand_Status_WithDeps(t *testing.T) {
 		SendReplyWithPolicy: reply.sendReply,
 	})
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
 
 	require.Len(t, reply.messages, 1)
 	assert.Contains(t, reply.messages[0], "관리자 상태: ready")
@@ -211,7 +212,7 @@ func TestHandleAdminCommand_Audit_Success(t *testing.T) {
 		&stubSessionStore{}, auditLog, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
 		Action:  parse.AdminActionAudit,
 		Options: map[string]string{"limit": "5"},
 	})
@@ -229,7 +230,7 @@ func TestHandleAdminCommand_Audit_InvalidLimit(t *testing.T) {
 		&stubSessionStore{}, &stubAuditLogger{}, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
 		Action:  parse.AdminActionAudit,
 		Options: map[string]string{"limit": "-1"},
 	})
@@ -249,7 +250,7 @@ func TestHandleAdminCommand_Audit_ListError(t *testing.T) {
 		&stubSessionStore{}, auditLog, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
 		Action:  parse.AdminActionAudit,
 		Options: map[string]string{},
 	})
@@ -269,7 +270,7 @@ func TestHandleAdminCommand_Session_MissingRoomID(t *testing.T) {
 		&stubSessionStore{}, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
 		Action:  parse.AdminActionSession,
 		Options: map[string]string{},
 	})
@@ -288,7 +289,7 @@ func TestHandleAdminCommand_Session_Success(t *testing.T) {
 		nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
 		Action:      parse.AdminActionSession,
 		Positionals: []string{"target-room"},
 		Options:     map[string]string{},
@@ -309,7 +310,7 @@ func TestHandleAdminCommand_SessionReset_ViewerDenied(t *testing.T) {
 		&stubSessionStore{}, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "v1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "v1"}, &parse.AdminCommand{
 		Action:      parse.AdminActionSessionReset,
 		Positionals: []string{"target-room"},
 		Options:     map[string]string{},
@@ -330,7 +331,7 @@ func TestHandleAdminCommand_SessionReset_Success(t *testing.T) {
 		sessions, auditLog, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: testOperatorID}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: testOperatorID}, &parse.AdminCommand{
 		Action:      parse.AdminActionSessionReset,
 		Positionals: []string{"target-room", "t1", "u2"},
 		Options:     map[string]string{},

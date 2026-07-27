@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
 )
 
 func TestNormalizeRoomScopedUserNames(t *testing.T) {
@@ -74,7 +74,7 @@ func TestLogDesignatedNameIndexBuiltRedactsValues(t *testing.T) {
 	scoped := map[string]map[string]string{
 		"rawRoom111": {"rawUser222": "비밀고정닉", "rawUser333": "또다른고정닉"},
 	}
-	index, _ := profile.BuildDesignatedNameIndex(scoped)
+	index, _ := designated.Build(scoped)
 
 	var buf strings.Builder
 

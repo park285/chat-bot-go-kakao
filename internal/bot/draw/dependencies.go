@@ -11,7 +11,7 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 	"github.com/park285/shared-go/pkg/workerpool"
 
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -52,9 +52,7 @@ type ImageDownloadResult struct {
 	MIMEType string
 }
 
-type MessageMeta = bottypes.MessageContext
-
-func isOpenChat(meta *MessageMeta) bool {
+func isOpenChat(meta *types.MessageContext) bool {
 	if meta == nil {
 		return false
 	}
@@ -138,16 +136,6 @@ type QuotaReservation struct {
 	UsedDate  time.Time
 }
 
-type ReplyPolicy = bottypes.ReplyPolicy
-
-type LockScope = bottypes.LockScope
-
-const (
-	LockScopeAsk   = bottypes.LockScopeAsk
-	LockScopeImage = bottypes.LockScopeImage
-	LockScopeDraw  = bottypes.LockScopeDraw
-)
-
 //nolint:interfacebloat // 그림 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
 	DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
@@ -156,22 +144,22 @@ type Runtime interface {
 	QuotaLimit() int
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
-	AcquireUserLock(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
+	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	AskLockTimeout() time.Duration
 	ImageLockTimeout() time.Duration
 	DrawLockTimeout() time.Duration
-	RejectIfBanned(meta *MessageMeta) bool
-	SkipThreadedImageIfGraftNotReady(meta *MessageMeta) bool
-	ResolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool
+	RejectIfBanned(meta *types.MessageContext) bool
+	SkipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool
+	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	ObserveIgnoredCommand()
-	SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
-	NotifyQueueFull(ctx context.Context, meta *MessageMeta, failureLog string)
-	SendResponseMention(ctx context.Context, meta *MessageMeta, failureLog string)
-	HandleGuardFailure(ctx context.Context, meta *MessageMeta, err error)
-	FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string)
+	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
+	NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
+	SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string)
+	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
+	FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string)
 	LogImageDownloadFailure(userID string, err error, imageURL string)
-	IsImageQuotaExemptRoom(meta *MessageMeta) bool
-	IsImageQuotaExemptUser(meta *MessageMeta) bool
+	IsImageQuotaExemptRoom(meta *types.MessageContext) bool
+	IsImageQuotaExemptUser(meta *types.MessageContext) bool
 }
 
 type Deps struct {
@@ -187,7 +175,7 @@ type Deps struct {
 	Logger          *slog.Logger
 	DrawPool        TaskQueue
 	DrawStates      StateRepository
-	AcquirePaidWork func(ctx context.Context, meta *MessageMeta) (func(), bool)
+	AcquirePaidWork func(ctx context.Context, meta *types.MessageContext) (func(), bool)
 	JobTimeout      time.Duration
 	MaxQueueAge     time.Duration
 }

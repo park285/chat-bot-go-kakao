@@ -6,6 +6,7 @@ import (
 
 	"github.com/park285/iris-client-go/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 )
 
@@ -159,7 +160,7 @@ func TestHandleIncoming_EmptyTextAndRoom(t *testing.T) {
 	)
 	t.Cleanup(func() { _ = svc.Close() })
 
-	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "  ", RoomID: "  "})
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{Text: "  ", RoomID: "  "})
 
 	if len(replier.messages) != 0 {
 		t.Fatalf("messages = %#v, want no replies", replier.messages)
@@ -207,7 +208,7 @@ func TestAcquireUserLock_Success(t *testing.T) {
 		userLocker:      locker,
 	})
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
 	if !ok {
@@ -236,7 +237,7 @@ func TestAcquireUserLock_AlreadyHeld(t *testing.T) {
 		userLocker:      locker,
 	})
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
 	if !ok {
@@ -274,7 +275,7 @@ func TestAcquireUserLock_EmptyUserID(t *testing.T) {
 		userLocker:      locker,
 	})
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: ""}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: ""}
 
 	_, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
 	if ok {
@@ -299,7 +300,7 @@ func TestAcquireUserLock_ReleaseAllowsReacquire(t *testing.T) {
 		userLocker:      locker,
 	})
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
 	if !ok {

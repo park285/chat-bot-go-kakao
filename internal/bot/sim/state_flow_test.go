@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
@@ -213,7 +214,7 @@ func TestGenerateSimulationStateUpdateHydratesGeneratorOutput(t *testing.T) {
 		Guard:     &simTestGuard{},
 		Prompts:   simTestPrompts(t),
 	}}
-	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
+	meta := &types.MessageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 
 	next, ok := ctrl.generateSimulationStateUpdate(t.Context(), meta, &prev, actionSentinel, narrativeSentinel)
 	if !ok {
@@ -260,7 +261,7 @@ func TestCompactSimulationKeepsStateSessionHistoryAndReasonInUserLayer(t *testin
 		SimHistory:  &simTestHistoryStore{records: []simstate.TurnRecord{{Reason: historySentinel, State: state}}},
 	}}
 
-	checkpoint, err := ctrl.compactSimulation(t.Context(), &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}, &state, reasonSentinel)
+	checkpoint, err := ctrl.compactSimulation(t.Context(), &types.MessageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}, &state, reasonSentinel)
 	if err != nil {
 		t.Fatalf("compactSimulation() error = %v", err)
 	}

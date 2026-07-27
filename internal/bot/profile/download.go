@@ -13,7 +13,7 @@ import (
 
 const contentTypeVideoMP4 = "video/mp4"
 
-func DownloadMedia(ctx context.Context, mediaURL string) (*ImageDownloadResult, error) {
+func DownloadMedia(ctx context.Context, mediaURL string) (*image.ImageDownloadResult, error) {
 	if _, err := image.ValidateImageDownloadURL(mediaURL); err != nil {
 		return nil, fmt.Errorf("validate profile media url: %w", err)
 	}
@@ -26,7 +26,7 @@ func DownloadMedia(ctx context.Context, mediaURL string) (*ImageDownloadResult, 
 	return result, nil
 }
 
-func DownloadMediaWithClient(ctx context.Context, mediaURL string, client *http.Client) (*ImageDownloadResult, error) {
+func DownloadMediaWithClient(ctx context.Context, mediaURL string, client *http.Client) (*image.ImageDownloadResult, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, mediaURL, http.NoBody)
 	if err != nil {
 		return nil, fmt.Errorf("create profile media download request: %w", err)
@@ -62,7 +62,7 @@ func DownloadMediaWithClient(ctx context.Context, mediaURL string, client *http.
 		return nil, fmt.Errorf("resolve profile media content type: %w", err)
 	}
 
-	return &ImageDownloadResult{Data: data, MIMEType: mediaType}, nil
+	return &image.ImageDownloadResult{Data: data, MIMEType: mediaType}, nil
 }
 
 func profileMediaContentType(rawContentType string, data []byte) (string, error) {

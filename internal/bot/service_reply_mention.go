@@ -7,13 +7,14 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
-	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
-func mentionReplyCommand(meta *messageContext, canonicalNickname string) (ReplyCommand, bool) {
+func mentionReplyCommand(meta *types.MessageContext, canonicalNickname string) (types.ReplyCommand, bool) {
 	target, ok := mentionTargetFromContext(meta, canonicalNickname)
 	if !ok {
-		return ReplyCommand{}, false
+		return types.ReplyCommand{}, false
 	}
 
 	visibleNickname := strings.TrimSpace(plaintext.StripBidiControls(target.Nickname))
@@ -28,7 +29,7 @@ func mentionReplyCommand(meta *messageContext, canonicalNickname string) (ReplyC
 	return cmd, true
 }
 
-func prepareMentionedAnswer(ctx context.Context, s *Service, meta *messageContext, answer string) string {
+func prepareMentionedAnswer(ctx context.Context, s *Service, meta *types.MessageContext, answer string) string {
 	target, ok := mentionTargetFromContext(meta, canonicalSenderNickname(ctx, s.profileLookup, meta))
 	if !ok {
 		return answer
@@ -42,7 +43,7 @@ func prepareMentionedAnswer(ctx context.Context, s *Service, meta *messageContex
 	return "@" + visibleNickname + "\n\n" + answer
 }
 
-func mentionedAnswerTarget(meta *messageContext, answer string) (*MentionTarget, bool) {
+func mentionedAnswerTarget(meta *types.MessageContext, answer string) (*types.MentionTarget, bool) {
 	mentionLine, _, ok := strings.Cut(answer, "\n\n")
 	if !ok || !strings.HasPrefix(mentionLine, "@") {
 		return nil, false
@@ -56,7 +57,7 @@ func mentionedAnswerTarget(meta *messageContext, answer string) (*MentionTarget,
 	return mentionTargetFromContext(meta, nickname)
 }
 
-func mentionTargetFromContext(meta *messageContext, canonicalNickname string) (*MentionTarget, bool) {
+func mentionTargetFromContext(meta *types.MessageContext, canonicalNickname string) (*types.MentionTarget, bool) {
 	if meta == nil {
 		return nil, false
 	}
@@ -77,10 +78,10 @@ func mentionTargetFromContext(meta *messageContext, canonicalNickname string) (*
 		return nil, false
 	}
 
-	return &MentionTarget{UserID: userID, Nickname: nickname}, true
+	return &types.MentionTarget{UserID: userID, Nickname: nickname}, true
 }
 
-func (s *Service) sendResponseMention(ctx context.Context, meta *messageContext, failureLog string) {
+func (s *Service) sendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string) {
 	if s == nil || s.irisClient == nil {
 		return
 	}
@@ -95,7 +96,7 @@ func (s *Service) sendResponseMention(ctx context.Context, meta *messageContext,
 	}
 }
 
-func canonicalSenderNickname(ctx context.Context, lookup profile.LookupClient, meta *messageContext) string {
+func canonicalSenderNickname(ctx context.Context, lookup profile.LookupClient, meta *types.MessageContext) string {
 	if lookup == nil || meta == nil {
 		return ""
 	}

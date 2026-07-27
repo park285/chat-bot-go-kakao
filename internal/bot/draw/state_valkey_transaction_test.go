@@ -10,6 +10,8 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/alicebob/miniredis/v2/server"
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestValkeyDrawStateStoreStoreOpenChatAliasesCommitIdenticalRecordWithTTL(t *testing.T) {
@@ -257,8 +259,8 @@ func newTransactionTestStore(t *testing.T, mini *miniredis.Miniredis, ttl time.D
 	return NewValkeyDrawStateStore(client, ttl, slog.Default()), client
 }
 
-func openChatObservedThreadMeta() *MessageMeta {
-	return &MessageMeta{
+func openChatObservedThreadMeta() *types.MessageContext {
+	return &types.MessageContext{
 		RoomID:           "open-room",
 		UserID:           "open-user",
 		RoomType:         "OD",

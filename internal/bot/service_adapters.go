@@ -5,10 +5,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
-)
-
-type (
-	AdminOptions = adminchat.Options
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func adminchatDepsVal(s *Service) adminchat.Dependencies {
@@ -17,7 +14,7 @@ func adminchatDepsVal(s *Service) adminchat.Dependencies {
 		Sessions: s.sessions,
 		Messages: s.messages,
 		Logger:   s.logger,
-		SendReplyWithPolicy: func(ctx context.Context, meta *adminchat.MessageMeta, message string, policy adminchat.ReplyPolicy) bool {
+		SendReplyWithPolicy: func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
 			return s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
 		},
 	}
@@ -25,7 +22,7 @@ func adminchatDepsVal(s *Service) adminchat.Dependencies {
 
 type serviceMemberIdentityRuntime struct{ *Service }
 
-func (r serviceMemberIdentityRuntime) SendReplyWithPolicy(ctx context.Context, meta *memberidentity.MessageMeta, message, failureLog string) bool {
+func (r serviceMemberIdentityRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool {
 	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
 }
 
@@ -49,12 +46,12 @@ func nicknameProjectionInvalidator(s *Service) memberidentity.NicknameProjection
 	return s.nicknameProjection
 }
 
-func memberIdentityMetaFrom(meta *messageContext) *memberidentity.MessageMeta {
+func memberIdentityMetaFrom(meta *types.MessageContext) *types.MessageContext {
 	if meta == nil {
-		return &memberidentity.MessageMeta{}
+		return &types.MessageContext{}
 	}
 
-	return &memberidentity.MessageMeta{
+	return &types.MessageContext{
 		RoomID:      meta.RoomID,
 		ThreadID:    meta.ThreadID,
 		UserID:      meta.UserID,

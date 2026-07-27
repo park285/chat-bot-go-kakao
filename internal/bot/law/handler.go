@@ -6,7 +6,8 @@ import (
 	"regexp"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -28,7 +29,7 @@ type Route struct {
 	Plan lawbot.RetrievalPlan
 }
 
-func (c Controller) HandleLawTipCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
+func (c Controller) HandleLawTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
@@ -43,7 +44,7 @@ func (c Controller) HandleLawTipCommand(ctx context.Context, meta *MessageMeta, 
 	})
 }
 
-func (c Controller) HandleLawCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) {
+func (c Controller) HandleLawCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
@@ -60,12 +61,12 @@ func (c Controller) HandleLawCommand(ctx context.Context, meta *MessageMeta, par
 		return
 	}
 
-	release, ok := c.Deps.Runtime.AcquireUserLock(ctx, meta, LockScope("ask"), c.Deps.Runtime.CommandLockTimeout(c.Deps.GenerationTimeout))
+	release, ok := c.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScope("ask"), c.Deps.Runtime.CommandLockTimeout(c.Deps.GenerationTimeout))
 	if !ok {
 		return
 	}
 
-	if !c.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *MessageMeta) {
+	if !c.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *types.MessageContext) {
 		c.HandleLaw(jobCtx, jobMeta, parsed.Prompt)
 	}) {
 		c.Deps.Runtime.NotifyQueueFull(ctx, meta, "send_law_queue_full_message_failed")
@@ -76,7 +77,7 @@ func (c Controller) HandleLawCommand(ctx context.Context, meta *MessageMeta, par
 	c.Deps.Metrics.ObserveBotAskAccepted()
 }
 
-func (c Controller) HandleLaw(ctx context.Context, meta *MessageMeta, query string) {
+func (c Controller) HandleLaw(ctx context.Context, meta *types.MessageContext, query string) {
 	if !c.ensureLawPromptConfigured(ctx, meta) {
 		return
 	}
@@ -119,7 +120,7 @@ func (c Controller) HandleLaw(ctx context.Context, meta *MessageMeta, query stri
 	c.Deps.Runtime.FinalizeAnswer(ctx, meta, query, result.StorageText, result.Usage, result.Model)
 }
 
-func (c Controller) loadLawSession(ctx context.Context, meta *MessageMeta) session.Session {
+func (c Controller) loadLawSession(ctx context.Context, meta *types.MessageContext) session.Session {
 	loadCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 

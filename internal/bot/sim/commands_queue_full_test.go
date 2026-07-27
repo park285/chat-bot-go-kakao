@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type simTestMetrics struct {
@@ -30,7 +31,7 @@ func (m *simTestMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cach
 func TestSimCommandsQueueFullReplyQueueFull(t *testing.T) {
 	t.Parallel()
 
-	meta := &messageContext{RoomID: "queue-room", ThreadID: testThread, UserID: messageRoleUser}
+	meta := &types.MessageContext{RoomID: "queue-room", ThreadID: testThread, UserID: messageRoleUser}
 
 	tests := []struct {
 		name string

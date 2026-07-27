@@ -7,12 +7,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestGeneratedArtifactClientRequestIDIsDeterministicAndPayloadBound(t *testing.T) {
 	t.Parallel()
 
-	meta := &messageContext{CanonicalMessageID: "message:artifact-id", RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{CanonicalMessageID: "message:artifact-id", RoomID: captureTestRoomID, UserID: captureTestUserID}
 	first := &artifact.Prepared{
 		Format: artifact.FormatTXT, FileName: "answer.txt", ContentType: "text/plain", Content: []byte("first"),
 	}

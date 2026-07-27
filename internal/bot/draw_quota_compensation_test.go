@@ -14,9 +14,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
 type failingQuotaDrawCreator struct{}
@@ -116,7 +117,7 @@ func TestDrawGenerationFailureRestoresReservedQuotaThroughProductionAdapter(t *t
 		Runtime:      controller.Deps.Runtime,
 		reservations: reservationCh,
 	}
-	controller.HandleDrawImageCommand(t.Context(), &messageContext{
+	controller.HandleDrawImageCommand(t.Context(), &types.MessageContext{
 		RoomID: "quota-compensation-room",
 		UserID: userID,
 	}, parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "cat"})

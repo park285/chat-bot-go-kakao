@@ -8,11 +8,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
@@ -88,7 +89,7 @@ func (s *Service) CloseContext(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
+func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage) {
 	if msg == nil {
 		return
 	}
@@ -155,7 +156,7 @@ func shouldLoadThreadReplyPreference(parsed parse.ParsedCommand) bool {
 	}
 }
 
-func (s *Service) observeIncomingRoom(ctx context.Context, msg *IncomingMessage) {
+func (s *Service) observeIncomingRoom(ctx context.Context, msg *types.IncomingMessage) {
 	if s == nil || msg == nil {
 		return
 	}
@@ -198,7 +199,7 @@ func (s *Service) observeIncomingRoom(ctx context.Context, msg *IncomingMessage)
 	}
 }
 
-func isPlainImageMessage(msg *IncomingMessage, parsed parse.ParsedCommand) bool {
+func isPlainImageMessage(msg *types.IncomingMessage, parsed parse.ParsedCommand) bool {
 	if msg == nil || parsed.Accepted {
 		return false
 	}
@@ -206,7 +207,7 @@ func isPlainImageMessage(msg *IncomingMessage, parsed parse.ParsedCommand) bool 
 	return strings.TrimSpace(msg.Type) == image.ImageMessageType
 }
 
-func logIncomingMessage(logger *slog.Logger, msg *IncomingMessage, meta *messageContext, parsed parse.ParsedCommand) {
+func logIncomingMessage(logger *slog.Logger, msg *types.IncomingMessage, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if logger == nil {
 		return
 	}
@@ -238,7 +239,7 @@ func logIncomingMessage(logger *slog.Logger, msg *IncomingMessage, meta *message
 	logger.Info("bot_message_received", attrs...)
 }
 
-func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *IncomingMessage, meta *messageContext, parsed parse.ParsedCommand) bool {
+func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext, parsed parse.ParsedCommand) bool {
 	if msg == nil {
 		return false
 	}
@@ -262,7 +263,7 @@ func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *Incoming
 	return true
 }
 
-func logHandledImageCommand(logger *slog.Logger, msg *IncomingMessage, meta *messageContext, parsed parse.ParsedCommand) {
+func logHandledImageCommand(logger *slog.Logger, msg *types.IncomingMessage, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if !parsed.Accepted {
 		return
 	}
@@ -270,7 +271,7 @@ func logHandledImageCommand(logger *slog.Logger, msg *IncomingMessage, meta *mes
 	logIncomingMessage(logger, msg, meta, parsed)
 }
 
-func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+func (s *Service) handleAskCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -280,8 +281,8 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 		return
 	}
 
-	if !enqueueCommandJob(ctx, s, string(parse.CommandAsk), meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
-		(answer.Controller{Deps: answerDepsVal(s)}).HandleAsk(jobCtx, jobMeta, parsed.Prompt)
+	if !enqueueCommandJob(ctx, s, string(parse.CommandAsk), meta, release, func(jobCtx context.Context, jobMeta *types.MessageContext) {
+		(answerpipeline.Controller{Deps: answerDepsVal(s)}).HandleAsk(jobCtx, jobMeta, parsed.Prompt)
 	}) {
 		notifyQueueFull(ctx, s, meta, "bot.errors.queue_full", "send_ask_queue_full_message_failed")
 
@@ -293,7 +294,7 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 
 // resolveSessionAndAcquireAsk는 session→ask 순서로 두 lock을 겹쳐 잡아
 // active session resolve와 ask admission 사이의 삭제 선점을 막는다.
-func resolveSessionAndAcquireAsk(ctx context.Context, s *Service, meta *messageContext) (func(), bool) {
+func resolveSessionAndAcquireAsk(ctx context.Context, s *Service, meta *types.MessageContext) (func(), bool) {
 	if s.catalog == nil {
 		return s.acquireUserLock(ctx, meta, userLockScopeAsk, askLockTimeout(s))
 	}
@@ -320,7 +321,7 @@ func resolveSessionAndAcquireAsk(ctx context.Context, s *Service, meta *messageC
 	return releaseAsk, true
 }
 
-func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messageContext) bool {
+func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	if s.catalog == nil {
 		return true
 	}
@@ -335,7 +336,7 @@ func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messa
 	return resolveActiveSession(ctx, s, meta)
 }
 
-func resolveActiveSession(ctx context.Context, s *Service, meta *messageContext) bool {
+func resolveActiveSession(ctx context.Context, s *Service, meta *types.MessageContext) bool {
 	err := (sessioncmd.Controller{Deps: sessionCmdDeps(s)}).ResolveActiveSession(ctx, meta)
 	if err != nil {
 		if s.logger != nil {
@@ -357,7 +358,7 @@ func resolveActiveSession(ctx context.Context, s *Service, meta *messageContext)
 	return true
 }
 
-func (s *Service) acquireAskLockForMutation(ctx context.Context, meta *messageContext) func() {
+func (s *Service) acquireAskLockForMutation(ctx context.Context, meta *types.MessageContext) func() {
 	if meta.ActiveSessionID == "" {
 		return func() {}
 	}

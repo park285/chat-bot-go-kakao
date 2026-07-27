@@ -5,10 +5,12 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/park285/iris-client-go/iris"
 	"github.com/park285/iris-client-go/webhook"
 	stringutil "github.com/park285/shared-go/pkg/stringutil"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestServiceUsesConversationScopedPromptCacheKey(t *testing.T) {
@@ -111,7 +113,7 @@ func TestServiceDirectChatAskUsageOpensChatLogThread(t *testing.T) {
 	}
 
 	cmd := replier.commands[0]
-	if cmd.Message != questionHelpPlaintext() {
+	if cmd.Message != questionhelp.Plaintext() {
 		t.Fatalf("reply message = %q, want catalog help", cmd.Message)
 	}
 
@@ -202,7 +204,7 @@ func TestMessageContextLeavesNonOpenChatWithoutThreadWhenNoThreadSignal(t *testi
 func TestReplyCommandDerivesClientRequestIDFromChatLogIDAndPayload(t *testing.T) {
 	t.Parallel()
 
-	meta := &messageContext{
+	meta := &types.MessageContext{
 		RoomID:    captureTestRoomID,
 		ChatLogID: "3796822474849894401",
 	}
@@ -225,14 +227,14 @@ func TestReplyCommandDerivesClientRequestIDFromChatLogIDAndPayload(t *testing.T)
 }
 
 func TestReplyCommandLegacyChatLogIDIsRoomScoped(t *testing.T) {
-	first := &messageContext{RoomID: "room-1", ChatLogID: "shared-chat-log"}
+	first := &types.MessageContext{RoomID: "room-1", ChatLogID: "shared-chat-log"}
 	firstID := replyCommand(first, testActionAnswer).ClientRequestID
 
 	if retryID := replyCommand(first, testActionAnswer).ClientRequestID; retryID != firstID {
 		t.Fatalf("legacy retry ID = %q, want stable %q", retryID, firstID)
 	}
 
-	if otherRoomID := replyCommand(&messageContext{RoomID: "room-2", ChatLogID: "shared-chat-log"}, testActionAnswer).ClientRequestID; otherRoomID == firstID {
+	if otherRoomID := replyCommand(&types.MessageContext{RoomID: "room-2", ChatLogID: "shared-chat-log"}, testActionAnswer).ClientRequestID; otherRoomID == firstID {
 		t.Fatalf("same legacy ChatLogID in different rooms shares reply ID %q", firstID)
 	}
 }
@@ -240,7 +242,7 @@ func TestReplyCommandLegacyChatLogIDIsRoomScoped(t *testing.T) {
 func TestReplyCommandFallbackClientRequestIDWhenNoChatLogID(t *testing.T) {
 	t.Parallel()
 
-	base := &messageContext{
+	base := &types.MessageContext{
 		RoomID:   captureTestRoomID,
 		UserID:   captureTestUserID,
 		ThreadID: "thread-1",
@@ -260,17 +262,17 @@ func TestReplyCommandFallbackClientRequestIDWhenNoChatLogID(t *testing.T) {
 		t.Fatalf("ClientRequestID = %q, want payload-sensitive id", first.ClientRequestID)
 	}
 
-	otherUser := &messageContext{RoomID: captureTestRoomID, UserID: "other-user", ThreadID: "thread-1"}
+	otherUser := &types.MessageContext{RoomID: captureTestRoomID, UserID: "other-user", ThreadID: "thread-1"}
 	if replyCommand(otherUser, testActionAnswer).ClientRequestID == first.ClientRequestID {
 		t.Fatal("distinct user produced same dedup id, want user-distinct fallback")
 	}
 
-	withChatLog := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: "thread-1", ChatLogID: "3796822474849894401"}
+	withChatLog := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: "thread-1", ChatLogID: "3796822474849894401"}
 	if replyCommand(withChatLog, testActionAnswer).ClientRequestID == first.ClientRequestID {
 		t.Fatal("fallback id collided with chatLogId-based id, want namespace separation")
 	}
 
-	noRoom := &messageContext{UserID: captureTestUserID}
+	noRoom := &types.MessageContext{UserID: captureTestUserID}
 	if id := replyCommand(noRoom, testActionAnswer).ClientRequestID; id != "" {
 		t.Fatalf("ClientRequestID = %q with no room/chatLogId, want empty (no-dedup)", id)
 	}
@@ -311,8 +313,8 @@ func TestIncomingMessageFromIrisUsesEventPayloadForMemberNicknameUpdated(t *test
 		t.Fatalf("Text = %q, want event payload", incoming.Text)
 	}
 
-	if incoming.Type != memberidentity.MemberNicknameUpdatedEventType {
-		t.Fatalf("Type = %q, want %q", incoming.Type, memberidentity.MemberNicknameUpdatedEventType)
+	if incoming.Type != iris.EventTypeMemberNicknameUpdated {
+		t.Fatalf("Type = %q, want %q", incoming.Type, iris.EventTypeMemberNicknameUpdated)
 	}
 }
 
@@ -362,7 +364,7 @@ func TestPromptCacheKeyFitsUpstreamLengthLimit(t *testing.T) {
 	t.Parallel()
 
 	threadID := captureTestThreadID
-	key := promptCacheKey(&messageContext{
+	key := promptCacheKey(&types.MessageContext{
 		RoomID:   "451788135895779",
 		ThreadID: threadID,
 		UserID:   "267947734",

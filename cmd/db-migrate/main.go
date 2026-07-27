@@ -17,7 +17,7 @@ import (
 	sharedmigrate "github.com/park285/shared-go/pkg/dbmigrate"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 )
 
 const (

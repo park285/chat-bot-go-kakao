@@ -5,11 +5,12 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	answerpresentation "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/presentation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
@@ -53,7 +54,7 @@ func (s *Service) structuredResponseFormat(commandKind parse.CommandKind) *clipr
 
 func prepareQuestionAnswerOutput(
 	s *Service,
-	meta *messageContext,
+	meta *types.MessageContext,
 	promptText string,
 	commandKind parse.CommandKind,
 	model string,
@@ -99,10 +100,10 @@ func prepareQuestionAnswerOutput(
 	}, nil
 }
 
-func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) answerOutput {
+func (s *Service) prepareAnswerOutput(meta *types.MessageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) answerOutput {
 	storageText := strings.TrimSpace(rawAnswer)
 	replyText := s.renderAnswerOutput(rawAnswer)
-	compactCasual := answer.ShouldUseCompactCasualAnswer(promptText, commandKind)
+	compactCasual := answerpresentation.ShouldUseCompactCasualAnswer(promptText, commandKind)
 
 	if !s.shouldUseStructuredOutputs(commandKind) || s.structuredOutput.renderer == nil {
 		return finalizePreparedOutput(storageText, replyText, compactCasual, s.renderAnswerOutput)
@@ -124,13 +125,13 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 
 func prepareParsedAnswerOutput(
 	s *Service,
-	meta *messageContext,
+	meta *types.MessageContext,
 	promptText string,
 	commandKind parse.CommandKind,
 	parsed botresponse.AssistantResponse,
 ) answerOutput {
 	storageText := strings.TrimSpace(parsed.AnswerBody)
-	compactCasual := answer.ShouldUseCompactCasualAnswer(promptText, commandKind)
+	compactCasual := answerpresentation.ShouldUseCompactCasualAnswer(promptText, commandKind)
 
 	if compactCasual {
 		return compactCasualAnswerOutput(storageText, s.renderAnswerOutput)
@@ -163,7 +164,7 @@ func finalizePreparedOutput(storageText, replyText string, compactCasual bool, r
 }
 
 func compactCasualAnswerOutput(storageText string, renderAnswerOutput func(string) string) answerOutput {
-	compactText := answer.CompactCasualAnswerText(storageText)
+	compactText := answerpresentation.CompactCasualAnswerText(storageText)
 
 	return answerOutput{
 		ReplyText:   renderAnswerOutput(compactText),
@@ -173,8 +174,8 @@ func compactCasualAnswerOutput(storageText string, renderAnswerOutput func(strin
 
 func logStructuredOutputFallback(
 	logger *slog.Logger,
-	logAnswerPipelineStage func(*messageContext, parse.CommandKind, string, []any),
-	meta *messageContext,
+	logAnswerPipelineStage func(*types.MessageContext, parse.CommandKind, string, []any),
+	meta *types.MessageContext,
 	commandKind parse.CommandKind,
 	reason string,
 	err error,

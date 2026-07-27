@@ -3,7 +3,7 @@ package bot
 import (
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
 
 type stubMetrics struct {
@@ -74,6 +74,6 @@ func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedI
 
 func (s *stubMetrics) ObserveWebSearchCalls(int) {}
 
-func (s *stubMetrics) ObservePromiseCorrection(answer.PromiseCorrectionObservation) {}
+func (s *stubMetrics) ObservePromiseCorrection(answermetrics.PromiseCorrectionObservation) {}
 
 var _ botMetrics = (*stubMetrics)(nil)

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"time"
 
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
 func NormalizeEventTimestamp(timestamp int64) int64 {
@@ -36,5 +36,5 @@ func displayNickname(value string) string {
 }
 
 func normalizeStringSet(values []string) map[string]struct{} {
-	return bottypes.NormalizeStringSet(values)
+	return types.NormalizeStringSet(values)
 }

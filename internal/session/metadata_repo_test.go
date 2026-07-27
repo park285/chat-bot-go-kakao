@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 )
 
 func TestNewPGMetadataRepo_NilPool(t *testing.T) {

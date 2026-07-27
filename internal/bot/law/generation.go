@@ -11,6 +11,7 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -114,7 +115,7 @@ func (c Controller) lawOutputProtection(followUp bool) (generationprotect.Genera
 	return protection, nil
 }
 
-func (c Controller) ensureLawContextAllowed(ctx context.Context, meta *MessageMeta, lawContext string) bool {
+func (c Controller) ensureLawContextAllowed(ctx context.Context, meta *types.MessageContext, lawContext string) bool {
 	if c.Deps.Guard == nil {
 		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
 			FailureLog: "send_law_context_guard_unavailable_failed",
@@ -140,7 +141,7 @@ func (c Controller) ensureLawContextAllowed(ctx context.Context, meta *MessageMe
 	return true
 }
 
-func (c Controller) generateLawFollowUpAnswer(ctx context.Context, meta *MessageMeta, query string, sess session.Session) (cliproxy.CompletionResult, error) {
+func (c Controller) generateLawFollowUpAnswer(ctx context.Context, meta *types.MessageContext, query string, sess session.Session) (cliproxy.CompletionResult, error) {
 	filteredSession, err := c.filterLawSessionContext(sess)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("validate law followup session context: %w", err)
@@ -201,7 +202,7 @@ func (c Controller) generateLawFollowUpAnswer(ctx context.Context, meta *Message
 	return answer, nil
 }
 
-func (c Controller) ensureLawQueryAllowed(ctx context.Context, meta *MessageMeta, query string) bool {
+func (c Controller) ensureLawQueryAllowed(ctx context.Context, meta *types.MessageContext, query string) bool {
 	if c.Deps.Guard == nil {
 		c.Deps.Runtime.HandleGuardFailure(ctx, meta, promptguard.ErrGuardUnavailable)
 
@@ -223,7 +224,7 @@ func (c Controller) ensureLawQueryAllowed(ctx context.Context, meta *MessageMeta
 	return true
 }
 
-func (c Controller) GenerateLawAnswer(ctx context.Context, meta *MessageMeta, query, lawContext string, sess session.Session) (cliproxy.CompletionResult, error) {
+func (c Controller) GenerateLawAnswer(ctx context.Context, meta *types.MessageContext, query, lawContext string, sess session.Session) (cliproxy.CompletionResult, error) {
 	filteredSession, err := c.filterLawSessionContext(sess)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("validate law session context: %w", err)
@@ -284,7 +285,7 @@ func (c Controller) GenerateLawAnswer(ctx context.Context, meta *MessageMeta, qu
 	return answer, nil
 }
 
-func (c Controller) ensureLawPromptConfigured(ctx context.Context, meta *MessageMeta) bool {
+func (c Controller) ensureLawPromptConfigured(ctx context.Context, meta *types.MessageContext) bool {
 	if c.Deps.Runtime.ShouldUseStructuredOutputs() {
 		if strings.TrimSpace(c.Deps.LawSystemPrompt) != "" && strings.TrimSpace(c.Deps.LawDeveloperPrompt) != "" && strings.TrimSpace(c.Deps.LawStructuredSystemPrompt) != "" {
 			return true

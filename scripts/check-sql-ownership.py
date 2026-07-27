@@ -367,7 +367,7 @@ def check_sql_asset_locations() -> list[Finding]:
 
 def migration_boundary(path: Path) -> bool:
     relative = path.relative_to(ROOT).parts
-    return relative[:2] == ("cmd", "db-migrate") or relative[:2] == ("internal", "dbmigrate")
+    return relative[:2] == ("cmd", "db-migrate") or relative[:3] == ("internal", "storage", "dbmigrate")
 
 
 def check_runtime_schema_bootstrap_apis() -> list[Finding]:

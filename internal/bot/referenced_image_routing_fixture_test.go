@@ -6,6 +6,8 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type unresolvedReplyFixture struct {
@@ -27,8 +29,8 @@ func newUnresolvedReplyFixture(t *testing.T) *unresolvedReplyFixture {
 		userID   = "reply-routing-user"
 	)
 
-	baseObservedStore := image.NewInMemoryObservedStore()
-	meta := &messageContext{
+	baseObservedStore := imageobserved.NewInMemoryStore()
+	meta := &types.MessageContext{
 		RoomID:           roomID,
 		ThreadID:         threadID,
 		ObservedThreadID: threadID,
@@ -71,7 +73,7 @@ func newUnresolvedReplyFixture(t *testing.T) *unresolvedReplyFixture {
 func (f *unresolvedReplyFixture) run(t *testing.T) {
 	t.Helper()
 
-	f.svc.HandleIncoming(t.Context(), &IncomingMessage{
+	f.svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:        "!그림 이거 해상도 너무 구려 업스케일링해줘",
 		RoomID:      "reply-routing-room",
 		UserID:      "reply-routing-user",
@@ -121,7 +123,7 @@ func newResolvedReplyFixture(t *testing.T) *resolvedReplyFixture {
 	t.Helper()
 
 	fixture := &resolvedReplyFixture{
-		observed:     &referencedImageRoutingObservedStore{store: image.NewInMemoryObservedStore()},
+		observed:     &referencedImageRoutingObservedStore{store: imageobserved.NewInMemoryStore()},
 		drawStates:   &referencedImageRoutingDrawStateStore{state: &draw.ImageState{Prompt: "unrelated previous state", Image: draw.DrawImageBlob{Data: []byte("previous-state"), MIMEType: testMIMEImagePNG}}},
 		creator:      &referencedImageRoutingCreator{called: make(chan struct{}, 1)},
 		imageReplier: &referencedImageRoutingImageReplier{},
@@ -152,7 +154,7 @@ func newResolvedReplyFixture(t *testing.T) *resolvedReplyFixture {
 func (f *resolvedReplyFixture) run(t *testing.T) {
 	t.Helper()
 
-	f.svc.HandleIncoming(t.Context(), &IncomingMessage{
+	f.svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:        "!그림 더 선명하게 해줘",
 		RoomID:      "resolved-reply-room",
 		UserID:      "resolved-reply-user",
@@ -210,7 +212,7 @@ func newThreadStateFixture(t *testing.T) *threadStateFixture {
 	t.Helper()
 
 	fixture := &threadStateFixture{
-		observed: &referencedImageRoutingObservedStore{store: image.NewInMemoryObservedStore()},
+		observed: &referencedImageRoutingObservedStore{store: imageobserved.NewInMemoryStore()},
 		drawStates: &referencedImageRoutingDrawStateStore{states: []*draw.ImageState{
 			{Prompt: "latest generated hedgehog", Image: draw.DrawImageBlob{Data: []byte("latest-generated-state"), MIMEType: testMIMEImagePNG}},
 			{Prompt: "unexpected second lookup", Image: draw.DrawImageBlob{Data: []byte("unexpected-second-state"), MIMEType: testMIMEImagePNG}},
@@ -242,7 +244,7 @@ func newThreadStateFixture(t *testing.T) *threadStateFixture {
 func (f *threadStateFixture) run(t *testing.T) {
 	t.Helper()
 
-	f.svc.HandleIncoming(t.Context(), &IncomingMessage{
+	f.svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:        "!그림 배경을 밤하늘로 바꿔줘",
 		RoomID:      "thread-chain-room",
 		UserID:      "thread-chain-user",

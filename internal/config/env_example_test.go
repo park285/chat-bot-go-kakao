@@ -32,7 +32,7 @@ func TestEnvExampleWorkerProfileMeetsDefaultAskTimeoutBudget(t *testing.T) {
 		t.Fatal(".env.example worker profile JSON is missing")
 	}
 
-	var profile DrawWorkerProfile
+	var profile ChatBotJobProfile
 
 	decoder := json.NewDecoder(strings.NewReader(profileJSON))
 	decoder.DisallowUnknownFields()

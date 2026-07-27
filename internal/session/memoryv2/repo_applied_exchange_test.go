@@ -3,6 +3,8 @@ package memoryv2
 import (
 	"testing"
 	"time"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 func TestRemoveAppliedExchangeDeletesOnlyRequestedMarker(t *testing.T) {
@@ -11,7 +13,7 @@ func TestRemoveAppliedExchangeDeletesOnlyRequestedMarker(t *testing.T) {
 	repo, _, client := newTestRepository(t)
 	params := AppendParams{
 		SID: "sid-remove-applied", RoomID: appendTestRoomID, UserID: appendTestUserID,
-		UserTurn: Turn{Content: "질문", Role: RoleUser}, AssistTurn: Turn{Content: "답변", Role: RoleAssistant},
+		UserTurn: memtypes.Turn{Content: "질문", Role: memtypes.RoleUser}, AssistTurn: memtypes.Turn{Content: "답변", Role: memtypes.RoleAssistant},
 		TTLSeconds: 120, Model: testModelGPT54,
 	}
 

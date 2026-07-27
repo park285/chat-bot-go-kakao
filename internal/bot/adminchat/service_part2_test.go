@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestHandleAdminCommand_SessionReset_MissingRoomID(t *testing.T) {
@@ -18,7 +19,7 @@ func TestHandleAdminCommand_SessionReset_MissingRoomID(t *testing.T) {
 		&stubSessionStore{}, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: testOperatorID}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: testOperatorID}, &parse.AdminCommand{
 		Action:  parse.AdminActionSessionReset,
 		Options: map[string]string{},
 	})

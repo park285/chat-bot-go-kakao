@@ -7,10 +7,11 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-func (s Controller) resolveActiveSession(ctx context.Context, meta *messageContext) error {
+func (s Controller) resolveActiveSession(ctx context.Context, meta *types.MessageContext) error {
 	if s.Deps.Catalog == nil {
 		return nil
 	}
@@ -33,7 +34,7 @@ func (s Controller) resolveActiveSession(ctx context.Context, meta *messageConte
 	return nil
 }
 
-func (s Controller) resolveThreadActiveSession(ctx context.Context, meta *messageContext, threadID string) error {
+func (s Controller) resolveThreadActiveSession(ctx context.Context, meta *types.MessageContext, threadID string) error {
 	resolution, err := s.Deps.MetadataRepo.ResolveThread(ctx, meta.RoomID, meta.UserID, threadID)
 	switch {
 	case errors.Is(err, session.ErrMetadataNotFound):
@@ -82,7 +83,7 @@ func (s Controller) logThreadResolution(source string) {
 	s.Deps.Logger.Info("session_thread_resolved", slog.String("source", source))
 }
 
-func (s Controller) resolveRootActiveSession(ctx context.Context, meta *messageContext) error {
+func (s Controller) resolveRootActiveSession(ctx context.Context, meta *types.MessageContext) error {
 	sessionID, err := s.Deps.Catalog.GetActiveSession(ctx, meta.RoomID, meta.UserID)
 	if err != nil {
 		return fmt.Errorf("resolve root active session: %w", err)
@@ -119,7 +120,7 @@ func (s Controller) resolveRootActiveSession(ctx context.Context, meta *messageC
 	return nil
 }
 
-func (s Controller) createRootSession(ctx context.Context, meta *messageContext) error {
+func (s Controller) createRootSession(ctx context.Context, meta *types.MessageContext) error {
 	if _, _, err := s.createAndActivateSessionLocked(ctx, meta); err != nil {
 		return fmt.Errorf("create root session: %w", err)
 	}
@@ -127,7 +128,7 @@ func (s Controller) createRootSession(ctx context.Context, meta *messageContext)
 	return nil
 }
 
-func (s Controller) loadUserChatSettings(_ context.Context, meta *messageContext) {
+func (s Controller) loadUserChatSettings(_ context.Context, meta *types.MessageContext) {
 	if meta == nil {
 		return
 	}
@@ -137,7 +138,7 @@ func (s Controller) loadUserChatSettings(_ context.Context, meta *messageContext
 	meta.SessionTemperature = nil
 }
 
-func (s Controller) handleReset(ctx context.Context, meta *messageContext) {
+func (s Controller) handleReset(ctx context.Context, meta *types.MessageContext) {
 	if err := s.resetSession(ctx, meta); err != nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send_session_reset_failure_message_failed")
 
@@ -147,7 +148,7 @@ func (s Controller) handleReset(ctx context.Context, meta *messageContext) {
 	s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.reset.done"), "send_session_reset_message_failed")
 }
 
-func (s Controller) resetSession(ctx context.Context, meta *messageContext) error {
+func (s Controller) resetSession(ctx context.Context, meta *types.MessageContext) error {
 	keys := meta.SessionKeyArgs()
 	if err := s.Deps.Sessions.Reset(ctx, keys.RoomID, keys.ThreadID, keys.UserID); err != nil {
 		if s.Deps.Logger != nil {

@@ -9,21 +9,21 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-var ErrObservedImageAnchorKey = image.ErrObservedAnchorKey
-
-func newInMemoryObservedImageStore() image.ObservedRepository {
-	return image.NewInMemoryObservedStore()
+func newInMemoryObservedImageStore() imageobserved.Repository {
+	return imageobserved.NewInMemoryStore()
 }
 
-func imageMetaFromMessageContext(meta *messageContext) *image.MessageMeta {
+func imageMetaFromMessageContext(meta *types.MessageContext) *types.MessageContext {
 	if meta == nil {
-		return &image.MessageMeta{}
+		return &types.MessageContext{}
 	}
 
-	return &image.MessageMeta{
+	return &types.MessageContext{
 		RoomID:                 meta.RoomID,
 		ThreadID:               meta.ThreadID,
 		ActiveSessionID:        meta.ActiveSessionID,
@@ -46,42 +46,42 @@ func imageMetaFromMessageContext(meta *messageContext) *image.MessageMeta {
 
 type imageDrawBridgeAdapter struct{ s *Service }
 
-func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEdit(ctx context.Context, meta *image.MessageMeta, imageURL, prompt string, observeAccepted bool) {
+func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, prompt string, observeAccepted bool) {
 	newDrawPackageController(a.s).HandleIncomingDrawImageEdit(ctx, meta, imageURL, prompt, observeAccepted)
 }
 
-func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImage(ctx context.Context, meta *image.MessageMeta, imageURL, prompt string) {
+func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImage(ctx context.Context, meta *types.MessageContext, imageURL, prompt string) {
 	draw.NewThreadReferenceHandler(newDrawPackageController(a.s)).HandleIncomingDrawImage(ctx, meta, imageURL, prompt)
 }
 
-func (a *imageDrawBridgeAdapter) LoadPreviousDrawState(ctx context.Context, meta *image.MessageMeta) bool {
+func (a *imageDrawBridgeAdapter) LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) bool {
 	_, hasState := newDrawPackageController(a.s).LoadPreviousDrawState(ctx, meta)
 
 	return hasState
 }
 
-func (a *imageDrawBridgeAdapter) HandleDrawImageCommand(ctx context.Context, meta *image.MessageMeta, parsed parse.ParsedCommand) {
+func (a *imageDrawBridgeAdapter) HandleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	newDrawPackageController(a.s).HandleDrawImageCommand(ctx, meta, parsed)
 }
 
 type imageAnswerBridgeAdapter struct{ s *Service }
 
-func (a *imageAnswerBridgeAdapter) RunImageAnswerPipeline(ctx context.Context, meta *image.MessageMeta, prompt string, imageData []byte, mimeType string) {
-	a.s.runImageAnswer(ctx, &pendingImageQuestionCompat{prompt: prompt, meta: *meta}, &image.ImageDownloadResult{Data: imageData, MIMEType: mimeType})
+func (a *imageAnswerBridgeAdapter) RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, imageData []byte, mimeType string) {
+	a.s.runImageAnswer(ctx, &imageAnswerRequest{prompt: prompt, meta: *meta}, &image.ImageDownloadResult{Data: imageData, MIMEType: mimeType})
 }
 
 func (a *imageAnswerBridgeAdapter) SupportsVision() bool {
 	return a.s != nil && a.s.generator != nil
 }
 
-type pendingImageQuestionCompat struct {
+type imageAnswerRequest struct {
 	prompt string
-	meta   messageContext
+	meta   types.MessageContext
 }
 
 type serviceImageRuntime struct{ *Service }
 
-func (r serviceImageRuntime) RejectIfBanned(meta *image.MessageMeta) bool {
+func (r serviceImageRuntime) RejectIfBanned(meta *types.MessageContext) bool {
 	return r.rejectIfBanned(meta)
 }
 
@@ -89,15 +89,15 @@ func (r serviceImageRuntime) ObserveIgnoredCommand() {
 	r.observeIgnoredCommand()
 }
 
-func (r serviceImageRuntime) SendReplyWithPolicy(ctx context.Context, meta *image.MessageMeta, message string, policy image.ReplyPolicy) bool {
+func (r serviceImageRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
 	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
 }
 
-func (r serviceImageRuntime) NotifyQueueFull(ctx context.Context, meta *image.MessageMeta, failureLog string) {
+func (r serviceImageRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
 	notifyQueueFull(ctx, r.Service, meta, "bot.errors.queue_full", failureLog)
 }
 
-func (r serviceImageRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *image.MessageMeta) bool {
+func (r serviceImageRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	return r.resolveActiveSessionUnderLock(ctx, meta)
 }
 
@@ -105,7 +105,7 @@ func (r serviceImageRuntime) NewDependencyContext(ctx context.Context) (context.
 	return r.newDependencyContext(ctx)
 }
 
-func (r serviceImageRuntime) AcquireUserLock(ctx context.Context, meta *image.MessageMeta, scope image.LockScope, ttl time.Duration) (func(), bool) {
+func (r serviceImageRuntime) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
 	return r.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
 }
 
@@ -113,13 +113,13 @@ func (r serviceImageRuntime) ImageLockTimeout() time.Duration {
 	return imageLockTimeout(r.Service)
 }
 
-func (r serviceImageRuntime) EnqueueCommandJob(ctx context.Context, meta *image.MessageMeta, release func(), task func(jobCtx context.Context)) bool {
-	return enqueueCommandJob(ctx, r.Service, "image", meta, release, func(jobCtx context.Context, _ *messageContext) {
+func (r serviceImageRuntime) EnqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), task func(jobCtx context.Context)) bool {
+	return enqueueCommandJob(ctx, r.Service, "image", meta, release, func(jobCtx context.Context, _ *types.MessageContext) {
 		task(jobCtx)
 	})
 }
 
-func (r serviceImageRuntime) HandleGuardFailure(ctx context.Context, meta *image.MessageMeta, err error) {
+func (r serviceImageRuntime) HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error) {
 	r.handleGuardFailure(ctx, meta, err)
 }
 

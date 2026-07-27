@@ -1,11 +1,15 @@
 package bot
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+)
 
 func TestCB03bOpenChatChatLogThreadExcludedFromSessionScope_50117172(t *testing.T) {
 	t.Parallel()
 
-	meta := &messageContext{
+	meta := &types.MessageContext{
 		RoomID:    captureTestRoomID,
 		UserID:    captureTestUserID,
 		ChatLogID: "per-message-99887766",
@@ -30,7 +34,7 @@ func TestCB03bOpenChatChatLogThreadExcludedFromSessionScope_50117172(t *testing.
 func TestCB03bDirectChatChatLogThreadKeepsSessionScope_50117172(t *testing.T) {
 	t.Parallel()
 
-	meta := &messageContext{
+	meta := &types.MessageContext{
 		RoomID:    captureTestRoomID,
 		UserID:    captureTestUserID,
 		ChatLogID: "3796822474849894401",
@@ -51,8 +55,8 @@ func TestCB03bDirectChatChatLogThreadKeepsSessionScope_50117172(t *testing.T) {
 func TestCB03bChatLogFallbackDoesNotBypassPerUserThrottle_7e157924(t *testing.T) {
 	t.Parallel()
 
-	makeMeta := func(chatLogID string) *messageContext {
-		meta := &messageContext{
+	makeMeta := func(chatLogID string) *types.MessageContext {
+		meta := &types.MessageContext{
 			RoomID:    captureTestRoomID,
 			UserID:    captureTestUserID,
 			ChatLogID: chatLogID,

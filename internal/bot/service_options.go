@@ -7,15 +7,18 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
-	"github.com/kapu/chat-bot-go-kakao/internal/workerbudget"
 )
 
 type Options struct {
@@ -39,9 +42,9 @@ type Options struct {
 	ImageQuotaExemptRoomIDs       []string
 	ImageQuotaExemptUserIDs       []string
 	Hangang                       hangangReporter
-	ChatAnalytics                 chatAnalyticsClient
-	ChatSummaryCursorStore        chatSummaryCursorStore
-	UserLocker                    userLocker
+	ChatAnalytics                 chatstats.Analytics
+	ChatSummaryCursorStore        chatstats.CursorStore
+	UserLocker                    userlock.Locker
 	EscalationTracker             abuse.Tracker
 	ProfileLookup                 profile.LookupClient
 	ObservedRoomStore             profile.ObservedRoomStore
@@ -52,7 +55,7 @@ type Options struct {
 	QuestionStatusLookupTimeout   time.Duration
 	AIUsageWriteTimeout           time.Duration
 	AIUsagePruneTimeout           time.Duration
-	Admin                         *AdminOptions
+	Admin                         *adminchat.Options
 	AnswerRenderer                func(string) string
 	UserTemplateStore             *prompt.UserTemplateStore
 	MarkdownReplier               markdownReplier
@@ -95,10 +98,10 @@ type SimOptions struct {
 
 type ImageOptions struct {
 	ImageGen              ImageGenerator
-	ImageCreator          imageCreator
-	ImageReplier          imageReplier
-	ObservedImageStore    image.ObservedRepository
-	DrawStateStore        drawStateRepository
+	ImageCreator          draw.ImageCreator
+	ImageReplier          draw.ReplySender
+	ObservedImageStore    imageobserved.Repository
+	DrawStateStore        draw.StateRepository
 	ImageThreadGraftReady bool
 }
 

@@ -8,6 +8,7 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 type PromptRenderer interface {
@@ -39,7 +40,7 @@ type Message struct {
 
 type CompletionResult struct {
 	Text  string
-	Usage RequestUsage
+	Usage memtypes.RequestUsage
 }
 
 type CLIProxyPatchGenerator struct {
@@ -66,30 +67,30 @@ func NewCLIProxyPatchGenerator(
 	}
 }
 
-func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchGenInput) (Patch, error) {
+func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchGenInput) (memtypes.Patch, error) {
 	systemPrompt, err := g.prompts.Static("session.memory_v2.patch.system")
 	if err != nil {
-		return Patch{}, fmt.Errorf("load patch system prompt: %w", err)
+		return memtypes.Patch{}, fmt.Errorf("load patch system prompt: %w", err)
 	}
 
 	developerPrompt, err := g.prompts.Static("session.memory_v2.patch.developer")
 	if err != nil {
-		return Patch{}, fmt.Errorf("load patch developer prompt: %w", err)
+		return memtypes.Patch{}, fmt.Errorf("load patch developer prompt: %w", err)
 	}
 
 	userPromptData, err := renderPatchPromptData(input)
 	if err != nil {
-		return Patch{}, fmt.Errorf("build patch prompt data: %w", err)
+		return memtypes.Patch{}, fmt.Errorf("build patch prompt data: %w", err)
 	}
 
 	userPrompt, err := g.prompts.Render("session.memory_v2.patch.user", userPromptData)
 	if err != nil {
-		return Patch{}, fmt.Errorf("render patch user prompt: %w", err)
+		return memtypes.Patch{}, fmt.Errorf("render patch user prompt: %w", err)
 	}
 
 	protection, err := generationprotect.NewFromInstructionTexts(systemPrompt, developerPrompt)
 	if err != nil {
-		return Patch{}, fmt.Errorf("create patch generation protection: %w", err)
+		return memtypes.Patch{}, fmt.Errorf("create patch generation protection: %w", err)
 	}
 
 	req := CompletionRequest{
@@ -112,35 +113,35 @@ func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchG
 
 	res, err := g.client.Complete(cctx, req)
 	if err != nil {
-		return Patch{}, fmt.Errorf("complete patch generation: %w", err)
+		return memtypes.Patch{}, fmt.Errorf("complete patch generation: %w", err)
 	}
 
 	if err := protection.Validate(res.Text); err != nil {
-		return Patch{}, fmt.Errorf("validate patch generation output: %w", err)
+		return memtypes.Patch{}, fmt.Errorf("validate patch generation output: %w", err)
 	}
 
-	var patch Patch
+	var patch memtypes.Patch
 
 	if err := json.Unmarshal([]byte(res.Text), &patch); err != nil {
-		return Patch{}, fmt.Errorf("decode patch response: %w", err)
+		return memtypes.Patch{}, fmt.Errorf("decode patch response: %w", err)
 	}
 
 	return patch, nil
 }
 
-func BuildExistingIndex(state CanonicalState) ExistingIndex {
-	var idx ExistingIndex
+func BuildExistingIndex(state memtypes.CanonicalState) memtypes.ExistingIndex {
+	var idx memtypes.ExistingIndex
 
 	for _, item := range state.Facts {
-		idx.Facts = append(idx.Facts, IndexEntry{ID: item.ID, Key: normalizeKey(item.Text), Text: item.Text})
+		idx.Facts = append(idx.Facts, memtypes.IndexEntry{ID: item.ID, Key: normalizeKey(item.Text), Text: item.Text})
 	}
 
 	for _, item := range state.Constraints {
-		idx.Constraints = append(idx.Constraints, IndexEntry{ID: item.ID, Key: normalizeKey(item.Text), Text: item.Text})
+		idx.Constraints = append(idx.Constraints, memtypes.IndexEntry{ID: item.ID, Key: normalizeKey(item.Text), Text: item.Text})
 	}
 
 	for i := range state.Decisions {
-		idx.Decisions = append(idx.Decisions, IndexEntry{
+		idx.Decisions = append(idx.Decisions, memtypes.IndexEntry{
 			ID:    state.Decisions[i].ID,
 			Key:   compositeKey(state.Decisions[i].Topic, state.Decisions[i].Decision),
 			Topic: state.Decisions[i].Topic,
@@ -149,7 +150,7 @@ func BuildExistingIndex(state CanonicalState) ExistingIndex {
 	}
 
 	for i := range state.Artifacts {
-		idx.Artifacts = append(idx.Artifacts, IndexEntry{
+		idx.Artifacts = append(idx.Artifacts, memtypes.IndexEntry{
 			ID:    state.Artifacts[i].ID,
 			Key:   compositeKey(state.Artifacts[i].Kind, state.Artifacts[i].Name, state.Artifacts[i].Value),
 			Name:  state.Artifacts[i].Name,
@@ -159,7 +160,7 @@ func BuildExistingIndex(state CanonicalState) ExistingIndex {
 	}
 
 	for _, item := range state.OpenItems {
-		idx.OpenItems = append(idx.OpenItems, IndexEntry{ID: item.ID, Key: compositeKey(item.Owner, item.Text), Text: item.Text})
+		idx.OpenItems = append(idx.OpenItems, memtypes.IndexEntry{ID: item.ID, Key: compositeKey(item.Owner, item.Text), Text: item.Text})
 	}
 
 	return idx

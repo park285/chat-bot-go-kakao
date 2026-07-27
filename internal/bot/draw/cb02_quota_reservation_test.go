@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestCB02DrawCommandReservesQuotaBeforeBackend_884e2c0e(t *testing.T) {
@@ -32,7 +34,7 @@ func TestCB02DrawCommandReservesQuotaBeforeBackend_884e2c0e(t *testing.T) {
 		}
 	})
 
-	h.handleDraw(t, "a red apple", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "a red apple", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	if reserveCalls.Load() != 1 {
@@ -62,7 +64,7 @@ func TestCB02DrawQuotaExceededSkipsBackend_884e2c0e(t *testing.T) {
 		}
 	})
 
-	h.handleDraw(t, "a red apple", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.handleDraw(t, "a red apple", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	if creator.calls.Load() != 0 {

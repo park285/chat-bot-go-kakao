@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 // escalationController는 가드 위반 누적 추적과 임시 mute 판정을 Service에서 분리해 담는다.
@@ -25,7 +26,7 @@ func newEscalationController(tracker abuse.Tracker, metrics botMetrics, logger *
 
 // escalationKey는 위반 추적·mute 키로 room+user를 묶는다. 사용자를 특정할 수 없으면
 // 빈 문자열을 돌려 에스컬레이션을 건너뛴다.
-func escalationKey(meta *messageContext) string {
+func escalationKey(meta *types.MessageContext) string {
 	if meta == nil {
 		return ""
 	}
@@ -45,7 +46,7 @@ func escalationKey(meta *messageContext) string {
 
 // rejectIfMuted는 임시 mute된 사용자의 명령을 조용히 무시한다. 매번 응답하면 mute 자체가
 // 스팸 증폭이 되므로 응답 없이 ignore로만 집계한다. Valkey 오류는 fail-open(정상 사용자 보호).
-func (e escalationController) rejectIfMuted(ctx context.Context, meta *messageContext) bool {
+func (e escalationController) rejectIfMuted(ctx context.Context, meta *types.MessageContext) bool {
 	if e.tracker == nil {
 		return false
 	}
@@ -81,7 +82,7 @@ func (e escalationController) rejectIfMuted(ctx context.Context, meta *messageCo
 
 // recordViolation은 가드 차단 1건을 위반으로 기록한다. 백엔드 오류 시 통과(fail-open)로
 // 동작하며, 이번 기록으로 mute가 발동하면 로그를 남긴다.
-func (e escalationController) recordViolation(ctx context.Context, meta *messageContext) {
+func (e escalationController) recordViolation(ctx context.Context, meta *types.MessageContext) {
 	if e.tracker == nil {
 		return
 	}

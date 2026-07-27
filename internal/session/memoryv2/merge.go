@@ -5,9 +5,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
-func MergePatch(state *CanonicalState, patch *Patch) CanonicalState {
+func MergePatch(state *memtypes.CanonicalState, patch *memtypes.Patch) memtypes.CanonicalState {
 	next := *state
 
 	if patch.SetSessionGoal != nil {
@@ -23,13 +25,13 @@ func MergePatch(state *CanonicalState, patch *Patch) CanonicalState {
 	return next
 }
 
-func applyGoal(current *GoalField, patch *GoalPatch) *GoalField {
+func applyGoal(current *memtypes.GoalField, patch *memtypes.GoalPatch) *memtypes.GoalField {
 	if patch == nil {
 		return current
 	}
 
 	if current == nil {
-		current = &GoalField{}
+		current = &memtypes.GoalField{}
 	}
 
 	if patch.Text != nil {
@@ -43,7 +45,7 @@ func applyGoal(current *GoalField, patch *GoalPatch) *GoalField {
 	return current
 }
 
-func upsertItems(prefix string, items []Item, patches []PatchItem) []Item {
+func upsertItems(prefix string, items []memtypes.Item, patches []memtypes.PatchItem) []memtypes.Item {
 	nextSeq := nextSequenceForItems(items)
 
 	for _, patch := range patches {
@@ -60,7 +62,7 @@ func upsertItems(prefix string, items []Item, patches []PatchItem) []Item {
 
 		nextSeq++
 
-		items = append(items, Item{
+		items = append(items, memtypes.Item{
 			ID:                nextID(prefix, nextSeq),
 			Text:              patch.Text,
 			Status:            patch.Status,
@@ -73,7 +75,7 @@ func upsertItems(prefix string, items []Item, patches []PatchItem) []Item {
 	return items
 }
 
-func upsertDecisions(items []DecisionItem, patches []PatchDecision) []DecisionItem {
+func upsertDecisions(items []memtypes.DecisionItem, patches []memtypes.PatchDecision) []memtypes.DecisionItem {
 	nextSeq := nextSequenceForDecisions(items)
 
 	for _, patch := range patches {
@@ -92,8 +94,8 @@ func upsertDecisions(items []DecisionItem, patches []PatchDecision) []DecisionIt
 
 		nextSeq++
 
-		items = append(items, DecisionItem{
-			Item: Item{
+		items = append(items, memtypes.DecisionItem{
+			Item: memtypes.Item{
 				ID:                nextID("decision", nextSeq),
 				Text:              patch.Text,
 				Status:            patch.Status,
@@ -109,7 +111,7 @@ func upsertDecisions(items []DecisionItem, patches []PatchDecision) []DecisionIt
 	return items
 }
 
-func upsertOpenItems(items []OpenItem, patches []PatchOpenItem) []OpenItem {
+func upsertOpenItems(items []memtypes.OpenItem, patches []memtypes.PatchOpenItem) []memtypes.OpenItem {
 	nextSeq := nextSequenceForOpenItems(items)
 
 	for _, patch := range patches {
@@ -127,8 +129,8 @@ func upsertOpenItems(items []OpenItem, patches []PatchOpenItem) []OpenItem {
 
 		nextSeq++
 
-		items = append(items, OpenItem{
-			Item: Item{
+		items = append(items, memtypes.OpenItem{
+			Item: memtypes.Item{
 				ID:                nextID("open", nextSeq),
 				Text:              patch.Text,
 				Status:            patch.Status,
@@ -143,7 +145,7 @@ func upsertOpenItems(items []OpenItem, patches []PatchOpenItem) []OpenItem {
 	return items
 }
 
-func upsertArtifacts(items []ArtifactItem, patches []PatchArtifact) []ArtifactItem {
+func upsertArtifacts(items []memtypes.ArtifactItem, patches []memtypes.PatchArtifact) []memtypes.ArtifactItem {
 	nextSeq := nextSequenceForArtifacts(items)
 
 	for i := range patches {
@@ -165,8 +167,8 @@ func upsertArtifacts(items []ArtifactItem, patches []PatchArtifact) []ArtifactIt
 
 		nextSeq++
 
-		items = append(items, ArtifactItem{
-			Item: Item{
+		items = append(items, memtypes.ArtifactItem{
+			Item: memtypes.Item{
 				ID:                nextID("artifact", nextSeq),
 				Text:              patch.Text,
 				Status:            patch.Status,
@@ -183,43 +185,43 @@ func upsertArtifacts(items []ArtifactItem, patches []PatchArtifact) []ArtifactIt
 	return items
 }
 
-func locateItem(items []Item, targetID *string, key string) int {
+func locateItem(items []memtypes.Item, targetID *string, key string) int {
 	return locateByKey(
 		items,
 		targetID,
 		key,
-		func(item *Item) string { return item.ID },
-		func(item *Item) string { return normalizeKey(item.Text) },
-		func(item *Item) string { return item.Status },
+		func(item *memtypes.Item) string { return item.ID },
+		func(item *memtypes.Item) string { return normalizeKey(item.Text) },
+		func(item *memtypes.Item) string { return item.Status },
 	)
 }
 
 var (
-	decisionID     = func(item *DecisionItem) string { return item.ID }
-	decisionKey    = func(item *DecisionItem) string { return compositeKey(item.Topic, item.Decision) }
-	decisionStatus = func(item *DecisionItem) string { return item.Status }
+	decisionID     = func(item *memtypes.DecisionItem) string { return item.ID }
+	decisionKey    = func(item *memtypes.DecisionItem) string { return compositeKey(item.Topic, item.Decision) }
+	decisionStatus = func(item *memtypes.DecisionItem) string { return item.Status }
 
-	openItemID     = func(item *OpenItem) string { return item.ID }
-	openItemKey    = func(item *OpenItem) string { return compositeKey(item.Owner, item.Text) }
-	openItemStatus = func(item *OpenItem) string { return item.Status }
+	openItemID     = func(item *memtypes.OpenItem) string { return item.ID }
+	openItemKey    = func(item *memtypes.OpenItem) string { return compositeKey(item.Owner, item.Text) }
+	openItemStatus = func(item *memtypes.OpenItem) string { return item.Status }
 )
 
-func locateDecision(items []DecisionItem, targetID *string, key string) int {
+func locateDecision(items []memtypes.DecisionItem, targetID *string, key string) int {
 	return locateByKey(items, targetID, key, decisionID, decisionKey, decisionStatus)
 }
 
-func locateOpenItem(items []OpenItem, targetID *string, key string) int {
+func locateOpenItem(items []memtypes.OpenItem, targetID *string, key string) int {
 	return locateByKey(items, targetID, key, openItemID, openItemKey, openItemStatus)
 }
 
-func locateArtifact(items []ArtifactItem, targetID *string, key string) int {
+func locateArtifact(items []memtypes.ArtifactItem, targetID *string, key string) int {
 	return locateByKey(
 		items,
 		targetID,
 		key,
-		func(item *ArtifactItem) string { return item.ID },
-		func(item *ArtifactItem) string { return compositeKey(item.Kind, item.Name, item.Value) },
-		func(item *ArtifactItem) string { return item.Status },
+		func(item *memtypes.ArtifactItem) string { return item.ID },
+		func(item *memtypes.ArtifactItem) string { return compositeKey(item.Kind, item.Name, item.Value) },
+		func(item *memtypes.ArtifactItem) string { return item.Status },
 	)
 }
 
@@ -227,7 +229,7 @@ func nextID(prefix string, n int) string {
 	return fmt.Sprintf("%s_%03d", prefix, n)
 }
 
-func nextSequenceForItems(items []Item) int {
+func nextSequenceForItems(items []memtypes.Item) int {
 	maxSeq := 0
 
 	for i := range items {
@@ -237,7 +239,7 @@ func nextSequenceForItems(items []Item) int {
 	return maxSeq
 }
 
-func nextSequenceForDecisions(items []DecisionItem) int {
+func nextSequenceForDecisions(items []memtypes.DecisionItem) int {
 	maxSeq := 0
 
 	for i := range items {
@@ -247,7 +249,7 @@ func nextSequenceForDecisions(items []DecisionItem) int {
 	return maxSeq
 }
 
-func nextSequenceForOpenItems(items []OpenItem) int {
+func nextSequenceForOpenItems(items []memtypes.OpenItem) int {
 	maxSeq := 0
 
 	for i := range items {
@@ -257,7 +259,7 @@ func nextSequenceForOpenItems(items []OpenItem) int {
 	return maxSeq
 }
 
-func nextSequenceForArtifacts(items []ArtifactItem) int {
+func nextSequenceForArtifacts(items []memtypes.ArtifactItem) int {
 	maxSeq := 0
 
 	for i := range items {

@@ -9,9 +9,10 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func (c Controller) HandleDesignatedListCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
+func (c Controller) HandleDesignatedListCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
@@ -29,7 +30,7 @@ func (c Controller) HandleDesignatedListCommand(ctx context.Context, meta *messa
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send_designated_list_message_failed")
 }
 
-func (c Controller) lookupDesignatedCurrentNicknames(ctx context.Context, meta *messageContext, roomNames map[string]string) map[string]string {
+func (c Controller) lookupDesignatedCurrentNicknames(ctx context.Context, meta *types.MessageContext, roomNames map[string]string) map[string]string {
 	userIDs := make([]string, 0, len(roomNames))
 	for userID := range roomNames {
 		if trimmed := strings.TrimSpace(userID); trimmed != "" {
@@ -40,7 +41,7 @@ func (c Controller) lookupDesignatedCurrentNicknames(ctx context.Context, meta *
 	return c.lookupCurrentNicknamesByUserID(ctx, meta, userIDs)
 }
 
-func (c Controller) lookupCurrentNicknamesByUserID(ctx context.Context, meta *messageContext, userIDs []string) map[string]string {
+func (c Controller) lookupCurrentNicknamesByUserID(ctx context.Context, meta *types.MessageContext, userIDs []string) map[string]string {
 	resolved := make(map[string]string)
 
 	if c.Deps.ProfileLookup == nil || len(userIDs) == 0 {
@@ -117,7 +118,7 @@ func designatedDisplayName(name string) string {
 	return "(이름 없음)"
 }
 
-func (c Controller) logDesignatedListFailure(meta *messageContext, err error) {
+func (c Controller) logDesignatedListFailure(meta *types.MessageContext, err error) {
 	if c.Deps.Logger == nil {
 		return
 	}

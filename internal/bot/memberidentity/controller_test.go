@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -23,7 +24,7 @@ type recordingRuntime struct {
 	messages []string
 }
 
-func (r *recordingRuntime) SendReplyWithPolicy(_ context.Context, _ *MessageMeta, message, _ string) bool {
+func (r *recordingRuntime) SendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message, _ string) bool {
 	r.calls++
 
 	r.messages = append(r.messages, message)
@@ -53,7 +54,7 @@ func TestHandleMemberNicknameUpdatedNotifiesWithoutHistoryStore(t *testing.T) {
 		NicknameEvents: NewNicknameEventDeduper(),
 	}}
 
-	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &MessageMeta{})
+	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &types.MessageContext{})
 
 	if runtime.calls != 1 {
 		t.Fatalf("notification calls = %d, want 1 (must notify with no history store wired)", runtime.calls)
@@ -70,7 +71,7 @@ func TestHandleMemberNicknameUpdatedSuppressesBannedUser(t *testing.T) {
 		BannedUserIDs:  map[string]struct{}{"8691114094424718810": {}},
 	}}
 
-	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &MessageMeta{})
+	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &types.MessageContext{})
 
 	if runtime.calls != 0 {
 		t.Fatalf("notification calls = %d, want 0 for banned event.UserID", runtime.calls)
@@ -86,7 +87,7 @@ func TestHandleMemberNicknameUpdatedInvalidPayloadDoesNotNotify(t *testing.T) {
 		NicknameEvents: NewNicknameEventDeduper(),
 	}}
 
-	controller.HandleMemberNicknameUpdated(t.Context(), `{not-json`, &MessageMeta{})
+	controller.HandleMemberNicknameUpdated(t.Context(), `{not-json`, &types.MessageContext{})
 
 	if runtime.calls != 0 {
 		t.Fatalf("notification calls = %d, want 0 for invalid payload", runtime.calls)
@@ -103,7 +104,7 @@ func TestHandleMemberIdentityEventIgnoresRetiredProfileChange(t *testing.T) {
 		t.Context(),
 		"profile_change",
 		`{"nickname":"카푸","oldProfileImageUrl":"old","newProfileImageUrl":"new"}`,
-		&MessageMeta{},
+		&types.MessageContext{},
 	)
 
 	if handled {
@@ -120,8 +121,8 @@ func TestHandleMemberNicknameUpdatedSuppressesDuplicateDelivery(t *testing.T) {
 		NicknameEvents: NewNicknameEventDeduper(),
 	}}
 
-	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &MessageMeta{})
-	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &MessageMeta{})
+	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &types.MessageContext{})
+	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &types.MessageContext{})
 
 	if runtime.calls != 1 {
 		t.Fatalf("notification calls = %d, want 1 (duplicate (chatId, sourceLogId) must be suppressed)", runtime.calls)
@@ -219,7 +220,7 @@ func TestHandleMemberNicknameUpdatedAppendsDesignatedName(t *testing.T) {
 		DesignatedNames: map[string]map[string]string{"18479861808840308": {"8691114094424718810": "카푸"}},
 	}}
 
-	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &MessageMeta{})
+	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &types.MessageContext{})
 
 	if len(runtime.messages) != 1 {
 		t.Fatalf("notification messages = %d, want 1", len(runtime.messages))
@@ -256,7 +257,7 @@ func TestHandleMemberNicknameUpdatedSkipsDesignatedNameWhenSameOrMissing(t *test
 				DesignatedNames: tt.designatedNames,
 			}}
 
-			controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &MessageMeta{})
+			controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &types.MessageContext{})
 
 			if len(runtime.messages) != 1 {
 				t.Fatalf("notification messages = %d, want 1", len(runtime.messages))

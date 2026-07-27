@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/park285/shared-go/pkg/runtime/lifecycle"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 func (a *App) Run(ctx context.Context) error {
@@ -213,7 +215,7 @@ func (a *App) runtimeTailCloseStep() lifecycle.CloseStep {
 	return lifecycle.CloseStep{
 		Name: "runtime tail",
 		Close: func(ctx context.Context) error {
-			tailErrs := CollectRuntimeTailCloseErrors(ctx, a.traceShutdown, a.logCloser, func() {
+			tailErrs := runtimekit.CollectRuntimeTailCloseErrors(ctx, a.traceShutdown, a.logCloser, func() {
 				if a.valkeyClient != nil {
 					a.valkeyClient.Close()
 				}

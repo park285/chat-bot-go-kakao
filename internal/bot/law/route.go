@@ -8,8 +8,9 @@ import (
 	"unicode/utf8"
 
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -124,7 +125,7 @@ func ParseLawRoute(raw, originalQuery string) Route {
 	return Route{Kind: RouteSearch, Plan: lawbot.NormalizeRetrievalPlan(&plan)}
 }
 
-func (c Controller) RouteLawQuery(ctx context.Context, meta *MessageMeta, query string, sess session.Session) Route {
+func (c Controller) RouteLawQuery(ctx context.Context, meta *types.MessageContext, query string, sess session.Session) Route {
 	if strings.TrimSpace(c.Deps.LawKeywordExtractionPrompt) == "" {
 		return defaultLawQueryRoute(query)
 	}
@@ -209,7 +210,7 @@ func (c Controller) lawRouteTimeout() time.Duration {
 
 func (c Controller) completeLawRoute(
 	ctx context.Context,
-	meta *MessageMeta,
+	meta *types.MessageContext,
 	messages []cliproxy.Message,
 	timeout time.Duration,
 ) (cliproxy.CompletionResult, time.Duration, bool) {

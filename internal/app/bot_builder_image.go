@@ -7,7 +7,8 @@ import (
 	"log/slog"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	drawgeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/draw/generation"
+	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -22,7 +23,7 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 			return imageRuntime{}, fmt.Errorf("build image creator: %w", buildErr)
 		}
 
-		runtime.ImageCreator = draw.NewChainedImageCreatorWithReserves(
+		runtime.ImageCreator = drawgeneration.NewChainedImageCreatorWithReserves(
 			creator,
 			nil,
 			in.Cfg.DrawPrimaryTimeout,
@@ -41,7 +42,7 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	runtime.UserLocker = userlock.NewInMemoryLocker()
 
 	if in.ValkeyClient != nil {
-		runtime.ObservedStore = botimage.NewValkeyObservedStore(in.ValkeyClient, 0, in.Logger)
+		runtime.ObservedStore = imageobserved.NewValkeyStore(in.ValkeyClient, 0, in.Logger)
 		runtime.DrawStateStore = draw.NewValkeyDrawStateStore(in.ValkeyClient, 0, in.Logger)
 	}
 

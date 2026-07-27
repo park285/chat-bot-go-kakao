@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
 const (
@@ -125,7 +127,7 @@ func (s *PostgresNicknameProjectionStore) lookupProjectionRows(ctx context.Conte
 }
 
 func projectionLookupRowsToResults(rows []nicknameProjectionLookupRow) []NicknameLookupResult {
-	byUser := make(map[string][]NicknameHistoryEntry)
+	byUser := make(map[string][]chatstats.NicknameHistoryEntry)
 	order := make([]string, 0)
 
 	for _, row := range rows {
@@ -160,7 +162,7 @@ func projectionLookupRowsToResults(rows []nicknameProjectionLookupRow) []Nicknam
 			createdAtMs = row.CreatedAtMS.Int64
 		}
 
-		byUser[userID] = append(byUser[userID], NicknameHistoryEntry{
+		byUser[userID] = append(byUser[userID], chatstats.NicknameHistoryEntry{
 			OldNickname: previous,
 			NewNickname: current,
 			Timestamp:   NormalizeEventTimestamp(createdAtMs),

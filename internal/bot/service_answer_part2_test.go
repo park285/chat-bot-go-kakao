@@ -11,16 +11,17 @@ import (
 
 	"github.com/park285/iris-client-go/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
 type mentionFailingReplier struct {
-	commands   []ReplyCommand
+	commands   []types.ReplyCommand
 	messages   []string
 	mentionErr error
 }
 
-func (r *mentionFailingReplier) SendReply(_ context.Context, command ReplyCommand) error {
+func (r *mentionFailingReplier) SendReply(_ context.Context, command types.ReplyCommand) error {
 	r.commands = append(r.commands, command)
 	r.messages = append(r.messages, command.Message)
 
@@ -31,7 +32,7 @@ func (r *mentionFailingReplier) SendReply(_ context.Context, command ReplyComman
 	return nil
 }
 
-func assertMentionedAnswerCommand(t *testing.T, command ReplyCommand, wantRoom, wantNickname string, wantUserID int64, answer string) {
+func assertMentionedAnswerCommand(t *testing.T, command types.ReplyCommand, wantRoom, wantNickname string, wantUserID int64, answer string) {
 	t.Helper()
 
 	if command.RoomID != wantRoom {

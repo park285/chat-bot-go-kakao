@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	webhook "github.com/park285/iris-client-go/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const testBannedRoom = "banned-room"
@@ -28,12 +30,12 @@ func TestCB05NonBannedRoomAccepted_c1d90ea4(t *testing.T) {
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: "ok"}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{AsyncOptions: AsyncOptions{}, BannedRoomIDs: []string{testBannedRoom}})
 
-	meta := &messageContext{RoomID: "room-allowed", UserID: "user-allowed"}
+	meta := &types.MessageContext{RoomID: "room-allowed", UserID: "user-allowed"}
 	if svc.rejectIfBanned(meta) {
 		t.Fatal("non-banned room was rejected")
 	}
 
-	bannedMeta := &messageContext{RoomID: testBannedRoom, UserID: "user-allowed"}
+	bannedMeta := &types.MessageContext{RoomID: testBannedRoom, UserID: "user-allowed"}
 	if !svc.rejectIfBanned(bannedMeta) {
 		t.Fatal("banned room was not rejected")
 	}

@@ -19,23 +19,11 @@ Explicitly out of scope for this pass:
 
 The remaining legacy risk is not one single old endpoint. It is a fallback shape that lets bot services keep running even when they are not consuming the runtime worker profile emitted by Iris diagnostics. That fallback was useful during the HTTP/3 and runtime-diagnostics rollout, but it now hides misconfiguration because the service can start with static queue/worker values while operators believe Iris-driven runtime sizing is active.
 
-The current `chat-bot-go-kakao` behavior has two accepted labels and one rejected legacy family:
-
-1. `strict`: fetch Iris diagnostics and fail on fetch, envelope, identity, or hash errors.
-2. `auto`, the default: a deprecated warning-only alias of `strict` with identical fail-closed behavior.
-3. `legacy`/`off`/`disabled`: rejected during configuration validation.
-
-The rejected legacy family was the highest-risk residue because it permanently opted out of the new contract. `auto` remains only for one-release configuration compatibility and must not be described or operated as a fallback. `strict` is the target and current production posture.
+The current `chat-bot-go-kakao` behavior has one worker-profile path: it fetches Iris diagnostics and fails on fetch, envelope, identity, or hash errors. The former mode selector is no longer supported.
 
 ## Code-level decision in this PR
 
-This PR retires explicit legacy pinning in `chat-bot-go-kakao` configuration validation:
-
-- `IRIS_WORKER_PROFILE_MODE=legacy`, `off`, or `disabled` now fails bot config validation.
-- `IRIS_WORKER_PROFILE_MODE=auto` remains temporarily accepted only as a deprecated alias of `strict`; it no longer falls back.
-- `IRIS_WORKER_PROFILE_MODE=strict` remains allowed, but it now also fails validation if the final applied profile is still the shared legacy fallback profile.
-
-The key distinction is intentional: neither accepted label permits fallback. `auto` preserves only the old configuration spelling while emitting a deprecation warning.
+This change removes the mode selector and its compatibility labels. Runtime startup always requires an applied Iris worker profile, while the preflight command performs the same fetch and validation without starting the bot.
 
 ## Repository-by-repository outcome
 
@@ -49,7 +37,7 @@ The SDK must stay backward compatible until all consumers have flipped to strict
 
 ### chat-bot-go-kakao
 
-This is the implementation target. It now rejects explicit legacy worker-profile modes and documents the allowed values in `.env.example`. This is the safest first cut because it changes only the in-scope service that already owns its config validation path.
+This is the implementation target. It has one fail-closed worker-profile path and no mode alias or static fallback.
 
 ### twentyq-bot
 
@@ -65,11 +53,11 @@ This is the implementation target. It now rejects explicit legacy worker-profile
 
 Status: implemented in this PR.
 
-`chat-bot-go-kakao` no longer accepts `IRIS_WORKER_PROFILE_MODE=legacy`, `off`, or `disabled`, and `auto` is a warning-only strict alias. There is no automatic profile fallback.
+`chat-bot-go-kakao` no longer reads a worker-profile mode selector. There is no automatic profile fallback.
 
 ### Phase 2 — production strict mode
 
-After deployment, set `IRIS_WORKER_PROFILE_MODE=strict` in production only after Iris diagnostics are confirmed healthy. If startup fails in strict mode, the service is correctly telling us that the runtime profile contract is not ready.
+Before deployment, confirm Iris diagnostics are healthy. If startup fails worker-profile validation, the runtime profile contract is not ready.
 
 ### Phase 3 — SDK and cross-consumer cleanup
 

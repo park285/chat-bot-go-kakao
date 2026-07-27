@@ -10,6 +10,7 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
@@ -45,7 +46,7 @@ func TestCompactSimulationSanitizesRejectedSessionAndHistoryContent(t *testing.T
 		SimHistory: &simTestHistoryStore{records: []simstate.TurnRecord{{Reason: sentinel, State: state}}},
 	}}
 
-	checkpoint, err := ctrl.compactSimulation(t.Context(), &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}, &state, "safe reason")
+	checkpoint, err := ctrl.compactSimulation(t.Context(), &types.MessageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}, &state, "safe reason")
 	if err != nil || checkpoint == nil {
 		t.Fatalf("compactSimulation() = (%#v, %v), want checkpoint/nil", checkpoint, err)
 	}
@@ -154,7 +155,7 @@ func TestSimulationPromptBundleIncludesAssistantDataInGuardInput(t *testing.T) {
 func TestSimulationGenerationProtectionBlocksCanonicalInstructionOutput(t *testing.T) {
 	protected := strings.Repeat("canonical simulation policy token ", 12)
 	prompts := simTestPromptsWithSystem(t, protected)
-	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
+	meta := &types.MessageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 	state := simTestState()
 
 	t.Run("narrative", func(t *testing.T) {

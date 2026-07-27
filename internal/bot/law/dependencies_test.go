@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestMessageMeta_SessionKeyArgs(t *testing.T) {
@@ -11,7 +13,7 @@ func TestMessageMeta_SessionKeyArgs(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		meta       *MessageMeta
+		meta       *types.MessageContext
 		wantRoom   string
 		wantThread string
 		wantUser   string
@@ -23,7 +25,7 @@ func TestMessageMeta_SessionKeyArgs(t *testing.T) {
 		},
 		{
 			name: "active_session_id_takes_precedence",
-			meta: &MessageMeta{
+			meta: &types.MessageContext{
 				RoomID:          testRoomID,
 				ThreadID:        testThreadID,
 				UserID:          testUserID,
@@ -33,7 +35,7 @@ func TestMessageMeta_SessionKeyArgs(t *testing.T) {
 		},
 		{
 			name: "fallback_to_room_thread_user",
-			meta: &MessageMeta{
+			meta: &types.MessageContext{
 				RoomID:   testRoomID,
 				ThreadID: testThreadID,
 				UserID:   testUserID,
@@ -42,7 +44,7 @@ func TestMessageMeta_SessionKeyArgs(t *testing.T) {
 		},
 		{
 			name: "thread_trimmed",
-			meta: &MessageMeta{
+			meta: &types.MessageContext{
 				RoomID:   testRoomID,
 				ThreadID: "  thread-1  ",
 				UserID:   testUserID,
@@ -51,7 +53,7 @@ func TestMessageMeta_SessionKeyArgs(t *testing.T) {
 		},
 		{
 			name: "empty_thread",
-			meta: &MessageMeta{
+			meta: &types.MessageContext{
 				RoomID: testRoomID,
 				UserID: testUserID,
 			},
@@ -76,13 +78,13 @@ func TestMessageMeta_SessionThreadKey(t *testing.T) {
 
 	tests := []struct {
 		name string
-		meta *MessageMeta
+		meta *types.MessageContext
 		want string
 	}{
 		{name: "nil_meta", meta: nil, want: ""},
-		{name: "empty_thread", meta: &MessageMeta{}, want: ""},
-		{name: "trimmed", meta: &MessageMeta{ThreadID: "  t-1  "}, want: "t-1"},
-		{name: "normal", meta: &MessageMeta{ThreadID: testThreadID}, want: testThreadID},
+		{name: "empty_thread", meta: &types.MessageContext{}, want: ""},
+		{name: "trimmed", meta: &types.MessageContext{ThreadID: "  t-1  "}, want: "t-1"},
+		{name: "normal", meta: &types.MessageContext{ThreadID: testThreadID}, want: testThreadID},
 	}
 
 	for _, tt := range tests {

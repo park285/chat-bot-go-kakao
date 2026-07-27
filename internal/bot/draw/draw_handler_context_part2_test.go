@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestHandleDrawImageEditCommandSyntax_DoesNotStorePendingImageEdit(t *testing.T) {
@@ -38,7 +39,7 @@ func TestHandleIncomingImage_WithInlineDrawCommandUsesUploadedImage(t *testing.T
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("inline-edited"), MIMEType: testImageMimePng}
 
-	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{
+	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2,
 	}, "https://example.test/image.jpg", "더 선명하게", true)
 	h.wait(t)
@@ -56,7 +57,7 @@ func TestHandleIncomingReferencedImage_WithDrawCommandUsesReferenceImage(t *test
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("comic-image"), MIMEType: testImageMimePng}
 
-	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{
+	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2,
 	}, "https://example.test/problem.jpg", "이 문제 풀이를 설명하는 만화를 그려줘", true)
 	h.wait(t)
@@ -78,7 +79,7 @@ func TestHandleIncomingReferencedImage_WithOpenChatDrawCommandReplyUsesReference
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("edited-openchat-image"), MIMEType: testImageMimePng}
 
-	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{
+	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID:      testRoomID,
 		UserID:      testUserID,
 		ChatLogID:   "reply-chat-log-1",
@@ -105,7 +106,7 @@ func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("observed-comic"), MIMEType: testImageMimePng}
 
-	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{
+	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testImageChatLogID, ThreadScope: 3,
 		ChatLogID: "ask-chat-log-1", RoomType: "OD", RoomLinkID: testOpenChatID,
 	}, "https://example.test/problem.jpg", "이 문제 풀이를 설명하는 만화를 그려줘", true)
@@ -126,7 +127,7 @@ func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T)
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("thread-edit"), MIMEType: testImageMimePng}
 
-	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{
+	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testImageChatLogID, ThreadScope: 3,
 		ChatLogID: "ask-chat-log-1", RoomType: "OD", RoomLinkID: testOpenChatID,
 	}, "https://example.test/source.jpg", "배경만 밤하늘로 수정해줘", true)
@@ -148,7 +149,7 @@ func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoo
 	h := newDrawHandlerHarness(t, withDownload("observed-root", "image/jpeg"), func(h *drawHandlerHarness) {
 		h.drawStates = stateStore
 	})
-	meta := &MessageMeta{
+	meta := &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testImageChatLogID, ThreadScope: 3,
 		ChatLogID: "first-edit-chat-log", RoomType: "OD", RoomLinkID: testOpenChatID,
 	}

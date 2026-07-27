@@ -6,13 +6,15 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestPaidWorkAdmissionCanceledWaiterDoesNotLeakCapacity(t *testing.T) {
 	t.Parallel()
 
 	limiter := newPaidWorkLimiter(1, time.Second)
-	partition := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomID, UserID: captureTestUserID}, ExecutionLaneStandard)
+	partition := mustPaidWorkPartition(t, &types.MessageContext{RoomID: testRoomID, UserID: captureTestUserID}, types.ExecutionLaneStandard)
 
 	releaseFirst, err := limiter.acquire(t.Context(), partition)
 	if err != nil {
@@ -52,7 +54,7 @@ func TestPaidWorkZeroWaitFailsImmediatelyWithoutWaiterLeak(t *testing.T) {
 	t.Parallel()
 
 	limiter := newPaidWorkLimiter(1, 0)
-	partition := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomID, UserID: captureTestUserID}, ExecutionLaneStandard)
+	partition := mustPaidWorkPartition(t, &types.MessageContext{RoomID: testRoomID, UserID: captureTestUserID}, types.ExecutionLaneStandard)
 
 	release, err := limiter.acquire(t.Context(), partition)
 	if err != nil {
@@ -81,10 +83,10 @@ func TestPaidWorkLimiterReclaimsIdleSlots(t *testing.T) {
 	limiter := newPaidWorkLimiter(0, 0)
 
 	for index := range 1000 {
-		partition := mustPaidWorkPartition(t, &messageContext{
+		partition := mustPaidWorkPartition(t, &types.MessageContext{
 			RoomID: testRoomID,
 			UserID: fmt.Sprintf("user-%d", index),
-		}, ExecutionLaneStandard)
+		}, types.ExecutionLaneStandard)
 
 		release, err := limiter.acquire(t.Context(), partition)
 		if err != nil {

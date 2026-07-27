@@ -8,7 +8,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -16,11 +18,11 @@ const (
 	whoNicknameHistoryTruncatedNote = "\n\n메시지 길이 제한으로 일부 이력을 생략했습니다."
 )
 
-func (c Controller) HandleWhoTipCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
+func (c Controller) HandleWhoTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.who.usage"), "send_who_usage_message_failed")
 }
 
-func (c Controller) HandleWhoCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+func (c Controller) HandleWhoCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
@@ -50,7 +52,7 @@ func (c Controller) HandleWhoCommand(ctx context.Context, meta *messageContext, 
 	}
 }
 
-func mentionTargets(rt Runtime, meta *messageContext, prompt string) []IncomingMentionTarget {
+func mentionTargets(rt Runtime, meta *types.MessageContext, prompt string) []types.IncomingMentionTarget {
 	if meta == nil {
 		return nil
 	}
@@ -58,7 +60,7 @@ func mentionTargets(rt Runtime, meta *messageContext, prompt string) []IncomingM
 	return rt.MentionTargetsWithPromptNames(prompt, meta.Mentions)
 }
 
-func (c Controller) lookupWhoMentionResults(ctx context.Context, meta *messageContext, mentions []IncomingMentionTarget) ([]NicknameLookupResult, bool) {
+func (c Controller) lookupWhoMentionResults(ctx context.Context, meta *types.MessageContext, mentions []types.IncomingMentionTarget) ([]NicknameLookupResult, bool) {
 	members, ok := c.lookupWhoMentionMembers(ctx, meta, mentions)
 	if !ok {
 		return nil, false
@@ -72,7 +74,7 @@ func (c Controller) lookupWhoMentionResults(ctx context.Context, meta *messageCo
 	return results, true
 }
 
-func (c Controller) lookupWhoMentionMembers(ctx context.Context, meta *messageContext, mentions []IncomingMentionTarget) ([]NicknameMember, bool) {
+func (c Controller) lookupWhoMentionMembers(ctx context.Context, meta *types.MessageContext, mentions []types.IncomingMentionTarget) ([]NicknameMember, bool) {
 	userIDs := make([]string, 0, len(mentions))
 	fallbackNicknames := make(map[string]string, len(mentions))
 
@@ -137,7 +139,7 @@ func (c Controller) lookupWhoMentionMembers(ctx context.Context, meta *messageCo
 	return resolved, true
 }
 
-func (c Controller) lookupWhoHistories(ctx context.Context, meta *messageContext, members []NicknameMember) ([]NicknameLookupResult, bool) {
+func (c Controller) lookupWhoHistories(ctx context.Context, meta *types.MessageContext, members []NicknameMember) ([]NicknameLookupResult, bool) {
 	results := make([]NicknameLookupResult, 0, len(members))
 	for i := range members {
 		member := members[i]
@@ -171,7 +173,7 @@ func (c Controller) lookupWhoHistories(ctx context.Context, meta *messageContext
 	return results, true
 }
 
-func (c Controller) lookupNicknameHistory(ctx context.Context, meta *messageContext, userID string) ([]NicknameHistoryEntry, error) {
+func (c Controller) lookupNicknameHistory(ctx context.Context, meta *types.MessageContext, userID string) ([]chatstats.NicknameHistoryEntry, error) {
 	limit := c.nicknameHistoryDisplayLimit(meta.RoomID, userID)
 
 	history, err := c.Deps.ProfileLookup.ListNicknameHistory(ctx, meta.RoomID, userID, limit)
@@ -182,7 +184,7 @@ func (c Controller) lookupNicknameHistory(ctx context.Context, meta *messageCont
 	return history, nil
 }
 
-func (c Controller) sendWhoReply(ctx context.Context, meta *messageContext, key, failureLog string) {
+func (c Controller) sendWhoReply(ctx context.Context, meta *types.MessageContext, key, failureLog string) {
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get(key), failureLog)
 }
 
@@ -284,13 +286,13 @@ func shouldSplitNicknameHistoryTransition(oldDisplay, newDisplay string) bool {
 	return utf8.RuneCountInString(oldDisplay)+utf8.RuneCountInString(newDisplay) > compactTransitionRuneLimit
 }
 
-func buildFullNicknameHistoryEntries(history []NicknameHistoryEntry) []NicknameHistoryEntry {
-	normalized := append([]NicknameHistoryEntry(nil), history...)
-	slices.SortStableFunc(normalized, func(a, b NicknameHistoryEntry) int {
+func buildFullNicknameHistoryEntries(history []chatstats.NicknameHistoryEntry) []chatstats.NicknameHistoryEntry {
+	normalized := append([]chatstats.NicknameHistoryEntry(nil), history...)
+	slices.SortStableFunc(normalized, func(a, b chatstats.NicknameHistoryEntry) int {
 		return cmp.Compare(NormalizeEventTimestamp(b.Timestamp), NormalizeEventTimestamp(a.Timestamp))
 	})
 
-	entries := make([]NicknameHistoryEntry, 0, len(normalized))
+	entries := make([]chatstats.NicknameHistoryEntry, 0, len(normalized))
 	for i := range normalized {
 		if strings.TrimSpace(normalized[i].OldNickname) == "" && strings.TrimSpace(normalized[i].NewNickname) == "" {
 			continue

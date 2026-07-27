@@ -11,6 +11,8 @@ import (
 
 	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 var errDrawStateBackendUnavailable = errors.New("draw state backend unavailable")
@@ -49,7 +51,7 @@ func NewValkeyDrawStateStore(client valkey.Client, ttl time.Duration, logger *sl
 	}
 }
 
-func (s *ValkeyDrawStateStore) Store(ctx context.Context, state *ImageState, meta *MessageMeta) error {
+func (s *ValkeyDrawStateStore) Store(ctx context.Context, state *ImageState, meta *types.MessageContext) error {
 	if s == nil || s.client == nil {
 		return errDrawStateBackendUnavailable
 	}
@@ -232,7 +234,7 @@ func drawStateClusterBindingKey(mode valkey.ClientMode, keys []string) string {
 }
 
 //nolint:nilnil // bool=false는 미존재를 뜻하고 내부 저장소 타입은 내부 계약으로만 소비된다.
-func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *MessageMeta) (*ImageState, bool, error) {
+func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *types.MessageContext) (*ImageState, bool, error) {
 	keys, err := drawStateLookupScopes(meta)
 	if err != nil {
 		return nil, false, fmt.Errorf("resolve draw state scopes: %w", err)

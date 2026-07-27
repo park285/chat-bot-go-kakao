@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/park285/shared-go/pkg/workerpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type blockingClosePool struct {
@@ -204,7 +206,7 @@ func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 
 	remaining := make(chan time.Duration, 1)
 
-	if ok := enqueueCommandJob(t.Context(), svc, "law", &messageContext{UserID: "user-1"}, func() {}, func(jobCtx context.Context, _ *messageContext) {
+	if ok := enqueueCommandJob(t.Context(), svc, "law", &types.MessageContext{UserID: "user-1"}, func() {}, func(jobCtx context.Context, _ *types.MessageContext) {
 		deadline, hasDeadline := jobCtx.Deadline()
 		if !hasDeadline {
 			remaining <- 0
@@ -249,11 +251,11 @@ func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 
 	result := make(chan observed, 1)
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	enqueuedAt := time.Now()
 
-	ok := enqueueCommandJob(t.Context(), svc, "ask", meta, func() {}, func(jobCtx context.Context, _ *messageContext) {
+	ok := enqueueCommandJob(t.Context(), svc, "ask", meta, func() {}, func(jobCtx context.Context, _ *types.MessageContext) {
 		dl, has := jobCtx.Deadline()
 		result <- observed{deadline: dl, ok: has}
 	})
@@ -303,9 +305,9 @@ func TestEnqueueCommandJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
 
 	result := make(chan observed, 1)
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
-	if ok := enqueueCommandJob(expired, svc, "ask", meta, func() {}, func(jobCtx context.Context, _ *messageContext) {
+	if ok := enqueueCommandJob(expired, svc, "ask", meta, func() {}, func(jobCtx context.Context, _ *types.MessageContext) {
 		dl, has := jobCtx.Deadline()
 		result <- observed{err: jobCtx.Err(), remaining: time.Until(dl), ok: has}
 	}); !ok {

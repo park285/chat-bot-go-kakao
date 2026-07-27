@@ -6,6 +6,8 @@ import (
 	"unicode/utf8"
 
 	iris "github.com/park285/iris-client-go/iris"
+
+	types "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func SummarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64, now time.Time) ChatStatsResult {
@@ -47,8 +49,8 @@ func SummarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64
 }
 
 func sameChatStatsDay(left, right time.Time) bool {
-	left = left.In(ChatStatsTimeZone)
-	right = right.In(ChatStatsTimeZone)
+	left = left.In(types.KSTZone)
+	right = right.In(types.KSTZone)
 
 	return left.Year() == right.Year() && left.YearDay() == right.YearDay()
 }

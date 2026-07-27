@@ -3,6 +3,8 @@ package draw
 import (
 	"context"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type fixedDrawStateRepository struct {
@@ -10,11 +12,11 @@ type fixedDrawStateRepository struct {
 	ok    bool
 }
 
-func (r fixedDrawStateRepository) Store(context.Context, *ImageState, *MessageMeta) error {
+func (r fixedDrawStateRepository) Store(context.Context, *ImageState, *types.MessageContext) error {
 	return nil
 }
 
-func (r fixedDrawStateRepository) Get(context.Context, *MessageMeta) (*ImageState, bool, error) {
+func (r fixedDrawStateRepository) Get(context.Context, *types.MessageContext) (*ImageState, bool, error) {
 	return r.state, r.ok, nil
 }
 
@@ -22,7 +24,7 @@ func TestDrawEditIntentIgnoresPromptKeywordsWithoutImageEvidence(t *testing.T) {
 	t.Parallel()
 
 	controller := Controller{Deps: Deps{Runtime: &drawTestRuntime{}}}
-	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	for _, prompt := range []string{
 		"확장자를 jpg로 변경하여 제공",
@@ -34,9 +36,9 @@ func TestDrawEditIntentIgnoresPromptKeywordsWithoutImageEvidence(t *testing.T) {
 		t.Run(prompt, func(t *testing.T) {
 			t.Parallel()
 
-			request, err := controller.BuildDrawGenerationRequest(t.Context(), meta, prompt, "system")
+			request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, prompt, "system")
 			if err != nil {
-				t.Fatalf("BuildDrawGenerationRequest() error = %v", err)
+				t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
 			}
 
 			if request.Edit() != nil {
@@ -56,11 +58,11 @@ func TestDrawStateWithoutImageBytesIsNotEditEvidence(t *testing.T) {
 			ok:    true,
 		},
 	}}
-	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
 
-	request, err := controller.BuildDrawGenerationRequest(t.Context(), meta, "이 이미지를 변경해줘", "system")
+	request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, "이 이미지를 변경해줘", "system")
 	if err != nil {
-		t.Fatalf("BuildDrawGenerationRequest() error = %v", err)
+		t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
 	}
 
 	if request.Edit() != nil {
@@ -83,11 +85,11 @@ func TestOversizedDrawStateIsRejectedBeforeEditRequestCopy(t *testing.T) {
 			ok: true,
 		},
 	}}
-	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
 
-	request, err := controller.BuildDrawGenerationRequest(t.Context(), meta, "밝게 바꿔줘", "system")
+	request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, "밝게 바꿔줘", "system")
 	if err != nil {
-		t.Fatalf("BuildDrawGenerationRequest() error = %v", err)
+		t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
 	}
 
 	if request.Edit() != nil {
@@ -109,11 +111,11 @@ func TestThreadDrawStateWithImageBytesIsEditEvidence(t *testing.T) {
 			ok: true,
 		},
 	}}
-	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
 
-	request, err := controller.BuildDrawGenerationRequest(t.Context(), meta, "밝게 바꿔줘", "system")
+	request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, "밝게 바꿔줘", "system")
 	if err != nil {
-		t.Fatalf("BuildDrawGenerationRequest() error = %v", err)
+		t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
 	}
 
 	if request.Edit() == nil {

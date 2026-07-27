@@ -8,6 +8,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -33,7 +35,7 @@ type paidWorkLimiter struct {
 
 type paidWorkShard struct {
 	mu    sync.Mutex
-	slots map[ExecutionPartitionKey]*paidWorkSlot
+	slots map[types.ExecutionPartitionKey]*paidWorkSlot
 }
 
 type paidWorkSlot struct {
@@ -63,7 +65,7 @@ func newPaidWorkLimiter(maxWaiters int, wait time.Duration) *paidWorkLimiter {
 	return limiter
 }
 
-func (l *paidWorkLimiter) acquire(ctx context.Context, partition ExecutionPartition) (func(), error) {
+func (l *paidWorkLimiter) acquire(ctx context.Context, partition types.ExecutionPartition) (func(), error) {
 	if l == nil {
 		return func() {}, nil
 	}
@@ -99,13 +101,13 @@ func (l *paidWorkLimiter) acquire(ctx context.Context, partition ExecutionPartit
 	return release, nil
 }
 
-func (l *paidWorkLimiter) reservePaidWorkSlot(partitionKey ExecutionPartitionKey) (*paidWorkShard, *paidWorkSlot, bool, error) {
+func (l *paidWorkLimiter) reservePaidWorkSlot(partitionKey types.ExecutionPartitionKey) (*paidWorkShard, *paidWorkSlot, bool, error) {
 	shard := l.shardFor(partitionKey)
 	shard.mu.Lock()
 	defer shard.mu.Unlock()
 
 	if shard.slots == nil {
-		shard.slots = make(map[ExecutionPartitionKey]*paidWorkSlot)
+		shard.slots = make(map[types.ExecutionPartitionKey]*paidWorkSlot)
 	}
 
 	slot := shard.slots[partitionKey]
@@ -135,7 +137,7 @@ func (l *paidWorkLimiter) reservePaidWorkSlot(partitionKey ExecutionPartitionKey
 
 func (l *paidWorkLimiter) waitForPaidWorkSlot(
 	ctx context.Context,
-	partitionKey ExecutionPartitionKey,
+	partitionKey types.ExecutionPartitionKey,
 	shard *paidWorkShard,
 	slot *paidWorkSlot,
 ) (func(), error) {
@@ -170,7 +172,7 @@ func (l *paidWorkLimiter) waitForPaidWorkSlot(
 }
 
 func (l *paidWorkLimiter) finishPaidWorkWait(
-	partitionKey ExecutionPartitionKey,
+	partitionKey types.ExecutionPartitionKey,
 	shard *paidWorkShard,
 	slot *paidWorkSlot,
 	acquired bool,
@@ -194,7 +196,7 @@ func (l *paidWorkLimiter) finishPaidWorkWait(
 	}
 }
 
-func (l *paidWorkLimiter) releaseFunc(partitionKey ExecutionPartitionKey, shard *paidWorkShard, slot *paidWorkSlot) func() {
+func (l *paidWorkLimiter) releaseFunc(partitionKey types.ExecutionPartitionKey, shard *paidWorkShard, slot *paidWorkSlot) func() {
 	var released atomic.Bool
 
 	return func() {
@@ -204,7 +206,7 @@ func (l *paidWorkLimiter) releaseFunc(partitionKey ExecutionPartitionKey, shard 
 	}
 }
 
-func (l *paidWorkLimiter) release(partitionKey ExecutionPartitionKey, shard *paidWorkShard, slot *paidWorkSlot) {
+func (l *paidWorkLimiter) release(partitionKey types.ExecutionPartitionKey, shard *paidWorkShard, slot *paidWorkSlot) {
 	select {
 	case <-slot.permit:
 	default:
@@ -221,7 +223,7 @@ func (l *paidWorkLimiter) release(partitionKey ExecutionPartitionKey, shard *pai
 	}
 }
 
-func (l *paidWorkLimiter) deleteIdleSlotLocked(partitionKey ExecutionPartitionKey, shard *paidWorkShard, slot *paidWorkSlot) bool {
+func (l *paidWorkLimiter) deleteIdleSlotLocked(partitionKey types.ExecutionPartitionKey, shard *paidWorkShard, slot *paidWorkSlot) bool {
 	if shard.slots[partitionKey] != slot || slot.waiters != 0 || len(slot.permit) != 0 {
 		return false
 	}
@@ -253,7 +255,7 @@ func (l *paidWorkLimiter) recycleSlot(slot *paidWorkSlot) {
 	l.slotPool.Put(slot)
 }
 
-func (l *paidWorkLimiter) shardFor(partitionKey ExecutionPartitionKey) *paidWorkShard {
+func (l *paidWorkLimiter) shardFor(partitionKey types.ExecutionPartitionKey) *paidWorkShard {
 	index := partitionKey.Hash(l.seed) & (paidWorkShardCount - 1)
 
 	return &l.shards[index]
@@ -268,7 +270,7 @@ func (l *paidWorkLimiter) waiterCount(partitionKey any) int {
 	}
 
 	switch key := partitionKey.(type) {
-	case ExecutionPartitionKey:
+	case types.ExecutionPartitionKey:
 		return l.waiterCountCoordinate(key)
 	case string:
 		if key == "" {
@@ -295,7 +297,7 @@ func (l *paidWorkLimiter) waiterCount(partitionKey any) int {
 	return 0
 }
 
-func (l *paidWorkLimiter) waiterCountCoordinate(partitionKey ExecutionPartitionKey) int {
+func (l *paidWorkLimiter) waiterCountCoordinate(partitionKey types.ExecutionPartitionKey) int {
 	if !partitionKey.Valid() {
 		return 0
 	}

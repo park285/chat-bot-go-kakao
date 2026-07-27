@@ -13,7 +13,7 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
 func TestBuildPromptGuardUsesEmbeddedV3WithOptionalRulesOnlyOverlay(t *testing.T) {

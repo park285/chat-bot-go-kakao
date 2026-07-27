@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	iris "github.com/park285/iris-client-go/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -76,7 +78,7 @@ func (c Controller) logChatStatsTruncationCheckFailure(roomID, targetUserID int6
 	)
 }
 
-func (c Controller) loadChatStatsNicknameHistory(ctx context.Context, meta *MessageMeta, userID string) []NicknameHistoryEntry {
+func (c Controller) loadChatStatsNicknameHistory(ctx context.Context, meta *types.MessageContext, userID string) []NicknameHistoryEntry {
 	if c.Deps.ProfileHistory == nil {
 		return nil
 	}
@@ -91,7 +93,7 @@ func (c Controller) loadChatStatsNicknameHistory(ctx context.Context, meta *Mess
 	return history
 }
 
-func (c Controller) loadChatStatsMemberNickname(ctx context.Context, meta *MessageMeta, roomID, targetUserID int64) string {
+func (c Controller) loadChatStatsMemberNickname(ctx context.Context, meta *types.MessageContext, roomID, targetUserID int64) string {
 	if c.Deps.Analytics == nil {
 		return ""
 	}
@@ -131,7 +133,7 @@ func chatStatsMemberNicknameResolved(nickname string, targetUserID int64) bool {
 	return trimmed != target && trimmed != "user:"+target
 }
 
-func (c Controller) logChatStatsNicknameHistoryFailure(meta *MessageMeta, userID string, err error) {
+func (c Controller) logChatStatsNicknameHistoryFailure(meta *types.MessageContext, userID string, err error) {
 	if c.Deps.Logger == nil {
 		return
 	}
@@ -144,7 +146,7 @@ func (c Controller) logChatStatsNicknameHistoryFailure(meta *MessageMeta, userID
 	)
 }
 
-func (c Controller) logChatStatsMemberLookupFailure(meta *MessageMeta, targetUserID int64, err error) {
+func (c Controller) logChatStatsMemberLookupFailure(meta *types.MessageContext, targetUserID int64, err error) {
 	if c.Deps.Logger == nil {
 		return
 	}

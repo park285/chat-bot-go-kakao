@@ -10,6 +10,7 @@ import (
 	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 type boundedMemoryV2PatchGenerator struct {
@@ -19,7 +20,7 @@ type boundedMemoryV2PatchGenerator struct {
 	release   chan struct{}
 }
 
-func (g *boundedMemoryV2PatchGenerator) GeneratePatch(ctx context.Context, _ memoryv2.PatchGenInput) (memoryv2.Patch, error) {
+func (g *boundedMemoryV2PatchGenerator) GeneratePatch(ctx context.Context, _ memoryv2.PatchGenInput) (memtypes.Patch, error) {
 	active := g.active.Add(1)
 	defer g.active.Add(-1)
 
@@ -38,10 +39,10 @@ func (g *boundedMemoryV2PatchGenerator) GeneratePatch(ctx context.Context, _ mem
 	select {
 	case <-g.release:
 	case <-ctx.Done():
-		return memoryv2.Patch{}, fmt.Errorf("wait for compaction test release: %w", ctx.Err())
+		return memtypes.Patch{}, fmt.Errorf("wait for compaction test release: %w", ctx.Err())
 	}
 
-	return memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}, nil
+	return memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}, nil
 }
 
 func TestMemoryV2CompactionPoolBoundsConcurrentSessions(t *testing.T) {

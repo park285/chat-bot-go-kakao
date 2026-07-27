@@ -6,12 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 )
-
-type userLockHandle = userlock.Handle
-
-type userLocker = userlock.Locker
 
 type userLockScope string
 
@@ -24,21 +21,16 @@ const (
 	userLockScopeSession userLockScope = "session"
 )
 
-var (
-	ErrUserLockKeyUnavailable     = userlock.ErrKeyUnavailable
-	ErrUserLockBackendUnavailable = userlock.ErrBackendUnavailable
-)
-
-func resolveUserLockKey(meta *messageContext, scope userLockScope) (string, error) {
+func resolveUserLockKey(meta *types.MessageContext, scope userLockScope) (string, error) {
 	key := userLockKey(meta, scope)
 	if key == "" {
-		return "", ErrUserLockKeyUnavailable
+		return "", userlock.ErrKeyUnavailable
 	}
 
 	return key, nil
 }
 
-func userLockKey(meta *messageContext, scope userLockScope) string {
+func userLockKey(meta *types.MessageContext, scope userLockScope) string {
 	if meta == nil {
 		return ""
 	}
@@ -78,7 +70,7 @@ const userLockSlack = 15 * time.Second
 
 const sessionResolveLockTimeout = 5 * time.Second
 
-func (s *Service) acquireUserLock(ctx context.Context, meta *messageContext, scope userLockScope, ttl time.Duration) (func(), bool) {
+func (s *Service) acquireUserLock(ctx context.Context, meta *types.MessageContext, scope userLockScope, ttl time.Duration) (func(), bool) {
 	key, err := resolveUserLockKey(meta, scope)
 	if err != nil {
 		return s.rejectUserLockFailure(ctx, meta, scope, "", "bot_user_lock_key_unavailable", err)
@@ -106,7 +98,7 @@ func (s *Service) acquireUserLock(ctx context.Context, meta *messageContext, sco
 
 func (s *Service) rejectUserLockFailure(
 	ctx context.Context,
-	meta *messageContext,
+	meta *types.MessageContext,
 	scope userLockScope,
 	key, event string,
 	err error,
@@ -120,7 +112,7 @@ func (s *Service) rejectUserLockFailure(
 	return nil, false
 }
 
-func logUserLockFailure(logger *slog.Logger, meta *messageContext, scope userLockScope, key, event string, err error) {
+func logUserLockFailure(logger *slog.Logger, meta *types.MessageContext, scope userLockScope, key, event string, err error) {
 	if logger == nil {
 		return
 	}
@@ -143,12 +135,12 @@ func logUserLockFailure(logger *slog.Logger, meta *messageContext, scope userLoc
 
 func rejectAlreadyProcessing(
 	ctx context.Context,
-	meta *messageContext,
+	meta *types.MessageContext,
 	scope userLockScope,
 	logger *slog.Logger,
 	metrics botMetrics,
 	message string,
-	sendReplyWithPolicy func(context.Context, *messageContext, string, replyPolicy) bool,
+	sendReplyWithPolicy func(context.Context, *types.MessageContext, string, replyPolicy) bool,
 ) (func(), bool) {
 	metrics.ObserveBotAlreadyProcessing()
 
@@ -172,10 +164,10 @@ func rejectAlreadyProcessing(
 
 func (s *Service) newUserLockReleaseFunc(
 	ctx context.Context,
-	meta *messageContext,
+	meta *types.MessageContext,
 	scope userLockScope,
 	key string,
-	handle userLockHandle,
+	handle userlock.Handle,
 ) func() {
 	return func() {
 		releaseCtx, cancel := withDetachedCleanupTimeout(ctx, time.Second)

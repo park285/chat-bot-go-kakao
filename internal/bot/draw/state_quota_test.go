@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 //nolint:gocyclo,maintidx // 통합 테스트 함수로 다중 경로 검증이 복잡도를 높인다.
@@ -13,21 +15,21 @@ func TestControllerSendDrawResultAndQuotaPaths(t *testing.T) {
 	metrics := &drawTestMetrics{}
 	replies := make([]string, 0)
 	mentions := 0
-	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID}
 	rt := &drawTestRuntime{
 		reserveQuota: func(context.Context, string) (int, *QuotaExceeded, bool, error) {
 			return 4, nil, false, nil //nolint:nilnil // 테스트 픽스처에서 정상 상태를 나타낸다.
 		},
 		quotaLimit: func() int { return 5 },
-		sendResponseMention: func(context.Context, *MessageMeta, string) {
+		sendResponseMention: func(context.Context, *types.MessageContext, string) {
 			mentions++
 		},
-		sendReplyWithPolicy: func(_ context.Context, _ *MessageMeta, message string, _ ReplyPolicy) bool {
+		sendReplyWithPolicy: func(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
 			replies = append(replies, message)
 			return true
 		},
-		isImageQuotaExemptRoom: func(*MessageMeta) bool { return false },
-		isImageQuotaExemptUser: func(*MessageMeta) bool { return false },
+		isImageQuotaExemptRoom: func(*types.MessageContext) bool { return false },
+		isImageQuotaExemptUser: func(*types.MessageContext) bool { return false },
 	}
 	ctrl := Controller{Deps: Deps{
 		Runtime:      rt,

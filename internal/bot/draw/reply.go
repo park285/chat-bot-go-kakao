@@ -10,12 +10,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-func cloneMessageContext(meta *MessageMeta) *MessageMeta {
+func cloneMessageContext(meta *types.MessageContext) *types.MessageContext {
 	if meta == nil {
-		return &MessageMeta{}
+		return &types.MessageContext{}
 	}
 
 	cloned := *meta
@@ -46,18 +47,9 @@ func (s Controller) generateDrawImage(ctx context.Context, request drawGeneratio
 	return result, nil
 }
 
-func (s Controller) GenerateDrawImage(ctx context.Context, request GenerationRequest) (*DrawImageResult, error) {
-	result, err := s.generateDrawImage(ctx, request)
-	if err != nil {
-		return nil, fmt.Errorf("generate draw image: %w", err)
-	}
-
-	return result, nil
-}
-
-func (s Controller) sendDrawResult(ctx context.Context, meta *MessageMeta, result *DrawImageResult) bool {
+func (s Controller) sendDrawResult(ctx context.Context, meta *types.MessageContext, result *DrawImageResult) bool {
 	if len(result.ImageData) == 0 {
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.no_image"), ReplyPolicy{
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.no_image"), types.ReplyPolicy{
 			FailureLog: "send_draw_no_image_message_failed",
 		})
 
@@ -67,7 +59,7 @@ func (s Controller) sendDrawResult(ctx context.Context, meta *MessageMeta, resul
 	return s.sendDrawImage(ctx, meta, result.ImageData)
 }
 
-func (s Controller) sendDrawImage(ctx context.Context, meta *MessageMeta, imageData []byte) bool {
+func (s Controller) sendDrawImage(ctx context.Context, meta *types.MessageContext, imageData []byte) bool {
 	replyCtx := replyContext(ctx)
 
 	s.Deps.Runtime.SendResponseMention(ctx, meta, "send_draw_mention_failed")
@@ -77,7 +69,7 @@ func (s Controller) sendDrawImage(ctx context.Context, meta *MessageMeta, imageD
 			s.Deps.Logger.Error("draw_image_send_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 		}
 
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.image_send_failed"), ReplyPolicy{
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.image_send_failed"), types.ReplyPolicy{
 			FailureLog: "send_draw_image_failure_message_failed",
 		})
 
@@ -87,11 +79,11 @@ func (s Controller) sendDrawImage(ctx context.Context, meta *MessageMeta, imageD
 	return true
 }
 
-func (s Controller) handleDrawGenerationError(ctx context.Context, meta *MessageMeta, err error) {
+func (s Controller) handleDrawGenerationError(ctx context.Context, meta *types.MessageContext, err error) {
 	s.logDrawGenerationError(meta, err)
 
 	if errors.Is(err, ErrImageGenerationRefused) {
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.errors.safety_blocked"), ReplyPolicy{
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.errors.safety_blocked"), types.ReplyPolicy{
 			FailureLog: "send_safety_block_message_failed",
 		})
 
@@ -99,7 +91,7 @@ func (s Controller) handleDrawGenerationError(ctx context.Context, meta *Message
 	}
 
 	if errors.Is(err, ErrNoImageGenerated) {
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.no_image"), ReplyPolicy{
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.no_image"), types.ReplyPolicy{
 			FailureLog: "send_draw_no_image_message_failed",
 		})
 
@@ -109,7 +101,7 @@ func (s Controller) handleDrawGenerationError(ctx context.Context, meta *Message
 	s.sendDrawFailureReply(ctx, meta)
 }
 
-func (s Controller) logDrawGenerationError(meta *MessageMeta, err error) {
+func (s Controller) logDrawGenerationError(meta *types.MessageContext, err error) {
 	s.Deps.Metrics.ObserveBotGenerationFailure()
 
 	if s.Deps.Logger != nil {
@@ -133,13 +125,13 @@ func (s Controller) logDrawGenerationError(meta *MessageMeta, err error) {
 	}
 }
 
-func (s Controller) sendDrawFailureReply(ctx context.Context, meta *MessageMeta) {
-	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.failed"), ReplyPolicy{
+func (s Controller) sendDrawFailureReply(ctx context.Context, meta *types.MessageContext) {
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.failed"), types.ReplyPolicy{
 		FailureLog: "send_draw_failure_message_failed",
 	})
 }
 
-func (s Controller) sendDrawQuotaRemainingIfKnown(ctx context.Context, meta *MessageMeta, remaining int) {
+func (s Controller) sendDrawQuotaRemainingIfKnown(ctx context.Context, meta *types.MessageContext, remaining int) {
 	if remaining < 0 {
 		return
 	}
@@ -147,7 +139,7 @@ func (s Controller) sendDrawQuotaRemainingIfKnown(ctx context.Context, meta *Mes
 	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.quota_remaining",
 		messageprovider.P("Remaining", remaining),
 		messageprovider.P("Limit", s.Deps.Runtime.QuotaLimit()),
-	), ReplyPolicy{
+	), types.ReplyPolicy{
 		FailureLog: "send_draw_quota_remaining_message_failed",
 	})
 }
@@ -178,7 +170,7 @@ func drawSessionAnswerText(result *DrawImageResult, request drawGenerationReques
 }
 
 // imageReplyCommand는 호출 이후 원본 슬라이스 변경이 전송 데이터에 영향을 주지 않도록 이미지를 복사한다.
-func imageReplyCommand(meta *MessageMeta, imageData []byte) ImageReplyCommand {
+func imageReplyCommand(meta *types.MessageContext, imageData []byte) ImageReplyCommand {
 	if meta == nil {
 		return ImageReplyCommand{ImageData: append([]byte(nil), imageData...)}
 	}
@@ -194,7 +186,7 @@ func imageReplyCommand(meta *MessageMeta, imageData []byte) ImageReplyCommand {
 	}
 }
 
-func imageReplyClientRequestID(meta *MessageMeta, imageData []byte) string {
+func imageReplyClientRequestID(meta *types.MessageContext, imageData []byte) string {
 	sum := sha256.Sum256(imageData)
 	return replyClientRequestID(meta, "image", hex.EncodeToString(sum[:]))
 }

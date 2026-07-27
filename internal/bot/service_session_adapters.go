@@ -5,22 +5,25 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type serviceProfileRuntime struct{ *Service }
 
-func (r serviceProfileRuntime) SendReplyWithPolicy(ctx context.Context, meta *messageContext, message, failureLog string) bool {
+func (r serviceProfileRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool {
 	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
 }
 
-func (r serviceProfileRuntime) RejectIfBanned(meta *messageContext) bool {
+func (r serviceProfileRuntime) RejectIfBanned(meta *types.MessageContext) bool {
 	return r.rejectIfBanned(meta)
 }
 
-func (r serviceProfileRuntime) DownloadImage(ctx context.Context, imageURL string) (*profile.ImageDownloadResult, error) {
+func (r serviceProfileRuntime) DownloadImage(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error) {
 	result, err := profile.DownloadMedia(ctx, imageURL)
 	if err != nil {
 		return nil, fmt.Errorf("download profile image: %w", err)
@@ -29,7 +32,7 @@ func (r serviceProfileRuntime) DownloadImage(ctx context.Context, imageURL strin
 	return result, nil
 }
 
-func (r serviceProfileRuntime) SendImageReply(ctx context.Context, cmd ImageReplyCommand) error {
+func (r serviceProfileRuntime) SendImageReply(ctx context.Context, cmd draw.ImageReplyCommand) error {
 	if err := r.imageReplier.SendImageReply(ctx, cmd); err != nil {
 		return fmt.Errorf("send profile image reply: %w", err)
 	}
@@ -41,11 +44,11 @@ func (r serviceProfileRuntime) ReplyContext(ctx context.Context) context.Context
 	return replyContext(ctx)
 }
 
-func (r serviceProfileRuntime) MentionTargetsWithPromptNames(prompt string, targets []IncomingMentionTarget) []IncomingMentionTarget {
+func (r serviceProfileRuntime) MentionTargetsWithPromptNames(prompt string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget {
 	return mentions.TargetsWithPromptNames(prompt, targets)
 }
 
-func (r serviceProfileRuntime) ImageReplyCommand(meta *messageContext, imageData []byte, mimeType string) ImageReplyCommand {
+func (r serviceProfileRuntime) ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) draw.ImageReplyCommand {
 	return imageReplyCommandWithMIME(meta, imageData, mimeType)
 }
 
@@ -65,19 +68,19 @@ var _ profile.Runtime = serviceProfileRuntime{}
 
 type serviceSessionRuntime struct{ *Service }
 
-func (r serviceSessionRuntime) SendSessionReply(ctx context.Context, meta *messageContext, message, failureLog string) bool {
+func (r serviceSessionRuntime) SendSessionReply(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool {
 	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
 }
 
-func (r serviceSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *messageContext, scope sessioncmd.UserLockScope, ttl time.Duration) (func(), bool) {
+func (r serviceSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope sessioncmd.UserLockScope, ttl time.Duration) (func(), bool) {
 	return r.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
 }
 
-func (r serviceSessionRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *messageContext) bool {
+func (r serviceSessionRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	return r.resolveActiveSessionUnderLock(ctx, meta)
 }
 
-func (r serviceSessionRuntime) AcquireAskLockForMutation(ctx context.Context, meta *messageContext) func() {
+func (r serviceSessionRuntime) AcquireAskLockForMutation(ctx context.Context, meta *types.MessageContext) func() {
 	return r.acquireAskLockForMutation(ctx, meta)
 }
 

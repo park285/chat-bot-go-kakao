@@ -10,14 +10,10 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
-
-type MessageMeta = bottypes.MessageContext
-
-type ReplyPolicy = bottypes.ReplyPolicy
 
 type AuditLogger interface {
 	Append(ctx context.Context, entry *audit.AuditEntry) error
@@ -35,7 +31,7 @@ type Dependencies struct {
 	Messages *messageprovider.Provider
 	Logger   *slog.Logger
 
-	SendReplyWithPolicy func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
+	SendReplyWithPolicy func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
 }
 
 type Controller struct {
@@ -44,7 +40,7 @@ type Controller struct {
 	messages *messageprovider.Provider
 	logger   *slog.Logger
 
-	sendReplyWithPolicy func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
+	sendReplyWithPolicy func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
 }
 
 func NewController(deps Dependencies) Controller {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestServiceObserveIncomingRoomDeduplicatesDBCalls(t *testing.T) {
@@ -18,9 +20,9 @@ func TestServiceObserveIncomingRoomDeduplicatesDBCalls(t *testing.T) {
 		observedRooms:      make(map[string]struct{}),
 	}
 
-	svc.observeIncomingRoom(t.Context(), &IncomingMessage{RoomID: " " + captureTestRoomID + " "})
-	svc.observeIncomingRoom(t.Context(), &IncomingMessage{RoomID: captureTestRoomID})
-	svc.observeIncomingRoom(t.Context(), &IncomingMessage{RoomID: roomTwo})
+	svc.observeIncomingRoom(t.Context(), &types.IncomingMessage{RoomID: " " + captureTestRoomID + " "})
+	svc.observeIncomingRoom(t.Context(), &types.IncomingMessage{RoomID: captureTestRoomID})
+	svc.observeIncomingRoom(t.Context(), &types.IncomingMessage{RoomID: roomTwo})
 
 	if got, want := len(store.rooms), 2; got != want {
 		t.Fatalf("ObserveRoom call count = %d, want %d (%#v)", got, want, store.rooms)
@@ -41,11 +43,11 @@ func TestServiceObserveIncomingRoomRetriesAfterStoreFailure(t *testing.T) {
 		observedRooms:      make(map[string]struct{}),
 	}
 
-	svc.observeIncomingRoom(t.Context(), &IncomingMessage{RoomID: captureTestRoomID})
+	svc.observeIncomingRoom(t.Context(), &types.IncomingMessage{RoomID: captureTestRoomID})
 
 	store.err = nil
 
-	svc.observeIncomingRoom(t.Context(), &IncomingMessage{RoomID: captureTestRoomID})
+	svc.observeIncomingRoom(t.Context(), &types.IncomingMessage{RoomID: captureTestRoomID})
 
 	if got, want := len(store.rooms), 2; got != want {
 		t.Fatalf("ObserveRoom call count = %d, want %d (%#v)", got, want, store.rooms)

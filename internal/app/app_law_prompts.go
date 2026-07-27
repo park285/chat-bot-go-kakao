@@ -12,10 +12,10 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawindex"
+	"github.com/kapu/chat-bot-go-kakao/internal/integrations/beopmang"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawindex"
 )
 
 func buildLawProvider(cfg *config.Config, logger *slog.Logger) *lawbot.Provider {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/integrations/beopmang"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 

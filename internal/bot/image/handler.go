@@ -8,9 +8,10 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func (c Controller) HandleAskImageCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
+func (c Controller) HandleAskImageCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
@@ -22,18 +23,18 @@ func (c Controller) HandleAskImageCommand(ctx context.Context, meta *MessageMeta
 		return
 	}
 
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.usage"), ReplyPolicy{
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.usage"), types.ReplyPolicy{
 		FailureLog: "send_image_usage_message_failed",
 	})
 }
 
-func (c Controller) HandleAskImageTipCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.usage"), ReplyPolicy{
+func (c Controller) HandleAskImageTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.usage"), types.ReplyPolicy{
 		FailureLog: "send_image_usage_message_failed",
 	})
 }
 
-func (c Controller) HandleIncomingImageCommand(ctx context.Context, meta *MessageMeta, imageURL string, parsed parse.ParsedCommand) bool {
+func (c Controller) HandleIncomingImageCommand(ctx context.Context, meta *types.MessageContext, imageURL string, parsed parse.ParsedCommand) bool {
 	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
 		return false
 	}
@@ -69,7 +70,7 @@ func (c Controller) HandleIncomingImageCommand(ctx context.Context, meta *Messag
 	return true
 }
 
-func (c Controller) HandleIncomingReferencedImageCommand(ctx context.Context, meta *MessageMeta, imageURL string, parsed parse.ParsedCommand) bool {
+func (c Controller) HandleIncomingReferencedImageCommand(ctx context.Context, meta *types.MessageContext, imageURL string, parsed parse.ParsedCommand) bool {
 	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
 		return false
 	}
@@ -106,7 +107,7 @@ func (c Controller) HandleIncomingReferencedImageCommand(ctx context.Context, me
 
 func (c Controller) HandleIncomingThreadReferencedImageCommand(
 	ctx context.Context,
-	meta *MessageMeta,
+	meta *types.MessageContext,
 	imageURL string,
 	parsed parse.ParsedCommand,
 ) bool {
@@ -125,7 +126,7 @@ func (c Controller) HandleIncomingThreadReferencedImageCommand(
 
 func (c Controller) HandleUnavailableReferencedImageCommand(
 	ctx context.Context,
-	meta *MessageMeta,
+	meta *types.MessageContext,
 	msgType string,
 	attachmentPresent bool,
 	parsed parse.ParsedCommand,
@@ -164,14 +165,14 @@ func (c Controller) HandleUnavailableReferencedImageCommand(
 		return true
 	}
 
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.draw.reference_unavailable"), ReplyPolicy{
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.draw.reference_unavailable"), types.ReplyPolicy{
 		FailureLog: "send_draw_reference_unavailable_message_failed",
 	})
 
 	return true
 }
 
-func (c Controller) ProcessImageQuestion(ctx context.Context, meta *MessageMeta, imageURL, prompt string) {
+func (c Controller) ProcessImageQuestion(ctx context.Context, meta *types.MessageContext, imageURL, prompt string) {
 	userID := strings.TrimSpace(meta.UserID)
 	if userID == "" {
 		return
@@ -194,7 +195,7 @@ func (c Controller) ProcessImageQuestion(ctx context.Context, meta *MessageMeta,
 			)
 		}
 
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.vision_unavailable"), ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.vision_unavailable"), types.ReplyPolicy{
 			FailureLog: "send_image_vision_unavailable_message_failed",
 		})
 
@@ -211,7 +212,7 @@ func (c Controller) ProcessImageQuestion(ctx context.Context, meta *MessageMeta,
 	result, err := c.Deps.Runtime.DownloadImage(ctx, imageURL)
 	if err != nil {
 		c.Deps.Runtime.LogImageDownloadFailure(userID, err, imageURL)
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.download_failed"), ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.download_failed"), types.ReplyPolicy{
 			FailureLog: "send_image_download_failure_message_failed",
 		})
 

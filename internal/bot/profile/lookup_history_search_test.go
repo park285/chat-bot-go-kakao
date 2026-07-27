@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	iris "github.com/park285/iris-client-go/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
 type stubNicknameHistorySearchClient struct {
@@ -84,7 +86,7 @@ func nicknameSearchFastPathCases() []nicknameSearchFastPathCase {
 				{
 					UserID:   "123",
 					Nickname: testCurrentNick,
-					History: []NicknameHistoryEntry{
+					History: []chatstats.NicknameHistoryEntry{
 						{OldNickname: testPastNickname, NewNickname: testCurrentNick, Timestamp: NormalizeEventTimestamp(2000)},
 						{OldNickname: testInitialNick, NewNickname: testPastNickname, Timestamp: NormalizeEventTimestamp(1000)},
 					},

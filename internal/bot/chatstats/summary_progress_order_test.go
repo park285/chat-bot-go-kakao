@@ -9,6 +9,7 @@ import (
 	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type synchronousSummaryPool struct{}
@@ -65,7 +66,7 @@ func TestSummaryProgressReplyPrecedesManagedWork(t *testing.T) {
 	analytics := &orderingSummaryAnalytics{}
 	controller := newSummaryProgressController(t, analytics, true)
 
-	controller.HandleChatSummaryCommand(t.Context(), &MessageMeta{RoomID: "1"}, parse.ParsedCommand{}, func() {})
+	controller.HandleChatSummaryCommand(t.Context(), &types.MessageContext{RoomID: "1"}, parse.ParsedCommand{}, func() {})
 
 	events := analytics.snapshot()
 	if len(events) < 2 || events[0] != "progress" || events[1] != "work" {
@@ -77,7 +78,7 @@ func TestSummaryProgressFailureSkipsManagedWork(t *testing.T) {
 	analytics := &orderingSummaryAnalytics{}
 	controller := newSummaryProgressController(t, analytics, false)
 
-	controller.HandleChatSummaryCommand(t.Context(), &MessageMeta{RoomID: "1"}, parse.ParsedCommand{}, func() {})
+	controller.HandleChatSummaryCommand(t.Context(), &types.MessageContext{RoomID: "1"}, parse.ParsedCommand{}, func() {})
 
 	if events := analytics.snapshot(); len(events) != 1 || events[0] != "progress" {
 		t.Fatalf("events = %v, want failed progress without work", events)
@@ -91,10 +92,10 @@ func newSummaryProgressController(t *testing.T, analytics *orderingSummaryAnalyt
 		Analytics:   analytics,
 		SummaryPool: synchronousSummaryPool{},
 		Messages:    testSummaryMessages(t),
-		RejectIfBanned: func(*MessageMeta) bool {
+		RejectIfBanned: func(*types.MessageContext) bool {
 			return false
 		},
-		SendReplyWithPolicy: func(_ context.Context, _ *MessageMeta, message string, _ ReplyPolicy) bool {
+		SendReplyWithPolicy: func(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
 			if message == "summary_progress" {
 				analytics.record("progress")
 
@@ -105,6 +106,6 @@ func newSummaryProgressController(t *testing.T, analytics *orderingSummaryAnalyt
 
 			return true
 		},
-		SendChatAnalyticsError: func(context.Context, *MessageMeta, string) {},
+		SendChatAnalyticsError: func(context.Context, *types.MessageContext, string) {},
 	}}
 }

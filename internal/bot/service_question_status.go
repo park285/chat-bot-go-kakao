@@ -9,10 +9,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 const statusUnavailable = "확인 불가"
@@ -23,7 +25,7 @@ type questionStatus struct {
 	usage  string
 }
 
-func loadThreadReplyPreference(ctx context.Context, s *Service, meta *messageContext) {
+func loadThreadReplyPreference(ctx context.Context, s *Service, meta *types.MessageContext) {
 	if meta == nil {
 		return
 	}
@@ -46,7 +48,7 @@ func loadThreadReplyPreference(ctx context.Context, s *Service, meta *messageCon
 	meta.ThreadRepliesKnown = true
 }
 
-func logThreadReplyPreferenceLookupFailure(s *Service, meta *messageContext, err error) {
+func logThreadReplyPreferenceLookupFailure(s *Service, meta *types.MessageContext, err error) {
 	if s == nil || s.logger == nil || err == nil {
 		return
 	}
@@ -60,7 +62,7 @@ func logThreadReplyPreferenceLookupFailure(s *Service, meta *messageContext, err
 	s.logger.Warn("thread_reply_preference_lookup_failed", slog.String("room", roomID), slog.Any("error", err))
 }
 
-func handleThreadReplyToggle(ctx context.Context, s *Service, meta *messageContext, enabled bool) {
+func handleThreadReplyToggle(ctx context.Context, s *Service, meta *types.MessageContext, enabled bool) {
 	if s == nil {
 		return
 	}
@@ -106,15 +108,15 @@ func reportQuestionProcessingFailure(ctx context.Context, s *Service) {
 	webhookinbox.ReportProcessingFailure(ctx)
 }
 
-func questionStatusDashboard(ctx context.Context, s *Service, meta *messageContext) string {
+func questionStatusDashboard(ctx context.Context, s *Service, meta *types.MessageContext) string {
 	return renderQuestionStatusDashboard(ctx, s, meta, true)
 }
 
-func questionStatusCompactDashboard(ctx context.Context, s *Service, meta *messageContext) string {
+func questionStatusCompactDashboard(ctx context.Context, s *Service, meta *types.MessageContext) string {
 	return renderQuestionStatusDashboard(ctx, s, meta, false)
 }
 
-func renderQuestionStatusDashboard(ctx context.Context, s *Service, meta *messageContext, includeHelp bool) string {
+func renderQuestionStatusDashboard(ctx context.Context, s *Service, meta *types.MessageContext, includeHelp bool) string {
 	status := questionStatus{thread: statusUnavailable, image: statusUnavailable, usage: statusUnavailable}
 	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.lookupTimeout)
 
@@ -140,7 +142,7 @@ func renderQuestionStatusDashboard(ctx context.Context, s *Service, meta *messag
 	wg.Wait()
 
 	name := sanitizedStatusName(meta)
-	help := questionHelpPlaintext()
+	help := questionhelp.Plaintext()
 	templateKey := "bot.status.dashboard"
 
 	if includeHelp {
@@ -166,7 +168,7 @@ func renderQuestionStatusDashboard(ctx context.Context, s *Service, meta *messag
 	)
 }
 
-func threadStatus(ctx context.Context, s *Service, meta *messageContext) string {
+func threadStatus(ctx context.Context, s *Service, meta *types.MessageContext) string {
 	if meta == nil {
 		return statusUnavailable
 	}
@@ -189,7 +191,7 @@ func threadStatus(ctx context.Context, s *Service, meta *messageContext) string 
 	return onOff(enabled)
 }
 
-func imageStatus(ctx context.Context, s *Service, meta *messageContext) string {
+func imageStatus(ctx context.Context, s *Service, meta *types.MessageContext) string {
 	if s.quotaEnforcer == nil {
 		return "비활성"
 	}
@@ -210,7 +212,7 @@ func imageStatus(ctx context.Context, s *Service, meta *messageContext) string {
 	return fmt.Sprintf("%d/%d", snapshot.Used, snapshot.Limit)
 }
 
-func questionUsageStatus(ctx context.Context, s *Service, meta *messageContext) string {
+func questionUsageStatus(ctx context.Context, s *Service, meta *types.MessageContext) string {
 	if s.questionStatus.usage == nil || meta == nil {
 		return statusUnavailable
 	}
@@ -231,7 +233,7 @@ func onOff(enabled bool) string {
 	return "OFF"
 }
 
-func sanitizedStatusName(meta *messageContext) string {
+func sanitizedStatusName(meta *types.MessageContext) string {
 	if meta == nil {
 		return "사용자"
 	}

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
 func TestOpenMetadataRepoSetsStatementTimeoutIntegration(t *testing.T) {

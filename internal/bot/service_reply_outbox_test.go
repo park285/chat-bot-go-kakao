@@ -12,9 +12,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -23,7 +25,7 @@ import (
 type confirmedFileReplyStub struct {
 	stubReplier
 
-	command FileReplyCommand
+	command types.FileReplyCommand
 	payload []byte
 	outcome irisreply.DeliveryOutcome
 	err     error
@@ -32,21 +34,21 @@ type confirmedFileReplyStub struct {
 type confirmedMarkdownReplyStub struct {
 	stubReplier
 
-	command MarkdownReplyCommand
+	command types.MarkdownReplyCommand
 	outcome irisreply.DeliveryOutcome
 }
 
-func (s *confirmedMarkdownReplyStub) SendMarkdownReply(context.Context, MarkdownReplyCommand) error {
+func (s *confirmedMarkdownReplyStub) SendMarkdownReply(context.Context, types.MarkdownReplyCommand) error {
 	return nil
 }
 
-func (s *confirmedMarkdownReplyStub) SendMarkdownReplyConfirmed(_ context.Context, command MarkdownReplyCommand) (irisreply.DeliveryOutcome, error) {
+func (s *confirmedMarkdownReplyStub) SendMarkdownReplyConfirmed(_ context.Context, command types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error) {
 	s.command = command
 
 	return s.outcome, nil
 }
 
-func (s *confirmedFileReplyStub) SendFileReplyConfirmed(_ context.Context, command FileReplyCommand) (irisreply.DeliveryOutcome, error) {
+func (s *confirmedFileReplyStub) SendFileReplyConfirmed(_ context.Context, command types.FileReplyCommand) (irisreply.DeliveryOutcome, error) {
 	s.command = command
 	if command.ReaderAt != nil && command.ByteLength >= 0 {
 		s.payload, _ = io.ReadAll(io.NewSectionReader(command.ReaderAt, 0, command.ByteLength))
@@ -116,11 +118,11 @@ func TestSendAnswerConfirmedFailsClosedWithoutConfirmedSender(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
 
-	outcome, sent := sendAnswerConfirmed(t.Context(), svc, &messageContext{
+	outcome, sent := sendAnswerConfirmed(t.Context(), svc, &types.MessageContext{
 		RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:confirmed-required",
 	}, "answer")
 
-	if sent || outcome != answer.DeliveryUnknown {
+	if sent || outcome != contracts.DeliveryUnknown {
 		t.Fatalf("sendAnswerConfirmed() = %v, %v, want unknown/false", outcome, sent)
 	}
 	if len(replier.messages) != 0 {
@@ -134,13 +136,13 @@ func TestSendStagedAnswerConfirmedSendsArtifactThroughConfirmedFileCapability(t 
 	prepared := &artifact.Prepared{
 		Format: artifact.FormatTXT, FileName: "notes.txt", ContentType: "text/plain", Content: []byte("hello"),
 	}
-	staged := answer.StagedReply{
+	staged := contracts.StagedReply{
 		RoomID: captureTestRoomID, ThreadID: captureTestThreadID, ThreadScope: 2,
 		ClientRequestID: "artifact-request-1", Artifact: prepared,
 	}
 
 	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, nil, staged, false)
-	if !sent || outcome != answer.DeliveryDuplicate {
+	if !sent || outcome != contracts.DeliveryDuplicate {
 		t.Fatalf("sendStagedAnswerConfirmed() = %v, %v, want duplicate/true", outcome, sent)
 	}
 	if got := string(fileReply.payload); got != "hello" {
@@ -156,14 +158,14 @@ func TestSendStagedAnswerConfirmedCarriesMentionOnMarkdownReply(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{
 		MarkdownReplier: replier,
 	})
-	meta := &messageContext{UserID: "12345", SenderName: testCanonicalMentionNickname}
-	staged := answer.StagedReply{
+	meta := &types.MessageContext{UserID: "12345", SenderName: testCanonicalMentionNickname}
+	staged := contracts.StagedReply{
 		RoomID: captureTestRoomID, ClientRequestID: "mention-request-1",
 		ReplyText: "@" + testCanonicalMentionNickname + "\n\nanswer",
 	}
 
 	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, true)
-	if !sent || outcome != answer.DeliveryFresh {
+	if !sent || outcome != contracts.DeliveryFresh {
 		t.Fatalf("sendStagedAnswerConfirmed() = %v, %v, want fresh/true", outcome, sent)
 	}
 	if replier.command.Mention == nil || replier.command.Mention.UserID != 12345 || replier.command.Mention.Nickname != testCanonicalMentionNickname {
@@ -179,7 +181,7 @@ func TestLoadQuestionReplyRejectsPendingSessionDeletionBeforeOutboxLoad(t *testi
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
 	svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
 
-	_, found, err := loadQuestionReply(t.Context(), svc, &messageContext{
+	_, found, err := loadQuestionReply(t.Context(), svc, &types.MessageContext{
 		CanonicalMessageID: "message:pending-delete", ActiveSessionID: "session-pending-delete", UserID: "user-pending-delete",
 	})
 	if !errors.Is(err, usage.ErrSessionDeletionInProgress) || found {
@@ -210,12 +212,12 @@ func TestSessionDeletionGuardTerminatesQuestionBeforeGeneration(t *testing.T) {
 				reportFailure:   func(context.Context) { retryReports++ },
 				reportPermanent: func(context.Context) { permanentReports++ },
 			}
-			meta := &messageContext{
+			meta := &types.MessageContext{
 				CanonicalMessageID: "message:" + test.name, ActiveSessionID: "session:" + test.name,
 				RoomID: captureTestRoomID, UserID: captureTestUserID,
 			}
 
-			(answer.Controller{Deps: answerDepsVal(svc)}).HandleAsk(t.Context(), meta, "stale session question")
+			(answerpipeline.Controller{Deps: answerDepsVal(svc)}).HandleAsk(t.Context(), meta, "stale session question")
 
 			if generator.calls != 0 || outbox.loadCalls != 0 || outbox.stageCalls != 0 {
 				t.Fatalf("calls generator=%d load=%d stage=%d, want generation/persistence skipped", generator.calls, outbox.loadCalls, outbox.stageCalls)
@@ -239,7 +241,7 @@ func TestThreadBindingFailureIsPermanentAfterGeneration(t *testing.T) {
 
 	(serviceAnswerRuntime{Service: svc}).HandleQuestionReplyError(
 		t.Context(),
-		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		fmt.Errorf("stage exact question reply: %w", session.ErrThreadBindingConflict),
 	)
 
@@ -294,7 +296,7 @@ func TestHandleQuestionReplyErrorRecordsThreadBindingSQLState(t *testing.T) {
 
 			(serviceAnswerRuntime{Service: svc}).HandleQuestionReplyError(
 				t.Context(),
-				&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+				&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 				test.err,
 			)
 
@@ -316,7 +318,7 @@ func TestDeliveryConflictRetriesWhenBlockedStateCannotPersist(t *testing.T) {
 		reportFailure: func(context.Context) { reports++ },
 	}
 
-	(serviceAnswerRuntime{Service: svc}).ReportQuestionDeliveryConflict(t.Context(), &messageContext{
+	(serviceAnswerRuntime{Service: svc}).ReportQuestionDeliveryConflict(t.Context(), &types.MessageContext{
 		CanonicalMessageID: "message:block-fail", UserID: "user-1",
 	})
 
@@ -329,7 +331,7 @@ func TestStageQuestionReplySnapshotsSessionDestination(t *testing.T) {
 	outbox := &snapshotOutbox{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
 	svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
-	meta := &messageContext{
+	meta := &types.MessageContext{
 		CanonicalMessageID: "message:snapshot", UserID: "user-original", RoomID: "room-original",
 		ThreadID: "delivery-thread", ThreadScope: 2, ActiveSessionID: "session-original",
 	}

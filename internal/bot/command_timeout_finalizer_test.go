@@ -7,7 +7,8 @@ import (
 
 	"github.com/park285/shared-go/pkg/workerpool"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 func TestCommandInboxOutcomeStopsTimeoutRetryAfterFailureNotice(t *testing.T) {
@@ -29,7 +30,7 @@ func TestCommandInboxOutcomeStopsTimeoutRetryAfterFailureNotice(t *testing.T) {
 		t.Context(),
 		svc,
 		"ask",
-		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		workerpool.JobOutcomeTimeout,
 	)
 
@@ -61,7 +62,7 @@ func TestCommandInboxOutcomeRetriesTimeoutWhenFailureNoticeFails(t *testing.T) {
 		t.Context(),
 		svc,
 		"ask",
-		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		workerpool.JobOutcomeTimeout,
 	)
 

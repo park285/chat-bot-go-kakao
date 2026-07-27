@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestMigratedHandleLawTipCommandSuccess(t *testing.T) {
@@ -107,7 +108,7 @@ func TestMigratedHandleLawCommandBlocksProtectedRenderedAndStoredVariants(t *tes
 		withLawSystemPrompt(protected),
 		func(h *lawControllerHarness) {
 			h.generator.reply = "safe raw answer"
-			h.prepareOutput = func(*MessageMeta, string, string, string) AnswerOutput {
+			h.prepareOutput = func(*types.MessageContext, string, string, string) AnswerOutput {
 				return AnswerOutput{ReplyText: protected, StorageText: protected}
 			}
 		},

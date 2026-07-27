@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/moderncheck"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/moderncheck"
 )
 
 func main() {

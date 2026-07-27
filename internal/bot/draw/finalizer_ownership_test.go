@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/park285/shared-go/pkg/workerpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type drawOwnershipQueue struct {
@@ -51,7 +53,7 @@ func TestEnqueueDrawRejectedFinalizerOwnership(t *testing.T) {
 
 			accepted := h.ctrl.enqueueDrawJob(
 				t.Context(),
-				&MessageMeta{RoomID: testRoomID, UserID: testUserID},
+				&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 				"cat",
 				drawGenerationRequest{},
 				"bot.draw.accepted",

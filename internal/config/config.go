@@ -84,7 +84,7 @@ type ImageConfig struct {
 	CommandQueueSize            int
 	DrawWorkers                 int
 	DrawQueueSize               int
-	DrawWorkerProfile           DrawWorkerProfile
+	DrawWorkerProfile           ChatBotJobProfile
 }
 
 type AIUsageConfig struct {

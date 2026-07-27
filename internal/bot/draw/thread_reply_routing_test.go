@@ -1,9 +1,13 @@
 package draw
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+)
 
 func TestDrawImageReplyUsesOutboundThreadPolicy(t *testing.T) {
-	meta := &MessageMeta{ThreadID: testThreadID, ThreadScope: 2, ThreadRepliesKnown: true, ThreadRepliesEnabled: false}
+	meta := &types.MessageContext{ThreadID: testThreadID, ThreadScope: 2, ThreadRepliesKnown: true, ThreadRepliesEnabled: false}
 	command := imageReplyCommand(meta, []byte("image"))
 
 	if command.ThreadID != "" || command.ThreadScope != 0 {

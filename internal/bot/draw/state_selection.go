@@ -4,9 +4,11 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func hasReusableDrawStateScope(meta *MessageMeta) bool {
+func hasReusableDrawStateScope(meta *types.MessageContext) bool {
 	if meta == nil {
 		return false
 	}
@@ -22,7 +24,7 @@ func hasReusableDrawStateScope(meta *MessageMeta) bool {
 	return isOpenChat(meta) && strings.TrimSpace(meta.ChatLogID) != ""
 }
 
-func (s Controller) loadPreviousDrawState(ctx context.Context, meta *MessageMeta) (*ImageState, bool) {
+func (s Controller) loadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (*ImageState, bool) {
 	if s.Deps.DrawStates == nil || !hasReusableDrawStateScope(meta) {
 		return nil, false
 	}
@@ -57,6 +59,6 @@ func (s Controller) loadPreviousDrawState(ctx context.Context, meta *MessageMeta
 	return state, true
 }
 
-func (s Controller) LoadPreviousDrawState(ctx context.Context, meta *MessageMeta) (*ImageState, bool) {
+func (s Controller) LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (*ImageState, bool) {
 	return s.loadPreviousDrawState(ctx, meta)
 }

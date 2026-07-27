@@ -19,7 +19,7 @@ func main() {
 	checkWorkerProfile := flag.Bool(
 		"check-iris-worker-profile",
 		false,
-		"Iris runtime worker profile을 fetch해 IRIS_WORKER_PROFILE_MODE=strict 부팅 가부를 점검하고 종료(부팅 안 함)",
+		"Iris runtime worker profile을 fetch해 strict profile 부팅 가부를 점검하고 종료(부팅 안 함)",
 	)
 
 	flag.Parse()

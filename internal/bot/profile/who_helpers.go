@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func truncateWhoNicknameHistoryReply(message string) string {
@@ -23,7 +25,7 @@ func truncateWhoNicknameHistoryReply(message string) string {
 	return string(runes[:limit]) + whoNicknameHistoryTruncatedNote
 }
 
-func (c Controller) logWhoLookupFailure(meta *messageContext, targetNickname, targetUserID string, err error) {
+func (c Controller) logWhoLookupFailure(meta *types.MessageContext, targetNickname, targetUserID string, err error) {
 	if c.Deps.Logger == nil {
 		return
 	}

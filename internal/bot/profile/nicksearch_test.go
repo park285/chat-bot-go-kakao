@@ -5,7 +5,10 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -43,7 +46,7 @@ func TestHandleNickSearchCommandSearchErrorIsLookupFailedNotNotFound(t *testing.
 		DesignatedNames: map[string]map[string]string{},
 	}}
 
-	ctrl.HandleNickSearchCommand(t.Context(), &messageContext{RoomID: testRoomID}, parse.ParsedCommand{Prompt: testPastNickname})
+	ctrl.HandleNickSearchCommand(t.Context(), &types.MessageContext{RoomID: testRoomID}, parse.ParsedCommand{Prompt: testPastNickname})
 
 	lookupFailed := messages.Get("bot.nicksearch.lookup_failed")
 	notFound := messages.Get("bot.nicksearch.not_found")
@@ -65,7 +68,7 @@ func TestConfirmedCurrentNicknameFromHistoryIgnoresOldOnlyLatest(t *testing.T) {
 	t.Parallel()
 
 	// 최신 이벤트의 NewNickname이 비면(old-only) 현재 닉을 알 수 없으므로 빈 문자열.
-	oldOnlyLatest := []NicknameHistoryEntry{
+	oldOnlyLatest := []chatstats.NicknameHistoryEntry{
 		{OldNickname: testPastNickname, NewNickname: "", Timestamp: 200},
 		{OldNickname: "더과거", NewNickname: testPastNickname, Timestamp: 100},
 	}
@@ -73,7 +76,7 @@ func TestConfirmedCurrentNicknameFromHistoryIgnoresOldOnlyLatest(t *testing.T) {
 		t.Fatalf("confirmedCurrentNicknameFromHistory(old-only latest) = %q, want empty", got)
 	}
 
-	withCurrent := []NicknameHistoryEntry{
+	withCurrent := []chatstats.NicknameHistoryEntry{
 		{OldNickname: testPastNickname, NewNickname: testCurrentNick, Timestamp: 200},
 	}
 	if got := confirmedCurrentNicknameFromHistory(withCurrent); got != testCurrentNick {
@@ -109,14 +112,14 @@ func TestCollectNickSearchMatchesFetchesMembersOnce(t *testing.T) {
 	stub := &stubProfileLookup{
 		members: []NicknameMember{{UserID: "111", Nickname: testCurrentNick}},
 		searchResults: []NicknameLookupResult{
-			{UserID: "222", Nickname: "딴사람", History: []NicknameHistoryEntry{
+			{UserID: "222", Nickname: "딴사람", History: []chatstats.NicknameHistoryEntry{
 				{OldNickname: testPastNickname, NewNickname: "딴사람", Timestamp: 100},
 			}},
 		},
 	}
 	ctrl := Controller{Deps: Deps{ProfileLookup: stub, DesignatedNames: map[string]map[string]string{}}}
 
-	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &messageContext{RoomID: testRoomID}, testPastNickname)
+	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &types.MessageContext{RoomID: testRoomID}, testPastNickname)
 	if !ok {
 		t.Fatal("collectNickSearchMatches() ok = false, want true")
 	}
@@ -147,7 +150,7 @@ func TestCollectNickSearchMatchesDesignatedIsolatedByRoom(t *testing.T) {
 	}}
 
 	// 현재 방의 고정닉은 역검색된다.
-	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &messageContext{RoomID: testRoomID}, testDesignatedName)
+	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &types.MessageContext{RoomID: testRoomID}, testDesignatedName)
 	if !ok {
 		t.Fatal("collectNickSearchMatches() ok = false, want true")
 	}
@@ -157,7 +160,7 @@ func TestCollectNickSearchMatchesDesignatedIsolatedByRoom(t *testing.T) {
 	}
 
 	// 다른 방에만 등록된 고정닉은 이 방에서 검색되지 않는다(방별 격리).
-	leaked, ok := ctrl.collectNickSearchMatches(t.Context(), &messageContext{RoomID: testRoomID}, "남의방고정닉")
+	leaked, ok := ctrl.collectNickSearchMatches(t.Context(), &types.MessageContext{RoomID: testRoomID}, "남의방고정닉")
 	if !ok {
 		t.Fatal("collectNickSearchMatches() ok = false, want true")
 	}
@@ -173,7 +176,7 @@ func TestCollectNickSearchMatchesDesignatedIgnoresWhitespace(t *testing.T) {
 	designatedNames := map[string]map[string]string{
 		testRoomID: {"777": "수달 본캐"},
 	}
-	designatedIndex, _ := BuildDesignatedNameIndex(designatedNames)
+	designatedIndex, _ := designated.Build(designatedNames)
 
 	ctrl := Controller{Deps: Deps{
 		ProfileLookup:   &stubProfileLookup{},
@@ -181,7 +184,7 @@ func TestCollectNickSearchMatchesDesignatedIgnoresWhitespace(t *testing.T) {
 		DesignatedIndex: designatedIndex,
 	}}
 
-	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &messageContext{RoomID: testRoomID}, "수달본캐")
+	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &types.MessageContext{RoomID: testRoomID}, "수달본캐")
 	if !ok {
 		t.Fatal("collectNickSearchMatches() ok = false, want true")
 	}
@@ -197,7 +200,7 @@ func TestCollectNickSearchMatchesOldOnlyLatestLeavesCurrentUnknown(t *testing.T)
 	stub := &stubProfileLookup{
 		members: nil, // 검색 대상이 현재 방에 없음
 		searchResults: []NicknameLookupResult{
-			{UserID: "222", History: []NicknameHistoryEntry{
+			{UserID: "222", History: []chatstats.NicknameHistoryEntry{
 				{OldNickname: testPastNickname, NewNickname: "", Timestamp: 200}, // old만 있는 최신 항목
 				{OldNickname: "더과거", NewNickname: testPastNickname, Timestamp: 100},
 			}},
@@ -205,7 +208,7 @@ func TestCollectNickSearchMatchesOldOnlyLatestLeavesCurrentUnknown(t *testing.T)
 	}
 	ctrl := Controller{Deps: Deps{ProfileLookup: stub, DesignatedNames: map[string]map[string]string{}}}
 
-	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &messageContext{RoomID: testRoomID}, testPastNickname)
+	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &types.MessageContext{RoomID: testRoomID}, testPastNickname)
 	if !ok {
 		t.Fatal("collectNickSearchMatches() ok = false, want true")
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestEnqueueImageQuestionJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
@@ -44,7 +45,7 @@ func TestEnqueueImageQuestionJobCeilingSurvivesExpiredInboundDeadline(t *testing
 	expired, cancelExpired := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer cancelExpired()
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	if ok := newImagePackageController(svc).EnqueueImageQuestion(expired, meta, "https://example.test/image.png", "이 사진 뭐야?"); !ok {
 		t.Fatal("EnqueueImageQuestion() = false, want true")

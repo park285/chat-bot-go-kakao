@@ -4,9 +4,11 @@ import (
 	"strings"
 
 	stringutil "github.com/park285/shared-go/pkg/stringutil"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func promptCacheKey(meta *messageContext) string {
+func promptCacheKey(meta *types.MessageContext) string {
 	if meta.ActiveSessionID != "" {
 		parts := []string{meta.ActiveSessionID}
 		if meta.SessionModel != "" {

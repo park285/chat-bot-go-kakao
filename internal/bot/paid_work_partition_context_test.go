@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/park285/iris-client-go/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestPaidWorkConsumesCanonicalWebhookPartitionFromMessageValue(t *testing.T) {
@@ -31,7 +33,7 @@ func TestPaidWorkConsumesCanonicalWebhookPartitionFromMessageValue(t *testing.T)
 		t.Fatalf("test setup did not exercise normalized message context: %#v", meta)
 	}
 
-	resolved, err := paidWorkPartition(meta, ExecutionLaneDraw)
+	resolved, err := paidWorkPartition(meta, types.ExecutionLaneDraw)
 	if err != nil {
 		t.Fatalf("paidWorkPartition() error = %v", err)
 	}
@@ -42,9 +44,9 @@ func TestPaidWorkConsumesCanonicalWebhookPartitionFromMessageValue(t *testing.T)
 
 	independentMeta := *meta
 
-	independentMeta.ExecutionPartition = ExecutionPartition{}
+	independentMeta.ExecutionPartition = types.ExecutionPartition{}
 
-	independentlyDerived, err := paidWorkPartition(&independentMeta, ExecutionLaneDraw)
+	independentlyDerived, err := paidWorkPartition(&independentMeta, types.ExecutionLaneDraw)
 	if err != nil {
 		t.Fatalf("paidWorkPartition() fallback error = %v", err)
 	}
@@ -57,15 +59,15 @@ func TestPaidWorkConsumesCanonicalWebhookPartitionFromMessageValue(t *testing.T)
 func TestPaidWorkRejectsPropagatedLaneMismatch(t *testing.T) {
 	t.Parallel()
 
-	partition, ok := ResolveExecutionPartition("user-a", "room", "thread", ExecutionLaneDraw)
+	partition, ok := types.ResolveExecutionPartition("user-a", "room", "thread", types.ExecutionLaneDraw)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition() failed")
 	}
 
-	_, err := paidWorkPartition(&messageContext{
+	_, err := paidWorkPartition(&types.MessageContext{
 		UserID:             "user-a",
 		ExecutionPartition: partition,
-	}, ExecutionLaneStandard)
+	}, types.ExecutionLaneStandard)
 	if !errors.Is(err, ErrPaidWorkLaneMismatch) {
 		t.Fatalf("paidWorkPartition() error = %v, want ErrPaidWorkLaneMismatch", err)
 	}
@@ -74,11 +76,11 @@ func TestPaidWorkRejectsPropagatedLaneMismatch(t *testing.T) {
 func TestPaidWorkDerivesPartitionForNonWebhookCallers(t *testing.T) {
 	t.Parallel()
 
-	partition, err := paidWorkPartition(&messageContext{
+	partition, err := paidWorkPartition(&types.MessageContext{
 		RoomID:   "room",
 		ThreadID: "thread",
 		UserID:   " user-a ",
-	}, ExecutionLaneStandard)
+	}, types.ExecutionLaneStandard)
 	if err != nil {
 		t.Fatalf("paidWorkPartition() error = %v", err)
 	}

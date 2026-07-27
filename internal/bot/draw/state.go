@@ -8,6 +8,8 @@ import (
 	"time"
 
 	json "github.com/park285/shared-go/pkg/json"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -65,8 +67,8 @@ type ImageState struct {
 }
 
 type StateRepository interface {
-	Store(ctx context.Context, state *ImageState, meta *MessageMeta) error
-	Get(ctx context.Context, meta *MessageMeta) (*ImageState, bool, error)
+	Store(ctx context.Context, state *ImageState, meta *types.MessageContext) error
+	Get(ctx context.Context, meta *types.MessageContext) (*ImageState, bool, error)
 }
 
 type drawStateMeta struct {
@@ -148,7 +150,7 @@ func normalizeDrawStateLimits(limits drawStateLimits) drawStateLimits {
 
 func prepareDrawStateRecord(
 	state *ImageState,
-	meta *MessageMeta,
+	meta *types.MessageContext,
 	now time.Time,
 	ttl time.Duration,
 	limits drawStateLimits,
@@ -207,7 +209,7 @@ func validateGeneratedDrawImage(result *DrawImageResult, limits drawStateLimits)
 	return nil
 }
 
-func validateDrawStateInput(state *ImageState, meta *MessageMeta, limits drawStateLimits) error {
+func validateDrawStateInput(state *ImageState, meta *types.MessageContext, limits drawStateLimits) error {
 	if state == nil || len(state.Image.Data) == 0 {
 		return fmt.Errorf("%w: image data is empty", errInvalidDrawState)
 	}
@@ -252,7 +254,7 @@ func validateDrawStateRecord(record *drawStateRecord, limits drawStateLimits) er
 	return nil
 }
 
-func validateDrawStateMeta(meta *MessageMeta) error {
+func validateDrawStateMeta(meta *types.MessageContext) error {
 	if meta == nil {
 		return ErrDrawStateCoordinationKey
 	}
@@ -357,7 +359,7 @@ func encodedDrawStateRecordSize(record *drawStateRecord, limits drawStateLimits)
 	return len(raw), nil
 }
 
-func newDrawStateRecord(state *ImageState, meta *MessageMeta, now time.Time) drawStateRecord {
+func newDrawStateRecord(state *ImageState, meta *types.MessageContext, now time.Time) drawStateRecord {
 	if state == nil {
 		state = &ImageState{}
 	}

@@ -8,12 +8,13 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-func recordQuestionUsage(ctx context.Context, s *Service, meta *messageContext, tokenUsage cliproxy.TokenUsage) bool {
+func recordQuestionUsage(ctx context.Context, s *Service, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage) bool {
 	if s == nil || s.questionStatus.usage == nil || meta == nil {
 		return true
 	}
@@ -57,7 +58,7 @@ func recordQuestionUsage(ctx context.Context, s *Service, meta *messageContext, 
 	return true
 }
 
-func finalizeQuestionUsage(ctx context.Context, s *Service, meta *messageContext, tokenUsage cliproxy.TokenUsage, preserve bool) bool {
+func finalizeQuestionUsage(ctx context.Context, s *Service, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage, preserve bool) bool {
 	if s == nil || s.questionStatus.usage == nil || meta == nil {
 		return true
 	}
@@ -82,7 +83,7 @@ func finalizeQuestionUsage(ctx context.Context, s *Service, meta *messageContext
 	return true
 }
 
-func logUsageFailure(s *Service, meta *messageContext, err error) {
+func logUsageFailure(s *Service, meta *types.MessageContext, err error) {
 	if s.logger != nil {
 		s.logger.Error("question_usage_record_failed",
 			slog.Any("error", err),
@@ -92,7 +93,7 @@ func logUsageFailure(s *Service, meta *messageContext, err error) {
 	}
 }
 
-func loadQuestionReply(ctx context.Context, s *Service, meta *messageContext) (usage.StagedReply, bool, error) {
+func loadQuestionReply(ctx context.Context, s *Service, meta *types.MessageContext) (usage.StagedReply, bool, error) {
 	if s == nil || meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
 		return usage.StagedReply{}, false, nil
 	}
@@ -117,7 +118,7 @@ func loadQuestionReply(ctx context.Context, s *Service, meta *messageContext) (u
 	return staged, found, nil
 }
 
-func stageQuestionReply(ctx context.Context, s *Service, meta *messageContext, staged usage.StagedReply) (usage.StagedReply, error) {
+func stageQuestionReply(ctx context.Context, s *Service, meta *types.MessageContext, staged usage.StagedReply) (usage.StagedReply, error) {
 	if s == nil || meta == nil {
 		return staged, nil
 	}
@@ -157,7 +158,7 @@ func stageQuestionReply(ctx context.Context, s *Service, meta *messageContext, s
 	return result, nil
 }
 
-func markQuestionReplyDelivered(ctx context.Context, s *Service, meta *messageContext, tokenUsage cliproxy.TokenUsage) bool {
+func markQuestionReplyDelivered(ctx context.Context, s *Service, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage) bool {
 	if s == nil || meta == nil {
 		return true
 	}
@@ -173,7 +174,7 @@ func markQuestionReplyDelivered(ctx context.Context, s *Service, meta *messageCo
 	return finalizeQuestionUsage(ctx, s, meta, tokenUsage, false)
 }
 
-func clearQuestionReply(ctx context.Context, s *Service, meta *messageContext) bool {
+func clearQuestionReply(ctx context.Context, s *Service, meta *types.MessageContext) bool {
 	if s == nil || meta == nil {
 		return true
 	}
@@ -190,7 +191,7 @@ func clearQuestionReply(ctx context.Context, s *Service, meta *messageContext) b
 	return true
 }
 
-func blockQuestionReply(ctx context.Context, s *Service, meta *messageContext) bool {
+func blockQuestionReply(ctx context.Context, s *Service, meta *types.MessageContext) bool {
 	if s == nil || meta == nil {
 		return false
 	}

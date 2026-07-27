@@ -1,12 +1,16 @@
 package memoryv2
 
-import "testing"
+import (
+	"testing"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+)
 
 func TestShouldCompactReturnsFalseBelowSoftBudget(t *testing.T) {
 	t.Parallel()
 
 	policy := DefaultBudgetPolicy()
-	meta := &RecentMeta{
+	meta := &memtypes.RecentMeta{
 		LastRequestInputTokens:  10000,
 		LastRequestOutputTokens: 300,
 		RecentReplayTokensEst:   1000,
@@ -22,7 +26,7 @@ func TestShouldCompactReturnsTrueAboveSoftBudget(t *testing.T) {
 	t.Parallel()
 
 	policy := DefaultBudgetPolicy()
-	meta := &RecentMeta{
+	meta := &memtypes.RecentMeta{
 		LastRequestInputTokens:  10500,
 		LastRequestOutputTokens: 500,
 		RecentReplayTokensEst:   1000,
@@ -38,7 +42,7 @@ func TestShouldCompactReturnsFalseWhenReplayBelowMinimum(t *testing.T) {
 	t.Parallel()
 
 	policy := DefaultBudgetPolicy()
-	meta := &RecentMeta{
+	meta := &memtypes.RecentMeta{
 		LastRequestInputTokens: 12000,
 		RecentReplayTokensEst:  999,
 	}
@@ -53,7 +57,7 @@ func TestShouldCompactReturnsTrueWhenOverflowFlagSet(t *testing.T) {
 	t.Parallel()
 
 	policy := DefaultBudgetPolicy()
-	meta := &RecentMeta{
+	meta := &memtypes.RecentMeta{
 		LastRequestInputTokens: 1,
 		RecentReplayTokensEst:  0,
 		OverflowFlag:           true,
@@ -69,7 +73,7 @@ func TestShouldCompactUsesProjectedNextInput(t *testing.T) {
 	t.Parallel()
 
 	policy := DefaultBudgetPolicy()
-	meta := &RecentMeta{
+	meta := &memtypes.RecentMeta{
 		LastRequestInputTokens:  11000,
 		LastRequestOutputTokens: 600,
 		RecentReplayTokensEst:   1000,
@@ -85,7 +89,7 @@ func TestShouldCompactUsesFallbackWindowForUnknownModel(t *testing.T) {
 	t.Parallel()
 
 	policy := DefaultBudgetPolicy()
-	meta := &RecentMeta{
+	meta := &memtypes.RecentMeta{
 		LastRequestInputTokens: 1000,
 		RecentReplayTokensEst:  1200,
 	}
@@ -114,7 +118,7 @@ func TestShouldCompactGPT56TerraSoftBudgetBoundary(t *testing.T) {
 		t.Fatalf("Thresholds(257000, gpt-5.6-terra) = (%d, %d, %d), want (232000, 141350, 230000)", hard, soft, emergency)
 	}
 
-	meta := &RecentMeta{
+	meta := &memtypes.RecentMeta{
 		LastRequestInputTokens: 140350,
 		RecentReplayTokensEst:  1000,
 	}
@@ -141,7 +145,7 @@ func TestShouldCompactCurrentInputGPT56TerraEmergencyBoundary(t *testing.T) {
 	policy.SafetyMargin = 0
 	policy.NonReasoningReserve = 0
 
-	meta := &RecentMeta{RecentReplayTokensEst: policy.CompactMinReplayTokens - 1}
+	meta := &memtypes.RecentMeta{RecentReplayTokensEst: policy.CompactMinReplayTokens - 1}
 
 	decision := ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 229999, ContextWindowResolver{})
 	if decision.ContextWindow != 257000 || decision.Emergency != 230000 || decision.ShouldCompact {
@@ -169,7 +173,7 @@ func TestShouldCompactGPT56TerraUsesDefaultReasoningReserve(t *testing.T) {
 		)
 	}
 
-	meta := &RecentMeta{RecentReplayTokensEst: policy.CompactMinReplayTokens - 1}
+	meta := &memtypes.RecentMeta{RecentReplayTokensEst: policy.CompactMinReplayTokens - 1}
 	decision := ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 225903, ContextWindowResolver{})
 
 	if decision.ShouldCompact {
@@ -194,7 +198,7 @@ func TestShouldCompactCurrentInputUsesActualInputWithoutAddingReplayAgain(t *tes
 	policy.EmergencyHeadroom = 1000
 	policy.CompactMinReplayTokens = 1000
 
-	meta := &RecentMeta{
+	meta := &memtypes.RecentMeta{
 		RecentReplayTokensEst:  5000,
 		LastRequestInputTokens: 1,
 	}
@@ -222,7 +226,7 @@ func TestShouldCompactCurrentInputEmergencyIgnoresReplayMinimum(t *testing.T) {
 	policy.EmergencyHeadroom = 1000
 	policy.CompactMinReplayTokens = 1000
 
-	meta := &RecentMeta{
+	meta := &memtypes.RecentMeta{
 		RecentReplayTokensEst: 999,
 	}
 
@@ -244,7 +248,7 @@ func TestShouldCompactCurrentInputPrefersCurrentModelOverSnapshotModel(t *testin
 	policy.EmergencyHeadroom = 1000
 	policy.CompactMinReplayTokens = 1000
 
-	meta := &RecentMeta{
+	meta := &memtypes.RecentMeta{
 		LastModel:             "claude-opus-4-1",
 		RecentReplayTokensEst: 999,
 	}

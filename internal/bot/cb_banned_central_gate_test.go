@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestBannedRoom_AllCommands_4ad2f768(t *testing.T) {
@@ -30,7 +31,7 @@ func TestBannedRoom_AllCommands_4ad2f768(t *testing.T) {
 			metrics := &stubMetrics{}
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: "ok"}, replier, allowGuard{}, metrics, withAdminOptions(Options{AsyncOptions: AsyncOptions{}, BannedRoomIDs: []string{testBannedRoom}}))
 
-			meta := &messageContext{RoomID: testBannedRoom, UserID: "user-allowed"}
+			meta := &types.MessageContext{RoomID: testBannedRoom, UserID: "user-allowed"}
 
 			handled := newCommandRouter(svc).dispatch(withInlineCommandJobs(t.Context()), meta, tc.parsed)
 			if !handled {

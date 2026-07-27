@@ -7,8 +7,7 @@ import (
 
 	"github.com/park285/shared-go/pkg/workerpool"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func positiveDuration(value, fallback time.Duration) time.Duration {
@@ -55,7 +54,7 @@ func nonNilContext(ctx context.Context) context.Context {
 	return ctx
 }
 
-func (s *Service) sendLoggedFailureReply(ctx context.Context, meta *messageContext, logKey, detail, messageKey, failureLog string) {
+func (s *Service) sendLoggedFailureReply(ctx context.Context, meta *types.MessageContext, logKey, detail, messageKey, failureLog string) {
 	if s.logger != nil {
 		s.logger.Warn(logKey,
 			slog.String("error", detail),
@@ -84,15 +83,3 @@ func trySubmitManagedTask(queue interface{ TrySubmit(workerpool.JobSpec) bool },
 
 	return workerpool.ManagedSubmitResult{Accepted: queue.TrySubmit(job)}
 }
-
-type IncomingMessage = bottypes.IncomingMessage
-
-type IncomingMentionTarget = bottypes.IncomingMentionTarget
-
-type MentionTarget = bottypes.MentionTarget
-
-type ReplyCommand = bottypes.ReplyCommand
-
-type ImageReplyCommand = draw.ImageReplyCommand
-
-type MarkdownReplyCommand = bottypes.MarkdownReplyCommand

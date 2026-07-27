@@ -13,6 +13,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -81,7 +82,7 @@ func TestHandleAskKeepsSessionLockUntilAskLockIsAcquired(t *testing.T) {
 	})
 	t.Cleanup(func() { require.NoError(t, svc.Close()) })
 
-	askMeta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	askMeta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	askDone := make(chan struct{})
 
 	go func() {
@@ -96,7 +97,7 @@ func TestHandleAskKeepsSessionLockUntilAskLockIsAcquired(t *testing.T) {
 	}
 
 	(sessioncmd.Controller{Deps: sessionCmdDeps(svc)}).HandleSessionDeleteCommand(t.Context(),
-		&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
 	if catalog.deleteCalls != 0 {
@@ -126,7 +127,7 @@ func TestResolveSessionAndAcquireAskReleasesSessionLockOnResolveFailure(t *testi
 		},
 	})
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	if release, ok := resolveSessionAndAcquireAsk(t.Context(), svc, meta); ok || release != nil {
 		t.Fatalf("resolveSessionAndAcquireAsk() release_nil=%v acquired=%v, want true/false", release == nil, ok)
 	}
@@ -154,7 +155,7 @@ func TestResolveSessionAndAcquireAskReleasesSessionLockOnAskLockFailure(t *testi
 		UserLocker: locker, SessionManagementOptions: SessionManagementOptions{Catalog: catalog, MetadataRepo: metadata},
 	})
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ActiveSessionID: sessionID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ActiveSessionID: sessionID}
 	heldAsk, ok, err := locker.Acquire(t.Context(), userLockKey(meta, userLockScopeAsk), time.Minute)
 	if err != nil || !ok {
 		t.Fatalf("pre-acquire ask lock ok=%v error=%v", ok, err)
@@ -191,7 +192,7 @@ func TestHandleAskQueueFailureReleasesResolvedAskLock(t *testing.T) {
 	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}
 
-	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	svc.handleAskCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandAsk, Prompt: "queue rejected"})
 	if meta.ActiveSessionID != sessionID {
 		t.Fatalf("resolved session = %q, want %q", meta.ActiveSessionID, sessionID)

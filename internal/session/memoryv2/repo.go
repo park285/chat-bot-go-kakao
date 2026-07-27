@@ -8,15 +8,17 @@ import (
 	"time"
 
 	"github.com/valkey-io/valkey-go"
+
+	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 var errRepositoryUnavailable = errors.New("session memory v2 repository unavailable")
 
 type Repository interface {
-	LoadOrMigrate(ctx context.Context, sid string) (Snapshot, error)
-	AppendExchange(ctx context.Context, params AppendParams) (RecentMeta, error)
+	LoadOrMigrate(ctx context.Context, sid string) (memtypes.Snapshot, error)
+	AppendExchange(ctx context.Context, params AppendParams) (memtypes.RecentMeta, error)
 	RemoveAppliedExchange(ctx context.Context, sid, idempotencyKey string) error
-	CommitCompaction(ctx context.Context, params CommitParams) (Snapshot, error)
+	CommitCompaction(ctx context.Context, params CommitParams) (memtypes.Snapshot, error)
 	DeleteSession(ctx context.Context, sid string) error
 }
 
@@ -25,9 +27,9 @@ type AppendParams struct {
 	RoomID         string
 	UserID         string
 	IdempotencyKey string
-	UserTurn       Turn
-	AssistTurn     Turn
-	Usage          RequestUsage
+	UserTurn       memtypes.Turn
+	AssistTurn     memtypes.Turn
+	Usage          memtypes.RequestUsage
 	TTLSeconds     int
 	Model          string
 }

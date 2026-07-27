@@ -3,7 +3,6 @@ package config
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"os"
 	"strconv"
 	"strings"
@@ -15,19 +14,11 @@ import (
 )
 
 const (
-	defaultChatModel            = DefaultChatModel
-	irisWorkerProfileModeEnv    = "IRIS_WORKER_PROFILE_MODE"
-	irisWorkerProfileModeAuto   = "auto"
-	irisWorkerProfileModeStrict = "strict"
-	irisWorkerProfileModeLegacy = "legacy"
-	irisH3CAFileEnv             = "IRIS_H3_CA_FILE"
-	legacyIrisH3CACertFileEnv   = "IRIS_H3_CA_CERT_FILE"
-	irisHTTPTimeoutSecondsEnv   = "IRIS_HTTP_TIMEOUT_SECONDS"
-	legacyIrisClientTimeoutEnv  = "IRIS_CLIENT_TIMEOUT"
-	irisHTTPDialTimeoutEnv      = "IRIS_HTTP_DIAL_TIMEOUT_SECONDS"
-	legacyIrisDialTimeoutEnv    = "IRIS_DIAL_TIMEOUT"
-	irisHTTPRespHeaderEnv       = "IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS"
-	legacyIrisRespHeaderEnv     = "IRIS_RESPONSE_HEADER_TIMEOUT"
+	defaultChatModel          = DefaultChatModel
+	irisH3CAFileEnv           = "IRIS_H3_CA_FILE"
+	irisHTTPTimeoutSecondsEnv = "IRIS_HTTP_TIMEOUT_SECONDS"
+	irisHTTPDialTimeoutEnv    = "IRIS_HTTP_DIAL_TIMEOUT_SECONDS"
+	irisHTTPRespHeaderEnv     = "IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS"
 )
 
 type botRuntimeEnvConfigOptions struct {
@@ -96,7 +87,7 @@ func applyBotHTTPTransportEnvConfig(cfg *Config) {
 func applyBotIrisEnvConfig(cfg *Config) error {
 	cfg.IrisBaseURL = envutil.String("IRIS_BASE_URL", "")
 	cfg.IrisTransport = envutil.String("IRIS_TRANSPORT", "h3")
-	cfg.IrisH3CACertFile = stringEnvWithLegacy(irisH3CAFileEnv, legacyIrisH3CACertFileEnv, "")
+	cfg.IrisH3CACertFile = envutil.String(irisH3CAFileEnv, "")
 	cfg.IrisH3ServerName = envutil.String("IRIS_H3_SERVER_NAME", "")
 	cfg.IrisMaxIdleConns = envutil.Int("IRIS_MAX_IDLE_CONNS", 10)
 	cfg.IrisMaxIdleConnsPerHost = envutil.Int("IRIS_MAX_IDLE_CONNS_PER_HOST", 10)
@@ -289,9 +280,9 @@ func safeUint32FromEnv(key string, fallback int) uint32 {
 const defaultCLIProxyStreamTimeout = 3 * time.Minute
 
 func applyBotClientTimeoutEnvConfig(cfg *Config) {
-	cfg.IrisClientTimeout = durationSecondsEnvWithLegacy(irisHTTPTimeoutSecondsEnv, legacyIrisClientTimeoutEnv, 10*time.Second)
-	cfg.IrisDialTimeout = durationSecondsEnvWithLegacy(irisHTTPDialTimeoutEnv, legacyIrisDialTimeoutEnv, 3*time.Second)
-	cfg.IrisResponseHeaderTimeout = durationSecondsEnvWithLegacy(irisHTTPRespHeaderEnv, legacyIrisRespHeaderEnv, 10*time.Second)
+	cfg.IrisClientTimeout = durationSecondsEnv(irisHTTPTimeoutSecondsEnv, 10*time.Second)
+	cfg.IrisDialTimeout = durationSecondsEnv(irisHTTPDialTimeoutEnv, 3*time.Second)
+	cfg.IrisResponseHeaderTimeout = durationSecondsEnv(irisHTTPRespHeaderEnv, 10*time.Second)
 	cfg.IrisIdleConnTimeout = envutil.Duration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
 	cfg.CLIProxyTimeout = envutil.Duration("CLIPROXY_TIMEOUT", DefaultCLIProxyTimeout)
 	cfg.ImageVisionTimeout = envutil.Duration("IMAGE_VISION_TIMEOUT", 90*time.Second)
@@ -308,45 +299,14 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) {
 	cfg.StreamNotifySecondDelay = envutil.Duration("STREAM_NOTIFY_SECOND_DELAY", 40*time.Second)
 }
 
-func durationSecondsEnvWithLegacy(newKey, oldKey string, fallback time.Duration) time.Duration {
-	if strings.TrimSpace(os.Getenv(newKey)) != "" {
-		if seconds := envutil.Int(newKey, int(fallback/time.Second)); seconds > 0 {
+func durationSecondsEnv(key string, fallback time.Duration) time.Duration {
+	if strings.TrimSpace(os.Getenv(key)) != "" {
+		if seconds := envutil.Int(key, int(fallback/time.Second)); seconds > 0 {
 			return time.Duration(seconds) * time.Second
 		}
 
 		return fallback
 	}
 
-	if strings.TrimSpace(os.Getenv(oldKey)) != "" {
-		warnDeprecatedEnv(newKey, oldKey)
-
-		if legacy := envutil.Duration(oldKey, fallback); legacy > 0 {
-			return legacy
-		}
-
-		return fallback
-	}
-
 	return fallback
-}
-
-func stringEnvWithLegacy(newKey, oldKey, fallback string) string {
-	if strings.TrimSpace(os.Getenv(newKey)) != "" {
-		return envutil.String(newKey, fallback)
-	}
-
-	if strings.TrimSpace(os.Getenv(oldKey)) != "" {
-		warnDeprecatedEnv(newKey, oldKey)
-
-		return envutil.String(oldKey, fallback)
-	}
-
-	return fallback
-}
-
-func warnDeprecatedEnv(newKey, oldKey string) {
-	slog.Warn("deprecated environment variable used",
-		slog.String("old_var", oldKey),
-		slog.String("new_var", newKey),
-	)
 }

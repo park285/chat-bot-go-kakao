@@ -9,6 +9,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -26,7 +27,7 @@ type replyPromptAttachment struct {
 	SourceMessageAlt string          `json:"srcMessage"`
 }
 
-func applyQuotedReply(parsed *parse.ParsedCommand, msg *IncomingMessage) {
+func applyQuotedReply(parsed *parse.ParsedCommand, msg *types.IncomingMessage) {
 	if parsed == nil || msg == nil || parsed.Kind != parse.CommandAsk {
 		return
 	}
