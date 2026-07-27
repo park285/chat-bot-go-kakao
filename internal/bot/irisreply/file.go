@@ -77,7 +77,7 @@ func (a *Sender) sendFileReplyResult(
 		ctx,
 		command.RoomID,
 		iris.NewReplyFile(command.FileName, command.ContentType, command.ByteLength, command.ReaderAt),
-		buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)...,
+		buildFileSendOptions(command.ThreadID, command.ClientRequestID)...,
 	)
 	if err != nil {
 		if reportOutcome && isAlreadyAdmittedConflict(err) {
@@ -114,7 +114,7 @@ func (a *Sender) SendFilePathReply(ctx context.Context, command bottypes.FilePat
 		command.RoomID,
 		command.Path,
 		command.ContentType,
-		buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)...,
+		buildFileSendOptions(command.ThreadID, command.ClientRequestID)...,
 	)
 	if err != nil {
 		return fmt.Errorf("send iris file path reply: %w", err)
