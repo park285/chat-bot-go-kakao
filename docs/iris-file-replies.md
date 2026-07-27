@@ -56,7 +56,9 @@ explicit dependency and preserves that structural invariant.
   same semantic file reply and satisfy Iris's 8..160 byte ASCII contract.
 - ChatBotGo does not add another send retry loop. `iris-client-go` owns bounded HTTP 429 retries and
   transport retries that are safe only when `ClientRequestID` is present.
-- The same `threadId` and `threadScope` rules used by text and image replies apply to files.
+- A valid numeric `threadId` is preserved for file replies, but the outbound `threadScope` is always
+  normalized to Kakao's file-reply scope `2`. Inbound scope `3` must never leak into the multipart
+  metadata. Invalid or missing thread IDs continue to downgrade to the room root without a scope.
 - Queued replies are confirmed through `/reply-status`; a missing accepted response is an error, not
   a successful no-op.
 - Absence of `iris.FileSender` or `SendFilePath` capability returns an explicit error. Existing
