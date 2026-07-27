@@ -54,27 +54,11 @@ func drawStateLookupScopes(meta *types.MessageContext) ([]string, error) {
 		return nil, fmt.Errorf("resolve draw state lookup scopes: %w", err)
 	}
 
-	legacy, err := drawStateScopes(meta)
-	if err != nil {
-		return nil, fmt.Errorf("resolve legacy draw state lookup scopes: %w", err)
-	}
-
-	return appendUniqueDrawStateKeys(keys, legacy), nil
-}
-
-func drawStateScopes(meta *types.MessageContext) ([]string, error) {
-	keys, err := drawStateScopesWithBuilder(meta, func(encodedRoom, encodedUser, scope string) string {
-		return drawStateKeyPrefix + encodedRoom + ":" + scope + ":" + encodedUser
-	})
-	if err != nil {
-		return nil, fmt.Errorf("build legacy draw state scopes: %w", err)
-	}
-
 	return keys, nil
 }
 
 func drawStateTaggedScopes(meta *types.MessageContext) ([]string, error) {
-	keys, err := drawStateScopesWithBuilder(meta, func(encodedRoom, encodedUser, scope string) string {
+	keys, err := buildDrawStateKeys(meta, func(encodedRoom, encodedUser, scope string) string {
 		return drawStateKeyPrefix + "{" + encodedRoom + ":" + encodedUser + "}:" + scope + ":" + encodedUser
 	})
 	if err != nil {
@@ -84,7 +68,7 @@ func drawStateTaggedScopes(meta *types.MessageContext) ([]string, error) {
 	return keys, nil
 }
 
-func drawStateScopesWithBuilder(
+func buildDrawStateKeys(
 	meta *types.MessageContext,
 	build func(encodedRoom, encodedUser, scope string) string,
 ) ([]string, error) {
@@ -125,24 +109,6 @@ func drawStateScopesWithBuilder(
 	return []string{build(encodedRoom, encodedUser, pendingScopeRoomRoot)}, nil
 }
 
-func appendUniqueDrawStateKeys(keys, additional []string) []string {
-	seen := make(map[string]struct{}, len(keys)+len(additional))
-	result := make([]string, 0, len(keys)+len(additional))
-
-	for _, group := range [][]string{keys, additional} {
-		for _, key := range group {
-			if _, ok := seen[key]; ok {
-				continue
-			}
-
-			seen[key] = struct{}{}
-			result = append(result, key)
-		}
-	}
-
-	return result
-}
-
 func escapeDrawStateKeyPart(raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -150,6 +116,11 @@ func escapeDrawStateKeyPart(raw string) string {
 	}
 
 	return url.QueryEscape(trimmed)
+}
+
+func isTaggedDrawStateKey(key string) bool {
+	suffix := strings.TrimPrefix(key, drawStateKeyPrefix)
+	return suffix != key && strings.HasPrefix(suffix, "{") && strings.Contains(suffix, "}:")
 }
 
 func truncateDrawStatePrompt(prompt string) string {

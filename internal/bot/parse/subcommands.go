@@ -90,7 +90,3 @@ func parseSessionSubcommand(rest string) ParsedCommand {
 
 	return ParsedCommand{Accepted: true, Kind: CommandSessionLoad, Prompt: strings.TrimSpace(trimmed)}
 }
-
-func parseModelCommand(_ string) ParsedCommand {
-	return ParsedCommand{Accepted: true, Kind: CommandSessionModel}
-}

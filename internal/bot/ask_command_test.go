@@ -237,8 +237,9 @@ func newAskCommandTestService(
 
 func askCommandMessage(text, userID string) *types.IncomingMessage {
 	return &types.IncomingMessage{
-		Text:   text,
-		RoomID: captureTestRoomID,
-		UserID: userID,
+		Text:               text,
+		RoomID:             captureTestRoomID,
+		UserID:             userID,
+		CanonicalMessageID: "message:ask-test",
 	}
 }

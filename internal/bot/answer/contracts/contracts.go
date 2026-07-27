@@ -155,14 +155,9 @@ type WebSearchCallMetrics interface {
 
 type SessionStore interface {
 	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
-	AppendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error
-	AppendTurnPairManaged(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error
-	Reset(ctx context.Context, roomID, threadID, userID string) error
-}
-
-type IdempotentSessionStore interface {
 	AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error
 	AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error
+	Reset(ctx context.Context, roomID, threadID, userID string) error
 }
 
 type SessionIdempotencyCleaner interface {
@@ -171,10 +166,6 @@ type SessionIdempotencyCleaner interface {
 }
 
 type SessionMetadataRepo interface {
-	IncrementTurnCount(ctx context.Context, sessionID, promptText string) error
-}
-
-type IdempotentSessionMetadataRepo interface {
 	IncrementTurnCountOnce(ctx context.Context, sessionID, canonicalMessageID, promptText string) (session.TurnCountApplyResult, error)
 }
 

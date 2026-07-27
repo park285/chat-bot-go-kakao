@@ -20,6 +20,7 @@ func (w Writer) Finalize(ctx context.Context, meta *types.MessageContext, prompt
 	target := answerSideEffectTarget{
 		RoomID: meta.RoomID, UserID: meta.UserID, ActiveSessionID: meta.ActiveSessionID,
 		SessionThreadID: meta.SessionThreadKey(),
+		IdempotencyKey:  strings.TrimSpace(meta.CanonicalMessageID),
 	}
 
 	return w.finalizeForTarget(ctx, target, promptText, answer, usage, model)
@@ -44,6 +45,18 @@ type answerSideEffectTarget struct {
 }
 
 func (w Writer) finalizeForTarget(ctx context.Context, target answerSideEffectTarget, promptText, answer string, usage cliproxy.TokenUsage, model string) bool {
+	if target.IdempotencyKey == "" {
+		if w.Deps.Metrics != nil {
+			w.Deps.Metrics.ObserveBotSessionAppendFailure()
+		}
+
+		if w.Deps.Logger != nil {
+			w.Deps.Logger.Warn("session_append_failed", slog.String("reason", "missing idempotency key"))
+		}
+
+		return false
+	}
+
 	appendCtx, cancel := w.Deps.Runtime.NewSessionAppendContext(ctx)
 	defer cancel()
 
@@ -65,9 +78,7 @@ func (w Writer) finalizeForTarget(ctx context.Context, target answerSideEffectTa
 			w.Deps.Logger.Warn("session_metadata_incr_failed", slog.Any("error", metadataErr), slog.String("session_id", target.ActiveSessionID))
 		}
 
-		if target.IdempotencyKey != "" {
-			return false
-		}
+		return false
 	}
 
 	return true
@@ -78,20 +89,7 @@ func (w Writer) updateSessionMetadata(ctx context.Context, target answerSideEffe
 		return nil
 	}
 
-	if target.IdempotencyKey == "" {
-		if err := w.Deps.MetadataRepo.IncrementTurnCount(ctx, target.ActiveSessionID, promptText); err != nil {
-			return fmt.Errorf("increment answer session turn count: %w", err)
-		}
-
-		return nil
-	}
-
-	idempotentMetadata, ok := w.Deps.MetadataRepo.(contracts.IdempotentSessionMetadataRepo)
-	if !ok {
-		return errors.New("idempotent session metadata capability unavailable")
-	}
-
-	result, err := idempotentMetadata.IncrementTurnCountOnce(ctx, target.ActiveSessionID, target.IdempotencyKey, promptText)
+	result, err := w.Deps.MetadataRepo.IncrementTurnCountOnce(ctx, target.ActiveSessionID, target.IdempotencyKey, promptText)
 	if err != nil {
 		return fmt.Errorf("increment answer session turn count idempotently: %w", err)
 	}
@@ -106,7 +104,7 @@ func (w Writer) updateSessionMetadata(ctx context.Context, target answerSideEffe
 func (w Writer) CleanupStagedMarker(ctx context.Context, staged contracts.StagedReply) error {
 	idempotencyKey := strings.TrimSpace(staged.CanonicalMessageID)
 	if idempotencyKey == "" {
-		return nil
+		return errors.New("session idempotency cleanup key is required")
 	}
 
 	cleaner, ok := w.Deps.Sessions.(contracts.SessionIdempotencyCleaner)
@@ -134,44 +132,19 @@ func (w Writer) CleanupStagedMarker(ctx context.Context, staged contracts.Staged
 
 func (w Writer) appendSession(ctx context.Context, target answerSideEffectTarget, promptText, answer string, usage cliproxy.TokenUsage, model string) error {
 	if target.IdempotencyKey == "" {
-		if err := w.appendLegacySession(ctx, target, promptText, answer, usage, model); err != nil {
-			return fmt.Errorf("append legacy answer session: %w", err)
-		}
-
-		return nil
-	}
-
-	idempotentSessions, ok := w.Deps.Sessions.(contracts.IdempotentSessionStore)
-	if !ok {
-		return errors.New("idempotent session append capability unavailable")
+		return errors.New("answer session idempotency key is required")
 	}
 
 	if target.ActiveSessionID != "" {
-		if err := idempotentSessions.AppendTurnPairManagedIdempotent(ctx, target.ActiveSessionID, target.RoomID, target.UserID, promptText, answer, usage, model, target.IdempotencyKey); err != nil {
+		if err := w.Deps.Sessions.AppendTurnPairManagedIdempotent(ctx, target.ActiveSessionID, target.RoomID, target.UserID, promptText, answer, usage, model, target.IdempotencyKey); err != nil {
 			return fmt.Errorf("append managed answer session idempotently: %w", err)
 		}
 
 		return nil
 	}
 
-	if err := idempotentSessions.AppendTurnPairIdempotent(ctx, target.RoomID, target.SessionThreadID, target.UserID, promptText, answer, usage, model, target.IdempotencyKey); err != nil {
+	if err := w.Deps.Sessions.AppendTurnPairIdempotent(ctx, target.RoomID, target.SessionThreadID, target.UserID, promptText, answer, usage, model, target.IdempotencyKey); err != nil {
 		return fmt.Errorf("append answer session idempotently: %w", err)
-	}
-
-	return nil
-}
-
-func (w Writer) appendLegacySession(ctx context.Context, target answerSideEffectTarget, promptText, answer string, usage cliproxy.TokenUsage, model string) error {
-	if target.ActiveSessionID != "" {
-		if err := w.Deps.Sessions.AppendTurnPairManaged(ctx, target.ActiveSessionID, target.RoomID, target.UserID, promptText, answer, usage, model); err != nil {
-			return fmt.Errorf("append managed answer session: %w", err)
-		}
-
-		return nil
-	}
-
-	if err := w.Deps.Sessions.AppendTurnPair(ctx, target.RoomID, target.SessionThreadID, target.UserID, promptText, answer, usage, model); err != nil {
-		return fmt.Errorf("append answer session: %w", err)
 	}
 
 	return nil

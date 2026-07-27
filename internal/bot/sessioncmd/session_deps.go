@@ -24,7 +24,6 @@ type Deps struct {
 	SessionMaxCount    int
 	SessionMaxListSize int
 	SessionMaxPinned   int
-	DefaultChatModel   string
 	Runtime            Runtime
 }
 

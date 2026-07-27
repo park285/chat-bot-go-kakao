@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -58,6 +59,22 @@ func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, r
 	s.lastAnswer = answer
 
 	return s.appendErr
+}
+
+func (s *stubSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, promptText, answer string, usage cliproxy.TokenUsage, model, _ string) error {
+	if err := s.AppendTurnPair(ctx, roomID, threadID, userID, promptText, answer, usage, model); err != nil {
+		return fmt.Errorf("append idempotent turn pair: %w", err)
+	}
+
+	return nil
+}
+
+func (s *stubSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, promptText, answer string, usage cliproxy.TokenUsage, model, _ string) error {
+	if err := s.AppendTurnPairManaged(ctx, sessionID, roomID, userID, promptText, answer, usage, model); err != nil {
+		return fmt.Errorf("append managed idempotent turn pair: %w", err)
+	}
+
+	return nil
 }
 
 func (s *stubSessionStore) Reset(_ context.Context, _, _, _ string) error {

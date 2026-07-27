@@ -72,7 +72,7 @@ func TestPaidWorkZeroWaitFailsImmediatelyWithoutWaiterLeak(t *testing.T) {
 		t.Fatalf("zero-wait acquire took %v, want immediate rejection", elapsed)
 	}
 
-	if waiters := limiter.waiterCount(partition.PaidWorkKey()); waiters != 0 {
+	if waiters := limiter.waiterCount(partition.PaidWorkCoordinate()); waiters != 0 {
 		t.Fatalf("zero-wait waiter count = %d, want 0", waiters)
 	}
 }

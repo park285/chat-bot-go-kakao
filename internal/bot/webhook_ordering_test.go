@@ -32,24 +32,24 @@ func TestExecutionPartitionConcurrencyMatrix(t *testing.T) {
 	aStandardAgain := partition("user-a", "!질문 다시")
 	aDrawAgain := partition("user-a", "!그림 강아지")
 
-	if aStandard.PaidWorkKey() == bStandard.PaidWorkKey() {
+	if aStandard.PaidWorkCoordinate().String() == bStandard.PaidWorkCoordinate().String() {
 		t.Fatal("different users must have different standard partitions")
 	}
 
-	if aStandard.PaidWorkKey() == aDraw.PaidWorkKey() {
+	if aStandard.PaidWorkCoordinate().String() == aDraw.PaidWorkCoordinate().String() {
 		t.Fatal("one user's standard and draw partitions must differ")
 	}
 
-	if aStandard.PaidWorkKey() != aStandardAgain.PaidWorkKey() {
+	if aStandard.PaidWorkCoordinate().String() != aStandardAgain.PaidWorkCoordinate().String() {
 		t.Fatal("one user's standard work must remain in one partition")
 	}
 
-	if aDraw.PaidWorkKey() != aDrawAgain.PaidWorkKey() {
+	if aDraw.PaidWorkCoordinate().String() != aDrawAgain.PaidWorkCoordinate().String() {
 		t.Fatal("one user's draw work must remain in one partition")
 	}
 }
 
-func TestExecutionPartitionPersistedEncodingCompatibility(t *testing.T) {
+func TestExecutionPartitionCanonicalPersistedEncoding(t *testing.T) {
 	t.Parallel()
 
 	standard, ok := types.ResolveExecutionPartition(" user-1 ", testRoomID, "thread", types.ExecutionLaneStandard)
@@ -70,7 +70,7 @@ func TestExecutionPartitionPersistedEncodingCompatibility(t *testing.T) {
 		t.Fatalf("draw persisted encoding = %q, want %q", got, want)
 	}
 
-	if standard.OrderingPartitionKey() != standard.PaidWorkKey() || draw.OrderingPartitionKey() != draw.PaidWorkKey() {
+	if standard.OrderingPartitionKey() != standard.PaidWorkCoordinate().String() || draw.OrderingPartitionKey() != draw.PaidWorkCoordinate().String() {
 		t.Fatal("identified inbox and paid-work keys must come from the same canonical partition")
 	}
 }
@@ -107,24 +107,24 @@ func TestExecutionPartitionFallsBackToRoomThreadWithoutIdentity(t *testing.T) {
 		t.Fatal("identity-less partitions must be marked as fallback")
 	}
 
-	if standard.OrderingPartitionKey() != "" || draw.OrderingPartitionKey() != "" {
-		t.Fatal("identity-less work must persist a NULL ordering_partition")
+	if standard.OrderingPartitionKey() != standard.PaidWorkCoordinate().String() || draw.OrderingPartitionKey() != draw.PaidWorkCoordinate().String() {
+		t.Fatal("identity-less work must persist its canonical fallback partition")
 	}
 
-	if standard.PaidWorkKey() != draw.PaidWorkKey() {
+	if standard.PaidWorkCoordinate().String() != draw.PaidWorkCoordinate().String() {
 		t.Fatal("identity-less standard and draw work must serialize at room/thread scope")
 	}
 
-	if got, want := standard.PaidWorkKey(), "room-thread\x1froom-1\x1fthread-a"; got != want {
+	if got, want := standard.PaidWorkCoordinate().String(), "room-thread\x1froom-1\x1fthread-a"; got != want {
 		t.Fatalf("fallback key = %q, want normalized %q", got, want)
 	}
 
-	if standard.PaidWorkKey() == otherThread.PaidWorkKey() {
+	if standard.PaidWorkCoordinate().String() == otherThread.PaidWorkCoordinate().String() {
 		t.Fatal("identity-less work in different threads must not share the fallback partition")
 	}
 
-	if got := WebhookOrderingPartitionKey(message(testAskHello, &threadA)); got != "" {
-		t.Fatalf("WebhookOrderingPartitionKey() = %q, want identity-less fallback", got)
+	if got, want := WebhookOrderingPartitionKey(message(testAskHello, &threadA)), standard.PaidWorkCoordinate().String(); got != want {
+		t.Fatalf("WebhookOrderingPartitionKey() = %q, want %q", got, want)
 	}
 }
 

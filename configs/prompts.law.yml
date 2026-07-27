@@ -70,7 +70,7 @@ law:
     - Choose one MODE from: ARTICLE, LAW_GREP, LAW_OVERVIEW.
     - PRIMARY must contain the single most relevant statute.
     - RELATED may contain up to 2 narrow supporting statutes.
-    - SEARCH must contain normalized Korean legal search terms.
+    - Exactly one SEARCH field must contain normalized Korean legal search terms.
     - CASE is required and must be either summary or detail.
     - Default CASE summary.
     - Use CASE detail only for interpretation, judgment, liability scope, exception, legality, or responsibility questions.
@@ -103,6 +103,7 @@ law:
     - PRIMARY is required for a retrieval plan.
     - Include RELATED only when it adds real value.
     - Output at most 2 RELATED lines.
+    - Output exactly one SEARCH line.
 
   followup_developer: "No new legal material was retrieved for this turn. Answer based on the legal references already cited in the conversation history. If the history lacks sufficient information, state that clearly."
 

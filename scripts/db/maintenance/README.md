@@ -24,3 +24,9 @@ Run it with autocommit enabled. PostgreSQL rejects `CREATE INDEX CONCURRENTLY` i
 ## pg18-observe-chatbotgo.sql
 
 This read-only observation query reports PostgreSQL activity and index usage for runtime diagnostics. Run it with `psql` against the target database and do not store its output in the repository.
+
+## Persisted/wire cutover artifacts
+
+`chatbotgo-persisted-wire-zero.sql` is read-only and emits counts only.
+
+`chatbotgo-persisted-wire-clear-overrides.sql` clears only the obsolete model and temperature override columns in `session_metadata` and `user_preferences`. It is a destructive operator-run artifact: do not run it without an approved backup and explicit live-write authorization for the named ChatBotGo PostgreSQL target. Rerun the zero audit after it commits and record counts only.

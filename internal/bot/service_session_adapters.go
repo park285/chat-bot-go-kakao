@@ -94,7 +94,6 @@ func sessionCmdDeps(s *Service) sessioncmd.Deps {
 		SessionMaxCount:    s.sessionMaxCount,
 		SessionMaxListSize: s.sessionMaxListSize,
 		SessionMaxPinned:   s.sessionMaxPinned,
-		DefaultChatModel:   s.defaultChatModel,
 		Runtime:            serviceSessionRuntime{s},
 	}
 

@@ -89,7 +89,7 @@ type AsyncOptions struct {
 }
 
 type SimOptions struct {
-	SimSessionStore    sessionStore
+	SimSessionStore    simSessionStore
 	SimStateStore      simStateStore
 	SimStateSerializer simStateSerializer
 	SimCheckpointStore simCheckpointStore

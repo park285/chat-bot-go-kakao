@@ -164,8 +164,8 @@ func TestResolveActiveSession_ExistingActive(t *testing.T) {
 		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, testSessionIDExist)
 	}
 
-	if meta.ActiveThreadID != testWebhookThread {
-		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, testWebhookThread)
+	if meta.SessionOriginThreadID != testWebhookThread {
+		t.Fatalf("activeThreadID = %q, want %q", meta.SessionOriginThreadID, testWebhookThread)
 	}
 
 	if repo.threadRoom != testRoomID || repo.threadUser != testUserID || repo.threadID != testWebhookThread {
@@ -214,8 +214,8 @@ func TestResolveActiveSession_DurableBindingRestoresSessionDespiteChangedActiveP
 		t.Fatalf("resolveActiveSession() error = %v", err)
 	}
 
-	if meta.ActiveSessionID != testRootSessionID || meta.ActiveThreadID != testOriginThread {
-		t.Fatalf("resolved session = (%q,%q), want durable root with immutable origin", meta.ActiveSessionID, meta.ActiveThreadID)
+	if meta.ActiveSessionID != testRootSessionID || meta.SessionOriginThreadID != testOriginThread {
+		t.Fatalf("resolved session = (%q,%q), want durable root with immutable origin", meta.ActiveSessionID, meta.SessionOriginThreadID)
 	}
 
 	if catalog.setActiveID != testRootSessionID {
@@ -308,8 +308,8 @@ func TestResolveActiveSession_CreatesWhenConversationScopeIsMissing(t *testing.T
 		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, "SID-CREATED")
 	}
 
-	if meta.ActiveThreadID != "fresh-thread" {
-		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, "fresh-thread")
+	if meta.SessionOriginThreadID != "fresh-thread" {
+		t.Fatalf("activeThreadID = %q, want %q", meta.SessionOriginThreadID, "fresh-thread")
 	}
 }
 

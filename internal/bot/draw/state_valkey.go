@@ -167,6 +167,10 @@ func (s *ValkeyDrawStateStore) scanStateKeys(
 			}
 
 			for _, key := range scan.Elements {
+				if !isTaggedDrawStateKey(key) {
+					continue
+				}
+
 				if _, replaced := replacements[key]; replaced {
 					continue
 				}

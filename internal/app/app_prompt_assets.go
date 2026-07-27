@@ -65,7 +65,6 @@ var requiredBotMessageKeys = []string{
 	"bot.session.delete_done",
 	"bot.session.pin_done",
 	"bot.session.unpin_done",
-	"bot.session.model_fixed",
 	"bot.session.compressing",
 	"bot.session.errors.unavailable",
 	"bot.session.errors.not_found",

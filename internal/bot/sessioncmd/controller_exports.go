@@ -54,7 +54,3 @@ func (s Controller) HandleSessionPinCommand(ctx context.Context, meta *types.Mes
 func (s Controller) HandleSessionUnpinCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	s.handleSessionUnpinCommand(ctx, meta, parsed)
 }
-
-func (s Controller) HandleSessionModelCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	s.handleSessionModelCommand(ctx, meta, parsed)
-}

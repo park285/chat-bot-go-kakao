@@ -13,9 +13,14 @@ import (
 )
 
 type sessionStore interface {
+	simSessionStore
+	AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error
+	AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error
+}
+
+type simSessionStore interface {
 	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
 	AppendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error
-	AppendTurnPairManaged(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error
 	Reset(ctx context.Context, roomID, threadID, userID string) error
 }
 

@@ -82,7 +82,7 @@ func TestHandleAskKeepsSessionLockUntilAskLockIsAcquired(t *testing.T) {
 	})
 	t.Cleanup(func() { require.NoError(t, svc.Close()) })
 
-	askMeta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	askMeta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:delete-race"}
 	askDone := make(chan struct{})
 
 	go func() {

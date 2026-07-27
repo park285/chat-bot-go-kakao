@@ -10,12 +10,7 @@ import (
 
 func promptCacheKey(meta *types.MessageContext) string {
 	if meta.ActiveSessionID != "" {
-		parts := []string{meta.ActiveSessionID}
-		if meta.SessionModel != "" {
-			parts = append(parts, meta.SessionModel)
-		}
-
-		return "kakao:" + stringutil.TruncatedLogHash(strings.Join(parts, ":"))
+		return "kakao:" + stringutil.TruncatedLogHash(meta.ActiveSessionID)
 	}
 
 	parts := []string{

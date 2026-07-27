@@ -60,6 +60,10 @@ func (s *inMemoryDrawStateStore) Store(_ context.Context, state *ImageState, met
 func (s *inMemoryDrawStateStore) deleteExpiredLocked(now time.Time) {
 	ttl := normalizeDrawStateLimits(s.limits).maxTTL
 	for candidate, item := range s.items {
+		if !isTaggedDrawStateKey(candidate) {
+			continue
+		}
+
 		if now.Sub(item.StoredAt) > ttl {
 			delete(s.items, candidate)
 		}
@@ -74,6 +78,10 @@ func (s *inMemoryDrawStateStore) usageLocked(
 	var usage drawStateUsage
 
 	for key, record := range s.items {
+		if !isTaggedDrawStateKey(key) {
+			continue
+		}
+
 		if _, replaced := replacements[key]; replaced {
 			continue
 		}

@@ -90,9 +90,7 @@ actual_usage_constraints AS (
 ),
 expected_preference_columns(column_name, udt_name, is_nullable, default_expression) AS (
     VALUES
-        ('thread_replies_enabled', 'bool', 'NO', 'true'),
-        ('chat_model', 'text', 'NO', '''''::text'),
-        ('chat_temperature', 'float8', 'YES', 'none')
+        ('thread_replies_enabled', 'bool', 'NO', 'true')
 ),
 actual_preference_columns AS (
     SELECT column_name, udt_name, is_nullable, column_default

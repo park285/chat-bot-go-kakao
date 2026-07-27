@@ -47,8 +47,8 @@ func TestHandleSessionLoadCommand_Success(t *testing.T) {
 		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, testTargetSessionID)
 	}
 
-	if meta.ActiveThreadID != "target-thread" {
-		t.Fatalf("activeThreadID = %q, want immutable metadata origin", meta.ActiveThreadID)
+	if meta.SessionOriginThreadID != "target-thread" {
+		t.Fatalf("activeThreadID = %q, want immutable metadata origin", meta.SessionOriginThreadID)
 	}
 
 	wantBinding := (session.ThreadBinding{RoomID: testRoomID, UserID: testUserID, ThreadID: testWebhookThread, SessionID: testTargetSessionID})
@@ -86,8 +86,8 @@ func TestHandleSessionLoadCommand_AlreadyCurrent(t *testing.T) {
 		t.Fatalf("SetActiveSession state = called:%v id:%q", catalog.setActiveCalled, catalog.setActiveID)
 	}
 
-	if meta.ActiveThreadID != "old-thread" {
-		t.Fatalf("activeThreadID = %q, want immutable metadata origin", meta.ActiveThreadID)
+	if meta.SessionOriginThreadID != "old-thread" {
+		t.Fatalf("activeThreadID = %q, want immutable metadata origin", meta.SessionOriginThreadID)
 	}
 
 	wantBinding := (session.ThreadBinding{RoomID: testRoomID, UserID: testUserID, ThreadID: testNewThread, SessionID: "SAME-SID"})

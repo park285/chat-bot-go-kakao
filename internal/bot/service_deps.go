@@ -103,7 +103,7 @@ type serviceFeatureDeps struct {
 }
 
 type serviceSimDeps struct {
-	sessions    sessionStore
+	sessions    simSessionStore
 	states      simStateStore
 	serializer  simStateSerializer
 	checkpoints simCheckpointStore

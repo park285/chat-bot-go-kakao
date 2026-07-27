@@ -94,7 +94,7 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *types.Me
 
 func setLoadedSessionThreadID(meta *types.MessageContext, threadID string) {
 	if threadID != "" {
-		meta.ActiveThreadID = threadID
+		meta.SessionOriginThreadID = threadID
 	}
 }
 
@@ -348,9 +348,7 @@ func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *ty
 	}
 
 	meta.ActiveSessionID = ref.SessionID
-	meta.ActiveThreadID = threadID
-	meta.SessionModel = ""
-	meta.SessionTemperature = nil
+	meta.SessionOriginThreadID = threadID
 
 	return seq, ref.SessionID, nil
 }

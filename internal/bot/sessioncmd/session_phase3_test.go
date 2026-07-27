@@ -88,8 +88,8 @@ func assertResolveActiveSessionCreatesFreshSession(t *testing.T, meta *types.Mes
 		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, newSessionID)
 	}
 
-	if meta.ActiveThreadID != testNewThread {
-		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, testNewThread)
+	if meta.SessionOriginThreadID != testNewThread {
+		t.Fatalf("activeThreadID = %q, want %q", meta.SessionOriginThreadID, testNewThread)
 	}
 
 	if catalog.setActiveID != newSessionID {

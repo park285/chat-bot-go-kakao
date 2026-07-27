@@ -85,6 +85,7 @@ type Deps struct {
 	Logger            *slog.Logger
 	ProfileHistory    ProfileHistoryLookup
 	GenerationTimeout time.Duration
+	ChatModel         string
 	JobTimeout        time.Duration
 	MaxQueueAge       time.Duration
 	AcquirePaidWork   func(ctx context.Context, meta *types.MessageContext) (func(), bool)

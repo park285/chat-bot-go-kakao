@@ -206,6 +206,22 @@ func (s *ctxAwareSessionStore) AppendTurnPairManaged(ctx context.Context, _, _, 
 	return s.appendErr
 }
 
+func (s *ctxAwareSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, promptText, answer string, usage cliproxy.TokenUsage, model, _ string) error {
+	if err := s.AppendTurnPair(ctx, roomID, threadID, userID, promptText, answer, usage, model); err != nil {
+		return fmt.Errorf("append idempotent turn pair: %w", err)
+	}
+
+	return nil
+}
+
+func (s *ctxAwareSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, promptText, answer string, usage cliproxy.TokenUsage, model, _ string) error {
+	if err := s.AppendTurnPairManaged(ctx, sessionID, roomID, userID, promptText, answer, usage, model); err != nil {
+		return fmt.Errorf("append managed idempotent turn pair: %w", err)
+	}
+
+	return nil
+}
+
 func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) {
 	if svc == nil || msg == nil {
 		return
@@ -220,7 +236,13 @@ func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) 
 		msg.JSON = &clone
 	}
 
+	if msg.JSON.MessageID == "" {
+		msg.JSON.MessageID = "message:test"
+	}
+
 	incoming := incomingMessageFromIris(msg)
+
+	incoming.CanonicalMessageID = canonicalMessageIDFromIrisContext(ctx, msg)
 	svc.HandleIncoming(withInlineCommandJobs(ctx), &incoming)
 }
 

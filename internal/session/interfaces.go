@@ -33,11 +33,8 @@ type MetadataRepo interface {
 	Delete(ctx context.Context, sessionID string) error
 	SetPinned(ctx context.Context, sessionID string, pinned bool) error
 	NextSeq(ctx context.Context, roomID, userID string) (int, error)
-	UpdateModel(ctx context.Context, sessionID, model string) error
-	UpdateTemperature(ctx context.Context, sessionID string, temperature *float64) error
 	CountPinned(ctx context.Context, roomID, userID string) (int, error)
 	ResetTurnCount(ctx context.Context, sessionID string) error
-	IncrementTurnCount(ctx context.Context, sessionID, preview string) error
 	IncrementTurnCountOnce(ctx context.Context, sessionID, canonicalMessageID, preview string) (TurnCountApplyResult, error)
 	UpdateSummary(ctx context.Context, sessionID, summary string) error
 }
@@ -72,17 +69,15 @@ type TurnCountApplyResult struct {
 
 // SessionMetadata는 PostgreSQL에 영속되는 세션 메타데이터를 나타낸다.
 type SessionMetadata struct {
-	SessionID   string    `json:"session_id"`
-	RoomID      string    `json:"room_id"`
-	UserID      string    `json:"user_id"`
-	ThreadID    string    `json:"thread_id"`   // 생성 시점의 origin thread
-	Seq         int       `json:"seq"`         // per-(room,user) 단조증가 정수
-	Preview     string    `json:"preview"`     // 첫 user 메시지 40자
-	Summary     string    `json:"summary"`     // 압축 요약 영속 사본
-	TurnCount   int       `json:"turn_count"`  // 대화 쌍 수
-	Pinned      bool      `json:"pinned"`      // 핀 여부
-	Model       string    `json:"model"`       // 세션별 모델 (빈 = 기본값)
-	Temperature *float64  `json:"temperature"` // 세션별 temperature (nil = 기본값)
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	SessionID string    `json:"session_id"`
+	RoomID    string    `json:"room_id"`
+	UserID    string    `json:"user_id"`
+	ThreadID  string    `json:"thread_id"`  // 생성 시점의 origin thread
+	Seq       int       `json:"seq"`        // per-(room,user) 단조증가 정수
+	Preview   string    `json:"preview"`    // 첫 user 메시지 40자
+	Summary   string    `json:"summary"`    // 압축 요약 영속 사본
+	TurnCount int       `json:"turn_count"` // 대화 쌍 수
+	Pinned    bool      `json:"pinned"`     // 핀 여부
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }

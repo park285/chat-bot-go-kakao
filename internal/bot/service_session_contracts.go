@@ -34,8 +34,6 @@ type sessionMetadataRepo interface {
 	CountPinned(ctx context.Context, roomID, userID string) (int, error)
 	NextSeq(ctx context.Context, roomID, userID string) (int, error)
 	ResetTurnCount(ctx context.Context, sessionID string) error
-	IncrementTurnCount(ctx context.Context, sessionID, preview string) error
+	IncrementTurnCountOnce(ctx context.Context, sessionID, canonicalMessageID, preview string) (session.TurnCountApplyResult, error)
 	UpdateSummary(ctx context.Context, sessionID, summary string) error
-	UpdateModel(ctx context.Context, sessionID, model string) error
-	UpdateTemperature(ctx context.Context, sessionID string, temperature *float64) error
 }

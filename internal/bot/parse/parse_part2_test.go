@@ -2,13 +2,13 @@ package parse
 
 import "testing"
 
-func TestParseModelCommandsAreReadOnly(t *testing.T) {
+func TestParseModelCommandsAreRejected(t *testing.T) {
 	t.Parallel()
 
 	for _, input := range []string{"!모델", "!모델 gpt-5.6-luna", "!모델 grok-4.5", "!모델 리셋"} {
 		t.Run(input, func(t *testing.T) {
 			t.Parallel()
-			assertParsedCommand(t, ParseCommand(input), true, CommandSessionModel, "", nil)
+			assertParsedCommand(t, ParseCommand(input), false, "", "", nil)
 		})
 	}
 

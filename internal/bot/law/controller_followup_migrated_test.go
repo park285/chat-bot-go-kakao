@@ -149,11 +149,7 @@ func TestMigratedHandleLawSearchRouteKeywordsUsedForSearch(t *testing.T) {
 func TestMigratedHandleLawRoutingUsesFixedGPTModelAndTemperature(t *testing.T) {
 	t.Parallel()
 
-	temp := 0.6
 	meta := testLawMeta()
-
-	meta.SessionModel = "gemini-3.1-pro-preview"
-	meta.SessionTemperature = &temp
 
 	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
 

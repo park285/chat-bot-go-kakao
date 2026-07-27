@@ -28,7 +28,13 @@ func boundedLawRouteValue(value string, maxRunes int) (string, bool) {
 	return trimmed, utf8.RuneCountInString(trimmed) <= maxRunes
 }
 
-func appendLawSearchTerm(plan *lawbot.RetrievalPlan, legacySearches *[]string, value string) bool {
+func setLawSearchTerm(plan *lawbot.RetrievalPlan, seen *bool, value string) bool {
+	if *seen {
+		return false
+	}
+
+	*seen = true
+
 	search := strings.TrimSpace(value)
 	if search == "" {
 		return true
@@ -42,16 +48,12 @@ func appendLawSearchTerm(plan *lawbot.RetrievalPlan, legacySearches *[]string, v
 		return false
 	}
 
-	*legacySearches = append(*legacySearches, search)
-
-	if plan.Search == "" {
-		plan.Search = search
-	}
+	plan.Search = search
 
 	return true
 }
 
-func applyLawPlanLine(plan *lawbot.RetrievalPlan, legacySearches *[]string, trimmed string) bool {
+func applyLawPlanLine(plan *lawbot.RetrievalPlan, searchSeen *bool, trimmed string) bool {
 	head, value, ok := strings.Cut(trimmed, " ")
 	if !ok {
 		head = trimmed
@@ -82,7 +84,7 @@ func applyLawPlanLine(plan *lawbot.RetrievalPlan, legacySearches *[]string, trim
 			plan.Related = append(plan.Related, related)
 		}
 	case "SEARCH":
-		if !appendLawSearchTerm(plan, legacySearches, value) {
+		if !setLawSearchTerm(plan, searchSeen, value) {
 			return false
 		}
 	case "CASE":
@@ -99,7 +101,7 @@ func ParseLawRoute(raw, originalQuery string) Route {
 
 	lines := strings.Split(strings.TrimSpace(raw), "\n")
 	plan := lawbot.RetrievalPlan{OriginalQuery: originalQuery}
-	legacySearches := make([]string, 0, len(lines))
+	searchSeen := false
 
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
@@ -113,13 +115,9 @@ func ParseLawRoute(raw, originalQuery string) Route {
 			return Route{Kind: RouteFollowUp, Plan: lawbot.NormalizeRetrievalPlan(&followUpPlan)}
 		}
 
-		if !applyLawPlanLine(&plan, &legacySearches, trimmed) {
+		if !applyLawPlanLine(&plan, &searchSeen, trimmed) {
 			return Route{Kind: RouteSearch, Plan: lawbot.DefaultRetrievalPlan(originalQuery)}
 		}
-	}
-
-	if plan.Search == "" && len(legacySearches) > 0 {
-		plan.Search = strings.Join(legacySearches, " ")
 	}
 
 	return Route{Kind: RouteSearch, Plan: lawbot.NormalizeRetrievalPlan(&plan)}

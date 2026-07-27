@@ -92,56 +92,56 @@ func TestDrawStateScopesSelectMostSpecificKeys(t *testing.T) {
 			name: "observed thread stores thread scope",
 			meta: &types.MessageContext{RoomID: "room/1", UserID: "user 1", ObservedThreadID: "thread/1"},
 			want: []string{
-				"bot:draw:state:room%2F1:thread:thread%2F1:user+1",
+				"bot:draw:state:{room%2F1:user+1}:thread:thread%2F1:user+1",
 			},
 		},
 		{
 			name: "observed open chat thread also stores anchor scope",
 			meta: &types.MessageContext{RoomID: "room/1", UserID: "user 1", ObservedThreadID: "thread/1", RoomLinkID: "open"},
 			want: []string{
-				"bot:draw:state:room%2F1:thread:thread%2F1:user+1",
-				"bot:draw:state:room%2F1:anchor:thread%2F1:user+1",
+				"bot:draw:state:{room%2F1:user+1}:thread:thread%2F1:user+1",
+				"bot:draw:state:{room%2F1:user+1}:anchor:thread%2F1:user+1",
 			},
 		},
 		{
 			name: "reply thread",
 			meta: &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: stateTestThreadID},
-			want: []string{"bot:draw:state:room:thread:thread:user"},
+			want: []string{"bot:draw:state:{room:user}:thread:thread:user"},
 		},
 		{
 			name: "chat log without thread falls back to room root",
 			meta: &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID},
-			want: []string{"bot:draw:state:room:room-root:user"},
+			want: []string{"bot:draw:state:{room:user}:room-root:user"},
 		},
 		{
 			name: "open chat anchor",
 			meta: &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID, RoomType: "OM"},
-			want: []string{"bot:draw:state:room:anchor:chat:user"},
+			want: []string{"bot:draw:state:{room:user}:anchor:chat:user"},
 		},
 		{
 			name: "room root",
 			meta: &types.MessageContext{RoomID: testRoomID, UserID: testUserID},
-			want: []string{"bot:draw:state:room:room-root:user"},
+			want: []string{"bot:draw:state:{room:user}:room-root:user"},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := drawStateScopes(tt.meta)
+			got, err := drawStateTaggedScopes(tt.meta)
 			if tt.wantErr {
 				if !errors.Is(err, ErrDrawStateCoordinationKey) {
-					t.Fatalf("drawStateScopes() error = %v, want ErrDrawStateCoordinationKey", err)
+					t.Fatalf("drawStateTaggedScopes() error = %v, want ErrDrawStateCoordinationKey", err)
 				}
 
 				return
 			}
 
 			if err != nil {
-				t.Fatalf("drawStateScopes() error = %v", err)
+				t.Fatalf("drawStateTaggedScopes() error = %v", err)
 			}
 
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("drawStateScopes() = %#v, want %#v", got, tt.want)
+				t.Fatalf("drawStateTaggedScopes() = %#v, want %#v", got, tt.want)
 			}
 		})
 	}

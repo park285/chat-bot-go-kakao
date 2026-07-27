@@ -203,9 +203,6 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 	parse.CommandSessionUnpin: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 		r.controllers.session.HandleSessionUnpinCommand(ctx, meta, parsed)
 	},
-	parse.CommandSessionModel: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-		r.controllers.session.HandleSessionModelCommand(ctx, meta, parsed)
-	},
 }
 
 type inlineCommandJobsContextKey struct{}

@@ -41,19 +41,17 @@ func TestImageControllerDelegation(t *testing.T) {
 	require.Equal(t, legacyReplier.commands, packageReplier.commands)
 }
 
-func newAdapterMessageContextFixture(prefix string, temperature float64) *types.MessageContext {
+func newAdapterMessageContextFixture(prefix string, _ float64) *types.MessageContext {
 	return &types.MessageContext{
-		RoomID:             prefix + "-room",
-		ThreadID:           prefix + "-thread",
-		ActiveSessionID:    prefix + "-active-session",
-		ActiveThreadID:     prefix + "-active-thread",
-		SessionModel:       prefix + "-model",
-		SessionTemperature: &temperature,
-		ThreadScope:        7,
-		ObservedThreadID:   prefix + "-observed-thread",
-		ChatLogID:          prefix + "-chat-log",
-		UserID:             prefix + "-user",
-		SenderName:         prefix + "-sender",
+		RoomID:                prefix + "-room",
+		ThreadID:              prefix + "-thread",
+		ActiveSessionID:       prefix + "-active-session",
+		SessionOriginThreadID: prefix + "-active-thread",
+		ThreadScope:           7,
+		ObservedThreadID:      prefix + "-observed-thread",
+		ChatLogID:             prefix + "-chat-log",
+		UserID:                prefix + "-user",
+		SenderName:            prefix + "-sender",
 		Mentions: []types.IncomingMentionTarget{{
 			UserID:   prefix + "-mentioned-user",
 			Nickname: prefix + "-mentioned-nickname",

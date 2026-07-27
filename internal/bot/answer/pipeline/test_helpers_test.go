@@ -14,18 +14,20 @@ func testMessages() *messageprovider.Provider {
 
 func testMeta() *types.MessageContext {
 	return &types.MessageContext{
-		RoomID:   "room-test",
-		ThreadID: "thread-test",
-		UserID:   "user-test",
+		RoomID:             "room-test",
+		ThreadID:           "thread-test",
+		UserID:             "user-test",
+		CanonicalMessageID: "message:test",
 	}
 }
 
 func testMetaManaged(sessionID string) *types.MessageContext {
 	return &types.MessageContext{
-		RoomID:          "room-test",
-		ThreadID:        "thread-test",
-		UserID:          "user-test",
-		ActiveSessionID: sessionID,
+		RoomID:             "room-test",
+		ThreadID:           "thread-test",
+		UserID:             "user-test",
+		ActiveSessionID:    sessionID,
+		CanonicalMessageID: "message:test-managed",
 	}
 }
 

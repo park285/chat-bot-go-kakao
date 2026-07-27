@@ -332,11 +332,7 @@ func TestMigratedGenerateLawAnswerPromptAndSessionMessages(t *testing.T) {
 func TestMigratedGenerateLawAnswerRequestOptions(t *testing.T) {
 	t.Parallel()
 
-	temp := 0.8
 	meta := testLawMeta()
-
-	meta.SessionModel = "gemini-3.1-pro-preview"
-	meta.SessionTemperature = &temp
 
 	h := newLawControllerHarness(t, withLawStructuredSystemPrompt("law structured system"), withLawStructuredOutputs)
 

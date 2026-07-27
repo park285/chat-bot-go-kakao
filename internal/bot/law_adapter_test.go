@@ -57,20 +57,17 @@ func TestLawControllerHandleLawTipCommand(t *testing.T) {
 }
 
 func richLawAdapterMessageContext() *types.MessageContext {
-	temp := 0.73
-
 	return &types.MessageContext{
-		RoomID:             "room-law-adapter",
-		ThreadID:           "thread-law-adapter",
-		ActiveSessionID:    "session-law-adapter",
-		ActiveThreadID:     "active-thread-law-adapter",
-		SessionModel:       "model-law-adapter",
-		SessionTemperature: &temp,
-		ThreadScope:        2,
-		ObservedThreadID:   "observed-thread-law-adapter",
-		ChatLogID:          "chat-log-law-adapter",
-		UserID:             "user-law-adapter",
-		SenderName:         "sender-law-adapter",
+		RoomID:                "room-law-adapter",
+		ThreadID:              "thread-law-adapter",
+		ActiveSessionID:       "session-law-adapter",
+		SessionOriginThreadID: "active-thread-law-adapter",
+		ThreadScope:           2,
+		ObservedThreadID:      "observed-thread-law-adapter",
+		ChatLogID:             "chat-log-law-adapter",
+		UserID:                "user-law-adapter",
+		SenderName:            "sender-law-adapter",
+		CanonicalMessageID:    "message:law-adapter",
 	}
 }
 

@@ -12,7 +12,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -22,8 +21,6 @@ type ReplyCommand = types.ReplyCommand
 type IncomingMessage = types.IncomingMessage
 
 const userLockScopeImage = UserLockScopeImage
-
-const configuredChatModel = config.DefaultChatModel
 
 func assertSingleReply(t *testing.T, messages []string, want string) {
 	t.Helper()
@@ -47,7 +44,6 @@ type userLocker interface {
 
 type partialServiceForTest struct {
 	catalog            Catalog
-	defaultChatModel   string
 	irisClient         replier
 	messages           *messageprovider.Provider
 	metadataRepo       MetadataRepo
@@ -78,7 +74,6 @@ func (s *testService) Deps() Deps {
 		SessionMaxCount:    s.in.sessionMaxCount,
 		SessionMaxListSize: s.in.sessionMaxListSize,
 		SessionMaxPinned:   s.in.sessionMaxPinned,
-		DefaultChatModel:   s.in.defaultChatModel,
 	}
 
 	deps.Runtime = testSessionRuntime{deps: &deps, replier: s.in.irisClient, locker: s.in.userLocker}
@@ -86,14 +81,10 @@ func (s *testService) Deps() Deps {
 	return deps
 }
 
-func (s *testService) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
+func (s *testService) HandleIncoming(_ context.Context, msg *IncomingMessage) {
 	parsed := parse.ParseCommand(msg.Text)
-	meta := &types.MessageContext{RoomID: msg.RoomID, ThreadID: msg.ThreadID, UserID: msg.UserID}
-	controller := Controller{Deps: s.Deps()}
 
 	switch parsed.Kind {
-	case parse.CommandSessionModel:
-		controller.HandleSessionModelCommand(ctx, meta, parsed)
 	case parse.CommandSessionLoad:
 		if s.in.metrics != nil {
 			s.in.metrics.ignored++
@@ -212,12 +203,7 @@ func userLockKey(meta *types.MessageContext, scope UserLockScope) string {
 
 func promptCacheKey(meta *types.MessageContext) string {
 	if meta.ActiveSessionID != "" {
-		parts := []string{meta.ActiveSessionID}
-		if meta.SessionModel != "" {
-			parts = append(parts, meta.SessionModel)
-		}
-
-		return "kakao:" + stringutil.TruncatedLogHash(strings.Join(parts, ":"))
+		return "kakao:" + stringutil.TruncatedLogHash(meta.ActiveSessionID)
 	}
 
 	parts := []string{strings.TrimSpace(meta.RoomID), meta.SessionThreadKey(), strings.TrimSpace(meta.UserID)}

@@ -1,4 +1,3 @@
-//nolint:wrapcheck // 시뮬레이션 세션 저장소는 상위 테스트/서비스 경계로 에러를 전달한다.
 package simstate
 
 import (
@@ -98,12 +97,6 @@ func (s *SessionStore) AppendTurnPair(ctx context.Context, roomID, threadID, use
 	}
 
 	return nil
-}
-
-// AppendTurnPairManaged는 시뮬레이션 세션에서는 기존 AppendTurnPair와 동일하게 동작한다.
-// 시뮬레이션은 세션 인덱스/핀 관리를 사용하지 않는다.
-func (s *SessionStore) AppendTurnPairManaged(ctx context.Context, sessionID, _, _, promptText, answer string, usage cliproxy.TokenUsage, model string) error {
-	return s.AppendTurnPair(ctx, sessionID, "", "", promptText, answer, usage, model)
 }
 
 func (s *SessionStore) Reset(ctx context.Context, roomID, threadID, userID string) error {

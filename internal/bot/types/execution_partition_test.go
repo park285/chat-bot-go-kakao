@@ -16,7 +16,7 @@ func TestExecutionPartitionEncodingAndFallback(t *testing.T) {
 		t.Fatalf("identified ordering key = %q, want %q", got, want)
 	}
 
-	if standard.PaidWorkKey() != standard.OrderingPartitionKey() {
+	if standard.PaidWorkCoordinate().String() != standard.OrderingPartitionKey() {
 		t.Fatal("identified durable and paid-work keys diverged")
 	}
 
@@ -29,11 +29,11 @@ func TestExecutionPartitionEncodingAndFallback(t *testing.T) {
 		t.Fatal("ResolveExecutionPartition(fallback) failed")
 	}
 
-	if got, want := fallback.PaidWorkKey(), "room-thread\x1froom\x1fthread"; got != want {
+	if got, want := fallback.PaidWorkCoordinate().String(), "room-thread\x1froom\x1fthread"; got != want {
 		t.Fatalf("fallback paid-work key = %q, want %q", got, want)
 	}
 
-	if fallback.OrderingPartitionKey() != "" || !fallback.IsFallback() || fallback.Identity() != "" {
+	if fallback.OrderingPartitionKey() != fallback.PaidWorkCoordinate().String() || !fallback.IsFallback() || fallback.Identity() != "" {
 		t.Fatalf("fallback partition metadata = %#v", fallback)
 	}
 }
@@ -55,8 +55,8 @@ func TestFallbackPaidWorkCoordinateIsLaneIndependent(t *testing.T) {
 		t.Fatalf("fallback coordinates differ by lane: standard=%#v draw=%#v", standard.PaidWorkCoordinate(), draw.PaidWorkCoordinate())
 	}
 
-	if standard.PaidWorkKey() != draw.PaidWorkKey() {
-		t.Fatalf("fallback diagnostic keys differ by lane: %q != %q", standard.PaidWorkKey(), draw.PaidWorkKey())
+	if standard.PaidWorkCoordinate().String() != draw.PaidWorkCoordinate().String() {
+		t.Fatalf("fallback diagnostic keys differ by lane: %q != %q", standard.PaidWorkCoordinate().String(), draw.PaidWorkCoordinate().String())
 	}
 }
 
@@ -77,7 +77,7 @@ func TestFallbackScopeCanonicalizesIncompleteRoomThread(t *testing.T) {
 		t.Fatalf("empty-room fallback retained unusable thread identity: a=%#v b=%#v", threadA.PaidWorkCoordinate(), threadB.PaidWorkCoordinate())
 	}
 
-	if got, want := threadA.PaidWorkKey(), "room-thread\x1f"; got != want {
+	if got, want := threadA.PaidWorkCoordinate().String(), "room-thread\x1f"; got != want {
 		t.Fatalf("empty-room fallback key = %q, want %q", got, want)
 	}
 }

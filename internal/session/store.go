@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/park285/shared-go/pkg/workerpool"
@@ -12,7 +13,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
-var errStoreUnavailable = errors.New("session store unavailable")
+var (
+	errStoreUnavailable       = errors.New("session store unavailable")
+	errIdempotencyKeyRequired = errors.New("session idempotency key is required")
+)
 
 type Turn struct {
 	Role      string    `json:"role"`
@@ -68,6 +72,11 @@ func (s *Store) AppendTurnPair(ctx context.Context, roomID, threadID, userID, pr
 
 // AppendTurnPairIdempotent는 durable message identity로 일반 세션 append를 멱등 처리한다.
 func (s *Store) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+	idempotencyKey = strings.TrimSpace(idempotencyKey)
+	if idempotencyKey == "" {
+		return errIdempotencyKeyRequired
+	}
+
 	if err := s.appendTurnPair(ctx, roomID, threadID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
 		return fmt.Errorf("append turn pair idempotent: %w", err)
 	}
@@ -92,17 +101,13 @@ func (s *Store) appendTurnPair(ctx context.Context, roomID, threadID, userID, pr
 	return nil
 }
 
-// AppendTurnPairManaged는 관리형 세션에 턴을 추가한다.
-func (s *Store) AppendTurnPairManaged(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error {
-	if err := s.appendTurnPairManaged(ctx, sessionID, roomID, userID, prompt, answer, usage, model, ""); err != nil {
-		return fmt.Errorf("append managed turn pair: %w", err)
-	}
-
-	return nil
-}
-
 // AppendTurnPairManagedIdempotent는 durable message identity로 관리형 세션 append를 멱등 처리한다.
 func (s *Store) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+	idempotencyKey = strings.TrimSpace(idempotencyKey)
+	if idempotencyKey == "" {
+		return errIdempotencyKeyRequired
+	}
+
 	if err := s.appendTurnPairManaged(ctx, sessionID, roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
 		return fmt.Errorf("append managed turn pair idempotent: %w", err)
 	}

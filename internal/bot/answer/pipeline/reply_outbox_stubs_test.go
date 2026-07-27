@@ -33,6 +33,7 @@ func (s *stubRuntime) StageQuestionReply(_ context.Context, meta *types.MessageC
 
 	staged.UserID = meta.UserID
 	staged.RoomID = meta.RoomID
+	staged.CanonicalMessageID = meta.CanonicalMessageID
 	staged.ActiveSessionID = meta.ActiveSessionID
 	staged.SessionThreadID = meta.SessionThreadKey()
 	staged.Persisted = true

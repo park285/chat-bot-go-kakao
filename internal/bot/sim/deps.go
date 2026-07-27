@@ -38,6 +38,7 @@ type Deps struct {
 	SimHistory               SimHistoryStore
 	StructuredOutputRenderer StructuredOutputRenderer
 	GenerationTimeout        time.Duration
+	ChatModel                string
 }
 
 //nolint:interfacebloat // 시뮬레이션 답변 파이프라인 런타임 게이트는 단일 워크플로에서 모두 사용된다.

@@ -24,8 +24,8 @@ func TestResolveActiveSession_RootUsesExplicitRoomUserSelection(t *testing.T) {
 		t.Fatalf("resolveActiveSession() error = %v", err)
 	}
 
-	if meta.ActiveSessionID != "SID-SELECTED" || meta.ActiveThreadID != testOriginThread {
-		t.Fatalf("resolved root selection = (%q,%q), want explicit selected session", meta.ActiveSessionID, meta.ActiveThreadID)
+	if meta.ActiveSessionID != "SID-SELECTED" || meta.SessionOriginThreadID != testOriginThread {
+		t.Fatalf("resolved root selection = (%q,%q), want explicit selected session", meta.ActiveSessionID, meta.SessionOriginThreadID)
 	}
 
 	if repo.threadHits != 0 {

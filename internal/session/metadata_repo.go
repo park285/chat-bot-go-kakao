@@ -38,8 +38,7 @@ func (r *PGMetadataRepo) Upsert(ctx context.Context, meta *SessionMetadata) erro
 	if _, err := r.pool.Exec(ctx, queryUpsertMetadata,
 		meta.SessionID, meta.RoomID, meta.UserID, meta.ThreadID,
 		meta.Seq, meta.Preview, meta.Summary, meta.TurnCount,
-		meta.Pinned, meta.Model, meta.Temperature,
-		meta.CreatedAt, meta.UpdatedAt,
+		meta.Pinned, meta.CreatedAt, meta.UpdatedAt,
 	); err != nil {
 		return fmt.Errorf("upsert session metadata: %w", err)
 	}
@@ -117,34 +116,6 @@ func (r *PGMetadataRepo) NextSeq(ctx context.Context, roomID, userID string) (in
 	return seq, nil
 }
 
-// UpdateModel은 세션의 모델을 변경한다.
-func (r *PGMetadataRepo) UpdateModel(ctx context.Context, sessionID, model string) error {
-	if _, err := r.pool.Exec(ctx, queryUpdateModel, sessionID, model); err != nil {
-		return fmt.Errorf("update model session metadata: %w", err)
-	}
-
-	return nil
-}
-
-// UpdateTemperature는 세션의 temperature를 변경한다.
-func (r *PGMetadataRepo) UpdateTemperature(ctx context.Context, sessionID string, temperature *float64) error {
-	if _, err := r.pool.Exec(ctx, queryUpdateTemperature, sessionID, temperature); err != nil {
-		return fmt.Errorf("update temperature session metadata: %w", err)
-	}
-
-	return nil
-}
-
-// IncrementTurnCount는 세션의 turn_count를 1 증가시키고, preview를 최신 사용자 메시지로 갱신한다.
-// Preview는 최근 사용자 메시지 40자 미리보기로 유지한다.
-func (r *PGMetadataRepo) IncrementTurnCount(ctx context.Context, sessionID, preview string) error {
-	if _, err := r.pool.Exec(ctx, queryIncrementTurnCount, sessionID, truncatePreview(preview, 40)); err != nil {
-		return fmt.Errorf("increment turn count session metadata: %w", err)
-	}
-
-	return nil
-}
-
 // IncrementTurnCountOnce는 canonical message별로 managed session의 turn_count를 한 번만 반영한다.
 func (r *PGMetadataRepo) IncrementTurnCountOnce(
 	ctx context.Context,
@@ -205,8 +176,7 @@ func scanMetadataInto(scanner metadataScanner, meta *SessionMetadata) error {
 	if err := scanner.Scan(
 		&meta.SessionID, &meta.RoomID, &meta.UserID, &meta.ThreadID,
 		&meta.Seq, &meta.Preview, &meta.Summary, &meta.TurnCount,
-		&meta.Pinned, &meta.Model, &meta.Temperature,
-		&meta.CreatedAt, &meta.UpdatedAt,
+		&meta.Pinned, &meta.CreatedAt, &meta.UpdatedAt,
 	); err != nil {
 		return fmt.Errorf("scan metadata row: %w", err)
 	}

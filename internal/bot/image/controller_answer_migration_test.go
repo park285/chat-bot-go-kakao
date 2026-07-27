@@ -130,7 +130,7 @@ func TestHandleIncomingImageCommand_UsesResolvedActiveSessionMeta(t *testing.T) 
 
 	h.resolveFn = func(_ context.Context, meta *types.MessageContext) bool {
 		meta.ActiveSessionID = "SID-IMAGE"
-		meta.ActiveThreadID = "thread-active"
+		meta.SessionOriginThreadID = "thread-active"
 
 		return true
 	}
@@ -145,7 +145,7 @@ func TestHandleIncomingImageCommand_UsesResolvedActiveSessionMeta(t *testing.T) 
 	}
 
 	call := assertSingleAnswerCall(t, h, testPromptDescribeImage, "image-bytes", "image/jpeg")
-	if call.meta.ActiveSessionID != "SID-IMAGE" || call.meta.ActiveThreadID != "thread-active" {
+	if call.meta.ActiveSessionID != "SID-IMAGE" || call.meta.SessionOriginThreadID != "thread-active" {
 		t.Fatalf("answer meta = %#v, want resolved active session", call.meta)
 	}
 }

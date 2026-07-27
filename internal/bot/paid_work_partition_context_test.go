@@ -51,7 +51,7 @@ func TestPaidWorkConsumesCanonicalWebhookPartitionFromMessageValue(t *testing.T)
 		t.Fatalf("paidWorkPartition() fallback error = %v", err)
 	}
 
-	if independentlyDerived.PaidWorkKey() == canonical.PaidWorkKey() {
+	if independentlyDerived.PaidWorkCoordinate().String() == canonical.PaidWorkCoordinate().String() {
 		t.Fatal("test fixture did not distinguish webhook ordering scope from normalized handler context")
 	}
 }
@@ -85,7 +85,7 @@ func TestPaidWorkDerivesPartitionForNonWebhookCallers(t *testing.T) {
 		t.Fatalf("paidWorkPartition() error = %v", err)
 	}
 
-	if got, want := partition.PaidWorkKey(), "user-a\x1fstandard"; got != want {
+	if got, want := partition.PaidWorkCoordinate().String(), "user-a\x1fstandard"; got != want {
 		t.Fatalf("derived key = %q, want %q", got, want)
 	}
 }

@@ -17,7 +17,7 @@ func TestRunPipeline_FinalizedTransitionFailureReopensSafely(t *testing.T) {
 	t.Parallel()
 
 	clearOK := false
-	staged := contracts.StagedReply{ReplyText: "cleanup answer", StorageText: "cleanup storage", Persisted: true, Delivered: true}
+	staged := contracts.StagedReply{CanonicalMessageID: "message:cleanup-transition", ReplyText: "cleanup answer", StorageText: "cleanup storage", Persisted: true, Delivered: true}
 	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true, clearOK: &clearOK}
 	ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 

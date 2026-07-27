@@ -8,14 +8,13 @@
       "id": "basic",
       "title": "기본 · 대화",
       "asset": "commands-basic.png",
-      "sha256": "931911f00dc79b0134d5c1586dccd76a6a4734209b640b2f2b853a25c295df17",
+      "sha256": "5748663ba7c524a17a79c5e0f73663fa88debf1ff1e725d7a54d7df01f85fb02",
       "entries": [
         {"syntax": "!질문 <질문 내용>", "description": "AI 질문과 이미지 분석"},
         {"syntax": "!도움 · !도움 질문", "description": "AI 현황과 전체 명령 안내"},
         {"syntax": "!질문 쓰레드 켜기 · 끄기", "description": "답장 위치 설정"},
         {"syntax": "!리셋", "description": "현재 대화 컨텍스트 초기화"},
-        {"syntax": "!요약", "description": "최근 대화 요약"},
-        {"syntax": "!모델", "description": "현재 모델 확인"}
+        {"syntax": "!요약", "description": "최근 대화 요약"}
       ]
     },
     {

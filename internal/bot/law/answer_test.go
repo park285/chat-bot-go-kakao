@@ -8,7 +8,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
-func TestBuildLawAnswerResultIgnoresStoredSessionModel(t *testing.T) {
+func TestBuildLawAnswerResultUsesConfiguredModel(t *testing.T) {
 	t.Parallel()
 
 	const primaryModel = "gpt-5.6-luna"
@@ -17,13 +17,9 @@ func TestBuildLawAnswerResultIgnoresStoredSessionModel(t *testing.T) {
 
 	harness.controller.Deps.ChatModel = primaryModel
 
-	meta := testLawMeta()
-
-	meta.SessionModel = "grok-4.5"
-
 	result, ok := harness.controller.buildLawAnswerResult(
 		t.Context(),
-		meta,
+		testLawMeta(),
 		"법령 질문",
 		cliproxy.CompletionResult{Text: testLawAnswer},
 		false,

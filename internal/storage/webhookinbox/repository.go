@@ -84,18 +84,15 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 		return fmt.Errorf("marshal webhook inbox message: %w", err)
 	}
 
-	var orderingPartition *string
+	orderingKey := StableOrderingKey(message)
+	orderingPartition := orderingKey
 
 	if r.resolveOrderingPartitionKey != nil {
 		partitionKey := strings.TrimSpace(r.resolveOrderingPartitionKey(message))
 		if partitionKey != "" {
-			digest := orderingDigest(partitionKey)
-
-			orderingPartition = &digest
+			orderingPartition = orderingDigest(partitionKey)
 		}
 	}
-
-	orderingKey := StableOrderingKey(message)
 
 	tx, beginErr := r.pool.Begin(ctx)
 	if beginErr != nil {
@@ -109,7 +106,7 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 		admittedAt time.Time
 	)
 
-	if admitErr := tx.QueryRow(ctx, queryAdmit, messageID, orderingKey, orderingPartition, string(payload)).Scan(&rowID, &admittedAt); admitErr != nil {
+	if admitErr := tx.QueryRow(ctx, queryAdmit, messageID, orderingKey, &orderingPartition, string(payload)).Scan(&rowID, &admittedAt); admitErr != nil {
 		if errors.Is(admitErr, pgx.ErrNoRows) {
 			return nil
 		}

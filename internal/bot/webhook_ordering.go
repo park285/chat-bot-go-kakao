@@ -36,9 +36,8 @@ func executionLaneForMessage(text string) types.ExecutionLane {
 	return types.ExecutionLaneStandard
 }
 
-// WebhookOrderingPartitionKey returns the legacy-compatible raw partition key
-// that the durable inbox hashes before persistence. An empty result means that
-// identity is unavailable and claim ordering must fail closed to ordering_key.
+// WebhookOrderingPartitionKey returns the canonical raw partition key that the
+// durable inbox hashes before persistence.
 func WebhookOrderingPartitionKey(message *webhook.Message) string {
 	partition, ok := ResolveWebhookExecutionPartition(message)
 	if !ok {

@@ -47,11 +47,11 @@ var parseLawRouteCases = []parseLawRouteCase{
 		wantCaseMode:  lawbot.CaseModeSummary,
 	},
 	{
-		name:          "multiple_search_lines_first_wins",
+		name:          "multiple_search_lines_fall_back",
 		raw:           "SEARCH 민법 불법행위\nSEARCH 손해배상",
 		originalQuery: "민법 손해배상",
 		wantKind:      RouteSearch,
-		wantSearch:    "민법 불법행위",
+		wantSearch:    "민법 손해배상",
 	},
 	{
 		name:          "related_laws",
@@ -122,7 +122,7 @@ var parseLawRouteCases = []parseLawRouteCase{
 		wantMode:      lawbot.RetrievalModeFollowUp,
 	},
 	{
-		name:          "empty_search_value_skipped",
+		name:          "duplicate_after_empty_search_falls_back",
 		raw:           "SEARCH \nSEARCH 민법",
 		originalQuery: "민법",
 		wantKind:      RouteSearch,
@@ -177,7 +177,7 @@ func TestParseLawRoute(t *testing.T) {
 	}
 }
 
-func TestAppendLawSearchTerm(t *testing.T) {
+func TestSetLawSearchTerm(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -185,28 +185,30 @@ func TestAppendLawSearchTerm(t *testing.T) {
 		initialSearch string
 		value         string
 		wantSearch    string
-		wantLegacyLen int
+		seen          bool
+		wantOK        bool
 	}{
 		{
 			name:          "empty_value_skipped",
 			initialSearch: "",
 			value:         "   ",
 			wantSearch:    "",
-			wantLegacyLen: 0,
+			wantOK:        true,
 		},
 		{
 			name:          "first_search_sets_plan",
 			initialSearch: "",
 			value:         " 민법 ",
 			wantSearch:    "민법",
-			wantLegacyLen: 1,
+			wantOK:        true,
 		},
 		{
-			name:          "second_search_appends_legacy_only",
+			name:          "second_search_rejected",
 			initialSearch: "민법",
 			value:         "상법",
 			wantSearch:    "민법",
-			wantLegacyLen: 1,
+			seen:          true,
+			wantOK:        false,
 		},
 	}
 
@@ -215,12 +217,11 @@ func TestAppendLawSearchTerm(t *testing.T) {
 			t.Parallel()
 
 			plan := &lawbot.RetrievalPlan{Search: tt.initialSearch}
-			legacy := make([]string, 0)
-
-			appendLawSearchTerm(plan, &legacy, tt.value)
+			seen := tt.seen
+			ok := setLawSearchTerm(plan, &seen, tt.value)
 
 			assert.Equal(t, tt.wantSearch, plan.Search)
-			assert.Len(t, legacy, tt.wantLegacyLen)
+			assert.Equal(t, tt.wantOK, ok)
 		})
 	}
 }
@@ -282,9 +283,9 @@ func TestApplyLawPlanLine(t *testing.T) {
 			t.Parallel()
 
 			plan := &lawbot.RetrievalPlan{}
-			legacy := make([]string, 0)
+			searchSeen := false
 
-			applyLawPlanLine(plan, &legacy, tt.line)
+			applyLawPlanLine(plan, &searchSeen, tt.line)
 
 			if tt.wantMode != "" {
 				assert.Equal(t, tt.wantMode, plan.Mode)

@@ -184,8 +184,6 @@ func TestRequiredSchemaVerifiersCoverDurableRuntimeAndMemoryRetirement(t *testin
 		"memory_enabled",
 		"capture_thread_id",
 		"exact payload contract",
-		"chat_model",
-		"chat_temperature",
 	} {
 		if !strings.Contains(runtimeQuery, fragment) {
 			t.Errorf("verify_required_schema.sql missing retirement contract %q", fragment)

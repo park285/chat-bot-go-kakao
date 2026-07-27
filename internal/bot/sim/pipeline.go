@@ -112,7 +112,7 @@ func (s Controller) generateSimulationNarrative(ctx context.Context, meta *types
 		return simulationNarrativeResult{}, false
 	}
 
-	result := s.processSimulationNarrativeOutput(meta, normalizedPrompt, commandKind, resolveStoredModel(narrative.Model, meta.SessionModel), narrative.Text)
+	result := s.processSimulationNarrativeOutput(meta, normalizedPrompt, commandKind, resolveStoredModel(narrative.Model, s.Deps.ChatModel), narrative.Text)
 	if err := protection.Validate(result.rendered); err != nil {
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("validate rendered sim narrative: %w", err))
 

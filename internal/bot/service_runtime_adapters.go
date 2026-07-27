@@ -230,6 +230,7 @@ func simDepsVal(s *Service) sim.Deps {
 		SimHistory:               s.sim.history,
 		StructuredOutputRenderer: s.structuredOutput.renderer,
 		GenerationTimeout:        s.generationTimeout,
+		ChatModel:                s.defaultChatModel,
 	}
 }
 

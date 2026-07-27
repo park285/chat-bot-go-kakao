@@ -101,12 +101,6 @@ func (r *stubMetadataRepoForResolve) SetPinned(context.Context, string, bool) er
 	return nil
 }
 
-func (r *stubMetadataRepoForResolve) UpdateModel(context.Context, string, string) error { return nil }
-
-func (r *stubMetadataRepoForResolve) UpdateTemperature(context.Context, string, *float64) error {
-	return nil
-}
-
 func (r *stubMetadataRepoForResolve) CountPinned(context.Context, string, string) (int, error) {
 	return 0, nil
 }

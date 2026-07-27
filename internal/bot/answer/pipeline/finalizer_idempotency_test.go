@@ -10,7 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/finalization"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 const (
@@ -37,23 +36,22 @@ func TestFinalizeStagedAnswerPropagatesCanonicalIdempotencyKey(t *testing.T) {
 	assert.Equal(t, 1, sessions.appendCalls)
 }
 
-func TestFinalizeStagedAnswerFailsClosedWithoutIdempotentSessionCapability(t *testing.T) {
+func TestFinalizeStagedAnswerFailsClosedWithoutIdempotencyKey(t *testing.T) {
 	t.Parallel()
 
-	inner := &stubSessionStore{}
-	sessions := &nonIdempotentSessionStore{inner: inner}
+	sessions := &recordingIdempotentSessionStore{stubSessionStore: &stubSessionStore{}}
 	metrics := &stubMetrics{}
 	ctrl := Controller{Deps: contracts.Deps{Runtime: &stubRuntime{}, Sessions: sessions, Metrics: metrics, Logger: testLogger()}}
 	staged := contracts.StagedReply{
-		CanonicalMessageID: "message:canonical-2", RoomID: idempotencyTestRoomID, UserID: idempotencyTestUserID,
+		RoomID: idempotencyTestRoomID, UserID: idempotencyTestUserID,
 		SessionThreadID: idempotencyTestThreadID, StorageText: testAnswerText, Model: testModel,
 	}
 
 	if ok := (finalization.Writer{Deps: ctrl.Deps}).FinalizeStaged(t.Context(), staged, "prompt"); ok {
-		t.Fatal("finalizeStagedAnswer() = true, want fail-closed result")
+		t.Fatal("FinalizeStaged() = true, want fail-closed result")
 	}
 
-	assert.Zero(t, inner.appendCalls)
+	assert.Zero(t, sessions.appendCalls)
 	assert.Equal(t, 1, metrics.sessionAppendFailed)
 }
 
@@ -123,43 +121,6 @@ func (s *recordingIdempotentSessionStore) AppendTurnPairManagedIdempotent(ctx co
 
 	if err := s.AppendTurnPairManaged(ctx, sessionID, roomID, userID, prompt, answer, usage, model); err != nil {
 		return fmt.Errorf("record managed idempotent append: %w", err)
-	}
-
-	return nil
-}
-
-type nonIdempotentSessionStore struct {
-	inner *stubSessionStore
-}
-
-func (s *nonIdempotentSessionStore) Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error) {
-	loaded, err := s.inner.Load(ctx, roomID, threadID, userID)
-	if err != nil {
-		return session.Session{}, fmt.Errorf("load non-idempotent session: %w", err)
-	}
-
-	return loaded, nil
-}
-
-func (s *nonIdempotentSessionStore) AppendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error {
-	if err := s.inner.AppendTurnPair(ctx, roomID, threadID, userID, prompt, answer, usage, model); err != nil {
-		return fmt.Errorf("append non-idempotent session: %w", err)
-	}
-
-	return nil
-}
-
-func (s *nonIdempotentSessionStore) AppendTurnPairManaged(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error {
-	if err := s.inner.AppendTurnPairManaged(ctx, sessionID, roomID, userID, prompt, answer, usage, model); err != nil {
-		return fmt.Errorf("append managed non-idempotent session: %w", err)
-	}
-
-	return nil
-}
-
-func (s *nonIdempotentSessionStore) Reset(ctx context.Context, roomID, threadID, userID string) error {
-	if err := s.inner.Reset(ctx, roomID, threadID, userID); err != nil {
-		return fmt.Errorf("reset non-idempotent session: %w", err)
 	}
 
 	return nil

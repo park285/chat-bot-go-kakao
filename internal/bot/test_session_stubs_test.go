@@ -50,6 +50,10 @@ type stubMetadataRepoForResolve struct {
 	upsertMeta   *session.SessionMetadata
 }
 
+func (r *stubMetadataRepoForResolve) IncrementTurnCountOnce(context.Context, string, string, string) (session.TurnCountApplyResult, error) {
+	return session.TurnCountApplyResult{SessionFound: true, Applied: true}, nil
+}
+
 func (r *stubMetadataRepoForResolve) GetBySessionIDs(_ context.Context, _ []string) ([]session.SessionMetadata, error) {
 	return r.metas, r.getErr
 }
@@ -102,12 +106,6 @@ func (r *stubMetadataRepoForResolve) UpdateSummary(context.Context, string, stri
 }
 
 func (r *stubMetadataRepoForResolve) SetPinned(context.Context, string, bool) error {
-	return nil
-}
-
-func (r *stubMetadataRepoForResolve) UpdateModel(context.Context, string, string) error { return nil }
-
-func (r *stubMetadataRepoForResolve) UpdateTemperature(context.Context, string, *float64) error {
 	return nil
 }
 

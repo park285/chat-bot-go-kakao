@@ -17,8 +17,8 @@ func TestPaidWorkAdmissionSerializesSameUserAcrossRooms(t *testing.T) {
 	roomA := mustPaidWorkPartition(t, &types.MessageContext{RoomID: testRoomA, UserID: captureTestUserID}, types.ExecutionLaneStandard)
 	roomB := mustPaidWorkPartition(t, &types.MessageContext{RoomID: "room-b", UserID: captureTestUserID}, types.ExecutionLaneStandard)
 
-	if roomA.PaidWorkKey() != roomB.PaidWorkKey() {
-		t.Fatalf("same user keys differ across rooms: %q != %q", roomA.PaidWorkKey(), roomB.PaidWorkKey())
+	if roomA.PaidWorkCoordinate().String() != roomB.PaidWorkCoordinate().String() {
+		t.Fatalf("same user keys differ across rooms: %q != %q", roomA.PaidWorkCoordinate().String(), roomB.PaidWorkCoordinate().String())
 	}
 
 	assertPaidWorkPartitionSerializes(t, roomA, roomB)
@@ -31,8 +31,8 @@ func TestPaidWorkAdmissionSeparatesStandardAndDrawLanes(t *testing.T) {
 	standard := mustPaidWorkPartition(t, meta, types.ExecutionLaneStandard)
 	draw := mustPaidWorkPartition(t, meta, types.ExecutionLaneDraw)
 
-	if standard.PaidWorkKey() == draw.PaidWorkKey() {
-		t.Fatalf("standard and draw paid-work keys are equal: %q", standard.PaidWorkKey())
+	if standard.PaidWorkCoordinate().String() == draw.PaidWorkCoordinate().String() {
+		t.Fatalf("standard and draw paid-work keys are equal: %q", standard.PaidWorkCoordinate().String())
 	}
 
 	limiter := newPaidWorkLimiter(0, 0)
@@ -76,11 +76,11 @@ func TestPaidWorkIdentityLessFallbackMatchesRoomThreadBoundary(t *testing.T) {
 		t.Fatal("identity-less paid work must use fallback partitions")
 	}
 
-	if standard.PaidWorkKey() != draw.PaidWorkKey() {
+	if standard.PaidWorkCoordinate().String() != draw.PaidWorkCoordinate().String() {
 		t.Fatal("identity-less standard and draw work must serialize together")
 	}
 
-	if standard.PaidWorkKey() == otherThread.PaidWorkKey() {
+	if standard.PaidWorkCoordinate().String() == otherThread.PaidWorkCoordinate().String() {
 		t.Fatal("identity-less work in different threads must not share a paid-work partition")
 	}
 }
@@ -108,8 +108,8 @@ func TestPaidWorkAndWebhookShareExecutionPartition(t *testing.T) {
 		t.Fatal("ResolveWebhookExecutionPartition() failed")
 	}
 
-	if paid.PaidWorkKey() != webhookPartition.OrderingPartitionKey() {
-		t.Fatalf("execution partition keys differ: paid=%q webhook=%q", paid.PaidWorkKey(), webhookPartition.OrderingPartitionKey())
+	if paid.PaidWorkCoordinate().String() != webhookPartition.OrderingPartitionKey() {
+		t.Fatalf("execution partition keys differ: paid=%q webhook=%q", paid.PaidWorkCoordinate().String(), webhookPartition.OrderingPartitionKey())
 	}
 
 	if paid.Lane() != webhookPartition.Lane() || paid.Identity() != webhookPartition.Identity() {
@@ -356,7 +356,7 @@ func mustPaidWorkPartition(t *testing.T, meta *types.MessageContext, lane types.
 func waitForPaidWorkWaiters(t *testing.T, limiter *paidWorkLimiter, partition types.ExecutionPartition, want int) {
 	t.Helper()
 
-	key := partition.PaidWorkKey()
+	key := partition.PaidWorkCoordinate()
 	deadline := time.Now().Add(time.Second)
 
 	for time.Now().Before(deadline) {

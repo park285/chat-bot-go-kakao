@@ -8,15 +8,15 @@ import (
 
 func TestThreadRepliesOffChangesOnlyOutboundReplyFields(t *testing.T) {
 	meta := &types.MessageContext{
-		RoomID:               captureTestRoomID,
-		ThreadID:             captureTestThreadID,
-		ThreadScope:          2,
-		ObservedThreadID:     captureTestThreadID,
-		ActiveThreadID:       "active-thread",
-		UserID:               "123",
-		SenderName:           "sender",
-		ThreadRepliesKnown:   true,
-		ThreadRepliesEnabled: false,
+		RoomID:                captureTestRoomID,
+		ThreadID:              captureTestThreadID,
+		ThreadScope:           2,
+		ObservedThreadID:      captureTestThreadID,
+		SessionOriginThreadID: "active-thread",
+		UserID:                "123",
+		SenderName:            "sender",
+		ThreadRepliesKnown:    true,
+		ThreadRepliesEnabled:  false,
 	}
 
 	text := replyCommand(meta, "text")

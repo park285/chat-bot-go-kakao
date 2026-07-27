@@ -65,10 +65,6 @@ func ParseCommand(raw string) ParsedCommand {
 		return parseSessionSubcommand(rest)
 	}
 
-	if rest, ok := parseCommandRest(raw, "!모델"); ok {
-		return parseModelCommand(rest)
-	}
-
 	if rest, ok := parseCommandRest(raw, "!질문"); ok {
 		return parseQuestionCommand(rest)
 	}

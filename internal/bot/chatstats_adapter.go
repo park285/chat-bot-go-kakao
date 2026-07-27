@@ -28,6 +28,7 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 		Logger:            s.logger,
 		ProfileHistory:    chatstatsProfileHistoryAdapter{s: s},
 		GenerationTimeout: s.workerPolicy.chatSummaryJobTimeout,
+		ChatModel:         s.defaultChatModel,
 		JobTimeout:        s.workerPolicy.chatSummaryJobTimeout,
 		MaxQueueAge:       s.workerPolicy.chatSummaryMaxQueueAge,
 		AcquirePaidWork: func(ctx context.Context, meta *types.MessageContext) (func(), bool) {

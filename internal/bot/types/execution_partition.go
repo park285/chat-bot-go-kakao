@@ -25,7 +25,7 @@ const (
 //
 // Resolver는 key 문자열을 미리 만들지 않는다. Webhook 변환 hot path에서는
 // 정규화된 원본 좌표만 값으로 전달하고, 실제 DB persistence 또는 외부 표현이
-// 필요한 시점에만 호환 문자열을 materialize한다.
+// 필요한 시점에만 canonical 문자열을 materialize한다.
 type ExecutionPartition struct {
 	identity string
 	roomID   string
@@ -47,8 +47,7 @@ type ExecutionPartitionKey struct {
 }
 
 // ResolveExecutionPartition은 실행 partition을 만드는 유일한 생성자다.
-// Identified key의 raw encoding은 기존 persisted digest 호환성을 위해
-// "<trimmed-user-id>\x1f<lane>" 형식을 유지한다.
+// Identified key의 canonical raw encoding은 "<trimmed-user-id>\x1f<lane>"이다.
 func ResolveExecutionPartition(userID, roomID, threadID string, lane ExecutionLane) (ExecutionPartition, bool) {
 	if !lane.Valid() {
 		return ExecutionPartition{}, false
@@ -87,14 +86,13 @@ func (p ExecutionPartition) Lane() ExecutionLane {
 	return p.lane
 }
 
-// OrderingPartitionKey는 durable inbox가 persistence 전에 digest할 raw key를 반환한다.
-// Identity-less fallback은 기존 ordering_key 직렬화를 사용하므로 빈 문자열을 반환한다.
+// OrderingPartitionKey는 durable inbox가 persistence 전에 digest할 canonical raw key를 반환한다.
 func (p ExecutionPartition) OrderingPartitionKey() string {
-	if !p.Valid() || p.fallback {
+	if !p.Valid() {
 		return ""
 	}
 
-	return buildIdentifiedExecutionPartitionKey(p.identity, p.lane)
+	return p.PaidWorkCoordinate().String()
 }
 
 // PaidWorkCoordinate는 limiter map과 shard hash에 직접 사용하는 comparable key를 반환한다.
@@ -115,11 +113,6 @@ func (p ExecutionPartition) PaidWorkCoordinate() ExecutionPartitionKey {
 		identity: p.identity,
 		lane:     p.lane,
 	}
-}
-
-// PaidWorkKey는 진단과 compatibility test를 위한 canonical 문자열 표현을 반환한다.
-func (p ExecutionPartition) PaidWorkKey() string {
-	return p.PaidWorkCoordinate().String()
 }
 
 // IsFallback은 identity-less room/thread fallback partition인지 반환한다.
@@ -158,7 +151,7 @@ func (k ExecutionPartitionKey) Hash(seed maphash.Seed) uint64 {
 	return maphash.Comparable(seed, k)
 }
 
-// String은 기존 limiter key encoding과 동일한 진단 표현을 반환한다.
+// String은 limiter와 durable inbox가 공유하는 canonical raw encoding을 반환한다.
 func (k ExecutionPartitionKey) String() string {
 	if !k.Valid() {
 		return ""

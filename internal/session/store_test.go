@@ -133,6 +133,29 @@ func TestAppendTurnPairIdempotentUsesCanonicalKey(t *testing.T) {
 	}
 }
 
+func TestIdempotentAppendRejectsEmptyKey(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+
+	for name, appendTurn := range map[string]func() error{
+		"scoped": func() error {
+			return store.AppendTurnPairIdempotent(t.Context(), "room", "thread", "user", "prompt", "answer", cliproxy.TokenUsage{}, "model", "  ")
+		},
+		"managed": func() error {
+			return store.AppendTurnPairManagedIdempotent(t.Context(), "session", "room", "user", "prompt", "answer", cliproxy.TokenUsage{}, "model", "")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if err := appendTurn(); !errors.Is(err, errIdempotencyKeyRequired) {
+				t.Fatalf("append error = %v, want %v", err, errIdempotencyKeyRequired)
+			}
+		})
+	}
+}
+
 func TestRemoveAppliedExchangeWrappersUseMatchingSessionScope(t *testing.T) {
 	t.Parallel()
 

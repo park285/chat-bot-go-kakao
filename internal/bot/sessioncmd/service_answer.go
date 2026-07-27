@@ -29,8 +29,6 @@ func (s Controller) resolveActiveSession(ctx context.Context, meta *types.Messag
 		return fmt.Errorf("resolve thread conversation scope: %w", err)
 	}
 
-	s.loadUserChatSettings(ctx, meta)
-
 	return nil
 }
 
@@ -68,7 +66,7 @@ func (s Controller) resolveThreadActiveSession(ctx context.Context, meta *types.
 	}
 
 	meta.ActiveSessionID = metadata.SessionID
-	meta.ActiveThreadID = strings.TrimSpace(metadata.ThreadID)
+	meta.SessionOriginThreadID = strings.TrimSpace(metadata.ThreadID)
 
 	s.logThreadResolution(string(resolution.Source))
 
@@ -115,7 +113,7 @@ func (s Controller) resolveRootActiveSession(ctx context.Context, meta *types.Me
 	}
 
 	meta.ActiveSessionID = sessionID
-	meta.ActiveThreadID = strings.TrimSpace(metas[0].ThreadID)
+	meta.SessionOriginThreadID = strings.TrimSpace(metas[0].ThreadID)
 
 	return nil
 }
@@ -126,16 +124,6 @@ func (s Controller) createRootSession(ctx context.Context, meta *types.MessageCo
 	}
 
 	return nil
-}
-
-func (s Controller) loadUserChatSettings(_ context.Context, meta *types.MessageContext) {
-	if meta == nil {
-		return
-	}
-
-	// Persisted model/temperature fields remain schema-compatible but are inert.
-	meta.SessionModel = strings.TrimSpace(s.Deps.DefaultChatModel)
-	meta.SessionTemperature = nil
 }
 
 func (s Controller) handleReset(ctx context.Context, meta *types.MessageContext) {

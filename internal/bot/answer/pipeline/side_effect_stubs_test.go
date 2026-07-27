@@ -42,7 +42,4 @@ func (s *stubMetadataRepo) IncrementTurnCountOnce(_ context.Context, sessionID, 
 	return session.TurnCountApplyResult{SessionFound: found, Applied: applied}, s.err
 }
 
-var (
-	_ contracts.SessionMetadataRepo           = (*stubMetadataRepo)(nil)
-	_ contracts.IdempotentSessionMetadataRepo = (*stubMetadataRepo)(nil)
-)
+var _ contracts.SessionMetadataRepo = (*stubMetadataRepo)(nil)

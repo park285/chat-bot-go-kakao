@@ -112,7 +112,7 @@ func TestRepositoryRetryBlocksOnlySameExecutionPartition(t *testing.T) {
 	}
 }
 
-func TestRepositoryIdentityLessRowsUseLegacyRoomThreadOrdering(t *testing.T) {
+func TestRepositoryIdentityLessRowsUseCanonicalRoomThreadOrdering(t *testing.T) {
 	repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 	admitPartitionMessage(t, repo, "fallback-standard", "", partitionTestStandardLane)
 	admitPartitionMessage(t, repo, "fallback-draw", "", partitionTestDrawLane)
@@ -136,9 +136,9 @@ func TestRepositoryIdentityLessRowsUseLegacyRoomThreadOrdering(t *testing.T) {
 	}
 }
 
-func TestRepositoryLegacyFallbackRowBlocksLaterPartitionedRows(t *testing.T) {
+func TestRepositoryFallbackPartitionDoesNotBlockIdentifiedPartition(t *testing.T) {
 	repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
-	admitPartitionMessage(t, repo, "legacy", "", partitionTestStandardLane)
+	admitPartitionMessage(t, repo, "fallback", "", partitionTestStandardLane)
 	admitPartitionMessage(t, repo, "identified", partitionTestUserA, partitionTestStandardLane)
 
 	items, err := repo.Claim(t.Context(), 2)
@@ -146,12 +146,12 @@ func TestRepositoryLegacyFallbackRowBlocksLaterPartitionedRows(t *testing.T) {
 		t.Fatalf("Claim() error = %v", err)
 	}
 
-	if len(items) != 1 || items[0].MessageID != "message:legacy" {
-		t.Fatalf("Claim() = %#v, want legacy fallback row to block later partitions", items)
+	if len(items) != 2 {
+		t.Fatalf("Claim() = %#v, want both independent canonical partitions", items)
 	}
 }
 
-func TestRepositoryOrderingPartitionDigestCompatibility(t *testing.T) {
+func TestRepositoryOrderingPartitionCanonicalDigest(t *testing.T) {
 	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 	admitPartitionMessage(t, repo, "digest", "user-1", partitionTestStandardLane)
 
@@ -164,7 +164,7 @@ func TestRepositoryOrderingPartitionDigestCompatibility(t *testing.T) {
 	const want = "sha256:efcc49ca05eb43b71b7d73d2c56f9777518690031070aa212b494b7534fdb081"
 
 	if stored != want {
-		t.Fatalf("ordering_partition = %q, want compatibility digest %q", stored, want)
+		t.Fatalf("ordering_partition = %q, want canonical digest %q", stored, want)
 	}
 
 	if strings.Contains(stored, "user-1") || strings.Contains(stored, partitionTestStandardLane) {

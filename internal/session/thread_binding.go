@@ -116,8 +116,7 @@ func scanThreadResolution(row pgx.Row) (ThreadResolution, error) {
 		&resolution.Metadata.UserID, &resolution.Metadata.ThreadID,
 		&resolution.Metadata.Seq, &resolution.Metadata.Preview,
 		&resolution.Metadata.Summary, &resolution.Metadata.TurnCount,
-		&resolution.Metadata.Pinned, &resolution.Metadata.Model,
-		&resolution.Metadata.Temperature, &resolution.Metadata.CreatedAt,
+		&resolution.Metadata.Pinned, &resolution.Metadata.CreatedAt,
 		&resolution.Metadata.UpdatedAt, &source,
 	); err != nil {
 		return ThreadResolution{}, fmt.Errorf("scan thread resolution: %w", err)

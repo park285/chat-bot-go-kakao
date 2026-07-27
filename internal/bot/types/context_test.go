@@ -14,21 +14,18 @@ const (
 // TestMessageContextFieldsAllUsable는 외부 소비자가 의존하는 모든 캐논 필드를
 // 한 번에 사용해 필드 제거/이름변경이 컴파일 단계에서 잡히도록 고정한다.
 func TestMessageContextFieldsAllUsable(t *testing.T) {
-	temp := 0.7
 	m := MessageContext{
-		RoomID:             testRoomID,
-		ThreadID:           "thread",
-		ActiveSessionID:    "session",
-		ActiveThreadID:     "origin-thread",
-		SessionModel:       "model",
-		SessionTemperature: &temp,
-		ThreadScope:        2,
-		ObservedThreadID:   "observed",
-		ChatLogID:          "log",
-		RoomType:           "group",
-		RoomLinkID:         "link",
-		UserID:             testUserID,
-		SenderName:         "sender",
+		RoomID:                testRoomID,
+		ThreadID:              "thread",
+		ActiveSessionID:       "session",
+		SessionOriginThreadID: "origin-thread",
+		ThreadScope:           2,
+		ObservedThreadID:      "observed",
+		ChatLogID:             "log",
+		RoomType:              "group",
+		RoomLinkID:            "link",
+		UserID:                testUserID,
+		SenderName:            "sender",
 		Mentions: []IncomingMentionTarget{
 			{UserID: "u1", Nickname: "n1", At: []int{0}, Len: 2},
 		},
@@ -45,12 +42,8 @@ func assertIdentityAndSessionFields(t *testing.T, m MessageContext) {
 		t.Fatalf("identity fields mismatch: %+v", m)
 	}
 
-	if m.ActiveThreadID != "origin-thread" || m.ObservedThreadID != "observed" {
+	if m.SessionOriginThreadID != "origin-thread" || m.ObservedThreadID != "observed" {
 		t.Fatalf("thread fields mismatch: %+v", m)
-	}
-
-	if m.SessionModel != "model" || m.SessionTemperature == nil || *m.SessionTemperature != 0.7 {
-		t.Fatalf("session override fields mismatch: %+v", m)
 	}
 }
 
@@ -75,10 +68,6 @@ func TestMessageContextZeroValue(t *testing.T) {
 
 	if m.RoomID != "" || m.ThreadID != "" || m.UserID != "" {
 		t.Fatalf("zero string fields expected empty, got %+v", m)
-	}
-
-	if m.SessionTemperature != nil {
-		t.Fatalf("zero SessionTemperature expected nil, got %v", *m.SessionTemperature)
 	}
 
 	if m.Mentions != nil {

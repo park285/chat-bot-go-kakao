@@ -167,7 +167,6 @@ bot:
     delete_done: "세션 [{Seq}]을 삭제했습니다."
     pin_done: "세션 [{Seq}]을 고정했습니다. (자동 만료 없음)"
     unpin_done: "세션 [{Seq}] 고정을 해제했습니다."
-    model_fixed: "현재 모델: {Model}"
     compressing: "대화 맥락을 요약하고 있습니다..."
     errors:
       unavailable: "세션 관리 기능을 사용할 수 없습니다."
