@@ -20,7 +20,24 @@ func defaultRetryPolicy() retryPolicy {
 }
 
 func (a *Sender) withTransientReplyRetry(ctx context.Context, send func(context.Context) error) error {
-	policy := a.retry.normalized()
+	if err := retryTransient(ctx, a.retry, send); err != nil {
+		return fmt.Errorf("retry transient Iris reply: %w", err)
+	}
+
+	return nil
+}
+
+// RetryTransient는 callback이 수행하는 delivery 확인까지 하나의 Iris reply 단위로 재시도한다.
+func RetryTransient(ctx context.Context, send func(context.Context) error) error {
+	if err := retryTransient(ctx, defaultRetryPolicy(), send); err != nil {
+		return fmt.Errorf("retry transient Iris reply operation: %w", err)
+	}
+
+	return nil
+}
+
+func retryTransient(ctx context.Context, configured retryPolicy, send func(context.Context) error) error {
+	policy := configured.normalized()
 
 	attempts := 0
 

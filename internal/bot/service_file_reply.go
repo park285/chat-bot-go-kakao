@@ -30,8 +30,7 @@ func SendFileReply(ctx context.Context, service *Service, command types.FileRepl
 	return nil
 }
 
-// SendFilePathReply는 regular file path를 선택적 file-reply capability로 전달합니다.
-// Descriptor 수명은 Iris SDK가 소유합니다.
+// SendFilePathReply는 regular file path를 선택적 capability로 전달하고 bounded byte snapshot의 수명을 소유합니다.
 func SendFilePathReply(ctx context.Context, service *Service, command types.FilePathReplyCommand) error {
 	replier, err := resolveFileReplier(service)
 	if err != nil {

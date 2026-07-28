@@ -2,7 +2,7 @@
 
 ChatBotGo exposes Iris `type=file` as an optional reply capability without changing the existing
 text/image `replier` contract. The production `irisreply.Sender` implements the capability because
-its `iris.H2CClient` uses `iris-client-go v1.1.0`.
+its configured `iris.H2CClient` provides the additive `iris.FileSender` contract.
 
 Existing image and draw paths continue to use Kakao image replies because image replies and generic
 file replies have different user-visible behavior. Callers that already own a file can use the
@@ -42,9 +42,12 @@ err := bot.SendFilePathReply(ctx, service, bot.FilePathReplyCommand{
 })
 ```
 
-The path variant delegates to `iris-client-go`'s `SendFilePath`. The SDK opens one regular file and
-closes its descriptor on every return path. An empty content type is inferred from the extension;
-an unknown extension becomes `application/octet-stream`.
+The path variant opens and stats one regular file, copies one bounded in-memory snapshot of at most
+30 MiB, and closes the descriptor before the application retry begins. Every
+admission/confirmation attempt reuses the same application-owned snapshot, file name, content type,
+size, and `ClientRequestID`. Replacing the path or mutating the same inode after the snapshot
+therefore does not change a later attempt's semantic payload. An empty content type is inferred from
+the original path extension; an unknown extension becomes `application/octet-stream`.
 
 The functions remain package-level rather than adding methods to `bot.Service`. `Service` is already
 at the repository's responsibility-gate method ceiling, so the capability accepts the service as an
@@ -54,15 +57,19 @@ explicit dependency and preserves that structural invariant.
 
 - `ClientRequestID` is mandatory in ChatBotGo's file reply adapter. It must be deterministic for the
   same semantic file reply and satisfy Iris's 8..160 byte ASCII contract.
-- ChatBotGo does not add another send retry loop. `iris-client-go` owns bounded HTTP 429 retries and
-  transport retries that are safe only when `ClientRequestID` is present.
+- ChatBotGo owns the bounded application retry around one complete file reply operation: Iris
+  admission followed by queued-delivery confirmation. The production `iris-client-go` client uses
+  one SDK attempt per application attempt. Re-admission is safe because every attempt preserves the
+  same `ClientRequestID`, file metadata, and file bytes; the multipart boundary remains an SDK
+  implementation detail and may differ.
 - The same `threadId` and `threadScope` rules used by text and image replies apply to files.
 - Queued replies are confirmed through `/reply-status`; a missing accepted response is an error, not
   a successful no-op.
-- Absence of `iris.FileSender` or `SendFilePath` capability returns an explicit error. Existing
-  `iris.Sender` mocks remain source-compatible.
-- File name, MIME type, size, digest, short source, context cancellation, multipart envelope and
-  deterministic retry-body validation remain owned by `iris-client-go`.
+- Absence of `iris.FileSender` capability returns an explicit error. Existing `iris.Sender` mocks
+  remain source-compatible.
+- `iris-client-go` validates file name, MIME type, size, digest, short source, multipart envelope,
+  per-attempt body, and admission cancellation. ChatBotGo separately owns the path snapshot's size
+  bound and cancellation checks before admission begins.
 - The Iris limits are one file, 30 MiB maximum file size, 31 MiB maximum multipart body, 64 KiB
   metadata, 255 UTF-8 bytes for the file name and 127 bytes for the MIME type.
 

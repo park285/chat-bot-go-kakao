@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"mime"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 
@@ -17,17 +21,12 @@ var (
 	ErrFileReplyClientRequestIDRequired = errors.New("irisreply: file reply clientRequestId is required")
 )
 
-const replyKindFile = "file"
-
-type filePathSender interface {
-	SendFilePath(
-		ctx context.Context,
-		room string,
-		path string,
-		contentType string,
-		opts ...iris.SendOption,
-	) (*iris.ReplyAcceptedResponse, error)
-}
+const (
+	replyKindFile               = "file"
+	defaultFileReplyContentType = "application/octet-stream"
+	maxFilePathReplyBytes       = 30 * 1024 * 1024
+	filePathSnapshotReadBytes   = 32 * 1024
+)
 
 type fileReplySender interface {
 	SendFileReply(context.Context, bottypes.FileReplyCommand) error
@@ -72,34 +71,46 @@ func (a *Sender) sendFileReplyResult(
 		return DeliveryUnknown, fmt.Errorf("validate iris file reply command: %w", validationErr)
 	}
 
-	// 제한된 429 및 멱등 transport retry는 iris-client-go가 소유합니다.
-	accepted, err := client.SendFile(
-		ctx,
-		command.RoomID,
-		iris.NewReplyFile(command.FileName, command.ContentType, command.ByteLength, command.ReaderAt),
-		buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)...,
-	)
-	if err != nil {
-		if reportOutcome && isAlreadyAdmittedConflict(err) {
-			return DeliveryConflict, nil
+	file := iris.NewReplyFile(command.FileName, command.ContentType, command.ByteLength, command.ReaderAt)
+	opts := buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
+	outcome := DeliveryUnknown
+
+	// admission과 delivery 확인을 하나의 재시도 단위로 묶는다. 같은 ClientRequestID와
+	// caller-owned ReaderAt을 재사용하므로 Iris의 semantic dedup 계약이 각 시도에 유지된다.
+	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
+		accepted, err := client.SendFile(attemptCtx, command.RoomID, file, opts...)
+		if err != nil {
+			if reportOutcome && isAlreadyAdmittedConflict(err) {
+				outcome = DeliveryConflict
+
+				return nil
+			}
+
+			return fmt.Errorf("send iris file reply attempt: %w", err)
 		}
 
-		return DeliveryUnknown, fmt.Errorf("send iris file reply: %w", err)
+		if reportOutcome && accepted == nil {
+			return errors.New("confirm iris file reply attempt: missing accepted response")
+		}
+
+		if reportOutcome {
+			outcome = mergeDeliveryOutcome(outcome, deliveryOutcomeFromAccepted(accepted))
+		}
+
+		if err := a.confirmFileReply(attemptCtx, accepted); err != nil {
+			return fmt.Errorf("confirm iris file reply attempt: %w", err)
+		}
+
+		return nil
+	}); err != nil {
+		return DeliveryUnknown, fmt.Errorf("send confirmed iris file reply result: %w", err)
 	}
 
-	if err := a.confirmFileReply(ctx, accepted); err != nil {
-		return DeliveryUnknown, fmt.Errorf("confirm iris file reply: %w", err)
-	}
-
-	if reportOutcome {
-		return deliveryOutcomeFromAccepted(accepted), nil
-	}
-
-	return DeliveryUnknown, nil
+	return outcome, nil
 }
 
 func (a *Sender) SendFilePathReply(ctx context.Context, command bottypes.FilePathReplyCommand) error {
-	client, resolveErr := a.resolveIrisFilePathSender()
+	client, resolveErr := a.resolveIrisFileSender()
 	if resolveErr != nil {
 		return fmt.Errorf("resolve Iris file path sender: %w", resolveErr)
 	}
@@ -108,23 +119,124 @@ func (a *Sender) SendFilePathReply(ctx context.Context, command bottypes.FilePat
 		return fmt.Errorf("validate iris file path reply command: %w", validationErr)
 	}
 
-	// Descriptor 수명과 제한된 429 및 멱등 transport retry는 iris-client-go가 소유합니다.
-	accepted, err := client.SendFilePath(
-		ctx,
-		command.RoomID,
-		command.Path,
-		command.ContentType,
-		buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)...,
-	)
-	if err != nil {
-		return fmt.Errorf("send iris file path reply: %w", err)
+	file, snapshotErr := snapshotFilePathReply(ctx, command)
+	if snapshotErr != nil {
+		return fmt.Errorf("snapshot stable Iris file path reply: %w", snapshotErr)
 	}
 
-	if err := a.confirmFileReply(ctx, accepted); err != nil {
-		return fmt.Errorf("confirm iris file path reply: %w", err)
+	opts := buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
+
+	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
+		accepted, err := client.SendFile(attemptCtx, command.RoomID, file, opts...)
+		if err != nil {
+			return fmt.Errorf("send iris file path reply attempt: %w", err)
+		}
+
+		if err := a.confirmFileReply(attemptCtx, accepted); err != nil {
+			return fmt.Errorf("confirm iris file path reply attempt: %w", err)
+		}
+
+		return nil
+	}); err != nil {
+		return fmt.Errorf("send confirmed iris file path reply: %w", err)
 	}
 
 	return nil
+}
+
+func snapshotFilePathReply(ctx context.Context, command bottypes.FilePathReplyCommand) (file iris.ReplyFile, err error) {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return iris.ReplyFile{}, fmt.Errorf("prepare iris reply file snapshot: %w", ctxErr)
+	}
+
+	opened, openErr := os.Open(command.Path)
+	if openErr != nil {
+		return iris.ReplyFile{}, fmt.Errorf("open iris reply file: %w", openErr)
+	}
+
+	defer func() {
+		if closeErr := opened.Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("close iris reply file after snapshot: %w", closeErr))
+		}
+	}()
+
+	info, statErr := opened.Stat()
+	if statErr != nil {
+		return iris.ReplyFile{}, fmt.Errorf("stat iris reply file: %w", statErr)
+	}
+
+	if !info.Mode().IsRegular() {
+		return iris.ReplyFile{}, errors.New("irisreply: reply file path must reference a regular file")
+	}
+
+	if info.Size() <= 0 {
+		return iris.ReplyFile{}, errors.New("irisreply: reply file path payload is empty")
+	}
+
+	if info.Size() > maxFilePathReplyBytes {
+		return iris.ReplyFile{}, fmt.Errorf("irisreply: reply file path payload exceeds %d bytes", maxFilePathReplyBytes)
+	}
+
+	payload, readErr := readFilePathReplySnapshot(ctx, opened, info.Size())
+	if readErr != nil {
+		return iris.ReplyFile{}, fmt.Errorf("read iris reply file snapshot: %w", readErr)
+	}
+
+	return iris.NewReplyFileBytes(
+		filepath.Base(command.Path),
+		filePathContentType(command.Path, command.ContentType),
+		payload,
+	), nil
+}
+
+func readFilePathReplySnapshot(ctx context.Context, opened *os.File, size int64) ([]byte, error) {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, fmt.Errorf("check iris reply file snapshot context: %w", ctxErr)
+	}
+
+	payload := make([]byte, size)
+	for offset := 0; offset < len(payload); {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, fmt.Errorf("read iris reply file snapshot: %w", ctxErr)
+		}
+
+		end := min(offset+filePathSnapshotReadBytes, len(payload))
+		read, readErr := opened.Read(payload[offset:end])
+
+		offset += read
+
+		if readErr != nil {
+			if errors.Is(readErr, io.EOF) && offset == len(payload) {
+				break
+			}
+
+			return nil, fmt.Errorf("read iris reply file chunk: %w", readErr)
+		}
+
+		if read == 0 {
+			return nil, io.ErrNoProgress
+		}
+	}
+
+	return payload, nil
+}
+
+func filePathContentType(path, configured string) string {
+	if contentType := strings.TrimSpace(configured); contentType != "" {
+		return contentType
+	}
+
+	inferred := mime.TypeByExtension(strings.ToLower(filepath.Ext(path)))
+	if inferred == "" {
+		return defaultFileReplyContentType
+	}
+
+	mediaType, _, err := mime.ParseMediaType(inferred)
+	if err != nil || strings.TrimSpace(mediaType) == "" {
+		return defaultFileReplyContentType
+	}
+
+	return mediaType
 }
 
 func (a *Sender) resolveIrisFileSender() (iris.FileSender, error) {
@@ -133,19 +245,6 @@ func (a *Sender) resolveIrisFileSender() (iris.FileSender, error) {
 	}
 
 	client, ok := a.client.(iris.FileSender)
-	if !ok || isNilFileReplyValue(client) {
-		return nil, ErrFileReplyCapabilityUnavailable
-	}
-
-	return client, nil
-}
-
-func (a *Sender) resolveIrisFilePathSender() (filePathSender, error) {
-	if a == nil || isNilFileReplyValue(a.client) {
-		return nil, fmt.Errorf("%w: iris client is nil", ErrFileReplyCapabilityUnavailable)
-	}
-
-	client, ok := a.client.(filePathSender)
 	if !ok || isNilFileReplyValue(client) {
 		return nil, ErrFileReplyCapabilityUnavailable
 	}

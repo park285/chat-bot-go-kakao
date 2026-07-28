@@ -16,6 +16,10 @@ import (
 const (
 	DefaultImageReplyPollInterval = 300 * time.Millisecond
 	DefaultImageReplyPollTimeout  = 12 * time.Second
+	replyDeliveryAccepted         = "accepted"
+	replyDeliveryAsync            = "async"
+	replyDeliveryPending          = "pending"
+	replyDeliveryQueued           = "queued"
 )
 
 type ConfirmedIrisImageReplySender struct {
@@ -110,7 +114,7 @@ func (s *ConfirmedIrisImageReplySender) confirmAccepted(ctx context.Context, acc
 	NormalizeReplyAcceptedResponse(accepted)
 
 	if accepted == nil {
-		return nil
+		return fmt.Errorf("%w: missing accepted response", iris.ErrRetryable)
 	}
 
 	if !accepted.Success {
@@ -125,7 +129,7 @@ func (s *ConfirmedIrisImageReplySender) confirmAccepted(ctx context.Context, acc
 	if requestID == "" {
 		s.logger.Warn("draw_image_status_unavailable", slog.String("reason", "missing_request_id"))
 
-		return nil
+		return fmt.Errorf("%w: missing request_id for %s delivery", iris.ErrRetryable, strings.TrimSpace(accepted.Delivery))
 	}
 
 	if err := WaitForIrisReplyDelivery(ctx, s.sender, s.pollInterval, s.pollTimeout, requestID, "image"); err != nil {
@@ -202,7 +206,7 @@ func IsDeliveredReplyState(state string) bool {
 
 func IsPendingReplyState(state string) bool {
 	switch strings.ToLower(strings.TrimSpace(state)) {
-	case "", "pending", "accepted", "queued", "processing", "dispatching", "inflight", "sending", "preparing", "prepared":
+	case "", replyDeliveryPending, replyDeliveryAccepted, replyDeliveryQueued, "processing", "dispatching", "inflight", "sending", "preparing", "prepared":
 		return true
 	default:
 		return false
@@ -219,7 +223,7 @@ func ReplyStatusDetail(status *iris.ReplyStatusSnapshot) string {
 
 func ShouldPollReplyStatus(delivery string) bool {
 	switch strings.ToLower(strings.TrimSpace(delivery)) {
-	case "async", "queued", "pending", "accepted":
+	case replyDeliveryAsync, replyDeliveryQueued, replyDeliveryPending, replyDeliveryAccepted:
 		return true
 	default:
 		return false
@@ -240,7 +244,7 @@ func NormalizeReplyAcceptedResponse(accepted *iris.ReplyAcceptedResponse) {
 		return
 	}
 
-	accepted.Delivery = "queued"
+	accepted.Delivery = replyDeliveryQueued
 
 	if !accepted.Success {
 		accepted.Success = true

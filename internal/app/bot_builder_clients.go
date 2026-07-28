@@ -157,7 +157,7 @@ func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.H2CClient, e
 		in.Cfg,
 		in.Logger,
 		botToken,
-		iris.WithReplyRetry(3),
+		iris.WithReplyRetry(1),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("build iris client options: %w", err)

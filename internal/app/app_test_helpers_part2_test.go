@@ -21,7 +21,7 @@ func newBuildBotRuntimeTestSetup(t *testing.T) buildBotRuntimeTestSetup {
 	cfg := newBotHTTPTransportConfig(paths)
 
 	cfg.IrisBaseURL = "http://iris.example"
-	cfg.IrisBotToken = "bot-token"
+	cfg.IrisBotToken = testIrisBotToken
 	cfg.IrisWebhookToken = "webhook-token"
 
 	msgProvider, promptStore, userTemplates, err := loadBotStores(cfg)

@@ -21,17 +21,13 @@ const testFileDeliverySent = "sent"
 type fakeFileCapableClient struct {
 	*fakeIrisClient
 
-	fileCalls        int
-	filePathCalls    int
-	lastRoom         string
-	lastFile         iris.ReplyFile
-	lastPath         string
-	lastContentType  string
-	lastOpts         []iris.SendOption
-	fileAccepted     *iris.ReplyAcceptedResponse
-	fileErr          error
-	filePathAccepted *iris.ReplyAcceptedResponse
-	filePathErr      error
+	fileCalls    int
+	lastRoom     string
+	lastFile     iris.ReplyFile
+	lastOpts     []iris.SendOption
+	fileAccepted *iris.ReplyAcceptedResponse
+	fileErr      error
+	fileErrs     []error
 }
 
 func (f *fakeFileCapableClient) SendFile(
@@ -46,32 +42,23 @@ func (f *fakeFileCapableClient) SendFile(
 	f.lastFile = file
 	f.lastOpts = opts
 
-	if f.fileErr != nil {
-		return nil, f.fileErr
+	if err := f.nextFileErr(); err != nil {
+		return nil, fmt.Errorf("send fake Iris file: %w", err)
 	}
 
 	return f.fileAccepted, nil
 }
 
-func (f *fakeFileCapableClient) SendFilePath(
-	_ context.Context,
-	room string,
-	path string,
-	contentType string,
-	opts ...iris.SendOption,
-) (*iris.ReplyAcceptedResponse, error) {
-	f.filePathCalls++
-
-	f.lastRoom = room
-	f.lastPath = path
-	f.lastContentType = contentType
-	f.lastOpts = opts
-
-	if f.filePathErr != nil {
-		return nil, f.filePathErr
+func (f *fakeFileCapableClient) nextFileErr() error {
+	if len(f.fileErrs) == 0 {
+		return f.fileErr
 	}
 
-	return f.filePathAccepted, nil
+	err := f.fileErrs[0]
+
+	f.fileErrs = f.fileErrs[1:]
+
+	return err
 }
 
 func TestSendFileReplyRejectsMissingCapability(t *testing.T) {
@@ -132,23 +119,28 @@ func TestSendFileReplyPreservesCallerOwnedReader(t *testing.T) {
 	assert.Equal(t, int64(len("payload")), client.lastFile.ByteLength)
 }
 
-func TestSendFileReplyDoesNotAddDownstreamHTTPRetries(t *testing.T) {
+func TestSendFileReplyRetriesTransientAdmissionErrors(t *testing.T) {
 	t.Parallel()
 
-	for _, statusCode := range []int{http.StatusConflict, http.StatusTooManyRequests} {
+	for _, statusCode := range []int{http.StatusConflict, http.StatusTooManyRequests, http.StatusServiceUnavailable} {
 		t.Run(http.StatusText(statusCode), func(t *testing.T) {
 			t.Parallel()
 
 			client := newFakeFileCapableClient()
 
-			client.fileErr = &iris.HTTPError{StatusCode: statusCode, URL: iris.PathReply}
+			client.fileErrs = []error{
+				&iris.HTTPError{StatusCode: statusCode, URL: iris.PathReply},
+				nil,
+			}
 
 			sender := NewSender(client)
 
+			sender.retry = retryPolicy{maxAttempts: 2}
+
 			err := sender.SendFileReply(t.Context(), validFileReplyCommand())
 
-			require.Error(t, err)
-			assert.Equal(t, 1, client.fileCalls)
+			require.NoError(t, err)
+			assert.Equal(t, 2, client.fileCalls)
 		})
 	}
 }
@@ -238,13 +230,6 @@ func newFakeFileCapableClient() *fakeFileCapableClient {
 			Room:      captureTestRoomID,
 			Type:      replyKindFile,
 		},
-		filePathAccepted: &iris.ReplyAcceptedResponse{
-			Success:   true,
-			Delivery:  testFileDeliverySent,
-			RequestID: "file-path-fake-1",
-			Room:      captureTestRoomID,
-			Type:      replyKindFile,
-		},
 	}
 }
 
@@ -285,5 +270,4 @@ var (
 	_ io.ReaderAt     = (*closableReaderAt)(nil)
 	_ io.Closer       = (*closableReaderAt)(nil)
 	_ iris.FileSender = (*fakeFileCapableClient)(nil)
-	_ filePathSender  = (*fakeFileCapableClient)(nil)
 )

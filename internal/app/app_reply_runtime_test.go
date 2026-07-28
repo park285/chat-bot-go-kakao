@@ -1,15 +1,25 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
 	json "github.com/park285/shared-go/pkg/json"
+	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+)
+
+const (
+	testIrisBotToken       = "bot-token"
+	testIrisQueuedDelivery = "queued"
 )
 
 func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
@@ -24,7 +34,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 
 			if err := json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
 				Success:   true,
-				Delivery:  "queued",
+				Delivery:  testIrisQueuedDelivery,
 				RequestID: "reply-1",
 				Room:      testRoomID,
 				Type:      "text",
@@ -47,13 +57,13 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 	cfg := newBotHTTPTransportConfig(repoFilePaths{})
 
 	cfg.IrisBaseURL = server.URL
-	cfg.IrisBotToken = "bot-token"
+	cfg.IrisBotToken = testIrisBotToken
 	cfg.IrisWebhookToken = "webhook-token"
 
 	replys, err := buildReplyRuntime(&botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.DiscardHandler),
-	}, iris.NewH2CClient(server.URL, "bot-token", iris.WithTransport("http1")))
+	}, iris.NewH2CClient(server.URL, testIrisBotToken, iris.WithTransport("http1")))
 	if err != nil {
 		t.Fatalf("buildReplyRuntime() error = %v", err)
 	}
@@ -64,5 +74,205 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 
 	if !called {
 		t.Fatal("reply sender did not use configured IRIS_BASE_URL")
+	}
+}
+
+func TestBuildIrisClientLeavesReplyRetryToApplicationSender(t *testing.T) {
+	t.Parallel()
+
+	var attempts atomic.Int32
+
+	firstAttempt := make(chan struct{})
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if attempts.Add(1) == 1 {
+			close(firstAttempt)
+		}
+
+		http.Error(w, "busy", http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+
+	cfg := newBotHTTPTransportConfig(repoFilePaths{})
+
+	cfg.IrisBaseURL = server.URL
+	cfg.IrisBotToken = testIrisBotToken
+
+	client, err := buildIrisClient(t.Context(), &botBuildInput{
+		Cfg:    cfg,
+		Logger: slog.New(slog.DiscardHandler),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, client.Close()) })
+
+	replies, err := buildReplyRuntime(&botBuildInput{
+		Cfg:    cfg,
+		Logger: slog.New(slog.DiscardHandler),
+	}, client)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	errCh := make(chan error, 1)
+
+	go func() {
+		errCh <- replies.ReplySender.SendReply(ctx, types.ReplyCommand{
+			RoomID:  testRoomID,
+			Message: "hello",
+		})
+	}()
+
+	select {
+	case <-firstAttempt:
+	case <-time.After(time.Second):
+		t.Fatal("first Iris reply attempt was not observed")
+	}
+
+	timer := time.NewTimer(120 * time.Millisecond)
+	defer timer.Stop()
+
+	select {
+	case err = <-errCh:
+		t.Fatalf("SendReply() returned before the application retry delay: %v", err)
+	case <-timer.C:
+	}
+
+	cancel()
+	require.Error(t, <-errCh)
+	require.Equal(t, int32(1), attempts.Load(), "the SDK must not add attempts inside the application retry attempt")
+}
+
+func TestBuildReplyRuntimeRetriesConfirmedImageAsOneOperation(t *testing.T) {
+	t.Parallel()
+
+	var sendAttempts atomic.Int32
+
+	var statusAttempts atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case iris.PathReply:
+			sendAttempts.Add(1)
+
+			if err := json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+				Success:   true,
+				Delivery:  testIrisQueuedDelivery,
+				RequestID: "image-reply-1",
+				Room:      testRoomID,
+				Type:      "image",
+			}); err != nil {
+				t.Errorf("encode image reply acceptance: %v", err)
+			}
+		case iris.PathReplyStatus + "/image-reply-1":
+			if statusAttempts.Add(1) == 1 {
+				http.Error(w, "temporary status failure", http.StatusServiceUnavailable)
+
+				return
+			}
+
+			if err := json.NewEncoder(w).Encode(iris.ReplyStatusSnapshot{
+				RequestID: "image-reply-1",
+				State:     "handoff_completed",
+			}); err != nil {
+				t.Errorf("encode image reply status: %v", err)
+			}
+		default:
+			t.Errorf("unexpected path %q", r.URL.Path)
+			http.Error(w, "unexpected path", http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	cfg := newBotHTTPTransportConfig(repoFilePaths{})
+
+	cfg.IrisBaseURL = server.URL
+	cfg.IrisBotToken = testIrisBotToken
+
+	client, err := buildIrisClient(t.Context(), &botBuildInput{
+		Cfg:    cfg,
+		Logger: slog.New(slog.DiscardHandler),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, client.Close()) })
+
+	replies, err := buildReplyRuntime(&botBuildInput{
+		Cfg:    cfg,
+		Logger: slog.New(slog.DiscardHandler),
+	}, client)
+	require.NoError(t, err)
+
+	err = replies.ImageReplier.SendImageReply(t.Context(), draw.ImageReplyCommand{
+		RoomID:          testRoomID,
+		ImageData:       []byte("\x89PNG\r\n\x1a\npayload"),
+		MIMEType:        "image/png",
+		ClientRequestID: "chatbotgo:image:runtime-1",
+	})
+	require.NoError(t, err)
+	require.Equal(t, int32(2), sendAttempts.Load(), "the complete confirmed operation must be retried")
+	require.Equal(t, int32(2), statusAttempts.Load(), "each send attempt must retain delivery confirmation")
+}
+
+func TestBuildReplyRuntimeRetriesUnconfirmableImageAdmission(t *testing.T) {
+	t.Parallel()
+
+	for _, delivery := range []string{testIrisQueuedDelivery, "async", "pending", "accepted"} {
+		t.Run(delivery, func(t *testing.T) {
+			t.Parallel()
+
+			var sendAttempts atomic.Int32
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != iris.PathReply {
+					t.Errorf("unexpected path %q", r.URL.Path)
+					http.Error(w, "unexpected path", http.StatusNotFound)
+
+					return
+				}
+
+				accepted := iris.ReplyAcceptedResponse{
+					Success:  true,
+					Delivery: delivery,
+					Room:     testRoomID,
+					Type:     "image",
+				}
+
+				if sendAttempts.Add(1) > 1 {
+					accepted.Delivery = "sent"
+					accepted.RequestID = "image-reply-confirmed"
+				}
+
+				if err := json.NewEncoder(w).Encode(accepted); err != nil {
+					t.Errorf("encode image reply acceptance: %v", err)
+				}
+			}))
+			defer server.Close()
+
+			cfg := newBotHTTPTransportConfig(repoFilePaths{})
+
+			cfg.IrisBaseURL = server.URL
+			cfg.IrisBotToken = testIrisBotToken
+
+			client, err := buildIrisClient(t.Context(), &botBuildInput{
+				Cfg:    cfg,
+				Logger: slog.New(slog.DiscardHandler),
+			})
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, client.Close()) })
+
+			replies, err := buildReplyRuntime(&botBuildInput{
+				Cfg:    cfg,
+				Logger: slog.New(slog.DiscardHandler),
+			}, client)
+			require.NoError(t, err)
+
+			err = replies.ImageReplier.SendImageReply(t.Context(), draw.ImageReplyCommand{
+				RoomID:          testRoomID,
+				ImageData:       []byte("\x89PNG\r\n\x1a\npayload"),
+				MIMEType:        "image/png",
+				ClientRequestID: "chatbotgo:image:runtime-missing-request-id",
+			})
+
+			require.NoError(t, err)
+			require.Equal(t, int32(2), sendAttempts.Load())
+		})
 	}
 }

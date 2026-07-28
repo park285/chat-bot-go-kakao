@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	iris "github.com/park285/iris-client-go/iris"
@@ -15,11 +17,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type runtimeFileReplier interface {
 	SendFileReply(context.Context, types.FileReplyCommand) error
+	SendFileReplyConfirmed(context.Context, types.FileReplyCommand) (irisreply.DeliveryOutcome, error)
 	SendFilePathReply(context.Context, types.FilePathReplyCommand) error
 }
 
@@ -49,13 +53,13 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 	cfg := newBotHTTPTransportConfig(repoFilePaths{})
 
 	cfg.IrisBaseURL = server.URL
-	cfg.IrisBotToken = "bot-token"
+	cfg.IrisBotToken = testIrisBotToken
 	cfg.IrisWebhookToken = "webhook-token"
 
 	replies, err := buildReplyRuntime(&botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.DiscardHandler),
-	}, iris.NewH2CClient(server.URL, "bot-token", iris.WithTransport("http1")))
+	}, iris.NewH2CClient(server.URL, testIrisBotToken, iris.WithTransport("http1")))
 	require.NoError(t, err)
 
 	fileReplier, ok := replies.ReplySender.(runtimeFileReplier)
@@ -72,42 +76,266 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestBuildReplyRuntimeRetriesFileAdmissionAfterSDKSingleAttempt(t *testing.T) {
+	t.Parallel()
+
+	payload := []byte("runtime-file-retry")
+
+	var (
+		attempts atomic.Int32
+		mu       sync.Mutex
+		requests []runtimeFileRequest
+	)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		request, requestErr := readRuntimeFileRequest(r)
+		if requestErr != nil {
+			t.Errorf("read runtime file request: %v", requestErr)
+			http.Error(w, "bad multipart", http.StatusBadRequest)
+
+			return
+		}
+
+		mu.Lock()
+
+		requests = append(requests, request)
+
+		mu.Unlock()
+
+		if attempts.Add(1) == 1 {
+			http.Error(w, "rate limited", http.StatusTooManyRequests)
+
+			return
+		}
+
+		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+			Success:   true,
+			Delivery:  "sent",
+			RequestID: "runtime-file-retry-1",
+			Room:      testRoomID,
+			Type:      "file",
+		}))
+	}))
+	defer server.Close()
+
+	fileReplier := buildProductionRuntimeFileReplier(t, server.URL)
+	outcome, err := fileReplier.SendFileReplyConfirmed(t.Context(), runtimeFileReplyCommand(payload, "admission-retry-1"))
+
+	require.NoError(t, err)
+	assert.Equal(t, irisreply.DeliveryFresh, outcome)
+	assert.Equal(t, int32(2), attempts.Load(), "application retry must add the second attempt")
+	assertRuntimeFileRequestsSemanticallyEqual(t, requests, payload)
+}
+
+func TestBuildReplyRuntimeRetriesWholeFileOperationAfterReplyStatusFailure(t *testing.T) {
+	t.Parallel()
+
+	payload := []byte("runtime-file-status-retry")
+
+	var (
+		sendAttempts   atomic.Int32
+		statusAttempts atomic.Int32
+		mu             sync.Mutex
+		requests       []runtimeFileRequest
+	)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case iris.PathReply:
+			request, requestErr := readRuntimeFileRequest(r)
+			if requestErr != nil {
+				t.Errorf("read runtime file request: %v", requestErr)
+				http.Error(w, "bad multipart", http.StatusBadRequest)
+
+				return
+			}
+
+			mu.Lock()
+
+			requests = append(requests, request)
+
+			mu.Unlock()
+
+			attempt := sendAttempts.Add(1)
+			duplicate := attempt > 1
+
+			assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+				Success:   true,
+				Delivery:  "queued",
+				RequestID: "runtime-file-status-retry-1",
+				Room:      testRoomID,
+				Type:      "file",
+				Duplicate: &duplicate,
+			}))
+		case iris.PathReplyStatus + "/runtime-file-status-retry-1":
+			if statusAttempts.Add(1) == 1 {
+				http.Error(w, "temporary status failure", http.StatusServiceUnavailable)
+
+				return
+			}
+
+			assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyStatusSnapshot{
+				RequestID: "runtime-file-status-retry-1",
+				State:     "handoff_completed",
+			}))
+		default:
+			t.Errorf("unexpected path %q", r.URL.Path)
+			http.Error(w, "unexpected path", http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	fileReplier := buildProductionRuntimeFileReplier(t, server.URL)
+	outcome, err := fileReplier.SendFileReplyConfirmed(t.Context(), runtimeFileReplyCommand(payload, "status-retry-1"))
+
+	require.NoError(t, err)
+	assert.Equal(t, irisreply.DeliveryFresh, outcome)
+	assert.Equal(t, int32(2), sendAttempts.Load(), "status failure must retry admission and confirmation together")
+	assert.Equal(t, int32(2), statusAttempts.Load())
+	assertRuntimeFileRequestsSemanticallyEqual(t, requests, payload)
+}
+
+func buildProductionRuntimeFileReplier(t *testing.T, baseURL string) runtimeFileReplier {
+	t.Helper()
+
+	cfg := newBotHTTPTransportConfig(repoFilePaths{})
+
+	cfg.IrisBaseURL = baseURL
+	cfg.IrisBotToken = testIrisBotToken
+
+	client, err := buildIrisClient(t.Context(), &botBuildInput{
+		Cfg:    cfg,
+		Logger: slog.New(slog.DiscardHandler),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, client.Close()) })
+
+	replies, err := buildReplyRuntime(&botBuildInput{
+		Cfg:    cfg,
+		Logger: slog.New(slog.DiscardHandler),
+	}, client)
+	require.NoError(t, err)
+
+	fileReplier, ok := replies.ReplySender.(runtimeFileReplier)
+	require.True(t, ok, "production reply sender must expose the optional Iris file capability")
+
+	return fileReplier
+}
+
+func runtimeFileReplyCommand(payload []byte, requestSuffix string) types.FileReplyCommand {
+	return types.FileReplyCommand{
+		RoomID:          testRoomID,
+		FileName:        "runtime.bin",
+		ContentType:     "application/octet-stream",
+		ByteLength:      int64(len(payload)),
+		ReaderAt:        bytes.NewReader(payload),
+		ClientRequestID: "chatbotgo:file:runtime:" + requestSuffix,
+		ThreadID:        "12345",
+		ThreadScope:     2,
+	}
+}
+
+func assertRuntimeFileRequestsSemanticallyEqual(
+	t *testing.T,
+	requests []runtimeFileRequest,
+	wantPayload []byte,
+) {
+	t.Helper()
+
+	require.Len(t, requests, 2)
+	assert.Equal(t, requests[0].Metadata, requests[1].Metadata)
+	assert.Equal(t, requests[0].FileName, requests[1].FileName)
+	assert.Equal(t, requests[0].ContentType, requests[1].ContentType)
+	assert.Equal(t, requests[0].Payload, requests[1].Payload)
+	assert.Equal(t, wantPayload, requests[0].Payload)
+	assert.NotEmpty(t, requests[0].Metadata.ClientRequestID)
+	assert.Equal(t, "file", requests[0].Metadata.Type)
+	assert.Equal(t, testRoomID, requests[0].Metadata.Room)
+	assert.Equal(t, "12345", requests[0].Metadata.ThreadID)
+	assert.Equal(t, 2, requests[0].Metadata.ThreadScope)
+	require.Len(t, requests[0].Metadata.Files, 1)
+	assert.Equal(t, "runtime.bin", requests[0].Metadata.Files[0].FileName)
+	assert.Equal(t, "application/octet-stream", requests[0].Metadata.Files[0].ContentType)
+	assert.Equal(t, int64(len(wantPayload)), requests[0].Metadata.Files[0].ByteLength)
+}
+
+type runtimeFileRequest struct {
+	Metadata    runtimeFileMetadata
+	FileName    string
+	ContentType string
+	Payload     []byte
+}
+
+type runtimeFileMetadata struct {
+	ClientRequestID string `json:"clientRequestId"`
+	Type            string `json:"type"`
+	Room            string `json:"room"`
+	ThreadID        string `json:"threadId"`
+	ThreadScope     int    `json:"threadScope"`
+	Files           []struct {
+		Index       int    `json:"index"`
+		SHA256Hex   string `json:"sha256Hex"`
+		ByteLength  int64  `json:"byteLength"`
+		ContentType string `json:"contentType"`
+		FileName    string `json:"fileName"`
+	} `json:"files"`
+}
+
 func readRuntimeFilePayload(r *http.Request) ([]byte, error) {
-	reader, err := r.MultipartReader()
-	if err != nil {
-		return nil, fmt.Errorf("create runtime multipart reader: %w", err)
-	}
-
-	metadataPart, err := reader.NextPart()
-	if err != nil {
-		return nil, fmt.Errorf("read runtime metadata part: %w", err)
-	}
-
-	if metadataPart.FormName() != "metadata" {
-		return nil, fmt.Errorf("runtime metadata form name: %q", metadataPart.FormName())
-	}
-
-	if _, copyErr := io.Copy(io.Discard, metadataPart); copyErr != nil {
-		return nil, fmt.Errorf("discard runtime metadata: %w", copyErr)
-	}
-
-	if closeErr := metadataPart.Close(); closeErr != nil {
-		return nil, fmt.Errorf("close runtime metadata part: %w", closeErr)
-	}
-
-	filePart, err := reader.NextPart()
-	if err != nil {
-		return nil, fmt.Errorf("read runtime file part: %w", err)
-	}
-
-	payload, err := io.ReadAll(filePart)
+	request, err := readRuntimeFileRequest(r)
 	if err != nil {
 		return nil, fmt.Errorf("read runtime file payload: %w", err)
 	}
 
-	if closeErr := filePart.Close(); closeErr != nil {
-		return nil, fmt.Errorf("close runtime file part: %w", closeErr)
+	return request.Payload, nil
+}
+
+func readRuntimeFileRequest(r *http.Request) (runtimeFileRequest, error) {
+	reader, err := r.MultipartReader()
+	if err != nil {
+		return runtimeFileRequest{}, fmt.Errorf("create runtime multipart reader: %w", err)
 	}
 
-	return payload, nil
+	metadataPart, err := reader.NextPart()
+	if err != nil {
+		return runtimeFileRequest{}, fmt.Errorf("read runtime metadata part: %w", err)
+	}
+
+	if metadataPart.FormName() != "metadata" {
+		return runtimeFileRequest{}, fmt.Errorf("runtime metadata form name: %q", metadataPart.FormName())
+	}
+
+	var metadata runtimeFileMetadata
+
+	if decodeErr := json.NewDecoder(metadataPart).Decode(&metadata); decodeErr != nil {
+		return runtimeFileRequest{}, fmt.Errorf("decode runtime metadata: %w", decodeErr)
+	}
+
+	if closeErr := metadataPart.Close(); closeErr != nil {
+		return runtimeFileRequest{}, fmt.Errorf("close runtime metadata part: %w", closeErr)
+	}
+
+	filePart, err := reader.NextPart()
+	if err != nil {
+		return runtimeFileRequest{}, fmt.Errorf("read runtime file part: %w", err)
+	}
+
+	fileName := filePart.FileName()
+	contentType := filePart.Header.Get("Content-Type")
+
+	payload, err := io.ReadAll(filePart)
+	if err != nil {
+		return runtimeFileRequest{}, fmt.Errorf("read runtime file payload: %w", err)
+	}
+
+	if closeErr := filePart.Close(); closeErr != nil {
+		return runtimeFileRequest{}, fmt.Errorf("close runtime file part: %w", closeErr)
+	}
+
+	return runtimeFileRequest{
+		Metadata:    metadata,
+		FileName:    fileName,
+		ContentType: contentType,
+		Payload:     payload,
+	}, nil
 }

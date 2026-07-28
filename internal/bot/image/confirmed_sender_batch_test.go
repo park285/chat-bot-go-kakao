@@ -15,6 +15,8 @@ type fakeConfirmedIrisSender struct {
 	sentImages         []fakeConfirmedSentImage
 	sentMultipleImages []fakeConfirmedSentMultipleImage
 	statusRequests     []string
+	imageAccepted      *iris.ReplyAcceptedResponse
+	useImageAccepted   bool
 }
 
 type fakeConfirmedSentImage struct {
@@ -43,6 +45,10 @@ func (f *fakeConfirmedIrisSender) SendImage(_ context.Context, room string, imag
 		imageData: append([]byte(nil), imageData...),
 		opts:      opts,
 	})
+
+	if f.useImageAccepted {
+		return f.imageAccepted, nil
+	}
 
 	return fakeConfirmedAccepted(room, "image"), nil
 }
@@ -112,6 +118,39 @@ func TestConfirmedIrisImageReplySenderDelegatesSingleCommand(t *testing.T) {
 	require.Empty(t, fake.sentMultipleImages)
 	require.Equal(t, commands[0].ImageData, fake.sentImages[0].imageData)
 	require.Empty(t, fake.statusRequests)
+}
+
+func TestConfirmedIrisImageReplySenderRejectsUnconfirmableAdmissionAsRetryable(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		accepted *iris.ReplyAcceptedResponse
+	}{
+		{name: "missing accepted response"},
+		{name: "queued without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: replyDeliveryQueued}},
+		{name: "async without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: replyDeliveryAsync}},
+		{name: "pending without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: replyDeliveryPending}},
+		{name: "accepted without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: replyDeliveryAccepted}},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			fake := &fakeConfirmedIrisSender{
+				imageAccepted:    testCase.accepted,
+				useImageAccepted: true,
+			}
+			sender := NewConfirmedIrisImageReplySender(fake, slog.New(slog.DiscardHandler))
+
+			err := sender.SendImageReply(t.Context(), confirmedBatchImageReplyCommands()[0])
+
+			require.ErrorIs(t, err, iris.ErrRetryable)
+			require.Len(t, fake.sentImages, 1)
+			require.Empty(t, fake.statusRequests)
+		})
+	}
 }
 
 func confirmedBatchImageReplyCommands() []draw.ImageReplyCommand {

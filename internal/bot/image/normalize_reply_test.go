@@ -31,7 +31,7 @@ func TestNormalizeReplyAcceptedResponse(t *testing.T) {
 			name:         "minimal 202 with omitted delivery and success is treated as queued accept",
 			in:           &iris.ReplyAcceptedResponse{Success: false, Delivery: "", RequestID: "req-omitted"},
 			wantSuccess:  true,
-			wantDelivery: "queued",
+			wantDelivery: replyDeliveryQueued,
 		},
 		{
 			name:         "explicit sync rejection keeps success false",

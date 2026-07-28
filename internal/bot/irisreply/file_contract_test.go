@@ -8,10 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"runtime"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -131,72 +127,6 @@ func TestSendFileReplyDowngradesInvalidThreadToRoomRoot(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestSendFileReplyDelegatesRetryToIrisClient(t *testing.T) {
-	t.Parallel()
-
-	payload := []byte("retry-payload")
-
-	var (
-		mu     sync.Mutex
-		bodies [][]byte
-	)
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
-		if !assert.NoError(t, err) {
-			return
-		}
-
-		mu.Lock()
-
-		bodies = append(bodies, append([]byte(nil), body...))
-
-		attempt := len(bodies)
-		mu.Unlock()
-
-		if attempt == 1 {
-			http.Error(w, "rate limited", http.StatusTooManyRequests)
-
-			return
-		}
-
-		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
-			Success:   true,
-			Delivery:  testFileDeliverySent,
-			RequestID: "file-retry-1",
-			Room:      captureTestRoomID,
-			Type:      replyKindFile,
-		}))
-	}))
-
-	defer server.Close()
-
-	client := iris.NewH2CClient(
-		server.URL,
-		"bot-token",
-		iris.WithTransport("http1"),
-		iris.WithReplyRetry(2),
-	)
-	sender := NewSender(client)
-
-	err := sender.SendFileReply(t.Context(), bottypes.FileReplyCommand{
-		RoomID:          captureTestRoomID,
-		FileName:        "retry.bin",
-		ContentType:     "application/octet-stream",
-		ByteLength:      int64(len(payload)),
-		ReaderAt:        bytes.NewReader(payload),
-		ClientRequestID: "chatbotgo:file:retry-1",
-	})
-
-	require.NoError(t, err)
-
-	mu.Lock()
-	defer mu.Unlock()
-
-	require.Len(t, bodies, 2)
-	assert.Equal(t, bodies[0], bodies[1])
-}
-
 func TestSendFileReplyRejectsUnsafeFileNameBeforeNetwork(t *testing.T) {
 	command := invalidFileReplyCommand("../report.pdf", "application/pdf", 1, "invalid-name")
 
@@ -263,47 +193,6 @@ func assertFileReplyRejectedBeforeNetwork(
 
 	require.Error(t, err)
 	assert.Zero(t, networkCalls.Load())
-}
-
-func TestSendFilePathReplyDelegatesDescriptorLifetimeToSDK(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("descriptor verification requires /proc/self/fd")
-	}
-
-	path := filepath.Join(t.TempDir(), "report.txt")
-	require.NoError(t, os.WriteFile(path, []byte("path-payload"), 0o600))
-
-	before := openFileDescriptorCount(t, path)
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _, _, payload, requestErr := readFileReplyRequest(r)
-		if !assert.NoError(t, requestErr) {
-			return
-		}
-
-		assert.Equal(t, []byte("path-payload"), payload)
-		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
-			Success:   true,
-			Delivery:  testFileDeliverySent,
-			RequestID: "file-path-1",
-			Room:      captureTestRoomID,
-			Type:      replyKindFile,
-		}))
-	}))
-
-	defer server.Close()
-
-	client := iris.NewH2CClient(server.URL, "bot-token", iris.WithTransport("http1"))
-	sender := NewSender(client)
-
-	err := sender.SendFilePathReply(t.Context(), bottypes.FilePathReplyCommand{
-		RoomID:          captureTestRoomID,
-		Path:            path,
-		ClientRequestID: "chatbotgo:file:path-1",
-	})
-
-	require.NoError(t, err)
-	assert.Equal(t, before, openFileDescriptorCount(t, path))
 }
 
 type fileReplyMetadata struct {
@@ -377,22 +266,4 @@ func readFileReplyRequest(r *http.Request) (fileReplyMetadata, string, string, [
 	}
 
 	return fileReplyMetadata{}, "", "", nil, errors.New("unexpected extra multipart part")
-}
-
-func openFileDescriptorCount(t *testing.T, path string) int {
-	t.Helper()
-
-	entries, err := os.ReadDir("/proc/self/fd")
-	require.NoError(t, err)
-
-	count := 0
-
-	for _, entry := range entries {
-		target, readErr := os.Readlink(filepath.Join("/proc/self/fd", entry.Name()))
-		if readErr == nil && target == path {
-			count++
-		}
-	}
-
-	return count
 }
