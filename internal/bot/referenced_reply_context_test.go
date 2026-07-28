@@ -9,7 +9,70 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-const canonicalType27Attachment = `{"src_type":"27","srcLogId":"source-rich","src_message":"비교 대상","src_images":[{"url":"https://dn-m.talk.kakao.com/one.jpg"},{"url":"https://dn-m.talk.kakao.com/two.jpg"}],"src_images_truncated":false}`
+const (
+	canonicalType27Attachment              = `{"src_type":"27","srcLogId":"source-rich","src_message":"비교 대상","src_images":[{"url":"https://dn-m.talk.kakao.com/one.jpg"},{"url":"https://dn-m.talk.kakao.com/two.jpg"}],"src_images_truncated":false}`
+	canonicalType71Attachment              = `{"src_type":"71","srcLogId":"source-search","src_message":"검색 결과 원문","src_images":[{"url":"https://search1.kakaocdn.net/first-thumbnail.jpg"},{"url":"https://search1.kakaocdn.net/second-thumbnail.jpg"}],"src_images_truncated":false}`
+	canonicalType71ThumbnailOnlyAttachment = `{"src_type":71,"srcLogId":"source-search","src_images":[{"url":"https://search1.kakaocdn.net/thumbnail-only.jpg"}],"src_images_truncated":false}`
+	askCompareCommand                      = "!질문 비교"
+)
+
+func TestReferencedSourceTypeCompatibility(t *testing.T) {
+	t.Parallel()
+
+	for _, sourceType := range []string{"1", "2", "27", "71"} {
+		for _, raw := range []string{sourceType, `"` + sourceType + `"`} {
+			if got := referencedSourceType([]byte(raw), nil); got != sourceType {
+				t.Fatalf("referencedSourceType(%q) = %q, want %q", raw, got, sourceType)
+			}
+		}
+	}
+}
+
+func TestParseReferencedReplyContextType71CanonicalImages(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		attachment string
+		wantText   string
+		wantURLs   []string
+	}{
+		{
+			name:       "ordered canonical thumbnails preserve order",
+			attachment: canonicalType71Attachment,
+			wantText:   "검색 결과 원문",
+			wantURLs: []string{
+				"https://search1.kakaocdn.net/first-thumbnail.jpg",
+				"https://search1.kakaocdn.net/second-thumbnail.jpg",
+			},
+		},
+		{
+			name:       "thumbnail only",
+			attachment: canonicalType71ThumbnailOnlyAttachment,
+			wantURLs:   []string{"https://search1.kakaocdn.net/thumbnail-only.jpg"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := parseReferencedReplyContext(&types.IncomingMessage{
+				Type:       image.ReplyMessageType,
+				Attachment: tt.attachment,
+			})
+
+			if !got.Applicable || !got.ExplicitReply || got.SourceType != "71" ||
+				got.SourceText != tt.wantText || !got.VisualDeclared || got.Truncated {
+				t.Fatalf("reference metadata = %#v", got)
+			}
+
+			if strings.Join(got.ImageURLs, "\n") != strings.Join(tt.wantURLs, "\n") {
+				t.Fatalf("image URLs = %#v, want %#v", got.ImageURLs, tt.wantURLs)
+			}
+		})
+	}
+}
 
 func TestParseReferencedReplyContextType27GeneralAndOpen(t *testing.T) {
 	t.Parallel()
@@ -64,73 +127,184 @@ func TestParseReferencedReplyContextBoundsAndDeduplicatesImages(t *testing.T) {
 		images = append(images, `{"url":"https://dn-m.talk.kakao.com/`+string(rune('a'+index))+`.jpg"}`)
 	}
 
-	attachment := `{"src_type":"27","src_images":[` + strings.Join(append(images, images[0]), ",") + `]}`
-	got := parseReferencedReplyContext(&types.IncomingMessage{Type: image.ReplyMessageType, Attachment: attachment})
+	for _, sourceType := range []string{"27", "71"} {
+		attachment := `{"src_type":"` + sourceType + `","src_images":[` + strings.Join(append(images, images[0]), ",") + `]}`
+		got := parseReferencedReplyContext(&types.IncomingMessage{Type: image.ReplyMessageType, Attachment: attachment})
 
-	if len(got.ImageURLs) != maxReferencedImages || !got.Truncated {
-		t.Fatalf("bounded context = %#v", got)
+		if len(got.ImageURLs) != maxReferencedImages || !got.Truncated {
+			t.Fatalf("source type %s bounded context = %#v", sourceType, got)
+		}
 	}
 }
 
-func TestServiceGroundsType27TextAndAllImagesForGeneralAndOpen(t *testing.T) {
-	for _, tt := range []struct {
-		name    string
-		message *types.IncomingMessage
+func TestServiceGroundsCanonicalTextAndImagesForGeneralAndOpen(t *testing.T) {
+	sources := []struct {
+		name       string
+		attachment string
+		threadID   string
+		wantPrompt string
+		wantURLs   []string
 	}{
 		{
-			name: "general",
-			message: &types.IncomingMessage{
-				Text: "!질문 동일조건으로 비교", RoomID: captureTestRoomID, UserID: captureTestUserID,
-				Type: image.ReplyMessageType, Attachment: canonicalType27Attachment,
+			name:       "type 27",
+			attachment: canonicalType27Attachment,
+			threadID:   "source-rich",
+			wantPrompt: "[답장한 원문]\n비교 대상\n\n[답장 이미지: 2개]\n\n[현재 질문]\n동일조건으로 비교",
+			wantURLs: []string{
+				"https://dn-m.talk.kakao.com/one.jpg",
+				"https://dn-m.talk.kakao.com/two.jpg",
 			},
 		},
 		{
-			name: "open",
-			message: &types.IncomingMessage{
-				Text: "!질문 동일조건으로 비교", RoomID: captureTestRoomID, UserID: captureTestUserID,
-				Type: "1", ThreadID: "source-rich", ThreadScope: 3, Attachment: canonicalType27Attachment,
+			name:       "type 71",
+			attachment: canonicalType71Attachment,
+			threadID:   "source-search",
+			wantPrompt: "[답장한 원문]\n검색 결과 원문\n\n[답장 이미지: 2개]\n\n[현재 질문]\n동일조건으로 비교",
+			wantURLs: []string{
+				"https://search1.kakaocdn.net/first-thumbnail.jpg",
+				"https://search1.kakaocdn.net/second-thumbnail.jpg",
 			},
 		},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			generator := &stubGenerator{reply: testActionAnswer}
-			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{})
+	}
 
-			svc.downloadImageFn = func(_ context.Context, imageURL string) (*image.ImageDownloadResult, error) {
-				return &image.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImageJPEG}, nil
-			}
+	for _, source := range sources {
+		for _, route := range []struct {
+			name string
+			open bool
+		}{
+			{name: "general"},
+			{name: "open", open: true},
+		} {
+			t.Run(source.name+"/"+route.name, func(t *testing.T) {
+				assertCanonicalReferenceGrounding(
+					t,
+					source.attachment,
+					source.threadID,
+					source.wantPrompt,
+					source.wantURLs,
+					route.open,
+				)
+			})
+		}
+	}
+}
 
-			svc.HandleIncoming(withInlineCommandJobs(t.Context()), tt.message)
+func assertCanonicalReferenceGrounding(
+	t *testing.T,
+	attachment string,
+	threadID string,
+	wantPrompt string,
+	wantURLs []string,
+	open bool,
+) {
+	t.Helper()
 
-			if generator.calls != 1 || len(generator.input.InputImages) != 2 {
-				t.Fatalf("generator calls = %d, images = %d", generator.calls, len(generator.input.InputImages))
-			}
+	message := &types.IncomingMessage{
+		Text:       "!질문 동일조건으로 비교",
+		RoomID:     captureTestRoomID,
+		UserID:     captureTestUserID,
+		Type:       image.ReplyMessageType,
+		Attachment: attachment,
+	}
 
-			if string(generator.input.InputImages[0].Data) != "https://dn-m.talk.kakao.com/one.jpg" ||
-				string(generator.input.InputImages[1].Data) != "https://dn-m.talk.kakao.com/two.jpg" {
-				t.Fatalf("input images = %#v", generator.input.InputImages)
-			}
+	if open {
+		message.Type = "1"
+		message.ThreadID = threadID
+		message.ThreadScope = 3
+	}
 
-			wantPrompt := "[답장한 원문]\n비교 대상\n\n[답장 이미지: 2개]\n\n[현재 질문]\n동일조건으로 비교"
-			last := generator.input.Messages[len(generator.input.Messages)-1]
+	generator := &stubGenerator{reply: testActionAnswer}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{})
 
-			if last.Content != wantPrompt {
-				t.Fatalf("prompt = %q, want %q", last.Content, wantPrompt)
-			}
-		})
+	svc.downloadImageFn = func(_ context.Context, imageURL string) (*image.ImageDownloadResult, error) {
+		return &image.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImageJPEG}, nil
+	}
+
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), message)
+
+	if generator.calls != 1 || len(generator.input.InputImages) != len(wantURLs) {
+		t.Fatalf("generator calls = %d, images = %d", generator.calls, len(generator.input.InputImages))
+	}
+
+	for index, wantURL := range wantURLs {
+		if string(generator.input.InputImages[index].Data) != wantURL {
+			t.Fatalf("input images = %#v", generator.input.InputImages)
+		}
+	}
+
+	last := generator.input.Messages[len(generator.input.Messages)-1]
+
+	if last.Content != wantPrompt {
+		t.Fatalf("prompt = %q, want %q", last.Content, wantPrompt)
+	}
+}
+
+func TestServiceGroundsType71ThumbnailOnly(t *testing.T) {
+	t.Parallel()
+
+	generator := &stubGenerator{reply: testActionAnswer}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{})
+
+	svc.downloadImageFn = func(_ context.Context, imageURL string) (*image.ImageDownloadResult, error) {
+		return &image.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImageJPEG}, nil
+	}
+
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+		Text:       askCompareCommand,
+		RoomID:     captureTestRoomID,
+		UserID:     captureTestUserID,
+		Type:       image.ReplyMessageType,
+		Attachment: canonicalType71ThumbnailOnlyAttachment,
+	})
+
+	if generator.calls != 1 || len(generator.input.InputImages) != 1 {
+		t.Fatalf("generator calls = %d, images = %d", generator.calls, len(generator.input.InputImages))
+	}
+
+	last := generator.input.Messages[len(generator.input.Messages)-1]
+	wantPrompt := "[답장 이미지: 1개]\n\n[현재 질문]\n비교"
+
+	if last.Content != wantPrompt {
+		t.Fatalf("prompt = %q, want %q", last.Content, wantPrompt)
 	}
 }
 
 func TestServiceFailsClosedWhenType27HasNoUsableImages(t *testing.T) {
 	for _, message := range []*types.IncomingMessage{
 		{
-			Text: "!질문 비교", RoomID: captureTestRoomID, UserID: captureTestUserID, Type: image.ReplyMessageType,
+			Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID, Type: image.ReplyMessageType,
 			Attachment: `{"src_type":"27","src_message":"비교 대상","src_images":[],"src_images_truncated":false}`,
 		},
 		{
-			Text: "!질문 비교", RoomID: captureTestRoomID, UserID: captureTestUserID, Type: "1",
+			Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID, Type: "1",
 			ThreadID: "source-rich", ThreadScope: 3,
 			Attachment: `{"src_type":"27","src_message":"비교 대상","src_images":[],"src_images_truncated":false}`,
+		},
+	} {
+		generator := &stubGenerator{reply: testActionAnswer}
+		replier := &stubReplier{}
+		svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
+		svc.HandleIncoming(withInlineCommandJobs(t.Context()), message)
+
+		if generator.calls != 0 {
+			t.Fatalf("generator calls = %d, want 0", generator.calls)
+		}
+
+		assertSingleReply(t, replier.messages, "image_reference_unavailable")
+	}
+}
+
+func TestServiceFailsClosedWhenType71CanonicalImagesUnavailable(t *testing.T) {
+	attachment := `{"src_type":"71","src_message":"검색 결과 원문","src_images":[],"src_images_truncated":false,` +
+		`"C":{"THL":[{"TH":{"THU":"https://raw.example/thumb.jpg"}}]},"P":{"L":"https://raw.example/other.jpg"}}`
+	for _, message := range []*types.IncomingMessage{
+		{
+			Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
+			Type: image.ReplyMessageType, Attachment: attachment,
+		},
+		{
+			Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
+			Type: "1", ThreadID: "source-search", ThreadScope: 3, Attachment: attachment,
 		},
 	} {
 		generator := &stubGenerator{reply: testActionAnswer}

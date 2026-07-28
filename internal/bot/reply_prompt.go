@@ -17,7 +17,11 @@ const (
 )
 
 func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referencedReplyContext) {
-	if parsed == nil || parsed.Kind != parse.CommandAsk || !context.Applicable {
+	if parsed == nil || !context.Applicable {
+		return
+	}
+
+	if parsed.Kind != parse.CommandAsk && parsed.Kind != parse.CommandAskImage {
 		return
 	}
 

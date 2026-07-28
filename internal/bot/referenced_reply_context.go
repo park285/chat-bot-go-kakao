@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	maxReferencedImages        = 10
+	maxReferencedImages        = image.MaxReferencedImageCount
 	maxReferencedImageURLBytes = 2_048
 )
 
@@ -78,10 +78,11 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 		context.SourceText = strings.TrimSpace(wire.SourceMessageAlt)
 	}
 
-	context.VisualDeclared = context.SourceType == "2" || context.SourceType == "27"
+	context.VisualDeclared = context.SourceType == "2" || context.SourceType == "27" || context.SourceType == "71"
 	context.Truncated = wire.SourceImagesTruncated
 
-	if context.SourceType == "27" {
+	if context.SourceType == "27" || context.SourceType == "71" {
+		// 상위 truncation 표시는 canonical 목록이 일부라는 뜻이며, 남은 유효 항목은 계속 근거로 사용한다.
 		context.ImageURLs, context.Truncated = boundedReferencedImageURLs(
 			wire.SourceImages,
 			context.Truncated,
@@ -106,7 +107,7 @@ func referencedSourceType(primary, alternate json.RawMessage) string {
 		raw = bytes.TrimSpace(alternate)
 	}
 
-	for _, sourceType := range []string{"1", "2", "27"} {
+	for _, sourceType := range []string{"1", "2", "27", "71"} {
 		if bytes.Equal(raw, []byte(sourceType)) || bytes.Equal(raw, []byte(`"`+sourceType+`"`)) {
 			return sourceType
 		}

@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"testing"
@@ -46,8 +47,8 @@ func TestReferencedReplyText(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			context := parseReferencedReplyContext(&types.IncomingMessage{Type: tt.messageType, Attachment: tt.attachment})
-			got, truncated := boundedReferencedReplyText(context.SourceText)
+			replyContext := parseReferencedReplyContext(&types.IncomingMessage{Type: tt.messageType, Attachment: tt.attachment})
+			got, truncated := boundedReferencedReplyText(replyContext.SourceText)
 
 			if got != tt.want || truncated != tt.truncated {
 				t.Fatalf("referencedReplyText() = (%q, %t), want (%q, %t)", got, truncated, tt.want, tt.truncated)
@@ -117,15 +118,54 @@ func TestServiceAskIncludesReferencedReplyText(t *testing.T) {
 	}
 }
 
+func TestServiceAskImageIncludesReferencedReplyText(t *testing.T) {
+	t.Parallel()
+
+	generator := &stubGenerator{reply: testActionAnswer}
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubUserPreferences{},
+		generator,
+		&stubReplier{},
+		allowGuard{},
+		nil,
+		Options{},
+	)
+
+	svc.downloadImageFn = func(_ context.Context, imageURL string) (*image.ImageDownloadResult, error) {
+		return &image.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImageJPEG}, nil
+	}
+
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+		Text:       "!질문 이미지 동일조건으로 비교",
+		RoomID:     captureTestRoomID,
+		UserID:     captureTestUserID,
+		Type:       image.ReplyMessageType,
+		Attachment: `{"src_type":"27","src_message":"비교 대상","src_images":[{"url":"https://dn-m.talk.kakao.com/source.jpg"}]}`,
+	})
+
+	if generator.calls != 1 || len(generator.input.InputImages) != 1 {
+		t.Fatalf("generator calls = %d, images = %d", generator.calls, len(generator.input.InputImages))
+	}
+
+	wantPrompt := "[답장한 원문]\n비교 대상\n\n[답장 이미지: 1개]\n\n[현재 질문]\n동일조건으로 비교"
+	last := generator.input.Messages[len(generator.input.Messages)-1]
+
+	if last.Content != wantPrompt {
+		t.Fatalf("prompt = %q, want %q", last.Content, wantPrompt)
+	}
+}
+
 func TestApplyQuotedReplyMarksTruncatedContext(t *testing.T) {
 	t.Parallel()
 
 	parsed := parse.ParseCommand("!질문 설명해줘")
-	context := parseReferencedReplyContext(&types.IncomingMessage{
+	replyContext := parseReferencedReplyContext(&types.IncomingMessage{
 		Type:       image.ReplyMessageType,
 		Attachment: quotedTextAttachment(strings.Repeat("가", maxQuotedReplyRunes+1)),
 	})
-	applyReferencedReplyContext(&parsed, context)
+	applyReferencedReplyContext(&parsed, replyContext)
 
 	if !strings.HasPrefix(parsed.Prompt, truncatedQuotedReplyHeader+"\n") {
 		t.Fatalf("prompt prefix = %q, want truncated reply header", parsed.Prompt[:min(len(parsed.Prompt), 80)])
