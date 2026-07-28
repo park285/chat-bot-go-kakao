@@ -21,6 +21,10 @@ func TestWithDefaultOptionsDerivesCommandAskBudget(t *testing.T) {
 	if got.CommandAskJobTimeout != 3*time.Minute+15*time.Second {
 		t.Fatalf("CommandAskJobTimeout = %v, want 3m15s", got.CommandAskJobTimeout)
 	}
+
+	if got.CommandImageJobTimeout != 135*time.Second {
+		t.Fatalf("CommandImageJobTimeout = %v, want 135s", got.CommandImageJobTimeout)
+	}
 }
 
 func TestWithDefaultOptionsPreservesValidExplicitAskBudget(t *testing.T) {
@@ -74,6 +78,16 @@ func TestValidateServiceOptionsRejectsUnderBudgetAndNegativeValues(t *testing.T)
 				},
 			},
 			want: "CLIPROXY_STREAM_TIMEOUT must be positive",
+		},
+		{
+			name: "image under budget",
+			opts: Options{
+				ImageVisionTimeout: 90 * time.Second,
+				AsyncOptions: AsyncOptions{
+					CommandImageJobTimeout: 134999 * time.Millisecond,
+				},
+			},
+			want: "command.image_timeout_ms must be >= cumulative_image_download_budget + IMAGE_VISION_TIMEOUT + execution_margin",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

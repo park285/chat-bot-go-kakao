@@ -31,6 +31,7 @@ func TestExecutionPartitionConcurrencyMatrix(t *testing.T) {
 	aDraw := partition("user-a", "!그림 고양이")
 	aStandardAgain := partition("user-a", "!질문 다시")
 	aDrawAgain := partition("user-a", "!그림 강아지")
+	aDrawAlias := partition("user-a", "!질문 이미지 생성 해질녘 바다")
 
 	if aStandard.PaidWorkCoordinate().String() == bStandard.PaidWorkCoordinate().String() {
 		t.Fatal("different users must have different standard partitions")
@@ -46,6 +47,10 @@ func TestExecutionPartitionConcurrencyMatrix(t *testing.T) {
 
 	if aDraw.PaidWorkCoordinate().String() != aDrawAgain.PaidWorkCoordinate().String() {
 		t.Fatal("one user's draw work must remain in one partition")
+	}
+
+	if aDraw.PaidWorkCoordinate().String() != aDrawAlias.PaidWorkCoordinate().String() {
+		t.Fatal("question draw aliases must use the canonical draw partition")
 	}
 }
 

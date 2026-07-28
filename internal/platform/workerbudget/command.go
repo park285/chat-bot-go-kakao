@@ -6,13 +6,30 @@ import (
 	"time"
 )
 
-const maxDuration = time.Duration(1<<63 - 1)
+const (
+	maxDuration                    = time.Duration(1<<63 - 1)
+	MaxReferencedImageCount        = 10
+	ReferencedImageDownloadTimeout = 15 * time.Second
+	ReferencedImageDownloadBudget  = 30 * time.Second
+	ImageCommandExecutionMargin    = 15 * time.Second
+)
 
 // AskTimeoutBudget은 provider stream과 terminal cleanup을 모두 포함하는 command ask 예산이다.
 type AskTimeoutBudget struct {
 	StreamTimeout  time.Duration
 	CleanupTimeout time.Duration
 	Minimum        time.Duration
+}
+
+// ImageTimeoutBudget은 참조 이미지 순차 download와 vision provider 호출을 포함하는 command image 실행 예산이다.
+// Managed finalizer cleanup은 callback 시작 시점에 별도 context를 받으므로 이 예산에 중복 포함하지 않는다.
+type ImageTimeoutBudget struct {
+	ImageCount      int
+	DownloadTimeout time.Duration
+	DownloadBudget  time.Duration
+	VisionTimeout   time.Duration
+	ExecutionMargin time.Duration
+	Minimum         time.Duration
 }
 
 // CalculateAskTimeoutBudget은 command ask worker가 가져야 할 최소 timeout을 계산한다.
@@ -65,6 +82,81 @@ func ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout time.Duration)
 		millisecondsCeil64(budget.Minimum),
 		millisecondsCeil64(budget.StreamTimeout),
 		millisecondsCeil64(budget.CleanupTimeout),
+	)
+}
+
+// CalculateImageTimeoutBudget은 command image worker가 가져야 할 최소 실행 timeout을 계산한다.
+func CalculateImageTimeoutBudget(imageCount int, downloadTimeout, visionTimeout time.Duration) (ImageTimeoutBudget, error) {
+	if imageCount < 1 {
+		return ImageTimeoutBudget{}, fmt.Errorf("referenced image count must be positive: %d", imageCount)
+	}
+
+	if imageCount > MaxReferencedImageCount {
+		return ImageTimeoutBudget{}, fmt.Errorf("referenced image count exceeds maximum: actual=%d maximum=%d", imageCount, MaxReferencedImageCount)
+	}
+
+	if downloadTimeout <= 0 {
+		return ImageTimeoutBudget{}, fmt.Errorf("image download timeout must be positive: %s", downloadTimeout)
+	}
+
+	if visionTimeout <= 0 {
+		return ImageTimeoutBudget{}, fmt.Errorf("IMAGE_VISION_TIMEOUT must be positive: %s", visionTimeout)
+	}
+
+	if downloadTimeout > maxDuration/time.Duration(imageCount) {
+		return ImageTimeoutBudget{}, fmt.Errorf(
+			"command image download budget overflows time.Duration: image_count=%d image_download_timeout=%s",
+			imageCount,
+			downloadTimeout,
+		)
+	}
+
+	downloadBudget := min(time.Duration(int64(downloadTimeout)*int64(imageCount)), ReferencedImageDownloadBudget)
+
+	if visionTimeout > maxDuration-downloadBudget || ImageCommandExecutionMargin > maxDuration-downloadBudget-visionTimeout {
+		return ImageTimeoutBudget{}, fmt.Errorf(
+			"command image timeout budget overflows time.Duration: download_budget=%s IMAGE_VISION_TIMEOUT=%s execution_margin=%s",
+			downloadBudget,
+			visionTimeout,
+			ImageCommandExecutionMargin,
+		)
+	}
+
+	return ImageTimeoutBudget{
+		ImageCount:      imageCount,
+		DownloadTimeout: downloadTimeout,
+		DownloadBudget:  downloadBudget,
+		VisionTimeout:   visionTimeout,
+		ExecutionMargin: ImageCommandExecutionMargin,
+		Minimum:         downloadBudget + visionTimeout + ImageCommandExecutionMargin,
+	}, nil
+}
+
+// ValidateImageTimeout은 명시적 image timeout이 순차 download와 vision provider 예산을 모두 포함하는지 검증한다.
+func ValidateImageTimeout(imageTimeout time.Duration, imageCount int, downloadTimeout, visionTimeout time.Duration) error {
+	budget, err := CalculateImageTimeoutBudget(imageCount, downloadTimeout, visionTimeout)
+	if err != nil {
+		return fmt.Errorf("calculate command image timeout budget: %w", err)
+	}
+
+	if imageTimeout <= 0 {
+		return fmt.Errorf(
+			"command.image_timeout_ms must be positive; actual=%d",
+			millisecondsCeil64(imageTimeout),
+		)
+	}
+
+	if imageTimeout >= budget.Minimum {
+		return nil
+	}
+
+	return fmt.Errorf(
+		"command.image_timeout_ms must be >= cumulative_image_download_budget + IMAGE_VISION_TIMEOUT + execution_margin; actual=%d required=%d (cumulative_image_download_budget=%d + IMAGE_VISION_TIMEOUT=%d + execution_margin=%d)",
+		millisecondsCeil64(imageTimeout),
+		millisecondsCeil64(budget.Minimum),
+		millisecondsCeil64(budget.DownloadBudget),
+		millisecondsCeil64(budget.VisionTimeout),
+		millisecondsCeil64(budget.ExecutionMargin),
 	)
 }
 

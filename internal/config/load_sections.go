@@ -39,5 +39,9 @@ func loadConfigFromEnvWithOptions(ctx context.Context, role string, level slog.L
 		return nil, fmt.Errorf("validate command timeout budget: %w", err)
 	}
 
+	if err := validateCommandImageTimeout(cfg.CommandImageJobTimeout, cfg.ImageVisionTimeout); err != nil {
+		return nil, fmt.Errorf("validate command image timeout budget: %w", err)
+	}
+
 	return cfg, nil
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
@@ -207,6 +208,16 @@ func applyCommandTimeoutDefaults(opts *Options) {
 			opts.CommandAskJobTimeout = budget.Minimum
 		}
 	}
+
+	if opts.CommandImageJobTimeout == 0 {
+		if budget, err := workerbudget.CalculateImageTimeoutBudget(
+			image.MaxReferencedImageCount,
+			image.ImageDownloadTimeout,
+			opts.ImageVisionTimeout,
+		); err == nil {
+			opts.CommandImageJobTimeout = budget.Minimum
+		}
+	}
 }
 
 func validateServiceOptions(opts *Options) error {
@@ -220,6 +231,15 @@ func validateServiceOptions(opts *Options) error {
 		opts.CommandCleanupTimeout,
 	); err != nil {
 		return fmt.Errorf("validate command ask timeout budget: %w", err)
+	}
+
+	if err := workerbudget.ValidateImageTimeout(
+		opts.CommandImageJobTimeout,
+		image.MaxReferencedImageCount,
+		image.ImageDownloadTimeout,
+		opts.ImageVisionTimeout,
+	); err != nil {
+		return fmt.Errorf("validate command image timeout budget: %w", err)
 	}
 
 	if err := validateMentionInboxOptions(opts); err != nil {

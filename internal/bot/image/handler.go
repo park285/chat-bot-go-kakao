@@ -11,6 +11,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
 var (
@@ -95,6 +96,16 @@ func (c Controller) HandleIncomingReferencedImagesCommand(
 	switch parsed.Kind {
 	case parse.CommandDrawImage, parse.CommandDrawImageEdit:
 		if len(imageURLs) != 1 {
+			if c.Deps.Runtime.RejectIfBanned(meta) {
+				return true
+			}
+
+			if meta == nil || strings.TrimSpace(meta.UserID) == "" {
+				c.Deps.Runtime.ObserveIgnoredCommand()
+
+				return true
+			}
+
 			c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.draw.multiple_references_unsupported"), types.ReplyPolicy{
 				FailureLog: "send_draw_multiple_references_unsupported_failed",
 			})
@@ -271,11 +282,22 @@ func (c Controller) downloadReferencedImages(
 	ctx context.Context,
 	imageURLs []string,
 ) ([]ImageDownloadResult, int, string, error) {
+	downloadCtx, cancel := context.WithTimeout(ctx, workerbudget.ReferencedImageDownloadBudget)
+	defer cancel()
+
 	results := make([]ImageDownloadResult, 0, len(imageURLs))
 	totalBytes := 0
 
 	for _, imageURL := range imageURLs {
-		result, err := c.Deps.Runtime.DownloadImage(ctx, imageURL)
+		remainingBytes := MaxImageDownloadSize - totalBytes
+		if remainingBytes <= 0 {
+			return nil, 0, imageURL, errReferencedImagesTooLarge
+		}
+
+		result, err := c.Deps.Runtime.DownloadImage(
+			withImageDownloadByteLimit(downloadCtx, remainingBytes),
+			imageURL,
+		)
 		if err != nil {
 			return nil, 0, imageURL, fmt.Errorf("download referenced image: %w", err)
 		}

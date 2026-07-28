@@ -131,15 +131,15 @@ func ParseCommand(raw string) ParsedCommand {
 }
 
 // IsDrawWork는 durable admission에서 draw execution lane만 판정하는 경량 경로다.
-// 실제 ParseCommand와 parseDrawCommand를 공유하므로 명령 문법을 중복 구현하지 않는다.
+// 실제 ParseCommand 결과를 사용해 !질문 이미지 생성 별칭도 같은 lane으로 보낸다.
 func IsDrawWork(raw string) bool {
 	if raw == "" || raw[0] != '!' {
 		return false
 	}
 
-	parsed, ok := parseDrawCommand(raw)
+	parsed := ParseCommand(raw)
 
-	return ok && parsed.Kind == CommandDrawImage
+	return parsed.Accepted && parsed.Kind == CommandDrawImage
 }
 
 func parseDrawCommand(raw string) (ParsedCommand, bool) {

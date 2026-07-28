@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
@@ -70,6 +71,46 @@ func TestProcessImageQuestionsEnforcesCumulativeByteLimit(t *testing.T) {
 	assertSingleImageReply(t, h.replies, "image_download_failed")
 }
 
+func TestProcessImageQuestionsSharesPhaseDeadlineAndShrinksReadLimit(t *testing.T) {
+	h := newImageControllerHarness(t)
+
+	var (
+		deadlines        []time.Time
+		remainingBudgets []time.Duration
+		byteLimits       []int
+	)
+
+	h.downloadFn = func(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
+		deadline, ok := ctx.Deadline()
+		if !ok {
+			t.Fatal("image download context has no cumulative deadline")
+		}
+
+		deadlines = append(deadlines, deadline)
+		remainingBudgets = append(remainingBudgets, time.Until(deadline))
+		byteLimits = append(byteLimits, imageDownloadByteLimit(ctx))
+
+		return &ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImagePNG}, nil
+	}
+
+	h.controller().ProcessImageQuestions(t.Context(), testImageMeta(), []string{firstReferencedImage, secondReferencedImage}, testPromptWhatImage)
+
+	if len(deadlines) != 2 || !deadlines[0].Equal(deadlines[1]) {
+		t.Fatalf("download deadlines = %#v, want one shared phase deadline", deadlines)
+	}
+
+	for _, remaining := range remainingBudgets {
+		if remaining <= 0 || remaining > 30*time.Second {
+			t.Fatalf("download phase budget = %v, want (0, 30s]", remaining)
+		}
+	}
+
+	wantLimits := []int{MaxImageDownloadSize, MaxImageDownloadSize - len(firstReferencedImage)}
+	if len(byteLimits) != len(wantLimits) || byteLimits[0] != wantLimits[0] || byteLimits[1] != wantLimits[1] {
+		t.Fatalf("download byte limits = %#v, want %#v", byteLimits, wantLimits)
+	}
+}
+
 func TestMultipleReferencedImagesRejectDrawWithoutChoosingFirst(t *testing.T) {
 	h := newImageControllerHarness(t)
 	parsed := parse.ParseCommand("!그림 배경 변경")
@@ -82,5 +123,50 @@ func TestMultipleReferencedImagesRejectDrawWithoutChoosingFirst(t *testing.T) {
 
 	if len(h.draw.editCalls) != 0 || len(h.draw.threadReferenceCalls) != 0 {
 		t.Fatalf("draw calls = %#v / %#v", h.draw.editCalls, h.draw.threadReferenceCalls)
+	}
+}
+
+func TestMultipleReferencedImagesPreserveUserGates(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name        string
+		userID      string
+		wantBanned  int
+		wantIgnored int
+	}{
+		{name: "banned user", userID: testBannedUser, wantBanned: 1},
+		{name: "missing user", wantIgnored: 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			h := newImageControllerHarness(t)
+			meta := testImageMeta()
+
+			meta.UserID = tt.userID
+
+			handled := h.controller().HandleIncomingReferencedImagesCommand(
+				t.Context(),
+				meta,
+				[]string{firstReferencedImage, secondReferencedImage},
+				parse.ParseCommand("!그림 배경 변경"),
+				false,
+			)
+			if !handled {
+				t.Fatal("multi-image draw was not consumed")
+			}
+
+			if h.rejectedCommands != tt.wantBanned || h.ignoredCommands != tt.wantIgnored || len(h.replies) != 0 {
+				t.Fatalf(
+					"gates = (banned=%d ignored=%d replies=%d), want (%d %d 0)",
+					h.rejectedCommands,
+					h.ignoredCommands,
+					len(h.replies),
+					tt.wantBanned,
+					tt.wantIgnored,
+				)
+			}
+		})
 	}
 }

@@ -62,6 +62,11 @@ func resolveChatBotJobProfile(cfg *Config) ChatBotJobProfile {
 		profile.Command.AskTimeoutMS = durationMillisecondsCeil(minimumAskTimeout)
 	}
 
+	minimumImageTimeout := minimumCommandImageJobTimeout(cfg.ImageVisionTimeout)
+	if minimumImageTimeout > 0 {
+		profile.Command.ImageTimeoutMS = durationMillisecondsCeil(minimumImageTimeout)
+	}
+
 	if cfg.WorkerShutdownTimeout > 0 {
 		profile.Shutdown.TimeoutMS = int(cfg.WorkerShutdownTimeout / time.Millisecond)
 	}

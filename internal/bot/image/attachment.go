@@ -8,18 +8,20 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	json "github.com/park285/shared-go/pkg/json"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
 const (
-	ImageMessageType     = "2"
-	ReplyMessageType     = "26"
-	MaxImageDownloadSize = 20 << 20 // 20 MB (Gemini InlineData 상한)
+	ImageMessageType        = "2"
+	ReplyMessageType        = "26"
+	MaxImageDownloadSize    = 20 << 20 // 20 MB (Gemini InlineData 상한)
+	MaxReferencedImageCount = workerbudget.MaxReferencedImageCount
 )
 
-const ImageDownloadTimeout = 15 * time.Second
+const ImageDownloadTimeout = workerbudget.ReferencedImageDownloadTimeout
 
 const maxReferencedImageAttachmentDepth = 5
 
@@ -40,6 +42,26 @@ var ImageHTTPClient = &http.Client{
 	CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 		return ErrImageDownloadRedirect
 	},
+}
+
+type imageDownloadByteLimitContextKey struct{}
+
+func withImageDownloadByteLimit(ctx context.Context, maxBytes int) context.Context {
+	if maxBytes <= 0 || maxBytes >= MaxImageDownloadSize {
+		return ctx
+	}
+
+	return context.WithValue(ctx, imageDownloadByteLimitContextKey{}, maxBytes)
+}
+
+func imageDownloadByteLimit(ctx context.Context) int {
+	if ctx != nil {
+		if maxBytes, ok := ctx.Value(imageDownloadByteLimitContextKey{}).(int); ok && maxBytes > 0 && maxBytes < MaxImageDownloadSize {
+			return maxBytes
+		}
+	}
+
+	return MaxImageDownloadSize
 }
 
 type imageAttachment struct {
@@ -318,15 +340,16 @@ func DownloadImageWithClient(ctx context.Context, imageURL string, client *http.
 		return nil, fmt.Errorf("download image status %d", resp.StatusCode)
 	}
 
-	reader := io.LimitReader(resp.Body, MaxImageDownloadSize+1)
+	maxBytes := imageDownloadByteLimit(ctx)
+	reader := io.LimitReader(resp.Body, int64(maxBytes)+1)
 
 	data, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, fmt.Errorf("read image body: %w", err)
 	}
 
-	if len(data) > MaxImageDownloadSize {
-		return nil, fmt.Errorf("image exceeds %d bytes", MaxImageDownloadSize)
+	if len(data) > maxBytes {
+		return nil, fmt.Errorf("image exceeds %d bytes", maxBytes)
 	}
 
 	mimeType := resp.Header.Get("Content-Type")

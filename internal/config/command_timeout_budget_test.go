@@ -48,6 +48,36 @@ func TestValidateCommandAskTimeoutBoundary(t *testing.T) {
 	}
 }
 
+func TestCommandImageTimeoutBudgetUsesCumulativeDownloadsAndVision(t *testing.T) {
+	t.Parallel()
+
+	budget, err := calculateCommandImageTimeoutBudget(90 * time.Second)
+	if err != nil {
+		t.Fatalf("calculateCommandImageTimeoutBudget() error = %v", err)
+	}
+
+	if budget.DownloadBudget != 30*time.Second || budget.ExecutionMargin != 15*time.Second || budget.Minimum != 135*time.Second {
+		t.Fatalf("budget = %#v, want 30s downloads + 90s vision + 15s margin", budget)
+	}
+
+	if got := minimumCommandImageJobTimeout(90 * time.Second); got != 135*time.Second {
+		t.Fatalf("minimumCommandImageJobTimeout() = %v, want 135s", got)
+	}
+}
+
+func TestValidateCommandImageTimeoutBoundary(t *testing.T) {
+	t.Parallel()
+
+	err := validateCommandImageTimeout(134999*time.Millisecond, 90*time.Second)
+	if err == nil || !strings.Contains(err.Error(), "required=135000") {
+		t.Fatalf("validateCommandImageTimeout() error = %v, want required=135000", err)
+	}
+
+	if err := validateCommandImageTimeout(135*time.Second, 90*time.Second); err != nil {
+		t.Fatalf("validateCommandImageTimeout(135s) error = %v", err)
+	}
+}
+
 func TestCommandAskTimeoutBudgetRejectsInvalidInputs(t *testing.T) {
 	t.Parallel()
 

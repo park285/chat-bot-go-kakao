@@ -9,9 +9,10 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
-func TestEnqueueImageQuestionJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
+func TestEnqueueImageQuestionDownloadBudgetSurvivesExpiredInboundDeadline(t *testing.T) {
 	t.Parallel()
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
@@ -51,20 +52,20 @@ func TestEnqueueImageQuestionJobCeilingSurvivesExpiredInboundDeadline(t *testing
 		t.Fatal("EnqueueImageQuestion() = false, want true")
 	}
 
-	want := commandJobTimeout(svc, "image")
+	want := workerbudget.ReferencedImageDownloadBudget
 
 	select {
 	case got := <-result:
 		if got.err != nil {
-			t.Fatalf("image job ctx already expired at start (%v); inbound cancellation leaked into the job ceiling", got.err)
+			t.Fatalf("image download ctx already expired at start (%v); inbound cancellation leaked into the job ceiling", got.err)
 		}
 
 		if !got.ok {
-			t.Fatal("image job ctx has no Deadline; job ceiling is not threaded through the async image path")
+			t.Fatal("image download ctx has no Deadline; cumulative budget is not threaded through the async image path")
 		}
 
 		if got.remaining < want-time.Second || got.remaining > want+5*time.Second {
-			t.Fatalf("image job ceiling remaining = %v, want ~%v measured from job start", got.remaining, want)
+			t.Fatalf("image download budget remaining = %v, want ~%v measured from phase start", got.remaining, want)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("image command job did not run within 2s")

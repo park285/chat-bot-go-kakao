@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -307,5 +308,23 @@ func TestDownloadImageWithClient_AcceptsImageContentType(t *testing.T) {
 
 	if string(result.Data) != "fake-png-data" {
 		t.Errorf("Data = %q, want %q", string(result.Data), "fake-png-data")
+	}
+}
+
+func TestDownloadImageWithClient_RespectsContextByteLimit(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.WriteHeader(http.StatusOK)
+		writeResponseBody(t, w, []byte("123456"))
+	}))
+	defer server.Close()
+
+	ctx := withImageDownloadByteLimit(t.Context(), 5)
+	_, err := DownloadImageWithClient(ctx, server.URL+"/img.png", &http.Client{Timeout: 5 * time.Second})
+
+	if err == nil || !strings.Contains(err.Error(), "image exceeds 5 bytes") {
+		t.Fatalf("DownloadImageWithClient() error = %v, want context byte limit", err)
 	}
 }

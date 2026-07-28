@@ -8,6 +8,8 @@ import (
 
 var askTimeoutBudgetSink AskTimeoutBudget
 
+var imageTimeoutBudgetSink ImageTimeoutBudget
+
 func TestCalculateAskTimeoutBudget(t *testing.T) {
 	t.Parallel()
 
@@ -70,6 +72,71 @@ func TestCalculateAskTimeoutBudgetRejectsInvalidAndOverflowInputs(t *testing.T) 
 	}
 }
 
+func TestCalculateImageTimeoutBudget(t *testing.T) {
+	t.Parallel()
+
+	budget, err := CalculateImageTimeoutBudget(10, 15*time.Second, 90*time.Second)
+	if err != nil {
+		t.Fatalf("CalculateImageTimeoutBudget() error = %v", err)
+	}
+
+	if budget.DownloadBudget != 30*time.Second || budget.VisionTimeout != 90*time.Second || budget.ExecutionMargin != 15*time.Second || budget.Minimum != 135*time.Second {
+		t.Fatalf("budget = %#v, want 30s + 90s + 15s = 135s", budget)
+	}
+}
+
+func TestValidateImageTimeoutBoundary(t *testing.T) {
+	t.Parallel()
+
+	err := ValidateImageTimeout(134999*time.Millisecond, 10, 15*time.Second, 90*time.Second)
+	if err == nil {
+		t.Fatal("ValidateImageTimeout(134999ms) error = nil")
+	}
+
+	for _, fragment := range []string{
+		"command.image_timeout_ms must be >= cumulative_image_download_budget + IMAGE_VISION_TIMEOUT + execution_margin",
+		"actual=134999",
+		"required=135000",
+		"cumulative_image_download_budget=30000",
+		"IMAGE_VISION_TIMEOUT=90000",
+		"execution_margin=15000",
+	} {
+		if !strings.Contains(err.Error(), fragment) {
+			t.Fatalf("validation error %q does not contain %q", err, fragment)
+		}
+	}
+
+	if err := ValidateImageTimeout(135*time.Second, 10, 15*time.Second, 90*time.Second); err != nil {
+		t.Fatalf("ValidateImageTimeout(135s) error = %v", err)
+	}
+}
+
+func TestCalculateImageTimeoutBudgetRejectsInvalidAndOverflowInputs(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name     string
+		count    int
+		download time.Duration
+		vision   time.Duration
+	}{
+		{name: "zero count", download: time.Second, vision: time.Second},
+		{name: "over max count", count: MaxReferencedImageCount + 1, download: time.Second, vision: time.Second},
+		{name: "zero download", count: 1, vision: time.Second},
+		{name: "zero vision", count: 1, download: time.Second},
+		{name: "download multiplication overflow", count: 2, download: maxDuration, vision: time.Second},
+		{name: "sum overflow", count: 1, download: time.Second, vision: maxDuration},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if _, err := CalculateImageTimeoutBudget(test.count, test.download, test.vision); err == nil {
+				t.Fatal("CalculateImageTimeoutBudget() error = nil")
+			}
+		})
+	}
+}
+
 func TestDurationMillisecondConversions(t *testing.T) {
 	t.Parallel()
 
@@ -105,6 +172,20 @@ func TestCalculateAskTimeoutBudgetAllocationBudget(t *testing.T) {
 	})
 	if allocations != 0 {
 		t.Fatalf("CalculateAskTimeoutBudget() allocations = %.2f, want 0", allocations)
+	}
+}
+
+func TestCalculateImageTimeoutBudgetAllocationBudget(t *testing.T) {
+	allocations := testing.AllocsPerRun(1000, func() {
+		budget, err := CalculateImageTimeoutBudget(10, 15*time.Second, 90*time.Second)
+		if err != nil {
+			panic(err)
+		}
+
+		imageTimeoutBudgetSink = budget
+	})
+	if allocations != 0 {
+		t.Fatalf("CalculateImageTimeoutBudget() allocations = %.2f, want 0", allocations)
 	}
 }
 
