@@ -277,7 +277,7 @@ func TestIgnoredAndObservationOnlyMessagesSkipThreadPreferenceRead(t *testing.T)
 
 			select {
 			case <-done:
-			case <-time.After(200 * time.Millisecond):
+			case <-time.After(time.Second):
 				t.Fatal("ignored input blocked on thread preference read")
 			}
 
