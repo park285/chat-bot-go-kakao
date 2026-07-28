@@ -162,6 +162,8 @@ func TestPrePushGateFingerprintProtocol(t *testing.T) {
 		"BASE_SHA=",
 		"HEAD_SHA=",
 		"PRE_PUSH_MODE=fast",
+		"RUN_DB_TESTS=true",
+		"TEST_DATABASE_URL=",
 		"DB_TEST_IMAGE=registry.invalid/private:credential-bearing-value@sha256:22c89fe0d0f507606260237fd55e51f6137f58b2d5bcf6152242b96d9fe8f9a4",
 	)
 
@@ -220,6 +222,8 @@ func TestPrePushGateDocsOnlyReusableStillRunsReleaseCheck(t *testing.T) {
 		"BASE_SHA=1111111111111111111111111111111111111111",
 		"HEAD_SHA=2222222222222222222222222222222222222222",
 		"PRE_PUSH_MODE=fast",
+		"RUN_DB_TESTS=true",
+		"TEST_DATABASE_URL=",
 	)
 
 	if output, err := cmd.CombinedOutput(); err != nil {
