@@ -19,6 +19,7 @@ func testChainedPrimaryAttemptPreservesReserves(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
+
 	parentDeadline, ok := ctx.Deadline()
 	if !ok {
 		t.Fatal("parent context has no deadline")
@@ -32,9 +33,11 @@ func testChainedPrimaryAttemptPreservesReserves(t *testing.T) {
 	if got == nil || fallback.calls != 1 {
 		t.Fatalf("result = %#v, fallback.calls = %d, want fallback success", got, fallback.calls)
 	}
+
 	if primary.deadline.IsZero() {
 		t.Fatal("primary context has no deadline")
 	}
+
 	if reserved := parentDeadline.Sub(primary.deadline); reserved < 120*time.Millisecond {
 		t.Fatalf("primary context reserve = %s, want at least %s", reserved, 120*time.Millisecond)
 	}
@@ -90,6 +93,7 @@ func testChainedEditPrimaryAttemptPreservesReserves(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
+
 	parentDeadline, ok := ctx.Deadline()
 	if !ok {
 		t.Fatal("parent context has no deadline")
@@ -103,9 +107,11 @@ func testChainedEditPrimaryAttemptPreservesReserves(t *testing.T) {
 	if got == nil || fallback.editCalls != 1 {
 		t.Fatalf("result = %#v, fallback.editCalls = %d, want fallback edit success", got, fallback.editCalls)
 	}
+
 	if primary.editDeadline.IsZero() {
 		t.Fatal("primary edit context has no deadline")
 	}
+
 	if reserved := parentDeadline.Sub(primary.editDeadline); reserved < 120*time.Millisecond {
 		t.Fatalf("primary edit context reserve = %s, want at least %s", reserved, 120*time.Millisecond)
 	}
