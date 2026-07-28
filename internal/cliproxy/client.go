@@ -30,6 +30,19 @@ type Client struct {
 	provider        provider
 }
 
+func doHTTP(client *http.Client, req *http.Request) (*http.Response, error) {
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("execute http request: %w", err)
+	}
+
+	if resp == nil {
+		return nil, errors.New("http client returned nil response")
+	}
+
+	return resp, nil
+}
+
 func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64, opt *ClientOptions) *Client {
 	normalizedOpt := withDefaultClientOptions(opt)
 	normalizedOptPtr := &normalizedOpt

@@ -19,7 +19,10 @@ func (r *ValkeyRepository) LoadOrMigrate(ctx context.Context, sid string) (memty
 		return memtypes.Snapshot{}, fmt.Errorf("load repository client: %w", err)
 	}
 
-	stateResp, metaResp, recentResp, recentMetaResp := r.loadSnapshotResponses(ctx, client, sid)
+	stateResp, metaResp, recentResp, recentMetaResp, err := r.loadSnapshotResponses(ctx, client, sid)
+	if err != nil {
+		return memtypes.Snapshot{}, fmt.Errorf("load session memory responses: %w", err)
+	}
 
 	loadErr := firstResultError(stateResp, metaResp, recentResp, recentMetaResp)
 	if loadErr != nil {
@@ -66,15 +69,22 @@ func (r *ValkeyRepository) LoadOrMigrate(ctx context.Context, sid string) (memty
 	return snapshot, nil
 }
 
-func (r *ValkeyRepository) loadSnapshotResponses(ctx context.Context, client valkey.Client, sid string) (valkey.ValkeyResult, valkey.ValkeyResult, valkey.ValkeyResult, valkey.ValkeyResult) {
+func (r *ValkeyRepository) loadSnapshotResponses(ctx context.Context, client valkey.Client, sid string) (valkey.ValkeyResult, valkey.ValkeyResult, valkey.ValkeyResult, valkey.ValkeyResult, error) {
 	results := client.DoMulti(ctx,
 		client.B().Get().Key(StateKey(sid)).Build(),
 		client.B().Hgetall().Key(MetaKey(sid)).Build(),
 		client.B().Lrange().Key(RecentKey(sid)).Start(0).Stop(-1).Build(),
 		client.B().Hgetall().Key(RecentMetaKey(sid)).Build(),
 	)
+	if len(results) != 4 {
+		return valkey.ValkeyResult{}, valkey.ValkeyResult{}, valkey.ValkeyResult{}, valkey.ValkeyResult{}, fmt.Errorf("validate load snapshot responses: %w", resultCountError("load snapshot", len(results), 4))
+	}
 
-	return results[0], results[1], results[2], results[3]
+	return results[0], results[1], results[2], results[3], nil
+}
+
+func resultCountError(operation string, got, want int) error {
+	return fmt.Errorf("%s result count = %d, want %d", operation, got, want)
 }
 
 func firstResultError(results ...valkey.ValkeyResult) error {

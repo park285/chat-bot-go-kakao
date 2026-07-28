@@ -165,6 +165,10 @@ func prepareDrawStateRecord(
 		return preparedDrawStateRecord{}, fmt.Errorf("validate draw state input: %w", err)
 	}
 
+	if meta == nil {
+		return preparedDrawStateRecord{}, fmt.Errorf("validate draw state input: validate draw state metadata: %w", ErrDrawStateCoordinationKey)
+	}
+
 	keys, err := drawStateStoreKeys(meta)
 	if err != nil {
 		return preparedDrawStateRecord{}, fmt.Errorf("resolve draw state keys: %w", err)

@@ -1,11 +1,31 @@
 package memoryv2
 
 import (
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/valkey-io/valkey-go"
+
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
+
+func TestVerifyCommitPrefixRejectsNilAndShortResults(t *testing.T) {
+	t.Parallel()
+
+	repo, _, client := newTestRepository(t)
+
+	for _, results := range [][]valkey.ValkeyResult{nil, make([]valkey.ValkeyResult, 1)} {
+		err := repo.verifyCommitPrefix(t.Context(), shortDoMultiClient{Client: client, results: results}, CommitParams{SID: "sid-short-prefix", BatchTurns: 1})
+		if err == nil {
+			t.Fatalf("verifyCommitPrefix(len=%d) error = nil, want count error", len(results))
+		}
+
+		if !strings.Contains(err.Error(), "result count") {
+			t.Fatalf("verifyCommitPrefix(len=%d) error = %q, want result count context", len(results), err)
+		}
+	}
+}
 
 func TestCommitCompactionRejectsPrefixMismatchAndTrimsOnlyOnCommit(t *testing.T) {
 	t.Parallel()

@@ -4,6 +4,10 @@ import "strings"
 
 func renderMarkdownChecklistLineWithMode(line string, kakao bool) string {
 	parts := reMarkdownChecklist.FindStringSubmatch(line)
+	if len(parts) < 5 {
+		return line
+	}
+
 	checkMark := "✖"
 
 	if strings.EqualFold(strings.TrimSpace(parts[3]), "x") {
@@ -15,11 +19,19 @@ func renderMarkdownChecklistLineWithMode(line string, kakao bool) string {
 
 func renderMarkdownOrderedListLineWithMode(line string, kakao bool) string {
 	parts := reMarkdownOrderedList.FindStringSubmatch(line)
+	if len(parts) < 4 {
+		return line
+	}
+
 	return markdownListIndent(len(parts[1])/2, kakao) + parts[2] + ". " + parts[3]
 }
 
 func renderMarkdownBulletListLineWithMode(line string, kakao bool) string {
 	parts := reMarkdownBulletList.FindStringSubmatch(line)
+	if len(parts) < 4 {
+		return line
+	}
+
 	level := len(parts[1]) / 2
 
 	return markdownListIndent(level, kakao) + markdownBulletForLevel(level) + " " + parts[3]

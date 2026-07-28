@@ -98,6 +98,10 @@ func (r *ValkeyRepository) verifyCommitPrefix(ctx context.Context, client valkey
 		client.B().Lindex().Key(RecentKey(params.SID)).Index(0).Build(),
 		client.B().Lindex().Key(RecentKey(params.SID)).Index(int64(params.BatchTurns-1)).Build(),
 	)
+	if len(results) != 2 {
+		return fmt.Errorf("load commit prefix: %w", resultCountError("commit prefix", len(results), 2))
+	}
+
 	if err := firstResultError(results...); err != nil {
 		return fmt.Errorf("load commit prefix: %w", err)
 	}

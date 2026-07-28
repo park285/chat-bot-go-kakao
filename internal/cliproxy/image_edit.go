@@ -188,7 +188,7 @@ func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType stri
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	req.Header.Set("Content-Type", contentType)
 
-	resp, err := c.imageEditHTTP.Do(req)
+	resp, err := doHTTP(c.imageEditHTTP, req)
 	if err != nil {
 		return nil, fmt.Errorf("do image edit request: %w", err)
 	}
@@ -232,6 +232,10 @@ func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType stri
 }
 
 func imageEditProviderError(resp *http.Response, logger *slog.Logger) error {
+	if resp == nil {
+		return errors.New("image edit provider response is nil")
+	}
+
 	statusErr := contentFreeProviderStatusError("image edit", resp.StatusCode)
 
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxImageEditErrorResponseBytes+1))

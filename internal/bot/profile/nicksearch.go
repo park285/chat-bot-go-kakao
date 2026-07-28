@@ -113,7 +113,9 @@ func (c Controller) collectNickSearchMatches(ctx context.Context, meta *types.Me
 
 	matches := make([]NickSearchMatch, 0, len(order))
 	for _, userID := range order {
-		matches = append(matches, *matchByID[userID])
+		if match := matchByID[userID]; match != nil {
+			matches = append(matches, *match)
+		}
 	}
 
 	sortNickSearchMatches(matches)
@@ -148,6 +150,10 @@ func collectCurrentNickMatches(allMembers []NicknameMember, query string, add fu
 func resolveNickSearchCurrentNicknames(matchByID map[string]*NickSearchMatch, order []string, memberNickByID map[string]string) {
 	for _, userID := range order {
 		match := matchByID[userID]
+		if match == nil {
+			continue
+		}
+
 		if strings.TrimSpace(match.CurrentNick) != "" {
 			continue
 		}

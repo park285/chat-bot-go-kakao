@@ -79,6 +79,28 @@ func TestRenderMarkdownMatchesUpstreamKakaoFixture(t *testing.T) {
 	}
 }
 
+func TestMarkdownLineRenderersLeaveNonMatchesUnchanged(t *testing.T) {
+	t.Parallel()
+
+	const line = "plain text"
+
+	for name, render := range map[string]func(string) string{
+		"heading":    func(input string) string { return renderMarkdownHeadingLine(input, MarkdownOptions{}) },
+		"blockquote": func(input string) string { return renderMarkdownBlockquoteLine(input, MarkdownOptions{}) },
+		"checklist":  func(input string) string { return renderMarkdownChecklistLineWithMode(input, false) },
+		"ordered":    func(input string) string { return renderMarkdownOrderedListLineWithMode(input, false) },
+		"bullet":     func(input string) string { return renderMarkdownBulletListLineWithMode(input, false) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := render(line); got != line {
+				t.Fatalf("renderer(%q) = %q, want unchanged", line, got)
+			}
+		})
+	}
+}
+
 func TestRenderMarkdownMatchesUpstreamWrappedCodeBlockFixture(t *testing.T) {
 	t.Parallel()
 

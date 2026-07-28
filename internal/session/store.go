@@ -45,6 +45,10 @@ func NewStore(client valkey.Client, ttl time.Duration) *Store {
 }
 
 func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (Session, error) {
+	if s == nil {
+		return Session{}, fmt.Errorf("load session client: %w", errStoreUnavailable)
+	}
+
 	client, err := s.clientOrError()
 	if err != nil {
 		return Session{}, fmt.Errorf("load session client: %w", err)
@@ -85,6 +89,10 @@ func (s *Store) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, 
 }
 
 func (s *Store) appendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+	if s == nil {
+		return fmt.Errorf("append turn pair client: %w", errStoreUnavailable)
+	}
+
 	client, err := s.clientOrError()
 	if err != nil {
 		return fmt.Errorf("append turn pair client: %w", err)
@@ -116,6 +124,10 @@ func (s *Store) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, 
 }
 
 func (s *Store) appendTurnPairManaged(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+	if s == nil {
+		return fmt.Errorf("append managed turn pair client: %w", errStoreUnavailable)
+	}
+
 	client, err := s.clientOrError()
 	if err != nil {
 		return fmt.Errorf("append managed turn pair client: %w", err)
@@ -133,6 +145,10 @@ func (s *Store) appendTurnPairManaged(ctx context.Context, sessionID, roomID, us
 }
 
 func (s *Store) Reset(ctx context.Context, roomID, threadID, userID string) error {
+	if s == nil {
+		return fmt.Errorf("reset session client: %w", errStoreUnavailable)
+	}
+
 	client, err := s.clientOrError()
 	if err != nil {
 		return fmt.Errorf("reset session client: %w", err)

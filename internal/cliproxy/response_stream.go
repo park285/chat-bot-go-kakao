@@ -58,7 +58,7 @@ func (c *Client) runStream(ctx context.Context, payload []byte, requestedModel s
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.streamHTTP.Do(req)
+	resp, err := doHTTP(c.streamHTTP, req)
 	if err != nil {
 		return CompletionResult{}, fmt.Errorf("do streaming request: %w", err)
 	}

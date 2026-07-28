@@ -334,6 +334,10 @@ func DownloadImageWithClient(ctx context.Context, imageURL string, client *http.
 		return nil, fmt.Errorf("download image: %w", err)
 	}
 
+	if resp == nil {
+		return nil, errors.New("download image returned nil response")
+	}
+
 	defer resp.Body.Close() //nolint:errcheck // HTTP response body close 에러는 무시해도 안전.
 
 	if resp.StatusCode != http.StatusOK {

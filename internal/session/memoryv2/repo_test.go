@@ -1,6 +1,7 @@
 package memoryv2
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -10,6 +11,16 @@ import (
 
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
+
+type shortDoMultiClient struct {
+	valkey.Client
+
+	results []valkey.ValkeyResult
+}
+
+func (c shortDoMultiClient) DoMulti(_ context.Context, _ ...valkey.Completed) []valkey.ValkeyResult {
+	return c.results
+}
 
 func newTestRepository(t *testing.T) (*ValkeyRepository, *miniredis.Miniredis, valkey.Client) {
 	t.Helper()

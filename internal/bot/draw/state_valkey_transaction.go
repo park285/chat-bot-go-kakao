@@ -26,6 +26,14 @@ func storeDrawStateTransaction(
 	commands = append(commands, client.B().Exec().Build())
 
 	responses := client.DoMulti(ctx, commands...)
+	if len(responses) != len(commands) {
+		return fmt.Errorf(
+			"validate draw state transaction start: draw state transaction response count %d, want %d",
+			len(responses),
+			len(commands),
+		)
+	}
+
 	if startErr := validateDrawStateTransactionStart(responses, len(commands)); startErr != nil {
 		return fmt.Errorf("validate draw state transaction start: %w", startErr)
 	}
@@ -63,6 +71,14 @@ func validateDrawStateTransactionStart(responses []valkey.ValkeyResult, commandC
 }
 
 func validateDrawStateTransactionQueue(responses []valkey.ValkeyResult, keys []string) error {
+	if responses == nil {
+		return fmt.Errorf("draw state transaction response count 0, want at least %d", len(keys)+2)
+	}
+
+	if len(responses) < len(keys)+2 {
+		return fmt.Errorf("draw state transaction response count %d, want at least %d", len(responses), len(keys)+2)
+	}
+
 	for i, key := range keys {
 		response := responses[i+1]
 		if responseErr := response.Error(); responseErr != nil {

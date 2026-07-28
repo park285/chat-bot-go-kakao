@@ -187,6 +187,10 @@ func (c *Client) fetchJSON(ctx context.Context, endpoint string, dest any) error
 		return fmt.Errorf("execute request: %w", err)
 	}
 
+	if resp == nil {
+		return errors.New("execute request returned nil response")
+	}
+
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if closeErr := closeResponseBody(resp.Body); closeErr != nil {
 		if readErr != nil {

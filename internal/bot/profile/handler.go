@@ -94,6 +94,11 @@ func (c Controller) sendProfileImage(
 
 		return false
 	}
+	if result == nil {
+		c.handleProfileImageDownloadFailure(ctx, meta, targetUserID, imageURL, profileIndex, profileCount, ErrProfileImageNotFound)
+
+		return false
+	}
 
 	c.logProfileImageDownloadSuccess(meta, targetUserID, result, profileIndex, profileCount)
 

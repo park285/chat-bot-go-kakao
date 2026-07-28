@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/valkey-io/valkey-go"
+
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
@@ -174,6 +176,28 @@ func TestAppendExchangeKeepsResultWhenCatalogRefreshFails(t *testing.T) {
 
 	if len(index) != 1 || index[0] != sid {
 		t.Fatalf("index = %#v, want [%q] recovered by next append", index, sid)
+	}
+}
+
+func TestRefreshAppendCatalogKeysLogsNilAndShortResults(t *testing.T) {
+	t.Parallel()
+
+	repo, _, client := newTestRepository(t)
+
+	for _, results := range [][]valkey.ValkeyResult{nil, make([]valkey.ValkeyResult, 1)} {
+		var logBuf strings.Builder
+
+		repo.logger = slog.New(slog.NewTextHandler(&logBuf, nil))
+		repo.refreshAppendCatalogKeys(t.Context(), shortDoMultiClient{Client: client, results: results}, AppendParams{
+			SID:        "sid-short-catalog",
+			RoomID:     appendTestRoomID,
+			UserID:     appendTestUserID,
+			TTLSeconds: 120,
+		}, repo.now())
+
+		if !strings.Contains(logBuf.String(), "session_append_catalog_refresh_failed") || !strings.Contains(logBuf.String(), "result count") {
+			t.Fatalf("refreshAppendCatalogKeys(len=%d) log = %q, want count warning", len(results), logBuf.String())
+		}
 	}
 }
 

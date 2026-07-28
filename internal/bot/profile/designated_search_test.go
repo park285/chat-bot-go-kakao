@@ -29,6 +29,7 @@ type stubReplyRuntime struct {
 	downloadErrs      map[string]error
 	downloadDataByURL map[string][]byte
 	downloadMIMEByURL map[string]string
+	downloadNilByURL  map[string]bool
 	sentImages        [][]byte
 	sentImageCommands []draw.ImageReplyCommand
 }
@@ -45,6 +46,9 @@ func (s *stubReplyRuntime) DownloadImage(_ context.Context, imageURL string) (*i
 	s.downloadedURLs = append(s.downloadedURLs, imageURL)
 	if err := s.downloadErrs[imageURL]; err != nil {
 		return nil, err
+	}
+	if s.downloadNilByURL[imageURL] {
+		return nil, nil
 	}
 
 	data := s.downloadDataByURL[imageURL]

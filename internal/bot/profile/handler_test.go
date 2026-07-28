@@ -102,3 +102,19 @@ func TestSendProfileImagePreservesDownloadedMIMEType(t *testing.T) {
 		t.Fatalf("sent image MIMEType = %q, want video/mp4", got)
 	}
 }
+
+func TestSendProfileImageRejectsNilDownloadResult(t *testing.T) {
+	t.Parallel()
+
+	profileURL := "https://example.com/profile.jpg"
+	rt := &stubReplyRuntime{downloadNilByURL: map[string]bool{profileURL: true}}
+	ctrl := Controller{Deps: Deps{Runtime: rt}}
+
+	ok := ctrl.sendProfileImage(t.Context(), t.Context(), &types.MessageContext{RoomID: profileTestRoomID}, "target-1", profileURL, 1, 1)
+	if ok {
+		t.Fatal("sendProfileImage() = true, want false for nil download result")
+	}
+	if len(rt.sentImageCommands) != 0 {
+		t.Fatalf("sentImageCommands = %d, want 0", len(rt.sentImageCommands))
+	}
+}

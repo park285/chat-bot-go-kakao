@@ -242,6 +242,16 @@ func TestValkeyDrawStateStoreStoreRejectsMalformedOrFailedExecResults(t *testing
 	}
 }
 
+func TestValidateDrawStateTransactionResponsesRejectShortSlices(t *testing.T) {
+	if err := validateDrawStateTransactionStart(nil, 2); err == nil {
+		t.Fatal("validateDrawStateTransactionStart(nil) error = nil, want response count error")
+	}
+
+	if err := validateDrawStateTransactionQueue(nil, []string{"first"}); err == nil {
+		t.Fatal("validateDrawStateTransactionQueue(nil) error = nil, want response count error")
+	}
+}
+
 func newTransactionTestStore(t *testing.T, mini *miniredis.Miniredis, ttl time.Duration) (*ValkeyDrawStateStore, valkey.Client) {
 	t.Helper()
 

@@ -91,6 +91,8 @@ func (r *ValkeyRepository) runAppendExchangeTransaction(
 	now time.Time,
 	pinned bool,
 ) (int64, error) {
+	expectedResultCount := 0
+
 	execResults, err := runTransaction(ctx, client, RecentKey(params.SID), func(builder valkey.Builder) []valkey.Completed {
 		recentMetaKey := RecentMetaKey(params.SID)
 		commands := []valkey.Completed{
@@ -123,10 +125,16 @@ func (r *ValkeyRepository) runAppendExchangeTransaction(
 			}
 		}
 
+		expectedResultCount = len(commands)
+
 		return commands
 	})
 	if err != nil {
 		return 0, fmt.Errorf("append exchange transaction: %w", err)
+	}
+
+	if len(execResults) != expectedResultCount || len(execResults) == 0 {
+		return 0, fmt.Errorf("validate append exchange transaction: %w", resultCountError("append exchange transaction", len(execResults), expectedResultCount))
 	}
 
 	recentLen, err := execResults[0].AsInt64()
@@ -201,6 +209,12 @@ func (r *ValkeyRepository) refreshAppendCatalogKeys(ctx context.Context, client 
 		client.B().Get().Key(activeKey).Build(),
 	)
 
+	if len(results) != 2 {
+		r.logAppendCatalogRefreshError(params, resultCountError("append catalog refresh", len(results), 2))
+
+		return
+	}
+
 	err := firstResultError(results...)
 	if err == nil {
 		activeSID, getErr := results[1].ToString()
@@ -218,6 +232,10 @@ func (r *ValkeyRepository) refreshAppendCatalogKeys(ctx context.Context, client 
 		return
 	}
 
+	r.logAppendCatalogRefreshError(params, err)
+}
+
+func (r *ValkeyRepository) logAppendCatalogRefreshError(params AppendParams, err error) {
 	logger := r.logger
 	if logger == nil {
 		logger = slog.Default()

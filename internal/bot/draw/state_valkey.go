@@ -103,11 +103,15 @@ func (s *ValkeyDrawStateStore) currentUsage(
 	}
 
 	values := s.client.DoMulti(ctx, commands...)
+	if len(values) != len(keys) {
+		return drawStateUsage{}, fmt.Errorf("draw state usage response count %d, want %d", len(values), len(keys))
+	}
+
 	encodedUserKey := escapeDrawStateKeyPart(userKey)
 
 	var usage drawStateUsage
 
-	for i := range values {
+	for i := range keys {
 		rawBytes, rawErr := values[i].AsInt64()
 		if rawErr != nil {
 			return drawStateUsage{}, fmt.Errorf("measure draw state usage record %q: %w", keys[i], rawErr)

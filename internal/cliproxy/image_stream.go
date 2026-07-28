@@ -40,7 +40,7 @@ func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, r
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.streamHTTP.Do(req)
+	resp, err := doHTTP(c.streamHTTP, req)
 	if err != nil {
 		return nil, fmt.Errorf("do image generation streaming request: %w", err)
 	}

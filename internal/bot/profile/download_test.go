@@ -10,6 +10,22 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 )
 
+type nilResponseRoundTripper struct{}
+
+func (nilResponseRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, nil
+}
+
+func TestDownloadMediaWithClientRejectsNilResponse(t *testing.T) {
+	t.Parallel()
+
+	client := &http.Client{Transport: nilResponseRoundTripper{}}
+	_, err := DownloadMediaWithClient(t.Context(), "https://example.com/profile.jpg", client)
+	if err == nil {
+		t.Fatal("DownloadMediaWithClient() error = nil, want missing response error")
+	}
+}
+
 func TestDownloadMediaWithClientAcceptsVideoMP4(t *testing.T) {
 	t.Parallel()
 

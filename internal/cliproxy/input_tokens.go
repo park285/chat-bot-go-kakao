@@ -61,7 +61,7 @@ func (c *Client) CountInputTokens(ctx context.Context, req *CompletionRequest) (
 		httpReq.Header.Set("Authorization", "Bearer "+c.apiKey)
 	}
 
-	resp, err := c.streamHTTP.Do(httpReq)
+	resp, err := doHTTP(c.streamHTTP, httpReq)
 	if err != nil {
 		return 0, fmt.Errorf("do input token request: %w", err)
 	}

@@ -3,6 +3,7 @@ package beopmang
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -284,6 +285,10 @@ func (c *Client) executeGet(ctx context.Context, endpoint string, headers http.H
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("execute request: %w", err)
+	}
+
+	if resp == nil {
+		return nil, errors.New("execute request returned nil response")
 	}
 
 	return resp, nil

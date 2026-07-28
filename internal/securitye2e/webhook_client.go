@@ -200,6 +200,10 @@ func (c *WebhookClient) Send(ctx context.Context, invocation WebhookInvocation) 
 		return fmt.Errorf("send signed H3 webhook: %w", err)
 	}
 
+	if response == nil {
+		return errors.New("send signed H3 webhook returned nil response")
+	}
+
 	defer func() { _ = response.Body.Close() }()
 
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, webhookResponseDrainLimit))
@@ -220,6 +224,10 @@ func (c *WebhookClient) Health(ctx context.Context) error {
 	response, err := c.client.Do(request)
 	if err != nil {
 		return fmt.Errorf("get webhook health: %w", err)
+	}
+
+	if response == nil {
+		return errors.New("get webhook health returned nil response")
 	}
 
 	defer func() { _ = response.Body.Close() }()

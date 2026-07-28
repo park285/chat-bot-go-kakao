@@ -2,6 +2,7 @@ package memoryv2
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +11,23 @@ import (
 
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
+
+func TestLoadSnapshotResponsesRejectsNilAndShortResults(t *testing.T) {
+	t.Parallel()
+
+	repo, _, client := newTestRepository(t)
+
+	for _, results := range [][]valkey.ValkeyResult{nil, make([]valkey.ValkeyResult, 3)} {
+		_, _, _, _, err := repo.loadSnapshotResponses(t.Context(), shortDoMultiClient{Client: client, results: results}, "sid-short-results")
+		if err == nil {
+			t.Fatalf("loadSnapshotResponses(len=%d) error = nil, want count error", len(results))
+		}
+
+		if !strings.Contains(err.Error(), "result count") {
+			t.Fatalf("loadSnapshotResponses(len=%d) error = %q, want result count context", len(results), err)
+		}
+	}
+}
 
 func TestLoadOrMigrateOldRecentOnlySnapshotFailsClosed(t *testing.T) {
 	t.Parallel()

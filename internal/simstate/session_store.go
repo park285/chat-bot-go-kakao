@@ -27,6 +27,10 @@ func NewSessionStore(client valkey.Client, ttl time.Duration, maxRecent int) *Se
 }
 
 func (s *SessionStore) Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error) {
+	if s == nil {
+		return session.Session{}, fmt.Errorf("load simulation session client: %w", errSessionStoreUnavailable)
+	}
+
 	client, err := s.clientOrError()
 	if err != nil {
 		return session.Session{}, fmt.Errorf("load simulation session client: %w", err)
@@ -61,6 +65,10 @@ func (s *SessionStore) Load(ctx context.Context, roomID, threadID, userID string
 }
 
 func (s *SessionStore) AppendTurnPair(ctx context.Context, roomID, threadID, userID, promptText, answer string, _ cliproxy.TokenUsage, _ string) error {
+	if s == nil {
+		return fmt.Errorf("append simulation session client: %w", errSessionStoreUnavailable)
+	}
+
 	client, err := s.clientOrError()
 	if err != nil {
 		return fmt.Errorf("append simulation session client: %w", err)

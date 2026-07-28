@@ -33,6 +33,10 @@ func renderMarkdownLines(input string, opts MarkdownOptions) string {
 
 func renderMarkdownHeadingLine(line string, opts MarkdownOptions) string {
 	parts := reMarkdownHeading.FindStringSubmatch(line)
+	if len(parts) < 3 {
+		return line
+	}
+
 	level := len(parts[1])
 	content := strings.TrimSpace(parts[2])
 	indent := strings.Repeat(" ", markdownHeadingIndent(level, opts.UseKakaoMarkdown))
@@ -54,6 +58,10 @@ func markdownHeadingIndent(level int, kakao bool) int {
 
 func renderMarkdownBlockquoteLine(line string, opts MarkdownOptions) string {
 	parts := reMarkdownBlockquote.FindStringSubmatch(line)
+	if len(parts) < 3 {
+		return line
+	}
+
 	depth := countMarkdownBlockquoteDepth(parts[1])
 	content := strings.TrimSpace(parts[2])
 

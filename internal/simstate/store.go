@@ -210,6 +210,10 @@ func loadJSONValue(ctx context.Context, s *Store, key, kind string, target any) 
 }
 
 func (s *Store) saveRawValue(ctx context.Context, key, value, kind string) error {
+	if s == nil {
+		return fmt.Errorf("save %s client: %w", kind, errStoreUnavailable)
+	}
+
 	client, err := s.clientOrError()
 	if err != nil {
 		return fmt.Errorf("save %s client: %w", kind, err)

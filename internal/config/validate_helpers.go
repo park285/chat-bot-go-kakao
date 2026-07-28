@@ -206,8 +206,11 @@ func hasExistingRegularFile(raw string) bool {
 	}
 
 	info, err := os.Stat(trimmed)
+	if err != nil || info == nil {
+		return false
+	}
 
-	return err == nil && info.Mode().IsRegular()
+	return info.Mode().IsRegular()
 }
 
 func hasExistingDir(raw string) bool {
@@ -217,6 +220,9 @@ func hasExistingDir(raw string) bool {
 	}
 
 	info, err := os.Stat(trimmed)
+	if err != nil || info == nil {
+		return false
+	}
 
-	return err == nil && info.IsDir()
+	return info.IsDir()
 }

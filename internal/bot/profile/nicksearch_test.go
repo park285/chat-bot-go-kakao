@@ -88,6 +88,19 @@ func TestConfirmedCurrentNicknameFromHistoryIgnoresOldOnlyLatest(t *testing.T) {
 	}
 }
 
+func TestResolveNickSearchCurrentNicknamesIgnoresMissingMatch(t *testing.T) {
+	t.Parallel()
+
+	match := &NickSearchMatch{UserID: "present"}
+	matchByID := map[string]*NickSearchMatch{"present": match}
+
+	resolveNickSearchCurrentNicknames(matchByID, []string{"missing", "present"}, map[string]string{"present": testCurrentNick})
+
+	if match.CurrentNick != testCurrentNick {
+		t.Fatalf("CurrentNick = %q, want %q", match.CurrentNick, testCurrentNick)
+	}
+}
+
 func TestNickSearchSourceLabelOmitsPastWhenCurrent(t *testing.T) {
 	t.Parallel()
 
