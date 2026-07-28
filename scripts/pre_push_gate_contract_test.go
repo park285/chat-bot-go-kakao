@@ -101,7 +101,9 @@ func TestPrePushGateDefaultPhaseOrderAndOwnership(t *testing.T) {
 
 	for _, command := range []string{
 		"bash scripts/ci/check-workflow-secrets.sh",
+		"bash scripts/ci/lib/nilaway_test.sh",
 		"./scripts/build-go-binaries.sh",
+		"run_nilaway",
 		"go test -count=1 -p=1 ./...",
 		"go test -race -count=1 -p=1",
 		"cleanup_ephemeral_postgres",
@@ -122,6 +124,46 @@ func TestPrePushGateDefaultPhaseOrderAndOwnership(t *testing.T) {
 
 	if strings.Contains(reusable, "govulncheck") || strings.Contains(reusable, "workspace compatibility smoke") {
 		t.Error("reusable phase must not absorb freshness or ambient commands")
+	}
+}
+
+func TestPrePushGateNilAwayContract(t *testing.T) {
+	root := repoRoot(t)
+	gateData, err := os.ReadFile(filepath.Join(root, "scripts", "ci", "pre-push-gate.sh")) //nolint:gosec // 테스트가 저장소의 고정 경로만 읽는다.
+	if err != nil {
+		t.Fatalf("read pre-push gate: %v", err)
+	}
+	toolingData, err := os.ReadFile(filepath.Join(root, "scripts", "ci", "lib", "nilaway.sh")) //nolint:gosec // 테스트가 저장소의 고정 경로만 읽는다.
+	if err != nil {
+		t.Fatalf("read NilAway tooling: %v", err)
+	}
+
+	gate := string(gateData)
+	tooling := string(toolingData)
+	for _, fragment := range []string{
+		`NILAWAY_VERSION="v0.0.0-20260728022246-eeeb1603aad0"`,
+		`NILAWAY_GOMEMLIMIT="10GiB"`,
+		`go install "go.uber.org/nilaway/cmd/nilaway@${NILAWAY_VERSION}"`,
+		`GOFLAGS="${GOFLAGS:+${GOFLAGS} }-mod=readonly"`,
+		`"${bin}" -pretty-print -exclude-test-files=false ./...`,
+	} {
+		if !strings.Contains(tooling, fragment) {
+			t.Errorf("NilAway tooling missing %q", fragment)
+		}
+	}
+
+	for _, fragment := range []string{
+		`"nilaway=${NILAWAY_VERSION}"`,
+		`"nilaway_gomemlimit=${NILAWAY_GOMEMLIMIT}"`,
+		`source "${ROOT_DIR}/scripts/ci/lib/nilaway.sh"`,
+	} {
+		if !strings.Contains(gate, fragment) {
+			t.Errorf("pre-push gate missing %q", fragment)
+		}
+	}
+
+	if strings.Contains(tooling, "-exclude-test-files=true") || strings.Contains(gate, "RUN_NILAWAY") {
+		t.Error("blocking NilAway gate must not exclude test files or expose a skip switch")
 	}
 }
 

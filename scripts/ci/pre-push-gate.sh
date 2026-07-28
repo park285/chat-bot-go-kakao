@@ -10,6 +10,7 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 PROFILE_ID="chat-bot-go-kakao-v1"
 GOVULNCHECK_VERSION="v1.4.0"
 DEFAULT_DB_TEST_IMAGE="postgres:18.4@sha256:22c89fe0d0f507606260237fd55e51f6137f58b2d5bcf6152242b96d9fe8f9a4"
+source "${ROOT_DIR}/scripts/ci/lib/nilaway.sh"
 
 requested_phase=""
 release_checked=false
@@ -150,6 +151,8 @@ emit_fingerprint() {
   toolchain_fingerprint="$(printf '%s\n' \
     "${go_fingerprint}" \
     "govulncheck=${GOVULNCHECK_VERSION}" \
+    "nilaway=${NILAWAY_VERSION}" \
+    "nilaway_gomemlimit=${NILAWAY_GOMEMLIMIT}" \
     "db_image=${DB_TEST_IMAGE:-${DEFAULT_DB_TEST_IMAGE}}" \
     "db_ready_timeout=${DB_TEST_READY_TIMEOUT:-60}" \
     "docker=${docker_fingerprint}" | sha256_text)"
@@ -248,6 +251,7 @@ run_reusable_phase() {
   bash scripts/ci/check-workflow-secrets_test.sh
   python3 scripts/ci/check-workflow-ci-owner.py
   python3 scripts/ci/check-workflow-ci-owner_test.py
+  bash scripts/ci/lib/nilaway_test.sh
   bash scripts/lib/go-tooling_test.sh
   while IFS= read -r script; do
     bash -n "$script"
@@ -260,6 +264,9 @@ run_reusable_phase() {
   # canonical build gate: responsibility/go-fix-drift/vet/modern-go/fmt/race(bot,session,simstate)/golangci-lint + 바이너리 빌드.
   # build-go-binaries.sh runs the cross-cutting boundary guardrail (check-crosscutting-boundaries.sh).
   ./scripts/build-go-binaries.sh
+
+  # NilAway는 전체 저장소와 test files를 포함해 blocking으로 실행한다.
+  run_nilaway
 
   provision_db_for_tests
   # 모든 패키지가 하나의 disposable DB를 공유하므로 패키지별 migration을 직렬화한다.
