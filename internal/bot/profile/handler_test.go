@@ -114,6 +114,7 @@ func TestSendProfileImageRejectsNilDownloadResult(t *testing.T) {
 	if ok {
 		t.Fatal("sendProfileImage() = true, want false for nil download result")
 	}
+
 	if len(rt.sentImageCommands) != 0 {
 		t.Fatalf("sentImageCommands = %d, want 0", len(rt.sentImageCommands))
 	}

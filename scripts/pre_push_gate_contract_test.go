@@ -129,10 +129,12 @@ func TestPrePushGateDefaultPhaseOrderAndOwnership(t *testing.T) {
 
 func TestPrePushGateNilAwayContract(t *testing.T) {
 	root := repoRoot(t)
+
 	gateData, err := os.ReadFile(filepath.Join(root, "scripts", "ci", "pre-push-gate.sh")) //nolint:gosec // 테스트가 저장소의 고정 경로만 읽는다.
 	if err != nil {
 		t.Fatalf("read pre-push gate: %v", err)
 	}
+
 	toolingData, err := os.ReadFile(filepath.Join(root, "scripts", "ci", "lib", "nilaway.sh")) //nolint:gosec // 테스트가 저장소의 고정 경로만 읽는다.
 	if err != nil {
 		t.Fatalf("read NilAway tooling: %v", err)
@@ -140,6 +142,7 @@ func TestPrePushGateNilAwayContract(t *testing.T) {
 
 	gate := string(gateData)
 	tooling := string(toolingData)
+
 	for _, fragment := range []string{
 		`NILAWAY_VERSION="v0.0.0-20260728022246-eeeb1603aad0"`,
 		`NILAWAY_GOMEMLIMIT="10GiB"`,

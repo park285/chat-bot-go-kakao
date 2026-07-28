@@ -13,13 +13,14 @@ import (
 type nilResponseRoundTripper struct{}
 
 func (nilResponseRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
-	return nil, nil
+	return nil, nil //nolint:nilnil // 잘못 구현된 RoundTripper의 nil response 경계를 재현한다.
 }
 
 func TestDownloadMediaWithClientRejectsNilResponse(t *testing.T) {
 	t.Parallel()
 
 	client := &http.Client{Transport: nilResponseRoundTripper{}}
+
 	_, err := DownloadMediaWithClient(t.Context(), "https://example.com/profile.jpg", client)
 	if err == nil {
 		t.Fatal("DownloadMediaWithClient() error = nil, want missing response error")

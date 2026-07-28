@@ -18,6 +18,7 @@ func requireConcreteIrisProfileLookup(t *testing.T, client IrisRoomClient, opts 
 
 	lookup := requireIrisProfileLookup(t, client, opts...)
 	concrete, ok := lookup.(*irisProfileLookup)
+
 	if !ok || concrete == nil {
 		t.Fatalf("NewIrisProfileLookup() type = %T, want *irisProfileLookup", lookup)
 	}

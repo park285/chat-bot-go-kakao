@@ -44,11 +44,13 @@ func (s *stubReplyRuntime) RejectIfBanned(_ *types.MessageContext) bool { return
 
 func (s *stubReplyRuntime) DownloadImage(_ context.Context, imageURL string) (*image.ImageDownloadResult, error) {
 	s.downloadedURLs = append(s.downloadedURLs, imageURL)
+
 	if err := s.downloadErrs[imageURL]; err != nil {
 		return nil, err
 	}
+
 	if s.downloadNilByURL[imageURL] {
-		return nil, nil
+		return nil, nil //nolint:nilnil // Runtime 계약을 어긴 nil 결과 경계를 controller 회귀 테스트에서 재현한다.
 	}
 
 	data := s.downloadDataByURL[imageURL]
