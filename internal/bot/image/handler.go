@@ -2,6 +2,8 @@ package image
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -9,6 +11,11 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+)
+
+var (
+	errImageDownloadReturnedNoResult = errors.New("image download returned no result")
+	errReferencedImagesTooLarge      = errors.New("referenced images exceed cumulative byte limit")
 )
 
 func (c Controller) HandleAskImageCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
@@ -71,13 +78,37 @@ func (c Controller) HandleIncomingImageCommand(ctx context.Context, meta *types.
 }
 
 func (c Controller) HandleIncomingReferencedImageCommand(ctx context.Context, meta *types.MessageContext, imageURL string, parsed parse.ParsedCommand) bool {
+	return c.HandleIncomingReferencedImagesCommand(ctx, meta, []string{imageURL}, parsed, false)
+}
+
+func (c Controller) HandleIncomingReferencedImagesCommand(
+	ctx context.Context,
+	meta *types.MessageContext,
+	imageURLs []string,
+	parsed parse.ParsedCommand,
+	threadReference bool,
+) bool {
 	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
 		return false
 	}
 
 	switch parsed.Kind {
 	case parse.CommandDrawImage, parse.CommandDrawImageEdit:
-		c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+		if len(imageURLs) != 1 {
+			c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.draw.multiple_references_unsupported"), types.ReplyPolicy{
+				FailureLog: "send_draw_multiple_references_unsupported_failed",
+			})
+
+			return true
+		}
+
+		if threadReference && parsed.Kind == parse.CommandDrawImage {
+			c.Deps.Draw.HandleIncomingThreadReferencedDrawImage(ctx, meta, imageURLs[0], parsed.Prompt)
+
+			return true
+		}
+
+		c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURLs[0], parsed.Prompt, true)
 
 		return true
 	case parse.CommandAsk, parse.CommandAskImage:
@@ -95,7 +126,7 @@ func (c Controller) HandleIncomingReferencedImageCommand(ctx context.Context, me
 			return true
 		}
 
-		if c.EnqueueImageQuestion(ctx, meta, imageURL, parsed.Prompt) {
+		if c.EnqueueImageQuestions(ctx, meta, imageURLs, parsed.Prompt) {
 			c.Deps.Metrics.ObserveBotAskAccepted()
 		}
 
@@ -111,17 +142,7 @@ func (c Controller) HandleIncomingThreadReferencedImageCommand(
 	imageURL string,
 	parsed parse.ParsedCommand,
 ) bool {
-	if parsed.Kind != parse.CommandDrawImage {
-		return c.HandleIncomingReferencedImageCommand(ctx, meta, imageURL, parsed)
-	}
-
-	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
-		return false
-	}
-
-	c.Deps.Draw.HandleIncomingThreadReferencedDrawImage(ctx, meta, imageURL, parsed.Prompt)
-
-	return true
+	return c.HandleIncomingReferencedImagesCommand(ctx, meta, []string{imageURL}, parsed, true)
 }
 
 func (c Controller) HandleUnavailableReferencedImageCommand(
@@ -131,7 +152,12 @@ func (c Controller) HandleUnavailableReferencedImageCommand(
 	attachmentPresent bool,
 	parsed parse.ParsedCommand,
 ) bool {
-	if !parsed.Accepted || parsed.Kind != parse.CommandDrawImage || strings.TrimSpace(parsed.Prompt) == "" {
+	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
+		return false
+	}
+
+	if parsed.Kind != parse.CommandDrawImage && parsed.Kind != parse.CommandDrawImageEdit &&
+		parsed.Kind != parse.CommandAsk && parsed.Kind != parse.CommandAskImage {
 		return false
 	}
 
@@ -165,14 +191,24 @@ func (c Controller) HandleUnavailableReferencedImageCommand(
 		return true
 	}
 
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.draw.reference_unavailable"), types.ReplyPolicy{
-		FailureLog: "send_draw_reference_unavailable_message_failed",
-	})
+	messageKey := "bot.image.reference_unavailable"
+	failureLog := "send_image_reference_unavailable_message_failed"
+
+	if parsed.Kind == parse.CommandDrawImage || parsed.Kind == parse.CommandDrawImageEdit {
+		messageKey = "bot.draw.reference_unavailable"
+		failureLog = "send_draw_reference_unavailable_message_failed"
+	}
+
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get(messageKey), types.ReplyPolicy{FailureLog: failureLog})
 
 	return true
 }
 
 func (c Controller) ProcessImageQuestion(ctx context.Context, meta *types.MessageContext, imageURL, prompt string) {
+	c.ProcessImageQuestions(ctx, meta, []string{imageURL}, prompt)
+}
+
+func (c Controller) ProcessImageQuestions(ctx context.Context, meta *types.MessageContext, imageURLs []string, prompt string) {
 	userID := strings.TrimSpace(meta.UserID)
 	if userID == "" {
 		return
@@ -209,9 +245,9 @@ func (c Controller) ProcessImageQuestion(ctx context.Context, meta *types.Messag
 		)
 	}
 
-	result, err := c.Deps.Runtime.DownloadImage(ctx, imageURL)
+	results, totalBytes, failedURL, err := c.downloadReferencedImages(ctx, imageURLs)
 	if err != nil {
-		c.Deps.Runtime.LogImageDownloadFailure(userID, err, imageURL)
+		c.Deps.Runtime.LogImageDownloadFailure(userID, err, failedURL)
 		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.download_failed"), types.ReplyPolicy{
 			FailureLog: "send_image_download_failure_message_failed",
 		})
@@ -223,12 +259,40 @@ func (c Controller) ProcessImageQuestion(ctx context.Context, meta *types.Messag
 		c.Deps.Logger.Debug("image_download_success",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", userID),
-			slog.Int("size_bytes", len(result.Data)),
-			slog.String("mime_type", result.MIMEType),
+			slog.Int("image_count", len(results)),
+			slog.Int("size_bytes", totalBytes),
 		)
 	}
 
-	c.Deps.Answer.RunImageAnswerPipeline(ctx, meta, prompt, result.Data, result.MIMEType)
+	c.Deps.Answer.RunImageAnswerPipeline(ctx, meta, prompt, results)
+}
+
+func (c Controller) downloadReferencedImages(
+	ctx context.Context,
+	imageURLs []string,
+) ([]ImageDownloadResult, int, string, error) {
+	results := make([]ImageDownloadResult, 0, len(imageURLs))
+	totalBytes := 0
+
+	for _, imageURL := range imageURLs {
+		result, err := c.Deps.Runtime.DownloadImage(ctx, imageURL)
+		if err != nil {
+			return nil, 0, imageURL, fmt.Errorf("download referenced image: %w", err)
+		}
+
+		if result == nil {
+			return nil, 0, imageURL, errImageDownloadReturnedNoResult
+		}
+
+		totalBytes += len(result.Data)
+		if totalBytes > MaxImageDownloadSize {
+			return nil, 0, imageURL, errReferencedImagesTooLarge
+		}
+
+		results = append(results, *result)
+	}
+
+	return results, totalBytes, "", nil
 }
 
 func (c Controller) LogImageDownloadFailure(userID string, _ error, _ string) {

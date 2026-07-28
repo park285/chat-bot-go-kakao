@@ -36,7 +36,7 @@ func TestReferencedReplyText(t *testing.T) {
 			want:        "quoted text",
 		},
 		{name: "ordinary text message", messageType: image.ImageMessageType, attachment: `{"src_type":1,"src_message":"quoted"}`},
-		{name: "image reply", messageType: image.ReplyMessageType, attachment: `{"src_type":2,"src_message":"photo"}`},
+		{name: "image reply text", messageType: image.ReplyMessageType, attachment: `{"src_type":2,"src_message":"photo"}`, want: "photo"},
 		{name: "blank source", messageType: image.ReplyMessageType, attachment: `{"src_type":1,"src_message":"  "}`},
 		{name: "malformed attachment", messageType: image.ReplyMessageType, attachment: `{`},
 		{name: "missing source type", messageType: image.ReplyMessageType, attachment: `{"src_message":"quoted"}`},
@@ -46,7 +46,9 @@ func TestReferencedReplyText(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, truncated := referencedReplyText(tt.messageType, tt.attachment)
+			context := parseReferencedReplyContext(&types.IncomingMessage{Type: tt.messageType, Attachment: tt.attachment})
+			got, truncated := boundedReferencedReplyText(context.SourceText)
+
 			if got != tt.want || truncated != tt.truncated {
 				t.Fatalf("referencedReplyText() = (%q, %t), want (%q, %t)", got, truncated, tt.want, tt.truncated)
 			}
@@ -58,7 +60,7 @@ func TestReferencedReplyTextBoundsQuotedContext(t *testing.T) {
 	t.Parallel()
 
 	atLimit := strings.Repeat("가", maxQuotedReplyRunes)
-	got, truncated := referencedReplyText(image.ReplyMessageType, quotedTextAttachment(atLimit))
+	got, truncated := boundedReferencedReplyText(atLimit)
 
 	if got != atLimit || truncated {
 		t.Fatalf("at-limit reply = (runes=%d, truncated=%t), want (%d, false)", utf8.RuneCountInString(got), truncated, maxQuotedReplyRunes)
@@ -66,7 +68,7 @@ func TestReferencedReplyTextBoundsQuotedContext(t *testing.T) {
 
 	overLimit := atLimit + "끝"
 
-	got, truncated = referencedReplyText(image.ReplyMessageType, quotedTextAttachment(overLimit))
+	got, truncated = boundedReferencedReplyText(overLimit)
 
 	if utf8.RuneCountInString(got) != maxQuotedReplyRunes || got != atLimit || !truncated {
 		t.Fatalf("over-limit reply = (runes=%d, truncated=%t), want (%d, true)", utf8.RuneCountInString(got), truncated, maxQuotedReplyRunes)
@@ -119,10 +121,11 @@ func TestApplyQuotedReplyMarksTruncatedContext(t *testing.T) {
 	t.Parallel()
 
 	parsed := parse.ParseCommand("!질문 설명해줘")
-	applyQuotedReply(&parsed, &types.IncomingMessage{
+	context := parseReferencedReplyContext(&types.IncomingMessage{
 		Type:       image.ReplyMessageType,
 		Attachment: quotedTextAttachment(strings.Repeat("가", maxQuotedReplyRunes+1)),
 	})
+	applyReferencedReplyContext(&parsed, context)
 
 	if !strings.HasPrefix(parsed.Prompt, truncatedQuotedReplyHeader+"\n") {
 		t.Fatalf("prompt prefix = %q, want truncated reply header", parsed.Prompt[:min(len(parsed.Prompt), 80)])

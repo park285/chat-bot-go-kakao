@@ -64,8 +64,8 @@ func (a *imageDrawBridgeAdapter) HandleDrawImageCommand(ctx context.Context, met
 
 type imageAnswerBridgeAdapter struct{ s *Service }
 
-func (a *imageAnswerBridgeAdapter) RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, imageData []byte, mimeType string) {
-	a.s.runImageAnswer(ctx, &imageAnswerRequest{prompt: prompt, meta: *meta}, &image.ImageDownloadResult{Data: imageData, MIMEType: mimeType})
+func (a *imageAnswerBridgeAdapter) RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, images []image.ImageDownloadResult) {
+	a.s.runImageAnswer(ctx, &imageAnswerRequest{prompt: prompt, meta: *meta}, images)
 }
 
 func (a *imageAnswerBridgeAdapter) SupportsVision() bool {

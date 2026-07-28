@@ -102,7 +102,8 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage
 
 	meta := messageContextFromIncoming(msg)
 	parsed := parse.ParseCommand(msg.Text)
-	applyQuotedReply(&parsed, msg)
+	referencedContext := parseReferencedReplyContext(msg)
+	applyReferencedReplyContext(&parsed, referencedContext)
 
 	if (memberidentity.Controller{Deps: memberIdentityDepsVal(s)}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(meta)) {
 		return
@@ -116,7 +117,7 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage
 		return
 	}
 
-	if s.handleIncomingReferencedImage(ctx, msg, meta, parsed) {
+	if s.handleIncomingReferencedImage(ctx, msg, meta, parsed, referencedContext) {
 		return
 	}
 

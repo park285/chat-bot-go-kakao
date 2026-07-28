@@ -1,15 +1,11 @@
 package bot
 
 import (
-	"bytes"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
-	json "github.com/park285/shared-go/pkg/json"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -20,66 +16,41 @@ const (
 	currentQuestionHeader      = "[현재 질문]"
 )
 
-type replyPromptAttachment struct {
-	SourceType       json.RawMessage `json:"src_type"`
-	SourceTypeAlt    json.RawMessage `json:"srcType"`
-	SourceMessage    string          `json:"src_message"`
-	SourceMessageAlt string          `json:"srcMessage"`
-}
-
-func applyQuotedReply(parsed *parse.ParsedCommand, msg *types.IncomingMessage) {
-	if parsed == nil || msg == nil || parsed.Kind != parse.CommandAsk {
+func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referencedReplyContext) {
+	if parsed == nil || parsed.Kind != parse.CommandAsk || !context.Applicable {
 		return
 	}
 
-	referencedText, truncated := referencedReplyText(msg.Type, msg.Attachment)
-	if referencedText == "" {
+	referencedText, textTruncated := boundedReferencedReplyText(context.SourceText)
+	if referencedText == "" && len(context.ImageURLs) == 0 {
 		return
 	}
 
-	header := quotedReplyHeader
+	sections := make([]string, 0, 3)
 
-	if truncated {
-		header = truncatedQuotedReplyHeader
+	if referencedText != "" {
+		header := quotedReplyHeader
+
+		if textTruncated {
+			header = truncatedQuotedReplyHeader
+		}
+
+		sections = append(sections, header+"\n"+referencedText)
 	}
 
-	parsed.Prompt = header + "\n" + referencedText + "\n\n" + currentQuestionHeader + "\n" + parsed.Prompt
+	if len(context.ImageURLs) > 0 {
+		sections = append(sections, fmt.Sprintf("[답장 이미지: %d개]", len(context.ImageURLs)))
+	}
+
+	sections = append(sections, currentQuestionHeader+"\n"+parsed.Prompt)
+	parsed.Prompt = strings.Join(sections, "\n\n")
 }
 
-func referencedReplyText(messageType, attachment string) (string, bool) {
-	if strings.TrimSpace(messageType) != image.ReplyMessageType {
-		return "", false
-	}
-
-	var payload replyPromptAttachment
-
-	if err := json.Unmarshal([]byte(strings.TrimSpace(attachment)), &payload); err != nil {
-		return "", false
-	}
-
-	sourceType := payload.SourceType
-	if len(sourceType) == 0 {
-		sourceType = payload.SourceTypeAlt
-	}
-
-	if !isTextSourceType(sourceType) {
-		return "", false
-	}
-
-	sourceMessage := strings.TrimSpace(payload.SourceMessage)
-	if sourceMessage == "" {
-		sourceMessage = strings.TrimSpace(payload.SourceMessageAlt)
-	}
-
+func boundedReferencedReplyText(sourceMessage string) (string, bool) {
+	sourceMessage = strings.TrimSpace(sourceMessage)
 	if utf8.RuneCountInString(sourceMessage) <= maxQuotedReplyRunes {
 		return sourceMessage, false
 	}
 
 	return string([]rune(sourceMessage)[:maxQuotedReplyRunes]), true
-}
-
-func isTextSourceType(raw json.RawMessage) bool {
-	raw = bytes.TrimSpace(raw)
-
-	return bytes.Equal(raw, []byte("1")) || bytes.Equal(raw, []byte(`"1"`))
 }

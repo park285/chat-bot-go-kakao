@@ -32,8 +32,10 @@ bot:
   image:
     usage: "image_usage"
     download_failed: "image_download_failed"
+    reference_unavailable: "image_reference_unavailable"
   draw:
     reference_unavailable: "reference_unavailable"
+    multiple_references_unsupported: "multiple_references_unsupported"
   errors:
     generation_failed: "generation_failed"
     queue_full: "queue_full"
@@ -285,6 +287,7 @@ type imageAnswerCall struct {
 	prompt   string
 	data     []byte
 	mimeType string
+	images   []ImageDownloadResult
 }
 
 type stubImageAnswerBridge struct {
@@ -299,14 +302,25 @@ func (a *stubImageAnswerBridge) SupportsVision() bool {
 	return !a.noVision
 }
 
-func (a *stubImageAnswerBridge) RunImageAnswerPipeline(_ context.Context, meta *types.MessageContext, prompt string, imageData []byte, mimeType string) {
+func (a *stubImageAnswerBridge) RunImageAnswerPipeline(_ context.Context, meta *types.MessageContext, prompt string, images []ImageDownloadResult) {
 	a.mu.Lock()
+
+	var (
+		data     []byte
+		mimeType string
+	)
+
+	if len(images) > 0 {
+		data = append([]byte(nil), images[0].Data...)
+		mimeType = images[0].MIMEType
+	}
 
 	a.calls = append(a.calls, imageAnswerCall{
 		meta:     *meta,
 		prompt:   prompt,
-		data:     append([]byte(nil), imageData...),
+		data:     data,
 		mimeType: mimeType,
+		images:   append([]ImageDownloadResult(nil), images...),
 	})
 	a.mu.Unlock()
 

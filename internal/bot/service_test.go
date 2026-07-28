@@ -153,6 +153,7 @@ bot:
     waiting: "image_waiting"
     download_failed: "image_download_failed"
     vision_unavailable: "vision_unavailable"
+    reference_unavailable: "image_reference_unavailable"
   profile:
     usage: "profile_usage"
     unavailable: "profile_unavailable"
@@ -170,6 +171,7 @@ bot:
     usage: "draw_usage"
     accepted: "draw_accepted"
     reference_unavailable: "reference_unavailable"
+    multiple_references_unsupported: "multiple_references_unsupported"
     edit_accepted: "draw_edit_accepted"
     queue_full: "draw_queue_full"
     unavailable: "draw_unavailable"

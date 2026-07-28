@@ -30,7 +30,7 @@ type DrawBridge interface {
 }
 
 type AnswerBridge interface {
-	RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, imageData []byte, mimeType string)
+	RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, images []ImageDownloadResult)
 	SupportsVision() bool
 }
 

@@ -7,6 +7,10 @@ import (
 )
 
 func (c Controller) EnqueueImageQuestion(ctx context.Context, meta *types.MessageContext, imageURL, prompt string) bool {
+	return c.EnqueueImageQuestions(ctx, meta, []string{imageURL}, prompt)
+}
+
+func (c Controller) EnqueueImageQuestions(ctx context.Context, meta *types.MessageContext, imageURLs []string, prompt string) bool {
 	releaseAsk, ok := c.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeAsk, c.Deps.Runtime.ImageLockTimeout())
 	if !ok {
 		return false
@@ -25,7 +29,7 @@ func (c Controller) EnqueueImageQuestion(ctx context.Context, meta *types.Messag
 	}
 
 	submitted := c.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context) {
-		c.ProcessImageQuestion(jobCtx, meta, imageURL, prompt)
+		c.ProcessImageQuestions(jobCtx, meta, append([]string(nil), imageURLs...), prompt)
 	})
 
 	if !submitted {

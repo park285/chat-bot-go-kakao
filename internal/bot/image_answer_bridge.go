@@ -9,14 +9,21 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
-func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerRequest, result *image.ImageDownloadResult) {
+func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerRequest, images []image.ImageDownloadResult) {
 	meta := &pending.meta
 	ac := answerpipeline.Controller{Deps: answerDepsVal(s)}
+	inputImages := make([]cliproxy.ImageGenerationInputImage, 0, len(images))
+
+	for _, image := range images {
+		inputImages = append(inputImages, cliproxy.ImageGenerationInputImage{
+			Data: image.Data, MIMEType: image.MIMEType, Detail: "auto",
+		})
+	}
 
 	ac.RunAnswerPipeline(ctx, meta, pending.prompt, parse.CommandAskImage, s.imageVisionTimeout, func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
 		req := cliproxy.CompletionRequest{
 			Messages:       messages,
-			InputImages:    []cliproxy.ImageGenerationInputImage{{Data: result.Data, MIMEType: result.MIMEType, Detail: "auto"}},
+			InputImages:    inputImages,
 			CacheKey:       promptCacheKey(meta),
 			AllowWebSearch: false,
 			Model:          s.defaultChatModel,
