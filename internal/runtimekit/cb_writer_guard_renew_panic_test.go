@@ -1,6 +1,7 @@
 package runtimekit
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -10,13 +11,16 @@ func TestWriterGuard_RenewPanic_bb0c9786(t *testing.T) {
 	t.Parallel()
 
 	guard := &ValkeyWriterGuard{
-		client: nil,
-		key:    defaultWriterGuardKey,
-		token:  "owner-1",
-		ttl:    9 * time.Millisecond,
-		stop:   make(chan struct{}),
-		done:   make(chan struct{}),
-		lost:   make(chan struct{}),
+		key:   defaultWriterGuardKey,
+		token: "owner-1",
+		ttl:   30 * time.Millisecond,
+		stop:  make(chan struct{}),
+		done:  make(chan struct{}),
+		lost:  make(chan struct{}),
+	}
+
+	guard.renewOwnedKey = func(context.Context) error {
+		panic("renew panic")
 	}
 
 	go RecoverLogged(nil, "valkey_writer_guard_renew", func() {
