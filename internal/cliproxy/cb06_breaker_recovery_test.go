@@ -8,13 +8,18 @@ import (
 )
 
 func newTestBreaker(failureThreshold, halfOpenMax uint32, openTimeout time.Duration) *responseBreaker {
-	return newResponseBreaker("test", &ClientOptions{
+	breaker := newResponseBreaker("test", &ClientOptions{
 		BreakerEnabled:      true,
 		BreakerInterval:     time.Minute,
 		BreakerOpenTimeout:  openTimeout,
 		BreakerFailureCount: failureThreshold,
 		BreakerHalfOpenMax:  halfOpenMax,
 	})
+	if breaker == nil {
+		panic("test response breaker is nil")
+	}
+
+	return breaker
 }
 
 func tripBreakerOpen(b *responseBreaker, failureThreshold uint32) {

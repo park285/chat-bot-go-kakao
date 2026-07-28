@@ -96,6 +96,10 @@ func TestHTTP3WebhookReceivesSignedJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if resp == nil {
+		t.Fatal("Do() response = nil")
+	}
+
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusNoContent {

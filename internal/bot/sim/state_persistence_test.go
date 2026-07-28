@@ -241,7 +241,7 @@ func TestLoadSimulationTurnStateAndResetCommand(t *testing.T) {
 	terminal := simTestState()
 
 	terminal.Session.Terminal = true
-	runtime.replies = nil
+	runtime.replies = make([]string, 0, 1)
 	ctrl.Deps.SimStates = &simTestStateStore{state: terminal, has: true}
 	ctrl.Deps.SimSessions = &simTestSessionStore{}
 
@@ -262,7 +262,7 @@ func TestLoadSimulationTurnStateAndResetCommand(t *testing.T) {
 	ctrl.Deps.SimSessions = sessionStore
 	ctrl.Deps.SimCheckpoints = checkpointStore
 	ctrl.Deps.SimHistory = historyStore
-	runtime.replies = nil
+	runtime.replies = make([]string, 0, 1)
 
 	ctrl.handleSimResetCommand(t.Context(), meta, parse.ParsedCommand{})
 

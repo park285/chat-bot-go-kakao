@@ -28,7 +28,7 @@ func TestIrisProfileLookupListsMembers(t *testing.T) {
 
 	nickname := testConsecutiveChange
 	otherNickname := "다른 닉네임"
-	lookup := NewIrisProfileLookup(&stubIrisRoomClient{
+	lookup := requireIrisProfileLookup(t, &stubIrisRoomClient{
 		members: &iris.MemberListResponse{
 			Members: []iris.MemberInfo{
 				{UserID: 111, Nickname: &nickname},
@@ -72,7 +72,7 @@ func TestIrisProfileLookupListNicknameHistoryZeroLimitKeepsAllReturnedEvents(t *
 			nicknameChangeRoomEvent(3, 123, oldC, newC, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
 		},
 	}
-	lookup := NewIrisProfileLookup(client)
+	lookup := requireIrisProfileLookup(t, client)
 
 	got, err := lookup.ListNicknameHistory(t.Context(), "18478615493603057", "123", 0)
 	if err != nil {
@@ -108,7 +108,7 @@ func TestIrisProfileLookupListNicknameHistoryZeroLimitHandlesServerClamp(t *test
 			int64(irisRoomEventsPageLimit): secondPage,
 		},
 	}
-	lookup := NewIrisProfileLookup(client)
+	lookup := requireIrisProfileLookup(t, client)
 
 	got, err := lookup.ListNicknameHistory(t.Context(), "18478615493603057", "123", 0)
 	if err != nil {
@@ -153,7 +153,7 @@ func TestIrisProfileLookupFetchAllStopsOnNonAdvancingPageID(t *testing.T) {
 			int64(irisRoomEventsPageLimit): regressingPage,
 		},
 	}
-	lookup := NewIrisProfileLookup(client)
+	lookup := requireIrisProfileLookup(t, client)
 
 	got, err := lookup.ListNicknameHistory(t.Context(), "18478615493603057", "123", 0)
 	if err != nil {
@@ -191,7 +191,7 @@ func TestIrisProfileLookupListNicknameHistoryZeroLimitPaginatesAllEvents(t *test
 			},
 		},
 	}
-	lookup := NewIrisProfileLookup(client)
+	lookup := requireIrisProfileLookup(t, client)
 
 	got, err := lookup.ListNicknameHistory(t.Context(), "18478615493603057", "123", 0)
 	if err != nil {

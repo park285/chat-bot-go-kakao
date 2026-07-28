@@ -44,9 +44,8 @@ func TestInMemoryDrawStateStoreScopesCopiesAndExpires(t *testing.T) {
 	state.Image.Data[0] = 'X'
 
 	got, ok, err := store.Get(t.Context(), meta)
-	if err != nil || !ok {
-		t.Fatalf("Get() = (%#v, %v, %v), want stored state", got, ok, err)
-	}
+
+	got = requireStoredImageState(t, got, ok, err, "Get()")
 
 	if got.Prompt != "first image" || got.Image.MIMEType != testImageMimePng || got.EditCount != 2 {
 		t.Fatalf("Get() state = %#v, want stored prompt, mime, edit count", got)
@@ -60,9 +59,7 @@ func TestInMemoryDrawStateStoreScopesCopiesAndExpires(t *testing.T) {
 
 	gotAgain, ok, err := store.Get(t.Context(), meta)
 
-	if err != nil || !ok {
-		t.Fatalf("second Get() = (%#v, %v, %v), want stored state", gotAgain, ok, err)
-	}
+	gotAgain = requireStoredImageState(t, gotAgain, ok, err, "second Get()")
 
 	if !bytes.Equal(gotAgain.Image.Data, []byte("image-bytes")) {
 		t.Fatalf("second Get() image data = %q, want store copy unaffected", gotAgain.Image.Data)
@@ -77,6 +74,22 @@ func TestInMemoryDrawStateStoreScopesCopiesAndExpires(t *testing.T) {
 	if err := store.Store(t.Context(), state, nil); !errors.Is(err, ErrDrawStateCoordinationKey) {
 		t.Fatalf("Store(nil meta) error = %v, want ErrDrawStateCoordinationKey", err)
 	}
+}
+
+func requireStoredImageState(
+	t *testing.T,
+	state *ImageState,
+	ok bool,
+	err error,
+	operation string,
+) *ImageState {
+	t.Helper()
+
+	if err != nil || !ok || state == nil {
+		t.Fatalf("%s = (%#v, %v, %v), want stored state", operation, state, ok, err)
+	}
+
+	return state
 }
 
 func TestDrawStateScopesSelectMostSpecificKeys(t *testing.T) {

@@ -157,7 +157,14 @@ func TestServiceCloseContextCancelsAndWaitsForUsagePruner(t *testing.T) {
 	svc := testUsagePruneService(repo, time.Minute)
 
 	svc.serviceAsyncDeps = &serviceAsyncDeps{}
-	svc.questionStatus.pruner = startQuestionUsagePruner(svc, time.Hour)
+
+	pruner := startQuestionUsagePruner(svc, time.Hour)
+
+	if pruner == nil {
+		t.Fatal("startQuestionUsagePruner() = nil")
+	}
+
+	svc.questionStatus.pruner = pruner
 
 	select {
 	case <-repo.started:
@@ -173,7 +180,7 @@ func TestServiceCloseContextCancelsAndWaitsForUsagePruner(t *testing.T) {
 	}
 
 	select {
-	case <-svc.questionStatus.pruner.done:
+	case <-pruner.done:
 	default:
 		t.Fatal("CloseContext() returned before usage pruner exited")
 	}

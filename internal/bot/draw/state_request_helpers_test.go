@@ -244,9 +244,8 @@ func TestFinalizeDrawStoresStateAndAppendsSessionAnswer(t *testing.T) {
 	ctrl.finalizeDraw(t.Context(), meta, "make it night", result, request)
 
 	stored, ok, err := store.Get(t.Context(), meta)
-	if err != nil || !ok {
-		t.Fatalf("stored draw state = (%#v, %v, %v), want state", stored, ok, err)
-	}
+
+	stored = requireStoredImageState(t, stored, ok, err, "stored draw state")
 
 	if stored.Prompt != "day\nEdit request: make it night" || stored.EditCount != 2 || !bytes.Equal(stored.Image.Data, []byte("image")) {
 		t.Fatalf("stored draw state = %#v, want edit state", stored)

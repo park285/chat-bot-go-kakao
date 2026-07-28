@@ -95,6 +95,10 @@ func fetchPprofProfile(t *testing.T, addr string) []byte {
 		t.Fatalf("do request: %v", err)
 	}
 
+	if resp == nil {
+		t.Fatal("do request: response is nil")
+	}
+
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {

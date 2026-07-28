@@ -202,6 +202,11 @@ func TestEnforcerExceeded(t *testing.T) {
 	var qe *ExceededError
 
 	require.ErrorAs(t, err, &qe)
+
+	if qe == nil {
+		t.Fatal("Reserve() error is not an ExceededError")
+	}
+
 	assert.Equal(t, 5, qe.Used)
 	assert.Equal(t, 5, qe.Limit)
 	assert.Equal(t, 1, repo.reserveCalls)

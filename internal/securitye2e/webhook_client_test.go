@@ -176,7 +176,12 @@ func startWebhookH3Server(t *testing.T, handler http.HandlerFunc) (*http3.Server
 
 	t.Cleanup(func() { _ = packetConn.Close() })
 
-	addr := packetConn.LocalAddr().String()
+	localAddr := packetConn.LocalAddr()
+	if localAddr == nil {
+		t.Fatal("PacketConn.LocalAddr() = nil")
+	}
+
+	addr := localAddr.String()
 
 	files, err := CreateCertificateFiles(t.TempDir(), addr)
 	if err != nil {

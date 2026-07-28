@@ -29,7 +29,7 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 			testMissingNick:  {Complete: true},
 		},
 	}
-	lookup := NewIrisProfileLookup(client).(*irisProfileLookup)
+	lookup := requireConcreteIrisProfileLookup(t, client)
 
 	// 과거 닉으로도 매칭되어야 한다 (이전 동작은 latest만 매칭해 0건이었음).
 	past, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testPastNickname)

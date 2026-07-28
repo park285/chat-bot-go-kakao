@@ -134,6 +134,11 @@ func TestComposeWrapsGuardFailureInValidationError(t *testing.T) {
 
 	require.ErrorAs(t, err, &validationErr)
 	require.ErrorIs(t, err, guardErr)
+
+	if validationErr == nil {
+		t.Fatal("Compose() error is not a ValidationError")
+	}
+
 	assert.Contains(t, err.Error(), "validate prompt bundle")
 	assert.Equal(t, validationErr.Unwrap(), composer.ValidationCause(err))
 }

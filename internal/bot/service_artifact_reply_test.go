@@ -23,6 +23,9 @@ func TestGeneratedArtifactClientRequestIDIsDeterministicAndPayloadBound(t *testi
 	assert.Equal(t, firstID, generatedArtifactClientRequestID(meta, first.Clone()))
 
 	changed := first.Clone()
+	if changed == nil {
+		t.Fatal("Clone() = nil")
+	}
 
 	changed.Content = []byte("second")
 	assert.NotEqual(t, firstID, generatedArtifactClientRequestID(meta, changed))

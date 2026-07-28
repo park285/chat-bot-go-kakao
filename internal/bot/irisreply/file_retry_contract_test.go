@@ -28,10 +28,10 @@ func TestSendFileReplyRetriesAdmissionInApplicationWithStableSemanticPayload(t *
 
 	var (
 		mu           sync.Mutex
-		metadata     []fileReplyMetadata
-		fileNames    []string
-		contentTypes []string
-		payloads     [][]byte
+		metadata     = make([]fileReplyMetadata, 0, 2)
+		fileNames    = make([]string, 0, 2)
+		contentTypes = make([]string, 0, 2)
+		payloads     = make([][]byte, 0, 2)
 	)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -123,8 +123,8 @@ func TestSendFilePathReplyReplaysSnapshotAfterPathReplacement(t *testing.T) {
 
 	var (
 		mu       sync.Mutex
-		metadata []fileReplyMetadata
-		payloads [][]byte
+		metadata = make([]fileReplyMetadata, 0, 2)
+		payloads = make([][]byte, 0, 2)
 	)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -291,7 +291,12 @@ func reserveUDPAddress(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("ListenPacket() error = %v", err)
 	}
-	addr := packetConn.LocalAddr().String()
+	localAddr := packetConn.LocalAddr()
+	if localAddr == nil {
+		t.Fatal("PacketConn.LocalAddr() = nil")
+	}
+
+	addr := localAddr.String()
 	if err := packetConn.Close(); err != nil {
 		t.Fatalf("PacketConn.Close() error = %v", err)
 	}

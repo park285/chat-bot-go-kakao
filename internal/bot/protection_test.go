@@ -136,5 +136,10 @@ func TestGenerationProtectionBlocksWithoutExposingProtectedText(t *testing.T) {
 
 	err = protection.Validate(protected)
 	require.ErrorIs(t, err, outputguard.ErrRestrictedGeneratedText)
+
+	if err == nil {
+		t.Fatal("Validate() error = nil, want restricted generated text")
+	}
+
 	assert.NotContains(t, err.Error(), protected)
 }

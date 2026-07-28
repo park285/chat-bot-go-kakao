@@ -107,7 +107,7 @@ func (s *stubIrisRoomClient) serveRoomEvents(limit int, after int64) ([]iris.Roo
 func TestIrisProfileLookupMatchesNumericUserID(t *testing.T) {
 	t.Parallel()
 
-	profileURL, lookup := newTestIrisProfileLookup()
+	profileURL, lookup := newTestIrisProfileLookup(t)
 
 	got, err := lookup.LookupProfileImages(t.Context(), "18478615493603057", "6729110572752592365")
 	if err != nil {
@@ -119,10 +119,18 @@ func TestIrisProfileLookupMatchesNumericUserID(t *testing.T) {
 	}
 }
 
+func TestNewIrisProfileLookupReturnsNilForNilClient(t *testing.T) {
+	t.Parallel()
+
+	if lookup := NewIrisProfileLookup(nil); lookup != nil {
+		t.Fatalf("NewIrisProfileLookup(nil) = %T, want nil", lookup)
+	}
+}
+
 func TestIrisProfileLookupReturnsNotFoundForNonNumericTarget(t *testing.T) {
 	t.Parallel()
 
-	_, lookup := newTestIrisProfileLookup()
+	_, lookup := newTestIrisProfileLookup(t)
 
 	got, err := lookup.LookupProfileImages(t.Context(), "18478615493603057", "카푸")
 	if !errors.Is(err, ErrProfileImageNotFound) {
@@ -137,7 +145,7 @@ func TestIrisProfileLookupReturnsNotFoundForNonNumericTarget(t *testing.T) {
 func TestIrisProfileLookupReturnsNotFoundForMissingUserID(t *testing.T) {
 	t.Parallel()
 
-	lookup := NewIrisProfileLookup(&stubIrisRoomClient{
+	lookup := requireIrisProfileLookup(t, &stubIrisRoomClient{
 		members: &iris.MemberListResponse{
 			Members: []iris.MemberInfo{{UserID: 111}},
 		},
@@ -165,7 +173,7 @@ func TestIrisProfileLookupRequestsProfileRefreshForNumericTarget(t *testing.T) {
 			}},
 		},
 	}
-	lookup := NewIrisProfileLookup(stub)
+	lookup := requireIrisProfileLookup(t, stub)
 
 	got, err := lookup.LookupProfileImages(t.Context(), "100", "777")
 	if err != nil {
@@ -185,10 +193,12 @@ func TestIrisProfileLookupRequestsProfileRefreshForNumericTarget(t *testing.T) {
 	}
 }
 
-func newTestIrisProfileLookup() (string, LookupClient) {
+func newTestIrisProfileLookup(t *testing.T) (string, LookupClient) {
+	t.Helper()
+
 	nickname := "카푸"
 	profileURL := "https://example.com/profile.png"
-	lookup := NewIrisProfileLookup(&stubIrisRoomClient{
+	lookup := requireIrisProfileLookup(t, &stubIrisRoomClient{
 		members: &iris.MemberListResponse{
 			Members: []iris.MemberInfo{{
 				UserID:          6729110572752592365,

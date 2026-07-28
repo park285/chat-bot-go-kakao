@@ -124,7 +124,7 @@ func TestSearchNicknameByExactUsesIrisSearchFastPath(t *testing.T) {
 			t.Parallel()
 
 			stub := &stubNicknameHistorySearchClient{resp: tt.resp, err: tt.err}
-			lookup := NewIrisProfileLookup(stub)
+			lookup := requireIrisProfileLookup(t, stub)
 
 			got, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick)
 
@@ -161,7 +161,7 @@ func TestSearchNicknameByExactFastPathPassesTrimmedNameAndLimit(t *testing.T) {
 	t.Parallel()
 
 	stub := &stubNicknameHistorySearchClient{resp: &iris.NicknameHistorySearchResponse{Complete: true}}
-	lookup := NewIrisProfileLookup(stub)
+	lookup := requireIrisProfileLookup(t, stub)
 
 	if _, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", "  카푸치노  "); err != nil {
 		t.Fatalf("SearchNicknameByExact() error = %v", err)
@@ -184,7 +184,7 @@ func TestSearchNicknameByExactRequiresIrisSearchAPI(t *testing.T) {
 			nicknameChangeRoomEvent(1, 123, testInitialNick, testCurrentNick, 1778226335),
 		},
 	}
-	lookup := NewIrisProfileLookup(client)
+	lookup := requireIrisProfileLookup(t, client)
 
 	got, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick)
 	if !errors.Is(err, ErrProfileLookupUnavailable) {

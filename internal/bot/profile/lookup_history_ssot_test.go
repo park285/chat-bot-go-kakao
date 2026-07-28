@@ -16,7 +16,7 @@ func TestListNicknameHistoryUsesLedgerBackedByTypeAPIFetchAll(t *testing.T) {
 			nicknameChangeRoomEvent(1, 123, testInitialNick, testCurrentNick, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
 		},
 	}
-	lookup := NewIrisProfileLookup(client)
+	lookup := requireIrisProfileLookup(t, client)
 
 	if _, err := lookup.ListNicknameHistory(t.Context(), "18478615493603057", "123", 0); err != nil {
 		t.Fatalf("ListNicknameHistory() error = %v", err)
@@ -33,7 +33,7 @@ func TestListNicknameHistoryUsesLedgerBackedByTypeAPIBounded(t *testing.T) {
 			nicknameChangeRoomEvent(1, 123, testInitialNick, testCurrentNick, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
 		},
 	}
-	lookup := NewIrisProfileLookup(client)
+	lookup := requireIrisProfileLookup(t, client)
 
 	if _, err := lookup.ListNicknameHistory(t.Context(), "18478615493603057", "123", 5); err != nil {
 		t.Fatalf("ListNicknameHistory() error = %v", err)
@@ -68,7 +68,7 @@ func TestSearchNicknameByExactDoesNotUseLegacyEventScan(t *testing.T) {
 			nicknameChangeRoomEvent(1, 123, testInitialNick, testCurrentNick, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
 		},
 	}
-	lookup := NewIrisProfileLookup(client).(*irisProfileLookup)
+	lookup := requireConcreteIrisProfileLookup(t, client)
 
 	if _, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick); !errors.Is(err, ErrProfileLookupUnavailable) {
 		t.Fatalf("SearchNicknameByExact() error = %v, want ErrProfileLookupUnavailable", err)

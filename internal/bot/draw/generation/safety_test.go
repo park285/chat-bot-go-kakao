@@ -60,6 +60,10 @@ func TestCB02NonRefusalErrorStillFallsBack_563d298b(t *testing.T) {
 		t.Fatalf("unexpected error = %v", err)
 	}
 
+	if result == nil {
+		t.Fatal("result = nil, want fallback result")
+	}
+
 	if fallback.calls != 1 || string(result.ImageData) != "fallback" {
 		t.Fatalf("fallback calls = %d result = %q, want fallback used", fallback.calls, result.ImageData)
 	}

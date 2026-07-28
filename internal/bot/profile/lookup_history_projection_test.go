@@ -63,7 +63,7 @@ func (f *fakeProjectionStore) AdvanceHead(_ context.Context, _ string, sourceLog
 func newSearchClientWithProjection(t *testing.T, client IrisRoomClient, store NicknameProjectionStore) *irisProfileLookup {
 	t.Helper()
 
-	return NewIrisProfileLookup(client, WithNicknameProjection(store, nil)).(*irisProfileLookup)
+	return requireConcreteIrisProfileLookup(t, client, WithNicknameProjection(store, nil))
 }
 
 func TestSearchUsesProjectionHitWithoutCallingIris(t *testing.T) {
@@ -357,7 +357,7 @@ func TestNilProjectionBehavesUnchanged(t *testing.T) {
 			},
 		},
 	}
-	lookup := NewIrisProfileLookup(client)
+	lookup := requireIrisProfileLookup(t, client)
 
 	got, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick)
 	if err != nil {

@@ -194,6 +194,11 @@ func TestNon200Status_APIErrorFields(t *testing.T) {
 	var apiErr *APIError
 
 	require.ErrorAs(t, err, &apiErr)
+
+	if apiErr == nil {
+		t.Fatal("ErrorAs() matched nil *APIError")
+	}
+
 	assert.Equal(t, http.StatusTooManyRequests, apiErr.StatusCode)
 	assert.JSONEq(t, `{"error":"rate limited"}`, apiErr.Body)
 	assert.ErrorContains(t, err, "beopmang api: status 429")
