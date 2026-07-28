@@ -7,34 +7,193 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+PROFILE_ID="chat-bot-go-kakao-v1"
+GOVULNCHECK_VERSION="v1.4.0"
+DEFAULT_DB_TEST_IMAGE="postgres:18.4@sha256:22c89fe0d0f507606260237fd55e51f6137f58b2d5bcf6152242b96d9fe8f9a4"
+
+requested_phase=""
+release_checked=false
+case "$#" in
+  0)
+    ;;
+  1)
+    case "$1" in
+      --phase=fingerprint|--phase=reusable|--phase=freshness|--phase=ambient)
+        requested_phase="${1#--phase=}"
+        ;;
+      *)
+        echo "unsupported argument: $1" >&2
+        exit 2
+        ;;
+    esac
+    ;;
+  *)
+    echo "expected no arguments or exactly one --phase=<fingerprint|reusable|freshness|ambient> argument" >&2
+    exit 2
+    ;;
+esac
+
 cd "${ROOT_DIR}"
 export GOWORK=off
 
 # pre-push가 주입한 Git 환경이 임시 fixture의 저장소 탐색에 섞이지 않도록 격리한다.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
 
-bash "${ROOT_DIR}/scripts/check-release-version.sh"
+normalize_mode() {
+  if [[ "${FULL_PRE_PUSH:-false}" == "true" ]]; then
+    PRE_PUSH_MODE="${PRE_PUSH_MODE:-full}"
+  else
+    PRE_PUSH_MODE="${PRE_PUSH_MODE:-fast}"
+  fi
 
-source scripts/ci/lib/ephemeral-postgres.sh
+  case "${PRE_PUSH_MODE}" in
+    fast|full)
+      ;;
+    *)
+      echo "unsupported PRE_PUSH_MODE=${PRE_PUSH_MODE}; expected fast or full" >&2
+      exit 1
+      ;;
+  esac
+}
 
-if [[ "${FULL_PRE_PUSH:-false}" == "true" ]]; then
-  PRE_PUSH_MODE="${PRE_PUSH_MODE:-full}"
-else
-  PRE_PUSH_MODE="${PRE_PUSH_MODE:-fast}"
+run_release_check() {
+  if [[ "${release_checked}" == "false" ]]; then
+    bash "${ROOT_DIR}/scripts/check-release-version.sh"
+    release_checked=true
+  fi
+}
+
+sanitize_sha() {
+  local name="$1"
+  local value="$2"
+  if [[ -n "${value}" && ! "${value}" =~ ^[0-9a-f]{40,64}$ ]]; then
+    echo "invalid ${name}" >&2
+    exit 1
+  fi
+  printf '%s' "${value}"
+}
+
+sanitize_route_environment() {
+  BASE_SHA="$(sanitize_sha BASE_SHA "${BASE_SHA:-}")"
+  HEAD_SHA="$(sanitize_sha HEAD_SHA "${HEAD_SHA:-}")"
+  export BASE_SHA HEAD_SHA PRE_PUSH_MODE
+}
+
+determine_changed_files() {
+  if [[ -n "${BASE_SHA}" && -n "${HEAD_SHA}" ]]; then
+    if ! changed_files="$(git diff --name-only "${BASE_SHA}..${HEAD_SHA}")"; then
+      echo "failed to resolve exact pushed range ${BASE_SHA}..${HEAD_SHA}" >&2
+      exit 1
+    fi
+  elif git rev-parse --verify origin/main >/dev/null 2>&1; then
+    changed_files="$(git diff --name-only origin/main...HEAD 2>/dev/null || true)"
+  else
+    changed_files="$(git diff --name-only HEAD~1..HEAD 2>/dev/null || true)"
+  fi
+}
+
+sha256_text() {
+  command -v sha256sum >/dev/null 2>&1 || {
+    echo "sha256sum is required for the gate fingerprint" >&2
+    return 1
+  }
+  sha256sum | awk '{print $1}'
+}
+
+validate_profile_phase_environment() {
+  local db_image="${DB_TEST_IMAGE:-${DEFAULT_DB_TEST_IMAGE}}"
+  local db_timeout="${DB_TEST_READY_TIMEOUT:-60}"
+  if [[ "${RUN_DB_TESTS:-true}" != "true" ]] || [[ -n "${TEST_DATABASE_URL:-}" ]]; then
+    echo "phased gate requires the standard disposable PostgreSQL path" >&2
+    return 1
+  fi
+  if [[ ! "${db_image}" =~ @sha256:[0-9a-f]{64}$ ]] || [[ ! "${db_timeout}" =~ ^[0-9]+$ ]]; then
+    echo "phased gate requires a digest-pinned DB_TEST_IMAGE and numeric DB_TEST_READY_TIMEOUT" >&2
+    return 1
+  fi
+}
+
+emit_fingerprint() {
+  local head_sha head_tree route_fingerprint toolchain_fingerprint profile_inputs_fingerprint
+  local go_fingerprint docker_fingerprint profile_tree status_output
+
+  command -v git >/dev/null 2>&1 || return 1
+  command -v go >/dev/null 2>&1 || return 1
+  command -v docker >/dev/null 2>&1 || return 1
+  command -v awk >/dev/null 2>&1 || return 1
+
+  if ! status_output="$(git status --porcelain=v1 --untracked-files=all)"; then
+    echo "pre-push fingerprint unavailable: cannot inspect repository status" >&2
+    return 1
+  fi
+  if [[ -n "$status_output" ]]; then
+    echo "pre-push fingerprint unavailable: repository is not clean" >&2
+    return 1
+  fi
+
+  head_sha="$(git rev-parse HEAD)"
+  head_tree="$(git rev-parse 'HEAD^{tree}')"
+  [[ "${head_sha}" =~ ^[0-9a-f]{40,64}$ && "${head_tree}" =~ ^[0-9a-f]{40,64}$ ]] || return 1
+  determine_changed_files
+
+  route_fingerprint="$(printf '%s\n' \
+    "head_sha=${head_sha}" \
+    "head_tree=${head_tree}" \
+    "base_sha=${BASE_SHA}" \
+    "requested_head_sha=${HEAD_SHA}" \
+    "mode=${PRE_PUSH_MODE}" \
+    "changed_files" \
+    "${changed_files}" | sha256_text)"
+
+  go_fingerprint="$(go version && go env GOOS GOARCH GOVERSION GOTOOLCHAIN CGO_ENABLED)"
+  docker_fingerprint="$(docker version --format '{{.Client.Version}}|{{.Server.Version}}')"
+  toolchain_fingerprint="$(printf '%s\n' \
+    "${go_fingerprint}" \
+    "govulncheck=${GOVULNCHECK_VERSION}" \
+    "db_image=${DB_TEST_IMAGE:-${DEFAULT_DB_TEST_IMAGE}}" \
+    "db_ready_timeout=${DB_TEST_READY_TIMEOUT:-60}" \
+    "docker=${docker_fingerprint}" | sha256_text)"
+
+  profile_tree="$(git ls-tree -r HEAD -- \
+    go.mod go.sum .golangci.yml \
+    scripts/build-go-binaries.sh scripts/pre-commit-go-checks.sh \
+    scripts/check-crosscutting-boundaries.sh scripts/check-db-access-policy.sh \
+    scripts/check-db-access-policy_test.sh scripts/check-release-version.sh \
+    scripts/check-sql-ownership.sh scripts/ci scripts/lib/go-tooling.sh)"
+  [[ -n "${profile_tree}" ]] || return 1
+  profile_inputs_fingerprint="$(printf '%s\n' "${profile_tree}" | sha256_text)"
+
+  printf '{"schema_version":1,"profile_id":"%s","effective_base_sha":"%s","route_fingerprint":"%s","toolchain_fingerprint":"%s","profile_inputs_fingerprint":"%s"}\n' \
+    "${PROFILE_ID}" "${BASE_SHA}" "${route_fingerprint}" "${toolchain_fingerprint}" "${profile_inputs_fingerprint}"
+}
+
+if [[ "${requested_phase}" == "fingerprint" ]]; then
+  if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
+    echo "DB_TESTS_ONLY is supported only by the no-argument compatibility path" >&2
+    exit 2
+  fi
+  normalize_mode
+  sanitize_route_environment
+  validate_profile_phase_environment
+  emit_fingerprint
+  exit 0
 fi
 
-case "${PRE_PUSH_MODE}" in
-  fast|full)
-    ;;
-  *)
-    echo "unsupported PRE_PUSH_MODE=${PRE_PUSH_MODE}; expected fast or full" >&2
-    exit 1
-    ;;
-esac
+if [[ -z "${requested_phase}" || "${requested_phase}" == reusable \
+  || "${DB_TESTS_ONLY:-false}" == "true" ]]; then
+  run_release_check
+fi
+source scripts/ci/lib/ephemeral-postgres.sh
+normalize_mode
+sanitize_route_environment
 
 RUN_DB_TESTS="${RUN_DB_TESTS:-true}"
-DB_TEST_IMAGE="${DB_TEST_IMAGE:-postgres:18.4@sha256:22c89fe0d0f507606260237fd55e51f6137f58b2d5bcf6152242b96d9fe8f9a4}"
+DB_TEST_IMAGE="${DB_TEST_IMAGE:-${DEFAULT_DB_TEST_IMAGE}}"
 DB_TEST_READY_TIMEOUT="${DB_TEST_READY_TIMEOUT:-60}"
+
+if [[ -n "${requested_phase}" ]]; then
+  validate_profile_phase_environment
+fi
 
 provision_db_for_tests() {
   if [[ "${RUN_DB_TESTS}" != "true" ]]; then
@@ -57,6 +216,10 @@ provision_db_for_tests() {
 }
 
 if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
+  if [[ -n "${requested_phase}" ]]; then
+    echo "DB_TESTS_ONLY is supported only by the no-argument compatibility path" >&2
+    exit 2
+  fi
   provision_db_for_tests
   read -r -a db_test_pkgs <<< "${DB_TEST_PKGS:-./...}"
   # 모든 패키지가 하나의 disposable DB를 공유하므로 패키지별 migration을 직렬화한다.
@@ -66,16 +229,7 @@ if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
   exit 0
 fi
 
-if [[ -n "${BASE_SHA:-}" && -n "${HEAD_SHA:-}" ]]; then
-  if ! changed_files="$(git diff --name-only "${BASE_SHA}..${HEAD_SHA}")"; then
-    echo "failed to resolve exact pushed range ${BASE_SHA}..${HEAD_SHA}" >&2
-    exit 1
-  fi
-elif git rev-parse --verify origin/main >/dev/null 2>&1; then
-  changed_files="$(git diff --name-only origin/main...HEAD 2>/dev/null || true)"
-else
-  changed_files="$(git diff --name-only HEAD~1..HEAD 2>/dev/null || true)"
-fi
+determine_changed_files
 
 # docs/markdown 만 바뀐 push 는 Go 풀검증을 건너뛴다. full 모드는 이 최적화를 우회한다.
 # grep -qv 회피: ugrep 는 quiet+invert 조합 exit 코드가 GNU grep 과 달라(혼합 push 를 docs-only 로
@@ -86,64 +240,89 @@ if [[ "${PRE_PUSH_MODE}" != "full" ]] && [[ -n "${changed_files}" ]] && [[ -z "$
   exit 0
 fi
 
-echo "════════════════════════════════════════"
-echo "  chatbotgo pre-push full gate"
-echo "════════════════════════════════════════"
+run_reusable_phase() {
+  run_release_check
 
-# dispatch-only ci.yml의 secret-free fast-gate 계약을 로컬 push 게이트에서도 검증한다.
-bash scripts/ci/check-workflow-secrets.sh
-bash scripts/ci/check-workflow-secrets_test.sh
-python3 scripts/ci/check-workflow-ci-owner.py
-python3 scripts/ci/check-workflow-ci-owner_test.py
-bash scripts/lib/go-tooling_test.sh
-while IFS= read -r script; do
-  bash -n "$script"
-done < <(find scripts -type f -name '*.sh' | sort)
-bash scripts/ci/lib/ephemeral-postgres_test.sh
-bash scripts/check-sql-ownership.sh
-bash scripts/check-db-access-policy.sh
-bash scripts/check-db-access-policy_test.sh
+  # dispatch-only ci.yml의 secret-free fast-gate 계약을 로컬 push 게이트에서도 검증한다.
+  bash scripts/ci/check-workflow-secrets.sh
+  bash scripts/ci/check-workflow-secrets_test.sh
+  python3 scripts/ci/check-workflow-ci-owner.py
+  python3 scripts/ci/check-workflow-ci-owner_test.py
+  bash scripts/lib/go-tooling_test.sh
+  while IFS= read -r script; do
+    bash -n "$script"
+  done < <(find scripts -type f -name '*.sh' | sort)
+  bash scripts/ci/lib/ephemeral-postgres_test.sh
+  bash scripts/check-sql-ownership.sh
+  bash scripts/check-db-access-policy.sh
+  bash scripts/check-db-access-policy_test.sh
 
-# canonical build gate: responsibility/go-fix-drift/vet/modern-go/fmt/race(bot,session,simstate)/golangci-lint + 바이너리 빌드.
-# build-go-binaries.sh runs the cross-cutting boundary guardrail (check-crosscutting-boundaries.sh).
-./scripts/build-go-binaries.sh
+  # canonical build gate: responsibility/go-fix-drift/vet/modern-go/fmt/race(bot,session,simstate)/golangci-lint + 바이너리 빌드.
+  # build-go-binaries.sh runs the cross-cutting boundary guardrail (check-crosscutting-boundaries.sh).
+  ./scripts/build-go-binaries.sh
 
-provision_db_for_tests
-# 모든 패키지가 하나의 disposable DB를 공유하므로 패키지별 migration을 직렬화한다.
-echo "[pre-push] go test -count=1 -p=1 ./..."
-go test -count=1 -p=1 ./...
+  provision_db_for_tests
+  # 모든 패키지가 하나의 disposable DB를 공유하므로 패키지별 migration을 직렬화한다.
+  echo "[pre-push] go test -count=1 -p=1 ./..."
+  go test -count=1 -p=1 ./...
 
-# execution partition·timeout 회귀는 실제 claim SQL과 worker 경합을 포함하므로
-# 동일한 disposable DB에서 관련 패키지의 race suite까지 강제한다.
-echo "[pre-push] go test -race -count=1 -p=1 execution partition packages"
-go test -race -count=1 -p=1 \
-  ./internal/bot/... \
-  ./internal/config/... \
-  ./internal/cliproxy/... \
-  ./internal/storage/webhookinbox/...
-cleanup_ephemeral_postgres
+  # execution partition·timeout 회귀는 실제 claim SQL과 worker 경합을 포함하므로
+  # 동일한 disposable DB에서 관련 패키지의 race suite까지 강제한다.
+  echo "[pre-push] go test -race -count=1 -p=1 execution partition packages"
+  go test -race -count=1 -p=1 \
+    ./internal/bot/... \
+    ./internal/config/... \
+    ./internal/cliproxy/... \
+    ./internal/storage/webhookinbox/...
+  cleanup_ephemeral_postgres
+}
 
-# 의존성 취약점 스캔. dispatch-only GitHub workflow에는 두지 않고 로컬 풀게이트가 책임진다.
-GOVULNCHECK_VERSION="v1.4.0"
-gobin="$(go env GOBIN)"
-go_tool_dir="${gobin:-$(go env GOPATH)/bin}"
-govulncheck_bin="$(command -v govulncheck || true)"
-if [[ -z "${govulncheck_bin}" && -x "${go_tool_dir}/govulncheck" ]]; then
-  govulncheck_bin="${go_tool_dir}/govulncheck"
+run_freshness_phase() {
+  local gobin go_tool_dir govulncheck_bin
+  # 의존성 취약점 스캔. dispatch-only GitHub workflow에는 두지 않고 로컬 풀게이트가 책임진다.
+  gobin="$(go env GOBIN)"
+  go_tool_dir="${gobin:-$(go env GOPATH)/bin}"
+  govulncheck_bin="$(command -v govulncheck || true)"
+  if [[ -z "${govulncheck_bin}" && -x "${go_tool_dir}/govulncheck" ]]; then
+    govulncheck_bin="${go_tool_dir}/govulncheck"
+  fi
+  if [[ -z "${govulncheck_bin}" ]] || [[ "$("${govulncheck_bin}" -version 2>/dev/null || true)" != *"govulncheck@${GOVULNCHECK_VERSION}"* ]]; then
+    echo "[pre-push] installing govulncheck ${GOVULNCHECK_VERSION}"
+    go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
+    govulncheck_bin="${go_tool_dir}/govulncheck"
+  fi
+  echo "[pre-push] govulncheck ./..."
+  "${govulncheck_bin}" ./...
+}
+
+run_ambient_phase() {
+  if [[ -f "${ROOT_DIR}/../go.work" ]]; then
+    echo "[pre-push] workspace compatibility smoke (sibling HEAD)"
+    GOWORK="${ROOT_DIR}/../go.work" go build ./...
+  fi
+}
+
+if [[ -z "${requested_phase}" ]]; then
+  echo "════════════════════════════════════════"
+  echo "  chatbotgo pre-push full gate"
+  echo "════════════════════════════════════════"
+  run_reusable_phase
+  run_freshness_phase
+  run_ambient_phase
+  echo "════════════════════════════════════════"
+  echo "  chatbotgo pre-push full gate passed"
+  echo "════════════════════════════════════════"
+  exit 0
 fi
-if [[ -z "${govulncheck_bin}" ]] || [[ "$("${govulncheck_bin}" -version 2>/dev/null || true)" != *"govulncheck@${GOVULNCHECK_VERSION}"* ]]; then
-  echo "[pre-push] installing govulncheck ${GOVULNCHECK_VERSION}"
-  go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
-  govulncheck_bin="${go_tool_dir}/govulncheck"
-fi
-echo "[pre-push] govulncheck ./..."
-"${govulncheck_bin}" ./...
 
-if [[ -f "${ROOT_DIR}/../go.work" ]]; then
-  echo "[pre-push] workspace compatibility smoke (sibling HEAD)"
-  GOWORK="${ROOT_DIR}/../go.work" go build ./...
-fi
-
-echo "════════════════════════════════════════"
-echo "  chatbotgo pre-push full gate passed"
-echo "════════════════════════════════════════"
+case "${requested_phase}" in
+  reusable)
+    run_reusable_phase
+    ;;
+  freshness)
+    run_freshness_phase
+    ;;
+  ambient)
+    run_ambient_phase
+    ;;
+esac
