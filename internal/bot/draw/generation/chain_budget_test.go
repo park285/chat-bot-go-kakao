@@ -12,12 +12,17 @@ import (
 func testChainedPrimaryAttemptPreservesReserves(t *testing.T) {
 	t.Helper()
 
-	primary := &controllableImageCreator{delay: 300 * time.Millisecond, result: newTestResult()}
+	primaryErr := errors.New("primary failed")
+	primary := &controllableImageCreator{err: primaryErr}
 	fallback := &controllableImageCreator{result: newTestResult()}
-	chain := NewChainedImageCreatorWithReserves(primary, fallback, 500*time.Millisecond, 80*time.Millisecond, 40*time.Millisecond, noopLogger())
+	chain := NewChainedImageCreatorWithReserves(primary, fallback, 2*time.Second, 80*time.Millisecond, 40*time.Millisecond, noopLogger())
 
-	ctx, cancel := context.WithTimeout(t.Context(), 220*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
+	parentDeadline, ok := ctx.Deadline()
+	if !ok {
+		t.Fatal("parent context has no deadline")
+	}
 
 	got, err := chain.GenerateImage(ctx, "p", "s")
 	if err != nil {
@@ -26,6 +31,12 @@ func testChainedPrimaryAttemptPreservesReserves(t *testing.T) {
 
 	if got == nil || fallback.calls != 1 {
 		t.Fatalf("result = %#v, fallback.calls = %d, want fallback success", got, fallback.calls)
+	}
+	if primary.deadline.IsZero() {
+		t.Fatal("primary context has no deadline")
+	}
+	if reserved := parentDeadline.Sub(primary.deadline); reserved < 120*time.Millisecond {
+		t.Fatalf("primary context reserve = %s, want at least %s", reserved, 120*time.Millisecond)
 	}
 }
 
@@ -72,12 +83,17 @@ func testChainedInsufficientReservesSkipAttempts(t *testing.T) {
 func testChainedEditPrimaryAttemptPreservesReserves(t *testing.T) {
 	t.Helper()
 
-	primary := &controllableImageEditor{editDelay: 300 * time.Millisecond, editResult: newTestResult()}
+	primaryErr := errors.New("primary edit failed")
+	primary := &controllableImageEditor{editErr: primaryErr}
 	fallback := &controllableImageEditor{editResult: newTestResult()}
-	chain := NewChainedImageCreatorWithReserves(primary, fallback, 500*time.Millisecond, 80*time.Millisecond, 40*time.Millisecond, noopLogger())
+	chain := NewChainedImageCreatorWithReserves(primary, fallback, 2*time.Second, 80*time.Millisecond, 40*time.Millisecond, noopLogger())
 
-	ctx, cancel := context.WithTimeout(t.Context(), 220*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
+	parentDeadline, ok := ctx.Deadline()
+	if !ok {
+		t.Fatal("parent context has no deadline")
+	}
 
 	got, err := chain.GenerateImageEdit(ctx, &draw.DrawImageEditRequest{Prompt: testActionEdit})
 	if err != nil {
@@ -86,6 +102,12 @@ func testChainedEditPrimaryAttemptPreservesReserves(t *testing.T) {
 
 	if got == nil || fallback.editCalls != 1 {
 		t.Fatalf("result = %#v, fallback.editCalls = %d, want fallback edit success", got, fallback.editCalls)
+	}
+	if primary.editDeadline.IsZero() {
+		t.Fatal("primary edit context has no deadline")
+	}
+	if reserved := parentDeadline.Sub(primary.editDeadline); reserved < 120*time.Millisecond {
+		t.Fatalf("primary edit context reserve = %s, want at least %s", reserved, 120*time.Millisecond)
 	}
 }
 
