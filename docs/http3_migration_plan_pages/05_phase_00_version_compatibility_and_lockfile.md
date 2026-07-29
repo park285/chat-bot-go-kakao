@@ -17,7 +17,7 @@ chat-bot-go-kakao/go.sum
 /root/work/Iris/native/Cargo.toml
 /root/work/Iris/native/iris-runtime/Cargo.toml
 /root/work/Iris/native/Cargo.lock
-docs/http3-version-lock.md
+docs/archive/http3-version-lock.md
 ```
 
 ### 실행 명령

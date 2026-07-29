@@ -66,7 +66,7 @@ HTTP/3 recovery 훈련 완료
 ### 적용 내역
 
 - h2c 제거 또는 제한은 수행하지 않았습니다.
-- `docs/http3-observability-soak.md`에 HTTP/3 관측 metric 목록, qlog 운용 원칙, h2c 축소 gate를 문서화했습니다.
+- `docs/archive/http3-observability-soak.md`에 HTTP/3 관측 metric 목록, qlog 운용 원칙, h2c 축소 gate를 문서화했습니다.
 - Iris env template에 `IRIS_H3_QLOG_DIR=` 기본 비활성 값을 추가했습니다.
 - chatbotgo는 기존 `CHATBOTGO_H3_QLOG_DIR` 예시 값을 유지합니다.
 
@@ -74,7 +74,7 @@ HTTP/3 recovery 훈련 완료
 
 ```bash
 rg -n "h2c 제거|H2C removal|IRIS_H3_QLOG_DIR|CHATBOTGO_H3_QLOG_DIR" \
-  docs/http3-observability-soak.md \
+  docs/archive/http3-observability-soak.md \
   docs/http3_migration_plan_pages/15_phase_10_observability_soak_h2c_reduction.md \
   /root/work/llm/configs/iris/iris.env \
   /root/work/chat-bot-go-kakao/.env.example

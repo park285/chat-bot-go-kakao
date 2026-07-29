@@ -2,7 +2,7 @@
 
 - **작성일**: 2026-04-04
 - **상태**: 과거 구현 계획 — 모델 선택 부분은 폐기됨
-- **현행 메모**: `!모델`은 `gpt-5.6-luna` 고정 상태를 표시하는 읽기 전용 명령이며 `!온도`는 지원하지 않는다. 아래 모델 allowlist·변경 설계는 역사적 기록으로만 보존한다. 현재 계약은 [`selective-isolated-web-search.md`](selective-isolated-web-search.md)를 참조한다.
+- **현행 메모**: `!모델`은 `gpt-5.6-luna` 고정 상태를 표시하는 읽기 전용 명령이며 `!온도`는 지원하지 않는다. 아래 모델 allowlist·변경 설계는 역사적 기록으로만 보존한다. 현재 계약은 [`native-web-search.md`](../native-web-search.md)를 참조한다.
 - **선행 작업**: SSE 스트리밍 + 진행 알림 구현 완료
 - **리뷰 이력**:
   - GPT 1차: 11건 (CRITICAL 1, HIGH 5, MEDIUM 4, INFO 1) — 전건 해결

@@ -44,9 +44,9 @@ docs/superpowers/
 docs/agent-workflows/
 docs/history/plan-kits/
 docs/IMPLEMENTATION.md
-docs/CODEBASE_CLEANUP_AUDIT_*.md
-docs/BOUNDARY_IO_LIBRARY_REFACTOR_PLAN_*.md
-docs/SECURITY_BOUNDARY_PERFORMANCE_AUDIT_*.md
+docs/archive/CODEBASE_CLEANUP_AUDIT_*.md
+docs/archive/BOUNDARY_IO_LIBRARY_REFACTOR_PLAN_*.md
+docs/archive/SECURITY_BOUNDARY_PERFORMANCE_AUDIT_*.md
 
 # Closeout 산출물
 docs/closeout-*/

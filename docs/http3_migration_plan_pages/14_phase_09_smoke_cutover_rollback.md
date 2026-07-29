@@ -93,7 +93,7 @@ rg -n "INSECURE_SKIP_VERIFY=1|ALLOW_CLEARTEXT_HTTP=1|PRIVATE_OVERLAY_HTTP_ALLOWE
 - `scripts/http3-control-smoke.go`를 추가해 shell script가 실제 quic-go HTTP/3 `/ready` 요청을 보내도록 수정했습니다. 기존 `go test -run 'Live|HTTP3|H3'` smoke는 live 요청을 증명하지 못해 대체했습니다.
 - Iris -> chatbotgo H3 webhook smoke prerequisite용 opt-in 스크립트 `/root/work/llm/scripts/iris-http3-webhook-smoke.sh`를 추가했습니다.
 - 두 smoke 스크립트 모두 명시적 live opt-in env가 없으면 실행을 거부합니다.
-- `docs/http3-cutover-rollback.md`에 cutover env, H3 recovery env, 재시작 절차를 문서화했습니다.
+- `docs/archive/http3-cutover-rollback.md`에 cutover env, H3 recovery env, 재시작 절차를 문서화했습니다.
 - OpenBao KV를 production source of truth로 갱신하고 OpenBao Agent로 `/run/chatbotgo/*`, `/run/iris/*` runtime env를 재렌더링했습니다.
 - chatbotgo는 `IRIS_TRANSPORT=h3`, `IRIS_BASE_URL=https://100.100.1.5:3001`로 전환했습니다.
 - Iris는 `IRIS_HTTP_TRANSPORTS=h3`, `IRIS_H3_PORT=3001`, `IRIS_WEBHOOK_TRANSPORT=h3`, `IRIS_WEBHOOK_CHATBOTGO=https://100.100.1.3:31001/webhook/iris`로 전환했습니다.
