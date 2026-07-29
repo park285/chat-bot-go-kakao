@@ -6,26 +6,28 @@
 
 `!질문 쓰레드 켜기|끄기` 또는 `!질문 인쓰레드 켜기|끄기`로 사용자별 답장 위치를 저장할 수 있습니다. 끄더라도 수신 쓰레드는 세션과 이미지 상관관계에 계속 사용되고 outbound 답장만 채팅방 루트로 전송됩니다.
 
-관리형 대화 세션은 PostgreSQL `session_metadata`의 정확한 `room_id + user_id + thread_id` 바인딩으로 복원합니다. Valkey의 `room + user` 활성 포인터는 세션 목록·전환과 루트 대화의 명시적 현재 선택만 나타내며, 쓰레드가 있는 요청에서 다른 쓰레드의 대화 컨텍스트를 선택하는 근거로 사용하지 않습니다. 메타데이터 조회가 실패하면 다른 활성 세션으로 fallback하지 않습니다.
+관리형 대화 세션은 PostgreSQL `session_metadata`의 정확한 `room_id + user_id + thread_id` 바인딩으로 복원합니다. Iris가 open-chat root에 `threadId`를 주지 않으면 canonical `ChatLogID`를 그 요청의 thread key로 사용하므로, 같은 사용자의 서로 다른 root 질문도 각각 새 세션을 엽니다. Valkey의 `room + user` 활성 포인터는 세션 목록·전환과 thread 신호가 전혀 없는 대화의 명시적 현재 선택만 나타내며, thread가 있는 요청에서 다른 thread의 대화 컨텍스트를 선택하는 근거로 사용하지 않습니다. 메타데이터 조회가 실패하면 다른 활성 세션으로 fallback하지 않습니다. 같은 thread 문자열이라도 `user_id`가 다르면 별도 owner입니다.
+
+사용자가 `!세션 <번호>`로 명시적으로 불러온 경우에만 `session_thread_bindings.binding_kind = 'explicit_load'` alias가 해당 thread에서 세션을 복원합니다. 답변 outbox와 과거 호환 경로가 만든 `implicit_reply` alias는 보존되지만 자동 세션 해석에는 사용하지 않습니다. Iris thread reference에는 원문 작성자 ID가 없으므로 `!질문`과 이미지 질문은 implicit thread 원문·이미지를 prompt에 넣지 않으며, 사용자가 실제 reply로 지정한 explicit reference만 grounding합니다.
 
 사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 보존 기간은 `receive.dedup_ttl_ms`보다 짧게 설정할 수 없습니다.
 
-배포 순서는 기존 서비스 중지, 데이터베이스 백업, `cmd/db-migrate` 실행, 새 `cmd/bot` 바이너리 기동입니다. `0029_drop_long_term_memory.sql`은 장기기억 테이블·열과 `pg_trgm` extension을 제거하는 destructive forward-only migration입니다. 적용 후 이전 바이너리로 되돌리려면 migration 적용 전 백업을 복원해야 합니다. `0030_session_thread_bindings.sql`은 session origin을 보존하면서 open-chat reply thread를 managed session에 연결하는 additive migration이며, 재적용에 안전하게 작성되었습니다. rollout·rollback·roll-forward 절차는 아래 `session thread binding 운영` 항목을 따릅니다.
+배포 순서는 기존 서비스 중지, 데이터베이스 백업, `cmd/db-migrate` 실행, 새 `cmd/bot` 바이너리 기동입니다. `0029_drop_long_term_memory.sql`은 장기기억 테이블·열과 `pg_trgm` extension을 제거하는 destructive forward-only migration입니다. 적용 후 이전 바이너리로 되돌리려면 migration 적용 전 백업을 복원해야 합니다. `0030_session_thread_bindings.sql`은 thread binding 기반을 추가하고, `0032_session_binding_provenance.sql`은 자동 reply alias와 명시적 session-load alias를 분리하는 additive migration입니다. rollout·rollback·roll-forward 절차는 아래 `session thread binding 운영` 항목을 따릅니다.
 
 Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 
 답변 생성과 세션 단위 대화 맥락 관리를 단일 Go 봇 서비스가 담당하는 통합 챗봇 백엔드입니다.
 
-### session thread binding 운영 (migration 0030)
+### session thread binding 운영 (migrations 0030, 0032)
 
-`0030_session_thread_bindings.sql`은 `session_thread_bindings` table, `bind_session_thread` 함수, `session_metadata`와 `question_reply_outbox` 위의 guard trigger 두 개를 추가해 open-chat reply thread를 managed session에 immutable하게 연결합니다. `IF NOT EXISTS`·`CREATE OR REPLACE`·`NOT VALID` → `VALIDATE` 패턴으로 작성되어 재적용해도 기존 binding을 보존합니다.
+`0030_session_thread_bindings.sql`은 `session_thread_bindings` table과 자동 reply binding 기반을 추가합니다. `0032_session_binding_provenance.sql`은 기존 행을 삭제하지 않고 `implicit_reply`로 분류하고, 사용자가 `!세션`으로 불러온 alias만 `explicit_load`로 승격합니다. runtime resolution은 exact `(room_id, user_id, thread_id)` metadata를 우선하고 `explicit_load`만 차선으로 사용합니다.
 
-* **Rollout:** 표준 경로는 `scripts/chatbotgo-redeploy.sh`이며 compose stop → `cmd/db-migrate` → compose up 순으로 진행합니다. 수동 migration은 반드시 `cmd/bot`을 정지한 뒤 실행하십시오. 라이브 `StageReply` 트랜잭션이 `question_reply_outbox`에 INSERT하는 동안 0030의 `CREATE TRIGGER ... ON question_reply_outbox`가 요구하는 테이블 lock과 교착할 수 있습니다. `chatbotgo-redeploy.sh`는 `set -euo pipefail`이라 migration이 실패하면 bot이 정지된 상태로 스크립트가 종료되므로, 원인을 조치한 뒤 스크립트를 재실행하는 것이 복구 절차입니다. 0030 eviction 개정판을 배포하기 전에는 `SELECT 1 FROM schema_migrations WHERE filename = '0030_session_thread_bindings.sql'`로 구판(PTB03 버전) 적용 여부를 확인하고, row가 있으면 삭제한 뒤 migrate를 실행하십시오 — filename 기준 ledger가 신판 내용을 skip해 기동 verify가 실패합니다.
-* **Rollback (구 binary + 신 schema):** binding이 있는 thread에서 구 binary가 exact metadata를 INSERT하면 guard trigger가 `PTB01`로 거부합니다. 해당 thread의 신규 세션 생성·질문이 반복 실패하고, 구 binary에는 permanent 분류(`IsThreadBindingPermanentError`)가 없어 `webhook_inbox` retry 한도까지 LLM 재생성을 반복합니다. 따라서 rollback은 단기 완화로만 사용하고 roll-forward를 권장합니다.
-* **Roll-forward (수동 완화 후 복구):** trigger나 스키마 객체를 수동으로 drop해 완화했다면, `schema_migrations` ledger에서 `0030_session_thread_bindings.sql` row를 삭제한 뒤 `cmd/db-migrate`를 재실행합니다(0030은 재적용에 안전). ledger는 filename 기준이라 row를 남겨 두면 재적용이 skip되고, 기동 시 `VerifyRequiredSchemaPGX`가 누락 객체를 감지해 실패합니다. `session_thread_bindings_owner_fkey`까지 drop한 상태에서 세션 삭제가 있었다면 재적용 전에 orphan binding row를 정리해야 `VALIDATE CONSTRAINT`가 통과합니다.
-* **Cap:** binding은 owner(`room_id` + `user_id`)당 최대 200개이며, 답변된 open-chat root 질문마다 1개씩 쌓입니다. cap에 도달하면 새 binding이 가장 오래된 binding을 축출합니다(Valkey session index의 oldest-trim과 같은 의미 — 하드 거부였던 `PTB03`은 제거됨). 축출된 thread는 unbound로 돌아가 활성 포인터 규칙으로 동작하고, 소유 session이 삭제되면 FK cascade로 즉시 capacity가 회수됩니다. migration backfill도 같은 규칙으로 owner당 최신 200개 thread만 승격합니다.
+* **Rollout:** 표준 경로는 `scripts/chatbotgo-redeploy.sh`이며 compose stop → `cmd/db-migrate` → compose up 순으로 진행합니다. 새 binary는 `binding_kind`를 요구하므로 migration 전에는 기동하지 않습니다. 수동 migration은 반드시 `cmd/bot`을 정지한 뒤 실행하십시오. 라이브 `StageReply`와 migration DDL의 lock 경합을 피하고, 실패하면 원인을 조치한 뒤 migration부터 다시 실행합니다.
+* **Rollback:** 0032 이전 binary는 `binding_kind`를 무시하고 과거 implicit alias를 다시 세션 복원에 사용하므로 격리 결함이 재발합니다. privacy 계약을 보존하는 rollback 대상이 아니며 새 binary와 schema로 roll-forward합니다. 부득이한 복구에는 migration 전 database backup이 필요합니다.
+* **Roll-forward (schema repair):** 0030을 다시 적용하면 함수와 trigger가 0030 정의로 돌아가므로 반드시 0032도 같은 maintenance window에서 뒤이어 다시 적용해야 합니다. migration runner로 복구할 때는 `schema_migrations`에서 0030과 0032 ledger row를 함께 제거한 뒤 `cmd/db-migrate`를 실행합니다. `session_thread_bindings_owner_fkey`까지 drop한 상태에서 세션 삭제가 있었다면 재적용 전에 orphan binding row를 정리해야 `VALIDATE CONSTRAINT`가 통과합니다.
+* **Cap:** binding은 owner(`room_id` + `user_id`)당 최대 200개입니다. 자동 outbox 행은 `implicit_reply`로 남지만 runtime resolution에는 참여하지 않습니다. 명시적 load가 기존 implicit row와 일치하면 그 행을 `explicit_load`로 승격합니다. cap 도달 시 가장 오래된 binding을 축출하며, 소유 session 삭제 시 FK cascade로 capacity를 회수합니다.
 * **계측:** binding 실패는 `chat_bot_session_thread_binding_failures_total{code}` counter로 관측하며 `code`는 `ptb01`·`ptb02`·`other`입니다. legacy try-lock 경합 `55P03`은 구 binary의 UPDATE 경로에서만 발생하므로 이 counter에는 나타나지 않습니다. cap 축출은 PostgreSQL server log의 `session thread binding cap eviction` 라인으로 관측합니다.
-* **Legacy 호환 경로 퇴역:** 0030 이전 binary로의 rollback 가능성이 사라지면 `guard_session_metadata_thread`의 UPDATE branch(구 binary rebind → alias 승격), try-lock arm(`55P03`), legacy 전용 테스트(`internal/session/thread_binding_test.go`의 `TestSessionMetadataLegacyThreadUpdateCreatesAliasWithoutChangingOrigin`와 `internal/session/thread_binding_locking_test.go`의 `TestLegacyMetadataThreadUpdateDoesNotWaitOnBindingOwnerLock`)를 후속 migration과 테스트 정리로 제거합니다.
+* **Legacy 호환 경로 퇴역:** `guard_session_metadata_thread`의 UPDATE branch와 try-lock arm(`55P03`)은 구 binary가 만든 alias를 `implicit_reply`로 보존하기 위해 남아 있습니다. 이 행은 자동 해석되지 않으며, rollback 지원이 완전히 종료되면 후속 migration에서 제거합니다.
 
 ---
 

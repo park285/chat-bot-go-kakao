@@ -47,6 +47,7 @@ func TestManifestOrder(t *testing.T) {
 		"0029_drop_long_term_memory.sql",
 		"0030_session_thread_bindings.sql",
 		"0031_session_metadata_thread_index.sql",
+		"0032_session_binding_provenance.sql",
 	}
 
 	if len(got) != len(want) {
@@ -163,6 +164,7 @@ func TestRequiredSchemaVerifiersCoverDurableRuntimeAndMemoryRetirement(t *testin
 		"question_reply_outbox",
 		"session_thread_bindings",
 		"bind_session_thread",
+		"bind_explicit_session_thread",
 		"session_metadata_thread_guard",
 		"question_reply_outbox_thread_binding",
 		"webhook_inbox",

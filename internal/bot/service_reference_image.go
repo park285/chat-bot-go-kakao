@@ -20,6 +20,10 @@ func (s *Service) handleIncomingReferencedImage(
 		return false
 	}
 
+	if reference.ThreadReference && isQuestionCommand(parsed.Kind) {
+		return false
+	}
+
 	observeReferencedContext(s.logger, reference)
 
 	controller := newImagePackageController(s)

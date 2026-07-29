@@ -137,18 +137,16 @@ func TestParseReferencedReplyContextBoundsAndDeduplicatesImages(t *testing.T) {
 	}
 }
 
-func TestServiceGroundsCanonicalTextAndImagesForGeneralAndOpen(t *testing.T) {
+func TestServiceGroundsCanonicalTextAndImagesForExplicitReply(t *testing.T) {
 	sources := []struct {
 		name       string
 		attachment string
-		threadID   string
 		wantPrompt string
 		wantURLs   []string
 	}{
 		{
 			name:       "type 27",
 			attachment: canonicalType27Attachment,
-			threadID:   "source-rich",
 			wantPrompt: "[답장한 원문]\n비교 대상\n\n[답장 이미지: 2개]\n\n[현재 질문]\n동일조건으로 비교",
 			wantURLs: []string{
 				"https://dn-m.talk.kakao.com/one.jpg",
@@ -158,7 +156,6 @@ func TestServiceGroundsCanonicalTextAndImagesForGeneralAndOpen(t *testing.T) {
 		{
 			name:       "type 71",
 			attachment: canonicalType71Attachment,
-			threadID:   "source-search",
 			wantPrompt: "[답장한 원문]\n검색 결과 원문\n\n[답장 이미지: 2개]\n\n[현재 질문]\n동일조건으로 비교",
 			wantURLs: []string{
 				"https://search1.kakaocdn.net/first-thumbnail.jpg",
@@ -168,34 +165,17 @@ func TestServiceGroundsCanonicalTextAndImagesForGeneralAndOpen(t *testing.T) {
 	}
 
 	for _, source := range sources {
-		for _, route := range []struct {
-			name string
-			open bool
-		}{
-			{name: "general"},
-			{name: "open", open: true},
-		} {
-			t.Run(source.name+"/"+route.name, func(t *testing.T) {
-				assertCanonicalReferenceGrounding(
-					t,
-					source.attachment,
-					source.threadID,
-					source.wantPrompt,
-					source.wantURLs,
-					route.open,
-				)
-			})
-		}
+		t.Run(source.name, func(t *testing.T) {
+			assertCanonicalReferenceGrounding(t, source.attachment, source.wantPrompt, source.wantURLs)
+		})
 	}
 }
 
 func assertCanonicalReferenceGrounding(
 	t *testing.T,
 	attachment string,
-	threadID string,
 	wantPrompt string,
 	wantURLs []string,
-	open bool,
 ) {
 	t.Helper()
 
@@ -205,12 +185,6 @@ func assertCanonicalReferenceGrounding(
 		UserID:     captureTestUserID,
 		Type:       image.ReplyMessageType,
 		Attachment: attachment,
-	}
-
-	if open {
-		message.Type = "1"
-		message.ThreadID = threadID
-		message.ThreadScope = 3
 	}
 
 	generator := &stubGenerator{reply: testActionAnswer}
@@ -236,6 +210,39 @@ func assertCanonicalReferenceGrounding(
 
 	if last.Content != wantPrompt {
 		t.Fatalf("prompt = %q, want %q", last.Content, wantPrompt)
+	}
+}
+
+func TestServiceDoesNotGroundImplicitOpenThreadContextForQuestion(t *testing.T) {
+	t.Parallel()
+
+	for _, attachment := range []string{
+		canonicalType27Attachment,
+		canonicalType71Attachment,
+		`{"src_type":"27","src_message":"비교 대상","src_images":[],"src_images_truncated":false}`,
+		`{"src_type":"71","src_message":"검색 결과 원문","src_images":[],"src_images_truncated":false}`,
+	} {
+		generator := &stubGenerator{reply: testActionAnswer}
+		svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{})
+
+		svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+			Text:        "!질문 동일조건으로 비교",
+			RoomID:      captureTestRoomID,
+			UserID:      captureTestUserID,
+			Type:        "1",
+			ThreadID:    "source-thread",
+			ThreadScope: 3,
+			Attachment:  attachment,
+		})
+
+		if generator.calls != 1 || len(generator.input.InputImages) != 0 {
+			t.Fatalf("implicit thread generation = calls:%d images:%d, want 1/0", generator.calls, len(generator.input.InputImages))
+		}
+
+		last := generator.input.Messages[len(generator.input.Messages)-1]
+		if last.Content != "동일조건으로 비교" {
+			t.Fatalf("implicit thread prompt = %q, want current question only", last.Content)
+		}
 	}
 }
 
@@ -270,52 +277,35 @@ func TestServiceGroundsType71ThumbnailOnly(t *testing.T) {
 }
 
 func TestServiceFailsClosedWhenType27HasNoUsableImages(t *testing.T) {
-	for _, message := range []*types.IncomingMessage{
-		{
-			Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID, Type: image.ReplyMessageType,
-			Attachment: `{"src_type":"27","src_message":"비교 대상","src_images":[],"src_images_truncated":false}`,
-		},
-		{
-			Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID, Type: "1",
-			ThreadID: "source-rich", ThreadScope: 3,
-			Attachment: `{"src_type":"27","src_message":"비교 대상","src_images":[],"src_images_truncated":false}`,
-		},
-	} {
-		generator := &stubGenerator{reply: testActionAnswer}
-		replier := &stubReplier{}
-		svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
-		svc.HandleIncoming(withInlineCommandJobs(t.Context()), message)
+	generator := &stubGenerator{reply: testActionAnswer}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+		Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID, Type: image.ReplyMessageType,
+		Attachment: `{"src_type":"27","src_message":"비교 대상","src_images":[],"src_images_truncated":false}`,
+	})
 
-		if generator.calls != 0 {
-			t.Fatalf("generator calls = %d, want 0", generator.calls)
-		}
-
-		assertSingleReply(t, replier.messages, "image_reference_unavailable")
+	if generator.calls != 0 {
+		t.Fatalf("generator calls = %d, want 0", generator.calls)
 	}
+
+	assertSingleReply(t, replier.messages, "image_reference_unavailable")
 }
 
 func TestServiceFailsClosedWhenType71CanonicalImagesUnavailable(t *testing.T) {
 	attachment := `{"src_type":"71","src_message":"검색 결과 원문","src_images":[],"src_images_truncated":false,` +
 		`"C":{"THL":[{"TH":{"THU":"https://raw.example/thumb.jpg"}}]},"P":{"L":"https://raw.example/other.jpg"}}`
-	for _, message := range []*types.IncomingMessage{
-		{
-			Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
-			Type: image.ReplyMessageType, Attachment: attachment,
-		},
-		{
-			Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
-			Type: "1", ThreadID: "source-search", ThreadScope: 3, Attachment: attachment,
-		},
-	} {
-		generator := &stubGenerator{reply: testActionAnswer}
-		replier := &stubReplier{}
-		svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
-		svc.HandleIncoming(withInlineCommandJobs(t.Context()), message)
+	generator := &stubGenerator{reply: testActionAnswer}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+		Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
+		Type: image.ReplyMessageType, Attachment: attachment,
+	})
 
-		if generator.calls != 0 {
-			t.Fatalf("generator calls = %d, want 0", generator.calls)
-		}
-
-		assertSingleReply(t, replier.messages, "image_reference_unavailable")
+	if generator.calls != 0 {
+		t.Fatalf("generator calls = %d, want 0", generator.calls)
 	}
+
+	assertSingleReply(t, replier.messages, "image_reference_unavailable")
 }

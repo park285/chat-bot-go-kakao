@@ -28,9 +28,7 @@ func TestServiceGroundsUsableImageFromTruncatedCanonicalList(t *testing.T) {
 	assertCanonicalReferenceGrounding(
 		t,
 		attachment,
-		"source-search",
 		"[답장한 원문]\n일부 검색 결과\n\n[답장 이미지: 1개]\n\n[현재 질문]\n동일조건으로 비교",
 		[]string{"https://search1.kakaocdn.net/usable-thumbnail.jpg"},
-		false,
 	)
 }

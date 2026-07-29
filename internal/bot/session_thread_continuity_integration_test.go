@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -15,6 +16,53 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
+
+func TestOpenChatRootCreationIsolatesThreadAndUserThroughPostgresIntegration(t *testing.T) {
+	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
+	ctx := t.Context()
+
+	if err := dbmigrate.Apply(ctx, db); err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+
+	pool, err := pgxpool.New(ctx, tempDSN)
+	if err != nil {
+		t.Fatalf("pgxpool.New() error = %v", err)
+	}
+
+	t.Cleanup(pool.Close)
+
+	repo := session.NewPGMetadataRepo(pool)
+	catalog := &continuityCatalog{createdSessionIDs: []string{"session-a-1", "session-a-2", "session-b-1"}}
+	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: repo}}
+
+	for _, fixture := range []struct {
+		userID, threadID, sessionID string
+	}{
+		{userID: "user-a", threadID: "root-a", sessionID: "session-a-1"},
+		{userID: "user-a", threadID: "root-b", sessionID: "session-a-2"},
+		{userID: "user-b", threadID: "root-a", sessionID: "session-b-1"},
+	} {
+		meta := messageContextFromIncoming(&types.IncomingMessage{
+			RoomID: "room-shared", UserID: fixture.userID, ChatLogID: fixture.threadID, RoomType: "OM",
+		})
+
+		if err := controller.ResolveActiveSession(ctx, meta); err != nil {
+			t.Fatalf("ResolveActiveSession(%s/%s) error = %v", fixture.userID, fixture.threadID, err)
+		}
+
+		if meta.ActiveSessionID != fixture.sessionID || meta.SessionThreadKey() != fixture.threadID {
+			t.Fatalf("resolved %s/%s = session:%q thread:%q, want %q/%q",
+				fixture.userID, fixture.threadID, meta.ActiveSessionID, meta.SessionThreadKey(), fixture.sessionID, fixture.threadID)
+		}
+
+		resolution, resolveErr := repo.ResolveThread(ctx, "room-shared", fixture.userID, fixture.threadID)
+		if resolveErr != nil || resolution.Source != session.ThreadResolutionExactMetadata ||
+			resolution.Metadata.SessionID != fixture.sessionID {
+			t.Fatalf("persisted %s/%s resolution = %#v, %v", fixture.userID, fixture.threadID, resolution, resolveErr)
+		}
+	}
+}
 
 func TestOpenChatQ1A1Q2RestoresManagedSessionThroughPostgresIntegration(t *testing.T) {
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
@@ -41,9 +89,9 @@ func TestOpenChatQ1A1Q2RestoresManagedSessionThroughPostgresIntegration(t *testi
 		threadT = "thread-answer-a1"
 	)
 
-	seedContinuitySessions(t, metadataRepo, roomID, userID, rootID, otherID)
+	seedContinuitySessions(t, metadataRepo, roomID, userID, rootID, otherID, threadT)
 
-	catalog := &continuityCatalog{activeSessionID: rootID}
+	catalog := &continuityCatalog{activeSessionID: otherID}
 	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: metadataRepo}}
 	q1 := resolveContinuityQ1(t, controller, roomID, userID, rootID, threadT)
 
@@ -76,11 +124,12 @@ func seedContinuitySessions(
 	userID string,
 	rootID string,
 	otherID string,
+	threadID string,
 ) {
 	t.Helper()
 
 	for _, metadata := range []*session.SessionMetadata{
-		{SessionID: rootID, RoomID: roomID, UserID: userID, Seq: 1},
+		{SessionID: rootID, RoomID: roomID, UserID: userID, ThreadID: threadID, Seq: 1},
 		{SessionID: otherID, RoomID: roomID, UserID: userID, ThreadID: "other-thread", Seq: 2},
 	} {
 		if err := repo.Upsert(t.Context(), metadata); err != nil {
@@ -104,8 +153,8 @@ func resolveContinuityQ1(
 		CanonicalMessageID: "message:q1",
 	})
 
-	if q1.SessionThreadKey() != "" || !q1.ThreadFromChatLogGraft {
-		t.Fatalf("Q1 graft = key:%q graft:%v, want root session scope", q1.SessionThreadKey(), q1.ThreadFromChatLogGraft)
+	if q1.SessionThreadKey() != threadID || !q1.ThreadFromChatLogGraft {
+		t.Fatalf("Q1 graft = key:%q graft:%v, want isolated thread scope %q", q1.SessionThreadKey(), q1.ThreadFromChatLogGraft, threadID)
 	}
 
 	if err := controller.ResolveActiveSession(t.Context(), q1); err != nil {
@@ -129,8 +178,8 @@ func stageContinuityA1(t *testing.T, service *Service, q1 *types.MessageContext,
 		t.Fatalf("stageQuestionReply(A1) error = %v", err)
 	}
 
-	if staged.ActiveSessionID != rootID || staged.ThreadID != threadID || staged.SessionThreadID != "" {
-		t.Fatalf("A1 staged destination = %#v, want outbound T bound to managed root", staged)
+	if staged.ActiveSessionID != rootID || staged.ThreadID != threadID || staged.SessionThreadID != threadID {
+		t.Fatalf("A1 staged destination = %#v, want outbound and session thread %q", staged, threadID)
 	}
 }
 
@@ -164,11 +213,22 @@ func resolveContinuityQ2(
 }
 
 type continuityCatalog struct {
-	activeSessionID string
+	activeSessionID   string
+	createdSessionIDs []string
+	createIndex       int
 }
 
 func (catalog *continuityCatalog) CreateSession(context.Context, string, string, string) (session.SessionRef, error) {
-	return session.SessionRef{}, nil
+	if catalog.createIndex >= len(catalog.createdSessionIDs) {
+		return session.SessionRef{}, fmt.Errorf("continuity catalog session fixture exhausted at %d", catalog.createIndex)
+	}
+
+	sessionID := catalog.createdSessionIDs[catalog.createIndex]
+	catalog.createIndex++
+
+	catalog.activeSessionID = sessionID
+
+	return session.SessionRef{SessionID: sessionID}, nil
 }
 
 func (catalog *continuityCatalog) DeleteSession(context.Context, string, string, string) error {

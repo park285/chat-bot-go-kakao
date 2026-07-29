@@ -129,9 +129,9 @@ func TestMessageContextFallsBackToChatLogIDForThreadReply(t *testing.T) {
 		roomType       string
 		wantSessionKey string
 	}{
-		{"OD", ""},
-		{"OM", ""},
-		{"open", ""},
+		{"OD", "3796822474849894401"},
+		{"OM", "3796822474849894401"},
+		{"open", "3796822474849894401"},
 		{testRoomTypeDirectChat, "3796822474849894401"},
 		{"MultiChat", "3796822474849894401"},
 	}

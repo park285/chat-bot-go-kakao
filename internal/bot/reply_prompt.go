@@ -21,7 +21,7 @@ func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referenced
 		return
 	}
 
-	if parsed.Kind != parse.CommandAsk && parsed.Kind != parse.CommandAskImage {
+	if !isQuestionCommand(parsed.Kind) || context.ThreadReference {
 		return
 	}
 
@@ -48,6 +48,10 @@ func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referenced
 
 	sections = append(sections, currentQuestionHeader+"\n"+parsed.Prompt)
 	parsed.Prompt = strings.Join(sections, "\n\n")
+}
+
+func isQuestionCommand(kind parse.CommandKind) bool {
+	return kind == parse.CommandAsk || kind == parse.CommandAskImage
 }
 
 func boundedReferencedReplyText(sourceMessage string) (string, bool) {

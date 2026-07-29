@@ -304,7 +304,7 @@ required(name, present) AS (
             SELECT 1 FROM (VALUES
                 ('room_id', 'text', 'NO'), ('user_id', 'text', 'NO'),
                 ('thread_id', 'text', 'NO'), ('session_id', 'text', 'NO'),
-                ('created_at', 'timestamptz', 'NO')
+                ('created_at', 'timestamptz', 'NO'), ('binding_kind', 'text', 'NO')
             ) AS expected(column_name, udt_name, is_nullable)
             LEFT JOIN information_schema.columns AS actual
               ON actual.table_schema = 'public'
@@ -352,8 +352,25 @@ required(name, present) AS (
              AND actual.conname = expected.constraint_name
              AND actual.convalidated
             WHERE actual.oid IS NULL)),
+        ('constraint public.session_thread_bindings kind contract', EXISTS (
+            SELECT 1
+            FROM pg_constraint
+            WHERE conrelid = to_regclass('public.session_thread_bindings')
+              AND conname = 'session_thread_bindings_kind_valid'
+              AND convalidated
+              AND strpos(lower(pg_get_constraintdef(oid)), '''implicit_reply''') > 0
+              AND strpos(lower(pg_get_constraintdef(oid)), '''explicit_load''') > 0)),
+        ('default public.session_thread_bindings.binding_kind contract', EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'session_thread_bindings'
+              AND column_name = 'binding_kind'
+              AND column_default = '''implicit_reply''::text')),
         ('function public.bind_session_thread contract',
             to_regprocedure('public.bind_session_thread(text,text,text,text)') IS NOT NULL),
+        ('function public.bind_explicit_session_thread contract',
+            to_regprocedure('public.bind_explicit_session_thread(text,text,text,text)') IS NOT NULL),
         ('function public.bind_session_thread_internal eviction contract',
             to_regprocedure('public.bind_session_thread_internal(text,text,text,text,boolean,timestamptz)') IS NOT NULL),
         ('trigger public.session_metadata_thread_guard contract', EXISTS (
