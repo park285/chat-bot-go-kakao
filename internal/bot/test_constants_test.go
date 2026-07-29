@@ -54,8 +54,8 @@ const (
 
 	testPersonaMikuID       = "miku"
 	testPersonaSosukeID     = "sosuke"
-	testPersonaMikuName     = "하츠네 미쿠"
-	testPersonaSosukeName   = "아이젠 소스케"
+	testPersonaMikuName     = "Hatsune Miku"
+	testPersonaSosukeName   = "Aizen Sousuke"
 	testPersonaDefaultName  = "카푸봇"
 	testBaseDeveloperPrompt = "developer"
 )

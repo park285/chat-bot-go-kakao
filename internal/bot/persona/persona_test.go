@@ -35,11 +35,13 @@ func TestResolve(t *testing.T) {
 		{name: "sosuke short", input: "소스케", wantID: idSosuke, wantOK: true},
 		{name: "sosuke family", input: "아이젠", wantID: idSosuke, wantOK: true},
 		{name: "sosuke full", input: "아이젠 소스케", wantID: idSosuke, wantOK: true},
+		{name: "sosuke roman full", input: "Aizen Sousuke", wantID: idSosuke, wantOK: true},
 		{name: "sosuke latin", input: "sosuke", wantID: idSosuke, wantOK: true},
 		{name: "sosuke latin upper", input: "AIZEN", wantID: idSosuke, wantOK: true},
 		{name: "sosuke padded", input: "  아이젠  ", wantID: idSosuke, wantOK: true},
 		{name: "miku short", input: "미쿠", wantID: idMiku, wantOK: true},
 		{name: "miku full", input: "하츠네 미쿠", wantID: idMiku, wantOK: true},
+		{name: "miku roman full lowercase", input: "hatsune miku", wantID: idMiku, wantOK: true},
 		{name: "miku full no space", input: "하츠네미쿠", wantID: idMiku, wantOK: true},
 		{name: "miku latin mixed case", input: "MiKu", wantID: idMiku, wantOK: true},
 		{name: "empty", input: "", wantID: "", wantOK: false},
@@ -69,8 +71,8 @@ func TestDisplayName(t *testing.T) {
 		want string
 	}{
 		{name: "default", id: persona.DefaultID, want: "카푸봇"},
-		{name: idSosuke, id: idSosuke, want: "아이젠 소스케"},
-		{name: idMiku, id: idMiku, want: "하츠네 미쿠"},
+		{name: idSosuke, id: idSosuke, want: "Aizen Sousuke"},
+		{name: idMiku, id: idMiku, want: "Hatsune Miku"},
 		{name: "unknown", id: "nobody", want: "카푸봇"},
 	}
 

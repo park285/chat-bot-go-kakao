@@ -59,17 +59,17 @@ func TestRepoMessagesProvideRequiredPersonaKeys(t *testing.T) {
 
 	status := provider.Get("bot.persona.status",
 		messageprovider.P("Current", "카푸봇"),
-		messageprovider.P("Choices", "카푸봇 / 아이젠 소스케 / 하츠네 미쿠"),
+		messageprovider.P("Choices", "카푸봇 / Aizen Sousuke / Hatsune Miku"),
 	)
 
-	for _, want := range []string{"카푸봇", "하츠네 미쿠", "!질문 페르소나"} {
+	for _, want := range []string{"카푸봇", "Hatsune Miku", "!질문 페르소나"} {
 		if !strings.Contains(status, want) {
 			t.Fatalf("bot.persona.status = %q, want %q", status, want)
 		}
 	}
 
-	changed := provider.Get("bot.persona.changed", messageprovider.P("Current", "하츠네 미쿠"))
-	if !strings.Contains(changed, "하츠네 미쿠") || strings.Contains(changed, "{Current}") {
+	changed := provider.Get("bot.persona.changed", messageprovider.P("Current", "Hatsune Miku"))
+	if !strings.Contains(changed, "Hatsune Miku") || strings.Contains(changed, "{Current}") {
 		t.Fatalf("bot.persona.changed = %q, want the persona display name substituted", changed)
 	}
 
