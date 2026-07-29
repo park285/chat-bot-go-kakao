@@ -72,7 +72,7 @@ func (a *Sender) sendFileReplyResult(
 	}
 
 	file := iris.NewReplyFile(command.FileName, command.ContentType, command.ByteLength, command.ReaderAt)
-	opts := buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
+	opts := buildFileSendOptions(command.ThreadID, command.ClientRequestID)
 	outcome := DeliveryUnknown
 
 	// admission과 delivery 확인을 하나의 재시도 단위로 묶는다. 같은 ClientRequestID와
@@ -124,7 +124,7 @@ func (a *Sender) SendFilePathReply(ctx context.Context, command bottypes.FilePat
 		return fmt.Errorf("snapshot stable Iris file path reply: %w", snapshotErr)
 	}
 
-	opts := buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
+	opts := buildFileSendOptions(command.ThreadID, command.ClientRequestID)
 
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
 		accepted, err := client.SendFile(attemptCtx, command.RoomID, file, opts...)

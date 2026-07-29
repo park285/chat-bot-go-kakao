@@ -9,6 +9,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 )
 
+const irisFileThreadScope = 2
+
 func buildSendOptions(threadID string, threadScope int, clientRequestID string) []iris.SendOption {
 	var opts []iris.SendOption
 
@@ -25,6 +27,10 @@ func buildSendOptions(threadID string, threadScope int, clientRequestID string) 
 	}
 
 	return opts
+}
+
+func buildFileSendOptions(threadID, clientRequestID string) []iris.SendOption {
+	return buildSendOptions(threadID, irisFileThreadScope, clientRequestID)
 }
 
 func validReplyThreadID(value string) bool {
