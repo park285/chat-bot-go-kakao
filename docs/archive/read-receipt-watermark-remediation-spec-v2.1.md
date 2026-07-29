@@ -1,5 +1,7 @@
 # Read-receipt Watermark Capture Remediation Specification
 
+> Superseded — normative owner spec: `Iris/docs/read-receipt-ingress-v2.md` (2026-07-18, 본 draft의 SHA-256 기록 보유).
+
 **Document revision:** 2.1
 **Protocol:** Read-receipt ingress v2
 **Date:** 2026-07-18 (Asia/Seoul)
