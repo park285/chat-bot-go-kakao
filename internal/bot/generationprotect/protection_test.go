@@ -3,6 +3,7 @@ package generationprotect
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/url"
 	"reflect"
 	"strings"
@@ -137,14 +138,24 @@ func TestGenerationProtectionBlocksRoleLeakSplitAcrossHTTPSURL(t *testing.T) {
 	require.ErrorIs(t, protection.Validate(output), outputguard.ErrRestrictedGeneratedText)
 }
 
+// 소량의 동일 readable 토큰은 신형 outputguard가 예산 안에서 완주해 무해 판정하므로,
+// fail-closed 계약은 decode 예산을 실제로 소진시키는 입력(고유 readable 토큰 대량)
+// 으로만 검증할 수 있다.
 func TestGenerationProtectionKeepsDecodeIncompleteFailClosed(t *testing.T) {
 	t.Parallel()
 
 	protection, err := NewFromInstructionTexts(strings.Repeat("example data ", 12))
 	require.NoError(t, err)
 
-	output := strings.Repeat("ZXhhbXBsZQ== ", 3) + "https://source.invalid/path?utm_source=openai"
-	require.ErrorIs(t, protection.Validate(output), outputguard.ErrRestrictedGeneratedText)
+	var output strings.Builder
+
+	for index := range 400 {
+		output.WriteString(base64.StdEncoding.EncodeToString(fmt.Appendf(nil, "distinct readable payload %03d", index)))
+		output.WriteByte(' ')
+	}
+
+	output.WriteString("https://source.invalid/path?utm_source=openai")
+	require.ErrorIs(t, protection.Validate(output.String()), outputguard.ErrRestrictedGeneratedText)
 }
 
 func TestGenerationProtectionAllowsStructuredCitationsWithEncodedTrackingMetadata(t *testing.T) {
