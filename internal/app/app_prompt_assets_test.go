@@ -268,6 +268,8 @@ chat_summary:
 bot:
   system: "system"
   developer: "developer"
+  structured:
+    developer: "structured developer"
   developer_guidance:
     context: "user context"
     constraints: "user constraints"

@@ -191,6 +191,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		}, AssetPathsConfig: config.AssetPathsConfig{
 			MessagesPath:     filepath.Join(configDir, "messages.ko.yml"),
 			PromptsPath:      filepath.Join(configDir, "prompts.ko.yml"),
+			PersonasPath:     filepath.Join(configDir, "personas.yml"),
 			UserTemplatesDir: filepath.Join(configDir, "user_templates"),
 		}, GuardConfig: config.GuardConfig{
 			GuardEnabled:   false,

@@ -113,6 +113,10 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage
 		loadThreadReplyPreference(ctx, s, meta)
 	}
 
+	if shouldLoadPersonaPreference(parsed) {
+		loadPersonaPreference(ctx, s, meta)
+	}
+
 	if s.handleIncomingAttachedImage(ctx, msg, meta, parsed) {
 		return
 	}
@@ -154,6 +158,19 @@ func shouldLoadThreadReplyPreference(parsed parse.ParsedCommand) bool {
 		return false
 	default:
 		return true
+	}
+}
+
+func shouldLoadPersonaPreference(parsed parse.ParsedCommand) bool {
+	if !parsed.Accepted {
+		return false
+	}
+
+	switch parsed.Kind {
+	case parse.CommandAsk, parse.CommandAskImage:
+		return true
+	default:
+		return false
 	}
 }
 

@@ -14,7 +14,9 @@ func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t 
 	db := dbtest.NewTempDB(t, dsn, t.Name())
 	ctx := t.Context()
 
-	for _, name := range migrationNamesBeforeBindingProvenance(t) {
+	beforeProvenance, afterProvenance := splitManifestAtBindingProvenance(t)
+
+	for _, name := range beforeProvenance {
 		raw, err := migrations.FS.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read migration %s: %v", name, err)
@@ -60,6 +62,12 @@ func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t 
 
 	if _, err := db.ExecContext(ctx, readMigrationSQL(t, "0032_session_binding_provenance.sql")); err != nil {
 		t.Fatalf("reapply 0032 migration: %v", err)
+	}
+
+	for _, name := range afterProvenance {
+		if _, err := db.ExecContext(ctx, readMigrationSQL(t, name)); err != nil {
+			t.Fatalf("apply migration %s: %v", name, err)
+		}
 	}
 
 	if err := dbmigrate.VerifyRequiredSchema(ctx, db); err != nil {
@@ -170,7 +178,7 @@ func assertThreadBindingKind(t *testing.T, db *sql.DB, threadID, want string) {
 	}
 }
 
-func migrationNamesBeforeBindingProvenance(t *testing.T) []string {
+func splitManifestAtBindingProvenance(t *testing.T) ([]string, []string) {
 	t.Helper()
 
 	names, err := dbmigrate.Manifest()
@@ -180,11 +188,11 @@ func migrationNamesBeforeBindingProvenance(t *testing.T) []string {
 
 	for index, name := range names {
 		if name == "0032_session_binding_provenance.sql" {
-			return names[:index]
+			return names[:index], names[index+1:]
 		}
 	}
 
 	t.Fatal("0032_session_binding_provenance.sql missing from manifest")
 
-	return nil
+	return nil, nil
 }

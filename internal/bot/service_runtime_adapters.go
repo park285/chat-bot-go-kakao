@@ -90,12 +90,14 @@ func (r serviceAnswerRuntime) PromptCacheKey(meta *types.MessageContext) string 
 	return promptCacheKey(meta)
 }
 
-func (r serviceAnswerRuntime) NewPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
-	return promptcomposer.NewComposer(prompts, userTemplates, guard, logger)
+func (r serviceAnswerRuntime) NewPromptComposer(meta *types.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
+	return promptcomposer.NewComposer(prompts, userTemplates, guard, logger).
+		WithPersonaDeveloper(personaDeveloperPrompt(r.Service, meta, false))
 }
 
-func (r serviceAnswerRuntime) NewStructuredPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
-	return promptcomposer.NewStructuredComposer(prompts, userTemplates, guard, logger)
+func (r serviceAnswerRuntime) NewStructuredPromptComposer(meta *types.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
+	return promptcomposer.NewStructuredComposer(prompts, userTemplates, guard, logger).
+		WithPersonaDeveloper(personaDeveloperPrompt(r.Service, meta, true))
 }
 
 func answerDepsVal(s *Service) contracts.Deps {

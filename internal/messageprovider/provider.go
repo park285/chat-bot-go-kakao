@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -98,6 +99,31 @@ func (p *Provider) LookupString(key string) (string, bool) {
 	text, ok := value.(string)
 
 	return text, ok
+}
+
+func (p *Provider) ChildKeys(key string) ([]string, bool) {
+	if p == nil || strings.TrimSpace(key) == "" {
+		return nil, false
+	}
+
+	value, ok := resolveDottedKey(p.root, key)
+	if !ok {
+		return nil, false
+	}
+
+	children, ok := value.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+
+	keys := make([]string, 0, len(children))
+	for child := range children {
+		keys = append(keys, child)
+	}
+
+	slices.Sort(keys)
+
+	return keys, true
 }
 
 func (p *Provider) Require(keys ...string) error {

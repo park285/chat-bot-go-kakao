@@ -51,4 +51,11 @@ const (
 	testReplyTypeImage     = "image"
 
 	testLawSystemPrompt = "test law system instruction\n{law_text}"
+
+	testPersonaMikuID       = "miku"
+	testPersonaSosukeID     = "sosuke"
+	testPersonaMikuName     = "하츠네 미쿠"
+	testPersonaSosukeName   = "아이젠 소스케"
+	testPersonaDefaultName  = "카푸봇"
+	testBaseDeveloperPrompt = "developer"
 )

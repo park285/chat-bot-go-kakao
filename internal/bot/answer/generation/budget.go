@@ -41,9 +41,9 @@ func (e Engine) prepareAskMessagesForGenerationWithPinnedContext(
 			return messages, nil
 		}
 
-		composer := e.Deps.Runtime.NewPromptComposer(e.Deps.Prompts, e.Deps.UserTemplates, e.Deps.Guard, e.Deps.Logger)
+		composer := e.Deps.Runtime.NewPromptComposer(meta, e.Deps.Prompts, e.Deps.UserTemplates, e.Deps.Guard, e.Deps.Logger)
 		if e.Deps.Runtime.ShouldUseStructuredOutputs(parse.CommandAsk) {
-			composer = e.Deps.Runtime.NewStructuredPromptComposer(e.Deps.Prompts, e.Deps.UserTemplates, e.Deps.Guard, e.Deps.Logger)
+			composer = e.Deps.Runtime.NewStructuredPromptComposer(meta, e.Deps.Prompts, e.Deps.UserTemplates, e.Deps.Guard, e.Deps.Logger)
 		}
 
 		recomposed, err := e.ComposeMessages(ctx, meta, promptText, parse.CommandAsk, composer)

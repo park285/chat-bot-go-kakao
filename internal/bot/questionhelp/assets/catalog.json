@@ -21,7 +21,7 @@
       "id": "session-user",
       "title": "세션 · 사용자",
       "asset": "commands-session-user.png",
-      "sha256": "97060d10081526e44625f45f056f4f42c72399784a572a959c0de11c96ae0ae9",
+      "sha256": "3feda4cbb0d80a694454a0f5ee352e5c7dddf38ed3a8af9ac23bfeb0374e6412",
       "entries": [
         {"syntax": "!세션", "description": "내 세션 목록 조회"},
         {"syntax": "!세션 <번호>", "description": "선택한 세션으로 전환"},
@@ -32,7 +32,8 @@
         {"syntax": "!프로필 @닉네임", "description": "사용자 프로필 조회"},
         {"syntax": "!누구 @닉네임", "description": "사용자 정보 확인"},
         {"syntax": "!닉검색 <검색어>", "description": "닉네임으로 사용자 검색"},
-        {"syntax": "!고정닉 [검색어]", "description": "고정 닉네임 목록 · 검색"}
+        {"syntax": "!고정닉 [검색어]", "description": "고정 닉네임 목록 · 검색"},
+        {"syntax": "!질문 페르소나 <이름>", "description": "대화 페르소나 조회 · 변경"}
       ]
     },
     {

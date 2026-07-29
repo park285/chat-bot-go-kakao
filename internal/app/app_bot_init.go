@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -21,9 +22,11 @@ import (
 var openQuotaDBForBotInit = openQuotaDB
 
 type botInitBundle struct {
-	msgProvider    *messageprovider.Provider
-	promptStore    *prompt.Store
-	userTemplates  *prompt.UserTemplateStore
+	msgProvider     *messageprovider.Provider
+	promptStore     *prompt.Store
+	userTemplates   *prompt.UserTemplateStore
+	personaRegistry *persona.Registry
+
 	lawProvider    *lawbot.Provider
 	lawPrompts     lawPromptBundle
 	sessionStore   *session.Store
@@ -57,6 +60,11 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		return botInitBundle{}, fmt.Errorf("load bot stores: %w", err)
 	}
 
+	personaRegistry, err := loadPersonaRegistry(cfg, promptStore)
+	if err != nil {
+		return botInitBundle{}, fmt.Errorf("load persona registry: %w", err)
+	}
+
 	lawPrompts, err := loadLawPromptsForConfig(cfg)
 	if err != nil {
 		return botInitBundle{}, fmt.Errorf("load law prompts: %w", err)
@@ -79,9 +87,11 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	}
 
 	return botInitBundle{
-		msgProvider:    msgProvider,
-		promptStore:    promptStore,
-		userTemplates:  userTemplates,
+		msgProvider:     msgProvider,
+		promptStore:     promptStore,
+		userTemplates:   userTemplates,
+		personaRegistry: personaRegistry,
+
 		lawProvider:    buildLawProvider(cfg, logger),
 		lawPrompts:     lawPrompts,
 		sessionStore:   session.NewStore(valkeyClient, cfg.Session.TTL),
@@ -113,6 +123,7 @@ func (b *botInitBundle) toBotBuildInput(cfg *config.Config, logger *slog.Logger,
 		MsgProvider:                b.msgProvider,
 		PromptStore:                b.promptStore,
 		UserTemplateStore:          b.userTemplates,
+		PersonaRegistry:            b.personaRegistry,
 		QuotaDB:                    b.quotaDB,
 		LawProvider:                b.lawProvider,
 		LawSystemPrompt:            b.lawPrompts.system,

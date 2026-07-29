@@ -26,4 +26,6 @@ func mustQuery(name string) string {
 var (
 	queryGetThreadReplies = mustQuery("queries/get_thread_replies_enabled.sql")
 	querySetThreadReplies = mustQuery("queries/set_thread_replies_enabled.sql")
+	queryGetPersonaID     = mustQuery("queries/get_persona_id.sql")
+	querySetPersonaID     = mustQuery("queries/set_persona_id.sql")
 )

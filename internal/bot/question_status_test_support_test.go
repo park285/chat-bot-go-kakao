@@ -37,3 +37,23 @@ func (s *stubUserPreferences) SetThreadRepliesEnabled(_ context.Context, _ strin
 
 	return s.setThreadErr
 }
+
+func (s *stubUserPreferences) PersonaID(_ context.Context, _ string) (string, error) {
+	s.personaReads++
+
+	return s.personaID, s.personaErr
+}
+
+func (s *stubUserPreferences) SetPersonaID(_ context.Context, _, personaID string) error {
+	s.setPersonaCalls++
+
+	s.setPersonaArgs = append(s.setPersonaArgs, personaID)
+
+	if s.setPersonaErr != nil {
+		return s.setPersonaErr
+	}
+
+	s.personaID = personaID
+
+	return nil
+}

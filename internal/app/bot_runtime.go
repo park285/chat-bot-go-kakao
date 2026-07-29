@@ -15,6 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
@@ -38,6 +39,8 @@ type builtBotRuntime struct {
 type botMemoryContextContract interface {
 	ThreadRepliesEnabled(ctx context.Context, userID string) (bool, error)
 	SetThreadRepliesEnabled(ctx context.Context, userID string, enabled bool) error
+	PersonaID(ctx context.Context, userID string) (string, error)
+	SetPersonaID(ctx context.Context, userID, personaID string) error
 }
 
 type botBuildInput struct {
@@ -52,6 +55,7 @@ type botBuildInput struct {
 	MsgProvider                *messageprovider.Provider
 	PromptStore                *prompt.Store
 	UserTemplateStore          *prompt.UserTemplateStore
+	PersonaRegistry            *persona.Registry
 	QuotaDB                    *sql.DB
 	LawProvider                *lawbot.Provider
 	LawSystemPrompt            string

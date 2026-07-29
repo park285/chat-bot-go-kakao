@@ -15,8 +15,6 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
@@ -31,6 +29,7 @@ type testValkeyClientEnv struct {
 type repoFilePaths struct {
 	messagesPath     string
 	promptsPath      string
+	personasPath     string
 	lawPromptsPath   string
 	userTemplatesDir string
 }
@@ -97,6 +96,11 @@ bot:
     enabled: "thread_enabled"
     disabled: "thread_disabled"
     toggle_failed: "thread_toggle_failed"
+  persona:
+    status: "persona_status {Current} {Choices}"
+    changed: "persona_changed {Current}"
+    unknown: "persona_unknown {Choices}"
+    change_failed: "persona_change_failed"
   convert:
     usage: "convert_usage"
   image:
@@ -198,14 +202,20 @@ chat_summary:
   user: "chat summary user {roomId} {threadId} {messageCount} {messages}"
 bot:
   system: "system"
-  developer: "developer"
+  developer: |
+    역할: 당신의 이름은 카푸봇이다.
+
+    developer
   developer_guidance:
     context: "user context"
     constraints: "user constraints"
     desired_output: "user desired output"
   structured:
     system: "structured system"
-    developer: "structured developer"
+    developer: |
+      역할: 당신의 이름은 카푸봇이다.
+
+      structured developer
     time_context: "structured current time {currentTime}"
     developer_guidance:
       context: "structured user context"
@@ -243,6 +253,14 @@ memory:
 image_generation:
   system: "image generation system"
   edit_refresh_user: "Previous: {previous} Latest: {latest}"
+`
+
+const testPersonasYAML = `
+persona:
+  sosuke:
+    anchor: "sosuke anchor"
+  miku:
+    anchor: "miku anchor"
 `
 
 const testLawPromptsYAML = `
@@ -283,11 +301,13 @@ func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
 
 	messagesPath := filepath.Join(dir, "messages.yml")
 	promptsPath := filepath.Join(dir, "prompts.yml")
+	personasPath := filepath.Join(dir, "personas.yml")
 	lawPromptsPath := filepath.Join(dir, "prompts.law.yml")
 	userTemplatesDir := filepath.Join(dir, "user_templates")
 
 	writeTestFile(t, messagesPath, testMessagesYAML)
 	writeTestFile(t, promptsPath, testPromptsYAML)
+	writeTestFile(t, personasPath, testPersonasYAML)
 	writeTestFile(t, lawPromptsPath, testLawPromptsYAML)
 
 	if err := os.MkdirAll(userTemplatesDir, 0o750); err != nil {
@@ -297,7 +317,7 @@ func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
 	writeTestFile(t, filepath.Join(userTemplatesDir, "standard.tmpl"), "{task}\n")
 	writeTestFile(t, filepath.Join(userTemplatesDir, "long_context.tmpl"), "{documents}\n\n{task}\n")
 
-	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath, lawPromptsPath: lawPromptsPath, userTemplatesDir: userTemplatesDir}
+	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath, personasPath: personasPath, lawPromptsPath: lawPromptsPath, userTemplatesDir: userTemplatesDir}
 }
 
 func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
@@ -336,6 +356,7 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 		}, AssetPathsConfig: config.AssetPathsConfig{
 			MessagesPath:     paths.messagesPath,
 			PromptsPath:      paths.promptsPath,
+			PersonasPath:     paths.personasPath,
 			UserTemplatesDir: userTemplatesDir,
 		}, GuardConfig: config.GuardConfig{GuardEnabled: false},
 	}
@@ -372,13 +393,4 @@ func newStubSessionMetadataRepoOpener(t *testing.T) func(context.Context, string
 
 		return pool, &session.PGMetadataRepo{}, nil
 	}
-}
-
-type buildBotRuntimeTestSetup struct {
-	cfg           *config.Config
-	msgProvider   *messageprovider.Provider
-	promptStore   *prompt.Store
-	userTemplates *prompt.UserTemplateStore
-	sessionStore  *session.Store
-	valkeyClient  valkey.Client
 }

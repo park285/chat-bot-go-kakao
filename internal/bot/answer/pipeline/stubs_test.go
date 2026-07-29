@@ -37,6 +37,7 @@ type stubRuntime struct {
 	cacheKey            string
 	useStructured       bool
 	promptComposer      contracts.PromptComposer
+	composerMetas       []*types.MessageContext
 	events              []string
 	recordUsageOK       *bool
 	usageFailureReports int
@@ -139,7 +140,9 @@ func (s *stubRuntime) PromptCacheKey(_ *types.MessageContext) string {
 	return s.cacheKey
 }
 
-func (s *stubRuntime) NewPromptComposer(_ *prompt.Store, _ *prompt.UserTemplateStore, _ contracts.PromptGuard, _ *slog.Logger) contracts.PromptComposer {
+func (s *stubRuntime) NewPromptComposer(meta *types.MessageContext, _ *prompt.Store, _ *prompt.UserTemplateStore, _ contracts.PromptGuard, _ *slog.Logger) contracts.PromptComposer {
+	s.recordComposerMeta(meta)
+
 	if s.promptComposer != nil {
 		return s.promptComposer
 	}
@@ -147,7 +150,9 @@ func (s *stubRuntime) NewPromptComposer(_ *prompt.Store, _ *prompt.UserTemplateS
 	return &stubComposer{}
 }
 
-func (s *stubRuntime) NewStructuredPromptComposer(_ *prompt.Store, _ *prompt.UserTemplateStore, _ contracts.PromptGuard, _ *slog.Logger) contracts.PromptComposer {
+func (s *stubRuntime) NewStructuredPromptComposer(meta *types.MessageContext, _ *prompt.Store, _ *prompt.UserTemplateStore, _ contracts.PromptGuard, _ *slog.Logger) contracts.PromptComposer {
+	s.recordComposerMeta(meta)
+
 	if s.promptComposer != nil {
 		return s.promptComposer
 	}

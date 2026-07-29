@@ -238,6 +238,7 @@ type WebSearchConfig struct {
 type AssetPathsConfig struct {
 	MessagesPath         string
 	PromptsPath          string
+	PersonasPath         string
 	ResponseSchemaDir    string
 	UILabelsPath         string
 	ResponseRendererPath string
