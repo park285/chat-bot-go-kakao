@@ -103,6 +103,53 @@ func TestExactThreadMetadataReplacesLegacyImplicitAlias(t *testing.T) {
 	}
 }
 
+func TestExplicitBindingReplacesImplicitAliasForAnotherSession(t *testing.T) {
+	dsn := dbtest.RequireDSN(t)
+	db := dbtest.NewTempDB(t, dsn, t.Name())
+	ctx := t.Context()
+
+	if err := dbmigrate.Apply(ctx, db); err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
+		VALUES ('session-implicit', 'room-replace', 'user-replace', 1),
+		       ('session-explicit', 'room-replace', 'user-replace', 2);
+		SELECT bind_session_thread('room-replace', 'user-replace', 'thread-replace', 'session-implicit');
+	`); err != nil {
+		t.Fatalf("seed implicit alias: %v", err)
+	}
+
+	var created bool
+
+	if err := db.QueryRowContext(ctx, `SELECT bind_explicit_session_thread($1, $2, $3, $4)`,
+		"room-replace", "user-replace", "thread-replace", "session-explicit",
+	).Scan(&created); err != nil {
+		t.Fatalf("replace implicit alias: %v", err)
+	}
+
+	if !created {
+		t.Fatal("bind_explicit_session_thread() = false, want true for implicit replacement")
+	}
+
+	var sessionID, bindingKind string
+
+	if err := db.QueryRowContext(ctx, `
+		SELECT session_id, binding_kind
+		FROM session_thread_bindings
+		WHERE room_id = 'room-replace'
+		  AND user_id = 'user-replace'
+		  AND thread_id = 'thread-replace'
+	`).Scan(&sessionID, &bindingKind); err != nil {
+		t.Fatalf("read replaced binding: %v", err)
+	}
+
+	if sessionID != "session-explicit" || bindingKind != "explicit_load" {
+		t.Fatalf("replaced binding = session:%q kind:%q, want session-explicit/explicit_load", sessionID, bindingKind)
+	}
+}
+
 func assertThreadBindingKind(t *testing.T, db *sql.DB, threadID, want string) {
 	t.Helper()
 

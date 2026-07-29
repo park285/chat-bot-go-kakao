@@ -8,8 +8,21 @@ SET binding_kind = 'implicit_reply'
 WHERE binding_kind IS NULL;
 
 ALTER TABLE session_thread_bindings
+    DROP CONSTRAINT IF EXISTS session_thread_bindings_kind_not_null_guard;
+
+ALTER TABLE session_thread_bindings
+    ADD CONSTRAINT session_thread_bindings_kind_not_null_guard
+        CHECK (binding_kind IS NOT NULL) NOT VALID;
+
+ALTER TABLE session_thread_bindings
+    VALIDATE CONSTRAINT session_thread_bindings_kind_not_null_guard;
+
+ALTER TABLE session_thread_bindings
     ALTER COLUMN binding_kind SET DEFAULT 'implicit_reply',
     ALTER COLUMN binding_kind SET NOT NULL;
+
+ALTER TABLE session_thread_bindings
+    DROP CONSTRAINT session_thread_bindings_kind_not_null_guard;
 
 ALTER TABLE session_thread_bindings
     DROP CONSTRAINT IF EXISTS session_thread_bindings_kind_valid;
@@ -33,27 +46,56 @@ CREATE OR REPLACE FUNCTION bind_explicit_session_thread(
 LANGUAGE plpgsql
 AS $function$
 DECLARE
-    created BOOLEAN;
-    promoted_count INTEGER;
+    normalized_room_id    TEXT := btrim(requested_room_id);
+    normalized_user_id    TEXT := btrim(requested_user_id);
+    normalized_thread_id  TEXT := btrim(requested_thread_id);
+    normalized_session_id TEXT := btrim(requested_session_id);
+    created               BOOLEAN;
+    replaced_count        INTEGER;
+    promoted_count        INTEGER;
 BEGIN
+    IF coalesce(normalized_room_id, '') = '' OR coalesce(normalized_user_id, '') = '' OR
+       coalesce(normalized_thread_id, '') = '' OR coalesce(normalized_session_id, '') = '' THEN
+        RAISE EXCEPTION 'session thread binding identity is incomplete'
+            USING ERRCODE = '22023';
+    END IF;
+
+    PERFORM pg_advisory_xact_lock(
+        hashtextextended('question-reply-session:' || normalized_session_id, 0)
+    );
+    PERFORM pg_advisory_xact_lock(
+        hashtextextended(
+            'session-thread-owner:' || normalized_room_id || chr(31) || normalized_user_id,
+            0
+        )
+    );
+
+    DELETE FROM session_thread_bindings
+    WHERE room_id = normalized_room_id
+      AND user_id = normalized_user_id
+      AND thread_id = normalized_thread_id
+      AND binding_kind = 'implicit_reply';
+
+    GET DIAGNOSTICS replaced_count = ROW_COUNT;
+
     created := bind_session_thread(
-        requested_room_id,
-        requested_user_id,
-        requested_thread_id,
-        requested_session_id
+        normalized_room_id,
+        normalized_user_id,
+        normalized_thread_id,
+        normalized_session_id
     );
 
     UPDATE session_thread_bindings
     SET binding_kind = 'explicit_load'
-    WHERE room_id = btrim(requested_room_id)
-      AND user_id = btrim(requested_user_id)
-      AND thread_id = btrim(requested_thread_id)
-      AND session_id = btrim(requested_session_id)
+    WHERE room_id = normalized_room_id
+      AND user_id = normalized_user_id
+      AND thread_id = normalized_thread_id
+      AND session_id = normalized_session_id
       AND binding_kind <> 'explicit_load';
 
     GET DIAGNOSTICS promoted_count = ROW_COUNT;
 
-    RETURN created OR promoted_count > 0;
+    RETURN created OR replaced_count > 0 OR promoted_count > 0;
 END
 $function$;
 
