@@ -24,6 +24,7 @@ WITH candidates AS (
     WHERE binding.room_id = $1
       AND binding.user_id = $2
       AND binding.thread_id = $3
+      AND binding.binding_kind = 'explicit_load'
 )
 SELECT session_id, room_id, user_id, thread_id, seq, preview, summary,
        turn_count, pinned, created_at, updated_at,

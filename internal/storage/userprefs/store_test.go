@@ -33,3 +33,56 @@ func TestWriteMethodsRejectUnavailableStore(t *testing.T) {
 		t.Fatal("SetThreadRepliesEnabled() error = nil with unavailable store")
 	}
 }
+
+func TestPersonaIDFailsOpenWithoutUsableStore(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name   string
+		store  *Store
+		userID string
+	}{
+		{name: "nil store", store: nil, userID: "user-1"},
+		{name: "nil pool", store: NewStore(nil), userID: "user-1"},
+		{name: "blank user id", store: NewStore(nil), userID: " \t "},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			personaID, err := tc.store.PersonaID(t.Context(), tc.userID)
+			if err != nil {
+				t.Fatalf("PersonaID() error = %v, want nil", err)
+			}
+
+			if personaID != "" {
+				t.Fatalf("PersonaID() = %q, want empty default", personaID)
+			}
+		})
+	}
+}
+
+func TestSetPersonaIDRejectsUnavailableStore(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		store     *Store
+		personaID string
+	}{
+		{name: "nil store", store: nil, personaID: personaSosuke},
+		{name: "nil pool", store: NewStore(nil), personaID: personaSosuke},
+		{name: "nil pool with default persona", store: NewStore(nil), personaID: ""},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if err := tc.store.SetPersonaID(t.Context(), "user-1", tc.personaID); err == nil {
+				t.Fatal("SetPersonaID() error = nil with unavailable store")
+			}
+		})
+	}
+}

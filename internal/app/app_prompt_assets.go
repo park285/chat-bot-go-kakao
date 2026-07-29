@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -14,6 +15,10 @@ var requiredBotMessageKeys = []string{
 	"bot.thread.enabled",
 	"bot.thread.disabled",
 	"bot.thread.toggle_failed",
+	"bot.persona.status",
+	"bot.persona.changed",
+	"bot.persona.unknown",
+	"bot.persona.change_failed",
 	"bot.admin.usage",
 	"bot.reset.done",
 	"bot.sim.reset.done",
@@ -103,7 +108,7 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 	}
 
 	if requireErr := promptStore.RequireStatic(
-		"bot.system", "bot.developer", "bot.final_output_rules",
+		"bot.system", "bot.developer", "bot.structured.developer", "bot.final_output_rules",
 		"chat_summary.system", "chat_summary.developer",
 		"sim.system", "sim.developer", "sim.final_output_rules",
 		"sim.save.system", "sim.save.developer",
@@ -134,6 +139,30 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 	}
 
 	return msgProvider, promptStore, userTemplates, nil
+}
+
+func loadPersonaRegistry(cfg *config.Config, promptStore *prompt.Store) (*persona.Registry, error) {
+	personaStore, err := prompt.NewStoreFromPath(cfg.PersonasPath)
+	if err != nil {
+		return nil, fmt.Errorf("load personas: %w", err)
+	}
+
+	developer, err := promptStore.Static("bot.developer")
+	if err != nil {
+		return nil, fmt.Errorf("read bot developer prompt: %w", err)
+	}
+
+	structuredDeveloper, err := promptStore.Static("bot.structured.developer")
+	if err != nil {
+		return nil, fmt.Errorf("read bot structured developer prompt: %w", err)
+	}
+
+	registry, err := persona.NewRegistry(personaStore, developer, structuredDeveloper)
+	if err != nil {
+		return nil, fmt.Errorf("build persona registry: %w", err)
+	}
+
+	return registry, nil
 }
 
 func requireImageGenerationPrompts(promptStore *prompt.Store) error {
@@ -193,7 +222,7 @@ func requireStructuredBotPrompts(cfg *config.Config, promptStore *prompt.Store) 
 		return nil
 	}
 
-	if requireErr := promptStore.RequireStatic("bot.structured.system", "bot.structured.developer", "sim.structured.system"); requireErr != nil {
+	if requireErr := promptStore.RequireStatic("bot.structured.system", "sim.structured.system"); requireErr != nil {
 		return fmt.Errorf("require structured bot prompts: %w", requireErr)
 	}
 

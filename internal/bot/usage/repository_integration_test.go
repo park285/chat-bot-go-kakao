@@ -181,18 +181,22 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 func assertDurableThreadBinding(t *testing.T, db *sql.DB, staged StagedReply) {
 	t.Helper()
 
-	var boundSessionID string
+	var boundSessionID, bindingKind string
 
 	if err := db.QueryRowContext(t.Context(), `
-		SELECT session_id
+		SELECT session_id, binding_kind
 		FROM session_thread_bindings
 		WHERE room_id = $1 AND user_id = $2 AND thread_id = $3
-	`, staged.RoomID, staged.UserID, staged.ThreadID).Scan(&boundSessionID); err != nil {
+	`, staged.RoomID, staged.UserID, staged.ThreadID).Scan(&boundSessionID, &bindingKind); err != nil {
 		t.Fatalf("read durable thread binding: %v", err)
 	}
 
 	if boundSessionID != staged.ActiveSessionID {
 		t.Fatalf("bound session = %q, want %q", boundSessionID, staged.ActiveSessionID)
+	}
+
+	if bindingKind != "implicit_reply" {
+		t.Fatalf("outbox binding kind = %q, want implicit_reply", bindingKind)
 	}
 }
 

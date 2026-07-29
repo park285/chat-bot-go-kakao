@@ -39,7 +39,7 @@ type MetadataRepo interface {
 	UpdateSummary(ctx context.Context, sessionID, summary string) error
 }
 
-// ThreadBinding은 관찰된 reply thread를 managed session에 불변으로 연결한다.
+// ThreadBinding은 사용자가 명시적으로 불러온 세션을 현재 reply thread에 불변으로 연결한다.
 type ThreadBinding struct {
 	RoomID    string
 	UserID    string

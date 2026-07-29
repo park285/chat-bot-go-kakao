@@ -52,6 +52,7 @@ func (c *Config) validateSharedBase() []string {
 	problems = appendRequiredString(problems, c.ValkeyURL, "VALKEY_URL is required")
 
 	problems = appendRequiredString(problems, c.PromptsPath, "PROMPTS_PATH is required")
+	problems = appendRequiredString(problems, c.PersonasPath, "PERSONAS_PATH is required")
 
 	problems = c.validateGuardEscalation(problems)
 

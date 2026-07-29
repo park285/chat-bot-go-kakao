@@ -17,7 +17,7 @@ func TestQuestionHelpCardsMatchApprovedStaticAssetContract(t *testing.T) {
 		SHA256 string
 	}{
 		{ID: "basic", Asset: "commands-basic.png", SHA256: "5748663ba7c524a17a79c5e0f73663fa88debf1ff1e725d7a54d7df01f85fb02"},
-		{ID: "session-user", Asset: "commands-session-user.png", SHA256: "97060d10081526e44625f45f056f4f42c72399784a572a959c0de11c96ae0ae9"},
+		{ID: "session-user", Asset: "commands-session-user.png", SHA256: "3feda4cbb0d80a694454a0f5ee352e5c7dddf38ed3a8af9ac23bfeb0374e6412"},
 		{ID: "image-tools", Asset: "commands-image-tools.png", SHA256: "dd15d866eb3f05ead9ce76f17b0a3c0ee6de38a75d033e117cfac23804e95ea9"},
 	}
 	if len(questionhelp.Cards()) != len(expected) {
@@ -49,6 +49,12 @@ func TestQuestionHelpCardsMatchApprovedStaticAssetContract(t *testing.T) {
 
 func TestQuestionHelpCatalogOwnsCompletePlaintextSemantics(t *testing.T) {
 	help := questionhelp.Plaintext()
+
+	for _, want := range []string{"!질문 페르소나 <이름>", "대화 페르소나 조회 · 변경"} {
+		if !strings.Contains(help, want) {
+			t.Fatalf("plaintext help missing persona command text %q", want)
+		}
+	}
 
 	if !strings.Contains(help, questionhelp.CurrentCatalog().TextCommand) {
 		t.Fatalf("plaintext help = %q, want accessible command %q", help, questionhelp.CurrentCatalog().TextCommand)

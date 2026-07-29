@@ -247,6 +247,7 @@ func newValidSharedConfig() *Config {
 		}, AssetPathsConfig: AssetPathsConfig{
 			MessagesPath: "messages.yml",
 			PromptsPath:  "prompts.yml",
+			PersonasPath: "personas.yml",
 
 			ResponseSchemaDir:    testResponseSchemaDir(),
 			UILabelsPath:         testUILabelsPath(),

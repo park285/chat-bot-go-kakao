@@ -20,6 +20,10 @@ func parseQuestionCommand(rest string) ParsedCommand {
 		return ParsedCommand{Accepted: true, Kind: kind}
 	}
 
+	if parsed, ok := parseQuestionPersonaSubcommand(prompt); ok {
+		return parsed
+	}
+
 	if parsed, ok := parseQuestionMediaIntent(prompt); ok {
 		return parsed
 	}
@@ -40,6 +44,20 @@ func parseThreadReplyToggle(prompt string) (bool, bool) {
 	default:
 		return false, false
 	}
+}
+
+func parseQuestionPersonaSubcommand(prompt string) (ParsedCommand, bool) {
+	rest, ok := parseCommandRest(prompt, "페르소나")
+	if !ok {
+		return ParsedCommand{}, false
+	}
+
+	name := strings.TrimSpace(rest)
+	if name == "" {
+		return ParsedCommand{Accepted: true, Kind: CommandPersonaStatus}, true
+	}
+
+	return ParsedCommand{Accepted: true, Kind: CommandPersonaSet, Prompt: name}, true
 }
 
 func parseQuestionMediaIntent(prompt string) (ParsedCommand, bool) {

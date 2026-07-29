@@ -33,6 +33,10 @@ func TestSessionThreadBindingMigrationRepairsOwnedSchemaObjects(t *testing.T) {
 		t.Fatalf("reapply 0030 migration: %v", err)
 	}
 
+	if _, err := db.ExecContext(ctx, readMigrationSQL(t, "0032_session_binding_provenance.sql")); err != nil {
+		t.Fatalf("reapply 0032 migration: %v", err)
+	}
+
 	if err := dbmigrate.VerifyRequiredSchema(ctx, db); err != nil {
 		t.Fatalf("VerifyRequiredSchema() after repair error = %v", err)
 	}

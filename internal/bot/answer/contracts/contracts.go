@@ -101,8 +101,8 @@ type Runtime interface {
 	StructuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat
 	PrepareAnswerOutput(meta *bottypes.MessageContext, promptText string, commandKind parse.CommandKind, model string, completion cliproxy.CompletionResult) (AnswerOutput, error)
 	PromptCacheKey(meta *bottypes.MessageContext) string
-	NewPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
-	NewStructuredPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
+	NewPromptComposer(meta *bottypes.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
+	NewStructuredPromptComposer(meta *bottypes.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
 }
 
 type AnswerOutput struct {

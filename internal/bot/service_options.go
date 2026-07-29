@@ -58,6 +58,7 @@ type Options struct {
 	AIUsagePruneTimeout           time.Duration
 	Admin                         *adminchat.Options
 	AnswerRenderer                func(string) string
+	PersonaPrompts                personaPromptCatalog
 	UserTemplateStore             *prompt.UserTemplateStore
 	MarkdownReplier               markdownReplier
 	MentionInboxEnabled           bool

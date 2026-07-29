@@ -94,6 +94,7 @@ func applySharedStorageEnvConfig(cfg *Config) {
 
 func applySharedPromptAndGuardEnvConfig(cfg *Config) {
 	cfg.PromptsPath = envutil.String("PROMPTS_PATH", "configs/prompts.ko.yml")
+	cfg.PersonasPath = envutil.String("PERSONAS_PATH", "configs/personas.yml")
 	cfg.PromptsStructuredOutputs = envutil.Bool("PROMPTS_STRUCTURED_OUTPUTS", true)
 	cfg.ResponseSchemaDir = envutil.String("RESPONSE_SCHEMA_DIR", "configs/schemas")
 	cfg.UILabelsPath = envutil.String("UI_LABELS_PATH", "configs/ui_labels.yml")

@@ -59,9 +59,9 @@ func (s Controller) runPipeline(
 		}
 	}
 
-	composer := s.Deps.Runtime.NewPromptComposer(s.Deps.Prompts, s.Deps.UserTemplates, s.Deps.Guard, s.Deps.Logger)
+	composer := s.Deps.Runtime.NewPromptComposer(meta, s.Deps.Prompts, s.Deps.UserTemplates, s.Deps.Guard, s.Deps.Logger)
 	if decodedStructuredOutput {
-		composer = s.Deps.Runtime.NewStructuredPromptComposer(s.Deps.Prompts, s.Deps.UserTemplates, s.Deps.Guard, s.Deps.Logger)
+		composer = s.Deps.Runtime.NewStructuredPromptComposer(meta, s.Deps.Prompts, s.Deps.UserTemplates, s.Deps.Guard, s.Deps.Logger)
 	}
 
 	generator := generation.Engine{Deps: s.Deps}

@@ -104,6 +104,8 @@ func TestPGMetadataRepoThreadBindingOwnerIsolationAndCascade(t *testing.T) {
 	firstOwner := newThreadBindingOwner("isolation-a")
 	secondOwner := newThreadBindingOwner("isolation-b")
 
+	secondOwner.roomID = firstOwner.roomID
+
 	cleanupThreadBindingOwner(t, pool, firstOwner)
 	cleanupThreadBindingOwner(t, pool, secondOwner)
 
@@ -121,12 +123,12 @@ func TestPGMetadataRepoThreadBindingOwnerIsolationAndCascade(t *testing.T) {
 		sid   string
 	}{{firstOwner, first.SessionID}, {secondOwner, second.SessionID}} {
 		if _, err := repo.BindThread(ctx, fixture.owner.binding("same-thread", fixture.sid)); err != nil {
-			t.Fatalf("BindThread(%s) error = %v", fixture.owner.roomID, err)
+			t.Fatalf("BindThread(%s) error = %v", fixture.owner.userID, err)
 		}
 
 		resolved, err := repo.ResolveThread(ctx, fixture.owner.roomID, fixture.owner.userID, "same-thread")
 		if err != nil || resolved.Metadata.SessionID != fixture.sid {
-			t.Fatalf("ResolveThread(%s) = %#v, %v", fixture.owner.roomID, resolved, err)
+			t.Fatalf("ResolveThread(%s) = %#v, %v", fixture.owner.userID, resolved, err)
 		}
 	}
 
@@ -279,37 +281,6 @@ func TestPGMetadataRepoConcurrentExactThreadInsertAllowsOneOwner(t *testing.T) {
 
 	if successes != 1 || conflicts != 1 {
 		t.Fatalf("concurrent exact results success=%d conflict=%d, want 1/1", successes, conflicts)
-	}
-}
-
-func TestSessionMetadataLegacyThreadUpdateCreatesAliasWithoutChangingOrigin(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
-	ctx := t.Context()
-	owner := newThreadBindingOwner("legacy-update")
-	cleanupThreadBindingOwner(t, pool, owner)
-
-	metadata := owner.metadata("session", "origin-thread", 1)
-	if err := repo.Upsert(ctx, &metadata); err != nil {
-		t.Fatalf("Upsert(metadata) error = %v", err)
-	}
-
-	if _, err := pool.Exec(ctx, `UPDATE session_metadata SET thread_id = $1 WHERE session_id = $2`, "alias-thread", metadata.SessionID); err != nil {
-		t.Fatalf("legacy metadata update error = %v", err)
-	}
-
-	var origin string
-
-	if err := pool.QueryRow(ctx, `SELECT thread_id FROM session_metadata WHERE session_id = $1`, metadata.SessionID).Scan(&origin); err != nil {
-		t.Fatalf("read metadata origin: %v", err)
-	}
-
-	if origin != "origin-thread" {
-		t.Fatalf("metadata origin = %q, want immutable origin-thread", origin)
-	}
-
-	resolved, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, "alias-thread")
-	if err != nil || resolved.Metadata.SessionID != metadata.SessionID || resolved.Source != ThreadResolutionDurableBinding {
-		t.Fatalf("legacy alias resolution = %#v, %v", resolved, err)
 	}
 }
 

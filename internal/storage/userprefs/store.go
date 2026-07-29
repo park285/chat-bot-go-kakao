@@ -58,3 +58,44 @@ func (s *Store) SetThreadRepliesEnabled(ctx context.Context, userID string, enab
 
 	return nil
 }
+
+func (s *Store) PersonaID(ctx context.Context, userID string) (string, error) {
+	if s == nil || s.pool == nil {
+		return "", nil
+	}
+
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return "", nil
+	}
+
+	var personaID string
+
+	err := s.pool.QueryRow(ctx, queryGetPersonaID, userID).Scan(&personaID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+
+	if err != nil {
+		return "", fmt.Errorf("query persona preference: %w", err)
+	}
+
+	return personaID, nil
+}
+
+func (s *Store) SetPersonaID(ctx context.Context, userID, personaID string) error {
+	if s == nil || s.pool == nil {
+		return errors.New("user preference store unavailable")
+	}
+
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return errors.New("user id is required")
+	}
+
+	if _, err := s.pool.Exec(ctx, querySetPersonaID, userID, strings.TrimSpace(personaID)); err != nil {
+		return fmt.Errorf("upsert persona preference: %w", err)
+	}
+
+	return nil
+}

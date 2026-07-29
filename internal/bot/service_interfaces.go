@@ -27,6 +27,13 @@ type simSessionStore interface {
 type userPreferencesStore interface {
 	ThreadRepliesEnabled(ctx context.Context, userID string) (bool, error)
 	SetThreadRepliesEnabled(ctx context.Context, userID string, enabled bool) error
+	PersonaID(ctx context.Context, userID string) (string, error)
+	SetPersonaID(ctx context.Context, userID, personaID string) error
+}
+
+type personaPromptCatalog interface {
+	Developer(id string) (string, bool)
+	StructuredDeveloper(id string) (string, bool)
 }
 
 type simStateStore interface {

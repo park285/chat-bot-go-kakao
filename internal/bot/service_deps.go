@@ -100,6 +100,7 @@ type serviceFeatureDeps struct {
 	answerRenderer     func(string) string
 	structuredOutput   serviceStructuredOutputDeps
 	markdownReplier    markdownReplier
+	personaPrompts     personaPromptCatalog
 }
 
 type serviceSimDeps struct {
@@ -224,6 +225,7 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 			renderer:  opts.StructuredOutputRenderer,
 		},
 		markdownReplier: opts.MarkdownReplier,
+		personaPrompts:  opts.PersonaPrompts,
 	}
 }
 

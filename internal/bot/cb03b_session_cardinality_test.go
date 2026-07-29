@@ -6,7 +6,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func TestCB03bOpenChatChatLogThreadExcludedFromSessionScope_50117172(t *testing.T) {
+func TestCB03bOpenChatChatLogThreadScopesSession_50117172(t *testing.T) {
 	t.Parallel()
 
 	meta := &types.MessageContext{
@@ -26,8 +26,8 @@ func TestCB03bOpenChatChatLogThreadExcludedFromSessionScope_50117172(t *testing.
 		t.Fatal("open-chat ChatLogID graft must be flagged")
 	}
 
-	if got := meta.SessionThreadKey(); got != "" {
-		t.Fatalf("session thread key = %q, want empty (per-message ChatLogID must not scope sessions/locks)", got)
+	if got := meta.SessionThreadKey(); got != "per-message-99887766" {
+		t.Fatalf("session thread key = %q, want grafted ChatLogID", got)
 	}
 }
 
@@ -52,7 +52,7 @@ func TestCB03bDirectChatChatLogThreadKeepsSessionScope_50117172(t *testing.T) {
 	}
 }
 
-func TestCB03bChatLogFallbackDoesNotBypassPerUserThrottle_7e157924(t *testing.T) {
+func TestCB03bDistinctChatLogFallbacksKeepSessionScopesIsolated_7e157924(t *testing.T) {
 	t.Parallel()
 
 	makeMeta := func(chatLogID string) *types.MessageContext {
@@ -70,8 +70,8 @@ func TestCB03bChatLogFallbackDoesNotBypassPerUserThrottle_7e157924(t *testing.T)
 	first := makeMeta("chatlog-aaaa")
 	second := makeMeta("chatlog-bbbb")
 
-	if first.SessionThreadKey() != second.SessionThreadKey() {
-		t.Fatalf("distinct ChatLogIDs produced distinct session scopes (%q vs %q); throttle bypass not closed",
+	if first.SessionThreadKey() == second.SessionThreadKey() {
+		t.Fatalf("distinct ChatLogIDs collapsed into one session scope (%q vs %q)",
 			first.SessionThreadKey(), second.SessionThreadKey())
 	}
 }

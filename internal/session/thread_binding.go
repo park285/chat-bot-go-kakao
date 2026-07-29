@@ -20,7 +20,7 @@ const (
 	threadBindingOwnerSQLState    = "PTB02"
 )
 
-// ResolveThread는 exact metadata를 우선하고 durable binding을 차선으로 조회한다.
+// ResolveThread는 exact metadata를 우선하고 명시적 session-load binding을 차선으로 조회한다.
 func (r *PGMetadataRepo) ResolveThread(
 	ctx context.Context,
 	roomID, userID, threadID string,
@@ -42,7 +42,7 @@ func (r *PGMetadataRepo) ResolveThread(
 	return resolution, nil
 }
 
-// BindThread는 동일 owner의 thread binding을 멱등 생성하고 새 행 생성 여부를 반환한다.
+// BindThread는 동일 owner의 명시적 session-load binding을 멱등 생성하거나 승격한다.
 func (r *PGMetadataRepo) BindThread(ctx context.Context, binding ThreadBinding) (bool, error) {
 	binding = normalizeThreadBinding(binding)
 	if err := validateThreadBinding(binding); err != nil {

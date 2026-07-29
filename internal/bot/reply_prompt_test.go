@@ -118,6 +118,39 @@ func TestServiceAskIncludesReferencedReplyText(t *testing.T) {
 	}
 }
 
+func TestServiceAskExcludesImplicitThreadReferenceFromPersistedPrompt(t *testing.T) {
+	t.Parallel()
+
+	const question = "내 질문만 설명"
+
+	sessions := &stubSessionStore{}
+	generator := &stubGenerator{reply: testActionAnswer}
+	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{})
+
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+		Text:               "!질문 " + question,
+		RoomID:             captureTestRoomID,
+		UserID:             "different-thread-user",
+		ThreadID:           captureTestThreadID,
+		ThreadScope:        2,
+		Type:               "1",
+		Attachment:         `{"src_type":"1","src_message":"다른 사용자의 thread 원문"}`,
+		CanonicalMessageID: "message:implicit-thread-isolation",
+	})
+
+	if sessions.appendedPrompt != question {
+		t.Fatalf("persisted prompt = %q, want current question only", sessions.appendedPrompt)
+	}
+
+	if len(generator.input.Messages) == 0 {
+		t.Fatal("generator received no prompt messages")
+	}
+
+	if got := generator.input.Messages[len(generator.input.Messages)-1].Content; got != question {
+		t.Fatalf("generator user prompt = %q, want current question only", got)
+	}
+}
+
 func TestServiceAskImageIncludesReferencedReplyText(t *testing.T) {
 	t.Parallel()
 

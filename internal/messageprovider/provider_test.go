@@ -42,6 +42,35 @@ func TestProviderRequire(t *testing.T) {
 	}
 }
 
+func TestProviderChildKeys(t *testing.T) {
+	t.Parallel()
+
+	provider, err := NewFromYAML(`
+persona:
+  sosuke:
+    anchor: "sosuke"
+  miku:
+    anchor: "miku"
+`)
+	if err != nil {
+		t.Fatalf("NewFromYAML() error = %v", err)
+	}
+
+	keys, ok := provider.ChildKeys("persona")
+	if !ok {
+		t.Fatal("ChildKeys(\"persona\") ok = false, want true")
+	}
+
+	want := []string{"miku", "sosuke"}
+	if !reflect.DeepEqual(keys, want) {
+		t.Fatalf("ChildKeys(\"persona\") = %v, want %v", keys, want)
+	}
+
+	if keys, ok := provider.ChildKeys("persona.sosuke.anchor"); ok || keys != nil {
+		t.Fatalf("ChildKeys() on scalar = (%v, %t), want (nil, false)", keys, ok)
+	}
+}
+
 func TestProviderPathAndLookup(t *testing.T) {
 	t.Parallel()
 

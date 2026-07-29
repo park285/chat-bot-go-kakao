@@ -107,6 +107,12 @@ type stubUserPreferences struct {
 	setThreadCalls   int
 	setThreadReplies bool
 	setThreadErr     error
+	personaID        string
+	personaErr       error
+	personaReads     int
+	setPersonaCalls  int
+	setPersonaArgs   []string
+	setPersonaErr    error
 }
 
 type stubGenerator struct {
@@ -132,6 +138,11 @@ type stubLawClient struct {
 const testMessagesYAML = `
 bot:
   usage: "usage"
+  persona:
+    status: "persona_status current={Current} choices={Choices}"
+    changed: "persona_changed current={Current}"
+    unknown: "persona_unknown choices={Choices}"
+    change_failed: "persona_change_failed"
   convert:
     usage: "convert_usage"
   hangang:

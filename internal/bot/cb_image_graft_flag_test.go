@@ -29,8 +29,8 @@ func TestImageGraftFlag_Preserved_6c348df6(t *testing.T) {
 	}
 
 	wantKey := meta.SessionThreadKey()
-	if wantKey != "" {
-		t.Fatalf("precondition: open-chat session thread key = %q, want empty", wantKey)
+	if wantKey != "per-message-12345" {
+		t.Fatalf("precondition: open-chat session thread key = %q, want grafted ChatLogID", wantKey)
 	}
 
 	imageMeta := imageMetaFromMessageContext(meta)

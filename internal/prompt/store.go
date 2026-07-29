@@ -74,6 +74,19 @@ func (s *Store) Static(key string) (string, error) {
 	return value, nil
 }
 
+func (s *Store) ChildKeys(key string) ([]string, error) {
+	if s == nil || s.provider == nil {
+		return nil, errors.New("prompt store is nil")
+	}
+
+	keys, ok := s.provider.ChildKeys(key)
+	if !ok {
+		return nil, fmt.Errorf("missing prompt map key %q", key)
+	}
+
+	return keys, nil
+}
+
 func (s *Store) Render(key string, values map[string]string) (string, error) {
 	value, err := s.Static(key)
 	if err != nil {

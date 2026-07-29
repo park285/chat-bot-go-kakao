@@ -24,6 +24,7 @@ type Composer struct {
 	userTemplates            *prompt.UserTemplateStore
 	guard                    Guard
 	logger                   *slog.Logger
+	personaDeveloper         string
 	structuredOutputsEnabled bool
 }
 
@@ -52,6 +53,14 @@ func NewStructuredComposer(prompts *prompt.Store, userTemplates *prompt.UserTemp
 		logger:                   logger,
 		structuredOutputsEnabled: true,
 	}
+}
+
+func (c *Composer) WithPersonaDeveloper(text string) *Composer {
+	if trimmed := strings.TrimSpace(text); trimmed != "" {
+		c.personaDeveloper = trimmed
+	}
+
+	return c
 }
 
 func CurrentTimeInKSTNow() time.Time {
@@ -97,9 +106,13 @@ func (c *Composer) buildMessages(
 		return nil, fmt.Errorf("load bot system prompt: %w", err)
 	}
 
-	developerPrompt, err := c.prompts.Static("bot.developer")
-	if err != nil {
-		return nil, fmt.Errorf("load bot developer prompt: %w", err)
+	developerPrompt := c.personaDeveloper
+
+	if developerPrompt == "" {
+		developerPrompt, err = c.prompts.Static("bot.developer")
+		if err != nil {
+			return nil, fmt.Errorf("load bot developer prompt: %w", err)
+		}
 	}
 
 	messages := []cliproxy.Message{
@@ -152,9 +165,13 @@ func (c *Composer) buildStructuredMessages(
 		return nil, fmt.Errorf("load bot structured invariant prompt: %w", err)
 	}
 
-	developerPrompt, err := c.prompts.Static("bot.structured.developer")
-	if err != nil {
-		return nil, fmt.Errorf("load bot structured developer prompt: %w", err)
+	developerPrompt := c.personaDeveloper
+
+	if developerPrompt == "" {
+		developerPrompt, err = c.prompts.Static("bot.structured.developer")
+		if err != nil {
+			return nil, fmt.Errorf("load bot structured developer prompt: %w", err)
+		}
 	}
 
 	messages := []cliproxy.Message{

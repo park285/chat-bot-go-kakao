@@ -35,14 +35,14 @@ func TestRoomTypeGraftContractFromWebhook(t *testing.T) {
 			roomLinkID:     "12345",
 			wantGraft:      true,
 			wantThreadID:   graftContractChatLogID,
-			wantSessionKey: "",
+			wantSessionKey: graftContractChatLogID,
 		},
 		{
 			name:           "open_multi_without_link",
 			roomType:       "OM",
 			wantGraft:      true,
 			wantThreadID:   graftContractChatLogID,
-			wantSessionKey: "",
+			wantSessionKey: graftContractChatLogID,
 		},
 		{
 			name:           "direct_chat_without_link",

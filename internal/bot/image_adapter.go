@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
@@ -23,23 +24,15 @@ func imageMetaFromMessageContext(meta *types.MessageContext) *types.MessageConte
 		return &types.MessageContext{}
 	}
 
-	return &types.MessageContext{
-		RoomID:                 meta.RoomID,
-		ThreadID:               meta.ThreadID,
-		ActiveSessionID:        meta.ActiveSessionID,
-		SessionOriginThreadID:  meta.SessionOriginThreadID,
-		ThreadScope:            meta.ThreadScope,
-		ObservedThreadID:       meta.ObservedThreadID,
-		ChatLogID:              meta.ChatLogID,
-		RoomType:               meta.RoomType,
-		RoomLinkID:             meta.RoomLinkID,
-		UserID:                 meta.UserID,
-		SenderName:             meta.SenderName,
-		CanonicalMessageID:     meta.CanonicalMessageID,
-		ThreadFromChatLogGraft: meta.ThreadFromChatLogGraft,
-		ThreadRepliesEnabled:   meta.ThreadRepliesEnabled,
-		ThreadRepliesKnown:     meta.ThreadRepliesKnown,
+	imageMeta := *meta
+
+	imageMeta.Mentions = slices.Clone(meta.Mentions)
+
+	for i := range imageMeta.Mentions {
+		imageMeta.Mentions[i].At = slices.Clone(meta.Mentions[i].At)
 	}
+
+	return &imageMeta
 }
 
 type imageDrawBridgeAdapter struct{ s *Service }

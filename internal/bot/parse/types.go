@@ -42,6 +42,8 @@ const (
 	CommandSessionDelete    CommandKind = "session_delete"
 	CommandSessionPin       CommandKind = "session_pin"
 	CommandSessionUnpin     CommandKind = "session_unpin"
+	CommandPersonaStatus    CommandKind = "persona_status"
+	CommandPersonaSet       CommandKind = "persona_set"
 )
 
 type AdminAction string
