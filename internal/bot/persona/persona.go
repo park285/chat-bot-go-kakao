@@ -19,13 +19,13 @@ type Definition struct {
 var definitions = []Definition{
 	{
 		ID:          "sosuke",
-		DisplayName: "아이젠 소스케",
-		Aliases:     []string{"소스케", "아이젠", "sosuke", "aizen"},
+		DisplayName: "Aizen Sousuke",
+		Aliases:     []string{"소스케", "아이젠", "아이젠 소스케", "sosuke", "aizen"},
 	},
 	{
 		ID:          "miku",
-		DisplayName: "하츠네 미쿠",
-		Aliases:     []string{"미쿠", "하츠네미쿠", "miku"},
+		DisplayName: "Hatsune Miku",
+		Aliases:     []string{"미쿠", "하츠네 미쿠", "하츠네미쿠", "miku"},
 	},
 }
 
