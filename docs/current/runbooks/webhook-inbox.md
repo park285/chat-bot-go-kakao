@@ -42,7 +42,13 @@ Use application metrics rather than dumping payloads:
 - `chat_bot_worker_queue_depth{lane="inbox"}` includes durable `pending`/`retry` backlog and claimed in-memory jobs.
 - `chat_bot_worker_in_flight{lane="inbox"}` reports PostgreSQL `processing` claims, including claims waiting for a tracked command/draw/summary managed finalizer.
 - `chat_bot_worker_oldest_queue_age_seconds{lane="inbox"}` includes the oldest non-terminal durable row age.
-- `chat_bot_worker_outcomes_total{lane="inbox",outcome="..."}` reports successful persisted state transitions.
+- `chat_bot_worker_outcomes_total{lane="inbox",outcome="..."}` reports the worker outcome of claims whose storage transition committed, and now also exposes the `failed` and `permanent` labels. Uncommitted transitions are deliberately absent here so recovery reprocessing cannot double count.
+- `chat_bot_worker_inbox_transitions_total{transition="succeeded|retry|dead|stale|claim_lost|failed"}` owns storage-transition accounting, including lease recovery and the bulk stale sweep. `claim_lost` means another actor (lease recovery, stale sweep, or a competing consumer) had already moved the row, so this consumer's write matched no `processing` row; `failed` means the write itself failed and the row stays for lease recovery.
+- `chat_bot_worker_inbox_dead_total{reason="permanent|max_attempts|decode_failure"}` counts dead-letter transitions from both the finalizer and lease recovery. Any increase is permanent message loss and needs triage before the 7-day terminal prune removes the evidence.
+- `chat_bot_worker_inbox_dead_rows`, `chat_bot_worker_inbox_oldest_dead_age_seconds` (age since `completed_at`), and `chat_bot_worker_inbox_oldest_retry_age_seconds` (age since admission `created_at`) expose retained dead rows and the oldest retry/dead ages. Dead rows are excluded from queue depth and backlog age.
+- Dead-letter rows are logged once as `webhook_inbox_dead_letter` with `inbox_id`/`reason`, or with `reason=max_attempts, source=lease_recovery, rows=N` for the bulk recovery path. This log is the only per-row triage evidence for decode failures, because the `payload` column is redacted to `{}` on the dead transition.
+
+Counter limitation: the decode-failure dead transition commits in PostgreSQL before the result reaches the consumer. If the connection drops between commit and response, the row is dead in the database while `chat_bot_worker_inbox_dead_total{reason="decode_failure"}` misses that increment. Reconcile against `SELECT count(*) FROM webhook_inbox WHERE status = 'dead'` when the counter and `chat_bot_worker_inbox_dead_rows` disagree.
 
 For database diagnosis, inspect only identifiers, status, timestamps, and attempt counts. Do not print the `payload` column into shared logs.
 

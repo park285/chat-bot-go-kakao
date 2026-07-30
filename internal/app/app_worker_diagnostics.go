@@ -4,6 +4,7 @@ import (
 	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 type workerPoolSnapshotSource interface {
@@ -16,6 +17,10 @@ type compactionPoolSnapshotSource interface {
 
 type managedPoolSnapshotSource interface {
 	Snapshot() workerpool.ManagedSnapshot
+}
+
+type inboxDiagnosticsSource interface {
+	Diagnostics() webhookinbox.Diagnostics
 }
 
 func bindWorkerDiagnostics(metrics *observability.Metrics, botRuntime, sessions, inbox any) {
@@ -45,6 +50,39 @@ func bindWorkerDiagnostics(metrics *observability.Metrics, botRuntime, sessions,
 
 		return result
 	})
+
+	bindInboxDiagnostics(metrics, inbox)
+}
+
+func bindInboxDiagnostics(metrics *observability.Metrics, inbox any) {
+	source, ok := inbox.(inboxDiagnosticsSource)
+	if !ok {
+		return
+	}
+
+	metrics.SetInboxDiagnosticsSource(func() (observability.InboxDiagnostics, bool) {
+		return convertInboxDiagnostics(source.Diagnostics()), true
+	})
+}
+
+func convertInboxDiagnostics(diagnostics webhookinbox.Diagnostics) observability.InboxDiagnostics {
+	transitions := make(map[string]uint64, len(diagnostics.Transitions))
+	for kind, count := range diagnostics.Transitions {
+		transitions[string(kind)] = count
+	}
+
+	reasons := make(map[string]uint64, len(diagnostics.DeadReasons))
+	for reason, count := range diagnostics.DeadReasons {
+		reasons[string(reason)] = count
+	}
+
+	return observability.InboxDiagnostics{
+		Transitions:    transitions,
+		DeadReasons:    reasons,
+		DeadRows:       diagnostics.DeadRows,
+		OldestRetryAge: diagnostics.OldestRetryAge,
+		OldestDeadAge:  diagnostics.OldestDeadAge,
+	}
 }
 
 func convertWorkerPoolSnapshot(snapshot workerpool.ManagedSnapshot) observability.WorkerPoolDiagnostics {

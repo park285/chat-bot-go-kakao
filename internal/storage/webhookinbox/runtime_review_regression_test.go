@@ -43,18 +43,18 @@ type secondClaimBlockingStore struct {
 	release    chan struct{}
 }
 
-func (s *secondClaimBlockingStore) Claim(ctx context.Context, limit int) ([]Item, error) {
+func (s *secondClaimBlockingStore) Claim(ctx context.Context, limit int) (ClaimResult, error) {
 	if s.claimCalls.Add(1) > 1 {
 		s.blockOnce.Do(func() { close(s.blocked) })
 		<-s.release
 	}
 
-	items, err := s.fakeStore.Claim(ctx, limit)
+	result, err := s.fakeStore.Claim(ctx, limit)
 	if err != nil {
-		return nil, fmt.Errorf("claim from fake store: %w", err)
+		return ClaimResult{}, fmt.Errorf("claim from fake store: %w", err)
 	}
 
-	return items, nil
+	return result, nil
 }
 
 func (h *blockingInboxHandler) HandleMessage(context.Context, *webhook.Message) {

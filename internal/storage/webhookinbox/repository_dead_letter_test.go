@@ -22,8 +22,8 @@ func TestRepositoryRecoverExpiredClaimsDeadLettersExhaustedAttempts(t *testing.T
 	}
 
 	items, err := repo.Claim(t.Context(), 2)
-	if err != nil || len(items) != 2 {
-		t.Fatalf("Claim() items=%d error=%v, want 2", len(items), err)
+	if err != nil || len(items.Items) != 2 {
+		t.Fatalf("Claim() items=%d error=%v, want 2", len(items.Items), err)
 	}
 
 	if _, execErr := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '1 hour'`); execErr != nil {
@@ -34,9 +34,9 @@ func TestRepositoryRecoverExpiredClaimsDeadLettersExhaustedAttempts(t *testing.T
 		t.Fatalf("exhaust attempts: %v", execErr)
 	}
 
-	recovered, err := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Minute), 3)
-	if err != nil || recovered != 2 {
-		t.Fatalf("RecoverExpiredClaims() = %d, %v, want 2, nil", recovered, err)
+	recovery, err := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Minute), 3)
+	if err != nil || recovery != (RecoveryResult{Retried: 1, Dead: 1}) {
+		t.Fatalf("RecoverExpiredClaims() = %#v, %v, want one retry and one dead, nil", recovery, err)
 	}
 
 	assertInboxStatusCount(t, db, "retry", 1)
@@ -87,7 +87,7 @@ func TestRepositoryClaimIsolatesUndecodableRow(t *testing.T) {
 		t.Fatalf("Claim() error = %v", err)
 	}
 
-	if len(items) != 1 || items[0].MessageID != "message:good-1" {
+	if len(items.Items) != 1 || items.Items[0].MessageID != "message:good-1" {
 		t.Fatalf("Claim() = %#v, want only the decodable row", items)
 	}
 
@@ -113,7 +113,7 @@ func TestRepositoryClaimIsolatesUndecodableRow(t *testing.T) {
 		t.Fatalf("second Claim() error = %v", err)
 	}
 
-	if len(next) != 1 || next[0].MessageID != "message:bad-2" {
+	if len(next.Items) != 1 || next.Items[0].MessageID != "message:bad-2" {
 		t.Fatalf("second Claim() = %#v, want the unblocked same-thread follow-up", next)
 	}
 }

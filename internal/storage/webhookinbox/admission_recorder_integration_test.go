@@ -159,11 +159,11 @@ func TestRepositoryPermanentFailureDeadLettersImmediately(t *testing.T) {
 		t.Fatalf("Claim() error = %v", err)
 	}
 
-	if len(items) != 1 {
-		t.Fatalf("Claim() item count = %d, want 1", len(items))
+	if len(items.Items) != 1 {
+		t.Fatalf("Claim() item count = %d, want 1", len(items.Items))
 	}
 
-	if err := repository.MarkRetry(t.Context(), items[0], string(webhookinbox.JobOutcomePermanentFailure), time.Now().UTC(), 6); err != nil {
+	if _, err := repository.MarkRetry(t.Context(), items.Items[0], string(webhookinbox.JobOutcomePermanentFailure), time.Now().UTC(), 6); err != nil {
 		t.Fatalf("MarkRetry(permanent) error = %v", err)
 	}
 

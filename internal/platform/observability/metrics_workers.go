@@ -71,7 +71,7 @@ func (m *Metrics) writeWorkerDiagnostics(w http.ResponseWriter) bool {
 
 	slices.Sort(lanes)
 
-	outcomes := []string{"success", "rejected", "stale", "panic", "shutdown", "timeout", "canceled"}
+	outcomes := []string{"success", "rejected", "stale", "panic", "shutdown", "timeout", "canceled", "failed", permanentLabel}
 
 	for _, lane := range lanes {
 		diagnostic := diagnostics[lane]

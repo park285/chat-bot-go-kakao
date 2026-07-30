@@ -20,13 +20,13 @@ func TestPermanentFailureRowCannotBeClaimedAgain(t *testing.T) {
 		t.Fatalf("Claim() error = %v", claimErr)
 	}
 
-	if len(items) != 1 {
-		t.Fatalf("Claim() item count = %d, want 1", len(items))
+	if len(items.Items) != 1 {
+		t.Fatalf("Claim() item count = %d, want 1", len(items.Items))
 	}
 
-	if markErr := repository.MarkRetry(
+	if _, markErr := repository.MarkRetry(
 		t.Context(),
-		items[0],
+		items.Items[0],
 		string(webhookinbox.JobOutcomePermanentFailure),
 		time.Now().UTC(),
 		6,
@@ -52,7 +52,7 @@ func TestPermanentFailureRowCannotBeClaimedAgain(t *testing.T) {
 		t.Fatalf("Claim(after permanent failure) error = %v", reclaimErr)
 	}
 
-	if len(reclaimed) != 0 {
+	if len(reclaimed.Items) != 0 {
 		t.Fatalf("Claim(after permanent failure) returned %#v, want no provider re-execution", reclaimed)
 	}
 }

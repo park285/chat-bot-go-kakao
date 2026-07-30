@@ -22,14 +22,14 @@ type admissionStore interface {
 }
 
 type processingStore interface {
-	Claim(context.Context, int) ([]Item, error)
-	MarkSucceeded(context.Context, Item) error
-	MarkRetry(context.Context, Item, string, time.Time, int) error
-	MarkStaleClaim(context.Context, Item) error
+	Claim(context.Context, int) (ClaimResult, error)
+	MarkSucceeded(context.Context, Item) (Transition, error)
+	MarkRetry(context.Context, Item, string, time.Time, int) (Transition, error)
+	MarkStaleClaim(context.Context, Item) (Transition, error)
 }
 
 type maintenanceStore interface {
-	RecoverExpiredClaims(context.Context, time.Time, int) (int64, error)
+	RecoverExpiredClaims(context.Context, time.Time, int) (RecoveryResult, error)
 	MarkStaleBefore(context.Context, time.Time) (int64, error)
 	PruneTerminalBefore(context.Context, time.Time, int) (int64, error)
 	ReadBacklogSnapshot(context.Context) (BacklogSnapshot, error)
@@ -43,10 +43,14 @@ type Store interface {
 }
 
 // BacklogSnapshot은 아직 managed pool로 전달되지 않은 durable backlog 상태다.
+// Dead 계열 필드는 backlog에 포함되지 않는 영구 유실 잔량이므로 Pending/OldestAge에 합산하지 않는다.
 type BacklogSnapshot struct {
-	Pending    int
-	Processing int
-	OldestAge  time.Duration
+	Pending        int
+	Processing     int
+	Dead           int
+	OldestAge      time.Duration
+	OldestRetryAge time.Duration
+	OldestDeadAge  time.Duration
 }
 
 // RuntimeConfig는 durable inbox consumer의 immutable startup policy다.

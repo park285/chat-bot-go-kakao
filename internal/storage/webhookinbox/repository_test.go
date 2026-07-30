@@ -104,18 +104,18 @@ func TestRepositoryAdmissionClaimAndSuccess(t *testing.T) {
 		t.Fatalf("Claim() error = %v", err)
 	}
 
-	if len(items) != 1 || items[0].Attempts != 1 || items[0].Message.Msg != testInboxMessage {
+	if len(items.Items) != 1 || items.Items[0].Attempts != 1 || items.Items[0].Message.Msg != testInboxMessage {
 		t.Fatalf("Claim() = %#v, want one decoded attempt", items)
 	}
 
-	if err := repo.MarkSucceeded(t.Context(), items[0]); err != nil {
+	if _, err := repo.MarkSucceeded(t.Context(), items.Items[0]); err != nil {
 		t.Fatalf("MarkSucceeded() error = %v", err)
 	}
 
 	assertInboxStatusCount(t, db, "succeeded", 1)
 	assertInboxPayloadRedacted(t, db, "succeeded")
 
-	if err := repo.MarkSucceeded(t.Context(), items[0]); !errors.Is(err, ErrClaimLost) {
+	if _, err := repo.MarkSucceeded(t.Context(), items.Items[0]); !errors.Is(err, ErrClaimLost) {
 		t.Fatalf("second MarkSucceeded() error = %v, want ErrClaimLost", err)
 	}
 }
@@ -134,24 +134,24 @@ func TestRepositoryRetryDeadAndLeaseRecovery(t *testing.T) {
 	}
 
 	items, err := repo.Claim(t.Context(), 2)
-	if err != nil || len(items) != 2 {
-		t.Fatalf("Claim() items=%d error=%v, want 2", len(items), err)
+	if err != nil || len(items.Items) != 2 {
+		t.Fatalf("Claim() items=%d error=%v, want 2", len(items.Items), err)
 	}
 
-	if retryErr := repo.MarkRetry(t.Context(), items[0], "failed", time.Now(), 1); retryErr != nil {
+	if _, retryErr := repo.MarkRetry(t.Context(), items.Items[0], "failed", time.Now(), 1); retryErr != nil {
 		t.Fatalf("MarkRetry(dead) error = %v", retryErr)
 	}
 
 	assertInboxStatusCount(t, db, "dead", 1)
 	assertInboxPayloadRedacted(t, db, "dead")
 
-	if _, execErr := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, items[1].ID); execErr != nil {
+	if _, execErr := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, items.Items[1].ID); execErr != nil {
 		t.Fatalf("age processing claim: %v", execErr)
 	}
 
-	recovered, err := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Minute), 3)
-	if err != nil || recovered != 1 {
-		t.Fatalf("RecoverExpiredClaims() = %d, %v, want 1, nil", recovered, err)
+	recovery, err := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Minute), 3)
+	if err != nil || recovery != (RecoveryResult{Retried: 1}) {
+		t.Fatalf("RecoverExpiredClaims() = %#v, %v, want one retry, nil", recovery, err)
 	}
 
 	assertInboxStatusCount(t, db, "retry", 1)
@@ -177,11 +177,11 @@ func TestRepositoryClaimPreservesRoomThreadOrdering(t *testing.T) {
 		t.Fatalf("first Claim() error = %v", err)
 	}
 
-	if len(first) != 1 || first[0].MessageID != "message:ordered-1" {
+	if len(first.Items) != 1 || first.Items[0].MessageID != "message:ordered-1" {
 		t.Fatalf("first Claim() = %#v, want only the first same-key row", first)
 	}
 
-	if markErr := repo.MarkSucceeded(t.Context(), first[0]); markErr != nil {
+	if _, markErr := repo.MarkSucceeded(t.Context(), first.Items[0]); markErr != nil {
 		t.Fatalf("MarkSucceeded(first) error = %v", markErr)
 	}
 
@@ -190,7 +190,7 @@ func TestRepositoryClaimPreservesRoomThreadOrdering(t *testing.T) {
 		t.Fatalf("second Claim() error = %v", err)
 	}
 
-	if len(second) != 1 || second[0].MessageID != "message:ordered-2" {
+	if len(second.Items) != 1 || second.Items[0].MessageID != "message:ordered-2" {
 		t.Fatalf("second Claim() = %#v, want the next same-key row", second)
 	}
 }
@@ -216,8 +216,8 @@ func TestRepositoryClaimAllowsDifferentThreadsInParallel(t *testing.T) {
 		t.Fatalf("Claim() error = %v", err)
 	}
 
-	if len(items) != 2 {
-		t.Fatalf("Claim() items = %d, want both distinct ordering keys", len(items))
+	if len(items.Items) != 2 {
+		t.Fatalf("Claim() items = %d, want both distinct ordering keys", len(items.Items))
 	}
 }
 
@@ -262,11 +262,11 @@ func TestRuntimeRecoversClaimAfterSimulatedProcessCrash(t *testing.T) {
 	}
 
 	claimed, claimErr := repo.Claim(t.Context(), 1)
-	if claimErr != nil || len(claimed) != 1 {
-		t.Fatalf("Claim() items=%d error=%v, want one processing row", len(claimed), claimErr)
+	if claimErr != nil || len(claimed.Items) != 1 {
+		t.Fatalf("Claim() items=%d error=%v, want one processing row", len(claimed.Items), claimErr)
 	}
 
-	if _, execErr := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '2 seconds' WHERE id = $1`, claimed[0].ID); execErr != nil {
+	if _, execErr := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '2 seconds' WHERE id = $1`, claimed.Items[0].ID); execErr != nil {
 		t.Fatalf("age abandoned claim: %v", execErr)
 	}
 

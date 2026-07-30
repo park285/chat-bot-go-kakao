@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"sync"
 	"time"
 
@@ -32,9 +31,11 @@ type Runtime struct {
 	lastSnapshot    time.Time
 	lastPrune       time.Time
 
-	snapshotMu sync.RWMutex
-	backlog    BacklogSnapshot
-	outcomes   map[workerpool.JobOutcome]uint64
+	snapshotMu  sync.RWMutex
+	backlog     BacklogSnapshot
+	outcomes    map[workerpool.JobOutcome]uint64
+	transitions map[TransitionKind]uint64
+	deadReasons map[DeadReason]uint64
 }
 
 // NewRuntime은 durable inbox consumer를 시작한다.
@@ -62,14 +63,16 @@ func NewRuntime(parent context.Context, store Store, downstream webhook.MessageH
 
 	runCtx, cancel := context.WithCancel(parent)
 	runtime := &Runtime{
-		store:      store,
-		downstream: downstream,
-		config:     config,
-		logger:     config.Logger,
-		cancel:     cancel,
-		done:       make(chan struct{}),
-		wake:       make(chan struct{}, 1),
-		outcomes:   make(map[workerpool.JobOutcome]uint64),
+		store:       store,
+		downstream:  downstream,
+		config:      config,
+		logger:      config.Logger,
+		cancel:      cancel,
+		done:        make(chan struct{}),
+		wake:        make(chan struct{}, 1),
+		outcomes:    make(map[workerpool.JobOutcome]uint64),
+		transitions: make(map[TransitionKind]uint64),
+		deadReasons: make(map[DeadReason]uint64),
 		pool: workerpool.NewManaged(workerpool.ManagedConfig{
 			Workers:         config.Workers,
 			QueueSize:       config.QueueSize,
@@ -110,35 +113,6 @@ func (r *Runtime) HandleMessage(ctx context.Context, message *webhook.Message) {
 	}
 
 	r.downstream.HandleMessage(ctx, message)
-}
-
-// Snapshot은 in-memory managed queue와 아직 claim되지 않은 durable backlog를 합산한다.
-func (r *Runtime) Snapshot() workerpool.ManagedSnapshot {
-	if r == nil || r.pool == nil {
-		return workerpool.ManagedSnapshot{Outcomes: map[workerpool.JobOutcome]uint64{}}
-	}
-
-	snapshot := r.pool.Snapshot()
-	r.snapshotMu.RLock()
-
-	backlog := r.backlog
-	outcomes := make(map[workerpool.JobOutcome]uint64, len(r.outcomes))
-
-	maps.Copy(outcomes, r.outcomes)
-
-	r.snapshotMu.RUnlock()
-
-	snapshot.QueueDepth += backlog.Pending
-
-	snapshot.InFlight = max(snapshot.InFlight, backlog.Processing)
-
-	snapshot.Outcomes = outcomes
-
-	if backlog.OldestAge > snapshot.OldestQueueAge {
-		snapshot.OldestQueueAge = backlog.OldestAge
-	}
-
-	return snapshot
 }
 
 // CloseContext는 claim을 멈춘 뒤 queued drop/finalize와 in-flight cancellation을 완료한다.
@@ -191,20 +165,8 @@ func (r *Runtime) consume(ctx context.Context) {
 
 func (r *Runtime) poll(ctx context.Context) {
 	now := time.Now()
-	maintenanceInterval := min(30*time.Second, r.config.ProcessingLease/3)
 
-	if r.lastMaintenance.IsZero() || now.Sub(r.lastMaintenance) >= maintenanceInterval {
-		r.lastMaintenance = now
-		if _, err := r.store.RecoverExpiredClaims(ctx, now.Add(-r.config.ProcessingLease), r.config.MaxAttempts); err != nil && !isContextDone(err) {
-			r.logger.Warn("webhook_inbox_lease_recovery_failed", slog.Any("error", err))
-		}
-
-		if _, err := r.store.MarkStaleBefore(ctx, now.Add(-r.config.MaxQueueAge)); err != nil && !isContextDone(err) {
-			r.logger.Warn("webhook_inbox_stale_sweep_failed", slog.Any("error", err))
-		}
-
-		r.pruneTerminalRowsIfDue(ctx, now)
-	}
+	r.runMaintenanceIfDue(ctx, now)
 
 	claimLimit := r.availableClaimSlots()
 	if claimLimit == 0 {
@@ -213,7 +175,10 @@ func (r *Runtime) poll(ctx context.Context) {
 		return
 	}
 
-	items, err := r.store.Claim(ctx, min(claimLimit, r.config.ClaimBatchSize))
+	claim, err := r.store.Claim(ctx, min(claimLimit, r.config.ClaimBatchSize))
+
+	r.recordDecodeFailures(claim.DecodeFailedRowIDs)
+
 	if err != nil {
 		if !isContextDone(err) {
 			r.logger.Warn("webhook_inbox_claim_failed", slog.Any("error", err))
@@ -224,11 +189,50 @@ func (r *Runtime) poll(ctx context.Context) {
 		return
 	}
 
-	for index := range items {
-		r.submit(ctx, items[index], now)
+	for index := range claim.Items {
+		r.submit(ctx, claim.Items[index], now)
 	}
 
 	r.refreshBacklogIfDue(ctx, now)
+}
+
+func (r *Runtime) runMaintenanceIfDue(ctx context.Context, now time.Time) {
+	maintenanceInterval := min(30*time.Second, r.config.ProcessingLease/3)
+	if !r.lastMaintenance.IsZero() && now.Sub(r.lastMaintenance) < maintenanceInterval {
+		return
+	}
+
+	r.lastMaintenance = now
+
+	r.recoverExpiredClaims(ctx, now)
+	r.sweepStaleRows(ctx, now)
+	r.pruneTerminalRowsIfDue(ctx, now)
+}
+
+func (r *Runtime) recoverExpiredClaims(ctx context.Context, now time.Time) {
+	recovery, err := r.store.RecoverExpiredClaims(ctx, now.Add(-r.config.ProcessingLease), r.config.MaxAttempts)
+	if err != nil {
+		if !isContextDone(err) {
+			r.logger.Warn("webhook_inbox_lease_recovery_failed", slog.Any("error", err))
+		}
+
+		return
+	}
+
+	r.recordRecovery(recovery)
+}
+
+func (r *Runtime) sweepStaleRows(ctx context.Context, now time.Time) {
+	swept, err := r.store.MarkStaleBefore(ctx, now.Add(-r.config.MaxQueueAge))
+	if err != nil {
+		if !isContextDone(err) {
+			r.logger.Warn("webhook_inbox_stale_sweep_failed", slog.Any("error", err))
+		}
+
+		return
+	}
+
+	r.recordStaleSweep(swept)
 }
 
 func (r *Runtime) availableClaimSlots() int {
@@ -246,9 +250,12 @@ func (r *Runtime) availableClaimSlots() int {
 func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 	remainingQueueAge := r.config.MaxQueueAge - now.Sub(item.CreatedAt)
 	if remainingQueueAge <= 0 {
-		if err := r.store.MarkStaleClaim(runCtx, item); err != nil && !isContextDone(err) {
+		transition, err := r.store.MarkStaleClaim(runCtx, item)
+		if err != nil && !isContextDone(err) {
 			r.logger.Warn("webhook_inbox_mark_stale_failed", slog.Int64("inbox_id", item.ID), slog.Any("error", err))
 		}
+
+		r.recordTransition(transition, err)
 
 		return
 	}
@@ -297,15 +304,18 @@ func (r *Runtime) finalizeTracked(parent context.Context, item Item, outcome wor
 }
 
 func (r *Runtime) finalize(ctx context.Context, item Item, outcome workerpool.JobOutcome) {
-	var err error
+	var (
+		transition Transition
+		err        error
+	)
 
 	switch outcome {
 	case workerpool.JobOutcomeSuccess:
-		err = r.store.MarkSucceeded(ctx, item)
+		transition, err = r.store.MarkSucceeded(ctx, item)
 	case workerpool.JobOutcomeStale:
-		err = r.store.MarkStaleClaim(ctx, item)
+		transition, err = r.store.MarkStaleClaim(ctx, item)
 	default:
-		err = r.store.MarkRetry(ctx, item, string(outcome), time.Now().Add(r.retryDelay(item.Attempts)), r.config.MaxAttempts)
+		transition, err = r.store.MarkRetry(ctx, item, string(outcome), time.Now().Add(r.retryDelay(item.Attempts)), r.config.MaxAttempts)
 	}
 
 	if err != nil && !isContextDone(err) {
@@ -313,16 +323,21 @@ func (r *Runtime) finalize(ctx context.Context, item Item, outcome workerpool.Jo
 			"webhook_inbox_finalize_failed",
 			slog.Int64("inbox_id", item.ID),
 			slog.String("outcome", string(outcome)),
+			slog.String("transition", string(transition.Kind)),
 			slog.Any("error", err),
 		)
 	}
 
-	if err == nil {
-		r.snapshotMu.Lock()
-
-		r.outcomes[outcome]++
-		r.snapshotMu.Unlock()
+	if transition.Kind == TransitionDead {
+		r.logger.Warn(
+			"webhook_inbox_dead_letter",
+			slog.Int64("inbox_id", item.ID),
+			slog.String("reason", string(transition.DeadReason)),
+			slog.Int("attempts", item.Attempts),
+		)
 	}
+
+	r.recordFinalize(outcome, transition, err)
 }
 
 func (r *Runtime) retryDelay(attempt int) time.Duration {
@@ -365,31 +380,6 @@ func (r *Runtime) pruneTerminalRowsIfDue(ctx context.Context, now time.Time) {
 	if total > 0 {
 		r.logger.Info("webhook_inbox_terminal_rows_pruned", slog.Int64("rows", total))
 	}
-}
-
-func (r *Runtime) refreshBacklog(ctx context.Context) {
-	snapshot, err := r.store.ReadBacklogSnapshot(ctx)
-	if err != nil {
-		if !isContextDone(err) {
-			r.logger.Warn("webhook_inbox_snapshot_failed", slog.Any("error", err))
-		}
-
-		return
-	}
-
-	r.snapshotMu.Lock()
-
-	r.backlog = snapshot
-	r.snapshotMu.Unlock()
-}
-
-func (r *Runtime) refreshBacklogIfDue(ctx context.Context, now time.Time) {
-	if !r.lastSnapshot.IsZero() && now.Sub(r.lastSnapshot) < time.Second {
-		return
-	}
-
-	r.lastSnapshot = now
-	r.refreshBacklog(ctx)
 }
 
 func isContextDone(err error) bool {

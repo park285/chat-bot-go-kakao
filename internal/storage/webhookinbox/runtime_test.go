@@ -47,29 +47,29 @@ func (s *fakeStore) Admit(_ context.Context, message *webhook.Message) error {
 	return s.admitErr
 }
 
-func (s *fakeStore) Claim(_ context.Context, limit int) ([]Item, error) {
+func (s *fakeStore) Claim(_ context.Context, limit int) (ClaimResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.claimLimits = append(s.claimLimits, limit)
 
 	if len(s.claims) == 0 {
-		return nil, nil
+		return ClaimResult{}, nil
 	}
 
 	items := s.claims[0]
 	if len(items) > limit {
 		s.claims[0] = items[limit:]
 
-		return items[:limit], nil
+		return ClaimResult{Items: items[:limit]}, nil
 	}
 
 	s.claims = s.claims[1:]
 
-	return items, nil
+	return ClaimResult{Items: items}, nil
 }
 
-func (s *fakeStore) MarkSucceeded(_ context.Context, item Item) error {
+func (s *fakeStore) MarkSucceeded(_ context.Context, item Item) (Transition, error) {
 	s.mu.Lock()
 
 	s.succeeded = append(s.succeeded, item)
@@ -83,10 +83,10 @@ func (s *fakeStore) MarkSucceeded(_ context.Context, item Item) error {
 
 	s.resultReady <- struct{}{}
 
-	return nil
+	return Transition{Kind: TransitionSucceeded}, nil
 }
 
-func (s *fakeStore) MarkRetry(ctx context.Context, item Item, detail string, _ time.Time, _ int) error {
+func (s *fakeStore) MarkRetry(ctx context.Context, item Item, detail string, _ time.Time, _ int) (Transition, error) {
 	s.mu.Lock()
 
 	s.retried = append(s.retried, item)
@@ -105,10 +105,10 @@ func (s *fakeStore) MarkRetry(ctx context.Context, item Item, detail string, _ t
 
 	s.resultReady <- struct{}{}
 
-	return nil
+	return Transition{Kind: TransitionRetry}, nil
 }
 
-func (s *fakeStore) MarkStaleClaim(_ context.Context, item Item) error {
+func (s *fakeStore) MarkStaleClaim(_ context.Context, item Item) (Transition, error) {
 	s.mu.Lock()
 
 	s.stale = append(s.stale, item)
@@ -116,11 +116,11 @@ func (s *fakeStore) MarkStaleClaim(_ context.Context, item Item) error {
 
 	s.resultReady <- struct{}{}
 
-	return nil
+	return Transition{Kind: TransitionStale}, nil
 }
 
-func (s *fakeStore) RecoverExpiredClaims(context.Context, time.Time, int) (int64, error) {
-	return 0, nil
+func (s *fakeStore) RecoverExpiredClaims(context.Context, time.Time, int) (RecoveryResult, error) {
+	return RecoveryResult{}, nil
 }
 
 func (s *fakeStore) MarkStaleBefore(context.Context, time.Time) (int64, error) {

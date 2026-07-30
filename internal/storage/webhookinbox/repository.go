@@ -204,22 +204,22 @@ func stableSourceMessageID(message *webhook.Message) (string, error) {
 	return "", ErrMissingMessageIdentity
 }
 
-func (r *Repository) Claim(ctx context.Context, limit int) ([]Item, error) {
+func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) {
 	if r == nil || r.pool == nil {
-		return nil, errors.New("webhook inbox repository unavailable")
+		return ClaimResult{}, errors.New("webhook inbox repository unavailable")
 	}
 
 	if limit < 1 {
-		return nil, nil
+		return ClaimResult{}, nil
 	}
 
 	rows, err := r.pool.Query(ctx, queryClaim, limit)
 	if err != nil {
-		return nil, fmt.Errorf("claim webhook inbox rows: %w", err)
+		return ClaimResult{}, fmt.Errorf("claim webhook inbox rows: %w", err)
 	}
 	defer rows.Close()
 
-	items := make([]Item, 0, limit)
+	result := ClaimResult{Items: make([]Item, 0, limit)}
 
 	var undecodable []Item
 
@@ -230,7 +230,7 @@ func (r *Repository) Claim(ctx context.Context, limit int) ([]Item, error) {
 		)
 
 		if err := rows.Scan(&item.ID, &item.MessageID, &payload, &item.Attempts, &item.CreatedAt); err != nil {
-			return nil, fmt.Errorf("scan webhook inbox row: %w", err)
+			return ClaimResult{}, fmt.Errorf("scan webhook inbox row: %w", err)
 		}
 
 		if err := json.Unmarshal(payload, &item.Message); err != nil {
@@ -239,73 +239,38 @@ func (r *Repository) Claim(ctx context.Context, limit int) ([]Item, error) {
 			continue
 		}
 
-		items = append(items, item)
+		result.Items = append(result.Items, item)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate webhook inbox rows: %w", err)
+		return ClaimResult{}, fmt.Errorf("iterate webhook inbox rows: %w", err)
 	}
 
 	for _, dead := range undecodable {
-		if err := r.updateClaim(ctx, dead, queryMarkDead, "webhook inbox payload decode failed"); err != nil {
-			return nil, fmt.Errorf("mark undecodable webhook inbox row %d dead: %w", dead.ID, err)
-		}
-	}
-
-	return items, nil
-}
-
-func (r *Repository) MarkSucceeded(ctx context.Context, item Item) error {
-	if err := r.updateClaim(ctx, item, queryMarkSucceeded); err != nil {
-		return fmt.Errorf("mark webhook inbox item succeeded: %w", err)
-	}
-
-	return nil
-}
-
-func (r *Repository) MarkRetry(ctx context.Context, item Item, detail string, availableAt time.Time, maxAttempts int) error {
-	if strings.TrimSpace(detail) == string(JobOutcomePermanentFailure) {
-		if err := r.updateClaim(ctx, item, queryMarkDead, truncateInboxError(detail)); err != nil {
-			return fmt.Errorf("mark webhook inbox item dead after permanent failure: %w", err)
+		if err := r.updateClaim(ctx, dead, queryMarkDead, decodeFailureDetail); err != nil {
+			return ClaimResult{DecodeFailedRowIDs: result.DecodeFailedRowIDs},
+				fmt.Errorf("mark undecodable webhook inbox row %d dead: %w", dead.ID, err)
 		}
 
-		return nil
+		result.DecodeFailedRowIDs = append(result.DecodeFailedRowIDs, dead.ID)
 	}
 
-	if maxAttempts > 0 && item.Attempts >= maxAttempts {
-		if err := r.updateClaim(ctx, item, queryMarkDead, truncateInboxError(detail)); err != nil {
-			return fmt.Errorf("mark webhook inbox item dead: %w", err)
-		}
-
-		return nil
-	}
-
-	if err := r.updateClaim(ctx, item, queryMarkRetry, availableAt.UTC(), truncateInboxError(detail)); err != nil {
-		return fmt.Errorf("mark webhook inbox item retryable: %w", err)
-	}
-
-	return nil
+	return result, nil
 }
 
-func (r *Repository) MarkStaleClaim(ctx context.Context, item Item) error {
-	if err := r.updateClaim(ctx, item, queryMarkStaleClaim); err != nil {
-		return fmt.Errorf("mark webhook inbox item stale: %w", err)
-	}
-
-	return nil
-}
-
-func (r *Repository) RecoverExpiredClaims(ctx context.Context, before time.Time, maxAttempts int) (int64, error) {
+func (r *Repository) RecoverExpiredClaims(ctx context.Context, before time.Time, maxAttempts int) (RecoveryResult, error) {
 	if r == nil || r.pool == nil {
-		return 0, errors.New("webhook inbox repository unavailable")
+		return RecoveryResult{}, errors.New("webhook inbox repository unavailable")
 	}
 
-	tag, err := r.pool.Exec(ctx, queryRecoverExpiredClaims, before.UTC(), maxAttempts)
-	if err != nil {
-		return 0, fmt.Errorf("recover expired webhook inbox claims: %w", err)
+	var result RecoveryResult
+
+	if err := r.pool.QueryRow(ctx, queryRecoverExpiredClaims, before.UTC(), maxAttempts).
+		Scan(&result.Retried, &result.Dead); err != nil {
+		return RecoveryResult{}, fmt.Errorf("recover expired webhook inbox claims: %w", err)
 	}
 
-	return tag.RowsAffected(), nil
+	return result, nil
 }
 
 func (r *Repository) MarkStaleBefore(ctx context.Context, before time.Time) (int64, error) {
@@ -344,54 +309,34 @@ func (r *Repository) ReadBacklogSnapshot(ctx context.Context) (BacklogSnapshot, 
 	}
 
 	var (
-		snapshot      BacklogSnapshot
-		oldestSeconds float64
+		snapshot           BacklogSnapshot
+		oldestSeconds      float64
+		oldestRetrySeconds float64
+		oldestDeadSeconds  float64
 	)
 
-	if err := r.pool.QueryRow(ctx, queryReadBacklogSnapshot).Scan(&snapshot.Pending, &snapshot.Processing, &oldestSeconds); err != nil {
+	if err := r.pool.QueryRow(ctx, queryReadBacklogSnapshot).Scan(
+		&snapshot.Pending,
+		&snapshot.Processing,
+		&oldestSeconds,
+		&snapshot.Dead,
+		&oldestRetrySeconds,
+		&oldestDeadSeconds,
+	); err != nil {
 		return BacklogSnapshot{}, fmt.Errorf("read webhook inbox backlog snapshot: %w", err)
 	}
 
-	if oldestSeconds > 0 {
-		snapshot.OldestAge = time.Duration(oldestSeconds * float64(time.Second))
-	}
+	snapshot.OldestAge = backlogAge(oldestSeconds)
+	snapshot.OldestRetryAge = backlogAge(oldestRetrySeconds)
+	snapshot.OldestDeadAge = backlogAge(oldestDeadSeconds)
 
 	return snapshot, nil
 }
 
-func (r *Repository) updateClaim(ctx context.Context, item Item, query string, args ...any) error {
-	if r == nil || r.pool == nil {
-		return errors.New("webhook inbox repository unavailable")
+func backlogAge(seconds float64) time.Duration {
+	if seconds <= 0 {
+		return 0
 	}
 
-	params := make([]any, 2, 2+len(args))
-
-	params[0] = item.ID
-	params[1] = item.Attempts
-	params = append(params, args...)
-
-	tag, err := r.pool.Exec(ctx, query, params...)
-	if err != nil {
-		return fmt.Errorf("update webhook inbox row %d: %w", item.ID, err)
-	}
-
-	if tag.RowsAffected() != 1 {
-		return fmt.Errorf("update webhook inbox row %d: %w", item.ID, ErrClaimLost)
-	}
-
-	return nil
-}
-
-func truncateInboxError(detail string) string {
-	const maxRunes = 1000
-
-	detail = strings.TrimSpace(detail)
-
-	runes := []rune(detail)
-
-	if len(runes) > maxRunes {
-		detail = string(runes[:maxRunes])
-	}
-
-	return detail
+	return time.Duration(seconds * float64(time.Second))
 }

@@ -69,12 +69,12 @@ func newWebhookInboxStoreStub(items ...webhookinbox.Item) *webhookInboxStoreStub
 
 func (stub *webhookInboxStoreStub) Admit(context.Context, *webhook.Message) error { return nil }
 
-func (stub *webhookInboxStoreStub) Claim(_ context.Context, limit int) ([]webhookinbox.Item, error) {
+func (stub *webhookInboxStoreStub) Claim(_ context.Context, limit int) (webhookinbox.ClaimResult, error) {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
 
 	if len(stub.claims) == 0 {
-		return nil, nil
+		return webhookinbox.ClaimResult{}, nil
 	}
 
 	items := stub.claims
@@ -84,29 +84,39 @@ func (stub *webhookInboxStoreStub) Claim(_ context.Context, limit int) ([]webhoo
 
 	stub.claims = stub.claims[len(items):]
 
-	return items, nil
+	return webhookinbox.ClaimResult{Items: items}, nil
 }
 
-func (stub *webhookInboxStoreStub) MarkSucceeded(context.Context, webhookinbox.Item) error {
+func (stub *webhookInboxStoreStub) MarkSucceeded(context.Context, webhookinbox.Item) (webhookinbox.Transition, error) {
 	stub.outcomes <- "succeeded"
 
-	return nil
+	return webhookinbox.Transition{Kind: webhookinbox.TransitionSucceeded}, nil
 }
 
-func (stub *webhookInboxStoreStub) MarkRetry(_ context.Context, _ webhookinbox.Item, reason string, _ time.Time, _ int) error {
+func (stub *webhookInboxStoreStub) MarkRetry(
+	_ context.Context,
+	_ webhookinbox.Item,
+	reason string,
+	_ time.Time,
+	_ int,
+) (webhookinbox.Transition, error) {
 	stub.outcomes <- "retry:" + reason
 
-	return nil
+	return webhookinbox.Transition{Kind: webhookinbox.TransitionRetry}, nil
 }
 
-func (stub *webhookInboxStoreStub) MarkStaleClaim(context.Context, webhookinbox.Item) error {
+func (stub *webhookInboxStoreStub) MarkStaleClaim(context.Context, webhookinbox.Item) (webhookinbox.Transition, error) {
 	stub.outcomes <- "stale"
 
-	return nil
+	return webhookinbox.Transition{Kind: webhookinbox.TransitionStale}, nil
 }
 
-func (stub *webhookInboxStoreStub) RecoverExpiredClaims(context.Context, time.Time, int) (int64, error) {
-	return 0, nil
+func (stub *webhookInboxStoreStub) RecoverExpiredClaims(
+	context.Context,
+	time.Time,
+	int,
+) (webhookinbox.RecoveryResult, error) {
+	return webhookinbox.RecoveryResult{}, nil
 }
 
 func (stub *webhookInboxStoreStub) MarkStaleBefore(context.Context, time.Time) (int64, error) {

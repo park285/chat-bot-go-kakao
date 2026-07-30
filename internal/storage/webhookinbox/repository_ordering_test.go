@@ -38,8 +38,8 @@ func TestRepositoryClaimAllowsDifferentExecutionPartitions(t *testing.T) {
 				t.Fatalf("Claim() error = %v", err)
 			}
 
-			if len(items) != 2 {
-				t.Fatalf("Claim() items = %d, want both independent partitions", len(items))
+			if len(items.Items) != 2 {
+				t.Fatalf("Claim() items = %d, want both independent partitions", len(items.Items))
 			}
 		})
 	}
@@ -57,7 +57,7 @@ func TestRepositoryClaimSerializesSameExecutionPartition(t *testing.T) {
 				t.Fatalf("first Claim() error = %v", firstErr)
 			}
 
-			if len(first) != 1 || first[0].MessageID != "message:first" {
+			if len(first.Items) != 1 || first.Items[0].MessageID != "message:first" {
 				t.Fatalf("first Claim() = %#v, want only first same-partition row", first)
 			}
 
@@ -66,11 +66,11 @@ func TestRepositoryClaimSerializesSameExecutionPartition(t *testing.T) {
 				t.Fatalf("blocked Claim() error = %v", blockedErr)
 			}
 
-			if len(blocked) != 0 {
+			if len(blocked.Items) != 0 {
 				t.Fatalf("blocked Claim() = %#v, want no later same-partition row", blocked)
 			}
 
-			if markErr := repo.MarkSucceeded(t.Context(), first[0]); markErr != nil {
+			if _, markErr := repo.MarkSucceeded(t.Context(), first.Items[0]); markErr != nil {
 				t.Fatalf("MarkSucceeded(first) error = %v", markErr)
 			}
 
@@ -79,7 +79,7 @@ func TestRepositoryClaimSerializesSameExecutionPartition(t *testing.T) {
 				t.Fatalf("second Claim() error = %v", secondErr)
 			}
 
-			if len(second) != 1 || second[0].MessageID != "message:second" {
+			if len(second.Items) != 1 || second.Items[0].MessageID != "message:second" {
 				t.Fatalf("second Claim() = %#v, want second same-partition row", second)
 			}
 		})
@@ -91,11 +91,11 @@ func TestRepositoryRetryBlocksOnlySameExecutionPartition(t *testing.T) {
 	admitPartitionMessage(t, repo, "retry-blocker", partitionTestUserA, partitionTestStandardLane)
 
 	claimed, claimErr := repo.Claim(t.Context(), 1)
-	if claimErr != nil || len(claimed) != 1 {
-		t.Fatalf("Claim(blocker) items=%d error=%v, want one", len(claimed), claimErr)
+	if claimErr != nil || len(claimed.Items) != 1 {
+		t.Fatalf("Claim(blocker) items=%d error=%v, want one", len(claimed.Items), claimErr)
 	}
 
-	if markErr := repo.MarkRetry(t.Context(), claimed[0], "retry later", time.Now().Add(time.Hour), 5); markErr != nil {
+	if _, markErr := repo.MarkRetry(t.Context(), claimed.Items[0], "retry later", time.Now().Add(time.Hour), 5); markErr != nil {
 		t.Fatalf("MarkRetry(blocker) error = %v", markErr)
 	}
 
@@ -107,7 +107,7 @@ func TestRepositoryRetryBlocksOnlySameExecutionPartition(t *testing.T) {
 		t.Fatalf("Claim() error = %v", itemsErr)
 	}
 
-	if len(items) != 1 || items[0].MessageID != "message:other-partition" {
+	if len(items.Items) != 1 || items.Items[0].MessageID != "message:other-partition" {
 		t.Fatalf("Claim() = %#v, want only other partition while same-partition retry blocks", items)
 	}
 }
@@ -122,7 +122,7 @@ func TestRepositoryIdentityLessRowsUseCanonicalRoomThreadOrdering(t *testing.T) 
 		t.Fatalf("first Claim() error = %v", err)
 	}
 
-	if len(first) != 1 || first[0].MessageID != "message:fallback-standard" {
+	if len(first.Items) != 1 || first.Items[0].MessageID != "message:fallback-standard" {
 		t.Fatalf("first Claim() = %#v, want first identity-less row", first)
 	}
 
@@ -131,7 +131,7 @@ func TestRepositoryIdentityLessRowsUseCanonicalRoomThreadOrdering(t *testing.T) 
 		t.Fatalf("blocked Claim() error = %v", err)
 	}
 
-	if len(blocked) != 0 {
+	if len(blocked.Items) != 0 {
 		t.Fatalf("blocked Claim() = %#v, want room/thread fallback serialization", blocked)
 	}
 }
@@ -146,7 +146,7 @@ func TestRepositoryFallbackPartitionDoesNotBlockIdentifiedPartition(t *testing.T
 		t.Fatalf("Claim() error = %v", err)
 	}
 
-	if len(items) != 2 {
+	if len(items.Items) != 2 {
 		t.Fatalf("Claim() = %#v, want both independent canonical partitions", items)
 	}
 }
@@ -196,7 +196,7 @@ func TestRepositoryConcurrentClaimDoesNotDuplicateRow(t *testing.T) {
 			<-start
 
 			items, err := repo.Claim(t.Context(), 1)
-			results <- claimResult{items: items, err: err}
+			results <- claimResult{items: items.Items, err: err}
 		}()
 	}
 

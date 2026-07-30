@@ -1,0 +1,110 @@
+package observability
+
+import (
+	"io"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/park285/shared-go/pkg/obsmetrics"
+)
+
+type InboxDiagnostics struct {
+	Transitions    map[string]uint64
+	DeadReasons    map[string]uint64
+	DeadRows       int
+	OldestRetryAge time.Duration
+	OldestDeadAge  time.Duration
+}
+
+const permanentLabel = "permanent"
+
+var (
+	inboxTransitionKinds = []string{"succeeded", "retry", "dead", "stale", "claim_lost", "failed"}
+	inboxDeadReasons     = []string{permanentLabel, "max_attempts", "decode_failure"}
+)
+
+type webhookInboxMetrics struct {
+	mu     sync.RWMutex
+	source func() (InboxDiagnostics, bool)
+}
+
+func newWebhookInboxMetrics() *webhookInboxMetrics {
+	return &webhookInboxMetrics{}
+}
+
+func (m *webhookInboxMetrics) SetInboxDiagnosticsSource(source func() (InboxDiagnostics, bool)) {
+	if m == nil {
+		return
+	}
+
+	m.mu.Lock()
+
+	m.source = source
+	m.mu.Unlock()
+}
+
+func (m *webhookInboxMetrics) writeInboxDiagnostics(w io.Writer) bool {
+	if m == nil {
+		return true
+	}
+
+	m.mu.RLock()
+
+	source := m.source
+	m.mu.RUnlock()
+
+	if source == nil {
+		return true
+	}
+
+	diagnostics, ok := source()
+	if !ok {
+		return true
+	}
+
+	for _, kind := range inboxTransitionKinds {
+		if !obsmetrics.WriteCounterWithLabels(
+			w,
+			"chat_bot_worker_inbox_transitions_total",
+			"Durable webhook inbox storage transitions by bounded kind.",
+			obsmetrics.Labels{"transition": kind},
+			diagnostics.Transitions[kind],
+		) {
+			return false
+		}
+	}
+
+	for _, reason := range inboxDeadReasons {
+		if !obsmetrics.WriteCounterWithLabels(
+			w,
+			"chat_bot_worker_inbox_dead_total",
+			"Durable webhook inbox dead-letter transitions by bounded reason.",
+			obsmetrics.Labels{"reason": reason},
+			diagnostics.DeadReasons[reason],
+		) {
+			return false
+		}
+	}
+
+	return writeInboxBacklogGauges(w, diagnostics)
+}
+
+func writeInboxBacklogGauges(w io.Writer, diagnostics InboxDiagnostics) bool {
+	return obsmetrics.WriteGauge(
+		w,
+		"chat_bot_worker_inbox_dead_rows",
+		"Current durable webhook inbox rows retained in the dead state.",
+		strconv.Itoa(diagnostics.DeadRows),
+	) && obsmetrics.WriteGauge(
+		w,
+		"chat_bot_worker_inbox_oldest_retry_age_seconds",
+		"Seconds since admission (created_at) of the oldest durable webhook inbox row waiting in retry.",
+		strconv.FormatFloat(diagnostics.OldestRetryAge.Seconds(), 'g', -1, 64),
+	) && obsmetrics.WriteGauge(
+		w,
+		"chat_bot_worker_inbox_oldest_dead_age_seconds",
+		"Seconds since the terminal transition (completed_at) of the oldest retained durable webhook inbox dead row.",
+		strconv.FormatFloat(diagnostics.OldestDeadAge.Seconds(), 'g', -1, 64),
+	)
+}

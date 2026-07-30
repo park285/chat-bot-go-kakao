@@ -15,6 +15,7 @@ import (
 type Metrics struct {
 	*obsmetrics.WebhookMetrics
 	*mentionInboxMetrics
+	*webhookInboxMetrics
 	*artifactDeliveryMetrics
 	questionHelpMetrics
 
@@ -75,6 +76,7 @@ func NewMetrics() *Metrics {
 		answer:                       newAnswerMetrics(),
 		artifactDeliveryMetrics:      newArtifactDeliveryMetrics(),
 		mentionInboxMetrics:          newMentionInboxMetrics(),
+		webhookInboxMetrics:          newWebhookInboxMetrics(),
 	}
 }
 
@@ -290,7 +292,7 @@ func (m *Metrics) Handler() http.Handler {
 			return
 		}
 
-		if !m.writeWorkerDiagnostics(w) {
+		if !m.writeWorkerDiagnostics(w) || !m.writeInboxDiagnostics(w) {
 			return
 		}
 
