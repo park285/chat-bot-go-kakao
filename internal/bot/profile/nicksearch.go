@@ -83,7 +83,7 @@ func (c Controller) collectNickSearchMatches(ctx context.Context, meta *types.Me
 
 	allMembers, err := c.Deps.ProfileLookup.ListMembers(ctx, meta.RoomID)
 	if err != nil {
-		c.logNickSearchFailure(meta, query, err)
+		c.logNickSearchFailure(meta, err)
 		c.sendNickSearchReply(ctx, meta, "bot.nicksearch.lookup_failed", "send_nicksearch_member_lookup_failure_message_failed")
 
 		return nil, false
@@ -93,7 +93,7 @@ func (c Controller) collectNickSearchMatches(ctx context.Context, meta *types.Me
 
 	pastResults, err := c.Deps.ProfileLookup.SearchNicknameByExact(ctx, meta.RoomID, query)
 	if err != nil {
-		c.logNickSearchFailure(meta, query, err)
+		c.logNickSearchFailure(meta, err)
 		c.sendNickSearchReply(ctx, meta, "bot.nicksearch.lookup_failed", "send_nicksearch_past_lookup_failure_message_failed")
 
 		return nil, false
@@ -295,7 +295,7 @@ func (c Controller) sendNickSearchReply(ctx context.Context, meta *types.Message
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get(key), failureLog)
 }
 
-func (c Controller) logNickSearchFailure(meta *types.MessageContext, query string, err error) {
+func (c Controller) logNickSearchFailure(meta *types.MessageContext, err error) {
 	if c.Deps.Logger == nil {
 		return
 	}
@@ -303,7 +303,6 @@ func (c Controller) logNickSearchFailure(meta *types.MessageContext, query strin
 	c.Deps.Logger.Warn("nick_search_lookup_failed",
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
-		slog.String("query", designatedDisplayName(query)),
 		slog.Any("error", err),
 	)
 }

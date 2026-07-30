@@ -154,8 +154,6 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", targetUserID),
 			slog.Int64("source_log_id", event.SourceLogID),
-			slog.String("previous_display_name", previousVisibleName),
-			slog.String("current_display_name", currentVisibleName),
 		)
 	}
 

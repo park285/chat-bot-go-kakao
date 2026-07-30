@@ -93,7 +93,7 @@ func (c Controller) lookupWhoMentionMembers(ctx context.Context, meta *types.Mes
 
 	members, err := c.Deps.ProfileLookup.ListMembersByUserID(ctx, meta.RoomID, userIDs)
 	if err != nil {
-		c.logWhoLookupFailure(meta, "", strings.Join(userIDs, ","), err)
+		c.logWhoLookupFailure(meta, err)
 		c.sendWhoReply(ctx, meta, "bot.who.lookup_failed", "send_who_member_lookup_failure_message_failed")
 
 		return nil, false
@@ -151,7 +151,7 @@ func (c Controller) lookupWhoHistories(ctx context.Context, meta *types.MessageC
 
 		history, histErr := c.lookupNicknameHistory(ctx, meta, userID)
 		if histErr != nil {
-			c.logWhoLookupFailure(meta, strings.TrimSpace(member.Nickname), userID, histErr)
+			c.logWhoLookupFailure(meta, histErr)
 			c.sendWhoReply(ctx, meta, "bot.who.lookup_failed", "send_who_history_lookup_failure_message_failed")
 
 			return nil, false

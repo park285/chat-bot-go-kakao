@@ -21,7 +21,7 @@ func TestSendProfileImageUsesProviderURLOnly(t *testing.T) {
 	}
 	ctrl := Controller{Deps: Deps{Runtime: rt}}
 
-	ok := ctrl.sendProfileImage(t.Context(), t.Context(), &types.MessageContext{RoomID: profileTestRoomID}, "target-1", thumbnailURL, 1, 1)
+	ok := ctrl.sendProfileImage(t.Context(), t.Context(), &types.MessageContext{RoomID: profileTestRoomID}, thumbnailURL, 1, 1)
 	if !ok {
 		t.Fatal("sendProfileImage() = false, want true")
 	}
@@ -60,7 +60,7 @@ func TestSendProfileImagePreservesThreadReplyContext(t *testing.T) {
 	ctrl := Controller{Deps: Deps{Runtime: rt}}
 	meta := &types.MessageContext{RoomID: profileTestRoomID, ThreadID: "thread-1", ThreadScope: 2}
 
-	ok := ctrl.sendProfileImage(t.Context(), t.Context(), meta, "target-1", "https://example.com/profile.jpg", 1, 1)
+	ok := ctrl.sendProfileImage(t.Context(), t.Context(), meta, "https://example.com/profile.jpg", 1, 1)
 	if !ok {
 		t.Fatal("sendProfileImage() = false, want true")
 	}
@@ -89,7 +89,7 @@ func TestSendProfileImagePreservesDownloadedMIMEType(t *testing.T) {
 	}
 	ctrl := Controller{Deps: Deps{Runtime: rt}}
 
-	ok := ctrl.sendProfileImage(t.Context(), t.Context(), &types.MessageContext{RoomID: profileTestRoomID}, "target-1", profileURL, 1, 1)
+	ok := ctrl.sendProfileImage(t.Context(), t.Context(), &types.MessageContext{RoomID: profileTestRoomID}, profileURL, 1, 1)
 	if !ok {
 		t.Fatal("sendProfileImage() = false, want true")
 	}
@@ -110,7 +110,7 @@ func TestSendProfileImageRejectsNilDownloadResult(t *testing.T) {
 	rt := &stubReplyRuntime{downloadNilByURL: map[string]bool{profileURL: true}}
 	ctrl := Controller{Deps: Deps{Runtime: rt}}
 
-	ok := ctrl.sendProfileImage(t.Context(), t.Context(), &types.MessageContext{RoomID: profileTestRoomID}, "target-1", profileURL, 1, 1)
+	ok := ctrl.sendProfileImage(t.Context(), t.Context(), &types.MessageContext{RoomID: profileTestRoomID}, profileURL, 1, 1)
 	if ok {
 		t.Fatal("sendProfileImage() = true, want false for nil download result")
 	}

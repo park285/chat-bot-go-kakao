@@ -310,7 +310,6 @@ func logBannedUser(logger *slog.Logger, meta *types.MessageContext) {
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
 		slog.String("room_type", meta.RoomType),
-		slog.String("room_link_id", meta.RoomLinkID),
 	)
 }
 
@@ -324,6 +323,5 @@ func logBannedRoom(logger *slog.Logger, meta *types.MessageContext) {
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
 		slog.String("room_type", meta.RoomType),
-		slog.String("room_link_id", meta.RoomLinkID),
 	)
 }

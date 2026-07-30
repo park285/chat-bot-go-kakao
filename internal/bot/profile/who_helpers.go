@@ -2,7 +2,6 @@ package profile
 
 import (
 	"log/slog"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -25,7 +24,7 @@ func truncateWhoNicknameHistoryReply(message string) string {
 	return string(runes[:limit]) + whoNicknameHistoryTruncatedNote
 }
 
-func (c Controller) logWhoLookupFailure(meta *types.MessageContext, targetNickname, targetUserID string, err error) {
+func (c Controller) logWhoLookupFailure(meta *types.MessageContext, err error) {
 	if c.Deps.Logger == nil {
 		return
 	}
@@ -33,8 +32,6 @@ func (c Controller) logWhoLookupFailure(meta *types.MessageContext, targetNickna
 	c.Deps.Logger.Warn("who_nickname_history_lookup_failed",
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
-		slog.String("target_nickname", displayNickname(targetNickname)),
-		slog.String("target_user_id", strings.TrimSpace(targetUserID)),
 		slog.Any("error", err),
 	)
 }

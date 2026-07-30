@@ -80,7 +80,6 @@ func (c Controller) RememberObservedImage(ctx context.Context, meta *types.Messa
 				slog.Any("error", err),
 				slog.String("room", meta.RoomID),
 				slog.String("thread_id", meta.ThreadID),
-				slog.String("observed_thread_id", meta.ObservedThreadID),
 				slog.String("chat_log_id", meta.ChatLogID),
 				slog.String("user_id", meta.UserID),
 			)
@@ -105,7 +104,6 @@ func (c Controller) observedImageURL(ctx context.Context, meta *types.MessageCon
 				slog.Any("error", err),
 				slog.String("room", meta.RoomID),
 				slog.String("thread_id", meta.ThreadID),
-				slog.String("observed_thread_id", meta.ObservedThreadID),
 				slog.String("chat_log_id", meta.ChatLogID),
 				slog.String("user_id", meta.UserID),
 			)

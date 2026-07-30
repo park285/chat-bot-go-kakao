@@ -37,26 +37,26 @@ func (c Controller) HandleProfileCommand(ctx context.Context, meta *types.Messag
 
 	imageURLs, err := c.Deps.ProfileLookup.LookupProfileImages(ctx, meta.RoomID, targetUserID)
 	if err != nil {
-		c.handleProfileLookupFailure(ctx, meta, targetUserID, err)
+		c.handleProfileLookupFailure(ctx, meta, err)
 
 		return
 	}
 
 	if len(imageURLs) == 0 {
-		c.handleProfileLookupFailure(ctx, meta, targetUserID, ErrProfileImageNotFound)
+		c.handleProfileLookupFailure(ctx, meta, ErrProfileImageNotFound)
 
 		return
 	}
 
-	c.sendProfileImages(ctx, meta, targetUserID, imageURLs)
+	c.sendProfileImages(ctx, meta, imageURLs)
 }
 
-func (c Controller) sendProfileImages(ctx context.Context, meta *types.MessageContext, targetUserID string, imageURLs []string) {
+func (c Controller) sendProfileImages(ctx context.Context, meta *types.MessageContext, imageURLs []string) {
 	replyCtx := c.Deps.Runtime.ReplyContext(ctx)
 	profileCount := len(imageURLs)
 
 	for i, imageURL := range imageURLs {
-		if !c.sendProfileImage(ctx, replyCtx, meta, targetUserID, imageURL, i+1, profileCount) {
+		if !c.sendProfileImage(ctx, replyCtx, meta, imageURL, i+1, profileCount) {
 			return
 		}
 	}
@@ -66,7 +66,6 @@ func (c Controller) sendProfileImage(
 	ctx context.Context,
 	replyCtx context.Context,
 	meta *types.MessageContext,
-	targetUserID string,
 	imageURL string,
 	profileIndex int,
 	profileCount int,
@@ -77,7 +76,7 @@ func (c Controller) sendProfileImage(
 
 	candidates := profileImageDownloadCandidates(imageURL)
 	for candidateIndex, candidateURL := range candidates {
-		c.logProfileImageDownloadAttempt(meta, targetUserID, candidateIndex+1, len(candidates), profileIndex, profileCount)
+		c.logProfileImageDownloadAttempt(meta, candidateIndex+1, len(candidates), profileIndex, profileCount)
 
 		result, err = c.Deps.Runtime.DownloadImage(ctx, candidateURL)
 		if err == nil {
@@ -90,21 +89,21 @@ func (c Controller) sendProfileImage(
 	}
 
 	if err != nil {
-		c.handleProfileImageDownloadFailure(ctx, meta, targetUserID, imageURL, profileIndex, profileCount, err)
+		c.handleProfileImageDownloadFailure(ctx, meta, imageURL, profileIndex, profileCount, err)
 
 		return false
 	}
 
 	if result == nil {
-		c.handleProfileImageDownloadFailure(ctx, meta, targetUserID, imageURL, profileIndex, profileCount, ErrProfileImageNotFound)
+		c.handleProfileImageDownloadFailure(ctx, meta, imageURL, profileIndex, profileCount, ErrProfileImageNotFound)
 
 		return false
 	}
 
-	c.logProfileImageDownloadSuccess(meta, targetUserID, result, profileIndex, profileCount)
+	c.logProfileImageDownloadSuccess(meta, result, profileIndex, profileCount)
 
 	if err := c.Deps.Runtime.SendImageReply(replyCtx, c.Deps.Runtime.ImageReplyCommand(meta, result.Data, result.MIMEType)); err != nil {
-		c.handleProfileImageSendFailure(ctx, meta, targetUserID, profileIndex, profileCount, err)
+		c.handleProfileImageSendFailure(ctx, meta, profileIndex, profileCount, err)
 
 		return false
 	}
@@ -114,7 +113,6 @@ func (c Controller) sendProfileImage(
 
 func (c Controller) logProfileImageDownloadAttempt(
 	meta *types.MessageContext,
-	targetUserID string,
 	candidateIndex int,
 	candidateCount int,
 	profileIndex int,
@@ -124,7 +122,6 @@ func (c Controller) logProfileImageDownloadAttempt(
 		c.Deps.Logger.Info("profile_image_download_attempt",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", meta.UserID),
-			slog.String("target_user_id", targetUserID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
 			slog.Int("candidate_index", candidateIndex),
@@ -136,7 +133,6 @@ func (c Controller) logProfileImageDownloadAttempt(
 func (c Controller) handleProfileImageDownloadFailure(
 	ctx context.Context,
 	meta *types.MessageContext,
-	targetUserID string,
 	_ string,
 	profileIndex int,
 	profileCount int,
@@ -146,7 +142,6 @@ func (c Controller) handleProfileImageDownloadFailure(
 		c.Deps.Logger.Warn("profile_image_download_failed",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", meta.UserID),
-			slog.String("target_user_id", targetUserID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
 			slog.Any("error", err),
@@ -158,7 +153,6 @@ func (c Controller) handleProfileImageDownloadFailure(
 
 func (c Controller) logProfileImageDownloadSuccess(
 	meta *types.MessageContext,
-	targetUserID string,
 	result *image.ImageDownloadResult,
 	profileIndex int,
 	profileCount int,
@@ -167,7 +161,6 @@ func (c Controller) logProfileImageDownloadSuccess(
 		c.Deps.Logger.Info("profile_image_download_success",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", meta.UserID),
-			slog.String("target_user_id", targetUserID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
 			slog.Int("size_bytes", len(result.Data)),
@@ -179,7 +172,6 @@ func (c Controller) logProfileImageDownloadSuccess(
 func (c Controller) handleProfileImageSendFailure(
 	ctx context.Context,
 	meta *types.MessageContext,
-	targetUserID string,
 	profileIndex int,
 	profileCount int,
 	err error,
@@ -188,7 +180,6 @@ func (c Controller) handleProfileImageSendFailure(
 		c.Deps.Logger.Error("profile_image_send_failed",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", meta.UserID),
-			slog.String("target_user_id", targetUserID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
 			slog.Any("error", err),
@@ -198,12 +189,11 @@ func (c Controller) handleProfileImageSendFailure(
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.image_send_failed"), "send_profile_image_send_failure_message_failed")
 }
 
-func (c Controller) handleProfileLookupFailure(ctx context.Context, meta *types.MessageContext, targetUserID string, err error) {
+func (c Controller) handleProfileLookupFailure(ctx context.Context, meta *types.MessageContext, err error) {
 	if c.Deps.Logger != nil {
 		c.Deps.Logger.Warn("profile_lookup_failed",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", meta.UserID),
-			slog.String("target_user_id", targetUserID),
 			slog.Any("error", err),
 		)
 	}
