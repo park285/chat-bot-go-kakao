@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/park285/shared-go/pkg/workerpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 func (r *MemoryV2Runtime) configureCompactionPool(opts MemoryV2Options) {
@@ -121,7 +123,7 @@ func (s *Store) scheduleMemoryV2Compaction(parent context.Context, sid string) {
 	s.memoryV2.abortCompaction(sid)
 
 	if s.memoryV2.logger != nil {
-		s.memoryV2.logger.Warn("session_memoryv2_compaction_queue_full", slog.String("sid", sid))
+		s.memoryV2.logger.Warn("session_memoryv2_compaction_queue_full", slog.String("sid_ref", privacylog.Ref(sid)))
 	}
 }
 
@@ -176,14 +178,14 @@ func (s *Store) runMemoryV2CompactionOnce(parent context.Context, sid string) bo
 
 	if err != nil {
 		if s.memoryV2.logger != nil {
-			s.memoryV2.logger.Warn("session_memoryv2_compact_failed", slog.Any("error", err), slog.String("sid", sid))
+			s.memoryV2.logger.Warn("session_memoryv2_compact_failed", slog.Any("error", err), slog.String("sid_ref", privacylog.Ref(sid)))
 		}
 
 		return false
 	}
 
 	if compacted && s.memoryV2.logger != nil {
-		s.memoryV2.logger.Debug("session_memoryv2_compacted", slog.String("sid", sid))
+		s.memoryV2.logger.Debug("session_memoryv2_compacted", slog.String("sid_ref", privacylog.Ref(sid)))
 	}
 
 	return true

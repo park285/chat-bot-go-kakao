@@ -12,6 +12,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
@@ -233,7 +234,7 @@ func (s *Store) compactMemoryV2Snapshot(ctx context.Context, sid string, snapsho
 func (s *Store) compactMemoryV2SnapshotWithDecision(ctx context.Context, sid string, snapshot *memtypes.Snapshot, decision memoryv2.TriggerDecision) (bool, error) {
 	if decision.UsedFallbackWindow && s.memoryV2.logger != nil {
 		s.memoryV2.logger.Warn("session_memoryv2_context_window_fallback",
-			slog.String("sid", sid),
+			slog.String("sid_ref", privacylog.Ref(sid)),
 			slog.String("model", decision.Model),
 			slog.Int("context_window", decision.ContextWindow),
 			slog.Int("projected_next_input", decision.ProjectedNextInput),

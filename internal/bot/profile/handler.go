@@ -89,13 +89,13 @@ func (c Controller) sendProfileImage(
 	}
 
 	if err != nil {
-		c.handleProfileImageDownloadFailure(ctx, meta, imageURL, profileIndex, profileCount, err)
+		c.handleProfileImageDownloadFailure(ctx, meta, profileIndex, profileCount, err)
 
 		return false
 	}
 
 	if result == nil {
-		c.handleProfileImageDownloadFailure(ctx, meta, imageURL, profileIndex, profileCount, ErrProfileImageNotFound)
+		c.handleProfileImageDownloadFailure(ctx, meta, profileIndex, profileCount, ErrProfileImageNotFound)
 
 		return false
 	}
@@ -122,6 +122,7 @@ func (c Controller) logProfileImageDownloadAttempt(
 		c.Deps.Logger.Info("profile_image_download_attempt",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", meta.UserID),
+			slog.String("chat_log_id", meta.ChatLogID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
 			slog.Int("candidate_index", candidateIndex),
@@ -133,7 +134,6 @@ func (c Controller) logProfileImageDownloadAttempt(
 func (c Controller) handleProfileImageDownloadFailure(
 	ctx context.Context,
 	meta *types.MessageContext,
-	_ string,
 	profileIndex int,
 	profileCount int,
 	err error,
@@ -142,6 +142,7 @@ func (c Controller) handleProfileImageDownloadFailure(
 		c.Deps.Logger.Warn("profile_image_download_failed",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", meta.UserID),
+			slog.String("chat_log_id", meta.ChatLogID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
 			slog.Any("error", err),
@@ -161,6 +162,7 @@ func (c Controller) logProfileImageDownloadSuccess(
 		c.Deps.Logger.Info("profile_image_download_success",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", meta.UserID),
+			slog.String("chat_log_id", meta.ChatLogID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
 			slog.Int("size_bytes", len(result.Data)),
@@ -180,6 +182,7 @@ func (c Controller) handleProfileImageSendFailure(
 		c.Deps.Logger.Error("profile_image_send_failed",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", meta.UserID),
+			slog.String("chat_log_id", meta.ChatLogID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
 			slog.Any("error", err),
@@ -194,6 +197,7 @@ func (c Controller) handleProfileLookupFailure(ctx context.Context, meta *types.
 		c.Deps.Logger.Warn("profile_lookup_failed",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", meta.UserID),
+			slog.String("chat_log_id", meta.ChatLogID),
 			slog.Any("error", err),
 		)
 	}

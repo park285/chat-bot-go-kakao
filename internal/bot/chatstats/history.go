@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 
 	iris "github.com/park285/iris-client-go/iris"
@@ -72,8 +73,8 @@ func (c Controller) logChatStatsTruncationCheckFailure(roomID, targetUserID int6
 
 	c.Deps.Logger.Warn(
 		"chat_stats_truncation_check_failed",
-		slog.Int64("room_id", roomID),
-		slog.Int64("target_user_id", targetUserID),
+		slog.String("room_id", strconv.FormatInt(roomID, 10)),
+		slog.String("user_id", strconv.FormatInt(targetUserID, 10)),
 		slog.Any("error", err),
 	)
 }
@@ -160,7 +161,7 @@ func (c Controller) logChatStatsMemberLookupFailure(meta *types.MessageContext, 
 	c.Deps.Logger.Warn(
 		"chat_stats_member_lookup_failed",
 		slog.String("room", roomID),
-		slog.Int64("target_user_id", targetUserID),
+		slog.String("user_id", strconv.FormatInt(targetUserID, 10)),
 		slog.Any("error", err),
 	)
 }

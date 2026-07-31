@@ -16,6 +16,9 @@ import (
 const (
 	maxWhoNicknameHistoryReplyRunes = 65536
 	whoNicknameHistoryTruncatedNote = "\n\n메시지 길이 제한으로 일부 이력을 생략했습니다."
+
+	whoLookupStageMembers = "members"
+	whoLookupStageHistory = "history"
 )
 
 func (c Controller) HandleWhoTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
@@ -93,7 +96,7 @@ func (c Controller) lookupWhoMentionMembers(ctx context.Context, meta *types.Mes
 
 	members, err := c.Deps.ProfileLookup.ListMembersByUserID(ctx, meta.RoomID, userIDs)
 	if err != nil {
-		c.logWhoLookupFailure(meta, err)
+		c.logWhoLookupFailure(meta, whoLookupStageMembers, err)
 		c.sendWhoReply(ctx, meta, "bot.who.lookup_failed", "send_who_member_lookup_failure_message_failed")
 
 		return nil, false
@@ -151,7 +154,7 @@ func (c Controller) lookupWhoHistories(ctx context.Context, meta *types.MessageC
 
 		history, histErr := c.lookupNicknameHistory(ctx, meta, userID)
 		if histErr != nil {
-			c.logWhoLookupFailure(meta, histErr)
+			c.logWhoLookupFailure(meta, whoLookupStageHistory, histErr)
 			c.sendWhoReply(ctx, meta, "bot.who.lookup_failed", "send_who_history_lookup_failure_message_failed")
 
 			return nil, false

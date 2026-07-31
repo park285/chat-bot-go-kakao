@@ -11,6 +11,7 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
@@ -243,7 +244,7 @@ func (r *ValkeyRepository) logAppendCatalogRefreshError(params AppendParams, err
 
 	logger.Warn("session_append_catalog_refresh_failed",
 		slog.Any("error", err),
-		slog.String("session_id", params.SID),
+		slog.String("session_id_ref", privacylog.Ref(params.SID)),
 		slog.String("room_id", params.RoomID),
 		slog.String("user_id", params.UserID),
 	)

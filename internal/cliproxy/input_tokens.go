@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
@@ -71,12 +70,7 @@ func (c *Client) CountInputTokens(ctx context.Context, req *CompletionRequest) (
 	}()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		if readErr != nil {
-			return 0, fmt.Errorf("read input token error body: %w", readErr)
-		}
-
-		return 0, fmt.Errorf("input token status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return 0, contentFreeProviderStatusError("input token", resp.StatusCode)
 	}
 
 	var decoded inputTokenCountResponse

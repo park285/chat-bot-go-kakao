@@ -8,6 +8,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 type userLockScope string
@@ -127,7 +128,7 @@ func logUserLockFailure(logger *slog.Logger, meta *types.MessageContext, scope u
 	}
 
 	if key != "" {
-		attrs = append(attrs, slog.String("key", key))
+		attrs = append(attrs, slog.String("lock_key_ref", privacylog.Ref(key)))
 	}
 
 	logger.Warn(event, attrs...)
@@ -179,7 +180,7 @@ func (s *Service) newUserLockReleaseFunc(
 				slog.String("user_id", meta.UserID),
 				slog.String("thread_id", meta.ThreadID),
 				slog.String("session_thread_id", meta.SessionThreadKey()),
-				slog.String("key", key),
+				slog.String("lock_key_ref", privacylog.Ref(key)),
 				slog.String("scope", string(scope)),
 				slog.Any("error", releaseErr),
 			)

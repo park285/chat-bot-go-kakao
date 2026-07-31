@@ -15,14 +15,26 @@ import (
 )
 
 const (
-	privacyCanaryNickname = "카나리닉네임"
-	privacyCanaryUserID   = "8691114094424718810"
+	privacyCanaryNickname  = "카나리닉네임"
+	privacyCanaryUserID    = "8691114094424718810"
+	privacyCanaryChatLogID = "4611686018427387904"
 )
 
+// newPrivacyCapturingLogger는 프로덕션의 sanitize-wrapped handler 대신 raw JSON handler를 쓴다.
+// 중앙 마스킹을 우회해 callsite가 실제로 넘긴 값을 그대로 보기 위한 것이므로, 이 파일의 단언은
+// callsite 위생만 증명하고 end-to-end 로그 파이프라인 위생은 증명하지 않는다.
 func newPrivacyCapturingLogger() (*slog.Logger, *bytes.Buffer) {
 	buf := &bytes.Buffer{}
 
 	return slog.New(slog.NewJSONHandler(buf, nil)), buf
+}
+
+func requireLoggedAttr(t *testing.T, logs, key, value string) {
+	t.Helper()
+
+	if !strings.Contains(logs, `"`+key+`":"`+value+`"`) {
+		t.Fatalf("attr %q=%q missing; central masking has nothing to mask. logs=%s", key, value, logs)
+	}
 }
 
 func requireLoggedEvent(t *testing.T, logs, event string) {
@@ -66,10 +78,7 @@ func TestNickSearchLookupFailureLogsNoSearchQuery(t *testing.T) {
 
 	requireLoggedEvent(t, logs, "nick_search_lookup_failed")
 	requireNotLogged(t, logs, privacyCanaryNickname, "nick search query")
-
-	if !strings.Contains(logs, `"user_id"`) {
-		t.Fatalf("canonical user_id attr dropped; central masking has nothing to mask. logs=%s", logs)
-	}
+	requireLoggedAttr(t, logs, "user_id", privacyCanaryUserID)
 }
 
 type historyErrProfileLookup struct {
@@ -95,7 +104,7 @@ func TestWhoHistoryLookupFailureLogsNoNicknameOrTargetUserID(t *testing.T) {
 
 	_, ok := ctrl.lookupWhoHistories(
 		t.Context(),
-		&types.MessageContext{RoomID: testRoomID, UserID: "requester-1"},
+		&types.MessageContext{RoomID: testRoomID, UserID: "requester-1", ChatLogID: privacyCanaryChatLogID},
 		[]NicknameMember{{UserID: privacyCanaryUserID, Nickname: privacyCanaryNickname}},
 	)
 	if ok {
@@ -107,6 +116,8 @@ func TestWhoHistoryLookupFailureLogsNoNicknameOrTargetUserID(t *testing.T) {
 	requireLoggedEvent(t, logs, "who_nickname_history_lookup_failed")
 	requireNotLogged(t, logs, privacyCanaryNickname, "who target nickname")
 	requireNotLogged(t, logs, privacyCanaryUserID, "who target user id")
+	requireLoggedAttr(t, logs, "chat_log_id", privacyCanaryChatLogID)
+	requireLoggedAttr(t, logs, "stage", whoLookupStageHistory)
 }
 
 const profileFailureMessageTemplates = `
@@ -136,9 +147,10 @@ func TestProfileLookupFailureLogsNoTargetUserID(t *testing.T) {
 	}}
 
 	meta := &types.MessageContext{
-		RoomID:   testRoomID,
-		UserID:   "requester-1",
-		Mentions: []types.IncomingMentionTarget{{UserID: privacyCanaryUserID, Nickname: privacyCanaryNickname}},
+		RoomID:    testRoomID,
+		UserID:    "requester-1",
+		ChatLogID: privacyCanaryChatLogID,
+		Mentions:  []types.IncomingMentionTarget{{UserID: privacyCanaryUserID, Nickname: privacyCanaryNickname}},
 	}
 
 	ctrl.HandleProfileCommand(t.Context(), meta, parse.ParsedCommand{Prompt: "@" + privacyCanaryNickname})
@@ -148,6 +160,8 @@ func TestProfileLookupFailureLogsNoTargetUserID(t *testing.T) {
 	requireLoggedEvent(t, logs, "profile_lookup_failed")
 	requireNotLogged(t, logs, privacyCanaryUserID, "profile target user id")
 	requireNotLogged(t, logs, privacyCanaryNickname, "profile target nickname")
+	requireLoggedAttr(t, logs, "user_id", "requester-1")
+	requireLoggedAttr(t, logs, "chat_log_id", privacyCanaryChatLogID)
 
 	if len(runtime.messages) != 1 || runtime.messages[0] != messages.Get("bot.profile.not_found") {
 		t.Fatalf("reply messages = %#v, want the unchanged not_found reply", runtime.messages)

@@ -303,6 +303,7 @@ func (c Controller) logNickSearchFailure(meta *types.MessageContext, err error) 
 	c.Deps.Logger.Warn("nick_search_lookup_failed",
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
+		slog.String("chat_log_id", meta.ChatLogID),
 		slog.Any("error", err),
 	)
 }
