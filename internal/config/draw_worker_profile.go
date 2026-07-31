@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"syscall"
 
 	json "github.com/park285/shared-go/pkg/json"
 )
@@ -121,8 +122,7 @@ func readDrawWorkerProfileJSON() (string, string, error) {
 		return "", "", nil
 	}
 
-	//nolint:gosec // 운영자가 제공하고 OpenBao Agent가 렌더링한 profile 파일 경로다.
-	data, err := os.ReadFile(filePath)
+	data, err := readRegularFileWithoutBlocking(filePath)
 	if err != nil {
 		return "", "", fmt.Errorf("read CHATBOTGO_WORKER_PROFILE_JSON_FILE: %w", err)
 	}
@@ -133,6 +133,34 @@ func readDrawWorkerProfileJSON() (string, string, error) {
 	}
 
 	return raw, "profile-json-file", nil
+}
+
+// O_NONBLOCK이 없으면 FIFO를 가리킬 때 open이 writer를 기다려 기동이 멈춘다.
+// 경로가 아니라 열어 둔 fd를 Stat해야 open과 검사 사이의 symlink 교체가 끼어들지 못한다.
+func readRegularFileWithoutBlocking(path string) ([]byte, error) {
+	//nolint:gosec // 운영자가 제공하고 OpenBao Agent가 렌더링한 profile 파일 경로다.
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, fmt.Errorf("open %q: %w", path, err)
+	}
+
+	defer func() { _ = file.Close() }()
+
+	info, err := file.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("stat %q: %w", path, err)
+	}
+
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%q must be a regular file, got mode %s", path, info.Mode().String())
+	}
+
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return nil, fmt.Errorf("read %q: %w", path, err)
+	}
+
+	return data, nil
 }
 
 func newEnvDrawWorkerProfile(drawWorkers, drawQueueSize int) ChatBotJobProfile {

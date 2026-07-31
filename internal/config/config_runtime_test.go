@@ -54,7 +54,9 @@ func TestApplyBotHTTPTransportEnvConfigLoadsH3Settings(t *testing.T) {
 	t.Setenv("CHATBOTGO_H3_REQUIRE_WEBHOOK", "1")
 	t.Setenv("CHATBOTGO_H3_QLOG_DIR", "/var/log/chatbotgo/qlog")
 
-	applyBotHTTPTransportEnvConfig(cfg)
+	if err := applyBotHTTPTransportEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotHTTPTransportEnvConfig() error = %v", err)
+	}
 
 	if got, want := cfg.HTTPTransports, []string{"h3"}; len(got) != len(want) || got[0] != want[0] {
 		t.Fatalf("HTTPTransports = %#v, want %#v", got, want)
@@ -92,7 +94,9 @@ func TestApplyBotHTTPTransportEnvConfigLoadsH3Settings(t *testing.T) {
 func TestApplyBotHTTPTransportEnvConfigDefaultsToH3(t *testing.T) {
 	cfg := &Config{ServerPort: 30001}
 
-	applyBotHTTPTransportEnvConfig(cfg)
+	if err := applyBotHTTPTransportEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotHTTPTransportEnvConfig() error = %v", err)
+	}
 
 	if got, want := cfg.HTTPTransports, []string{"h3"}; len(got) != len(want) || got[0] != want[0] {
 		t.Fatalf("HTTPTransports = %#v, want %#v", got, want)
@@ -274,7 +278,9 @@ func TestApplyBotImageEnvConfig_DefaultsQuotaDisabled(t *testing.T) {
 	t.Setenv("IMAGE_QUOTA_EXEMPT_ROOM_IDS", "")
 	t.Setenv("IMAGE_QUOTA_EXEMPT_USER_IDS", "")
 
-	applyBotImageEnvConfig(&cfg)
+	if err := applyBotImageEnvConfig(&cfg); err != nil {
+		t.Fatalf("applyBotImageEnvConfig() error = %v", err)
+	}
 
 	if cfg.ImageQuotaDaily != 0 {
 		t.Fatalf("ImageQuotaDaily = %d, want %d", cfg.ImageQuotaDaily, 0)

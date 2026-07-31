@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"maps"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -181,6 +182,10 @@ func setLoadTestEnv(t *testing.T) {
 
 	t.Setenv("ADMIN_TOKEN", "")
 	t.Setenv("ADMIN_TOKEN_FILE", writeSecretFile(t, t.TempDir(), "admin-token", "admin-secret", 0o600))
+
+	t.Setenv("CHATBOTGO_METRICS_AUTH_TOKEN", "")
+	t.Setenv("CHATBOTGO_METRICS_AUTH_TOKEN_FILE",
+		writeSecretFile(t, t.TempDir(), "metrics-auth-token", strings.Repeat("m", 32), 0o600))
 
 	server := newIrisRuntimeDiagnosticsServer(t, loadTestWorkerProfileDiagnosticsJSON())
 	t.Setenv("IRIS_BASE_URL", server.URL)

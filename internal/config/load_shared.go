@@ -89,13 +89,14 @@ func applySharedAdminEnvConfig(cfg *Config) error {
 	}
 
 	cfg.AdminToken = adminToken
-	cfg.AdminUserIDs = envutil.List("ADMIN_USER_IDS")
-	cfg.AdminUserRoles = envutil.Map("ADMIN_USER_ROLES")
-	cfg.AdminRoomIDs = envutil.List("ADMIN_ROOM_IDS")
-	cfg.BannedUserIDs = envutil.List("BANNED_USER_IDS")
-	cfg.BannedRoomIDs = envutil.List("BANNED_ROOM_IDS")
-	cfg.DesignatedUserNames = envutil.Map("DESIGNATED_USER_NAMES")
-	cfg.NicknameHistoryDisplayLimits = positiveIntMap(envutil.Map("NICKNAME_HISTORY_DISPLAY_LIMITS"))
+
+	acl, err := loadSharedAccessControlEnvConfig()
+	if err != nil {
+		return fmt.Errorf("load access control config: %w", err)
+	}
+
+	applySharedAccessControlConfig(cfg, acl)
+
 	cfg.ImageThreadGraftReady = envutil.Bool("IMAGE_THREAD_GRAFT_READY", false)
 	cfg.PlaintextRenderEnabled = envutil.Bool("PLAINTEXT_RENDER_ENABLED", false)
 	cfg.AdminRateLimit = envutil.Int("ADMIN_RATE_LIMIT", 60)
@@ -104,6 +105,84 @@ func applySharedAdminEnvConfig(cfg *Config) error {
 	cfg.AdminAuditRetention = envutil.Duration("ADMIN_AUDIT_RETENTION", 30*24*time.Hour)
 
 	return nil
+}
+
+type sharedAccessControlConfig struct {
+	adminUserIDs                 []string
+	adminUserRoles               map[string]string
+	adminRoomIDs                 []string
+	bannedUserIDs                []string
+	bannedRoomIDs                []string
+	designatedUserNames          map[string]string
+	nicknameHistoryDisplayLimits map[string]int
+}
+
+// 한 항목이라도 실패하면 cfg를 건드리지 않아야 ACL이 반쯤 비어 뜨는 상태가 생기지 않는다.
+func applySharedAccessControlConfig(cfg *Config, acl sharedAccessControlConfig) {
+	cfg.AdminUserIDs = acl.adminUserIDs
+	cfg.AdminUserRoles = acl.adminUserRoles
+	cfg.AdminRoomIDs = acl.adminRoomIDs
+	cfg.BannedUserIDs = acl.bannedUserIDs
+	cfg.BannedRoomIDs = acl.bannedRoomIDs
+	cfg.DesignatedUserNames = acl.designatedUserNames
+	cfg.NicknameHistoryDisplayLimits = acl.nicknameHistoryDisplayLimits
+}
+
+func loadSharedAccessControlEnvConfig() (sharedAccessControlConfig, error) {
+	adminUserIDs, err := listOrSecretFile("ADMIN_USER_IDS", "")
+	if err != nil {
+		return sharedAccessControlConfig{}, fmt.Errorf("load ADMIN_USER_IDS: %w", err)
+	}
+
+	adminUserRoles, err := mapOrSecretFile("ADMIN_USER_ROLES")
+	if err != nil {
+		return sharedAccessControlConfig{}, fmt.Errorf("load ADMIN_USER_ROLES: %w", err)
+	}
+
+	adminRoomIDs, err := listOrSecretFile("ADMIN_ROOM_IDS", "")
+	if err != nil {
+		return sharedAccessControlConfig{}, fmt.Errorf("load ADMIN_ROOM_IDS: %w", err)
+	}
+
+	bannedUserIDs, err := listOrSecretFile("BANNED_USER_IDS", "")
+	if err != nil {
+		return sharedAccessControlConfig{}, fmt.Errorf("load BANNED_USER_IDS: %w", err)
+	}
+
+	bannedRoomIDs, err := listOrSecretFile("BANNED_ROOM_IDS", "")
+	if err != nil {
+		return sharedAccessControlConfig{}, fmt.Errorf("load BANNED_ROOM_IDS: %w", err)
+	}
+
+	acl, err := loadSharedRoomDisplayEnvConfig()
+	if err != nil {
+		return sharedAccessControlConfig{}, fmt.Errorf("load room display config: %w", err)
+	}
+
+	acl.adminUserIDs = adminUserIDs
+	acl.adminUserRoles = adminUserRoles
+	acl.adminRoomIDs = adminRoomIDs
+	acl.bannedUserIDs = bannedUserIDs
+	acl.bannedRoomIDs = bannedRoomIDs
+
+	return acl, nil
+}
+
+func loadSharedRoomDisplayEnvConfig() (sharedAccessControlConfig, error) {
+	designatedUserNames, err := mapOrSecretFile("DESIGNATED_USER_NAMES")
+	if err != nil {
+		return sharedAccessControlConfig{}, fmt.Errorf("load DESIGNATED_USER_NAMES: %w", err)
+	}
+
+	nicknameHistoryDisplayLimits, err := mapOrSecretFile("NICKNAME_HISTORY_DISPLAY_LIMITS")
+	if err != nil {
+		return sharedAccessControlConfig{}, fmt.Errorf("load NICKNAME_HISTORY_DISPLAY_LIMITS: %w", err)
+	}
+
+	return sharedAccessControlConfig{
+		designatedUserNames:          designatedUserNames,
+		nicknameHistoryDisplayLimits: positiveIntMap(nicknameHistoryDisplayLimits),
+	}, nil
 }
 
 func positiveIntMap(values map[string]string) map[string]int {
@@ -131,6 +210,8 @@ func positiveIntMap(values map[string]string) map[string]int {
 	return out
 }
 
+// inline 수용은 deploy/compose/infra.yml의 valkey가 --requirepass 없이 뜨는 것에 의존한다.
+// 그 옵션을 켜면 VALKEY_URL이 크리덴셜을 싣게 되므로 그 시점에 secretFileOnly로 옮겨야 한다.
 func applySharedStorageEnvConfig(cfg *Config) error {
 	valkeyURL, err := envutil.StringOrSecretFile("VALKEY_URL", "redis://127.0.0.1:6379/0")
 	if err != nil {

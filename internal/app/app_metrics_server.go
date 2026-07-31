@@ -27,18 +27,17 @@ func newMetricsListener(cfg *config.Config, metrics *observability.Metrics) *htt
 	}
 }
 
+// 토큰이 비면 sha256("")끼리 일치해 `Authorization: Bearer ` 하나로 통과하므로,
+// 비교 이전에 토큰 설정 여부를 별도 항으로 확인해야 한다.
 func authenticatedMetricsHandler(next http.Handler, token string) http.Handler {
-	if strings.TrimSpace(token) == "" {
-		return next
-	}
-
+	configured := strings.TrimSpace(token) != ""
 	expected := sha256.Sum256([]byte(token))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		scheme, candidate, ok := strings.Cut(r.Header.Get("Authorization"), " ")
 		candidateHash := sha256.Sum256([]byte(candidate))
 
-		if !ok || !strings.EqualFold(scheme, "Bearer") || subtle.ConstantTimeCompare(expected[:], candidateHash[:]) != 1 {
+		if !configured || !ok || !strings.EqualFold(scheme, "Bearer") || subtle.ConstantTimeCompare(expected[:], candidateHash[:]) != 1 {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 

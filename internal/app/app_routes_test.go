@@ -95,7 +95,7 @@ func (c *trackingAppIrisClient) Close() error {
 func TestRoutesHealthAndMetrics(t *testing.T) {
 	t.Parallel()
 
-	app := &App{cfg: &config.Config{ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, MetricsPublicEnabled: true}}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
+	app := &App{cfg: &config.Config{ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, MetricsPublicEnabled: true, MetricsAuthToken: testMetricsAuthToken}}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
 	handler := app.routes()
 
 	healthRec := httptest.NewRecorder()
@@ -105,8 +105,11 @@ func TestRoutesHealthAndMetrics(t *testing.T) {
 		t.Fatalf("health status = %d", healthRec.Code)
 	}
 
+	metricsReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody)
+	metricsReq.Header.Set("Authorization", "Bearer "+testMetricsAuthToken)
+
 	metricsRec := httptest.NewRecorder()
-	handler.ServeHTTP(metricsRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
+	handler.ServeHTTP(metricsRec, metricsReq)
 
 	if metricsRec.Code != http.StatusOK || !strings.Contains(metricsRec.Body.String(), "chat_bot_webhook_requests_total") {
 		t.Fatalf("metrics status/body = %d %q", metricsRec.Code, metricsRec.Body.String())
@@ -120,11 +123,14 @@ func TestRoutesMetricsExposeWebhookDiagnostics(t *testing.T) {
 	wh := newTestWebhook(t.Context())
 	bindWebhookDiagnostics(metrics, wh)
 
-	app := &App{cfg: &config.Config{ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, MetricsPublicEnabled: true}}, webhook: wh, metrics: metrics}
+	app := &App{cfg: &config.Config{ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, MetricsPublicEnabled: true, MetricsAuthToken: testMetricsAuthToken}}, webhook: wh, metrics: metrics}
 	handler := app.routes()
 
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody)
+	req.Header.Set("Authorization", "Bearer "+testMetricsAuthToken)
+
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
+	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("metrics status = %d", rec.Code)

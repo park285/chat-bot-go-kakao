@@ -21,6 +21,7 @@ func newChatStatsPrivacyController() (Controller, *bytes.Buffer) {
 	return Controller{Deps: Deps{Logger: slog.New(slog.NewJSONHandler(buf, nil))}}, buf
 }
 
+// Kakao user id는 2^53을 넘어 JSON number면 float64 파서가 값을 깨고, 리포의 나머지 user_id도 전부 문자열이다.
 func assertTargetUserIDRenamedToCanonicalKey(t *testing.T, logs, event string) {
 	t.Helper()
 
@@ -33,7 +34,11 @@ func assertTargetUserIDRenamedToCanonicalKey(t *testing.T, logs, event string) {
 	}
 
 	if !strings.Contains(logs, `"user_id":"8691114094424718810"`) {
-		t.Fatalf("canonical string user_id attr missing in %q; central masking has nothing to mask. logs=%s", event, logs)
+		t.Fatalf("canonical string user_id attr missing in %q; a JSON number would lose precision above 2^53 and collide with the repo-wide string mapping. logs=%s", event, logs)
+	}
+
+	if !strings.Contains(logs, `"user_id_role":"target"`) {
+		t.Fatalf("user_id in %q denotes the lookup target, but the record carries no actor/target discriminator. logs=%s", event, logs)
 	}
 }
 

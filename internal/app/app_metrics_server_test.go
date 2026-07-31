@@ -11,13 +11,15 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
+const testMetricsAuthToken = "0123456789abcdef0123456789abcdef"
+
 func TestNewMetricsListenerServesOnlyMetrics(t *testing.T) {
 	t.Parallel()
 
 	cfg := &config.Config{}
 
 	cfg.MetricsListenAddr = testLocalhostAddr
-	cfg.MetricsAuthToken = "0123456789abcdef0123456789abcdef"
+	cfg.MetricsAuthToken = testMetricsAuthToken
 	cfg.HTTPReadHeaderTimeout = 5 * time.Second
 	cfg.HTTPReadTimeout = 10 * time.Second
 	cfg.HTTPWriteTimeout = 10 * time.Second
@@ -67,6 +69,25 @@ func TestNewMetricsListenerServesOnlyMetrics(t *testing.T) {
 
 	if otherRec.Code != http.StatusNotFound {
 		t.Fatalf("/webhook/iris status = %d, want %d", otherRec.Code, http.StatusNotFound)
+	}
+}
+
+func TestAuthenticatedMetricsHandlerFailsClosedWithoutToken(t *testing.T) {
+	t.Parallel()
+
+	for _, authorization := range []string{"", "Bearer ", "Bearer x", "Bearer " + strings.Repeat("a", 32)} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody)
+
+		if authorization != "" {
+			req.Header.Set("Authorization", authorization)
+		}
+
+		rec := httptest.NewRecorder()
+		authenticatedMetricsHandler(observability.NewMetrics().Handler(), "").ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("Authorization=%q against an unconfigured token: status = %d, want %d; an empty token must never authenticate", authorization, rec.Code, http.StatusUnauthorized)
+		}
 	}
 }
 

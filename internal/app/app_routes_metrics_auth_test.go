@@ -50,3 +50,16 @@ func TestRoutesMetricsAuthDoesNotGateHealth(t *testing.T) {
 		t.Fatalf("authenticated metrics status = %d, want %d", metricsRec.Code, http.StatusOK)
 	}
 }
+
+func TestRoutesWithoutConfigDoNotPublishMetrics(t *testing.T) {
+	t.Parallel()
+
+	app := &App{webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
+
+	rec := httptest.NewRecorder()
+	app.routes().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("metrics status without config = %d, want %d; an unconfigured App must not publish an unauthenticated /metrics", rec.Code, http.StatusNotFound)
+	}
+}

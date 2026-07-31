@@ -17,6 +17,10 @@ const (
 	chatStatsNicknameHistoryCap = 50
 )
 
+// 이 두 레코드의 canonical user_id는 요청자가 아니라 조회 대상이다. 그 key로 집계하는
+// 소비자가 행위자에게 귀속시키지 않도록 대상임을 content-free로 표시한다.
+const chatStatsUserIDRoleTarget = "target"
+
 func (c Controller) loadChatStatsRoomEvents(ctx context.Context, roomID, targetUserID int64) ([]iris.RoomEventRecord, bool, error) {
 	records := make([]iris.RoomEventRecord, 0)
 	before := int64(0)
@@ -75,6 +79,7 @@ func (c Controller) logChatStatsTruncationCheckFailure(roomID, targetUserID int6
 		"chat_stats_truncation_check_failed",
 		slog.String("room_id", strconv.FormatInt(roomID, 10)),
 		slog.String("user_id", strconv.FormatInt(targetUserID, 10)),
+		slog.String("user_id_role", chatStatsUserIDRoleTarget),
 		slog.Any("error", err),
 	)
 }
@@ -162,6 +167,7 @@ func (c Controller) logChatStatsMemberLookupFailure(meta *types.MessageContext, 
 		"chat_stats_member_lookup_failed",
 		slog.String("room", roomID),
 		slog.String("user_id", strconv.FormatInt(targetUserID, 10)),
+		slog.String("user_id_role", chatStatsUserIDRoleTarget),
 		slog.Any("error", err),
 	)
 }

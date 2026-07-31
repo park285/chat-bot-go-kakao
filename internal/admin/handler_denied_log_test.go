@@ -58,7 +58,11 @@ func TestServeHTTPDeniedLogsAdminRequestDeniedWithInjectedLogger(t *testing.T) {
 		t.Fatalf("method = %#v, want GET", entry["method"])
 	}
 
-	if entry["status"] != float64(http.StatusUnauthorized) {
-		t.Fatalf("status attr = %#v, want 401", entry["status"])
+	if entry["http_status"] != float64(http.StatusUnauthorized) {
+		t.Fatalf("http_status attr = %#v, want 401", entry["http_status"])
+	}
+
+	if _, collided := entry["status"]; collided {
+		t.Fatalf("status attr resurfaced; it collides with the string-valued feed status key. entry=%#v", entry)
 	}
 }

@@ -26,13 +26,18 @@ type botRuntimeEnvConfigOptions struct {
 }
 
 func applyBotRuntimeEnvConfigWithOptions(ctx context.Context, cfg *Config, options botRuntimeEnvConfigOptions) error {
-	applyBotHTTPTransportEnvConfig(cfg)
+	if err := applyBotHTTPTransportEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply bot http transport env config: %w", err)
+	}
 
 	if err := applyBotIrisEnvConfig(cfg); err != nil {
 		return fmt.Errorf("apply bot iris env config: %w", err)
 	}
 
-	applyBotImageEnvConfig(cfg)
+	if err := applyBotImageEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply bot image env config: %w", err)
+	}
+
 	applyBotAIUsageEnvConfig(cfg)
 	applyBotWebSearchEnvConfig(cfg)
 
@@ -73,8 +78,13 @@ func applyBotAIUsageEnvConfig(cfg *Config) {
 	cfg.aiUsageConfigLoaded = true
 }
 
-func applyBotHTTPTransportEnvConfig(cfg *Config) {
-	cfg.HTTPTransports = envutil.ListWithFallback("CHATBOTGO_HTTP_TRANSPORTS", "h3")
+func applyBotHTTPTransportEnvConfig(cfg *Config) error {
+	httpTransports, err := listOrSecretFile("CHATBOTGO_HTTP_TRANSPORTS", "h3")
+	if err != nil {
+		return fmt.Errorf("load CHATBOTGO_HTTP_TRANSPORTS: %w", err)
+	}
+
+	cfg.HTTPTransports = httpTransports
 	cfg.H3Addr = envutil.String("CHATBOTGO_H3_ADDR", ":31001")
 	cfg.H3CertFile = envutil.String("CHATBOTGO_H3_CERT_FILE", "")
 	cfg.H3KeyFile = envutil.String("CHATBOTGO_H3_KEY_FILE", "")
@@ -82,6 +92,8 @@ func applyBotHTTPTransportEnvConfig(cfg *Config) {
 	cfg.H3RequireClientCert = envutil.Bool("CHATBOTGO_H3_REQUIRE_CLIENT_CERT", false)
 	cfg.H3RequireWebhook = envutil.Bool("CHATBOTGO_H3_REQUIRE_WEBHOOK", false)
 	cfg.H3QlogDir = envutil.String("CHATBOTGO_H3_QLOG_DIR", "")
+
+	return nil
 }
 
 func applyBotIrisEnvConfig(cfg *Config) error {
@@ -110,7 +122,19 @@ func applyBotIrisEnvConfig(cfg *Config) error {
 	return nil
 }
 
-func applyBotImageEnvConfig(cfg *Config) {
+func applyBotImageEnvConfig(cfg *Config) error {
+	exemptRoomIDs, err := listOrSecretFile("IMAGE_QUOTA_EXEMPT_ROOM_IDS", "")
+	if err != nil {
+		return fmt.Errorf("load IMAGE_QUOTA_EXEMPT_ROOM_IDS: %w", err)
+	}
+
+	exemptUserIDs, err := listOrSecretFile("IMAGE_QUOTA_EXEMPT_USER_IDS", "")
+	if err != nil {
+		return fmt.Errorf("load IMAGE_QUOTA_EXEMPT_USER_IDS: %w", err)
+	}
+
+	cfg.ImageQuotaExemptRoomIDs = exemptRoomIDs
+	cfg.ImageQuotaExemptUserIDs = exemptUserIDs
 	cfg.RetiredImageRoutingSet = retiredImageRoutingConfigured()
 	cfg.ImageGenerationEnabled = envutil.Bool("IMAGE_GENERATION_ENABLED", true)
 	cfg.ImageGenerationModel = envutil.String("IMAGE_GENERATION_MODEL", DefaultImageGenerationModel)
@@ -124,10 +148,10 @@ func applyBotImageEnvConfig(cfg *Config) {
 	cfg.ImageQuotaDaily = envutil.Int("IMAGE_QUOTA_DAILY", 0)
 	cfg.ImageQuotaFailOpen = envutil.Bool("IMAGE_QUOTA_FAIL_OPEN", false)
 	cfg.ImageQuotaDisabled = envutil.Bool("IMAGE_QUOTA_DISABLED", false)
-	cfg.ImageQuotaExemptRoomIDs = envutil.List("IMAGE_QUOTA_EXEMPT_ROOM_IDS")
-	cfg.ImageQuotaExemptUserIDs = envutil.List("IMAGE_QUOTA_EXEMPT_USER_IDS")
 	cfg.DrawWorkers = envutil.Int("DRAW_WORKERS", defaultDrawWorkers)
 	cfg.DrawQueueSize = envutil.Int("DRAW_QUEUE_SIZE", defaultDrawQueueSize)
+
+	return nil
 }
 
 func retiredImageRoutingConfigured() bool {

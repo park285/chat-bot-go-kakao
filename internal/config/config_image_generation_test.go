@@ -143,7 +143,9 @@ func TestApplyBotImageEnvConfigFlagsRetiredRoutingVariables(t *testing.T) {
 			t.Setenv(key, "configured")
 
 			cfg := &Config{}
-			applyBotImageEnvConfig(cfg)
+			if err := applyBotImageEnvConfig(cfg); err != nil {
+				t.Fatalf("applyBotImageEnvConfig() error = %v", err)
+			}
 
 			if !cfg.RetiredImageRoutingSet {
 				t.Fatalf("RetiredImageRoutingSet = false, want true for %s", key)

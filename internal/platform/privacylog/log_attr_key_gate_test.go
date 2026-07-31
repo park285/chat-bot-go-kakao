@@ -1,38 +1,33 @@
 package privacylog
 
 import (
-	"go/ast"
+	"fmt"
 	"go/parser"
 	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-const bannedNicknameReason = "Kakao 닉네임은 어떤 key로도 로그에 실을 수 없다"
+// 이 게이트가 잡지 못하는 형태(리뷰에서 재확인되면 여기에 추가하라):
+//   - 런타임에 조합되는 key(fmt.Sprintf, 변수 연결). 정적으로 값이 없어 unresolved로 남는다.
+//   - 금지 key가 아닌 이름으로 나가는 식별자. bannedLogAttrKeys에 이름을 추가해야 잡힌다.
+const (
+	bannedNicknameReason = "Kakao 닉네임은 어떤 key로도 로그에 실을 수 없다"
 
-// slogMessageFuncs는 첫 인자가 attr key가 아니라 이벤트 메시지인 slog 함수다. 나머지 slog 함수는
-// 전부 attr 생성자로 간주한다. 생성자를 allow-list로 열거하면 slog.With처럼 key/value를 직접 받는
-// 경로가 게이트를 그대로 빠져나간다.
-var slogMessageFuncs = map[string]bool{
-	"Debug":        true,
-	"Info":         true,
-	"Warn":         true,
-	"Error":        true,
-	"DebugContext": true,
-	"InfoContext":  true,
-	"WarnContext":  true,
-	"ErrorContext": true,
-}
+	bannedKeyNickname    = "nickname"
+	bannedKeyMessageText = "message_text"
+)
 
 var bannedLogAttrKeys = map[string]string{
 	"target_user_id":        "canonical user_id로 rename해 shared-go 중앙 마스킹에 위임하라",
 	"target_nickname":       bannedNicknameReason,
-	"nickname":              bannedNicknameReason,
+	bannedKeyNickname:       bannedNicknameReason,
 	"display_name":          bannedNicknameReason,
 	"previous_display_name": bannedNicknameReason,
 	"current_display_name":  bannedNicknameReason,
@@ -44,7 +39,7 @@ var bannedLogAttrKeys = map[string]string{
 	"prompt":                "사용자 입력 본문은 로그에 실을 수 없다",
 	"question":              "사용자 입력 본문은 로그에 실을 수 없다",
 	"answer":                "생성 응답 본문은 로그에 실을 수 없다",
-	"message_text":          "메시지 본문은 로그에 실을 수 없다",
+	bannedKeyMessageText:    "메시지 본문은 로그에 실을 수 없다",
 }
 
 var pathScopedBannedLogAttrKeys = []struct {
@@ -102,13 +97,19 @@ func moduleRoot(t *testing.T) string {
 	}
 }
 
+// rel은 io/fs 경로라 항상 "/" 구분자다. 구분자를 요구하지 않으면 장차 internal/sessionstore
+// 같은 형제 디렉터리가 internal/session 스코프에 딸려 들어간다.
+func matchesPathScope(rel, prefix string) bool {
+	return rel == prefix || strings.HasPrefix(rel, prefix+"/")
+}
+
 func bannedLogAttrReason(rel, key string) (string, bool) {
 	if why, ok := bannedLogAttrKeys[key]; ok {
 		return why, true
 	}
 
 	for _, scoped := range pathScopedBannedLogAttrKeys {
-		if !strings.HasPrefix(rel, scoped.prefix) {
+		if !matchesPathScope(rel, scoped.prefix) {
 			continue
 		}
 
@@ -120,36 +121,70 @@ func bannedLogAttrReason(rel, key string) (string, bool) {
 	return "", false
 }
 
-func slogAttrKeyLiteral(node ast.Node) (string, token.Pos, bool) {
-	call, ok := node.(*ast.CallExpr)
-	if !ok || len(call.Args) == 0 {
-		return "", token.NoPos, false
-	}
-
-	selector, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || slogMessageFuncs[selector.Sel.Name] {
-		return "", token.NoPos, false
-	}
-
-	pkg, ok := selector.X.(*ast.Ident)
-	if !ok || pkg.Name != "slog" {
-		return "", token.NoPos, false
-	}
-
-	literal, ok := call.Args[0].(*ast.BasicLit)
-	if !ok || literal.Kind != token.STRING {
-		return "", token.NoPos, false
-	}
-
-	key, err := strconv.Unquote(literal.Value)
-	if err != nil {
-		return "", token.NoPos, false
-	}
-
-	return key, literal.Pos(), true
+type unresolvedKeySite struct {
+	line   int
+	ident  string
+	spread bool
 }
 
-func scanSourceForBannedLogAttrKeys(t *testing.T, rel, source string) []logAttrViolation {
+type attrKeyKindSite struct {
+	path string
+	line int
+	key  string
+	kind string
+}
+
+type scannedSource struct {
+	rel        string
+	violations []logAttrViolation
+	unresolved []unresolvedKeySite
+	kinds      []attrKeyKindSite
+}
+
+func scanSource(t *testing.T, rel, source string) scannedSource {
+	t.Helper()
+
+	fset := token.NewFileSet()
+
+	parsed, err := parser.ParseFile(fset, rel, source, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatalf("ParseFile(%s) error = %v", rel, err)
+	}
+
+	sink := collectAttrKeys(rel, parsed)
+	scanned := scannedSource{rel: rel}
+
+	for _, key := range sink.keys {
+		line := fset.Position(key.pos).Line
+
+		scanned.kinds = append(scanned.kinds, attrKeyKindSite{path: rel, line: line, key: key.key, kind: key.kind})
+
+		why, banned := bannedLogAttrReason(rel, key.key)
+		if !banned {
+			continue
+		}
+
+		scanned.violations = append(scanned.violations, logAttrViolation{path: rel, line: line, key: key.key, why: why})
+	}
+
+	for _, unresolved := range sink.unresolved {
+		scanned.unresolved = append(scanned.unresolved, unresolvedKeySite{
+			line:   fset.Position(unresolved.pos).Line,
+			ident:  unresolved.ident,
+			spread: unresolved.spread,
+		})
+	}
+
+	return scanned
+}
+
+// 호출자가 이미 해시한 값을 파라미터·구조체 필드·지역 헬퍼로 받는 자리는 값 표현식만으로
+// 판정할 수 없다. 파일과 key를 못박아 그 예외가 조용히 늘어나지 않게 한다.
+var preHashedRefAttrValueAllowList = map[string]map[string]bool{}
+
+// key 이름만 보는 게이트는 sid_ref의 값이 privacylog.Ref(sid)에서 raw sid로 바뀌어도
+// 통과한다. *_ref는 "해시된 값"이라는 계약이므로 값 표현식까지 확인해야 회귀가 잡힌다.
+func scanSourceForUnhashedRefAttrs(t *testing.T, rel, source string) []logAttrViolation {
 	t.Helper()
 
 	fset := token.NewFileSet()
@@ -161,28 +196,44 @@ func scanSourceForBannedLogAttrKeys(t *testing.T, rel, source string) []logAttrV
 
 	violations := make([]logAttrViolation, 0)
 
-	ast.Inspect(parsed, func(node ast.Node) bool {
-		key, pos, ok := slogAttrKeyLiteral(node)
-		if !ok {
-			return true
-		}
-
-		why, banned := bannedLogAttrReason(rel, key)
-		if !banned {
-			return true
+	for _, key := range collectAttrKeys(rel, parsed).keys {
+		if !strings.HasSuffix(key.key, "_ref") || key.hashed || preHashedRefAttrValueAllowList[rel][key.key] {
+			continue
 		}
 
 		violations = append(violations, logAttrViolation{
 			path: rel,
-			line: fset.Position(pos).Line,
-			key:  key,
-			why:  why,
+			line: fset.Position(key.pos).Line,
+			key:  key.key,
+			why:  "*_ref attr의 값은 privacylog.Ref로 해시해야 한다",
 		})
-
-		return true
-	})
+	}
 
 	return violations
+}
+
+func TestProductionSourcesHashEveryRefSuffixedAttrValue(t *testing.T) {
+	t.Parallel()
+
+	root := moduleRoot(t)
+	fsys := os.DirFS(root)
+
+	for _, path := range collectScannableGoFiles(t, fsys) {
+		source, err := fs.ReadFile(fsys, path)
+		if err != nil {
+			t.Fatalf("ReadFile(%s) error = %v", path, err)
+		}
+
+		for _, violation := range scanSourceForUnhashedRefAttrs(t, path, string(source)) {
+			t.Errorf("%s:%d: %q value is not privacylog.Ref(...): %s; when the caller already hashed it, record the file and key in preHashedRefAttrValueAllowList", violation.path, violation.line, violation.key, violation.why)
+		}
+	}
+}
+
+func scanSourceForBannedLogAttrKeys(t *testing.T, rel, source string) []logAttrViolation {
+	t.Helper()
+
+	return scanSource(t, rel, source).violations
 }
 
 func collectScannableGoFiles(t *testing.T, fsys fs.FS) []string {
@@ -219,8 +270,8 @@ func collectScannableGoFiles(t *testing.T, fsys fs.FS) []string {
 	return paths
 }
 
-func TestProductionSourcesUseNoBannedLogAttrKeys(t *testing.T) {
-	t.Parallel()
+func scanProductionSources(t *testing.T, visit func(scannedSource)) {
+	t.Helper()
 
 	root := moduleRoot(t)
 	fsys := os.DirFS(root)
@@ -236,45 +287,68 @@ func TestProductionSourcesUseNoBannedLogAttrKeys(t *testing.T) {
 			t.Fatalf("ReadFile(%s) error = %v", path, err)
 		}
 
-		for _, violation := range scanSourceForBannedLogAttrKeys(t, path, string(source)) {
-			t.Errorf("%s:%d: banned log attr key %q: %s", violation.path, violation.line, violation.key, violation.why)
-		}
+		visit(scanSource(t, path, string(source)))
 	}
 }
 
-const bannedKeyGateFixture = `package fixture
-
-import "log/slog"
-
-func emit(logger *slog.Logger, userID, roomID, sid string) {
-	logger.Warn("event",
-		slog.String("target_user_id", userID),
-		slog.String("room", roomID),
-		slog.String("sid", sid),
-	)
-
-	slog.With("nickname", userID).Warn("query")
-}
-`
-
-func TestBannedLogAttrKeyGateDetectsGlobalScopedAndWithKeys(t *testing.T) {
+func TestProductionSourcesUseNoBannedLogAttrKeys(t *testing.T) {
 	t.Parallel()
 
-	outside := scanSourceForBannedLogAttrKeys(t, "internal/bot/fixture.go", bannedKeyGateFixture)
-	if len(outside) != 2 {
-		t.Fatalf("outside internal/session violations = %#v, want the target_user_id and slog.With nickname findings", outside)
+	scanProductionSources(t, func(scanned scannedSource) {
+		for _, violation := range scanned.violations {
+			t.Errorf("%s:%d: banned log attr key %q: %s", violation.path, violation.line, violation.key, violation.why)
+		}
+	})
+}
+
+// JSON 로그 수집기는 한 key를 한 타입으로 매핑하고 어긋난 document를 버린다. 같은 key가
+// 두 slog 생성자로 나가면 그 key를 실은 레코드 일부가 조용히 사라진다.
+func TestProductionSourcesEmitOneValueTypePerLogAttrKey(t *testing.T) {
+	t.Parallel()
+
+	sites := make(map[string]map[string][]string)
+
+	scanProductionSources(t, func(scanned scannedSource) {
+		for _, site := range scanned.kinds {
+			if site.kind == "" || site.kind == "Any" {
+				continue
+			}
+
+			if sites[site.key] == nil {
+				sites[site.key] = make(map[string][]string)
+			}
+
+			sites[site.key][site.kind] = append(sites[site.key][site.kind], site.path+":"+strconv.Itoa(site.line))
+		}
+	})
+
+	conflicting := make([]string, 0)
+
+	for key, byKind := range sites {
+		if len(byKind) > 1 {
+			conflicting = append(conflicting, key)
+		}
 	}
 
-	if outside[0].key != "target_user_id" || outside[1].key != "nickname" {
-		t.Fatalf("outside internal/session keys = %q/%q, want target_user_id/nickname", outside[0].key, outside[1].key)
+	slices.Sort(conflicting)
+
+	for _, key := range conflicting {
+		byKind := sites[key]
+
+		t.Errorf("log attr key %q is emitted as %s; one key must carry one JSON value type. slog.Any and loose key/value arguments carry no static type and are excluded from this comparison", key, formatAttrKindSites(byKind))
+	}
+}
+
+func formatAttrKindSites(byKind map[string][]string) string {
+	parts := make([]string, 0, len(byKind))
+
+	for kind, where := range byKind {
+		slices.Sort(where)
+
+		parts = append(parts, fmt.Sprintf("slog.%s at %s", kind, strings.Join(where, ", ")))
 	}
 
-	inside := scanSourceForBannedLogAttrKeys(t, "internal/session/fixture.go", bannedKeyGateFixture)
-	if len(inside) != 3 {
-		t.Fatalf("inside internal/session violations = %#v, want the two global findings plus the path-scoped sid finding", inside)
-	}
+	slices.Sort(parts)
 
-	if inside[1].key != "sid" {
-		t.Fatalf("inside internal/session second key = %q, want the path-scoped sid finding", inside[1].key)
-	}
+	return strings.Join(parts, "; ")
 }

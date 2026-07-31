@@ -20,7 +20,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.deniedLogger().Warn("admin_request_denied",
 			slog.String("path", r.URL.Path),
 			slog.String("method", r.Method),
-			slog.Int("status", status),
+			slog.Int("http_status", status),
 		)
 		w.WriteHeader(status)
 

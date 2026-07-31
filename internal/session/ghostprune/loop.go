@@ -2,8 +2,6 @@ package ghostprune
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,6 +10,7 @@ import (
 
 	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -165,7 +164,7 @@ func (l Loop) runOnce(ctx context.Context) (Summary, error) {
 
 			deps.logger.Warn(
 				"session_index_ghost_prune_key_failed",
-				slog.String("key_ref", sessionIndexKeyRef(key)),
+				slog.String("key_ref", privacylog.Ref(key)),
 				slog.Any("error", pruneErr),
 			)
 		}
@@ -234,7 +233,7 @@ func (l Loop) scanCount() int64 {
 }
 
 func (d *pruneDeps) pruneKey(ctx context.Context, key string) (int, error) {
-	keyRef := sessionIndexKeyRef(key)
+	keyRef := privacylog.Ref(key)
 	parsed, ok := parseSessionIndexKey(key)
 
 	if !ok {
@@ -269,12 +268,6 @@ func (d *pruneDeps) pruneKey(ctx context.Context, key string) (int, error) {
 	)
 
 	return pruned, nil
-}
-
-func sessionIndexKeyRef(key string) string {
-	sum := sha256.Sum256([]byte(key))
-
-	return hex.EncodeToString(sum[:8])
 }
 
 func parseSessionIndexKey(key string) (sessionIndexKey, bool) {
