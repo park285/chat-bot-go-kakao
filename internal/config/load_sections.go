@@ -11,7 +11,9 @@ func loadConfigFromEnvWithOptions(ctx context.Context, role string, level slog.L
 		LogLevel: level,
 	}
 
-	applySharedRuntimeEnvConfig(cfg)
+	if err := applySharedRuntimeEnvConfig(cfg); err != nil {
+		return nil, fmt.Errorf("apply shared runtime env config: %w", err)
+	}
 
 	if role == "database" {
 		if err := applyDatabaseRuntimeEnvConfig(cfg); err != nil {

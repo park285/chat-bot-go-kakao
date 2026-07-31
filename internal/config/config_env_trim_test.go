@@ -74,7 +74,9 @@ func TestApplySharedBaseEnvConfigTrimsOTelWhitespace(t *testing.T) {
 	t.Setenv("OTEL_ENVIRONMENT", "  staging  ")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "  localhost:4317  ")
 
-	applySharedBaseEnvConfig(cfg)
+	if err := applySharedBaseEnvConfig(cfg); err != nil {
+		t.Fatalf("applySharedBaseEnvConfig() error = %v", err)
+	}
 
 	if cfg.OTelServiceVersion != "1.2.3" {
 		t.Fatalf("OTelServiceVersion = %q", cfg.OTelServiceVersion)

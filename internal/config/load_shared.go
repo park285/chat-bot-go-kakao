@@ -1,6 +1,8 @@
 package config
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -9,15 +11,41 @@ import (
 	"github.com/park285/shared-go/pkg/envutil"
 )
 
-func applySharedRuntimeEnvConfig(cfg *Config) {
-	applySharedBaseEnvConfig(cfg)
-	applySharedAdminEnvConfig(cfg)
-	applySharedStorageEnvConfig(cfg)
-	applySharedPromptAndGuardEnvConfig(cfg)
-	applySharedServerTimeoutEnvConfig(cfg)
+func secretFileOnly(key string) (string, error) {
+	// envutil은 file 전용 reader를 export하지 않는다. inline 값을 먼저 거부해야
+	// StringOrSecretFile의 inline 분기가 죽고 hardening된 *_FILE 경로만 남는다.
+	if strings.TrimSpace(os.Getenv(key)) != "" {
+		return "", fmt.Errorf("%s must be provided through %s_FILE; inline values are not accepted", key, key)
+	}
+
+	value, err := envutil.StringOrSecretFile(key, "")
+	if err != nil {
+		return "", fmt.Errorf("resolve %s_FILE: %w", key, err)
+	}
+
+	return value, nil
 }
 
-func applySharedBaseEnvConfig(cfg *Config) {
+func applySharedRuntimeEnvConfig(cfg *Config) error {
+	if err := applySharedBaseEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply shared base env config: %w", err)
+	}
+
+	if err := applySharedAdminEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply shared admin env config: %w", err)
+	}
+
+	if err := applySharedStorageEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply shared storage env config: %w", err)
+	}
+
+	applySharedPromptAndGuardEnvConfig(cfg)
+	applySharedServerTimeoutEnvConfig(cfg)
+
+	return nil
+}
+
+func applySharedBaseEnvConfig(cfg *Config) error {
 	cfg.ServerPort = envutil.Int("SERVER_PORT", 30001)
 	cfg.LogFormat = envutil.String("LOG_FORMAT", "json")
 	cfg.LogDir = envutil.String("LOG_DIR", "logs")
@@ -36,17 +64,31 @@ func applySharedBaseEnvConfig(cfg *Config) {
 	cfg.MetricsPublicEnabled = envutil.Bool("METRICS_PUBLIC_ENABLED", false)
 	cfg.MetricsListenAddr = envutil.String("CHATBOTGO_METRICS_ADDR", "")
 	cfg.MetricsAllowNonLoopback = envutil.Bool("CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK", false)
-	cfg.MetricsAuthToken = envutil.StringOrFile("CHATBOTGO_METRICS_AUTH_TOKEN", "")
+
+	metricsAuthToken, err := secretFileOnly("CHATBOTGO_METRICS_AUTH_TOKEN")
+	if err != nil {
+		return fmt.Errorf("load CHATBOTGO_METRICS_AUTH_TOKEN: %w", err)
+	}
+
+	cfg.MetricsAuthToken = metricsAuthToken
 	cfg.PprofListenAddr = envutil.String("CHATBOTGO_PPROF_ADDR", "")
 	cfg.PprofAllowNonLoopback = envutil.Bool("CHATBOTGO_PPROF_ALLOW_NON_LOOPBACK", false)
 	cfg.ReadyRuntimePublic = envutil.Bool("READY_RUNTIME_PUBLIC", false)
 	cfg.ReadyCacheTTL = envutil.Duration("READY_CACHE_TTL", time.Second)
 	cfg.ReadyTimeout = envutil.Duration("READY_TIMEOUT", 4*time.Second)
+
+	return nil
 }
 
-func applySharedAdminEnvConfig(cfg *Config) {
+func applySharedAdminEnvConfig(cfg *Config) error {
 	cfg.AdminEnabled = envutil.Bool("ADMIN_ENABLED", false)
-	cfg.AdminToken = envutil.StringOrFile("ADMIN_TOKEN", "")
+
+	adminToken, err := secretFileOnly("ADMIN_TOKEN")
+	if err != nil {
+		return fmt.Errorf("load ADMIN_TOKEN: %w", err)
+	}
+
+	cfg.AdminToken = adminToken
 	cfg.AdminUserIDs = envutil.List("ADMIN_USER_IDS")
 	cfg.AdminUserRoles = envutil.Map("ADMIN_USER_ROLES")
 	cfg.AdminRoomIDs = envutil.List("ADMIN_ROOM_IDS")
@@ -60,6 +102,8 @@ func applySharedAdminEnvConfig(cfg *Config) {
 	cfg.AdminRateWindow = envutil.Duration("ADMIN_RATE_WINDOW", time.Minute)
 	cfg.AdminAuditMaxEntries = envutil.Int("ADMIN_AUDIT_MAX_ENTRIES", 500)
 	cfg.AdminAuditRetention = envutil.Duration("ADMIN_AUDIT_RETENTION", 30*24*time.Hour)
+
+	return nil
 }
 
 func positiveIntMap(values map[string]string) map[string]int {
@@ -87,9 +131,16 @@ func positiveIntMap(values map[string]string) map[string]int {
 	return out
 }
 
-func applySharedStorageEnvConfig(cfg *Config) {
-	cfg.ValkeyURL = envutil.StringOrFile("VALKEY_URL", "redis://127.0.0.1:6379/0")
+func applySharedStorageEnvConfig(cfg *Config) error {
+	valkeyURL, err := envutil.StringOrSecretFile("VALKEY_URL", "redis://127.0.0.1:6379/0")
+	if err != nil {
+		return fmt.Errorf("load VALKEY_URL: %w", err)
+	}
+
+	cfg.ValkeyURL = valkeyURL
 	cfg.ValkeyDisableCache = envutil.Bool("VALKEY_DISABLE_CACHE", true)
+
+	return nil
 }
 
 func applySharedPromptAndGuardEnvConfig(cfg *Config) {

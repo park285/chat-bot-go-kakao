@@ -57,7 +57,6 @@ func loadCoreEnvValues() map[string]string {
 func loadAdminEnvValues() map[string]string {
 	return map[string]string{
 		"ADMIN_ENABLED":                   testBoolTrue,
-		"ADMIN_TOKEN":                     "admin-secret",
 		"ADMIN_USER_IDS":                  "admin-1,admin-2",
 		"ADMIN_USER_ROLES":                "admin-1:viewer,admin-2:operator",
 		"ADMIN_ROOM_IDS":                  "room-admin-1,room-admin-2",
@@ -179,6 +178,9 @@ func setLoadTestEnv(t *testing.T) {
 	for key, value := range loadTestEnvValues() {
 		t.Setenv(key, value)
 	}
+
+	t.Setenv("ADMIN_TOKEN", "")
+	t.Setenv("ADMIN_TOKEN_FILE", writeSecretFile(t, t.TempDir(), "admin-token", "admin-secret", 0o600))
 
 	server := newIrisRuntimeDiagnosticsServer(t, loadTestWorkerProfileDiagnosticsJSON())
 	t.Setenv("IRIS_BASE_URL", server.URL)

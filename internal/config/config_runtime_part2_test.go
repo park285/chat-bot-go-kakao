@@ -12,7 +12,9 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 
 	cfg := &Config{DatabaseConfig: DatabaseConfig{DatabaseURL: "keep-db"}, AssetPathsConfig: AssetPathsConfig{MessagesPath: "keep-messages"}}
 
-	applySharedRuntimeEnvConfig(cfg)
+	if err := applySharedRuntimeEnvConfig(cfg); err != nil {
+		t.Fatalf("applySharedRuntimeEnvConfig() error = %v", err)
+	}
 
 	if cfg.ServerPort != 32000 {
 		t.Fatalf("applySharedRuntimeEnvConfig() ServerPort = %d, want %d", cfg.ServerPort, 32000)

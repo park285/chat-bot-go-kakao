@@ -23,7 +23,9 @@ func TestSharedRuntimeDoesNotLoadBotWebSearchMode(t *testing.T) {
 	t.Setenv("WEB_SEARCH_MODE", WebSearchModeDisabled)
 
 	cfg := &Config{WebSearchConfig: WebSearchConfig{WebSearchMode: "memory-sentinel"}}
-	applySharedRuntimeEnvConfig(cfg)
+	if err := applySharedRuntimeEnvConfig(cfg); err != nil {
+		t.Fatalf("applySharedRuntimeEnvConfig() error = %v", err)
+	}
 
 	if cfg.WebSearchMode != "memory-sentinel" {
 		t.Fatalf("shared WebSearchMode = %q, want untouched memory-sentinel", cfg.WebSearchMode)
