@@ -29,6 +29,11 @@
 
 ### 수정
 
+- confirmed reply의 `DeliveryConflict` 판정을 HTTP `409` 상태만으로 승격하지 않고,
+  `iris.HTTPErrorCode(err)`가 반환한 네 `CLIENT_REQUEST_ID_*` terminal code로 제한했습니다.
+  `*iris.HTTPError`의 status가 실제 `409`인 경우에만 code를 적용하므로 같은 code를 담은 `503`과
+  code가 없거나 알 수 없는 `409`는 기존 error/retry 경로에 남습니다. 상위 durable outbox가 이를
+  성공으로 오인하지 않으며 legacy reply API의 retry 동작도 유지합니다.
 - transient grounding 오류는 제한된 재시도 예산 안에서만 재시도하고, 영구 오류·malformed
   결과·검색 미실행은 즉시 거부하도록 했습니다.
 - grounding provider 오류는 HTTP status 분류만 운영 진단에 남기고 응답 본문은 로그와 사용자

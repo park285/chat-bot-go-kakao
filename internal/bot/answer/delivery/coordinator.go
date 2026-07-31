@@ -91,14 +91,14 @@ func (c Coordinator) Send(ctx context.Context, meta *types.MessageContext, comma
 	sendStartedAt := time.Now()
 
 	if !c.Deps.Runtime.SendAnswer(ctx, meta, answer, ShouldMention(commandKind)) {
-		c.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "reply_failed", []any{
+		c.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "reply_failed", []slog.Attr{
 			slog.Duration("elapsed", time.Since(sendStartedAt)),
 		})
 
 		return false
 	}
 
-	c.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "reply_sent", []any{
+	c.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "reply_sent", []slog.Attr{
 		slog.Duration("elapsed", time.Since(sendStartedAt)),
 	})
 

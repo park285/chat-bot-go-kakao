@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -223,21 +224,21 @@ func TestAppendImageVisionBudgetFromDeps(t *testing.T) {
 	})
 }
 
-func TestAppendRequestTimeoutRemainingAs(t *testing.T) {
+func TestAppendTimeoutRemainingAtGenerationStart(t *testing.T) {
 	t.Parallel()
 
 	t.Run("nil_context_returns_original", func(t *testing.T) {
 		t.Parallel()
 
 		//nolint:staticcheck // nil context 경계 테스트
-		attrs := generation.AppendTimeoutRemaining(nil, []any{"existing"}, "key")
+		attrs := generation.AppendTimeoutRemainingAtGenerationStart(nil, []slog.Attr{slog.String("existing", "value")})
 		assert.Len(t, attrs, 1)
 	})
 
 	t.Run("context_without_deadline_returns_original", func(t *testing.T) {
 		t.Parallel()
 
-		attrs := generation.AppendTimeoutRemaining(t.Context(), nil, "key")
+		attrs := generation.AppendTimeoutRemainingAtGenerationStart(t.Context(), nil)
 		assert.Empty(t, attrs)
 	})
 
@@ -247,7 +248,7 @@ func TestAppendRequestTimeoutRemainingAs(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
 
-		attrs := generation.AppendTimeoutRemaining(ctx, nil, "remaining")
+		attrs := generation.AppendTimeoutRemainingAtGenerationStart(ctx, nil)
 		require.Len(t, attrs, 1)
 	})
 }

@@ -51,7 +51,7 @@ func (e Engine) Generate(
 	generate contracts.GenerateFunc,
 ) (cliproxy.CompletionResult, error) {
 	if err := e.EnsureRequestBudget(ctx, commandKind); err != nil {
-		attrs := []any{
+		attrs := []slog.Attr{
 			slog.Duration("generation_timeout", generationTimeout),
 			slog.String("generation_kind", KindForLog(commandKind)),
 			slog.Duration("elapsed_before_generation", elapsedBeforeGeneration),
@@ -59,7 +59,7 @@ func (e Engine) Generate(
 		}
 
 		attrs = AppendImageVisionBudget(e.Deps.ImageVisionMinBudget, commandKind, attrs)
-		attrs = AppendTimeoutRemaining(ctx, attrs, "request_timeout_remaining_at_generation_start")
+		attrs = AppendTimeoutRemainingAtGenerationStart(ctx, attrs)
 		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_skipped", attrs)
 
 		e.Deps.Runtime.HandleGenerationError(ctx, meta, promptText, generationTimeout, err)
@@ -72,14 +72,14 @@ func (e Engine) Generate(
 
 	generateStartedAt := time.Now()
 
-	attrs := []any{
+	attrs := []slog.Attr{
 		slog.Duration("generation_timeout", generationTimeout),
 		slog.String("generation_kind", KindForLog(commandKind)),
 		slog.Duration("elapsed_before_generation", elapsedBeforeGeneration),
 	}
 
 	attrs = AppendImageVisionBudget(e.Deps.ImageVisionMinBudget, commandKind, attrs)
-	attrs = AppendTimeoutRemaining(ctx, attrs, "request_timeout_remaining_at_generation_start")
+	attrs = AppendTimeoutRemainingAtGenerationStart(ctx, attrs)
 	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_started", attrs)
 
 	answer, err := e.Execute(generationCtx, messages, generate)
@@ -90,7 +90,7 @@ func (e Engine) Generate(
 			return cliproxy.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
 		}
 
-		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_failed", []any{
+		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_failed", []slog.Attr{
 			slog.Duration("elapsed", time.Since(generateStartedAt)),
 			slog.Any("error", err),
 			slog.Any("generation_ctx_err", generationCtx.Err()),
@@ -101,7 +101,7 @@ func (e Engine) Generate(
 		return cliproxy.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
 	}
 
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_succeeded", []any{
+	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_succeeded", []slog.Attr{
 		slog.Duration("elapsed", time.Since(generateStartedAt)),
 		slog.Int("answer_length", utf8.RuneCountInString(strings.TrimSpace(answer.Text))),
 	})
@@ -130,7 +130,7 @@ func (e Engine) handleBlockedGenerationOutput(
 		return false
 	}
 
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_blocked", []any{
+	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_blocked", []slog.Attr{
 		slog.Duration("elapsed", time.Since(generateStartedAt)),
 		slog.Any("error", err),
 	})
@@ -177,7 +177,7 @@ func KindForLog(commandKind parse.CommandKind) string {
 	return "text"
 }
 
-func AppendImageVisionBudget(imageVisionMinBudget time.Duration, commandKind parse.CommandKind, attrs []any) []any {
+func AppendImageVisionBudget(imageVisionMinBudget time.Duration, commandKind parse.CommandKind, attrs []slog.Attr) []slog.Attr {
 	if commandKind != parse.CommandAskImage {
 		return attrs
 	}
@@ -185,7 +185,7 @@ func AppendImageVisionBudget(imageVisionMinBudget time.Duration, commandKind par
 	return append(attrs, slog.Duration("min_image_vision_budget", imageVisionMinBudget))
 }
 
-func AppendTimeoutRemaining(ctx context.Context, attrs []any, key string) []any {
+func AppendTimeoutRemainingAtGenerationStart(ctx context.Context, attrs []slog.Attr) []slog.Attr {
 	if ctx == nil {
 		return attrs
 	}
@@ -195,5 +195,5 @@ func AppendTimeoutRemaining(ctx context.Context, attrs []any, key string) []any 
 		return attrs
 	}
 
-	return append(attrs, slog.Duration(key, remaining))
+	return append(attrs, slog.Duration("request_timeout_remaining_at_generation_start", remaining))
 }

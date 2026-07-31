@@ -1,6 +1,8 @@
 package runtimekit
 
 import (
+	"bufio"
+	"encoding/json"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -53,5 +55,84 @@ func TestNewLoggerWritesFileWithRotationApplied(t *testing.T) {
 
 	if !strings.Contains(string(data), "rotation_probe") {
 		t.Fatalf("log file missing rotation_probe: %q", string(data))
+	}
+}
+
+func TestNewLoggerHonorsConfiguredFormat(t *testing.T) {
+	for _, format := range []string{"json", "text"} {
+		t.Run(format, func(t *testing.T) {
+			assertLoggerFormat(t, format)
+		})
+	}
+}
+
+func assertLoggerFormat(t *testing.T, format string) {
+	t.Helper()
+
+	previous := slog.Default()
+
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	dir := t.TempDir()
+	rotation := LogRotation{MaxSizeMB: 5, MaxBackups: 5, MaxAgeDays: 30, Compress: true}
+
+	logger, closer, err := NewLogger(slog.LevelInfo, format, dir, "format.log", rotation)
+	if err != nil {
+		t.Fatalf("NewLogger() error = %v", err)
+	}
+
+	logger.Info("format_probe", slog.String("token", "private-value"))
+
+	if closeErr := closer.Close(); closeErr != nil {
+		t.Fatalf("closer.Close() error = %v", closeErr)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dir, "format.log")) // #nosec G304 -- 테스트가 만든 임시 파일 읽기.
+	if err != nil {
+		t.Fatalf("os.ReadFile() error = %v", err)
+	}
+
+	contents := string(data)
+	if strings.Contains(contents, "private-value") {
+		t.Fatalf("sensitive token value was not masked: %q", contents)
+	}
+
+	assertLogEncoding(t, format, contents)
+
+	if !strings.Contains(contents, "format_probe") {
+		t.Fatalf("log file missing format_probe: %q", contents)
+	}
+}
+
+func assertLogEncoding(t *testing.T, format, contents string) {
+	t.Helper()
+
+	scanner := bufio.NewScanner(strings.NewReader(contents))
+	for scanner.Scan() {
+		line := scanner.Bytes()
+
+		var record map[string]any
+
+		jsonErr := json.Unmarshal(line, &record)
+		if format == "json" && jsonErr != nil {
+			t.Fatalf("JSON log line is invalid: %q: %v", line, jsonErr)
+		}
+
+		if format == "text" && jsonErr == nil {
+			t.Fatalf("text log line unexpectedly decoded as JSON: %q", line)
+		}
+	}
+
+	if err := scanner.Err(); err != nil {
+		t.Fatalf("scan log file: %v", err)
+	}
+}
+
+func TestNewLoggerRejectsUnknownFormat(t *testing.T) {
+	_, _, err := NewLogger(slog.LevelInfo, "yaml", t.TempDir(), "invalid.log", LogRotation{
+		MaxSizeMB: 5, MaxBackups: 5, MaxAgeDays: 30, Compress: true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "invalid log format") {
+		t.Fatalf("NewLogger() error = %v, want invalid log format", err)
 	}
 }

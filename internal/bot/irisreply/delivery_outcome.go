@@ -10,7 +10,7 @@ const (
 	DeliveryFresh
 	// DeliveryDuplicate는 동일한 ClientRequestID와 semantic payload가 이미 admission되었음을 나타낸다.
 	DeliveryDuplicate
-	// DeliveryConflict는 동일한 ClientRequestID의 payload가 일치한다는 증거 없이
-	// Iris가 409를 반환한 비성공 결과다.
+	// DeliveryConflict는 동일한 ClientRequestID의 새 send가 수용되지 않았음을
+	// Iris의 검증된 terminal code로 확인한 비성공 결과다.
 	DeliveryConflict
 )

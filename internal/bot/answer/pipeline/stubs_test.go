@@ -95,7 +95,7 @@ func (s *stubRuntime) FinalizeQuestionUsage(context.Context, *types.MessageConte
 	return true
 }
 
-func (s *stubRuntime) LogAnswerPipelineStage(_ *types.MessageContext, _ parse.CommandKind, stage string, _ []any) {
+func (s *stubRuntime) LogAnswerPipelineStage(_ *types.MessageContext, _ parse.CommandKind, stage string, _ []slog.Attr) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

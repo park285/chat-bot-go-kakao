@@ -10,6 +10,6 @@ WITH recovered AS (
     WHERE status = 'processing' AND claimed_at < $1
     RETURNING status
 )
-SELECT COUNT(*) FILTER (WHERE status = 'retry'),
-       COUNT(*) FILTER (WHERE status = 'dead')
+SELECT COUNT(status) FILTER (WHERE status = 'retry'),
+       COUNT(status) FILTER (WHERE status = 'dead')
 FROM recovered

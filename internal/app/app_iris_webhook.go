@@ -32,7 +32,12 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 	}
 
 	if valkeyClient != nil {
-		webhookOptions = append(webhookOptions, valkeydedup.Option(valkeyClient))
+		deduplicator := valkeydedup.New(valkeyClient)
+
+		webhookOptions = append(webhookOptions,
+			webhook.WithDeduplicator(deduplicator),
+			webhook.WithNonceCache(deduplicator),
+		)
 	}
 
 	if admitter, ok := handler.(webhook.MessageAdmitter); ok {

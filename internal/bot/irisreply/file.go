@@ -80,7 +80,7 @@ func (a *Sender) sendFileReplyResult(
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
 		accepted, err := client.SendFile(attemptCtx, command.RoomID, file, opts...)
 		if err != nil {
-			if reportOutcome && isAlreadyAdmittedConflict(err) {
+			if reportOutcome && isTerminalClientRequestIDConflict(err) {
 				outcome = DeliveryConflict
 
 				return nil

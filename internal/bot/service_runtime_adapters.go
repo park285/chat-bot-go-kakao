@@ -45,7 +45,7 @@ func (r serviceAnswerRuntime) SendResponseMention(ctx context.Context, meta *typ
 	r.sendResponseMention(ctx, meta, failureLog)
 }
 
-func (r serviceAnswerRuntime) LogAnswerPipelineStage(meta *types.MessageContext, commandKind parse.CommandKind, stage string, extra []any) {
+func (r serviceAnswerRuntime) LogAnswerPipelineStage(meta *types.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr) {
 	r.logAnswerPipelineStage(meta, commandKind, stage, extra)
 }
 

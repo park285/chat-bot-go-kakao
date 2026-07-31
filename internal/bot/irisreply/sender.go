@@ -295,9 +295,9 @@ func (a *Sender) sendConfirmedTextReplyResult(
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
 		accepted, err := send(attemptCtx, room, message, opts...)
 		if err != nil {
-			// 409만으로 기존 payload, 상태, handoff 완료 여부를 증명할 수 없다.
-			// outcome API에서는 retry하지 않고 명시적인 비성공 conflict로 반환한다.
-			if reportOutcome && isAlreadyAdmittedConflict(err) {
+			// 409만으로 기존 payload, 상태, handoff 완료 여부를 증명할 수 없다. Iris가
+			// clientRequestId terminal code를 명시한 경우에만 비성공 conflict로 반환한다.
+			if reportOutcome && isTerminalClientRequestIDConflict(err) {
 				outcome = DeliveryConflict
 				return nil
 			}
@@ -345,10 +345,22 @@ func mergeDeliveryOutcome(current, next DeliveryOutcome) DeliveryOutcome {
 	return current
 }
 
-func isAlreadyAdmittedConflict(err error) bool {
+func isTerminalClientRequestIDConflict(err error) bool {
 	var httpErr *iris.HTTPError
 
-	return errors.As(err, &httpErr) && httpErr != nil && httpErr.StatusCode == http.StatusConflict
+	if !errors.As(err, &httpErr) || httpErr == nil || httpErr.StatusCode != http.StatusConflict {
+		return false
+	}
+
+	switch iris.HTTPErrorCode(err) {
+	case iris.HTTPErrorCodeClientRequestIDPayloadMismatch,
+		iris.HTTPErrorCodeClientRequestIDFailed,
+		iris.HTTPErrorCodeClientRequestIDOutcomeUnknown,
+		iris.HTTPErrorCodeClientRequestIDAlreadyExists:
+		return true
+	default:
+		return false
+	}
 }
 
 func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.ReplyAcceptedResponse, replyKind string) error {

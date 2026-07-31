@@ -98,7 +98,7 @@ func (e Engine) ComposeMessages(
 ) ([]cliproxy.Message, error) {
 	loadStartedAt := time.Now()
 	sessionState := e.loadPromptInputs(ctx, meta)
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "prompt_inputs_loaded", []any{
+	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "prompt_inputs_loaded", []slog.Attr{
 		slog.Duration("elapsed", time.Since(loadStartedAt)),
 		slog.Int("session_turns", len(sessionState.Turns)),
 	})
@@ -110,7 +110,7 @@ func (e Engine) ComposeMessages(
 		return nil, fmt.Errorf("compose answer messages: %w", err)
 	}
 
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "prompt_composed", []any{
+	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "prompt_composed", []slog.Attr{
 		slog.Duration("elapsed", time.Since(composeStartedAt)),
 		slog.Int("message_count", len(messages)),
 	})

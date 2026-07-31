@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -174,13 +175,13 @@ func compactCasualAnswerOutput(storageText string, renderAnswerOutput func(strin
 
 func logStructuredOutputFallback(
 	logger *slog.Logger,
-	logAnswerPipelineStage func(*types.MessageContext, parse.CommandKind, string, []any),
+	logAnswerPipelineStage func(*types.MessageContext, parse.CommandKind, string, []slog.Attr),
 	meta *types.MessageContext,
 	commandKind parse.CommandKind,
 	reason string,
 	err error,
 ) {
-	attrs := []any{slog.String("reason", reason)}
+	attrs := []slog.Attr{slog.String("reason", reason)}
 
 	if err != nil {
 		attrs = append(attrs, slog.Any("error", err))
@@ -194,7 +195,7 @@ func logStructuredOutputFallback(
 		return
 	}
 
-	logAttrs := []any{
+	logAttrs := []slog.Attr{
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
 		slog.String("reason", reason),
@@ -204,7 +205,7 @@ func logStructuredOutputFallback(
 		logAttrs = append(logAttrs, slog.Any("error", err))
 	}
 
-	logger.Warn("structured_output_fallback", logAttrs...)
+	logger.LogAttrs(context.Background(), slog.LevelWarn, "structured_output_fallback", logAttrs...)
 }
 
 func structuredResponseFormatForSchema(name string, schema map[string]any) *cliproxy.ResponseFormat {

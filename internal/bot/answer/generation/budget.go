@@ -85,7 +85,7 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 			return false, nil
 		}
 
-		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_preflight_failed", []any{
+		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_preflight_failed", []slog.Attr{
 			slog.Duration("elapsed", time.Since(startedAt)),
 			slog.Any("error", err),
 		})
@@ -97,7 +97,7 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 		return false, fmt.Errorf("count input tokens before generation: %w", err)
 	}
 
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_preflight_counted", []any{
+	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_preflight_counted", []slog.Attr{
 		slog.Duration("elapsed", time.Since(startedAt)),
 		slog.Int("input_tokens", inputTokens),
 	})
@@ -107,7 +107,7 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 
 	compacted, err := compactor.CompactBeforeGeneration(ctx, keys.RoomID, keys.ThreadID, keys.UserID, req.Model, inputTokens)
 	if err != nil {
-		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "pre_generation_compaction_failed", []any{
+		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "pre_generation_compaction_failed", []slog.Attr{
 			slog.Duration("elapsed", time.Since(compactStartedAt)),
 			slog.Int("input_tokens", inputTokens),
 			slog.Any("error", err),
@@ -117,7 +117,7 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 	}
 
 	if compacted {
-		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "pre_generation_compacted", []any{
+		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "pre_generation_compacted", []slog.Attr{
 			slog.Duration("elapsed", time.Since(compactStartedAt)),
 			slog.Int("input_tokens", inputTokens),
 		})
@@ -150,7 +150,7 @@ func (e Engine) fillMissingInputTokens(
 			return
 		}
 
-		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_fallback_count_failed", []any{
+		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_fallback_count_failed", []slog.Attr{
 			slog.Duration("elapsed", time.Since(startedAt)),
 			slog.Any("error", err),
 		})
@@ -164,7 +164,7 @@ func (e Engine) fillMissingInputTokens(
 
 	answer.Usage.InputTokens = inputTokens
 
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_fallback_counted", []any{
+	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_fallback_counted", []slog.Attr{
 		slog.Duration("elapsed", time.Since(startedAt)),
 		slog.Int("input_tokens", inputTokens),
 	})

@@ -170,28 +170,48 @@ func TestSendFileReplyConfirmedReportsAdmissionOutcome(t *testing.T) {
 		sendErr   error
 		want      DeliveryOutcome
 		wantError bool
+		wantCalls int
 	}{
 		{
-			name:     "fresh",
-			accepted: newFakeFileCapableClient().fileAccepted,
-			want:     DeliveryFresh,
+			name:      "fresh",
+			accepted:  newFakeFileCapableClient().fileAccepted,
+			want:      DeliveryFresh,
+			wantCalls: 1,
 		},
 		{
 			name: "duplicate",
 			accepted: &iris.ReplyAcceptedResponse{
 				Success: true, Delivery: testFileDeliverySent, RequestID: "file-duplicate-1", Duplicate: &duplicate,
 			},
-			want: DeliveryDuplicate,
+			want:      DeliveryDuplicate,
+			wantCalls: 1,
 		},
 		{
-			name:    "conflict",
-			sendErr: &iris.HTTPError{StatusCode: http.StatusConflict, URL: iris.PathReply},
-			want:    DeliveryConflict,
+			name: "conflict",
+			sendErr: &iris.HTTPError{
+				StatusCode: http.StatusConflict,
+				URL:        iris.PathReply,
+				Body:       `{"code":"CLIENT_REQUEST_ID_PAYLOAD_MISMATCH"}`,
+			},
+			want:      DeliveryConflict,
+			wantCalls: 1,
+		},
+		{
+			name: "known conflict code under service unavailable",
+			sendErr: &iris.HTTPError{
+				StatusCode: http.StatusServiceUnavailable,
+				URL:        iris.PathReply,
+				Body:       `{"code":"CLIENT_REQUEST_ID_PAYLOAD_MISMATCH"}`,
+			},
+			want:      DeliveryUnknown,
+			wantError: true,
+			wantCalls: 2,
 		},
 		{
 			name:      "missing accepted response",
 			want:      DeliveryUnknown,
 			wantError: true,
+			wantCalls: 1,
 		},
 	}
 
@@ -206,6 +226,10 @@ func TestSendFileReplyConfirmedReportsAdmissionOutcome(t *testing.T) {
 
 			sender := NewSender(client)
 
+			sender.retry.maxAttempts = testCase.wantCalls
+			sender.retry.baseDelay = 0
+			sender.retry.maxDelay = 0
+
 			outcome, err := sender.SendFileReplyConfirmed(t.Context(), validFileReplyCommand())
 
 			if testCase.wantError {
@@ -215,7 +239,7 @@ func TestSendFileReplyConfirmedReportsAdmissionOutcome(t *testing.T) {
 			}
 
 			assert.Equal(t, testCase.want, outcome)
-			assert.Equal(t, 1, client.fileCalls)
+			assert.Equal(t, testCase.wantCalls, client.fileCalls)
 		})
 	}
 }

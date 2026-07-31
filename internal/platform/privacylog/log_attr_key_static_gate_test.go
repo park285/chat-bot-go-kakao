@@ -6,13 +6,9 @@ import (
 	"testing"
 )
 
-// key를 string 파라미터로 받아 호출자가 리터럴을 넘기는 헬퍼, 그리고 attr 슬라이스가 같은
-// 파일에서 복원되지 않는 spread 자리다. 게이트는 그 값을 볼 수 없으므로 파일과 식별자
-// 이름을 못박아 새 구멍이 조용히 늘어나지 않게 한다.
-var parameterizedLogAttrKeyAllowList = map[string]map[string]bool{
-	"internal/bot/answer/generation/engine.go": {"key": true},
-	"internal/bot/service_pipeline.go":         {"key": true, "attrs": true},
-}
+// 게이트가 정적으로 확인할 수 없는 예외는 파일과 식별자를 함께 명시해야 한다.
+// 현재 production 예외는 없다.
+var parameterizedLogAttrKeyAllowList = map[string]map[string]bool{}
 
 func unresolvedSpreadGateFailure(rel string, line int, ident string) string {
 	return fmt.Sprintf(

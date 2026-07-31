@@ -93,7 +93,7 @@ type Runtime interface {
 	PrepareMentionedAnswer(ctx context.Context, meta *bottypes.MessageContext, answer string) string
 	SendAnswer(ctx context.Context, meta *bottypes.MessageContext, answer string, mention bool) bool
 	SendResponseMention(ctx context.Context, meta *bottypes.MessageContext, failureLog string)
-	LogAnswerPipelineStage(meta *bottypes.MessageContext, commandKind parse.CommandKind, stage string, extra []any)
+	LogAnswerPipelineStage(meta *bottypes.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr)
 	NewSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc)
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)

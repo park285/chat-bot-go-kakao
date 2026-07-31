@@ -22,6 +22,7 @@ func TestConfirmedReplyMethodsReportIrisAdmissionOutcome(t *testing.T) {
 		name       string
 		statusCode int
 		duplicate  *bool
+		errorCode  string
 		want       DeliveryOutcome
 	}{
 		{
@@ -38,6 +39,7 @@ func TestConfirmedReplyMethodsReportIrisAdmissionOutcome(t *testing.T) {
 		{
 			name:       "different payload already admitted",
 			statusCode: http.StatusConflict,
+			errorCode:  iris.HTTPErrorCodeClientRequestIDPayloadMismatch,
 			want:       DeliveryConflict,
 		},
 	}
@@ -47,7 +49,7 @@ func TestConfirmedReplyMethodsReportIrisAdmissionOutcome(t *testing.T) {
 			t.Run(replyKind+"/"+testCase.name, func(t *testing.T) {
 				t.Parallel()
 
-				server, requests := newDeliveryOutcomeServer(t, testCase.statusCode, testCase.duplicate)
+				server, requests := newDeliveryOutcomeServer(t, testCase.statusCode, testCase.duplicate, testCase.errorCode)
 				defer server.Close()
 
 				sender := NewSender(iris.NewH2CClient(server.URL, "", iris.WithTransport("http1")))
@@ -68,7 +70,7 @@ func TestLegacyReplyMethodsStillReturnConflictError(t *testing.T) {
 		t.Run(replyKind, func(t *testing.T) {
 			t.Parallel()
 
-			server, requests := newDeliveryOutcomeServer(t, http.StatusConflict, nil)
+			server, requests := newDeliveryOutcomeServer(t, http.StatusConflict, nil, "")
 			defer server.Close()
 
 			sender := NewSender(iris.NewH2CClient(server.URL, "", iris.WithTransport("http1")))
@@ -90,6 +92,53 @@ func TestLegacyReplyMethodsStillReturnConflictError(t *testing.T) {
 			require.ErrorAs(t, err, &httpErr)
 			require.Equal(t, http.StatusConflict, httpErr.StatusCode)
 			require.Equal(t, int32(1), requests.Load())
+		})
+	}
+}
+
+func TestConfirmedReplyRecognizesOnlyValidatedClientRequestIDConflictCodes(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name         string
+		statusCode   int
+		code         string
+		wantConflict bool
+		wantRequests int32
+	}{
+		{name: "payload mismatch", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDPayloadMismatch, wantConflict: true, wantRequests: 1},
+		{name: "failed", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDFailed, wantConflict: true, wantRequests: 1},
+		{name: "outcome unknown", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDOutcomeUnknown, wantConflict: true, wantRequests: 1},
+		{name: "already exists", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDAlreadyExists, wantConflict: true, wantRequests: 1},
+		{name: "unknown", statusCode: http.StatusConflict, code: "UNRECOGNIZED_CONFLICT", wantRequests: 2},
+		{name: "missing", statusCode: http.StatusConflict, wantRequests: 2},
+		{name: "known code under service unavailable", statusCode: http.StatusServiceUnavailable, code: iris.HTTPErrorCodeClientRequestIDPayloadMismatch, wantRequests: 2},
+	}
+
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			server, requests := newDeliveryOutcomeServer(t, testCase.statusCode, nil, testCase.code)
+			defer server.Close()
+
+			sender := NewSender(iris.NewH2CClient(server.URL, "", iris.WithTransport("http1")))
+
+			sender.retry.maxAttempts = int(testCase.wantRequests)
+			sender.retry.baseDelay = 0
+			sender.retry.maxDelay = 0
+
+			outcome, err := sender.SendReplyConfirmed(t.Context(), confirmedReplyCommand())
+
+			if testCase.wantConflict {
+				require.NoError(t, err)
+				require.Equal(t, DeliveryConflict, outcome)
+			} else {
+				require.Error(t, err)
+				require.Equal(t, DeliveryUnknown, outcome)
+			}
+
+			require.Equal(t, testCase.wantRequests, requests.Load())
 		})
 	}
 }
@@ -118,6 +167,7 @@ func newDeliveryOutcomeServer(
 	t *testing.T,
 	statusCode int,
 	duplicate *bool,
+	errorCode string,
 ) (*httptest.Server, *atomic.Int32) {
 	t.Helper()
 
@@ -125,12 +175,16 @@ func newDeliveryOutcomeServer(
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 
-		if statusCode == http.StatusConflict {
-			w.WriteHeader(http.StatusConflict)
+		if statusCode >= http.StatusBadRequest {
+			w.WriteHeader(statusCode)
 
-			if err := json.NewEncoder(w).Encode(map[string]string{
-				"message": "clientRequestId already exists with different payload",
-			}); err != nil {
+			response := map[string]string{"message": "clientRequestId conflict"}
+
+			if errorCode != "" {
+				response["code"] = errorCode
+			}
+
+			if err := json.NewEncoder(w).Encode(response); err != nil {
 				t.Errorf("encode conflict response: %v", err)
 			}
 

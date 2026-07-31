@@ -37,7 +37,7 @@ func loadTestWorkerProfileDiagnosticsJSON() string {
 					"profileEnabled": true,
 					"profileVersion": 1,
 					"profileId": "chatbotgo-test",
-					"profileHash": "092404374e6b5758fc6b629e8733198df390a7bfd167ef646f07646d124b31ad",
+					"profileHash": "f550f3337390f8b559a9e38db767a4f531c7b4253ac6e0236e7902f9b8ec6903",
 					"workerProfile": {
 						"version": 1,
 						"profile_id": "chatbotgo-test",
@@ -59,7 +59,7 @@ func loadTestWorkerProfileDiagnosticsJSON() string {
 							"enqueue_timeout_ms": 75,
 							"handler_timeout_ms": 35000,
 							"max_body_bytes": 131072,
-							"dedup_ttl_ms": 60000,
+							"dedup_ttl_ms": 960000,
 							"dedup_timeout_ms": 200
 						},
 						"bot_pool": {
@@ -80,7 +80,7 @@ func loadTestWorkerProfileDiagnosticsJSON() string {
 func TestApplyBotWebhookEnvConfigRejectsProducerHashMismatch(t *testing.T) {
 	diagnostics := strings.Replace(
 		loadTestWorkerProfileDiagnosticsJSON(),
-		"092404374e6b5758fc6b629e8733198df390a7bfd167ef646f07646d124b31ad",
+		"f550f3337390f8b559a9e38db767a4f531c7b4253ac6e0236e7902f9b8ec6903",
 		"5f4bb7659f48a6064e959f6985b0996d7f9cb9f9866d1c47bad98a416f6f6994",
 		1,
 	)

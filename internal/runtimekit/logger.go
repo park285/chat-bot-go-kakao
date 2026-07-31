@@ -16,7 +16,7 @@ type LogRotation struct {
 	Compress   bool
 }
 
-func NewLogger(level slog.Level, _, dir, fileName string, rotation LogRotation) (*slog.Logger, io.Closer, error) {
+func NewLogger(level slog.Level, format, dir, fileName string, rotation LogRotation) (*slog.Logger, io.Closer, error) {
 	if strings.TrimSpace(dir) == "" {
 		dir = "logs"
 	}
@@ -27,6 +27,7 @@ func NewLogger(level slog.Level, _, dir, fileName string, rotation LogRotation) 
 
 	logger, closer, err := logging.EnableFileLoggingWithOptions(logging.Config{
 		Level:      logLevelName(level),
+		Format:     format,
 		Dir:        dir,
 		MaxSizeMB:  rotation.MaxSizeMB,
 		MaxBackups: rotation.MaxBackups,

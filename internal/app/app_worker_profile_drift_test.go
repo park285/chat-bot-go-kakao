@@ -15,7 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
-const testObservedIrisProfileHash = "092404374e6b5758fc6b629e8733198df390a7bfd167ef646f07646d124b31ad"
+const testObservedIrisProfileHash = "f550f3337390f8b559a9e38db767a4f531c7b4253ac6e0236e7902f9b8ec6903"
 
 type workerProfileIrisStub struct {
 	raw json.RawMessage
@@ -33,7 +33,7 @@ func testWorkerProfileDiagnostics() json.RawMessage {
     "profileEnabled": true,
     "profileVersion": 1,
     "profileId": "chatbotgo-test",
-    "profileHash": "092404374e6b5758fc6b629e8733198df390a7bfd167ef646f07646d124b31ad",
+    "profileHash": "f550f3337390f8b559a9e38db767a4f531c7b4253ac6e0236e7902f9b8ec6903",
     "workerProfile": {
       "version": 1,
       "profile_id": "chatbotgo-test",
@@ -55,7 +55,7 @@ func testWorkerProfileDiagnostics() json.RawMessage {
         "enqueue_timeout_ms": 75,
         "handler_timeout_ms": 35000,
         "max_body_bytes": 131072,
-        "dedup_ttl_ms": 60000,
+        "dedup_ttl_ms": 960000,
         "dedup_timeout_ms": 200
       },
       "bot_pool": {"workers": 12, "queue_size": 150},

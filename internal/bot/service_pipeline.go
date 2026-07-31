@@ -31,12 +31,12 @@ var debugAnswerPipelineStages = map[string]struct{}{
 	"prompt_composed":      {},
 }
 
-func (s *Service) logAnswerPipelineStage(meta *types.MessageContext, commandKind parse.CommandKind, stage string, extra []any) {
+func (s *Service) logAnswerPipelineStage(meta *types.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr) {
 	if s == nil || s.logger == nil {
 		return
 	}
 
-	attrs := []any{
+	attrs := []slog.Attr{
 		slog.String("room", meta.RoomID),
 		slog.String("thread_id", meta.ThreadID),
 		slog.String("session_thread_id", meta.SessionThreadKey()),
@@ -55,7 +55,7 @@ func (s *Service) logAnswerPipelineStage(meta *types.MessageContext, commandKind
 		level = slog.LevelDebug
 	}
 
-	s.logger.Log(context.Background(), level, "answer_pipeline_stage", attrs...)
+	s.logger.LogAttrs(context.Background(), level, "answer_pipeline_stage", attrs...)
 }
 
 func (s *Service) handleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error) {
@@ -94,7 +94,7 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *types.Message
 	s.metrics.ObserveBotGenerationFailure()
 
 	if s.logger != nil {
-		attrs := []any{
+		attrs := []slog.Attr{
 			slog.Any("error", err),
 			slog.String("room", meta.RoomID),
 			slog.String("thread_id", meta.ThreadID),
@@ -106,8 +106,8 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *types.Message
 		}
 
 		attrs = appendRequestTimeoutRemaining(ctx, attrs)
-		attrs = appendContextErr(ctx, attrs, "request_ctx_err")
-		s.logger.Error("generation_failed", attrs...)
+		attrs = appendRequestContextErr(ctx, attrs)
+		s.logger.LogAttrs(context.Background(), slog.LevelError, "generation_failed", attrs...)
 	}
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send_failure_message_failed"})
@@ -126,11 +126,7 @@ func classifyGenerationError(err error) string {
 	}
 }
 
-func appendRequestTimeoutRemaining(ctx context.Context, attrs []any) []any {
-	return appendRequestTimeoutRemainingAs(ctx, attrs, "request_timeout_remaining")
-}
-
-func appendRequestTimeoutRemainingAs(ctx context.Context, attrs []any, key string) []any {
+func appendRequestTimeoutRemaining(ctx context.Context, attrs []slog.Attr) []slog.Attr {
 	if ctx == nil {
 		return attrs
 	}
@@ -140,15 +136,15 @@ func appendRequestTimeoutRemainingAs(ctx context.Context, attrs []any, key strin
 		return attrs
 	}
 
-	return append(attrs, slog.Duration(key, remaining))
+	return append(attrs, slog.Duration("request_timeout_remaining", remaining))
 }
 
 var requestTimeoutRemaining = types.RequestTimeoutRemaining
 
-func appendContextErr(ctx context.Context, attrs []any, key string) []any {
+func appendRequestContextErr(ctx context.Context, attrs []slog.Attr) []slog.Attr {
 	if ctx == nil || ctx.Err() == nil {
 		return attrs
 	}
 
-	return append(attrs, slog.String(key, ctx.Err().Error()))
+	return append(attrs, slog.String("request_ctx_err", ctx.Err().Error()))
 }
