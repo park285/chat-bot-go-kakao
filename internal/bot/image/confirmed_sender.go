@@ -57,9 +57,18 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 		return errors.New("confirmed iris image sender sender is nil")
 	}
 
-	opts := BuildIrisImageSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID, command.MIMEType)
+	opts := NewReplySendOptions(
+		command.ClientRequestID,
+		BuildIrisImageSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID, command.MIMEType),
+	)
 
-	accepted, err := s.sender.SendImage(ctx, command.RoomID, command.ImageData, opts...)
+	accepted, err := SendWithClientRequestIDReissue(
+		ctx,
+		opts,
+		func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+			return s.sender.SendImage(sendCtx, command.RoomID, command.ImageData, sendOpts...)
+		},
+	)
 	if err != nil {
 		return fmt.Errorf("send confirmed iris image reply: %w", err)
 	}
@@ -95,10 +104,20 @@ func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, co
 		images[i] = command.ImageData
 	}
 
+	batchClientRequestID := draw.BatchClientRequestID(commands)
 	// SendMultipleImages는 per-image content type override를 거부한다.
-	opts := BuildIrisSendOptions(first.ThreadID, first.ThreadScope, draw.BatchClientRequestID(commands))
+	opts := NewReplySendOptions(
+		batchClientRequestID,
+		BuildIrisSendOptions(first.ThreadID, first.ThreadScope, batchClientRequestID),
+	)
 
-	accepted, err := s.sender.SendMultipleImages(ctx, first.RoomID, images, opts...)
+	accepted, err := SendWithClientRequestIDReissue(
+		ctx,
+		opts,
+		func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+			return s.sender.SendMultipleImages(sendCtx, first.RoomID, images, sendOpts...)
+		},
+	)
 	if err != nil {
 		return fmt.Errorf("send confirmed iris multiple images reply: %w", err)
 	}

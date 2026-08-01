@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
 
@@ -172,18 +171,18 @@ func (a *Sender) SendMarkdownReplyConfirmed(
 	return outcome, nil
 }
 
-func buildReplyCommandSendOptions(command bottypes.ReplyCommand) []iris.SendOption {
-	return appendMentionSendOption(
+func buildReplyCommandSendOptions(command bottypes.ReplyCommand) image.ReplySendOptions {
+	return image.NewReplySendOptions(command.ClientRequestID, appendMentionSendOption(
 		buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID),
 		command.Mention,
-	)
+	))
 }
 
-func buildMarkdownReplyCommandSendOptions(command bottypes.MarkdownReplyCommand) []iris.SendOption {
-	return appendMentionSendOption(
+func buildMarkdownReplyCommandSendOptions(command bottypes.MarkdownReplyCommand) image.ReplySendOptions {
+	return image.NewReplySendOptions(command.ClientRequestID, appendMentionSendOption(
 		buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID),
 		command.Mention,
-	)
+	))
 }
 
 func appendMentionSendOption(opts []iris.SendOption, mention *bottypes.MentionTarget) []iris.SendOption {
@@ -201,7 +200,7 @@ func (a *Sender) sendReplyCommand(
 	ctx context.Context,
 	room string,
 	message string,
-	opts []iris.SendOption,
+	opts image.ReplySendOptions,
 	replyKind string,
 ) error {
 	if a == nil || a.client == nil {
@@ -226,7 +225,7 @@ func (a *Sender) sendReplyCommandConfirmed(
 	ctx context.Context,
 	room string,
 	message string,
-	opts []iris.SendOption,
+	opts image.ReplySendOptions,
 	replyKind string,
 ) (DeliveryOutcome, error) {
 	if a == nil || a.client == nil {
@@ -252,7 +251,7 @@ func (a *Sender) sendConfirmedTextReply(
 	room string,
 	message string,
 	replyKind string,
-	opts []iris.SendOption,
+	opts image.ReplySendOptions,
 	send func(context.Context, string, string, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error),
 ) error {
 	_, err := a.sendConfirmedTextReplyResult(ctx, room, message, replyKind, opts, send, false)
@@ -268,7 +267,7 @@ func (a *Sender) sendConfirmedTextReplyWithOutcome(
 	room string,
 	message string,
 	replyKind string,
-	opts []iris.SendOption,
+	opts image.ReplySendOptions,
 	send func(context.Context, string, string, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error),
 ) (DeliveryOutcome, error) {
 	outcome, err := a.sendConfirmedTextReplyResult(ctx, room, message, replyKind, opts, send, true)
@@ -284,7 +283,7 @@ func (a *Sender) sendConfirmedTextReplyResult(
 	room string,
 	message string,
 	replyKind string,
-	opts []iris.SendOption,
+	opts image.ReplySendOptions,
 	send func(context.Context, string, string, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error),
 	reportOutcome bool,
 ) (DeliveryOutcome, error) {
@@ -293,11 +292,17 @@ func (a *Sender) sendConfirmedTextReplyResult(
 	// 이 재시도 클로저는 send와 confirm(confirmAcceptedDelivery)을 함께 감싼다. confirm의 retryable 실패도
 	// send를 재실행시켜 재발송이 되지만, opts에 실린 결정적 ClientRequestID로 Iris admission dedup이 중복 발송을 흡수하는 데 의존한다.
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		accepted, err := send(attemptCtx, room, message, opts...)
+		accepted, err := image.SendWithClientRequestIDReissue(
+			attemptCtx,
+			opts,
+			func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+				return send(sendCtx, room, message, sendOpts...)
+			},
+		)
 		if err != nil {
 			// 409만으로 기존 payload, 상태, handoff 완료 여부를 증명할 수 없다. Iris가
 			// clientRequestId terminal code를 명시한 경우에만 비성공 conflict로 반환한다.
-			if reportOutcome && isTerminalClientRequestIDConflict(err) {
+			if reportOutcome && image.IsUnrecoverableClientRequestIDConflict(err) {
 				outcome = DeliveryConflict
 				return nil
 			}
@@ -343,24 +348,6 @@ func mergeDeliveryOutcome(current, next DeliveryOutcome) DeliveryOutcome {
 	}
 
 	return current
-}
-
-func isTerminalClientRequestIDConflict(err error) bool {
-	var httpErr *iris.HTTPError
-
-	if !errors.As(err, &httpErr) || httpErr == nil || httpErr.StatusCode != http.StatusConflict {
-		return false
-	}
-
-	switch iris.HTTPErrorCode(err) {
-	case iris.HTTPErrorCodeClientRequestIDPayloadMismatch,
-		iris.HTTPErrorCodeClientRequestIDFailed,
-		iris.HTTPErrorCodeClientRequestIDOutcomeUnknown,
-		iris.HTTPErrorCodeClientRequestIDAlreadyExists:
-		return true
-	default:
-		return false
-	}
 }
 
 func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.ReplyAcceptedResponse, replyKind string) error {

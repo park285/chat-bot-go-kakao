@@ -100,19 +100,21 @@ func TestConfirmedReplyRecognizesOnlyValidatedClientRequestIDConflictCodes(t *te
 	t.Parallel()
 
 	cases := []struct {
-		name         string
-		statusCode   int
-		code         string
-		wantConflict bool
-		wantRequests int32
+		name          string
+		statusCode    int
+		code          string
+		wantConflict  bool
+		retryAttempts int
+		wantRequests  int32
 	}{
-		{name: "payload mismatch", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDPayloadMismatch, wantConflict: true, wantRequests: 1},
-		{name: "failed", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDFailed, wantConflict: true, wantRequests: 1},
-		{name: "outcome unknown", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDOutcomeUnknown, wantConflict: true, wantRequests: 1},
-		{name: "already exists", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDAlreadyExists, wantConflict: true, wantRequests: 1},
-		{name: "unknown", statusCode: http.StatusConflict, code: "UNRECOGNIZED_CONFLICT", wantRequests: 2},
-		{name: "missing", statusCode: http.StatusConflict, wantRequests: 2},
-		{name: "known code under service unavailable", statusCode: http.StatusServiceUnavailable, code: iris.HTTPErrorCodeClientRequestIDPayloadMismatch, wantRequests: 2},
+		{name: "payload mismatch", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDPayloadMismatch, wantConflict: true, retryAttempts: 1, wantRequests: 1},
+		// FAILED는 pre-handoff 실패라 재발급 사다리를 다 쓴 뒤에야 terminal로 종결한다.
+		{name: "failed", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDFailed, wantConflict: true, retryAttempts: 1, wantRequests: 3},
+		{name: "outcome unknown", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDOutcomeUnknown, wantConflict: true, retryAttempts: 1, wantRequests: 1},
+		{name: "already exists", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDAlreadyExists, wantConflict: true, retryAttempts: 1, wantRequests: 1},
+		{name: "unknown", statusCode: http.StatusConflict, code: "UNRECOGNIZED_CONFLICT", retryAttempts: 2, wantRequests: 2},
+		{name: "missing", statusCode: http.StatusConflict, retryAttempts: 2, wantRequests: 2},
+		{name: "known code under service unavailable", statusCode: http.StatusServiceUnavailable, code: iris.HTTPErrorCodeClientRequestIDPayloadMismatch, retryAttempts: 2, wantRequests: 2},
 	}
 
 	for _, testCase := range cases {
@@ -124,7 +126,7 @@ func TestConfirmedReplyRecognizesOnlyValidatedClientRequestIDConflictCodes(t *te
 
 			sender := NewSender(iris.NewH2CClient(server.URL, "", iris.WithTransport("http1")))
 
-			sender.retry.maxAttempts = int(testCase.wantRequests)
+			sender.retry.maxAttempts = testCase.retryAttempts
 			sender.retry.baseDelay = 0
 			sender.retry.maxDelay = 0
 

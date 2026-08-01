@@ -13,6 +13,7 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -72,15 +73,24 @@ func (a *Sender) sendFileReplyResult(
 	}
 
 	file := iris.NewReplyFile(command.FileName, command.ContentType, command.ByteLength, command.ReaderAt)
-	opts := buildFileSendOptions(command.ThreadID, command.ClientRequestID)
+	opts := image.NewReplySendOptions(
+		command.ClientRequestID,
+		buildFileSendOptions(command.ThreadID, command.ClientRequestID),
+	)
 	outcome := DeliveryUnknown
 
 	// admission과 delivery 확인을 하나의 재시도 단위로 묶는다. 같은 ClientRequestID와
 	// caller-owned ReaderAt을 재사용하므로 Iris의 semantic dedup 계약이 각 시도에 유지된다.
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		accepted, err := client.SendFile(attemptCtx, command.RoomID, file, opts...)
+		accepted, err := image.SendWithClientRequestIDReissue(
+			attemptCtx,
+			opts,
+			func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+				return client.SendFile(sendCtx, command.RoomID, file, sendOpts...)
+			},
+		)
 		if err != nil {
-			if reportOutcome && isTerminalClientRequestIDConflict(err) {
+			if reportOutcome && image.IsUnrecoverableClientRequestIDConflict(err) {
 				outcome = DeliveryConflict
 
 				return nil
@@ -124,10 +134,19 @@ func (a *Sender) SendFilePathReply(ctx context.Context, command bottypes.FilePat
 		return fmt.Errorf("snapshot stable Iris file path reply: %w", snapshotErr)
 	}
 
-	opts := buildFileSendOptions(command.ThreadID, command.ClientRequestID)
+	opts := image.NewReplySendOptions(
+		command.ClientRequestID,
+		buildFileSendOptions(command.ThreadID, command.ClientRequestID),
+	)
 
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		accepted, err := client.SendFile(attemptCtx, command.RoomID, file, opts...)
+		accepted, err := image.SendWithClientRequestIDReissue(
+			attemptCtx,
+			opts,
+			func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+				return client.SendFile(sendCtx, command.RoomID, file, sendOpts...)
+			},
+		)
 		if err != nil {
 			return fmt.Errorf("send iris file path reply attempt: %w", err)
 		}
