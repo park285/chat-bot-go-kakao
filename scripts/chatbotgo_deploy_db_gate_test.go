@@ -66,6 +66,30 @@ func TestChatbotgoRedeployOrdersRetirementMigrationSafely(t *testing.T) {
 	}
 }
 
+func TestChatbotgoRedeployPreflightsSecretFilesBeforeStoppingBot(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "chatbotgo-redeploy.sh"))
+	if err != nil {
+		t.Fatalf("ReadFile chatbotgo-redeploy.sh error = %v", err)
+	}
+
+	content := string(data)
+	preflight := "\nrequire_runtime_secret_files "
+	stop := "compose stop bot-chatbotgo"
+	build := "compose build bot-chatbotgo"
+
+	preflightIndex := strings.Index(content, preflight)
+	if preflightIndex < 0 {
+		t.Fatal("chatbotgo-redeploy.sh must run require_runtime_secret_files before mutating the stack")
+	}
+
+	stopIndex := strings.Index(content, stop)
+	buildIndex := strings.Index(content, build)
+
+	if preflightIndex >= stopIndex || preflightIndex >= buildIndex {
+		t.Fatal("secret file preflight must run before the bot is stopped and before images are built, so a missing OpenBao render cannot strand the bot")
+	}
+}
+
 func TestLongTermMemorySchemaCheckReportsEveryRemainingObject(t *testing.T) {
 	psqlOutput := `column question_reply_outbox.capture_thread_id
 column question_reply_outbox.memory_enabled

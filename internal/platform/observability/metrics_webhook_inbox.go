@@ -63,31 +63,45 @@ func (m *webhookInboxMetrics) writeInboxDiagnostics(w io.Writer) bool {
 		return true
 	}
 
-	for _, kind := range inboxTransitionKinds {
-		if !obsmetrics.WriteCounterWithLabels(
-			w,
-			"chat_bot_worker_inbox_transitions_total",
-			"Durable webhook inbox storage transitions by bounded kind.",
-			obsmetrics.Labels{"transition": kind},
-			diagnostics.Transitions[kind],
-		) {
-			return false
-		}
-	}
-
-	for _, reason := range inboxDeadReasons {
-		if !obsmetrics.WriteCounterWithLabels(
-			w,
-			"chat_bot_worker_inbox_dead_total",
-			"Durable webhook inbox dead-letter transitions by bounded reason.",
-			obsmetrics.Labels{"reason": reason},
-			diagnostics.DeadReasons[reason],
-		) {
-			return false
-		}
+	if !writeInboxTransitionCounters(w, diagnostics) {
+		return false
 	}
 
 	return writeInboxBacklogGauges(w, diagnostics)
+}
+
+func writeInboxTransitionCounters(w io.Writer, diagnostics InboxDiagnostics) bool {
+	transitions := make([]obsmetrics.CounterSeries, 0, len(inboxTransitionKinds))
+	for _, kind := range inboxTransitionKinds {
+		transitions = append(transitions, obsmetrics.CounterSeries{
+			Labels: obsmetrics.Labels{"transition": kind},
+			Value:  diagnostics.Transitions[kind],
+		})
+	}
+
+	if !obsmetrics.WriteCounterSeries(
+		w,
+		"chat_bot_worker_inbox_transitions_total",
+		"Durable webhook inbox storage transitions by bounded kind.",
+		transitions,
+	) {
+		return false
+	}
+
+	deadReasons := make([]obsmetrics.CounterSeries, 0, len(inboxDeadReasons))
+	for _, reason := range inboxDeadReasons {
+		deadReasons = append(deadReasons, obsmetrics.CounterSeries{
+			Labels: obsmetrics.Labels{"reason": reason},
+			Value:  diagnostics.DeadReasons[reason],
+		})
+	}
+
+	return obsmetrics.WriteCounterSeries(
+		w,
+		"chat_bot_worker_inbox_dead_total",
+		"Durable webhook inbox dead-letter transitions by bounded reason.",
+		deadReasons,
+	)
 }
 
 func writeInboxBacklogGauges(w io.Writer, diagnostics InboxDiagnostics) bool {

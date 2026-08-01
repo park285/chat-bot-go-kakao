@@ -94,6 +94,140 @@ require_direct_infra_endpoints() {
   [[ "$database_url" == *"@postgres:"* ]] || { echo "[chatbotgo-redeploy] effective env DATABASE_URL must target the postgres service" >&2; exit 1; }
 }
 
+# deploy/compose/chatbotgo.yml이 CHATBOTGO_METRICS_AUTH_TOKEN_FILE에 주입하는 기본값과 같아야 한다.
+CHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT="/run/chatbotgo/certs/metrics-auth-token"
+# ADMIN_TOKEN 뒤는 internal/config listOrSecretFile/mapOrSecretFile 경유 키: *_FILE 설정 시
+# shared-go envutil secretFile 강한 분기를 타므로 같은 기준으로 검사한다.
+CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS=(
+  ADMIN_TOKEN
+  ADMIN_ROOM_IDS
+  ADMIN_USER_IDS
+  ADMIN_USER_ROLES
+  BANNED_ROOM_IDS
+  BANNED_USER_IDS
+  CHATBOTGO_HTTP_TRANSPORTS
+  DESIGNATED_USER_NAMES
+  IMAGE_QUOTA_EXEMPT_ROOM_IDS
+  IMAGE_QUOTA_EXEMPT_USER_IDS
+  NICKNAME_HISTORY_DISPLAY_LIMITS
+)
+# envutil.String 경로라 부팅(tls 로딩)은 권한 마스크를 검사하지 않는다.
+# 부팅과 동치 기준(존재·regular·판독 가능·비어있지 않음)만 검사한다.
+CHATBOTGO_H3_BOOT_FILE_KEYS=(
+  CHATBOTGO_H3_CERT_FILE
+  CHATBOTGO_H3_KEY_FILE
+  CHATBOTGO_H3_CLIENT_CA_FILE
+)
+
+require_secret_file_ready() {
+  local key="$1" path="$2" mode size
+
+  if [[ -L "$path" ]]; then
+    echo "[chatbotgo-redeploy] ${key}_FILE must not be a symlink: ${path}" >&2
+    return 1
+  fi
+  if [[ ! -e "$path" ]]; then
+    echo "[chatbotgo-redeploy] ${key}_FILE is missing: ${path}" >&2
+    return 1
+  fi
+  if [[ ! -f "$path" ]]; then
+    echo "[chatbotgo-redeploy] ${key}_FILE must be a regular file: ${path}" >&2
+    return 1
+  fi
+
+  if ! mode="$(stat -c '%a' "$path" 2>/dev/null)" || ! size="$(stat -c '%s' "$path" 2>/dev/null)"; then
+    echo "[chatbotgo-redeploy] ${key}_FILE cannot be inspected: ${path}" >&2
+    return 1
+  fi
+  if [[ ! "$mode" =~ ^[0-7]+$ || ! "$size" =~ ^[0-9]+$ ]]; then
+    echo "[chatbotgo-redeploy] ${key}_FILE metadata is unusable: ${path}" >&2
+    return 1
+  fi
+  if (( size == 0 )); then
+    echo "[chatbotgo-redeploy] ${key}_FILE is empty: ${path}" >&2
+    return 1
+  fi
+
+  # shared-go envutil secretFile와 같은 기준: owner read 필수, 0o137(실행·group write·other 전체) 금지.
+  if (( (8#$mode & 8#400) == 0 || (8#$mode & 8#137) != 0 )); then
+    echo "[chatbotgo-redeploy] ${key}_FILE has insecure permissions ${mode}: ${path}" >&2
+    return 1
+  fi
+
+  if ! grep -q '[^[:space:]]' "$path" 2>/dev/null; then
+    echo "[chatbotgo-redeploy] ${key}_FILE is whitespace-only: ${path}" >&2
+    return 1
+  fi
+}
+
+require_boot_file_ready() {
+  local key="$1" path="$2"
+
+  if [[ ! -e "$path" ]]; then
+    echo "[chatbotgo-redeploy] ${key} is missing: ${path}" >&2
+    return 1
+  fi
+  if [[ ! -f "$path" ]]; then
+    echo "[chatbotgo-redeploy] ${key} must be a regular file: ${path}" >&2
+    return 1
+  fi
+  if [[ ! -r "$path" ]]; then
+    echo "[chatbotgo-redeploy] ${key} is not readable: ${path}" >&2
+    return 1
+  fi
+  if [[ ! -s "$path" ]]; then
+    echo "[chatbotgo-redeploy] ${key} is empty: ${path}" >&2
+    return 1
+  fi
+}
+
+# compose environment: 블록은 shell env -> --env-file(common) -> 기본값 순으로 보간한다.
+resolve_metrics_auth_token_file() {
+  local common_env_file="$1" value
+
+  value="${CHATBOTGO_METRICS_AUTH_TOKEN_FILE:-}"
+  if [[ -z "$value" ]]; then
+    value="$(read_env_assignment_from_files CHATBOTGO_METRICS_AUTH_TOKEN_FILE "$common_env_file" || true)"
+  fi
+
+  printf '%s\n' "${value:-$CHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT}"
+}
+
+require_runtime_secret_files() {
+  local common_env_file="$1" key path failures=0
+
+  path="$(resolve_metrics_auth_token_file "$common_env_file")"
+  require_secret_file_ready CHATBOTGO_METRICS_AUTH_TOKEN "$path" || failures=$((failures + 1))
+
+  for key in "${CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS[@]}"; do
+    path="$(read_env_assignment_from_files "${key}_FILE" "$@" || true)"
+    [[ -n "$path" ]] || continue
+    require_secret_file_ready "$key" "$path" || failures=$((failures + 1))
+  done
+
+  for key in "${CHATBOTGO_H3_BOOT_FILE_KEYS[@]}"; do
+    path="$(read_env_assignment_from_files "$key" "$@" || true)"
+    [[ -n "$path" ]] || continue
+    require_boot_file_ready "$key" "$path" || failures=$((failures + 1))
+  done
+
+  # healthcheck CA는 compose environment: 보간 대상이라 env_file이 아닌 shell -> common 순으로 읽는다.
+  path="${CHATBOTGO_H3_CA_CERT_FILE:-}"
+  if [[ -z "$path" ]]; then
+    path="$(read_env_assignment_from_files CHATBOTGO_H3_CA_CERT_FILE "$common_env_file" || true)"
+  fi
+  if [[ -n "$path" ]]; then
+    require_boot_file_ready CHATBOTGO_H3_CA_CERT_FILE "$path" || failures=$((failures + 1))
+  fi
+
+  if (( failures > 0 )); then
+    echo "[chatbotgo-redeploy] refusing to mutate the running stack: ${failures} runtime secret file(s) failed preflight; re-render OpenBao Agent output and re-run" >&2
+    exit 1
+  fi
+
+  echo "[chatbotgo-redeploy] runtime secret files preflight ok"
+}
+
 chatbotgo_h3_probe_url() {
   local path="$1" h3_addr port
   shift

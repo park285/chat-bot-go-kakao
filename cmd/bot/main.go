@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -38,14 +37,14 @@ func main() {
 
 	cfg, err := config.LoadBot()
 	if err != nil {
-		log.Printf("load config: %v", err)
+		reportStartupFailure(os.Stderr, "load config", err)
 		stop()
 		os.Exit(1)
 	}
 
 	application, err := app.New(ctx, cfg)
 	if err != nil {
-		log.Printf("build app: %v", err)
+		reportStartupFailure(os.Stderr, "build app", err)
 		stop()
 		os.Exit(1)
 	}
@@ -57,6 +56,10 @@ func main() {
 	}
 
 	stop()
+}
+
+func reportStartupFailure(writer io.Writer, stage string, err error) {
+	reportAppRunFailure(writer, fmt.Errorf("%s: %w", stage, err))
 }
 
 func reportAppRunFailure(writer io.Writer, err error) {
