@@ -40,7 +40,7 @@ func loadCoreEnvValues() map[string]string {
 	return map[string]string{
 		"SERVER_PORT":                 "31000",
 		"LOG_LEVEL":                   "warn",
-		"LOG_FORMAT":                  "text",
+		"LOG_FORMAT":                  "json",
 		"LOG_DIR":                     "test-logs",
 		"LOG_FILE":                    "test.log",
 		"OTEL_SERVICE_NAME":           "chat-bot",
@@ -222,8 +222,8 @@ func assertLoadedCoreLoggingConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("LogLevel = %v, want %v", cfg.LogLevel, slog.LevelWarn)
 	}
 
-	if cfg.LogFormat != "text" {
-		t.Fatalf("LogFormat = %q, want %q", cfg.LogFormat, "text")
+	if cfg.LogFormat != "json" {
+		t.Fatalf("LogFormat = %q, want %q", cfg.LogFormat, "json")
 	}
 
 	if cfg.LogDir != "test-logs" || cfg.LogFile != "test.log" {

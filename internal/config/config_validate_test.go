@@ -141,6 +141,16 @@ func TestConfigRequiresH3ServerTransport(t *testing.T) {
 	}
 }
 
+func TestValidateRejectsTextLogFormat(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.LogFormat = "text"
+
+	assertErrorContainsAll(t, cfg.Validate(), "LOG_FORMAT must be json")
+}
+
 func TestValidate(t *testing.T) {
 	t.Parallel()
 
@@ -152,7 +162,7 @@ func TestValidate(t *testing.T) {
 	invalid := invalidConfigForValidation(valid)
 
 	assertErrorContainsAll(t, invalid.Validate(),
-		"LOG_FORMAT must be json or text",
+		"LOG_FORMAT must be json",
 		"LOG_DIR must not be empty",
 		"LOG_FILE must not be empty",
 		"LOG_MAX_SIZE_MB must be >= 1",

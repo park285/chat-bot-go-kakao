@@ -24,6 +24,11 @@ hololive-bot의 로그 롤링 기준을 동일하게 반영한 ChatBotGo 로그 
   - SanitizeHandler(bearer 토큰·query secret·민감 키 마스킹)가 함께 적용된다.
   - 회전값이 0 이하면 부팅 에러(config validate + shared-go 이중 가드).
 - env 로드: `internal/config/load_shared.go` `LOG_MAX_*` (hololive-shared와 동일 키·기본값).
+- 인코딩: `LOG_FORMAT`(기본 `json`)이 `internal/runtimekit/logger.go`를 거쳐 stdout·파일 두 lane에
+  동일하게 적용된다. v0.2.0 이전에는 이 인자가 logger 생성에서 버려져 값과 무관하게 text로 기록됐고,
+  v0.2.0부터 기본값 json이 실제로 반영되므로 아카이브된 과거 로그와 신규 로그의 포맷이 다르다.
+  허용 값은 `json`(기본)뿐이며 `text`를 포함한 그 외 값은 config validate에서 부팅을 거부한다
+  (shared-go 로깅의 text 인코더 제거에 따른 JSON 단일 계약).
 - compose: `deploy/compose/infra.yml` `x-logging`/`x-app-file-log-env` 앵커, `deploy/compose/chatbotgo.yml` 인라인 동일값.
 - 타임스탬프 KST는 코드 변환이 아니라 `deploy/docker/Dockerfile`의 `ENV TZ=Asia/Seoul`(+운영 compose `TZ`)로 보장한다.
 

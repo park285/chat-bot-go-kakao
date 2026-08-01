@@ -7,6 +7,36 @@
 
 ## 미출시
 
+### 변경
+
+- **`LOG_FORMAT=text`를 시작 검증에서 거부합니다.** shared-go 로깅이 text 인코더를
+  제거하고 JSON 단일 계약으로 바뀌면서 허용 값은 `json`(기본)뿐입니다. v0.2.0
+  릴리즈 노트가 안내한 "이전 동작을 유지하려면 `LOG_FORMAT=text`" 원복 경로는 더
+  이상 유효하지 않으며, text를 명시한 환경은 배포 시 시작 단계에서 명확한 오류로
+  실패합니다.
+
+### 수정
+
+- Iris가 `409` + `CLIENT_REQUEST_ID_FAILED`로 답한 reply를 더 이상 terminal
+  `DeliveryConflict`로 종결하지 않고, generation suffix(`:r1`, `:r2`)를 붙인 새
+  `clientRequestId`로 **같은 staged payload를 최대 2세대까지 재전송**합니다. 이 code는
+  durable queue handoff 이전 실패, 즉 KakaoTalk 부수효과가 없다는 Iris 계약이므로
+  재전송이 안전하고, crash 이후 inbox replay가 결정적 base id로 재전송했을 때 사용자
+  응답이 유실되던 경로가 닫힙니다. 재발급 사다리를 모두 소진하면 confirmed
+  text·markdown·file 경로는 기존 terminal 경로(`BlockReply` +
+  `question_reply_delivery_conflict` 로그)로 종결하고, `SendFilePathReply`·이미지
+  reply는 error 전파로 기존 retry/종결 경로를 따릅니다.
+  `CLIENT_REQUEST_ID_PAYLOAD_MISMATCH`/`OUTCOME_UNKNOWN`/`ALREADY_EXISTS`와 code 없는
+  `409`의 동작은 그대로입니다. 적용 범위는 `/reply` admission을 거치는 모든 reply
+  전송입니다 — text·markdown reply, `FileReplyCommand` 경로의 file reply,
+  `SendFilePathReply`, 그리고 단일·복수 이미지 reply. twentyq-bot의 bounded reissue와
+  같은 정책입니다.
+- 이미지 reply가 `409` + `CLIENT_REQUEST_ID_FAILED`를 받으면 같은 `clientRequestId`로
+  transient retry만 반복해 항상 같은 응답을 되받고 이미지를 유실하던 경로를 닫았습니다.
+  Iris에서 `failed`는 terminal이라 동일 id 재전송은 성공할 수 없으므로, 이제 재발급
+  사다리를 거친 뒤에만 기존 retry/종결 경로로 넘어갑니다. 복수 이미지 reply는
+  `BatchClientRequestID`를 base로 같은 사다리를 씁니다.
+
 ## v0.2.0 - 2026-08-01
 
 ### 추가
@@ -21,6 +51,11 @@
 
 ### 변경
 
+- **로그 인코딩이 text에서 JSON으로 바뀝니다.** `LOG_FORMAT` 인자가 그동안 `NewLogger`에서
+  버려져 실제 포맷이 항상 text였고, 이 버전에서 인자가 logger 생성까지 배선되면서 기본값
+  `LOG_FORMAT=json`이 처음으로 적용됩니다. 설정을 바꾸지 않아도 배포 시 stdout과 파일 로그가
+  동시에 JSON으로 전환되므로, 기존 text 출력을 전제한 로그 수집·grep·알림 규칙은 배포 전에
+  점검해야 합니다. 이전 동작을 유지하려면 `LOG_FORMAT=text`를 명시적으로 설정하십시오.
 - 이미지 생성과 편집을 ChatBotGo 프로세스 내부의 Responses `image_generation` 경로로
   통합하고 legacy IMA2 HTTP/CLI backend와 선택 분기를 제거했습니다. 은퇴한
   `IMAGE_GENERATION_BACKEND`·`IMA2_*` 설정은 시작 검증에서 명시적으로 거부합니다.
