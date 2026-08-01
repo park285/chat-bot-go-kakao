@@ -59,11 +59,18 @@ func TestNewLoggerWritesFileWithRotationApplied(t *testing.T) {
 }
 
 func TestNewLoggerHonorsConfiguredFormat(t *testing.T) {
-	for _, format := range []string{"json", "text"} {
-		t.Run(format, func(t *testing.T) {
-			assertLoggerFormat(t, format)
-		})
-	}
+	t.Run("json", func(t *testing.T) {
+		assertLoggerFormat(t, "json")
+	})
+
+	t.Run("text rejected", func(t *testing.T) {
+		dir := t.TempDir()
+		rotation := LogRotation{MaxSizeMB: 5, MaxBackups: 5, MaxAgeDays: 30, Compress: true}
+
+		if _, _, err := NewLogger(slog.LevelInfo, "text", dir, "format.log", rotation); err == nil {
+			t.Fatal("NewLogger(text) error = nil, want JSON-only rejection")
+		}
+	})
 }
 
 func assertLoggerFormat(t *testing.T, format string) {
@@ -101,14 +108,14 @@ func assertLoggerFormat(t *testing.T, format string) {
 		t.Fatalf("sensitive token value was not masked: %q", contents)
 	}
 
-	assertLogEncoding(t, format, contents)
+	assertLogEncoding(t, contents)
 
 	if !strings.Contains(contents, "format_probe") {
 		t.Fatalf("log file missing format_probe: %q", contents)
 	}
 }
 
-func assertLogEncoding(t *testing.T, format, contents string) {
+func assertLogEncoding(t *testing.T, contents string) {
 	t.Helper()
 
 	scanner := bufio.NewScanner(strings.NewReader(contents))
@@ -117,13 +124,8 @@ func assertLogEncoding(t *testing.T, format, contents string) {
 
 		var record map[string]any
 
-		jsonErr := json.Unmarshal(line, &record)
-		if format == "json" && jsonErr != nil {
+		if jsonErr := json.Unmarshal(line, &record); jsonErr != nil {
 			t.Fatalf("JSON log line is invalid: %q: %v", line, jsonErr)
-		}
-
-		if format == "text" && jsonErr == nil {
-			t.Fatalf("text log line unexpectedly decoded as JSON: %q", line)
 		}
 	}
 
