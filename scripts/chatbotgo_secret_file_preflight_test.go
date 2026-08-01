@@ -38,6 +38,10 @@ type unreadySecretFileCase struct {
 }
 
 func unreadySecretFileCases() []unreadySecretFileCase {
+	return append(unreadySecretContentCases(), unreadySecretShapeCases()...)
+}
+
+func unreadySecretContentCases() []unreadySecretFileCase {
 	return []unreadySecretFileCase{
 		{
 			name:    "missing",
@@ -62,6 +66,11 @@ func unreadySecretFileCases() []unreadySecretFileCase {
 			},
 			want: "CHATBOTGO_METRICS_AUTH_TOKEN_FILE is whitespace-only",
 		},
+	}
+}
+
+func unreadySecretShapeCases() []unreadySecretFileCase {
+	return []unreadySecretFileCase{
 		{
 			name: "world readable",
 			prepare: func(t *testing.T, dir string) string {
