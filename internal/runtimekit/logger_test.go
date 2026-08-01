@@ -83,6 +83,10 @@ func assertLoggerFormat(t *testing.T, format string) {
 
 	logger.Info("format_probe", slog.String("token", "private-value"))
 
+	if closer == nil {
+		t.Fatal("closer = nil, want non-nil for file-backed logger")
+	}
+
 	if closeErr := closer.Close(); closeErr != nil {
 		t.Fatalf("closer.Close() error = %v", closeErr)
 	}

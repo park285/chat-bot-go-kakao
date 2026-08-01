@@ -7,6 +7,8 @@
 
 ## 미출시
 
+## v0.2.0 - 2026-08-01
+
 ### 추가
 
 - `iris-client-go v1.1.0`의 generic file reply를 `bot.Service`의 선택적 capability로
