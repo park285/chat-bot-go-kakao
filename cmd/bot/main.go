@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+
+	sharedlogging "github.com/park285/shared-go/pkg/logging"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/app"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -48,7 +51,7 @@ func main() {
 	}
 
 	if err := application.Run(ctx); err != nil {
-		reportAppRunFailure(err)
+		reportAppRunFailure(os.Stderr, err)
 		stop()
 		os.Exit(1)
 	}
@@ -56,8 +59,12 @@ func main() {
 	stop()
 }
 
-func reportAppRunFailure(err error) {
-	slog.Error("app_run_failed", slog.Any("error", err))
+func reportAppRunFailure(writer io.Writer, err error) {
+	// application logger는 Run 종료 과정에서 닫히므로 process-owned stderr sink를 사용한다.
+	slog.New(slog.NewJSONHandler(writer, nil)).Error(
+		"app_run_failed",
+		slog.String("error", sharedlogging.RedactDiagnostic(err.Error())),
+	)
 }
 
 func runIrisWorkerProfileCheck(ctx context.Context) int {

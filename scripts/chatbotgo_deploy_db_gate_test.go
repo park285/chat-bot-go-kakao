@@ -16,13 +16,25 @@ func TestChatbotgoRedeployOrdersRetirementMigrationSafely(t *testing.T) {
 	}
 
 	content := string(data)
+	if !strings.HasPrefix(content, "#!/usr/bin/env bash\nset -euo pipefail\n") {
+		t.Fatal("redeploy must exit before infra mutation when stopping the old bot fails")
+	}
+
+	infraGuard := `guard_postgres_image_transition`
 	stop := `compose stop bot-chatbotgo`
+	infraUp := `infra_compose up -d valkey postgres`
+	valkeyHealthy := `wait_for_infra_service_healthy valkey`
+	postgresHealthy := `wait_for_infra_service_healthy postgres`
 	migration := `compose run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo`
 	check := `scripts/db/check-retired-long-term-memory-schema.sh`
 	start := `compose up -d --force-recreate bot-chatbotgo`
 
 	for _, fragment := range []string{
+		infraGuard,
 		stop,
+		infraUp,
+		valkeyHealthy,
+		postgresHealthy,
 		migration,
 		`PSQL_DOCKER_COMPOSE_FILE="$INFRA_COMPOSE_FILE"`,
 		`PSQL_COMPOSE_ENV_FILE="$CHATBOTGO_COMMON_ENV_FILE"`,
@@ -34,13 +46,23 @@ func TestChatbotgoRedeployOrdersRetirementMigrationSafely(t *testing.T) {
 		}
 	}
 
+	infraGuardIndex := strings.LastIndex(content, infraGuard)
 	stopIndex := strings.Index(content, stop)
+	infraUpIndex := strings.Index(content, infraUp)
+	valkeyHealthyIndex := strings.Index(content, valkeyHealthy)
+	postgresHealthyIndex := strings.Index(content, postgresHealthy)
 	migrationIndex := strings.Index(content, migration)
 	checkIndex := strings.Index(content, check)
 	startIndex := strings.Index(content, start)
 
-	if stopIndex >= migrationIndex || migrationIndex >= checkIndex || checkIndex >= startIndex {
-		t.Fatal("redeploy must stop the old bot, migrate, verify retired schema, then start the new bot")
+	if infraGuardIndex >= stopIndex ||
+		stopIndex >= infraUpIndex ||
+		infraUpIndex >= valkeyHealthyIndex ||
+		valkeyHealthyIndex >= postgresHealthyIndex ||
+		postgresHealthyIndex >= migrationIndex ||
+		migrationIndex >= checkIndex ||
+		checkIndex >= startIndex {
+		t.Fatal("redeploy must preflight the infra transition, stop the old bot before infra mutation, wait for infra, migrate, verify retired schema, then start the new bot")
 	}
 }
 

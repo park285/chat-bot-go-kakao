@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
@@ -12,13 +14,19 @@ import (
 func TestReportAppRunFailureLogsErrorEvent(t *testing.T) {
 	var buf bytes.Buffer
 
+	closedDefault := &closedLogSink{}
+
 	previous := slog.Default()
 
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	slog.SetDefault(slog.New(slog.NewJSONHandler(closedDefault, nil)))
 
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
-	reportAppRunFailure(errors.New("boom"))
+	reportAppRunFailure(&buf, errors.New("boom"))
+
+	if closedDefault.writeCalls != 0 {
+		t.Fatalf("closed default logger write calls = %d, want 0", closedDefault.writeCalls)
+	}
 
 	entries := testutil.DecodeJSONLogLines(t, buf.String())
 	if len(entries) != 1 {
@@ -37,4 +45,47 @@ func TestReportAppRunFailureLogsErrorEvent(t *testing.T) {
 	if entry["error"] != "boom" {
 		t.Fatalf("error = %#v, want boom", entry["error"])
 	}
+}
+
+func TestReportAppRunFailureRedactsCredentials(t *testing.T) {
+	const redactionMarker = "***REDACTED***"
+
+	canaries := []string{"url-canary", "query-canary", "password-canary"}
+	err := errors.New(
+		"connect postgres://user:url-canary@example.test/db?token=query-canary password=password-canary",
+	)
+
+	var buf bytes.Buffer
+
+	reportAppRunFailure(&buf, err)
+
+	for index, canary := range canaries {
+		if strings.Contains(buf.String(), canary) {
+			t.Fatalf("app_run_failed output leaked credential canary at index %d", index)
+		}
+	}
+
+	entries := testutil.DecodeJSONLogLines(t, buf.String())
+	if len(entries) != 1 {
+		t.Fatalf("log entries = %d, want 1", len(entries))
+	}
+
+	safeError, ok := entries[0]["error"].(string)
+	if !ok {
+		t.Fatalf("error field type = %T, want string", entries[0]["error"])
+	}
+
+	if strings.Count(safeError, redactionMarker) < len(canaries) {
+		t.Fatalf("error redaction marker count = %d, want at least %d", strings.Count(safeError, redactionMarker), len(canaries))
+	}
+}
+
+type closedLogSink struct {
+	writeCalls int
+}
+
+func (s *closedLogSink) Write(_ []byte) (int, error) {
+	s.writeCalls++
+
+	return 0, io.ErrClosedPipe
 }

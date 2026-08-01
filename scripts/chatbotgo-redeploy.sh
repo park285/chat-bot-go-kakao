@@ -342,14 +342,16 @@ if [[ -n "$BUILD_FLAG" ]]; then
   fi
 fi
 
-log_step "starting shared infra services"
+log_step "checking shared infra transition"
 guard_postgres_image_transition
+
+log_step "stopping chatbotgo before shared infra mutation"
+compose stop bot-chatbotgo
+
+log_step "starting shared infra services"
 infra_compose up -d valkey postgres
 wait_for_infra_service_healthy valkey
 wait_for_infra_service_healthy postgres
-
-log_step "stopping chatbotgo before schema migration"
-compose stop bot-chatbotgo
 
 log_step "running schema migration"
 compose run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo
