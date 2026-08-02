@@ -8,13 +8,13 @@ import (
 	"log"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // sql.Open("pgx", ...) 드라이버 등록.
 	"github.com/park285/shared-go/pkg/db/sqldb"
 	sharedmigrate "github.com/park285/shared-go/pkg/dbmigrate"
+	"github.com/park285/shared-go/pkg/envutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
@@ -170,17 +170,11 @@ func configureMigrationSession(ctx context.Context, conn *sql.Conn, cfg dbMigrat
 }
 
 func envDuration(key string, fallback time.Duration) time.Duration {
-	value := strings.TrimSpace(os.Getenv(key))
-	if value == "" {
-		return fallback
+	if parsed := envutil.Duration(key, fallback); parsed > 0 {
+		return parsed
 	}
 
-	parsed, err := time.ParseDuration(value)
-	if err != nil || parsed <= 0 {
-		return fallback
-	}
-
-	return parsed
+	return fallback
 }
 
 func postgresTimeoutValue(d time.Duration) string {

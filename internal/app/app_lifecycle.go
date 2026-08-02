@@ -6,12 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/park285/shared-go/pkg/runtime/lifecycle"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 func (a *App) Run(ctx context.Context) error {
@@ -215,17 +212,29 @@ func (a *App) runtimeTailCloseStep() lifecycle.CloseStep {
 	return lifecycle.CloseStep{
 		Name: "runtime tail",
 		Close: func(ctx context.Context) error {
-			tailErrs := runtimekit.CollectRuntimeTailCloseErrors(ctx, a.traceShutdown, a.logCloser, func() {
-				if a.valkeyClient != nil {
-					a.valkeyClient.Close()
-				}
+			return lifecycle.RunCloseSteps(ctx, a.logger, []lifecycle.CloseStep{
+				{Name: "trace shutdown", Close: func(ctx context.Context) error {
+					if a.traceShutdown == nil {
+						return nil
+					}
+
+					return a.traceShutdown(ctx)
+				}},
+				{Name: "log closer", Close: func(context.Context) error {
+					if a.logCloser == nil {
+						return nil
+					}
+
+					return a.logCloser.Close()
+				}},
+				{Name: "valkey client", Close: func(context.Context) error {
+					if a.valkeyClient != nil {
+						a.valkeyClient.Close()
+					}
+
+					return nil
+				}},
 			})
-
-			if len(tailErrs) > 0 {
-				return errors.New(strings.Join(tailErrs, "; "))
-			}
-
-			return nil
 		},
 	}
 }

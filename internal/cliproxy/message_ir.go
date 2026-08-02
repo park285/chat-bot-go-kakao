@@ -1,6 +1,10 @@
 package cliproxy
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/park285/shared-go/pkg/llm/openaipreset"
+)
 
 type messageIR struct {
 	rawRole      string
@@ -31,5 +35,5 @@ func buildMessageIR(messages []Message, inputImages []ImageGenerationInputImage)
 }
 
 func (m messageIR) streamingRole() string {
-	return string(responseRole(m.rawRole))
+	return string(openaipreset.CompletionRole(m.rawRole))
 }

@@ -31,21 +31,22 @@ func TestIrisH3DialGuardOptionSkipsEmptyBaseURL(t *testing.T) {
 func TestIrisH3DialGuardOptionRejectsHostlessBaseURL(t *testing.T) {
 	t.Parallel()
 
-	option, err := irisH3DialGuardOption(
+	options, err := irisClientOptionsFromConfig(
 		t.Context(),
-		"https:///path",
+		&config.Config{IrisConfig: config.IrisConfig{IrisBaseURL: "https:///path"}},
 		slog.New(slog.DiscardHandler),
+		"",
 	)
 	if err == nil {
-		t.Fatal("irisH3DialGuardOption() error = nil")
+		t.Fatal("irisClientOptionsFromConfig() error = nil")
 	}
 
-	if option != nil {
-		t.Fatal("irisH3DialGuardOption() returned an option for hostless base URL")
+	if options != nil {
+		t.Fatal("irisClientOptionsFromConfig() returned options for hostless base URL")
 	}
 
 	if !strings.Contains(err.Error(), "create Iris H3 dial guard option: iris: H3 dial guard base URL must be absolute and include a host") {
-		t.Fatalf("irisH3DialGuardOption() error = %q", err)
+		t.Fatalf("irisClientOptionsFromConfig() error = %q", err)
 	}
 }
 

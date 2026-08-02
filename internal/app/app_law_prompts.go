@@ -3,13 +3,13 @@ package app
 import (
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/park285/shared-go/pkg/httputil"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -38,23 +38,15 @@ func buildLawProvider(cfg *config.Config, logger *slog.Logger) *lawbot.Provider 
 
 // DefaultTransport의 낮은 host pool 한도와 header stall을 피한다.
 func newBeopmangHTTPClient() *http.Client {
-	transport := &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
+	return httputil.NewProfiledClient(httputil.TransportProfile{
+		Timeout:               3 * time.Minute,
+		DialTimeout:           5 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
+		IdleConnTimeout:       90 * time.Second,
 		MaxIdleConns:          16,
 		MaxIdleConnsPerHost:   8,
-		IdleConnTimeout:       90 * time.Second,
-		ResponseHeaderTimeout: 30 * time.Second,
-		TLSHandshakeTimeout:   5 * time.Second,
-		DialContext: (&net.Dialer{
-			Timeout:   5 * time.Second,
-			KeepAlive: 30 * time.Second,
-		}).DialContext,
-	}
-
-	return &http.Client{
-		Timeout:   3 * time.Minute,
-		Transport: transport,
-	}
+	})
 }
 
 func loadLawIndexResolver(logger *slog.Logger) lawbot.LawNameResolver {

@@ -26,19 +26,15 @@ func fetchIrisBotWebhookWorkerProfile(ctx context.Context, cfg *Config) (workerc
 		return workerconfig.IrisBotWebhookWorkerProfile{}, workerconfig.ErrWorkerProfileDisabled
 	}
 
-	irisClient, err := iris.NewClient(
+	options, err := IrisClientOptions(ctx, cfg, nil, cfg.IrisBotToken,
 		iris.WithBaseURL(cfg.IrisBaseURL),
 		iris.WithBotToken(cfg.IrisBotToken),
-		iris.WithTransport(cfg.IrisTransport),
-		iris.WithTimeout(cfg.IrisClientTimeout),
-		iris.WithDialTimeout(cfg.IrisDialTimeout),
-		iris.WithResponseHeaderTimeout(cfg.IrisResponseHeaderTimeout),
-		iris.WithIdleConnTimeout(cfg.IrisIdleConnTimeout),
-		iris.WithMaxIdleConns(cfg.IrisMaxIdleConns),
-		iris.WithMaxIdleConnsPerHost(cfg.IrisMaxIdleConnsPerHost),
-		iris.WithH3CACertFile(cfg.IrisH3CACertFile),
-		iris.WithH3ServerName(cfg.IrisH3ServerName),
 	)
+	if err != nil {
+		return workerconfig.IrisBotWebhookWorkerProfile{}, fmt.Errorf("build Iris diagnostics client options: %w", err)
+	}
+
+	irisClient, err := iris.NewClient(options...)
 	if err != nil {
 		return workerconfig.IrisBotWebhookWorkerProfile{}, fmt.Errorf("create Iris diagnostics client: %w", err)
 	}

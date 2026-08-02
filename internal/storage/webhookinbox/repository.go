@@ -160,6 +160,8 @@ func orderingDigest(value string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
+// webhook.MessageContext.StableMessageIdentity로 대체하면 안 된다: 이 값은 webhook_inbox PK라
+// 업그레이드 간 불변이어야 하는데, 라이브러리 쪽은 반환 format을 안정 계약으로 보장하지 않는다.
 func StableMessageID(message *webhook.Message) (string, error) {
 	if message == nil || message.JSON == nil {
 		return "", ErrMissingMessageIdentity

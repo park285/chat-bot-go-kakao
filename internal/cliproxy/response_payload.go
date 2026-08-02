@@ -12,6 +12,7 @@ import (
 	"github.com/openai/openai-go/v3/responses"
 	"github.com/openai/openai-go/v3/shared"
 	json "github.com/park285/shared-go/pkg/json"
+	"github.com/park285/shared-go/pkg/llm/openaipreset"
 )
 
 func (c *Client) buildResponseParams(req *CompletionRequest) (responses.ResponseNewParams, error) {
@@ -273,7 +274,7 @@ func convertMessages(messages []Message, inputImages ...ImageGenerationInputImag
 	attachedImages := false
 
 	for _, entry := range ir {
-		role := responseRole(entry.rawRole)
+		role := openaipreset.CompletionRole(entry.rawRole)
 
 		if entry.attachImages {
 			item, ok := responseMessageWithImages(entry.content, role, inputImages)
@@ -304,7 +305,7 @@ func lastUserMessageIndex(messages []Message) int {
 			continue
 		}
 
-		if responseRole(message.Role) == responses.EasyInputMessageRoleUser {
+		if openaipreset.CompletionRole(message.Role) == responses.EasyInputMessageRoleUser {
 			return i
 		}
 	}
@@ -369,17 +370,4 @@ func responseInputImageContent(input *ImageGenerationInputImage) (responses.Resp
 	item.OfInputImage.ImageURL = openai.String("data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(input.Data))
 
 	return item, true
-}
-
-func responseRole(role string) responses.EasyInputMessageRole {
-	switch strings.ToLower(strings.TrimSpace(role)) {
-	case messageRoleAssistant:
-		return responses.EasyInputMessageRoleAssistant
-	case messageRoleDeveloper:
-		return responses.EasyInputMessageRoleDeveloper
-	case messageRoleSystem:
-		return responses.EasyInputMessageRoleSystem
-	default:
-		return responses.EasyInputMessageRoleUser
-	}
 }

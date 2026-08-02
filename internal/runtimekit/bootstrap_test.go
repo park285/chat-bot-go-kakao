@@ -198,3 +198,12 @@ func TestBuildRuntimeBootstrapValkeyClientFactoryHook(t *testing.T) {
 		t.Fatalf("injected valkey factory calls = %d, want 1", injectedCalls)
 	}
 }
+
+type runtimekitCloser struct {
+	closed bool
+}
+
+func (c *runtimekitCloser) Close() error {
+	c.closed = true
+	return nil
+}

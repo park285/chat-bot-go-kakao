@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+
+	"github.com/park285/shared-go/pkg/runtime/httpserver"
 )
 
 func (a *App) shutdownHTTP3Server(ctx context.Context) error {
@@ -30,17 +32,11 @@ func (a *App) shutdownHTTP3Server(ctx context.Context) error {
 }
 
 func (a *App) shutdownMetricsServer(ctx context.Context) error {
-	if err := a.metricsServer.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("shutdown metrics server: %w", err)
-	}
-
-	return nil
+	//nolint:wrapcheck // httpserver.Shutdown이 errorText로 이미 wrap한다.
+	return httpserver.Shutdown(ctx, a.metricsServer, "shutdown metrics server")
 }
 
 func (a *App) shutdownPprofServer(ctx context.Context) error {
-	if err := a.pprofServer.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("shutdown pprof server: %w", err)
-	}
-
-	return nil
+	//nolint:wrapcheck // httpserver.Shutdown이 errorText로 이미 wrap한다.
+	return httpserver.Shutdown(ctx, a.pprofServer, "shutdown pprof server")
 }
