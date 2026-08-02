@@ -34,6 +34,8 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 	if valkeyClient != nil {
 		deduplicator := valkeydedup.New(valkeyClient)
 
+		bindDedupLegacyMetrics(metrics, deduplicator)
+
 		webhookOptions = append(webhookOptions,
 			webhook.WithDeduplicator(deduplicator),
 			webhook.WithNonceCache(deduplicator),
@@ -59,6 +61,18 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 	}
 
 	return wh, nil
+}
+
+type dedupLegacyReadsSource interface {
+	LegacyCommittedReads() uint64
+}
+
+func bindDedupLegacyMetrics(metrics *observability.Metrics, source dedupLegacyReadsSource) {
+	if metrics == nil || source == nil {
+		return
+	}
+
+	metrics.SetDedupLegacyCommittedSource(source.LegacyCommittedReads)
 }
 
 func bindWebhookDiagnostics(metrics *observability.Metrics, wh *webhook.Handler) {

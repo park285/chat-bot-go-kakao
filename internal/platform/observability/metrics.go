@@ -17,6 +17,7 @@ type Metrics struct {
 	*mentionInboxMetrics
 	*webhookInboxMetrics
 	*artifactDeliveryMetrics
+	*dedupLegacyMetrics
 	questionHelpMetrics
 
 	botAskAccepted                   atomic.Uint64
@@ -77,6 +78,7 @@ func NewMetrics() *Metrics {
 		artifactDeliveryMetrics:      newArtifactDeliveryMetrics(),
 		mentionInboxMetrics:          newMentionInboxMetrics(),
 		webhookInboxMetrics:          newWebhookInboxMetrics(),
+		dedupLegacyMetrics:           newDedupLegacyMetrics(),
 	}
 }
 
@@ -292,7 +294,7 @@ func (m *Metrics) Handler() http.Handler {
 			return
 		}
 
-		if !m.writeWorkerDiagnostics(w) || !m.writeInboxDiagnostics(w) {
+		if !m.writeWorkerDiagnostics(w) || !m.writeInboxDiagnostics(w) || !m.writeDedupLegacyCommitted(w) {
 			return
 		}
 
