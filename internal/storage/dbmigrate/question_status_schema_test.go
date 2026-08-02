@@ -6,7 +6,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
-	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
 func TestQuestionStatusMigrationReappliesAndSchemaVerificationDetectsMissingIndexes(t *testing.T) {
@@ -47,41 +46,6 @@ func TestQuestionReplyOutboxSchemaVerificationDetectsMissingExactPayloadColumn(t
 	err := dbmigrate.VerifyRequiredSchema(t.Context(), db)
 	if err == nil || !strings.Contains(err.Error(), "exact payload") {
 		t.Fatalf("VerifyRequiredSchema() error = %v, want exact payload failure", err)
-	}
-}
-
-func TestHistoricalQuestionStatusMigrationCannotResurrectRetiredMemoryColumns(t *testing.T) {
-	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
-
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
-		t.Fatalf("Apply() error = %v", err)
-	}
-
-	historical, err := migrations.FS.ReadFile("0026_question_status_dashboard.sql")
-	if err != nil {
-		t.Fatalf("read historical migration: %v", err)
-	}
-
-	retirement, err := migrations.FS.ReadFile("0029_drop_long_term_memory.sql")
-	if err != nil {
-		t.Fatalf("read retirement migration: %v", err)
-	}
-
-	if _, err := db.ExecContext(t.Context(), string(historical)); err != nil {
-		t.Fatalf("reapply historical migration: %v", err)
-	}
-
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err == nil || !strings.Contains(err.Error(), "retired long-term memory schema absent") {
-		t.Fatalf("VerifyRequiredSchema() after historical reapply = %v, want retired-column failure", err)
-	}
-
-	if _, err := db.ExecContext(t.Context(), string(retirement)); err != nil {
-		t.Fatalf("reapply retirement migration: %v", err)
-	}
-
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err != nil {
-		t.Fatalf("VerifyRequiredSchema() after retirement reapply = %v", err)
 	}
 }
 

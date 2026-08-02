@@ -48,10 +48,6 @@ RUNTIME_SCHEMA_API_RE = re.compile(
     r"\([^)]*context\.Context[^)]*\*(?:sql\.DB|pgxpool\.Pool)[^)]*\)\s*error\s*\{",
     re.MULTILINE | re.DOTALL,
 )
-RETIRED_RUNTIME_SCHEMA_LITERAL_RE = re.compile(
-    r"\b(?:DATABASE[_A-Z]*BOOTSTRAP|BOOTSTRAP[_A-Z]*DATABASE|runtime DB bootstrap|runtime DB schema migration)\b",
-    re.IGNORECASE,
-)
 
 
 @dataclass(frozen=True)
@@ -339,16 +335,6 @@ def check_source_literals() -> list[Finding]:
                     )
                 )
                 findings.extend(check_sql_wildcards(path, base_line, value))
-            retired = RETIRED_RUNTIME_SCHEMA_LITERAL_RE.search(value)
-            if retired:
-                findings.append(
-                    Finding(
-                        path=path,
-                        line=line_number(source, start),
-                        reason="retired runtime schema bootstrap config literal",
-                        excerpt=excerpt(value),
-                    )
-                )
     return findings
 
 

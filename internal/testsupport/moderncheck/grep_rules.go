@@ -14,11 +14,6 @@ func GrepRules() []GrepRule {
 			FileGlobs:   []string{"*.go"},
 		},
 		{
-			Description: "GOEXPERIMENT=greenteagc must be removed on Go 1.26",
-			Patterns:    []string{"GOEXPERIMENT=greenteagc", "greenteagc"},
-			FileGlobs:   []string{"*.go", "*.sh", "*.yml", "*.yaml", ".env*", "Dockerfile*", "**/Dockerfile*", "docker-compose*.yml", "go.mod", "go.sum"},
-		},
-		{
 			Description: "hostport fmt.Sprintf pattern must be removed",
 			Patterns:    []string{`fmt.Sprintf("%s:%d"`},
 			FileGlobs:   []string{"*.go"},

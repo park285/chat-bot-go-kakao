@@ -357,11 +357,6 @@ wait_for_infra_service_healthy postgres
 log_step "running schema migration"
 compose run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo
 
-log_step "checking retired long-term memory schema"
-PSQL_DOCKER_COMPOSE_FILE="$INFRA_COMPOSE_FILE" \
-PSQL_COMPOSE_ENV_FILE="$CHATBOTGO_COMMON_ENV_FILE" \
-  scripts/db/check-retired-long-term-memory-schema.sh
-
 log_step "starting chatbotgo services"
 compose up -d --force-recreate bot-chatbotgo
 

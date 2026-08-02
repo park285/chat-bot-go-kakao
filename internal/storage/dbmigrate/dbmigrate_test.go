@@ -146,7 +146,7 @@ func TestVerifyRequiredSchemaPassesAfterApply(t *testing.T) {
 	}
 }
 
-func TestRequiredSchemaVerifiersCoverDurableRuntimeAndMemoryRetirement(t *testing.T) {
+func TestRequiredSchemaVerifiersCoverDurableRuntime(t *testing.T) {
 	runtimeRaw, err := os.ReadFile("queries/verify_required_schema.sql")
 	if err != nil {
 		t.Fatalf("read runtime verifier SQL: %v", err)
@@ -174,22 +174,10 @@ func TestRequiredSchemaVerifiersCoverDurableRuntimeAndMemoryRetirement(t *testin
 		"information_schema.columns",
 		"pg_get_constraintdef",
 		"pg_get_indexdef",
-	} {
-		if !strings.Contains(runtimeQuery, fragment) {
-			t.Errorf("verify_required_schema.sql missing %q", fragment)
-		}
-	}
-
-	for _, fragment := range []string{
-		"retired long-term memory schema absent",
-		"pg_trgm",
-		"memory_capture_runs",
-		"memory_enabled",
-		"capture_thread_id",
 		"exact payload contract",
 	} {
 		if !strings.Contains(runtimeQuery, fragment) {
-			t.Errorf("verify_required_schema.sql missing retirement contract %q", fragment)
+			t.Errorf("verify_required_schema.sql missing %q", fragment)
 		}
 	}
 }

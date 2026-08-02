@@ -12,7 +12,6 @@ EXCLUDES=(
   ':(exclude)vendor/**'
   ':(exclude)node_modules/**'
   ':(exclude)go-modernization-workdocs-v4/**'
-  ':(exclude)docs/history/settlement/**'
 )
 
 fail=0

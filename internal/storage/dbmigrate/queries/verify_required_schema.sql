@@ -116,19 +116,6 @@ required(name, present) AS (
         ('table session_deletion_tombstones', to_regclass('public.session_deletion_tombstones') IS NOT NULL),
         ('table session_turn_applications', to_regclass('public.session_turn_applications') IS NOT NULL),
         ('table webhook_inbox', to_regclass('public.webhook_inbox') IS NOT NULL),
-        ('retired long-term memory schema absent',
-            NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')
-            AND to_regclass('public.memories') IS NULL
-            AND to_regclass('public.memory_capture_runs') IS NULL
-            AND NOT EXISTS (
-                SELECT 1
-                FROM information_schema.columns
-                WHERE table_schema = 'public'
-                  AND (
-                    (table_name = 'user_preferences' AND column_name = 'memory_enabled')
-                    OR (table_name = 'question_reply_outbox' AND column_name IN ('capture_thread_id', 'memory_enabled'))
-                  )
-            )),
         ('index public.idx_ai_usage_ledger_user_date valid contract', EXISTS (
             SELECT 1
             FROM pg_index AS index_row

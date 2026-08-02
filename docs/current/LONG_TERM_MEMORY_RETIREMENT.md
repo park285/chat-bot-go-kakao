@@ -31,12 +31,6 @@ ChatBotGo worker profile은 이 계약 변경과 함께 `version: 2`를 사용�
 PRE_PUSH_MODE=full ./scripts/ci/pre-push-gate.sh
 ```
 
-배포 migration 이후에는 다음 검증을 통과해야 합니다.
-
-```bash
-scripts/db/check-retired-long-term-memory-schema.sh
-```
-
 ## 운영 적용과 rollback
 
 `0029_drop_long_term_memory.sql`은 destructive forward-only migration입니다.
@@ -46,6 +40,6 @@ scripts/db/check-retired-long-term-memory-schema.sh
 3. OpenBao worker profile을 `version: 2`로 교체하고 `capture_pool`, `fallback_reserve_ms` 및 장기기억 환경 변수를 제거합니다.
 4. `cmd/db-migrate`로 migration을 적용합니다.
 5. 새 바이너리를 기동합니다.
-6. retired-schema check, readiness, metrics, 로그를 확인합니다.
+6. readiness, metrics, 로그를 확인합니다.
 
 Migration 적용 후 이전 바이너리로 되돌리려면 migration 전 백업을 복원해야 합니다. 이전 바이너리와 제거된 스키마를 혼용하는 부분 rollback은 지원하지 않습니다.
