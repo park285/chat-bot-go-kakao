@@ -7,18 +7,6 @@ import (
 	"time"
 )
 
-func TestValidateRejectsRetiredSessionAllowedModels(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.Session.RetiredAllowedModelsConfigured = true
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"SESSION_ALLOWED_MODELS is retired and must be removed from the rendered environment",
-	)
-}
-
 func TestValidateBotAcceptsConfiguredChatModel(t *testing.T) {
 	t.Parallel()
 

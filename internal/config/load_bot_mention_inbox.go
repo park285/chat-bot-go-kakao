@@ -1,7 +1,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -13,10 +12,6 @@ import (
 const defaultMentionInboxRecentWindow = 10 * time.Minute
 
 func applyBotMentionInboxEnvConfig(cfg *Config) error {
-	if mentionInboxTargetAllowlistConfigured() {
-		return errors.New("MENTION_INBOX_TARGET_USER_IDS is retired and must be removed from the environment")
-	}
-
 	enabled, err := envutil.BoolE("MENTION_INBOX_ENABLED", true)
 	if err != nil {
 		return fmt.Errorf("load MENTION_INBOX_ENABLED: %w", err)
@@ -79,11 +74,4 @@ func mentionInboxIDListEnv(key string) []string {
 	}
 
 	return parts
-}
-
-func mentionInboxTargetAllowlistConfigured() bool {
-	_, direct := os.LookupEnv("MENTION_INBOX_TARGET_USER_IDS")
-	_, file := os.LookupEnv("MENTION_INBOX_TARGET_USER_IDS_FILE")
-
-	return direct || file
 }

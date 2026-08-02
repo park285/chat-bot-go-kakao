@@ -133,37 +133,6 @@ func TestValidateBotRejectsInvalidImageGroundingTimeouts(t *testing.T) {
 	)
 }
 
-func TestApplyBotImageEnvConfigFlagsRetiredRoutingVariables(t *testing.T) {
-	for _, key := range retiredImageRoutingEnvKeys() {
-		t.Run(key, func(t *testing.T) {
-			for _, retiredKey := range retiredImageRoutingEnvKeys() {
-				t.Setenv(retiredKey, "")
-			}
-
-			t.Setenv(key, "configured")
-
-			cfg := &Config{}
-			if err := applyBotImageEnvConfig(cfg); err != nil {
-				t.Fatalf("applyBotImageEnvConfig() error = %v", err)
-			}
-
-			if !cfg.RetiredImageRoutingSet {
-				t.Fatalf("RetiredImageRoutingSet = false, want true for %s", key)
-			}
-		})
-	}
-}
-
-func TestLoadRejectsRetiredImageRoutingEnvironment(t *testing.T) {
-	setLoadTestEnv(t)
-	t.Setenv("IMAGE_BACKENDS", "ima2,cliproxy")
-
-	_, err := Load()
-	if err == nil || !strings.Contains(err.Error(), "routing variables are retired") {
-		t.Fatalf("Load() error = %v, want retired image routing rejection", err)
-	}
-}
-
 func TestValidateBotRequiresImageGenerationModelWhenEnabled(t *testing.T) {
 	t.Parallel()
 
@@ -194,18 +163,6 @@ func TestValidateBotRequiresImageEditModelWhenEnabled(t *testing.T) {
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"IMAGE_EDIT_MODEL is required when image generation is enabled",
-	)
-}
-
-func TestValidateBotRejectsRetiredImageRoutingVariables(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.RetiredImageRoutingSet = true
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IMAGE_GENERATION_BACKEND, IMA2_SERVER_URL, IMA2_CLI_PATH, IMA2_IMAGE_SIZE",
 	)
 }
 

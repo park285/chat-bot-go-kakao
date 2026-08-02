@@ -71,7 +71,6 @@ type ImageConfig struct {
 	ImageGenerationGrounding    string
 	ImageGroundingTimeout       time.Duration
 	ImageGroundingHeaderTimeout time.Duration
-	RetiredImageRoutingSet      bool // 은퇴한 이미지 backend 선택 환경변수 설정 여부
 	ImageQuotaDaily             int
 	ImageQuotaFailOpen          bool
 	ImageQuotaDisabled          bool
@@ -307,11 +306,10 @@ type Config struct {
 
 // SessionConfig는 세션 관리 및 자동 압축 설정을 그룹화한다.
 type SessionConfig struct {
-	TTL                            time.Duration // SESSION_TTL (기본 24h)
-	MaxTurns                       int           // SESSION_MAX_TURNS (기본 30)
-	MaxCount                       int           // SESSION_MAX_COUNT (기본 50)
-	MaxPinned                      int           // SESSION_MAX_PINNED (기본 10)
-	MaxListSize                    int           // SESSION_MAX_LIST_SIZE (기본 20)
-	IndexPruneInterval             time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
-	RetiredAllowedModelsConfigured bool          // 은퇴한 SESSION_ALLOWED_MODELS(_FILE) 설정 여부
+	TTL                time.Duration // SESSION_TTL (기본 24h)
+	MaxTurns           int           // SESSION_MAX_TURNS (기본 30)
+	MaxCount           int           // SESSION_MAX_COUNT (기본 50)
+	MaxPinned          int           // SESSION_MAX_PINNED (기본 10)
+	MaxListSize        int           // SESSION_MAX_LIST_SIZE (기본 20)
+	IndexPruneInterval time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
 }

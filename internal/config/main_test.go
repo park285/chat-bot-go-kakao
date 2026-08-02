@@ -46,7 +46,6 @@ func failClosedEnvKeys() []struct {
 		{key: "IMAGE_QUOTA_EXEMPT_USER_IDS", helperResolved: true},
 		{key: "CHATBOTGO_HTTP_TRANSPORTS", helperResolved: true},
 		{key: "CHATBOTGO_WORKER_PROFILE_JSON"},
-		{key: "MENTION_INBOX_TARGET_USER_IDS"},
 	}
 }
 

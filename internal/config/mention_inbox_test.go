@@ -91,18 +91,6 @@ func TestApplyBotMentionInboxEnvConfigRejectsInvalidEnabledValue(t *testing.T) {
 	}
 }
 
-func TestApplyBotMentionInboxEnvConfigRejectsRetiredTargetAllowlist(t *testing.T) {
-	for _, key := range []string{"MENTION_INBOX_TARGET_USER_IDS", "MENTION_INBOX_TARGET_USER_IDS_FILE"} {
-		t.Run(key, func(t *testing.T) {
-			t.Setenv(key, "configured")
-
-			if err := applyBotMentionInboxEnvConfig(&Config{}); err == nil {
-				t.Fatalf("applyBotMentionInboxEnvConfig() error = nil for retired %s", key)
-			}
-		})
-	}
-}
-
 func TestApplyBotMentionInboxEnvConfigPreservesInvalidListEntriesForValidation(t *testing.T) {
 	t.Setenv("MENTION_INBOX_DISABLED_USER_IDS", "123,,123")
 

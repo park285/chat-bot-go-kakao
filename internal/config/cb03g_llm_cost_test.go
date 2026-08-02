@@ -44,12 +44,6 @@ func TestWebSearchExampleContainsOnlyActiveRuntimeSetting(t *testing.T) {
 	if !strings.Contains(content, "WEB_SEARCH_MODE=native") {
 		t.Fatal(".env.example missing WEB_SEARCH_MODE=native")
 	}
-
-	for _, retired := range []string{"WEB_SEARCH_DECISION_TIMEOUT", "WEB_SEARCH_RESEARCH_TIMEOUT"} {
-		if strings.Contains(content, retired) {
-			t.Fatalf(".env.example still contains retired %s", retired)
-		}
-	}
 }
 
 func TestBotWebSearchModeValidationRejectsUnknownMode(t *testing.T) {

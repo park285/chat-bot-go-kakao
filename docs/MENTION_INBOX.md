@@ -32,7 +32,7 @@ MENTION_INBOX_PRUNE_INTERVAL=24h
 MENTION_INBOX_PRUNE_BATCH_SIZE=500
 ```
 
-disabled room/user 목록은 비어 있을 수 있으며 콤마로 구분한 canonical positive decimal ID만 허용합니다. 중복·빈 항목·선행 0·0·overflow 값은 global switch가 꺼져 있어도 시작 검증에 실패합니다. boolean, duration, integer 설정의 parse 오류도 기본값으로 대체하지 않고 시작을 차단합니다. 폐기된 `MENTION_INBOX_TARGET_USER_IDS` 또는 `_FILE`이 남아 있어도 전체 ON으로 확대되지 않도록 시작을 차단합니다. recent window는 `0` 이상, 보존 기간은 `0`보다 크고 recent window 이상이어야 하며 prune batch는 1..10000 범위여야 합니다.
+disabled room/user 목록은 비어 있을 수 있으며 콤마로 구분한 canonical positive decimal ID만 허용합니다. 중복·빈 항목·선행 0·0·overflow 값은 global switch가 꺼져 있어도 시작 검증에 실패합니다. boolean, duration, integer 설정의 parse 오류도 기본값으로 대체하지 않고 시작을 차단합니다. recent window는 `0` 이상, 보존 기간은 `0`보다 크고 recent window 이상이어야 하며 prune batch는 1..10000 범위여야 합니다.
 
 최종 판정은 `global ON && room ON && user ON`입니다. OFF 전환은 기존 pending row를 삭제하지 않지만 capture와 delivery 양쪽에서 즉시 차단합니다. retention 안에 다시 ON으로 전환하면 남아 있는 pending 항목은 이후 복귀 시 처리할 수 있습니다.
 

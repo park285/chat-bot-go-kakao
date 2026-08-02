@@ -135,7 +135,6 @@ func applyBotImageEnvConfig(cfg *Config) error {
 
 	cfg.ImageQuotaExemptRoomIDs = exemptRoomIDs
 	cfg.ImageQuotaExemptUserIDs = exemptUserIDs
-	cfg.RetiredImageRoutingSet = retiredImageRoutingConfigured()
 	cfg.ImageGenerationEnabled = envutil.Bool("IMAGE_GENERATION_ENABLED", true)
 	cfg.ImageGenerationModel = envutil.String("IMAGE_GENERATION_MODEL", DefaultImageGenerationModel)
 	cfg.ImageEditModel = envutil.String("IMAGE_EDIT_MODEL", DefaultImageEditModel)
@@ -152,31 +151,6 @@ func applyBotImageEnvConfig(cfg *Config) error {
 	cfg.DrawQueueSize = envutil.Int("DRAW_QUEUE_SIZE", defaultDrawQueueSize)
 
 	return nil
-}
-
-func retiredImageRoutingConfigured() bool {
-	for _, key := range retiredImageRoutingEnvKeys() {
-		if strings.TrimSpace(os.Getenv(key)) != "" {
-			return true
-		}
-	}
-
-	return false
-}
-
-func retiredImageRoutingEnvKeys() []string {
-	return []string{
-		"IMAGE_GENERATION_BACKEND",
-		"IMA2_SERVER_URL",
-		"IMA2_CLI_PATH",
-		"IMA2_IMAGE_SIZE",
-		"IMAGE_BACKENDS",
-		"GCP_IMAGE_LOCATION",
-		"GEMINI_IMAGE_GEN_MODEL",
-		"GEMINI_IMAGE_API_KEY",
-		"GEMINI_IMAGE_APIKEY",
-		"GEMINI_IMAGE_FALLBACK_MODEL",
-	}
 }
 
 func applyBotCLIProxyEnvConfig(cfg *Config) error {
@@ -279,7 +253,6 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.Session.MaxPinned = envutil.Int("SESSION_MAX_PINNED", 10)
 	cfg.Session.MaxListSize = envutil.Int("SESSION_MAX_LIST_SIZE", 20)
 	cfg.Session.IndexPruneInterval = envutil.Duration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
-	cfg.Session.RetiredAllowedModelsConfigured = strings.TrimSpace(os.Getenv("SESSION_ALLOWED_MODELS")) != "" || strings.TrimSpace(os.Getenv("SESSION_ALLOWED_MODELS_FILE")) != ""
 
 	cfg.MessagesPath = envutil.String("MESSAGES_PATH", "configs/messages.ko.yml")
 	cfg.HangangCommentsPath = envutil.String("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")

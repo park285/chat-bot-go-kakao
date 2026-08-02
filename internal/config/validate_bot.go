@@ -120,10 +120,6 @@ func normalizeHTTPTransport(raw string) (string, bool) {
 func (c *Config) validateBotImageGeneration() []string {
 	var problems []string
 
-	if c.RetiredImageRoutingSet {
-		problems = append(problems, "IMAGE_GENERATION_BACKEND, IMA2_SERVER_URL, IMA2_CLI_PATH, IMA2_IMAGE_SIZE, IMAGE_BACKENDS, GCP_IMAGE_LOCATION, and GEMINI_IMAGE_* routing variables are retired and must be removed from the rendered environment")
-	}
-
 	if !c.ImageGenerationEnabled {
 		return problems
 	}
@@ -341,10 +337,6 @@ func (c *Config) validateBotMessagesAndSession() []string {
 	problems = appendMinInt(problems, c.Session.MaxCount, 1, "SESSION_MAX_COUNT must be >= 1")
 	problems = appendMinInt(problems, c.Session.MaxPinned, 1, "SESSION_MAX_PINNED must be >= 1")
 	problems = appendMinInt(problems, c.Session.MaxListSize, 1, "SESSION_MAX_LIST_SIZE must be >= 1")
-
-	if c.Session.RetiredAllowedModelsConfigured {
-		problems = append(problems, "SESSION_ALLOWED_MODELS is retired and must be removed from the rendered environment")
-	}
 
 	return problems
 }

@@ -25,7 +25,6 @@ func loadTestEnvValues() map[string]string {
 		loadCoreEnvValues(),
 		loadAdminEnvValues(),
 		loadRuntimeEnvValues(),
-		loadRetiredImageEnvValues(),
 		loadPromptAssetEnvValues(),
 		loadDatabaseEnvValues(),
 		loadGuardEnvValues(),

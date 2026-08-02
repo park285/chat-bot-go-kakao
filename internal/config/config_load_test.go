@@ -189,30 +189,6 @@ func TestLoadRejectsUnknownAndTrailingJobProfileFields(t *testing.T) {
 	}
 }
 
-func TestLoadRetiresSessionAllowedModelsWhenUnset(t *testing.T) {
-	t.Setenv("SESSION_ALLOWED_MODELS", "")
-	t.Setenv("SESSION_ALLOWED_MODELS_FILE", "")
-
-	cfg := &Config{}
-	applyBotSessionAndMessageEnvConfig(cfg)
-
-	if cfg.Session.RetiredAllowedModelsConfigured {
-		t.Fatal("RetiredAllowedModelsConfigured = true, want false when env unset")
-	}
-}
-
-func TestLoadFlagsRetiredSessionAllowedModelsWhenConfigured(t *testing.T) {
-	t.Setenv("SESSION_ALLOWED_MODELS", "gpt-5.4-mini")
-	t.Setenv("SESSION_ALLOWED_MODELS_FILE", "")
-
-	cfg := &Config{}
-	applyBotSessionAndMessageEnvConfig(cfg)
-
-	if !cfg.Session.RetiredAllowedModelsConfigured {
-		t.Fatal("RetiredAllowedModelsConfigured = false, want true when env configured")
-	}
-}
-
 func TestEnvExampleOmitsRemovedSessionCompressVars(t *testing.T) {
 	t.Parallel()
 
