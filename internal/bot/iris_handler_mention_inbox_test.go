@@ -4,6 +4,10 @@ import (
 	"testing"
 
 	"github.com/park285/iris-client-go/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestIncomingMessageFromIrisPreservesMentionInboxMetadata(t *testing.T) {
@@ -16,7 +20,7 @@ func TestIncomingMessageFromIrisPreservesMentionInboxMetadata(t *testing.T) {
 		Room:   "1",
 		Sender: &sender,
 		JSON: &webhook.MessageJSON{
-			Route:       " chatbotgo-observer ",
+			Route:       " " + testObserverRoute + " ",
 			ChatID:      "2",
 			ChatLogID:   "200",
 			UserID:      mentionInboxTestTargetUserID,
@@ -35,7 +39,7 @@ func TestIncomingMessageFromIrisPreservesMentionInboxMetadata(t *testing.T) {
 		t.Fatal("incoming IsMine = false, want true")
 	}
 
-	if incoming.Route != "chatbotgo-observer" {
+	if incoming.Route != testObserverRoute {
 		t.Fatalf("incoming route = %q, want chatbotgo-observer", incoming.Route)
 	}
 
@@ -54,11 +58,12 @@ func TestIncomingMessageFromIrisPreservesMentionInboxMetadata(t *testing.T) {
 
 func TestIrisMessageHandlerObserverRouteSkipsCommandPipeline(t *testing.T) {
 	replier := &stubReplier{}
+	generator := &stubGenerator{reply: "ok"}
 	service := newTestService(
 		t,
 		&stubSessionStore{},
 		&stubUserPreferences{},
-		&stubGenerator{reply: "ok"},
+		generator,
 		replier,
 		allowGuard{},
 		nil,
@@ -69,11 +74,132 @@ func TestIrisMessageHandlerObserverRouteSkipsCommandPipeline(t *testing.T) {
 	NewIrisMessageHandler(service).HandleMessage(t.Context(), &webhook.Message{
 		Msg:  testAskBare,
 		Room: "1",
-		JSON: &webhook.MessageJSON{Route: "chatbotgo-observer", UserID: "123"},
+		JSON: &webhook.MessageJSON{Route: testObserverRoute, UserID: "123"},
 	})
 
 	if len(replier.commands) != 0 {
 		t.Fatalf("observer reply commands = %d, want 0", len(replier.commands))
+	}
+
+	if generator.calls != 0 {
+		t.Fatalf("observer generator calls = %d, want 0", generator.calls)
+	}
+}
+
+func TestIrisMessageHandlerObserverRouteStoresDirectImageWithoutPipeline(t *testing.T) {
+	const (
+		roomID   = "observer-image-room"
+		rootID   = "observer-image-root"
+		imageURL = "https://dn.kakaocdn.net/observer-root.jpg"
+	)
+
+	observed := imageobserved.NewInMemoryStore()
+	replier := &stubReplier{}
+	generator := &stubGenerator{reply: testGeneratorMustNotRun}
+	service := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubUserPreferences{},
+		generator,
+		replier,
+		allowGuard{},
+		nil,
+		Options{ImageOptions: ImageOptions{ObservedImageStore: observed}},
+	)
+	t.Cleanup(func() { _ = service.Close() })
+
+	NewIrisMessageHandler(service).HandleMessage(t.Context(), &webhook.Message{
+		Msg:  "!질문 이 이미지 보여?",
+		Room: roomID,
+		JSON: &webhook.MessageJSON{
+			Route:      testObserverRoute,
+			ChatID:     roomID,
+			ChatLogID:  rootID,
+			UserID:     "observer-user",
+			Type:       image.ImageMessageType,
+			Attachment: `{"url":"` + imageURL + `"}`,
+		},
+	})
+
+	followUpMeta := &types.MessageContext{
+		RoomID:           roomID,
+		ChatLogID:        "observer-question",
+		ThreadID:         rootID,
+		ObservedThreadID: rootID,
+		ThreadScope:      2,
+		UserID:           "question-user",
+	}
+
+	got, found, err := observed.Get(t.Context(), followUpMeta)
+	if err != nil {
+		t.Fatalf("observed.Get() error = %v", err)
+	}
+
+	if !found || got != imageURL {
+		t.Fatalf("observed image = (%q, %t), want (%q, true)", got, found, imageURL)
+	}
+
+	if generator.calls != 0 {
+		t.Fatalf("observer generator calls = %d, want 0", generator.calls)
+	}
+
+	if len(replier.commands) != 0 {
+		t.Fatalf("observer reply commands = %d, want 0", len(replier.commands))
+	}
+}
+
+func TestIrisMessageHandlerObserverRouteIgnoresInvalidDirectImage(t *testing.T) {
+	const (
+		roomID = "observer-invalid-image-room"
+		rootID = "observer-invalid-image-root"
+	)
+
+	for _, test := range []struct {
+		name       string
+		msgType    string
+		attachment string
+	}{
+		{name: "non-image type", msgType: "1", attachment: `{"url":"https://dn.kakaocdn.net/not-image.jpg"}`},
+		{name: "malformed attachment", msgType: image.ImageMessageType, attachment: `{not-json`},
+		{name: "missing url", msgType: image.ImageMessageType, attachment: `{"caption":"no image url"}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			observed := imageobserved.NewInMemoryStore()
+			service := newTestService(
+				t,
+				&stubSessionStore{},
+				&stubUserPreferences{},
+				&stubGenerator{},
+				&stubReplier{},
+				allowGuard{},
+				nil,
+				Options{ImageOptions: ImageOptions{ObservedImageStore: observed}},
+			)
+			t.Cleanup(func() { _ = service.Close() })
+
+			NewIrisMessageHandler(service).HandleMessage(t.Context(), &webhook.Message{
+				Room: roomID,
+				JSON: &webhook.MessageJSON{
+					Route:      testObserverRoute,
+					ChatID:     roomID,
+					ChatLogID:  rootID,
+					UserID:     "observer-user",
+					Type:       test.msgType,
+					Attachment: test.attachment,
+				},
+			})
+
+			meta := &types.MessageContext{
+				RoomID:           roomID,
+				ThreadID:         rootID,
+				ObservedThreadID: rootID,
+			}
+			if _, found, err := observed.Get(t.Context(), meta); err != nil {
+				t.Fatalf("observed.Get() error = %v", err)
+			} else if found {
+				t.Fatal("invalid observer image created observed-image state")
+			}
+		})
 	}
 }
 
@@ -83,7 +209,7 @@ func TestIrisMessageHandlerObserverRouteDeliversMentionDigest(t *testing.T) {
 	service := mentionInboxTestService(repository, replier)
 	message := mentionInboxCarrierWebhookMessage()
 
-	message.JSON.Route = "chatbotgo-observer"
+	message.JSON.Route = testObserverRoute
 
 	NewIrisMessageHandler(service).HandleMessage(t.Context(), message)
 

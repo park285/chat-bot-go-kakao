@@ -52,6 +52,11 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 	}
 
 	if role == irisroute.RoleObserver {
+		// Mention Inbox 처리를 마친 observer는 direct type-2 이미지의 thread anchor만 관찰 저장한다.
+		// 이 분기에서 일반 command, LLM, draw, reply pipeline을 열지 않는다.
+		observation := observeIncomingAttachedImage(ctx, a.service, &incoming, messageContextFromIncoming(&incoming))
+		reportObserverImageObservation(ctx, observation.StoreErr)
+
 		return
 	}
 

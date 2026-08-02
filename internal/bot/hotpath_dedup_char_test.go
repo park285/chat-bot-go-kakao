@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/park285/iris-client-go/webhook"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -68,6 +70,65 @@ func TestHandleIncomingAttachedImageAskPathCharacterization(t *testing.T) {
 
 	if metrics.askAccepted != 1 {
 		t.Fatalf("askAccepted = %d, want 1 (attached-image ask enqueued)", metrics.askAccepted)
+	}
+}
+
+func TestIrisMessageHandlerDirectChatAttachedImageAskPathCharacterization(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	svc := newHotPathTestService(t, replier, metrics)
+
+	NewIrisMessageHandler(svc).HandleMessage(t.Context(), &webhook.Message{
+		Msg:  "!질문 이 사진 뭐야",
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{
+			Route:      testPrimaryRoute,
+			ChatID:     captureTestRoomID,
+			UserID:     captureTestUserID,
+			ChatLogID:  "direct-chat-image-log",
+			RoomType:   testRoomTypeDirectChat,
+			Type:       image.ImageMessageType,
+			Attachment: `{"url":"https://dn.kakaocdn.net/direct-chat.jpg"}`,
+		},
+	})
+
+	if metrics.askAccepted != 1 {
+		t.Fatalf("askAccepted = %d, want 1 (DirectChat attached-image ask enqueued once)", metrics.askAccepted)
+	}
+}
+
+func TestIrisMessageHandlerDirectChatAttachedImageAskContinuesWhenObservationStoreFails(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	svc := newHotPathTestService(t, replier, metrics)
+	observedImages := newFailOnceObservedImageStore()
+
+	svc.observedImages = observedImages
+
+	NewIrisMessageHandler(svc).HandleMessage(t.Context(), &webhook.Message{
+		Msg:  "!질문 이 사진 뭐야",
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{
+			Route:      testPrimaryRoute,
+			ChatID:     captureTestRoomID,
+			UserID:     captureTestUserID,
+			ChatLogID:  "direct-chat-image-store-failure-log",
+			RoomType:   testRoomTypeDirectChat,
+			Type:       image.ImageMessageType,
+			Attachment: `{"url":"https://dn.kakaocdn.net/direct-chat-store-failure.jpg"}`,
+		},
+	})
+
+	if calls := observedImages.calls(); calls != 1 {
+		t.Fatalf("observed image store calls = %d, want 1 failed best-effort attempt", calls)
+	}
+
+	if metrics.askAccepted != 1 {
+		t.Fatalf("askAccepted = %d, want 1 despite DirectChat observation store failure", metrics.askAccepted)
 	}
 }
 

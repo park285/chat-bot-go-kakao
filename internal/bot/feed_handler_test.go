@@ -232,7 +232,7 @@ func TestKakaoFeedHandlerMemberNicknameSemanticEventPassesThrough(t *testing.T) 
 func TestKakaoFeedHandlerNonPrimaryRouteRejected(t *testing.T) {
 	t.Parallel()
 
-	for _, route := range []string{"hololive", "chatbotgo-observer"} {
+	for _, route := range []string{"hololive", testObserverRoute} {
 		metrics, next, logBuf, handler := newFeedHandlerFixture()
 
 		handler.HandleMessage(t.Context(), newKakaoFeedTestMessage(route, kakaoFeedRecognizedUserJoinedPayload))

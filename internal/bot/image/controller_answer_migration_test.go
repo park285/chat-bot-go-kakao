@@ -92,7 +92,9 @@ func TestHandleIncomingObservedImageCommand_UsesObservedRootImage(t *testing.T) 
 	ctrl := h.controller()
 
 	rootMeta := testOpenChatMeta(testImageChatLogID)
-	ctrl.RememberObservedImage(t.Context(), rootMeta, "https://example.test/thread-root.png")
+	if err := ctrl.RememberObservedImage(t.Context(), rootMeta, "https://example.test/thread-root.png"); err != nil {
+		t.Fatalf("RememberObservedImage() error = %v", err)
+	}
 
 	askMeta := &types.MessageContext{
 		RoomID:             captureTestRoomID,

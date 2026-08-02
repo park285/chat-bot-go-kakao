@@ -46,9 +46,12 @@ const (
 	testWhitespace     = "   "
 	testPrevAssistant  = "previous assistant"
 
-	testRoomTypeDirectChat = "DirectChat"
-	testMessageTypeText    = "text"
-	testReplyTypeImage     = "image"
+	testRoomTypeDirectChat  = "DirectChat"
+	testMessageTypeText     = "text"
+	testReplyTypeImage      = "image"
+	testPrimaryRoute        = "chatbotgo"
+	testObserverRoute       = "chatbotgo-observer"
+	testGeneratorMustNotRun = "must not run"
 
 	testLawSystemPrompt = "test law system instruction\n{law_text}"
 

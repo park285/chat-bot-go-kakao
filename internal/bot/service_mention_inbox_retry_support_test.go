@@ -63,6 +63,36 @@ type webhookInboxStoreStub struct {
 	outcomes chan string
 }
 
+type requeueingWebhookInboxStore struct {
+	*webhookInboxStoreStub
+}
+
+func newRequeueingWebhookInboxStore(items ...webhookinbox.Item) *requeueingWebhookInboxStore {
+	return &requeueingWebhookInboxStore{webhookInboxStoreStub: newWebhookInboxStoreStub(items...)}
+}
+
+func (store *requeueingWebhookInboxStore) MarkRetry(
+	_ context.Context,
+	item webhookinbox.Item,
+	reason string,
+	_ time.Time,
+	_ int,
+) (webhookinbox.Transition, error) {
+	item.Attempts++
+	store.requeue(item)
+
+	store.outcomes <- "retry:" + reason
+
+	return webhookinbox.Transition{Kind: webhookinbox.TransitionRetry}, nil
+}
+
+func (store *requeueingWebhookInboxStore) requeue(item webhookinbox.Item) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	store.claims = append(store.claims, item)
+}
+
 func newWebhookInboxStoreStub(items ...webhookinbox.Item) *webhookInboxStoreStub {
 	return &webhookInboxStoreStub{claims: items, outcomes: make(chan string, 8)}
 }

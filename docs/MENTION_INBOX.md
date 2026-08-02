@@ -6,7 +6,7 @@
 
 - 기능은 기본적으로 켜져 있습니다. `MENTION_INBOX_ENABLED=false`는 전역 긴급 중단입니다.
 - Iris는 `messageObserverRoutes={"chatbotgo":"chatbotgo-observer"}`로 모든 non-own Kakao message를 ChatBotGo 관찰 route에 전달해야 합니다. `chatbotgo` primary message는 중복 전송하지 않습니다.
-- `chatbotgo-observer`는 Mention Inbox admission과 digest 발송만 허용합니다. 일반 command, LLM, image state pipeline은 실행하지 않으며 unknown route도 fail-closed 처리합니다. 누락 route는 기존 producer 호환을 위해 `chatbotgo` primary로 간주합니다.
+- `chatbotgo-observer`는 Mention Inbox admission·digest 발송과 direct type-2 이미지의 thread anchor 관찰 저장만 허용합니다. 일반 command, LLM, 이미지 분석·생성 pipeline은 실행하지 않으며 unknown route도 fail-closed 처리합니다. 관찰 이미지는 primary 질문이 같은 thread anchor를 명시할 때만 기존 TTL 범위에서 조회됩니다. 누락 route는 기존 producer 호환을 위해 `chatbotgo` primary로 간주합니다.
 - mention metadata를 observer route에서도 받도록 Iris `attachmentPayloadRoutes`에는 `chatbotgo`와 `chatbotgo-observer`를 모두 포함해야 합니다.
 - room 또는 target user 중 하나라도 비활성화되어 있으면 그 대상의 멘션을 저장하지 않고 복귀 발송도 하지 않습니다.
 - user opt-out은 다른 user에게 영향을 주지 않습니다. 같은 room에서 A만 꺼져 있으면 B의 멘션은 계속 저장·발송합니다.

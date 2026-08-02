@@ -3,12 +3,14 @@ package image
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 func (c Controller) HandleIncomingObservedImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) bool {
@@ -66,9 +68,9 @@ func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *ty
 	return true
 }
 
-func (c Controller) RememberObservedImage(ctx context.Context, meta *types.MessageContext, imageURL string) {
+func (c Controller) RememberObservedImage(ctx context.Context, meta *types.MessageContext, imageURL string) error {
 	if c.Deps.ObservedImages == nil || strings.TrimSpace(imageURL) == "" {
-		return
+		return nil
 	}
 
 	storeCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
@@ -78,16 +80,18 @@ func (c Controller) RememberObservedImage(ctx context.Context, meta *types.Messa
 		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_store_failed",
 				slog.Any("error", err),
-				slog.String("room", meta.RoomID),
-				slog.String("thread_id", meta.ThreadID),
-				slog.String("chat_log_id", meta.ChatLogID),
-				slog.String("user_id", meta.UserID),
+				slog.String("room_ref", privacylog.Ref(meta.RoomID)),
+				slog.String("thread_id_ref", privacylog.Ref(meta.ThreadID)),
+				slog.String("chat_log_id_ref", privacylog.Ref(meta.ChatLogID)),
+				slog.String("user_id_ref", privacylog.Ref(meta.UserID)),
 				slog.Bool("thread_from_chat_log_graft", meta.ThreadFromChatLogGraft),
 			)
 		}
 
-		return
+		return fmt.Errorf("store observed image: %w", err)
 	}
+
+	return nil
 }
 
 func (c Controller) observedImageURL(ctx context.Context, meta *types.MessageContext) (string, bool) {
@@ -103,10 +107,10 @@ func (c Controller) observedImageURL(ctx context.Context, meta *types.MessageCon
 		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_lookup_failed",
 				slog.Any("error", err),
-				slog.String("room", meta.RoomID),
-				slog.String("thread_id", meta.ThreadID),
-				slog.String("chat_log_id", meta.ChatLogID),
-				slog.String("user_id", meta.UserID),
+				slog.String("room_ref", privacylog.Ref(meta.RoomID)),
+				slog.String("thread_id_ref", privacylog.Ref(meta.ThreadID)),
+				slog.String("chat_log_id_ref", privacylog.Ref(meta.ChatLogID)),
+				slog.String("user_id_ref", privacylog.Ref(meta.UserID)),
 				slog.Bool("thread_from_chat_log_graft", meta.ThreadFromChatLogGraft),
 			)
 		}
