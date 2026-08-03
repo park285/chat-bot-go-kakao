@@ -9,6 +9,8 @@ import (
 	"github.com/park285/shared-go/pkg/workerpool"
 )
 
+const backlogSnapshotRefreshInterval = 5 * time.Second
+
 // Diagnostics는 worker outcome이 아니라 저장소 전이 기준으로 집계한 inbox 관측치다.
 type Diagnostics struct {
 	Transitions    map[TransitionKind]uint64
@@ -184,7 +186,7 @@ func (r *Runtime) refreshBacklog(ctx context.Context) {
 }
 
 func (r *Runtime) refreshBacklogIfDue(ctx context.Context, now time.Time) {
-	if !r.lastSnapshot.IsZero() && now.Sub(r.lastSnapshot) < time.Second {
+	if !r.lastSnapshot.IsZero() && now.Sub(r.lastSnapshot) < backlogSnapshotRefreshInterval {
 		return
 	}
 

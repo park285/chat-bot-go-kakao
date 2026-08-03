@@ -22,6 +22,7 @@ type fakeStore struct {
 	retryDetails []string
 	stale        []Item
 	backlog      BacklogSnapshot
+	backlogReads int
 	admitErr     error
 	resultReady  chan struct{}
 	retryCtx     chan retryContextState
@@ -135,7 +136,26 @@ func (s *fakeStore) ReadBacklogSnapshot(context.Context) (BacklogSnapshot, error
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	s.backlogReads++
+
 	return s.backlog, nil
+}
+
+func TestRuntimeRefreshesBacklogAtBoundedCadence(t *testing.T) {
+	store := newFakeStore()
+	runtime := &Runtime{store: store, logger: slog.Default()}
+	started := time.Unix(1_700_000_000, 0)
+
+	runtime.refreshBacklogIfDue(t.Context(), started)
+	runtime.refreshBacklogIfDue(t.Context(), started.Add(backlogSnapshotRefreshInterval-time.Nanosecond))
+	runtime.refreshBacklogIfDue(t.Context(), started.Add(backlogSnapshotRefreshInterval))
+
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	if store.backlogReads != 2 {
+		t.Fatalf("ReadBacklogSnapshot() calls = %d, want initial and one interval refresh", store.backlogReads)
+	}
 }
 
 type recordingHandler struct {

@@ -49,6 +49,7 @@ func TestManifestOrder(t *testing.T) {
 		"0031_session_metadata_thread_index.sql",
 		"0032_session_binding_provenance.sql",
 		"0033_persona_preference.sql",
+		"0034_webhook_inbox_backlog_snapshot_index.sql",
 	}
 
 	if len(got) != len(want) {

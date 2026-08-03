@@ -3,6 +3,7 @@ package webhookinbox
 import (
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -118,6 +119,61 @@ func TestRepositoryBacklogSnapshotSeparatesDeadFromBacklog(t *testing.T) {
 	}
 
 	assertBacklogSnapshot(t, snapshot)
+}
+
+func TestRepositoryBacklogSnapshotUsesPartialCoveringIndex(t *testing.T) {
+	_, db := newTestRepository(t)
+
+	if _, err := db.ExecContext(t.Context(), `
+		INSERT INTO webhook_inbox (
+			message_id, ordering_key, payload, status, completed_at
+		)
+		SELECT 'terminal-' || value, 'room:terminal', '{}'::jsonb, 'succeeded', NOW()
+		FROM generate_series(1, 20000) AS value`); err != nil {
+		t.Fatalf("seed terminal rows: %v", err)
+	}
+
+	if _, err := db.ExecContext(t.Context(), `
+		INSERT INTO webhook_inbox (message_id, ordering_key, payload, status)
+		VALUES
+			('active-pending', 'room:active', '{}'::jsonb, 'pending'),
+			('active-retry', 'room:active', '{}'::jsonb, 'retry'),
+			('active-processing', 'room:active', '{}'::jsonb, 'processing'),
+			('active-dead', 'room:active', '{}'::jsonb, 'dead')`); err != nil {
+		t.Fatalf("seed active rows: %v", err)
+	}
+
+	if _, err := db.ExecContext(t.Context(), `ANALYZE webhook_inbox`); err != nil {
+		t.Fatalf("analyze webhook_inbox: %v", err)
+	}
+
+	rows, err := db.QueryContext(t.Context(), `EXPLAIN (COSTS OFF) `+queryReadBacklogSnapshot)
+	if err != nil {
+		t.Fatalf("explain backlog snapshot: %v", err)
+	}
+
+	defer func() { _ = rows.Close() }()
+
+	var plan strings.Builder
+
+	for rows.Next() {
+		var line string
+
+		if scanErr := rows.Scan(&line); scanErr != nil {
+			t.Fatalf("scan explain plan: %v", scanErr)
+		}
+
+		plan.WriteString(line)
+		plan.WriteByte('\n')
+	}
+
+	if rows.Err() != nil {
+		t.Fatalf("iterate explain plan: %v", rows.Err())
+	}
+
+	if !strings.Contains(plan.String(), "Index Only Scan using idx_webhook_inbox_backlog_snapshot") {
+		t.Fatalf("backlog snapshot plan did not use covering index:\n%s", plan.String())
+	}
 }
 
 func assertBacklogSnapshot(t *testing.T, snapshot BacklogSnapshot) {
