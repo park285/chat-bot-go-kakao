@@ -9,7 +9,15 @@ import (
 	"github.com/park285/shared-go/pkg/workerpool"
 )
 
-const backlogSnapshotRefreshInterval = 5 * time.Second
+const (
+	backlogSnapshotRefreshInterval         = 5 * time.Second
+	terminalBacklogSnapshotRefreshInterval = time.Minute
+)
+
+type splitBacklogSnapshotStore interface {
+	readActiveBacklogSnapshot(context.Context) (activeBacklogSnapshot, error)
+	readTerminalBacklogSnapshot(context.Context) (terminalBacklogSnapshot, error)
+}
 
 // Diagnostics는 worker outcome이 아니라 저장소 전이 기준으로 집계한 inbox 관측치다.
 type Diagnostics struct {
@@ -186,10 +194,75 @@ func (r *Runtime) refreshBacklog(ctx context.Context) {
 }
 
 func (r *Runtime) refreshBacklogIfDue(ctx context.Context, now time.Time) {
+	if store, ok := r.store.(splitBacklogSnapshotStore); ok {
+		r.refreshActiveBacklogIfDue(ctx, now, store)
+		r.refreshTerminalBacklogIfDue(ctx, now, store)
+
+		return
+	}
+
 	if !r.lastSnapshot.IsZero() && now.Sub(r.lastSnapshot) < backlogSnapshotRefreshInterval {
 		return
 	}
 
 	r.lastSnapshot = now
 	r.refreshBacklog(ctx)
+}
+
+func (r *Runtime) refreshActiveBacklogIfDue(
+	ctx context.Context,
+	now time.Time,
+	store splitBacklogSnapshotStore,
+) {
+	if !r.lastSnapshot.IsZero() && now.Sub(r.lastSnapshot) < backlogSnapshotRefreshInterval {
+		return
+	}
+
+	r.lastSnapshot = now
+	snapshot, err := store.readActiveBacklogSnapshot(ctx)
+	if err != nil {
+		if !isContextDone(err) {
+			r.logger.Warn("webhook_inbox_active_snapshot_failed", slog.Any("error", err))
+		}
+
+		return
+	}
+
+	r.snapshotMu.Lock()
+	r.backlog.Pending = snapshot.Pending
+	r.backlog.Processing = snapshot.Processing
+	r.backlog.OldestAge = snapshot.OldestAge
+	r.backlog.OldestRetryAge = snapshot.OldestRetryAge
+	r.snapshotMu.Unlock()
+}
+
+func (r *Runtime) refreshTerminalBacklogIfDue(
+	ctx context.Context,
+	now time.Time,
+	store splitBacklogSnapshotStore,
+) {
+	r.snapshotMu.RLock()
+	lastRefresh := r.backlog.terminalRefreshAt
+	r.snapshotMu.RUnlock()
+	if !lastRefresh.IsZero() && now.Sub(lastRefresh) < terminalBacklogSnapshotRefreshInterval {
+		return
+	}
+
+	r.snapshotMu.Lock()
+	r.backlog.terminalRefreshAt = now
+	r.snapshotMu.Unlock()
+
+	snapshot, err := store.readTerminalBacklogSnapshot(ctx)
+	if err != nil {
+		if !isContextDone(err) {
+			r.logger.Warn("webhook_inbox_terminal_snapshot_failed", slog.Any("error", err))
+		}
+
+		return
+	}
+
+	r.snapshotMu.Lock()
+	r.backlog.Dead = snapshot.Dead
+	r.backlog.OldestDeadAge = snapshot.OldestDeadAge
+	r.snapshotMu.Unlock()
 }
