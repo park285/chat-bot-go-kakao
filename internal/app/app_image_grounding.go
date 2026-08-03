@@ -33,6 +33,11 @@ func (a *cliproxyImageCreatorAdapter) groundImagePrompt(ctx context.Context, use
 		return "", fmt.Errorf("image grounding mode is %q, want force", a.grounding)
 	}
 
+	model := a.model
+	if a.backend == config.ImageGenerationBackendImagesAPI {
+		model = a.apiGroundingModel
+	}
+
 	result, err := a.groundingClient.Complete(ctx, &cliproxy.CompletionRequest{
 		Messages: []cliproxy.Message{
 			{Role: cliproxy.MessageRoleDeveloper, Content: imageGroundingDeveloperInstruction()},
@@ -40,7 +45,7 @@ func (a *cliproxyImageCreatorAdapter) groundImagePrompt(ctx context.Context, use
 		},
 		AllowWebSearch:   true,
 		RequireWebSearch: true,
-		Model:            a.model,
+		Model:            model,
 		ResponseFormat:   imageGroundingResponseFormat(),
 	})
 	if err != nil {

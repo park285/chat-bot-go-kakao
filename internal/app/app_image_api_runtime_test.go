@@ -12,6 +12,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
+const imageAPIGroundingTestResponse = `{"id":"resp-ground","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"visual reference"}},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{\"visual_facts\":[\"grounded violet face\"],\"uncertainties\":[]}","annotations":[]}]}]}`
+
 type imagesAPIBackendRecorder struct {
 	t                 *testing.T
 	imageStatus       int
@@ -37,7 +39,21 @@ func (s *imagesAPIBackendRecorder) handleGrounding(w http.ResponseWriter, r *htt
 	s.t.Helper()
 
 	s.groundingRequests.Add(1)
-	http.Error(w, `{"error":{"code":"internal_server_error"}}`, http.StatusBadGateway)
+
+	body := decodeJSONRequestBody(s.t, r)
+	if !isImageGroundingRequest(body) {
+		s.t.Fatalf("responses request = %#v, want grounding only", body)
+	}
+
+	if got := body["model"]; got != config.DefaultImageAPIGroundingModel {
+		http.Error(w, `{"error":{"code":"internal_server_error"}}`, http.StatusBadGateway)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+
+	_, _ = io.WriteString(w, imageAPIGroundingTestResponse)
 }
 
 func (s *imagesAPIBackendRecorder) handleGeneration(w http.ResponseWriter, r *http.Request) {
@@ -77,13 +93,13 @@ func assertImagesAPIGenerationRequest(t *testing.T, body map[string]any, quality
 
 	prompt, _ := body["prompt"].(string)
 
-	for _, want := range []string{"blue cube", "draw safely", imageGenerationVisibleTextContract()} {
+	for _, want := range []string{"blue cube", "draw safely", "grounded violet face", imageGenerationVisibleTextContract(), imageGroundingTrustBoundaryInstruction()} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt = %q, want substring %q", prompt, want)
 		}
 	}
 
-	for _, unwanted := range []string{imageGroundingTrustBoundaryInstruction(), "Use the image_generation tool"} {
+	for _, unwanted := range []string{"Use the image_generation tool"} {
 		if strings.Contains(prompt, unwanted) {
 			t.Fatalf("prompt = %q, unwanted substring %q", prompt, unwanted)
 		}
@@ -101,6 +117,7 @@ func TestBuildImageRuntime_UsesImagesAPIBackend(t *testing.T) {
 	cfg, client := newCLIProxyImageRuntimeTestSetup(server.URL)
 
 	cfg.ImageGenerationBackend = config.ImageGenerationBackendImagesAPI
+	cfg.ImageAPIGroundingModel = config.DefaultImageAPIGroundingModel
 	cfg.ImageAPIModel = config.DefaultImageAPIModel
 	cfg.ImageGenerationQuality = "medium"
 
@@ -125,8 +142,8 @@ func TestBuildImageRuntime_UsesImagesAPIBackend(t *testing.T) {
 		t.Fatalf("Images API requests = %d, want 1", got)
 	}
 
-	if got := recorder.groundingRequests.Load(); got != 0 {
-		t.Fatalf("grounding requests = %d, want 0 for direct Images API generation", got)
+	if got := recorder.groundingRequests.Load(); got != 1 {
+		t.Fatalf("grounding requests = %d, want 1 through API-key Responses", got)
 	}
 }
 
@@ -141,6 +158,7 @@ func TestImagesAPIBackendDoesNotFallbackToResponsesGeneration(t *testing.T) {
 	cfg, client := newCLIProxyImageRuntimeTestSetup(server.URL)
 
 	cfg.ImageGenerationBackend = config.ImageGenerationBackendImagesAPI
+	cfg.ImageAPIGroundingModel = config.DefaultImageAPIGroundingModel
 	cfg.ImageAPIModel = config.DefaultImageAPIModel
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
@@ -156,8 +174,8 @@ func TestImagesAPIBackendDoesNotFallbackToResponsesGeneration(t *testing.T) {
 		t.Fatal("ImageCreator.GenerateImage() error = nil, want Images API failure")
 	}
 
-	if got := recorder.groundingRequests.Load(); got != 0 {
-		t.Fatalf("grounding requests = %d, want 0 for direct Images API generation", got)
+	if got := recorder.groundingRequests.Load(); got != 1 {
+		t.Fatalf("grounding requests = %d, want 1 through API-key Responses", got)
 	}
 
 	if got := recorder.imageRequests.Load(); got != 1 {

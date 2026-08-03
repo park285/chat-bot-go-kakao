@@ -11,6 +11,7 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 	t.Setenv("IMAGE_GENERATION_ENABLED", "")
 	t.Setenv("IMAGE_GENERATION_BACKEND", "")
 	t.Setenv("IMAGE_GENERATION_MODEL", "")
+	t.Setenv("IMAGE_API_GROUNDING_MODEL", "")
 	t.Setenv("IMAGE_API_MODEL", "")
 	t.Setenv("IMAGE_EDIT_MODEL", "")
 	t.Setenv("IMAGE_GENERATION_SIZE", "")
@@ -35,6 +36,10 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 
 	if cfg.ImageGenerationModel != "gpt-5.6-terra" {
 		t.Fatalf("ImageGenerationModel = %q, want gpt-5.6-terra", cfg.ImageGenerationModel)
+	}
+
+	if cfg.ImageAPIGroundingModel != "gpt-5.6-sol" {
+		t.Fatalf("ImageAPIGroundingModel = %q, want gpt-5.6-sol", cfg.ImageAPIGroundingModel)
 	}
 
 	if cfg.ImageAPIModel != "gpt-image-2" {
@@ -71,6 +76,7 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 	t.Setenv("IMAGE_GENERATION_ENABLED", "false")
 	t.Setenv("IMAGE_GENERATION_BACKEND", ImageGenerationBackendImagesAPI)
 	t.Setenv("IMAGE_GENERATION_MODEL", "gpt-image-orchestrator")
+	t.Setenv("IMAGE_API_GROUNDING_MODEL", "gpt-image-api-grounder")
 	t.Setenv("IMAGE_API_MODEL", "gpt-image-custom-create")
 	t.Setenv("IMAGE_EDIT_MODEL", "gpt-image-custom")
 	t.Setenv("IMAGE_GENERATION_SIZE", "1536x1024")
@@ -95,6 +101,10 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 
 	if cfg.ImageGenerationModel != "gpt-image-orchestrator" {
 		t.Fatalf("ImageGenerationModel = %q, want gpt-image-orchestrator", cfg.ImageGenerationModel)
+	}
+
+	if cfg.ImageAPIGroundingModel != "gpt-image-api-grounder" {
+		t.Fatalf("ImageAPIGroundingModel = %q, want gpt-image-api-grounder", cfg.ImageAPIGroundingModel)
 	}
 
 	if cfg.ImageAPIModel != "gpt-image-custom-create" {
@@ -200,6 +210,7 @@ func TestValidateBotRequiresImageAPIModelForImagesAPIBackend(t *testing.T) {
 	cfg.ImageGenerationBackend = ImageGenerationBackendImagesAPI
 	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
+	cfg.ImageAPIGroundingModel = DefaultImageAPIGroundingModel
 	cfg.ImageAPIModel = ""
 	cfg.ImageEditModel = DefaultImageEditModel
 	cfg.ImageGenerationSize = DefaultImageGenerationSize
@@ -208,6 +219,27 @@ func TestValidateBotRequiresImageAPIModelForImagesAPIBackend(t *testing.T) {
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"IMAGE_API_MODEL is required when IMAGE_GENERATION_BACKEND=images_api",
+	)
+}
+
+func TestValidateBotRequiresImageAPIGroundingModelForImagesAPIBackend(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.ImageGenerationEnabled = true
+	cfg.ImageGenerationBackend = ImageGenerationBackendImagesAPI
+	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
+	cfg.ImageGenerationModel = DefaultImageGenerationModel
+	cfg.ImageAPIGroundingModel = ""
+	cfg.ImageAPIModel = DefaultImageAPIModel
+	cfg.ImageEditModel = DefaultImageEditModel
+	cfg.ImageGenerationSize = DefaultImageGenerationSize
+	cfg.ImageGenerationQuality = DefaultImageGenerationQuality
+	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"IMAGE_API_GROUNDING_MODEL is required when IMAGE_GENERATION_BACKEND=images_api",
 	)
 }
 

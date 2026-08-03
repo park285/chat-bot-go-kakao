@@ -2,7 +2,7 @@
 
 ## Runtime contract
 
-일반 답변 모델의 기본값은 `CHAT_MODEL=gpt-5.6-terra`이며 운영 설정으로 변경할 수 있습니다. 이미지의 Responses 생성·필수 grounding 모델은 `IMAGE_GENERATION_MODEL=gpt-5.6-terra`이며 별도로 override할 수 있습니다. `IMAGE_GENERATION_BACKEND=images_api`를 선택하면 Responses grounding을 호출하지 않고 `IMAGE_API_MODEL`의 `/v1/images/generations` 경로에서 직접 생성합니다. `WEB_SEARCH_MODE`는 다음 두 값만 지원합니다.
+일반 답변 모델의 기본값은 `CHAT_MODEL=gpt-5.6-terra`이며 운영 설정으로 변경할 수 있습니다. 기존 이미지 Responses 생성·필수 grounding 모델은 `IMAGE_GENERATION_MODEL=gpt-5.6-terra`이며 별도로 override할 수 있습니다. `IMAGE_GENERATION_BACKEND=images_api`를 선택하면 API-key Responses의 `IMAGE_API_GROUNDING_MODEL=gpt-5.6-sol`이 `web_search` 시각 사실을 구조화하고, 그 결과를 `IMAGE_API_MODEL`의 `/v1/images/generations` 경로에 전달합니다. `WEB_SEARCH_MODE`는 다음 두 값만 지원합니다.
 
 - `native`(기본값): 일반 답변의 단일 OpenAI Responses completion에 `web_search`를 `auto`로 허용합니다.
 - `disabled`: 일반 답변에서 provider web search tool을 허용하지 않습니다.

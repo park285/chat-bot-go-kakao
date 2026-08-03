@@ -73,6 +73,7 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 			ImageGenerationEnabled:      true,
 			ImageGenerationBackend:      config.ImageGenerationBackendResponses,
 			ImageGenerationModel:        appTestImageModel,
+			ImageAPIGroundingModel:      config.DefaultImageAPIGroundingModel,
 			ImageAPIModel:               config.DefaultImageAPIModel,
 			ImageEditModel:              config.DefaultImageEditModel,
 			ImageGenerationSize:         appTestImageSize,
@@ -89,16 +90,17 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 
 func newTestCLIProxyImageCreator(client *cliproxy.Client) *cliproxyImageCreatorAdapter {
 	return &cliproxyImageCreatorAdapter{
-		client:          client,
-		imagesClient:    cliproxy.NewImagesAPIClient(client),
-		groundingClient: client,
-		backend:         config.ImageGenerationBackendResponses,
-		model:           appTestImageModel,
-		apiModel:        config.DefaultImageAPIModel,
-		editModel:       config.DefaultImageEditModel,
-		size:            appTestImageSize,
-		quality:         appTestImageQuality,
-		moderation:      appTestImageModeration,
-		grounding:       config.DefaultImageGenerationGrounding,
+		client:            client,
+		imagesClient:      cliproxy.NewImagesAPIClient(client),
+		groundingClient:   client,
+		backend:           config.ImageGenerationBackendResponses,
+		model:             appTestImageModel,
+		apiGroundingModel: config.DefaultImageAPIGroundingModel,
+		apiModel:          config.DefaultImageAPIModel,
+		editModel:         config.DefaultImageEditModel,
+		size:              appTestImageSize,
+		quality:           appTestImageQuality,
+		moderation:        appTestImageModeration,
+		grounding:         config.DefaultImageGenerationGrounding,
 	}
 }

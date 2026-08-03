@@ -23,30 +23,37 @@ const (
 )
 
 type cliproxyImageCreatorAdapter struct {
-	client          *cliproxy.Client
-	imagesClient    *cliproxy.ImagesAPIClient
-	groundingClient *cliproxy.Client
-	backend         string
-	model           string
-	apiModel        string
-	editModel       string
-	size            string
-	quality         string
-	moderation      string
-	grounding       string
-	logger          *slog.Logger
+	client            *cliproxy.Client
+	imagesClient      *cliproxy.ImagesAPIClient
+	groundingClient   *cliproxy.Client
+	backend           string
+	model             string
+	apiGroundingModel string
+	apiModel          string
+	editModel         string
+	size              string
+	quality           string
+	moderation        string
+	grounding         string
+	logger            *slog.Logger
 }
 
 func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*draw.DrawImageResult, error) {
+	groundedPrompt, err := a.groundImagePrompt(ctx, userPrompt)
+	if err != nil {
+		return nil, fmt.Errorf("ground image prompt: %w", err)
+	}
+
 	instructions := strings.TrimSpace(systemInstruction)
 	if instructions != "" {
 		instructions += "\n\n"
 	}
 
-	instructions += imageGenerationVisibleTextContract()
+	instructions += imageGenerationVisibleTextContract() + "\n\n"
+	instructions += imageGroundingTrustBoundaryInstruction()
 
 	request := &cliproxy.ImageGenerationRequest{
-		Prompt:       strings.TrimSpace(userPrompt),
+		Prompt:       groundedPrompt,
 		Instructions: instructions,
 		Size:         a.size,
 		Quality:      a.quality,
@@ -55,20 +62,12 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 		OutputFormat: imageOutputFormatPNG,
 	}
 
-	var (
-		result *cliproxy.ImageGenerationResult
-		err    error
-	)
+	var result *cliproxy.ImageGenerationResult
 
 	switch a.backend {
 	case config.ImageGenerationBackendResponses:
-		request.Prompt, err = a.groundImagePrompt(ctx, userPrompt)
-		if err != nil {
-			return nil, fmt.Errorf("ground image prompt: %w", err)
-		}
-
-		request.Instructions += "\n\n" + imageGroundingTrustBoundaryInstruction()
 		request.Instructions += "\n\nUse the image_generation tool to create the requested image. Return the image generation result."
+
 		request.Model = a.model
 		result, err = a.client.GenerateImage(ctx, request)
 	case config.ImageGenerationBackendImagesAPI:

@@ -11,6 +11,7 @@ const (
 	ImageGenerationBackendImagesAPI    = "images_api"
 	DefaultImageGenerationBackend      = ImageGenerationBackendResponses
 	DefaultImageGenerationModel        = DefaultChatModel
+	DefaultImageAPIGroundingModel      = "gpt-5.6-sol"
 	DefaultImageAPIModel               = "gpt-image-2"
 	DefaultImageEditModel              = "gpt-image-2"
 	DefaultImageGenerationSize         = "1024x1536"
@@ -69,6 +70,7 @@ type ImageConfig struct {
 	ImageGenerationEnabled      bool
 	ImageGenerationBackend      string
 	ImageGenerationModel        string
+	ImageAPIGroundingModel      string
 	ImageAPIModel               string
 	ImageEditModel              string
 	ImageGenerationSize         string

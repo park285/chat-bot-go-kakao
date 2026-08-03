@@ -132,6 +132,7 @@ func (c *Config) validateBotImageGeneration() []string {
 
 	problems = appendRequiredString(problems, strings.TrimSpace(c.ImageGenerationModel), "IMAGE_GENERATION_MODEL is required when image generation is enabled")
 	if c.ImageGenerationBackend == ImageGenerationBackendImagesAPI {
+		problems = appendRequiredString(problems, strings.TrimSpace(c.ImageAPIGroundingModel), "IMAGE_API_GROUNDING_MODEL is required when IMAGE_GENERATION_BACKEND=images_api")
 		problems = appendRequiredString(problems, strings.TrimSpace(c.ImageAPIModel), "IMAGE_API_MODEL is required when IMAGE_GENERATION_BACKEND=images_api")
 	}
 
