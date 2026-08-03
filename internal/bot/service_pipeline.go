@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,6 +14,8 @@ import (
 	answergeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 )
 
 func (s *Service) newDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -91,7 +95,10 @@ func validateAnswerOutputs(output answerOutput) error {
 }
 
 func (s *Service) handleGenerationError(ctx context.Context, meta *types.MessageContext, promptText string, generationTimeout time.Duration, err error) {
+	failureReason := classifyGenerationError(err)
+
 	s.metrics.ObserveBotGenerationFailure()
+	s.metrics.ObserveLLMGenerationFailure(failureReason)
 
 	if s.logger != nil {
 		attrs := []slog.Attr{
@@ -100,7 +107,7 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *types.Message
 			slog.String("thread_id", meta.ThreadID),
 			slog.String("session_thread_id", meta.SessionThreadKey()),
 			slog.String("user_id", meta.UserID),
-			slog.String("failure_class", classifyGenerationError(err)),
+			slog.String("failure_class", string(failureReason)),
 			slog.Duration("generation_timeout", generationTimeout),
 			slog.Int("question_length", utf8.RuneCountInString(strings.TrimSpace(promptText))),
 		}
@@ -113,17 +120,34 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *types.Message
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send_failure_message_failed"})
 }
 
-func classifyGenerationError(err error) string {
+func classifyGenerationError(err error) llmmetrics.FailureReason {
 	switch {
 	case errors.Is(err, answergeneration.ErrInsufficientImageVisionBudget):
-		return "insufficient_generation_budget"
+		return llmmetrics.FailureReasonInsufficientGenerationBudget
 	case errors.Is(err, context.DeadlineExceeded):
-		return "deadline_exceeded"
+		return llmmetrics.FailureReasonDeadlineExceeded
 	case errors.Is(err, context.Canceled):
-		return "canceled"
-	default:
-		return "generator_error"
+		return llmmetrics.FailureReasonCanceled
 	}
+
+	if statusCode, ok := cliproxy.ProviderStatusCode(err); ok {
+		switch {
+		case statusCode == http.StatusTooManyRequests:
+			return llmmetrics.FailureReasonRateLimited
+		case statusCode >= http.StatusBadRequest && statusCode < http.StatusInternalServerError:
+			return llmmetrics.FailureReasonProvider4xx
+		case statusCode >= http.StatusInternalServerError && statusCode < 600:
+			return llmmetrics.FailureReasonProvider5xx
+		}
+	}
+
+	var networkError net.Error
+
+	if errors.As(err, &networkError) {
+		return llmmetrics.FailureReasonTransportError
+	}
+
+	return llmmetrics.FailureReasonGeneratorError
 }
 
 func appendRequestTimeoutRemaining(ctx context.Context, attrs []slog.Attr) []slog.Attr {

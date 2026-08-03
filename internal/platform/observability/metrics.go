@@ -19,6 +19,7 @@ type Metrics struct {
 	*artifactDeliveryMetrics
 	*dedupLegacyMetrics
 	questionHelpMetrics
+	*llmGenerationFailureMetrics
 
 	botAskAccepted                   atomic.Uint64
 	botIgnored                       atomic.Uint64
@@ -70,6 +71,7 @@ func NewMetrics() *Metrics {
 	return &Metrics{
 		WebhookMetrics:               obsmetrics.NewWebhookMetrics("chat_bot"),
 		llmGenerationDuration:        obsmetrics.NewHistogram(llmGenerationDurationBuckets),
+		llmGenerationFailureMetrics:  newLLMGenerationFailureMetrics(),
 		guardEvaluations:             newGuardEvaluationMetric(),
 		kakaoFeedEventsDegraded:      newKakaoFeedDegradedMetric(),
 		sessionThreadBindingFailures: newSessionThreadBindingFailureMetric(),
@@ -276,10 +278,8 @@ func (m *Metrics) Handler() http.Handler {
 			return
 		}
 
-		if m.llmGenerationDuration != nil {
-			if !obsmetrics.WriteHistogram(w, "chat_bot_llm_generation_duration_seconds", "Latency of the LLM answer generation call on the !질문 path.", m.llmGenerationDuration.Snapshot()) {
-				return
-			}
+		if !m.writeLLMMetrics(w) {
+			return
 		}
 
 		if !obsmetrics.WriteGauge(w, "chat_bot_chatstats_cursor_entries", "Current number of entries held in the in-memory chat-summary cursor store.", strconv.FormatInt(m.chatStatsCursorEntries.Load(), 10)) {

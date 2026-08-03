@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 )
 
 //nolint:interfacebloat // Bot metrics는 no-op 구현과 함께 하나의 명시적 계약으로 의도적으로 유지한다.
@@ -16,6 +17,7 @@ type botMetrics interface {
 	ObserveGuardBlock()
 	ObserveBotTemplateFailure()
 	ObserveBotGenerationFailure()
+	ObserveLLMGenerationFailure(reason llmmetrics.FailureReason)
 	ObserveBotReplyFailure()
 	ObserveBotAnswerReply()
 	ObserveBotSessionAppendFailure()
@@ -53,6 +55,8 @@ func (noopBotMetrics) ObserveGuardBlock() {}
 func (noopBotMetrics) ObserveBotTemplateFailure() {}
 
 func (noopBotMetrics) ObserveBotGenerationFailure() {}
+
+func (noopBotMetrics) ObserveLLMGenerationFailure(llmmetrics.FailureReason) {}
 
 func (noopBotMetrics) ObserveBotReplyFailure() {}
 

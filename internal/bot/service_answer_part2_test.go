@@ -128,6 +128,8 @@ func TestServiceGenerationFailureLogIncludesSafeContext(t *testing.T) {
 
 	var buf bytes.Buffer
 
+	metrics := &stubMetrics{}
+
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
 	svc := newTestService(
 		t,
@@ -136,7 +138,7 @@ func TestServiceGenerationFailureLogIncludesSafeContext(t *testing.T) {
 		&stubGenerator{err: context.DeadlineExceeded},
 		&stubReplier{},
 		allowGuard{},
-		nil,
+		metrics,
 		Options{GenerationTimeout: 2 * time.Second, AsyncOptions: AsyncOptions{}},
 	)
 
@@ -156,6 +158,10 @@ func TestServiceGenerationFailureLogIncludesSafeContext(t *testing.T) {
 
 	if failure["failure_class"] != "deadline_exceeded" {
 		t.Fatalf("failure_class = %#v", failure["failure_class"])
+	}
+
+	if len(metrics.llmGenerationFailureReasons) != 1 || metrics.llmGenerationFailureReasons[0] != "deadline_exceeded" {
+		t.Fatalf("llm generation failure reasons = %#v", metrics.llmGenerationFailureReasons)
 	}
 
 	if failure["generation_timeout"] == nil {

@@ -4,29 +4,31 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 )
 
 type stubMetrics struct {
-	askAccepted               int
-	ignored                   int
-	usageReplies              int
-	questionHelpCardThrottled int
-	safetyBlocked             int
-	guardBlocked              int
-	templateFailures          int
-	generationFailed          int
-	replyFailed               int
-	answerReplies             int
-	captureEnqueueFailed      int
-	sessionAppendFailed       int
-	alreadyProcessing         int
-	drawAccepted              int
-	drawQueueFull             int
-	commandQueueFull          int
-	irisWebhookRouteRejected  int
-	llmGenerations            int
-	llmInputTokens            int
-	llmCachedInputTokens      int
+	askAccepted                 int
+	ignored                     int
+	usageReplies                int
+	questionHelpCardThrottled   int
+	safetyBlocked               int
+	guardBlocked                int
+	templateFailures            int
+	generationFailed            int
+	replyFailed                 int
+	answerReplies               int
+	captureEnqueueFailed        int
+	sessionAppendFailed         int
+	alreadyProcessing           int
+	drawAccepted                int
+	drawQueueFull               int
+	commandQueueFull            int
+	irisWebhookRouteRejected    int
+	llmGenerations              int
+	llmInputTokens              int
+	llmCachedInputTokens        int
+	llmGenerationFailureReasons []llmmetrics.FailureReason
 }
 
 func (s *stubMetrics) ObserveBotAskAccepted() { s.askAccepted++ }
@@ -44,6 +46,10 @@ func (s *stubMetrics) ObserveGuardBlock() { s.guardBlocked++ }
 func (s *stubMetrics) ObserveBotTemplateFailure() { s.templateFailures++ }
 
 func (s *stubMetrics) ObserveBotGenerationFailure() { s.generationFailed++ }
+
+func (s *stubMetrics) ObserveLLMGenerationFailure(reason llmmetrics.FailureReason) {
+	s.llmGenerationFailureReasons = append(s.llmGenerationFailureReasons, reason)
+}
 
 func (s *stubMetrics) ObserveBotReplyFailure() { s.replyFailed++ }
 

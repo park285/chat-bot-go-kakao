@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 )
 
 func TestObserveLLMGenerationExposesDurationAndTokenCounters(t *testing.T) {
@@ -46,5 +48,28 @@ func TestObserveLLMGenerationSkipsNonPositiveTokens(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("metrics body missing %q:\n%s", want, body)
 		}
+	}
+}
+
+func TestObserveLLMGenerationFailureExposesOnlyBoundedReasons(t *testing.T) {
+	t.Parallel()
+
+	m := NewMetrics()
+	m.ObserveLLMGenerationFailure(llmmetrics.FailureReasonProvider5xx)
+	m.ObserveLLMGenerationFailure(llmmetrics.FailureReason("raw-provider-error"))
+
+	body := renderMetrics(t, m)
+
+	for _, want := range []string{
+		`# TYPE chat_bot_llm_generation_failures_total counter`,
+		`chat_bot_llm_generation_failures_total{reason="provider_5xx"} 1`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("metrics body missing %q:\n%s", want, body)
+		}
+	}
+
+	if strings.Contains(body, "raw-provider-error") {
+		t.Fatalf("metrics body contains unbounded failure reason:\n%s", body)
 	}
 }
