@@ -85,8 +85,8 @@ rm internal/bot/command_lock.go
 
 ```text
 CommandAskImage를 imageController가 아닌 다른 controller로 이동
-CommandResetMemory를 memoryCommandController로 이동
-CommandSessionModelSet handler 이름 변경
+CommandReset을 sessionController가 아닌 다른 controller로 이동
+CommandSessionLoad handler 이름 변경
 ```
 
 ### 2. `enqueueCommandJob`의 lock release 순서를 바꾸지 않습니다.

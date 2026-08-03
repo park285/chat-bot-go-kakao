@@ -155,8 +155,8 @@ func onceFirstToken(onFirstToken cliproxy.FirstTokenFunc) cliproxy.FirstTokenFun
 	}
 }
 
-// 세션이 고른 모델·reasoning effort는 primary 제공자 전용이라 폴백 요청에서는 비워
-// 폴백 클라이언트의 기본 모델로 강제한다.
+// CompletionRequest의 model·reasoning effort override는 primary 제공자 전용이므로
+// 폴백 요청에서는 비워 폴백 클라이언트의 기본 설정을 사용한다.
 func fallbackCompletionRequest(req *cliproxy.CompletionRequest) *cliproxy.CompletionRequest {
 	if req == nil {
 		return nil
