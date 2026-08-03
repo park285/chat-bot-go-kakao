@@ -112,7 +112,7 @@ func newTransport(opt *ClientOptions) *http.Transport {
 	}
 }
 
-func newImageEditHTTPClient(base *http.Transport) *http.Client {
+func newImagesHTTPClient(base *http.Transport) *http.Client {
 	transport := base.Clone()
 
 	transport.ResponseHeaderTimeout = 0

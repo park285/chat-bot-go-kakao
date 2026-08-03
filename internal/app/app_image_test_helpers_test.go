@@ -71,8 +71,10 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 		},
 		ImageConfig: config.ImageConfig{
 			ImageGenerationEnabled:      true,
+			ImageGenerationBackend:      config.ImageGenerationBackendResponses,
 			ImageGenerationModel:        appTestImageModel,
-			ImageEditModel:              "gpt-image-2",
+			ImageAPIModel:               config.DefaultImageAPIModel,
+			ImageEditModel:              config.DefaultImageEditModel,
 			ImageGenerationSize:         appTestImageSize,
 			ImageGenerationQuality:      appTestImageQuality,
 			ImageGenerationModeration:   appTestImageModeration,
@@ -88,9 +90,12 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 func newTestCLIProxyImageCreator(client *cliproxy.Client) *cliproxyImageCreatorAdapter {
 	return &cliproxyImageCreatorAdapter{
 		client:          client,
+		imagesClient:    cliproxy.NewImagesAPIClient(client),
 		groundingClient: client,
+		backend:         config.ImageGenerationBackendResponses,
 		model:           appTestImageModel,
-		editModel:       "gpt-image-2",
+		apiModel:        config.DefaultImageAPIModel,
+		editModel:       config.DefaultImageEditModel,
 		size:            appTestImageSize,
 		quality:         appTestImageQuality,
 		moderation:      appTestImageModeration,

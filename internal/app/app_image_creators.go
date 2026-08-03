@@ -9,6 +9,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
 // imageCreatorIface는 app 배선 계층에서 쓰려고 bot.imageCreator를 미러링한 것이다.
@@ -23,8 +24,11 @@ const (
 
 type cliproxyImageCreatorAdapter struct {
 	client          *cliproxy.Client
+	imagesClient    *cliproxy.ImagesAPIClient
 	groundingClient *cliproxy.Client
+	backend         string
 	model           string
+	apiModel        string
 	editModel       string
 	size            string
 	quality         string
@@ -48,16 +52,29 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 	instructions += imageGroundingTrustBoundaryInstruction() + "\n\n"
 	instructions += "Use the image_generation tool to create the requested image. Return the image generation result."
 
-	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
+	request := &cliproxy.ImageGenerationRequest{
 		Prompt:       groundedPrompt,
 		Instructions: instructions,
-		Model:        a.model,
 		Size:         a.size,
 		Quality:      a.quality,
 		Moderation:   a.moderation,
 		Action:       "generate",
 		OutputFormat: imageOutputFormatPNG,
-	})
+	}
+
+	var result *cliproxy.ImageGenerationResult
+
+	switch a.backend {
+	case config.ImageGenerationBackendResponses:
+		request.Model = a.model
+		result, err = a.client.GenerateImage(ctx, request)
+	case config.ImageGenerationBackendImagesAPI:
+		request.Model = a.apiModel
+		result, err = a.imagesClient.GenerateImage(ctx, request)
+	default:
+		return nil, fmt.Errorf("generate image: unsupported backend %q", a.backend)
+	}
+
 	if err != nil {
 		if mapped := mapCliproxyImageError(err); mapped != nil {
 			return nil, fmt.Errorf("generate image: %w", mapped)

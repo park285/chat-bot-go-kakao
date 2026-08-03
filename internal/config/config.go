@@ -7,7 +7,11 @@ import (
 
 const (
 	DefaultChatModel                   = "gpt-5.6-terra"
+	ImageGenerationBackendResponses    = "responses"
+	ImageGenerationBackendImagesAPI    = "images_api"
+	DefaultImageGenerationBackend      = ImageGenerationBackendResponses
 	DefaultImageGenerationModel        = DefaultChatModel
+	DefaultImageAPIModel               = "gpt-image-2"
 	DefaultImageEditModel              = "gpt-image-2"
 	DefaultImageGenerationSize         = "1024x1536"
 	DefaultImageGenerationQuality      = "high"
@@ -63,7 +67,9 @@ type CLIProxyConfig struct {
 
 type ImageConfig struct {
 	ImageGenerationEnabled      bool
+	ImageGenerationBackend      string
 	ImageGenerationModel        string
+	ImageAPIModel               string
 	ImageEditModel              string
 	ImageGenerationSize         string
 	ImageGenerationQuality      string

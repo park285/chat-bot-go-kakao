@@ -65,8 +65,11 @@ func buildCLIProxyImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Clien
 
 	return &cliproxyImageCreatorAdapter{
 		client:          cliProxyClient,
+		imagesClient:    cliproxy.NewImagesAPIClient(cliProxyClient),
 		groundingClient: buildCLIProxyImageGroundingClient(in),
+		backend:         in.Cfg.ImageGenerationBackend,
 		model:           in.Cfg.ImageGenerationModel,
+		apiModel:        in.Cfg.ImageAPIModel,
 		editModel:       in.Cfg.ImageEditModel,
 		size:            in.Cfg.ImageGenerationSize,
 		quality:         in.Cfg.ImageGenerationQuality,

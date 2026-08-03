@@ -189,7 +189,7 @@ func TestGenerateImageEditDoesNotClassifyOversizedProviderErrorBody(t *testing.T
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 
-		_, _ = io.WriteString(w, `{"error":{"message":"`+strings.Repeat("private-provider-body", maxImageEditErrorResponseBytes)+`","code":"moderation_blocked"}}`)
+		_, _ = io.WriteString(w, `{"error":{"message":"`+strings.Repeat("private-provider-body", maxImageAPIErrorResponseBytes)+`","code":"moderation_blocked"}}`)
 	}))
 	defer server.Close()
 
@@ -233,13 +233,13 @@ func assertImageEditFields(t *testing.T, r *http.Request) {
 	t.Helper()
 
 	for field, want := range map[string]string{
-		imageEditFieldModel: testImageEditModel,
-		"prompt":            "clean up the skin",
-		"size":              "1024x1536",
-		"quality":           imageGenerationQualityHigh,
-		"moderation":        "low",
-		"output_format":     "png",
-		"response_format":   "b64_json",
+		payloadFieldModel: testImageEditModel,
+		"prompt":          "clean up the skin",
+		"size":            "1024x1536",
+		"quality":         imageGenerationQualityHigh,
+		"moderation":      "low",
+		"output_format":   "png",
+		"response_format": "b64_json",
 	} {
 		if got := r.FormValue(field); got != want {
 			t.Fatalf("form %s = %q, want %q", field, got, want)

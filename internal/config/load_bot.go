@@ -136,7 +136,9 @@ func applyBotImageEnvConfig(cfg *Config) error {
 	cfg.ImageQuotaExemptRoomIDs = exemptRoomIDs
 	cfg.ImageQuotaExemptUserIDs = exemptUserIDs
 	cfg.ImageGenerationEnabled = envutil.Bool("IMAGE_GENERATION_ENABLED", true)
+	cfg.ImageGenerationBackend = strings.ToLower(strings.TrimSpace(envutil.String("IMAGE_GENERATION_BACKEND", DefaultImageGenerationBackend)))
 	cfg.ImageGenerationModel = envutil.String("IMAGE_GENERATION_MODEL", DefaultImageGenerationModel)
+	cfg.ImageAPIModel = envutil.String("IMAGE_API_MODEL", DefaultImageAPIModel)
 	cfg.ImageEditModel = envutil.String("IMAGE_EDIT_MODEL", DefaultImageEditModel)
 	cfg.ImageGenerationSize = envutil.String("IMAGE_GENERATION_SIZE", DefaultImageGenerationSize)
 	cfg.ImageGenerationQuality = strings.ToLower(strings.TrimSpace(envutil.String("IMAGE_GENERATION_QUALITY", DefaultImageGenerationQuality)))

@@ -94,7 +94,7 @@ func newCLIProxyImageEditServer(t *testing.T, expectedEdit string) *httptest.Ser
 		}
 
 		for field, want := range map[string]string{
-			"model":           "gpt-image-2",
+			"model":           config.DefaultImageEditModel,
 			"size":            appTestImageSize,
 			"quality":         appTestImageQuality,
 			"moderation":      appTestImageModeration,

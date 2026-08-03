@@ -3,43 +3,18 @@ package cliproxy
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
-	"log/slog"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 const (
-	maxImageEditResponseBytes      = maxSSEEventBytes
-	maxImageEditErrorResponseBytes = 4 << 10
-	imageEditFieldModel            = "model"
-	imageEditPNGMediaType          = "image/png"
-	imageEditModerationBlockedCode = "moderation_blocked"
+	imageEditPNGMediaType = "image/png"
 )
-
-type imageEditResponse struct {
-	Data []struct {
-		B64JSON string `json:"b64_json"`
-	} `json:"data"`
-}
-
-type imageEditErrorResponse struct {
-	Error struct {
-		Code              string `json:"code"`
-		ModerationDetails struct {
-			ModerationStage string   `json:"moderation_stage"`
-			Categories      []string `json:"categories"`
-		} `json:"moderation_details"`
-	} `json:"error"`
-}
 
 func (c *Client) GenerateImageEdit(ctx context.Context, req *ImageGenerationRequest) (*ImageGenerationResult, error) {
 	if c == nil {
@@ -106,16 +81,16 @@ func buildImageEditRequestBody(req *ImageGenerationRequest) ([]byte, string, err
 
 	w := multipart.NewWriter(&body)
 	fields := map[string]string{
-		imageEditFieldModel: strings.TrimSpace(req.Model),
+		payloadFieldModel:   strings.TrimSpace(req.Model),
 		"prompt":            strings.TrimSpace(req.Prompt),
-		"size":              defaultImageGenerationSize(req.Size),
-		"quality":           defaultImageGenerationQuality(req.Quality),
+		payloadFieldSize:    defaultImageGenerationSize(req.Size),
+		payloadFieldQuality: defaultImageGenerationQuality(req.Quality),
 		"moderation":        strings.TrimSpace(req.Moderation),
-		"output_format":     defaultImageGenerationOutputFormat(req.OutputFormat),
+		payloadFieldOutput:  defaultImageGenerationOutputFormat(req.OutputFormat),
 		"response_format":   "b64_json",
 	}
 
-	for _, field := range []string{imageEditFieldModel, "prompt", "size", "quality", "moderation", "output_format", "response_format"} {
+	for _, field := range []string{payloadFieldModel, "prompt", payloadFieldSize, payloadFieldQuality, "moderation", payloadFieldOutput, "response_format"} {
 		if fields[field] == "" {
 			continue
 		}
@@ -176,7 +151,7 @@ func imageEditFileMetadata(input *ImageGenerationInputImage) (string, string, er
 }
 
 func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType string, source *ImageGenerationRequest) (*ImageGenerationResult, error) {
-	if c == nil || c.imageEditHTTP == nil {
+	if c == nil || c.imagesHTTP == nil {
 		return nil, errors.New("image edit http client unavailable")
 	}
 
@@ -188,7 +163,7 @@ func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType stri
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	req.Header.Set("Content-Type", contentType)
 
-	resp, err := doHTTP(c.imageEditHTTP, req)
+	resp, err := doHTTP(c.imagesHTTP, req)
 	if err != nil {
 		return nil, fmt.Errorf("do image edit request: %w", err)
 	}
@@ -200,70 +175,13 @@ func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType stri
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("classify image edit provider response: %w", imageEditProviderError(resp, c.logger))
+		return nil, fmt.Errorf("classify image edit provider response: %w", imageAPIProviderError(resp, c.logger, "image edit", "image_edit_moderation_blocked"))
 	}
 
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxImageEditResponseBytes+1))
+	result, err := decodeImageAPIResponse(resp.Body, source, ErrMalformedProviderEnvelope)
 	if err != nil {
-		return nil, fmt.Errorf("read image edit response: %w", err)
+		return nil, fmt.Errorf("decode image edit response: %w", err)
 	}
 
-	if len(raw) > maxImageEditResponseBytes {
-		return nil, ErrResponseOutputTooLarge
-	}
-
-	var decoded imageEditResponse
-
-	decodeErr := json.Unmarshal(raw, &decoded)
-	if decodeErr != nil || len(decoded.Data) == 0 {
-		return nil, ErrMalformedProviderEnvelope
-	}
-
-	imageData, err := base64.StdEncoding.DecodeString(strings.TrimSpace(decoded.Data[0].B64JSON))
-	if err != nil || len(imageData) == 0 {
-		return nil, ErrMalformedProviderEnvelope
-	}
-
-	return &ImageGenerationResult{
-		ImageData: imageData,
-		MIMEType:  imageGenerationMIMEType(source.OutputFormat),
-		Model:     strings.TrimSpace(source.Model),
-	}, nil
-}
-
-func imageEditProviderError(resp *http.Response, logger *slog.Logger) error {
-	if resp == nil {
-		return errors.New("image edit provider response is nil")
-	}
-
-	statusErr := contentFreeProviderStatusError("image edit", resp.StatusCode)
-
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxImageEditErrorResponseBytes+1))
-	if err != nil || len(raw) > maxImageEditErrorResponseBytes {
-		return statusErr
-	}
-
-	var decoded imageEditErrorResponse
-
-	if err := json.Unmarshal(raw, &decoded); err != nil {
-		return statusErr
-	}
-
-	if strings.TrimSpace(decoded.Error.Code) != imageEditModerationBlockedCode {
-		return statusErr
-	}
-
-	logImageEditModerationBlock(logger, &decoded)
-
-	return fmt.Errorf("%w: %w", ErrImageGenerationRefused, statusErr)
-}
-
-func logImageEditModerationBlock(logger *slog.Logger, decoded *imageEditErrorResponse) {
-	if logger == nil {
-		return
-	}
-
-	logger.Warn("image_edit_moderation_blocked",
-		"moderation_stage", strings.TrimSpace(decoded.Error.ModerationDetails.ModerationStage),
-		"categories", strings.Join(decoded.Error.ModerationDetails.Categories, ","))
+	return result, nil
 }
