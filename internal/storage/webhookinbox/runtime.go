@@ -38,6 +38,8 @@ type Runtime struct {
 	deadReasons map[DeadReason]uint64
 }
 
+var _ webhook.MessageAdmitter = (*Runtime)(nil)
+
 // NewRuntime은 durable inbox consumer를 시작한다.
 func NewRuntime(parent context.Context, store Store, downstream webhook.MessageHandler, config RuntimeConfig) (*Runtime, error) {
 	if store == nil {
@@ -104,15 +106,6 @@ func (r *Runtime) AdmitMessage(ctx context.Context, message *webhook.Message) er
 	}
 
 	return nil
-}
-
-// HandleMessage는 MessageHandler 호환 경계다. Durable admission 모드에서는 HTTP 경로가 호출하지 않는다.
-func (r *Runtime) HandleMessage(ctx context.Context, message *webhook.Message) {
-	if r == nil || r.downstream == nil {
-		return
-	}
-
-	r.downstream.HandleMessage(ctx, message)
 }
 
 // CloseContext는 claim을 멈춘 뒤 queued drop/finalize와 in-flight cancellation을 완료한다.
