@@ -45,12 +45,13 @@ type Store interface {
 // BacklogSnapshot은 아직 managed pool로 전달되지 않은 durable backlog 상태다.
 // Dead 계열 필드는 backlog에 포함되지 않는 영구 유실 잔량이므로 Pending/OldestAge에 합산하지 않는다.
 type BacklogSnapshot struct {
-	Pending        int
-	Processing     int
-	Dead           int
-	OldestAge      time.Duration
-	OldestRetryAge time.Duration
-	OldestDeadAge  time.Duration
+	Pending           int
+	Processing        int
+	Dead              int
+	OldestAge         time.Duration
+	OldestRetryAge    time.Duration
+	OldestDeadAge     time.Duration
+	terminalRefreshAt time.Time
 }
 
 // RuntimeConfig는 durable inbox consumer의 immutable startup policy다.
