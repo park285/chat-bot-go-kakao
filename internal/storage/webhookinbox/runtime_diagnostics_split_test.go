@@ -50,7 +50,7 @@ func TestRuntimeRefreshesActiveAndTerminalSnapshotsAtIndependentCadence(t *testi
 			OldestDeadAge: 3 * time.Hour,
 		},
 	}
-	runtime := &Runtime{store: store, logger: slog.New(slog.DiscardHandler)}
+	runtime := &Runtime{store: store, logger: slog.Default()}
 	started := time.Unix(1_700_000_000, 0)
 
 	runtime.refreshBacklogIfDue(t.Context(), started)
