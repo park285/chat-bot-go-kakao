@@ -8,7 +8,7 @@
 
 관리형 대화 세션은 PostgreSQL `session_metadata`의 정확한 `room_id + user_id + thread_id` 바인딩으로 복원합니다. Iris가 open-chat root에 `threadId`를 주지 않으면 canonical `ChatLogID`를 그 요청의 thread key로 사용하므로, 같은 사용자의 서로 다른 root 질문도 각각 새 세션을 엽니다. Valkey의 `room + user` 활성 포인터는 세션 목록·전환과 thread 신호가 전혀 없는 대화의 명시적 현재 선택만 나타내며, thread가 있는 요청에서 다른 thread의 대화 컨텍스트를 선택하는 근거로 사용하지 않습니다. 메타데이터 조회가 실패하면 다른 활성 세션으로 fallback하지 않습니다. 같은 thread 문자열이라도 `user_id`가 다르면 별도 owner입니다.
 
-사용자가 `!세션 <번호>`로 명시적으로 불러온 경우에만 `session_thread_bindings.binding_kind = 'explicit_load'` alias가 해당 thread에서 세션을 복원합니다. 답변 outbox와 과거 호환 경로가 만든 `implicit_reply` alias는 보존되지만 자동 세션 해석에는 사용하지 않습니다. Iris thread reference에는 원문 작성자 ID가 없으므로 `!질문`과 이미지 질문은 implicit thread 원문·이미지를 prompt에 넣지 않으며, 사용자가 실제 reply로 지정한 explicit reference만 grounding합니다.
+사용자가 `!세션 <번호>`로 명시적으로 불러온 경우에만 `session_thread_bindings.binding_kind = 'explicit_load'` alias가 해당 thread에서 세션을 복원합니다. 답변 outbox와 과거 호환 경로가 만든 `implicit_reply` alias는 보존되지만 자동 세션 해석에는 사용하지 않습니다. Iris thread reference에는 원문 작성자 ID가 없으므로 `!질문`과 이미지 질문은 implicit thread의 원문·복합 이미지를 prompt에 넣지 않습니다. 단, Iris가 source row에서 만든 canonical `src_type="2"` 단일 이미지는 `srcLogId`가 현재 `threadId`와 정확히 일치할 때만 이미지 질문에 grounding합니다. 일반톡에서 사용자가 실제 reply로 지정한 explicit reference grounding은 그대로 유지합니다.
 
 사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 보존 기간은 `receive.dedup_ttl_ms`보다 짧게 설정할 수 없습니다.
 

@@ -28,6 +28,33 @@ func TestReferencedSourceTypeCompatibility(t *testing.T) {
 	}
 }
 
+func TestReferencedSourceLogIDCompatibility(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		canonical string
+		legacy    string
+		want      string
+	}{
+		{name: "canonical", canonical: `"source-1"`, want: "source-1"},
+		{name: "legacy alias", legacy: `"source-2"`, want: "source-2"},
+		{name: "matching aliases", canonical: `"source-3"`, legacy: `"source-3"`, want: "source-3"},
+		{name: "conflicting aliases fail closed", canonical: `"source-4"`, legacy: `"foreign"`},
+		{name: "non-string fails closed", canonical: `42`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := referencedSourceLogID([]byte(tt.canonical), []byte(tt.legacy)); got != tt.want {
+				t.Fatalf("referencedSourceLogID() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestParseReferencedReplyContextType71CanonicalImages(t *testing.T) {
 	t.Parallel()
 
@@ -216,11 +243,14 @@ func assertCanonicalReferenceGrounding(
 func TestServiceDoesNotGroundImplicitOpenThreadContextForQuestion(t *testing.T) {
 	t.Parallel()
 
-	for _, attachment := range []string{
-		canonicalType27Attachment,
-		canonicalType71Attachment,
-		`{"src_type":"27","src_message":"비교 대상","src_images":[],"src_images_truncated":false}`,
-		`{"src_type":"71","src_message":"검색 결과 원문","src_images":[],"src_images_truncated":false}`,
+	for _, source := range []struct {
+		threadID   string
+		attachment string
+	}{
+		{threadID: "source-rich", attachment: canonicalType27Attachment},
+		{threadID: "source-search", attachment: canonicalType71Attachment},
+		{threadID: "source-rich", attachment: `{"src_type":"27","srcLogId":"source-rich","src_message":"비교 대상","src_images":[],"src_images_truncated":false}`},
+		{threadID: "source-search", attachment: `{"src_type":"71","srcLogId":"source-search","src_message":"검색 결과 원문","src_images":[],"src_images_truncated":false}`},
 	} {
 		generator := &stubGenerator{reply: testActionAnswer}
 		svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{})
@@ -230,9 +260,9 @@ func TestServiceDoesNotGroundImplicitOpenThreadContextForQuestion(t *testing.T) 
 			RoomID:      captureTestRoomID,
 			UserID:      captureTestUserID,
 			Type:        "1",
-			ThreadID:    "source-thread",
+			ThreadID:    source.threadID,
 			ThreadScope: 3,
-			Attachment:  attachment,
+			Attachment:  source.attachment,
 		})
 
 		if generator.calls != 1 || len(generator.input.InputImages) != 0 {

@@ -20,6 +20,7 @@ type referencedReplyContext struct {
 	ExplicitReply   bool
 	ThreadReference bool
 	SourceType      string
+	SourceLogID     string
 	SourceText      string
 	ImageURLs       []string
 	VisualDeclared  bool
@@ -29,6 +30,8 @@ type referencedReplyContext struct {
 type referencedReplyWire struct {
 	SourceType       json.RawMessage `json:"src_type"`
 	SourceTypeAlt    json.RawMessage `json:"srcType"`
+	SourceLogID      json.RawMessage `json:"srcLogId"`
+	SourceLogIDAlt   json.RawMessage `json:"src_logId"`
 	SourceMessage    string          `json:"src_message"`
 	SourceMessageAlt string          `json:"srcMessage"`
 	SourceImages     []struct {
@@ -61,7 +64,9 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 		return context
 	}
 
+	context.SourceLogID = referencedSourceLogID(wire.SourceLogID, wire.SourceLogIDAlt)
 	context.SourceType = referencedSourceType(wire.SourceType, wire.SourceTypeAlt)
+
 	if context.SourceType == "" {
 		resolution := image.ResolveReferencedImage(msg.Type, msg.Attachment, msg.ThreadID, msg.ThreadScope)
 		if resolution.URL != "" {
@@ -99,6 +104,35 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 	}
 
 	return context
+}
+
+func referencedSourceLogID(primary, alternate json.RawMessage) string {
+	primaryID := referencedSourceLogIDValue(primary)
+	alternateID := referencedSourceLogIDValue(alternate)
+
+	if primaryID != "" && alternateID != "" && primaryID != alternateID {
+		return ""
+	}
+
+	if primaryID != "" {
+		return primaryID
+	}
+
+	return alternateID
+}
+
+func referencedSourceLogIDValue(raw json.RawMessage) string {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return ""
+	}
+
+	var value string
+
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return ""
+	}
+
+	return strings.TrimSpace(value)
 }
 
 func referencedSourceType(primary, alternate json.RawMessage) string {
