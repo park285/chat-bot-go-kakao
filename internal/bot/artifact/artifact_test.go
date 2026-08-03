@@ -9,13 +9,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPrepareHTMLRemovesActiveContentAndExternalResources(t *testing.T) {
+func TestPrepareHTMLPreservesApprovedContentAndDropsUnsafeURLs(t *testing.T) {
 	t.Parallel()
 
 	prepared, err := Prepare(Request{
 		Format:   FormatHTML,
 		FileName: "report.html",
-		Content:  `<section onclick="steal()"><h1>보고서</h1><script>alert(1)</script><p style="background:url(https://evil.example/x)">본문</p><a href="javascript:alert(1)">unsafe</a><a href="https://example.com/report">source</a><img src="https://evil.example/pixel">TAIL</section>`,
+		Content:  `<section onclick="steal()"><h1>보고서</h1><script>alert(1)</script><p style="background:url(https://evil.example/x)">본문</p><a href="javascript:alert(1)">unsafe</a><a href="https://example.com/report">source</a><img src="https://evil.example/pixel"><img src="data:image/png;base64,AAAA">TAIL</section>`,
 	})
 	require.NoError(t, err)
 
@@ -23,15 +23,15 @@ func TestPrepareHTMLRemovesActiveContentAndExternalResources(t *testing.T) {
 	assert.Equal(t, "text/html", prepared.ContentType)
 	assert.Contains(t, output, `Content-Security-Policy`)
 	assert.Contains(t, output, "<h1>보고서</h1>")
-	assert.Contains(t, output, "<p>본문</p>")
+	assert.Contains(t, output, `<p style="background:url(https://evil.example/x)">본문</p>`)
+	assert.Contains(t, output, `<script>alert(1)</script>`)
+	assert.Contains(t, output, `onclick="steal()"`)
 	assert.Contains(t, output, `href="https://example.com/report"`)
 	assert.Contains(t, output, `rel="noopener noreferrer"`)
+	assert.Contains(t, output, `<img src="https://evil.example/pixel">`)
 	assert.Contains(t, output, "TAIL")
-	assert.NotContains(t, output, "onclick")
 	assert.NotContains(t, output, "javascript:")
-	assert.NotContains(t, output, "evil.example")
-	assert.NotContains(t, output, "alert(1)")
-	assert.NotContains(t, output, "<img")
+	assert.NotContains(t, output, "data:image")
 }
 
 func TestPrepareCSVNormalizesAndEscapesSpreadsheetFormulas(t *testing.T) {

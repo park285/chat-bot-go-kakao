@@ -28,6 +28,9 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 			AllowWebSearch: false,
 			Model:          s.defaultChatModel,
 		}
+		if s.shouldUseStructuredOutputs(parse.CommandAskImage) {
+			req.ResponseFormat = s.structuredResponseFormat(parse.CommandAskImage)
+		}
 
 		return ac.RunWithProgressNotifiers(ctx, meta, func() (cliproxy.CompletionResult, error) {
 			return s.generator.Complete(ctx, &req)

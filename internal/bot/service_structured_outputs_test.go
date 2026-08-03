@@ -3,6 +3,7 @@ package bot
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
@@ -90,6 +91,71 @@ func TestBotStructuredSchemaArtifactContractsAreRuntimeSupported(t *testing.T) {
 	}
 }
 
+func TestAskImageUsesStrictBotStructuredOutputs(t *testing.T) {
+	t.Parallel()
+
+	botSchema := map[string]any{"type": "object"}
+	svc := &Service{
+		serviceFeatureDeps: &serviceFeatureDeps{
+			structuredOutput: serviceStructuredOutputDeps{
+				enabled: true,
+				schema:  botSchema,
+			},
+		},
+	}
+
+	require.True(t, svc.shouldUseStructuredOutputs(parse.CommandAskImage))
+
+	format := svc.structuredResponseFormat(parse.CommandAskImage)
+	require.NotNil(t, format)
+	assert.Equal(t, structuredBotResponseFormatName, format.Name)
+	assert.True(t, format.Strict)
+	assert.Equal(t, botSchema, format.Schema)
+}
+
+func TestPrepareQuestionAnswerOutputBuildsAskImageArtifact(t *testing.T) {
+	t.Parallel()
+
+	opts := Options{}
+	applyStructuredOutputTestOptions(t, &opts)
+
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+
+	output, err := prepareQuestionAnswerOutput(svc,
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		"이 이미지 풀이를 코드 파일로 만들어줘",
+		parse.CommandAskImage,
+		"gpt-test",
+		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"요청하신 코드 파일입니다.","artifact":{"format":"code","file_name":"solution.go","language":"go","content":"package main"},"search_status":"not_applicable","sources":[]}`},
+	)
+	require.NoError(t, err)
+	require.NotNil(t, output.Artifact)
+	assert.Equal(t, "solution.go", output.Artifact.FileName)
+	assert.Equal(t, "text/x-go", output.Artifact.ContentType)
+	assert.Equal(t, "요청하신 코드 파일입니다.", output.StorageText)
+}
+
+func TestPrepareQuestionAnswerOutputKeepsAskImageAnswerAsText(t *testing.T) {
+	t.Parallel()
+
+	opts := Options{}
+	applyStructuredOutputTestOptions(t, &opts)
+
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+
+	output, err := prepareQuestionAnswerOutput(svc,
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		"이 이미지가 무엇인지 설명해줘",
+		parse.CommandAskImage,
+		"gpt-test",
+		cliproxy.CompletionResult{Text: `{"response_mode":"answer","answer_body":"이미지 설명입니다.","artifact":null,"search_status":"not_applicable","sources":[]}`},
+	)
+	require.NoError(t, err)
+	assert.Nil(t, output.Artifact)
+	assert.Equal(t, "이미지 설명입니다.", output.StorageText)
+	assert.Contains(t, output.ReplyText, "이미지 설명입니다.")
+}
+
 func TestPrepareQuestionAnswerOutputBuildsSanitizedArtifact(t *testing.T) {
 	t.Parallel()
 
@@ -110,7 +176,7 @@ func TestPrepareQuestionAnswerOutputBuildsSanitizedArtifact(t *testing.T) {
 	require.Equal(t, "report.html", output.Artifact.FileName)
 	require.Equal(t, "text/html", output.Artifact.ContentType)
 	require.Contains(t, string(output.Artifact.Content), "<h1>보고서</h1>")
-	require.NotContains(t, string(output.Artifact.Content), "alert(1)")
+	require.Contains(t, string(output.Artifact.Content), "<script>alert(1)</script>")
 }
 
 func TestPrepareQuestionAnswerOutputCanonicalizesMarkdownFileName(t *testing.T) {

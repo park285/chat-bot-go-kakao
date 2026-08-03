@@ -32,8 +32,12 @@ func (s *Service) shouldUseStructuredOutputs(commandKind parse.CommandKind) bool
 		return false
 	}
 
+	if isQuestionCommand(commandKind) {
+		return true
+	}
+
 	switch commandKind {
-	case parse.CommandAsk, parse.CommandLaw, parse.CommandSimStart, parse.CommandSimAction:
+	case parse.CommandLaw, parse.CommandSimStart, parse.CommandSimAction:
 		return true
 	default:
 		return false
@@ -41,9 +45,11 @@ func (s *Service) shouldUseStructuredOutputs(commandKind parse.CommandKind) bool
 }
 
 func (s *Service) structuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat {
-	switch commandKind {
-	case parse.CommandAsk:
+	if isQuestionCommand(commandKind) {
 		return structuredResponseFormatForSchema(structuredBotResponseFormatName, s.structuredOutput.schema)
+	}
+
+	switch commandKind {
 	case parse.CommandLaw:
 		return structuredResponseFormatForSchema(structuredLawResponseFormatName, s.structuredOutput.lawSchema)
 	case parse.CommandSimStart, parse.CommandSimAction:
@@ -61,7 +67,7 @@ func prepareQuestionAnswerOutput(
 	model string,
 	completion cliproxy.CompletionResult,
 ) (answerOutput, error) {
-	if commandKind != parse.CommandAsk || !s.shouldUseStructuredOutputs(commandKind) || s.structuredOutput.renderer == nil {
+	if !isQuestionCommand(commandKind) || !s.shouldUseStructuredOutputs(commandKind) || s.structuredOutput.renderer == nil {
 		return s.prepareAnswerOutput(meta, promptText, commandKind, model, completion.Text), nil
 	}
 
