@@ -17,39 +17,7 @@ import (
 )
 
 func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, handler webhook.MessageHandler, taskPool webhook.TaskPool) (*webhook.Handler, error) {
-	webhookOptions := []webhook.HandlerOption{
-		webhook.WithWebhookToken(strings.TrimSpace(cfg.IrisWebhookToken)),
-		webhook.WithWebhookLogger(logger),
-		webhook.WithContext(ctx),
-		webhook.WithMetrics(metrics),
-		webhook.WithWorkerCount(cfg.WebhookWorkerCount),
-		webhook.WithQueueSize(cfg.WebhookQueueSize),
-		webhook.WithEnqueueTimeout(cfg.WebhookEnqueueTimeout),
-		webhook.WithHandlerTimeout(cfg.WebhookHandlerTimeout),
-		webhook.WithDedupTTL(cfg.WebhookDedupTTL),
-		webhook.WithDedupTimeout(cfg.WebhookDedupTimeout),
-		webhook.WithMaxBodyBytes(cfg.WebhookMaxBodyBytes),
-	}
-
-	if valkeyClient != nil {
-		deduplicator := valkeydedup.New(valkeyClient)
-
-		bindDedupLegacyMetrics(metrics, deduplicator)
-
-		webhookOptions = append(webhookOptions,
-			webhook.WithDeduplicator(deduplicator),
-			webhook.WithNonceCache(deduplicator),
-		)
-	}
-
-	if admitter, ok := handler.(webhook.MessageAdmitter); ok {
-		wh, err := iris.NewDurableWebhookHandler(admitter, webhookOptions...)
-		if err != nil {
-			return nil, fmt.Errorf("new iris durable webhook handler: %w", err)
-		}
-
-		return wh, nil
-	}
+	webhookOptions := irisWebhookOptions(ctx, logger, metrics, valkeyClient, cfg)
 
 	if taskPool != nil {
 		webhookOptions = append(webhookOptions, webhook.WithTaskPool(taskPool))
@@ -61,6 +29,45 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 	}
 
 	return wh, nil
+}
+
+func buildIrisDurableWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, admitter webhook.MessageAdmitter) (*webhook.Handler, error) {
+	wh, err := iris.NewDurableWebhookHandler(admitter, irisWebhookOptions(ctx, logger, metrics, valkeyClient, cfg)...)
+	if err != nil {
+		return nil, fmt.Errorf("new iris durable webhook handler: %w", err)
+	}
+
+	return wh, nil
+}
+
+func irisWebhookOptions(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config) []webhook.HandlerOption {
+	webhookOptions := make([]webhook.HandlerOption, 0, 13)
+
+	webhookOptions = append(webhookOptions,
+		webhook.WithWebhookToken(strings.TrimSpace(cfg.IrisWebhookToken)),
+		webhook.WithWebhookLogger(logger),
+		webhook.WithContext(ctx),
+		webhook.WithMetrics(metrics),
+		webhook.WithWorkerCount(cfg.WebhookWorkerCount),
+		webhook.WithQueueSize(cfg.WebhookQueueSize),
+		webhook.WithEnqueueTimeout(cfg.WebhookEnqueueTimeout),
+		webhook.WithHandlerTimeout(cfg.WebhookHandlerTimeout),
+		webhook.WithDedupTTL(cfg.WebhookDedupTTL),
+		webhook.WithDedupTimeout(cfg.WebhookDedupTimeout),
+		webhook.WithMaxBodyBytes(cfg.WebhookMaxBodyBytes),
+	)
+
+	if valkeyClient == nil {
+		return webhookOptions
+	}
+
+	deduplicator := valkeydedup.New(valkeyClient)
+	bindDedupLegacyMetrics(metrics, deduplicator)
+
+	return append(webhookOptions,
+		webhook.WithDeduplicator(deduplicator),
+		webhook.WithNonceCache(deduplicator),
+	)
 }
 
 type dedupLegacyReadsSource interface {
