@@ -90,9 +90,13 @@ services:
     networks:
       - default
       - infra
+      - observability-traces
     deploy: *deploy-bot
 
 networks:
   infra:
     external: true
     name: chat-bot-go-kakao_default
+  observability-traces:
+    external: true
+    name: observability-traces
