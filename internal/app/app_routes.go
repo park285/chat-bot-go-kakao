@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -57,16 +58,86 @@ func (a *App) routes() http.Handler {
 		ReadyIncludeDependency: false,
 	})
 
-	return otelhttp.NewHandler(mux, "http.server",
-		otelhttp.WithFilter(func(r *http.Request) bool {
-			switch r.URL.Path {
-			case iris.PathHealth, iris.PathReady, "/ready/runtime", "/metrics":
-				return false
-			default:
-				return true
+	return newPublicOTelHandler(mux, "http.server", func(r *http.Request) bool {
+		switch r.URL.Path {
+		case iris.PathHealth, iris.PathReady, "/ready/runtime", "/metrics":
+			return false
+		default:
+			return true
+		}
+	})
+}
+
+type requestTargetContextKey struct{}
+
+type requestTarget struct {
+	url        *url.URL
+	requestURI string
+}
+
+func newPublicOTelHandler(handler http.Handler, operation string, filter func(*http.Request) bool) http.Handler {
+	restoredHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		target, ok := r.Context().Value(requestTargetContextKey{}).(requestTarget)
+		if !ok {
+			handler.ServeHTTP(w, r)
+
+			return
+		}
+
+		restored := r.Clone(r.Context())
+
+		restored.URL = target.url
+		restored.RequestURI = target.requestURI
+		handler.ServeHTTP(w, restored)
+
+		r.Pattern = restored.Pattern
+	})
+
+	instrumentedOptions := []otelhttp.Option{
+		otelhttp.WithPublicEndpointFn(func(*http.Request) bool { return true }),
+	}
+
+	if filter != nil {
+		instrumentedOptions = append(instrumentedOptions, otelhttp.WithFilter(func(r *http.Request) bool {
+			target, ok := r.Context().Value(requestTargetContextKey{}).(requestTarget)
+			if !ok {
+				return filter(r)
 			}
-		}),
-	)
+
+			restored := r.Clone(r.Context())
+
+			restored.URL = target.url
+			restored.RequestURI = target.requestURI
+
+			return filter(restored)
+		}))
+	}
+
+	instrumented := otelhttp.NewHandler(restoredHandler, operation, instrumentedOptions...)
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := context.WithValue(r.Context(), requestTargetContextKey{}, requestTarget{
+			url:        r.URL,
+			requestURI: r.RequestURI,
+		})
+		traced := r.Clone(ctx)
+
+		if r.URL != nil {
+			sanitizedURL := *r.URL
+
+			sanitizedURL.Path = ""
+			sanitizedURL.RawPath = ""
+			sanitizedURL.RawQuery = ""
+			sanitizedURL.ForceQuery = false
+			sanitizedURL.Fragment = ""
+			sanitizedURL.RawFragment = ""
+			sanitizedURL.Opaque = ""
+			traced.URL = &sanitizedURL
+		}
+
+		traced.RequestURI = ""
+		instrumented.ServeHTTP(w, traced)
+	})
 }
 
 func (a *App) metricsRouteEnabled() bool {

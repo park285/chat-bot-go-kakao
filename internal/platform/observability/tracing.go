@@ -29,10 +29,7 @@ func SetupTracing(ctx context.Context, cfg ...TracingConfig) (func(context.Conte
 		tracingCfg = cfg[0]
 	}
 
-	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
-		propagation.TraceContext{},
-		propagation.Baggage{},
-	))
+	otel.SetTextMapPropagator(propagation.TraceContext{})
 
 	if strings.TrimSpace(tracingCfg.ExporterEndpoint) == "" {
 		return func(context.Context) error { return nil }, nil
