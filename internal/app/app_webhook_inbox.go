@@ -23,9 +23,9 @@ func buildWebhookInboxRuntime(
 	cfg *config.Config,
 	logger *slog.Logger,
 	metricSources ...mentioninbox.AdmissionMetrics,
-) (*webhookinbox.Runtime, webhook.MessageHandler, error) {
+) (*webhookinbox.Runtime, error) {
 	if pool == nil {
-		return nil, nil, errors.New("create durable webhook inbox runtime: postgres pool is nil")
+		return nil, errors.New("create durable webhook inbox runtime: postgres pool is nil")
 	}
 
 	runtimeConfig := webhookInboxRuntimeConfig(cfg, logger)
@@ -48,10 +48,10 @@ func buildWebhookInboxRuntime(
 
 	runtime, err := webhookinbox.NewRuntime(ctx, webhookinbox.NewRepository(pool, repositoryOptions...), downstream, runtimeConfig)
 	if err != nil {
-		return nil, nil, fmt.Errorf("create durable webhook inbox runtime: %w", err)
+		return nil, fmt.Errorf("create durable webhook inbox runtime: %w", err)
 	}
 
-	return runtime, runtime, nil
+	return runtime, nil
 }
 
 func webhookInboxRuntimeConfig(cfg *config.Config, logger *slog.Logger) webhookinbox.RuntimeConfig {

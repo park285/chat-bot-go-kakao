@@ -143,9 +143,7 @@ type StreamOptions struct {
 }
 
 func withDefaultOptions(opts *Options) *Options {
-	if opts == nil {
-		opts = &Options{}
-	}
+	opts = cloneServiceOptions(opts)
 
 	opts.GenerationTimeout = positiveDuration(opts.GenerationTimeout, 45*time.Second)
 	opts.ImageVisionTimeout = positiveDuration(opts.ImageVisionTimeout, 90*time.Second)

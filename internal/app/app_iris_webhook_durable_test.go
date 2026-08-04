@@ -38,14 +38,14 @@ func (h *durableTestHandler) HandleMessage(_ context.Context, message *webhook.M
 	}
 }
 
-func TestBuildIrisWebhookHandler_UsesDurableAdmissionBeforeOK(t *testing.T) {
+func TestBuildIrisDurableWebhookHandler_UsesAdmissionBeforeOK(t *testing.T) {
 	webhookToken := testConfiguredWebhookToken
 	handler := &durableTestHandler{
 		admitted: make(chan *webhook.Message, 1),
 		handled:  make(chan *webhook.Message, 1),
 	}
 
-	wh, err := buildIrisWebhookHandler(
+	wh, err := buildIrisDurableWebhookHandler(
 		t.Context(),
 		slog.New(slog.DiscardHandler),
 		observability.NewMetrics(),
@@ -59,10 +59,9 @@ func TestBuildIrisWebhookHandler_UsesDurableAdmissionBeforeOK(t *testing.T) {
 			},
 		},
 		handler,
-		nil,
 	)
 	if err != nil {
-		t.Fatalf("buildIrisWebhookHandler() error = %v", err)
+		t.Fatalf("buildIrisDurableWebhookHandler() error = %v", err)
 	}
 
 	t.Cleanup(func() { _ = wh.Close() })
@@ -90,16 +89,15 @@ func TestBuildIrisWebhookHandler_UsesDurableAdmissionBeforeOK(t *testing.T) {
 	}
 }
 
-func TestBuildIrisWebhookHandler_DurableAdmitterSkipsDeadHandlerWarnAndTaskPool(t *testing.T) {
+func TestBuildIrisDurableWebhookHandler_SkipsDeadHandlerWarning(t *testing.T) {
 	webhookToken := testConfiguredWebhookToken
 	handler := &durableTestHandler{
 		admitted: make(chan *webhook.Message, 1),
 		handled:  make(chan *webhook.Message, 1),
 	}
-	taskPool := &recordingWebhookTaskPool{}
 	logBuf := &syncLogBuffer{}
 
-	wh, err := buildIrisWebhookHandler(
+	wh, err := buildIrisDurableWebhookHandler(
 		t.Context(),
 		slog.New(slog.NewTextHandler(logBuf, nil)),
 		observability.NewMetrics(),
@@ -113,10 +111,9 @@ func TestBuildIrisWebhookHandler_DurableAdmitterSkipsDeadHandlerWarnAndTaskPool(
 			},
 		},
 		handler,
-		taskPool,
 	)
 	if err != nil {
-		t.Fatalf("buildIrisWebhookHandler() error = %v", err)
+		t.Fatalf("buildIrisDurableWebhookHandler() error = %v", err)
 	}
 
 	t.Cleanup(func() { _ = wh.Close() })
@@ -139,10 +136,6 @@ func TestBuildIrisWebhookHandler_DurableAdmitterSkipsDeadHandlerWarnAndTaskPool(
 		}
 	default:
 		t.Fatal("message was not admitted before 200 OK")
-	}
-
-	if got := taskPool.calls.Load(); got != 0 {
-		t.Fatalf("SubmitWait calls = %d, want 0 in durable admission mode", got)
 	}
 }
 
