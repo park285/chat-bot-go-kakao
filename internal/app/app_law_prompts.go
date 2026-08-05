@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -18,22 +19,25 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/law/lawindex"
 )
 
-func buildLawProvider(cfg *config.Config, logger *slog.Logger) *lawbot.Provider {
-	if cfg == nil || strings.TrimSpace(cfg.LawBotBeopmangURL) == "" {
-		return nil
+func lawBotEnabled(cfg *config.Config) bool {
+	return cfg != nil && strings.TrimSpace(cfg.LawBotBeopmangURL) != ""
+}
+
+func buildLawProvider(cfg *config.Config, logger *slog.Logger) (*lawbot.Provider, error) {
+	resolver, err := loadLawIndexResolver(cfg.LawIndexDir)
+	if err != nil {
+		return nil, fmt.Errorf("load law index resolver: %w", err)
 	}
 
 	beopmangClient := beopmang.NewClient(cfg.LawBotBeopmangURL, newBeopmangHTTPClient())
 	provider := lawbot.NewProvider(beopmangClient, cfg.LawBotMaxArticles, cfg.LawBotMaxCases, logger)
+	provider.SetResolver(resolver)
 
-	if resolver := loadLawIndexResolver(logger); resolver != nil {
-		provider.SetResolver(resolver)
-		logger.Info("law_index_resolver_enabled")
-	} else {
-		logger.Warn("law_index_resolver_disabled")
+	if logger != nil {
+		logger.Info("law_index_resolver_enabled", slog.String("dir", strings.TrimSpace(cfg.LawIndexDir)))
 	}
 
-	return provider
+	return provider, nil
 }
 
 // DefaultTransport의 낮은 host pool 한도와 header stall을 피한다.
@@ -49,25 +53,18 @@ func newBeopmangHTTPClient() *http.Client {
 	})
 }
 
-func loadLawIndexResolver(logger *slog.Logger) lawbot.LawNameResolver {
-	var lastErr error
-
-	for _, path := range []string{"configs/law-index", filepath.Join("..", "..", "configs", "law-index")} {
-		index, err := lawindex.LoadIndex(path)
-		if err != nil {
-			lastErr = err
-
-			continue
-		}
-
-		return lawindex.NewResolver(index)
+func loadLawIndexResolver(rawDir string) (lawbot.LawNameResolver, error) {
+	dir := strings.TrimSpace(rawDir)
+	if dir == "" {
+		return nil, errors.New("LAW_INDEX_DIR is required when law bot is enabled")
 	}
 
-	if logger != nil {
-		logger.Warn("law_index_unavailable", slog.Any("error", lastErr))
+	index, err := lawindex.LoadIndex(dir)
+	if err != nil {
+		return nil, fmt.Errorf("load law index from %q: %w", dir, err)
 	}
 
-	return nil
+	return lawindex.NewResolver(index), nil
 }
 
 type lawPromptBundle struct {

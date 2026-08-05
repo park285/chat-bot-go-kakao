@@ -5,6 +5,7 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -75,7 +76,7 @@ type ImageGenerator interface {
 }
 
 type markdownReplier interface {
-	SendMarkdownReply(ctx context.Context, command types.MarkdownReplyCommand) error
+	SendMarkdownReplyConfirmed(ctx context.Context, command types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error)
 }
 
 type structuredOutputRenderer interface {
@@ -83,7 +84,7 @@ type structuredOutputRenderer interface {
 }
 
 type replier interface {
-	SendReply(ctx context.Context, command types.ReplyCommand) error
+	SendReplyConfirmed(ctx context.Context, command types.ReplyCommand) (irisreply.DeliveryOutcome, error)
 }
 
 type promptGuard interface {

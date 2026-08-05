@@ -197,6 +197,30 @@ func TestWithTransientReplyRetry_CapsHTTPRetryAfterDelayAtPolicyMax(t *testing.T
 	require.Equal(t, []time.Duration{time.Second}, delays)
 }
 
+func TestIsRetryableReplyError_UnrecoverableConflictCodesDoNotRetry(t *testing.T) {
+	t.Parallel()
+
+	for _, code := range []string{
+		iris.HTTPErrorCodeClientRequestIDFailed,
+		iris.HTTPErrorCodeClientRequestIDPayloadMismatch,
+		iris.HTTPErrorCodeClientRequestIDOutcomeUnknown,
+		iris.HTTPErrorCodeClientRequestIDAlreadyExists,
+	} {
+		err := fmt.Errorf("wrap: %w", &iris.HTTPError{
+			StatusCode: http.StatusConflict,
+			Body:       fmt.Sprintf(`{"code":%q}`, code),
+		})
+		require.False(t, isRetryableReplyError(err), "coded 409 %s must fail fast", code)
+	}
+}
+
+func TestIsRetryableReplyError_CodelessConflictStaysRetryable(t *testing.T) {
+	t.Parallel()
+
+	err := fmt.Errorf("wrap: %w", &iris.HTTPError{StatusCode: http.StatusConflict})
+	require.True(t, isRetryableReplyError(err), "code-less 409 is absorbed by admission dedup on resend")
+}
+
 func TestConfirmAcceptedDelivery_AuthFailureDoesNotRetry(t *testing.T) {
 	t.Parallel()
 
@@ -212,7 +236,7 @@ func TestConfirmAcceptedDelivery_AuthFailureDoesNotRetry(t *testing.T) {
 	}
 	sender := newFastRetryIrisReplySender(fake)
 
-	err := sender.SendReply(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
+	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
 
 	require.Error(t, err)
 	require.ErrorIs(t, err, iris.ErrAuthFailed)

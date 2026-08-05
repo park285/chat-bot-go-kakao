@@ -68,8 +68,8 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 		t.Fatalf("buildReplyRuntime() error = %v", err)
 	}
 
-	if err := replys.ReplySender.SendReply(t.Context(), types.ReplyCommand{RoomID: testRoomID, Message: "hello"}); err != nil {
-		t.Fatalf("SendReply() error = %v", err)
+	if _, err := replys.ReplySender.SendReplyConfirmed(t.Context(), types.ReplyCommand{RoomID: testRoomID, Message: "hello"}); err != nil {
+		t.Fatalf("SendReplyConfirmed() error = %v", err)
 	}
 
 	if !called {
@@ -115,10 +115,11 @@ func TestBuildIrisClientLeavesReplyRetryToApplicationSender(t *testing.T) {
 	errCh := make(chan error, 1)
 
 	go func() {
-		errCh <- replies.ReplySender.SendReply(ctx, types.ReplyCommand{
+		_, sendErr := replies.ReplySender.SendReplyConfirmed(ctx, types.ReplyCommand{
 			RoomID:  testRoomID,
 			Message: "hello",
 		})
+		errCh <- sendErr
 	}()
 
 	select {

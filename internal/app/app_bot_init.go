@@ -70,6 +70,15 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		return botInitBundle{}, fmt.Errorf("load law prompts: %w", err)
 	}
 
+	var lawProvider *lawbot.Provider
+
+	if lawBotEnabled(cfg) {
+		lawProvider, err = buildLawProvider(cfg, logger)
+		if err != nil {
+			return botInitBundle{}, fmt.Errorf("build law provider: %w", err)
+		}
+	}
+
 	quotaDB, err := openQuotaDBForBotInit(ctx, cfg.DatabaseURL, cfg, logger)
 	if err != nil {
 		return botInitBundle{}, fmt.Errorf("prepare usage storage: %w", err)
@@ -92,7 +101,7 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		userTemplates:   userTemplates,
 		personaRegistry: personaRegistry,
 
-		lawProvider:    buildLawProvider(cfg, logger),
+		lawProvider:    lawProvider,
 		lawPrompts:     lawPrompts,
 		sessionStore:   session.NewStore(valkeyClient, cfg.Session.TTL),
 		sessionCatalog: session.NewValkeySessionCatalog(valkeyClient, cfg.Session.TTL),

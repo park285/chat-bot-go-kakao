@@ -2,10 +2,12 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -49,4 +51,12 @@ func withFixedPromptClock(t *testing.T, when time.Time) {
 		restore()
 		fixedPromptClockMu.Unlock()
 	})
+}
+
+func (s *stubMarkdownReplier) SendMarkdownReplyConfirmed(ctx context.Context, command types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error) {
+	if err := s.SendMarkdownReply(ctx, command); err != nil {
+		return irisreply.DeliveryUnknown, fmt.Errorf("stub confirmed send: %w", err)
+	}
+
+	return irisreply.DeliveryFresh, nil
 }

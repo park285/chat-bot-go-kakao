@@ -140,13 +140,17 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 		return true
 	}
 
-	sendErr := delivery.replier.SendMarkdownReply(ctx, types.MarkdownReplyCommand{
+	outcome, sendErr := delivery.replier.SendMarkdownReplyConfirmed(ctx, types.MarkdownReplyCommand{
 		RoomID:          claim.RoomID,
 		Markdown:        claim.MarkdownBody,
 		ClientRequestID: mentioninbox.ClientRequestID(claim.ID),
 		ThreadID:        claim.ReplyThreadID,
 		ThreadScope:     claim.ReplyThreadScope,
 	})
+	if sendErr == nil {
+		sendErr = requireConfirmedDelivery(outcome)
+	}
+
 	if sendErr != nil {
 		return delivery.handleSendFailure(ctx, claim, sendErr)
 	}

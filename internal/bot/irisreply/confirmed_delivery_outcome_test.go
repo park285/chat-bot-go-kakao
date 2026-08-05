@@ -63,39 +63,6 @@ func TestConfirmedReplyMethodsReportIrisAdmissionOutcome(t *testing.T) {
 	}
 }
 
-func TestLegacyReplyMethodsStillReturnConflictError(t *testing.T) {
-	t.Parallel()
-
-	for _, replyKind := range []string{testReplyTypeText, replyKindMarkdown} {
-		t.Run(replyKind, func(t *testing.T) {
-			t.Parallel()
-
-			server, requests := newDeliveryOutcomeServer(t, http.StatusConflict, nil, "")
-			defer server.Close()
-
-			sender := NewSender(iris.NewH2CClient(server.URL, "", iris.WithTransport("http1")))
-
-			sender.retry.maxAttempts = 1
-
-			var err error
-
-			if replyKind == replyKindMarkdown {
-				err = sender.SendMarkdownReply(t.Context(), confirmedMarkdownCommand())
-			} else {
-				err = sender.SendReply(t.Context(), confirmedReplyCommand())
-			}
-
-			require.Error(t, err)
-
-			var httpErr *iris.HTTPError
-
-			require.ErrorAs(t, err, &httpErr)
-			require.Equal(t, http.StatusConflict, httpErr.StatusCode)
-			require.Equal(t, int32(1), requests.Load())
-		})
-	}
-}
-
 func TestConfirmedReplyRecognizesOnlyValidatedClientRequestIDConflictCodes(t *testing.T) {
 	t.Parallel()
 

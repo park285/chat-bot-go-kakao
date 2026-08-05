@@ -9,6 +9,7 @@ import (
 
 	"github.com/park285/iris-client-go/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
@@ -282,4 +283,12 @@ func awaitMentionInboxLoadCount(t *testing.T, loads <-chan int, want int) {
 			t.Fatalf("LoadActiveClaim() calls did not reach %d", want)
 		}
 	}
+}
+
+func (replier *blockingMentionInboxReplier) SendMarkdownReplyConfirmed(ctx context.Context, command types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error) {
+	if err := replier.SendMarkdownReply(ctx, command); err != nil {
+		return irisreply.DeliveryUnknown, fmt.Errorf("stub confirmed send: %w", err)
+	}
+
+	return irisreply.DeliveryFresh, nil
 }

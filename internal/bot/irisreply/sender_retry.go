@@ -9,6 +9,8 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/park285/shared-go/pkg/retry"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 )
 
 func defaultRetryPolicy() retryPolicy {
@@ -74,6 +76,12 @@ func retryTransient(ctx context.Context, configured retryPolicy, send func(conte
 func isRetryableReplyError(err error) bool {
 	if errors.Is(err, iris.ErrRetryable) {
 		return true
+	}
+
+	// terminal CLIENT_REQUEST_ID_FAILED conflict는 재전송해도 영구히 같은 409를 받는다 —
+	// reissue ladder가 이미 세대를 소진한 뒤이므로 재시도 없이 즉시 반환한다.
+	if image.IsUnrecoverableClientRequestIDConflict(err) {
+		return false
 	}
 
 	var httpErr *iris.HTTPError

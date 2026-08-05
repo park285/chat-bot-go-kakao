@@ -62,24 +62,11 @@ func irisWebhookOptions(ctx context.Context, logger *slog.Logger, metrics *obser
 	}
 
 	deduplicator := valkeydedup.New(valkeyClient)
-	bindDedupLegacyMetrics(metrics, deduplicator)
 
 	return append(webhookOptions,
 		webhook.WithDeduplicator(deduplicator),
 		webhook.WithNonceCache(deduplicator),
 	)
-}
-
-type dedupLegacyReadsSource interface {
-	LegacyCommittedReads() uint64
-}
-
-func bindDedupLegacyMetrics(metrics *observability.Metrics, source dedupLegacyReadsSource) {
-	if metrics == nil || source == nil {
-		return
-	}
-
-	metrics.SetDedupLegacyCommittedSource(source.LegacyCommittedReads)
 }
 
 func bindWebhookDiagnostics(metrics *observability.Metrics, wh *webhook.Handler) {

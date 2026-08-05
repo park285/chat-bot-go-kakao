@@ -260,6 +260,7 @@ type LawBotConfig struct {
 	LawBotBeopmangURL string
 	LawBotMaxArticles int
 	LawBotMaxCases    int
+	LawIndexDir       string
 }
 
 type StreamConfig struct {

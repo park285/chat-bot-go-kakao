@@ -27,6 +27,7 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotCLIProxy()...)
 	problems = append(problems, c.validateBotWebSearch()...)
 	problems = append(problems, c.validateBotStructuredOutputs()...)
+	problems = append(problems, c.validateBotLawIndex()...)
 	problems = append(problems, c.validateBotMessagesAndSession()...)
 	problems = append(problems, c.validateBotWebhookAndStorage()...)
 	problems = append(problems, c.validateBotDiagnostics()...)
