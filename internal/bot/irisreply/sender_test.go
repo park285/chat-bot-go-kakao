@@ -212,7 +212,7 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 	client := iris.NewH2CClient(server.URL, "", iris.WithTransport("http1"))
 	sender := NewSender(client)
 
-	err := sender.SendReply(t.Context(), bottypes.ReplyCommand{
+	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{
 		RoomID:          captureTestRoomID,
 		Message:         testHello,
 		ClientRequestID: "chatbotgo:log-42:reply-v1",
@@ -240,7 +240,7 @@ func TestIrisReplySenderSendsMarkdownMention(t *testing.T) {
 
 	client := iris.NewH2CClient(server.URL, "", iris.WithTransport("http1"))
 	sender := NewSender(client)
-	err := sender.SendMarkdownReply(t.Context(), bottypes.MarkdownReplyCommand{
+	_, err := sender.SendMarkdownReplyConfirmed(t.Context(), bottypes.MarkdownReplyCommand{
 		RoomID: captureTestRoomID, Markdown: "@홍길동\n\n**hello**",
 		Mention: &bottypes.MentionTarget{UserID: 123456789, Nickname: "홍길동"},
 	})
@@ -304,7 +304,7 @@ func TestIrisReplySender_DoesNotRetryPermanentMessageError(t *testing.T) {
 	fake := &fakeIrisClient{sendMessageErrs: []error{assert.AnError, nil}}
 	sender := newFastRetryIrisReplySender(fake)
 
-	err := sender.SendReply(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
+	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
 
 	require.Error(t, err)
 	require.ErrorIs(t, err, assert.AnError)
@@ -332,7 +332,7 @@ func TestIrisReplySender_PollsMessageReplyUntilDelivered(t *testing.T) {
 	sender.pollInterval = 5 * time.Millisecond
 	sender.pollTimeout = time.Second
 
-	err := sender.SendReply(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
+	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
 
 	require.NoError(t, err)
 	require.Equal(t, []string{testReqText, testReqText}, fake.statusRequests)
@@ -361,7 +361,7 @@ func TestIrisReplySender_ReturnsMessageReplyFailureStatus(t *testing.T) {
 	sender.pollInterval = 5 * time.Millisecond
 	sender.pollTimeout = time.Second
 
-	err := sender.SendReply(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
+	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "platform callback returned failure")

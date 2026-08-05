@@ -114,9 +114,26 @@ func (s *snapshotOutbox) StageReply(_ context.Context, staged usage.StagedReply)
 	return staged, nil
 }
 
-func TestSendAnswerConfirmedFailsClosedWithoutConfirmedSender(t *testing.T) {
+func TestSendAnswerConfirmedFallsBackToConfirmedTextReplier(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
+
+	outcome, sent := sendAnswerConfirmed(t.Context(), svc, &types.MessageContext{
+		RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:confirmed-required",
+	}, "answer")
+
+	if !sent || outcome != contracts.DeliveryFresh {
+		t.Fatalf("sendAnswerConfirmed() = %v, %v, want fresh/true", outcome, sent)
+	}
+	if len(replier.messages) != 1 {
+		t.Fatalf("confirmed text replies = %#v, want exactly one", replier.messages)
+	}
+}
+
+func TestSendAnswerConfirmedFailsClosedWithoutAnySender(t *testing.T) {
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
+	svc.irisClient = nil
 
 	outcome, sent := sendAnswerConfirmed(t.Context(), svc, &types.MessageContext{
 		RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:confirmed-required",
@@ -126,7 +143,7 @@ func TestSendAnswerConfirmedFailsClosedWithoutConfirmedSender(t *testing.T) {
 		t.Fatalf("sendAnswerConfirmed() = %v, %v, want unknown/false", outcome, sent)
 	}
 	if len(replier.messages) != 0 {
-		t.Fatalf("legacy replies = %#v, want none", replier.messages)
+		t.Fatalf("replies = %#v, want none", replier.messages)
 	}
 }
 

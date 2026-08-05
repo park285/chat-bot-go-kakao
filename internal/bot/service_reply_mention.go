@@ -91,7 +91,12 @@ func (s *Service) sendResponseMention(ctx context.Context, meta *types.MessageCo
 		return
 	}
 
-	if err := s.irisClient.SendReply(replyContext(ctx), cmd); err != nil && s.logger != nil {
+	outcome, err := s.irisClient.SendReplyConfirmed(replyContext(ctx), cmd)
+	if err == nil {
+		err = requireConfirmedDelivery(outcome)
+	}
+
+	if err != nil && s.logger != nil {
 		s.logger.Warn(failureLog, slog.Any("error", err), slog.String("room", meta.RoomID))
 	}
 }

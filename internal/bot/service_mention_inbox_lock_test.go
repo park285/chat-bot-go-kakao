@@ -2,10 +2,12 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -59,4 +61,12 @@ func TestHandleMentionInboxReturnReleasesClaimLockAfterPanic(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("second handleMentionInboxReturn() blocked on leaked claim lock")
 	}
+}
+
+func (replier *panicOnceMarkdownReplier) SendMarkdownReplyConfirmed(ctx context.Context, command types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error) {
+	if err := replier.SendMarkdownReply(ctx, command); err != nil {
+		return irisreply.DeliveryUnknown, fmt.Errorf("stub confirmed send: %w", err)
+	}
+
+	return irisreply.DeliveryFresh, nil
 }

@@ -299,7 +299,9 @@ func TestMarkdownAndLegacyTextRepliesShareClientRequestIDReissue(t *testing.T) {
 
 		sender.retry.maxAttempts = 1
 
-		require.NoError(t, sender.SendReply(t.Context(), confirmedReplyCommand()))
+		outcome, err := sender.SendReplyConfirmed(t.Context(), confirmedReplyCommand())
+		require.NoError(t, err)
+		require.Equal(t, DeliveryFresh, outcome)
 		require.Equal(t, []string{base, base + ":r1"}, recorder.clientRequestIDs())
 	})
 }

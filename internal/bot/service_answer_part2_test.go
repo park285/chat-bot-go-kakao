@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/park285/iris-client-go/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
@@ -179,4 +181,12 @@ func TestServiceGenerationFailureLogIncludesSafeContext(t *testing.T) {
 	if _, exists := failure["question_preview"]; exists {
 		t.Fatalf("question_preview should not be logged: %#v", failure["question_preview"])
 	}
+}
+
+func (r *mentionFailingReplier) SendReplyConfirmed(ctx context.Context, command types.ReplyCommand) (irisreply.DeliveryOutcome, error) {
+	if err := r.SendReply(ctx, command); err != nil {
+		return irisreply.DeliveryUnknown, fmt.Errorf("stub confirmed send: %w", err)
+	}
+
+	return irisreply.DeliveryFresh, nil
 }

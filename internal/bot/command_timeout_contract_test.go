@@ -2,11 +2,13 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/park285/shared-go/pkg/workerpool"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -145,4 +147,12 @@ func TestCommandTimeoutFinalizerDetachesAndBoundsCleanupExactlyOnce(t *testing.T
 	if remaining <= 0 || remaining > 250*time.Millisecond+50*time.Millisecond {
 		t.Fatalf("cleanup deadline remaining = %v, want bounded near 250ms", remaining)
 	}
+}
+
+func (r *cleanupContextReplier) SendReplyConfirmed(ctx context.Context, command types.ReplyCommand) (irisreply.DeliveryOutcome, error) {
+	if err := r.SendReply(ctx, command); err != nil {
+		return irisreply.DeliveryUnknown, fmt.Errorf("stub confirmed send: %w", err)
+	}
+
+	return irisreply.DeliveryFresh, nil
 }

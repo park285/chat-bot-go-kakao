@@ -146,6 +146,14 @@ func transientReplyConnectionRefusedErr() error {
 func setupConnectionRefusedReplyAttempt(fake *fakeIrisClient, replyKind string) {
 	errs := []error{transientReplyConnectionRefusedErr(), nil}
 
+	fake.sendAccepted = &iris.ReplyAcceptedResponse{
+		Success:   true,
+		Delivery:  "handoff_completed",
+		RequestID: "req-retry",
+		Room:      captureTestRoomID,
+	}
+	fake.status = &iris.ReplyStatusSnapshot{RequestID: "req-retry", State: "handoff_completed"}
+
 	switch replyKind {
 	case replyKindMessage:
 		fake.sendMessageErrs = errs
@@ -159,11 +167,11 @@ func setupConnectionRefusedReplyAttempt(fake *fakeIrisClient, replyKind string) 
 func sendTestReply(ctx context.Context, sender *Sender, replyKind string) error {
 	switch replyKind {
 	case replyKindMessage:
-		if err := sender.SendReply(ctx, bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello}); err != nil {
+		if _, err := sender.SendReplyConfirmed(ctx, bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello}); err != nil {
 			return fmt.Errorf("send test message reply: %w", err)
 		}
 	case replyKindMarkdown:
-		if err := sender.SendMarkdownReply(ctx, bottypes.MarkdownReplyCommand{RoomID: captureTestRoomID, Markdown: "**hello**"}); err != nil {
+		if _, err := sender.SendMarkdownReplyConfirmed(ctx, bottypes.MarkdownReplyCommand{RoomID: captureTestRoomID, Markdown: "**hello**"}); err != nil {
 			return fmt.Errorf("send test markdown reply: %w", err)
 		}
 	case testReplyKindImage:

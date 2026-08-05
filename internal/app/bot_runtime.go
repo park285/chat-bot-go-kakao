@@ -15,6 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -79,13 +80,13 @@ type boundaryClients struct {
 
 type replyRuntime struct {
 	ReplySender interface {
-		SendReply(context.Context, types.ReplyCommand) error
+		SendReplyConfirmed(context.Context, types.ReplyCommand) (irisreply.DeliveryOutcome, error)
 	}
 	ImageReplier interface {
 		SendImageReply(context.Context, draw.ImageReplyCommand) error
 	}
 	MarkdownReplier interface {
-		SendMarkdownReply(context.Context, types.MarkdownReplyCommand) error
+		SendMarkdownReplyConfirmed(context.Context, types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error)
 	}
 }
 

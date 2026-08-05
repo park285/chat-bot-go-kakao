@@ -151,17 +151,23 @@ func TestReissuedClientRequestIDRejectsUnusableBase(t *testing.T) {
 		{name: "first generation", base: "chatbotgo:abc:answer", generation: 1, wantID: "chatbotgo:abc:answer:r1", wantOK: true},
 		{name: "empty base", base: "   ", generation: 1},
 		{name: "zero generation", base: "chatbotgo:abc:answer"},
-		{name: "over max bytes", base: strings.Repeat("a", clientRequestIDMaxBytes-2), generation: 1},
+		{name: "over max bytes", base: strings.Repeat("a", 158), generation: 1},
 	}
 
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			id, ok := reissuedClientRequestID(testCase.base, testCase.generation)
+			opts := NewReplySendOptions(testCase.base, nil)
+			sendOpts, ok := opts.forGeneration(testCase.generation)
 
 			require.Equal(t, testCase.wantOK, ok)
-			require.Equal(t, testCase.wantID, id)
+
+			if testCase.wantOK {
+				require.Len(t, sendOpts, 1)
+			} else {
+				require.Nil(t, sendOpts)
+			}
 		})
 	}
 }

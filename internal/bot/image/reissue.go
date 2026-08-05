@@ -2,19 +2,10 @@ package image
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
-	"strconv"
 	"strings"
 
 	iris "github.com/park285/iris-client-go/iris"
-)
-
-const (
-	replyReissueMaxGenerations = 2
-	// Iris는 clientRequestId를 8..160 ASCII bytes [A-Za-z0-9._:-]로만 받는다.
-	clientRequestIDMaxBytes = 160
 )
 
 type ReplySendOptions struct {
@@ -29,8 +20,8 @@ func NewReplySendOptions(clientRequestID string, opts []iris.SendOption) ReplySe
 // iris.SendOption은 순서대로 적용되고 ClientRequestID는 마지막 값이 이기므로,
 // base opts 뒤에 재발급 id만 덧붙이면 mention 등 나머지 option은 그대로 보존된다.
 func (o ReplySendOptions) forGeneration(generation int) ([]iris.SendOption, bool) {
-	reissued, ok := reissuedClientRequestID(o.clientRequestID, generation)
-	if !ok {
+	reissued, err := iris.ReissuedClientRequestID(o.clientRequestID, generation)
+	if err != nil {
 		return nil, false
 	}
 
@@ -38,20 +29,6 @@ func (o ReplySendOptions) forGeneration(generation int) ([]iris.SendOption, bool
 	copy(next, o.opts)
 
 	return append(next, iris.WithClientRequestID(reissued)), true
-}
-
-func reissuedClientRequestID(base string, generation int) (string, bool) {
-	base = strings.TrimSpace(base)
-	if base == "" || generation <= 0 {
-		return "", false
-	}
-
-	candidate := base + ":r" + strconv.Itoa(generation)
-	if len(candidate) > clientRequestIDMaxBytes {
-		return "", false
-	}
-
-	return candidate, true
 }
 
 type ReplySendAttempt func(context.Context, []iris.SendOption) (*iris.ReplyAcceptedResponse, error)
@@ -66,8 +43,8 @@ func SendWithClientRequestIDReissue(
 ) (*iris.ReplyAcceptedResponse, error) {
 	accepted, err := attempt(ctx, options.opts)
 
-	for generation := 1; generation <= replyReissueMaxGenerations &&
-		isPreHandoffClientRequestIDConflict(err); generation++ {
+	for generation := 1; generation <= iris.ReplyReissueMaxGenerations &&
+		iris.IsPreHandoffClientRequestIDConflict(err); generation++ {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, fmt.Errorf("stop iris reply clientRequestId reissue: %w", ctxErr)
 		}
@@ -87,33 +64,6 @@ func SendWithClientRequestIDReissue(
 	return accepted, nil
 }
 
-func isPreHandoffClientRequestIDConflict(err error) bool {
-	var httpErr *iris.HTTPError
-
-	if !errors.As(err, &httpErr) || httpErr == nil || httpErr.StatusCode != http.StatusConflict {
-		return false
-	}
-
-	return strings.TrimSpace(iris.HTTPErrorCode(err)) == iris.HTTPErrorCodeClientRequestIDFailed
-}
-
-func isTerminalClientRequestIDConflict(err error) bool {
-	var httpErr *iris.HTTPError
-
-	if !errors.As(err, &httpErr) || httpErr == nil || httpErr.StatusCode != http.StatusConflict {
-		return false
-	}
-
-	switch iris.HTTPErrorCode(err) {
-	case iris.HTTPErrorCodeClientRequestIDPayloadMismatch,
-		iris.HTTPErrorCodeClientRequestIDOutcomeUnknown,
-		iris.HTTPErrorCodeClientRequestIDAlreadyExists:
-		return true
-	default:
-		return false
-	}
-}
-
 func IsUnrecoverableClientRequestIDConflict(err error) bool {
-	return isTerminalClientRequestIDConflict(err) || isPreHandoffClientRequestIDConflict(err)
+	return iris.IsUnrecoverableClientRequestIDConflict(err)
 }

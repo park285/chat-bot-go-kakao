@@ -18,8 +18,13 @@ func sendQuestionHelpText(ctx context.Context, s *Service, meta *types.MessageCo
 
 	command.ClientRequestID = questionHelpClientRequestID(meta, part)
 
-	if err := s.irisClient.SendReply(replyContext(ctx), command); err != nil {
+	outcome, err := s.irisClient.SendReplyConfirmed(replyContext(ctx), command)
+	if err != nil {
 		return fmt.Errorf("send question help text: %w", err)
+	}
+
+	if err := requireConfirmedDelivery(outcome); err != nil {
+		return fmt.Errorf("confirm question help delivery: %w", err)
 	}
 
 	return nil

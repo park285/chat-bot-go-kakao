@@ -51,15 +51,6 @@ func NewSender(c Client) *Sender {
 	}
 }
 
-func (a *Sender) SendReply(ctx context.Context, command bottypes.ReplyCommand) error {
-	opts := buildReplyCommandSendOptions(command)
-	if err := a.sendReplyCommand(ctx, command.RoomID, command.Message, opts, replyKindMessage); err != nil {
-		return fmt.Errorf("send iris reply command: %w", err)
-	}
-
-	return nil
-}
-
 // SendReplyConfirmed는 text reply의 확인된 delivery outcome을 반환한다.
 func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyCommand) (DeliveryOutcome, error) {
 	outcome, err := a.sendReplyCommandConfirmed(
@@ -143,15 +134,6 @@ func (a *Sender) SendImageReplies(ctx context.Context, commands []draw.ImageRepl
 	return nil
 }
 
-func (a *Sender) SendMarkdownReply(ctx context.Context, command bottypes.MarkdownReplyCommand) error {
-	opts := buildMarkdownReplyCommandSendOptions(command)
-	if err := a.sendReplyCommand(ctx, command.RoomID, command.Markdown, opts, replyKindMarkdown); err != nil {
-		return fmt.Errorf("send iris markdown reply: %w", err)
-	}
-
-	return nil
-}
-
 // SendMarkdownReplyConfirmed는 markdown reply의 확인된 delivery outcome을 반환한다.
 func (a *Sender) SendMarkdownReplyConfirmed(
 	ctx context.Context,
@@ -196,31 +178,6 @@ func appendMentionSendOption(opts []iris.SendOption, mention *bottypes.MentionTa
 	return opts
 }
 
-func (a *Sender) sendReplyCommand(
-	ctx context.Context,
-	room string,
-	message string,
-	opts image.ReplySendOptions,
-	replyKind string,
-) error {
-	if a == nil || a.client == nil {
-		return nil
-	}
-
-	send := a.client.SendMessageAccepted
-
-	if replyKind == replyKindMarkdown {
-		send = a.client.SendMarkdown
-	}
-
-	err := a.sendConfirmedTextReply(ctx, room, message, replyKind, opts, send)
-	if err != nil {
-		return fmt.Errorf("send reply command: %w", err)
-	}
-
-	return nil
-}
-
 func (a *Sender) sendReplyCommandConfirmed(
 	ctx context.Context,
 	room string,
@@ -246,22 +203,6 @@ func (a *Sender) sendReplyCommandConfirmed(
 	return outcome, nil
 }
 
-func (a *Sender) sendConfirmedTextReply(
-	ctx context.Context,
-	room string,
-	message string,
-	replyKind string,
-	opts image.ReplySendOptions,
-	send func(context.Context, string, string, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error),
-) error {
-	_, err := a.sendConfirmedTextReplyResult(ctx, room, message, replyKind, opts, send, false)
-	if err != nil {
-		return fmt.Errorf("send confirmed iris %s reply: %w", replyKind, err)
-	}
-
-	return nil
-}
-
 func (a *Sender) sendConfirmedTextReplyWithOutcome(
 	ctx context.Context,
 	room string,
@@ -269,23 +210,6 @@ func (a *Sender) sendConfirmedTextReplyWithOutcome(
 	replyKind string,
 	opts image.ReplySendOptions,
 	send func(context.Context, string, string, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error),
-) (DeliveryOutcome, error) {
-	outcome, err := a.sendConfirmedTextReplyResult(ctx, room, message, replyKind, opts, send, true)
-	if err != nil {
-		return DeliveryUnknown, fmt.Errorf("send confirmed iris %s reply with outcome: %w", replyKind, err)
-	}
-
-	return outcome, nil
-}
-
-func (a *Sender) sendConfirmedTextReplyResult(
-	ctx context.Context,
-	room string,
-	message string,
-	replyKind string,
-	opts image.ReplySendOptions,
-	send func(context.Context, string, string, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error),
-	reportOutcome bool,
 ) (DeliveryOutcome, error) {
 	outcome := DeliveryUnknown
 
@@ -302,7 +226,7 @@ func (a *Sender) sendConfirmedTextReplyResult(
 		if err != nil {
 			// 409만으로 기존 payload, 상태, handoff 완료 여부를 증명할 수 없다. Iris가
 			// clientRequestId terminal code를 명시한 경우에만 비성공 conflict로 반환한다.
-			if reportOutcome && image.IsUnrecoverableClientRequestIDConflict(err) {
+			if image.IsUnrecoverableClientRequestIDConflict(err) {
 				outcome = DeliveryConflict
 				return nil
 			}
@@ -310,13 +234,11 @@ func (a *Sender) sendConfirmedTextReplyResult(
 			return fmt.Errorf("send iris %s attempt: %w", replyKind, err)
 		}
 
-		if reportOutcome && accepted == nil {
+		if accepted == nil {
 			return fmt.Errorf("confirm iris %s attempt: missing accepted response", replyKind)
 		}
 
-		if reportOutcome {
-			outcome = mergeDeliveryOutcome(outcome, deliveryOutcomeFromAccepted(accepted))
-		}
+		outcome = mergeDeliveryOutcome(outcome, deliveryOutcomeFromAccepted(accepted))
 
 		if err := a.confirmAcceptedDelivery(attemptCtx, accepted, replyKind); err != nil {
 			return fmt.Errorf("confirm iris %s attempt: %w", replyKind, err)
@@ -324,7 +246,7 @@ func (a *Sender) sendConfirmedTextReplyResult(
 
 		return nil
 	}); err != nil {
-		return DeliveryUnknown, fmt.Errorf("send confirmed reply result: %w", err)
+		return DeliveryUnknown, fmt.Errorf("send confirmed iris %s reply with outcome: %w", replyKind, err)
 	}
 
 	return outcome, nil

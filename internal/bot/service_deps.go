@@ -165,6 +165,13 @@ type questionReplySessionGuard interface {
 	CheckSessionReplyAllowed(ctx context.Context, sessionID string) error
 }
 
+// 프로덕션 usage repo가 outbox/guard 계약에서 이탈(메서드 rename 등)하면 런타임 type assertion이
+// 무음으로 비-outbox 경로로 강등되므로, 컴파일 타임에 계약 일치를 고정한다.
+var (
+	_ questionReplyOutbox       = (*usage.Repository)(nil)
+	_ questionReplySessionGuard = (*usage.Repository)(nil)
+)
+
 func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 	var usageRepository questionUsageRepository
 
