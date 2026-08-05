@@ -4,15 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/park285/iris-client-go/webhook"
+	"github.com/park285/shared-go/pkg/telemetry"
 	"github.com/valkey-io/valkey-go"
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
@@ -25,7 +24,7 @@ const (
 )
 
 func (a *App) routes() http.Handler {
-	// crosscutting:allow webhook 경로는 requireH3Webhook(H3+mTLS)로, admin 경로는 admin.Authorizer로 보호되며, otelhttp는 tracing만 감싼다
+	// crosscutting:allow webhook 경로는 requireH3Webhook(H3+mTLS)로, admin 경로는 admin.Authorizer로 보호되며, telemetry는 tracing만 감싼다
 	mux := http.NewServeMux()
 	mux.Handle(webhook.PathWebhook, a.requireH3Webhook(a.webhook))
 
@@ -58,86 +57,14 @@ func (a *App) routes() http.Handler {
 		ReadyIncludeDependency: false,
 	})
 
-	return newPublicOTelHandler(mux, "http.server", func(r *http.Request) bool {
+	return telemetry.NewPublicHTTPHandler(mux, "http.server", telemetry.HTTPHandlerOptions{Filter: func(r *http.Request) bool {
 		switch r.URL.Path {
 		case iris.PathHealth, iris.PathReady, "/ready/runtime", "/metrics":
 			return false
 		default:
 			return true
 		}
-	})
-}
-
-type requestTargetContextKey struct{}
-
-type requestTarget struct {
-	url        *url.URL
-	requestURI string
-}
-
-func newPublicOTelHandler(handler http.Handler, operation string, filter func(*http.Request) bool) http.Handler {
-	restoredHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		target, ok := r.Context().Value(requestTargetContextKey{}).(requestTarget)
-		if !ok {
-			handler.ServeHTTP(w, r)
-
-			return
-		}
-
-		restored := r.Clone(r.Context())
-
-		restored.URL = target.url
-		restored.RequestURI = target.requestURI
-		handler.ServeHTTP(w, restored)
-
-		r.Pattern = restored.Pattern
-	})
-
-	instrumentedOptions := []otelhttp.Option{
-		otelhttp.WithPublicEndpointFn(func(*http.Request) bool { return true }),
-	}
-
-	if filter != nil {
-		instrumentedOptions = append(instrumentedOptions, otelhttp.WithFilter(func(r *http.Request) bool {
-			target, ok := r.Context().Value(requestTargetContextKey{}).(requestTarget)
-			if !ok {
-				return filter(r)
-			}
-
-			restored := r.Clone(r.Context())
-
-			restored.URL = target.url
-			restored.RequestURI = target.requestURI
-
-			return filter(restored)
-		}))
-	}
-
-	instrumented := otelhttp.NewHandler(restoredHandler, operation, instrumentedOptions...)
-
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := context.WithValue(r.Context(), requestTargetContextKey{}, requestTarget{
-			url:        r.URL,
-			requestURI: r.RequestURI,
-		})
-		traced := r.Clone(ctx)
-
-		if r.URL != nil {
-			sanitizedURL := *r.URL
-
-			sanitizedURL.Path = ""
-			sanitizedURL.RawPath = ""
-			sanitizedURL.RawQuery = ""
-			sanitizedURL.ForceQuery = false
-			sanitizedURL.Fragment = ""
-			sanitizedURL.RawFragment = ""
-			sanitizedURL.Opaque = ""
-			traced.URL = &sanitizedURL
-		}
-
-		traced.RequestURI = ""
-		instrumented.ServeHTTP(w, traced)
-	})
+	}})
 }
 
 func (a *App) metricsRouteEnabled() bool {
