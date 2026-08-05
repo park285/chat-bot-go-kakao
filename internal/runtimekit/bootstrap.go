@@ -9,17 +9,26 @@ import (
 	"strings"
 	"time"
 
+	"github.com/park285/shared-go/pkg/telemetry"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
+type telemetryProvider interface {
+	Shutdown(context.Context) error
+}
+
+type telemetryProviderFactory func(context.Context, telemetry.Config) (telemetryProvider, error)
+
 var (
-	createLogger       = NewLogger
-	createValkeyClient = NewValkeyClient
-	setupTracing       = observability.SetupTracing
-	pingValkeyClient   = func(ctx context.Context, client valkey.Client) error {
+	createLogger                                     = NewLogger
+	createValkeyClient                               = NewValkeyClient
+	createTelemetryProvider telemetryProviderFactory = func(ctx context.Context, cfg telemetry.Config) (telemetryProvider, error) {
+		return telemetry.NewProvider(ctx, cfg)
+	}
+	pingValkeyClient = func(ctx context.Context, client valkey.Client) error {
 		if client == nil {
 			return errors.New("valkey client unavailable")
 		}
@@ -99,13 +108,14 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config, opts ...Buil
 
 	runtime.Metrics = build.metricsFactory(cfg)
 
-	traceShutdown, err := setupTracing(ctx, observability.TracingConfig{
-		ServiceName:      cfg.OTelServiceName,
-		ServiceVersion:   cfg.OTelServiceVersion,
-		Environment:      cfg.OTelEnvironment,
-		ExporterEndpoint: cfg.OTelExporterEndpoint,
-		ExporterInsecure: cfg.OTelExporterInsecure,
-		SampleRatio:      cfg.OTelTraceSampleRatio,
+	traceProvider, err := createTelemetryProvider(ctx, telemetry.Config{
+		Enabled:        strings.TrimSpace(cfg.OTelExporterEndpoint) != "",
+		ServiceName:    cfg.OTelServiceName,
+		ServiceVersion: cfg.OTelServiceVersion,
+		Environment:    cfg.OTelEnvironment,
+		OTLPEndpoint:   cfg.OTelExporterEndpoint,
+		OTLPInsecure:   cfg.OTelExporterInsecure,
+		SampleRate:     cfg.OTelTraceSampleRatio,
 	})
 	if err != nil {
 		CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
@@ -113,7 +123,9 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config, opts ...Buil
 		return nil, fmt.Errorf("setup tracing: %w", err)
 	}
 
-	runtime.TraceShutdown = traceShutdown
+	if traceProvider != nil {
+		runtime.TraceShutdown = traceProvider.Shutdown
+	}
 
 	valkeyClient, err := createBootstrapValkeyClient(ctx, build.valkeyFactory, runtime.Logger, cfg.ValkeyURL, cfg.ValkeyDisableCache)
 	if err != nil {
