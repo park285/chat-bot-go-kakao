@@ -87,10 +87,9 @@ func buildImageEditRequestBody(req *ImageGenerationRequest) ([]byte, string, err
 		payloadFieldQuality: defaultImageGenerationQuality(req.Quality),
 		"moderation":        strings.TrimSpace(req.Moderation),
 		payloadFieldOutput:  defaultImageGenerationOutputFormat(req.OutputFormat),
-		"response_format":   "b64_json",
 	}
 
-	for _, field := range []string{payloadFieldModel, "prompt", payloadFieldSize, payloadFieldQuality, "moderation", payloadFieldOutput, "response_format"} {
+	for _, field := range []string{payloadFieldModel, "prompt", payloadFieldSize, payloadFieldQuality, "moderation", payloadFieldOutput} {
 		if fields[field] == "" {
 			continue
 		}
