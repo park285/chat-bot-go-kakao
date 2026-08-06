@@ -14,6 +14,13 @@ const (
 	goldenReasoning    = "medium"
 
 	goldenModelOverride      = "kimi-k2.6"
+	goldenPromptCacheModel   = "gpt-5.6-terra"
+	goldenPrevAnswer         = "previous answer"
+	goldenNewQuestion        = "new question"
+	goldenBlankContent       = "   "
+	goldenFieldTemperature   = "temperature"
+	goldenFieldReasoning     = "reasoning"
+	goldenFieldEffort        = "effort"
 	goldenEffortHigh         = "high"
 	goldenDeltaEventLine     = "event: response.output_text.delta"
 	goldenCompletedEventLine = "event: response.completed"

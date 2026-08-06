@@ -51,6 +51,34 @@ func TestPresetCompletionRequestStripsPromptCacheOnUnsupportedModel(t *testing.T
 	}
 }
 
+func TestModelSupportsExplicitPromptCacheAcrossGenerations(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		model string
+		want  bool
+	}{
+		{"gpt-5.6", true},
+		{"gpt-5.6-terra", true},
+		{"GPT-5.6-Sol", true},
+		{"gpt-5.7", true},
+		{"gpt-5.10-luna", true},
+		{"gpt-6", true},
+		{"gpt-6.0-alpha", true},
+		{"gpt-5.5", false},
+		{"gpt-5", false},
+		{"gpt-4o", false},
+		{"gpt-image-2", false},
+		{"claude-fable-5", false},
+		{"", false},
+	}
+	for _, tc := range cases {
+		if got := modelSupportsExplicitPromptCache(tc.model); got != tc.want {
+			t.Errorf("modelSupportsExplicitPromptCache(%q) = %v, want %v", tc.model, got, tc.want)
+		}
+	}
+}
+
 func TestPresetCompletionRequestModelOverrideControlsPromptCache(t *testing.T) {
 	t.Parallel()
 

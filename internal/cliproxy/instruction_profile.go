@@ -23,8 +23,9 @@ func adaptInstructionMessages(messages []Message, profile sharedllm.InstructionP
 	canonical := make([]sharedllm.Message, len(messages))
 	for i, message := range messages {
 		canonical[i] = sharedllm.Message{
-			Role:    message.Role,
-			Content: message.Content,
+			Role:            message.Role,
+			Content:         message.Content,
+			CacheBreakpoint: message.CacheBreakpoint,
 		}
 	}
 
@@ -36,8 +37,9 @@ func adaptInstructionMessages(messages []Message, profile sharedllm.InstructionP
 	out := make([]Message, len(adapted))
 	for i, message := range adapted {
 		out[i] = Message{
-			Role:    message.Role,
-			Content: message.Content,
+			Role:            message.Role,
+			Content:         message.Content,
+			CacheBreakpoint: message.CacheBreakpoint,
 		}
 	}
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/openai/openai-go/v3/responses"
@@ -183,8 +184,34 @@ func presetMessages(messages []Message, cacheable bool) []openaipreset.Message {
 	return out
 }
 
+// Explicit prompt cache는 GPT-5.6에서 도입되어 이후 세대에도 유지된다. 버전 prefix 고정
+// 비교로 두면 모델명을 5.7/6으로 올리는 순간 게이트가 조용히 꺼져 implicit 1.25x 재기록으로 회귀한다.
 func modelSupportsExplicitPromptCache(model string) bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "gpt-5.6")
+	rest, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(model)), "gpt-")
+	if !ok {
+		return false
+	}
+
+	version, _, _ := strings.Cut(rest, "-")
+
+	majorText, minorText, _ := strings.Cut(version, ".")
+
+	minorText, _, _ = strings.Cut(minorText, ".")
+
+	major, err := strconv.Atoi(majorText)
+	if err != nil {
+		return false
+	}
+
+	minor := 0
+
+	if minorText != "" {
+		if minor, err = strconv.Atoi(minorText); err != nil {
+			return false
+		}
+	}
+
+	return major > 5 || (major == 5 && minor >= 6)
 }
 
 func completionResultFromPreset(response openaipreset.CompletionResponse) CompletionResult {
