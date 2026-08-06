@@ -62,3 +62,36 @@ func (c *Client) applyStreamCacheKeyPayload(payload map[string]any, req *Complet
 		payload["prompt_cache_key"] = cacheKey
 	}
 }
+
+const (
+	promptCacheModeExplicit      = "explicit"
+	payloadFieldPromptCacheOpts  = "prompt_cache_options"
+	payloadFieldPromptCacheBreak = "prompt_cache_breakpoint"
+	payloadFieldMode             = "mode"
+)
+
+func (c *Client) applyStreamPromptCacheOptionsPayload(payload map[string]any, cacheable bool) {
+	if !cacheable {
+		return
+	}
+
+	payload[payloadFieldPromptCacheOpts] = map[string]any{payloadFieldMode: promptCacheModeExplicit}
+}
+
+func promptCacheBreakpointBlock(content string) map[string]any {
+	return map[string]any{
+		payloadFieldType:             payloadTypeInputText,
+		payloadFieldText:             content,
+		payloadFieldPromptCacheBreak: map[string]any{payloadFieldMode: promptCacheModeExplicit},
+	}
+}
+
+func markPromptCacheBreakpoint(items []map[string]any) {
+	for _, item := range items {
+		if item[payloadFieldType] == payloadTypeInputText {
+			item[payloadFieldPromptCacheBreak] = map[string]any{payloadFieldMode: promptCacheModeExplicit}
+
+			return
+		}
+	}
+}

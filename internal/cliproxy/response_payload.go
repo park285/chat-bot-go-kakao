@@ -143,6 +143,8 @@ func (c *Client) buildResponseRequestPayload(req *CompletionRequest, mode respon
 
 	model := c.resolvedModel(req)
 	temperature := c.resolvedTemperature(model, req)
+	// input_tokens 엔드포인트는 캐시 필드를 계약에 두지 않고 토큰 수도 캐시와 무관하므로 stream만 켠다.
+	cacheable := mode == responsePayloadStream && modelSupportsExplicitPromptCache(model)
 
 	input := convertRawMessages(nil)
 
@@ -169,7 +171,7 @@ func (c *Client) buildResponseRequestPayload(req *CompletionRequest, mode respon
 		if mode == responsePayloadInputTokens {
 			payload["input"] = convertRawInputTokenMessages(adaptedMessages, req.InputImages...)
 		} else {
-			payload["input"] = convertRawMessages(adaptedMessages, req.InputImages...)
+			payload["input"] = convertRawCacheAwareMessages(adaptedMessages, cacheable, req.InputImages)
 		}
 	}
 
@@ -177,107 +179,9 @@ func (c *Client) buildResponseRequestPayload(req *CompletionRequest, mode respon
 	c.applyStreamResponseFormatPayload(payload, req)
 	c.applyStreamReasoningPayload(payload, req)
 	c.applyStreamCacheKeyPayload(payload, req)
+	c.applyStreamPromptCacheOptionsPayload(payload, cacheable)
 
 	return payload, nil
-}
-
-func convertRawInputTokenMessages(messages []Message, inputImages ...ImageGenerationInputImage) []map[string]any {
-	ir := buildMessageIR(messages, inputImages)
-	out := make([]map[string]any, 0, len(ir))
-	attachedImages := false
-
-	for _, entry := range ir {
-		content := []map[string]any{{
-			payloadFieldType: payloadTypeInputText,
-			payloadFieldText: entry.content,
-		}}
-		if entry.attachImages {
-			if withImages, ok := rawInputContentWithImages(entry.content, inputImages); ok {
-				content = withImages
-				attachedImages = true
-			}
-		}
-
-		out = append(out, map[string]any{
-			payloadFieldType:    payloadTypeMessage,
-			payloadFieldRole:    entry.streamingRole(),
-			payloadFieldContent: content,
-		})
-	}
-
-	if len(inputImages) > 0 && !attachedImages {
-		if item, ok := rawImageOnlyMessage(inputImages); ok {
-			item[payloadFieldType] = payloadTypeMessage
-			out = append(out, item)
-		}
-	}
-
-	return out
-}
-
-func convertRawMessages(messages []Message, inputImages ...ImageGenerationInputImage) []map[string]any {
-	ir := buildMessageIR(messages, inputImages)
-	out := make([]map[string]any, 0, len(ir))
-	attachedImages := false
-
-	for _, entry := range ir {
-		role := entry.streamingRole()
-
-		if entry.attachImages {
-			items, ok := rawInputContentWithImages(entry.content, inputImages)
-			if ok {
-				out = append(out, map[string]any{payloadFieldRole: role, payloadFieldContent: items})
-				attachedImages = true
-
-				continue
-			}
-		}
-
-		out = append(out, map[string]any{payloadFieldRole: role, payloadFieldContent: entry.content})
-	}
-
-	if len(inputImages) > 0 && !attachedImages {
-		if item, ok := rawImageOnlyMessage(inputImages); ok {
-			out = append(out, item)
-		}
-	}
-
-	return out
-}
-
-func rawInputContentWithImages(content string, inputImages []ImageGenerationInputImage) ([]map[string]any, bool) {
-	items := []map[string]any{{
-		payloadFieldType: payloadTypeInputText,
-		payloadFieldText: content,
-	}}
-	attachedImages := false
-
-	for _, inputImage := range inputImages {
-		item, ok := imageGenerationInputImageContent(&inputImage)
-		if ok {
-			items = append(items, item)
-			attachedImages = true
-		}
-	}
-
-	return items, attachedImages
-}
-
-func rawImageOnlyMessage(inputImages []ImageGenerationInputImage) (map[string]any, bool) {
-	items := make([]map[string]any, 0, len(inputImages))
-
-	for _, inputImage := range inputImages {
-		item, ok := imageGenerationInputImageContent(&inputImage)
-		if ok {
-			items = append(items, item)
-		}
-	}
-
-	if len(items) == 0 {
-		return nil, false
-	}
-
-	return map[string]any{payloadFieldRole: messageRoleUser, payloadFieldContent: items}, true
 }
 
 func convertMessages(messages []Message, inputImages ...ImageGenerationInputImage) responses.ResponseInputParam {
