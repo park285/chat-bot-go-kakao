@@ -94,7 +94,7 @@ func checkSimGuard(guard PromptGuard, text string, source promptguard.Source, en
 type BotMetrics interface {
 	ObserveBotAskAccepted()
 	ObserveBotTemplateFailure()
-	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int)
+	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens, cacheWriteTokens int)
 }
 
 type SessionStore interface {

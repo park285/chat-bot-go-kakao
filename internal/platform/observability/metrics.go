@@ -46,6 +46,7 @@ type Metrics struct {
 
 	llmInputTokens       atomic.Uint64
 	llmCachedInputTokens atomic.Uint64
+	llmCacheWriteTokens  atomic.Uint64
 
 	chatStatsCursorEvictions atomic.Uint64
 	chatStatsCursorEntries   atomic.Int64
@@ -82,7 +83,7 @@ func NewMetrics() *Metrics {
 	}
 }
 
-func (m *Metrics) ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int) {
+func (m *Metrics) ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens, cacheWriteTokens int) {
 	if m == nil {
 		return
 	}
@@ -97,6 +98,10 @@ func (m *Metrics) ObserveLLMGeneration(d time.Duration, inputTokens, cachedInput
 
 	if cachedInputTokens > 0 {
 		m.llmCachedInputTokens.Add(uint64(cachedInputTokens))
+	}
+
+	if cacheWriteTokens > 0 {
+		m.llmCacheWriteTokens.Add(uint64(cacheWriteTokens))
 	}
 }
 

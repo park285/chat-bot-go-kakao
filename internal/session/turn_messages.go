@@ -23,6 +23,12 @@ func NormalizeTurnMessages(turns []Turn) []cliproxy.Message {
 		messages = append(messages, cliproxy.Message{Role: role, Content: turn.Content})
 	}
 
+	// 마지막 turn이 explicit prompt cache prefix의 끝이다: 이후에 붙는 새 사용자
+	// 질문은 가변이라 여기까지만 캐시 재사용이 성립한다 (모델 지원 여부는 cliproxy가 판정).
+	if len(messages) > 0 {
+		messages[len(messages)-1].CacheBreakpoint = true
+	}
+
 	return messages
 }
 

@@ -196,7 +196,7 @@ func (c Controller) generateLawFollowUpAnswer(ctx context.Context, meta *types.M
 	}
 
 	if c.Deps.Metrics != nil {
-		c.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
+		c.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput, answer.Usage.CacheWrite)
 	}
 
 	return answer, nil
@@ -279,7 +279,7 @@ func (c Controller) GenerateLawAnswer(ctx context.Context, meta *types.MessageCo
 	}
 
 	if c.Deps.Metrics != nil {
-		c.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
+		c.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput, answer.Usage.CacheWrite)
 	}
 
 	return answer, nil

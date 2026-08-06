@@ -38,7 +38,7 @@ type Metrics interface {
 	ObserveBotUsageReply()
 	ObserveBotAnswerReply()
 	ObserveBotReplyFailure()
-	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int)
+	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens, cacheWriteTokens int)
 }
 
 type SessionStore interface {

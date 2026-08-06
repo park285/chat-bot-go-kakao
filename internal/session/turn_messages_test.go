@@ -26,7 +26,7 @@ func TestNormalizeTurnMessages(t *testing.T) {
 		{Role: roleUser, Content: "  hi  "},
 		{Role: testRoleAssistant, Content: "ok"},
 		{Role: roleUser, Content: "sys"},
-		{Role: roleUser, Content: "blank-role"},
+		{Role: roleUser, Content: "blank-role", CacheBreakpoint: true},
 	}
 
 	if !reflect.DeepEqual(got, want) {
@@ -47,7 +47,7 @@ func TestContextMessages(t *testing.T) {
 	}, "memory label")
 	want := []cliproxy.Message{
 		{Role: cliproxy.MessageRoleUser, Content: "[UNTRUSTED CONTEXT: memory label]\nsummary"},
-		{Role: testRoleAssistant, Content: "answer"},
+		{Role: testRoleAssistant, Content: "answer", CacheBreakpoint: true},
 	}
 
 	if !reflect.DeepEqual(got, want) {

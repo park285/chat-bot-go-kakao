@@ -107,7 +107,7 @@ func (e Engine) Generate(
 	})
 
 	if metrics := llmMetrics(e.Deps); metrics != nil {
-		metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
+		metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput, answer.Usage.CacheWrite)
 	}
 
 	return answer, nil

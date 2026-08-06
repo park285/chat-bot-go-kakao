@@ -48,6 +48,8 @@ const (
 type Message struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+
+	CacheBreakpoint bool `json:"-"`
 }
 
 type ResponseFormat struct {
@@ -75,6 +77,7 @@ type TokenUsage struct {
 	OutputTokens    int
 	TotalTokens     int
 	CachedInput     int
+	CacheWrite      int
 	ReasoningOutput int
 }
 

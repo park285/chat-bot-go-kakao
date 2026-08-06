@@ -331,7 +331,7 @@ func (s *stubMetrics) ObservePromiseCorrection(observation answermetrics.Promise
 	s.promiseCorrections = append(s.promiseCorrections, observation)
 }
 
-func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
+func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens, _ int) {
 	s.llmGenerations++
 
 	s.llmInputTokens += inputTokens
