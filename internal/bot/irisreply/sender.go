@@ -8,6 +8,9 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
@@ -53,6 +56,9 @@ func NewSender(c Client) *Sender {
 
 // SendReplyConfirmed는 text reply의 확인된 delivery outcome을 반환한다.
 func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyCommand) (DeliveryOutcome, error) {
+	ctx, span := otel.Tracer("chatbotgo/reply").Start(ctx, "iris.reply.send")
+	defer span.End()
+
 	outcome, err := a.sendReplyCommandConfirmed(
 		ctx,
 		command.RoomID,
@@ -61,8 +67,12 @@ func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyC
 		replyKindMessage,
 	)
 	if err != nil {
+		span.SetStatus(codes.Error, "reply send failed")
+
 		return DeliveryUnknown, fmt.Errorf("send confirmed iris reply command: %w", err)
 	}
+
+	span.SetAttributes(attribute.String("iris.reply.outcome", string(outcome)))
 
 	return outcome, nil
 }

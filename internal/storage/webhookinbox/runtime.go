@@ -267,6 +267,9 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 		Run: func(jobCtx context.Context) {
 			jobCtx = WithCanonicalMessageID(jobCtx, item.MessageID)
 
+			jobCtx, processSpan := startProcessSpan(jobCtx, item)
+			defer processSpan.End()
+
 			trackedCtx, createdTracker := withProcessingTracker(jobCtx, func(outcome workerpool.JobOutcome) {
 				r.finalizeTracked(runCtx, item, outcome)
 			})

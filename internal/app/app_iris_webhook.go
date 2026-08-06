@@ -32,7 +32,7 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 }
 
 func buildIrisDurableWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, admitter webhook.MessageAdmitter) (*webhook.Handler, error) {
-	wh, err := iris.NewDurableWebhookHandler(admitter, irisWebhookOptions(ctx, logger, metrics, valkeyClient, cfg)...)
+	wh, err := iris.NewDurableWebhookHandler(newTracingAdmitter(admitter), irisWebhookOptions(ctx, logger, metrics, valkeyClient, cfg)...)
 	if err != nil {
 		return nil, fmt.Errorf("new iris durable webhook handler: %w", err)
 	}

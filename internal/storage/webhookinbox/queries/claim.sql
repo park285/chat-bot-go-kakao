@@ -26,4 +26,4 @@ SET status = 'processing',
     updated_at = NOW()
 FROM candidates
 WHERE inbox.id = candidates.id
-RETURNING inbox.id, inbox.message_id, inbox.payload, inbox.attempts, inbox.created_at
+RETURNING inbox.id, inbox.message_id, inbox.payload, inbox.attempts, inbox.created_at, inbox.traceparent
