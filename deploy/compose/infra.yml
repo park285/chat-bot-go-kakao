@@ -175,10 +175,19 @@ services:
       - "effective_io_concurrency=16"
       - "-c"
       - "maintenance_io_concurrency=16"
+      - "-c"
+      - "ssl=on"
+      - "-c"
+      - "ssl_cert_file=/run/chatbotgo/postgres-tls/server.crt"
+      - "-c"
+      - "ssl_key_file=/run/chatbotgo/postgres-tls/server.key"
     environment:
       POSTGRES_DB: chatbot
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      # 볼륨 재초기화 시 scripts/init-db/01-init-chatbot-roles.sh가 비특권 롤을 다시 만든다.
+      CHATBOT_DB_PASSWORD: ${CHATBOT_DB_PASSWORD:?CHATBOT_DB_PASSWORD must be set}
+      POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?POSTGRES_EXPORTER_PASSWORD must be set}
       # PG18 parent mount를 사용하되 기존 named volume의 pgdata 상대 경로는 유지한다.
       PGDATA: /var/lib/postgresql/pgdata
     ports:
@@ -191,6 +200,7 @@ services:
     volumes:
       - "pgdata18:/var/lib/postgresql"
       - "../../scripts/init-db:/docker-entrypoint-initdb.d:ro"
+      - "/run/chatbotgo/postgres-tls:/run/chatbotgo/postgres-tls:ro"
     deploy: *deploy-postgres
     oom_score_adj: -300
 
