@@ -57,14 +57,17 @@ func (a *App) routes() http.Handler {
 		ReadyIncludeDependency: false,
 	})
 
-	return telemetry.NewPublicHTTPHandler(mux, "http.server", telemetry.HTTPHandlerOptions{Filter: func(r *http.Request) bool {
-		switch r.URL.Path {
-		case iris.PathHealth, iris.PathReady, "/ready/runtime", "/metrics":
-			return false
-		default:
-			return true
-		}
-	}})
+	return telemetry.NewPublicHTTPHandler(mux, "http.server", telemetry.HTTPHandlerOptions{
+		Filter: func(r *http.Request) bool {
+			switch r.URL.Path {
+			case iris.PathHealth, iris.PathReady, "/ready/runtime", "/metrics":
+				return false
+			default:
+				return true
+			}
+		},
+		SpanRoutePattern: true,
+	})
 }
 
 func (a *App) metricsRouteEnabled() bool {
