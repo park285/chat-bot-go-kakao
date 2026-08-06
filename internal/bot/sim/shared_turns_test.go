@@ -24,7 +24,7 @@ func TestNormalizeSessionTurns(t *testing.T) {
 		{Role: "user", Content: "  hi  "},
 		{Role: "assistant", Content: "ok"},
 		{Role: "user", Content: "sys"},
-		{Role: "user", Content: "blank-role"},
+		{Role: "user", Content: "blank-role", CacheBreakpoint: true},
 	}
 
 	if !reflect.DeepEqual(got, want) {

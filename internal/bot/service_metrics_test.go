@@ -71,7 +71,7 @@ func (s *stubMetrics) ObserveCommandQueueFull() { s.commandQueueFull++ }
 
 func (s *stubMetrics) ObserveIrisWebhookRouteRejected() { s.irisWebhookRouteRejected++ }
 
-func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
+func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens, _ int) {
 	s.llmGenerations++
 
 	s.llmInputTokens += inputTokens

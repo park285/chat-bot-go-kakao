@@ -338,7 +338,7 @@ func (m *testLawMetrics) ObserveBotReplyFailure() {
 	m.replyFailures++
 }
 
-func (m *testLawMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
+func (m *testLawMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens, _ int) {
 	m.llmGenerations++
 
 	m.llmInputTokens += inputTokens

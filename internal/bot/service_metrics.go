@@ -25,7 +25,7 @@ type botMetrics interface {
 	ObserveDrawAccepted()
 	ObserveDrawQueueFull()
 	ObserveCommandQueueFull()
-	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int)
+	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens, cacheWriteTokens int)
 	ObserveWebSearchCalls(calls int)
 	ObservePromiseCorrection(observation answermetrics.PromiseCorrectionObservation)
 }
@@ -72,7 +72,7 @@ func (noopBotMetrics) ObserveDrawQueueFull() {}
 
 func (noopBotMetrics) ObserveCommandQueueFull() {}
 
-func (noopBotMetrics) ObserveLLMGeneration(time.Duration, int, int) {}
+func (noopBotMetrics) ObserveLLMGeneration(time.Duration, int, int, int) {}
 
 func (noopBotMetrics) ObserveWebSearchCalls(int) {}
 

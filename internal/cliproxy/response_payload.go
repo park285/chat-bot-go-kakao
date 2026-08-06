@@ -15,6 +15,26 @@ import (
 	"github.com/park285/shared-go/pkg/llm/openaipreset"
 )
 
+func applyWebSearchParams(params *responses.ResponseNewParams, req *CompletionRequest) {
+	if !req.AllowWebSearch {
+		return
+	}
+
+	toolChoice := responses.ToolChoiceOptionsAuto
+
+	if req.RequireWebSearch {
+		toolChoice = responses.ToolChoiceOptionsRequired
+	}
+
+	params.ToolChoice = responses.ResponseNewParamsToolChoiceUnion{OfToolChoiceMode: openai.Opt(toolChoice)}
+	params.Tools = []responses.ToolUnionParam{{
+		OfWebSearch: &responses.WebSearchToolParam{
+			Type: responses.WebSearchToolTypeWebSearch,
+		},
+	}}
+	params.ParallelToolCalls = openai.Bool(false)
+}
+
 func (c *Client) buildResponseParams(req *CompletionRequest) (responses.ResponseNewParams, error) {
 	if c == nil {
 		return responses.ResponseNewParams{}, errors.New("cliproxy client is nil")
@@ -43,21 +63,13 @@ func (c *Client) buildResponseParams(req *CompletionRequest) (responses.Response
 		Temperature: openai.Float(temperature),
 	}
 
-	if req.AllowWebSearch {
-		toolChoice := responses.ToolChoiceOptionsAuto
-
-		if req.RequireWebSearch {
-			toolChoice = responses.ToolChoiceOptionsRequired
-		}
-
-		params.ToolChoice = responses.ResponseNewParamsToolChoiceUnion{OfToolChoiceMode: openai.Opt(toolChoice)}
-		params.Tools = []responses.ToolUnionParam{{
-			OfWebSearch: &responses.WebSearchToolParam{
-				Type: responses.WebSearchToolTypeWebSearch,
-			},
-		}}
-		params.ParallelToolCalls = openai.Bool(false)
+	if modelSupportsExplicitPromptCache(model) {
+		// direct 경로는 세션 history가 없어 breakpoint 없이 explicit만 고정한다:
+		// GPT-5.6 implicit write(전체 입력 1.25배 과금)를 차단하고 캐시는 쓰지 않는다.
+		params.PromptCacheOptions = responses.ResponseNewParamsPromptCacheOptions{Mode: "explicit"}
 	}
+
+	applyWebSearchParams(&params, req)
 
 	if req.ResponseFormat != nil {
 		params.Text = responses.ResponseTextConfigParam{

@@ -103,7 +103,7 @@ func (s Controller) generateSimulationNarrative(ctx context.Context, meta *types
 	}
 
 	if s.Deps.Metrics != nil {
-		s.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), narrative.Usage.InputTokens, narrative.Usage.CachedInput)
+		s.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), narrative.Usage.InputTokens, narrative.Usage.CachedInput, narrative.Usage.CacheWrite)
 	}
 
 	if err := protection.Validate(narrative.Text); err != nil {

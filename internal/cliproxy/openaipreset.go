@@ -141,8 +141,18 @@ func (c *Client) presetCompletionRequest(req *CompletionRequest) openaipreset.Co
 		return out
 	}
 
-	out.Messages = presetMessages(req.Messages)
+	cacheable := modelSupportsExplicitPromptCache(out.Model)
+
+	out.Messages = presetMessages(req.Messages, cacheable)
 	out.CacheKey = strings.TrimSpace(req.CacheKey)
+
+	if cacheable {
+		// implicit mode는 GPT-5.6부터 최신 메시지(가변)에 breakpoint를 놓아
+		// 매 호출 전체 입력을 1.25배 요금으로 재기록만 하고 적중은 없다.
+		// explicit로 고정해 breakpoint 없는 요청은 캐시 미사용(무과금)으로 만든다.
+		out.CacheMode = "explicit"
+	}
+
 	out.WebSearch = req.AllowWebSearch
 
 	if effort := strings.TrimSpace(req.ReasoningEffort); effort != "" {
@@ -160,16 +170,21 @@ func (c *Client) presetCompletionRequest(req *CompletionRequest) openaipreset.Co
 	return out
 }
 
-func presetMessages(messages []Message) []openaipreset.Message {
+func presetMessages(messages []Message, cacheable bool) []openaipreset.Message {
 	out := make([]openaipreset.Message, 0, len(messages))
 	for _, message := range messages {
 		out = append(out, openaipreset.Message{
-			Role:    message.Role,
-			Content: message.Content,
+			Role:            message.Role,
+			Content:         message.Content,
+			CacheBreakpoint: cacheable && message.CacheBreakpoint,
 		})
 	}
 
 	return out
+}
+
+func modelSupportsExplicitPromptCache(model string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "gpt-5.6")
 }
 
 func completionResultFromPreset(response openaipreset.CompletionResponse) CompletionResult {
@@ -186,6 +201,7 @@ func tokenUsageFromPreset(usage sharedllm.Usage) TokenUsage {
 		OutputTokens:    usage.OutputTokens,
 		TotalTokens:     usage.TotalTokens,
 		CachedInput:     usage.CachedInputTokens,
+		CacheWrite:      usage.CacheWriteTokens,
 		ReasoningOutput: usage.ReasoningOutputTokens,
 	}
 }

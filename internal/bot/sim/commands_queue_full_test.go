@@ -21,7 +21,7 @@ func (m *simTestMetrics) ObserveBotAskAccepted() { m.askAccepted++ }
 
 func (m *simTestMetrics) ObserveBotTemplateFailure() { m.templateFailures++ }
 
-func (m *simTestMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
+func (m *simTestMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens, _ int) {
 	m.llmGenerations++
 
 	m.llmInputTokens += inputTokens

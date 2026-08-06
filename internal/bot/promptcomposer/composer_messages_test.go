@@ -24,7 +24,7 @@ func TestNormalizeSessionTurnsNormalizesRoles(t *testing.T) {
 		{Role: messageRoleAssistant, Content: "previous assistant"},
 		{Role: messageRoleAssistant, Content: "upper assistant"},
 		{Role: messageRoleUser, Content: "system becomes user"},
-		{Role: messageRoleUser, Content: "default user"},
+		{Role: messageRoleUser, Content: "default user", CacheBreakpoint: true},
 	}, got)
 }
 
@@ -46,7 +46,7 @@ func TestSessionTurnMessagesBuildsMessages(t *testing.T) {
 	assert.Contains(t, got[0].Content, "compact session memory")
 	assert.Equal(t, cliproxy.Message{Role: messageRoleUser, Content: "previous user"}, got[1])
 	assert.Equal(t, cliproxy.Message{Role: messageRoleAssistant, Content: "previous assistant"}, got[2])
-	assert.Equal(t, cliproxy.Message{Role: messageRoleUser, Content: "tool output becomes user"}, got[3])
+	assert.Equal(t, cliproxy.Message{Role: messageRoleUser, Content: "tool output becomes user", CacheBreakpoint: true}, got[3])
 }
 
 func TestSessionTurnMessagesHandlesEmptyInputs(t *testing.T) {

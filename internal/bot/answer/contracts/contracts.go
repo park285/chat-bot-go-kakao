@@ -146,7 +146,7 @@ type PromiseCorrectionMetrics interface {
 }
 
 type BotLLMMetrics interface {
-	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int)
+	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens, cacheWriteTokens int)
 }
 
 type WebSearchCallMetrics interface {

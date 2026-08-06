@@ -12,7 +12,7 @@ func TestObserveLLMGenerationExposesDurationAndTokenCounters(t *testing.T) {
 	t.Parallel()
 
 	m := NewMetrics()
-	m.ObserveLLMGeneration(2*time.Second, 1000, 200)
+	m.ObserveLLMGeneration(2*time.Second, 1000, 200, 300)
 
 	body := renderMetrics(t, m)
 
@@ -25,6 +25,7 @@ func TestObserveLLMGenerationExposesDurationAndTokenCounters(t *testing.T) {
 		`chat_bot_llm_generation_duration_seconds_count 1`,
 		`chat_bot_llm_input_tokens_total 1000`,
 		`chat_bot_llm_cached_input_tokens_total 200`,
+		`chat_bot_llm_cache_write_tokens_total 300`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("metrics body missing %q:\n%s", want, body)
@@ -36,13 +37,14 @@ func TestObserveLLMGenerationSkipsNonPositiveTokens(t *testing.T) {
 	t.Parallel()
 
 	m := NewMetrics()
-	m.ObserveLLMGeneration(time.Second, 0, 0)
+	m.ObserveLLMGeneration(time.Second, 0, 0, 0)
 
 	body := renderMetrics(t, m)
 
 	for _, want := range []string{
 		`chat_bot_llm_input_tokens_total 0`,
 		`chat_bot_llm_cached_input_tokens_total 0`,
+		`chat_bot_llm_cache_write_tokens_total 0`,
 		`chat_bot_llm_generation_duration_seconds_count 1`,
 	} {
 		if !strings.Contains(body, want) {
