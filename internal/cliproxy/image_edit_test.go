@@ -239,11 +239,14 @@ func assertImageEditFields(t *testing.T, r *http.Request) {
 		"quality":         imageGenerationQualityHigh,
 		"moderation":      "low",
 		"output_format":   "png",
-		"response_format": "b64_json",
 	} {
 		if got := r.FormValue(field); got != want {
 			t.Fatalf("form %s = %q, want %q", field, got, want)
 		}
+	}
+
+	if got := r.FormValue("response_format"); got != "" {
+		t.Fatalf("form response_format = %q, want empty: gpt-image models reject the parameter with 400", got)
 	}
 }
 
