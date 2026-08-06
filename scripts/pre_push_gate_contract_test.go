@@ -31,15 +31,17 @@ func TestPrePushGateRunsPartitionRaceSuiteWithPostgres(t *testing.T) {
 
 	reusable := script[phaseStart:phaseEnd]
 	provision := strings.Index(reusable, "\n  provision_db_for_tests\n")
-	raceCommand := strings.Index(reusable, "\n  go test -race -count=1 -p=1 \\\n    ./internal/bot/... \\\n    ./internal/config/... \\\n    ./internal/cliproxy/... \\\n    ./internal/storage/webhookinbox/...\n")
+	partition := strings.Index(reusable, "\n  compute_test_partition\n")
+	raceScope := strings.Index(reusable, "\n  partition_race_scope \\\n    ./internal/bot/... \\\n    ./internal/config/... \\\n    ./internal/cliproxy/... \\\n    ./internal/storage/webhookinbox/...\n")
+	raceDB := strings.Index(reusable, "go test -race -count=1 -p=1 \"${RACE_DB_PARTITION[@]}\"")
 	cleanup := strings.Index(reusable, "\n  cleanup_ephemeral_postgres\n")
 
-	if provision < 0 || raceCommand < 0 || cleanup < 0 {
-		t.Fatal("pre-push gate must provision PostgreSQL, run the partition race suite, and clean up")
+	if provision < 0 || partition < 0 || raceScope < 0 || raceDB < 0 || cleanup < 0 {
+		t.Fatal("pre-push gate must provision PostgreSQL, partition the suite, run the partition race suite, and clean up")
 	}
 
-	if provision >= raceCommand || raceCommand >= cleanup {
-		t.Fatal("partition race suite must run while ephemeral PostgreSQL is available")
+	if provision >= partition || partition >= raceScope || raceScope >= raceDB || raceDB >= cleanup {
+		t.Fatal("partitioned race suite must run while ephemeral PostgreSQL is available")
 	}
 }
 
@@ -64,6 +66,26 @@ func TestPrePushGateProfileManifest(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("gate profile mismatch: got %#v, want %#v", got, want)
+	}
+}
+
+func requireSectionContains(t *testing.T, section, sectionName string, needles []string) {
+	t.Helper()
+
+	for _, needle := range needles {
+		if !strings.Contains(section, needle) {
+			t.Errorf("%s missing %q", sectionName, needle)
+		}
+	}
+}
+
+func requireSectionLacks(t *testing.T, section, sectionName string, needles []string) {
+	t.Helper()
+
+	for _, needle := range needles {
+		if strings.Contains(section, needle) {
+			t.Errorf("%s must not contain %q", sectionName, needle)
+		}
 	}
 }
 
@@ -99,19 +121,24 @@ func TestPrePushGateDefaultPhaseOrderAndOwnership(t *testing.T) {
 	freshness := script[freshnessStart:ambientStart]
 	ambient := script[ambientStart:dispatchStart]
 
-	for _, command := range []string{
+	requireSectionContains(t, reusable, "reusable phase", []string{
 		"bash scripts/ci/check-workflow-secrets.sh",
 		"bash scripts/ci/lib/nilaway_test.sh",
 		"./scripts/build-go-binaries.sh",
 		"run_nilaway",
-		"go test -count=1 -p=1 ./...",
-		"go test -race -count=1 -p=1",
+		"compute_test_partition",
+		`go test -count=1 -p=1 "${DB_TEST_PARTITION[@]}"`,
+		`go test -count=1 "${NON_DB_TEST_PARTITION[@]}"`,
+		`go test -race -count=1 -p=1 "${RACE_DB_PARTITION[@]}"`,
+		`go test -race -count=1 "${RACE_NON_DB_PARTITION[@]}"`,
 		"cleanup_ephemeral_postgres",
-	} {
-		if !strings.Contains(reusable, command) {
-			t.Errorf("reusable phase missing %q", command)
-		}
-	}
+	})
+
+	requireSectionLacks(t, reusable, "reusable phase (unpartitioned suite)", []string{
+		"go test -count=1 -p=1 ./...",
+		"go test -count=1 ./...",
+		"go test -race -count=1 ./...",
+	})
 
 	if !strings.Contains(freshness, "go install \"golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}\"") ||
 		!strings.Contains(freshness, "\"${govulncheck_bin}\" ./...") {
