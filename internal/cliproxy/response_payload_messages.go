@@ -1,9 +1,5 @@
 package cliproxy
 
-import (
-	"strings"
-)
-
 func convertRawInputTokenMessages(messages []Message, inputImages ...ImageGenerationInputImage) []map[string]any {
 	ir := buildMessageIR(messages, inputImages)
 	out := make([]map[string]any, 0, len(ir))
@@ -43,18 +39,17 @@ func convertRawMessages(messages []Message, inputImages ...ImageGenerationInputI
 }
 
 func convertRawCacheAwareMessages(messages []Message, cacheable bool, inputImages []ImageGenerationInputImage) []map[string]any {
-	ir := buildMessageIR(messages, inputImages)
-	breakpoints := cacheBreakpointFlags(messages, cacheable)
+	ir := buildCacheAwareMessageIR(messages, cacheable, inputImages)
 	out := make([]map[string]any, 0, len(ir))
 	attachedImages := false
 
-	for i, entry := range ir {
+	for _, entry := range ir {
 		role := entry.streamingRole()
 
 		if entry.attachImages {
 			items, ok := rawInputContentWithImages(entry.content, inputImages)
 			if ok {
-				if breakpointAt(breakpoints, i) {
+				if entry.cacheBreakpoint {
 					markPromptCacheBreakpoint(items)
 				}
 
@@ -65,7 +60,7 @@ func convertRawCacheAwareMessages(messages []Message, cacheable bool, inputImage
 			}
 		}
 
-		if breakpointAt(breakpoints, i) {
+		if entry.cacheBreakpoint {
 			out = append(out, map[string]any{
 				payloadFieldRole:    role,
 				payloadFieldContent: []map[string]any{promptCacheBreakpointBlock(entry.content)},
@@ -84,29 +79,6 @@ func convertRawCacheAwareMessages(messages []Message, cacheable bool, inputImage
 	}
 
 	return out
-}
-
-// buildMessageIR가 빈 content를 걸러내므로 flags는 IR 순서에 맞춰 같은 규칙으로 접어야 한다.
-func cacheBreakpointFlags(messages []Message, cacheable bool) []bool {
-	if !cacheable {
-		return nil
-	}
-
-	flags := make([]bool, 0, len(messages))
-
-	for _, message := range messages {
-		if strings.TrimSpace(message.Content) == "" {
-			continue
-		}
-
-		flags = append(flags, message.CacheBreakpoint)
-	}
-
-	return flags
-}
-
-func breakpointAt(flags []bool, index int) bool {
-	return index < len(flags) && flags[index]
 }
 
 func rawInputContentWithImages(content string, inputImages []ImageGenerationInputImage) ([]map[string]any, bool) {

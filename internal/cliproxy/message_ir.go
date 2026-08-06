@@ -7,12 +7,17 @@ import (
 )
 
 type messageIR struct {
-	rawRole      string
-	content      string
-	attachImages bool
+	rawRole         string
+	content         string
+	attachImages    bool
+	cacheBreakpoint bool
 }
 
 func buildMessageIR(messages []Message, inputImages []ImageGenerationInputImage) []messageIR {
+	return buildCacheAwareMessageIR(messages, false, inputImages)
+}
+
+func buildCacheAwareMessageIR(messages []Message, cacheable bool, inputImages []ImageGenerationInputImage) []messageIR {
 	lastUserIndex := lastUserMessageIndex(messages)
 	hasImages := len(inputImages) > 0
 
@@ -25,9 +30,10 @@ func buildMessageIR(messages []Message, inputImages []ImageGenerationInputImage)
 		}
 
 		out = append(out, messageIR{
-			rawRole:      strings.ToLower(strings.TrimSpace(message.Role)),
-			content:      content,
-			attachImages: hasImages && i == lastUserIndex,
+			rawRole:         strings.ToLower(strings.TrimSpace(message.Role)),
+			content:         content,
+			attachImages:    hasImages && i == lastUserIndex,
+			cacheBreakpoint: cacheable && message.CacheBreakpoint,
 		})
 	}
 
