@@ -12,7 +12,8 @@ WITH expected_inbox_columns(column_name, udt_name, is_nullable, default_expressi
         ('completed_at', 'timestamptz', 'YES', 'none'),
         ('last_error', 'text', 'NO', '''''::text'),
         ('created_at', 'timestamptz', 'NO', 'now()'),
-        ('updated_at', 'timestamptz', 'NO', 'now()')
+        ('updated_at', 'timestamptz', 'NO', 'now()'),
+        ('traceparent', 'text', 'YES', 'none')
 ),
 actual_inbox_columns AS (
     SELECT column_name, udt_name, is_nullable, column_default

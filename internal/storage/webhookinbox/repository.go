@@ -16,11 +16,12 @@ import (
 )
 
 type Item struct {
-	ID        int64
-	MessageID string
-	Message   webhook.Message
-	Attempts  int
-	CreatedAt time.Time
+	ID          int64
+	MessageID   string
+	Message     webhook.Message
+	Attempts    int
+	CreatedAt   time.Time
+	Traceparent string
 }
 
 type AdmissionRecorder interface {
@@ -74,24 +75,9 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 		return errors.New("webhook inbox message is nil")
 	}
 
-	messageID, err := StableMessageID(message)
+	row, err := r.admissionRow(ctx, message)
 	if err != nil {
-		return fmt.Errorf("resolve webhook inbox message identity: %w", err)
-	}
-
-	payload, err := json.Marshal(message)
-	if err != nil {
-		return fmt.Errorf("marshal webhook inbox message: %w", err)
-	}
-
-	orderingKey := StableOrderingKey(message)
-	orderingPartition := orderingKey
-
-	if r.resolveOrderingPartitionKey != nil {
-		partitionKey := strings.TrimSpace(r.resolveOrderingPartitionKey(message))
-		if partitionKey != "" {
-			orderingPartition = orderingDigest(partitionKey)
-		}
+		return fmt.Errorf("build webhook inbox admission row: %w", err)
 	}
 
 	tx, beginErr := r.pool.Begin(ctx)
@@ -106,7 +92,8 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 		admittedAt time.Time
 	)
 
-	if admitErr := tx.QueryRow(ctx, queryAdmit, messageID, orderingKey, &orderingPartition, string(payload)).Scan(&rowID, &admittedAt); admitErr != nil {
+	if admitErr := tx.QueryRow(ctx, queryAdmit, row.messageID, row.orderingKey,
+		&row.orderingPartition, row.payload, row.traceparent).Scan(&rowID, &admittedAt); admitErr != nil {
 		if errors.Is(admitErr, pgx.ErrNoRows) {
 			return nil
 		}
@@ -132,6 +119,46 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 	}
 
 	return nil
+}
+
+type admissionRow struct {
+	messageID         string
+	orderingKey       string
+	orderingPartition string
+	payload           string
+	traceparent       *string
+}
+
+func (r *Repository) admissionRow(ctx context.Context, message *webhook.Message) (admissionRow, error) {
+	messageID, err := StableMessageID(message)
+	if err != nil {
+		return admissionRow{}, fmt.Errorf("resolve webhook inbox message identity: %w", err)
+	}
+
+	payload, err := json.Marshal(message)
+	if err != nil {
+		return admissionRow{}, fmt.Errorf("marshal webhook inbox message: %w", err)
+	}
+
+	orderingKey := StableOrderingKey(message)
+	row := admissionRow{
+		messageID:         messageID,
+		orderingKey:       orderingKey,
+		orderingPartition: orderingKey,
+		payload:           string(payload),
+	}
+
+	if r.resolveOrderingPartitionKey != nil {
+		if partitionKey := strings.TrimSpace(r.resolveOrderingPartitionKey(message)); partitionKey != "" {
+			row.orderingPartition = orderingDigest(partitionKey)
+		}
+	}
+
+	if carrier := traceparentFromContext(ctx); carrier != "" {
+		row.traceparent = &carrier
+	}
+
+	return row, nil
 }
 
 // StableOrderingKey는 raw room/thread 식별자를 남기지 않는 bounded claim digest다.
@@ -227,12 +254,17 @@ func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) 
 
 	for rows.Next() {
 		var (
-			item    Item
-			payload []byte
+			item        Item
+			payload     []byte
+			traceparent *string
 		)
 
-		if err := rows.Scan(&item.ID, &item.MessageID, &payload, &item.Attempts, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.MessageID, &payload, &item.Attempts, &item.CreatedAt, &traceparent); err != nil {
 			return ClaimResult{}, fmt.Errorf("scan webhook inbox row: %w", err)
+		}
+
+		if traceparent != nil {
+			item.Traceparent = *traceparent
 		}
 
 		if err := json.Unmarshal(payload, &item.Message); err != nil {

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	outputguard "github.com/park285/shared-go/pkg/outputguard"
+	"go.opentelemetry.io/otel"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -40,6 +41,29 @@ func (e Engine) Execute(
 	return answer, nil
 }
 
+func (e Engine) logSkippedGeneration(
+	ctx context.Context,
+	meta *types.MessageContext,
+	promptText string,
+	commandKind parse.CommandKind,
+	generationTimeout time.Duration,
+	elapsedBeforeGeneration time.Duration,
+	err error,
+) {
+	attrs := []slog.Attr{
+		slog.Duration("generation_timeout", generationTimeout),
+		slog.String("generation_kind", KindForLog(commandKind)),
+		slog.Duration("elapsed_before_generation", elapsedBeforeGeneration),
+		slog.Any("error", err),
+	}
+
+	attrs = AppendImageVisionBudget(e.Deps.ImageVisionMinBudget, commandKind, attrs)
+	attrs = AppendTimeoutRemainingAtGenerationStart(ctx, attrs)
+	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_skipped", attrs)
+
+	e.Deps.Runtime.HandleGenerationError(ctx, meta, promptText, generationTimeout, err)
+}
+
 func (e Engine) Generate(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -51,18 +75,7 @@ func (e Engine) Generate(
 	generate contracts.GenerateFunc,
 ) (cliproxy.CompletionResult, error) {
 	if err := e.EnsureRequestBudget(ctx, commandKind); err != nil {
-		attrs := []slog.Attr{
-			slog.Duration("generation_timeout", generationTimeout),
-			slog.String("generation_kind", KindForLog(commandKind)),
-			slog.Duration("elapsed_before_generation", elapsedBeforeGeneration),
-			slog.Any("error", err),
-		}
-
-		attrs = AppendImageVisionBudget(e.Deps.ImageVisionMinBudget, commandKind, attrs)
-		attrs = AppendTimeoutRemainingAtGenerationStart(ctx, attrs)
-		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_skipped", attrs)
-
-		e.Deps.Runtime.HandleGenerationError(ctx, meta, promptText, generationTimeout, err)
+		e.logSkippedGeneration(ctx, meta, promptText, commandKind, generationTimeout, elapsedBeforeGeneration, err)
 
 		return cliproxy.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
 	}
@@ -82,7 +95,10 @@ func (e Engine) Generate(
 	attrs = AppendTimeoutRemainingAtGenerationStart(ctx, attrs)
 	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_started", attrs)
 
+	generationCtx, llmSpan := otel.Tracer("chatbotgo/llm").Start(generationCtx, "llm.generate")
+
 	answer, err := e.Execute(generationCtx, messages, generate)
+	endLLMSpan(llmSpan, answer, err)
 	e.observeWebSearchCalls(answer.WebSearchCalls)
 
 	if err != nil {
