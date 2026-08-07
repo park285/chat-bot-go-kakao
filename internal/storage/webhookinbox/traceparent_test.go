@@ -3,7 +3,10 @@ package webhookinbox
 import (
 	"testing"
 
+	"github.com/park285/iris-client-go/webhook"
+	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -61,4 +64,132 @@ func recordingTracer(t *testing.T) trace.Tracer {
 	}
 
 	return tracer
+}
+
+func installSpanRecorder(t *testing.T) (*tracetest.SpanRecorder, *sdktrace.TracerProvider) {
+	t.Helper()
+
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(
+		sdktrace.WithSampler(sdktrace.AlwaysSample()),
+		sdktrace.WithSpanProcessor(recorder),
+	)
+
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(provider)
+	t.Cleanup(func() {
+		otel.SetTracerProvider(previous)
+		_ = provider.Shutdown(t.Context())
+	})
+
+	return recorder, provider
+}
+
+func paddedIDItem(attempts int, traceparent string) Item {
+	return Item{
+		Traceparent: traceparent,
+		Attempts:    attempts,
+		Message:     webhook.Message{JSON: &webhook.MessageJSON{MessageID: " mid-1 "}},
+	}
+}
+
+func attributeValue(span sdktrace.ReadOnlySpan, key string) (string, bool) {
+	for _, kv := range span.Attributes() {
+		if string(kv.Key) == key {
+			return kv.Value.AsString(), true
+		}
+	}
+
+	return "", false
+}
+
+func TestStartProcessSpanRecordsTrimmedMessageIDOnBothBranches(t *testing.T) {
+	recorder, provider := installSpanRecorder(t)
+
+	admitCtx, admitSpan := provider.Tracer("test").Start(t.Context(), "webhook.admit")
+	carrier := traceparentFromContext(admitCtx)
+	admitSpan.End()
+
+	_, linkedSpan := startProcessSpan(t.Context(), paddedIDItem(2, carrier))
+	linkedSpan.End()
+
+	_, plainSpan := startProcessSpan(t.Context(), paddedIDItem(1, ""))
+	plainSpan.End()
+
+	processCount := 0
+	for _, span := range recorder.Ended() {
+		if span.Name() != "webhook.process" {
+			continue
+		}
+		processCount++
+		got, present := attributeValue(span, "iris.message_id")
+		if !present {
+			t.Fatal("iris.message_id attribute missing on webhook.process span")
+		}
+		if got != "mid-1" {
+			t.Fatalf("iris.message_id = %q, want %q", got, "mid-1")
+		}
+	}
+	if processCount != 2 {
+		t.Fatalf("webhook.process spans = %d, want 2", processCount)
+	}
+}
+
+func TestStartProcessSpanOmitsMessageIDWithoutRawIdentity(t *testing.T) {
+	recorder, _ := installSpanRecorder(t)
+
+	_, nilJSONSpan := startProcessSpan(t.Context(), Item{Attempts: 1})
+	nilJSONSpan.End()
+
+	_, emptyIDSpan := startProcessSpan(t.Context(), Item{
+		Attempts: 1,
+		Message:  webhook.Message{JSON: &webhook.MessageJSON{}},
+	})
+	emptyIDSpan.End()
+
+	for _, span := range recorder.Ended() {
+		if _, present := attributeValue(span, "iris.message_id"); present {
+			t.Fatal("iris.message_id must be absent without a raw message id")
+		}
+		if _, present := attributeValue(span, "webhook.attempts"); !present {
+			t.Fatal("webhook.attempts attribute missing")
+		}
+	}
+	if len(recorder.Ended()) != 2 {
+		t.Fatalf("ended spans = %d, want 2", len(recorder.Ended()))
+	}
+}
+
+func TestAdmissionRowSetsTrimmedMessageIDOnActiveSpan(t *testing.T) {
+	recorder, provider := installSpanRecorder(t)
+
+	ctx, span := provider.Tracer("test").Start(t.Context(), "webhook.admission")
+	message := &webhook.Message{Room: "room-1", JSON: &webhook.MessageJSON{MessageID: " mid-9 "}}
+	if _, err := (&Repository{}).admissionRow(ctx, message); err != nil {
+		t.Fatalf("admissionRow() error = %v", err)
+	}
+	span.End()
+
+	fallbackCtx, fallbackSpan := provider.Tracer("test").Start(t.Context(), "webhook.admission.fallback")
+	fallback := &webhook.Message{Room: "room-1", JSON: &webhook.MessageJSON{ChatLogID: "77"}}
+	if _, err := (&Repository{}).admissionRow(fallbackCtx, fallback); err != nil {
+		t.Fatalf("admissionRow(fallback) error = %v", err)
+	}
+	fallbackSpan.End()
+
+	for _, ended := range recorder.Ended() {
+		got, present := attributeValue(ended, "iris.message_id")
+		switch ended.Name() {
+		case "webhook.admission":
+			if !present || got != "mid-9" {
+				t.Fatalf("admission iris.message_id = %q (present=%t), want %q", got, present, "mid-9")
+			}
+		case "webhook.admission.fallback":
+			if present {
+				t.Fatal("fallback admission must not record iris.message_id")
+			}
+		default:
+			t.Fatalf("unexpected span %q", ended.Name())
+		}
+	}
 }
