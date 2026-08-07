@@ -36,7 +36,7 @@ func TestBuildStreamRequestBodyGoldenExplicitPromptCache(t *testing.T) {
 				payloadFieldRole: messageRoleAssistant,
 				payloadFieldContent: []any{
 					map[string]any{
-						payloadFieldType:             payloadTypeInputText,
+						payloadFieldType:             payloadTypeOutputText,
 						payloadFieldText:             goldenPrevAnswer,
 						payloadFieldPromptCacheBreak: map[string]any{payloadFieldMode: promptCacheModeExplicit},
 					},
