@@ -268,9 +268,8 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 			jobCtx = WithCanonicalMessageID(jobCtx, item.MessageID)
 
 			jobCtx, processSpan := startProcessSpan(jobCtx, item)
-			defer processSpan.End()
-
 			trackedCtx, createdTracker := withProcessingTracker(jobCtx, func(outcome workerpool.JobOutcome) {
+				defer processSpan.End()
 				r.finalizeTracked(runCtx, item, outcome)
 			})
 
