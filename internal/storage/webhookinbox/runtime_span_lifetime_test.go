@@ -17,14 +17,19 @@ func TestRuntimeProcessSpanEndsAfterManagedChildAndFinalize(t *testing.T) {
 		sdktrace.WithSampler(sdktrace.AlwaysSample()),
 		sdktrace.WithSpanProcessor(recorder),
 	)
+
 	previous := otel.GetTracerProvider()
+
 	otel.SetTracerProvider(provider)
+
 	t.Cleanup(func() {
 		otel.SetTracerProvider(previous)
+
 		_ = provider.Shutdown(t.Context())
 	})
 
 	store := newFakeStore()
+
 	store.claims = [][]Item{{{
 		ID:        41,
 		MessageID: "message:41",
@@ -32,6 +37,7 @@ func TestRuntimeProcessSpanEndsAfterManagedChildAndFinalize(t *testing.T) {
 		Attempts:  1,
 		CreatedAt: time.Now(),
 	}}}
+
 	handler := &trackedChildHandler{
 		started: make(chan struct{}),
 		done:    make(chan func(workerpool.JobOutcome), 1),
@@ -41,6 +47,7 @@ func TestRuntimeProcessSpanEndsAfterManagedChildAndFinalize(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRuntime() error = %v", err)
 	}
+
 	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
 
 	select {
@@ -48,11 +55,13 @@ func TestRuntimeProcessSpanEndsAfterManagedChildAndFinalize(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for managed child")
 	}
+
 	select {
 	case <-store.resultReady:
 		t.Fatal("inbox finalized before managed child")
 	case <-time.After(20 * time.Millisecond):
 	}
+
 	if got := len(recorder.Ended()); got != 0 {
 		t.Fatalf("ended process spans before child completion = %d, want 0", got)
 	}
@@ -62,10 +71,12 @@ func TestRuntimeProcessSpanEndsAfterManagedChildAndFinalize(t *testing.T) {
 	waitForStoreResult(t, store)
 
 	deadline := time.Now().Add(time.Second)
+
 	for len(recorder.Ended()) != 1 {
 		if time.Now().After(deadline) {
 			t.Fatalf("ended process spans = %d, want 1 after durable finalize", len(recorder.Ended()))
 		}
+
 		time.Sleep(time.Millisecond)
 	}
 }

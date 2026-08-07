@@ -270,6 +270,7 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 			jobCtx, processSpan := startProcessSpan(jobCtx, item)
 			trackedCtx, createdTracker := withProcessingTracker(jobCtx, func(outcome workerpool.JobOutcome) {
 				defer processSpan.End()
+
 				r.finalizeTracked(runCtx, item, outcome)
 			})
 
