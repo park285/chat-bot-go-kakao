@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/webhook"
 	json "github.com/park285/shared-go/pkg/json"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type Item struct {
@@ -156,6 +158,10 @@ func (r *Repository) admissionRow(ctx context.Context, message *webhook.Message)
 
 	if carrier := traceparentFromContext(ctx); carrier != "" {
 		row.traceparent = &carrier
+	}
+
+	if id := strings.TrimSpace(message.JSON.MessageID); id != "" {
+		trace.SpanFromContext(ctx).SetAttributes(attribute.String("iris.message_id", id))
 	}
 
 	return row, nil

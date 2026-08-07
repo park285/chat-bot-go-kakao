@@ -2,6 +2,7 @@ package webhookinbox
 
 import (
 	"context"
+	"strings"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -30,11 +31,18 @@ func LinkContextFromTraceparent(ctx context.Context, traceparent string) context
 func startProcessSpan(ctx context.Context, item Item) (context.Context, trace.Span) {
 	tracer := otel.Tracer("chatbotgo/webhook")
 
+	attrs := []attribute.KeyValue{attribute.Int("webhook.attempts", item.Attempts)}
+	if item.Message.JSON != nil {
+		if id := strings.TrimSpace(item.Message.JSON.MessageID); id != "" {
+			attrs = append(attrs, attribute.String("iris.message_id", id))
+		}
+	}
+
 	linkCtx := LinkContextFromTraceparent(ctx, item.Traceparent)
 	if link := trace.SpanContextFromContext(linkCtx); link.IsValid() {
 		return tracer.Start(ctx, "webhook.process", trace.WithLinks(trace.Link{SpanContext: link}),
-			trace.WithAttributes(attribute.Int("webhook.attempts", item.Attempts)))
+			trace.WithAttributes(attrs...))
 	}
 
-	return tracer.Start(ctx, "webhook.process", trace.WithAttributes(attribute.Int("webhook.attempts", item.Attempts)))
+	return tracer.Start(ctx, "webhook.process", trace.WithAttributes(attrs...))
 }
