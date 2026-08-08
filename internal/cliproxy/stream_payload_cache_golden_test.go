@@ -11,7 +11,7 @@ func TestBuildStreamRequestBodyGoldenExplicitPromptCache(t *testing.T) {
 	req := &CompletionRequest{
 		Model: goldenPromptCacheModel,
 		Messages: []Message{
-			{Role: messageRoleSystem, Content: "you are a bot"},
+			{Role: messageRoleSystem, Content: "you are a bot", CacheBreakpoint: true},
 			{Role: messageRoleAssistant, Content: goldenPrevAnswer, CacheBreakpoint: true},
 			{Role: messageRoleUser, Content: goldenNewQuestion},
 		},
@@ -31,17 +31,17 @@ func TestBuildStreamRequestBodyGoldenExplicitPromptCache(t *testing.T) {
 		goldenFieldReasoning:        map[string]any{goldenFieldEffort: goldenReasoning},
 		payloadFieldPromptCacheOpts: map[string]any{payloadFieldMode: promptCacheModeExplicit},
 		payloadFieldInput: []any{
-			map[string]any{payloadFieldRole: messageRoleDeveloper, payloadFieldContent: testInvariantLabel + "\nyou are a bot"},
 			map[string]any{
-				payloadFieldRole: messageRoleAssistant,
+				payloadFieldRole: messageRoleDeveloper,
 				payloadFieldContent: []any{
 					map[string]any{
-						payloadFieldType:             payloadTypeOutputText,
-						payloadFieldText:             goldenPrevAnswer,
+						payloadFieldType:             payloadTypeInputText,
+						payloadFieldText:             testInvariantLabel + "\nyou are a bot",
 						payloadFieldPromptCacheBreak: map[string]any{payloadFieldMode: promptCacheModeExplicit},
 					},
 				},
 			},
+			map[string]any{payloadFieldRole: messageRoleAssistant, payloadFieldContent: goldenPrevAnswer},
 			map[string]any{payloadFieldRole: messageRoleUser, payloadFieldContent: goldenNewQuestion},
 		},
 	}

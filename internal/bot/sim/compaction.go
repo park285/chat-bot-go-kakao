@@ -49,11 +49,7 @@ func (s Controller) compactSimulation(ctx context.Context, meta *types.MessageCo
 		return nil, fmt.Errorf("render sim compaction prompt: %w", err)
 	}
 
-	messages := []cliproxy.Message{
-		{Role: messageRoleSystem, Content: strings.TrimSpace(baseInvariant) + "\n" + strings.TrimSpace(saveInvariant)},
-		{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerPrompt)},
-		{Role: messageRoleUser, Content: strings.TrimSpace(userPrompt)},
-	}
+	messages := buildSimulationCompactionMessages(baseInvariant, saveInvariant, developerPrompt, userPrompt)
 
 	protection, err := generationprotect.NewGenerationProtection(messages)
 	if err != nil {
@@ -85,6 +81,14 @@ func (s Controller) compactSimulation(ctx context.Context, meta *types.MessageCo
 		Reason:     reason,
 		State:      *compacted,
 	}, nil
+}
+
+func buildSimulationCompactionMessages(baseInvariant, saveInvariant, developerPrompt, userPrompt string) []cliproxy.Message {
+	return []cliproxy.Message{
+		{Role: messageRoleSystem, Content: strings.TrimSpace(baseInvariant) + "\n" + strings.TrimSpace(saveInvariant)},
+		{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerPrompt)},
+		{Role: messageRoleUser, Content: strings.TrimSpace(userPrompt)},
+	}
 }
 
 func (s Controller) renderSimCompactionPrompt(ctx context.Context, meta *types.MessageContext, state *simstate.SimState, reason string) (string, error) {

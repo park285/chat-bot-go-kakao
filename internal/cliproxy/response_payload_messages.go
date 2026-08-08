@@ -63,7 +63,7 @@ func convertRawCacheAwareMessages(messages []Message, cacheable bool, inputImage
 		if entry.cacheBreakpoint {
 			out = append(out, map[string]any{
 				payloadFieldRole:    role,
-				payloadFieldContent: []map[string]any{promptCacheBreakpointBlock(entry)},
+				payloadFieldContent: []map[string]any{promptCacheBreakpointBlock(entry.content)},
 			})
 
 			continue

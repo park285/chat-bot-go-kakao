@@ -32,7 +32,6 @@ const (
 	payloadFieldStream      = "stream"
 	payloadTypeMessage      = "message"
 	payloadTypeInputText    = "input_text"
-	payloadTypeOutputText   = "output_text"
 	toolChoiceAuto          = "auto"
 	toolChoiceRequired      = "required"
 	responseStatusCompleted = "completed"

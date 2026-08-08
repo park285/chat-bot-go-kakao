@@ -14,22 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func renderChatSummaryPromptMessages(messages []chatSummarySourceMessage) string {
-	var b strings.Builder
-
-	for i, msg := range messages {
-		if i > 0 {
-			b.WriteByte('\n')
-		}
-
-		b.WriteString(msg.Speaker)
-		b.WriteString(": ")
-		b.WriteString(msg.Message)
-	}
-
-	return b.String()
-}
-
 type chatSummaryPromptMessage struct {
 	ID        int64  `json:"id"`
 	UserID    int64  `json:"user_id"`
@@ -155,15 +139,13 @@ func chatSummarySpeaker(userID int64, nicknames map[int64]string) string {
 	return "user:" + strconv.FormatInt(userID, 10)
 }
 
-func chatSummaryCacheKey(scope Scope, messages []chatSummarySourceMessage) string {
+func chatSummaryCacheKey(scope Scope) string {
 	scope = NormalizeScope(scope)
 
 	parts := []string{
 		scope.RoomID,
 		scope.UserID,
 		scope.ThreadID,
-		strconv.Itoa(len(messages)),
-		renderChatSummaryPromptMessages(messages),
 	}
 
 	return "chat-summary:" + stringutil.TruncatedHash(strings.Join(parts, ":"))

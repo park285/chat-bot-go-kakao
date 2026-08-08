@@ -132,6 +132,8 @@ func (c *Composer) buildMessages(
 		return nil, fmt.Errorf("append answer guidance: %w", err)
 	}
 
+	messages[len(messages)-1].CacheBreakpoint = true
+
 	messages = append(messages, session.ContextMessages(sess, "session memory")...)
 
 	timeContext, err := c.buildTimeContextUserMessage("bot.time_context")
@@ -190,6 +192,8 @@ func (c *Composer) buildStructuredMessages(
 	if err != nil {
 		return nil, fmt.Errorf("append answer guidance: %w", err)
 	}
+
+	messages[len(messages)-1].CacheBreakpoint = true
 
 	messages = append(messages, session.ContextMessages(sess, "session memory")...)
 

@@ -46,6 +46,7 @@ func TestGenerateLawAnswerKeepsRetrievedContextHistoryAndQueryInUserLayer(t *tes
 	assert.Equal(t, historySentinel, messages[3].Content)
 	assert.Equal(t, messageRoleUser, messages[4].Role)
 	assert.Equal(t, querySentinel, messages[4].Content)
+	requireNoLawCacheBreakpoint(t, messages)
 }
 
 func TestContainsGroundedLawMaterial(t *testing.T) {

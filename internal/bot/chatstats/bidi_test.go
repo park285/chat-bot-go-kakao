@@ -33,7 +33,7 @@ func TestChatStatsRenderersStripBidiControlsAndUseFallbacks(t *testing.T) {
 	}
 }
 
-func TestChatSummarySanitizesSpeakerAtPromptBoundaryButPreservesSourceAndCacheState(t *testing.T) {
+func TestChatSummarySanitizesSpeakerAtPromptBoundaryAndUsesStableScopeCacheKey(t *testing.T) {
 	const rawSpeaker = "이\u202e름"
 
 	messages := buildChatSummarySourceMessages([]iris.RecentMessage{{SequenceID: 1, UserID: 7, Message: "본문", CreatedAt: 2}}, map[int64]string{7: rawSpeaker})
@@ -41,13 +41,18 @@ func TestChatSummarySanitizesSpeakerAtPromptBoundaryButPreservesSourceAndCacheSt
 		t.Fatalf("source messages = %#v, want raw speaker %q", messages, rawSpeaker)
 	}
 
-	rawKey := chatSummaryCacheKey(Scope{RoomID: "1"}, messages)
+	rawKey := chatSummaryCacheKey(Scope{RoomID: "1"})
+
 	stripped := append([]chatSummarySourceMessage(nil), messages...)
 
 	stripped[0].Speaker = "이름"
 
-	if rawKey == chatSummaryCacheKey(Scope{RoomID: "1"}, stripped) {
-		t.Fatal("cache key collapsed raw and stripped speaker state")
+	if rawKey != chatSummaryCacheKey(Scope{RoomID: "1"}) {
+		t.Fatal("cache key changed for the same normalized scope")
+	}
+
+	if rawKey == chatSummaryCacheKey(Scope{RoomID: "2"}) {
+		t.Fatal("cache key collapsed distinct room scopes")
 	}
 
 	rendered := renderChatSummaryPromptMessagesJSON(messages)
