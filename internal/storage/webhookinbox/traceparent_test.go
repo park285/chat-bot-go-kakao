@@ -76,9 +76,11 @@ func installSpanRecorder(t *testing.T) (*tracetest.SpanRecorder, *sdktrace.Trace
 	)
 
 	previous := otel.GetTracerProvider()
+
 	otel.SetTracerProvider(provider)
 	t.Cleanup(func() {
 		otel.SetTracerProvider(previous)
+
 		_ = provider.Shutdown(t.Context())
 	})
 
@@ -108,6 +110,7 @@ func TestStartProcessSpanRecordsTrimmedMessageIDOnBothBranches(t *testing.T) {
 
 	admitCtx, admitSpan := provider.Tracer("test").Start(t.Context(), "webhook.admit")
 	carrier := traceparentFromContext(admitCtx)
+
 	admitSpan.End()
 
 	_, linkedSpan := startProcessSpan(t.Context(), paddedIDItem(2, carrier))
@@ -117,19 +120,25 @@ func TestStartProcessSpanRecordsTrimmedMessageIDOnBothBranches(t *testing.T) {
 	plainSpan.End()
 
 	processCount := 0
+
 	for _, span := range recorder.Ended() {
 		if span.Name() != "webhook.process" {
 			continue
 		}
+
 		processCount++
+
 		got, present := attributeValue(span, "iris.message_id")
+
 		if !present {
 			t.Fatal("iris.message_id attribute missing on webhook.process span")
 		}
+
 		if got != "mid-1" {
 			t.Fatalf("iris.message_id = %q, want %q", got, "mid-1")
 		}
 	}
+
 	if processCount != 2 {
 		t.Fatalf("webhook.process spans = %d, want 2", processCount)
 	}
@@ -151,10 +160,12 @@ func TestStartProcessSpanOmitsMessageIDWithoutRawIdentity(t *testing.T) {
 		if _, present := attributeValue(span, "iris.message_id"); present {
 			t.Fatal("iris.message_id must be absent without a raw message id")
 		}
+
 		if _, present := attributeValue(span, "webhook.attempts"); !present {
 			t.Fatal("webhook.attempts attribute missing")
 		}
 	}
+
 	if len(recorder.Ended()) != 2 {
 		t.Fatalf("ended spans = %d, want 2", len(recorder.Ended()))
 	}
@@ -165,16 +176,20 @@ func TestAdmissionRowSetsTrimmedMessageIDOnActiveSpan(t *testing.T) {
 
 	ctx, span := provider.Tracer("test").Start(t.Context(), "webhook.admission")
 	message := &webhook.Message{Room: "room-1", JSON: &webhook.MessageJSON{MessageID: " mid-9 "}}
+
 	if _, err := (&Repository{}).admissionRow(ctx, message); err != nil {
 		t.Fatalf("admissionRow() error = %v", err)
 	}
+
 	span.End()
 
 	fallbackCtx, fallbackSpan := provider.Tracer("test").Start(t.Context(), "webhook.admission.fallback")
 	fallback := &webhook.Message{Room: "room-1", JSON: &webhook.MessageJSON{ChatLogID: "77"}}
+
 	if _, err := (&Repository{}).admissionRow(fallbackCtx, fallback); err != nil {
 		t.Fatalf("admissionRow(fallback) error = %v", err)
 	}
+
 	fallbackSpan.End()
 
 	for _, ended := range recorder.Ended() {
