@@ -50,8 +50,8 @@ services:
     image: chat-bot-go-kakao-chatbotgo-bot:local
     user: "${CHATBOTGO_UID:-1000}:${CHATBOTGO_GID:-1003}"
     env_file:
-      - ${CHATBOTGO_COMMON_ENV_FILE:-/run/chatbotgo/common.env}
-      - ${CHATBOTGO_BOT_ENV_FILE:-/run/chatbotgo/bot.env}
+      - ${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}
+      - ${CHATBOTGO_BOT_ENV_FILE:-/etc/stack-secrets/chatbotgo/bot.env}
     environment:
       TZ: Asia/Seoul
       GOMEMLIMIT: 450MiB
@@ -85,7 +85,7 @@ services:
       - "vnic-kapu-iris-seoul-fk:100.100.1.5"
       - "vnic-kapu-iris-seoul-fk.tail742dd8.ts.net:100.100.1.5"
     volumes:
-      - /run/chatbotgo/certs:/run/chatbotgo/certs:ro
+      - /etc/stack-secrets/chatbotgo/certs:/run/chatbotgo/certs:ro
       - ../../logs:/app/logs
     networks:
       - default
