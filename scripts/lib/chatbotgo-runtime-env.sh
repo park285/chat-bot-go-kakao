@@ -94,8 +94,9 @@ require_direct_infra_endpoints() {
   [[ "$database_url" == *"@postgres:"* ]] || { echo "[chatbotgo-redeploy] effective env DATABASE_URL must target the postgres service" >&2; exit 1; }
 }
 
-# deploy/compose/chatbotgo.yml이 CHATBOTGO_METRICS_AUTH_TOKEN_FILE에 주입하는 기본값과 같아야 한다.
-CHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT="/run/chatbotgo/certs/metrics-auth-token"
+# 호스트에서 파일 존재를 검사하는 preflight 경로다. 컨테이너 안에서 같은 파일을 가리키는
+# deploy/compose/chatbotgo.yml의 CHATBOTGO_METRICS_AUTH_TOKEN_FILE 기본값(/run/chatbotgo/...)과 값이 다르다.
+CHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT="/etc/stack-secrets/chatbotgo/certs/metrics-auth-token"
 # ADMIN_TOKEN 뒤는 internal/config listOrSecretFile/mapOrSecretFile 경유 키: *_FILE 설정 시
 # shared-go envutil secretFile 강한 분기를 타므로 같은 기준으로 검사한다.
 CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS=(

@@ -200,7 +200,7 @@ services:
     volumes:
       - "pgdata18:/var/lib/postgresql"
       - "../../scripts/init-db:/docker-entrypoint-initdb.d:ro"
-      - "/run/chatbotgo/postgres-tls:/run/chatbotgo/postgres-tls:ro"
+      - "/etc/stack-secrets/chatbotgo/postgres-tls:/run/chatbotgo/postgres-tls:ro"
     deploy: *deploy-postgres
     oom_score_adj: -300
 
