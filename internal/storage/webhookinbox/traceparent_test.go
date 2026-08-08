@@ -106,9 +106,9 @@ func attributeValue(span sdktrace.ReadOnlySpan, key string) (string, bool) {
 }
 
 func TestStartProcessSpanRecordsTrimmedMessageIDOnBothBranches(t *testing.T) {
-	recorder, provider := installSpanRecorder(t)
+	recorder, _ := installSpanRecorder(t)
 
-	admitCtx, admitSpan := provider.Tracer("test").Start(t.Context(), "webhook.admit")
+	admitCtx, admitSpan := otel.Tracer("test").Start(t.Context(), "webhook.admit")
 	carrier := traceparentFromContext(admitCtx)
 
 	admitSpan.End()
@@ -172,9 +172,9 @@ func TestStartProcessSpanOmitsMessageIDWithoutRawIdentity(t *testing.T) {
 }
 
 func TestAdmissionRowSetsTrimmedMessageIDOnActiveSpan(t *testing.T) {
-	recorder, provider := installSpanRecorder(t)
+	recorder, _ := installSpanRecorder(t)
 
-	ctx, span := provider.Tracer("test").Start(t.Context(), "webhook.admission")
+	ctx, span := otel.Tracer("test").Start(t.Context(), "webhook.admission")
 	message := &webhook.Message{Room: "room-1", JSON: &webhook.MessageJSON{MessageID: " mid-9 "}}
 
 	if _, err := (&Repository{}).admissionRow(ctx, message); err != nil {
@@ -183,7 +183,7 @@ func TestAdmissionRowSetsTrimmedMessageIDOnActiveSpan(t *testing.T) {
 
 	span.End()
 
-	fallbackCtx, fallbackSpan := provider.Tracer("test").Start(t.Context(), "webhook.admission.fallback")
+	fallbackCtx, fallbackSpan := otel.Tracer("test").Start(t.Context(), "webhook.admission.fallback")
 	fallback := &webhook.Message{Room: "room-1", JSON: &webhook.MessageJSON{ChatLogID: "77"}}
 
 	if _, err := (&Repository{}).admissionRow(fallbackCtx, fallback); err != nil {
