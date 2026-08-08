@@ -37,7 +37,7 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 	wantPrefix := []cliproxy.Message{
 		{Role: cliproxy.MessageRoleSystem, Content: "test system instruction"},
 		{Role: cliproxy.MessageRoleDeveloper, Content: "developer"},
-		{Role: cliproxy.MessageRoleDeveloper, Content: "final output rules"},
+		{Role: cliproxy.MessageRoleDeveloper, Content: "final output rules", CacheBreakpoint: true},
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
 	assertNativeWebSearchContextPlacement(t, generator.input.Messages)

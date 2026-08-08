@@ -29,11 +29,13 @@ func buildCacheAwareMessageIR(messages []Message, cacheable bool, inputImages []
 			continue
 		}
 
+		rawRole := strings.ToLower(strings.TrimSpace(message.Role))
+
 		out = append(out, messageIR{
-			rawRole:         strings.ToLower(strings.TrimSpace(message.Role)),
+			rawRole:         rawRole,
 			content:         content,
 			attachImages:    hasImages && i == lastUserIndex,
-			cacheBreakpoint: cacheable && message.CacheBreakpoint,
+			cacheBreakpoint: cacheable && message.CacheBreakpoint && supportsInputTextPromptCacheBreakpoint(rawRole),
 		})
 	}
 
@@ -42,4 +44,8 @@ func buildCacheAwareMessageIR(messages []Message, cacheable bool, inputImages []
 
 func (m messageIR) streamingRole() string {
 	return string(openaipreset.CompletionRole(m.rawRole))
+}
+
+func supportsInputTextPromptCacheBreakpoint(role string) bool {
+	return strings.ToLower(strings.TrimSpace(role)) != messageRoleAssistant
 }

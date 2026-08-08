@@ -11,6 +11,7 @@ import (
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/responses"
 	"github.com/openai/openai-go/v3/shared"
+	"github.com/openai/openai-go/v3/shared/constant"
 	json "github.com/park285/shared-go/pkg/json"
 	"github.com/park285/shared-go/pkg/llm/openaipreset"
 )
@@ -57,15 +58,14 @@ func (c *Client) buildResponseParams(req *CompletionRequest) (responses.Response
 		return responses.ResponseNewParams{}, fmt.Errorf("adapt instruction messages: %w", err)
 	}
 
+	cacheable := modelSupportsExplicitPromptCache(model)
 	params := responses.ResponseNewParams{
 		Model:       model,
-		Input:       responses.ResponseNewParamsInputUnion{OfInputItemList: convertMessages(adaptedMessages, req.InputImages...)},
+		Input:       responses.ResponseNewParamsInputUnion{OfInputItemList: convertCacheAwareMessages(adaptedMessages, cacheable, req.InputImages...)},
 		Temperature: openai.Float(temperature),
 	}
 
-	if modelSupportsExplicitPromptCache(model) {
-		// direct 경로는 세션 history가 없어 breakpoint 없이 explicit만 고정한다:
-		// GPT-5.6 implicit write(전체 입력 1.25배 과금)를 차단하고 캐시는 쓰지 않는다.
+	if cacheable {
 		params.PromptCacheOptions = responses.ResponseNewParamsPromptCacheOptions{Mode: "explicit"}
 	}
 
@@ -185,7 +185,11 @@ func (c *Client) buildResponseRequestPayload(req *CompletionRequest, mode respon
 }
 
 func convertMessages(messages []Message, inputImages ...ImageGenerationInputImage) responses.ResponseInputParam {
-	ir := buildMessageIR(messages, inputImages)
+	return convertCacheAwareMessages(messages, false, inputImages...)
+}
+
+func convertCacheAwareMessages(messages []Message, cacheable bool, inputImages ...ImageGenerationInputImage) responses.ResponseInputParam {
+	ir := buildCacheAwareMessageIR(messages, cacheable, inputImages)
 	result := make(responses.ResponseInputParam, 0, len(ir))
 	attachedImages := false
 
@@ -193,7 +197,7 @@ func convertMessages(messages []Message, inputImages ...ImageGenerationInputImag
 		role := openaipreset.CompletionRole(entry.rawRole)
 
 		if entry.attachImages {
-			item, ok := responseMessageWithImages(entry.content, role, inputImages)
+			item, ok := responseMessageWithImages(entry.content, role, entry.cacheBreakpoint, inputImages)
 			if ok {
 				result = append(result, item)
 				attachedImages = true
@@ -202,11 +206,17 @@ func convertMessages(messages []Message, inputImages ...ImageGenerationInputImag
 			}
 		}
 
+		if entry.cacheBreakpoint {
+			result = append(result, responseCacheBreakpointMessage(entry.content, role))
+
+			continue
+		}
+
 		result = append(result, responses.ResponseInputItemParamOfMessage(entry.content, role))
 	}
 
 	if len(inputImages) > 0 && !attachedImages {
-		item, ok := responseMessageWithImages("", responses.EasyInputMessageRoleUser, inputImages)
+		item, ok := responseMessageWithImages("", responses.EasyInputMessageRoleUser, false, inputImages)
 		if ok {
 			result = append(result, item)
 		}
@@ -229,11 +239,35 @@ func lastUserMessageIndex(messages []Message) int {
 	return -1
 }
 
-func responseMessageWithImages(content string, role responses.EasyInputMessageRole, inputImages []ImageGenerationInputImage) (responses.ResponseInputItemUnionParam, bool) {
+func responseCacheBreakpointMessage(content string, role responses.EasyInputMessageRole) responses.ResponseInputItemUnionParam {
+	return responses.ResponseInputItemUnionParam{
+		OfMessage: &responses.EasyInputMessageParam{
+			Role: role,
+			Content: responses.EasyInputMessageContentUnionParam{
+				OfInputItemContentList: responses.ResponseInputMessageContentListParam{
+					responses.ResponseInputContentUnionParam{
+						OfInputText: &responses.ResponseInputTextParam{
+							Text:                  content,
+							PromptCacheBreakpoint: responses.ResponseInputTextPromptCacheBreakpointParam{Mode: constant.ValueOf[constant.Explicit]()},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func responseMessageWithImages(content string, role responses.EasyInputMessageRole, cacheBreakpoint bool, inputImages []ImageGenerationInputImage) (responses.ResponseInputItemUnionParam, bool) {
 	items := make(responses.ResponseInputMessageContentListParam, 0, len(inputImages)+1)
 
 	if trimmed := strings.TrimSpace(content); trimmed != "" {
-		items = append(items, responses.ResponseInputContentParamOfInputText(trimmed))
+		textItem := responses.ResponseInputContentParamOfInputText(trimmed)
+
+		if cacheBreakpoint {
+			textItem.OfInputText.PromptCacheBreakpoint = responses.ResponseInputTextPromptCacheBreakpointParam{Mode: constant.ValueOf[constant.Explicit]()}
+		}
+
+		items = append(items, textItem)
 	}
 
 	for _, inputImage := range inputImages {

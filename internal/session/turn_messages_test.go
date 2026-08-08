@@ -27,7 +27,7 @@ func TestNormalizeTurnMessages(t *testing.T) {
 		{Role: roleUser, Content: "  hi  "},
 		{Role: testRoleAssistant, Content: "ok"},
 		{Role: roleUser, Content: "sys"},
-		{Role: roleUser, Content: "blank-role", CacheBreakpoint: true},
+		{Role: roleUser, Content: "blank-role"},
 		{Role: testRoleAssistant, Content: "tail answer"},
 	}
 

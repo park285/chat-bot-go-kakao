@@ -177,7 +177,7 @@ func presetMessages(messages []Message, cacheable bool) []openaipreset.Message {
 		out = append(out, openaipreset.Message{
 			Role:            message.Role,
 			Content:         message.Content,
-			CacheBreakpoint: cacheable && message.CacheBreakpoint,
+			CacheBreakpoint: cacheable && message.CacheBreakpoint && supportsInputTextPromptCacheBreakpoint(message.Role),
 		})
 	}
 

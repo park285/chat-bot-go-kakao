@@ -25,7 +25,7 @@ func TestNormalizeSessionTurns(t *testing.T) {
 		{Role: messageRoleUser, Content: "  hi  "},
 		{Role: messageRoleAssistant, Content: "ok"},
 		{Role: messageRoleUser, Content: "sys"},
-		{Role: messageRoleUser, Content: "blank-role", CacheBreakpoint: true},
+		{Role: messageRoleUser, Content: "blank-role"},
 	}, got)
 	assert.Empty(t, session.NormalizeTurnMessages(nil))
 }

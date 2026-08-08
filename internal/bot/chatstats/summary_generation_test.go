@@ -83,9 +83,25 @@ chat_summary:
 	assert.Equal(t, "system", recorder.req.Messages[0].Role)
 	assert.Equal(t, "developer", recorder.req.Messages[1].Role)
 	assert.Equal(t, "user", recorder.req.Messages[2].Role)
+	assert.False(t, recorder.req.Messages[0].CacheBreakpoint)
+	assert.False(t, recorder.req.Messages[1].CacheBreakpoint)
+	assert.False(t, recorder.req.Messages[2].CacheBreakpoint)
+	assert.Equal(t, 0, countSummaryCacheBreakpoints(recorder.req.Messages))
 	assert.NotContains(t, recorder.req.Messages[0].Content, sentinel)
 	assert.NotContains(t, recorder.req.Messages[1].Content, sentinel)
 	assert.Contains(t, recorder.req.Messages[2].Content, sentinel)
+}
+
+func countSummaryCacheBreakpoints(messages []cliproxy.Message) int {
+	count := 0
+
+	for _, message := range messages {
+		if message.CacheBreakpoint {
+			count++
+		}
+	}
+
+	return count
 }
 
 func TestGenerateChatSummarySanitizesRejectedMessageFields(t *testing.T) {

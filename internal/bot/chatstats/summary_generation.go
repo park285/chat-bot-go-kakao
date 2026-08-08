@@ -68,7 +68,7 @@ func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messag
 
 	result, err := c.Deps.Generator.Complete(generationCtx, &cliproxy.CompletionRequest{
 		Messages: messagesForGeneration,
-		CacheKey: chatSummaryCacheKey(scope, filteredMessages),
+		CacheKey: chatSummaryCacheKey(scope),
 		Model:    strings.TrimSpace(model),
 	})
 	if err != nil {

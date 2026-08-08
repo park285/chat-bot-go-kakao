@@ -1,7 +1,6 @@
 package session
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -22,16 +21,6 @@ func NormalizeTurnMessages(turns []Turn) []cliproxy.Message {
 		}
 
 		messages = append(messages, cliproxy.Message{Role: role, Content: turn.Content})
-	}
-
-	// explicit prompt cache prefix의 끝은 마지막 user turn이다: Responses API가
-	// breakpoint를 input 블록에만 허용해, assistant turn에 찍으면 무시되어 캐시가 통째로 꺼진다.
-	for i, message := range slices.Backward(messages) {
-		if message.Role != string(memtypes.RoleAssistant) {
-			messages[i].CacheBreakpoint = true
-
-			break
-		}
 	}
 
 	return messages

@@ -78,17 +78,10 @@ func (c *Client) applyStreamPromptCacheOptionsPayload(payload map[string]any, ca
 	payload[payloadFieldPromptCacheOpts] = map[string]any{payloadFieldMode: promptCacheModeExplicit}
 }
 
-// Responses API는 assistant 입력 항목에 input_text를 거부한다(400 invalid_value) — output_text/refusal만 허용.
-func promptCacheBreakpointBlock(entry messageIR) map[string]any {
-	blockType := payloadTypeInputText
-
-	if entry.rawRole == messageRoleAssistant {
-		blockType = payloadTypeOutputText
-	}
-
+func promptCacheBreakpointBlock(content string) map[string]any {
 	return map[string]any{
-		payloadFieldType:             blockType,
-		payloadFieldText:             entry.content,
+		payloadFieldType:             payloadTypeInputText,
+		payloadFieldText:             content,
 		payloadFieldPromptCacheBreak: map[string]any{payloadFieldMode: promptCacheModeExplicit},
 	}
 }
