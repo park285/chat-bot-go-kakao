@@ -39,21 +39,10 @@ func (r *PostgresRepo) Release(ctx context.Context, userID string, date time.Tim
 }
 
 func (r *PostgresRepo) Reserve(ctx context.Context, userID string, date time.Time, limit int) (ReserveResult, error) {
-	var used int
-
-	err := r.db.QueryRowContext(ctx, queryReserveUsage, userID, date, limit).Scan(&used)
-	if err == sql.ErrNoRows {
-		current, getErr := r.GetUsage(ctx, userID, date)
-		if getErr != nil {
-			return ReserveResult{}, fmt.Errorf("load current quota usage after reserve miss: %w", getErr)
-		}
-
-		return ReserveResult{Allowed: false, Used: current}, nil
-	}
-
-	if err != nil {
+	var result ReserveResult
+	if err := r.db.QueryRowContext(ctx, queryReserveUsage, userID, date, limit).Scan(&result.Allowed, &result.Used); err != nil {
 		return ReserveResult{}, fmt.Errorf("reserve image quota: %w", err)
 	}
 
-	return ReserveResult{Allowed: true, Used: used}, nil
+	return result, nil
 }
