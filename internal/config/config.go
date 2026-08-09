@@ -246,6 +246,7 @@ type AssetPathsConfig struct {
 	MessagesPath         string
 	PromptsPath          string
 	PersonasPath         string
+	SkillsDir            string
 	ResponseSchemaDir    string
 	UILabelsPath         string
 	ResponseRendererPath string

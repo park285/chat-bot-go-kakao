@@ -18,6 +18,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/skill"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -57,6 +58,7 @@ type botBuildInput struct {
 	PromptStore                *prompt.Store
 	UserTemplateStore          *prompt.UserTemplateStore
 	PersonaRegistry            *persona.Registry
+	SkillRegistry              *skill.Registry
 	QuotaDB                    *sql.DB
 	LawProvider                *lawbot.Provider
 	LawSystemPrompt            string

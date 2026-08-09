@@ -7,6 +7,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/skill"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
@@ -80,6 +81,31 @@ func TestBuildBotOptionsMapsNativeWebSearch(t *testing.T) {
 
 	if !options.NativeWebSearchEnabled {
 		t.Fatal("NativeWebSearchEnabled = false, want true")
+	}
+}
+
+func TestBuildBotOptionsMapsSkillRegistry(t *testing.T) {
+	t.Parallel()
+
+	registry, err := skill.NewRegistry([]skill.Definition{{
+		Name:         "hololive",
+		Description:  "Hololive lookup",
+		Instructions: "Use verified Hololive sources.",
+	}})
+	if err != nil {
+		t.Fatalf("skill.NewRegistry() error = %v", err)
+	}
+
+	options := buildBotOptions(
+		t.Context(),
+		&botBuildInput{Cfg: &config.Config{}, SkillRegistry: registry},
+		&botCoreDeps{},
+		false,
+		structuredOutputRuntime{},
+	)
+
+	if options.SkillPrompts != registry {
+		t.Fatal("SkillPrompts was not mapped from bot build input")
 	}
 }
 

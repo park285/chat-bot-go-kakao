@@ -59,6 +59,7 @@ type Options struct {
 	Admin                         *adminchat.Options
 	AnswerRenderer                func(string) string
 	PersonaPrompts                personaPromptCatalog
+	SkillPrompts                  skillPromptCatalog
 	UserTemplateStore             *prompt.UserTemplateStore
 	MarkdownReplier               markdownReplier
 	MentionInboxEnabled           bool

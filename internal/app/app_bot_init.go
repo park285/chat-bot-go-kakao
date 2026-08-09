@@ -11,6 +11,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/skill"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -26,6 +27,7 @@ type botInitBundle struct {
 	promptStore     *prompt.Store
 	userTemplates   *prompt.UserTemplateStore
 	personaRegistry *persona.Registry
+	skillRegistry   *skill.Registry
 
 	lawProvider    *lawbot.Provider
 	lawPrompts     lawPromptBundle
@@ -65,6 +67,11 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		return botInitBundle{}, fmt.Errorf("load persona registry: %w", err)
 	}
 
+	skillRegistry, err := loadSkillRegistry(cfg)
+	if err != nil {
+		return botInitBundle{}, fmt.Errorf("load skill registry: %w", err)
+	}
+
 	lawPrompts, err := loadLawPromptsForConfig(cfg)
 	if err != nil {
 		return botInitBundle{}, fmt.Errorf("load law prompts: %w", err)
@@ -100,6 +107,7 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		promptStore:     promptStore,
 		userTemplates:   userTemplates,
 		personaRegistry: personaRegistry,
+		skillRegistry:   skillRegistry,
 
 		lawProvider:    lawProvider,
 		lawPrompts:     lawPrompts,
@@ -133,6 +141,7 @@ func (b *botInitBundle) toBotBuildInput(cfg *config.Config, logger *slog.Logger,
 		PromptStore:                b.promptStore,
 		UserTemplateStore:          b.userTemplates,
 		PersonaRegistry:            b.personaRegistry,
+		SkillRegistry:              b.skillRegistry,
 		QuotaDB:                    b.quotaDB,
 		LawProvider:                b.lawProvider,
 		LawSystemPrompt:            b.lawPrompts.system,
