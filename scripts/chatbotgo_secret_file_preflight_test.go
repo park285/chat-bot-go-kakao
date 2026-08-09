@@ -354,8 +354,8 @@ func TestChatbotgoRuntimeSecretFilePreflightResolvesComposeDefaultPath(t *testin
 		t.Fatalf("resolve_metrics_auth_token_file error = %v\n%s", err, output)
 	}
 
-	if got := strings.TrimSpace(output); got != "/run/chatbotgo/certs/metrics-auth-token" {
-		t.Fatalf("default metrics token path = %q, want the deploy/compose/chatbotgo.yml default", got)
+	if got := strings.TrimSpace(output); got != "/etc/stack-secrets/chatbotgo/certs/metrics-auth-token" {
+		t.Fatalf("default metrics token path = %q, want the host-side preflight default", got)
 	}
 
 	shellOverride := filepath.Join(dir, "override-token")
