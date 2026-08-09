@@ -27,6 +27,7 @@ type Composer struct {
 	guard                    Guard
 	logger                   *slog.Logger
 	personaDeveloper         *persona.DeveloperParts
+	skillDeveloper           string
 	structuredOutputsEnabled bool
 }
 
@@ -63,6 +64,12 @@ func (c *Composer) WithPersonaDeveloper(parts persona.DeveloperParts) *Composer 
 	}
 
 	c.personaDeveloper = &parts
+
+	return c
+}
+
+func (c *Composer) WithSkillDeveloper(text string) *Composer {
+	c.skillDeveloper = strings.TrimSpace(text)
 
 	return c
 }
@@ -139,6 +146,14 @@ func (c *Composer) buildMessages(
 		CacheBreakpoint: true,
 	})
 
+	if c.skillDeveloper != "" {
+		messages = append(messages, cliproxy.Message{
+			Role:            messageRoleDeveloper,
+			Content:         c.skillDeveloper,
+			CacheBreakpoint: true,
+		})
+	}
+
 	messages = append(messages, session.ContextMessages(sess, "session memory")...)
 
 	timeContext, err := c.buildTimeContextUserMessage("bot.time_context")
@@ -200,6 +215,14 @@ func (c *Composer) buildStructuredMessages(
 		Content:         strings.TrimSpace(developerParts.Identity),
 		CacheBreakpoint: true,
 	})
+
+	if c.skillDeveloper != "" {
+		messages = append(messages, cliproxy.Message{
+			Role:            messageRoleDeveloper,
+			Content:         c.skillDeveloper,
+			CacheBreakpoint: true,
+		})
+	}
 
 	messages = append(messages, session.ContextMessages(sess, "session memory")...)
 

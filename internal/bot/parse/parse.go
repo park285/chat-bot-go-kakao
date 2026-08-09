@@ -10,6 +10,22 @@ func ParseCommand(raw string) ParsedCommand {
 		return ParsedCommand{}
 	}
 
+	if rest, ok := parseCommandRest(raw, "!룸아이디"); ok {
+		if strings.TrimSpace(rest) == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandRoomID}
+		}
+
+		return ParsedCommand{}
+	}
+
+	if rest, ok := parseCommandRest(raw, "!내아이디"); ok {
+		if strings.TrimSpace(rest) == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandUserID}
+		}
+
+		return ParsedCommand{}
+	}
+
 	if parsed, ok := parseDrawCommand(raw); ok {
 		return parsed
 	}

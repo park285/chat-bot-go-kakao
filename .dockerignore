@@ -28,6 +28,7 @@ logs/
 # Documentation
 docs/
 *.md
+!configs/skills/**/SKILL.md
 
 # Tooling / IDE
 .tmp/

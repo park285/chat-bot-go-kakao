@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -89,6 +90,12 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 	},
 	parse.CommandAsk: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 		r.service.handleAskCommand(ctx, meta, parsed)
+	},
+	parse.CommandRoomID: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
+		r.service.sendReplyWithPolicy(ctx, meta, contextIDCommandReply(meta, meta.RoomID), replyPolicy{failureLog: "send_room_id_failed"})
+	},
+	parse.CommandUserID: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
+		r.service.sendReplyWithPolicy(ctx, meta, contextIDCommandReply(meta, meta.UserID), replyPolicy{failureLog: "send_user_id_failed"})
 	},
 	parse.CommandThreadRepliesOn: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 		handleThreadReplyToggle(ctx, r.service, meta, true)
@@ -209,6 +216,16 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 	parse.CommandSessionUnpin: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 		r.controllers.session.HandleSessionUnpinCommand(ctx, meta, parsed)
 	},
+}
+
+const contextIDDirectChatOnlyReply = "이 명령은 1:1 대화에서만 사용할 수 있습니다."
+
+func contextIDCommandReply(meta *types.MessageContext, value string) string {
+	if meta != nil && strings.EqualFold(strings.TrimSpace(meta.RoomType), "DirectChat") {
+		return value
+	}
+
+	return contextIDDirectChatOnlyReply
 }
 
 type inlineCommandJobsContextKey struct{}

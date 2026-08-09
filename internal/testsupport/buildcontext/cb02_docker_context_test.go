@@ -52,6 +52,20 @@ func TestCB02DockerContextExcludesPrebuiltHostBinaries_1caa4570(t *testing.T) {
 	}
 }
 
+func TestDockerContextIncludesRuntimeSkillAssets(t *testing.T) {
+	t.Parallel()
+
+	dockerignore := readRepoFile(t, ".dockerignore")
+	if !strings.Contains(dockerignore, "!configs/skills/**/SKILL.md") {
+		t.Fatal(".dockerignore must re-allow runtime SKILL.md assets under configs/skills")
+	}
+
+	dockerfile := readRepoFile(t, "deploy/docker/Dockerfile")
+	if !strings.Contains(dockerfile, "COPY --chown=1000:1000 --link configs/ /app/configs/") {
+		t.Fatal("runtime image must copy the configs tree containing skill assets")
+	}
+}
+
 func TestCB02DockerfileBuildsBinariesFromSource_1caa4570(t *testing.T) {
 	t.Parallel()
 

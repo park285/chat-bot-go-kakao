@@ -98,6 +98,7 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compo
 * **민감 키 관리:** `*_FILE` 접미사를 지원하여 파일 경로에서 직접 키를 주입할 수 있습니다 (예: `CLIPROXY_API_KEY_FILE`).
 * **모델·이미지 backend:** 일반 답변 기본값은 `gpt-5.6-terra`이며 운영자는 `CHAT_MODEL`로 변경할 수 있습니다. 새 이미지 생성은 `IMAGE_GENERATION_BACKEND=responses`(기본값)와 `images_api` 중 하나만 사용합니다. `responses`는 기존 Codex/Responses `image_generation` 경로와 `IMAGE_GENERATION_MODEL`(기본 `gpt-5.6-terra`)을 보존합니다. `images_api`는 API-key Responses의 `IMAGE_API_GROUNDING_MODEL`(기본 `gpt-5.6-sol`)로 `web_search` 시각 사실을 구조화한 뒤 `IMAGE_API_MODEL`(기본 `gpt-image-2`)의 `/v1/images/generations`를 호출하며, Codex `image_generation` tool은 사용하지 않습니다. 두 생성 backend 사이의 자동 fallback은 없습니다. 편집은 `IMAGE_EDIT_MODEL`을 사용하는 `/v1/images/edits`가 소유하며, 확인된 입력 moderation 거짓 양성에 한해서만 기존 Responses 편집 fallback을 한 번 수행합니다. 크기·품질·moderation은 `IMAGE_GENERATION_SIZE`, `IMAGE_GENERATION_QUALITY`, `IMAGE_GENERATION_MODERATION`으로 공통 설정합니다. `IMAGE_GENERATION_GROUNDING=force`는 두 backend 모두에 필수이며 선택한 grounding 모델이 한 Responses 실행 안에서 필요한 만큼 `web_search`를 수행합니다. 검색이 실제로 실행되지 않으면 생성 전에 실패합니다. grounding의 non-streaming 예산은 `IMAGE_GENERATION_GROUNDING_TIMEOUT`과 `IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT`이 소유하므로 일반 채팅의 `CLIPROXY_TIMEOUT`과 독립적으로 조정할 수 있습니다. 별도 IMA2 HTTP/CLI runtime은 사용하지 않습니다. `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`를 포함한 `gpt-5.6*` session context window는 257,000 tokens이며 `CLIPROXY_MODEL_CONTEXT_WINDOWS` override보다 이 known-model 계약이 우선합니다.
 * **환경 변수 파일 수동 로드:** 로컬 개발 환경에서 `.env` 파일을 읽으려면 `CHATBOTGO_LOAD_DOTENV=true`를 반드시 명시적으로 전달해야 합니다.
+* **스킬 확장:** `SKILLS_DIR`(기본값 `configs/skills`) 아래의 검증된 `SKILL.md`를 시작 시 로드해 모든 `!질문`에 선택 적용합니다. 사용자용 스킬 선택 명령은 없으며, 자산 형식과 실행 경계는 [`docs/current/SKILLS.md`](docs/current/SKILLS.md)를 참조하십시오.
 * **운영 환경 설정:** 운영 서버에서는 OpenBao Agent가 실시간으로 렌더링하는 `/run/chatbotgo/common.env` 및 `/run/chatbotgo/bot.env` 파일을 프로덕션 설정의 진실원(SSOT)으로 삼습니다. `.runlogs/*` 경로는 진단 편의를 위해 기록되는 보조 출력 파일이므로 이를 임의로 수정하여 설정을 시도하지 마십시오.
 * **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다.
 * **Webhook HMAC 필수 계약:** Iris webhook은 항상 HMAC 서명을 요구합니다. `IRIS_WEBHOOK_REQUIRE_HMAC=false`는 레거시 rollout override로 간주되어 시작 검증에서 거부됩니다.
@@ -135,6 +136,7 @@ cd /path/to/cliproxyapi
 |------|------|
 | `!도움` / `!도움 질문` | 대화 사용 안내 및 도움말 노출 |
 | `!질문 <질문 내용>` | LLM 기반 질의응답 및 답변 생성 |
+| `!룸아이디` / `!내아이디` | 현재 대화방 ID 또는 요청자 user ID 조회 |
 | `!세션` / `!세션 <번호>` / `!세션 새로` | 활성 대화 세션 목록 조회, 세션 변경 및 신규 세션 개설 |
 | `!세션 삭제 <번호>` | 지정된 대화 세션 내역 영구 삭제 |
 | `!리셋` | 현재 활성화된 세션의 대화 컨텍스트 초기화 |

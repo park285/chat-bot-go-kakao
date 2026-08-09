@@ -38,6 +38,10 @@ type personaPromptCatalog interface {
 	StructuredDeveloper(id string) (persona.DeveloperParts, bool)
 }
 
+type skillPromptCatalog interface {
+	DeveloperPrompt() string
+}
+
 type simStateStore interface {
 	Load(ctx context.Context, roomID, threadID, userID string) (simstate.SimState, bool, error)
 	Save(ctx context.Context, roomID, threadID, userID string, state simstate.SimState) error

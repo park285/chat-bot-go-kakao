@@ -49,6 +49,7 @@ func buildBotOptions(
 		AIUsagePruneTimeout:           in.Cfg.AIUsagePruneTimeout,
 		AnswerRenderer:                buildAnswerRenderer(in.Cfg),
 		PersonaPrompts:                in.PersonaRegistry,
+		SkillPrompts:                  in.SkillRegistry,
 		UserTemplateStore:             in.UserTemplateStore,
 		StructuredOutputOptions:       buildBotStructuredOutputOptions(structuredOutputsEnabled, soRuntime),
 		MarkdownReplier:               deps.Reply.MarkdownReplier,

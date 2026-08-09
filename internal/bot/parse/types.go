@@ -5,6 +5,8 @@ const (
 	CommandAskUsage         CommandKind = "ask_usage"
 	CommandAskUsageText     CommandKind = "ask_usage_text"
 	CommandAsk              CommandKind = "ask"
+	CommandRoomID           CommandKind = "room_id"
+	CommandUserID           CommandKind = "user_id"
 	CommandThreadRepliesOn  CommandKind = "thread_replies_on"
 	CommandThreadRepliesOff CommandKind = "thread_replies_off"
 	CommandAskImage         CommandKind = "ask_image"

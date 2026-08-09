@@ -2,8 +2,10 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/skill"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -160,6 +162,24 @@ func loadPersonaRegistry(cfg *config.Config, promptStore *prompt.Store) (*person
 	registry, err := persona.NewRegistry(personaStore, developer, structuredDeveloper)
 	if err != nil {
 		return nil, fmt.Errorf("build persona registry: %w", err)
+	}
+
+	return registry, nil
+}
+
+func loadSkillRegistry(cfg *config.Config) (*skill.Registry, error) {
+	if cfg == nil || strings.TrimSpace(cfg.SkillsDir) == "" {
+		registry, err := skill.NewRegistry(nil)
+		if err != nil {
+			return nil, fmt.Errorf("build empty skill registry: %w", err)
+		}
+
+		return registry, nil
+	}
+
+	registry, err := skill.LoadDir(cfg.SkillsDir)
+	if err != nil {
+		return nil, fmt.Errorf("load skill directory: %w", err)
 	}
 
 	return registry, nil
