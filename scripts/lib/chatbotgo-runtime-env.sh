@@ -97,6 +97,8 @@ require_direct_infra_endpoints() {
 # 호스트에서 파일 존재를 검사하는 preflight 경로다. 컨테이너 안에서 같은 파일을 가리키는
 # deploy/compose/chatbotgo.yml의 CHATBOTGO_METRICS_AUTH_TOKEN_FILE 기본값(/run/chatbotgo/...)과 값이 다르다.
 CHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT="/etc/stack-secrets/chatbotgo/certs/metrics-auth-token"
+CHATBOTGO_CONTAINER_CERTS_DIR="/run/chatbotgo/certs"
+CHATBOTGO_HOST_CERTS_DIR="${CHATBOTGO_HOST_CERTS_DIR:-/etc/stack-secrets/chatbotgo/certs}"
 # ADMIN_TOKEN 뒤는 internal/config listOrSecretFile/mapOrSecretFile 경유 키: *_FILE 설정 시
 # shared-go envutil secretFile 강한 분기를 타므로 같은 기준으로 검사한다.
 CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS=(
@@ -194,21 +196,40 @@ resolve_metrics_auth_token_file() {
   printf '%s\n' "${value:-$CHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT}"
 }
 
+resolve_host_secret_file_path() {
+  local path="$1"
+
+  case "$path" in
+    "$CHATBOTGO_CONTAINER_CERTS_DIR")
+      printf '%s\n' "$CHATBOTGO_HOST_CERTS_DIR"
+      ;;
+    "$CHATBOTGO_CONTAINER_CERTS_DIR"/*)
+      printf '%s/%s\n' "$CHATBOTGO_HOST_CERTS_DIR" "${path#"$CHATBOTGO_CONTAINER_CERTS_DIR"/}"
+      ;;
+    *)
+      printf '%s\n' "$path"
+      ;;
+  esac
+}
+
 require_runtime_secret_files() {
   local common_env_file="$1" key path failures=0
 
   path="$(resolve_metrics_auth_token_file "$common_env_file")"
+  path="$(resolve_host_secret_file_path "$path")"
   require_secret_file_ready CHATBOTGO_METRICS_AUTH_TOKEN "$path" || failures=$((failures + 1))
 
   for key in "${CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS[@]}"; do
     path="$(read_env_assignment_from_files "${key}_FILE" "$@" || true)"
     [[ -n "$path" ]] || continue
+    path="$(resolve_host_secret_file_path "$path")"
     require_secret_file_ready "$key" "$path" || failures=$((failures + 1))
   done
 
   for key in "${CHATBOTGO_H3_BOOT_FILE_KEYS[@]}"; do
     path="$(read_env_assignment_from_files "$key" "$@" || true)"
     [[ -n "$path" ]] || continue
+    path="$(resolve_host_secret_file_path "$path")"
     require_boot_file_ready "$key" "$path" || failures=$((failures + 1))
   done
 
@@ -218,11 +239,12 @@ require_runtime_secret_files() {
     path="$(read_env_assignment_from_files CHATBOTGO_H3_CA_CERT_FILE "$common_env_file" || true)"
   fi
   if [[ -n "$path" ]]; then
+    path="$(resolve_host_secret_file_path "$path")"
     require_boot_file_ready CHATBOTGO_H3_CA_CERT_FILE "$path" || failures=$((failures + 1))
   fi
 
   if (( failures > 0 )); then
-    echo "[chatbotgo-redeploy] refusing to mutate the running stack: ${failures} runtime secret file(s) failed preflight; re-render OpenBao Agent output and re-run" >&2
+    echo "[chatbotgo-redeploy] refusing to mutate the running stack: ${failures} runtime secret file(s) failed preflight; check /etc/stack-secrets and re-run" >&2
     exit 1
   fi
 
