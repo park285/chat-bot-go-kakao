@@ -48,10 +48,13 @@ func TestLoadDirBuildsDeterministicDeveloperPrompt(t *testing.T) {
 	}
 
 	definitions[0].Instructions = "mutated"
+
 	freshDefinitions := registry.Definitions()
+
 	if len(freshDefinitions) != 2 {
 		t.Fatalf("fresh Definitions() length = %d, want 2", len(freshDefinitions))
 	}
+
 	if freshDefinitions[0].Instructions == "mutated" {
 		t.Fatal("Definitions() exposed mutable registry state")
 	}
