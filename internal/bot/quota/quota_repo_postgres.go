@@ -40,6 +40,7 @@ func (r *PostgresRepo) Release(ctx context.Context, userID string, date time.Tim
 
 func (r *PostgresRepo) Reserve(ctx context.Context, userID string, date time.Time, limit int) (ReserveResult, error) {
 	var result ReserveResult
+
 	if err := r.db.QueryRowContext(ctx, queryReserveUsage, userID, date, limit).Scan(&result.Allowed, &result.Used); err != nil {
 		return ReserveResult{}, fmt.Errorf("reserve image quota: %w", err)
 	}
