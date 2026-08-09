@@ -34,7 +34,7 @@ func TestChatbotgoComposeMountsOpenBaoCerts(t *testing.T) {
 		t.Fatalf("bot-chatbotgo service missing from %s", composePath)
 	}
 
-	const want = "/run/chatbotgo/certs:/run/chatbotgo/certs:ro"
+	const want = "/etc/stack-secrets/chatbotgo/certs:/run/chatbotgo/certs:ro"
 
 	if slices.Contains(bot.Volumes, want) {
 		return
@@ -76,8 +76,8 @@ func TestChatbotgoComposeUsesOpenBaoRenderedEnvFiles(t *testing.T) {
 	}
 
 	wantEnvFiles := []string{
-		"${CHATBOTGO_COMMON_ENV_FILE:-/run/chatbotgo/common.env}",
-		"${CHATBOTGO_BOT_ENV_FILE:-/run/chatbotgo/bot.env}",
+		"${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}",
+		"${CHATBOTGO_BOT_ENV_FILE:-/etc/stack-secrets/chatbotgo/bot.env}",
 	}
 	if !slices.Equal(bot.EnvFile, wantEnvFiles) {
 		t.Fatalf("bot-chatbotgo env_file = %#v, want %#v", bot.EnvFile, wantEnvFiles)
@@ -203,8 +203,8 @@ func TestChatbotgoRedeployValidatesRenderedEnvFiles(t *testing.T) {
 	}
 
 	for _, required := range []string{
-		`CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/run/chatbotgo/common.env}"`,
-		`CHATBOTGO_BOT_ENV_FILE="${CHATBOTGO_BOT_ENV_FILE:-/run/chatbotgo/bot.env}"`,
+		`CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}"`,
+		`CHATBOTGO_BOT_ENV_FILE="${CHATBOTGO_BOT_ENV_FILE:-/etc/stack-secrets/chatbotgo/bot.env}"`,
 		`CHATBOTGO_EFFECTIVE_REQUIRED_KEYS=(DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_URL)`,
 		`. "$ROOT_DIR/scripts/lib/chatbotgo-runtime-env.sh"`,
 		`validate_effective_env_keys "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE" -- "${CHATBOTGO_EFFECTIVE_REQUIRED_KEYS[@]}"`,

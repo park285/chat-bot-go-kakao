@@ -1,7 +1,7 @@
 [Unit]
 Description=chatbotgo Docker Compose stack
-After=chatbot-infra-compose.service openbao-agent-chatbotgo.service docker.service tailscaled.service network-online.target
-Requires=chatbot-infra-compose.service openbao-agent-chatbotgo.service docker.service
+After=chatbot-infra-compose.service docker.service tailscaled.service network-online.target
+Requires=chatbot-infra-compose.service docker.service
 Wants=network-online.target
 
 [Service]
