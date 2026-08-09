@@ -6,7 +6,11 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 )
 
-const promptCacheTestPreviousAnswer = "이전 답변"
+const (
+	promptCacheTestPreviousAnswer = "이전 답변"
+	promptCacheTestNewQuestion    = "새 질문"
+	promptCacheTestCacheKey       = "session-1"
+)
 
 func TestPresetCompletionRequestExplicitPromptCacheOnSupportedModel(t *testing.T) {
 	t.Parallel()
@@ -16,9 +20,9 @@ func TestPresetCompletionRequestExplicitPromptCacheOnSupportedModel(t *testing.T
 		Messages: []Message{
 			{Role: messageRoleDeveloper, Content: "고정 지침", CacheBreakpoint: true},
 			{Role: messageRoleAssistant, Content: promptCacheTestPreviousAnswer, CacheBreakpoint: true},
-			{Role: messageRoleUser, Content: "새 질문"},
+			{Role: messageRoleUser, Content: promptCacheTestNewQuestion},
 		},
-		CacheKey: "session-1",
+		CacheKey: promptCacheTestCacheKey,
 	})
 
 	if got.CacheMode != "explicit" {
@@ -61,9 +65,9 @@ func TestBuildResponseParamsEmitsOnlySupportedInstructionBreakpoint(t *testing.T
 		Messages: []Message{
 			{Role: messageRoleSystem, Content: "고정 지침", CacheBreakpoint: true},
 			{Role: messageRoleAssistant, Content: promptCacheTestPreviousAnswer, CacheBreakpoint: true},
-			{Role: messageRoleUser, Content: "새 질문"},
+			{Role: messageRoleUser, Content: promptCacheTestNewQuestion},
 		},
-		CacheKey: "session-1",
+		CacheKey: promptCacheTestCacheKey,
 	})
 	if err != nil {
 		t.Fatalf("buildResponseParams error = %v", err)
@@ -81,7 +85,7 @@ func TestBuildResponseParamsEmitsOnlySupportedInstructionBreakpoint(t *testing.T
 		t.Fatalf("prompt_cache_options = %#v, want mode explicit", payload[payloadFieldPromptCacheOpts])
 	}
 
-	if payload["prompt_cache_key"] != "session-1" {
+	if payload["prompt_cache_key"] != promptCacheTestCacheKey {
 		t.Fatalf("prompt_cache_key = %#v, want session-1", payload["prompt_cache_key"])
 	}
 
@@ -114,6 +118,101 @@ func TestBuildResponseParamsEmitsOnlySupportedInstructionBreakpoint(t *testing.T
 	}
 }
 
+func TestBuildResponseParamsPreservesMultipleDeveloperBreakpoints(t *testing.T) {
+	t.Parallel()
+
+	client := NewClient("https://cliproxy.example", "api-key", goldenPromptCacheModel, "", 0, nil)
+
+	params, err := client.buildResponseParams(&CompletionRequest{
+		Messages: []Message{
+			{Role: messageRoleDeveloper, Content: "persona-independent", CacheBreakpoint: true},
+			{Role: messageRoleDeveloper, Content: "persona-specific", CacheBreakpoint: true},
+			{Role: messageRoleDeveloper, Content: "runtime context"},
+			{Role: messageRoleAssistant, Content: promptCacheTestPreviousAnswer, CacheBreakpoint: true},
+			{Role: messageRoleUser, Content: promptCacheTestNewQuestion},
+		},
+		CacheKey: promptCacheTestCacheKey,
+	})
+	if err != nil {
+		t.Fatalf("buildResponseParams error = %v", err)
+	}
+
+	raw, err := json.Marshal(params)
+	if err != nil {
+		t.Fatalf("Marshal(params) error = %v", err)
+	}
+
+	payload := marshalToStructure(t, raw)
+
+	options, ok := payload[payloadFieldPromptCacheOpts].(map[string]any)
+
+	if !ok || options[payloadFieldMode] != promptCacheModeExplicit {
+		t.Fatalf("prompt_cache_options = %#v, want mode explicit", payload[payloadFieldPromptCacheOpts])
+	}
+
+	input, ok := payload[payloadFieldInput].([]any)
+	if !ok || len(input) != 5 {
+		t.Fatalf("input = %#v, want 5 messages", payload[payloadFieldInput])
+	}
+
+	assertResponseParamsBreakpoint(t, input, 0, testDeveloperLabel+"\npersona-independent")
+	assertResponseParamsBreakpoint(t, input, 1, "persona-specific")
+
+	suffix := responseParamsMessage(t, input, 2)
+	if suffix[payloadFieldRole] != messageRoleDeveloper || suffix[payloadFieldContent] != "runtime context" {
+		t.Fatalf("input[2] = %#v, want unmarked developer suffix after breakpoints", input[2])
+	}
+
+	assistant := responseParamsMessage(t, input, 3)
+	if assistant[payloadFieldRole] != messageRoleAssistant || assistant[payloadFieldContent] != promptCacheTestPreviousAnswer {
+		t.Fatalf("input[3] = %#v, want plain assistant output without breakpoint", input[3])
+	}
+
+	if _, structured := assistant[payloadFieldContent].([]any); structured {
+		t.Fatalf("assistant content = %#v, want plain unsupported output", assistant[payloadFieldContent])
+	}
+
+	user := responseParamsMessage(t, input, 4)
+	if user[payloadFieldRole] != messageRoleUser || user[payloadFieldContent] != promptCacheTestNewQuestion {
+		t.Fatalf("input[4] = %#v, want user suffix after assistant", input[4])
+	}
+}
+
+func responseParamsMessage(t *testing.T, input []any, index int) map[string]any {
+	t.Helper()
+
+	message, ok := input[index].(map[string]any)
+	if !ok {
+		t.Fatalf("input[%d] = %#v, want message", index, input[index])
+	}
+
+	return message
+}
+
+func assertResponseParamsBreakpoint(t *testing.T, input []any, index int, wantText string) {
+	t.Helper()
+
+	message := responseParamsMessage(t, input, index)
+	if message[payloadFieldRole] != messageRoleDeveloper {
+		t.Fatalf("input[%d] = %#v, want developer message", index, message)
+	}
+
+	blocks, ok := message[payloadFieldContent].([]any)
+	if !ok || len(blocks) != 1 {
+		t.Fatalf("input[%d].content = %#v, want one input_text block", index, message[payloadFieldContent])
+	}
+
+	block, ok := blocks[0].(map[string]any)
+	if !ok || block[payloadFieldType] != payloadTypeInputText || block["text"] != wantText {
+		t.Fatalf("input[%d].content[0] = %#v, want input_text %q", index, blocks[0], wantText)
+	}
+
+	breakpoint, ok := block[payloadFieldPromptCacheBreak].(map[string]any)
+	if !ok || breakpoint[payloadFieldMode] != promptCacheModeExplicit {
+		t.Fatalf("input[%d].content[0].prompt_cache_breakpoint = %#v, want mode explicit", index, block[payloadFieldPromptCacheBreak])
+	}
+}
+
 func TestPresetCompletionRequestStripsPromptCacheOnUnsupportedModel(t *testing.T) {
 	t.Parallel()
 
@@ -121,9 +220,9 @@ func TestPresetCompletionRequestStripsPromptCacheOnUnsupportedModel(t *testing.T
 	got := client.presetCompletionRequest(&CompletionRequest{
 		Messages: []Message{
 			{Role: messageRoleAssistant, Content: promptCacheTestPreviousAnswer, CacheBreakpoint: true},
-			{Role: messageRoleUser, Content: "새 질문"},
+			{Role: messageRoleUser, Content: promptCacheTestNewQuestion},
 		},
-		CacheKey: "session-1",
+		CacheKey: promptCacheTestCacheKey,
 	})
 
 	if got.CacheMode != "" {

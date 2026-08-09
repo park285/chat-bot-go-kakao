@@ -6,6 +6,7 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -33,8 +34,8 @@ type userPreferencesStore interface {
 }
 
 type personaPromptCatalog interface {
-	Developer(id string) (string, bool)
-	StructuredDeveloper(id string) (string, bool)
+	Developer(id string) (persona.DeveloperParts, bool)
+	StructuredDeveloper(id string) (persona.DeveloperParts, bool)
 }
 
 type simStateStore interface {
