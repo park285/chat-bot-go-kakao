@@ -316,14 +316,14 @@ chat_summary:
   user: "roomId: {roomId}\nthreadId: {threadId}\ncount: {messageCount}\n{messages_json}"
 bot:
   system: "test system instruction"
-  developer: "developer"
+  developer: "역할: test bot identity\n\ndeveloper"
   developer_guidance:
     context: "developer context"
     constraints: "developer constraints"
     desired_output: "developer desired output"
   structured:
     system: "structured system"
-    developer: "structured developer"
+    developer: "역할: structured test bot identity\n\nstructured developer"
     time_context: "structured current time {currentTime}"
     developer_guidance:
       context: "structured developer context"

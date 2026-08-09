@@ -30,14 +30,15 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 	threadID := " thread-1 "
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 current prompt", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &threadID}})
 
-	if generator.calls != 1 || len(generator.input.Messages) != 8 {
+	if generator.calls != 1 || len(generator.input.Messages) != 9 {
 		t.Fatalf("generator calls/input = %d/%d", generator.calls, len(generator.input.Messages))
 	}
 
 	wantPrefix := []cliproxy.Message{
 		{Role: cliproxy.MessageRoleSystem, Content: "test system instruction"},
-		{Role: cliproxy.MessageRoleDeveloper, Content: "developer"},
+		{Role: cliproxy.MessageRoleDeveloper, Content: testBaseDeveloperPrompt},
 		{Role: cliproxy.MessageRoleDeveloper, Content: "final output rules", CacheBreakpoint: true},
+		{Role: cliproxy.MessageRoleDeveloper, Content: "역할: test bot identity", CacheBreakpoint: true},
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
 	assertNativeWebSearchContextPlacement(t, generator.input.Messages)

@@ -1,6 +1,7 @@
 package promptcomposer
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -24,7 +26,7 @@ type Composer struct {
 	userTemplates            *prompt.UserTemplateStore
 	guard                    Guard
 	logger                   *slog.Logger
-	personaDeveloper         string
+	personaDeveloper         *persona.DeveloperParts
 	structuredOutputsEnabled bool
 }
 
@@ -55,10 +57,12 @@ func NewStructuredComposer(prompts *prompt.Store, userTemplates *prompt.UserTemp
 	}
 }
 
-func (c *Composer) WithPersonaDeveloper(text string) *Composer {
-	if trimmed := strings.TrimSpace(text); trimmed != "" {
-		c.personaDeveloper = trimmed
+func (c *Composer) WithPersonaDeveloper(parts persona.DeveloperParts) *Composer {
+	if parts == (persona.DeveloperParts{}) {
+		return c
 	}
+
+	c.personaDeveloper = &parts
 
 	return c
 }
@@ -106,18 +110,14 @@ func (c *Composer) buildMessages(
 		return nil, fmt.Errorf("load bot system prompt: %w", err)
 	}
 
-	developerPrompt := c.personaDeveloper
-
-	if developerPrompt == "" {
-		developerPrompt, err = c.prompts.Static("bot.developer")
-		if err != nil {
-			return nil, fmt.Errorf("load bot developer prompt: %w", err)
-		}
+	developerParts, err := c.loadDeveloperParts("bot.developer")
+	if err != nil {
+		return nil, fmt.Errorf("load bot developer prompt: %w", err)
 	}
 
 	messages := []cliproxy.Message{
 		{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)},
-		{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerPrompt)},
+		{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerParts.Shared)},
 	}
 
 	finalOutputRules, err := c.prompts.Static("bot.final_output_rules")
@@ -133,6 +133,11 @@ func (c *Composer) buildMessages(
 	}
 
 	messages[len(messages)-1].CacheBreakpoint = true
+	messages = append(messages, cliproxy.Message{
+		Role:            messageRoleDeveloper,
+		Content:         strings.TrimSpace(developerParts.Identity),
+		CacheBreakpoint: true,
+	})
 
 	messages = append(messages, session.ContextMessages(sess, "session memory")...)
 
@@ -167,18 +172,14 @@ func (c *Composer) buildStructuredMessages(
 		return nil, fmt.Errorf("load bot structured invariant prompt: %w", err)
 	}
 
-	developerPrompt := c.personaDeveloper
-
-	if developerPrompt == "" {
-		developerPrompt, err = c.prompts.Static("bot.structured.developer")
-		if err != nil {
-			return nil, fmt.Errorf("load bot structured developer prompt: %w", err)
-		}
+	developerParts, err := c.loadDeveloperParts("bot.structured.developer")
+	if err != nil {
+		return nil, fmt.Errorf("load bot structured developer prompt: %w", err)
 	}
 
 	messages := []cliproxy.Message{
 		{Role: messageRoleSystem, Content: strings.TrimSpace(baseInvariant) + "\n" + strings.TrimSpace(structuredInvariant)},
-		{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerPrompt)},
+		{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerParts.Shared)},
 	}
 
 	finalOutputRules, err := c.prompts.Static("bot.final_output_rules")
@@ -194,6 +195,11 @@ func (c *Composer) buildStructuredMessages(
 	}
 
 	messages[len(messages)-1].CacheBreakpoint = true
+	messages = append(messages, cliproxy.Message{
+		Role:            messageRoleDeveloper,
+		Content:         strings.TrimSpace(developerParts.Identity),
+		CacheBreakpoint: true,
+	})
 
 	messages = append(messages, session.ContextMessages(sess, "session memory")...)
 
@@ -212,6 +218,37 @@ func (c *Composer) buildStructuredMessages(
 	messages = append(messages, userMessage)
 
 	return messages, nil
+}
+
+func (c *Composer) loadDeveloperParts(key string) (persona.DeveloperParts, error) {
+	developerPrompt, err := c.prompts.Static(key)
+	if err != nil {
+		return persona.DeveloperParts{}, fmt.Errorf("load default developer prompt %q: %w", key, err)
+	}
+
+	defaultParts, err := persona.ParseDeveloperParts(developerPrompt)
+	if err != nil {
+		return persona.DeveloperParts{}, fmt.Errorf("parse default developer prompt %q: %w", key, err)
+	}
+
+	if c.personaDeveloper == nil {
+		return defaultParts, nil
+	}
+
+	override := *c.personaDeveloper
+	if strings.TrimSpace(override.Identity) == "" {
+		return persona.DeveloperParts{}, errors.New("persona developer identity is blank")
+	}
+
+	if strings.TrimSpace(override.Shared) == "" {
+		return persona.DeveloperParts{}, errors.New("persona developer shared prompt is blank")
+	}
+
+	if override.Shared != defaultParts.Shared {
+		return persona.DeveloperParts{}, errors.New("persona developer shared prompt does not match the default")
+	}
+
+	return override, nil
 }
 
 func (c *Composer) buildTimeContextUserMessage(key string) (cliproxy.Message, error) {

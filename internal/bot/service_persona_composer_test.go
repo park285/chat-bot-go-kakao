@@ -2,29 +2,32 @@ package bot
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/park285/iris-client-go/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 type stubPersonaCatalog struct {
-	developer           map[string]string
-	structuredDeveloper map[string]string
+	developer           map[string]persona.DeveloperParts
+	structuredDeveloper map[string]persona.DeveloperParts
 }
 
-func (s *stubPersonaCatalog) Developer(id string) (string, bool) {
-	text, ok := s.developer[id]
+func (s *stubPersonaCatalog) Developer(id string) (persona.DeveloperParts, bool) {
+	parts, ok := s.developer[id]
 
-	return text, ok
+	return parts, ok
 }
 
-func (s *stubPersonaCatalog) StructuredDeveloper(id string) (string, bool) {
-	text, ok := s.structuredDeveloper[id]
+func (s *stubPersonaCatalog) StructuredDeveloper(id string) (persona.DeveloperParts, bool) {
+	parts, ok := s.structuredDeveloper[id]
 
-	return text, ok
+	return parts, ok
 }
 
 func newPersonaCatalogTestService(t *testing.T, catalog personaPromptCatalog) *Service {
@@ -42,24 +45,111 @@ func newPersonaCatalogTestService(t *testing.T, catalog personaPromptCatalog) *S
 	)
 }
 
+func testPersonaDeveloperParts(t *testing.T, key, identity string) persona.DeveloperParts {
+	t.Helper()
+
+	store := testPrompts(t)
+
+	developer, err := store.Static(key)
+	if err != nil {
+		t.Fatalf("Static(%q) error = %v", key, err)
+	}
+
+	parts, err := persona.ParseDeveloperParts(developer)
+	if err != nil {
+		t.Fatalf("ParseDeveloperParts(%q) error = %v", key, err)
+	}
+
+	parts.Identity = identity
+
+	return parts
+}
+
+func serviceDeveloperParts(t *testing.T, svc *Service, key string) persona.DeveloperParts {
+	t.Helper()
+
+	developer, err := svc.prompts.Static(key)
+	if err != nil {
+		t.Fatalf("Static(%q) error = %v", key, err)
+	}
+
+	parts, err := persona.ParseDeveloperParts(developer)
+	if err != nil {
+		t.Fatalf("ParseDeveloperParts(%q) error = %v", key, err)
+	}
+
+	return parts
+}
+
+func assertComposedDeveloperParts(t *testing.T, messages []cliproxy.Message, want persona.DeveloperParts) {
+	t.Helper()
+
+	if len(messages) < 2 {
+		t.Fatalf("messages = %d, want system and developer messages", len(messages))
+	}
+
+	if messages[1].Role != cliproxy.MessageRoleDeveloper || messages[1].Content != want.Shared {
+		t.Fatalf("shared developer message = %#v, want %q", messages[1], want.Shared)
+	}
+
+	identityIndex := -1
+
+	for i := 2; i < len(messages); i++ {
+		if messages[i].Role == cliproxy.MessageRoleDeveloper && messages[i].Content == want.Identity {
+			identityIndex = i
+			break
+		}
+	}
+
+	if identityIndex < 0 {
+		t.Fatalf("developer identity %q was not emitted after shared instructions", want.Identity)
+	}
+
+	merged := strings.TrimSpace(want.Identity) + "\n\n" + strings.TrimSpace(want.Shared)
+
+	for _, message := range messages[1:] {
+		if message.Role == cliproxy.MessageRoleDeveloper && message.Content == merged {
+			t.Fatal("persona identity and shared instructions were reconstructed into one prompt")
+		}
+	}
+}
+
 func TestAnswerRuntimeComposersGraftPersonaDeveloperPrompt(t *testing.T) {
 	t.Parallel()
 
+	plainParts := testPersonaDeveloperParts(t, "bot.developer", "miku identity")
+	structuredParts := testPersonaDeveloperParts(t, "bot.structured.developer", "miku structured identity")
+
 	catalog := &stubPersonaCatalog{
-		developer:           map[string]string{testPersonaMikuID: "miku developer"},
-		structuredDeveloper: map[string]string{testPersonaMikuID: "miku structured developer"},
+		developer: map[string]persona.DeveloperParts{testPersonaMikuID: {
+			Identity: plainParts.Identity,
+			Shared:   plainParts.Shared,
+		}},
+		structuredDeveloper: map[string]persona.DeveloperParts{testPersonaMikuID: {
+			Identity: structuredParts.Identity,
+			Shared:   structuredParts.Shared,
+		}},
 	}
 
 	tests := []struct {
-		name          string
-		personaID     string
-		structured    bool
-		wantDeveloper string
+		name       string
+		personaID  string
+		structured bool
+		wantParts  persona.DeveloperParts
 	}{
-		{name: "plaintext persona", personaID: testPersonaMikuID, wantDeveloper: "miku developer"},
-		{name: "structured persona", personaID: testPersonaMikuID, structured: true, wantDeveloper: "miku structured developer"},
-		{name: "default persona keeps base developer", personaID: "", wantDeveloper: testBaseDeveloperPrompt},
-		{name: "unknown persona degrades to base developer", personaID: "unregistered", wantDeveloper: testBaseDeveloperPrompt},
+		{
+			name:      "plaintext persona",
+			personaID: testPersonaMikuID,
+			wantParts: plainParts,
+		},
+		{
+			name:       "structured persona",
+			personaID:  testPersonaMikuID,
+			structured: true,
+			wantParts:  structuredParts,
+		},
+		{name: "default persona keeps base developer", personaID: ""},
+		{name: "unknown persona degrades to base developer", personaID: "unregistered"},
 	}
 
 	for _, tc := range tests {
@@ -81,13 +171,19 @@ func TestAnswerRuntimeComposersGraftPersonaDeveloperPrompt(t *testing.T) {
 				t.Fatalf("Compose() error = %v", err)
 			}
 
-			if len(messages) < 2 {
-				t.Fatalf("messages = %d, want at least a system and developer message", len(messages))
+			if tc.wantParts == (persona.DeveloperParts{}) {
+				key := "bot.developer"
+
+				if tc.structured {
+					key = "bot.structured.developer"
+				}
+
+				assertComposedDeveloperParts(t, messages, serviceDeveloperParts(t, svc, key))
+
+				return
 			}
 
-			if messages[1].Content != tc.wantDeveloper {
-				t.Fatalf("developer message = %q, want %q", messages[1].Content, tc.wantDeveloper)
-			}
+			assertComposedDeveloperParts(t, messages, tc.wantParts)
 		})
 	}
 }
@@ -105,35 +201,34 @@ func TestAnswerRuntimeComposerIgnoresPersonaWithoutCatalog(t *testing.T) {
 		t.Fatalf("Compose() error = %v", err)
 	}
 
-	if messages[1].Content != testBaseDeveloperPrompt {
-		t.Fatalf("developer message = %q, want the base developer prompt", messages[1].Content)
-	}
+	assertComposedDeveloperParts(t, messages, serviceDeveloperParts(t, svc, "bot.developer"))
 }
 
-func TestPersonaDeveloperPromptRejectsMissingInputs(t *testing.T) {
+func TestPersonaDeveloperPartsRejectsMissingInputs(t *testing.T) {
 	t.Parallel()
 
-	catalog := &stubPersonaCatalog{developer: map[string]string{testPersonaMikuID: "miku developer"}}
+	wantParts := testPersonaDeveloperParts(t, "bot.developer", "miku identity")
+	catalog := &stubPersonaCatalog{developer: map[string]persona.DeveloperParts{testPersonaMikuID: wantParts}}
 	svc := newPersonaCatalogTestService(t, catalog)
 
 	tests := []struct {
 		name string
 		svc  *Service
 		meta *types.MessageContext
-		want string
+		want persona.DeveloperParts
 	}{
 		{name: "nil service", svc: nil, meta: &types.MessageContext{PersonaID: testPersonaMikuID}},
 		{name: "nil meta", svc: svc, meta: nil},
 		{name: "default persona", svc: svc, meta: &types.MessageContext{PersonaID: ""}},
-		{name: "resolved persona", svc: svc, meta: &types.MessageContext{PersonaID: testPersonaMikuID}, want: "miku developer"},
+		{name: "resolved persona", svc: svc, meta: &types.MessageContext{PersonaID: testPersonaMikuID}, want: wantParts},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := personaDeveloperPrompt(tc.svc, tc.meta, false); got != tc.want {
-				t.Fatalf("personaDeveloperPrompt() = %q, want %q", got, tc.want)
+			if got := personaDeveloperParts(tc.svc, tc.meta, false); got != tc.want {
+				t.Fatalf("personaDeveloperParts() = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
@@ -190,11 +285,19 @@ func TestImageMetaFromMessageContextCopiesCompleteContext(t *testing.T) {
 func TestPersonaSwitchAppliesToTheNextAskThroughHandleIncoming(t *testing.T) {
 	t.Parallel()
 
-	const personaDeveloper = "역할: 하츠네 미쿠\n\npersona tail"
+	const personaIdentity = "역할: 하츠네 미쿠로 행동하는 대화형 비서"
 
+	plainParts := testPersonaDeveloperParts(t, "bot.developer", personaIdentity)
+	structuredParts := testPersonaDeveloperParts(t, "bot.structured.developer", "structured "+personaIdentity)
 	catalog := &stubPersonaCatalog{
-		developer:           map[string]string{testPersonaMikuID: personaDeveloper},
-		structuredDeveloper: map[string]string{testPersonaMikuID: "structured " + personaDeveloper},
+		developer: map[string]persona.DeveloperParts{testPersonaMikuID: {
+			Identity: plainParts.Identity,
+			Shared:   plainParts.Shared,
+		}},
+		structuredDeveloper: map[string]persona.DeveloperParts{testPersonaMikuID: {
+			Identity: structuredParts.Identity,
+			Shared:   structuredParts.Shared,
+		}},
 	}
 	preferences := &stubUserPreferences{}
 	generator := &stubGenerator{reply: testActionAnswer}
@@ -222,17 +325,5 @@ func TestPersonaSwitchAppliesToTheNextAskThroughHandleIncoming(t *testing.T) {
 	}
 
 	messages := generator.input.Messages
-	if len(messages) < 2 {
-		t.Fatalf("generated messages = %d, want a system and developer message", len(messages))
-	}
-
-	if messages[1].Content != personaDeveloper {
-		t.Fatalf("developer message = %q, want the persona prompt", messages[1].Content)
-	}
-
-	for _, msg := range messages[2:] {
-		if msg.Content == personaDeveloper {
-			t.Fatal("persona prompt leaked outside the developer slot")
-		}
-	}
+	assertComposedDeveloperParts(t, messages, plainParts)
 }

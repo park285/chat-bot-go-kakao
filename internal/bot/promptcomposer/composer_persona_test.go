@@ -7,37 +7,39 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-const personaTestDeveloper = "persona anchor\n\npersona tail"
+const personaTestIdentity = "persona identity"
 
-func TestWithPersonaDeveloperReplacesOnlyTheDeveloperMessage(t *testing.T) {
+func TestWithPersonaDeveloperKeepsCommonPrefixAndGraftsIdentity(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name         string
-		newComposer  func(t *testing.T) *Composer
-		wantBaseline string
+		newComposer  func(t *testing.T, prompts *prompt.Store) *Composer
+		developerKey string
 	}{
 		{
 			name: "plaintext composer",
-			newComposer: func(t *testing.T) *Composer {
+			newComposer: func(t *testing.T, prompts *prompt.Store) *Composer {
 				t.Helper()
 
-				return NewComposer(newPromptComposerTestPrompts(t), nil, allowTestGuard{}, nil)
+				return NewComposer(prompts, nil, allowTestGuard{}, nil)
 			},
-			wantBaseline: "developer",
+			developerKey: "bot.developer",
 		},
 		{
 			name: "structured composer",
-			newComposer: func(t *testing.T) *Composer {
+			newComposer: func(t *testing.T, prompts *prompt.Store) *Composer {
 				t.Helper()
 
-				return NewStructuredComposer(newPromptComposerTestPrompts(t), nil, allowTestGuard{}, nil)
+				return NewStructuredComposer(prompts, nil, allowTestGuard{}, nil)
 			},
-			wantBaseline: "structured developer",
+			developerKey: "bot.structured.developer",
 		},
 	}
 
@@ -46,23 +48,30 @@ func TestWithPersonaDeveloperReplacesOnlyTheDeveloperMessage(t *testing.T) {
 			t.Parallel()
 			pinPromptComposerClock(t)
 
+			prompts := newPromptComposerTestPrompts(t)
+			defaultParts := promptComposerTestDeveloperParts(t, prompts, tc.developerKey)
+			override := persona.DeveloperParts{Identity: personaTestIdentity, Shared: defaultParts.Shared}
 			sess := session.Session{Summary: "session summary"}
 
-			baseline, err := tc.newComposer(t).Compose(sess, "question")
+			baseline, err := tc.newComposer(t, prompts).Compose(sess, "question")
 			require.NoError(t, err)
 			require.GreaterOrEqual(t, len(baseline), 2)
 			require.Equal(t, messageRoleDeveloper, baseline[1].Role)
-			require.Equal(t, tc.wantBaseline, baseline[1].Content)
+			require.Equal(t, defaultParts.Shared, baseline[1].Content)
+			require.Equal(t, defaultParts.Identity, baseline[3].Content)
+			require.Equal(t, []int{2, 3}, promptComposerTestBreakpointIndexes(baseline))
 
-			grafted, err := tc.newComposer(t).WithPersonaDeveloper(personaTestDeveloper).Compose(sess, "question")
+			grafted, err := tc.newComposer(t, prompts).WithPersonaDeveloper(override).Compose(sess, "question")
 			require.NoError(t, err)
 
 			require.Len(t, grafted, len(baseline))
-			assert.Equal(t, personaTestDeveloper, grafted[1].Content)
-			assert.Equal(t, messageRoleDeveloper, grafted[1].Role)
+			assert.Equal(t, defaultParts.Shared, grafted[1].Content)
+			assert.Equal(t, personaTestIdentity, grafted[3].Content)
+			assert.Equal(t, messageRoleDeveloper, grafted[3].Role)
+			assert.Equal(t, []int{2, 3}, promptComposerTestBreakpointIndexes(grafted))
 
 			for i := range baseline {
-				if i == 1 {
+				if i == 3 {
 					continue
 				}
 
@@ -72,48 +81,72 @@ func TestWithPersonaDeveloperReplacesOnlyTheDeveloperMessage(t *testing.T) {
 	}
 }
 
-func TestWithPersonaDeveloperIgnoresBlankText(t *testing.T) {
+func TestWithPersonaDeveloperRejectsInvalidParts(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name  string
-		input string
+	for _, tc := range []struct {
+		name    string
+		wantErr string
 	}{
-		{name: "empty", input: ""},
-		{name: "whitespace only", input: "  \n\t "},
-	}
-
-	for _, tc := range tests {
+		{
+			name:    "blank identity",
+			wantErr: "identity is blank",
+		},
+		{
+			name:    "blank shared",
+			wantErr: "shared prompt is blank",
+		},
+		{
+			name:    "mismatched shared",
+			wantErr: "does not match the default",
+		},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			pinPromptComposerClock(t)
 
-			sess := session.Session{Summary: "session summary"}
+			prompts := newPromptComposerTestPrompts(t)
+			defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.developer")
 
-			baseline, err := NewComposer(newPromptComposerTestPrompts(t), nil, allowTestGuard{}, nil).Compose(sess, "question")
-			require.NoError(t, err)
+			var override persona.DeveloperParts
 
-			got, err := NewComposer(newPromptComposerTestPrompts(t), nil, allowTestGuard{}, nil).
-				WithPersonaDeveloper(tc.input).
-				Compose(sess, "question")
-			require.NoError(t, err)
+			switch tc.name {
+			case "blank identity":
+				override = persona.DeveloperParts{Shared: defaultParts.Shared}
+			case "blank shared":
+				override = persona.DeveloperParts{Identity: personaTestIdentity}
+			case "mismatched shared":
+				override = persona.DeveloperParts{Identity: personaTestIdentity, Shared: defaultParts.Shared + " changed"}
+			default:
+				t.Fatalf("unknown invalid parts case %q", tc.name)
+			}
 
-			assert.Equal(t, baseline, got)
+			_, err := NewComposer(prompts, nil, allowTestGuard{}, nil).
+				WithPersonaDeveloper(override).
+				Compose(session.Session{}, "question")
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.wantErr)
 		})
 	}
 }
 
-func TestWithPersonaDeveloperTrimsSurroundingWhitespace(t *testing.T) {
+func TestWithPersonaDeveloperTrimsIdentityMessageOnly(t *testing.T) {
 	t.Parallel()
 
-	composer := NewComposer(newPromptComposerTestPrompts(t), nil, allowTestGuard{}, nil).
-		WithPersonaDeveloper("\n\n" + personaTestDeveloper + "\n\n")
+	prompts := newPromptComposerTestPrompts(t)
+	defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.developer")
+	composer := NewComposer(prompts, nil, allowTestGuard{}, nil).
+		WithPersonaDeveloper(persona.DeveloperParts{
+			Identity: "\n\n" + personaTestIdentity + "\n\n",
+			Shared:   defaultParts.Shared,
+		})
 
 	messages, err := composer.Compose(session.Session{}, "question")
 	require.NoError(t, err)
-	require.GreaterOrEqual(t, len(messages), 2)
+	require.GreaterOrEqual(t, len(messages), 4)
 
-	assert.Equal(t, personaTestDeveloper, messages[1].Content)
+	assert.Equal(t, personaTestIdentity, messages[3].Content)
 }
 
 // 두 Compose 결과 전체를 비교하는 테스트는 병렬 clock 교체 테스트나 분 경계 통과로

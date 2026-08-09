@@ -92,12 +92,12 @@ func (r serviceAnswerRuntime) PromptCacheKey(meta *types.MessageContext) string 
 
 func (r serviceAnswerRuntime) NewPromptComposer(meta *types.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
 	return promptcomposer.NewComposer(prompts, userTemplates, guard, logger).
-		WithPersonaDeveloper(personaDeveloperPrompt(r.Service, meta, false))
+		WithPersonaDeveloper(personaDeveloperParts(r.Service, meta, false))
 }
 
 func (r serviceAnswerRuntime) NewStructuredPromptComposer(meta *types.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
 	return promptcomposer.NewStructuredComposer(prompts, userTemplates, guard, logger).
-		WithPersonaDeveloper(personaDeveloperPrompt(r.Service, meta, true))
+		WithPersonaDeveloper(personaDeveloperParts(r.Service, meta, true))
 }
 
 func answerDepsVal(s *Service) contracts.Deps {

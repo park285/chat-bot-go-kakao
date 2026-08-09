@@ -49,6 +49,61 @@ func TestBuildStreamRequestBodyGoldenExplicitPromptCache(t *testing.T) {
 	assertStructureEqual(t, got, want)
 }
 
+func TestBuildStreamRequestBodyGoldenMultipleDeveloperBreakpoints(t *testing.T) {
+	client := newGoldenStreamClient(t)
+
+	raw, err := client.buildStreamRequestBody(&CompletionRequest{
+		Model: goldenPromptCacheModel,
+		Messages: []Message{
+			{Role: messageRoleDeveloper, Content: "persona-independent", CacheBreakpoint: true},
+			{Role: messageRoleDeveloper, Content: "persona-specific", CacheBreakpoint: true},
+			{Role: messageRoleDeveloper, Content: "runtime context"},
+			{Role: messageRoleAssistant, Content: goldenPrevAnswer, CacheBreakpoint: true},
+			{Role: messageRoleUser, Content: goldenNewQuestion},
+		},
+	})
+	if err != nil {
+		t.Fatalf("buildStreamRequestBody error = %v", err)
+	}
+
+	got := marshalToStructure(t, raw)
+
+	want := map[string]any{
+		payloadFieldModel:           goldenPromptCacheModel,
+		goldenFieldTemperature:      fixedCompletionTemperature,
+		payloadFieldStream:          true,
+		goldenFieldReasoning:        map[string]any{goldenFieldEffort: goldenReasoning},
+		payloadFieldPromptCacheOpts: map[string]any{payloadFieldMode: promptCacheModeExplicit},
+		payloadFieldInput: []any{
+			map[string]any{
+				payloadFieldRole: messageRoleDeveloper,
+				payloadFieldContent: []any{
+					map[string]any{
+						payloadFieldType:             payloadTypeInputText,
+						payloadFieldText:             testDeveloperLabel + "\npersona-independent",
+						payloadFieldPromptCacheBreak: map[string]any{payloadFieldMode: promptCacheModeExplicit},
+					},
+				},
+			},
+			map[string]any{
+				payloadFieldRole: messageRoleDeveloper,
+				payloadFieldContent: []any{
+					map[string]any{
+						payloadFieldType:             payloadTypeInputText,
+						payloadFieldText:             "persona-specific",
+						payloadFieldPromptCacheBreak: map[string]any{payloadFieldMode: promptCacheModeExplicit},
+					},
+				},
+			},
+			map[string]any{payloadFieldRole: messageRoleDeveloper, payloadFieldContent: "runtime context"},
+			map[string]any{payloadFieldRole: messageRoleAssistant, payloadFieldContent: goldenPrevAnswer},
+			map[string]any{payloadFieldRole: messageRoleUser, payloadFieldContent: goldenNewQuestion},
+		},
+	}
+
+	assertStructureEqual(t, got, want)
+}
+
 func TestBuildStreamRequestBodyGoldenNoPromptCacheOnUnsupportedModel(t *testing.T) {
 	client := newGoldenStreamClient(t)
 

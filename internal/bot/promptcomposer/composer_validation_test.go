@@ -150,13 +150,15 @@ func TestStructuredComposerIncludesFinalOutputRules(t *testing.T) {
 	messages, err := composer.Compose(session.Session{}, "hello")
 
 	require.NoError(t, err)
-	require.Len(t, messages, 5)
+	require.Len(t, messages, 6)
 	assert.Equal(t, messageRoleSystem, messages[0].Role)
 	assert.Equal(t, "system\nstructured system", messages[0].Content)
 	assert.Equal(t, messageRoleDeveloper, messages[1].Role)
-	assert.Equal(t, "structured developer", messages[1].Content)
+	assert.Equal(t, "structured developer shared", messages[1].Content)
 	assert.Equal(t, messageRoleDeveloper, messages[2].Role)
 	assert.Equal(t, "final output rules", messages[2].Content)
+	assert.Equal(t, messageRoleDeveloper, messages[3].Role)
+	assert.Equal(t, "역할: structured developer identity", messages[3].Content)
 }
 
 func TestComposerEmitsAnswerGuidanceAsDeveloperInstructions(t *testing.T) {
@@ -166,14 +168,16 @@ func TestComposerEmitsAnswerGuidanceAsDeveloperInstructions(t *testing.T) {
 	messages, err := composer.Compose(session.Session{}, "hello")
 
 	require.NoError(t, err)
-	require.Len(t, messages, 6)
+	require.Len(t, messages, 7)
 	assert.Equal(t, messageRoleSystem, messages[0].Role)
 	assert.Equal(t, messageRoleDeveloper, messages[1].Role)
 	assert.Equal(t, messageRoleDeveloper, messages[2].Role)
 	assert.Equal(t, messageRoleDeveloper, messages[3].Role)
 	assert.Contains(t, messages[3].Content, "Answering guidance:")
-	assert.Equal(t, messageRoleUser, messages[4].Role)
+	assert.Equal(t, messageRoleDeveloper, messages[4].Role)
+	assert.Equal(t, "역할: developer identity", messages[4].Content)
 	assert.Equal(t, messageRoleUser, messages[5].Role)
+	assert.Equal(t, messageRoleUser, messages[6].Role)
 }
 
 func TestValidatePromptBundleRejectsNonCanonicalInstructionOrder(t *testing.T) {
@@ -248,7 +252,7 @@ func newPromptComposerTestPrompts(t *testing.T) *prompt.Store {
 	store, err := prompt.NewStoreFromYAML(`
 bot:
   system: "system"
-  developer: "developer"
+  developer: "역할: developer identity\n\ndeveloper shared"
   developer_guidance:
     context: "developer context"
     constraints: "developer constraints"
@@ -257,7 +261,7 @@ bot:
   time_context: "time context {currentTime}"
   structured:
     system: "structured system"
-    developer: "structured developer"
+    developer: "역할: structured developer identity\n\nstructured developer shared"
     time_context: "structured time context {currentTime}"
     developer_guidance:
       context: "structured developer context"

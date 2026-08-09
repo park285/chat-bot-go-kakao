@@ -15,19 +15,24 @@ const (
 )
 
 type Registry struct {
-	developer           map[string]string
-	structuredDeveloper map[string]string
+	developer           map[string]DeveloperParts
+	structuredDeveloper map[string]DeveloperParts
+}
+
+type DeveloperParts struct {
+	Identity string
+	Shared   string
 }
 
 func NewRegistry(store *prompt.Store, defaultDeveloper, defaultStructuredDeveloper string) (*Registry, error) {
-	developerTail, err := identityTail(defaultDeveloper)
+	developerParts, err := ParseDeveloperParts(defaultDeveloper)
 	if err != nil {
-		return nil, fmt.Errorf("derive persona developer tail: %w", err)
+		return nil, fmt.Errorf("parse persona developer prompt: %w", err)
 	}
 
-	structuredTail, err := identityTail(defaultStructuredDeveloper)
+	structuredParts, err := ParseDeveloperParts(defaultStructuredDeveloper)
 	if err != nil {
-		return nil, fmt.Errorf("derive persona structured developer tail: %w", err)
+		return nil, fmt.Errorf("parse persona structured developer prompt: %w", err)
 	}
 
 	if err := validatePersonaKeys(store); err != nil {
@@ -35,8 +40,8 @@ func NewRegistry(store *prompt.Store, defaultDeveloper, defaultStructuredDevelop
 	}
 
 	registry := &Registry{
-		developer:           make(map[string]string, len(definitions)),
-		structuredDeveloper: make(map[string]string, len(definitions)),
+		developer:           make(map[string]DeveloperParts, len(definitions)),
+		structuredDeveloper: make(map[string]DeveloperParts, len(definitions)),
 	}
 
 	for _, def := range definitions {
@@ -47,8 +52,8 @@ func NewRegistry(store *prompt.Store, defaultDeveloper, defaultStructuredDevelop
 			return nil, fmt.Errorf("load persona anchor %q: %w", key, err)
 		}
 
-		registry.developer[def.ID] = anchor + paragraphSeparator + developerTail
-		registry.structuredDeveloper[def.ID] = anchor + paragraphSeparator + structuredTail
+		registry.developer[def.ID] = DeveloperParts{Identity: anchor, Shared: developerParts.Shared}
+		registry.structuredDeveloper[def.ID] = DeveloperParts{Identity: anchor, Shared: structuredParts.Shared}
 	}
 
 	return registry, nil
@@ -85,9 +90,9 @@ func validatePersonaKeys(store *prompt.Store) error {
 	return nil
 }
 
-func (r *Registry) Developer(id string) (string, bool) {
+func (r *Registry) Developer(id string) (DeveloperParts, bool) {
 	if r == nil || id == DefaultID {
-		return "", false
+		return DeveloperParts{}, false
 	}
 
 	text, ok := r.developer[id]
@@ -95,9 +100,9 @@ func (r *Registry) Developer(id string) (string, bool) {
 	return text, ok
 }
 
-func (r *Registry) StructuredDeveloper(id string) (string, bool) {
+func (r *Registry) StructuredDeveloper(id string) (DeveloperParts, bool) {
 	if r == nil || id == DefaultID {
-		return "", false
+		return DeveloperParts{}, false
 	}
 
 	text, ok := r.structuredDeveloper[id]
@@ -127,23 +132,23 @@ func loadAnchor(store *prompt.Store, key string) (string, error) {
 	return anchor, nil
 }
 
-func identityTail(developer string) (string, error) {
+func ParseDeveloperParts(developer string) (DeveloperParts, error) {
 	if !strings.HasPrefix(developer, rolePrefix) {
-		return "", fmt.Errorf("developer prompt must start with %q", rolePrefix)
+		return DeveloperParts{}, fmt.Errorf("developer prompt must start with %q", rolePrefix)
 	}
 
-	_, tail, found := strings.Cut(developer, paragraphSeparator)
+	identity, shared, found := strings.Cut(developer, paragraphSeparator)
 	if !found {
-		return "", errors.New("developer prompt must separate the identity paragraph with a blank line")
+		return DeveloperParts{}, errors.New("developer prompt must separate the identity paragraph with a blank line")
 	}
 
-	if strings.TrimSpace(tail) == "" {
-		return "", errors.New("developer prompt has no content after the identity paragraph")
+	if strings.TrimSpace(shared) == "" {
+		return DeveloperParts{}, errors.New("developer prompt has no content after the identity paragraph")
 	}
 
-	if strings.Contains(tail, defaultDisplayName) {
-		return "", fmt.Errorf("developer prompt keeps the default identity %q outside the identity paragraph", defaultDisplayName)
+	if strings.Contains(shared, defaultDisplayName) {
+		return DeveloperParts{}, fmt.Errorf("developer prompt keeps the default identity %q outside the identity paragraph", defaultDisplayName)
 	}
 
-	return tail, nil
+	return DeveloperParts{Identity: identity, Shared: shared}, nil
 }
