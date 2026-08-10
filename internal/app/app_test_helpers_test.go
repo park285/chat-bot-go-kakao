@@ -205,6 +205,8 @@ bot:
   developer: |
     역할: 당신의 이름은 카푸봇이다.
 
+    [[developer_shared]]
+
     developer
   developer_guidance:
     context: "user context"
@@ -214,6 +216,8 @@ bot:
     system: "structured system"
     developer: |
       역할: 당신의 이름은 카푸봇이다.
+
+      [[developer_shared]]
 
       structured developer
     time_context: "structured current time {currentTime}"
