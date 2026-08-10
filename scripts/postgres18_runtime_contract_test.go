@@ -1,6 +1,7 @@
 package scripts
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,10 +24,10 @@ func pg18RuntimeContractRepoRoot(t *testing.T) string {
 func readPG18ContractFile(t *testing.T, root string, parts ...string) string {
 	t.Helper()
 
-	path := filepath.Join(append([]string{root}, parts...)...)
-	content, err := os.ReadFile(path) //nolint:gosec // fixed repository-owned paths only.
+	relativePath := filepath.Join(parts...)
+	content, err := fs.ReadFile(os.DirFS(root), relativePath)
 	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
+		t.Fatalf("read %s: %v", relativePath, err)
 	}
 	return string(content)
 }
