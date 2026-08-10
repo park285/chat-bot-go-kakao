@@ -61,7 +61,8 @@ func TestPostgres18RuntimeContractAssets(t *testing.T) {
 	t.Parallel()
 
 	root := pg18RuntimeContractRepoRoot(t)
-	initSQL := readPG18ContractFile(t, root, "scripts", "init-db", "05-create-pg-stat-statements.sql")
+	bootstrapContract := readPG18ContractFile(t, root, "scripts", "init-db", "00-assert-pg18-runtime.sql")
+	extensionBootstrap := readPG18ContractFile(t, root, "scripts", "init-db", "05-create-pg-stat-statements.sql")
 	runtimeAudit := readPG18ContractFile(t, root, "scripts", "db", "maintenance", "pg18-runtime-contract.sql")
 
 	for _, required := range []string{
@@ -75,11 +76,13 @@ func TestPostgres18RuntimeContractAssets(t *testing.T) {
 		"track_wal_io_timing",
 		"compute_query_id",
 		"shared_preload_libraries",
-		"CREATE EXTENSION IF NOT EXISTS pg_stat_statements",
 	} {
-		if !strings.Contains(initSQL, required) {
-			t.Errorf("fresh bootstrap is missing %q", required)
+		if !strings.Contains(bootstrapContract, required) {
+			t.Errorf("first bootstrap contract is missing %q", required)
 		}
+	}
+	if !strings.Contains(extensionBootstrap, "CREATE EXTENSION IF NOT EXISTS pg_stat_statements") {
+		t.Error("application database bootstrap must create pg_stat_statements after the contract assertion")
 	}
 
 	for _, required := range []string{
