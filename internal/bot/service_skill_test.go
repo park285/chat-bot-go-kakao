@@ -8,9 +8,12 @@ import (
 
 type stubSkillPromptCatalog struct {
 	prompt string
+	calls  int
 }
 
-func (catalog stubSkillPromptCatalog) DeveloperPrompt() string {
+func (catalog *stubSkillPromptCatalog) DeveloperPrompt() string {
+	catalog.calls++
+
 	return catalog.prompt
 }
 
@@ -28,7 +31,7 @@ func TestInstalledSkillsAreInjectedIntoQuestionPrompt(t *testing.T) {
 		&stubReplier{},
 		allowGuard{},
 		nil,
-		Options{SkillPrompts: stubSkillPromptCatalog{prompt: installedSkills}},
+		Options{SkillPrompts: &stubSkillPromptCatalog{prompt: installedSkills}},
 	)
 
 	handleIrisMessage(t.Context(), service, &webhook.Message{
@@ -63,11 +66,38 @@ func TestInstalledSkillsAreInjectedIntoQuestionPrompt(t *testing.T) {
 func TestSkillDeveloperPromptHandlesMissingCatalog(t *testing.T) {
 	t.Parallel()
 
+	if got := snapshotSkillDeveloperPrompt(nil); got != "" {
+		t.Fatalf("snapshotSkillDeveloperPrompt(nil) = %q, want empty", got)
+	}
+
 	if got := skillDeveloperPrompt(nil); got != "" {
 		t.Fatalf("skillDeveloperPrompt(nil) = %q, want empty", got)
 	}
 
 	if got := skillDeveloperPrompt(&Service{}); got != "" {
 		t.Fatalf("skillDeveloperPrompt(empty service) = %q, want empty", got)
+	}
+}
+
+func TestSkillDeveloperPromptSnapshotsCatalogAtServiceInitialization(t *testing.T) {
+	t.Parallel()
+
+	catalog := &stubSkillPromptCatalog{prompt: "  initial skill prompt  "}
+	service := &Service{serviceFeatureDeps: newServiceFeatureDeps(&Options{SkillPrompts: catalog})}
+
+	if catalog.calls != 1 {
+		t.Fatalf("DeveloperPrompt() calls after initialization = %d, want 1", catalog.calls)
+	}
+
+	catalog.prompt = "changed skill prompt"
+
+	for range 2 {
+		if got := skillDeveloperPrompt(service); got != "initial skill prompt" {
+			t.Fatalf("skillDeveloperPrompt() = %q, want initialization snapshot", got)
+		}
+	}
+
+	if catalog.calls != 1 {
+		t.Fatalf("DeveloperPrompt() calls after repeated reads = %d, want 1", catalog.calls)
 	}
 }

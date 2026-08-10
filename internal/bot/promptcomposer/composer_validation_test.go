@@ -252,7 +252,7 @@ func newPromptComposerTestPrompts(t *testing.T) *prompt.Store {
 	store, err := prompt.NewStoreFromYAML(`
 bot:
   system: "system"
-  developer: "역할: developer identity\n\ndeveloper shared"
+  developer: "역할: developer identity\n\n[[developer_shared]]\n\ndeveloper shared"
   developer_guidance:
     context: "developer context"
     constraints: "developer constraints"
@@ -261,7 +261,7 @@ bot:
   time_context: "time context {currentTime}"
   structured:
     system: "structured system"
-    developer: "역할: structured developer identity\n\nstructured developer shared"
+    developer: "역할: structured developer identity\n\n[[developer_shared]]\n\nstructured developer shared"
     time_context: "structured time context {currentTime}"
     developer_guidance:
       context: "structured developer context"

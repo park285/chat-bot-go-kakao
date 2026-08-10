@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	rolePrefix         = "역할:"
-	paragraphSeparator = "\n\n"
+	rolePrefix              = "역할:"
+	developerSharedBoundary = "[[developer_shared]]"
+	developerPartsSeparator = "\n\n" + developerSharedBoundary + "\n\n"
 )
 
 type Registry struct {
@@ -137,17 +138,29 @@ func ParseDeveloperParts(developer string) (DeveloperParts, error) {
 		return DeveloperParts{}, fmt.Errorf("developer prompt must start with %q", rolePrefix)
 	}
 
-	identity, shared, found := strings.Cut(developer, paragraphSeparator)
+	switch strings.Count(developer, developerSharedBoundary) {
+	case 0:
+		return DeveloperParts{}, fmt.Errorf("developer prompt must contain the %q boundary", developerSharedBoundary)
+	case 1:
+	default:
+		return DeveloperParts{}, fmt.Errorf("developer prompt must contain exactly one %q boundary", developerSharedBoundary)
+	}
+
+	identity, shared, found := strings.Cut(developer, developerPartsSeparator)
 	if !found {
-		return DeveloperParts{}, errors.New("developer prompt must separate the identity paragraph with a blank line")
+		return DeveloperParts{}, fmt.Errorf("developer prompt boundary %q must be surrounded by blank lines", developerSharedBoundary)
+	}
+
+	if strings.TrimSpace(identity) == "" {
+		return DeveloperParts{}, errors.New("developer prompt has no identity before the boundary")
 	}
 
 	if strings.TrimSpace(shared) == "" {
-		return DeveloperParts{}, errors.New("developer prompt has no content after the identity paragraph")
+		return DeveloperParts{}, errors.New("developer prompt has no shared content after the boundary")
 	}
 
 	if strings.Contains(shared, defaultDisplayName) {
-		return DeveloperParts{}, fmt.Errorf("developer prompt keeps the default identity %q outside the identity paragraph", defaultDisplayName)
+		return DeveloperParts{}, fmt.Errorf("developer prompt keeps the default identity %q after the boundary", defaultDisplayName)
 	}
 
 	return DeveloperParts{Identity: identity, Shared: shared}, nil
