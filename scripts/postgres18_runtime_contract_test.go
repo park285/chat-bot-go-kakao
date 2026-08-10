@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -36,9 +37,17 @@ func TestPostgres18LayoutRequiresDeliberateMajorUpgrade(t *testing.T) {
 	root := pg18RuntimeContractRepoRoot(t)
 	compose := readPG18ContractFile(t, root, "deploy", "compose", "infra.yml")
 
-	imagePattern := regexp.MustCompile(`(?m)^[ \t]*image:[ \t]*\$\{POSTGRES_IMAGE:-postgres:(18\.[0-9]+(-[A-Za-z0-9._-]+)?)@sha256:[0-9a-f]{64}\}[ \t]*$`)
-	if matches := imagePattern.FindAllString(compose, -1); len(matches) != 1 {
-		t.Fatalf("expected exactly one digest-pinned PostgreSQL 18 image default, got %d", len(matches))
+	imagePattern := regexp.MustCompile(`(?m)^[ \t]*image:[ \t]*\$\{POSTGRES_IMAGE:-postgres:18\.([0-9]+)(-[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}\}[ \t]*$`)
+	imageMatches := imagePattern.FindAllStringSubmatch(compose, -1)
+	if len(imageMatches) != 1 {
+		t.Fatalf("expected exactly one digest-pinned PostgreSQL 18 image default, got %d", len(imageMatches))
+	}
+	minor, err := strconv.Atoi(imageMatches[0][1])
+	if err != nil {
+		t.Fatalf("parse PostgreSQL 18 image patch version: %v", err)
+	}
+	if minor < 4 {
+		t.Fatalf("PostgreSQL image default must be 18.4 or newer, got 18.%d", minor)
 	}
 
 	pgdataPattern := regexp.MustCompile(`(?m)^[ \t]*PGDATA:[ \t]*/var/lib/postgresql/pgdata[ \t]*$`)
