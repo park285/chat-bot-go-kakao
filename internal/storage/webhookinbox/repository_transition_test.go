@@ -1,12 +1,12 @@
 package webhookinbox
 
 import (
-	"database/sql"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/webhook"
 )
 
@@ -69,7 +69,7 @@ func TestRepositoryClaimReportsDecodeFailuresAsDeadLetters(t *testing.T) {
 	repo, db := newTestRepository(t)
 	admitTransitionRows(t, repo, "corrupt", "healthy")
 
-	if _, err := db.ExecContext(
+	if _, err := db.Exec(
 		t.Context(),
 		`UPDATE webhook_inbox SET payload = '{"msg": 123}'::jsonb WHERE message_id = 'message:corrupt'`,
 	); err != nil {
@@ -124,7 +124,7 @@ func TestRepositoryBacklogSnapshotSeparatesDeadFromBacklog(t *testing.T) {
 func TestRepositoryBacklogSnapshotUsesPartialCoveringIndex(t *testing.T) {
 	_, db := newTestRepository(t)
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO webhook_inbox (
 			message_id, ordering_key, payload, status, completed_at
 		)
@@ -133,7 +133,7 @@ func TestRepositoryBacklogSnapshotUsesPartialCoveringIndex(t *testing.T) {
 		t.Fatalf("seed terminal rows: %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO webhook_inbox (message_id, ordering_key, payload, status)
 		VALUES
 			('active-pending', 'room:active', '{}'::jsonb, 'pending'),
@@ -143,16 +143,16 @@ func TestRepositoryBacklogSnapshotUsesPartialCoveringIndex(t *testing.T) {
 		t.Fatalf("seed active rows: %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `ANALYZE webhook_inbox`); err != nil {
+	if _, err := db.Exec(t.Context(), `ANALYZE webhook_inbox`); err != nil {
 		t.Fatalf("analyze webhook_inbox: %v", err)
 	}
 
-	rows, err := db.QueryContext(t.Context(), `EXPLAIN (COSTS OFF) `+queryReadBacklogSnapshot)
+	rows, err := db.Query(t.Context(), `EXPLAIN (COSTS OFF) `+queryReadBacklogSnapshot)
 	if err != nil {
 		t.Fatalf("explain backlog snapshot: %v", err)
 	}
 
-	defer func() { _ = rows.Close() }()
+	defer rows.Close()
 
 	var plan strings.Builder
 
@@ -200,7 +200,7 @@ func assertBacklogSnapshot(t *testing.T, snapshot BacklogSnapshot) {
 	}
 }
 
-func ageBacklogRows(t *testing.T, db *sql.DB) {
+func ageBacklogRows(t *testing.T, db *pgxpool.Pool) {
 	t.Helper()
 
 	statements := []string{
@@ -210,7 +210,7 @@ func ageBacklogRows(t *testing.T, db *sql.DB) {
 	}
 
 	for _, statement := range statements {
-		if _, err := db.ExecContext(t.Context(), statement); err != nil {
+		if _, err := db.Exec(t.Context(), statement); err != nil {
 			t.Fatalf("age backlog rows: %v", err)
 		}
 	}

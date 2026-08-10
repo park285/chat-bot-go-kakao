@@ -2,15 +2,18 @@ package chatstats
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type PostgresCursorStore struct {
-	db *sql.DB
+	db *pgxpool.Pool
 }
 
-func NewPostgresCursorStore(db *sql.DB) *PostgresCursorStore {
+func NewPostgresCursorStore(db *pgxpool.Pool) *PostgresCursorStore {
 	if db == nil {
 		return nil
 	}
@@ -30,13 +33,13 @@ func (s *PostgresCursorStore) Load(ctx context.Context, scope Scope) (int64, boo
 
 	var cursor int64
 
-	err := s.db.QueryRowContext(ctx,
+	err := s.db.QueryRow(ctx,
 		queryLoadCursor,
 		scope.RoomID,
 		scope.UserID,
 		scope.ThreadID,
 	).Scan(&cursor)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil
 	}
 
@@ -57,7 +60,7 @@ func (s *PostgresCursorStore) Store(ctx context.Context, scope Scope, cursor int
 		return nil
 	}
 
-	_, err := s.db.ExecContext(ctx,
+	_, err := s.db.Exec(ctx,
 		queryStoreCursor,
 		scope.RoomID,
 		scope.UserID,

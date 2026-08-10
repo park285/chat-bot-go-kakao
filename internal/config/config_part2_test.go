@@ -136,8 +136,8 @@ func assertLoadedSessionAndDatabaseConfig(t *testing.T, cfg *Config) {
 
 	assertLoadedSessionConfig(t, cfg)
 
-	if cfg.DatabaseMaxOpenConns != 30 || cfg.DatabaseMaxIdleConns != 12 {
-		t.Fatalf("database pool size = (%d,%d), want (30,12)", cfg.DatabaseMaxOpenConns, cfg.DatabaseMaxIdleConns)
+	if cfg.DatabaseMaxOpenConns != 30 {
+		t.Fatalf("database pool size = %d, want 30", cfg.DatabaseMaxOpenConns)
 	}
 
 	if cfg.DatabaseConnMaxLifetime != 2*time.Hour || cfg.DatabaseConnMaxIdleTime != 20*time.Minute {

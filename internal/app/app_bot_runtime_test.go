@@ -2,13 +2,13 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"log/slog"
 	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/valkey-io/valkey-go"
 
@@ -180,7 +180,7 @@ func TestNew(t *testing.T) {
 		oldCreateValkeyClient := createValkeyClient
 		oldBuildBotRuntimeForApp := buildBotRuntimeForApp
 		oldNewMetrics := newMetrics
-		oldOpenQuotaDBForBotInit := openQuotaDBForBotInit
+		oldOpenQuotaPoolForBotInit := openQuotaPoolForBotInit
 		oldOpenSessionMetadataRepo := openSessionMetadataRepo
 		oldVerifyRequiredSchema := verifyRequiredSchema
 
@@ -188,18 +188,18 @@ func TestNew(t *testing.T) {
 			createValkeyClient = oldCreateValkeyClient
 			buildBotRuntimeForApp = oldBuildBotRuntimeForApp
 			newMetrics = oldNewMetrics
-			openQuotaDBForBotInit = oldOpenQuotaDBForBotInit
+			openQuotaPoolForBotInit = oldOpenQuotaPoolForBotInit
 			openSessionMetadataRepo = oldOpenSessionMetadataRepo
 			verifyRequiredSchema = oldVerifyRequiredSchema
 		}()
 
 		newMetrics = observability.NewMetrics
 		createValkeyClient = func(string, bool) (valkey.Client, error) { return valkeyEnv.client, nil }
-		openQuotaDBForBotInit = func(context.Context, string, *config.Config, *slog.Logger) (*sql.DB, error) {
-			return sql.Open("pgx", testUnavailablePostgresURL)
+		openQuotaPoolForBotInit = func(ctx context.Context, _ string, _ *config.Config, _ *slog.Logger) (*pgxpool.Pool, error) {
+			return pgxpool.New(ctx, testUnavailablePostgresURL)
 		}
 		openSessionMetadataRepo = newStubSessionMetadataRepoOpener(t)
-		verifyRequiredSchema = func(context.Context, dbmigrate.PGXQueryer) error { return nil }
+		verifyRequiredSchema = func(context.Context, dbmigrate.Queryer) error { return nil }
 		buildBotRuntimeForApp = func(context.Context, *botBuildInput) (builtBotRuntime, error) {
 			return builtBotRuntime{
 				Handler:    stubMessageHandler{},

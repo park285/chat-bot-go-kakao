@@ -1,13 +1,11 @@
 package usage
 
 import (
-	"database/sql"
 	"errors"
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 //nolint:wsl_v5,gocyclo // disposable DB lifecycle 단계와 assertion 경계를 순서대로 검증한다.
@@ -115,7 +113,7 @@ func TestStageReplyAfterSessionDeletionCreatesTerminalTombstoneWithoutUsageInteg
 
 	var ledgerRows int
 
-	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM ai_usage_ledger WHERE canonical_message_id = $1`, staged.CanonicalMessageID).Scan(&ledgerRows); err != nil {
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM ai_usage_ledger WHERE canonical_message_id = $1`, staged.CanonicalMessageID).Scan(&ledgerRows); err != nil {
 		t.Fatalf("count usage ledger rows: %v", err)
 	}
 
@@ -141,7 +139,7 @@ func TestPruneBeforeKeepsActiveRetryReplyAndBoundsTerminalRowsIntegration(t *tes
 		t.Fatalf("commit terminal deletion: %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `UPDATE question_reply_outbox SET terminal_at = now() - interval '60 days' WHERE canonical_message_id = $1`, terminal.CanonicalMessageID); err != nil {
+	if _, err := db.Exec(t.Context(), `UPDATE question_reply_outbox SET terminal_at = now() - interval '60 days' WHERE canonical_message_id = $1`, terminal.CanonicalMessageID); err != nil {
 		t.Fatalf("age terminal reply: %v", err)
 	}
 
@@ -150,11 +148,11 @@ func TestPruneBeforeKeepsActiveRetryReplyAndBoundsTerminalRowsIntegration(t *tes
 		t.Fatalf("stage live reply: %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `UPDATE question_reply_outbox SET created_at = now() - interval '60 days' WHERE canonical_message_id = $1`, live.CanonicalMessageID); err != nil {
+	if _, err := db.Exec(t.Context(), `UPDATE question_reply_outbox SET created_at = now() - interval '60 days' WHERE canonical_message_id = $1`, live.CanonicalMessageID); err != nil {
 		t.Fatalf("age live reply: %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO webhook_inbox (message_id, ordering_key, payload, status, created_at, updated_at)
 		VALUES ($1, $1, '{}'::jsonb, 'retry', now() - interval '60 days', now() - interval '60 days')`, live.CanonicalMessageID); err != nil {
 		t.Fatalf("insert active retry inbox: %v", err)
@@ -178,7 +176,7 @@ func TestPruneBeforeKeepsDeletionTombstoneUntilMetadataIsDeletedIntegration(t *t
 
 	const sessionID = "session-catalog-delete-pending"
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
 		VALUES ($1, 'room-delete-pending', 'user-delete-pending', 1)`, sessionID); err != nil {
 		t.Fatalf("insert session metadata: %v", err)
@@ -189,7 +187,7 @@ func TestPruneBeforeKeepsDeletionTombstoneUntilMetadataIsDeletedIntegration(t *t
 		t.Fatalf("PrepareSessionDeletion() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `UPDATE session_deletion_tombstones SET deleted_at = now() - interval '60 days' WHERE session_id = $1`, sessionID); err != nil {
+	if _, err := db.Exec(t.Context(), `UPDATE session_deletion_tombstones SET deleted_at = now() - interval '60 days' WHERE session_id = $1`, sessionID); err != nil {
 		t.Fatalf("age deletion tombstone: %v", err)
 	}
 
@@ -199,7 +197,7 @@ func TestPruneBeforeKeepsDeletionTombstoneUntilMetadataIsDeletedIntegration(t *t
 
 	var tombstones int
 
-	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM session_deletion_tombstones WHERE session_id = $1`, sessionID).Scan(&tombstones); err != nil {
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM session_deletion_tombstones WHERE session_id = $1`, sessionID).Scan(&tombstones); err != nil {
 		t.Fatalf("count retained tombstones: %v", err)
 	}
 
@@ -211,11 +209,11 @@ func TestPruneBeforeKeepsDeletionTombstoneUntilMetadataIsDeletedIntegration(t *t
 		t.Fatalf("CommitSessionDeletion() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `UPDATE session_deletion_tombstones SET deleted_at = now() - interval '60 days' WHERE session_id = $1`, sessionID); err != nil {
+	if _, err := db.Exec(t.Context(), `UPDATE session_deletion_tombstones SET deleted_at = now() - interval '60 days' WHERE session_id = $1`, sessionID); err != nil {
 		t.Fatalf("age committed deletion tombstone: %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `DELETE FROM session_metadata WHERE session_id = $1`, sessionID); err != nil {
+	if _, err := db.Exec(t.Context(), `DELETE FROM session_metadata WHERE session_id = $1`, sessionID); err != nil {
 		t.Fatalf("delete session metadata: %v", err)
 	}
 
@@ -223,7 +221,7 @@ func TestPruneBeforeKeepsDeletionTombstoneUntilMetadataIsDeletedIntegration(t *t
 		t.Fatalf("PruneBefore() after metadata deletion error = %v", err)
 	}
 
-	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM session_deletion_tombstones WHERE session_id = $1`, sessionID).Scan(&tombstones); err != nil {
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM session_deletion_tombstones WHERE session_id = $1`, sessionID).Scan(&tombstones); err != nil {
 		t.Fatalf("count pruned tombstones: %v", err)
 	}
 
@@ -295,14 +293,14 @@ func TestAbortSessionDeletionUnblocksFutureStageAndPreservesExistingRowsIntegrat
 	}
 }
 
-func loadSessionReplySnapshots(t *testing.T, db *sql.DB, messageIDs []string) map[string]string {
+func loadSessionReplySnapshots(t *testing.T, db *pgxpool.Pool, messageIDs []string) map[string]string {
 	t.Helper()
 
 	snapshots := make(map[string]string, len(messageIDs))
 	for _, messageID := range messageIDs {
 		var snapshot string
 
-		if err := db.QueryRowContext(t.Context(), `
+		if err := db.QueryRow(t.Context(), `
 			SELECT jsonb_build_object(
 				'outbox', to_jsonb(outbox_row),
 				'ledger', (SELECT to_jsonb(ledger_row) FROM ai_usage_ledger AS ledger_row WHERE ledger_row.canonical_message_id = outbox_row.canonical_message_id)
@@ -349,15 +347,12 @@ func sessionReplyFixture(messageID, sessionID string) StagedReply {
 	}
 }
 
-func newSessionDeletionTestDB(t *testing.T) *sql.DB {
+func newSessionDeletionTestDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
-	db := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
-		t.Fatalf("Apply() error = %v", err)
-	}
+	db := newUsageTestPool(t)
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
 		VALUES ('session-delete', 'room-session-delete', 'user-session-delete', 1),
 		       ('session-terminal', 'room-session-delete', 'user-session-delete', 2),

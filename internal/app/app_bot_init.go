@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -20,7 +19,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-var openQuotaDBForBotInit = openQuotaDB
+var openQuotaPoolForBotInit = openQuotaPool
 
 type botInitBundle struct {
 	msgProvider     *messageprovider.Provider
@@ -35,24 +34,16 @@ type botInitBundle struct {
 	sessionCatalog *session.ValkeySessionCatalog
 	metadataPool   *pgxpool.Pool
 	metadataRepo   *session.PGMetadataRepo
-	quotaDB        *sql.DB
+	quotaPool      *pgxpool.Pool
 }
 
-func (b *botInitBundle) closeOnInitFailure(logger *slog.Logger) {
+func (b *botInitBundle) closeOnInitFailure() {
 	if b.metadataPool != nil {
 		b.metadataPool.Close()
 	}
 
-	closeQuotaDBQuietly(b.quotaDB, logger)
-}
-
-func closeQuotaDBQuietly(quotaDB *sql.DB, logger *slog.Logger) {
-	if quotaDB == nil {
-		return
-	}
-
-	if closeErr := quotaDB.Close(); closeErr != nil && logger != nil {
-		logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
+	if b.quotaPool != nil {
+		b.quotaPool.Close()
 	}
 }
 
@@ -86,18 +77,18 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		}
 	}
 
-	quotaDB, err := openQuotaDBForBotInit(ctx, cfg.DatabaseURL, cfg, logger)
+	quotaPool, err := openQuotaPoolForBotInit(ctx, cfg.DatabaseURL, cfg, logger)
 	if err != nil {
-		return botInitBundle{}, fmt.Errorf("prepare usage storage: %w", err)
+		return botInitBundle{}, fmt.Errorf("prepare usage storage pool: %w", err)
 	}
 
-	if validationErr := validateRequiredQuotaDB(quotaDB); validationErr != nil {
+	if validationErr := validateRequiredQuotaPool(quotaPool); validationErr != nil {
 		return botInitBundle{}, fmt.Errorf("validate usage storage: %w", validationErr)
 	}
 
 	metadataPool, metadataRepo, err := openVerifiedMetadataRepo(ctx, cfg.DatabaseURL, cfg, logger)
 	if err != nil {
-		closeQuotaDBQuietly(quotaDB, logger)
+		quotaPool.Close()
 
 		return botInitBundle{}, fmt.Errorf("prepare bot storage: %w", err)
 	}
@@ -115,13 +106,13 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		sessionCatalog: session.NewValkeySessionCatalog(valkeyClient, cfg.Session.TTL),
 		metadataPool:   metadataPool,
 		metadataRepo:   metadataRepo,
-		quotaDB:        quotaDB,
+		quotaPool:      quotaPool,
 	}, nil
 }
 
-func validateRequiredQuotaDB(quotaDB *sql.DB) error {
-	if quotaDB == nil {
-		return errors.New("prepare usage storage: required usage database is nil")
+func validateRequiredQuotaPool(quotaPool *pgxpool.Pool) error {
+	if quotaPool == nil {
+		return errors.New("prepare usage storage: required usage database pool is nil")
 	}
 
 	return nil
@@ -142,7 +133,7 @@ func (b *botInitBundle) toBotBuildInput(cfg *config.Config, logger *slog.Logger,
 		UserTemplateStore:          b.userTemplates,
 		PersonaRegistry:            b.personaRegistry,
 		SkillRegistry:              b.skillRegistry,
-		QuotaDB:                    b.quotaDB,
+		QuotaPool:                  b.quotaPool,
 		LawProvider:                b.lawProvider,
 		LawSystemPrompt:            b.lawPrompts.system,
 		LawDeveloperPrompt:         b.lawPrompts.developer,

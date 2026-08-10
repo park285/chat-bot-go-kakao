@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"io"
 	"log/slog"
@@ -37,7 +36,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	botRuntime, err := buildBotRuntimeForApp(ctx, bundle.toBotBuildInput(cfg, logger, metrics, valkeyClient))
 	if err != nil {
-		bundle.closeOnInitFailure(logger)
+		bundle.closeOnInitFailure()
 		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
 
 		return nil, fmt.Errorf("build bot service: %w", err)
@@ -48,7 +47,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		_ = botRuntime.Service.CloseContext(ctx)
 		_ = botRuntime.IrisClient.Close()
 
-		bundle.closeOnInitFailure(logger)
+		bundle.closeOnInitFailure()
 		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
 
 		return nil, fmt.Errorf("build durable webhook inbox: %w", err)
@@ -63,7 +62,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		_ = botRuntime.Service.CloseContext(ctx)
 		_ = botRuntime.IrisClient.Close()
 
-		bundle.closeOnInitFailure(logger)
+		bundle.closeOnInitFailure()
 		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
 
 		return nil, fmt.Errorf("create iris webhook handler: %w", err)
@@ -71,7 +70,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	bindWebhookDiagnostics(metrics, wh)
 
-	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, inboxRuntime, nil, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaDB, bundle.metadataPool)
+	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, inboxRuntime, nil, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaPool, bundle.metadataPool)
 	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, valkeyClient, logger, metrics)
 	app.startReadyCacheWarmer(ctx)
 
@@ -92,7 +91,7 @@ func newApp(
 	botCloser interface{ Close() error },
 	irisClient *iris.H2CClient,
 	metrics *observability.Metrics,
-	quotaDB *sql.DB,
+	quotaPool *pgxpool.Pool,
 	metadataPool *pgxpool.Pool,
 ) *App {
 	app := &App{
@@ -112,7 +111,7 @@ func newApp(
 		irisDiagnosticsClient: irisClient,
 		valkeyClient:          valkeyClient,
 		writerGuard:           writerGuard,
-		quotaDB:               quotaDB,
+		quotaPool:             quotaPool,
 		metadataPool:          metadataPool,
 	}
 	bindWorkerDiagnostics(metrics, botCloser, sessionStore, webhookInbox)

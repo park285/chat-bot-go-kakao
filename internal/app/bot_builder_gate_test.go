@@ -12,17 +12,17 @@ import (
 func TestBuildChatSummaryCursorStore_NoRuntimeDDL(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	pool := dbtest.NewTempDB(t, dsn, t.Name())
 
 	cfg := &config.Config{}
 
-	in := &botBuildInput{QuotaDB: db, Cfg: cfg}
+	in := &botBuildInput{QuotaPool: pool, Cfg: cfg}
 
 	if store := buildChatSummaryCursorStore(ctx, in); store == nil {
 		t.Fatal("expected store, got nil")
 	}
 
-	if exists, err := dbtest.TableExists(ctx, db, "public", "chat_summary_cursors"); err != nil {
+	if exists, err := dbtest.TableExists(ctx, pool, "public", "chat_summary_cursors"); err != nil {
 		t.Fatalf("table exists check: %v", err)
 	} else if exists {
 		t.Error("chat_summary_cursors should NOT be created by runtime")
@@ -34,19 +34,19 @@ func TestBuildChatSummaryCursorStore_NoRuntimeDDL(t *testing.T) {
 func TestBuildQuotaEnforcer_NoRuntimeDDL(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	pool := dbtest.NewTempDB(t, dsn, t.Name())
 
 	cfg := &config.Config{}
 
 	cfg.ImageQuotaDaily = 10
 
-	in := &botBuildInput{QuotaDB: db, Cfg: cfg, Logger: slog.Default()}
+	in := &botBuildInput{QuotaPool: pool, Cfg: cfg, Logger: slog.Default()}
 
 	if _, err := buildQuotaEnforcer(ctx, in); err != nil {
 		t.Fatalf("buildQuotaEnforcer error = %v", err)
 	}
 
-	if exists, err := dbtest.TableExists(ctx, db, "public", "image_quota_usage"); err != nil {
+	if exists, err := dbtest.TableExists(ctx, pool, "public", "image_quota_usage"); err != nil {
 		t.Fatalf("table exists check: %v", err)
 	} else if exists {
 		t.Error("image_quota_usage should NOT be created by runtime")
@@ -58,17 +58,17 @@ func TestBuildQuotaEnforcer_NoRuntimeDDL(t *testing.T) {
 func TestBuildObservedRoomStore_NoRuntimeDDL(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	pool := dbtest.NewTempDB(t, dsn, t.Name())
 
 	cfg := &config.Config{}
 
-	in := &botBuildInput{QuotaDB: db, Cfg: cfg}
+	in := &botBuildInput{QuotaPool: pool, Cfg: cfg}
 
 	if store := buildObservedRoomStore(ctx, in); store == nil {
 		t.Fatal("expected store, got nil")
 	}
 
-	if exists, err := dbtest.TableExists(ctx, db, "public", "chatbotgo_observed_rooms"); err != nil {
+	if exists, err := dbtest.TableExists(ctx, pool, "public", "chatbotgo_observed_rooms"); err != nil {
 		t.Fatalf("table exists check: %v", err)
 	} else if exists {
 		t.Error("chatbotgo_observed_rooms should NOT be created by runtime")

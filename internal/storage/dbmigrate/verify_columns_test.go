@@ -30,16 +30,16 @@ func TestVerifyRequiredSchemaDetectsDroppedLoadBearingColumns(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			db := dbtest.NewTempDB(t, dsn, t.Name())
-			if err := dbmigrate.Apply(ctx, db); err != nil {
+			db, pool := newTempDBAndPool(t, dsn)
+			if err := dbmigrate.Apply(ctx, pool); err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}
 
-			if _, err := db.ExecContext(ctx, tc.drop); err != nil {
+			if _, err := db.Exec(ctx, tc.drop); err != nil {
 				t.Fatalf("drop column: %v", err)
 			}
 
-			err := dbmigrate.VerifyRequiredSchema(ctx, db)
+			err := dbmigrate.VerifyRequiredSchema(ctx, pool)
 			if err == nil {
 				t.Fatalf("VerifyRequiredSchema() = nil, want missing column failure for %s", tc.want)
 			}

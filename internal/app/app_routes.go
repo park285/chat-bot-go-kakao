@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"net/http"
 	"strings"
 	"time"
@@ -157,7 +156,7 @@ func (a *App) requireH3Webhook(next http.Handler) http.Handler {
 }
 
 func (a *App) dependencyStatus(ctx context.Context) runtimekit.DependencyStatusSnapshot {
-	status := evaluateBotDependencyStatusWithIrisReady(ctx, a.valkeyClient, a.metadataPool, a.irisDependencyReady, a.quotaDB)
+	status := evaluateBotDependencyStatusWithIrisReady(ctx, a.valkeyClient, a.metadataPool, a.irisDependencyReady, a.quotaPool)
 	if a.writerGuard != nil && a.writerGuard.Err() != nil {
 		status.Problems = append(status.Problems, "writer-guard")
 	}
@@ -190,7 +189,7 @@ func (a *App) readyTimeout() time.Duration {
 	return a.cfg.ReadyTimeout
 }
 
-func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, valkeyClient valkey.Client, metadataPool *pgxpool.Pool, irisReady func(context.Context) bool, quotaDB *sql.DB) runtimekit.DependencyStatusSnapshot {
+func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, valkeyClient valkey.Client, metadataPool *pgxpool.Pool, irisReady func(context.Context) bool, quotaPool *pgxpool.Pool) runtimekit.DependencyStatusSnapshot {
 	checks := []runtimekit.DependencyCheck{
 		runtimekit.NewValkeyDependencyCheck(valkeyClient),
 		runtimekit.NewDependencyCheck("iris", irisReady, func(report *admin.DependencyStatus) { report.Iris = true }),
@@ -200,10 +199,8 @@ func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, valkeyClient 
 		checks = append(checks, runtimekit.NewErrorPingDependencyCheck("postgres", metadataPool, func(report *admin.DependencyStatus) { report.Postgres = true }))
 	}
 
-	if quotaDB != nil {
-		checks = append(checks, runtimekit.NewDependencyCheck("quota-db", func(checkCtx context.Context) bool {
-			return quotaDB.PingContext(checkCtx) == nil
-		}, func(report *admin.DependencyStatus) {
+	if quotaPool != nil {
+		checks = append(checks, runtimekit.NewErrorPingDependencyCheck("quota-db", quotaPool, func(report *admin.DependencyStatus) {
 			report.QuotaDB = true
 		}))
 	}

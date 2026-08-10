@@ -2,7 +2,6 @@ package webhookinbox
 
 import (
 	"crypto/sha256"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -145,7 +144,7 @@ func TestRepositoryRetryDeadAndLeaseRecovery(t *testing.T) {
 	assertInboxStatusCount(t, db, "dead", 1)
 	assertInboxPayloadRedacted(t, db, "dead")
 
-	if _, execErr := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, items.Items[1].ID); execErr != nil {
+	if _, execErr := db.Exec(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, items.Items[1].ID); execErr != nil {
 		t.Fatalf("age processing claim: %v", execErr)
 	}
 
@@ -227,7 +226,7 @@ func TestRepositoryBacklogAndStaleTransitions(t *testing.T) {
 		t.Fatalf("Admit() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET created_at = NOW() - INTERVAL '2 minutes'`); err != nil {
+	if _, err := db.Exec(t.Context(), `UPDATE webhook_inbox SET created_at = NOW() - INTERVAL '2 minutes'`); err != nil {
 		t.Fatalf("age inbox row: %v", err)
 	}
 
@@ -266,7 +265,7 @@ func TestRuntimeRecoversClaimAfterSimulatedProcessCrash(t *testing.T) {
 		t.Fatalf("Claim() items=%d error=%v, want one processing row", len(claimed.Items), claimErr)
 	}
 
-	if _, execErr := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '2 seconds' WHERE id = $1`, claimed.Items[0].ID); execErr != nil {
+	if _, execErr := db.Exec(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '2 seconds' WHERE id = $1`, claimed.Items[0].ID); execErr != nil {
 		t.Fatalf("age abandoned claim: %v", execErr)
 	}
 
@@ -297,7 +296,7 @@ func TestRuntimeRecoversClaimAfterSimulatedProcessCrash(t *testing.T) {
 	waitForRecoveredInboxState(t, db)
 }
 
-func waitForRecoveredInboxState(t *testing.T, db *sql.DB) {
+func waitForRecoveredInboxState(t *testing.T, db *pgxpool.Pool) {
 	t.Helper()
 
 	deadline := time.Now().Add(time.Second)
@@ -309,7 +308,7 @@ func waitForRecoveredInboxState(t *testing.T, db *sql.DB) {
 			rows     int
 		)
 
-		err := db.QueryRowContext(t.Context(), `
+		err := db.QueryRow(t.Context(), `
 			SELECT min(status), max(attempts), count(*)
 			FROM webhook_inbox
 			WHERE message_id = 'message:crash-recovery'
@@ -334,7 +333,7 @@ func waitForRecoveredInboxState(t *testing.T, db *sql.DB) {
 	}
 }
 
-func newTestRepository(t *testing.T, options ...RepositoryOption) (*Repository, *sql.DB) {
+func newTestRepository(t *testing.T, options ...RepositoryOption) (*Repository, *pgxpool.Pool) {
 	t.Helper()
 
 	dsn := dbtest.RequireDSN(t)
@@ -354,12 +353,12 @@ func newTestRepository(t *testing.T, options ...RepositoryOption) (*Repository, 
 	return NewRepository(pool, options...), db
 }
 
-func assertInboxStatusCount(t *testing.T, db *sql.DB, status string, want int) {
+func assertInboxStatusCount(t *testing.T, db *pgxpool.Pool, status string, want int) {
 	t.Helper()
 
 	var got int
 
-	if err := db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM webhook_inbox WHERE status = $1`, status).Scan(&got); err != nil {
+	if err := db.QueryRow(t.Context(), `SELECT COUNT(*) FROM webhook_inbox WHERE status = $1`, status).Scan(&got); err != nil {
 		t.Fatalf("query status %s: %v", status, err)
 	}
 
@@ -368,12 +367,12 @@ func assertInboxStatusCount(t *testing.T, db *sql.DB, status string, want int) {
 	}
 }
 
-func assertInboxPayloadRedacted(t *testing.T, db *sql.DB, status string) {
+func assertInboxPayloadRedacted(t *testing.T, db *pgxpool.Pool, status string) {
 	t.Helper()
 
 	var payload string
 
-	if err := db.QueryRowContext(t.Context(), `SELECT payload::text FROM webhook_inbox WHERE status = $1 LIMIT 1`, status).Scan(&payload); err != nil {
+	if err := db.QueryRow(t.Context(), `SELECT payload::text FROM webhook_inbox WHERE status = $1 LIMIT 1`, status).Scan(&payload); err != nil {
 		t.Fatalf("query payload for status %s: %v", status, err)
 	}
 

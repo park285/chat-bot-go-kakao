@@ -103,6 +103,21 @@ scaffold_ok "${tern}"
 write_lines "${tern}/migrate.go" 'package x' '' 'import _ "github.com/jackc/tern/v2/migrate"'
 expect_red "tern migration framework detected (precise path, not 'internal' substring)" "${tern}" 'github\.com/jackc/tern'
 
+dbsql="${TMP_ROOT}/dbsql"
+scaffold_ok "${dbsql}"
+write_lines "${dbsql}/db.go" 'package x' '' 'import "database/sql"' '' 'var _ *sql.DB'
+expect_red "database/sql import detected (pgx-only policy)" "${dbsql}" '"database/sql'
+
+stdlibdrv="${TMP_ROOT}/stdlibdrv"
+scaffold_ok "${stdlibdrv}"
+write_lines "${stdlibdrv}/db.go" 'package x' '' 'import _ "github.com/jackc/pgx/v5/stdlib"'
+expect_red "pgx stdlib driver import detected (pgx-only policy)" "${stdlibdrv}" 'jackc/pgx/v5/stdlib'
+
+sqldbpkg="${TMP_ROOT}/sqldbpkg"
+scaffold_ok "${sqldbpkg}"
+write_lines "${sqldbpkg}/db.go" 'package x' '' 'import "github.com/park285/shared-go/pkg/db/sqldb"'
+expect_red "shared-go sqldb package import detected (pgx-only policy)" "${sqldbpkg}" 'shared-go/pkg/db/sqldb'
+
 dup="${TMP_ROOT}/dup"
 scaffold_ok "${dup}"
 write_lines "${dup}/scripts/migrations/0001_dup.sql" 'CREATE INDEX IF NOT EXISTS i ON t (id);'

@@ -5,7 +5,6 @@ package app
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/park285/iris-client-go/webhook"
 	json "github.com/park285/shared-go/pkg/json"
@@ -56,13 +56,13 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	if databaseURL == "" {
 		t.Fatal("TEST_DATABASE_URL must target a dedicated disposable PostgreSQL server")
 	}
-	database, err := sql.Open("pgx", databaseURL)
+	ownershipConn, err := pgx.Connect(t.Context(), databaseURL)
 	if err != nil {
 		t.Fatalf("open PostgreSQL ownership connection: %v", err)
 	}
-	t.Cleanup(func() { _ = database.Close() })
+	t.Cleanup(func() { _ = ownershipConn.Close(context.Background()) })
 	var ownershipToken string
-	ownershipErr := database.QueryRowContext(t.Context(), dbtest.SentinelQuery).Scan(&ownershipToken)
+	ownershipErr := ownershipConn.QueryRow(t.Context(), dbtest.SentinelQuery).Scan(&ownershipToken)
 	dbtest.RequireOwnedAdmin(t, ownershipToken, ownershipErr)
 
 	configDir := filepath.Join("..", "..", "configs")
@@ -176,7 +176,6 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		}, DatabaseConfig: config.DatabaseConfig{
 			DatabaseURL:          databaseURL,
 			DatabaseMaxOpenConns: 4,
-			DatabaseMaxIdleConns: 2,
 		}, WebhookConfig: config.WebhookConfig{
 			WebhookWorkerCount:    1,
 			WebhookQueueSize:      8,

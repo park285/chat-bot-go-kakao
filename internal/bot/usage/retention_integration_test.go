@@ -1,13 +1,11 @@
 package usage
 
 import (
-	"database/sql"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -224,18 +222,13 @@ func TestZeroUsageReplyDeliveryAndFinalizationWithoutLedgerIntegration(t *testin
 	}
 }
 
-func newRetentionTestDB(t *testing.T) *sql.DB {
+func newRetentionTestDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
-	db := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
-		t.Fatalf("Apply() error = %v", err)
-	}
-
-	return db
+	return newUsageTestPool(t)
 }
 
-func insertRetentionOutbox(t *testing.T, db *sql.DB, messageID, state string, createdAt time.Time) {
+func insertRetentionOutbox(t *testing.T, db *pgxpool.Pool, messageID, state string, createdAt time.Time) {
 	t.Helper()
 
 	var deliveredAt, terminalAt any
@@ -248,7 +241,7 @@ func insertRetentionOutbox(t *testing.T, db *sql.DB, messageID, state string, cr
 		terminalAt = createdAt
 	}
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO question_reply_outbox (
 			canonical_message_id, user_id, room_id, thread_id, thread_scope,
 			client_request_id, reply_text, storage_text, input_tokens, output_tokens,
@@ -261,10 +254,10 @@ func insertRetentionOutbox(t *testing.T, db *sql.DB, messageID, state string, cr
 	}
 }
 
-func insertRetentionInbox(t *testing.T, db *sql.DB, messageID, status string, createdAt time.Time) {
+func insertRetentionInbox(t *testing.T, db *pgxpool.Pool, messageID, status string, createdAt time.Time) {
 	t.Helper()
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO webhook_inbox (
 			message_id, ordering_key, payload, status, created_at, updated_at, completed_at
 		) VALUES ($1, $1, '{}'::jsonb, $2, $3::timestamptz, $3::timestamptz,
@@ -274,7 +267,7 @@ func insertRetentionInbox(t *testing.T, db *sql.DB, messageID, status string, cr
 	}
 }
 
-func insertRetentionLedger(t *testing.T, db *sql.DB, messageID, outboxState string, createdAt time.Time) {
+func insertRetentionLedger(t *testing.T, db *pgxpool.Pool, messageID, outboxState string, createdAt time.Time) {
 	t.Helper()
 
 	usageState := "pending"
@@ -283,7 +276,7 @@ func insertRetentionLedger(t *testing.T, db *sql.DB, messageID, outboxState stri
 		usageState = retentionStateDelivered
 	}
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO ai_usage_ledger (
 			canonical_message_id, user_id, used_date, token_count, state, created_at
 		) VALUES ($1, 'retention-user', $2, 2, $3, $4)`, messageID, createdAt, usageState, createdAt); err != nil {
@@ -291,48 +284,48 @@ func insertRetentionLedger(t *testing.T, db *sql.DB, messageID, outboxState stri
 	}
 }
 
-func insertRetentionSession(t *testing.T, db *sql.DB, sessionID string) {
+func insertRetentionSession(t *testing.T, db *pgxpool.Pool, sessionID string) {
 	t.Helper()
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
 		VALUES ($1, 'retention-room', 'retention-user', 1)`, sessionID); err != nil {
 		t.Fatalf("insert session %q: %v", sessionID, err)
 	}
 }
 
-func insertRetentionTurn(t *testing.T, db *sql.DB, sessionID, messageID string, appliedAt time.Time) {
+func insertRetentionTurn(t *testing.T, db *pgxpool.Pool, sessionID, messageID string, appliedAt time.Time) {
 	t.Helper()
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO session_turn_applications (session_id, canonical_message_id, applied_at)
 		VALUES ($1, $2, $3)`, sessionID, messageID, appliedAt); err != nil {
 		t.Fatalf("insert session turn %q: %v", messageID, err)
 	}
 }
 
-func retentionRowExists(t *testing.T, db *sql.DB, table, messageID string) bool {
+func retentionRowExists(t *testing.T, db *pgxpool.Pool, table, messageID string) bool {
 	t.Helper()
 
 	query := "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE canonical_message_id = $1)"
 
 	var exists bool
 
-	if err := db.QueryRowContext(t.Context(), query, messageID).Scan(&exists); err != nil {
+	if err := db.QueryRow(t.Context(), query, messageID).Scan(&exists); err != nil {
 		t.Fatalf("check %s row %q: %v", table, messageID, err)
 	}
 
 	return exists
 }
 
-func retentionRowCount(t *testing.T, db *sql.DB, table string) int {
+func retentionRowCount(t *testing.T, db *pgxpool.Pool, table string) int {
 	t.Helper()
 
 	query := "SELECT count(*) FROM " + table
 
 	var count int
 
-	if err := db.QueryRowContext(t.Context(), query).Scan(&count); err != nil {
+	if err := db.QueryRow(t.Context(), query).Scan(&count); err != nil {
 		t.Fatalf("count %s rows: %v", table, err)
 	}
 

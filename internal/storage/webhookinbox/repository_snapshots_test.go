@@ -68,7 +68,7 @@ func TestRepositorySplitBacklogSnapshotsPreserveCombinedSemantics(t *testing.T) 
 func TestRepositorySplitBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing.T) {
 	_, db := newTestRepository(t)
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO webhook_inbox (
 			message_id, ordering_key, payload, status, completed_at
 		)
@@ -77,7 +77,7 @@ func TestRepositorySplitBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing
 		t.Fatalf("seed terminal rows: %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO webhook_inbox (message_id, ordering_key, payload, status)
 		VALUES
 			('active-pending', 'room:active', '{}'::jsonb, 'pending'),
@@ -87,7 +87,7 @@ func TestRepositorySplitBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing
 		t.Fatalf("seed split snapshot rows: %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `VACUUM (ANALYZE) webhook_inbox`); err != nil {
+	if _, err := db.Exec(t.Context(), `VACUUM (ANALYZE) webhook_inbox`); err != nil {
 		t.Fatalf("vacuum webhook_inbox: %v", err)
 	}
 
@@ -99,12 +99,12 @@ func TestRepositorySplitBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing
 		{name: "terminal", query: queryReadTerminalBacklogSnapshot},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			rows, err := db.QueryContext(t.Context(), `EXPLAIN (COSTS OFF) `+test.query)
+			rows, err := db.Query(t.Context(), `EXPLAIN (COSTS OFF) `+test.query)
 			if err != nil {
 				t.Fatalf("explain %s snapshot: %v", test.name, err)
 			}
 
-			defer func() { _ = rows.Close() }()
+			defer rows.Close()
 
 			var plan strings.Builder
 

@@ -14,7 +14,7 @@ func TestRepositoryPruneTerminalBeforeIsBoundedAndPreservesLiveRows(t *testing.T
 	recent := time.Now().Add(-time.Hour)
 
 	for index, status := range []string{"succeeded", "dead", "stale"} {
-		_, err := db.ExecContext(t.Context(), `
+		_, err := db.Exec(t.Context(), `
 			INSERT INTO webhook_inbox (message_id, ordering_key, payload, status, completed_at, created_at, updated_at)
 			VALUES ($1, $2, '{}'::jsonb, $3, $4, $4, $4)
 		`, fmt.Sprintf("old-%d", index), fmt.Sprintf("order-%d", index), status, old)
@@ -23,14 +23,14 @@ func TestRepositoryPruneTerminalBeforeIsBoundedAndPreservesLiveRows(t *testing.T
 		}
 	}
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO webhook_inbox (message_id, ordering_key, payload, status, completed_at)
 		VALUES ('recent-terminal', 'recent-order', '{}'::jsonb, 'succeeded', $1)
 	`, recent); err != nil {
 		t.Fatalf("insert recent terminal row: %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO webhook_inbox (message_id, ordering_key, payload, status)
 		VALUES ('pending-live', 'pending-order', '{}'::jsonb, 'pending')
 	`); err != nil {
@@ -49,7 +49,7 @@ func TestRepositoryPruneTerminalBeforeIsBoundedAndPreservesLiveRows(t *testing.T
 
 	var remaining int
 
-	if err := db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM webhook_inbox`).Scan(&remaining); err != nil {
+	if err := db.QueryRow(t.Context(), `SELECT COUNT(*) FROM webhook_inbox`).Scan(&remaining); err != nil {
 		t.Fatalf("count remaining rows: %v", err)
 	}
 

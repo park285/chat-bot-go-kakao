@@ -60,23 +60,23 @@ func TestQuestionStatusTerminalSchemaIsRepairedByRawMigrationReapply(t *testing.
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			db := dbtest.NewTempDB(t, dsn, t.Name())
-			if applyErr := dbmigrate.Apply(t.Context(), db); applyErr != nil {
+			db, pool := newTempDBAndPool(t, dsn)
+			if applyErr := dbmigrate.Apply(t.Context(), pool); applyErr != nil {
 				t.Fatalf("Apply() error = %v", applyErr)
 			}
-			if _, breakErr := db.ExecContext(t.Context(), tc.breakSQL); breakErr != nil {
+			if _, breakErr := db.Exec(t.Context(), tc.breakSQL); breakErr != nil {
 				t.Fatalf("break schema: %v", breakErr)
 			}
-			if verifyErr := dbmigrate.VerifyRequiredSchema(t.Context(), db); verifyErr == nil || !strings.Contains(verifyErr.Error(), tc.wantVerify) {
+			if verifyErr := dbmigrate.VerifyRequiredSchema(t.Context(), pool); verifyErr == nil || !strings.Contains(verifyErr.Error(), tc.wantVerify) {
 				t.Fatalf("VerifyRequiredSchema() after break = %v, want %q", verifyErr, tc.wantVerify)
 			}
-			if _, reapplyErr := db.ExecContext(t.Context(), string(migration)); reapplyErr != nil {
+			if _, reapplyErr := db.Exec(t.Context(), string(migration)); reapplyErr != nil {
 				t.Fatalf("raw migration reapply: %v", reapplyErr)
 			}
-			if _, reapplyErr := db.ExecContext(t.Context(), string(retirement)); reapplyErr != nil {
+			if _, reapplyErr := db.Exec(t.Context(), string(retirement)); reapplyErr != nil {
 				t.Fatalf("retirement migration reapply: %v", reapplyErr)
 			}
-			if verifyErr := dbmigrate.VerifyRequiredSchema(t.Context(), db); verifyErr != nil {
+			if verifyErr := dbmigrate.VerifyRequiredSchema(t.Context(), pool); verifyErr != nil {
 				t.Fatalf("VerifyRequiredSchema() after reapply = %v", verifyErr)
 			}
 		})
@@ -86,11 +86,11 @@ func TestQuestionStatusTerminalSchemaIsRepairedByRawMigrationReapply(t *testing.
 //nolint:wsl_v5 // legacy persisted state 철자를 포함한 파손/복구 단계를 검증한다.
 func TestQuestionReplyOutboxLegacyStateConstraintIsRepairedByRawMigrationReapply(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	db, pool := newTempDBAndPool(t, dsn)
+	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		ALTER TABLE question_reply_outbox DROP CONSTRAINT question_reply_outbox_state_valid;
 		ALTER TABLE question_reply_outbox DROP CONSTRAINT question_reply_outbox_delivery_time_consistent;
 		ALTER TABLE question_reply_outbox DROP CONSTRAINT question_reply_outbox_terminal_time_consistent;
@@ -109,7 +109,7 @@ func TestQuestionReplyOutboxLegacyStateConstraintIsRepairedByRawMigrationReapply
 	`); err != nil {
 		t.Fatalf("install legacy state constraint: %v", err)
 	}
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err == nil || !strings.Contains(err.Error(), "terminal states") {
+	if err := dbmigrate.VerifyRequiredSchema(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "terminal states") {
 		t.Fatalf("VerifyRequiredSchema() legacy state error = %v", err)
 	}
 
@@ -117,22 +117,22 @@ func TestQuestionReplyOutboxLegacyStateConstraintIsRepairedByRawMigrationReapply
 	if err != nil {
 		t.Fatalf("read migration: %v", err)
 	}
-	if _, reapplyErr := db.ExecContext(t.Context(), string(migration)); reapplyErr != nil {
+	if _, reapplyErr := db.Exec(t.Context(), string(migration)); reapplyErr != nil {
 		t.Fatalf("raw migration reapply: %v", reapplyErr)
 	}
 	retirement, err := migrations.FS.ReadFile("0029_drop_long_term_memory.sql")
 	if err != nil {
 		t.Fatalf("read retirement migration: %v", err)
 	}
-	if _, reapplyErr := db.ExecContext(t.Context(), string(retirement)); reapplyErr != nil {
+	if _, reapplyErr := db.Exec(t.Context(), string(retirement)); reapplyErr != nil {
 		t.Fatalf("retirement migration reapply: %v", reapplyErr)
 	}
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err != nil {
+	if err := dbmigrate.VerifyRequiredSchema(t.Context(), pool); err != nil {
 		t.Fatalf("VerifyRequiredSchema() after reapply = %v", err)
 	}
 
 	var state string
-	if err := db.QueryRowContext(t.Context(), `SELECT state FROM question_reply_outbox WHERE canonical_message_id = 'message:legacy-cancelled'`).Scan(&state); err != nil {
+	if err := db.QueryRow(t.Context(), `SELECT state FROM question_reply_outbox WHERE canonical_message_id = 'message:legacy-cancelled'`).Scan(&state); err != nil {
 		t.Fatalf("read normalized terminal state: %v", err)
 	}
 	if state != "canceled" {

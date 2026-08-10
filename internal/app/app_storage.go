@@ -2,16 +2,14 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/park285/shared-go/pkg/db/pgxdb"
-	"github.com/park285/shared-go/pkg/db/sqldb"
+	"github.com/park285/shared-go/pkg/runtime/lifecycle"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -31,37 +29,40 @@ func resolveQuotaMaxOpenConns(configured int) int {
 	return configured
 }
 
-func openQuotaDB(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) (*sql.DB, error) {
+func openRuntimePool(ctx context.Context, databaseURL string, maxConns int, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, error) {
+	pool, err := pgxdb.OpenPoolDSN(ctx, databaseURL, pgxdb.Options{
+		Logger: logger,
+		Pool: pgxdb.PoolConfig{
+			MaxConns:        maxConns,
+			ConnMaxLifetime: cfg.DatabaseConnMaxLifetime,
+			ConnMaxIdleTime: cfg.DatabaseConnMaxIdleTime,
+		},
+		AfterConnect: func(ctx context.Context, conn *pgx.Conn) error {
+			if _, execErr := conn.Exec(ctx, "SET statement_timeout = '"+runtimeStatementTimeout+"'"); execErr != nil {
+				return fmt.Errorf("set statement_timeout: %w", execErr)
+			}
+
+			return nil
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("open runtime database pool: %w", err)
+	}
+
+	return pool, nil
+}
+
+func openQuotaPool(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, error) {
 	if databaseURL == "" {
 		return nil, errors.New("DATABASE_URL is required for usage and reply outbox storage")
 	}
 
-	connCfg, err := pgx.ParseConfig(databaseURL)
+	pool, err := openRuntimePool(ctx, databaseURL, resolveQuotaMaxOpenConns(cfg.DatabaseQuotaMaxOpenConns), cfg, logger)
 	if err != nil {
-		return nil, fmt.Errorf("parse usage database config: %w", err)
+		return nil, fmt.Errorf("open quota database pool: %w", err)
 	}
 
-	connCfg.RuntimeParams["statement_timeout"] = runtimeStatementTimeout
-
-	db := stdlib.OpenDB(*connCfg)
-
-	sqldb.Configure(db, sqldb.PoolConfig{
-		MaxOpenConns:    resolveQuotaMaxOpenConns(cfg.DatabaseQuotaMaxOpenConns),
-		MaxIdleConns:    1,
-		MaxIdleConnsSet: true,
-		ConnMaxLifetime: cfg.DatabaseConnMaxLifetime,
-		ConnMaxIdleTime: cfg.DatabaseConnMaxIdleTime,
-	})
-
-	if pingErr := db.PingContext(ctx); pingErr != nil {
-		if closeErr := db.Close(); closeErr != nil {
-			logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
-		}
-
-		return nil, fmt.Errorf("ping usage database: %w", pingErr)
-	}
-
-	return db, nil
+	return pool, nil
 }
 
 func openVerifiedMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo, error) {
@@ -92,21 +93,7 @@ func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Confi
 		return nil, nil, errors.New("DATABASE_URL is required for bot session metadata")
 	}
 
-	pool, err := pgxdb.OpenPoolDSN(ctx, databaseURL, pgxdb.Options{
-		Logger: logger,
-		Pool: pgxdb.PoolConfig{
-			MaxConns:        cfg.DatabaseMaxOpenConns,
-			ConnMaxLifetime: cfg.DatabaseConnMaxLifetime,
-			ConnMaxIdleTime: cfg.DatabaseConnMaxIdleTime,
-		},
-		AfterConnect: func(ctx context.Context, conn *pgx.Conn) error {
-			if _, execErr := conn.Exec(ctx, "SET statement_timeout = '"+runtimeStatementTimeout+"'"); execErr != nil {
-				return fmt.Errorf("set statement_timeout: %w", execErr)
-			}
-
-			return nil
-		},
-	})
+	pool, err := openRuntimePool(ctx, databaseURL, cfg.DatabaseMaxOpenConns, cfg, logger)
 	if err != nil {
 		return nil, nil, fmt.Errorf("open metadata database pool: %w", err)
 	}
@@ -116,4 +103,15 @@ func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Confi
 	logger.Info("session_metadata_repo_ready")
 
 	return pool, repo, nil
+}
+
+func poolCloseStep(name string, pool *pgxpool.Pool) lifecycle.CloseStep {
+	return lifecycle.CloseStep{
+		Name: name,
+		Close: func(context.Context) error {
+			pool.Close()
+
+			return nil
+		},
+	}
 }

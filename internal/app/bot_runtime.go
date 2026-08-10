@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -59,7 +58,7 @@ type botBuildInput struct {
 	UserTemplateStore          *prompt.UserTemplateStore
 	PersonaRegistry            *persona.Registry
 	SkillRegistry              *skill.Registry
-	QuotaDB                    *sql.DB
+	QuotaPool                  *pgxpool.Pool
 	LawProvider                *lawbot.Provider
 	LawSystemPrompt            string
 	LawDeveloperPrompt         string

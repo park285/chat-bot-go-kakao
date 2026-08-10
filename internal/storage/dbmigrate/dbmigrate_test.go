@@ -96,9 +96,9 @@ func TestManifestCoversAllEmbeddedSQL(t *testing.T) {
 func TestApplyIdempotent(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(ctx, db); err != nil {
+	if err := dbmigrate.Apply(ctx, pool); err != nil {
 		t.Fatalf("first Apply() error = %v", err)
 	}
 
@@ -107,7 +107,7 @@ func TestApplyIdempotent(t *testing.T) {
 		t.Fatalf("first snapshot error = %v", err)
 	}
 
-	if err = dbmigrate.Apply(ctx, db); err != nil {
+	if err = dbmigrate.Apply(ctx, pool); err != nil {
 		t.Fatalf("second Apply() error = %v", err)
 	}
 
@@ -118,33 +118,6 @@ func TestApplyIdempotent(t *testing.T) {
 
 	if first != second {
 		t.Errorf("schema changed after re-apply:\n--- first ---\n%s\n--- second ---\n%s", first, second)
-	}
-}
-
-func TestVerifyRequiredSchemaFailsBeforeApply(t *testing.T) {
-	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
-
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), db)
-	if err == nil {
-		t.Fatal("VerifyRequiredSchema() error = nil, want missing schema failure")
-	}
-
-	if !strings.Contains(err.Error(), "run cmd/db-migrate before service start") {
-		t.Fatalf("VerifyRequiredSchema() error = %v, want db-migrate guidance", err)
-	}
-}
-
-func TestVerifyRequiredSchemaPassesAfterApply(t *testing.T) {
-	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
-
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
-		t.Fatalf("Apply() error = %v", err)
-	}
-
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err != nil {
-		t.Fatalf("VerifyRequiredSchema() error = %v", err)
 	}
 }
 

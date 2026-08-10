@@ -1,9 +1,10 @@
 package webhookinbox
 
 import (
-	"database/sql"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/webhook"
 )
 
@@ -37,8 +38,8 @@ func TestRepositoryClaimReturnsAdmissionTraceparent(t *testing.T) {
 		t.Fatalf("Admit(untraced) error = %v", err)
 	}
 
-	assertInboxTraceparent(t, db, "message:traced", sql.NullString{String: carrier, Valid: true})
-	assertInboxTraceparent(t, db, "message:untraced", sql.NullString{})
+	assertInboxTraceparent(t, db, "message:traced", pgtype.Text{String: carrier, Valid: true})
+	assertInboxTraceparent(t, db, "message:untraced", pgtype.Text{})
 
 	claimed, err := repo.Claim(t.Context(), 2)
 	if err != nil {
@@ -69,12 +70,12 @@ func TestRepositoryClaimReturnsAdmissionTraceparent(t *testing.T) {
 	}
 }
 
-func assertInboxTraceparent(t *testing.T, db *sql.DB, messageID string, want sql.NullString) {
+func assertInboxTraceparent(t *testing.T, db *pgxpool.Pool, messageID string, want pgtype.Text) {
 	t.Helper()
 
-	var got sql.NullString
+	var got pgtype.Text
 
-	if err := db.QueryRowContext(t.Context(),
+	if err := db.QueryRow(t.Context(),
 		`SELECT traceparent FROM webhook_inbox WHERE message_id = $1`, messageID).Scan(&got); err != nil {
 		t.Fatalf("query traceparent for %s: %v", messageID, err)
 	}

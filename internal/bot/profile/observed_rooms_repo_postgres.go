@@ -2,16 +2,17 @@ package profile
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type PostgresObservedRoomStore struct {
-	db *sql.DB
+	db *pgxpool.Pool
 }
 
-func NewPostgresObservedRoomStore(db *sql.DB) *PostgresObservedRoomStore {
+func NewPostgresObservedRoomStore(db *pgxpool.Pool) *PostgresObservedRoomStore {
 	if db == nil {
 		return nil
 	}
@@ -29,7 +30,7 @@ func (s *PostgresObservedRoomStore) ObserveRoom(ctx context.Context, roomID stri
 		return nil
 	}
 
-	if _, err := s.db.ExecContext(ctx, queryObserveRoom, roomID); err != nil {
+	if _, err := s.db.Exec(ctx, queryObserveRoom, roomID); err != nil {
 		return fmt.Errorf("observe chatbotgo room: %w", err)
 	}
 

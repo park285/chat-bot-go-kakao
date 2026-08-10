@@ -69,11 +69,11 @@ func buildBotOptions(
 }
 
 func buildUsageRepository(in *botBuildInput) *usage.Repository {
-	if in == nil || in.QuotaDB == nil {
+	if in == nil || in.QuotaPool == nil {
 		return nil
 	}
 
-	return usage.NewRepository(in.QuotaDB)
+	return usage.NewRepository(in.QuotaPool)
 }
 
 func buildAsyncOptions(cfg *config.Config) bot.AsyncOptions {

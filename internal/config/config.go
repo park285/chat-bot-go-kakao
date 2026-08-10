@@ -106,7 +106,6 @@ type DatabaseConfig struct {
 	DatabaseURL               string
 	DatabaseMaxOpenConns      int
 	DatabaseQuotaMaxOpenConns int
-	DatabaseMaxIdleConns      int
 	DatabaseConnMaxLifetime   time.Duration
 	DatabaseConnMaxIdleTime   time.Duration
 }

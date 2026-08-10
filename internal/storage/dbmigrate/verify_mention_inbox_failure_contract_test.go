@@ -10,13 +10,13 @@ import (
 
 func TestVerifyRequiredSchemaDetectsMissingMentionInboxFailedState(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		ALTER TABLE mention_digest_claims
 			DROP CONSTRAINT mention_digest_claims_state_valid;
 		ALTER TABLE mention_digest_claims
@@ -25,7 +25,7 @@ func TestVerifyRequiredSchemaDetectsMissingMentionInboxFailedState(t *testing.T)
 		t.Fatalf("replace claim state constraint: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), db)
+	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing failed state failure")
 	}
@@ -37,13 +37,13 @@ func TestVerifyRequiredSchemaDetectsMissingMentionInboxFailedState(t *testing.T)
 
 func TestVerifyRequiredSchemaDetectsMissingPermanentFailureResolution(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		ALTER TABLE mention_inbox_items
 			DROP CONSTRAINT mention_inbox_items_resolution_reason_valid;
 		ALTER TABLE mention_inbox_items
@@ -52,7 +52,7 @@ func TestVerifyRequiredSchemaDetectsMissingPermanentFailureResolution(t *testing
 		t.Fatalf("replace item resolution constraint: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), db)
+	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing permanent_failure resolution")
 	}
@@ -64,13 +64,13 @@ func TestVerifyRequiredSchemaDetectsMissingPermanentFailureResolution(t *testing
 
 func TestVerifyRequiredSchemaDetectsMissingFailedClaimConsistency(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		ALTER TABLE mention_digest_claims
 			DROP CONSTRAINT mention_digest_claims_state_consistent;
 		ALTER TABLE mention_digest_claims
@@ -82,7 +82,7 @@ func TestVerifyRequiredSchemaDetectsMissingFailedClaimConsistency(t *testing.T) 
 		t.Fatalf("replace claim consistency constraint: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), db)
+	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing failed consistency")
 	}
@@ -94,13 +94,13 @@ func TestVerifyRequiredSchemaDetectsMissingFailedClaimConsistency(t *testing.T) 
 
 func TestVerifyRequiredSchemaDetectsMissingPermanentFailureItemConsistency(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		ALTER TABLE mention_inbox_items
 			DROP CONSTRAINT mention_inbox_items_state_consistent;
 		ALTER TABLE mention_inbox_items
@@ -113,7 +113,7 @@ func TestVerifyRequiredSchemaDetectsMissingPermanentFailureItemConsistency(t *te
 		t.Fatalf("replace item consistency constraint: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), db)
+	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing permanent_failure consistency")
 	}

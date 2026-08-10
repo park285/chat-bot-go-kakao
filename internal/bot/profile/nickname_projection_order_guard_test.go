@@ -18,7 +18,7 @@ func projectionEventCount(t *testing.T, store *PostgresNicknameProjectionStore, 
 
 	var n int
 
-	if err := store.db.QueryRowContext(t.Context(),
+	if err := store.db.QueryRow(t.Context(),
 		`SELECT count(*) FROM nickname_projection_events WHERE room_id = $1`, roomID,
 	).Scan(&n); err != nil {
 		t.Fatalf("count projection events: %v", err)
@@ -32,7 +32,7 @@ func projectionSyncAsOf(t *testing.T, store *PostgresNicknameProjectionStore, ro
 
 	var asOf int64
 
-	if err := store.db.QueryRowContext(t.Context(),
+	if err := store.db.QueryRow(t.Context(),
 		`SELECT as_of_source_log_id FROM nickname_projection_sync_state WHERE room_id = $1`, roomID,
 	).Scan(&asOf); err != nil {
 		t.Fatalf("read sync state as_of: %v", err)
