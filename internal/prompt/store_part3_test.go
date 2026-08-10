@@ -43,7 +43,10 @@ func TestRepositoryBotFinalOutputRulesDropPlainTextAndMarkdownBan(t *testing.T) 
 func TestRepositoryBotPromptSectionsStayWithinBudget(t *testing.T) {
 	t.Parallel()
 
-	const promptFileMaxBytes = 28500
+	const (
+		promptFileMaxBytes              = 28500
+		developerBoundaryBudgetOverhead = len("[[developer_shared]]\n\n")
+	)
 
 	assertPromptFileBudget(t, 180, promptFileMaxBytes)
 	assertPromptFileHeadroom(t, promptFileMaxBytes, 1000)
@@ -53,9 +56,9 @@ func TestRepositoryBotPromptSectionsStayWithinBudget(t *testing.T) {
 	budgets := []promptSectionBudget{
 		{key: "image_generation.system", maxChars: 2200, maxLines: 24},
 		{key: "bot.system", maxChars: 1600, maxLines: 16},
-		{key: "bot.developer", maxChars: 2300, maxLines: 24},
+		{key: "bot.developer", maxChars: 2300 + developerBoundaryBudgetOverhead, maxLines: 24},
 		{key: "bot.structured.system", maxChars: 1600, maxLines: 16},
-		{key: "bot.structured.developer", maxChars: 2400, maxLines: 24},
+		{key: "bot.structured.developer", maxChars: 2400 + developerBoundaryBudgetOverhead, maxLines: 24},
 		{key: "sim.system", maxChars: 1800, maxLines: 24},
 		{key: "sim.developer", maxChars: 800, maxLines: 12},
 		{key: "bot.final_output_rules", maxChars: 3300, maxLines: 20},
