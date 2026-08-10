@@ -98,7 +98,7 @@ require_direct_infra_endpoints() {
 # deploy/compose/chatbotgo.yml의 CHATBOTGO_METRICS_AUTH_TOKEN_FILE 기본값(/run/chatbotgo/...)과 값이 다르다.
 CHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT="/etc/stack-secrets/chatbotgo/certs/metrics-auth-token"
 CHATBOTGO_CONTAINER_CERTS_DIR="/run/chatbotgo/certs"
-CHATBOTGO_HOST_CERTS_DIR="${CHATBOTGO_HOST_CERTS_DIR:-/etc/stack-secrets/chatbotgo/certs}"
+CHATBOTGO_HOST_CERTS_DIR="/etc/stack-secrets/chatbotgo/certs"
 # ADMIN_TOKEN 뒤는 internal/config listOrSecretFile/mapOrSecretFile 경유 키: *_FILE 설정 시
 # shared-go envutil secretFile 강한 분기를 타므로 같은 기준으로 검사한다.
 CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS=(
