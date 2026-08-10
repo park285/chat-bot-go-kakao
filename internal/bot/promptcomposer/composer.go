@@ -139,20 +139,7 @@ func (c *Composer) buildMessages(
 		return nil, fmt.Errorf("append answer guidance: %w", err)
 	}
 
-	messages[len(messages)-1].CacheBreakpoint = true
-	messages = append(messages, cliproxy.Message{
-		Role:            messageRoleDeveloper,
-		Content:         strings.TrimSpace(developerParts.Identity),
-		CacheBreakpoint: true,
-	})
-
-	if c.skillDeveloper != "" {
-		messages = append(messages, cliproxy.Message{
-			Role:            messageRoleDeveloper,
-			Content:         c.skillDeveloper,
-			CacheBreakpoint: true,
-		})
-	}
+	messages = c.appendCachedDeveloperPrompts(messages, developerParts.Identity)
 
 	messages = append(messages, session.ContextMessages(sess, "session memory")...)
 
@@ -209,20 +196,7 @@ func (c *Composer) buildStructuredMessages(
 		return nil, fmt.Errorf("append answer guidance: %w", err)
 	}
 
-	messages[len(messages)-1].CacheBreakpoint = true
-	messages = append(messages, cliproxy.Message{
-		Role:            messageRoleDeveloper,
-		Content:         strings.TrimSpace(developerParts.Identity),
-		CacheBreakpoint: true,
-	})
-
-	if c.skillDeveloper != "" {
-		messages = append(messages, cliproxy.Message{
-			Role:            messageRoleDeveloper,
-			Content:         c.skillDeveloper,
-			CacheBreakpoint: true,
-		})
-	}
+	messages = c.appendCachedDeveloperPrompts(messages, developerParts.Identity)
 
 	messages = append(messages, session.ContextMessages(sess, "session memory")...)
 
@@ -241,6 +215,24 @@ func (c *Composer) buildStructuredMessages(
 	messages = append(messages, userMessage)
 
 	return messages, nil
+}
+
+func (c *Composer) appendCachedDeveloperPrompts(messages []cliproxy.Message, identity string) []cliproxy.Message {
+	messages[len(messages)-1].CacheBreakpoint = true
+
+	if c.skillDeveloper != "" {
+		messages = append(messages, cliproxy.Message{
+			Role:            messageRoleDeveloper,
+			Content:         c.skillDeveloper,
+			CacheBreakpoint: true,
+		})
+	}
+
+	return append(messages, cliproxy.Message{
+		Role:            messageRoleDeveloper,
+		Content:         strings.TrimSpace(identity),
+		CacheBreakpoint: true,
+	})
 }
 
 func (c *Composer) loadDeveloperParts(key string) (persona.DeveloperParts, error) {
