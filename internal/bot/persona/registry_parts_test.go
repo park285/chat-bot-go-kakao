@@ -3,6 +3,8 @@ package persona_test
 import (
 	"strings"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 )
 
 func TestRegistryDeveloperPartsPreserveInternalBlankParagraphs(t *testing.T) {
@@ -12,14 +14,14 @@ func TestRegistryDeveloperPartsPreserveInternalBlankParagraphs(t *testing.T) {
 	registry := repoRegistry(t)
 	store := repoPersonaStore(t)
 
-	_, developerTail, found := strings.Cut(developer, "\n\n")
-	if !found {
-		t.Fatal("bot.developer has no identity/shared separator")
+	developerParts, err := persona.ParseDeveloperParts(developer)
+	if err != nil {
+		t.Fatalf("ParseDeveloperParts(bot.developer) = %v, want nil", err)
 	}
 
-	_, structuredTail, found := strings.Cut(structuredDeveloper, "\n\n")
-	if !found {
-		t.Fatal("bot.structured.developer has no identity/shared separator")
+	structuredParts, err := persona.ParseDeveloperParts(structuredDeveloper)
+	if err != nil {
+		t.Fatalf("ParseDeveloperParts(bot.structured.developer) = %v, want nil", err)
 	}
 
 	for _, id := range []string{idSosuke, idMiku} {
@@ -44,8 +46,8 @@ func TestRegistryDeveloperPartsPreserveInternalBlankParagraphs(t *testing.T) {
 				t.Fatalf("Developer(%q).Identity = %q, want %q", id, gotDeveloper.Identity, wantIdentity)
 			}
 
-			if gotDeveloper.Shared != developerTail {
-				t.Fatalf("Developer(%q).Shared = %q, want %q", id, gotDeveloper.Shared, developerTail)
+			if gotDeveloper.Shared != developerParts.Shared {
+				t.Fatalf("Developer(%q).Shared = %q, want %q", id, gotDeveloper.Shared, developerParts.Shared)
 			}
 
 			gotStructured, ok := registry.StructuredDeveloper(id)
@@ -57,8 +59,8 @@ func TestRegistryDeveloperPartsPreserveInternalBlankParagraphs(t *testing.T) {
 				t.Fatalf("StructuredDeveloper(%q).Identity = %q, want %q", id, gotStructured.Identity, wantIdentity)
 			}
 
-			if gotStructured.Shared != structuredTail {
-				t.Fatalf("StructuredDeveloper(%q).Shared = %q, want %q", id, gotStructured.Shared, structuredTail)
+			if gotStructured.Shared != structuredParts.Shared {
+				t.Fatalf("StructuredDeveloper(%q).Shared = %q, want %q", id, gotStructured.Shared, structuredParts.Shared)
 			}
 		})
 	}

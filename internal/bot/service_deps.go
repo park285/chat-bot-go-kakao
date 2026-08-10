@@ -101,7 +101,7 @@ type serviceFeatureDeps struct {
 	structuredOutput   serviceStructuredOutputDeps
 	markdownReplier    markdownReplier
 	personaPrompts     personaPromptCatalog
-	skillPrompts       skillPromptCatalog
+	skillDeveloper     string
 }
 
 type serviceSimDeps struct {
@@ -234,7 +234,7 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 		},
 		markdownReplier: opts.MarkdownReplier,
 		personaPrompts:  opts.PersonaPrompts,
-		skillPrompts:    opts.SkillPrompts,
+		skillDeveloper:  snapshotSkillDeveloperPrompt(opts.SkillPrompts),
 	}
 }
 
