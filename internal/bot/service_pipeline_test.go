@@ -10,7 +10,6 @@ import (
 
 	"github.com/park285/iris-client-go/webhook"
 	sharedllm "github.com/park285/shared-go/pkg/llm"
-	stringutil "github.com/park285/shared-go/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -45,7 +44,7 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 
 	assertInstructionOrderingValid(t, generator.input.Messages)
 
-	wantKey := "kakao:" + stringutil.TruncatedLogHash("room-1:thread-1:user-1")
+	wantKey := sharedPromptCacheKey
 	if generator.input.CacheKey != wantKey {
 		t.Fatalf("generator cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}

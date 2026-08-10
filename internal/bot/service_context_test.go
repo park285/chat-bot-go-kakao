@@ -7,13 +7,12 @@ import (
 
 	"github.com/park285/iris-client-go/iris"
 	"github.com/park285/iris-client-go/webhook"
-	stringutil "github.com/park285/shared-go/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func TestServiceUsesConversationScopedPromptCacheKey(t *testing.T) {
+func TestServiceUsesSharedPromptCacheKey(t *testing.T) {
 	t.Parallel()
 
 	generator := &stubGenerator{reply: testActionAnswer}
@@ -30,7 +29,7 @@ func TestServiceUsesConversationScopedPromptCacheKey(t *testing.T) {
 		},
 	})
 
-	wantKey := "kakao:" + stringutil.TruncatedLogHash("room-1:thread-1:user-1")
+	wantKey := sharedPromptCacheKey
 	if generator.input.CacheKey != wantKey {
 		t.Fatalf("cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}
@@ -61,7 +60,7 @@ func TestServiceDirectChatUsesChatLogThreadReply(t *testing.T) {
 
 	const logicalThreadKey = "3796822474849894401"
 
-	wantKey := "kakao:" + stringutil.TruncatedLogHash("room-1:"+logicalThreadKey+":user-1")
+	wantKey := sharedPromptCacheKey
 	if generator.input.CacheKey != wantKey {
 		t.Fatalf("cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}
@@ -357,21 +356,6 @@ func TestIncomingMessageFromIrisUsesStructuredMentions(t *testing.T) {
 
 	if incoming.Mentions[0].UserID != "8691114094424718810" || incoming.Mentions[0].Len != 4 {
 		t.Fatalf("Mentions[0] = %#v, want structured mention", incoming.Mentions[0])
-	}
-}
-
-func TestPromptCacheKeyFitsUpstreamLengthLimit(t *testing.T) {
-	t.Parallel()
-
-	threadID := captureTestThreadID
-	key := promptCacheKey(&types.MessageContext{
-		RoomID:   "451788135895779",
-		ThreadID: threadID,
-		UserID:   "267947734",
-	})
-
-	if len(key) > 64 {
-		t.Fatalf("cache key length = %d, want <= 64 (key=%q)", len(key), key)
 	}
 }
 
