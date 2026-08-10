@@ -19,7 +19,7 @@ func setupProjectionDB(t *testing.T) *PostgresNicknameProjectionStore {
 func seedSyncState(ctx context.Context, t *testing.T, store *PostgresNicknameProjectionStore, roomID string, asOf, head int64, complete bool, status string, expiresAt time.Time) {
 	t.Helper()
 
-	if _, err := store.db.ExecContext(ctx,
+	if _, err := store.db.Exec(ctx,
 		`INSERT INTO nickname_projection_sync_state
              (room_id, as_of_source_log_id, iris_head_source_log_id, complete, built_at, expires_at, status, last_error)
          VALUES ($1, $2, $3, $4, now(), $5, $6, '')
@@ -119,7 +119,7 @@ func TestProjectionWriteThroughPopulatesSyncStateAndEvents(t *testing.T) {
 		status     string
 	)
 
-	if err := store.db.QueryRowContext(ctx,
+	if err := store.db.QueryRow(ctx,
 		`SELECT as_of_source_log_id, iris_head_source_log_id, complete, status
          FROM nickname_projection_sync_state WHERE room_id = $1`, roomID,
 	).Scan(&asOf, &head, &complete, &status); err != nil {
@@ -136,7 +136,7 @@ func TestProjectionWriteThroughPopulatesSyncStateAndEvents(t *testing.T) {
 
 	var eventCount int
 
-	if err := store.db.QueryRowContext(ctx,
+	if err := store.db.QueryRow(ctx,
 		`SELECT count(*) FROM nickname_projection_events WHERE room_id = $1`, roomID,
 	).Scan(&eventCount); err != nil {
 		t.Fatalf("count events: %v", err)
@@ -207,7 +207,7 @@ func TestProjectionAdvanceHeadInvalidatesValidRow(t *testing.T) {
 
 	var complete bool
 
-	if err := store.db.QueryRowContext(ctx,
+	if err := store.db.QueryRow(ctx,
 		`SELECT complete FROM nickname_projection_sync_state WHERE room_id = $1`, roomID,
 	).Scan(&complete); err != nil {
 		t.Fatalf("read complete after advance: %v", err)
@@ -233,7 +233,7 @@ func TestProjectionAdvanceHeadDoesNotSetComplete(t *testing.T) {
 		status   string
 	)
 
-	if err := store.db.QueryRowContext(ctx,
+	if err := store.db.QueryRow(ctx,
 		`SELECT complete, status FROM nickname_projection_sync_state WHERE room_id = $1`, roomID,
 	).Scan(&complete, &status); err != nil {
 		t.Fatalf("read sync state: %v", err)

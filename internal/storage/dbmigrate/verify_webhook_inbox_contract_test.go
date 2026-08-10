@@ -62,19 +62,19 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxContract(t *testing.T) 
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := t.Context()
-			db := dbtest.NewTempDB(t, dsn, t.Name())
+			db, pool := newTempDBAndPool(t, dsn)
 
-			if err := dbmigrate.Apply(ctx, db); err != nil {
+			if err := dbmigrate.Apply(ctx, pool); err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}
 
 			for _, ddl := range test.ddl {
-				if _, err := db.ExecContext(ctx, ddl); err != nil {
+				if _, err := db.Exec(ctx, ddl); err != nil {
 					t.Fatalf("mutate webhook inbox contract: %v", err)
 				}
 			}
 
-			err := dbmigrate.VerifyRequiredSchema(ctx, db)
+			err := dbmigrate.VerifyRequiredSchema(ctx, pool)
 			if err == nil {
 				t.Fatal("VerifyRequiredSchema() error = nil, want divergent contract failure")
 			}
@@ -89,9 +89,9 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxContract(t *testing.T) 
 func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxOrderingPartitionConstraint(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(ctx, db); err != nil {
+	if err := dbmigrate.Apply(ctx, pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
@@ -99,12 +99,12 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxOrderingPartitionConstr
 		"ALTER TABLE webhook_inbox DROP CONSTRAINT webhook_inbox_ordering_partition_not_blank",
 		"ALTER TABLE webhook_inbox ADD CONSTRAINT webhook_inbox_ordering_partition_not_blank CHECK (true)",
 	} {
-		if _, err := db.ExecContext(ctx, ddl); err != nil {
+		if _, err := db.Exec(ctx, ddl); err != nil {
 			t.Fatalf("mutate webhook inbox ordering partition constraint: %v", err)
 		}
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(ctx, db)
+	err := dbmigrate.VerifyRequiredSchema(ctx, pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want divergent ordering partition constraint failure")
 	}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log"
@@ -11,8 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib" // sql.Open("pgx", ...) 드라이버 등록.
-	"github.com/park285/shared-go/pkg/db/sqldb"
+	"github.com/jackc/pgx/v5"
 	sharedmigrate "github.com/park285/shared-go/pkg/dbmigrate"
 	"github.com/park285/shared-go/pkg/envutil"
 
@@ -27,6 +25,8 @@ const (
 	defaultDBMigrateAdvisoryLockTimeout = 30 * time.Second
 	defaultDBMigrateLockTimeout         = 10 * time.Second
 	defaultDBMigrateStatementTimeout    = 4 * time.Minute
+
+	dbMigrateSessionCloseTimeout = 5 * time.Second
 )
 
 type dbMigrateRuntimeConfig struct {
@@ -47,7 +47,7 @@ func main() {
 	stop()
 }
 
-func run(ctx context.Context) error {
+func run(ctx context.Context) (err error) {
 	runtimeCfg := loadDBMigrateRuntimeConfig()
 
 	ctx, cancel := context.WithTimeout(ctx, runtimeCfg.CommandTimeout)
@@ -62,26 +62,22 @@ func run(ctx context.Context) error {
 		return errors.New("DATABASE_URL is required for schema migration")
 	}
 
-	db, err := sql.Open("pgx", cfg.DatabaseURL)
+	conn, err := pgx.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
-		return fmt.Errorf("open database: %w", err)
+		return fmt.Errorf("open migration session: %w", err)
 	}
 
-	defer func() { _ = db.Close() }()
+	defer func() {
+		closeCtx, closeCancel := context.WithTimeout(context.WithoutCancel(ctx), dbMigrateSessionCloseTimeout)
+		defer closeCancel()
 
-	sqldb.Configure(db, sqldb.PoolConfig{
-		MaxOpenConns:    cfg.DatabaseMaxOpenConns,
-		MaxIdleConns:    cfg.DatabaseMaxIdleConns,
-		ConnMaxLifetime: cfg.DatabaseConnMaxLifetime,
-		ConnMaxIdleTime: cfg.DatabaseConnMaxIdleTime,
-	})
+		if closeErr := conn.Close(closeCtx); err == nil && closeErr != nil {
+			err = fmt.Errorf("close migration session: %w", closeErr)
+		}
+	}()
 
-	if pingErr := db.PingContext(ctx); pingErr != nil {
-		return fmt.Errorf("ping database: %w", pingErr)
-	}
-
-	if err := applyMigrationsWithSessionGuard(ctx, db, runtimeCfg); err != nil {
-		return fmt.Errorf("apply schema migrations: %w", err)
+	if applyErr := applyMigrationsWithSessionGuard(ctx, conn, runtimeCfg); applyErr != nil {
+		return fmt.Errorf("apply schema migrations: %w", applyErr)
 	}
 
 	log.Print("schema migration completed")
@@ -98,29 +94,14 @@ func loadDBMigrateRuntimeConfig() dbMigrateRuntimeConfig {
 	}
 }
 
-func applyMigrationsWithSessionGuard(ctx context.Context, db *sql.DB, cfg dbMigrateRuntimeConfig) (err error) {
-	conn, err := db.Conn(ctx)
-	if err != nil {
-		return fmt.Errorf("open migration session: %w", err)
-	}
-
-	defer func() {
-		if closeErr := conn.Close(); err == nil && closeErr != nil {
-			err = fmt.Errorf("close migration session: %w", closeErr)
-		}
-	}()
-
-	if configureErr := configureMigrationSession(ctx, conn, cfg); configureErr != nil {
-		return fmt.Errorf("configure migration session: %w", configureErr)
-	}
-
+func applyMigrationsWithSessionGuard(ctx context.Context, conn *pgx.Conn, cfg dbMigrateRuntimeConfig) error {
 	var (
 		migrationStarted bool
 		migrationErr     error
 		unlockErr        error
 	)
 
-	lockErr := sharedmigrate.WithAdvisoryLock(ctx, sharedmigrate.SQLLockSession(conn), sharedmigrate.LockConfig{
+	lockErr := sharedmigrate.WithAdvisoryLock(ctx, pgxLockSession{conn: conn}, sharedmigrate.LockConfig{
 		Key:     dbMigrateAdvisoryLockKey,
 		Acquire: cfg.AdvisoryLockTimeout,
 		OnUnlockError: func(err error) {
@@ -135,7 +116,10 @@ func applyMigrationsWithSessionGuard(ctx context.Context, db *sql.DB, cfg dbMigr
 	}, func(lockCtx context.Context) error {
 		migrationStarted = true
 
-		migrationErr = dbmigrate.Apply(lockCtx, conn)
+		migrationErr = dbmigrate.Apply(lockCtx, conn, sharedmigrate.WithSession(sharedmigrate.SessionConfig{
+			LockTimeout:      cfg.LockTimeout,
+			StatementTimeout: cfg.StatementTimeout,
+		}))
 		if migrationErr != nil {
 			return migrationErr //nolint:wrapcheck // 호출자가 apply schema migrations로 감싼다.
 		}
@@ -157,13 +141,38 @@ func applyMigrationsWithSessionGuard(ctx context.Context, db *sql.DB, cfg dbMigr
 	return nil
 }
 
-func configureMigrationSession(ctx context.Context, conn *sql.Conn, cfg dbMigrateRuntimeConfig) error {
-	if _, err := conn.ExecContext(ctx, querySetLockTimeout, postgresTimeoutValue(cfg.LockTimeout)); err != nil {
-		return fmt.Errorf("set lock_timeout: %w", err)
+type pgxLockSession struct {
+	conn *pgx.Conn
+}
+
+var _ sharedmigrate.UnlockFailureEvicter = pgxLockSession{}
+
+func (s pgxLockSession) TryAdvisoryLock(ctx context.Context, key int64) (bool, error) {
+	var acquired bool
+
+	if err := s.conn.QueryRow(ctx, queryTryAdvisoryLock, key).Scan(&acquired); err != nil {
+		return false, fmt.Errorf("try advisory lock: %w", err)
 	}
 
-	if _, err := conn.ExecContext(ctx, querySetStatementTimeout, postgresTimeoutValue(cfg.StatementTimeout)); err != nil {
-		return fmt.Errorf("set statement_timeout: %w", err)
+	return acquired, nil
+}
+
+func (s pgxLockSession) AdvisoryUnlock(ctx context.Context, key int64) (bool, error) {
+	var released bool
+
+	if err := s.conn.QueryRow(ctx, queryAdvisoryUnlock, key).Scan(&released); err != nil {
+		return false, fmt.Errorf("advisory unlock: %w", err)
+	}
+
+	return released, nil
+}
+
+func (s pgxLockSession) EvictAfterUnlockFailure() error {
+	closeCtx, cancel := context.WithTimeout(context.Background(), dbMigrateSessionCloseTimeout)
+	defer cancel()
+
+	if err := s.conn.Close(closeCtx); err != nil {
+		return fmt.Errorf("close evicted migration connection: %w", err)
 	}
 
 	return nil
@@ -175,14 +184,4 @@ func envDuration(key string, fallback time.Duration) time.Duration {
 	}
 
 	return fallback
-}
-
-func postgresTimeoutValue(d time.Duration) string {
-	if d <= 0 {
-		d = time.Millisecond
-	}
-
-	ms := (d + time.Millisecond - 1) / time.Millisecond
-
-	return fmt.Sprintf("%dms", ms)
 }

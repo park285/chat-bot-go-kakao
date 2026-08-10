@@ -364,22 +364,12 @@ func (a *App) resourceCloseSteps() []lifecycle.CloseStep {
 		})
 	}
 
-	if a.quotaDB != nil {
-		steps = append(steps, lifecycle.CloseStep{
-			Name:  "quota db",
-			Close: func(context.Context) error { return a.quotaDB.Close() },
-		})
+	if a.quotaPool != nil {
+		steps = append(steps, poolCloseStep("quota pool", a.quotaPool))
 	}
 
 	if a.metadataPool != nil {
-		steps = append(steps, lifecycle.CloseStep{
-			Name: "metadata pool",
-			Close: func(context.Context) error {
-				a.metadataPool.Close()
-
-				return nil
-			},
-		})
+		steps = append(steps, poolCloseStep("metadata pool", a.metadataPool))
 	}
 
 	if a.metricsServer != nil {

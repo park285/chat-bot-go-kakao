@@ -2,11 +2,12 @@ package profile
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"math"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
@@ -21,7 +22,7 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 		return nil
 	}
 
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin projection write-through: %w", err)
 	}
@@ -30,7 +31,7 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 
 	defer func() {
 		if !committed {
-			_ = tx.Rollback()
+			_ = tx.Rollback(ctx)
 		}
 	}()
 
@@ -57,7 +58,7 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 		return fmt.Errorf("projection write-through negative marker: %w", negErr)
 	}
 
-	if err = tx.Commit(); err != nil {
+	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit projection write-through: %w", err)
 	}
 
@@ -66,26 +67,26 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 	return nil
 }
 
-func (s *PostgresNicknameProjectionStore) lockProjectionSyncState(ctx context.Context, tx *sql.Tx, roomID string) (int64, error) {
+func (s *PostgresNicknameProjectionStore) lockProjectionSyncState(ctx context.Context, tx pgx.Tx, roomID string) (int64, error) {
 	var asOf int64
 
-	if err := tx.QueryRowContext(ctx, queryLockProjectionSyncState, roomID).Scan(&asOf); err != nil {
+	if err := tx.QueryRow(ctx, queryLockProjectionSyncState, roomID).Scan(&asOf); err != nil {
 		return 0, fmt.Errorf("lock projection sync state: %w", err)
 	}
 
 	return asOf, nil
 }
 
-func (s *PostgresNicknameProjectionStore) clearProjectionScope(ctx context.Context, tx *sql.Tx, roomID, query string, matches []NicknameLookupResult) error {
+func (s *PostgresNicknameProjectionStore) clearProjectionScope(ctx context.Context, tx pgx.Tx, roomID, query string, matches []NicknameLookupResult) error {
 	if target := strings.TrimSpace(query); target != "" {
-		if _, err := tx.ExecContext(ctx, queryClearProjectionQueryScope, roomID, target); err != nil {
+		if _, err := tx.Exec(ctx, queryClearProjectionQueryScope, roomID, target); err != nil {
 			return fmt.Errorf("clear projection query scope: %w", err)
 		}
 	}
 
 	userIDs := projectionMatchUserIDs(matches)
 	if len(userIDs) > 0 {
-		if _, err := tx.ExecContext(ctx, queryClearProjectionUserScope, roomID, userIDs); err != nil {
+		if _, err := tx.Exec(ctx, queryClearProjectionUserScope, roomID, userIDs); err != nil {
 			return fmt.Errorf("clear projection user scope: %w", err)
 		}
 	}
@@ -93,7 +94,7 @@ func (s *PostgresNicknameProjectionStore) clearProjectionScope(ctx context.Conte
 	return nil
 }
 
-func (s *PostgresNicknameProjectionStore) rewriteProjectionEvents(ctx context.Context, tx *sql.Tx, roomID, query string, matches []NicknameLookupResult) error {
+func (s *PostgresNicknameProjectionStore) rewriteProjectionEvents(ctx context.Context, tx pgx.Tx, roomID, query string, matches []NicknameLookupResult) error {
 	if err := s.clearProjectionScope(ctx, tx, roomID, query, matches); err != nil {
 		return fmt.Errorf("clear projection scope: %w", err)
 	}
@@ -103,7 +104,7 @@ func (s *PostgresNicknameProjectionStore) rewriteProjectionEvents(ctx context.Co
 		return nil
 	}
 
-	if _, err := tx.ExecContext(ctx,
+	if _, err := tx.Exec(ctx,
 		queryInsertProjectionEvents,
 		rows.roomIDs, rows.sourceLogIDs, rows.userIDs, rows.previousNames, rows.currentNames, rows.createdAtMS,
 	); err != nil {
@@ -205,8 +206,8 @@ func projectionMatchUserIDs(matches []NicknameLookupResult) []string {
 	return out
 }
 
-func (s *PostgresNicknameProjectionStore) upsertProjectionSyncState(ctx context.Context, tx *sql.Tx, roomID string, durableHeadSourceLogID int64) error {
-	if _, err := tx.ExecContext(ctx,
+func (s *PostgresNicknameProjectionStore) upsertProjectionSyncState(ctx context.Context, tx pgx.Tx, roomID string, durableHeadSourceLogID int64) error {
+	if _, err := tx.Exec(ctx,
 		queryUpsertProjectionSyncState,
 		roomID,
 		durableHeadSourceLogID,
@@ -219,14 +220,14 @@ func (s *PostgresNicknameProjectionStore) upsertProjectionSyncState(ctx context.
 	return nil
 }
 
-func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.Context, tx *sql.Tx, roomID, query string, observedHead int64, matchCount int) error {
+func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.Context, tx pgx.Tx, roomID, query string, observedHead int64, matchCount int) error {
 	target := strings.TrimSpace(query)
 	if target == "" {
 		return nil
 	}
 
 	if matchCount > 0 {
-		if _, err := tx.ExecContext(ctx, queryDeleteNegativeQuery, roomID, target); err != nil {
+		if _, err := tx.Exec(ctx, queryDeleteNegativeQuery, roomID, target); err != nil {
 			return fmt.Errorf("clear negative query marker: %w", err)
 		}
 
@@ -237,7 +238,7 @@ func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.C
 		return nil
 	}
 
-	if _, err := tx.ExecContext(ctx, queryUpsertNegativeQuery, roomID, target, observedHead, nicknameProjectionTTL.String()); err != nil {
+	if _, err := tx.Exec(ctx, queryUpsertNegativeQuery, roomID, target, observedHead, nicknameProjectionTTL.String()); err != nil {
 		return fmt.Errorf("write negative query marker: %w", err)
 	}
 
@@ -248,12 +249,12 @@ func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.C
 	return nil
 }
 
-func (s *PostgresNicknameProjectionStore) boundNegativeQueries(ctx context.Context, tx *sql.Tx, roomID string) error {
-	if _, err := tx.ExecContext(ctx, queryPurgeExpiredNegative, roomID); err != nil {
+func (s *PostgresNicknameProjectionStore) boundNegativeQueries(ctx context.Context, tx pgx.Tx, roomID string) error {
+	if _, err := tx.Exec(ctx, queryPurgeExpiredNegative, roomID); err != nil {
 		return fmt.Errorf("purge expired negative markers: %w", err)
 	}
 
-	if _, err := tx.ExecContext(ctx, queryCapNegativeQueries, roomID, nicknameNegativeQueryRoomCap); err != nil {
+	if _, err := tx.Exec(ctx, queryCapNegativeQueries, roomID, nicknameNegativeQueryRoomCap); err != nil {
 		return fmt.Errorf("cap negative markers per room: %w", err)
 	}
 
@@ -270,7 +271,7 @@ func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomI
 		return nil
 	}
 
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin advance projection head: %w", err)
 	}
@@ -279,19 +280,19 @@ func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomI
 
 	defer func() {
 		if !committed {
-			_ = tx.Rollback()
+			_ = tx.Rollback(ctx)
 		}
 	}()
 
-	if _, err = tx.ExecContext(ctx, queryAdvanceProjectionHead, roomID, sourceLogID); err != nil {
+	if _, err = tx.Exec(ctx, queryAdvanceProjectionHead, roomID, sourceLogID); err != nil {
 		return fmt.Errorf("advance projection head: %w", err)
 	}
 
-	if _, err = tx.ExecContext(ctx, queryDeleteNegativeQueriesByRoom, roomID); err != nil {
+	if _, err = tx.Exec(ctx, queryDeleteNegativeQueriesByRoom, roomID); err != nil {
 		return fmt.Errorf("clear projection negatives on advance: %w", err)
 	}
 
-	if err = tx.Commit(); err != nil {
+	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit advance projection head: %w", err)
 	}
 

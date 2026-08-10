@@ -15,15 +15,11 @@ func (r *Repository) ClearReply(ctx context.Context, canonicalMessageID string) 
 	if canonicalMessageID == "" || r == nil || r.db == nil {
 		return errors.New("canonical identity and repository are required")
 	}
-	result, err := r.db.ExecContext(ctx, queryClearReply, canonicalMessageID)
+	result, err := r.db.Exec(ctx, queryClearReply, canonicalMessageID)
 	if err != nil {
 		return fmt.Errorf("finalize delivered question reply: %w", err)
 	}
-	updated, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("read finalized question reply count: %w", err)
-	}
-	if updated != 1 {
+	if result.RowsAffected() != 1 {
 		return errors.New("finalize question reply: delivered reply is missing")
 	}
 	return nil
@@ -55,25 +51,25 @@ func (r *Repository) CommitSessionDeletion(ctx context.Context, sessionID string
 		return errors.New("usage repository unavailable")
 	}
 
-	tx, err := r.db.BeginTx(ctx, nil)
+	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin commit session deletion: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err = tx.ExecContext(ctx, queryLockSession, sessionID); err != nil {
+	if _, err = tx.Exec(ctx, queryLockSession, sessionID); err != nil {
 		return fmt.Errorf("lock commit session deletion: %w", err)
 	}
 
 	var committed int
 
-	if err = tx.QueryRowContext(ctx, queryCommitSessionDeletion, sessionID).Scan(&committed); err != nil {
+	if err = tx.QueryRow(ctx, queryCommitSessionDeletion, sessionID).Scan(&committed); err != nil {
 		return fmt.Errorf("commit session replies: %w", err)
 	}
 	if committed != 1 {
 		return errors.New("commit session deletion: deletion tombstone is missing")
 	}
-	if err = tx.Commit(); err != nil {
+	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit session deletion transaction: %w", err)
 	}
 
@@ -99,25 +95,21 @@ func (r *Repository) mutateSessionDeletion(ctx context.Context, sessionID, query
 	if r == nil || r.db == nil {
 		return 0, errors.New("usage repository unavailable")
 	}
-	tx, err := r.db.BeginTx(ctx, nil)
+	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("begin %s: %w", operation, err)
 	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(ctx, queryLockSession, sessionID); err != nil {
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, queryLockSession, sessionID); err != nil {
 		return 0, fmt.Errorf("lock %s: %w", operation, err)
 	}
-	result, err := tx.ExecContext(ctx, query, sessionID)
+	result, err := tx.Exec(ctx, query, sessionID)
 	if err != nil {
 		return 0, fmt.Errorf("%s: %w", operation, err)
 	}
-	updated, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("read %s count: %w", operation, err)
-	}
-	if err := tx.Commit(); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		return 0, fmt.Errorf("commit %s: %w", operation, err)
 	}
 
-	return updated, nil
+	return result.RowsAffected(), nil
 }

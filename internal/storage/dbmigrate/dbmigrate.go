@@ -6,24 +6,43 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	shareddb "github.com/park285/shared-go/pkg/dbmigrate"
 
 	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
-// DB는 마이그레이션 SQL 실행과 ledger 조회에 필요한 최소 인터페이스다(*sql.DB와 *sql.Conn이 충족).
 type DB interface {
-	shareddb.SQLExecer
-	shareddb.SQLQueryRowContext
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 // Apply는 manifest 순서대로 임베드된 마이그레이션 SQL을 db에 적용한다.
-func Apply(ctx context.Context, db DB) error {
-	if err := shareddb.Apply(ctx, migrations.FS, shareddb.SQLExec(db), shareddb.WithLedger(shareddb.Ledger{}, shareddb.SQLQueryRow(db))); err != nil {
+func Apply(ctx context.Context, db DB, opts ...shareddb.Option) error {
+	exec := func(ctx context.Context, query string, args ...any) error {
+		if _, err := db.Exec(ctx, query, args...); err != nil {
+			return fmt.Errorf("exec migration statement: %w", err)
+		}
+
+		return nil
+	}
+
+	options := append([]shareddb.Option{
+		shareddb.WithLedger(shareddb.Ledger{}, pgxRowQuerier{db: db}),
+	}, opts...)
+
+	if err := shareddb.Apply(ctx, migrations.FS, exec, options...); err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
 
 	return nil
+}
+
+type pgxRowQuerier struct{ db DB }
+
+func (q pgxRowQuerier) QueryRow(ctx context.Context, query string, args ...any) shareddb.Row {
+	return q.db.QueryRow(ctx, query, args...)
 }
 
 // Manifest는 manifest.txt를 파싱해 적용 순서대로 .sql 파일명을 반환한다.

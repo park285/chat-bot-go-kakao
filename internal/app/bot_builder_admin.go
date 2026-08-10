@@ -32,7 +32,7 @@ func buildAdminRuntime(in *botBuildInput, irisClient *iris.H2CClient) *adminchat
 			irisReady := func(ctx context.Context) bool {
 				return irisDependencyReady(ctx, in.Cfg, irisClient, in.Logger)
 			}
-			status := evaluateBotDependencyStatusWithIrisReady(checkCtx, in.ValkeyClient, in.MetadataPool, irisReady, in.QuotaDB)
+			status := evaluateBotDependencyStatusWithIrisReady(checkCtx, in.ValkeyClient, in.MetadataPool, irisReady, in.QuotaPool)
 
 			return status.Deps, status.Problems
 		},

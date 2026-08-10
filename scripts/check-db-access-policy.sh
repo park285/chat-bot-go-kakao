@@ -39,6 +39,9 @@ banned_patterns=(
   'ariga\.io/atlas'
   'github\.com/ariga/atlas'
   'github\.com/jackc/tern'
+  '"database/sql'
+  'jackc/pgx/v5/stdlib'
+  'shared-go/pkg/db/sqldb'
 )
 
 for pattern in "${banned_patterns[@]}"; do

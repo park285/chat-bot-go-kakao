@@ -1,26 +1,25 @@
 package profile
 
 import (
-	"database/sql"
 	"testing"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
-func testDB(t *testing.T) *sql.DB {
+func testDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	pool := dbtest.NewTempDB(t, dsn, t.Name())
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
 		t.Fatalf("apply db migrations: %v", err)
 	}
 
-	return db
+	return pool
 }
 
 func TestPostgresObservedRoomStore_ObserveRoomIsIdempotent(t *testing.T) {
@@ -38,7 +37,7 @@ func TestPostgresObservedRoomStore_ObserveRoomIsIdempotent(t *testing.T) {
 
 	var count int
 
-	if err := db.QueryRowContext(ctx,
+	if err := db.QueryRow(ctx,
 		"SELECT count(*) FROM chatbotgo_observed_rooms WHERE room_id = $1", "room-observed",
 	).Scan(&count); err != nil {
 		t.Fatalf("count observed rooms: %v", err)

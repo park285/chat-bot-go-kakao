@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -11,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 )
@@ -377,14 +376,14 @@ func applyMetadataMigrations(ctx context.Context, t *testing.T) {
 		t.Skip("TEST_DATABASE_URL not set, skipping integration test")
 	}
 
-	db, err := sql.Open("pgx", dsn)
+	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 
-	defer func() { _ = db.Close() }()
+	defer func() { _ = conn.Close(ctx) }()
 
-	if err := dbmigrate.Apply(ctx, db); err != nil {
+	if err := dbmigrate.Apply(ctx, conn); err != nil {
 		t.Fatalf("apply db migrations: %v", err)
 	}
 }

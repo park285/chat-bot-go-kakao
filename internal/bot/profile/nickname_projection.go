@@ -2,10 +2,12 @@ package profile
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
@@ -33,10 +35,10 @@ type irisNicknameSearchResult struct {
 }
 
 type PostgresNicknameProjectionStore struct {
-	db *sql.DB
+	db *pgxpool.Pool
 }
 
-func NewPostgresNicknameProjectionStore(db *sql.DB) *PostgresNicknameProjectionStore {
+func NewPostgresNicknameProjectionStore(db *pgxpool.Pool) *PostgresNicknameProjectionStore {
 	if db == nil {
 		return nil
 	}
@@ -46,10 +48,10 @@ func NewPostgresNicknameProjectionStore(db *sql.DB) *PostgresNicknameProjectionS
 
 type nicknameProjectionLookupRow struct {
 	ProjectionValid bool
-	UserID          sql.NullString
-	Previous        sql.NullString
-	Current         sql.NullString
-	CreatedAtMS     sql.NullInt64
+	UserID          pgtype.Text
+	Previous        pgtype.Text
+	Current         pgtype.Text
+	CreatedAtMS     pgtype.Int8
 }
 
 func (s *PostgresNicknameProjectionStore) Lookup(ctx context.Context, roomID, name string) ([]NicknameLookupResult, bool, error) {
@@ -92,7 +94,7 @@ func (s *PostgresNicknameProjectionStore) NegativeLookup(ctx context.Context, ro
 
 	var hit bool
 
-	if err := s.db.QueryRowContext(ctx, queryNegativeLookup, roomID, target).Scan(&hit); err != nil {
+	if err := s.db.QueryRow(ctx, queryNegativeLookup, roomID, target).Scan(&hit); err != nil {
 		return false, fmt.Errorf("nickname projection negative lookup: %w", err)
 	}
 
@@ -100,12 +102,12 @@ func (s *PostgresNicknameProjectionStore) NegativeLookup(ctx context.Context, ro
 }
 
 func (s *PostgresNicknameProjectionStore) lookupProjectionRows(ctx context.Context, roomID, target string) ([]nicknameProjectionLookupRow, error) {
-	rows, err := s.db.QueryContext(ctx, queryLookupProjection, roomID, target, nicknameProjectionStatusFresh, nicknameProjectionHistoryLimit)
+	rows, err := s.db.Query(ctx, queryLookupProjection, roomID, target, nicknameProjectionStatusFresh, nicknameProjectionHistoryLimit)
 	if err != nil {
 		return nil, fmt.Errorf("query projection lookup: %w", err)
 	}
 
-	defer func() { _ = rows.Close() }()
+	defer rows.Close()
 
 	var out []nicknameProjectionLookupRow
 

@@ -1,10 +1,11 @@
 package dbmigrate_test
 
 import (
-	"database/sql"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
@@ -32,7 +33,7 @@ func TestMentionDigestFirstAttemptMigrationSupportsLegacyWriter(t *testing.T) {
 	insertMentionDigestClaim(t, db, claimID, "3", "legacy-target", createdAt, 0, nil)
 
 	legacyAttemptAt := createdAt.Add(144 * time.Hour)
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		UPDATE mention_digest_claims
 		SET attempts = attempts + 1,
 			last_attempt_at = $2,
@@ -48,26 +49,26 @@ func TestMentionDigestFirstAttemptMigrationSupportsLegacyWriter(t *testing.T) {
 	}
 }
 
-func newMentionDigestMigrationDB(t *testing.T) *sql.DB {
+func newMentionDigestMigrationDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
 	dsn := dbtest.RequireDSN(t)
 	db := dbtest.NewTempDB(t, dsn, t.Name())
 
-	if _, err := db.ExecContext(t.Context(), readMigrationSQL(t, "0024_mention_inbox.sql")); err != nil {
+	if _, err := db.Exec(t.Context(), readMigrationSQL(t, "0024_mention_inbox.sql")); err != nil {
 		t.Fatalf("execute 0024 mention inbox migration: %v", err)
 	}
 
 	return db
 }
 
-func applyMentionDigestFirstAttemptMigration(t *testing.T, db *sql.DB) {
+func applyMentionDigestFirstAttemptMigration(t *testing.T, db *pgxpool.Pool) {
 	t.Helper()
 
 	migration := readMigrationSQL(t, "0025_mention_digest_first_attempt.sql")
 
 	for attempt := range 2 {
-		if _, err := db.ExecContext(t.Context(), migration); err != nil {
+		if _, err := db.Exec(t.Context(), migration); err != nil {
 			t.Fatalf("execute 0025 first attempt migration (%d): %v", attempt+1, err)
 		}
 	}
@@ -75,7 +76,7 @@ func applyMentionDigestFirstAttemptMigration(t *testing.T, db *sql.DB) {
 
 func insertMentionDigestClaim(
 	t *testing.T,
-	db *sql.DB,
+	db *pgxpool.Pool,
 	claimID string,
 	roomID string,
 	targetUserID string,
@@ -85,7 +86,7 @@ func insertMentionDigestClaim(
 ) {
 	t.Helper()
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		INSERT INTO mention_digest_claims (
 			id, room_id, target_user_id, return_message_id, reply_thread_id,
 			returned_at, state, markdown_body, body_sha256, attempts,
@@ -99,12 +100,12 @@ func insertMentionDigestClaim(
 	}
 }
 
-func loadMentionDigestFirstAttempt(t *testing.T, db *sql.DB, claimID string) time.Time {
+func loadMentionDigestFirstAttempt(t *testing.T, db *pgxpool.Pool, claimID string) time.Time {
 	t.Helper()
 
 	var firstAttemptAt time.Time
 
-	if err := db.QueryRowContext(
+	if err := db.QueryRow(
 		t.Context(),
 		"SELECT first_attempt_at FROM mention_digest_claims WHERE id = $1",
 		claimID,

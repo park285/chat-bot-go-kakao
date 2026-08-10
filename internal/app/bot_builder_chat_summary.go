@@ -7,11 +7,11 @@ import (
 )
 
 func buildChatSummaryCursorStore(_ context.Context, in *botBuildInput) *chatstats.PostgresCursorStore {
-	if in == nil || in.QuotaDB == nil {
+	if in == nil || in.QuotaPool == nil {
 		return nil
 	}
 
-	return chatstats.NewPostgresCursorStore(in.QuotaDB)
+	return chatstats.NewPostgresCursorStore(in.QuotaPool)
 }
 
 // resolveChatSummaryCursorStore는 Postgres 백엔드가 가용하면 그것을, 불가하면(degraded 기동)

@@ -2,12 +2,14 @@ package usage
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"math"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -56,11 +58,11 @@ type StagedReply struct {
 }
 
 type Repository struct {
-	db  *sql.DB
+	db  *pgxpool.Pool
 	now func() time.Time
 }
 
-func NewRepository(db *sql.DB) *Repository {
+func NewRepository(db *pgxpool.Pool) *Repository {
 	return &Repository{db: db, now: time.Now}
 }
 
@@ -100,7 +102,7 @@ func (r *Repository) Record(ctx context.Context, canonicalMessageID, userID stri
 		return errors.New("usage repository unavailable")
 	}
 
-	if _, err := r.db.ExecContext(ctx, queryRecord, canonicalMessageID, userID, kstDate(r.clock()), tokens); err != nil {
+	if _, err := r.db.Exec(ctx, queryRecord, canonicalMessageID, userID, kstDate(r.clock()), tokens); err != nil {
 		return fmt.Errorf("record AI usage: %w", err)
 	}
 
@@ -118,7 +120,7 @@ func (r *Repository) Reserve(ctx context.Context, canonicalMessageID, userID str
 	}
 	var reserved int64
 	var delivered bool
-	if err := r.db.QueryRowContext(ctx, queryReserve, canonicalMessageID, userID, kstDate(r.clock()), tokens).Scan(&reserved, &delivered); err != nil {
+	if err := r.db.QueryRow(ctx, queryReserve, canonicalMessageID, userID, kstDate(r.clock()), tokens).Scan(&reserved, &delivered); err != nil {
 		return Reservation{}, fmt.Errorf("reserve AI usage: %w", err)
 	}
 
@@ -137,15 +139,11 @@ func (r *Repository) Finalize(ctx context.Context, canonicalMessageID string, to
 	if tokens == 0 {
 		return nil
 	}
-	result, err := r.db.ExecContext(ctx, queryFinalize, canonicalMessageID, tokens, preserve)
+	result, err := r.db.Exec(ctx, queryFinalize, canonicalMessageID, tokens, preserve)
 	if err != nil {
 		return fmt.Errorf("finalize AI usage: %w", err)
 	}
-	updated, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("read finalized AI usage count: %w", err)
-	}
-	if updated != 1 {
+	if result.RowsAffected() != 1 {
 		return errors.New("finalize AI usage: reservation is missing")
 	}
 
@@ -169,18 +167,18 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 		return StagedReply{}, errors.New("usage repository unavailable")
 	}
 
-	tx, err := r.db.BeginTx(ctx, nil)
+	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return StagedReply{}, fmt.Errorf("begin question reply stage: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	if err = guardSessionReplyStage(ctx, tx, staged.ActiveSessionID); err != nil {
 		return StagedReply{}, fmt.Errorf("guard staged question reply session: %w", err)
 	}
 
 	artifactFormat, artifactFileName, artifactContentType, artifactContent := stagedArtifactFields(staged.Artifact)
-	if _, err = tx.ExecContext(ctx, queryStageReply,
+	if _, err = tx.Exec(ctx, queryStageReply,
 		staged.CanonicalMessageID, staged.UserID, staged.RoomID, staged.ThreadID, staged.ThreadScope, staged.ClientRequestID, staged.ReplyText, staged.StorageText,
 		artifactFormat, artifactFileName, artifactContentType, artifactContent,
 		staged.InputTokens, staged.OutputTokens, staged.TotalTokens, staged.CachedInput,
@@ -189,7 +187,7 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 		return StagedReply{}, fmt.Errorf("stage question reply: %w", err)
 	}
 
-	result, err := scanStagedReply(tx.QueryRowContext(ctx, queryLoadReply, staged.CanonicalMessageID))
+	result, err := scanStagedReply(tx.QueryRow(ctx, queryLoadReply, staged.CanonicalMessageID))
 	if err != nil {
 		return StagedReply{}, fmt.Errorf("read staged question reply: %w", err)
 	}
@@ -198,11 +196,11 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 		return StagedReply{}, fmt.Errorf("canonicalize staged usage: %w", err)
 	}
 	if tokens > 0 && !result.Blocked && !result.Finalized && !result.Canceled {
-		if _, err = tx.ExecContext(ctx, queryReserve, result.CanonicalMessageID, result.UserID, kstDate(r.clock()), tokens); err != nil {
+		if _, err = tx.Exec(ctx, queryReserve, result.CanonicalMessageID, result.UserID, kstDate(r.clock()), tokens); err != nil {
 			return StagedReply{}, fmt.Errorf("reserve staged AI usage: %w", err)
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		return StagedReply{}, fmt.Errorf("commit question reply stage: %w", err)
 	}
 	result.Persisted = true
@@ -219,8 +217,8 @@ func (r *Repository) LoadReply(ctx context.Context, canonicalMessageID string) (
 	if r == nil || r.db == nil {
 		return StagedReply{}, false, errors.New("usage repository unavailable")
 	}
-	staged, err := scanStagedReply(r.db.QueryRowContext(ctx, queryLoadReply, canonicalMessageID))
-	if errors.Is(err, sql.ErrNoRows) {
+	staged, err := scanStagedReply(r.db.QueryRow(ctx, queryLoadReply, canonicalMessageID))
+	if errors.Is(err, pgx.ErrNoRows) {
 		return StagedReply{}, false, nil
 	}
 	if err != nil {
@@ -237,14 +235,14 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 	if canonicalMessageID == "" || r == nil || r.db == nil {
 		return errors.New("canonical identity and repository are required")
 	}
-	tx, err := r.db.BeginTx(ctx, nil)
+	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin question reply delivery: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	var totalTokens, inputTokens, outputTokens int64
-	if err = tx.QueryRowContext(ctx, queryMarkReplyDelivered, canonicalMessageID).Scan(&totalTokens, &inputTokens, &outputTokens); errors.Is(err, sql.ErrNoRows) {
+	if err = tx.QueryRow(ctx, queryMarkReplyDelivered, canonicalMessageID).Scan(&totalTokens, &inputTokens, &outputTokens); errors.Is(err, pgx.ErrNoRows) {
 		return errors.New("mark question reply delivered: staged reply is missing or blocked")
 	} else if err != nil {
 		return fmt.Errorf("mark question reply delivered: %w", err)
@@ -254,24 +252,20 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 		return fmt.Errorf("canonicalize delivered question reply usage: %w", err)
 	}
 	if tokens == 0 {
-		if err = tx.Commit(); err != nil {
+		if err = tx.Commit(ctx); err != nil {
 			return fmt.Errorf("commit zero-usage question reply delivery: %w", err)
 		}
 
 		return nil
 	}
-	usageResult, err := tx.ExecContext(ctx, queryFinalizeStagedUsage, canonicalMessageID)
+	usageResult, err := tx.Exec(ctx, queryFinalizeStagedUsage, canonicalMessageID)
 	if err != nil {
 		return fmt.Errorf("finalize staged AI usage: %w", err)
 	}
-	usageUpdated, err := usageResult.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("read finalized staged AI usage count: %w", err)
-	}
-	if usageUpdated != 1 {
+	if usageResult.RowsAffected() != 1 {
 		return errors.New("finalize staged AI usage: reservation is missing")
 	}
-	if err := tx.Commit(); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit question reply delivery: %w", err)
 	}
 
@@ -284,15 +278,11 @@ func (r *Repository) BlockReply(ctx context.Context, canonicalMessageID string) 
 	if canonicalMessageID == "" || r == nil || r.db == nil {
 		return errors.New("canonical identity and repository are required")
 	}
-	result, err := r.db.ExecContext(ctx, queryBlockReply, canonicalMessageID)
+	result, err := r.db.Exec(ctx, queryBlockReply, canonicalMessageID)
 	if err != nil {
 		return fmt.Errorf("block conflicting question reply: %w", err)
 	}
-	updated, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("read blocked question reply count: %w", err)
-	}
-	if updated != 1 {
+	if result.RowsAffected() != 1 {
 		return errors.New("block conflicting question reply: staged reply is missing or terminal")
 	}
 
@@ -372,7 +362,7 @@ func (r *Repository) Get(ctx context.Context, userID string) (DailyUsage, error)
 
 	var tokens int64
 
-	if err := r.db.QueryRowContext(ctx, queryGet, userID, date).Scan(&tokens); err != nil {
+	if err := r.db.QueryRow(ctx, queryGet, userID, date).Scan(&tokens); err != nil {
 		return DailyUsage{}, fmt.Errorf("get daily AI usage: %w", err)
 	}
 

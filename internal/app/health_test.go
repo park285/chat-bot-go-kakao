@@ -65,7 +65,7 @@ func TestAppDependencyStatusMapsFields(t *testing.T) {
 			}
 
 			if status.Deps.QuotaDB {
-				t.Fatal("Deps.QuotaDB = true, want false (nil quotaDB)")
+				t.Fatal("Deps.QuotaDB = true, want false (nil quotaPool)")
 			}
 
 			if !equalStringSlices(status.Problems, tt.wantProblems) {

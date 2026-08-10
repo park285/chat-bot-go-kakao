@@ -1,28 +1,27 @@
 package quota
 
 import (
-	"database/sql"
 	"sync"
 	"testing"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
-func testDB(t *testing.T) *sql.DB {
+func testDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	pool := dbtest.NewTempDB(t, dsn, t.Name())
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
 		t.Fatalf("apply db migrations: %v", err)
 	}
 
-	return db
+	return pool
 }
 
 func TestPostgresRepo_ReserveAndGet(t *testing.T) {

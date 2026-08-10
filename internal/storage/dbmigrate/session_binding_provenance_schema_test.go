@@ -1,8 +1,9 @@
 package dbmigrate_test
 
 import (
-	"database/sql"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
@@ -11,7 +12,7 @@ import (
 
 func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()
 
 	beforeProvenance, afterProvenance := splitManifestAtBindingProvenance(t)
@@ -22,25 +23,25 @@ func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t 
 			t.Fatalf("read migration %s: %v", name, err)
 		}
 
-		if _, err := db.ExecContext(ctx, string(raw)); err != nil {
+		if _, err := db.Exec(ctx, string(raw)); err != nil {
 			t.Fatalf("apply migration %s: %v", name, err)
 		}
 	}
 
-	if _, err := db.ExecContext(ctx, `
+	if _, err := db.Exec(ctx, `
 		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
 		VALUES ('session-provenance', 'room-provenance', 'user-provenance', 1)
 	`); err != nil {
 		t.Fatalf("seed provenance session: %v", err)
 	}
 
-	if _, err := db.ExecContext(ctx, `SELECT bind_session_thread($1, $2, $3, $4)`,
+	if _, err := db.Exec(ctx, `SELECT bind_session_thread($1, $2, $3, $4)`,
 		"room-provenance", "user-provenance", "thread-provenance", "session-provenance",
 	); err != nil {
 		t.Fatalf("seed pre-0032 binding: %v", err)
 	}
 
-	if _, err := db.ExecContext(ctx, readMigrationSQL(t, "0032_session_binding_provenance.sql")); err != nil {
+	if _, err := db.Exec(ctx, readMigrationSQL(t, "0032_session_binding_provenance.sql")); err != nil {
 		t.Fatalf("apply 0032 migration: %v", err)
 	}
 
@@ -48,7 +49,7 @@ func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t 
 
 	var promoted bool
 
-	if err := db.QueryRowContext(ctx, `SELECT bind_explicit_session_thread($1, $2, $3, $4)`,
+	if err := db.QueryRow(ctx, `SELECT bind_explicit_session_thread($1, $2, $3, $4)`,
 		"room-provenance", "user-provenance", "thread-provenance", "session-provenance",
 	).Scan(&promoted); err != nil {
 		t.Fatalf("promote explicit alias: %v", err)
@@ -60,31 +61,31 @@ func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t 
 
 	assertThreadBindingKind(t, db, "thread-provenance", "explicit_load")
 
-	if _, err := db.ExecContext(ctx, readMigrationSQL(t, "0032_session_binding_provenance.sql")); err != nil {
+	if _, err := db.Exec(ctx, readMigrationSQL(t, "0032_session_binding_provenance.sql")); err != nil {
 		t.Fatalf("reapply 0032 migration: %v", err)
 	}
 
 	for _, name := range afterProvenance {
-		if _, err := db.ExecContext(ctx, readMigrationSQL(t, name)); err != nil {
+		if _, err := db.Exec(ctx, readMigrationSQL(t, name)); err != nil {
 			t.Fatalf("apply migration %s: %v", name, err)
 		}
 	}
 
-	if err := dbmigrate.VerifyRequiredSchema(ctx, db); err != nil {
+	if err := dbmigrate.VerifyRequiredSchema(ctx, pool); err != nil {
 		t.Fatalf("VerifyRequiredSchema() after 0032 reapply error = %v", err)
 	}
 }
 
 func TestExactThreadMetadataReplacesLegacyImplicitAlias(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()
 
-	if err := dbmigrate.Apply(ctx, db); err != nil {
+	if err := dbmigrate.Apply(ctx, pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(ctx, `
+	if _, err := db.Exec(ctx, `
 		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
 		VALUES ('session-legacy', 'room-replace', 'user-replace', 1);
 		SELECT bind_session_thread('room-replace', 'user-replace', 'thread-replace', 'session-legacy');
@@ -96,7 +97,7 @@ func TestExactThreadMetadataReplacesLegacyImplicitAlias(t *testing.T) {
 
 	var implicitCount int
 
-	if err := db.QueryRowContext(ctx, `
+	if err := db.QueryRow(ctx, `
 		SELECT count(*)
 		FROM session_thread_bindings
 		WHERE room_id = 'room-replace'
@@ -113,14 +114,14 @@ func TestExactThreadMetadataReplacesLegacyImplicitAlias(t *testing.T) {
 
 func TestExplicitBindingReplacesImplicitAliasForAnotherSession(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()
 
-	if err := dbmigrate.Apply(ctx, db); err != nil {
+	if err := dbmigrate.Apply(ctx, pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(ctx, `
+	if _, err := db.Exec(ctx, `
 		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
 		VALUES ('session-implicit', 'room-replace', 'user-replace', 1),
 		       ('session-explicit', 'room-replace', 'user-replace', 2);
@@ -131,7 +132,7 @@ func TestExplicitBindingReplacesImplicitAliasForAnotherSession(t *testing.T) {
 
 	var created bool
 
-	if err := db.QueryRowContext(ctx, `SELECT bind_explicit_session_thread($1, $2, $3, $4)`,
+	if err := db.QueryRow(ctx, `SELECT bind_explicit_session_thread($1, $2, $3, $4)`,
 		"room-replace", "user-replace", "thread-replace", "session-explicit",
 	).Scan(&created); err != nil {
 		t.Fatalf("replace implicit alias: %v", err)
@@ -143,7 +144,7 @@ func TestExplicitBindingReplacesImplicitAliasForAnotherSession(t *testing.T) {
 
 	var sessionID, bindingKind string
 
-	if err := db.QueryRowContext(ctx, `
+	if err := db.QueryRow(ctx, `
 		SELECT session_id, binding_kind
 		FROM session_thread_bindings
 		WHERE room_id = 'room-replace'
@@ -158,12 +159,12 @@ func TestExplicitBindingReplacesImplicitAliasForAnotherSession(t *testing.T) {
 	}
 }
 
-func assertThreadBindingKind(t *testing.T, db *sql.DB, threadID, want string) {
+func assertThreadBindingKind(t *testing.T, db *pgxpool.Pool, threadID, want string) {
 	t.Helper()
 
 	var got string
 
-	if err := db.QueryRowContext(t.Context(), `
+	if err := db.QueryRow(t.Context(), `
 		SELECT binding_kind
 		FROM session_thread_bindings
 		WHERE room_id = 'room-provenance'
