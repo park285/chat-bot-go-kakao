@@ -373,7 +373,7 @@ func stubMetadataRepoOpen(t *testing.T) {
 	prevVerify := verifyRequiredSchema
 
 	openSessionMetadataRepo = newStubSessionMetadataRepoOpener(t)
-	verifyRequiredSchema = func(context.Context, dbmigrate.PGXQueryer) error { return nil }
+	verifyRequiredSchema = func(context.Context, dbmigrate.Queryer) error { return nil }
 
 	t.Cleanup(func() {
 		openSessionMetadataRepo = prev

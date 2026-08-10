@@ -39,7 +39,6 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 
 func TestApplyMemoryDatabaseEnvConfigDefaultsPoolToEnvelope(t *testing.T) {
 	t.Setenv("DATABASE_MAX_OPEN_CONNS", "")
-	t.Setenv("DATABASE_MAX_IDLE_CONNS", "")
 
 	var cfg Config
 
@@ -47,8 +46,8 @@ func TestApplyMemoryDatabaseEnvConfigDefaultsPoolToEnvelope(t *testing.T) {
 		t.Fatalf("applyDatabaseRuntimeEnvConfig() error = %v", err)
 	}
 
-	if cfg.DatabaseMaxOpenConns != 8 || cfg.DatabaseMaxIdleConns != 8 {
-		t.Fatalf("database pool defaults = (%d,%d), want (8,8)", cfg.DatabaseMaxOpenConns, cfg.DatabaseMaxIdleConns)
+	if cfg.DatabaseMaxOpenConns != 8 {
+		t.Fatalf("database pool default = %d, want 8", cfg.DatabaseMaxOpenConns)
 	}
 }
 

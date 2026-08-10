@@ -155,7 +155,6 @@ func testUserTemplatesDir() string {
 func loadDatabaseEnvValues() map[string]string {
 	return map[string]string{
 		"DATABASE_MAX_OPEN_CONNS":     "30",
-		"DATABASE_MAX_IDLE_CONNS":     "12",
 		"DATABASE_CONN_MAX_LIFETIME":  "2h",
 		"DATABASE_CONN_MAX_IDLE_TIME": "20m",
 		"MESSAGES_PATH":               "messages.yml",

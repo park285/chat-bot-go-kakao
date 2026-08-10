@@ -1,9 +1,9 @@
 package userprefs
 
 import (
-	"database/sql"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
@@ -12,7 +12,7 @@ import (
 
 const personaSosuke = "sosuke"
 
-func newPersonaTestStore(t *testing.T) (*Store, *sql.DB) {
+func newPersonaTestStore(t *testing.T) (*Store, *pgxpool.Pool) {
 	t.Helper()
 
 	dsn := dbtest.RequireDSN(t)
@@ -117,10 +117,10 @@ func TestPersonaColumnContractAfterMigrationIntegration(t *testing.T) {
 	var (
 		udtName       string
 		isNullable    string
-		columnDefault sql.NullString
+		columnDefault pgtype.Text
 	)
 
-	row := db.QueryRowContext(t.Context(), `
+	row := db.QueryRow(t.Context(), `
 		SELECT udt_name, is_nullable, column_default
 		FROM information_schema.columns
 		WHERE table_schema = 'public'

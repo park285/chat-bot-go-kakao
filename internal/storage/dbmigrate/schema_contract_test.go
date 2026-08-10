@@ -11,13 +11,13 @@ import (
 func TestNicknameProjectionEventsPKIncludesUserID(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(ctx, db); err != nil {
+	if err := dbmigrate.Apply(ctx, pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	rows, err := db.QueryContext(ctx, `
+	rows, err := db.Query(ctx, `
 		SELECT kcu.column_name
 		FROM information_schema.table_constraints AS tc
 		JOIN information_schema.key_column_usage AS kcu
@@ -31,7 +31,7 @@ func TestNicknameProjectionEventsPKIncludesUserID(t *testing.T) {
 		t.Fatalf("query PK columns: %v", err)
 	}
 
-	defer func() { _ = rows.Close() }()
+	defer rows.Close()
 
 	var got []string
 

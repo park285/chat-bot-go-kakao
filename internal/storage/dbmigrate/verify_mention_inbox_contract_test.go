@@ -10,17 +10,17 @@ import (
 
 func TestVerifyRequiredSchemaDetectsMissingMentionInboxIndex(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), "DROP INDEX idx_mention_digest_claims_one_active"); err != nil {
+	if _, err := db.Exec(t.Context(), "DROP INDEX idx_mention_digest_claims_one_active"); err != nil {
 		t.Fatalf("drop mention inbox index: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), db)
+	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing index failure")
 	}
@@ -32,13 +32,13 @@ func TestVerifyRequiredSchemaDetectsMissingMentionInboxIndex(t *testing.T) {
 
 func TestVerifyRequiredSchemaDetectsAlteredMentionInboxIndexContract(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(t.Context(), `
+	if _, err := db.Exec(t.Context(), `
 		DROP INDEX idx_mention_digest_claims_one_active;
 		CREATE UNIQUE INDEX idx_mention_digest_claims_one_active
 			ON mention_digest_claims (room_id, target_user_id)
@@ -46,7 +46,7 @@ func TestVerifyRequiredSchemaDetectsAlteredMentionInboxIndexContract(t *testing.
 		t.Fatalf("replace mention inbox index with altered contract: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), db)
+	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want altered index contract failure")
 	}
@@ -58,20 +58,20 @@ func TestVerifyRequiredSchemaDetectsAlteredMentionInboxIndexContract(t *testing.
 
 func TestVerifyRequiredSchemaDetectsMissingMentionDigestFirstAttemptTrigger(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(
+	if _, err := db.Exec(
 		t.Context(),
 		"DROP TRIGGER trg_mention_digest_first_attempt_at ON mention_digest_claims",
 	); err != nil {
 		t.Fatalf("drop mention digest first attempt trigger: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), db)
+	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing trigger failure")
 	}

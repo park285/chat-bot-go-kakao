@@ -7,19 +7,19 @@ import (
 )
 
 func buildObservedRoomStore(_ context.Context, in *botBuildInput) profile.ObservedRoomStore {
-	if in == nil || in.QuotaDB == nil {
+	if in == nil || in.QuotaPool == nil {
 		return nil
 	}
 
-	return profile.NewPostgresObservedRoomStore(in.QuotaDB)
+	return profile.NewPostgresObservedRoomStore(in.QuotaPool)
 }
 
 func buildNicknameProjectionStore(_ context.Context, in *botBuildInput) profile.NicknameProjectionStore {
-	if in == nil || in.QuotaDB == nil {
+	if in == nil || in.QuotaPool == nil {
 		return nil
 	}
 
-	return profile.NewPostgresNicknameProjectionStore(in.QuotaDB)
+	return profile.NewPostgresNicknameProjectionStore(in.QuotaPool)
 }
 
 func buildProfileLookup(in *botBuildInput, deps *botCoreDeps, store profile.NicknameProjectionStore) profile.LookupClient {

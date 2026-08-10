@@ -2,13 +2,12 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"fmt"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
@@ -16,24 +15,24 @@ import (
 func TestRunFailsFastWhenMigrationAdvisoryLockIsHeld(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	pool, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
 
-	holder, err := db.Conn(ctx)
+	holder, err := pool.Acquire(ctx)
 	if err != nil {
-		t.Fatalf("open lock holder conn: %v", err)
+		t.Fatalf("acquire lock holder conn: %v", err)
 	}
 
-	defer func() { _ = holder.Close() }()
+	defer holder.Release()
 
-	if _, err = holder.ExecContext(ctx, "SELECT pg_advisory_lock($1)", dbMigrateAdvisoryLockKey); err != nil {
+	if _, err = holder.Exec(ctx, "SELECT pg_advisory_lock($1)", dbMigrateAdvisoryLockKey); err != nil {
 		t.Fatalf("hold advisory lock: %v", err)
 	}
 
 	defer func() {
-		_, _ = holder.ExecContext(t.Context(), "SELECT pg_advisory_unlock($1)", dbMigrateAdvisoryLockKey)
+		_, _ = holder.Exec(t.Context(), "SELECT pg_advisory_unlock($1)", dbMigrateAdvisoryLockKey)
 	}()
 
-	t.Setenv("DATABASE_URL", tempDBDSN(t, dsn, db))
+	t.Setenv("DATABASE_URL", tempDSN)
 	t.Setenv("DB_MIGRATE_COMMAND_TIMEOUT", "2s")
 	t.Setenv("DB_MIGRATE_ADVISORY_LOCK_TIMEOUT", "75ms")
 	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "75ms")
@@ -60,9 +59,9 @@ func TestRunFailsFastWhenMigrationAdvisoryLockIsHeld(t *testing.T) {
 
 func TestRunHonorsOverallCommandTimeout(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	_, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
 
-	t.Setenv("DATABASE_URL", tempDBDSN(t, dsn, db))
+	t.Setenv("DATABASE_URL", tempDSN)
 	t.Setenv("DB_MIGRATE_COMMAND_TIMEOUT", "1ns")
 	t.Setenv("DB_MIGRATE_ADVISORY_LOCK_TIMEOUT", "1s")
 	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "1s")
@@ -81,9 +80,9 @@ func TestRunHonorsOverallCommandTimeout(t *testing.T) {
 func TestRunAppliesMigrationsAndReleasesAdvisoryLock(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	_, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
 
-	t.Setenv("DATABASE_URL", tempDBDSN(t, dsn, db))
+	t.Setenv("DATABASE_URL", tempDSN)
 	t.Setenv("DB_MIGRATE_COMMAND_TIMEOUT", "30s")
 	t.Setenv("DB_MIGRATE_ADVISORY_LOCK_TIMEOUT", "1s")
 	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "1s")
@@ -97,43 +96,25 @@ func TestRunAppliesMigrationsAndReleasesAdvisoryLock(t *testing.T) {
 		t.Fatalf("second run() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(ctx, "SELECT pg_advisory_lock($1)", dbMigrateAdvisoryLockKey); err != nil {
+	pool, err := pgxpool.New(ctx, tempDSN)
+	if err != nil {
+		t.Fatalf("pgxpool.New() error = %v", err)
+	}
+
+	t.Cleanup(pool.Close)
+
+	verifier, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatalf("acquire lock verifier conn: %v", err)
+	}
+
+	defer verifier.Release()
+
+	if _, err := verifier.Exec(ctx, "SELECT pg_advisory_lock($1)", dbMigrateAdvisoryLockKey); err != nil {
 		t.Fatalf("re-acquire advisory lock after run: %v", err)
 	}
 
-	if _, err := db.ExecContext(ctx, "SELECT pg_advisory_unlock($1)", dbMigrateAdvisoryLockKey); err != nil {
+	if _, err := verifier.Exec(ctx, "SELECT pg_advisory_unlock($1)", dbMigrateAdvisoryLockKey); err != nil {
 		t.Fatalf("release re-acquired advisory lock: %v", err)
 	}
-}
-
-func tempDBDSN(t *testing.T, baseDSN string, db *sql.DB) string {
-	t.Helper()
-
-	var currentDB string
-
-	if err := db.QueryRowContext(t.Context(), "SELECT current_database()").Scan(&currentDB); err != nil {
-		t.Fatalf("read temp db name: %v", err)
-	}
-
-	if u, err := url.Parse(baseDSN); err == nil && u.Scheme != "" && u.Host != "" {
-		u.Path = "/" + currentDB
-
-		return u.String()
-	}
-
-	parts := strings.Fields(baseDSN)
-	replaced := false
-
-	for i, part := range parts {
-		if strings.HasPrefix(part, "dbname=") {
-			parts[i] = fmt.Sprintf("dbname=%s", currentDB)
-			replaced = true
-		}
-	}
-
-	if !replaced {
-		parts = append(parts, fmt.Sprintf("dbname=%s", currentDB))
-	}
-
-	return strings.Join(parts, " ")
 }

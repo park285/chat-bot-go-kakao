@@ -10,5 +10,5 @@ var (
 	createValkeyClient      = newValkeyClient
 	buildBotRuntimeForApp   = buildBotRuntime
 	openSessionMetadataRepo = openMetadataRepo
-	verifyRequiredSchema    = dbmigrate.VerifyRequiredSchemaPGX
+	verifyRequiredSchema    = dbmigrate.VerifyRequiredSchema
 )

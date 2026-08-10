@@ -91,9 +91,9 @@ func TestPrepareBotInitRequiresDatabaseStorage(t *testing.T) {
 	}
 }
 
-func TestValidateRequiredQuotaDBRejectsNil(t *testing.T) {
-	err := validateRequiredQuotaDB(nil)
-	if err == nil || !strings.Contains(err.Error(), "required usage database is nil") {
-		t.Fatalf("validateRequiredQuotaDB() error = %v, want nil usage database failure", err)
+func TestValidateRequiredQuotaPoolRejectsNil(t *testing.T) {
+	err := validateRequiredQuotaPool(nil)
+	if err == nil || !strings.Contains(err.Error(), "required usage database pool is nil") {
+		t.Fatalf("validateRequiredQuotaPool() error = %v, want nil usage database pool failure", err)
 	}
 }

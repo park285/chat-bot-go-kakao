@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"io"
 	"log/slog"
 	"net/http"
@@ -40,7 +39,7 @@ type App struct {
 	irisDiagnosticsClient  workerProfileDiagnosticsClient
 	valkeyClient           valkey.Client
 	writerGuard            *runtimekit.ValkeyWriterGuard
-	quotaDB                *sql.DB
+	quotaPool              *pgxpool.Pool
 	metadataPool           *pgxpool.Pool      // 세션 메타데이터용 pgx pool (nil이면 비활성화)
 	stopGhostPrune         context.CancelFunc // ghost prune goroutine 중지 (nil이면 미실행)
 	ghostPruneDone         chan struct{}      // ghost prune goroutine 종료 신호

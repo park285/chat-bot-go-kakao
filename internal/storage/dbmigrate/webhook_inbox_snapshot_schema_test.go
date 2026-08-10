@@ -10,15 +10,15 @@ import (
 
 func TestWebhookInboxBacklogSnapshotIndexContract(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
 	var definition string
 
-	if err := db.QueryRowContext(t.Context(), `
+	if err := db.QueryRow(t.Context(), `
 		SELECT pg_get_indexdef(indexrelid) || ' WHERE ' || pg_get_expr(indpred, indrelid)
 		FROM pg_index
 		WHERE indexrelid = 'idx_webhook_inbox_backlog_snapshot'::regclass`,

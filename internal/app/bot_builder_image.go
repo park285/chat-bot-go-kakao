@@ -88,7 +88,7 @@ func buildQuotaEnforcer(_ context.Context, in *botBuildInput) (*quota.Enforcer, 
 
 	failOpen := in.Cfg.ImageQuotaFailOpen
 
-	if in.QuotaDB == nil {
+	if in.QuotaPool == nil {
 		in.Logger.Warn(
 			"image_quota_database_missing",
 			slog.Int("image_quota_daily", limit),
@@ -102,7 +102,7 @@ func buildQuotaEnforcer(_ context.Context, in *botBuildInput) (*quota.Enforcer, 
 		return quota.NewUnavailableEnforcer(limit, true, in.Logger), nil
 	}
 
-	quotaRepo := quota.NewPostgresRepo(in.QuotaDB)
+	quotaRepo := quota.NewPostgresRepo(in.QuotaPool)
 
 	return quota.NewEnforcerWithPolicy(quotaRepo, limit, failOpen, in.Logger), nil
 }

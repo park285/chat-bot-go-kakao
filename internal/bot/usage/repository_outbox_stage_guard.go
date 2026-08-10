@@ -2,9 +2,10 @@ package usage
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // CheckSessionReplyAllowed는 generation 전에 pending/완료된 deletion을 fail-closed로 차단한다.
@@ -20,8 +21,8 @@ func (r *Repository) CheckSessionReplyAllowed(ctx context.Context, sessionID str
 
 	var deletionState string
 
-	err := r.db.QueryRowContext(ctx, queryLoadSessionDeletionState, sessionID).Scan(&deletionState)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	err := r.db.QueryRow(ctx, queryLoadSessionDeletionState, sessionID).Scan(&deletionState)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("read question reply session deletion: %w", err)
 	}
 
@@ -35,19 +36,19 @@ func (r *Repository) CheckSessionReplyAllowed(ctx context.Context, sessionID str
 	return nil
 }
 
-func guardSessionReplyStage(ctx context.Context, tx *sql.Tx, sessionID string) error {
+func guardSessionReplyStage(ctx context.Context, tx pgx.Tx, sessionID string) error {
 	if sessionID == "" {
 		return nil
 	}
 
-	if _, err := tx.ExecContext(ctx, queryLockSession, sessionID); err != nil {
+	if _, err := tx.Exec(ctx, queryLockSession, sessionID); err != nil {
 		return fmt.Errorf("lock staged question reply session: %w", err)
 	}
 
 	var deletionState string
 
-	err := tx.QueryRowContext(ctx, queryLoadSessionDeletionState, sessionID).Scan(&deletionState)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	err := tx.QueryRow(ctx, queryLoadSessionDeletionState, sessionID).Scan(&deletionState)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("read staged question reply session deletion: %w", err)
 	}
 

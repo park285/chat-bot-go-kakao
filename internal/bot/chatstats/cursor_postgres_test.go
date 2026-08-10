@@ -11,12 +11,13 @@ func TestPostgresCursorStoreStoreMonotonic(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
 
-	db := dbtest.NewTempDB(t, dsn, t.Name())
-	if err := dbmigrate.Apply(ctx, db); err != nil {
+	pool := dbtest.NewTempDB(t, dsn, t.Name())
+
+	if err := dbmigrate.Apply(ctx, pool); err != nil {
 		t.Fatalf("apply db migrations: %v", err)
 	}
 
-	store := NewPostgresCursorStore(db)
+	store := NewPostgresCursorStore(pool)
 	scope := Scope{RoomID: "room", UserID: "user"}
 
 	if err := store.Store(ctx, scope, 100); err != nil {

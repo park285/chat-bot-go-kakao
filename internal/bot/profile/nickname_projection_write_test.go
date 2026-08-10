@@ -72,7 +72,7 @@ func TestPostgresNicknameProjectionWriteThroughCachesEmptyCompleteResult(t *test
 		status     string
 	)
 
-	if err := store.db.QueryRowContext(ctx,
+	if err := store.db.QueryRow(ctx,
 		`SELECT as_of_source_log_id, iris_head_source_log_id, complete, status
          FROM nickname_projection_sync_state WHERE room_id = $1`, roomID,
 	).Scan(&asOf, &head, &complete, &status); err != nil {
@@ -138,7 +138,7 @@ func seedProjectionWriteThroughBatchDeleteRows(t *testing.T, store *PostgresNick
 		t.Fatalf("seed WriteThrough() error = %v", err)
 	}
 
-	if _, err := store.db.ExecContext(t.Context(),
+	if _, err := store.db.Exec(t.Context(),
 		`INSERT INTO nickname_projection_events
 	             (room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms)
 	         VALUES ($1, $2, $3, $4, $5, $6)`,
@@ -241,7 +241,7 @@ func assertProjectionEventCount(t *testing.T, store *PostgresNicknameProjectionS
 
 	var got int
 
-	if err := store.db.QueryRowContext(t.Context(),
+	if err := store.db.QueryRow(t.Context(),
 		`SELECT count(*) FROM nickname_projection_events WHERE room_id = $1 AND user_id = $2`,
 		roomID, userID,
 	).Scan(&got); err != nil {

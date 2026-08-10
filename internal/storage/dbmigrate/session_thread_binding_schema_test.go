@@ -1,8 +1,9 @@
 package dbmigrate_test
 
 import (
-	"database/sql"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
@@ -11,33 +12,33 @@ import (
 
 func TestSessionThreadBindingMigrationRepairsOwnedSchemaObjects(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
+	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()
 
-	if err := dbmigrate.Apply(ctx, db); err != nil {
+	if err := dbmigrate.Apply(ctx, pool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	if _, err := db.ExecContext(ctx, `
+	if _, err := db.Exec(ctx, `
 		DROP TRIGGER question_reply_outbox_thread_binding ON question_reply_outbox;
 		ALTER TABLE session_thread_bindings DROP CONSTRAINT session_thread_bindings_owner_fkey;
 	`); err != nil {
 		t.Fatalf("damage binding schema: %v", err)
 	}
 
-	if err := dbmigrate.VerifyRequiredSchema(ctx, db); err == nil {
+	if err := dbmigrate.VerifyRequiredSchema(ctx, pool); err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want drift failure")
 	}
 
-	if _, err := db.ExecContext(ctx, readMigrationSQL(t, "0030_session_thread_bindings.sql")); err != nil {
+	if _, err := db.Exec(ctx, readMigrationSQL(t, "0030_session_thread_bindings.sql")); err != nil {
 		t.Fatalf("reapply 0030 migration: %v", err)
 	}
 
-	if _, err := db.ExecContext(ctx, readMigrationSQL(t, "0032_session_binding_provenance.sql")); err != nil {
+	if _, err := db.Exec(ctx, readMigrationSQL(t, "0032_session_binding_provenance.sql")); err != nil {
 		t.Fatalf("reapply 0032 migration: %v", err)
 	}
 
-	if err := dbmigrate.VerifyRequiredSchema(ctx, db); err != nil {
+	if err := dbmigrate.VerifyRequiredSchema(ctx, pool); err != nil {
 		t.Fatalf("VerifyRequiredSchema() after repair error = %v", err)
 	}
 }
@@ -45,7 +46,7 @@ func TestSessionThreadBindingMigrationRepairsOwnedSchemaObjects(t *testing.T) {
 func TestSessionThreadBindingMigrationBackfillsRetainedOutbox(t *testing.T) {
 	db := setupThreadBindingBackfillDatabase(t)
 
-	if _, err := db.ExecContext(t.Context(), readMigrationSQL(t, "0030_session_thread_bindings.sql")); err != nil {
+	if _, err := db.Exec(t.Context(), readMigrationSQL(t, "0030_session_thread_bindings.sql")); err != nil {
 		t.Fatalf("apply 0030 migration: %v", err)
 	}
 
@@ -56,7 +57,7 @@ func TestSessionThreadBindingMigrationBackfillsRetainedOutbox(t *testing.T) {
 
 	var boundAtMatchesOutbox bool
 
-	if err := db.QueryRowContext(t.Context(), `
+	if err := db.QueryRow(t.Context(), `
 		SELECT binding.created_at = outbox.created_at
 		FROM session_thread_bindings AS binding
 		JOIN question_reply_outbox AS outbox
@@ -77,11 +78,11 @@ func TestSessionThreadBindingMigrationReapplyPreservesLiveBindings(t *testing.T)
 	db := setupThreadBindingBackfillDatabase(t)
 	ctx := t.Context()
 
-	if _, err := db.ExecContext(ctx, readMigrationSQL(t, "0030_session_thread_bindings.sql")); err != nil {
+	if _, err := db.Exec(ctx, readMigrationSQL(t, "0030_session_thread_bindings.sql")); err != nil {
 		t.Fatalf("apply 0030 migration: %v", err)
 	}
 
-	if _, err := db.ExecContext(ctx, `
+	if _, err := db.Exec(ctx, `
 		DELETE FROM session_thread_bindings
 		WHERE room_id = 'room-backfill' AND user_id = 'user-backfill' AND thread_id = 'thread-backfill';
 		INSERT INTO session_thread_bindings (room_id, user_id, thread_id, session_id)
@@ -90,7 +91,7 @@ func TestSessionThreadBindingMigrationReapplyPreservesLiveBindings(t *testing.T)
 		t.Fatalf("simulate diverged live binding: %v", err)
 	}
 
-	if _, err := db.ExecContext(ctx, readMigrationSQL(t, "0030_session_thread_bindings.sql")); err != nil {
+	if _, err := db.Exec(ctx, readMigrationSQL(t, "0030_session_thread_bindings.sql")); err != nil {
 		t.Fatalf("reapply 0030 migration over diverged binding: %v", err)
 	}
 
@@ -101,7 +102,7 @@ func TestSessionThreadBindingMigrationBackfillKeepsNewestPerOwnerCap(t *testing.
 	db := setupThreadBindingBackfillDatabase(t)
 	ctx := t.Context()
 
-	if _, err := db.ExecContext(ctx, `
+	if _, err := db.Exec(ctx, `
 		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
 		VALUES ('session-cap', 'room-cap', 'user-cap', 1);
 		INSERT INTO question_reply_outbox (
@@ -120,13 +121,13 @@ func TestSessionThreadBindingMigrationBackfillKeepsNewestPerOwnerCap(t *testing.
 		t.Fatalf("seed over-cap retained outbox: %v", err)
 	}
 
-	if _, err := db.ExecContext(ctx, readMigrationSQL(t, "0030_session_thread_bindings.sql")); err != nil {
+	if _, err := db.Exec(ctx, readMigrationSQL(t, "0030_session_thread_bindings.sql")); err != nil {
 		t.Fatalf("apply 0030 migration with over-cap owner: %v", err)
 	}
 
 	var bindingCount int
 
-	if err := db.QueryRowContext(ctx, `
+	if err := db.QueryRow(ctx, `
 		SELECT count(thread_id)
 		FROM session_thread_bindings
 		WHERE room_id = 'room-cap' AND user_id = 'user-cap'
@@ -141,7 +142,7 @@ func TestSessionThreadBindingMigrationBackfillKeepsNewestPerOwnerCap(t *testing.
 	for _, threadID := range []string{"thread-cap-000", "thread-cap-009"} {
 		var evictedCount int
 
-		if err := db.QueryRowContext(ctx, `
+		if err := db.QueryRow(ctx, `
 			SELECT count(thread_id)
 			FROM session_thread_bindings
 			WHERE room_id = 'room-cap' AND user_id = 'user-cap' AND thread_id = $1
@@ -157,7 +158,7 @@ func TestSessionThreadBindingMigrationBackfillKeepsNewestPerOwnerCap(t *testing.
 	for _, threadID := range []string{"thread-cap-010", "thread-cap-209"} {
 		var sessionID string
 
-		if err := db.QueryRowContext(ctx, `
+		if err := db.QueryRow(ctx, `
 			SELECT session_id
 			FROM session_thread_bindings
 			WHERE room_id = 'room-cap' AND user_id = 'user-cap' AND thread_id = $1
@@ -171,7 +172,7 @@ func TestSessionThreadBindingMigrationBackfillKeepsNewestPerOwnerCap(t *testing.
 	}
 }
 
-func setupThreadBindingBackfillDatabase(t *testing.T) *sql.DB {
+func setupThreadBindingBackfillDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
 	dsn := dbtest.RequireDSN(t)
@@ -184,12 +185,12 @@ func setupThreadBindingBackfillDatabase(t *testing.T) *sql.DB {
 			t.Fatalf("read migration %s: %v", name, err)
 		}
 
-		if _, err := db.ExecContext(ctx, string(raw)); err != nil {
+		if _, err := db.Exec(ctx, string(raw)); err != nil {
 			t.Fatalf("apply migration %s: %v", name, err)
 		}
 	}
 
-	if _, err := db.ExecContext(ctx, `
+	if _, err := db.Exec(ctx, `
 		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
 		VALUES ('session-backfill', 'room-backfill', 'user-backfill', 1),
 		       ('session-stale', 'room-backfill', 'user-backfill', 2),
@@ -236,12 +237,12 @@ func setupThreadBindingBackfillDatabase(t *testing.T) *sql.DB {
 	return db
 }
 
-func assertBackfilledThreadSession(t *testing.T, db *sql.DB, threadID, wantSessionID string) {
+func assertBackfilledThreadSession(t *testing.T, db *pgxpool.Pool, threadID, wantSessionID string) {
 	t.Helper()
 
 	var sessionID string
 
-	if err := db.QueryRowContext(t.Context(), `
+	if err := db.QueryRow(t.Context(), `
 		SELECT session_id
 		FROM session_thread_bindings
 		WHERE room_id = 'room-backfill'
@@ -256,12 +257,12 @@ func assertBackfilledThreadSession(t *testing.T, db *sql.DB, threadID, wantSessi
 	}
 }
 
-func assertNoBackfilledThread(t *testing.T, db *sql.DB, threadID string) {
+func assertNoBackfilledThread(t *testing.T, db *pgxpool.Pool, threadID string) {
 	t.Helper()
 
 	var bindingCount int
 
-	if err := db.QueryRowContext(t.Context(), `
+	if err := db.QueryRow(t.Context(), `
 		SELECT count(thread_id)
 		FROM session_thread_bindings
 		WHERE room_id = 'room-backfill'

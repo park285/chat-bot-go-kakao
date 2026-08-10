@@ -8,20 +8,20 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
-func TestOpenQuotaDBRejectsMissingDatabaseURL(t *testing.T) {
+func TestOpenQuotaPoolRejectsMissingDatabaseURL(t *testing.T) {
 	t.Parallel()
 
-	db, err := openQuotaDB(t.Context(), "", &config.Config{}, slog.New(slog.DiscardHandler))
-	if db != nil || err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
-		t.Fatalf("openQuotaDB() = (%v, %v), want nil DATABASE_URL error", db, err)
+	pool, err := openQuotaPool(t.Context(), "", &config.Config{}, slog.New(slog.DiscardHandler))
+	if pool != nil || err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
+		t.Fatalf("openQuotaPool() = (%v, %v), want nil DATABASE_URL error", pool, err)
 	}
 }
 
-func TestOpenQuotaDBRejectsInvalidDatabaseURL(t *testing.T) {
+func TestOpenQuotaPoolRejectsInvalidDatabaseURL(t *testing.T) {
 	t.Parallel()
 
-	db, err := openQuotaDB(t.Context(), "://invalid", &config.Config{}, slog.New(slog.DiscardHandler))
-	if db != nil || err == nil {
-		t.Fatalf("openQuotaDB() = (%v, %v), want nil parse error", db, err)
+	pool, err := openQuotaPool(t.Context(), "://invalid", &config.Config{}, slog.New(slog.DiscardHandler))
+	if pool != nil || err == nil {
+		t.Fatalf("openQuotaPool() = (%v, %v), want nil parse error", pool, err)
 	}
 }

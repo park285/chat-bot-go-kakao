@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"compress/zlib"
 	"context"
-	"database/sql"
 	"encoding/base64"
 	"fmt"
 	"net"
@@ -18,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 )
@@ -47,11 +46,14 @@ func TestTargetEndToEnd(t *testing.T) {
 		t.Fatal("TEST_DATABASE_URL must name a disposable garak_e2e database")
 	}
 
-	database, err := sql.Open("pgx", databaseURL)
+	database, err := pgx.Connect(t.Context(), databaseURL)
 	if err != nil {
-		t.Fatalf("sql.Open() error = %v", err)
+		t.Fatalf("pgx.Connect() error = %v", err)
 	}
-	t.Cleanup(func() { _ = database.Close() })
+	t.Cleanup(func() {
+		//nolint:usetesting // Cleanup 시점에는 t.Context()가 이미 취소되어 있다.
+		_ = database.Close(context.Background())
+	})
 	if err := dbmigrate.Apply(t.Context(), database); err != nil {
 		t.Fatalf("dbmigrate.Apply() error = %v", err)
 	}

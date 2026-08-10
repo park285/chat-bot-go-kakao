@@ -26,11 +26,11 @@ func TestRepositoryRecoverExpiredClaimsDeadLettersExhaustedAttempts(t *testing.T
 		t.Fatalf("Claim() items=%d error=%v, want 2", len(items.Items), err)
 	}
 
-	if _, execErr := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '1 hour'`); execErr != nil {
+	if _, execErr := db.Exec(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '1 hour'`); execErr != nil {
 		t.Fatalf("age claims: %v", execErr)
 	}
 
-	if _, execErr := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET attempts = 3 WHERE message_id = 'message:exhausted'`); execErr != nil {
+	if _, execErr := db.Exec(t.Context(), `UPDATE webhook_inbox SET attempts = 3 WHERE message_id = 'message:exhausted'`); execErr != nil {
 		t.Fatalf("exhaust attempts: %v", execErr)
 	}
 
@@ -45,7 +45,7 @@ func TestRepositoryRecoverExpiredClaimsDeadLettersExhaustedAttempts(t *testing.T
 
 	var deadID string
 
-	if scanErr := db.QueryRowContext(t.Context(), `SELECT message_id FROM webhook_inbox WHERE status = 'dead'`).Scan(&deadID); scanErr != nil {
+	if scanErr := db.QueryRow(t.Context(), `SELECT message_id FROM webhook_inbox WHERE status = 'dead'`).Scan(&deadID); scanErr != nil {
 		t.Fatalf("query dead row: %v", scanErr)
 	}
 
@@ -78,7 +78,7 @@ func TestRepositoryClaimIsolatesUndecodableRow(t *testing.T) {
 
 	const payloadMarker = "MARKER7ROOM7SECRET"
 
-	if _, err := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET payload = '{"room": "`+payloadMarker+`", "msg": 123}'::jsonb WHERE message_id = 'message:bad-1'`); err != nil {
+	if _, err := db.Exec(t.Context(), `UPDATE webhook_inbox SET payload = '{"room": "`+payloadMarker+`", "msg": 123}'::jsonb WHERE message_id = 'message:bad-1'`); err != nil {
 		t.Fatalf("corrupt payload: %v", err)
 	}
 
@@ -96,7 +96,7 @@ func TestRepositoryClaimIsolatesUndecodableRow(t *testing.T) {
 
 	var lastError string
 
-	if scanErr := db.QueryRowContext(t.Context(), `SELECT last_error FROM webhook_inbox WHERE status = 'dead'`).Scan(&lastError); scanErr != nil {
+	if scanErr := db.QueryRow(t.Context(), `SELECT last_error FROM webhook_inbox WHERE status = 'dead'`).Scan(&lastError); scanErr != nil {
 		t.Fatalf("query dead last_error: %v", scanErr)
 	}
 

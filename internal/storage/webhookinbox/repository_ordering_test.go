@@ -157,7 +157,7 @@ func TestRepositoryOrderingPartitionCanonicalDigest(t *testing.T) {
 
 	var stored string
 
-	if err := db.QueryRowContext(t.Context(), `SELECT ordering_partition FROM webhook_inbox WHERE message_id = 'message:digest'`).Scan(&stored); err != nil {
+	if err := db.QueryRow(t.Context(), `SELECT ordering_partition FROM webhook_inbox WHERE message_id = 'message:digest'`).Scan(&stored); err != nil {
 		t.Fatalf("query ordering_partition: %v", err)
 	}
 

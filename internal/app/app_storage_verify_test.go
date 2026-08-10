@@ -32,9 +32,9 @@ func TestOpenVerifiedMetadataRepoFailsOnMissingSchema(t *testing.T) {
 
 func TestOpenVerifiedMetadataRepoPassesAfterMigrations(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	db, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
+	migratePool, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), migratePool); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 

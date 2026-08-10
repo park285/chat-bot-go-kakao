@@ -32,22 +32,22 @@ func TestOpenMetadataRepoSetsStatementTimeoutIntegration(t *testing.T) {
 	}
 }
 
-func TestOpenQuotaDBSetsStatementTimeoutIntegration(t *testing.T) {
+func TestOpenQuotaPoolSetsStatementTimeoutIntegration(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
 	cfg := &config.Config{}
 	logger := slog.New(slog.DiscardHandler)
 
-	db, err := openQuotaDB(ctx, dsn, cfg, logger)
+	pool, err := openQuotaPool(ctx, dsn, cfg, logger)
 	if err != nil {
-		t.Fatalf("openQuotaDB() error = %v", err)
+		t.Fatalf("openQuotaPool() error = %v", err)
 	}
 
-	t.Cleanup(func() { _ = db.Close() })
+	t.Cleanup(pool.Close)
 
 	var got string
 
-	if err := db.QueryRowContext(ctx, "SHOW statement_timeout").Scan(&got); err != nil {
+	if err := pool.QueryRow(ctx, "SHOW statement_timeout").Scan(&got); err != nil {
 		t.Fatalf("SHOW statement_timeout error = %v", err)
 	}
 

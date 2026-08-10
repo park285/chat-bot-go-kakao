@@ -14,7 +14,7 @@ func countNegativeQueries(ctx context.Context, t *testing.T, store *PostgresNick
 
 	var n int
 
-	if err := store.db.QueryRowContext(ctx,
+	if err := store.db.QueryRow(ctx,
 		`SELECT count(*) FROM nickname_projection_negative_queries WHERE room_id = $1`,
 		roomID,
 	).Scan(&n); err != nil {
@@ -103,7 +103,7 @@ func TestNegativeMarkersPhysicallyPurgeExpired(t *testing.T) {
 
 	const roomID = "room-negative-purge"
 
-	if _, err := store.db.ExecContext(ctx,
+	if _, err := store.db.Exec(ctx,
 		`INSERT INTO nickname_projection_negative_queries (room_id, query, expires_at)
          VALUES ($1, $2, now() - interval '1 second')`,
 		roomID, "만료닉",
@@ -122,7 +122,7 @@ func TestNegativeMarkersPhysicallyPurgeExpired(t *testing.T) {
 
 	var lingering int
 
-	if err := store.db.QueryRowContext(ctx,
+	if err := store.db.QueryRow(ctx,
 		`SELECT count(*) FROM nickname_projection_negative_queries WHERE room_id = $1 AND query = $2`,
 		roomID, "만료닉",
 	).Scan(&lingering); err != nil {
@@ -247,7 +247,7 @@ func TestNegativeMarkerStaleAfterHeadAdvanceIsNotHonored(t *testing.T) {
 		t.Fatalf("NegativeLookup at observed head hit=%v err=%v, want true", hit, err)
 	}
 
-	if _, err := store.db.ExecContext(ctx,
+	if _, err := store.db.Exec(ctx,
 		`UPDATE nickname_projection_sync_state SET iris_head_source_log_id = 200 WHERE room_id = $1`,
 		roomID,
 	); err != nil {
@@ -265,7 +265,7 @@ func TestNegativeMarkerExpires(t *testing.T) {
 
 	const roomID = "room-negative-expiry"
 
-	if _, err := store.db.ExecContext(ctx,
+	if _, err := store.db.Exec(ctx,
 		`INSERT INTO nickname_projection_negative_queries (room_id, query, expires_at)
          VALUES ($1, $2, now() - interval '1 second')`,
 		roomID, "만료닉",
