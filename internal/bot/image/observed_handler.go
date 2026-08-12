@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
@@ -20,7 +21,7 @@ func (c Controller) HandleIncomingObservedImageCommand(ctx context.Context, meta
 
 	switch parsed.Kind {
 	case parse.CommandAsk, parse.CommandAskImage:
-		imageURL, ok := c.observedImageURL(ctx, meta)
+		sources, ok := c.observedImageSources(ctx, meta)
 		if !ok {
 			return false
 		}
@@ -39,12 +40,12 @@ func (c Controller) HandleIncomingObservedImageCommand(ctx context.Context, meta
 			return true
 		}
 
-		if c.EnqueueImageQuestion(ctx, meta, imageURL, parsed.Prompt) {
+		if c.EnqueueImageSources(ctx, meta, sources, parsed.Prompt) {
 			c.Deps.Metrics.ObserveBotAskAccepted()
 		}
 
 		return true
-	case parse.CommandDrawImage:
+	case parse.CommandDrawImage, parse.CommandDrawImageEdit:
 		return c.handleObservedDrawImageCommand(ctx, meta, parsed)
 	default:
 		return false
@@ -52,7 +53,7 @@ func (c Controller) HandleIncomingObservedImageCommand(ctx context.Context, meta
 }
 
 func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) bool {
-	imageURL, ok := c.observedImageURL(ctx, meta)
+	sources, ok := c.observedImageSources(ctx, meta)
 	if !ok {
 		return false
 	}
@@ -62,21 +63,51 @@ func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *ty
 
 		return true
 	}
+	if len(sources) != 1 {
+		return c.handleUnavailableDirectSource(ctx, meta, parsed)
+	}
 
-	c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+	if sources[0].MediaRef != nil {
+		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt, true)
+	} else {
+		imageURL, ok := singleURLSource(sources)
+		if !ok {
+			return c.handleUnavailableDirectSource(ctx, meta, parsed)
+		}
+		c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+	}
 
 	return true
 }
 
 func (c Controller) RememberObservedImage(ctx context.Context, meta *types.MessageContext, imageURL string) error {
-	if c.Deps.ObservedImages == nil || strings.TrimSpace(imageURL) == "" {
+	if strings.TrimSpace(imageURL) == "" {
+		return nil
+	}
+	source, err := media.NewURLSource(imageURL)
+	if err != nil {
+		return err
+	}
+	return c.RememberObservedSources(ctx, meta, []media.ImageSource{source})
+}
+
+func (c Controller) RememberObservedSources(ctx context.Context, meta *types.MessageContext, sources []media.ImageSource) error {
+	if c.Deps.ObservedImages == nil || len(sources) == 0 {
 		return nil
 	}
 
 	storeCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	if err := c.Deps.ObservedImages.Store(storeCtx, meta, imageURL); err != nil {
+	var err error
+	if repository, ok := c.Deps.ObservedImages.(observed.SourceRepository); ok {
+		err = repository.StoreSources(storeCtx, meta, sources)
+	} else if imageURL, ok := singleURLSource(sources); ok {
+		err = c.Deps.ObservedImages.Store(storeCtx, meta, imageURL)
+	} else {
+		err = media.ErrInvalidImageSource
+	}
+	if err != nil {
 		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_store_failed",
 				slog.Any("error", err),
@@ -95,14 +126,37 @@ func (c Controller) RememberObservedImage(ctx context.Context, meta *types.Messa
 }
 
 func (c Controller) observedImageURL(ctx context.Context, meta *types.MessageContext) (string, bool) {
-	if c.Deps.ObservedImages == nil {
+	sources, ok := c.observedImageSources(ctx, meta)
+	if !ok {
 		return "", false
+	}
+	return singleURLSource(sources)
+}
+
+func (c Controller) observedImageSources(ctx context.Context, meta *types.MessageContext) ([]media.ImageSource, bool) {
+	if c.Deps.ObservedImages == nil {
+		return nil, false
 	}
 
 	loadCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	imageURL, ok, err := c.Deps.ObservedImages.Get(loadCtx, meta)
+	var sources []media.ImageSource
+	var ok bool
+	var err error
+	if repository, supported := c.Deps.ObservedImages.(observed.SourceRepository); supported {
+		sources, ok, err = repository.GetSources(loadCtx, meta)
+	} else {
+		var imageURL string
+		imageURL, ok, err = c.Deps.ObservedImages.Get(loadCtx, meta)
+		if err == nil && ok {
+			var source media.ImageSource
+			source, err = media.NewURLSource(imageURL)
+			if err == nil {
+				sources = []media.ImageSource{source}
+			}
+		}
+	}
 	if err != nil {
 		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_lookup_failed",
@@ -115,10 +169,10 @@ func (c Controller) observedImageURL(ctx context.Context, meta *types.MessageCon
 			)
 		}
 
-		return "", false
+		return nil, false
 	}
-
-	imageURL = strings.TrimSpace(imageURL)
-
-	return imageURL, ok && imageURL != ""
+	if !ok || !validVisionSources(sources) {
+		return nil, false
+	}
+	return media.CloneImageSources(sources), true
 }

@@ -26,7 +26,8 @@ func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referenced
 	}
 
 	referencedText, textTruncated := boundedReferencedReplyText(context.SourceText)
-	if referencedText == "" && len(context.ImageURLs) == 0 {
+	imageCount := referencedImageCount(context)
+	if referencedText == "" && imageCount == 0 {
 		return
 	}
 
@@ -42,12 +43,19 @@ func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referenced
 		sections = append(sections, header+"\n"+referencedText)
 	}
 
-	if len(context.ImageURLs) > 0 {
-		sections = append(sections, fmt.Sprintf("[답장 이미지: %d개]", len(context.ImageURLs)))
+	if imageCount > 0 {
+		sections = append(sections, fmt.Sprintf("[답장 이미지: %d개]", imageCount))
 	}
 
 	sections = append(sections, currentQuestionHeader+"\n"+parsed.Prompt)
 	parsed.Prompt = strings.Join(sections, "\n\n")
+}
+
+func referencedImageCount(context referencedReplyContext) int {
+	if len(context.ImageSources) > 0 {
+		return len(context.ImageSources)
+	}
+	return len(context.ImageURLs)
 }
 
 func isQuestionCommand(kind parse.CommandKind) bool {

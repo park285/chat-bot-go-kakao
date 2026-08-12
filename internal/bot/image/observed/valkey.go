@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -36,6 +38,14 @@ func NewValkeyStore(client valkey.Client, ttl time.Duration, logger *slog.Logger
 }
 
 func (s *ValkeyStore) Store(ctx context.Context, meta *types.MessageContext, imageURL string) error {
+	source, err := media.NewURLSource(imageURL)
+	if err != nil {
+		return err
+	}
+	return s.StoreSources(ctx, meta, []media.ImageSource{source})
+}
+
+func (s *ValkeyStore) StoreSources(ctx context.Context, meta *types.MessageContext, sources []media.ImageSource) error {
 	key, err := StoreKey(meta)
 	if err != nil {
 		return fmt.Errorf("resolve observed image key: %w", err)
@@ -45,7 +55,10 @@ func (s *ValkeyStore) Store(ctx context.Context, meta *types.MessageContext, ima
 		return errObservedBackendUnavailable
 	}
 
-	record := NewRecord(imageURL, meta, s.now())
+	record, err := NewSourceRecord(sources, meta, s.now())
+	if err != nil {
+		return fmt.Errorf("create observed image record: %w", err)
+	}
 
 	raw, err := json.Marshal(record)
 	if err != nil {
@@ -61,44 +74,53 @@ func (s *ValkeyStore) Store(ctx context.Context, meta *types.MessageContext, ima
 }
 
 func (s *ValkeyStore) Get(ctx context.Context, meta *types.MessageContext) (string, bool, error) {
+	sources, ok, err := s.GetSources(ctx, meta)
+	if err != nil || !ok || len(sources) != 1 || strings.TrimSpace(sources[0].URL) == "" {
+		return "", false, err
+	}
+	return strings.TrimSpace(sources[0].URL), true, nil
+}
+
+func (s *ValkeyStore) GetSources(ctx context.Context, meta *types.MessageContext) ([]media.ImageSource, bool, error) {
 	key, err := LookupKey(meta)
 	if err != nil {
-		return "", false, fmt.Errorf("resolve observed image lookup key: %w", err)
+		return nil, false, fmt.Errorf("resolve observed image lookup key: %w", err)
 	}
 
 	if s == nil || s.client == nil {
-		return "", false, errObservedBackendUnavailable
+		return nil, false, errObservedBackendUnavailable
 	}
 
 	resp := s.client.Do(ctx, s.client.B().Get().Key(key).Build())
 	if respErr := resp.Error(); respErr != nil {
 		if valkey.IsValkeyNil(respErr) {
-			return "", false, nil
+			return nil, false, nil
 		}
-
-		return "", false, fmt.Errorf("get observed image record: %w", respErr)
+		return nil, false, fmt.Errorf("get observed image record: %w", respErr)
 	}
 
 	raw, err := resp.ToString()
 	if err != nil {
 		if valkey.IsValkeyNil(err) {
-			return "", false, nil
+			return nil, false, nil
 		}
-
-		return "", false, fmt.Errorf("read observed image record: %w", err)
+		return nil, false, fmt.Errorf("read observed image record: %w", err)
 	}
 
 	var record Record
 
 	if err := json.Unmarshal([]byte(raw), &record); err != nil {
-		return "", false, fmt.Errorf("decode observed image record: %w", err)
+		return nil, false, fmt.Errorf("decode observed image record: %w", err)
 	}
 
 	if s.ttl > 0 && s.now().Sub(record.StoredAt) > s.ttl {
-		return "", false, nil
+		return nil, false, nil
 	}
-
-	return record.ImageURL, true, nil
+	sources, err := record.ImageSources()
+	if err != nil {
+		return nil, false, fmt.Errorf("decode observed image sources: %w", err)
+	}
+	return sources, true, nil
 }
 
 func (s *ValkeyStore) SetNow(fn func() time.Time) {

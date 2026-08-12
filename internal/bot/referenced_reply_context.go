@@ -2,11 +2,13 @@ package bot
 
 import (
 	"bytes"
+	stdjson "encoding/json"
 	"strings"
 
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -23,6 +25,8 @@ type referencedReplyContext struct {
 	SourceLogID     string
 	SourceText      string
 	ImageURLs       []string
+	ImageSources    []media.ImageSource
+	MediaDeclared   bool
 	VisualDeclared  bool
 	Truncated       bool
 }
@@ -58,6 +62,15 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 		ThreadReference: !explicit && thread,
 	}
 
+	capabilitySources, mediaDeclared, mediaErr := media.ParseReferencedSources(msg.Attachment, mediaCapabilityIdentity(msg))
+	if !mediaDeclared {
+		mediaDeclared = referencedMediaKeyDeclared(msg.Attachment)
+	}
+	context.MediaDeclared = mediaDeclared
+	if mediaDeclared {
+		context.VisualDeclared = true
+	}
+
 	var wire referencedReplyWire
 
 	if err := json.Unmarshal([]byte(strings.TrimSpace(msg.Attachment)), &wire); err != nil {
@@ -66,6 +79,22 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 
 	context.SourceLogID = referencedSourceLogID(wire.SourceLogID, wire.SourceLogIDAlt)
 	context.SourceType = referencedSourceType(wire.SourceType, wire.SourceTypeAlt)
+	if mediaDeclared {
+		context.SourceText = strings.TrimSpace(wire.SourceMessage)
+		if context.SourceText == "" {
+			context.SourceText = strings.TrimSpace(wire.SourceMessageAlt)
+		}
+		if mediaErr != nil || !imageCapabilitySourcesUsable(capabilitySources) {
+			return context
+		}
+		markerType := capabilitySources[0].MediaRef.Type
+		if context.SourceType != "" && context.SourceType != markerType {
+			return context
+		}
+		context.SourceType = markerType
+		context.ImageSources = capabilitySources
+		return context
+	}
 
 	if context.SourceType == "" {
 		resolution := image.ResolveReferencedImage(msg.Type, msg.Attachment, msg.ThreadID, msg.ThreadScope)
@@ -106,6 +135,35 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 	return context
 }
 
+func referencedMediaKeyDeclared(attachment string) bool {
+	decoder := stdjson.NewDecoder(strings.NewReader(strings.TrimSpace(attachment)))
+	token, err := decoder.Token()
+	if err != nil || token != stdjson.Delim('{') {
+		return false
+	}
+
+	for decoder.More() {
+		keyToken, err := decoder.Token()
+		if err != nil {
+			return false
+		}
+		key, ok := keyToken.(string)
+		if !ok {
+			return false
+		}
+		if key == "src_media" {
+			return true
+		}
+
+		var ignored stdjson.RawMessage
+		if err := decoder.Decode(&ignored); err != nil {
+			return false
+		}
+	}
+
+	return false
+}
+
 func referencedSourceLogID(primary, alternate json.RawMessage) string {
 	primaryID := referencedSourceLogIDValue(primary)
 	alternateID := referencedSourceLogIDValue(alternate)
@@ -141,7 +199,7 @@ func referencedSourceType(primary, alternate json.RawMessage) string {
 		raw = bytes.TrimSpace(alternate)
 	}
 
-	for _, sourceType := range []string{"1", "2", "27", "71"} {
+	for _, sourceType := range []string{"1", "2", "18", "27", "71"} {
 		if bytes.Equal(raw, []byte(sourceType)) || bytes.Equal(raw, []byte(`"`+sourceType+`"`)) {
 			return sourceType
 		}

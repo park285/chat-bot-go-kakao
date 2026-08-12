@@ -96,7 +96,7 @@ func (s Controller) buildDrawGenerationRequestFromState(
 	if refresh {
 		var err error
 
-		editPrompt, err = s.buildDrawRefreshPrompt(state, latestPrompt)
+		editPrompt, err = buildDrawRefreshPrompt(s.Deps.Prompts, state, latestPrompt)
 		if err != nil {
 			return drawGenerationRequest{}, fmt.Errorf("build draw refresh request: %w", err)
 		}

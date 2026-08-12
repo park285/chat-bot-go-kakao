@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"time"
 
+	iris "github.com/park285/iris-client-go/iris"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
@@ -104,6 +106,7 @@ type ImageOptions struct {
 	ImageCreator          draw.ImageCreator
 	ImageReplier          draw.ReplySender
 	ObservedImageStore    imageobserved.Repository
+	MediaClient           iris.MediaClient
 	DrawStateStore        draw.StateRepository
 	ImageThreadGraftReady bool
 }

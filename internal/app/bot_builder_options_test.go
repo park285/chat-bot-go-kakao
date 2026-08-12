@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	iris "github.com/park285/iris-client-go/iris"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/skill"
@@ -171,19 +173,25 @@ func TestBuildBotImageOptions_MapsDeps(t *testing.T) {
 	t.Parallel()
 
 	creator := stubOptionsImageCreator{}
+	mediaClient := iris.NewH2CClient("http://127.0.0.1:1", "test-token", iris.WithTransport("http1"))
+	t.Cleanup(func() { _ = mediaClient.Close() })
 	in := &botBuildInput{
 		Cfg: &config.Config{
 			ImageConfig: config.ImageConfig{ImageThreadGraftReady: true},
 		},
 	}
 	deps := &botCoreDeps{
-		Image: imageRuntime{ImageCreator: creator},
+		Boundary: boundaryClients{IrisClient: mediaClient},
+		Image:    imageRuntime{ImageCreator: creator},
 	}
 
 	got := buildBotImageOptions(in, deps)
 
 	if got.ImageCreator != creator {
 		t.Error("ImageCreator not passed through")
+	}
+	if got.MediaClient != mediaClient {
+		t.Error("MediaClient not passed through")
 	}
 
 	if !got.ImageThreadGraftReady {

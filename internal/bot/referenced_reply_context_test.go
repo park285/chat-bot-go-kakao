@@ -339,3 +339,36 @@ func TestServiceFailsClosedWhenType71CanonicalImagesUnavailable(t *testing.T) {
 
 	assertSingleReply(t, replier.messages, "image_reference_unavailable")
 }
+
+func TestServiceFailsClosedWhenMalformedReferencedMediaAttachment(t *testing.T) {
+	tests := []struct {
+		name       string
+		attachment string
+	}{
+		{
+			name:       "truncated marker",
+			attachment: `{"src_type":"2","srcLogId":"900","src_media":`,
+		},
+		{
+			name:       "duplicate marker with truncated value",
+			attachment: `{"src_type":"2","srcLogId":"900","src_media":{"version":1,"type":"2","count":1,"items":[{"index":0}]},"src_media":`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			generator := &stubGenerator{reply: testActionAnswer}
+			replier := &stubReplier{}
+			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
+			svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+				Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
+				Type: image.ReplyMessageType, Attachment: tt.attachment,
+			})
+
+			if generator.calls != 0 {
+				t.Fatalf("generator calls = %d, want 0", generator.calls)
+			}
+			assertSingleReply(t, replier.messages, "image_reference_unavailable")
+		})
+	}
+}

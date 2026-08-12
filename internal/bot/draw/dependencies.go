@@ -29,6 +29,8 @@ type DrawImageBlob struct {
 	MIMEType string
 }
 
+type DrawImageLoader func(context.Context) (DrawImageBlob, error)
+
 type DrawImageEditRequest struct {
 	Prompt            string
 	SystemInstruction string

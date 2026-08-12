@@ -140,6 +140,10 @@ func incomingMessageFromIris(msg *webhook.Message) types.IncomingMessage {
 
 	incoming.Type = strings.TrimSpace(msg.JSON.Type)
 	incoming.Attachment = msg.JSON.Attachment
+	incoming.MessageID = strings.TrimSpace(msg.JSON.MessageID)
+	incoming.SourceGenerationID = cloneInt64Pointer(msg.JSON.SourceGenerationID)
+	incoming.RawSourceLogID = cloneInt64Pointer(msg.JSON.RawSourceLogID)
+	incoming.SourceLogID = cloneInt64Pointer(msg.JSON.SourceLogID)
 	incoming.Mentions = incomingMentionTargetsFromWebhookMentions(msg.JSON.Mentions)
 
 	if msg.JSON.IsMine != nil {
@@ -155,6 +159,14 @@ func incomingMessageFromIris(msg *webhook.Message) types.IncomingMessage {
 	}
 
 	return incoming
+}
+
+func cloneInt64Pointer(value *int64) *int64 {
+	if value == nil {
+		return nil
+	}
+	cloned := *value
+	return &cloned
 }
 
 func incomingMentionTargetsFromWebhookMentions(webhookMentions []webhook.WebhookMention) []types.IncomingMentionTarget {

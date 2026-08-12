@@ -8,6 +8,7 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -24,7 +25,9 @@ type Metrics interface {
 
 type DrawBridge interface {
 	HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, prompt string, observeAccepted bool)
+	HandleIncomingDrawImageEditSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string, observeAccepted bool)
 	HandleIncomingThreadReferencedDrawImage(ctx context.Context, meta *types.MessageContext, imageURL, prompt string)
+	HandleIncomingThreadReferencedDrawImageSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string)
 	LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (hasState bool)
 	HandleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand)
 }
@@ -55,6 +58,7 @@ type Deps struct {
 	Runtime Runtime
 
 	ObservedImages observed.Repository
+	MediaAssembler *media.Assembler
 	Metrics        Metrics
 	Messages       *messageprovider.Provider
 	Logger         *slog.Logger

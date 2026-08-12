@@ -163,6 +163,7 @@ bot:
     usage: "image_usage"
     waiting: "image_waiting"
     download_failed: "image_download_failed"
+    file_analysis_unsupported: "file_analysis_unsupported"
     vision_unavailable: "vision_unavailable"
     reference_unavailable: "image_reference_unavailable"
   profile:

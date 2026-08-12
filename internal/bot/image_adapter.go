@@ -11,6 +11,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -41,8 +42,20 @@ func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEdit(ctx context.Context
 	newDrawPackageController(a.s).HandleIncomingDrawImageEdit(ctx, meta, imageURL, prompt, observeAccepted)
 }
 
+func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEditSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string, observeAccepted bool) {
+	newDrawPackageController(a.s).HandleIncomingDrawImageEditBlob(ctx, meta, prompt, observeAccepted, func(loadCtx context.Context) (draw.DrawImageBlob, error) {
+		return assembleDrawImageSource(loadCtx, a.s.mediaAssembler, source)
+	})
+}
+
 func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImage(ctx context.Context, meta *types.MessageContext, imageURL, prompt string) {
 	draw.NewThreadReferenceHandler(newDrawPackageController(a.s)).HandleIncomingDrawImage(ctx, meta, imageURL, prompt)
+}
+
+func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImageSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string) {
+	draw.NewThreadReferenceHandler(newDrawPackageController(a.s)).HandleIncomingDrawImageBlob(ctx, meta, prompt, func(loadCtx context.Context) (draw.DrawImageBlob, error) {
+		return assembleDrawImageSource(loadCtx, a.s.mediaAssembler, source)
+	})
 }
 
 func (a *imageDrawBridgeAdapter) LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) bool {
@@ -146,12 +159,53 @@ func imageDepsVal(s *Service) image.Deps {
 		Runtime: serviceImageRuntime{s},
 
 		ObservedImages: s.observedImages,
+		MediaAssembler: s.mediaAssembler,
 		Metrics:        s.metrics,
 		Messages:       s.messages,
 		Logger:         s.logger,
 		Draw:           &imageDrawBridgeAdapter{s},
 		Answer:         &imageAnswerBridgeAdapter{s},
 	}
+}
+
+func assembleDrawImageSource(ctx context.Context, assembler *media.Assembler, source media.ImageSource) (draw.DrawImageBlob, error) {
+	if err := media.ValidateImageSourceSet([]media.ImageSource{source}); err != nil {
+		return draw.DrawImageBlob{}, fmt.Errorf("validate draw image source: %w", err)
+	}
+	if source.MediaRef == nil {
+		return draw.DrawImageBlob{}, fmt.Errorf("draw image source has no capability")
+	}
+	if assembler == nil {
+		return draw.DrawImageBlob{}, media.ErrMediaClientNil
+	}
+
+	ref := *source.MediaRef
+	var (
+		assembled media.Media
+		budget    *media.BatchBudget
+		err       error
+	)
+	if ref.Type == media.MessageTypeFile {
+		assembled, err = assembler.AssembleWithByteLimit(ctx, ref, nil, media.MaxImageBytes)
+		if err == nil {
+			err = assembled.ValidateImage()
+		}
+	} else {
+		if ref.Type == media.MessageTypeMultiImage {
+			budget, err = media.NewBatchBudget(ref)
+		}
+		if err == nil {
+			assembled, err = assembler.Assemble(ctx, ref, budget)
+		}
+	}
+	if err != nil {
+		return draw.DrawImageBlob{}, fmt.Errorf("assemble draw image source: %w", err)
+	}
+
+	return draw.DrawImageBlob{
+		Data:     append([]byte(nil), assembled.Data...),
+		MIMEType: assembled.MIMEType,
+	}, nil
 }
 
 var _ image.Runtime = serviceImageRuntime{}

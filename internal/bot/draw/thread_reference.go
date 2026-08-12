@@ -24,13 +24,30 @@ func NewThreadReferenceHandler(controller Controller) ThreadReferenceHandler {
 }
 
 func (h ThreadReferenceHandler) HandleIncomingDrawImage(ctx context.Context, meta *types.MessageContext, imageURL, promptText string) {
+	h.handleIncomingDraw(ctx, meta, promptText, func(loadCtx context.Context) (DrawImageBlob, bool) {
+		return h.controller.downloadDrawEditBaseImage(loadCtx, meta, imageURL)
+	})
+}
+
+func (h ThreadReferenceHandler) HandleIncomingDrawImageBlob(ctx context.Context, meta *types.MessageContext, promptText string, loader DrawImageLoader) {
+	h.handleIncomingDraw(ctx, meta, promptText, func(loadCtx context.Context) (DrawImageBlob, bool) {
+		return h.controller.loadDrawEditBaseImage(loadCtx, meta, loader, "", false)
+	})
+}
+
+func (h ThreadReferenceHandler) handleIncomingDraw(
+	ctx context.Context,
+	meta *types.MessageContext,
+	promptText string,
+	loadImage func(context.Context) (DrawImageBlob, bool),
+) {
 	s := h.controller
 
 	if !h.acceptIncomingDraw(ctx, meta, promptText) {
 		return
 	}
 
-	request, ok := h.requestForThreadReference(ctx, meta, imageURL, promptText)
+	request, ok := h.requestForThreadReference(ctx, meta, promptText, loadImage)
 	if !ok {
 		return
 	}
@@ -83,8 +100,8 @@ func (h ThreadReferenceHandler) acceptIncomingDraw(ctx context.Context, meta *ty
 func (h ThreadReferenceHandler) requestForThreadReference(
 	ctx context.Context,
 	meta *types.MessageContext,
-	imageURL string,
 	promptText string,
+	loadImage func(context.Context) (DrawImageBlob, bool),
 ) (drawGenerationRequest, bool) {
 	s := h.controller
 
@@ -108,7 +125,7 @@ func (h ThreadReferenceHandler) requestForThreadReference(
 		return request, true
 	}
 
-	baseImage, downloaded := s.downloadDrawEditBaseImage(ctx, meta, imageURL)
+	baseImage, downloaded := loadImage(ctx)
 	if !downloaded {
 		return drawGenerationRequest{}, false
 	}

@@ -168,7 +168,7 @@ func buildStructuredOutputRuntime(cfg *config.Config) (structuredOutputRuntime, 
 
 func buildAnswerRenderer(cfg *config.Config) func(string) string {
 	if cfg != nil && cfg.PlaintextRenderEnabled {
-		return plaintext.Render
+		return plaintext.RenderPlain
 	}
 
 	return func(input string) string { return input }

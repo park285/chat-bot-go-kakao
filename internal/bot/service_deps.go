@@ -11,6 +11,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
@@ -86,6 +87,7 @@ type serviceFeatureDeps struct {
 	admin              *adminchat.Chat
 	sim                serviceSimDeps
 	observedImages     imageobserved.Repository
+	mediaAssembler     *media.Assembler
 	drawStates         draw.StateRepository
 	userLocker         userlock.Locker
 	escalation         abuse.Tracker
@@ -175,9 +177,13 @@ var (
 
 func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 	var usageRepository questionUsageRepository
+	var mediaAssembler *media.Assembler
 
 	if opts.UsageRepository != nil {
 		usageRepository = opts.UsageRepository
+	}
+	if opts.MediaClient != nil {
+		mediaAssembler, _ = media.NewAssembler(opts.MediaClient)
 	}
 
 	return &serviceFeatureDeps{
@@ -195,6 +201,7 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 			history:     opts.SimHistoryStore,
 		},
 		observedImages:     opts.ObservedImageStore,
+		mediaAssembler:     mediaAssembler,
 		drawStates:         opts.DrawStateStore,
 		userLocker:         opts.UserLocker,
 		escalation:         opts.EscalationTracker,

@@ -2,6 +2,7 @@ package draw
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 
@@ -16,7 +17,33 @@ type drawEditPromptSnapshot struct {
 	systemInstruction string
 }
 
+var (
+	errDrawImageInputEmpty       = errors.New("draw image input is empty")
+	errDrawImageDownloadNoResult = errors.New("draw image download returned no result")
+)
+
 func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, promptText string, observeAccepted bool) {
+	s.handleIncomingDrawImageEditWithLoader(ctx, meta, promptText, observeAccepted, func(loadCtx context.Context) (DrawImageBlob, error) {
+		result, err := s.Deps.Runtime.DownloadImage(loadCtx, imageURL)
+		if err != nil {
+			return DrawImageBlob{}, err
+		}
+		if result == nil {
+			return DrawImageBlob{}, errDrawImageDownloadNoResult
+		}
+		return DrawImageBlob{Data: result.Data, MIMEType: result.MIMEType}, nil
+	}, imageURL, true)
+}
+
+func (s Controller) handleIncomingDrawImageEditWithLoader(
+	ctx context.Context,
+	meta *types.MessageContext,
+	promptText string,
+	observeAccepted bool,
+	loader DrawImageLoader,
+	failureURL string,
+	validationAsGenerationFailure bool,
+) {
 	if s.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
@@ -55,7 +82,7 @@ func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *types
 		return
 	}
 
-	baseImage, ok := s.downloadDrawEditBaseImage(ctx, meta, imageURL)
+	baseImage, ok := s.loadDrawEditBaseImage(ctx, meta, loader, failureURL, validationAsGenerationFailure)
 	if !ok {
 		return
 	}
@@ -78,6 +105,16 @@ func (s Controller) HandleIncomingDrawImageEdit(ctx context.Context, meta *types
 	s.handleIncomingDrawImageEdit(ctx, meta, imageURL, promptText, observeAccepted)
 }
 
+func (s Controller) HandleIncomingDrawImageEditBlob(
+	ctx context.Context,
+	meta *types.MessageContext,
+	promptText string,
+	observeAccepted bool,
+	loader DrawImageLoader,
+) {
+	s.handleIncomingDrawImageEditWithLoader(ctx, meta, promptText, observeAccepted, loader, "", false)
+}
+
 func (s Controller) buildDrawEditPromptSnapshot(ctx context.Context, meta *types.MessageContext, promptText string) (drawEditPromptSnapshot, bool) {
 	release, ok := s.acquireDrawSnapshotLock(ctx, meta)
 	if !ok {
@@ -93,6 +130,19 @@ func (s Controller) buildDrawEditPromptSnapshot(ctx context.Context, meta *types
 }
 
 func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *types.MessageContext, imageURL string) (DrawImageBlob, bool) {
+	return s.loadDrawEditBaseImage(ctx, meta, func(loadCtx context.Context) (DrawImageBlob, error) {
+		result, err := s.Deps.Runtime.DownloadImage(loadCtx, imageURL)
+		if err != nil {
+			return DrawImageBlob{}, err
+		}
+		if result == nil {
+			return DrawImageBlob{}, errDrawImageDownloadNoResult
+		}
+		return DrawImageBlob{Data: result.Data, MIMEType: result.MIMEType}, nil
+	}, imageURL, true)
+}
+
+func (s Controller) loadDrawEditBaseImage(ctx context.Context, meta *types.MessageContext, loader DrawImageLoader, failureURL string, validationAsGenerationFailure bool) (DrawImageBlob, bool) {
 	if s.Deps.Logger != nil {
 		s.Deps.Logger.Debug("image_download_attempt",
 			slog.String("room", meta.RoomID),
@@ -100,12 +150,20 @@ func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *types.M
 		)
 	}
 
-	result, err := s.Deps.Runtime.DownloadImage(ctx, imageURL)
+	if loader == nil {
+		s.handleDrawInputError(ctx, meta, errDrawImageInputEmpty, failureURL)
+
+		return DrawImageBlob{}, false
+	}
+
+	result, err := loader(ctx)
 	if err != nil {
-		s.Deps.Runtime.LogImageDownloadFailure(meta.UserID, err, imageURL)
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.image.download_failed"), types.ReplyPolicy{
-			FailureLog: "send_draw_edit_image_download_failure_message_failed",
-		})
+		s.handleDrawInputError(ctx, meta, err, failureURL)
+
+		return DrawImageBlob{}, false
+	}
+	if len(result.Data) == 0 {
+		s.handleDrawInputError(ctx, meta, errDrawImageInputEmpty, failureURL)
 
 		return DrawImageBlob{}, false
 	}
@@ -120,7 +178,11 @@ func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *types.M
 	}
 
 	if err := validateGeneratedDrawImage(&DrawImageResult{ImageData: result.Data}, defaultDrawStateLimits()); err != nil {
-		s.handleDrawGenerationError(ctx, meta, err)
+		if validationAsGenerationFailure {
+			s.handleDrawGenerationError(ctx, meta, err)
+		} else {
+			s.handleDrawInputError(ctx, meta, err, failureURL)
+		}
 
 		return DrawImageBlob{}, false
 	}
@@ -129,6 +191,13 @@ func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *types.M
 		Data:     append([]byte(nil), result.Data...),
 		MIMEType: result.MIMEType,
 	}, true
+}
+
+func (s Controller) handleDrawInputError(ctx context.Context, meta *types.MessageContext, err error, failureURL string) {
+	s.Deps.Runtime.LogImageDownloadFailure(meta.UserID, err, failureURL)
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.image.download_failed"), types.ReplyPolicy{
+		FailureLog: "send_draw_edit_image_download_failure_message_failed",
+	})
 }
 
 func (s Controller) reserveDrawQuota(ctx context.Context, meta *types.MessageContext) (QuotaReservation, bool) {

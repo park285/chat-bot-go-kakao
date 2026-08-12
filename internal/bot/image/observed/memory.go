@@ -3,9 +3,11 @@ package observed
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -22,7 +24,15 @@ func NewInMemoryStore() *InMemoryStore {
 	}
 }
 
-func (s *InMemoryStore) Store(_ context.Context, meta *types.MessageContext, imageURL string) error {
+func (s *InMemoryStore) Store(ctx context.Context, meta *types.MessageContext, imageURL string) error {
+	source, err := media.NewURLSource(imageURL)
+	if err != nil {
+		return err
+	}
+	return s.StoreSources(ctx, meta, []media.ImageSource{source})
+}
+
+func (s *InMemoryStore) StoreSources(_ context.Context, meta *types.MessageContext, sources []media.ImageSource) error {
 	key, err := StoreKey(meta)
 	if err != nil {
 		return fmt.Errorf("resolve observed image key: %w", err)
@@ -38,17 +48,28 @@ func (s *InMemoryStore) Store(_ context.Context, meta *types.MessageContext, ima
 		}
 	}
 
-	record := NewRecord(imageURL, meta, now)
+	record, err := NewSourceRecord(sources, meta, now)
+	if err != nil {
+		return fmt.Errorf("create observed image record: %w", err)
+	}
 
 	s.items[key] = &record
 
 	return nil
 }
 
-func (s *InMemoryStore) Get(_ context.Context, meta *types.MessageContext) (string, bool, error) {
+func (s *InMemoryStore) Get(ctx context.Context, meta *types.MessageContext) (string, bool, error) {
+	sources, ok, err := s.GetSources(ctx, meta)
+	if err != nil || !ok || len(sources) != 1 || strings.TrimSpace(sources[0].URL) == "" {
+		return "", false, err
+	}
+	return strings.TrimSpace(sources[0].URL), true, nil
+}
+
+func (s *InMemoryStore) GetSources(_ context.Context, meta *types.MessageContext) ([]media.ImageSource, bool, error) {
 	key, err := LookupKey(meta)
 	if err != nil {
-		return "", false, fmt.Errorf("resolve observed image lookup key: %w", err)
+		return nil, false, fmt.Errorf("resolve observed image lookup key: %w", err)
 	}
 
 	s.mu.Lock()
@@ -56,16 +77,19 @@ func (s *InMemoryStore) Get(_ context.Context, meta *types.MessageContext) (stri
 
 	record, ok := s.items[key]
 	if !ok || record == nil {
-		return "", false, nil
+		return nil, false, nil
 	}
 
 	if s.now().Sub(record.StoredAt) > TTL {
 		delete(s.items, key)
 
-		return "", false, nil
+		return nil, false, nil
 	}
-
-	return record.ImageURL, true, nil
+	sources, err := record.ImageSources()
+	if err != nil {
+		return nil, false, fmt.Errorf("decode observed image sources: %w", err)
+	}
+	return sources, true, nil
 }
 
 func (s *InMemoryStore) SetNow(fn func() time.Time) {

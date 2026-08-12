@@ -260,11 +260,21 @@ func logIncomingMessage(logger *slog.Logger, msg *types.IncomingMessage, meta *t
 func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext, parsed parse.ParsedCommand) bool {
 	// 일반 bot route의 관찰 저장은 기존 best-effort 계약이다. 저장소 장애가 command/LLM/reply 처리를 막지 않게 한다.
 	observation := observeIncomingAttachedImage(ctx, s, msg, meta)
-	if observation.ImageURL == "" {
+	if len(observation.ImageSources) == 0 {
+		if !observation.CapabilityDeclared {
+			return false
+		}
+		if newImagePackageController(s).HandleIncomingImageSourcesCommand(ctx, imageMetaFromMessageContext(meta), nil, parsed) {
+			logHandledImageCommand(s.logger, msg, meta, parsed)
+		}
+		return true
+	}
+
+	if observation.ImageMeta == nil {
 		return false
 	}
 
-	if newImagePackageController(s).HandleIncomingImageCommand(ctx, observation.ImageMeta, observation.ImageURL, parsed) {
+	if newImagePackageController(s).HandleIncomingImageSourcesCommand(ctx, observation.ImageMeta, observation.ImageSources, parsed) {
 		logHandledImageCommand(s.logger, msg, meta, parsed)
 
 		return true

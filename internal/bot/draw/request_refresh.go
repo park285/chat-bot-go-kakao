@@ -3,16 +3,18 @@ package draw
 import (
 	"fmt"
 	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
-func (s Controller) buildDrawRefreshPrompt(state *ImageState, latestPrompt string) (string, error) {
+func buildDrawRefreshPrompt(prompts *prompt.Store, state *ImageState, latestPrompt string) (string, error) {
 	previous := ""
 
 	if state != nil {
 		previous = strings.TrimSpace(state.Prompt)
 	}
 
-	rendered, err := s.Deps.Prompts.Render("image_generation.edit_refresh_user", map[string]string{
+	rendered, err := prompts.Render("image_generation.edit_refresh_user", map[string]string{
 		"previous": previous,
 		"latest":   strings.TrimSpace(latestPrompt),
 	})

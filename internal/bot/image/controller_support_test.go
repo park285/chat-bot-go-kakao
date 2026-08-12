@@ -11,6 +11,7 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -32,6 +33,7 @@ bot:
   image:
     usage: "image_usage"
     download_failed: "image_download_failed"
+    file_analysis_unsupported: "file_analysis_unsupported"
     reference_unavailable: "image_reference_unavailable"
   draw:
     reference_unavailable: "reference_unavailable"
@@ -246,6 +248,8 @@ func (m *stubImageMetrics) ObserveBotAskAccepted() {
 type imageDrawEditCall struct {
 	meta            types.MessageContext
 	imageURL        string
+	source          media.ImageSource
+	hasSource       bool
 	prompt          string
 	observeAccepted bool
 }
@@ -266,11 +270,30 @@ func (d *stubImageDrawBridge) HandleIncomingDrawImageEdit(_ context.Context, met
 	})
 }
 
+func (d *stubImageDrawBridge) HandleIncomingDrawImageEditSource(_ context.Context, meta *types.MessageContext, source media.ImageSource, prompt string, observeAccepted bool) {
+	d.editCalls = append(d.editCalls, imageDrawEditCall{
+		meta:            *meta,
+		source:          source,
+		hasSource:       true,
+		prompt:          prompt,
+		observeAccepted: observeAccepted,
+	})
+}
+
 func (d *stubImageDrawBridge) HandleIncomingThreadReferencedDrawImage(_ context.Context, meta *types.MessageContext, imageURL, prompt string) {
 	d.threadReferenceCalls = append(d.threadReferenceCalls, imageDrawEditCall{
 		meta:     *meta,
 		imageURL: imageURL,
 		prompt:   prompt,
+	})
+}
+
+func (d *stubImageDrawBridge) HandleIncomingThreadReferencedDrawImageSource(_ context.Context, meta *types.MessageContext, source media.ImageSource, prompt string) {
+	d.threadReferenceCalls = append(d.threadReferenceCalls, imageDrawEditCall{
+		meta:      *meta,
+		source:    source,
+		hasSource: true,
+		prompt:    prompt,
 	})
 }
 
@@ -341,53 +364,4 @@ func (a *stubImageAnswerBridge) snapshotCalls() []imageAnswerCall {
 	defer a.mu.Unlock()
 
 	return append([]imageAnswerCall(nil), a.calls...)
-}
-
-type stubImageLocks struct {
-	mu   sync.Mutex
-	held map[string]bool
-	fail map[types.LockScope]bool
-}
-
-func newStubImageLocks() *stubImageLocks {
-	return &stubImageLocks{
-		held: make(map[string]bool),
-		fail: make(map[types.LockScope]bool),
-	}
-}
-
-func (l *stubImageLocks) acquire(_ context.Context, meta *types.MessageContext, scope types.LockScope, _ time.Duration, onBusy func()) (func(), bool) {
-	key := string(scope) + ":" + meta.RoomID + ":" + meta.SessionThreadKey() + ":" + meta.ActiveSessionID + ":" + meta.UserID
-
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	if l.fail[scope] || l.held[key] {
-		onBusy()
-
-		return nil, false
-	}
-
-	l.held[key] = true
-
-	return func() {
-		l.mu.Lock()
-		defer l.mu.Unlock()
-
-		delete(l.held, key)
-	}, true
-}
-
-func testImageMeta() *types.MessageContext {
-	return &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
-}
-
-func testOpenChatMeta(chatLogID string) *types.MessageContext {
-	return &types.MessageContext{
-		RoomID:     captureTestRoomID,
-		UserID:     captureTestUserID,
-		ChatLogID:  chatLogID,
-		RoomType:   "OD",
-		RoomLinkID: testOpenChatID,
-	}
 }

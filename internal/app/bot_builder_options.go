@@ -118,6 +118,7 @@ func buildBotImageOptions(in *botBuildInput, deps *botCoreDeps) bot.ImageOptions
 		ImageCreator:          deps.Image.ImageCreator,
 		ImageReplier:          deps.Reply.ImageReplier,
 		ObservedImageStore:    deps.Image.ObservedStore,
+		MediaClient:           deps.Boundary.IrisClient,
 		DrawStateStore:        deps.Image.DrawStateStore,
 		ImageThreadGraftReady: in.Cfg.ImageThreadGraftReady,
 	}

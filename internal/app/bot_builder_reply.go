@@ -12,6 +12,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
 type retryingImageReplier struct {
@@ -22,6 +24,26 @@ type retryingImageReplier struct {
 }
 
 var _ draw.OrderedImageReplySender = retryingImageReplier{}
+
+type confirmedTextMarkdownAdapter struct {
+	textSender interface {
+		SendReplyConfirmed(context.Context, types.ReplyCommand) (irisreply.DeliveryOutcome, error)
+	}
+}
+
+func (r confirmedTextMarkdownAdapter) SendMarkdownReplyConfirmed(
+	ctx context.Context,
+	command types.MarkdownReplyCommand,
+) (irisreply.DeliveryOutcome, error) {
+	return r.textSender.SendReplyConfirmed(ctx, types.ReplyCommand{
+		RoomID:          command.RoomID,
+		Message:         plaintext.RenderPlain(command.Markdown),
+		ClientRequestID: command.ClientRequestID,
+		ThreadID:        command.ThreadID,
+		ThreadScope:     command.ThreadScope,
+		Mention:         command.Mention,
+	})
+}
 
 func (r retryingImageReplier) SendImageReply(ctx context.Context, command draw.ImageReplyCommand) error {
 	err := irisreply.RetryTransient(ctx, func(attemptCtx context.Context) error {
@@ -66,6 +88,9 @@ func buildReplyRuntime(in *botBuildInput, irisClient *iris.H2CClient) (replyRunt
 		ReplySender:     irisreply.NewSender(irisClient),
 		ImageReplier:    irisreply.NewSender(irisClient),
 		MarkdownReplier: irisreply.NewSender(irisClient),
+	}
+	if in.Cfg.PlaintextRenderEnabled {
+		runtime.MarkdownReplier = confirmedTextMarkdownAdapter{textSender: runtime.ReplySender}
 	}
 
 	if irisBaseURL := strings.TrimSpace(in.Cfg.IrisBaseURL); irisBaseURL != "" {
