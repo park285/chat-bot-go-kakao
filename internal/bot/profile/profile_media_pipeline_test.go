@@ -30,7 +30,7 @@ func TestLookupProfileImageProviderURLFeedsMediaDownload(t *testing.T) {
 		refreshMembers: &iris.MemberListResponse{
 			Members: []iris.MemberInfo{{
 				UserID:          777,
-				ProfileImageURL: stringPointer(providerURL),
+				ProfileImageURL: new(providerURL),
 			}},
 		},
 	})
