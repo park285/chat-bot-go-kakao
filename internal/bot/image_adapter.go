@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -164,6 +165,7 @@ func imageDepsVal(s *Service) image.Deps {
 		Messages:       s.messages,
 		Logger:         s.logger,
 		Draw:           &imageDrawBridgeAdapter{s},
+		DrawState:      &imageDrawBridgeAdapter{s},
 		Answer:         &imageAnswerBridgeAdapter{s},
 	}
 }
@@ -174,7 +176,7 @@ func assembleDrawImageSource(ctx context.Context, assembler *media.Assembler, so
 	}
 
 	if source.MediaRef == nil {
-		return draw.DrawImageBlob{}, fmt.Errorf("draw image source has no capability")
+		return draw.DrawImageBlob{}, errors.New("draw image source has no capability")
 	}
 
 	if assembler == nil {
@@ -183,27 +185,7 @@ func assembleDrawImageSource(ctx context.Context, assembler *media.Assembler, so
 
 	ref := *source.MediaRef
 
-	var (
-		assembled media.Media
-		budget    *media.BatchBudget
-		err       error
-	)
-
-	if ref.Type == media.MessageTypeFile {
-		assembled, err = assembler.AssembleWithByteLimit(ctx, ref, nil, media.MaxImageBytes)
-		if err == nil {
-			err = assembled.ValidateImage()
-		}
-	} else {
-		if ref.Type == media.MessageTypeMultiImage {
-			budget, err = media.NewBatchBudget(ref)
-		}
-
-		if err == nil {
-			assembled, err = assembler.Assemble(ctx, ref, budget)
-		}
-	}
-
+	assembled, err := assembleDrawMediaRef(ctx, assembler, ref)
 	if err != nil {
 		return draw.DrawImageBlob{}, fmt.Errorf("assemble draw image source: %w", err)
 	}
@@ -212,6 +194,39 @@ func assembleDrawImageSource(ctx context.Context, assembler *media.Assembler, so
 		Data:     append([]byte(nil), assembled.Data...),
 		MIMEType: assembled.MIMEType,
 	}, nil
+}
+
+func assembleDrawMediaRef(ctx context.Context, assembler *media.Assembler, ref media.MediaRef) (media.Media, error) {
+	if ref.Type == media.MessageTypeFile {
+		assembled, err := assembler.AssembleWithByteLimit(ctx, ref, nil, media.MaxImageBytes)
+		if err != nil {
+			return media.Media{}, fmt.Errorf("assemble draw file source: %w", err)
+		}
+
+		if err := assembled.ValidateImage(); err != nil {
+			return media.Media{}, fmt.Errorf("validate draw file image: %w", err)
+		}
+
+		return assembled, nil
+	}
+
+	var budget *media.BatchBudget
+
+	if ref.Type == media.MessageTypeMultiImage {
+		var err error
+
+		budget, err = media.NewBatchBudget(ref)
+		if err != nil {
+			return media.Media{}, fmt.Errorf("create draw media batch budget: %w", err)
+		}
+	}
+
+	assembled, err := assembler.Assemble(ctx, ref, budget)
+	if err != nil {
+		return media.Media{}, fmt.Errorf("assemble draw media source: %w", err)
+	}
+
+	return assembled, nil
 }
 
 var _ image.Runtime = serviceImageRuntime{}
