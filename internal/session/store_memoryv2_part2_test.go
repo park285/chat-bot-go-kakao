@@ -41,7 +41,7 @@ func seedMemoryV2ExchangeWithContent(t *testing.T, store *Store, sid, prompt, an
 func appendMemoryV2ForCompactionTest(t *testing.T, store *Store, sid, prompt, answer string) {
 	t.Helper()
 
-	if err := store.appendMemoryV2(t.Context(), sid, "room", "user", prompt, answer, cliproxy.TokenUsage{
+	if err := store.appendMemoryV2(t.Context(), sid, true, "room", "user", prompt, answer, cliproxy.TokenUsage{
 		InputTokens:  13000,
 		OutputTokens: 300,
 	}, unknownMemoryV2TestModel); err != nil {

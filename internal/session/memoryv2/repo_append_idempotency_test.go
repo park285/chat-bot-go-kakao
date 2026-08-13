@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	appendTestRoomID = "room-1"
-	appendTestUserID = "user-1"
+	appendTestRoomID   = "room-1"
+	appendTestUserID   = "user-1"
+	appendTestIndexKey = "chatbot:session-index:{room-1}:user-1"
 )
 
 func TestAppendExchangeSkipsDuplicateIdempotencyKeyAndAppendsDistinctKey(t *testing.T) {

@@ -160,3 +160,39 @@ func TestMergePatchTrimsTargetIDWhenMatchingExistingItem(t *testing.T) {
 		t.Fatalf("Facts[0] = %#v, want updated existing item", got.Facts[0])
 	}
 }
+
+// 값 반환 시그니처는 순수성을 암시하지만 upsert들은 슬라이스를 제자리 변경하고 여유 용량에
+// append한다. 복제가 없으면 입력 state와 직전 반환값이 함께 덮인다.
+func TestMergePatchLeavesTheInputStateAndPriorResultIntact(t *testing.T) {
+	t.Parallel()
+
+	goal := memtypes.GoalField{Text: "원래 목표"}
+	// cap이 len과 같으면 clone이 없어도 upsert의 append가 반드시 재할당돼 마지막 단언이
+	// 항진명제가 된다. 공유 backing array를 실제로 만들려면 여유 용량이 있어야 한다.
+	state := memtypes.CanonicalState{
+		SessionGoal: &goal,
+		Facts:       append(make([]memtypes.Item, 0, 4), memtypes.Item{ID: "fact_001", Text: "원래 사실"}),
+	}
+
+	first := MergePatch(&state, &memtypes.Patch{
+		SetSessionGoal: &memtypes.GoalPatch{Text: new("바뀐 목표")},
+		UpsertFacts: []memtypes.PatchItem{
+			{TargetID: new("fact_001"), Text: "덮인 사실"},
+			{Text: "추가 A"},
+		},
+	})
+
+	if state.Facts[0].Text != "원래 사실" {
+		t.Fatalf("input state.Facts[0].Text = %q, want it untouched", state.Facts[0].Text)
+	}
+
+	if goal.Text != "원래 목표" {
+		t.Fatalf("input goal.Text = %q, want it untouched", goal.Text)
+	}
+
+	MergePatch(&state, &memtypes.Patch{UpsertFacts: []memtypes.PatchItem{{Text: "추가 B"}}})
+
+	if last := first.Facts[len(first.Facts)-1]; last.Text != "추가 A" {
+		t.Fatalf("first result last fact = %q, want %q; a later merge rewrote it", last.Text, "추가 A")
+	}
+}

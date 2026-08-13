@@ -39,11 +39,11 @@ func TestDeleteSessionDeletesAllSessionKeys(t *testing.T) {
 		t.Fatalf("Sadd(applied exchanges) error = %v", err)
 	}
 
-	if err := repo.DeleteSession(t.Context(), sid); err != nil {
-		t.Fatalf("DeleteSession() error = %v", err)
+	if err := repo.DeleteSessionBundle(t.Context(), sid); err != nil {
+		t.Fatalf("DeleteSessionBundle() error = %v", err)
 	}
 
-	for _, key := range append(SessionBundleKeys(sid), PinnedKey(sid)) {
+	for _, key := range SessionBundleKeys(sid) {
 		exists, err := client.Do(t.Context(), client.B().Exists().Key(key).Build()).AsInt64()
 		if err != nil {
 			t.Fatalf("Exists(%q) error = %v", key, err)
@@ -52,6 +52,18 @@ func TestDeleteSessionDeletesAllSessionKeys(t *testing.T) {
 		if exists != 0 {
 			t.Fatalf("Exists(%q) = %d, want 0", key, exists)
 		}
+	}
+
+	// 이 경로의 유일한 프로덕션 호출자는 Store.Reset(!초기화)이다. 여기서 pin 마커까지 지우면
+	// PG의 pinned=true는 남아 재핀 명령이 조기 반환하므로, 핀된 세션이 TTL 뒤 조용히 사라진다.
+	// 진짜 세션 삭제는 catalog가 자기 키 목록으로 pin 마커를 따로 지운다.
+	pinned, err := client.Do(t.Context(), client.B().Exists().Key(PinnedKey(sid)).Build()).AsInt64()
+	if err != nil {
+		t.Fatalf("Exists(pinned) error = %v", err)
+	}
+
+	if pinned != 1 {
+		t.Fatal("DeleteSessionBundle() removed the pin marker; a reset would strip pin protection")
 	}
 }
 
@@ -74,7 +86,7 @@ func TestDeleteSessionWaitsForSessionLock(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		done <- repo.DeleteSession(t.Context(), sid)
+		done <- repo.DeleteSessionBundle(t.Context(), sid)
 	}()
 
 	select {
@@ -90,7 +102,7 @@ func TestDeleteSessionWaitsForSessionLock(t *testing.T) {
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Fatalf("DeleteSession() error = %v", err)
+			t.Fatalf("DeleteSessionBundle() error = %v", err)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("DeleteSession did not complete after session lock release")

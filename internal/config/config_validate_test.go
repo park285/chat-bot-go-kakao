@@ -373,3 +373,21 @@ func TestIrisTransportH3AliasesRequireHTTPSBaseURL(t *testing.T) {
 		})
 	}
 }
+
+// EXPIRE는 초 단위 절삭이라 1초 미만 TTL은 EXPIRE 0이 되고, Valkey는 그것을 즉시 삭제로
+// 처리한다. 실패 모드가 기동 에러가 아니라 세션 데이터 파괴이므로 기동에서 막아야 한다.
+func TestValidateBotRejectsSubSecondSessionTTL(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.Session.TTL = 900 * time.Millisecond
+
+	assertErrorContainsAll(t, cfg.ValidateBot(), "SESSION_TTL must be >= 1s")
+
+	cfg.Session.TTL = time.Second
+
+	if err := cfg.ValidateBot(); err != nil && strings.Contains(err.Error(), "SESSION_TTL") {
+		t.Fatalf("ValidateBot() error = %v, want a 1s TTL accepted", err)
+	}
+}

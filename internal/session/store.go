@@ -102,7 +102,7 @@ func (s *Store) appendTurnPair(ctx context.Context, roomID, threadID, userID, pr
 		return nil
 	}
 
-	if err := s.appendMemoryV2WithKey(ctx, sessionScopeID(roomID, threadID, userID), roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
+	if err := s.appendMemoryV2WithKey(ctx, sessionScopeID(roomID, threadID, userID), false, roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
 		return fmt.Errorf("append turn pair: %w", err)
 	}
 
@@ -137,7 +137,7 @@ func (s *Store) appendTurnPairManaged(ctx context.Context, sessionID, roomID, us
 		return nil
 	}
 
-	if err := s.appendMemoryV2WithKey(ctx, sessionScopeID(sessionID, "", ""), roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
+	if err := s.appendMemoryV2WithKey(ctx, sessionScopeID(sessionID, "", ""), true, roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
 		return fmt.Errorf("append managed turn pair: %w", err)
 	}
 
@@ -158,7 +158,7 @@ func (s *Store) Reset(ctx context.Context, roomID, threadID, userID string) erro
 		return nil
 	}
 
-	if err := s.memoryV2.repo.DeleteSession(ctx, sessionScopeID(roomID, threadID, userID)); err != nil {
+	if err := s.memoryV2.repo.DeleteSessionBundle(ctx, sessionScopeID(roomID, threadID, userID)); err != nil {
 		return fmt.Errorf("reset memoryv2 session: %w", err)
 	}
 

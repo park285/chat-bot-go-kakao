@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"sync"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -19,7 +18,7 @@ type Repository interface {
 	AppendExchange(ctx context.Context, params AppendParams) (memtypes.RecentMeta, error)
 	RemoveAppliedExchange(ctx context.Context, sid, idempotencyKey string) error
 	CommitCompaction(ctx context.Context, params CommitParams) (memtypes.Snapshot, error)
-	DeleteSession(ctx context.Context, sid string) error
+	DeleteSessionBundle(ctx context.Context, sid string) error
 }
 
 type AppendParams struct {
@@ -32,6 +31,7 @@ type AppendParams struct {
 	Usage          memtypes.RequestUsage
 	TTLSeconds     int
 	Model          string
+	ManagedSession bool
 }
 
 type CommitParams struct {
@@ -63,7 +63,7 @@ type ValkeyRepository struct {
 	recentEmergencyCeiling int
 	logger                 *slog.Logger
 	catalogRefreshInterval time.Duration
-	catalogRefreshLast     sync.Map
+	catalogRefreshLast     catalogRefreshThrottle
 	sessionLocks           *SessionLocker
 }
 

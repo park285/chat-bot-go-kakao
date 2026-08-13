@@ -107,7 +107,7 @@ func TestAppendMemoryV2StoresCompletionModel(t *testing.T) {
 
 	sid := sessionScopeID("room", "thread", "user")
 
-	err := store.appendMemoryV2(t.Context(), sid, "room", "user", "질문", "답변", cliproxy.TokenUsage{
+	err := store.appendMemoryV2(t.Context(), sid, true, "room", "user", "질문", "답변", cliproxy.TokenUsage{
 		InputTokens:  1234,
 		OutputTokens: 56,
 	}, "gpt-5.4")
@@ -215,7 +215,7 @@ func TestAppendMemoryV2SchedulesCompactionAsynchronously(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		done <- store.appendMemoryV2(t.Context(), sid, "room", "user", "질문", "답변", cliproxy.TokenUsage{
+		done <- store.appendMemoryV2(t.Context(), sid, true, "room", "user", "질문", "답변", cliproxy.TokenUsage{
 			InputTokens:  13000,
 			OutputTokens: 300,
 		}, unknownMemoryV2TestModel)

@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-func (r *ValkeyRepository) DeleteSession(ctx context.Context, sid string) error {
+func (r *ValkeyRepository) DeleteSessionBundle(ctx context.Context, sid string) error {
 	client, err := r.clientOrError()
 	if err != nil {
 		return fmt.Errorf("delete repository client: %w", err)
@@ -14,9 +14,8 @@ func (r *ValkeyRepository) DeleteSession(ctx context.Context, sid string) error 
 	r.sessionLocks.Lock(sid)
 	defer r.sessionLocks.Unlock(sid)
 
-	keys := append(SessionBundleKeys(sid), PinnedKey(sid))
-
-	resp := client.Do(ctx, client.B().Del().Key(keys...).Build())
+	// pin 마커는 catalog가 소유하고 이 경로는 !초기화가 부르므로 여기서 지우지 않는다.
+	resp := client.Do(ctx, client.B().Del().Key(SessionBundleKeys(sid)...).Build())
 	if err := resp.Error(); err != nil {
 		return fmt.Errorf("delete session bundle: %w", err)
 	}

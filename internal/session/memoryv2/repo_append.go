@@ -69,7 +69,7 @@ func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendPara
 	if recentLen > int64(r.recentEmergencyCeiling) {
 		resp := client.Do(ctx, client.B().Hset().Key(RecentMetaKey(params.SID)).FieldValue().FieldValue("overflow_flag", "1").Build())
 		if respErr := resp.Error(); respErr != nil {
-			return memtypes.RecentMeta{}, fmt.Errorf("set append overflow flag: %w", respErr)
+			r.logAppendPostCommitError("session_append_overflow_flag_failed", params, respErr)
 		}
 	}
 
@@ -117,12 +117,10 @@ func (r *ValkeyRepository) runAppendExchangeTransaction(
 		}
 
 		if !pinned {
-			commands = append(commands,
-				builder.Expire().Key(RecentKey(params.SID)).Seconds(int64(params.TTLSeconds)).Build(),
-				builder.Expire().Key(recentMetaKey).Seconds(int64(params.TTLSeconds)).Build(),
-			)
-			if params.IdempotencyKey != "" {
-				commands = append(commands, builder.Expire().Key(AppliedExchangesKey(params.SID)).Seconds(int64(params.TTLSeconds)).Build())
+			// 번들 일부만 갱신하면 CommitCompaction만 손대는 state/meta/segments가 먼저 만료되고,
+			// LoadOrMigrate가 그 세션을 압축된 적 없는 세션으로 읽어 오류 없이 빈 상태를 돌려준다.
+			for _, key := range SessionBundleKeys(params.SID) {
+				commands = append(commands, builder.Expire().Key(key).Seconds(int64(params.TTLSeconds)).Build())
 			}
 		}
 
@@ -191,6 +189,10 @@ func (r *ValkeyRepository) exchangeAlreadyApplied(ctx context.Context, client va
 // 다음 append가 즉시 재시도하고, interval은 TTL/4를 넘지 않아 active
 // pointer touch가 굶지 않는다.
 func (r *ValkeyRepository) refreshAppendCatalogKeys(ctx context.Context, client valkey.Client, params AppendParams, now time.Time) {
+	if !params.ManagedSession {
+		return
+	}
+
 	throttleKey := params.RoomID + "\x00" + params.UserID + "\x00" + params.SID
 
 	interval := r.catalogRefreshInterval
@@ -198,10 +200,8 @@ func (r *ValkeyRepository) refreshAppendCatalogKeys(ctx context.Context, client 
 		interval = ttlQuarter
 	}
 
-	if last, ok := r.catalogRefreshLast.Load(throttleKey); ok {
-		if lastNano, isInt := last.(int64); isInt && now.Sub(time.Unix(0, lastNano)) < interval {
-			return
-		}
+	if r.catalogRefreshLast.suppressed(throttleKey, now, interval) {
+		return
 	}
 
 	activeKey := ActiveSessionKey(params.RoomID, params.UserID)
@@ -228,7 +228,7 @@ func (r *ValkeyRepository) refreshAppendCatalogKeys(ctx context.Context, client 
 	}
 
 	if err == nil {
-		r.catalogRefreshLast.Store(throttleKey, now.UnixNano())
+		r.catalogRefreshLast.mark(throttleKey, now, interval)
 
 		return
 	}
@@ -237,12 +237,16 @@ func (r *ValkeyRepository) refreshAppendCatalogKeys(ctx context.Context, client 
 }
 
 func (r *ValkeyRepository) logAppendCatalogRefreshError(params AppendParams, err error) {
+	r.logAppendPostCommitError("session_append_catalog_refresh_failed", params, err)
+}
+
+func (r *ValkeyRepository) logAppendPostCommitError(event string, params AppendParams, err error) {
 	logger := r.logger
 	if logger == nil {
 		logger = slog.Default()
 	}
 
-	logger.Warn("session_append_catalog_refresh_failed",
+	logger.Warn(event,
 		slog.Any("error", err),
 		slog.String("session_id_ref", privacylog.Ref(params.SID)),
 		slog.String("room_id", params.RoomID),

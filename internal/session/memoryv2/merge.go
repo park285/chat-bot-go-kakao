@@ -10,7 +10,7 @@ import (
 )
 
 func MergePatch(state *memtypes.CanonicalState, patch *memtypes.Patch) memtypes.CanonicalState {
-	next := *state
+	next := cloneCanonicalState(state)
 
 	if patch.SetSessionGoal != nil {
 		next.SessionGoal = applyGoal(next.SessionGoal, patch.SetSessionGoal)
@@ -21,6 +21,26 @@ func MergePatch(state *memtypes.CanonicalState, patch *memtypes.Patch) memtypes.
 	next.Decisions = upsertDecisions(next.Decisions, patch.UpsertDecisions)
 	next.OpenItems = upsertOpenItems(next.OpenItems, patch.UpsertOpenItems)
 	next.Artifacts = upsertArtifacts(next.Artifacts, patch.UpsertArtifacts)
+
+	return next
+}
+
+// 호출마다 복사하는 것 자체가 불변식이다. 얕은 복사만 하면 upsert의 제자리 쓰기와
+// PruneState의 정렬이 입력 snapshot state와 직전 반환값까지 흔든다.
+func cloneCanonicalState(state *memtypes.CanonicalState) memtypes.CanonicalState {
+	next := *state
+
+	next.Facts = slices.Clone(state.Facts)
+	next.Constraints = slices.Clone(state.Constraints)
+	next.Decisions = slices.Clone(state.Decisions)
+	next.OpenItems = slices.Clone(state.OpenItems)
+	next.Artifacts = slices.Clone(state.Artifacts)
+
+	if state.SessionGoal != nil {
+		goal := *state.SessionGoal
+
+		next.SessionGoal = &goal
+	}
 
 	return next
 }
