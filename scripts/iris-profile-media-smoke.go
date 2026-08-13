@@ -39,14 +39,14 @@ func main() {
 		fatalf("create Iris client: %v", err)
 	}
 
-	for _, c := range cases {
-		if err := runCase(context.Background(), client, c, timeout); err != nil {
-			fatalf("room=%d user=%d: %v", c.roomID, c.userID, err)
+	for index, c := range cases {
+		if err := runCase(context.Background(), client, c, timeout, index+1); err != nil {
+			fatalf("case=%d: %v", index+1, err)
 		}
 	}
 }
 
-func runCase(ctx context.Context, client *iris.H2CClient, c profileCase, timeout time.Duration) error {
+func runCase(ctx context.Context, client *iris.H2CClient, c profileCase, timeout time.Duration, caseNumber int) error {
 	caseCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -69,9 +69,8 @@ func runCase(ctx context.Context, client *iris.H2CClient, c profileCase, timeout
 		return fmt.Errorf("download profile media: %w", err)
 	}
 
-	fmt.Printf("room=%d user=%d members=%d has_query=%t size=%d mime=%s signature=%s\n",
-		c.roomID,
-		c.userID,
+	fmt.Printf("case=%d members=%d has_query=%t size=%d mime=%s signature=%s\n",
+		caseNumber,
 		len(members.Members),
 		parsedURL != nil && strings.TrimSpace(parsedURL.RawQuery) != "",
 		len(download.Data),
@@ -120,11 +119,7 @@ func (m *multiCaseFlag) String() string {
 	if m == nil {
 		return ""
 	}
-	parts := make([]string, 0, len(*m))
-	for _, c := range *m {
-		parts = append(parts, fmt.Sprintf("%d:%d", c.roomID, c.userID))
-	}
-	return strings.Join(parts, ",")
+	return fmt.Sprintf("<%d cases>", len(*m))
 }
 
 func (m *multiCaseFlag) Set(raw string) error {
