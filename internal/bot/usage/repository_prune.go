@@ -20,25 +20,53 @@ func (r *Repository) PruneBefore(ctx context.Context, before time.Time, limit in
 		return 0, errors.New("usage repository unavailable")
 	}
 
-	outboxResult, err := r.db.Exec(ctx, queryPruneRepliesBefore, before.UTC(), limit)
-	if err != nil {
-		return 0, fmt.Errorf("prune staged question replies: %w", err)
+	targets := pruneTargets(before)
+	start := r.nextPruneStart(len(targets))
+
+	var deleted int64
+
+	for offset := range targets {
+		target := targets[(start+offset)%len(targets)]
+
+		result, err := r.db.Exec(ctx, target.query, target.boundary, limit)
+		if err != nil {
+			return deleted, fmt.Errorf("prune %s: %w", target.name, err)
+		}
+
+		deleted = max(deleted, result.RowsAffected())
 	}
 
-	turnResult, err := r.db.Exec(ctx, queryPruneSessionTurnsBefore, before.UTC(), limit)
-	if err != nil {
-		return 0, fmt.Errorf("prune session turn applications: %w", err)
+	return deleted, nil
+}
+
+type pruneTarget struct {
+	name     string
+	query    string
+	boundary any
+}
+
+func pruneTargets(before time.Time) []pruneTarget {
+	return []pruneTarget{
+		{name: "staged question replies", query: queryPruneRepliesBefore, boundary: before.UTC()},
+		{name: "session turn applications", query: queryPruneSessionTurnsBefore, boundary: before.UTC()},
+		{name: "session deletion tombstones", query: queryPruneSessionDeletionsBefore, boundary: before.UTC()},
+		{name: "AI usage", query: queryPruneBefore, boundary: kstDate(before)},
+	}
+}
+
+// 네 DELETE는 하나의 pass 예산을 나눠 쓰고 autocommit이라, 앞쪽이 예산을 소진하면 뒤쪽은
+// 그 pass에서 아예 실행되지 않는다. 순서가 고정이면 마지막 target이 영구히 굶는다.
+func (r *Repository) nextPruneStart(count int) int {
+	if count <= 0 {
+		return 0
 	}
 
-	tombstoneResult, err := r.db.Exec(ctx, queryPruneSessionDeletionsBefore, before.UTC(), limit)
-	if err != nil {
-		return 0, fmt.Errorf("prune session deletion tombstones: %w", err)
-	}
+	r.pruneMu.Lock()
+	defer r.pruneMu.Unlock()
 
-	result, err := r.db.Exec(ctx, queryPruneBefore, kstDate(before), limit)
-	if err != nil {
-		return 0, fmt.Errorf("prune AI usage: %w", err)
-	}
+	start := r.pruneCursor % count
 
-	return max(result.RowsAffected(), outboxResult.RowsAffected(), turnResult.RowsAffected(), tombstoneResult.RowsAffected()), nil
+	r.pruneCursor = (start + 1) % count
+
+	return start
 }

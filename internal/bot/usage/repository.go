@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
@@ -57,9 +59,18 @@ type StagedReply struct {
 	Persisted          bool
 }
 
+type database interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 type Repository struct {
-	db  *pgxpool.Pool
+	db  database
 	now func() time.Time
+
+	pruneMu     sync.Mutex
+	pruneCursor int
 }
 
 func NewRepository(db *pgxpool.Pool) *Repository {
