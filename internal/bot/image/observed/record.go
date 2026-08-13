@@ -33,7 +33,7 @@ func NewRecord(imageURL string, meta *types.MessageContext, now time.Time) Recor
 
 func NewSourceRecord(sources []media.ImageSource, meta *types.MessageContext, now time.Time) (Record, error) {
 	if err := media.ValidateImageSourceSet(sources); err != nil {
-		return Record{}, err
+		return Record{}, fmt.Errorf("validate observed image sources: %w", err)
 	}
 
 	return Record{
@@ -50,7 +50,7 @@ func (record Record) ImageSources() ([]media.ImageSource, error) {
 		}
 
 		if err := media.ValidateImageSourceSet(record.Sources); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("validate stored observed image sources: %w", err)
 		}
 
 		return media.CloneImageSources(record.Sources), nil
@@ -59,7 +59,7 @@ func (record Record) ImageSources() ([]media.ImageSource, error) {
 	if legacyURL := strings.TrimSpace(record.ImageURL); legacyURL != "" {
 		source, err := media.NewURLSource(legacyURL)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("create legacy observed URL source: %w", err)
 		}
 
 		return []media.ImageSource{source}, nil

@@ -2,6 +2,7 @@ package profile
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"net/http"
 	"testing"
@@ -14,7 +15,12 @@ import (
 type profileMediaFixtureRoundTripper func(*http.Request) (*http.Response, error)
 
 func (f profileMediaFixtureRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
+	response, err := f(req)
+	if err != nil {
+		return nil, fmt.Errorf("run profile media fixture transport: %w", err)
+	}
+
+	return response, nil
 }
 
 func TestLookupProfileImageProviderURLFeedsMediaDownload(t *testing.T) {
@@ -64,25 +70,18 @@ func TestLookupProfileImageProviderURLFeedsMediaDownload(t *testing.T) {
 
 	jpeg := []byte{0xff, 0xd8, 0xff, 0xe0, 'J', 'F', 'I', 'F'}
 
-	var seenRequest *http.Request
+	result, seenRequest := downloadProfileMediaFixture(t, candidates[0], jpeg)
+	assertProfileMediaDownload(t, result, seenRequest, providerURL, jpeg)
+}
 
-	client := &http.Client{
-		Transport: profileMediaFixtureRoundTripper(func(req *http.Request) (*http.Response, error) {
-			seenRequest = req.Clone(req.Context())
-
-			return &http.Response{
-				StatusCode: http.StatusOK,
-				Header:     http.Header{"Content-Type": []string{"image/jpeg; charset=binary"}},
-				Body:       io.NopCloser(bytes.NewReader(jpeg)),
-				Request:    req,
-			}, nil
-		}),
-	}
-
-	result, err := DownloadMediaWithClient(t.Context(), candidates[0], client)
-	if err != nil {
-		t.Fatalf("DownloadMediaWithClient() error = %v", err)
-	}
+func assertProfileMediaDownload(
+	t *testing.T,
+	result *image.ImageDownloadResult,
+	seenRequest *http.Request,
+	providerURL string,
+	jpeg []byte,
+) {
+	t.Helper()
 
 	if seenRequest == nil {
 		t.Fatal("fixture transport did not receive a request")
@@ -113,7 +112,32 @@ func TestLookupProfileImageProviderURLFeedsMediaDownload(t *testing.T) {
 	}
 }
 
-//go:fix inline
-func stringPointer(value string) *string {
-	return new(value)
+func downloadProfileMediaFixture(
+	t *testing.T,
+	providerURL string,
+	jpeg []byte,
+) (*image.ImageDownloadResult, *http.Request) {
+	t.Helper()
+
+	var seenRequest *http.Request
+
+	client := &http.Client{
+		Transport: profileMediaFixtureRoundTripper(func(req *http.Request) (*http.Response, error) {
+			seenRequest = req.Clone(req.Context())
+
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"image/jpeg; charset=binary"}},
+				Body:       io.NopCloser(bytes.NewReader(jpeg)),
+				Request:    req,
+			}, nil
+		}),
+	}
+
+	result, err := DownloadMediaWithClient(t.Context(), providerURL, client)
+	if err != nil {
+		t.Fatalf("DownloadMediaWithClient() error = %v", err)
+	}
+
+	return result, seenRequest
 }

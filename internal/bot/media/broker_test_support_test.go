@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"testing"
 
@@ -19,9 +20,9 @@ func TestMediaValidateImageIsOptInForGenericFileAssembly(t *testing.T) {
 		data     []byte
 	}{
 		{name: "jpeg", mimeType: "image/jpeg", data: []byte{0xff, 0xd8, 0xff, 0x00}},
-		{name: "png", mimeType: "image/png", data: []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}},
+		{name: "png", mimeType: mimeImagePNG, data: []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}},
 		{name: "webp", mimeType: "image/webp", data: []byte("RIFFxxxxWEBP")},
-		{name: "gif", mimeType: "image/gif", data: []byte("GIF89a payload")},
+		{name: "gif", mimeType: mimeImageGIF, data: []byte("GIF89a payload")},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if err := (Media{Data: test.data, MIMEType: test.mimeType, Total: int64(len(test.data))}).ValidateImage(); err != nil {
@@ -36,8 +37,8 @@ func TestMediaValidateImageIsOptInForGenericFileAssembly(t *testing.T) {
 		data     []byte
 	}{
 		{name: "non-image mime", mimeType: "application/pdf", data: []byte("GIF89a payload")},
-		{name: "mime magic mismatch", mimeType: "image/png", data: []byte("GIF89a payload")},
-		{name: "non-image bytes", mimeType: "image/gif", data: []byte("not a gif")},
+		{name: "mime magic mismatch", mimeType: mimeImagePNG, data: []byte("GIF89a payload")},
+		{name: "non-image bytes", mimeType: mimeImageGIF, data: []byte("not a gif")},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if err := (Media{Data: test.data, MIMEType: test.mimeType}).ValidateImage(); !errors.Is(err, ErrMediaFormat) {
@@ -96,7 +97,7 @@ type blockingFetcher struct{}
 func (blockingFetcher) FetchChunk(ctx context.Context, _ iris.MediaChunkRequest) (ChunkResponse, error) {
 	<-ctx.Done()
 
-	return ChunkResponse{}, ctx.Err()
+	return ChunkResponse{}, fmt.Errorf("wait for blocking fetch context: %w", ctx.Err())
 }
 
 func testMediaRef(messageType string, index, count int) MediaRef {

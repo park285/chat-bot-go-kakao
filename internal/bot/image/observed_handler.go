@@ -58,8 +58,8 @@ func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *ty
 		return false
 	}
 
-	if c.Deps.Draw.LoadPreviousDrawState(ctx, meta) {
-		c.Deps.Draw.HandleDrawImageCommand(ctx, meta, parsed)
+	if c.Deps.DrawState.LoadPreviousDrawState(ctx, meta) {
+		c.Deps.DrawState.HandleDrawImageCommand(ctx, meta, parsed)
 
 		return true
 	}
@@ -89,10 +89,14 @@ func (c Controller) RememberObservedImage(ctx context.Context, meta *types.Messa
 
 	source, err := media.NewURLSource(imageURL)
 	if err != nil {
-		return err
+		return fmt.Errorf("create observed URL source: %w", err)
 	}
 
-	return c.RememberObservedSources(ctx, meta, []media.ImageSource{source})
+	if err := c.RememberObservedSources(ctx, meta, []media.ImageSource{source}); err != nil {
+		return fmt.Errorf("remember observed URL source: %w", err)
+	}
+
+	return nil
 }
 
 func (c Controller) RememberObservedSources(ctx context.Context, meta *types.MessageContext, sources []media.ImageSource) error {
@@ -148,29 +152,7 @@ func (c Controller) observedImageSources(ctx context.Context, meta *types.Messag
 	loadCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	var (
-		sources []media.ImageSource
-		ok      bool
-		err     error
-	)
-
-	if repository, supported := c.Deps.ObservedImages.(observed.SourceRepository); supported {
-		sources, ok, err = repository.GetSources(loadCtx, meta)
-	} else {
-		var imageURL string
-
-		imageURL, ok, err = c.Deps.ObservedImages.Get(loadCtx, meta)
-
-		if err == nil && ok {
-			var source media.ImageSource
-
-			source, err = media.NewURLSource(imageURL)
-			if err == nil {
-				sources = []media.ImageSource{source}
-			}
-		}
-	}
-
+	sources, ok, err := c.loadObservedImageSources(loadCtx, meta)
 	if err != nil {
 		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_lookup_failed",
@@ -191,4 +173,34 @@ func (c Controller) observedImageSources(ctx context.Context, meta *types.Messag
 	}
 
 	return media.CloneImageSources(sources), true
+}
+
+func (c Controller) loadObservedImageSources(
+	ctx context.Context,
+	meta *types.MessageContext,
+) ([]media.ImageSource, bool, error) {
+	if repository, supported := c.Deps.ObservedImages.(observed.SourceRepository); supported {
+		sources, ok, err := repository.GetSources(ctx, meta)
+		if err != nil {
+			return nil, false, fmt.Errorf("get observed source records: %w", err)
+		}
+
+		return sources, ok, nil
+	}
+
+	imageURL, ok, err := c.Deps.ObservedImages.Get(ctx, meta)
+	if err != nil {
+		return nil, false, fmt.Errorf("get legacy observed image URL: %w", err)
+	}
+
+	if !ok {
+		return nil, false, nil
+	}
+
+	source, err := media.NewURLSource(imageURL)
+	if err != nil {
+		return nil, false, fmt.Errorf("create legacy observed URL source: %w", err)
+	}
+
+	return []media.ImageSource{source}, true, nil
 }

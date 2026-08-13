@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"fmt"
+	"errors"
 	"testing"
 
 	iris "github.com/park285/iris-client-go/iris"
@@ -52,14 +52,18 @@ func TestCapabilitySourcesUseAuthenticatedAssemblerOnImageQuestionPath(t *testin
 	}
 }
 
-func TestCapabilityDrawPathsUseSourceBridgeWithoutURL(t *testing.T) {
-	tests := []struct {
-		name       string
-		kind       parse.CommandKind
-		threadRef  bool
-		observed   bool
-		callSource func(*imageControllerHarness, *types.MessageContext, []media.ImageSource, parse.ParsedCommand, bool) bool
-	}{
+type capabilityDrawPathCase struct {
+	name       string
+	kind       parse.CommandKind
+	threadRef  bool
+	observed   bool
+	callSource func(*imageControllerHarness, *types.MessageContext, []media.ImageSource, parse.ParsedCommand, bool) bool
+}
+
+func capabilityDrawPathCases(t *testing.T) []capabilityDrawPathCase {
+	t.Helper()
+
+	return []capabilityDrawPathCase{
 		{
 			name: "direct edit",
 			kind: parse.CommandDrawImageEdit,
@@ -91,8 +95,10 @@ func TestCapabilityDrawPathsUseSourceBridgeWithoutURL(t *testing.T) {
 			},
 		},
 	}
+}
 
-	for _, test := range tests {
+func TestCapabilityDrawPathsUseSourceBridgeWithoutURL(t *testing.T) {
+	for _, test := range capabilityDrawPathCases(t) {
 		t.Run(test.name, func(t *testing.T) {
 			h := newImageControllerHarness(t)
 			meta := testImageMeta()
@@ -264,7 +270,7 @@ func TestType18CapabilityRejectsNonImageOrMismatchedImageWithoutVision(t *testin
 		data     []byte
 	}{
 		{name: "non-image MIME", mimeType: "application/pdf", data: []byte("%PDF-1.7")},
-		{name: "MIME and magic mismatch", mimeType: "image/png", data: []byte("GIF89a image")},
+		{name: "MIME and magic mismatch", mimeType: testMIMEImagePNG, data: []byte("GIF89a image")},
 		{name: "image MIME and non-image bytes", mimeType: "image/gif", data: []byte("not an image")},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -320,7 +326,7 @@ func (client *mediaSourceIrisClient) FetchMediaChunk(_ context.Context, request 
 	data, ok := client.items[request.MediaIndex]
 
 	if !ok || request.Offset < 0 || request.Offset >= int64(len(data)) {
-		return nil, fmt.Errorf("unexpected media request")
+		return nil, errors.New("unexpected media request")
 	}
 
 	end := min(int64(len(data)), request.Offset+int64(request.Length))
@@ -387,7 +393,7 @@ func testCapabilityRef(messageType string, index, count int) media.MediaRef {
 
 func makeGIF(size int) []byte {
 	data := make([]byte, size)
-	copy(data, []byte("GIF89a"))
+	copy(data, "GIF89a")
 
 	return data
 }

@@ -3,6 +3,7 @@ package draw
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -26,7 +27,7 @@ func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *types
 	s.handleIncomingDrawImageEditWithLoader(ctx, meta, promptText, observeAccepted, func(loadCtx context.Context) (DrawImageBlob, error) {
 		result, err := s.Deps.Runtime.DownloadImage(loadCtx, imageURL)
 		if err != nil {
-			return DrawImageBlob{}, err
+			return DrawImageBlob{}, fmt.Errorf("download draw edit image: %w", err)
 		}
 
 		if result == nil {
@@ -135,7 +136,7 @@ func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *types.M
 	return s.loadDrawEditBaseImage(ctx, meta, func(loadCtx context.Context) (DrawImageBlob, error) {
 		result, err := s.Deps.Runtime.DownloadImage(loadCtx, imageURL)
 		if err != nil {
-			return DrawImageBlob{}, err
+			return DrawImageBlob{}, fmt.Errorf("download draw edit base image: %w", err)
 		}
 
 		if result == nil {

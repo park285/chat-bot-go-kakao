@@ -27,10 +27,14 @@ func NewInMemoryStore() *InMemoryStore {
 func (s *InMemoryStore) Store(ctx context.Context, meta *types.MessageContext, imageURL string) error {
 	source, err := media.NewURLSource(imageURL)
 	if err != nil {
-		return err
+		return fmt.Errorf("create observed URL source: %w", err)
 	}
 
-	return s.StoreSources(ctx, meta, []media.ImageSource{source})
+	if err := s.StoreSources(ctx, meta, []media.ImageSource{source}); err != nil {
+		return fmt.Errorf("store observed URL source: %w", err)
+	}
+
+	return nil
 }
 
 func (s *InMemoryStore) StoreSources(_ context.Context, meta *types.MessageContext, sources []media.ImageSource) error {
@@ -61,8 +65,12 @@ func (s *InMemoryStore) StoreSources(_ context.Context, meta *types.MessageConte
 
 func (s *InMemoryStore) Get(ctx context.Context, meta *types.MessageContext) (string, bool, error) {
 	sources, ok, err := s.GetSources(ctx, meta)
-	if err != nil || !ok || len(sources) != 1 || strings.TrimSpace(sources[0].URL) == "" {
-		return "", false, err
+	if err != nil {
+		return "", false, fmt.Errorf("get observed image sources: %w", err)
+	}
+
+	if !ok || len(sources) != 1 || strings.TrimSpace(sources[0].URL) == "" {
+		return "", false, nil
 	}
 
 	return strings.TrimSpace(sources[0].URL), true, nil

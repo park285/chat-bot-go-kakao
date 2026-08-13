@@ -4,11 +4,17 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
 
 	iris "github.com/park285/iris-client-go/iris"
+)
+
+const (
+	mimeImageGIF = "image/gif"
+	mimeImagePNG = "image/png"
 )
 
 type normalizedChunkResponse struct {
@@ -25,58 +31,81 @@ func validateChunkResponse(
 	maxTotal int64,
 	image bool,
 ) ([]byte, normalizedChunkResponse, error) {
+	metadata, err := normalizeChunkMetadata(response, ref, maxTotal, image)
+	if err != nil {
+		return nil, normalizedChunkResponse{}, fmt.Errorf("normalize media chunk metadata: %w", err)
+	}
+
+	decoded, err := decodeChunkPayload(response, request)
+	if err != nil {
+		return nil, normalizedChunkResponse{}, fmt.Errorf("decode media chunk payload: %w", err)
+	}
+
+	return decoded, metadata, nil
+}
+
+func normalizeChunkMetadata(
+	response ChunkResponse,
+	ref MediaRef,
+	maxTotal int64,
+	image bool,
+) (normalizedChunkResponse, error) {
 	if response.TotalLength <= 0 || response.TotalLength > maxTotal {
-		return nil, normalizedChunkResponse{}, ErrMediaTooLarge
+		return normalizedChunkResponse{}, ErrMediaTooLarge
 	}
 
 	if response.MediaCount < 1 || response.MediaCount != ref.MediaCount {
-		return nil, normalizedChunkResponse{}, ErrMediaMetadata
+		return normalizedChunkResponse{}, ErrMediaMetadata
 	}
 
 	mimeType, err := normalizeMIME(response.MIMEType)
 	if err != nil || image && !supportedImageMIME(mimeType) {
-		return nil, normalizedChunkResponse{}, ErrMediaFormat
+		return normalizedChunkResponse{}, ErrMediaFormat
 	}
 
 	sha, err := normalizeSHA256(response.SHA256)
 	if err != nil {
-		return nil, normalizedChunkResponse{}, ErrMediaIntegrity
+		return normalizedChunkResponse{}, ErrMediaIntegrity
 	}
 
-	maxEncodedLength := (request.Length + 2) / 3 * 4
-	if len(response.ChunkBase64) > maxEncodedLength {
-		return nil, normalizedChunkResponse{}, ErrInvalidChunkResponse
-	}
-
-	decoded, err := decodeBase64Strict(response.ChunkBase64)
-	if err != nil {
-		return nil, normalizedChunkResponse{}, ErrInvalidChunkResponse
-	}
-
-	if len(decoded) == 0 || len(decoded) > request.Length {
-		return nil, normalizedChunkResponse{}, ErrMediaTooLarge
-	}
-
-	chunkLength := int64(len(decoded))
-	if request.Offset < 0 || request.Offset > math.MaxInt64-chunkLength {
-		return nil, normalizedChunkResponse{}, ErrMediaIncomplete
-	}
-
-	end := request.Offset + chunkLength
-	if end > response.TotalLength || response.EOF != (end == response.TotalLength) {
-		return nil, normalizedChunkResponse{}, ErrMediaIncomplete
-	}
-
-	if !response.EOF && len(decoded) != request.Length {
-		return nil, normalizedChunkResponse{}, ErrMediaIncomplete
-	}
-
-	return decoded, normalizedChunkResponse{
+	return normalizedChunkResponse{
 		TotalLength: response.TotalLength,
 		MIMEType:    mimeType,
 		SHA256:      sha,
 		EOF:         response.EOF,
 	}, nil
+}
+
+func decodeChunkPayload(response ChunkResponse, request iris.MediaChunkRequest) ([]byte, error) {
+	maxEncodedLength := (request.Length + 2) / 3 * 4
+	if len(response.ChunkBase64) > maxEncodedLength {
+		return nil, ErrInvalidChunkResponse
+	}
+
+	decoded, err := decodeBase64Strict(response.ChunkBase64)
+	if err != nil {
+		return nil, ErrInvalidChunkResponse
+	}
+
+	if len(decoded) == 0 || len(decoded) > request.Length {
+		return nil, ErrMediaTooLarge
+	}
+
+	chunkLength := int64(len(decoded))
+	if request.Offset < 0 || request.Offset > math.MaxInt64-chunkLength {
+		return nil, ErrMediaIncomplete
+	}
+
+	end := request.Offset + chunkLength
+	if end > response.TotalLength || response.EOF != (end == response.TotalLength) {
+		return nil, ErrMediaIncomplete
+	}
+
+	if !response.EOF && len(decoded) != request.Length {
+		return nil, ErrMediaIncomplete
+	}
+
+	return decoded, nil
 }
 
 func mediaLimits(messageType string) (int64, bool) {
@@ -123,7 +152,7 @@ func decodeBase64Strict(value string) ([]byte, error) {
 
 func supportedImageMIME(value string) bool {
 	switch strings.ToLower(value) {
-	case "image/jpeg", "image/png", "image/webp", "image/gif":
+	case "image/jpeg", mimeImagePNG, "image/webp", mimeImageGIF:
 		return true
 	default:
 		return false
@@ -134,9 +163,9 @@ func validImageMagic(mimeType string, data []byte) bool {
 	switch strings.ToLower(mimeType) {
 	case "image/jpeg":
 		return len(data) >= 3 && data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff
-	case "image/png":
+	case mimeImagePNG:
 		return len(data) >= 8 && bytes.Equal(data[:8], []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'})
-	case "image/gif":
+	case mimeImageGIF:
 		return len(data) >= 6 && (bytes.Equal(data[:6], []byte("GIF87a")) || bytes.Equal(data[:6], []byte("GIF89a")))
 	case "image/webp":
 		return len(data) >= 12 && bytes.Equal(data[:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP"))

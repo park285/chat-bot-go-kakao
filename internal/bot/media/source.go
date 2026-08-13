@@ -18,7 +18,7 @@ type ImageSource struct {
 func NewURLSource(rawURL string) (ImageSource, error) {
 	source := ImageSource{URL: strings.TrimSpace(rawURL)}
 	if err := source.Validate(); err != nil {
-		return ImageSource{}, err
+		return ImageSource{}, fmt.Errorf("validate URL image source: %w", err)
 	}
 
 	return source, nil
@@ -27,13 +27,13 @@ func NewURLSource(rawURL string) (ImageSource, error) {
 func NewCapabilitySource(ref MediaRef) (ImageSource, error) {
 	source := ImageSource{MediaRef: &ref}
 	if err := source.Validate(); err != nil {
-		return ImageSource{}, err
+		return ImageSource{}, fmt.Errorf("validate capability image source: %w", err)
 	}
 
 	return source, nil
 }
 
-func (source ImageSource) Validate() error {
+func (source *ImageSource) Validate() error {
 	hasURL := strings.TrimSpace(source.URL) != ""
 	hasCapability := source.MediaRef != nil
 
@@ -77,7 +77,7 @@ func (source *ImageSource) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := candidate.Validate(); err != nil {
-		return err
+		return fmt.Errorf("validate decoded image source: %w", err)
 	}
 
 	*source = candidate
@@ -110,7 +110,7 @@ func ValidateImageSourceSet(sources []ImageSource) error {
 
 	for _, source := range sources {
 		if err := source.Validate(); err != nil {
-			return err
+			return fmt.Errorf("validate image source set item: %w", err)
 		}
 	}
 

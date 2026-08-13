@@ -28,6 +28,9 @@ type DrawBridge interface {
 	HandleIncomingDrawImageEditSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string, observeAccepted bool)
 	HandleIncomingThreadReferencedDrawImage(ctx context.Context, meta *types.MessageContext, imageURL, prompt string)
 	HandleIncomingThreadReferencedDrawImageSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string)
+}
+
+type DrawStateBridge interface {
 	LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (hasState bool)
 	HandleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand)
 }
@@ -63,6 +66,7 @@ type Deps struct {
 	Messages       *messageprovider.Provider
 	Logger         *slog.Logger
 	Draw           DrawBridge
+	DrawState      DrawStateBridge
 	Answer         AnswerBridge
 }
 

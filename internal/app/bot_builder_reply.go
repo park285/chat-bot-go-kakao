@@ -35,7 +35,7 @@ func (r confirmedTextMarkdownAdapter) SendMarkdownReplyConfirmed(
 	ctx context.Context,
 	command types.MarkdownReplyCommand,
 ) (irisreply.DeliveryOutcome, error) {
-	return r.textSender.SendReplyConfirmed(ctx, types.ReplyCommand{
+	outcome, err := r.textSender.SendReplyConfirmed(ctx, types.ReplyCommand{
 		RoomID:          command.RoomID,
 		Message:         plaintext.RenderPlain(command.Markdown),
 		ClientRequestID: command.ClientRequestID,
@@ -43,6 +43,11 @@ func (r confirmedTextMarkdownAdapter) SendMarkdownReplyConfirmed(
 		ThreadScope:     command.ThreadScope,
 		Mention:         command.Mention,
 	})
+	if err != nil {
+		return 0, fmt.Errorf("send plaintext markdown reply: %w", err)
+	}
+
+	return outcome, nil
 }
 
 func (r retryingImageReplier) SendImageReply(ctx context.Context, command draw.ImageReplyCommand) error {

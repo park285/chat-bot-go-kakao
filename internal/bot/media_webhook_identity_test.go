@@ -28,6 +28,18 @@ func TestIncomingMessagePreservesOuterMediaIdentityDistinctFromCanonicalID(t *te
 	})
 
 	incoming.CanonicalMessageID = "claimed-inbox-identity"
+	assertIncomingMediaIdentity(t, incoming, rawSourceLogID, sourceLogID)
+	assertDirectCapabilityUsesOuterMessageID(t, incoming)
+
+	generation = 9
+	rawSourceLogID = 999
+	sourceLogID = 999
+
+	assertIncomingIdentityPointersDetached(t, incoming)
+}
+
+func assertIncomingMediaIdentity(t *testing.T, incoming types.IncomingMessage, rawSourceLogID, sourceLogID int64) {
+	t.Helper()
 
 	if incoming.MessageID != "outer-message-id" || incoming.CanonicalMessageID != "claimed-inbox-identity" ||
 		incoming.SourceGenerationID == nil || *incoming.SourceGenerationID != 0 ||
@@ -36,6 +48,10 @@ func TestIncomingMessagePreservesOuterMediaIdentityDistinctFromCanonicalID(t *te
 		incoming.RoomID != "9223372036854775806" || incoming.ChatLogID != "9223372036854775805" {
 		t.Fatalf("incoming media identity = %#v", incoming)
 	}
+}
+
+func assertDirectCapabilityUsesOuterMessageID(t *testing.T, incoming types.IncomingMessage) {
+	t.Helper()
 
 	sources, declared, err := media.ParseDirectSources(incoming.Type, incoming.Attachment, mediaCapabilityIdentity(&incoming))
 	if err != nil || !declared || len(sources) != 1 || sources[0].MediaRef == nil {
@@ -45,10 +61,10 @@ func TestIncomingMessagePreservesOuterMediaIdentityDistinctFromCanonicalID(t *te
 	if sources[0].MediaRef.MessageID != incoming.MessageID || sources[0].MediaRef.MessageID == incoming.CanonicalMessageID {
 		t.Fatalf("capability MessageID = %q, canonical = %q", sources[0].MediaRef.MessageID, incoming.CanonicalMessageID)
 	}
+}
 
-	generation = 9
-	rawSourceLogID = 999
-	sourceLogID = 999
+func assertIncomingIdentityPointersDetached(t *testing.T, incoming types.IncomingMessage) {
+	t.Helper()
 
 	if *incoming.SourceGenerationID != 0 || *incoming.RawSourceLogID != 101 || *incoming.SourceLogID != 202 {
 		t.Fatal("incoming source identity pointers alias webhook input")

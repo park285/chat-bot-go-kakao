@@ -57,7 +57,7 @@ func (fetcher irisChunkFetcher) FetchChunk(
 ) (ChunkResponse, error) {
 	response, err := fetcher.client.FetchMediaChunk(ctx, request)
 	if err != nil {
-		return ChunkResponse{}, err
+		return ChunkResponse{}, fmt.Errorf("fetch Iris media chunk: %w", err)
 	}
 
 	if response == nil {
@@ -108,10 +108,19 @@ type batchIdentity struct {
 	MediaCount         int
 }
 
+type mediaAssemblyState struct {
+	data              []byte
+	expectedOffset    int64
+	declaredTotal     int64
+	declaredMIME      string
+	declaredSHA       string
+	finishReservation func(bool)
+}
+
 // NewBatchBudget는 type=27 ref와 동일한 메시지에만 사용할 aggregate budget을 만든다.
 func NewBatchBudget(ref MediaRef) (*BatchBudget, error) {
 	if err := ref.Validate(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("validate batch budget media ref: %w", err)
 	}
 
 	if ref.Type != MessageTypeMultiImage {
@@ -196,7 +205,12 @@ func (assembler *Assembler) Assemble(
 	ref MediaRef,
 	budget *BatchBudget,
 ) (media Media, err error) {
-	return assembler.assemble(ctx, ref, budget, 0)
+	media, err = assembler.assemble(ctx, ref, budget, 0)
+	if err != nil {
+		return Media{}, fmt.Errorf("assemble media: %w", err)
+	}
+
+	return media, nil
 }
 
 // AssembleWithByteLimit은 caller가 지정한 양수 byte limit을 media type 상한과 함께 적용한다.
@@ -206,7 +220,12 @@ func (assembler *Assembler) AssembleWithByteLimit(
 	budget *BatchBudget,
 	maxBytes int,
 ) (media Media, err error) {
-	return assembler.assemble(ctx, ref, budget, maxBytes)
+	media, err = assembler.assemble(ctx, ref, budget, maxBytes)
+	if err != nil {
+		return Media{}, fmt.Errorf("assemble media with byte limit: %w", err)
+	}
+
+	return media, nil
 }
 
 func (assembler *Assembler) assemble(
@@ -214,7 +233,7 @@ func (assembler *Assembler) assemble(
 	ref MediaRef,
 	budget *BatchBudget,
 	maxBytes int,
-) (media Media, err error) {
+) (Media, error) {
 	if assembler == nil || assembler.fetcher == nil {
 		return Media{}, ErrMediaClientNil
 	}
@@ -224,7 +243,7 @@ func (assembler *Assembler) assemble(
 	}
 
 	if err := ref.Validate(); err != nil {
-		return Media{}, err
+		return Media{}, fmt.Errorf("validate media ref: %w", err)
 	}
 
 	if ref.Type == MessageTypeMultiImage && budget == nil {
@@ -239,94 +258,140 @@ func (assembler *Assembler) assemble(
 		maxTotal = int64(maxBytes)
 	}
 
-	data := make([]byte, 0, MaxChunkBytes)
-	expectedOffset := int64(0)
-	declaredTotal := int64(0)
-	declaredMIME := ""
-	declaredSHA := ""
-
-	var finishReservation func(bool)
-
+	state := mediaAssemblyState{data: make([]byte, 0, MaxChunkBytes)}
 	reservationCommitted := false
 
 	defer func() {
-		if finishReservation != nil {
-			finishReservation(reservationCommitted)
+		if state.finishReservation != nil {
+			state.finishReservation(reservationCommitted)
 		}
 	}()
 
-	for {
-		if err := requestContext.Err(); err != nil {
-			return Media{}, err
-		}
-
-		request := ref.chunkRequest(expectedOffset)
-
-		response, err := assembler.fetcher.FetchChunk(requestContext, request)
-		if err != nil {
-			return Media{}, err
-		}
-
-		decoded, metadata, err := validateChunkResponse(response, ref, request, maxTotal, image)
-		if err != nil {
-			return Media{}, err
-		}
-
-		if declaredTotal == 0 {
-			declaredTotal = metadata.TotalLength
-			declaredMIME = metadata.MIMEType
-			declaredSHA = metadata.SHA256
-
-			if ref.Type == MessageTypeMultiImage {
-				finishReservation, err = budget.reserve(ref, declaredTotal)
-				if err != nil {
-					return Media{}, err
-				}
-			}
-
-			data = make([]byte, 0, minInt64(declaredTotal, MaxChunkBytes))
-		} else if metadata.TotalLength != declaredTotal || metadata.MIMEType != declaredMIME || metadata.SHA256 != declaredSHA {
-			return Media{}, ErrMediaMetadata
-		}
-
-		if len(decoded) > request.Length || expectedOffset > declaredTotal-int64(len(decoded)) {
-			return Media{}, ErrMediaIncomplete
-		}
-
-		data = append(data, decoded...)
-
-		expectedOffset += int64(len(decoded))
-
-		if metadata.EOF {
-			if expectedOffset != declaredTotal {
-				return Media{}, ErrMediaIncomplete
-			}
-
-			break
-		}
-
-		if expectedOffset >= declaredTotal {
-			return Media{}, ErrMediaIncomplete
-		}
+	if err := assembler.readChunks(requestContext, ref, budget, maxTotal, image, &state); err != nil {
+		return Media{}, fmt.Errorf("read media chunks: %w", err)
 	}
 
-	digest := sha256.Sum256(data)
-	actualSHA := hex.EncodeToString(digest[:])
-
-	if actualSHA != declaredSHA {
-		return Media{}, ErrMediaIntegrity
-	}
-
-	if image && !validImageMagic(declaredMIME, data) {
-		return Media{}, ErrMediaFormat
+	assembled, err := state.finalize(image)
+	if err != nil {
+		return Media{}, fmt.Errorf("finalize assembled media: %w", err)
 	}
 
 	reservationCommitted = true
 
+	return assembled, nil
+}
+
+func (assembler *Assembler) readChunks(
+	requestContext context.Context,
+	ref MediaRef,
+	budget *BatchBudget,
+	maxTotal int64,
+	image bool,
+	state *mediaAssemblyState,
+) error {
+	for {
+		if contextErr := requestContext.Err(); contextErr != nil {
+			return fmt.Errorf("wait for media chunk: %w", contextErr)
+		}
+
+		request := ref.chunkRequest(state.expectedOffset)
+
+		response, fetchErr := assembler.fetcher.FetchChunk(requestContext, request)
+		if fetchErr != nil {
+			return fmt.Errorf("fetch media chunk at offset %d: %w", state.expectedOffset, fetchErr)
+		}
+
+		decoded, metadata, validationErr := validateChunkResponse(response, ref, request, maxTotal, image)
+		if validationErr != nil {
+			return fmt.Errorf("validate media chunk at offset %d: %w", state.expectedOffset, validationErr)
+		}
+
+		if metadataErr := state.observeMetadata(ref, budget, metadata); metadataErr != nil {
+			return fmt.Errorf("observe media chunk metadata: %w", metadataErr)
+		}
+
+		if len(decoded) > request.Length || state.expectedOffset > state.declaredTotal-int64(len(decoded)) {
+			return ErrMediaIncomplete
+		}
+
+		state.data = append(state.data, decoded...)
+
+		state.expectedOffset += int64(len(decoded))
+
+		if metadata.EOF {
+			if state.expectedOffset != state.declaredTotal {
+				return ErrMediaIncomplete
+			}
+
+			return nil
+		}
+
+		if state.expectedOffset >= state.declaredTotal {
+			return ErrMediaIncomplete
+		}
+	}
+}
+
+func (state *mediaAssemblyState) finalize(image bool) (Media, error) {
+	digest := sha256.Sum256(state.data)
+	actualSHA := hex.EncodeToString(digest[:])
+
+	if actualSHA != state.declaredSHA {
+		return Media{}, ErrMediaIntegrity
+	}
+
+	if image && !validImageMagic(state.declaredMIME, state.data) {
+		return Media{}, ErrMediaFormat
+	}
+
 	return Media{
-		Data:      data,
-		MIMEType:  declaredMIME,
+		Data:      state.data,
+		MIMEType:  state.declaredMIME,
 		SHA256Hex: actualSHA,
-		Total:     declaredTotal,
+		Total:     state.declaredTotal,
 	}, nil
+}
+
+func (state *mediaAssemblyState) observeMetadata(
+	ref MediaRef,
+	budget *BatchBudget,
+	metadata normalizedChunkResponse,
+) error {
+	if state.declaredTotal == 0 {
+		if err := state.initializeMetadata(ref, budget, metadata); err != nil {
+			return fmt.Errorf("initialize media chunk metadata: %w", err)
+		}
+
+		return nil
+	}
+
+	if metadata.TotalLength != state.declaredTotal || metadata.MIMEType != state.declaredMIME ||
+		metadata.SHA256 != state.declaredSHA {
+		return ErrMediaMetadata
+	}
+
+	return nil
+}
+
+func (state *mediaAssemblyState) initializeMetadata(
+	ref MediaRef,
+	budget *BatchBudget,
+	metadata normalizedChunkResponse,
+) error {
+	state.declaredTotal = metadata.TotalLength
+	state.declaredMIME = metadata.MIMEType
+	state.declaredSHA = metadata.SHA256
+
+	if ref.Type == MessageTypeMultiImage {
+		finish, err := budget.reserve(ref, state.declaredTotal)
+		if err != nil {
+			return fmt.Errorf("reserve media batch bytes: %w", err)
+		}
+
+		state.finishReservation = finish
+	}
+
+	state.data = make([]byte, 0, minInt64(state.declaredTotal, MaxChunkBytes))
+
+	return nil
 }

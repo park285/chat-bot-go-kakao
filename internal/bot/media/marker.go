@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -31,7 +32,7 @@ type parsedMarker struct {
 func ParseDirectSources(messageType, attachment string, identity CapabilityIdentity) ([]ImageSource, bool, error) {
 	fields, err := decodeOuterAttachment(attachment)
 	if err != nil {
-		return nil, declaresTopLevelKey(attachment, "media"), err
+		return nil, declaresTopLevelKey(attachment, "media"), fmt.Errorf("decode direct media attachment: %w", err)
 	}
 
 	raw, declared := fields["media"]
@@ -52,14 +53,19 @@ func ParseDirectSources(messageType, attachment string, identity CapabilityIdent
 		return nil, true, ErrInvalidMediaMarker
 	}
 
-	return bindMarker(marker, identity)
+	sources, bound, err := bindMarker(marker, identity)
+	if err != nil {
+		return nil, bound, fmt.Errorf("bind direct media marker: %w", err)
+	}
+
+	return sources, bound, nil
 }
 
 // ParseReferencedSources는 canonical src_media marker를 outer webhook identity에 결합한다.
 func ParseReferencedSources(attachment string, identity CapabilityIdentity) ([]ImageSource, bool, error) {
 	fields, err := decodeOuterAttachment(attachment)
 	if err != nil {
-		return nil, declaresTopLevelKey(attachment, "src_media"), err
+		return nil, declaresTopLevelKey(attachment, "src_media"), fmt.Errorf("decode referenced media attachment: %w", err)
 	}
 
 	raw, declared := fields["src_media"]
@@ -78,7 +84,7 @@ func ParseReferencedSources(attachment string, identity CapabilityIdentity) ([]I
 
 	marker, err := parseMarker(raw)
 	if err != nil {
-		return nil, true, err
+		return nil, true, fmt.Errorf("parse referenced media marker: %w", err)
 	}
 
 	sourceType, ok := decodeCanonicalMessageType(fields["src_type"])
@@ -86,12 +92,17 @@ func ParseReferencedSources(attachment string, identity CapabilityIdentity) ([]I
 		return nil, true, ErrInvalidMediaMarker
 	}
 
-	return bindMarker(marker, identity)
+	sources, bound, err := bindMarker(marker, identity)
+	if err != nil {
+		return nil, bound, fmt.Errorf("bind referenced media marker: %w", err)
+	}
+
+	return sources, bound, nil
 }
 
 func bindMarker(marker parsedMarker, identity CapabilityIdentity) ([]ImageSource, bool, error) {
 	if err := identity.validate(); err != nil {
-		return nil, true, err
+		return nil, true, fmt.Errorf("validate media capability identity: %w", err)
 	}
 
 	sources := make([]ImageSource, 0, marker.Count)
@@ -135,7 +146,7 @@ func (identity CapabilityIdentity) validate() error {
 func decodeOuterAttachment(raw string) (map[string]json.RawMessage, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return nil, nil
+		return map[string]json.RawMessage{}, nil
 	}
 
 	fields, err := decodeUniqueObject([]byte(trimmed), nil)
@@ -212,7 +223,7 @@ func parseMarker(raw json.RawMessage) (parsedMarker, error) {
 
 	indices, err := parseMarkerItems(fields["items"], count)
 	if err != nil {
-		return parsedMarker{}, err
+		return parsedMarker{}, fmt.Errorf("parse media marker items: %w", err)
 	}
 
 	return parsedMarker{Version: version, Type: messageType, Count: count, Indices: indices}, nil

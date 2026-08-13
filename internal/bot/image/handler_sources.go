@@ -13,13 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
-func (c Controller) downloadReferencedImages(
-	ctx context.Context,
-	imageURLs []string,
-) ([]ImageDownloadResult, int, string, error) {
-	return c.downloadImageSources(ctx, URLSources(imageURLs))
-}
-
 func (c Controller) downloadImageSources(
 	ctx context.Context,
 	sources []media.ImageSource,
@@ -29,7 +22,7 @@ func (c Controller) downloadImageSources(
 
 	budget, err := mediaBatchBudget(sources)
 	if err != nil {
-		return nil, 0, "", err
+		return nil, 0, "", fmt.Errorf("prepare referenced image media budget: %w", err)
 	}
 
 	results := make([]ImageDownloadResult, 0, len(sources))
@@ -65,46 +58,72 @@ func (c Controller) downloadImageSources(
 
 func (c Controller) downloadImageSource(ctx context.Context, source media.ImageSource, budget *media.BatchBudget) (*ImageDownloadResult, error) {
 	if err := source.Validate(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("validate image source: %w", err)
 	}
 
 	if source.MediaRef == nil {
-		return c.Deps.Runtime.DownloadImage(ctx, strings.TrimSpace(source.URL))
+		result, err := c.Deps.Runtime.DownloadImage(ctx, strings.TrimSpace(source.URL))
+		if err != nil {
+			return nil, fmt.Errorf("download image source URL: %w", err)
+		}
+
+		return result, nil
 	}
 
 	if source.MediaRef.Type == media.MessageTypeFile {
-		if c.Deps.MediaAssembler == nil {
-			return nil, errFileAnalysisUnsupported
-		}
-
-		assembled, err := c.Deps.MediaAssembler.AssembleWithByteLimit(
-			ctx,
-			*source.MediaRef,
-			budget,
-			imageDownloadByteLimit(ctx),
-		)
+		result, err := c.downloadFileImageSource(ctx, *source.MediaRef, budget)
 		if err != nil {
-			if errors.Is(err, media.ErrMediaFormat) {
-				return nil, fmt.Errorf("%w: %w", errFileAnalysisUnsupported, err)
-			}
-
-			return nil, err
+			return nil, fmt.Errorf("download file image source: %w", err)
 		}
 
-		if err := assembled.ValidateImage(); err != nil {
+		return result, nil
+	}
+
+	result, err := c.downloadImageCapabilitySource(ctx, *source.MediaRef, budget)
+	if err != nil {
+		return nil, fmt.Errorf("download image capability source: %w", err)
+	}
+
+	return result, nil
+}
+
+func (c Controller) downloadFileImageSource(
+	ctx context.Context,
+	ref media.MediaRef,
+	budget *media.BatchBudget,
+) (*ImageDownloadResult, error) {
+	if c.Deps.MediaAssembler == nil {
+		return nil, errFileAnalysisUnsupported
+	}
+
+	assembled, err := c.Deps.MediaAssembler.AssembleWithByteLimit(ctx, ref, budget, imageDownloadByteLimit(ctx))
+	if err != nil {
+		if errors.Is(err, media.ErrMediaFormat) {
 			return nil, fmt.Errorf("%w: %w", errFileAnalysisUnsupported, err)
 		}
 
-		return &ImageDownloadResult{Data: assembled.Data, MIMEType: assembled.MIMEType}, nil
+		return nil, fmt.Errorf("assemble file image source: %w", err)
 	}
 
+	if err := assembled.ValidateImage(); err != nil {
+		return nil, fmt.Errorf("%w: %w", errFileAnalysisUnsupported, err)
+	}
+
+	return &ImageDownloadResult{Data: assembled.Data, MIMEType: assembled.MIMEType}, nil
+}
+
+func (c Controller) downloadImageCapabilitySource(
+	ctx context.Context,
+	ref media.MediaRef,
+	budget *media.BatchBudget,
+) (*ImageDownloadResult, error) {
 	if c.Deps.MediaAssembler == nil {
 		return nil, media.ErrMediaFormat
 	}
 
-	assembled, err := c.Deps.MediaAssembler.Assemble(ctx, *source.MediaRef, budget)
+	assembled, err := c.Deps.MediaAssembler.Assemble(ctx, ref, budget)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("assemble image source: %w", err)
 	}
 
 	return &ImageDownloadResult{Data: assembled.Data, MIMEType: assembled.MIMEType}, nil
@@ -113,15 +132,20 @@ func (c Controller) downloadImageSource(ctx context.Context, source media.ImageS
 func mediaBatchBudget(sources []media.ImageSource) (*media.BatchBudget, error) {
 	for _, source := range sources {
 		if err := source.Validate(); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("validate media batch source: %w", err)
 		}
 
 		if source.MediaRef != nil && source.MediaRef.Type == media.MessageTypeMultiImage {
-			return media.NewBatchBudget(*source.MediaRef)
+			budget, err := media.NewBatchBudget(*source.MediaRef)
+			if err != nil {
+				return nil, fmt.Errorf("create media batch budget: %w", err)
+			}
+
+			return budget, nil
 		}
 	}
 
-	return nil, nil
+	return new(media.BatchBudget), nil
 }
 
 func URLSources(imageURLs []string) []media.ImageSource {

@@ -40,10 +40,14 @@ func NewValkeyStore(client valkey.Client, ttl time.Duration, logger *slog.Logger
 func (s *ValkeyStore) Store(ctx context.Context, meta *types.MessageContext, imageURL string) error {
 	source, err := media.NewURLSource(imageURL)
 	if err != nil {
-		return err
+		return fmt.Errorf("create observed URL source: %w", err)
 	}
 
-	return s.StoreSources(ctx, meta, []media.ImageSource{source})
+	if err := s.StoreSources(ctx, meta, []media.ImageSource{source}); err != nil {
+		return fmt.Errorf("store observed URL source: %w", err)
+	}
+
+	return nil
 }
 
 func (s *ValkeyStore) StoreSources(ctx context.Context, meta *types.MessageContext, sources []media.ImageSource) error {
@@ -76,8 +80,12 @@ func (s *ValkeyStore) StoreSources(ctx context.Context, meta *types.MessageConte
 
 func (s *ValkeyStore) Get(ctx context.Context, meta *types.MessageContext) (string, bool, error) {
 	sources, ok, err := s.GetSources(ctx, meta)
-	if err != nil || !ok || len(sources) != 1 || strings.TrimSpace(sources[0].URL) == "" {
-		return "", false, err
+	if err != nil {
+		return "", false, fmt.Errorf("get observed image sources: %w", err)
+	}
+
+	if !ok || len(sources) != 1 || strings.TrimSpace(sources[0].URL) == "" {
+		return "", false, nil
 	}
 
 	return strings.TrimSpace(sources[0].URL), true, nil
@@ -102,19 +110,19 @@ func (s *ValkeyStore) GetSources(ctx context.Context, meta *types.MessageContext
 		return nil, false, fmt.Errorf("get observed image record: %w", respErr)
 	}
 
-	raw, err := resp.ToString()
-	if err != nil {
-		if valkey.IsValkeyNil(err) {
+	raw, readErr := resp.ToString()
+	if readErr != nil {
+		if valkey.IsValkeyNil(readErr) {
 			return nil, false, nil
 		}
 
-		return nil, false, fmt.Errorf("read observed image record: %w", err)
+		return nil, false, fmt.Errorf("read observed image record: %w", readErr)
 	}
 
 	var record Record
 
-	if err := json.Unmarshal([]byte(raw), &record); err != nil {
-		return nil, false, fmt.Errorf("decode observed image record: %w", err)
+	if decodeErr := json.Unmarshal([]byte(raw), &record); decodeErr != nil {
+		return nil, false, fmt.Errorf("decode observed image record: %w", decodeErr)
 	}
 
 	if s.ttl > 0 && s.now().Sub(record.StoredAt) > s.ttl {

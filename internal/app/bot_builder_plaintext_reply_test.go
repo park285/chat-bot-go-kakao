@@ -14,6 +14,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
+type plaintextReplyContextKey struct{}
+
 func TestBuildReplyRuntimeSelectsPlaintextMarkdownTransport(t *testing.T) {
 	t.Parallel()
 
@@ -63,7 +65,7 @@ func TestConfirmedTextMarkdownAdapterDelegatesAndPreservesReplyFields(t *testing
 		ThreadScope:     7,
 		Mention:         mention,
 	}
-	ctx := context.WithValue(t.Context(), struct{}{}, "reply-context")
+	ctx := context.WithValue(t.Context(), plaintextReplyContextKey{}, "reply-context")
 	recorder := &plaintextReplyRecorder{outcome: irisreply.DeliveryFresh}
 	replier := confirmedTextMarkdownAdapter{textSender: recorder}
 
@@ -72,7 +74,7 @@ func TestConfirmedTextMarkdownAdapterDelegatesAndPreservesReplyFields(t *testing
 	require.NoError(t, err)
 	require.Equal(t, irisreply.DeliveryFresh, outcome)
 	require.Equal(t, 1, recorder.calls)
-	require.Same(t, ctx, recorder.ctx)
+	require.Equal(t, "reply-context", recorder.contextValue)
 	require.Equal(t, types.ReplyCommand{
 		RoomID:          command.RoomID,
 		Message:         "【heading】\n\n𝗵𝗲𝗹𝗹𝗼 and ⦗ code ⦘",
@@ -101,14 +103,14 @@ func TestConfirmedTextMarkdownAdapterKeepsPlaintextStable(t *testing.T) {
 }
 
 type plaintextReplyRecorder struct {
-	ctx     context.Context
-	command types.ReplyCommand
-	outcome irisreply.DeliveryOutcome
-	calls   int
+	contextValue any
+	command      types.ReplyCommand
+	outcome      irisreply.DeliveryOutcome
+	calls        int
 }
 
 func (r *plaintextReplyRecorder) SendReplyConfirmed(ctx context.Context, command types.ReplyCommand) (irisreply.DeliveryOutcome, error) {
-	r.ctx = ctx
+	r.contextValue = ctx.Value(plaintextReplyContextKey{})
 	r.command = command
 	r.calls++
 

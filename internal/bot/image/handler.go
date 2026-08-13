@@ -60,48 +60,15 @@ func (c Controller) HandleIncomingImageSourcesCommand(
 		return c.handleUnavailableDirectSource(ctx, meta, parsed)
 	}
 
-	if parsed.Kind == parse.CommandDrawImage || parsed.Kind == parse.CommandDrawImageEdit {
-		if len(sources) != 1 {
-			return c.handleUnavailableDirectSource(ctx, meta, parsed)
-		}
-
-		if sources[0].MediaRef != nil {
-			c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt, true)
-		} else {
-			imageURL, ok := singleURLSource(sources)
-			if !ok {
-				return c.handleUnavailableDirectSource(ctx, meta, parsed)
-			}
-
-			c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
-		}
-
-		return true
+	if isDrawImageCommand(parsed.Kind) {
+		return c.handleDirectDrawSources(ctx, meta, sources, parsed)
 	}
 
 	if parsed.Kind != parse.CommandAsk && parsed.Kind != parse.CommandAskImage {
 		return false
 	}
 
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return true
-	}
-
-	if strings.TrimSpace(meta.UserID) == "" {
-		c.Deps.Runtime.ObserveIgnoredCommand()
-
-		return true
-	}
-
-	if !c.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
-		return true
-	}
-
-	if c.EnqueueImageSources(ctx, meta, sources, parsed.Prompt) {
-		c.Deps.Metrics.ObserveBotAskAccepted()
-	}
-
-	return true
+	return c.handleImageQuestionSources(ctx, meta, sources, parsed.Prompt)
 }
 
 func (c Controller) HandleIncomingReferencedImageCommand(ctx context.Context, meta *types.MessageContext, imageURL string, parsed parse.ParsedCommand) bool {
@@ -135,74 +102,140 @@ func (c Controller) HandleIncomingReferencedSourcesCommand(
 
 	switch parsed.Kind {
 	case parse.CommandDrawImage, parse.CommandDrawImageEdit:
-		if len(sources) != 1 {
-			if c.Deps.Runtime.RejectIfBanned(meta) {
-				return true
-			}
-
-			if meta == nil || strings.TrimSpace(meta.UserID) == "" {
-				c.Deps.Runtime.ObserveIgnoredCommand()
-
-				return true
-			}
-
-			c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.draw.multiple_references_unsupported"), types.ReplyPolicy{
-				FailureLog: "send_draw_multiple_references_unsupported_failed",
-			})
-
-			return true
-		}
-
-		if threadReference && parsed.Kind == parse.CommandDrawImage {
-			if sources[0].MediaRef != nil {
-				c.Deps.Draw.HandleIncomingThreadReferencedDrawImageSource(ctx, meta, sources[0], parsed.Prompt)
-			} else {
-				imageURL, ok := singleURLSource(sources)
-				if !ok {
-					return c.HandleUnavailableReferencedImageCommand(ctx, meta, "", true, parsed)
-				}
-
-				c.Deps.Draw.HandleIncomingThreadReferencedDrawImage(ctx, meta, imageURL, parsed.Prompt)
-			}
-
-			return true
-		}
-
-		if sources[0].MediaRef != nil {
-			c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt, true)
-		} else {
-			imageURL, ok := singleURLSource(sources)
-			if !ok {
-				return c.HandleUnavailableReferencedImageCommand(ctx, meta, "", true, parsed)
-			}
-
-			c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
-		}
-
-		return true
+		return c.handleReferencedDrawSources(ctx, meta, sources, parsed, threadReference)
 	case parse.CommandAsk, parse.CommandAskImage:
-		if c.Deps.Runtime.RejectIfBanned(meta) {
-			return true
-		}
-
-		if strings.TrimSpace(meta.UserID) == "" {
-			c.Deps.Runtime.ObserveIgnoredCommand()
-
-			return true
-		}
-
-		if !c.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
-			return true
-		}
-
-		if c.EnqueueImageSources(ctx, meta, sources, parsed.Prompt) {
-			c.Deps.Metrics.ObserveBotAskAccepted()
-		}
-
-		return true
+		return c.handleImageQuestionSources(ctx, meta, sources, parsed.Prompt)
 	default:
 		return false
 	}
+}
+
+func isDrawImageCommand(kind parse.CommandKind) bool {
+	return kind == parse.CommandDrawImage || kind == parse.CommandDrawImageEdit
+}
+
+func (c Controller) handleDirectDrawSources(
+	ctx context.Context,
+	meta *types.MessageContext,
+	sources []media.ImageSource,
+	parsed parse.ParsedCommand,
+) bool {
+	if len(sources) != 1 {
+		return c.handleUnavailableDirectSource(ctx, meta, parsed)
+	}
+
+	if sources[0].MediaRef != nil {
+		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt, true)
+
+		return true
+	}
+
+	imageURL, ok := singleURLSource(sources)
+	if !ok {
+		return c.handleUnavailableDirectSource(ctx, meta, parsed)
+	}
+
+	c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+
+	return true
+}
+
+func (c Controller) handleReferencedDrawSources(
+	ctx context.Context,
+	meta *types.MessageContext,
+	sources []media.ImageSource,
+	parsed parse.ParsedCommand,
+	threadReference bool,
+) bool {
+	if len(sources) != 1 {
+		return c.rejectMultipleReferencedDrawSources(ctx, meta)
+	}
+
+	if threadReference && parsed.Kind == parse.CommandDrawImage {
+		return c.handleThreadReferencedDrawSource(ctx, meta, sources, parsed)
+	}
+
+	if sources[0].MediaRef != nil {
+		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt, true)
+
+		return true
+	}
+
+	imageURL, ok := singleURLSource(sources)
+	if !ok {
+		return c.HandleUnavailableReferencedImageCommand(ctx, meta, "", true, parsed)
+	}
+
+	c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+
+	return true
+}
+
+func (c Controller) rejectMultipleReferencedDrawSources(ctx context.Context, meta *types.MessageContext) bool {
+	if c.Deps.Runtime.RejectIfBanned(meta) {
+		return true
+	}
+
+	if meta == nil || strings.TrimSpace(meta.UserID) == "" {
+		c.Deps.Runtime.ObserveIgnoredCommand()
+
+		return true
+	}
+
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.draw.multiple_references_unsupported"), types.ReplyPolicy{
+		FailureLog: "send_draw_multiple_references_unsupported_failed",
+	})
+
+	return true
+}
+
+func (c Controller) handleThreadReferencedDrawSource(
+	ctx context.Context,
+	meta *types.MessageContext,
+	sources []media.ImageSource,
+	parsed parse.ParsedCommand,
+) bool {
+	if sources[0].MediaRef != nil {
+		c.Deps.Draw.HandleIncomingThreadReferencedDrawImageSource(ctx, meta, sources[0], parsed.Prompt)
+
+		return true
+	}
+
+	imageURL, ok := singleURLSource(sources)
+	if !ok {
+		return c.HandleUnavailableReferencedImageCommand(ctx, meta, "", true, parsed)
+	}
+
+	c.Deps.Draw.HandleIncomingThreadReferencedDrawImage(ctx, meta, imageURL, parsed.Prompt)
+
+	return true
+}
+
+func (c Controller) handleImageQuestionSources(
+	ctx context.Context,
+	meta *types.MessageContext,
+	sources []media.ImageSource,
+	prompt string,
+) bool {
+	if c.Deps.Runtime.RejectIfBanned(meta) {
+		return true
+	}
+
+	if strings.TrimSpace(meta.UserID) == "" {
+		c.Deps.Runtime.ObserveIgnoredCommand()
+
+		return true
+	}
+
+	if !c.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
+		return true
+	}
+
+	if c.EnqueueImageSources(ctx, meta, sources, prompt) {
+		c.Deps.Metrics.ObserveBotAskAccepted()
+	}
+
+	return true
 }
 
 func (c Controller) HandleIncomingThreadReferencedImageCommand(

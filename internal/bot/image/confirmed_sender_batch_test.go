@@ -160,19 +160,19 @@ func confirmedBatchImageReplyCommands() []draw.ImageReplyCommand {
 		{
 			RoomID:          roomID,
 			ImageData:       []byte("first-card"),
-			MIMEType:        "image/png",
+			MIMEType:        testMIMEImagePNG,
 			ClientRequestID: "help-card-1",
 		},
 		{
 			RoomID:          roomID,
 			ImageData:       []byte("second-card"),
-			MIMEType:        "image/png",
+			MIMEType:        testMIMEImagePNG,
 			ClientRequestID: "help-card-2",
 		},
 		{
 			RoomID:          roomID,
 			ImageData:       []byte("third-card"),
-			MIMEType:        "image/png",
+			MIMEType:        testMIMEImagePNG,
 			ClientRequestID: "help-card-3",
 		},
 	}

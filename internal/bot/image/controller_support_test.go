@@ -108,6 +108,7 @@ func (h *imageControllerHarness) controller() Controller {
 		Messages:       h.messages,
 		Logger:         h.logger,
 		Draw:           h.draw,
+		DrawState:      h.draw,
 		Answer:         h.answer,
 	}}
 }

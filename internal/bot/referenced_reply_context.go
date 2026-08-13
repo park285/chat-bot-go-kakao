@@ -45,21 +45,9 @@ type referencedReplyWire struct {
 }
 
 func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyContext {
-	if msg == nil {
+	context, ok := newReferencedReplyContext(msg)
+	if !ok {
 		return referencedReplyContext{}
-	}
-
-	explicit := strings.TrimSpace(msg.Type) == image.ReplyMessageType
-	thread := msg.ThreadScope > 1 && strings.TrimSpace(msg.ThreadID) != ""
-
-	if !explicit && !thread {
-		return referencedReplyContext{}
-	}
-
-	context := referencedReplyContext{
-		Applicable:      true,
-		ExplicitReply:   explicit,
-		ThreadReference: !explicit && thread,
 	}
 
 	capabilitySources, mediaDeclared, mediaErr := media.ParseReferencedSources(msg.Attachment, mediaCapabilityIdentity(msg))
@@ -72,9 +60,8 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 		context.VisualDeclared = true
 	}
 
-	var wire referencedReplyWire
-
-	if err := json.Unmarshal([]byte(strings.TrimSpace(msg.Attachment)), &wire); err != nil {
+	wire, ok := decodeReferencedReplyWire(msg.Attachment)
+	if !ok {
 		return context
 	}
 
@@ -82,26 +69,69 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 	context.SourceType = referencedSourceType(wire.SourceType, wire.SourceTypeAlt)
 
 	if mediaDeclared {
-		context.SourceText = strings.TrimSpace(wire.SourceMessage)
-		if context.SourceText == "" {
-			context.SourceText = strings.TrimSpace(wire.SourceMessageAlt)
-		}
+		return applyReferencedCapabilityContext(context, wire, capabilitySources, mediaErr)
+	}
 
-		if mediaErr != nil || !imageCapabilitySourcesUsable(capabilitySources) {
-			return context
-		}
+	return applyLegacyReferencedContext(context, msg, wire)
+}
 
-		markerType := capabilitySources[0].MediaRef.Type
-		if context.SourceType != "" && context.SourceType != markerType {
-			return context
-		}
+func newReferencedReplyContext(msg *types.IncomingMessage) (referencedReplyContext, bool) {
+	if msg == nil {
+		return referencedReplyContext{}, false
+	}
 
-		context.SourceType = markerType
-		context.ImageSources = capabilitySources
+	explicit := strings.TrimSpace(msg.Type) == image.ReplyMessageType
+	thread := msg.ThreadScope > 1 && strings.TrimSpace(msg.ThreadID) != ""
 
+	if !explicit && !thread {
+		return referencedReplyContext{}, false
+	}
+
+	return referencedReplyContext{
+		Applicable:      true,
+		ExplicitReply:   explicit,
+		ThreadReference: !explicit && thread,
+	}, true
+}
+
+func decodeReferencedReplyWire(attachment string) (referencedReplyWire, bool) {
+	var wire referencedReplyWire
+
+	if err := json.Unmarshal([]byte(strings.TrimSpace(attachment)), &wire); err != nil {
+		return referencedReplyWire{}, false
+	}
+
+	return wire, true
+}
+
+func applyReferencedCapabilityContext(
+	context referencedReplyContext,
+	wire referencedReplyWire,
+	capabilitySources []media.ImageSource,
+	mediaErr error,
+) referencedReplyContext {
+	context.SourceText = referencedSourceText(wire)
+
+	if mediaErr != nil || !imageCapabilitySourcesUsable(capabilitySources) {
 		return context
 	}
 
+	markerType := capabilitySources[0].MediaRef.Type
+	if context.SourceType != "" && context.SourceType != markerType {
+		return context
+	}
+
+	context.SourceType = markerType
+	context.ImageSources = capabilitySources
+
+	return context
+}
+
+func applyLegacyReferencedContext(
+	context referencedReplyContext,
+	msg *types.IncomingMessage,
+	wire referencedReplyWire,
+) referencedReplyContext {
 	if context.SourceType == "" {
 		resolution := image.ResolveReferencedImage(msg.Type, msg.Attachment, msg.ThreadID, msg.ThreadScope)
 		if resolution.URL != "" {
@@ -113,10 +143,7 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 		return context
 	}
 
-	context.SourceText = strings.TrimSpace(wire.SourceMessage)
-	if context.SourceText == "" {
-		context.SourceText = strings.TrimSpace(wire.SourceMessageAlt)
-	}
+	context.SourceText = referencedSourceText(wire)
 
 	context.VisualDeclared = context.SourceType == "2" || context.SourceType == "27" || context.SourceType == "71"
 	context.Truncated = wire.SourceImagesTruncated
@@ -139,6 +166,14 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 	}
 
 	return context
+}
+
+func referencedSourceText(wire referencedReplyWire) string {
+	if sourceText := strings.TrimSpace(wire.SourceMessage); sourceText != "" {
+		return sourceText
+	}
+
+	return strings.TrimSpace(wire.SourceMessageAlt)
 }
 
 func referencedMediaKeyDeclared(attachment string) bool {

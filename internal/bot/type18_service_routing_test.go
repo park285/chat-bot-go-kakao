@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"fmt"
+	"errors"
 	"testing"
 
 	iris "github.com/park285/iris-client-go/iris"
@@ -158,7 +158,7 @@ var _ iris.MediaClient = (*type18ServiceMediaClient)(nil)
 func (client *type18ServiceMediaClient) FetchMediaChunk(_ context.Context, request iris.MediaChunkRequest) (*iris.MediaChunkResponse, error) {
 	client.calls++
 	if request.Offset != 0 || len(client.data) == 0 {
-		return nil, fmt.Errorf("unexpected media chunk request")
+		return nil, errors.New("unexpected media chunk request")
 	}
 
 	digest := sha256.Sum256(client.data)

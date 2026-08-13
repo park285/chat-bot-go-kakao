@@ -75,7 +75,7 @@ func (ref *MediaRef) UnmarshalJSON(data []byte) error {
 		MediaCount:         *decoded.MediaCount,
 	}
 	if err := candidate.Validate(); err != nil {
-		return err
+		return fmt.Errorf("validate decoded media ref: %w", err)
 	}
 
 	*ref = candidate
@@ -84,7 +84,7 @@ func (ref *MediaRef) UnmarshalJSON(data []byte) error {
 }
 
 // Validate는 broker 요청에 필요한 identity와 media cardinality를 검증한다.
-func (ref MediaRef) Validate() error {
+func (ref *MediaRef) Validate() error {
 	if ref.Version != MediaRefVersion {
 		return fmt.Errorf("%w: unsupported version", ErrInvalidMediaRef)
 	}
@@ -114,7 +114,7 @@ func (ref MediaRef) Validate() error {
 	return nil
 }
 
-func (ref MediaRef) chunkRequest(offset int64) iris.MediaChunkRequest {
+func (ref *MediaRef) chunkRequest(offset int64) iris.MediaChunkRequest {
 	return iris.MediaChunkRequest{
 		MessageID:          strings.TrimSpace(ref.MessageID),
 		SourceGenerationID: ref.SourceGenerationID,
@@ -141,7 +141,7 @@ type ChunkResponse struct {
 
 // MarshalJSON는 canonical media chunk 필드만 출력한다.
 func (response ChunkResponse) MarshalJSON() ([]byte, error) {
-	return json.Marshal(struct {
+	raw, err := json.Marshal(struct {
 		ChunkBase64 string `json:"chunkBase64"`
 		TotalLength int64  `json:"totalLength"`
 		MIMEType    string `json:"mimeType"`
@@ -156,6 +156,11 @@ func (response ChunkResponse) MarshalJSON() ([]byte, error) {
 		EOF:         response.EOF,
 		MediaCount:  response.MediaCount,
 	})
+	if err != nil {
+		return nil, fmt.Errorf("marshal canonical media chunk response: %w", err)
+	}
+
+	return raw, nil
 }
 
 // UnmarshalJSON는 별칭과 unknown field를 거부하고 여섯 필드의 존재를 모두 요구한다.

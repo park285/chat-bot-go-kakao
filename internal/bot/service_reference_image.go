@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -21,10 +22,7 @@ func (s *Service) handleIncomingReferencedImage(
 		return false
 	}
 
-	// 오픈톡 질문은 Iris가 같은 source row에서 만든 canonical 이미지 capability에만 연결한다.
-	// srcLogId가 없거나 현재 threadId와 다르면 사용자·쓰레드 세션 격리를 위해 텍스트 경로로 넘긴다.
-	if reference.ThreadReference && isQuestionCommand(parsed.Kind) &&
-		!reference.matchesThreadSourceImage(msg.ThreadID) {
+	if invalidThreadSourceImageReference(msg, parsed, reference) {
 		if reference.MediaDeclared {
 			return newImagePackageController(s).HandleUnavailableReferencedImageCommand(
 				ctx,
@@ -43,6 +41,32 @@ func (s *Service) handleIncomingReferencedImage(
 	controller := newImagePackageController(s)
 	imageMeta := imageMetaFromMessageContext(meta)
 
+	if handleReferencedVisualSources(ctx, msg, meta, parsed, reference, controller, imageMeta, s.logger) {
+		return true
+	}
+
+	return handleUnavailableReferencedVisual(ctx, msg, meta, parsed, reference, controller, imageMeta, s.logger)
+}
+
+func invalidThreadSourceImageReference(
+	msg *types.IncomingMessage,
+	parsed parse.ParsedCommand,
+	reference referencedReplyContext,
+) bool {
+	return reference.ThreadReference && isQuestionCommand(parsed.Kind) &&
+		!reference.matchesThreadSourceImage(msg.ThreadID)
+}
+
+func handleReferencedVisualSources(
+	ctx context.Context,
+	msg *types.IncomingMessage,
+	meta *types.MessageContext,
+	parsed parse.ParsedCommand,
+	reference referencedReplyContext,
+	controller image.Controller,
+	imageMeta *types.MessageContext,
+	logger *slog.Logger,
+) bool {
 	if len(reference.ImageSources) > 0 {
 		if controller.HandleIncomingReferencedSourcesCommand(
 			ctx,
@@ -51,7 +75,7 @@ func (s *Service) handleIncomingReferencedImage(
 			parsed,
 			reference.ThreadReference,
 		) {
-			logHandledImageCommand(s.logger, msg, meta, parsed)
+			logHandledImageCommand(logger, msg, meta, parsed)
 
 			return true
 		}
@@ -65,12 +89,25 @@ func (s *Service) handleIncomingReferencedImage(
 			parsed,
 			reference.ThreadReference,
 		) {
-			logHandledImageCommand(s.logger, msg, meta, parsed)
+			logHandledImageCommand(logger, msg, meta, parsed)
 
 			return true
 		}
 	}
 
+	return false
+}
+
+func handleUnavailableReferencedVisual(
+	ctx context.Context,
+	msg *types.IncomingMessage,
+	meta *types.MessageContext,
+	parsed parse.ParsedCommand,
+	reference referencedReplyContext,
+	controller image.Controller,
+	imageMeta *types.MessageContext,
+	logger *slog.Logger,
+) bool {
 	visualUnavailable := reference.VisualDeclared && referencedImageCount(reference) == 0
 	legacyExplicitUnavailable := reference.ExplicitReply &&
 		(parsed.Kind == parse.CommandDrawImage || parsed.Kind == parse.CommandDrawImageEdit)
@@ -82,7 +119,7 @@ func (s *Service) handleIncomingReferencedImage(
 		strings.TrimSpace(msg.Attachment) != "",
 		parsed,
 	) {
-		logHandledImageCommand(s.logger, msg, meta, parsed)
+		logHandledImageCommand(logger, msg, meta, parsed)
 
 		return true
 	}

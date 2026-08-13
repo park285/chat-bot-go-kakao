@@ -50,7 +50,7 @@ func TestAssemblerUsesTypedIrisClientAndLosslessIdentityOnEveryChunk(t *testing.
 	ref.ChatID = "9223372036854775806"
 	ref.ChatLogID = "9223372036854775805"
 
-	client := &scriptedIrisClient{responses: chunkResponses(data, MaxChunkBytes, "image/gif", 1)}
+	client := &scriptedIrisClient{responses: chunkResponses(data, MaxChunkBytes, mimeImageGIF, 1)}
 
 	assembler, err := NewAssembler(client)
 	if err != nil {
@@ -70,7 +70,17 @@ func TestAssemblerUsesTypedIrisClientAndLosslessIdentityOnEveryChunk(t *testing.
 		t.Fatalf("request count = %d, want 3", len(client.requests))
 	}
 
-	for index, request := range client.requests {
+	assertMediaChunkRequests(t, client.requests, ref)
+
+	if client.requests[0].Offset != 0 || client.requests[1].Offset != MaxChunkBytes || client.requests[2].Offset != 2*MaxChunkBytes {
+		t.Fatalf("offsets = %d,%d,%d, want 0,%d,%d", client.requests[0].Offset, client.requests[1].Offset, client.requests[2].Offset, MaxChunkBytes, 2*MaxChunkBytes)
+	}
+}
+
+func assertMediaChunkRequests(t *testing.T, requests []iris.MediaChunkRequest, ref MediaRef) {
+	t.Helper()
+
+	for index, request := range requests {
 		if request.MessageID != ref.MessageID || request.SourceGenerationID != ref.SourceGenerationID ||
 			request.RawSourceLogID != ref.RawSourceLogID || request.SourceLogID != ref.SourceLogID ||
 			request.ChatID != ref.ChatID || request.ChatLogID != ref.ChatLogID ||
@@ -81,10 +91,6 @@ func TestAssemblerUsesTypedIrisClientAndLosslessIdentityOnEveryChunk(t *testing.
 		if request.Length != MaxChunkBytes {
 			t.Fatalf("request[%d].Length = %d, want max-length %d", index, request.Length, MaxChunkBytes)
 		}
-	}
-
-	if client.requests[0].Offset != 0 || client.requests[1].Offset != MaxChunkBytes || client.requests[2].Offset != 2*MaxChunkBytes {
-		t.Fatalf("offsets = %d,%d,%d, want 0,%d,%d", client.requests[0].Offset, client.requests[1].Offset, client.requests[2].Offset, MaxChunkBytes, 2*MaxChunkBytes)
 	}
 }
 
@@ -222,10 +228,10 @@ func TestAssemblerRequiresStableMatchingMediaCount(t *testing.T) {
 		name      string
 		responses []ChunkResponse
 	}{
-		{"missing", internalChunkResponses(data, len(data), "image/gif", 0)},
-		{"mismatch", internalChunkResponses(data, len(data), "image/gif", 1)},
+		{"missing", internalChunkResponses(data, len(data), mimeImageGIF, 0)},
+		{"mismatch", internalChunkResponses(data, len(data), mimeImageGIF, 1)},
 		{"changes", func() []ChunkResponse {
-			responses := internalChunkResponses(testGIFData(MaxChunkBytes+6), MaxChunkBytes, "image/gif", 2)
+			responses := internalChunkResponses(testGIFData(MaxChunkBytes+6), MaxChunkBytes, mimeImageGIF, 2)
 
 			responses[1].MediaCount = 3
 
@@ -249,7 +255,7 @@ func TestAssemblerRequiresStableMatchingMediaCount(t *testing.T) {
 
 func TestAssemblerDoesNotReplayStaleChunk(t *testing.T) {
 	data := []byte("GIF89a payload")
-	first := chunkResponse(data[:6], int64(len(data)), false, "image/gif", 1, sha256Hex(data))
+	first := chunkResponse(data[:6], int64(len(data)), false, mimeImageGIF, 1, sha256Hex(data))
 	fetcher := &scriptedFetcher{responses: []ChunkResponse{first, first, first}}
 	assembler := &Assembler{fetcher: fetcher}
 
@@ -265,7 +271,7 @@ func TestAssemblerDoesNotReplayStaleChunk(t *testing.T) {
 
 func TestAssemblerAcceptsShortFinalChunkForMaxLengthRequest(t *testing.T) {
 	data := []byte("GIF89a")
-	client := &scriptedIrisClient{responses: chunkResponses(data, len(data), "image/gif", 1)}
+	client := &scriptedIrisClient{responses: chunkResponses(data, len(data), mimeImageGIF, 1)}
 
 	assembler, err := NewAssembler(client)
 	if err != nil {
@@ -287,7 +293,7 @@ func TestAssemblerRejectsCustomMediaClientContractViolations(t *testing.T) {
 		return &iris.MediaChunkResponse{
 			ChunkBase64: base64.StdEncoding.EncodeToString(data),
 			TotalLength: int64(len(data)),
-			MIMEType:    "image/gif",
+			MIMEType:    mimeImageGIF,
 			SHA256:      sha256Hex(data),
 			EOF:         true,
 			MediaCount:  1,
@@ -354,28 +360,28 @@ func TestAssemblerRejectsUnstableMetadataIntegrityAndMagic(t *testing.T) {
 		want      error
 	}{
 		{"total", func() []ChunkResponse {
-			responses := internalChunkResponses(data, MaxChunkBytes, "image/gif", 1)
+			responses := internalChunkResponses(data, MaxChunkBytes, mimeImageGIF, 1)
 			responses[0].TotalLength++
 
 			return responses
 		}(), ErrMediaMetadata},
 		{"mime", func() []ChunkResponse {
-			responses := internalChunkResponses(data, MaxChunkBytes, "image/gif", 1)
+			responses := internalChunkResponses(data, MaxChunkBytes, mimeImageGIF, 1)
 
-			responses[1].MIMEType = "image/png"
+			responses[1].MIMEType = mimeImagePNG
 
 			return responses
 		}(), ErrMediaMetadata},
 		{"sha", func() []ChunkResponse {
-			responses := internalChunkResponses([]byte("GIF89a payload"), len("GIF89a payload"), "image/gif", 1)
+			responses := internalChunkResponses([]byte("GIF89a payload"), len("GIF89a payload"), mimeImageGIF, 1)
 
 			responses[0].SHA256 = strings.Repeat("0", 64)
 
 			return responses
 		}(), ErrMediaIntegrity},
-		{"magic", internalChunkResponses([]byte("not-a-gif"), 32, "image/gif", 1), ErrMediaFormat},
+		{"magic", internalChunkResponses([]byte("not-a-gif"), 32, mimeImageGIF, 1), ErrMediaFormat},
 		{"premature eof", func() []ChunkResponse {
-			response := chunkResponse(data[:6], int64(len(data)), true, "image/gif", 1, sha256Hex(data))
+			response := chunkResponse(data[:6], int64(len(data)), true, mimeImageGIF, 1, sha256Hex(data))
 			return []ChunkResponse{response}
 		}(), ErrMediaIncomplete},
 	}

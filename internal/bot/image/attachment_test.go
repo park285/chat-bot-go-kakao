@@ -291,7 +291,7 @@ func TestDownloadImageWithClient_AcceptsImageContentType(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Content-Type", testMIMEImagePNG)
 		w.WriteHeader(http.StatusOK)
 		writeResponseBody(t, w, []byte("fake-png-data"))
 	}))
@@ -302,8 +302,8 @@ func TestDownloadImageWithClient_AcceptsImageContentType(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if result.MIMEType != "image/png" {
-		t.Errorf("MIMEType = %q, want %q", result.MIMEType, "image/png")
+	if result.MIMEType != testMIMEImagePNG {
+		t.Errorf("MIMEType = %q, want %q", result.MIMEType, testMIMEImagePNG)
 	}
 
 	if string(result.Data) != "fake-png-data" {
@@ -315,7 +315,7 @@ func TestDownloadImageWithClient_RespectsContextByteLimit(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Content-Type", testMIMEImagePNG)
 		w.WriteHeader(http.StatusOK)
 		writeResponseBody(t, w, []byte("123456"))
 	}))

@@ -36,9 +36,17 @@ func TestObservedStoreWritesCapabilitySourceAndReadsLegacyImageURL(t *testing.T)
 		t.Fatalf("NewCapabilitySource() error = %v", err)
 	}
 
-	if err := store.StoreSources(t.Context(), meta, []media.ImageSource{source}); err != nil {
-		t.Fatalf("StoreSources() error = %v", err)
+	if storeErr := store.StoreSources(t.Context(), meta, []media.ImageSource{source}); storeErr != nil {
+		t.Fatalf("StoreSources() error = %v", storeErr)
 	}
+
+	assertCapabilitySourceRecord(t, store, meta)
+	assertLegacyURLRecord(t, store, now)
+	assertAmbiguousSourceRecordRejected(t, store, source, now)
+}
+
+func assertCapabilitySourceRecord(t *testing.T, store *InMemoryStore, meta *types.MessageContext) {
+	t.Helper()
 
 	key, err := StoreKey(meta)
 	if err != nil {
@@ -58,17 +66,21 @@ func TestObservedStoreWritesCapabilitySourceAndReadsLegacyImageURL(t *testing.T)
 	if strings.Contains(string(raw), `"imageUrl"`) {
 		t.Fatalf("new record contains legacy imageUrl: %s", raw)
 	}
+}
 
-	legacyMeta := &types.MessageContext{RoomID: captureTestRoomID, ChatLogID: "legacy-image", ObservedThreadID: "legacy-image"}
+func assertLegacyURLRecord(t *testing.T, store *InMemoryStore, now time.Time) {
+	t.Helper()
 
-	legacyKey, err := StoreKey(legacyMeta)
+	meta := &types.MessageContext{RoomID: captureTestRoomID, ChatLogID: "legacy-image", ObservedThreadID: "legacy-image"}
+
+	key, err := StoreKey(meta)
 	if err != nil {
 		t.Fatalf("legacy StoreKey() error = %v", err)
 	}
 
-	store.items[legacyKey] = &Record{ImageURL: "https://example.test/legacy.jpg", Meta: SnapshotMessage(legacyMeta), StoredAt: now}
+	store.items[key] = &Record{ImageURL: "https://example.test/legacy.jpg", Meta: SnapshotMessage(meta), StoredAt: now}
 
-	got, ok, err := store.GetSources(t.Context(), legacyMeta)
+	got, ok, err := store.GetSources(t.Context(), meta)
 	if err != nil {
 		t.Fatalf("GetSources(legacy) error = %v", err)
 	}
@@ -76,21 +88,25 @@ func TestObservedStoreWritesCapabilitySourceAndReadsLegacyImageURL(t *testing.T)
 	if !ok || len(got) != 1 || got[0].URL != "https://example.test/legacy.jpg" || got[0].MediaRef != nil {
 		t.Fatalf("GetSources(legacy) = (%#v, %t), want URL source", got, ok)
 	}
+}
 
-	ambiguousMeta := &types.MessageContext{RoomID: captureTestRoomID, ChatLogID: "ambiguous", ObservedThreadID: "ambiguous"}
+func assertAmbiguousSourceRecordRejected(t *testing.T, store *InMemoryStore, source media.ImageSource, now time.Time) {
+	t.Helper()
 
-	ambiguousKey, err := StoreKey(ambiguousMeta)
+	meta := &types.MessageContext{RoomID: captureTestRoomID, ChatLogID: "ambiguous", ObservedThreadID: "ambiguous"}
+
+	key, err := StoreKey(meta)
 	if err != nil {
 		t.Fatalf("ambiguous StoreKey() error = %v", err)
 	}
 
-	store.items[ambiguousKey] = &Record{
+	store.items[key] = &Record{
 		Sources:  []media.ImageSource{source},
 		ImageURL: "https://example.test/legacy.jpg",
-		Meta:     SnapshotMessage(ambiguousMeta),
+		Meta:     SnapshotMessage(meta),
 		StoredAt: now,
 	}
-	if _, ok, err := store.GetSources(t.Context(), ambiguousMeta); err == nil || ok {
+	if _, ok, err := store.GetSources(t.Context(), meta); err == nil || ok {
 		t.Fatalf("GetSources(ambiguous) = (ok=%t, err=%v), want rejection", ok, err)
 	}
 }
