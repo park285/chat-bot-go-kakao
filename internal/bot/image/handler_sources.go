@@ -31,12 +31,14 @@ func (c Controller) downloadImageSources(
 	if err != nil {
 		return nil, 0, "", err
 	}
+
 	results := make([]ImageDownloadResult, 0, len(sources))
 	totalBytes := 0
 
 	for _, source := range sources {
 		failedURL := strings.TrimSpace(source.URL)
 		remainingBytes := MaxImageDownloadSize - totalBytes
+
 		if remainingBytes <= 0 {
 			return nil, 0, failedURL, errReferencedImagesTooLarge
 		}
@@ -65,13 +67,16 @@ func (c Controller) downloadImageSource(ctx context.Context, source media.ImageS
 	if err := source.Validate(); err != nil {
 		return nil, err
 	}
+
 	if source.MediaRef == nil {
 		return c.Deps.Runtime.DownloadImage(ctx, strings.TrimSpace(source.URL))
 	}
+
 	if source.MediaRef.Type == media.MessageTypeFile {
 		if c.Deps.MediaAssembler == nil {
 			return nil, errFileAnalysisUnsupported
 		}
+
 		assembled, err := c.Deps.MediaAssembler.AssembleWithByteLimit(
 			ctx,
 			*source.MediaRef,
@@ -82,20 +87,26 @@ func (c Controller) downloadImageSource(ctx context.Context, source media.ImageS
 			if errors.Is(err, media.ErrMediaFormat) {
 				return nil, fmt.Errorf("%w: %w", errFileAnalysisUnsupported, err)
 			}
+
 			return nil, err
 		}
+
 		if err := assembled.ValidateImage(); err != nil {
 			return nil, fmt.Errorf("%w: %w", errFileAnalysisUnsupported, err)
 		}
+
 		return &ImageDownloadResult{Data: assembled.Data, MIMEType: assembled.MIMEType}, nil
 	}
+
 	if c.Deps.MediaAssembler == nil {
 		return nil, media.ErrMediaFormat
 	}
+
 	assembled, err := c.Deps.MediaAssembler.Assemble(ctx, *source.MediaRef, budget)
 	if err != nil {
 		return nil, err
 	}
+
 	return &ImageDownloadResult{Data: assembled.Data, MIMEType: assembled.MIMEType}, nil
 }
 
@@ -104,10 +115,12 @@ func mediaBatchBudget(sources []media.ImageSource) (*media.BatchBudget, error) {
 		if err := source.Validate(); err != nil {
 			return nil, err
 		}
+
 		if source.MediaRef != nil && source.MediaRef.Type == media.MessageTypeMultiImage {
 			return media.NewBatchBudget(*source.MediaRef)
 		}
 	}
+
 	return nil, nil
 }
 
@@ -118,8 +131,10 @@ func URLSources(imageURLs []string) []media.ImageSource {
 		if err != nil {
 			return nil
 		}
+
 		sources = append(sources, source)
 	}
+
 	return sources
 }
 
@@ -127,6 +142,7 @@ func validVisionSources(sources []media.ImageSource) bool {
 	if len(sources) > MaxReferencedImageCount || media.ValidateImageSourceSet(sources) != nil {
 		return false
 	}
+
 	return true
 }
 
@@ -134,7 +150,9 @@ func singleURLSource(sources []media.ImageSource) (string, bool) {
 	if len(sources) != 1 || sources[0].MediaRef != nil {
 		return "", false
 	}
+
 	value := strings.TrimSpace(sources[0].URL)
+
 	return value, value != ""
 }
 
@@ -142,20 +160,26 @@ func (c Controller) handleUnavailableDirectSource(ctx context.Context, meta *typ
 	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
 		return false
 	}
+
 	if parsed.Kind != parse.CommandAsk && parsed.Kind != parse.CommandAskImage &&
 		parsed.Kind != parse.CommandDrawImage && parsed.Kind != parse.CommandDrawImageEdit {
 		return false
 	}
+
 	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return true
 	}
+
 	if meta == nil || strings.TrimSpace(meta.UserID) == "" {
 		c.Deps.Runtime.ObserveIgnoredCommand()
+
 		return true
 	}
+
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.download_failed"), types.ReplyPolicy{
 		FailureLog: "send_image_download_failure_message_failed",
 	})
+
 	return true
 }
 

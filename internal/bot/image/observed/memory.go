@@ -29,6 +29,7 @@ func (s *InMemoryStore) Store(ctx context.Context, meta *types.MessageContext, i
 	if err != nil {
 		return err
 	}
+
 	return s.StoreSources(ctx, meta, []media.ImageSource{source})
 }
 
@@ -63,6 +64,7 @@ func (s *InMemoryStore) Get(ctx context.Context, meta *types.MessageContext) (st
 	if err != nil || !ok || len(sources) != 1 || strings.TrimSpace(sources[0].URL) == "" {
 		return "", false, err
 	}
+
 	return strings.TrimSpace(sources[0].URL), true, nil
 }
 
@@ -85,10 +87,12 @@ func (s *InMemoryStore) GetSources(_ context.Context, meta *types.MessageContext
 
 		return nil, false, nil
 	}
+
 	sources, err := record.ImageSources()
 	if err != nil {
 		return nil, false, fmt.Errorf("decode observed image sources: %w", err)
 	}
+
 	return sources, true, nil
 }
 

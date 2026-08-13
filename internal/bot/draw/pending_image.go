@@ -28,9 +28,11 @@ func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *types
 		if err != nil {
 			return DrawImageBlob{}, err
 		}
+
 		if result == nil {
 			return DrawImageBlob{}, errDrawImageDownloadNoResult
 		}
+
 		return DrawImageBlob{Data: result.Data, MIMEType: result.MIMEType}, nil
 	}, imageURL, true)
 }
@@ -135,9 +137,11 @@ func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *types.M
 		if err != nil {
 			return DrawImageBlob{}, err
 		}
+
 		if result == nil {
 			return DrawImageBlob{}, errDrawImageDownloadNoResult
 		}
+
 		return DrawImageBlob{Data: result.Data, MIMEType: result.MIMEType}, nil
 	}, imageURL, true)
 }
@@ -162,6 +166,7 @@ func (s Controller) loadDrawEditBaseImage(ctx context.Context, meta *types.Messa
 
 		return DrawImageBlob{}, false
 	}
+
 	if len(result.Data) == 0 {
 		s.handleDrawInputError(ctx, meta, errDrawImageInputEmpty, failureURL)
 

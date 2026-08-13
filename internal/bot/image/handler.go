@@ -55,6 +55,7 @@ func (c Controller) HandleIncomingImageSourcesCommand(
 	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
 		return false
 	}
+
 	if !validVisionSources(sources) {
 		return c.handleUnavailableDirectSource(ctx, meta, parsed)
 	}
@@ -63,6 +64,7 @@ func (c Controller) HandleIncomingImageSourcesCommand(
 		if len(sources) != 1 {
 			return c.handleUnavailableDirectSource(ctx, meta, parsed)
 		}
+
 		if sources[0].MediaRef != nil {
 			c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt, true)
 		} else {
@@ -70,6 +72,7 @@ func (c Controller) HandleIncomingImageSourcesCommand(
 			if !ok {
 				return c.handleUnavailableDirectSource(ctx, meta, parsed)
 			}
+
 			c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
 		}
 
@@ -125,6 +128,7 @@ func (c Controller) HandleIncomingReferencedSourcesCommand(
 	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
 		return false
 	}
+
 	if !validVisionSources(sources) {
 		return c.HandleUnavailableReferencedImageCommand(ctx, meta, "", true, parsed)
 	}
@@ -157,6 +161,7 @@ func (c Controller) HandleIncomingReferencedSourcesCommand(
 				if !ok {
 					return c.HandleUnavailableReferencedImageCommand(ctx, meta, "", true, parsed)
 				}
+
 				c.Deps.Draw.HandleIncomingThreadReferencedDrawImage(ctx, meta, imageURL, parsed.Prompt)
 			}
 
@@ -170,6 +175,7 @@ func (c Controller) HandleIncomingReferencedSourcesCommand(
 			if !ok {
 				return c.HandleUnavailableReferencedImageCommand(ctx, meta, "", true, parsed)
 			}
+
 			c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
 		}
 
@@ -321,6 +327,7 @@ func (c Controller) ProcessImageSources(ctx context.Context, meta *types.Message
 
 			return
 		}
+
 		c.Deps.Runtime.LogImageDownloadFailure(userID, err, failedURL)
 		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.download_failed"), types.ReplyPolicy{
 			FailureLog: "send_image_download_failure_message_failed",

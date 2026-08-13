@@ -42,6 +42,7 @@ func (s *ValkeyStore) Store(ctx context.Context, meta *types.MessageContext, ima
 	if err != nil {
 		return err
 	}
+
 	return s.StoreSources(ctx, meta, []media.ImageSource{source})
 }
 
@@ -78,6 +79,7 @@ func (s *ValkeyStore) Get(ctx context.Context, meta *types.MessageContext) (stri
 	if err != nil || !ok || len(sources) != 1 || strings.TrimSpace(sources[0].URL) == "" {
 		return "", false, err
 	}
+
 	return strings.TrimSpace(sources[0].URL), true, nil
 }
 
@@ -96,6 +98,7 @@ func (s *ValkeyStore) GetSources(ctx context.Context, meta *types.MessageContext
 		if valkey.IsValkeyNil(respErr) {
 			return nil, false, nil
 		}
+
 		return nil, false, fmt.Errorf("get observed image record: %w", respErr)
 	}
 
@@ -104,6 +107,7 @@ func (s *ValkeyStore) GetSources(ctx context.Context, meta *types.MessageContext
 		if valkey.IsValkeyNil(err) {
 			return nil, false, nil
 		}
+
 		return nil, false, fmt.Errorf("read observed image record: %w", err)
 	}
 
@@ -116,10 +120,12 @@ func (s *ValkeyStore) GetSources(ctx context.Context, meta *types.MessageContext
 	if s.ttl > 0 && s.now().Sub(record.StoredAt) > s.ttl {
 		return nil, false, nil
 	}
+
 	sources, err := record.ImageSources()
 	if err != nil {
 		return nil, false, fmt.Errorf("decode observed image sources: %w", err)
 	}
+
 	return sources, true, nil
 }
 

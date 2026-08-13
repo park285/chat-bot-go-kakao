@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"bytes"
 	"errors"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 
 func TestCapabilityDrawImageSourceReturnsBlobWithoutURL(t *testing.T) {
 	client := &type18ServiceMediaClient{data: []byte("GIF89a draw-image"), mimeType: "image/gif"}
+
 	assembler, err := media.NewAssembler(client)
 	if err != nil {
 		t.Fatalf("NewAssembler() error = %v", err)
@@ -34,9 +36,11 @@ func TestCapabilityDrawImageSourceReturnsBlobWithoutURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("assembleDrawImageSource() error = %v", err)
 	}
-	if string(blob.Data) != string(client.data) || blob.MIMEType != client.mimeType {
+
+	if !bytes.Equal(blob.Data, client.data) || blob.MIMEType != client.mimeType {
 		t.Fatalf("blob = %#v, want in-memory image", blob)
 	}
+
 	if client.calls != 1 {
 		t.Fatalf("media broker calls = %d, want 1", client.calls)
 	}
@@ -44,6 +48,7 @@ func TestCapabilityDrawImageSourceReturnsBlobWithoutURL(t *testing.T) {
 
 func TestCapabilityDrawImageSourceRejectsNonImageBeforeDraw(t *testing.T) {
 	client := &type18ServiceMediaClient{data: []byte("%PDF-1.7"), mimeType: "application/pdf"}
+
 	assembler, err := media.NewAssembler(client)
 	if err != nil {
 		t.Fatalf("NewAssembler() error = %v", err)

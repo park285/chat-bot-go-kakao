@@ -59,6 +59,7 @@ func (fetcher irisChunkFetcher) FetchChunk(
 	if err != nil {
 		return ChunkResponse{}, err
 	}
+
 	if response == nil {
 		return ChunkResponse{}, ErrInvalidChunkResponse
 	}
@@ -83,6 +84,7 @@ func NewAssembler(client iris.MediaClient) (*Assembler, error) {
 	if client == nil {
 		return nil, ErrMediaClientNil
 	}
+
 	return &Assembler{fetcher: irisChunkFetcher{client: client}}, nil
 }
 
@@ -111,9 +113,11 @@ func NewBatchBudget(ref MediaRef) (*BatchBudget, error) {
 	if err := ref.Validate(); err != nil {
 		return nil, err
 	}
+
 	if ref.Type != MessageTypeMultiImage {
 		return nil, fmt.Errorf("%w: batch budget requires type 27", ErrMediaBudgetMismatch)
 	}
+
 	return &BatchBudget{
 		identity:  identityFor(ref),
 		committed: make(map[int]struct{}, ref.MediaCount),
@@ -138,24 +142,30 @@ func (budget *BatchBudget) reserve(ref MediaRef, total int64) (func(bool), error
 	if budget == nil {
 		return nil, ErrMediaBudgetNil
 	}
+
 	budget.mu.Lock()
 	defer budget.mu.Unlock()
 
 	if budget.identity != identityFor(ref) {
 		return nil, ErrMediaBudgetMismatch
 	}
+
 	if _, ok := budget.committed[ref.MediaIndex]; ok {
 		return nil, ErrMediaAlreadyConsumed
 	}
+
 	if _, ok := budget.reserved[ref.MediaIndex]; ok {
 		return nil, ErrMediaAlreadyConsumed
 	}
+
 	if total <= 0 || total > MaxImageBytes-budget.used {
 		return nil, ErrMediaTooLarge
 	}
 
 	budget.used += total
+
 	budget.reserved[ref.MediaIndex] = total
+
 	return func(commit bool) {
 		budget.finish(ref.MediaIndex, commit)
 	}, nil
@@ -169,11 +179,14 @@ func (budget *BatchBudget) finish(index int, commit bool) {
 	if !ok {
 		return
 	}
+
 	delete(budget.reserved, index)
+
 	if commit {
 		budget.committed[index] = struct{}{}
 		return
 	}
+
 	budget.used -= total
 }
 
@@ -205,12 +218,15 @@ func (assembler *Assembler) assemble(
 	if assembler == nil || assembler.fetcher == nil {
 		return Media{}, ErrMediaClientNil
 	}
+
 	if ctx == nil {
 		return Media{}, ErrMediaContextNil
 	}
+
 	if err := ref.Validate(); err != nil {
 		return Media{}, err
 	}
+
 	if ref.Type == MessageTypeMultiImage && budget == nil {
 		return Media{}, ErrMediaBudgetNil
 	}
@@ -222,13 +238,17 @@ func (assembler *Assembler) assemble(
 	if maxBytes > 0 && int64(maxBytes) < maxTotal {
 		maxTotal = int64(maxBytes)
 	}
+
 	data := make([]byte, 0, MaxChunkBytes)
 	expectedOffset := int64(0)
 	declaredTotal := int64(0)
 	declaredMIME := ""
 	declaredSHA := ""
+
 	var finishReservation func(bool)
+
 	reservationCommitted := false
+
 	defer func() {
 		if finishReservation != nil {
 			finishReservation(reservationCommitted)
@@ -241,10 +261,12 @@ func (assembler *Assembler) assemble(
 		}
 
 		request := ref.chunkRequest(expectedOffset)
+
 		response, err := assembler.fetcher.FetchChunk(requestContext, request)
 		if err != nil {
 			return Media{}, err
 		}
+
 		decoded, metadata, err := validateChunkResponse(response, ref, request, maxTotal, image)
 		if err != nil {
 			return Media{}, err
@@ -254,12 +276,14 @@ func (assembler *Assembler) assemble(
 			declaredTotal = metadata.TotalLength
 			declaredMIME = metadata.MIMEType
 			declaredSHA = metadata.SHA256
+
 			if ref.Type == MessageTypeMultiImage {
 				finishReservation, err = budget.reserve(ref, declaredTotal)
 				if err != nil {
 					return Media{}, err
 				}
 			}
+
 			data = make([]byte, 0, minInt64(declaredTotal, MaxChunkBytes))
 		} else if metadata.TotalLength != declaredTotal || metadata.MIMEType != declaredMIME || metadata.SHA256 != declaredSHA {
 			return Media{}, ErrMediaMetadata
@@ -268,15 +292,19 @@ func (assembler *Assembler) assemble(
 		if len(decoded) > request.Length || expectedOffset > declaredTotal-int64(len(decoded)) {
 			return Media{}, ErrMediaIncomplete
 		}
+
 		data = append(data, decoded...)
+
 		expectedOffset += int64(len(decoded))
 
 		if metadata.EOF {
 			if expectedOffset != declaredTotal {
 				return Media{}, ErrMediaIncomplete
 			}
+
 			break
 		}
+
 		if expectedOffset >= declaredTotal {
 			return Media{}, ErrMediaIncomplete
 		}
@@ -284,14 +312,17 @@ func (assembler *Assembler) assemble(
 
 	digest := sha256.Sum256(data)
 	actualSHA := hex.EncodeToString(digest[:])
+
 	if actualSHA != declaredSHA {
 		return Media{}, ErrMediaIntegrity
 	}
+
 	if image && !validImageMagic(declaredMIME, data) {
 		return Media{}, ErrMediaFormat
 	}
 
 	reservationCommitted = true
+
 	return Media{
 		Data:      data,
 		MIMEType:  declaredMIME,

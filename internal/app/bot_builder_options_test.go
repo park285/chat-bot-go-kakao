@@ -174,7 +174,9 @@ func TestBuildBotImageOptions_MapsDeps(t *testing.T) {
 
 	creator := stubOptionsImageCreator{}
 	mediaClient := iris.NewH2CClient("http://127.0.0.1:1", "test-token", iris.WithTransport("http1"))
+
 	t.Cleanup(func() { _ = mediaClient.Close() })
+
 	in := &botBuildInput{
 		Cfg: &config.Config{
 			ImageConfig: config.ImageConfig{ImageThreadGraftReady: true},
@@ -190,6 +192,7 @@ func TestBuildBotImageOptions_MapsDeps(t *testing.T) {
 	if got.ImageCreator != creator {
 		t.Error("ImageCreator not passed through")
 	}
+
 	if got.MediaClient != mediaClient {
 		t.Error("MediaClient not passed through")
 	}

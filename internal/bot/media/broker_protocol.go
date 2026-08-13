@@ -42,14 +42,19 @@ func (ref *MediaRef) UnmarshalJSON(data []byte) error {
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
+
 	var decoded wire
+
 	if err := decoder.Decode(&decoded); err != nil {
 		return fmt.Errorf("%w: ref JSON is invalid", ErrInvalidMediaRef)
 	}
+
 	var trailing any
+
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
 		return fmt.Errorf("%w: ref JSON has trailing data", ErrInvalidMediaRef)
 	}
+
 	if decoded.Version == nil || decoded.MessageID == nil || decoded.SourceGenerationID == nil ||
 		decoded.RawSourceLogID == nil || decoded.SourceLogID == nil || decoded.ChatID == nil ||
 		decoded.ChatLogID == nil || decoded.Type == nil || decoded.MediaIndex == nil ||
@@ -72,7 +77,9 @@ func (ref *MediaRef) UnmarshalJSON(data []byte) error {
 	if err := candidate.Validate(); err != nil {
 		return err
 	}
+
 	*ref = candidate
+
 	return nil
 }
 
@@ -81,12 +88,14 @@ func (ref MediaRef) Validate() error {
 	if ref.Version != MediaRefVersion {
 		return fmt.Errorf("%w: unsupported version", ErrInvalidMediaRef)
 	}
+
 	if strings.TrimSpace(ref.MessageID) == "" || ref.SourceGenerationID < 0 ||
 		ref.RawSourceLogID <= 0 || ref.SourceLogID <= 0 ||
 		!canonicalPositiveDecimalMediaIdentity(ref.ChatID) ||
 		!canonicalPositiveDecimalMediaIdentity(ref.ChatLogID) {
 		return fmt.Errorf("%w: source identity is incomplete", ErrInvalidMediaRef)
 	}
+
 	if ref.MediaCount < 1 || ref.MediaCount > MaxMediaCount ||
 		ref.MediaIndex < 0 || ref.MediaIndex >= ref.MediaCount {
 		return fmt.Errorf("%w: media index/count is invalid", ErrInvalidMediaRef)
@@ -162,14 +171,19 @@ func (response *ChunkResponse) UnmarshalJSON(data []byte) error {
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
+
 	var decoded wire
+
 	if err := decoder.Decode(&decoded); err != nil {
 		return fmt.Errorf("%w: response JSON is invalid", ErrInvalidChunkResponse)
 	}
+
 	var trailing any
+
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
 		return fmt.Errorf("%w: response JSON has trailing data", ErrInvalidChunkResponse)
 	}
+
 	if decoded.ChunkBase64 == nil || decoded.TotalLength == nil || decoded.MIMEType == nil ||
 		decoded.SHA256 == nil || decoded.EOF == nil || decoded.MediaCount == nil {
 		return fmt.Errorf("%w: response JSON is missing a canonical field", ErrInvalidChunkResponse)
@@ -183,6 +197,7 @@ func (response *ChunkResponse) UnmarshalJSON(data []byte) error {
 		EOF:         *decoded.EOF,
 		MediaCount:  *decoded.MediaCount,
 	}
+
 	return nil
 }
 
@@ -195,11 +210,12 @@ type Media struct {
 }
 
 // ValidateImage는 generic media 조립 결과를 vision 입력으로 승격할 때만 호출한다.
-// type=18 조립 자체는 파일 consumer가 사용할 수 있도록 MIME과 magic 검사를 포함하지 않는다.
+// Type=18 조립 자체는 파일 consumer가 사용할 수 있도록 MIME과 magic 검사를 포함하지 않는다.
 func (blob Media) ValidateImage() error {
 	mimeType, err := normalizeMIME(blob.MIMEType)
 	if err != nil || !supportedImageMIME(mimeType) || !validImageMagic(mimeType, blob.Data) {
 		return ErrMediaFormat
 	}
+
 	return nil
 }

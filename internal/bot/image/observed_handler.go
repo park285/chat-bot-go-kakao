@@ -63,6 +63,7 @@ func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *ty
 
 		return true
 	}
+
 	if len(sources) != 1 {
 		return c.handleUnavailableDirectSource(ctx, meta, parsed)
 	}
@@ -74,6 +75,7 @@ func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *ty
 		if !ok {
 			return c.handleUnavailableDirectSource(ctx, meta, parsed)
 		}
+
 		c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
 	}
 
@@ -84,10 +86,12 @@ func (c Controller) RememberObservedImage(ctx context.Context, meta *types.Messa
 	if strings.TrimSpace(imageURL) == "" {
 		return nil
 	}
+
 	source, err := media.NewURLSource(imageURL)
 	if err != nil {
 		return err
 	}
+
 	return c.RememberObservedSources(ctx, meta, []media.ImageSource{source})
 }
 
@@ -100,6 +104,7 @@ func (c Controller) RememberObservedSources(ctx context.Context, meta *types.Mes
 	defer cancel()
 
 	var err error
+
 	if repository, ok := c.Deps.ObservedImages.(observed.SourceRepository); ok {
 		err = repository.StoreSources(storeCtx, meta, sources)
 	} else if imageURL, ok := singleURLSource(sources); ok {
@@ -107,6 +112,7 @@ func (c Controller) RememberObservedSources(ctx context.Context, meta *types.Mes
 	} else {
 		err = media.ErrInvalidImageSource
 	}
+
 	if err != nil {
 		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_store_failed",
@@ -130,6 +136,7 @@ func (c Controller) observedImageURL(ctx context.Context, meta *types.MessageCon
 	if !ok {
 		return "", false
 	}
+
 	return singleURLSource(sources)
 }
 
@@ -141,22 +148,29 @@ func (c Controller) observedImageSources(ctx context.Context, meta *types.Messag
 	loadCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	var sources []media.ImageSource
-	var ok bool
-	var err error
+	var (
+		sources []media.ImageSource
+		ok      bool
+		err     error
+	)
+
 	if repository, supported := c.Deps.ObservedImages.(observed.SourceRepository); supported {
 		sources, ok, err = repository.GetSources(loadCtx, meta)
 	} else {
 		var imageURL string
+
 		imageURL, ok, err = c.Deps.ObservedImages.Get(loadCtx, meta)
+
 		if err == nil && ok {
 			var source media.ImageSource
+
 			source, err = media.NewURLSource(imageURL)
 			if err == nil {
 				sources = []media.ImageSource{source}
 			}
 		}
 	}
+
 	if err != nil {
 		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_lookup_failed",
@@ -171,8 +185,10 @@ func (c Controller) observedImageSources(ctx context.Context, meta *types.Messag
 
 		return nil, false
 	}
+
 	if !ok || !validVisionSources(sources) {
 		return nil, false
 	}
+
 	return media.CloneImageSources(sources), true
 }

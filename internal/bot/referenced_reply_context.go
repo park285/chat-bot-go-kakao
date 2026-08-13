@@ -66,6 +66,7 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 	if !mediaDeclared {
 		mediaDeclared = referencedMediaKeyDeclared(msg.Attachment)
 	}
+
 	context.MediaDeclared = mediaDeclared
 	if mediaDeclared {
 		context.VisualDeclared = true
@@ -79,20 +80,25 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 
 	context.SourceLogID = referencedSourceLogID(wire.SourceLogID, wire.SourceLogIDAlt)
 	context.SourceType = referencedSourceType(wire.SourceType, wire.SourceTypeAlt)
+
 	if mediaDeclared {
 		context.SourceText = strings.TrimSpace(wire.SourceMessage)
 		if context.SourceText == "" {
 			context.SourceText = strings.TrimSpace(wire.SourceMessageAlt)
 		}
+
 		if mediaErr != nil || !imageCapabilitySourcesUsable(capabilitySources) {
 			return context
 		}
+
 		markerType := capabilitySources[0].MediaRef.Type
 		if context.SourceType != "" && context.SourceType != markerType {
 			return context
 		}
+
 		context.SourceType = markerType
 		context.ImageSources = capabilitySources
+
 		return context
 	}
 
@@ -138,6 +144,7 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 func referencedMediaKeyDeclared(attachment string) bool {
 	decoder := stdjson.NewDecoder(strings.NewReader(strings.TrimSpace(attachment)))
 	token, err := decoder.Token()
+
 	if err != nil || token != stdjson.Delim('{') {
 		return false
 	}
@@ -147,15 +154,18 @@ func referencedMediaKeyDeclared(attachment string) bool {
 		if err != nil {
 			return false
 		}
+
 		key, ok := keyToken.(string)
 		if !ok {
 			return false
 		}
+
 		if key == "src_media" {
 			return true
 		}
 
 		var ignored stdjson.RawMessage
+
 		if err := decoder.Decode(&ignored); err != nil {
 			return false
 		}

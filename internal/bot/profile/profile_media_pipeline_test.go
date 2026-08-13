@@ -39,9 +39,11 @@ func TestLookupProfileImageProviderURLFeedsMediaDownload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LookupProfileImages() error = %v", err)
 	}
+
 	if len(imageURLs) != 1 || imageURLs[0] != providerURL {
 		t.Fatalf("LookupProfileImages() = %#v, want [%q]", imageURLs, providerURL)
 	}
+
 	if imageURLs[0] == "" {
 		t.Fatal("LookupProfileImages() returned a blank provider URL")
 	}
@@ -55,12 +57,15 @@ func TestLookupProfileImageProviderURLFeedsMediaDownload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ValidateImageDownloadURL() error = %v", err)
 	}
+
 	if parsedURL.RawQuery != "type=thumb&opt=C200x200&v=fixture" {
 		t.Fatalf("provider URL query = %q, want preserved CDN query", parsedURL.RawQuery)
 	}
 
 	jpeg := []byte{0xff, 0xd8, 0xff, 0xe0, 'J', 'F', 'I', 'F'}
+
 	var seenRequest *http.Request
+
 	client := &http.Client{
 		Transport: profileMediaFixtureRoundTripper(func(req *http.Request) (*http.Response, error) {
 			seenRequest = req.Clone(req.Context())
@@ -78,24 +83,31 @@ func TestLookupProfileImageProviderURLFeedsMediaDownload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DownloadMediaWithClient() error = %v", err)
 	}
+
 	if seenRequest == nil {
 		t.Fatal("fixture transport did not receive a request")
 	}
+
 	if seenRequest.Method != http.MethodGet {
 		t.Fatalf("request method = %q, want GET", seenRequest.Method)
 	}
+
 	if seenRequest.URL.String() != providerURL {
 		t.Fatalf("request URL = %q, want provider URL with query", seenRequest.URL.String())
 	}
+
 	if len(result.Data) == 0 {
 		t.Fatal("DownloadMediaWithClient() returned zero media bytes")
 	}
+
 	if result.MIMEType != "image/jpeg" {
 		t.Fatalf("MIMEType = %q, want image/jpeg", result.MIMEType)
 	}
+
 	if !bytes.HasPrefix(result.Data, []byte{0xff, 0xd8, 0xff}) {
 		t.Fatalf("downloaded media has no JPEG signature: %x", result.Data)
 	}
+
 	if !bytes.Equal(result.Data, jpeg) {
 		t.Fatalf("downloaded media = %x, want deterministic fixture bytes %x", result.Data, jpeg)
 	}

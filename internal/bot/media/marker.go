@@ -33,13 +33,16 @@ func ParseDirectSources(messageType, attachment string, identity CapabilityIdent
 	if err != nil {
 		return nil, declaresTopLevelKey(attachment, "media"), err
 	}
+
 	raw, declared := fields["media"]
 	if !declared {
 		return nil, false, nil
 	}
+
 	if _, hasReferenced := fields["src_media"]; hasReferenced {
 		return nil, true, ErrInvalidMediaMarker
 	}
+
 	if _, hasSelector := fields["srcLogId"]; hasSelector {
 		return nil, true, ErrInvalidMediaMarker
 	}
@@ -48,6 +51,7 @@ func ParseDirectSources(messageType, attachment string, identity CapabilityIdent
 	if err != nil || marker.Type != strings.TrimSpace(messageType) {
 		return nil, true, ErrInvalidMediaMarker
 	}
+
 	return bindMarker(marker, identity)
 }
 
@@ -57,10 +61,12 @@ func ParseReferencedSources(attachment string, identity CapabilityIdentity) ([]I
 	if err != nil {
 		return nil, declaresTopLevelKey(attachment, "src_media"), err
 	}
+
 	raw, declared := fields["src_media"]
 	if !declared {
 		return nil, false, nil
 	}
+
 	if _, hasDirect := fields["media"]; hasDirect {
 		return nil, true, ErrInvalidMediaMarker
 	}
@@ -69,14 +75,17 @@ func ParseReferencedSources(attachment string, identity CapabilityIdentity) ([]I
 	if !ok || !positiveDecimalIdentity(selector) {
 		return nil, true, ErrInvalidMediaMarker
 	}
+
 	marker, err := parseMarker(raw)
 	if err != nil {
 		return nil, true, err
 	}
+
 	sourceType, ok := decodeCanonicalMessageType(fields["src_type"])
 	if !ok || sourceType != marker.Type {
 		return nil, true, ErrInvalidMediaMarker
 	}
+
 	return bindMarker(marker, identity)
 }
 
@@ -99,12 +108,15 @@ func bindMarker(marker parsedMarker, identity CapabilityIdentity) ([]ImageSource
 			MediaIndex:         index,
 			MediaCount:         marker.Count,
 		}
+
 		source, err := NewCapabilitySource(ref)
 		if err != nil {
 			return nil, true, ErrInvalidMediaMarker
 		}
+
 		sources = append(sources, source)
 	}
+
 	return sources, true, nil
 }
 
@@ -116,6 +128,7 @@ func (identity CapabilityIdentity) validate() error {
 		!canonicalPositiveDecimalMediaIdentity(identity.ChatLogID) {
 		return ErrInvalidMediaMarker
 	}
+
 	return nil
 }
 
@@ -124,60 +137,75 @@ func decodeOuterAttachment(raw string) (map[string]json.RawMessage, error) {
 	if trimmed == "" {
 		return nil, nil
 	}
+
 	fields, err := decodeUniqueObject([]byte(trimmed), nil)
 	if err != nil {
 		return nil, ErrInvalidMediaMarker
 	}
+
 	return fields, nil
 }
 
 func declaresTopLevelKey(raw, target string) bool {
 	decoder := json.NewDecoder(strings.NewReader(strings.TrimSpace(raw)))
 	token, err := decoder.Token()
+
 	if err != nil || token != json.Delim('{') {
 		return false
 	}
+
 	for decoder.More() {
 		keyToken, err := decoder.Token()
 		if err != nil {
 			return false
 		}
+
 		key, ok := keyToken.(string)
 		if !ok {
 			return false
 		}
+
 		if key == target {
 			return true
 		}
+
 		var ignored json.RawMessage
+
 		if err := decoder.Decode(&ignored); err != nil {
 			return false
 		}
 	}
+
 	return false
 }
 
 func parseMarker(raw json.RawMessage) (parsedMarker, error) {
 	allowed := map[string]struct{}{"version": {}, "type": {}, "count": {}, "items": {}}
 	fields, err := decodeUniqueObject(raw, allowed)
+
 	if err != nil || len(fields) != len(allowed) {
 		return parsedMarker{}, ErrInvalidMediaMarker
 	}
+
 	version, ok := decodeRequiredInt(fields["version"])
 	if !ok || version != MediaRefVersion {
 		return parsedMarker{}, ErrInvalidMediaMarker
 	}
+
 	messageType, ok := decodeRequiredString(fields["type"])
 	if !ok || messageType != strings.TrimSpace(messageType) {
 		return parsedMarker{}, ErrInvalidMediaMarker
 	}
+
 	count, ok := decodeRequiredInt(fields["count"])
 	if !ok || count < 1 || count > MaxMediaCount {
 		return parsedMarker{}, ErrInvalidMediaMarker
 	}
+
 	if (messageType == MessageTypeImage || messageType == MessageTypeFile) && count != 1 {
 		return parsedMarker{}, ErrInvalidMediaMarker
 	}
+
 	if messageType != MessageTypeImage && messageType != MessageTypeMultiImage && messageType != MessageTypeFile {
 		return parsedMarker{}, ErrInvalidMediaMarker
 	}
@@ -186,88 +214,115 @@ func parseMarker(raw json.RawMessage) (parsedMarker, error) {
 	if err != nil {
 		return parsedMarker{}, err
 	}
+
 	return parsedMarker{Version: version, Type: messageType, Count: count, Indices: indices}, nil
 }
 
 func parseMarkerItems(raw json.RawMessage, count int) ([]int, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	token, err := decoder.Token()
+
 	if err != nil || token != json.Delim('[') {
 		return nil, ErrInvalidMediaMarker
 	}
+
 	indices := make([]int, 0, count)
 	seen := make(map[int]struct{}, count)
+
 	for decoder.More() {
 		var item json.RawMessage
+
 		if err := decoder.Decode(&item); err != nil {
 			return nil, ErrInvalidMediaMarker
 		}
+
 		fields, err := decodeUniqueObject(item, map[string]struct{}{"index": {}})
 		if err != nil || len(fields) != 1 {
 			return nil, ErrInvalidMediaMarker
 		}
+
 		index, ok := decodeRequiredInt(fields["index"])
 		if !ok || index < 0 || index >= count {
 			return nil, ErrInvalidMediaMarker
 		}
+
 		if _, duplicate := seen[index]; duplicate {
 			return nil, ErrInvalidMediaMarker
 		}
+
 		seen[index] = struct{}{}
 		indices = append(indices, index)
 	}
+
 	if _, err := decoder.Token(); err != nil || len(indices) != count {
 		return nil, ErrInvalidMediaMarker
 	}
+
 	var trailing any
+
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
 		return nil, ErrInvalidMediaMarker
 	}
+
 	for expected, actual := range indices {
 		if expected != actual {
 			return nil, ErrInvalidMediaMarker
 		}
 	}
+
 	return indices, nil
 }
 
 func decodeUniqueObject(raw []byte, allowed map[string]struct{}) (map[string]json.RawMessage, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	token, err := decoder.Token()
+
 	if err != nil || token != json.Delim('{') {
 		return nil, ErrInvalidMediaMarker
 	}
+
 	fields := make(map[string]json.RawMessage)
+
 	for decoder.More() {
 		keyToken, err := decoder.Token()
 		if err != nil {
 			return nil, ErrInvalidMediaMarker
 		}
+
 		key, ok := keyToken.(string)
 		if !ok {
 			return nil, ErrInvalidMediaMarker
 		}
+
 		if _, duplicate := fields[key]; duplicate {
 			return nil, ErrInvalidMediaMarker
 		}
+
 		if allowed != nil {
 			if _, ok := allowed[key]; !ok {
 				return nil, ErrInvalidMediaMarker
 			}
 		}
+
 		var value json.RawMessage
+
 		if err := decoder.Decode(&value); err != nil {
 			return nil, ErrInvalidMediaMarker
 		}
+
 		fields[key] = value
 	}
+
 	if _, err := decoder.Token(); err != nil {
 		return nil, ErrInvalidMediaMarker
 	}
+
 	var trailing any
+
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
 		return nil, ErrInvalidMediaMarker
 	}
+
 	return fields, nil
 }
 
@@ -275,20 +330,26 @@ func decodeRequiredInt(raw json.RawMessage) (int, bool) {
 	if len(raw) == 0 {
 		return 0, false
 	}
+
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
+
 	var value any
+
 	if err := decoder.Decode(&value); err != nil {
 		return 0, false
 	}
+
 	number, ok := value.(json.Number)
 	if !ok {
 		return 0, false
 	}
+
 	parsed, err := number.Int64()
 	if err != nil || int64(int(parsed)) != parsed {
 		return 0, false
 	}
+
 	return int(parsed), true
 }
 
@@ -296,10 +357,13 @@ func decodeRequiredString(raw json.RawMessage) (string, bool) {
 	if len(raw) == 0 {
 		return "", false
 	}
+
 	var value string
+
 	if err := json.Unmarshal(raw, &value); err != nil {
 		return "", false
 	}
+
 	return value, true
 }
 
@@ -308,6 +372,7 @@ func decodeCanonicalMessageType(raw json.RawMessage) (string, bool) {
 	if !ok || value != strings.TrimSpace(value) {
 		return "", false
 	}
+
 	return value, value == MessageTypeImage || value == MessageTypeMultiImage || value == MessageTypeFile
 }
 
@@ -315,6 +380,8 @@ func positiveDecimalIdentity(value string) bool {
 	if value == "" || value != strings.TrimSpace(value) || value[0] == '0' {
 		return false
 	}
+
 	parsed, err := strconv.ParseUint(value, 10, 64)
+
 	return err == nil && parsed > 0
 }

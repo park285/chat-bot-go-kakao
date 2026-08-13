@@ -41,12 +41,15 @@ func TestServiceRoutesType18ImageCapabilityThroughDirectAndReferencedPaths(t *te
 			if generator.calls != 1 || len(generator.input.InputImages) != 1 {
 				t.Fatalf("generator calls/images = %d/%d, want 1/1", generator.calls, len(generator.input.InputImages))
 			}
+
 			if got := string(generator.input.InputImages[0].Data); got != string(client.data) {
 				t.Fatalf("vision data = %q, want broker bytes", got)
 			}
+
 			if got := generator.input.InputImages[0].MIMEType; got != client.mimeType {
 				t.Fatalf("vision MIME = %q, want %q", got, client.mimeType)
 			}
+
 			if client.calls != 1 {
 				t.Fatalf("media broker calls = %d, want 1", client.calls)
 			}
@@ -79,7 +82,9 @@ func TestServiceRejectsType18NonImageWithoutLLMForDirectAndReferencedPaths(t *te
 			if generator.calls != 0 {
 				t.Fatalf("generator calls = %d, want 0", generator.calls)
 			}
+
 			assertSingleReply(t, replier.messages, "file_analysis_unsupported")
+
 			if client.calls != 1 {
 				t.Fatalf("media broker calls = %d, want 1", client.calls)
 			}
@@ -95,16 +100,21 @@ func TestServiceDoesNotPersistPlainType18AsObservedImage(t *testing.T) {
 	t.Cleanup(func() { _ = svc.Close() })
 
 	message := type18ServiceMessage(false)
+
 	message.Text = "첨부 파일"
+
 	meta := messageContextFromIncoming(message)
 	observation := observeIncomingAttachedImage(t.Context(), svc, message, meta)
+
 	if len(observation.ImageSources) != 1 || observation.ImageSources[0].MediaRef == nil ||
 		observation.ImageSources[0].MediaRef.Type != media.MessageTypeFile {
 		t.Fatalf("type18 observation = %#v, want one file capability", observation)
 	}
+
 	if observation.StoreErr != nil {
 		t.Fatalf("type18 observation StoreErr = %v, want nil", observation.StoreErr)
 	}
+
 	if _, found, err := observedImages.GetSources(t.Context(), meta); err != nil || found {
 		t.Fatalf("type18 observed lookup = (found:%t, err:%v), want (false,nil)", found, err)
 	}
@@ -117,10 +127,12 @@ func type18ServiceMessage(referenced bool) *types.IncomingMessage {
 	dataMarker := `{"version":1,"type":"18","count":1,"items":[{"index":0}]}`
 	attachment := `{"media":` + dataMarker + `}`
 	messageType := media.MessageTypeFile
+
 	if referenced {
 		messageType = image.ReplyMessageType
 		attachment = `{"src_type":"18","srcLogId":"303","src_media":` + dataMarker + `}`
 	}
+
 	return &types.IncomingMessage{
 		Text:               "!질문 이 파일을 분석해줘",
 		RoomID:             "505",
@@ -148,7 +160,9 @@ func (client *type18ServiceMediaClient) FetchMediaChunk(_ context.Context, reque
 	if request.Offset != 0 || len(client.data) == 0 {
 		return nil, fmt.Errorf("unexpected media chunk request")
 	}
+
 	digest := sha256.Sum256(client.data)
+
 	return &iris.MediaChunkResponse{
 		ChunkBase64: base64.StdEncoding.EncodeToString(client.data),
 		TotalLength: int64(len(client.data)),

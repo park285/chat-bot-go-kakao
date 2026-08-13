@@ -26,6 +26,7 @@ func TestIncomingMessagePreservesOuterMediaIdentityDistinctFromCanonicalID(t *te
 			Attachment:         `{"media":{"version":1,"type":"2","count":1,"items":[{"index":0}]}}`,
 		},
 	})
+
 	incoming.CanonicalMessageID = "claimed-inbox-identity"
 
 	if incoming.MessageID != "outer-message-id" || incoming.CanonicalMessageID != "claimed-inbox-identity" ||
@@ -40,6 +41,7 @@ func TestIncomingMessagePreservesOuterMediaIdentityDistinctFromCanonicalID(t *te
 	if err != nil || !declared || len(sources) != 1 || sources[0].MediaRef == nil {
 		t.Fatalf("ParseDirectSources() = (%#v, %t, %v)", sources, declared, err)
 	}
+
 	if sources[0].MediaRef.MessageID != incoming.MessageID || sources[0].MediaRef.MessageID == incoming.CanonicalMessageID {
 		t.Fatalf("capability MessageID = %q, canonical = %q", sources[0].MediaRef.MessageID, incoming.CanonicalMessageID)
 	}
@@ -47,6 +49,7 @@ func TestIncomingMessagePreservesOuterMediaIdentityDistinctFromCanonicalID(t *te
 	generation = 9
 	rawSourceLogID = 999
 	sourceLogID = 999
+
 	if *incoming.SourceGenerationID != 0 || *incoming.RawSourceLogID != 101 || *incoming.SourceLogID != 202 {
 		t.Fatal("incoming source identity pointers alias webhook input")
 	}
@@ -73,6 +76,7 @@ func TestReferencedType27CapabilityKeepsOuterIdentityAndMatchesSignedThreadSelec
 	if !context.MediaDeclared || len(context.ImageSources) != 2 || !context.matchesThreadSourceImage(msg.ThreadID) {
 		t.Fatalf("referenced context = %#v, want authenticated type-27 thread source", context)
 	}
+
 	for _, source := range context.ImageSources {
 		ref := source.MediaRef
 		if ref == nil || ref.MessageID != msg.MessageID || ref.RawSourceLogID != rawSourceLogID ||

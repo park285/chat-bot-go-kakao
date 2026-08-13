@@ -38,12 +38,16 @@ func observeIncomingAttachedImage(
 		if parseErr != nil || !imageCapabilitySourcesUsable(sources) {
 			return observation
 		}
+
 		imageMeta := imageMetaFromMessageContext(meta)
+
 		observation.ImageSources = sources
 		observation.ImageMeta = imageMeta
+
 		if imageSourcesOnly(sources) {
 			observation.StoreErr = newImagePackageController(s).RememberObservedSources(ctx, imageMeta, sources)
 		}
+
 		return observation
 	}
 
@@ -51,10 +55,12 @@ func observeIncomingAttachedImage(
 	if imageURL == "" {
 		return incomingAttachedImageObservation{}
 	}
+
 	source, err := media.NewURLSource(imageURL)
 	if err != nil {
 		return incomingAttachedImageObservation{}
 	}
+
 	imageMeta := imageMetaFromMessageContext(meta)
 
 	return incomingAttachedImageObservation{
@@ -69,6 +75,7 @@ func mediaCapabilityIdentity(msg *types.IncomingMessage) media.CapabilityIdentit
 	if msg == nil {
 		return media.CapabilityIdentity{}
 	}
+
 	return media.CapabilityIdentity{
 		MessageID:          strings.TrimSpace(msg.MessageID),
 		SourceGenerationID: msg.SourceGenerationID,
@@ -83,11 +90,13 @@ func imageSourcesOnly(sources []media.ImageSource) bool {
 	if !imageCapabilitySourcesUsable(sources) {
 		return false
 	}
+
 	for _, source := range sources {
 		if source.MediaRef.Type == media.MessageTypeFile {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -95,16 +104,19 @@ func imageCapabilitySourcesUsable(sources []media.ImageSource) bool {
 	if len(sources) == 0 {
 		return false
 	}
+
 	for _, source := range sources {
 		if source.MediaRef == nil {
 			return false
 		}
+
 		switch source.MediaRef.Type {
 		case media.MessageTypeImage, media.MessageTypeFile, media.MessageTypeMultiImage:
 		default:
 			return false
 		}
 	}
+
 	return true
 }
 

@@ -368,6 +368,7 @@ func TestServiceFailsClosedWhenMalformedReferencedMediaAttachment(t *testing.T) 
 			if generator.calls != 0 {
 				t.Fatalf("generator calls = %d, want 0", generator.calls)
 			}
+
 			assertSingleReply(t, replier.messages, "image_reference_unavailable")
 		})
 	}

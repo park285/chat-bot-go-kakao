@@ -18,13 +18,16 @@ func TestChunkResponseAcceptsOnlyCanonicalLiteralJSON(t *testing.T) {
 	raw := `{"chunkBase64":"R0lGODlh","totalLength":6,"mimeType":"image/gif","sha256":"` + sha256Hex(data) + `","eof":true,"mediaCount":1}`
 
 	var response ChunkResponse
+
 	if err := json.Unmarshal([]byte(raw), &response); err != nil {
 		t.Fatalf("Unmarshal(canonical) error = %v", err)
 	}
+
 	encoded, err := json.Marshal(response)
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
+
 	if string(encoded) != raw {
 		t.Fatalf("Marshal() = %s, want literal canonical JSON %s", encoded, raw)
 	}
@@ -43,9 +46,12 @@ func TestChunkResponseAcceptsOnlyCanonicalLiteralJSON(t *testing.T) {
 func TestAssemblerUsesTypedIrisClientAndLosslessIdentityOnEveryChunk(t *testing.T) {
 	data := testGIFData(2*MaxChunkBytes + 6)
 	ref := testMediaRef(MessageTypeImage, 0, 1)
+
 	ref.ChatID = "9223372036854775806"
 	ref.ChatLogID = "9223372036854775805"
+
 	client := &scriptedIrisClient{responses: chunkResponses(data, MaxChunkBytes, "image/gif", 1)}
+
 	assembler, err := NewAssembler(client)
 	if err != nil {
 		t.Fatalf("NewAssembler() error = %v", err)
@@ -55,12 +61,15 @@ func TestAssemblerUsesTypedIrisClientAndLosslessIdentityOnEveryChunk(t *testing.
 	if err != nil {
 		t.Fatalf("Assemble() error = %v", err)
 	}
+
 	if !bytes.Equal(got.Data, data) {
 		t.Fatalf("Data = %q, want %q", got.Data, data)
 	}
+
 	if len(client.requests) != 3 {
 		t.Fatalf("request count = %d, want 3", len(client.requests))
 	}
+
 	for index, request := range client.requests {
 		if request.MessageID != ref.MessageID || request.SourceGenerationID != ref.SourceGenerationID ||
 			request.RawSourceLogID != ref.RawSourceLogID || request.SourceLogID != ref.SourceLogID ||
@@ -68,10 +77,12 @@ func TestAssemblerUsesTypedIrisClientAndLosslessIdentityOnEveryChunk(t *testing.
 			request.Type != ref.Type || request.MediaIndex != ref.MediaIndex {
 			t.Fatalf("request[%d] identity = %+v, want ref %+v", index, request, ref)
 		}
+
 		if request.Length != MaxChunkBytes {
 			t.Fatalf("request[%d].Length = %d, want max-length %d", index, request.Length, MaxChunkBytes)
 		}
 	}
+
 	if client.requests[0].Offset != 0 || client.requests[1].Offset != MaxChunkBytes || client.requests[2].Offset != 2*MaxChunkBytes {
 		t.Fatalf("offsets = %d,%d,%d, want 0,%d,%d", client.requests[0].Offset, client.requests[1].Offset, client.requests[2].Offset, MaxChunkBytes, 2*MaxChunkBytes)
 	}
@@ -100,13 +111,17 @@ func TestMediaRefRequiresEveryIdentity(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			ref := valid
 			test.mutate(&ref)
+
 			if err := ref.Validate(); !errors.Is(err, ErrInvalidMediaRef) {
 				t.Fatalf("Validate() error = %v, want ErrInvalidMediaRef", err)
 			}
 		})
 	}
+
 	legacy := valid
+
 	legacy.SourceGenerationID = 0
+
 	if err := legacy.Validate(); err != nil {
 		t.Fatalf("generation 0 ref rejected: %v", err)
 	}
@@ -115,10 +130,13 @@ func TestMediaRefRequiresEveryIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Marshal(legacy) error = %v", err)
 	}
+
 	var decoded MediaRef
+
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		t.Fatalf("Unmarshal(generation 0) error = %v", err)
 	}
+
 	missingGeneration := strings.Replace(string(raw), `"sourceGenerationId":0,`, "", 1)
 	if err := json.Unmarshal([]byte(missingGeneration), &decoded); !errors.Is(err, ErrInvalidMediaRef) {
 		t.Fatalf("Unmarshal(missing sourceGenerationId) error = %v, want ErrInvalidMediaRef", err)
@@ -141,14 +159,18 @@ func TestMediaRefRejectsNonCanonicalChatIdentity(t *testing.T) {
 	for _, test := range tests {
 		t.Run("chat ID/"+test.name, func(t *testing.T) {
 			ref := testMediaRef(MessageTypeImage, 0, 1)
+
 			ref.ChatID = test.value
+
 			if err := ref.Validate(); !errors.Is(err, ErrInvalidMediaRef) {
 				t.Fatalf("Validate(chat ID=%q) error = %v, want ErrInvalidMediaRef", test.value, err)
 			}
 		})
 		t.Run("chat log ID/"+test.name, func(t *testing.T) {
 			ref := testMediaRef(MessageTypeImage, 0, 1)
+
 			ref.ChatLogID = test.value
+
 			if err := ref.Validate(); !errors.Is(err, ErrInvalidMediaRef) {
 				t.Fatalf("Validate(chat log ID=%q) error = %v, want ErrInvalidMediaRef", test.value, err)
 			}
@@ -159,6 +181,7 @@ func TestMediaRefRejectsNonCanonicalChatIdentity(t *testing.T) {
 func TestMultiImageRequiresAndEnforcesSharedAggregateBudget(t *testing.T) {
 	first := testMediaRef(MessageTypeMultiImage, 0, 2)
 	second := first
+
 	second.MediaIndex = 1
 
 	assembler := &Assembler{fetcher: &scriptedFetcher{}}
@@ -170,17 +193,22 @@ func TestMultiImageRequiresAndEnforcesSharedAggregateBudget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewBatchBudget() error = %v", err)
 	}
+
 	finish, err := budget.reserve(first, 11*1024*1024)
 	if err != nil {
 		t.Fatalf("reserve(first) error = %v", err)
 	}
+
 	finish(true)
+
 	if _, err := budget.reserve(second, 10*1024*1024); !errors.Is(err, ErrMediaTooLarge) {
 		t.Fatalf("reserve(second) error = %v, want ErrMediaTooLarge", err)
 	}
 
 	foreign := second
+
 	foreign.MessageID = "another-message"
+
 	if _, err := budget.reserve(foreign, 1); !errors.Is(err, ErrMediaBudgetMismatch) {
 		t.Fatalf("reserve(foreign) error = %v, want ErrMediaBudgetMismatch", err)
 	}
@@ -198,7 +226,9 @@ func TestAssemblerRequiresStableMatchingMediaCount(t *testing.T) {
 		{"mismatch", internalChunkResponses(data, len(data), "image/gif", 1)},
 		{"changes", func() []ChunkResponse {
 			responses := internalChunkResponses(testGIFData(MaxChunkBytes+6), MaxChunkBytes, "image/gif", 2)
+
 			responses[1].MediaCount = 3
+
 			return responses
 		}()},
 	}
@@ -208,6 +238,7 @@ func TestAssemblerRequiresStableMatchingMediaCount(t *testing.T) {
 			if budgetErr != nil {
 				t.Fatalf("NewBatchBudget() error = %v", budgetErr)
 			}
+
 			assembler := &Assembler{fetcher: &scriptedFetcher{responses: test.responses}}
 			if _, err := assembler.Assemble(t.Context(), ref, localBudget); !errors.Is(err, ErrMediaMetadata) {
 				t.Fatalf("Assemble() error = %v, want ErrMediaMetadata", err)
@@ -226,6 +257,7 @@ func TestAssemblerDoesNotReplayStaleChunk(t *testing.T) {
 	if !errors.Is(err, ErrMediaIncomplete) {
 		t.Fatalf("Assemble() error = %v, want ErrMediaIncomplete", err)
 	}
+
 	if len(fetcher.requests) != 1 || fetcher.requests[0].Offset != 0 {
 		t.Fatalf("request offsets = %+v, want one rejected request at offset 0", fetcher.requests)
 	}
@@ -234,13 +266,16 @@ func TestAssemblerDoesNotReplayStaleChunk(t *testing.T) {
 func TestAssemblerAcceptsShortFinalChunkForMaxLengthRequest(t *testing.T) {
 	data := []byte("GIF89a")
 	client := &scriptedIrisClient{responses: chunkResponses(data, len(data), "image/gif", 1)}
+
 	assembler, err := NewAssembler(client)
 	if err != nil {
 		t.Fatalf("NewAssembler() error = %v", err)
 	}
+
 	if _, err := assembler.Assemble(t.Context(), testMediaRef(MessageTypeImage, 0, 1), nil); err != nil {
 		t.Fatalf("Assemble() error = %v", err)
 	}
+
 	if got := client.requests[0].Length; got != MaxChunkBytes {
 		t.Fatalf("request Length = %d, want %d", got, MaxChunkBytes)
 	}
@@ -292,14 +327,17 @@ func TestAssemblerRejectsCustomMediaClientContractViolations(t *testing.T) {
 			response.EOF = false
 		}, want: ErrMediaIncomplete},
 	}
+
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			response := validResponse()
 			test.mutate(response)
+
 			assembler, err := NewAssembler(&scriptedIrisClient{responses: []*iris.MediaChunkResponse{response}})
 			if err != nil {
 				t.Fatalf("NewAssembler() error = %v", err)
 			}
+
 			_, err = assembler.Assemble(t.Context(), testMediaRef(MessageTypeImage, 0, 1), nil)
 			if !errors.Is(err, test.want) {
 				t.Fatalf("Assemble() error = %v, want %v", err, test.want)
@@ -318,16 +356,21 @@ func TestAssemblerRejectsUnstableMetadataIntegrityAndMagic(t *testing.T) {
 		{"total", func() []ChunkResponse {
 			responses := internalChunkResponses(data, MaxChunkBytes, "image/gif", 1)
 			responses[0].TotalLength++
+
 			return responses
 		}(), ErrMediaMetadata},
 		{"mime", func() []ChunkResponse {
 			responses := internalChunkResponses(data, MaxChunkBytes, "image/gif", 1)
+
 			responses[1].MIMEType = "image/png"
+
 			return responses
 		}(), ErrMediaMetadata},
 		{"sha", func() []ChunkResponse {
 			responses := internalChunkResponses([]byte("GIF89a payload"), len("GIF89a payload"), "image/gif", 1)
+
 			responses[0].SHA256 = strings.Repeat("0", 64)
+
 			return responses
 		}(), ErrMediaIntegrity},
 		{"magic", internalChunkResponses([]byte("not-a-gif"), 32, "image/gif", 1), ErrMediaFormat},
@@ -341,6 +384,7 @@ func TestAssemblerRejectsUnstableMetadataIntegrityAndMagic(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			assembler := &Assembler{fetcher: &scriptedFetcher{responses: test.responses}}
 			_, err := assembler.Assemble(t.Context(), testMediaRef(MessageTypeImage, 0, 1), nil)
+
 			if !errors.Is(err, test.want) {
 				t.Fatalf("Assemble() error = %v, want %v", err, test.want)
 			}
@@ -351,17 +395,21 @@ func TestAssemblerRejectsUnstableMetadataIntegrityAndMagic(t *testing.T) {
 func TestAssemblerFileLimitAndContext(t *testing.T) {
 	data := []byte("file bytes")
 	assembler := &Assembler{fetcher: &scriptedFetcher{responses: internalChunkResponses(data, len(data), "application/octet-stream", 1)}}
+
 	got, err := assembler.Assemble(t.Context(), testMediaRef(MessageTypeFile, 0, 1), nil)
 	if err != nil {
 		t.Fatalf("Assemble(file) error = %v", err)
 	}
+
 	if got.MIMEType != "application/octet-stream" {
 		t.Fatalf("MIMEType = %q", got.MIMEType)
 	}
 
 	blocking := &Assembler{fetcher: blockingFetcher{}}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+
 	defer cancel()
+
 	if _, err := blocking.Assemble(ctx, testMediaRef(MessageTypeImage, 0, 1), nil); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Assemble(timeout) error = %v, want context.DeadlineExceeded", err)
 	}
@@ -378,6 +426,7 @@ func TestAssemblerWithByteLimitRejectsOversizedFileFromFirstChunk(t *testing.T) 
 	if !errors.Is(err, ErrMediaTooLarge) {
 		t.Fatalf("AssembleWithByteLimit() error = %v, want ErrMediaTooLarge", err)
 	}
+
 	if len(fetcher.requests) != 1 {
 		t.Fatalf("fetch count = %d, want exactly one", len(fetcher.requests))
 	}

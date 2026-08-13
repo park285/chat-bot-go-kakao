@@ -21,9 +21,11 @@ func TestCapabilityDrawImageEditBlobPassesInMemoryImageToEditor(t *testing.T) {
 	h.wait(t)
 
 	require.Len(t, h.creator.editRequests, 1)
+
 	if got := string(h.creator.editRequests[0].BaseImage.Data); got != string(imageData) {
 		t.Fatalf("base image data = %q, want %q", got, imageData)
 	}
+
 	if got := h.creator.editRequests[0].BaseImage.MIMEType; got != "image/gif" {
 		t.Fatalf("base image MIME type = %q, want image/gif", got)
 	}
@@ -40,9 +42,11 @@ func TestCapabilityDrawImageEditBlobRejectsLoaderFailureBeforeEditor(t *testing.
 	if h.creator.editCalls != 0 {
 		t.Fatalf("editor calls = %d, want zero", h.creator.editCalls)
 	}
+
 	if got := h.replySnapshot(); len(got) != 1 || got[0] != "image_download_failed" {
 		t.Fatalf("replies = %#v, want image_download_failed", got)
 	}
+
 	if got := h.downloadFailures; len(got) != 1 || got[0] != ":capability rejected" {
 		t.Fatalf("download failures = %#v, want redacted capability failure", got)
 	}
@@ -58,6 +62,7 @@ func TestCapabilityThreadReferencedDrawImageBlobUsesInMemoryImageWhenNoPreviousS
 	h.wait(t)
 
 	require.Len(t, h.creator.editRequests, 1)
+
 	if got := string(h.creator.editRequests[0].BaseImage.Data); got != "thread-image" {
 		t.Fatalf("thread base image data = %q, want thread-image", got)
 	}

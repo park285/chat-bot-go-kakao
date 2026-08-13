@@ -27,6 +27,7 @@ type Record struct {
 func NewRecord(imageURL string, meta *types.MessageContext, now time.Time) Record {
 	source, _ := media.NewURLSource(imageURL)
 	record, _ := NewSourceRecord([]media.ImageSource{source}, meta, now)
+
 	return record
 }
 
@@ -34,6 +35,7 @@ func NewSourceRecord(sources []media.ImageSource, meta *types.MessageContext, no
 	if err := media.ValidateImageSourceSet(sources); err != nil {
 		return Record{}, err
 	}
+
 	return Record{
 		Sources:  media.CloneImageSources(sources),
 		Meta:     SnapshotMessage(meta),
@@ -46,18 +48,23 @@ func (record Record) ImageSources() ([]media.ImageSource, error) {
 		if strings.TrimSpace(record.ImageURL) != "" {
 			return nil, media.ErrInvalidImageSource
 		}
+
 		if err := media.ValidateImageSourceSet(record.Sources); err != nil {
 			return nil, err
 		}
+
 		return media.CloneImageSources(record.Sources), nil
 	}
+
 	if legacyURL := strings.TrimSpace(record.ImageURL); legacyURL != "" {
 		source, err := media.NewURLSource(legacyURL)
 		if err != nil {
 			return nil, err
 		}
+
 		return []media.ImageSource{source}, nil
 	}
+
 	return nil, media.ErrInvalidImageSource
 }
 

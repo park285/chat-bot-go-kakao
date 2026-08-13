@@ -172,19 +172,23 @@ func assembleDrawImageSource(ctx context.Context, assembler *media.Assembler, so
 	if err := media.ValidateImageSourceSet([]media.ImageSource{source}); err != nil {
 		return draw.DrawImageBlob{}, fmt.Errorf("validate draw image source: %w", err)
 	}
+
 	if source.MediaRef == nil {
 		return draw.DrawImageBlob{}, fmt.Errorf("draw image source has no capability")
 	}
+
 	if assembler == nil {
 		return draw.DrawImageBlob{}, media.ErrMediaClientNil
 	}
 
 	ref := *source.MediaRef
+
 	var (
 		assembled media.Media
 		budget    *media.BatchBudget
 		err       error
 	)
+
 	if ref.Type == media.MessageTypeFile {
 		assembled, err = assembler.AssembleWithByteLimit(ctx, ref, nil, media.MaxImageBytes)
 		if err == nil {
@@ -194,10 +198,12 @@ func assembleDrawImageSource(ctx context.Context, assembler *media.Assembler, so
 		if ref.Type == media.MessageTypeMultiImage {
 			budget, err = media.NewBatchBudget(ref)
 		}
+
 		if err == nil {
 			assembled, err = assembler.Assemble(ctx, ref, budget)
 		}
 	}
+
 	if err != nil {
 		return draw.DrawImageBlob{}, fmt.Errorf("assemble draw image source: %w", err)
 	}

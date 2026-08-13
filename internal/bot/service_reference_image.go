@@ -34,6 +34,7 @@ func (s *Service) handleIncomingReferencedImage(
 				parsed,
 			)
 		}
+
 		return false
 	}
 
@@ -51,6 +52,7 @@ func (s *Service) handleIncomingReferencedImage(
 			reference.ThreadReference,
 		) {
 			logHandledImageCommand(s.logger, msg, meta, parsed)
+
 			return true
 		}
 	}
@@ -94,9 +96,11 @@ func (r referencedReplyContext) matchesThreadSourceImage(threadID string) bool {
 	if threadID == "" || r.SourceLogID != threadID {
 		return false
 	}
+
 	if r.SourceType == media.MessageTypeImage || r.SourceType == media.MessageTypeFile {
 		return referencedImageCount(r) == 1
 	}
+
 	return r.SourceType == media.MessageTypeMultiImage && len(r.ImageSources) > 0
 }
 

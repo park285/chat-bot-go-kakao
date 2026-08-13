@@ -28,6 +28,7 @@ func validateChunkResponse(
 	if response.TotalLength <= 0 || response.TotalLength > maxTotal {
 		return nil, normalizedChunkResponse{}, ErrMediaTooLarge
 	}
+
 	if response.MediaCount < 1 || response.MediaCount != ref.MediaCount {
 		return nil, normalizedChunkResponse{}, ErrMediaMetadata
 	}
@@ -36,29 +37,36 @@ func validateChunkResponse(
 	if err != nil || image && !supportedImageMIME(mimeType) {
 		return nil, normalizedChunkResponse{}, ErrMediaFormat
 	}
+
 	sha, err := normalizeSHA256(response.SHA256)
 	if err != nil {
 		return nil, normalizedChunkResponse{}, ErrMediaIntegrity
 	}
+
 	maxEncodedLength := (request.Length + 2) / 3 * 4
 	if len(response.ChunkBase64) > maxEncodedLength {
 		return nil, normalizedChunkResponse{}, ErrInvalidChunkResponse
 	}
+
 	decoded, err := decodeBase64Strict(response.ChunkBase64)
 	if err != nil {
 		return nil, normalizedChunkResponse{}, ErrInvalidChunkResponse
 	}
+
 	if len(decoded) == 0 || len(decoded) > request.Length {
 		return nil, normalizedChunkResponse{}, ErrMediaTooLarge
 	}
+
 	chunkLength := int64(len(decoded))
 	if request.Offset < 0 || request.Offset > math.MaxInt64-chunkLength {
 		return nil, normalizedChunkResponse{}, ErrMediaIncomplete
 	}
+
 	end := request.Offset + chunkLength
 	if end > response.TotalLength || response.EOF != (end == response.TotalLength) {
 		return nil, normalizedChunkResponse{}, ErrMediaIncomplete
 	}
+
 	if !response.EOF && len(decoded) != request.Length {
 		return nil, normalizedChunkResponse{}, ErrMediaIncomplete
 	}
@@ -75,6 +83,7 @@ func mediaLimits(messageType string) (int64, bool) {
 	if messageType == MessageTypeFile {
 		return MaxFileBytes, false
 	}
+
 	return MaxImageBytes, true
 }
 
@@ -82,10 +91,12 @@ func normalizeMIME(value string) (string, error) {
 	if value == "" || len(value) > 128 || !isASCII(value) {
 		return "", ErrMediaFormat
 	}
+
 	parts := strings.Split(value, "/")
 	if len(parts) != 2 || !isMediaMIMEToken(parts[0]) || !isMediaMIMEToken(parts[1]) {
 		return "", ErrMediaFormat
 	}
+
 	return value, nil
 }
 
@@ -93,6 +104,7 @@ func normalizeSHA256(value string) (string, error) {
 	if !isLowerSHA256Hex(value) {
 		return "", ErrMediaIntegrity
 	}
+
 	return value, nil
 }
 
@@ -100,10 +112,12 @@ func decodeBase64Strict(value string) ([]byte, error) {
 	if value == "" {
 		return nil, ErrInvalidChunkResponse
 	}
+
 	decoded, err := base64.StdEncoding.Strict().DecodeString(value)
 	if err != nil || base64.StdEncoding.EncodeToString(decoded) != value {
 		return nil, ErrInvalidChunkResponse
 	}
+
 	return decoded, nil
 }
 
@@ -135,21 +149,25 @@ func canonicalPositiveDecimalMediaIdentity(value string) bool {
 	if value == "" || value[0] == '0' {
 		return false
 	}
-	for index := 0; index < len(value); index++ {
+
+	for index := range len(value) {
 		if value[index] < '0' || value[index] > '9' {
 			return false
 		}
 	}
+
 	parsed, err := strconv.ParseInt(value, 10, 64)
+
 	return err == nil && parsed > 0
 }
 
 func isASCII(value string) bool {
-	for index := 0; index < len(value); index++ {
+	for index := range len(value) {
 		if value[index] >= 0x80 {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -157,19 +175,22 @@ func isMediaMIMEToken(value string) bool {
 	if value == "" {
 		return false
 	}
-	for index := 0; index < len(value); index++ {
+
+	for index := range len(value) {
 		character := value[index]
 		if (character >= 'a' && character <= 'z') ||
 			(character >= 'A' && character <= 'Z') ||
 			(character >= '0' && character <= '9') {
 			continue
 		}
+
 		switch character {
 		case '!', '#', '$', '&', '^', '_', '.', '+', '-':
 		default:
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -177,13 +198,16 @@ func isLowerSHA256Hex(value string) bool {
 	if len(value) != sha256.Size*2 {
 		return false
 	}
-	for index := 0; index < len(value); index++ {
+
+	for index := range len(value) {
 		character := value[index]
 		if (character >= '0' && character <= '9') || (character >= 'a' && character <= 'f') {
 			continue
 		}
+
 		return false
 	}
+
 	return true
 }
 
@@ -191,5 +215,6 @@ func minInt64(left int64, right int) int {
 	if left < int64(right) {
 		return int(left)
 	}
+
 	return right
 }

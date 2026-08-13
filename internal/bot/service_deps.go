@@ -176,12 +176,15 @@ var (
 )
 
 func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
-	var usageRepository questionUsageRepository
-	var mediaAssembler *media.Assembler
+	var (
+		usageRepository questionUsageRepository
+		mediaAssembler  *media.Assembler
+	)
 
 	if opts.UsageRepository != nil {
 		usageRepository = opts.UsageRepository
 	}
+
 	if opts.MediaClient != nil {
 		mediaAssembler, _ = media.NewAssembler(opts.MediaClient)
 	}

@@ -89,6 +89,7 @@ func buildReplyRuntime(in *botBuildInput, irisClient *iris.H2CClient) (replyRunt
 		ImageReplier:    irisreply.NewSender(irisClient),
 		MarkdownReplier: irisreply.NewSender(irisClient),
 	}
+
 	if in.Cfg.PlaintextRenderEnabled {
 		runtime.MarkdownReplier = confirmedTextMarkdownAdapter{textSender: runtime.ReplySender}
 	}

@@ -264,9 +264,11 @@ func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *types.In
 		if !observation.CapabilityDeclared {
 			return false
 		}
+
 		if newImagePackageController(s).HandleIncomingImageSourcesCommand(ctx, imageMetaFromMessageContext(meta), nil, parsed) {
 			logHandledImageCommand(s.logger, msg, meta, parsed)
 		}
+
 		return true
 	}
 

@@ -27,6 +27,7 @@ func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referenced
 
 	referencedText, textTruncated := boundedReferencedReplyText(context.SourceText)
 	imageCount := referencedImageCount(context)
+
 	if referencedText == "" && imageCount == 0 {
 		return
 	}
@@ -55,6 +56,7 @@ func referencedImageCount(context referencedReplyContext) int {
 	if len(context.ImageSources) > 0 {
 		return len(context.ImageSources)
 	}
+
 	return len(context.ImageURLs)
 }
 

@@ -1,6 +1,7 @@
 package media
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -24,9 +25,11 @@ func TestParseDirectSourcesBindsCanonicalMarkerToOuterIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseDirectSources() error = %v", err)
 	}
+
 	if !declared || len(sources) != 2 {
 		t.Fatalf("ParseDirectSources() = (%d, %t), want two declared sources", len(sources), declared)
 	}
+
 	for index, source := range sources {
 		ref := source.MediaRef
 		if ref == nil || ref.MessageID != identity.MessageID || ref.SourceGenerationID != 0 ||
@@ -40,6 +43,7 @@ func TestParseDirectSourcesBindsCanonicalMarkerToOuterIdentity(t *testing.T) {
 
 func TestParseReferencedSourcesKeepsSelectorOutOfAuthorizationIdentity(t *testing.T) {
 	identity := testCapabilityIdentity()
+
 	sources, declared, err := ParseReferencedSources(
 		`{"src_type":"2","srcLogId":"900","src_media":{"version":1,"type":"2","count":1,"items":[{"index":0}]}}`,
 		identity,
@@ -47,19 +51,23 @@ func TestParseReferencedSourcesKeepsSelectorOutOfAuthorizationIdentity(t *testin
 	if err != nil {
 		t.Fatalf("ParseReferencedSources() error = %v", err)
 	}
+
 	if !declared || len(sources) != 1 || sources[0].MediaRef == nil {
 		t.Fatalf("ParseReferencedSources() = (%#v, %t)", sources, declared)
 	}
+
 	ref := sources[0].MediaRef
 	if ref.MessageID != identity.MessageID || ref.RawSourceLogID != *identity.RawSourceLogID ||
 		ref.SourceLogID != *identity.SourceLogID || ref.ChatLogID != identity.ChatLogID {
 		t.Fatalf("referenced ref = %+v, want unchanged outer identity", ref)
 	}
+
 	raw, err := json.Marshal(ref)
 	if err != nil {
 		t.Fatalf("Marshal(ref) error = %v", err)
 	}
-	if string(raw) == "" || bytesContain(raw, []byte(`"900"`)) {
+
+	if len(raw) == 0 || bytesContain(raw, []byte(`"900"`)) {
 		t.Fatalf("serialized ref unexpectedly contains srcLogId selector: %s", raw)
 	}
 }
@@ -70,6 +78,7 @@ func TestParseDirectSourcesRepresentsType18ForDedicatedFileConsumer(t *testing.T
 	if err != nil || !declared || len(sources) != 1 || sources[0].MediaRef == nil {
 		t.Fatalf("ParseDirectSources(type18) = (%#v, %t, %v)", sources, declared, err)
 	}
+
 	if sources[0].MediaRef.Type != MessageTypeFile {
 		t.Fatalf("type18 source type = %q", sources[0].MediaRef.Type)
 	}
@@ -88,6 +97,7 @@ func TestMediaMarkerRejectsNonCanonicalOrAmbiguousForms(t *testing.T) {
 		`{"srcLogId":"selector","media":{"version":1,"type":"2","count":1,"items":[{"index":0}]}}`,
 		`{"media":{"version":1,"type":"18","count":1,"items":[{"index":0}]}}`,
 	}
+
 	for _, attachment := range directInvalid {
 		_, declared, err := ParseDirectSources(MessageTypeImage, attachment, identity)
 		if !declared || !errors.Is(err, ErrInvalidMediaMarker) {
@@ -115,9 +125,12 @@ func TestMediaMarkerRejectsNonCanonicalOrAmbiguousForms(t *testing.T) {
 
 func TestParseMediaMarkerRequiresEveryOuterIdentityField(t *testing.T) {
 	identity := testCapabilityIdentity()
+
 	identity.SourceGenerationID = nil
+
 	_, declared, err := ParseDirectSources(MessageTypeImage,
 		`{"media":{"version":1,"type":"2","count":1,"items":[{"index":0}]}}`, identity)
+
 	if !declared || !errors.Is(err, ErrInvalidMediaMarker) {
 		t.Fatalf("ParseDirectSources() = (declared=%t, err=%v), want identity rejection", declared, err)
 	}
@@ -131,6 +144,7 @@ func TestImageSourceJSONRequiresExactlyOneVariant(t *testing.T) {
 		`{"media":` + mustJSON(t, ref) + `}`,
 	} {
 		var source ImageSource
+
 		if err := json.Unmarshal([]byte(raw), &source); !errors.Is(err, ErrInvalidImageSource) {
 			t.Fatalf("Unmarshal(%s) error = %v, want ErrInvalidImageSource", raw, err)
 		}
@@ -141,6 +155,7 @@ func testCapabilityIdentity() CapabilityIdentity {
 	generation := int64(3)
 	raw := int64(101)
 	source := int64(202)
+
 	return CapabilityIdentity{
 		MessageID:          "outer-message",
 		SourceGenerationID: &generation,
@@ -153,18 +168,21 @@ func testCapabilityIdentity() CapabilityIdentity {
 
 func mustJSON(t *testing.T, value any) string {
 	t.Helper()
+
 	raw, err := json.Marshal(value)
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
+
 	return string(raw)
 }
 
 func bytesContain(value, needle []byte) bool {
 	for index := 0; index+len(needle) <= len(value); index++ {
-		if string(value[index:index+len(needle)]) == string(needle) {
+		if bytes.Equal(value[index:index+len(needle)], needle) {
 			return true
 		}
 	}
+
 	return false
 }

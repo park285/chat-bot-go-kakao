@@ -62,8 +62,11 @@ func (client *scriptedIrisClient) FetchMediaChunk(
 	if len(client.responses) == 0 {
 		return nil, io.EOF
 	}
+
 	response := client.responses[0]
+
 	client.responses = client.responses[1:]
+
 	return response, nil
 }
 
@@ -80,8 +83,11 @@ func (fetcher *scriptedFetcher) FetchChunk(
 	if len(fetcher.responses) == 0 {
 		return ChunkResponse{}, io.EOF
 	}
+
 	response := fetcher.responses[0]
+
 	fetcher.responses = fetcher.responses[1:]
+
 	return response, nil
 }
 
@@ -89,6 +95,7 @@ type blockingFetcher struct{}
 
 func (blockingFetcher) FetchChunk(ctx context.Context, _ iris.MediaChunkRequest) (ChunkResponse, error) {
 	<-ctx.Done()
+
 	return ChunkResponse{}, ctx.Err()
 }
 
@@ -111,8 +118,10 @@ func testGIFData(length int) []byte {
 	if length < len("GIF89a") {
 		panic("GIF data length is too short")
 	}
+
 	data := make([]byte, length)
 	copy(data, "GIF89a")
+
 	return data
 }
 
@@ -120,10 +129,13 @@ func chunkResponses(data []byte, chunkSize int, mimeType string, mediaCount int)
 	if chunkSize <= 0 {
 		panic("chunkSize must be positive")
 	}
+
 	digest := sha256Hex(data)
 	responses := make([]*iris.MediaChunkResponse, 0, (len(data)+chunkSize-1)/chunkSize)
+
 	for offset := 0; offset < len(data); offset += chunkSize {
 		end := min(offset+chunkSize, len(data))
+
 		responses = append(responses, &iris.MediaChunkResponse{
 			ChunkBase64: base64.StdEncoding.EncodeToString(data[offset:end]),
 			TotalLength: int64(len(data)),
@@ -133,12 +145,14 @@ func chunkResponses(data []byte, chunkSize int, mimeType string, mediaCount int)
 			MediaCount:  mediaCount,
 		})
 	}
+
 	return responses
 }
 
 func internalChunkResponses(data []byte, chunkSize int, mimeType string, mediaCount int) []ChunkResponse {
 	typed := chunkResponses(data, chunkSize, mimeType, mediaCount)
 	responses := make([]ChunkResponse, 0, len(typed))
+
 	for _, response := range typed {
 		responses = append(responses, ChunkResponse{
 			ChunkBase64: response.ChunkBase64,
@@ -149,6 +163,7 @@ func internalChunkResponses(data []byte, chunkSize int, mimeType string, mediaCo
 			MediaCount:  response.MediaCount,
 		})
 	}
+
 	return responses
 }
 

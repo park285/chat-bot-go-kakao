@@ -32,7 +32,9 @@ func TestBuildReplyRuntimeSelectsPlaintextMarkdownTransport(t *testing.T) {
 			t.Cleanup(server.Close)
 
 			client := iris.NewH2CClient(server.URL, "", iris.WithTransport("http1"))
+
 			t.Cleanup(func() { require.NoError(t, client.Close()) })
+
 			replies, err := buildReplyRuntime(&botBuildInput{
 				Cfg: &config.Config{PlaintextRenderEnabled: testCase.enabled},
 			}, client)
@@ -40,6 +42,7 @@ func TestBuildReplyRuntimeSelectsPlaintextMarkdownTransport(t *testing.T) {
 
 			_, gotAdapted := replies.MarkdownReplier.(confirmedTextMarkdownAdapter)
 			require.Equal(t, testCase.adapted, gotAdapted)
+
 			if !testCase.adapted {
 				_, legacyMarkdown := replies.MarkdownReplier.(*irisreply.Sender)
 				require.True(t, legacyMarkdown)
