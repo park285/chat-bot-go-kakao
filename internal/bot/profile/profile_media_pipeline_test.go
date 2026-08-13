@@ -101,6 +101,7 @@ func TestLookupProfileImageProviderURLFeedsMediaDownload(t *testing.T) {
 	}
 }
 
+//go:fix inline
 func stringPointer(value string) *string {
-	return &value
+	return new(value)
 }

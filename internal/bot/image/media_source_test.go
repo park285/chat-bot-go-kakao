@@ -311,7 +311,7 @@ func (client *mediaSourceIrisClient) requestCountForIndex(index int) int {
 func testCapabilitySources(t *testing.T, count int) []media.ImageSource {
 	t.Helper()
 	sources := make([]media.ImageSource, 0, count)
-	for index := 0; index < count; index++ {
+	for index := range count {
 		source, err := media.NewCapabilitySource(testCapabilityRef(media.MessageTypeMultiImage, index, count))
 		if err != nil {
 			t.Fatalf("NewCapabilitySource(%d) error = %v", index, err)
