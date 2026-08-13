@@ -266,7 +266,7 @@ func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) 
 		)
 
 		if err := rows.Scan(&item.ID, &item.MessageID, &payload, &item.Attempts, &item.CreatedAt, &traceparent); err != nil {
-			return ClaimResult{}, fmt.Errorf("scan webhook inbox row: %w", err)
+			return result, fmt.Errorf("scan webhook inbox row: %w", err)
 		}
 
 		if traceparent != nil {
@@ -283,13 +283,12 @@ func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) 
 	}
 
 	if err := rows.Err(); err != nil {
-		return ClaimResult{}, fmt.Errorf("iterate webhook inbox rows: %w", err)
+		return result, fmt.Errorf("iterate webhook inbox rows: %w", err)
 	}
 
 	for _, dead := range undecodable {
 		if err := r.updateClaim(ctx, dead, queryMarkDead, decodeFailureDetail); err != nil {
-			return ClaimResult{DecodeFailedRowIDs: result.DecodeFailedRowIDs},
-				fmt.Errorf("mark undecodable webhook inbox row %d dead: %w", dead.ID, err)
+			return result, fmt.Errorf("mark undecodable webhook inbox row %d dead: %w", dead.ID, err)
 		}
 
 		result.DecodeFailedRowIDs = append(result.DecodeFailedRowIDs, dead.ID)

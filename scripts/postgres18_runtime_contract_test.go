@@ -117,3 +117,34 @@ func TestPostgres18RuntimeContractAssets(t *testing.T) {
 		}
 	}
 }
+
+func TestRedeployRunsPostgres18RuntimeContractBeforeMigrating(t *testing.T) {
+	t.Parallel()
+
+	root := pg18RuntimeContractRepoRoot(t)
+	redeploy := readPG18ContractFile(t, root, "scripts", "chatbotgo-redeploy.sh")
+
+	if !strings.Contains(redeploy, "scripts/db/maintenance/pg18-runtime-contract.sql") {
+		t.Fatal("redeploy must execute the checked-in PostgreSQL 18 runtime contract; the init-db mount only runs on a fresh volume")
+	}
+
+	if !strings.Contains(redeploy, `--dbname "$POSTGRES_DB"`) {
+		t.Error("contract must run against the application database; pg_extension checks are database-scoped")
+	}
+
+	contractCall := strings.Index(redeploy, "\nrun_postgres18_runtime_contract\n")
+	if contractCall < 0 {
+		t.Fatal("redeploy never calls run_postgres18_runtime_contract")
+	}
+
+	postgresUp := strings.Index(redeploy, "infra_compose up -d valkey postgres")
+	migrate := strings.Index(redeploy, "log_step \"running schema migration\"")
+
+	if postgresUp < 0 || migrate < 0 {
+		t.Fatalf("redeploy postgres stage anchors moved: up=%d migrate=%d", postgresUp, migrate)
+	}
+
+	if contractCall < postgresUp || contractCall > migrate {
+		t.Errorf("contract call at %d must sit between postgres start (%d) and schema migration (%d)", contractCall, postgresUp, migrate)
+	}
+}

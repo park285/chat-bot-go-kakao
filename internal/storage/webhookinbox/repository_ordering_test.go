@@ -261,3 +261,53 @@ func admitPartitionMessage(t *testing.T, repo *Repository, id, userID, lane stri
 		t.Fatalf("Admit(%s) error = %v", id, err)
 	}
 }
+
+func TestLeaseRecoveryIsRequiredToUnblockCrashedPartitionHead(t *testing.T) {
+	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
+	admitPartitionMessage(t, repo, "first", partitionTestUserA, partitionTestStandardLane)
+	admitPartitionMessage(t, repo, "second", partitionTestUserA, partitionTestStandardLane)
+
+	head, headErr := repo.Claim(t.Context(), 2)
+	if headErr != nil || len(head.Items) != 1 {
+		t.Fatalf("Claim() items=%d error=%v, want only the partition head", len(head.Items), headErr)
+	}
+
+	if _, execErr := db.Exec(t.Context(), `
+		UPDATE webhook_inbox
+		SET created_at = NOW() - INTERVAL '2 seconds',
+		    claimed_at = NOW() - INTERVAL '2 seconds'
+		WHERE id = $1`, head.Items[0].ID); execErr != nil {
+		t.Fatalf("age abandoned claim: %v", execErr)
+	}
+
+	if _, sweepErr := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Second)); sweepErr != nil {
+		t.Fatalf("MarkStaleBefore() error = %v", sweepErr)
+	}
+
+	blocked, blockedErr := repo.Claim(t.Context(), 2)
+	if blockedErr != nil {
+		t.Fatalf("blocked Claim() error = %v", blockedErr)
+	}
+
+	if len(blocked.Items) != 0 {
+		t.Fatalf("blocked Claim() = %#v, want the crashed head to keep blocking; the stale sweep does not see 'processing'", blocked)
+	}
+
+	recovery, recoverErr := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Second), 3)
+	if recoverErr != nil || recovery.Retried != 1 {
+		t.Fatalf("RecoverExpiredClaims() = %+v, %v, want one retried row", recovery, recoverErr)
+	}
+
+	if _, sweepErr := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Second)); sweepErr != nil {
+		t.Fatalf("second MarkStaleBefore() error = %v", sweepErr)
+	}
+
+	released, releasedErr := repo.Claim(t.Context(), 2)
+	if releasedErr != nil {
+		t.Fatalf("released Claim() error = %v", releasedErr)
+	}
+
+	if len(released.Items) != 1 || released.Items[0].MessageID != "message:second" {
+		t.Fatalf("released Claim() = %#v, want the follower once the crashed head is retired", released)
+	}
+}

@@ -140,6 +140,24 @@ wait_for_infra_service_healthy() {
   done
 }
 
+run_postgres18_runtime_contract() {
+  local contract_sql="$ROOT_DIR/scripts/db/maintenance/pg18-runtime-contract.sql"
+
+  if [[ ! -f "$contract_sql" || -L "$contract_sql" ]]; then
+    echo "[chatbotgo-redeploy] PostgreSQL 18 runtime contract must be a checked-in regular file: $contract_sql" >&2
+    return 1
+  fi
+
+  # dbname을 컨테이너의 POSTGRES_DB에서 읽는다. 계약의 pg_extension 검사는 DB 스코프라
+  # 기본 postgres DB로 접속하면 통과 여부가 뒤집힌다.
+  if ! infra_compose exec -T postgres sh -c \
+    'exec psql --username postgres --dbname "$POSTGRES_DB" --no-psqlrc --set=ON_ERROR_STOP=1' \
+    < "$contract_sql"; then
+    echo "[chatbotgo-redeploy] PostgreSQL 18 runtime contract failed; refusing redeploy" >&2
+    return 1
+  fi
+}
+
 # h3-only 컨테이너는 host TCP로 검증할 수 없어 컨테이너 내부 healthcheck(H3)에 위임한다.
 wait_for_bot_container_healthy() {
   local deadline now container_id status
@@ -353,6 +371,9 @@ log_step "starting shared infra services"
 infra_compose up -d valkey postgres
 wait_for_infra_service_healthy valkey
 wait_for_infra_service_healthy postgres
+
+log_step "PostgreSQL 18 runtime contract preflight"
+run_postgres18_runtime_contract
 
 log_step "running schema migration"
 compose run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo

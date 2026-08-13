@@ -3,13 +3,9 @@ WITH reservation AS (
     SELECT $1, $2, 1
     WHERE $3 >= 1
     ON CONFLICT (user_id, used_date)
-    DO UPDATE SET usage_count = CASE
-        WHEN quota.usage_count < $3 THEN quota.usage_count + 1
-        ELSE quota.usage_count
-    END
-    RETURNING
-        OLD.usage_count IS NULL OR NEW.usage_count > OLD.usage_count AS allowed,
-        NEW.usage_count AS used
+    DO UPDATE SET usage_count = quota.usage_count + 1
+    WHERE quota.usage_count < $3
+    RETURNING TRUE AS allowed, NEW.usage_count AS used
 )
 SELECT allowed, used
 FROM reservation

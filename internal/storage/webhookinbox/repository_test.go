@@ -244,7 +244,7 @@ func TestRepositoryBacklogAndStaleTransitions(t *testing.T) {
 	assertInboxPayloadRedacted(t, db, "stale")
 }
 
-func TestRuntimeRecoversClaimAfterSimulatedProcessCrash(t *testing.T) {
+func TestRuntimeRedactsCrashedClaimPastQueueAge(t *testing.T) {
 	repo, db := newTestRepository(t)
 	message := &webhook.Message{
 		Msg:  "recover after crash",
@@ -265,7 +265,13 @@ func TestRuntimeRecoversClaimAfterSimulatedProcessCrash(t *testing.T) {
 		t.Fatalf("Claim() items=%d error=%v, want one processing row", len(claimed.Items), claimErr)
 	}
 
-	if _, execErr := db.Exec(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '2 seconds' WHERE id = $1`, claimed.Items[0].ID); execErr != nil {
+	// 운영에서 created_at <= claimed_at 은 항상 성립하므로 lease 만료는 created_at 도 최소
+	// 같은 만큼 과거임을 뜻한다. claimed_at 만 늙히면 도달 불가능한 상태를 검증하게 된다.
+	if _, execErr := db.Exec(t.Context(), `
+		UPDATE webhook_inbox
+		SET created_at = NOW() - INTERVAL '2 seconds',
+		    claimed_at = NOW() - INTERVAL '2 seconds'
+		WHERE id = $1`, claimed.Items[0].ID); execErr != nil {
 		t.Fatalf("age abandoned claim: %v", execErr)
 	}
 
@@ -284,49 +290,47 @@ func TestRuntimeRecoversClaimAfterSimulatedProcessCrash(t *testing.T) {
 
 	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
 
+	waitForCrashedClaimRedacted(t, db)
+
 	select {
 	case got := <-handler.called:
-		if got.JSON == nil || got.JSON.MessageID != "crash-recovery" {
-			t.Fatalf("recovered message = %#v", got)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for recovered inbox message")
+		t.Fatalf("webhook past MaxQueueAge was reprocessed: %#v", got)
+	default:
 	}
 
-	waitForRecoveredInboxState(t, db)
+	assertInboxPayloadRedacted(t, db, "stale")
 }
 
-func waitForRecoveredInboxState(t *testing.T, db *pgxpool.Pool) {
+func waitForCrashedClaimRedacted(t *testing.T, db *pgxpool.Pool) {
 	t.Helper()
 
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(2 * time.Second)
 
 	for {
 		var (
-			status   string
-			attempts int
-			rows     int
+			status string
+			rows   int
 		)
 
 		err := db.QueryRow(t.Context(), `
-			SELECT min(status), max(attempts), count(*)
+			SELECT min(status), count(*)
 			FROM webhook_inbox
 			WHERE message_id = 'message:crash-recovery'
-		`).Scan(&status, &attempts, &rows)
+		`).Scan(&status, &rows)
 		if err != nil {
 			t.Fatalf("query recovered inbox state: %v", err)
 		}
 
-		if status == "succeeded" {
-			if attempts != 2 || rows != 1 {
-				t.Fatalf("recovered state attempts=%d rows=%d, want 2/1", attempts, rows)
+		if status == "stale" {
+			if rows != 1 {
+				t.Fatalf("recovered state rows = %d, want the duplicate Admit to be deduplicated to 1", rows)
 			}
 
 			return
 		}
 
 		if time.Now().After(deadline) {
-			t.Fatalf("recovered status = %q, want succeeded", status)
+			t.Fatalf("crashed claim status = %q, want stale", status)
 		}
 
 		time.Sleep(time.Millisecond)

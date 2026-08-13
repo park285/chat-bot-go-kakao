@@ -174,16 +174,12 @@ func (r *Runtime) poll(ctx context.Context) {
 
 	r.recordDecodeFailures(claim.DecodeFailedRowIDs)
 
-	if err != nil {
-		if !isContextDone(err) {
-			r.logger.Warn("webhook_inbox_claim_failed", slog.Any("error", err))
-		}
-
-		r.refreshBacklogIfDue(ctx, now)
-
-		return
+	if err != nil && !isContextDone(err) {
+		r.logger.Warn("webhook_inbox_claim_failed", slog.Any("error", err))
 	}
 
+	// Claim이 오류를 반환해도 함께 돌아온 항목은 claim.sql의 UPDATE ... RETURNING으로
+	// 이미 processing이 확정된 상태다. 여기서 버리면 lease 만료까지 정지한다.
 	for index := range claim.Items {
 		r.submit(ctx, claim.Items[index], now)
 	}

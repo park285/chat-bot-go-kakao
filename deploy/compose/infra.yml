@@ -55,7 +55,8 @@ x-app-file-log-env: &app-file-log-env
 
 x-app-runtime: &app-runtime
   <<: *security-hardening
-  env_file: [../../.env]
+  env_file:
+    - ${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}
   volumes: ["../../secrets:/run/secrets:ro", "../../logs:/app/logs"]
   extra_hosts: ["host.docker.internal:host-gateway"]
   logging: *default-logging
