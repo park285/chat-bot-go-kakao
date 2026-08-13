@@ -112,7 +112,7 @@ func applyReferencedCapabilityContext(
 ) referencedReplyContext {
 	context.SourceText = referencedSourceText(wire)
 
-	if mediaErr != nil || !imageCapabilitySourcesUsable(capabilitySources) {
+	if mediaErr != nil || len(capabilitySources) == 0 || !imageCapabilitySourcesUsable(capabilitySources) {
 		return context
 	}
 
