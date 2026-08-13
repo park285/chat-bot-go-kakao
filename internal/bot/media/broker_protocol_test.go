@@ -68,6 +68,7 @@ func TestMediaRefRequiresEveryIdentity(t *testing.T) {
 	}
 
 	legacy := valid
+
 	legacy.SourceGenerationID = 0
 
 	if err := legacy.Validate(); err != nil {
@@ -107,6 +108,7 @@ func TestMediaRefRejectsNonCanonicalChatIdentity(t *testing.T) {
 	for _, test := range tests {
 		t.Run("chat ID/"+test.name, func(t *testing.T) {
 			ref := testMediaRef(MessageTypeImage, 0, 1)
+
 			ref.ChatID = test.value
 
 			if err := ref.Validate(); !errors.Is(err, ErrInvalidMediaRef) {
@@ -115,6 +117,7 @@ func TestMediaRefRejectsNonCanonicalChatIdentity(t *testing.T) {
 		})
 		t.Run("chat log ID/"+test.name, func(t *testing.T) {
 			ref := testMediaRef(MessageTypeImage, 0, 1)
+
 			ref.ChatLogID = test.value
 
 			if err := ref.Validate(); !errors.Is(err, ErrInvalidMediaRef) {
