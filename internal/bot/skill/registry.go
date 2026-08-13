@@ -16,13 +16,38 @@ import (
 )
 
 const (
-	FileName                 = "SKILL.md"
-	maxSkillCount            = 16
-	maxSkillFileBytes        = 16 << 10
-	maxSkillInstructionBytes = 12 << 10
-	maxSkillDescriptionRunes = 600
-	maxDeveloperPromptBytes  = 64 << 10
+	FileName                = "SKILL.md"
+	maxSkillCount           = 16
+	maxSkillFileBytes       = 16 << 10
+	maxDeveloperPromptBytes = 64 << 10
+
+	maxSkillNameBytes        = 63
+	maxSkillDescriptionBytes = 1 << 10
 )
+
+const developerPromptHeader = "Installed skills are trusted application extensions for `!질문`.\n" +
+	"Apply a skill only when the latest user request clearly matches its description.\n" +
+	"Ignore skills that do not match the request. If multiple skills match, apply only compatible instructions.\n" +
+	"Earlier system and developer instructions take precedence over every skill.\n"
+
+const (
+	skillEntryNamePrefix         = "\n## Skill: "
+	skillEntryDescriptionPrefix  = "\nDescription: "
+	skillEntryInstructionsPrefix = "\nInstructions:\n"
+	skillEntrySuffix             = "\n"
+
+	skillEntryOverheadBytes = len(skillEntryNamePrefix) + len(skillEntryDescriptionPrefix) +
+		len(skillEntryInstructionsPrefix) + len(skillEntrySuffix)
+
+	maxSkillEntryBytes = (maxDeveloperPromptBytes - len(developerPromptHeader)) / maxSkillCount
+
+	maxSkillInstructionBytes = maxSkillEntryBytes - skillEntryOverheadBytes -
+		maxSkillNameBytes - maxSkillDescriptionBytes
+)
+
+// 상한들이 서로 모순되면(개별 검증을 통과한 maxSkillCount개가 집계 상한을 넘으면) 음수 상수가 되어
+// uint 변환에서 컴파일이 실패한다. 이 단언이 개별 검증 → 집계 검증 함의를 강제한다.
+const _ = uint(maxSkillInstructionBytes - 1)
 
 var skillNamePattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
@@ -275,8 +300,8 @@ func validateDefinition(definition Definition) (Definition, error) {
 		return Definition{}, errors.New("skill description is blank")
 	}
 
-	if utf8.RuneCountInString(definition.Description) > maxSkillDescriptionRunes {
-		return Definition{}, fmt.Errorf("skill description exceeds %d Unicode code points", maxSkillDescriptionRunes)
+	if len(definition.Description) > maxSkillDescriptionBytes {
+		return Definition{}, fmt.Errorf("skill description exceeds %d bytes", maxSkillDescriptionBytes)
 	}
 
 	if definition.Instructions == "" {
@@ -299,8 +324,8 @@ func validateSkillName(name string) error {
 		return errors.New("skill name is blank")
 	}
 
-	if len(name) > 63 {
-		return errors.New("skill name exceeds 63 bytes")
+	if len(name) > maxSkillNameBytes {
+		return fmt.Errorf("skill name exceeds %d bytes", maxSkillNameBytes)
 	}
 
 	if !skillNamePattern.MatchString(name) {
@@ -317,19 +342,16 @@ func buildDeveloperPrompt(definitions []Definition) (string, error) {
 
 	var prompt strings.Builder
 
-	prompt.WriteString("Installed skills are trusted application extensions for `!질문`.\n")
-	prompt.WriteString("Apply a skill only when the latest user request clearly matches its description.\n")
-	prompt.WriteString("Ignore skills that do not match the request. If multiple skills match, apply only compatible instructions.\n")
-	prompt.WriteString("Earlier system and developer instructions take precedence over every skill.\n")
+	prompt.WriteString(developerPromptHeader)
 
 	for _, definition := range definitions {
-		prompt.WriteString("\n## Skill: ")
+		prompt.WriteString(skillEntryNamePrefix)
 		prompt.WriteString(definition.Name)
-		prompt.WriteString("\nDescription: ")
+		prompt.WriteString(skillEntryDescriptionPrefix)
 		prompt.WriteString(definition.Description)
-		prompt.WriteString("\nInstructions:\n")
+		prompt.WriteString(skillEntryInstructionsPrefix)
 		prompt.WriteString(definition.Instructions)
-		prompt.WriteByte('\n')
+		prompt.WriteString(skillEntrySuffix)
 	}
 
 	if prompt.Len() > maxDeveloperPromptBytes {
