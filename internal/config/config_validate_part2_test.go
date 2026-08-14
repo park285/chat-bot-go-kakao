@@ -136,6 +136,39 @@ func TestValidateBotRejectsInvalidStreamNotifyOrder(t *testing.T) {
 	)
 }
 
+func TestValidateBotRejectsFallbackChatModel(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.FallbackChatModel = "gemini-3.5-flash"
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"FALLBACK_CHAT_MODEL is not supported",
+	)
+}
+
+func TestValidateBotRejectsHangangFallbackURL(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.HangangFallbackURL = "https://api.ivl.is/hangangtemp"
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"HANGANG_FALLBACK_URL is not supported",
+	)
+}
+
+func TestValidateBotRejectsFallbackChatProvider(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.FallbackChatProvider = "google_chat_completions"
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"FALLBACK_CHAT_PROVIDER is not supported",
+	)
+}
+
 func TestValidateBotRejectsInvalidCLIProxyProvider(t *testing.T) {
 	t.Parallel()
 

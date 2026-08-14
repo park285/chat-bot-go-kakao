@@ -44,9 +44,8 @@ type ClientOptions struct {
 }
 
 type Client struct {
-	primaryURL  string
-	fallbackURL string
-	httpClient  *http.Client
+	primaryURL string
+	httpClient *http.Client
 }
 
 type primaryResponse struct {
@@ -61,42 +60,20 @@ type primaryResponse struct {
 	} `json:"DATAs"`
 }
 
-type fallbackResponse struct {
-	Success     bool    `json:"success"`
-	Date        string  `json:"date"`
-	Time        string  `json:"time"`
-	Location    string  `json:"location"`
-	Temperature float64 `json:"temperature"`
-}
-
-func NewClient(primaryURL, fallbackURL string, opts *ClientOptions) *Client {
+func NewClient(primaryURL string, opts *ClientOptions) *Client {
 	return &Client{
-		primaryURL:  strings.TrimSpace(primaryURL),
-		fallbackURL: strings.TrimSpace(fallbackURL),
-		httpClient:  newHTTPClient(opts),
+		primaryURL: strings.TrimSpace(primaryURL),
+		httpClient: newHTTPClient(opts),
 	}
 }
 
-// Fetch는 1차 API를 조회하고 실패 시 대체 API를 조회한다.
 func (c *Client) Fetch(ctx context.Context) (Report, error) {
 	report, err := c.fetchPrimary(ctx)
-	if err == nil {
-		return report, nil
-	}
-
-	if isContextError(err) {
+	if err != nil {
 		return Report{}, fmt.Errorf("fetch primary hangang temperature: %w", err)
 	}
 
-	fallbackReport, fallbackErr := c.fetchFallback(ctx)
-	if fallbackErr == nil {
-		return fallbackReport, nil
-	}
-
-	return Report{}, errors.Join(
-		fmt.Errorf("fetch primary hangang temperature: %w", err),
-		fmt.Errorf("fetch fallback hangang temperature: %w", fallbackErr),
-	)
+	return report, nil
 }
 
 func newHTTPClient(opts *ClientOptions) *http.Client {
@@ -153,26 +130,6 @@ func (c *Client) fetchPrimary(ctx context.Context) (Report, error) {
 	sortStations(stations)
 
 	return Report{Stations: stations}, nil
-}
-
-func (c *Client) fetchFallback(ctx context.Context) (Report, error) {
-	var response fallbackResponse
-
-	if err := c.fetchJSON(ctx, c.fallbackURL, &response); err != nil {
-		return Report{}, fmt.Errorf("fetch fallback response: %w", err)
-	}
-
-	if !response.Success {
-		return Report{}, errors.New("fallback api reported unsuccessful response")
-	}
-
-	station := StationTemp{
-		Name:       response.Location,
-		Temp:       response.Temperature,
-		LastUpdate: strings.TrimSpace(strings.TrimSpace(response.Date) + " " + strings.TrimSpace(response.Time)),
-	}
-
-	return Report{Stations: []StationTemp{station}}, nil
 }
 
 func (c *Client) fetchJSON(ctx context.Context, endpoint string, dest any) error {
@@ -242,8 +199,4 @@ func sortStations(stations []StationTemp) {
 
 		return cmp.Compare(left.Name, right.Name)
 	})
-}
-
-func isContextError(err error) bool {
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }

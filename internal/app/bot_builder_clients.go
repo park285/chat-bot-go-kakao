@@ -16,6 +16,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/userprefs"
 )
 
+type chatGenerator interface {
+	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
+	CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
+}
+
 func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClients, error) {
 	guard, err := buildPromptGuard(in)
 	if err != nil {
@@ -29,16 +34,6 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		return boundaryClients{}, fmt.Errorf("build native web search: %w", err)
 	}
 
-	generator := chatGenerator(cliProxyClient)
-
-	if strings.TrimSpace(in.Cfg.FallbackChatModel) != "" {
-		generator = &fallbackChatGenerator{
-			primary:  cliProxyClient,
-			fallback: buildFallbackCLIProxyClient(in),
-			logger:   in.Logger,
-		}
-	}
-
 	irisClient, err := buildIrisClient(ctx, in)
 	if err != nil {
 		return boundaryClients{}, fmt.Errorf("build iris client: %w", err)
@@ -49,7 +44,7 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 	return boundaryClients{
 		Guard:           guard,
 		CLIProxyClient:  cliProxyClient,
-		Generator:       generator,
+		Generator:       cliProxyClient,
 		NativeWebSearch: webSearch.native,
 		IrisClient:      irisClient,
 		ContextClient:   contextClient,
@@ -100,17 +95,6 @@ func buildCLIProxyClient(in *botBuildInput) *cliproxy.Client {
 		in.Cfg.CLIProxyReasoningEffort,
 		in.Cfg.CLIProxyTemperature,
 		cliProxyClientOptions(in, in.Cfg.CLIProxyProvider),
-	)
-}
-
-func buildFallbackCLIProxyClient(in *botBuildInput) *cliproxy.Client {
-	return cliproxy.NewClient(
-		in.Cfg.CLIProxyBaseURL,
-		in.Cfg.CLIProxyAPIKey,
-		in.Cfg.FallbackChatModel,
-		"",
-		in.Cfg.CLIProxyTemperature,
-		cliProxyClientOptions(in, in.Cfg.FallbackChatProvider),
 	)
 }
 
@@ -194,7 +178,6 @@ func buildHangangReporter(in *botBuildInput) *hangang.Reporter {
 
 	hangangClient := hangang.NewClient(
 		in.Cfg.HangangAPIURL,
-		in.Cfg.HangangFallbackURL,
 		&hangang.ClientOptions{Timeout: in.Cfg.HangangAPITimeout},
 	)
 

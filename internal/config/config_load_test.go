@@ -59,8 +59,8 @@ func TestLoadHangangAPIURLDefaults(t *testing.T) {
 		t.Fatalf("HangangAPIURL = %q, want %q", cfg.HangangAPIURL, "https://api.hangang.life/")
 	}
 
-	if cfg.HangangFallbackURL != "https://api.ivl.is/hangangtemp" {
-		t.Fatalf("HangangFallbackURL = %q, want %q", cfg.HangangFallbackURL, "https://api.ivl.is/hangangtemp")
+	if cfg.HangangFallbackURL != "" {
+		t.Fatalf("HangangFallbackURL = %q, want empty", cfg.HangangFallbackURL)
 	}
 }
 
@@ -69,17 +69,9 @@ func TestLoadHangangAPIURLOverride(t *testing.T) {
 	t.Setenv("HANGANG_API_URL", "https://primary.example/temp")
 	t.Setenv("HANGANG_FALLBACK_URL", "https://fallback.example/temp")
 
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-
-	if cfg.HangangAPIURL != "https://primary.example/temp" {
-		t.Fatalf("HangangAPIURL = %q, want %q", cfg.HangangAPIURL, "https://primary.example/temp")
-	}
-
-	if cfg.HangangFallbackURL != "https://fallback.example/temp" {
-		t.Fatalf("HangangFallbackURL = %q, want %q", cfg.HangangFallbackURL, "https://fallback.example/temp")
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "HANGANG_FALLBACK_URL is not supported") {
+		t.Fatalf("Load() error = %v, want HANGANG_FALLBACK_URL rejection", err)
 	}
 }
 

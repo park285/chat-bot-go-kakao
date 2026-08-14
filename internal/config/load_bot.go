@@ -169,7 +169,7 @@ func applyBotCLIProxyEnvConfig(cfg *Config) error {
 	cfg.CLIProxyModel = envutil.String("CHAT_MODEL", defaultChatModel)
 	cfg.CLIProxyProvider = envutil.String("CLIPROXY_PROVIDER", "")
 	cfg.FallbackChatModel = strings.TrimSpace(envutil.String("FALLBACK_CHAT_MODEL", ""))
-	cfg.FallbackChatProvider = strings.TrimSpace(envutil.String("FALLBACK_CHAT_PROVIDER", "google_chat_completions"))
+	cfg.FallbackChatProvider = strings.TrimSpace(envutil.String("FALLBACK_CHAT_PROVIDER", ""))
 	cfg.CLIProxyReasoningEffort = envutil.String("CLIPROXY_REASONING_EFFORT", "")
 	cfg.CLIProxyTemperature = 1.0
 	cfg.CLIProxyMaxIdleConns = envutil.Int("CLIPROXY_MAX_IDLE_CONNS", 20)
@@ -260,7 +260,7 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.MessagesPath = envutil.String("MESSAGES_PATH", "configs/messages.ko.yml")
 	cfg.HangangCommentsPath = envutil.String("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")
 	cfg.HangangAPIURL = envutil.String("HANGANG_API_URL", "https://api.hangang.life/")
-	cfg.HangangFallbackURL = envutil.String("HANGANG_FALLBACK_URL", "https://api.ivl.is/hangangtemp")
+	cfg.HangangFallbackURL = strings.TrimSpace(envutil.String("HANGANG_FALLBACK_URL", ""))
 	cfg.HangangAPITimeout = envutil.Duration("HANGANG_API_TIMEOUT", 5*time.Second)
 }
 

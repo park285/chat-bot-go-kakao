@@ -294,12 +294,15 @@ func (c *Config) validateBotCLIProxy() []string {
 	problems = appendRequiredString(problems, c.CLIProxyBaseURL, "CLIPROXY_BASE_URL is required")
 	problems = appendRequiredString(problems, c.CLIProxyModel, "CHAT_MODEL is required")
 
-	if strings.Contains(strings.ToLower(strings.TrimSpace(c.FallbackChatModel)), "grok") {
-		problems = append(problems, "FALLBACK_CHAT_MODEL must not use Grok")
+	if strings.TrimSpace(c.FallbackChatModel) != "" {
+		problems = append(problems, "FALLBACK_CHAT_MODEL is not supported")
+	}
+
+	if strings.TrimSpace(c.FallbackChatProvider) != "" {
+		problems = append(problems, "FALLBACK_CHAT_PROVIDER is not supported")
 	}
 
 	problems = appendCLIProxyProvider(problems, c.CLIProxyProvider)
-	problems = appendChatProvider(problems, c.FallbackChatProvider, "FALLBACK_CHAT_PROVIDER")
 	problems = appendMinInt(problems, c.CLIProxyMaxIdleConns, 1, "CLIPROXY_MAX_IDLE_CONNS must be >= 1")
 
 	problems = appendMinInt(problems, c.CLIProxyMaxIdleConnsPerHost, 1, "CLIPROXY_MAX_IDLE_CONNS_PER_HOST must be >= 1")
@@ -353,6 +356,10 @@ func (c *Config) validateBotMessagesAndSession() []string {
 	problems = appendMinInt(problems, c.Session.MaxCount, 1, "SESSION_MAX_COUNT must be >= 1")
 	problems = appendMinInt(problems, c.Session.MaxPinned, 1, "SESSION_MAX_PINNED must be >= 1")
 	problems = appendMinInt(problems, c.Session.MaxListSize, 1, "SESSION_MAX_LIST_SIZE must be >= 1")
+
+	if strings.TrimSpace(c.HangangFallbackURL) != "" {
+		problems = append(problems, "HANGANG_FALLBACK_URL is not supported")
+	}
 
 	return problems
 }

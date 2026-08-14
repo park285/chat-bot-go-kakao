@@ -24,12 +24,7 @@ func TestClient_Fetch_Primary(t *testing.T) {
 	}))
 	defer primary.Close()
 
-	fallback := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
-		t.Fatal("fallback should not be called")
-	}))
-	defer fallback.Close()
-
-	client := NewClient(primary.URL, fallback.URL, nil)
+	client := NewClient(primary.URL, nil)
 
 	report, err := client.Fetch(t.Context())
 	require.NoError(t, err)
@@ -51,22 +46,12 @@ func TestClient_Fetch_Fallback(t *testing.T) {
 	}))
 	defer primary.Close()
 
-	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeBody(t, w, `{"success":true,"date":"20260319","time":"19:00","location":"탄천","temperature":14.9}`)
-	}))
-	defer fallback.Close()
+	client := NewClient(primary.URL, nil)
 
-	client := NewClient(primary.URL, fallback.URL, nil)
-
-	report, err := client.Fetch(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, Report{
-		Stations: []StationTemp{{
-			Name:       "탄천",
-			Temp:       14.9,
-			LastUpdate: "20260319 19:00",
-		}},
-	}, report)
+	_, err := client.Fetch(t.Context())
+	require.Error(t, err)
+	require.ErrorContains(t, err, "fetch primary hangang temperature")
+	require.NotContains(t, err.Error(), "fetch fallback hangang temperature")
 }
 
 func TestClient_Fetch_BothFail(t *testing.T) {
@@ -77,33 +62,26 @@ func TestClient_Fetch_BothFail(t *testing.T) {
 	}))
 	defer primary.Close()
 
-	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "fallback failed", http.StatusInternalServerError)
-	}))
-	defer fallback.Close()
-
-	client := NewClient(primary.URL, fallback.URL, nil)
+	client := NewClient(primary.URL, nil)
 
 	_, err := client.Fetch(t.Context())
 	require.Error(t, err)
 	require.ErrorContains(t, err, "fetch primary hangang temperature")
-	require.ErrorContains(t, err, "fetch fallback hangang temperature")
+	require.NotContains(t, err.Error(), "fetch fallback hangang temperature")
 }
 
 func TestClient_Fetch_PrimaryMalformedJSON(t *testing.T) {
 	t.Parallel()
 
-	report := fetchViaFallbackAfterPrimaryFailure(t, "not-json")
-	require.Len(t, report.Stations, 1)
-	assert.Equal(t, "탄천", report.Stations[0].Name)
+	err := fetchPrimaryExpectError(t, "not-json")
+	require.ErrorContains(t, err, "fetch primary hangang temperature")
 }
 
 func TestClient_Fetch_PrimaryEmptyStations(t *testing.T) {
 	t.Parallel()
 
-	report := fetchViaFallbackAfterPrimaryFailure(t, `{"STATUS":"OK","DATAs":{"DATA":{"HANGANG":{}}}}`)
-	require.Len(t, report.Stations, 1)
-	assert.Equal(t, "탄천", report.Stations[0].Name)
+	err := fetchPrimaryExpectError(t, `{"STATUS":"OK","DATAs":{"DATA":{"HANGANG":{}}}}`)
+	require.ErrorContains(t, err, "empty stations")
 }
 
 func TestClient_Fetch_ContextCanceled(t *testing.T) {
@@ -114,12 +92,7 @@ func TestClient_Fetch_ContextCanceled(t *testing.T) {
 	}))
 	defer primary.Close()
 
-	fallback := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
-		t.Fatal("fallback should not be called")
-	}))
-	defer fallback.Close()
-
-	client := NewClient(primary.URL, fallback.URL, &ClientOptions{Timeout: time.Second})
+	client := NewClient(primary.URL, &ClientOptions{Timeout: time.Second})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -129,7 +102,7 @@ func TestClient_Fetch_ContextCanceled(t *testing.T) {
 	assert.ErrorIs(t, err, context.Canceled)
 }
 
-func fetchViaFallbackAfterPrimaryFailure(t *testing.T, primaryBody string) Report {
+func fetchPrimaryExpectError(t *testing.T, primaryBody string) error {
 	t.Helper()
 
 	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -137,17 +110,12 @@ func fetchViaFallbackAfterPrimaryFailure(t *testing.T, primaryBody string) Repor
 	}))
 	defer primary.Close()
 
-	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeBody(t, w, `{"success":true,"date":"20260319","time":"19:00","location":"탄천","temperature":14.9}`)
-	}))
-	defer fallback.Close()
+	client := NewClient(primary.URL, nil)
 
-	client := NewClient(primary.URL, fallback.URL, nil)
+	_, err := client.Fetch(t.Context())
+	require.Error(t, err)
 
-	report, err := client.Fetch(t.Context())
-	require.NoError(t, err)
-
-	return report
+	return err
 }
 
 func writeBody(t *testing.T, w http.ResponseWriter, body string) {

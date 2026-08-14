@@ -39,15 +39,15 @@ func TestCB03eHangangResponseReadCapped_959380c4(t *testing.T) {
 		}, nil
 	})
 
-	client := NewClient("http://primary.invalid", "http://fallback.invalid", &ClientOptions{HTTPClient: &http.Client{Transport: transport}})
+	client := NewClient("http://primary.invalid", &ClientOptions{HTTPClient: &http.Client{Transport: transport}})
 
 	_, err := client.Fetch(t.Context())
 	if err == nil {
 		t.Fatal("Fetch() error = nil, want error from capped oversized body")
 	}
 
-	if maxPerRequest := int64(maxResponseBytes + 4096); read > 2*maxPerRequest {
-		t.Fatalf("client read %d bytes, want <= %d (io.LimitReader cap not applied per request)", read, 2*maxPerRequest)
+	if maxPerRequest := int64(maxResponseBytes + 4096); read > maxPerRequest {
+		t.Fatalf("client read %d bytes, want <= %d (io.LimitReader cap not applied)", read, maxPerRequest)
 	}
 }
 

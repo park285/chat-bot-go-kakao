@@ -96,7 +96,7 @@ func (r ContextWindowResolver) Lookup(model string) (int, ContextWindowSource) {
 
 func (r ContextWindowResolver) fallbackWindow() int {
 	if r.fallback <= 0 {
-		return DefaultContextWindow
+		return 0
 	}
 
 	return r.fallback

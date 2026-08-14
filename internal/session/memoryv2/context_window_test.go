@@ -83,3 +83,36 @@ func TestContextWindowResolverGPT56CannotBeOverridden(t *testing.T) {
 		t.Fatalf("Lookup(gpt-5.3) = (%d, %q), want (123456, %q)", window, source, ContextWindowSourceOverride)
 	}
 }
+
+func TestContextWindowResolverUnknownModelFallbackZeroReturnsZero(t *testing.T) {
+	t.Parallel()
+
+	resolver := NewContextWindowResolver(nil, 0)
+
+	for _, model := range []string{"unknown-model", "", "   "} {
+		got, source := resolver.Lookup(model)
+		if got != 0 {
+			t.Fatalf("Lookup(%q) = (%d, %q), want (0, %q), not %d", model, got, source, ContextWindowSourceFallback, DefaultContextWindow)
+		}
+
+		if source != ContextWindowSourceFallback {
+			t.Fatalf("Lookup(%q) source = %q, want %q", model, source, ContextWindowSourceFallback)
+		}
+	}
+}
+
+func TestContextWindowResolverUnknownModelUsesExplicitFallback(t *testing.T) {
+	t.Parallel()
+
+	resolver := NewContextWindowResolver(nil, 54321)
+
+	got, source := resolver.Lookup("unknown-model")
+	if got != 54321 || source != ContextWindowSourceFallback {
+		t.Fatalf("Lookup(unknown-model) = (%d, %q), want (54321, %q)", got, source, ContextWindowSourceFallback)
+	}
+
+	got, source = resolver.Lookup("")
+	if got != 54321 || source != ContextWindowSourceFallback {
+		t.Fatalf("Lookup(empty) = (%d, %q), want (54321, %q)", got, source, ContextWindowSourceFallback)
+	}
+}
