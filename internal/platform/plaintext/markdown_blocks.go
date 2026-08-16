@@ -5,71 +5,46 @@ import (
 	"unicode"
 )
 
-func renderMarkdownLines(input string, opts MarkdownOptions) string {
+func renderMarkdownLines(input string) string {
 	lines := strings.Split(input, "\n")
 	for index, line := range lines {
 		switch {
 		case isMarkdownHorizontalRule(line):
 			lines[index] = strings.Repeat("━", 20)
 		case reMarkdownHeading.MatchString(line):
-			lines[index] = renderMarkdownHeadingLine(line, opts)
+			lines[index] = renderMarkdownHeadingLine(line)
 		case reMarkdownChecklist.MatchString(line):
-			lines[index] = renderMarkdownChecklistLineWithMode(line, opts.UseKakaoMarkdown)
+			lines[index] = renderMarkdownChecklistLine(line)
 		case reMarkdownOrderedList.MatchString(line):
-			lines[index] = renderMarkdownOrderedListLineWithMode(line, opts.UseKakaoMarkdown)
+			lines[index] = renderMarkdownOrderedListLine(line)
 		case reMarkdownBulletList.MatchString(line):
-			lines[index] = renderMarkdownBulletListLineWithMode(line, opts.UseKakaoMarkdown)
+			lines[index] = renderMarkdownBulletListLine(line)
 		case reMarkdownBlockquote.MatchString(line):
-			lines[index] = renderMarkdownBlockquoteLine(line, opts)
+			lines[index] = renderMarkdownBlockquoteLine(line)
 		}
 	}
 
-	if opts.UseKakaoMarkdown {
-		return wrapMarkdownBlockquotesForKakao(lines)
-	}
-
-	return strings.Join(lines, "\n")
+	return wrapMarkdownBlockquotesForKakao(lines)
 }
 
-func renderMarkdownHeadingLine(line string, opts MarkdownOptions) string {
+func renderMarkdownHeadingLine(line string) string {
 	parts := reMarkdownHeading.FindStringSubmatch(line)
 	if len(parts) < 3 {
 		return line
 	}
 
-	level := len(parts[1])
-	content := strings.TrimSpace(parts[2])
-	indent := strings.Repeat(" ", markdownHeadingIndent(level, opts.UseKakaoMarkdown))
-
-	if opts.UseKakaoMarkdown {
-		return "\n" + indent + "**【" + content + "】**\n"
-	}
-
-	return "\n" + indent + "【" + content + "】\n"
+	return "\n**【" + strings.TrimSpace(parts[2]) + "】**\n"
 }
 
-func markdownHeadingIndent(level int, kakao bool) int {
-	if kakao {
-		return 0
-	}
-
-	return max(0, 8-(level*2))
-}
-
-func renderMarkdownBlockquoteLine(line string, opts MarkdownOptions) string {
+func renderMarkdownBlockquoteLine(line string) string {
 	parts := reMarkdownBlockquote.FindStringSubmatch(line)
 	if len(parts) < 3 {
 		return line
 	}
 
 	depth := countMarkdownBlockquoteDepth(parts[1])
-	content := strings.TrimSpace(parts[2])
 
-	if opts.UseKakaoMarkdown {
-		return strings.Repeat("  ", max(0, depth-1)) + "‖ " + content
-	}
-
-	return strings.Repeat("  ", depth) + strings.Repeat("‖ ", depth) + content
+	return strings.Repeat("  ", max(0, depth-1)) + "‖ " + strings.TrimSpace(parts[2])
 }
 
 func countMarkdownBlockquoteDepth(prefix string) int {

@@ -27,7 +27,7 @@ var (
 	reStandaloneLatexBlock = regexp.MustCompile(`(?s)\\begin\{(?:align|align\*|gather|gather\*|cases|pmatrix|bmatrix)\}.*?\\end\{(?:align|align\*|gather|gather\*|cases|pmatrix|bmatrix)\}`)
 )
 
-func RenderMarkdown(input string, opts MarkdownOptions) string {
+func renderKakaoMarkdown(input string) string {
 	if strings.TrimSpace(input) == "" {
 		return input
 	}
@@ -35,32 +35,21 @@ func RenderMarkdown(input string, opts MarkdownOptions) string {
 	codeBlocks := newMarkdownPlaceholderStore("CODE")
 	inlineCodes := newMarkdownPlaceholderStore("INLINE")
 
-	text := protectMarkdownWrappedCodeBlocks(input, codeBlocks, opts)
-
-	text = protectMarkdownCodeBlocks(text, codeBlocks, opts)
-	text = protectMarkdownInlineCode(text, inlineCodes, opts)
+	text := protectMarkdownWrappedCodeBlocks(input, codeBlocks)
+	text = protectMarkdownCodeBlocks(text, codeBlocks)
+	text = protectMarkdownInlineCode(text, inlineCodes)
 	text = latex.NormalizeLooseDisplayMathBlocks(text)
 	text = latex.RenderLooseInlineLatexParens(text)
 	text = renderStandaloneLatexBlocks(text)
 	text = renderMarkdownDisplayMath(text)
-
-	if opts.UseKakaoMarkdown {
-		text = inlineCodes.Restore(text)
-	}
-
-	text = renderMarkdownLines(text, opts)
+	text = inlineCodes.Restore(text)
+	text = renderMarkdownLines(text)
 	text = renderMarkdownTables(text)
 	text = renderMarkdownLinks(text)
 	text = renderMarkdownInlineMath(text)
-	text = renderMarkdownEmphasis(text, opts)
+	text = renderMarkdownEmphasis(text)
 	text = renderMarkdownStrike(text)
-
-	if !opts.UseKakaoMarkdown {
-		text = inlineCodes.Restore(text)
-	}
-
 	text = cleanupMarkdownSpacing(text)
-	text = codeBlocks.Restore(text)
 
-	return text
+	return codeBlocks.Restore(text)
 }

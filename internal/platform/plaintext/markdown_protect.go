@@ -40,86 +40,55 @@ func (s *markdownPlaceholderStore) Restore(text string) string {
 	return strings.NewReplacer(pairs...).Replace(text)
 }
 
-// RenderMarkdown은 upstream helper 규칙에 맞춰 Markdown을 텍스트로 바꾼다.
-
-func protectMarkdownCodeBlocks(input string, store *markdownPlaceholderStore, opts MarkdownOptions) string {
+func protectMarkdownCodeBlocks(input string, store *markdownPlaceholderStore) string {
 	return reMarkdownCodeBlock.ReplaceAllStringFunc(input, func(match string) string {
 		parts := reMarkdownCodeBlock.FindStringSubmatch(match)
-		indent := parts[1]
 		lang := strings.TrimSpace(parts[2])
-		code := strings.TrimRight(parts[3], "\n")
-
 		if lang == "" {
 			lang = "Code"
 		}
 
-		displayCode := code
-
-		if opts.UseKakaoMarkdown {
-			displayCode = renderKakaoCodeLines(code)
-		}
-
-		block := fmt.Sprintf(
-			"\n%s┏%s %s %s┓\n%s\n%s┗%s┛\n",
-			indent,
-			strings.Repeat("━", 5),
-			lang,
-			strings.Repeat("━", 5),
-			displayCode,
-			indent,
-			strings.Repeat("━", 10+((len([]rune(lang))+1)/2)),
-		)
-
-		return store.Put(block)
+		return store.Put(kakaoCodeBox(parts[1], lang, renderKakaoCodeLines(strings.TrimRight(parts[3], "\n"))))
 	})
 }
 
-func protectMarkdownWrappedCodeBlocks(input string, store *markdownPlaceholderStore, opts MarkdownOptions) string {
+func protectMarkdownWrappedCodeBlocks(input string, store *markdownPlaceholderStore) string {
 	return reMarkdownWrappedCode.ReplaceAllStringFunc(input, func(match string) string {
 		parts := reMarkdownWrappedCode.FindStringSubmatch(match)
-		indent := parts[1]
 		body := strings.Trim(parts[2], "\n")
 		lang := "Code"
 		displayCode := body
 
 		if inner := reMarkdownCodeBlock.FindStringSubmatch(body); len(inner) > 0 {
-			langCandidate := strings.TrimSpace(inner[2])
-			if langCandidate != "" {
-				lang = langCandidate
+			if name := strings.TrimSpace(inner[2]); name != "" {
+				lang = name
 			}
-
 			displayCode = "```\n" + strings.TrimRight(inner[3], "\n") + "\n```"
 		}
 
-		if opts.UseKakaoMarkdown {
-			displayCode = renderKakaoCodeLines(displayCode)
-		}
-
-		block := fmt.Sprintf(
-			"\n%s┏%s %s %s┓\n%s\n%s┗%s┛\n",
-			indent,
-			strings.Repeat("━", 5),
-			lang,
-			strings.Repeat("━", 5),
-			displayCode,
-			indent,
-			strings.Repeat("━", 10+((len([]rune(lang))+1)/2)),
-		)
-
-		return store.Put(block)
+		return store.Put(kakaoCodeBox(parts[1], lang, renderKakaoCodeLines(displayCode)))
 	})
 }
 
-func protectMarkdownInlineCode(input string, store *markdownPlaceholderStore, opts MarkdownOptions) string {
+func protectMarkdownInlineCode(input string, store *markdownPlaceholderStore) string {
 	return reMarkdownInlineCode.ReplaceAllStringFunc(input, func(match string) string {
 		parts := reMarkdownInlineCode.FindStringSubmatch(match)
 
-		if opts.UseKakaoMarkdown {
-			return store.Put("`" + parts[1] + "`")
-		}
-
-		return store.Put("⦗ " + parts[1] + " ⦘")
+		return store.Put("`" + parts[1] + "`")
 	})
+}
+
+func kakaoCodeBox(indent, lang, body string) string {
+	return fmt.Sprintf(
+		"\n%s┏%s %s %s┓\n%s\n%s┗%s┛\n",
+		indent,
+		strings.Repeat("━", 5),
+		lang,
+		strings.Repeat("━", 5),
+		body,
+		indent,
+		strings.Repeat("━", 10+((len([]rune(lang))+1)/2)),
+	)
 }
 
 func renderStandaloneLatexBlocks(input string) string {
