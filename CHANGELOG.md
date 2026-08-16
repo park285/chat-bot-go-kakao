@@ -7,8 +7,23 @@
 
 ## 미출시
 
+### 추가
+
+- KakaoTalk 26.7의 인증된 media capability를 direct, referenced, observed image source로 조립하고
+  `type=27` 전체 예산과 `type=18` image 판별을 fail closed로 강제합니다. draw/edit와 profile
+  media pipeline도 같은 capability source를 사용합니다.
+- webhook admission·processing, LLM 생성과 Iris reply 전송을 privacy-safe OpenTelemetry span으로
+  연결하고 trace context를 durable inbox에 보존합니다. 원문 request target, baggage와 사용자
+  식별자는 span에 기록하지 않습니다.
+
 ### 변경
 
+- 두 번째 채팅 모델, 한강 대체 API와 unknown-model의 숨은 context-window 기본값을 제거했습니다.
+  관련 legacy env가 설정되면 기동 시 거절하며, 일반챗 평문 렌더링과 open-chat 판별은
+  `shared-go/kakaoformat` 정본을 사용합니다.
+- DB runtime을 pgx/pgxpool 단일 계열과 PostgreSQL 18 계약으로 수렴하고 정적 secret/TLS source를
+  `/etc/stack-secrets/chatbotgo` 기준으로 전환했습니다. Go 기준은 `1.26.6`, `shared-go`는
+  `v1.51.0`, `iris-client-go`는 `v1.9.0`입니다.
 - **`LOG_FORMAT=text`를 시작 검증에서 거부합니다.** shared-go 로깅이 text 인코더를
   제거하고 JSON 단일 계약으로 바뀌면서 허용 값은 `json`(기본)뿐입니다. v0.2.0
   릴리즈 노트가 안내한 "이전 동작을 유지하려면 `LOG_FORMAT=text`" 원복 경로는 더
@@ -17,6 +32,9 @@
 
 ### 수정
 
+- observer 이미지 thread 저장과 오픈채팅 원본 이미지 질문 grounding을 복구하고, image edit에서
+  지원되지 않는 `response_format`을 제거했습니다. session memory ownership/TTL과 compaction
+  context-window 경계도 명시적으로 보존합니다.
 - Iris가 `409` + `CLIENT_REQUEST_ID_FAILED`로 답한 reply를 더 이상 terminal
   `DeliveryConflict`로 종결하지 않고, generation suffix(`:r1`, `:r2`)를 붙인 새
   `clientRequestId`로 **같은 staged payload를 최대 2세대까지 재전송**합니다. 이 code는
