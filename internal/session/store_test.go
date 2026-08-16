@@ -253,6 +253,7 @@ func newTestStore(t *testing.T) *Store {
 	})
 
 	store.memoryV2.guard = allowMemoryV2Guard{}
+	store.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(nil, memoryv2.DefaultContextWindow)
 
 	return store
 }
