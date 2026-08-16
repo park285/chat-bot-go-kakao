@@ -9,6 +9,7 @@ import (
 
 func renderMarkdownEmphasis(input string) string {
 	text := replaceMarkdownKakaoEmphasis(input, reMarkdownBoldItalic)
+
 	text = replaceMarkdownKakaoEmphasis(text, reMarkdownBold)
 
 	return replaceMarkdownKakaoEmphasis(text, reMarkdownItalic)
@@ -23,6 +24,7 @@ func replaceMarkdownKakaoEmphasis(input string, re *regexp.Regexp) string {
 	}
 
 	var builder strings.Builder
+
 	last := 0
 
 	for _, match := range matches {
@@ -34,11 +36,14 @@ func replaceMarkdownKakaoEmphasis(input string, re *regexp.Regexp) string {
 
 		if delimiter != closing {
 			builder.WriteString(input[match[0]:match[1]])
+
 			last = match[1]
+
 			continue
 		}
 
 		builder.WriteString(formatKakaoEmphasis(delimiter, content, nextMarkdownRune(input, match[1])))
+
 		last = match[1]
 	}
 
@@ -79,6 +84,7 @@ func nextMarkdownRune(text string, byteIndex int) rune {
 	if byteIndex >= len(text) {
 		return 0
 	}
+
 	for _, char := range text[byteIndex:] {
 		return char
 	}
@@ -91,6 +97,7 @@ func renderMarkdownLinks(input string) string {
 		parts := reMarkdownImage.FindStringSubmatch(match)
 		alt := strings.TrimSpace(parts[1])
 		url := strings.TrimSpace(parts[2])
+
 		if alt == "" || strings.EqualFold(alt, url) {
 			return url
 		}
@@ -102,6 +109,7 @@ func renderMarkdownLinks(input string) string {
 		parts := reMarkdownLink.FindStringSubmatch(match)
 		label := strings.TrimSpace(parts[1])
 		url := strings.TrimSpace(parts[2])
+
 		if label == "" || strings.EqualFold(label, url) {
 			return url
 		}
@@ -115,6 +123,7 @@ func renderMarkdownStrike(input string) string {
 		parts := reMarkdownStrike.FindStringSubmatch(match)
 
 		var builder strings.Builder
+
 		for _, char := range parts[1] {
 			builder.WriteRune(char)
 			builder.WriteRune('\u0336')

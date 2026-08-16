@@ -140,6 +140,7 @@ func TestValidateBotRejectsFallbackChatModel(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
+
 	cfg.FallbackChatModel = "gemini-3.5-flash"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
@@ -151,6 +152,7 @@ func TestValidateBotRejectsHangangFallbackURL(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
+
 	cfg.HangangFallbackURL = "https://api.ivl.is/hangangtemp"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
@@ -162,6 +164,7 @@ func TestValidateBotRejectsFallbackChatProvider(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
+
 	cfg.FallbackChatProvider = "google_chat_completions"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),

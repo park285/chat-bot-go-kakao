@@ -99,6 +99,7 @@ func TestRenderKakaoKeepsLatexInsideCodeUntouched(t *testing.T) {
 	t.Parallel()
 
 	got := RenderKakao("```tex\n\\frac{x}{y}\n```\n`\\pi`")
+
 	for _, want := range []string{`\frac{x}{y}`, "`\\pi`"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("RenderKakao(code) = %q, want %q", got, want)
@@ -110,6 +111,7 @@ func TestRenderKakaoTableKeepsPipeInsideInlineCode(t *testing.T) {
 	t.Parallel()
 
 	got := RenderKakao("| Expr | Value |\n| --- | --- |\n| `x|y` | ok |")
+
 	for _, want := range []string{"【Expr】", "《1》 `x|y`", "【Value】", "《1》 ok"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("RenderKakao(table) = %q, want %q", got, want)
@@ -130,6 +132,7 @@ func TestRenderKakaoCodeFenceExpandsForEmbeddedBackticks(t *testing.T) {
 	t.Parallel()
 
 	got := RenderKakao("```js\nconst s = `a`\n```")
+
 	for _, want := range []string{"┏━━━━━ js ━━━━━┓", "```\nconst s = `a`\n```"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("RenderKakao(fence) = %q, want %q", got, want)

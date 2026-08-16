@@ -44,6 +44,7 @@ func protectMarkdownCodeBlocks(input string, store *markdownPlaceholderStore) st
 	return reMarkdownCodeBlock.ReplaceAllStringFunc(input, func(match string) string {
 		parts := reMarkdownCodeBlock.FindStringSubmatch(match)
 		lang := strings.TrimSpace(parts[2])
+
 		if lang == "" {
 			lang = "Code"
 		}
@@ -63,6 +64,7 @@ func protectMarkdownWrappedCodeBlocks(input string, store *markdownPlaceholderSt
 			if name := strings.TrimSpace(inner[2]); name != "" {
 				lang = name
 			}
+
 			displayCode = "```\n" + strings.TrimRight(inner[3], "\n") + "\n```"
 		}
 

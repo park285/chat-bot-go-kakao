@@ -36,6 +36,7 @@ func renderKakaoMarkdown(input string) string {
 	inlineCodes := newMarkdownPlaceholderStore("INLINE")
 
 	text := protectMarkdownWrappedCodeBlocks(input, codeBlocks)
+
 	text = protectMarkdownCodeBlocks(text, codeBlocks)
 	text = protectMarkdownInlineCode(text, inlineCodes)
 	text = latex.NormalizeLooseDisplayMathBlocks(text)

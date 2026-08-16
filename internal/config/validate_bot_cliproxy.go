@@ -20,6 +20,7 @@ func (c *Config) validateBotCLIProxy() []string {
 	problems = appendCLIProxyProvider(problems, c.CLIProxyProvider)
 	problems = appendMinInt(problems, c.CLIProxyMaxIdleConns, 1, "CLIPROXY_MAX_IDLE_CONNS must be >= 1")
 	problems = appendMinInt(problems, c.CLIProxyMaxIdleConnsPerHost, 1, "CLIPROXY_MAX_IDLE_CONNS_PER_HOST must be >= 1")
+
 	if c.CLIProxyMaxIdleConnsPerHost > c.CLIProxyMaxIdleConns {
 		problems = append(problems, "CLIPROXY_MAX_IDLE_CONNS_PER_HOST must be <= CLIPROXY_MAX_IDLE_CONNS")
 	}
@@ -27,6 +28,7 @@ func (c *Config) validateBotCLIProxy() []string {
 	if c.CLIProxyBreakerEnabled {
 		problems = appendPositiveDuration(problems, int64(c.CLIProxyBreakerInterval), "CLIPROXY_BREAKER_INTERVAL must be > 0 when breaker is enabled")
 		problems = appendPositiveDuration(problems, int64(c.CLIProxyBreakerOpenTimeout), "CLIPROXY_BREAKER_OPEN_TIMEOUT must be > 0 when breaker is enabled")
+
 		if c.CLIProxyBreakerFailureCount < 1 {
 			problems = append(problems, "CLIPROXY_BREAKER_FAILURE_COUNT must be >= 1 when breaker is enabled")
 		}

@@ -115,7 +115,7 @@ func TestValidatePatchRejectsInvalidOwner(t *testing.T) {
 func TestValidatePatchRejectsSemanticSchemaViolations(t *testing.T) {
 	t.Parallel()
 
-	goalText := "   "
+	goalText := whitespaceOnlyTestValue
 
 	for _, tc := range semanticSchemaViolationCases(goalText) {
 		t.Run(tc.name, func(t *testing.T) {
@@ -202,7 +202,7 @@ func semanticSchemaViolationCases(goalText string) []struct {
 						EvidenceTurnIDs: []int64{1},
 					},
 					Topic:    "주제",
-					Decision: "   ",
+					Decision: whitespaceOnlyTestValue,
 				}},
 			},
 		},
@@ -219,7 +219,7 @@ func semanticSchemaViolationCases(goalText string) []struct {
 						EvidenceTurnIDs: []int64{1},
 					},
 					Name:  "이름",
-					Kind:  "   ",
+					Kind:  whitespaceOnlyTestValue,
 					Value: "값",
 				}},
 			},
@@ -238,7 +238,7 @@ func semanticSchemaViolationCases(goalText string) []struct {
 					},
 					Name:  "이름",
 					Kind:  "kind",
-					Value: "   ",
+					Value: whitespaceOnlyTestValue,
 				}},
 			},
 		},

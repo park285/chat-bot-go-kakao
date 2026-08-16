@@ -2,6 +2,8 @@ package memoryv2
 
 import "testing"
 
+const whitespaceOnlyTestValue = "   "
+
 func TestLookupContextWindowKnownModelFamilies(t *testing.T) {
 	t.Parallel()
 
@@ -89,7 +91,7 @@ func TestContextWindowResolverUnknownModelFallbackZeroReturnsZero(t *testing.T) 
 
 	resolver := NewContextWindowResolver(nil, 0)
 
-	for _, model := range []string{"unknown-model", "", "   "} {
+	for _, model := range []string{"unknown-model", "", whitespaceOnlyTestValue} {
 		got, source := resolver.Lookup(model)
 		if got != 0 {
 			t.Fatalf("Lookup(%q) = (%d, %q), want (0, %q), not %d", model, got, source, ContextWindowSourceFallback, DefaultContextWindow)

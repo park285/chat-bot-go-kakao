@@ -2,6 +2,7 @@ package hangang
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -115,7 +116,7 @@ func fetchPrimaryExpectError(t *testing.T, primaryBody string) error {
 	_, err := client.Fetch(t.Context())
 	require.Error(t, err)
 
-	return err
+	return fmt.Errorf("fetch primary: %w", err)
 }
 
 func writeBody(t *testing.T, w http.ResponseWriter, body string) {

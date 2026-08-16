@@ -9,6 +9,7 @@ func renderMarkdownChecklistLine(line string) string {
 	}
 
 	checkMark := "✖"
+
 	if strings.EqualFold(strings.TrimSpace(parts[3]), "x") {
 		checkMark = "✔"
 	}
