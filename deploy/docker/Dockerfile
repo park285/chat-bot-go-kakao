@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # 이미지는 host bin/*가 아니라 Docker build context의 Go source에서 직접 바이너리를 만든다.
 # timetzdata가 임베드돼 있어 distroless(zoneinfo 없음)에서도 time.LoadLocation("Asia/Seoul")가 동작한다.
-FROM --platform=$BUILDPLATFORM golang:1.26.5-trixie@sha256:4ee9ffa999b4583ce281939cdff828763083610292f252279a0cee77473bd9a7 AS build-base
+FROM --platform=$BUILDPLATFORM golang:1.26.6-trixie@sha256:ab563819a16cfe5faff0f96a8bb598fbb0e400ab2ac751996e60abcb23b106a3 AS build-base
 
 WORKDIR /src
 ENV CGO_ENABLED=0 \

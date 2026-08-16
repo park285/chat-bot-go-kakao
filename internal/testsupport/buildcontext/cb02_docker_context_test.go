@@ -87,7 +87,7 @@ func TestCB02DockerfileBuildsBinariesFromSource_1caa4570(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"FROM --platform=$BUILDPLATFORM golang:1.26.5-trixie@sha256:4ee9ffa999b4583ce281939cdff828763083610292f252279a0cee77473bd9a7",
+		"FROM --platform=$BUILDPLATFORM golang:1.26.6-trixie@sha256:ab563819a16cfe5faff0f96a8bb598fbb0e400ab2ac751996e60abcb23b106a3",
 		"FROM gcr.io/distroless/static-debian13@sha256:9197324ba51d9cd071af8505989365c006adf9d6d2067eada25aef00abbb5278 AS runtime-base",
 		"AS production-build",
 		"go mod download",

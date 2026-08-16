@@ -107,7 +107,7 @@ DB test는 `TEST_DATABASE_URL` 미설정으로 skip된 것이 아니라 gate가 
 
 ### A. 개발 검증 환경
 
-1. 저장소가 요구하는 Go `1.26.5`를 사용합니다.
+1. 저장소가 요구하는 Go `1.26.6`를 사용합니다.
 2. `github.com/park285/*` private module을 읽을 수 있는 인증을 설정합니다.
 3. 외부 DB를 직접 지정하지 않고 repository pre-push gate가 disposable PostgreSQL을 생성하도록 합니다.
 4. `FULL_PRE_PUSH=true bash scripts/ci/pre-push-gate.sh`를 최종 remote 반영 대상 tree에서 재실행합니다.
