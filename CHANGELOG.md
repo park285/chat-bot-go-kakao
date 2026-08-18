@@ -9,7 +9,7 @@
 
 ### 추가
 
-- `iris-client-go v1.10.0` transition release를 pin하고 v2/v3 HMAC 검증 성공과
+- `iris-client-go v1.10.1` transition release를 pin하고 v2/v3 HMAC 검증 성공과
   unknown/malformed version 거절을 고정 cardinality Prometheus counter로 노출합니다.
   H3 security e2e client는 explicit v3 signature smoke를 사용합니다.
 - KakaoTalk 26.7의 인증된 media capability를 direct, referenced, observed image source로 조립하고
