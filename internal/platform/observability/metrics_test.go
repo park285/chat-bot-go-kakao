@@ -6,8 +6,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/park285/iris-client-go/webhook"
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 )
+
+type fixedSignatureDiagnostics struct {
+	value webhook.SignatureVersionDiagnostics
+}
+
+func (f fixedSignatureDiagnostics) SignatureVersionDiagnostics() webhook.SignatureVersionDiagnostics {
+	return f.value
+}
 
 func TestMetricsHandlerRendersTextCounters(t *testing.T) {
 	t.Parallel()
@@ -41,6 +50,33 @@ func TestMetricsHandlerRendersTextCounters(t *testing.T) {
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestMetricsHandlerRendersSignatureDiagnostics(t *testing.T) {
+	t.Parallel()
+
+	metrics := NewMetrics()
+	BindSignatureDiagnostics(metrics, fixedSignatureDiagnostics{value: webhook.SignatureVersionDiagnostics{
+		V2Validated:       2,
+		V3Validated:       3,
+		UnknownRejected:   4,
+		MalformedRejected: 5,
+	}})
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody)
+	rec := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(rec, req)
+
+	for _, want := range []string{
+		"chat_bot_webhook_signature_v2_validated_total 2",
+		"chat_bot_webhook_signature_v3_validated_total 3",
+		"chat_bot_webhook_signature_unknown_rejected_total 4",
+		"chat_bot_webhook_signature_malformed_rejected_total 5",
+	} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("body missing %q:\n%s", want, rec.Body.String())
 		}
 	}
 }

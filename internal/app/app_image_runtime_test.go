@@ -42,6 +42,7 @@ func TestBuildQuotaEnforcer_DisabledLimitNeedsNoDatabase(t *testing.T) {
 	t.Parallel()
 
 	cfg := newBotHTTPTransportConfig(repoFilePaths{})
+
 	cfg.ImageQuotaDaily = 0
 
 	enforcer, err := buildQuotaEnforcer(t.Context(), &botBuildInput{
@@ -51,6 +52,7 @@ func TestBuildQuotaEnforcer_DisabledLimitNeedsNoDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildQuotaEnforcer() error = %v", err)
 	}
+
 	if enforcer != nil {
 		t.Fatalf("buildQuotaEnforcer() = %T, want nil for disabled quota", enforcer)
 	}

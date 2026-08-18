@@ -191,7 +191,7 @@ func (c *WebhookClient) Send(ctx context.Context, invocation WebhookInvocation) 
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(webhook.HeaderIrisMessageID, invocation.MessageID)
 
-	if signErr := webhooksign.SignRequest(request, c.token, body); signErr != nil {
+	if signErr := webhooksign.SignRequestV3(request, c.token, body); signErr != nil {
 		return fmt.Errorf("sign webhook request: %w", signErr)
 	}
 

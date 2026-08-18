@@ -69,7 +69,7 @@ func TestWebhookClientSendsSignedHTTP3Request(t *testing.T) {
 			t.Errorf("ProtoMajor = %d, want 3", request.ProtoMajor)
 		}
 
-		if request.Header.Get(webhook.HeaderIrisSignatureVersion) != webhook.SignatureVersionV2 {
+		if request.Header.Get(webhook.HeaderIrisSignatureVersion) != webhook.SignatureVersionV3 {
 			t.Errorf("signature version = %q", request.Header.Get(webhook.HeaderIrisSignatureVersion))
 		}
 

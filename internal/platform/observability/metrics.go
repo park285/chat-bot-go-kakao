@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/park285/iris-client-go/webhook"
 	"github.com/park285/shared-go/pkg/obsmetrics"
 )
 
@@ -17,8 +18,10 @@ type Metrics struct {
 	*mentionInboxMetrics
 	*webhookInboxMetrics
 	*artifactDeliveryMetrics
-	questionHelpMetrics
 	*llmGenerationFailureMetrics
+	questionHelpMetrics
+
+	signatureDiagnostics atomic.Value
 
 	botAskAccepted                   atomic.Uint64
 	botIgnored                       atomic.Uint64
@@ -59,6 +62,28 @@ type Metrics struct {
 	answer                       answerMetrics
 	workerDiagnosticsMu          sync.RWMutex
 	workerDiagnosticsSource      func() map[string]WorkerPoolDiagnostics
+}
+
+type SignatureDiagnosticsSource interface {
+	SignatureVersionDiagnostics() webhook.SignatureVersionDiagnostics
+}
+
+func BindSignatureDiagnostics(m *Metrics, source SignatureDiagnosticsSource) {
+	if m != nil && source != nil {
+		m.signatureDiagnostics.Store(source)
+	}
+}
+
+func signatureVersionDiagnostics(m *Metrics) webhook.SignatureVersionDiagnostics {
+	if m == nil {
+		return webhook.SignatureVersionDiagnostics{}
+	}
+
+	if source, ok := m.signatureDiagnostics.Load().(SignatureDiagnosticsSource); ok {
+		return source.SignatureVersionDiagnostics()
+	}
+
+	return webhook.SignatureVersionDiagnostics{}
 }
 
 type questionHelpMetrics struct {

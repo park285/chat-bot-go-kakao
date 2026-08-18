@@ -74,6 +74,8 @@ func bindWebhookDiagnostics(metrics *observability.Metrics, wh *webhook.Handler)
 		return
 	}
 
+	observability.BindSignatureDiagnostics(metrics, wh)
+
 	metrics.SetDiagnosticsSource(func() obsmetrics.WebhookDiagnostics {
 		d := wh.Diagnostics()
 
