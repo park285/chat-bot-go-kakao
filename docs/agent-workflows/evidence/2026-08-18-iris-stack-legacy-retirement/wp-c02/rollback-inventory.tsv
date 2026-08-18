@@ -1,0 +1,7 @@
+artifact_or_source	behavior	status
+current-runtime	accepts-explicit-false	pre-removal-rollback
+candidate-runtime	rejects-key-presence	verified-local
+static-host-common-env	contains-explicit-false	must-be-updated-before-deploy
+
+Rolling back to the current runtime after the secret key is removed remains fail-closed because the old default
+is `false`. No rollback requires reintroducing the key.

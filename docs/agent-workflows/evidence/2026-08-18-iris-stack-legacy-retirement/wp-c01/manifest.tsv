@@ -1,0 +1,2 @@
+repository	source_sha	deployed_container_started_at	observation_end	status
+chat-bot-go-kakao	eb8f5d4323632005f7dd8e755e3171694cd16e3b	2026-08-18T04:26:32.340323084Z	2026-08-18T06:16:20Z	EVIDENCE_READY

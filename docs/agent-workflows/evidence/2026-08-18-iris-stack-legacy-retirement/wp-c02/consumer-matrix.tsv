@@ -1,0 +1,2 @@
+consumer	retired_key_state	candidate_behavior	status
+bot-chatbotgo	present=false	startup-reject	operator-removal-required

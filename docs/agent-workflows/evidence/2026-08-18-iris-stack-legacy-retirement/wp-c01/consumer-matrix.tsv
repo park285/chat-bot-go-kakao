@@ -1,0 +1,4 @@
+consumer	config_source	key_presence	effective_boolean	status
+bot-chatbotgo	/etc/stack-secrets/chatbotgo/common.env	present	false	active
+bot-chatbotgo	/etc/stack-secrets/chatbotgo/bot.env	absent	unset	active-overlay
+bot-chatbotgo	/etc/stack-secrets/chatbotgo/kimi.env	absent	unset	rollback-reference

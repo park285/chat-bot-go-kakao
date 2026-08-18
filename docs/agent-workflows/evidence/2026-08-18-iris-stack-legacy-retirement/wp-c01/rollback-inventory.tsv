@@ -1,0 +1,9 @@
+artifact_or_source	flag_state	classification
+running-container-effective-env	false	supported-active
+common-static-host-env	false	supported-rollback-config-source
+bot-env-overlay	absent	supported-overlay
+kimi-env-reference	absent	reference-only
+
+The canonical redeploy path uses the same static host env inputs for image reuse or rollback. No separately
+frozen rollback env bundle was found. A rollback that reintroduces a different env source is not covered by
+this evidence.
