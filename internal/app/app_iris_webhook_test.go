@@ -21,6 +21,7 @@ const testConfiguredWebhookToken = "cfg-webhook-token"
 
 func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
+
 	valkeyEnv := newTestValkeyClient(t)
 	t.Cleanup(valkeyEnv.cleanup)
 
@@ -85,6 +86,7 @@ func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t 
 
 func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
+
 	valkeyEnv := newTestValkeyClient(t)
 	t.Cleanup(valkeyEnv.cleanup)
 
@@ -154,6 +156,7 @@ func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 
 func TestBuildIrisWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
+
 	valkeyEnv := newTestValkeyClient(t)
 	t.Cleanup(valkeyEnv.cleanup)
 
@@ -219,6 +222,7 @@ func TestBuildIrisWebhookHandlerRejectsMissingValkeyNonceOwner(t *testing.T) {
 	if wh != nil {
 		t.Fatal("buildIrisWebhookHandler() returned a handler without a Valkey nonce owner")
 	}
+
 	if err == nil || !strings.Contains(err.Error(), "valkey client is required") {
 		t.Fatalf("buildIrisWebhookHandler() error = %v, want missing Valkey error", err)
 	}
@@ -310,10 +314,11 @@ func serveIrisWebhookForTest(
 	return rec
 }
 
-func signIrisWebhookTestRequest(t testing.TB, req *http.Request, secret, body string) {
-	t.Helper()
+func signIrisWebhookTestRequest(tb testing.TB, req *http.Request, secret, body string) {
+	tb.Helper()
+
 	if err := webhooksign.SignRequest(req, secret, []byte(body)); err != nil {
-		t.Fatalf("SignRequest() error = %v", err)
+		tb.Fatalf("SignRequest() error = %v", err)
 	}
 }
 

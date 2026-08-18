@@ -20,8 +20,9 @@ import (
 func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, handler webhook.MessageHandler, taskPool webhook.TaskPool) (*webhook.Handler, error) {
 	webhookOptions, err := irisWebhookOptions(ctx, logger, metrics, valkeyClient, cfg)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("configure Iris webhook: %w", err)
 	}
+
 	webhookOptions = append(webhookOptions, webhook.WithMessageDeduplicator(valkeydedup.NewMessageDeduplicator(valkeyClient)))
 
 	if taskPool != nil {
@@ -39,7 +40,7 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 func buildIrisDurableWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, admitter webhook.MessageAdmitter) (*webhook.Handler, error) {
 	webhookOptions, err := irisWebhookOptions(ctx, logger, metrics, valkeyClient, cfg)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("configure durable Iris webhook: %w", err)
 	}
 
 	wh, err := iris.NewDurableWebhookHandler(newTracingAdmitter(admitter), webhookOptions...)

@@ -42,6 +42,7 @@ func TestBuildIrisDurableWebhookHandler_UsesAdmissionBeforeOK(t *testing.T) {
 	webhookToken := testConfiguredWebhookToken
 	valkeyEnv := newTestValkeyClient(t)
 	t.Cleanup(valkeyEnv.cleanup)
+
 	handler := &durableTestHandler{
 		admitted: make(chan *webhook.Message, 1),
 		handled:  make(chan *webhook.Message, 1),
@@ -95,6 +96,7 @@ func TestBuildIrisDurableWebhookHandler_SkipsDeadHandlerWarning(t *testing.T) {
 	webhookToken := testConfiguredWebhookToken
 	valkeyEnv := newTestValkeyClient(t)
 	t.Cleanup(valkeyEnv.cleanup)
+
 	handler := &durableTestHandler{
 		admitted: make(chan *webhook.Message, 1),
 		handled:  make(chan *webhook.Message, 1),

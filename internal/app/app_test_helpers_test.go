@@ -8,11 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/v2/iris"
 	"github.com/park285/iris-client-go/v2/webhook"
-	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
@@ -20,34 +18,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 )
 
-type testValkeyClientEnv struct {
-	client  valkey.Client
-	addr    string
-	cleanup func()
-}
-
 type repoFilePaths struct {
 	messagesPath     string
 	promptsPath      string
 	personasPath     string
 	lawPromptsPath   string
 	userTemplatesDir string
-}
-
-func newTestValkeyClient(t *testing.T) testValkeyClientEnv {
-	t.Helper()
-	server := miniredis.RunT(t)
-
-	vc, err := valkey.NewClient(valkey.ClientOption{InitAddress: []string{server.Addr()}, DisableCache: true})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-
-	return testValkeyClientEnv{
-		client:  vc,
-		addr:    server.Addr(),
-		cleanup: func() { vc.Close(); server.Close() },
-	}
 }
 
 func newReadyStatusCache(ttl time.Duration) *runtimekit.ReadyStatusCache {
