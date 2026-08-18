@@ -18,6 +18,9 @@
 
 ### 변경
 
+- `IMAGE_QUOTA_FAIL_OPEN`과 quota backend 오류를 허가로 바꾸던 경로를 제거했습니다. quota가
+  활성화된 상태에서 database가 없으면 시작이 실패하고, reserve 오류는 명시적 unavailable
+  오류로 반환됩니다. retired env key가 남아 있으면 silent ignore하지 않고 시작 시 거절합니다.
 - 두 번째 채팅 모델, 한강 대체 API와 unknown-model의 숨은 context-window 기본값을 제거했습니다.
   관련 legacy env가 설정되면 기동 시 거절하며, 일반챗 평문 렌더링과 open-chat 판별은
   `shared-go/kakaoformat` 정본을 사용합니다.

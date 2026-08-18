@@ -245,44 +245,15 @@ func TestEnforcerReserveError_FailClosed(t *testing.T) {
 	require.ErrorIs(t, err, dbErr)
 }
 
-func TestEnforcerReserveError_FailOpen(t *testing.T) {
+func TestEnforcerUnavailable(t *testing.T) {
 	t.Parallel()
 
-	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	dbErr := errors.New("db connection error")
-
-	repo := &stubRepo{reserveErr: dbErr}
-	e := NewEnforcerWithPolicy(repo, 5, true, nullLogger())
-
-	e.now = func() time.Time { return fixedTime }
-
-	reservation, err := e.Reserve(t.Context(), "user1")
-
-	require.NoError(t, err)
-	assert.Equal(t, -1, reservation.Remaining)
-	assert.Equal(t, 1, repo.reserveCalls)
-}
-
-func TestEnforcerUnavailable_FailClosed(t *testing.T) {
-	t.Parallel()
-
-	e := NewUnavailableEnforcer(5, false, nullLogger())
+	e := NewEnforcer(nil, 5, nullLogger())
 
 	reservation, err := e.Reserve(t.Context(), "user1")
 
 	assert.Equal(t, -1, reservation.Remaining)
 	require.ErrorIs(t, err, ErrUnavailable)
-}
-
-func TestEnforcerUnavailable_FailOpen(t *testing.T) {
-	t.Parallel()
-
-	e := NewUnavailableEnforcer(5, true, nullLogger())
-
-	reservation, err := e.Reserve(t.Context(), "user1")
-
-	require.NoError(t, err)
-	assert.Equal(t, -1, reservation.Remaining)
 }
 
 func TestEnforcerLimit(t *testing.T) {
@@ -300,8 +271,6 @@ func TestEnforcer(t *testing.T) {
 	t.Run("exceeded at limit", TestEnforcerExceeded)
 	t.Run("exceeded above limit", TestEnforcerExceededAboveLimit)
 	t.Run("reserve error fail closed", TestEnforcerReserveError_FailClosed)
-	t.Run("reserve error fail open", TestEnforcerReserveError_FailOpen)
-	t.Run("unavailable fail closed", TestEnforcerUnavailable_FailClosed)
-	t.Run("unavailable fail open", TestEnforcerUnavailable_FailOpen)
+	t.Run("unavailable", TestEnforcerUnavailable)
 	t.Run("limit accessor", TestEnforcerLimit)
 }

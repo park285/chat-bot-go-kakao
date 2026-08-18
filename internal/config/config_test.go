@@ -87,7 +87,6 @@ func loadRuntimeEnvValues() map[string]string {
 		"IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS":   "6",
 		"IRIS_IDLE_CONN_TIMEOUT":                  "75s",
 		"IMAGE_QUOTA_DAILY":                       "9",
-		"IMAGE_QUOTA_FAIL_OPEN":                   testBoolTrue,
 		"IMAGE_QUOTA_EXEMPT_ROOM_IDS":             "room-1,room-2",
 		"IMAGE_QUOTA_EXEMPT_USER_IDS":             "user-1,user-2",
 		"DRAW_WORKERS":                            "3",

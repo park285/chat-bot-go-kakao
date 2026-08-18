@@ -55,36 +55,18 @@ type Snapshot struct {
 }
 
 type Enforcer struct {
-	repo        Repo
-	limit       int
-	now         func() time.Time
-	logger      *slog.Logger
-	failOpen    bool
-	unavailable bool
+	repo   Repo
+	limit  int
+	now    func() time.Time
+	logger *slog.Logger
 }
 
 func NewEnforcer(repo Repo, limit int, logger *slog.Logger) *Enforcer {
-	return NewEnforcerWithPolicy(repo, limit, false, logger)
-}
-
-func NewEnforcerWithPolicy(repo Repo, limit int, failOpen bool, logger *slog.Logger) *Enforcer {
 	return &Enforcer{
-		repo:        repo,
-		limit:       limit,
-		now:         time.Now,
-		logger:      logger,
-		failOpen:    failOpen,
-		unavailable: repo == nil,
-	}
-}
-
-func NewUnavailableEnforcer(limit int, failOpen bool, logger *slog.Logger) *Enforcer {
-	return &Enforcer{
-		limit:       limit,
-		now:         time.Now,
-		logger:      logger,
-		failOpen:    failOpen,
-		unavailable: true,
+		repo:   repo,
+		limit:  limit,
+		now:    time.Now,
+		logger: logger,
 	}
 }
 
@@ -92,7 +74,7 @@ func (e *Enforcer) Limit() int { return e.limit }
 
 // Snapshot은 예약을 만들지 않고 오늘의 KST 사용량만 읽는다.
 func (e *Enforcer) Snapshot(ctx context.Context, userID string) (Snapshot, error) {
-	if e == nil || e.unavailable || e.repo == nil {
+	if e == nil || e.repo == nil {
 		return Snapshot{}, ErrUnavailable
 	}
 
@@ -111,11 +93,7 @@ func (e *Enforcer) Reserve(ctx context.Context, userID string) (Reservation, err
 		return Reservation{Remaining: -1}, nil
 	}
 
-	if e.unavailable || e.repo == nil {
-		if e.failOpen {
-			return Reservation{Remaining: -1}, nil
-		}
-
+	if e.repo == nil {
 		return Reservation{Remaining: -1}, ErrUnavailable
 	}
 
@@ -127,10 +105,6 @@ func (e *Enforcer) Reserve(ctx context.Context, userID string) (Reservation, err
 			e.logger.LogAttrs(ctx, slog.LevelWarn, "quota_reserve_failed",
 				slog.String("user_id", userID),
 				slog.String("error", err.Error()))
-		}
-
-		if e.failOpen {
-			return Reservation{Remaining: -1}, nil
 		}
 
 		return Reservation{Remaining: -1}, fmt.Errorf("reserve image quota: %w", err)

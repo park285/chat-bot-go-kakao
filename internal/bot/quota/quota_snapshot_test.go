@@ -27,7 +27,7 @@ func TestSnapshotReadsKSTUsageWithoutReservation(t *testing.T) {
 }
 
 func TestSnapshotFailsWhenUnavailable(t *testing.T) {
-	_, err := NewUnavailableEnforcer(3, true, nil).Snapshot(t.Context(), "user-1")
+	_, err := NewEnforcer(nil, 3, nil).Snapshot(t.Context(), "user-1")
 	if !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("Snapshot() error = %v, want ErrUnavailable", err)
 	}

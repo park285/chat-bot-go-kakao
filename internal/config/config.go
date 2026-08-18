@@ -80,7 +80,6 @@ type ImageConfig struct {
 	ImageGroundingTimeout       time.Duration
 	ImageGroundingHeaderTimeout time.Duration
 	ImageQuotaDaily             int
-	ImageQuotaFailOpen          bool
 	ImageQuotaDisabled          bool
 	ImageQuotaExemptRoomIDs     []string
 	ImageQuotaExemptUserIDs     []string

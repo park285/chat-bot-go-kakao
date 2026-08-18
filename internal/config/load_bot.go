@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -123,6 +124,10 @@ func applyBotIrisEnvConfig(cfg *Config) error {
 }
 
 func applyBotImageEnvConfig(cfg *Config) error {
+	if _, present := os.LookupEnv("IMAGE_QUOTA_FAIL_OPEN"); present {
+		return errors.New("IMAGE_QUOTA_FAIL_OPEN is not supported")
+	}
+
 	exemptRoomIDs, err := listOrSecretFile("IMAGE_QUOTA_EXEMPT_ROOM_IDS", "")
 	if err != nil {
 		return fmt.Errorf("load IMAGE_QUOTA_EXEMPT_ROOM_IDS: %w", err)
@@ -148,7 +153,6 @@ func applyBotImageEnvConfig(cfg *Config) error {
 	cfg.ImageGroundingTimeout = envutil.Duration("IMAGE_GENERATION_GROUNDING_TIMEOUT", DefaultImageGroundingTimeout)
 	cfg.ImageGroundingHeaderTimeout = envutil.Duration("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", DefaultImageGroundingHeaderTimeout)
 	cfg.ImageQuotaDaily = envutil.Int("IMAGE_QUOTA_DAILY", 0)
-	cfg.ImageQuotaFailOpen = envutil.Bool("IMAGE_QUOTA_FAIL_OPEN", false)
 	cfg.ImageQuotaDisabled = envutil.Bool("IMAGE_QUOTA_DISABLED", false)
 	cfg.DrawWorkers = envutil.Int("DRAW_WORKERS", defaultDrawWorkers)
 	cfg.DrawQueueSize = envutil.Int("DRAW_QUEUE_SIZE", defaultDrawQueueSize)

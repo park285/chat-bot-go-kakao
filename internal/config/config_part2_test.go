@@ -40,10 +40,6 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("ImageQuotaDaily = %d, want %d", cfg.ImageQuotaDaily, 9)
 	}
 
-	if !cfg.ImageQuotaFailOpen {
-		t.Fatal("ImageQuotaFailOpen = false, want true")
-	}
-
 	if got := strings.Join(cfg.ImageQuotaExemptRoomIDs, ","); got != "room-1,room-2" {
 		t.Fatalf("ImageQuotaExemptRoomIDs = %q, want %q", got, "room-1,room-2")
 	}

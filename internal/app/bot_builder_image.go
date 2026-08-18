@@ -86,23 +86,16 @@ func buildQuotaEnforcer(_ context.Context, in *botBuildInput) (*quota.Enforcer, 
 		return nil, nil //nolint:nilnil // 쿼터 미설정 시 enforcer가 불필요하다.
 	}
 
-	failOpen := in.Cfg.ImageQuotaFailOpen
-
 	if in.QuotaPool == nil {
 		in.Logger.Warn(
 			"image_quota_database_missing",
 			slog.Int("image_quota_daily", limit),
-			slog.Bool("image_quota_fail_open", failOpen),
 		)
 
-		if !failOpen {
-			return nil, fmt.Errorf("image quota requires database but DATABASE_URL is empty (image_quota_daily=%d)", limit)
-		}
-
-		return quota.NewUnavailableEnforcer(limit, true, in.Logger), nil
+		return nil, fmt.Errorf("image quota requires database but DATABASE_URL is empty (image_quota_daily=%d)", limit)
 	}
 
 	quotaRepo := quota.NewPostgresRepo(in.QuotaPool)
 
-	return quota.NewEnforcerWithPolicy(quotaRepo, limit, failOpen, in.Logger), nil
+	return quota.NewEnforcer(quotaRepo, limit, in.Logger), nil
 }

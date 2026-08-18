@@ -9,13 +9,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 )
 
-func TestBuildImageRuntime_FailsWhenQuotaDBMissingAndNotFailOpen(t *testing.T) {
+func TestBuildImageRuntime_FailsWhenQuotaDBMissing(t *testing.T) {
 	t.Parallel()
 
 	cfg := newBotHTTPTransportConfig(repoFilePaths{})
 
 	cfg.ImageQuotaDaily = 5
-	cfg.ImageQuotaFailOpen = false
 
 	var logs bytes.Buffer
 
@@ -24,7 +23,7 @@ func TestBuildImageRuntime_FailsWhenQuotaDBMissingAndNotFailOpen(t *testing.T) {
 		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
 	}, nil)
 	if err == nil {
-		t.Fatal("buildImageRuntime() error = nil, want error for missing DB with failOpen=false")
+		t.Fatal("buildImageRuntime() error = nil, want error for missing quota database")
 	}
 
 	logOutput := logs.String()
@@ -32,7 +31,6 @@ func TestBuildImageRuntime_FailsWhenQuotaDBMissingAndNotFailOpen(t *testing.T) {
 	for _, want := range []string{
 		"image_quota_database_missing",
 		"image_quota_daily=5",
-		"image_quota_fail_open=false",
 	} {
 		if !strings.Contains(logOutput, want) {
 			t.Fatalf("buildImageRuntime() logs = %q, want substring %q", logOutput, want)
@@ -40,35 +38,21 @@ func TestBuildImageRuntime_FailsWhenQuotaDBMissingAndNotFailOpen(t *testing.T) {
 	}
 }
 
-func TestBuildImageRuntime_UsesUnavailableQuotaEnforcerWhenQuotaDBMissingAndFailOpen(t *testing.T) {
+func TestBuildQuotaEnforcer_DisabledLimitNeedsNoDatabase(t *testing.T) {
 	t.Parallel()
 
 	cfg := newBotHTTPTransportConfig(repoFilePaths{})
+	cfg.ImageQuotaDaily = 0
 
-	cfg.ImageQuotaDaily = 5
-	cfg.ImageQuotaFailOpen = true
-
-	var logs bytes.Buffer
-
-	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
+	enforcer, err := buildQuotaEnforcer(t.Context(), &botBuildInput{
 		Cfg:    cfg,
-		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
-	}, nil)
+		Logger: slog.New(slog.DiscardHandler),
+	})
 	if err != nil {
-		t.Fatalf("buildImageRuntime() error = %v, want nil for failOpen=true", err)
+		t.Fatalf("buildQuotaEnforcer() error = %v", err)
 	}
-
-	if runtime.QuotaEnforcer == nil {
-		t.Fatal("QuotaEnforcer = nil, want unavailable enforcer")
-	}
-
-	reservation, reserveErr := runtime.QuotaEnforcer.Reserve(t.Context(), "user-1")
-	if reserveErr != nil {
-		t.Fatalf("Reserve() error = %v, want nil for failOpen", reserveErr)
-	}
-
-	if reservation.Remaining != -1 {
-		t.Fatalf("Reserve() remaining = %d, want -1 for unavailable fail-open enforcer", reservation.Remaining)
+	if enforcer != nil {
+		t.Fatalf("buildQuotaEnforcer() = %T, want nil for disabled quota", enforcer)
 	}
 }
 
@@ -79,8 +63,6 @@ func TestBuildImageRuntime_UsesInMemoryCoordinationStores(t *testing.T) {
 	t.Cleanup(valkeyEnv.cleanup)
 
 	cfg := newBotHTTPTransportConfig(repoFilePaths{})
-
-	cfg.ImageQuotaFailOpen = true
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:          cfg,

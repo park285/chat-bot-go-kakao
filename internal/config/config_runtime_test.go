@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -274,7 +275,6 @@ func TestApplyBotImageEnvConfig_DefaultsQuotaDisabled(t *testing.T) {
 	var cfg Config
 
 	t.Setenv("IMAGE_QUOTA_DAILY", "")
-	t.Setenv("IMAGE_QUOTA_FAIL_OPEN", "")
 	t.Setenv("IMAGE_QUOTA_EXEMPT_ROOM_IDS", "")
 	t.Setenv("IMAGE_QUOTA_EXEMPT_USER_IDS", "")
 
@@ -288,5 +288,14 @@ func TestApplyBotImageEnvConfig_DefaultsQuotaDisabled(t *testing.T) {
 
 	if len(cfg.ImageQuotaExemptUserIDs) != 0 {
 		t.Fatalf("ImageQuotaExemptUserIDs = %#v, want empty", cfg.ImageQuotaExemptUserIDs)
+	}
+}
+
+func TestApplyBotImageEnvConfigRejectsRetiredQuotaFailOpen(t *testing.T) {
+	t.Setenv("IMAGE_QUOTA_FAIL_OPEN", "false")
+
+	err := applyBotImageEnvConfig(&Config{})
+	if err == nil || !strings.Contains(err.Error(), "IMAGE_QUOTA_FAIL_OPEN is not supported") {
+		t.Fatalf("applyBotImageEnvConfig() error = %v, want retired env rejection", err)
 	}
 }
