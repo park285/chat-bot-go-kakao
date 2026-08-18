@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/park285/iris-client-go/webhook"
+	"github.com/park285/iris-client-go/v2/webhook"
 	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"

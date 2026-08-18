@@ -9,9 +9,9 @@
 
 ### 추가
 
-- `iris-client-go v1.10.1` transition release를 pin하고 v2/v3 HMAC 검증 성공과
-  unknown/malformed version 거절을 고정 cardinality Prometheus counter로 노출합니다.
-  H3 security e2e client는 explicit v3 signature smoke를 사용합니다.
+- `iris-client-go/v2 v2.0.0`을 pin하고 Iris webhook 수신 계약을 HMAC v3-only로
+  전환했습니다. nonce replay 방지는 명시적 Valkey store를 요구하며, v2 성공 metric과
+  암묵적 in-memory fallback을 제거했습니다.
 - KakaoTalk 26.7의 인증된 media capability를 direct, referenced, observed image source로 조립하고
   `type=27` 전체 예산과 `type=18` image 판별을 fail closed로 강제합니다. draw/edit와 profile
   media pipeline도 같은 capability source를 사용합니다.
@@ -29,7 +29,7 @@
   `shared-go/kakaoformat` 정본을 사용합니다.
 - DB runtime을 pgx/pgxpool 단일 계열과 PostgreSQL 18 계약으로 수렴하고 정적 secret/TLS source를
   `/etc/stack-secrets/chatbotgo` 기준으로 전환했습니다. Go 기준은 `1.26.6`, `shared-go`는
-  `v1.51.0`, `iris-client-go`는 `v1.9.0`입니다.
+  `v1.51.0`, `iris-client-go/v2`는 `v2.0.0`입니다.
 - **`LOG_FORMAT=text`를 시작 검증에서 거부합니다.** shared-go 로깅이 text 인코더를
   제거하고 JSON 단일 계약으로 바뀌면서 허용 값은 `json`(기본)뿐입니다. v0.2.0
   릴리즈 노트가 안내한 "이전 동작을 유지하려면 `LOG_FORMAT=text`" 원복 경로는 더

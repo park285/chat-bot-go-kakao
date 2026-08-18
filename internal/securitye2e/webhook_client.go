@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/park285/iris-client-go/webhook"
-	"github.com/park285/iris-client-go/webhooksign"
+	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v2/webhooksign"
 	"github.com/quic-go/quic-go/http3"
 )
 
@@ -191,7 +191,7 @@ func (c *WebhookClient) Send(ctx context.Context, invocation WebhookInvocation) 
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(webhook.HeaderIrisMessageID, invocation.MessageID)
 
-	if signErr := webhooksign.SignRequestV3(request, c.token, body); signErr != nil {
+	if signErr := webhooksign.SignRequest(request, c.token, body); signErr != nil {
 		return fmt.Errorf("sign webhook request: %w", signErr)
 	}
 

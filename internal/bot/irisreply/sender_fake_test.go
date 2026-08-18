@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"syscall"
 
-	iris "github.com/park285/iris-client-go/iris"
+	iris "github.com/park285/iris-client-go/v2/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"

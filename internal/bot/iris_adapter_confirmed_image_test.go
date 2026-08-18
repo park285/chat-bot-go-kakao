@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/iris"
+	iris "github.com/park285/iris-client-go/v2/iris"
 	json "github.com/park285/shared-go/pkg/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

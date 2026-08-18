@@ -50,7 +50,6 @@ func scalarCounters(m *Metrics) []scalarCounter {
 		{"chat_bot_llm_input_tokens_total", "Total input tokens sent to the LLM for answer generation.", m.llmInputTokens.Load()},
 		{"chat_bot_llm_cached_input_tokens_total", "Input tokens served from the LLM prompt cache (subset of llm_input_tokens_total).", m.llmCachedInputTokens.Load()},
 		{"chat_bot_llm_cache_write_tokens_total", "Input tokens written to the LLM prompt cache (billed at the cache-write rate on GPT-5.6+).", m.llmCacheWriteTokens.Load()},
-		{"chat_bot_webhook_signature_v2_validated_total", "Total webhook signature v2 requests whose HMAC comparison succeeded.", signatureDiagnostics.V2Validated},
 		{"chat_bot_webhook_signature_v3_validated_total", "Total webhook signature v3 requests whose HMAC comparison succeeded.", signatureDiagnostics.V3Validated},
 		{"chat_bot_webhook_signature_unknown_rejected_total", "Total webhook requests rejected for an unknown signature version.", signatureDiagnostics.UnknownRejected},
 		{"chat_bot_webhook_signature_malformed_rejected_total", "Total webhook requests rejected for a malformed signature version.", signatureDiagnostics.MalformedRejected},

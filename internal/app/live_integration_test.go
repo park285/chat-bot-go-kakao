@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	iris "github.com/park285/iris-client-go/iris"
-	"github.com/park285/iris-client-go/webhook"
+	iris "github.com/park285/iris-client-go/v2/iris"
+	"github.com/park285/iris-client-go/v2/webhook"
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
@@ -214,7 +214,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	}
 	req.Header.Set(webhook.HeaderIrisMessageID, "mid-live-1")
 	req.Header.Set("Content-Type", "application/json")
-	signIrisWebhookTestRequest(req, "webhook-secret", webhookBody)
+	signIrisWebhookTestRequest(t, req, "webhook-secret", webhookBody)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("Do(webhook) error = %v", err)

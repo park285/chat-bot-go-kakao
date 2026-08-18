@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/iris"
+	iris "github.com/park285/iris-client-go/v2/iris"
 	"github.com/park285/shared-go/pkg/telemetry"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"

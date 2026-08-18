@@ -8,7 +8,7 @@ import (
 	"io"
 	"strings"
 
-	iris "github.com/park285/iris-client-go/iris"
+	iris "github.com/park285/iris-client-go/v2/iris"
 )
 
 // MediaRef는 webhook에서 받은 인증 대상 identity 전체를 보존하는 media capability다.

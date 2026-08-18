@@ -1,10 +1,6 @@
 package app
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/webhook"
+	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v2/webhooksign"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
@@ -24,6 +21,8 @@ const testConfiguredWebhookToken = "cfg-webhook-token"
 
 func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
+	valkeyEnv := newTestValkeyClient(t)
+	t.Cleanup(valkeyEnv.cleanup)
 
 	webhookToken := testConfiguredWebhookToken
 	called := make(chan *webhook.Message, 1)
@@ -32,7 +31,7 @@ func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t 
 		t.Context(),
 		slog.New(slog.DiscardHandler),
 		observability.NewMetrics(),
-		nil,
+		valkeyEnv.client,
 		&config.Config{
 			IrisConfig: config.IrisConfig{IrisWebhookToken: webhookToken}, WebhookConfig: config.WebhookConfig{
 				WebhookWorkerCount:    1,
@@ -60,12 +59,12 @@ func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t 
 	req := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodPost,
-		webhook.PathWebhook,
+		"https://chatbotgo.example"+webhook.PathWebhook,
 		strings.NewReader(`{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`),
 	)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(webhook.HeaderIrisMessageID, "mid-unit-1")
-	signIrisWebhookTestRequest(req, webhookToken, `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`)
+	signIrisWebhookTestRequest(t, req, webhookToken, `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`)
 
 	rec := httptest.NewRecorder()
 	wh.ServeHTTP(rec, req)
@@ -86,6 +85,8 @@ func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t 
 
 func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
+	valkeyEnv := newTestValkeyClient(t)
+	t.Cleanup(valkeyEnv.cleanup)
 
 	webhookToken := testConfiguredWebhookToken
 	called := make(chan *webhook.Message, 1)
@@ -95,7 +96,7 @@ func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 		t.Context(),
 		slog.New(slog.DiscardHandler),
 		observability.NewMetrics(),
-		nil,
+		valkeyEnv.client,
 		&config.Config{
 			IrisConfig: config.IrisConfig{IrisWebhookToken: webhookToken}, WebhookConfig: config.WebhookConfig{
 				WebhookWorkerCount:    1,
@@ -123,12 +124,12 @@ func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 	req := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodPost,
-		webhook.PathWebhook,
+		"https://chatbotgo.example"+webhook.PathWebhook,
 		strings.NewReader(`{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`),
 	)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(webhook.HeaderIrisMessageID, "mid-unit-pool-1")
-	signIrisWebhookTestRequest(req, webhookToken, `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`)
+	signIrisWebhookTestRequest(t, req, webhookToken, `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`)
 
 	rec := httptest.NewRecorder()
 	wh.ServeHTTP(rec, req)
@@ -153,6 +154,8 @@ func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 
 func TestBuildIrisWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
+	valkeyEnv := newTestValkeyClient(t)
+	t.Cleanup(valkeyEnv.cleanup)
 
 	webhookToken := testConfiguredWebhookToken
 	called := make(chan *webhook.Message, 1)
@@ -161,7 +164,7 @@ func TestBuildIrisWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(t *test
 		t.Context(),
 		slog.New(slog.DiscardHandler),
 		observability.NewMetrics(),
-		nil,
+		valkeyEnv.client,
 		&config.Config{
 			IrisConfig: config.IrisConfig{IrisWebhookToken: webhookToken, IrisWebhookRequireHMAC: true}, WebhookConfig: config.WebhookConfig{
 				WebhookWorkerCount:    1,
@@ -186,7 +189,7 @@ func TestBuildIrisWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(t *test
 		}
 	})
 
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, webhook.PathWebhook, strings.NewReader(validIrisWebhookBody))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://chatbotgo.example"+webhook.PathWebhook, strings.NewReader(validIrisWebhookBody))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Iris-Token", webhookToken)
 	req.Header.Set(webhook.HeaderIrisMessageID, "mid-unit-require-hmac-1")
@@ -199,6 +202,26 @@ func TestBuildIrisWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(t *test
 	}
 
 	assertNoWebhookCallback(t, called)
+}
+
+func TestBuildIrisWebhookHandlerRejectsMissingValkeyNonceOwner(t *testing.T) {
+	t.Parallel()
+
+	wh, err := buildIrisWebhookHandler(
+		t.Context(),
+		slog.New(slog.DiscardHandler),
+		observability.NewMetrics(),
+		nil,
+		&config.Config{IrisConfig: config.IrisConfig{IrisWebhookToken: testConfiguredWebhookToken}},
+		signalMsgHandler{called: make(chan *webhook.Message, 1)},
+		nil,
+	)
+	if wh != nil {
+		t.Fatal("buildIrisWebhookHandler() returned a handler without a Valkey nonce owner")
+	}
+	if err == nil || !strings.Contains(err.Error(), "valkey client is required") {
+		t.Fatalf("buildIrisWebhookHandler() error = %v, want missing Valkey error", err)
+	}
 }
 
 func TestBuildIrisWebhookHandler_MalformedJSONDoesNotConsumeDedupSlot(t *testing.T) {
@@ -276,10 +299,10 @@ func serveIrisWebhookForTest(
 ) *httptest.ResponseRecorder {
 	t.Helper()
 
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, webhook.PathWebhook, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://chatbotgo.example"+webhook.PathWebhook, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(webhook.HeaderIrisMessageID, messageID)
-	signIrisWebhookTestRequest(req, webhookToken, body)
+	signIrisWebhookTestRequest(t, req, webhookToken, body)
 
 	rec := httptest.NewRecorder()
 	wh.ServeHTTP(rec, req)
@@ -287,24 +310,11 @@ func serveIrisWebhookForTest(
 	return rec
 }
 
-var irisWebhookTestNonce atomic.Int64
-
-func signIrisWebhookTestRequest(req *http.Request, secret, body string) {
-	timestamp := fmt.Sprintf("%d", time.Now().UnixMilli())
-	nonce := fmt.Sprintf("chatbotgo-test-%d", irisWebhookTestNonce.Add(1))
-	bodyDigest := sha256.Sum256([]byte(body))
-	bodySHA256 := hex.EncodeToString(bodyDigest[:])
-	messageID := strings.TrimSpace(req.Header.Get(webhook.HeaderIrisMessageID))
-	canonical := strings.Join([]string{webhook.SignatureVersionV2, strings.ToUpper(req.Method), req.URL.RequestURI(), timestamp, nonce, messageID, bodySHA256}, "\n")
-	mac := hmac.New(sha256.New, []byte(secret))
-
-	_, _ = mac.Write([]byte(canonical))
-
-	req.Header.Set(webhook.HeaderIrisSignatureVersion, webhook.SignatureVersionV2)
-	req.Header.Set(webhook.HeaderIrisTimestamp, timestamp)
-	req.Header.Set(webhook.HeaderIrisNonce, nonce)
-	req.Header.Set(webhook.HeaderIrisBodySHA256, bodySHA256)
-	req.Header.Set(webhook.HeaderIrisSignature, hex.EncodeToString(mac.Sum(nil)))
+func signIrisWebhookTestRequest(t testing.TB, req *http.Request, secret, body string) {
+	t.Helper()
+	if err := webhooksign.SignRequest(req, secret, []byte(body)); err != nil {
+		t.Fatalf("SignRequest() error = %v", err)
+	}
 }
 
 func assertNoWebhookCallback(t *testing.T, called <-chan *webhook.Message) {

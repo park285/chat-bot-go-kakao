@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	iris "github.com/park285/iris-client-go/iris"
+	iris "github.com/park285/iris-client-go/v2/iris"
 )
 
 type ReplySendOptions struct {

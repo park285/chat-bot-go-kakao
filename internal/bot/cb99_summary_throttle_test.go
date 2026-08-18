@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/iris"
+	iris "github.com/park285/iris-client-go/v2/iris"
 	"github.com/park285/shared-go/pkg/workerpool"
 	"github.com/stretchr/testify/require"
 

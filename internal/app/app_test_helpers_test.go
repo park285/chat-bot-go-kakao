@@ -5,13 +5,14 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
-	iris "github.com/park285/iris-client-go/iris"
-	"github.com/park285/iris-client-go/webhook"
+	iris "github.com/park285/iris-client-go/v2/iris"
+	"github.com/park285/iris-client-go/v2/webhook"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -25,6 +26,27 @@ type testValkeyClientEnv struct {
 	addr    string
 	cleanup func()
 }
+
+type testWebhookNonceStore struct {
+	mu   sync.Mutex
+	seen map[string]struct{}
+}
+
+func (s *testWebhookNonceStore) IsDuplicate(_ context.Context, key string, _ time.Duration) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.seen == nil {
+		s.seen = make(map[string]struct{})
+	}
+	if _, ok := s.seen[key]; ok {
+		return true, nil
+	}
+	s.seen[key] = struct{}{}
+
+	return false, nil
+}
+
+func (*testWebhookNonceStore) SetOnceNonce() {}
 
 type repoFilePaths struct {
 	messagesPath     string
@@ -292,6 +314,7 @@ func newTestWebhook(ctx context.Context) *webhook.Handler {
 		webhook.WithContext(ctx),
 		webhook.WithWebhookToken("test-token"),
 		webhook.WithWebhookLogger(slog.Default()),
+		webhook.WithNonceStore(&testWebhookNonceStore{}),
 	)
 	if err != nil {
 		panic(err)

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/webhook"
+	"github.com/park285/iris-client-go/v2/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
@@ -40,6 +40,8 @@ func (h *durableTestHandler) HandleMessage(_ context.Context, message *webhook.M
 
 func TestBuildIrisDurableWebhookHandler_UsesAdmissionBeforeOK(t *testing.T) {
 	webhookToken := testConfiguredWebhookToken
+	valkeyEnv := newTestValkeyClient(t)
+	t.Cleanup(valkeyEnv.cleanup)
 	handler := &durableTestHandler{
 		admitted: make(chan *webhook.Message, 1),
 		handled:  make(chan *webhook.Message, 1),
@@ -49,7 +51,7 @@ func TestBuildIrisDurableWebhookHandler_UsesAdmissionBeforeOK(t *testing.T) {
 		t.Context(),
 		slog.New(slog.DiscardHandler),
 		observability.NewMetrics(),
-		nil,
+		valkeyEnv.client,
 		&config.Config{
 			IrisConfig: config.IrisConfig{IrisWebhookToken: webhookToken},
 			WebhookConfig: config.WebhookConfig{
@@ -91,6 +93,8 @@ func TestBuildIrisDurableWebhookHandler_UsesAdmissionBeforeOK(t *testing.T) {
 
 func TestBuildIrisDurableWebhookHandler_SkipsDeadHandlerWarning(t *testing.T) {
 	webhookToken := testConfiguredWebhookToken
+	valkeyEnv := newTestValkeyClient(t)
+	t.Cleanup(valkeyEnv.cleanup)
 	handler := &durableTestHandler{
 		admitted: make(chan *webhook.Message, 1),
 		handled:  make(chan *webhook.Message, 1),
@@ -101,7 +105,7 @@ func TestBuildIrisDurableWebhookHandler_SkipsDeadHandlerWarning(t *testing.T) {
 		t.Context(),
 		slog.New(slog.NewTextHandler(logBuf, nil)),
 		observability.NewMetrics(),
-		nil,
+		valkeyEnv.client,
 		&config.Config{
 			IrisConfig: config.IrisConfig{IrisWebhookToken: webhookToken},
 			WebhookConfig: config.WebhookConfig{

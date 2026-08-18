@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/webhook"
+	"github.com/park285/iris-client-go/v2/webhook"
 	json "github.com/park285/shared-go/pkg/json"
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 

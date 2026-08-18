@@ -3,7 +3,7 @@ package chatstats
 import (
 	"testing"
 
-	iris "github.com/park285/iris-client-go/iris"
+	iris "github.com/park285/iris-client-go/v2/iris"
 )
 
 func TestChatStatsEventTimeUsesRoomEventCreatedAtMs(t *testing.T) {

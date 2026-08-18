@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/park285/iris-client-go/webhook"
+	"github.com/park285/iris-client-go/v2/webhook"
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 )
 
@@ -59,7 +59,6 @@ func TestMetricsHandlerRendersSignatureDiagnostics(t *testing.T) {
 
 	metrics := NewMetrics()
 	BindSignatureDiagnostics(metrics, fixedSignatureDiagnostics{value: webhook.SignatureVersionDiagnostics{
-		V2Validated:       2,
 		V3Validated:       3,
 		UnknownRejected:   4,
 		MalformedRejected: 5,
@@ -70,7 +69,6 @@ func TestMetricsHandlerRendersSignatureDiagnostics(t *testing.T) {
 	metrics.Handler().ServeHTTP(rec, req)
 
 	for _, want := range []string{
-		"chat_bot_webhook_signature_v2_validated_total 2",
 		"chat_bot_webhook_signature_v3_validated_total 3",
 		"chat_bot_webhook_signature_unknown_rejected_total 4",
 		"chat_bot_webhook_signature_malformed_rejected_total 5",

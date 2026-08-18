@@ -5,8 +5,8 @@ import (
 	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	iris "github.com/park285/iris-client-go/iris"
-	"github.com/park285/iris-client-go/webhook"
+	iris "github.com/park285/iris-client-go/v2/iris"
+	"github.com/park285/iris-client-go/v2/webhook"
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 	"github.com/valkey-io/valkey-go"
 

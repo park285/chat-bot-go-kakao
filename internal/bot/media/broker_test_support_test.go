@@ -10,7 +10,7 @@ import (
 	"io"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/iris"
+	iris "github.com/park285/iris-client-go/v2/iris"
 )
 
 func TestMediaValidateImageIsOptInForGenericFileAssembly(t *testing.T) {
