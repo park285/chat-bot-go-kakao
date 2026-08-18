@@ -36,7 +36,6 @@ type repoFilePaths struct {
 
 func newTestValkeyClient(t *testing.T) testValkeyClientEnv {
 	t.Helper()
-
 	server := miniredis.RunT(t)
 
 	vc, err := valkey.NewClient(valkey.ClientOption{InitAddress: []string{server.Addr()}, DisableCache: true})
