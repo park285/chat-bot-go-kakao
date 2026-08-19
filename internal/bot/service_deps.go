@@ -187,8 +187,10 @@ var (
 
 func newServiceImageDeps(opts *Options) (serviceImageDeps, error) {
 	var mediaAssembler *media.Assembler
+
 	if opts.MediaClient != nil {
 		var err error
+
 		mediaAssembler, err = media.NewAssembler(opts.MediaClient)
 		if err != nil {
 			return serviceImageDeps{}, fmt.Errorf("create media assembler: %w", err)
@@ -272,6 +274,7 @@ func newServiceLawDeps(opts *Options) serviceLawDeps {
 
 func newQuestionStatusDeps(opts *Options) questionStatusDeps {
 	var usageRepository questionUsageRepository
+
 	if opts.UsageRepository != nil {
 		usageRepository = opts.UsageRepository
 	}

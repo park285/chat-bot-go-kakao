@@ -248,6 +248,7 @@ func validateServiceOptions(opts *Options) error {
 	if err := validateMentionInboxOptions(opts); err != nil {
 		return fmt.Errorf("validate mention inbox options: %w", err)
 	}
+
 	if opts.MediaClient != nil && isNilDependency(opts.MediaClient) {
 		return errors.New("media client must not be a typed nil")
 	}

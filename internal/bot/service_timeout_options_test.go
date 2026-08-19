@@ -107,6 +107,7 @@ func TestValidateServiceOptionsRejectsTypedNilMediaClient(t *testing.T) {
 	t.Parallel()
 
 	var mediaClient *type18ServiceMediaClient
+
 	opts := withDefaultOptions(&Options{ImageOptions: ImageOptions{MediaClient: mediaClient}})
 	err := validateServiceOptions(opts)
 

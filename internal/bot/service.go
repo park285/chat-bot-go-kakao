@@ -23,6 +23,7 @@ type Service struct {
 	serviceCommandDeps
 	servicePromptDeps
 	serviceSafetyDeps
+
 	sim            serviceSimDeps
 	law            serviceLawDeps
 	questionStatus questionStatusDeps
@@ -69,6 +70,7 @@ func NewService(
 	if err := validateServiceOptions(opts); err != nil {
 		return nil, fmt.Errorf("validate service options: %w", err)
 	}
+
 	imageDeps, err := newServiceImageDeps(opts)
 	if err != nil {
 		return nil, fmt.Errorf("create service image dependencies: %w", err)
