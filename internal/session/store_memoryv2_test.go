@@ -199,6 +199,7 @@ func TestAppendMemoryV2SchedulesCompactionAsynchronously(t *testing.T) {
 	store.memoryV2.defaultModel = unknownMemoryV2TestModel
 	store.memoryV2.compactTimeout = time.Second
 	configureTestMemoryV2CompactionPool(t, store)
+
 	store.memoryV2.generator = &blockingMemoryV2PatchGenerator{
 		started: make(chan struct{}, 1),
 		blocked: make(chan struct{}),
@@ -343,6 +344,7 @@ func installIdleTransitionAppendHook(ctx context.Context, store *Store, sid stri
 
 func configureTestMemoryV2CompactionPool(t *testing.T, store *Store) {
 	t.Helper()
+
 	err := store.memoryV2.configureCompactionPool(MemoryV2Options{
 		CompactionWorkers:             1,
 		CompactionQueueSize:           8,

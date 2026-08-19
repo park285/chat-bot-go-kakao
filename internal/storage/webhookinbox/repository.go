@@ -71,7 +71,11 @@ func NewRepository(pool *pgxpool.Pool, options ...RepositoryOption) *Repository 
 
 func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error {
 	_, err := r.AdmitResult(ctx, message)
-	return err
+	if err != nil {
+		return fmt.Errorf("admit webhook inbox message: %w", err)
+	}
+
+	return nil
 }
 
 func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message) (workercontract.AdmissionResult, error) {

@@ -15,6 +15,7 @@ func applyTestWorkerProfile(cfg *config.Config) {
 	if !ok {
 		panic("resolve app test helper source path")
 	}
+
 	loaded, err := workercontract.LoadProfileFile(
 		filepath.Join(filepath.Dir(sourceFile), "..", "config", "testdata", "stack-worker-profile.json"),
 		workercontract.Identity{Service: "chatbotgo", Role: "bot", WorkerIDs: []string{"command", "compaction", "draw", "summary", "webhook_inbox"}},
@@ -22,16 +23,25 @@ func applyTestWorkerProfile(cfg *config.Config) {
 	if err != nil {
 		panic(err)
 	}
+
 	workers := loaded.Profile.Workers
+
 	cfg.WorkerProfile = &config.BotWorkerProfile{Loaded: loaded}
-	cfg.WebhookWorkerCount = workers["webhook_inbox"].Executor.ConfiguredWorkers
+	applyTestInboxWorkerProfile(cfg, workers["webhook_inbox"].Executor.ConfiguredWorkers)
+	applyTestMemoryWorkerProfile(cfg, workers)
+
+	cfg.WorkerShutdownTimeout = 30 * time.Second
+}
+
+func applyTestInboxWorkerProfile(cfg *config.Config, configuredWorkers int) {
+	cfg.WebhookWorkerCount = configuredWorkers
 	cfg.WebhookQueueSize = 128
 	cfg.WebhookEnqueueTimeout = 30 * time.Second
 	cfg.WebhookHandlerTimeout = 2 * time.Minute
 	cfg.WebhookDedupTTL = 16 * time.Minute
 	cfg.WebhookDedupTimeout = 200 * time.Millisecond
 	cfg.WebhookMaxBodyBytes = 1 << 20
-	cfg.InboxWorkers = workers["webhook_inbox"].Executor.ConfiguredWorkers
+	cfg.InboxWorkers = configuredWorkers
 	cfg.InboxQueueSize = 128
 	cfg.InboxJobTimeout = 2 * time.Minute
 	cfg.InboxMaxQueueAge = 10 * time.Minute
@@ -47,6 +57,9 @@ func applyTestWorkerProfile(cfg *config.Config) {
 	cfg.InboxPruneInterval = 5 * time.Minute
 	cfg.InboxPruneBatchSize = 1000
 	cfg.InboxPruneMaxBatches = 10
+}
+
+func applyTestMemoryWorkerProfile(cfg *config.Config, workers map[string]workercontract.WorkerProfile) {
 	cfg.CommandWorkers = workers["command"].Executor.ConfiguredWorkers
 	cfg.CommandQueueSize = 100
 	cfg.CommandAskJobTimeout = 255 * time.Second
@@ -79,5 +92,4 @@ func applyTestWorkerProfile(cfg *config.Config) {
 	cfg.CompactionCleanupTimeout = 5 * time.Second
 	cfg.CompactionFinalizeConcurrency = 2
 	cfg.CompactionFinalizeCapacity = 66
-	cfg.WorkerShutdownTimeout = 30 * time.Second
 }

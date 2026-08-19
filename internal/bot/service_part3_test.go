@@ -111,75 +111,108 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 }
 
 func applyTestWorkerOptions(opts *Options) {
+	applyTestCommandWorkerOptions(opts)
+	applyTestDrawWorkerOptions(opts)
+	applyTestSummaryWorkerOptions(opts)
+}
+
+func applyTestCommandWorkerOptions(opts *Options) {
 	if opts.CommandWorkers == 0 {
 		opts.CommandWorkers = 4
 	}
+
 	if opts.CommandQueueSize == 0 {
 		opts.CommandQueueSize = 128
 	}
+
 	if opts.CommandMaxQueueAge == 0 {
 		opts.CommandMaxQueueAge = 30 * time.Second
 	}
+
 	if opts.CommandCleanupTimeout == 0 {
 		opts.CommandCleanupTimeout = 15 * time.Second
 	}
+
 	if opts.CommandFinalizeConcurrency == 0 {
 		opts.CommandFinalizeConcurrency = 4
 	}
+
 	if opts.CommandFinalizeCapacity == 0 {
 		opts.CommandFinalizeCapacity = 132
 	}
+
 	if opts.CommandAskJobTimeout == 0 {
 		opts.CommandAskJobTimeout = 195 * time.Second
 	}
+
 	if opts.CommandImageJobTimeout == 0 {
 		opts.CommandImageJobTimeout = 135 * time.Second
 	}
+
 	if opts.CommandLawJobTimeout == 0 {
 		opts.CommandLawJobTimeout = 90 * time.Second
 	}
+
 	if opts.CommandSimJobTimeout == 0 {
 		opts.CommandSimJobTimeout = 90 * time.Second
 	}
+}
+
+func applyTestDrawWorkerOptions(opts *Options) {
 	if opts.DrawWorkers == 0 {
 		opts.DrawWorkers = 2
 	}
+
 	if opts.DrawQueueSize == 0 {
 		opts.DrawQueueSize = 32
 	}
+
 	if opts.DrawJobTimeout == 0 {
 		opts.DrawJobTimeout = 10 * time.Minute
 	}
+
 	if opts.DrawMaxQueueAge == 0 {
 		opts.DrawMaxQueueAge = 30 * time.Second
 	}
+
 	if opts.DrawCleanupTimeout == 0 {
 		opts.DrawCleanupTimeout = 15 * time.Second
 	}
+
 	if opts.DrawFinalizeConcurrency == 0 {
 		opts.DrawFinalizeConcurrency = 2
 	}
+
 	if opts.DrawFinalizeCapacity == 0 {
 		opts.DrawFinalizeCapacity = 34
 	}
+}
+
+func applyTestSummaryWorkerOptions(opts *Options) {
 	if opts.ChatSummaryWorkers == 0 {
 		opts.ChatSummaryWorkers = 4
 	}
+
 	if opts.ChatSummaryQueueSize == 0 {
 		opts.ChatSummaryQueueSize = 64
 	}
+
 	if opts.ChatSummaryJobTimeout == 0 {
 		opts.ChatSummaryJobTimeout = 2 * time.Minute
 	}
+
 	if opts.ChatSummaryMaxQueueAge == 0 {
 		opts.ChatSummaryMaxQueueAge = 30 * time.Second
 	}
+
 	if opts.ChatSummaryCleanupTimeout == 0 {
 		opts.ChatSummaryCleanupTimeout = 15 * time.Second
 	}
+
 	if opts.ChatSummaryFinalizeConcurrency == 0 {
 		opts.ChatSummaryFinalizeConcurrency = 4
 	}
+
 	if opts.ChatSummaryFinalizeCapacity == 0 {
 		opts.ChatSummaryFinalizeCapacity = 68
 	}

@@ -106,6 +106,7 @@ func TestLoadFunctionsWrapErrors(t *testing.T) {
 			if pathErr != nil {
 				t.Fatal(pathErr)
 			}
+
 			t.Chdir(t.TempDir())
 			t.Setenv("LOG_LEVEL", tc.level)
 			t.Setenv(workerProfileFileEnv, profilePath)

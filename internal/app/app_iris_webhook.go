@@ -22,8 +22,8 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 		return nil, fmt.Errorf("configure Iris webhook: %w", err)
 	}
 
-	webhookOptions = append(webhookOptions, webhook.WithMessageDeduplicator(valkeydedup.NewMessageDeduplicator(valkeyClient)))
 	webhookOptions = append(webhookOptions,
+		webhook.WithMessageDeduplicator(valkeydedup.NewMessageDeduplicator(valkeyClient)),
 		webhook.WithWorkerCount(cfg.WebhookWorkerCount),
 		webhook.WithQueueSize(cfg.WebhookQueueSize),
 		webhook.WithEnqueueTimeout(cfg.WebhookEnqueueTimeout),
@@ -38,6 +38,7 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 	if err != nil {
 		return nil, fmt.Errorf("new iris webhook handler: %w", err)
 	}
+
 	return wh, nil
 }
 
@@ -46,6 +47,7 @@ func buildIrisDurableWebhookHandler(ctx context.Context, logger *slog.Logger, me
 	if err != nil {
 		return nil, fmt.Errorf("configure durable Iris webhook: %w", err)
 	}
+
 	webhookOptions = append(webhookOptions, webhook.WithAdmitTimeout(cfg.WebhookEnqueueTimeout))
 
 	wh, err := iris.NewDurableWebhookHandler(newTracingAdmitter(admitter), webhookOptions...)

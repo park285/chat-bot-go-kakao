@@ -15,18 +15,25 @@ func bindWorkerDiagnostics(metrics *observability.Metrics, botRuntime, sessions,
 	if metrics == nil {
 		return
 	}
+
 	metrics.SetWorkerDiagnosticsSource(func() map[string]observability.WorkerPoolDiagnostics {
 		result := make(map[string]observability.WorkerPoolDiagnostics, 4)
+
 		if source, ok := botRuntime.(workerPoolSnapshotSource); ok {
-			for lane, snapshot := range source.WorkerPoolSnapshots() {
+			snapshots := source.WorkerPoolSnapshots()
+			for lane := range snapshots {
+				snapshot := snapshots[lane]
+
 				result[lane] = convertWorkerPoolSnapshot(snapshot)
 			}
 		}
+
 		if source, ok := sessions.(compactionPoolSnapshotSource); ok {
 			if snapshot, present := source.CompactionPoolSnapshot(); present {
 				result["compaction"] = convertWorkerPoolSnapshot(snapshot)
 			}
 		}
+
 		return result
 	})
 	bindInboxDiagnostics(metrics, inbox)
@@ -36,6 +43,7 @@ func bindInboxDiagnostics(metrics *observability.Metrics, inbox any) {
 	if metrics == nil {
 		return
 	}
+
 	source, ok := inbox.(inboxDiagnosticsSource)
 	if !ok {
 		return
@@ -71,6 +79,7 @@ func convertWorkerPoolSnapshot(snapshot workerpool.ManagedSnapshot) observabilit
 	for outcome, count := range snapshot.Outcomes {
 		outcomes[string(outcome)] = count
 	}
+
 	return observability.WorkerPoolDiagnostics{
 		QueueDepth: snapshot.QueueDepth, InFlight: snapshot.InFlight,
 		OldestQueueAge: snapshot.OldestQueueAge, Outcomes: outcomes,

@@ -78,6 +78,7 @@ func NewRuntime(parent context.Context, store Store, downstream webhook.MessageH
 	if err != nil {
 		return nil, fmt.Errorf("create webhook inbox managed pool: %w", err)
 	}
+
 	runCtx, cancel := context.WithCancel(parent)
 	runtime := &Runtime{
 		store:       store,
@@ -92,13 +93,16 @@ func NewRuntime(parent context.Context, store Store, downstream webhook.MessageH
 		deadReasons: make(map[DeadReason]uint64),
 		pool:        managedPool,
 	}
+
 	runtime.workerSampler = workercontract.NewQueueSampler(func(sampleCtx context.Context) (workercontract.QueueValues, error) {
 		snapshot, snapshotErr := store.ReadReadySnapshot(sampleCtx)
 		if snapshotErr != nil {
-			return workercontract.QueueValues{}, snapshotErr
+			return workercontract.QueueValues{}, fmt.Errorf("read ready webhook inbox snapshot: %w", snapshotErr)
 		}
+
 		return workercontract.QueueValues{Depth: int64(snapshot.Depth), OldestQueuedAge: snapshot.OldestAge}, nil
 	})
+
 	go runtime.workerSampler.Run(runCtx)
 
 	go runtimekit.RecoverLogged(config.Logger, "webhook_inbox_consumer", func() {
@@ -116,6 +120,7 @@ func (r *Runtime) AdmitMessage(ctx context.Context, message *webhook.Message) er
 
 	result, err := r.store.AdmitResult(ctx, message)
 	r.workerTotals.RecordAdmission(result)
+
 	if err != nil {
 		return fmt.Errorf("durable webhook admission: %w", err)
 	}

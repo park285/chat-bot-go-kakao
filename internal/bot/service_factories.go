@@ -2,38 +2,54 @@ package bot
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/park285/shared-go/pkg/workerpool"
 )
 
 func newCommandPool(opts *Options) (managedTaskQueue, error) {
-	return workerpool.NewManagedPool(workerpool.ManagedConfig{
+	pool, err := workerpool.NewManagedPool(workerpool.ManagedConfig{
 		Workers:             opts.CommandWorkers,
 		QueueSize:           opts.CommandQueueSize,
 		FinalizeTimeout:     opts.CommandCleanupTimeout,
 		FinalizeConcurrency: opts.CommandFinalizeConcurrency,
 		FinalizeQueueSize:   opts.CommandFinalizeCapacity,
 	})
+	if err != nil {
+		return nil, fmt.Errorf("create command managed pool: %w", err)
+	}
+
+	return pool, nil
 }
 
 func newDrawPool(opts *Options) (managedTaskQueue, error) {
-	return workerpool.NewManagedPool(workerpool.ManagedConfig{
+	pool, err := workerpool.NewManagedPool(workerpool.ManagedConfig{
 		Workers:             opts.DrawWorkers,
 		QueueSize:           opts.DrawQueueSize,
 		FinalizeTimeout:     opts.DrawCleanupTimeout,
 		FinalizeConcurrency: opts.DrawFinalizeConcurrency,
 		FinalizeQueueSize:   opts.DrawFinalizeCapacity,
 	})
+	if err != nil {
+		return nil, fmt.Errorf("create draw managed pool: %w", err)
+	}
+
+	return pool, nil
 }
 
 func newChatSummaryPool(opts *Options) (managedTaskQueue, error) {
-	return workerpool.NewManagedPool(workerpool.ManagedConfig{
+	pool, err := workerpool.NewManagedPool(workerpool.ManagedConfig{
 		Workers:             opts.ChatSummaryWorkers,
 		QueueSize:           opts.ChatSummaryQueueSize,
 		FinalizeTimeout:     opts.ChatSummaryCleanupTimeout,
 		FinalizeConcurrency: opts.ChatSummaryFinalizeConcurrency,
 		FinalizeQueueSize:   opts.ChatSummaryFinalizeCapacity,
 	})
+	if err != nil {
+		return nil, fmt.Errorf("create chat summary managed pool: %w", err)
+	}
+
+	return pool, nil
 }
 
 func closeManagedTaskQueue(pool managedTaskQueue) {

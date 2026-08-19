@@ -34,8 +34,9 @@ type targetEnvironment struct {
 func loadTargetBotConfig(environment targetEnvironment) (*botconfig.Config, error) {
 	profilePath, err := writeTargetWorkerProfile(environment.runtimeDir)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("prepare target worker profile: %w", err)
 	}
+
 	overrides := map[string]string{
 		"CHATBOTGO_LOAD_DOTENV":                 disabledEnvironmentValue,
 		"PROMPTS_STRUCTURED_OUTPUTS":            strconv.FormatBool(environment.structuredOutputs),
@@ -103,15 +104,21 @@ func writeTargetWorkerProfile(runtimeDir string) (string, error) {
 	if !ok {
 		return "", errors.New("resolve security e2e source path")
 	}
+
 	sourcePath := filepath.Join(filepath.Dir(sourceFile), "..", "config", "testdata", "stack-worker-profile.json")
+
+	// #nosec G304 -- sourcePath is derived from this compiled test helper's source directory.
 	contents, err := os.ReadFile(sourcePath)
 	if err != nil {
 		return "", fmt.Errorf("read security e2e worker profile: %w", err)
 	}
+
 	targetPath := filepath.Join(runtimeDir, "stack-worker-profile.json")
+	// #nosec G703 -- runtimeDir is the caller-owned isolated security test directory.
 	if err := os.WriteFile(targetPath, contents, 0o600); err != nil {
 		return "", fmt.Errorf("write security e2e worker profile: %w", err)
 	}
+
 	return targetPath, nil
 }
 

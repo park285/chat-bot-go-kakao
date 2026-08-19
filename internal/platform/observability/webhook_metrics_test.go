@@ -28,6 +28,7 @@ func hasExactMetricLine(body, want string) bool {
 			return true
 		}
 	}
+
 	return false
 }
 

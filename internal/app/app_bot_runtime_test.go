@@ -197,7 +197,9 @@ func TestNew(t *testing.T) {
 		}
 		openSessionMetadataRepo = newStubSessionMetadataRepoOpener(t)
 		verifyRequiredSchema = func(context.Context, dbmigrate.Queryer) error { return nil }
+
 		cfg := newBotHTTPTransportConfig(paths)
+
 		cfg.ServerPort = 30001
 		cfg.LogLevel = slog.LevelInfo
 		cfg.LogDir = dir
@@ -215,6 +217,7 @@ func TestNew(t *testing.T) {
 		cfg.HTTPTransports = []string{"h3"}
 		cfg.HTTPReadHeaderTimeout = time.Second
 		cfg.HTTPIdleTimeout = time.Second
+
 		app, err := New(t.Context(), cfg)
 		if err != nil {
 			t.Fatalf("New() error = %v", err)

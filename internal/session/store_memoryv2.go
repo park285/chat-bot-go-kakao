@@ -114,6 +114,7 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) error {
 		timeout,
 		memoryv2.PatchSchemaJSON,
 	)
+
 	return nil
 }
 

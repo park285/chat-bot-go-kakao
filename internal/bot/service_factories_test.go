@@ -19,10 +19,12 @@ func TestNewDrawPoolUsesManagedRuntime(t *testing.T) {
 
 	opts := withDefaultOptions(&Options{})
 	applyTestWorkerOptions(opts)
+
 	pool, err := newDrawPool(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	managed, ok := any(pool).(*workerpool.ManagedPool)
 
 	if !ok {
@@ -43,10 +45,12 @@ func TestNewChatSummaryPoolUsesManagedRuntime(t *testing.T) {
 
 	opts := withDefaultOptions(&Options{})
 	applyTestWorkerOptions(opts)
+
 	pool, err := newChatSummaryPool(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	managed, ok := any(pool).(*workerpool.ManagedPool)
 
 	if !ok {

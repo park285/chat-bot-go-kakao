@@ -69,24 +69,33 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 
 	bindWebhookSignatureDiagnostics(metrics, wh)
+
 	workerRegistry, err := buildStackWorkerRegistry(ctx, cfg, botRuntime.Service, bundle.sessionStore, inboxRuntime)
 	if err != nil {
 		_ = wh.CloseContext(context.Background())
 		_ = inboxRuntime.CloseContext(context.Background())
 		_ = botRuntime.Service.CloseContext(context.Background())
 		_ = botRuntime.IrisClient.Close()
+
 		bundle.closeOnInitFailure()
 		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
+
 		return nil, fmt.Errorf("build stack worker registry: %w", err)
 	}
+
 	metrics.SetStackWorkerRegistry(workerRegistry)
 
 	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, inboxRuntime, nil, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaPool, bundle.metadataPool)
+
 	app.workerRegistry = workerRegistry
-	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, valkeyClient, logger, metrics)
-	app.startReadyCacheWarmer(ctx)
+	startAppBackgroundLoops(ctx, app, cfg, bundle, valkeyClient, logger, metrics)
 
 	return app, nil
+}
+
+func startAppBackgroundLoops(ctx context.Context, app *App, cfg *config.Config, bundle botInitBundle, valkeyClient valkey.Client, logger *slog.Logger, metrics *observability.Metrics) {
+	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, valkeyClient, logger, metrics)
+	app.startReadyCacheWarmer(ctx)
 }
 
 func newApp(

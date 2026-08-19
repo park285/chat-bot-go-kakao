@@ -128,6 +128,7 @@ func TestRepositoryAdmitResultDistinguishesAcceptedAndDuplicate(t *testing.T) {
 	if err != nil || first != workercontract.AdmissionAccepted {
 		t.Fatalf("first AdmitResult() = %q, %v", first, err)
 	}
+
 	second, err := repo.AdmitResult(t.Context(), message)
 	if err != nil || second != workercontract.AdmissionDuplicate {
 		t.Fatalf("second AdmitResult() = %q, %v", second, err)

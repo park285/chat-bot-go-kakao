@@ -205,7 +205,7 @@ func validateServiceOptions(opts *Options) error {
 	}
 
 	if err := validateWorkerOptions(opts); err != nil {
-		return err
+		return fmt.Errorf("validate worker options: %w", err)
 	}
 
 	if err := workerbudget.ValidateAskTimeout(
@@ -274,6 +274,7 @@ func validateWorkerOptions(opts *Options) error {
 			return fmt.Errorf("%s must be positive", name)
 		}
 	}
+
 	return nil
 }
 

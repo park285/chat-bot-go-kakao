@@ -18,6 +18,7 @@ func newMetricsListener(cfg *config.Config, metrics *observability.Metrics, regi
 	// crosscutting:allow 내부 전용 평문 metrics 리스너(외부 미노출), 단일 Prometheus 핸들러
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", authenticatedMetricsHandler(metrics.Handler(), cfg.MetricsAuthToken))
+
 	if len(registries) > 0 && registries[0] != nil {
 		mux.Handle("/diagnostics/workers", authenticatedMetricsHandler(registries[0].Handler(), cfg.MetricsAuthToken))
 	}

@@ -31,11 +31,14 @@ func buildWebhookInboxRuntime(
 	repositoryOptions := []webhookinbox.RepositoryOption{
 		webhookinbox.WithOrderingPartitionKeyResolver(bot.WebhookOrderingPartitionKey),
 	}
+
 	if cfg != nil && cfg.MentionInboxEnabled {
 		var metrics mentioninbox.AdmissionMetrics
+
 		if len(metricSources) > 0 {
 			metrics = metricSources[0]
 		}
+
 		repositoryOptions = append(repositoryOptions,
 			webhookinbox.WithAdmissionRecorder(mentioninbox.NewAdmissionRecorder(mentionInboxPolicy(cfg), metrics)),
 		)
@@ -45,6 +48,7 @@ func buildWebhookInboxRuntime(
 	if err != nil {
 		return nil, fmt.Errorf("create durable webhook inbox runtime: %w", err)
 	}
+
 	return runtime, nil
 }
 
@@ -52,6 +56,7 @@ func webhookInboxRuntimeConfig(cfg *config.Config, logger *slog.Logger) webhooki
 	if cfg == nil {
 		return webhookinbox.RuntimeConfig{Logger: logger}
 	}
+
 	return webhookinbox.RuntimeConfig{
 		Workers:             cfg.InboxWorkers,
 		QueueSize:           cfg.InboxQueueSize,

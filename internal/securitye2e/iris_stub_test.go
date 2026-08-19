@@ -28,6 +28,7 @@ func TestIrisStubServesReadinessWithoutWorkerProfileAPI(t *testing.T) {
 
 	diagnostics := httptest.NewRecorder()
 	stub.ServeHTTP(diagnostics, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/diagnostics/runtime", http.NoBody))
+
 	if diagnostics.Code != http.StatusNotFound {
 		t.Fatalf("retired diagnostics status = %d, want %d", diagnostics.Code, http.StatusNotFound)
 	}

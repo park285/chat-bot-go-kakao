@@ -79,7 +79,7 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 	}
 
 	if in.SessionStore != nil {
-		if err := in.SessionStore.ConfigureMemoryV2(session.MemoryV2Options{
+		if configureErr := in.SessionStore.ConfigureMemoryV2(session.MemoryV2Options{
 			PatchClient:                   patchClient,
 			PatchModel:                    in.Cfg.CLIProxyModel,
 			DefaultModel:                  in.Cfg.CLIProxyModel,
@@ -95,8 +95,8 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 			Guard:                         deps.Boundary.Guard,
 			ModelContextWindows:           in.Cfg.CLIProxyModelContextWindows,
 			ModelContextWindowFallback:    in.Cfg.CLIProxyModelContextWindowFallback,
-		}); err != nil {
-			return nil, fmt.Errorf("configure session compaction worker: %w", err)
+		}); configureErr != nil {
+			return nil, fmt.Errorf("configure session compaction worker: %w", configureErr)
 		}
 	}
 

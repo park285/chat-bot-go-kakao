@@ -25,6 +25,7 @@ func (r *Runtime) WorkerQueueSnapshot() workercontract.QueueSnapshot {
 	if r == nil || r.workerSampler == nil {
 		return (*workercontract.QueueSampler)(nil).Latest()
 	}
+
 	return r.workerSampler.Latest()
 }
 
@@ -32,7 +33,9 @@ func (r *Runtime) WorkerExecutorSnapshot() workercontract.ExecutorSnapshot {
 	if r == nil || r.pool == nil {
 		return workercontract.ExecutorSnapshot{}
 	}
+
 	snapshot := r.pool.Snapshot()
+
 	return workercontract.ExecutorSnapshot{
 		RunningWorkers:      int64(snapshot.RunningWorkers),
 		InFlight:            int64(snapshot.InFlight),
@@ -44,6 +47,7 @@ func (r *Runtime) WorkerTotalsSnapshot() workercontract.WorkerTotals {
 	if r == nil {
 		return workercontract.WorkerTotals{}
 	}
+
 	return r.workerTotals.Snapshot()
 }
 
@@ -106,9 +110,11 @@ func (r *Runtime) recordFinalize(outcome workerpool.JobOutcome, transition Trans
 	}
 
 	r.snapshotMu.Lock()
+
 	if err == nil {
 		r.outcomes[outcome]++
 	}
+
 	r.recordTransitionLocked(kind, transition.DeadReason)
 	r.snapshotMu.Unlock()
 
@@ -117,8 +123,10 @@ func (r *Runtime) recordFinalize(outcome workerpool.JobOutcome, transition Trans
 		case workerpool.JobOutcomeSuccess, workerpool.JobOutcomeTimeout, workerpool.JobOutcomeCanceled, workerpool.JobOutcomePanic:
 			r.workerTotals.RecordAttempt(workercontract.AttemptOutcomeUnknown)
 		}
+
 		return
 	}
+
 	switch outcome {
 	case workerpool.JobOutcomeSuccess:
 		r.workerTotals.RecordAttempt(workercontract.AttemptSuccess)

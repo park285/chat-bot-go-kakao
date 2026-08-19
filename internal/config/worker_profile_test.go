@@ -10,11 +10,9 @@ import (
 
 func TestLoadBotRequiresStrictLocalWorkerProfile(t *testing.T) {
 	setLoadTestEnv(t)
-	path := os.Getenv(workerProfileFileEnv)
-	if err := os.Unsetenv(workerProfileFileEnv); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Setenv(workerProfileFileEnv, path) })
+
+	t.Setenv(workerProfileFileEnv, "")
+
 	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "STACK_WORKER_PROFILE_FILE is required") {
 		t.Fatalf("LoadBot() error = %v", err)
 	}
@@ -22,19 +20,24 @@ func TestLoadBotRequiresStrictLocalWorkerProfile(t *testing.T) {
 
 func TestLoadBotAppliesExactWorkerProfile(t *testing.T) {
 	setLoadTestEnv(t)
+
 	cfg, err := LoadBot()
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if cfg.WorkerProfile == nil || cfg.WorkerProfile.Loaded.Profile.ProfileID != "chatbotgo-test" {
 		t.Fatalf("WorkerProfile = %#v", cfg.WorkerProfile)
 	}
+
 	if cfg.InboxWorkers != 16 || cfg.InboxQueueSize != 128 || cfg.InboxJobTimeout != 2*time.Minute {
 		t.Fatalf("inbox = %d/%d/%v", cfg.InboxWorkers, cfg.InboxQueueSize, cfg.InboxJobTimeout)
 	}
+
 	if cfg.CommandWorkers != 10 || cfg.CommandQueueSize != 100 || cfg.CommandAskJobTimeout != 255*time.Second {
 		t.Fatalf("command = %d/%d/%v", cfg.CommandWorkers, cfg.CommandQueueSize, cfg.CommandAskJobTimeout)
 	}
+
 	if cfg.DrawFinalizeConcurrency != 2 || cfg.DrawFinalizeCapacity != 34 || cfg.WorkerShutdownTimeout != 30*time.Second {
 		t.Fatalf("draw finalizer/shutdown = %d/%d/%v", cfg.DrawFinalizeConcurrency, cfg.DrawFinalizeCapacity, cfg.WorkerShutdownTimeout)
 	}
@@ -42,16 +45,22 @@ func TestLoadBotAppliesExactWorkerProfile(t *testing.T) {
 
 func TestLoadBotRejectsUnknownWorkerSettings(t *testing.T) {
 	setLoadTestEnv(t)
+
 	raw, err := os.ReadFile(filepath.Join("testdata", "stack-worker-profile.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	mutated := strings.Replace(string(raw), `"cleanup_timeout_ms": 5000`, `"cleanup_timeout_ms": 5000, "fallback_timeout_ms": 1`, 1)
 	path := filepath.Join(t.TempDir(), "worker-profile.json")
+
+	// #nosec G703 -- path is rooted in the test-owned temporary directory.
 	if err := os.WriteFile(path, []byte(mutated), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	t.Setenv(workerProfileFileEnv, path)
+
 	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "unknown field") {
 		t.Fatalf("LoadBot() error = %v", err)
 	}
@@ -59,7 +68,9 @@ func TestLoadBotRejectsUnknownWorkerSettings(t *testing.T) {
 
 func TestLoadDatabaseMigrateDoesNotRequireWorkerProfile(t *testing.T) {
 	_ = os.Unsetenv(workerProfileFileEnv)
+
 	t.Setenv("DATABASE_URL", testPostgresURL)
+
 	if _, err := LoadDatabaseMigrateContext(t.Context()); err != nil {
 		t.Fatalf("LoadDatabaseMigrateContext() error = %v", err)
 	}

@@ -40,6 +40,7 @@ func (c *Config) validateStackWorkerProfile() []string {
 	if c == nil || c.WorkerProfile == nil {
 		return []string{"bot runtime requires STACK_WORKER_PROFILE_FILE"}
 	}
+
 	return nil
 }
 

@@ -49,10 +49,6 @@ func (h signalMsgHandler) HandleMessage(_ context.Context, msg *webhook.Message)
 	}
 }
 
-type stubMessageHandler struct{}
-
-func (stubMessageHandler) HandleMessage(context.Context, *webhook.Message) {}
-
 const (
 	testRoomID                 = "room-1"
 	testMemorySummary          = "summary"
@@ -341,6 +337,7 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 		}, GuardConfig: config.GuardConfig{GuardEnabled: false},
 	}
 	applyTestWorkerProfile(cfg)
+
 	return cfg
 }
 

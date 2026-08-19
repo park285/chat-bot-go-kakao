@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -31,14 +32,17 @@ func (r *MemoryV2Runtime) configureCompactionPool(opts MemoryV2Options) error {
 		Logger:              r.logger,
 	}
 	if opts.CompactionMaxQueueAge <= 0 {
-		return fmt.Errorf("compaction max queue age must be positive")
+		return errors.New("compaction max queue age must be positive")
 	}
+
 	pool, err := workerpool.NewManagedPool(r.compactPoolConfig)
 	if err != nil {
-		return err
+		return fmt.Errorf("create compaction managed pool: %w", err)
 	}
+
 	r.compactPool = pool
 	r.compactMaxQueueAge = opts.CompactionMaxQueueAge
+
 	return nil
 }
 

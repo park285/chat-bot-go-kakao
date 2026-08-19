@@ -53,6 +53,7 @@ func assertLoadedDrawConfig(t *testing.T, cfg *Config) {
 	if cfg.DrawWorkers != 2 || cfg.DrawQueueSize != 32 {
 		t.Fatalf("draw queue = (%d,%d), want (2,32)", cfg.DrawWorkers, cfg.DrawQueueSize)
 	}
+
 	if cfg.WorkerProfile == nil || cfg.WorkerProfile.Loaded.Profile.ProfileID != "chatbotgo-test" {
 		t.Fatalf("worker profile = %#v", cfg.WorkerProfile)
 	}

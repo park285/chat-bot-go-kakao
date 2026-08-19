@@ -77,6 +77,20 @@ type RuntimeConfig struct {
 func validateRuntimeConfig(config RuntimeConfig) error {
 	problems := make([]error, 0, 13)
 
+	problems = append(problems, validateExecutionConfig(config)...)
+	problems = append(problems, validateRetryConfig(config)...)
+	problems = append(problems, validateMaintenanceConfig(config)...)
+
+	if len(problems) > 0 {
+		return fmt.Errorf("invalid webhook inbox runtime config: %w", errors.Join(problems...))
+	}
+
+	return nil
+}
+
+func validateExecutionConfig(config RuntimeConfig) []error {
+	problems := make([]error, 0, 9)
+
 	if config.Workers < 1 {
 		problems = append(problems, errors.New("workers must be >= 1"))
 	}
@@ -96,9 +110,11 @@ func validateRuntimeConfig(config RuntimeConfig) error {
 	if config.CleanupTimeout <= 0 {
 		problems = append(problems, errors.New("cleanup timeout must be > 0"))
 	}
+
 	if config.FinalizeConcurrency < 1 {
 		problems = append(problems, errors.New("finalize concurrency must be >= 1"))
 	}
+
 	if config.FinalizeCapacity < config.FinalizeConcurrency {
 		problems = append(problems, errors.New("finalize capacity must be >= finalize concurrency"))
 	}
@@ -115,6 +131,12 @@ func validateRuntimeConfig(config RuntimeConfig) error {
 		problems = append(problems, errors.New("processing lease must exceed max queue age plus job timeout and cleanup timeout"))
 	}
 
+	return problems
+}
+
+func validateRetryConfig(config RuntimeConfig) []error {
+	problems := make([]error, 0, 2)
+
 	if config.RetryBaseDelay <= 0 {
 		problems = append(problems, errors.New("retry base delay must be > 0"))
 	}
@@ -122,6 +144,12 @@ func validateRuntimeConfig(config RuntimeConfig) error {
 	if config.MaxAttempts < 1 {
 		problems = append(problems, errors.New("max attempts must be >= 1"))
 	}
+
+	return problems
+}
+
+func validateMaintenanceConfig(config RuntimeConfig) []error {
+	problems := make([]error, 0, 4)
 
 	if config.TerminalRetention <= 0 {
 		problems = append(problems, errors.New("terminal retention must be > 0"))
@@ -135,9 +163,5 @@ func validateRuntimeConfig(config RuntimeConfig) error {
 		problems = append(problems, errors.New("prune batch size and max batches must be >= 1"))
 	}
 
-	if len(problems) > 0 {
-		return fmt.Errorf("invalid webhook inbox runtime config: %w", errors.Join(problems...))
-	}
-
-	return nil
+	return problems
 }

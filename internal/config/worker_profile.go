@@ -73,17 +73,21 @@ func loadBotWorkerProfile() (*BotWorkerProfile, error) {
 	if !present || rawPath == "" {
 		return nil, errors.New("STACK_WORKER_PROFILE_FILE is required")
 	}
+
 	if rawPath != strings.TrimSpace(rawPath) {
 		return nil, errors.New("STACK_WORKER_PROFILE_FILE must not contain surrounding whitespace")
 	}
+
 	identity, err := workercontract.KnownIdentity("chatbotgo", "bot")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("resolve ChatBotGo worker identity: %w", err)
 	}
+
 	loaded, err := workercontract.LoadProfileFile(rawPath, identity)
 	if err != nil {
 		return nil, fmt.Errorf("load stack worker profile: %w", err)
 	}
+
 	profile := &BotWorkerProfile{Loaded: loaded}
 	decoders := []struct {
 		workerID    string
@@ -95,15 +99,18 @@ func loadBotWorkerProfile() (*BotWorkerProfile, error) {
 		{"summary", &profile.Summary},
 		{"compaction", &profile.Compaction},
 	}
+
 	for _, decoder := range decoders {
 		worker := loaded.Profile.Workers[decoder.workerID]
 		if err := workercontract.DecodeSettings(worker.Settings, decoder.destination); err != nil {
 			return nil, fmt.Errorf("decode %s settings: %w", decoder.workerID, err)
 		}
 	}
+
 	if err := validateBotWorkerProfile(profile); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("validate loaded worker profile: %w", err)
 	}
+
 	return profile, nil
 }
 
@@ -111,16 +118,34 @@ func validateBotWorkerProfile(profile *BotWorkerProfile) error {
 	if profile == nil {
 		return errors.New("worker profile is nil")
 	}
+
 	workers := profile.Loaded.Profile.Workers
+	problems := validateWorkerShapes(workers)
+
+	problems = append(problems, validateProfileValueBounds(profile)...)
+	problems = append(problems, validateWebhookRelationships(profile, workers)...)
+
+	if len(problems) > 0 {
+		slices.Sort(problems)
+
+		return fmt.Errorf("validate ChatBotGo worker profile: %s", strings.Join(problems, "; "))
+	}
+
+	return nil
+}
+
+func validateWorkerShapes(workers map[string]workercontract.WorkerProfile) []string {
 	problems := make([]string, 0)
 	requireShape := func(workerID string, timeout workercontract.DurationMode, capacity workercontract.CapacityMode) {
 		worker := workers[workerID]
 		if worker.Executor.AttemptTimeout.Mode != timeout {
 			problems = append(problems, workerID+" attempt_timeout mode mismatch")
 		}
+
 		if worker.Queue.Capacity.Mode != capacity {
 			problems = append(problems, workerID+" capacity mode mismatch")
 		}
+
 		if worker.Queue.MaxAge.Mode != workercontract.DurationModeFixed {
 			problems = append(problems, workerID+" max_age must be fixed")
 		}
@@ -131,6 +156,11 @@ func validateBotWorkerProfile(profile *BotWorkerProfile) error {
 	requireShape("summary", workercontract.DurationModeFixed, workercontract.CapacityModeBounded)
 	requireShape("compaction", workercontract.DurationModeFixed, workercontract.CapacityModeBounded)
 
+	return problems
+}
+
+func validateProfileValueBounds(profile *BotWorkerProfile) []string {
+	problems := make([]string, 0)
 	positiveDurations := map[string]int64{
 		"webhook_inbox.cleanup_timeout_ms":  profile.WebhookInbox.CleanupTimeoutMS,
 		"webhook_inbox.poll_interval_ms":    profile.WebhookInbox.PollIntervalMS,
@@ -151,17 +181,20 @@ func validateBotWorkerProfile(profile *BotWorkerProfile) error {
 		"summary.cleanup_timeout_ms":        profile.Summary.CleanupTimeoutMS,
 		"compaction.cleanup_timeout_ms":     profile.Compaction.CleanupTimeoutMS,
 	}
+
 	for field, value := range positiveDurations {
 		if value < 1 || value > int64((24*time.Hour)/time.Millisecond) {
 			problems = append(problems, field+" must be in 1..86400000")
 		}
 	}
+
 	if profile.WebhookInbox.TerminalRetentionMS < 1 || profile.WebhookInbox.TerminalRetentionMS > int64((30*24*time.Hour)/time.Millisecond) {
 		problems = append(problems, "webhook_inbox.terminal_retention_ms must be in 1..2592000000")
 	}
+
 	positiveInts := map[string]int64{
-		"webhook_inbox.prefetch_capacity": int64(profile.WebhookInbox.PrefetchCapacity),
-		"webhook_inbox.claim_batch_size":  int64(profile.WebhookInbox.ClaimBatchSize),
+		"webhook_inbox.prefetch_capacity": profile.WebhookInbox.PrefetchCapacity,
+		"webhook_inbox.claim_batch_size":  profile.WebhookInbox.ClaimBatchSize,
 		"webhook_inbox.max_attempts":      int64(profile.WebhookInbox.MaxAttempts),
 		"webhook_inbox.prune_batch_size":  int64(profile.WebhookInbox.PruneBatchSize),
 		"webhook_inbox.prune_max_batches": int64(profile.WebhookInbox.PruneMaxBatches),
@@ -172,9 +205,11 @@ func validateBotWorkerProfile(profile *BotWorkerProfile) error {
 			problems = append(problems, field+" must be positive")
 		}
 	}
+
 	if profile.Draw.PrimaryTimeoutMS == nil || *profile.Draw.PrimaryTimeoutMS < 0 {
 		problems = append(problems, "draw.primary_timeout_ms must be present and non-negative")
 	}
+
 	for field, settings := range map[string]poolSettings{
 		"webhook_inbox": {CleanupTimeoutMS: profile.WebhookInbox.CleanupTimeoutMS, FinalizeConcurrency: profile.WebhookInbox.FinalizeConcurrency, FinalizeCapacity: profile.WebhookInbox.FinalizeCapacity},
 		"command":       {CleanupTimeoutMS: profile.Command.CleanupTimeoutMS, FinalizeConcurrency: profile.Command.FinalizeConcurrency, FinalizeCapacity: profile.Command.FinalizeCapacity},
@@ -186,34 +221,51 @@ func validateBotWorkerProfile(profile *BotWorkerProfile) error {
 			problems = append(problems, field+" finalizer bounds are invalid")
 		}
 	}
+
+	return problems
+}
+
+func validateWebhookRelationships(profile *BotWorkerProfile, workers map[string]workercontract.WorkerProfile) []string {
+	problems := make([]string, 0, 3)
+
 	if profile.WebhookInbox.ClaimBatchSize > int64(workers["webhook_inbox"].Executor.ConfiguredWorkers) ||
 		profile.WebhookInbox.PrefetchCapacity < profile.WebhookInbox.ClaimBatchSize {
 		problems = append(problems, "webhook_inbox claim/prefetch relationship is invalid")
 	}
+
 	if profile.WebhookInbox.DedupTTLMS <= 900_000 {
 		problems = append(problems, "webhook_inbox.dedup_ttl_ms must outlive Iris maximum delivery horizon")
 	}
+
 	if profile.WebhookInbox.ProcessingLeaseMS <= profile.WebhookInbox.CleanupTimeoutMS+fixedDurationMS(workers["webhook_inbox"].Executor.AttemptTimeout) {
 		problems = append(problems, "webhook_inbox.processing_lease_ms must exceed attempt plus cleanup")
 	}
-	if len(problems) > 0 {
-		slices.Sort(problems)
-		return fmt.Errorf("validate ChatBotGo worker profile: %s", strings.Join(problems, "; "))
-	}
-	return nil
+
+	return problems
 }
 
 func fixedDurationMS(policy workercontract.DurationPolicy) int64 {
 	if policy.Milliseconds == nil {
 		return 0
 	}
+
 	return *policy.Milliseconds
 }
 
 func applyBotWorkerProfile(cfg *Config, profile *BotWorkerProfile) {
 	cfg.WorkerProfile = profile
+
 	workers := profile.Loaded.Profile.Workers
-	inbox := workers["webhook_inbox"]
+	applyInboxWorkerProfile(cfg, profile, workers["webhook_inbox"])
+	applyCommandWorkerProfile(cfg, profile, workers["command"])
+	applyDrawWorkerProfile(cfg, profile, workers["draw"])
+	applySummaryWorkerProfile(cfg, profile, workers["summary"])
+	applyCompactionWorkerProfile(cfg, profile, workers["compaction"])
+
+	cfg.WorkerShutdownTimeout = durationMS(profile.WebhookInbox.ShutdownTimeoutMS)
+}
+
+func applyInboxWorkerProfile(cfg *Config, profile *BotWorkerProfile, inbox workercontract.WorkerProfile) {
 	cfg.WebhookWorkerCount = inbox.Executor.ConfiguredWorkers
 	cfg.WebhookQueueSize = int(profile.WebhookInbox.PrefetchCapacity)
 	cfg.WebhookEnqueueTimeout = durationMS(profile.WebhookInbox.AdmitTimeoutMS)
@@ -237,8 +289,9 @@ func applyBotWorkerProfile(cfg *Config, profile *BotWorkerProfile) {
 	cfg.InboxPruneInterval = durationMS(profile.WebhookInbox.PruneIntervalMS)
 	cfg.InboxPruneBatchSize = profile.WebhookInbox.PruneBatchSize
 	cfg.InboxPruneMaxBatches = profile.WebhookInbox.PruneMaxBatches
+}
 
-	command := workers["command"]
+func applyCommandWorkerProfile(cfg *Config, profile *BotWorkerProfile, command workercontract.WorkerProfile) {
 	cfg.CommandWorkers = command.Executor.ConfiguredWorkers
 	cfg.CommandQueueSize = int(*command.Queue.Capacity.Items)
 	cfg.CommandMaxQueueAge = durationMS(fixedDurationMS(command.Queue.MaxAge))
@@ -249,8 +302,9 @@ func applyBotWorkerProfile(cfg *Config, profile *BotWorkerProfile) {
 	cfg.CommandCleanupTimeout = durationMS(profile.Command.CleanupTimeoutMS)
 	cfg.CommandFinalizeConcurrency = profile.Command.FinalizeConcurrency
 	cfg.CommandFinalizeCapacity = profile.Command.FinalizeCapacity
+}
 
-	draw := workers["draw"]
+func applyDrawWorkerProfile(cfg *Config, profile *BotWorkerProfile, draw workercontract.WorkerProfile) {
 	cfg.DrawWorkers = draw.Executor.ConfiguredWorkers
 	cfg.DrawQueueSize = int(*draw.Queue.Capacity.Items)
 	cfg.DrawJobTimeout = durationMS(fixedDurationMS(draw.Executor.AttemptTimeout))
@@ -260,8 +314,9 @@ func applyBotWorkerProfile(cfg *Config, profile *BotWorkerProfile) {
 	cfg.DrawCleanupReserve = durationMS(profile.Draw.CleanupReserveMS)
 	cfg.DrawFinalizeConcurrency = profile.Draw.FinalizeConcurrency
 	cfg.DrawFinalizeCapacity = profile.Draw.FinalizeCapacity
+}
 
-	summary := workers["summary"]
+func applySummaryWorkerProfile(cfg *Config, profile *BotWorkerProfile, summary workercontract.WorkerProfile) {
 	cfg.ChatSummaryWorkers = summary.Executor.ConfiguredWorkers
 	cfg.ChatSummaryQueueSize = int(*summary.Queue.Capacity.Items)
 	cfg.ChatSummaryJobTimeout = durationMS(fixedDurationMS(summary.Executor.AttemptTimeout))
@@ -269,8 +324,9 @@ func applyBotWorkerProfile(cfg *Config, profile *BotWorkerProfile) {
 	cfg.ChatSummaryCleanupTimeout = durationMS(profile.Summary.CleanupTimeoutMS)
 	cfg.ChatSummaryFinalizeConcurrency = profile.Summary.FinalizeConcurrency
 	cfg.ChatSummaryFinalizeCapacity = profile.Summary.FinalizeCapacity
+}
 
-	compaction := workers["compaction"]
+func applyCompactionWorkerProfile(cfg *Config, profile *BotWorkerProfile, compaction workercontract.WorkerProfile) {
 	cfg.CompactionWorkers = compaction.Executor.ConfiguredWorkers
 	cfg.CompactionQueueSize = int(*compaction.Queue.Capacity.Items)
 	cfg.CompactionJobTimeout = durationMS(fixedDurationMS(compaction.Executor.AttemptTimeout))
@@ -278,7 +334,6 @@ func applyBotWorkerProfile(cfg *Config, profile *BotWorkerProfile) {
 	cfg.CompactionCleanupTimeout = durationMS(profile.Compaction.CleanupTimeoutMS)
 	cfg.CompactionFinalizeConcurrency = profile.Compaction.FinalizeConcurrency
 	cfg.CompactionFinalizeCapacity = profile.Compaction.FinalizeCapacity
-	cfg.WorkerShutdownTimeout = durationMS(profile.WebhookInbox.ShutdownTimeoutMS)
 }
 
 func durationMS(milliseconds int64) time.Duration {
@@ -300,7 +355,9 @@ func (p *BotWorkerProfile) IdentitySummary() WorkerProfileSummary {
 	for workerID := range p.Loaded.Profile.Workers {
 		workers = append(workers, workerID)
 	}
+
 	slices.Sort(workers)
+
 	return WorkerProfileSummary{
 		ContractVersion: p.Loaded.Profile.ContractVersion,
 		Service:         p.Loaded.Profile.Service,

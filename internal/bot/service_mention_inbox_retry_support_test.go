@@ -170,6 +170,7 @@ func (stub *webhookInboxStoreStub) ReadBacklogSnapshot(context.Context) (webhook
 func (stub *webhookInboxStoreStub) ReadReadySnapshot(context.Context) (webhookinbox.ReadySnapshot, error) {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
+
 	return webhookinbox.ReadySnapshot{Depth: len(stub.claims)}, nil
 }
 

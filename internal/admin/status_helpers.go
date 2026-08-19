@@ -48,6 +48,7 @@ func buildStackWorkerProfileSummary(cfg *config.Config) *StackWorkerProfileSumma
 	if cfg == nil || cfg.WorkerProfile == nil {
 		return nil
 	}
+
 	return &StackWorkerProfileSummary{
 		ContractVersion: cfg.WorkerProfile.Loaded.Profile.ContractVersion,
 		ProfileID:       cfg.WorkerProfile.Loaded.Profile.ProfileID,

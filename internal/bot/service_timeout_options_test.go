@@ -119,6 +119,7 @@ func TestValidateServiceOptionsRejectsTypedNilMediaClient(t *testing.T) {
 		MarkdownReplier: &stubMarkdownReplier{},
 	})
 	applyTestWorkerOptions(opts)
+
 	err := validateServiceOptions(opts)
 
 	if err == nil || !strings.Contains(err.Error(), "media client must not be a typed nil") {

@@ -52,6 +52,7 @@ func TestMemoryV2CompactionPoolBoundsConcurrentSessions(t *testing.T) {
 
 	store.memoryV2.defaultModel = unknownMemoryV2TestModel
 	store.memoryV2.compactTimeout = time.Second
+
 	if err := store.memoryV2.configureCompactionPool(MemoryV2Options{
 		CompactionWorkers:             2,
 		CompactionQueueSize:           8,

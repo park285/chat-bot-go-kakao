@@ -48,6 +48,7 @@ func (s *fakeStore) AdmitResult(_ context.Context, message *webhook.Message) (wo
 	if s.admitErr != nil {
 		return workercontract.AdmissionFailed, s.admitErr
 	}
+
 	return workercontract.AdmissionAccepted, nil
 }
 
@@ -147,6 +148,7 @@ func (s *fakeStore) ReadBacklogSnapshot(context.Context) (BacklogSnapshot, error
 func (s *fakeStore) ReadReadySnapshot(context.Context) (ReadySnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	return ReadySnapshot{Depth: s.backlog.Pending, OldestAge: s.backlog.OldestAge}, nil
 }
 

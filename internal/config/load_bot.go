@@ -49,10 +49,12 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 	}
 
 	applyBotClientTimeoutEnvConfig(cfg)
+
 	profile, err := loadBotWorkerProfile()
 	if err != nil {
 		return fmt.Errorf("apply stack worker profile: %w", err)
 	}
+
 	applyBotWorkerProfile(cfg, profile)
 
 	return nil
@@ -145,6 +147,7 @@ func applyBotImageEnvConfig(cfg *Config) error {
 	cfg.ImageGroundingHeaderTimeout = envutil.Duration("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", DefaultImageGroundingHeaderTimeout)
 	cfg.ImageQuotaDaily = envutil.Int("IMAGE_QUOTA_DAILY", 0)
 	cfg.ImageQuotaDisabled = envutil.Bool("IMAGE_QUOTA_DISABLED", false)
+
 	return nil
 }
 

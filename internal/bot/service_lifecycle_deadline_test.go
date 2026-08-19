@@ -23,6 +23,7 @@ type panickingClosePool struct{}
 
 func newManagedPoolForTest(t *testing.T, workers, queueSize int) *workerpool.ManagedPool {
 	t.Helper()
+
 	pool, err := workerpool.NewManagedPool(workerpool.ManagedConfig{
 		Workers:             workers,
 		QueueSize:           queueSize,
@@ -33,6 +34,7 @@ func newManagedPoolForTest(t *testing.T, workers, queueSize int) *workerpool.Man
 	if err != nil {
 		t.Fatalf("NewManagedPool() error = %v", err)
 	}
+
 	return pool
 }
 
@@ -192,10 +194,12 @@ func TestNewCommandPoolUsesManagedRuntime(t *testing.T) {
 
 	opts := withDefaultOptions(&Options{})
 	applyTestWorkerOptions(opts)
+
 	pool, err := newCommandPool(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	managed, ok := any(pool).(*workerpool.ManagedPool)
 
 	if !ok {

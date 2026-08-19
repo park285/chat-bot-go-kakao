@@ -99,32 +99,42 @@ func TestMetricsListenerWorkerDiagnosticsAreAuthenticatedAndFailWithoutStaleQueu
 
 	cfg := &config.Config{}
 	applyTestWorkerProfile(cfg)
+
 	cfg.MetricsAuthToken = testMetricsAuthToken
+
 	registry := testStackWorkerRegistry(t, cfg, "webhook_inbox")
 	metrics := observability.NewMetrics()
 	metrics.SetStackWorkerRegistry(registry)
+
 	server := newMetricsListener(cfg, metrics, registry)
 
 	unauthenticated := httptest.NewRecorder()
 	server.Handler.ServeHTTP(unauthenticated, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/diagnostics/workers", http.NoBody))
+
 	if unauthenticated.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated diagnostics status = %d, want %d", unauthenticated.Code, http.StatusUnauthorized)
 	}
 
 	diagnosticsRequest := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/diagnostics/workers", http.NoBody)
 	diagnosticsRequest.Header.Set("Authorization", "Bearer "+cfg.MetricsAuthToken)
+
 	diagnostics := httptest.NewRecorder()
 	server.Handler.ServeHTTP(diagnostics, diagnosticsRequest)
+
 	if diagnostics.Code != http.StatusServiceUnavailable {
 		t.Fatalf("diagnostics status = %d, want %d", diagnostics.Code, http.StatusServiceUnavailable)
 	}
+
 	var envelope workercontract.DiagnosticsEnvelope
+
 	if err := json.Unmarshal(diagnostics.Body.Bytes(), &envelope); err != nil {
 		t.Fatalf("decode diagnostics: %v", err)
 	}
+
 	if envelope.Complete || len(envelope.Workers) != 5 {
 		t.Fatalf("diagnostics complete/workers = %v/%d, want false/5", envelope.Complete, len(envelope.Workers))
 	}
+
 	failedQueue := envelope.Workers["webhook_inbox"].Queue
 	if failedQueue.Depth != nil || failedQueue.OldestQueuedAgeMS != nil || failedQueue.SnapshotStatus != workercontract.QueueSnapshotUnavailable {
 		t.Fatalf("failed queue diagnostics = %#v", failedQueue)
@@ -132,9 +142,11 @@ func TestMetricsListenerWorkerDiagnosticsAreAuthenticatedAndFailWithoutStaleQueu
 
 	metricsRequest := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody)
 	metricsRequest.Header.Set("Authorization", "Bearer "+cfg.MetricsAuthToken)
+
 	metricsResponse := httptest.NewRecorder()
 	server.Handler.ServeHTTP(metricsResponse, metricsRequest)
-	for _, line := range strings.Split(metricsResponse.Body.String(), "\n") {
+
+	for line := range strings.SplitSeq(metricsResponse.Body.String(), "\n") {
 		if strings.HasPrefix(line, "iris_stack_worker_queue_depth{") && strings.Contains(line, `worker="webhook_inbox"`) {
 			t.Fatalf("failed snapshot emitted stale queue depth: %s", line)
 		}
@@ -143,12 +155,13 @@ func TestMetricsListenerWorkerDiagnosticsAreAuthenticatedAndFailWithoutStaleQueu
 
 func testStackWorkerRegistry(t *testing.T, cfg *config.Config, unavailableWorker string) *workercontract.Registry {
 	t.Helper()
+
 	checker := workercontract.NewProfileFileChecker(cfg.WorkerProfile.Loaded, time.Now())
 	registry := workercontract.NewRegistry(cfg.WorkerProfile.Loaded, checker)
+
 	for workerID, profile := range cfg.WorkerProfile.Loaded.Profile.Workers {
-		id := workerID
 		registration := workercontract.Registration{
-			WorkerID:                id,
+			WorkerID:                workerID,
 			Runtime:                 workercontract.RuntimeGo,
 			QueueBackend:            workercontract.QueueMemory,
 			QueueScope:              workercontract.QueueScopeProcess,
@@ -156,24 +169,29 @@ func testStackWorkerRegistry(t *testing.T, cfg *config.Config, unavailableWorker
 			PerJobDeadlineValidated: profile.Executor.AttemptTimeout.Mode == workercontract.DurationModePerJob,
 			ExecutorSnapshot:        func() workercontract.ExecutorSnapshot { return workercontract.ExecutorSnapshot{} },
 			QueueSnapshot: func() workercontract.QueueSnapshot {
-				if id == unavailableWorker {
+				if workerID == unavailableWorker {
 					code := workercontract.QueueSnapshotFailed
 					return workercontract.QueueSnapshot{Status: workercontract.QueueSnapshotUnavailable, ErrorCode: &code}
 				}
+
 				return workercontract.CurrentQueueSnapshot(0, 0, time.Now())
 			},
 		}
-		if id == "webhook_inbox" {
+
+		if workerID == "webhook_inbox" {
 			registration.QueueBackend = workercontract.QueuePostgres
 			registration.QueueScope = workercontract.QueueScopeShared
 		}
+
 		if err := registry.Register(registration); err != nil {
-			t.Fatalf("register %s: %v", id, err)
+			t.Fatalf("register %s: %v", workerID, err)
 		}
 	}
+
 	if err := registry.Seal(); err != nil {
 		t.Fatalf("seal registry: %v", err)
 	}
+
 	return registry
 }
 

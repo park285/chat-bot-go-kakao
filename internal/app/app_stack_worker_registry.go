@@ -30,14 +30,17 @@ func buildStackWorkerRegistry(ctx context.Context, cfg *config.Config, botRuntim
 	if cfg == nil || cfg.WorkerProfile == nil {
 		return nil, errors.New("worker profile is required")
 	}
+
 	botSource, ok := botRuntime.(workerPoolSnapshotSource)
 	if !ok {
 		return nil, errors.New("bot runtime does not expose worker pool snapshots")
 	}
+
 	sessionSource, ok := sessions.(compactionPoolSnapshotSource)
 	if !ok {
 		return nil, errors.New("session runtime does not expose compaction snapshot")
 	}
+
 	inboxSource, ok := inbox.(inboxWorkerSnapshotSource)
 	if !ok {
 		return nil, errors.New("webhook inbox does not expose worker snapshots")
@@ -45,28 +48,31 @@ func buildStackWorkerRegistry(ctx context.Context, cfg *config.Config, botRuntim
 
 	checker := workercontract.NewProfileFileChecker(cfg.WorkerProfile.Loaded, time.Now())
 	registry := workercontract.NewRegistry(cfg.WorkerProfile.Loaded, checker)
+
 	go checker.Run(ctx)
 
 	for _, workerID := range []string{"command", "draw", "summary"} {
-		id := workerID
-		initial, present := botSource.WorkerPoolSnapshots()[id]
+		_, present := botSource.WorkerPoolSnapshots()[workerID]
 		if !present {
-			return nil, fmt.Errorf("worker %s has no managed pool", id)
+			return nil, fmt.Errorf("worker %s has no managed pool", workerID)
 		}
-		_ = initial
-		if err := registry.Register(memoryPoolRegistration(id, func() (workerpool.ManagedSnapshot, bool) {
-			snapshot, found := botSource.WorkerPoolSnapshots()[id]
+
+		if err := registry.Register(memoryPoolRegistration(workerID, func() (workerpool.ManagedSnapshot, bool) {
+			snapshot, found := botSource.WorkerPoolSnapshots()[workerID]
 			return snapshot, found
-		}, id == "command")); err != nil {
-			return nil, err
+		}, workerID == "command")); err != nil {
+			return nil, fmt.Errorf("register %s worker: %w", workerID, err)
 		}
 	}
+
 	if _, present := sessionSource.CompactionPoolSnapshot(); !present {
 		return nil, errors.New("worker compaction has no managed pool")
 	}
+
 	if err := registry.Register(memoryPoolRegistration("compaction", sessionSource.CompactionPoolSnapshot, false)); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("register compaction worker: %w", err)
 	}
+
 	if err := registry.Register(workercontract.Registration{
 		WorkerID:          "webhook_inbox",
 		Runtime:           workercontract.RuntimeGo,
@@ -77,11 +83,13 @@ func buildStackWorkerRegistry(ctx context.Context, cfg *config.Config, botRuntim
 		QueueSnapshot:     inboxSource.WorkerQueueSnapshot,
 		TotalsSnapshot:    inboxSource.WorkerTotalsSnapshot,
 	}); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("register webhook inbox worker: %w", err)
 	}
+
 	if err := registry.Seal(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("seal stack worker registry: %w", err)
 	}
+
 	return registry, nil
 }
 
@@ -95,6 +103,7 @@ func memoryPoolRegistration(workerID string, snapshot func() (workerpool.Managed
 		PerJobDeadlineValidated: perJobDeadline,
 		ExecutorSnapshot: func() workercontract.ExecutorSnapshot {
 			current, _ := snapshot()
+
 			return workercontract.ExecutorSnapshot{
 				RunningWorkers:      int64(current.RunningWorkers),
 				InFlight:            int64(current.InFlight),
@@ -133,7 +142,9 @@ func managedWorkerTotals(snapshot workerpool.ManagedSnapshot) workercontract.Wor
 			totals.Attempts.Failed += count
 		}
 	}
+
 	totals.Discarded.Stale = snapshot.Discarded[workerpool.JobOutcomeStale]
 	totals.Discarded.Shutdown = snapshot.Discarded[workerpool.JobOutcomeShutdown]
+
 	return totals
 }
