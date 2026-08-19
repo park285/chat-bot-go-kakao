@@ -21,8 +21,8 @@ func TestCloseRetainsWorkerDependenciesWhenWorkerDrainTimesOut(t *testing.T) {
 	irisClient := &trackingAppIrisClient{}
 	app := &App{
 		cfg: &config.Config{
-			HTTPServerConfig: config.HTTPServerConfig{HTTPShutdownTimeout: 20 * time.Millisecond},
-			WorkerJobConfig:  config.WorkerJobConfig{WorkerShutdownTimeout: 20 * time.Millisecond},
+			HTTPServerConfig:      config.HTTPServerConfig{HTTPShutdownTimeout: 20 * time.Millisecond},
+			WorkerShutdownTimeout: 20 * time.Millisecond,
 		},
 		botCloser:  worker,
 		irisClient: irisClient,

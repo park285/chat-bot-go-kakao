@@ -31,7 +31,7 @@ func TestRunClosesWorkersAfterListenerFailure(t *testing.T) {
 				HTTPTransports:      []string{""},
 				HTTPShutdownTimeout: 100 * time.Millisecond,
 			},
-			WorkerJobConfig: config.WorkerJobConfig{WorkerShutdownTimeout: 100 * time.Millisecond},
+			WorkerShutdownTimeout: 100 * time.Millisecond,
 		},
 		logger:    slog.New(slog.DiscardHandler),
 		h3Server:  &http3.Server{Addr: "127.0.0.1:-1"},

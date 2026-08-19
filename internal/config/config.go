@@ -164,7 +164,6 @@ type WorkerJobConfig struct {
 	CompactionCleanupTimeout       time.Duration
 	CompactionFinalizeConcurrency  int
 	CompactionFinalizeCapacity     int
-	WorkerShutdownTimeout          time.Duration
 }
 
 type MentionInboxConfig struct {
@@ -304,6 +303,8 @@ type Config struct {
 	LawBotConfig
 
 	WorkerProfile *BotWorkerProfile
+	// WorkerShutdownTimeout bounds the process-wide worker drain during shutdown.
+	WorkerShutdownTimeout time.Duration
 
 	ServerPort    int
 	LogLevel      slog.Level
