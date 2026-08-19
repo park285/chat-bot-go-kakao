@@ -99,7 +99,7 @@ func (c Controller) enqueueChatSummary(ctx context.Context, meta *types.MessageC
 		Finalize: finalize,
 	}
 
-	result := trySubmitTask(c.Deps.SummaryPool, job)
+	result := c.Deps.SummaryPool.TrySubmitResult(job)
 	if !result.Accepted && !result.FinalizerClaimed {
 		finalize(context.WithoutCancel(ctx), workerpool.JobOutcomeRejected)
 	}

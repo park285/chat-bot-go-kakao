@@ -48,7 +48,7 @@ func (g *deadlineRecordingGenerator) snapshot() (int, time.Time, bool) {
 
 type asyncSummaryPool struct{}
 
-func (asyncSummaryPool) TrySubmit(task workerpool.JobSpec) bool {
+func (asyncSummaryPool) TrySubmitResult(task workerpool.JobSpec) workerpool.ManagedSubmitResult {
 	go func() {
 		jobCtx := context.WithoutCancel(task.Context)
 		cancel := func() {}
@@ -66,7 +66,7 @@ func (asyncSummaryPool) TrySubmit(task workerpool.JobSpec) bool {
 		}
 	}()
 
-	return true
+	return workerpool.ManagedSubmitResult{Accepted: true, FinalizerClaimed: task.Finalize != nil}
 }
 
 type noopSummaryMetrics struct{}

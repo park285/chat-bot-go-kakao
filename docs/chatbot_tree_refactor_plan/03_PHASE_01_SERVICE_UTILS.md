@@ -31,6 +31,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/park285/shared-go/pkg/workerpool"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -47,9 +49,9 @@ type ImageReplyCommand = draw.ImageReplyCommand
 
 type MarkdownReplyCommand = bottypes.MarkdownReplyCommand
 
-type captureTaskQueue interface {
-	TrySubmit(task func()) bool
-	StopAndWait()
+type managedTaskQueue interface {
+	TrySubmitResult(workerpool.JobSpec) workerpool.ManagedSubmitResult
+	CloseContext(context.Context) error
 }
 
 type detachedRequestDeadlineContextKey = bottypes.DetachedRequestDeadlineContextKey

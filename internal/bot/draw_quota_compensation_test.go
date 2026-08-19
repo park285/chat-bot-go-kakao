@@ -53,7 +53,7 @@ func (r recordingQuotaDrawRuntime) ReserveQuota(ctx context.Context, userID stri
 	return reservation, exceeded, unavailable, nil
 }
 
-func (q *quotaDrawQueue) TrySubmit(task workerpool.JobSpec) bool {
+func (q *quotaDrawQueue) TrySubmitResult(task workerpool.JobSpec) workerpool.ManagedSubmitResult {
 	q.wg.Go(func() {
 		task.Run(context.WithoutCancel(task.Context))
 
@@ -62,7 +62,7 @@ func (q *quotaDrawQueue) TrySubmit(task workerpool.JobSpec) bool {
 		}
 	})
 
-	return true
+	return workerpool.ManagedSubmitResult{Accepted: true, FinalizerClaimed: task.Finalize != nil}
 }
 
 func (q *quotaDrawQueue) StopAndWait() {

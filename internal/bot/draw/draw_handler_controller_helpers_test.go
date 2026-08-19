@@ -100,13 +100,13 @@ type asyncTaskQueue struct {
 	wg     sync.WaitGroup
 }
 
-func (q *asyncTaskQueue) TrySubmit(task workerpool.JobSpec) bool {
+func (q *asyncTaskQueue) TrySubmitResult(task workerpool.JobSpec) workerpool.ManagedSubmitResult {
 	if q.reject {
 		if task.Finalize != nil {
 			task.Finalize(context.Background(), workerpool.JobOutcomeRejected)
 		}
 
-		return false
+		return workerpool.ManagedSubmitResult{FinalizerClaimed: task.Finalize != nil}
 	}
 
 	q.wg.Go(func() {
@@ -141,7 +141,7 @@ func (q *asyncTaskQueue) TrySubmit(task workerpool.JobSpec) bool {
 		}
 	})
 
-	return true
+	return workerpool.ManagedSubmitResult{Accepted: true, FinalizerClaimed: task.Finalize != nil}
 }
 
 func (q *asyncTaskQueue) wait(t *testing.T) {

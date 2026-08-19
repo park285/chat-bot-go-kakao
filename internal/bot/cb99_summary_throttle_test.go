@@ -20,12 +20,12 @@ type summaryRecordingQueue struct {
 	tasks       []workerpool.JobSpec
 }
 
-func (q *summaryRecordingQueue) TrySubmit(task workerpool.JobSpec) bool {
+func (q *summaryRecordingQueue) TrySubmitResult(task workerpool.JobSpec) workerpool.ManagedSubmitResult {
 	q.submitCalls++
 
 	q.tasks = append(q.tasks, task)
 
-	return true
+	return workerpool.ManagedSubmitResult{Accepted: true, FinalizerClaimed: task.Finalize != nil}
 }
 
 func (q *summaryRecordingQueue) CloseContext(context.Context) error {

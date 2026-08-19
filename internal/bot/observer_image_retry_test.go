@@ -13,6 +13,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
@@ -37,32 +38,32 @@ func newFailOnceObservedImageStore() *failOnceObservedImageStore {
 	return &failOnceObservedImageStore{delegate: imageobserved.NewInMemoryStore()}
 }
 
-func (store *failOnceObservedImageStore) Store(
+func (store *failOnceObservedImageStore) StoreSources(
 	ctx context.Context,
 	meta *types.MessageContext,
-	imageURL string,
+	sources []media.ImageSource,
 ) error {
 	if store.nextCall() == 1 {
 		return errors.New("temporary observed image store failure")
 	}
 
-	if err := store.delegate.Store(ctx, meta, imageURL); err != nil {
+	if err := store.delegate.StoreSources(ctx, meta, sources); err != nil {
 		return fmt.Errorf("delegate observed image store: %w", err)
 	}
 
 	return nil
 }
 
-func (store *failOnceObservedImageStore) Get(
+func (store *failOnceObservedImageStore) GetSources(
 	ctx context.Context,
 	meta *types.MessageContext,
-) (string, bool, error) {
-	imageURL, found, err := store.delegate.Get(ctx, meta)
+) ([]media.ImageSource, bool, error) {
+	sources, found, err := store.delegate.GetSources(ctx, meta)
 	if err != nil {
-		return "", false, fmt.Errorf("delegate observed image lookup: %w", err)
+		return nil, false, fmt.Errorf("delegate observed image lookup: %w", err)
 	}
 
-	return imageURL, found, nil
+	return sources, found, nil
 }
 
 func (store *failOnceObservedImageStore) nextCall() int {
@@ -137,13 +138,13 @@ func assertObserverImageRetryState(t *testing.T, state observerImageRetryState) 
 		ObservedThreadID: state.message.JSON.ChatLogID,
 	}
 
-	got, found, err := state.observedImages.Get(t.Context(), followUpMeta)
+	sources, found, err := state.observedImages.GetSources(t.Context(), followUpMeta)
 	if err != nil {
-		t.Fatalf("observedImages.Get() error = %v", err)
+		t.Fatalf("observedImages.GetSources() error = %v", err)
 	}
 
-	if !found || got != state.imageURL {
-		t.Fatalf("observed image after retry = (%q, %t), want (%q, true)", got, found, state.imageURL)
+	if !found || len(sources) != 1 || sources[0].URL != state.imageURL {
+		t.Fatalf("observed image after retry = (%#v, %t), want URL %q", sources, found, state.imageURL)
 	}
 
 	if calls := state.observedImages.calls(); calls != 2 {

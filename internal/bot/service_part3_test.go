@@ -3,6 +3,7 @@ package bot
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -16,7 +17,9 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	answerpresentation "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/presentation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
@@ -68,7 +71,7 @@ func structuredAnswerPayload(t *testing.T, answerBody string) string {
 	t.Helper()
 
 	payload, err := json.Marshal(map[string]any{
-		"response_mode": "answer", "answer_body": answerBody, "artifact": nil,
+		"response_mode": answerReplyKind, "answer_body": answerBody, "artifact": nil,
 		"search_status": "not_applicable", "sources": []any{},
 	})
 	if err != nil {
@@ -87,6 +90,10 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 func newTestService(t *testing.T, sessions sessionStore, preferences userPreferencesStore, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
 	t.Helper()
 
+	if opts.MarkdownReplier == nil {
+		opts.MarkdownReplier = testMarkdownReplierAdapter{replier: replier}
+	}
+
 	svc, err := NewService(sessions, preferences, generator, replier, guard, testMessages(t), testPrompts(t), metrics, &opts, nil)
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
@@ -100,6 +107,29 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 	svc.inlineCommandJobs = true
 
 	return svc
+}
+
+type testMarkdownReplierAdapter struct {
+	replier replier
+}
+
+func (adapter testMarkdownReplierAdapter) SendMarkdownReplyConfirmed(
+	ctx context.Context,
+	command types.MarkdownReplyCommand,
+) (irisreply.DeliveryOutcome, error) {
+	outcome, err := adapter.replier.SendReplyConfirmed(ctx, types.ReplyCommand{
+		RoomID:          command.RoomID,
+		Message:         command.Markdown,
+		ClientRequestID: command.ClientRequestID,
+		ThreadID:        command.ThreadID,
+		ThreadScope:     command.ThreadScope,
+		Mention:         command.Mention,
+	})
+	if err != nil {
+		return outcome, fmt.Errorf("send adapted markdown reply: %w", err)
+	}
+
+	return outcome, nil
 }
 
 func withAdminOptions(opts Options) Options {

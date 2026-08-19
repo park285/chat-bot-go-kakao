@@ -1,15 +1,44 @@
 package observed
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
+
+func storeURL(ctx context.Context, store Repository, meta *types.MessageContext, rawURL string) error {
+	source, err := media.NewURLSource(rawURL)
+	if err != nil {
+		return fmt.Errorf("create observed URL source: %w", err)
+	}
+
+	if err := store.StoreSources(ctx, meta, []media.ImageSource{source}); err != nil {
+		return fmt.Errorf("store observed URL source: %w", err)
+	}
+
+	return nil
+}
+
+func getURL(ctx context.Context, store Repository, meta *types.MessageContext) (string, bool, error) {
+	sources, ok, err := store.GetSources(ctx, meta)
+	if err != nil {
+		return "", false, fmt.Errorf("get observed URL source: %w", err)
+	}
+
+	if !ok || len(sources) != 1 {
+		return "", ok, nil
+	}
+
+	return sources[0].URL, true, nil
+}
 
 const (
 	testImageChatLogID = "image-chat-log-1"
@@ -95,7 +124,7 @@ func runObservedStoreContract(t *testing.T, newStore func(t *testing.T) observed
 
 		h := newStore(t)
 
-		err := h.store.Store(t.Context(), &types.MessageContext{RoomID: captureTestRoomID}, "https://example.com/image.png")
+		err := storeURL(t.Context(), h.store, &types.MessageContext{RoomID: captureTestRoomID}, "https://example.com/image.png")
 		if !errors.Is(err, ErrAnchorKey) {
 			t.Fatalf("Store() error = %v, want %v", err, ErrAnchorKey)
 		}
@@ -106,7 +135,7 @@ func runObservedStoreContract(t *testing.T, newStore func(t *testing.T) observed
 
 		h := newStore(t)
 
-		_, _, err := h.store.Get(t.Context(), &types.MessageContext{RoomID: captureTestRoomID})
+		_, _, err := getURL(t.Context(), h.store, &types.MessageContext{RoomID: captureTestRoomID})
 		if !errors.Is(err, ErrAnchorKey) {
 			t.Fatalf("Get() error = %v, want %v", err, ErrAnchorKey)
 		}
@@ -118,7 +147,7 @@ func assertObservedThreadLookup(t *testing.T, newStore func(t *testing.T) observ
 
 	h := newStore(t)
 
-	if err := h.store.Store(t.Context(), &types.MessageContext{
+	if err := storeURL(t.Context(), h.store, &types.MessageContext{
 		RoomID:    captureTestRoomID,
 		ChatLogID: testImageChatLogID,
 		UserID:    "image-author",
@@ -126,7 +155,7 @@ func assertObservedThreadLookup(t *testing.T, newStore func(t *testing.T) observ
 		t.Fatalf("Store() error = %v", err)
 	}
 
-	got, ok, err := h.store.Get(t.Context(), &types.MessageContext{
+	got, ok, err := getURL(t.Context(), h.store, &types.MessageContext{
 		RoomID:           captureTestRoomID,
 		ObservedThreadID: testImageChatLogID,
 		UserID:           "asking-user",
@@ -147,7 +176,7 @@ func assertObservedExpiredItemNotReturned(t *testing.T, newStore func(t *testing
 	base := time.Date(2026, time.April, 29, 0, 0, 0, 0, time.UTC)
 	h.setNow(base)
 
-	if err := h.store.Store(t.Context(), &types.MessageContext{
+	if err := storeURL(t.Context(), h.store, &types.MessageContext{
 		RoomID:    captureTestRoomID,
 		ChatLogID: testImageChatLogID,
 	}, "https://example.com/image.png"); err != nil {
@@ -156,7 +185,7 @@ func assertObservedExpiredItemNotReturned(t *testing.T, newStore func(t *testing
 
 	h.setNow(base.Add(TTL + time.Second))
 
-	got, ok, err := h.store.Get(t.Context(), &types.MessageContext{
+	got, ok, err := getURL(t.Context(), h.store, &types.MessageContext{
 		RoomID:           captureTestRoomID,
 		ObservedThreadID: testImageChatLogID,
 	})
@@ -176,7 +205,7 @@ func assertObservedDelayedReplyWindow(t *testing.T, newStore func(t *testing.T) 
 	base := time.Date(2026, time.April, 29, 0, 0, 0, 0, time.UTC)
 	h.setNow(base)
 
-	if err := h.store.Store(t.Context(), &types.MessageContext{
+	if err := storeURL(t.Context(), h.store, &types.MessageContext{
 		RoomID:    captureTestRoomID,
 		ChatLogID: testImageChatLogID,
 	}, "https://example.com/image.png"); err != nil {
@@ -185,7 +214,7 @@ func assertObservedDelayedReplyWindow(t *testing.T, newStore func(t *testing.T) 
 
 	h.setNow(base.Add(30 * time.Minute))
 
-	got, ok, err := h.store.Get(t.Context(), &types.MessageContext{
+	got, ok, err := getURL(t.Context(), h.store, &types.MessageContext{
 		RoomID:           captureTestRoomID,
 		ObservedThreadID: testImageChatLogID,
 	})

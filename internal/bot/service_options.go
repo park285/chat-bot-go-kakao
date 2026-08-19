@@ -228,6 +228,10 @@ func validateServiceOptions(opts *Options) error {
 		return nil
 	}
 
+	if isNilDependency(opts.MarkdownReplier) {
+		return errors.New("markdown replier is required")
+	}
+
 	if err := workerbudget.ValidateAskTimeout(
 		opts.CommandAskJobTimeout,
 		opts.StreamGenerationTimeout,
@@ -287,10 +291,6 @@ func validateMentionInboxOptions(opts *Options) error {
 
 	if isNilDependency(opts.MentionInboxFailureRepository) {
 		return errors.New("mention inbox failure repository is required when the mention inbox repository is configured")
-	}
-
-	if isNilDependency(opts.MarkdownReplier) {
-		return errors.New("markdown replier is required when the mention inbox repository is configured")
 	}
 
 	return nil

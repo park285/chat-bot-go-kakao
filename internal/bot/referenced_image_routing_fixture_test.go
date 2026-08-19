@@ -7,6 +7,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -38,7 +39,12 @@ func newUnresolvedReplyFixture(t *testing.T) *unresolvedReplyFixture {
 		UserID:           userID,
 	}
 
-	if err := baseObservedStore.Store(t.Context(), meta, "https://dn-m.talk.kakao.com/floor-dimensions.jpg"); err != nil {
+	source, err := media.NewURLSource("https://dn-m.talk.kakao.com/floor-dimensions.jpg")
+	if err != nil {
+		t.Fatalf("create observed image source: %v", err)
+	}
+
+	if err := baseObservedStore.StoreSources(t.Context(), meta, []media.ImageSource{source}); err != nil {
 		t.Fatalf("seed observed image: %v", err)
 	}
 

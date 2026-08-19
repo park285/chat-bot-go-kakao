@@ -17,19 +17,19 @@ type askCommandRecordingQueue struct {
 	tasks       []workerpool.JobSpec
 }
 
-func (q *askCommandRecordingQueue) TrySubmit(task workerpool.JobSpec) bool {
+func (q *askCommandRecordingQueue) TrySubmitResult(task workerpool.JobSpec) workerpool.ManagedSubmitResult {
 	q.submitCalls++
 	if !q.accept {
 		if task.Finalize != nil {
 			task.Finalize(context.Background(), workerpool.JobOutcomeRejected)
 		}
 
-		return false
+		return workerpool.ManagedSubmitResult{FinalizerClaimed: task.Finalize != nil}
 	}
 
 	q.tasks = append(q.tasks, task)
 
-	return true
+	return workerpool.ManagedSubmitResult{Accepted: true, FinalizerClaimed: task.Finalize != nil}
 }
 
 func (q *askCommandRecordingQueue) CloseContext(ctx context.Context) error {

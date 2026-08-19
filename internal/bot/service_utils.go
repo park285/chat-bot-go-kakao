@@ -68,18 +68,6 @@ func (s *Service) sendLoggedFailureReply(ctx context.Context, meta *types.Messag
 }
 
 type managedTaskQueue interface {
-	TrySubmit(workerpool.JobSpec) bool
-	CloseContext(context.Context) error
-}
-
-type managedResultTaskQueue interface {
 	TrySubmitResult(workerpool.JobSpec) workerpool.ManagedSubmitResult
-}
-
-func trySubmitManagedTask(queue interface{ TrySubmit(workerpool.JobSpec) bool }, job workerpool.JobSpec) workerpool.ManagedSubmitResult {
-	if resultQueue, ok := queue.(managedResultTaskQueue); ok {
-		return resultQueue.TrySubmitResult(job)
-	}
-
-	return workerpool.ManagedSubmitResult{Accepted: queue.TrySubmit(job)}
+	CloseContext(context.Context) error
 }

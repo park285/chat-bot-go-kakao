@@ -21,12 +21,18 @@ type blockingClosePool struct {
 
 type panickingClosePool struct{}
 
-func (panickingClosePool) TrySubmit(workerpool.JobSpec) bool { return false }
+func (panickingClosePool) TrySubmitResult(workerpool.JobSpec) workerpool.ManagedSubmitResult {
+	return workerpool.ManagedSubmitResult{}
+}
+
 func (panickingClosePool) CloseContext(context.Context) error {
 	panic("close panic")
 }
 
-func (p *blockingClosePool) TrySubmit(workerpool.JobSpec) bool { return false }
+func (p *blockingClosePool) TrySubmitResult(workerpool.JobSpec) workerpool.ManagedSubmitResult {
+	return workerpool.ManagedSubmitResult{}
+}
+
 func (p *blockingClosePool) CloseContext(ctx context.Context) error {
 	p.once.Do(func() { close(p.started) })
 
@@ -48,11 +54,11 @@ func TestServiceCloseContextHonorsDeadline(t *testing.T) {
 	blockRelease := make(chan struct{})
 	started := make(chan struct{})
 
-	if ok := pool.TrySubmit(workerpool.JobSpec{Run: func(context.Context) {
+	if result := pool.TrySubmitResult(workerpool.JobSpec{Run: func(context.Context) {
 		close(started)
 		<-blockRelease
-	}}); !ok {
-		t.Fatal("TrySubmit() = false, want true")
+	}}); !result.Accepted {
+		t.Fatal("TrySubmitResult().Accepted = false, want true")
 	}
 
 	<-started

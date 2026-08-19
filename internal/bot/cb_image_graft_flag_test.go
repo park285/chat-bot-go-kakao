@@ -8,6 +8,7 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -47,12 +48,7 @@ func TestImageGraftFlag_Preserved_6c348df6(t *testing.T) {
 		t.Fatalf("image meta SessionThreadKey() = %q, want %q (must match direct dispatch)", got, wantKey)
 	}
 
-	record := imageobserved.NewRecord("https://example.test/observed.png", imageMeta, time.Now())
-
-	raw, err := json.Marshal(record)
-	if err != nil {
-		t.Fatalf("marshal observed record: %v", err)
-	}
+	raw, decoded := roundTripObservedRecord(t, imageMeta)
 
 	if !strings.Contains(string(raw), `"threadFromChatLogGraft":true`) {
 		t.Fatalf("persisted record missing camelCase graft flag: %s", raw)
@@ -60,12 +56,6 @@ func TestImageGraftFlag_Preserved_6c348df6(t *testing.T) {
 
 	if !strings.Contains(string(raw), `"canonicalMessageId":"message:image-stable"`) {
 		t.Fatalf("persisted record missing canonical message identity: %s", raw)
-	}
-
-	var decoded imageobserved.Record
-
-	if err := json.Unmarshal(raw, &decoded); err != nil {
-		t.Fatalf("unmarshal observed record: %v", err)
 	}
 
 	restored := decoded.Meta.ToMessageMeta()
@@ -79,24 +69,51 @@ func TestImageGraftFlag_Preserved_6c348df6(t *testing.T) {
 	}
 }
 
-func TestImageGraftFlag_LegacyRecordDecodesToZeroValue_6c348df6(t *testing.T) {
-	t.Parallel()
+func roundTripObservedRecord(t *testing.T, meta *types.MessageContext) ([]byte, imageobserved.Record) {
+	t.Helper()
 
-	const legacyRecord = `{"imageUrl":"https://example.test/legacy.png","meta":{"roomId":"room-1","threadId":"3796822474849894401","chatLogId":"3796822474849894401","userId":"user-1"},"storedAt":"2026-04-29T00:00:00Z"}`
+	source, err := media.NewURLSource("https://example.test/observed.png")
+	if err != nil {
+		t.Fatalf("create observed source: %v", err)
+	}
+
+	record, err := imageobserved.NewSourceRecord([]media.ImageSource{source}, meta, time.Now())
+	if err != nil {
+		t.Fatalf("create observed record: %v", err)
+	}
+
+	raw, err := json.Marshal(record)
+	if err != nil {
+		t.Fatalf("marshal observed record: %v", err)
+	}
 
 	var decoded imageobserved.Record
 
-	if err := json.Unmarshal([]byte(legacyRecord), &decoded); err != nil {
-		t.Fatalf("unmarshal legacy record: %v", err)
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("unmarshal observed record: %v", err)
+	}
+
+	return raw, decoded
+}
+
+func TestImageGraftFlag_RecordWithoutFlagDecodesToZeroValue_6c348df6(t *testing.T) {
+	t.Parallel()
+
+	const recordWithoutFlag = `{"sources":[{"url":"https://example.test/image.png"}],"meta":{"roomId":"room-1","threadId":"3796822474849894401","chatLogId":"3796822474849894401","userId":"user-1"},"storedAt":"2026-04-29T00:00:00Z"}`
+
+	var decoded imageobserved.Record
+
+	if err := json.Unmarshal([]byte(recordWithoutFlag), &decoded); err != nil {
+		t.Fatalf("unmarshal record without graft flag: %v", err)
 	}
 
 	restored := decoded.Meta.ToMessageMeta()
 
 	if restored.ThreadFromChatLogGraft {
-		t.Fatal("legacy record without graft key must decode to false (pre-rollout behavior)")
+		t.Fatal("record without graft key must decode to false")
 	}
 
 	if got := restored.SessionThreadKey(); got != "3796822474849894401" {
-		t.Fatalf("legacy session thread key = %q, want ThreadID preserved", got)
+		t.Fatalf("session thread key = %q, want ThreadID preserved", got)
 	}
 }

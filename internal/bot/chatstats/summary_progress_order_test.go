@@ -14,14 +14,14 @@ import (
 
 type synchronousSummaryPool struct{}
 
-func (synchronousSummaryPool) TrySubmit(job workerpool.JobSpec) bool {
+func (synchronousSummaryPool) TrySubmitResult(job workerpool.JobSpec) workerpool.ManagedSubmitResult {
 	job.Run(context.Background())
 
 	if job.Finalize != nil {
 		job.Finalize(context.Background(), workerpool.JobOutcomeSuccess)
 	}
 
-	return true
+	return workerpool.ManagedSubmitResult{Accepted: true, FinalizerClaimed: job.Finalize != nil}
 }
 
 type orderingSummaryAnalytics struct {

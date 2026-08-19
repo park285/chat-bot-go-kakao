@@ -111,7 +111,7 @@ func TestPrepareMentionedAnswerPersistsCanonicalPrefixAndTarget(t *testing.T) {
 	}}}
 	meta := &types.MessageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "stale"}
 
-	prepared := prepareMentionedAnswer(t.Context(), svc, meta, "answer")
+	prepared := prepareMentionedAnswer(t.Context(), svc, meta, testActionAnswer)
 	if prepared != "@"+testCanonicalMentionNickname+"\n\nanswer" {
 		t.Fatalf("prepared answer = %q, want canonical mentioned answer", prepared)
 	}
@@ -130,7 +130,7 @@ func TestPrepareMentionedAnswerRejectsMultilineNickname(t *testing.T) {
 	}}}
 	meta := &types.MessageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "fallback"}
 
-	if got := prepareMentionedAnswer(t.Context(), svc, meta, "answer"); got != "answer" {
+	if got := prepareMentionedAnswer(t.Context(), svc, meta, testActionAnswer); got != testActionAnswer {
 		t.Fatalf("prepared answer = %q, want unmentioned fallback", got)
 	}
 }

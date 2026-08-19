@@ -15,10 +15,6 @@ type commandOwnershipQueue struct {
 	job    workerpool.JobSpec
 }
 
-func (q *commandOwnershipQueue) TrySubmit(workerpool.JobSpec) bool {
-	panic("TrySubmit called instead of TrySubmitResult")
-}
-
 func (q *commandOwnershipQueue) TrySubmitResult(job workerpool.JobSpec) workerpool.ManagedSubmitResult {
 	q.job = job
 

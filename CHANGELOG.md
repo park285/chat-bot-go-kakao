@@ -21,6 +21,12 @@
 
 ### 변경
 
+- 답변 전송의 `MarkdownReplier`를 필수 dependency로 고정하고 일반 text sender로의 암묵적
+  fallback을 제거했습니다. observed image 저장도 `sources` 단일 schema와
+  `bot:observed:image:v2:` keyspace만 사용하며, 기존 `imageUrl` keyspace는 읽지 않고 TTL로
+  자연 만료됩니다.
+- managed worker admission을 `TrySubmitResult`로 이관해 queue 거절 시 finalizer ownership을
+  명시적으로 처리합니다.
 - `IMAGE_QUOTA_FAIL_OPEN`과 quota backend 오류를 허가로 바꾸던 경로를 제거했습니다. quota가
   활성화된 상태에서 database가 없으면 시작이 실패하고, reserve 오류는 명시적 unavailable
   오류로 반환됩니다. retired env key가 남아 있으면 silent ignore하지 않고 시작 시 거절합니다.

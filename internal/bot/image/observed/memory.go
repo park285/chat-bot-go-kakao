@@ -3,7 +3,6 @@ package observed
 import (
 	"context"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -22,19 +21,6 @@ func NewInMemoryStore() *InMemoryStore {
 		items: make(map[string]*Record),
 		now:   time.Now,
 	}
-}
-
-func (s *InMemoryStore) Store(ctx context.Context, meta *types.MessageContext, imageURL string) error {
-	source, err := media.NewURLSource(imageURL)
-	if err != nil {
-		return fmt.Errorf("create observed URL source: %w", err)
-	}
-
-	if err := s.StoreSources(ctx, meta, []media.ImageSource{source}); err != nil {
-		return fmt.Errorf("store observed URL source: %w", err)
-	}
-
-	return nil
 }
 
 func (s *InMemoryStore) StoreSources(_ context.Context, meta *types.MessageContext, sources []media.ImageSource) error {
@@ -61,19 +47,6 @@ func (s *InMemoryStore) StoreSources(_ context.Context, meta *types.MessageConte
 	s.items[key] = &record
 
 	return nil
-}
-
-func (s *InMemoryStore) Get(ctx context.Context, meta *types.MessageContext) (string, bool, error) {
-	sources, ok, err := s.GetSources(ctx, meta)
-	if err != nil {
-		return "", false, fmt.Errorf("get observed image sources: %w", err)
-	}
-
-	if !ok || len(sources) != 1 || strings.TrimSpace(sources[0].URL) == "" {
-		return "", false, nil
-	}
-
-	return strings.TrimSpace(sources[0].URL), true, nil
 }
 
 func (s *InMemoryStore) GetSources(_ context.Context, meta *types.MessageContext) ([]media.ImageSource, bool, error) {

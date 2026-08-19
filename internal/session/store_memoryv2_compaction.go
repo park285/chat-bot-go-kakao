@@ -116,11 +116,15 @@ func (s *Store) scheduleMemoryV2Compaction(parent context.Context, sid string) {
 			}
 		},
 	}
-	if pool.TrySubmit(job) {
+
+	result := pool.TrySubmitResult(job)
+	if result.Accepted {
 		return
 	}
 
-	s.memoryV2.abortCompaction(sid)
+	if !result.FinalizerClaimed {
+		s.memoryV2.abortCompaction(sid)
+	}
 
 	if s.memoryV2.logger != nil {
 		s.memoryV2.logger.Warn("session_memoryv2_compaction_queue_full", slog.String("sid_ref", privacylog.Ref(sid)))

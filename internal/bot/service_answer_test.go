@@ -38,7 +38,7 @@ bot:
 		messages,
 		testPrompts(t),
 		metrics,
-		&Options{},
+		&Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}},
 		nil,
 	)
 	if err != nil {

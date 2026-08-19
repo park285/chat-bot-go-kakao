@@ -106,19 +106,7 @@ func checkDrawGuard(guard PromptGuard, text string, source promptguard.Source, e
 }
 
 type TaskQueue interface {
-	TrySubmit(workerpool.JobSpec) bool
-}
-
-type resultTaskQueue interface {
 	TrySubmitResult(workerpool.JobSpec) workerpool.ManagedSubmitResult
-}
-
-func trySubmitTask(queue TaskQueue, job workerpool.JobSpec) workerpool.ManagedSubmitResult {
-	if resultQueue, ok := queue.(resultTaskQueue); ok {
-		return resultQueue.TrySubmitResult(job)
-	}
-
-	return workerpool.ManagedSubmitResult{Accepted: queue.TrySubmit(job)}
 }
 
 type Metrics interface {

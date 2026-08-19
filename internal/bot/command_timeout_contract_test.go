@@ -16,9 +16,9 @@ type capturingCommandQueue struct {
 	job workerpool.JobSpec
 }
 
-func (q *capturingCommandQueue) TrySubmit(job workerpool.JobSpec) bool {
+func (q *capturingCommandQueue) TrySubmitResult(job workerpool.JobSpec) workerpool.ManagedSubmitResult {
 	q.job = job
-	return true
+	return workerpool.ManagedSubmitResult{Accepted: true, FinalizerClaimed: job.Finalize != nil}
 }
 
 func (q *capturingCommandQueue) CloseContext(context.Context) error {

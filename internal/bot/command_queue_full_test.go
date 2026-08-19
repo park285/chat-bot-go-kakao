@@ -17,14 +17,14 @@ type rejectingTaskQueue struct {
 	submits int
 }
 
-func (q *rejectingTaskQueue) TrySubmit(task workerpool.JobSpec) bool {
+func (q *rejectingTaskQueue) TrySubmitResult(task workerpool.JobSpec) workerpool.ManagedSubmitResult {
 	q.submits++
 
 	if task.Finalize != nil {
 		task.Finalize(context.Background(), workerpool.JobOutcomeRejected)
 	}
 
-	return false
+	return workerpool.ManagedSubmitResult{FinalizerClaimed: task.Finalize != nil}
 }
 
 func (q *rejectingTaskQueue) CloseContext(context.Context) error { return nil }

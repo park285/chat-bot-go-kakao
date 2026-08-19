@@ -114,36 +114,21 @@ func (s *snapshotOutbox) StageReply(_ context.Context, staged usage.StagedReply)
 	return staged, nil
 }
 
-func TestSendAnswerConfirmedFallsBackToConfirmedTextReplier(t *testing.T) {
-	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
+func TestSendAnswerConfirmedUsesRequiredMarkdownReplier(t *testing.T) {
+	replier := &stubMarkdownReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
+		MarkdownReplier: replier,
+	})
 
 	outcome, sent := sendAnswerConfirmed(t.Context(), svc, &types.MessageContext{
 		RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:confirmed-required",
-	}, "answer")
+	}, testActionAnswer)
 
 	if !sent || outcome != contracts.DeliveryFresh {
 		t.Fatalf("sendAnswerConfirmed() = %v, %v, want fresh/true", outcome, sent)
 	}
-	if len(replier.messages) != 1 {
-		t.Fatalf("confirmed text replies = %#v, want exactly one", replier.messages)
-	}
-}
-
-func TestSendAnswerConfirmedFailsClosedWithoutAnySender(t *testing.T) {
-	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
-	svc.irisClient = nil
-
-	outcome, sent := sendAnswerConfirmed(t.Context(), svc, &types.MessageContext{
-		RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:confirmed-required",
-	}, "answer")
-
-	if sent || outcome != contracts.DeliveryUnknown {
-		t.Fatalf("sendAnswerConfirmed() = %v, %v, want unknown/false", outcome, sent)
-	}
-	if len(replier.messages) != 0 {
-		t.Fatalf("replies = %#v, want none", replier.messages)
+	if len(replier.messages) != 1 || replier.messages[0] != testActionAnswer {
+		t.Fatalf("confirmed markdown replies = %#v, want answer", replier.messages)
 	}
 }
 
@@ -356,7 +341,7 @@ func TestStageQuestionReplySnapshotsSessionDestination(t *testing.T) {
 		ThreadID: "delivery-thread", ThreadScope: 2, ActiveSessionID: "session-original",
 	}
 
-	result, err := stageQuestionReply(t.Context(), svc, meta, usage.StagedReply{ReplyText: "answer", StorageText: "stored"})
+	result, err := stageQuestionReply(t.Context(), svc, meta, usage.StagedReply{ReplyText: testActionAnswer, StorageText: "stored"})
 	if err != nil {
 		t.Fatalf("stageQuestionReply() error = %v", err)
 	}

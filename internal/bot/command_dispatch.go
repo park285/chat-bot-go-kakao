@@ -274,7 +274,7 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 			finishInbox(commandInboxOutcome(cleanupCtx, s, commandKind, jobMeta, outcome))
 		})
 	}
-	result := trySubmitManagedTask(s.commandPool, workerpool.JobSpec{
+	result := s.commandPool.TrySubmitResult(workerpool.JobSpec{
 		Context:     ctx,
 		Kind:        commandKind,
 		Timeout:     ceiling,

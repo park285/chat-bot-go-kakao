@@ -94,21 +94,19 @@ CommandSessionLoad handler 이름 변경
 기존 순서:
 
 ```go
-s.commandJobs.Add(1)
-
-if ok := s.commandPool.TrySubmit(func() {
-	defer s.commandJobs.Done()
-	defer releaseCommandLock(release)
-
-	run(jobCtx, jobMeta)
-}); !ok {
-	s.commandJobs.Done()
-
-	return false
+result := s.commandPool.TrySubmitResult(workerpool.JobSpec{
+	Context: ctx,
+	Run: func(jobCtx context.Context) {
+		run(jobCtx, jobMeta)
+	},
+	Finalize: finalize,
+})
+if !result.Accepted && !result.FinalizerClaimed {
+	finalize(ctx, workerpool.JobOutcomeRejected)
 }
 ```
 
-이 순서를 유지해야 queue submit 실패 시 wait group이 정확히 정리됩니다.
+`Accepted`와 `FinalizerClaimed`를 함께 확인해야 queue 거절 시 callback ownership이 정확히 한 곳에 남습니다.
 
 ### 3. inline command job 동작을 바꾸지 않습니다.
 

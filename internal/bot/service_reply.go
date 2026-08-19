@@ -18,6 +18,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
+const answerReplyKind = "answer"
+
 func replyCommand(meta *types.MessageContext, message string) types.ReplyCommand {
 	if meta == nil {
 		return types.ReplyCommand{Message: message}
@@ -43,10 +45,6 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 		return sendStagedArtifactConfirmed(ctx, s, staged)
 	}
 
-	if isNilDependency(s.markdownReplier) {
-		return sendConfirmedTextAnswerFallback(ctx, s, meta, staged, mention)
-	}
-
 	cmd := types.MarkdownReplyCommand{
 		Markdown: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
 		RoomID: staged.RoomID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
@@ -62,31 +60,6 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 	} else {
 		s.metrics.ObserveBotReplyFailure()
 	}
-	return mapDeliveryOutcome(outcome), err == nil && confirmed
-}
-
-func sendConfirmedTextAnswerFallback(ctx context.Context, s *Service, meta *types.MessageContext, staged contracts.StagedReply, mention bool) (contracts.DeliveryOutcome, bool) {
-	if isNilDependency(s.irisClient) {
-		s.metrics.ObserveBotReplyFailure()
-		return contracts.DeliveryUnknown, false
-	}
-
-	cmd := types.ReplyCommand{
-		RoomID: staged.RoomID, Message: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
-		ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
-	}
-	if mention {
-		cmd.Mention, _ = mentionedAnswerTarget(meta, staged.ReplyText)
-	}
-
-	outcome, err := s.irisClient.SendReplyConfirmed(replyContext(ctx), cmd)
-	confirmed := outcome == irisreply.DeliveryFresh || outcome == irisreply.DeliveryDuplicate
-	if err == nil && confirmed {
-		s.metrics.ObserveBotAnswerReply()
-	} else {
-		s.metrics.ObserveBotReplyFailure()
-	}
-
 	return mapDeliveryOutcome(outcome), err == nil && confirmed
 }
 
@@ -176,10 +149,10 @@ func generatedAnswerClientRequestID(meta *types.MessageContext, payload string) 
 	}
 
 	if canonical := strings.TrimSpace(meta.CanonicalMessageID); canonical != "" {
-		return strings.Join([]string{"chatbotgo", stringutil.TruncatedLogHash(canonical), "answer"}, ":")
+		return strings.Join([]string{"chatbotgo", stringutil.TruncatedLogHash(canonical), answerReplyKind}, ":")
 	}
 
-	return replyClientRequestID(meta, "answer", payload)
+	return replyClientRequestID(meta, answerReplyKind, payload)
 }
 
 func (s *Service) renderAnswerOutput(answer string) string {
@@ -292,14 +265,6 @@ func (s *Service) sendReply(ctx context.Context, meta *types.MessageContext, mes
 }
 
 func (s *Service) sendMarkdownReply(ctx context.Context, meta *types.MessageContext, markdown string) error {
-	if isNilDependency(s.markdownReplier) {
-		if err := s.sendReply(ctx, meta, markdown); err != nil {
-			return fmt.Errorf("send markdown reply fallback: %w", err)
-		}
-
-		return nil
-	}
-
 	replyCtx := replyContext(ctx)
 	cmd := types.MarkdownReplyCommand{Markdown: markdown}
 

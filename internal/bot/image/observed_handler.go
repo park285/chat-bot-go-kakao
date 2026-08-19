@@ -107,16 +107,7 @@ func (c Controller) RememberObservedSources(ctx context.Context, meta *types.Mes
 	storeCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	var err error
-
-	if repository, ok := c.Deps.ObservedImages.(observed.SourceRepository); ok {
-		err = repository.StoreSources(storeCtx, meta, sources)
-	} else if imageURL, ok := singleURLSource(sources); ok {
-		err = c.Deps.ObservedImages.Store(storeCtx, meta, imageURL)
-	} else {
-		err = media.ErrInvalidImageSource
-	}
-
+	err := c.Deps.ObservedImages.StoreSources(storeCtx, meta, sources)
 	if err != nil {
 		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_store_failed",
@@ -179,28 +170,10 @@ func (c Controller) loadObservedImageSources(
 	ctx context.Context,
 	meta *types.MessageContext,
 ) ([]media.ImageSource, bool, error) {
-	if repository, supported := c.Deps.ObservedImages.(observed.SourceRepository); supported {
-		sources, ok, err := repository.GetSources(ctx, meta)
-		if err != nil {
-			return nil, false, fmt.Errorf("get observed source records: %w", err)
-		}
-
-		return sources, ok, nil
-	}
-
-	imageURL, ok, err := c.Deps.ObservedImages.Get(ctx, meta)
+	sources, ok, err := c.Deps.ObservedImages.GetSources(ctx, meta)
 	if err != nil {
-		return nil, false, fmt.Errorf("get legacy observed image URL: %w", err)
+		return nil, false, fmt.Errorf("get observed source records: %w", err)
 	}
 
-	if !ok {
-		return nil, false, nil
-	}
-
-	source, err := media.NewURLSource(imageURL)
-	if err != nil {
-		return nil, false, fmt.Errorf("create legacy observed URL source: %w", err)
-	}
-
-	return []media.ImageSource{source}, true, nil
+	return sources, ok, nil
 }

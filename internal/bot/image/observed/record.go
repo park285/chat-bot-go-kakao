@@ -12,23 +12,15 @@ import (
 
 const (
 	TTL       = 72 * time.Hour
-	KeyPrefix = "bot:observed:image:"
+	KeyPrefix = "bot:observed:image:v2:"
 )
 
 var ErrAnchorKey = errors.New("observed image anchor key unavailable")
 
 type Record struct {
 	Sources  []media.ImageSource `json:"sources,omitempty"`
-	ImageURL string              `json:"imageUrl,omitempty"`
 	Meta     MessageSnapshot     `json:"meta"`
 	StoredAt time.Time           `json:"storedAt"`
-}
-
-func NewRecord(imageURL string, meta *types.MessageContext, now time.Time) Record {
-	source, _ := media.NewURLSource(imageURL)
-	record, _ := NewSourceRecord([]media.ImageSource{source}, meta, now)
-
-	return record
 }
 
 func NewSourceRecord(sources []media.ImageSource, meta *types.MessageContext, now time.Time) (Record, error) {
@@ -45,24 +37,11 @@ func NewSourceRecord(sources []media.ImageSource, meta *types.MessageContext, no
 
 func (record Record) ImageSources() ([]media.ImageSource, error) {
 	if len(record.Sources) > 0 {
-		if strings.TrimSpace(record.ImageURL) != "" {
-			return nil, media.ErrInvalidImageSource
-		}
-
 		if err := media.ValidateImageSourceSet(record.Sources); err != nil {
 			return nil, fmt.Errorf("validate stored observed image sources: %w", err)
 		}
 
 		return media.CloneImageSources(record.Sources), nil
-	}
-
-	if legacyURL := strings.TrimSpace(record.ImageURL); legacyURL != "" {
-		source, err := media.NewURLSource(legacyURL)
-		if err != nil {
-			return nil, fmt.Errorf("create legacy observed URL source: %w", err)
-		}
-
-		return []media.ImageSource{source}, nil
 	}
 
 	return nil, media.ErrInvalidImageSource

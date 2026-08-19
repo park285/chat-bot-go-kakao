@@ -8,6 +8,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -19,22 +20,29 @@ type referencedImageRoutingObservedStore struct {
 	storeCalls int
 }
 
-func (s *referencedImageRoutingObservedStore) Store(ctx context.Context, meta *types.MessageContext, imageURL string) error {
+func (s *referencedImageRoutingObservedStore) StoreSources(
+	ctx context.Context,
+	meta *types.MessageContext,
+	sources []media.ImageSource,
+) error {
 	s.mu.Lock()
 
 	s.storeCalls++
 	s.mu.Unlock()
 
-	return s.store.Store(ctx, meta, imageURL) //nolint:wrapcheck // test spy는 저장소 계약을 그대로 전달한다.
+	return s.store.StoreSources(ctx, meta, sources) //nolint:wrapcheck // test spy는 저장소 계약을 그대로 전달한다.
 }
 
-func (s *referencedImageRoutingObservedStore) Get(ctx context.Context, meta *types.MessageContext) (string, bool, error) {
+func (s *referencedImageRoutingObservedStore) GetSources(
+	ctx context.Context,
+	meta *types.MessageContext,
+) ([]media.ImageSource, bool, error) {
 	s.mu.Lock()
 
 	s.getCalls++
 	s.mu.Unlock()
 
-	return s.store.Get(ctx, meta) //nolint:wrapcheck // test spy는 저장소 계약을 그대로 전달한다.
+	return s.store.GetSources(ctx, meta) //nolint:wrapcheck // test spy는 저장소 계약을 그대로 전달한다.
 }
 
 func (s *referencedImageRoutingObservedStore) counts() (int, int) {

@@ -33,7 +33,8 @@ func TestWithDefaultOptionsPreservesValidExplicitAskBudget(t *testing.T) {
 	const explicit = 11 * time.Minute
 
 	got := withDefaultOptions(&Options{
-		StreamOptions: StreamOptions{StreamGenerationTimeout: 10 * time.Minute},
+		MarkdownReplier: &stubMarkdownReplier{},
+		StreamOptions:   StreamOptions{StreamGenerationTimeout: 10 * time.Minute},
 		AsyncOptions: AsyncOptions{
 			CommandCleanupTimeout: 15 * time.Second,
 			CommandAskJobTimeout:  explicit,
@@ -94,6 +95,9 @@ func TestValidateServiceOptionsRejectsUnderBudgetAndNegativeValues(t *testing.T)
 			t.Parallel()
 
 			opts := withDefaultOptions(&test.opts)
+
+			opts.MarkdownReplier = &stubMarkdownReplier{}
+
 			err := validateServiceOptions(opts)
 
 			if err == nil || !strings.Contains(err.Error(), test.want) {
@@ -108,10 +112,22 @@ func TestValidateServiceOptionsRejectsTypedNilMediaClient(t *testing.T) {
 
 	var mediaClient *type18ServiceMediaClient
 
-	opts := withDefaultOptions(&Options{ImageOptions: ImageOptions{MediaClient: mediaClient}})
+	opts := withDefaultOptions(&Options{
+		ImageOptions:    ImageOptions{MediaClient: mediaClient},
+		MarkdownReplier: &stubMarkdownReplier{},
+	})
 	err := validateServiceOptions(opts)
 
 	if err == nil || !strings.Contains(err.Error(), "media client must not be a typed nil") {
 		t.Fatalf("validateServiceOptions() error = %v, want typed nil rejection", err)
+	}
+}
+
+func TestValidateServiceOptionsRequiresMarkdownReplier(t *testing.T) {
+	t.Parallel()
+
+	err := validateServiceOptions(withDefaultOptions(&Options{}))
+	if err == nil || err.Error() != "markdown replier is required" {
+		t.Fatalf("validateServiceOptions() error = %v, want required markdown replier", err)
 	}
 }

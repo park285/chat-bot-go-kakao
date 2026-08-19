@@ -130,13 +130,13 @@ func TestIrisMessageHandlerObserverRouteStoresDirectImageWithoutPipeline(t *test
 		UserID:           "question-user",
 	}
 
-	got, found, err := observed.Get(t.Context(), followUpMeta)
+	sources, found, err := observed.GetSources(t.Context(), followUpMeta)
 	if err != nil {
-		t.Fatalf("observed.Get() error = %v", err)
+		t.Fatalf("observed.GetSources() error = %v", err)
 	}
 
-	if !found || got != imageURL {
-		t.Fatalf("observed image = (%q, %t), want (%q, true)", got, found, imageURL)
+	if !found || len(sources) != 1 || sources[0].URL != imageURL {
+		t.Fatalf("observed image = (%#v, %t), want URL %q", sources, found, imageURL)
 	}
 
 	if generator.calls != 0 {
@@ -194,8 +194,8 @@ func TestIrisMessageHandlerObserverRouteIgnoresInvalidDirectImage(t *testing.T) 
 				ThreadID:         rootID,
 				ObservedThreadID: rootID,
 			}
-			if _, found, err := observed.Get(t.Context(), meta); err != nil {
-				t.Fatalf("observed.Get() error = %v", err)
+			if _, found, err := observed.GetSources(t.Context(), meta); err != nil {
+				t.Fatalf("observed.GetSources() error = %v", err)
 			} else if found {
 				t.Fatal("invalid observer image created observed-image state")
 			}

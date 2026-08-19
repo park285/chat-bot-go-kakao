@@ -9,7 +9,7 @@ import (
 
 var ErrInvalidImageSource = errors.New("invalid image source")
 
-// ImageSource는 허용된 legacy URL 또는 Iris media capability 중 하나만 보존한다.
+// ImageSource는 검증된 URL 또는 Iris media capability 중 하나만 보존한다.
 type ImageSource struct {
 	URL      string    `json:"url,omitempty"`
 	MediaRef *MediaRef `json:"mediaRef,omitempty"`

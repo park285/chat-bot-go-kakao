@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
@@ -16,12 +17,12 @@ type failingObservedImageRepository struct {
 	getErr   error
 }
 
-func (repository failingObservedImageRepository) Store(context.Context, *types.MessageContext, string) error {
+func (repository failingObservedImageRepository) StoreSources(context.Context, *types.MessageContext, []media.ImageSource) error {
 	return repository.storeErr
 }
 
-func (repository failingObservedImageRepository) Get(context.Context, *types.MessageContext) (string, bool, error) {
-	return "", false, repository.getErr
+func (repository failingObservedImageRepository) GetSources(context.Context, *types.MessageContext) ([]media.ImageSource, bool, error) {
+	return nil, false, repository.getErr
 }
 
 func TestRememberObservedImageRedactsIdentifiersOnStoreFailure(t *testing.T) {
