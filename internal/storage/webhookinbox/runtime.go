@@ -357,16 +357,6 @@ func (r *Runtime) finalize(ctx context.Context, item Item, outcome workerpool.Jo
 	r.recordFinalize(outcome, transition, err)
 }
 
-func (r *Runtime) retryDelay(attempt int) time.Duration {
-	if attempt <= 1 {
-		return r.config.RetryBaseDelay
-	}
-
-	shift := min(attempt-1, 8)
-
-	return r.config.RetryBaseDelay * time.Duration(1<<shift)
-}
-
 func (r *Runtime) pruneTerminalRowsIfDue(ctx context.Context, now time.Time) {
 	if !r.lastPrune.IsZero() && now.Sub(r.lastPrune) < r.config.PruneInterval {
 		return
