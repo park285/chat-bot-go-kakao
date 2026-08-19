@@ -208,6 +208,7 @@ func TestChatbotgoRedeployValidatesRenderedEnvFiles(t *testing.T) {
 		`CHATBOTGO_EFFECTIVE_REQUIRED_KEYS=(DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_URL)`,
 		`. "$ROOT_DIR/scripts/lib/chatbotgo-runtime-env.sh"`,
 		`validate_effective_env_keys "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE" -- "${CHATBOTGO_EFFECTIVE_REQUIRED_KEYS[@]}"`,
+		`require_cliproxy_ready "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"`,
 		`docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$COMPOSE_FILE" "$@"`,
 		`docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$INFRA_COMPOSE_FILE" "$@"`,
 		`BOT_INTERNAL_HEALTH_URL="$(chatbotgo_h3_probe_url /health "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE")"`,
