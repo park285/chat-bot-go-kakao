@@ -1,42 +1,12 @@
 package app
 
 import (
-	"github.com/park285/shared-go/pkg/workerpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 type inboxDiagnosticsSource interface {
 	Diagnostics() webhookinbox.Diagnostics
-}
-
-func bindWorkerDiagnostics(metrics *observability.Metrics, botRuntime, sessions, inbox any) {
-	if metrics == nil {
-		return
-	}
-
-	metrics.SetWorkerDiagnosticsSource(func() map[string]observability.WorkerPoolDiagnostics {
-		result := make(map[string]observability.WorkerPoolDiagnostics, 4)
-
-		if source, ok := botRuntime.(workerPoolSnapshotSource); ok {
-			snapshots := source.WorkerPoolSnapshots()
-			for lane := range snapshots {
-				snapshot := snapshots[lane]
-
-				result[lane] = convertWorkerPoolSnapshot(snapshot)
-			}
-		}
-
-		if source, ok := sessions.(compactionPoolSnapshotSource); ok {
-			if snapshot, present := source.CompactionPoolSnapshot(); present {
-				result["compaction"] = convertWorkerPoolSnapshot(snapshot)
-			}
-		}
-
-		return result
-	})
-	bindInboxDiagnostics(metrics, inbox)
 }
 
 func bindInboxDiagnostics(metrics *observability.Metrics, inbox any) {
@@ -71,21 +41,5 @@ func convertInboxDiagnostics(diagnostics webhookinbox.Diagnostics) observability
 		DeadRows:       diagnostics.DeadRows,
 		OldestRetryAge: diagnostics.OldestRetryAge,
 		OldestDeadAge:  diagnostics.OldestDeadAge,
-	}
-}
-
-func convertWorkerPoolSnapshot(snapshot workerpool.ManagedSnapshot) observability.WorkerPoolDiagnostics {
-	outcomes := make(map[string]uint64, len(snapshot.Outcomes))
-	for outcome, count := range snapshot.Outcomes {
-		outcomes[string(outcome)] = count
-	}
-
-	return observability.WorkerPoolDiagnostics{
-		QueueDepth: snapshot.QueueDepth, InFlight: snapshot.InFlight,
-		OldestQueueAge: snapshot.OldestQueueAge, Outcomes: outcomes,
-		FinalizerQueueDepth: snapshot.Finalizer.QueueDepth, FinalizerInFlight: snapshot.Finalizer.InFlight,
-		FinalizerReservations: snapshot.Finalizer.Reservations, FinalizerCapacity: snapshot.Finalizer.QueueSize,
-		FinalizerTimedOut: snapshot.Finalizer.TimedOut, FinalizerCompletedLate: snapshot.Finalizer.CompletedLate,
-		FinalizerReservationRejected: snapshot.Finalizer.ReservationRejected, FinalizerPanicked: snapshot.Finalizer.Panicked,
 	}
 }

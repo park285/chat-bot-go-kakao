@@ -7,6 +7,14 @@
 
 ## 미출시
 
+## v1.0.3 - 2026-08-20
+
+### 변경
+
+- Stack Worker Contract contraction 이후에도 남아 있던 `chat_bot_worker_*` managed-pool 및
+  finalizer metric writer를 제거했습니다. worker queue/executor 상태는 sealed registry의
+  `iris_stack_worker_*` 단일 vocabulary로만 노출합니다.
+
 ## v1.0.2 - 2026-08-20
 
 ### 변경

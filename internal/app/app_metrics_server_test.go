@@ -146,9 +146,21 @@ func TestMetricsListenerWorkerDiagnosticsAreAuthenticatedAndFailWithoutStaleQueu
 	metricsResponse := httptest.NewRecorder()
 	server.Handler.ServeHTTP(metricsResponse, metricsRequest)
 
+	retiredPrefixes := []string{
+		"chat_bot_worker_queue_depth",
+		"chat_bot_worker_in_flight",
+		"chat_bot_worker_oldest_queue_age_seconds",
+		"chat_bot_worker_outcomes_total",
+		"chat_bot_worker_finalizer_",
+	}
 	for line := range strings.SplitSeq(metricsResponse.Body.String(), "\n") {
 		if strings.HasPrefix(line, "iris_stack_worker_queue_depth{") && strings.Contains(line, `worker="webhook_inbox"`) {
 			t.Fatalf("failed snapshot emitted stale queue depth: %s", line)
+		}
+		for _, prefix := range retiredPrefixes {
+			if strings.HasPrefix(line, prefix) {
+				t.Fatalf("retired worker metric emitted: %s", line)
+			}
 		}
 	}
 }

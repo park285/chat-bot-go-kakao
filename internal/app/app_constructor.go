@@ -134,7 +134,7 @@ func newApp(
 		quotaPool:       quotaPool,
 		metadataPool:    metadataPool,
 	}
-	bindWorkerDiagnostics(metrics, botCloser, sessionStore, webhookInbox)
+	bindInboxDiagnostics(metrics, webhookInbox)
 
 	return app
 }
