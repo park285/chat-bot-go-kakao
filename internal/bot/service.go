@@ -16,9 +16,16 @@ import (
 type Service struct {
 	*serviceCoreDeps
 	*serviceAsyncDeps
-	*serviceFeatureDeps
 	*serviceSessionDeps
 	*serviceRuntimeConfig
+	serviceImageDeps
+	serviceProfileDeps
+	serviceCommandDeps
+	servicePromptDeps
+	serviceSafetyDeps
+	sim            serviceSimDeps
+	law            serviceLawDeps
+	questionStatus questionStatusDeps
 
 	mentionInboxDelivery *mentionInboxDelivery
 	escalationCtl        escalationController
@@ -62,6 +69,10 @@ func NewService(
 	if err := validateServiceOptions(opts); err != nil {
 		return nil, fmt.Errorf("validate service options: %w", err)
 	}
+	imageDeps, err := newServiceImageDeps(opts)
+	if err != nil {
+		return nil, fmt.Errorf("create service image dependencies: %w", err)
+	}
 
 	metricSet := newBotMetrics(metrics)
 	commandPool := newCommandPool(opts)
@@ -69,7 +80,6 @@ func NewService(
 	chatSummaryPool := newChatSummaryPool(opts)
 	coreDeps := newServiceCoreDeps(sessions, preferences, generator, irisClient, guard, messages, prompts, metricSet, logger)
 	asyncDeps := newServiceAsyncDeps(commandPool, drawPool, chatSummaryPool)
-	featureDeps := newServiceFeatureDeps(opts)
 	sessionDeps := newServiceSessionDeps(opts)
 	runtimeConfig := newServiceRuntimeConfig(opts, generator)
 	mentionDelivery := newMentionInboxDelivery(opts, logger)
@@ -79,10 +89,11 @@ func NewService(
 	return buildService(
 		coreDeps,
 		asyncDeps,
-		featureDeps,
 		sessionDeps,
 		runtimeConfig,
 		mentionDelivery,
+		imageDeps,
+		opts,
 	), nil
 }
 
@@ -111,19 +122,32 @@ func validateServiceDependencies(
 func buildService(
 	core *serviceCoreDeps,
 	async *serviceAsyncDeps,
-	features *serviceFeatureDeps,
 	sessionDeps *serviceSessionDeps,
 	runtime *serviceRuntimeConfig,
 	mentionDelivery *mentionInboxDelivery,
+	imageDeps serviceImageDeps,
+	opts *Options,
 ) *Service {
+	profileDeps := newServiceProfileDeps(opts)
+	commandDeps := newServiceCommandDeps(opts)
+	promptDeps := newServicePromptDeps(opts)
+	safetyDeps := newServiceSafetyDeps(opts)
+
 	service := &Service{
 		serviceCoreDeps:      core,
 		serviceAsyncDeps:     async,
-		serviceFeatureDeps:   features,
 		serviceSessionDeps:   sessionDeps,
 		serviceRuntimeConfig: runtime,
+		serviceImageDeps:     imageDeps,
+		serviceProfileDeps:   profileDeps,
+		serviceCommandDeps:   commandDeps,
+		servicePromptDeps:    promptDeps,
+		serviceSafetyDeps:    safetyDeps,
+		sim:                  newServiceSimDeps(opts),
+		law:                  newServiceLawDeps(opts),
+		questionStatus:       newQuestionStatusDeps(opts),
 		mentionInboxDelivery: mentionDelivery,
-		escalationCtl:        newEscalationController(features.escalation, core.metrics, core.logger),
+		escalationCtl:        newEscalationController(safetyDeps.escalation, core.metrics, core.logger),
 		downloadImageFn:      image.DownloadImage,
 		nicknameEvents:       memberidentity.NewNicknameEventDeduper(),
 		paidWork:             newPaidWorkLimiter(defaultPaidWorkMaxWaiters, defaultPaidWorkWait),

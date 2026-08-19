@@ -98,9 +98,9 @@ func TestOpenChatQ1A1Q2RestoresManagedSessionThroughPostgresIntegration(t *testi
 	usageRepo := usage.NewRepository(db)
 	service := &Service{
 		serviceCoreDeps: &serviceCoreDeps{},
-		serviceFeatureDeps: &serviceFeatureDeps{questionStatus: questionStatusDeps{
+		questionStatus: questionStatusDeps{
 			usage: usageRepo, writeTimeout: time.Second,
-		}},
+		},
 	}
 
 	stageContinuityA1(t, service, q1, rootID, threadT)

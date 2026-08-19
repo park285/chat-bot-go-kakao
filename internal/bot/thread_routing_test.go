@@ -23,7 +23,7 @@ func TestThreadRepliesOffChangesOnlyOutboundReplyFields(t *testing.T) {
 	mention, ok := mentionReplyCommand(meta, "sender")
 	image := imageReplyCommandWithMIME(meta, []byte("image"), "image/png")
 	markdown := &stubMarkdownReplier{}
-	svc := &Service{serviceFeatureDeps: &serviceFeatureDeps{markdownReplier: markdown}}
+	svc := &Service{servicePromptDeps: servicePromptDeps{markdownReplier: markdown}}
 
 	if err := svc.sendMarkdownReply(t.Context(), meta, "markdown"); err != nil {
 		t.Fatalf("sendMarkdownReply() error = %v", err)

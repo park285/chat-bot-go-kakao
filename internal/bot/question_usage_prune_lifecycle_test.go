@@ -189,11 +189,11 @@ func TestServiceCloseContextCancelsAndWaitsForUsagePruner(t *testing.T) {
 func testUsagePruneService(repo questionUsageRepository, timeout time.Duration) *Service {
 	return &Service{
 		serviceCoreDeps: &serviceCoreDeps{},
-		serviceFeatureDeps: &serviceFeatureDeps{questionStatus: questionStatusDeps{
+		questionStatus: questionStatusDeps{
 			usage:         repo,
 			retentionDays: 30,
 			lookupTimeout: timeout,
-		}},
+		},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
 }

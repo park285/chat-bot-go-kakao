@@ -154,7 +154,7 @@ func personaDeveloperParts(s *Service, meta *types.MessageContext, structured bo
 		return persona.DeveloperParts{}
 	}
 
-	if s.serviceFeatureDeps == nil || s.personaPrompts == nil {
+	if s.personaPrompts == nil {
 		return persona.DeveloperParts{}
 	}
 

@@ -34,7 +34,7 @@ func (s *Service) CloseContext(ctx context.Context) error {
 
 	var errs []error
 
-	if s.serviceFeatureDeps != nil && s.questionStatus.pruner != nil {
+	if s.questionStatus.pruner != nil {
 		if err := s.questionStatus.pruner.stop(ctx); err != nil {
 			errs = append(errs, fmt.Errorf("stop question usage pruner: %w", err))
 		}

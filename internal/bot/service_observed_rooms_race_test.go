@@ -16,7 +16,7 @@ func newObservedRoomTestService(store profile.ObservedRoomStore) *Service {
 	return &Service{
 		serviceCoreDeps:      &serviceCoreDeps{},
 		serviceAsyncDeps:     &serviceAsyncDeps{},
-		serviceFeatureDeps:   &serviceFeatureDeps{observedRoomStore: store},
+		serviceProfileDeps:   serviceProfileDeps{observedRoomStore: store},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 		observedRooms:        make(map[string]struct{}),
 	}

@@ -75,7 +75,7 @@ func newPartialServiceForTest(in partialServiceForTest) *Service {
 			messages:        in.messages,
 			metrics:         in.metrics,
 		},
-		serviceFeatureDeps: &serviceFeatureDeps{
+		serviceSafetyDeps: serviceSafetyDeps{
 			userLocker: in.userLocker,
 		},
 		serviceSessionDeps: &serviceSessionDeps{

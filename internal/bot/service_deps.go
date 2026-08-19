@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -78,32 +79,41 @@ func newServiceAsyncDeps(
 	}
 }
 
-type serviceFeatureDeps struct {
-	imageGen           ImageGenerator
-	userTemplates      *prompt.UserTemplateStore
+type serviceImageDeps struct {
+	imageGen       ImageGenerator
+	observedImages imageobserved.Repository
+	mediaAssembler *media.Assembler
+	drawStates     draw.StateRepository
+	imageCreator   draw.ImageCreator
+	imageReplier   draw.ReplySender
+	quotaEnforcer  *quota.Enforcer
+}
+
+type serviceProfileDeps struct {
+	profileLookup      profile.LookupClient
+	observedRoomStore  profile.ObservedRoomStore
+	nicknameProjection profile.NicknameProjectionStore
+}
+
+type serviceCommandDeps struct {
 	hangang            hangangReporter
 	chatAnalytics      chatstats.Analytics
 	chatSummaryCursors chatstats.CursorStore
 	admin              *adminchat.Chat
-	sim                serviceSimDeps
-	observedImages     imageobserved.Repository
-	mediaAssembler     *media.Assembler
-	drawStates         draw.StateRepository
-	userLocker         userlock.Locker
-	escalation         abuse.Tracker
-	imageCreator       draw.ImageCreator
-	imageReplier       draw.ReplySender
-	profileLookup      profile.LookupClient
-	observedRoomStore  profile.ObservedRoomStore
-	nicknameProjection profile.NicknameProjectionStore
-	quotaEnforcer      *quota.Enforcer
-	questionStatus     questionStatusDeps
-	law                serviceLawDeps
-	answerRenderer     func(string) string
-	structuredOutput   serviceStructuredOutputDeps
-	markdownReplier    markdownReplier
-	personaPrompts     personaPromptCatalog
-	skillDeveloper     string
+}
+
+type servicePromptDeps struct {
+	userTemplates    *prompt.UserTemplateStore
+	answerRenderer   func(string) string
+	structuredOutput serviceStructuredOutputDeps
+	markdownReplier  markdownReplier
+	personaPrompts   personaPromptCatalog
+	skillDeveloper   string
+}
+
+type serviceSafetyDeps struct {
+	userLocker userlock.Locker
+	escalation abuse.Tracker
 }
 
 type serviceSimDeps struct {
@@ -175,65 +185,47 @@ var (
 	_ questionReplySessionGuard = (*usage.Repository)(nil)
 )
 
-func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
-	var (
-		usageRepository questionUsageRepository
-		mediaAssembler  *media.Assembler
-	)
-
-	if opts.UsageRepository != nil {
-		usageRepository = opts.UsageRepository
-	}
-
+func newServiceImageDeps(opts *Options) (serviceImageDeps, error) {
+	var mediaAssembler *media.Assembler
 	if opts.MediaClient != nil {
-		mediaAssembler, _ = media.NewAssembler(opts.MediaClient)
+		var err error
+		mediaAssembler, err = media.NewAssembler(opts.MediaClient)
+		if err != nil {
+			return serviceImageDeps{}, fmt.Errorf("create media assembler: %w", err)
+		}
 	}
 
-	return &serviceFeatureDeps{
-		imageGen:           opts.ImageGen,
-		userTemplates:      opts.UserTemplateStore,
+	return serviceImageDeps{
+		imageGen:       opts.ImageGen,
+		observedImages: opts.ObservedImageStore,
+		mediaAssembler: mediaAssembler,
+		drawStates:     opts.DrawStateStore,
+		imageCreator:   opts.ImageCreator,
+		imageReplier:   opts.ImageReplier,
+		quotaEnforcer:  opts.QuotaEnforcer,
+	}, nil
+}
+
+func newServiceProfileDeps(opts *Options) serviceProfileDeps {
+	return serviceProfileDeps{
+		profileLookup:      opts.ProfileLookup,
+		observedRoomStore:  opts.ObservedRoomStore,
+		nicknameProjection: opts.NicknameProjection,
+	}
+}
+
+func newServiceCommandDeps(opts *Options) serviceCommandDeps {
+	return serviceCommandDeps{
 		hangang:            opts.Hangang,
 		chatAnalytics:      opts.ChatAnalytics,
 		chatSummaryCursors: opts.ChatSummaryCursorStore,
 		admin:              adminchat.NewChat(opts.Admin),
-		sim: serviceSimDeps{
-			sessions:    opts.SimSessionStore,
-			states:      opts.SimStateStore,
-			serializer:  opts.SimStateSerializer,
-			checkpoints: opts.SimCheckpointStore,
-			history:     opts.SimHistoryStore,
-		},
-		observedImages:     opts.ObservedImageStore,
-		mediaAssembler:     mediaAssembler,
-		drawStates:         opts.DrawStateStore,
-		userLocker:         opts.UserLocker,
-		escalation:         opts.EscalationTracker,
-		imageCreator:       opts.ImageCreator,
-		imageReplier:       opts.ImageReplier,
-		profileLookup:      opts.ProfileLookup,
-		observedRoomStore:  opts.ObservedRoomStore,
-		nicknameProjection: opts.NicknameProjection,
-		quotaEnforcer:      opts.QuotaEnforcer,
-		questionStatus: questionStatusDeps{
-			helpCards:       questionhelp.NewLimiter(questionhelp.DefaultWindow),
-			usage:           usageRepository,
-			retentionDays:   opts.AIUsageRetentionDays,
-			lookupTimeout:   opts.QuestionStatusLookupTimeout,
-			writeTimeout:    opts.AIUsageWriteTimeout,
-			pruneTimeout:    opts.AIUsagePruneTimeout,
-			reportFailure:   webhookinbox.ReportProcessingFailure,
-			reportPermanent: webhookinbox.ReportProcessingPermanentFailure,
-		},
-		law: serviceLawDeps{
-			provider:                opts.LawProvider,
-			systemPrompt:            opts.LawSystemPrompt,
-			developerPrompt:         opts.LawDeveloperPrompt,
-			structuredSystemPrompt:  opts.LawStructuredSystemPrompt,
-			keywordSystemPrompt:     opts.LawKeywordSystemPrompt,
-			keywordExtractionPrompt: opts.LawKeywordExtractionPrompt,
-			followUpDeveloperPrompt: opts.LawFollowUpDeveloperPrompt,
-			noResultsMsg:            opts.LawNoResultsMsg,
-		},
+	}
+}
+
+func newServicePromptDeps(opts *Options) servicePromptDeps {
+	return servicePromptDeps{
+		userTemplates:  opts.UserTemplateStore,
 		answerRenderer: opts.AnswerRenderer,
 		structuredOutput: serviceStructuredOutputDeps{
 			enabled:   opts.StructuredOutputsEnabled,
@@ -245,6 +237,54 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 		markdownReplier: opts.MarkdownReplier,
 		personaPrompts:  opts.PersonaPrompts,
 		skillDeveloper:  snapshotSkillDeveloperPrompt(opts.SkillPrompts),
+	}
+}
+
+func newServiceSafetyDeps(opts *Options) serviceSafetyDeps {
+	return serviceSafetyDeps{
+		userLocker: opts.UserLocker,
+		escalation: opts.EscalationTracker,
+	}
+}
+
+func newServiceSimDeps(opts *Options) serviceSimDeps {
+	return serviceSimDeps{
+		sessions:    opts.SimSessionStore,
+		states:      opts.SimStateStore,
+		serializer:  opts.SimStateSerializer,
+		checkpoints: opts.SimCheckpointStore,
+		history:     opts.SimHistoryStore,
+	}
+}
+
+func newServiceLawDeps(opts *Options) serviceLawDeps {
+	return serviceLawDeps{
+		provider:                opts.LawProvider,
+		systemPrompt:            opts.LawSystemPrompt,
+		developerPrompt:         opts.LawDeveloperPrompt,
+		structuredSystemPrompt:  opts.LawStructuredSystemPrompt,
+		keywordSystemPrompt:     opts.LawKeywordSystemPrompt,
+		keywordExtractionPrompt: opts.LawKeywordExtractionPrompt,
+		followUpDeveloperPrompt: opts.LawFollowUpDeveloperPrompt,
+		noResultsMsg:            opts.LawNoResultsMsg,
+	}
+}
+
+func newQuestionStatusDeps(opts *Options) questionStatusDeps {
+	var usageRepository questionUsageRepository
+	if opts.UsageRepository != nil {
+		usageRepository = opts.UsageRepository
+	}
+
+	return questionStatusDeps{
+		helpCards:       questionhelp.NewLimiter(questionhelp.DefaultWindow),
+		usage:           usageRepository,
+		retentionDays:   opts.AIUsageRetentionDays,
+		lookupTimeout:   opts.QuestionStatusLookupTimeout,
+		writeTimeout:    opts.AIUsageWriteTimeout,
+		pruneTimeout:    opts.AIUsagePruneTimeout,
+		reportFailure:   webhookinbox.ReportProcessingFailure,
+		reportPermanent: webhookinbox.ReportProcessingPermanentFailure,
 	}
 }
 

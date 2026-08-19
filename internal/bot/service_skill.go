@@ -3,7 +3,7 @@ package bot
 import "strings"
 
 func skillDeveloperPrompt(service *Service) string {
-	if service == nil || service.serviceFeatureDeps == nil {
+	if service == nil {
 		return ""
 	}
 

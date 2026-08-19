@@ -67,7 +67,7 @@ func TestCB07CanonicalSenderNicknameResolvesByUserID_2694e952(t *testing.T) {
 	t.Parallel()
 
 	svc := &Service{
-		serviceFeatureDeps: &serviceFeatureDeps{
+		serviceProfileDeps: serviceProfileDeps{
 			profileLookup: canonicalLookupStub{
 				members: []profile.NicknameMember{{UserID: "12345", Nickname: testCanonicalMentionNickname}},
 			},
@@ -85,7 +85,7 @@ func TestCB07CanonicalLookupFailureFallsBackToSenderName_2694e952(t *testing.T) 
 	t.Parallel()
 
 	svc := &Service{
-		serviceFeatureDeps: &serviceFeatureDeps{
+		serviceProfileDeps: serviceProfileDeps{
 			profileLookup: canonicalLookupStub{err: errors.New("iris unavailable")},
 		},
 	}
@@ -106,7 +106,7 @@ func TestCB07CanonicalLookupFailureFallsBackToSenderName_2694e952(t *testing.T) 
 func TestPrepareMentionedAnswerPersistsCanonicalPrefixAndTarget(t *testing.T) {
 	t.Parallel()
 
-	svc := &Service{serviceFeatureDeps: &serviceFeatureDeps{profileLookup: canonicalLookupStub{
+	svc := &Service{serviceProfileDeps: serviceProfileDeps{profileLookup: canonicalLookupStub{
 		members: []profile.NicknameMember{{UserID: "12345", Nickname: testCanonicalMentionNickname}},
 	}}}
 	meta := &types.MessageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "stale"}
@@ -125,7 +125,7 @@ func TestPrepareMentionedAnswerPersistsCanonicalPrefixAndTarget(t *testing.T) {
 func TestPrepareMentionedAnswerRejectsMultilineNickname(t *testing.T) {
 	t.Parallel()
 
-	svc := &Service{serviceFeatureDeps: &serviceFeatureDeps{profileLookup: canonicalLookupStub{
+	svc := &Service{serviceProfileDeps: serviceProfileDeps{profileLookup: canonicalLookupStub{
 		members: []profile.NicknameMember{{UserID: "12345", Nickname: "bad\nname"}},
 	}}}
 	meta := &types.MessageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "fallback"}

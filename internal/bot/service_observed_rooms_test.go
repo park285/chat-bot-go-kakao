@@ -16,7 +16,7 @@ func TestServiceObserveIncomingRoomDeduplicatesDBCalls(t *testing.T) {
 	store := &stubObservedRoomStore{}
 	svc := &Service{
 		serviceCoreDeps:    &serviceCoreDeps{},
-		serviceFeatureDeps: &serviceFeatureDeps{observedRoomStore: store},
+		serviceProfileDeps: serviceProfileDeps{observedRoomStore: store},
 		observedRooms:      make(map[string]struct{}),
 	}
 
@@ -39,7 +39,7 @@ func TestServiceObserveIncomingRoomRetriesAfterStoreFailure(t *testing.T) {
 	store := &stubObservedRoomStore{err: errors.New("temporary store failure")}
 	svc := &Service{
 		serviceCoreDeps:    &serviceCoreDeps{},
-		serviceFeatureDeps: &serviceFeatureDeps{observedRoomStore: store},
+		serviceProfileDeps: serviceProfileDeps{observedRoomStore: store},
 		observedRooms:      make(map[string]struct{}),
 	}
 

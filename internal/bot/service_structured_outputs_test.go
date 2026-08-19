@@ -24,7 +24,7 @@ func TestServiceStructuredOutputDepsPreserveOptions(t *testing.T) {
 		StructuredOutputSimSchema: simSchema,
 	}}
 
-	got := newServiceFeatureDeps(opts)
+	got := newServicePromptDeps(opts)
 
 	require.True(t, got.structuredOutput.enabled)
 	require.Equal(t, botSchema, got.structuredOutput.schema)
@@ -96,7 +96,7 @@ func TestAskImageUsesStrictBotStructuredOutputs(t *testing.T) {
 
 	botSchema := map[string]any{"type": "object"}
 	svc := &Service{
-		serviceFeatureDeps: &serviceFeatureDeps{
+		servicePromptDeps: servicePromptDeps{
 			structuredOutput: serviceStructuredOutputDeps{
 				enabled: true,
 				schema:  botSchema,

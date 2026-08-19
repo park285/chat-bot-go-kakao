@@ -165,7 +165,7 @@ func TestThreadPreferenceFailurePreservesInboundRouteAndStatusIsUnavailable(t *t
 	preferences := &stubUserPreferences{threadRepliesErr: errors.New("db unavailable")}
 	svc := &Service{
 		serviceCoreDeps:      &serviceCoreDeps{userPreferences: preferences},
-		serviceFeatureDeps:   &serviceFeatureDeps{questionStatus: questionStatusDeps{lookupTimeout: time.Second}},
+		questionStatus:       questionStatusDeps{lookupTimeout: time.Second},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
 	meta := &types.MessageContext{ThreadID: captureTestThreadID, ThreadScope: 2, UserID: captureTestUserID}
@@ -209,7 +209,7 @@ func TestAskUsageLoadsOffPreferenceAndRoutesToRoot(t *testing.T) {
 func TestImageStatusUsesRuntimeLimitAndExemption(t *testing.T) {
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	svc := &Service{
-		serviceFeatureDeps: &serviceFeatureDeps{quotaEnforcer: quota.NewEnforcer(&statusQuotaRepo{used: 3}, 7, nil)},
+		serviceImageDeps: serviceImageDeps{quotaEnforcer: quota.NewEnforcer(&statusQuotaRepo{used: 3}, 7, nil)},
 		serviceRuntimeConfig: &serviceRuntimeConfig{
 			imageQuotaExemptUsers: map[string]struct{}{},
 		},
@@ -240,7 +240,7 @@ bot:
 	replier := &stubReplier{}
 	svc := &Service{
 		serviceCoreDeps:      &serviceCoreDeps{userPreferences: preferences, irisClient: replier, messages: messages},
-		serviceFeatureDeps:   &serviceFeatureDeps{questionStatus: questionStatusDeps{lookupTimeout: time.Second}},
+		questionStatus:       questionStatusDeps{lookupTimeout: time.Second},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
 	meta := &types.MessageContext{UserID: captureTestUserID, ThreadID: captureTestThreadID, ThreadScope: 2}
@@ -339,10 +339,10 @@ bot:
 	reports := 0
 	svc := &Service{
 		serviceCoreDeps: &serviceCoreDeps{userPreferences: &stubUserPreferences{}, irisClient: &stubReplier{err: errors.New("send failed")}, messages: messages},
-		serviceFeatureDeps: &serviceFeatureDeps{questionStatus: questionStatusDeps{
+		questionStatus: questionStatusDeps{
 			lookupTimeout: time.Second,
 			reportFailure: func(context.Context) { reports++ },
-		}},
+		},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
 

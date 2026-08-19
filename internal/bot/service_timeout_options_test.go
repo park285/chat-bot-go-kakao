@@ -102,3 +102,15 @@ func TestValidateServiceOptionsRejectsUnderBudgetAndNegativeValues(t *testing.T)
 		})
 	}
 }
+
+func TestValidateServiceOptionsRejectsTypedNilMediaClient(t *testing.T) {
+	t.Parallel()
+
+	var mediaClient *type18ServiceMediaClient
+	opts := withDefaultOptions(&Options{ImageOptions: ImageOptions{MediaClient: mediaClient}})
+	err := validateServiceOptions(opts)
+
+	if err == nil || !strings.Contains(err.Error(), "media client must not be a typed nil") {
+		t.Fatalf("validateServiceOptions() error = %v, want typed nil rejection", err)
+	}
+}

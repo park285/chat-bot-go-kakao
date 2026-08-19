@@ -130,7 +130,7 @@ func assertQuestionHelpCardReplies(t *testing.T, imageReplies *statusImageReplie
 
 func TestQuestionHelpCardsFallBackToSequentialImageReplies(t *testing.T) {
 	imageReplies := &singleStatusImageReplier{}
-	svc := &Service{serviceFeatureDeps: &serviceFeatureDeps{imageReplier: imageReplies}}
+	svc := &Service{serviceImageDeps: serviceImageDeps{imageReplier: imageReplies}}
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "help-fallback-1"}
 
 	if err := sendQuestionHelpCards(t.Context(), svc, meta); err != nil {

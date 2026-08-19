@@ -94,7 +94,7 @@ func TestServiceLawDepsPreserveOptions(t *testing.T) {
 	}}
 	service := &Service{
 		serviceCoreDeps:      &serviceCoreDeps{},
-		serviceFeatureDeps:   newServiceFeatureDeps(opts),
+		law:                  newServiceLawDeps(opts),
 		serviceSessionDeps:   &serviceSessionDeps{},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}

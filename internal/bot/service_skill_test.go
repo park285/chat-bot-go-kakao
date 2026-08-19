@@ -83,7 +83,7 @@ func TestSkillDeveloperPromptSnapshotsCatalogAtServiceInitialization(t *testing.
 	t.Parallel()
 
 	catalog := &stubSkillPromptCatalog{prompt: "  initial skill prompt  "}
-	service := &Service{serviceFeatureDeps: newServiceFeatureDeps(&Options{SkillPrompts: catalog})}
+	service := &Service{servicePromptDeps: newServicePromptDeps(&Options{SkillPrompts: catalog})}
 
 	if catalog.calls != 1 {
 		t.Fatalf("DeveloperPrompt() calls after initialization = %d, want 1", catalog.calls)
