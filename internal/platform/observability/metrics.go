@@ -3,7 +3,6 @@ package observability
 import (
 	"net/http"
 	"strconv"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -59,8 +58,6 @@ type Metrics struct {
 	webSearch                    webSearchMetrics
 	answer                       answerMetrics
 	stackWorkerRegistry          *workercontract.Registry
-	workerDiagnosticsMu          sync.RWMutex
-	workerDiagnosticsSource      func() map[string]WorkerPoolDiagnostics
 }
 
 func (m *Metrics) SetStackWorkerRegistry(registry *workercontract.Registry) {
@@ -322,10 +319,6 @@ func (m *Metrics) Handler() http.Handler {
 		}
 
 		if !m.writeInboxDiagnostics(w) {
-			return
-		}
-
-		if !m.writeWorkerDiagnostics(w) {
 			return
 		}
 
