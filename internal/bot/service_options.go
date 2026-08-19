@@ -193,7 +193,6 @@ func applyCommandTimeoutDefaults(opts *Options) {
 	if opts.StreamGenerationTimeout == 0 {
 		opts.StreamGenerationTimeout = 3 * time.Minute
 	}
-
 }
 
 func validateServiceOptions(opts *Options) error {

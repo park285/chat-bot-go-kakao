@@ -182,7 +182,6 @@ func setLoadTestEnv(t *testing.T) {
 	t.Setenv("CHATBOTGO_METRICS_AUTH_TOKEN", "")
 	t.Setenv("CHATBOTGO_METRICS_AUTH_TOKEN_FILE",
 		writeSecretFile(t, t.TempDir(), "metrics-auth-token", strings.Repeat("m", 32), 0o600))
-
 }
 
 func assertConfigLoad(t *testing.T, cfg *Config) {

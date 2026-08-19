@@ -134,7 +134,6 @@ func TestBuildStatusResponse(t *testing.T) {
 	if resp.Runtime.SessionMaxTurns != 12 {
 		t.Fatalf("SessionMaxTurns = %d, want 12", resp.Runtime.SessionMaxTurns)
 	}
-
 }
 
 func TestQueryParsingHelpers(t *testing.T) {
