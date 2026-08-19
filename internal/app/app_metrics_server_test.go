@@ -146,6 +146,18 @@ func TestMetricsListenerWorkerDiagnosticsAreAuthenticatedAndFailWithoutStaleQueu
 	metricsResponse := httptest.NewRecorder()
 	server.Handler.ServeHTTP(metricsResponse, metricsRequest)
 
+	for line := range strings.SplitSeq(metricsResponse.Body.String(), "\n") {
+		if strings.HasPrefix(line, "iris_stack_worker_queue_depth{") && strings.Contains(line, `worker="webhook_inbox"`) {
+			t.Fatalf("failed snapshot emitted stale queue depth: %s", line)
+		}
+	}
+
+	assertNoRetiredWorkerMetrics(t, metricsResponse.Body.String())
+}
+
+func assertNoRetiredWorkerMetrics(t *testing.T, body string) {
+	t.Helper()
+
 	retiredPrefixes := []string{
 		"chat_bot_worker_queue_depth",
 		"chat_bot_worker_in_flight",
@@ -153,10 +165,8 @@ func TestMetricsListenerWorkerDiagnosticsAreAuthenticatedAndFailWithoutStaleQueu
 		"chat_bot_worker_outcomes_total",
 		"chat_bot_worker_finalizer_",
 	}
-	for line := range strings.SplitSeq(metricsResponse.Body.String(), "\n") {
-		if strings.HasPrefix(line, "iris_stack_worker_queue_depth{") && strings.Contains(line, `worker="webhook_inbox"`) {
-			t.Fatalf("failed snapshot emitted stale queue depth: %s", line)
-		}
+
+	for line := range strings.SplitSeq(body, "\n") {
 		for _, prefix := range retiredPrefixes {
 			if strings.HasPrefix(line, prefix) {
 				t.Fatalf("retired worker metric emitted: %s", line)
