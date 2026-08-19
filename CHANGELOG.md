@@ -7,6 +7,14 @@
 
 ## 미출시
 
+## v1.0.2 - 2026-08-20
+
+### 변경
+
+- Stack Worker Contract cutover가 끝나 `shared-go`의 temporary legacy webhook scheduler metric
+  switch 사용을 제거했습니다. webhook queue/executor 상태는 sealed registry의
+  `iris_stack_worker_*`만 노출합니다.
+
 ## v1.0.1 - 2026-08-20
 
 ### 수정

@@ -99,7 +99,6 @@ var llmGenerationDurationBuckets = []float64{0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 
 
 func NewMetrics() *Metrics {
 	webhookMetrics := obsmetrics.NewWebhookMetrics("chat_bot")
-	webhookMetrics.DisableLegacyQueueMetrics()
 
 	return &Metrics{
 		WebhookMetrics:               webhookMetrics,
