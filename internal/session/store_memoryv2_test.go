@@ -198,6 +198,7 @@ func TestAppendMemoryV2SchedulesCompactionAsynchronously(t *testing.T) {
 
 	store.memoryV2.defaultModel = unknownMemoryV2TestModel
 	store.memoryV2.compactTimeout = time.Second
+	configureTestMemoryV2CompactionPool(t, store)
 	store.memoryV2.generator = &blockingMemoryV2PatchGenerator{
 		started: make(chan struct{}, 1),
 		blocked: make(chan struct{}),
@@ -248,6 +249,7 @@ func TestAppendMemoryV2RerunsCompactionWhenAppendArrivesDuringInFlight(t *testin
 	store.memoryV2.compactTimeout = time.Second
 	store.memoryV2.budget.TargetTailExchanges = 1
 	store.memoryV2.budget.TargetTailTokens = 1000
+	configureTestMemoryV2CompactionPool(t, store)
 
 	generator := &stagedMemoryV2PatchGenerator{
 		started: make(chan int, 2),
@@ -293,6 +295,7 @@ func TestAppendMemoryV2KeepsPendingWakeupAcrossIdleTransition(t *testing.T) {
 	store.memoryV2.budget.TargetTailExchanges = 1
 	store.memoryV2.budget.TargetTailTokens = 1000
 	store.memoryV2.budget.MaxSequentialCompactions = 1
+	configureTestMemoryV2CompactionPool(t, store)
 
 	generator := &countingMemoryV2PatchGenerator{
 		started: make(chan int, 2),
@@ -335,6 +338,21 @@ func installIdleTransitionAppendHook(ctx context.Context, store *Store, sid stri
 		once.Do(func() {
 			errCh <- appendMemoryV2ExchangeWithoutScheduling(ctx, store, sid)
 		})
+	}
+}
+
+func configureTestMemoryV2CompactionPool(t *testing.T, store *Store) {
+	t.Helper()
+	err := store.memoryV2.configureCompactionPool(MemoryV2Options{
+		CompactionWorkers:             1,
+		CompactionQueueSize:           8,
+		CompactionMaxQueueAge:         time.Second,
+		CompactionCleanupTimeout:      time.Second,
+		CompactionFinalizeConcurrency: 1,
+		CompactionFinalizeCapacity:    9,
+	})
+	if err != nil {
+		t.Fatalf("configureCompactionPool() error = %v", err)
 	}
 }
 
