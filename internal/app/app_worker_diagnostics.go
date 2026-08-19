@@ -7,18 +7,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
-type workerPoolSnapshotSource interface {
-	WorkerPoolSnapshots() map[string]workerpool.ManagedSnapshot
-}
-
-type compactionPoolSnapshotSource interface {
-	CompactionPoolSnapshot() (workerpool.ManagedSnapshot, bool)
-}
-
-type managedPoolSnapshotSource interface {
-	Snapshot() workerpool.ManagedSnapshot
-}
-
 type inboxDiagnosticsSource interface {
 	Diagnostics() webhookinbox.Diagnostics
 }
@@ -27,34 +15,27 @@ func bindWorkerDiagnostics(metrics *observability.Metrics, botRuntime, sessions,
 	if metrics == nil {
 		return
 	}
-
 	metrics.SetWorkerDiagnosticsSource(func() map[string]observability.WorkerPoolDiagnostics {
-		result := make(map[string]observability.WorkerPoolDiagnostics, 5)
-
+		result := make(map[string]observability.WorkerPoolDiagnostics, 4)
 		if source, ok := botRuntime.(workerPoolSnapshotSource); ok {
-			snapshots := source.WorkerPoolSnapshots()
-			for lane := range snapshots {
-				result[lane] = convertWorkerPoolSnapshot(snapshots[lane])
+			for lane, snapshot := range source.WorkerPoolSnapshots() {
+				result[lane] = convertWorkerPoolSnapshot(snapshot)
 			}
 		}
-
 		if source, ok := sessions.(compactionPoolSnapshotSource); ok {
 			if snapshot, present := source.CompactionPoolSnapshot(); present {
 				result["compaction"] = convertWorkerPoolSnapshot(snapshot)
 			}
 		}
-
-		if source, ok := inbox.(managedPoolSnapshotSource); ok {
-			result["inbox"] = convertWorkerPoolSnapshot(source.Snapshot())
-		}
-
 		return result
 	})
-
 	bindInboxDiagnostics(metrics, inbox)
 }
 
 func bindInboxDiagnostics(metrics *observability.Metrics, inbox any) {
+	if metrics == nil {
+		return
+	}
 	source, ok := inbox.(inboxDiagnosticsSource)
 	if !ok {
 		return
@@ -90,19 +71,12 @@ func convertWorkerPoolSnapshot(snapshot workerpool.ManagedSnapshot) observabilit
 	for outcome, count := range snapshot.Outcomes {
 		outcomes[string(outcome)] = count
 	}
-
 	return observability.WorkerPoolDiagnostics{
-		QueueDepth:                   snapshot.QueueDepth,
-		InFlight:                     snapshot.InFlight,
-		OldestQueueAge:               snapshot.OldestQueueAge,
-		Outcomes:                     outcomes,
-		FinalizerQueueDepth:          snapshot.Finalizer.QueueDepth,
-		FinalizerInFlight:            snapshot.Finalizer.InFlight,
-		FinalizerReservations:        snapshot.Finalizer.Reservations,
-		FinalizerCapacity:            snapshot.Finalizer.QueueSize,
-		FinalizerTimedOut:            snapshot.Finalizer.TimedOut,
-		FinalizerCompletedLate:       snapshot.Finalizer.CompletedLate,
-		FinalizerReservationRejected: snapshot.Finalizer.ReservationRejected,
-		FinalizerPanicked:            snapshot.Finalizer.Panicked,
+		QueueDepth: snapshot.QueueDepth, InFlight: snapshot.InFlight,
+		OldestQueueAge: snapshot.OldestQueueAge, Outcomes: outcomes,
+		FinalizerQueueDepth: snapshot.Finalizer.QueueDepth, FinalizerInFlight: snapshot.Finalizer.InFlight,
+		FinalizerReservations: snapshot.Finalizer.Reservations, FinalizerCapacity: snapshot.Finalizer.QueueSize,
+		FinalizerTimedOut: snapshot.Finalizer.TimedOut, FinalizerCompletedLate: snapshot.Finalizer.CompletedLate,
+		FinalizerReservationRejected: snapshot.Finalizer.ReservationRejected, FinalizerPanicked: snapshot.Finalizer.Panicked,
 	}
 }

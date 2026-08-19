@@ -259,5 +259,4 @@ func applySharedServerTimeoutEnvConfig(cfg *Config) {
 	cfg.HTTPWriteTimeout = envutil.Duration("HTTP_WRITE_TIMEOUT", 130*time.Second)
 	cfg.HTTPIdleTimeout = envutil.Duration("HTTP_IDLE_TIMEOUT", 120*time.Second)
 	cfg.HTTPShutdownTimeout = envutil.Duration("HTTP_SHUTDOWN_TIMEOUT", 10*time.Second)
-	cfg.WorkerShutdownTimeout = envutil.Duration("WORKER_SHUTDOWN_TIMEOUT", 30*time.Second)
 }

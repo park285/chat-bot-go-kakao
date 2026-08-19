@@ -43,7 +43,7 @@ func (a *App) routes() http.Handler {
 
 		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
 			status := a.dependencyStatus(ctx)
-			return admin.BuildStatusResponseWithWebhookReceive(a.cfg, a.metrics, status.Deps, status.Problems, a.webhookReceiveSummary())
+			return admin.BuildStatusResponse(a.cfg, a.metrics, status.Deps, status.Problems)
 		}, a.sessionStore, audit.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention), a.logger))
 	}
 
@@ -100,7 +100,7 @@ func (a *App) readyRuntime(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	status := a.cachedDependencyStatus(checkCtx)
-	payload := admin.BuildStatusResponseWithWebhookReceive(a.cfg, a.metrics, status.Deps, status.Problems, a.webhookReceiveSummary())
+	payload := admin.BuildStatusResponse(a.cfg, a.metrics, status.Deps, status.Problems)
 	statusCode := http.StatusOK
 
 	if payload.Status != readyStatusText {
@@ -123,24 +123,6 @@ func (a *App) readyRuntimePublic(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, statusCode, map[string]string{"status": statusText})
-}
-
-func (a *App) webhookReceiveSummary() *admin.WebhookReceiveSummary {
-	if a == nil || a.webhook == nil {
-		return nil
-	}
-
-	diagnostics := a.webhook.Diagnostics()
-
-	return &admin.WebhookReceiveSummary{
-		WorkersConfigured: diagnostics.WorkersConfigured,
-		QueueSize:         diagnostics.QueueSize,
-		Pending:           diagnostics.Pending,
-		InFlight:          diagnostics.InFlight,
-		EnqueueRejected:   diagnostics.EnqueueRejected,
-		QueueFullCount:    diagnostics.QueueFullCount,
-		HandlerTimeouts:   diagnostics.HandlerTimeouts,
-	}
 }
 
 func (a *App) requireH3Webhook(next http.Handler) http.Handler {

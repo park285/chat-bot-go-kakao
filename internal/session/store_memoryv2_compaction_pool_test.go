@@ -52,11 +52,16 @@ func TestMemoryV2CompactionPoolBoundsConcurrentSessions(t *testing.T) {
 
 	store.memoryV2.defaultModel = unknownMemoryV2TestModel
 	store.memoryV2.compactTimeout = time.Second
-	store.memoryV2.configureCompactionPool(MemoryV2Options{
-		CompactionWorkers:     2,
-		CompactionQueueSize:   8,
-		CompactionMaxQueueAge: time.Second,
-	})
+	if err := store.memoryV2.configureCompactionPool(MemoryV2Options{
+		CompactionWorkers:             2,
+		CompactionQueueSize:           8,
+		CompactionMaxQueueAge:         time.Second,
+		CompactionCleanupTimeout:      time.Second,
+		CompactionFinalizeConcurrency: 2,
+		CompactionFinalizeCapacity:    10,
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	generator := &boundedMemoryV2PatchGenerator{
 		started: make(chan struct{}, 8),
@@ -123,10 +128,16 @@ func TestMemoryV2AbortCompactionClearsPendingAndInFlightState(t *testing.T) {
 
 func TestMemoryV2CompactionSnapshotExistsBeforeFirstJob(t *testing.T) {
 	store := newTestStore(t)
-	store.memoryV2.configureCompactionPool(MemoryV2Options{
-		CompactionWorkers:   1,
-		CompactionQueueSize: 2,
-	})
+	if err := store.memoryV2.configureCompactionPool(MemoryV2Options{
+		CompactionWorkers:             1,
+		CompactionQueueSize:           2,
+		CompactionMaxQueueAge:         time.Second,
+		CompactionCleanupTimeout:      time.Second,
+		CompactionFinalizeConcurrency: 1,
+		CompactionFinalizeCapacity:    3,
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	snapshot, present := store.CompactionPoolSnapshot()
 	if !present {

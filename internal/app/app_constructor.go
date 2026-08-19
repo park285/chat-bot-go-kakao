@@ -68,9 +68,21 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("create iris webhook handler: %w", err)
 	}
 
-	bindWebhookDiagnostics(metrics, wh)
+	bindWebhookSignatureDiagnostics(metrics, wh)
+	workerRegistry, err := buildStackWorkerRegistry(ctx, cfg, botRuntime.Service, bundle.sessionStore, inboxRuntime)
+	if err != nil {
+		_ = wh.CloseContext(context.Background())
+		_ = inboxRuntime.CloseContext(context.Background())
+		_ = botRuntime.Service.CloseContext(context.Background())
+		_ = botRuntime.IrisClient.Close()
+		bundle.closeOnInitFailure()
+		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
+		return nil, fmt.Errorf("build stack worker registry: %w", err)
+	}
+	metrics.SetStackWorkerRegistry(workerRegistry)
 
 	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, inboxRuntime, nil, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaPool, bundle.metadataPool)
+	app.workerRegistry = workerRegistry
 	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, valkeyClient, logger, metrics)
 	app.startReadyCacheWarmer(ctx)
 
@@ -95,24 +107,23 @@ func newApp(
 	metadataPool *pgxpool.Pool,
 ) *App {
 	app := &App{
-		cfg:                   cfg,
-		logger:                logger,
-		logCloser:             logCloser,
-		webhook:               wh,
-		webhookInbox:          webhookInbox,
-		webhookTaskPool:       webhookTaskPool,
-		botCloser:             botCloser,
-		metrics:               metrics,
-		traceShutdown:         traceShutdown,
-		startedAt:             time.Now().UTC(),
-		sessionStore:          sessionStore,
-		readyCache:            runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL),
-		irisClient:            irisClient,
-		irisDiagnosticsClient: irisClient,
-		valkeyClient:          valkeyClient,
-		writerGuard:           writerGuard,
-		quotaPool:             quotaPool,
-		metadataPool:          metadataPool,
+		cfg:             cfg,
+		logger:          logger,
+		logCloser:       logCloser,
+		webhook:         wh,
+		webhookInbox:    webhookInbox,
+		webhookTaskPool: webhookTaskPool,
+		botCloser:       botCloser,
+		metrics:         metrics,
+		traceShutdown:   traceShutdown,
+		startedAt:       time.Now().UTC(),
+		sessionStore:    sessionStore,
+		readyCache:      runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL),
+		irisClient:      irisClient,
+		valkeyClient:    valkeyClient,
+		writerGuard:     writerGuard,
+		quotaPool:       quotaPool,
+		metadataPool:    metadataPool,
 	}
 	bindWorkerDiagnostics(metrics, botCloser, sessionStore, webhookInbox)
 

@@ -28,6 +28,8 @@ bot:
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
+	opts := &Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}}
+	applyTestWorkerOptions(opts)
 
 	svc, err := NewService(
 		&stubSessionStore{},
@@ -38,7 +40,7 @@ bot:
 		messages,
 		testPrompts(t),
 		metrics,
-		&Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}},
+		opts,
 		nil,
 	)
 	if err != nil {

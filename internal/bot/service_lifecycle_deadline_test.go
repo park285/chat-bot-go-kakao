@@ -21,6 +21,21 @@ type blockingClosePool struct {
 
 type panickingClosePool struct{}
 
+func newManagedPoolForTest(t *testing.T, workers, queueSize int) *workerpool.ManagedPool {
+	t.Helper()
+	pool, err := workerpool.NewManagedPool(workerpool.ManagedConfig{
+		Workers:             workers,
+		QueueSize:           queueSize,
+		FinalizeTimeout:     5 * time.Second,
+		FinalizeConcurrency: workers,
+		FinalizeQueueSize:   workers + queueSize,
+	})
+	if err != nil {
+		t.Fatalf("NewManagedPool() error = %v", err)
+	}
+	return pool
+}
+
 func (panickingClosePool) TrySubmitResult(workerpool.JobSpec) workerpool.ManagedSubmitResult {
 	return workerpool.ManagedSubmitResult{}
 }
@@ -47,7 +62,7 @@ func (p *blockingClosePool) CloseContext(ctx context.Context) error {
 func TestServiceCloseContextHonorsDeadline(t *testing.T) {
 	t.Parallel()
 
-	pool := workerpool.NewManaged(workerpool.ManagedConfig{Workers: 1, QueueSize: 1})
+	pool := newManagedPoolForTest(t, 1, 1)
 
 	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 
@@ -148,6 +163,7 @@ func TestCommandJobTimeoutUsesPerKindBudget(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubStreamGenerator{answer: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
 		GenerationTimeout:  45 * time.Second,
 		ImageVisionTimeout: 90 * time.Second,
+		AsyncOptions:       AsyncOptions{CommandAskJobTimeout: 10*time.Minute + 15*time.Second},
 		LawOptions: LawOptions{
 			LawKeywordExtractionTimeout: 12 * time.Second,
 		},
@@ -160,7 +176,7 @@ func TestCommandJobTimeoutUsesPerKindBudget(t *testing.T) {
 	}{
 		{kind: "ask", want: 10*time.Minute + 15*time.Second},
 		{kind: string(userLockScopeImage), want: 135 * time.Second},
-		{kind: "law", want: 57 * time.Second},
+		{kind: "law", want: 90 * time.Second},
 		{kind: "sim", want: 90 * time.Second},
 		{kind: "other", want: 45 * time.Second},
 	}
@@ -174,7 +190,12 @@ func TestCommandJobTimeoutUsesPerKindBudget(t *testing.T) {
 func TestNewCommandPoolUsesManagedRuntime(t *testing.T) {
 	t.Parallel()
 
-	pool := newCommandPool(withDefaultOptions(&Options{}))
+	opts := withDefaultOptions(&Options{})
+	applyTestWorkerOptions(opts)
+	pool, err := newCommandPool(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
 	managed, ok := any(pool).(*workerpool.ManagedPool)
 
 	if !ok {
@@ -196,6 +217,7 @@ func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubStreamGenerator{answer: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
 		GenerationTimeout:  45 * time.Second,
 		ImageVisionTimeout: 90 * time.Second,
+		AsyncOptions:       AsyncOptions{CommandAskJobTimeout: 10*time.Minute + 15*time.Second},
 		LawOptions: LawOptions{
 			LawKeywordExtractionTimeout: 12 * time.Second,
 		},
@@ -204,7 +226,7 @@ func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 
 	svc.inlineCommandJobs = false
 
-	pool := workerpool.NewManaged(workerpool.ManagedConfig{Workers: 1, QueueSize: 1})
+	pool := newManagedPoolForTest(t, 1, 1)
 
 	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 
@@ -225,7 +247,7 @@ func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 	}
 
 	got := <-remaining
-	want := 57 * time.Second
+	want := 90 * time.Second
 
 	if got < want-time.Second || got > want+time.Second {
 		t.Fatalf("law job remaining = %v, want ~%v; stream budget must not leak", got, want)
@@ -242,7 +264,7 @@ func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 
 	svc.inlineCommandJobs = false
 
-	pool := workerpool.NewManaged(workerpool.ManagedConfig{Workers: 1, QueueSize: 1})
+	pool := newManagedPoolForTest(t, 1, 1)
 
 	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 
@@ -294,7 +316,7 @@ func TestEnqueueCommandJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
 
 	svc.inlineCommandJobs = false
 
-	pool := workerpool.NewManaged(workerpool.ManagedConfig{Workers: 1, QueueSize: 1})
+	pool := newManagedPoolForTest(t, 1, 1)
 
 	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 

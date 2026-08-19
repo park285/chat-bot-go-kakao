@@ -79,21 +79,25 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 	}
 
 	if in.SessionStore != nil {
-		in.SessionStore.ConfigureMemoryV2(session.MemoryV2Options{
-			PatchClient:                patchClient,
-			PatchModel:                 in.Cfg.CLIProxyModel,
-			DefaultModel:               in.Cfg.CLIProxyModel,
-			PatchTimeout:               in.Cfg.CLIProxyTimeout,
-			CompactTimeout:             in.Cfg.CompactionJobTimeout,
-			CompactionWorkers:          in.Cfg.CompactionWorkers,
-			CompactionQueueSize:        in.Cfg.CompactionQueueSize,
-			CompactionMaxQueueAge:      in.Cfg.CompactionMaxQueueAge,
-			CompactionCleanupTimeout:   in.Cfg.CompactionCleanupTimeout,
-			Logger:                     in.Logger,
-			Guard:                      deps.Boundary.Guard,
-			ModelContextWindows:        in.Cfg.CLIProxyModelContextWindows,
-			ModelContextWindowFallback: in.Cfg.CLIProxyModelContextWindowFallback,
-		})
+		if err := in.SessionStore.ConfigureMemoryV2(session.MemoryV2Options{
+			PatchClient:                   patchClient,
+			PatchModel:                    in.Cfg.CLIProxyModel,
+			DefaultModel:                  in.Cfg.CLIProxyModel,
+			PatchTimeout:                  in.Cfg.CLIProxyTimeout,
+			CompactTimeout:                in.Cfg.CompactionJobTimeout,
+			CompactionWorkers:             in.Cfg.CompactionWorkers,
+			CompactionQueueSize:           in.Cfg.CompactionQueueSize,
+			CompactionMaxQueueAge:         in.Cfg.CompactionMaxQueueAge,
+			CompactionCleanupTimeout:      in.Cfg.CompactionCleanupTimeout,
+			CompactionFinalizeConcurrency: in.Cfg.CompactionFinalizeConcurrency,
+			CompactionFinalizeCapacity:    in.Cfg.CompactionFinalizeCapacity,
+			Logger:                        in.Logger,
+			Guard:                         deps.Boundary.Guard,
+			ModelContextWindows:           in.Cfg.CLIProxyModelContextWindows,
+			ModelContextWindowFallback:    in.Cfg.CLIProxyModelContextWindowFallback,
+		}); err != nil {
+			return nil, fmt.Errorf("configure session compaction worker: %w", err)
+		}
 	}
 
 	service, err := bot.NewService( //nolint:contextcheck // 사용량 정리는 Service 수명 주기 context를 소유하고 CloseContext에서 종료한다.

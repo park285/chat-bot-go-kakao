@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/shared-go/pkg/workercontract"
 	"github.com/park285/shared-go/pkg/workerpool"
 )
 
@@ -39,13 +40,16 @@ func newFakeStore() *fakeStore {
 	return &fakeStore{resultReady: make(chan struct{}, 8)}
 }
 
-func (s *fakeStore) Admit(_ context.Context, message *webhook.Message) error {
+func (s *fakeStore) AdmitResult(_ context.Context, message *webhook.Message) (workercontract.AdmissionResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.admitted = append(s.admitted, message)
 
-	return s.admitErr
+	if s.admitErr != nil {
+		return workercontract.AdmissionFailed, s.admitErr
+	}
+	return workercontract.AdmissionAccepted, nil
 }
 
 func (s *fakeStore) Claim(_ context.Context, limit int) (ClaimResult, error) {
@@ -139,6 +143,12 @@ func (s *fakeStore) ReadBacklogSnapshot(context.Context) (BacklogSnapshot, error
 	s.backlogReads++
 
 	return s.backlog, nil
+}
+
+func (s *fakeStore) ReadReadySnapshot(context.Context) (ReadySnapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return ReadySnapshot{Depth: s.backlog.Pending, OldestAge: s.backlog.OldestAge}, nil
 }
 
 func TestRuntimeRefreshesBacklogAtBoundedCadence(t *testing.T) {
@@ -350,17 +360,23 @@ func TestRuntimeRejectsMissingDependencies(t *testing.T) {
 
 func testRuntimeConfig() RuntimeConfig {
 	return RuntimeConfig{
-		Workers:         1,
-		QueueSize:       2,
-		JobTimeout:      200 * time.Millisecond,
-		MaxQueueAge:     500 * time.Millisecond,
-		CleanupTimeout:  100 * time.Millisecond,
-		PollInterval:    time.Millisecond,
-		ClaimBatchSize:  2,
-		ProcessingLease: time.Second,
-		RetryBaseDelay:  time.Millisecond,
-		MaxAttempts:     3,
-		Logger:          slog.New(slog.DiscardHandler),
+		Workers:             1,
+		QueueSize:           2,
+		JobTimeout:          200 * time.Millisecond,
+		MaxQueueAge:         500 * time.Millisecond,
+		CleanupTimeout:      100 * time.Millisecond,
+		FinalizeConcurrency: 1,
+		FinalizeCapacity:    3,
+		PollInterval:        time.Millisecond,
+		ClaimBatchSize:      2,
+		ProcessingLease:     time.Second,
+		RetryBaseDelay:      time.Millisecond,
+		MaxAttempts:         3,
+		TerminalRetention:   time.Hour,
+		PruneInterval:       time.Minute,
+		PruneBatchSize:      100,
+		PruneMaxBatches:     2,
+		Logger:              slog.New(slog.DiscardHandler),
 	}
 }
 

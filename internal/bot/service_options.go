@@ -73,24 +73,30 @@ type Options struct {
 }
 
 type AsyncOptions struct {
-	CommandWorkers            int
-	CommandQueueSize          int
-	CommandMaxQueueAge        time.Duration
-	CommandCleanupTimeout     time.Duration
-	CommandAskJobTimeout      time.Duration
-	CommandImageJobTimeout    time.Duration
-	CommandLawJobTimeout      time.Duration
-	CommandSimJobTimeout      time.Duration
-	ChatSummaryWorkers        int
-	ChatSummaryQueueSize      int
-	ChatSummaryJobTimeout     time.Duration
-	ChatSummaryMaxQueueAge    time.Duration
-	ChatSummaryCleanupTimeout time.Duration
-	DrawWorkers               int
-	DrawQueueSize             int
-	DrawJobTimeout            time.Duration
-	DrawMaxQueueAge           time.Duration
-	DrawCleanupTimeout        time.Duration
+	CommandWorkers                 int
+	CommandQueueSize               int
+	CommandMaxQueueAge             time.Duration
+	CommandCleanupTimeout          time.Duration
+	CommandFinalizeConcurrency     int
+	CommandFinalizeCapacity        int
+	CommandAskJobTimeout           time.Duration
+	CommandImageJobTimeout         time.Duration
+	CommandLawJobTimeout           time.Duration
+	CommandSimJobTimeout           time.Duration
+	ChatSummaryWorkers             int
+	ChatSummaryQueueSize           int
+	ChatSummaryJobTimeout          time.Duration
+	ChatSummaryMaxQueueAge         time.Duration
+	ChatSummaryCleanupTimeout      time.Duration
+	ChatSummaryFinalizeConcurrency int
+	ChatSummaryFinalizeCapacity    int
+	DrawWorkers                    int
+	DrawQueueSize                  int
+	DrawJobTimeout                 time.Duration
+	DrawMaxQueueAge                time.Duration
+	DrawCleanupTimeout             time.Duration
+	DrawFinalizeConcurrency        int
+	DrawFinalizeCapacity           int
 }
 
 type SimOptions struct {
@@ -158,21 +164,7 @@ func withDefaultOptions(opts *Options) *Options {
 	opts.AIUsagePruneTimeout = positiveDuration(opts.AIUsagePruneTimeout, 5*time.Second)
 	opts.AIUsageRetentionDays = positiveInt(opts.AIUsageRetentionDays, 30)
 	opts.LawKeywordExtractionTimeout = positiveDuration(opts.LawKeywordExtractionTimeout, opts.GenerationTimeout)
-	opts.CommandWorkers = positiveInt(opts.CommandWorkers, 4)
-	opts.CommandQueueSize = positiveInt(opts.CommandQueueSize, 128)
-	opts.CommandMaxQueueAge = positiveDuration(opts.CommandMaxQueueAge, 30*time.Second)
 	applyCommandTimeoutDefaults(opts)
-
-	opts.ChatSummaryWorkers = positiveInt(opts.ChatSummaryWorkers, 4)
-	opts.ChatSummaryQueueSize = positiveInt(opts.ChatSummaryQueueSize, 64)
-	opts.ChatSummaryJobTimeout = positiveDuration(opts.ChatSummaryJobTimeout, 2*time.Minute)
-	opts.ChatSummaryMaxQueueAge = positiveDuration(opts.ChatSummaryMaxQueueAge, 30*time.Second)
-	opts.ChatSummaryCleanupTimeout = positiveDuration(opts.ChatSummaryCleanupTimeout, 15*time.Second)
-	opts.DrawWorkers = positiveInt(opts.DrawWorkers, 2)
-	opts.DrawQueueSize = positiveInt(opts.DrawQueueSize, 32)
-	opts.DrawJobTimeout = positiveDuration(opts.DrawJobTimeout, 10*time.Minute)
-	opts.DrawMaxQueueAge = positiveDuration(opts.DrawMaxQueueAge, 30*time.Second)
-	opts.DrawCleanupTimeout = positiveDuration(opts.DrawCleanupTimeout, 15*time.Second)
 
 	if opts.ObservedImageStore == nil {
 		opts.ObservedImageStore = newInMemoryObservedImageStore()
@@ -202,25 +194,6 @@ func applyCommandTimeoutDefaults(opts *Options) {
 		opts.StreamGenerationTimeout = 3 * time.Minute
 	}
 
-	if opts.CommandCleanupTimeout == 0 {
-		opts.CommandCleanupTimeout = 15 * time.Second
-	}
-
-	if opts.CommandAskJobTimeout == 0 {
-		if budget, err := workerbudget.CalculateAskTimeoutBudget(opts.StreamGenerationTimeout, opts.CommandCleanupTimeout); err == nil {
-			opts.CommandAskJobTimeout = budget.Minimum
-		}
-	}
-
-	if opts.CommandImageJobTimeout == 0 {
-		if budget, err := workerbudget.CalculateImageTimeoutBudget(
-			image.MaxReferencedImageCount,
-			image.ImageDownloadTimeout,
-			opts.ImageVisionTimeout,
-		); err == nil {
-			opts.CommandImageJobTimeout = budget.Minimum
-		}
-	}
 }
 
 func validateServiceOptions(opts *Options) error {
@@ -230,6 +203,10 @@ func validateServiceOptions(opts *Options) error {
 
 	if isNilDependency(opts.MarkdownReplier) {
 		return errors.New("markdown replier is required")
+	}
+
+	if err := validateWorkerOptions(opts); err != nil {
+		return err
 	}
 
 	if err := workerbudget.ValidateAskTimeout(
@@ -277,6 +254,27 @@ func validateServiceOptions(opts *Options) error {
 		return errors.New("structured output renderer is required when structured outputs are enabled")
 	}
 
+	return nil
+}
+
+func validateWorkerOptions(opts *Options) error {
+	positiveDurations := map[string]time.Duration{
+		"command max queue age":   opts.CommandMaxQueueAge,
+		"command cleanup timeout": opts.CommandCleanupTimeout,
+		"command law timeout":     opts.CommandLawJobTimeout,
+		"command sim timeout":     opts.CommandSimJobTimeout,
+		"draw job timeout":        opts.DrawJobTimeout,
+		"draw max queue age":      opts.DrawMaxQueueAge,
+		"draw cleanup timeout":    opts.DrawCleanupTimeout,
+		"summary job timeout":     opts.ChatSummaryJobTimeout,
+		"summary max queue age":   opts.ChatSummaryMaxQueueAge,
+		"summary cleanup timeout": opts.ChatSummaryCleanupTimeout,
+	}
+	for name, value := range positiveDurations {
+		if value <= 0 {
+			return fmt.Errorf("%s must be positive", name)
+		}
+	}
 	return nil
 }
 

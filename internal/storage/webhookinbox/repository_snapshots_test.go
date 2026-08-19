@@ -65,6 +65,28 @@ func TestRepositorySplitBacklogSnapshotsPreserveCombinedSemantics(t *testing.T) 
 	}
 }
 
+func TestRepositoryReadySnapshotUsesClaimDueAndOrderingPredicate(t *testing.T) {
+	repo, db := newTestRepository(t)
+	if _, err := db.Exec(t.Context(), `
+		INSERT INTO webhook_inbox (message_id, ordering_key, ordering_partition, payload, status, available_at, created_at)
+		VALUES
+			('ready-first', 'room:one', 'lane:a', '{}'::jsonb, 'pending', NOW(), NOW() - INTERVAL '2 minutes'),
+			('blocked-second', 'room:one', 'lane:a', '{}'::jsonb, 'pending', NOW(), NOW()),
+			('future-retry', 'room:two', 'lane:b', '{}'::jsonb, 'retry', NOW() + INTERVAL '1 hour', NOW() - INTERVAL '1 hour'),
+			('ready-retry', 'room:three', 'lane:c', '{}'::jsonb, 'retry', NOW(), NOW() - INTERVAL '1 minute'),
+			('unpartitioned', 'room:four', NULL, '{}'::jsonb, 'pending', NOW(), NOW())`); err != nil {
+		t.Fatalf("seed ready snapshot rows: %v", err)
+	}
+
+	snapshot, err := repo.ReadReadySnapshot(t.Context())
+	if err != nil {
+		t.Fatalf("ReadReadySnapshot() error = %v", err)
+	}
+	if snapshot.Depth != 2 || snapshot.OldestAge < 2*time.Minute {
+		t.Fatalf("ReadReadySnapshot() = %#v, want two claimable rows and oldest age >= 2m", snapshot)
+	}
+}
+
 func TestRepositorySplitBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing.T) {
 	_, db := newTestRepository(t)
 

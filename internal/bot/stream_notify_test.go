@@ -201,6 +201,7 @@ func newMinimalServiceWithStreamGen(t *testing.T, replier *stubReplier, gen *stu
 
 func newMinimalServiceWithStreamGenOptions(t *testing.T, replier *stubReplier, gen *stubStreamGenerator, opts *Options) *Service {
 	t.Helper()
+	applyTestWorkerOptions(opts)
 
 	if opts.MarkdownReplier == nil {
 		opts.MarkdownReplier = testMarkdownReplierAdapter{replier: replier}

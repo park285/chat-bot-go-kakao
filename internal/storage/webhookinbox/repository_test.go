@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/shared-go/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
@@ -116,6 +117,20 @@ func TestRepositoryAdmissionClaimAndSuccess(t *testing.T) {
 
 	if _, err := repo.MarkSucceeded(t.Context(), items.Items[0]); !errors.Is(err, ErrClaimLost) {
 		t.Fatalf("second MarkSucceeded() error = %v, want ErrClaimLost", err)
+	}
+}
+
+func TestRepositoryAdmitResultDistinguishesAcceptedAndDuplicate(t *testing.T) {
+	repo, _ := newTestRepository(t)
+	message := &webhook.Message{Msg: "hello", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "admission-result"}}
+
+	first, err := repo.AdmitResult(t.Context(), message)
+	if err != nil || first != workercontract.AdmissionAccepted {
+		t.Fatalf("first AdmitResult() = %q, %v", first, err)
+	}
+	second, err := repo.AdmitResult(t.Context(), message)
+	if err != nil || second != workercontract.AdmissionDuplicate {
+		t.Fatalf("second AdmitResult() = %q, %v", second, err)
 	}
 }
 

@@ -42,27 +42,22 @@ type MemoryV2Runtime struct {
 }
 
 type MemoryV2Options struct {
-	PatchClient                *cliproxy.Client
-	PatchModel                 string
-	DefaultModel               string
-	PatchTimeout               time.Duration
-	CompactTimeout             time.Duration
-	Logger                     *slog.Logger
-	Guard                      memoryv2.Guard
-	CompactionWorkers          int
-	CompactionQueueSize        int
-	CompactionMaxQueueAge      time.Duration
-	CompactionCleanupTimeout   time.Duration
-	ModelContextWindows        map[string]int
-	ModelContextWindowFallback int
+	PatchClient                   *cliproxy.Client
+	PatchModel                    string
+	DefaultModel                  string
+	PatchTimeout                  time.Duration
+	CompactTimeout                time.Duration
+	Logger                        *slog.Logger
+	Guard                         memoryv2.Guard
+	CompactionWorkers             int
+	CompactionQueueSize           int
+	CompactionMaxQueueAge         time.Duration
+	CompactionCleanupTimeout      time.Duration
+	CompactionFinalizeConcurrency int
+	CompactionFinalizeCapacity    int
+	ModelContextWindows           map[string]int
+	ModelContextWindowFallback    int
 }
-
-const (
-	defaultMemoryV2CompactionWorkers        = 2
-	defaultMemoryV2CompactionQueueSize      = 64
-	defaultMemoryV2CompactionMaxQueueAge    = 30 * time.Second
-	defaultMemoryV2CompactionCleanupTimeout = 5 * time.Second
-)
 
 type memoryV2PatchGenerator interface {
 	GeneratePatch(ctx context.Context, input memoryv2.PatchGenInput) (memtypes.Patch, error)
@@ -78,18 +73,12 @@ func NewMemoryV2Runtime(client valkey.Client, ttl time.Duration) *MemoryV2Runtim
 		compactTimeout:  20 * time.Second,
 		compactInFlight: map[string]struct{}{},
 		compactPending:  map[string]struct{}{},
-		compactPoolConfig: workerpool.ManagedConfig{
-			Workers:         defaultMemoryV2CompactionWorkers,
-			QueueSize:       defaultMemoryV2CompactionQueueSize,
-			FinalizeTimeout: defaultMemoryV2CompactionCleanupTimeout,
-		},
-		compactMaxQueueAge: defaultMemoryV2CompactionMaxQueueAge,
 	}
 }
 
-func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) {
+func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) error {
 	if s == nil || s.memoryV2 == nil {
-		return
+		return nil
 	}
 
 	s.memoryV2.logger = opts.Logger
@@ -104,11 +93,13 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) {
 	timeout := resolveMemoryV2PatchTimeout(opts)
 
 	s.memoryV2.compactTimeout = resolveMemoryV2CompactTimeout(opts, timeout)
-	s.memoryV2.configureCompactionPool(opts)
+	if err := s.memoryV2.configureCompactionPool(opts); err != nil {
+		return fmt.Errorf("configure compaction worker pool: %w", err)
+	}
 
 	if opts.PatchClient == nil {
 		s.memoryV2.generator = nil
-		return
+		return nil
 	}
 
 	model := strings.TrimSpace(opts.PatchModel)
@@ -123,6 +114,7 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) {
 		timeout,
 		memoryv2.PatchSchemaJSON,
 	)
+	return nil
 }
 
 func (s *Store) loadMemoryV2(ctx context.Context, sid string) (Session, error) {

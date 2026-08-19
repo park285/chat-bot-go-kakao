@@ -1,29 +1,45 @@
 package bot
 
-import "github.com/park285/shared-go/pkg/workerpool"
+import (
+	"context"
 
-func newCommandPool(opts *Options) managedTaskQueue {
-	return workerpool.NewManaged(workerpool.ManagedConfig{
-		Workers:         opts.CommandWorkers,
-		QueueSize:       opts.CommandQueueSize,
-		FinalizeTimeout: opts.CommandCleanupTimeout,
+	"github.com/park285/shared-go/pkg/workerpool"
+)
+
+func newCommandPool(opts *Options) (managedTaskQueue, error) {
+	return workerpool.NewManagedPool(workerpool.ManagedConfig{
+		Workers:             opts.CommandWorkers,
+		QueueSize:           opts.CommandQueueSize,
+		FinalizeTimeout:     opts.CommandCleanupTimeout,
+		FinalizeConcurrency: opts.CommandFinalizeConcurrency,
+		FinalizeQueueSize:   opts.CommandFinalizeCapacity,
 	})
 }
 
-func newDrawPool(opts *Options) managedTaskQueue {
-	return workerpool.NewManaged(workerpool.ManagedConfig{
-		Workers:         opts.DrawWorkers,
-		QueueSize:       opts.DrawQueueSize,
-		FinalizeTimeout: opts.DrawCleanupTimeout,
+func newDrawPool(opts *Options) (managedTaskQueue, error) {
+	return workerpool.NewManagedPool(workerpool.ManagedConfig{
+		Workers:             opts.DrawWorkers,
+		QueueSize:           opts.DrawQueueSize,
+		FinalizeTimeout:     opts.DrawCleanupTimeout,
+		FinalizeConcurrency: opts.DrawFinalizeConcurrency,
+		FinalizeQueueSize:   opts.DrawFinalizeCapacity,
 	})
 }
 
-func newChatSummaryPool(opts *Options) managedTaskQueue {
-	return workerpool.NewManaged(workerpool.ManagedConfig{
-		Workers:         opts.ChatSummaryWorkers,
-		QueueSize:       opts.ChatSummaryQueueSize,
-		FinalizeTimeout: opts.ChatSummaryCleanupTimeout,
+func newChatSummaryPool(opts *Options) (managedTaskQueue, error) {
+	return workerpool.NewManagedPool(workerpool.ManagedConfig{
+		Workers:             opts.ChatSummaryWorkers,
+		QueueSize:           opts.ChatSummaryQueueSize,
+		FinalizeTimeout:     opts.ChatSummaryCleanupTimeout,
+		FinalizeConcurrency: opts.ChatSummaryFinalizeConcurrency,
+		FinalizeQueueSize:   opts.ChatSummaryFinalizeCapacity,
 	})
+}
+
+func closeManagedTaskQueue(pool managedTaskQueue) {
+	if pool != nil {
+		_ = pool.CloseContext(context.Background())
+	}
 }
 
 func resolveStreamGenerator(g generator) streamGenerator {

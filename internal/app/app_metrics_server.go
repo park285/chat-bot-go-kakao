@@ -6,16 +6,21 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/park285/shared-go/pkg/workercontract"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
 // 운영 표면이 H3+mTLS 전용이라 Prometheus가 직접 scrape하지 못해,
 // /metrics만 노출하는 평문 HTTP/1.1 리스너를 분리한다(PR-P1-05).
-func newMetricsListener(cfg *config.Config, metrics *observability.Metrics) *http.Server {
+func newMetricsListener(cfg *config.Config, metrics *observability.Metrics, registries ...*workercontract.Registry) *http.Server {
 	// crosscutting:allow 내부 전용 평문 metrics 리스너(외부 미노출), 단일 Prometheus 핸들러
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", authenticatedMetricsHandler(metrics.Handler(), cfg.MetricsAuthToken))
+	if len(registries) > 0 && registries[0] != nil {
+		mux.Handle("/diagnostics/workers", authenticatedMetricsHandler(registries[0].Handler(), cfg.MetricsAuthToken))
+	}
 
 	return &http.Server{
 		Addr:              cfg.MetricsListenAddr,

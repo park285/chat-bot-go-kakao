@@ -26,7 +26,7 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	if a.metricsListenerEnabled() {
-		a.metricsServer = newMetricsListener(a.cfg, a.metrics)
+		a.metricsServer = newMetricsListener(a.cfg, a.metrics, a.workerRegistry)
 	}
 
 	if a.pprofListenerEnabled() {
@@ -50,7 +50,6 @@ func (a *App) Run(ctx context.Context) error {
 	a.startHTTPListener("bot_metrics_server_started", a.metricsServer, errCh)
 	a.startHTTPListener("bot_pprof_server_started", a.pprofServer, errCh)
 	a.startWriterGuardMonitor(errCh)
-	a.startWorkerProfileDriftLoop(ctx)
 
 	select {
 	case <-ctx.Done():
@@ -142,7 +141,6 @@ func (a *App) Close(ctx context.Context) error {
 	maintenanceCtx, maintenanceCancel := boundedShutdownContext(ctx, workerTimeout)
 	a.stopGhostPruneLoop(maintenanceCtx)
 	a.stopReadyCacheWarmer(maintenanceCtx)
-	a.stopWorkerProfileDriftLoop(maintenanceCtx)
 	maintenanceCancel()
 
 	workersDrained := true

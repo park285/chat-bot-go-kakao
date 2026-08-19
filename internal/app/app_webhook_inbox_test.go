@@ -15,21 +15,13 @@ func TestBuildWebhookInboxRuntimeRejectsMissingPostgres(t *testing.T) {
 	}
 }
 
-func TestWebhookInboxProcessingLeaseCoversInboxAndDownstreamBudgets(t *testing.T) {
+func TestWebhookInboxProcessingLeaseUsesValidatedProfileValue(t *testing.T) {
 	cfg := &config.Config{WorkerJobConfig: config.WorkerJobConfig{
-		InboxMaxQueueAge:    10 * time.Minute,
-		InboxJobTimeout:     2 * time.Minute,
-		InboxCleanupTimeout: 15 * time.Second,
-		DrawMaxQueueAge:     30 * time.Second,
-		DrawJobTimeout:      10 * time.Minute,
-		DrawCleanupTimeout:  15 * time.Second,
+		InboxProcessingLease: 24 * time.Minute,
 	}}
 
 	got := webhookInboxRuntimeConfig(cfg, nil).ProcessingLease
-	wantMinimum := cfg.InboxMaxQueueAge + cfg.InboxJobTimeout + cfg.InboxCleanupTimeout +
-		cfg.DrawMaxQueueAge + cfg.DrawJobTimeout + cfg.DrawCleanupTimeout
-
-	if got <= wantMinimum {
-		t.Fatalf("ProcessingLease = %v, want > combined inbox and downstream lifetime %v", got, wantMinimum)
+	if got != cfg.InboxProcessingLease {
+		t.Fatalf("ProcessingLease = %v, want exact profile value %v", got, cfg.InboxProcessingLease)
 	}
 }

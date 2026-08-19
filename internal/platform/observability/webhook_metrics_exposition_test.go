@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/park285/shared-go/pkg/obsmetrics"
 )
 
 type bucketSeries struct {
@@ -218,11 +216,7 @@ func TestExpositionSingleTypeLinePerFamily(t *testing.T) {
 	m.ObserveHandlerDuration(40 * time.Millisecond)
 	m.ObserveEnqueueWait(8 * time.Millisecond)
 	m.ObserveDedupLatency(2 * time.Millisecond)
-	m.ObserveQueueDepth(3)
 	m.ObserveCommandQueueFull()
-	m.SetDiagnosticsSource(func() obsmetrics.WebhookDiagnostics {
-		return obsmetrics.WebhookDiagnostics{WorkersConfigured: 8, QueueSize: 100, Pending: 1, InFlight: 1}
-	})
 
 	body := renderMetrics(t, m)
 

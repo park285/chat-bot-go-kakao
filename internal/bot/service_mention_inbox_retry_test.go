@@ -324,17 +324,23 @@ func TestWebhookInboxCarrierRowSucceedsWhenMentionDigestReachesAttemptCap(t *tes
 	})
 
 	runtime, err := webhookinbox.NewRuntime(t.Context(), store, NewIrisMessageHandler(service), webhookinbox.RuntimeConfig{
-		Workers:         1,
-		QueueSize:       2,
-		JobTimeout:      2 * time.Second,
-		MaxQueueAge:     5 * time.Second,
-		CleanupTimeout:  time.Second,
-		PollInterval:    time.Millisecond,
-		ClaimBatchSize:  2,
-		ProcessingLease: 10 * time.Second,
-		RetryBaseDelay:  time.Millisecond,
-		MaxAttempts:     6,
-		Logger:          slog.New(slog.DiscardHandler),
+		Workers:             1,
+		QueueSize:           2,
+		JobTimeout:          2 * time.Second,
+		MaxQueueAge:         5 * time.Second,
+		CleanupTimeout:      time.Second,
+		FinalizeConcurrency: 1,
+		FinalizeCapacity:    3,
+		PollInterval:        time.Millisecond,
+		ClaimBatchSize:      2,
+		ProcessingLease:     10 * time.Second,
+		RetryBaseDelay:      time.Millisecond,
+		MaxAttempts:         6,
+		TerminalRetention:   time.Hour,
+		PruneInterval:       time.Minute,
+		PruneBatchSize:      1,
+		PruneMaxBatches:     1,
+		Logger:              slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
 		t.Fatalf("NewRuntime() error = %v", err)

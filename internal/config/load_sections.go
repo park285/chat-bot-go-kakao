@@ -23,9 +23,7 @@ func loadConfigFromEnvWithOptions(ctx context.Context, role string, level slog.L
 		return cfg, nil
 	}
 
-	if err := applyBotRuntimeEnvConfigWithOptions(ctx, cfg, botRuntimeEnvConfigOptions{
-		SkipWebhookWorkerProfile: options.SkipBotWebhookProfile,
-	}); err != nil {
+	if err := applyBotRuntimeEnvConfig(ctx, cfg); err != nil {
 		return nil, fmt.Errorf("apply bot runtime env config: %w", err)
 	}
 
@@ -34,8 +32,6 @@ func loadConfigFromEnvWithOptions(ctx context.Context, role string, level slog.L
 	if err := applyDatabaseRuntimeEnvConfig(cfg); err != nil {
 		return nil, fmt.Errorf("apply database runtime env config: %w", err)
 	}
-
-	applyChatBotJobProfile(cfg)
 
 	if err := validateCommandAskTimeout(cfg.CommandAskJobTimeout, cfg.CLIProxyStreamTimeout, cfg.CommandCleanupTimeout); err != nil {
 		return nil, fmt.Errorf("validate command timeout budget: %w", err)

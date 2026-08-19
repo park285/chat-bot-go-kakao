@@ -12,18 +12,14 @@ import (
 	"sync/atomic"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	"github.com/park285/shared-go/pkg/workerconfig"
 )
 
 const (
-	irisStubWorkerProfileID = "chatbotgo-garak-e2e"
-	irisStubMaxReplyBytes   = 1 << 20
-	irisReplyTypeText       = "text"
+	irisStubMaxReplyBytes = 1 << 20
+	irisReplyTypeText     = "text"
 )
 
 type IrisStub struct {
-	diagnostics []byte
-
 	mu        sync.Mutex
 	pending   map[string]*ReplyWaiter
 	discarded atomic.Int64
@@ -36,31 +32,8 @@ type ReplyWaiter struct {
 }
 
 func NewIrisStub() (*IrisStub, error) {
-	profile := workerconfig.DefaultIrisBotWebhookWorkerProfile()
-
-	profile.ProfileID = irisStubWorkerProfileID
-
-	diagnostics, err := json.Marshal(map[string]any{
-		"state": "running",
-		"workers": map[string]any{
-			"webhook": map[string]any{
-				"webhookPipeline": map[string]any{
-					"profileEnabled": true,
-					"profileVersion": profile.Version,
-					"profileId":      profile.ProfileID,
-					"profileHash":    profile.ProfileHash(),
-					"workerProfile":  json.RawMessage(profile.CanonicalJSON()),
-				},
-			},
-		},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("marshal Iris stub diagnostics: %w", err)
-	}
-
 	return &IrisStub{
-		diagnostics: diagnostics,
-		pending:     make(map[string]*ReplyWaiter),
+		pending: make(map[string]*ReplyWaiter),
 	}, nil
 }
 
@@ -131,17 +104,6 @@ func (s *IrisStub) ServeHTTP(writer http.ResponseWriter, request *http.Request) 
 		}
 
 		writer.WriteHeader(http.StatusOK)
-	case "/diagnostics/runtime":
-		if request.Method != http.MethodGet {
-			writer.WriteHeader(http.StatusMethodNotAllowed)
-
-			return
-		}
-
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusOK)
-
-		_, _ = writer.Write(s.diagnostics)
 	case "/reply":
 		s.serveReply(writer, request)
 	default:

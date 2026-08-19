@@ -35,28 +35,28 @@ func TestWithDefaultOptions(t *testing.T) {
 		t.Fatalf("SessionAppendTimeout = %v, want %v", got.SessionAppendTimeout, 3*time.Second)
 	}
 
-	if got.CommandWorkers != 4 {
-		t.Fatalf("CommandWorkers = %d, want %d", got.CommandWorkers, 4)
+	if got.CommandWorkers != 0 {
+		t.Fatalf("CommandWorkers = %d, want profile-owned zero preserved", got.CommandWorkers)
 	}
 
-	if got.CommandQueueSize != 128 {
-		t.Fatalf("CommandQueueSize = %d, want %d", got.CommandQueueSize, 128)
+	if got.CommandQueueSize != 0 {
+		t.Fatalf("CommandQueueSize = %d, want profile-owned zero preserved", got.CommandQueueSize)
 	}
 
-	if got.ChatSummaryWorkers != 4 {
-		t.Fatalf("ChatSummaryWorkers = %d, want %d", got.ChatSummaryWorkers, 4)
+	if got.ChatSummaryWorkers != 0 {
+		t.Fatalf("ChatSummaryWorkers = %d, want profile-owned zero preserved", got.ChatSummaryWorkers)
 	}
 
-	if got.ChatSummaryQueueSize != 64 {
-		t.Fatalf("ChatSummaryQueueSize = %d, want %d", got.ChatSummaryQueueSize, 64)
+	if got.ChatSummaryQueueSize != 0 {
+		t.Fatalf("ChatSummaryQueueSize = %d, want profile-owned zero preserved", got.ChatSummaryQueueSize)
 	}
 
-	if got.DrawWorkers != 2 {
-		t.Fatalf("DrawWorkers = %d, want %d", got.DrawWorkers, 2)
+	if got.DrawWorkers != 0 {
+		t.Fatalf("DrawWorkers = %d, want profile-owned zero preserved", got.DrawWorkers)
 	}
 
-	if got.DrawQueueSize != 32 {
-		t.Fatalf("DrawQueueSize = %d, want %d", got.DrawQueueSize, 32)
+	if got.DrawQueueSize != 0 {
+		t.Fatalf("DrawQueueSize = %d, want profile-owned zero preserved", got.DrawQueueSize)
 	}
 }
 

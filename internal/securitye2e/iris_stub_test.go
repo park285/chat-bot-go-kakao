@@ -1,9 +1,7 @@
 package securitye2e
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,10 +9,9 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	"github.com/park285/shared-go/pkg/workerconfig"
 )
 
-func TestIrisStubServesReadinessAndStrictWorkerProfile(t *testing.T) {
+func TestIrisStubServesReadinessWithoutWorkerProfileAPI(t *testing.T) {
 	stub, err := NewIrisStub()
 	if err != nil {
 		t.Fatalf("NewIrisStub() error = %v", err)
@@ -29,18 +26,8 @@ func TestIrisStubServesReadinessAndStrictWorkerProfile(t *testing.T) {
 
 	diagnostics := httptest.NewRecorder()
 	stub.ServeHTTP(diagnostics, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/diagnostics/runtime", http.NoBody))
-
-	if diagnostics.Code != http.StatusOK {
-		t.Fatalf("diagnostics status = %d", diagnostics.Code)
-	}
-
-	envelope, err := workerconfig.DecodeRuntimeWorkerProfileEnvelope(bytes.NewReader(diagnostics.Body.Bytes()))
-	if err != nil {
-		t.Fatalf("DecodeRuntimeWorkerProfileEnvelope() error = %v", err)
-	}
-
-	if envelope.ProfileID != irisStubWorkerProfileID || envelope.ProducerHash == "" {
-		t.Fatalf("worker profile envelope = %#v", envelope)
+	if diagnostics.Code != http.StatusNotFound {
+		t.Fatalf("retired diagnostics status = %d, want %d", diagnostics.Code, http.StatusNotFound)
 	}
 }
 

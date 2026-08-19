@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/park285/shared-go/pkg/workerconfig"
 )
 
 func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
@@ -24,8 +22,8 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("IrisBotToken = %q, want %q", cfg.IrisBotToken, testIrisBotFixture)
 	}
 
-	if !strings.HasPrefix(cfg.IrisBaseURL, "http://127.0.0.1:") {
-		t.Fatalf("IrisBaseURL = %q, want local diagnostics server URL", cfg.IrisBaseURL)
+	if cfg.IrisBaseURL != "https://iris.example" {
+		t.Fatalf("IrisBaseURL = %q", cfg.IrisBaseURL)
 	}
 
 	if cfg.IrisMaxIdleConns != 30 || cfg.IrisMaxIdleConnsPerHost != 12 || cfg.IrisIdleConnTimeout != 75*time.Second {
@@ -52,12 +50,11 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 func assertLoadedDrawConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	if cfg.DrawWorkers != 3 || cfg.DrawQueueSize != 24 {
-		t.Fatalf("draw queue = (%d,%d), want (3,24)", cfg.DrawWorkers, cfg.DrawQueueSize)
+	if cfg.DrawWorkers != 2 || cfg.DrawQueueSize != 32 {
+		t.Fatalf("draw queue = (%d,%d), want (2,32)", cfg.DrawWorkers, cfg.DrawQueueSize)
 	}
-
-	if cfg.DrawWorkerProfile.Version != 2 || cfg.DrawWorkerProfile.ProfileID != "chatbotgo-draw-env" || cfg.DrawWorkerProfile.Hash == "" || cfg.DrawWorkerProfile.Source != "env" {
-		t.Fatalf("draw worker profile = %#v, want env profile with hash", cfg.DrawWorkerProfile)
+	if cfg.WorkerProfile == nil || cfg.WorkerProfile.Loaded.Profile.ProfileID != "chatbotgo-test" {
+		t.Fatalf("worker profile = %#v", cfg.WorkerProfile)
 	}
 }
 
@@ -144,32 +141,28 @@ func assertLoadedSessionAndDatabaseConfig(t *testing.T, cfg *Config) {
 func assertLoadedWebhookConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	if cfg.WebhookMaxBodyBytes != 131072 {
-		t.Fatalf("WebhookMaxBodyBytes = %d, want %d", cfg.WebhookMaxBodyBytes, int64(131072))
+	if cfg.WebhookMaxBodyBytes != 1048576 {
+		t.Fatalf("WebhookMaxBodyBytes = %d", cfg.WebhookMaxBodyBytes)
 	}
 
-	if cfg.WebhookWorkerCount != 18 {
-		t.Fatalf("WebhookWorkerCount = %d, want 18", cfg.WebhookWorkerCount)
+	if cfg.WebhookWorkerCount != 16 {
+		t.Fatalf("WebhookWorkerCount = %d, want 16", cfg.WebhookWorkerCount)
 	}
 
-	if cfg.WebhookQueueSize != 512 {
-		t.Fatalf("WebhookQueueSize = %d, want 512", cfg.WebhookQueueSize)
+	if cfg.WebhookQueueSize != 128 {
+		t.Fatalf("WebhookQueueSize = %d, want 128", cfg.WebhookQueueSize)
 	}
 
-	if cfg.WebhookEnqueueTimeout != 75*time.Millisecond {
-		t.Fatalf("WebhookEnqueueTimeout = %v, want 75ms", cfg.WebhookEnqueueTimeout)
+	if cfg.WebhookEnqueueTimeout != 30*time.Second {
+		t.Fatalf("WebhookEnqueueTimeout = %v, want 30s", cfg.WebhookEnqueueTimeout)
 	}
 
-	if cfg.WebhookHandlerTimeout != 35*time.Second {
-		t.Fatalf("WebhookHandlerTimeout = %v, want 35s", cfg.WebhookHandlerTimeout)
+	if cfg.WebhookHandlerTimeout != 2*time.Minute {
+		t.Fatalf("WebhookHandlerTimeout = %v, want 2m", cfg.WebhookHandlerTimeout)
 	}
 
-	if cfg.WorkerProfileVersion != workerconfig.CurrentVersion {
-		t.Fatalf("WorkerProfileVersion = %d, want %d", cfg.WorkerProfileVersion, workerconfig.CurrentVersion)
-	}
-
-	if cfg.WorkerProfileHash == "" {
-		t.Fatal("WorkerProfileHash is empty")
+	if cfg.WorkerProfile == nil || cfg.WorkerProfile.Loaded.Hash == "" {
+		t.Fatal("WorkerProfile is missing")
 	}
 }
 

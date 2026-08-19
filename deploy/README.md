@@ -11,6 +11,8 @@
 
 The production metrics listener binds inside the container and requires a bearer token of at least 32 bytes. By default, Compose reads it through `CHATBOTGO_METRICS_AUTH_TOKEN_FILE=/run/chatbotgo/certs/metrics-auth-token`; health and readiness endpoints remain on their existing listeners and do not use this token.
 
+`cmd/bot` also requires the read-only `/run/chatbotgo/stack-worker-profile.json` mount. The redeploy script runs `--check-worker-profile` against that exact mount before stopping the running bot.
+
 Use repository scripts for operational restarts:
 
 ```bash

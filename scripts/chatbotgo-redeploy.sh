@@ -365,6 +365,9 @@ fi
 log_step "checking shared infra transition"
 guard_postgres_image_transition
 
+log_step "validating stack worker profile"
+compose run --rm --no-deps --entrypoint /app/chat-bot bot-chatbotgo --check-worker-profile
+
 log_step "stopping chatbotgo before shared infra mutation"
 compose stop bot-chatbotgo
 

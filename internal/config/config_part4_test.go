@@ -63,8 +63,7 @@ func applyValidIrisRuntimeConfig(cfg *Config) {
 	cfg.IrisMaxIdleConns = 10
 	cfg.IrisMaxIdleConnsPerHost = 10
 	cfg.IrisIdleConnTimeout = 90 * time.Second
-	cfg.WorkerProfileVersion = 1
-	cfg.WorkerProfileHash = "runtime-profile-hash"
+	cfg.WorkerProfile = &BotWorkerProfile{}
 	cfg.ImageQuotaDaily = 0
 	cfg.ImageQuotaExemptRoomIDs = []string{"room-1"}
 	cfg.ImageQuotaExemptUserIDs = []string{"user-1"}

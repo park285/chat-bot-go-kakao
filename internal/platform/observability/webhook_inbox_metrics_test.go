@@ -72,28 +72,6 @@ func TestInboxDeadLetterCountersStayVisibleWhenIdle(t *testing.T) {
 	}
 }
 
-func TestWorkerOutcomesExposePermanentFailureLabel(t *testing.T) {
-	t.Parallel()
-
-	metrics := NewMetrics()
-	metrics.SetWorkerDiagnosticsSource(func() map[string]WorkerPoolDiagnostics {
-		return map[string]WorkerPoolDiagnostics{
-			"inbox": {Outcomes: map[string]uint64{"permanent": 2, "failed": 3}},
-		}
-	})
-
-	body := scrapeMetrics(t, metrics)
-
-	for _, expected := range []string{
-		`chat_bot_worker_outcomes_total{lane="inbox",outcome="permanent"} 2`,
-		`chat_bot_worker_outcomes_total{lane="inbox",outcome="failed"} 3`,
-	} {
-		if !hasExactMetricLine(body, expected) {
-			t.Fatalf("metrics missing %q\n%s", expected, body)
-		}
-	}
-}
-
 func TestInboxDiagnosticsAreOmittedWithoutSource(t *testing.T) {
 	t.Parallel()
 

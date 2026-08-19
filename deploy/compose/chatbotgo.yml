@@ -69,6 +69,7 @@ services:
       CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK: ${CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK:-true}
       CHATBOTGO_METRICS_AUTH_TOKEN_FILE: ${CHATBOTGO_METRICS_AUTH_TOKEN_FILE:-/run/chatbotgo/certs/metrics-auth-token}
       CHATBOTGO_PPROF_ADDR: ${CHATBOTGO_PPROF_ADDR:-}
+      STACK_WORKER_PROFILE_FILE: /run/chatbotgo/stack-worker-profile.json
     healthcheck:
       <<: *go-healthcheck
       test: ["CMD", "/app/healthcheck", "https://127.0.0.1:31001/health"]
@@ -86,6 +87,7 @@ services:
       - "vnic-kapu-iris-seoul-fk.tail742dd8.ts.net:100.100.1.5"
     volumes:
       - /etc/stack-secrets/chatbotgo/certs:/run/chatbotgo/certs:ro
+      - /etc/stack-secrets/chatbotgo/stack-worker-profile.json:/run/chatbotgo/stack-worker-profile.json:ro
       - ../../logs:/app/logs
     networks:
       - default

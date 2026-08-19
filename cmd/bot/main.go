@@ -19,9 +19,9 @@ import (
 
 func main() {
 	checkWorkerProfile := flag.Bool(
-		"check-iris-worker-profile",
+		"check-worker-profile",
 		false,
-		"Iris runtime worker profile을 fetch해 strict profile 부팅 가부를 점검하고 종료(부팅 안 함)",
+		"로컬 Stack Worker Profile을 실제 부팅 경로와 동일하게 검증하고 종료",
 	)
 
 	flag.Parse()
@@ -29,7 +29,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 
 	if *checkWorkerProfile {
-		code := runIrisWorkerProfileCheck(ctx)
+		code := runWorkerProfileCheck()
 
 		stop()
 		os.Exit(code)
@@ -70,28 +70,22 @@ func reportAppRunFailure(writer io.Writer, err error) {
 	)
 }
 
-func runIrisWorkerProfileCheck(ctx context.Context) int {
-	cfg, err := config.LoadBotForPreflight(ctx)
+func runWorkerProfileCheck() int {
+	cfg, err := config.LoadBot()
 	if err != nil {
-		slog.Error("iris_worker_profile_preflight_load_failed", slog.Any("error", err))
+		slog.Error("worker_profile_check_failed", slog.Any("error", err))
 
 		return 1
 	}
 
-	preflight := cfg.PreflightIrisWorkerProfile(ctx)
-
-	encoded, err := json.MarshalIndent(preflight, "", "  ")
+	encoded, err := json.MarshalIndent(cfg.WorkerProfile.IdentitySummary(), "", "  ")
 	if err != nil {
-		slog.Error("iris_worker_profile_preflight_encode_failed", slog.Any("error", err))
+		slog.Error("worker_profile_check_encode_failed", slog.Any("error", err))
 
 		return 1
 	}
 
 	fmt.Println(string(encoded))
 
-	if preflight.StrictWouldPass {
-		return 0
-	}
-
-	return 1
+	return 0
 }

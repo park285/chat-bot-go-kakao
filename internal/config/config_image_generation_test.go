@@ -1,7 +1,6 @@
 package config
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
@@ -385,13 +384,4 @@ func TestValidateBotRequiresForcedImageGrounding(t *testing.T) {
 	cfg.ImageGenerationGrounding = "off"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(), "IMAGE_GENERATION_GROUNDING must be force")
-}
-
-func TestLoadWorkerProfileRejectsRetiredFallbackReserve(t *testing.T) {
-	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{"version":2,"profile_id":"retired-fallback","draw_pool":{"fallback_reserve_ms":19000}}`)
-
-	_, err := loadDrawWorkerProfileFromEnv(2, 32)
-	if err == nil || !strings.Contains(err.Error(), `unknown field "fallback_reserve_ms"`) {
-		t.Fatalf("loadDrawWorkerProfileFromEnv() error = %v, want retired fallback_reserve_ms rejection", err)
-	}
 }

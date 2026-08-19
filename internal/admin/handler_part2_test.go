@@ -115,36 +115,17 @@ func TestHandlerAuditListInvalidCursor(t *testing.T) {
 	}
 }
 
-func TestBuildStatusResponseWithWebhookReceive(t *testing.T) {
+func TestBuildStatusResponse(t *testing.T) {
 	t.Parallel()
 
-	resp := BuildStatusResponseWithWebhookReceive(&config.Config{
+	resp := BuildStatusResponse(&config.Config{
 		GuardConfig: config.GuardConfig{
 			GuardEnabled: true,
 		},
 		Session: config.SessionConfig{
 			MaxTurns: 12,
 		},
-		WebhookConfig: config.WebhookConfig{
-			WorkerProfileHash: "profile-hash-1",
-		},
-	}, nil, DependencyStatus{}, nil, &WebhookReceiveSummary{
-		WorkersConfigured: 8,
-		QueueSize:         64,
-		Pending:           3,
-		InFlight:          2,
-		EnqueueRejected:   1,
-		QueueFullCount:    1,
-		HandlerTimeouts:   4,
-	})
-
-	if resp.Runtime.WebhookReceive == nil {
-		t.Fatal("WebhookReceive = nil, want diagnostics")
-	}
-
-	if resp.Runtime.WebhookReceive.Pending != 3 || resp.Runtime.WebhookReceive.InFlight != 2 {
-		t.Fatalf("WebhookReceive = %+v", resp.Runtime.WebhookReceive)
-	}
+	}, nil, DependencyStatus{}, nil)
 
 	if !resp.Runtime.GuardEnabled {
 		t.Fatal("GuardEnabled = false, want true")
@@ -154,9 +135,6 @@ func TestBuildStatusResponseWithWebhookReceive(t *testing.T) {
 		t.Fatalf("SessionMaxTurns = %d, want 12", resp.Runtime.SessionMaxTurns)
 	}
 
-	if resp.Runtime.WorkerProfileHash != "profile-hash-1" {
-		t.Fatalf("WorkerProfileHash = %q, want profile-hash-1", resp.Runtime.WorkerProfileHash)
-	}
 }
 
 func TestQueryParsingHelpers(t *testing.T) {

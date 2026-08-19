@@ -2,49 +2,44 @@ package session
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
-func (r *MemoryV2Runtime) configureCompactionPool(opts MemoryV2Options) {
+func (r *MemoryV2Runtime) configureCompactionPool(opts MemoryV2Options) error {
 	if r == nil {
-		return
+		return nil
 	}
 
 	r.compactPoolMu.Lock()
 	defer r.compactPoolMu.Unlock()
 
 	if r.compactPool != nil {
-		return
+		return nil
 	}
 
 	r.compactPoolConfig = workerpool.ManagedConfig{
-		Workers:         positiveMemoryV2Int(opts.CompactionWorkers, defaultMemoryV2CompactionWorkers),
-		QueueSize:       positiveMemoryV2Int(opts.CompactionQueueSize, defaultMemoryV2CompactionQueueSize),
-		FinalizeTimeout: positiveMemoryV2Duration(opts.CompactionCleanupTimeout, defaultMemoryV2CompactionCleanupTimeout),
-		Logger:          r.logger,
+		Workers:             opts.CompactionWorkers,
+		QueueSize:           opts.CompactionQueueSize,
+		FinalizeTimeout:     opts.CompactionCleanupTimeout,
+		FinalizeConcurrency: opts.CompactionFinalizeConcurrency,
+		FinalizeQueueSize:   opts.CompactionFinalizeCapacity,
+		Logger:              r.logger,
 	}
-	r.compactMaxQueueAge = positiveMemoryV2Duration(opts.CompactionMaxQueueAge, defaultMemoryV2CompactionMaxQueueAge)
-}
-
-func positiveMemoryV2Int(value, fallback int) int {
-	if value > 0 {
-		return value
+	if opts.CompactionMaxQueueAge <= 0 {
+		return fmt.Errorf("compaction max queue age must be positive")
 	}
-
-	return fallback
-}
-
-func positiveMemoryV2Duration(value, fallback time.Duration) time.Duration {
-	if value > 0 {
-		return value
+	pool, err := workerpool.NewManagedPool(r.compactPoolConfig)
+	if err != nil {
+		return err
 	}
-
-	return fallback
+	r.compactPool = pool
+	r.compactMaxQueueAge = opts.CompactionMaxQueueAge
+	return nil
 }
 
 func (r *MemoryV2Runtime) markPendingCompaction(sid string) {
@@ -141,10 +136,6 @@ func (r *MemoryV2Runtime) compactionPool() *workerpool.ManagedPool {
 
 	if r.compactPoolClosed {
 		return nil
-	}
-
-	if r.compactPool == nil {
-		r.compactPool = workerpool.NewManaged(r.compactPoolConfig)
 	}
 
 	return r.compactPool

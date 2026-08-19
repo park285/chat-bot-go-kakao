@@ -25,23 +25,6 @@ type WorkerPoolDiagnostics struct {
 	FinalizerPanicked            uint64
 }
 
-func (m *Metrics) ObserveWorkerProfile(expectedHash, observedHash string, observedAt time.Time) {
-	if m == nil {
-		return
-	}
-
-	match := int64(0)
-
-	if expectedHash != "" && expectedHash == observedHash {
-		match = 1
-	} else {
-		m.workerProfileDrift.Add(1)
-	}
-
-	m.workerProfileMatch.Store(match)
-	m.irisProfileObservedAt.Store(observedAt.UTC().Unix())
-}
-
 func (m *Metrics) SetWorkerDiagnosticsSource(source func() map[string]WorkerPoolDiagnostics) {
 	if m == nil {
 		return

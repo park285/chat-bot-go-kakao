@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -45,7 +44,6 @@ func failClosedEnvKeys() []struct {
 		{key: "IMAGE_QUOTA_EXEMPT_ROOM_IDS", helperResolved: true},
 		{key: "IMAGE_QUOTA_EXEMPT_USER_IDS", helperResolved: true},
 		{key: "CHATBOTGO_HTTP_TRANSPORTS", helperResolved: true},
-		{key: "CHATBOTGO_WORKER_PROFILE_JSON"},
 	}
 }
 
@@ -306,44 +304,6 @@ func TestAmbientEnvClearListCoversEveryHelperResolvedFailClosedKey(t *testing.T)
 
 		if call.callee == "secretFileOnly" && !cleared[call.key] {
 			t.Errorf("%s:%d: secretFileOnly(%q) rejects inline values but %s is missing from ambientEnvKeysClearedForTests", call.path, call.line, call.key, call.key)
-		}
-	}
-}
-
-// 헬퍼를 거치지 않고 os.Getenv로 직접 읽는 키는 위 스캔이 발견하지 못해 손으로 등록해야
-// 한다. 등록이 낡아 가리키는 곳이 사라지는 것만이라도 게이트가 잡는다.
-func TestManuallyRegisteredFailClosedEnvKeysStillExistInProduction(t *testing.T) {
-	t.Parallel()
-
-	manual := make([]string, 0)
-
-	for _, spec := range failClosedEnvKeys() {
-		if !spec.helperResolved {
-			manual = append(manual, spec.key)
-		}
-	}
-
-	slices.Sort(manual)
-
-	if len(manual) == 0 {
-		t.Fatal("no manually registered fail-closed env keys; this gate exists only because some keys bypass the fail-closed helpers")
-	}
-
-	sources := productionGoSources(t)
-
-	for _, key := range manual {
-		found := false
-
-		for _, source := range sources {
-			if strings.Contains(source, `"`+key+`"`) || strings.Contains(source, `"`+key+`_FILE"`) {
-				found = true
-
-				break
-			}
-		}
-
-		if !found {
-			t.Errorf("%s is registered in failClosedEnvKeys as a manual entry but no production source reads it; helperResolved keys are discovered automatically, manual ones are not", key)
 		}
 	}
 }

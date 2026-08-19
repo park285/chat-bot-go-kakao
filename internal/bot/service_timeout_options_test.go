@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func TestWithDefaultOptionsDerivesCommandAskBudget(t *testing.T) {
+func TestWithDefaultOptionsDoesNotDeriveWorkerBudgets(t *testing.T) {
 	t.Parallel()
 
 	got := withDefaultOptions(&Options{})
@@ -14,16 +14,16 @@ func TestWithDefaultOptionsDerivesCommandAskBudget(t *testing.T) {
 		t.Fatalf("StreamGenerationTimeout = %v, want 3m", got.StreamGenerationTimeout)
 	}
 
-	if got.CommandCleanupTimeout != 15*time.Second {
-		t.Fatalf("CommandCleanupTimeout = %v, want 15s", got.CommandCleanupTimeout)
+	if got.CommandCleanupTimeout != 0 {
+		t.Fatalf("CommandCleanupTimeout = %v, want profile-owned zero preserved", got.CommandCleanupTimeout)
 	}
 
-	if got.CommandAskJobTimeout != 3*time.Minute+15*time.Second {
-		t.Fatalf("CommandAskJobTimeout = %v, want 3m15s", got.CommandAskJobTimeout)
+	if got.CommandAskJobTimeout != 0 {
+		t.Fatalf("CommandAskJobTimeout = %v, want profile-owned zero preserved", got.CommandAskJobTimeout)
 	}
 
-	if got.CommandImageJobTimeout != 135*time.Second {
-		t.Fatalf("CommandImageJobTimeout = %v, want 135s", got.CommandImageJobTimeout)
+	if got.CommandImageJobTimeout != 0 {
+		t.Fatalf("CommandImageJobTimeout = %v, want profile-owned zero preserved", got.CommandImageJobTimeout)
 	}
 }
 
@@ -40,6 +40,7 @@ func TestWithDefaultOptionsPreservesValidExplicitAskBudget(t *testing.T) {
 			CommandAskJobTimeout:  explicit,
 		},
 	})
+	applyTestWorkerOptions(got)
 
 	if got.CommandAskJobTimeout != explicit {
 		t.Fatalf("explicit CommandAskJobTimeout = %v, want %v", got.CommandAskJobTimeout, explicit)
@@ -95,6 +96,7 @@ func TestValidateServiceOptionsRejectsUnderBudgetAndNegativeValues(t *testing.T)
 			t.Parallel()
 
 			opts := withDefaultOptions(&test.opts)
+			applyTestWorkerOptions(opts)
 
 			opts.MarkdownReplier = &stubMarkdownReplier{}
 
@@ -116,6 +118,7 @@ func TestValidateServiceOptionsRejectsTypedNilMediaClient(t *testing.T) {
 		ImageOptions:    ImageOptions{MediaClient: mediaClient},
 		MarkdownReplier: &stubMarkdownReplier{},
 	})
+	applyTestWorkerOptions(opts)
 	err := validateServiceOptions(opts)
 
 	if err == nil || !strings.Contains(err.Error(), "media client must not be a typed nil") {

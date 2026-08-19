@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/park285/shared-go/pkg/obsmetrics"
 )
 
 func renderMetrics(t *testing.T, m *Metrics) string {
@@ -22,6 +20,15 @@ func renderMetrics(t *testing.T, m *Metrics) string {
 	}
 
 	return rec.Body.String()
+}
+
+func hasExactMetricLine(body, want string) bool {
+	for line := range strings.Lines(body) {
+		if strings.TrimSuffix(line, "\n") == want {
+			return true
+		}
+	}
+	return false
 }
 
 func TestObserveHandlerDurationRecordsHistogram(t *testing.T) {
@@ -70,7 +77,7 @@ func TestObserveDedupLatencyRecordsHistogram(t *testing.T) {
 	}
 }
 
-func TestObserveQueueDepthSetsGauge(t *testing.T) {
+func TestWebhookWorkerQueueAliasIsNotExported(t *testing.T) {
 	t.Parallel()
 
 	m := NewMetrics()
@@ -79,61 +86,8 @@ func TestObserveQueueDepthSetsGauge(t *testing.T) {
 
 	body := renderMetrics(t, m)
 
-	if !strings.Contains(body, "chat_bot_webhook_queue_depth 3") {
-		t.Fatalf("queue depth gauge not set to latest value:\n%s", body)
-	}
-}
-
-func TestWebhookDiagnosticsExportedToMetrics(t *testing.T) {
-	t.Parallel()
-
-	m := NewMetrics()
-	m.SetDiagnosticsSource(func() obsmetrics.WebhookDiagnostics {
-		return obsmetrics.WebhookDiagnostics{
-			WorkersConfigured: 16,
-			QueueSize:         1000,
-			Pending:           4,
-			InFlight:          2,
-			EnqueueRejected:   9,
-			QueueFullCount:    5,
-			HandlerTimeouts:   3,
-		}
-	})
-
-	body := renderMetrics(t, m)
-
-	for _, want := range []string{
-		"chat_bot_webhook_workers_configured 16",
-		"chat_bot_webhook_queue_size 1000",
-		"chat_bot_webhook_pending 4",
-		"chat_bot_webhook_inflight 2",
-		"chat_bot_webhook_enqueue_rejected_total 9",
-		"chat_bot_webhook_queue_full_total 5",
-		"chat_bot_webhook_handler_timeouts_total 3",
-	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("body missing %q:\n%s", want, body)
-		}
-	}
-}
-
-func TestWebhookDiagnosticsGaugesMoveWithSource(t *testing.T) {
-	t.Parallel()
-
-	pending := 1
-	m := NewMetrics()
-	m.SetDiagnosticsSource(func() obsmetrics.WebhookDiagnostics {
-		return obsmetrics.WebhookDiagnostics{Pending: pending}
-	})
-
-	if !strings.Contains(renderMetrics(t, m), "chat_bot_webhook_pending 1") {
-		t.Fatal("initial pending not exported")
-	}
-
-	pending = 42
-
-	if !strings.Contains(renderMetrics(t, m), "chat_bot_webhook_pending 42") {
-		t.Fatal("pending gauge did not move with source")
+	if strings.Contains(body, "chat_bot_webhook_queue_depth") {
+		t.Fatalf("retired queue depth alias is still exported:\n%s", body)
 	}
 }
 

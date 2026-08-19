@@ -89,8 +89,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"IMAGE_QUOTA_DAILY":                       "9",
 		"IMAGE_QUOTA_EXEMPT_ROOM_IDS":             "room-1,room-2",
 		"IMAGE_QUOTA_EXEMPT_USER_IDS":             "user-1,user-2",
-		"DRAW_WORKERS":                            "3",
-		"DRAW_QUEUE_SIZE":                         "24",
+		"STACK_WORKER_PROFILE_FILE":               filepath.Join("testdata", "stack-worker-profile.json"),
 		"CLIPROXY_BASE_URL":                       "http://proxy.example/v1",
 		"CLIPROXY_API_KEY":                        testCLIProxyAPIKey,
 		"CHAT_MODEL":                              DefaultChatModel,
@@ -184,9 +183,6 @@ func setLoadTestEnv(t *testing.T) {
 	t.Setenv("CHATBOTGO_METRICS_AUTH_TOKEN_FILE",
 		writeSecretFile(t, t.TempDir(), "metrics-auth-token", strings.Repeat("m", 32), 0o600))
 
-	server := newIrisRuntimeDiagnosticsServer(t, loadTestWorkerProfileDiagnosticsJSON())
-	t.Setenv("IRIS_BASE_URL", server.URL)
-	t.Setenv("IRIS_TRANSPORT", protocolHTTP1)
 }
 
 func assertConfigLoad(t *testing.T, cfg *Config) {
@@ -366,11 +362,11 @@ func assertLoadedRuntimeConfig(t *testing.T, cfg *Config) {
 		check(t, cfg)
 	}
 
-	if cfg.CommandWorkers != 12 {
-		t.Fatalf("CommandWorkers = %d, want 12", cfg.CommandWorkers)
+	if cfg.CommandWorkers != 10 {
+		t.Fatalf("CommandWorkers = %d, want 10", cfg.CommandWorkers)
 	}
 
-	if cfg.CommandQueueSize != 150 {
-		t.Fatalf("CommandQueueSize = %d, want 150", cfg.CommandQueueSize)
+	if cfg.CommandQueueSize != 100 {
+		t.Fatalf("CommandQueueSize = %d, want 100", cfg.CommandQueueSize)
 	}
 }

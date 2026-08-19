@@ -10,7 +10,6 @@ import (
 	iris "github.com/park285/iris-client-go/v2/iris"
 	"github.com/park285/iris-client-go/v2/valkeydedup"
 	"github.com/park285/iris-client-go/v2/webhook"
-	"github.com/park285/shared-go/pkg/obsmetrics"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -24,6 +23,12 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 	}
 
 	webhookOptions = append(webhookOptions, webhook.WithMessageDeduplicator(valkeydedup.NewMessageDeduplicator(valkeyClient)))
+	webhookOptions = append(webhookOptions,
+		webhook.WithWorkerCount(cfg.WebhookWorkerCount),
+		webhook.WithQueueSize(cfg.WebhookQueueSize),
+		webhook.WithEnqueueTimeout(cfg.WebhookEnqueueTimeout),
+		webhook.WithHandlerTimeout(cfg.WebhookHandlerTimeout),
+	)
 
 	if taskPool != nil {
 		webhookOptions = append(webhookOptions, webhook.WithTaskPool(taskPool))
@@ -33,7 +38,6 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 	if err != nil {
 		return nil, fmt.Errorf("new iris webhook handler: %w", err)
 	}
-
 	return wh, nil
 }
 
@@ -42,6 +46,7 @@ func buildIrisDurableWebhookHandler(ctx context.Context, logger *slog.Logger, me
 	if err != nil {
 		return nil, fmt.Errorf("configure durable Iris webhook: %w", err)
 	}
+	webhookOptions = append(webhookOptions, webhook.WithAdmitTimeout(cfg.WebhookEnqueueTimeout))
 
 	wh, err := iris.NewDurableWebhookHandler(newTracingAdmitter(admitter), webhookOptions...)
 	if err != nil {
@@ -63,10 +68,6 @@ func irisWebhookOptions(ctx context.Context, logger *slog.Logger, metrics *obser
 		webhook.WithWebhookLogger(logger),
 		webhook.WithContext(ctx),
 		webhook.WithMetrics(metrics),
-		webhook.WithWorkerCount(cfg.WebhookWorkerCount),
-		webhook.WithQueueSize(cfg.WebhookQueueSize),
-		webhook.WithEnqueueTimeout(cfg.WebhookEnqueueTimeout),
-		webhook.WithHandlerTimeout(cfg.WebhookHandlerTimeout),
 		webhook.WithDedupTTL(cfg.WebhookDedupTTL),
 		webhook.WithDedupTimeout(cfg.WebhookDedupTimeout),
 		webhook.WithMaxBodyBytes(cfg.WebhookMaxBodyBytes),
@@ -76,24 +77,10 @@ func irisWebhookOptions(ctx context.Context, logger *slog.Logger, metrics *obser
 	return webhookOptions, nil
 }
 
-func bindWebhookDiagnostics(metrics *observability.Metrics, wh *webhook.Handler) {
+func bindWebhookSignatureDiagnostics(metrics *observability.Metrics, wh *webhook.Handler) {
 	if metrics == nil || wh == nil {
 		return
 	}
 
 	observability.BindSignatureDiagnostics(metrics, wh)
-
-	metrics.SetDiagnosticsSource(func() obsmetrics.WebhookDiagnostics {
-		d := wh.Diagnostics()
-
-		return obsmetrics.WebhookDiagnostics{
-			WorkersConfigured: d.WorkersConfigured,
-			QueueSize:         d.QueueSize,
-			Pending:           d.Pending,
-			InFlight:          d.InFlight,
-			EnqueueRejected:   d.EnqueueRejected,
-			QueueFullCount:    d.QueueFullCount,
-			HandlerTimeouts:   d.HandlerTimeouts,
-		}
-	})
 }

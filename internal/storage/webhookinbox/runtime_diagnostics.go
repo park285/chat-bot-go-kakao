@@ -6,6 +6,7 @@ import (
 	"maps"
 	"time"
 
+	"github.com/park285/shared-go/pkg/workercontract"
 	"github.com/park285/shared-go/pkg/workerpool"
 )
 
@@ -18,6 +19,32 @@ const (
 type splitBacklogSnapshotStore interface {
 	readActiveBacklogSnapshot(context.Context) (activeBacklogSnapshot, error)
 	readTerminalBacklogSnapshot(context.Context) (terminalBacklogSnapshot, error)
+}
+
+func (r *Runtime) WorkerQueueSnapshot() workercontract.QueueSnapshot {
+	if r == nil || r.workerSampler == nil {
+		return (*workercontract.QueueSampler)(nil).Latest()
+	}
+	return r.workerSampler.Latest()
+}
+
+func (r *Runtime) WorkerExecutorSnapshot() workercontract.ExecutorSnapshot {
+	if r == nil || r.pool == nil {
+		return workercontract.ExecutorSnapshot{}
+	}
+	snapshot := r.pool.Snapshot()
+	return workercontract.ExecutorSnapshot{
+		RunningWorkers:      int64(snapshot.RunningWorkers),
+		InFlight:            int64(snapshot.InFlight),
+		OldestInFlightAgeMS: snapshot.OldestInFlightAge.Milliseconds(),
+	}
+}
+
+func (r *Runtime) WorkerTotalsSnapshot() workercontract.WorkerTotals {
+	if r == nil {
+		return workercontract.WorkerTotals{}
+	}
+	return r.workerTotals.Snapshot()
 }
 
 // Diagnostics는 worker outcome이 아니라 저장소 전이 기준으로 집계한 inbox 관측치다.
@@ -79,13 +106,33 @@ func (r *Runtime) recordFinalize(outcome workerpool.JobOutcome, transition Trans
 	}
 
 	r.snapshotMu.Lock()
-	defer r.snapshotMu.Unlock()
-
 	if err == nil {
 		r.outcomes[outcome]++
 	}
-
 	r.recordTransitionLocked(kind, transition.DeadReason)
+	r.snapshotMu.Unlock()
+
+	if err != nil {
+		switch outcome {
+		case workerpool.JobOutcomeSuccess, workerpool.JobOutcomeTimeout, workerpool.JobOutcomeCanceled, workerpool.JobOutcomePanic:
+			r.workerTotals.RecordAttempt(workercontract.AttemptOutcomeUnknown)
+		}
+		return
+	}
+	switch outcome {
+	case workerpool.JobOutcomeSuccess:
+		r.workerTotals.RecordAttempt(workercontract.AttemptSuccess)
+	case workerpool.JobOutcomeTimeout:
+		r.workerTotals.RecordAttempt(workercontract.AttemptTimeout)
+	case workerpool.JobOutcomeCanceled:
+		r.workerTotals.RecordAttempt(workercontract.AttemptCanceled)
+	case workerpool.JobOutcomePanic:
+		r.workerTotals.RecordAttempt(workercontract.AttemptPanic)
+	case workerpool.JobOutcomeStale:
+		r.workerTotals.RecordDiscard(workercontract.DiscardStale)
+	case workerpool.JobOutcomeShutdown:
+		r.workerTotals.RecordDiscard(workercontract.DiscardShutdown)
+	}
 }
 
 func (r *Runtime) recordTransition(transition Transition, err error) {

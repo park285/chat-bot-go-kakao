@@ -90,7 +90,6 @@ type ImageConfig struct {
 	CommandQueueSize            int
 	DrawWorkers                 int
 	DrawQueueSize               int
-	DrawWorkerProfile           ChatBotJobProfile
 }
 
 type AIUsageConfig struct {
@@ -110,48 +109,62 @@ type DatabaseConfig struct {
 }
 
 type WebhookConfig struct {
-	WebhookWorkerCount         int
-	WebhookQueueSize           int
-	WebhookEnqueueTimeout      time.Duration
-	WebhookHandlerTimeout      time.Duration
-	WorkerProfileVersion       int
-	WorkerProfileHash          string
-	IrisPipelineProfileHash    string
-	ChatbotJobProfileHash      string
-	EffectiveWorkerProfileHash string
-	WebhookDedupTTL            time.Duration
-	WebhookDedupTimeout        time.Duration
-	WebhookMaxBodyBytes        int64
+	WebhookWorkerCount    int
+	WebhookQueueSize      int
+	WebhookEnqueueTimeout time.Duration
+	WebhookHandlerTimeout time.Duration
+	WebhookDedupTTL       time.Duration
+	WebhookDedupTimeout   time.Duration
+	WebhookMaxBodyBytes   int64
 }
 
 type WorkerJobConfig struct {
-	InboxWorkers              int
-	InboxQueueSize            int
-	InboxJobTimeout           time.Duration
-	InboxMaxQueueAge          time.Duration
-	InboxCleanupTimeout       time.Duration
-	CommandAskJobTimeout      time.Duration
-	CommandImageJobTimeout    time.Duration
-	CommandLawJobTimeout      time.Duration
-	CommandSimJobTimeout      time.Duration
-	CommandMaxQueueAge        time.Duration
-	CommandCleanupTimeout     time.Duration
-	DrawJobTimeout            time.Duration
-	DrawMaxQueueAge           time.Duration
-	DrawCleanupTimeout        time.Duration
-	DrawPrimaryTimeout        time.Duration
-	DrawCleanupReserve        time.Duration
-	ChatSummaryWorkers        int
-	ChatSummaryQueueSize      int
-	ChatSummaryJobTimeout     time.Duration
-	ChatSummaryMaxQueueAge    time.Duration
-	ChatSummaryCleanupTimeout time.Duration
-	CompactionWorkers         int
-	CompactionQueueSize       int
-	CompactionJobTimeout      time.Duration
-	CompactionMaxQueueAge     time.Duration
-	CompactionCleanupTimeout  time.Duration
-	WorkerShutdownTimeout     time.Duration
+	InboxWorkers                   int
+	InboxQueueSize                 int
+	InboxJobTimeout                time.Duration
+	InboxMaxQueueAge               time.Duration
+	InboxCleanupTimeout            time.Duration
+	InboxFinalizeConcurrency       int
+	InboxFinalizeCapacity          int
+	InboxPollInterval              time.Duration
+	InboxClaimBatchSize            int
+	InboxProcessingLease           time.Duration
+	InboxRetryBaseDelay            time.Duration
+	InboxMaxAttempts               int
+	InboxTerminalRetention         time.Duration
+	InboxPruneInterval             time.Duration
+	InboxPruneBatchSize            int
+	InboxPruneMaxBatches           int
+	CommandAskJobTimeout           time.Duration
+	CommandImageJobTimeout         time.Duration
+	CommandLawJobTimeout           time.Duration
+	CommandSimJobTimeout           time.Duration
+	CommandMaxQueueAge             time.Duration
+	CommandCleanupTimeout          time.Duration
+	CommandFinalizeConcurrency     int
+	CommandFinalizeCapacity        int
+	DrawJobTimeout                 time.Duration
+	DrawMaxQueueAge                time.Duration
+	DrawCleanupTimeout             time.Duration
+	DrawFinalizeConcurrency        int
+	DrawFinalizeCapacity           int
+	DrawPrimaryTimeout             time.Duration
+	DrawCleanupReserve             time.Duration
+	ChatSummaryWorkers             int
+	ChatSummaryQueueSize           int
+	ChatSummaryJobTimeout          time.Duration
+	ChatSummaryMaxQueueAge         time.Duration
+	ChatSummaryCleanupTimeout      time.Duration
+	ChatSummaryFinalizeConcurrency int
+	ChatSummaryFinalizeCapacity    int
+	CompactionWorkers              int
+	CompactionQueueSize            int
+	CompactionJobTimeout           time.Duration
+	CompactionMaxQueueAge          time.Duration
+	CompactionCleanupTimeout       time.Duration
+	CompactionFinalizeConcurrency  int
+	CompactionFinalizeCapacity     int
+	WorkerShutdownTimeout          time.Duration
 }
 
 type MentionInboxConfig struct {
@@ -289,6 +302,8 @@ type Config struct {
 	GuardConfig
 	WebSearchConfig
 	LawBotConfig
+
+	WorkerProfile *BotWorkerProfile
 
 	ServerPort    int
 	LogLevel      slog.Level

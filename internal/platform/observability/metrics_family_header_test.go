@@ -4,27 +4,15 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/park285/shared-go/pkg/obsmetrics"
 )
 
-func TestExpositionEmitsSingleFamilyHeaderWithLaneSeries(t *testing.T) {
+func TestExpositionEmitsSingleFamilyHeader(t *testing.T) {
 	t.Parallel()
 
 	m := NewMetrics()
 
 	m.ObserveRequest()
 	m.ObserveHandlerDuration(40 * time.Millisecond)
-	m.SetDiagnosticsSource(func() obsmetrics.WebhookDiagnostics {
-		return obsmetrics.WebhookDiagnostics{WorkersConfigured: 8, QueueSize: 100, Pending: 1, InFlight: 1}
-	})
-	m.SetWorkerDiagnosticsSource(func() map[string]WorkerPoolDiagnostics {
-		return map[string]WorkerPoolDiagnostics{
-			"command": {QueueDepth: 1, Outcomes: map[string]uint64{"success": 11}, FinalizerPanicked: 1},
-			"draw":    {QueueDepth: 2, Outcomes: map[string]uint64{"timeout": 12}, FinalizerPanicked: 2},
-			"inbox":   {QueueDepth: 3, Outcomes: map[string]uint64{permanentLabel: 13}, FinalizerPanicked: 3},
-		}
-	})
 	m.SetInboxDiagnosticsSource(func() (InboxDiagnostics, bool) {
 		return InboxDiagnostics{
 			Transitions: map[string]uint64{"succeeded": 4, "retry": 5},
@@ -38,9 +26,6 @@ func TestExpositionEmitsSingleFamilyHeaderWithLaneSeries(t *testing.T) {
 	helpCounts, typeCounts := countFamilyHeaders(t, body)
 
 	for _, family := range []string{
-		"chat_bot_worker_queue_depth",
-		"chat_bot_worker_finalizer_panicked_total",
-		"chat_bot_worker_outcomes_total",
 		"chat_bot_worker_inbox_transitions_total",
 		"chat_bot_worker_inbox_dead_total",
 		"chat_bot_worker_inbox_dead_rows",
@@ -63,13 +48,6 @@ func TestExpositionEmitsSingleFamilyHeaderWithLaneSeries(t *testing.T) {
 	}
 
 	for _, sample := range []string{
-		`chat_bot_worker_queue_depth{lane="command"} 1`,
-		`chat_bot_worker_queue_depth{lane="draw"} 2`,
-		`chat_bot_worker_queue_depth{lane="inbox"} 3`,
-		`chat_bot_worker_finalizer_panicked_total{lane="inbox"} 3`,
-		`chat_bot_worker_outcomes_total{lane="command",outcome="success"} 11`,
-		`chat_bot_worker_outcomes_total{lane="draw",outcome="timeout"} 12`,
-		`chat_bot_worker_outcomes_total{lane="inbox",outcome="permanent"} 13`,
 		`chat_bot_worker_inbox_transitions_total{transition="succeeded"} 4`,
 		`chat_bot_worker_inbox_transitions_total{transition="retry"} 5`,
 		`chat_bot_worker_inbox_dead_total{reason="permanent"} 6`,
@@ -87,12 +65,8 @@ func TestExpositionKeepsFamilySamplesContiguous(t *testing.T) {
 	t.Parallel()
 
 	m := NewMetrics()
-	m.SetWorkerDiagnosticsSource(func() map[string]WorkerPoolDiagnostics {
-		return map[string]WorkerPoolDiagnostics{
-			"command": {QueueDepth: 1},
-			"draw":    {QueueDepth: 2},
-		}
-	})
+	m.ObserveRequest()
+	m.ObserveHandlerDuration(time.Millisecond)
 
 	body := renderMetrics(t, m)
 
@@ -127,21 +101,6 @@ func TestExpositionKeepsFamilySamplesContiguous(t *testing.T) {
 
 		seen[name] = true
 		current = name
-	}
-}
-
-func TestWorkerDiagnosticsOmitLaneFamiliesWithoutLanes(t *testing.T) {
-	t.Parallel()
-
-	m := NewMetrics()
-	m.SetWorkerDiagnosticsSource(func() map[string]WorkerPoolDiagnostics { return nil })
-
-	body := renderMetrics(t, m)
-
-	for _, family := range []string{"chat_bot_worker_queue_depth", "chat_bot_worker_outcomes_total"} {
-		if strings.Contains(body, family) {
-			t.Fatalf("empty lane set must not emit family %q header\n%s", family, body)
-		}
 	}
 }
 

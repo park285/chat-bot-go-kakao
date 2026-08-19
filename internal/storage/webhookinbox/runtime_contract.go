@@ -8,17 +8,11 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v2/webhook"
-)
-
-const (
-	defaultTerminalRetention = 7 * 24 * time.Hour
-	defaultPruneInterval     = 5 * time.Minute
-	defaultPruneBatchSize    = 1000
-	defaultPruneMaxBatches   = 10
+	"github.com/park285/shared-go/pkg/workercontract"
 )
 
 type admissionStore interface {
-	Admit(context.Context, *webhook.Message) error
+	AdmitResult(context.Context, *webhook.Message) (workercontract.AdmissionResult, error)
 }
 
 type processingStore interface {
@@ -33,6 +27,7 @@ type maintenanceStore interface {
 	MarkStaleBefore(context.Context, time.Time) (int64, error)
 	PruneTerminalBefore(context.Context, time.Time, int) (int64, error)
 	ReadBacklogSnapshot(context.Context) (BacklogSnapshot, error)
+	ReadReadySnapshot(context.Context) (ReadySnapshot, error)
 }
 
 // Store는 durable webhook admission과 inbox 상태 전이의 영속 경계다.
@@ -53,43 +48,30 @@ type BacklogSnapshot struct {
 	OldestDeadAge  time.Duration
 }
 
-// RuntimeConfig는 durable inbox consumer의 immutable startup policy다.
-type RuntimeConfig struct {
-	Workers           int
-	QueueSize         int
-	JobTimeout        time.Duration
-	MaxQueueAge       time.Duration
-	CleanupTimeout    time.Duration
-	PollInterval      time.Duration
-	ClaimBatchSize    int
-	ProcessingLease   time.Duration
-	RetryBaseDelay    time.Duration
-	MaxAttempts       int
-	TerminalRetention time.Duration
-	PruneInterval     time.Duration
-	PruneBatchSize    int
-	PruneMaxBatches   int
-	Logger            *slog.Logger
+type ReadySnapshot struct {
+	Depth     int
+	OldestAge time.Duration
 }
 
-func withDefaultRuntimeConfig(config RuntimeConfig) RuntimeConfig {
-	if config.TerminalRetention == 0 {
-		config.TerminalRetention = defaultTerminalRetention
-	}
-
-	if config.PruneInterval == 0 {
-		config.PruneInterval = defaultPruneInterval
-	}
-
-	if config.PruneBatchSize == 0 {
-		config.PruneBatchSize = defaultPruneBatchSize
-	}
-
-	if config.PruneMaxBatches == 0 {
-		config.PruneMaxBatches = defaultPruneMaxBatches
-	}
-
-	return config
+// RuntimeConfig는 durable inbox consumer의 immutable startup policy다.
+type RuntimeConfig struct {
+	Workers             int
+	QueueSize           int
+	JobTimeout          time.Duration
+	MaxQueueAge         time.Duration
+	CleanupTimeout      time.Duration
+	FinalizeConcurrency int
+	FinalizeCapacity    int
+	PollInterval        time.Duration
+	ClaimBatchSize      int
+	ProcessingLease     time.Duration
+	RetryBaseDelay      time.Duration
+	MaxAttempts         int
+	TerminalRetention   time.Duration
+	PruneInterval       time.Duration
+	PruneBatchSize      int
+	PruneMaxBatches     int
+	Logger              *slog.Logger
 }
 
 func validateRuntimeConfig(config RuntimeConfig) error {
@@ -113,6 +95,12 @@ func validateRuntimeConfig(config RuntimeConfig) error {
 
 	if config.CleanupTimeout <= 0 {
 		problems = append(problems, errors.New("cleanup timeout must be > 0"))
+	}
+	if config.FinalizeConcurrency < 1 {
+		problems = append(problems, errors.New("finalize concurrency must be >= 1"))
+	}
+	if config.FinalizeCapacity < config.FinalizeConcurrency {
+		problems = append(problems, errors.New("finalize capacity must be >= finalize concurrency"))
 	}
 
 	if config.PollInterval <= 0 {

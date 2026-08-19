@@ -7,13 +7,14 @@ import (
 	"time"
 
 	json "github.com/park285/shared-go/pkg/json"
+	"github.com/park285/shared-go/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
-func TestRoutesReadyRuntimeIncludesDrawWorkerRuntime(t *testing.T) {
+func TestRoutesReadyRuntimeIncludesStackWorkerIdentity(t *testing.T) {
 	t.Parallel()
 
 	cache := newReadyStatusCache(time.Second)
@@ -33,17 +34,11 @@ func TestRoutesReadyRuntimeIncludesDrawWorkerRuntime(t *testing.T) {
 				AdminRateLimit:  100,
 				AdminRateWindow: time.Minute,
 			},
-			ImageConfig: config.ImageConfig{
-				DrawWorkers:   4,
-				DrawQueueSize: 32,
-				DrawWorkerProfile: config.ChatBotJobProfile{
-					Version:    1,
-					ProfileID:  "chatbotgo-prod-draw-20260526",
-					Source:     "profile-json",
-					Hash:       "abc123",
-					Validation: config.DrawWorkerProfileValidation{MinQueuePerWorker: 8},
-				},
-			},
+			ImageConfig: config.ImageConfig{DrawWorkers: 4, DrawQueueSize: 32},
+			WorkerProfile: &config.BotWorkerProfile{Loaded: workercontract.LoadedProfile{
+				Profile: workercontract.Profile{ContractVersion: 1, ProfileID: "chatbotgo-test"},
+				Hash:    "abc123",
+			}},
 		},
 		webhook:    newTestWebhook(t.Context()),
 		metrics:    metrics,
@@ -66,8 +61,8 @@ func TestRoutesReadyRuntimeIncludesDrawWorkerRuntime(t *testing.T) {
 		t.Fatalf("status = %q, want ready", body.Status)
 	}
 
-	if body.Runtime.DrawWorkerProfile.ProfileID != "chatbotgo-prod-draw-20260526" || body.Runtime.DrawWorkerProfile.Source != "profile-json" || body.Runtime.DrawWorkerProfile.Hash != "abc123" || body.Runtime.DrawWorkerProfile.MinQueuePerWorker != 8 {
-		t.Fatalf("drawWorkerProfile = %#v", body.Runtime.DrawWorkerProfile)
+	if body.Runtime.StackWorkerProfile.ProfileID != "chatbotgo-test" || body.Runtime.StackWorkerProfile.ProfileHash != "abc123" {
+		t.Fatalf("stackWorkerProfile = %#v", body.Runtime.StackWorkerProfile)
 	}
 
 	if body.Runtime.DrawPool.WorkersConfigured != 4 || body.Runtime.DrawPool.QueueSize != 32 {
@@ -123,13 +118,11 @@ func TestRoutesReadyRuntimeIncludesZeroDrawCountersWithoutMetricsBackend(t *test
 type readyRuntimeBody struct {
 	Status  string `json:"status"`
 	Runtime struct {
-		DrawWorkerProfile struct {
-			Version           int    `json:"version"`
-			ProfileID         string `json:"profileId"`
-			Source            string `json:"source"`
-			Hash              string `json:"hash"`
-			MinQueuePerWorker int    `json:"minQueuePerWorker"`
-		} `json:"drawWorkerProfile"`
+		StackWorkerProfile struct {
+			ContractVersion int    `json:"contractVersion"`
+			ProfileID       string `json:"profileId"`
+			ProfileHash     string `json:"profileHash"`
+		} `json:"stackWorkerProfile"`
 		DrawPool struct {
 			WorkersConfigured int `json:"workersConfigured"`
 			QueueSize         int `json:"queueSize"`

@@ -1,9 +1,9 @@
 package config
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestLoad(t *testing.T) {
@@ -15,36 +15,6 @@ func TestLoad(t *testing.T) {
 	}
 
 	assertConfigLoad(t, cfg)
-}
-
-func TestLoadDerivesEnvAskJobTimeoutFromStreamAndCleanupTimeouts(t *testing.T) {
-	setLoadTestEnv(t)
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-
-	want := 4*time.Minute + 15*time.Second
-	if cfg.CommandAskJobTimeout != want {
-		t.Fatalf("CommandAskJobTimeout = %v, want %v", cfg.CommandAskJobTimeout, want)
-	}
-}
-
-func TestLoadRejectsExplicitAskJobTimeoutWithoutStreamCleanupHeadroom(t *testing.T) {
-	setLoadTestEnv(t)
-	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{
-		"version": 2,
-		"profile_id":"chatbotgo-timeout-mismatch",
-		"command":{"ask_timeout_ms":180000,"cleanup_timeout_ms":15000},
-		"draw_pool":{"workers":1,"queue_size":8},
-		"validation":{"min_queue_per_worker":8}
-	}`)
-
-	_, err := Load()
-	assertErrorContainsAll(t, err,
-		"command.ask_timeout_ms must be >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms",
-	)
 }
 
 func TestLoadHangangAPIURLDefaults(t *testing.T) {
@@ -72,112 +42,6 @@ func TestLoadHangangAPIURLOverride(t *testing.T) {
 	_, err := Load()
 	if err == nil || !strings.Contains(err.Error(), "HANGANG_FALLBACK_URL is not supported") {
 		t.Fatalf("Load() error = %v, want HANGANG_FALLBACK_URL rejection", err)
-	}
-}
-
-func TestLoadDrawWorkerProfileJSONOverridesDrawEnv(t *testing.T) {
-	setLoadTestEnv(t)
-	t.Setenv("DRAW_WORKERS", "1")
-	t.Setenv("DRAW_QUEUE_SIZE", "8")
-	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{"version": 2,"profile_id":"chatbotgo-prod-draw-20260526","command":{"ask_timeout_ms":255000},"draw_pool":{"workers":4,"queue_size":32},"validation":{"min_queue_per_worker":8}}`)
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-
-	if cfg.DrawWorkers != 4 || cfg.DrawQueueSize != 32 {
-		t.Fatalf("draw pool = (%d,%d), want (4,32)", cfg.DrawWorkers, cfg.DrawQueueSize)
-	}
-
-	if cfg.DrawWorkerProfile.ProfileID != "chatbotgo-prod-draw-20260526" || cfg.DrawWorkerProfile.Hash == "" || cfg.DrawWorkerProfile.Source != "profile-json" {
-		t.Fatalf("ChatBotJobProfile = %#v, want profile-json source with hash", cfg.DrawWorkerProfile)
-	}
-}
-
-func TestLoadWorkerProfileAppliesDurableInboxPool(t *testing.T) {
-	setLoadTestEnv(t)
-	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{
-		"version": 2,
-		"profile_id":"chatbotgo-inbox-test",
-		"command":{"ask_timeout_ms":255000},
-		"inbox_pool":{"workers":3,"queue_size":24,"job_timeout_ms":42000,"max_queue_age_ms":180000,"cleanup_timeout_ms":7000},
-		"draw_pool":{"workers":1,"queue_size":8},
-		"validation":{"min_queue_per_worker":8}
-	}`)
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-
-	if cfg.InboxWorkers != 3 || cfg.InboxQueueSize != 24 {
-		t.Fatalf("inbox pool = (%d,%d), want (3,24)", cfg.InboxWorkers, cfg.InboxQueueSize)
-	}
-
-	if cfg.InboxJobTimeout != 42*time.Second || cfg.InboxMaxQueueAge != 3*time.Minute || cfg.InboxCleanupTimeout != 7*time.Second {
-		t.Fatalf("inbox budgets = (%v,%v,%v)", cfg.InboxJobTimeout, cfg.InboxMaxQueueAge, cfg.InboxCleanupTimeout)
-	}
-}
-
-func TestLoadDrawWorkerProfileJSONFileOverridesDrawEnv(t *testing.T) {
-	setLoadTestEnv(t)
-	t.Setenv("DRAW_WORKERS", "1")
-	t.Setenv("DRAW_QUEUE_SIZE", "8")
-	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON_FILE", writeStructuredOutputFixtureFile(t, "worker-profile.json", `{"version": 2,"profile_id":"chatbotgo-file-draw","command":{"ask_timeout_ms":255000},"draw_pool":{"workers":4,"queue_size":32},"validation":{"min_queue_per_worker":8}}`))
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-
-	if cfg.DrawWorkers != 4 || cfg.DrawQueueSize != 32 {
-		t.Fatalf("draw pool = (%d,%d), want (4,32)", cfg.DrawWorkers, cfg.DrawQueueSize)
-	}
-
-	if cfg.DrawWorkerProfile.ProfileID != "chatbotgo-file-draw" || cfg.DrawWorkerProfile.Source != "profile-json-file" {
-		t.Fatalf("ChatBotJobProfile = %#v, want profile-json-file source", cfg.DrawWorkerProfile)
-	}
-}
-
-func TestLoadRejectsDrawWorkerProfileWithUndersizedQueue(t *testing.T) {
-	setLoadTestEnv(t)
-	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{"version": 2,"profile_id":"chatbotgo-bad-draw","draw_pool":{"workers":4,"queue_size":16},"validation":{"min_queue_per_worker":8}}`)
-
-	_, err := Load()
-	if err == nil || !strings.Contains(err.Error(), "draw_pool.queue_size must be >= draw_pool.workers * validation.min_queue_per_worker") {
-		t.Fatalf("Load() error = %v, want undersized draw worker profile queue error", err)
-	}
-}
-
-func TestLoadRejectsEmptyDrawWorkerProfileFile(t *testing.T) {
-	setLoadTestEnv(t)
-	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON_FILE", writeStructuredOutputFixtureFile(t, "worker-profile.json", " \n"))
-
-	_, err := Load()
-	if err == nil || !strings.Contains(err.Error(), "CHATBOTGO_WORKER_PROFILE_JSON_FILE is empty") {
-		t.Fatalf("Load() error = %v, want empty draw worker profile file error", err)
-	}
-}
-
-func TestLoadRejectsUnknownAndTrailingJobProfileFields(t *testing.T) {
-	for _, test := range []struct {
-		name string
-		raw  string
-		want string
-	}{
-		{name: "unknown", raw: `{"version": 2,"profile_id":"bad","unknown":true}`, want: "unknown field"},
-		{name: "trailing", raw: `{"version": 2,"profile_id":"bad"}{}`, want: "multiple JSON values"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			setLoadTestEnv(t)
-			t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", test.raw)
-
-			_, err := Load()
-			if err == nil || !strings.Contains(err.Error(), test.want) {
-				t.Fatalf("Load() error = %v, want %q", err, test.want)
-			}
-		})
 	}
 }
 
@@ -238,16 +102,13 @@ func TestLoadFunctionsWrapErrors(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			profilePath, pathErr := filepath.Abs(filepath.Join("testdata", "stack-worker-profile.json"))
+			if pathErr != nil {
+				t.Fatal(pathErr)
+			}
 			t.Chdir(t.TempDir())
 			t.Setenv("LOG_LEVEL", tc.level)
-
-			if tc.name == "LoadBot wraps validation" {
-				server := newIrisRuntimeDiagnosticsServer(t, loadTestWorkerProfileDiagnosticsJSON())
-				t.Setenv("IRIS_BASE_URL", server.URL)
-				t.Setenv("IRIS_TRANSPORT", protocolHTTP1)
-				t.Setenv("IRIS_BOT_TOKEN", testIrisBotFixture)
-				t.Setenv("IRIS_WEBHOOK_TOKEN", testIrisWebhookFixture)
-			}
+			t.Setenv(workerProfileFileEnv, profilePath)
 
 			_, err := tc.load()
 			assertErrorContainsAll(t, err, tc.wants...)

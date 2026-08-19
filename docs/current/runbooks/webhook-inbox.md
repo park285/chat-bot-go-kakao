@@ -39,10 +39,10 @@ For rollback, keep the table and indexes intact. After the new runtime has admit
 
 Use application metrics rather than dumping payloads:
 
-- `chat_bot_worker_queue_depth{lane="inbox"}` includes durable `pending`/`retry` backlog and claimed in-memory jobs.
-- `chat_bot_worker_in_flight{lane="inbox"}` reports PostgreSQL `processing` claims, including claims waiting for a tracked command/draw/summary managed finalizer.
-- `chat_bot_worker_oldest_queue_age_seconds{lane="inbox"}` includes the oldest non-terminal durable row age.
-- `chat_bot_worker_outcomes_total{lane="inbox",outcome="..."}` reports the worker outcome of claims whose storage transition committed, and now also exposes the `failed` and `permanent` labels. Uncommitted transitions are deliberately absent here so recovery reprocessing cannot double count.
+- `iris_stack_worker_queue_depth{stack_service="chatbotgo",stack_role="bot",worker="webhook_inbox"}` includes ready durable `pending`/`retry` backlog and excludes future retry/FIFO-blocked rows.
+- `iris_stack_worker_in_flight{stack_service="chatbotgo",stack_role="bot",worker="webhook_inbox"}` reports PostgreSQL `processing` claims.
+- `iris_stack_worker_oldest_queued_age_seconds{stack_service="chatbotgo",stack_role="bot",worker="webhook_inbox"}` reports the oldest ready row age.
+- `iris_stack_worker_attempts_total{stack_service="chatbotgo",stack_role="bot",worker="webhook_inbox",outcome="..."}` reports common worker outcomes. Storage transition detail remains in the domain families below.
 - `chat_bot_worker_inbox_transitions_total{transition="succeeded|retry|dead|stale|claim_lost|failed"}` owns storage-transition accounting, including lease recovery and the bulk stale sweep. `claim_lost` means another actor (lease recovery, stale sweep, or a competing consumer) had already moved the row, so this consumer's write matched no `processing` row; `failed` means the write itself failed and the row stays for lease recovery.
 - `chat_bot_worker_inbox_dead_total{reason="permanent|max_attempts|decode_failure"}` counts dead-letter transitions from both the finalizer and lease recovery. Any increase is permanent message loss and needs triage before the 7-day terminal prune removes the evidence.
 - `chat_bot_worker_inbox_dead_rows`, `chat_bot_worker_inbox_oldest_dead_age_seconds` (age since `completed_at`), and `chat_bot_worker_inbox_oldest_retry_age_seconds` (age since admission `created_at`) expose retained dead rows and the oldest retry/dead ages. Dead rows are excluded from queue depth and backlog age.
@@ -67,6 +67,6 @@ LIMIT 100;
 
 ## Shutdown and recovery
 
-Shutdown order is ingress, admission, maintenance loops, inbox consumer, command/draw/summary/capture pools, compaction, then Iris/DB/Valkey/telemetry resources. `HTTP_SHUTDOWN_TIMEOUT` and `WORKER_SHUTDOWN_TIMEOUT` are independent. Queued jobs are finalized and in-flight jobs are canceled before PostgreSQL closes. Signal cancellation뿐 아니라 listener failure와 writer-guard loss도 동일한 staged shutdown을 실행합니다.
+Shutdown order is ingress, admission, maintenance loops, inbox consumer, command/draw/summary/capture pools, compaction, then Iris/DB/Valkey/telemetry resources. `HTTP_SHUTDOWN_TIMEOUT` is HTTP-owned; the worker shutdown budget is owned only by `webhook_inbox.settings.shutdown_timeout_ms` in `STACK_WORKER_PROFILE_FILE`. Queued jobs are finalized and in-flight jobs are canceled before PostgreSQL closes. Signal cancellation뿐 아니라 listener failure와 writer-guard loss도 동일한 staged shutdown을 실행합니다.
 
 Do not manually change `processing` rows during an ordinary restart. The lease recovery pass requeues abandoned claims. Manual row mutation, deployment, restart, and OpenBao changes require their normal separate approval.

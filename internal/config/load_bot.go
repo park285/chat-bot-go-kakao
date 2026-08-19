@@ -22,11 +22,7 @@ const (
 	irisHTTPRespHeaderEnv     = "IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS"
 )
 
-type botRuntimeEnvConfigOptions struct {
-	SkipWebhookWorkerProfile bool
-}
-
-func applyBotRuntimeEnvConfigWithOptions(ctx context.Context, cfg *Config, options botRuntimeEnvConfigOptions) error {
+func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 	if err := applyBotHTTPTransportEnvConfig(cfg); err != nil {
 		return fmt.Errorf("apply bot http transport env config: %w", err)
 	}
@@ -42,10 +38,6 @@ func applyBotRuntimeEnvConfigWithOptions(ctx context.Context, cfg *Config, optio
 	applyBotAIUsageEnvConfig(cfg)
 	applyBotWebSearchEnvConfig(cfg)
 
-	if err := applyBotDrawWorkerProfileEnvConfig(cfg); err != nil {
-		return fmt.Errorf("apply ChatBotGo job worker profile env config: %w", err)
-	}
-
 	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
 		return fmt.Errorf("apply bot cliproxy env config: %w", err)
 	}
@@ -57,12 +49,11 @@ func applyBotRuntimeEnvConfigWithOptions(ctx context.Context, cfg *Config, optio
 	}
 
 	applyBotClientTimeoutEnvConfig(cfg)
-
-	if !options.SkipWebhookWorkerProfile {
-		if err := applyBotWebhookEnvConfig(ctx, cfg); err != nil {
-			return fmt.Errorf("apply bot webhook env config: %w", err)
-		}
+	profile, err := loadBotWorkerProfile()
+	if err != nil {
+		return fmt.Errorf("apply stack worker profile: %w", err)
 	}
+	applyBotWorkerProfile(cfg, profile)
 
 	return nil
 }
@@ -154,9 +145,6 @@ func applyBotImageEnvConfig(cfg *Config) error {
 	cfg.ImageGroundingHeaderTimeout = envutil.Duration("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", DefaultImageGroundingHeaderTimeout)
 	cfg.ImageQuotaDaily = envutil.Int("IMAGE_QUOTA_DAILY", 0)
 	cfg.ImageQuotaDisabled = envutil.Bool("IMAGE_QUOTA_DISABLED", false)
-	cfg.DrawWorkers = envutil.Int("DRAW_WORKERS", defaultDrawWorkers)
-	cfg.DrawQueueSize = envutil.Int("DRAW_QUEUE_SIZE", defaultDrawQueueSize)
-
 	return nil
 }
 

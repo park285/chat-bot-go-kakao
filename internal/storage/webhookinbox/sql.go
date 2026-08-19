@@ -20,4 +20,5 @@ var (
 	queryMarkStaleBefore      = sqlutil.MustQuery(queryFS, "queries/mark_stale_before.sql")
 	queryPruneTerminalBefore  = sqlutil.MustQuery(queryFS, "queries/prune_terminal_before.sql")
 	queryReadBacklogSnapshot  = sqlutil.MustQuery(queryFS, "queries/read_backlog_snapshot.sql")
+	queryReadReadySnapshot    = sqlutil.MustQuery(queryFS, "queries/read_ready_snapshot.sql")
 )

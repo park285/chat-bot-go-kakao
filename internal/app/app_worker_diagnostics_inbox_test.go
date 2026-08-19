@@ -19,11 +19,11 @@ func (stub inboxDiagnosticsStub) Diagnostics() webhookinbox.Diagnostics {
 	return stub.diagnostics
 }
 
-func TestBindWorkerDiagnosticsExposesInboxDeadLetters(t *testing.T) {
+func TestBindInboxDiagnosticsExposesDeadLetters(t *testing.T) {
 	t.Parallel()
 
 	metrics := observability.NewMetrics()
-	bindWorkerDiagnostics(metrics, nil, nil, inboxDiagnosticsStub{diagnostics: webhookinbox.Diagnostics{
+	bindInboxDiagnostics(metrics, inboxDiagnosticsStub{diagnostics: webhookinbox.Diagnostics{
 		Transitions: map[webhookinbox.TransitionKind]uint64{
 			webhookinbox.TransitionDead:      3,
 			webhookinbox.TransitionClaimLost: 1,

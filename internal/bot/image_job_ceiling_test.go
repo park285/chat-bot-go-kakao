@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/shared-go/pkg/workerpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
@@ -22,7 +20,7 @@ func TestEnqueueImageQuestionDownloadBudgetSurvivesExpiredInboundDeadline(t *tes
 
 	svc.inlineCommandJobs = false
 
-	pool := workerpool.NewManaged(workerpool.ManagedConfig{Workers: 1, QueueSize: 1})
+	pool := newManagedPoolForTest(t, 1, 1)
 
 	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 

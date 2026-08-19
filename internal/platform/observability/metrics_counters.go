@@ -37,7 +37,6 @@ func scalarCounters(m *Metrics) []scalarCounter {
 		{"chat_bot_bot_generation_failures_total", "Total number of generation failures returned by CLIProxy.", m.botGenerationFailed.Load()},
 		{"chat_bot_bot_reply_failures_total", "Total number of reply delivery failures to Iris.", m.botReplyFailed.Load()},
 		{"chat_bot_bot_answer_replies_total", "Total number of successful answer replies sent back to Iris.", m.botAnswerReplies.Load()},
-		{"chat_bot_worker_profile_drift_total", "Total number of successful Iris profile observations that differed from the startup snapshot.", m.workerProfileDrift.Load()},
 		{"chat_bot_bot_already_processing_total", "Total number of ask requests rejected because the user already has an active question.", m.botAlreadyProcessing.Load()},
 		{"chat_bot_bot_session_append_failures_total", "Total number of session-history append failures after a reply was already sent.", m.botSessionAppendFailures.Load()},
 		{"chat_bot_iris_webhook_route_rejected_total", "Total number of Iris webhooks rejected because their route is not owned by ChatBotGo.", m.irisWebhookRouteRejected.Load()},

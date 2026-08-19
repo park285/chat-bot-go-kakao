@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/shared-go/pkg/workercontract"
 	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
@@ -16,11 +17,13 @@ import (
 
 // Runtime은 HTTP admission과 durable inbox consumer를 하나의 수명으로 묶는다.
 type Runtime struct {
-	store      Store
-	downstream webhook.MessageHandler
-	pool       *workerpool.ManagedPool
-	config     RuntimeConfig
-	logger     *slog.Logger
+	store         Store
+	downstream    webhook.MessageHandler
+	pool          *workerpool.ManagedPool
+	workerSampler *workercontract.QueueSampler
+	workerTotals  workercontract.Counters
+	config        RuntimeConfig
+	logger        *slog.Logger
 
 	cancel    context.CancelFunc
 	done      chan struct{}
@@ -52,7 +55,6 @@ func NewRuntime(parent context.Context, store Store, downstream webhook.MessageH
 		return nil, errors.New("webhook inbox downstream handler is required")
 	}
 
-	config = withDefaultRuntimeConfig(config)
 	if err := validateRuntimeConfig(config); err != nil {
 		return nil, fmt.Errorf("validate webhook inbox runtime config: %w", err)
 	}
@@ -65,6 +67,17 @@ func NewRuntime(parent context.Context, store Store, downstream webhook.MessageH
 		config.Logger = slog.Default()
 	}
 
+	managedPool, err := workerpool.NewManagedPool(workerpool.ManagedConfig{
+		Workers:             config.Workers,
+		QueueSize:           config.QueueSize,
+		FinalizeTimeout:     config.CleanupTimeout,
+		FinalizeConcurrency: config.FinalizeConcurrency,
+		FinalizeQueueSize:   config.FinalizeCapacity,
+		Logger:              config.Logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create webhook inbox managed pool: %w", err)
+	}
 	runCtx, cancel := context.WithCancel(parent)
 	runtime := &Runtime{
 		store:       store,
@@ -77,13 +90,16 @@ func NewRuntime(parent context.Context, store Store, downstream webhook.MessageH
 		outcomes:    make(map[workerpool.JobOutcome]uint64),
 		transitions: make(map[TransitionKind]uint64),
 		deadReasons: make(map[DeadReason]uint64),
-		pool: workerpool.NewManaged(workerpool.ManagedConfig{
-			Workers:         config.Workers,
-			QueueSize:       config.QueueSize,
-			FinalizeTimeout: config.CleanupTimeout,
-			Logger:          config.Logger,
-		}),
+		pool:        managedPool,
 	}
+	runtime.workerSampler = workercontract.NewQueueSampler(func(sampleCtx context.Context) (workercontract.QueueValues, error) {
+		snapshot, snapshotErr := store.ReadReadySnapshot(sampleCtx)
+		if snapshotErr != nil {
+			return workercontract.QueueValues{}, snapshotErr
+		}
+		return workercontract.QueueValues{Depth: int64(snapshot.Depth), OldestQueuedAge: snapshot.OldestAge}, nil
+	})
+	go runtime.workerSampler.Run(runCtx)
 
 	go runtimekit.RecoverLogged(config.Logger, "webhook_inbox_consumer", func() {
 		runtime.consume(runCtx)
@@ -98,7 +114,9 @@ func (r *Runtime) AdmitMessage(ctx context.Context, message *webhook.Message) er
 		return errors.New("webhook inbox runtime unavailable")
 	}
 
-	if err := r.store.Admit(ctx, message); err != nil {
+	result, err := r.store.AdmitResult(ctx, message)
+	r.workerTotals.RecordAdmission(result)
+	if err != nil {
 		return fmt.Errorf("durable webhook admission: %w", err)
 	}
 

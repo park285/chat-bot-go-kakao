@@ -7,8 +7,14 @@
 
 ## 미출시
 
+## v1.0.0 - 2026-08-20
+
 ### 추가
 
+- `STACK_WORKER_PROFILE_FILE`의 strict `chatbotgo/bot` profile을 필수화하고 실제 PostgreSQL
+  inbox와 command/draw/summary/compaction pool을 `/diagnostics/workers` 및
+  `iris_stack_worker_*` metric으로 노출합니다. Expand rollout 동안 기존 managed-worker
+  metric도 같은 pool snapshot에서 병행 노출합니다.
 - `iris-client-go/v2 v2.0.0`을 pin하고 Iris webhook 수신 계약을 HMAC v3-only로
   전환했습니다. nonce replay 방지는 명시적 Valkey store를 요구하며, v2 성공 metric과
   암묵적 in-memory fallback을 제거했습니다.
@@ -35,7 +41,7 @@
   `shared-go/kakaoformat` 정본을 사용합니다.
 - DB runtime을 pgx/pgxpool 단일 계열과 PostgreSQL 18 계약으로 수렴하고 정적 secret/TLS source를
   `/etc/stack-secrets/chatbotgo` 기준으로 전환했습니다. Go 기준은 `1.26.6`, `shared-go`는
-  `v1.51.0`, `iris-client-go/v2`는 `v2.0.0`입니다.
+  `v1.52.0`, `iris-client-go/v2`는 `v2.1.0`입니다.
 - **`LOG_FORMAT=text`를 시작 검증에서 거부합니다.** shared-go 로깅이 text 인코더를
   제거하고 JSON 단일 계약으로 바뀌면서 허용 값은 `json`(기본)뿐입니다. v0.2.0
   릴리즈 노트가 안내한 "이전 동작을 유지하려면 `LOG_FORMAT=text`" 원복 경로는 더

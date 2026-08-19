@@ -116,12 +116,12 @@ func TestRoutesHealthAndMetrics(t *testing.T) {
 	}
 }
 
-func TestRoutesMetricsExposeWebhookDiagnostics(t *testing.T) {
+func TestRoutesMetricsDoNotExposeDurableSchedulerDiagnostics(t *testing.T) {
 	t.Parallel()
 
 	metrics := observability.NewMetrics()
 	wh := newTestWebhook(t.Context())
-	bindWebhookDiagnostics(metrics, wh)
+	bindWebhookSignatureDiagnostics(metrics, wh)
 
 	app := &App{cfg: &config.Config{ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, MetricsPublicEnabled: true, MetricsAuthToken: testMetricsAuthToken}}, webhook: wh, metrics: metrics}
 	handler := app.routes()
@@ -138,7 +138,7 @@ func TestRoutesMetricsExposeWebhookDiagnostics(t *testing.T) {
 
 	body := rec.Body.String()
 
-	for _, want := range []string{
+	for _, retired := range []string{
 		"chat_bot_webhook_workers_configured ",
 		"chat_bot_webhook_queue_size ",
 		"chat_bot_webhook_pending ",
@@ -146,8 +146,8 @@ func TestRoutesMetricsExposeWebhookDiagnostics(t *testing.T) {
 		"chat_bot_webhook_queue_full_total ",
 		"chat_bot_webhook_handler_timeouts_total ",
 	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("metrics body missing %q:\n%s", want, body)
+		if strings.Contains(body, retired) {
+			t.Fatalf("metrics body contains retired durable scheduler metric %q", retired)
 		}
 	}
 }

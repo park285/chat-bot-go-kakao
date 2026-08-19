@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/shared-go/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
@@ -100,6 +101,10 @@ func newWebhookInboxStoreStub(items ...webhookinbox.Item) *webhookInboxStoreStub
 
 func (stub *webhookInboxStoreStub) Admit(context.Context, *webhook.Message) error { return nil }
 
+func (stub *webhookInboxStoreStub) AdmitResult(context.Context, *webhook.Message) (workercontract.AdmissionResult, error) {
+	return workercontract.AdmissionAccepted, nil
+}
+
 func (stub *webhookInboxStoreStub) Claim(_ context.Context, limit int) (webhookinbox.ClaimResult, error) {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
@@ -160,6 +165,12 @@ func (stub *webhookInboxStoreStub) PruneTerminalBefore(context.Context, time.Tim
 
 func (stub *webhookInboxStoreStub) ReadBacklogSnapshot(context.Context) (webhookinbox.BacklogSnapshot, error) {
 	return webhookinbox.BacklogSnapshot{}, nil
+}
+
+func (stub *webhookInboxStoreStub) ReadReadySnapshot(context.Context) (webhookinbox.ReadySnapshot, error) {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+	return webhookinbox.ReadySnapshot{Depth: len(stub.claims)}, nil
 }
 
 func (stub *webhookInboxStoreStub) awaitOutcome(t *testing.T) string {

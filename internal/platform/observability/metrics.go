@@ -9,6 +9,7 @@ import (
 
 	"github.com/park285/iris-client-go/v2/webhook"
 	"github.com/park285/shared-go/pkg/obsmetrics"
+	"github.com/park285/shared-go/pkg/workercontract"
 )
 
 // Metrics는 chatbotgo의 Prometheus 평문 메트릭 노출 단위다. 공통 obsmetrics.WebhookMetrics(prefix=chat_bot)에
@@ -33,9 +34,6 @@ type Metrics struct {
 	botGenerationFailed              atomic.Uint64
 	botReplyFailed                   atomic.Uint64
 	botAnswerReplies                 atomic.Uint64
-	workerProfileDrift               atomic.Uint64
-	workerProfileMatch               atomic.Int64
-	irisProfileObservedAt            atomic.Int64
 	botAlreadyProcessing             atomic.Uint64
 	botSessionAppendFailures         atomic.Uint64
 	irisWebhookRouteRejected         atomic.Uint64
@@ -60,8 +58,15 @@ type Metrics struct {
 	sessionThreadBindingFailures *obsmetrics.CounterVec
 	webSearch                    webSearchMetrics
 	answer                       answerMetrics
+	stackWorkerRegistry          *workercontract.Registry
 	workerDiagnosticsMu          sync.RWMutex
 	workerDiagnosticsSource      func() map[string]WorkerPoolDiagnostics
+}
+
+func (m *Metrics) SetStackWorkerRegistry(registry *workercontract.Registry) {
+	if m != nil {
+		m.stackWorkerRegistry = registry
+	}
 }
 
 type SignatureDiagnosticsSource interface {
@@ -93,8 +98,10 @@ type questionHelpMetrics struct {
 var llmGenerationDurationBuckets = []float64{0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 60, 120}
 
 func NewMetrics() *Metrics {
+	webhookMetrics := obsmetrics.NewWebhookMetrics("chat_bot")
+	webhookMetrics.DisableLegacyQueueMetrics()
 	return &Metrics{
-		WebhookMetrics:               obsmetrics.NewWebhookMetrics("chat_bot"),
+		WebhookMetrics:               webhookMetrics,
 		llmGenerationDuration:        obsmetrics.NewHistogram(llmGenerationDurationBuckets),
 		llmGenerationFailureMetrics:  newLLMGenerationFailureMetrics(),
 		guardEvaluations:             newGuardEvaluationMetric(),
@@ -314,16 +321,17 @@ func (m *Metrics) Handler() http.Handler {
 			return
 		}
 
-		if !obsmetrics.WriteGauge(w, "chat_bot_worker_profile_match", "Whether the latest Iris profile hash matches the immutable startup snapshot.", strconv.FormatInt(m.workerProfileMatch.Load(), 10)) {
+		if !m.writeInboxDiagnostics(w) {
 			return
 		}
-
-		if !obsmetrics.WriteGauge(w, "iris_profile_observed_at", "Unix timestamp of the latest successfully decoded Iris worker profile observation.", strconv.FormatInt(m.irisProfileObservedAt.Load(), 10)) {
+		if !m.writeWorkerDiagnostics(w) {
 			return
 		}
-
-		if !m.writeWorkerDiagnostics(w) || !m.writeInboxDiagnostics(w) {
-			return
+		if m.stackWorkerRegistry != nil {
+			families, err := m.stackWorkerRegistry.Metrics(time.Now())
+			if err != nil || workercontract.WritePrometheus(w, families) != nil {
+				return
+			}
 		}
 
 		obsmetrics.WriteRuntimeMetrics(w)

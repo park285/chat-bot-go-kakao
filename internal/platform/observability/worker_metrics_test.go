@@ -3,7 +3,6 @@ package observability
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 )
@@ -55,14 +54,4 @@ func TestWorkerDiagnosticsExposeQueueAgeAndOutcomeCauses(t *testing.T) {
 			t.Fatalf("metrics missing %q\n%s", expected, body)
 		}
 	}
-}
-
-func hasExactMetricLine(body, want string) bool {
-	for line := range strings.Lines(body) {
-		if strings.TrimSuffix(line, "\n") == want {
-			return true
-		}
-	}
-
-	return false
 }

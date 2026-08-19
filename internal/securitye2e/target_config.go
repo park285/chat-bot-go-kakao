@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -31,6 +32,10 @@ type targetEnvironment struct {
 }
 
 func loadTargetBotConfig(environment targetEnvironment) (*botconfig.Config, error) {
+	profilePath, err := writeTargetWorkerProfile(environment.runtimeDir)
+	if err != nil {
+		return nil, err
+	}
 	overrides := map[string]string{
 		"CHATBOTGO_LOAD_DOTENV":                 disabledEnvironmentValue,
 		"PROMPTS_STRUCTURED_OUTPUTS":            strconv.FormatBool(environment.structuredOutputs),
@@ -72,14 +77,13 @@ func loadTargetBotConfig(environment targetEnvironment) (*botconfig.Config, erro
 		"STREAM_NOTIFY_FIRST_DELAY":             "5m",
 		"STREAM_NOTIFY_SECOND_DELAY":            "10m",
 		"HTTP_SHUTDOWN_TIMEOUT":                 "5s",
-		"WORKER_SHUTDOWN_TIMEOUT":               "10s",
+		"STACK_WORKER_PROFILE_FILE":             profilePath,
 		"CLIPROXY_TIMEOUT":                      environment.requestTimeout.String(),
 		"CLIPROXY_STREAM_TIMEOUT":               environment.requestTimeout.String(),
 		"CLIPROXY_RESPONSE_HEADER_TIMEOUT":      "10s",
 		"IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS": "5",
 		"IRIS_HTTP_DIAL_TIMEOUT_SECONDS":        "2",
 		"SESSION_INDEX_PRUNE_INTERVAL":          dailyInterval,
-		"IRIS_PROFILE_DRIFT_CHECK_INTERVAL":     dailyInterval,
 		"MENTION_INBOX_PRUNE_INTERVAL":          dailyInterval,
 		"ADMIN_AUDIT_RETENTION":                 dailyInterval,
 		"CHATBOTGO_H3_QLOG_DIR":                 "",
@@ -92,6 +96,23 @@ func loadTargetBotConfig(environment targetEnvironment) (*botconfig.Config, erro
 	}
 
 	return loadedConfig, nil
+}
+
+func writeTargetWorkerProfile(runtimeDir string) (string, error) {
+	_, sourceFile, _, ok := runtime.Caller(0)
+	if !ok {
+		return "", errors.New("resolve security e2e source path")
+	}
+	sourcePath := filepath.Join(filepath.Dir(sourceFile), "..", "config", "testdata", "stack-worker-profile.json")
+	contents, err := os.ReadFile(sourcePath)
+	if err != nil {
+		return "", fmt.Errorf("read security e2e worker profile: %w", err)
+	}
+	targetPath := filepath.Join(runtimeDir, "stack-worker-profile.json")
+	if err := os.WriteFile(targetPath, contents, 0o600); err != nil {
+		return "", fmt.Errorf("write security e2e worker profile: %w", err)
+	}
+	return targetPath, nil
 }
 
 func withTemporaryEnvironment[T any](overrides map[string]string, load func() (T, error)) (T, error) {

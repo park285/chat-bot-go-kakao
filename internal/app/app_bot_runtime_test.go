@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	iris "github.com/park285/iris-client-go/v2/iris"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -178,7 +177,6 @@ func TestNew(t *testing.T) {
 		dir := t.TempDir()
 		paths := writeRepoFiles(t, dir)
 		oldCreateValkeyClient := createValkeyClient
-		oldBuildBotRuntimeForApp := buildBotRuntimeForApp
 		oldNewMetrics := newMetrics
 		oldOpenQuotaPoolForBotInit := openQuotaPoolForBotInit
 		oldOpenSessionMetadataRepo := openSessionMetadataRepo
@@ -186,7 +184,6 @@ func TestNew(t *testing.T) {
 
 		defer func() {
 			createValkeyClient = oldCreateValkeyClient
-			buildBotRuntimeForApp = oldBuildBotRuntimeForApp
 			newMetrics = oldNewMetrics
 			openQuotaPoolForBotInit = oldOpenQuotaPoolForBotInit
 			openSessionMetadataRepo = oldOpenSessionMetadataRepo
@@ -200,14 +197,25 @@ func TestNew(t *testing.T) {
 		}
 		openSessionMetadataRepo = newStubSessionMetadataRepoOpener(t)
 		verifyRequiredSchema = func(context.Context, dbmigrate.Queryer) error { return nil }
-		buildBotRuntimeForApp = func(context.Context, *botBuildInput) (builtBotRuntime, error) {
-			return builtBotRuntime{
-				Handler:    stubMessageHandler{},
-				IrisClient: iris.NewH2CClient("http://127.0.0.1:1", "stub-token", iris.WithTransport("http1")),
-			}, nil
-		}
-
-		app, err := New(t.Context(), &config.Config{ServerPort: 30001, LogLevel: slog.LevelInfo, LogDir: dir, LogFile: defaultLogFileName, LogMaxSizeMB: 5, LogMaxBackups: 5, LogMaxAgeDays: 30, LogCompress: true, ValkeyURL: testValkeyURL, ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true}, IrisConfig: config.IrisConfig{IrisWebhookToken: "webhook-token"}, DatabaseConfig: config.DatabaseConfig{DatabaseURL: testUnavailablePostgresURL}, WebhookConfig: config.WebhookConfig{WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Millisecond, WebhookHandlerTimeout: time.Millisecond, WebhookDedupTTL: time.Second, WebhookDedupTimeout: time.Millisecond}, HTTPServerConfig: config.HTTPServerConfig{HTTPTransports: []string{"h3"}, HTTPReadHeaderTimeout: time.Second, HTTPIdleTimeout: time.Second}, AssetPathsConfig: config.AssetPathsConfig{MessagesPath: paths.messagesPath, PromptsPath: paths.promptsPath, PersonasPath: paths.personasPath, UserTemplatesDir: paths.userTemplatesDir}})
+		cfg := newBotHTTPTransportConfig(paths)
+		cfg.ServerPort = 30001
+		cfg.LogLevel = slog.LevelInfo
+		cfg.LogDir = dir
+		cfg.LogFile = defaultLogFileName
+		cfg.LogMaxSizeMB = 5
+		cfg.LogMaxBackups = 5
+		cfg.LogMaxAgeDays = 30
+		cfg.LogCompress = true
+		cfg.ValkeyURL = testValkeyURL
+		cfg.MetricsEnabled = true
+		cfg.DatabaseURL = testUnavailablePostgresURL
+		cfg.IrisBaseURL = "http://127.0.0.1:1"
+		cfg.IrisBotToken = "stub-token"
+		cfg.IrisWebhookToken = "webhook-token"
+		cfg.HTTPTransports = []string{"h3"}
+		cfg.HTTPReadHeaderTimeout = time.Second
+		cfg.HTTPIdleTimeout = time.Second
+		app, err := New(t.Context(), cfg)
 		if err != nil {
 			t.Fatalf("New() error = %v", err)
 		}

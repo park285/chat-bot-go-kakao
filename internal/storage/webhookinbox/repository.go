@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v2/webhook"
 	json "github.com/park285/shared-go/pkg/json"
+	"github.com/park285/shared-go/pkg/workercontract"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -69,22 +70,27 @@ func NewRepository(pool *pgxpool.Pool, options ...RepositoryOption) *Repository 
 }
 
 func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error {
+	_, err := r.AdmitResult(ctx, message)
+	return err
+}
+
+func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message) (workercontract.AdmissionResult, error) {
 	if r == nil || r.pool == nil {
-		return errors.New("webhook inbox repository unavailable")
+		return workercontract.AdmissionFailed, errors.New("webhook inbox repository unavailable")
 	}
 
 	if message == nil {
-		return errors.New("webhook inbox message is nil")
+		return workercontract.AdmissionFailed, errors.New("webhook inbox message is nil")
 	}
 
 	row, err := r.admissionRow(ctx, message)
 	if err != nil {
-		return fmt.Errorf("build webhook inbox admission row: %w", err)
+		return workercontract.AdmissionFailed, fmt.Errorf("build webhook inbox admission row: %w", err)
 	}
 
 	tx, beginErr := r.pool.Begin(ctx)
 	if beginErr != nil {
-		return fmt.Errorf("begin webhook inbox admission: %w", beginErr)
+		return workercontract.AdmissionFailed, fmt.Errorf("begin webhook inbox admission: %w", beginErr)
 	}
 
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
@@ -97,10 +103,10 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 	if admitErr := tx.QueryRow(ctx, queryAdmit, row.messageID, row.orderingKey,
 		&row.orderingPartition, row.payload, row.traceparent).Scan(&rowID, &admittedAt); admitErr != nil {
 		if errors.Is(admitErr, pgx.ErrNoRows) {
-			return nil
+			return workercontract.AdmissionDuplicate, nil
 		}
 
-		return fmt.Errorf("insert webhook inbox admission: %w", admitErr)
+		return workercontract.AdmissionFailed, fmt.Errorf("insert webhook inbox admission: %w", admitErr)
 	}
 
 	var afterCommit func()
@@ -108,19 +114,19 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 	if r.admissionRecorder != nil {
 		afterCommit, err = r.admissionRecorder.RecordAdmission(ctx, tx, message, admittedAt.UTC())
 		if err != nil {
-			return fmt.Errorf("record webhook inbox admission side effects: %w", err)
+			return workercontract.AdmissionFailed, fmt.Errorf("record webhook inbox admission side effects: %w", err)
 		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit webhook inbox admission: %w", err)
+		return workercontract.AdmissionOutcomeUnknown, fmt.Errorf("commit webhook inbox admission: %w", err)
 	}
 
 	if afterCommit != nil {
 		afterCommit()
 	}
 
-	return nil
+	return workercontract.AdmissionAccepted, nil
 }
 
 type admissionRow struct {
@@ -369,6 +375,20 @@ func (r *Repository) ReadBacklogSnapshot(ctx context.Context) (BacklogSnapshot, 
 	snapshot.OldestRetryAge = backlogAge(oldestRetrySeconds)
 	snapshot.OldestDeadAge = backlogAge(oldestDeadSeconds)
 
+	return snapshot, nil
+}
+
+func (r *Repository) ReadReadySnapshot(ctx context.Context) (ReadySnapshot, error) {
+	if r == nil || r.pool == nil {
+		return ReadySnapshot{}, errors.New("webhook inbox repository unavailable")
+	}
+
+	var snapshot ReadySnapshot
+	var oldestSeconds float64
+	if err := r.pool.QueryRow(ctx, queryReadReadySnapshot).Scan(&snapshot.Depth, &oldestSeconds); err != nil {
+		return ReadySnapshot{}, fmt.Errorf("read webhook inbox ready snapshot: %w", err)
+	}
+	snapshot.OldestAge = backlogAge(oldestSeconds)
 	return snapshot, nil
 }
 

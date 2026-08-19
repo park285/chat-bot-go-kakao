@@ -13,7 +13,7 @@ func (c *Config) Validate() error {
 		c.validateBotSpecific(),
 		c.validateCommandTimeoutBudget(),
 		c.validateBotMentionInbox(),
-		c.validateIrisWorkerProfile(),
+		c.validateStackWorkerProfile(),
 	); err != nil {
 		return fmt.Errorf("validate config: %w", err)
 	}
@@ -28,11 +28,18 @@ func (c *Config) ValidateBot() error {
 		c.validateBotSpecific(),
 		c.validateCommandTimeoutBudget(),
 		c.validateBotMentionInbox(),
-		c.validateIrisWorkerProfile(),
+		c.validateStackWorkerProfile(),
 	); err != nil {
 		return fmt.Errorf("validate bot config: %w", err)
 	}
 
+	return nil
+}
+
+func (c *Config) validateStackWorkerProfile() []string {
+	if c == nil || c.WorkerProfile == nil {
+		return []string{"bot runtime requires STACK_WORKER_PROFILE_FILE"}
+	}
 	return nil
 }
 

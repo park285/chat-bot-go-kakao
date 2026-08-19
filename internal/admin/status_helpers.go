@@ -16,62 +16,42 @@ func ReadyStatusText(problems []string) string {
 	return "ready"
 }
 
-func BuildStatusResponseWithWebhookReceive(cfg *config.Config, metrics *observability.Metrics, deps DependencyStatus, problems []string, webhookReceive *WebhookReceiveSummary) StatusResponse {
+func BuildStatusResponse(cfg *config.Config, metrics *observability.Metrics, deps DependencyStatus, problems []string) StatusResponse {
 	return StatusResponse{
 		Status:       ReadyStatusText(problems),
 		Dependencies: deps,
-		Runtime:      BuildRuntimeSummaryWithWebhookReceive(cfg, metrics, webhookReceive),
+		Runtime:      BuildRuntimeSummary(cfg, metrics),
 	}
 }
 
 func BuildRuntimeSummary(cfg *config.Config, metrics *observability.Metrics) RuntimeSummary {
-	return BuildRuntimeSummaryWithWebhookReceive(cfg, metrics, nil)
-}
-
-func BuildRuntimeSummaryWithWebhookReceive(cfg *config.Config, metrics *observability.Metrics, webhookReceive *WebhookReceiveSummary) RuntimeSummary {
 	if cfg == nil {
-		return RuntimeSummary{MetricsEnabled: metrics != nil, WebhookReceive: webhookReceive}
+		return RuntimeSummary{MetricsEnabled: metrics != nil}
 	}
 
 	return RuntimeSummary{
-		TraceConfigured:            strings.TrimSpace(cfg.OTelExporterEndpoint) != "",
-		MetricsEnabled:             cfg.MetricsEnabled,
-		GuardEnabled:               cfg.GuardEnabled,
-		WebhookWorkerCount:         cfg.WebhookWorkerCount,
-		WebhookQueueSize:           cfg.WebhookQueueSize,
-		WorkerProfileVersion:       cfg.WorkerProfileVersion,
-		WorkerProfileHash:          cfg.WorkerProfileHash,
-		IrisPipelineProfileHash:    cfg.IrisPipelineProfileHash,
-		ChatbotJobProfileHash:      cfg.ChatbotJobProfileHash,
-		EffectiveWorkerProfileHash: cfg.EffectiveWorkerProfileHash,
-		SessionMaxTurns:            cfg.Session.MaxTurns,
-		HandlerTimeout:             cfg.WebhookHandlerTimeout.String(),
-		ShutdownTimeout:            cfg.HTTPShutdownTimeout.String(),
-		WorkerShutdownTimeout:      cfg.WorkerShutdownTimeout.String(),
-		Transport:                  cfg.IrisTransport,
-		DrawWorkerProfile:          buildDrawWorkerProfileSummary(cfg),
-		DrawPool:                   buildDrawPoolSummary(cfg),
-		DrawCounters:               buildDrawCountersSummary(metrics),
-		WebhookReceive:             webhookReceive,
+		TraceConfigured:       strings.TrimSpace(cfg.OTelExporterEndpoint) != "",
+		MetricsEnabled:        cfg.MetricsEnabled,
+		GuardEnabled:          cfg.GuardEnabled,
+		StackWorkerProfile:    buildStackWorkerProfileSummary(cfg),
+		SessionMaxTurns:       cfg.Session.MaxTurns,
+		HandlerTimeout:        cfg.WebhookHandlerTimeout.String(),
+		ShutdownTimeout:       cfg.HTTPShutdownTimeout.String(),
+		WorkerShutdownTimeout: cfg.WorkerShutdownTimeout.String(),
+		Transport:             cfg.IrisTransport,
+		DrawPool:              buildDrawPoolSummary(cfg),
+		DrawCounters:          buildDrawCountersSummary(metrics),
 	}
 }
 
-func buildDrawWorkerProfileSummary(cfg *config.Config) *DrawWorkerProfileSummary {
-	if cfg == nil {
+func buildStackWorkerProfileSummary(cfg *config.Config) *StackWorkerProfileSummary {
+	if cfg == nil || cfg.WorkerProfile == nil {
 		return nil
 	}
-
-	profile := cfg.DrawWorkerProfile
-	if profile.Version == 0 && profile.ProfileID == "" && profile.Source == "" && profile.Hash == "" && profile.Validation.MinQueuePerWorker == 0 {
-		return nil
-	}
-
-	return &DrawWorkerProfileSummary{
-		Version:           profile.Version,
-		ProfileID:         profile.ProfileID,
-		Source:            profile.Source,
-		Hash:              profile.Hash,
-		MinQueuePerWorker: profile.Validation.MinQueuePerWorker,
+	return &StackWorkerProfileSummary{
+		ContractVersion: cfg.WorkerProfile.Loaded.Profile.ContractVersion,
+		ProfileID:       cfg.WorkerProfile.Loaded.Profile.ProfileID,
+		ProfileHash:     cfg.WorkerProfile.Loaded.Hash,
 	}
 }
 

@@ -24,33 +24,23 @@ type DependencyStatus struct {
 }
 
 type RuntimeSummary struct {
-	TraceConfigured            bool                      `json:"traceConfigured"`
-	MetricsEnabled             bool                      `json:"metricsEnabled"`
-	GuardEnabled               bool                      `json:"guardEnabled"`
-	WebhookWorkerCount         int                       `json:"webhookWorkerCount"`
-	WebhookQueueSize           int                       `json:"webhookQueueSize"`
-	WorkerProfileVersion       int                       `json:"workerProfileVersion"`
-	WorkerProfileHash          string                    `json:"workerProfileHash,omitempty"`
-	IrisPipelineProfileHash    string                    `json:"irisPipelineProfileHash,omitempty"`
-	ChatbotJobProfileHash      string                    `json:"chatbotJobProfileHash,omitempty"`
-	EffectiveWorkerProfileHash string                    `json:"effectiveWorkerProfileHash,omitempty"`
-	SessionMaxTurns            int                       `json:"sessionMaxTurns"`
-	HandlerTimeout             string                    `json:"handlerTimeout"`
-	ShutdownTimeout            string                    `json:"shutdownTimeout"`
-	WorkerShutdownTimeout      string                    `json:"workerShutdownTimeout"`
-	Transport                  string                    `json:"transport"`
-	DrawWorkerProfile          *DrawWorkerProfileSummary `json:"drawWorkerProfile,omitempty"`
-	DrawPool                   *DrawPoolSummary          `json:"drawPool,omitempty"`
-	DrawCounters               *DrawCountersSummary      `json:"drawCounters,omitempty"`
-	WebhookReceive             *WebhookReceiveSummary    `json:"webhookReceive,omitempty"`
+	TraceConfigured       bool                       `json:"traceConfigured"`
+	MetricsEnabled        bool                       `json:"metricsEnabled"`
+	GuardEnabled          bool                       `json:"guardEnabled"`
+	StackWorkerProfile    *StackWorkerProfileSummary `json:"stackWorkerProfile,omitempty"`
+	SessionMaxTurns       int                        `json:"sessionMaxTurns"`
+	HandlerTimeout        string                     `json:"handlerTimeout"`
+	ShutdownTimeout       string                     `json:"shutdownTimeout"`
+	WorkerShutdownTimeout string                     `json:"workerShutdownTimeout"`
+	Transport             string                     `json:"transport"`
+	DrawPool              *DrawPoolSummary           `json:"drawPool,omitempty"`
+	DrawCounters          *DrawCountersSummary       `json:"drawCounters,omitempty"`
 }
 
-type DrawWorkerProfileSummary struct {
-	Version           int    `json:"version"`
-	ProfileID         string `json:"profileId,omitempty"`
-	Source            string `json:"source,omitempty"`
-	Hash              string `json:"hash,omitempty"`
-	MinQueuePerWorker int    `json:"minQueuePerWorker,omitempty"`
+type StackWorkerProfileSummary struct {
+	ContractVersion int    `json:"contractVersion"`
+	ProfileID       string `json:"profileId"`
+	ProfileHash     string `json:"profileHash"`
 }
 
 type DrawPoolSummary struct {
@@ -61,16 +51,6 @@ type DrawPoolSummary struct {
 type DrawCountersSummary struct {
 	AcceptedCount  uint64 `json:"acceptedCount"`
 	QueueFullCount uint64 `json:"queueFullCount"`
-}
-
-type WebhookReceiveSummary struct {
-	WorkersConfigured int    `json:"workersConfigured"`
-	QueueSize         int    `json:"queueSize"`
-	Pending           int    `json:"pending"`
-	InFlight          int    `json:"inFlight"`
-	EnqueueRejected   uint64 `json:"enqueueRejected"`
-	QueueFullCount    uint64 `json:"queueFullCount"`
-	HandlerTimeouts   uint64 `json:"handlerTimeoutCount"`
 }
 
 type StatusResponse struct {

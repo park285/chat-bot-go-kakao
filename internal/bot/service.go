@@ -77,9 +77,21 @@ func NewService(
 	}
 
 	metricSet := newBotMetrics(metrics)
-	commandPool := newCommandPool(opts)
-	drawPool := newDrawPool(opts)
-	chatSummaryPool := newChatSummaryPool(opts)
+	commandPool, err := newCommandPool(opts)
+	if err != nil {
+		return nil, fmt.Errorf("create command worker pool: %w", err)
+	}
+	drawPool, err := newDrawPool(opts)
+	if err != nil {
+		closeManagedTaskQueue(commandPool)
+		return nil, fmt.Errorf("create draw worker pool: %w", err)
+	}
+	chatSummaryPool, err := newChatSummaryPool(opts)
+	if err != nil {
+		closeManagedTaskQueue(commandPool)
+		closeManagedTaskQueue(drawPool)
+		return nil, fmt.Errorf("create summary worker pool: %w", err)
+	}
 	coreDeps := newServiceCoreDeps(sessions, preferences, generator, irisClient, guard, messages, prompts, metricSet, logger)
 	asyncDeps := newServiceAsyncDeps(commandPool, drawPool, chatSummaryPool)
 	sessionDeps := newServiceSessionDeps(opts)

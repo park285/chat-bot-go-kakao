@@ -311,9 +311,8 @@ func (c *Config) validateBotWebhookAndStorage() []string {
 
 	problems = appendMinInt(problems, c.WebhookWorkerCount, 1, "receive.workers must be >= 1")
 	problems = appendMinInt(problems, c.WebhookQueueSize, 1, "receive.queue_size must be >= 1")
-	problems = appendMinInt(problems, c.DrawWorkers, 1, "DRAW_WORKERS must be >= 1")
-	problems = appendMinInt(problems, c.DrawQueueSize, 1, "DRAW_QUEUE_SIZE must be >= 1")
-	problems = append(problems, c.validateDrawWorkerPool()...)
+	problems = appendMinInt(problems, c.DrawWorkers, 1, "draw configured_workers must be >= 1")
+	problems = appendMinInt(problems, c.DrawQueueSize, 1, "draw queue capacity must be >= 1")
 
 	problems = appendPositiveDuration(problems, int64(c.WebhookEnqueueTimeout), "receive.enqueue_timeout_ms must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.WebhookHandlerTimeout), "receive.handler_timeout_ms must be > 0")
@@ -327,20 +326,4 @@ func (c *Config) validateBotWebhookAndStorage() []string {
 	problems = appendRequiredString(problems, c.DatabaseURL, "DATABASE_URL is required")
 
 	return problems
-}
-
-func (c *Config) validateDrawWorkerPool() []string {
-	profile := normalizeDrawWorkerProfile(c.DrawWorkerProfile)
-	if profile.Version == 0 {
-		profile.Version = defaultDrawWorkerProfileVersion
-	}
-
-	if profile.Validation.MinQueuePerWorker == 0 {
-		profile.Validation.MinQueuePerWorker = defaultDrawQueueMinPerWorker
-	}
-
-	profile.DrawPool.Workers = c.DrawWorkers
-	profile.DrawPool.QueueSize = c.DrawQueueSize
-
-	return validateDrawWorkerProfile(profile, false)
 }

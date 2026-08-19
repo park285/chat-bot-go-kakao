@@ -89,6 +89,7 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 
 func newTestService(t *testing.T, sessions sessionStore, preferences userPreferencesStore, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
 	t.Helper()
+	applyTestWorkerOptions(&opts)
 
 	if opts.MarkdownReplier == nil {
 		opts.MarkdownReplier = testMarkdownReplierAdapter{replier: replier}
@@ -107,6 +108,81 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 	svc.inlineCommandJobs = true
 
 	return svc
+}
+
+func applyTestWorkerOptions(opts *Options) {
+	if opts.CommandWorkers == 0 {
+		opts.CommandWorkers = 4
+	}
+	if opts.CommandQueueSize == 0 {
+		opts.CommandQueueSize = 128
+	}
+	if opts.CommandMaxQueueAge == 0 {
+		opts.CommandMaxQueueAge = 30 * time.Second
+	}
+	if opts.CommandCleanupTimeout == 0 {
+		opts.CommandCleanupTimeout = 15 * time.Second
+	}
+	if opts.CommandFinalizeConcurrency == 0 {
+		opts.CommandFinalizeConcurrency = 4
+	}
+	if opts.CommandFinalizeCapacity == 0 {
+		opts.CommandFinalizeCapacity = 132
+	}
+	if opts.CommandAskJobTimeout == 0 {
+		opts.CommandAskJobTimeout = 195 * time.Second
+	}
+	if opts.CommandImageJobTimeout == 0 {
+		opts.CommandImageJobTimeout = 135 * time.Second
+	}
+	if opts.CommandLawJobTimeout == 0 {
+		opts.CommandLawJobTimeout = 90 * time.Second
+	}
+	if opts.CommandSimJobTimeout == 0 {
+		opts.CommandSimJobTimeout = 90 * time.Second
+	}
+	if opts.DrawWorkers == 0 {
+		opts.DrawWorkers = 2
+	}
+	if opts.DrawQueueSize == 0 {
+		opts.DrawQueueSize = 32
+	}
+	if opts.DrawJobTimeout == 0 {
+		opts.DrawJobTimeout = 10 * time.Minute
+	}
+	if opts.DrawMaxQueueAge == 0 {
+		opts.DrawMaxQueueAge = 30 * time.Second
+	}
+	if opts.DrawCleanupTimeout == 0 {
+		opts.DrawCleanupTimeout = 15 * time.Second
+	}
+	if opts.DrawFinalizeConcurrency == 0 {
+		opts.DrawFinalizeConcurrency = 2
+	}
+	if opts.DrawFinalizeCapacity == 0 {
+		opts.DrawFinalizeCapacity = 34
+	}
+	if opts.ChatSummaryWorkers == 0 {
+		opts.ChatSummaryWorkers = 4
+	}
+	if opts.ChatSummaryQueueSize == 0 {
+		opts.ChatSummaryQueueSize = 64
+	}
+	if opts.ChatSummaryJobTimeout == 0 {
+		opts.ChatSummaryJobTimeout = 2 * time.Minute
+	}
+	if opts.ChatSummaryMaxQueueAge == 0 {
+		opts.ChatSummaryMaxQueueAge = 30 * time.Second
+	}
+	if opts.ChatSummaryCleanupTimeout == 0 {
+		opts.ChatSummaryCleanupTimeout = 15 * time.Second
+	}
+	if opts.ChatSummaryFinalizeConcurrency == 0 {
+		opts.ChatSummaryFinalizeConcurrency = 4
+	}
+	if opts.ChatSummaryFinalizeCapacity == 0 {
+		opts.ChatSummaryFinalizeCapacity = 68
+	}
 }
 
 type testMarkdownReplierAdapter struct {
@@ -137,12 +213,10 @@ func withAdminOptions(opts Options) Options {
 		RoomIDs:    []string{testAdminRoom},
 		Authorizer: admin.NewAuthorizer("secret", []string{"admin-1", testViewerID, testOperatorID}, map[string]string{testViewerID: "viewer", testOperatorID: "operator"}, httputil.NewFixedWindowRateLimiter(10, time.Minute, httputil.FixedWindowOptions{})),
 		Runtime: admin.RuntimeSummary{
-			MetricsEnabled:     true,
-			GuardEnabled:       true,
-			WebhookWorkerCount: 16,
-			WebhookQueueSize:   1000,
-			SessionMaxTurns:    12,
-			Transport:          "h2c",
+			MetricsEnabled:  true,
+			GuardEnabled:    true,
+			SessionMaxTurns: 12,
+			Transport:       "h2c",
 		},
 		DependencyStatus: func(context.Context) (admin.DependencyStatus, []string) {
 			return admin.DependencyStatus{Valkey: true, Iris: true}, nil

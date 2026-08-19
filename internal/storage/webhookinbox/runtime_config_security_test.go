@@ -25,7 +25,7 @@ func TestRuntimeConfigRejectsNegativeRetentionSettings(t *testing.T) {
 			config := testRuntimeConfig()
 			test.mutate(&config)
 
-			if err := validateRuntimeConfig(withDefaultRuntimeConfig(config)); err == nil {
+			if err := validateRuntimeConfig(config); err == nil {
 				t.Fatal("negative retention setting must be rejected")
 			}
 		})
