@@ -56,4 +56,5 @@ type MarkdownReplyCommand struct {
 	ThreadID        string
 	ThreadScope     int
 	Mention         *MentionTarget
+	OpenChat        bool
 }

@@ -25,16 +25,28 @@ type retryingImageReplier struct {
 
 var _ draw.OrderedImageReplySender = retryingImageReplier{}
 
-type confirmedTextMarkdownAdapter struct {
+type roomAwareMarkdownAdapter struct {
+	markdownSender interface {
+		SendMarkdownReplyConfirmed(context.Context, types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error)
+	}
 	textSender interface {
 		SendReplyConfirmed(context.Context, types.ReplyCommand) (irisreply.DeliveryOutcome, error)
 	}
 }
 
-func (r confirmedTextMarkdownAdapter) SendMarkdownReplyConfirmed(
+func (r roomAwareMarkdownAdapter) SendMarkdownReplyConfirmed(
 	ctx context.Context,
 	command types.MarkdownReplyCommand,
 ) (irisreply.DeliveryOutcome, error) {
+	if command.OpenChat {
+		outcome, err := r.markdownSender.SendMarkdownReplyConfirmed(ctx, command)
+		if err != nil {
+			return 0, fmt.Errorf("send open chat markdown reply: %w", err)
+		}
+
+		return outcome, nil
+	}
+
 	outcome, err := r.textSender.SendReplyConfirmed(ctx, types.ReplyCommand{
 		RoomID:          command.RoomID,
 		Message:         plaintext.RenderPlain(command.Markdown),
@@ -96,7 +108,10 @@ func buildReplyRuntime(in *botBuildInput, irisClient *iris.H2CClient) (replyRunt
 	}
 
 	if in.Cfg.PlaintextRenderEnabled {
-		runtime.MarkdownReplier = confirmedTextMarkdownAdapter{textSender: runtime.ReplySender}
+		runtime.MarkdownReplier = roomAwareMarkdownAdapter{
+			markdownSender: runtime.MarkdownReplier,
+			textSender:     runtime.ReplySender,
+		}
 	}
 
 	if irisBaseURL := strings.TrimSpace(in.Cfg.IrisBaseURL); irisBaseURL != "" {

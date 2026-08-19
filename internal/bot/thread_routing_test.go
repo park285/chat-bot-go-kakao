@@ -15,6 +15,7 @@ func TestThreadRepliesOffChangesOnlyOutboundReplyFields(t *testing.T) {
 		SessionOriginThreadID: "active-thread",
 		UserID:                "123",
 		SenderName:            "sender",
+		RoomType:              "OM",
 		ThreadRepliesKnown:    true,
 		ThreadRepliesEnabled:  false,
 	}
@@ -31,6 +32,10 @@ func TestThreadRepliesOffChangesOnlyOutboundReplyFields(t *testing.T) {
 
 	if !ok {
 		t.Fatal("mentionReplyCommand() = false")
+	}
+
+	if !markdown.commands[0].OpenChat {
+		t.Fatal("markdown command OpenChat = false, want true for open chat context")
 	}
 
 	for name, route := range map[string]struct {

@@ -7,7 +7,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
@@ -164,12 +163,4 @@ func buildStructuredOutputRuntime(cfg *config.Config) (structuredOutputRuntime, 
 		simSchema: simSchema,
 		renderer:  renderer,
 	}, nil
-}
-
-func buildAnswerRenderer(cfg *config.Config) func(string) string {
-	if cfg != nil && cfg.PlaintextRenderEnabled {
-		return plaintext.RenderPlain
-	}
-
-	return func(input string) string { return input }
 }

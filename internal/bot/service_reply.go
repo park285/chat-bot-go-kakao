@@ -50,6 +50,7 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 	cmd := types.MarkdownReplyCommand{
 		Markdown: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
 		RoomID: staged.RoomID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
+		OpenChat: isOpenChatContext(meta),
 	}
 	if mention {
 		cmd.Mention, _ = mentionedAnswerTarget(meta, staged.ReplyText)
@@ -306,6 +307,7 @@ func (s *Service) sendMarkdownReply(ctx context.Context, meta *types.MessageCont
 		cmd.RoomID = meta.RoomID
 		cmd.ClientRequestID = replyClientRequestID(meta, "markdown", markdown)
 		cmd.ThreadID, cmd.ThreadScope = meta.OutboundThread()
+		cmd.OpenChat = isOpenChatContext(meta)
 	}
 
 	outcome, err := s.markdownReplier.SendMarkdownReplyConfirmed(replyCtx, cmd)

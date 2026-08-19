@@ -22,6 +22,7 @@ func (delivery *mentionInboxDelivery) handleLockedClaim(
 	claimID string,
 	roomID string,
 	userID string,
+	openChat bool,
 ) (bool, bool) {
 	unlock := delivery.claimLocks.lock(claimID)
 	defer unlock()
@@ -39,7 +40,7 @@ func (delivery *mentionInboxDelivery) handleLockedClaim(
 		return true, true
 	}
 
-	return false, delivery.handleClaim(ctx, claim, roomID, userID)
+	return false, delivery.handleClaim(ctx, claim, roomID, userID, openChat)
 }
 
 func (locks *mentionInboxClaimLocks) lock(claimID string) func() {

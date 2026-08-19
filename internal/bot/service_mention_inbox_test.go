@@ -223,7 +223,9 @@ func TestHandleMentionInboxReturnPreparesOnceAndRetriesStableCommand(t *testing.
 	}
 	replier := &markdownReplierStub{errors: []error{errors.New("temporary transport failure"), nil}}
 	service := mentionInboxTestService(repository, replier)
-	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
+	message := &types.IncomingMessage{
+		RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201", RoomType: "OM",
+	}
 	meta := messageContextFromIncoming(message)
 
 	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, meta) {
@@ -281,6 +283,10 @@ func assertStableMentionInboxRetryCommand(
 
 	if first.ThreadID != "200" || first.ThreadScope != 2 || first.RoomID != "1" {
 		t.Fatalf("thread command = %#v, want room 1 thread 200 scope 2", first)
+	}
+
+	if !first.OpenChat {
+		t.Fatal("mention digest command OpenChat = false, want true for open chat carrier")
 	}
 
 	if first.ClientRequestID != mentioninbox.ClientRequestID(repository.claim.ID) {

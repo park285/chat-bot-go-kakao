@@ -16,7 +16,7 @@ import (
 
 type plaintextReplyContextKey struct{}
 
-func TestBuildReplyRuntimeSelectsPlaintextMarkdownTransport(t *testing.T) {
+func TestBuildReplyRuntimeSelectsRoomAwareMarkdownTransport(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range []struct {
@@ -24,8 +24,8 @@ func TestBuildReplyRuntimeSelectsPlaintextMarkdownTransport(t *testing.T) {
 		enabled bool
 		adapted bool
 	}{
-		{name: "plaintext", enabled: true, adapted: true},
-		{name: "legacy markdown", enabled: false, adapted: false},
+		{name: "room aware", enabled: true, adapted: true},
+		{name: "raw markdown", enabled: false, adapted: false},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
@@ -42,18 +42,18 @@ func TestBuildReplyRuntimeSelectsPlaintextMarkdownTransport(t *testing.T) {
 			}, client)
 			require.NoError(t, err)
 
-			_, gotAdapted := replies.MarkdownReplier.(confirmedTextMarkdownAdapter)
+			_, gotAdapted := replies.MarkdownReplier.(roomAwareMarkdownAdapter)
 			require.Equal(t, testCase.adapted, gotAdapted)
 
 			if !testCase.adapted {
-				_, legacyMarkdown := replies.MarkdownReplier.(*irisreply.Sender)
-				require.True(t, legacyMarkdown)
+				_, rawMarkdown := replies.MarkdownReplier.(*irisreply.Sender)
+				require.True(t, rawMarkdown)
 			}
 		})
 	}
 }
 
-func TestConfirmedTextMarkdownAdapterDelegatesAndPreservesReplyFields(t *testing.T) {
+func TestRoomAwareMarkdownAdapterRendersNormalChatAsPlaintext(t *testing.T) {
 	t.Parallel()
 
 	mention := &types.MentionTarget{UserID: 42, Nickname: "alice"}
@@ -66,15 +66,17 @@ func TestConfirmedTextMarkdownAdapterDelegatesAndPreservesReplyFields(t *testing
 		Mention:         mention,
 	}
 	ctx := context.WithValue(t.Context(), plaintextReplyContextKey{}, "reply-context")
-	recorder := &plaintextReplyRecorder{outcome: irisreply.DeliveryFresh}
-	replier := confirmedTextMarkdownAdapter{textSender: recorder}
+	textRecorder := &plaintextReplyRecorder{outcome: irisreply.DeliveryFresh}
+	markdownRecorder := &markdownReplyRecorder{outcome: irisreply.DeliveryFresh}
+	replier := roomAwareMarkdownAdapter{markdownSender: markdownRecorder, textSender: textRecorder}
 
 	outcome, err := replier.SendMarkdownReplyConfirmed(ctx, command)
 
 	require.NoError(t, err)
 	require.Equal(t, irisreply.DeliveryFresh, outcome)
-	require.Equal(t, 1, recorder.calls)
-	require.Equal(t, "reply-context", recorder.contextValue)
+	require.Equal(t, 1, textRecorder.calls)
+	require.Zero(t, markdownRecorder.calls)
+	require.Equal(t, "reply-context", textRecorder.contextValue)
 	require.Equal(t, types.ReplyCommand{
 		RoomID:          command.RoomID,
 		Message:         "【heading】\n\n𝗵𝗲𝗹𝗹𝗼 and ⦗ code ⦘",
@@ -82,24 +84,34 @@ func TestConfirmedTextMarkdownAdapterDelegatesAndPreservesReplyFields(t *testing
 		ThreadID:        command.ThreadID,
 		ThreadScope:     command.ThreadScope,
 		Mention:         command.Mention,
-	}, recorder.command)
-	require.Same(t, mention, recorder.command.Mention)
+	}, textRecorder.command)
+	require.Same(t, mention, textRecorder.command.Mention)
 }
 
-func TestConfirmedTextMarkdownAdapterKeepsPlaintextStable(t *testing.T) {
+func TestRoomAwareMarkdownAdapterPreservesOpenChatMarkdown(t *testing.T) {
 	t.Parallel()
 
-	recorder := &plaintextReplyRecorder{outcome: irisreply.DeliveryFresh}
-	replier := confirmedTextMarkdownAdapter{textSender: recorder}
-	preRendered := buildAnswerRenderer(&config.Config{PlaintextRenderEnabled: true})("# heading\n**hello** and `code`")
+	command := types.MarkdownReplyCommand{
+		RoomID:          "room-1",
+		Markdown:        "# heading\n**hello** and `code`",
+		ClientRequestID: "request-1",
+		ThreadID:        "thread-1",
+		ThreadScope:     7,
+		OpenChat:        true,
+	}
+	ctx := context.WithValue(t.Context(), plaintextReplyContextKey{}, "reply-context")
+	textRecorder := &plaintextReplyRecorder{outcome: irisreply.DeliveryFresh}
+	markdownRecorder := &markdownReplyRecorder{outcome: irisreply.DeliveryDuplicate}
+	replier := roomAwareMarkdownAdapter{markdownSender: markdownRecorder, textSender: textRecorder}
 
-	_, err := replier.SendMarkdownReplyConfirmed(t.Context(), types.MarkdownReplyCommand{
-		RoomID:   "room-1",
-		Markdown: preRendered,
-	})
+	outcome, err := replier.SendMarkdownReplyConfirmed(ctx, command)
 
 	require.NoError(t, err)
-	require.Equal(t, preRendered, recorder.command.Message)
+	require.Equal(t, irisreply.DeliveryDuplicate, outcome)
+	require.Zero(t, textRecorder.calls)
+	require.Equal(t, 1, markdownRecorder.calls)
+	require.Equal(t, "reply-context", markdownRecorder.contextValue)
+	require.Equal(t, command, markdownRecorder.command)
 }
 
 type plaintextReplyRecorder struct {
@@ -110,6 +122,24 @@ type plaintextReplyRecorder struct {
 }
 
 func (r *plaintextReplyRecorder) SendReplyConfirmed(ctx context.Context, command types.ReplyCommand) (irisreply.DeliveryOutcome, error) {
+	r.contextValue = ctx.Value(plaintextReplyContextKey{})
+	r.command = command
+	r.calls++
+
+	return r.outcome, nil
+}
+
+type markdownReplyRecorder struct {
+	contextValue any
+	command      types.MarkdownReplyCommand
+	outcome      irisreply.DeliveryOutcome
+	calls        int
+}
+
+func (r *markdownReplyRecorder) SendMarkdownReplyConfirmed(
+	ctx context.Context,
+	command types.MarkdownReplyCommand,
+) (irisreply.DeliveryOutcome, error) {
 	r.contextValue = ctx.Value(plaintextReplyContextKey{})
 	r.command = command
 	r.calls++

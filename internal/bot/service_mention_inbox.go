@@ -63,7 +63,7 @@ func (delivery *mentionInboxDelivery) handleReturn(ctx context.Context, msg *typ
 			return true
 		}
 
-		reload, result := delivery.handleLockedClaim(ctx, claim.ID, roomID, userID)
+		reload, result := delivery.handleLockedClaim(ctx, claim.ID, roomID, userID, isOpenChatContext(meta))
 		if reload {
 			continue
 		}
@@ -77,6 +77,7 @@ func (delivery *mentionInboxDelivery) handleClaim(
 	claim mentioninbox.Claim,
 	roomID string,
 	userID string,
+	openChat bool,
 ) bool {
 	envelopeErr := validateMentionDigestClaimEnvelope(claim, roomID, userID)
 	if envelopeErr != nil {
@@ -98,10 +99,10 @@ func (delivery *mentionInboxDelivery) handleClaim(
 		claim = prepared
 	}
 
-	return delivery.deliverClaim(ctx, claim)
+	return delivery.deliverClaim(ctx, claim, openChat)
 }
 
-func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim mentioninbox.Claim) bool {
+func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim mentioninbox.Claim, openChat bool) bool {
 	switch claim.State {
 	case mentioninbox.ClaimStateDelivered, mentioninbox.ClaimStateFailed:
 		return true
@@ -146,6 +147,7 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 		ClientRequestID: mentioninbox.ClientRequestID(claim.ID),
 		ThreadID:        claim.ReplyThreadID,
 		ThreadScope:     claim.ReplyThreadScope,
+		OpenChat:        openChat,
 	})
 	if sendErr == nil {
 		sendErr = requireConfirmedDelivery(outcome)

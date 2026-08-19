@@ -175,7 +175,7 @@ func TestSendStagedAnswerConfirmedCarriesMentionOnMarkdownReply(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{
 		MarkdownReplier: replier,
 	})
-	meta := &types.MessageContext{UserID: "12345", SenderName: testCanonicalMentionNickname}
+	meta := &types.MessageContext{UserID: "12345", SenderName: testCanonicalMentionNickname, RoomType: "OM"}
 	staged := contracts.StagedReply{
 		RoomID: captureTestRoomID, ClientRequestID: "mention-request-1",
 		ReplyText: "@" + testCanonicalMentionNickname + "\n\nanswer",
@@ -190,6 +190,9 @@ func TestSendStagedAnswerConfirmedCarriesMentionOnMarkdownReply(t *testing.T) {
 	}
 	if replier.command.Markdown != staged.ReplyText {
 		t.Fatalf("markdown payload = %q, want exact staged payload %q", replier.command.Markdown, staged.ReplyText)
+	}
+	if !replier.command.OpenChat {
+		t.Fatal("markdown command OpenChat = false, want true for open chat context")
 	}
 }
 
