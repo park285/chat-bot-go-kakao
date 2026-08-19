@@ -7,6 +7,14 @@
 
 ## 미출시
 
+## v1.0.1 - 2026-08-20
+
+### 수정
+
+- production `GOWORK=off` build가 Stack Worker Contract 구현을 포함한
+  `shared-go v1.52.3`과 `iris-client-go/v2 v2.1.1`을 직접 사용하도록 module pin과
+  transitive module graph를 정렬했습니다.
+
 ## v1.0.0 - 2026-08-20
 
 ### 추가
