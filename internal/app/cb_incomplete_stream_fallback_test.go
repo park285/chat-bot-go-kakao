@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"testing"
 	"time"
 
@@ -36,9 +35,7 @@ func TestIncompleteStream_NoFallback_23325edd(t *testing.T) {
 	}
 
 	primary := &stubImageCreator{err: mapCliproxyImageError(cliproxy.ErrIncompleteImageStream)}
-	fallback := &stubImageCreator{result: &draw.DrawImageResult{MIMEType: "image/png", ImageData: []byte("gemini-png")}}
-
-	chain := drawgeneration.NewChainedImageCreator(primary, fallback, time.Second, 100*time.Millisecond, slog.New(slog.DiscardHandler))
+	chain := drawgeneration.NewChainedImageCreatorWithReserves(primary, time.Second, 0)
 
 	_, err := chain.GenerateImage(t.Context(), "prompt", "system")
 	if err == nil {
@@ -49,7 +46,7 @@ func TestIncompleteStream_NoFallback_23325edd(t *testing.T) {
 		t.Fatalf("chain error = %v, want terminal draw.ErrNoImageGenerated", err)
 	}
 
-	if fallback.calls != 0 {
-		t.Fatalf("fallback was called %d times; incomplete-stream refusal must not fall back to Gemini", fallback.calls)
+	if primary.calls != 1 {
+		t.Fatalf("primary was called %d times, want exactly 1 (no retry, no second creator)", primary.calls)
 	}
 }

@@ -9,13 +9,34 @@ import (
 	draw "github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 )
 
-func testChainedPrimaryAttemptPreservesReserves(t *testing.T) {
+func assertAttemptReserve(t *testing.T, parentDeadline, attemptDeadline time.Time, cleanupReserve time.Duration) {
 	t.Helper()
 
-	primaryErr := errors.New("primary failed")
-	primary := &controllableImageCreator{err: primaryErr}
-	fallback := &controllableImageCreator{result: newTestResult()}
-	chain := NewChainedImageCreatorWithReserves(primary, fallback, 2*time.Second, 80*time.Millisecond, 40*time.Millisecond, noopLogger())
+	if attemptDeadline.IsZero() {
+		t.Fatal("attempt context has no deadline")
+	}
+
+	const (
+		clockSkewTolerance = 5 * time.Millisecond
+		overReserveLimit   = 20 * time.Millisecond
+	)
+
+	if imageAttemptHandoffSlack <= clockSkewTolerance {
+		t.Fatalf("imageAttemptHandoffSlack = %s, must exceed clock skew tolerance %s", imageAttemptHandoffSlack, clockSkewTolerance)
+	}
+
+	want := cleanupReserve + imageAttemptHandoffSlack
+
+	if gap := parentDeadline.Sub(attemptDeadline); gap < want-clockSkewTolerance || gap > want+overReserveLimit {
+		t.Fatalf("attempt context reserve = %s, want %s (-%s/+%s)", gap, want, clockSkewTolerance, overReserveLimit)
+	}
+}
+
+func testChainedPrimaryAttemptPreservesReserve(t *testing.T) {
+	t.Helper()
+
+	primary := &controllableImageCreator{result: newTestResult()}
+	chain := NewChainedImageCreatorWithReserves(primary, 2*time.Second, 40*time.Millisecond)
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
@@ -30,25 +51,18 @@ func testChainedPrimaryAttemptPreservesReserves(t *testing.T) {
 		t.Fatalf("GenerateImage() error = %v", err)
 	}
 
-	if got == nil || fallback.calls != 1 {
-		t.Fatalf("result = %#v, fallback.calls = %d, want fallback success", got, fallback.calls)
+	if got == nil || primary.calls != 1 {
+		t.Fatalf("result = %#v, primary.calls = %d, want primary success", got, primary.calls)
 	}
 
-	if primary.deadline.IsZero() {
-		t.Fatal("primary context has no deadline")
-	}
-
-	if reserved := parentDeadline.Sub(primary.deadline); reserved < 120*time.Millisecond {
-		t.Fatalf("primary context reserve = %s, want at least %s", reserved, 120*time.Millisecond)
-	}
+	assertAttemptReserve(t, parentDeadline, primary.deadline, 40*time.Millisecond)
 }
 
-func testChainedParentDeadlinePreventsGenerateFallback(t *testing.T) {
+func testChainedParentDeadlinePropagatesToGenerate(t *testing.T) {
 	t.Helper()
 
 	primary := &controllableImageCreator{delay: 200 * time.Millisecond, result: newTestResult()}
-	fallback := &controllableImageCreator{result: newTestResult()}
-	chain := NewChainedImageCreatorWithReserves(primary, fallback, time.Second, 0, 0, noopLogger())
+	chain := NewChainedImageCreatorWithReserves(primary, time.Second, 0)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
 	defer cancel()
@@ -57,18 +71,13 @@ func testChainedParentDeadlinePreventsGenerateFallback(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("GenerateImage() error = %v, want parent deadline", err)
 	}
-
-	if fallback.calls != 0 {
-		t.Fatalf("fallback.calls = %d, want 0 after parent expiry", fallback.calls)
-	}
 }
 
-func testChainedInsufficientReservesSkipAttempts(t *testing.T) {
+func testChainedInsufficientReserveSkipsAttempt(t *testing.T) {
 	t.Helper()
 
 	primary := &controllableImageCreator{result: newTestResult()}
-	fallback := &controllableImageCreator{result: newTestResult()}
-	chain := NewChainedImageCreatorWithReserves(primary, fallback, time.Second, 50*time.Millisecond, 40*time.Millisecond, noopLogger())
+	chain := NewChainedImageCreatorWithReserves(primary, time.Second, 90*time.Millisecond)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
@@ -78,18 +87,16 @@ func testChainedInsufficientReservesSkipAttempts(t *testing.T) {
 		t.Fatalf("GenerateImage() error = %v, want ErrInsufficientImageBudget", err)
 	}
 
-	if primary.calls != 0 || fallback.calls != 0 {
-		t.Fatalf("calls = primary:%d fallback:%d, want no attempt", primary.calls, fallback.calls)
+	if primary.calls != 0 {
+		t.Fatalf("primary.calls = %d, want no attempt", primary.calls)
 	}
 }
 
-func testChainedEditPrimaryAttemptPreservesReserves(t *testing.T) {
+func testChainedEditPrimaryAttemptPreservesReserve(t *testing.T) {
 	t.Helper()
 
-	primaryErr := errors.New("primary edit failed")
-	primary := &controllableImageEditor{editErr: primaryErr}
-	fallback := &controllableImageEditor{editResult: newTestResult()}
-	chain := NewChainedImageCreatorWithReserves(primary, fallback, 2*time.Second, 80*time.Millisecond, 40*time.Millisecond, noopLogger())
+	primary := &controllableImageEditor{editResult: newTestResult()}
+	chain := NewChainedImageCreatorWithReserves(primary, 2*time.Second, 40*time.Millisecond)
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
@@ -104,25 +111,18 @@ func testChainedEditPrimaryAttemptPreservesReserves(t *testing.T) {
 		t.Fatalf("GenerateImageEdit() error = %v", err)
 	}
 
-	if got == nil || fallback.editCalls != 1 {
-		t.Fatalf("result = %#v, fallback.editCalls = %d, want fallback edit success", got, fallback.editCalls)
+	if got == nil || primary.editCalls != 1 {
+		t.Fatalf("result = %#v, primary.editCalls = %d, want primary edit success", got, primary.editCalls)
 	}
 
-	if primary.editDeadline.IsZero() {
-		t.Fatal("primary edit context has no deadline")
-	}
-
-	if reserved := parentDeadline.Sub(primary.editDeadline); reserved < 120*time.Millisecond {
-		t.Fatalf("primary edit context reserve = %s, want at least %s", reserved, 120*time.Millisecond)
-	}
+	assertAttemptReserve(t, parentDeadline, primary.editDeadline, 40*time.Millisecond)
 }
 
-func testChainedParentDeadlinePreventsEditFallback(t *testing.T) {
+func testChainedParentDeadlinePropagatesToEdit(t *testing.T) {
 	t.Helper()
 
 	primary := &controllableImageEditor{editDelay: 200 * time.Millisecond, editResult: newTestResult()}
-	fallback := &controllableImageEditor{editResult: newTestResult()}
-	chain := NewChainedImageCreatorWithReserves(primary, fallback, time.Second, 0, 0, noopLogger())
+	chain := NewChainedImageCreatorWithReserves(primary, time.Second, 0)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
 	defer cancel()
@@ -131,8 +131,29 @@ func testChainedParentDeadlinePreventsEditFallback(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("GenerateImageEdit() error = %v, want parent deadline", err)
 	}
+}
 
-	if fallback.editCalls != 0 {
-		t.Fatalf("fallback.editCalls = %d, want 0 after parent expiry", fallback.editCalls)
+func testChainedInsufficientReserveSkipsEdit(t *testing.T) {
+	t.Helper()
+
+	primary := &controllableImageEditor{editResult: newTestResult()}
+	chain := NewChainedImageCreatorWithReserves(primary, time.Second, 90*time.Millisecond)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+
+	_, err := chain.GenerateImageEdit(ctx, &draw.DrawImageEditRequest{Prompt: testActionEdit})
+	if !errors.Is(err, draw.ErrInsufficientImageBudget) {
+		t.Fatalf("GenerateImageEdit() error = %v, want ErrInsufficientImageBudget", err)
+	}
+
+	const wantMsg = "generate image edit with primary editor: create primary image edit context: insufficient image generation budget"
+
+	if err.Error() != wantMsg {
+		t.Fatalf("GenerateImageEdit() error = %q, want %q", err.Error(), wantMsg)
+	}
+
+	if primary.editCalls != 0 {
+		t.Fatalf("primary.editCalls = %d, want no attempt", primary.editCalls)
 	}
 }

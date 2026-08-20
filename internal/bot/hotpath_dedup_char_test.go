@@ -80,7 +80,7 @@ func TestIrisMessageHandlerDirectChatAttachedImageAskPathCharacterization(t *tes
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics)
 
-	NewIrisMessageHandler(svc).HandleMessage(t.Context(), &webhook.Message{
+	NewIrisMessageHandler(svc).HandleMessage(irisIdentityContext(t), &webhook.Message{
 		Msg:  "!질문 이 사진 뭐야",
 		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
@@ -109,7 +109,7 @@ func TestIrisMessageHandlerDirectChatAttachedImageAskContinuesWhenObservationSto
 
 	svc.observedImages = observedImages
 
-	NewIrisMessageHandler(svc).HandleMessage(t.Context(), &webhook.Message{
+	NewIrisMessageHandler(svc).HandleMessage(irisIdentityContext(t), &webhook.Message{
 		Msg:  "!질문 이 사진 뭐야",
 		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{

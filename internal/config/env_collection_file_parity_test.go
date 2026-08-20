@@ -40,32 +40,41 @@ func TestListOrSecretFileMatchesEnvutilListSemanticsFromFile(t *testing.T) {
 	}
 }
 
-func TestMapOrSecretFileMatchesEnvutilMapSemanticsFromFile(t *testing.T) {
+func TestMapOrSecretFileStrictParsingFromFile(t *testing.T) {
 	const key = "CHATBOTGO_MAP_FILE_PARITY_PROBE"
 
 	dir := t.TempDir()
 
-	for i, sample := range envCollectionParsingSamples() {
-		if strings.TrimSpace(sample) == "" {
+	for i, sample := range envMapParsingSamples() {
+		if strings.TrimSpace(sample.raw) == "" {
 			continue
 		}
 
-		t.Setenv(key, sample)
-		t.Setenv(key+"_FILE", "")
+		t.Run(sample.raw, func(t *testing.T) {
+			t.Setenv(key, sample.raw)
+			t.Setenv(key+"_FILE", "")
 
-		want := envutil.Map(key)
+			want := envutil.Map(key)
 
-		path := writeSecretFile(t, dir, "map-sample-"+strconv.Itoa(i), sample, 0o600)
-		t.Setenv(key, "")
-		t.Setenv(key+"_FILE", path)
+			path := writeSecretFile(t, dir, "map-sample-"+strconv.Itoa(i), sample.raw, 0o600)
+			t.Setenv(key, "")
+			t.Setenv(key+"_FILE", path)
 
-		got, err := mapOrSecretFile(key)
-		if err != nil {
-			t.Fatalf("mapOrSecretFile(file %q) error = %v", sample, err)
-		}
+			got, err := mapOrSecretFile(key)
 
-		if !maps.Equal(got, want) {
-			t.Fatalf("mapOrSecretFile(file %q) = %#v, want inline parity %#v", sample, got, want)
-		}
+			if len(sample.wantErr) != 0 {
+				assertErrorContainsAll(t, err, append([]string{"parse " + key}, sample.wantErr...)...)
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("mapOrSecretFile(file %q) error = %v", sample.raw, err)
+			}
+
+			if !maps.Equal(got, want) {
+				t.Fatalf("mapOrSecretFile(file %q) = %#v, want inline parity %#v", sample.raw, got, want)
+			}
+		})
 	}
 }

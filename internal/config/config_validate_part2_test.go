@@ -5,6 +5,8 @@ import (
 	"time"
 )
 
+const testUnsupportedIrisTransport = "ftp"
+
 func TestIrisTransportH2CRequiresLoopbackDiagnostics(t *testing.T) {
 	t.Parallel()
 
@@ -102,12 +104,59 @@ func TestIrisTransportRejectsUnsupportedValue(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.IrisTransport = "ftp"
+	cfg.IrisTransport = testUnsupportedIrisTransport
 	cfg.IrisBaseURL = "http://iris.example"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"unsupported IRIS_TRANSPORT: ftp",
 	)
+}
+
+func TestIrisTransportUnsupportedValueIsReportedIndependentOfBaseURL(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		transport string
+		baseURL   string
+		want      []string
+	}{
+		{name: "unsupported with empty base url", transport: testUnsupportedIrisTransport, baseURL: "", want: []string{"unsupported IRIS_TRANSPORT: ftp"}},
+		{name: "unsupported with unparsable base url", transport: testUnsupportedIrisTransport, baseURL: "http://[::1", want: []string{"unsupported IRIS_TRANSPORT: ftp"}},
+		{name: "supported with empty base url", transport: "h3", baseURL: ""},
+		{name: "empty transport with empty base url", transport: "", baseURL: ""},
+		{name: "supported with unparsable base url defers to url check", transport: "h3", baseURL: "http://[::1"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := validateIrisTransport(tc.transport, tc.baseURL)
+			if len(tc.want) == 0 {
+				if len(got) != 0 {
+					t.Fatalf("validateIrisTransport() problems = %#v, want none", got)
+				}
+
+				return
+			}
+
+			if len(got) != len(tc.want) || got[0] != tc.want[0] {
+				t.Fatalf("validateIrisTransport() problems = %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidateBotRejectsUnsupportedIrisTransportWithoutBaseURL(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.IrisTransport = testUnsupportedIrisTransport
+	cfg.IrisBaseURL = ""
+
+	assertErrorContainsAll(t, cfg.ValidateBot(), "unsupported IRIS_TRANSPORT: ftp")
 }
 
 func TestIrisTransportHTTP1RequiresLoopbackDiagnostics(t *testing.T) {

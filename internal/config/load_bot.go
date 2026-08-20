@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -48,7 +49,9 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 		return fmt.Errorf("apply bot mention inbox env config: %w", err)
 	}
 
-	applyBotClientTimeoutEnvConfig(cfg)
+	if err := applyBotClientTimeoutEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply bot client timeout env config: %w", err)
+	}
 
 	profile, err := loadBotWorkerProfile()
 	if err != nil {
@@ -274,10 +277,25 @@ func safeUint32FromEnv(key string, fallback int) uint32 {
 
 const defaultCLIProxyStreamTimeout = 3 * time.Minute
 
-func applyBotClientTimeoutEnvConfig(cfg *Config) {
-	cfg.IrisClientTimeout = durationSecondsEnv(irisHTTPTimeoutSecondsEnv, 10*time.Second)
-	cfg.IrisDialTimeout = durationSecondsEnv(irisHTTPDialTimeoutEnv, 3*time.Second)
-	cfg.IrisResponseHeaderTimeout = durationSecondsEnv(irisHTTPRespHeaderEnv, 10*time.Second)
+func applyBotClientTimeoutEnvConfig(cfg *Config) error {
+	irisClientTimeout, err := durationSecondsEnv(irisHTTPTimeoutSecondsEnv, 10*time.Second)
+	if err != nil {
+		return fmt.Errorf("load %s: %w", irisHTTPTimeoutSecondsEnv, err)
+	}
+
+	irisDialTimeout, err := durationSecondsEnv(irisHTTPDialTimeoutEnv, 3*time.Second)
+	if err != nil {
+		return fmt.Errorf("load %s: %w", irisHTTPDialTimeoutEnv, err)
+	}
+
+	irisResponseHeaderTimeout, err := durationSecondsEnv(irisHTTPRespHeaderEnv, 10*time.Second)
+	if err != nil {
+		return fmt.Errorf("load %s: %w", irisHTTPRespHeaderEnv, err)
+	}
+
+	cfg.IrisClientTimeout = irisClientTimeout
+	cfg.IrisDialTimeout = irisDialTimeout
+	cfg.IrisResponseHeaderTimeout = irisResponseHeaderTimeout
 	cfg.IrisIdleConnTimeout = envutil.Duration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
 	cfg.CLIProxyTimeout = envutil.Duration("CLIPROXY_TIMEOUT", DefaultCLIProxyTimeout)
 	cfg.ImageVisionTimeout = envutil.Duration("IMAGE_VISION_TIMEOUT", 90*time.Second)
@@ -292,16 +310,29 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) {
 	cfg.CLIProxyStreamTimeout = envutil.Duration("CLIPROXY_STREAM_TIMEOUT", defaultCLIProxyStreamTimeout)
 	cfg.StreamNotifyFirstDelay = envutil.Duration("STREAM_NOTIFY_FIRST_DELAY", 10*time.Second)
 	cfg.StreamNotifySecondDelay = envutil.Duration("STREAM_NOTIFY_SECOND_DELAY", 40*time.Second)
+
+	return nil
 }
 
-func durationSecondsEnv(key string, fallback time.Duration) time.Duration {
-	if strings.TrimSpace(os.Getenv(key)) != "" {
-		if seconds := envutil.Int(key, int(fallback/time.Second)); seconds > 0 {
-			return time.Duration(seconds) * time.Second
-		}
+const maxDurationSeconds = math.MaxInt64 / int64(time.Second)
 
-		return fallback
+func durationSecondsEnv(key string, fallback time.Duration) (time.Duration, error) {
+	if strings.TrimSpace(os.Getenv(key)) == "" {
+		return fallback, nil
 	}
 
-	return fallback
+	seconds, err := envutil.IntE(key, 0)
+	if err != nil {
+		return 0, fmt.Errorf("parse seconds: %w", err)
+	}
+
+	if seconds <= 0 {
+		return 0, fmt.Errorf("must be > 0 seconds, got %d", seconds)
+	}
+
+	if int64(seconds) > maxDurationSeconds {
+		return 0, fmt.Errorf("must be <= %d seconds, got %d", maxDurationSeconds, seconds)
+	}
+
+	return time.Duration(seconds) * time.Second, nil
 }

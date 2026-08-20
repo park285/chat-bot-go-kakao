@@ -58,24 +58,95 @@ func TestApplyBotClientTimeoutEnvConfigUsesNewSecondVars(t *testing.T) {
 	t.Setenv("IRIS_HTTP_DIAL_TIMEOUT_SECONDS", "4")
 	t.Setenv("IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS", "8")
 
-	applyBotClientTimeoutEnvConfig(cfg)
+	if err := applyBotClientTimeoutEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotClientTimeoutEnvConfig() error = %v", err)
+	}
 
 	if cfg.IrisClientTimeout != 12*time.Second || cfg.IrisDialTimeout != 4*time.Second || cfg.IrisResponseHeaderTimeout != 8*time.Second {
 		t.Fatalf("iris timeouts = (%v,%v,%v), want (12s,4s,8s)", cfg.IrisClientTimeout, cfg.IrisDialTimeout, cfg.IrisResponseHeaderTimeout)
 	}
 }
 
-func TestApplyBotClientTimeoutEnvConfigRejectsNonPositiveValues(t *testing.T) {
+func TestDurationSecondsEnv(t *testing.T) {
+	const key = "TEST_DURATION_SECONDS_ENV"
+
+	tests := []struct {
+		name     string
+		value    string
+		set      bool
+		fallback time.Duration
+		want     time.Duration
+		wantErr  []string
+	}{
+		{name: "unset uses fallback", fallback: 7 * time.Second, want: 7 * time.Second},
+		{name: "unset keeps sub-second fallback", fallback: 500 * time.Millisecond, want: 500 * time.Millisecond},
+		{name: "blank uses fallback", set: true, value: "  ", fallback: 7 * time.Second, want: 7 * time.Second},
+		{name: "positive integer", set: true, value: "12", fallback: 7 * time.Second, want: 12 * time.Second},
+		{name: "max representable seconds", set: true, value: "9223372036", fallback: 7 * time.Second, want: 9223372036 * time.Second},
+		{name: "overflow rejected", set: true, value: "9223372037", wantErr: []string{"must be <= 9223372036 seconds, got 9223372037"}},
+		{name: "zero rejected", set: true, value: "0", wantErr: []string{"must be > 0 seconds, got 0"}},
+		{name: "negative rejected", set: true, value: "-3", wantErr: []string{"must be > 0 seconds, got -3"}},
+		{name: "non-integer rejected", set: true, value: "abc", wantErr: []string{"parse seconds", "invalid int env " + key}},
+		{name: "duration syntax rejected", set: true, value: "10s", wantErr: []string{"parse seconds", "invalid int env " + key}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.set {
+				t.Setenv(key, tc.value)
+			}
+
+			got, err := durationSecondsEnv(key, tc.fallback)
+
+			if len(tc.wantErr) != 0 {
+				assertErrorContainsAll(t, err, tc.wantErr...)
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("durationSecondsEnv() error = %v", err)
+			}
+
+			if got != tc.want {
+				t.Fatalf("durationSecondsEnv() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestApplyBotClientTimeoutEnvConfigRejectsInvalidSeconds(t *testing.T) {
+	tests := []struct {
+		key   string
+		value string
+		want  string
+	}{
+		{key: "IRIS_HTTP_TIMEOUT_SECONDS", value: "0", want: "must be > 0 seconds"},
+		{key: "IRIS_HTTP_DIAL_TIMEOUT_SECONDS", value: "-3", want: "must be > 0 seconds"},
+		{key: "IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS", value: "five", want: "invalid int env"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.key, func(t *testing.T) {
+			t.Setenv(tc.key, tc.value)
+
+			err := applyBotClientTimeoutEnvConfig(&Config{})
+			assertErrorContainsAll(t, err, "load "+tc.key+": ", tc.want)
+		})
+	}
+}
+
+func TestApplyBotClientTimeoutEnvConfigUnsetSecondsUseDefaults(t *testing.T) {
 	cfg := &Config{}
 
-	t.Setenv("IRIS_HTTP_TIMEOUT_SECONDS", "0")
-	t.Setenv("IRIS_HTTP_DIAL_TIMEOUT_SECONDS", "-3")
 	t.Setenv("IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS", "")
 
-	applyBotClientTimeoutEnvConfig(cfg)
+	if err := applyBotClientTimeoutEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotClientTimeoutEnvConfig() error = %v", err)
+	}
 
 	if cfg.IrisClientTimeout != 10*time.Second || cfg.IrisDialTimeout != 3*time.Second || cfg.IrisResponseHeaderTimeout != 10*time.Second {
-		t.Fatalf("non-positive timeouts = (%v,%v,%v), want defaults (10s,3s,10s)", cfg.IrisClientTimeout, cfg.IrisDialTimeout, cfg.IrisResponseHeaderTimeout)
+		t.Fatalf("unset timeouts = (%v,%v,%v), want defaults (10s,3s,10s)", cfg.IrisClientTimeout, cfg.IrisDialTimeout, cfg.IrisResponseHeaderTimeout)
 	}
 }
 
@@ -84,7 +155,9 @@ func TestApplyBotClientTimeoutEnvConfig_DefaultsLawKeywordTimeoutToCLIProxyTimeo
 
 	t.Setenv("CLIPROXY_TIMEOUT", "17s")
 
-	applyBotClientTimeoutEnvConfig(cfg)
+	if err := applyBotClientTimeoutEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotClientTimeoutEnvConfig() error = %v", err)
+	}
 
 	if cfg.CLIProxyTimeout != 17*time.Second {
 		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, 17*time.Second)
@@ -98,7 +171,9 @@ func TestApplyBotClientTimeoutEnvConfig_DefaultsLawKeywordTimeoutToCLIProxyTimeo
 func TestApplyBotClientTimeoutEnvConfig_DefaultTimeoutIsThreeMinutes(t *testing.T) {
 	cfg := &Config{}
 
-	applyBotClientTimeoutEnvConfig(cfg)
+	if err := applyBotClientTimeoutEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotClientTimeoutEnvConfig() error = %v", err)
+	}
 
 	if cfg.CLIProxyTimeout != DefaultCLIProxyTimeout {
 		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, DefaultCLIProxyTimeout)
@@ -123,7 +198,9 @@ func TestApplyBotClientTimeoutEnvConfig_ImageVisionTimeoutLoadsCurrentNames(t *t
 	t.Setenv("IMAGE_VISION_TIMEOUT", "88s")
 	t.Setenv("IMAGE_VISION_MIN_BUDGET", "33s")
 
-	applyBotClientTimeoutEnvConfig(cfg)
+	if err := applyBotClientTimeoutEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotClientTimeoutEnvConfig() error = %v", err)
+	}
 
 	if cfg.ImageVisionTimeout != 88*time.Second {
 		t.Fatalf("ImageVisionTimeout = %v, want %v", cfg.ImageVisionTimeout, 88*time.Second)
@@ -137,7 +214,9 @@ func TestApplyBotClientTimeoutEnvConfig_ImageVisionTimeoutLoadsCurrentNames(t *t
 func TestApplyBotClientTimeoutEnvConfig_StreamTimeoutDefaults(t *testing.T) {
 	cfg := &Config{}
 
-	applyBotClientTimeoutEnvConfig(cfg)
+	if err := applyBotClientTimeoutEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotClientTimeoutEnvConfig() error = %v", err)
+	}
 
 	if cfg.CLIProxyStreamTimeout != 3*time.Minute {
 		t.Fatalf("CLIProxyStreamTimeout = %v, want %v", cfg.CLIProxyStreamTimeout, 3*time.Minute)

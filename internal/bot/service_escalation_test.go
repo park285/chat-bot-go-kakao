@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -130,4 +131,59 @@ func TestServiceAllowsUnmutedUser(t *testing.T) {
 	}
 }
 
-var _ abuse.Tracker = (*fakeTracker)(nil)
+type failingTracker struct{}
+
+func (failingTracker) Muted(context.Context, string) (bool, error) {
+	return false, errors.New("valkey unavailable")
+}
+
+func (failingTracker) Record(context.Context, string) (abuse.Result, error) {
+	return abuse.Result{}, errors.New("valkey unavailable")
+}
+
+type failOpenStubMetrics struct {
+	noopBotMetrics
+
+	stages []string
+}
+
+func (s *failOpenStubMetrics) ObserveGuardEscalationFailOpen(stage string) {
+	s.stages = append(s.stages, stage)
+}
+
+func TestEscalationControllerCountsFailOpenPerStage(t *testing.T) {
+	t.Parallel()
+
+	metrics := &failOpenStubMetrics{}
+	ctl := newEscalationController(failingTracker{}, metrics, nil)
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+
+	if ctl.rejectIfMuted(t.Context(), meta) {
+		t.Fatal("rejectIfMuted = true, want fail-open false on tracker error")
+	}
+
+	ctl.recordViolation(t.Context(), meta)
+
+	want := []string{escalationStageMutedCheck, escalationStageRecord}
+	if len(metrics.stages) != len(want) || metrics.stages[0] != want[0] || metrics.stages[1] != want[1] {
+		t.Fatalf("fail-open stages = %#v, want %#v", metrics.stages, want)
+	}
+}
+
+func TestEscalationControllerIgnoresMetricsWithoutFailOpenSupport(t *testing.T) {
+	t.Parallel()
+
+	ctl := newEscalationController(failingTracker{}, noopBotMetrics{}, nil)
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+
+	if ctl.rejectIfMuted(t.Context(), meta) {
+		t.Fatal("rejectIfMuted = true, want fail-open false on tracker error")
+	}
+
+	ctl.recordViolation(t.Context(), meta)
+}
+
+var (
+	_ abuse.Tracker = (*fakeTracker)(nil)
+	_ abuse.Tracker = failingTracker{}
+)

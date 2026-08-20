@@ -16,7 +16,7 @@ func TestShouldCompactReturnsFalseBelowSoftBudget(t *testing.T) {
 		RecentReplayTokensEst:   1000,
 	}
 
-	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, DefaultContextWindow))
+	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, testContextWindow))
 	if decision.ShouldCompact {
 		t.Fatalf("ShouldCompact() = %#v, want skip below soft budget", decision)
 	}
@@ -32,7 +32,7 @@ func TestShouldCompactReturnsTrueAboveSoftBudget(t *testing.T) {
 		RecentReplayTokensEst:   1000,
 	}
 
-	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, DefaultContextWindow))
+	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, testContextWindow))
 	if !decision.ShouldCompact || decision.Reason != "soft_budget" {
 		t.Fatalf("ShouldCompact() = %#v, want soft_budget trigger", decision)
 	}
@@ -47,7 +47,7 @@ func TestShouldCompactReturnsFalseWhenReplayBelowMinimum(t *testing.T) {
 		RecentReplayTokensEst:  999,
 	}
 
-	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, DefaultContextWindow))
+	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, testContextWindow))
 	if decision.ShouldCompact {
 		t.Fatalf("ShouldCompact() = %#v, want skip below compact minimum", decision)
 	}
@@ -63,7 +63,7 @@ func TestShouldCompactReturnsTrueWhenOverflowFlagSet(t *testing.T) {
 		OverflowFlag:           true,
 	}
 
-	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, DefaultContextWindow))
+	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, testContextWindow))
 	if !decision.ShouldCompact || decision.Reason != "overflow" {
 		t.Fatalf("ShouldCompact() = %#v, want overflow trigger", decision)
 	}
@@ -79,7 +79,7 @@ func TestShouldCompactUsesProjectedNextInput(t *testing.T) {
 		RecentReplayTokensEst:   1000,
 	}
 
-	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, DefaultContextWindow))
+	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, testContextWindow))
 	if !decision.ShouldCompact || decision.Reason != "soft_budget" {
 		t.Fatalf("ShouldCompact() = %#v, want projected soft_budget trigger", decision)
 	}
@@ -220,7 +220,7 @@ func TestShouldCompactCurrentInputUsesActualInputWithoutAddingReplayAgain(t *tes
 		LastRequestInputTokens: 1,
 	}
 
-	windows := NewContextWindowResolver(nil, DefaultContextWindow)
+	windows := NewContextWindowResolver(nil, testContextWindow)
 
 	decision := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 6000, windows)
 	if decision.ShouldCompact {
@@ -249,7 +249,7 @@ func TestShouldCompactCurrentInputEmergencyIgnoresReplayMinimum(t *testing.T) {
 		RecentReplayTokensEst: 999,
 	}
 
-	decision := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 31500, NewContextWindowResolver(nil, DefaultContextWindow))
+	decision := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 31500, NewContextWindowResolver(nil, testContextWindow))
 	if !decision.ShouldCompact || decision.Reason != reasonCurrentInputEmergencyBudget {
 		t.Fatalf("ShouldCompactCurrentInput() = %#v, want emergency trigger even below replay minimum", decision)
 	}

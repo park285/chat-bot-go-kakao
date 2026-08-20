@@ -117,6 +117,28 @@ func TestLoadFunctionsWrapErrors(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsInvalidOptionalEnvValues(t *testing.T) {
+	tests := []struct {
+		key   string
+		value string
+		wants []string
+	}{
+		{key: "IRIS_HTTP_TIMEOUT_SECONDS", value: "abc", wants: []string{"load default bot config", "apply bot client timeout env config", "load IRIS_HTTP_TIMEOUT_SECONDS"}},
+		{key: "IRIS_HTTP_DIAL_TIMEOUT_SECONDS", value: "0", wants: []string{"load default bot config", "load IRIS_HTTP_DIAL_TIMEOUT_SECONDS", "must be > 0 seconds"}},
+		{key: "NICKNAME_HISTORY_DISPLAY_LIMITS", value: "room/user:zero", wants: []string{"load default bot config", "load NICKNAME_HISTORY_DISPLAY_LIMITS", "entry #1 of 1: value is not a positive integer"}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.key, func(t *testing.T) {
+			setLoadTestEnv(t)
+			t.Setenv(tc.key, tc.value)
+
+			_, err := Load()
+			assertErrorContainsAll(t, err, tc.wants...)
+		})
+	}
+}
+
 func TestLoadDatabaseMigrateSkipsFullRuntimeValidation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("LOG_LEVEL", "info")
@@ -130,6 +152,21 @@ func TestLoadDatabaseMigrateSkipsFullRuntimeValidation(t *testing.T) {
 	if cfg.DatabaseURL != testPostgresURL {
 		t.Fatalf("DatabaseURL = %q, want %q", cfg.DatabaseURL, testPostgresURL)
 	}
+}
+
+func TestLoadDatabaseMigrateRejectsInvalidSharedACLValues(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("LOG_LEVEL", "info")
+	t.Setenv("DATABASE_URL", testPostgresURL)
+	t.Setenv("NICKNAME_HISTORY_DISPLAY_LIMITS", "room/user:zero")
+
+	_, err := LoadDatabaseMigrateContext(t.Context())
+	assertErrorContainsAll(t, err,
+		"load database migrate config",
+		"apply shared runtime env config",
+		"load NICKNAME_HISTORY_DISPLAY_LIMITS",
+		"entry #1 of 1: value is not a positive integer",
+	)
 }
 
 func TestLoadDefaultsLogRotation(t *testing.T) {

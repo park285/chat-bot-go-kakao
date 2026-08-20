@@ -71,7 +71,7 @@ func TestIrisMessageHandlerObserverRouteSkipsCommandPipeline(t *testing.T) {
 	)
 	t.Cleanup(func() { _ = service.Close() })
 
-	NewIrisMessageHandler(service).HandleMessage(t.Context(), &webhook.Message{
+	NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), &webhook.Message{
 		Msg:  testAskBare,
 		Room: "1",
 		JSON: &webhook.MessageJSON{Route: testObserverRoute, UserID: "123"},
@@ -108,7 +108,7 @@ func TestIrisMessageHandlerObserverRouteStoresDirectImageWithoutPipeline(t *test
 	)
 	t.Cleanup(func() { _ = service.Close() })
 
-	NewIrisMessageHandler(service).HandleMessage(t.Context(), &webhook.Message{
+	NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), &webhook.Message{
 		Msg:  "!질문 이 이미지 보여?",
 		Room: roomID,
 		JSON: &webhook.MessageJSON{
@@ -177,7 +177,7 @@ func TestIrisMessageHandlerObserverRouteIgnoresInvalidDirectImage(t *testing.T) 
 			)
 			t.Cleanup(func() { _ = service.Close() })
 
-			NewIrisMessageHandler(service).HandleMessage(t.Context(), &webhook.Message{
+			NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), &webhook.Message{
 				Room: roomID,
 				JSON: &webhook.MessageJSON{
 					Route:      testObserverRoute,
@@ -211,7 +211,7 @@ func TestIrisMessageHandlerObserverRouteDeliversMentionDigest(t *testing.T) {
 
 	message.JSON.Route = testObserverRoute
 
-	NewIrisMessageHandler(service).HandleMessage(t.Context(), message)
+	NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), message)
 
 	if len(replier.commands) != 1 {
 		t.Fatalf("observer digest commands = %d, want 1", len(replier.commands))
@@ -237,7 +237,7 @@ func TestIrisMessageHandlerRejectsUnknownRoute(t *testing.T) {
 	)
 	t.Cleanup(func() { _ = service.Close() })
 
-	NewIrisMessageHandler(service).HandleMessage(t.Context(), &webhook.Message{
+	NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), &webhook.Message{
 		Msg:  testAskBare,
 		Room: "1",
 		JSON: &webhook.MessageJSON{Route: "hololive", UserID: "123"},
@@ -266,7 +266,7 @@ func TestIrisMessageHandlerContinuesWhenMentionInboxIsDisabled(t *testing.T) {
 	)
 	t.Cleanup(func() { _ = service.Close() })
 
-	NewIrisMessageHandler(service).HandleMessage(t.Context(), &webhook.Message{
+	NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), &webhook.Message{
 		Msg:  testAskBare,
 		Room: "1",
 		JSON: &webhook.MessageJSON{UserID: "123"},
@@ -296,7 +296,7 @@ func TestIrisMessageHandlerIgnoresInjectedRepositoryWhenMentionInboxIsDisabled(t
 		t.Fatal("mentionInboxDelivery is configured while MentionInboxEnabled=false")
 	}
 
-	NewIrisMessageHandler(service).HandleMessage(t.Context(), &webhook.Message{
+	NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), &webhook.Message{
 		Msg:  testAskBare,
 		Room: "1",
 		JSON: &webhook.MessageJSON{UserID: "123"},

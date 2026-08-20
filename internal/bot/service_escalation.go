@@ -9,11 +9,21 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
+const (
+	escalationStageMutedCheck = "muted_check"
+	escalationStageRecord     = "record"
+)
+
+type escalationFailOpenMetrics interface {
+	ObserveGuardEscalationFailOpen(stage string)
+}
+
 // escalationController는 가드 위반 누적 추적과 임시 mute 판정을 Service에서 분리해 담는다.
 type escalationController struct {
-	tracker abuse.Tracker
-	metrics botMetrics
-	logger  *slog.Logger
+	tracker  abuse.Tracker
+	metrics  botMetrics
+	failOpen escalationFailOpenMetrics
+	logger   *slog.Logger
 }
 
 func newEscalationController(tracker abuse.Tracker, metrics botMetrics, logger *slog.Logger) escalationController {
@@ -21,7 +31,15 @@ func newEscalationController(tracker abuse.Tracker, metrics botMetrics, logger *
 		tracker = abuse.NoopTracker{}
 	}
 
-	return escalationController{tracker: tracker, metrics: metrics, logger: logger}
+	failOpen, _ := metrics.(escalationFailOpenMetrics)
+
+	return escalationController{tracker: tracker, metrics: metrics, failOpen: failOpen, logger: logger}
+}
+
+func (e escalationController) observeFailOpen(stage string) {
+	if e.failOpen != nil {
+		e.failOpen.ObserveGuardEscalationFailOpen(stage)
+	}
 }
 
 // escalationKey는 위반 추적·mute 키로 room+user를 묶는다. 사용자를 특정할 수 없으면
@@ -58,6 +76,8 @@ func (e escalationController) rejectIfMuted(ctx context.Context, meta *types.Mes
 
 	muted, err := e.tracker.Muted(ctx, key)
 	if err != nil {
+		e.observeFailOpen(escalationStageMutedCheck)
+
 		if e.logger != nil {
 			e.logger.Warn("guard_escalation_check_failed", slog.String("room", meta.RoomID), slog.String("user_id", meta.UserID), slog.Any("error", err))
 		}
@@ -94,6 +114,8 @@ func (e escalationController) recordViolation(ctx context.Context, meta *types.M
 
 	result, err := e.tracker.Record(ctx, key)
 	if err != nil {
+		e.observeFailOpen(escalationStageRecord)
+
 		if e.logger != nil {
 			e.logger.Warn("guard_escalation_record_failed", slog.String("room", meta.RoomID), slog.String("user_id", meta.UserID), slog.Any("error", err))
 		}

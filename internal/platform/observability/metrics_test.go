@@ -137,6 +137,31 @@ func TestMetricsHandlerRendersAllCounters(t *testing.T) {
 	}
 }
 
+func TestGuardEscalationFailOpenMetricUsesOnlyBoundedStages(t *testing.T) {
+	t.Parallel()
+
+	metrics := NewMetrics()
+	metrics.ObserveGuardEscalationFailOpen("muted_check")
+	metrics.ObserveGuardEscalationFailOpen("record")
+	metrics.ObserveGuardEscalationFailOpen("record")
+	metrics.ObserveGuardEscalationFailOpen("UNBOUNDED_STAGE")
+
+	body := renderMetrics(t, metrics)
+
+	for _, want := range []string{
+		`chat_bot_guard_escalation_fail_open_total{stage="muted_check"} 1`,
+		`chat_bot_guard_escalation_fail_open_total{stage="record"} 2`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body missing %q:\n%s", want, body)
+		}
+	}
+
+	if strings.Contains(body, "UNBOUNDED_STAGE") {
+		t.Fatalf("escalation fail-open metric exposed unbounded stage:\n%s", body)
+	}
+}
+
 func TestGuardEvaluationMetricUsesOnlyBoundedLabels(t *testing.T) {
 	t.Parallel()
 

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -26,7 +27,12 @@ func mapOrSecretFile(key string) (map[string]string, error) {
 		return nil, fmt.Errorf("resolve %s_FILE: %w", key, err)
 	}
 
-	return parseEnvMap(raw), nil
+	values, err := parseEnvMap(raw)
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", key, err)
+	}
+
+	return values, nil
 }
 
 func parseEnvList(raw string) []string {
@@ -58,50 +64,65 @@ func parseEnvList(raw string) []string {
 	return out
 }
 
-func parseEnvMap(raw string) map[string]string {
-	if raw == "" {
-		return nil
-	}
-
+func parseEnvMap(raw string) (map[string]string, error) {
 	parts := strings.FieldsFunc(raw, func(r rune) bool {
 		return r == ',' || r == '\n' || r == '\r' || r == '\t'
 	})
 
-	out := make(map[string]string, len(parts))
+	var out map[string]string
+
+	positions := make(map[string]int, len(parts))
+	position := 0
 
 	for _, part := range parts {
-		entryKey, value, ok := splitEnvMapEntry(part)
-		if !ok {
+		part = strings.TrimSpace(part)
+		if part == "" {
 			continue
 		}
 
+		position++
+
+		entryKey, value, err := splitEnvMapEntry(part)
+		if err != nil {
+			return nil, fmt.Errorf("entry #%d: %w", position, err)
+		}
+
+		if first, dup := positions[entryKey]; dup {
+			return nil, fmt.Errorf("entry #%d: duplicate key of entry #%d", position, first)
+		}
+
+		if out == nil {
+			out = make(map[string]string, len(parts))
+		}
+
+		positions[entryKey] = position
 		out[entryKey] = value
 	}
 
-	if len(out) == 0 {
-		return nil
-	}
-
-	return out
+	return out, nil
 }
 
-func splitEnvMapEntry(part string) (string, string, bool) {
-	part = strings.TrimSpace(part)
-	if part == "" {
-		return "", "", false
-	}
+var (
+	errEnvMapEntryMissingSeparator = errors.New("missing ':' or '=' separator")
+	errEnvMapEntryEmptyKey         = errors.New("empty key")
+	errEnvMapEntryEmptyValue       = errors.New("empty value")
+)
 
+func splitEnvMapEntry(part string) (string, string, error) {
 	idx := strings.IndexAny(part, ":=")
-	if idx <= 0 || idx >= len(part)-1 {
-		return "", "", false
+	if idx < 0 {
+		return "", "", errEnvMapEntryMissingSeparator
 	}
 
 	entryKey := strings.TrimSpace(part[:idx])
-
-	value := strings.TrimSpace(part[idx+1:])
-	if entryKey == "" || value == "" {
-		return "", "", false
+	if entryKey == "" {
+		return "", "", errEnvMapEntryEmptyKey
 	}
 
-	return entryKey, value, true
+	value := strings.TrimSpace(part[idx+1:])
+	if value == "" {
+		return "", "", errEnvMapEntryEmptyValue
+	}
+
+	return entryKey, value, nil
 }

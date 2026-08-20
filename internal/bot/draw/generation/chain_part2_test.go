@@ -8,9 +8,9 @@ import (
 	draw "github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 )
 
-func TestChainedEditUnsupportedDoesNotGenerateFallback(t *testing.T) {
+func TestChainedEditUnsupportedPrimaryReturnsSentinel(t *testing.T) {
 	primary := &controllableImageCreator{result: newTestResult()}
-	chain := NewChainedImageCreator(primary, nil, time.Second, 100*time.Millisecond, noopLogger())
+	chain := NewChainedImageCreatorWithReserves(primary, time.Second, 0)
 
 	_, err := chain.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 		Prompt:    testActionEdit,

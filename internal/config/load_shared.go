@@ -2,8 +2,10 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -179,35 +181,34 @@ func loadSharedRoomDisplayEnvConfig() (sharedAccessControlConfig, error) {
 		return sharedAccessControlConfig{}, fmt.Errorf("load NICKNAME_HISTORY_DISPLAY_LIMITS: %w", err)
 	}
 
+	limits, err := positiveIntMap(nicknameHistoryDisplayLimits)
+	if err != nil {
+		return sharedAccessControlConfig{}, fmt.Errorf("load NICKNAME_HISTORY_DISPLAY_LIMITS: %w", err)
+	}
+
 	return sharedAccessControlConfig{
 		designatedUserNames:          designatedUserNames,
-		nicknameHistoryDisplayLimits: positiveIntMap(nicknameHistoryDisplayLimits),
+		nicknameHistoryDisplayLimits: limits,
 	}, nil
 }
 
-func positiveIntMap(values map[string]string) map[string]int {
-	if len(values) == 0 {
-		return nil
-	}
+func positiveIntMap(values map[string]string) (map[string]int, error) {
+	var out map[string]int
 
-	out := make(map[string]int, len(values))
-	for key, raw := range values {
-		key = strings.TrimSpace(key)
+	for index, key := range slices.Sorted(maps.Keys(values)) {
+		value, err := strconv.Atoi(strings.TrimSpace(values[key]))
+		if err != nil || value <= 0 {
+			return nil, fmt.Errorf("entry #%d of %d: value is not a positive integer", index+1, len(values))
+		}
 
-		value, err := strconv.Atoi(strings.TrimSpace(raw))
-
-		if key == "" || err != nil || value <= 0 {
-			continue
+		if out == nil {
+			out = make(map[string]int, len(values))
 		}
 
 		out[key] = value
 	}
 
-	if len(out) == 0 {
-		return nil
-	}
-
-	return out
+	return out, nil
 }
 
 // inline 수용은 deploy/compose/infra.yml의 valkey가 --requirepass 없이 뜨는 것에 의존한다.

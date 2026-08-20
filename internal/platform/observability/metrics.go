@@ -53,6 +53,7 @@ type Metrics struct {
 
 	llmGenerationDuration        *obsmetrics.Histogram
 	guardEvaluations             *obsmetrics.CounterVec
+	guardEscalationFailOpen      *obsmetrics.CounterVec
 	kakaoFeedEventsDegraded      *obsmetrics.CounterVec
 	sessionThreadBindingFailures *obsmetrics.CounterVec
 	webSearch                    webSearchMetrics
@@ -102,6 +103,7 @@ func NewMetrics() *Metrics {
 		llmGenerationDuration:        obsmetrics.NewHistogram(llmGenerationDurationBuckets),
 		llmGenerationFailureMetrics:  newLLMGenerationFailureMetrics(),
 		guardEvaluations:             newGuardEvaluationMetric(),
+		guardEscalationFailOpen:      newGuardEscalationFailOpenMetric(),
 		kakaoFeedEventsDegraded:      newKakaoFeedDegradedMetric(),
 		sessionThreadBindingFailures: newSessionThreadBindingFailureMetric(),
 		webSearch:                    newWebSearchMetrics(),
