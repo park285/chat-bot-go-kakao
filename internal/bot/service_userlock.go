@@ -8,8 +8,17 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
+
+type userLockDeps struct {
+	locker    userlock.Locker
+	logger    *slog.Logger
+	metrics   botMetrics
+	messages  *messageprovider.Provider
+	sendReply func(context.Context, *types.MessageContext, string, replyPolicy) bool
+}
 
 type userLockScope string
 
@@ -72,14 +81,18 @@ const userLockSlack = 15 * time.Second
 const sessionResolveLockTimeout = 5 * time.Second
 
 func (s *Service) acquireUserLock(ctx context.Context, meta *types.MessageContext, scope userLockScope, ttl time.Duration) (func(), bool) {
+	return s.userLock.acquire(ctx, meta, scope, ttl)
+}
+
+func (d *userLockDeps) acquire(ctx context.Context, meta *types.MessageContext, scope userLockScope, ttl time.Duration) (func(), bool) {
 	key, err := resolveUserLockKey(meta, scope)
 	if err != nil {
-		return s.rejectUserLockFailure(ctx, meta, scope, "", "bot_user_lock_key_unavailable", err)
+		return d.rejectFailure(ctx, meta, scope, "", "bot_user_lock_key_unavailable", err)
 	}
 
-	handle, ok, err := s.userLocker.Acquire(ctx, key, positiveDuration(ttl, time.Minute))
+	handle, ok, err := d.locker.Acquire(ctx, key, positiveDuration(ttl, time.Minute))
 	if err != nil {
-		return s.rejectUserLockFailure(ctx, meta, scope, key, "bot_user_lock_acquire_failed", err)
+		return d.rejectFailure(ctx, meta, scope, key, "bot_user_lock_acquire_failed", err)
 	}
 
 	if !ok {
@@ -87,26 +100,26 @@ func (s *Service) acquireUserLock(ctx context.Context, meta *types.MessageContex
 			ctx,
 			meta,
 			scope,
-			s.logger,
-			s.metrics,
-			s.messages.Get("bot.errors.already_processing"),
-			s.sendReplyWithPolicy,
+			d.logger,
+			d.metrics,
+			d.messages.Get("bot.errors.already_processing"),
+			d.sendReply,
 		)
 	}
 
-	return s.newUserLockReleaseFunc(ctx, meta, scope, key, handle), true
+	return d.newReleaseFunc(ctx, meta, scope, key, handle), true
 }
 
-func (s *Service) rejectUserLockFailure(
+func (d *userLockDeps) rejectFailure(
 	ctx context.Context,
 	meta *types.MessageContext,
 	scope userLockScope,
 	key, event string,
 	err error,
 ) (func(), bool) {
-	logUserLockFailure(s.logger, meta, scope, key, event, err)
-	s.sendReplyWithPolicy(ctx, meta,
-		s.messages.Get("bot.errors.generation_failed"),
+	logUserLockFailure(d.logger, meta, scope, key, event, err)
+	d.sendReply(ctx, meta,
+		d.messages.Get("bot.errors.generation_failed"),
 		replyPolicy{failureLog: "send_user_lock_failure_message_failed"},
 	)
 
@@ -163,7 +176,7 @@ func rejectAlreadyProcessing(
 	return nil, false
 }
 
-func (s *Service) newUserLockReleaseFunc(
+func (d *userLockDeps) newReleaseFunc(
 	ctx context.Context,
 	meta *types.MessageContext,
 	scope userLockScope,
@@ -174,8 +187,8 @@ func (s *Service) newUserLockReleaseFunc(
 		releaseCtx, cancel := withDetachedCleanupTimeout(ctx, time.Second)
 		defer cancel()
 
-		if releaseErr := handle.Release(releaseCtx); releaseErr != nil && s.logger != nil {
-			s.logger.Warn("bot_user_lock_release_failed",
+		if releaseErr := handle.Release(releaseCtx); releaseErr != nil && d.logger != nil {
+			d.logger.Warn("bot_user_lock_release_failed",
 				slog.String("room", meta.RoomID),
 				slog.String("user_id", meta.UserID),
 				slog.String("thread_id", meta.ThreadID),

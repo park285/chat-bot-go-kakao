@@ -89,9 +89,9 @@ func TestUserLockReleaseFailureLogOmitsCompositeLockKey(t *testing.T) {
 		t.Fatal("userLockKey() = \"\", want a composite lock key")
 	}
 
-	service := &Service{serviceCoreDeps: &serviceCoreDeps{logger: logger}}
+	deps := userLockDeps{logger: logger}
 
-	release := service.newUserLockReleaseFunc(t.Context(), meta, userLockScopeImage, key, failingReleaseHandle{})
+	release := deps.newReleaseFunc(t.Context(), meta, userLockScopeImage, key, failingReleaseHandle{})
 	release()
 
 	assertLockKeyNotLogged(t, buf.String(), "bot_user_lock_release_failed", key)

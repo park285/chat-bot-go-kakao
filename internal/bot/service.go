@@ -27,6 +27,7 @@ type Service struct {
 	sim            serviceSimDeps
 	law            serviceLawDeps
 	questionStatus questionStatusDeps
+	userLock       userLockDeps
 
 	mentionInboxDelivery *mentionInboxDelivery
 	escalationCtl        escalationController
@@ -177,6 +178,13 @@ func buildService(
 
 	service.commands = newCommandRouter(service)
 	service.questionStatus.pruner = startQuestionUsagePruner(service, usagePruneInterval)
+	service.userLock = userLockDeps{
+		locker:    safetyDeps.userLocker,
+		logger:    core.logger,
+		metrics:   core.metrics,
+		messages:  core.messages,
+		sendReply: service.sendReplyWithPolicy,
+	}
 
 	return service
 }

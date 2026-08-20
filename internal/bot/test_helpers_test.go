@@ -67,7 +67,7 @@ type partialServiceForTest struct {
 }
 
 func newPartialServiceForTest(in partialServiceForTest) *Service {
-	return &Service{
+	svc := &Service{
 		serviceCoreDeps: &serviceCoreDeps{
 			sessions:        in.sessions,
 			userPreferences: in.userPreferences,
@@ -89,4 +89,12 @@ func newPartialServiceForTest(in partialServiceForTest) *Service {
 		serviceAsyncDeps:     &serviceAsyncDeps{},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
+	svc.userLock = userLockDeps{
+		locker:    in.userLocker,
+		metrics:   in.metrics,
+		messages:  in.messages,
+		sendReply: svc.sendReplyWithPolicy,
+	}
+
+	return svc
 }
