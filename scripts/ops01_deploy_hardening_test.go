@@ -159,14 +159,27 @@ func TestOPS01MetricsListenerBindsContainerWideBehindLoopbackPublish_272c6886(t 
 
 	foundLoopbackPublish := false
 
+	// The central Prometheus on kapu scrapes ChatBotGo over the tailnet, so the metrics
+	// listener is also published on the host's Tailscale address. Only the fail-fast
+	// variable form is accepted: a literal address would pin the compose file to one host,
+	// and the defaulted "${TAILSCALE_BIND_IP:-...}" form is banned repo-wide. /metrics stays
+	// Bearer-token authenticated, so this widens reachability, not authorization.
+	const metricsTailnetPublish = "${TAILSCALE_BIND_IP:?TAILSCALE_BIND_IP must be set for Tailscale bind}:31091:31091"
+
 	for _, port := range bot.Ports {
 		port = strings.TrimSpace(port)
 		if port == "127.0.0.1:31091:31091" {
 			foundLoopbackPublish = true
+
+			continue
 		}
 
-		if strings.Contains(port, ":31091:31091") && port != "127.0.0.1:31091:31091" {
-			t.Fatalf("metrics port publish = %q, want loopback-only host publish", port)
+		if port == metricsTailnetPublish {
+			continue
+		}
+
+		if strings.Contains(port, ":31091:31091") {
+			t.Fatalf("metrics port publish = %q, want loopback or the fail-fast tailnet bind", port)
 		}
 	}
 
