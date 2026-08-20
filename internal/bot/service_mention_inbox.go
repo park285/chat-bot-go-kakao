@@ -29,7 +29,7 @@ type mentionInboxDelivery struct {
 	logger        *slog.Logger
 }
 
-func newMentionInboxDelivery(opts *Options, logger *slog.Logger) *mentionInboxDelivery {
+func newMentionInboxDelivery(opts *Options, runtime *serviceRuntimeConfig, logger *slog.Logger) *mentionInboxDelivery {
 	if opts == nil || !opts.MentionInboxEnabled || isNilDependency(opts.MentionInboxRepository) {
 		return nil
 	}
@@ -41,8 +41,8 @@ func newMentionInboxDelivery(opts *Options, logger *slog.Logger) *mentionInboxDe
 		replier:       opts.MarkdownReplier,
 		profileLookup: opts.ProfileLookup,
 		accessPolicy:  mentioninbox.NewAccessPolicy(opts.MentionInboxEnabled, opts.MentionInboxDisabledRoomIDs, opts.MentionInboxDisabledUserIDs),
-		bannedUserIDs: normalizeUserIDSet(opts.BannedUserIDs),
-		bannedRoomIDs: normalizeRoomIDSet(opts.BannedRoomIDs),
+		bannedUserIDs: runtime.bannedUserIDs,
+		bannedRoomIDs: runtime.bannedRoomIDs,
 		logger:        logger,
 	}
 }

@@ -102,7 +102,7 @@ func NewService(
 	asyncDeps := newServiceAsyncDeps(commandPool, drawPool, chatSummaryPool)
 	sessionDeps := newServiceSessionDeps(opts)
 	runtimeConfig := newServiceRuntimeConfig(opts, generator)
-	mentionDelivery := newMentionInboxDelivery(opts, logger)
+	mentionDelivery := newMentionInboxDelivery(opts, runtimeConfig, logger)
 	warnIfDesignatedNamesDropped(logger, opts.DesignatedUserNames, runtimeConfig.designatedUserNames)
 	logDesignatedNameIndexBuilt(logger, runtimeConfig.designatedUserNames, runtimeConfig.designatedNameIndex)
 
