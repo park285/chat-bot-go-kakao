@@ -130,6 +130,10 @@ func TestAdminRoleProblemsRedactUserIDs(t *testing.T) {
 	cfg.AdminUserRoles = map[string]string{knownUserID: "super", unknownUserID: "operator"}
 
 	err := cfg.Validate()
+	if err == nil {
+		t.Fatal("Validate() = nil, want ADMIN_USER_ROLES problems")
+	}
+
 	assertErrorContainsAll(t, err,
 		"ADMIN_USER_ROLES: 1 entry with a role outside viewer, operator, admin",
 		"ADMIN_USER_ROLES: 1 entry with a userId absent from ADMIN_USER_IDS",
