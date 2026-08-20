@@ -132,6 +132,9 @@ func checkNode(violations []Violation, fset *token.FileSet, path string, node as
 		if isFmtSprintfHostPort(n) {
 			violations = appendViolation(violations, fset, path, n.Pos(), "fmt.Sprintf-hostport", "use net.JoinHostPort for host:port addresses", allows)
 		}
+		if isAddrColonDetection(n) {
+			violations = appendViolation(violations, fset, path, n.Pos(), "strings.Contains-addr-colon", "use net.SplitHostPort or an explicit address parser", allows)
+		}
 	}
 
 	return violations
@@ -213,6 +216,33 @@ func isFmtSprintfHostPort(call *ast.CallExpr) bool {
 	format, err := strconv.Unquote(lit.Value)
 
 	return err == nil && format == "%s:%d"
+}
+
+func isAddrColonDetection(call *ast.CallExpr) bool {
+	if len(call.Args) != 2 {
+		return false
+	}
+
+	selector, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || selector.Sel.Name != "Contains" {
+		return false
+	}
+	packageName, ok := selector.X.(*ast.Ident)
+	if !ok || packageName.Name != "strings" {
+		return false
+	}
+	address, ok := call.Args[0].(*ast.Ident)
+	if !ok || address.Name != "addr" {
+		return false
+	}
+	separator, ok := call.Args[1].(*ast.BasicLit)
+	if !ok || separator.Kind != token.STRING {
+		return false
+	}
+
+	value, err := strconv.Unquote(separator.Value)
+
+	return err == nil && value == ":"
 }
 
 func appendViolation(violations []Violation, fset *token.FileSet, path string, pos token.Pos, rule, message string, allows map[int][]string) []Violation {

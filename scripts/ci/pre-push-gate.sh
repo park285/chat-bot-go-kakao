@@ -162,7 +162,8 @@ emit_fingerprint() {
     scripts/build-go-binaries.sh scripts/pre-commit-go-checks.sh \
     scripts/check-crosscutting-boundaries.sh scripts/check-db-access-policy.sh \
     scripts/check-db-access-policy_test.sh scripts/check-release-version.sh \
-    scripts/check-sql-ownership.sh scripts/ci scripts/lib/go-tooling.sh)"
+    scripts/check-modern-go.sh scripts/check-sql-ownership.sh scripts/ci \
+    scripts/lib/go-tooling.sh internal/testsupport/moderncheck tools/modern-go-check)"
   [[ -n "${profile_tree}" ]] || return 1
   profile_inputs_fingerprint="$(printf '%s\n' "${profile_tree}" | sha256_text)"
 

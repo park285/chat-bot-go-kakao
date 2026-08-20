@@ -20,15 +20,18 @@ import (
 	"math/rand"
 	"runtime"
 	"sort"
+	"strings"
 )
 
 func legacy(values []string) interface{} {
+	addr := "localhost:6379"
 	sort.Strings(values)
 	sort.Slice(values, func(i, j int) bool { return values[i] < values[j] })
 	sort.SliceStable(values, func(i, j int) bool { return values[i] < values[j] })
 	sort.Ints([]int{2, 1})
 	sort.Float64s([]float64{2, 1})
 	_ = fmt.Sprintf("%s:%d", "localhost", 6379)
+	_ = strings.Contains(addr, ":")
 	runtime.SetFinalizer(&values, func(*[]string) {})
 	_, _ = elliptic.GenerateKey(elliptic.P256(), nil)
 	_ = dsa.Parameters{}
@@ -59,6 +62,7 @@ func legacy(values []string) interface{} {
 		"sort.Slice",
 		"sort.SliceStable",
 		"sort.Strings",
+		"strings.Contains-addr-colon",
 	}
 
 	for _, rule := range want {
