@@ -15,7 +15,7 @@ import (
 
 func newResponsesPreset(baseURL, apiKey, defaultModel string, httpClient *http.Client, p provider) (*openaipreset.Client, error) {
 	if p != providerOpenAIResponses {
-		return nil, nil
+		return nil, nil //nolint:nilnil // 비-Responses provider는 preset 클라이언트가 없다.
 	}
 
 	client, err := openaipreset.New(baseURL, apiKey, defaultModel,

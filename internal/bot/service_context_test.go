@@ -226,7 +226,7 @@ func TestReplyCommandDerivesClientRequestIDFromChatLogIDAndPayload(t *testing.T)
 }
 
 func TestReplyCommandLegacyChatLogIDIsRoomScoped(t *testing.T) {
-	first := &types.MessageContext{RoomID: "room-1", ChatLogID: "shared-chat-log"}
+	first := &types.MessageContext{RoomID: captureTestRoomID, ChatLogID: "shared-chat-log"}
 	firstID := replyCommand(first, testActionAnswer).ClientRequestID
 
 	if retryID := replyCommand(first, testActionAnswer).ClientRequestID; retryID != firstID {

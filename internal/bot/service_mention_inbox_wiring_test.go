@@ -10,7 +10,7 @@ func TestNewMentionInboxDeliverySharesRuntimeBannedSets(t *testing.T) {
 		MentionInboxEnabled:    true,
 		MentionInboxRepository: &mentionInboxRepositoryStub{},
 		BannedUserIDs:          []string{"user-1"},
-		BannedRoomIDs:          []string{"room-1"},
+		BannedRoomIDs:          []string{captureTestRoomID},
 	}
 	runtime := newServiceRuntimeConfig(opts, nil)
 	delivery := newMentionInboxDelivery(opts, runtime, slog.New(slog.DiscardHandler))
@@ -23,8 +23,8 @@ func TestNewMentionInboxDeliverySharesRuntimeBannedSets(t *testing.T) {
 		t.Fatalf("bannedUserIDs = %#v, want normalized user-1", delivery.bannedUserIDs)
 	}
 
-	if _, ok := delivery.bannedRoomIDs["room-1"]; !ok {
-		t.Fatalf("bannedRoomIDs = %#v, want normalized room-1", delivery.bannedRoomIDs)
+	if _, ok := delivery.bannedRoomIDs[captureTestRoomID]; !ok {
+		t.Fatalf("bannedRoomIDs = %#v, want normalized %s", delivery.bannedRoomIDs, captureTestRoomID)
 	}
 
 	runtime.bannedUserIDs["user-added-after"] = struct{}{}

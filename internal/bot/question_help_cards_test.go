@@ -224,7 +224,7 @@ func TestQuestionHelpFallsBackToFullPlaintextWithTypedNilImageReplier(t *testing
 }
 
 func TestQuestionHelpComponentIDsUseCanonicalMessageIdentity(t *testing.T) {
-	first := &types.MessageContext{RoomID: "room-1", UserID: captureTestUserID, ChatLogID: "shared-help-log", CanonicalMessageID: "canonical-help-1"}
+	first := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ChatLogID: "shared-help-log", CanonicalMessageID: "canonical-help-1"}
 	retry := &types.MessageContext{RoomID: "room-2", UserID: captureTestUserID, ChatLogID: "different-help-log", CanonicalMessageID: "canonical-help-1"}
 	second := &types.MessageContext{RoomID: "room-2", UserID: captureTestUserID, ChatLogID: "shared-help-log", CanonicalMessageID: "canonical-help-2"}
 

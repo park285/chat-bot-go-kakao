@@ -132,6 +132,7 @@ func checkNode(violations []Violation, fset *token.FileSet, path string, node as
 		if isFmtSprintfHostPort(n) {
 			violations = appendViolation(violations, fset, path, n.Pos(), "fmt.Sprintf-hostport", "use net.JoinHostPort for host:port addresses", allows)
 		}
+
 		if isAddrColonDetection(n) {
 			violations = appendViolation(violations, fset, path, n.Pos(), "strings.Contains-addr-colon", "use net.SplitHostPort or an explicit address parser", allows)
 		}
@@ -227,14 +228,17 @@ func isAddrColonDetection(call *ast.CallExpr) bool {
 	if !ok || selector.Sel.Name != "Contains" {
 		return false
 	}
+
 	packageName, ok := selector.X.(*ast.Ident)
 	if !ok || packageName.Name != "strings" {
 		return false
 	}
+
 	address, ok := call.Args[0].(*ast.Ident)
 	if !ok || address.Name != "addr" {
 		return false
 	}
+
 	separator, ok := call.Args[1].(*ast.BasicLit)
 	if !ok || separator.Kind != token.STRING {
 		return false

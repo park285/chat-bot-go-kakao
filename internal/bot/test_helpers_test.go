@@ -89,6 +89,7 @@ func newPartialServiceForTest(in partialServiceForTest) *Service {
 		serviceAsyncDeps:     &serviceAsyncDeps{},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
+
 	svc.userLock = userLockDeps{
 		locker:    in.userLocker,
 		metrics:   in.metrics,

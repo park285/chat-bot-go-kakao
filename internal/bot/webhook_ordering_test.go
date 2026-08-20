@@ -16,7 +16,7 @@ func TestExecutionPartitionConcurrencyMatrix(t *testing.T) {
 
 		resolved, ok := ResolveWebhookExecutionPartition(&webhook.Message{
 			Msg:  text,
-			Room: "room-1",
+			Room: captureTestRoomID,
 			JSON: &webhook.MessageJSON{UserID: userID},
 		})
 		if !ok {
@@ -88,7 +88,7 @@ func TestExecutionPartitionFallsBackToRoomThreadWithoutIdentity(t *testing.T) {
 	message := func(text string, threadID *string) *webhook.Message {
 		return &webhook.Message{
 			Msg:  text,
-			Room: "room-1",
+			Room: captureTestRoomID,
 			JSON: &webhook.MessageJSON{ThreadID: threadID},
 		}
 	}
