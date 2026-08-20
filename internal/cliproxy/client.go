@@ -15,19 +15,20 @@ import (
 )
 
 type Client struct {
-	openai          *openai.Client
-	streamOpenai    *openai.Client // 스트리밍 전용 클라이언트
-	streamHTTP      *http.Client
-	imagesHTTP      *http.Client
-	responsesPreset *openaipreset.Client
-	baseURL         string
-	apiKey          string
-	defaultModel    string
-	reasoningEffort shared.ReasoningEffort
-	temperature     float64
-	breaker         *responseBreaker
-	logger          *slog.Logger
-	provider        provider
+	openai             *openai.Client
+	streamOpenai       *openai.Client // 스트리밍 전용 클라이언트
+	streamHTTP         *http.Client
+	imagesHTTP         *http.Client
+	responsesPreset    *openaipreset.Client
+	responsesPresetErr error
+	baseURL            string
+	apiKey             string
+	defaultModel       string
+	reasoningEffort    shared.ReasoningEffort
+	temperature        float64
+	breaker            *responseBreaker
+	logger             *slog.Logger
+	provider           provider
 }
 
 func doHTTP(client *http.Client, req *http.Request) (*http.Response, error) {
@@ -74,22 +75,32 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64,
 		Transport: transport,
 	}
 	imagesHTTP := newImagesHTTPClient(transport)
+	responsesPreset, responsesPresetErr := newResponsesPreset(normalizedBaseURL, strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), nonStreamHTTP, resolvedProvider)
 
 	return &Client{
-		openai:          &client,
-		streamOpenai:    &streamClient,
-		streamHTTP:      streamHTTP,
-		imagesHTTP:      imagesHTTP,
-		responsesPreset: newResponsesPreset(normalizedBaseURL, strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), nonStreamHTTP, resolvedProvider),
-		baseURL:         normalizedBaseURL,
-		apiKey:          strings.TrimSpace(apiKey),
-		defaultModel:    strings.TrimSpace(defaultModel),
-		reasoningEffort: shared.ReasoningEffort(strings.TrimSpace(reasoningEffort)),
-		temperature:     fixedCompletionTemperature,
-		breaker:         newResponseBreaker("cliproxy."+string(resolvedProvider), normalizedOptPtr),
-		logger:          normalizedOpt.Logger,
-		provider:        resolvedProvider,
+		openai:             &client,
+		streamOpenai:       &streamClient,
+		streamHTTP:         streamHTTP,
+		imagesHTTP:         imagesHTTP,
+		responsesPreset:    responsesPreset,
+		responsesPresetErr: responsesPresetErr,
+		baseURL:            normalizedBaseURL,
+		apiKey:             strings.TrimSpace(apiKey),
+		defaultModel:       strings.TrimSpace(defaultModel),
+		reasoningEffort:    shared.ReasoningEffort(strings.TrimSpace(reasoningEffort)),
+		temperature:        fixedCompletionTemperature,
+		breaker:            newResponseBreaker("cliproxy."+string(resolvedProvider), normalizedOptPtr),
+		logger:             normalizedOpt.Logger,
+		provider:           resolvedProvider,
 	}
+}
+
+func (c *Client) ResponsesPresetErr() error {
+	if c == nil {
+		return nil
+	}
+
+	return c.responsesPresetErr
 }
 
 func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
@@ -230,10 +241,6 @@ func (c *Client) breakerForRequest(req *CompletionRequest) *responseBreaker {
 	}
 
 	return c.breaker
-}
-
-func (c *Client) resolvedTemperature(_ string, _ *CompletionRequest) float64 {
-	return fixedCompletionTemperature
 }
 
 func (c *Client) usesChatCompletions() bool {

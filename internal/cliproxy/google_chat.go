@@ -97,7 +97,7 @@ func (c *Client) buildChatCompletionParams(req *CompletionRequest, stream bool) 
 	}
 
 	model := c.resolvedModel(req)
-	temperature := c.resolvedTemperature(model, req)
+	temperature := fixedCompletionTemperature
 
 	var messages []Message
 

@@ -13,9 +13,9 @@ import (
 	"github.com/park285/shared-go/pkg/llm/openaipreset"
 )
 
-func newResponsesPreset(baseURL, apiKey, defaultModel string, httpClient *http.Client, p provider) *openaipreset.Client {
+func newResponsesPreset(baseURL, apiKey, defaultModel string, httpClient *http.Client, p provider) (*openaipreset.Client, error) {
 	if p != providerOpenAIResponses {
-		return nil
+		return nil, nil
 	}
 
 	client, err := openaipreset.New(baseURL, apiKey, defaultModel,
@@ -23,10 +23,10 @@ func newResponsesPreset(baseURL, apiKey, defaultModel string, httpClient *http.C
 		openaipreset.WithAllowChatCompletionsFallback(false),
 	)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("create responses preset client: %w", err)
 	}
 
-	return client
+	return client, nil
 }
 
 func (c *Client) completeOpenAIResponsesWithPreset(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
@@ -35,6 +35,10 @@ func (c *Client) completeOpenAIResponsesWithPreset(ctx context.Context, req *Com
 	}
 
 	if c.responsesPreset == nil {
+		if c.responsesPresetErr != nil {
+			return CompletionResult{}, fmt.Errorf("cliproxy responses preset unavailable: %w", c.responsesPresetErr)
+		}
+
 		return CompletionResult{}, errors.New("cliproxy responses preset unavailable")
 	}
 

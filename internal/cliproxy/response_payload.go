@@ -51,7 +51,7 @@ func (c *Client) buildResponseParams(req *CompletionRequest) (responses.Response
 		model = override
 	}
 
-	temperature := c.resolvedTemperature(model, req)
+	temperature := fixedCompletionTemperature
 
 	adaptedMessages, err := adaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
 	if err != nil {
@@ -142,7 +142,7 @@ func (c *Client) buildResponseRequestPayload(req *CompletionRequest, mode respon
 	}
 
 	model := c.resolvedModel(req)
-	temperature := c.resolvedTemperature(model, req)
+	temperature := fixedCompletionTemperature
 	// input_tokens 엔드포인트는 캐시 필드를 계약에 두지 않고 토큰 수도 캐시와 무관하므로 stream만 켠다.
 	cacheable := mode == responsePayloadStream && modelSupportsExplicitPromptCache(model)
 

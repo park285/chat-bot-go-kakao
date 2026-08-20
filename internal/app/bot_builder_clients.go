@@ -28,6 +28,9 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 	}
 
 	cliProxyClient := buildCLIProxyClient(in)
+	if err := cliProxyClient.ResponsesPresetErr(); err != nil {
+		return boundaryClients{}, fmt.Errorf("build cliproxy client: %w", err)
+	}
 
 	webSearch, err := buildNativeWebSearch(in, cliProxyClient)
 	if err != nil {
