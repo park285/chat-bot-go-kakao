@@ -7,6 +7,8 @@
 
 ## 미출시
 
+## v1.0.4 - 2026-08-20
+
 ### 변경
 
 - guard escalation이 abuse tracker(Valkey) 오류에서 fail-open으로 통과시킨 횟수를
@@ -18,9 +20,10 @@
   기존 기본값 그대로입니다.
 - map 형식 env(`ADMIN_USER_ROLES`, `DESIGNATED_USER_NAMES`, `NICKNAME_HISTORY_DISPLAY_LIMITS`, inline과
   `_FILE` 모두)의 잘못된 항목(구분자 없음·빈 키·빈 값·중복 키)을 조용히 버리거나 마지막 값으로
-  덮어쓰지 않고 항목을 명시한 로딩 오류로 거절합니다. `NICKNAME_HISTORY_DISPLAY_LIMITS`는 비정수·0 이하
-  값도 거절합니다. db-migrate 컨텍스트도 같은 검증을 통과해야 합니다. 배포 전 호스트 env·secret 파일의
-  세 키에 이런 항목이 없는지 확인이 필요합니다.
+  덮어쓰지 않고 로딩 오류로 거절합니다. 오류 메시지는 항목의 1-based 위치(`entry #N`)만 담고 항목 본문
+  (Kakao id·닉네임)은 남기지 않으며, `ADMIN_USER_ROLES` 검증 메시지도 사용자 id 대신 개수만 보고합니다.
+  `NICKNAME_HISTORY_DISPLAY_LIMITS`는 비정수·0 이하 값도 거절합니다. db-migrate 컨텍스트도 같은 검증을
+  통과해야 합니다. 배포 전 호스트 env·secret 파일의 세 키에 이런 항목이 없는지 확인이 필요합니다.
 - Iris webhook 메시지의 canonical id는 inbox runtime이 ctx에 넣은 값만 사용하고, 실패를 빈 값으로
   감추던 재계산 경로를 제거했습니다.
 - 운영에서 두 번째 image creator를 배선한 적이 없어 도달할 수 없던 `chainedImageCreator`의 fallback
