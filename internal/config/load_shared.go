@@ -134,7 +134,7 @@ func loadSharedAccessControlEnvConfig() (sharedAccessControlConfig, error) {
 		return sharedAccessControlConfig{}, fmt.Errorf("load ADMIN_USER_IDS: %w", err)
 	}
 
-	adminUserRoles, err := mapOrSecretFile("ADMIN_USER_ROLES")
+	adminUserRoleEntries, err := mapOrSecretFile("ADMIN_USER_ROLES")
 	if err != nil {
 		return sharedAccessControlConfig{}, fmt.Errorf("load ADMIN_USER_ROLES: %w", err)
 	}
@@ -160,7 +160,7 @@ func loadSharedAccessControlEnvConfig() (sharedAccessControlConfig, error) {
 	}
 
 	acl.adminUserIDs = adminUserIDs
-	acl.adminUserRoles = adminUserRoles
+	acl.adminUserRoles = envMapFromEntries(adminUserRoleEntries)
 	acl.adminRoomIDs = adminRoomIDs
 	acl.bannedUserIDs = bannedUserIDs
 	acl.bannedRoomIDs = bannedRoomIDs
@@ -179,35 +179,34 @@ func loadSharedRoomDisplayEnvConfig() (sharedAccessControlConfig, error) {
 		return sharedAccessControlConfig{}, fmt.Errorf("load NICKNAME_HISTORY_DISPLAY_LIMITS: %w", err)
 	}
 
+	limits, err := positiveIntMap(nicknameHistoryDisplayLimits)
+	if err != nil {
+		return sharedAccessControlConfig{}, fmt.Errorf("load NICKNAME_HISTORY_DISPLAY_LIMITS: %w", err)
+	}
+
 	return sharedAccessControlConfig{
-		designatedUserNames:          designatedUserNames,
-		nicknameHistoryDisplayLimits: positiveIntMap(nicknameHistoryDisplayLimits),
+		designatedUserNames:          envMapFromEntries(designatedUserNames),
+		nicknameHistoryDisplayLimits: limits,
 	}, nil
 }
 
-func positiveIntMap(values map[string]string) map[string]int {
-	if len(values) == 0 {
-		return nil
-	}
+func positiveIntMap(entries []envMapEntry) (map[string]int, error) {
+	var out map[string]int
 
-	out := make(map[string]int, len(values))
-	for key, raw := range values {
-		key = strings.TrimSpace(key)
-
-		value, err := strconv.Atoi(strings.TrimSpace(raw))
-
-		if key == "" || err != nil || value <= 0 {
-			continue
+	for index, entry := range entries {
+		value, err := strconv.Atoi(strings.TrimSpace(entry.value))
+		if err != nil || value <= 0 {
+			return nil, fmt.Errorf("entry #%d of %d: value is not a positive integer", index+1, len(entries))
 		}
 
-		out[key] = value
+		if out == nil {
+			out = make(map[string]int, len(entries))
+		}
+
+		out[entry.key] = value
 	}
 
-	if len(out) == 0 {
-		return nil
-	}
-
-	return out
+	return out, nil
 }
 
 // inline 수용은 deploy/compose/infra.yml의 valkey가 --requirepass 없이 뜨는 것에 의존한다.

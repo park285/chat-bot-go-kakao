@@ -19,6 +19,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 func (s *stubGenerator) Complete(_ context.Context, input *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
@@ -241,10 +242,11 @@ func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) 
 		msg.JSON.MessageID = "message:test"
 	}
 
-	incoming := incomingMessageFromIris(msg)
+	if webhookinbox.CanonicalMessageID(ctx) == "" {
+		ctx = webhookinbox.WithCanonicalMessageID(ctx, "message:"+msg.JSON.MessageID)
+	}
 
-	incoming.CanonicalMessageID = canonicalMessageIDFromIrisContext(ctx, msg)
-	svc.HandleIncoming(withInlineCommandJobs(ctx), &incoming)
+	NewIrisMessageHandler(svc).HandleMessage(withInlineCommandJobs(ctx), msg)
 }
 
 type blockedGuard struct{}

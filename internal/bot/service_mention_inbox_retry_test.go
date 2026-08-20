@@ -40,7 +40,7 @@ func TestIrisMessageHandlerProcessesCarrierAfterRetryableMentionDigestFailure(t 
 	botMetrics := &stubMetrics{}
 	service := newMentionInboxCarrierTestService(t, repository, digestReplier, digestMetrics, botMetrics)
 
-	NewIrisMessageHandler(service).HandleMessage(t.Context(), mentionInboxCarrierWebhookMessage())
+	NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), mentionInboxCarrierWebhookMessage())
 
 	if botMetrics.ignored != 1 {
 		t.Fatalf("carrier ignored outcome = %d, want 1 after normal processing", botMetrics.ignored)

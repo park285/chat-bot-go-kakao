@@ -3,10 +3,9 @@ package memoryv2
 import "strings"
 
 const (
-	DefaultContextWindow = 32000
-	contextWindowGPT56   = 257000
-	modelGPT54           = "gpt-5.4"
-	modelGPT55           = "gpt-5.5"
+	contextWindowGPT56 = 257000
+	modelGPT54         = "gpt-5.4"
+	modelGPT55         = "gpt-5.5"
 )
 
 type ContextWindowSource string

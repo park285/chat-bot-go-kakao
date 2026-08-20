@@ -116,25 +116,32 @@ func appendAdminRoleProblems(problems, userIDs []string, roles map[string]string
 		allowed[strings.TrimSpace(id)] = struct{}{}
 	}
 
+	invalidRoles, unknownUsers := 0, 0
+
 	for userID, role := range roles {
-		problems = appendSingleAdminRoleProblem(problems, allowed, userID, role)
+		switch _, known := allowed[userID]; {
+		case !validAdminRole(role):
+			invalidRoles++
+		case !known:
+			unknownUsers++
+		}
+	}
+
+	if invalidRoles > 0 {
+		problems = append(problems, "ADMIN_USER_ROLES: "+countEntries(invalidRoles)+" with a role outside viewer, operator, admin")
+	}
+
+	if unknownUsers > 0 {
+		problems = append(problems, "ADMIN_USER_ROLES: "+countEntries(unknownUsers)+" with a userId absent from ADMIN_USER_IDS")
 	}
 
 	return problems
 }
 
-func appendSingleAdminRoleProblem(problems []string, allowed map[string]struct{}, userID, role string) []string {
-	if userID == "" {
-		return append(problems, "ADMIN_USER_ROLES contains an empty userId")
+func countEntries(n int) string {
+	if n == 1 {
+		return "1 entry"
 	}
 
-	if !validAdminRole(role) {
-		return append(problems, fmt.Sprintf("ADMIN_USER_ROLES[%s] must be one of viewer, operator, admin", userID))
-	}
-
-	if _, ok := allowed[userID]; !ok {
-		return append(problems, fmt.Sprintf("ADMIN_USER_ROLES[%s] requires userId to be present in ADMIN_USER_IDS", userID))
-	}
-
-	return problems
+	return fmt.Sprintf("%d entries", n)
 }

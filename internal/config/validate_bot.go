@@ -223,8 +223,11 @@ func appendStructuredOutputRendererProblems(problems []string, rawPath string) [
 
 func validateIrisTransport(rawTransport, rawBaseURL string) []string {
 	transport, ok := normalizeHTTPTransport(rawTransport)
-	baseURL := strings.TrimSpace(rawBaseURL)
+	if !ok {
+		return []string{fmt.Sprintf("unsupported IRIS_TRANSPORT: %s", rawTransport)}
+	}
 
+	baseURL := strings.TrimSpace(rawBaseURL)
 	if baseURL == "" {
 		return nil
 	}
@@ -232,10 +235,6 @@ func validateIrisTransport(rawTransport, rawBaseURL string) []string {
 	parsed, err := url.Parse(baseURL)
 	if err != nil {
 		return nil
-	}
-
-	if !ok {
-		return []string{fmt.Sprintf("unsupported IRIS_TRANSPORT: %s", rawTransport)}
 	}
 
 	switch transport {
@@ -269,8 +268,6 @@ func validateIrisTransport(rawTransport, rawBaseURL string) []string {
 		}
 
 		return []string{fmt.Sprintf("IRIS_TRANSPORT=%s is supported only for loopback diagnostics; production Iris egress requires h3", transport)}
-	default:
-		return []string{fmt.Sprintf("unsupported IRIS_TRANSPORT: %s", rawTransport)}
 	}
 
 	return nil

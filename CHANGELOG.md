@@ -7,6 +7,27 @@
 
 ## 미출시
 
+### 변경
+
+- guard escalation이 abuse tracker(Valkey) 오류에서 fail-open으로 통과시킨 횟수를
+  `chat_bot_guard_escalation_fail_open_total{stage="muted_check"|"record"}`로 노출합니다. 통과 방향은
+  그대로이며, 예외 기록은 iris-stack `docs/agent-workflows/gpt-style-fallback.md` 7.1절에 있습니다.
+- `IRIS_HTTP_TIMEOUT_SECONDS`·`IRIS_HTTP_DIAL_TIMEOUT_SECONDS`·`IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS`의
+  비정수·0 이하·overflow 값을 더 이상 조용히 기본값으로 처리하지 않고 config 로딩 오류로 거절합니다.
+  지원하지 않는 `IRIS_TRANSPORT` 값은 `IRIS_BASE_URL`이 비어 있어도 검증 오류로 보고합니다. 미설정은
+  기존 기본값 그대로입니다.
+- map 형식 env(`ADMIN_USER_ROLES`, `DESIGNATED_USER_NAMES`, `NICKNAME_HISTORY_DISPLAY_LIMITS`, inline과
+  `_FILE` 모두)의 잘못된 항목(구분자 없음·빈 키·빈 값·중복 키)을 조용히 버리거나 마지막 값으로
+  덮어쓰지 않고 항목을 명시한 로딩 오류로 거절합니다. `NICKNAME_HISTORY_DISPLAY_LIMITS`는 비정수·0 이하
+  값도 거절합니다. db-migrate 컨텍스트도 같은 검증을 통과해야 합니다. 배포 전 호스트 env·secret 파일의
+  세 키에 이런 항목이 없는지 확인이 필요합니다.
+- Iris webhook 메시지의 canonical id는 inbox runtime이 ctx에 넣은 값만 사용하고, 실패를 빈 값으로
+  감추던 재계산 경로를 제거했습니다.
+- 운영에서 두 번째 image creator를 배선한 적이 없어 도달할 수 없던 `chainedImageCreator`의 fallback
+  경로(primary 비활성화, fallback 예산, `draw_fallback_used` 로그)를 제거했습니다. primary timeout과
+  cleanup reserve 예산 동작은 그대로입니다. 테스트에서만 쓰이던 `memoryv2.DefaultContextWindow` 상수를
+  삭제했습니다.
+
 ## v1.0.3 - 2026-08-20
 
 ### 변경

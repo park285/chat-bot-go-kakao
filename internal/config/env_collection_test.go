@@ -268,26 +268,73 @@ func TestListOrSecretFileMatchesEnvutilListSemantics(t *testing.T) {
 	}
 }
 
-func TestMapOrSecretFileMatchesEnvutilMapSemantics(t *testing.T) {
+type envMapParsingSample struct {
+	raw     string
+	wantErr []string
+}
+
+func envMapParsingSamples() []envMapParsingSample {
+	return []envMapParsingSample{
+		{raw: ""},
+		{raw: " \t "},
+		{raw: ", , ,"},
+		{raw: "\v"},
+		{raw: "alpha:1,beta=2"},
+		{raw: " alpha : 1 , beta = 2 "},
+		{raw: "alpha:1 beta:2"},
+		{raw: "alpha:1\nbeta:2"},
+		{raw: "alpha", wantErr: []string{"entry #1: missing ':' or '=' separator"}},
+		{raw: "alpha,beta,gamma", wantErr: []string{"entry #1: missing ':' or '=' separator"}},
+		{raw: "alpha:1,beta", wantErr: []string{"entry #2: missing ':' or '=' separator"}},
+		{raw: "alpha:1,,beta:2,\n,beta:3", wantErr: []string{"entry #3: duplicate key of entry #2"}},
+		{raw: "alpha:1,alpha:2", wantErr: []string{"entry #2: duplicate key of entry #1"}},
+		{raw: "alpha:,:1,alpha", wantErr: []string{"entry #1: empty value"}},
+		{raw: ":", wantErr: []string{"entry #1: empty key"}},
+		{raw: ":1", wantErr: []string{"entry #1: empty key"}},
+		{raw: "=x", wantErr: []string{"entry #1: empty key"}},
+		{raw: "alpha:", wantErr: []string{"entry #1: empty value"}},
+	}
+}
+
+func TestMapOrSecretFileStrictParsing(t *testing.T) {
 	const key = "CHATBOTGO_MAP_PARITY_PROBE"
 
-	for _, sample := range envCollectionParsingSamples() {
-		t.Setenv(key, sample)
-		t.Setenv(key+"_FILE", "")
+	for _, sample := range envMapParsingSamples() {
+		t.Run(sample.raw, func(t *testing.T) {
+			t.Setenv(key, sample.raw)
+			t.Setenv(key+"_FILE", "")
 
-		want := envutil.Map(key)
+			got, err := mapOrSecretFile(key)
 
-		got, err := mapOrSecretFile(key)
-		if err != nil {
-			t.Fatalf("mapOrSecretFile(%q) error = %v", sample, err)
-		}
+			if len(sample.wantErr) != 0 {
+				assertErrorContainsAll(t, err, append([]string{"parse " + key}, sample.wantErr...)...)
 
-		if !maps.Equal(got, want) {
-			t.Fatalf("mapOrSecretFile(%q) = %#v, want envutil.Map parity %#v", sample, got, want)
-		}
+				return
+			}
 
-		if (got == nil) != (want == nil) {
-			t.Fatalf("mapOrSecretFile(%q) nil-ness = %v, want %v", sample, got == nil, want == nil)
-		}
+			if err != nil {
+				t.Fatalf("mapOrSecretFile(%q) error = %v", sample.raw, err)
+			}
+
+			want := envutil.Map(key)
+			if !maps.Equal(envMapFromEntries(got), want) {
+				t.Fatalf("mapOrSecretFile(%q) = %#v, want envutil.Map parity %#v", sample.raw, got, want)
+			}
+
+			if (envMapFromEntries(got) == nil) != (want == nil) {
+				t.Fatalf("mapOrSecretFile(%q) nil-ness = %v, want %v", sample.raw, envMapFromEntries(got) == nil, want == nil)
+			}
+		})
+	}
+}
+
+func TestApplySharedAdminEnvConfigRejectsMalformedMapEntries(t *testing.T) {
+	for _, key := range []string{envAdminUserRoles, envDesignatedUserNames, envNicknameHistoryDisplayLimits} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "room/user5")
+
+			err := applySharedAdminEnvConfig(&Config{})
+			assertErrorContainsAll(t, err, "parse "+key, "entry #1: missing ':' or '=' separator")
+		})
 	}
 }

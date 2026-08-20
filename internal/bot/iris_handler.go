@@ -30,24 +30,34 @@ func NewIrisMessageHandler(service *Service) webhook.MessageHandler {
 }
 
 func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webhook.Message) {
+	_ = a.handleMessage(ctx, msg)
+}
+
+func (a *irisMessageHandlerAdapter) handleMessage(ctx context.Context, msg *webhook.Message) error {
 	if a == nil || a.service == nil || msg == nil {
-		return
+		return nil
 	}
 
 	incoming := incomingMessageFromIris(msg)
 
-	incoming.CanonicalMessageID = canonicalMessageIDFromIrisContext(ctx, msg)
+	incoming.CanonicalMessageID = canonicalMessageIDFromIrisContext(ctx)
+	if incoming.CanonicalMessageID == "" {
+		a.observeMissingIdentity(incoming.RoomID, incoming.Route)
+		webhookinbox.ReportProcessingPermanentFailure(ctx)
+
+		return webhookinbox.ErrMissingMessageIdentity
+	}
 
 	role := irisroute.Classify(incoming.Route)
 	if role == irisroute.RoleInvalid {
 		a.observeRejectedRoute(incoming.Route)
 
-		return
+		return nil
 	}
 
 	if delivery := a.service.mentionInboxDelivery; delivery != nil {
 		if !delivery.handleReturn(ctx, &incoming, messageContextFromIncoming(&incoming)) {
-			return
+			return nil
 		}
 	}
 
@@ -57,10 +67,25 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 		observation := observeIncomingAttachedImage(ctx, a.service, &incoming, messageContextFromIncoming(&incoming))
 		reportObserverImageObservation(ctx, observation.StoreErr)
 
-		return
+		return nil
 	}
 
 	a.service.HandleIncoming(ctx, &incoming)
+
+	return nil
+}
+
+func (a *irisMessageHandlerAdapter) observeMissingIdentity(roomID, route string) {
+	core := a.service.serviceCoreDeps
+	if core == nil || core.logger == nil {
+		return
+	}
+
+	core.logger.Warn(
+		"iris_message_identity_missing",
+		slog.String("room", roomID),
+		slog.Bool("route_present", route != ""),
+	)
 }
 
 func (a *irisMessageHandlerAdapter) observeRejectedRoute(route string) {
@@ -82,17 +107,8 @@ func (a *irisMessageHandlerAdapter) observeRejectedRoute(route string) {
 	}
 }
 
-func canonicalMessageIDFromIrisContext(ctx context.Context, msg *webhook.Message) string {
-	if messageID := webhookinbox.CanonicalMessageID(ctx); messageID != "" {
-		return messageID
-	}
-
-	messageID, err := webhookinbox.StableMessageID(msg)
-	if err != nil {
-		return ""
-	}
-
-	return messageID
+func canonicalMessageIDFromIrisContext(ctx context.Context) string {
+	return webhookinbox.CanonicalMessageID(ctx)
 }
 
 func incomingMessageFromIris(msg *webhook.Message) types.IncomingMessage {

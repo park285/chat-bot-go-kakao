@@ -25,11 +25,8 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 
 		runtime.ImageCreator = drawgeneration.NewChainedImageCreatorWithReserves(
 			creator,
-			nil,
 			in.Cfg.DrawPrimaryTimeout,
-			0,
 			in.Cfg.DrawCleanupReserve,
-			in.Logger,
 		)
 	}
 

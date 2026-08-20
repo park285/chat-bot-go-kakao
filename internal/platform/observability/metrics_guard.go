@@ -15,6 +15,13 @@ func newGuardEvaluationMetric() *obsmetrics.CounterVec {
 	)
 }
 
+func newGuardEscalationFailOpenMetric() *obsmetrics.CounterVec {
+	return obsmetrics.NewCounterVec(
+		"chat_bot_guard_escalation_fail_open_total",
+		"Abuse-escalation checks that let the request through because the tracker backend failed, by stage.",
+	)
+}
+
 func (m *Metrics) ObserveGuardEvaluation(event promptguard.EvaluationEvent) {
 	if m == nil || m.guardEvaluations == nil || !guardMetricSource(event.Source) || !guardMetricDecision(event.Decision) {
 		return
@@ -27,8 +34,33 @@ func (m *Metrics) ObserveGuardEvaluation(event promptguard.EvaluationEvent) {
 	})
 }
 
+func (m *Metrics) ObserveGuardEscalationFailOpen(stage string) {
+	if m == nil || m.guardEscalationFailOpen == nil || !guardEscalationStage(stage) {
+		return
+	}
+
+	m.guardEscalationFailOpen.Inc(obsmetrics.Labels{"stage": stage})
+}
+
 func (m *Metrics) writeGuardMetrics(w io.Writer) bool {
-	return m == nil || m.guardEvaluations == nil || m.guardEvaluations.WriteExposition(w)
+	if m == nil {
+		return true
+	}
+
+	if m.guardEvaluations != nil && !m.guardEvaluations.WriteExposition(w) {
+		return false
+	}
+
+	return m.guardEscalationFailOpen == nil || m.guardEscalationFailOpen.WriteExposition(w)
+}
+
+func guardEscalationStage(stage string) bool {
+	switch stage {
+	case "muted_check", "record":
+		return true
+	default:
+		return false
+	}
 }
 
 func guardMetricSource(source promptguard.Source) bool {

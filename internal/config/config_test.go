@@ -62,7 +62,7 @@ func loadAdminEnvValues() map[string]string {
 		"ADMIN_ROOM_IDS":                  "room-admin-1,room-admin-2",
 		"BANNED_USER_IDS":                 "banned-1,banned-2",
 		"DESIGNATED_USER_NAMES":           "5011091868391606111=고슴도치",
-		"NICKNAME_HISTORY_DISPLAY_LIMITS": "18219201472247343/5011091868391606111:5,ignored:not-int,zero:0",
+		"NICKNAME_HISTORY_DISPLAY_LIMITS": "18219201472247343/5011091868391606111:5",
 		"IMAGE_THREAD_GRAFT_READY":        testBoolTrue,
 		"ADMIN_RATE_LIMIT":                "15",
 		"ADMIN_RATE_WINDOW":               "2m",
@@ -304,16 +304,8 @@ func assertLoadedAdminListConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("DesignatedUserNames[5011091868391606111] = %q, want %q", got, "고슴도치")
 	}
 
-	if got := cfg.NicknameHistoryDisplayLimits["18219201472247343/5011091868391606111"]; got != 5 {
-		t.Fatalf("NicknameHistoryDisplayLimits target = %d, want 5", got)
-	}
-
-	if _, ok := cfg.NicknameHistoryDisplayLimits["ignored"]; ok {
-		t.Fatal("NicknameHistoryDisplayLimits[ignored] exists, want invalid entry skipped")
-	}
-
-	if _, ok := cfg.NicknameHistoryDisplayLimits["zero"]; ok {
-		t.Fatal("NicknameHistoryDisplayLimits[zero] exists, want non-positive entry skipped")
+	if got := cfg.NicknameHistoryDisplayLimits["18219201472247343/5011091868391606111"]; got != 5 || len(cfg.NicknameHistoryDisplayLimits) != 1 {
+		t.Fatalf("NicknameHistoryDisplayLimits = %#v, want single target 5", cfg.NicknameHistoryDisplayLimits)
 	}
 
 	if !cfg.ImageThreadGraftReady {
