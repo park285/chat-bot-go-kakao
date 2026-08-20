@@ -94,13 +94,23 @@ func handleThreadReplyToggle(ctx context.Context, s *Service, meta *types.Messag
 	}
 
 	if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get(key), replyPolicy{failureLog: "send_thread_toggle_confirmation_failed"}) {
-		reportQuestionProcessingFailure(ctx, s)
+		s.questionStatus.reportProcessingFailure(ctx)
 	}
 }
 
 func reportQuestionProcessingFailure(ctx context.Context, s *Service) {
-	if s != nil && s.questionStatus.reportFailure != nil {
-		s.questionStatus.reportFailure(ctx)
+	if s == nil {
+		webhookinbox.ReportProcessingFailure(ctx)
+
+		return
+	}
+
+	s.questionStatus.reportProcessingFailure(ctx)
+}
+
+func (d *questionStatusDeps) reportProcessingFailure(ctx context.Context) {
+	if d.reportFailure != nil {
+		d.reportFailure(ctx)
 
 		return
 	}
@@ -136,7 +146,7 @@ func renderQuestionStatusDashboard(ctx context.Context, s *Service, meta *types.
 	})
 	wg.Go(func() {
 		runtimekit.RecoverLogged(s.logger, "question_status_usage", func() {
-			status.usage = questionUsageStatus(lookupCtx, s, meta)
+			status.usage = s.questionStatus.usageStatus(lookupCtx, meta)
 		})
 	})
 	wg.Wait()
@@ -212,12 +222,12 @@ func imageStatus(ctx context.Context, s *Service, meta *types.MessageContext) st
 	return fmt.Sprintf("%d/%d", snapshot.Used, snapshot.Limit)
 }
 
-func questionUsageStatus(ctx context.Context, s *Service, meta *types.MessageContext) string {
-	if s.questionStatus.usage == nil || meta == nil {
+func (d *questionStatusDeps) usageStatus(ctx context.Context, meta *types.MessageContext) string {
+	if d.usage == nil || meta == nil {
 		return statusUnavailable
 	}
 
-	daily, err := s.questionStatus.usage.Get(ctx, meta.UserID)
+	daily, err := d.usage.Get(ctx, meta.UserID)
 	if err != nil {
 		return statusUnavailable
 	}
