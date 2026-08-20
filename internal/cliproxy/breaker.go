@@ -283,6 +283,14 @@ func (b *responseBreaker) clearHalfOpenPermits() {
 }
 
 func (b *responseBreaker) classifyBreakerResult(ctx context.Context, err error) breakerResultClass {
+	if b == nil {
+		if err == nil {
+			return breakerResultSuccess
+		}
+
+		return breakerResultFailure
+	}
+
 	if err == nil {
 		return breakerResultSuccess
 	}
