@@ -55,28 +55,7 @@ func TestSessionTurnMessagesBuildsMessages(t *testing.T) {
 func TestComposePlacesCommonAndIdentityPromptCacheBreakpoints(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name         string
-		composer     func(*prompt.Store) *Composer
-		developerKey string
-	}{
-		{
-			name: "plain",
-			composer: func(prompts *prompt.Store) *Composer {
-				return NewComposer(prompts, &prompt.UserTemplateStore{}, allowTestGuard{}, nil)
-			},
-			developerKey: "bot.developer",
-		},
-		{
-			name: "structured",
-			composer: func(prompts *prompt.Store) *Composer {
-				return NewStructuredComposer(prompts, &prompt.UserTemplateStore{}, allowTestGuard{}, nil)
-			},
-			developerKey: "bot.structured.developer",
-		},
-	}
-
-	for _, tt := range tests {
+	for _, tt := range promptComposerTestComposers(&prompt.UserTemplateStore{}) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -96,7 +75,7 @@ func TestComposePlacesCommonAndIdentityPromptCacheBreakpoints(t *testing.T) {
 			assert.Equal(t, "final output rules", messages[2].Content)
 			assert.Contains(t, messages[3].Content, "Answering guidance:")
 			assert.Equal(t, defaultParts.Identity, messages[4].Content)
-			assert.Equal(t, []int{3, 4}, promptComposerTestBreakpointIndexes(messages))
+			assert.Equal(t, []int{3, 4, 6}, promptComposerTestBreakpointIndexes(messages))
 			assert.Contains(t, messages[5].Content, "session summary")
 			assert.Equal(t, messageRoleUser, messages[8].Role)
 			assert.Contains(t, messages[8].Content, "time context")
@@ -107,29 +86,125 @@ func TestComposePlacesCommonAndIdentityPromptCacheBreakpoints(t *testing.T) {
 	}
 }
 
+func TestComposeMarksLastNonAssistantSessionMessageAsCacheBreakpoint(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name        string
+		sess        session.Session
+		wantLen     int
+		wantIndexes []int
+	}{
+		{
+			name:        "empty session",
+			sess:        session.Session{},
+			wantLen:     7,
+			wantIndexes: []int{3, 4},
+		},
+		{
+			name: "session ending with user",
+			sess: session.Session{Turns: []session.Turn{
+				{Role: messageRoleUser, Content: "first question"},
+				{Role: messageRoleAssistant, Content: "first answer"},
+				{Role: messageRoleUser, Content: "second question"},
+			}},
+			wantLen:     10,
+			wantIndexes: []int{3, 4, 7},
+		},
+		{
+			name: "session ending with assistant",
+			sess: session.Session{Turns: []session.Turn{
+				{Role: messageRoleUser, Content: "first question"},
+				{Role: messageRoleAssistant, Content: "first answer"},
+			}},
+			wantLen:     9,
+			wantIndexes: []int{3, 4, 5},
+		},
+		{
+			name: "assistant only session",
+			sess: session.Session{Turns: []session.Turn{
+				{Role: messageRoleAssistant, Content: "orphan answer"},
+			}},
+			wantLen:     8,
+			wantIndexes: []int{3, 4},
+		},
+	}
+
+	for _, cc := range promptComposerTestComposers(&prompt.UserTemplateStore{}) {
+		for _, tc := range cases {
+			t.Run(cc.name+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				messages, err := cc.composer(newPromptComposerTestPrompts(t)).Compose(tc.sess, "current question")
+				require.NoError(t, err)
+
+				assertPromptComposerSessionBreakpoints(t, messages, tc.wantLen, tc.wantIndexes)
+			})
+		}
+	}
+}
+
+func assertPromptComposerSessionBreakpoints(t *testing.T, messages []cliproxy.Message, wantLen int, wantIndexes []int) {
+	t.Helper()
+
+	require.Len(t, messages, wantLen)
+	assert.Equal(t, wantIndexes, promptComposerTestBreakpointIndexes(messages))
+
+	for _, i := range wantIndexes[2:] {
+		assert.Equal(t, messageRoleUser, messages[i].Role)
+	}
+
+	timeContext := messages[len(messages)-2]
+	assert.Equal(t, messageRoleUser, timeContext.Role)
+	assert.Contains(t, timeContext.Content, "time context")
+	assert.False(t, timeContext.CacheBreakpoint)
+
+	last := messages[len(messages)-1]
+	assert.Equal(t, "current question", last.Content)
+	assert.False(t, last.CacheBreakpoint)
+}
+
+func TestComposeLongestPathStaysWithinFourCacheBreakpoints(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range promptComposerTestComposers(&prompt.UserTemplateStore{}) {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pinPromptComposerClock(t)
+
+			prompts := newPromptComposerTestPrompts(t)
+			defaultParts := promptComposerTestDeveloperParts(t, prompts, tt.developerKey)
+			messages, err := tt.composer(prompts).
+				WithSkillDeveloper(skillTestDeveloperPrompt).
+				WithPersonaDeveloper(persona.DeveloperParts{Identity: personaTestIdentity, Shared: defaultParts.Shared}).
+				Compose(session.Session{
+					Summary: "long path summary",
+					Turns: []session.Turn{
+						{Role: messageRoleUser, Content: "first question"},
+						{Role: messageRoleAssistant, Content: "first answer"},
+						{Role: messageRoleUser, Content: "second question"},
+					},
+				}, "current question")
+			require.NoError(t, err)
+
+			require.Len(t, messages, 12)
+
+			indexes := promptComposerTestBreakpointIndexes(messages)
+			require.Len(t, indexes, 4)
+			assert.Equal(t, []int{3, 4, 5, 9}, indexes)
+			assert.Contains(t, messages[3].Content, "Answering guidance:")
+			assert.Equal(t, skillTestDeveloperPrompt, messages[4].Content)
+			assert.Equal(t, personaTestIdentity, messages[5].Content)
+			assert.Equal(t, messageRoleUser, messages[9].Role)
+			assert.Equal(t, "second question", messages[9].Content)
+		})
+	}
+}
+
 func TestComposeUsesFinalRulesAsCommonBreakpointWithoutGuidance(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
-		name         string
-		composer     func(*prompt.Store) *Composer
-		developerKey string
-	}{
-		{
-			name: "plain",
-			composer: func(prompts *prompt.Store) *Composer {
-				return NewComposer(prompts, nil, allowTestGuard{}, nil)
-			},
-			developerKey: "bot.developer",
-		},
-		{
-			name: "structured",
-			composer: func(prompts *prompt.Store) *Composer {
-				return NewStructuredComposer(prompts, nil, allowTestGuard{}, nil)
-			},
-			developerKey: "bot.structured.developer",
-		},
-	} {
+	for _, tc := range promptComposerTestComposers(nil) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -142,10 +217,35 @@ func TestComposeUsesFinalRulesAsCommonBreakpointWithoutGuidance(t *testing.T) {
 			assert.Equal(t, defaultParts.Shared, messages[1].Content)
 			assert.Equal(t, "final output rules", messages[2].Content)
 			assert.Equal(t, defaultParts.Identity, messages[3].Content)
-			assert.Equal(t, []int{2, 3}, promptComposerTestBreakpointIndexes(messages))
+			assert.Equal(t, []int{2, 3, 4}, promptComposerTestBreakpointIndexes(messages))
 			assert.Contains(t, messages[4].Content, "session summary")
 			assert.Equal(t, "current question", messages[len(messages)-1].Content)
 		})
+	}
+}
+
+type promptComposerTestComposer struct {
+	name         string
+	composer     func(*prompt.Store) *Composer
+	developerKey string
+}
+
+func promptComposerTestComposers(userTemplates *prompt.UserTemplateStore) []promptComposerTestComposer {
+	return []promptComposerTestComposer{
+		{
+			name: "plain",
+			composer: func(prompts *prompt.Store) *Composer {
+				return NewComposer(prompts, userTemplates, allowTestGuard{}, nil)
+			},
+			developerKey: "bot.developer",
+		},
+		{
+			name: "structured",
+			composer: func(prompts *prompt.Store) *Composer {
+				return NewStructuredComposer(prompts, userTemplates, allowTestGuard{}, nil)
+			},
+			developerKey: "bot.structured.developer",
+		},
 	}
 }
 

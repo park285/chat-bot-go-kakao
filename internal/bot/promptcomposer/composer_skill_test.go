@@ -56,7 +56,7 @@ func TestWithSkillDeveloperAddsCachedSkillBeforePersonaAndSessionData(t *testing
 			assert.Equal(t, defaultParts.Identity, messages[4].Content)
 			assert.True(t, messages[4].CacheBreakpoint)
 			assert.Contains(t, messages[5].Content, "session summary")
-			assert.Equal(t, []int{2, 3, 4}, promptComposerTestBreakpointIndexes(messages))
+			assert.Equal(t, []int{2, 3, 4, 5}, promptComposerTestBreakpointIndexes(messages))
 		})
 	}
 }
@@ -84,8 +84,8 @@ func TestWithSkillDeveloperKeepsSkillPrefixReusableAcrossPersonas(t *testing.T) 
 	require.NoError(t, err)
 
 	require.Len(t, baseline, len(grafted))
-	require.Equal(t, []int{2, 3, 4}, promptComposerTestBreakpointIndexes(baseline))
-	require.Equal(t, []int{2, 3, 4}, promptComposerTestBreakpointIndexes(grafted))
+	require.Equal(t, []int{2, 3, 4, 5}, promptComposerTestBreakpointIndexes(baseline))
+	require.Equal(t, []int{2, 3, 4, 5}, promptComposerTestBreakpointIndexes(grafted))
 	assert.Equal(t, baseline[:4], grafted[:4])
 	assert.Equal(t, defaultParts.Identity, baseline[4].Content)
 	assert.Equal(t, personaTestIdentity, grafted[4].Content)

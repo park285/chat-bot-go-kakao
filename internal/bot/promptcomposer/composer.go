@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -141,7 +142,7 @@ func (c *Composer) buildMessages(
 
 	messages = c.appendCachedDeveloperPrompts(messages, developerParts.Identity)
 
-	messages = append(messages, session.ContextMessages(sess, "session memory")...)
+	messages = appendSessionContextMessages(messages, sess)
 
 	timeContext, err := c.buildTimeContextUserMessage("bot.time_context")
 	if err != nil {
@@ -198,7 +199,7 @@ func (c *Composer) buildStructuredMessages(
 
 	messages = c.appendCachedDeveloperPrompts(messages, developerParts.Identity)
 
-	messages = append(messages, session.ContextMessages(sess, "session memory")...)
+	messages = appendSessionContextMessages(messages, sess)
 
 	timeContext, err := c.buildTimeContextUserMessage("bot.structured.time_context")
 	if err != nil {
@@ -233,6 +234,22 @@ func (c *Composer) appendCachedDeveloperPrompts(messages []cliproxy.Message, ide
 		Content:         strings.TrimSpace(identity),
 		CacheBreakpoint: true,
 	})
+}
+
+func appendSessionContextMessages(messages []cliproxy.Message, sess session.Session) []cliproxy.Message {
+	sessionMessages := session.ContextMessages(sess, "session memory")
+
+	for i, message := range slices.Backward(sessionMessages) {
+		if message.Role == messageRoleAssistant {
+			continue
+		}
+
+		sessionMessages[i].CacheBreakpoint = true
+
+		break
+	}
+
+	return append(messages, sessionMessages...)
 }
 
 func (c *Composer) loadDeveloperParts(key string) (persona.DeveloperParts, error) {
