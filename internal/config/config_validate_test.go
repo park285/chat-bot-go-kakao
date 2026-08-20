@@ -164,7 +164,7 @@ func TestValidate(t *testing.T) {
 		"READY_TIMEOUT must be >= 0",
 		"ADMIN_TOKEN is required when ADMIN_ENABLED is true",
 		"ADMIN_USER_IDS is required when ADMIN_ENABLED is true",
-		"ADMIN_USER_ROLES[admin-2] must be one of viewer, operator, admin",
+		"ADMIN_USER_ROLES: 1 entry with a role outside viewer, operator, admin",
 		"ADMIN_RATE_LIMIT must be >= 1",
 		"ADMIN_RATE_WINDOW must be > 0",
 		"ADMIN_AUDIT_MAX_ENTRIES must be >= 1",

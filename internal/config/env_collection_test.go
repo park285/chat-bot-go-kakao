@@ -317,12 +317,12 @@ func TestMapOrSecretFileStrictParsing(t *testing.T) {
 			}
 
 			want := envutil.Map(key)
-			if !maps.Equal(got, want) {
+			if !maps.Equal(envMapFromEntries(got), want) {
 				t.Fatalf("mapOrSecretFile(%q) = %#v, want envutil.Map parity %#v", sample.raw, got, want)
 			}
 
-			if (got == nil) != (want == nil) {
-				t.Fatalf("mapOrSecretFile(%q) nil-ness = %v, want %v", sample.raw, got == nil, want == nil)
+			if (envMapFromEntries(got) == nil) != (want == nil) {
+				t.Fatalf("mapOrSecretFile(%q) nil-ness = %v, want %v", sample.raw, envMapFromEntries(got) == nil, want == nil)
 			}
 		})
 	}

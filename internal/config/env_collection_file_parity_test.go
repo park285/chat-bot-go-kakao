@@ -72,7 +72,7 @@ func TestMapOrSecretFileStrictParsingFromFile(t *testing.T) {
 				t.Fatalf("mapOrSecretFile(file %q) error = %v", sample.raw, err)
 			}
 
-			if !maps.Equal(got, want) {
+			if !maps.Equal(envMapFromEntries(got), want) {
 				t.Fatalf("mapOrSecretFile(file %q) = %#v, want inline parity %#v", sample.raw, got, want)
 			}
 		})

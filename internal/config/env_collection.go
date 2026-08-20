@@ -21,18 +21,36 @@ func listOrSecretFile(key, fallback string) ([]string, error) {
 	return parseEnvList(raw), nil
 }
 
-func mapOrSecretFile(key string) (map[string]string, error) {
+type envMapEntry struct {
+	key   string
+	value string
+}
+
+func mapOrSecretFile(key string) ([]envMapEntry, error) {
 	raw, err := envutil.StringOrSecretFile(key, "")
 	if err != nil {
 		return nil, fmt.Errorf("resolve %s_FILE: %w", key, err)
 	}
 
-	values, err := parseEnvMap(raw)
+	entries, err := parseEnvMapEntries(raw)
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", key, err)
 	}
 
-	return values, nil
+	return entries, nil
+}
+
+func envMapFromEntries(entries []envMapEntry) map[string]string {
+	if len(entries) == 0 {
+		return nil
+	}
+
+	out := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		out[entry.key] = entry.value
+	}
+
+	return out
 }
 
 func parseEnvList(raw string) []string {
@@ -64,15 +82,14 @@ func parseEnvList(raw string) []string {
 	return out
 }
 
-func parseEnvMap(raw string) (map[string]string, error) {
+func parseEnvMapEntries(raw string) ([]envMapEntry, error) {
 	parts := strings.FieldsFunc(raw, func(r rune) bool {
 		return r == ',' || r == '\n' || r == '\r' || r == '\t'
 	})
 
-	var out map[string]string
+	var entries []envMapEntry
 
 	positions := make(map[string]int, len(parts))
-	position := 0
 
 	for _, part := range parts {
 		part = strings.TrimSpace(part)
@@ -80,7 +97,7 @@ func parseEnvMap(raw string) (map[string]string, error) {
 			continue
 		}
 
-		position++
+		position := len(entries) + 1
 
 		entryKey, value, err := splitEnvMapEntry(part)
 		if err != nil {
@@ -91,15 +108,11 @@ func parseEnvMap(raw string) (map[string]string, error) {
 			return nil, fmt.Errorf("entry #%d: duplicate key of entry #%d", position, first)
 		}
 
-		if out == nil {
-			out = make(map[string]string, len(parts))
-		}
-
 		positions[entryKey] = position
-		out[entryKey] = value
+		entries = append(entries, envMapEntry{key: entryKey, value: value})
 	}
 
-	return out, nil
+	return entries, nil
 }
 
 var (
