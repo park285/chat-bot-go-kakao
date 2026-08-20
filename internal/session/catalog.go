@@ -271,12 +271,7 @@ func sessionStorageKeys(sessionID string) []string {
 }
 
 func sessionLifecycleKeys(sessionID string) []string {
-	keys := make([]string, 0, 1+len(memoryv2.SessionBundleKeys(sessionID)))
-
-	keys = append(keys, memoryv2.LegacyRecentKey(sessionID))
-	keys = append(keys, sessionStorageKeys(sessionID)...)
-
-	return keys
+	return sessionStorageKeys(sessionID)
 }
 
 // GhostPrune는 실제로 유효하지 않은 세션 인덱스 엔트리를 제거한다.

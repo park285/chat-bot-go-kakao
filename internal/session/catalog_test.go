@@ -270,13 +270,6 @@ func TestPinSessionPersistsMemoryV2BundleTTL(t *testing.T) {
 
 	seedManagedSessionBundle(ctx, t, client, sessionID, 30)
 
-	legacyKey := memoryv2.LegacyRecentKey(sessionID)
-	seedStringKey(t, ctx, client, legacyKey, `[{"role":"user","content":"legacy"}]`)
-
-	if err := client.Do(ctx, client.B().Expire().Key(legacyKey).Seconds(30).Build()).Error(); err != nil {
-		t.Fatalf("Expire(%s) error = %v", legacyKey, err)
-	}
-
 	if err := catalog.PinSession(ctx, sessionID); err != nil {
 		t.Fatalf("PinSession() error = %v", err)
 	}
@@ -296,7 +289,6 @@ func TestUnpinSessionReappliesTTLToMemoryV2Bundle(t *testing.T) {
 	sessionID := mustNewSessionID(t)
 
 	seedManagedSessionBundle(ctx, t, client, sessionID, 0)
-	seedStringKey(t, ctx, client, memoryv2.LegacyRecentKey(sessionID), `[{"role":"user","content":"legacy"}]`)
 	seedStringKey(t, ctx, client, testPinnedSessionKey(sessionID), "1")
 
 	if err := catalog.UnpinSession(ctx, sessionID); err != nil {
