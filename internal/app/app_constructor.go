@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,60 +28,55 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	logger, logCloser, metrics := runtime.Logger, runtime.LogCloser, runtime.Metrics
 	traceShutdown, valkeyClient, writerGuard := runtime.TraceShutdown, runtime.ValkeyClient, runtime.WriterGuard
 
+	cleanups := []func(){func() { runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger) }}
+	fail := func(step string, err error) error {
+		for _, cleanup := range slices.Backward(cleanups) {
+			cleanup()
+		}
+
+		return fmt.Errorf("%s: %w", step, err)
+	}
+
 	bundle, err := prepareBotInit(ctx, cfg, logger, valkeyClient)
 	if err != nil {
-		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
-
-		return nil, fmt.Errorf("prepare bot init: %w", err)
+		return nil, fail("prepare bot init", err)
 	}
+
+	cleanups = append(cleanups, bundle.closeOnInitFailure)
 
 	botRuntime, err := buildBotRuntimeForApp(ctx, bundle.toBotBuildInput(cfg, logger, metrics, valkeyClient))
 	if err != nil {
-		bundle.closeOnInitFailure()
-		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
-
-		return nil, fmt.Errorf("build bot service: %w", err)
+		return nil, fail("build bot service", err)
 	}
+
+	cleanups = append(cleanups, func() {
+		_ = botRuntime.Service.CloseContext(context.Background())
+		_ = botRuntime.IrisClient.Close()
+	})
 
 	inboxRuntime, err := buildWebhookInboxRuntime(ctx, bundle.metadataPool, botRuntime.Handler, cfg, logger, metrics)
 	if err != nil {
-		_ = botRuntime.Service.CloseContext(ctx)
-		_ = botRuntime.IrisClient.Close()
-
-		bundle.closeOnInitFailure()
-		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
-
-		return nil, fmt.Errorf("build durable webhook inbox: %w", err)
+		return nil, fail("build durable webhook inbox", err)
 	}
 
-	wh, err := buildIrisDurableWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, inboxRuntime)
-	if err != nil {
+	cleanups = append(cleanups, func() {
 		if inboxRuntime != nil {
 			_ = inboxRuntime.CloseContext(context.Background())
 		}
+	})
 
-		_ = botRuntime.Service.CloseContext(ctx)
-		_ = botRuntime.IrisClient.Close()
-
-		bundle.closeOnInitFailure()
-		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
-
-		return nil, fmt.Errorf("create iris webhook handler: %w", err)
+	wh, err := buildIrisDurableWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, inboxRuntime)
+	if err != nil {
+		return nil, fail("create iris webhook handler", err)
 	}
+
+	cleanups = append(cleanups, func() { _ = wh.CloseContext(context.Background()) })
 
 	bindWebhookSignatureDiagnostics(metrics, wh)
 
 	workerRegistry, err := buildStackWorkerRegistry(ctx, cfg, botRuntime.Service, bundle.sessionStore, inboxRuntime)
 	if err != nil {
-		_ = wh.CloseContext(context.Background())
-		_ = inboxRuntime.CloseContext(context.Background())
-		_ = botRuntime.Service.CloseContext(context.Background())
-		_ = botRuntime.IrisClient.Close()
-
-		bundle.closeOnInitFailure()
-		runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger)
-
-		return nil, fmt.Errorf("build stack worker registry: %w", err)
+		return nil, fail("build stack worker registry", err)
 	}
 
 	metrics.SetStackWorkerRegistry(workerRegistry)
