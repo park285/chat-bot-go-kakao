@@ -7,6 +7,15 @@
 
 ## 미출시
 
+## v1.0.6 - 2026-08-21
+
+### 변경
+
+- prompt composer가 plain·structured 두 경로 모두에서 세션 블록(요약·대화 턴)의 마지막 non-assistant
+  메시지에 prompt cache breakpoint를 표시합니다. 그동안 정적 prefix(system·developer·identity)만
+  캐시되고 대화 본문은 매 턴 전량 재과금됐습니다. OpenAI explicit prompt cache의 요청당 cache write
+  상한(4개)에 맞춰 가장 긴 경로에서 breakpoint가 정확히 4개임을 테스트로 고정했습니다. (#112)
+
 ## v1.0.5 - 2026-08-21
 
 ### 변경
