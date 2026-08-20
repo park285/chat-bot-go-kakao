@@ -11,8 +11,19 @@ import (
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/shared"
+	sharedllm "github.com/park285/shared-go/pkg/llm"
 	"github.com/park285/shared-go/pkg/llm/openaipreset"
 )
+
+func breakerExcludedDomainErrors() []error {
+	return []error{
+		sharedllm.ErrOpenAIEmptyOutput,
+		ErrMalformedModelOutput,
+		ErrNoGeneratedImage,
+		ErrImageGenerationRefused,
+		ErrResponseOutputTooLarge,
+	}
+}
 
 type Client struct {
 	openai             *openai.Client
@@ -89,7 +100,7 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64,
 		defaultModel:       strings.TrimSpace(defaultModel),
 		reasoningEffort:    shared.ReasoningEffort(strings.TrimSpace(reasoningEffort)),
 		temperature:        fixedCompletionTemperature,
-		breaker:            newResponseBreaker("cliproxy."+string(resolvedProvider), normalizedOptPtr),
+		breaker:            newResponseBreaker("cliproxy."+string(resolvedProvider), normalizedOptPtr, breakerExcludedDomainErrors()...),
 		logger:             normalizedOpt.Logger,
 		provider:           resolvedProvider,
 	}

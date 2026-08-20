@@ -14,7 +14,7 @@ func TestResponseOutputTooLargeDoesNotOpenSharedBreaker(t *testing.T) {
 		BreakerEnabled:      true,
 		BreakerFailureCount: 2,
 		BreakerOpenTimeout:  time.Minute,
-	})
+	}, ErrResponseOutputTooLarge)
 
 	for attempt := range 5 {
 		_, err := executeWithBreaker(t.Context(), breaker, func() (struct{}, error) {
@@ -36,8 +36,10 @@ func TestResponseOutputTooLargeDoesNotOpenSharedBreaker(t *testing.T) {
 func TestResponseOutputTooLargeIsExcludedFromBreakerAccounting(t *testing.T) {
 	t.Parallel()
 
+	breaker := newResponseBreaker("response-size", &ClientOptions{BreakerEnabled: true}, ErrResponseOutputTooLarge)
+
 	err := fmt.Errorf("wrapped: %w", ErrResponseOutputTooLarge)
-	if got := classifyBreakerResult(t.Context(), err); got != breakerResultExcluded {
+	if got := breaker.classifyBreakerResult(t.Context(), err); got != breakerResultExcluded {
 		t.Fatalf("classifyBreakerResult() = %v, want breakerResultExcluded", got)
 	}
 }

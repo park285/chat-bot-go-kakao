@@ -40,6 +40,8 @@ func breakerResultTestCases() []breakerResultTestCase {
 func TestClassifyBreakerResultTerminalErrors(t *testing.T) {
 	t.Parallel()
 
+	breaker := newResponseBreaker("classify", &ClientOptions{BreakerEnabled: true}, breakerExcludedDomainErrors()...)
+
 	for _, tt := range breakerResultTestCases() {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -53,10 +55,33 @@ func TestClassifyBreakerResultTerminalErrors(t *testing.T) {
 				cancel()
 			}
 
-			if got := classifyBreakerResult(ctx, tt.err); got != tt.want {
+			if got := breaker.classifyBreakerResult(ctx, tt.err); got != tt.want {
 				t.Fatalf("classifyBreakerResult(%v) = %v, want %v", tt.err, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestNewClientBreakerExcludesAllDomainErrors(t *testing.T) {
+	t.Parallel()
+
+	client := NewClient("https://cliproxy.invalid", "api-key", "gpt-test", "", 0, &ClientOptions{BreakerEnabled: true})
+	if client.breaker == nil {
+		t.Fatal("NewClient breaker is nil, want enabled breaker")
+	}
+
+	domainErrors := []error{
+		sharedllm.ErrOpenAIEmptyOutput,
+		ErrMalformedModelOutput,
+		ErrNoGeneratedImage,
+		ErrImageGenerationRefused,
+		ErrResponseOutputTooLarge,
+	}
+
+	for _, domainErr := range domainErrors {
+		if got := client.breaker.classifyBreakerResult(t.Context(), domainErr); got != breakerResultExcluded {
+			t.Fatalf("classifyBreakerResult(%v) = %v, want breakerResultExcluded", domainErr, got)
+		}
 	}
 }
 

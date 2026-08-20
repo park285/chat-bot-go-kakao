@@ -8,8 +8,6 @@ import (
 	"slices"
 	"sync"
 	"time"
-
-	sharedllm "github.com/park285/shared-go/pkg/llm"
 )
 
 var errResponseBreakerOpen = errors.New("cliproxy response breaker open")
@@ -72,9 +70,10 @@ type responseBreaker struct {
 	openedAt            time.Time
 	halfOpenedAt        time.Time
 	lastResetAt         time.Time
+	excludedErrors      []error
 }
 
-func newResponseBreaker(name string, opt *ClientOptions) *responseBreaker {
+func newResponseBreaker(name string, opt *ClientOptions, excluded ...error) *responseBreaker {
 	normalizedOpt := withDefaultClientOptions(opt)
 
 	if !normalizedOpt.BreakerEnabled {
@@ -92,6 +91,7 @@ func newResponseBreaker(name string, opt *ClientOptions) *responseBreaker {
 		generation:          1,
 		halfOpenPermits:     make(map[uint64]struct{}),
 		lastResetAt:         time.Now().UTC(),
+		excludedErrors:      excluded,
 	}
 }
 
@@ -184,7 +184,7 @@ func (b *responseBreaker) afterExecute(ctx context.Context, executionToken break
 		return
 	}
 
-	resultClass := classifyBreakerResult(ctx, err)
+	resultClass := b.classifyBreakerResult(ctx, err)
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -282,7 +282,7 @@ func (b *responseBreaker) clearHalfOpenPermits() {
 	b.halfOpenRequests = 0
 }
 
-func classifyBreakerResult(ctx context.Context, err error) breakerResultClass {
+func (b *responseBreaker) classifyBreakerResult(ctx context.Context, err error) breakerResultClass {
 	if err == nil {
 		return breakerResultSuccess
 	}
@@ -293,7 +293,7 @@ func classifyBreakerResult(ctx context.Context, err error) breakerResultClass {
 		return breakerResultExcluded
 	}
 
-	if errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) || errors.Is(err, ErrMalformedModelOutput) || errors.Is(err, ErrNoGeneratedImage) || errors.Is(err, ErrImageGenerationRefused) || errors.Is(err, ErrResponseOutputTooLarge) {
+	if slices.ContainsFunc(b.excludedErrors, func(target error) bool { return errors.Is(err, target) }) {
 		return breakerResultExcluded
 	}
 
