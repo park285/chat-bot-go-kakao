@@ -59,7 +59,7 @@ func TestWithPersonaDeveloperKeepsCommonPrefixAndGraftsIdentity(t *testing.T) {
 			require.Equal(t, messageRoleDeveloper, baseline[1].Role)
 			require.Equal(t, defaultParts.Shared, baseline[1].Content)
 			require.Equal(t, defaultParts.Identity, baseline[3].Content)
-			require.Equal(t, []int{2, 3}, promptComposerTestBreakpointIndexes(baseline))
+			require.Equal(t, []int{2, 3, 4}, promptComposerTestBreakpointIndexes(baseline))
 
 			grafted, err := tc.newComposer(t, prompts).WithPersonaDeveloper(override).Compose(sess, "question")
 			require.NoError(t, err)
@@ -68,7 +68,7 @@ func TestWithPersonaDeveloperKeepsCommonPrefixAndGraftsIdentity(t *testing.T) {
 			assert.Equal(t, defaultParts.Shared, grafted[1].Content)
 			assert.Equal(t, personaTestIdentity, grafted[3].Content)
 			assert.Equal(t, messageRoleDeveloper, grafted[3].Role)
-			assert.Equal(t, []int{2, 3}, promptComposerTestBreakpointIndexes(grafted))
+			assert.Equal(t, []int{2, 3, 4}, promptComposerTestBreakpointIndexes(grafted))
 
 			for i := range baseline {
 				if i == 3 {
