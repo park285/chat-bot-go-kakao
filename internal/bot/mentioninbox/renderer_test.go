@@ -92,3 +92,69 @@ func TestRenderDigestRejectsInvalidStoredMessageIdentity(t *testing.T) {
 		t.Fatal("RenderDigest() error = nil, want validation failure")
 	}
 }
+
+func TestRenderDigestStaysBelowInternalMarkdownLimitWithEscapeHeavyNames(t *testing.T) {
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
+	items := make([]Item, 0, MaxClaimItems)
+
+	for range MaxClaimItems {
+		items = append(items, Item{
+			RoomID:             "18398338829933617",
+			SourceMessageID:    "3885416235981082626",
+			SenderUserID:       "sender",
+			SenderNameSnapshot: strings.Repeat("*", 500),
+			MentionedAt:        returnedAt.Add(-time.Hour),
+		})
+	}
+
+	body, err := RenderDigest(Claim{ReturnedAt: returnedAt}, items, nil)
+	if err != nil {
+		t.Fatalf("RenderDigest() error = %v", err)
+	}
+
+	if got := utf8.RuneCountInString(body); got > MaxMarkdownRunes {
+		t.Fatalf("RenderDigest() rune count = %d, want <= %d", got, MaxMarkdownRunes)
+	}
+}
+
+func TestEscapeDisplayNameBoundsRenderedWidthWithoutSplittingEscapePairs(t *testing.T) {
+	cases := map[string]struct {
+		name      string
+		wantWidth int
+		wantRunes int
+	}{
+		"all special": {
+			name:      strings.Repeat("*", maxDisplayNameRunes),
+			wantWidth: maxDisplayNameRunes,
+			wantRunes: maxDisplayNameRunes / 2,
+		},
+		"pair straddles budget": {
+			name:      strings.Repeat("가", maxDisplayNameRunes-1) + "*",
+			wantWidth: maxDisplayNameRunes - 1,
+			wantRunes: maxDisplayNameRunes - 1,
+		},
+		"plain name untouched": {
+			name:      strings.Repeat("가", maxDisplayNameRunes),
+			wantWidth: maxDisplayNameRunes,
+			wantRunes: maxDisplayNameRunes,
+		},
+	}
+
+	for label, testCase := range cases {
+		t.Run(label, func(t *testing.T) {
+			escaped := escapeDisplayName(sanitizeDisplayName(testCase.name))
+
+			if got := utf8.RuneCountInString(escaped); got != testCase.wantWidth {
+				t.Fatalf("escapeDisplayName() rendered width = %d, want %d", got, testCase.wantWidth)
+			}
+
+			if got := utf8.RuneCountInString(strings.ReplaceAll(escaped, "\\", "")); got != testCase.wantRunes {
+				t.Fatalf("escapeDisplayName() source runes = %d, want %d", got, testCase.wantRunes)
+			}
+
+			if strings.HasSuffix(escaped, "\\") {
+				t.Fatalf("escapeDisplayName() = %q, want no dangling escape backslash", escaped)
+			}
+		})
+	}
+}

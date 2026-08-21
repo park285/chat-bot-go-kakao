@@ -98,8 +98,9 @@ func (s Controller) enqueueDrawEdit(ctx context.Context, meta *types.MessageCont
 }
 
 type drawJobState struct {
-	started       bool
-	imageAcquired bool
+	started         bool
+	admissionDenied bool
+	imageAcquired   bool
 }
 
 func (s Controller) enqueueDrawJob(
@@ -144,16 +145,18 @@ func (s Controller) enqueueDrawJob(
 		Timeout:     s.drawJobTimeout(),
 		MaxQueueAge: s.drawMaxQueueAge(),
 		Run: func(jobCtx context.Context) {
-			state.started = true
-
 			if s.Deps.AcquirePaidWork != nil {
 				releasePaidWork, admitted := s.Deps.AcquirePaidWork(jobCtx, jobMeta)
 				if !admitted {
+					state.admissionDenied = true
+
 					return
 				}
 
 				defer releasePaidWork()
 			}
+
+			state.started = true
 
 			if observeAccepted {
 				s.Deps.Metrics.ObserveDrawAccepted()
@@ -203,6 +206,10 @@ func (s Controller) finalizeDrawJob(
 		s.sendDrawFailureReply(ctx, meta)
 	case workerpool.JobOutcomeStale, workerpool.JobOutcomeTimeout, workerpool.JobOutcomeCanceled:
 		s.sendDrawFailureReply(ctx, meta)
+	default:
+		if state.admissionDenied {
+			s.sendDrawFailureReply(ctx, meta)
+		}
 	}
 
 	if state.started {

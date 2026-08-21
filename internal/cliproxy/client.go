@@ -85,7 +85,7 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64,
 		Timeout:   0,
 		Transport: transport,
 	}
-	imagesHTTP := newImagesHTTPClient(transport)
+	imagesHTTP := newImagesHTTPClient(transport, normalizedOpt.Timeout)
 	responsesPreset, responsesPresetErr := newResponsesPreset(normalizedBaseURL, strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), nonStreamHTTP, resolvedProvider)
 
 	return &Client{

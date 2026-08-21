@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/park285/iris-client-go/v2/webhook"
@@ -276,7 +277,10 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 
 	message := item.Message
 
-	var tracker *processingTracker
+	var (
+		tracker    *processingTracker
+		handlerRan atomic.Bool
+	)
 
 	result := r.pool.TrySubmitResult(workerpool.JobSpec{
 		Context:     runCtx,
@@ -284,13 +288,15 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 		Timeout:     r.config.JobTimeout,
 		MaxQueueAge: remainingQueueAge,
 		Run: func(jobCtx context.Context) {
+			handlerRan.Store(true)
+
 			jobCtx = WithCanonicalMessageID(jobCtx, item.MessageID)
 
 			jobCtx, processSpan := startProcessSpan(jobCtx, item)
 			trackedCtx, createdTracker := withProcessingTracker(jobCtx, func(outcome workerpool.JobOutcome) {
 				defer processSpan.End()
 
-				r.finalizeTracked(runCtx, item, outcome)
+				r.finalizeTracked(runCtx, item, outcome, true)
 			})
 
 			tracker = createdTracker
@@ -305,32 +311,34 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 				return
 			}
 
-			r.finalize(cleanupCtx, item, outcome)
+			r.finalize(cleanupCtx, item, outcome, handlerRan.Load())
 		},
 	})
 	if !result.Accepted && !result.FinalizerClaimed {
-		r.finalizeTracked(runCtx, item, workerpool.JobOutcomeRejected)
+		r.finalizeTracked(runCtx, item, workerpool.JobOutcomeRejected, false)
 	}
 }
 
-func (r *Runtime) finalizeTracked(parent context.Context, item Item, outcome workerpool.JobOutcome) {
+func (r *Runtime) finalizeTracked(parent context.Context, item Item, outcome workerpool.JobOutcome, handlerRan bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), r.config.CleanupTimeout)
 	defer cancel()
 
-	r.finalize(ctx, item, outcome)
+	r.finalize(ctx, item, outcome, handlerRan)
 }
 
-func (r *Runtime) finalize(ctx context.Context, item Item, outcome workerpool.JobOutcome) {
+func (r *Runtime) finalize(ctx context.Context, item Item, outcome workerpool.JobOutcome, handlerRan bool) {
 	var (
 		transition Transition
 		err        error
 	)
 
-	switch outcome {
-	case workerpool.JobOutcomeSuccess:
+	switch {
+	case outcome == workerpool.JobOutcomeSuccess:
 		transition, err = r.store.MarkSucceeded(ctx, item)
-	case workerpool.JobOutcomeStale:
+	case outcome == workerpool.JobOutcomeStale:
 		transition, err = r.store.MarkStaleClaim(ctx, item)
+	case !handlerRan && (outcome == workerpool.JobOutcomeRejected || outcome == workerpool.JobOutcomeShutdown):
+		transition, err = r.store.MarkUnattempted(ctx, item, time.Now().Add(r.retryDelay(item.Attempts)))
 	default:
 		transition, err = r.store.MarkRetry(ctx, item, string(outcome), time.Now().Add(r.retryDelay(item.Attempts)), r.config.MaxAttempts)
 	}

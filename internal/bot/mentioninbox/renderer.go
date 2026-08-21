@@ -53,7 +53,7 @@ func RenderDigest(claim Claim, items []Item, canonicalNames map[string]string) (
 		fmt.Fprintf(
 			&builder,
 			"- %s · %s · [메시지로 이동](%s)\n",
-			escapeMarkdown(name),
+			escapeDisplayName(name),
 			relativeTime(claim.ReturnedAt, item.MentionedAt),
 			link,
 		)
@@ -107,18 +107,32 @@ func sanitizeDisplayName(name string) string {
 	return strings.TrimSpace(cleaned)
 }
 
-func escapeMarkdown(value string) string {
+func escapeDisplayName(value string) string {
 	var builder strings.Builder
 
+	rendered := 0
+
 	for _, character := range value {
+		width := 1
+
 		if _, special := markdownSpecial[character]; special {
+			width = 2
+		}
+
+		if rendered+width > maxDisplayNameRunes {
+			break
+		}
+
+		if width == 2 {
 			builder.WriteByte('\\')
 		}
 
 		builder.WriteRune(character)
+
+		rendered += width
 	}
 
-	return builder.String()
+	return strings.TrimSpace(builder.String())
 }
 
 func relativeTime(returnedAt, mentionedAt time.Time) string {

@@ -48,7 +48,7 @@ func (s Controller) generateDrawImage(ctx context.Context, request drawGeneratio
 }
 
 func (s Controller) sendDrawResult(ctx context.Context, meta *types.MessageContext, result *DrawImageResult) bool {
-	if len(result.ImageData) == 0 {
+	if result == nil || len(result.ImageData) == 0 {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.no_image"), types.ReplyPolicy{
 			FailureLog: "send_draw_no_image_message_failed",
 		})

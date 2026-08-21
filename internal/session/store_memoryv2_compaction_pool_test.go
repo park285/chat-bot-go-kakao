@@ -2,11 +2,14 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
@@ -155,5 +158,71 @@ func TestMemoryV2CompactionSnapshotExistsBeforeFirstJob(t *testing.T) {
 
 	if snapshot.Outcomes[workerpool.JobOutcomeRejected] != 0 {
 		t.Fatalf("rejected outcomes = %d, want 0", snapshot.Outcomes[workerpool.JobOutcomeRejected])
+	}
+}
+
+func TestMaybeCompactMemoryV2PreservesTurnsWhenGuardOmitsWholePatch(t *testing.T) {
+	t.Parallel()
+
+	const (
+		itemSentinel      = "PATCH_ITEM_SENTINEL"
+		aggregateSentinel = `"merge_version"`
+	)
+
+	cases := []struct {
+		name    string
+		blocked string
+	}{
+		{name: "item_rejection", blocked: itemSentinel},
+		{name: "aggregate_fallback", blocked: aggregateSentinel},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			store := newTestStore(t)
+
+			store.memoryV2.defaultModel = unknownMemoryV2TestModel
+			store.memoryV2.budget.TargetTailExchanges = 1
+			store.memoryV2.budget.TargetTailTokens = 1000
+			store.memoryV2.guard = &memoryV2TestGuard{blocked: tc.blocked, decision: promptguard.DecisionReview}
+
+			sid := "sid-omitted-patch-" + tc.name
+
+			seedMemoryV2Exchange(t, store, sid, 13000)
+			seedMemoryV2Exchange(t, store, sid, 13000)
+
+			before, err := store.memoryV2.repo.LoadOrMigrate(t.Context(), sid)
+			if err != nil {
+				t.Fatalf("LoadOrMigrate(before) error = %v", err)
+			}
+
+			store.memoryV2.generator = &stubMemoryV2PatchGenerator{patch: memtypes.Patch{
+				PatchSchemaVersion: 1,
+				MergeVersion:       1,
+				SegmentSummary:     itemSentinel + " summary",
+				UpsertFacts: []memtypes.PatchItem{{
+					Text:            itemSentinel + " fact",
+					Status:          memoryv2.StatusActive,
+					Priority:        memoryv2.PriorityNormal,
+					EvidenceTurnIDs: []int64{before.Recent[0].TurnID},
+				}},
+			}}
+
+			compacted, err := store.maybeCompactMemoryV2(t.Context(), sid)
+			if compacted || !errors.Is(err, errMemoryV2PatchFullyOmitted) {
+				t.Fatalf("maybeCompactMemoryV2() = (%v, %v), want false/errMemoryV2PatchFullyOmitted", compacted, err)
+			}
+
+			after, err := store.memoryV2.repo.LoadOrMigrate(t.Context(), sid)
+			if err != nil {
+				t.Fatalf("LoadOrMigrate(after) error = %v", err)
+			}
+
+			if !reflect.DeepEqual(after.Recent, before.Recent) || !reflect.DeepEqual(after.State, before.State) {
+				t.Fatalf("fully omitted patch mutated stored session: before=%#v after=%#v", before, after)
+			}
+		})
 	}
 }

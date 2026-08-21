@@ -9,4 +9,5 @@ INSERT INTO mention_digest_claims (
     state,
     remaining_count
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, 'preparing', $8);
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'preparing', $8)
+ON CONFLICT (id) DO NOTHING;

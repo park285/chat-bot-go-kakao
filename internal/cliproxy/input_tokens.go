@@ -5,11 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
 	json "github.com/park285/shared-go/pkg/json"
 )
+
+const maxInputTokenResponseBytes = 4 << 10
 
 type inputTokenCountResponse struct {
 	Object      string `json:"object"`
@@ -73,10 +76,32 @@ func (c *Client) CountInputTokens(ctx context.Context, req *CompletionRequest) (
 		return 0, contentFreeProviderStatusError("input token", resp.StatusCode)
 	}
 
+	count, err := decodeInputTokenCount(resp.Body)
+	if err != nil {
+		return 0, fmt.Errorf("decode input token response: %w", err)
+	}
+
+	return count, nil
+}
+
+func decodeInputTokenCount(body io.Reader) (int, error) {
+	if body == nil {
+		return 0, errors.New("input token response body is nil")
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(body, maxInputTokenResponseBytes+1))
+	if err != nil {
+		return 0, fmt.Errorf("read input token response: %w", err)
+	}
+
+	if len(raw) > maxInputTokenResponseBytes {
+		return 0, fmt.Errorf("input token response exceeds %d bytes: %w", maxInputTokenResponseBytes, ErrResponseOutputTooLarge)
+	}
+
 	var decoded inputTokenCountResponse
 
-	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil {
-		return 0, fmt.Errorf("decode input token response: %w", err)
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return 0, fmt.Errorf("unmarshal input token response: %w", err)
 	}
 
 	return decoded.InputTokens, nil

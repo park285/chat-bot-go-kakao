@@ -40,6 +40,14 @@ func (r *Repository) MarkRetry(
 	return Transition{Kind: TransitionRetry}, nil
 }
 
+func (r *Repository) MarkUnattempted(ctx context.Context, item Item, availableAt time.Time) (Transition, error) {
+	if err := r.updateClaim(ctx, item, queryReleaseUnattempted, availableAt.UTC()); err != nil {
+		return failedTransition(err), fmt.Errorf("release webhook inbox item without attempt: %w", err)
+	}
+
+	return Transition{Kind: TransitionReleased}, nil
+}
+
 func (r *Repository) MarkStaleClaim(ctx context.Context, item Item) (Transition, error) {
 	if err := r.updateClaim(ctx, item, queryMarkStaleClaim); err != nil {
 		return failedTransition(err), fmt.Errorf("mark webhook inbox item stale: %w", err)

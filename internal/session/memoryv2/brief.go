@@ -37,6 +37,7 @@ func (r *BriefRenderer) Render(state *memtypes.CanonicalState) string {
 		builder.WriteString("\n")
 	}
 
+	renderItems("[확인된 사실]", activeTextLines(state.Facts, 10))
 	renderItems("[활성 제약]", activeTextLines(state.Constraints, 10))
 	renderItems("[확정 결정]", activeDecisionLines(state.Decisions, 10))
 	renderItems("[열린 항목]", activeOpenItemLines(state.OpenItems, 10))

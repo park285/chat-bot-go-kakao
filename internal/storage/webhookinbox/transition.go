@@ -12,6 +12,7 @@ const (
 	TransitionRetry     TransitionKind = "retry"
 	TransitionDead      TransitionKind = "dead"
 	TransitionStale     TransitionKind = "stale"
+	TransitionReleased  TransitionKind = "released"
 	TransitionClaimLost TransitionKind = "claim_lost"
 	TransitionFailed    TransitionKind = "failed"
 )

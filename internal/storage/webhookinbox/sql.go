@@ -16,6 +16,7 @@ var (
 	queryMarkDead             = sqlutil.MustQuery(queryFS, "queries/mark_dead.sql")
 	queryMarkRetry            = sqlutil.MustQuery(queryFS, "queries/mark_retry.sql")
 	queryMarkStaleClaim       = sqlutil.MustQuery(queryFS, "queries/mark_stale_claim.sql")
+	queryReleaseUnattempted   = sqlutil.MustQuery(queryFS, "queries/release_unattempted.sql")
 	queryRecoverExpiredClaims = sqlutil.MustQuery(queryFS, "queries/recover_expired_claims.sql")
 	queryMarkStaleBefore      = sqlutil.MustQuery(queryFS, "queries/mark_stale_before.sql")
 	queryPruneTerminalBefore  = sqlutil.MustQuery(queryFS, "queries/prune_terminal_before.sql")

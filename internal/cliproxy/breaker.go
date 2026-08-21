@@ -20,6 +20,8 @@ const (
 	responseBreakerStateHalfOpen responseBreakerState = "half_open"
 )
 
+const maxRetainedProbeCycles = 16
+
 type breakerExecutionToken struct {
 	generation uint64
 	permitID   uint64
@@ -54,23 +56,25 @@ func excludeFromBreakerAccounting(err error) error {
 }
 
 type responseBreaker struct {
-	mu                  sync.Mutex
-	name                string
-	logger              *slog.Logger
-	interval            time.Duration
-	openTimeout         time.Duration
-	failureThreshold    uint32
-	halfOpenMaxRequests uint32
-	state               responseBreakerState
-	consecutiveFailures uint32
-	halfOpenRequests    uint32
-	generation          uint64
-	nextPermitID        uint64
-	halfOpenPermits     map[uint64]struct{}
-	openedAt            time.Time
-	halfOpenedAt        time.Time
-	lastResetAt         time.Time
-	excludedErrors      []error
+	mu                   sync.Mutex
+	name                 string
+	logger               *slog.Logger
+	interval             time.Duration
+	openTimeout          time.Duration
+	failureThreshold     uint32
+	halfOpenMaxRequests  uint32
+	state                responseBreakerState
+	consecutiveFailures  uint32
+	halfOpenRequests     uint32
+	failedProbeWatermark uint64
+	generation           uint64
+	nextPermitID         uint64
+	halfOpenPermits      map[uint64]struct{}
+	retainedPermits      map[uint64]struct{}
+	openedAt             time.Time
+	halfOpenedAt         time.Time
+	lastResetAt          time.Time
+	excludedErrors       []error
 }
 
 func newResponseBreaker(name string, opt *ClientOptions, excluded ...error) *responseBreaker {
@@ -90,6 +94,7 @@ func newResponseBreaker(name string, opt *ClientOptions, excluded ...error) *res
 		state:               responseBreakerStateClosed,
 		generation:          1,
 		halfOpenPermits:     make(map[uint64]struct{}),
+		retainedPermits:     make(map[uint64]struct{}),
 		lastResetAt:         time.Now().UTC(),
 		excludedErrors:      excluded,
 	}
@@ -153,6 +158,8 @@ func (b *responseBreaker) beforeHalfOpenExecute(now time.Time) (breakerExecution
 	if b.halfOpenRequests >= b.halfOpenMaxRequests {
 		if b.openTimeout > 0 && now.Sub(b.halfOpenedAt) >= b.openTimeout {
 			b.openedAt = now
+
+			b.retainOutstandingProbes()
 			b.transitionState(responseBreakerStateOpen)
 		}
 
@@ -189,6 +196,10 @@ func (b *responseBreaker) afterExecute(ctx context.Context, executionToken break
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
+	if b.releaseRetainedProbe(executionToken, resultClass) {
+		return
+	}
+
 	if executionToken.generation == 0 || executionToken.generation != b.generation {
 		return
 	}
@@ -223,6 +234,8 @@ func (b *responseBreaker) afterExecute(ctx context.Context, executionToken break
 		return
 	case breakerResultFailure:
 	}
+
+	b.markProbeFailed(executionToken.permitID)
 
 	if b.state == responseBreakerStateHalfOpen {
 		b.openedAt = time.Now().UTC()
@@ -267,6 +280,12 @@ func (b *responseBreaker) transitionState(next responseBreakerState) {
 
 	b.clearHalfOpenPermits()
 
+	if next == responseBreakerStateClosed {
+		clear(b.retainedPermits)
+
+		b.failedProbeWatermark = 0
+	}
+
 	if b.logger != nil {
 		b.logger.Warn("cliproxy_breaker_state_changed",
 			slog.String("breaker", b.name),
@@ -274,6 +293,78 @@ func (b *responseBreaker) transitionState(next responseBreakerState) {
 			slog.String("to", string(next)),
 		)
 	}
+}
+
+func (b *responseBreaker) retainOutstandingProbes() {
+	if b.retainedPermits == nil {
+		b.retainedPermits = make(map[uint64]struct{}, len(b.halfOpenPermits))
+	}
+
+	for permitID := range b.halfOpenPermits {
+		b.retainedPermits[permitID] = struct{}{}
+	}
+
+	for uint64(len(b.retainedPermits)) > b.retainedPermitCapacity() {
+		oldest := uint64(0)
+
+		for permitID := range b.retainedPermits {
+			if oldest == 0 || permitID < oldest {
+				oldest = permitID
+			}
+		}
+
+		delete(b.retainedPermits, oldest)
+	}
+}
+
+func (b *responseBreaker) retainedPermitCapacity() uint64 {
+	return max(uint64(b.halfOpenMaxRequests), 1) * maxRetainedProbeCycles
+}
+
+func (b *responseBreaker) markProbeFailed(permitID uint64) {
+	if permitID > b.failedProbeWatermark {
+		b.failedProbeWatermark = permitID
+	}
+}
+
+func (b *responseBreaker) releaseRetainedProbe(
+	executionToken breakerExecutionToken,
+	resultClass breakerResultClass,
+) bool {
+	if executionToken.permitID == 0 {
+		return false
+	}
+
+	if _, retained := b.retainedPermits[executionToken.permitID]; !retained {
+		return false
+	}
+
+	delete(b.retainedPermits, executionToken.permitID)
+
+	switch resultClass {
+	case breakerResultExcluded:
+		return true
+	case breakerResultFailure:
+		b.markProbeFailed(executionToken.permitID)
+
+		return true
+	case breakerResultSuccess:
+	}
+
+	if executionToken.permitID < b.failedProbeWatermark {
+		return true
+	}
+
+	if len(b.halfOpenPermits) > 0 {
+		return true
+	}
+
+	b.consecutiveFailures = 0
+	b.lastResetAt = time.Now().UTC()
+
+	b.transitionState(responseBreakerStateClosed)
+
+	return true
 }
 
 func (b *responseBreaker) clearHalfOpenPermits() {

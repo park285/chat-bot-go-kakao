@@ -1,6 +1,10 @@
 [세션 목표]
 - 세션 메모리를 canonical state + delta patch 구조로 전환한다.
 
+[확인된 사실]
+- 압축 대상 turn은 LTRIM 이후 복구할 수 없다.
+- brief는 모델에게 보이는 유일한 압축 산출물이다.
+
 [활성 제약]
 - append path에서는 raw를 절대 trim하지 않는다.
 - 같은 sid는 single-writer lane에서만 mutate한다.
