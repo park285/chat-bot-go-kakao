@@ -121,7 +121,7 @@ func groundSuccessfully(t *testing.T) (askGrounding, cliproxy.CompletionRequest,
 	}}
 
 	engine, runtime, metrics := newGroundingEngine(grounder, time.Second)
-	req := cliproxy.CompletionRequest{Messages: groundingTestMessages()}
+	req := cliproxy.CompletionRequest{Messages: groundingTestMessages(), AllowWebSearch: true}
 
 	grounding := engine.groundAskRequest(t.Context(), &types.MessageContext{}, "질문", &req)
 	if !grounding.applied {
@@ -149,8 +149,8 @@ func TestGroundAskRequestInsertsContextBeforeFinalUser(t *testing.T) {
 		t.Fatalf("inserted content = %q, want brief body", inserted.Content)
 	}
 
-	if req.Messages[4].Content != "latest question" || req.AllowWebSearch {
-		t.Fatalf("request = %+v, want final user kept last and AllowWebSearch untouched", req)
+	if req.Messages[4].Content != "latest question" || !req.AllowWebSearch {
+		t.Fatalf("request = %+v, want final user kept last and AllowWebSearch left true", req)
 	}
 
 	if !slices.Equal(runtime.stages, []string{"web_search_grounding_succeeded"}) || runtime.kinds[0] != parse.CommandAsk {
@@ -200,12 +200,12 @@ func TestGroundAskRequestFailureContinuesUngrounded(t *testing.T) {
 
 	engine, runtime, metrics := newGroundingEngine(grounder, time.Second)
 	original := groundingTestMessages()
-	req := cliproxy.CompletionRequest{Messages: slices.Clone(original)}
+	req := cliproxy.CompletionRequest{Messages: slices.Clone(original), AllowWebSearch: true}
 
 	grounding := engine.groundAskRequest(t.Context(), &types.MessageContext{}, "질문", &req)
 
-	if grounding.applied || !slices.Equal(req.Messages, original) {
-		t.Fatalf("grounding = %+v messages = %+v, want untouched request", grounding, req.Messages)
+	if grounding.applied || !slices.Equal(req.Messages, original) || !req.AllowWebSearch {
+		t.Fatalf("grounding = %+v request = %+v, want untouched request with AllowWebSearch left true", grounding, req)
 	}
 
 	if !slices.Equal(runtime.stages, []string{"web_search_grounding_failed"}) {
