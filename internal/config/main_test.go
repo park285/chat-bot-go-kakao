@@ -32,6 +32,7 @@ func failClosedEnvKeys() []struct {
 		{key: "VALKEY_URL", helperResolved: true},
 		{key: "DATABASE_URL", helperResolved: true},
 		{key: "CLIPROXY_API_KEY", helperResolved: true},
+		{key: "WEB_SEARCH_ANTHROPIC_API_KEY", helperResolved: true},
 		{key: "IRIS_WEBHOOK_TOKEN", helperResolved: true},
 		{key: "IRIS_BOT_TOKEN", helperResolved: true},
 		{key: envAdminUserIDs, helperResolved: true},

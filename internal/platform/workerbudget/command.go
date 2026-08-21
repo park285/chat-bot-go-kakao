@@ -16,9 +16,10 @@ const (
 
 // AskTimeoutBudget은 provider stream과 terminal cleanup을 모두 포함하는 command ask 예산이다.
 type AskTimeoutBudget struct {
-	StreamTimeout  time.Duration
-	CleanupTimeout time.Duration
-	Minimum        time.Duration
+	StreamTimeout    time.Duration
+	CleanupTimeout   time.Duration
+	GroundingTimeout time.Duration
+	Minimum          time.Duration
 }
 
 // ImageTimeoutBudget은 참조 이미지 순차 download와 vision provider 호출을 포함하는 command image 실행 예산이다.
@@ -34,7 +35,7 @@ type ImageTimeoutBudget struct {
 
 // CalculateAskTimeoutBudget은 command ask worker가 가져야 할 최소 timeout을 계산한다.
 // 덧셈이 time.Duration으로 표현되지 않으면 포화시키지 않고 오류를 반환한다.
-func CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout time.Duration) (AskTimeoutBudget, error) {
+func CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout, groundingTimeout time.Duration) (AskTimeoutBudget, error) {
 	if streamTimeout <= 0 {
 		return AskTimeoutBudget{}, fmt.Errorf("CLIPROXY_STREAM_TIMEOUT must be positive: %s", streamTimeout)
 	}
@@ -43,24 +44,30 @@ func CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout time.Duration) (Ask
 		return AskTimeoutBudget{}, fmt.Errorf("command.cleanup_timeout_ms must be positive: %s", cleanupTimeout)
 	}
 
-	if streamTimeout > maxDuration-cleanupTimeout {
+	if groundingTimeout < 0 {
+		return AskTimeoutBudget{}, fmt.Errorf("WEB_SEARCH_GROUNDING_TIMEOUT must not be negative: %s", groundingTimeout)
+	}
+
+	if streamTimeout > maxDuration-cleanupTimeout || groundingTimeout > maxDuration-cleanupTimeout-streamTimeout {
 		return AskTimeoutBudget{}, fmt.Errorf(
-			"command ask timeout budget overflows time.Duration: CLIPROXY_STREAM_TIMEOUT=%s command.cleanup_timeout_ms=%s",
+			"command ask timeout budget overflows time.Duration: CLIPROXY_STREAM_TIMEOUT=%s command.cleanup_timeout_ms=%s WEB_SEARCH_GROUNDING_TIMEOUT=%s",
 			streamTimeout,
 			cleanupTimeout,
+			groundingTimeout,
 		)
 	}
 
 	return AskTimeoutBudget{
-		StreamTimeout:  streamTimeout,
-		CleanupTimeout: cleanupTimeout,
-		Minimum:        streamTimeout + cleanupTimeout,
+		StreamTimeout:    streamTimeout,
+		CleanupTimeout:   cleanupTimeout,
+		GroundingTimeout: groundingTimeout,
+		Minimum:          streamTimeout + cleanupTimeout + groundingTimeout,
 	}, nil
 }
 
 // ValidateAskTimeout은 명시적 ask timeout이 provider와 cleanup 예산을 모두 포함하는지 검증한다.
-func ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout time.Duration) error {
-	budget, err := CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout)
+func ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout, groundingTimeout time.Duration) error {
+	budget, err := CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout, groundingTimeout)
 	if err != nil {
 		return fmt.Errorf("calculate command ask timeout budget: %w", err)
 	}
@@ -74,6 +81,17 @@ func ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout time.Duration)
 
 	if askTimeout >= budget.Minimum {
 		return nil
+	}
+
+	if budget.GroundingTimeout > 0 {
+		return fmt.Errorf(
+			"command.ask_timeout_ms must be >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms + WEB_SEARCH_GROUNDING_TIMEOUT; actual=%d required=%d (CLIPROXY_STREAM_TIMEOUT=%d + command.cleanup_timeout_ms=%d + WEB_SEARCH_GROUNDING_TIMEOUT=%d)",
+			millisecondsCeil64(askTimeout),
+			millisecondsCeil64(budget.Minimum),
+			millisecondsCeil64(budget.StreamTimeout),
+			millisecondsCeil64(budget.CleanupTimeout),
+			millisecondsCeil64(budget.GroundingTimeout),
+		)
 	}
 
 	return fmt.Errorf(

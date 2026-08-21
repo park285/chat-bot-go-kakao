@@ -12,7 +12,9 @@ func TestWebSearchNativeByDefault(t *testing.T) {
 	t.Setenv("WEB_SEARCH_MODE", "")
 
 	cfg := &Config{}
-	applyBotWebSearchEnvConfig(cfg)
+	if err := applyBotWebSearchEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotWebSearchEnvConfig() error = %v", err)
+	}
 
 	if cfg.WebSearchMode != WebSearchModeNative {
 		t.Fatalf("WebSearchMode = %q, want %q", cfg.WebSearchMode, WebSearchModeNative)
@@ -52,7 +54,7 @@ func TestBotWebSearchModeValidationRejectsUnknownMode(t *testing.T) {
 	cfg := &Config{WebSearchConfig: WebSearchConfig{WebSearchMode: "direct"}}
 	problems := cfg.validateBotWebSearch()
 
-	want := "WEB_SEARCH_MODE must be disabled or native"
+	want := "WEB_SEARCH_MODE must be disabled, native, or anthropic_messages"
 	if !slices.Contains(problems, want) {
 		t.Fatalf("validateBotWebSearch() = %v, missing %q", problems, want)
 	}
@@ -74,7 +76,7 @@ func TestWebSearchSelectiveIsolatedIsRejected(t *testing.T) {
 
 	cfg := &Config{WebSearchConfig: WebSearchConfig{WebSearchMode: "selective_isolated"}}
 	problems := cfg.validateBotWebSearch()
-	want := "WEB_SEARCH_MODE must be disabled or native"
+	want := "WEB_SEARCH_MODE must be disabled, native, or anthropic_messages"
 
 	if !slices.Contains(problems, want) {
 		t.Fatalf("validateBotWebSearch() = %v, missing %q", problems, want)

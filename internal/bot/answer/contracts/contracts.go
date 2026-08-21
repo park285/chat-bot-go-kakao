@@ -15,6 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
 type Deps struct {
@@ -42,6 +43,14 @@ type Deps struct {
 	ImageVisionMinBudget    time.Duration
 	ChatModel               string
 	NativeWebSearchEnabled  bool
+
+	WebSearchGrounder         websearch.Grounder
+	WebSearchGroundingTimeout time.Duration
+}
+
+// WebSearchGroundingMetrics는 PromiseCorrectionMetrics처럼 선택적으로 구현되는 계측 확장이다.
+type WebSearchGroundingMetrics interface {
+	ObserveWebSearchGrounding(status string)
 }
 
 type DeliveryOutcome uint8

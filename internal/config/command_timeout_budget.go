@@ -7,8 +7,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
-func calculateCommandAskTimeoutBudget(streamTimeout, cleanupTimeout time.Duration) (workerbudget.AskTimeoutBudget, error) {
-	budget, err := workerbudget.CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout)
+func calculateCommandAskTimeoutBudget(streamTimeout, cleanupTimeout, groundingTimeout time.Duration) (workerbudget.AskTimeoutBudget, error) {
+	budget, err := workerbudget.CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout, groundingTimeout)
 	if err != nil {
 		return workerbudget.AskTimeoutBudget{}, fmt.Errorf("calculate command ask timeout budget: %w", err)
 	}
@@ -16,8 +16,8 @@ func calculateCommandAskTimeoutBudget(streamTimeout, cleanupTimeout time.Duratio
 	return budget, nil
 }
 
-func minimumCommandAskJobTimeout(streamTimeout, cleanupTimeout time.Duration) time.Duration {
-	budget, err := workerbudget.CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout)
+func minimumCommandAskJobTimeout(streamTimeout, cleanupTimeout, groundingTimeout time.Duration) time.Duration {
+	budget, err := workerbudget.CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout, groundingTimeout)
 	if err != nil {
 		return 0
 	}
@@ -25,8 +25,8 @@ func minimumCommandAskJobTimeout(streamTimeout, cleanupTimeout time.Duration) ti
 	return budget.Minimum
 }
 
-func validateCommandAskTimeout(askTimeout, streamTimeout, cleanupTimeout time.Duration) error {
-	if err := workerbudget.ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout); err != nil {
+func validateCommandAskTimeout(askTimeout, streamTimeout, cleanupTimeout, groundingTimeout time.Duration) error {
+	if err := workerbudget.ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout, groundingTimeout); err != nil {
 		return fmt.Errorf("validate command ask timeout: %w", err)
 	}
 
@@ -86,6 +86,7 @@ func (c *Config) validateCommandTimeoutBudget() []string {
 			c.CommandAskJobTimeout,
 			c.CLIProxyStreamTimeout,
 			c.CommandCleanupTimeout,
+			c.webSearchGroundingBudget(),
 		); err != nil {
 			problems = append(problems, err.Error())
 		}

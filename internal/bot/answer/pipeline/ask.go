@@ -15,6 +15,10 @@ func (s Controller) HandleAsk(ctx context.Context, meta *types.MessageContext, p
 		timeout = s.Deps.StreamGenerationTimeout
 	}
 
+	if s.Deps.WebSearchGrounder != nil && s.Deps.WebSearchGroundingTimeout > 0 {
+		timeout += s.Deps.WebSearchGroundingTimeout
+	}
+
 	generator := generation.Engine{Deps: s.Deps}
 	s.RunAnswerPipeline(ctx, meta, promptText, parse.CommandAsk, timeout,
 		func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {

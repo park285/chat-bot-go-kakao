@@ -23,6 +23,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
 type serviceCoreDeps struct {
@@ -332,6 +333,8 @@ type serviceRuntimeConfig struct {
 	imageQuotaExemptUsers        map[string]struct{}
 	imageThreadGraftReady        bool
 	nativeWebSearchEnabled       bool
+	webSearchGrounder            websearch.Grounder
+	webSearchGroundingTimeout    time.Duration
 }
 
 type managedWorkerPolicy struct {
@@ -387,5 +390,7 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		imageQuotaExemptUsers:        normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),
 		imageThreadGraftReady:        opts.ImageThreadGraftReady,
 		nativeWebSearchEnabled:       opts.NativeWebSearchEnabled,
+		webSearchGrounder:            opts.WebSearchGrounder,
+		webSearchGroundingTimeout:    opts.webSearchGroundingBudget(),
 	}
 }

@@ -45,13 +45,14 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 	contextClient := botMemoryContextContract(userprefs.NewStore(in.MetadataPool))
 
 	return boundaryClients{
-		Guard:           guard,
-		CLIProxyClient:  cliProxyClient,
-		Generator:       cliProxyClient,
-		NativeWebSearch: webSearch.native,
-		IrisClient:      irisClient,
-		ContextClient:   contextClient,
-		HangangReporter: buildHangangReporter(in),
+		Guard:             guard,
+		CLIProxyClient:    cliProxyClient,
+		Generator:         cliProxyClient,
+		NativeWebSearch:   webSearch.native,
+		WebSearchGrounder: webSearch.grounder,
+		IrisClient:        irisClient,
+		ContextClient:     contextClient,
+		HangangReporter:   buildHangangReporter(in),
 	}, nil
 }
 

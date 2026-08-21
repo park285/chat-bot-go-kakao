@@ -9,26 +9,26 @@ import (
 func TestCommandAskTimeoutBudgetUsesProviderPlusCleanup(t *testing.T) {
 	t.Parallel()
 
-	budget, err := calculateCommandAskTimeoutBudget(600*time.Second, 15*time.Second)
+	budget, err := calculateCommandAskTimeoutBudget(600*time.Second, 15*time.Second, 0)
 	if err != nil {
-		t.Fatalf("calculateCommandAskTimeoutBudget() error = %v", err)
+		t.Fatalf("calculateCommandAskTimeoutBudget(, 0) error = %v", err)
 	}
 
 	if budget.Minimum != 615*time.Second {
 		t.Fatalf("minimum = %v, want 615s", budget.Minimum)
 	}
 
-	if got := minimumCommandAskJobTimeout(600*time.Second, 15*time.Second); got != 615*time.Second {
-		t.Fatalf("minimumCommandAskJobTimeout() = %v, want 615s", got)
+	if got := minimumCommandAskJobTimeout(600*time.Second, 15*time.Second, 0); got != 615*time.Second {
+		t.Fatalf("minimumCommandAskJobTimeout(, 0) = %v, want 615s", got)
 	}
 }
 
 func TestValidateCommandAskTimeoutBoundary(t *testing.T) {
 	t.Parallel()
 
-	err := validateCommandAskTimeout(614999*time.Millisecond, 600*time.Second, 15*time.Second)
+	err := validateCommandAskTimeout(614999*time.Millisecond, 600*time.Second, 15*time.Second, 0)
 	if err == nil {
-		t.Fatal("validateCommandAskTimeout(614999ms) error = nil")
+		t.Fatal("validateCommandAskTimeout(614999ms, 0) error = nil")
 	}
 
 	for _, fragment := range []string{
@@ -43,8 +43,8 @@ func TestValidateCommandAskTimeoutBoundary(t *testing.T) {
 		}
 	}
 
-	if err := validateCommandAskTimeout(615000*time.Millisecond, 600*time.Second, 15*time.Second); err != nil {
-		t.Fatalf("validateCommandAskTimeout(615000ms) error = %v", err)
+	if err := validateCommandAskTimeout(615000*time.Millisecond, 600*time.Second, 15*time.Second, 0); err != nil {
+		t.Fatalf("validateCommandAskTimeout(615000ms, 0) error = %v", err)
 	}
 }
 
@@ -94,12 +94,12 @@ func TestCommandAskTimeoutBudgetRejectsInvalidInputs(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			if _, err := calculateCommandAskTimeoutBudget(test.stream, test.cleanup); err == nil {
-				t.Fatal("calculateCommandAskTimeoutBudget() error = nil")
+			if _, err := calculateCommandAskTimeoutBudget(test.stream, test.cleanup, 0); err == nil {
+				t.Fatal("calculateCommandAskTimeoutBudget(, 0) error = nil")
 			}
 
-			if got := minimumCommandAskJobTimeout(test.stream, test.cleanup); got != 0 {
-				t.Fatalf("minimumCommandAskJobTimeout() = %v, want 0", got)
+			if got := minimumCommandAskJobTimeout(test.stream, test.cleanup, 0); got != 0 {
+				t.Fatalf("minimumCommandAskJobTimeout(, 0) = %v, want 0", got)
 			}
 		})
 	}
@@ -118,12 +118,12 @@ func TestCommandAskTimeoutBudgetRejectsOverflow(t *testing.T) {
 
 	const maxDuration = time.Duration(1<<63 - 1)
 
-	if _, err := calculateCommandAskTimeoutBudget(maxDuration-time.Nanosecond, 2*time.Nanosecond); err == nil {
-		t.Fatal("calculateCommandAskTimeoutBudget(overflow) error = nil")
+	if _, err := calculateCommandAskTimeoutBudget(maxDuration-time.Nanosecond, 2*time.Nanosecond, 0); err == nil {
+		t.Fatal("calculateCommandAskTimeoutBudget(overflow, 0) error = nil")
 	}
 
-	if got := minimumCommandAskJobTimeout(maxDuration-time.Nanosecond, 2*time.Nanosecond); got != 0 {
-		t.Fatalf("minimumCommandAskJobTimeout(overflow) = %v, want 0", got)
+	if got := minimumCommandAskJobTimeout(maxDuration-time.Nanosecond, 2*time.Nanosecond, 0); got != 0 {
+		t.Fatalf("minimumCommandAskJobTimeout(overflow, 0) = %v, want 0", got)
 	}
 }
 

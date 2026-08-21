@@ -128,6 +128,9 @@ func answerDepsVal(s *Service) contracts.Deps {
 		ImageVisionMinBudget:    s.imageVisionMinBudget,
 		ChatModel:               s.defaultChatModel,
 		NativeWebSearchEnabled:  s.nativeWebSearchEnabled,
+
+		WebSearchGrounder:         s.webSearchGrounder,
+		WebSearchGroundingTimeout: s.webSearchGroundingTimeout,
 	}
 }
 

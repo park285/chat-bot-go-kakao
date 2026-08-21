@@ -33,7 +33,7 @@ func loadConfigFromEnvWithOptions(ctx context.Context, role string, level slog.L
 		return nil, fmt.Errorf("apply database runtime env config: %w", err)
 	}
 
-	if err := validateCommandAskTimeout(cfg.CommandAskJobTimeout, cfg.CLIProxyStreamTimeout, cfg.CommandCleanupTimeout); err != nil {
+	if err := validateCommandAskTimeout(cfg.CommandAskJobTimeout, cfg.CLIProxyStreamTimeout, cfg.CommandCleanupTimeout, cfg.webSearchGroundingBudget()); err != nil {
 		return nil, fmt.Errorf("validate command timeout budget: %w", err)
 	}
 

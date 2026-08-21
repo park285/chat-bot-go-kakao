@@ -13,9 +13,9 @@ var imageTimeoutBudgetSink ImageTimeoutBudget
 func TestCalculateAskTimeoutBudget(t *testing.T) {
 	t.Parallel()
 
-	budget, err := CalculateAskTimeoutBudget(600*time.Second, 15*time.Second)
+	budget, err := CalculateAskTimeoutBudget(600*time.Second, 15*time.Second, 0)
 	if err != nil {
-		t.Fatalf("CalculateAskTimeoutBudget() error = %v", err)
+		t.Fatalf("CalculateAskTimeoutBudget(, 0) error = %v", err)
 	}
 
 	if budget.StreamTimeout != 600*time.Second || budget.CleanupTimeout != 15*time.Second || budget.Minimum != 615*time.Second {
@@ -26,9 +26,9 @@ func TestCalculateAskTimeoutBudget(t *testing.T) {
 func TestValidateAskTimeoutBoundary(t *testing.T) {
 	t.Parallel()
 
-	err := ValidateAskTimeout(614999*time.Millisecond, 600*time.Second, 15*time.Second)
+	err := ValidateAskTimeout(614999*time.Millisecond, 600*time.Second, 15*time.Second, 0)
 	if err == nil {
-		t.Fatal("ValidateAskTimeout(614999ms) error = nil")
+		t.Fatal("ValidateAskTimeout(614999ms, 0) error = nil")
 	}
 
 	for _, fragment := range []string{
@@ -43,8 +43,8 @@ func TestValidateAskTimeoutBoundary(t *testing.T) {
 		}
 	}
 
-	if err := ValidateAskTimeout(615*time.Second, 600*time.Second, 15*time.Second); err != nil {
-		t.Fatalf("ValidateAskTimeout(615s) error = %v", err)
+	if err := ValidateAskTimeout(615*time.Second, 600*time.Second, 15*time.Second, 0); err != nil {
+		t.Fatalf("ValidateAskTimeout(615s, 0) error = %v", err)
 	}
 }
 
@@ -65,8 +65,8 @@ func TestCalculateAskTimeoutBudgetRejectsInvalidAndOverflowInputs(t *testing.T) 
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			if _, err := CalculateAskTimeoutBudget(test.stream, test.cleanup); err == nil {
-				t.Fatal("CalculateAskTimeoutBudget() error = nil")
+			if _, err := CalculateAskTimeoutBudget(test.stream, test.cleanup, 0); err == nil {
+				t.Fatal("CalculateAskTimeoutBudget(, 0) error = nil")
 			}
 		})
 	}
@@ -163,7 +163,7 @@ func TestDurationMillisecondConversions(t *testing.T) {
 
 func TestCalculateAskTimeoutBudgetAllocationBudget(t *testing.T) {
 	allocations := testing.AllocsPerRun(1000, func() {
-		budget, err := CalculateAskTimeoutBudget(600*time.Second, 15*time.Second)
+		budget, err := CalculateAskTimeoutBudget(600*time.Second, 15*time.Second, 0)
 		if err != nil {
 			panic(err)
 		}
@@ -171,7 +171,7 @@ func TestCalculateAskTimeoutBudgetAllocationBudget(t *testing.T) {
 		askTimeoutBudgetSink = budget
 	})
 	if allocations != 0 {
-		t.Fatalf("CalculateAskTimeoutBudget() allocations = %.2f, want 0", allocations)
+		t.Fatalf("CalculateAskTimeoutBudget(, 0) allocations = %.2f, want 0", allocations)
 	}
 }
 
@@ -193,8 +193,33 @@ func BenchmarkCalculateAskTimeoutBudget(b *testing.B) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		budget, _ := CalculateAskTimeoutBudget(600*time.Second, 15*time.Second)
+		budget, _ := CalculateAskTimeoutBudget(600*time.Second, 15*time.Second, 0)
 
 		askTimeoutBudgetSink = budget
+	}
+}
+
+func TestAskTimeoutBudgetIncludesGroundingTimeout(t *testing.T) {
+	t.Parallel()
+
+	budget, err := CalculateAskTimeoutBudget(600*time.Second, 15*time.Second, 30*time.Second)
+	if err != nil {
+		t.Fatalf("CalculateAskTimeoutBudget() error = %v", err)
+	}
+
+	if budget.GroundingTimeout != 30*time.Second || budget.Minimum != 645*time.Second {
+		t.Fatalf("budget = %+v, want grounding 30s and minimum 645s", budget)
+	}
+
+	if err := ValidateAskTimeout(644*time.Second, 600*time.Second, 15*time.Second, 30*time.Second); err == nil {
+		t.Fatal("ValidateAskTimeout(644s) error = nil, want grounding budget violation")
+	}
+
+	if err := ValidateAskTimeout(645*time.Second, 600*time.Second, 15*time.Second, 30*time.Second); err != nil {
+		t.Fatalf("ValidateAskTimeout(645s) error = %v", err)
+	}
+
+	if _, err := CalculateAskTimeoutBudget(600*time.Second, 15*time.Second, -time.Second); err == nil {
+		t.Fatal("CalculateAskTimeoutBudget(negative grounding) error = nil")
 	}
 }

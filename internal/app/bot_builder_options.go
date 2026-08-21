@@ -20,13 +20,17 @@ func buildBotOptions(
 	mentionInboxRepository := buildMentionInboxRepository(in)
 
 	options := &bot.Options{
-		GenerationTimeout:             in.Cfg.CLIProxyTimeout,
-		ImageVisionTimeout:            in.Cfg.ImageVisionTimeout,
-		ImageVisionMinBudget:          in.Cfg.ImageVisionMinBudget,
-		ImageVisionModel:              in.Cfg.ImageVisionModel,
-		AsyncOptions:                  buildAsyncOptions(in.Cfg),
-		LawOptions:                    buildLawOptions(in),
-		NativeWebSearchEnabled:        deps.Boundary.NativeWebSearch,
+		GenerationTimeout:    in.Cfg.CLIProxyTimeout,
+		ImageVisionTimeout:   in.Cfg.ImageVisionTimeout,
+		ImageVisionMinBudget: in.Cfg.ImageVisionMinBudget,
+		ImageVisionModel:     in.Cfg.ImageVisionModel,
+		AsyncOptions:         buildAsyncOptions(in.Cfg),
+		LawOptions:           buildLawOptions(in),
+		WebSearchOptions: bot.WebSearchOptions{
+			NativeWebSearchEnabled:    deps.Boundary.NativeWebSearch,
+			WebSearchGrounder:         deps.Boundary.WebSearchGrounder,
+			WebSearchGroundingTimeout: in.Cfg.WebSearchGroundingTimeout,
+		},
 		BannedUserIDs:                 append([]string(nil), in.Cfg.BannedUserIDs...),
 		BannedRoomIDs:                 append([]string(nil), in.Cfg.BannedRoomIDs...),
 		DesignatedUserNames:           maps.Clone(in.Cfg.DesignatedUserNames),

@@ -22,6 +22,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
+	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
 type Options struct {
@@ -32,13 +33,13 @@ type Options struct {
 	SessionManagementOptions
 	StructuredOutputOptions
 	StreamOptions
+	WebSearchOptions
 
 	GenerationTimeout             time.Duration
 	ImageVisionTimeout            time.Duration
 	ImageVisionMinBudget          time.Duration
 	ImageVisionModel              string
 	SessionAppendTimeout          time.Duration
-	NativeWebSearchEnabled        bool
 	BannedUserIDs                 []string
 	BannedRoomIDs                 []string
 	DesignatedUserNames           map[string]string
@@ -71,6 +72,12 @@ type Options struct {
 	MentionInboxMetrics           mentioninbox.DeliveryMetrics
 	MentionInboxDisabledRoomIDs   []string
 	MentionInboxDisabledUserIDs   []string
+}
+
+type WebSearchOptions struct {
+	NativeWebSearchEnabled    bool
+	WebSearchGrounder         websearch.Grounder
+	WebSearchGroundingTimeout time.Duration
 }
 
 type AsyncOptions struct {
@@ -213,6 +220,7 @@ func validateServiceOptions(opts *Options) error {
 		opts.CommandAskJobTimeout,
 		opts.StreamGenerationTimeout,
 		opts.CommandCleanupTimeout,
+		opts.webSearchGroundingBudget(),
 	); err != nil {
 		return fmt.Errorf("validate command ask timeout budget: %w", err)
 	}
@@ -307,4 +315,12 @@ func isNilDependency(value any) bool {
 	default:
 		return false
 	}
+}
+
+func (opts *Options) webSearchGroundingBudget() time.Duration {
+	if opts == nil || opts.WebSearchGrounder == nil {
+		return 0
+	}
+
+	return opts.WebSearchGroundingTimeout
 }

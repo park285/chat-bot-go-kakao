@@ -23,6 +23,7 @@ const (
 	DefaultCLIProxyTimeout             = 3 * time.Minute
 	WebSearchModeDisabled              = "disabled"
 	WebSearchModeNative                = "native"
+	WebSearchModeAnthropicMessages     = "anthropic_messages"
 )
 
 type IrisConfig struct {
@@ -250,7 +251,12 @@ type GuardConfig struct {
 }
 
 type WebSearchConfig struct {
-	WebSearchMode string
+	WebSearchMode             string
+	WebSearchAnthropicBaseURL string
+	WebSearchAnthropicAPIKey  string
+	WebSearchAnthropicModel   string
+	WebSearchAnthropicMaxUses int
+	WebSearchGroundingTimeout time.Duration
 }
 
 type AssetPathsConfig struct {

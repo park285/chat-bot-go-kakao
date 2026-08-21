@@ -6,10 +6,12 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
 type webSearchBuildResult struct {
-	native bool
+	native   bool
+	grounder websearch.Grounder
 }
 
 func buildNativeWebSearch(in *botBuildInput, client *cliproxy.Client) (webSearchBuildResult, error) {

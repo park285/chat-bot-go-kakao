@@ -29,6 +29,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
+	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
 type builtBotRuntime struct {
@@ -70,13 +71,14 @@ type botBuildInput struct {
 }
 
 type boundaryClients struct {
-	Guard           *promptguard.Guard
-	CLIProxyClient  *cliproxy.Client
-	Generator       chatGenerator
-	NativeWebSearch bool
-	IrisClient      *iris.H2CClient
-	ContextClient   botMemoryContextContract
-	HangangReporter *hangang.Reporter
+	Guard             *promptguard.Guard
+	CLIProxyClient    *cliproxy.Client
+	Generator         chatGenerator
+	NativeWebSearch   bool
+	WebSearchGrounder websearch.Grounder
+	IrisClient        *iris.H2CClient
+	ContextClient     botMemoryContextContract
+	HangangReporter   *hangang.Reporter
 }
 
 type replyRuntime struct {

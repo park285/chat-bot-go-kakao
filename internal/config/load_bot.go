@@ -37,7 +37,10 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 	}
 
 	applyBotAIUsageEnvConfig(cfg)
-	applyBotWebSearchEnvConfig(cfg)
+
+	if err := applyBotWebSearchEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply bot web search env config: %w", err)
+	}
 
 	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
 		return fmt.Errorf("apply bot cliproxy env config: %w", err)
@@ -63,8 +66,21 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 	return nil
 }
 
-func applyBotWebSearchEnvConfig(cfg *Config) {
+func applyBotWebSearchEnvConfig(cfg *Config) error {
 	cfg.WebSearchMode = strings.ToLower(strings.TrimSpace(envutil.String("WEB_SEARCH_MODE", WebSearchModeNative)))
+	cfg.WebSearchAnthropicBaseURL = strings.TrimSpace(envutil.String("WEB_SEARCH_ANTHROPIC_BASE_URL", ""))
+
+	apiKey, err := envutil.StringOrSecretFile("WEB_SEARCH_ANTHROPIC_API_KEY", "")
+	if err != nil {
+		return fmt.Errorf("load WEB_SEARCH_ANTHROPIC_API_KEY: %w", err)
+	}
+
+	cfg.WebSearchAnthropicAPIKey = apiKey
+	cfg.WebSearchAnthropicModel = strings.TrimSpace(envutil.String("WEB_SEARCH_ANTHROPIC_MODEL", ""))
+	cfg.WebSearchAnthropicMaxUses = envutil.Int("WEB_SEARCH_ANTHROPIC_MAX_USES", 3)
+	cfg.WebSearchGroundingTimeout = envutil.Duration("WEB_SEARCH_GROUNDING_TIMEOUT", 30*time.Second)
+
+	return nil
 }
 
 func applyBotAIUsageEnvConfig(cfg *Config) {

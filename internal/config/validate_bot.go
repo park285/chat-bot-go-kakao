@@ -42,11 +42,36 @@ func (c *Config) validateBotWebSearch() []string {
 		mode = WebSearchModeNative
 	}
 
-	if mode != WebSearchModeDisabled && mode != WebSearchModeNative {
-		return []string{"WEB_SEARCH_MODE must be disabled or native"}
+	switch mode {
+	case WebSearchModeDisabled, WebSearchModeNative:
+		return nil
+	case WebSearchModeAnthropicMessages:
+		return c.validateBotWebSearchAnthropic()
+	default:
+		return []string{"WEB_SEARCH_MODE must be disabled, native, or anthropic_messages"}
+	}
+}
+
+func (c *Config) validateBotWebSearchAnthropic() []string {
+	var problems []string
+
+	problems = appendRequiredString(problems, c.WebSearchAnthropicBaseURL, "WEB_SEARCH_ANTHROPIC_BASE_URL is required when WEB_SEARCH_MODE=anthropic_messages")
+	problems = appendOptionalURL(problems, c.WebSearchAnthropicBaseURL, "WEB_SEARCH_ANTHROPIC_BASE_URL must be a valid http(s) URL")
+	problems = appendRequiredString(problems, c.WebSearchAnthropicAPIKey, "WEB_SEARCH_ANTHROPIC_API_KEY or WEB_SEARCH_ANTHROPIC_API_KEY_FILE is required when WEB_SEARCH_MODE=anthropic_messages")
+	problems = appendRequiredString(problems, c.WebSearchAnthropicModel, "WEB_SEARCH_ANTHROPIC_MODEL is required when WEB_SEARCH_MODE=anthropic_messages")
+	problems = appendMinInt(problems, c.WebSearchAnthropicMaxUses, 1, "WEB_SEARCH_ANTHROPIC_MAX_USES must be >= 1")
+	problems = appendPositiveDuration(problems, int64(c.WebSearchGroundingTimeout), "WEB_SEARCH_GROUNDING_TIMEOUT must be > 0 when WEB_SEARCH_MODE=anthropic_messages")
+
+	return problems
+}
+
+// webSearchGroundingBudget은 ask worker 예산에 더해질 그라운딩 시간이며, anthropic_messages 모드에서만 0보다 크다.
+func (c *Config) webSearchGroundingBudget() time.Duration {
+	if strings.EqualFold(strings.TrimSpace(c.WebSearchMode), WebSearchModeAnthropicMessages) {
+		return c.WebSearchGroundingTimeout
 	}
 
-	return nil
+	return 0
 }
 
 func (c *Config) validateBotHTTPTransports() []string {
