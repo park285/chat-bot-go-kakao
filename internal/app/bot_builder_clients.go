@@ -32,9 +32,9 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		return boundaryClients{}, fmt.Errorf("build cliproxy client: %w", presetErr)
 	}
 
-	webSearch, err := buildNativeWebSearch(in, cliProxyClient)
+	webSearch, err := buildWebSearch(in, cliProxyClient)
 	if err != nil {
-		return boundaryClients{}, fmt.Errorf("build native web search: %w", err)
+		return boundaryClients{}, fmt.Errorf("build web search: %w", err)
 	}
 
 	irisClient, err := buildIrisClient(ctx, in)

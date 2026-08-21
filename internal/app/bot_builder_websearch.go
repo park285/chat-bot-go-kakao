@@ -2,11 +2,13 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
+	"github.com/kapu/chat-bot-go-kakao/internal/websearch/anthropicmessages"
 )
 
 type webSearchBuildResult struct {
@@ -14,23 +16,38 @@ type webSearchBuildResult struct {
 	grounder websearch.Grounder
 }
 
-func buildNativeWebSearch(in *botBuildInput, client *cliproxy.Client) (webSearchBuildResult, error) {
+func buildWebSearch(in *botBuildInput, client *cliproxy.Client) (webSearchBuildResult, error) {
 	mode := strings.TrimSpace(in.Cfg.WebSearchMode)
-	if mode == config.WebSearchModeDisabled {
-		return webSearchBuildResult{}, nil
-	}
-
 	if mode == "" {
 		mode = config.WebSearchModeNative
 	}
 
-	if mode != config.WebSearchModeNative {
-		return webSearchBuildResult{}, errors.New("build native web search: unsupported mode")
-	}
+	switch mode {
+	case config.WebSearchModeDisabled:
+		return webSearchBuildResult{}, nil
+	case config.WebSearchModeNative:
+		if client == nil || !client.SupportsNativeWebSearch() {
+			return webSearchBuildResult{}, errors.New("provider lacks native web search")
+		}
 
-	if client == nil || !client.SupportsNativeWebSearch() {
-		return webSearchBuildResult{}, errors.New("build native web search: provider lacks native web search")
-	}
+		return webSearchBuildResult{native: true}, nil
+	case config.WebSearchModeAnthropicMessages:
+		grounder, err := anthropicmessages.NewClient(
+			in.Cfg.WebSearchAnthropicBaseURL,
+			in.Cfg.WebSearchAnthropicAPIKey,
+			in.Cfg.WebSearchAnthropicModel,
+			&anthropicmessages.Options{
+				Timeout: in.Cfg.WebSearchGroundingTimeout,
+				MaxUses: in.Cfg.WebSearchAnthropicMaxUses,
+				Logger:  in.Logger,
+			},
+		)
+		if err != nil {
+			return webSearchBuildResult{}, fmt.Errorf("create anthropic messages grounder: %w", err)
+		}
 
-	return webSearchBuildResult{native: true}, nil
+		return webSearchBuildResult{grounder: grounder}, nil
+	default:
+		return webSearchBuildResult{}, fmt.Errorf("unsupported mode %q", mode)
+	}
 }
