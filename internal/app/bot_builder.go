@@ -62,7 +62,7 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 	patchClient := deps.Boundary.CLIProxyClient
 	structuredOutputsEnabled := in.Cfg.PromptsStructuredOutputs
 
-	if patchClient != nil && !patchClient.SupportsStrictStructuredOutputs() {
+	if patchClient != nil && !patchClient.SupportsStructuredOutputs() {
 		structuredOutputsEnabled = false
 		patchClient = nil
 

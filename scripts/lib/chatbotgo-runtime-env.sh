@@ -116,7 +116,7 @@ require_cliproxy_ready() {
     google_chat_completions)
       models_url="${models_url}/models"
       ;;
-    ""|auto|openai_responses|moonshot_chat_completions)
+    ""|auto|openai_responses|moonshot_chat_completions|deepseek_chat_completions)
       [[ "$models_url" == */v1 ]] || models_url="${models_url}/v1"
       models_url="${models_url}/models"
       ;;

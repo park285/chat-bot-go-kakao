@@ -297,3 +297,31 @@ func TestApplyBotImageEnvConfigRejectsRetiredQuotaFailOpen(t *testing.T) {
 		t.Fatalf("applyBotImageEnvConfig() error = %v, want retired env rejection", err)
 	}
 }
+
+func TestApplyBotImageEnvConfig_LoadsVisionModel(t *testing.T) {
+	var cfg Config
+
+	t.Setenv("IMAGE_VISION_MODEL", "  deepseek-v4-flash-vision-exp  ")
+
+	if err := applyBotImageEnvConfig(&cfg); err != nil {
+		t.Fatalf("applyBotImageEnvConfig() error = %v", err)
+	}
+
+	if cfg.ImageVisionModel != "deepseek-v4-flash-vision-exp" {
+		t.Fatalf("ImageVisionModel = %q, want trimmed deepseek-v4-flash-vision-exp", cfg.ImageVisionModel)
+	}
+}
+
+func TestApplyBotCLIProxyEnvConfig_LoadsDeepSeekProvider(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("CLIPROXY_PROVIDER", "deepseek_chat_completions")
+
+	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	}
+
+	if cfg.CLIProxyProvider != "deepseek_chat_completions" {
+		t.Fatalf("CLIProxyProvider = %q, want %q", cfg.CLIProxyProvider, "deepseek_chat_completions")
+	}
+}

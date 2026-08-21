@@ -8,7 +8,7 @@ import (
 
 func resolveInstructionProfile(resolvedProvider provider, resolvedModel string) sharedllm.InstructionProfile {
 	switch resolvedProvider {
-	case providerGoogleChatCompletions, providerMoonshotChatCompletions:
+	case providerGoogleChatCompletions, providerMoonshotChatCompletions, providerDeepSeekChatCompletions:
 		return sharedllm.InstructionProfileSingleSystem
 	default:
 		return sharedllm.InstructionProfileForModel(resolvedModel)

@@ -109,14 +109,27 @@ func imageGenerationInputImageContent(input *ImageGenerationInputImage) (map[str
 		return item, true
 	}
 
-	if imageURL := strings.TrimSpace(input.URL); imageURL != "" {
-		item["image_url"] = imageURL
+	imageURL, ok := inputImageURL(input)
+	if !ok {
+		return nil, false
+	}
 
-		return item, true
+	item["image_url"] = imageURL
+
+	return item, true
+}
+
+func inputImageURL(input *ImageGenerationInputImage) (string, bool) {
+	if input == nil {
+		return "", false
+	}
+
+	if imageURL := strings.TrimSpace(input.URL); imageURL != "" {
+		return imageURL, true
 	}
 
 	if len(input.Data) == 0 {
-		return nil, false
+		return "", false
 	}
 
 	mimeType := strings.TrimSpace(input.MIMEType)
@@ -124,9 +137,7 @@ func imageGenerationInputImageContent(input *ImageGenerationInputImage) (map[str
 		mimeType = http.DetectContentType(input.Data)
 	}
 
-	item["image_url"] = "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(input.Data)
-
-	return item, true
+	return "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(input.Data), true
 }
 
 func defaultImageGenerationSize(size string) string {

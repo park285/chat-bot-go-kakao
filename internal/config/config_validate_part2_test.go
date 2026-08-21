@@ -229,7 +229,7 @@ func TestValidateBotRejectsInvalidCLIProxyProvider(t *testing.T) {
 	cfg.CLIProxyProvider = "unsupported"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"CLIPROXY_PROVIDER must be empty, auto, openai_responses, google_chat_completions, or moonshot_chat_completions",
+		"CLIPROXY_PROVIDER must be empty, auto, openai_responses, google_chat_completions, moonshot_chat_completions, or deepseek_chat_completions",
 	)
 }
 
@@ -245,4 +245,16 @@ func TestValidateBotRequiresDrawQueueSettings(t *testing.T) {
 		"draw configured_workers must be >= 1",
 		"draw queue capacity must be >= 1",
 	)
+}
+
+func TestValidateBotAcceptsDeepSeekCLIProxyProvider(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.CLIProxyProvider = "deepseek_chat_completions"
+
+	if err := cfg.ValidateBot(); err != nil {
+		t.Fatalf("ValidateBot() error = %v, want deepseek_chat_completions accepted", err)
+	}
 }

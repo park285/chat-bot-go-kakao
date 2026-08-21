@@ -315,6 +315,7 @@ type serviceRuntimeConfig struct {
 	generationTimeout            time.Duration
 	imageVisionTimeout           time.Duration
 	imageVisionMinBudget         time.Duration
+	imageVisionModel             string
 	workerPolicy                 managedWorkerPolicy
 	streamGen                    streamGenerator
 	streamGenerationTimeout      time.Duration
@@ -356,6 +357,7 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		generationTimeout:    opts.GenerationTimeout,
 		imageVisionTimeout:   opts.ImageVisionTimeout,
 		imageVisionMinBudget: opts.ImageVisionMinBudget,
+		imageVisionModel:     strings.TrimSpace(opts.ImageVisionModel),
 		workerPolicy: managedWorkerPolicy{
 			commandMaxQueueAge:        opts.CommandMaxQueueAge,
 			commandCleanupTimeout:     opts.CommandCleanupTimeout,

@@ -260,7 +260,7 @@ func (c *Client) usesChatCompletions() bool {
 	}
 
 	switch c.provider {
-	case providerGoogleChatCompletions, providerMoonshotChatCompletions:
+	case providerGoogleChatCompletions, providerMoonshotChatCompletions, providerDeepSeekChatCompletions:
 		return true
 	default:
 		return false
@@ -271,12 +271,12 @@ func (c *Client) SupportsImageGeneration() bool {
 	return c != nil && c.provider == providerOpenAIResponses
 }
 
-func (c *Client) SupportsStrictStructuredOutputs() bool {
+func (c *Client) SupportsStructuredOutputs() bool {
 	if c == nil {
 		return true
 	}
 
-	return c.provider != providerMoonshotChatCompletions
+	return c.provider.supportsStrictStructuredOutputs() || c.provider.supportsPromptSchemaStructuredOutputs()
 }
 
 func (c *Client) SupportsNativeWebSearch() bool {

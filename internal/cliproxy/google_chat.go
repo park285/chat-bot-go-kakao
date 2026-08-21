@@ -13,8 +13,8 @@ import (
 )
 
 func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
-	if hasCompletionInputImages(req) {
-		return CompletionResult{}, errors.New("cliproxy image completion requires responses provider")
+	if hasCompletionInputImages(req) && !c.provider.supportsChatCompletionImages() {
+		return CompletionResult{}, errors.New("cliproxy image completion requires responses or deepseek provider")
 	}
 
 	params, buildErr := c.buildChatCompletionParams(req, false)
@@ -60,8 +60,8 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionReq
 }
 
 func (c *Client) completeStreamChatCompletions(ctx context.Context, req *CompletionRequest, onFirstToken FirstTokenFunc) (CompletionResult, error) {
-	if hasCompletionInputImages(req) {
-		return CompletionResult{}, errors.New("cliproxy image completion requires responses provider")
+	if hasCompletionInputImages(req) && !c.provider.supportsChatCompletionImages() {
+		return CompletionResult{}, errors.New("cliproxy image completion requires responses or deepseek provider")
 	}
 
 	params, buildErr := c.buildChatCompletionParams(req, true)
@@ -99,7 +99,10 @@ func (c *Client) buildChatCompletionParams(req *CompletionRequest, stream bool) 
 	model := c.resolvedModel(req)
 	temperature := fixedCompletionTemperature
 
-	var messages []Message
+	var (
+		messages    []Message
+		inputImages []ImageGenerationInputImage
+	)
 
 	if req != nil {
 		adaptedMessages, err := adaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
@@ -107,11 +110,17 @@ func (c *Client) buildChatCompletionParams(req *CompletionRequest, stream bool) 
 			return openai.ChatCompletionNewParams{}, fmt.Errorf("adapt instruction messages: %w", err)
 		}
 
-		messages = adaptedMessages
+		schemaMessages, err := promptSchemaMessages(c.provider, adaptedMessages, req)
+		if err != nil {
+			return openai.ChatCompletionNewParams{}, fmt.Errorf("build prompt schema messages: %w", err)
+		}
+
+		messages = schemaMessages
+		inputImages = req.InputImages
 	}
 
 	params := openai.ChatCompletionNewParams{
-		Messages:    convertChatMessages(messages),
+		Messages:    convertChatMessages(messages, inputImages),
 		Model:       model,
 		Temperature: openai.Float(temperature),
 	}
@@ -140,7 +149,7 @@ func (c *Client) chatCompletionResponseFormat(format *ResponseFormat) openai.Cha
 		return openai.ChatCompletionNewParamsResponseFormatUnion{}
 	}
 
-	if c != nil && c.provider == providerMoonshotChatCompletions {
+	if c != nil && !c.provider.supportsStrictStructuredOutputs() {
 		jsonObject := shared.NewResponseFormatJSONObjectParam()
 
 		return openai.ChatCompletionNewParamsResponseFormatUnion{
@@ -157,17 +166,6 @@ func (c *Client) chatCompletionResponseFormat(format *ResponseFormat) openai.Cha
 			},
 		},
 	}
-}
-
-func convertChatMessages(messages []Message) []openai.ChatCompletionMessageParamUnion {
-	ir := buildMessageIR(messages, nil)
-	result := make([]openai.ChatCompletionMessageParamUnion, 0, len(ir))
-
-	for _, entry := range ir {
-		result = append(result, chatCompletionMessage(entry.rawRole, entry.content))
-	}
-
-	return result
 }
 
 func chatCompletionMessage(rawRole, content string) openai.ChatCompletionMessageParamUnion {
@@ -281,8 +279,9 @@ func (c *Client) logChatCompletionsUnsupportedFields(req *CompletionRequest) {
 			slog.String("provider", string(c.provider)))
 	}
 
-	if req.ResponseFormat != nil && c.provider == providerMoonshotChatCompletions {
-		c.logger.Debug("cliproxy_moonshot_json_schema_downgraded")
+	if req.ResponseFormat != nil && !c.provider.supportsStrictStructuredOutputs() {
+		c.logger.Debug("cliproxy_chat_completions_json_schema_downgraded",
+			slog.String("provider", string(c.provider)))
 	}
 }
 

@@ -76,7 +76,7 @@ func TestConvertChatMessagesDowngradesUnmappedRoleToUser(t *testing.T) {
 		{Role: messageRoleAssistant, Content: "c"},
 		{Role: messageRoleSystem, Content: "d"},
 		{Role: messageRoleUser, Content: "e"},
-	})
+	}, nil)
 
 	if len(converted) != 5 {
 		t.Fatalf("len(converted) = %d, want 5", len(converted))

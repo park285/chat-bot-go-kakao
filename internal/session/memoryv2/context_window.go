@@ -47,6 +47,7 @@ var knownContextWindowPrefixes = []struct {
 	{prefix: "gemini-claude-sonnet-", window: 200000},
 	{prefix: "claude-opus", window: 200000},
 	{prefix: "claude-sonnet", window: 200000},
+	{prefix: "deepseek-v4", window: 1000000},
 }
 
 // ContextWindowResolver는 부팅 시 1회 파싱·검증된 모델별 override와 fallback을 담아

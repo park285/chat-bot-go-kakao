@@ -97,51 +97,67 @@ func TestIrisTransportH3PassesTransportToSDK(t *testing.T) {
 	}
 }
 
-func TestBuildBotRuntime_DisablesStrictStructuredOutputsForMoonshot(t *testing.T) {
-	setup := newBuildBotRuntimeTestSetup(t)
-
-	setup.cfg.PromptsStructuredOutputs = true
-	setup.cfg.CLIProxyBaseURL = "https://api.moonshot.ai"
-	setup.cfg.CLIProxyAPIKey = "kimi-key"
-	setup.cfg.CLIProxyProvider = "moonshot_chat_completions"
-	setup.cfg.CLIProxyModel = "kimi-k2.6"
-	setup.cfg.WebSearchMode = config.WebSearchModeDisabled
-	setup.cfg.ResponseSchemaDir = filepath.Join("..", "..", "configs", "schemas")
-	setup.cfg.UILabelsPath = filepath.Join("..", "..", "configs", "ui_labels.yml")
-	setup.cfg.ResponseRendererPath = filepath.Join("..", "..", "configs", "response_renderer.yml")
-
-	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
-		Cfg:               setup.cfg,
-		Logger:            slog.New(slog.DiscardHandler),
-		Metrics:           observability.NewMetrics(),
-		ValkeyClient:      setup.valkeyClient,
-		SessionStore:      setup.sessionStore,
-		MsgProvider:       setup.msgProvider,
-		PromptStore:       setup.promptStore,
-		UserTemplateStore: setup.userTemplates,
-	})
-	if err != nil {
-		t.Fatalf("buildBotRuntime() error = %v", err)
+func TestBuildBotRuntime_StructuredOutputsByChatCompletionsProvider(t *testing.T) {
+	cases := []struct {
+		name        string
+		baseURL     string
+		apiKey      string
+		provider    string
+		model       string
+		wantEnabled bool
+	}{
+		{name: "moonshot", baseURL: "https://api.moonshot.ai", apiKey: "kimi-key", provider: "moonshot_chat_completions", model: "kimi-k2.6", wantEnabled: false},
+		{name: "deepseek host auto-detect", baseURL: "https://api.deepseek.com", apiKey: "deepseek-key", provider: "", model: "deepseek-v4-flash-vision-exp", wantEnabled: true},
 	}
 
-	serviceValue := reflect.ValueOf(runtime.Service).Elem()
-	promptDepsValue := serviceValue.FieldByName("servicePromptDeps")
-	structuredOutputValue := promptDepsValue.FieldByName("structuredOutput")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setup := newBuildBotRuntimeTestSetup(t)
 
-	if structuredOutputValue.FieldByName("enabled").Bool() {
-		t.Fatal("structuredOutput.enabled = true, want false for moonshot provider")
-	}
+			setup.cfg.PromptsStructuredOutputs = true
+			setup.cfg.CLIProxyBaseURL = tc.baseURL
+			setup.cfg.CLIProxyAPIKey = tc.apiKey
+			setup.cfg.CLIProxyProvider = tc.provider
+			setup.cfg.CLIProxyModel = tc.model
+			setup.cfg.WebSearchMode = config.WebSearchModeDisabled
+			setup.cfg.ResponseSchemaDir = filepath.Join("..", "..", "configs", "schemas")
+			setup.cfg.UILabelsPath = filepath.Join("..", "..", "configs", "ui_labels.yml")
+			setup.cfg.ResponseRendererPath = filepath.Join("..", "..", "configs", "response_renderer.yml")
 
-	storeValue := reflect.ValueOf(setup.sessionStore).Elem()
+			runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
+				Cfg:               setup.cfg,
+				Logger:            slog.New(slog.DiscardHandler),
+				Metrics:           observability.NewMetrics(),
+				ValkeyClient:      setup.valkeyClient,
+				SessionStore:      setup.sessionStore,
+				MsgProvider:       setup.msgProvider,
+				PromptStore:       setup.promptStore,
+				UserTemplateStore: setup.userTemplates,
+			})
+			if err != nil {
+				t.Fatalf("buildBotRuntime() error = %v", err)
+			}
 
-	memoryV2Value := storeValue.FieldByName("memoryV2")
-	if memoryV2Value.IsNil() {
-		t.Fatal("memoryV2 = nil, want initialized runtime")
-	}
+			serviceValue := reflect.ValueOf(runtime.Service).Elem()
+			promptDepsValue := serviceValue.FieldByName("servicePromptDeps")
+			structuredOutputValue := promptDepsValue.FieldByName("structuredOutput")
 
-	generatorValue := memoryV2Value.Elem().FieldByName("generator")
-	if !generatorValue.IsNil() {
-		t.Fatal("memoryV2.generator != nil, want disabled for moonshot provider")
+			if got := structuredOutputValue.FieldByName("enabled").Bool(); got != tc.wantEnabled {
+				t.Fatalf("structuredOutput.enabled = %v, want %v for %s provider", got, tc.wantEnabled, tc.name)
+			}
+
+			storeValue := reflect.ValueOf(setup.sessionStore).Elem()
+
+			memoryV2Value := storeValue.FieldByName("memoryV2")
+			if memoryV2Value.IsNil() {
+				t.Fatal("memoryV2 = nil, want initialized runtime")
+			}
+
+			generatorValue := memoryV2Value.Elem().FieldByName("generator")
+			if got := !generatorValue.IsNil(); got != tc.wantEnabled {
+				t.Fatalf("memoryV2.generator enabled = %v, want %v for %s provider", got, tc.wantEnabled, tc.name)
+			}
+		})
 	}
 }
 

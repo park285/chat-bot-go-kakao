@@ -34,9 +34,14 @@ func (c *Client) CountInputTokens(ctx context.Context, req *CompletionRequest) (
 			return 0, fmt.Errorf("adapt chat completion instruction messages: %w", err)
 		}
 
+		schemaMessages, err := promptSchemaMessages(c.provider, adaptedMessages, req)
+		if err != nil {
+			return 0, fmt.Errorf("build chat completion prompt schema messages: %w", err)
+		}
+
 		adaptedReq := *req
 
-		adaptedReq.Messages = adaptedMessages
+		adaptedReq.Messages = schemaMessages
 
 		return estimateChatCompletionInputTokens(&adaptedReq), nil
 	}

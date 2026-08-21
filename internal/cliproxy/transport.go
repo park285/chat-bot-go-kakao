@@ -11,11 +11,20 @@ import (
 
 const (
 	moonshotAPIHost              = "api.moonshot.ai"
+	deepSeekAPIHost              = "api.deepseek.com"
 	DefaultResponseHeaderTimeout = 2 * time.Minute
 	minImagesRequestTimeout      = 5 * time.Minute
 )
 
 func isMoonshotHostURL(rawURL string) bool {
+	return baseURLHostMatches(rawURL, moonshotAPIHost)
+}
+
+func isDeepSeekHostURL(rawURL string) bool {
+	return baseURLHostMatches(rawURL, deepSeekAPIHost)
+}
+
+func baseURLHostMatches(rawURL, apiHost string) bool {
 	parsed, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || parsed.Host == "" {
 		return false
@@ -23,7 +32,7 @@ func isMoonshotHostURL(rawURL string) bool {
 
 	host := strings.ToLower(parsed.Hostname())
 
-	return host == moonshotAPIHost || strings.HasSuffix(host, "."+moonshotAPIHost)
+	return host == apiHost || strings.HasSuffix(host, "."+apiHost)
 }
 
 type ClientOptions struct {
@@ -153,6 +162,8 @@ func resolveProvider(rawProvider, baseURL string) provider {
 		return providerGoogleChatCompletions
 	case string(providerMoonshotChatCompletions):
 		return providerMoonshotChatCompletions
+	case string(providerDeepSeekChatCompletions):
+		return providerDeepSeekChatCompletions
 	case string(providerOpenAIResponses):
 		return providerOpenAIResponses
 	}
@@ -170,6 +181,10 @@ func resolveProvider(rawProvider, baseURL string) provider {
 		return providerMoonshotChatCompletions
 	}
 
+	if isDeepSeekHostURL(lowerBaseURL) {
+		return providerDeepSeekChatCompletions
+	}
+
 	return providerOpenAIResponses
 }
 
@@ -183,6 +198,8 @@ func normalizeProviderName(raw string) string {
 		return string(providerGoogleChatCompletions)
 	case "moonshot_chat_completions":
 		return "moonshot_chat_completions"
+	case string(providerDeepSeekChatCompletions):
+		return string(providerDeepSeekChatCompletions)
 	default:
 		return strings.ToLower(strings.TrimSpace(raw))
 	}

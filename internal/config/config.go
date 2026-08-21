@@ -85,6 +85,7 @@ type ImageConfig struct {
 	ImageQuotaExemptUserIDs     []string
 	ImageVisionTimeout          time.Duration
 	ImageVisionMinBudget        time.Duration
+	ImageVisionModel            string
 	ImageThreadGraftReady       bool
 	CommandWorkers              int
 	CommandQueueSize            int

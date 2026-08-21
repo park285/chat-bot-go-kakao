@@ -141,6 +141,7 @@ func applyBotImageEnvConfig(cfg *Config) error {
 	cfg.ImageGenerationModel = envutil.String("IMAGE_GENERATION_MODEL", DefaultImageGenerationModel)
 	cfg.ImageAPIGroundingModel = envutil.String("IMAGE_API_GROUNDING_MODEL", DefaultImageAPIGroundingModel)
 	cfg.ImageAPIModel = envutil.String("IMAGE_API_MODEL", DefaultImageAPIModel)
+	cfg.ImageVisionModel = strings.TrimSpace(envutil.String("IMAGE_VISION_MODEL", ""))
 	cfg.ImageEditModel = envutil.String("IMAGE_EDIT_MODEL", DefaultImageEditModel)
 	cfg.ImageGenerationSize = envutil.String("IMAGE_GENERATION_SIZE", DefaultImageGenerationSize)
 	cfg.ImageGenerationQuality = strings.ToLower(strings.TrimSpace(envutil.String("IMAGE_GENERATION_QUALITY", DefaultImageGenerationQuality)))

@@ -72,10 +72,10 @@ func appendCLIProxyProvider(problems []string, raw string) []string {
 
 func appendChatProvider(problems []string, raw, label string) []string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "", "auto", "openai_responses", "google_chat_completions", "moonshot_chat_completions":
+	case "", "auto", "openai_responses", "google_chat_completions", "moonshot_chat_completions", "deepseek_chat_completions":
 		return problems
 	default:
-		return append(problems, label+" must be empty, auto, openai_responses, google_chat_completions, or moonshot_chat_completions")
+		return append(problems, label+" must be empty, auto, openai_responses, google_chat_completions, moonshot_chat_completions, or deepseek_chat_completions")
 	}
 }
 

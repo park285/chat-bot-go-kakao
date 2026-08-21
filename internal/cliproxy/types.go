@@ -158,4 +158,5 @@ const (
 	providerOpenAIResponses         provider = "openai_responses"
 	providerGoogleChatCompletions   provider = "google_chat_completions"
 	providerMoonshotChatCompletions provider = "moonshot_chat_completions"
+	providerDeepSeekChatCompletions provider = "deepseek_chat_completions"
 )

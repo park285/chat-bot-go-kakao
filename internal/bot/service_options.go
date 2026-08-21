@@ -36,6 +36,7 @@ type Options struct {
 	GenerationTimeout             time.Duration
 	ImageVisionTimeout            time.Duration
 	ImageVisionMinBudget          time.Duration
+	ImageVisionModel              string
 	SessionAppendTimeout          time.Duration
 	NativeWebSearchEnabled        bool
 	BannedUserIDs                 []string

@@ -26,7 +26,7 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 			InputImages:    inputImages,
 			CacheKey:       promptCacheKey(meta),
 			AllowWebSearch: false,
-			Model:          s.defaultChatModel,
+			Model:          s.imageAnswerModel(),
 		}
 		if s.shouldUseStructuredOutputs(parse.CommandAskImage) {
 			req.ResponseFormat = s.structuredResponseFormat(parse.CommandAskImage)
@@ -36,4 +36,12 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 			return s.generator.Complete(ctx, &req)
 		})
 	})
+}
+
+func (s *Service) imageAnswerModel() string {
+	if s.imageVisionModel != "" {
+		return s.imageVisionModel
+	}
+
+	return s.defaultChatModel
 }

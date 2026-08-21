@@ -23,6 +23,7 @@ func buildBotOptions(
 		GenerationTimeout:             in.Cfg.CLIProxyTimeout,
 		ImageVisionTimeout:            in.Cfg.ImageVisionTimeout,
 		ImageVisionMinBudget:          in.Cfg.ImageVisionMinBudget,
+		ImageVisionModel:              in.Cfg.ImageVisionModel,
 		AsyncOptions:                  buildAsyncOptions(in.Cfg),
 		LawOptions:                    buildLawOptions(in),
 		NativeWebSearchEnabled:        deps.Boundary.NativeWebSearch,

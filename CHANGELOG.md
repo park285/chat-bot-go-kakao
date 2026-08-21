@@ -7,6 +7,31 @@
 
 ## 미출시
 
+## v1.2.0 - 2026-08-21
+
+### 추가
+
+- `deepseek_chat_completions` provider를 추가했습니다. `CLIPROXY_BASE_URL` host가 `api.deepseek.com`이면
+  자동 판별되며, OpenAI 호환 Chat Completions로 텍스트 답변과 이미지가 첨부된 `!질문`(user content part
+  `image_url` data URL + `detail`)을 모두 처리합니다. DeepSeek는 `json_schema` response_format을 거부하므로
+  client가 `response_format`을 `json_object`로 내리고 요청 스키마를 system 메시지 끝에 실어 strict structured
+  outputs와 memoryv2 patch 생성을 그대로 유지합니다. 내장 web_search와 이미지 생성은 지원하지 않습니다
+  (`WEB_SEARCH_MODE=disabled`, `IMAGE_GENERATION_ENABLED=false` 필요).
+- `IMAGE_VISION_MODEL`을 추가했습니다. 이미지가 첨부된 `!질문`에만 적용되는 모델이며 빈 값이면 `CHAT_MODEL`을
+  그대로 사용합니다.
+- memoryv2 known context window 표에 `deepseek-v4*` 1,000,000 tokens를 추가해, override 없이도 DeepSeek 세션이
+  압축 대상이 되게 했습니다. `scripts/chatbotgo-redeploy.sh`의 CLIProxy readiness preflight도
+  `deepseek_chat_completions`를 `/v1/models` 프로브 대상으로 받아들입니다.
+
+### 변경
+
+- `cliproxy.Client.SupportsStrictStructuredOutputs()`를 `SupportsStructuredOutputs()`로 바꿨습니다. 네이티브
+  `json_schema`(OpenAI Responses·Google)뿐 아니라 프롬프트 스키마 방식(DeepSeek)도 구조화 출력 가능으로 판정하며,
+  Moonshot은 종전대로 비활성화됩니다.
+- Chat Completions provider의 `json_schema` → `json_object` 강등 디버그 로그를
+  `cliproxy_moonshot_json_schema_downgraded`에서 provider 속성을 가진
+  `cliproxy_chat_completions_json_schema_downgraded`로 바꿨습니다.
+
 ## v1.1.1 - 2026-08-21
 
 ### 변경
