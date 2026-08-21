@@ -7,6 +7,20 @@
 
 ## 미출시
 
+## v1.3.0 - 2026-08-21
+
+### 추가
+
+- `WEB_SEARCH_MODE=anthropic_messages`를 추가했습니다. 일반 답변 provider는 그대로 두고, Anthropic Messages 호환
+  엔드포인트(`WEB_SEARCH_ANTHROPIC_BASE_URL`, `WEB_SEARCH_ANTHROPIC_API_KEY`/`_FILE`, `WEB_SEARCH_ANTHROPIC_MODEL`)의
+  서버 측 `web_search_20250305` 도구로 답변 completion 앞에 근거 요약과 출처를 만든 뒤 `[UNTRUSTED CONTEXT]`로 답변
+  프롬프트에 주입합니다. DeepSeek(`https://api.deepseek.com/anthropic`)처럼 OpenAI 호환 경로에 내장 검색이 없는 공급자도
+  같은 설정으로 웹 그라운딩을 사용할 수 있으며, 기존 `native`·`disabled` 모드는 그대로 유지됩니다.
+- `WEB_SEARCH_ANTHROPIC_MAX_USES`(기본 3)와 `WEB_SEARCH_GROUNDING_TIMEOUT`(기본 30s)을 추가했습니다. grounding 호출이
+  실패하거나 시간을 초과하면 답변은 근거 없이 계속 생성되며, `chat_bot_web_search_grounding_total{status}` counter와
+  `web_search_grounding_*` stage 로그로 드러납니다. ask worker `command.ask_timeout_ms` 최소값은
+  `stream + cleanup + grounding`으로 확장됩니다.
+
 ## v1.2.0 - 2026-08-21
 
 ### 추가

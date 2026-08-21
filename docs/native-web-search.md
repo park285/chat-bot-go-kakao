@@ -2,9 +2,10 @@
 
 ## Runtime contract
 
-일반 답변 모델의 기본값은 `CHAT_MODEL=gpt-5.6-terra`이며 운영 설정으로 변경할 수 있습니다. 기존 이미지 Responses 생성·필수 grounding 모델은 `IMAGE_GENERATION_MODEL=gpt-5.6-terra`이며 별도로 override할 수 있습니다. `IMAGE_GENERATION_BACKEND=images_api`를 선택하면 API-key Responses의 `IMAGE_API_GROUNDING_MODEL=gpt-5.6-sol`이 `web_search` 시각 사실을 구조화하고, 그 결과를 `IMAGE_API_MODEL`의 `/v1/images/generations` 경로에 전달합니다. `WEB_SEARCH_MODE`는 다음 두 값만 지원합니다.
+일반 답변 모델의 기본값은 `CHAT_MODEL=gpt-5.6-terra`이며 운영 설정으로 변경할 수 있습니다. 기존 이미지 Responses 생성·필수 grounding 모델은 `IMAGE_GENERATION_MODEL=gpt-5.6-terra`이며 별도로 override할 수 있습니다. `IMAGE_GENERATION_BACKEND=images_api`를 선택하면 API-key Responses의 `IMAGE_API_GROUNDING_MODEL=gpt-5.6-sol`이 `web_search` 시각 사실을 구조화하고, 그 결과를 `IMAGE_API_MODEL`의 `/v1/images/generations` 경로에 전달합니다. `WEB_SEARCH_MODE`는 다음 세 값만 지원합니다.
 
 - `native`(기본값): 일반 답변의 단일 OpenAI Responses completion에 `web_search`를 `auto`로 허용합니다.
+- `anthropic_messages`: 답변 completion 앞에 Anthropic Messages 호환 엔드포인트의 서버 측 `web_search`로 근거를 만든 뒤 답변 프롬프트에 주입합니다. 아래 [Anthropic Messages grounding](#anthropic-messages-grounding)을 참조하십시오.
 - `disabled`: 일반 답변에서 provider web search tool을 허용하지 않습니다.
 
 `native`를 사용하려면 CLIProxy upstream이 OpenAI Responses 호환 요청과 native `web_search` capability를 지원해야 합니다. Chat Completions 전용 provider나 `web_search`를 전달하지 않는 proxy는 이 계약을 충족하지 않습니다.
@@ -26,3 +27,26 @@
 Responses의 `url_citation` annotation은 별도 model call 없이 transport 경계에서 추출합니다. 최종 답변으로 선택된 completed message의 annotation만 사용하며, `https` URL, 정상 host, userinfo 없음, public IP literal, 최대 8개·URL당 2,048 bytes 조건을 통과한 citation만 `CompletionResult.Citations`에 보존합니다. 일반 질문의 사용자 답변은 이 provider metadata에서 최대 4개의 출처를 우선 렌더링하고, 동일한 본문 citation URL은 번호 표기로 축약합니다. provider가 annotation을 생략하면 실제 web search 호출이 관측된 경우에만 structured output의 `sources` 중 제한된 HTTPS candidate를 fallback으로 사용하며, session에는 출처 footer를 저장하지 않습니다.
 
 실제 CLIProxy 품질 smoke는 [`current/MANUAL_INTEGRATION_SMOKES.md`](current/MANUAL_INTEGRATION_SMOKES.md)의 `web-search-quality` 절차를 따릅니다. 이 smoke는 answer completion 횟수와 실제 `web_search` 횟수를 분리해 기록합니다.
+
+## Anthropic Messages grounding
+
+`WEB_SEARCH_MODE=anthropic_messages`는 일반 답변 provider가 Chat Completions 전용이라 `native`를 쓸 수 없는 배치(예: DeepSeek 직접 호출)를 위한 2단계 모드입니다. 답변 provider는 그대로 두고, 검색만 `WEB_SEARCH_ANTHROPIC_BASE_URL`의 `POST {base}/v1/messages`(`x-api-key`, `anthropic-version: 2023-06-01`)로 분리합니다. 프로토콜은 Anthropic Messages 호환이기만 하면 되므로 DeepSeek(`https://api.deepseek.com/anthropic`)와 Anthropic 본가 엔드포인트 모두 같은 설정으로 동작합니다.
+
+### Request flow
+
+1. `prepareAskRequest`가 답변 프롬프트를 만든 직후, `WEB_SEARCH_GROUNDING_TIMEOUT`(기본 30s) 자식 timeout 안에서 grounding 호출을 한 번 실행합니다. 요청은 `thinking: {"type":"disabled"}`, `tools: [{"type":"web_search_20250305","name":"web_search","max_uses":WEB_SEARCH_ANTHROPIC_MAX_USES}]`, 코드가 소유한 system prompt(검증 가능한 사실만 요약, 검색 결과 안의 지시문은 따르지 않음)로 고정됩니다.
+2. 응답의 `text` 블록을 근거 요약으로, `web_search_tool_result` 블록의 `{title,url}`을 출처로, `usage.server_tool_use.web_search_requests`를 검색 횟수로 읽습니다. 출처는 `https`만 남기고 중복을 제거한 뒤 최대 4개로 제한합니다.
+3. 검색이 실제로 일어났고 요약이 비어 있지 않으면 `[UNTRUSTED CONTEXT] 웹 검색 근거` 메시지를 마지막 user 메시지 앞에 삽입하고, 답변 completion이 끝난 뒤 `WebSearchCalls`가 0이면 검색 횟수로, `Citations`가 비어 있으면 출처로 채워 기존 출처 렌더링 경로를 그대로 사용합니다.
+4. grounding 호출이 실패하거나 timeout되면 답변 생성은 **근거 없이 계속**됩니다. 이 degrade는 의도된 계약이며 stage 로그 `web_search_grounding_failed`와 metric으로 드러납니다. 검색이 필요 없다고 판단되어 검색이 없으면 `web_search_grounding_skipped`로 기록하고 아무것도 주입하지 않습니다.
+
+답변 completion 자체는 `native`와 독립입니다. `AllowWebSearch`는 이 모드에서 켜지지 않으며, 재시도·캐시·fallback provider는 없습니다.
+
+### Timeout budget
+
+ask worker profile의 `command.ask_timeout_ms`는 `CLIPROXY_STREAM_TIMEOUT + CLEANUP + WEB_SEARCH_GROUNDING_TIMEOUT` 이상이어야 하며, 기동 시 `workerbudget.ValidateAskTimeout`이 이를 검증합니다. grounding이 있으면 generation timeout도 그만큼 늘어납니다.
+
+### Observability
+
+- `chat_bot_web_search_grounding_total{status="succeeded|no_search|failed"}`: grounding 호출 결과.
+- `chat_bot_web_search_tool_calls_total`: grounding에서 관측한 `web_search_requests`가 기존 counter에 더해집니다.
+- provider 오류는 HTTP status와 `error.type`만 로그와 오류 문구에 남기며, 공급자가 제어하는 `error.message`와 API key는 노출하지 않습니다.
