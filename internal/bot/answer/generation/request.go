@@ -37,6 +37,8 @@ func (e Engine) GenerateAsk(
 		return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask request: %w", err)
 	}
 
+	grounding := e.groundAskRequest(ctx, meta, promptText, &req)
+
 	requestProtection, err := generationprotect.NewGenerationProtection(req.Messages)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("protect prepared ask request: %w", err)
@@ -48,6 +50,8 @@ func (e Engine) GenerateAsk(
 			return answer, fmt.Errorf("complete ask request: %w", completionErr)
 		}
 
+		grounding.overlay(&answer)
+
 		return answer, nil
 	}
 
@@ -55,6 +59,8 @@ func (e Engine) GenerateAsk(
 	if err != nil {
 		return answer, fmt.Errorf("complete streaming ask request: %w", err)
 	}
+
+	grounding.overlay(&answer)
 
 	return answer, nil
 }
