@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -61,15 +62,10 @@ func newTestClient(t *testing.T, baseURL string, opts *Options) *Client {
 func decodeRequestBody(t *testing.T, r *http.Request) map[string]any {
 	t.Helper()
 
-	raw, err := io.ReadAll(r.Body)
-	if err != nil {
-		t.Fatalf("read request body: %v", err)
-	}
-
 	var body map[string]any
 
-	if err := json.Unmarshal(raw, &body); err != nil {
-		t.Fatalf("decode request body: %v", err)
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		t.Errorf("decode request body: %v", err)
 	}
 
 	return body
@@ -109,33 +105,18 @@ func assertRequestShape(t *testing.T, r *http.Request) {
 		t.Errorf("model/max_tokens = %#v/%#v, want %q/%d", body["model"], body["max_tokens"], testModel, defaultMaxTokens)
 	}
 
-	thinking, _ := body["thinking"].(map[string]any)
-	if thinking["type"] != "disabled" {
-		t.Errorf("thinking = %#v, want disabled", body["thinking"])
-	}
-
 	if system, _ := body["system"].(string); strings.TrimSpace(system) == "" {
 		t.Errorf("system = %#v, want non-empty system prompt", body["system"])
 	}
 
-	messages, _ := body["messages"].([]any)
-	if len(messages) != 1 {
-		t.Fatalf("messages = %#v, want one user message", body["messages"])
-	}
-
-	message, _ := messages[0].(map[string]any)
-	if message["role"] != "user" || message["content"] != testQuery {
-		t.Errorf("messages[0] = %#v, want user/%q", message, testQuery)
-	}
-
-	tools, _ := body["tools"].([]any)
-	if len(tools) != 1 {
-		t.Fatalf("tools = %#v, want one web_search tool", body["tools"])
-	}
-
-	tool, _ := tools[0].(map[string]any)
-	if tool["type"] != webSearchToolType || tool["name"] != webSearchToolName || tool["max_uses"] != float64(2) {
-		t.Errorf("tools[0] = %#v, want %s/%s/max_uses 2", tool, webSearchToolType, webSearchToolName)
+	for field, want := range map[string]any{
+		"thinking": map[string]any{"type": "disabled"},
+		"messages": []any{map[string]any{"role": "user", "content": testQuery}},
+		"tools":    []any{map[string]any{"type": webSearchToolType, "name": webSearchToolName, "max_uses": float64(2)}},
+	} {
+		if !reflect.DeepEqual(body[field], want) {
+			t.Errorf("%s = %#v, want %#v", field, body[field], want)
+		}
 	}
 }
 
@@ -192,23 +173,26 @@ func TestGroundWithoutSearchReportsZeroRequests(t *testing.T) {
 	}
 }
 
-func TestGroundCountsServerToolUseWhenUsageMissing(t *testing.T) {
+func TestGroundCountsServerToolUseWhenRequestsMissing(t *testing.T) {
 	t.Parallel()
 
-	server := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, `{"content":[
-			{"type":"server_tool_use","id":"a","name":"web_search","input":{"query":"q"}},
-			{"type":"web_search_tool_result","tool_use_id":"a","content":[{"type":"web_search_result","title":"t","url":"https://a.example/"}]},
-			{"type":"text","text":"근거"}]}`)
-	})
+	for _, usage := range []string{`{}`, `{"server_tool_use":{}}`} {
+		server := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(t, w, http.StatusOK, `{"content":[
+				{"type":"server_tool_use","id":"a","name":"web_search","input":{"query":"q"}},
+				{"type":"web_search_tool_result","tool_use_id":"a","content":[{"type":"web_search_result","title":"t","url":"https://a.example/"}]},
+				{"type":"server_tool_use","id":"b","name":"web_search","input":{"query":"q2"}},
+				{"type":"text","text":"근거"}],"usage":`+usage+`}`)
+		})
 
-	result, err := newTestClient(t, server.URL, nil).Ground(t.Context(), testQuery)
-	if err != nil {
-		t.Fatalf("Ground() error = %v", err)
-	}
+		result, err := newTestClient(t, server.URL, nil).Ground(t.Context(), testQuery)
+		if err != nil {
+			t.Fatalf("usage %s: Ground() error = %v", usage, err)
+		}
 
-	if result.SearchRequests != 1 || !result.Searched() {
-		t.Fatalf("Ground() = %+v, want 1 search request counted from server_tool_use", result)
+		if result.SearchRequests != 2 || !result.Searched() {
+			t.Fatalf("usage %s: Ground() = %+v, want 2 search requests counted from server_tool_use blocks", usage, result)
+		}
 	}
 }
 
@@ -256,6 +240,7 @@ func TestGroundNon2xxExposesStatusAndTypeOnly(t *testing.T) {
 	}{
 		{name: "json", status: http.StatusUnauthorized, want: `status 401 type "authentication_error"`, body: `{"type":"error","error":{"type":"authentication_error","message":"invalid key sk-test-secret-key leaked"}}`},
 		{name: "plain", status: http.StatusBadGateway, want: `status 502 type ""`, body: "gateway exploded"},
+		{name: "long", status: http.StatusTooManyRequests, want: `status 429 type "` + strings.Repeat("a", maxProviderToken) + `"`, body: `{"error":{"type":"` + strings.Repeat("a", 1000) + `","message":"leaked"}}`},
 	} {
 		server := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(t, w, tc.status, tc.body)
@@ -267,8 +252,8 @@ func TestGroundNon2xxExposesStatusAndTypeOnly(t *testing.T) {
 		}
 
 		msg := err.Error()
-		if !strings.Contains(msg, tc.want) || strings.Contains(msg, "leaked") || strings.Contains(msg, "exploded") || strings.Contains(msg, testAPIKey) {
-			t.Fatalf("%s: Ground() error = %q, want %q without provider message or api key", tc.name, msg, tc.want)
+		if !strings.Contains(msg, tc.want) || strings.Contains(msg, "leaked") || strings.Contains(msg, "exploded") || strings.Contains(msg, testAPIKey) || strings.Contains(msg, strings.Repeat("a", maxProviderToken+1)) {
+			t.Fatalf("%s: Ground() error = %q, want %q without provider message, api key, or uncapped type", tc.name, msg, tc.want)
 		}
 	}
 }
@@ -346,6 +331,9 @@ func TestNewClientResolvesEndpoint(t *testing.T) {
 		{baseURL: "https://api.example.com/v1", want: "https://api.example.com/v1/messages"},
 		{baseURL: "https://api.example.com/v1/", want: "https://api.example.com/v1/messages"},
 		{baseURL: " http://localhost:8080 ", want: "http://localhost:8080/v1/messages"},
+		{baseURL: "https://api.example.com/v1/messages", want: "https://api.example.com/v1/messages"},
+		{baseURL: "https://api.example.com/anthropic?x=1", wantErr: true},
+		{baseURL: "https://api.example.com/anthropic#frag", wantErr: true},
 		{baseURL: "ftp://api.example.com", wantErr: true},
 		{baseURL: "api.example.com", wantErr: true},
 		{baseURL: "", wantErr: true},

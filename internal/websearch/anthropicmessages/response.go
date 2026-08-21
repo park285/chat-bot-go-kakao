@@ -61,7 +61,7 @@ type usage struct {
 }
 
 type serverToolUsage struct {
-	WebSearchRequests int `json:"web_search_requests"`
+	WebSearchRequests *int `json:"web_search_requests"`
 }
 
 type webSearchResult struct {
@@ -113,8 +113,8 @@ func parseResponse(resp *messagesResponse) (websearch.Result, error) {
 
 	searchRequests := toolUses
 
-	if resp.Usage.ServerToolUse != nil {
-		searchRequests = resp.Usage.ServerToolUse.WebSearchRequests
+	if use := resp.Usage.ServerToolUse; use != nil && use.WebSearchRequests != nil {
+		searchRequests = *use.WebSearchRequests
 	}
 
 	return websearch.Result{
@@ -168,7 +168,7 @@ func parseToolResultContent(raw json.RawMessage) ([]cliproxy.Citation, string, e
 }
 
 func defaultErrorCode(code string) string {
-	if code = strings.TrimSpace(code); code != "" {
+	if code = providerToken(code); code != "" {
 		return code
 	}
 
