@@ -7,9 +7,13 @@
 
 ## 미출시
 
+## v1.0.7 - 2026-08-21
+
+### 변경
+
 - `shared-go`를 `v1.53.1`로 올려 OTLP endpoint가 URL 형식(`http://host:4317`)을 받습니다.
   `OTEL_EXPORTER_OTLP_ENDPOINT`를 URL 형식으로 두면 기동 시 otel SDK가 남기던 `parse url`
-  경고가 사라지며, trace export 동작은 동일합니다.
+  경고가 사라지며, trace export 동작은 동일합니다. (#113)
 
 ## v1.0.6 - 2026-08-21
 
