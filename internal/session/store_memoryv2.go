@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -16,6 +17,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
+
+var errMemoryV2PatchFullyOmitted = errors.New("memoryv2 patch fully omitted by prompt guard")
 
 type MemoryV2Runtime struct {
 	repo           *memoryv2.ValkeyRepository
@@ -269,12 +272,12 @@ func (s *Store) compactMemoryV2SnapshotWithDecision(ctx context.Context, sid str
 		return false, fmt.Errorf("validate memoryv2 patch: %w", memoryV2PatchValidationReason(validateErr))
 	}
 
-	filteredPatch, err := filterMemoryV2PatchForPersistence(s.memoryV2.guard, s.memoryV2.logger, &patch)
+	persistable, err := memoryV2PersistablePatch(s.memoryV2.guard, s.memoryV2.logger, &patch)
 	if err != nil {
-		return false, fmt.Errorf("filter memoryv2 patch for persistence: %w", err)
+		return false, fmt.Errorf("resolve persistable memoryv2 patch: %w", err)
 	}
 
-	patch = filteredPatch
+	patch = persistable
 
 	nextState := memoryv2.MergePatch(&snapshot.State, &patch)
 	memoryv2.PruneState(&nextState, s.memoryV2.prune)
@@ -289,4 +292,32 @@ func (s *Store) compactMemoryV2SnapshotWithDecision(ctx context.Context, sid str
 	}
 
 	return true, nil
+}
+
+func memoryV2PersistablePatch(guard memoryv2.Guard, logger *slog.Logger, patch *memtypes.Patch) (memtypes.Patch, error) {
+	filtered, err := filterMemoryV2PatchForPersistence(guard, logger, patch)
+	if err != nil {
+		return memtypes.Patch{}, fmt.Errorf("filter memoryv2 patch for persistence: %w", err)
+	}
+
+	if memoryV2PatchCarriesContent(patch) && !memoryV2PatchCarriesContent(&filtered) {
+		return memtypes.Patch{}, errMemoryV2PatchFullyOmitted
+	}
+
+	return filtered, nil
+}
+
+func memoryV2PatchCarriesContent(patch *memtypes.Patch) bool {
+	if patch.SetSessionGoal != nil {
+		return true
+	}
+
+	if len(patch.UpsertFacts)+len(patch.UpsertConstraints)+len(patch.UpsertDecisions)+
+		len(patch.UpsertOpenItems)+len(patch.UpsertArtifacts) > 0 {
+		return true
+	}
+
+	summary := strings.TrimSpace(patch.SegmentSummary)
+
+	return summary != "" && summary != memoryv2.OmittedSegmentSummary
 }

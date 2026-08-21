@@ -147,6 +147,16 @@ func (stub *webhookInboxStoreStub) MarkStaleClaim(context.Context, webhookinbox.
 	return webhookinbox.Transition{Kind: webhookinbox.TransitionStale}, nil
 }
 
+func (stub *webhookInboxStoreStub) MarkUnattempted(
+	context.Context,
+	webhookinbox.Item,
+	time.Time,
+) (webhookinbox.Transition, error) {
+	stub.outcomes <- "released"
+
+	return webhookinbox.Transition{Kind: webhookinbox.TransitionReleased}, nil
+}
+
 func (stub *webhookInboxStoreStub) RecoverExpiredClaims(
 	context.Context,
 	time.Time,

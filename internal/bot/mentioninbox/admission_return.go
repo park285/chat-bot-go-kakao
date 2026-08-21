@@ -9,6 +9,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// claim ID는 (room, target, return_message)의 결정적 해시여서, 같은 복귀 웹훅이 재전달되면
+// 이미 terminal(delivered/failed)이 된 claim과 PK가 충돌한다. 그 claim은 되살릴 수 없고 항목을
+// 거기에 붙이면 이후 어느 전환도 회수하지 못하므로, 삽입이 밀리면 due 항목을 pending으로
+// 남긴 채 빠져나와 다음 복귀 메시지가 새 claim으로 가져가게 한다.
+var errClaimAlreadyRecorded = errors.New("mention digest claim already recorded")
+
 func (recorder *AdmissionRecorder) resolveReturn(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -44,6 +50,12 @@ func (recorder *AdmissionRecorder) resolveReturn(
 	}
 
 	if err := createClaim(ctx, tx, input, cutoff, returnedAt, itemIDs); err != nil {
+		if errors.Is(err, errClaimAlreadyRecorded) {
+			observation.claimResult = ClaimResultActiveExists
+
+			return nil
+		}
+
 		return fmt.Errorf("create mention digest claim: %w", err)
 	}
 
@@ -159,7 +171,7 @@ func createClaim(
 
 	claimID := ClaimID(input.roomID, input.senderUserID, input.sourceMessage)
 
-	_, insertErr := tx.Exec(
+	insertTag, insertErr := tx.Exec(
 		ctx,
 		queryInsertClaim,
 		claimID,
@@ -173,6 +185,10 @@ func createClaim(
 	)
 	if insertErr != nil {
 		return fmt.Errorf("insert claim: %w", insertErr)
+	}
+
+	if insertTag.RowsAffected() == 0 {
+		return errClaimAlreadyRecorded
 	}
 
 	claimedTag, claimErr := tx.Exec(ctx, queryClaimItems, claimID, itemIDs, returnedAt)

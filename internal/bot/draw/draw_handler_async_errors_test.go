@@ -17,6 +17,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
+const testDrawNoImage = "draw_no_image"
+
 type contextRecordingDrawStateStore struct {
 	mu               sync.Mutex
 	storeCalls       int
@@ -299,6 +301,75 @@ func TestHandleIncomingImageDrawEdit_DownloadFailed(t *testing.T) {
 	assert.Empty(t, h.replier.snapshot())
 	require.Len(t, h.downloadFailures, 1)
 	assert.Contains(t, h.downloadFailures[0], "https://example.invalid/image.png")
+}
+
+func TestHandleDrawImage_PaidWorkGateDeniedRepliesFailure(t *testing.T) {
+	releaseCalls := 0
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
+	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
+		h.reserveQuota = func(context.Context, string) (QuotaReservation, *QuotaExceeded, bool, error) {
+			return QuotaReservation{Remaining: 3}, nil, false, nil //nolint:nilnil // reserveQuota 계약: 한도 미초과 시 detail nil + err nil.
+		}
+		h.releaseQuota = func(context.Context, string, QuotaReservation) bool {
+			releaseCalls++
+
+			return true
+		}
+	})
+
+	h.ctrl.Deps.AcquirePaidWork = func(context.Context, *types.MessageContext) (func(), bool) {
+		return nil, false
+	}
+
+	h.handleDraw(t, "cat", meta)
+	h.wait(t)
+
+	assert.Equal(t, []string{"draw_failed"}, h.replySnapshot())
+	assert.Equal(t, 0, h.creator.calls)
+	assert.Empty(t, h.replier.snapshot())
+	assert.Equal(t, 0, h.metrics.drawAccepted)
+	assert.Equal(t, 1, releaseCalls)
+
+	releaseDraw, ok := h.ctrl.Deps.Runtime.AcquireUserLock(t.Context(), meta, types.LockScopeDraw, time.Second)
+	require.True(t, ok, "draw lock should be released when the paid work gate denies admission")
+	releaseDraw()
+}
+
+func TestHandleDrawImage_PaidWorkGateAdmittedKeepsAcceptedFlow(t *testing.T) {
+	released := false
+	h := newDrawHandlerHarness(t)
+
+	h.ctrl.Deps.AcquirePaidWork = func(context.Context, *types.MessageContext) (func(), bool) {
+		return func() { released = true }, true
+	}
+
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
+	h.wait(t)
+
+	assert.Equal(t, []string{testDrawAccepted}, h.replySnapshot())
+	assert.Len(t, h.replier.snapshot(), 1)
+	assert.True(t, released)
+}
+
+func TestSendDrawResult_NilResultRepliesNoImage(t *testing.T) {
+	h := newDrawHandlerHarness(t)
+
+	assert.False(t, h.ctrl.sendDrawResult(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: testUserID}, nil))
+	assert.Equal(t, []string{testDrawNoImage}, h.replySnapshot())
+	assert.Empty(t, h.replier.snapshot())
+}
+
+func TestHandleDrawImage_NilResultWithoutErrorDoesNotPanicJob(t *testing.T) {
+	h := newDrawHandlerHarness(t)
+
+	h.creator.result = nil
+
+	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
+	h.wait(t)
+
+	assert.Equal(t, []string{testDrawAccepted, testDrawNoImage}, h.replySnapshot())
+	assert.Empty(t, h.replier.snapshot())
+	assert.Equal(t, 0, h.metrics.generationFailures)
 }
 
 func parseDrawCommand(promptText string) parse.ParsedCommand {

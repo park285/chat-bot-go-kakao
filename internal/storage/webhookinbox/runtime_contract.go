@@ -20,6 +20,7 @@ type processingStore interface {
 	MarkSucceeded(context.Context, Item) (Transition, error)
 	MarkRetry(context.Context, Item, string, time.Time, int) (Transition, error)
 	MarkStaleClaim(context.Context, Item) (Transition, error)
+	MarkUnattempted(context.Context, Item, time.Time) (Transition, error)
 }
 
 type maintenanceStore interface {

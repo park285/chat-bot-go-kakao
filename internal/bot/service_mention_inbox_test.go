@@ -29,6 +29,7 @@ type mentionInboxRepositoryStub struct {
 	failCalls          int
 	preparedBodies     []string
 	deliveryStartErr   error
+	listItemsErr       error
 	sendFailureRaced   bool
 	sendFailureErr     error
 	completeErr        error
@@ -59,6 +60,10 @@ func (stub *mentionInboxRepositoryStub) loadCount() int {
 func (stub *mentionInboxRepositoryStub) ListClaimItems(context.Context, string) ([]mentioninbox.Item, error) {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
+
+	if stub.listItemsErr != nil {
+		return nil, stub.listItemsErr
+	}
 
 	return append([]mentioninbox.Item(nil), stub.items...), nil
 }

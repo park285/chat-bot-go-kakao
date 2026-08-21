@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v2/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
@@ -140,6 +141,83 @@ func TestAdmissionRecorderClaimsAtMostFiftyAndKeepsOneActiveClaim(t *testing.T) 
 	admitMentionBatch(t, pool, recorder, returnedAt, 55)
 	admitConcurrentReturns(t, pool, recorder, returnedAt)
 	assertBoundedClaimCounts(t, pool)
+}
+
+func TestAdmissionRecorderAbsorbsRedeliveredReturnAgainstTerminalClaim(t *testing.T) {
+	pool := newMentionInboxTestPool(t)
+	metrics := &claimResultRecorder{results: make(map[string]int)}
+	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
+		Enabled: true,
+	}, metrics)
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
+
+	admitMentionBatch(t, pool, recorder, returnedAt, 55)
+
+	returnMessage := returnWebhook("return-redelivered", "1", "2000", "9001", nil)
+	applyAdmission(t, pool, recorder, returnMessage, returnedAt)
+
+	repository := mentioninbox.NewPostgresRepository(pool, nil)
+	prepared, _ := prepareStoredClaim(t, repository)
+	completePreparedClaim(t, repository, prepared.ID, returnedAt)
+
+	applyAdmission(t, pool, recorder, returnMessage, returnedAt.Add(time.Minute))
+
+	assertTerminalClaimSurvivesRedelivery(t, pool, prepared.ID)
+
+	if metrics.results[mentioninbox.ClaimResultCreated] != 1 || metrics.results[mentioninbox.ClaimResultActiveExists] != 1 {
+		t.Fatalf("claim results = %v, want one created and one active_exists", metrics.results)
+	}
+}
+
+func assertTerminalClaimSurvivesRedelivery(t *testing.T, pool *pgxpool.Pool, claimID string) {
+	t.Helper()
+
+	var (
+		claimCount int
+		claimState string
+	)
+
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_digest_claims").Scan(&claimCount); err != nil {
+		t.Fatalf("count claims after redelivery: %v", err)
+	}
+
+	if err := pool.QueryRow(t.Context(), "SELECT state FROM mention_digest_claims WHERE id = $1", claimID).Scan(&claimState); err != nil {
+		t.Fatalf("load claim state after redelivery: %v", err)
+	}
+
+	if claimCount != 1 || claimState != mentioninbox.ClaimStateDelivered {
+		t.Fatalf("claims after redelivery = %d rows in state %q, want 1 delivered", claimCount, claimState)
+	}
+
+	var pending, claimed, delivered, attachedPending int
+
+	if err := pool.QueryRow(t.Context(), `
+		SELECT count(*) FILTER (WHERE state = 'pending'),
+		       count(*) FILTER (WHERE state = 'claimed'),
+		       count(*) FILTER (WHERE state = 'delivered' AND claim_id = $1),
+		       count(*) FILTER (WHERE state = 'pending' AND claim_id IS NOT NULL)
+		FROM mention_inbox_items`, claimID).Scan(&pending, &claimed, &delivered, &attachedPending); err != nil {
+		t.Fatalf("count items after redelivery: %v", err)
+	}
+
+	if pending != 5 || claimed != 0 || delivered != mentioninbox.MaxClaimItems || attachedPending != 0 {
+		t.Fatalf(
+			"items after redelivery = pending %d claimed %d delivered %d attached-pending %d, want 5/0/%d/0",
+			pending, claimed, delivered, attachedPending, mentioninbox.MaxClaimItems,
+		)
+	}
+}
+
+type claimResultRecorder struct {
+	results map[string]int
+}
+
+func (*claimResultRecorder) ObserveMentionInboxRecord(string, int)              {}
+func (*claimResultRecorder) ObserveMentionInboxResolve(string, int)             {}
+func (*claimResultRecorder) ObserveMentionInboxPolicyBlock(string, string, int) {}
+
+func (recorder *claimResultRecorder) ObserveMentionDigestClaim(result string) {
+	recorder.results[result]++
 }
 
 func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *testing.T) {

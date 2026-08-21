@@ -93,6 +93,10 @@ func (delivery *mentionInboxDelivery) handleClaim(
 	if claim.State == mentioninbox.ClaimStatePreparing {
 		prepared, prepareErr := delivery.prepareDigest(ctx, claim)
 		if prepareErr != nil {
+			if mentionDigestPrepareExpired(claim, time.Now().UTC()) {
+				prepareErr = errors.Join(errMentionDigestRetryExpired, prepareErr)
+			}
+
 			return delivery.failDigest(ctx, claim, 0, prepareErr, "mention_digest_prepare_failed")
 		}
 

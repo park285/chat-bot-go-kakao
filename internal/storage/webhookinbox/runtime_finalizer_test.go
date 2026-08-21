@@ -102,6 +102,10 @@ func TestRuntimeTrackedChildRejectionIsRetried(t *testing.T) {
 		t.Fatalf("retried=%d succeeded=%d, want 1/0", len(store.retried), len(store.succeeded))
 	}
 
+	if len(store.released) != 0 {
+		t.Fatalf("released=%d, want 0 — 핸들러가 실행된 뒤의 rejection이 시도를 환불했다", len(store.released))
+	}
+
 	if store.retryDetails[0] != string(workerpool.JobOutcomeRejected) {
 		t.Fatalf("retry detail = %q, want %q", store.retryDetails[0], workerpool.JobOutcomeRejected)
 	}
@@ -115,7 +119,7 @@ func TestRuntimeSubmitFinalizerOwnership(t *testing.T) {
 		reserveFinalizerSlot bool
 	}{
 		{name: "pool finalizer owns claimed rejection", reserveFinalizerSlot: false},
-		{name: "runtime retries unclaimed rejection", reserveFinalizerSlot: true},
+		{name: "runtime requeues unclaimed rejection", reserveFinalizerSlot: true},
 	}
 
 	for _, test := range tests {
@@ -142,11 +146,11 @@ func assertRuntimeSubmitFinalizerOwnership(t *testing.T, reserveFinalizerSlot bo
 
 	store.mu.Lock()
 
-	retries := len(store.retried)
+	requeues := len(store.released)
 	store.mu.Unlock()
 
-	if retries != 1 {
-		t.Fatalf("retry transitions = %d, want exactly 1", retries)
+	if requeues != 1 {
+		t.Fatalf("requeue transitions = %d, want exactly 1", requeues)
 	}
 }
 

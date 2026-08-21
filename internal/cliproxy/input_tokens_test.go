@@ -1,6 +1,9 @@
 package cliproxy
 
 import (
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -125,5 +128,96 @@ func TestCountInputTokensEstimatesChatCompletionsProvider(t *testing.T) {
 
 	if hits != 0 {
 		t.Fatalf("server hits = %d, want 0", hits)
+	}
+}
+
+func TestCountInputTokensRejectsOversizedResponseBody(t *testing.T) {
+	t.Parallel()
+
+	padding := strings.Repeat("a", 8<<20)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+
+		// 상한을 넘긴 클라이언트가 읽기를 끊으면 이 Write는 reset으로 실패한다. 그게 통과 조건이다.
+		_, _ = io.WriteString(w, `{"object":"response.input_tokens","input_tokens":456,"padding":"`+padding+`"}`)
+	}))
+
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: 10 * time.Second})
+
+	got, err := client.CountInputTokens(t.Context(), &CompletionRequest{
+		Messages: []Message{{Role: testRoleUser, Content: "hi"}},
+	})
+	if !errors.Is(err, ErrResponseOutputTooLarge) {
+		t.Fatalf("CountInputTokens() error = %v, want %v", err, ErrResponseOutputTooLarge)
+	}
+
+	if got != 0 {
+		t.Fatalf("CountInputTokens() = %d, want 0 on oversized body", got)
+	}
+}
+
+func TestCountInputTokensAcceptsResponseAtSizeLimit(t *testing.T) {
+	t.Parallel()
+
+	envelope := `{"object":"response.input_tokens","input_tokens":456,"padding":"%s"}`
+	padding := strings.Repeat("a", maxInputTokenResponseBytes-len(fmt.Sprintf(envelope, "")))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeTestJSONResponse(t, w, fmt.Sprintf(envelope, padding))
+	}))
+
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: 10 * time.Second})
+
+	got, err := client.CountInputTokens(t.Context(), &CompletionRequest{
+		Messages: []Message{{Role: testRoleUser, Content: "hi"}},
+	})
+	if err != nil {
+		t.Fatalf("CountInputTokens() error = %v", err)
+	}
+
+	if got != 456 {
+		t.Fatalf("CountInputTokens() = %d, want %d", got, 456)
+	}
+}
+
+func TestNewImagesHTTPClientBoundsRequestDuration(t *testing.T) {
+	t.Parallel()
+
+	client := newImagesHTTPClient(newTransport(nil), 0)
+
+	if client.Timeout <= 0 {
+		t.Fatalf("images client Timeout = %v, want a positive absolute bound", client.Timeout)
+	}
+
+	if client.Timeout < DefaultResponseHeaderTimeout {
+		t.Fatalf("images client Timeout = %v, want at least %v for slow image generation", client.Timeout, DefaultResponseHeaderTimeout)
+	}
+
+	transport, ok := client.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("images client Transport = %T, want *http.Transport", client.Transport)
+	}
+
+	if transport.TLSHandshakeTimeout <= 0 || transport.IdleConnTimeout <= 0 {
+		t.Fatalf("images transport TLSHandshakeTimeout = %v IdleConnTimeout = %v, want positive",
+			transport.TLSHandshakeTimeout, transport.IdleConnTimeout)
+	}
+}
+
+func TestNewImagesHTTPClientHonorsConfiguredRequestTimeout(t *testing.T) {
+	t.Parallel()
+
+	configured := newImagesHTTPClient(newTransport(nil), 9*time.Minute)
+	if configured.Timeout != 9*time.Minute {
+		t.Fatalf("images client Timeout = %v, want the configured 9m to reach the images path", configured.Timeout)
+	}
+
+	tightened := newImagesHTTPClient(newTransport(nil), 30*time.Second)
+	if tightened.Timeout != minImagesRequestTimeout {
+		t.Fatalf("images client Timeout = %v, want the %v floor to survive a shorter general timeout",
+			tightened.Timeout, minImagesRequestTimeout)
 	}
 }

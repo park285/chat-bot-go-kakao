@@ -21,6 +21,7 @@ type fakeStore struct {
 	retried      []Item
 	retryDetails []string
 	stale        []Item
+	released     []Item
 	backlog      BacklogSnapshot
 	backlogReads int
 	admitErr     error
@@ -122,6 +123,27 @@ func (s *fakeStore) MarkStaleClaim(_ context.Context, item Item) (Transition, er
 	s.resultReady <- struct{}{}
 
 	return Transition{Kind: TransitionStale}, nil
+}
+
+func (s *fakeStore) MarkUnattempted(ctx context.Context, item Item, _ time.Time) (Transition, error) {
+	s.mu.Lock()
+
+	s.released = append(s.released, item)
+
+	retryCtx := s.retryCtx
+	s.mu.Unlock()
+
+	if retryCtx != nil {
+		deadline, hasTimer := ctx.Deadline()
+		select {
+		case retryCtx <- retryContextState{err: ctx.Err(), deadline: deadline, hasTimer: hasTimer}:
+		default:
+		}
+	}
+
+	s.resultReady <- struct{}{}
+
+	return Transition{Kind: TransitionReleased}, nil
 }
 
 func (s *fakeStore) RecoverExpiredClaims(context.Context, time.Time, int) (RecoveryResult, error) {
