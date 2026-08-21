@@ -7,6 +7,18 @@
 
 ## 미출시
 
+## v1.1.1 - 2026-08-21
+
+### 변경
+
+- cliproxy SSE 스트림이 `event: error`로만 오는 상류 실패를 무시하던 경로를 닫았습니다.
+  이제 `response.error`·`response.failed`·`response.incomplete`와 동일하게 `ErrStreamFailed`로
+  처리하므로, 크레딧 소진 같은 실패에서 부분 응답이 정상 완료처럼 흘러가지 않습니다.
+- 실패 오류 문구에 상류 코드(`code`, `error.code`, `response.incomplete_details.reason`)를
+  덧붙여 진단이 가능하게 했습니다. 코드는 열거형 식별자 형태(영숫자와 `_`·`-`·`.`, 64자 이하)일
+  때만 사용하고 그 외에는 통째로 버리며, provider가 제어하는 `message` 필드는 어떤 경우에도
+  오류 문구에 넣지 않습니다.
+
 ## v1.1.0 - 2026-08-21
 
 ### 변경

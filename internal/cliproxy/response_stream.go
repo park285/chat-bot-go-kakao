@@ -215,8 +215,8 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 		state.phase = sseStreamCompleted
 
 		return nil
-	case "response.error", "response.failed", "response.incomplete":
-		state.failure = fmt.Errorf("%w: %s", ErrStreamFailed, effectiveType)
+	case bareErrorEventType, "response.error", "response.failed", "response.incomplete":
+		state.failure = fmt.Errorf("%w: %s", ErrStreamFailed, describeStreamFailure(effectiveType, payload))
 		state.phase = sseStreamFailed
 
 		return nil
