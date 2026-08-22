@@ -164,6 +164,10 @@ func (c *Client) Ground(ctx context.Context, query string) (websearch.Result, er
 		return websearch.Result{}, fmt.Errorf("do anthropic messages request: %w", err)
 	}
 
+	if resp == nil {
+		return websearch.Result{}, errors.New("anthropic messages request returned nil response")
+	}
+
 	defer func() {
 		if closeErr := resp.Body.Close(); closeErr != nil {
 			c.logger.Warn("web_search_grounding_body_close_failed", "error", closeErr)
