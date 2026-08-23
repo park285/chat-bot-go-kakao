@@ -33,8 +33,8 @@ func TestRunImageAnswerPrefersImageVisionModel(t *testing.T) {
 	t.Parallel()
 
 	opts := Options{
-		ImageVisionModel:         "deepseek-v4-flash-vision-exp",
-		SessionManagementOptions: SessionManagementOptions{DefaultChatModel: "deepseek-v4-pro"},
+		ImageVisionModel: "deepseek-v4-flash-vision-exp",
+		DefaultChatModel: "deepseek-v4-pro",
 	}
 
 	generator := &stubGenerator{reply: "빨간 사각형입니다."}
@@ -52,7 +52,7 @@ func TestRunImageAnswerPrefersImageVisionModel(t *testing.T) {
 func TestRunImageAnswerFallsBackToDefaultChatModel(t *testing.T) {
 	t.Parallel()
 
-	opts := Options{SessionManagementOptions: SessionManagementOptions{DefaultChatModel: "deepseek-v4-flash-vision-exp"}}
+	opts := Options{DefaultChatModel: "deepseek-v4-flash-vision-exp"}
 
 	generator := &stubGenerator{reply: "빨간 사각형입니다."}
 

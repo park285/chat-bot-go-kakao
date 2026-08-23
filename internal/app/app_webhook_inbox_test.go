@@ -16,9 +16,9 @@ func TestBuildWebhookInboxRuntimeRejectsMissingPostgres(t *testing.T) {
 }
 
 func TestWebhookInboxProcessingLeaseUsesValidatedProfileValue(t *testing.T) {
-	cfg := &config.Config{WorkerJobConfig: config.WorkerJobConfig{
+	cfg := &config.Config{
 		InboxProcessingLease: 24 * time.Minute,
-	}}
+	}
 
 	got := webhookInboxRuntimeConfig(cfg, nil).ProcessingLease
 	if got != cfg.InboxProcessingLease {

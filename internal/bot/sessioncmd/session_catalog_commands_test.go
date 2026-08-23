@@ -219,9 +219,7 @@ func TestHandleSessionNewCommand_CatalogNil(t *testing.T) {
 func TestHandleSessionDeleteCommand_Single(t *testing.T) {
 	catalog := &stubCatalogForDelete{}
 	repo := &stubMetadataRepoForDelete{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-1", Seq: 1},
-		},
+		bySeq: &session.SessionMetadata{SessionID: "SID-1", Seq: 1},
 	}
 	locker := &fakeLocker{}
 	replier := &collectingReplier{}
@@ -251,9 +249,7 @@ func TestHandleSessionDeleteCommand_Single(t *testing.T) {
 func TestHandleSessionDeleteCommand_HidesPinnedIndicator(t *testing.T) {
 	catalog := &stubCatalogForDelete{}
 	repo := &stubMetadataRepoForDelete{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-P", Seq: 2, Pinned: true},
-		},
+		bySeq: &session.SessionMetadata{SessionID: "SID-P", Seq: 2, Pinned: true},
 	}
 	locker := &fakeLocker{}
 	replier := &collectingReplier{}
@@ -279,9 +275,7 @@ func TestHandleSessionDeleteCommand_HidesPinnedIndicator(t *testing.T) {
 func TestHandleSessionDeleteCommand_NotFound(t *testing.T) {
 	catalog := &stubCatalogForDelete{}
 	repo := &stubMetadataRepoForDelete{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			seqErr: session.ErrMetadataNotFound,
-		},
+		seqErr: session.ErrMetadataNotFound,
 	}
 	locker := &fakeLocker{}
 	replier := &collectingReplier{}
@@ -325,18 +319,16 @@ func TestHandleSessionDeleteCommand_InvalidInput(t *testing.T) {
 func TestHandleSessionListCommand_ShowsAllSessionsWithoutPinnedIndicator(t *testing.T) {
 	now := time.Date(2026, time.April, 6, 12, 34, 0, 0, time.UTC)
 	catalog := &stubCatalogForList{
-		stubCatalogForLoad: stubCatalogForLoad{activeSessionID: "SID-2"},
+		activeSessionID: "SID-2",
 		refs: []session.SessionRef{
 			{SessionID: "SID-2", LastActivity: now},
 			{SessionID: "SID-1", LastActivity: now.Add(-time.Minute)},
 		},
 	}
 	repo := &stubMetadataRepoForDelete{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			metas: []session.SessionMetadata{
-				{SessionID: "SID-2", Seq: 2, Preview: "두 번째 세션", Pinned: true},
-				{SessionID: "SID-1", Seq: 1, Preview: "첫 번째 세션"},
-			},
+		metas: []session.SessionMetadata{
+			{SessionID: "SID-2", Seq: 2, Preview: "두 번째 세션", Pinned: true},
+			{SessionID: "SID-1", Seq: 1, Preview: "첫 번째 세션"},
 		},
 	}
 	replier := &collectingReplier{}

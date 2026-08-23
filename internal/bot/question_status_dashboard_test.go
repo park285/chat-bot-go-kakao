@@ -209,7 +209,7 @@ func TestAskUsageLoadsOffPreferenceAndRoutesToRoot(t *testing.T) {
 func TestImageStatusUsesRuntimeLimitAndExemption(t *testing.T) {
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	svc := &Service{
-		serviceImageDeps: serviceImageDeps{quotaEnforcer: quota.NewEnforcer(&statusQuotaRepo{used: 3}, 7, nil)},
+		quotaEnforcer: quota.NewEnforcer(&statusQuotaRepo{used: 3}, 7, nil),
 		serviceRuntimeConfig: &serviceRuntimeConfig{
 			imageQuotaExemptUsers: map[string]struct{}{},
 		},

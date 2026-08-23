@@ -13,7 +13,7 @@ func TestChatstatsProfileHistoryAdapterAppliesNicknameHistoryDisplayLimit(t *tes
 
 	lookup := &limitRecordingProfileLookup{}
 	svc := &Service{
-		serviceProfileDeps: serviceProfileDeps{profileLookup: lookup},
+		profileLookup: lookup,
 		serviceRuntimeConfig: &serviceRuntimeConfig{
 			nicknameHistoryDisplayLimits: map[string]map[string]int{
 				captureTestRoomID: {captureTestUserID: 5},

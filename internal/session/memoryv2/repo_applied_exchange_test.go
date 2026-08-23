@@ -15,9 +15,9 @@ func TestRemoveAppliedExchangeDeletesOnlyRequestedMarker(t *testing.T) {
 		SID: "sid-remove-applied", RoomID: appendTestRoomID, UserID: appendTestUserID,
 		UserTurn: memtypes.Turn{Content: "질문", Role: memtypes.RoleUser}, AssistTurn: memtypes.Turn{Content: "답변", Role: memtypes.RoleAssistant},
 		TTLSeconds: 120, Model: testModelGPT54,
+		IdempotencyKey: "message:keep",
 	}
 
-	params.IdempotencyKey = "message:keep"
 	if _, err := repo.AppendExchange(t.Context(), params); err != nil {
 		t.Fatalf("AppendExchange(keep) error = %v", err)
 	}

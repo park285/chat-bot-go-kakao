@@ -163,13 +163,11 @@ func TestCommandJobTimeoutUsesPerKindBudget(t *testing.T) {
 	t.Parallel()
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubStreamGenerator{answer: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
-		GenerationTimeout:  45 * time.Second,
-		ImageVisionTimeout: 90 * time.Second,
-		AsyncOptions:       AsyncOptions{CommandAskJobTimeout: 10*time.Minute + 15*time.Second},
-		LawOptions: LawOptions{
-			LawKeywordExtractionTimeout: 12 * time.Second,
-		},
-		StreamOptions: StreamOptions{StreamGenerationTimeout: 10 * time.Minute},
+		GenerationTimeout:           45 * time.Second,
+		ImageVisionTimeout:          90 * time.Second,
+		CommandAskJobTimeout:        10*time.Minute + 15*time.Second,
+		LawKeywordExtractionTimeout: 12 * time.Second,
+		StreamGenerationTimeout:     10 * time.Minute,
 	})
 
 	tests := []struct {
@@ -219,13 +217,11 @@ func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 	t.Parallel()
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubStreamGenerator{answer: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
-		GenerationTimeout:  45 * time.Second,
-		ImageVisionTimeout: 90 * time.Second,
-		AsyncOptions:       AsyncOptions{CommandAskJobTimeout: 10*time.Minute + 15*time.Second},
-		LawOptions: LawOptions{
-			LawKeywordExtractionTimeout: 12 * time.Second,
-		},
-		StreamOptions: StreamOptions{StreamGenerationTimeout: 10 * time.Minute},
+		GenerationTimeout:           45 * time.Second,
+		ImageVisionTimeout:          90 * time.Second,
+		CommandAskJobTimeout:        10*time.Minute + 15*time.Second,
+		LawKeywordExtractionTimeout: 12 * time.Second,
+		StreamGenerationTimeout:     10 * time.Minute,
 	})
 
 	svc.inlineCommandJobs = false
@@ -262,8 +258,8 @@ func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 	t.Parallel()
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
-		GenerationTimeout: 45 * time.Second,
-		StreamOptions:     StreamOptions{StreamGenerationTimeout: 3 * time.Minute},
+		GenerationTimeout:       45 * time.Second,
+		StreamGenerationTimeout: 3 * time.Minute,
 	})
 
 	svc.inlineCommandJobs = false

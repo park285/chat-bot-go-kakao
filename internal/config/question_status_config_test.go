@@ -55,13 +55,13 @@ func TestQuestionStatusConfigRejectsInvalidValuesAndShortRetention(t *testing.T)
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			cfg := &Config{AIUsageConfig: AIUsageConfig{
+			cfg := &Config{
 				AIUsageRetentionDays:        30,
 				QuestionStatusLookupTimeout: 2 * time.Second,
 				AIUsageWriteTimeout:         2 * time.Second,
 				AIUsagePruneTimeout:         5 * time.Second,
 				aiUsageConfigLoaded:         true,
-			}}
+			}
 			test.mutate(cfg)
 
 			if problems := cfg.validateBotAIUsage(); len(problems) == 0 {
@@ -72,13 +72,13 @@ func TestQuestionStatusConfigRejectsInvalidValuesAndShortRetention(t *testing.T)
 }
 
 func TestQuestionStatusConfigAcceptsRetentionEqualToDedupHorizon(t *testing.T) {
-	cfg := &Config{AIUsageConfig: AIUsageConfig{
+	cfg := &Config{
 		AIUsageRetentionDays:        8,
 		QuestionStatusLookupTimeout: 2 * time.Second,
 		AIUsageWriteTimeout:         2 * time.Second,
 		AIUsagePruneTimeout:         5 * time.Second,
 		aiUsageConfigLoaded:         true,
-	}}
+	}
 
 	cfg.WebhookDedupTTL = 8 * 24 * time.Hour
 

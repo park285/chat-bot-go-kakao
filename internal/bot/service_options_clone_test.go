@@ -46,10 +46,8 @@ func TestWithDefaultOptionsOwnsMutableInputs(t *testing.T) {
 		BannedUserIDs:               []string{captureTestUserID},
 		DesignatedUserNames:         map[string]string{captureTestRoomID + ":" + captureTestUserID: "name"},
 		MentionInboxDisabledRoomIDs: []string{optionsCloneRoomTwo},
-		StructuredOutputOptions: StructuredOutputOptions{
-			StructuredOutputSchema: schema,
-		},
-		Admin: &adminchat.Options{RoomIDs: []string{testAdminRoom}},
+		StructuredOutputSchema:      schema,
+		Admin:                       &adminchat.Options{RoomIDs: []string{testAdminRoom}},
 	}
 
 	got := withDefaultOptions(input)

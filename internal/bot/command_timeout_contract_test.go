@@ -54,12 +54,10 @@ func TestCommandRuntimeUsesValidatedAskTimeoutUnchanged(t *testing.T) {
 		allowGuard{},
 		&stubMetrics{},
 		Options{
-			GenerationTimeout: 45 * time.Second,
-			StreamOptions:     StreamOptions{StreamGenerationTimeout: 10 * time.Minute},
-			AsyncOptions: AsyncOptions{
-				CommandAskJobTimeout:  askTimeout,
-				CommandCleanupTimeout: 15 * time.Second,
-			},
+			GenerationTimeout:       45 * time.Second,
+			StreamGenerationTimeout: 10 * time.Minute,
+			CommandAskJobTimeout:    askTimeout,
+			CommandCleanupTimeout:   15 * time.Second,
 		},
 	)
 
@@ -94,10 +92,8 @@ func TestCommandTimeoutFinalizerDetachesAndBoundsCleanupExactlyOnce(t *testing.T
 		allowGuard{},
 		&stubMetrics{},
 		Options{
-			GenerationTimeout: time.Second,
-			AsyncOptions: AsyncOptions{
-				CommandCleanupTimeout: 250 * time.Millisecond,
-			},
+			GenerationTimeout:     time.Second,
+			CommandCleanupTimeout: 250 * time.Millisecond,
 		},
 	)
 

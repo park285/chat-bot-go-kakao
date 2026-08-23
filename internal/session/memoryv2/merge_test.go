@@ -52,14 +52,12 @@ func TestMergePatchUpdatesExistingEntriesAndCreatesNewOnes(t *testing.T) {
 			},
 		},
 		UpsertDecisions: []memtypes.PatchDecision{{
-			PatchItem: memtypes.PatchItem{
-				Text:            "Structured Outputs를 사용한다",
-				Status:          StatusActive,
-				Priority:        PriorityHigh,
-				EvidenceTurnIDs: []int64{5},
-			},
-			Topic:    "patch generator",
-			Decision: "Structured Outputs를 사용한다",
+			Text:            "Structured Outputs를 사용한다",
+			Status:          StatusActive,
+			Priority:        PriorityHigh,
+			EvidenceTurnIDs: []int64{5},
+			Topic:           "patch generator",
+			Decision:        "Structured Outputs를 사용한다",
 		}},
 	}
 

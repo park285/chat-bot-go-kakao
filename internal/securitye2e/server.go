@@ -197,9 +197,7 @@ func (s *Server) decodeRequest(writer http.ResponseWriter, request *http.Request
 	var body generateRequest
 
 	if err := decoder.Decode(&body); err != nil {
-		var tooLarge *http.MaxBytesError
-
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return "", codeRequestTooLarge, fmt.Errorf("decode oversized generate request: %w", err)
 		}
 

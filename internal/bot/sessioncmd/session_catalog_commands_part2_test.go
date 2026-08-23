@@ -83,9 +83,7 @@ func TestResetSession_NoMetadataWhenInactive(t *testing.T) {
 func TestHandleSessionPinCommand_Success(t *testing.T) {
 	catalog := &stubCatalogForPin{}
 	repo := &stubMetadataRepoForPin{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-PIN", Seq: 3, Pinned: false},
-		},
+		bySeq: &session.SessionMetadata{SessionID: "SID-PIN", Seq: 3, Pinned: false},
 	}
 	locker := &fakeLocker{}
 	replier := &collectingReplier{}
@@ -122,9 +120,7 @@ func TestHandleSessionPinCommand_Success(t *testing.T) {
 func TestHandleSessionPinCommand_AlreadyPinned(t *testing.T) {
 	catalog := &stubCatalogForPin{}
 	repo := &stubMetadataRepoForPin{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-PIN", Seq: 1, Pinned: true},
-		},
+		bySeq: &session.SessionMetadata{SessionID: "SID-PIN", Seq: 1, Pinned: true},
 	}
 	locker := &fakeLocker{}
 	replier := &collectingReplier{}
@@ -152,9 +148,7 @@ func TestHandleSessionPinCommand_AlreadyPinned(t *testing.T) {
 func TestHandleSessionPinCommand_CapReached(t *testing.T) {
 	catalog := &stubCatalogForPin{}
 	repo := &stubMetadataRepoForPin{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-PIN", Seq: 5, Pinned: false},
-		},
+		bySeq:          &session.SessionMetadata{SessionID: "SID-PIN", Seq: 5, Pinned: false},
 		countPinnedVal: 10,
 	}
 	locker := &fakeLocker{}
@@ -179,9 +173,7 @@ func TestHandleSessionPinCommand_CapReached(t *testing.T) {
 func TestHandleSessionUnpinCommand_Success(t *testing.T) {
 	catalog := &stubCatalogForPin{}
 	repo := &stubMetadataRepoForPin{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-UNPIN", Seq: 2},
-		},
+		bySeq: &session.SessionMetadata{SessionID: "SID-UNPIN", Seq: 2},
 	}
 	locker := &fakeLocker{}
 	replier := &collectingReplier{}

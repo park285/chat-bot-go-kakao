@@ -172,16 +172,16 @@ func validSecurityTestPatch() memtypes.Patch {
 			Text: "safe constraint", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1},
 		}},
 		UpsertDecisions: []memtypes.PatchDecision{{
-			PatchItem: memtypes.PatchItem{Text: "safe decision text", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1}},
-			Topic:     "safe topic", Decision: "safe decision",
+			Text: "safe decision text", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1},
+			Topic: "safe topic", Decision: "safe decision",
 		}},
 		UpsertOpenItems: []memtypes.PatchOpenItem{{
-			PatchItem: memtypes.PatchItem{Text: "safe open item", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1}},
-			Owner:     OwnerUser,
+			Text: "safe open item", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1},
+			Owner: OwnerUser,
 		}},
 		UpsertArtifacts: []memtypes.PatchArtifact{{
-			PatchItem: memtypes.PatchItem{Text: "safe artifact text", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1}},
-			Name:      "safe name", Kind: "safe kind", Value: "safe value",
+			Text: "safe artifact text", Status: StatusActive, Priority: PriorityNormal, EvidenceTurnIDs: []int64{1},
+			Name: "safe name", Kind: "safe kind", Value: "safe value",
 		}},
 		SegmentSummary: "safe summary",
 	}

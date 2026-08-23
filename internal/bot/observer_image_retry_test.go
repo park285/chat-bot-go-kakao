@@ -192,7 +192,7 @@ func TestWebhookInboxRetriesObserverImageStoreFailureWithoutDuplicatingMentionDi
 		allowGuard{},
 		&stubMetrics{},
 		Options{
-			ImageOptions:                  ImageOptions{ObservedImageStore: observedImages},
+			ObservedImageStore:            observedImages,
 			MentionInboxEnabled:           true,
 			MentionInboxRepository:        repository,
 			MentionInboxFailureRepository: repository,

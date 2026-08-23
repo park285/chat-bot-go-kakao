@@ -52,14 +52,12 @@ func TestCB01ReadyRuntimeRequiresAdminAuth_e40db99f(t *testing.T) {
 
 	app := &App{
 		cfg: &config.Config{
-			AdminConfig: config.AdminConfig{
-				AdminEnabled:    true,
-				AdminToken:      "ready-secret",
-				AdminUserIDs:    []string{testViewerUserID},
-				AdminUserRoles:  map[string]string{testViewerUserID: "viewer"},
-				AdminRateLimit:  100,
-				AdminRateWindow: time.Minute,
-			},
+			AdminEnabled:    true,
+			AdminToken:      "ready-secret",
+			AdminUserIDs:    []string{testViewerUserID},
+			AdminUserRoles:  map[string]string{testViewerUserID: "viewer"},
+			AdminRateLimit:  100,
+			AdminRateWindow: time.Minute,
 		},
 		webhook:    newTestWebhook(t.Context()),
 		readyCache: cache,
@@ -92,7 +90,7 @@ func TestCB01ReadyRuntimePublicRedactsQueueInternals_e40db99f(t *testing.T) {
 
 	app := &App{
 		cfg: &config.Config{
-			ObservabilityConfig: config.ObservabilityConfig{ReadyRuntimePublic: true},
+			ReadyRuntimePublic: true,
 		},
 		webhook:    newTestWebhook(t.Context()),
 		readyCache: cache,

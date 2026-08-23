@@ -36,9 +36,7 @@ func (c Controller) filterLawSessionContext(sess session.Session) (session.Sessi
 			return true, nil
 		}
 
-		var blocked *promptguard.BlockedError
-
-		if errors.As(err, &blocked) {
+		if _, ok := errors.AsType[*promptguard.BlockedError](err); ok {
 			rejected++
 
 			return false, nil

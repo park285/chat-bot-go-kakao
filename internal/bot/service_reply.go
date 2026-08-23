@@ -164,9 +164,7 @@ func (s *Service) renderAnswerOutput(answer string) string {
 }
 
 func (s *Service) handleGuardFailure(ctx context.Context, meta *types.MessageContext, err error) {
-	var blocked *promptguard.BlockedError
-
-	if errors.As(err, &blocked) {
+	if blocked, ok := errors.AsType[*promptguard.BlockedError](err); ok {
 		s.metrics.ObserveBotSafetyBlocked()
 		s.metrics.ObserveGuardBlock()
 		logGuardBlock(s.logger, meta, blocked)

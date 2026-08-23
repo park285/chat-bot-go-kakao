@@ -141,9 +141,7 @@ func classifyGenerationError(err error) llmmetrics.FailureReason {
 		}
 	}
 
-	var networkError net.Error
-
-	if errors.As(err, &networkError) {
+	if _, ok := errors.AsType[net.Error](err); ok {
 		return llmmetrics.FailureReasonTransportError
 	}
 

@@ -28,9 +28,9 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 	certFile, keyFile := writeH3ServerCertificate(t)
 	app := &App{
 		cfg: &config.Config{
-			ServerPort:       0,
-			HTTPServerConfig: config.HTTPServerConfig{HTTPTransports: []string{"h3"}, HTTPShutdownTimeout: 20 * time.Millisecond},
-			H3Config:         config.H3Config{H3Addr: testLocalhostAddr, H3CertFile: certFile, H3KeyFile: keyFile},
+			ServerPort:     0,
+			HTTPTransports: []string{"h3"}, HTTPShutdownTimeout: 20 * time.Millisecond,
+			H3Addr: testLocalhostAddr, H3CertFile: certFile, H3KeyFile: keyFile,
 		},
 		logger: slog.New(slog.DiscardHandler),
 	}
@@ -45,10 +45,8 @@ func TestRunReturnsErrorWhenNoInboundTransportConfigured(t *testing.T) {
 
 	app := &App{
 		cfg: &config.Config{
-			HTTPServerConfig: config.HTTPServerConfig{
-				HTTPTransports:      []string{""},
-				HTTPShutdownTimeout: 20 * time.Millisecond,
-			},
+			HTTPTransports:      []string{""},
+			HTTPShutdownTimeout: 20 * time.Millisecond,
 		},
 		logger: slog.New(slog.DiscardHandler),
 	}
@@ -64,7 +62,7 @@ func TestAppShutdownClosesIrisClient(t *testing.T) {
 
 	irisClient := &trackingAppIrisClient{}
 	app := &App{
-		cfg:        &config.Config{HTTPServerConfig: config.HTTPServerConfig{HTTPShutdownTimeout: 20 * time.Millisecond}},
+		cfg:        &config.Config{HTTPShutdownTimeout: 20 * time.Millisecond},
 		logger:     slog.New(slog.DiscardHandler),
 		irisClient: irisClient,
 	}
@@ -95,7 +93,7 @@ func (c *trackingAppIrisClient) Close() error {
 func TestRoutesHealthAndMetrics(t *testing.T) {
 	t.Parallel()
 
-	app := &App{cfg: &config.Config{ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, MetricsPublicEnabled: true, MetricsAuthToken: testMetricsAuthToken}}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
+	app := &App{cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: true, MetricsAuthToken: testMetricsAuthToken}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
 	handler := app.routes()
 
 	healthRec := httptest.NewRecorder()
@@ -123,7 +121,7 @@ func TestRoutesMetricsDoNotExposeDurableSchedulerDiagnostics(t *testing.T) {
 	wh := newTestWebhook(t.Context())
 	bindWebhookSignatureDiagnostics(metrics, wh)
 
-	app := &App{cfg: &config.Config{ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, MetricsPublicEnabled: true, MetricsAuthToken: testMetricsAuthToken}}, webhook: wh, metrics: metrics}
+	app := &App{cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: true, MetricsAuthToken: testMetricsAuthToken}, webhook: wh, metrics: metrics}
 	handler := app.routes()
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody)
@@ -155,7 +153,7 @@ func TestRoutesMetricsDoNotExposeDurableSchedulerDiagnostics(t *testing.T) {
 func TestRoutesMetricsDisabledWhenConfigured(t *testing.T) {
 	t.Parallel()
 
-	app := &App{cfg: &config.Config{ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, MetricsPublicEnabled: false}}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
+	app := &App{cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: false}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
 	handler := app.routes()
 
 	rec := httptest.NewRecorder()
@@ -173,7 +171,7 @@ func TestRoutesAdminViewerForbiddenForReset(t *testing.T) {
 	defer valkeyEnv.cleanup()
 
 	app := &App{
-		cfg:          &config.Config{AdminConfig: config.AdminConfig{AdminEnabled: true, AdminToken: "secret", AdminUserIDs: []string{testViewerUserID}, AdminUserRoles: map[string]string{testViewerUserID: "viewer"}, AdminRateLimit: 10, AdminRateWindow: time.Minute, AdminAuditMaxEntries: 100, AdminAuditRetention: 24 * time.Hour}},
+		cfg:          &config.Config{AdminEnabled: true, AdminToken: "secret", AdminUserIDs: []string{testViewerUserID}, AdminUserRoles: map[string]string{testViewerUserID: "viewer"}, AdminRateLimit: 10, AdminRateWindow: time.Minute, AdminAuditMaxEntries: 100, AdminAuditRetention: 24 * time.Hour},
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
 		sessionStore: session.NewStore(valkeyEnv.client, time.Minute),
@@ -214,7 +212,7 @@ func TestRoutesReadyAndCache(t *testing.T) {
 	defer irisReady.Close()
 
 	app := &App{
-		cfg:          &config.Config{ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, ReadyCacheTTL: time.Second}},
+		cfg:          &config.Config{MetricsEnabled: true, ReadyCacheTTL: time.Second},
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
 		readyCache:   newReadyStatusCache(time.Second),
@@ -349,25 +347,22 @@ func adminRoutesTestConfig() *config.Config {
 			MaxPinned:          10,
 			MaxListSize:        20,
 			IndexPruneInterval: time.Hour,
-		}, ObservabilityConfig: config.ObservabilityConfig{
-			OTelExporterEndpoint: "otel-collector:4317",
+		},
+		OTelExporterEndpoint: "otel-collector:4317",
 
-			MetricsEnabled: true,
-		}, AdminConfig: config.AdminConfig{
-			AdminEnabled: true,
-			AdminToken:   "secret",
-			AdminUserIDs: []string{"admin-1"},
+		MetricsEnabled: true,
+		AdminEnabled:   true,
+		AdminToken:     "secret",
+		AdminUserIDs:   []string{"admin-1"},
 
-			AdminRateLimit:       10,
-			AdminRateWindow:      time.Minute,
-			AdminAuditMaxEntries: 100,
-			AdminAuditRetention:  24 * time.Hour,
-		}, IrisConfig: config.IrisConfig{IrisTransport: "h2c"}, WebhookConfig: config.WebhookConfig{
-			WebhookWorkerCount: 16,
-			WebhookQueueSize:   1000,
+		AdminRateLimit:       10,
+		AdminRateWindow:      time.Minute,
+		AdminAuditMaxEntries: 100,
+		AdminAuditRetention:  24 * time.Hour, IrisTransport: "h2c",
+		WebhookWorkerCount: 16,
+		WebhookQueueSize:   1000,
 
-			WebhookHandlerTimeout: 30 * time.Second,
-		}, HTTPServerConfig: config.HTTPServerConfig{HTTPShutdownTimeout: 10 * time.Second}, GuardConfig: config.GuardConfig{GuardEnabled: true},
+		WebhookHandlerTimeout: 30 * time.Second, HTTPShutdownTimeout: 10 * time.Second, GuardEnabled: true,
 	}
 }
 

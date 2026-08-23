@@ -41,11 +41,11 @@ func TestLawBotDisabledWithoutURL(t *testing.T) {
 func TestLawBotDisabledWithBlankURL(t *testing.T) {
 	t.Parallel()
 
-	if lawBotEnabled(&config.Config{LawBotConfig: config.LawBotConfig{LawBotBeopmangURL: "   "}}) {
+	if lawBotEnabled(&config.Config{LawBotBeopmangURL: "   "}) {
 		t.Fatal("lawBotEnabled(blank URL) = true, want false")
 	}
 
-	if !lawBotEnabled(&config.Config{LawBotConfig: config.LawBotConfig{LawBotBeopmangURL: testBeopmangURL}}) {
+	if !lawBotEnabled(&config.Config{LawBotBeopmangURL: testBeopmangURL}) {
 		t.Fatal("lawBotEnabled(set URL) = false, want true")
 	}
 }
@@ -53,12 +53,12 @@ func TestLawBotDisabledWithBlankURL(t *testing.T) {
 func TestBuildLawProviderReturnsProviderWithURL(t *testing.T) {
 	t.Parallel()
 
-	cfg := &config.Config{LawBotConfig: config.LawBotConfig{
+	cfg := &config.Config{
 		LawBotBeopmangURL: testBeopmangURL,
 		LawBotMaxArticles: 5,
 		LawBotMaxCases:    2,
 		LawIndexDir:       writeTestLawIndexDir(t),
-	}}
+	}
 
 	provider, err := buildLawProvider(cfg, slog.New(slog.DiscardHandler))
 	if err != nil {
@@ -73,12 +73,12 @@ func TestBuildLawProviderReturnsProviderWithURL(t *testing.T) {
 func TestBuildLawProviderPropagatesMaxArticlesAndMaxCases(t *testing.T) {
 	t.Parallel()
 
-	cfg := &config.Config{LawBotConfig: config.LawBotConfig{
+	cfg := &config.Config{
 		LawBotBeopmangURL: testBeopmangURL,
 		LawBotMaxArticles: 7,
 		LawBotMaxCases:    4,
 		LawIndexDir:       writeTestLawIndexDir(t),
-	}}
+	}
 
 	provider, err := buildLawProvider(cfg, slog.New(slog.DiscardHandler))
 	if err != nil {
@@ -98,10 +98,10 @@ func TestBuildLawProviderPropagatesMaxArticlesAndMaxCases(t *testing.T) {
 func TestBuildLawProviderLoadsLawIndexResolverFromConfiguredDir(t *testing.T) {
 	t.Parallel()
 
-	cfg := &config.Config{LawBotConfig: config.LawBotConfig{
+	cfg := &config.Config{
 		LawBotBeopmangURL: testBeopmangURL,
 		LawIndexDir:       writeTestLawIndexDir(t),
-	}}
+	}
 
 	provider, err := buildLawProvider(cfg, slog.New(slog.DiscardHandler))
 	if err != nil {
@@ -117,7 +117,7 @@ func TestBuildLawProviderLoadsLawIndexResolverFromConfiguredDir(t *testing.T) {
 func TestBuildLawProviderFailsWhenLawIndexDirUnset(t *testing.T) {
 	t.Parallel()
 
-	provider, err := buildLawProvider(&config.Config{LawBotConfig: config.LawBotConfig{LawBotBeopmangURL: testBeopmangURL}}, slog.New(slog.DiscardHandler))
+	provider, err := buildLawProvider(&config.Config{LawBotBeopmangURL: testBeopmangURL}, slog.New(slog.DiscardHandler))
 	if err == nil {
 		t.Fatal("buildLawProvider() error = nil, want unset LAW_INDEX_DIR failure")
 	}
@@ -136,10 +136,10 @@ func TestBuildLawProviderFailsWhenLawIndexLoadFails(t *testing.T) {
 
 	missing := filepath.Join(t.TempDir(), "absent-law-index")
 
-	provider, err := buildLawProvider(&config.Config{LawBotConfig: config.LawBotConfig{
+	provider, err := buildLawProvider(&config.Config{
 		LawBotBeopmangURL: testBeopmangURL,
 		LawIndexDir:       missing,
-	}}, slog.New(slog.DiscardHandler))
+	}, slog.New(slog.DiscardHandler))
 	if err == nil {
 		t.Fatal("buildLawProvider() error = nil, want law index load failure")
 	}
@@ -164,7 +164,7 @@ func TestBuildLawProviderIgnoresCWDRelativeLawIndex(t *testing.T) {
 
 	writeTestFile(t, filepath.Join(legacy, "01_MASTER_TEST.md"), "x:master|header\n# 국가공무원법\nm:인사혁신처\nd:L|국가공무원법|S|2026-03-12|2026-03-12\n")
 
-	if _, err := buildLawProvider(&config.Config{LawBotConfig: config.LawBotConfig{LawBotBeopmangURL: testBeopmangURL}}, slog.New(slog.DiscardHandler)); err == nil {
+	if _, err := buildLawProvider(&config.Config{LawBotBeopmangURL: testBeopmangURL}, slog.New(slog.DiscardHandler)); err == nil {
 		t.Fatal("buildLawProvider() error = nil, want failure instead of CWD-relative fallback")
 	}
 }

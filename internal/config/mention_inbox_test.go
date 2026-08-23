@@ -56,14 +56,14 @@ func TestApplyBotMentionInboxEnvConfigLoadsRoomAndUserOptOuts(t *testing.T) {
 }
 
 func TestValidateBotMentionInboxAcceptsCanonicalRoomAndUserOptOuts(t *testing.T) {
-	cfg := &Config{MentionInboxConfig: MentionInboxConfig{
+	cfg := &Config{
 		MentionInboxEnabled:         true,
 		MentionInboxDisabledRoomIDs: []string{"123"},
 		MentionInboxDisabledUserIDs: []string{"456"},
 		MentionInboxRetention:       30 * 24 * time.Hour,
 		MentionInboxPruneInterval:   time.Hour,
 		MentionInboxPruneBatchSize:  500,
-	}}
+	}
 
 	if problems := cfg.validateBotMentionInbox(); len(problems) != 0 {
 		t.Fatalf("validateBotMentionInbox() = %v, want no problems", problems)
@@ -127,13 +127,11 @@ func TestApplyBotMentionInboxEnvConfigRejectsInvalidNumericSettings(t *testing.T
 
 func TestValidateBotMentionInboxRequiresBoundedRetention(t *testing.T) {
 	cfg := &Config{
-		MentionInboxConfig: MentionInboxConfig{
-			MentionInboxEnabled:        true,
-			MentionInboxRecentWindow:   10 * time.Minute,
-			MentionInboxRetention:      5 * time.Minute,
-			MentionInboxPruneInterval:  time.Hour,
-			MentionInboxPruneBatchSize: 500,
-		},
+		MentionInboxEnabled:        true,
+		MentionInboxRecentWindow:   10 * time.Minute,
+		MentionInboxRetention:      5 * time.Minute,
+		MentionInboxPruneInterval:  time.Hour,
+		MentionInboxPruneBatchSize: 500,
 	}
 
 	problems := strings.Join(cfg.validateBotMentionInbox(), "; ")
@@ -147,12 +145,10 @@ func TestValidateBotMentionInboxRequiresBoundedRetention(t *testing.T) {
 
 func TestValidateBotMentionInboxAcceptsDefaultAllUsers(t *testing.T) {
 	cfg := &Config{
-		MentionInboxConfig: MentionInboxConfig{
-			MentionInboxEnabled:        true,
-			MentionInboxRetention:      30 * 24 * time.Hour,
-			MentionInboxPruneInterval:  time.Hour,
-			MentionInboxPruneBatchSize: 500,
-		},
+		MentionInboxEnabled:        true,
+		MentionInboxRetention:      30 * 24 * time.Hour,
+		MentionInboxPruneInterval:  time.Hour,
+		MentionInboxPruneBatchSize: 500,
 	}
 
 	if problems := cfg.validateBotMentionInbox(); len(problems) != 0 {
@@ -162,13 +158,11 @@ func TestValidateBotMentionInboxAcceptsDefaultAllUsers(t *testing.T) {
 
 func TestValidateBotMentionInboxAcceptsZeroRecentWindow(t *testing.T) {
 	cfg := &Config{
-		MentionInboxConfig: MentionInboxConfig{
-			MentionInboxEnabled:        true,
-			MentionInboxRecentWindow:   0,
-			MentionInboxRetention:      30 * 24 * time.Hour,
-			MentionInboxPruneInterval:  time.Hour,
-			MentionInboxPruneBatchSize: 500,
-		},
+		MentionInboxEnabled:        true,
+		MentionInboxRecentWindow:   0,
+		MentionInboxRetention:      30 * 24 * time.Hour,
+		MentionInboxPruneInterval:  time.Hour,
+		MentionInboxPruneBatchSize: 500,
 	}
 
 	if problems := cfg.validateBotMentionInbox(); len(problems) != 0 {
@@ -178,13 +172,11 @@ func TestValidateBotMentionInboxAcceptsZeroRecentWindow(t *testing.T) {
 
 func TestValidateBotMentionInboxRejectsNegativeRecentWindow(t *testing.T) {
 	cfg := &Config{
-		MentionInboxConfig: MentionInboxConfig{
-			MentionInboxEnabled:        true,
-			MentionInboxRecentWindow:   -time.Second,
-			MentionInboxRetention:      30 * 24 * time.Hour,
-			MentionInboxPruneInterval:  time.Hour,
-			MentionInboxPruneBatchSize: 500,
-		},
+		MentionInboxEnabled:        true,
+		MentionInboxRecentWindow:   -time.Second,
+		MentionInboxRetention:      30 * 24 * time.Hour,
+		MentionInboxPruneInterval:  time.Hour,
+		MentionInboxPruneBatchSize: 500,
 	}
 
 	problems := strings.Join(cfg.validateBotMentionInbox(), "; ")
@@ -195,13 +187,11 @@ func TestValidateBotMentionInboxRejectsNegativeRecentWindow(t *testing.T) {
 
 func TestValidateBotMentionInboxRejectsDuplicateAndBlankOverrides(t *testing.T) {
 	cfg := &Config{
-		MentionInboxConfig: MentionInboxConfig{
-			MentionInboxEnabled:         true,
-			MentionInboxDisabledUserIDs: []string{"123", " 123 ", " "},
-			MentionInboxRetention:       30 * 24 * time.Hour,
-			MentionInboxPruneInterval:   time.Hour,
-			MentionInboxPruneBatchSize:  500,
-		},
+		MentionInboxEnabled:         true,
+		MentionInboxDisabledUserIDs: []string{"123", " 123 ", " "},
+		MentionInboxRetention:       30 * 24 * time.Hour,
+		MentionInboxPruneInterval:   time.Hour,
+		MentionInboxPruneBatchSize:  500,
 	}
 
 	problems := strings.Join(cfg.validateBotMentionInbox(), "; ")
@@ -214,13 +204,11 @@ func TestValidateBotMentionInboxRejectsNonCanonicalOverrideIDs(t *testing.T) {
 	for _, id := range []string{"target", "00123", "0", "18446744073709551616"} {
 		t.Run(id, func(t *testing.T) {
 			cfg := &Config{
-				MentionInboxConfig: MentionInboxConfig{
-					MentionInboxEnabled:         true,
-					MentionInboxDisabledRoomIDs: []string{id},
-					MentionInboxRetention:       30 * 24 * time.Hour,
-					MentionInboxPruneInterval:   time.Hour,
-					MentionInboxPruneBatchSize:  500,
-				},
+				MentionInboxEnabled:         true,
+				MentionInboxDisabledRoomIDs: []string{id},
+				MentionInboxRetention:       30 * 24 * time.Hour,
+				MentionInboxPruneInterval:   time.Hour,
+				MentionInboxPruneBatchSize:  500,
 			}
 
 			problems := strings.Join(cfg.validateBotMentionInbox(), "; ")
@@ -232,13 +220,13 @@ func TestValidateBotMentionInboxRejectsNonCanonicalOverrideIDs(t *testing.T) {
 }
 
 func TestValidateBotMentionInboxRejectsRoomIDOutsideRuntimeRange(t *testing.T) {
-	cfg := &Config{MentionInboxConfig: MentionInboxConfig{
+	cfg := &Config{
 		MentionInboxEnabled:         true,
 		MentionInboxDisabledRoomIDs: []string{"9223372036854775808"},
 		MentionInboxRetention:       30 * 24 * time.Hour,
 		MentionInboxPruneInterval:   time.Hour,
 		MentionInboxPruneBatchSize:  500,
-	}}
+	}
 
 	problems := strings.Join(cfg.validateBotMentionInbox(), "; ")
 	if !strings.Contains(problems, "canonical positive decimal IDs") {
@@ -248,13 +236,11 @@ func TestValidateBotMentionInboxRejectsRoomIDOutsideRuntimeRange(t *testing.T) {
 
 func TestValidateBotMentionInboxRejectsInvalidOverridesWhenDisabled(t *testing.T) {
 	cfg := &Config{
-		MentionInboxConfig: MentionInboxConfig{
-			MentionInboxEnabled:         false,
-			MentionInboxDisabledUserIDs: []string{"", ""},
-			MentionInboxRetention:       0,
-			MentionInboxPruneInterval:   0,
-			MentionInboxPruneBatchSize:  0,
-		},
+		MentionInboxEnabled:         false,
+		MentionInboxDisabledUserIDs: []string{"", ""},
+		MentionInboxRetention:       0,
+		MentionInboxPruneInterval:   0,
+		MentionInboxPruneBatchSize:  0,
 	}
 
 	if problems := strings.Join(cfg.validateBotMentionInbox(), "; "); !strings.Contains(problems, "blank or duplicate") {

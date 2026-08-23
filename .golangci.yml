@@ -295,7 +295,8 @@ formatters:
 
     gofumpt:
       module-path: github.com/kapu/chat-bot-go-kakao
-      extra-rules: true
+      extra:
+        group-params: true
 
     goimports:
       local-prefixes:

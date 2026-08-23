@@ -37,14 +37,12 @@ func TestThreadResolvedReferenceBlockedByGateSkipsDrawState(t *testing.T) {
 		allowGuard{},
 		&stubMetrics{},
 		Options{
-			BannedUserIDs: []string{userID},
-			ImageOptions: ImageOptions{
-				ImageCreator:          creator,
-				ImageReplier:          &referencedImageRoutingImageReplier{},
-				ObservedImageStore:    imageobserved.NewInMemoryStore(),
-				DrawStateStore:        drawStates,
-				ImageThreadGraftReady: true,
-			},
+			BannedUserIDs:         []string{userID},
+			ImageCreator:          creator,
+			ImageReplier:          &referencedImageRoutingImageReplier{},
+			ObservedImageStore:    imageobserved.NewInMemoryStore(),
+			DrawStateStore:        drawStates,
+			ImageThreadGraftReady: true,
 		},
 	)
 
@@ -97,13 +95,13 @@ func TestThreadResolvedReferenceWithoutDrawStateUsesRootURL(t *testing.T) {
 		&stubReplier{},
 		allowGuard{},
 		&stubMetrics{},
-		Options{ImageOptions: ImageOptions{
+		Options{
 			ImageCreator:          creator,
 			ImageReplier:          imageReplier,
 			ObservedImageStore:    observed,
 			DrawStateStore:        drawStates,
 			ImageThreadGraftReady: true,
-		}},
+		},
 	)
 
 	svc.downloadImageFn = func(_ context.Context, imageURL string) (*image.ImageDownloadResult, error) {

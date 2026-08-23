@@ -5,8 +5,7 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 type InMemoryLocker struct {
@@ -47,7 +46,7 @@ func (l *InMemoryLocker) Acquire(_ context.Context, key string, ttl time.Duratio
 		return nil, false, nil
 	}
 
-	token := uuid.NewString()
+	token := uuid.New().String()
 
 	var expiresAt time.Time
 

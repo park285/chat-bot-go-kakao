@@ -14,11 +14,7 @@ func TestHandleSessionDeletePreparesThenCommitsOutboxAroundCatalogDeletion(t *te
 	events := make([]string, 0, 4)
 	catalog := &orderedDeleteCatalog{events: &events}
 	repo := &orderedDeleteMetadataRepo{
-		stubMetadataRepoForDelete: stubMetadataRepoForDelete{
-			stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-				bySeq: &session.SessionMetadata{SessionID: "SID-DELETE", Seq: 1},
-			},
-		},
+		bySeq:  &session.SessionMetadata{SessionID: "SID-DELETE", Seq: 1},
 		events: &events,
 	}
 	coordinator := &stubSessionDeletionCoordinator{events: &events}
@@ -48,9 +44,7 @@ func TestHandleSessionDeletePreparesThenCommitsOutboxAroundCatalogDeletion(t *te
 func TestHandleSessionDeleteStopsWhenOutboxPreparationFails(t *testing.T) {
 	catalog := &stubCatalogForDelete{}
 	repo := &stubMetadataRepoForDelete{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-DELETE", Seq: 1},
-		},
+		bySeq: &session.SessionMetadata{SessionID: "SID-DELETE", Seq: 1},
 	}
 	coordinator := &stubSessionDeletionCoordinator{prepareErr: errors.New("prepare unavailable")}
 	replier := &collectingReplier{}
@@ -74,10 +68,8 @@ func TestHandleSessionDeleteStopsWhenOutboxPreparationFails(t *testing.T) {
 func TestHandleSessionDeleteRetriesIdempotentStoreDeletes(t *testing.T) {
 	catalog := &retryDeleteCatalog{errs: []error{errors.New("ambiguous catalog result"), nil}}
 	repo := &retryDeleteMetadataRepo{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-RETRY", Seq: 1},
-		},
-		errs: []error{errors.New("ambiguous metadata result"), nil},
+		bySeq: &session.SessionMetadata{SessionID: "SID-RETRY", Seq: 1},
+		errs:  []error{errors.New("ambiguous metadata result"), nil},
 	}
 	replier := &collectingReplier{}
 	svc := newPartialServiceForTest(partialServiceForTest{
@@ -100,10 +92,8 @@ func TestHandleSessionDeleteRetriesIdempotentStoreDeletes(t *testing.T) {
 func TestHandleSessionDeleteReportsFailureAfterPermanentMetadataDeleteError(t *testing.T) {
 	catalog := &retryDeleteCatalog{}
 	repo := &retryDeleteMetadataRepo{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-METADATA-FAIL", Seq: 1},
-		},
-		errs: []error{errors.New("metadata unavailable"), errors.New("metadata still unavailable")},
+		bySeq: &session.SessionMetadata{SessionID: "SID-METADATA-FAIL", Seq: 1},
+		errs:  []error{errors.New("metadata unavailable"), errors.New("metadata still unavailable")},
 	}
 	replier := &collectingReplier{}
 	svc := newPartialServiceForTest(partialServiceForTest{
@@ -126,9 +116,7 @@ func TestHandleSessionDeleteReportsFailureAfterPermanentMetadataDeleteError(t *t
 func TestHandleSessionDeleteKeepsMetadataWhenDeletionCommitFails(t *testing.T) {
 	catalog := &retryDeleteCatalog{}
 	repo := &retryDeleteMetadataRepo{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-MARK-FAIL", Seq: 1},
-		},
+		bySeq: &session.SessionMetadata{SessionID: "SID-MARK-FAIL", Seq: 1},
 	}
 	coordinator := &stubSessionDeletionCoordinator{commitErr: errors.New("commit unavailable")}
 	replier := &collectingReplier{}
@@ -155,9 +143,7 @@ func TestHandleSessionDeleteCompensatesExplicitPermanentCatalogError(t *testing.
 		refs: []session.SessionRef{{SessionID: "SID-CATALOG-FAIL"}},
 	}
 	repo := &retryDeleteMetadataRepo{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-CATALOG-FAIL", Seq: 1},
-		},
+		bySeq: &session.SessionMetadata{SessionID: "SID-CATALOG-FAIL", Seq: 1},
 	}
 	coordinator := &stubSessionDeletionCoordinator{}
 	replier := &collectingReplier{}
@@ -188,9 +174,7 @@ func TestHandleSessionDeleteReportsCompensationFailureWithoutContinuing(t *testi
 		refs: []session.SessionRef{{SessionID: "SID-RESTORE-FAIL"}},
 	}
 	repo := &retryDeleteMetadataRepo{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-RESTORE-FAIL", Seq: 1},
-		},
+		bySeq: &session.SessionMetadata{SessionID: "SID-RESTORE-FAIL", Seq: 1},
 	}
 	coordinator := &stubSessionDeletionCoordinator{abortErr: errors.New("abort unavailable")}
 	replier := &collectingReplier{}
@@ -216,9 +200,7 @@ func TestHandleSessionDeleteKeepsPendingTombstoneWhenCatalogFailureIsAmbiguous(t
 		errs: []error{errors.New("catalog unavailable"), errors.New("catalog still unavailable")},
 	}
 	repo := &retryDeleteMetadataRepo{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-CATALOG-UNKNOWN", Seq: 1},
-		},
+		bySeq: &session.SessionMetadata{SessionID: "SID-CATALOG-UNKNOWN", Seq: 1},
 	}
 	coordinator := &stubSessionDeletionCoordinator{}
 	replier := &collectingReplier{}

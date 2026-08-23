@@ -241,9 +241,8 @@ func cloneStreamRequest(req *cliproxy.CompletionRequest) cliproxy.CompletionRequ
 		ReasoningEffort: req.ReasoningEffort,
 		Model:           req.Model,
 		Temperature:     req.Temperature,
+		ResponseFormat:  cloneResponseFormat(req.ResponseFormat),
 	}
-
-	cloned.ResponseFormat = cloneResponseFormat(req.ResponseFormat)
 
 	return cloned
 }

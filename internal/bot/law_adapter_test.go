@@ -82,7 +82,7 @@ func requireReplyCommandMatchesLawAdapterMeta(t *testing.T, got types.ReplyComma
 
 func TestServiceLawDepsPreserveOptions(t *testing.T) {
 	provider := lawbot.NewProvider(&stubLawClient{}, 1, 0, nil)
-	opts := &Options{LawOptions: LawOptions{
+	opts := &Options{
 		LawProvider:                provider,
 		LawSystemPrompt:            "system",
 		LawDeveloperPrompt:         "developer",
@@ -91,7 +91,7 @@ func TestServiceLawDepsPreserveOptions(t *testing.T) {
 		LawKeywordExtractionPrompt: "keyword extraction",
 		LawFollowUpDeveloperPrompt: "follow-up",
 		LawNoResultsMsg:            "no results",
-	}}
+	}
 	service := &Service{
 		serviceCoreDeps:      &serviceCoreDeps{},
 		law:                  newServiceLawDeps(opts),

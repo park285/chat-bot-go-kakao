@@ -153,10 +153,8 @@ func (h ThreadReferenceHandler) buildSnapshot(
 	}
 
 	return threadReferencedDrawSnapshot{
-		drawEditPromptSnapshot: drawEditPromptSnapshot{
-			prompt:            s.buildDrawPromptWithSessionContext(ctx, meta, promptText),
-			systemInstruction: s.loadDrawSystemInstruction(),
-		},
-		state: state,
+		prompt:            s.buildDrawPromptWithSessionContext(ctx, meta, promptText),
+		systemInstruction: s.loadDrawSystemInstruction(),
+		state:             state,
 	}, true
 }

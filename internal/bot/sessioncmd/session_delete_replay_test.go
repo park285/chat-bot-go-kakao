@@ -13,9 +13,7 @@ import (
 func TestHandleSessionDeleteRetryConvergesAfterCommitFailure(t *testing.T) {
 	catalog := &retryDeleteCatalog{}
 	repo := &retryDeleteMetadataRepo{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-COMMIT-RETRY", Seq: 1},
-		},
+		bySeq: &session.SessionMetadata{SessionID: "SID-COMMIT-RETRY", Seq: 1},
 	}
 	coordinator := &stubSessionDeletionCoordinator{commitErr: errors.New("commit unavailable")}
 	replier := &collectingReplier{}
@@ -41,10 +39,8 @@ func TestHandleSessionDeleteRetryConvergesAfterCommitFailure(t *testing.T) {
 func TestHandleSessionDeleteRetryConvergesAfterMetadataFailure(t *testing.T) {
 	catalog := &retryDeleteCatalog{}
 	repo := &retryDeleteMetadataRepo{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			bySeq: &session.SessionMetadata{SessionID: "SID-METADATA-RETRY", Seq: 1},
-		},
-		errs: []error{errors.New("metadata unavailable"), errors.New("metadata still unavailable")},
+		bySeq: &session.SessionMetadata{SessionID: "SID-METADATA-RETRY", Seq: 1},
+		errs:  []error{errors.New("metadata unavailable"), errors.New("metadata still unavailable")},
 	}
 	coordinator := &stubSessionDeletionCoordinator{}
 	replier := &collectingReplier{}

@@ -56,9 +56,7 @@ func assertStructuredSimPromptMessages(t *testing.T, messages []cliproxy.Message
 func assertSimPromptValidationError(t *testing.T, err error) {
 	t.Helper()
 
-	var validationErr *promptValidationError
-
-	if !errors.As(err, &validationErr) {
+	if _, ok := errors.AsType[*promptValidationError](err); !ok {
 		t.Fatalf("Compose() error = %v, want promptValidationError", err)
 	}
 }

@@ -229,9 +229,7 @@ func (s Controller) appendSimulationHistory(ctx context.Context, meta *types.Mes
 }
 
 func (s Controller) handleSimComposeError(ctx context.Context, meta *types.MessageContext, err error) {
-	var validationErr *promptValidationError
-
-	if errors.As(err, &validationErr) {
+	if validationErr, ok := errors.AsType[*promptValidationError](err); ok {
 		s.Deps.Runtime.HandleGuardFailure(ctx, meta, validationErr.cause)
 
 		return

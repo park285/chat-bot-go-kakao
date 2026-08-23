@@ -181,11 +181,16 @@ func (t *Target) buildBotConfig(
 		return nil, "", fmt.Errorf("generate Iris bot token: %w", err)
 	}
 
+	listenerAddr := listener.Addr()
+	if listenerAddr == nil {
+		return nil, "", errors.New("target listener has no address")
+	}
+
 	loadedConfig, err := loadTargetBotConfig(targetEnvironment{
 		runtimeDir:        t.runtimeDir,
 		h3Addr:            securityConfig.H3Addr,
 		certificates:      certificates,
-		irisBaseURL:       "http://" + listener.Addr().String(),
+		irisBaseURL:       "http://" + listenerAddr.String(),
 		webhookToken:      webhookToken,
 		irisBotToken:      botToken,
 		requestTimeout:    securityConfig.Limits.RequestTimeout,

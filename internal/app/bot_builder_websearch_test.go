@@ -12,7 +12,7 @@ func TestBuildWebSearchDisabledDoesNotRequireProviderOrAssets(t *testing.T) {
 	t.Parallel()
 
 	result, err := buildWebSearch(&botBuildInput{Cfg: &config.Config{
-		WebSearchConfig: config.WebSearchConfig{WebSearchMode: config.WebSearchModeDisabled},
+		WebSearchMode: config.WebSearchModeDisabled,
 	}}, nil)
 	if err != nil || result.native || result.grounder != nil {
 		t.Fatalf("buildWebSearch() = (%#v, %v), want disabled", result, err)
@@ -23,7 +23,7 @@ func TestBuildWebSearchNativeRequiresResponsesProviderWithoutAssets(t *testing.T
 	t.Parallel()
 
 	in := &botBuildInput{Cfg: &config.Config{
-		WebSearchConfig: config.WebSearchConfig{WebSearchMode: config.WebSearchModeNative},
+		WebSearchMode: config.WebSearchModeNative,
 	}}
 	unsupported := cliproxy.NewClient(
 		"http://127.0.0.1:1", "key", "model", "", 1,

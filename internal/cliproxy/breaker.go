@@ -308,9 +308,7 @@ func (b *responseBreaker) classifyBreakerResult(ctx context.Context, err error) 
 		return breakerResultSuccess
 	}
 
-	var excluded *breakerExcludedError
-
-	if errors.As(err, &excluded) {
+	if _, ok := errors.AsType[*breakerExcludedError](err); ok {
 		return breakerResultExcluded
 	}
 

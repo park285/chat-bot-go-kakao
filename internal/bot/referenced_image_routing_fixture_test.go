@@ -59,13 +59,13 @@ func newUnresolvedReplyFixture(t *testing.T) *unresolvedReplyFixture {
 	fixture.svc = newTestService(t,
 		&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{},
 		fixture.replier, allowGuard{}, &stubMetrics{},
-		Options{ImageOptions: ImageOptions{
+		Options{
 			ImageCreator:          fixture.creator,
 			ImageReplier:          fixture.imageReplier,
 			ObservedImageStore:    fixture.observed,
 			DrawStateStore:        fixture.drawStates,
 			ImageThreadGraftReady: true,
-		}},
+		},
 	)
 	fixture.svc.downloadImageFn = func(context.Context, string) (*image.ImageDownloadResult, error) {
 		fixture.downloadCalls++
@@ -138,13 +138,13 @@ func newResolvedReplyFixture(t *testing.T) *resolvedReplyFixture {
 	fixture.svc = newTestService(t,
 		&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{},
 		&stubReplier{}, allowGuard{}, &stubMetrics{},
-		Options{ImageOptions: ImageOptions{
+		Options{
 			ImageCreator:          fixture.creator,
 			ImageReplier:          fixture.imageReplier,
 			ObservedImageStore:    fixture.observed,
 			DrawStateStore:        fixture.drawStates,
 			ImageThreadGraftReady: true,
-		}},
+		},
 	)
 	fixture.svc.downloadImageFn = func(_ context.Context, imageURL string) (*image.ImageDownloadResult, error) {
 		fixture.downloadCalls++
@@ -230,13 +230,13 @@ func newThreadStateFixture(t *testing.T) *threadStateFixture {
 	fixture.svc = newTestService(t,
 		&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{},
 		&stubReplier{}, allowGuard{}, &stubMetrics{},
-		Options{ImageOptions: ImageOptions{
+		Options{
 			ImageCreator:          fixture.creator,
 			ImageReplier:          fixture.imageReplier,
 			ObservedImageStore:    fixture.observed,
 			DrawStateStore:        fixture.drawStates,
 			ImageThreadGraftReady: true,
-		}},
+		},
 	)
 	fixture.svc.downloadImageFn = func(context.Context, string) (*image.ImageDownloadResult, error) {
 		fixture.downloads++

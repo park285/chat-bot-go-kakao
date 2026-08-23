@@ -27,10 +27,8 @@ func TestRunClosesWorkersAfterListenerFailure(t *testing.T) {
 	closer := &trackingBotCloser{}
 	app := &App{
 		cfg: &config.Config{
-			HTTPServerConfig: config.HTTPServerConfig{
-				HTTPTransports:      []string{""},
-				HTTPShutdownTimeout: 100 * time.Millisecond,
-			},
+			HTTPTransports:        []string{""},
+			HTTPShutdownTimeout:   100 * time.Millisecond,
 			WorkerShutdownTimeout: 100 * time.Millisecond,
 		},
 		logger:    slog.New(slog.DiscardHandler),

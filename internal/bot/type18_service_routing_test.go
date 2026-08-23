@@ -31,7 +31,7 @@ func TestServiceRoutesType18ImageCapabilityThroughDirectAndReferencedPaths(t *te
 			}
 			generator := &stubGenerator{reply: testActionAnswer}
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{
-				ImageOptions: ImageOptions{MediaClient: client},
+				MediaClient: client,
 			})
 			t.Cleanup(func() { _ = svc.Close() })
 
@@ -73,7 +73,7 @@ func TestServiceRejectsType18NonImageWithoutLLMForDirectAndReferencedPaths(t *te
 			generator := &stubGenerator{reply: testActionAnswer}
 			replier := &stubReplier{}
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{
-				ImageOptions: ImageOptions{MediaClient: client},
+				MediaClient: client,
 			})
 			t.Cleanup(func() { _ = svc.Close() })
 
@@ -95,7 +95,7 @@ func TestServiceRejectsType18NonImageWithoutLLMForDirectAndReferencedPaths(t *te
 func TestServiceDoesNotPersistPlainType18AsObservedImage(t *testing.T) {
 	observedImages := imageobserved.NewInMemoryStore()
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
-		ImageOptions: ImageOptions{ObservedImageStore: observedImages},
+		ObservedImageStore: observedImages,
 	})
 	t.Cleanup(func() { _ = svc.Close() })
 

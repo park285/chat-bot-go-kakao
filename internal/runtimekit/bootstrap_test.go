@@ -92,14 +92,14 @@ func TestBuildRuntimeBootstrapMapsTelemetryConfigAndShutdown(t *testing.T) {
 	pingValkeyClient = func(context.Context, valkey.Client) error { return nil }
 	valkeyBootstrapMaxWait = 0
 
-	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{ObservabilityConfig: config.ObservabilityConfig{
+	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
 		OTelServiceName:      wantConfig.ServiceName,
 		OTelServiceVersion:   wantConfig.ServiceVersion,
 		OTelEnvironment:      wantConfig.Environment,
 		OTelExporterEndpoint: wantConfig.OTLPEndpoint,
 		OTelExporterInsecure: wantConfig.OTLPInsecure,
 		OTelTraceSampleRatio: wantConfig.SampleRate,
-	}})
+	})
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
 	}
@@ -221,7 +221,7 @@ func TestBuildRuntimeBootstrapDefaultMetricsGatedByConfig(t *testing.T) {
 	}
 
 	enabled, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
-		ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true},
+		MetricsEnabled: true,
 	})
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)

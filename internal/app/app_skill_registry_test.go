@@ -25,7 +25,7 @@ func TestLoadSkillRegistryLoadsConfiguredAssets(t *testing.T) {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	registry, err := loadSkillRegistry(&config.Config{AssetPathsConfig: config.AssetPathsConfig{SkillsDir: dir}})
+	registry, err := loadSkillRegistry(&config.Config{SkillsDir: dir})
 	if err != nil {
 		t.Fatalf("loadSkillRegistry() error = %v", err)
 	}
@@ -67,7 +67,7 @@ func TestLoadSkillRegistryRejectsInvalidConfiguredAssets(t *testing.T) {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	_, err := loadSkillRegistry(&config.Config{AssetPathsConfig: config.AssetPathsConfig{SkillsDir: dir}})
+	_, err := loadSkillRegistry(&config.Config{SkillsDir: dir})
 	if err == nil || !strings.Contains(err.Error(), "frontmatter") {
 		t.Fatalf("loadSkillRegistry() error = %v, want invalid asset rejection", err)
 	}

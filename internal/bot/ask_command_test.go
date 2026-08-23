@@ -108,10 +108,8 @@ func TestAskCommandResolveActiveSessionFalseReturnsEarly(t *testing.T) {
 	generator := &stubGenerator{reply: testActionAnswer}
 	queue := &askCommandRecordingQueue{accept: true}
 	svc := newAskCommandTestService(t, replier, metrics, generator, Options{
-		SessionManagementOptions: SessionManagementOptions{
-			Catalog:      &stubCatalogForResolve{},
-			MetadataRepo: &stubMetadataRepoForResolve{},
-		},
+		Catalog:      &stubCatalogForResolve{},
+		MetadataRepo: &stubMetadataRepoForResolve{},
 	})
 
 	svc.inlineCommandJobs = false

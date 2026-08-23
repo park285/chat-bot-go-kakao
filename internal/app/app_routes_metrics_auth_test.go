@@ -16,11 +16,11 @@ func TestRoutesMetricsAuthDoesNotGateHealth(t *testing.T) {
 
 	token := "0123456789abcdef0123456789abcdef"
 	app := &App{
-		cfg: &config.Config{ObservabilityConfig: config.ObservabilityConfig{
+		cfg: &config.Config{
 			MetricsEnabled:       true,
 			MetricsPublicEnabled: true,
 			MetricsAuthToken:     token,
-		}},
+		},
 		webhook: newTestWebhook(t.Context()),
 		metrics: observability.NewMetrics(),
 	}

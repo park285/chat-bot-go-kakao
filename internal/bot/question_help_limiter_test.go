@@ -23,7 +23,7 @@ func TestQuestionHelpCardsThrottleRepeatedUserRoomToFullPlaintext(t *testing.T) 
 	textReplies := &stubReplier{}
 	metrics := &stubMetrics{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, textReplies, allowGuard{}, metrics, Options{
-		ImageOptions: ImageOptions{ImageReplier: imageReplies},
+		ImageReplier: imageReplies,
 	})
 
 	svc.messages = messages

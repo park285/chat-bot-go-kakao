@@ -32,16 +32,14 @@ func TestRoutesPublicReadyDoesNotProbeDependenciesOnCacheMiss_84d30029(t *testin
 
 	app := &App{
 		cfg: &config.Config{
-			ObservabilityConfig: config.ObservabilityConfig{ReadyCacheTTL: time.Second},
-			IrisConfig: config.IrisConfig{
-				IrisBaseURL:               irisReady.URL,
-				IrisTransport:             "http1",
-				IrisBotToken:              "ready-token",
-				IrisClientTimeout:         time.Second,
-				IrisDialTimeout:           time.Second,
-				IrisResponseHeaderTimeout: time.Second,
-				IrisIdleConnTimeout:       time.Second,
-			},
+			ReadyCacheTTL:             time.Second,
+			IrisBaseURL:               irisReady.URL,
+			IrisTransport:             "http1",
+			IrisBotToken:              "ready-token",
+			IrisClientTimeout:         time.Second,
+			IrisDialTimeout:           time.Second,
+			IrisResponseHeaderTimeout: time.Second,
+			IrisIdleConnTimeout:       time.Second,
 		},
 		webhook: newTestWebhook(t.Context()),
 	}

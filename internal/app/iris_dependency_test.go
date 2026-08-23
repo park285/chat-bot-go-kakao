@@ -45,15 +45,13 @@ func TestIrisDependencyReadyReusesProvidedClient(t *testing.T) {
 
 	app := &App{
 		cfg: &config.Config{
-			IrisConfig: config.IrisConfig{
-				IrisBaseURL:               irisReady.URL,
-				IrisTransport:             "http1",
-				IrisBotToken:              "ready-token",
-				IrisClientTimeout:         time.Second,
-				IrisDialTimeout:           time.Second,
-				IrisResponseHeaderTimeout: time.Second,
-				IrisIdleConnTimeout:       time.Second,
-			},
+			IrisBaseURL:               irisReady.URL,
+			IrisTransport:             "http1",
+			IrisBotToken:              "ready-token",
+			IrisClientTimeout:         time.Second,
+			IrisDialTimeout:           time.Second,
+			IrisResponseHeaderTimeout: time.Second,
+			IrisIdleConnTimeout:       time.Second,
 		},
 		logger:     slog.New(slog.DiscardHandler),
 		irisClient: stub,
@@ -95,15 +93,13 @@ func TestIrisDependencyReadyBuildsClientWhenNoFallback(t *testing.T) {
 
 	app := &App{
 		cfg: &config.Config{
-			IrisConfig: config.IrisConfig{
-				IrisBaseURL:               irisReady.URL,
-				IrisTransport:             "http1",
-				IrisBotToken:              "ready-token",
-				IrisClientTimeout:         time.Second,
-				IrisDialTimeout:           time.Second,
-				IrisResponseHeaderTimeout: time.Second,
-				IrisIdleConnTimeout:       time.Second,
-			},
+			IrisBaseURL:               irisReady.URL,
+			IrisTransport:             "http1",
+			IrisBotToken:              "ready-token",
+			IrisClientTimeout:         time.Second,
+			IrisDialTimeout:           time.Second,
+			IrisResponseHeaderTimeout: time.Second,
+			IrisIdleConnTimeout:       time.Second,
 		},
 		logger: slog.New(slog.DiscardHandler),
 	}

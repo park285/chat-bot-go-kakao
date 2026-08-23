@@ -104,7 +104,7 @@ func TestIrisMessageHandlerObserverRouteStoresDirectImageWithoutPipeline(t *test
 		replier,
 		allowGuard{},
 		nil,
-		Options{ImageOptions: ImageOptions{ObservedImageStore: observed}},
+		Options{ObservedImageStore: observed},
 	)
 	t.Cleanup(func() { _ = service.Close() })
 
@@ -173,7 +173,7 @@ func TestIrisMessageHandlerObserverRouteIgnoresInvalidDirectImage(t *testing.T) 
 				&stubReplier{},
 				allowGuard{},
 				nil,
-				Options{ImageOptions: ImageOptions{ObservedImageStore: observed}},
+				Options{ObservedImageStore: observed},
 			)
 			t.Cleanup(func() { _ = service.Close() })
 

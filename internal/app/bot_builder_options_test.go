@@ -27,12 +27,10 @@ func TestBuildAsyncOptions_MapsConfig(t *testing.T) {
 	t.Parallel()
 
 	cfg := &config.Config{
-		ImageConfig: config.ImageConfig{
-			CommandWorkers:   9,
-			CommandQueueSize: 13,
-			DrawWorkers:      4,
-			DrawQueueSize:    17,
-		},
+		CommandWorkers:   9,
+		CommandQueueSize: 13,
+		DrawWorkers:      4,
+		DrawQueueSize:    17,
 	}
 
 	got := buildAsyncOptions(cfg)
@@ -57,12 +55,12 @@ func TestBuildAsyncOptions_MapsConfig(t *testing.T) {
 func TestBuildBotOptionsMapsQuestionStatusConfig(t *testing.T) {
 	t.Parallel()
 
-	cfg := &config.Config{AIUsageConfig: config.AIUsageConfig{
+	cfg := &config.Config{
 		AIUsageRetentionDays:        45,
 		QuestionStatusLookupTimeout: 750 * time.Millisecond,
 		AIUsageWriteTimeout:         900 * time.Millisecond,
 		AIUsagePruneTimeout:         3 * time.Second,
-	}}
+	}
 
 	options := buildBotOptions(t.Context(), &botBuildInput{Cfg: cfg}, &botCoreDeps{}, false, structuredOutputRuntime{})
 	if options.AIUsageRetentionDays != 45 || options.QuestionStatusLookupTimeout != 750*time.Millisecond || options.AIUsageWriteTimeout != 900*time.Millisecond || options.AIUsagePruneTimeout != 3*time.Second {
@@ -117,7 +115,7 @@ func TestBuildLawOptions_MapsInput(t *testing.T) {
 	provider := &lawbot.Provider{}
 	in := &botBuildInput{
 		Cfg: &config.Config{
-			StreamConfig: config.StreamConfig{LawKeywordExtractionTimeout: 8 * time.Second},
+			LawKeywordExtractionTimeout: 8 * time.Second,
 		},
 		LawProvider:                provider,
 		LawSystemPrompt:            "sys",
@@ -179,7 +177,7 @@ func TestBuildBotImageOptions_MapsDeps(t *testing.T) {
 
 	in := &botBuildInput{
 		Cfg: &config.Config{
-			ImageConfig: config.ImageConfig{ImageThreadGraftReady: true},
+			ImageThreadGraftReady: true,
 		},
 	}
 	deps := &botCoreDeps{
@@ -284,11 +282,9 @@ func TestBuildBotStreamOptions_MapsConfig(t *testing.T) {
 	t.Parallel()
 
 	cfg := &config.Config{
-		CLIProxyConfig: config.CLIProxyConfig{CLIProxyStreamTimeout: 90 * time.Second},
-		StreamConfig: config.StreamConfig{
-			StreamNotifyFirstDelay:  11 * time.Second,
-			StreamNotifySecondDelay: 41 * time.Second,
-		},
+		CLIProxyStreamTimeout:   90 * time.Second,
+		StreamNotifyFirstDelay:  11 * time.Second,
+		StreamNotifySecondDelay: 41 * time.Second,
 	}
 
 	got := buildBotStreamOptions(cfg)
@@ -312,7 +308,7 @@ func TestBuildSessionManagementOptions_MapsInput(t *testing.T) {
 	const wantModel = "gpt-session-test"
 
 	cfg := &config.Config{
-		CLIProxyConfig: config.CLIProxyConfig{CLIProxyModel: wantModel},
+		CLIProxyModel: wantModel,
 	}
 
 	cfg.Session.MaxListSize = 21

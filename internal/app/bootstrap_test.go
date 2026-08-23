@@ -19,17 +19,15 @@ func testBootstrapConfig(t *testing.T, metricsEnabled bool) *config.Config {
 	t.Helper()
 
 	return &config.Config{
-		LogLevel:      slog.LevelInfo,
-		LogDir:        t.TempDir(),
-		LogFile:       defaultLogFileName,
-		LogMaxSizeMB:  5,
-		LogMaxBackups: 5,
-		LogMaxAgeDays: 30,
-		ValkeyURL:     testValkeyURL,
-		ObservabilityConfig: config.ObservabilityConfig{
-			MetricsEnabled:  metricsEnabled,
-			OTelServiceName: testServiceName,
-		},
+		LogLevel:        slog.LevelInfo,
+		LogDir:          t.TempDir(),
+		LogFile:         defaultLogFileName,
+		LogMaxSizeMB:    5,
+		LogMaxBackups:   5,
+		LogMaxAgeDays:   30,
+		ValkeyURL:       testValkeyURL,
+		MetricsEnabled:  metricsEnabled,
+		OTelServiceName: testServiceName,
 	}
 }
 

@@ -89,9 +89,7 @@ func (s Controller) persistSimulationState(ctx context.Context, meta *types.Mess
 }
 
 func unwrapSimStateValidationError(err error) error {
-	var validationErr *promptValidationError
-
-	if errors.As(err, &validationErr) {
+	if validationErr, ok := errors.AsType[*promptValidationError](err); ok {
 		return validationErr.cause
 	}
 

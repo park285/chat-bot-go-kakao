@@ -32,27 +32,27 @@ func TestBriefRendererRenderMatchesGolden(t *testing.T) {
 		},
 		Decisions: []memtypes.DecisionItem{
 			{
-				Item:     memtypes.Item{ID: testDecisionID, Status: StatusActive, Priority: PriorityHigh, LastTouchedTurnID: 9},
+				ID: testDecisionID, Status: StatusActive, Priority: PriorityHigh, LastTouchedTurnID: 9,
 				Decision: "recent list는 oldest -> newest로 저장한다.",
 			},
 			{
-				Item:     memtypes.Item{ID: "decision_002", Status: StatusActive, Priority: PriorityNormal, LastTouchedTurnID: 8},
+				ID: "decision_002", Status: StatusActive, Priority: PriorityNormal, LastTouchedTurnID: 8,
 				Decision: "patch generator는 Structured Outputs를 사용한다.",
 			},
 		},
 		OpenItems: []memtypes.OpenItem{{
-			Item:  memtypes.Item{ID: "open_001", Text: "real Valkey smoke test를 추가한다.", Status: StatusActive, Priority: PriorityNormal, LastTouchedTurnID: 7},
+			ID: "open_001", Text: "real Valkey smoke test를 추가한다.", Status: StatusActive, Priority: PriorityNormal, LastTouchedTurnID: 7,
 			Owner: OwnerAssistant,
 		}},
 		Artifacts: []memtypes.ArtifactItem{
 			{
-				Item:  memtypes.Item{ID: "artifact_001", Status: StatusActive, Priority: PriorityHigh, LastTouchedTurnID: 9},
+				ID: "artifact_001", Status: StatusActive, Priority: PriorityHigh, LastTouchedTurnID: 9,
 				Name:  "SESSION_MEMORY_SOFT_BUDGET_RATIO",
 				Kind:  "config",
 				Value: "0.55",
 			},
 			{
-				Item:  memtypes.Item{ID: "artifact_002", Status: StatusActive, Priority: PriorityNormal, LastTouchedTurnID: 8},
+				ID: "artifact_002", Status: StatusActive, Priority: PriorityNormal, LastTouchedTurnID: 8,
 				Name:  "chatbot:session:{sid}:recent",
 				Kind:  "key",
 				Value: "oldest->newest raw turns",

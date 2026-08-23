@@ -111,9 +111,7 @@ func (c *Composer) validatePromptBundle(messages []cliproxy.Message) error {
 }
 
 func (c *Composer) ValidationCause(err error) error {
-	var validationErr *ValidationError
-
-	if errors.As(err, &validationErr) {
+	if validationErr, ok := errors.AsType[*ValidationError](err); ok {
 		return validationErr.cause
 	}
 
@@ -172,9 +170,7 @@ func (c *Composer) sessionContextAllowed(text string, rejected, unavailable *int
 		return true
 	}
 
-	var blocked *promptguard.BlockedError
-
-	if errors.As(err, &blocked) {
+	if _, ok := errors.AsType[*promptguard.BlockedError](err); ok {
 		(*rejected)++
 	} else {
 		(*unavailable)++

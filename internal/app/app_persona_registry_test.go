@@ -19,9 +19,9 @@ func TestLoadPersonaRegistryBuildsFromRepoAssets(t *testing.T) {
 		t.Fatalf("NewStoreFromPath(prompts) error = %v", err)
 	}
 
-	cfg := &config.Config{AssetPathsConfig: config.AssetPathsConfig{
+	cfg := &config.Config{
 		PersonasPath: filepath.Join("..", "..", "configs", "personas.yml"),
-	}}
+	}
 
 	registry, err := loadPersonaRegistry(cfg, promptStore)
 	if err != nil {
@@ -100,7 +100,7 @@ func TestLoadPersonaRegistryFailsClosedOnMissingAssets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			cfg := &config.Config{AssetPathsConfig: config.AssetPathsConfig{PersonasPath: tc.personasPath}}
+			cfg := &config.Config{PersonasPath: tc.personasPath}
 
 			registry, err := loadPersonaRegistry(cfg, promptStore)
 			if err == nil {
@@ -125,7 +125,7 @@ func TestLoadPersonaRegistryRejectsAnchorlessPersonaFile(t *testing.T) {
 	personasPath := filepath.Join(t.TempDir(), "personas.yml")
 	writeTestFile(t, personasPath, "persona:\n  miku:\n    anchor: \"only miku\"\n")
 
-	cfg := &config.Config{AssetPathsConfig: config.AssetPathsConfig{PersonasPath: personasPath}}
+	cfg := &config.Config{PersonasPath: personasPath}
 
 	if _, err := loadPersonaRegistry(cfg, promptStore); err == nil {
 		t.Fatal("loadPersonaRegistry() error = nil, want a missing anchor failure")

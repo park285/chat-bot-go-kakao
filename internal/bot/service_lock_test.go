@@ -252,12 +252,10 @@ func TestCommandLockTimeoutIncludesQueueWait(t *testing.T) {
 	t.Parallel()
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{
-		AsyncOptions: AsyncOptions{
-			CommandWorkers:        2,
-			CommandQueueSize:      4,
-			CommandMaxQueueAge:    20 * time.Millisecond,
-			CommandCleanupTimeout: 30 * time.Millisecond,
-		}, GenerationTimeout: 10 * time.Millisecond,
+		CommandWorkers:        2,
+		CommandQueueSize:      4,
+		CommandMaxQueueAge:    20 * time.Millisecond,
+		CommandCleanupTimeout: 30 * time.Millisecond, GenerationTimeout: 10 * time.Millisecond,
 		ImageVisionTimeout: 90 * time.Millisecond,
 	})
 

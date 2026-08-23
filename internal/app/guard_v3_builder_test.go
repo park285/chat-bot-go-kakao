@@ -19,7 +19,7 @@ import (
 func TestBuildPromptGuardUsesEmbeddedV3WithOptionalRulesOnlyOverlay(t *testing.T) {
 	t.Parallel()
 
-	base, err := buildPromptGuard(&botBuildInput{Cfg: &config.Config{GuardConfig: config.GuardConfig{GuardEnabled: true}}})
+	base, err := buildPromptGuard(&botBuildInput{Cfg: &config.Config{GuardEnabled: true}})
 	if err != nil {
 		t.Fatalf("buildPromptGuard(default) error = %v", err)
 	}
@@ -44,10 +44,10 @@ rules:
     weight: 0.6
 `)
 
-	overlay, err := buildPromptGuard(&botBuildInput{Cfg: &config.Config{GuardConfig: config.GuardConfig{
+	overlay, err := buildPromptGuard(&botBuildInput{Cfg: &config.Config{
 		GuardEnabled:      true,
 		GuardRulepacksDir: overlayDir,
-	}}})
+	}})
 	if err != nil {
 		t.Fatalf("buildPromptGuard(overlay) error = %v", err)
 	}
@@ -95,10 +95,10 @@ rules:
 			dir := t.TempDir()
 			writeGuardOverlay(t, dir, tc.content)
 
-			_, err := buildPromptGuard(&botBuildInput{Cfg: &config.Config{GuardConfig: config.GuardConfig{
+			_, err := buildPromptGuard(&botBuildInput{Cfg: &config.Config{
 				GuardEnabled:      true,
 				GuardRulepacksDir: dir,
-			}}})
+			}})
 			if err == nil {
 				t.Fatal("buildPromptGuard() error = nil")
 			}
@@ -106,10 +106,10 @@ rules:
 	}
 
 	missing := filepath.Join(t.TempDir(), "missing")
-	if _, err := buildPromptGuard(&botBuildInput{Cfg: &config.Config{GuardConfig: config.GuardConfig{
+	if _, err := buildPromptGuard(&botBuildInput{Cfg: &config.Config{
 		GuardEnabled:      true,
 		GuardRulepacksDir: missing,
-	}}}); err == nil {
+	}}); err == nil {
 		t.Fatal("buildPromptGuard(missing overlay) error = nil")
 	}
 }
@@ -122,7 +122,7 @@ func TestBuildPromptGuardLogsPolicyDigestOnce(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 
 	guard, err := buildPromptGuard(&botBuildInput{
-		Cfg:    &config.Config{GuardConfig: config.GuardConfig{GuardEnabled: true}},
+		Cfg:    &config.Config{GuardEnabled: true},
 		Logger: logger,
 	})
 	if err != nil {
@@ -145,7 +145,7 @@ func TestBuildPromptGuardWiresBoundedEvaluationMetrics(t *testing.T) {
 	metrics := observability.NewMetrics()
 
 	guard, err := buildPromptGuard(&botBuildInput{
-		Cfg:     &config.Config{GuardConfig: config.GuardConfig{GuardEnabled: true}},
+		Cfg:     &config.Config{GuardEnabled: true},
 		Logger:  slog.New(slog.DiscardHandler),
 		Metrics: metrics,
 	})

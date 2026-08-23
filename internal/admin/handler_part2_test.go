@@ -119,9 +119,7 @@ func TestBuildStatusResponse(t *testing.T) {
 	t.Parallel()
 
 	resp := BuildStatusResponse(&config.Config{
-		GuardConfig: config.GuardConfig{
-			GuardEnabled: true,
-		},
+		GuardEnabled: true,
 		Session: config.SessionConfig{
 			MaxTurns: 12,
 		},

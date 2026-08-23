@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-GOLANGCI_LINT_VERSION="${GOLANGCI_LINT_VERSION:-v2.12.2}"
+GOLANGCI_LINT_VERSION="${GOLANGCI_LINT_VERSION:-v2.13.1}"
 
 configure_golangci_lint_cache() {
   if [[ -n "${GOLANGCI_LINT_CACHE:-}" ]]; then

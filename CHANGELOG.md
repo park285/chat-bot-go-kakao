@@ -7,6 +7,13 @@
 
 ## 미출시
 
+### 변경
+
+- Go 기준을 `1.27.0`으로, builder 이미지를 `golang:1.27.0-trixie`(digest pin)로, `golangci-lint`를
+  `v2.13.1`로 올렸습니다. Go 1.27 `go fix` modernizer 재작성(`errors.AsType`, 내장 필드 리터럴)을
+  적용하고 gofumpt 설정을 `extra.group-params`로 옮겼습니다. user lock 토큰 생성은
+  `github.com/google/uuid` 대신 Go 1.27 표준 `uuid`를 사용합니다.
+
 ## v1.3.0 - 2026-08-21
 
 ### 추가

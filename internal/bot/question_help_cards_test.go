@@ -71,7 +71,7 @@ func TestQuestionHelpCommandsSendCompactStatusAndEmbeddedCards(t *testing.T) {
 			textReplies := &stubReplier{}
 			generator := &stubGenerator{reply: "must not run"}
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, textReplies, allowGuard{}, nil, Options{
-				ImageOptions:  ImageOptions{ImageReplier: imageReplies},
+				ImageReplier:  imageReplies,
 				QuotaEnforcer: quota.NewEnforcer(quotaRepo, 3, nil),
 			})
 
@@ -130,7 +130,7 @@ func assertQuestionHelpCardReplies(t *testing.T, imageReplies *statusImageReplie
 
 func TestQuestionHelpCardsFallBackToSequentialImageReplies(t *testing.T) {
 	imageReplies := &singleStatusImageReplier{}
-	svc := &Service{serviceImageDeps: serviceImageDeps{imageReplier: imageReplies}}
+	svc := &Service{imageReplier: imageReplies}
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "help-fallback-1"}
 
 	if err := sendQuestionHelpCards(t.Context(), svc, meta); err != nil {
@@ -158,7 +158,7 @@ func TestQuestionHelpExplicitTextCommandSkipsCards(t *testing.T) {
 	textReplies := &stubReplier{}
 	generator := &stubGenerator{reply: "must not run"}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, textReplies, allowGuard{}, nil, Options{
-		ImageOptions: ImageOptions{ImageReplier: imageReplies},
+		ImageReplier: imageReplies,
 	})
 
 	svc.messages = messages
@@ -211,7 +211,7 @@ func TestQuestionHelpFallsBackToFullPlaintextWithTypedNilImageReplier(t *testing
 
 	textReplies := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, textReplies, allowGuard{}, nil, Options{
-		ImageOptions: ImageOptions{ImageReplier: imageReplies},
+		ImageReplier: imageReplies,
 	})
 
 	svc.messages = messages
@@ -252,7 +252,7 @@ func TestQuestionHelpImageFailureRetryFallsBackToPlaintextWithinWindow(t *testin
 	textReplies := &stubReplier{}
 	metrics := &stubMetrics{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, textReplies, allowGuard{}, metrics, Options{
-		ImageOptions: ImageOptions{ImageReplier: imageReplies},
+		ImageReplier: imageReplies,
 	})
 
 	svc.messages = messages
@@ -302,7 +302,7 @@ func TestQuestionHelpCardsPreserveStoredThreadRoute(t *testing.T) {
 			textReplies := &stubReplier{}
 			preferences := &stubUserPreferences{threadReplies: test.enabled, threadRepliesSet: true}
 			svc := newTestService(t, &stubSessionStore{}, preferences, &stubGenerator{}, textReplies, allowGuard{}, nil, Options{
-				ImageOptions: ImageOptions{ImageReplier: imageReplies},
+				ImageReplier: imageReplies,
 			})
 
 			svc.HandleIncoming(t.Context(), &types.IncomingMessage{Text: "!도움 질문", RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: captureTestThreadID, ThreadScope: 2})

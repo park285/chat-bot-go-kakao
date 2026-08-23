@@ -8,10 +8,8 @@ import (
 
 func TestMentionInboxPolicyPreservesConfiguredZeroRecentWindow(t *testing.T) {
 	policy := mentionInboxPolicy(&config.Config{
-		MentionInboxConfig: config.MentionInboxConfig{
-			MentionInboxEnabled:      true,
-			MentionInboxRecentWindow: 0,
-		},
+		MentionInboxEnabled:      true,
+		MentionInboxRecentWindow: 0,
 	})
 
 	if policy.RecentWindow != 0 {
@@ -21,11 +19,9 @@ func TestMentionInboxPolicyPreservesConfiguredZeroRecentWindow(t *testing.T) {
 
 func TestMentionInboxPolicyPreservesRoomAndUserOptOuts(t *testing.T) {
 	policy := mentionInboxPolicy(&config.Config{
-		MentionInboxConfig: config.MentionInboxConfig{
-			MentionInboxEnabled:         true,
-			MentionInboxDisabledRoomIDs: []string{"123"},
-			MentionInboxDisabledUserIDs: []string{"456"},
-		},
+		MentionInboxEnabled:         true,
+		MentionInboxDisabledRoomIDs: []string{"123"},
+		MentionInboxDisabledUserIDs: []string{"456"},
 	})
 
 	if len(policy.DisabledRoomIDs) != 1 || policy.DisabledRoomIDs[0] != "123" {

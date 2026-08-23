@@ -303,38 +303,32 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 	}
 
 	cfg := &config.Config{
-		AdminConfig: config.AdminConfig{
-			AdminAuditMaxEntries: 100,
-			AdminAuditRetention:  24 * time.Hour,
-		}, IrisConfig: config.IrisConfig{
-			IrisTransport:             "http1",
-			IrisClientTimeout:         3 * time.Second,
-			IrisDialTimeout:           time.Second,
-			IrisResponseHeaderTimeout: 2 * time.Second,
-			IrisIdleConnTimeout:       90 * time.Second,
-			IrisMaxIdleConns:          10,
-			IrisMaxIdleConnsPerHost:   10,
-		}, CLIProxyConfig: config.CLIProxyConfig{
-			CLIProxyBaseURL: "http://proxy.example/v1",
-			CLIProxyAPIKey:  "proxy-key",
-			CLIProxyModel:   "gpt-test",
-			CLIProxyTimeout: 5 * time.Second,
+		AdminAuditMaxEntries:      100,
+		AdminAuditRetention:       24 * time.Hour,
+		IrisTransport:             "http1",
+		IrisClientTimeout:         3 * time.Second,
+		IrisDialTimeout:           time.Second,
+		IrisResponseHeaderTimeout: 2 * time.Second,
+		IrisIdleConnTimeout:       90 * time.Second,
+		IrisMaxIdleConns:          10,
+		IrisMaxIdleConnsPerHost:   10,
+		CLIProxyBaseURL:           "http://proxy.example/v1",
+		CLIProxyAPIKey:            "proxy-key",
+		CLIProxyModel:             "gpt-test",
+		CLIProxyTimeout:           5 * time.Second,
 
-			CLIProxyDialTimeout:           time.Second,
-			CLIProxyResponseHeaderTimeout: 2 * time.Second,
-			CLIProxyIdleConnTimeout:       90 * time.Second,
-			CLIProxyMaxIdleConns:          10,
-			CLIProxyMaxIdleConnsPerHost:   10,
-			CLIProxyBreakerEnabled:        false,
-		}, ImageConfig: config.ImageConfig{
-			ImageVisionTimeout:   90 * time.Second,
-			ImageVisionMinBudget: 30 * time.Second,
-		}, AssetPathsConfig: config.AssetPathsConfig{
-			MessagesPath:     paths.messagesPath,
-			PromptsPath:      paths.promptsPath,
-			PersonasPath:     paths.personasPath,
-			UserTemplatesDir: userTemplatesDir,
-		}, GuardConfig: config.GuardConfig{GuardEnabled: false},
+		CLIProxyDialTimeout:           time.Second,
+		CLIProxyResponseHeaderTimeout: 2 * time.Second,
+		CLIProxyIdleConnTimeout:       90 * time.Second,
+		CLIProxyMaxIdleConns:          10,
+		CLIProxyMaxIdleConnsPerHost:   10,
+		CLIProxyBreakerEnabled:        false,
+		ImageVisionTimeout:            90 * time.Second,
+		ImageVisionMinBudget:          30 * time.Second,
+		MessagesPath:                  paths.messagesPath,
+		PromptsPath:                   paths.promptsPath,
+		PersonasPath:                  paths.personasPath,
+		UserTemplatesDir:              userTemplatesDir, GuardEnabled: false,
 	}
 	applyTestWorkerProfile(cfg)
 

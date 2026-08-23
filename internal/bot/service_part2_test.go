@@ -33,9 +33,8 @@ func (s *stubGenerator) Complete(_ context.Context, input *cliproxy.CompletionRe
 		ReasoningEffort: input.ReasoningEffort,
 		Model:           input.Model,
 		Temperature:     input.Temperature,
+		ResponseFormat:  cloneResponseFormat(input.ResponseFormat),
 	}
-
-	copied.ResponseFormat = cloneResponseFormat(input.ResponseFormat)
 
 	s.input = copied
 	s.inputs = append(s.inputs, copied)

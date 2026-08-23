@@ -84,9 +84,7 @@ func drawReserveQuotaAdapter(s *Service) func(context.Context, string) (draw.Quo
 
 		wrappedErr := fmt.Errorf("reserve draw quota: %w", err)
 
-		var qe *quota.ExceededError
-
-		if errors.As(err, &qe) {
+		if qe, ok := errors.AsType[*quota.ExceededError](err); ok {
 			return drawReservation, &draw.QuotaExceeded{Used: qe.Used, Limit: qe.Limit}, false, wrappedErr
 		}
 

@@ -96,9 +96,7 @@ func checkSimCompactionChatText(guard PromptGuard, text string) (bool, error) {
 }
 
 func classifySimGuardError(err error) (blocked, unavailable bool) {
-	var rejected *promptguard.BlockedError
-
-	if errors.As(err, &rejected) {
+	if _, ok := errors.AsType[*promptguard.BlockedError](err); ok {
 		return true, false
 	}
 

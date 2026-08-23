@@ -33,12 +33,10 @@ func TestWithDefaultOptionsPreservesValidExplicitAskBudget(t *testing.T) {
 	const explicit = 11 * time.Minute
 
 	got := withDefaultOptions(&Options{
-		MarkdownReplier: &stubMarkdownReplier{},
-		StreamOptions:   StreamOptions{StreamGenerationTimeout: 10 * time.Minute},
-		AsyncOptions: AsyncOptions{
-			CommandCleanupTimeout: 15 * time.Second,
-			CommandAskJobTimeout:  explicit,
-		},
+		MarkdownReplier:         &stubMarkdownReplier{},
+		StreamGenerationTimeout: 10 * time.Minute,
+		CommandCleanupTimeout:   15 * time.Second,
+		CommandAskJobTimeout:    explicit,
 	})
 	applyTestWorkerOptions(got)
 
@@ -115,7 +113,7 @@ func TestValidateServiceOptionsRejectsTypedNilMediaClient(t *testing.T) {
 	var mediaClient *type18ServiceMediaClient
 
 	opts := withDefaultOptions(&Options{
-		ImageOptions:    ImageOptions{MediaClient: mediaClient},
+		MediaClient:     mediaClient,
 		MarkdownReplier: &stubMarkdownReplier{},
 	})
 	applyTestWorkerOptions(opts)

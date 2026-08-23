@@ -26,15 +26,13 @@ func TestRoutesReadyRuntimeIncludesStackWorkerIdentity(t *testing.T) {
 
 	app := &App{
 		cfg: &config.Config{
-			AdminConfig: config.AdminConfig{
-				AdminEnabled:    true,
-				AdminToken:      "ready-secret",
-				AdminUserIDs:    []string{testViewerUserID},
-				AdminUserRoles:  map[string]string{testViewerUserID: "viewer"},
-				AdminRateLimit:  100,
-				AdminRateWindow: time.Minute,
-			},
-			ImageConfig: config.ImageConfig{DrawWorkers: 4, DrawQueueSize: 32},
+			AdminEnabled:    true,
+			AdminToken:      "ready-secret",
+			AdminUserIDs:    []string{testViewerUserID},
+			AdminUserRoles:  map[string]string{testViewerUserID: "viewer"},
+			AdminRateLimit:  100,
+			AdminRateWindow: time.Minute,
+			DrawWorkers:     4, DrawQueueSize: 32,
 			WorkerProfile: &config.BotWorkerProfile{Loaded: workercontract.LoadedProfile{
 				Profile: workercontract.Profile{ContractVersion: 1, ProfileID: "chatbotgo-test"},
 				Hash:    "abc123",
@@ -82,18 +80,14 @@ func TestRoutesReadyRuntimeIncludesZeroDrawCountersWithoutMetricsBackend(t *test
 
 	app := &App{
 		cfg: &config.Config{
-			AdminConfig: config.AdminConfig{
-				AdminEnabled:    true,
-				AdminToken:      "ready-secret",
-				AdminUserIDs:    []string{testViewerUserID},
-				AdminUserRoles:  map[string]string{testViewerUserID: "viewer"},
-				AdminRateLimit:  100,
-				AdminRateWindow: time.Minute,
-			},
-			ImageConfig: config.ImageConfig{
-				DrawWorkers:   4,
-				DrawQueueSize: 32,
-			},
+			AdminEnabled:    true,
+			AdminToken:      "ready-secret",
+			AdminUserIDs:    []string{testViewerUserID},
+			AdminUserRoles:  map[string]string{testViewerUserID: "viewer"},
+			AdminRateLimit:  100,
+			AdminRateWindow: time.Minute,
+			DrawWorkers:     4,
+			DrawQueueSize:   32,
 		},
 		webhook:    newTestWebhook(t.Context()),
 		readyCache: cache,

@@ -63,7 +63,7 @@ func TestHandleAskKeepsSessionLockUntilAskLockIsAcquired(t *testing.T) {
 	locker := &askAcquireBarrierLocker{
 		base: userlock.NewInMemoryLocker(), askAttempted: make(chan struct{}), allowAsk: make(chan struct{}),
 	}
-	catalog := &deletionGapCatalog{stubCatalogForResolve: stubCatalogForResolve{activeSessionID: sessionID}}
+	catalog := &deletionGapCatalog{activeSessionID: sessionID}
 	metadata := &stubMetadataRepoForResolve{
 		metas: []session.SessionMetadata{{
 			SessionID: sessionID,
@@ -77,8 +77,8 @@ func TestHandleAskKeepsSessionLockUntilAskLockIsAcquired(t *testing.T) {
 	generator := &stubGenerator{reply: "old session answer"}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{
-		UserLocker:               locker,
-		SessionManagementOptions: SessionManagementOptions{Catalog: catalog, MetadataRepo: metadata},
+		UserLocker: locker,
+		Catalog:    catalog, MetadataRepo: metadata,
 	})
 	t.Cleanup(func() { require.NoError(t, svc.Close()) })
 
@@ -122,9 +122,7 @@ func TestResolveSessionAndAcquireAskReleasesSessionLockOnResolveFailure(t *testi
 	locker := userlock.NewInMemoryLocker()
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
 		UserLocker: locker,
-		SessionManagementOptions: SessionManagementOptions{
-			Catalog: &stubCatalogForResolve{activeErr: errors.New("catalog unavailable"), createErr: errors.New("create unavailable")}, MetadataRepo: &stubMetadataRepoForResolve{},
-		},
+		Catalog:    &stubCatalogForResolve{activeErr: errors.New("catalog unavailable"), createErr: errors.New("create unavailable")}, MetadataRepo: &stubMetadataRepoForResolve{},
 	})
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
@@ -152,7 +150,7 @@ func TestResolveSessionAndAcquireAskReleasesSessionLockOnAskLockFailure(t *testi
 		ThreadID:  "thread-ask-locked",
 	}}}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
-		UserLocker: locker, SessionManagementOptions: SessionManagementOptions{Catalog: catalog, MetadataRepo: metadata},
+		UserLocker: locker, Catalog: catalog, MetadataRepo: metadata,
 	})
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ActiveSessionID: sessionID}
@@ -187,7 +185,7 @@ func TestHandleAskQueueFailureReleasesResolvedAskLock(t *testing.T) {
 		ThreadID:  "thread-queue",
 	}}}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
-		UserLocker: locker, SessionManagementOptions: SessionManagementOptions{Catalog: catalog, MetadataRepo: metadata},
+		UserLocker: locker, Catalog: catalog, MetadataRepo: metadata,
 	})
 	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}

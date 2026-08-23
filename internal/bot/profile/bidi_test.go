@@ -79,7 +79,7 @@ func (lookup *bidiQueryLookup) SearchNicknameByExact(_ context.Context, _, query
 func TestNickSearchPreservesRawExactQueryButSanitizesReply(t *testing.T) {
 	const query = "과\u202e거"
 
-	lookup := &bidiQueryLookup{stubProfileLookup: stubProfileLookup{members: []NicknameMember{{UserID: "1", Nickname: "현재"}}}}
+	lookup := &bidiQueryLookup{members: []NicknameMember{{UserID: "1", Nickname: "현재"}}}
 	runtime := &stubReplyRuntime{}
 	controller := Controller{Deps: Deps{
 		ProfileLookup: lookup, Runtime: runtime, Messages: newNickSearchTestMessages(t), DesignatedNames: map[string]map[string]string{},

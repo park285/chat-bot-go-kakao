@@ -115,16 +115,14 @@ func upsertDecisions(items []memtypes.DecisionItem, patches []memtypes.PatchDeci
 		nextSeq++
 
 		items = append(items, memtypes.DecisionItem{
-			Item: memtypes.Item{
-				ID:                nextID("decision", nextSeq),
-				Text:              patch.Text,
-				Status:            patch.Status,
-				Priority:          patch.Priority,
-				EvidenceTurnIDs:   uniqueSortedInt64(patch.EvidenceTurnIDs),
-				LastTouchedTurnID: maxEvidence(patch.EvidenceTurnIDs),
-			},
-			Topic:    patch.Topic,
-			Decision: patch.Decision,
+			ID:                nextID("decision", nextSeq),
+			Text:              patch.Text,
+			Status:            patch.Status,
+			Priority:          patch.Priority,
+			EvidenceTurnIDs:   uniqueSortedInt64(patch.EvidenceTurnIDs),
+			LastTouchedTurnID: maxEvidence(patch.EvidenceTurnIDs),
+			Topic:             patch.Topic,
+			Decision:          patch.Decision,
 		})
 	}
 
@@ -150,15 +148,13 @@ func upsertOpenItems(items []memtypes.OpenItem, patches []memtypes.PatchOpenItem
 		nextSeq++
 
 		items = append(items, memtypes.OpenItem{
-			Item: memtypes.Item{
-				ID:                nextID("open", nextSeq),
-				Text:              patch.Text,
-				Status:            patch.Status,
-				Priority:          patch.Priority,
-				EvidenceTurnIDs:   uniqueSortedInt64(patch.EvidenceTurnIDs),
-				LastTouchedTurnID: maxEvidence(patch.EvidenceTurnIDs),
-			},
-			Owner: patch.Owner,
+			ID:                nextID("open", nextSeq),
+			Text:              patch.Text,
+			Status:            patch.Status,
+			Priority:          patch.Priority,
+			EvidenceTurnIDs:   uniqueSortedInt64(patch.EvidenceTurnIDs),
+			LastTouchedTurnID: maxEvidence(patch.EvidenceTurnIDs),
+			Owner:             patch.Owner,
 		})
 	}
 
@@ -188,17 +184,15 @@ func upsertArtifacts(items []memtypes.ArtifactItem, patches []memtypes.PatchArti
 		nextSeq++
 
 		items = append(items, memtypes.ArtifactItem{
-			Item: memtypes.Item{
-				ID:                nextID("artifact", nextSeq),
-				Text:              patch.Text,
-				Status:            patch.Status,
-				Priority:          patch.Priority,
-				EvidenceTurnIDs:   uniqueSortedInt64(patch.EvidenceTurnIDs),
-				LastTouchedTurnID: maxEvidence(patch.EvidenceTurnIDs),
-			},
-			Name:  patch.Name,
-			Kind:  patch.Kind,
-			Value: patch.Value,
+			ID:                nextID("artifact", nextSeq),
+			Text:              patch.Text,
+			Status:            patch.Status,
+			Priority:          patch.Priority,
+			EvidenceTurnIDs:   uniqueSortedInt64(patch.EvidenceTurnIDs),
+			LastTouchedTurnID: maxEvidence(patch.EvidenceTurnIDs),
+			Name:              patch.Name,
+			Kind:              patch.Kind,
+			Value:             patch.Value,
 		})
 	}
 

@@ -25,9 +25,7 @@ func IsProviderStatus(err error, statusCode int) bool {
 
 // ProviderStatusCode는 provider 본문을 노출하지 않고 HTTP status만 반환한다.
 func ProviderStatusCode(err error) (int, bool) {
-	var statusErr *providerStatusError
-
-	if errors.As(err, &statusErr) {
+	if statusErr, ok := errors.AsType[*providerStatusError](err); ok {
 		return statusErr.statusCode, true
 	}
 

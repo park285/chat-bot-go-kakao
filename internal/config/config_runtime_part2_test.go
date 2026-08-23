@@ -10,7 +10,7 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 	t.Setenv("VALKEY_URL", "redis://127.0.0.1:6379/9")
 	t.Setenv("PROMPTS_PATH", "shared-prompts.yml")
 
-	cfg := &Config{DatabaseConfig: DatabaseConfig{DatabaseURL: "keep-db"}, AssetPathsConfig: AssetPathsConfig{MessagesPath: "keep-messages"}}
+	cfg := &Config{DatabaseURL: "keep-db", MessagesPath: "keep-messages"}
 
 	if err := applySharedRuntimeEnvConfig(cfg); err != nil {
 		t.Fatalf("applySharedRuntimeEnvConfig() error = %v", err)

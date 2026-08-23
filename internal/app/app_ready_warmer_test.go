@@ -37,7 +37,7 @@ func TestWarmReadyCacheOnceAlwaysRecomputes(t *testing.T) {
 	t.Parallel()
 
 	app := &App{
-		cfg:        &config.Config{ObservabilityConfig: config.ObservabilityConfig{ReadyCacheTTL: time.Second}},
+		cfg:        &config.Config{ReadyCacheTTL: time.Second},
 		readyCache: newReadyStatusCache(time.Second),
 	}
 

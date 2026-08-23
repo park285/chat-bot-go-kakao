@@ -25,11 +25,9 @@ func TestShutdownHTTP3ServerForcesCloseAfterGraceDeadline(t *testing.T) {
 		<-r.Context().Done()
 	})
 	cfg := &config.Config{
-		H3Config: config.H3Config{
-			H3Addr:     testLocalhostAddr,
-			H3CertFile: certFile,
-			H3KeyFile:  keyFile,
-		},
+		H3Addr:     testLocalhostAddr,
+		H3CertFile: certFile,
+		H3KeyFile:  keyFile,
 	}
 
 	udp, err := (&net.ListenConfig{}).ListenPacket(t.Context(), "udp", testLocalhostAddr)

@@ -197,12 +197,12 @@ func TestBuildExistingIndexUsesNormalizedKeys(t *testing.T) {
 	index := BuildExistingIndex(memtypes.CanonicalState{
 		Facts: []memtypes.Item{{ID: testFactID, Text: " Go   1.26.1 사용 "}},
 		Decisions: []memtypes.DecisionItem{{
-			Item:     memtypes.Item{ID: testDecisionID},
+			ID:       testDecisionID,
 			Topic:    "Patch Generator",
 			Decision: "Structured Outputs",
 		}},
 		OpenItems: []memtypes.OpenItem{{
-			Item:  memtypes.Item{ID: "open_001", Text: " smoke test 추가 "},
+			ID: "open_001", Text: " smoke test 추가 ",
 			Owner: OwnerAssistant,
 		}},
 	})

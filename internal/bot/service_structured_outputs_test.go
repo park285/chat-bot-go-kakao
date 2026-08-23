@@ -17,12 +17,12 @@ func TestServiceStructuredOutputDepsPreserveOptions(t *testing.T) {
 	lawSchema := map[string]any{"law": true}
 	simSchema := map[string]any{"sim": true}
 
-	opts := &Options{StructuredOutputOptions: StructuredOutputOptions{
+	opts := &Options{
 		StructuredOutputsEnabled:  true,
 		StructuredOutputSchema:    botSchema,
 		StructuredOutputLawSchema: lawSchema,
 		StructuredOutputSimSchema: simSchema,
-	}}
+	}
 
 	got := newServicePromptDeps(opts)
 
@@ -96,11 +96,9 @@ func TestAskImageUsesStrictBotStructuredOutputs(t *testing.T) {
 
 	botSchema := map[string]any{"type": "object"}
 	svc := &Service{
-		servicePromptDeps: servicePromptDeps{
-			structuredOutput: serviceStructuredOutputDeps{
-				enabled: true,
-				schema:  botSchema,
-			},
+		structuredOutput: serviceStructuredOutputDeps{
+			enabled: true,
+			schema:  botSchema,
 		},
 	}
 

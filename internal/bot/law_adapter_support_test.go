@@ -32,19 +32,15 @@ func newLawTestService(t *testing.T, opts ...func(*lawTestService)) *lawTestServ
 	}
 
 	options := Options{
-		AsyncOptions:         AsyncOptions{},
-		GenerationTimeout:    time.Second,
-		SessionAppendTimeout: time.Second,
-		SessionManagementOptions: SessionManagementOptions{
-			DefaultChatModel: "gpt-5.4",
-		},
-		LawOptions: LawOptions{
-			LawProvider:                lawbot.NewProvider(h.lawClient, 10, 0, nil),
-			LawSystemPrompt:            testLawSystemPrompt,
-			LawDeveloperPrompt:         "law developer",
-			LawFollowUpDeveloperPrompt: "law followup developer",
-			LawNoResultsMsg:            testNoResults,
-		},
+		AsyncOptions:               AsyncOptions{},
+		GenerationTimeout:          time.Second,
+		SessionAppendTimeout:       time.Second,
+		DefaultChatModel:           "gpt-5.4",
+		LawProvider:                lawbot.NewProvider(h.lawClient, 10, 0, nil),
+		LawSystemPrompt:            testLawSystemPrompt,
+		LawDeveloperPrompt:         "law developer",
+		LawFollowUpDeveloperPrompt: "law followup developer",
+		LawNoResultsMsg:            testNoResults,
 	}
 
 	h.service = newTestService(
