@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 PROFILE_ID="chat-bot-go-kakao-v1"
 GOVULNCHECK_VERSION="v1.6.0"
-DEFAULT_DB_TEST_IMAGE="postgres:18.4@sha256:22c89fe0d0f507606260237fd55e51f6137f58b2d5bcf6152242b96d9fe8f9a4"
+DEFAULT_DB_TEST_IMAGE="postgres:18.6-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2"
 source "${ROOT_DIR}/scripts/ci/lib/nilaway.sh"
 
 requested_phase=""

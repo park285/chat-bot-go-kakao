@@ -53,8 +53,8 @@ func TestPostgres18LayoutRequiresDeliberateMajorUpgrade(t *testing.T) {
 		t.Fatalf("parse PostgreSQL 18 image patch version: %v", err)
 	}
 
-	if minor < 4 {
-		t.Fatalf("PostgreSQL image default must be 18.4 or newer, got 18.%d", minor)
+	if minor < 6 {
+		t.Fatalf("PostgreSQL image default must be 18.6 or newer, got 18.%d", minor)
 	}
 
 	pgdataPattern := regexp.MustCompile(`(?m)^[ \t]*PGDATA:[ \t]*/var/lib/postgresql/pgdata[ \t]*$`)
@@ -71,6 +71,10 @@ func TestPostgres18LayoutRequiresDeliberateMajorUpgrade(t *testing.T) {
 	if childMountPattern.MatchString(compose) {
 		t.Fatal("direct child data-directory mounts defeat the PostgreSQL 18 parent-volume upgrade contract")
 	}
+
+	if !strings.Contains(compose, "--locale-provider=builtin") || !strings.Contains(compose, "--builtin-locale=C.UTF-8") {
+		t.Fatal("PostgreSQL volume must be initialized with the builtin C.UTF-8 locale provider")
+	}
 }
 
 func TestPostgres18RuntimeContractAssets(t *testing.T) {
@@ -83,7 +87,8 @@ func TestPostgres18RuntimeContractAssets(t *testing.T) {
 
 	for _, required := range []string{
 		"server_version_num",
-		"180004",
+		"180006",
+		"datlocprovider",
 		"data_checksums",
 		"data_directory",
 		"/var/lib/postgresql/pgdata",
@@ -104,7 +109,8 @@ func TestPostgres18RuntimeContractAssets(t *testing.T) {
 
 	for _, required := range []string{
 		"server_version_num",
-		"180004",
+		"180006",
+		"datlocprovider",
 		"data_checksums",
 		"data_directory",
 		"io_method",

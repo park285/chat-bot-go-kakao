@@ -63,6 +63,7 @@ launch_ephemeral_postgres() {
     -e POSTGRES_USER=postgres \
     -e POSTGRES_PASSWORD="${DB_TEST_PASSWORD}" \
     -e POSTGRES_DB="${DB_TEST_DATABASE}" \
+    -e POSTGRES_INITDB_ARGS="--locale-provider=builtin --builtin-locale=C.UTF-8 --encoding=UTF8" \
     -e PGDATA=/var/lib/postgresql/data/pgdata \
     --tmpfs /var/lib/postgresql/data \
     -p 127.0.0.1::5432 \
