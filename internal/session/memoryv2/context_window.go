@@ -45,6 +45,7 @@ var knownContextWindowPrefixes = []struct {
 	{prefix: "gpt-5.1", window: 272000},
 	{prefix: "gemini-claude-opus-", window: 200000},
 	{prefix: "gemini-claude-sonnet-", window: 200000},
+	{prefix: "gemini-3.", window: 272000},
 	{prefix: "claude-opus", window: 200000},
 	{prefix: "claude-sonnet", window: 200000},
 	{prefix: "deepseek-v4", window: 1000000},
