@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-NILAWAY_VERSION="v0.0.0-20260728022246-eeeb1603aad0"
+NILAWAY_VERSION="v0.0.0-20260808063849-8649a03c818a"
 NILAWAY_GOMEMLIMIT="10GiB"
 
 nilaway_install_path() {

@@ -8,7 +8,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 PROFILE_ID="chat-bot-go-kakao-v1"
-GOVULNCHECK_VERSION="v1.6.0"
+GOVULNCHECK_VERSION="v1.7.0"
 DEFAULT_DB_TEST_IMAGE="postgres:18.6-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2"
 source "${ROOT_DIR}/scripts/ci/lib/nilaway.sh"
 
