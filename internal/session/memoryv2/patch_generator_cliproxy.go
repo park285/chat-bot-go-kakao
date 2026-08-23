@@ -2,10 +2,10 @@ package memoryv2
 
 import (
 	"context"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"time"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
@@ -29,7 +29,7 @@ type CompletionRequest struct {
 
 type StructuredOutput struct {
 	Name   string
-	Schema json.RawMessage
+	Schema jsontext.Value
 	Strict bool
 }
 
@@ -48,7 +48,7 @@ type CLIProxyPatchGenerator struct {
 	prompts PromptRenderer
 	model   string
 	timeout time.Duration
-	schema  json.RawMessage
+	schema  jsontext.Value
 }
 
 func NewCLIProxyPatchGenerator(
@@ -56,14 +56,14 @@ func NewCLIProxyPatchGenerator(
 	prompts PromptRenderer,
 	model string,
 	timeout time.Duration,
-	schema json.RawMessage,
+	schema jsontext.Value,
 ) *CLIProxyPatchGenerator {
 	return &CLIProxyPatchGenerator{
 		client:  client,
 		prompts: prompts,
 		model:   model,
 		timeout: timeout,
-		schema:  append(json.RawMessage(nil), schema...),
+		schema:  append(jsontext.Value(nil), schema...),
 	}
 }
 
@@ -102,7 +102,7 @@ func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchG
 		},
 		StructuredOutput: &StructuredOutput{
 			Name:   "session_memory_patch",
-			Schema: append(json.RawMessage(nil), g.schema...),
+			Schema: append(jsontext.Value(nil), g.schema...),
 			Strict: true,
 		},
 		ReasoningEffort: "none",
@@ -122,7 +122,7 @@ func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchG
 
 	var patch memtypes.Patch
 
-	if err := json.Unmarshal([]byte(res.Text), &patch); err != nil {
+	if err := jsonv2.Unmarshal([]byte(res.Text), &patch); err != nil {
 		return memtypes.Patch{}, fmt.Errorf("decode patch response: %w", err)
 	}
 
@@ -190,7 +190,7 @@ func renderPatchPromptData(input PatchGenInput) (map[string]string, error) {
 }
 
 func marshalJSON(value any) (string, error) {
-	raw, err := json.Marshal(value)
+	raw, err := jsonv2.Marshal(value)
 	if err != nil {
 		return "", fmt.Errorf("marshal prompt payload: %w", err)
 	}

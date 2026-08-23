@@ -1,13 +1,13 @@
 package app
 
 import (
+	jsonv2 "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
-	"github.com/park285/shared-go/pkg/workercontract"
+	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -133,8 +133,8 @@ func decodeReadyRuntimeBody(t *testing.T, data []byte) readyRuntimeBody {
 
 	var body readyRuntimeBody
 
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("json.Unmarshal(ready runtime) error = %v", err)
+	if err := jsonv2.Unmarshal(data, &body); err != nil {
+		t.Fatalf("jsonv2.Unmarshal(ready runtime) error = %v", err)
 	}
 
 	return body

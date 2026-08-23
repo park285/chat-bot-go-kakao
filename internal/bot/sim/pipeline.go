@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	promptguard "github.com/park285/shared-go/pkg/promptguard"
+	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"

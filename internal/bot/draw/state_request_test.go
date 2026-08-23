@@ -2,7 +2,7 @@ package draw
 
 import (
 	"bytes"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -165,7 +165,7 @@ func TestDrawStateRecordLegacyDecodeYieldsNonOpenScope(t *testing.T) {
 
 	var record drawStateRecord
 
-	if err := json.Unmarshal([]byte(legacy), &record); err != nil {
+	if err := jsonv2.Unmarshal([]byte(legacy), &record); err != nil {
 		t.Fatalf("Unmarshal legacy record error = %v", err)
 	}
 

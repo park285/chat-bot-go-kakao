@@ -1,6 +1,7 @@
 package cliproxy
 
 import (
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -8,8 +9,7 @@ import (
 	"testing"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
-	sharedllm "github.com/park285/shared-go/pkg/llm"
+	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 )
 
 func TestStreamKimi26ResponsesForcesTemperatureOne(t *testing.T) {
@@ -29,8 +29,8 @@ func TestStreamKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 
 	var body map[string]any
 
-	if err := json.Unmarshal(raw, &body); err != nil {
-		t.Fatalf("json.Unmarshal() error = %v", err)
+	if err := jsonv2.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("jsonv2.Unmarshal() error = %v", err)
 	}
 
 	if got := body["temperature"]; got != float64(1) {

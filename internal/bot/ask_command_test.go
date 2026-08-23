@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/park285/shared-go/pkg/workerpool"
+	"github.com/park285/shared-go/v2/pkg/workerpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"

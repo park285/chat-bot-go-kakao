@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/park285/shared-go/pkg/telemetry"
+	"github.com/park285/shared-go/v2/pkg/telemetry"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"

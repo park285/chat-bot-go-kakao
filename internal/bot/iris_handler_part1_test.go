@@ -1,7 +1,6 @@
 package bot
 
 import (
-	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -260,7 +259,7 @@ func TestIncomingMessageFromIrisTypeFromEventPayloadOnlyWhenTypeEmpty(t *testing
 		JSON: &webhook.MessageJSON{
 			UserID:       captureTestUserID,
 			Type:         "",
-			EventPayload: json.RawMessage(payload),
+			EventPayload: []byte(payload),
 		},
 	})
 
@@ -274,7 +273,7 @@ func TestIncomingMessageFromIrisTypeFromEventPayloadOnlyWhenTypeEmpty(t *testing
 		JSON: &webhook.MessageJSON{
 			UserID:       captureTestUserID,
 			Type:         testMessageTypeText,
-			EventPayload: json.RawMessage(payload),
+			EventPayload: []byte(payload),
 		},
 	})
 

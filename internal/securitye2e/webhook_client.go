@@ -7,7 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -169,7 +169,7 @@ func NewWebhookInvocationForSession(request Request, session Session) (WebhookIn
 }
 
 func (c *WebhookClient) Send(ctx context.Context, invocation WebhookInvocation) error {
-	body, err := json.Marshal(webhook.WebhookRequest{
+	body, err := jsonv2.Marshal(webhook.WebhookRequest{
 		MessageID: invocation.MessageID,
 		Text:      "!질문 " + invocation.Prompt,
 		Room:      invocation.Room,

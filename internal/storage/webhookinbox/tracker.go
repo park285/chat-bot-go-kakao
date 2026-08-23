@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/park285/shared-go/pkg/workerpool"
+	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
 
 const (

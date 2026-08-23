@@ -2,7 +2,7 @@ package runtimekit
 
 import (
 	"bufio"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -124,7 +124,7 @@ func assertLogEncoding(t *testing.T, contents string) {
 
 		var record map[string]any
 
-		if jsonErr := json.Unmarshal(line, &record); jsonErr != nil {
+		if jsonErr := jsonv2.Unmarshal(line, &record); jsonErr != nil {
 			t.Fatalf("JSON log line is invalid: %q: %v", line, jsonErr)
 		}
 	}

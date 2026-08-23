@@ -3,7 +3,7 @@ package cliproxy
 import (
 	"strings"
 
-	"github.com/park285/shared-go/pkg/llm/openaipreset"
+	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
 )
 
 type messageIR struct {

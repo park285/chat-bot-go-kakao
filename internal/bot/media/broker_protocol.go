@@ -1,11 +1,8 @@
 package media
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
+	jsonv2 "encoding/json/v2"
 	"fmt"
-	"io"
 	"strings"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
@@ -40,19 +37,10 @@ func (ref *MediaRef) UnmarshalJSON(data []byte) error {
 		MediaCount         *int    `json:"mediaCount"`
 	}
 
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-
 	var decoded wire
 
-	if err := decoder.Decode(&decoded); err != nil {
+	if err := jsonv2.Unmarshal(data, &decoded, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return fmt.Errorf("%w: ref JSON is invalid", ErrInvalidMediaRef)
-	}
-
-	var trailing any
-
-	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		return fmt.Errorf("%w: ref JSON has trailing data", ErrInvalidMediaRef)
 	}
 
 	if decoded.Version == nil || decoded.MessageID == nil || decoded.SourceGenerationID == nil ||
@@ -141,7 +129,7 @@ type ChunkResponse struct {
 
 // MarshalJSON는 canonical media chunk 필드만 출력한다.
 func (response ChunkResponse) MarshalJSON() ([]byte, error) {
-	raw, err := json.Marshal(struct {
+	raw, err := jsonv2.Marshal(struct {
 		ChunkBase64 string `json:"chunkBase64"`
 		TotalLength int64  `json:"totalLength"`
 		MIMEType    string `json:"mimeType"`
@@ -174,19 +162,10 @@ func (response *ChunkResponse) UnmarshalJSON(data []byte) error {
 		MediaCount  *int    `json:"mediaCount"`
 	}
 
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-
 	var decoded wire
 
-	if err := decoder.Decode(&decoded); err != nil {
+	if err := jsonv2.Unmarshal(data, &decoded, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return fmt.Errorf("%w: response JSON is invalid", ErrInvalidChunkResponse)
-	}
-
-	var trailing any
-
-	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		return fmt.Errorf("%w: response JSON has trailing data", ErrInvalidChunkResponse)
 	}
 
 	if decoded.ChunkBase64 == nil || decoded.TotalLength == nil || decoded.MIMEType == nil ||

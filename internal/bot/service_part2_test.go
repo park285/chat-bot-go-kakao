@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,8 +10,7 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v2/webhook"
-	json "github.com/park285/shared-go/pkg/json"
-	promptguard "github.com/park285/shared-go/pkg/promptguard"
+	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
@@ -95,11 +95,11 @@ func cloneResponseFormat(input *cliproxy.ResponseFormat) *cliproxy.ResponseForma
 	}
 
 	if input.Schema != nil {
-		raw, err := json.Marshal(input.Schema)
+		raw, err := jsonv2.Marshal(input.Schema)
 		if err == nil {
 			var schema map[string]any
 
-			if unmarshalErr := json.Unmarshal(raw, &schema); unmarshalErr == nil {
+			if unmarshalErr := jsonv2.Unmarshal(raw, &schema); unmarshalErr == nil {
 				cloned.Schema = schema
 			}
 		}

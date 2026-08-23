@@ -3,6 +3,7 @@ package hangang
 import (
 	"cmp"
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -10,8 +11,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 const (
@@ -165,7 +164,7 @@ func (c *Client) fetchJSON(ctx context.Context, endpoint string, dest any) error
 		return fmt.Errorf("unexpected status %s", resp.Status)
 	}
 
-	if err := json.Unmarshal(body, dest); err != nil {
+	if err := jsonv2.Unmarshal(body, dest); err != nil {
 		return fmt.Errorf("decode response json: %w", err)
 	}
 

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v2/webhook"
-	"github.com/park285/shared-go/pkg/workercontract"
-	"github.com/park285/shared-go/pkg/workerpool"
+	"github.com/park285/shared-go/v2/pkg/workercontract"
+	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
 
 type fakeStore struct {

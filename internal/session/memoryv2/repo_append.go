@@ -2,13 +2,13 @@ package memoryv2
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
@@ -44,12 +44,12 @@ func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendPara
 
 	userTurn, assistTurn := r.completeExchangeTurns(snapshot.RecentMeta, params)
 
-	userJSON, err := json.Marshal(userTurn)
+	userJSON, err := jsonv2.Marshal(userTurn)
 	if err != nil {
 		return memtypes.RecentMeta{}, fmt.Errorf("marshal user turn: %w", err)
 	}
 
-	assistJSON, err := json.Marshal(assistTurn)
+	assistJSON, err := jsonv2.Marshal(assistTurn)
 	if err != nil {
 		return memtypes.RecentMeta{}, fmt.Errorf("marshal assistant turn: %w", err)
 	}

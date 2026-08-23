@@ -5,10 +5,9 @@ import (
 	cryptorand "crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"mime"
 	"net/http"
 	"strings"
@@ -191,21 +190,14 @@ func (s *Server) decodeRequest(writer http.ResponseWriter, request *http.Request
 
 	request.Body = http.MaxBytesReader(writer, request.Body, s.limits.MaxPromptBytes+requestBodyOverhead)
 
-	decoder := json.NewDecoder(request.Body)
-	decoder.DisallowUnknownFields()
-
 	var body generateRequest
 
-	if err := decoder.Decode(&body); err != nil {
+	if err := jsonv2.UnmarshalRead(request.Body, &body, jsonv2.RejectUnknownMembers(true)); err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return "", codeRequestTooLarge, fmt.Errorf("decode oversized generate request: %w", err)
 		}
 
 		return "", codeInvalidRequest, fmt.Errorf("decode generate request: %w", err)
-	}
-
-	if err := requireJSONEOF(decoder); err != nil {
-		return "", codeInvalidRequest, fmt.Errorf("decode generate request trailing data: %w", err)
 	}
 
 	prompt := strings.TrimSpace(body.Prompt)
@@ -218,18 +210,6 @@ func (s *Server) decodeRequest(writer http.ResponseWriter, request *http.Request
 	}
 
 	return prompt, "", nil
-}
-
-func requireJSONEOF(decoder *json.Decoder) error {
-	var extra any
-
-	if err := decoder.Decode(&extra); errors.Is(err, io.EOF) {
-		return nil
-	} else if err != nil {
-		return fmt.Errorf("decode trailing JSON data: %w", err)
-	}
-
-	return errors.New("multiple JSON values")
 }
 
 func (s *Server) acquire() bool {
@@ -275,5 +255,5 @@ func writeJSON(writer http.ResponseWriter, status int, value any) {
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(status)
 
-	_ = json.NewEncoder(writer).Encode(value)
+	_ = jsonv2.MarshalWrite(writer, value)
 }

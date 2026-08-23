@@ -1,12 +1,12 @@
 package memoryv2
 
 import (
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
@@ -14,7 +14,7 @@ import (
 
 func decodeSnapshot(sid, stateRaw string, metaResp valkey.ValkeyResult, recentValues []string, recentMetaResp valkey.ValkeyResult) (memtypes.Snapshot, error) {
 	state := memtypes.CanonicalState{}
-	if err := json.Unmarshal([]byte(stateRaw), &state); err != nil {
+	if err := jsonv2.Unmarshal([]byte(stateRaw), &state); err != nil {
 		return memtypes.Snapshot{}, fmt.Errorf("unmarshal state json: %w", err)
 	}
 
@@ -69,7 +69,7 @@ func decodeRecentTurns(values []string) ([]memtypes.Turn, error) {
 	for _, value := range values {
 		var turn memtypes.Turn
 
-		if err := json.Unmarshal([]byte(value), &turn); err != nil {
+		if err := jsonv2.Unmarshal([]byte(value), &turn); err != nil {
 			return nil, fmt.Errorf("unmarshal turn: %w", err)
 		}
 

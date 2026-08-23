@@ -1,12 +1,12 @@
 package memoryv2
 
 import (
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
@@ -144,7 +144,7 @@ func TestLoadOrMigrateStateOnlySnapshotPreservesSummaryState(t *testing.T) {
 func mustMarshalState(t *testing.T, state *memtypes.CanonicalState) string {
 	t.Helper()
 
-	raw, err := json.Marshal(state)
+	raw, err := jsonv2.Marshal(state)
 	if err != nil {
 		t.Fatalf("Marshal(state) error = %v", err)
 	}

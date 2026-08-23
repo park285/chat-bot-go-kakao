@@ -2,7 +2,7 @@ package media
 
 import (
 	"bytes"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"testing"
 )
@@ -62,7 +62,7 @@ func TestParseReferencedSourcesKeepsSelectorOutOfAuthorizationIdentity(t *testin
 		t.Fatalf("referenced ref = %+v, want unchanged outer identity", ref)
 	}
 
-	raw, err := json.Marshal(ref)
+	raw, err := jsonv2.Marshal(ref)
 	if err != nil {
 		t.Fatalf("Marshal(ref) error = %v", err)
 	}
@@ -145,7 +145,7 @@ func TestImageSourceJSONRequiresExactlyOneVariant(t *testing.T) {
 	} {
 		var source ImageSource
 
-		if err := json.Unmarshal([]byte(raw), &source); !errors.Is(err, ErrInvalidImageSource) {
+		if err := jsonv2.Unmarshal([]byte(raw), &source); !errors.Is(err, ErrInvalidImageSource) {
 			t.Fatalf("Unmarshal(%s) error = %v, want ErrInvalidImageSource", raw, err)
 		}
 	}
@@ -169,7 +169,7 @@ func testCapabilityIdentity() CapabilityIdentity {
 func mustJSON(t *testing.T, value any) string {
 	t.Helper()
 
-	raw, err := json.Marshal(value)
+	raw, err := jsonv2.Marshal(value)
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}

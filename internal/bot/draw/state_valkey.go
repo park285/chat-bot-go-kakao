@@ -2,6 +2,7 @@ package draw
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -9,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -323,7 +323,7 @@ func decodeValkeyDrawStateCandidate(
 
 	var record drawStateRecord
 
-	if err := json.Unmarshal([]byte(raw), &record); err != nil {
+	if err := jsonv2.Unmarshal([]byte(raw), &record); err != nil {
 		return decodedValkeyDrawStateCandidate{}, errors.New("decode draw state record")
 	}
 

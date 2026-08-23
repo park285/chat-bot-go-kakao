@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/park285/shared-go/pkg/runtime/lifecycle"
+	"github.com/park285/shared-go/v2/pkg/runtime/lifecycle"
 )
 
 func (a *App) Run(ctx context.Context) error {

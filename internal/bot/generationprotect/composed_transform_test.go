@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	outputguard "github.com/park285/shared-go/pkg/outputguard"
+	outputguard "github.com/park285/shared-go/v2/pkg/outputguard"
 )
 
 func TestGenerationProtectionBlocksComposedProtectedCopy(t *testing.T) {

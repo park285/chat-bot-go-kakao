@@ -1,14 +1,14 @@
 package app
 
 import (
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/park285/shared-go/pkg/workercontract"
+	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
@@ -127,7 +127,7 @@ func TestMetricsListenerWorkerDiagnosticsAreAuthenticatedAndFailWithoutStaleQueu
 
 	var envelope workercontract.DiagnosticsEnvelope
 
-	if err := json.Unmarshal(diagnostics.Body.Bytes(), &envelope); err != nil {
+	if err := jsonv2.Unmarshal(diagnostics.Body.Bytes(), &envelope); err != nil {
 		t.Fatalf("decode diagnostics: %v", err)
 	}
 

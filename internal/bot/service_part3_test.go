@@ -3,6 +3,7 @@ package bot
 import (
 	"bytes"
 	"context"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"path/filepath"
 	"sync"
@@ -10,8 +11,7 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v2/webhook"
-	"github.com/park285/shared-go/pkg/httputil"
-	json "github.com/park285/shared-go/pkg/json"
+	"github.com/park285/shared-go/v2/pkg/httputil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
@@ -70,7 +70,7 @@ func applyStructuredOutputTestOptions(t *testing.T, opts *Options) {
 func structuredAnswerPayload(t *testing.T, answerBody string) string {
 	t.Helper()
 
-	payload, err := json.Marshal(map[string]any{
+	payload, err := jsonv2.Marshal(map[string]any{
 		"response_mode": answerReplyKind, "answer_body": answerBody, "artifact": nil,
 		"search_status": "not_applicable", "sources": []any{},
 	})

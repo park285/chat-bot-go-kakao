@@ -2,12 +2,11 @@ package memoryv2
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
@@ -33,7 +32,7 @@ func (c *stubCompletionClient) Complete(_ context.Context, req CompletionRequest
 		return *c.result, nil
 	}
 
-	raw, err := json.Marshal(memtypes.Patch{
+	raw, err := jsonv2.Marshal(memtypes.Patch{
 		PatchSchemaVersion: 1,
 		MergeVersion:       1,
 		SegmentSummary:     "segment summary",

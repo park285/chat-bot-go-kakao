@@ -2,12 +2,12 @@ package observed
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
@@ -51,7 +51,7 @@ func (s *ValkeyStore) StoreSources(ctx context.Context, meta *types.MessageConte
 		return fmt.Errorf("create observed image record: %w", err)
 	}
 
-	raw, err := json.Marshal(record)
+	raw, err := jsonv2.Marshal(record)
 	if err != nil {
 		return fmt.Errorf("encode observed image record: %w", err)
 	}
@@ -94,7 +94,7 @@ func (s *ValkeyStore) GetSources(ctx context.Context, meta *types.MessageContext
 
 	var record Record
 
-	if decodeErr := json.Unmarshal([]byte(raw), &record); decodeErr != nil {
+	if decodeErr := jsonv2.Unmarshal([]byte(raw), &record); decodeErr != nil {
 		return nil, false, fmt.Errorf("decode observed image record: %w", decodeErr)
 	}
 

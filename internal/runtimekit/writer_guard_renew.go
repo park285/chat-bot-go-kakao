@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/park285/shared-go/pkg/retry"
+	"github.com/park285/shared-go/v2/pkg/retry"
 	"github.com/valkey-io/valkey-go"
 )
 

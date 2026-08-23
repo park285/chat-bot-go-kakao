@@ -3,6 +3,7 @@ package anthropicmessages
 import (
 	"bytes"
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -11,8 +12,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
@@ -142,7 +141,7 @@ func (c *Client) Ground(ctx context.Context, query string) (websearch.Result, er
 		return websearch.Result{}, errors.New("anthropic messages grounding query is empty")
 	}
 
-	body, err := json.Marshal(c.buildRequest(query))
+	body, err := jsonv2.Marshal(c.buildRequest(query))
 	if err != nil {
 		return websearch.Result{}, fmt.Errorf("marshal anthropic messages request: %w", err)
 	}
@@ -185,7 +184,7 @@ func (c *Client) Ground(ctx context.Context, query string) (websearch.Result, er
 
 	var decoded messagesResponse
 
-	if err = json.Unmarshal(raw, &decoded); err != nil {
+	if err = jsonv2.Unmarshal(raw, &decoded); err != nil {
 		return websearch.Result{}, fmt.Errorf("decode anthropic messages response: %w", err)
 	}
 
@@ -235,7 +234,7 @@ func errorType(raw []byte) string {
 		} `json:"error"`
 	}
 
-	if err := json.Unmarshal(raw, &envelope); err != nil {
+	if err := jsonv2.Unmarshal(raw, &envelope); err != nil {
 		return ""
 	}
 

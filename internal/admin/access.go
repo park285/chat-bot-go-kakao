@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/park285/shared-go/pkg/httputil"
+	"github.com/park285/shared-go/v2/pkg/httputil"
 )
 
 type Role uint8

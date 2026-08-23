@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	shareddb "github.com/park285/shared-go/pkg/dbmigrate"
+	shareddb "github.com/park285/shared-go/v2/pkg/dbmigrate"
 
 	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )

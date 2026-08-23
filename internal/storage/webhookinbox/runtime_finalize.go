@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/park285/shared-go/pkg/workerpool"
+	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
 
 func (r *Runtime) finalizeTracked(parent context.Context, item Item, outcome workerpool.JobOutcome, handlerRan bool) {

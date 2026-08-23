@@ -4,13 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 // challengeBody는 PoW 챌린지 응답 본문이다.
@@ -25,7 +24,7 @@ type challengeBody struct {
 func solveAPIChallenge(ctx context.Context, body []byte) (http.Header, error) {
 	var challenge challengeBody
 
-	if err := json.Unmarshal(body, &challenge); err != nil {
+	if err := jsonv2.Unmarshal(body, &challenge); err != nil {
 		return nil, fmt.Errorf("parse challenge: %w", err)
 	}
 

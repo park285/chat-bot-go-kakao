@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"sync/atomic"
 
-	"github.com/park285/shared-go/pkg/obsmetrics"
+	"github.com/park285/shared-go/v2/pkg/obsmetrics"
 )
 
 var mentionDigestItemBuckets = []float64{1, 2, 5, 10, 20, 50}

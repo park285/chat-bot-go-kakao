@@ -2,14 +2,13 @@ package generation
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	sharedjson "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contextmessages"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
@@ -53,7 +52,7 @@ func extractAnswerBody(raw string) string {
 		AnswerBody string `json:"answer_body"`
 	}
 
-	if err := sharedjson.Unmarshal([]byte(trimmed), &payload); err == nil && strings.TrimSpace(payload.AnswerBody) != "" {
+	if err := jsonv2.Unmarshal([]byte(trimmed), &payload); err == nil && strings.TrimSpace(payload.AnswerBody) != "" {
 		return payload.AnswerBody
 	}
 

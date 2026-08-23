@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	"github.com/park285/shared-go/pkg/telemetry"
+	"github.com/park285/shared-go/v2/pkg/telemetry"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"

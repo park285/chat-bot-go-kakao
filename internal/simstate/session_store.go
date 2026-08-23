@@ -2,12 +2,12 @@ package simstate
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"slices"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -54,7 +54,7 @@ func (s *SessionStore) Load(ctx context.Context, roomID, threadID, userID string
 	for _, value := range slices.Backward(values) {
 		var turn session.Turn
 
-		if err := json.Unmarshal([]byte(value), &turn); err != nil {
+		if err := jsonv2.Unmarshal([]byte(value), &turn); err != nil {
 			return session.Session{}, fmt.Errorf("decode simulation session turn: %w", err)
 		}
 
@@ -82,7 +82,7 @@ func (s *SessionStore) AppendTurnPair(ctx context.Context, roomID, threadID, use
 		{Role: "user", Content: promptText, CreatedAt: now},
 		{Role: "assistant", Content: answer, CreatedAt: now},
 	} {
-		raw, err := json.Marshal(turn)
+		raw, err := jsonv2.Marshal(turn)
 		if err != nil {
 			return fmt.Errorf("encode simulation session turn: %w", err)
 		}

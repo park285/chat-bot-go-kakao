@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/park285/shared-go/pkg/envutil"
+	"github.com/park285/shared-go/v2/pkg/envutil"
 )
 
 const defaultMentionInboxRecentWindow = 10 * time.Minute

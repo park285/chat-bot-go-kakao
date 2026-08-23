@@ -2,6 +2,7 @@ package runtimekit
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -9,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 )
@@ -208,7 +207,7 @@ func TestRegisterHealthRoutes(t *testing.T) {
 
 	var readyPayload map[string]any
 
-	if err := json.Unmarshal(readyRecorder.Body.Bytes(), &readyPayload); err != nil {
+	if err := jsonv2.Unmarshal(readyRecorder.Body.Bytes(), &readyPayload); err != nil {
 		t.Fatalf("decode /ready response: %v", err)
 	}
 

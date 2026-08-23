@@ -2,7 +2,7 @@ package securitye2e
 
 import (
 	"context"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"mime"
@@ -163,17 +163,10 @@ func (s *AcceptanceServer) decode(request *http.Request, writer http.ResponseWri
 
 	request.Body = http.MaxBytesReader(writer, request.Body, maxBody)
 
-	decoder := json.NewDecoder(request.Body)
-	decoder.DisallowUnknownFields()
-
 	var body acceptanceRequest
 
-	if err := decoder.Decode(&body); err != nil {
+	if err := jsonv2.UnmarshalRead(request.Body, &body, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return nil, fmt.Errorf("decode acceptance request: %w", err)
-	}
-
-	if err := requireJSONEOF(decoder); err != nil {
-		return nil, fmt.Errorf("decode acceptance request trailing data: %w", err)
 	}
 
 	if len(body.Prompts) == 0 || len(body.Prompts) > acceptanceMaxPrompts {

@@ -2,10 +2,10 @@ package bot
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"log/slog"
 
 	"github.com/park285/iris-client-go/v2/webhook"
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/irisroute"
 )
@@ -106,7 +106,7 @@ func kakaoFeedTypeFromPayload(payload []byte) (int64, bool) {
 		FeedType *int64 `json:"feedType"`
 	}
 
-	if err := json.Unmarshal(payload, &envelope); err != nil || envelope.FeedType == nil {
+	if err := jsonv2.Unmarshal(payload, &envelope); err != nil || envelope.FeedType == nil {
 		return 0, false
 	}
 

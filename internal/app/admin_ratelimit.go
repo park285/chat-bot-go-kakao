@@ -3,7 +3,7 @@ package app
 import (
 	"time"
 
-	"github.com/park285/shared-go/pkg/httputil"
+	"github.com/park285/shared-go/v2/pkg/httputil"
 )
 
 const adminRateLimiterDefaultEntryTTL = 2 * time.Minute

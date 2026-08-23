@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	outputguard "github.com/park285/shared-go/pkg/outputguard"
+	outputguard "github.com/park285/shared-go/v2/pkg/outputguard"
 	"go.opentelemetry.io/otel"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"

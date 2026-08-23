@@ -3,10 +3,9 @@ package session
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
@@ -70,7 +69,7 @@ func buildMemoryV2CommitParams(
 	nextState *memtypes.CanonicalState,
 	ttlSeconds int,
 ) (memoryv2.CommitParams, error) {
-	stateJSON, err := json.Marshal(nextState)
+	stateJSON, err := jsonv2.Marshal(nextState, jsonv2.Deterministic(true))
 	if err != nil {
 		return memoryv2.CommitParams{}, fmt.Errorf("marshal compacted state: %w", err)
 	}
@@ -113,7 +112,7 @@ func buildMemoryV2CommitParams(
 }
 
 func marshalMemoryTurn(turn *memtypes.Turn) (string, error) {
-	raw, err := json.Marshal(turn)
+	raw, err := jsonv2.Marshal(turn)
 	if err != nil {
 		return "", fmt.Errorf("marshal memory turn: %w", err)
 	}
@@ -122,7 +121,7 @@ func marshalMemoryTurn(turn *memtypes.Turn) (string, error) {
 }
 
 func marshalMemoryPatch(patch *memtypes.Patch) (string, error) {
-	raw, err := json.Marshal(patch)
+	raw, err := jsonv2.Marshal(patch)
 	if err != nil {
 		return "", fmt.Errorf("marshal memory patch: %w", err)
 	}

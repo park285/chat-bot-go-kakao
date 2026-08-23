@@ -1,10 +1,9 @@
 package cliproxy
 
 import (
+	jsonv2 "encoding/json/v2"
 	"reflect"
 	"testing"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 const (
@@ -48,7 +47,7 @@ func marshalToStructure(t *testing.T, raw []byte) map[string]any {
 
 	var decoded map[string]any
 
-	if err := json.Unmarshal(raw, &decoded); err != nil {
+	if err := jsonv2.Unmarshal(raw, &decoded); err != nil {
 		t.Fatalf("Unmarshal(streaming payload) error = %v", err)
 	}
 

@@ -40,7 +40,7 @@ func TestWriteJSONWritesJSONHTTPResponse(t *testing.T) {
 		t.Fatalf("ReadAll() error = %v", err)
 	}
 
-	if got, want := string(body), "{\"status\":\"ok\"}\n"; got != want {
+	if got, want := string(body), "{\"status\":\"ok\"}"; got != want {
 		t.Fatalf("writeJSON() body = %q, want %q", got, want)
 	}
 }
@@ -74,8 +74,8 @@ func TestWriteJSONLogsEncodeFailure(t *testing.T) {
 	}
 
 	errText, _ := entry["error"].(string)
-	if !strings.Contains(errText, "unsupported type") {
-		t.Fatalf("error = %#v, want unsupported type", entry["error"])
+	if !strings.Contains(errText, "chan int") {
+		t.Fatalf("error = %#v, want chan int marshal failure", entry["error"])
 	}
 }
 

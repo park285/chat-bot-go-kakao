@@ -1,7 +1,7 @@
 package irisreply
 
 import (
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -78,7 +78,7 @@ func TestSendImageRepliesSendsGroupedAlbumMetadata(t *testing.T) {
 
 		var metadata imageMetadata
 
-		if err := json.Unmarshal([]byte(metadataValues[0]), &metadata); err != nil {
+		if err := jsonv2.Unmarshal([]byte(metadataValues[0]), &metadata); err != nil {
 			t.Errorf("decode metadata: %v", err)
 			http.Error(w, "bad metadata", http.StatusBadRequest)
 
@@ -87,7 +87,7 @@ func TestSendImageRepliesSendsGroupedAlbumMetadata(t *testing.T) {
 
 		gotMetadata = append(gotMetadata, metadata)
 
-		if err := json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		if err := jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success:   true,
 			Delivery:  "sent",
 			RequestID: "request-id",

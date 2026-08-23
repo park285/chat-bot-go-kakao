@@ -1,13 +1,13 @@
 package irisreply
 
 import (
+	jsonv2 "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -114,7 +114,7 @@ func TestSendImageReplyPreservesMIMEType(t *testing.T) {
 			return
 		}
 
-		if err := json.Unmarshal([]byte(metadata[0]), &gotMetadata); err != nil {
+		if err := jsonv2.Unmarshal([]byte(metadata[0]), &gotMetadata); err != nil {
 			t.Errorf("decode metadata: %v", err)
 			http.Error(w, "bad metadata", http.StatusBadRequest)
 
@@ -131,7 +131,7 @@ func TestSendImageReplyPreservesMIMEType(t *testing.T) {
 
 		gotPartContentType = files[0].Header.Get("Content-Type")
 
-		if err := json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		if err := jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success:   true,
 			Delivery:  "sent",
 			RequestID: "req-image",
@@ -197,8 +197,8 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, iris.PathReply, r.URL.Path)
-		assert.NoError(t, json.NewDecoder(r.Body).Decode(&got))
-		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		assert.NoError(t, jsonv2.UnmarshalRead(r.Body, &got))
+		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success:   true,
 			Delivery:  "sent",
 			RequestID: "req-1",
@@ -229,8 +229,8 @@ func TestIrisReplySenderSendsMarkdownMention(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, iris.PathReply, r.URL.Path)
-		assert.NoError(t, json.NewDecoder(r.Body).Decode(&got))
-		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		assert.NoError(t, jsonv2.UnmarshalRead(r.Body, &got))
+		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success: true, Delivery: testFileDeliverySent, RequestID: "req-markdown-mention",
 			Room: captureTestRoomID, Type: "markdown",
 		}))

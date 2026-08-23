@@ -4,7 +4,7 @@ package pipeline
 
 import (
 	"context"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/shared-go/pkg/envutil"
-	promptguard "github.com/park285/shared-go/pkg/promptguard"
+	"github.com/park285/shared-go/v2/pkg/envutil"
+	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
@@ -125,7 +125,7 @@ func TestNativeWebSearchQualityE2E(t *testing.T) {
 			qualityFailures++
 		}
 
-		encoded, err := json.Marshal(report)
+		encoded, err := jsonv2.Marshal(report)
 		if err != nil {
 			t.Errorf("marshal native quality report %s: %v", testCase.ID, err)
 			continue
@@ -249,7 +249,7 @@ func runNativeQualityExternalJudge(
 	question string,
 	answer string,
 ) (nativeQualityJudgeResult, int, int, error) {
-	payload, err := json.Marshal(map[string]string{"question": question, "answer": answer})
+	payload, err := jsonv2.Marshal(map[string]string{"question": question, "answer": answer})
 	if err != nil {
 		return nativeQualityJudgeResult{}, 0, 0, fmt.Errorf("marshal external judge input: %w", err)
 	}
@@ -268,7 +268,7 @@ func runNativeQualityExternalJudge(
 	}
 
 	var verdict nativeQualityJudgeResult
-	if err := json.Unmarshal([]byte(result.Text), &verdict); err != nil {
+	if err := jsonv2.Unmarshal([]byte(result.Text), &verdict); err != nil {
 		return nativeQualityJudgeResult{}, 1, result.WebSearchCalls, fmt.Errorf("decode external quality judge: %w", err)
 	}
 	verdict.Verdict = strings.ToUpper(strings.TrimSpace(verdict.Verdict))

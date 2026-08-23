@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/park285/shared-go/pkg/sqlutil"
+	"github.com/park285/shared-go/v2/pkg/sqlutil"
 )
 
 var (

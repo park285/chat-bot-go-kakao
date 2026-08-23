@@ -2,7 +2,7 @@ package profile
 
 import (
 	"context"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"strconv"
@@ -227,7 +227,7 @@ func TestNicknameChangeRoomEventUsesCurrentRoomEventContract(t *testing.T) {
 
 	var payload iris.MemberNicknameUpdatedEvent
 
-	if err := json.Unmarshal([]byte(record.Payload), &payload); err != nil {
+	if err := jsonv2.Unmarshal([]byte(record.Payload), &payload); err != nil {
 		t.Fatalf("payload decode error = %v", err)
 	}
 

@@ -3,7 +3,7 @@ package securitye2e
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -178,7 +178,7 @@ func TestServerReturnsBoundedSuccess(t *testing.T) {
 
 	var body map[string]any
 
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+	if err := jsonv2.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
 
@@ -229,7 +229,7 @@ func assertErrorResponse(t *testing.T, response *httptest.ResponseRecorder, stat
 		} `json:"error"`
 	}
 
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+	if err := jsonv2.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode error response: %v", err)
 	}
 

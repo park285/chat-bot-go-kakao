@@ -1,7 +1,6 @@
 package bot
 
 import (
-	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -304,7 +303,7 @@ func TestIncomingMessageFromIrisUsesEventPayloadForMemberNicknameUpdated(t *test
 		JSON: &webhook.MessageJSON{
 			UserID:       "1234567890",
 			Type:         "",
-			EventPayload: json.RawMessage(payload),
+			EventPayload: []byte(payload),
 		},
 	})
 
@@ -327,7 +326,7 @@ func TestIncomingMessageFromIrisIgnoresRetiredProfileChangeEventPayload(t *testi
 		JSON: &webhook.MessageJSON{
 			UserID:       "1234567890",
 			Type:         "profile_change",
-			EventPayload: json.RawMessage(payload),
+			EventPayload: []byte(payload),
 		},
 	})
 

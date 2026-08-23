@@ -2,10 +2,9 @@ package securitye2e
 
 import (
 	"context"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -126,12 +125,9 @@ func (s *IrisStub) serveReply(writer http.ResponseWriter, request *http.Request)
 
 	request.Body = http.MaxBytesReader(writer, request.Body, irisStubMaxReplyBytes)
 
-	decoder := json.NewDecoder(request.Body)
-	decoder.DisallowUnknownFields()
-
 	var reply iris.ReplyRequest
 
-	if err := decoder.Decode(&reply); err != nil || requireReplyJSONEOF(decoder) != nil {
+	if err := jsonv2.UnmarshalRead(request.Body, &reply, jsonv2.RejectUnknownMembers(true)); err != nil {
 		writer.WriteHeader(http.StatusBadRequest)
 
 		return
@@ -155,18 +151,6 @@ func (s *IrisStub) serveReply(writer http.ResponseWriter, request *http.Request)
 		Room:      reply.Room,
 		Type:      reply.Type,
 	})
-}
-
-func requireReplyJSONEOF(decoder *json.Decoder) error {
-	var trailing any
-
-	if err := decoder.Decode(&trailing); errors.Is(err, io.EOF) {
-		return nil
-	} else if err != nil {
-		return fmt.Errorf("decode trailing Iris reply data: %w", err)
-	}
-
-	return errors.New("multiple JSON values")
 }
 
 func hasIrisControlSignature(header http.Header) bool {

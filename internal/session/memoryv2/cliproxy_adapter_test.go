@@ -1,12 +1,11 @@
 package memoryv2
 
 import (
+	jsonv2 "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
@@ -61,7 +60,7 @@ func assertStructuredOutputRequest(t *testing.T, r *http.Request) {
 
 	var body map[string]any
 
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := jsonv2.UnmarshalRead(r.Body, &body); err != nil {
 		t.Fatalf("Decode(request body) error = %v", err)
 	}
 

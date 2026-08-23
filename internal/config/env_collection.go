@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/park285/shared-go/pkg/envutil"
+	"github.com/park285/shared-go/v2/pkg/envutil"
 )
 
 // envutil.List/Map은 내부 StringOrFile이 *_FILE 읽기 실패를 warn 후 기본값으로 삼킨다.

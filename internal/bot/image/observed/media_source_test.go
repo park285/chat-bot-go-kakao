@@ -1,7 +1,7 @@
 package observed
 
 import (
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"strings"
 	"testing"
 	"time"
@@ -71,7 +71,7 @@ func assertCapabilitySourceRecord(t *testing.T, store *InMemoryStore, meta *type
 		t.Fatalf("stored record = %#v, want capability-only source", record)
 	}
 
-	raw, err := json.Marshal(record)
+	raw, err := jsonv2.Marshal(record)
 	if err != nil {
 		t.Fatalf("Marshal(record) error = %v", err)
 	}

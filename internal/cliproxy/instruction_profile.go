@@ -3,7 +3,7 @@ package cliproxy
 import (
 	"fmt"
 
-	sharedllm "github.com/park285/shared-go/pkg/llm"
+	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 )
 
 func resolveInstructionProfile(resolvedProvider provider, resolvedModel string) sharedllm.InstructionProfile {

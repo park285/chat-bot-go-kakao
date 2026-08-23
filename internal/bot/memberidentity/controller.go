@@ -2,13 +2,13 @@ package memberidentity
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"log/slog"
 	"strconv"
 	"strings"
 	"sync"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -217,7 +217,7 @@ func decodeMemberIdentityEvent(raw string, target any) bool {
 		return false
 	}
 
-	return json.Unmarshal([]byte(raw), target) == nil
+	return jsonv2.Unmarshal([]byte(raw), target) == nil
 }
 
 func (c Controller) logMemberIdentityDecodeFailure(meta *types.MessageContext, eventType, raw string) {

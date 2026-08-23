@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +12,6 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -269,8 +269,8 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 
 	var healthBody map[string]any
 
-	if err := json.Unmarshal(healthRec.Body.Bytes(), &healthBody); err != nil {
-		t.Fatalf("json.Unmarshal(health) error = %v", err)
+	if err := jsonv2.Unmarshal(healthRec.Body.Bytes(), &healthBody); err != nil {
+		t.Fatalf("jsonv2.Unmarshal(health) error = %v", err)
 	}
 
 	if healthBody["status"] != "ok" {
@@ -286,8 +286,8 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 
 	var readyBody map[string]any
 
-	if err := json.Unmarshal(readyRec.Body.Bytes(), &readyBody); err != nil {
-		t.Fatalf("json.Unmarshal(ready) error = %v", err)
+	if err := jsonv2.Unmarshal(readyRec.Body.Bytes(), &readyBody); err != nil {
+		t.Fatalf("jsonv2.Unmarshal(ready) error = %v", err)
 	}
 
 	if readyBody["status"] != "degraded" {

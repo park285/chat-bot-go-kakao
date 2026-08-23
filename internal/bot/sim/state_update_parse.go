@@ -1,11 +1,11 @@
 package sim
 
 import (
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"strings"
 
-	json "github.com/park285/shared-go/pkg/json"
-	"github.com/park285/shared-go/pkg/jsonutil"
+	"github.com/park285/shared-go/v2/pkg/jsonutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
@@ -85,7 +85,7 @@ type simStateUpdateNormalization struct {
 func normalizeSimulationStateUpdateJSON(output string) (simStateUpdateNormalization, error) {
 	var root map[string]any
 
-	if err := json.Unmarshal([]byte(output), &root); err != nil {
+	if err := jsonv2.Unmarshal([]byte(output), &root); err != nil {
 		return simStateUpdateNormalization{}, fmt.Errorf("unmarshal simulation state update fallback json: %w", err)
 	}
 
@@ -128,7 +128,7 @@ func normalizeSimulationStateUpdateJSON(output string) (simStateUpdateNormalizat
 		return simStateUpdateNormalization{}, nil
 	}
 
-	normalized, err := json.Marshal(root)
+	normalized, err := jsonv2.Marshal(root)
 	if err != nil {
 		return simStateUpdateNormalization{}, fmt.Errorf("marshal normalized simulation state update json: %w", err)
 	}
@@ -139,7 +139,7 @@ func normalizeSimulationStateUpdateJSON(output string) (simStateUpdateNormalizat
 func parseSimulationStateUpdate(output string) (simstate.SimState, error) {
 	var next simstate.SimState
 
-	if err := json.Unmarshal([]byte(output), &next); err == nil {
+	if err := jsonv2.Unmarshal([]byte(output), &next); err == nil {
 		return next, nil
 	}
 
@@ -163,10 +163,10 @@ func parseSimulationStateUpdate(output string) (simstate.SimState, error) {
 	}
 
 	if !normalization.changed {
-		return simstate.SimState{}, fmt.Errorf("parse simulation state update: %w", json.Unmarshal([]byte(output), &next))
+		return simstate.SimState{}, fmt.Errorf("parse simulation state update: %w", jsonv2.Unmarshal([]byte(output), &next))
 	}
 
-	if retryErr := json.Unmarshal(normalization.data, &next); retryErr != nil {
+	if retryErr := jsonv2.Unmarshal(normalization.data, &next); retryErr != nil {
 		return simstate.SimState{}, fmt.Errorf("parse normalized simulation state update: %w", retryErr)
 	}
 
@@ -233,7 +233,7 @@ func normalizeNarrativeStringSlice(raw any) ([]string, bool) {
 func parseExtractedSimulationStateUpdate(extracted string) (simstate.SimState, bool, error) {
 	var next simstate.SimState
 
-	if err := json.Unmarshal([]byte(extracted), &next); err == nil {
+	if err := jsonv2.Unmarshal([]byte(extracted), &next); err == nil {
 		return next, true, nil
 	}
 
@@ -246,7 +246,7 @@ func parseExtractedSimulationStateUpdate(extracted string) (simstate.SimState, b
 		return simstate.SimState{}, false, nil
 	}
 
-	if retryErr := json.Unmarshal(normalization.data, &next); retryErr != nil {
+	if retryErr := jsonv2.Unmarshal(normalization.data, &next); retryErr != nil {
 		return simstate.SimState{}, false, fmt.Errorf("parse normalized extracted simulation state update: %w", retryErr)
 	}
 

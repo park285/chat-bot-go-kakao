@@ -1,6 +1,6 @@
 package memoryv2
 
-import "github.com/park285/shared-go/pkg/lockutil"
+import "github.com/park285/shared-go/v2/pkg/lockutil"
 
 type SessionLocker struct {
 	locks lockutil.KeyedMutex

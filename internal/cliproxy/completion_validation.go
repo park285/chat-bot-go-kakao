@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	sharedllm "github.com/park285/shared-go/pkg/llm"
-	"github.com/park285/shared-go/pkg/llm/openaipreset"
+	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
+	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
 )
 
 func validateCompletion(result CompletionResult) (CompletionResult, error) {

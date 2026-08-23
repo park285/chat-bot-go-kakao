@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	promptguard "github.com/park285/shared-go/pkg/promptguard"
+	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 

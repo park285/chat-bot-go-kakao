@@ -1,12 +1,11 @@
 package app
 
 import (
+	jsonv2 "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 func TestWriteJSON(t *testing.T) {
@@ -25,8 +24,8 @@ func TestWriteJSON(t *testing.T) {
 
 	var payload map[string]any
 
-	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("json.Unmarshal() error = %v", err)
+	if err := jsonv2.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("jsonv2.Unmarshal() error = %v", err)
 	}
 
 	if got := payload["status"]; got != "ok" {

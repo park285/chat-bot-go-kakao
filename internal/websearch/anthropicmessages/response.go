@@ -2,10 +2,10 @@ package anthropicmessages
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
@@ -50,10 +50,10 @@ type messagesResponse struct {
 }
 
 type contentBlock struct {
-	Type      string          `json:"type"`
-	Text      string          `json:"text"`
-	ToolUseID string          `json:"tool_use_id"`
-	Content   json.RawMessage `json:"content"`
+	Type      string         `json:"type"`
+	Text      string         `json:"text"`
+	ToolUseID string         `json:"tool_use_id"`
+	Content   jsontext.Value `json:"content"`
 }
 
 type usage struct {
@@ -124,7 +124,7 @@ func parseResponse(resp *messagesResponse) (websearch.Result, error) {
 	}, nil
 }
 
-func parseToolResultContent(raw json.RawMessage) ([]cliproxy.Citation, string, error) {
+func parseToolResultContent(raw jsontext.Value) ([]cliproxy.Citation, string, error) {
 	trimmed := bytes.TrimLeft(raw, " \t\r\n")
 	if len(trimmed) == 0 {
 		return nil, "", nil
@@ -133,7 +133,7 @@ func parseToolResultContent(raw json.RawMessage) ([]cliproxy.Citation, string, e
 	if trimmed[0] == '{' {
 		var toolErr webSearchToolError
 
-		if err := json.Unmarshal(trimmed, &toolErr); err != nil {
+		if err := jsonv2.Unmarshal(trimmed, &toolErr); err != nil {
 			return nil, "", fmt.Errorf("decode web_search_tool_result error: %w", err)
 		}
 
@@ -150,7 +150,7 @@ func parseToolResultContent(raw json.RawMessage) ([]cliproxy.Citation, string, e
 
 	var results []webSearchResult
 
-	if err := json.Unmarshal(trimmed, &results); err != nil {
+	if err := jsonv2.Unmarshal(trimmed, &results); err != nil {
 		return nil, "", fmt.Errorf("decode web_search_tool_result content: %w", err)
 	}
 

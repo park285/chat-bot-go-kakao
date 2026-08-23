@@ -1,11 +1,10 @@
 package bot
 
 import (
+	jsonv2 "encoding/json/v2"
 	"strings"
 	"testing"
 	"time"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
@@ -82,14 +81,14 @@ func roundTripObservedRecord(t *testing.T, meta *types.MessageContext) ([]byte, 
 		t.Fatalf("create observed record: %v", err)
 	}
 
-	raw, err := json.Marshal(record)
+	raw, err := jsonv2.Marshal(record)
 	if err != nil {
 		t.Fatalf("marshal observed record: %v", err)
 	}
 
 	var decoded imageobserved.Record
 
-	if err := json.Unmarshal(raw, &decoded); err != nil {
+	if err := jsonv2.Unmarshal(raw, &decoded); err != nil {
 		t.Fatalf("unmarshal observed record: %v", err)
 	}
 
@@ -103,7 +102,7 @@ func TestImageGraftFlag_RecordWithoutFlagDecodesToZeroValue_6c348df6(t *testing.
 
 	var decoded imageobserved.Record
 
-	if err := json.Unmarshal([]byte(recordWithoutFlag), &decoded); err != nil {
+	if err := jsonv2.Unmarshal([]byte(recordWithoutFlag), &decoded); err != nil {
 		t.Fatalf("unmarshal record without graft flag: %v", err)
 	}
 

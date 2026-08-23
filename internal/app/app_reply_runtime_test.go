@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -10,7 +11,6 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
@@ -32,7 +32,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 		case iris.PathReply:
 			called = true
 
-			if err := json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+			if err := jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 				Success:   true,
 				Delivery:  testIrisQueuedDelivery,
 				RequestID: "reply-1",
@@ -42,7 +42,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 				t.Fatalf("Encode(reply accepted) error = %v", err)
 			}
 		case iris.PathReplyStatus + "/reply-1":
-			if err := json.NewEncoder(w).Encode(iris.ReplyStatusSnapshot{
+			if err := jsonv2.MarshalWrite(w, iris.ReplyStatusSnapshot{
 				RequestID: "reply-1",
 				State:     "handoff_completed",
 			}); err != nil {
@@ -154,7 +154,7 @@ func TestBuildReplyRuntimeRetriesConfirmedImageAsOneOperation(t *testing.T) {
 		case iris.PathReply:
 			sendAttempts.Add(1)
 
-			if err := json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+			if err := jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 				Success:   true,
 				Delivery:  testIrisQueuedDelivery,
 				RequestID: "image-reply-1",
@@ -170,7 +170,7 @@ func TestBuildReplyRuntimeRetriesConfirmedImageAsOneOperation(t *testing.T) {
 				return
 			}
 
-			if err := json.NewEncoder(w).Encode(iris.ReplyStatusSnapshot{
+			if err := jsonv2.MarshalWrite(w, iris.ReplyStatusSnapshot{
 				RequestID: "image-reply-1",
 				State:     "handoff_completed",
 			}); err != nil {
@@ -241,7 +241,7 @@ func TestBuildReplyRuntimeRetriesUnconfirmableImageAdmission(t *testing.T) {
 					accepted.RequestID = "image-reply-confirmed"
 				}
 
-				if err := json.NewEncoder(w).Encode(accepted); err != nil {
+				if err := jsonv2.MarshalWrite(w, accepted); err != nil {
 					t.Errorf("encode image reply acceptance: %v", err)
 				}
 			}))

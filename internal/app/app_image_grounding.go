@@ -2,12 +2,11 @@ package app
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -125,7 +124,7 @@ func decodeImageGroundingBrief(raw string) (imageGroundingBrief, error) {
 
 	var brief imageGroundingBrief
 
-	if err := json.Unmarshal([]byte(raw), &brief); err != nil {
+	if err := jsonv2.Unmarshal([]byte(raw), &brief); err != nil {
 		return imageGroundingBrief{}, errors.New("image grounding response is malformed")
 	}
 

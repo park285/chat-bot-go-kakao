@@ -1,11 +1,10 @@
 package response
 
 import (
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 type ParseMetadata struct {
@@ -77,7 +76,7 @@ func parseProfileForModel(model string) parseProfile {
 func parseStrict(raw string, profile parseProfile) (AssistantResponse, error) {
 	var resp AssistantResponse
 
-	if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+	if err := jsonv2.Unmarshal([]byte(raw), &resp); err != nil {
 		return AssistantResponse{}, fmt.Errorf("unmarshal assistant response: %w", err)
 	}
 

@@ -2,7 +2,7 @@ package lawbot_test
 
 import (
 	"bytes"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"log/slog"
 	"testing"
@@ -48,7 +48,7 @@ func TestProviderBuildContext_GrepRetryFailureLogsNoWordOrHash(t *testing.T) {
 
 	var entry map[string]any
 
-	require.NoError(t, json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &entry))
+	require.NoError(t, jsonv2.Unmarshal(bytes.TrimSpace(buf.Bytes()), &entry))
 	assert.Equal(t, "law_grep_retry_failed", entry["msg"])
 	assert.NotContains(t, entry, "word")
 	assert.EqualValues(t, 4, entry["word_length"])

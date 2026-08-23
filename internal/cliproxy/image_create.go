@@ -3,12 +3,11 @@ package cliproxy
 import (
 	"bytes"
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 type ImagesAPIClient struct {
@@ -102,7 +101,7 @@ func buildImagesAPIGenerationRequestBody(req *ImageGenerationRequest) ([]byte, e
 		payload["moderation"] = moderation
 	}
 
-	raw, err := json.Marshal(payload)
+	raw, err := jsonv2.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("marshal Images API generation payload: %w", err)
 	}

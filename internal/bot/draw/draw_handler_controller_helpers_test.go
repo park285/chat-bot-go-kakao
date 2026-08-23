@@ -3,14 +3,14 @@ package draw
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/park285/shared-go/pkg/workerpool"
+	"github.com/park285/shared-go/v2/pkg/workerpool"
 	"github.com/stretchr/testify/require"
 )
 
@@ -214,7 +214,7 @@ func drawLogEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	for _, line := range lines {
 		var entry map[string]any
 
-		require.NoError(t, json.Unmarshal([]byte(line), &entry))
+		require.NoError(t, jsonv2.Unmarshal([]byte(line), &entry))
 
 		entries = append(entries, entry)
 	}

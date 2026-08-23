@@ -4,7 +4,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/park285/shared-go/pkg/obsmetrics"
+	"github.com/park285/shared-go/v2/pkg/obsmetrics"
 )
 
 func newSessionThreadBindingFailureMetric() *obsmetrics.CounterVec {

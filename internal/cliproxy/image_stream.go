@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -13,8 +14,7 @@ import (
 	"strings"
 
 	"github.com/openai/openai-go/v3/responses"
-	json "github.com/park285/shared-go/pkg/json"
-	"github.com/park285/shared-go/pkg/llm/openaipreset"
+	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
 )
 
 type imageGenerationStreamState struct {
@@ -176,7 +176,7 @@ func processImageGenerationSSEEvent(state *imageGenerationStreamState, eventType
 func resolveImageGenerationEventType(eventType, payload string) (string, error) {
 	var envelope imageGenerationEventEnvelope
 
-	if err := json.Unmarshal([]byte(payload), &envelope); err != nil {
+	if err := jsonv2.Unmarshal([]byte(payload), &envelope); err != nil {
 		return "", fmt.Errorf("decode image generation event envelope: %w", ErrMalformedProviderEnvelope)
 	}
 
@@ -233,7 +233,7 @@ func processKnownImageGenerationSSEEvent(state *imageGenerationStreamState, even
 func processImageGenerationTextDelta(state *imageGenerationStreamState, payload string) error {
 	var event imageGenerationTextDeltaEvent
 
-	if err := json.Unmarshal([]byte(payload), &event); err != nil || event.Type != "response.output_text.delta" {
+	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil || event.Type != "response.output_text.delta" {
 		return fmt.Errorf("decode image generation text delta: %w", ErrMalformedProviderEnvelope)
 	}
 
@@ -247,7 +247,7 @@ func processImageGenerationTextDelta(state *imageGenerationStreamState, payload 
 func processImageGenerationOutputItemDone(state *imageGenerationStreamState, payload, outputFormat string) error {
 	var event imageGenerationOutputItemDoneEvent
 
-	if err := json.Unmarshal([]byte(payload), &event); err != nil || event.Type != "response.output_item.done" {
+	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil || event.Type != "response.output_item.done" {
 		return fmt.Errorf("decode image generation output item done: %w", ErrMalformedProviderEnvelope)
 	}
 
@@ -261,7 +261,7 @@ func processImageGenerationOutputItemDone(state *imageGenerationStreamState, pay
 func processImageGenerationCompleted(state *imageGenerationStreamState, payload, outputFormat string) error {
 	var event imageGenerationCompletedEvent
 
-	if err := json.Unmarshal([]byte(payload), &event); err != nil {
+	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil {
 		return fmt.Errorf("decode image generation completed event: %w", ErrMalformedProviderEnvelope)
 	}
 
@@ -281,7 +281,7 @@ func processImageGenerationCompleted(state *imageGenerationStreamState, payload,
 func processImageGenerationPartialImage(state *imageGenerationStreamState, payload, outputFormat string) error {
 	var event imageGenerationPartialImageEvent
 
-	if err := json.Unmarshal([]byte(payload), &event); err != nil || event.Type != "response.image_generation_call.partial_image" {
+	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil || event.Type != "response.image_generation_call.partial_image" {
 		return fmt.Errorf("decode image generation partial image event: %w", ErrMalformedProviderEnvelope)
 	}
 

@@ -2,7 +2,8 @@ package media
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -143,10 +144,10 @@ func (identity CapabilityIdentity) validate() error {
 	return nil
 }
 
-func decodeOuterAttachment(raw string) (map[string]json.RawMessage, error) {
+func decodeOuterAttachment(raw string) (map[string]jsontext.Value, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return map[string]json.RawMessage{}, nil
+		return map[string]jsontext.Value{}, nil
 	}
 
 	fields, err := decodeUniqueObject([]byte(trimmed), nil)
@@ -158,31 +159,30 @@ func decodeOuterAttachment(raw string) (map[string]json.RawMessage, error) {
 }
 
 func declaresTopLevelKey(raw, target string) bool {
-	decoder := json.NewDecoder(strings.NewReader(strings.TrimSpace(raw)))
-	token, err := decoder.Token()
+	decoder := jsontext.NewDecoder(strings.NewReader(strings.TrimSpace(raw)))
+	token, err := decoder.ReadToken()
 
-	if err != nil || token != json.Delim('{') {
+	if err != nil || token.Kind() != jsontext.KindBeginObject {
 		return false
 	}
 
-	for decoder.More() {
-		keyToken, err := decoder.Token()
+	for decoder.PeekKind() != jsontext.KindEndObject {
+		keyToken, err := decoder.ReadToken()
 		if err != nil {
 			return false
 		}
 
-		key, ok := keyToken.(string)
-		if !ok {
+		if keyToken.Kind() != jsontext.KindString {
 			return false
 		}
+
+		key := keyToken.String()
 
 		if key == target {
 			return true
 		}
 
-		var ignored json.RawMessage
-
-		if err := decoder.Decode(&ignored); err != nil {
+		if err := decoder.SkipValue(); err != nil {
 			return false
 		}
 	}
@@ -190,7 +190,7 @@ func declaresTopLevelKey(raw, target string) bool {
 	return false
 }
 
-func parseMarker(raw json.RawMessage) (parsedMarker, error) {
+func parseMarker(raw jsontext.Value) (parsedMarker, error) {
 	allowed := map[string]struct{}{"version": {}, "type": {}, "count": {}, "items": {}}
 	fields, err := decodeUniqueObject(raw, allowed)
 
@@ -229,21 +229,20 @@ func parseMarker(raw json.RawMessage) (parsedMarker, error) {
 	return parsedMarker{Version: version, Type: messageType, Count: count, Indices: indices}, nil
 }
 
-func parseMarkerItems(raw json.RawMessage, count int) ([]int, error) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	token, err := decoder.Token()
+func parseMarkerItems(raw jsontext.Value, count int) ([]int, error) {
+	decoder := jsontext.NewDecoder(bytes.NewReader(raw))
+	token, err := decoder.ReadToken()
 
-	if err != nil || token != json.Delim('[') {
+	if err != nil || token.Kind() != jsontext.KindBeginArray {
 		return nil, ErrInvalidMediaMarker
 	}
 
 	indices := make([]int, 0, count)
 	seen := make(map[int]struct{}, count)
 
-	for decoder.More() {
-		var item json.RawMessage
-
-		if err := decoder.Decode(&item); err != nil {
+	for decoder.PeekKind() != jsontext.KindEndArray {
+		item, err := decoder.ReadValue()
+		if err != nil {
 			return nil, ErrInvalidMediaMarker
 		}
 
@@ -265,13 +264,11 @@ func parseMarkerItems(raw json.RawMessage, count int) ([]int, error) {
 		indices = append(indices, index)
 	}
 
-	if _, err := decoder.Token(); err != nil || len(indices) != count {
+	if _, err := decoder.ReadToken(); err != nil || len(indices) != count {
 		return nil, ErrInvalidMediaMarker
 	}
 
-	var trailing any
-
-	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+	if _, err := decoder.ReadValue(); !errors.Is(err, io.EOF) {
 		return nil, ErrInvalidMediaMarker
 	}
 
@@ -284,26 +281,27 @@ func parseMarkerItems(raw json.RawMessage, count int) ([]int, error) {
 	return indices, nil
 }
 
-func decodeUniqueObject(raw []byte, allowed map[string]struct{}) (map[string]json.RawMessage, error) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	token, err := decoder.Token()
+func decodeUniqueObject(raw []byte, allowed map[string]struct{}) (map[string]jsontext.Value, error) {
+	decoder := jsontext.NewDecoder(bytes.NewReader(raw))
+	token, err := decoder.ReadToken()
 
-	if err != nil || token != json.Delim('{') {
+	if err != nil || token.Kind() != jsontext.KindBeginObject {
 		return nil, ErrInvalidMediaMarker
 	}
 
-	fields := make(map[string]json.RawMessage)
+	fields := make(map[string]jsontext.Value)
 
-	for decoder.More() {
-		keyToken, err := decoder.Token()
+	for decoder.PeekKind() != jsontext.KindEndObject {
+		keyToken, err := decoder.ReadToken()
 		if err != nil {
 			return nil, ErrInvalidMediaMarker
 		}
 
-		key, ok := keyToken.(string)
-		if !ok {
+		if keyToken.Kind() != jsontext.KindString {
 			return nil, ErrInvalidMediaMarker
 		}
+
+		key := keyToken.String()
 
 		if _, duplicate := fields[key]; duplicate {
 			return nil, ErrInvalidMediaMarker
@@ -315,48 +313,38 @@ func decodeUniqueObject(raw []byte, allowed map[string]struct{}) (map[string]jso
 			}
 		}
 
-		var value json.RawMessage
-
-		if err := decoder.Decode(&value); err != nil {
+		value, err := decoder.ReadValue()
+		if err != nil {
 			return nil, ErrInvalidMediaMarker
 		}
 
-		fields[key] = value
+		fields[key] = value.Clone()
 	}
 
-	if _, err := decoder.Token(); err != nil {
+	if _, err := decoder.ReadToken(); err != nil {
 		return nil, ErrInvalidMediaMarker
 	}
 
-	var trailing any
-
-	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+	if _, err := decoder.ReadValue(); !errors.Is(err, io.EOF) {
 		return nil, ErrInvalidMediaMarker
 	}
 
 	return fields, nil
 }
 
-func decodeRequiredInt(raw json.RawMessage) (int, bool) {
+func decodeRequiredInt(raw jsontext.Value) (int, bool) {
 	if len(raw) == 0 {
 		return 0, false
 	}
 
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
+	decoder := jsontext.NewDecoder(bytes.NewReader(raw))
+	token, err := decoder.ReadToken()
 
-	var value any
-
-	if err := decoder.Decode(&value); err != nil {
+	if err != nil || token.Kind() != jsontext.KindNumber {
 		return 0, false
 	}
 
-	number, ok := value.(json.Number)
-	if !ok {
-		return 0, false
-	}
-
-	parsed, err := number.Int64()
+	parsed, err := token.Int()
 	if err != nil || int64(int(parsed)) != parsed {
 		return 0, false
 	}
@@ -364,21 +352,21 @@ func decodeRequiredInt(raw json.RawMessage) (int, bool) {
 	return int(parsed), true
 }
 
-func decodeRequiredString(raw json.RawMessage) (string, bool) {
+func decodeRequiredString(raw jsontext.Value) (string, bool) {
 	if len(raw) == 0 {
 		return "", false
 	}
 
 	var value string
 
-	if err := json.Unmarshal(raw, &value); err != nil {
+	if err := jsonv2.Unmarshal(raw, &value); err != nil {
 		return "", false
 	}
 
 	return value, true
 }
 
-func decodeCanonicalMessageType(raw json.RawMessage) (string, bool) {
+func decodeCanonicalMessageType(raw jsontext.Value) (string, bool) {
 	value, ok := decodeRequiredString(raw)
 	if !ok || value != strings.TrimSpace(value) {
 		return "", false

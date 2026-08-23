@@ -1,6 +1,6 @@
 package bot
 
-import "github.com/park285/shared-go/pkg/workerpool"
+import "github.com/park285/shared-go/v2/pkg/workerpool"
 
 func (s *serviceAsyncDeps) WorkerPoolSnapshots() map[string]workerpool.ManagedSnapshot {
 	snapshots := make(map[string]workerpool.ManagedSnapshot, 3)

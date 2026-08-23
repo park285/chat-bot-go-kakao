@@ -1,10 +1,9 @@
 package cliproxy
 
 import (
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 const (
@@ -39,7 +38,7 @@ func (envelope streamFailureEnvelope) code() string {
 func describeStreamFailure(eventType, payload string) string {
 	var envelope streamFailureEnvelope
 
-	if err := json.Unmarshal([]byte(payload), &envelope); err != nil {
+	if err := jsonv2.Unmarshal([]byte(payload), &envelope); err != nil {
 		return eventType
 	}
 

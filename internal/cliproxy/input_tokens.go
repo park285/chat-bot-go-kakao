@@ -3,13 +3,12 @@ package cliproxy
 import (
 	"bytes"
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 const maxInputTokenResponseBytes = 4 << 10
@@ -105,7 +104,7 @@ func decodeInputTokenCount(body io.Reader) (int, error) {
 
 	var decoded inputTokenCountResponse
 
-	if err := json.Unmarshal(raw, &decoded); err != nil {
+	if err := jsonv2.Unmarshal(raw, &decoded); err != nil {
 		return 0, fmt.Errorf("unmarshal input token response: %w", err)
 	}
 

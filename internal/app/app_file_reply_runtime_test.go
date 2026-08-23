@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,7 +14,6 @@ import (
 	"testing"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -39,7 +39,7 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 
 		assert.Equal(t, payload, gotPayload)
 
-		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success:   true,
 			Delivery:  "sent",
 			RequestID: "runtime-file-1",
@@ -108,7 +108,7 @@ func TestBuildReplyRuntimeRetriesFileAdmissionAfterSDKSingleAttempt(t *testing.T
 			return
 		}
 
-		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success:   true,
 			Delivery:  "sent",
 			RequestID: "runtime-file-retry-1",
@@ -159,7 +159,7 @@ func TestBuildReplyRuntimeRetriesWholeFileOperationAfterReplyStatusFailure(t *te
 			attempt := sendAttempts.Add(1)
 			duplicate := attempt > 1
 
-			assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+			assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 				Success:   true,
 				Delivery:  "queued",
 				RequestID: "runtime-file-status-retry-1",
@@ -174,7 +174,7 @@ func TestBuildReplyRuntimeRetriesWholeFileOperationAfterReplyStatusFailure(t *te
 				return
 			}
 
-			assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyStatusSnapshot{
+			assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyStatusSnapshot{
 				RequestID: "runtime-file-status-retry-1",
 				State:     "handoff_completed",
 			}))
@@ -307,7 +307,7 @@ func readRuntimeFileRequest(r *http.Request) (runtimeFileRequest, error) {
 
 	var metadata runtimeFileMetadata
 
-	if decodeErr := json.NewDecoder(metadataPart).Decode(&metadata); decodeErr != nil {
+	if decodeErr := jsonv2.UnmarshalRead(metadataPart, &metadata); decodeErr != nil {
 		return runtimeFileRequest{}, fmt.Errorf("decode runtime metadata: %w", decodeErr)
 	}
 

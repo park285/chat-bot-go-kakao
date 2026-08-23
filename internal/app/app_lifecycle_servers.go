@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/park285/shared-go/pkg/runtime/httpserver"
+	"github.com/park285/shared-go/v2/pkg/runtime/httpserver"
 )
 
 func (a *App) shutdownHTTP3Server(ctx context.Context) error {

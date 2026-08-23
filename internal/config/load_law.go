@@ -3,7 +3,7 @@ package config
 import (
 	"strings"
 
-	"github.com/park285/shared-go/pkg/envutil"
+	"github.com/park285/shared-go/v2/pkg/envutil"
 )
 
 func applyLawBotEnvConfig(cfg *Config) {

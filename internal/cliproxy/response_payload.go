@@ -2,6 +2,7 @@ package cliproxy
 
 import (
 	"encoding/base64"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,8 +13,7 @@ import (
 	"github.com/openai/openai-go/v3/responses"
 	"github.com/openai/openai-go/v3/shared"
 	"github.com/openai/openai-go/v3/shared/constant"
-	json "github.com/park285/shared-go/pkg/json"
-	"github.com/park285/shared-go/pkg/llm/openaipreset"
+	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
 )
 
 func applyWebSearchParams(params *responses.ResponseNewParams, req *CompletionRequest) {
@@ -107,7 +107,7 @@ func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) 
 		return nil, fmt.Errorf("build response request payload: %w", err)
 	}
 
-	raw, err := json.Marshal(payload)
+	raw, err := jsonv2.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("marshal streaming payload: %w", err)
 	}
@@ -121,7 +121,7 @@ func (c *Client) buildInputTokenRequestBody(req *CompletionRequest) ([]byte, err
 		return nil, fmt.Errorf("build response input token request payload: %w", err)
 	}
 
-	raw, err := json.Marshal(payload)
+	raw, err := jsonv2.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("marshal input token payload: %w", err)
 	}

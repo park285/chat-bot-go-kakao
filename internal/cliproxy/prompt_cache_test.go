@@ -1,9 +1,8 @@
 package cliproxy
 
 import (
+	jsonv2 "encoding/json/v2"
 	"testing"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 const (
@@ -73,7 +72,7 @@ func TestBuildResponseParamsEmitsOnlySupportedInstructionBreakpoint(t *testing.T
 		t.Fatalf("buildResponseParams error = %v", err)
 	}
 
-	raw, err := json.Marshal(params)
+	raw, err := jsonv2.Marshal(params)
 	if err != nil {
 		t.Fatalf("Marshal(params) error = %v", err)
 	}
@@ -137,7 +136,7 @@ func TestBuildResponseParamsPreservesMultipleDeveloperBreakpoints(t *testing.T) 
 		t.Fatalf("buildResponseParams error = %v", err)
 	}
 
-	raw, err := json.Marshal(params)
+	raw, err := jsonv2.Marshal(params)
 	if err != nil {
 		t.Fatalf("Marshal(params) error = %v", err)
 	}

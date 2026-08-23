@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,8 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v2/webhook"
-	json "github.com/park285/shared-go/pkg/json"
-	"github.com/park285/shared-go/pkg/workercontract"
+	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -147,7 +147,7 @@ func (r *Repository) admissionRow(ctx context.Context, message *webhook.Message)
 		return admissionRow{}, fmt.Errorf("resolve webhook inbox message identity: %w", err)
 	}
 
-	payload, err := json.Marshal(message)
+	payload, err := jsonv2.Marshal(message)
 	if err != nil {
 		return admissionRow{}, fmt.Errorf("marshal webhook inbox message: %w", err)
 	}
@@ -283,7 +283,7 @@ func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) 
 			item.Traceparent = *traceparent
 		}
 
-		if err := json.Unmarshal(payload, &item.Message); err != nil {
+		if err := jsonv2.Unmarshal(payload, &item.Message); err != nil {
 			undecodable = append(undecodable, item)
 
 			continue

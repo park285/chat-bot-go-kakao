@@ -2,13 +2,13 @@ package sim
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 
-	json "github.com/park285/shared-go/pkg/json"
-	promptguard "github.com/park285/shared-go/pkg/promptguard"
+	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -39,7 +39,7 @@ func validateSimStateWithGuard(guard PromptGuard, state *simstate.SimState) erro
 		return errors.New("simulation state is nil")
 	}
 
-	raw, err := json.Marshal(state)
+	raw, err := jsonv2.Marshal(state)
 	if err != nil {
 		return fmt.Errorf("marshal sim state: %w", err)
 	}
@@ -56,7 +56,7 @@ func validateSimCheckpoint(guard PromptGuard, checkpoint *simstate.Checkpoint) e
 		return errors.New("simulation checkpoint is nil")
 	}
 
-	raw, err := json.Marshal(checkpoint)
+	raw, err := jsonv2.Marshal(checkpoint)
 	if err != nil {
 		return fmt.Errorf("marshal sim checkpoint: %w", err)
 	}
@@ -186,7 +186,7 @@ func completeSimulationStateUpdate(ctx context.Context, deps *Deps, meta *types.
 }
 
 func (s Controller) buildSimStateUpdatePrompt(prev *simstate.SimState, promptText, narrative string) (string, bool) {
-	stateRaw, err := json.Marshal(prev)
+	stateRaw, err := jsonv2.Marshal(prev)
 	if err != nil {
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Warn("sim_state_update_prev_marshal_failed", slog.Any("error", err))

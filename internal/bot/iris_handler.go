@@ -3,6 +3,7 @@ package bot
 import (
 	"bytes"
 	"context"
+	jsonv2 "encoding/json/v2"
 	"log/slog"
 	"strings"
 	"unicode"
@@ -10,7 +11,6 @@ import (
 
 	"github.com/park285/iris-client-go/v2/iris"
 	"github.com/park285/iris-client-go/v2/webhook"
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/irisroute"
@@ -252,7 +252,7 @@ func eventPayloadType(raw []byte) string {
 		Type string `json:"type"`
 	}
 
-	if err := json.Unmarshal(raw, &payload); err != nil {
+	if err := jsonv2.Unmarshal(raw, &payload); err != nil {
 		return ""
 	}
 

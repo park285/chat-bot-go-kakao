@@ -3,6 +3,7 @@ package profile
 import (
 	"cmp"
 	"context"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -10,7 +11,6 @@ import (
 	"strings"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
@@ -212,7 +212,7 @@ func sortNicknameLookupResults(results []NicknameLookupResult) {
 func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, chatstats.NicknameHistoryEntry, bool) {
 	var payload iris.MemberNicknameUpdatedEvent
 
-	if err := json.Unmarshal([]byte(record.Payload), &payload); err != nil {
+	if err := jsonv2.Unmarshal([]byte(record.Payload), &payload); err != nil {
 		return 0, chatstats.NicknameHistoryEntry{}, false
 	}
 

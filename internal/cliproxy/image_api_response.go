@@ -2,14 +2,13 @@ package cliproxy
 
 import (
 	"encoding/base64"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 const (
@@ -50,7 +49,7 @@ func decodeImageAPIResponse(body io.Reader, source *ImageGenerationRequest, empt
 
 	var decoded imageAPIResponse
 
-	if decodeErr := json.Unmarshal(raw, &decoded); decodeErr != nil {
+	if decodeErr := jsonv2.Unmarshal(raw, &decoded); decodeErr != nil {
 		return nil, ErrMalformedProviderEnvelope
 	}
 
@@ -88,7 +87,7 @@ func imageAPIProviderError(resp *http.Response, logger *slog.Logger, operation, 
 
 	var decoded imageAPIErrorResponse
 
-	if err := json.Unmarshal(raw, &decoded); err != nil {
+	if err := jsonv2.Unmarshal(raw, &decoded); err != nil {
 		return statusErr
 	}
 

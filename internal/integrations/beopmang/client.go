@@ -3,6 +3,7 @@ package beopmang
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -10,8 +11,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 const (
@@ -263,7 +262,7 @@ func (c *Client) doGet(ctx context.Context, path string, params url.Values, dest
 		return &APIError{StatusCode: resp.StatusCode, Body: bodySnippet}
 	}
 
-	if err := json.NewDecoder(resp.Body).Decode(dest); err != nil {
+	if err := jsonv2.UnmarshalRead(resp.Body, dest); err != nil {
 		return fmt.Errorf("decode response: %w", err)
 	}
 

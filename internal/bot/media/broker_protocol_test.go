@@ -1,7 +1,7 @@
 package media
 
 import (
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -13,11 +13,11 @@ func TestChunkResponseAcceptsOnlyCanonicalLiteralJSON(t *testing.T) {
 
 	var response ChunkResponse
 
-	if err := json.Unmarshal([]byte(raw), &response); err != nil {
+	if err := jsonv2.Unmarshal([]byte(raw), &response); err != nil {
 		t.Fatalf("Unmarshal(canonical) error = %v", err)
 	}
 
-	encoded, err := json.Marshal(response)
+	encoded, err := jsonv2.Marshal(response)
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
@@ -31,7 +31,7 @@ func TestChunkResponseAcceptsOnlyCanonicalLiteralJSON(t *testing.T) {
 		`{"chunkBase64":"R0lGODlh","totalLength":6,"mimeType":"image/gif","sha256":"` + sha256Hex(data) + `","eof":true}`,
 		`{"chunkBase64":"R0lGODlh","totalLength":6,"mimeType":"image/gif","sha256":"` + sha256Hex(data) + `","eof":true,"mediaCount":1,"offset":0}`,
 	} {
-		if err := json.Unmarshal([]byte(invalid), &response); !errors.Is(err, ErrInvalidChunkResponse) {
+		if err := jsonv2.Unmarshal([]byte(invalid), &response); !errors.Is(err, ErrInvalidChunkResponse) {
 			t.Fatalf("Unmarshal(%s) error = %v, want ErrInvalidChunkResponse", invalid, err)
 		}
 	}
@@ -75,19 +75,19 @@ func TestMediaRefRequiresEveryIdentity(t *testing.T) {
 		t.Fatalf("generation 0 ref rejected: %v", err)
 	}
 
-	raw, err := json.Marshal(legacy)
+	raw, err := jsonv2.Marshal(legacy)
 	if err != nil {
 		t.Fatalf("Marshal(legacy) error = %v", err)
 	}
 
 	var decoded MediaRef
 
-	if err := json.Unmarshal(raw, &decoded); err != nil {
+	if err := jsonv2.Unmarshal(raw, &decoded); err != nil {
 		t.Fatalf("Unmarshal(generation 0) error = %v", err)
 	}
 
 	missingGeneration := strings.Replace(string(raw), `"sourceGenerationId":0,`, "", 1)
-	if err := json.Unmarshal([]byte(missingGeneration), &decoded); !errors.Is(err, ErrInvalidMediaRef) {
+	if err := jsonv2.Unmarshal([]byte(missingGeneration), &decoded); !errors.Is(err, ErrInvalidMediaRef) {
 		t.Fatalf("Unmarshal(missing sourceGenerationId) error = %v, want ErrInvalidMediaRef", err)
 	}
 }

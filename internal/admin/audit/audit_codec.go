@@ -1,10 +1,9 @@
 package audit
 
 import (
+	jsonv2 "encoding/json/v2"
 	"strings"
 	"time"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 func parseAuditCreatedAt(raw string) (time.Time, bool) {
@@ -36,7 +35,7 @@ func includeAuditEntry(value string, since time.Time, pruneExpired bool, cutoff 
 func decodeAuditValue(value string) (AuditEntry, time.Time, bool) {
 	var entry AuditEntry
 
-	if err := json.Unmarshal([]byte(value), &entry); err != nil {
+	if err := jsonv2.Unmarshal([]byte(value), &entry); err != nil {
 		return AuditEntry{}, time.Time{}, false
 	}
 

@@ -61,7 +61,7 @@ func TestLoadBotRejectsUnknownWorkerSettings(t *testing.T) {
 
 	t.Setenv(workerProfileFileEnv, path)
 
-	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "unknown field") {
+	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "fallback_timeout_ms") {
 		t.Fatalf("LoadBot() error = %v", err)
 	}
 }

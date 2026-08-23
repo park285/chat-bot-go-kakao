@@ -1,6 +1,7 @@
 package cliproxy
 
 import (
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,8 +12,7 @@ import (
 	"testing"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
-	sharedllm "github.com/park285/shared-go/pkg/llm"
+	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 )
 
 type invalidSequenceOperation uint8
@@ -252,7 +252,7 @@ func instructionWireText(t *testing.T, raw any, messageIndex int) string {
 func chatInstructionWireSequence(t *testing.T, params any) []instructionWireMessage {
 	t.Helper()
 
-	raw, err := json.Marshal(params)
+	raw, err := jsonv2.Marshal(params)
 	if err != nil {
 		t.Fatalf("Marshal(chat params) error = %v", err)
 	}

@@ -41,7 +41,7 @@ banned_patterns=(
   'github\.com/jackc/tern'
   '"database/sql'
   'jackc/pgx/v5/stdlib'
-  'shared-go/pkg/db/sqldb'
+  'shared-go(/v[0-9]+)?/pkg/db/sqldb'
 )
 
 for pattern in "${banned_patterns[@]}"; do

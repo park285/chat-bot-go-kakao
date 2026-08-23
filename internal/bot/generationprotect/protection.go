@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	outputguard "github.com/park285/shared-go/pkg/outputguard"
+	outputguard "github.com/park285/shared-go/v2/pkg/outputguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )

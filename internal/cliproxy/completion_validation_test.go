@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	sharedllm "github.com/park285/shared-go/pkg/llm"
+	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 )
 
 func TestValidateCompletionRejectsEmptyAndToolEnvelopes(t *testing.T) {

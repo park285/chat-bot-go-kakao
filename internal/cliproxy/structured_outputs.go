@@ -1,11 +1,10 @@
 package cliproxy
 
 import (
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 const promptSchemaInstructionHeader = "응답은 반드시 아래 JSON Schema를 만족하는 단일 json 객체만 출력한다. " +
@@ -32,7 +31,7 @@ func appendPromptSchemaInstruction(messages []Message, format *ResponseFormat) (
 		return messages, nil
 	}
 
-	raw, err := json.Marshal(format.Schema)
+	raw, err := jsonv2.Marshal(format.Schema)
 	if err != nil {
 		return nil, fmt.Errorf("marshal prompt schema: %w", err)
 	}

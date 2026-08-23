@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/openai/openai-go/v3/responses"
-	sharedllm "github.com/park285/shared-go/pkg/llm"
-	"github.com/park285/shared-go/pkg/llm/openaipreset"
+	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
+	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
 )
 
 func newResponsesPreset(baseURL, apiKey, defaultModel string, httpClient *http.Client, p provider) (*openaipreset.Client, error) {

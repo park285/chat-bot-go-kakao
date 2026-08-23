@@ -1,9 +1,8 @@
 package cliproxy
 
 import (
+	jsonv2 "encoding/json/v2"
 	"testing"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 func roleOfTypedItem(t *testing.T, raw []byte) string {
@@ -13,7 +12,7 @@ func roleOfTypedItem(t *testing.T, raw []byte) string {
 		Role string `json:"role"`
 	}
 
-	if err := json.Unmarshal(raw, &decoded); err != nil {
+	if err := jsonv2.Unmarshal(raw, &decoded); err != nil {
 		t.Fatalf("Unmarshal(typed item) error = %v", err)
 	}
 
@@ -37,7 +36,7 @@ func TestConvertMessagesMapsDeveloperAndDowngradesUnknownRole(t *testing.T) {
 	wantRoles := []string{messageRoleDeveloper, messageRoleUser, messageRoleAssistant, messageRoleSystem}
 
 	for i := range converted {
-		raw, err := json.Marshal(converted[i])
+		raw, err := jsonv2.Marshal(converted[i])
 		if err != nil {
 			t.Fatalf("Marshal(converted[%d]) error = %v", i, err)
 		}
@@ -51,7 +50,7 @@ func TestConvertMessagesMapsDeveloperAndDowngradesUnknownRole(t *testing.T) {
 func chatMessageRole(t *testing.T, msg any) string {
 	t.Helper()
 
-	raw, err := json.Marshal(msg)
+	raw, err := jsonv2.Marshal(msg)
 	if err != nil {
 		t.Fatalf("Marshal(chat message) error = %v", err)
 	}
@@ -60,7 +59,7 @@ func chatMessageRole(t *testing.T, msg any) string {
 		Role string `json:"role"`
 	}
 
-	if err := json.Unmarshal(raw, &decoded); err != nil {
+	if err := jsonv2.Unmarshal(raw, &decoded); err != nil {
 		t.Fatalf("Unmarshal(chat message) error = %v", err)
 	}
 

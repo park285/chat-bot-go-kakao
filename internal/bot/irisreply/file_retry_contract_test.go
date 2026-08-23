@@ -2,6 +2,7 @@ package irisreply
 
 import (
 	"bytes"
+	jsonv2 "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,7 +14,6 @@ import (
 	"testing"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -56,7 +56,7 @@ func TestSendFileReplyRetriesAdmissionInApplicationWithStableSemanticPayload(t *
 			return
 		}
 
-		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success:   true,
 			Delivery:  testFileDeliverySent,
 			RequestID: "file-retry-1",
@@ -157,7 +157,7 @@ func TestSendFilePathReplyReplaysSnapshotAfterPathReplacement(t *testing.T) {
 			return
 		}
 
-		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success:   true,
 			Delivery:  testFileDeliverySent,
 			RequestID: "file-path-retry-1",

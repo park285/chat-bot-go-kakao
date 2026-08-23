@@ -1,7 +1,7 @@
 package sim
 
 import (
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -246,9 +246,9 @@ func TestCompactSimulationKeepsStateSessionHistoryAndReasonInUserLayer(t *testin
 
 	state.World.LocationName = stateSentinel
 
-	rawState, err := json.Marshal(state)
+	rawState, err := jsonv2.Marshal(state)
 	if err != nil {
-		t.Fatalf("json.Marshal(state) error = %v", err)
+		t.Fatalf("jsonv2.Marshal(state) error = %v", err)
 	}
 
 	generator := &simTestGenerator{result: cliproxy.CompletionResult{Text: string(rawState)}}

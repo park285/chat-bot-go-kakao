@@ -5,6 +5,7 @@ package app
 import (
 	"bytes"
 	"context"
+	jsonv2 "encoding/json/v2"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -16,7 +17,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	iris "github.com/park285/iris-client-go/v2/iris"
 	"github.com/park285/iris-client-go/v2/webhook"
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -75,7 +75,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 		case iris.PathReply:
 			var req iris.ReplyRequest
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			if err := jsonv2.UnmarshalRead(r.Body, &req); err != nil {
 				t.Fatalf("Decode reply: %v", err)
 			}
 			replyCh <- req

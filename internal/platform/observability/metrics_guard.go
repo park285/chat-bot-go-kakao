@@ -4,8 +4,8 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/park285/shared-go/pkg/obsmetrics"
-	promptguard "github.com/park285/shared-go/pkg/promptguard"
+	"github.com/park285/shared-go/v2/pkg/obsmetrics"
+	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 )
 
 func newGuardEvaluationMetric() *obsmetrics.CounterVec {

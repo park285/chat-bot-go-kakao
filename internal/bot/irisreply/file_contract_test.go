@@ -3,6 +3,7 @@ package irisreply
 import (
 	"bytes"
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -13,7 +14,6 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -53,7 +53,7 @@ func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
 			assert.Equal(t, "application/pdf", contentType)
 			assert.Equal(t, payload, gotPayload)
 
-			assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+			assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 				Success:   true,
 				Delivery:  "queued",
 				RequestID: "file-request-1",
@@ -63,7 +63,7 @@ func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
 		case iris.PathReplyStatus + "/file-request-1":
 			statusCalls.Add(1)
 
-			assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyStatusSnapshot{
+			assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyStatusSnapshot{
 				RequestID: "file-request-1",
 				State:     "handoff_completed",
 			}))
@@ -107,7 +107,7 @@ func TestSendFileReplyDowngradesInvalidThreadToRoomRoot(t *testing.T) {
 		assert.Empty(t, metadata.ThreadID)
 		assert.Zero(t, metadata.ThreadScope)
 		assert.Equal(t, payload, gotPayload)
-		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success: true, Delivery: testFileDeliverySent, RequestID: "file-root-1",
 			Room: captureTestRoomID, Type: replyKindFile,
 		}))
@@ -227,7 +227,7 @@ func readFileReplyRequest(r *http.Request) (fileReplyMetadata, string, string, [
 
 	var metadata fileReplyMetadata
 
-	if decodeErr := json.NewDecoder(metadataPart).Decode(&metadata); decodeErr != nil {
+	if decodeErr := jsonv2.UnmarshalRead(metadataPart, &metadata); decodeErr != nil {
 		return fileReplyMetadata{}, "", "", nil, fmt.Errorf("decode metadata part: %w", decodeErr)
 	}
 

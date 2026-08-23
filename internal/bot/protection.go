@@ -3,7 +3,7 @@ package bot
 import (
 	"fmt"
 
-	outputguard "github.com/park285/shared-go/pkg/outputguard"
+	outputguard "github.com/park285/shared-go/v2/pkg/outputguard"
 )
 
 var generatedOutputGuard = outputguard.NewGuard()

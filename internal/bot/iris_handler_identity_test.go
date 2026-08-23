@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v2/webhook"
-	stringutil "github.com/park285/shared-go/pkg/stringutil"
+	stringutil "github.com/park285/shared-go/v2/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"

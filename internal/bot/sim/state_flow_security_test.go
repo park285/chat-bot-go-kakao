@@ -2,12 +2,12 @@ package sim
 
 import (
 	"bytes"
+	jsonv2 "encoding/json/v2"
 	"log/slog"
 	"strings"
 	"testing"
 
-	sharedjson "github.com/park285/shared-go/pkg/json"
-	promptguard "github.com/park285/shared-go/pkg/promptguard"
+	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -23,9 +23,9 @@ func TestCompactSimulationSanitizesRejectedSessionAndHistoryContent(t *testing.T
 
 	state := simTestState()
 
-	rawState, err := sharedjson.Marshal(state)
+	rawState, err := jsonv2.Marshal(state)
 	if err != nil {
-		t.Fatalf("json.Marshal(state) error = %v", err)
+		t.Fatalf("jsonv2.Marshal(state) error = %v", err)
 	}
 
 	guard := &simTestGuard{blockedSubstring: sentinel, decision: promptguard.DecisionReview}

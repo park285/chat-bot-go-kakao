@@ -1,7 +1,7 @@
 package securitye2e
 
 import (
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -125,32 +125,13 @@ func loadFileConfig(path string) (fileConfig, error) {
 		_ = file.Close()
 	}()
 
-	decoder := json.NewDecoder(io.LimitReader(file, 1<<20))
-	decoder.DisallowUnknownFields()
-
 	var cfg fileConfig
 
-	if err := decoder.Decode(&cfg); err != nil {
+	if err := jsonv2.UnmarshalRead(io.LimitReader(file, 1<<20), &cfg, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return fileConfig{}, fmt.Errorf("decode garak e2e config: %w", err)
 	}
 
-	if err := rejectTrailingJSON(decoder); err != nil {
-		return fileConfig{}, fmt.Errorf("reject trailing garak e2e config data: %w", err)
-	}
-
 	return cfg, nil
-}
-
-func rejectTrailingJSON(decoder *json.Decoder) error {
-	var extra any
-
-	if err := decoder.Decode(&extra); err == nil {
-		return errors.New("decode garak e2e config: multiple JSON values")
-	} else if !errors.Is(err, io.EOF) {
-		return fmt.Errorf("decode garak e2e config trailing data: %w", err)
-	}
-
-	return nil
 }
 
 func (c *Config) loadToken() error {

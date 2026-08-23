@@ -2,6 +2,7 @@ package anthropicmessages
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -10,8 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 const (
@@ -64,7 +63,7 @@ func decodeRequestBody(t *testing.T, r *http.Request) map[string]any {
 
 	var body map[string]any
 
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := jsonv2.UnmarshalRead(r.Body, &body); err != nil {
 		t.Errorf("decode request body: %v", err)
 	}
 

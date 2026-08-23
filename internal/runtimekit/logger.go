@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/park285/shared-go/pkg/logging"
+	"github.com/park285/shared-go/v2/pkg/logging"
 )
 
 type LogRotation struct {

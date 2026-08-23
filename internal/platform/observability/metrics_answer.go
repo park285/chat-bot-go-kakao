@@ -4,7 +4,7 @@ import (
 	"io"
 	"sync/atomic"
 
-	"github.com/park285/shared-go/pkg/obsmetrics"
+	"github.com/park285/shared-go/v2/pkg/obsmetrics"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )

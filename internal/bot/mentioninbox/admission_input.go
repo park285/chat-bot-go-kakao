@@ -1,7 +1,8 @@
 package mentioninbox
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"strings"
 
 	"github.com/park285/iris-client-go/v2/iris"
@@ -21,7 +22,7 @@ type normalizedAdmission struct {
 	typeName       string
 	attachment     string
 	mentions       []bottypes.IncomingMentionTarget
-	eventPayload   json.RawMessage
+	eventPayload   jsontext.Value
 	isMine         bool
 	validMessageID bool
 	validThread    bool
@@ -38,7 +39,7 @@ func normalizeAdmission(message *webhook.Message) normalizedAdmission {
 		senderUserID: strings.TrimSpace(payload.UserID),
 		typeName:     strings.TrimSpace(payload.Type),
 		attachment:   payload.Attachment,
-		eventPayload: append(json.RawMessage(nil), payload.EventPayload...),
+		eventPayload: append(jsontext.Value(nil), payload.EventPayload...),
 		validRoute:   irisroute.Classify(payload.Route) != irisroute.RoleInvalid,
 	}
 
@@ -103,7 +104,7 @@ func replyThreadTarget(
 	return sourceMessageID, true
 }
 
-func isSystemProfileEvent(typeName string, eventPayload json.RawMessage) bool {
+func isSystemProfileEvent(typeName string, eventPayload jsontext.Value) bool {
 	if strings.TrimSpace(typeName) == string(iris.EventTypeMemberNicknameUpdated) {
 		return true
 	}
@@ -116,7 +117,7 @@ func isSystemProfileEvent(typeName string, eventPayload json.RawMessage) bool {
 		Type string `json:"type"`
 	}
 
-	if err := json.Unmarshal(eventPayload, &payload); err != nil {
+	if err := jsonv2.Unmarshal(eventPayload, &payload); err != nil {
 		return false
 	}
 

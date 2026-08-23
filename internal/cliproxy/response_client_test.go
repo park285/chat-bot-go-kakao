@@ -1,6 +1,7 @@
 package cliproxy
 
 import (
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -8,8 +9,7 @@ import (
 	"testing"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
-	sharedllm "github.com/park285/shared-go/pkg/llm"
+	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 )
 
 func TestConvertMessages(t *testing.T) {
@@ -30,7 +30,7 @@ func TestConvertMessages(t *testing.T) {
 	wantBodies := []string{"system-content", "assistant-content", "user-content"}
 
 	for i := range converted {
-		raw, err := json.Marshal(converted[i])
+		raw, err := jsonv2.Marshal(converted[i])
 		if err != nil {
 			t.Fatalf("Marshal(converted[%d]) error = %v", i, err)
 		}

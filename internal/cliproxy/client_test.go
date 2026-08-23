@@ -1,11 +1,10 @@
 package cliproxy
 
 import (
+	jsonv2 "encoding/json/v2"
 	"net/http"
 	"strings"
 	"testing"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 const (
@@ -61,7 +60,7 @@ func decodeRequestBody(t *testing.T, r *http.Request) map[string]any {
 
 	var body map[string]any
 
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := jsonv2.UnmarshalRead(r.Body, &body); err != nil {
 		t.Fatalf("Decode(request body) error = %v", err)
 	}
 

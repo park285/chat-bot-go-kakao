@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/park285/shared-go/pkg/httputil"
+	"github.com/park285/shared-go/v2/pkg/httputil"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"

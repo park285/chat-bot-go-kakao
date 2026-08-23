@@ -2,7 +2,7 @@ package questionhelp
 
 import (
 	_ "embed"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -39,7 +39,7 @@ var currentCatalog = mustLoadCatalog(catalogJSON)
 func mustLoadCatalog(data []byte) Catalog {
 	var decoded Catalog
 
-	if err := json.Unmarshal(data, &decoded); err != nil {
+	if err := jsonv2.Unmarshal(data, &decoded); err != nil {
 		panic(fmt.Sprintf("parse question help catalog: %v", err))
 	}
 

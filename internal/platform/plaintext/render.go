@@ -3,7 +3,7 @@ package plaintext
 import (
 	"strings"
 
-	"github.com/park285/shared-go/pkg/kakaoformat"
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
 )
 
 func Render(input string) string {

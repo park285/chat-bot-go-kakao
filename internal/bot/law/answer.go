@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
-	outputguard "github.com/park285/shared-go/pkg/outputguard"
+	outputguard "github.com/park285/shared-go/v2/pkg/outputguard"
 
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"

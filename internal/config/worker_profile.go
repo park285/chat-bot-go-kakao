@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/park285/shared-go/pkg/workercontract"
+	"github.com/park285/shared-go/v2/pkg/workercontract"
 )
 
 const workerProfileFileEnv = "STACK_WORKER_PROFILE_FILE"

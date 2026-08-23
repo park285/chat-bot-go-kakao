@@ -2,11 +2,11 @@ package memoryv2
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
@@ -49,7 +49,7 @@ func newTestRepository(t *testing.T) (*ValkeyRepository, *miniredis.Miniredis, v
 func mustMarshalTurn(t *testing.T, turn any) string {
 	t.Helper()
 
-	raw, err := json.Marshal(turn)
+	raw, err := jsonv2.Marshal(turn)
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
@@ -69,7 +69,7 @@ func loadStoredTurns(t *testing.T, client valkey.Client, sid string) []memtypes.
 	for _, value := range values {
 		var turn memtypes.Turn
 
-		if err := json.Unmarshal([]byte(value), &turn); err != nil {
+		if err := jsonv2.Unmarshal([]byte(value), &turn); err != nil {
 			t.Fatalf("Unmarshal() error = %v", err)
 		}
 

@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/park285/iris-client-go/v2/webhook"
-	promptguard "github.com/park285/shared-go/pkg/promptguard"
+	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 )
 
 type contextBlockedGuard struct{}

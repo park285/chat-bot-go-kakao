@@ -3,10 +3,10 @@
 package mentions
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"strconv"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -27,16 +27,16 @@ func TargetsFromAttachment(attachment string) []bottypes.IncomingMentionTarget {
 
 	var payload struct {
 		Mentions []struct {
-			UserID      json.RawMessage `json:"user_id"`
-			UserIDAlt   json.RawMessage `json:"userId"`
-			Nickname    string          `json:"nickname"`
-			NicknameAlt string          `json:"name"`
-			At          []int           `json:"at"`
-			Len         int             `json:"len"`
+			UserID      jsontext.Value `json:"user_id"`
+			UserIDAlt   jsontext.Value `json:"userId"`
+			Nickname    string         `json:"nickname"`
+			NicknameAlt string         `json:"name"`
+			At          []int          `json:"at"`
+			Len         int            `json:"len"`
 		} `json:"mentions"`
 	}
 
-	if err := json.Unmarshal([]byte(rawAttachment), &payload); err != nil {
+	if err := jsonv2.Unmarshal([]byte(rawAttachment), &payload); err != nil {
 		return nil
 	}
 
@@ -67,7 +67,7 @@ func TargetsFromAttachment(attachment string) []bottypes.IncomingMentionTarget {
 	return NormalizedTargets(targets)
 }
 
-func userIDText(raw json.RawMessage) string {
+func userIDText(raw jsontext.Value) string {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" || trimmed == "null" {
 		return ""
@@ -75,7 +75,7 @@ func userIDText(raw json.RawMessage) string {
 
 	var text string
 
-	if err := json.Unmarshal(raw, &text); err == nil {
+	if err := jsonv2.Unmarshal(raw, &text); err == nil {
 		return canonicalUserID(text)
 	}
 

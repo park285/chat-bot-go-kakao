@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v2/webhook"
-	"github.com/park285/shared-go/pkg/obsmetrics"
-	"github.com/park285/shared-go/pkg/workercontract"
+	"github.com/park285/shared-go/v2/pkg/obsmetrics"
+	"github.com/park285/shared-go/v2/pkg/workercontract"
 )
 
 // Metrics는 chatbotgo의 Prometheus 평문 메트릭 노출 단위다. 공통 obsmetrics.WebhookMetrics(prefix=chat_bot)에

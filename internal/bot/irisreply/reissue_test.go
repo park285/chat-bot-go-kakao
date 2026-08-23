@@ -1,7 +1,7 @@
 package irisreply
 
 import (
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -75,7 +75,7 @@ func newReissueTextServer(
 
 		var request iris.ReplyRequest
 
-		if decodeErr := json.Unmarshal(body, &request); decodeErr != nil {
+		if decodeErr := jsonv2.Unmarshal(body, &request); decodeErr != nil {
 			t.Errorf("decode reply request body: %v", decodeErr)
 
 			return
@@ -111,7 +111,7 @@ func writeReissueResponse(t *testing.T, w http.ResponseWriter, response reissueR
 			payload["code"] = response.code
 		}
 
-		if err := json.NewEncoder(w).Encode(payload); err != nil {
+		if err := jsonv2.MarshalWrite(w, payload); err != nil {
 			t.Errorf("encode conflict response: %v", err)
 		}
 
@@ -134,7 +134,7 @@ func writeReissueResponse(t *testing.T, w http.ResponseWriter, response reissueR
 
 	w.WriteHeader(http.StatusAccepted)
 
-	if err := json.NewEncoder(w).Encode(accepted); err != nil {
+	if err := jsonv2.MarshalWrite(w, accepted); err != nil {
 		t.Errorf("encode accepted response: %v", err)
 	}
 }

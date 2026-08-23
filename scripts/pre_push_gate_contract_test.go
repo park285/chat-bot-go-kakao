@@ -1,7 +1,7 @@
 package scripts
 
 import (
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,7 +55,7 @@ func TestPrePushGateProfileManifest(t *testing.T) {
 
 	var got map[string]any
 
-	if err := json.Unmarshal(data, &got); err != nil {
+	if err := jsonv2.Unmarshal(data, &got); err != nil {
 		t.Fatalf("decode gate profile: %v", err)
 	}
 
@@ -343,7 +343,7 @@ func assertPrePushFingerprint(t *testing.T, output []byte) {
 
 	var got map[string]any
 
-	if err := json.Unmarshal(output, &got); err != nil {
+	if err := jsonv2.Unmarshal(output, &got); err != nil {
 		t.Fatalf("decode fingerprint: %v; output=%q", err, output)
 	}
 

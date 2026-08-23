@@ -2,12 +2,11 @@ package cliproxy
 
 import (
 	"encoding/base64"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 func validateImageGenerationRequest(req *ImageGenerationRequest) error {
@@ -82,7 +81,7 @@ func (c *Client) buildImageGenerationRequestBody(req *ImageGenerationRequest) ([
 		payload["instructions"] = instructions
 	}
 
-	raw, err := json.Marshal(payload)
+	raw, err := jsonv2.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("marshal image generation payload: %w", err)
 	}

@@ -3,7 +3,7 @@ package securitye2e
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -177,9 +177,9 @@ func TestIrisStubRejectsUnsignedOrMalformedReply(t *testing.T) {
 func sendStubReply(t *testing.T, stub *IrisStub, reply iris.ReplyRequest, signed bool) *httptest.ResponseRecorder {
 	t.Helper()
 
-	body, err := json.Marshal(reply)
+	body, err := jsonv2.Marshal(reply)
 	if err != nil {
-		t.Fatalf("json.Marshal() error = %v", err)
+		t.Fatalf("jsonv2.Marshal() error = %v", err)
 	}
 
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/reply", bytes.NewReader(body))

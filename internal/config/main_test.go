@@ -132,7 +132,7 @@ func productionGoSources(t *testing.T) map[string]string {
 	return sources
 }
 
-const envutilImportPath = "github.com/park285/shared-go/pkg/envutil"
+const envutilImportPath = "github.com/park285/shared-go/v2/pkg/envutil"
 
 var failClosedEnvWrapperFuncs = map[string]bool{
 	"secretFileOnly":   true,

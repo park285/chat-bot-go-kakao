@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"strings"
 
-	stringutil "github.com/park285/shared-go/pkg/stringutil"
+	stringutil "github.com/park285/shared-go/v2/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"

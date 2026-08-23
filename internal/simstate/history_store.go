@@ -2,11 +2,11 @@ package simstate
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 )
 
@@ -47,7 +47,7 @@ func (s *HistoryStore) Append(ctx context.Context, roomID, threadID, userID stri
 		record.Turn = record.State.Session.Turn
 	}
 
-	raw, err := json.Marshal(record)
+	raw, err := jsonv2.Marshal(record)
 	if err != nil {
 		return fmt.Errorf("encode simulation history record: %w", err)
 	}
@@ -102,7 +102,7 @@ func (s *HistoryStore) LoadAll(ctx context.Context, roomID, threadID, userID str
 	for _, value := range values {
 		var record TurnRecord
 
-		if err := json.Unmarshal([]byte(value), &record); err != nil {
+		if err := jsonv2.Unmarshal([]byte(value), &record); err != nil {
 			return nil, fmt.Errorf("decode simulation history record: %w", err)
 		}
 

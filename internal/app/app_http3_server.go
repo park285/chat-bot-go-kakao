@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/park285/shared-go/pkg/h3"
+	"github.com/park285/shared-go/v2/pkg/h3"
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	outputguard "github.com/park285/shared-go/pkg/outputguard"
+	outputguard "github.com/park285/shared-go/v2/pkg/outputguard"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 

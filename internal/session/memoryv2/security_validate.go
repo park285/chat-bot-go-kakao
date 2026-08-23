@@ -1,11 +1,11 @@
 package memoryv2
 
 import (
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 
-	json "github.com/park285/shared-go/pkg/json"
-	promptguard "github.com/park285/shared-go/pkg/promptguard"
+	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
@@ -61,7 +61,7 @@ func FilterPatchForPersistence(guard Guard, patch *memtypes.Patch) (PatchFilterR
 		return PatchFilterResult{}, fmt.Errorf("filter patch items: %w", err)
 	}
 
-	aggregate, err := json.Marshal(&result.Patch)
+	aggregate, err := jsonv2.Marshal(&result.Patch)
 	if err != nil {
 		return PatchFilterResult{}, promptguard.ErrGuardUnavailable
 	}

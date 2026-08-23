@@ -2,7 +2,7 @@ package securitye2e
 
 import (
 	"context"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -33,7 +33,7 @@ func TestAcceptanceServerKeepsPairedPromptsInOneSession(t *testing.T) {
 
 	var body acceptanceResponse
 
-	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+	if err := jsonv2.UnmarshalRead(response.Body, &body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
 

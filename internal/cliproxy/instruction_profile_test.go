@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	sharedllm "github.com/park285/shared-go/pkg/llm"
+	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 )
 
 const (

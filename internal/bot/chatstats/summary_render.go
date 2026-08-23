@@ -2,14 +2,15 @@ package chatstats
 
 import (
 	"context"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	json "github.com/park285/shared-go/pkg/json"
-	stringutil "github.com/park285/shared-go/pkg/stringutil"
+	stringutil "github.com/park285/shared-go/v2/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -34,7 +35,7 @@ func renderChatSummaryPromptMessagesJSON(messages []chatSummarySourceMessage) st
 		})
 	}
 
-	raw, err := json.MarshalIndent(out, "", "  ")
+	raw, err := jsonv2.Marshal(out, jsontext.WithIndent("  "))
 	if err != nil {
 		return "[]"
 	}

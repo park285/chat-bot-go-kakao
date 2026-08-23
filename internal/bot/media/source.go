@@ -1,7 +1,7 @@
 package media
 
 import (
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -59,7 +59,7 @@ func (source *ImageSource) UnmarshalJSON(data []byte) error {
 	candidate := ImageSource{}
 
 	if rawURL, ok := fields["url"]; ok {
-		if err := json.Unmarshal(rawURL, &candidate.URL); err != nil {
+		if err := jsonv2.Unmarshal(rawURL, &candidate.URL); err != nil {
 			return fmt.Errorf("%w: decode URL", ErrInvalidImageSource)
 		}
 
@@ -69,7 +69,7 @@ func (source *ImageSource) UnmarshalJSON(data []byte) error {
 	if rawRef, ok := fields["mediaRef"]; ok {
 		var ref MediaRef
 
-		if err := json.Unmarshal(rawRef, &ref); err != nil {
+		if err := jsonv2.Unmarshal(rawRef, &ref); err != nil {
 			return fmt.Errorf("%w: decode capability", ErrInvalidImageSource)
 		}
 

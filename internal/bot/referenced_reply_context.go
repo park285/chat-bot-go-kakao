@@ -2,10 +2,9 @@ package bot
 
 import (
 	"bytes"
-	stdjson "encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
@@ -32,12 +31,12 @@ type referencedReplyContext struct {
 }
 
 type referencedReplyWire struct {
-	SourceType       json.RawMessage `json:"src_type"`
-	SourceTypeAlt    json.RawMessage `json:"srcType"`
-	SourceLogID      json.RawMessage `json:"srcLogId"`
-	SourceLogIDAlt   json.RawMessage `json:"src_logId"`
-	SourceMessage    string          `json:"src_message"`
-	SourceMessageAlt string          `json:"srcMessage"`
+	SourceType       jsontext.Value `json:"src_type"`
+	SourceTypeAlt    jsontext.Value `json:"srcType"`
+	SourceLogID      jsontext.Value `json:"srcLogId"`
+	SourceLogIDAlt   jsontext.Value `json:"src_logId"`
+	SourceMessage    string         `json:"src_message"`
+	SourceMessageAlt string         `json:"srcMessage"`
 	SourceImages     []struct {
 		URL string `json:"url"`
 	} `json:"src_images"`
@@ -97,7 +96,7 @@ func newReferencedReplyContext(msg *types.IncomingMessage) (referencedReplyConte
 func decodeReferencedReplyWire(attachment string) (referencedReplyWire, bool) {
 	var wire referencedReplyWire
 
-	if err := json.Unmarshal([]byte(strings.TrimSpace(attachment)), &wire); err != nil {
+	if err := jsonv2.Unmarshal([]byte(strings.TrimSpace(attachment)), &wire); err != nil {
 		return referencedReplyWire{}, false
 	}
 
@@ -177,31 +176,30 @@ func referencedSourceText(wire referencedReplyWire) string {
 }
 
 func referencedMediaKeyDeclared(attachment string) bool {
-	decoder := stdjson.NewDecoder(strings.NewReader(strings.TrimSpace(attachment)))
-	token, err := decoder.Token()
+	decoder := jsontext.NewDecoder(strings.NewReader(strings.TrimSpace(attachment)))
+	token, err := decoder.ReadToken()
 
-	if err != nil || token != stdjson.Delim('{') {
+	if err != nil || token.Kind() != jsontext.KindBeginObject {
 		return false
 	}
 
-	for decoder.More() {
-		keyToken, err := decoder.Token()
+	for decoder.PeekKind() != jsontext.KindEndObject {
+		keyToken, err := decoder.ReadToken()
 		if err != nil {
 			return false
 		}
 
-		key, ok := keyToken.(string)
-		if !ok {
+		if keyToken.Kind() != jsontext.KindString {
 			return false
 		}
+
+		key := keyToken.String()
 
 		if key == "src_media" {
 			return true
 		}
 
-		var ignored stdjson.RawMessage
-
-		if err := decoder.Decode(&ignored); err != nil {
+		if err := decoder.SkipValue(); err != nil {
 			return false
 		}
 	}
@@ -209,7 +207,7 @@ func referencedMediaKeyDeclared(attachment string) bool {
 	return false
 }
 
-func referencedSourceLogID(primary, alternate json.RawMessage) string {
+func referencedSourceLogID(primary, alternate jsontext.Value) string {
 	primaryID := referencedSourceLogIDValue(primary)
 	alternateID := referencedSourceLogIDValue(alternate)
 
@@ -224,21 +222,21 @@ func referencedSourceLogID(primary, alternate json.RawMessage) string {
 	return alternateID
 }
 
-func referencedSourceLogIDValue(raw json.RawMessage) string {
+func referencedSourceLogIDValue(raw jsontext.Value) string {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return ""
 	}
 
 	var value string
 
-	if err := json.Unmarshal(raw, &value); err != nil {
+	if err := jsonv2.Unmarshal(raw, &value); err != nil {
 		return ""
 	}
 
 	return strings.TrimSpace(value)
 }
 
-func referencedSourceType(primary, alternate json.RawMessage) string {
+func referencedSourceType(primary, alternate jsontext.Value) string {
 	raw := bytes.TrimSpace(primary)
 	if len(raw) == 0 {
 		raw = bytes.TrimSpace(alternate)

@@ -2,11 +2,11 @@ package audit
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"strings"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 )
 
@@ -50,7 +50,7 @@ func (l *ValkeyAuditLog) Append(ctx context.Context, entry *AuditEntry) error {
 		entry.CreatedAt = time.Now().UTC().Format(time.RFC3339)
 	}
 
-	raw, err := json.Marshal(entry)
+	raw, err := jsonv2.Marshal(entry)
 	if err != nil {
 		return fmt.Errorf("encode admin audit entry: %w", err)
 	}

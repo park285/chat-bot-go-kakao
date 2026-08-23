@@ -3,7 +3,7 @@ package observability
 import (
 	"net/http"
 
-	"github.com/park285/shared-go/pkg/obsmetrics"
+	"github.com/park285/shared-go/v2/pkg/obsmetrics"
 )
 
 type scalarCounter struct {

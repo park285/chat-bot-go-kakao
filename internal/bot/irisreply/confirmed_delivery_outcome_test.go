@@ -1,7 +1,7 @@
 package irisreply
 
 import (
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -153,7 +153,7 @@ func newDeliveryOutcomeServer(
 				response["code"] = errorCode
 			}
 
-			if err := json.NewEncoder(w).Encode(response); err != nil {
+			if err := jsonv2.MarshalWrite(w, response); err != nil {
 				t.Errorf("encode conflict response: %v", err)
 			}
 
@@ -162,7 +162,7 @@ func newDeliveryOutcomeServer(
 
 		w.WriteHeader(statusCode)
 
-		if err := json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		if err := jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success:   true,
 			Delivery:  "sent",
 			RequestID: "reply-request-1",

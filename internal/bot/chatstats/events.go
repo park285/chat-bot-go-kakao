@@ -1,30 +1,31 @@
 package chatstats
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"strconv"
 	"strings"
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	json "github.com/park285/shared-go/pkg/json"
 
 	types "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type chatStatsEventPayload struct {
-	Text           string          `json:"text"`
-	Type           json.RawMessage `json:"type"`
-	Attachment     *string         `json:"attachment"`
-	CreatedAt      json.RawMessage `json:"createdAt"`
-	CreatedAtMs    json.RawMessage `json:"createdAtMs"`
-	CreatedAtSnake json.RawMessage `json:"created_at"`
-	Timestamp      json.RawMessage `json:"timestamp"`
+	Text           string         `json:"text"`
+	Type           jsontext.Value `json:"type"`
+	Attachment     *string        `json:"attachment"`
+	CreatedAt      jsontext.Value `json:"createdAt"`
+	CreatedAtMs    jsontext.Value `json:"createdAtMs"`
+	CreatedAtSnake jsontext.Value `json:"created_at"`
+	Timestamp      jsontext.Value `json:"timestamp"`
 }
 
 func decodeChatStatsEventPayload(raw string) chatStatsEventPayload {
 	var payload chatStatsEventPayload
 
-	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+	if err := jsonv2.Unmarshal([]byte(raw), &payload); err != nil {
 		return chatStatsEventPayload{}
 	}
 
@@ -39,7 +40,7 @@ func chatStatsEventType(record iris.RoomEventRecord, payload chatStatsEventPaylo
 	return chatStatsRawString(payload.Type)
 }
 
-func chatStatsRawString(raw json.RawMessage) string {
+func chatStatsRawString(raw jsontext.Value) string {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" || trimmed == "null" {
 		return ""
@@ -47,7 +48,7 @@ func chatStatsRawString(raw json.RawMessage) string {
 
 	var text string
 
-	if err := json.Unmarshal(raw, &text); err == nil {
+	if err := jsonv2.Unmarshal(raw, &text); err == nil {
 		return strings.TrimSpace(text)
 	}
 
@@ -72,7 +73,7 @@ func chatStatsEventTime(record iris.RoomEventRecord, payload chatStatsEventPaylo
 }
 
 func chatStatsPayloadTimestamp(payload chatStatsEventPayload) (int64, bool) {
-	for _, raw := range []json.RawMessage{
+	for _, raw := range []jsontext.Value{
 		payload.CreatedAt,
 		payload.CreatedAtMs,
 		payload.CreatedAtSnake,
@@ -86,7 +87,7 @@ func chatStatsPayloadTimestamp(payload chatStatsEventPayload) (int64, bool) {
 	return 0, false
 }
 
-func chatStatsRawInt64(raw json.RawMessage) (int64, bool) {
+func chatStatsRawInt64(raw jsontext.Value) (int64, bool) {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" || trimmed == "null" {
 		return 0, false
@@ -94,13 +95,13 @@ func chatStatsRawInt64(raw json.RawMessage) (int64, bool) {
 
 	var value int64
 
-	if err := json.Unmarshal(raw, &value); err == nil {
+	if err := jsonv2.Unmarshal(raw, &value); err == nil {
 		return value, true
 	}
 
 	var text string
 
-	if err := json.Unmarshal(raw, &text); err == nil {
+	if err := jsonv2.Unmarshal(raw, &text); err == nil {
 		parsed, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64)
 		if err == nil {
 			return parsed, true

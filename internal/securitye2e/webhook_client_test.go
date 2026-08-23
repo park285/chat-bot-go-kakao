@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"net"
 	"net/http"
@@ -87,7 +87,7 @@ func TestWebhookClientSendsSignedHTTP3Request(t *testing.T) {
 
 		var body webhook.WebhookRequest
 
-		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+		if err := jsonv2.UnmarshalRead(request.Body, &body); err != nil {
 			t.Errorf("Decode() error = %v", err)
 		}
 

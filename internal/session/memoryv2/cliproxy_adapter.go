@@ -2,10 +2,9 @@ package memoryv2
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
@@ -40,7 +39,7 @@ func (client *CliproxyCompletionClient) Complete(ctx context.Context, req Comple
 
 	if req.StructuredOutput != nil {
 		schema := map[string]any{}
-		if err := json.Unmarshal(req.StructuredOutput.Schema, &schema); err != nil {
+		if err := jsonv2.Unmarshal(req.StructuredOutput.Schema, &schema); err != nil {
 			return CompletionResult{}, fmt.Errorf("decode structured schema: %w", err)
 		}
 

@@ -1,13 +1,12 @@
 package app
 
 import (
+	jsonv2 "encoding/json/v2"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -40,7 +39,7 @@ func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, actio
 		t.Fatalf("model = %#v, want %q", got, appTestImageModel)
 	}
 
-	rawBody, err := json.Marshal(body)
+	rawBody, err := jsonv2.Marshal(body)
 	if err != nil {
 		t.Fatalf("Marshal(image request) error = %v", err)
 	}
@@ -189,7 +188,7 @@ func decodeJSONRequestBody(t *testing.T, r *http.Request) map[string]any {
 
 	var body map[string]any
 
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := jsonv2.UnmarshalRead(r.Body, &body); err != nil {
 		t.Fatalf("Decode(request body) error = %v", err)
 	}
 

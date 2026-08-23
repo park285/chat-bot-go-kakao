@@ -3,6 +3,8 @@ package cliproxy
 import (
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -10,8 +12,7 @@ import (
 	"strings"
 
 	"github.com/openai/openai-go/v3/responses"
-	json "github.com/park285/shared-go/pkg/json"
-	"github.com/park285/shared-go/pkg/llm/openaipreset"
+	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
 )
 
 const (
@@ -88,7 +89,7 @@ type responseCompletedEvent struct {
 
 type responseCompletedResponse struct {
 	Model  string                              `json:"model"`
-	Status json.RawMessage                     `json:"status"`
+	Status jsontext.Value                      `json:"status"`
 	Usage  responses.ResponseUsage             `json:"usage"`
 	Output []responses.ResponseOutputItemUnion `json:"output"`
 }
@@ -234,7 +235,7 @@ func resolveResponseStreamEventType(eventType, payload string) (string, error) {
 		Type string `json:"type"`
 	}
 
-	if err := json.Unmarshal([]byte(payload), &envelope); err != nil {
+	if err := jsonv2.Unmarshal([]byte(payload), &envelope); err != nil {
 		if headerType := strings.TrimSpace(eventType); headerType != "" {
 			return headerType, nil
 		}
@@ -258,7 +259,7 @@ func resolveResponseStreamEventType(eventType, payload string) (string, error) {
 func decodeOutputTextDelta(state *sseStreamState, payload string, onFirstToken FirstTokenFunc) error {
 	var event responseDeltaEvent
 
-	if err := json.Unmarshal([]byte(payload), &event); err != nil {
+	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil {
 		return fmt.Errorf("decode output_text.delta: %w", ErrMalformedProviderEnvelope)
 	}
 
@@ -284,7 +285,7 @@ func validateStreamEventType(eventType, payload string) error {
 		Type string `json:"type"`
 	}
 
-	if err := json.Unmarshal([]byte(payload), &event); err != nil || event.Type != eventType {
+	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil || event.Type != eventType {
 		return ErrMalformedProviderEnvelope
 	}
 
@@ -294,7 +295,7 @@ func validateStreamEventType(eventType, payload string) error {
 func decodeCompletedEvent(state *sseStreamState, payload string) error {
 	var event responseCompletedEvent
 
-	if err := json.Unmarshal([]byte(payload), &event); err != nil {
+	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil {
 		return fmt.Errorf("decode response.completed: %w", ErrMalformedProviderEnvelope)
 	}
 
@@ -305,7 +306,7 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 	if len(event.Response.Status) > 0 {
 		var status string
 
-		if err := json.Unmarshal(event.Response.Status, &status); err != nil || status != responseStatusCompleted {
+		if err := jsonv2.Unmarshal(event.Response.Status, &status); err != nil || status != responseStatusCompleted {
 			return fmt.Errorf("validate response.completed status: %w", ErrMalformedProviderEnvelope)
 		}
 	}
@@ -334,7 +335,7 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 func decodeOpaqueStreamEvent(_ *sseStreamState, payload string) error {
 	var envelope map[string]any
 
-	if err := json.Unmarshal([]byte(payload), &envelope); err != nil {
+	if err := jsonv2.Unmarshal([]byte(payload), &envelope); err != nil {
 		return fmt.Errorf("decode stream event: %w", ErrMalformedProviderEnvelope)
 	}
 

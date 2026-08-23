@@ -2,12 +2,11 @@ package draw
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -180,7 +179,7 @@ func prepareDrawStateRecord(
 
 	record := newDrawStateRecord(state, meta, now)
 
-	raw, err := json.Marshal(record)
+	raw, err := jsonv2.Marshal(record)
 	if err != nil {
 		return preparedDrawStateRecord{}, fmt.Errorf("encode draw state record: %w", err)
 	}
@@ -349,7 +348,7 @@ func encodedDrawStateRecordSize(record *drawStateRecord, limits drawStateLimits)
 		return record.encodedBytes, nil
 	}
 
-	raw, err := json.Marshal(record)
+	raw, err := jsonv2.Marshal(record)
 	if err != nil {
 		return 0, fmt.Errorf("encode existing draw state record: %w", err)
 	}

@@ -2,7 +2,7 @@ package image
 
 import (
 	"bytes"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"testing"
 )
@@ -19,7 +19,7 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	for _, line := range lines {
 		var entry map[string]any
 
-		if err := json.Unmarshal(line, &entry); err != nil {
+		if err := jsonv2.Unmarshal(line, &entry); err != nil {
 			t.Fatalf("decode log entry %q: %v", string(line), err)
 		}
 

@@ -115,8 +115,8 @@ expect_red "pgx stdlib driver import detected (pgx-only policy)" "${stdlibdrv}" 
 
 sqldbpkg="${TMP_ROOT}/sqldbpkg"
 scaffold_ok "${sqldbpkg}"
-write_lines "${sqldbpkg}/db.go" 'package x' '' 'import "github.com/park285/shared-go/pkg/db/sqldb"'
-expect_red "shared-go sqldb package import detected (pgx-only policy)" "${sqldbpkg}" 'shared-go/pkg/db/sqldb'
+write_lines "${sqldbpkg}/db.go" 'package x' '' 'import "github.com/park285/shared-go/v2/pkg/db/sqldb"'
+expect_red "shared-go sqldb package import detected (pgx-only policy)" "${sqldbpkg}" 'shared-go/v2/pkg/db/sqldb'
 
 dup="${TMP_ROOT}/dup"
 scaffold_ok "${dup}"

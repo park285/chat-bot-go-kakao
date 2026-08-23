@@ -1,6 +1,7 @@
 package bot
 
 import (
+	jsonv2 "encoding/json/v2"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -8,7 +9,6 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -73,7 +73,7 @@ func TestConfirmedImageReplySenderPreservesMIMEType(t *testing.T) {
 			return
 		}
 
-		if err := json.Unmarshal([]byte(rawMetadata[0]), &gotMetadata); err != nil {
+		if err := jsonv2.Unmarshal([]byte(rawMetadata[0]), &gotMetadata); err != nil {
 			t.Errorf("decode image metadata: %v", err)
 			http.Error(w, "bad metadata", http.StatusBadRequest)
 

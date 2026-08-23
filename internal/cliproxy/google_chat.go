@@ -2,6 +2,7 @@ package cliproxy
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -9,7 +10,6 @@ import (
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/shared"
-	json "github.com/park285/shared-go/pkg/json"
 )
 
 func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
@@ -344,7 +344,7 @@ func applyCompatChatCompletionUsage(out *TokenUsage, usage *openai.CompletionUsa
 		CachedTokens int `json:"cached_tokens"`
 	}
 
-	if err := json.Unmarshal([]byte(raw), &compat); err != nil {
+	if err := jsonv2.Unmarshal([]byte(raw), &compat); err != nil {
 		return
 	}
 

@@ -2,7 +2,8 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"flag"
 	"fmt"
 	"io"
@@ -11,7 +12,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	sharedlogging "github.com/park285/shared-go/pkg/logging"
+	sharedlogging "github.com/park285/shared-go/v2/pkg/logging"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/app"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -78,7 +79,7 @@ func runWorkerProfileCheck() int {
 		return 1
 	}
 
-	encoded, err := json.MarshalIndent(cfg.WorkerProfile.IdentitySummary(), "", "  ")
+	encoded, err := jsonv2.Marshal(cfg.WorkerProfile.IdentitySummary(), jsontext.WithIndent("  "))
 	if err != nil {
 		slog.Error("worker_profile_check_encode_failed", slog.Any("error", err))
 

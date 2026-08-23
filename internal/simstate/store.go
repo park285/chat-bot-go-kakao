@@ -2,12 +2,12 @@ package simstate
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 )
 
@@ -202,7 +202,7 @@ func loadJSONValue(ctx context.Context, s *Store, key, kind string, target any) 
 		return false, nil
 	}
 
-	if err := json.Unmarshal([]byte(result.raw), target); err != nil {
+	if err := jsonv2.Unmarshal([]byte(result.raw), target); err != nil {
 		return false, fmt.Errorf("decode %s json: %w", kind, err)
 	}
 
@@ -238,7 +238,7 @@ func (s *Store) saveRawValue(ctx context.Context, key, value, kind string) error
 }
 
 func (s *Store) marshalAndSaveValue(ctx context.Context, key string, value any, kind string) error {
-	raw, err := json.Marshal(value)
+	raw, err := jsonv2.Marshal(value)
 	if err != nil {
 		return fmt.Errorf("encode %s: %w", kind, err)
 	}
@@ -271,7 +271,7 @@ func (s *Store) Export(state SimState) (string, error) {
 		State:   normalizeState(state),
 	}
 
-	raw, err := json.Marshal(payload)
+	raw, err := jsonv2.Marshal(payload)
 	if err != nil {
 		return "", fmt.Errorf("marshal simulation save payload: %w", err)
 	}
@@ -333,7 +333,7 @@ func (s *Store) decodePayload(raw string, enforceLimit bool) (SavePayload, error
 
 	var payload SavePayload
 
-	if err := json.Unmarshal([]byte(payloadText), &payload); err != nil {
+	if err := jsonv2.Unmarshal([]byte(payloadText), &payload); err != nil {
 		return SavePayload{}, fmt.Errorf("%w: %w", errInvalidPayload, err)
 	}
 

@@ -1,7 +1,6 @@
 package bot
 
 import (
-	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -111,7 +110,7 @@ func TestSemanticEventPayloadText(t *testing.T) {
 			name: "type matches member_nickname_updated returns trimmed payload",
 			msg: &webhook.MessageJSON{
 				Type:         iris.EventTypeMemberNicknameUpdated,
-				EventPayload: json.RawMessage("  " + nicknamePayload + "  "),
+				EventPayload: []byte("  " + nicknamePayload + "  "),
 			},
 			want: nicknamePayload,
 		},
@@ -119,7 +118,7 @@ func TestSemanticEventPayloadText(t *testing.T) {
 			name: "type empty but payload type matches returns payload",
 			msg: &webhook.MessageJSON{
 				Type:         "",
-				EventPayload: json.RawMessage(nicknamePayload),
+				EventPayload: []byte(nicknamePayload),
 			},
 			want: nicknamePayload,
 		},
@@ -127,7 +126,7 @@ func TestSemanticEventPayloadText(t *testing.T) {
 			name: "unrelated type and payload returns empty",
 			msg: &webhook.MessageJSON{
 				Type:         testMessageTypeText,
-				EventPayload: json.RawMessage(`{"type":"profile_change"}`),
+				EventPayload: []byte(`{"type":"profile_change"}`),
 			},
 			want: "",
 		},

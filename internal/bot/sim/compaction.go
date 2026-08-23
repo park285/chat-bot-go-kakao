@@ -2,13 +2,12 @@ package sim
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"time"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -125,17 +124,17 @@ func (s Controller) renderSimCompactionPrompt(ctx context.Context, meta *types.M
 		)
 	}
 
-	stateRaw, err := json.Marshal(state)
+	stateRaw, err := jsonv2.Marshal(state)
 	if err != nil {
 		return "", fmt.Errorf("marshal sim state for compaction: %w", err)
 	}
 
-	sessionRaw, err := json.Marshal(filteredSession)
+	sessionRaw, err := jsonv2.Marshal(filteredSession)
 	if err != nil {
 		return "", fmt.Errorf("marshal sim session for compaction: %w", err)
 	}
 
-	historyRaw, err := json.Marshal(filteredHistory)
+	historyRaw, err := jsonv2.Marshal(filteredHistory)
 	if err != nil {
 		return "", fmt.Errorf("marshal sim history for compaction: %w", err)
 	}

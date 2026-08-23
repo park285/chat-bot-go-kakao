@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	promptguard "github.com/park285/shared-go/pkg/promptguard"
-	"github.com/park285/shared-go/pkg/workerpool"
+	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
+	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"

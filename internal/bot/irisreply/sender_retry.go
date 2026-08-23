@@ -8,7 +8,7 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	"github.com/park285/shared-go/pkg/retry"
+	"github.com/park285/shared-go/v2/pkg/retry"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 )

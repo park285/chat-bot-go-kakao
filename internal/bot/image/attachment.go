@@ -2,14 +2,13 @@ package image
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
-
-	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
@@ -94,7 +93,7 @@ func ExtractImageURL(msgType, attachment string) string {
 
 	var att imageAttachment
 
-	if err := json.Unmarshal([]byte(raw), &att); err != nil {
+	if err := jsonv2.Unmarshal([]byte(raw), &att); err != nil {
 		return ""
 	}
 
@@ -123,7 +122,7 @@ func ResolveReferencedImage(msgType, attachment, threadID string, threadScope in
 
 	var payload map[string]any
 
-	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+	if err := jsonv2.Unmarshal([]byte(raw), &payload); err != nil {
 		return unavailableReferencedImageResolution(explicitReply)
 	}
 
@@ -192,7 +191,7 @@ func referencedImageURLFromString(raw string, imageContext bool, depth int) stri
 
 	var payload map[string]any
 
-	if err := json.Unmarshal([]byte(trimmed), &payload); err != nil {
+	if err := jsonv2.Unmarshal([]byte(trimmed), &payload); err != nil {
 		return ""
 	}
 
