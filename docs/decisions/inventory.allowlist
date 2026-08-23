@@ -1,0 +1,7 @@
+# chat-bot-go-kakao 문서. 구조 정리 계획의 세션 실행 규칙, 리뷰 토론 판정표, 결정 기록 템플릿.
+docs/chatbot_tree_refactor_plan/00_README.md#실행 원칙
+docs/current/architecture/logging-observability-audit-workdoc-20260604.md#4.3 토론에서 기각·격하된 주장
+docs/current/architecture/pg18-full-spectrum-performance-io-index-workdoc-20260604.md#Safe decision record template
+
+# HTTP/3 전환 계획 번들(2026-05-10, 종결). 설계 결정 8건은 DEC-20260510-h3-migration-design이 가리키고 나머지 "코드 레벨 결정 diff" 제목은 코드 조각이다.
+docs/http3_migration_plan_pages/
