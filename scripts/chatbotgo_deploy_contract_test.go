@@ -76,7 +76,6 @@ func TestChatbotgoComposeUsesOpenBaoRenderedEnvFiles(t *testing.T) {
 	}
 
 	wantEnvFiles := []string{
-		"${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}",
 		"${CHATBOTGO_BOT_ENV_FILE:-/etc/stack-secrets/chatbotgo/bot.env}",
 	}
 	if !slices.Equal(bot.EnvFile, wantEnvFiles) {
