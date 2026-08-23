@@ -49,8 +49,8 @@ services:
     build: *go-build-base
     image: chat-bot-go-kakao-chatbotgo-bot:local
     user: "${CHATBOTGO_UID:-1000}:${CHATBOTGO_GID:-1003}"
+    # common.env는 compose 보간(--env-file) 전용이다. postgres superuser 비밀번호를 담고 있으므로 bot 컨테이너 env에는 넣지 않는다.
     env_file:
-      - ${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}
       - ${CHATBOTGO_BOT_ENV_FILE:-/etc/stack-secrets/chatbotgo/bot.env}
     environment:
       TZ: Asia/Seoul

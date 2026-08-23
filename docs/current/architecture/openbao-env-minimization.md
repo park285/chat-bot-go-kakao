@@ -58,7 +58,7 @@ Redeploy helper:
 
 - Contract tests prove production compose does not reference `../../.env` or `../../.env.chatbotgo`.
 - Config tests prove `.env` is not loaded by default and still loads with explicit local opt-in.
-- `deploy/compose/chatbotgo.yml` reads `${CHATBOTGO_COMMON_ENV_FILE:-/run/chatbotgo/common.env}` and `${CHATBOTGO_BOT_ENV_FILE:-/run/chatbotgo/bot.env}`.
+- `deploy/compose/chatbotgo.yml` loads only `${CHATBOTGO_BOT_ENV_FILE:-/etc/stack-secrets/chatbotgo/bot.env}` into the bot container. `common.env` is passed to `docker compose --env-file` for interpolation only (it carries the postgres superuser and role passwords consumed by `infra.yml`), so every bot runtime key must live in `bot.env`.
 - The broad `../../secrets:/run/secrets:ro` mount is removed; certs stay at `/run/chatbotgo/certs:ro`.
 - `internal/config/load.go` uses explicit `CHATBOTGO_LOAD_DOTENV=true` opt-in and optional `CHATBOTGO_DOTENV_PATH`.
 - `scripts/chatbotgo-redeploy.sh` validates rendered env files and no longer requires `$ROOT_DIR/.env.chatbotgo`.
