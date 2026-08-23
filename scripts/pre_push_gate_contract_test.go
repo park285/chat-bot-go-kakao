@@ -12,6 +12,8 @@ import (
 	"testing"
 )
 
+var nilawayVersionPin = regexp.MustCompile(`(?m)^NILAWAY_VERSION="v[0-9]+\.[0-9]+\.[0-9]+-[0-9]{14}-[0-9a-f]{12}"$`)
+
 func TestPrePushGateRunsPartitionRaceSuiteWithPostgres(t *testing.T) {
 	path := filepath.Join(repoRoot(t), "scripts", "ci", "pre-push-gate.sh")
 
@@ -170,8 +172,11 @@ func TestPrePushGateNilAwayContract(t *testing.T) {
 	gate := string(gateData)
 	tooling := string(toolingData)
 
+	if !nilawayVersionPin.MatchString(tooling) {
+		t.Error("NilAway tooling must pin NILAWAY_VERSION to a module pseudo-version literal")
+	}
+
 	for _, fragment := range []string{
-		`NILAWAY_VERSION="v0.0.0-20260728022246-eeeb1603aad0"`,
 		`NILAWAY_GOMEMLIMIT="10GiB"`,
 		`go install "go.uber.org/nilaway/cmd/nilaway@${NILAWAY_VERSION}"`,
 		`GOFLAGS="${GOFLAGS:+${GOFLAGS} }-mod=readonly"`,
