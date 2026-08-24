@@ -119,6 +119,13 @@ func TestChatbotgoComposeHealthcheckUsesH3(t *testing.T) {
 			t.Fatalf("bot-chatbotgo environment missing %s (required for H3 healthcheck TLS verification)", key)
 		}
 	}
+
+	if got := bot.Environment["CLIPROXY_API_KEY"]; got != "${CLIPROXY_API_KEY:-}" {
+		t.Fatalf("bot-chatbotgo CLIPROXY_API_KEY = %q, want optional inline-key forwarding", got)
+	}
+	if got := bot.Environment["CLIPROXY_API_KEY_FILE"]; got != "${CLIPROXY_API_KEY_FILE:-}" {
+		t.Fatalf("bot-chatbotgo CLIPROXY_API_KEY_FILE = %q, want optional file-backed-key forwarding", got)
+	}
 }
 
 func TestChatbotgoRedeployVerifiesBotViaContainerHealth(t *testing.T) {
