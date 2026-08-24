@@ -120,10 +120,5 @@ func (s Controller) runPipeline(
 }
 
 func shouldRecordQuestionUsage(commandKind parse.CommandKind) bool {
-	switch commandKind {
-	case parse.CommandAsk, parse.CommandAskImage:
-		return true
-	default:
-		return false
-	}
+	return commandKind.IsQuestion()
 }

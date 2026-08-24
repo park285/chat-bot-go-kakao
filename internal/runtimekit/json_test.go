@@ -21,11 +21,7 @@ func TestWriteJSONWritesJSONHTTPResponse(t *testing.T) {
 
 	res := rec.Result()
 
-	t.Cleanup(func() {
-		if err := res.Body.Close(); err != nil {
-			t.Errorf("Close() error = %v", err)
-		}
-	})
+	testutil.CloseOnCleanup(t, "res.Body.Close", res.Body.Close)
 
 	if res.StatusCode != http.StatusAccepted {
 		t.Fatalf("WriteJSON() status = %d, want %d", res.StatusCode, http.StatusAccepted)
@@ -73,7 +69,8 @@ func TestWriteJSONLogsEncodeFailure(t *testing.T) {
 		t.Fatalf("level = %#v, want ERROR", entry["level"])
 	}
 
-	errText, _ := entry["error"].(string)
+	errText := testutil.AssertType[string](t, "errText", entry["error"])
+
 	if !strings.Contains(errText, "chan int") {
 		t.Fatalf("error = %#v, want chan int marshal failure", entry["error"])
 	}

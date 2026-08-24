@@ -10,6 +10,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestServiceStructuredOutputDepsPreserveOptions(t *testing.T) {
@@ -53,15 +54,22 @@ func TestBotStructuredSchemaArtifactContractsAreRuntimeSupported(t *testing.T) {
 	t.Parallel()
 
 	schema := testStructuredOutputSchemaByName(t, "bot")
-	properties := schema["properties"].(map[string]any)
-	artifactProperty := properties["artifact"].(map[string]any)
-	artifactOptions := artifactProperty["anyOf"].([]any)
-	artifactSchema := artifactOptions[0].(map[string]any)
-	artifactProperties := artifactSchema["properties"].(map[string]any)
+	properties := testutil.AssertType[map[string]any](t, "properties", schema["properties"])
 
-	formatSchema := artifactProperties["format"].(map[string]any)
-	for _, rawFormat := range formatSchema["enum"].([]any) {
-		format := artifact.Format(rawFormat.(string))
+	artifactProperty := testutil.AssertType[map[string]any](t, "artifactProperty", properties["artifact"])
+
+	artifactOptions := testutil.AssertType[[]any](t, "artifactOptions", artifactProperty["anyOf"])
+
+	artifactSchema := testutil.AssertType[map[string]any](t, "artifactSchema", artifactOptions[0])
+
+	artifactProperties := testutil.AssertType[map[string]any](t, "artifactProperties", artifactSchema["properties"])
+
+	formatSchema := testutil.AssertType[map[string]any](t, "formatSchema", artifactProperties["format"])
+
+	formatEnum := testutil.AssertType[[]any](t, "format enum", formatSchema["enum"])
+
+	for _, rawFormat := range formatEnum {
+		format := artifact.Format(testutil.AssertType[string](t, "format enum entry", rawFormat))
 		request := artifact.Request{Format: format, FileName: "artifact.wrong", Content: "source"}
 
 		if format == artifact.FormatCode {
@@ -73,9 +81,13 @@ func TestBotStructuredSchemaArtifactContractsAreRuntimeSupported(t *testing.T) {
 		require.Equal(t, format, prepared.Format)
 	}
 
-	languageSchema := artifactProperties["language"].(map[string]any)
-	for _, rawLanguage := range languageSchema["enum"].([]any) {
-		language := rawLanguage.(string)
+	languageSchema := testutil.AssertType[map[string]any](t, "languageSchema", artifactProperties["language"])
+
+	languageEnum := testutil.AssertType[[]any](t, "language enum", languageSchema["enum"])
+
+	for _, rawLanguage := range languageEnum {
+		language := testutil.AssertType[string](t, "language", rawLanguage)
+
 		if language == "" {
 			continue
 		}

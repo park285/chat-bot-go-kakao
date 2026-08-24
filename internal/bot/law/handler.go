@@ -94,10 +94,9 @@ func (c Controller) HandleLaw(ctx context.Context, meta *types.MessageContext, q
 
 	var ok bool
 
-	switch route.Kind {
-	case RouteFollowUp:
+	if route.Kind == RouteFollowUp {
 		result, ok = c.handleLawFollowUp(ctx, meta, query, sess)
-	default:
+	} else {
 		result, ok = c.handleLawSearchWithFallback(ctx, meta, query, &route.Plan, sess)
 	}
 

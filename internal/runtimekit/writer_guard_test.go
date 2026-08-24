@@ -9,6 +9,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestValkeyWriterGuardAcquireFailsWhenHeld(t *testing.T) {
@@ -22,7 +24,7 @@ func TestValkeyWriterGuardAcquireFailsWhenHeld(t *testing.T) {
 		t.Fatalf("AcquireValkeyWriterGuard(first) error = %v", err)
 	}
 
-	defer func() { _ = guard.Close() }()
+	defer testutil.CloseNow(t, "guard.Close", guard.Close)
 
 	if _, err := AcquireValkeyWriterGuard(t.Context(), client, "chatbot:writer-guard:test", "owner-2", time.Minute); !errors.Is(err, ErrWriterGuardHeld) {
 		t.Fatalf("AcquireValkeyWriterGuard(second) error = %v, want %v", err, ErrWriterGuardHeld)
@@ -66,7 +68,7 @@ func TestValkeyWriterGuardRenewExtendsTTL(t *testing.T) {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
-	defer func() { _ = guard.Close() }()
+	defer testutil.CloseNow(t, "guard.Close", guard.Close)
 
 	if renewErr := guard.Renew(t.Context()); renewErr != nil {
 		t.Fatalf("Renew() error = %v", renewErr)
@@ -95,7 +97,7 @@ func TestValkeyWriterGuardRecordsRenewLoss(t *testing.T) {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
-	defer func() { _ = guard.Close() }()
+	defer testutil.CloseNow(t, "guard.Close", guard.Close)
 
 	if err := client.Do(t.Context(), client.B().Set().Key(key).Value("owner-2").Build()).Error(); err != nil {
 		t.Fatalf("Set(%q) error = %v", key, err)

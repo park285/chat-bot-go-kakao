@@ -10,6 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func newCLIProxyImageRuntimeTestClient(cfg *config.Config) *cliproxy.Client {
@@ -146,7 +147,7 @@ func newCLIProxyImageEditServer(t *testing.T, expectedEdit string) *httptest.Ser
 
 		w.Header().Set("Content-Type", "application/json")
 
-		_, _ = io.WriteString(w, `{"created":1,"data":[{"b64_json":"aGVsbG8="}]}`)
+		testutil.WriteResponse(t, w, `{"created":1,"data":[{"b64_json":"aGVsbG8="}]}`)
 	}))
 }
 

@@ -60,7 +60,7 @@ func (c Controller) HandleIncomingImageSourcesCommand(
 		return c.handleUnavailableDirectSource(ctx, meta, parsed)
 	}
 
-	if isDrawImageCommand(parsed.Kind) {
+	if parsed.Kind.IsDrawImage() {
 		return c.handleDirectDrawSources(ctx, meta, sources, parsed)
 	}
 
@@ -100,18 +100,15 @@ func (c Controller) HandleIncomingReferencedSourcesCommand(
 		return c.HandleUnavailableReferencedImageCommand(ctx, meta, "", true, parsed)
 	}
 
-	switch parsed.Kind {
-	case parse.CommandDrawImage, parse.CommandDrawImageEdit:
+	if parsed.Kind.IsDrawImage() {
 		return c.handleReferencedDrawSources(ctx, meta, sources, parsed, threadReference)
-	case parse.CommandAsk, parse.CommandAskImage:
-		return c.handleImageQuestionSources(ctx, meta, sources, parsed.Prompt)
-	default:
-		return false
 	}
-}
 
-func isDrawImageCommand(kind parse.CommandKind) bool {
-	return kind == parse.CommandDrawImage || kind == parse.CommandDrawImageEdit
+	if parsed.Kind.IsQuestion() {
+		return c.handleImageQuestionSources(ctx, meta, sources, parsed.Prompt)
+	}
+
+	return false
 }
 
 func (c Controller) handleDirectDrawSources(

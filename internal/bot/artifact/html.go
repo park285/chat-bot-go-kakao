@@ -83,7 +83,7 @@ func renderSanitizedNode(output *strings.Builder, node *html.Node) {
 		output.WriteString("</")
 		output.WriteString(tag)
 		output.WriteByte('>')
-	default:
+	case html.ErrorNode, html.DocumentNode, html.CommentNode, html.DoctypeNode, html.RawNode:
 		renderSanitizedChildren(output, node)
 	}
 }
@@ -103,7 +103,7 @@ func renderRawTextChildren(output *strings.Builder, node *html.Node) {
 			output.WriteString("<!--")
 			output.WriteString(child.Data)
 			output.WriteString("-->")
-		default:
+		case html.ErrorNode, html.DocumentNode, html.ElementNode, html.DoctypeNode, html.RawNode:
 			renderSanitizedNode(output, child)
 		}
 	}

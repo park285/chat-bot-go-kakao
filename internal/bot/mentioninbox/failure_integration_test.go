@@ -20,7 +20,7 @@ func TestPostgresRepositoryDeliveryAttemptLimitReleasesActiveClaimAndAllowsNextR
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
 	applyAdmission(t, pool, recorder, mentionWebhook("capture-a", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return-a", "1", "200", "9001", nil), returnedAt)
+	applyAdmission(t, pool, recorder, returnWebhook("return-a", "200", "9001"), returnedAt)
 
 	claim, _ := prepareStoredClaim(t, repository)
 
@@ -41,7 +41,7 @@ func TestPostgresRepositoryDeliveryAttemptLimitReleasesActiveClaimAndAllowsNextR
 	secondReturnAt := failedAt.Add(20 * time.Minute)
 
 	applyAdmission(t, pool, recorder, mentionWebhook("capture-b", "1", "101", "8001", "민수", "9001"), secondMentionAt)
-	applyAdmission(t, pool, recorder, returnWebhook("return-b", "1", "201", "9001", nil), secondReturnAt)
+	applyAdmission(t, pool, recorder, returnWebhook("return-b", "201", "9001"), secondReturnAt)
 
 	assertNextActiveClaim(t, repository, claim.ID)
 }
@@ -88,7 +88,7 @@ func TestPostgresRepositoryRecordSendFailureSerializesConcurrentCarriers(t *test
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
 	applyAdmission(t, pool, recorder, mentionWebhook("capture-c", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return-c", "1", "200", "9001", nil), returnedAt)
+	applyAdmission(t, pool, recorder, returnWebhook("return-c", "200", "9001"), returnedAt)
 
 	claim, _ := prepareStoredClaim(t, repository)
 
@@ -222,7 +222,7 @@ func TestPostgresRepositoryFailClaimTransitionsReadyClaim(t *testing.T) {
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
 	applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return", "1", "200", "9001", nil), returnedAt)
+	applyAdmission(t, pool, recorder, returnWebhook("return", "200", "9001"), returnedAt)
 
 	claim, _ := prepareStoredClaim(t, repository)
 	failedAt := returnedAt.Add(time.Minute)
@@ -244,7 +244,7 @@ func TestPostgresRepositoryFailClaimSupportsPreparingClaimWithoutBody(t *testing
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
 	applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return", "1", "200", "9001", nil), returnedAt)
+	applyAdmission(t, pool, recorder, returnWebhook("return", "200", "9001"), returnedAt)
 
 	claim, ok, err := repository.LoadActiveClaim(t.Context(), "1", "9001")
 	if err != nil || !ok || claim.State != mentioninbox.ClaimStatePreparing {

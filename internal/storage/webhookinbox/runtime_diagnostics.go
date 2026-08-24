@@ -122,6 +122,7 @@ func (r *Runtime) recordFinalize(outcome workerpool.JobOutcome, transition Trans
 		switch outcome {
 		case workerpool.JobOutcomeSuccess, workerpool.JobOutcomeTimeout, workerpool.JobOutcomeCanceled, workerpool.JobOutcomePanic:
 			r.workerTotals.RecordAttempt(workercontract.AttemptOutcomeUnknown)
+		case workerpool.JobOutcomeRejected, workerpool.JobOutcomeStale, workerpool.JobOutcomeShutdown:
 		}
 
 		return
@@ -140,6 +141,7 @@ func (r *Runtime) recordFinalize(outcome workerpool.JobOutcome, transition Trans
 		r.workerTotals.RecordDiscard(workercontract.DiscardStale)
 	case workerpool.JobOutcomeShutdown:
 		r.workerTotals.RecordDiscard(workercontract.DiscardShutdown)
+	case workerpool.JobOutcomeRejected:
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func newHotPathTestService(t *testing.T, replier *stubReplier, metrics *stubMetrics) *Service {
@@ -22,7 +23,7 @@ func newHotPathTestService(t *testing.T, replier *stubReplier, metrics *stubMetr
 		metrics,
 		Options{},
 	)
-	t.Cleanup(func() { _ = svc.Close() })
+	testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
 	svc.downloadImageFn = func(context.Context, string) (*image.ImageDownloadResult, error) {
 		return &image.ImageDownloadResult{Data: []byte("png-bytes"), MIMEType: testMIMEImagePNG}, nil

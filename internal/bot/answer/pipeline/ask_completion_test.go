@@ -51,7 +51,7 @@ func TestAskCompletionDefersStrictStructuredEnvelopeForStreamingAndNonStreaming(
 			generator := &stubGenerator{result: cliproxy.CompletionResult{Text: output, Usage: cliproxy.TokenUsage{InputTokens: 1}}}
 			controller := Controller{Deps: contracts.Deps{
 				Runtime: &stubRuntime{}, StreamGen: generator,
-				Messages: testMessages(), Metrics: &stubMetrics{}, Logger: testLogger(),
+				Messages: testMessages(t), Metrics: &stubMetrics{}, Logger: testLogger(),
 				StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,
 			}}
 

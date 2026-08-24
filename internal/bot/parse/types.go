@@ -72,3 +72,11 @@ const (
 	AdminActionSession      AdminAction = "session"
 	AdminActionSessionReset AdminAction = "session_reset"
 )
+
+func (k CommandKind) IsQuestion() bool {
+	return k == CommandAsk || k == CommandAskImage
+}
+
+func (k CommandKind) IsDrawImage() bool {
+	return k == CommandDrawImage || k == CommandDrawImageEdit
+}

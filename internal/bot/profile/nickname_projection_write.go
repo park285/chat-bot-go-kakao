@@ -8,11 +8,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
-func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, roomID string, resp irisNicknameSearchResult) error {
+func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, roomID string, resp irisNicknameSearchResult) (err error) {
 	if s == nil || s.db == nil {
 		return nil
 	}
@@ -27,13 +28,7 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 		return fmt.Errorf("begin projection write-through: %w", err)
 	}
 
-	committed := false
-
-	defer func() {
-		if !committed {
-			_ = tx.Rollback(ctx)
-		}
-	}()
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
 	// sync_state 행 락은 tx 첫 문장이어야 AdvanceHead와 락 순서가 일치한다.
 	// 이미 커밋된 as_of가 이번 응답 head보다 크면 stale Iris 응답이므로 통째로 skip한다.
@@ -61,8 +56,6 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit projection write-through: %w", err)
 	}
-
-	committed = true
 
 	return nil
 }
@@ -261,7 +254,7 @@ func (s *PostgresNicknameProjectionStore) boundNegativeQueries(ctx context.Conte
 	return nil
 }
 
-func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomID string, sourceLogID int64) error {
+func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomID string, sourceLogID int64) (err error) {
 	if s == nil || s.db == nil {
 		return nil
 	}
@@ -276,13 +269,7 @@ func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomI
 		return fmt.Errorf("begin advance projection head: %w", err)
 	}
 
-	committed := false
-
-	defer func() {
-		if !committed {
-			_ = tx.Rollback(ctx)
-		}
-	}()
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
 	if _, err = tx.Exec(ctx, queryAdvanceProjectionHead, roomID, sourceLogID); err != nil {
 		return fmt.Errorf("advance projection head: %w", err)
@@ -295,8 +282,6 @@ func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomI
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit advance projection head: %w", err)
 	}
-
-	committed = true
 
 	return nil
 }

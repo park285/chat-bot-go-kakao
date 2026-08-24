@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const imageAPIGroundingTestResponse = `{"id":"resp-ground","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"visual reference"}},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{\"visual_facts\":[\"grounded violet face\"],\"uncertainties\":[]}","annotations":[]}]}]}`
@@ -53,7 +54,9 @@ func (s *imagesAPIBackendRecorder) handleGrounding(w http.ResponseWriter, r *htt
 
 	w.Header().Set("Content-Type", "application/json")
 
-	_, _ = io.WriteString(w, imageAPIGroundingTestResponse)
+	if _, err := io.WriteString(w, imageAPIGroundingTestResponse); err != nil {
+		s.t.Errorf("WriteString() error = %v", err)
+	}
 }
 
 func (s *imagesAPIBackendRecorder) handleGeneration(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +75,9 @@ func (s *imagesAPIBackendRecorder) handleGeneration(w http.ResponseWriter, r *ht
 
 	w.Header().Set("Content-Type", "application/json")
 
-	_, _ = io.WriteString(w, `{"created":1,"data":[{"b64_json":"aGVsbG8="}]}`)
+	if _, err := io.WriteString(w, `{"created":1,"data":[{"b64_json":"aGVsbG8="}]}`); err != nil {
+		s.t.Errorf("WriteString() error = %v", err)
+	}
 }
 
 func assertImagesAPIGenerationRequest(t *testing.T, body map[string]any, quality string) {
@@ -91,7 +96,7 @@ func assertImagesAPIGenerationRequest(t *testing.T, body map[string]any, quality
 		}
 	}
 
-	prompt, _ := body["prompt"].(string)
+	prompt := testutil.AssertType[string](t, "prompt", body["prompt"])
 
 	for _, want := range []string{"blue cube", "draw safely", "grounded violet face", imageGenerationVisibleTextContract(), imageGroundingTrustBoundaryInstruction()} {
 		if !strings.Contains(prompt, want) {

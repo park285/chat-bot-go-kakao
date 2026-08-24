@@ -187,7 +187,7 @@ func TestNewBotHTTP3ServerLoadsClientCAWhenClientCertRequired(t *testing.T) {
 	}
 }
 
-func TestRequireH3WebhookRejectsHTTP2WhenEnabled(t *testing.T) {
+func TestRequireH3WebhookRejectsNonH3WhenEnabled(t *testing.T) {
 	t.Parallel()
 
 	app := &App{cfg: &config.Config{H3RequireWebhook: true}}
@@ -196,8 +196,6 @@ func TestRequireH3WebhookRejectsHTTP2WhenEnabled(t *testing.T) {
 	}))
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhook", http.NoBody)
-
-	req.ProtoMajor = 2
 
 	rec := httptest.NewRecorder()
 

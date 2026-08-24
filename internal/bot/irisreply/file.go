@@ -8,10 +8,10 @@ import (
 	"mime"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
+	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -259,12 +259,12 @@ func filePathContentType(path, configured string) string {
 }
 
 func (a *Sender) resolveIrisFileSender() (iris.FileSender, error) {
-	if a == nil || isNilFileReplyValue(a.client) {
+	if a == nil || reflectutil.IsNil(a.client) {
 		return nil, fmt.Errorf("%w: iris client is nil", ErrFileReplyCapabilityUnavailable)
 	}
 
 	client, ok := a.client.(iris.FileSender)
-	if !ok || isNilFileReplyValue(client) {
+	if !ok || reflectutil.IsNil(client) {
 		return nil, ErrFileReplyCapabilityUnavailable
 	}
 
@@ -276,7 +276,7 @@ func validateFileReplyCommand(command bottypes.FileReplyCommand) error {
 		return fmt.Errorf("validate file reply clientRequestId: %w", err)
 	}
 
-	if isNilFileReplyValue(command.ReaderAt) {
+	if reflectutil.IsNil(command.ReaderAt) {
 		return errors.New("irisreply: file reply ReaderAt is required")
 	}
 
@@ -313,18 +313,4 @@ func (a *Sender) confirmFileReply(ctx context.Context, accepted *iris.ReplyAccep
 	}
 
 	return nil
-}
-
-func isNilFileReplyValue(value any) bool {
-	if value == nil {
-		return true
-	}
-
-	reflected := reflect.ValueOf(value)
-	switch reflected.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return reflected.IsNil()
-	default:
-		return false
-	}
 }

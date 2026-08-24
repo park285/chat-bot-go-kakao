@@ -3,6 +3,8 @@ package bot
 import (
 	"context"
 
+	"github.com/park285/shared-go/v2/pkg/reflectutil"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -14,7 +16,7 @@ func (s *Service) handleAskUsageCommand(ctx context.Context, meta *types.Message
 
 	s.metrics.ObserveBotAskAccepted()
 
-	usePlaintext := parsed.Kind == parse.CommandAskUsageText || isNilDependency(s.imageReplier)
+	usePlaintext := parsed.Kind == parse.CommandAskUsageText || reflectutil.IsNil(s.imageReplier)
 	if !usePlaintext && !allowQuestionHelpCards(s, meta) {
 		s.metrics.ObserveQuestionHelpCardsThrottled()
 

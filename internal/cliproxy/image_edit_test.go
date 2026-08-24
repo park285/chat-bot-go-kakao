@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const testImageEditModel = "gpt-image-2"
@@ -159,7 +161,7 @@ func TestGenerateImageEditMapsModerationBlockWithoutLeakingProviderBody(t *testi
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 
-		_, _ = io.WriteString(w, `{"error":{"message":"private-provider-message","type":"image_generation_user_error","code":"moderation_blocked"}}`)
+		testutil.WriteResponse(t, w, `{"error":{"message":"private-provider-message","type":"image_generation_user_error","code":"moderation_blocked"}}`)
 	}))
 	defer server.Close()
 
@@ -189,7 +191,7 @@ func TestGenerateImageEditDoesNotClassifyOversizedProviderErrorBody(t *testing.T
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 
-		_, _ = io.WriteString(w, `{"error":{"message":"`+strings.Repeat("private-provider-body", maxImageAPIErrorResponseBytes)+`","code":"moderation_blocked"}}`)
+		testutil.WriteResponse(t, w, `{"error":{"message":"`+strings.Repeat("private-provider-body", maxImageAPIErrorResponseBytes)+`","code":"moderation_blocked"}}`)
 	}))
 	defer server.Close()
 
@@ -289,7 +291,7 @@ func TestGenerateImageEditLogsModerationDetails(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 
-		_, _ = io.WriteString(w, `{"error":{"message":"private-provider-message","type":"image_generation_user_error","code":"moderation_blocked","moderation_details":{"moderation_stage":"input","categories":["sexual","violence"]}}}`)
+		testutil.WriteResponse(t, w, `{"error":{"message":"private-provider-message","type":"image_generation_user_error","code":"moderation_blocked","moderation_details":{"moderation_stage":"input","categories":["sexual","violence"]}}}`)
 	}))
 	defer server.Close()
 

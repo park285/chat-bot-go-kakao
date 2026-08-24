@@ -1,6 +1,7 @@
 package webhookinbox
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -25,7 +26,9 @@ func TestRuntimeProcessSpanEndsAfterManagedChildAndFinalize(t *testing.T) {
 	t.Cleanup(func() {
 		otel.SetTracerProvider(previous)
 
-		_ = provider.Shutdown(t.Context())
+		if err := provider.Shutdown(context.WithoutCancel(t.Context())); err != nil {
+			t.Errorf("Shutdown() error = %v", err)
+		}
 	})
 
 	store := newFakeStore()

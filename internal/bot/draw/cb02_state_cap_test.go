@@ -60,13 +60,17 @@ func TestCB02DrawStateExpiresAfterTTL_487d4414(t *testing.T) {
 		t.Fatalf("Store() error = %v", err)
 	}
 
-	if _, ok, _ := store.Get(t.Context(), meta); !ok {
+	if _, ok, err := store.Get(t.Context(), meta); err != nil {
+		t.Fatalf("Get() error = %v", err)
+	} else if !ok {
 		t.Fatal("state missing immediately after store")
 	}
 
 	now = now.Add(drawStateTTL + time.Second)
 
-	if _, ok, _ := store.Get(t.Context(), meta); ok {
+	if _, ok, err := store.Get(t.Context(), meta); err != nil {
+		t.Fatalf("Get() error = %v", err)
+	} else if ok {
 		t.Fatal("state survived past TTL")
 	}
 }

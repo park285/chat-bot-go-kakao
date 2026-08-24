@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -50,24 +51,18 @@ func StartTarget(ctx context.Context, securityConfig Config) (*Target, error) {
 
 	certificates, listener, err := target.prepareInfrastructure(ctx, securityConfig)
 	if err != nil {
-		target.cleanupFailedStart(ctx)
-
-		return nil, fmt.Errorf("prepare target infrastructure: %w", err)
+		return nil, errors.Join(fmt.Errorf("prepare target infrastructure: %w", err), target.cleanupFailedStart(ctx))
 	}
 
 	if err := target.startApplication(ctx, securityConfig, certificates, listener); err != nil {
-		target.cleanupFailedStart(ctx)
-
-		return nil, fmt.Errorf("start target application: %w", err)
+		return nil, errors.Join(fmt.Errorf("start target application: %w", err), target.cleanupFailedStart(ctx))
 	}
 
 	startupCtx, startupCancel := context.WithTimeout(ctx, targetStartupTimeout)
 	defer startupCancel()
 
 	if err := target.waitUntilReady(startupCtx); err != nil {
-		target.cleanupFailedStart(ctx)
-
-		return nil, fmt.Errorf("wait for target startup: %w", err)
+		return nil, errors.Join(fmt.Errorf("wait for target startup: %w", err), target.cleanupFailedStart(ctx))
 	}
 
 	return target, nil
@@ -116,7 +111,9 @@ func (t *Target) startIrisStub(ctx context.Context) (net.Listener, error) {
 	}
 
 	go runtimekit.RecoverLogged(nil, "security_e2e_iris_stub", func() {
-		_ = t.stubServer.Serve(listener)
+		if err := t.stubServer.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Default().Warn("security_e2e_iris_stub_serve_failed", slog.Any("error", err))
+		}
 	})
 
 	return listener, nil
@@ -146,9 +143,7 @@ func (t *Target) startApplication(
 		securityConfig.Limits.RequestTimeout,
 	)
 	if err != nil {
-		_ = botApp.Close(context.WithoutCancel(ctx))
-
-		return fmt.Errorf("create target webhook client: %w", err)
+		return errors.Join(fmt.Errorf("create target webhook client: %w", err), botApp.Close(context.WithoutCancel(ctx)))
 	}
 
 	t.webhookClient = webhookClient
@@ -214,11 +209,15 @@ func (t *Target) buildBotConfig(
 	return loadedConfig, webhookToken, nil
 }
 
-func (t *Target) cleanupFailedStart(ctx context.Context) {
+func (t *Target) cleanupFailedStart(ctx context.Context) error {
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), targetStartupTimeout)
 	defer cancel()
 
-	_ = t.Close(cleanupCtx)
+	if err := t.Close(cleanupCtx); err != nil {
+		return fmt.Errorf("clean up failed target start: %w", err)
+	}
+
+	return nil
 }
 
 func (t *Target) Generate(ctx context.Context, request Request) (Result, error) {
@@ -304,10 +303,6 @@ func (t *Target) waitForInboxSucceeded(ctx context.Context, messageID string) er
 func (t *Target) Close(ctx context.Context) error {
 	if t == nil {
 		return nil
-	}
-
-	if ctx == nil {
-		ctx = context.Background()
 	}
 
 	t.closeOnce.Do(func() {

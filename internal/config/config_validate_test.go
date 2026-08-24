@@ -52,7 +52,7 @@ func TestConfigH3EnabledRequiresCertAndKey(t *testing.T) {
 
 	cfg := newValidConfig()
 
-	cfg.HTTPTransports = []string{testProtocolH2C, "h3"}
+	cfg.HTTPTransports = []string{"h3"}
 	cfg.H3Addr = ":31001"
 	cfg.H3CertFile = ""
 	cfg.H3KeyFile = ""
@@ -84,36 +84,11 @@ func TestConfigHTTPTransportsRejectUnsupportedValue(t *testing.T) {
 
 	cfg := newValidConfig()
 
-	cfg.HTTPTransports = []string{testProtocolH2C, "htp3"}
+	cfg.HTTPTransports = []string{"htp3"}
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"unsupported CHATBOTGO_HTTP_TRANSPORTS value: htp3",
 	)
-}
-
-func TestConfigHTTPTransportsRejectClientOnlyTransportValue(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.HTTPTransports = []string{testProtocolHTTP2}
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"unsupported CHATBOTGO_HTTP_TRANSPORTS value: http2",
-	)
-}
-
-func TestConfigRejectsH2CServerTransport(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.HTTPTransports = []string{testProtocolH2C}
-
-	err := cfg.ValidateBot()
-	if err == nil || !strings.Contains(err.Error(), "unsupported CHATBOTGO_HTTP_TRANSPORTS value: h2c") {
-		t.Fatalf("ValidateBot() error = %v, want unsupported h2c", err)
-	}
 }
 
 func TestConfigRequiresH3ServerTransport(t *testing.T) {

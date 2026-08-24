@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -63,6 +64,8 @@ func installOTelGlobals(t *testing.T, provider *sdktrace.TracerProvider) {
 		otel.SetTracerProvider(previousProvider)
 		otel.SetTextMapPropagator(previousPropagator)
 
-		_ = provider.Shutdown(t.Context())
+		if err := provider.Shutdown(context.WithoutCancel(t.Context())); err != nil {
+			t.Errorf("Shutdown() error = %v", err)
+		}
 	})
 }

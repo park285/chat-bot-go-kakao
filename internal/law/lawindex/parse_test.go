@@ -275,11 +275,8 @@ func writeTestFile(t *testing.T, name, content string) string {
 	return path
 }
 
-func writeFileInDir(t *testing.T, dir, name, content string) string {
+func writeFileInDir(t *testing.T, dir, name, content string) {
 	t.Helper()
 
-	path := filepath.Join(dir, name)
-	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-
-	return path
+	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600))
 }

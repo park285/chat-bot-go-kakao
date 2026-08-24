@@ -203,13 +203,16 @@ func TestGenerationProtectionRetainsOnlyBoundGuardAndMetadata(t *testing.T) {
 func TestGenerationProtectionConcurrentRequestBindings(t *testing.T) {
 	t.Parallel()
 
-	const requests = 32
+	const (
+		requests      = 32
+		requestLabels = "abcdefghijklmnopqrstuvwxyzABCDEF"
+	)
 
 	var group sync.WaitGroup
 
 	for request := range requests {
 		group.Go(func() {
-			protected := longProtectionTestText("request " + string(rune('a'+request)))
+			protected := longProtectionTestText("request " + requestLabels[request:request+1])
 
 			protection, err := NewFromInstructionTexts(protected)
 			if err != nil {

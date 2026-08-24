@@ -25,7 +25,7 @@ func TestCreateAndActivateSessionChecksMaxCountBeforeMetadataGrowth_ee71bffa(t *
 	}}
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
-	_, _, err := controller.createAndActivateSessionLocked(t.Context(), meta)
+	_, err := controller.createAndActivateSessionLocked(t.Context(), meta)
 	if err == nil {
 		t.Fatal("createAndActivateSessionLocked() error = nil, want session count limit")
 	}

@@ -80,7 +80,11 @@ func NewTempDBWithDSN(t *testing.T, dsn, suffix string) (*pgxpool.Pool, string) 
 		t.Fatalf("open admin db: %v", err)
 	}
 
-	defer func() { _ = admin.Close(ctx) }()
+	defer func() {
+		if closeErr := admin.Close(ctx); closeErr != nil {
+			t.Errorf("close admin db: %v", closeErr)
+		}
+	}()
 
 	var ownershipToken string
 
@@ -103,7 +107,11 @@ func NewTempDBWithDSN(t *testing.T, dsn, suffix string) (*pgxpool.Pool, string) 
 			return
 		}
 
-		defer func() { _ = adminCleanup.Close(cleanupCtx) }()
+		defer func() {
+			if closeErr := adminCleanup.Close(cleanupCtx); closeErr != nil {
+				t.Logf("cleanup close admin: %v", closeErr)
+			}
+		}()
 
 		if _, dropErr := adminCleanup.Exec(cleanupCtx,
 			fmt.Sprintf("DROP DATABASE IF EXISTS %s WITH (FORCE)", name)); dropErr != nil {

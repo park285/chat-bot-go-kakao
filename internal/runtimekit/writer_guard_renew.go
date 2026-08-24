@@ -29,10 +29,6 @@ func (g *ValkeyWriterGuard) renewLoop(loopCtx context.Context) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
-	if loopCtx == nil {
-		loopCtx = context.Background()
-	}
-
 	for {
 		select {
 		case <-ticker.C:
@@ -57,10 +53,6 @@ func (g *ValkeyWriterGuard) renewLoop(loopCtx context.Context) {
 }
 
 func (g *ValkeyWriterGuard) renew(ctx context.Context) error {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
 	g.renewMu.Lock()
 	defer g.renewMu.Unlock()
 

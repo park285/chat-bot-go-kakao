@@ -53,7 +53,7 @@ func invalidThreadSourceImageReference(
 	parsed parse.ParsedCommand,
 	reference referencedReplyContext,
 ) bool {
-	return reference.ThreadReference && isQuestionCommand(parsed.Kind) &&
+	return reference.ThreadReference && parsed.Kind.IsQuestion() &&
 		!reference.matchesThreadSourceImage(msg.ThreadID)
 }
 

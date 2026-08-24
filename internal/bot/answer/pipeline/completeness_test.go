@@ -177,7 +177,7 @@ func TestHandleAskFillsUsageForCorrectedStreamingAnswer(t *testing.T) {
 	ctrl := Controller{Deps: contracts.Deps{
 		Runtime: &stubRuntime{}, Sessions: sessions,
 		Generator: correction, StreamGen: promiseStreamCounter{count: inputTokens},
-		Guard: &stubGuard{}, Messages: testMessages(), Metrics: &stubMetrics{}, Logger: testLogger(),
+		Guard: &stubGuard{}, Messages: testMessages(t), Metrics: &stubMetrics{}, Logger: testLogger(),
 		ChatModel: testModel, StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,
 	}}
 

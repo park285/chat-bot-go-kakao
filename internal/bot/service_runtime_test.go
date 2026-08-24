@@ -8,6 +8,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestHandleIncoming_DispatchesKnownCommand(t *testing.T) {
@@ -25,7 +26,7 @@ func TestHandleIncoming_DispatchesKnownCommand(t *testing.T) {
 		metrics,
 		Options{AsyncOptions: AsyncOptions{}, Hangang: hangang},
 	)
-	t.Cleanup(func() { _ = svc.Close() })
+	testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!한강",
@@ -60,7 +61,7 @@ func TestHandleIncoming_IgnoresUnknownCommand(t *testing.T) {
 		metrics,
 		Options{},
 	)
-	t.Cleanup(func() { _ = svc.Close() })
+	testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "그냥 텍스트",
@@ -92,7 +93,7 @@ func TestHandleIncoming_RejectsBannedUser(t *testing.T) {
 		metrics,
 		Options{AsyncOptions: AsyncOptions{}, BannedUserIDs: []string{testBannedUser}},
 	)
-	t.Cleanup(func() { _ = svc.Close() })
+	testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  testAskCommand,
@@ -131,7 +132,7 @@ func TestHandleIncoming_NilMessage(t *testing.T) {
 		metrics,
 		Options{},
 	)
-	t.Cleanup(func() { _ = svc.Close() })
+	testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
 	svc.HandleIncoming(t.Context(), nil)
 
@@ -158,7 +159,7 @@ func TestHandleIncoming_EmptyTextAndRoom(t *testing.T) {
 		metrics,
 		Options{},
 	)
-	t.Cleanup(func() { _ = svc.Close() })
+	testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
 	svc.HandleIncoming(t.Context(), &types.IncomingMessage{Text: "  ", RoomID: "  "})
 

@@ -132,14 +132,27 @@ func TestPaidWorkAdmissionBoundsQueue(t *testing.T) {
 	waitCtx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
+	waiterErr := make(chan error, 1)
+
 	go func() {
-		_, _ = limiter.acquire(waitCtx, partition)
+		release, err := limiter.acquire(waitCtx, partition)
+		if err == nil {
+			release()
+		}
+
+		waiterErr <- err
 	}()
 
 	waitForPaidWorkWaiters(t, limiter, partition, 1)
 
 	if _, err := limiter.acquire(t.Context(), partition); !errors.Is(err, ErrPaidWorkQueueFull) {
 		t.Fatalf("third acquire error = %v, want ErrPaidWorkQueueFull", err)
+	}
+
+	cancel()
+
+	if err := <-waiterErr; err != nil && !errors.Is(err, context.Canceled) {
+		t.Errorf("waiting acquire error = %v, want nil or context.Canceled", err)
 	}
 }
 

@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/park285/shared-go/v2/pkg/reflectutil"
+
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/law"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -103,7 +105,7 @@ func (r serviceLawRuntime) WithTimeout(ctx context.Context, timeout time.Duratio
 }
 
 func (r serviceLawRuntime) IsNilLawProvider() bool {
-	return isNilDependency(r.law.provider)
+	return reflectutil.IsNil(r.law.provider)
 }
 
 func lawDepsVal(s *Service) law.Deps {

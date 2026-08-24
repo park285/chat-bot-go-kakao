@@ -73,7 +73,7 @@ func TestDeleteSessionRemovesFromIndexAndClearsKeys(t *testing.T) {
 	ctx := t.Context()
 	sessionID := mustNewSessionID(t)
 
-	seedSessionIndex(ctx, t, client, "room", "user", sessionID, time.Now().UTC())
+	seedSessionIndex(ctx, t, client, sessionID, time.Now().UTC())
 	seedStringKey(t, ctx, client, testPinnedSessionKey(sessionID), "1")
 
 	if err := catalog.DeleteSession(ctx, "room", "user", sessionID); err != nil {
@@ -99,7 +99,7 @@ func TestDeleteSessionClearsActivePointerWhenMatching(t *testing.T) {
 	ctx := t.Context()
 	sessionID := mustNewSessionID(t)
 
-	seedSessionIndex(ctx, t, client, "room", "user", sessionID, time.Now().UTC())
+	seedSessionIndex(ctx, t, client, sessionID, time.Now().UTC())
 	seedStringKey(t, ctx, client, memoryv2.ActiveSessionKey("room", "user"), sessionID)
 
 	if err := catalog.DeleteSession(ctx, "room", "user", sessionID); err != nil {
@@ -123,7 +123,7 @@ func TestDeleteSessionRemovesMemoryV2BundleKeys(t *testing.T) {
 	ctx := t.Context()
 	sessionID := mustNewSessionID(t)
 
-	seedSessionIndex(ctx, t, client, "room", "user", sessionID, time.Now().UTC())
+	seedSessionIndex(ctx, t, client, sessionID, time.Now().UTC())
 	seedManagedSessionBundle(ctx, t, client, sessionID, 30)
 	seedStringKey(t, ctx, client, testPinnedSessionKey(sessionID), "1")
 
@@ -146,9 +146,9 @@ func TestListSessionsReturnsMostRecentFirst(t *testing.T) {
 	latestID := mustNewSessionID(t)
 	now := time.Now().UTC().Truncate(time.Second)
 
-	seedSessionIndex(ctx, t, client, "room", "user", oldestID, now.Add(-2*time.Minute))
-	seedSessionIndex(ctx, t, client, "room", "user", middleID, now.Add(-time.Minute))
-	seedSessionIndex(ctx, t, client, "room", "user", latestID, now)
+	seedSessionIndex(ctx, t, client, oldestID, now.Add(-2*time.Minute))
+	seedSessionIndex(ctx, t, client, middleID, now.Add(-time.Minute))
+	seedSessionIndex(ctx, t, client, latestID, now)
 
 	refs, err := catalog.ListSessions(ctx, "room", "user", 10)
 	if err != nil {
@@ -176,7 +176,7 @@ func TestListSessionsRespectsLimit(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 
 	for i := range 3 {
-		seedSessionIndex(ctx, t, client, "room", "user", mustNewSessionID(t), now.Add(time.Duration(i)*time.Minute))
+		seedSessionIndex(ctx, t, client, mustNewSessionID(t), now.Add(time.Duration(i)*time.Minute))
 	}
 
 	refs, err := catalog.ListSessions(ctx, "room", "user", 2)

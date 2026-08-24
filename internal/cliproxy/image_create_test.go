@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const testImagesAPIModel = "gpt-image-2"
@@ -51,7 +52,8 @@ func TestImagesAPIClientGenerateImage(t *testing.T) {
 			}
 		}
 
-		prompt, _ := body["prompt"].(string)
+		prompt := testutil.AssertType[string](t, "prompt", body["prompt"])
+
 		if !strings.Contains(prompt, testDrawInstructions) || !strings.Contains(prompt, testImagePrompt) {
 			t.Fatalf("prompt = %q, want instructions and user prompt", prompt)
 		}
@@ -85,7 +87,7 @@ func TestImagesAPIClientMapsModerationRefusalWithoutLeakingProviderBody(t *testi
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 
-		_, _ = io.WriteString(w, `{"error":{"message":"private-provider-message","type":"image_generation_user_error","code":"moderation_blocked","moderation_details":{"moderation_stage":"input","categories":["violence"]}}}`)
+		testutil.WriteResponse(t, w, `{"error":{"message":"private-provider-message","type":"image_generation_user_error","code":"moderation_blocked","moderation_details":{"moderation_stage":"input","categories":["violence"]}}}`)
 	}))
 	defer server.Close()
 
@@ -114,7 +116,9 @@ func TestImagesAPIClientRejectsOversizedResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 
-		_, _ = w.Write(bytes.Repeat([]byte("x"), maxImageAPIResponseBytes+1))
+		if _, err := w.Write(bytes.Repeat([]byte("x"), maxImageAPIResponseBytes+1)); err != nil {
+			t.Errorf("Write() error = %v", err)
+		}
 	}))
 	defer server.Close()
 

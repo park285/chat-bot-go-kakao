@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const (
@@ -119,12 +121,14 @@ func assertDeepSeekUserImageMessage(t *testing.T, raw any, wantText string) {
 
 	assertDeepSeekTextPart(t, parts, wantText)
 
-	imagePart, _ := parts[len(parts)-1].(map[string]any)
+	imagePart := testutil.AssertType[map[string]any](t, "imagePart", parts[len(parts)-1])
+
 	if imagePart["type"] != "image_url" {
 		t.Fatalf("image part = %#v, want image_url", parts[len(parts)-1])
 	}
 
-	imageURL, _ := imagePart["image_url"].(map[string]any)
+	imageURL := testutil.AssertType[map[string]any](t, "imageURL", imagePart["image_url"])
+
 	wantURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte(testDeepSeekImageBytes))
 
 	if imageURL["url"] != wantURL {
@@ -357,7 +361,8 @@ func assertDeepSeekTextPart(t *testing.T, parts []any, wantText string) {
 		return
 	}
 
-	textPart, _ := parts[0].(map[string]any)
+	textPart := testutil.AssertType[map[string]any](t, "textPart", parts[0])
+
 	if textPart["type"] != "text" || textPart["text"] != wantText {
 		t.Fatalf("text part = %#v, want %q", parts[0], wantText)
 	}

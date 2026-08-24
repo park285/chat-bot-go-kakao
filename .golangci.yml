@@ -27,7 +27,6 @@ linters:
     - copyloopvar
 
     # modern Go / stdlib / simplification
-    - canonicalheader
     - durationcheck
     - embeddedstructfieldcheck
     - exptostd
@@ -41,6 +40,7 @@ linters:
     - usestdlibvars
 
     # errors
+    - errchkjson
     - errname
     - errorlint
     - nilerr
@@ -63,6 +63,7 @@ linters:
 
     # maintainability
     - dupl
+    - exhaustive
     - funlen
     - gocognit
     - goconst
@@ -72,6 +73,7 @@ linters:
     - maintidx
     - nestif
     - prealloc
+    - unparam
 
     # tests
     - testifylint
@@ -85,13 +87,15 @@ linters:
 
   settings:
     errcheck:
-      check-type-assertions: false
-      check-blank: false
+      check-type-assertions: true
+      check-blank: true
       exclude-functions:
         - (*database/sql.Rows).Close
         - (*database/sql.DB).Close
         - (*net/http.Response).Body.Close
         - (*os.File).Close
+        - (io.Closer).Close
+        - errors.AsType
 
     govet:
       enable-all: true
@@ -254,27 +258,11 @@ linters:
   exclusions:
     generated: strict
     warn-unused: true
-    rules:
-      - linters: [staticcheck]
-        text: "SA1019"
-        path: "http_server\\.go"
-
-      - linters: [contextcheck]
-        text: 'Non-inherited new context'
-
-      - linters: [gosec]
-        text: "G115:"
-
-      - linters: [gosec]
-        text: "G117:"
-
-      - linters: [gosec]
-        text: "G704:"
 
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
-  uniq-by-line: true
+  uniq-by-line: false
   new: false
 
 formatters:

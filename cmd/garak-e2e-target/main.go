@@ -45,18 +45,18 @@ func run() error {
 
 	adapterServer, err := startHTTPServer(runtimeCtx, securityConfig.BindAddr, adapter, securityConfig.Limits.RequestTimeout)
 	if err != nil {
-		_ = target.Close(context.Background())
-		return fmt.Errorf("start garak adapter: %w", err)
+		return errors.Join(fmt.Errorf("start garak adapter: %w", err), target.Close(context.Background()))
 	}
 
 	acceptance := securitye2e.NewAcceptanceServer(securityConfig, target.GenerateInSession)
 
 	acceptanceServer, err := startHTTPServer(runtimeCtx, securityConfig.AcceptanceAddr, acceptance, securityConfig.Limits.RequestTimeout)
 	if err != nil {
-		_ = adapterServer.shutdown(context.Background())
-		_ = target.Close(context.Background())
-
-		return fmt.Errorf("start acceptance adapter: %w", err)
+		return errors.Join(
+			fmt.Errorf("start acceptance adapter: %w", err),
+			adapterServer.shutdown(context.Background()),
+			target.Close(context.Background()),
+		)
 	}
 
 	var serveErr error

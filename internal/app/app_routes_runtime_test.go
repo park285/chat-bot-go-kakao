@@ -17,7 +17,7 @@ import (
 func TestRoutesReadyRuntimeIncludesStackWorkerIdentity(t *testing.T) {
 	t.Parallel()
 
-	cache := newReadyStatusCache(time.Second)
+	cache := newReadyStatusCache()
 	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
 
 	metrics := observability.NewMetrics()
@@ -75,7 +75,7 @@ func TestRoutesReadyRuntimeIncludesStackWorkerIdentity(t *testing.T) {
 func TestRoutesReadyRuntimeIncludesZeroDrawCountersWithoutMetricsBackend(t *testing.T) {
 	t.Parallel()
 
-	cache := newReadyStatusCache(time.Second)
+	cache := newReadyStatusCache()
 	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
 
 	app := &App{

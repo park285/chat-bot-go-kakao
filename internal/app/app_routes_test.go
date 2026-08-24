@@ -215,9 +215,9 @@ func TestRoutesReadyAndCache(t *testing.T) {
 		cfg:          &config.Config{MetricsEnabled: true, ReadyCacheTTL: time.Second},
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
-		readyCache:   newReadyStatusCache(time.Second),
+		readyCache:   newReadyStatusCache(),
 		valkeyClient: valkeyEnv.client,
-		irisClient:   iris.NewH2CClient(irisReady.URL, "ready-token", iris.WithTransport("http1")),
+		irisClient:   iris.NewAPIClient(irisReady.URL, "ready-token", iris.WithTransport("http1")),
 	}
 	app.readyCache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
 
@@ -250,7 +250,7 @@ func assertReadyRequestsStayCached(t *testing.T, handler http.Handler) {
 func TestRoutesHealthAndReadyShape(t *testing.T) {
 	t.Parallel()
 
-	cache := newReadyStatusCache(time.Second)
+	cache := newReadyStatusCache()
 	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: false, Postgres: false}, []string{"iris", "postgres"})
 
 	app := &App{
@@ -315,7 +315,7 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 		startedAt:    time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC),
 		sessionStore: session.NewStore(valkeyEnv.client, 24*time.Hour),
 		valkeyClient: valkeyEnv.client,
-		irisClient:   iris.NewH2CClient(irisReady.URL, "ready-token", iris.WithTransport("http1")),
+		irisClient:   iris.NewAPIClient(irisReady.URL, "ready-token", iris.WithTransport("http1")),
 	}
 	handler := app.routes()
 
@@ -358,7 +358,7 @@ func adminRoutesTestConfig() *config.Config {
 		AdminRateLimit:       10,
 		AdminRateWindow:      time.Minute,
 		AdminAuditMaxEntries: 100,
-		AdminAuditRetention:  24 * time.Hour, IrisTransport: "h2c",
+		AdminAuditRetention:  24 * time.Hour, IrisTransport: "h3",
 		WebhookWorkerCount: 16,
 		WebhookQueueSize:   1000,
 

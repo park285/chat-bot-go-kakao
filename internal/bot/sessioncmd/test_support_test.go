@@ -2,13 +2,13 @@ package sessioncmd
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
 	stringutil "github.com/park285/shared-go/v2/pkg/stringutil"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -81,18 +81,9 @@ func (s *testService) Deps() Deps {
 	return deps
 }
 
-func (s *testService) HandleIncoming(_ context.Context, msg *IncomingMessage) {
-	parsed := parse.ParseCommand(msg.Text)
-
-	switch parsed.Kind {
-	case parse.CommandSessionLoad:
-		if s.in.metrics != nil {
-			s.in.metrics.ignored++
-		}
-	default:
-		if s.in.metrics != nil {
-			s.in.metrics.ignored++
-		}
+func (s *testService) HandleIncoming(_ context.Context, _ *IncomingMessage) {
+	if s.in.metrics != nil {
+		s.in.metrics.ignored++
 	}
 }
 
@@ -107,9 +98,7 @@ func (r testSessionRuntime) SendSessionReply(ctx context.Context, meta *types.Me
 		return true
 	}
 
-	_ = r.replier.SendReply(ctx, ReplyCommand{RoomID: meta.RoomID, Message: message})
-
-	return true
+	return r.replier.SendReply(ctx, ReplyCommand{RoomID: meta.RoomID, Message: message}) == nil
 }
 
 func (r testSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope UserLockScope, ttl time.Duration) (func(), bool) {
@@ -122,7 +111,11 @@ func (r testSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *ty
 		return nil, false
 	}
 
-	return func() { _ = handle.Release(ctx) }, true
+	return func() {
+		if err := handle.Release(ctx); err != nil && r.deps.Logger != nil {
+			r.deps.Logger.Warn("bot_user_lock_release_failed", slog.String("error", err.Error()))
+		}
+	}, true
 }
 
 func (r testSessionRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {

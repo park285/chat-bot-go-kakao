@@ -181,7 +181,7 @@ func TestSearchNicknameByExactRequiresIrisSearchAPI(t *testing.T) {
 
 	client := &stubIrisRoomClient{
 		events: []iris.RoomEventRecord{
-			nicknameChangeRoomEvent(1, 123, testInitialNick, testCurrentNick, 1778226335),
+			nicknameChangeRoomEvent(1, testInitialNick, testCurrentNick, 1778226335),
 		},
 	}
 	lookup := requireIrisProfileLookup(t, client)

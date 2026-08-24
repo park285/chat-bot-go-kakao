@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
+	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -118,8 +119,8 @@ func (s Controller) buildDrawGenerationRequestFromState(
 	return request, nil
 }
 
-func (s Controller) buildDrawGenerationRequestForTest(ctx context.Context, meta *types.MessageContext, promptText, systemInstruction string) (drawGenerationRequest, error) {
-	request, err := s.buildDrawGenerationRequest(ctx, meta, promptText, systemInstruction)
+func (s Controller) buildDrawGenerationRequestForTest(ctx context.Context, meta *types.MessageContext, promptText string) (drawGenerationRequest, error) {
+	request, err := s.buildDrawGenerationRequest(ctx, meta, promptText, "system")
 	if err != nil {
 		return drawGenerationRequest{}, fmt.Errorf("build draw generation request: %w", err)
 	}
@@ -166,7 +167,7 @@ func cloneDrawGenerationRequest(request drawGenerationRequest) drawGenerationReq
 
 func (s Controller) buildDrawPromptWithSessionContext(ctx context.Context, meta *types.MessageContext, promptText string) string {
 	promptText = strings.TrimSpace(promptText)
-	if promptText == "" || meta == nil || isNilDependency(s.Deps.Sessions) {
+	if promptText == "" || meta == nil || reflectutil.IsNil(s.Deps.Sessions) {
 		return promptText
 	}
 

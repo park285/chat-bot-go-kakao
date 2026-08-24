@@ -218,7 +218,7 @@ func TestBuildDrawGenerationRequestRootPromptDoesNotReuseStoredImage(t *testing.
 		t.Fatalf("Store() error = %v", err)
 	}
 
-	request, err := ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "배경을 밤하늘로 변경해줘", "system")
+	request, err := ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "배경을 밤하늘로 변경해줘")
 	if err != nil {
 		t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
 	}
@@ -234,7 +234,7 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: store, Prompts: testDrawPrompts(t)}}
 
-	request, err := ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "draw a new city", "system")
+	request, err := ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "draw a new city")
 	if err != nil {
 		t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
 	}
@@ -251,7 +251,7 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 		t.Fatalf("Store() error = %v", storeErr)
 	}
 
-	editRequest, err := ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "make it brighter", "system")
+	editRequest, err := ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "make it brighter")
 	if err != nil {
 		t.Fatalf("buildDrawGenerationRequestForTest() edit error = %v", err)
 	}
@@ -277,7 +277,7 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 		t.Fatalf("Store() refresh state error = %v", storeErr)
 	}
 
-	refreshRequest, err := ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "change the previous image to snow", "system")
+	refreshRequest, err := ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "change the previous image to snow")
 	if err != nil {
 		t.Fatalf("buildDrawGenerationRequestForTest() refresh error = %v", err)
 	}

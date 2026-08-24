@@ -2,7 +2,7 @@
 
 ChatBotGo exposes Iris `type=file` as an optional reply capability without changing the existing
 text/image `replier` contract. The production `irisreply.Sender` implements the capability because
-its configured `iris.H2CClient` provides the additive `iris.FileSender` contract.
+its configured `iris.APIClient` provides the additive `iris.FileSender` contract.
 
 Existing image and draw paths continue to use Kakao image replies because image replies and generic
 file replies have different user-visible behavior. Callers that already own a file can use the

@@ -26,8 +26,8 @@ type repoFilePaths struct {
 	userTemplatesDir string
 }
 
-func newReadyStatusCache(ttl time.Duration) *runtimekit.ReadyStatusCache {
-	return runtimekit.NewReadyStatusCache(ttl)
+func newReadyStatusCache() *runtimekit.ReadyStatusCache {
+	return runtimekit.NewReadyStatusCache(time.Second)
 }
 
 type noopMsgHandler struct{}

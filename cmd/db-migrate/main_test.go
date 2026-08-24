@@ -29,7 +29,9 @@ func TestRunFailsFastWhenMigrationAdvisoryLockIsHeld(t *testing.T) {
 	}
 
 	defer func() {
-		_, _ = holder.Exec(t.Context(), "SELECT pg_advisory_unlock($1)", dbMigrateAdvisoryLockKey)
+		if _, unlockErr := holder.Exec(t.Context(), "SELECT pg_advisory_unlock($1)", dbMigrateAdvisoryLockKey); unlockErr != nil {
+			t.Errorf("release advisory lock: %v", unlockErr)
+		}
 	}()
 
 	t.Setenv("DATABASE_URL", tempDSN)

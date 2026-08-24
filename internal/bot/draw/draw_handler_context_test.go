@@ -99,7 +99,7 @@ func TestBuildDrawGenerationRequest_ThreadContextUsesPreviousStateWithoutEditTok
 	})
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 
-	request, err := h.ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "같은 장면에서 인형이 훨씬 많게", "system")
+	request, err := h.ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "같은 장면에서 인형이 훨씬 많게")
 	require.NoError(t, err)
 
 	require.NotNil(t, request.Edit())
@@ -136,7 +136,7 @@ func TestBuildDrawGenerationRequest_PreviousStateEditIncludesSessionContext(t *t
 
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 
-	request, err := h.ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "같은 캐릭터의 표정을 밝게 바꿔줘", "system")
+	request, err := h.ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "같은 캐릭터의 표정을 밝게 바꿔줘")
 	require.NoError(t, err)
 
 	require.NotNil(t, request.Edit())
@@ -159,7 +159,7 @@ func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 
-	request, err := h.ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "그 캐릭터를 전신 일러스트로 그려줘", "system")
+	request, err := h.ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "그 캐릭터를 전신 일러스트로 그려줘")
 	require.NoError(t, err)
 
 	require.Nil(t, request.Edit())
@@ -182,7 +182,7 @@ func TestBuildDrawGenerationRequest_IncludesActiveSessionContext(t *testing.T) {
 
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ActiveSessionID: "active-session"}
 
-	request, err := h.ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "draw them again", "system")
+	request, err := h.ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "draw them again")
 	require.NoError(t, err)
 
 	require.Nil(t, request.Edit())

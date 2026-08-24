@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/park285/shared-go/v2/pkg/reflectutil"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -86,15 +88,15 @@ func NewService(
 
 	drawPool, err := newDrawPool(opts)
 	if err != nil {
-		closeManagedTaskQueue(commandPool)
+		closeManagedTaskQueue(commandPool, "command", logger)
 
 		return nil, fmt.Errorf("create draw worker pool: %w", err)
 	}
 
 	chatSummaryPool, err := newChatSummaryPool(opts)
 	if err != nil {
-		closeManagedTaskQueue(commandPool)
-		closeManagedTaskQueue(drawPool)
+		closeManagedTaskQueue(commandPool, "command", logger)
+		closeManagedTaskQueue(drawPool, "draw", logger)
 
 		return nil, fmt.Errorf("create summary worker pool: %w", err)
 	}
@@ -127,13 +129,13 @@ func validateServiceDependencies(
 	messages *messageprovider.Provider,
 	prompts *prompt.Store,
 ) error {
-	if isNilDependency(sessions) ||
-		isNilDependency(preferences) ||
-		isNilDependency(generator) ||
-		isNilDependency(irisClient) ||
-		isNilDependency(guard) ||
-		isNilDependency(messages) ||
-		isNilDependency(prompts) {
+	if reflectutil.IsNil(sessions) ||
+		reflectutil.IsNil(preferences) ||
+		reflectutil.IsNil(generator) ||
+		reflectutil.IsNil(irisClient) ||
+		reflectutil.IsNil(guard) ||
+		reflectutil.IsNil(messages) ||
+		reflectutil.IsNil(prompts) {
 		return errors.New("bot service dependencies must not be nil")
 	}
 

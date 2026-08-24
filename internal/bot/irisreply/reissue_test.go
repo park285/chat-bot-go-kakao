@@ -203,7 +203,7 @@ func TestPreHandoffConflictReissuesClientRequestIDWithSamePayload(t *testing.T) 
 			server, recorder := newReissueTextServer(t, respondConflict(testCase.failed, testCase.duplicate))
 			defer server.Close()
 
-			sender := NewSender(iris.NewH2CClient(server.URL, "", iris.WithTransport("http1")))
+			sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
 
 			sender.retry.maxAttempts = 1
 
@@ -248,7 +248,7 @@ func TestReissuedClientRequestIDKeepsNonPreHandoffConflictsTerminal(t *testing.T
 			}, nil))
 			defer server.Close()
 
-			sender := NewSender(iris.NewH2CClient(server.URL, "", iris.WithTransport("http1")))
+			sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
 
 			sender.retry.maxAttempts = 1
 
@@ -274,7 +274,7 @@ func TestMarkdownAndLegacyTextRepliesShareClientRequestIDReissue(t *testing.T) {
 
 		defer server.Close()
 
-		sender := NewSender(iris.NewH2CClient(server.URL, "", iris.WithTransport("http1")))
+		sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
 
 		sender.retry.maxAttempts = 1
 
@@ -295,7 +295,7 @@ func TestMarkdownAndLegacyTextRepliesShareClientRequestIDReissue(t *testing.T) {
 
 		defer server.Close()
 
-		sender := NewSender(iris.NewH2CClient(server.URL, "", iris.WithTransport("http1")))
+		sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
 
 		sender.retry.maxAttempts = 1
 

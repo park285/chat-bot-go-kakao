@@ -41,13 +41,15 @@ func irisDependencyReady(ctx context.Context, cfg *config.Config, fallback appIr
 	}
 
 	defer func() {
-		_ = client.Close()
+		if err := client.Close(); err != nil && logger != nil {
+			logger.Warn("iris_dependency_client_close_failed", slog.Any("error", err))
+		}
 	}()
 
 	return client.Ping(ctx)
 }
 
-func newIrisDependencyClient(ctx context.Context, cfg *config.Config) (*iris.H2CClient, error) {
+func newIrisDependencyClient(ctx context.Context, cfg *config.Config) (*iris.APIClient, error) {
 	if cfg == nil {
 		return nil, errors.New("missing config")
 	}

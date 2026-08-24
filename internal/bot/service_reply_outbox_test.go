@@ -51,7 +51,12 @@ func (s *confirmedMarkdownReplyStub) SendMarkdownReplyConfirmed(_ context.Contex
 func (s *confirmedFileReplyStub) SendFileReplyConfirmed(_ context.Context, command types.FileReplyCommand) (irisreply.DeliveryOutcome, error) {
 	s.command = command
 	if command.ReaderAt != nil && command.ByteLength >= 0 {
-		s.payload, _ = io.ReadAll(io.NewSectionReader(command.ReaderAt, 0, command.ByteLength))
+		payload, err := io.ReadAll(io.NewSectionReader(command.ReaderAt, 0, command.ByteLength))
+		if err != nil {
+			return irisreply.DeliveryUnknown, fmt.Errorf("read file reply payload: %w", err)
+		}
+
+		s.payload = payload
 	}
 
 	return s.outcome, s.err

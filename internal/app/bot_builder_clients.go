@@ -136,7 +136,7 @@ func cliProxyClientOptions(in *botBuildInput, provider string) *cliproxy.ClientO
 	}
 }
 
-func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.H2CClient, error) {
+func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.APIClient, error) {
 	baseURL := strings.TrimSpace(in.Cfg.IrisBaseURL)
 	botToken := strings.TrimSpace(in.Cfg.IrisBotToken)
 

@@ -100,7 +100,7 @@ func TestMigratedRouteLawQueryRoutesAndFallback(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+			h := newLawControllerHarness(t, withLawKeywordPrompt)
 
 			h.generator.replies = []string{tt.llmReply}
 
@@ -119,7 +119,7 @@ func TestMigratedRouteLawQueryRoutesAndFallback(t *testing.T) {
 func TestMigratedRouteLawQueryFallbackOnError(t *testing.T) {
 	t.Parallel()
 
-	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+	h := newLawControllerHarness(t, withLawKeywordPrompt)
 
 	h.generator.errs = []error{errors.New("llm down")}
 
@@ -144,7 +144,7 @@ func TestMigratedRouteLawQueryRejectsProtectedOrOversizedModelOutput(t *testing.
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+			h := newLawControllerHarness(t, withLawKeywordPrompt)
 
 			h.generator.replies = []string{tt.reply}
 
@@ -163,7 +163,7 @@ func TestMigratedRouteLawQueryFiltersPersistentSessionFields(t *testing.T) {
 	const rejected = "LAW_SESSION_REVIEW_SENTINEL"
 
 	guard := &keywordLawGuard{keyword: rejected, decision: promptguard.DecisionReview}
-	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"), withLawGuard(guard))
+	h := newLawControllerHarness(t, withLawKeywordPrompt, withLawGuard(guard))
 
 	h.generator.replies = []string{"SEARCH 민법"}
 
@@ -201,7 +201,7 @@ func TestMigratedRouteLawQueryLogsMetadataWithoutContentOrHash(t *testing.T) {
 	var buf bytes.Buffer
 
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
-	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"), func(h *lawControllerHarness) {
+	h := newLawControllerHarness(t, withLawKeywordPrompt, func(h *lawControllerHarness) {
 		h.logger = logger
 	})
 
@@ -252,7 +252,7 @@ func TestMigratedRouteLawQueryLogsMetadataWithoutContentOrHash(t *testing.T) {
 func TestMigratedRouteLawQuerySessionTurnsIncluded(t *testing.T) {
 	t.Parallel()
 
-	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+	h := newLawControllerHarness(t, withLawKeywordPrompt)
 
 	h.generator.replies = []string{"SEARCH 민법 제750조"}
 
@@ -283,7 +283,7 @@ func TestMigratedRouteLawQuerySessionTurnsIncluded(t *testing.T) {
 func TestMigratedRouteLawQueryModelTimeoutAndReasoning(t *testing.T) {
 	t.Parallel()
 
-	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"), func(h *lawControllerHarness) {
+	h := newLawControllerHarness(t, withLawKeywordPrompt, func(h *lawControllerHarness) {
 		h.generationTimeout = 2 * time.Second
 	})
 
@@ -334,7 +334,7 @@ func TestMigratedGenerateLawAnswerRequestOptions(t *testing.T) {
 
 	meta := testLawMeta()
 
-	h := newLawControllerHarness(t, withLawStructuredSystemPrompt("law structured system"), withLawStructuredOutputs)
+	h := newLawControllerHarness(t, withLawStructuredSystemPrompt, withLawStructuredOutputs)
 
 	_, err := h.controller.GenerateLawAnswer(t.Context(), meta, testLawArticle, testLawArticleFull, session.Session{})
 

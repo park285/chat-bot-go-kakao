@@ -47,7 +47,7 @@ func TestCB01PprofRequiresAdminTokenWhenEnabled_9c149273(t *testing.T) {
 func TestCB01ReadyRuntimeRequiresAdminAuth_e40db99f(t *testing.T) {
 	t.Parallel()
 
-	cache := newReadyStatusCache(time.Second)
+	cache := newReadyStatusCache()
 	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
 
 	app := &App{
@@ -85,7 +85,7 @@ func TestCB01ReadyRuntimeRequiresAdminAuth_e40db99f(t *testing.T) {
 func TestCB01ReadyRuntimePublicRedactsQueueInternals_e40db99f(t *testing.T) {
 	t.Parallel()
 
-	cache := newReadyStatusCache(time.Second)
+	cache := newReadyStatusCache()
 	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
 
 	app := &App{
@@ -115,7 +115,7 @@ func TestCB01ReadyRuntimePublicRedactsQueueInternals_e40db99f(t *testing.T) {
 func TestCB01ReadyRuntimeNotRegisteredWithoutAdminOrPublic_e40db99f(t *testing.T) {
 	t.Parallel()
 
-	cache := newReadyStatusCache(time.Second)
+	cache := newReadyStatusCache()
 	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
 
 	app := &App{

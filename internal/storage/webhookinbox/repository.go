@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -78,7 +79,7 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 	return nil
 }
 
-func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message) (workercontract.AdmissionResult, error) {
+func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message) (_ workercontract.AdmissionResult, err error) {
 	if r == nil || r.pool == nil {
 		return workercontract.AdmissionFailed, errors.New("webhook inbox repository unavailable")
 	}
@@ -97,7 +98,7 @@ func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message) 
 		return workercontract.AdmissionFailed, fmt.Errorf("begin webhook inbox admission: %w", beginErr)
 	}
 
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	defer pgxdb.RollbackDeferred(context.WithoutCancel(ctx), tx, &err)
 
 	var (
 		rowID      int64
@@ -122,7 +123,7 @@ func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message) 
 		}
 	}
 
-	if err := tx.Commit(ctx); err != nil {
+	if err = tx.Commit(ctx); err != nil {
 		return workercontract.AdmissionOutcomeUnknown, fmt.Errorf("commit webhook inbox admission: %w", err)
 	}
 

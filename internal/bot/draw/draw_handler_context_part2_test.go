@@ -35,7 +35,7 @@ func TestHandleIncomingImage_WithoutCommandDoesNotUsePendingDrawImageEdit(t *tes
 }
 
 func TestHandleIncomingImage_WithInlineDrawCommandUsesUploadedImage(t *testing.T) {
-	h := newDrawHandlerHarness(t, withDownload("inline-upload", "image/jpeg"))
+	h := newDrawHandlerHarness(t, withDownload("inline-upload"))
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("inline-edited"), MIMEType: testImageMimePng}
 
@@ -53,7 +53,7 @@ func TestHandleIncomingImage_WithInlineDrawCommandUsesUploadedImage(t *testing.T
 }
 
 func TestHandleIncomingReferencedImage_WithDrawCommandUsesReferenceImage(t *testing.T) {
-	h := newDrawHandlerHarness(t, withDownload("referenced-problem", "image/jpeg"))
+	h := newDrawHandlerHarness(t, withDownload("referenced-problem"))
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("comic-image"), MIMEType: testImageMimePng}
 
@@ -75,7 +75,7 @@ func TestHandleIncomingReferencedImage_WithDrawCommandUsesReferenceImage(t *test
 }
 
 func TestHandleIncomingReferencedImage_WithOpenChatDrawCommandReplyUsesReferenceImage(t *testing.T) {
-	h := newDrawHandlerHarness(t, withDownload("referenced-openchat-image", "image/jpeg"))
+	h := newDrawHandlerHarness(t, withDownload("referenced-openchat-image"))
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("edited-openchat-image"), MIMEType: testImageMimePng}
 
@@ -102,7 +102,7 @@ func TestHandleIncomingReferencedImage_WithOpenChatDrawCommandReplyUsesReference
 }
 
 func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
-	h := newDrawHandlerHarness(t, withDownload("observed-problem", "image/jpeg"))
+	h := newDrawHandlerHarness(t, withDownload("observed-problem"))
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("observed-comic"), MIMEType: testImageMimePng}
 
@@ -123,7 +123,7 @@ func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
 }
 
 func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T) {
-	h := newDrawHandlerHarness(t, withDownload("thread-source-image", "image/jpeg"))
+	h := newDrawHandlerHarness(t, withDownload("thread-source-image"))
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("thread-edit"), MIMEType: testImageMimePng}
 
@@ -146,7 +146,7 @@ func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T)
 
 func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoot(t *testing.T) {
 	stateStore := NewInMemoryStateStore()
-	h := newDrawHandlerHarness(t, withDownload("observed-root", "image/jpeg"), func(h *drawHandlerHarness) {
+	h := newDrawHandlerHarness(t, withDownload("observed-root"), func(h *drawHandlerHarness) {
 		h.drawStates = stateStore
 	})
 	meta := &types.MessageContext{
@@ -170,10 +170,10 @@ func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoo
 	assert.Equal(t, "first-edit", string(h.creator.editRequests[1].BaseImage.Data))
 }
 
-func withDownload(data, mime string) func(*drawHandlerHarness) {
+func withDownload(data string) func(*drawHandlerHarness) {
 	return func(h *drawHandlerHarness) {
 		h.downloadImage = func(context.Context, string) (*ImageDownloadResult, error) {
-			return &ImageDownloadResult{Data: []byte(data), MIMEType: mime}, nil
+			return &ImageDownloadResult{Data: []byte(data), MIMEType: "image/jpeg"}, nil
 		}
 	}
 }

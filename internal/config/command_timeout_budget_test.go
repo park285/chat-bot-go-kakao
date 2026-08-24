@@ -103,14 +103,6 @@ func TestCommandAskTimeoutBudgetRejectsInvalidInputs(t *testing.T) {
 			}
 		})
 	}
-
-	if _, err := durationFromMillisecondsChecked("command.ask_timeout_ms", 0); err == nil {
-		t.Fatal("durationFromMillisecondsChecked(0) error = nil")
-	}
-
-	if _, err := durationFromMillisecondsChecked("command.ask_timeout_ms", -1); err == nil {
-		t.Fatal("durationFromMillisecondsChecked(-1) error = nil")
-	}
 }
 
 func TestCommandAskTimeoutBudgetRejectsOverflow(t *testing.T) {

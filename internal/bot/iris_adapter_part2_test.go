@@ -107,7 +107,7 @@ func TestConfirmedImageReplySenderPreservesMIMEType(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "bot-token",
+	client := iris.NewAPIClient(server.URL, "bot-token",
 		iris.WithHTTPClient(server.Client()),
 		iris.WithHMACSecret("bot-token"),
 	)
@@ -158,7 +158,7 @@ func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *test
 	}))
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "bot-token",
+	client := iris.NewAPIClient(server.URL, "bot-token",
 		iris.WithHTTPClient(server.Client()),
 		iris.WithHMACSecret("bot-token"),
 	)
@@ -210,7 +210,7 @@ func TestConfirmedImageReplySender_ReturnsFailureStatus(t *testing.T) {
 	})
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "bot-token",
+	client := iris.NewAPIClient(server.URL, "bot-token",
 		iris.WithHTTPClient(server.Client()),
 		iris.WithHMACSecret("bot-token"),
 	)
@@ -246,7 +246,7 @@ func TestConfirmedImageReplySender_SurfacesExplicitRejection(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "bot-token",
+	client := iris.NewAPIClient(server.URL, "bot-token",
 		iris.WithHTTPClient(server.Client()),
 		iris.WithHMACSecret("bot-token"),
 	)

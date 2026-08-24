@@ -26,13 +26,13 @@ const (
 )
 
 // newTestServer는 테스트용 HTTP 서버와 클라이언트를 생성한다.
-func newTestServer(t *testing.T, handler http.HandlerFunc) (*httptest.Server, *Client) {
+func newTestServer(t *testing.T, handler http.HandlerFunc) *Client {
 	t.Helper()
 
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 
-	return srv, NewClient(srv.URL, nil)
+	return NewClient(srv.URL, nil)
 }
 
 // jsonHandler는 쿼리 파라미터를 검증하고 JSON 응답을 반환하는 핸들러를 생성한다.
@@ -56,7 +56,7 @@ func jsonHandler(t *testing.T, wantParams map[string]string, body string) http.H
 func TestSearch_Success(t *testing.T) {
 	t.Parallel()
 
-	_, client := newTestServer(t, jsonHandler(t,
+	client := newTestServer(t, jsonHandler(t,
 		map[string]string{testParamAction: testActionSearch, "q": "민법", "mode": "hybrid"},
 		`{
 			"data": {
@@ -101,7 +101,7 @@ func TestSearch_Success(t *testing.T) {
 func TestSearch_EmptyResults(t *testing.T) {
 	t.Parallel()
 
-	_, client := newTestServer(t, jsonHandler(t, nil,
+	client := newTestServer(t, jsonHandler(t, nil,
 		`{"data": {"total": 0, "results": []}, "meta": {"count": 0}}`))
 
 	results, err := client.Search(t.Context(), "존재하지않는법")
@@ -118,24 +118,39 @@ func TestNon200Status(t *testing.T) {
 		want string
 	}{
 		{"search", func(c *Client) error {
-			_, err := c.Search(t.Context(), "x")
-			return fmt.Errorf("search: %w", err)
+			if _, err := c.Search(t.Context(), "x"); err != nil {
+				return fmt.Errorf("search: %w", err)
+			}
+
+			return nil
 		}, "search law"},
 		{"get law", func(c *Client) error {
-			_, err := c.GetLaw(t.Context(), GetLawOptions{LawID: "x"})
-			return fmt.Errorf("get law: %w", err)
+			if _, err := c.GetLaw(t.Context(), GetLawOptions{LawID: "x"}); err != nil {
+				return fmt.Errorf("get law: %w", err)
+			}
+
+			return nil
 		}, "get law"},
 		{"search cases", func(c *Client) error {
-			_, err := c.SearchCases(t.Context(), SearchCasesOptions{Query: "x"})
-			return fmt.Errorf("search cases: %w", err)
+			if _, err := c.SearchCases(t.Context(), SearchCasesOptions{Query: "x"}); err != nil {
+				return fmt.Errorf("search cases: %w", err)
+			}
+
+			return nil
 		}, "search cases"},
 		{"get case", func(c *Client) error {
-			_, err := c.GetCase(t.Context(), "x")
-			return fmt.Errorf("get case: %w", err)
+			if _, err := c.GetCase(t.Context(), "x"); err != nil {
+				return fmt.Errorf("get case: %w", err)
+			}
+
+			return nil
 		}, "get case"},
 		{"overview", func(c *Client) error {
-			_, err := c.Overview(t.Context(), OverviewOptions{LawID: "x"})
-			return fmt.Errorf("overview: %w", err)
+			if _, err := c.Overview(t.Context(), OverviewOptions{LawID: "x"}); err != nil {
+				return fmt.Errorf("overview: %w", err)
+			}
+
+			return nil
 		}, "overview"},
 	}
 
@@ -143,7 +158,7 @@ func TestNon200Status(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, client := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
+			client := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusInternalServerError)
 			})
 
@@ -158,7 +173,7 @@ func TestNon200Status(t *testing.T) {
 func TestNon200Status_IncludesErrorBody(t *testing.T) {
 	t.Parallel()
 
-	_, client := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
+	client := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(t, w, `{"error":"invalid query"}`)
 	})
@@ -171,7 +186,7 @@ func TestNon200Status_IncludesErrorBody(t *testing.T) {
 func TestNon200Status_EmptyBody(t *testing.T) {
 	t.Parallel()
 
-	_, client := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
+	client := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	})
 
@@ -183,7 +198,7 @@ func TestNon200Status_EmptyBody(t *testing.T) {
 func TestNon200Status_APIErrorFields(t *testing.T) {
 	t.Parallel()
 
-	_, client := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
+	client := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		writeJSON(t, w, `{"error":"rate limited"}`)
 	})
@@ -242,7 +257,7 @@ func TestSearch_ChallengeRetry(t *testing.T) {
 
 	callCount := 0
 
-	_, client := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+	client := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		callCount++
 		if callCount == 1 {
 			// 첫 요청: 챌린지 반환
@@ -269,7 +284,7 @@ func TestSearch_ChallengeRetry(t *testing.T) {
 func TestSearch_InvalidJSON(t *testing.T) {
 	t.Parallel()
 
-	_, client := newTestServer(t, jsonHandler(t, nil, `not-json`))
+	client := newTestServer(t, jsonHandler(t, nil, `not-json`))
 
 	_, err := client.Search(t.Context(), "민법")
 	require.Error(t, err)
@@ -279,7 +294,7 @@ func TestSearch_InvalidJSON(t *testing.T) {
 func TestSearch_QueryParamEncoding(t *testing.T) {
 	t.Parallel()
 
-	_, client := newTestServer(t, jsonHandler(t,
+	client := newTestServer(t, jsonHandler(t,
 		map[string]string{testParamAction: testActionSearch, "q": "형법 특별법", "mode": "hybrid"},
 		`{"data": {"total": 0, "results": []}, "meta": {"count": 0}}`))
 
@@ -290,7 +305,7 @@ func TestSearch_QueryParamEncoding(t *testing.T) {
 func TestSearch_ContextCanceled(t *testing.T) {
 	t.Parallel()
 
-	_, client := newTestServer(t, jsonHandler(t, nil,
+	client := newTestServer(t, jsonHandler(t, nil,
 		`{"data": {"total": 0, "results": []}, "meta": {"count": 0}}`))
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -308,7 +323,7 @@ func TestSearch_ContextCanceled(t *testing.T) {
 func TestGetLaw_Success(t *testing.T) {
 	t.Parallel()
 
-	_, client := newTestServer(t, jsonHandler(t,
+	client := newTestServer(t, jsonHandler(t,
 		map[string]string{testParamAction: testActionGet, testParamLawID: "001706"},
 		`{
 			"data": {
@@ -355,7 +370,7 @@ func TestGetLaw_Success(t *testing.T) {
 func TestGetLaw_WithArticleFilter(t *testing.T) {
 	t.Parallel()
 
-	_, client := newTestServer(t, jsonHandler(t,
+	client := newTestServer(t, jsonHandler(t,
 		map[string]string{testParamAction: testActionGet, testParamLawID: "001706", "article": "750"},
 		`{
 			"data": {

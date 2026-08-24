@@ -38,7 +38,7 @@ func TestWarmReadyCacheOnceAlwaysRecomputes(t *testing.T) {
 
 	app := &App{
 		cfg:        &config.Config{ReadyCacheTTL: time.Second},
-		readyCache: newReadyStatusCache(time.Second),
+		readyCache: newReadyStatusCache(),
 	}
 
 	app.readyCache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)

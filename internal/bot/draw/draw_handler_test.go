@@ -249,16 +249,16 @@ func (h *drawHandlerHarness) sendReplyWithPolicy(_ context.Context, _ *types.Mes
 	return true
 }
 
-func (h *drawHandlerHarness) sendResponseMention(_ context.Context, meta *types.MessageContext, _ string) {
+func (h *drawHandlerHarness) sendResponseMention(ctx context.Context, meta *types.MessageContext, _ string) {
 	if meta == nil || strings.TrimSpace(meta.SenderName) == "" {
 		return
 	}
 
-	h.sendReplyWithPolicy(context.Background(), meta, "@"+meta.SenderName+" ", types.ReplyPolicy{})
+	h.sendReplyWithPolicy(ctx, meta, "@"+meta.SenderName+" ", types.ReplyPolicy{})
 }
 
-func (h *drawHandlerHarness) handleGuardFailure(_ context.Context, _ *types.MessageContext, _ error) {
-	h.sendReplyWithPolicy(context.Background(), nil, "safety_blocked", types.ReplyPolicy{})
+func (h *drawHandlerHarness) handleGuardFailure(ctx context.Context, _ *types.MessageContext, _ error) {
+	h.sendReplyWithPolicy(ctx, nil, "safety_blocked", types.ReplyPolicy{})
 }
 
 func (h *drawHandlerHarness) finalizeAnswer(_ context.Context, _ *types.MessageContext, promptText, answer string, _ cliproxy.TokenUsage, _ string) {

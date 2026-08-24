@@ -101,7 +101,7 @@ func TestSendImageRepliesSendsGroupedAlbumMetadata(t *testing.T) {
 	defer server.Close()
 
 	commands := orderedImageReplyCommands()
-	sender := NewSender(iris.NewH2CClient(server.URL, "", iris.WithTransport("http1")))
+	sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
 
 	require.NoError(t, sender.SendImageReplies(t.Context(), commands))
 	require.Equal(t, 1, postCount)

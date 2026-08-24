@@ -14,6 +14,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func newMentionInboxCarrierTestService(
@@ -42,7 +43,7 @@ func newMentionInboxCarrierTestService(
 			MarkdownReplier:               digestReplier,
 		},
 	)
-	t.Cleanup(func() { _ = service.Close() })
+	testutil.CloseOnCleanup(t, "service.Close", service.Close)
 
 	return service
 }

@@ -20,7 +20,7 @@ func TestEnqueueImageQuestionDownloadBudgetSurvivesExpiredInboundDeadline(t *tes
 
 	svc.inlineCommandJobs = false
 
-	pool := newManagedPoolForTest(t, 1, 1)
+	pool := newManagedPoolForTest(t)
 
 	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 

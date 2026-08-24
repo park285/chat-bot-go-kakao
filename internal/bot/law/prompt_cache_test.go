@@ -50,7 +50,7 @@ func TestRouteLawQueryRemainsNonCacheableBeforeSessionAndQuery(t *testing.T) {
 
 	const query = "후속 질문"
 
-	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+	h := newLawControllerHarness(t, withLawKeywordPrompt)
 
 	h.generator.replies = []string{"SEARCH 민법"}
 

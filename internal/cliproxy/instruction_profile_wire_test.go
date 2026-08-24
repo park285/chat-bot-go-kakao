@@ -13,6 +13,8 @@ import (
 	"time"
 
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type invalidSequenceOperation uint8
@@ -214,7 +216,7 @@ func instructionWireSequence(t *testing.T, raw any) []instructionWireMessage {
 			t.Fatalf("input[%d] = %#v, want message", i, rawMessage)
 		}
 
-		role, _ := message[payloadFieldRole].(string)
+		role := testutil.AssertType[string](t, "role", message[payloadFieldRole])
 
 		out = append(out, instructionWireMessage{
 			Role:    role,
@@ -238,9 +240,10 @@ func instructionWireText(t *testing.T, raw any, messageIndex int) string {
 	}
 
 	for _, rawItem := range items {
-		item, _ := rawItem.(map[string]any)
+		item := testutil.AssertType[map[string]any](t, "item", rawItem)
+
 		if item[payloadFieldType] == payloadTypeInputText {
-			text, _ := item["text"].(string)
+			text := testutil.AssertType[string](t, "text", item["text"])
 
 			return text
 		}
@@ -285,8 +288,8 @@ func assertOpenAILayeredInput(t *testing.T, raw any) {
 	t.Helper()
 
 	input := instructionInput(t, raw, 3)
-	assertInstructionMessage(t, input[0], messageRoleDeveloper, testInvariantLabel, testInvariantContent, "input[0]")
-	assertInstructionMessage(t, input[1], messageRoleDeveloper, testDeveloperLabel, testDeveloperContent, "input[1]")
+	assertInstructionMessage(t, input[0], testInvariantLabel, testInvariantContent, "input[0]")
+	assertInstructionMessage(t, input[1], testDeveloperLabel, testDeveloperContent, "input[1]")
 	assertMessage(t, input[2], messageRoleUser, testUserContent, "input[2]")
 }
 
@@ -294,8 +297,8 @@ func assertOpenAILayeredImageInput(t *testing.T, raw any) {
 	t.Helper()
 
 	input := instructionInput(t, raw, 5)
-	assertInstructionMessage(t, input[0], messageRoleDeveloper, testInvariantLabel, testInvariantContent, "input[0]")
-	assertInstructionMessage(t, input[1], messageRoleDeveloper, testDeveloperLabel, testDeveloperContent, "input[1]")
+	assertInstructionMessage(t, input[0], testInvariantLabel, testInvariantContent, "input[0]")
+	assertInstructionMessage(t, input[1], testDeveloperLabel, testDeveloperContent, "input[1]")
 	assertMessage(t, input[2], messageRoleUser, "earlier user", "input[2]")
 	assertMessage(t, input[3], messageRoleAssistant, "assistant history", "input[3]")
 
@@ -309,13 +312,15 @@ func assertOpenAILayeredImageInput(t *testing.T, raw any) {
 		t.Fatalf("input[4].content = %#v, want text and image", user[payloadFieldContent])
 	}
 
-	textItem, _ := content[0].(map[string]any)
+	textItem := testutil.AssertType[map[string]any](t, "textItem", content[0])
+
 	if textItem[payloadFieldType] != payloadTypeInputText || textItem["text"] != testUserContent {
 		t.Fatalf("input[4].content[0] = %#v, want user input_text", content[0])
 	}
 
 	for i := range 4 {
-		message, _ := input[i].(map[string]any)
+		message := testutil.AssertType[map[string]any](t, "message", input[i])
+
 		if _, ok := message[payloadFieldContent].([]any); ok {
 			t.Fatalf("input[%d] contains image content: %#v", i, message[payloadFieldContent])
 		}
@@ -332,7 +337,8 @@ func assertSingleInstructionInput(t *testing.T, raw any, wantRole string) {
 		t.Fatalf("input[0] = %#v, want message", input[0])
 	}
 
-	content, _ := message[payloadFieldContent].(string)
+	content := testutil.AssertType[string](t, "content", message[payloadFieldContent])
+
 	if message[payloadFieldRole] != wantRole || !strings.Contains(content, testInvariantLabel) || !strings.Contains(content, testDeveloperLabel) {
 		t.Fatalf("input[0] = %#v, want flattened %s instruction", message, wantRole)
 	}
@@ -348,7 +354,7 @@ func assertSingleInstructionInput(t *testing.T, raw any, wantRole string) {
 	assertMessage(t, input[1], messageRoleUser, testUserContent, "input[1]")
 }
 
-func assertInstructionMessage(t *testing.T, raw any, wantRole, wantLabel, wantContent, path string) {
+func assertInstructionMessage(t *testing.T, raw any, wantLabel, wantContent, path string) {
 	t.Helper()
 
 	message, ok := raw.(map[string]any)
@@ -356,9 +362,10 @@ func assertInstructionMessage(t *testing.T, raw any, wantRole, wantLabel, wantCo
 		t.Fatalf("%s = %#v, want message", path, raw)
 	}
 
-	content, _ := message[payloadFieldContent].(string)
-	if message[payloadFieldRole] != wantRole || !strings.Contains(content, wantLabel) || !strings.Contains(content, wantContent) {
-		t.Fatalf("%s = %#v, want %s with %s", path, message, wantRole, wantLabel)
+	content := testutil.AssertType[string](t, "content", message[payloadFieldContent])
+
+	if message[payloadFieldRole] != messageRoleDeveloper || !strings.Contains(content, wantLabel) || !strings.Contains(content, wantContent) {
+		t.Fatalf("%s = %#v, want %s with %s", path, message, messageRoleDeveloper, wantLabel)
 	}
 
 	if strings.Count(content, testInvariantLabel)+strings.Count(content, testDeveloperLabel) != 1 {

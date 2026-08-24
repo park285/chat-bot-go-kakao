@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type nilResponseRoundTripper struct{}
@@ -33,7 +34,7 @@ func TestDownloadMediaWithClientAcceptsVideoMP4(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", contentTypeVideoMP4)
 
-		_, _ = w.Write([]byte("mp4-profile-media"))
+		testutil.WriteResponse(t, w, "mp4-profile-media")
 	}))
 
 	defer server.Close()
@@ -59,7 +60,9 @@ func TestDownloadMediaWithClientSniffsOctetStreamMP4(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 
-		_, _ = w.Write(mp4)
+		if _, err := w.Write(mp4); err != nil {
+			t.Errorf("Write() error = %v", err)
+		}
 	}))
 
 	defer server.Close()
@@ -84,7 +87,7 @@ func TestDownloadMediaWithClientRejectsUnknownOctetStream(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 
-		_, _ = w.Write([]byte("not-profile-media"))
+		testutil.WriteResponse(t, w, "not-profile-media")
 	}))
 
 	defer server.Close()
@@ -101,7 +104,7 @@ func TestDownloadMediaWithClientRejectsHTML(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 
-		_, _ = w.Write([]byte("<html></html>"))
+		testutil.WriteResponse(t, w, "<html></html>")
 	}))
 
 	defer server.Close()

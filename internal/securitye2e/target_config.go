@@ -122,21 +122,31 @@ func writeTargetWorkerProfile(runtimeDir string) (string, error) {
 	return targetPath, nil
 }
 
-func withTemporaryEnvironment[T any](overrides map[string]string, load func() (T, error)) (T, error) {
+func withTemporaryEnvironment[T any](overrides map[string]string, load func() (T, error)) (loaded T, err error) {
 	type previousValue struct {
 		value string
 		set   bool
 	}
 
 	previous := make(map[string]previousValue, len(overrides))
-	restore := func() {
+	restore := func() error {
+		var restoreErr error
+
 		for key, old := range previous {
+			var envErr error
+
 			if old.set {
-				_ = os.Setenv(key, old.value)
+				envErr = os.Setenv(key, old.value)
 			} else {
-				_ = os.Unsetenv(key)
+				envErr = os.Unsetenv(key)
+			}
+
+			if envErr != nil {
+				restoreErr = errors.Join(restoreErr, fmt.Errorf("restore target environment %s: %w", key, envErr))
 			}
 		}
+
+		return restoreErr
 	}
 
 	for key, value := range overrides {
@@ -144,18 +154,18 @@ func withTemporaryEnvironment[T any](overrides map[string]string, load func() (T
 
 		previous[key] = previousValue{value: oldValue, set: set}
 
-		if err := os.Setenv(key, value); err != nil {
-			restore()
-
+		if setErr := os.Setenv(key, value); setErr != nil {
 			var zero T
 
-			return zero, fmt.Errorf("set target environment %s: %w", key, err)
+			return zero, errors.Join(fmt.Errorf("set target environment %s: %w", key, setErr), restore())
 		}
 	}
 
-	defer restore()
+	defer func() {
+		err = errors.Join(err, restore())
+	}()
 
-	loaded, err := load()
+	loaded, err = load()
 	if err != nil {
 		var zero T
 

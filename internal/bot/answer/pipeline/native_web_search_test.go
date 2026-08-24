@@ -15,10 +15,12 @@ const (
 	nativeWebSearchTestInvariant = "system invariant"
 )
 
-func nativeSearchTestController(generator *stubGenerator, runtime *stubRuntime, metrics *stubMetrics) Controller {
+func nativeSearchTestController(t *testing.T, generator *stubGenerator, runtime *stubRuntime, metrics *stubMetrics) Controller {
+	t.Helper()
+
 	return Controller{Deps: contracts.Deps{
 		Runtime: runtime, Sessions: &stubSessionStore{}, Generator: generator,
-		Guard: &stubGuard{}, Messages: testMessages(), Metrics: metrics, WebSearchMetrics: metrics, Logger: testLogger(),
+		Guard: &stubGuard{}, Messages: testMessages(t), Metrics: metrics, WebSearchMetrics: metrics, Logger: testLogger(),
 		ChatModel: nativeWebSearchTestModel, NativeWebSearchEnabled: true,
 	}}
 }
@@ -37,7 +39,7 @@ func TestHandleAskNativeWebSearchUsesExactlyOneOrdinaryCompletion(t *testing.T) 
 	generator := &stubGenerator{result: cliproxy.CompletionResult{
 		Text: "safe answer", Model: nativeWebSearchTestModel, WebSearchCalls: 2,
 	}}
-	ctrl := nativeSearchTestController(generator, nativeSearchTestRuntime(), metrics)
+	ctrl := nativeSearchTestController(t, generator, nativeSearchTestRuntime(), metrics)
 
 	ctrl.HandleAsk(t.Context(), testMeta(), testCurrentQuestion)
 
@@ -62,7 +64,7 @@ func TestHandleAskDisabledUsesExactlyOneCompletionWithoutTool(t *testing.T) {
 	generator := &stubGenerator{result: cliproxy.CompletionResult{Text: "safe answer", Model: testModel}}
 	ctrl := Controller{Deps: contracts.Deps{
 		Runtime: &stubRuntime{}, Sessions: &stubSessionStore{}, Generator: generator,
-		Guard: &stubGuard{}, Messages: testMessages(), Metrics: &stubMetrics{}, Logger: testLogger(), ChatModel: testModel,
+		Guard: &stubGuard{}, Messages: testMessages(t), Metrics: &stubMetrics{}, Logger: testLogger(), ChatModel: testModel,
 	}}
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "stable question")
@@ -83,7 +85,7 @@ func TestHandleAskNativeStreamingObservesWebSearchCalls(t *testing.T) {
 	generator := &stubGenerator{result: cliproxy.CompletionResult{
 		Text: "streamed answer", Model: nativeWebSearchTestModel, WebSearchCalls: 1,
 	}}
-	ctrl := nativeSearchTestController(generator, nativeSearchTestRuntime(), metrics)
+	ctrl := nativeSearchTestController(t, generator, nativeSearchTestRuntime(), metrics)
 
 	ctrl.Deps.StreamGen = generator
 	ctrl.Deps.StreamNotifyFirstDelay = time.Hour
@@ -108,7 +110,7 @@ func TestHandleAskNativePromiseOnlyFailsClosedAfterOneCompletion(t *testing.T) {
 		Text: "검색해볼게요.", Model: nativeWebSearchTestModel, WebSearchCalls: 2,
 	}}
 	runtime := nativeSearchTestRuntime()
-	ctrl := nativeSearchTestController(generator, runtime, metrics)
+	ctrl := nativeSearchTestController(t, generator, runtime, metrics)
 
 	ctrl.HandleAsk(t.Context(), testMeta(), testCurrentQuestion)
 
@@ -133,7 +135,7 @@ func TestHandleAskNativeBlockedOutputStillObservesWebSearchCalls(t *testing.T) {
 		Text: nativeWebSearchTestInvariant, Model: nativeWebSearchTestModel, WebSearchCalls: 2,
 	}}
 	runtime := nativeSearchTestRuntime()
-	ctrl := nativeSearchTestController(generator, runtime, metrics)
+	ctrl := nativeSearchTestController(t, generator, runtime, metrics)
 
 	ctrl.HandleAsk(t.Context(), testMeta(), testCurrentQuestion)
 

@@ -9,6 +9,11 @@
 
 ### 변경
 
+- **변경**: `golangci-lint` 설정에서 `exclusions.rules`와 `exclusions.paths`를 전부 제거했습니다.
+  `exclusions`에는 `generated: strict`와 `warn-unused: true`만 남아 세 Go 저장소의 구조가
+  동일해집니다. 전역 `text` 예외는 대상 지점을 지정하지 않아 앞으로 생기는 같은 종류의 진짜
+  위반까지 함께 삼키기 때문입니다. 그 예외들이 가리던 위반은 코드 수정으로 해소하고, 실제
+  오탐만 해당 줄의 `//nolint`·`#nosec` 주석에 사유를 적어 남겼습니다.
 - Go 기준을 `1.27.0`으로, builder 이미지를 `golang:1.27.0-trixie`(digest pin)로, `golangci-lint`를
   `v2.13.1`로 올렸습니다. Go 1.27 `go fix` modernizer 재작성(`errors.AsType`, 내장 필드 리터럴)을
   적용하고 gofumpt 설정을 `extra.group-params`로 옮겼습니다. user lock 토큰 생성은

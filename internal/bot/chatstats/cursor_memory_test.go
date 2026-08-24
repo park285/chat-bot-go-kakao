@@ -72,7 +72,9 @@ func TestInMemoryCursorStoreEvictsAtCap(t *testing.T) {
 		t.Fatalf("new scope value=%d ok=%v, want 999/true", value, ok)
 	}
 
-	if _, ok, _ := store.Load(ctx, scope(0)); ok {
+	if _, ok, err := store.Load(ctx, scope(0)); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	} else if ok {
 		t.Fatal("oldest scope should have been evicted but is still present")
 	}
 
@@ -106,7 +108,11 @@ func TestInMemoryCursorStoreUpdateDoesNotEvict(t *testing.T) {
 		t.Fatalf("in-place update evictions = %d, want 0", evictions)
 	}
 
-	value, ok, _ := store.Load(ctx, scope(0))
+	value, ok, err := store.Load(ctx, scope(0))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
 	if !ok || value != 1000 {
 		t.Fatalf("updated scope value=%d ok=%v, want 1000/true", value, ok)
 	}
@@ -139,7 +145,9 @@ func TestInMemoryCursorStoreGetSetSemanticsUnchanged(t *testing.T) {
 		t.Fatalf("store non-positive cursor: %v", err)
 	}
 
-	if _, ok, _ := store.Load(ctx, Scope{RoomID: "r2", UserID: "u2"}); ok {
+	if _, ok, err := store.Load(ctx, Scope{RoomID: "r2", UserID: "u2"}); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	} else if ok {
 		t.Fatal("non-positive cursor should not be stored")
 	}
 }

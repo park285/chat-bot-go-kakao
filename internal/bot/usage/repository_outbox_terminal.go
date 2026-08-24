@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 )
 
 // ClearReply는 delivered reply를 body가 제거된 durable finalized tombstone으로 전이한다.
@@ -42,7 +44,7 @@ func (r *Repository) PrepareSessionDeletion(ctx context.Context, sessionID strin
 // CommitSessionDeletion은 Catalog 삭제가 확인된 뒤 outbox scrub과 deleted 전이를 원자적으로 확정한다.
 //
 //nolint:wsl_v5 // session별 advisory lock과 삭제 commit을 같은 transaction에 둔다.
-func (r *Repository) CommitSessionDeletion(ctx context.Context, sessionID string) error {
+func (r *Repository) CommitSessionDeletion(ctx context.Context, sessionID string) (err error) {
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID == "" {
 		return errors.New("session id is required")
@@ -55,7 +57,7 @@ func (r *Repository) CommitSessionDeletion(ctx context.Context, sessionID string
 	if err != nil {
 		return fmt.Errorf("begin commit session deletion: %w", err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
 	if _, err = tx.Exec(ctx, queryLockSession, sessionID); err != nil {
 		return fmt.Errorf("lock commit session deletion: %w", err)
@@ -87,7 +89,7 @@ func (r *Repository) AbortSessionDeletion(ctx context.Context, sessionID string)
 }
 
 //nolint:wsl_v5 // session별 advisory lock과 mutation commit을 같은 transaction에 둔다.
-func (r *Repository) mutateSessionDeletion(ctx context.Context, sessionID, query, operation string) (int64, error) {
+func (r *Repository) mutateSessionDeletion(ctx context.Context, sessionID, query, operation string) (_ int64, err error) {
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID == "" {
 		return 0, errors.New("session id is required")
@@ -99,7 +101,7 @@ func (r *Repository) mutateSessionDeletion(ctx context.Context, sessionID, query
 	if err != nil {
 		return 0, fmt.Errorf("begin %s: %w", operation, err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 	if _, err = tx.Exec(ctx, queryLockSession, sessionID); err != nil {
 		return 0, fmt.Errorf("lock %s: %w", operation, err)
 	}
@@ -107,7 +109,7 @@ func (r *Repository) mutateSessionDeletion(ctx context.Context, sessionID, query
 	if err != nil {
 		return 0, fmt.Errorf("%s: %w", operation, err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err = tx.Commit(ctx); err != nil {
 		return 0, fmt.Errorf("commit %s: %w", operation, err)
 	}
 

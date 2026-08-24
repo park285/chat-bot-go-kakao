@@ -54,7 +54,7 @@ func (c *ImagesAPIClient) GenerateImage(ctx context.Context, req *ImageGeneratio
 		return result, nil
 	}
 
-	result, err := executeWithBreaker(ctx, c.client.breaker, run)
+	result, err := c.client.breaker.execute(ctx, run)
 	if err != nil {
 		return nil, fmt.Errorf("execute Images API generation breaker: %w", err)
 	}

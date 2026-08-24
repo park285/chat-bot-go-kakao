@@ -60,10 +60,6 @@ func (w *ReplyWaiter) Wait(ctx context.Context) (string, error) {
 		return "", errors.New("reply waiter is not initialized")
 	}
 
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
 	defer w.stub.removeWaiter(w)
 
 	select {

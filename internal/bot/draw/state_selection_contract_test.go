@@ -36,7 +36,7 @@ func TestDrawEditIntentIgnoresPromptKeywordsWithoutImageEvidence(t *testing.T) {
 		t.Run(prompt, func(t *testing.T) {
 			t.Parallel()
 
-			request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, prompt, "system")
+			request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, prompt)
 			if err != nil {
 				t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
 			}
@@ -60,7 +60,7 @@ func TestDrawStateWithoutImageBytesIsNotEditEvidence(t *testing.T) {
 	}}
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
 
-	request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, "이 이미지를 변경해줘", "system")
+	request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, "이 이미지를 변경해줘")
 	if err != nil {
 		t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
 	}
@@ -87,7 +87,7 @@ func TestOversizedDrawStateIsRejectedBeforeEditRequestCopy(t *testing.T) {
 	}}
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
 
-	request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, "밝게 바꿔줘", "system")
+	request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, "밝게 바꿔줘")
 	if err != nil {
 		t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
 	}
@@ -113,7 +113,7 @@ func TestThreadDrawStateWithImageBytesIsEditEvidence(t *testing.T) {
 	}}
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
 
-	request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, "밝게 바꿔줘", "system")
+	request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, "밝게 바꿔줘")
 	if err != nil {
 		t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
 	}

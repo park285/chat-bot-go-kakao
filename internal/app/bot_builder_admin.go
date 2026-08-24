@@ -10,7 +10,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 )
 
-func buildAdminRuntime(in *botBuildInput, irisClient *iris.H2CClient) *adminchat.Options {
+func buildAdminRuntime(in *botBuildInput, irisClient *iris.APIClient) *adminchat.Options {
 	var adminAuthorizer *admin.Authorizer
 
 	if in.Cfg.AdminEnabled {

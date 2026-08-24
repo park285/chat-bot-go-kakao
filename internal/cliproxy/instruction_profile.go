@@ -7,12 +7,11 @@ import (
 )
 
 func resolveInstructionProfile(resolvedProvider provider, resolvedModel string) sharedllm.InstructionProfile {
-	switch resolvedProvider {
-	case providerGoogleChatCompletions, providerMoonshotChatCompletions, providerDeepSeekChatCompletions:
+	if resolvedProvider.usesChatCompletions() {
 		return sharedllm.InstructionProfileSingleSystem
-	default:
-		return sharedllm.InstructionProfileForModel(resolvedModel)
 	}
+
+	return sharedllm.InstructionProfileForModel(resolvedModel)
 }
 
 func (c *Client) resolvedInstructionProfile(req *CompletionRequest) sharedllm.InstructionProfile {

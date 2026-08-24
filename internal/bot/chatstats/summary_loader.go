@@ -89,10 +89,7 @@ func (c Controller) tryIncrementalFetch(ctx context.Context, meta *types.Message
 }
 
 func (c Controller) fetchSinglePage(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, error) {
-	recentReq, err := buildChatSummaryRecentMessagesRequest(roomID, scope, pageCursor, chatSummaryPageLimit)
-	if err != nil {
-		return nil, false, fmt.Errorf("build recent messages request: %w", err)
-	}
+	recentReq := buildChatSummaryRecentMessagesRequest(roomID, scope, pageCursor, chatSummaryPageLimit)
 
 	resp, err := c.Deps.Analytics.QueryRecentMessages(ctx, recentReq)
 	if err != nil {
@@ -145,10 +142,7 @@ func (c Controller) shouldFallbackChatSummaryCursorToLatest(ctx context.Context,
 		return false, nil
 	}
 
-	recentReq, err := buildChatSummaryRecentMessagesRequest(roomID, scope, chatSummaryPageCursor{}, 1)
-	if err != nil {
-		return false, fmt.Errorf("build latest chat summary message request: %w", err)
-	}
+	recentReq := buildChatSummaryRecentMessagesRequest(roomID, scope, chatSummaryPageCursor{}, 1)
 
 	resp, err := c.Deps.Analytics.QueryRecentMessages(ctx, recentReq)
 	if err != nil {
@@ -186,7 +180,7 @@ func (col *chatSummaryMessageCollector) add(messages []iris.RecentMessage) {
 	}
 }
 
-func buildChatSummaryRecentMessagesRequest(roomID int64, scope Scope, cursor chatSummaryPageCursor, limit int) (iris.QueryRecentMessagesRequest, error) {
+func buildChatSummaryRecentMessagesRequest(roomID int64, scope Scope, cursor chatSummaryPageCursor, limit int) iris.QueryRecentMessagesRequest {
 	req := iris.QueryRecentMessagesRequest{
 		ChatID: roomID,
 		Limit:  limit,
@@ -199,14 +193,14 @@ func buildChatSummaryRecentMessagesRequest(roomID int64, scope Scope, cursor cha
 	}
 
 	if scope.ThreadID == "" {
-		return req, nil
+		return req
 	}
 
 	threadID := strings.TrimSpace(scope.ThreadID)
 
 	req.ThreadID = &threadID
 
-	return req, nil
+	return req
 }
 
 func sortChatSummaryMessages(messages []iris.RecentMessage) {

@@ -46,7 +46,7 @@ func main() {
 	}
 }
 
-func runCase(ctx context.Context, client *iris.H2CClient, c profileCase, timeout time.Duration, caseNumber int) error {
+func runCase(ctx context.Context, client *iris.APIClient, c profileCase, timeout time.Duration, caseNumber int) error {
 	caseCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 

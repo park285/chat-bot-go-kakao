@@ -361,10 +361,12 @@ func cleanupThreadBindingOwner(t *testing.T, pool interface {
 
 	cleanupCtx := context.WithoutCancel(t.Context())
 	t.Cleanup(func() {
-		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_deletion_tombstones WHERE session_id IN (
+		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_deletion_tombstones WHERE session_id IN (
 			SELECT session_id FROM session_metadata WHERE room_id = $1 AND user_id = $2
 		)`, owner.roomID, owner.userID)
-		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, owner.roomID, owner.userID)
-		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, owner.roomID, owner.userID)
+
+		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, owner.roomID, owner.userID)
+
+		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, owner.roomID, owner.userID)
 	})
 }

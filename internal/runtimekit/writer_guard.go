@@ -151,10 +151,6 @@ func (g *ValkeyWriterGuard) CloseContext(ctx context.Context) error {
 		return nil
 	}
 
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
 	g.once.Do(func() {
 		close(g.stop)
 
@@ -212,18 +208,15 @@ func (g *ValkeyWriterGuard) casOwnedKey(ctx context.Context, build func(valkey.B
 
 		value, err := dedicated.Do(ctx, builder.Get().Key(g.key).Build()).ToString()
 		if err != nil {
-			_ = dedicated.Do(ctx, builder.Unwatch().Build()).Error()
-
 			if valkey.IsValkeyNil(err) {
-				return ErrWriterGuardLost
+				return unwatchAfterFailure(ctx, dedicated, ErrWriterGuardLost)
 			}
 
-			return fmt.Errorf("read writer guard: %w", err)
+			return unwatchAfterFailure(ctx, dedicated, fmt.Errorf("read writer guard: %w", err))
 		}
 
 		if value != g.token {
-			_ = dedicated.Do(ctx, builder.Unwatch().Build()).Error()
-			return ErrWriterGuardLost
+			return unwatchAfterFailure(ctx, dedicated, ErrWriterGuardLost)
 		}
 
 		results := dedicated.DoMulti(ctx,
@@ -257,9 +250,17 @@ func (g *ValkeyWriterGuard) casOwnedKey(ctx context.Context, build func(valkey.B
 	return nil
 }
 
+func unwatchAfterFailure(ctx context.Context, dedicated valkey.DedicatedClient, cause error) error {
+	if unwatchErr := dedicated.Do(ctx, dedicated.B().Unwatch().Build()).Error(); unwatchErr != nil {
+		return errors.Join(cause, fmt.Errorf("unwatch writer guard: %w", unwatchErr))
+	}
+
+	return cause
+}
+
 func defaultWriterGuardToken() string {
-	hostname, _ := os.Hostname()
-	if hostname == "" {
+	hostname, err := os.Hostname()
+	if err != nil || hostname == "" {
 		hostname = "unknown-host"
 	}
 

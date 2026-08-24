@@ -2,10 +2,12 @@ package mentioninbox_test
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v2/webhook"
 
@@ -26,7 +28,7 @@ func TestAdmissionRecorderAppliesTenMinuteBoundaryAndDedup(t *testing.T) {
 	applyAdmission(t, pool, recorder, due, returnedAt.Add(-10*time.Minute))
 	applyAdmission(t, pool, recorder, due, returnedAt.Add(-10*time.Minute))
 	applyAdmission(t, pool, recorder, recent, returnedAt.Add(-9*time.Minute))
-	applyAdmission(t, pool, recorder, returnWebhook("return", "1", "200", "9001", nil), returnedAt)
+	applyAdmission(t, pool, recorder, returnWebhook("return", "200", "9001"), returnedAt)
 
 	assertAdmissionBoundaryItems(t, pool)
 	assertAdmissionBoundaryClaim(t, pool)
@@ -86,7 +88,7 @@ func TestAdmissionRecorderDoesNotConsumeMentionAdmittedAfterReturnTimestamp(t *t
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
 	applyAdmission(t, pool, recorder, mentionWebhook("future-capture", "1", "150", "8001", "민수", "9001"), returnedAt.Add(time.Second))
-	applyAdmission(t, pool, recorder, returnWebhook("return-before-capture", "1", "200", "9001", nil), returnedAt)
+	applyAdmission(t, pool, recorder, returnWebhook("return-before-capture", "200", "9001"), returnedAt)
 
 	var state string
 
@@ -118,7 +120,7 @@ func TestAdmissionRecorderZeroRecentWindowClaimsImmediateMention(t *testing.T) {
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
 	applyAdmission(t, pool, recorder, mentionWebhook("capture-immediate", "1", "150", "8001", "민수", "9001"), returnedAt.Add(-time.Second))
-	applyAdmission(t, pool, recorder, returnWebhook("return-immediate", "1", "200", "9001", nil), returnedAt)
+	applyAdmission(t, pool, recorder, returnWebhook("return-immediate", "200", "9001"), returnedAt)
 
 	var state string
 
@@ -153,7 +155,7 @@ func TestAdmissionRecorderAbsorbsRedeliveredReturnAgainstTerminalClaim(t *testin
 
 	admitMentionBatch(t, pool, recorder, returnedAt, 55)
 
-	returnMessage := returnWebhook("return-redelivered", "1", "2000", "9001", nil)
+	returnMessage := returnWebhook("return-redelivered", "2000", "9001")
 	applyAdmission(t, pool, recorder, returnMessage, returnedAt)
 
 	repository := mentioninbox.NewPostgresRepository(pool, nil)
@@ -236,7 +238,7 @@ func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *
 
 	var wait sync.WaitGroup
 
-	errorsCh := make(chan error, len(messages))
+	errorsCh := make(chan error, 2*len(messages))
 
 	for _, message := range messages {
 		wait.Add(1)
@@ -250,7 +252,11 @@ func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *
 				return
 			}
 
-			defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+			defer func() {
+				if rollbackErr := tx.Rollback(context.WithoutCancel(ctx)); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+					errorsCh <- rollbackErr
+				}
+			}()
 
 			if _, err := recorder.RecordAdmission(ctx, tx, message, admittedAt); err != nil {
 				errorsCh <- err
@@ -308,8 +314,8 @@ func TestAdmissionRecorderAppliesRoomAndUserOptOutsIndependently(t *testing.T) {
 		t.Fatalf("opt-out mention inbox item count = %d, want 1 for enabled user only", itemCount)
 	}
 
-	applyAdmission(t, pool, recorder, returnWebhook("disabled-user-return", "1", "200", "9001", nil), admittedAt.Add(time.Second))
-	applyAdmission(t, pool, recorder, returnWebhook("enabled-user-return", "1", "201", "9002", nil), admittedAt.Add(time.Second))
+	applyAdmission(t, pool, recorder, returnWebhook("disabled-user-return", "200", "9001"), admittedAt.Add(time.Second))
+	applyAdmission(t, pool, recorder, returnWebhook("enabled-user-return", "201", "9002"), admittedAt.Add(time.Second))
 
 	var claimTarget string
 
@@ -346,7 +352,7 @@ func TestPostgresRepositoryKeepsPreparedBodyImmutableAndCompletesAtomically(t *t
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
 	applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return", "1", "200", "9001", nil), returnedAt)
+	applyAdmission(t, pool, recorder, returnWebhook("return", "200", "9001"), returnedAt)
 
 	repository := mentioninbox.NewPostgresRepository(pool, nil)
 	prepared, body := prepareStoredClaim(t, repository)

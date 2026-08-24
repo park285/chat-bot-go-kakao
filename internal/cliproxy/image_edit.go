@@ -52,7 +52,7 @@ func (c *Client) GenerateImageEdit(ctx context.Context, req *ImageGenerationRequ
 		return result, nil
 	}
 
-	result, err := executeWithBreaker(ctx, c.breaker, run)
+	result, err := c.breaker.execute(ctx, run)
 	if err != nil {
 		return nil, fmt.Errorf("execute image edit breaker: %w", err)
 	}

@@ -23,7 +23,12 @@ func TestNativeWebSearchStreamingPayloadAndCallCount(t *testing.T) {
 		}
 
 		tools, ok := body["tools"].([]any)
-		if !ok || len(tools) != 1 || tools[0].(map[string]any)["type"] != responseToolTypeWebSearch {
+		if !ok || len(tools) != 1 {
+			t.Fatalf("tools = %#v, want one web_search", body["tools"])
+		}
+
+		tool, ok := tools[0].(map[string]any)
+		if !ok || tool["type"] != responseToolTypeWebSearch {
 			t.Fatalf("tools = %#v, want one web_search", body["tools"])
 		}
 

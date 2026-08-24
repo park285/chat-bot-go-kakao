@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
+	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -62,7 +63,7 @@ func (s Controller) handleIncomingDrawImageEditWithLoader(
 		return
 	}
 
-	if isNilDependency(s.Deps.ImageCreator) || isNilDependency(s.Deps.ImageReplier) {
+	if reflectutil.IsNil(s.Deps.ImageCreator) || reflectutil.IsNil(s.Deps.ImageReplier) {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.unavailable"), types.ReplyPolicy{
 			FailureLog: "send_draw_unavailable_message_failed",
 		})

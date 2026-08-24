@@ -71,9 +71,11 @@ func mapDeliveryOutcome(outcome irisreply.DeliveryOutcome) contracts.DeliveryOut
 		return contracts.DeliveryDuplicate
 	case irisreply.DeliveryConflict:
 		return contracts.DeliveryConflict
-	default:
+	case irisreply.DeliveryUnknown:
 		return contracts.DeliveryUnknown
 	}
+
+	return contracts.DeliveryUnknown
 }
 
 func replyClientRequestID(meta *types.MessageContext, kind, payload string) string {
@@ -216,8 +218,8 @@ func (s *Service) sendReplyWithPolicy(ctx context.Context, meta *types.MessageCo
 	return s.applyReplyPolicy(s.sendReply(ctx, meta, message), meta, policy)
 }
 
-func (s *Service) sendMarkdownReplyWithPolicy(ctx context.Context, meta *types.MessageContext, markdown string, policy replyPolicy) bool {
-	return s.applyReplyPolicy(s.sendMarkdownReply(ctx, meta, markdown), meta, policy)
+func (s *Service) sendMarkdownReplyWithPolicy(ctx context.Context, meta *types.MessageContext, markdown string, policy replyPolicy) {
+	s.applyReplyPolicy(s.sendMarkdownReply(ctx, meta, markdown), meta, policy)
 }
 
 func (s *Service) applyReplyPolicy(err error, meta *types.MessageContext, policy replyPolicy) bool {

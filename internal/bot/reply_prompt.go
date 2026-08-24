@@ -21,7 +21,7 @@ func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referenced
 		return
 	}
 
-	if !isQuestionCommand(parsed.Kind) || context.ThreadReference {
+	if !parsed.Kind.IsQuestion() || context.ThreadReference {
 		return
 	}
 
@@ -58,10 +58,6 @@ func referencedImageCount(context referencedReplyContext) int {
 	}
 
 	return len(context.ImageURLs)
-}
-
-func isQuestionCommand(kind parse.CommandKind) bool {
-	return kind == parse.CommandAsk || kind == parse.CommandAskImage
 }
 
 func boundedReferencedReplyText(sourceMessage string) (string, bool) {

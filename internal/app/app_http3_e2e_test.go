@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"crypto/tls"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const testLocalhostAddr = "127.0.0.1:0"
@@ -37,7 +39,11 @@ func newH3TestEnv(t *testing.T) h3TestEnv {
 	received := make(chan *http.Request, 1)
 	bodyBytes := make(chan []byte, 1)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("ReadAll() error = %v", err)
+		}
+
 		received <- r
 
 		bodyBytes <- b
@@ -50,16 +56,26 @@ func newH3TestEnv(t *testing.T) h3TestEnv {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _ = udp.Close() })
+	testutil.CloseOnCleanup(t, "udp.Close", udp.Close)
 
 	srv, err := newBotHTTP3Server(cfg, handler, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	go func() { _ = srv.Serve(udp) }()
+	serveErr := make(chan error, 1)
 
-	t.Cleanup(func() { _ = srv.Close() })
+	go func() { serveErr <- srv.Serve(udp) }()
+
+	t.Cleanup(func() {
+		if err := srv.Close(); err != nil {
+			t.Errorf("Close() error = %v", err)
+		}
+
+		if err := <-serveErr; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			t.Errorf("Serve() error = %v", err)
+		}
+	})
 
 	tr := &http3.Transport{TLSClientConfig: &tls.Config{
 		MinVersion: tls.VersionTLS13,
@@ -67,13 +83,18 @@ func newH3TestEnv(t *testing.T) h3TestEnv {
 		ServerName: "localhost",
 	}}
 
-	t.Cleanup(func() { _ = tr.Close() })
+	testutil.CloseOnCleanup(t, "tr.Close", tr.Close)
+
+	addr, ok := udp.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		t.Fatalf("LocalAddr() type = %T, want *net.UDPAddr", udp.LocalAddr())
+	}
 
 	return h3TestEnv{
 		received:  received,
 		bodyBytes: bodyBytes,
 		client:    &http.Client{Transport: tr},
-		baseURL:   "https://localhost:" + strconv.Itoa(udp.LocalAddr().(*net.UDPAddr).Port),
+		baseURL:   "https://localhost:" + strconv.Itoa(addr.Port),
 	}
 }
 

@@ -7,15 +7,16 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 )
 
-func (repository *PostgresRepository) CompleteClaim(ctx context.Context, claimID string, completedAt time.Time) error {
+func (repository *PostgresRepository) CompleteClaim(ctx context.Context, claimID string, completedAt time.Time) (err error) {
 	tx, canonicalClaimID, err := repository.beginClaimTransition(ctx, claimID, "completion")
 	if err != nil {
 		return fmt.Errorf("initialize mention digest completion: %w", err)
 	}
 
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	defer pgxdb.RollbackDeferred(context.WithoutCancel(ctx), tx, &err)
 
 	itemCount, changed, err := completeClaimTransaction(ctx, tx, canonicalClaimID, completedAt.UTC())
 	if err != nil {

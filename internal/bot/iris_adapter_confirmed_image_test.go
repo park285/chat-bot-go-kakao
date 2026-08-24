@@ -224,7 +224,7 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 	server, state := newConfirmedImageReplyTestServer(t, requestID, statusFn)
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "bot-token",
+	client := iris.NewAPIClient(server.URL, "bot-token",
 		iris.WithHTTPClient(server.Client()),
 		iris.WithHMACSecret("bot-token"),
 	)

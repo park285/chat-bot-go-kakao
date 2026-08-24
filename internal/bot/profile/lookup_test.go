@@ -215,7 +215,7 @@ func TestNicknameChangeRoomEventUsesCurrentRoomEventContract(t *testing.T) {
 	t.Parallel()
 
 	timestamp := int64(1778226335)
-	record := nicknameChangeRoomEvent(165595, 123, "카푸치노", "카푸카푸", timestamp)
+	record := nicknameChangeRoomEvent(165595, "카푸치노", "카푸카푸", timestamp)
 
 	if record.EventType != iris.EventTypeMemberNicknameUpdated {
 		t.Fatalf("EventType = %q, want %q", record.EventType, iris.EventTypeMemberNicknameUpdated)
@@ -240,13 +240,13 @@ func TestNicknameChangeRoomEventUsesCurrentRoomEventContract(t *testing.T) {
 	}
 }
 
-func nicknameChangeRoomEvent(id, userID int64, previousDisplayName, currentDisplayName string, timestamp int64) iris.RoomEventRecord {
+func nicknameChangeRoomEvent(id int64, previousDisplayName, currentDisplayName string, timestamp int64) iris.RoomEventRecord {
 	return iris.RoomEventRecord{
 		ID:          id,
 		ChatID:      18478615493603057,
 		EventType:   iris.EventTypeMemberNicknameUpdated,
-		UserID:      userID,
-		Payload:     `{"type":"` + iris.EventTypeMemberNicknameUpdated + `","sourceLogId":` + strconv.FormatInt(id, 10) + `,"chatId":18478615493603057,"userId":` + strconv.FormatInt(userID, 10) + `,"previousDisplayName":"` + previousDisplayName + `","currentDisplayName":"` + currentDisplayName + `","createdAtMs":` + strconv.FormatInt(timestamp*1000, 10) + `}`,
+		UserID:      123,
+		Payload:     `{"type":"` + iris.EventTypeMemberNicknameUpdated + `","sourceLogId":` + strconv.FormatInt(id, 10) + `,"chatId":18478615493603057,"userId":` + "123" + `,"previousDisplayName":"` + previousDisplayName + `","currentDisplayName":"` + currentDisplayName + `","createdAtMs":` + strconv.FormatInt(timestamp*1000, 10) + `}`,
 		CreatedAtMs: timestamp * 1000,
 	}
 }

@@ -26,7 +26,7 @@ import (
 )
 
 type liveHandler struct {
-	replyClient *iris.H2CClient
+	replyClient *iris.APIClient
 	replyErr    chan<- error
 }
 

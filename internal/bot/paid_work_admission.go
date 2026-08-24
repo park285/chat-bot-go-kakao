@@ -41,10 +41,6 @@ func acquirePaidWork(ctx context.Context, service *Service, meta *types.MessageC
 		return func() {}, true
 	}
 
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
 	partition, err := paidWorkPartition(meta, lane)
 	if err != nil {
 		reportPaidWorkInvariantFailure(ctx, service, meta, lane, err)

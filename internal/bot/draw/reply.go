@@ -188,7 +188,7 @@ func imageReplyCommand(meta *types.MessageContext, imageData []byte) ImageReplyC
 
 func imageReplyClientRequestID(meta *types.MessageContext, imageData []byte) string {
 	sum := sha256.Sum256(imageData)
-	return replyClientRequestID(meta, "image", hex.EncodeToString(sum[:]))
+	return imageReplyRequestID(meta, hex.EncodeToString(sum[:]))
 }
 
 func BatchClientRequestID(commands []ImageReplyCommand) string {

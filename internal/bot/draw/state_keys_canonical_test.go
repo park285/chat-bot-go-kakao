@@ -28,7 +28,7 @@ func TestDrawStateStoresFailClosedWhenCanonicalCandidateIsInvalid(t *testing.T) 
 		t.Parallel()
 
 		mini := miniredis.RunT(t)
-		store, client := newTransactionTestStore(t, mini, time.Hour)
+		store, client := newTransactionTestStore(t, mini)
 
 		if err := client.Do(t.Context(), client.B().Set().Key(taggedKeys[0]).Value(`{"prompt":`).Px(time.Hour).Build()).Error(); err != nil {
 			t.Fatalf("seed malformed state: %v", err)
@@ -103,7 +103,7 @@ func TestDrawStateLookupIgnoresUntaggedKey(t *testing.T) {
 		t.Parallel()
 
 		mini := miniredis.RunT(t)
-		store, client := newTransactionTestStore(t, mini, time.Hour)
+		store, client := newTransactionTestStore(t, mini)
 
 		if err := client.Do(t.Context(), client.B().Set().Key(oldKey).Value(string(prepared.raw)).Px(time.Hour).Build()).Error(); err != nil {
 			t.Fatalf("seed untagged state: %v", err)
@@ -133,7 +133,7 @@ func TestDrawStateCapacityScanIgnoresUntaggedKey(t *testing.T) {
 	t.Parallel()
 
 	mini := miniredis.RunT(t)
-	store, client := newTransactionTestStore(t, mini, time.Hour)
+	store, client := newTransactionTestStore(t, mini)
 	oldKey := "bot:draw:state:open-room:thread:observed-thread:open-user"
 
 	if err := client.Do(t.Context(), client.B().Set().Key(oldKey).Value("opaque").Px(time.Hour).Build()).Error(); err != nil {
@@ -170,7 +170,7 @@ func TestDrawStateTaggedAliasesShareClusterHashTag(t *testing.T) {
 	}
 
 	mini := miniredis.RunT(t)
-	store, _ := newTransactionTestStore(t, mini, time.Hour)
+	store, _ := newTransactionTestStore(t, mini)
 
 	store.logger = slog.Default()
 

@@ -2,13 +2,20 @@ package pipeline
 
 import (
 	"log/slog"
+	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-func testMessages() *messageprovider.Provider {
-	p, _ := messageprovider.NewFromYAML("bot:\n  errors:\n    template_failed: template error\n  notify:\n    progress: generating\n    progress_extended: still generating")
+func testMessages(t *testing.T) *messageprovider.Provider {
+	t.Helper()
+
+	p, err := messageprovider.NewFromYAML("bot:\n  errors:\n    template_failed: template error\n  notify:\n    progress: generating\n    progress_extended: still generating")
+	if err != nil {
+		t.Fatalf("NewFromYAML() error = %v", err)
+	}
+
 	return p
 }
 

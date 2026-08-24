@@ -50,8 +50,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 
 	cleanups = append(cleanups, func() { //nolint:contextcheck // 기동 실패 unwind는 호출 ctx 취소와 무관하게 Close해야 한다.
-		_ = botRuntime.Service.CloseContext(context.Background())
-		_ = botRuntime.IrisClient.Close()
+		warnInitUnwindClose(logger, "bot_service", botRuntime.Service.CloseContext(context.Background()))
+		warnInitUnwindClose(logger, "iris_client", botRuntime.IrisClient.Close())
 	})
 
 	inboxRuntime, err := buildWebhookInboxRuntime(ctx, bundle.metadataPool, botRuntime.Handler, cfg, logger, metrics)
@@ -61,7 +61,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	cleanups = append(cleanups, func() { //nolint:contextcheck // 기동 실패 unwind는 호출 ctx 취소와 무관하게 Close해야 한다.
 		if inboxRuntime != nil {
-			_ = inboxRuntime.CloseContext(context.Background())
+			warnInitUnwindClose(logger, "webhook_inbox", inboxRuntime.CloseContext(context.Background()))
 		}
 	})
 
@@ -71,7 +71,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 
 	cleanups = append(cleanups, func() { //nolint:contextcheck // 기동 실패 unwind는 호출 ctx 취소와 무관하게 Close해야 한다.
-		_ = wh.CloseContext(context.Background())
+		warnInitUnwindClose(logger, "iris_webhook_handler", wh.CloseContext(context.Background()))
 	})
 
 	bindWebhookSignatureDiagnostics(metrics, wh)
@@ -108,7 +108,7 @@ func newApp(
 	webhookInbox *webhookinbox.Runtime,
 	webhookTaskPool interface{ StopAndWait() },
 	botCloser interface{ Close() error },
-	irisClient *iris.H2CClient,
+	irisClient *iris.APIClient,
 	metrics *observability.Metrics,
 	quotaPool *pgxpool.Pool,
 	metadataPool *pgxpool.Pool,
@@ -135,4 +135,12 @@ func newApp(
 	bindInboxDiagnostics(metrics, webhookInbox)
 
 	return app
+}
+
+func warnInitUnwindClose(logger *slog.Logger, component string, err error) {
+	if err == nil || logger == nil {
+		return
+	}
+
+	logger.Warn("init_unwind_close_failed", slog.String("component", component), slog.Any("error", err))
 }

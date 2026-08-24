@@ -8,6 +8,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestIncomingMessageFromIrisPreservesMentionInboxMetadata(t *testing.T) {
@@ -69,7 +70,7 @@ func TestIrisMessageHandlerObserverRouteSkipsCommandPipeline(t *testing.T) {
 		nil,
 		Options{},
 	)
-	t.Cleanup(func() { _ = service.Close() })
+	testutil.CloseOnCleanup(t, "service.Close", service.Close)
 
 	NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), &webhook.Message{
 		Msg:  testAskBare,
@@ -106,7 +107,7 @@ func TestIrisMessageHandlerObserverRouteStoresDirectImageWithoutPipeline(t *test
 		nil,
 		Options{ObservedImageStore: observed},
 	)
-	t.Cleanup(func() { _ = service.Close() })
+	testutil.CloseOnCleanup(t, "service.Close", service.Close)
 
 	NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), &webhook.Message{
 		Msg:  "!질문 이 이미지 보여?",
@@ -175,7 +176,7 @@ func TestIrisMessageHandlerObserverRouteIgnoresInvalidDirectImage(t *testing.T) 
 				nil,
 				Options{ObservedImageStore: observed},
 			)
-			t.Cleanup(func() { _ = service.Close() })
+			testutil.CloseOnCleanup(t, "service.Close", service.Close)
 
 			NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), &webhook.Message{
 				Room: roomID,
@@ -235,7 +236,7 @@ func TestIrisMessageHandlerRejectsUnknownRoute(t *testing.T) {
 		metrics,
 		Options{},
 	)
-	t.Cleanup(func() { _ = service.Close() })
+	testutil.CloseOnCleanup(t, "service.Close", service.Close)
 
 	NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), &webhook.Message{
 		Msg:  testAskBare,
@@ -264,7 +265,7 @@ func TestIrisMessageHandlerContinuesWhenMentionInboxIsDisabled(t *testing.T) {
 		nil,
 		Options{},
 	)
-	t.Cleanup(func() { _ = service.Close() })
+	testutil.CloseOnCleanup(t, "service.Close", service.Close)
 
 	NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), &webhook.Message{
 		Msg:  testAskBare,
@@ -290,7 +291,7 @@ func TestIrisMessageHandlerIgnoresInjectedRepositoryWhenMentionInboxIsDisabled(t
 		nil,
 		Options{MentionInboxRepository: repository},
 	)
-	t.Cleanup(func() { _ = service.Close() })
+	testutil.CloseOnCleanup(t, "service.Close", service.Close)
 
 	if service.mentionInboxDelivery != nil {
 		t.Fatal("mentionInboxDelivery is configured while MentionInboxEnabled=false")

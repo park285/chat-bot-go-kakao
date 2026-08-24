@@ -4,6 +4,8 @@ import (
 	jsonv2 "encoding/json/v2"
 	"reflect"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const (
@@ -165,12 +167,14 @@ func TestBuildStreamRequestBodyMapsDeveloperAndUnknownRole(t *testing.T) {
 		t.Fatalf("input = %#v, want 2 items", got["input"])
 	}
 
-	first, _ := input[0].(map[string]any)
+	first := testutil.AssertType[map[string]any](t, "first", input[0])
+
 	if first[payloadFieldRole] != messageRoleDeveloper {
 		t.Fatalf("first role = %#v, want %q", first[payloadFieldRole], messageRoleDeveloper)
 	}
 
-	second, _ := input[1].(map[string]any)
+	second := testutil.AssertType[map[string]any](t, "second", input[1])
+
 	if second[payloadFieldRole] != messageRoleUser {
 		t.Fatalf("second role = %#v, want %q", second[payloadFieldRole], messageRoleUser)
 	}
@@ -192,12 +196,14 @@ func TestBuildStreamRequestBodyEmptyRoleDefaultsToUser(t *testing.T) {
 
 	got := marshalToStructure(t, raw)
 
-	input, _ := got["input"].([]any)
+	input := testutil.AssertType[[]any](t, "input", got["input"])
+
 	if len(input) != 1 {
 		t.Fatalf("input = %#v, want single item", got["input"])
 	}
 
-	item, _ := input[0].(map[string]any)
+	item := testutil.AssertType[map[string]any](t, "item", input[0])
+
 	if item[payloadFieldRole] != messageRoleUser {
 		t.Fatalf("role = %#v, want %q", item[payloadFieldRole], messageRoleUser)
 	}
@@ -220,12 +226,14 @@ func TestBuildStreamRequestBodyDropsEmptyContent(t *testing.T) {
 
 	got := marshalToStructure(t, raw)
 
-	input, _ := got["input"].([]any)
+	input := testutil.AssertType[[]any](t, "input", got["input"])
+
 	if len(input) != 1 {
 		t.Fatalf("input = %#v, want single item after dropping blank content", got["input"])
 	}
 
-	item, _ := input[0].(map[string]any)
+	item := testutil.AssertType[map[string]any](t, "item", input[0])
+
 	if item[payloadFieldContent] != "kept" {
 		t.Fatalf("content = %#v, want %q", item[payloadFieldContent], "kept")
 	}

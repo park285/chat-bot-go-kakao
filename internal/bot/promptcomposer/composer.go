@@ -149,14 +149,7 @@ func (c *Composer) buildMessages(
 		return nil, fmt.Errorf("build bot time context message: %w", err)
 	}
 
-	messages = append(messages, timeContext)
-
-	userMessage, err := c.buildAskUserMessage(promptText)
-	if err != nil {
-		return nil, fmt.Errorf("build ask user message: %w", err)
-	}
-
-	messages = append(messages, userMessage)
+	messages = append(messages, timeContext, c.buildAskUserMessage(promptText))
 
 	return messages, nil
 }
@@ -206,14 +199,7 @@ func (c *Composer) buildStructuredMessages(
 		return nil, fmt.Errorf("build bot structured time context message: %w", err)
 	}
 
-	messages = append(messages, timeContext)
-
-	userMessage, err := c.buildAskUserMessage(promptText)
-	if err != nil {
-		return nil, fmt.Errorf("build ask user message: %w", err)
-	}
-
-	messages = append(messages, userMessage)
+	messages = append(messages, timeContext, c.buildAskUserMessage(promptText))
 
 	return messages, nil
 }
@@ -294,8 +280,6 @@ func (c *Composer) buildTimeContextUserMessage(key string) (cliproxy.Message, er
 	return cliproxy.Message{Role: messageRoleUser, Content: strings.TrimSpace(timeContext)}, nil
 }
 
-func (c *Composer) buildAskUserMessage(promptText string) (cliproxy.Message, error) {
-	content := strings.TrimSpace(promptText)
-
-	return cliproxy.Message{Role: messageRoleUser, Content: content}, nil
+func (c *Composer) buildAskUserMessage(promptText string) cliproxy.Message {
+	return cliproxy.Message{Role: messageRoleUser, Content: strings.TrimSpace(promptText)}
 }

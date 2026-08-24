@@ -67,7 +67,9 @@ func TestLoadBotRejectsUnknownWorkerSettings(t *testing.T) {
 }
 
 func TestLoadDatabaseMigrateDoesNotRequireWorkerProfile(t *testing.T) {
-	_ = os.Unsetenv(workerProfileFileEnv)
+	if err := os.Unsetenv(workerProfileFileEnv); err != nil {
+		t.Fatalf("Unsetenv(%s) error = %v", workerProfileFileEnv, err)
+	}
 
 	t.Setenv("DATABASE_URL", testPostgresURL)
 

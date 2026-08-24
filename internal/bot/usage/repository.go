@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -162,7 +163,7 @@ func (r *Repository) Finalize(ctx context.Context, canonicalMessageID string, to
 }
 
 //nolint:wsl_v5 // exact payload와 ledger를 한 transaction에서 단계별로 처리한다.
-func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (StagedReply, error) {
+func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (_ StagedReply, err error) {
 	staged.CanonicalMessageID = strings.TrimSpace(staged.CanonicalMessageID)
 	staged.UserID = strings.TrimSpace(staged.UserID)
 	staged.RoomID = strings.TrimSpace(staged.RoomID)
@@ -171,7 +172,7 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 	staged.ActiveSessionID = strings.TrimSpace(staged.ActiveSessionID)
 	staged.SessionThreadID = strings.TrimSpace(staged.SessionThreadID)
 	staged.Model = strings.TrimSpace(staged.Model)
-	if err := validateStagedReply(staged); err != nil {
+	if err = validateStagedReply(staged); err != nil {
 		return StagedReply{}, fmt.Errorf("validate staged question reply: %w", err)
 	}
 	if r == nil || r.db == nil {
@@ -182,7 +183,7 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 	if err != nil {
 		return StagedReply{}, fmt.Errorf("begin question reply stage: %w", err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
 	if err = guardSessionReplyStage(ctx, tx, staged.ActiveSessionID); err != nil {
 		return StagedReply{}, fmt.Errorf("guard staged question reply session: %w", err)
@@ -211,7 +212,7 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (Staged
 			return StagedReply{}, fmt.Errorf("reserve staged AI usage: %w", err)
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err = tx.Commit(ctx); err != nil {
 		return StagedReply{}, fmt.Errorf("commit question reply stage: %w", err)
 	}
 	result.Persisted = true
@@ -241,7 +242,7 @@ func (r *Repository) LoadReply(ctx context.Context, canonicalMessageID string) (
 }
 
 //nolint:wsl_v5 // outbox와 ledger를 동일 transaction에서 확정한다.
-func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID string) error {
+func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID string) (err error) {
 	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
 	if canonicalMessageID == "" || r == nil || r.db == nil {
 		return errors.New("canonical identity and repository are required")
@@ -250,7 +251,7 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 	if err != nil {
 		return fmt.Errorf("begin question reply delivery: %w", err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
 	var totalTokens, inputTokens, outputTokens int64
 	if err = tx.QueryRow(ctx, queryMarkReplyDelivered, canonicalMessageID).Scan(&totalTokens, &inputTokens, &outputTokens); errors.Is(err, pgx.ErrNoRows) {
@@ -276,7 +277,7 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 	if usageResult.RowsAffected() != 1 {
 		return errors.New("finalize staged AI usage: reservation is missing")
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit question reply delivery: %w", err)
 	}
 

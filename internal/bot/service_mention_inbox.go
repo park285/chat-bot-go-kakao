@@ -9,6 +9,7 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
+	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
@@ -30,7 +31,7 @@ type mentionInboxDelivery struct {
 }
 
 func newMentionInboxDelivery(opts *Options, runtime *serviceRuntimeConfig, logger *slog.Logger) *mentionInboxDelivery {
-	if opts == nil || !opts.MentionInboxEnabled || isNilDependency(opts.MentionInboxRepository) {
+	if opts == nil || !opts.MentionInboxEnabled || reflectutil.IsNil(opts.MentionInboxRepository) {
 		return nil
 	}
 
@@ -56,7 +57,7 @@ func (delivery *mentionInboxDelivery) handleReturn(ctx context.Context, msg *typ
 	for {
 		claim, found, loadErr := delivery.repository.LoadActiveClaim(ctx, roomID, userID)
 		if loadErr != nil {
-			return delivery.failDigest(ctx, mentioninbox.Claim{}, 0, loadErr, "mention_digest_load_failed")
+			return delivery.failDigest(ctx, mentioninbox.Claim{}, loadErr, "mention_digest_load_failed")
 		}
 
 		if !found {
@@ -84,7 +85,6 @@ func (delivery *mentionInboxDelivery) handleClaim(
 		return delivery.failDigest(
 			ctx,
 			claim,
-			0,
 			errors.Join(mentioninbox.ErrPermanentValidation, envelopeErr),
 			"mention_digest_claim_invalid",
 		)
@@ -97,7 +97,7 @@ func (delivery *mentionInboxDelivery) handleClaim(
 				prepareErr = errors.Join(errMentionDigestRetryExpired, prepareErr)
 			}
 
-			return delivery.failDigest(ctx, claim, 0, prepareErr, "mention_digest_prepare_failed")
+			return delivery.failDigest(ctx, claim, prepareErr, "mention_digest_prepare_failed")
 		}
 
 		claim = prepared
@@ -112,7 +112,7 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 		return true
 	case mentioninbox.ClaimStateReady:
 	default:
-		return delivery.failDigest(ctx, claim, 0, mentioninbox.ErrClaimNotReady, "mention_digest_state_invalid")
+		return delivery.failDigest(ctx, claim, mentioninbox.ErrClaimNotReady, "mention_digest_state_invalid")
 	}
 
 	validationErr := validateReadyMentionDigestClaim(claim)
@@ -120,7 +120,6 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 		return delivery.failDigest(
 			ctx,
 			claim,
-			0,
 			errors.Join(mentioninbox.ErrPermanentValidation, validationErr),
 			"mention_digest_ready_claim_invalid",
 		)
@@ -130,7 +129,6 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 		return delivery.failDigest(
 			ctx,
 			claim,
-			0,
 			errMentionDigestRetryExpired,
 			"mention_digest_retry_window_expired",
 		)
@@ -138,7 +136,7 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 
 	deliveryStarted, startErr := delivery.repository.RecordDeliveryStart(ctx, claim.ID, time.Now().UTC())
 	if startErr != nil {
-		return delivery.failDigest(ctx, claim, 0, startErr, "mention_digest_delivery_start_failed")
+		return delivery.failDigest(ctx, claim, startErr, "mention_digest_delivery_start_failed")
 	}
 
 	if !deliveryStarted {
@@ -163,7 +161,7 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 
 	completeErr := delivery.repository.CompleteClaim(ctx, claim.ID, time.Now().UTC())
 	if completeErr != nil {
-		return delivery.failDigest(ctx, claim, 0, completeErr, "mention_digest_complete_failed")
+		return delivery.failDigest(ctx, claim, completeErr, "mention_digest_complete_failed")
 	}
 
 	if delivery.metrics != nil {
@@ -187,12 +185,12 @@ func (delivery *mentionInboxDelivery) handleSendFailure(
 	err error,
 ) bool {
 	if errors.Is(err, iris.ErrPermanent) {
-		return delivery.failDigest(ctx, claim, 0, err, "mention_digest_send_failed")
+		return delivery.failDigest(ctx, claim, err, "mention_digest_send_failed")
 	}
 
 	result, recordErr := delivery.failures.RecordSendFailure(ctx, claim.ID, time.Now().UTC())
 	if recordErr != nil {
-		delivery.observeFailure("mention_digest_send_failed", claim, 0, mentioninbox.SendResultRetryable)
+		delivery.observeFailure("mention_digest_send_failed", claim, mentioninbox.SendResultRetryable)
 
 		if delivery.logger != nil {
 			delivery.logger.Error(
@@ -210,12 +208,12 @@ func (delivery *mentionInboxDelivery) handleSendFailure(
 	}
 
 	if result.State == mentioninbox.ClaimStateFailed {
-		delivery.observeFailure("mention_digest_attempt_limit_reached", claim, 0, mentioninbox.SendResultPermanent)
+		delivery.observeFailure("mention_digest_attempt_limit_reached", claim, mentioninbox.SendResultPermanent)
 
 		return true
 	}
 
-	delivery.observeFailure("mention_digest_send_failed", claim, 0, mentioninbox.SendResultRetryable)
+	delivery.observeFailure("mention_digest_send_failed", claim, mentioninbox.SendResultRetryable)
 
 	return true
 }
@@ -324,7 +322,6 @@ func (delivery *mentionInboxDelivery) blocked(roomID, userID string) bool {
 func (delivery *mentionInboxDelivery) failDigest(
 	ctx context.Context,
 	claim mentioninbox.Claim,
-	itemCount int,
 	err error,
 	event string,
 ) bool {
@@ -336,7 +333,7 @@ func (delivery *mentionInboxDelivery) failDigest(
 	if permanent {
 		claimID := strings.TrimSpace(claim.ID)
 		if claimID == "" {
-			delivery.observeFailure(event, claim, itemCount, mentioninbox.SendResultRetryable)
+			delivery.observeFailure(event, claim, mentioninbox.SendResultRetryable)
 			webhookinbox.ReportProcessingFailure(ctx)
 
 			return false
@@ -344,36 +341,26 @@ func (delivery *mentionInboxDelivery) failDigest(
 
 		failErr := delivery.failures.FailClaim(ctx, claimID, time.Now().UTC())
 		if failErr != nil && !errors.Is(failErr, mentioninbox.ErrClaimNotFound) {
-			delivery.observeFailure(
-				"mention_digest_failure_resolution_failed",
-				claim,
-				itemCount,
-				mentioninbox.SendResultRetryable,
-			)
+			delivery.observeFailure("mention_digest_failure_resolution_failed", claim, mentioninbox.SendResultRetryable)
 			webhookinbox.ReportProcessingFailure(ctx)
 
 			return false
 		}
 
-		delivery.observeFailure(event, claim, itemCount, mentioninbox.SendResultPermanent)
+		delivery.observeFailure(event, claim, mentioninbox.SendResultPermanent)
 
 		// The optional digest is now terminally resolved. Continue the original
 		// user message pipeline so a malformed claim cannot block later commands.
 		return true
 	}
 
-	delivery.observeFailure(event, claim, itemCount, mentioninbox.SendResultRetryable)
+	delivery.observeFailure(event, claim, mentioninbox.SendResultRetryable)
 	webhookinbox.ReportProcessingFailure(ctx)
 
 	return false
 }
 
-func (delivery *mentionInboxDelivery) observeFailure(
-	event string,
-	claim mentioninbox.Claim,
-	itemCount int,
-	result string,
-) {
+func (delivery *mentionInboxDelivery) observeFailure(event string, claim mentioninbox.Claim, result string) {
 	if delivery.metrics != nil {
 		delivery.metrics.ObserveMentionDigestSend(result)
 	}
@@ -382,7 +369,6 @@ func (delivery *mentionInboxDelivery) observeFailure(
 		delivery.logger.Warn(
 			event,
 			slog.String("claim", mentioninbox.ShortClaimID(claim.ID)),
-			slog.Int("item_count", itemCount),
 			slog.String("result", result),
 		)
 	}

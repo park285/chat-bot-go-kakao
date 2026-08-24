@@ -11,6 +11,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestBuildImageRuntime_AppliesConfiguredPrimaryTimeout(t *testing.T) {
@@ -58,7 +59,7 @@ func TestCLIProxyImageGroundingUsesDedicatedTimeout(t *testing.T) {
 		time.Sleep(75 * time.Millisecond)
 		w.Header().Set("Content-Type", "application/json")
 
-		_, _ = w.Write([]byte(`{"id":"resp-ground","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"visual reference"}},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{\"visual_facts\":[\"grounded violet face\"],\"uncertainties\":[]}","annotations":[]}]}]}`))
+		testutil.WriteResponse(t, w, `{"id":"resp-ground","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"visual reference"}},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{\"visual_facts\":[\"grounded violet face\"],\"uncertainties\":[]}","annotations":[]}]}]}`)
 	}))
 	defer server.Close()
 
@@ -144,7 +145,7 @@ func TestCLIProxyImageCreatorEditMapsModerationRefusal(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 
-		_, _ = w.Write([]byte(`{"error":{"message":"private-provider-message","type":"image_generation_user_error","code":"moderation_blocked"}}`))
+		testutil.WriteResponse(t, w, `{"error":{"message":"private-provider-message","type":"image_generation_user_error","code":"moderation_blocked"}}`)
 	}))
 	defer server.Close()
 

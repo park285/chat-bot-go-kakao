@@ -9,6 +9,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestAppCloseReleasesWriterGuard(t *testing.T) {
@@ -58,7 +59,7 @@ func TestAppWriterGuardMonitorReportsLoss(t *testing.T) {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
-	defer func() { _ = guard.Close() }()
+	defer testutil.CloseNow(t, "guard.Close", guard.Close)
 
 	app := &App{writerGuard: guard}
 	errCh := make(chan error, 1)
@@ -95,7 +96,7 @@ func TestAppDependencyStatusReportsWriterGuardLoss(t *testing.T) {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
-	defer func() { _ = guard.Close() }()
+	defer testutil.CloseNow(t, "guard.Close", guard.Close)
 
 	if err := valkeyEnv.client.Do(t.Context(), valkeyEnv.client.B().Set().Key(key).Value("owner-2").Build()).Error(); err != nil {
 		t.Fatalf("Set(%q) error = %v", key, err)

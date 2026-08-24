@@ -46,7 +46,7 @@ func DownloadMediaWithClient(ctx context.Context, mediaURL string, client *http.
 		return nil, errors.New("download profile media: empty response")
 	}
 
-	defer resp.Body.Close() //nolint:errcheck // HTTP 응답 body close 에러는 여기서 대응할 수 없다.
+	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("download profile media status %d", resp.StatusCode)

@@ -179,16 +179,16 @@ func withLawDeveloperPrompt(prompt string) func(*lawControllerHarness) {
 	return func(h *lawControllerHarness) { h.lawDeveloperPrompt = prompt }
 }
 
-func withLawStructuredSystemPrompt(prompt string) func(*lawControllerHarness) {
-	return func(h *lawControllerHarness) { h.lawStructuredSystemPrompt = prompt }
+func withLawStructuredSystemPrompt(h *lawControllerHarness) {
+	h.lawStructuredSystemPrompt = "law structured system"
 }
 
 func withLawNoResults(message string) func(*lawControllerHarness) {
 	return func(h *lawControllerHarness) { h.lawNoResultsMsg = message }
 }
 
-func withLawKeywordPrompt(prompt string) func(*lawControllerHarness) {
-	return func(h *lawControllerHarness) { h.lawKeywordExtractionPrompt = prompt }
+func withLawKeywordPrompt(h *lawControllerHarness) {
+	h.lawKeywordExtractionPrompt = "extract keywords"
 }
 
 func withLawSessions(sessions *testLawSessionStore) func(*lawControllerHarness) {

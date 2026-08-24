@@ -29,7 +29,7 @@ func (delivery *mentionInboxDelivery) handleLockedClaim(
 
 	claim, found, err := delivery.repository.LoadActiveClaim(ctx, roomID, userID)
 	if err != nil {
-		return false, delivery.failDigest(ctx, mentioninbox.Claim{ID: claimID}, 0, err, "mention_digest_load_failed")
+		return false, delivery.failDigest(ctx, mentioninbox.Claim{ID: claimID}, err, "mention_digest_load_failed")
 	}
 
 	if !found {

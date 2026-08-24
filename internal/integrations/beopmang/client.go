@@ -105,9 +105,8 @@ func (c *Client) Search(ctx context.Context, query string) ([]SearchResult, erro
 		"mode":           {"hybrid"},
 	}
 
-	var resp searchResponse
-
-	if err := c.doGet(ctx, "law", params, &resp); err != nil {
+	resp, err := c.doGet[searchResponse](ctx, "law", params)
+	if err != nil {
 		return nil, fmt.Errorf("search law: %w", err)
 	}
 
@@ -140,9 +139,8 @@ func (c *Client) GetLaw(ctx context.Context, opts GetLawOptions) ([]Article, err
 		params.Set("grep", opts.Grep)
 	}
 
-	var resp getLawResponse
-
-	if err := c.doGet(ctx, "law", params, &resp); err != nil {
+	resp, err := c.doGet[getLawResponse](ctx, "law", params)
+	if err != nil {
 		return nil, fmt.Errorf("get law: %w", err)
 	}
 
@@ -184,9 +182,8 @@ func (c *Client) SearchCases(ctx context.Context, opts SearchCasesOptions) ([]Ca
 		params.Set("mode", opts.Mode)
 	}
 
-	var resp searchCasesResponse
-
-	if err := c.doGet(ctx, "case", params, &resp); err != nil {
+	resp, err := c.doGet[searchCasesResponse](ctx, "case", params)
+	if err != nil {
 		return nil, fmt.Errorf("search cases: %w", err)
 	}
 
@@ -200,9 +197,8 @@ func (c *Client) GetCase(ctx context.Context, caseID string) (*CaseDetail, error
 		"case_id": {caseID},
 	}
 
-	var resp getCaseResponse
-
-	if err := c.doGet(ctx, "case", params, &resp); err != nil {
+	resp, err := c.doGet[getCaseResponse](ctx, "case", params)
+	if err != nil {
 		return nil, fmt.Errorf("get case: %w", err)
 	}
 
@@ -228,45 +224,46 @@ func (c *Client) Overview(ctx context.Context, opts OverviewOptions) (*OverviewR
 		params.Set("q", opts.Query)
 	}
 
-	var resp overviewResponse
-
-	if err := c.doGet(ctx, "tools", params, &resp); err != nil {
+	resp, err := c.doGet[overviewResponse](ctx, "tools", params)
+	if err != nil {
 		return nil, fmt.Errorf("overview: %w", err)
 	}
 
 	return &resp.Data, nil
 }
 
-// doGet는 지정한 엔드포인트에 GET 요청을 보내고 응답을 dest에 디코딩한다.
+// doGet는 지정한 엔드포인트에 GET 요청을 보내고 응답을 T로 디코딩한다.
 // 429 PoW 챌린지를 자동으로 풀고 재요청한다.
-func (c *Client) doGet(ctx context.Context, path string, params url.Values, dest any) error {
+func (c *Client) doGet[T any](ctx context.Context, path string, params url.Values) (*T, error) {
 	endpoint := c.baseURL + "/" + path + "?" + params.Encode()
 
 	resp, err := c.executeGet(ctx, endpoint, nil)
 	if err != nil {
-		return fmt.Errorf("initial get: %w", err)
+		return nil, fmt.Errorf("initial get: %w", err)
 	}
-	defer resp.Body.Close() //nolint:errcheck // HTTP 응답 본문 정리 실패는 추가 처리 이점이 없다.
+	defer resp.Body.Close()
 
 	// PoW 챌린지 처리
 	if resp.StatusCode == http.StatusTooManyRequests {
 		resp, err = c.retryWithChallenge(ctx, endpoint, resp)
 		if err != nil {
-			return err //nolint:wrapcheck // retryWithChallenge는 *APIError 또는 이미 래핑된 에러를 반환한다.
+			return nil, err //nolint:wrapcheck // retryWithChallenge는 *APIError 또는 이미 래핑된 에러를 반환한다.
 		}
-		defer resp.Body.Close() //nolint:errcheck // 챌린지 재시도 응답 정리.
+		defer resp.Body.Close()
 	}
 
 	if resp.StatusCode != http.StatusOK {
 		bodySnippet := readLimitedBody(resp.Body, 512)
-		return &APIError{StatusCode: resp.StatusCode, Body: bodySnippet}
+		return nil, &APIError{StatusCode: resp.StatusCode, Body: bodySnippet}
 	}
 
-	if err := jsonv2.UnmarshalRead(resp.Body, dest); err != nil {
-		return fmt.Errorf("decode response: %w", err)
+	var out T
+
+	if err := jsonv2.UnmarshalRead(resp.Body, &out); err != nil {
+		return nil, fmt.Errorf("decode response: %w", err)
 	}
 
-	return nil
+	return &out, nil
 }
 
 func (c *Client) executeGet(ctx context.Context, endpoint string, headers http.Header) (*http.Response, error) {
@@ -335,5 +332,6 @@ const maxDrainBytes = 1 << 20
 // EOF까지 읽힌 본문만 Close 시 연결이 idle pool로 반환되므로, 부분 소비된 응답의
 // keep-alive 재사용을 위해 호출한다.
 func drainBody(r io.Reader) {
-	_, _ = io.Copy(io.Discard, io.LimitReader(r, maxDrainBytes))
+	//nolint:errcheck,gosec // keep-alive 재사용을 위한 best-effort drain이며 실패해도 응답 처리 결과는 바뀌지 않는다.
+	io.Copy(io.Discard, io.LimitReader(r, maxDrainBytes))
 }

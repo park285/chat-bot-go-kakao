@@ -30,12 +30,8 @@ func NewIrisMessageHandler(service *Service) webhook.MessageHandler {
 }
 
 func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webhook.Message) {
-	_ = a.handleMessage(ctx, msg)
-}
-
-func (a *irisMessageHandlerAdapter) handleMessage(ctx context.Context, msg *webhook.Message) error {
 	if a == nil || a.service == nil || msg == nil {
-		return nil
+		return
 	}
 
 	incoming := incomingMessageFromIris(msg)
@@ -45,19 +41,19 @@ func (a *irisMessageHandlerAdapter) handleMessage(ctx context.Context, msg *webh
 		a.observeMissingIdentity(incoming.RoomID, incoming.Route)
 		webhookinbox.ReportProcessingPermanentFailure(ctx)
 
-		return webhookinbox.ErrMissingMessageIdentity
+		return
 	}
 
 	role := irisroute.Classify(incoming.Route)
 	if role == irisroute.RoleInvalid {
 		a.observeRejectedRoute(incoming.Route)
 
-		return nil
+		return
 	}
 
 	if delivery := a.service.mentionInboxDelivery; delivery != nil {
 		if !delivery.handleReturn(ctx, &incoming, messageContextFromIncoming(&incoming)) {
-			return nil
+			return
 		}
 	}
 
@@ -67,12 +63,10 @@ func (a *irisMessageHandlerAdapter) handleMessage(ctx context.Context, msg *webh
 		observation := observeIncomingAttachedImage(ctx, a.service, &incoming, messageContextFromIncoming(&incoming))
 		reportObserverImageObservation(ctx, observation.StoreErr)
 
-		return nil
+		return
 	}
 
 	a.service.HandleIncoming(ctx, &incoming)
-
-	return nil
 }
 
 func (a *irisMessageHandlerAdapter) observeMissingIdentity(roomID, route string) {

@@ -22,9 +22,9 @@ func TestGhostPruneRemovesOrphanedMembers(t *testing.T) {
 	pruneB := mustNewSessionID(t)
 	now := time.Now().UTC()
 
-	seedSessionIndex(ctx, t, client, "room", "user", keepID, now)
-	seedSessionIndex(ctx, t, client, "room", "user", pruneA, now)
-	seedSessionIndex(ctx, t, client, "room", "user", pruneB, now)
+	seedSessionIndex(ctx, t, client, keepID, now)
+	seedSessionIndex(ctx, t, client, pruneA, now)
+	seedSessionIndex(ctx, t, client, pruneB, now)
 
 	pruned, err := catalog.GhostPrune(ctx, "room", "user", map[string]struct{}{keepID: {}})
 	if err != nil {
@@ -74,10 +74,10 @@ func mustNewSessionID(t *testing.T) string {
 	return id
 }
 
-func seedSessionIndex(ctx context.Context, t *testing.T, client valkey.Client, roomID, userID, sessionID string, ts time.Time) {
+func seedSessionIndex(ctx context.Context, t *testing.T, client valkey.Client, sessionID string, ts time.Time) {
 	t.Helper()
 
-	if err := client.Do(ctx, client.B().Zadd().Key(memoryv2.SessionIndexKey(roomID, userID)).ScoreMember().ScoreMember(float64(ts.Unix()), sessionID).Build()).Error(); err != nil {
+	if err := client.Do(ctx, client.B().Zadd().Key(memoryv2.SessionIndexKey("room", "user")).ScoreMember().ScoreMember(float64(ts.Unix()), sessionID).Build()).Error(); err != nil {
 		t.Fatalf("Zadd(index) error = %v", err)
 	}
 }

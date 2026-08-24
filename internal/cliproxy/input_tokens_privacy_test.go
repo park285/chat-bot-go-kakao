@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestCountInputTokensErrorOmitsProviderResponseBody(t *testing.T) {
@@ -16,7 +18,7 @@ func TestCountInputTokensErrorOmitsProviderResponseBody(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 
-		_, _ = w.Write([]byte(`{"error":{"message":"invalid input: ` + promptCanary + `"}}`))
+		testutil.WriteResponse(t, w, `{"error":{"message":"invalid input: `+promptCanary+`"}}`)
 	}))
 	defer server.Close()
 

@@ -17,7 +17,7 @@ func TestResponseOutputTooLargeDoesNotOpenSharedBreaker(t *testing.T) {
 	}, ErrResponseOutputTooLarge)
 
 	for attempt := range 5 {
-		_, err := executeWithBreaker(t.Context(), breaker, func() (struct{}, error) {
+		_, err := breaker.execute(t.Context(), func() (struct{}, error) {
 			return struct{}{}, fmt.Errorf("request output rejected: %w", ErrResponseOutputTooLarge)
 		})
 		if !errors.Is(err, ErrResponseOutputTooLarge) {
@@ -25,7 +25,7 @@ func TestResponseOutputTooLargeDoesNotOpenSharedBreaker(t *testing.T) {
 		}
 	}
 
-	_, err := executeWithBreaker(t.Context(), breaker, func() (struct{}, error) {
+	_, err := breaker.execute(t.Context(), func() (struct{}, error) {
 		return struct{}{}, nil
 	})
 	if err != nil {

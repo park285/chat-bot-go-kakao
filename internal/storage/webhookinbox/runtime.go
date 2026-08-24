@@ -60,10 +60,6 @@ func NewRuntime(parent context.Context, store Store, downstream webhook.MessageH
 		return nil, fmt.Errorf("validate webhook inbox runtime config: %w", err)
 	}
 
-	if parent == nil {
-		parent = context.Background()
-	}
-
 	if config.Logger == nil {
 		config.Logger = slog.Default()
 	}
@@ -138,10 +134,6 @@ func (r *Runtime) AdmitMessage(ctx context.Context, message *webhook.Message) er
 func (r *Runtime) CloseContext(ctx context.Context) error {
 	if r == nil {
 		return nil
-	}
-
-	if ctx == nil {
-		ctx = context.Background()
 	}
 
 	r.closeOnce.Do(func() {

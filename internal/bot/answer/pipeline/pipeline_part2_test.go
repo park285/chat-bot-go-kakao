@@ -73,7 +73,7 @@ func TestRunPipeline_ComposeError_NonValidation(t *testing.T) {
 		Sessions:  sessions,
 		Generator: &stubGenerator{},
 		Guard:     &stubGuard{},
-		Messages:  testMessages(),
+		Messages:  testMessages(t),
 		Metrics:   metrics,
 		Logger:    testLogger(),
 	}}

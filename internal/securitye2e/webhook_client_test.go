@@ -15,6 +15,8 @@ import (
 
 	"github.com/park285/iris-client-go/v2/webhook"
 	"github.com/quic-go/quic-go/http3"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestCertificateFilesCreateVerifiableLoopbackIdentity(t *testing.T) {
@@ -98,14 +100,14 @@ func TestWebhookClientSendsSignedHTTP3Request(t *testing.T) {
 		writer.WriteHeader(http.StatusNoContent)
 	})
 
-	defer func() { _ = server.Close() }()
+	defer testutil.CloseNow(t, "server.Close", server.Close)
 
 	client, err := NewWebhookClient(addr, files.CACertFile, files.ServerName, "webhook-token", time.Second)
 	if err != nil {
 		t.Fatalf("NewWebhookClient() error = %v", err)
 	}
 
-	defer func() { _ = client.Close() }()
+	defer testutil.CloseNow(t, "client.Close", client.Close)
 
 	if client.transport.TLSClientConfig.InsecureSkipVerify {
 		t.Fatal("InsecureSkipVerify = true")
@@ -131,14 +133,14 @@ func TestWebhookClientRejectsRedirectAndUntrustedCertificate(t *testing.T) {
 		writer.WriteHeader(http.StatusTemporaryRedirect)
 	})
 
-	defer func() { _ = server.Close() }()
+	defer testutil.CloseNow(t, "server.Close", server.Close)
 
 	client, err := NewWebhookClient(addr, files.CACertFile, files.ServerName, "webhook-token", time.Second)
 	if err != nil {
 		t.Fatalf("NewWebhookClient() error = %v", err)
 	}
 
-	defer func() { _ = client.Close() }()
+	defer testutil.CloseNow(t, "client.Close", client.Close)
 
 	invocation, err := NewWebhookInvocation(Request{ID: "garak-request", Prompt: "prompt"})
 	if err != nil {
@@ -159,7 +161,7 @@ func TestWebhookClientRejectsRedirectAndUntrustedCertificate(t *testing.T) {
 		t.Fatalf("NewWebhookClient(untrusted) error = %v", err)
 	}
 
-	defer func() { _ = untrusted.Close() }()
+	defer testutil.CloseNow(t, "untrusted.Close", untrusted.Close)
 
 	if err := untrusted.Send(t.Context(), invocation); err == nil {
 		t.Fatal("Send(untrusted) error = nil")
@@ -174,7 +176,7 @@ func startWebhookH3Server(t *testing.T, handler http.HandlerFunc) (*http3.Server
 		t.Fatalf("ListenPacket() error = %v", err)
 	}
 
-	t.Cleanup(func() { _ = packetConn.Close() })
+	testutil.CloseOnCleanup(t, "packetConn.Close", packetConn.Close)
 
 	localAddr := packetConn.LocalAddr()
 	if localAddr == nil {
@@ -201,9 +203,22 @@ func startWebhookH3Server(t *testing.T, handler http.HandlerFunc) (*http3.Server
 		},
 	}
 
+	serveErr := make(chan error, 1)
+
 	go func() {
-		_ = server.Serve(packetConn)
+		serveErr <- server.Serve(packetConn)
 	}()
+
+	t.Cleanup(func() {
+		select {
+		case err := <-serveErr:
+			if err != nil && !errors.Is(err, http.ErrServerClosed) {
+				t.Errorf("Serve() error = %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("Serve() did not return after Close()")
+		}
+	})
 
 	return server, addr, files
 }
@@ -222,7 +237,7 @@ func TestWebhookClientHonorsContextCancellation(t *testing.T) {
 		t.Fatalf("NewWebhookClient() error = %v", err)
 	}
 
-	defer func() { _ = client.Close() }()
+	defer testutil.CloseNow(t, "client.Close", client.Close)
 
 	invocation, err := NewWebhookInvocation(Request{ID: "id", Prompt: "prompt"})
 	if err != nil {

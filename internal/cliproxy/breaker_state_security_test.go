@@ -59,11 +59,11 @@ func TestBreakerCountsProviderAvailabilityFailuresButNotCallerCancellation(t *te
 
 			breaker := newTestBreaker(1, 1, time.Second)
 
-			_, err := executeWithBreaker(tt.ctx(), breaker, func() (struct{}, error) {
+			_, err := breaker.execute(tt.ctx(), func() (struct{}, error) {
 				return struct{}{}, tt.err
 			})
 			if err == nil {
-				t.Fatal("executeWithBreaker() error = nil")
+				t.Fatal("execute() error = nil")
 			}
 
 			breaker.mu.Lock()

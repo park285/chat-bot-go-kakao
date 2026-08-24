@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestShutdownHTTP3ServerForcesCloseAfterGraceDeadline(t *testing.T) {
@@ -35,16 +37,26 @@ func TestShutdownHTTP3ServerForcesCloseAfterGraceDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _ = udp.Close() })
+	testutil.CloseOnCleanup(t, "udp.Close", udp.Close)
 
 	server, err := newBotHTTP3Server(cfg, handler, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _ = server.Close() })
+	serveErr := make(chan error, 1)
 
-	go func() { _ = server.Serve(udp) }()
+	t.Cleanup(func() {
+		if err := server.Close(); err != nil {
+			t.Errorf("Close() error = %v", err)
+		}
+
+		if err := <-serveErr; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			t.Errorf("Serve() error = %v", err)
+		}
+	})
+
+	go func() { serveErr <- server.Serve(udp) }()
 
 	transport := &http3.Transport{TLSClientConfig: &tls.Config{
 		MinVersion: tls.VersionTLS13,
@@ -52,7 +64,7 @@ func TestShutdownHTTP3ServerForcesCloseAfterGraceDeadline(t *testing.T) {
 		ServerName: "localhost",
 	}}
 
-	t.Cleanup(func() { _ = transport.Close() })
+	testutil.CloseOnCleanup(t, "transport.Close", transport.Close)
 
 	requestDone := startBlockingHTTP3Request(t, udp, transport)
 
@@ -81,7 +93,12 @@ func TestShutdownHTTP3ServerForcesCloseAfterGraceDeadline(t *testing.T) {
 func startBlockingHTTP3Request(t *testing.T, udp net.PacketConn, transport http.RoundTripper) <-chan error {
 	t.Helper()
 
-	url := "https://localhost:" + strconv.Itoa(udp.LocalAddr().(*net.UDPAddr).Port)
+	addr, ok := udp.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		t.Fatalf("LocalAddr() type = %T, want *net.UDPAddr", udp.LocalAddr())
+	}
+
+	url := "https://localhost:" + strconv.Itoa(addr.Port)
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, http.NoBody)
 	if err != nil {

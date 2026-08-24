@@ -307,9 +307,9 @@ func (s *Service) observeCommandQueueFull(commandKind string, meta *types.Messag
 }
 
 func inlineCommandJobs(ctx context.Context) bool {
-	inline, _ := ctx.Value(inlineCommandJobsContextKey{}).(bool)
+	inline, ok := ctx.Value(inlineCommandJobsContextKey{}).(bool)
 
-	return inline
+	return ok && inline
 }
 
 func releaseCommandLock(release func()) {

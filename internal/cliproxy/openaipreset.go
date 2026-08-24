@@ -67,7 +67,7 @@ func (c *Client) completeOpenAIResponsesWithPreset(ctx context.Context, req *Com
 		return output, nil
 	}
 
-	output, err := executeWithBreaker(ctx, breaker, run)
+	output, err := breaker.execute(ctx, run)
 	if err != nil {
 		return CompletionResult{}, fmt.Errorf("execute completion breaker: %w", err)
 	}
@@ -112,7 +112,7 @@ func (c *Client) completeOpenAIResponsesDirect(ctx context.Context, req *Complet
 		return output, nil
 	}
 
-	output, err := executeWithBreaker(ctx, breaker, run)
+	output, err := breaker.execute(ctx, run)
 	if err != nil {
 		return output, fmt.Errorf("execute completion breaker: %w", err)
 	}

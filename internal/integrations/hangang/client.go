@@ -103,9 +103,8 @@ func normalizeTimeout(timeout time.Duration) time.Duration {
 }
 
 func (c *Client) fetchPrimary(ctx context.Context) (Report, error) {
-	var response primaryResponse
-
-	if err := c.fetchJSON(ctx, c.primaryURL, &response); err != nil {
+	response, err := c.fetchJSON[primaryResponse](ctx, c.primaryURL)
+	if err != nil {
 		return Report{}, fmt.Errorf("fetch primary response: %w", err)
 	}
 
@@ -131,44 +130,46 @@ func (c *Client) fetchPrimary(ctx context.Context) (Report, error) {
 	return Report{Stations: stations}, nil
 }
 
-func (c *Client) fetchJSON(ctx context.Context, endpoint string, dest any) error {
+func (c *Client) fetchJSON[T any](ctx context.Context, endpoint string) (*T, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, http.NoBody)
 	if err != nil {
-		return fmt.Errorf("build request: %w", err)
+		return nil, fmt.Errorf("build request: %w", err)
 	}
 
 	//nolint:bodyclose // 응답 body는 body를 읽은 뒤 명시적으로 close한다.
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("execute request: %w", err)
+		return nil, fmt.Errorf("execute request: %w", err)
 	}
 
 	if resp == nil {
-		return errors.New("execute request returned nil response")
+		return nil, errors.New("execute request returned nil response")
 	}
 
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if closeErr := closeResponseBody(resp.Body); closeErr != nil {
 		if readErr != nil {
-			return fmt.Errorf("close response body: %w", errors.Join(readErr, closeErr))
+			return nil, fmt.Errorf("close response body: %w", errors.Join(readErr, closeErr))
 		}
 
-		return fmt.Errorf("close response body: %w", closeErr)
+		return nil, fmt.Errorf("close response body: %w", closeErr)
 	}
 
 	if readErr != nil {
-		return fmt.Errorf("read response body: %w", readErr)
+		return nil, fmt.Errorf("read response body: %w", readErr)
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("unexpected status %s", resp.Status)
+		return nil, fmt.Errorf("unexpected status %s", resp.Status)
 	}
 
-	if err := jsonv2.Unmarshal(body, dest); err != nil {
-		return fmt.Errorf("decode response json: %w", err)
+	var out T
+
+	if err := jsonv2.Unmarshal(body, &out); err != nil {
+		return nil, fmt.Errorf("decode response json: %w", err)
 	}
 
-	return nil
+	return &out, nil
 }
 
 func closeResponseBody(body io.Closer) error {

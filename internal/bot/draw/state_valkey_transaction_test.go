@@ -16,7 +16,7 @@ import (
 
 func TestValkeyDrawStateStoreStoreOpenChatAliasesCommitIdenticalRecordWithTTL(t *testing.T) {
 	mini := miniredis.RunT(t)
-	store, client := newTransactionTestStore(t, mini, time.Hour)
+	store, client := newTransactionTestStore(t, mini)
 	meta := openChatObservedThreadMeta()
 
 	keys, err := drawStateStoreKeys(meta)
@@ -68,7 +68,7 @@ func TestValkeyDrawStateStoreStoreOpenChatAliasesCapacityDenialDoesNotMutateAlia
 		return false
 	})
 
-	store, _ := newTransactionTestStore(t, mini, time.Hour)
+	store, _ := newTransactionTestStore(t, mini)
 
 	store.limits.maxRecords = 1
 
@@ -108,7 +108,7 @@ func TestValkeyDrawStateStoreStoreOpenChatAliasesTransactionAbortDoesNotMutateAl
 		return false
 	})
 
-	store, _ := newTransactionTestStore(t, mini, time.Hour)
+	store, _ := newTransactionTestStore(t, mini)
 	meta := openChatObservedThreadMeta()
 
 	keys, err := drawStateStoreKeys(meta)
@@ -164,7 +164,7 @@ func TestValkeyDrawStateStoreStoreSecondAliasQueueFailureDoesNotMutateAliases(t 
 		return false
 	})
 
-	store, _ := newTransactionTestStore(t, mini, time.Hour)
+	store, _ := newTransactionTestStore(t, mini)
 	meta := openChatObservedThreadMeta()
 
 	keys, err := drawStateStoreKeys(meta)
@@ -221,7 +221,7 @@ func TestValkeyDrawStateStoreStoreRejectsMalformedOrFailedExecResults(t *testing
 				return true
 			})
 
-			store, _ := newTransactionTestStore(t, mini, time.Hour)
+			store, _ := newTransactionTestStore(t, mini)
 			meta := openChatObservedThreadMeta()
 
 			keys, err := drawStateStoreKeys(meta)
@@ -252,7 +252,7 @@ func TestValidateDrawStateTransactionResponsesRejectShortSlices(t *testing.T) {
 	}
 }
 
-func newTransactionTestStore(t *testing.T, mini *miniredis.Miniredis, ttl time.Duration) (*ValkeyDrawStateStore, valkey.Client) {
+func newTransactionTestStore(t *testing.T, mini *miniredis.Miniredis) (*ValkeyDrawStateStore, valkey.Client) {
 	t.Helper()
 
 	client, err := valkey.NewClient(valkey.ClientOption{
@@ -266,7 +266,7 @@ func newTransactionTestStore(t *testing.T, mini *miniredis.Miniredis, ttl time.D
 
 	t.Cleanup(client.Close)
 
-	return NewValkeyDrawStateStore(client, ttl, slog.Default()), client
+	return NewValkeyDrawStateStore(client, time.Hour, slog.Default()), client
 }
 
 func openChatObservedThreadMeta() *types.MessageContext {

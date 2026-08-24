@@ -28,10 +28,10 @@ func (q *summaryRecordingQueue) TrySubmitResult(task workerpool.JobSpec) workerp
 	return workerpool.ManagedSubmitResult{Accepted: true, FinalizerClaimed: task.Finalize != nil}
 }
 
-func (q *summaryRecordingQueue) CloseContext(context.Context) error {
+func (q *summaryRecordingQueue) CloseContext(ctx context.Context) error {
 	for _, task := range q.tasks {
 		if task.Finalize != nil {
-			task.Finalize(context.Background(), workerpool.JobOutcomeShutdown)
+			task.Finalize(ctx, workerpool.JobOutcomeShutdown)
 		}
 	}
 

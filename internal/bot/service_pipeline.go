@@ -114,7 +114,7 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *types.Message
 
 		attrs = appendRequestTimeoutRemaining(ctx, attrs)
 		attrs = appendRequestContextErr(ctx, attrs)
-		s.logger.LogAttrs(context.Background(), slog.LevelError, "generation_failed", attrs...)
+		s.logger.LogAttrs(context.WithoutCancel(ctx), slog.LevelError, "generation_failed", attrs...)
 	}
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send_failure_message_failed"})
@@ -149,10 +149,6 @@ func classifyGenerationError(err error) llmmetrics.FailureReason {
 }
 
 func appendRequestTimeoutRemaining(ctx context.Context, attrs []slog.Attr) []slog.Attr {
-	if ctx == nil {
-		return attrs
-	}
-
 	remaining, ok := requestTimeoutRemaining(ctx)
 	if !ok {
 		return attrs
@@ -164,7 +160,7 @@ func appendRequestTimeoutRemaining(ctx context.Context, attrs []slog.Attr) []slo
 var requestTimeoutRemaining = types.RequestTimeoutRemaining
 
 func appendRequestContextErr(ctx context.Context, attrs []slog.Attr) []slog.Attr {
-	if ctx == nil || ctx.Err() == nil {
+	if ctx.Err() == nil {
 		return attrs
 	}
 

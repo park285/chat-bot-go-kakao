@@ -35,7 +35,7 @@ func TestMigratedHandleLawStructuredOutputsUseResponseFormatAndRender(t *testing
 	t.Parallel()
 
 	h := newLawControllerHarness(t,
-		withLawStructuredSystemPrompt("law structured system"),
+		withLawStructuredSystemPrompt,
 		withLawStructuredOutputs,
 	)
 
@@ -52,7 +52,7 @@ func TestMigratedHandleLawStructuredOutputsPreserveGroundingInStoredAnswer(t *te
 	t.Parallel()
 
 	h := newLawControllerHarness(t,
-		withLawStructuredSystemPrompt("law structured system"),
+		withLawStructuredSystemPrompt,
 		withLawStructuredOutputs,
 	)
 
@@ -71,7 +71,7 @@ func TestMigratedHandleLawStructuredOutputsBlockUnsafeStorageText(t *testing.T) 
 	t.Parallel()
 
 	h := newLawControllerHarness(t,
-		withLawStructuredSystemPrompt("law structured system"),
+		withLawStructuredSystemPrompt,
 		withLawStructuredOutputs,
 		func(h *lawControllerHarness) {
 			h.prepareOutput = func(*types.MessageContext, string, string, string) AnswerOutput {

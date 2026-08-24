@@ -35,7 +35,7 @@ import (
 type builtBotRuntime struct {
 	Handler    webhook.MessageHandler
 	Service    *bot.Service
-	IrisClient *iris.H2CClient
+	IrisClient *iris.APIClient
 }
 
 type botMemoryContextContract interface {
@@ -76,7 +76,7 @@ type boundaryClients struct {
 	Generator         chatGenerator
 	NativeWebSearch   bool
 	WebSearchGrounder websearch.Grounder
-	IrisClient        *iris.H2CClient
+	IrisClient        *iris.APIClient
 	ContextClient     botMemoryContextContract
 	HangangReporter   *hangang.Reporter
 }

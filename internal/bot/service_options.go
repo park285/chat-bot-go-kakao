@@ -3,10 +3,10 @@ package bot
 import (
 	"errors"
 	"fmt"
-	"reflect"
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
+	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
@@ -208,7 +208,7 @@ func validateServiceOptions(opts *Options) error {
 		return nil
 	}
 
-	if isNilDependency(opts.MarkdownReplier) {
+	if reflectutil.IsNil(opts.MarkdownReplier) {
 		return errors.New("markdown replier is required")
 	}
 
@@ -238,7 +238,7 @@ func validateServiceOptions(opts *Options) error {
 		return fmt.Errorf("validate mention inbox options: %w", err)
 	}
 
-	if opts.MediaClient != nil && isNilDependency(opts.MediaClient) {
+	if opts.MediaClient != nil && reflectutil.IsNil(opts.MediaClient) {
 		return errors.New("media client must not be a typed nil")
 	}
 
@@ -292,29 +292,15 @@ func validateMentionInboxOptions(opts *Options) error {
 		return nil
 	}
 
-	if isNilDependency(opts.MentionInboxRepository) {
+	if reflectutil.IsNil(opts.MentionInboxRepository) {
 		return errors.New("mention inbox repository is required when mention inbox is enabled")
 	}
 
-	if isNilDependency(opts.MentionInboxFailureRepository) {
+	if reflectutil.IsNil(opts.MentionInboxFailureRepository) {
 		return errors.New("mention inbox failure repository is required when the mention inbox repository is configured")
 	}
 
 	return nil
-}
-
-func isNilDependency(value any) bool {
-	if value == nil {
-		return true
-	}
-
-	rv := reflect.ValueOf(value)
-	switch rv.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return rv.IsNil()
-	default:
-		return false
-	}
 }
 
 func (opts *Options) webSearchGroundingBudget() time.Duration {

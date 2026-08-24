@@ -18,7 +18,7 @@ func TestMigratedHandleLawFollowUpRouteWithSession(t *testing.T) {
 		{Role: testRoleUser, Content: testPrevQuestion},
 		{Role: testRoleAssistant, Content: "### 관련 법령\n근로기준법 제27조 설명입니다. (근거: 근로기준법 제27조)"},
 	}}}
-	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"), withLawSessions(sess))
+	h := newLawControllerHarness(t, withLawKeywordPrompt, withLawSessions(sess))
 
 	h.generator.replies = []string{testFollowUp, "후속 답변입니다"}
 
@@ -40,7 +40,7 @@ func TestMigratedHandleLawFollowUpRouteWithSession(t *testing.T) {
 func TestMigratedHandleLawFollowUpRouteEmptySessionFallsBack(t *testing.T) {
 	t.Parallel()
 
-	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"), withLawSessions(&testLawSessionStore{}))
+	h := newLawControllerHarness(t, withLawKeywordPrompt, withLawSessions(&testLawSessionStore{}))
 
 	h.generator.replies = []string{testFollowUp, testLawAnswer}
 
@@ -59,7 +59,7 @@ func TestMigratedHandleLawSearchNoResultsFallsBackToFollowUp(t *testing.T) {
 		{Role: testRoleAssistant, Content: "### 관련 법령\n공직선거법 제91조 설명입니다. (근거: 공직선거법 제91조)"},
 	}}}
 	h := newLawControllerHarness(t,
-		withLawKeywordPrompt("extract keywords"),
+		withLawKeywordPrompt,
 		withLawClient(&testLawClient{}),
 		withLawSessions(sess),
 	)
@@ -131,7 +131,7 @@ func TestMigratedHandleLawUsesManagedSessionKeysWhenActiveSessionExists(t *testi
 func TestMigratedHandleLawSearchRouteKeywordsUsedForSearch(t *testing.T) {
 	t.Parallel()
 
-	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+	h := newLawControllerHarness(t, withLawKeywordPrompt)
 
 	h.generator.replies = []string{"SEARCH 민법 제750조", testLawAnswer}
 
@@ -151,7 +151,7 @@ func TestMigratedHandleLawRoutingUsesFixedGPTModelAndTemperature(t *testing.T) {
 
 	meta := testLawMeta()
 
-	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+	h := newLawControllerHarness(t, withLawKeywordPrompt)
 
 	h.generator.replies = []string{"SEARCH 민법 제750조", testLawAnswer}
 
@@ -165,7 +165,7 @@ func TestMigratedHandleLawRoutingUsesFixedGPTModelAndTemperature(t *testing.T) {
 func TestMigratedHandleLawLegacySearchLineUsesSinglePlannedContextBuild(t *testing.T) {
 	t.Parallel()
 
-	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+	h := newLawControllerHarness(t, withLawKeywordPrompt)
 
 	h.generator.replies = []string{"SEARCH 민법 불법행위", "종합 답변"}
 

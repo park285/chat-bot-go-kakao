@@ -16,6 +16,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type failOnceObservedImageStore struct {
@@ -200,7 +201,7 @@ func TestWebhookInboxRetriesObserverImageStoreFailureWithoutDuplicatingMentionDi
 			MarkdownReplier:               digestReplier,
 		},
 	)
-	t.Cleanup(func() { _ = service.Close() })
+	testutil.CloseOnCleanup(t, "service.Close", service.Close)
 
 	message := mentionInboxCarrierWebhookMessage()
 

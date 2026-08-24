@@ -31,9 +31,12 @@ func newEscalationController(tracker abuse.Tracker, metrics botMetrics, logger *
 		tracker = abuse.NoopTracker{}
 	}
 
-	failOpen, _ := metrics.(escalationFailOpenMetrics)
+	controller := escalationController{tracker: tracker, metrics: metrics, logger: logger}
+	if failOpen, ok := metrics.(escalationFailOpenMetrics); ok {
+		controller.failOpen = failOpen
+	}
 
-	return escalationController{tracker: tracker, metrics: metrics, failOpen: failOpen, logger: logger}
+	return controller
 }
 
 func (e escalationController) observeFailOpen(stage string) {

@@ -3,7 +3,6 @@ package bot
 import (
 	"bytes"
 	"context"
-	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func irisIdentityContext(t *testing.T) context.Context {
@@ -26,7 +26,7 @@ func newIrisIdentityTestService(t *testing.T, sessions *stubSessionStore, genera
 	t.Helper()
 
 	service := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
-	t.Cleanup(func() { _ = service.Close() })
+	testutil.CloseOnCleanup(t, "service.Close", service.Close)
 
 	return service
 }
@@ -89,10 +89,7 @@ func TestIrisMessageHandlerRejectsMessageWithoutIdentity(t *testing.T) {
 	message := &webhook.Message{Msg: testAskHello, Room: "1", JSON: &webhook.MessageJSON{UserID: "123"}}
 	adapter := &irisMessageHandlerAdapter{service: service}
 
-	err := adapter.handleMessage(t.Context(), message)
-	if !errors.Is(err, webhookinbox.ErrMissingMessageIdentity) {
-		t.Fatalf("handleMessage() error = %v, want ErrMissingMessageIdentity", err)
-	}
+	adapter.HandleMessage(t.Context(), message)
 
 	store := newWebhookInboxStoreStub(webhookinbox.Item{ID: 1, Message: *message, Attempts: 1, CreatedAt: time.Now()})
 	runtime := newIrisIdentityTestRuntime(t, service, store)

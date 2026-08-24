@@ -21,15 +21,15 @@ type blockingClosePool struct {
 
 type panickingClosePool struct{}
 
-func newManagedPoolForTest(t *testing.T, workers, queueSize int) *workerpool.ManagedPool {
+func newManagedPoolForTest(t *testing.T) *workerpool.ManagedPool {
 	t.Helper()
 
 	pool, err := workerpool.NewManagedPool(workerpool.ManagedConfig{
-		Workers:             workers,
-		QueueSize:           queueSize,
+		Workers:             1,
+		QueueSize:           1,
 		FinalizeTimeout:     5 * time.Second,
-		FinalizeConcurrency: workers,
-		FinalizeQueueSize:   workers + queueSize,
+		FinalizeConcurrency: 1,
+		FinalizeQueueSize:   2,
 	})
 	if err != nil {
 		t.Fatalf("NewManagedPool() error = %v", err)
@@ -64,7 +64,7 @@ func (p *blockingClosePool) CloseContext(ctx context.Context) error {
 func TestServiceCloseContextHonorsDeadline(t *testing.T) {
 	t.Parallel()
 
-	pool := newManagedPoolForTest(t, 1, 1)
+	pool := newManagedPoolForTest(t)
 
 	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 
@@ -226,7 +226,7 @@ func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 
 	svc.inlineCommandJobs = false
 
-	pool := newManagedPoolForTest(t, 1, 1)
+	pool := newManagedPoolForTest(t)
 
 	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 
@@ -264,7 +264,7 @@ func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 
 	svc.inlineCommandJobs = false
 
-	pool := newManagedPoolForTest(t, 1, 1)
+	pool := newManagedPoolForTest(t)
 
 	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 
@@ -316,7 +316,7 @@ func TestEnqueueCommandJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
 
 	svc.inlineCommandJobs = false
 
-	pool := newManagedPoolForTest(t, 1, 1)
+	pool := newManagedPoolForTest(t)
 
 	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 

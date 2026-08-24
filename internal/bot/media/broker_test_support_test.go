@@ -100,7 +100,7 @@ func (blockingFetcher) FetchChunk(ctx context.Context, _ iris.MediaChunkRequest)
 	return ChunkResponse{}, fmt.Errorf("wait for blocking fetch context: %w", ctx.Err())
 }
 
-func testMediaRef(messageType string, index, count int) MediaRef {
+func testMediaRef(messageType string, count int) MediaRef {
 	return MediaRef{
 		Version:            MediaRefVersion,
 		MessageID:          "message-1",
@@ -110,7 +110,7 @@ func testMediaRef(messageType string, index, count int) MediaRef {
 		ChatID:             "11",
 		ChatLogID:          "12",
 		Type:               messageType,
-		MediaIndex:         index,
+		MediaIndex:         0,
 		MediaCount:         count,
 	}
 }

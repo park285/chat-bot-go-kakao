@@ -1,6 +1,7 @@
 package webhookinbox
 
 import (
+	"context"
 	"testing"
 
 	"github.com/park285/iris-client-go/v2/webhook"
@@ -66,7 +67,7 @@ func recordingTracer(t *testing.T) trace.Tracer {
 	return tracer
 }
 
-func installSpanRecorder(t *testing.T) (*tracetest.SpanRecorder, *sdktrace.TracerProvider) {
+func installSpanRecorder(t *testing.T) *tracetest.SpanRecorder {
 	t.Helper()
 
 	recorder := tracetest.NewSpanRecorder()
@@ -81,10 +82,12 @@ func installSpanRecorder(t *testing.T) (*tracetest.SpanRecorder, *sdktrace.Trace
 	t.Cleanup(func() {
 		otel.SetTracerProvider(previous)
 
-		_ = provider.Shutdown(t.Context())
+		if err := provider.Shutdown(context.WithoutCancel(t.Context())); err != nil {
+			t.Errorf("Shutdown() error = %v", err)
+		}
 	})
 
-	return recorder, provider
+	return recorder
 }
 
 func paddedIDItem(attempts int, traceparent string) Item {
@@ -106,7 +109,7 @@ func attributeValue(span sdktrace.ReadOnlySpan, key string) (string, bool) {
 }
 
 func TestStartProcessSpanRecordsTrimmedMessageIDOnBothBranches(t *testing.T) {
-	recorder, _ := installSpanRecorder(t)
+	recorder := installSpanRecorder(t)
 
 	admitCtx, admitSpan := otel.Tracer("test").Start(t.Context(), "webhook.admit")
 	carrier := traceparentFromContext(admitCtx)
@@ -145,7 +148,7 @@ func TestStartProcessSpanRecordsTrimmedMessageIDOnBothBranches(t *testing.T) {
 }
 
 func TestStartProcessSpanOmitsMessageIDWithoutRawIdentity(t *testing.T) {
-	recorder, _ := installSpanRecorder(t)
+	recorder := installSpanRecorder(t)
 
 	_, nilJSONSpan := startProcessSpan(t.Context(), Item{Attempts: 1})
 	nilJSONSpan.End()
@@ -172,7 +175,7 @@ func TestStartProcessSpanOmitsMessageIDWithoutRawIdentity(t *testing.T) {
 }
 
 func TestAdmissionRowSetsTrimmedMessageIDOnActiveSpan(t *testing.T) {
-	recorder, _ := installSpanRecorder(t)
+	recorder := installSpanRecorder(t)
 
 	ctx, span := otel.Tracer("test").Start(t.Context(), "webhook.admission")
 	message := &webhook.Message{Room: "room-1", JSON: &webhook.MessageJSON{MessageID: " mid-9 "}}

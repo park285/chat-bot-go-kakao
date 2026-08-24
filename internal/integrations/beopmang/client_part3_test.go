@@ -50,7 +50,7 @@ func TestRequestURLPath(t *testing.T) {
 
 			var capturedPath string
 
-			_, client := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+			client := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 				capturedPath = r.URL.Path
 
 				w.Header().Set("Content-Type", "application/json")

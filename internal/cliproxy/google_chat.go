@@ -39,7 +39,7 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionReq
 		return output, nil
 	}
 
-	output, err := executeWithBreaker(ctx, breaker, func() (CompletionResult, error) {
+	output, err := breaker.execute(ctx, func() (CompletionResult, error) {
 		completion, err := c.openai.Chat.Completions.New(ctx, params, completionRequestOptions(req)...)
 		if err != nil {
 			return CompletionResult{}, fmt.Errorf("create chat completion: %w", err)
@@ -81,7 +81,7 @@ func (c *Client) completeStreamChatCompletions(ctx context.Context, req *Complet
 		return output, nil
 	}
 
-	output, err := executeWithBreaker(ctx, breaker, func() (CompletionResult, error) {
+	output, err := breaker.execute(ctx, func() (CompletionResult, error) {
 		return c.runChatCompletionStream(ctx, &params, resolvedModel, onFirstToken)
 	})
 	if err != nil {
@@ -208,7 +208,11 @@ func (c *Client) runChatCompletionStream(ctx context.Context, params *openai.Cha
 
 	stream := c.streamOpenai.Chat.Completions.NewStreaming(ctx, *params)
 
-	defer func() { _ = stream.Close() }()
+	defer func() {
+		if closeErr := stream.Close(); closeErr != nil && c.logger != nil {
+			c.logger.Warn("chat_completion_stream_close_failed", slog.Any("error", closeErr))
+		}
+	}()
 
 	acc := openai.ChatCompletionAccumulator{}
 	notified := false

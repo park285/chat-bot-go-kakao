@@ -61,8 +61,12 @@ func TestInMemoryLocker_AcquireExpiresHeldLockAfterTTL(t *testing.T) {
 	}
 
 	t.Cleanup(func() {
-		if handle != nil {
-			_ = handle.Release(t.Context())
+		if handle == nil {
+			return
+		}
+
+		if releaseErr := handle.Release(t.Context()); releaseErr != nil {
+			t.Errorf("Release() error = %v", releaseErr)
 		}
 	})
 
@@ -114,7 +118,9 @@ func TestInMemoryLocker_ExpiredHandleReleaseDoesNotDeleteRenewedLock(t *testing.
 	}
 
 	t.Cleanup(func() {
-		_ = renewed.Release(t.Context())
+		if err := renewed.Release(t.Context()); err != nil {
+			t.Errorf("Release() error = %v", err)
+		}
 	})
 
 	if err := expired.Release(t.Context()); err != nil {

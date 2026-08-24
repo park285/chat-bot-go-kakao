@@ -16,7 +16,7 @@ func TestPostgresRepositoryRecordDeliveryStartKeepsFirstAttempt(t *testing.T) {
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
 	applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return", "1", "200", "9001", nil), returnedAt)
+	applyAdmission(t, pool, recorder, returnWebhook("return", "200", "9001"), returnedAt)
 
 	claim, _ := prepareStoredClaim(t, repository)
 	firstAttemptAt := returnedAt.Add(time.Minute)

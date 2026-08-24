@@ -137,7 +137,7 @@ func TestParseMediaMarkerRequiresEveryOuterIdentityField(t *testing.T) {
 }
 
 func TestImageSourceJSONRequiresExactlyOneVariant(t *testing.T) {
-	ref := testMediaRef(MessageTypeImage, 0, 1)
+	ref := testMediaRef(MessageTypeImage, 1)
 	for _, raw := range []string{
 		`{}`,
 		`{"url":"https://example.test/image.jpg","mediaRef":` + mustJSON(t, ref) + `}`,

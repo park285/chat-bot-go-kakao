@@ -7,6 +7,7 @@ import (
 	"time"
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
+	"github.com/park285/shared-go/v2/pkg/reflectutil"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -30,7 +31,7 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *types.Mess
 		return
 	}
 
-	if isNilDependency(s.Deps.ImageCreator) || isNilDependency(s.Deps.ImageReplier) {
+	if reflectutil.IsNil(s.Deps.ImageCreator) || reflectutil.IsNil(s.Deps.ImageReplier) {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.unavailable"), types.ReplyPolicy{
 			FailureLog: "send_draw_unavailable_message_failed",
 		})
@@ -206,7 +207,7 @@ func (s Controller) finalizeDrawJob(
 		s.sendDrawFailureReply(ctx, meta)
 	case workerpool.JobOutcomeStale, workerpool.JobOutcomeTimeout, workerpool.JobOutcomeCanceled:
 		s.sendDrawFailureReply(ctx, meta)
-	default:
+	case workerpool.JobOutcomeSuccess, workerpool.JobOutcomeShutdown:
 		if state.admissionDenied {
 			s.sendDrawFailureReply(ctx, meta)
 		}

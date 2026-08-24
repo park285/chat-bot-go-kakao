@@ -36,7 +36,7 @@ func (s Controller) resolveThreadActiveSession(ctx context.Context, meta *types.
 	resolution, err := s.Deps.MetadataRepo.ResolveThread(ctx, meta.RoomID, meta.UserID, threadID)
 	switch {
 	case errors.Is(err, session.ErrMetadataNotFound):
-		_, _, createErr := s.createAndActivateSessionLocked(ctx, meta)
+		_, createErr := s.createAndActivateSessionLocked(ctx, meta)
 		if createErr != nil {
 			return fmt.Errorf("create session for conversation scope: %w", createErr)
 		}
@@ -119,7 +119,7 @@ func (s Controller) resolveRootActiveSession(ctx context.Context, meta *types.Me
 }
 
 func (s Controller) createRootSession(ctx context.Context, meta *types.MessageContext) error {
-	if _, _, err := s.createAndActivateSessionLocked(ctx, meta); err != nil {
+	if _, err := s.createAndActivateSessionLocked(ctx, meta); err != nil {
 		return fmt.Errorf("create root session: %w", err)
 	}
 

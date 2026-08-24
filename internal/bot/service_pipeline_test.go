@@ -14,6 +14,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
@@ -340,8 +341,9 @@ func TestAnswerPipelineStageLogLevels(t *testing.T) {
 			continue
 		}
 
-		stage, _ := entry["stage"].(string)
-		level, _ := entry["level"].(string)
+		stage := testutil.AssertType[string](t, "stage", entry["stage"])
+
+		level := testutil.AssertType[string](t, "level", entry["level"])
 
 		stageLevels[stage] = level
 	}

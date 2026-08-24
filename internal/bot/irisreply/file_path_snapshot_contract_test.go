@@ -101,7 +101,7 @@ func TestSendFilePathReplyReplaysSnapshotAfterInPlaceMutation(t *testing.T) {
 
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "bot-token", iris.WithTransport("http1"), iris.WithReplyRetry(1))
+	client := iris.NewAPIClient(server.URL, "bot-token", iris.WithTransport("http1"), iris.WithReplyRetry(1))
 	sender := NewSender(client)
 
 	sender.retry = retryPolicy{maxAttempts: 2}

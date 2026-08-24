@@ -248,7 +248,11 @@ func TestParseRFC3339Option(t *testing.T) {
 	t.Parallel()
 
 	validTS := "2025-06-15T12:00:00Z"
-	parsed, _ := time.Parse(time.RFC3339, validTS)
+
+	parsed, err := time.Parse(time.RFC3339, validTS)
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
 
 	tests := []struct {
 		name    string

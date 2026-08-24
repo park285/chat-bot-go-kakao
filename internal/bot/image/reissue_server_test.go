@@ -229,7 +229,7 @@ func newReissueImageSender(t *testing.T, serverURL string) *ConfirmedIrisImageRe
 	t.Helper()
 
 	return NewConfirmedIrisImageReplySender(
-		iris.NewH2CClient(serverURL, "", iris.WithTransport("http1")),
+		iris.NewAPIClient(serverURL, "", iris.WithTransport("http1")),
 		slog.New(slog.DiscardHandler),
 	)
 }

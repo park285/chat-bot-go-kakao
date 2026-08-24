@@ -9,7 +9,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"slices"
@@ -19,7 +18,6 @@ import (
 
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
-	"golang.org/x/net/http2"
 )
 
 func main() {
@@ -34,7 +32,7 @@ func main() {
 	flag.StringVar(&targetURL, "url", "", "HTTP/3 URL to GET")
 	flag.StringVar(&caFile, "ca", "", "PEM CA file")
 	flag.StringVar(&serverName, "server-name", "", "TLS server name override")
-	flag.StringVar(&transportName, "transport", "h3", "transport: h3, h2c, or http1")
+	flag.StringVar(&transportName, "transport", "h3", "transport: h3 or http1")
 	flag.DurationVar(&duration, "duration", 30*time.Second, "test duration")
 	flag.IntVar(&concurrency, "concurrency", 8, "concurrent workers")
 	flag.DurationVar(&timeout, "timeout", 10*time.Second, "per-request timeout")
@@ -168,16 +166,12 @@ func buildTransport(name, caFile, serverName string) (http.RoundTripper, io.Clos
 			},
 		}
 		return transport, transport
-	case "h2c", "http2":
-		return &http2.Transport{
-			AllowHTTP: true,
-			DialTLSContext: func(ctx context.Context, network, addr string, _ *tls.Config) (net.Conn, error) {
-				var dialer net.Dialer
-				return dialer.DialContext(ctx, network, addr)
-			},
-		}, nil
 	case "http1", "http":
-		return http.DefaultTransport, nil
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		protocols := new(http.Protocols)
+		protocols.SetHTTP1(true)
+		transport.Protocols = protocols
+		return transport, nil
 	default:
 		fatalf("unsupported transport: %s", name)
 		return nil, nil

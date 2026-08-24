@@ -67,9 +67,9 @@ func TestIrisProfileLookupListNicknameHistoryZeroLimitKeepsAllReturnedEvents(t *
 	oldC, newC := "그전", "왜됨"
 	client := &stubIrisRoomClient{
 		events: []iris.RoomEventRecord{
-			nicknameChangeRoomEvent(1, 123, oldA, newA, time.Date(2026, time.April, 24, 23, 36, 0, 0, nicknameHistoryTimeZone).Unix()),
-			nicknameChangeRoomEvent(2, 123, oldB, newB, time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).Unix()),
-			nicknameChangeRoomEvent(3, 123, oldC, newC, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
+			nicknameChangeRoomEvent(1, oldA, newA, time.Date(2026, time.April, 24, 23, 36, 0, 0, nicknameHistoryTimeZone).Unix()),
+			nicknameChangeRoomEvent(2, oldB, newB, time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).Unix()),
+			nicknameChangeRoomEvent(3, oldC, newC, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
 		},
 	}
 	lookup := requireIrisProfileLookup(t, client)
@@ -93,13 +93,13 @@ func TestIrisProfileLookupListNicknameHistoryZeroLimitHandlesServerClamp(t *test
 
 	firstPage := make([]iris.RoomEventRecord, 0, irisRoomEventsPageLimit)
 	for id := int64(1); id <= int64(irisRoomEventsPageLimit); id++ {
-		firstPage = append(firstPage, nicknameChangeRoomEvent(id, 123, "이전", "중간", time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()+id))
+		firstPage = append(firstPage, nicknameChangeRoomEvent(id, "이전", "중간", time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()+id))
 	}
 
 	secondPage := make([]iris.RoomEventRecord, 0, 100)
 
 	for id := int64(irisRoomEventsPageLimit + 1); id <= int64(irisRoomEventsPageLimit+100); id++ {
-		secondPage = append(secondPage, nicknameChangeRoomEvent(id, 123, "중간", "이후", time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()+id))
+		secondPage = append(secondPage, nicknameChangeRoomEvent(id, "중간", "이후", time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()+id))
 	}
 
 	client := &stubIrisRoomClient{
@@ -141,7 +141,7 @@ func TestIrisProfileLookupFetchAllStopsOnNonAdvancingPageID(t *testing.T) {
 
 	regressingPage := make([]iris.RoomEventRecord, 0, irisRoomEventsPageLimit)
 
-	regressingPage = append(regressingPage, nicknameChangeRoomEvent(499, 123, "처음", "마지막", time.Date(2026, time.April, 24, 23, 36, 0, 0, nicknameHistoryTimeZone).Unix()))
+	regressingPage = append(regressingPage, nicknameChangeRoomEvent(499, "처음", "마지막", time.Date(2026, time.April, 24, 23, 36, 0, 0, nicknameHistoryTimeZone).Unix()))
 
 	for range irisRoomEventsPageLimit - 1 {
 		regressingPage = append(regressingPage, nonMatchingNicknameRoomEvent(498, 999))
@@ -175,8 +175,8 @@ func TestIrisProfileLookupListNicknameHistoryZeroLimitPaginatesAllEvents(t *test
 	firstPage := make([]iris.RoomEventRecord, 0, irisRoomEventsPageLimit)
 
 	firstPage = append(firstPage,
-		nicknameChangeRoomEvent(1, 123, "처음", "중간", time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
-		nicknameChangeRoomEvent(2, 123, "중간", "다음", time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).Unix()),
+		nicknameChangeRoomEvent(1, "처음", "중간", time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
+		nicknameChangeRoomEvent(2, "중간", "다음", time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).Unix()),
 	)
 
 	for id := int64(3); id <= int64(irisRoomEventsPageLimit); id++ {
@@ -187,7 +187,7 @@ func TestIrisProfileLookupListNicknameHistoryZeroLimitPaginatesAllEvents(t *test
 		eventPages: map[int64][]iris.RoomEventRecord{
 			0: firstPage,
 			int64(irisRoomEventsPageLimit): {
-				nicknameChangeRoomEvent(int64(irisRoomEventsPageLimit+1), 123, "다음", "마지막", time.Date(2026, time.April, 24, 23, 36, 0, 0, nicknameHistoryTimeZone).Unix()),
+				nicknameChangeRoomEvent(int64(irisRoomEventsPageLimit+1), "다음", "마지막", time.Date(2026, time.April, 24, 23, 36, 0, 0, nicknameHistoryTimeZone).Unix()),
 			},
 		},
 	}

@@ -97,7 +97,7 @@ func TestRuntimeCountsPermanentFailureAsDeadLetter(t *testing.T) {
 
 	runtime := newDeadLetterRuntime(t, store, permanentFailureHandler{})
 
-	awaitDeadReason(t, runtime, DeadReasonPermanent, 1)
+	awaitDeadReason(t, runtime, DeadReasonPermanent)
 
 	if outcomes := runtime.Snapshot().Outcomes; outcomes[JobOutcomePermanentFailure] != 1 {
 		t.Fatalf("outcomes = %#v, want one permanent worker outcome", outcomes)
@@ -113,7 +113,7 @@ func TestRuntimeCountsMaxAttemptExhaustionAsDeadLetter(t *testing.T) {
 
 	runtime := newDeadLetterRuntime(t, store, retryableFailureHandler{})
 
-	awaitDeadReason(t, runtime, DeadReasonMaxAttempts, 1)
+	awaitDeadReason(t, runtime, DeadReasonMaxAttempts)
 
 	if diagnostics := runtime.Diagnostics(); diagnostics.Transitions[TransitionRetry] != 0 {
 		t.Fatalf("transitions = %#v, want no retry transition for an exhausted row", diagnostics.Transitions)
@@ -127,7 +127,7 @@ func TestRuntimeCountsPayloadDecodeFailureAsDeadLetter(t *testing.T) {
 
 	runtime := newDeadLetterRuntime(t, store, &recordingHandler{})
 
-	awaitDeadReason(t, runtime, DeadReasonDecodeFailure, 1)
+	awaitDeadReason(t, runtime, DeadReasonDecodeFailure)
 }
 
 func TestRuntimeRecordsLostClaimWithoutCreditingOutcome(t *testing.T) {
@@ -157,7 +157,7 @@ func TestRuntimeCountsLeaseRecoveryDeadLetters(t *testing.T) {
 
 	runtime := newDeadLetterRuntime(t, store, &recordingHandler{})
 
-	awaitDeadReason(t, runtime, DeadReasonMaxAttempts, 1)
+	awaitDeadReason(t, runtime, DeadReasonMaxAttempts)
 
 	if transitions := runtime.Diagnostics().Transitions; transitions[TransitionRetry] != 2 {
 		t.Fatalf("transitions = %#v, want two recovered retry transitions", transitions)
@@ -230,8 +230,10 @@ func newDeadLetterRuntime(t *testing.T, store Store, handler webhook.MessageHand
 	return runtime
 }
 
-func awaitDeadReason(t *testing.T, runtime *Runtime, reason DeadReason, want uint64) {
+func awaitDeadReason(t *testing.T, runtime *Runtime, reason DeadReason) {
 	t.Helper()
+
+	const want uint64 = 1
 
 	deadline := time.Now().Add(time.Second)
 

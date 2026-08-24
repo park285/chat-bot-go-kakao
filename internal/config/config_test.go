@@ -13,8 +13,6 @@ const (
 	testPostgresURL                            = "postgres://localhost/chatbot"
 	testCLIProxyAPIKey                         = "proxy-key"
 	testIrisWebhookFixture, testIrisBotFixture = "test-webhook-token", "test-bot-token"
-	testProtocolH2C                            = "h2c"
-	testProtocolHTTP2                          = "http2"
 	testBoolTrue                               = "true"
 )
 

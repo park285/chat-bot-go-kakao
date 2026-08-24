@@ -27,7 +27,7 @@ func replyContext(ctx context.Context) context.Context {
 	return ctx
 }
 
-func replyClientRequestID(meta *types.MessageContext, kind, payload string) string {
+func imageReplyRequestID(meta *types.MessageContext, payload string) string {
 	if meta == nil {
 		return ""
 	}
@@ -40,7 +40,7 @@ func replyClientRequestID(meta *types.MessageContext, kind, payload string) stri
 	parts := []string{
 		"chatbotgo",
 		stringutil.TruncatedHash(seed),
-		strings.TrimSpace(kind),
+		"image",
 		stringutil.TruncatedHash(payload),
 	}
 

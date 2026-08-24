@@ -63,7 +63,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 	replys, err := buildReplyRuntime(&botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.DiscardHandler),
-	}, iris.NewH2CClient(server.URL, testIrisBotToken, iris.WithTransport("http1")))
+	}, iris.NewAPIClient(server.URL, testIrisBotToken, iris.WithTransport("http1")))
 	if err != nil {
 		t.Fatalf("buildReplyRuntime() error = %v", err)
 	}

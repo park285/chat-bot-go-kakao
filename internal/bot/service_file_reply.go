@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/park285/shared-go/v2/pkg/reflectutil"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -45,12 +47,12 @@ func SendFilePathReply(ctx context.Context, service *Service, command types.File
 }
 
 func resolveFileReplier(service *Service) (fileReplier, error) {
-	if service == nil || service.serviceCoreDeps == nil || isNilDependency(service.irisClient) {
+	if service == nil || service.serviceCoreDeps == nil || reflectutil.IsNil(service.irisClient) {
 		return nil, ErrFileReplyUnavailable
 	}
 
 	replier, ok := service.irisClient.(fileReplier)
-	if !ok || isNilDependency(replier) {
+	if !ok || reflectutil.IsNil(replier) {
 		return nil, ErrFileReplyUnavailable
 	}
 

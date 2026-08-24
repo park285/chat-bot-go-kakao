@@ -122,10 +122,6 @@ func (a *App) Close(ctx context.Context) error {
 		return nil
 	}
 
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
 	httpTimeout, workerTimeout := a.shutdownTimeouts()
 
 	var closeErrs []error

@@ -35,8 +35,8 @@ func withProcessingTracker(ctx context.Context, complete func(workerpool.JobOutc
 // BeginManagedChild는 현재 durable inbox 처리에 속한 managed job 하나를 등록한다.
 // 반환 함수는 해당 job finalizer에서 정확히 한 번 호출해야 한다.
 func BeginManagedChild(ctx context.Context) func(workerpool.JobOutcome) {
-	tracker, _ := ctx.Value(processingTrackerContextKey{}).(*processingTracker)
-	if tracker == nil {
+	tracker, ok := ctx.Value(processingTrackerContextKey{}).(*processingTracker)
+	if !ok || tracker == nil {
 		return func(workerpool.JobOutcome) {}
 	}
 
@@ -71,8 +71,8 @@ func ReportProcessingPermanentFailure(ctx context.Context) {
 }
 
 func reportProcessingOutcome(ctx context.Context, outcome workerpool.JobOutcome) {
-	tracker, _ := ctx.Value(processingTrackerContextKey{}).(*processingTracker)
-	if tracker == nil {
+	tracker, ok := ctx.Value(processingTrackerContextKey{}).(*processingTracker)
+	if !ok || tracker == nil {
 		return
 	}
 

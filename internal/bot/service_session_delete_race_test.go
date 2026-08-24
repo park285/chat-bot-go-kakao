@@ -158,7 +158,11 @@ func TestResolveSessionAndAcquireAskReleasesSessionLockOnAskLockFailure(t *testi
 	if err != nil || !ok {
 		t.Fatalf("pre-acquire ask lock ok=%v error=%v", ok, err)
 	}
-	defer func() { _ = heldAsk.Release(t.Context()) }()
+	defer func() {
+		if err := heldAsk.Release(t.Context()); err != nil {
+			t.Errorf("Release() error = %v", err)
+		}
+	}()
 
 	meta.ActiveSessionID = ""
 	if release, acquired := resolveSessionAndAcquireAsk(t.Context(), svc, meta); acquired || release != nil {

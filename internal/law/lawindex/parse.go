@@ -223,7 +223,10 @@ func parseRouteScanner(scanner *bufio.Scanner) (map[string][]string, error) {
 			}
 
 			if rest, ok := strings.CutPrefix(line, "q:"); ok {
-				pendingSignals = flushSignals(result, pendingSignals, rest)
+				flushSignals(result, pendingSignals, rest)
+
+				pendingSignals = nil
+
 				continue
 			}
 		}
@@ -328,9 +331,9 @@ func isRouteMetaLine(line string) bool {
 
 // flushSignals는 보류 중인 시그널을 q: 라인의 slug와 매핑하여 result에 기록한다.
 // 기록 후 pendingSignals를 nil로 초기화하여 반환한다.
-func flushSignals(result map[string][]string, pending []string, qLineRest string) []string {
+func flushSignals(result map[string][]string, pending []string, qLineRest string) {
 	if len(pending) == 0 {
-		return nil
+		return
 	}
 
 	slugs := splitPipeValues(qLineRest)
@@ -338,8 +341,6 @@ func flushSignals(result map[string][]string, pending []string, qLineRest string
 	for _, signal := range pending {
 		result[signal] = append(result[signal], slugs...)
 	}
-
-	return nil
 }
 
 func splitPipeValues(raw string) []string {

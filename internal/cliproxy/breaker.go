@@ -100,7 +100,7 @@ func newResponseBreaker(name string, opt *ClientOptions, excluded ...error) *res
 	}
 }
 
-func executeWithBreaker[T any](ctx context.Context, b *responseBreaker, fn func() (T, error)) (T, error) {
+func (b *responseBreaker) execute[T any](ctx context.Context, fn func() (T, error)) (T, error) {
 	var zero T
 
 	if b == nil {
@@ -172,12 +172,27 @@ func (b *responseBreaker) beforeHalfOpenExecute(now time.Time) (breakerExecution
 	}
 
 	b.halfOpenPermits[b.nextPermitID] = struct{}{}
-	b.halfOpenRequests = uint32(len(b.halfOpenPermits))
+	b.syncHalfOpenRequests()
 
 	return breakerExecutionToken{
 		generation: b.generation,
 		permitID:   b.nextPermitID,
 	}, nil
+}
+
+func (b *responseBreaker) syncHalfOpenRequests() {
+	count := int64(len(b.halfOpenPermits))
+	limit := int64(b.halfOpenMaxRequests)
+
+	if count < 0 {
+		count = 0
+	}
+
+	if count > limit {
+		count = limit
+	}
+
+	b.halfOpenRequests = uint32(count)
 }
 
 func (b *responseBreaker) enterHalfOpen(now time.Time) {
@@ -215,7 +230,7 @@ func (b *responseBreaker) afterExecute(ctx context.Context, executionToken break
 
 		delete(b.halfOpenPermits, executionToken.permitID)
 
-		b.halfOpenRequests = uint32(len(b.halfOpenPermits))
+		b.syncHalfOpenRequests()
 	} else if b.state != responseBreakerStateClosed {
 		return
 	}

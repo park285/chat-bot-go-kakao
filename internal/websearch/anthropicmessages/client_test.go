@@ -104,7 +104,7 @@ func assertRequestShape(t *testing.T, r *http.Request) {
 		t.Errorf("model/max_tokens = %#v/%#v, want %q/%d", body["model"], body["max_tokens"], testModel, defaultMaxTokens)
 	}
 
-	if system, _ := body["system"].(string); strings.TrimSpace(system) == "" {
+	if system, ok := body["system"].(string); !ok || strings.TrimSpace(system) == "" {
 		t.Errorf("system = %#v, want non-empty system prompt", body["system"])
 	}
 
@@ -277,7 +277,9 @@ func newBlockingServer(t *testing.T) *httptest.Server {
 	release := make(chan struct{})
 
 	server := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
+		if _, err := io.Copy(io.Discard, r.Body); err != nil {
+			t.Errorf("Copy() error = %v", err)
+		}
 
 		select {
 		case <-release:

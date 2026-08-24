@@ -249,7 +249,7 @@ func withAdminOptions(opts Options) Options {
 			MetricsEnabled:  true,
 			GuardEnabled:    true,
 			SessionMaxTurns: 12,
-			Transport:       "h2c",
+			Transport:       "h3",
 		},
 		DependencyStatus: func(context.Context) (admin.DependencyStatus, []string) {
 			return admin.DependencyStatus{Valkey: true, Iris: true}, nil

@@ -59,7 +59,7 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 	replies, err := buildReplyRuntime(&botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.DiscardHandler),
-	}, iris.NewH2CClient(server.URL, testIrisBotToken, iris.WithTransport("http1")))
+	}, iris.NewAPIClient(server.URL, testIrisBotToken, iris.WithTransport("http1")))
 	require.NoError(t, err)
 
 	fileReplier, ok := replies.ReplySender.(runtimeFileReplier)

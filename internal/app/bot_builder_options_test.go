@@ -13,6 +13,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type stubOptionsImageCreator struct{}
@@ -171,9 +172,9 @@ func TestBuildBotImageOptions_MapsDeps(t *testing.T) {
 	t.Parallel()
 
 	creator := stubOptionsImageCreator{}
-	mediaClient := iris.NewH2CClient("http://127.0.0.1:1", "test-token", iris.WithTransport("http1"))
+	mediaClient := iris.NewAPIClient("http://127.0.0.1:1", "test-token", iris.WithTransport("http1"))
 
-	t.Cleanup(func() { _ = mediaClient.Close() })
+	testutil.CloseOnCleanup(t, "mediaClient.Close", mediaClient.Close)
 
 	in := &botBuildInput{
 		Cfg: &config.Config{

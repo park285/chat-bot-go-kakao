@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestNewPGMetadataRepo_NilPool(t *testing.T) {
@@ -29,52 +31,6 @@ func TestNewPGMetadataRepo_NilPool(t *testing.T) {
 	}
 }
 
-func TestPGMetadataRepo_NilReceiverPanics(t *testing.T) {
-	t.Parallel()
-
-	var repo *PGMetadataRepo
-
-	ctx := t.Context()
-
-	// nil receiver 호출 시 pool 역참조로 panic이 발생해야 한다.
-	calls := []struct {
-		name string
-		fn   func()
-	}{
-		{"Upsert", func() { _ = repo.Upsert(ctx, &SessionMetadata{}) }},
-		{"GetBySessionIDs", func() { _, _ = repo.GetBySessionIDs(ctx, []string{"x"}) }},
-		{"ResolveThread", func() { _, _ = repo.ResolveThread(ctx, "r", "u", "t") }},
-		{"BindThread", func() {
-			_, _ = repo.BindThread(ctx, ThreadBinding{RoomID: "r", UserID: "u", ThreadID: "t", SessionID: "s"})
-		}},
-		{"DeleteThreadBinding", func() {
-			_ = repo.DeleteThreadBinding(ctx, ThreadBinding{RoomID: "r", UserID: "u", ThreadID: "t", SessionID: "s"})
-		}},
-		{"GetBySeq", func() { _, _ = repo.GetBySeq(ctx, "r", "u", 1) }},
-		{"Delete", func() { _ = repo.Delete(ctx, "x") }},
-		{"SetPinned", func() { _ = repo.SetPinned(ctx, "x", true) }},
-		{"NextSeq", func() { _, _ = repo.NextSeq(ctx, "r", "u") }},
-		{"IncrementTurnCountOnce", func() { _, _ = repo.IncrementTurnCountOnce(ctx, "x", "message:x", "p") }},
-		{"UpdateSummary", func() { _ = repo.UpdateSummary(ctx, "x", "s") }},
-		{"ResetTurnCount", func() { _ = repo.ResetTurnCount(ctx, "x") }},
-		{"CountPinned", func() { _, _ = repo.CountPinned(ctx, "r", "u") }},
-	}
-
-	for _, tc := range calls {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			defer func() {
-				if r := recover(); r == nil {
-					t.Fatal("expected panic on nil receiver, got none")
-				}
-			}()
-
-			tc.fn()
-		})
-	}
-}
-
 func TestPGMetadataRepoResolveThreadUsesExactConversationScope(t *testing.T) {
 	repo, pool := setupMetadataRepo(t)
 	ctx := t.Context()
@@ -85,7 +41,7 @@ func TestPGMetadataRepoResolveThreadUsesExactConversationScope(t *testing.T) {
 	cleanupCtx := context.WithoutCancel(ctx)
 
 	t.Cleanup(func() {
-		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, roomID, userID)
+		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, roomID, userID)
 	})
 
 	now := time.Now().UTC()
@@ -149,8 +105,9 @@ func TestPGMetadataRepoNextSeqConcurrentAllocatesUniqueSeqs(t *testing.T) {
 	cleanupCtx := context.WithoutCancel(ctx)
 
 	t.Cleanup(func() {
-		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, roomID, userID)
-		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, roomID, userID)
+		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, roomID, userID)
+
+		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, roomID, userID)
 	})
 
 	const totalCalls = 64
@@ -211,8 +168,9 @@ func TestPGMetadataMigrationBackfillsSequenceCounter(t *testing.T) {
 	cleanupCtx := context.WithoutCancel(ctx)
 
 	t.Cleanup(func() {
-		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, roomID, userID)
-		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, roomID, userID)
+		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, roomID, userID)
+
+		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, roomID, userID)
 	})
 
 	if _, err := pool.Exec(ctx,
@@ -247,8 +205,9 @@ func TestPGMetadataMigrationRestoresMissingSequenceCounterPerPair(t *testing.T) 
 
 	t.Cleanup(func() {
 		for _, p := range [][2]string{{roomA, userA}, {roomB, userB}} {
-			_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, p[0], p[1])
-			_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, p[0], p[1])
+			execCleanup(cleanupCtx, t, pool, `DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, p[0], p[1])
+
+			execCleanup(cleanupCtx, t, pool, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, p[0], p[1])
 		}
 	})
 
@@ -341,6 +300,18 @@ func TestErrMetadataNotFoundSentinel(t *testing.T) {
 	}
 }
 
+type cleanupExecer interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+}
+
+func execCleanup(ctx context.Context, t *testing.T, pool cleanupExecer, query string, args ...any) {
+	t.Helper()
+
+	if _, err := pool.Exec(ctx, query, args...); err != nil {
+		t.Errorf("cleanup exec error = %v", err)
+	}
+}
+
 func setupMetadataRepo(t *testing.T) (*PGMetadataRepo, *pgxpool.Pool) {
 	t.Helper()
 
@@ -381,7 +352,7 @@ func applyMetadataMigrations(ctx context.Context, t *testing.T) {
 		t.Fatalf("open db: %v", err)
 	}
 
-	defer func() { _ = conn.Close(ctx) }()
+	defer testutil.CloseNow(t, "conn.Close", func() error { return conn.Close(ctx) })
 
 	if err := dbmigrate.Apply(ctx, conn); err != nil {
 		t.Fatalf("apply db migrations: %v", err)

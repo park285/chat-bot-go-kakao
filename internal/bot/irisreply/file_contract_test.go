@@ -73,7 +73,7 @@ func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "bot-token", iris.WithTransport("http1"))
+	client := iris.NewAPIClient(server.URL, "bot-token", iris.WithTransport("http1"))
 	sender := NewSender(client)
 
 	sender.pollInterval = time.Millisecond
@@ -115,7 +115,7 @@ func TestSendFileReplyDowngradesInvalidThreadToRoomRoot(t *testing.T) {
 
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "bot-token", iris.WithTransport("http1"))
+	client := iris.NewAPIClient(server.URL, "bot-token", iris.WithTransport("http1"))
 	sender := NewSender(client)
 
 	err := sender.SendFileReply(t.Context(), bottypes.FileReplyCommand{
@@ -186,7 +186,7 @@ func assertFileReplyRejectedBeforeNetwork(
 	}))
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "bot-token", iris.WithTransport("http1"))
+	client := iris.NewAPIClient(server.URL, "bot-token", iris.WithTransport("http1"))
 	sender := NewSender(client)
 
 	err := sender.SendFileReply(ctx, command)

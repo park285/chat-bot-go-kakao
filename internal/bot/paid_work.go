@@ -74,10 +74,6 @@ func (l *paidWorkLimiter) acquire(ctx context.Context, partition types.Execution
 		return nil, ErrPaidWorkIdentityUnavailable
 	}
 
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("paid work request canceled before admission: %w", err)
 	}
@@ -234,7 +230,10 @@ func (l *paidWorkLimiter) deleteIdleSlotLocked(partitionKey types.ExecutionParti
 }
 
 func (l *paidWorkLimiter) acquireReusableSlot() *paidWorkSlot {
-	slot := l.slotPool.Get().(*paidWorkSlot)
+	slot, ok := l.slotPool.Get().(*paidWorkSlot)
+	if !ok {
+		slot = &paidWorkSlot{permit: make(chan struct{}, 1)}
+	}
 
 	slot.waiters = 0
 

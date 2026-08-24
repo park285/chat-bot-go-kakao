@@ -11,11 +11,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
-const (
-	protocolH2C   = "h2c"
-	protocolHTTP2 = "http2"
-	protocolHTTP1 = "http1"
-)
+const protocolHTTP1 = "http1"
 
 func (c *Config) validateBotSpecific() []string {
 	problems := make([]string, 0, 24)
@@ -133,10 +129,6 @@ func normalizeHTTPTransport(raw string) (string, bool) {
 		return "", true
 	case "h3", "http3", "http/3", "quic":
 		return "h3", true
-	case protocolH2C:
-		return protocolH2C, true
-	case "h2", protocolHTTP2:
-		return protocolHTTP2, true
 	case protocolHTTP1, "http", "http/1.1":
 		return protocolHTTP1, true
 	default:
@@ -273,26 +265,6 @@ func validateIrisTransport(rawTransport, rawBaseURL string) []string {
 		}
 
 		return nil
-	case protocolH2C:
-		if parsed.Scheme != "http" {
-			return []string{"IRIS_TRANSPORT=h2c requires IRIS_BASE_URL=http://..."}
-		}
-
-		if isLoopbackIrisBaseURL(parsed) {
-			return nil
-		}
-
-		return []string{fmt.Sprintf("IRIS_TRANSPORT=%s is supported only for loopback diagnostics; production Iris egress requires h3", transport)}
-	case protocolHTTP2:
-		if parsed.Scheme != "https" {
-			return []string{"IRIS_TRANSPORT=http2 requires IRIS_BASE_URL=https://..."}
-		}
-
-		if isLoopbackIrisBaseURL(parsed) {
-			return nil
-		}
-
-		return []string{fmt.Sprintf("IRIS_TRANSPORT=%s is supported only for loopback diagnostics; production Iris egress requires h3", transport)}
 	}
 
 	return nil

@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const imageCompletedPayload = `{"type":"response.completed","response":{"id":"resp-1","model":"gpt-test","status":"completed","output":[{"id":"img-1","type":"image_generation_call","status":"completed","result":"aGVsbG8="}]}}`
@@ -180,7 +182,7 @@ func TestStreamingStatusErrorsExcludeProviderBody(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
 
-		_, _ = w.Write([]byte(providerSecret))
+		testutil.WriteResponse(t, w, providerSecret)
 	}))
 
 	defer server.Close()
@@ -264,7 +266,9 @@ func TestStreamingStatusErrorsReturnWithoutReadingProviderBody(t *testing.T) {
 				default:
 				}
 			case <-time.After(100 * time.Millisecond):
-				_ = body.Close()
+				if err := body.Close(); err != nil {
+					t.Errorf("Close() error = %v", err)
+				}
 
 				<-result
 				t.Fatal("non-success status did not return without reading provider body")

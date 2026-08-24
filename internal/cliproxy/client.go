@@ -171,7 +171,7 @@ func (c *Client) GenerateImage(ctx context.Context, req *ImageGenerationRequest)
 		return result, nil
 	}
 
-	result, err := executeWithBreaker(ctx, c.breaker, func() (*ImageGenerationResult, error) {
+	result, err := c.breaker.execute(ctx, func() (*ImageGenerationResult, error) {
 		result, streamErr := c.runImageGenerationStream(ctx, payload, model, outputFormat)
 		if streamErr != nil && imageGenerationBreakerExempt(req, streamErr) {
 			streamErr = excludeFromBreakerAccounting(streamErr)
@@ -236,7 +236,7 @@ func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onF
 		return output, nil
 	}
 
-	output, err := executeWithBreaker(ctx, c.breakerForRequest(req), func() (CompletionResult, error) {
+	output, err := c.breakerForRequest(req).execute(ctx, func() (CompletionResult, error) {
 		return c.runStream(ctx, payload, resolvedModel, onFirstToken)
 	})
 	if err != nil {
@@ -259,12 +259,7 @@ func (c *Client) usesChatCompletions() bool {
 		return false
 	}
 
-	switch c.provider {
-	case providerGoogleChatCompletions, providerMoonshotChatCompletions, providerDeepSeekChatCompletions:
-		return true
-	default:
-		return false
-	}
+	return c.provider.usesChatCompletions()
 }
 
 func (c *Client) SupportsImageGeneration() bool {

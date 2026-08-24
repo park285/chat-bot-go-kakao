@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
@@ -52,9 +53,13 @@ func newChatSummaryPool(opts *Options) (managedTaskQueue, error) {
 	return pool, nil
 }
 
-func closeManagedTaskQueue(pool managedTaskQueue) {
-	if pool != nil {
-		_ = pool.CloseContext(context.Background())
+func closeManagedTaskQueue(pool managedTaskQueue, name string, logger *slog.Logger) {
+	if pool == nil {
+		return
+	}
+
+	if err := pool.CloseContext(context.Background()); err != nil && logger != nil {
+		logger.Warn("worker_pool_close_failed", slog.String("pool", name), slog.Any("error", err))
 	}
 }
 

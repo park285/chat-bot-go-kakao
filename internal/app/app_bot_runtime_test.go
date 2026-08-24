@@ -15,6 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestBuildBotRuntime_ReturnsServiceAndClients(t *testing.T) {
@@ -90,7 +91,7 @@ func TestIrisTransportH3PassesTransportToSDK(t *testing.T) {
 		t.Fatalf("buildBoundaryClients() error = %v", err)
 	}
 
-	t.Cleanup(func() { _ = clients.IrisClient.Close() })
+	testutil.CloseOnCleanup(t, "clients.IrisClient.Close", clients.IrisClient.Close)
 
 	if clients.IrisClient.InitError() != nil {
 		t.Fatalf("IrisClient.InitError() = %v", clients.IrisClient.InitError())

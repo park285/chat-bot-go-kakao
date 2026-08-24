@@ -297,7 +297,7 @@ func (s Controller) handleSessionNewCommand(ctx context.Context, meta *types.Mes
 
 	defer releaseSession()
 
-	seq, _, createErr := s.createAndActivateSessionLocked(ctx, meta)
+	seq, createErr := s.createAndActivateSessionLocked(ctx, meta)
 	if createErr != nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_new_create_error_message_failed")
 
@@ -310,11 +310,11 @@ func (s Controller) handleSessionNewCommand(ctx context.Context, meta *types.Mes
 	)
 }
 
-func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *types.MessageContext) (int, string, error) {
+func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *types.MessageContext) (int, error) {
 	threadID := meta.SessionThreadKey()
 
 	if err := s.ensureSessionBelowMaxCount(ctx, meta); err != nil {
-		return 0, "", fmt.Errorf("check session count limit: %w", err)
+		return 0, fmt.Errorf("check session count limit: %w", err)
 	}
 
 	seq, seqErr := s.Deps.MetadataRepo.NextSeq(ctx, meta.RoomID, meta.UserID)
@@ -323,7 +323,7 @@ func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *ty
 			s.Deps.Logger.Warn("session_new_seq_failed", slog.Any("error", seqErr))
 		}
 
-		return 0, "", fmt.Errorf("next session sequence: %w", seqErr)
+		return 0, fmt.Errorf("next session sequence: %w", seqErr)
 	}
 
 	ref, createErr := s.Deps.Catalog.CreateSession(ctx, meta.RoomID, meta.UserID, threadID)
@@ -332,7 +332,7 @@ func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *ty
 			s.Deps.Logger.Warn("session_new_create_failed", slog.Any("error", createErr))
 		}
 
-		return 0, "", fmt.Errorf("create session: %w", createErr)
+		return 0, fmt.Errorf("create session: %w", createErr)
 	}
 
 	if upsertErr := s.Deps.MetadataRepo.Upsert(ctx, &session.SessionMetadata{
@@ -344,13 +344,13 @@ func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *ty
 	}); upsertErr != nil {
 		rollbackErr := s.rollbackNewSessionAfterMetadataFailure(ctx, meta, ref.SessionID, upsertErr)
 
-		return 0, "", fmt.Errorf("store new session metadata: %w", rollbackErr)
+		return 0, fmt.Errorf("store new session metadata: %w", rollbackErr)
 	}
 
 	meta.ActiveSessionID = ref.SessionID
 	meta.SessionOriginThreadID = threadID
 
-	return seq, ref.SessionID, nil
+	return seq, nil
 }
 
 func (s Controller) ensureSessionBelowMaxCount(ctx context.Context, meta *types.MessageContext) error {

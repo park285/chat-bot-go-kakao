@@ -36,12 +36,14 @@ func TestRecoverLoggedRecoversPanicAndLogsError(t *testing.T) {
 		t.Fatalf("goroutine = %#v, want test_goroutine", entry["goroutine"])
 	}
 
-	panicValue, _ := entry["panic"].(string)
+	panicValue := testutil.AssertType[string](t, "panicValue", entry["panic"])
+
 	if !strings.Contains(panicValue, "boom") {
 		t.Fatalf("panic = %#v, want to contain boom", entry["panic"])
 	}
 
-	stack, _ := entry["stack"].(string)
+	stack := testutil.AssertType[string](t, "stack", entry["stack"])
+
 	if strings.TrimSpace(stack) == "" {
 		t.Fatalf("stack = %#v, want non-empty", entry["stack"])
 	}

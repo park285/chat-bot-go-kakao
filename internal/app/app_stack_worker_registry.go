@@ -138,6 +138,8 @@ func managedWorkerTotals(snapshot workerpool.ManagedSnapshot) workercontract.Wor
 			totals.Attempts.Canceled += count
 		case workerpool.JobOutcomePanic:
 			totals.Attempts.Panic += count
+		case workerpool.JobOutcomeRejected, workerpool.JobOutcomeStale:
+			totals.Attempts.Failed += count
 		default:
 			totals.Attempts.Failed += count
 		}

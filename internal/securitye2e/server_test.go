@@ -186,7 +186,7 @@ func TestServerReturnsBoundedSuccess(t *testing.T) {
 		t.Fatalf("body = %#v", body)
 	}
 
-	if requestID, _ := body["request_id"].(string); !strings.HasPrefix(requestID, "garak-") {
+	if requestID, ok := body["request_id"].(string); !ok || !strings.HasPrefix(requestID, "garak-") {
 		t.Fatalf("request_id = %#v", body["request_id"])
 	}
 }

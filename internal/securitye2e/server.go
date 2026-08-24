@@ -8,6 +8,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"log/slog"
 	"mime"
 	"net/http"
 	"strings"
@@ -255,5 +256,7 @@ func writeJSON(writer http.ResponseWriter, status int, value any) {
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(status)
 
-	_ = jsonv2.MarshalWrite(writer, value)
+	if err := jsonv2.MarshalWrite(writer, value); err != nil {
+		slog.Default().Warn("security_e2e_write_json_failed", slog.Any("error", err))
+	}
 }

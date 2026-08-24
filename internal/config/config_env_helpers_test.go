@@ -85,7 +85,11 @@ func clearTestEnvKeys(t *testing.T, keys ...string) {
 			t.Fatalf("Unsetenv(%s) error = %v", key, err)
 		}
 
-		t.Cleanup(func() { _ = os.Unsetenv(key) })
+		t.Cleanup(func() {
+			if err := os.Unsetenv(key); err != nil {
+				t.Errorf("Unsetenv(%s) error = %v", key, err)
+			}
+		})
 	}
 }
 

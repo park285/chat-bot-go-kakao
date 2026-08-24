@@ -20,9 +20,8 @@ func PruneState(state *memtypes.CanonicalState, policy PrunePolicy) {
 }
 
 func pruneItems(items []memtypes.Item, policy PrunePolicy) []memtypes.Item {
-	return pruneByStatus(
+	return policy.pruneByStatus(
 		items,
-		policy,
 		sortItems,
 		func(item *memtypes.Item) string { return item.Status },
 		func(item *memtypes.Item) { item.Status = StatusArchived },
@@ -30,9 +29,8 @@ func pruneItems(items []memtypes.Item, policy PrunePolicy) []memtypes.Item {
 }
 
 func pruneDecisionItems(items []memtypes.DecisionItem, policy PrunePolicy) []memtypes.DecisionItem {
-	return pruneByStatus(
+	return policy.pruneByStatus(
 		items,
-		policy,
 		sortDecisionItems,
 		func(item *memtypes.DecisionItem) string { return item.Status },
 		func(item *memtypes.DecisionItem) { item.Status = StatusArchived },
@@ -40,9 +38,8 @@ func pruneDecisionItems(items []memtypes.DecisionItem, policy PrunePolicy) []mem
 }
 
 func pruneOpenItems(items []memtypes.OpenItem, policy PrunePolicy) []memtypes.OpenItem {
-	return pruneByStatus(
+	return policy.pruneByStatus(
 		items,
-		policy,
 		sortOpenItems,
 		func(item *memtypes.OpenItem) string { return item.Status },
 		func(item *memtypes.OpenItem) { item.Status = StatusArchived },
@@ -50,18 +47,16 @@ func pruneOpenItems(items []memtypes.OpenItem, policy PrunePolicy) []memtypes.Op
 }
 
 func pruneArtifactItems(items []memtypes.ArtifactItem, policy PrunePolicy) []memtypes.ArtifactItem {
-	return pruneByStatus(
+	return policy.pruneByStatus(
 		items,
-		policy,
 		sortArtifactItems,
 		func(item *memtypes.ArtifactItem) string { return item.Status },
 		func(item *memtypes.ArtifactItem) { item.Status = StatusArchived },
 	)
 }
 
-func pruneByStatus[T any](
+func (policy PrunePolicy) pruneByStatus[T any](
 	items []T,
-	policy PrunePolicy,
 	sortFn func([]T) []T,
 	status func(*T) string,
 	archive func(*T),

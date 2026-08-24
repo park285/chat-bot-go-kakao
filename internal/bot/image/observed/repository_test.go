@@ -14,8 +14,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func storeURL(ctx context.Context, store Repository, meta *types.MessageContext, rawURL string) error {
-	source, err := media.NewURLSource(rawURL)
+func storeURL(ctx context.Context, store Repository, meta *types.MessageContext) error {
+	source, err := media.NewURLSource("https://example.com/image.png")
 	if err != nil {
 		return fmt.Errorf("create observed URL source: %w", err)
 	}
@@ -124,7 +124,7 @@ func runObservedStoreContract(t *testing.T, newStore func(t *testing.T) observed
 
 		h := newStore(t)
 
-		err := storeURL(t.Context(), h.store, &types.MessageContext{RoomID: captureTestRoomID}, "https://example.com/image.png")
+		err := storeURL(t.Context(), h.store, &types.MessageContext{RoomID: captureTestRoomID})
 		if !errors.Is(err, ErrAnchorKey) {
 			t.Fatalf("Store() error = %v, want %v", err, ErrAnchorKey)
 		}
@@ -151,7 +151,7 @@ func assertObservedThreadLookup(t *testing.T, newStore func(t *testing.T) observ
 		RoomID:    captureTestRoomID,
 		ChatLogID: testImageChatLogID,
 		UserID:    "image-author",
-	}, "https://example.com/image.png"); err != nil {
+	}); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 
@@ -179,7 +179,7 @@ func assertObservedExpiredItemNotReturned(t *testing.T, newStore func(t *testing
 	if err := storeURL(t.Context(), h.store, &types.MessageContext{
 		RoomID:    captureTestRoomID,
 		ChatLogID: testImageChatLogID,
-	}, "https://example.com/image.png"); err != nil {
+	}); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 
@@ -208,7 +208,7 @@ func assertObservedDelayedReplyWindow(t *testing.T, newStore func(t *testing.T) 
 	if err := storeURL(t.Context(), h.store, &types.MessageContext{
 		RoomID:    captureTestRoomID,
 		ChatLogID: testImageChatLogID,
-	}, "https://example.com/image.png"); err != nil {
+	}); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 

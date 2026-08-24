@@ -101,15 +101,6 @@ func (c *Config) validateCommandTimeoutBudget() []string {
 	return problems
 }
 
-func durationFromMillisecondsChecked(name string, value int) (time.Duration, error) {
-	duration, err := workerbudget.DurationFromMilliseconds(name, value)
-	if err != nil {
-		return 0, fmt.Errorf("convert milliseconds to duration: %w", err)
-	}
-
-	return duration, nil
-}
-
 func durationMillisecondsCeil(value time.Duration) int {
 	milliseconds, err := workerbudget.MillisecondsCeil("duration", value)
 	if err != nil {

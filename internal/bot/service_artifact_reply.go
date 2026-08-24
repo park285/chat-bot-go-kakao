@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"strings"
 
+	"github.com/park285/shared-go/v2/pkg/reflectutil"
 	stringutil "github.com/park285/shared-go/v2/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
@@ -23,7 +24,7 @@ func sendStagedArtifactConfirmed(
 	sender, ok := s.irisClient.(interface {
 		SendFileReplyConfirmed(context.Context, types.FileReplyCommand) (irisreply.DeliveryOutcome, error)
 	})
-	if !ok || isNilDependency(sender) {
+	if !ok || reflectutil.IsNil(sender) {
 		s.metrics.ObserveBotReplyFailure()
 		observeArtifactReply(s.metrics, staged.Artifact.Format, "unavailable")
 
@@ -71,9 +72,11 @@ func artifactDeliveryStatus(outcome irisreply.DeliveryOutcome, err error) string
 		return "duplicate"
 	case irisreply.DeliveryConflict:
 		return "conflict"
-	default:
+	case irisreply.DeliveryUnknown:
 		return "unknown"
 	}
+
+	return "unknown"
 }
 
 func generatedArtifactClientRequestID(meta *types.MessageContext, prepared *artifact.Prepared) string {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestCommandRouterCoversDeclaredCommandKinds(t *testing.T) {
@@ -49,11 +50,7 @@ func TestNewServiceComposesAndReusesCommandRouter(t *testing.T) {
 		&stubMetrics{},
 		Options{},
 	)
-	t.Cleanup(func() {
-		if err := svc.Close(); err != nil {
-			t.Errorf("Close() error = %v", err)
-		}
-	})
+	testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
 	router, ok := svc.commands.(*commandRouter)
 	if !ok {

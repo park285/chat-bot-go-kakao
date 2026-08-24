@@ -33,7 +33,7 @@ func TestBuildReplyRuntimeSelectsRoomAwareMarkdownTransport(t *testing.T) {
 			server := httptest.NewServer(http.NotFoundHandler())
 			t.Cleanup(server.Close)
 
-			client := iris.NewH2CClient(server.URL, "", iris.WithTransport("http1"))
+			client := iris.NewAPIClient(server.URL, "", iris.WithTransport("http1"))
 
 			t.Cleanup(func() { require.NoError(t, client.Close()) })
 

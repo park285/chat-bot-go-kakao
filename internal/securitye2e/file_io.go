@@ -1,6 +1,7 @@
 package securitye2e
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,11 +15,16 @@ func openRegularFile(path string) (*os.File, os.FileInfo, error) {
 		return nil, nil, fmt.Errorf("open parent directory: %w", err)
 	}
 
-	defer func() { _ = root.Close() }()
-
 	file, err := root.Open(filepath.Base(cleanPath))
+
+	closeErr := root.Close()
+
 	if err != nil {
-		return nil, nil, fmt.Errorf("open file: %w", err)
+		return nil, nil, errors.Join(fmt.Errorf("open file: %w", err), closeErr)
+	}
+
+	if closeErr != nil {
+		return nil, nil, errors.Join(fmt.Errorf("close parent directory: %w", closeErr), file.Close())
 	}
 
 	info, err := file.Stat()

@@ -14,6 +14,7 @@ import (
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestServiceRoutesType18ImageCapabilityThroughDirectAndReferencedPaths(t *testing.T) {
@@ -33,7 +34,7 @@ func TestServiceRoutesType18ImageCapabilityThroughDirectAndReferencedPaths(t *te
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{
 				MediaClient: client,
 			})
-			t.Cleanup(func() { _ = svc.Close() })
+			testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
 			message := type18ServiceMessage(test.referenced)
 			svc.HandleIncoming(withInlineCommandJobs(t.Context()), message)
@@ -75,7 +76,7 @@ func TestServiceRejectsType18NonImageWithoutLLMForDirectAndReferencedPaths(t *te
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{
 				MediaClient: client,
 			})
-			t.Cleanup(func() { _ = svc.Close() })
+			testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
 			svc.HandleIncoming(withInlineCommandJobs(t.Context()), type18ServiceMessage(test.referenced))
 
@@ -97,7 +98,7 @@ func TestServiceDoesNotPersistPlainType18AsObservedImage(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
 		ObservedImageStore: observedImages,
 	})
-	t.Cleanup(func() { _ = svc.Close() })
+	testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
 	message := type18ServiceMessage(false)
 

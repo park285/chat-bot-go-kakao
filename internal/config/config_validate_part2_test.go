@@ -7,38 +7,6 @@ import (
 
 const testUnsupportedIrisTransport = "ftp"
 
-func TestIrisTransportH2CRequiresLoopbackDiagnostics(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.IrisTransport = testProtocolH2C
-	cfg.IrisBaseURL = "http://iris.example:3000"
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IRIS_TRANSPORT=h2c is supported only for loopback diagnostics; production Iris egress requires h3",
-	)
-}
-
-func TestIrisTransportHTTP2RequiresLoopbackDiagnostics(t *testing.T) {
-	t.Parallel()
-
-	for _, transport := range []string{testProtocolHTTP2, "h2"} {
-		t.Run(transport, func(t *testing.T) {
-			t.Parallel()
-
-			cfg := newValidSplitBotConfig()
-
-			cfg.IrisTransport = transport
-			cfg.IrisBaseURL = "https://iris.example:3000"
-
-			assertErrorContainsAll(t, cfg.ValidateBot(),
-				"IRIS_TRANSPORT=http2 is supported only for loopback diagnostics; production Iris egress requires h3",
-			)
-		})
-	}
-}
-
 func TestIrisTransportAllowsLoopbackDiagnosticsCarveout(t *testing.T) {
 	t.Parallel()
 
@@ -47,8 +15,6 @@ func TestIrisTransportAllowsLoopbackDiagnosticsCarveout(t *testing.T) {
 		transport string
 		baseURL   string
 	}{
-		{name: "h2c http", transport: testProtocolH2C, baseURL: "http://127.0.0.1:3000"},
-		{name: "http2 https", transport: testProtocolHTTP2, baseURL: "https://127.0.0.1:3000"},
 		{name: "http1 http", transport: protocolHTTP1, baseURL: "http://127.0.0.1:3000"},
 	}
 	for _, tc := range tests {
@@ -58,43 +24,6 @@ func TestIrisTransportAllowsLoopbackDiagnosticsCarveout(t *testing.T) {
 			if problems := validateIrisTransport(tc.transport, tc.baseURL); len(problems) != 0 {
 				t.Fatalf("validateIrisTransport() problems = %#v, want none", problems)
 			}
-		})
-	}
-}
-
-func TestIrisTransportRejectsLoopbackDiagnosticsSchemeMismatch(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name        string
-		transport   string
-		baseURL     string
-		wantProblem string
-	}{
-		{
-			name:        "h2c https",
-			transport:   testProtocolH2C,
-			baseURL:     "https://127.0.0.1:3000",
-			wantProblem: "IRIS_TRANSPORT=h2c requires IRIS_BASE_URL=http://...",
-		},
-		{
-			name:        "http2 http",
-			transport:   testProtocolHTTP2,
-			baseURL:     "http://127.0.0.1:3000",
-			wantProblem: "IRIS_TRANSPORT=http2 requires IRIS_BASE_URL=https://...",
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			cfg := newValidSplitBotConfig()
-
-			cfg.IrisTransport = tc.transport
-			cfg.IrisBaseURL = tc.baseURL
-
-			assertErrorContainsAll(t, cfg.ValidateBot(), tc.wantProblem)
 		})
 	}
 }

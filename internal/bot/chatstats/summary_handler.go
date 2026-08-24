@@ -159,9 +159,11 @@ func summaryOutcomeDetail(outcome workerpool.JobOutcome) string {
 		return "chat summary job timed out"
 	case workerpool.JobOutcomeCanceled:
 		return "chat summary job canceled"
-	default:
+	case workerpool.JobOutcomeSuccess, workerpool.JobOutcomeRejected, workerpool.JobOutcomeShutdown:
 		return ""
 	}
+
+	return ""
 }
 
 func (c Controller) runChatSummary(ctx context.Context, meta *types.MessageContext) error {

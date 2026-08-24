@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestWithDefaultOptionsDoesNotMutateCaller(t *testing.T) {
@@ -57,10 +58,16 @@ func TestWithDefaultOptionsOwnsMutableInputs(t *testing.T) {
 	got.MentionInboxDisabledRoomIDs[0] = "changed-room"
 	got.Admin.RoomIDs[0] = "changed-admin-room"
 
-	properties := got.StructuredOutputSchema["properties"].(map[string]any)
-	answer := properties[testActionAnswer].(map[string]any)
+	properties := testutil.AssertType[map[string]any](t, "properties", got.StructuredOutputSchema["properties"])
 
-	answer["enum"].([]any)[0] = "changed-enum"
+	answer := testutil.AssertType[map[string]any](t, "answer", properties[testActionAnswer])
+
+	answerEnum, ok := answer["enum"].([]any)
+	if !ok {
+		t.Fatalf("answer enum type = %T, want []any", answer["enum"])
+	}
+
+	answerEnum[0] = "changed-enum"
 
 	if input.BannedUserIDs[0] != captureTestUserID {
 		t.Fatalf("caller BannedUserIDs mutated: %v", input.BannedUserIDs)
@@ -78,10 +85,16 @@ func TestWithDefaultOptionsOwnsMutableInputs(t *testing.T) {
 		t.Fatalf("caller Admin.RoomIDs mutated: %v", input.Admin.RoomIDs)
 	}
 
-	originalProperties := input.StructuredOutputSchema["properties"].(map[string]any)
-	originalAnswer := originalProperties[testActionAnswer].(map[string]any)
+	originalProperties := testutil.AssertType[map[string]any](t, "originalProperties", input.StructuredOutputSchema["properties"])
 
-	if originalAnswer["enum"].([]any)[0] != "yes" {
+	originalAnswer := testutil.AssertType[map[string]any](t, "originalAnswer", originalProperties[testActionAnswer])
+
+	originalEnum, ok := originalAnswer["enum"].([]any)
+	if !ok {
+		t.Fatalf("original enum type = %T, want []any", originalAnswer["enum"])
+	}
+
+	if originalEnum[0] != "yes" {
 		t.Fatalf("caller structured schema mutated: %#v", input.StructuredOutputSchema)
 	}
 }

@@ -54,12 +54,12 @@ func ParseDirectSources(messageType, attachment string, identity CapabilityIdent
 		return nil, true, ErrInvalidMediaMarker
 	}
 
-	sources, bound, err := bindMarker(marker, identity)
+	sources, err := bindMarker(marker, identity)
 	if err != nil {
-		return nil, bound, fmt.Errorf("bind direct media marker: %w", err)
+		return nil, true, fmt.Errorf("bind direct media marker: %w", err)
 	}
 
-	return sources, bound, nil
+	return sources, true, nil
 }
 
 // ParseReferencedSources는 canonical src_media marker를 outer webhook identity에 결합한다.
@@ -93,17 +93,17 @@ func ParseReferencedSources(attachment string, identity CapabilityIdentity) ([]I
 		return nil, true, ErrInvalidMediaMarker
 	}
 
-	sources, bound, err := bindMarker(marker, identity)
+	sources, err := bindMarker(marker, identity)
 	if err != nil {
-		return nil, bound, fmt.Errorf("bind referenced media marker: %w", err)
+		return nil, true, fmt.Errorf("bind referenced media marker: %w", err)
 	}
 
-	return sources, bound, nil
+	return sources, true, nil
 }
 
-func bindMarker(marker parsedMarker, identity CapabilityIdentity) ([]ImageSource, bool, error) {
+func bindMarker(marker parsedMarker, identity CapabilityIdentity) ([]ImageSource, error) {
 	if err := identity.validate(); err != nil {
-		return nil, true, fmt.Errorf("validate media capability identity: %w", err)
+		return nil, fmt.Errorf("validate media capability identity: %w", err)
 	}
 
 	sources := make([]ImageSource, 0, marker.Count)
@@ -123,13 +123,13 @@ func bindMarker(marker parsedMarker, identity CapabilityIdentity) ([]ImageSource
 
 		source, err := NewCapabilitySource(ref)
 		if err != nil {
-			return nil, true, ErrInvalidMediaMarker
+			return nil, ErrInvalidMediaMarker
 		}
 
 		sources = append(sources, source)
 	}
 
-	return sources, true, nil
+	return sources, nil
 }
 
 func (identity CapabilityIdentity) validate() error {

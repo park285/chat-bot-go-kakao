@@ -3,6 +3,8 @@ package cliproxy
 import (
 	jsonv2 "encoding/json/v2"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const (
@@ -93,14 +95,14 @@ func TestBuildResponseParamsEmitsOnlySupportedInstructionBreakpoint(t *testing.T
 		t.Fatalf("input = %#v, want 3 messages", payload[payloadFieldInput])
 	}
 
-	first := input[0].(map[string]any)
+	first := testutil.AssertType[map[string]any](t, "first", input[0])
 
 	blocks, ok := first[payloadFieldContent].([]any)
 	if !ok || len(blocks) != 1 {
 		t.Fatalf("instruction content = %#v, want one input block", first[payloadFieldContent])
 	}
 
-	block := blocks[0].(map[string]any)
+	block := testutil.AssertType[map[string]any](t, "block", blocks[0])
 
 	if block[payloadFieldType] != payloadTypeInputText {
 		t.Fatalf("instruction block type = %#v, want input_text", block[payloadFieldType])
@@ -111,7 +113,8 @@ func TestBuildResponseParamsEmitsOnlySupportedInstructionBreakpoint(t *testing.T
 		t.Fatalf("instruction breakpoint = %#v, want mode explicit", block[payloadFieldPromptCacheBreak])
 	}
 
-	assistant := input[1].(map[string]any)
+	assistant := testutil.AssertType[map[string]any](t, "assistant", input[1])
+
 	if _, structured := assistant[payloadFieldContent].([]any); structured {
 		t.Fatalf("assistant content = %#v, want plain unsupported output", assistant[payloadFieldContent])
 	}

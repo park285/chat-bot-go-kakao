@@ -143,7 +143,7 @@ func TestSendImageReplyPreservesMIMEType(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "", iris.WithTransport("http1"))
+	client := iris.NewAPIClient(server.URL, "", iris.WithTransport("http1"))
 	sender := NewSender(client)
 
 	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
@@ -209,7 +209,7 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "", iris.WithTransport("http1"))
+	client := iris.NewAPIClient(server.URL, "", iris.WithTransport("http1"))
 	sender := NewSender(client)
 
 	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{
@@ -238,7 +238,7 @@ func TestIrisReplySenderSendsMarkdownMention(t *testing.T) {
 
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "", iris.WithTransport("http1"))
+	client := iris.NewAPIClient(server.URL, "", iris.WithTransport("http1"))
 	sender := NewSender(client)
 	_, err := sender.SendMarkdownReplyConfirmed(t.Context(), bottypes.MarkdownReplyCommand{
 		RoomID: captureTestRoomID, Markdown: "@홍길동\n\n**hello**",

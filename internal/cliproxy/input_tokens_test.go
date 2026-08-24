@@ -139,7 +139,9 @@ func TestCountInputTokensRejectsOversizedResponseBody(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 
 		// 상한을 넘긴 클라이언트가 읽기를 끊으면 이 Write는 reset으로 실패한다. 그게 통과 조건이다.
-		_, _ = io.WriteString(w, `{"object":"response.input_tokens","input_tokens":456,"padding":"`+padding+`"}`)
+		if _, err := io.WriteString(w, `{"object":"response.input_tokens","input_tokens":456,"padding":"`+padding+`"}`); err != nil {
+			return
+		}
 	}))
 
 	defer server.Close()

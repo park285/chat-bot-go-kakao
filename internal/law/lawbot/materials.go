@@ -149,14 +149,15 @@ func (p *Provider) fetchPrimaryArticles(
 		}
 
 		return articles, nil
-	default:
-		articles, err := p.fetchGrepArticles(ctx, plan.Search, target)
-		if err != nil {
-			return nil, fmt.Errorf("fetch grep articles: %w", err)
-		}
-
-		return articles, nil
+	case RetrievalModeFollowUp, RetrievalModeLawGrep:
 	}
+
+	articles, err := p.fetchGrepArticles(ctx, plan.Search, target)
+	if err != nil {
+		return nil, fmt.Errorf("fetch grep articles: %w", err)
+	}
+
+	return articles, nil
 }
 
 func (p *Provider) fetchRelatedArticles(

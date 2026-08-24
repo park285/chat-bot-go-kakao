@@ -24,7 +24,7 @@ func TestSendFileReplyNormalizesInboundThreadScopeToKakaoFileScope(t *testing.T)
 	server := newFileThreadScopeServer(t, payload)
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "bot-token", iris.WithTransport("http1"))
+	client := iris.NewAPIClient(server.URL, "bot-token", iris.WithTransport("http1"))
 	sender := NewSender(client)
 
 	err := sender.SendFileReply(t.Context(), bottypes.FileReplyCommand{
@@ -51,7 +51,7 @@ func TestSendFilePathReplyNormalizesInboundThreadScopeToKakaoFileScope(t *testin
 	server := newFileThreadScopeServer(t, payload)
 	defer server.Close()
 
-	client := iris.NewH2CClient(server.URL, "bot-token", iris.WithTransport("http1"))
+	client := iris.NewAPIClient(server.URL, "bot-token", iris.WithTransport("http1"))
 	sender := NewSender(client)
 
 	err := sender.SendFilePathReply(t.Context(), bottypes.FilePathReplyCommand{

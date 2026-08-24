@@ -206,7 +206,7 @@ func (c *WebhookClient) Send(ctx context.Context, invocation WebhookInvocation) 
 
 	defer func() { _ = response.Body.Close() }()
 
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, webhookResponseDrainLimit))
+	drainResponseBody(response.Body)
 
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		return fmt.Errorf("%w: status=%d", ErrWebhookAdmission, response.StatusCode)
@@ -232,7 +232,8 @@ func (c *WebhookClient) Health(ctx context.Context) error {
 
 	defer func() { _ = response.Body.Close() }()
 
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, webhookResponseDrainLimit))
+	drainResponseBody(response.Body)
+
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("webhook health status=%d", response.StatusCode)
 	}
@@ -279,4 +280,9 @@ func randomPositiveInt63() (int64, error) {
 	}
 
 	return result, nil
+}
+
+func drainResponseBody(body io.Reader) {
+	//nolint:errcheck,gosec // keep-alive 재사용을 위한 best-effort drain이며 실패해도 응답 판정은 바뀌지 않는다.
+	io.Copy(io.Discard, io.LimitReader(body, webhookResponseDrainLimit))
 }

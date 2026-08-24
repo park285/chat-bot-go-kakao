@@ -12,12 +12,11 @@ const promptSchemaInstructionHeader = "응답은 반드시 아래 JSON Schema를
 	"minLength가 있는 문자열 필드를 빈 문자열로 두지 않는다. 설명, 마크다운, 코드 펜스를 덧붙이지 않는다."
 
 func (p provider) supportsStrictStructuredOutputs() bool {
-	switch p {
-	case providerOpenAIResponses, providerGoogleChatCompletions:
-		return true
-	default:
-		return false
-	}
+	return p == providerOpenAIResponses || p == providerGoogleChatCompletions
+}
+
+func (p provider) usesChatCompletions() bool {
+	return p == providerGoogleChatCompletions || p == providerMoonshotChatCompletions || p == providerDeepSeekChatCompletions
 }
 
 // DeepSeek는 json_schema response_format을 400으로 거부하지만, json_object 모드에서 system 프롬프트에 실린

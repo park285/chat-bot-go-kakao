@@ -15,6 +15,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type durableTestHandler struct {
@@ -65,10 +66,10 @@ func TestBuildIrisDurableWebhookHandler_UsesAdmissionBeforeOK(t *testing.T) {
 		t.Fatalf("buildIrisDurableWebhookHandler() error = %v", err)
 	}
 
-	t.Cleanup(func() { _ = wh.Close() })
+	testutil.CloseOnCleanup(t, "wh.Close", wh.Close)
 
 	body := `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1","messageId":"mid-durable-1"}`
-	rec := serveIrisWebhookForTest(t, wh, webhookToken, "mid-durable-1", body)
+	rec := serveIrisWebhookForTest(t, wh, "mid-durable-1", body)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("ServeHTTP() status = %d, want %d", rec.Code, http.StatusOK)
@@ -118,14 +119,14 @@ func TestBuildIrisDurableWebhookHandler_SkipsDeadHandlerWarning(t *testing.T) {
 		t.Fatalf("buildIrisDurableWebhookHandler() error = %v", err)
 	}
 
-	t.Cleanup(func() { _ = wh.Close() })
+	testutil.CloseOnCleanup(t, "wh.Close", wh.Close)
 
 	if logs := logBuf.String(); strings.Contains(logs, "durable admission mode") {
 		t.Fatalf("durable constructor logged dead-handler warn:\n%s", logs)
 	}
 
 	body := `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1","messageId":"mid-durable-ctor-1"}`
-	rec := serveIrisWebhookForTest(t, wh, webhookToken, "mid-durable-ctor-1", body)
+	rec := serveIrisWebhookForTest(t, wh, "mid-durable-ctor-1", body)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("ServeHTTP() status = %d, want %d", rec.Code, http.StatusOK)

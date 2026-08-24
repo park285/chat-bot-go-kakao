@@ -66,7 +66,7 @@ func TestSendFileReplyRetriesAdmissionInApplicationWithStableSemanticPayload(t *
 	}))
 	defer server.Close()
 
-	client := iris.NewH2CClient(
+	client := iris.NewAPIClient(
 		server.URL,
 		"bot-token",
 		iris.WithTransport("http1"),
@@ -167,7 +167,7 @@ func TestSendFilePathReplyReplaysSnapshotAfterPathReplacement(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := iris.NewH2CClient(
+	client := iris.NewAPIClient(
 		server.URL,
 		"bot-token",
 		iris.WithTransport("http1"),
@@ -214,7 +214,7 @@ func TestSendFilePathReplyClosesDescriptorAfterRetryFailure(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := iris.NewH2CClient(
+	client := iris.NewAPIClient(
 		server.URL,
 		"bot-token",
 		iris.WithTransport("http1"),

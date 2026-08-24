@@ -232,7 +232,7 @@ func TestBuildIrisWebhookHandler_MalformedJSONDoesNotConsumeDedupSlot(t *testing
 	wh, called := newValkeyBackedIrisWebhookHandler(t, webhookToken)
 
 	messageID := "mid-unit-malformed-1"
-	malformedRec := serveIrisWebhookForTest(t, wh, webhookToken, messageID, `{"text":"!질문 hello"`)
+	malformedRec := serveIrisWebhookForTest(t, wh, messageID, `{"text":"!질문 hello"`)
 
 	if malformedRec.Code != http.StatusBadRequest {
 		t.Fatalf("malformed ServeHTTP() status = %d, want %d", malformedRec.Code, http.StatusBadRequest)
@@ -240,7 +240,7 @@ func TestBuildIrisWebhookHandler_MalformedJSONDoesNotConsumeDedupSlot(t *testing
 
 	assertNoWebhookCallback(t, called)
 
-	validRec := serveIrisWebhookForTest(t, wh, webhookToken, messageID, validIrisWebhookBody)
+	validRec := serveIrisWebhookForTest(t, wh, messageID, validIrisWebhookBody)
 
 	if validRec.Code != http.StatusOK {
 		t.Fatalf("valid ServeHTTP() status = %d, want %d", validRec.Code, http.StatusOK)
@@ -293,7 +293,6 @@ func newValkeyBackedIrisWebhookHandler(t *testing.T, webhookToken string) (*webh
 func serveIrisWebhookForTest(
 	t *testing.T,
 	wh *webhook.Handler,
-	webhookToken string,
 	messageID string,
 	body string,
 ) *httptest.ResponseRecorder {
@@ -302,7 +301,7 @@ func serveIrisWebhookForTest(
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://chatbotgo.example"+webhook.PathWebhook, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(webhook.HeaderIrisMessageID, messageID)
-	signIrisWebhookTestRequest(t, req, webhookToken, body)
+	signIrisWebhookTestRequest(t, req, testConfiguredWebhookToken, body)
 
 	rec := httptest.NewRecorder()
 	wh.ServeHTTP(rec, req)

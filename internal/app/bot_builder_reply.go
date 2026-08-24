@@ -92,7 +92,7 @@ func (r retryingImageReplier) SendImageReplies(ctx context.Context, commands []d
 	return nil
 }
 
-func buildReplyRuntime(in *botBuildInput, irisClient *iris.H2CClient) (replyRuntime, error) {
+func buildReplyRuntime(in *botBuildInput, irisClient *iris.APIClient) (replyRuntime, error) {
 	if in == nil || in.Cfg == nil {
 		return replyRuntime{}, errors.New("reply runtime: config is required")
 	}

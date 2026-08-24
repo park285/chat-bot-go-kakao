@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const (
@@ -48,7 +48,7 @@ func newModerationBlockedEditServer(t *testing.T, onResponses http.HandlerFunc) 
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
 
-			_, _ = io.WriteString(w, `{"error":{"message":"private-provider-message","type":"image_generation_user_error","code":"moderation_blocked","moderation_details":{"moderation_stage":"input","categories":["sexual"]}}}`)
+			testutil.WriteResponse(t, w, `{"error":{"message":"private-provider-message","type":"image_generation_user_error","code":"moderation_blocked","moderation_details":{"moderation_stage":"input","categories":["sexual"]}}}`)
 		case "/v1/responses":
 			counts.responses.Add(1)
 			onResponses(w, r)
@@ -111,7 +111,7 @@ func assertResponsesEditFallbackRequest(t *testing.T, body map[string]any) {
 		t.Fatalf("fallback model = %#v, want %q", got, appTestImageModel)
 	}
 
-	instructions, _ := body["instructions"].(string)
+	instructions := testutil.AssertType[string](t, "instructions", body["instructions"])
 
 	for _, want := range []string{testDrawSafely, imageGenerationVisibleTextContract()} {
 		if !strings.Contains(instructions, want) {
@@ -144,8 +144,9 @@ func assertResponsesEditFallbackContent(t *testing.T, body map[string]any) {
 		t.Fatalf("fallback content = %#v, want prompt text and input_image", input["content"])
 	}
 
-	text, _ := content[0].(map[string]any)
-	prompt, _ := text["text"].(string)
+	text := testutil.AssertType[map[string]any](t, "text", content[0])
+
+	prompt := testutil.AssertType[string](t, "prompt", text["text"])
 
 	if !strings.HasPrefix(prompt, "Apply this edit to the provided input image:") || !strings.Contains(prompt, appTestEditRefusalPrompt) {
 		t.Fatalf("fallback prompt = %q, want apply-edit prefix with user request", prompt)
@@ -155,8 +156,9 @@ func assertResponsesEditFallbackContent(t *testing.T, body map[string]any) {
 		t.Fatalf("fallback prompt = %q, want no prompt-preparation system instruction", prompt)
 	}
 
-	image, _ := content[1].(map[string]any)
-	imageURL, _ := image["image_url"].(string)
+	image := testutil.AssertType[map[string]any](t, "image", content[1])
+
+	imageURL := testutil.AssertType[string](t, "imageURL", image["image_url"])
 
 	if image[payloadFieldType] != "input_image" || !strings.HasPrefix(imageURL, "data:image/png;base64,") {
 		t.Fatalf("fallback image item = %#v, want base64 input_image", image)

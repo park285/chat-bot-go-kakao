@@ -2,11 +2,13 @@ package mentioninbox_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v2/webhook"
 
@@ -43,7 +45,11 @@ func applyAdmission(t *testing.T, pool *pgxpool.Pool, recorder *mentioninbox.Adm
 		t.Fatalf("begin admission transaction: %v", err)
 	}
 
-	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	defer func() {
+		if rollbackErr := tx.Rollback(context.WithoutCancel(t.Context())); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+			t.Errorf("Rollback() error = %v", rollbackErr)
+		}
+	}()
 
 	hook, err := recorder.RecordAdmission(t.Context(), tx, message, admittedAt)
 	if err != nil {
@@ -75,8 +81,8 @@ func mentionWebhook(messageID, roomID, chatLogID, senderUserID, senderName, targ
 	}
 }
 
-func returnWebhook(messageID, roomID, chatLogID, targetUserID string, threadID *string) *webhook.Message {
-	return returnWebhookWithThreadScope(messageID, roomID, chatLogID, targetUserID, threadID, nil)
+func returnWebhook(messageID, chatLogID, targetUserID string) *webhook.Message {
+	return returnWebhookWithThreadScope(messageID, "1", chatLogID, targetUserID, nil, nil)
 }
 
 func returnWebhookWithThreadScope(messageID, roomID, chatLogID, targetUserID string, threadID *string, threadScope *int) *webhook.Message {
@@ -187,10 +193,10 @@ func admitConcurrentReturns(
 	t.Helper()
 
 	returns := []*webhook.Message{
-		returnWebhook("return-a", "1", "2000", "9001", nil),
-		returnWebhook("return-b", "1", "2001", "9001", nil),
+		returnWebhook("return-a", "2000", "9001"),
+		returnWebhook("return-b", "2001", "9001"),
 	}
-	errorsCh := make(chan error, len(returns))
+	errorsCh := make(chan error, 2*len(returns))
 
 	var wait sync.WaitGroup
 
@@ -203,7 +209,11 @@ func admitConcurrentReturns(
 				return
 			}
 
-			defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+			defer func() {
+				if rollbackErr := tx.Rollback(context.WithoutCancel(t.Context())); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+					errorsCh <- rollbackErr
+				}
+			}()
 
 			hook, err := recorder.RecordAdmission(t.Context(), tx, message, returnedAt.Add(time.Duration(index)*time.Second))
 			if err != nil {

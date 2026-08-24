@@ -19,7 +19,7 @@ func TestIncrementTurnCountOnceAppliesCanonicalMessageOnlyOnceIntegration(t *tes
 	}
 	cleanupCtx := context.WithoutCancel(t.Context())
 	t.Cleanup(func() {
-		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_metadata WHERE session_id = $1`, metadata.SessionID)
+		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_metadata WHERE session_id = $1`, metadata.SessionID)
 	})
 
 	if err := repo.Upsert(t.Context(), metadata); err != nil {
@@ -61,7 +61,7 @@ func TestIncrementTurnCountOnceAppliesCanonicalMessageOnlyOnceIntegration(t *tes
 		t.Fatalf("Upsert(other) error = %v", upsertErr)
 	}
 	t.Cleanup(func() {
-		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_metadata WHERE session_id = $1`, other.SessionID)
+		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_metadata WHERE session_id = $1`, other.SessionID)
 	})
 
 	crossSessionRetry, err := repo.IncrementTurnCountOnce(t.Context(), other.SessionID, "message:turn-once", "must not apply")
@@ -85,7 +85,7 @@ func TestIncrementTurnCountOnceConcurrentRetriesApplyExactlyOnceIntegration(t *t
 	}
 	cleanupCtx := context.WithoutCancel(t.Context())
 	t.Cleanup(func() {
-		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_metadata WHERE session_id = $1`, metadata.SessionID)
+		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_metadata WHERE session_id = $1`, metadata.SessionID)
 	})
 	if err := repo.Upsert(t.Context(), metadata); err != nil {
 		t.Fatalf("Upsert() error = %v", err)

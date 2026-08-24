@@ -3,6 +3,8 @@ package cliproxy
 import (
 	jsonv2 "encoding/json/v2"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func roleOfTypedItem(t *testing.T, raw []byte) string {
@@ -106,7 +108,8 @@ func TestConvertRawMessagesMapsDeveloperAndDowngradesUnknownRole(t *testing.T) {
 	wantRoles := []string{messageRoleDeveloper, messageRoleUser, messageRoleAssistant}
 
 	for i := range out {
-		got, _ := out[i][payloadFieldRole].(string)
+		got := testutil.AssertType[string](t, "got", out[i][payloadFieldRole])
+
 		if got != wantRoles[i] {
 			t.Fatalf("raw message[%d] role = %q, want %q", i, got, wantRoles[i])
 		}

@@ -193,7 +193,10 @@ func BenchmarkCalculateAskTimeoutBudget(b *testing.B) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		budget, _ := CalculateAskTimeoutBudget(600*time.Second, 15*time.Second, 0)
+		budget, err := CalculateAskTimeoutBudget(600*time.Second, 15*time.Second, 0)
+		if err != nil {
+			b.Fatalf("CalculateAskTimeoutBudget() error = %v", err)
+		}
 
 		askTimeoutBudgetSink = budget
 	}

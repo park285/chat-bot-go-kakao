@@ -36,7 +36,7 @@ func TestHandleDrawImage_QuotaExceeded(t *testing.T) {
 }
 
 func TestHandleIncomingImageDrawEdit_QuotaExceededDoesNotSendAccepted(t *testing.T) {
-	h := newDrawHandlerHarness(t, withDownload("inline-upload", "image/jpeg"), withQuota(func(context.Context, string) (int, *QuotaExceeded, bool, error) {
+	h := newDrawHandlerHarness(t, withDownload("inline-upload"), withQuota(func(context.Context, string) (int, *QuotaExceeded, bool, error) {
 		return -1, &QuotaExceeded{Used: 5, Limit: 5}, false, errors.New("quota exceeded")
 	}))
 

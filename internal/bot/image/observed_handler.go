@@ -19,37 +19,38 @@ func (c Controller) HandleIncomingObservedImageCommand(ctx context.Context, meta
 		return false
 	}
 
-	switch parsed.Kind {
-	case parse.CommandAsk, parse.CommandAskImage:
-		sources, ok := c.observedImageSources(ctx, meta)
-		if !ok {
-			return false
-		}
-
-		if c.Deps.Runtime.RejectIfBanned(meta) {
-			return true
-		}
-
-		if strings.TrimSpace(meta.UserID) == "" {
-			c.Deps.Runtime.ObserveIgnoredCommand()
-
-			return true
-		}
-
-		if !c.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
-			return true
-		}
-
-		if c.EnqueueImageSources(ctx, meta, sources, parsed.Prompt) {
-			c.Deps.Metrics.ObserveBotAskAccepted()
-		}
-
-		return true
-	case parse.CommandDrawImage, parse.CommandDrawImageEdit:
+	if parsed.Kind.IsDrawImage() {
 		return c.handleObservedDrawImageCommand(ctx, meta, parsed)
-	default:
+	}
+
+	if !parsed.Kind.IsQuestion() {
 		return false
 	}
+
+	sources, ok := c.observedImageSources(ctx, meta)
+	if !ok {
+		return false
+	}
+
+	if c.Deps.Runtime.RejectIfBanned(meta) {
+		return true
+	}
+
+	if strings.TrimSpace(meta.UserID) == "" {
+		c.Deps.Runtime.ObserveIgnoredCommand()
+
+		return true
+	}
+
+	if !c.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
+		return true
+	}
+
+	if c.EnqueueImageSources(ctx, meta, sources, parsed.Prompt) {
+		c.Deps.Metrics.ObserveBotAskAccepted()
+	}
+
+	return true
 }
 
 func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) bool {

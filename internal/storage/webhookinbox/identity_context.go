@@ -26,7 +26,10 @@ func CanonicalMessageID(ctx context.Context) string {
 		return ""
 	}
 
-	messageID, _ := ctx.Value(canonicalMessageIDContextKey{}).(string)
+	messageID, ok := ctx.Value(canonicalMessageIDContextKey{}).(string)
+	if !ok {
+		return ""
+	}
 
 	return strings.TrimSpace(messageID)
 }

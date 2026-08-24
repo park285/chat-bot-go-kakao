@@ -7,18 +7,19 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 )
 
 // FailClaim atomically releases an active claim after a permanent validation or
 // delivery failure. Claimed items become terminal ignored rows and lose their
 // claim reference, so a later user activity can create a new active claim.
-func (repository *PostgresRepository) FailClaim(ctx context.Context, claimID string, failedAt time.Time) error {
+func (repository *PostgresRepository) FailClaim(ctx context.Context, claimID string, failedAt time.Time) (err error) {
 	tx, canonicalClaimID, err := repository.beginClaimTransition(ctx, claimID, "failure")
 	if err != nil {
 		return fmt.Errorf("initialize mention digest failure: %w", err)
 	}
 
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	defer pgxdb.RollbackDeferred(context.WithoutCancel(ctx), tx, &err)
 
 	itemCount, changed, err := failClaimTransaction(ctx, tx, canonicalClaimID, failedAt.UTC())
 	if err != nil {
@@ -101,15 +102,17 @@ func (repository *PostgresRepository) RecordSendFailure(
 	ctx context.Context,
 	claimID string,
 	failedAt time.Time,
-) (SendFailureResult, error) {
+) (result SendFailureResult, err error) {
 	tx, canonicalClaimID, err := repository.beginClaimTransition(ctx, claimID, "send failure")
 	if err != nil {
 		return SendFailureResult{}, fmt.Errorf("initialize mention digest send failure: %w", err)
 	}
 
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	defer pgxdb.RollbackDeferred(context.WithoutCancel(ctx), tx, &err)
 
-	result, itemCount, err := recordSendFailureTransaction(ctx, tx, canonicalClaimID, failedAt.UTC())
+	var itemCount int
+
+	result, itemCount, err = recordSendFailureTransaction(ctx, tx, canonicalClaimID, failedAt.UTC())
 	if err != nil {
 		return SendFailureResult{}, fmt.Errorf("apply mention digest send failure: %w", err)
 	}

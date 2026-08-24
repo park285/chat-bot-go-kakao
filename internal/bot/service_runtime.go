@@ -153,12 +153,14 @@ func shouldLoadThreadReplyPreference(parsed parse.ParsedCommand) bool {
 		return false
 	}
 
-	switch parsed.Kind {
-	case parse.CommandAskUsage, parse.CommandAskUsageText, parse.CommandThreadRepliesOn, parse.CommandThreadRepliesOff:
-		return false
-	default:
-		return true
-	}
+	return !skipsThreadReplyPreference(parsed.Kind)
+}
+
+func skipsThreadReplyPreference(kind parse.CommandKind) bool {
+	return kind == parse.CommandAskUsage ||
+		kind == parse.CommandAskUsageText ||
+		kind == parse.CommandThreadRepliesOn ||
+		kind == parse.CommandThreadRepliesOff
 }
 
 func shouldLoadPersonaPreference(parsed parse.ParsedCommand) bool {
@@ -166,12 +168,7 @@ func shouldLoadPersonaPreference(parsed parse.ParsedCommand) bool {
 		return false
 	}
 
-	switch parsed.Kind {
-	case parse.CommandAsk, parse.CommandAskImage:
-		return true
-	default:
-		return false
-	}
+	return parsed.Kind.IsQuestion()
 }
 
 func (s *Service) observeIncomingRoom(ctx context.Context, msg *types.IncomingMessage) {
