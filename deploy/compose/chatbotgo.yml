@@ -69,7 +69,12 @@ services:
       CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK: ${CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK:-true}
       CHATBOTGO_METRICS_AUTH_TOKEN_FILE: ${CHATBOTGO_METRICS_AUTH_TOKEN_FILE:-/run/chatbotgo/certs/metrics-auth-token}
       CHATBOTGO_PPROF_ADDR: ${CHATBOTGO_PPROF_ADDR:-}
+      CHATBOTGO_H3_CERT_FILE: /run/chatbotgo/certs/chatbotgo-h3.crt
+      CHATBOTGO_H3_KEY_FILE: /run/chatbotgo/certs/chatbotgo-h3.key
       STACK_WORKER_PROFILE_FILE: /run/chatbotgo/stack-worker-profile.json
+      IMAGE_QUOTA_DAILY: ${IMAGE_QUOTA_DAILY:?IMAGE_QUOTA_DAILY must be set}
+      CLIPROXY_BASE_URL: ${CLIPROXY_BASE_URL:?CLIPROXY_BASE_URL must be set}
+      CLIPROXY_API_KEY: ${CLIPROXY_API_KEY:?CLIPROXY_API_KEY must be set}
       CHAT_PROVIDER: vertex
       CHAT_MODEL: gemini-3.7-flash
       WEB_SEARCH_MODE: native
