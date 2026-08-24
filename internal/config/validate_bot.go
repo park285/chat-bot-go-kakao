@@ -21,6 +21,7 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotImageGeneration()...)
 	problems = append(problems, c.validateBotImageQuota()...)
 	problems = append(problems, c.validateBotAIUsage()...)
+	problems = append(problems, c.validateBotChatProvider()...)
 	problems = append(problems, c.validateBotCLIProxy()...)
 	problems = append(problems, c.validateBotWebSearch()...)
 	problems = append(problems, c.validateBotStructuredOutputs()...)
@@ -30,6 +31,26 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotDiagnostics()...)
 
 	return problems
+}
+
+func (c *Config) validateBotChatProvider() []string {
+	switch strings.ToLower(strings.TrimSpace(c.ChatProvider)) {
+	case "", ChatProviderCLIProxy:
+		return nil
+	case ChatProviderVertex:
+		var problems []string
+
+		problems = appendRequiredString(problems, c.VertexProject, "GOOGLE_CLOUD_PROJECT is required when CHAT_PROVIDER=vertex")
+		problems = appendRequiredString(problems, c.VertexLocation, "GOOGLE_CLOUD_LOCATION is required when CHAT_PROVIDER=vertex")
+
+		if location := strings.ToLower(strings.TrimSpace(c.VertexLocation)); location != "" && location != "global" {
+			problems = append(problems, "GOOGLE_CLOUD_LOCATION must be global when CHAT_PROVIDER=vertex")
+		}
+
+		return problems
+	default:
+		return []string{"CHAT_PROVIDER must be cliproxy or vertex"}
+	}
 }
 
 func (c *Config) validateBotWebSearch() []string {
@@ -61,9 +82,12 @@ func (c *Config) validateBotWebSearchAnthropic() []string {
 	return problems
 }
 
-// webSearchGroundingBudget은 ask worker 예산에 더해질 그라운딩 시간이며, anthropic_messages 모드에서만 0보다 크다.
+// webSearchGroundingBudget은 final generation 앞에 별도 grounding 호출이 있는 모드의 ask worker 예산이다.
 func (c *Config) webSearchGroundingBudget() time.Duration {
-	if strings.EqualFold(strings.TrimSpace(c.WebSearchMode), WebSearchModeAnthropicMessages) {
+	mode := strings.ToLower(strings.TrimSpace(c.WebSearchMode))
+	provider := strings.ToLower(strings.TrimSpace(c.ChatProvider))
+
+	if mode == WebSearchModeAnthropicMessages || mode == WebSearchModeNative && provider == ChatProviderVertex {
 		return c.WebSearchGroundingTimeout
 	}
 

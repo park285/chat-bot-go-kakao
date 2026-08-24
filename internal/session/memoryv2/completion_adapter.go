@@ -10,17 +10,21 @@ import (
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
-type CliproxyCompletionClient struct {
-	client *cliproxy.Client
+type ProviderCompletionClient interface {
+	Complete(context.Context, *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
 }
 
-func NewCliproxyCompletionClient(client *cliproxy.Client) *CliproxyCompletionClient {
-	return &CliproxyCompletionClient{client: client}
+type CompletionAdapter struct {
+	client ProviderCompletionClient
 }
 
-func (client *CliproxyCompletionClient) Complete(ctx context.Context, req CompletionRequest) (CompletionResult, error) {
+func NewCompletionAdapter(client ProviderCompletionClient) *CompletionAdapter {
+	return &CompletionAdapter{client: client}
+}
+
+func (client *CompletionAdapter) Complete(ctx context.Context, req CompletionRequest) (CompletionResult, error) {
 	if client == nil || client.client == nil {
-		return CompletionResult{}, errors.New("cliproxy completion client unavailable")
+		return CompletionResult{}, errors.New("provider completion client unavailable")
 	}
 
 	messages := make([]cliproxy.Message, 0, len(req.Messages))
@@ -52,7 +56,7 @@ func (client *CliproxyCompletionClient) Complete(ctx context.Context, req Comple
 
 	res, err := client.client.Complete(ctx, outReq)
 	if err != nil {
-		return CompletionResult{}, fmt.Errorf("complete cliproxy request: %w", err)
+		return CompletionResult{}, fmt.Errorf("complete provider request: %w", err)
 	}
 
 	return CompletionResult{

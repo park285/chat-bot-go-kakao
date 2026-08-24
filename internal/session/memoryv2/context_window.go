@@ -3,9 +3,10 @@ package memoryv2
 import "strings"
 
 const (
-	contextWindowGPT56 = 257000
-	modelGPT54         = "gpt-5.4"
-	modelGPT55         = "gpt-5.5"
+	contextWindowGPT56   = 257000
+	contextWindowGemini3 = 272000
+	modelGPT54           = "gpt-5.4"
+	modelGPT55           = "gpt-5.5"
 )
 
 type ContextWindowSource string
@@ -45,7 +46,9 @@ var knownContextWindowPrefixes = []struct {
 	{prefix: "gpt-5.1", window: 272000},
 	{prefix: "gemini-claude-opus-", window: 200000},
 	{prefix: "gemini-claude-sonnet-", window: 200000},
-	{prefix: "gemini-3.", window: 272000},
+	// Provider input limits are larger; this is an intentional application compaction
+	// threshold chosen for sustained conversation quality.
+	{prefix: "gemini-3.", window: contextWindowGemini3},
 	{prefix: "claude-opus", window: 200000},
 	{prefix: "claude-sonnet", window: 200000},
 	{prefix: "deepseek-v4", window: 1000000},

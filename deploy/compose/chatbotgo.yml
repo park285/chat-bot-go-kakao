@@ -70,6 +70,13 @@ services:
       CHATBOTGO_METRICS_AUTH_TOKEN_FILE: ${CHATBOTGO_METRICS_AUTH_TOKEN_FILE:-/run/chatbotgo/certs/metrics-auth-token}
       CHATBOTGO_PPROF_ADDR: ${CHATBOTGO_PPROF_ADDR:-}
       STACK_WORKER_PROFILE_FILE: /run/chatbotgo/stack-worker-profile.json
+      CHAT_PROVIDER: vertex
+      CHAT_MODEL: gemini-3.7-flash
+      WEB_SEARCH_MODE: native
+      GOOGLE_APPLICATION_CREDENTIALS: /run/chatbotgo/vertex/adc.json
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-gen-lang-client-0389191287}
+      GOOGLE_CLOUD_LOCATION: global
+      GOOGLE_GENAI_USE_VERTEXAI: "true"
     healthcheck:
       <<: *go-healthcheck
       test: ["CMD", "/app/healthcheck", "https://127.0.0.1:31001/health"]
@@ -89,6 +96,7 @@ services:
     volumes:
       - /etc/stack-secrets/chatbotgo/certs:/run/chatbotgo/certs:ro
       - /etc/stack-secrets/chatbotgo/stack-worker-profile.json:/run/chatbotgo/stack-worker-profile.json:ro
+      - /etc/stack-secrets/chatbotgo/vertex/adc.json:/run/chatbotgo/vertex/adc.json:ro
       - ../../logs:/app/logs
     networks:
       - default

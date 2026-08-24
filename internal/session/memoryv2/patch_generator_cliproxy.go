@@ -43,7 +43,7 @@ type CompletionResult struct {
 	Usage memtypes.RequestUsage
 }
 
-type CLIProxyPatchGenerator struct {
+type StructuredPatchGenerator struct {
 	client  CompletionClient
 	prompts PromptRenderer
 	model   string
@@ -51,14 +51,14 @@ type CLIProxyPatchGenerator struct {
 	schema  jsontext.Value
 }
 
-func NewCLIProxyPatchGenerator(
+func NewStructuredPatchGenerator(
 	client CompletionClient,
 	prompts PromptRenderer,
 	model string,
 	timeout time.Duration,
 	schema jsontext.Value,
-) *CLIProxyPatchGenerator {
-	return &CLIProxyPatchGenerator{
+) *StructuredPatchGenerator {
+	return &StructuredPatchGenerator{
 		client:  client,
 		prompts: prompts,
 		model:   model,
@@ -67,7 +67,7 @@ func NewCLIProxyPatchGenerator(
 	}
 }
 
-func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchGenInput) (memtypes.Patch, error) {
+func (g *StructuredPatchGenerator) GeneratePatch(ctx context.Context, input PatchGenInput) (memtypes.Patch, error) {
 	systemPrompt, err := g.prompts.Static("session.memory_v2.patch.system")
 	if err != nil {
 		return memtypes.Patch{}, fmt.Errorf("load patch system prompt: %w", err)

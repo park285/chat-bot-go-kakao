@@ -12,7 +12,7 @@ import (
 
 const cliproxyStructuredOutputResponse = `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{}","annotations":[]}]}],"usage":{"input_tokens":123,"input_tokens_details":{"cached_tokens":7},"output_tokens":45,"output_tokens_details":{"reasoning_tokens":11},"total_tokens":168}}`
 
-func TestCliproxyCompletionClientCompletePassesStructuredOutput(t *testing.T) {
+func TestCompletionAdapterPassesStructuredOutput(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -27,7 +27,7 @@ func TestCliproxyCompletionClientCompletePassesStructuredOutput(t *testing.T) {
 	defer server.Close()
 
 	client := cliproxy.NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &cliproxy.ClientOptions{Timeout: time.Second})
-	adapter := NewCliproxyCompletionClient(client)
+	adapter := NewCompletionAdapter(client)
 
 	result, err := adapter.Complete(t.Context(), CompletionRequest{
 		Model: "gpt-test",

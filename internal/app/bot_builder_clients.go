@@ -12,8 +12,10 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/userprefs"
+	"github.com/kapu/chat-bot-go-kakao/internal/vertexai"
 )
 
 type chatGenerator interface {
@@ -32,7 +34,12 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		return boundaryClients{}, fmt.Errorf("build cliproxy client: %w", presetErr)
 	}
 
-	webSearch, err := buildWebSearch(in, cliProxyClient)
+	generator, err := buildChatGenerator(ctx, in, cliProxyClient)
+	if err != nil {
+		return boundaryClients{}, fmt.Errorf("build chat generator: %w", err)
+	}
+
+	webSearch, err := buildWebSearch(in, cliProxyClient, generator)
 	if err != nil {
 		return boundaryClients{}, fmt.Errorf("build web search: %w", err)
 	}
@@ -47,13 +54,65 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 	return boundaryClients{
 		Guard:             guard,
 		CLIProxyClient:    cliProxyClient,
-		Generator:         cliProxyClient,
+		Generator:         generator,
 		NativeWebSearch:   webSearch.native,
 		WebSearchGrounder: webSearch.grounder,
 		IrisClient:        irisClient,
 		ContextClient:     contextClient,
 		HangangReporter:   buildHangangReporter(in),
 	}, nil
+}
+
+type vertexGeneratorFactory func(context.Context, vertexai.Config) (chatGenerator, error)
+
+func buildChatGenerator(ctx context.Context, in *botBuildInput, cliProxyClient *cliproxy.Client) (chatGenerator, error) {
+	generator, err := buildChatGeneratorWithVertexFactory(ctx, in, cliProxyClient, func(ctx context.Context, cfg vertexai.Config) (chatGenerator, error) {
+		return vertexai.NewClient(ctx, cfg)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("select chat generator: %w", err)
+	}
+
+	return generator, nil
+}
+
+func buildChatGeneratorWithVertexFactory(
+	ctx context.Context,
+	in *botBuildInput,
+	cliProxyClient *cliproxy.Client,
+	vertexFactory vertexGeneratorFactory,
+) (chatGenerator, error) {
+	provider := strings.ToLower(strings.TrimSpace(in.Cfg.ChatProvider))
+	if provider == "" {
+		provider = config.ChatProviderCLIProxy
+	}
+
+	switch provider {
+	case config.ChatProviderCLIProxy:
+		if cliProxyClient == nil {
+			return nil, errors.New("cliproxy chat client is required")
+		}
+
+		return cliProxyClient, nil
+	case config.ChatProviderVertex:
+		if vertexFactory == nil {
+			return nil, errors.New("vertex ai client factory is required")
+		}
+
+		generator, err := vertexFactory(ctx, vertexai.Config{
+			Project:     in.Cfg.VertexProject,
+			Location:    in.Cfg.VertexLocation,
+			Model:       in.Cfg.CLIProxyModel,
+			Temperature: in.Cfg.CLIProxyTemperature,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("create native vertex ai generator: %w", err)
+		}
+
+		return generator, nil
+	default:
+		return nil, fmt.Errorf("unsupported chat provider %q", provider)
+	}
 }
 
 func buildPromptGuard(in *botBuildInput) (*promptguard.Guard, error) {

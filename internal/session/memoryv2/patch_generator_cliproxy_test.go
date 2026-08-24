@@ -60,11 +60,11 @@ func (protectedPromptRenderer) Render(string, map[string]string) (string, error)
 	return "runtime data", nil
 }
 
-func TestCLIProxyPatchGeneratorGeneratePatchBuildsStructuredOutputRequest(t *testing.T) {
+func TestStructuredPatchGeneratorGeneratePatchBuildsStructuredOutputRequest(t *testing.T) {
 	t.Parallel()
 
 	client := &stubCompletionClient{}
-	generator := &CLIProxyPatchGenerator{
+	generator := &StructuredPatchGenerator{
 		client:  client,
 		prompts: stubPromptRenderer{},
 		model:   "gpt-5.4-nano",
@@ -112,7 +112,7 @@ func TestCLIProxyPatchGeneratorGeneratePatchBuildsStructuredOutputRequest(t *tes
 	}
 }
 
-func TestCLIProxyPatchGeneratorKeepsSnapshotsAndTurnsInUserLayer(t *testing.T) {
+func TestStructuredPatchGeneratorKeepsSnapshotsAndTurnsInUserLayer(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -121,7 +121,7 @@ func TestCLIProxyPatchGeneratorKeepsSnapshotsAndTurnsInUserLayer(t *testing.T) {
 	)
 
 	client := &stubCompletionClient{}
-	generator := NewCLIProxyPatchGenerator(client, EmbeddedPromptRenderer{}, "gpt-5.4-nano", time.Second, PatchSchemaJSON)
+	generator := NewStructuredPatchGenerator(client, EmbeddedPromptRenderer{}, "gpt-5.4-nano", time.Second, PatchSchemaJSON)
 	state := memtypes.CanonicalState{Facts: []memtypes.Item{{ID: testFactID, Text: snapshotSentinel}}}
 
 	_, err := generator.GeneratePatch(t.Context(), PatchGenInput{
@@ -157,13 +157,13 @@ func TestCLIProxyPatchGeneratorKeepsSnapshotsAndTurnsInUserLayer(t *testing.T) {
 	}
 }
 
-func TestCLIProxyPatchGeneratorGeneratePatchDefensivelyCopiesSchema(t *testing.T) {
+func TestStructuredPatchGeneratorGeneratePatchDefensivelyCopiesSchema(t *testing.T) {
 	t.Parallel()
 
 	client := &stubCompletionClient{}
 
 	schema := append([]byte(nil), PatchSchemaJSON...)
-	generator := NewCLIProxyPatchGenerator(client, stubPromptRenderer{}, "gpt-5.4-nano", time.Second, schema)
+	generator := NewStructuredPatchGenerator(client, stubPromptRenderer{}, "gpt-5.4-nano", time.Second, schema)
 
 	copy(schema, `{"type":"broken"}`)
 
@@ -177,12 +177,12 @@ func TestCLIProxyPatchGeneratorGeneratePatchDefensivelyCopiesSchema(t *testing.T
 	}
 }
 
-func TestCLIProxyPatchGeneratorRejectsProtectedInstructionOutput(t *testing.T) {
+func TestStructuredPatchGeneratorRejectsProtectedInstructionOutput(t *testing.T) {
 	t.Parallel()
 
 	protected := strings.Repeat("canonical compaction instruction token ", 12)
 	client := &stubCompletionClient{result: &CompletionResult{Text: protected}}
-	generator := NewCLIProxyPatchGenerator(client, protectedPromptRenderer{protected: protected}, "gpt-5.4-nano", time.Second, PatchSchemaJSON)
+	generator := NewStructuredPatchGenerator(client, protectedPromptRenderer{protected: protected}, "gpt-5.4-nano", time.Second, PatchSchemaJSON)
 
 	_, err := generator.GeneratePatch(t.Context(), PatchGenInput{})
 	if err == nil {

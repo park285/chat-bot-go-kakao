@@ -59,17 +59,20 @@ func buildSimStores(in *botBuildInput) simStores {
 }
 
 func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
-	patchClient := deps.Boundary.CLIProxyClient
+	patchClient := deps.Boundary.Generator
 	structuredOutputsEnabled := in.Cfg.PromptsStructuredOutputs
 
-	if patchClient != nil && !patchClient.SupportsStructuredOutputs() {
+	structuredCapability, supportsStructuredOutputs := patchClient.(interface {
+		SupportsStructuredOutputs() bool
+	})
+	if patchClient != nil && (!supportsStructuredOutputs || !structuredCapability.SupportsStructuredOutputs()) {
 		structuredOutputsEnabled = false
 		patchClient = nil
 
 		if in.Logger != nil {
-			in.Logger.Warn("cliproxy_provider_disables_strict_structured_outputs",
+			in.Logger.Warn("chat_provider_disables_strict_structured_outputs",
 				"model", in.Cfg.CLIProxyModel,
-				"provider", in.Cfg.CLIProxyProvider)
+				"provider", in.Cfg.ChatProvider)
 		}
 	}
 

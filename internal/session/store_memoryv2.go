@@ -45,7 +45,7 @@ type MemoryV2Runtime struct {
 }
 
 type MemoryV2Options struct {
-	PatchClient                   *cliproxy.Client
+	PatchClient                   memoryv2.ProviderCompletionClient
 	PatchModel                    string
 	DefaultModel                  string
 	PatchTimeout                  time.Duration
@@ -110,8 +110,8 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) error {
 		model = defaultModel
 	}
 
-	s.memoryV2.generator = memoryv2.NewCLIProxyPatchGenerator(
-		memoryv2.NewCliproxyCompletionClient(opts.PatchClient),
+	s.memoryV2.generator = memoryv2.NewStructuredPatchGenerator(
+		memoryv2.NewCompletionAdapter(opts.PatchClient),
 		memoryv2.EmbeddedPromptRenderer{},
 		model,
 		timeout,

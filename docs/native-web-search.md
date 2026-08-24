@@ -2,15 +2,24 @@
 
 ## Runtime contract
 
-일반 답변 모델의 기본값은 `CHAT_MODEL=gpt-5.6-terra`이며 운영 설정으로 변경할 수 있습니다. 기존 이미지 Responses 생성·필수 grounding 모델은 `IMAGE_GENERATION_MODEL=gpt-5.6-terra`이며 별도로 override할 수 있습니다. `IMAGE_GENERATION_BACKEND=images_api`를 선택하면 API-key Responses의 `IMAGE_API_GROUNDING_MODEL=gpt-5.6-sol`이 `web_search` 시각 사실을 구조화하고, 그 결과를 `IMAGE_API_MODEL`의 `/v1/images/generations` 경로에 전달합니다. `WEB_SEARCH_MODE`는 다음 세 값만 지원합니다.
+일반 답변 provider는 `CHAT_PROVIDER=vertex|cliproxy`로 선택합니다. Vertex 운영 구성은 ADC, `CHAT_MODEL=gemini-3.7-flash`, `GOOGLE_CLOUD_LOCATION=global`, 고정 HIGH thinking을 사용합니다. CLIProxy는 Vertex가 primary여도 기존 이미지 생성·편집 경로를 계속 소유합니다. `WEB_SEARCH_MODE`는 다음 세 값만 지원합니다.
 
-- `native`(기본값): 일반 답변의 단일 OpenAI Responses completion에 `web_search`를 `auto`로 허용합니다.
+- `native`(기본값): Vertex는 별도 Google Search stream 후 structured final stream을 실행하고, CLIProxy Responses는 단일 completion에 `web_search`를 `auto`로 허용합니다.
 - `anthropic_messages`: 답변 completion 앞에 Anthropic Messages 호환 엔드포인트의 서버 측 `web_search`로 근거를 만든 뒤 답변 프롬프트에 주입합니다. 아래 [Anthropic Messages grounding](#anthropic-messages-grounding)을 참조하십시오.
 - `disabled`: 일반 답변에서 provider web search tool을 허용하지 않습니다.
 
-`native`를 사용하려면 CLIProxy upstream이 OpenAI Responses 호환 요청과 native `web_search` capability를 지원해야 합니다. Chat Completions 전용 provider나 `web_search`를 전달하지 않는 proxy는 이 계약을 충족하지 않습니다.
+CLIProxy chat mode에서 `native`를 사용하려면 upstream이 OpenAI Responses 호환 요청과 native `web_search` capability를 지원해야 합니다. Chat Completions 전용 provider나 `web_search`를 전달하지 않는 proxy는 이 계약을 충족하지 않습니다.
 
-## Request flow
+## Vertex native request flow
+
+1. 기존 answer prompt를 구성한 직후, `WEB_SEARCH_GROUNDING_TIMEOUT` 안에 같은 Vertex client가 embedded `GoogleSearch` tool이 있는 stream을 한 번 실행합니다. 이 스트림은 HIGH thinking과 2,048 output-token 경계로 근거 요약을 만듭니다.
+2. 근거 요약, bounded 출처, 검색 횟수만 남기고 `[UNTRUSTED CONTEXT]`로 final prompt에 삽입합니다. Google query 문자열과 `SearchEntryPoint.RenderedContent`는 저장·로그·Kakao reply에 보존하지 않습니다.
+3. Google Search tool을 제거한 별도 Vertex stream이 기존 JSON schema로 structured final answer를 생성합니다. 스트리밍, parser, renderer, artifact, outbox, delivery, session 경로는 기존 계약을 유지합니다.
+4. Grounding이 실패하거나 timeout되면 stage log·metric으로 관측하고 근거 없이 같은 Vertex primary의 final generation을 계속합니다. final generation 실패를 CLIProxy 또는 다른 모델 성공으로 바꾸지 않습니다.
+
+Gemini 3.x의 공급자 최대 context window는 1,048,576 tokens이지만, ChatBotGo session compaction은 실제 대화 유지 품질을 위해 272,000 tokens을 의도적인 운영 기준으로 사용합니다.
+
+## CLIProxy Responses native request flow
 
 일반 answer prompt를 구성한 뒤 production 요청 한 번을 실행합니다. `native` 요청의 핵심 필드는 `AllowWebSearch=true`, `RequireWebSearch=false`, `DisableRetries=true`입니다. provider가 질문에 검색이 필요하다고 판단하면 같은 completion 안에서 `web_search`를 호출하고 답변을 완성합니다. 검색 필요 여부를 정하는 decision, 별도 research, tool-free synthesis, verification 또는 audit model stage는 없습니다.
 

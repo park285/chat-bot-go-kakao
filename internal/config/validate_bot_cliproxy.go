@@ -50,7 +50,7 @@ func (c *Config) validateBotCLIProxy() []string {
 
 	minimumAskTimeout := minimumCommandAskJobTimeout(c.CLIProxyStreamTimeout, c.CommandCleanupTimeout, c.webSearchGroundingBudget())
 	if c.CommandAskJobTimeout > 0 && minimumAskTimeout > 0 && c.CommandAskJobTimeout < minimumAskTimeout {
-		problems = append(problems, "command.ask_timeout_ms must be >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms (+ WEB_SEARCH_GROUNDING_TIMEOUT when WEB_SEARCH_MODE=anthropic_messages)")
+		problems = append(problems, "command.ask_timeout_ms must be >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms (+ WEB_SEARCH_GROUNDING_TIMEOUT when search uses a separate grounding request)")
 	}
 
 	if c.StreamNotifySecondDelay > 0 && c.StreamNotifyFirstDelay > 0 && c.StreamNotifySecondDelay <= c.StreamNotifyFirstDelay {

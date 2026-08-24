@@ -38,7 +38,7 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
   ├─ X-Iris-Token 헤더 검증 및 Valkey 기반 메시지 중복 필터링
   ├─ 사용자 입력 명령어 파싱 (예: !질문, !리셋, !관리자 등)
   ├─ 챗 세션 정보(Valkey) 로드
-  ├─ shared-go embedded v3 보안 룰팩 검증 -> 최종 프롬프트 빌드 -> CLIProxy API 기반 답변 추출
+  ├─ shared-go embedded v3 보안 룰팩 검증 -> 최종 프롬프트 빌드 -> 선택한 Vertex AI 또는 CLIProxy provider로 답변 생성
   └─ Iris /reply 엔드포인트 호출을 통한 답변 전달 -> 세션 최신화
 ```
 
@@ -46,12 +46,12 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 
 | 역할 분류 | 적용 기술 |
 |---------|------|
-| 답변 생성 (LLM) | CLIProxy API (OpenAI Responses 규격 호환) |
+| 답변 생성 (LLM) | Google Vertex AI native API 또는 CLIProxy API |
 | 세션 저장소 | Valkey |
 | 보안 가드레일 | shared-go embedded promptguard v3 + optional application rules-only overlay |
 | JSON 엔진 | Sonic (고성능 JSON 파서) |
 
-> 유지보수 참고: 답변 생성 LLM 클라이언트인 `internal/cliproxy`는 circuit breaker·SSE 스트리밍·vision을 갖춘 의도적 리치 로컬 패키지입니다. twentyq-bot이 수렴한 shared-go `openaipreset`(cliproxy provider)과 이름/역할이 겹쳐 보이지만 수렴·대체 대상이 아니므로, stale로 오인해 제거하지 마십시오.
+> 유지보수 참고: `internal/vertexai`는 일반 답변의 native Vertex provider입니다. `internal/cliproxy`는 CLIProxy chat mode와 이미지 생성·편집을 계속 소유하는 circuit breaker·SSE 스트리밍·vision 패키지이므로 Vertex를 선택해도 제거하지 마십시오.
 
 ---
 
@@ -96,18 +96,18 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compo
 모든 동작 설정은 환경 변수로 통제됩니다. 세부 스펙은 `.env.example` 파일을 참조하시기 바랍니다.
 
 * **민감 키 관리:** `*_FILE` 접미사를 지원하여 파일 경로에서 직접 키를 주입할 수 있습니다 (예: `CLIPROXY_API_KEY_FILE`).
-* **모델·이미지 backend:** 일반 답변 기본값은 `gpt-5.6-terra`이며 운영자는 `CHAT_MODEL`로 변경할 수 있습니다. 새 이미지 생성은 `IMAGE_GENERATION_BACKEND=responses`(기본값)와 `images_api` 중 하나만 사용합니다. `responses`는 기존 Codex/Responses `image_generation` 경로와 `IMAGE_GENERATION_MODEL`(기본 `gpt-5.6-terra`)을 보존합니다. `images_api`는 API-key Responses의 `IMAGE_API_GROUNDING_MODEL`(기본 `gpt-5.6-sol`)로 `web_search` 시각 사실을 구조화한 뒤 `IMAGE_API_MODEL`(기본 `gpt-image-2`)의 `/v1/images/generations`를 호출하며, Codex `image_generation` tool은 사용하지 않습니다. 두 생성 backend 사이의 자동 fallback은 없습니다. 편집은 `IMAGE_EDIT_MODEL`을 사용하는 `/v1/images/edits`가 소유하며, 확인된 입력 moderation 거짓 양성에 한해서만 기존 Responses 편집 fallback을 한 번 수행합니다. 크기·품질·moderation은 `IMAGE_GENERATION_SIZE`, `IMAGE_GENERATION_QUALITY`, `IMAGE_GENERATION_MODERATION`으로 공통 설정합니다. `IMAGE_GENERATION_GROUNDING=force`는 두 backend 모두에 필수이며 선택한 grounding 모델이 한 Responses 실행 안에서 필요한 만큼 `web_search`를 수행합니다. 검색이 실제로 실행되지 않으면 생성 전에 실패합니다. grounding의 non-streaming 예산은 `IMAGE_GENERATION_GROUNDING_TIMEOUT`과 `IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT`이 소유하므로 일반 채팅의 `CLIPROXY_TIMEOUT`과 독립적으로 조정할 수 있습니다. 별도 IMA2 HTTP/CLI runtime은 사용하지 않습니다. `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`를 포함한 `gpt-5.6*` session context window는 257,000 tokens이며 `CLIPROXY_MODEL_CONTEXT_WINDOWS` override보다 이 known-model 계약이 우선합니다.
+* **모델·이미지 backend:** `CHAT_PROVIDER=vertex`는 ADC로 `google.golang.org/genai` `BackendVertexAI`를 직접 사용하며 운영 구성은 `CHAT_MODEL=gemini-3.7-flash`, `GOOGLE_CLOUD_LOCATION=global`, HIGH thinking을 사용합니다. 일반 답변의 provider·model 자동 fallback은 없습니다. Gemini 3.x의 공급자 최대 context는 1,048,576 tokens이지만, session은 실제 유지 품질을 위해 272,000 tokens을 의도적인 compaction 기준으로 사용합니다. CLIProxy는 이미지 경로를 계속 소유합니다. 새 이미지 생성은 `IMAGE_GENERATION_BACKEND=responses`(기본값)와 `images_api` 중 하나만 사용합니다. `responses`는 기존 Codex/Responses `image_generation` 경로와 `IMAGE_GENERATION_MODEL`(기본 `gpt-5.6-terra`)을 보존합니다. `images_api`는 API-key Responses의 `IMAGE_API_GROUNDING_MODEL`(기본 `gpt-5.6-sol`)로 `web_search` 시각 사실을 구조화한 뒤 `IMAGE_API_MODEL`(기본 `gpt-image-2`)의 `/v1/images/generations`를 호출합니다. 두 생성 backend 사이의 자동 fallback은 없습니다. 편집은 `IMAGE_EDIT_MODEL`의 `/v1/images/edits`가 소유하며, 확인된 입력 moderation 거짓 양성에 한해서만 기존 Responses 편집 fallback을 한 번 수행합니다. `IMAGE_GENERATION_GROUNDING=force`는 두 backend에 필수이며, 검색이 실제로 실행되지 않으면 생성 전에 실패합니다. grounding timeout은 일반 채팅 timeout과 독립적입니다. `CHAT_PROVIDER=cliproxy`의 기본 모델은 `gpt-5.6-terra`이며 `gpt-5.6*` session context window는 257,000 tokens입니다.
 * **DeepSeek 직접 연동:** `CLIPROXY_BASE_URL=https://api.deepseek.com`이면 provider가 `deepseek_chat_completions`로 자동 판별되며(`CLIPROXY_PROVIDER`로 명시할 수도 있습니다) OpenAI 호환 Chat Completions를 CLIProxyAPI 없이 직접 호출합니다. 이미지가 첨부된 `!질문`은 같은 client가 user content part(`image_url` data URL + `detail`)로 보내며, 모델은 `IMAGE_VISION_MODEL`(빈 값이면 `CHAT_MODEL`)을 사용합니다. DeepSeek에서 이미지를 받는 모델은 `deepseek-v4-flash-vision-exp`뿐입니다. DeepSeek는 `json_schema` response_format을 거부하므로 client가 `response_format`을 `json_object`로 내리고 요청 스키마를 system 메시지 끝에 실어 보냅니다(strict structured outputs·memoryv2 patch 생성 모두 유지, 출력은 기존 parser가 검증). OpenAI 호환 경로에는 내장 web_search 도구가 없으므로 `WEB_SEARCH_MODE=disabled`로 끄거나 `WEB_SEARCH_MODE=anthropic_messages`로 Anthropic Messages 호환 엔드포인트(`https://api.deepseek.com/anthropic`)의 서버 측 `web_search`를 답변 전 그라운딩에 사용합니다. Responses provider가 아니므로 `IMAGE_GENERATION_ENABLED=true`이면 기동에 실패합니다. 기본 thinking mode가 켜져 있으므로 지연시간 우선이면 `CLIPROXY_REASONING_EFFORT=low`를 검증하십시오.
 * **환경 변수 파일 수동 로드:** 로컬 개발 환경에서 `.env` 파일을 읽으려면 `CHATBOTGO_LOAD_DOTENV=true`를 반드시 명시적으로 전달해야 합니다.
 * **스킬 확장:** `SKILLS_DIR`(기본값 `configs/skills`) 아래의 검증된 `SKILL.md`를 시작 시 로드해 모든 `!질문`에 선택 적용합니다. 사용자용 스킬 선택 명령은 없으며, 자산 형식과 실행 경계는 [`docs/current/SKILLS.md`](docs/current/SKILLS.md)를 참조하십시오.
-* **운영 환경 설정:** 운영 설정의 진실원(SSOT)은 `/home/kapu/work/stack-secrets/`이며, `hosts/kapu/manifest`가 mode/uid/gid를 소유합니다. 현재 Compose는 host mirror의 `/etc/stack-secrets/chatbotgo/common.env`를 보간(`--env-file`) 전용으로, `/etc/stack-secrets/chatbotgo/bot.env`를 bot 컨테이너의 유일한 `env_file`로 읽고 `/etc/stack-secrets/chatbotgo/certs`를 container의 `/run/chatbotgo/certs`에 read-only로 mount합니다. `.runlogs/*`는 진단용 보조 출력이므로 설정 소유자로 사용하지 마십시오.
+* **운영 환경 설정:** 운영 설정의 진실원(SSOT)은 `/home/kapu/work/stack-secrets/`이며, `hosts/kapu/manifest`가 mode/uid/gid를 소유합니다. 현재 Compose는 host mirror의 `/etc/stack-secrets/chatbotgo/common.env`를 보간(`--env-file`) 전용으로, `/etc/stack-secrets/chatbotgo/bot.env`를 bot 컨테이너의 유일한 `env_file`로 읽습니다. Production Compose는 `CHAT_PROVIDER=vertex`, `CHAT_MODEL=gemini-3.7-flash`, `WEB_SEARCH_MODE=native`, `GOOGLE_CLOUD_LOCATION=global`을 고정하며 `bot.env`나 `common.env`의 기존 chat 설정으로 이를 덮어쓰지 않습니다. Google project만 보간값 또는 Compose 기본값을 사용합니다. cert와 ADC 파일은 각각 container의 `/run/chatbotgo/certs`, `/run/chatbotgo/vertex/adc.json`에 read-only로 mount합니다. `.runlogs/*`는 진단용 보조 출력이므로 설정 소유자로 사용하지 마십시오.
 * **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다.
 * **Webhook HMAC 필수 계약:** Iris webhook은 항상 HMAC 서명을 요구합니다. `IRIS_WEBHOOK_REQUIRE_HMAC=false`는 레거시 rollout override로 간주되어 시작 검증에서 거부됩니다.
 * **Durable webhook admission:** 정상 운영 경로의 `POST /webhook/iris`는 `X-Iris-Message-Id` 기반 row를 PostgreSQL `webhook_inbox`에 commit한 뒤에만 `200 OK`를 반환합니다. commit 실패 시 `503`을 반환하여 Iris outbox retry를 유지하고, 미완료 row는 재기동 후 다시 claim합니다. 동일한 room/thread의 row는 durable ordering key로 순차 처리합니다.
 * **Worker profile 계약:** `cmd/bot`은 `STACK_WORKER_PROFILE_FILE`의 service-local Stack Worker Contract v1 파일을 strict하게 검증한 뒤 실제 PostgreSQL/memory worker를 생성합니다. 파일이 없거나 identity/settings가 맞지 않으면 listener와 worker를 시작하기 전에 실패하며, `/diagnostics/workers`와 `iris_stack_worker_*`가 실제 runtime 상태를 노출합니다.
 * **Prompt guard v3:** baseline policy와 한/영 rule은 `shared-go` 바이너리에 embedded됩니다. `GUARD_RULEPACKS_DIR`은 비워 두는 것이 기본이며, 지정할 경우 policy가 없는 v3 `kind: rules` overlay만 허용됩니다. 시작 로그의 `prompt_guard_policy_loaded.policy_digest`로 최종 유효 policy를 확인할 수 있습니다. 다른 rulepack version과 이전 guard API/config는 지원하지 않습니다.
 * **Persistent enforcement:** session patch·simulation state처럼 저장 또는 재사용되는 데이터는 `EnforcementPersistent`로 검사합니다. `Review`, `Block`, oversize 또는 guard unavailable이면 해당 쓰기/재사용을 fail closed로 중단합니다.
-* **web search:** `WEB_SEARCH_MODE`는 `native`(기본값), `anthropic_messages`, `disabled`를 지원합니다. `native`는 OpenAI Responses 호환 provider의 `web_search` native capability를 일반 답변 completion에 `auto`로 허용합니다. 별도 decision/research/synthesis/audit 단계 없이 답변당 completion 한 번만 실행하며, deadline 뒤에는 retry하지 않습니다. `anthropic_messages`는 답변 completion 앞에 Anthropic Messages 호환 엔드포인트(`WEB_SEARCH_ANTHROPIC_BASE_URL`, `WEB_SEARCH_ANTHROPIC_API_KEY(_FILE)`, `WEB_SEARCH_ANTHROPIC_MODEL`)의 서버 측 `web_search` 호출을 한 번 실행해 근거 요약과 출처를 만들고 `[UNTRUSTED CONTEXT]`로 답변 프롬프트에 넣습니다. 그라운딩 호출은 `WEB_SEARCH_GROUNDING_TIMEOUT`(기본 30s) 안에 끝나야 하며 실패하면 근거 없이 답변을 계속 생성하고 `chat_bot_web_search_grounding_total{status}`로 드러납니다. 두 모드 모두 검색 결과와 사용자 입력은 untrusted data로 취급합니다. 상세 계약은 [`docs/native-web-search.md`](docs/native-web-search.md)를 참조하십시오.
+* **web search:** `WEB_SEARCH_MODE`는 `native`(기본값), `anthropic_messages`, `disabled`를 지원합니다. Vertex의 `native`는 embedded `GoogleSearch` stream으로 bounded 근거 요약과 출처를 만들고 `[UNTRUSTED CONTEXT]`로 주입한 뒤, 기존 JSON schema의 structured final stream을 실행합니다. CLIProxy Responses의 `native`는 기존 단일 completion 내 `web_search` 경로를 유지합니다. `anthropic_messages`는 Anthropic Messages 호환 endpoint에서 같은 2단계 grounding을 수행합니다. 별도 grounding이 실패하면 기존 계약대로 근거 없이 같은 primary provider의 final generation을 계속하고 metric으로 드러내며, 다른 provider로 fallback하지 않습니다. 검색 결과와 사용자 입력은 untrusted data로 취급합니다. 상세 계약은 [`docs/native-web-search.md`](docs/native-web-search.md)를 참조하십시오.
 
 ### CLIProxy 인증 세션 갱신 절차
 

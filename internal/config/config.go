@@ -7,6 +7,9 @@ import (
 
 const (
 	DefaultChatModel                   = "gpt-5.6-terra"
+	DefaultVertexChatModel             = "gemini-3.7-flash"
+	ChatProviderCLIProxy               = "cliproxy"
+	ChatProviderVertex                 = "vertex"
 	ImageGenerationBackendResponses    = "responses"
 	ImageGenerationBackendImagesAPI    = "images_api"
 	DefaultImageGenerationBackend      = ImageGenerationBackendResponses
@@ -25,6 +28,12 @@ const (
 	WebSearchModeNative                = "native"
 	WebSearchModeAnthropicMessages     = "anthropic_messages"
 )
+
+type ChatProviderConfig struct {
+	ChatProvider   string
+	VertexProject  string
+	VertexLocation string
+}
 
 type IrisConfig struct {
 	IrisBaseURL               string
@@ -291,6 +300,7 @@ type Config struct {
 	ObservabilityConfig
 	AdminConfig
 	IrisConfig
+	ChatProviderConfig
 	CLIProxyConfig
 	ImageConfig
 	AIUsageConfig

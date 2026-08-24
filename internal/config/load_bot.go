@@ -37,6 +37,7 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 	}
 
 	applyBotAIUsageEnvConfig(cfg)
+	applyBotChatProviderEnvConfig(cfg)
 
 	if err := applyBotWebSearchEnvConfig(cfg); err != nil {
 		return fmt.Errorf("apply bot web search env config: %w", err)
@@ -64,6 +65,12 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 	applyBotWorkerProfile(cfg, profile)
 
 	return nil
+}
+
+func applyBotChatProviderEnvConfig(cfg *Config) {
+	cfg.ChatProvider = strings.ToLower(strings.TrimSpace(envutil.String("CHAT_PROVIDER", ChatProviderCLIProxy)))
+	cfg.VertexProject = strings.TrimSpace(envutil.String("GOOGLE_CLOUD_PROJECT", ""))
+	cfg.VertexLocation = strings.ToLower(strings.TrimSpace(envutil.String("GOOGLE_CLOUD_LOCATION", "")))
 }
 
 func applyBotWebSearchEnvConfig(cfg *Config) error {
@@ -181,7 +188,13 @@ func applyBotCLIProxyEnvConfig(cfg *Config) error {
 
 	cfg.CLIProxyAPIKey = cliProxyAPIKey
 
-	cfg.CLIProxyModel = envutil.String("CHAT_MODEL", defaultChatModel)
+	defaultModel := defaultChatModel
+
+	if cfg.ChatProvider == ChatProviderVertex {
+		defaultModel = DefaultVertexChatModel
+	}
+
+	cfg.CLIProxyModel = envutil.String("CHAT_MODEL", defaultModel)
 	cfg.CLIProxyProvider = envutil.String("CLIPROXY_PROVIDER", "")
 	cfg.FallbackChatModel = strings.TrimSpace(envutil.String("FALLBACK_CHAT_MODEL", ""))
 	cfg.FallbackChatProvider = strings.TrimSpace(envutil.String("FALLBACK_CHAT_PROVIDER", ""))
