@@ -202,10 +202,35 @@ func renderSourcesSection(title string, sources []Source) string {
 	lines = append(lines, strings.TrimSpace(title))
 
 	for i, source := range filtered {
-		lines = append(lines, fmt.Sprintf("%d. %s - %s", i+1, source.Title, source.URL))
+		lines = append(lines, fmt.Sprintf(
+			"%d. [%s](%s)",
+			i+1,
+			markdownLinkText(source.Title),
+			markdownLinkDestination(source.URL),
+		))
 	}
 
 	return strings.Join(lines, "\n")
+}
+
+func markdownLinkText(value string) string {
+	value = strings.Join(strings.Fields(value), " ")
+
+	return strings.NewReplacer(
+		`\`, `\\`,
+		`[`, `\[`,
+		`]`, `\]`,
+	).Replace(value)
+}
+
+func markdownLinkDestination(value string) string {
+	return strings.NewReplacer(
+		`\`, `%5C`,
+		`(`, `%28`,
+		`)`, `%29`,
+		`<`, `%3C`,
+		`>`, `%3E`,
+	).Replace(strings.TrimSpace(value))
 }
 
 func localeCandidates(locale, fallback string) []string {

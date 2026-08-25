@@ -171,6 +171,31 @@ func TestRenderCompactsObservedPlainCitationFormat(t *testing.T) {
 	}
 }
 
+func TestRenderSourcesAsEscapedMarkdownLinks(t *testing.T) {
+	t.Parallel()
+
+	renderer := testRenderer(t)
+	resp := AssistantResponse{
+		ResponseMode: ModeAnswer,
+		AnswerBody:   "본문",
+		SearchStatus: SearchStatusWebSearchUsed,
+		Sources: []Source{{
+			Title: "Vertex [source]",
+			URL:   "https://example.com/a_(b)",
+		}},
+	}
+
+	got, err := renderer.Render(&resp, RenderContext{Locale: "ko"})
+	if err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	want := `1. [Vertex \[source\]](https://example.com/a_%28b%29)`
+	if !strings.Contains(got, want) {
+		t.Fatalf("Render() = %q, want escaped Markdown source link %q", got, want)
+	}
+}
+
 func TestLoadRendererConfigDefaultsToAnswerFirstOrder(t *testing.T) {
 	t.Parallel()
 
