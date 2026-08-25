@@ -160,6 +160,7 @@ emit_fingerprint() {
   profile_tree="$(git ls-tree -r HEAD -- \
     go.mod go.sum .golangci.yml \
     scripts/build-go-binaries.sh scripts/pre-commit-go-checks.sh \
+    scripts/check-responsibility-gate.sh scripts/structure \
     scripts/check-crosscutting-boundaries.sh scripts/check-db-access-policy.sh \
     scripts/check-db-access-policy_test.sh scripts/check-release-version.sh \
     scripts/check-modern-go.sh scripts/check-sql-ownership.sh scripts/ci \
