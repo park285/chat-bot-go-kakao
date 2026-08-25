@@ -27,7 +27,7 @@ func (s Controller) RunAnswerPipeline(
 	s.runPipeline(ctx, meta, promptText, commandKind, generationTimeout, generate)
 }
 
-//nolint:maintidx,funlen,wsl_v5,nlreturn // 답변 수명 주기의 단계별 조기 종료를 한곳에서 조율한다.
+//nolint:maintidx,wsl_v5,nlreturn // 답변 수명 주기의 단계별 조기 종료를 한곳에서 조율한다.
 func (s Controller) runPipeline(
 	ctx context.Context,
 	meta *types.MessageContext,

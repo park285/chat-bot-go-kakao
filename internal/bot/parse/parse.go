@@ -4,7 +4,7 @@ import (
 	"strings"
 )
 
-//nolint:gocognit,gocyclo,funlen,maintidx // 명령별 분기 수가 많지만 접두사 기반 파싱 흐름이 가장 읽기 쉽다.
+//nolint:gocognit,gocyclo,maintidx // 명령별 분기 수가 많지만 접두사 기반 파싱 흐름이 가장 읽기 쉽다.
 func ParseCommand(raw string) ParsedCommand {
 	if raw == "" || raw[0] != '!' {
 		return ParsedCommand{}

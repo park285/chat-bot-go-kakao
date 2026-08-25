@@ -85,7 +85,7 @@ func TestNormalizeLookupWords(t *testing.T) {
 	}
 }
 
-//nolint:funlen,maintidx // 별칭/신호 우선순위 시나리오를 한 테스트 표에 모으는 편이 의도를 드러낸다.
+//nolint:maintidx // 별칭/신호 우선순위 시나리오를 한 테스트 표에 모으는 편이 의도를 드러낸다.
 func TestResolve(t *testing.T) {
 	t.Parallel()
 

@@ -78,7 +78,7 @@ func TestRepositoryIdempotencyKSTAndBoundedPruneIntegration(t *testing.T) {
 	}
 }
 
-//nolint:gocyclo,funlen,wsl_v5,govet,maintidx // 하나의 disposable DB에서 stage부터 cleanup까지 lifecycle을 검증한다.
+//nolint:gocyclo,wsl_v5,govet,maintidx // 하나의 disposable DB에서 stage부터 cleanup까지 lifecycle을 검증한다.
 func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *testing.T) {
 	pool := newUsageTestPool(t)
 
