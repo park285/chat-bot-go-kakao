@@ -2,10 +2,8 @@ package app
 
 import (
 	"crypto/tls"
-	"crypto/x509"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
@@ -151,32 +149,4 @@ func TestRequireH3WebhookAllowsHTTP3WhenEnabled(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNoContent)
 	}
-}
-
-func overwriteH3ServerCertificate(t *testing.T, certFile, keyFile string) {
-	t.Helper()
-
-	certPEM, keyPEM := generateLocalhostTestCertificate(t, false)
-	if err := os.WriteFile(certFile, certPEM, 0o600); err != nil {
-		t.Fatalf("write replacement cert: %v", err)
-	}
-
-	if err := os.WriteFile(keyFile, keyPEM, 0o600); err != nil {
-		t.Fatalf("write replacement key: %v", err)
-	}
-}
-
-func certificateSerial(t *testing.T, cert *tls.Certificate) string {
-	t.Helper()
-
-	if cert == nil || len(cert.Certificate) == 0 {
-		t.Fatal("certificate chain is empty")
-	}
-
-	parsed, err := x509.ParseCertificate(cert.Certificate[0])
-	if err != nil {
-		t.Fatalf("parse certificate: %v", err)
-	}
-
-	return parsed.SerialNumber.String()
 }

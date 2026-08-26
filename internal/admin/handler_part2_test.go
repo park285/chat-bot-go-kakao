@@ -13,7 +13,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
-const testUserScope = "user::user-1"
+const (
+	testRoomID    = "room-1"
+	testUserScope = "user::user-1"
+)
 
 func TestHandlerAuditList(t *testing.T) {
 	t.Parallel()
@@ -21,7 +24,7 @@ func TestHandlerAuditList(t *testing.T) {
 	auditLog := &fakeAuditLog{
 		entries: []audit.AuditEntry{
 			{Action: "session_reset", AdminUserID: testAdminID, CreatedAt: "2026-03-13T01:00:00Z"},
-			{Action: "memory_migrate_scope", AdminUserID: testAdminID, RoomID: "room-1", UserID: "user-1", FromScope: "room-1::user-1", ToScope: testUserScope, CreatedAt: "2026-03-13T01:01:00Z"},
+			{Action: "memory_migrate_scope", AdminUserID: testAdminID, RoomID: testRoomID, UserID: "user-1", FromScope: "room-1::user-1", ToScope: testUserScope, CreatedAt: "2026-03-13T01:01:00Z"},
 			{Action: "memory_delete", AdminUserID: testAdminID, MemoryID: "m1", CreatedAt: "2026-03-13T01:02:00Z"},
 		},
 	}
@@ -66,7 +69,7 @@ func TestHandlerAuditListWithCursor(t *testing.T) {
 	auditLog := &fakeAuditLog{
 		entries: []audit.AuditEntry{
 			{Action: "session_reset", AdminUserID: testAdminID, CreatedAt: "2026-03-13T01:00:00Z"},
-			{Action: "memory_migrate_scope", AdminUserID: testAdminID, RoomID: "room-1", UserID: "user-1", FromScope: "room-1::user-1", ToScope: testUserScope, CreatedAt: "2026-03-13T01:01:00Z"},
+			{Action: "memory_migrate_scope", AdminUserID: testAdminID, RoomID: testRoomID, UserID: "user-1", FromScope: "room-1::user-1", ToScope: testUserScope, CreatedAt: "2026-03-13T01:01:00Z"},
 			{Action: "memory_delete", AdminUserID: testAdminID, MemoryID: "m1", CreatedAt: "2026-03-13T01:02:00Z"},
 		},
 	}

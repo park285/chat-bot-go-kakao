@@ -102,6 +102,7 @@ func decodeStateMeta(resp valkey.ValkeyResult) (memtypes.StateMeta, error) {
 		MigrationState:          values["migration_state"],
 		UpdatedAt:               decoder.unixMillisValue("updated_at_ms"),
 	}
+
 	if decoder.err != nil {
 		return memtypes.StateMeta{}, decoder.err
 	}
@@ -115,7 +116,12 @@ func decodeRecentMeta(resp valkey.ValkeyResult) (memtypes.RecentMeta, error) {
 		return memtypes.RecentMeta{}, fmt.Errorf("read recent meta hash: %w", err)
 	}
 
-	return decodeRecentMetaMap(values)
+	meta, err := decodeRecentMetaMap(values)
+	if err != nil {
+		return memtypes.RecentMeta{}, fmt.Errorf("decode recent meta map: %w", err)
+	}
+
+	return meta, nil
 }
 
 func decodeRecentMetaMap(values map[string]string) (memtypes.RecentMeta, error) {
@@ -133,6 +139,7 @@ func decodeRecentMetaMap(values map[string]string) (memtypes.RecentMeta, error) 
 		OverflowFlag:                 values["overflow_flag"] == "1",
 		UpdatedAt:                    decoder.unixMillisValue("updated_at_ms"),
 	}
+
 	if decoder.err != nil {
 		return memtypes.RecentMeta{}, decoder.err
 	}

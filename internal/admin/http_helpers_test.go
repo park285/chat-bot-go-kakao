@@ -136,7 +136,7 @@ func TestDecodeAdminJSONPolicy(t *testing.T) {
 			}
 
 			if tt.wantOK {
-				if payload.RoomID != "room-1" {
+				if payload.RoomID != testRoomID {
 					t.Fatalf("RoomID = %q, want room-1", payload.RoomID)
 				}
 

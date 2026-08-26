@@ -57,7 +57,10 @@ func TestMapOrSecretFileStrictParsingFromFile(t *testing.T) {
 			t.Setenv(key, sample.raw)
 			t.Setenv(key+"_FILE", "")
 
-			want, _ := envutil.Map(key)
+			want, wantErr := envutil.Map(key)
+			if wantErr != nil && len(sample.wantErr) == 0 {
+				t.Fatalf("envutil.Map(%q) error = %v", sample.raw, wantErr)
+			}
 
 			path := writeSecretFile(t, dir, "map-sample-"+strconv.Itoa(i), sample.raw, 0o600)
 			t.Setenv(key, "")

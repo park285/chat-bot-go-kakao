@@ -153,6 +153,7 @@ func TestLoadOrMigrateRejectsMalformedPresentStateMetadata(t *testing.T) {
 	}
 
 	const malformed = "private-invalid-value"
+
 	if err := client.Do(t.Context(), client.B().Hset().Key(MetaKey(sid)).FieldValue().
 		FieldValue("summary_version", malformed).
 		Build()).Error(); err != nil {
@@ -173,8 +174,11 @@ func TestDecodeRecentMetaMapRejectsMalformedPresentNumericAndTimeFields(t *testi
 	t.Parallel()
 
 	const malformed = "private-invalid-value"
+
 	for _, field := range []string{"turn_seq", "recent_turns_exact", "updated_at_ms"} {
 		t.Run(field, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := decodeRecentMetaMap(map[string]string{field: malformed})
 			if err == nil || !strings.Contains(err.Error(), field) {
 				t.Fatalf("decodeRecentMetaMap() error = %v, want malformed %s failure", err, field)

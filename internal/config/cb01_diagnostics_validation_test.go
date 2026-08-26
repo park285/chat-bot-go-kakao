@@ -15,6 +15,7 @@ func baseDiagnosticsConfig() *Config {
 
 func TestCB01PprofRequiresStrongAdminToken(t *testing.T) {
 	cfg := baseDiagnosticsConfig()
+
 	cfg.PprofListenAddr = "127.0.0.1:31061"
 	cfg.AdminToken = "0123456789abcdef0123456789abcde"
 

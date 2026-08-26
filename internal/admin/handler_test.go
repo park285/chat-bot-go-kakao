@@ -37,6 +37,7 @@ func (f *fakeAuditLog) Append(_ context.Context, entry *audit.AuditEntry) error 
 	}
 
 	f.entries = append(f.entries, *entry)
+
 	return nil
 }
 
@@ -192,18 +193,20 @@ func TestHandlerSessionReset(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 
 	rec := httptest.NewRecorder()
+
 	auditLog.onAppend = func() {
 		if rec.Body.Len() != 0 || rec.Header().Get("Content-Type") != "" {
 			t.Fatal("success response was committed before audit persistence")
 		}
 	}
+
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
 
-	if sessions.resetRoom != "room-1" || sessions.resetThread != "thread-1" || sessions.resetUser != "user-1" {
+	if sessions.resetRoom != testRoomID || sessions.resetThread != "thread-1" || sessions.resetUser != "user-1" {
 		t.Fatalf("reset args = (%q,%q,%q)", sessions.resetRoom, sessions.resetThread, sessions.resetUser)
 	}
 
@@ -236,7 +239,7 @@ func TestHandlerSessionResetFailsClosedWhenAuditAppendFails(t *testing.T) {
 		t.Fatalf("body exposes backend detail or success: %s", body)
 	}
 
-	if sessions.resetRoom != "room-1" {
+	if sessions.resetRoom != testRoomID {
 		t.Fatalf("reset room = %q, want mutation attempted once before audit failure", sessions.resetRoom)
 	}
 }
