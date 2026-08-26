@@ -83,9 +83,8 @@ func IsThreadBindingPermanentError(err error) bool {
 		return true
 	}
 
-	var pgErr *pgconn.PgError
-
-	if !errors.As(err, &pgErr) {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	if !ok {
 		return false
 	}
 
@@ -128,9 +127,8 @@ func scanThreadResolution(row pgx.Row) (ThreadResolution, error) {
 }
 
 func classifyThreadBindingError(err error) error {
-	var pgErr *pgconn.PgError
-
-	if !errors.As(err, &pgErr) {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	if !ok {
 		return err
 	}
 

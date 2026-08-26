@@ -125,8 +125,8 @@ func renderSanitizedAttributes(output *strings.Builder, tag string, attributes [
 		normalizedKey := strings.ToLower(key)
 		localKey := normalizedKey
 
-		if separator := strings.LastIndexByte(localKey, ':'); separator >= 0 {
-			localKey = localKey[separator+1:]
+		if _, suffix, found := strings.CutLast(localKey, ":"); found {
+			localKey = suffix
 		}
 
 		attributeName := key

@@ -127,7 +127,7 @@ func TestExecutionPartitionResolverAllocationBudget(t *testing.T) {
 func BenchmarkResolveExecutionPartition(b *testing.B) {
 	b.ReportAllocs()
 
-	for range b.N {
+	for b.Loop() {
 		partition, _ := ResolveExecutionPartition("user-123", "room", "thread", ExecutionLaneStandard)
 
 		executionPartitionSink = partition
@@ -137,7 +137,7 @@ func BenchmarkResolveExecutionPartition(b *testing.B) {
 func BenchmarkResolveFallbackExecutionPartition(b *testing.B) {
 	b.ReportAllocs()
 
-	for range b.N {
+	for b.Loop() {
 		partition, _ := ResolveExecutionPartition("", "room", "thread", ExecutionLaneDraw)
 
 		executionPartitionSink = partition

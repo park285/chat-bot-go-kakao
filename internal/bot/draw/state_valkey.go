@@ -140,12 +140,12 @@ func (s *ValkeyDrawStateStore) currentUsage(
 }
 
 func drawStateKeyUserPart(key string) string {
-	separator := strings.LastIndexByte(key, ':')
-	if separator < 0 || separator == len(key)-1 {
+	_, user, found := strings.CutLast(key, ":")
+	if !found || user == "" {
 		return ""
 	}
 
-	return key[separator+1:]
+	return user
 }
 
 func (s *ValkeyDrawStateStore) scanStateKeys(

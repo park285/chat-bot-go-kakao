@@ -241,11 +241,7 @@ func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *
 	errorsCh := make(chan error, 2*len(messages))
 
 	for _, message := range messages {
-		wait.Add(1)
-
-		go func(message *webhook.Message) {
-			defer wait.Done()
-
+		wait.Go(func() {
 			tx, err := pool.Begin(ctx)
 			if err != nil {
 				errorsCh <- err
@@ -266,7 +262,7 @@ func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *
 			if err := tx.Commit(ctx); err != nil {
 				errorsCh <- err
 			}
-		}(message)
+		})
 	}
 
 	wait.Wait()

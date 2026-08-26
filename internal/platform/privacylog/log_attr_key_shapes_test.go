@@ -107,7 +107,10 @@ func collectImports(file *ast.File) fileImports {
 			continue
 		}
 
-		name := path[strings.LastIndex(path, "/")+1:]
+		name := path
+		if _, suffix, found := strings.CutLast(path, "/"); found {
+			name = suffix
+		}
 
 		if spec.Name != nil {
 			name = spec.Name.Name

@@ -54,7 +54,7 @@ type CaseSearchResult struct {
 	CaseName     string  `json:"case_name"`
 	Summary      string  `json:"summary"`
 	DecisionDate string  `json:"decision_date"`
-	Similarity   float64 `json:"similarity,omitempty"`
+	Similarity   float64 `json:"similarity"`
 }
 
 // CaseDetail은 판례 상세 정보를 나타낸다.
