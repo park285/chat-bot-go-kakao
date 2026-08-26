@@ -7,6 +7,18 @@
 
 ## 미출시
 
+## v1.4.0 - 2026-08-26
+
+### 추가
+
+- Vertex AI를 일반 답변과 웹 grounding의 네이티브 provider로 추가했습니다. file-backed 인증과
+  프로젝트·리전·모델 설정을 기존 fail-closed runtime 설정 경계에서 전달합니다.
+
+### 수정
+
+- 배포 bundle이 Vertex 및 선택적 CLIProxy runtime 설정을 누락하던 문제를 고쳤습니다.
+- 사용자 응답의 출처 URL을 노출 문자열 대신 Markdown 링크로 렌더링합니다.
+
 ### 변경
 
 - **변경**: `golangci-lint` 설정에서 `exclusions.rules`와 `exclusions.paths`를 전부 제거했습니다.
