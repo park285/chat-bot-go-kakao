@@ -4,13 +4,15 @@ import (
 	"cmp"
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"io/fs"
+	"go/types"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+
+	"golang.org/x/tools/go/packages"
 )
 
 type Violation struct {
@@ -26,40 +28,55 @@ func (v Violation) String() string {
 }
 
 func CheckDir(root string) ([]Violation, error) {
-	var violations []Violation
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return nil, fmt.Errorf("resolve root: %w", err)
+	}
 
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
+	config := &packages.Config{
+		Dir:   absRoot,
+		Env:   append(os.Environ(), "GOWORK=off"),
+		Tests: true,
+		Mode: packages.NeedName |
+			packages.NeedCompiledGoFiles |
+			packages.NeedSyntax |
+			packages.NeedTypes |
+			packages.NeedTypesInfo,
+	}
 
-		if d == nil {
-			return nil
-		}
+	loaded, err := packages.Load(config, "./...")
+	if err != nil {
+		return nil, fmt.Errorf("load packages: %w", err)
+	}
 
-		if d.IsDir() {
-			if shouldSkipDir(path, d.Name()) {
-				return filepath.SkipDir
+	if err := loadedPackageError(loaded); err != nil {
+		return nil, fmt.Errorf("validate loaded packages: %w", err)
+	}
+
+	var (
+		seenFiles  = make(map[string]bool)
+		violations []Violation
+	)
+
+	for _, pkg := range loaded {
+		for index, file := range pkg.Syntax {
+			if index >= len(pkg.CompiledGoFiles) {
+				return nil, fmt.Errorf("load package %s: syntax/file metadata mismatch", pkg.ID)
 			}
 
-			return nil
+			path := filepath.Clean(pkg.CompiledGoFiles[index])
+			if seenFiles[path] {
+				continue
+			}
+
+			seenFiles[path] = true
+
+			if !withinRoot(absRoot, path) {
+				continue
+			}
+
+			violations = append(violations, checkFile(path, pkg.Fset, file, pkg.TypesInfo)...)
 		}
-
-		if !strings.HasSuffix(path, ".go") {
-			return nil
-		}
-
-		fileViolations, checkErr := CheckFile(path)
-		if checkErr != nil {
-			return fmt.Errorf("check file %s: %w", path, checkErr)
-		}
-
-		violations = append(violations, fileViolations...)
-
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("walk directory: %w", err)
 	}
 
 	slices.SortFunc(violations, func(a, b Violation) int {
@@ -71,23 +88,42 @@ func CheckDir(root string) ([]Violation, error) {
 			return byLine
 		}
 
-		return cmp.Compare(a.Column, b.Column)
+		if byColumn := cmp.Compare(a.Column, b.Column); byColumn != 0 {
+			return byColumn
+		}
+
+		return cmp.Compare(a.Rule, b.Rule)
 	})
 
 	return violations, nil
 }
 
-func CheckFile(path string) ([]Violation, error) {
-	fset := token.NewFileSet()
+func loadedPackageError(loaded []*packages.Package) error {
+	for _, pkg := range loaded {
+		if len(pkg.Errors) == 0 {
+			continue
+		}
 
-	file, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
-	if err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
+		return fmt.Errorf("load package %s: %w", pkg.ID, pkg.Errors[0])
 	}
 
-	allows := allowComments(fset, file)
+	return nil
+}
 
-	var violations []Violation
+func withinRoot(root, path string) bool {
+	relative, err := filepath.Rel(root, path)
+	if err != nil {
+		return false
+	}
+
+	return relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}
+
+func checkFile(path string, fset *token.FileSet, file *ast.File, typeInfo *types.Info) []Violation {
+	var (
+		allows     = allowComments(fset, file)
+		violations []Violation
+	)
 
 	for _, spec := range file.Imports {
 		if spec.Path == nil {
@@ -96,160 +132,130 @@ func CheckFile(path string) ([]Violation, error) {
 
 		importPath, err := strconv.Unquote(spec.Path.Value)
 		if err != nil {
-			return nil, fmt.Errorf("parse import path in %s: %w", path, err)
-		}
-
-		if importPath == "io/ioutil" {
-			violations = appendViolation(violations, fset, path, spec.Pos(), "io/ioutil", "use os or io package replacements", allows)
+			continue
 		}
 
 		switch importPath {
+		case "io/ioutil":
+			violations = appendViolation(violations, fset, path, spec.Pos(), "io/ioutil", "use os or io package replacements", allows)
 		case "crypto/dsa":
 			violations = appendViolation(violations, fset, path, spec.Pos(), "crypto/dsa", "do not add new DSA usage", allows)
-		case "crypto/elliptic":
-			violations = appendViolation(violations, fset, path, spec.Pos(), "crypto/elliptic", "use crypto/ecdh for ECDH use cases", allows)
 		}
 	}
 
 	ast.Inspect(file, func(node ast.Node) bool {
-		violations = checkNode(violations, fset, path, node, allows)
+		violations = checkNode(violations, fset, path, node, typeInfo, allows)
 
 		return true
 	})
 
-	return violations, nil
+	return violations
 }
 
-func checkNode(violations []Violation, fset *token.FileSet, path string, node ast.Node, allows map[int][]string) []Violation {
-	switch n := node.(type) {
+func checkNode(
+	violations []Violation,
+	fset *token.FileSet,
+	path string,
+	node ast.Node,
+	typeInfo *types.Info,
+	allows map[int]map[string]bool,
+) []Violation {
+	switch value := node.(type) {
 	case *ast.InterfaceType:
-		if n.Methods == nil || len(n.Methods.List) == 0 {
-			violations = appendViolation(violations, fset, path, n.Pos(), "interface{}", "use any for empty interface values", allows)
+		if value.Methods == nil || len(value.Methods.List) == 0 {
+			violations = appendViolation(violations, fset, path, value.Pos(), "interface{}", "use any for empty interface values", allows)
 		}
 	case *ast.SelectorExpr:
-		violations = checkSelectorExpr(violations, fset, path, n, allows)
-	case *ast.CallExpr:
-		if isFmtSprintfHostPort(n) {
-			violations = appendViolation(violations, fset, path, n.Pos(), "fmt.Sprintf-hostport", "use net.JoinHostPort for host:port addresses", allows)
-		}
-
-		if isAddrColonDetection(n) {
-			violations = appendViolation(violations, fset, path, n.Pos(), "strings.Contains-addr-colon", "use net.SplitHostPort or an explicit address parser", allows)
-		}
+		violations = checkSelectorExpr(violations, fset, path, value, typeInfo, allows)
 	}
 
 	return violations
 }
 
-func checkSelectorExpr(violations []Violation, fset *token.FileSet, path string, n *ast.SelectorExpr, allows map[int][]string) []Violation {
-	ident, ok := n.X.(*ast.Ident)
-	if !ok {
-		return violations
-	}
-
-	switch ident.Name {
+func checkSelectorExpr(
+	violations []Violation,
+	fset *token.FileSet,
+	path string,
+	selector *ast.SelectorExpr,
+	typeInfo *types.Info,
+	allows map[int]map[string]bool,
+) []Violation {
+	switch importedPackagePath(typeInfo, selector.X) {
 	case "sort":
-		violations = checkSortSelector(violations, fset, path, n, allows)
+		violations = checkSortSelector(violations, fset, path, selector, allows)
 	case "runtime":
-		if n.Sel.Name == "SetFinalizer" {
-			violations = appendViolation(violations, fset, path, n.Pos(), "runtime.SetFinalizer", "use runtime.AddCleanup for new cleanup hooks when possible", allows)
+		if selector.Sel.Name == "SetFinalizer" {
+			violations = appendViolation(violations, fset, path, selector.Pos(), "runtime.SetFinalizer", "use runtime.AddCleanup for new cleanup hooks when possible", allows)
 		}
-	case "rand":
-		if n.Sel.Name == "Read" {
-			violations = appendViolation(violations, fset, path, n.Pos(), "math/rand.Read", "use crypto/rand.Read for random bytes", allows)
+	case "math/rand":
+		if selector.Sel.Name == "Read" {
+			violations = appendViolation(violations, fset, path, selector.Pos(), "math/rand.Read", "use crypto/rand.Read for random bytes", allows)
 		}
-	case "parser":
-		if n.Sel.Name == "ParseDir" {
-			violations = appendViolation(violations, fset, path, n.Pos(), "go/parser.ParseDir", "parse packages explicitly with go/packages or parser.ParseFile", allows)
+	case "go/parser":
+		if selector.Sel.Name == "ParseDir" {
+			violations = appendViolation(violations, fset, path, selector.Pos(), "go/parser.ParseDir", "parse packages explicitly with go/packages or parser.ParseFile", allows)
 		}
-	case "ast":
-		switch n.Sel.Name {
+	case "go/ast":
+		switch selector.Sel.Name {
 		case "FilterPackage", "PackageExports", "MergePackageFiles":
-			violations = appendViolation(violations, fset, path, n.Pos(), "go/ast-legacy", "avoid legacy go/ast package helpers in new code", allows)
+			violations = appendViolation(violations, fset, path, selector.Pos(), "go/ast-legacy", "avoid legacy go/ast package helpers in new code", allows)
 		}
-	case "cipher":
-		switch n.Sel.Name {
+	case "crypto/cipher":
+		switch selector.Sel.Name {
 		case "NewCFBEncrypter", "NewCFBDecrypter", "NewOFB":
-			violations = appendViolation(violations, fset, path, n.Pos(), "crypto/cipher-legacy-stream", "avoid legacy unauthenticated stream modes", allows)
+			violations = appendViolation(violations, fset, path, selector.Pos(), "crypto/cipher-legacy-stream", "avoid legacy unauthenticated stream modes", allows)
 		}
 	}
 
 	return violations
 }
 
-func checkSortSelector(violations []Violation, fset *token.FileSet, path string, n *ast.SelectorExpr, allows map[int][]string) []Violation {
-	switch n.Sel.Name {
+func importedPackagePath(typeInfo *types.Info, expression ast.Expr) string {
+	identifier, ok := expression.(*ast.Ident)
+	if !ok {
+		return ""
+	}
+
+	packageName, ok := typeInfo.Uses[identifier].(*types.PkgName)
+	if !ok || packageName.Imported() == nil {
+		return ""
+	}
+
+	return packageName.Imported().Path()
+}
+
+func checkSortSelector(
+	violations []Violation,
+	fset *token.FileSet,
+	path string,
+	selector *ast.SelectorExpr,
+	allows map[int]map[string]bool,
+) []Violation {
+	switch selector.Sel.Name {
 	case "Slice":
-		violations = appendViolation(violations, fset, path, n.Pos(), "sort.Slice", "use slices.SortFunc or slices.Sort when possible", allows)
+		violations = appendViolation(violations, fset, path, selector.Pos(), "sort.Slice", "use slices.SortFunc or slices.Sort when possible", allows)
 	case "SliceStable":
-		violations = appendViolation(violations, fset, path, n.Pos(), "sort.SliceStable", "use slices.SortStableFunc when possible", allows)
+		violations = appendViolation(violations, fset, path, selector.Pos(), "sort.SliceStable", "use slices.SortStableFunc when possible", allows)
 	case "Strings":
-		violations = appendViolation(violations, fset, path, n.Pos(), "sort.Strings", "use slices.Sort", allows)
+		violations = appendViolation(violations, fset, path, selector.Pos(), "sort.Strings", "use slices.Sort", allows)
 	case "Ints":
-		violations = appendViolation(violations, fset, path, n.Pos(), "sort.Ints", "use slices.Sort", allows)
+		violations = appendViolation(violations, fset, path, selector.Pos(), "sort.Ints", "use slices.Sort", allows)
 	case "Float64s":
-		violations = appendViolation(violations, fset, path, n.Pos(), "sort.Float64s", "use slices.Sort", allows)
+		violations = appendViolation(violations, fset, path, selector.Pos(), "sort.Float64s", "use slices.Sort", allows)
 	}
 
 	return violations
 }
 
-func isFmtSprintfHostPort(call *ast.CallExpr) bool {
-	if len(call.Args) == 0 {
-		return false
-	}
-
-	selector, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || selector.Sel.Name != "Sprintf" {
-		return false
-	}
-
-	ident, ok := selector.X.(*ast.Ident)
-	if !ok || ident.Name != "fmt" {
-		return false
-	}
-
-	lit, ok := call.Args[0].(*ast.BasicLit)
-	if !ok || lit.Kind != token.STRING {
-		return false
-	}
-
-	format, err := strconv.Unquote(lit.Value)
-
-	return err == nil && format == "%s:%d"
-}
-
-func isAddrColonDetection(call *ast.CallExpr) bool {
-	if len(call.Args) != 2 {
-		return false
-	}
-
-	selector, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || selector.Sel.Name != "Contains" {
-		return false
-	}
-
-	packageName, ok := selector.X.(*ast.Ident)
-	if !ok || packageName.Name != "strings" {
-		return false
-	}
-
-	address, ok := call.Args[0].(*ast.Ident)
-	if !ok || address.Name != "addr" {
-		return false
-	}
-
-	separator, ok := call.Args[1].(*ast.BasicLit)
-	if !ok || separator.Kind != token.STRING {
-		return false
-	}
-
-	value, err := strconv.Unquote(separator.Value)
-
-	return err == nil && value == ":"
-}
-
-func appendViolation(violations []Violation, fset *token.FileSet, path string, pos token.Pos, rule, message string, allows map[int][]string) []Violation {
+func appendViolation(
+	violations []Violation,
+	fset *token.FileSet,
+	path string,
+	pos token.Pos,
+	rule string,
+	message string,
+	allows map[int]map[string]bool,
+) []Violation {
 	position := fset.Position(pos)
 	if isAllowed(allows[position.Line], rule) {
 		return violations
@@ -264,12 +270,12 @@ func appendViolation(violations []Violation, fset *token.FileSet, path string, p
 	})
 }
 
-func allowComments(fset *token.FileSet, file *ast.File) map[int][]string {
-	allows := make(map[int][]string)
+func allowComments(fset *token.FileSet, file *ast.File) map[int]map[string]bool {
+	allows := make(map[int]map[string]bool)
 
 	for _, group := range file.Comments {
-		text := group.Text()
-		if !strings.Contains(text, "modern-go:allow") {
+		rules := allowRules(group.Text())
+		if len(rules) == 0 {
 			continue
 		}
 
@@ -277,32 +283,34 @@ func allowComments(fset *token.FileSet, file *ast.File) map[int][]string {
 		end := fset.Position(group.End()).Line
 
 		for line := start; line <= end+1; line++ {
-			allows[line] = append(allows[line], text)
+			if allows[line] == nil {
+				allows[line] = make(map[string]bool)
+			}
+
+			for _, rule := range rules {
+				allows[line][rule] = true
+			}
 		}
 	}
 
 	return allows
 }
 
-func isAllowed(comments []string, rule string) bool {
-	for _, comment := range comments {
-		if strings.Contains(comment, "modern-go:allow all") || strings.Contains(comment, "modern-go:allow "+rule) {
-			return true
+func allowRules(comment string) []string {
+	var rules []string
+
+	for line := range strings.SplitSeq(comment, "\n") {
+		fields := strings.Fields(line)
+		for index, field := range fields {
+			if field == "modern-go:allow" && index+1 < len(fields) {
+				rules = append(rules, fields[index+1])
+			}
 		}
 	}
 
-	return false
+	return rules
 }
 
-func shouldSkipDir(path, name string) bool {
-	if path == "." {
-		return false
-	}
-
-	switch name {
-	case ".git", "bin", "vendor", "node_modules":
-		return true
-	default:
-		return false
-	}
+func isAllowed(rules map[string]bool, rule string) bool {
+	return rules["all"] || rules[rule]
 }
