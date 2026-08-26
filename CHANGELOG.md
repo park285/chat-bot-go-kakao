@@ -7,6 +7,15 @@
 
 ## 미출시
 
+## v1.4.1 - 2026-08-26
+
+### 수정
+
+- 관리자 변경 성공 응답보다 감사 기록을 먼저 영속화하고, 손상된 memory metadata와 잘못된
+  file-backed 설정·timeout·짧은 관리자 토큰을 fail-closed로 거부합니다.
+- shared H3 인증서 reloader와 `shared-go v2.0.3`, `iris-client-go v2.2.2`를 채택해 인증서
+  재적재와 취소된 H3 resolve 경계를 최신 계약으로 정렬했습니다.
+
 ## v1.4.0 - 2026-08-26
 
 ### 추가
