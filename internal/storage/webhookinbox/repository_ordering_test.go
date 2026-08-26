@@ -187,17 +187,13 @@ func TestRepositoryConcurrentClaimDoesNotDuplicateRow(t *testing.T) {
 
 	var workers sync.WaitGroup
 
-	workers.Add(2)
-
 	for range 2 {
-		go func() {
-			defer workers.Done()
-
+		workers.Go(func() {
 			<-start
 
 			items, err := repo.Claim(t.Context(), 1)
 			results <- claimResult{items: items.Items, err: err}
-		}()
+		})
 	}
 
 	close(start)

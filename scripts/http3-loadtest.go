@@ -71,9 +71,7 @@ func main() {
 
 	var wg sync.WaitGroup
 	for range concurrency {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for {
 				select {
 				case <-stopCtx.Done():
@@ -121,7 +119,7 @@ func main() {
 				latencies = append(latencies, elapsed)
 				latMu.Unlock()
 			}
-		}()
+		})
 	}
 
 	wg.Wait()

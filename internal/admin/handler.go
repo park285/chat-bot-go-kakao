@@ -20,7 +20,7 @@ type DependencyStatus struct {
 	Valkey   bool `json:"valkey"`
 	Postgres bool `json:"postgres"`
 	Iris     bool `json:"iris"`
-	QuotaDB  bool `json:"quotaDB,omitempty"`
+	QuotaDB  bool `json:"quotaDB"`
 }
 
 type RuntimeSummary struct {

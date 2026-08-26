@@ -190,17 +190,13 @@ func TestNicknameEventDeduperConcurrentMarkUnseenStaysBounded(t *testing.T) {
 
 	var wg sync.WaitGroup
 
-	wg.Add(goroutines)
-
 	for g := range goroutines {
-		go func(base int) {
-			defer wg.Done()
-
+		wg.Go(func() {
 			for i := range perGoroutine {
-				k := int64(base*perGoroutine + i)
+				k := int64(g*perGoroutine + i)
 				d.markUnseen(k, k)
 			}
-		}(g)
+		})
 	}
 
 	wg.Wait()

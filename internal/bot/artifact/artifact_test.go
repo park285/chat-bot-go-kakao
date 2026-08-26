@@ -248,7 +248,7 @@ func BenchmarkPrepareHTMLNearLimit(b *testing.B) {
 	b.ReportAllocs()
 	b.SetBytes(int64(len(source)))
 
-	for range b.N {
+	for b.Loop() {
 		prepared, err := Prepare(request)
 		if err != nil {
 			b.Fatalf("Prepare() error = %v", err)

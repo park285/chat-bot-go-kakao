@@ -84,15 +84,13 @@ func isRetryableReplyError(err error) bool {
 		return false
 	}
 
-	var httpErr *iris.HTTPError
+	httpErr, ok := errors.AsType[*iris.HTTPError](err)
 
-	return errors.As(err, &httpErr) && httpErr != nil && httpErr.StatusCode == http.StatusConflict
+	return ok && httpErr != nil && httpErr.StatusCode == http.StatusConflict
 }
 
 func replyRetryAfterDelay(err error, computed time.Duration) (time.Duration, bool) {
-	var httpErr *iris.HTTPError
-
-	if errors.As(err, &httpErr) && httpErr != nil && httpErr.RetryAfter > computed {
+	if httpErr, ok := errors.AsType[*iris.HTTPError](err); ok && httpErr != nil && httpErr.RetryAfter > computed {
 		return httpErr.RetryAfter, true
 	}
 

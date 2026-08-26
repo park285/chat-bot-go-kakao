@@ -29,9 +29,7 @@ func ProviderStatusCode(err error) (int, bool) {
 		return statusErr.statusCode, true
 	}
 
-	var apiErr *openai.Error
-
-	if errors.As(err, &apiErr) && apiErr.StatusCode > 0 {
+	if apiErr, ok := errors.AsType[*openai.Error](err); ok && apiErr.StatusCode > 0 {
 		return apiErr.StatusCode, true
 	}
 

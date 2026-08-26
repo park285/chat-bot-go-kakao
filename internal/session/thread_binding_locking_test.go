@@ -55,9 +55,8 @@ func TestLegacyMetadataThreadUpdateDoesNotWaitOnBindingOwnerLock(t *testing.T) {
 		WHERE session_id = $1
 	`, metadata.SessionID)
 
-	var pgErr *pgconn.PgError
-
-	if !errors.As(updateErr, &pgErr) || pgErr.Code != "55P03" {
+	pgErr, ok := errors.AsType[*pgconn.PgError](updateErr)
+	if !ok || pgErr.Code != "55P03" {
 		t.Fatalf("legacy update error = %v, want lock_not_available", updateErr)
 	}
 }
