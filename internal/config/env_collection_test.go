@@ -251,7 +251,10 @@ func TestListOrSecretFileMatchesEnvutilListSemantics(t *testing.T) {
 		t.Setenv(key, sample)
 		t.Setenv(key+"_FILE", "")
 
-		want := envutil.List(key)
+		want, wantErr := envutil.List(key)
+		if wantErr != nil {
+			t.Fatalf("envutil.List(%q) error = %v", sample, wantErr)
+		}
 
 		got, err := listOrSecretFile(key, "")
 		if err != nil {
@@ -316,7 +319,10 @@ func TestMapOrSecretFileStrictParsing(t *testing.T) {
 				t.Fatalf("mapOrSecretFile(%q) error = %v", sample.raw, err)
 			}
 
-			want := envutil.Map(key)
+			want, wantErr := envutil.Map(key)
+			if wantErr != nil {
+				t.Fatalf("envutil.Map(%q) error = %v", sample.raw, wantErr)
+			}
 			if !maps.Equal(envMapFromEntries(got), want) {
 				t.Fatalf("mapOrSecretFile(%q) = %#v, want envutil.Map parity %#v", sample.raw, got, want)
 			}

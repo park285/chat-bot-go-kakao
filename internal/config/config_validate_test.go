@@ -152,6 +152,24 @@ func TestValidate(t *testing.T) {
 	)
 }
 
+func TestValidateRejectsShortAdminTokenWhenAdminEnabled(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+	cfg.AdminToken = strings.Repeat("a", minAdminTokenBytes-1)
+
+	assertErrorContainsAll(t, cfg.Validate(), "ADMIN_TOKEN must contain at least 32 bytes when ADMIN_ENABLED is true")
+}
+
+func TestValidateRejectsNonPositiveCLIProxyTimeout(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+	cfg.CLIProxyTimeout = 0
+
+	assertErrorContainsAll(t, cfg.ValidateBot(), "CLIPROXY_TIMEOUT must be > 0")
+}
+
 func TestValidateAllowsMissingStructuredOutputAssetsWhenFeatureFlagDisabled(t *testing.T) {
 	t.Parallel()
 

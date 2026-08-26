@@ -8,7 +8,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
@@ -54,83 +53,6 @@ func TestNewBotHTTP3ServerLoadsTLS13Config(t *testing.T) {
 
 	if server.QUICConfig.DisablePathMTUDiscovery {
 		t.Fatal("DisablePathMTUDiscovery = true, want default PMTUD enabled")
-	}
-}
-
-func TestNewBotHTTP3ServerReloadsCertificateFiles(t *testing.T) {
-	t.Parallel()
-
-	certFile, keyFile := writeH3ServerCertificate(t)
-
-	reloader, err := newReloadingTLSCertificate(certFile, keyFile, nil)
-	if err != nil {
-		t.Fatalf("newReloadingTLSCertificate() error = %v", err)
-	}
-
-	clock := reloader.lastReloadAt
-
-	reloader.now = func() time.Time { return clock }
-
-	first, err := reloader.GetCertificate(&tls.ClientHelloInfo{})
-	if err != nil {
-		t.Fatalf("first GetCertificate() error = %v", err)
-	}
-
-	firstSerial := certificateSerial(t, first)
-
-	overwriteH3ServerCertificate(t, certFile, keyFile)
-
-	clock = clock.Add(defaultH3CertReloadInterval + time.Second)
-
-	second, err := reloader.GetCertificate(&tls.ClientHelloInfo{})
-	if err != nil {
-		t.Fatalf("second GetCertificate() error = %v", err)
-	}
-
-	secondSerial := certificateSerial(t, second)
-
-	if secondSerial == firstSerial {
-		t.Fatalf("certificate serial did not reload after interval: %s", secondSerial)
-	}
-}
-
-func TestNewBotHTTP3ServerKeepsPreviousCertificateWhenReloadFails(t *testing.T) {
-	t.Parallel()
-
-	certFile, keyFile := writeH3ServerCertificate(t)
-
-	reloader, err := newReloadingTLSCertificate(certFile, keyFile, nil)
-	if err != nil {
-		t.Fatalf("newReloadingTLSCertificate() error = %v", err)
-	}
-
-	clock := reloader.lastReloadAt
-
-	reloader.now = func() time.Time { return clock }
-
-	first, err := reloader.GetCertificate(&tls.ClientHelloInfo{})
-	if err != nil {
-		t.Fatalf("first GetCertificate() error = %v", err)
-	}
-
-	firstSerial := certificateSerial(t, first)
-
-	writeErr := os.WriteFile(keyFile, []byte("not a private key"), 0o600)
-	if writeErr != nil {
-		t.Fatalf("write invalid key: %v", writeErr)
-	}
-
-	clock = clock.Add(defaultH3CertReloadInterval + time.Second)
-
-	second, err := reloader.GetCertificate(&tls.ClientHelloInfo{})
-	if err != nil {
-		t.Fatalf("second GetCertificate() error = %v", err)
-	}
-
-	secondSerial := certificateSerial(t, second)
-
-	if secondSerial != firstSerial {
-		t.Fatalf("certificate serial = %s, want previous %s", secondSerial, firstSerial)
 	}
 }
 

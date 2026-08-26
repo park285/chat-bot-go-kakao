@@ -12,6 +12,7 @@ func applyValidCLIProxyRuntimeConfig(cfg *Config) {
 	cfg.CLIProxyBaseURL = "http://proxy.example/v1"
 	cfg.CLIProxyAPIKey = testCLIProxyAPIKey
 	cfg.CLIProxyModel = DefaultChatModel
+	cfg.CLIProxyTimeout = DefaultCLIProxyTimeout
 	cfg.CLIProxyMaxIdleConns = 20
 	cfg.CLIProxyMaxIdleConnsPerHost = 20
 	cfg.CLIProxyStreamTimeout = 3 * time.Minute

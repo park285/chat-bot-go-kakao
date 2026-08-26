@@ -8,10 +8,8 @@ import (
 	"github.com/park285/shared-go/v2/pkg/envutil"
 )
 
-// envutil.List/Map은 내부 StringOrFile이 *_FILE 읽기 실패를 warn 후 기본값으로 삼킨다.
-// ACL 키에서 그 기본값은 "빈 목록"이라 차단 대상이 전원 통과하는 fail-open이 된다.
-// 파싱 의미론은 envutil 본문 그대로 두고 읽기 경로만 hardening된 StringOrSecretFile로
-// 바꿔, 읽기 실패가 기동 실패로 올라오게 한다.
+// 이 패키지는 오류 문맥과 기존 fallback 인자를 보존하기 위해 collection wrapper를
+// 유지하지만, 파일 읽기는 shared-go의 strict StringOrSecretFile 한 경로만 사용한다.
 func listOrSecretFile(key, fallback string) ([]string, error) {
 	raw, err := envutil.StringOrSecretFile(key, fallback)
 	if err != nil {

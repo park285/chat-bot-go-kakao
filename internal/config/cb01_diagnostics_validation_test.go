@@ -8,9 +8,25 @@ import (
 func baseDiagnosticsConfig() *Config {
 	cfg := &Config{}
 
-	cfg.AdminToken = "admin-secret"
+	cfg.AdminToken = testAdminTokenFixture
 
 	return cfg
+}
+
+func TestCB01PprofRequiresStrongAdminToken(t *testing.T) {
+	cfg := baseDiagnosticsConfig()
+	cfg.PprofListenAddr = "127.0.0.1:31061"
+	cfg.AdminToken = "0123456789abcdef0123456789abcde"
+
+	problems := cfg.validateBotDiagnostics()
+	if !containsSubstring(problems, "ADMIN_TOKEN must contain at least 32 bytes when CHATBOTGO_PPROF_ADDR is set") {
+		t.Fatalf("expected strong admin-token requirement, got %#v", problems)
+	}
+
+	cfg.AdminToken = testAdminTokenFixture
+	if problems := cfg.validateBotDiagnostics(); containsSubstring(problems, "ADMIN_TOKEN must contain at least 32 bytes") {
+		t.Fatalf("32-byte admin token rejected, got %#v", problems)
+	}
 }
 
 func TestCB01PprofRequiresAdminTokenWhenEnabled_9c149273(t *testing.T) {

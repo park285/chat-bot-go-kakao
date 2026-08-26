@@ -323,11 +323,20 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) error {
 		return fmt.Errorf("load %s: %w", irisHTTPRespHeaderEnv, err)
 	}
 
+	cliProxyTimeout, err := envutil.DurationE("CLIPROXY_TIMEOUT", DefaultCLIProxyTimeout)
+	if err != nil {
+		return fmt.Errorf("load CLIPROXY_TIMEOUT: %w", err)
+	}
+
+	if cliProxyTimeout <= 0 {
+		return errors.New("load CLIPROXY_TIMEOUT: CLIPROXY_TIMEOUT must be > 0")
+	}
+
 	cfg.IrisClientTimeout = irisClientTimeout
 	cfg.IrisDialTimeout = irisDialTimeout
 	cfg.IrisResponseHeaderTimeout = irisResponseHeaderTimeout
 	cfg.IrisIdleConnTimeout = envutil.Duration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
-	cfg.CLIProxyTimeout = envutil.Duration("CLIPROXY_TIMEOUT", DefaultCLIProxyTimeout)
+	cfg.CLIProxyTimeout = cliProxyTimeout
 	cfg.ImageVisionTimeout = envutil.Duration("IMAGE_VISION_TIMEOUT", 90*time.Second)
 	cfg.ImageVisionMinBudget = envutil.Duration("IMAGE_VISION_MIN_BUDGET", 30*time.Second)
 	cfg.LawKeywordExtractionTimeout = envutil.Duration("LAW_KEYWORD_EXTRACTION_TIMEOUT", cfg.CLIProxyTimeout)

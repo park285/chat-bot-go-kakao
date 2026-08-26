@@ -37,9 +37,19 @@ func applyBotMentionInboxEnvConfig(cfg *Config) error {
 		return fmt.Errorf("load MENTION_INBOX_PRUNE_BATCH_SIZE: %w", err)
 	}
 
+	disabledRoomIDsRaw, err := envutil.StringOrSecretFile("MENTION_INBOX_DISABLED_ROOM_IDS", "")
+	if err != nil {
+		return fmt.Errorf("load MENTION_INBOX_DISABLED_ROOM_IDS: %w", err)
+	}
+
+	disabledUserIDsRaw, err := envutil.StringOrSecretFile("MENTION_INBOX_DISABLED_USER_IDS", "")
+	if err != nil {
+		return fmt.Errorf("load MENTION_INBOX_DISABLED_USER_IDS: %w", err)
+	}
+
 	cfg.MentionInboxEnabled = enabled
-	cfg.MentionInboxDisabledRoomIDs = mentionInboxIDListEnv("MENTION_INBOX_DISABLED_ROOM_IDS")
-	cfg.MentionInboxDisabledUserIDs = mentionInboxIDListEnv("MENTION_INBOX_DISABLED_USER_IDS")
+	cfg.MentionInboxDisabledRoomIDs = parseMentionInboxIDList(disabledRoomIDsRaw)
+	cfg.MentionInboxDisabledUserIDs = parseMentionInboxIDList(disabledUserIDsRaw)
 	cfg.MentionInboxRecentWindow = recentWindow
 	cfg.MentionInboxRetention = retention
 	cfg.MentionInboxPruneInterval = pruneInterval
@@ -62,8 +72,8 @@ func mentionInboxDurationEnv(key string, defaultValue time.Duration) (time.Durat
 	return value, nil
 }
 
-func mentionInboxIDListEnv(key string) []string {
-	raw := strings.TrimSpace(os.Getenv(key))
+func parseMentionInboxIDList(raw string) []string {
+	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil
 	}

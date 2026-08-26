@@ -23,7 +23,10 @@ func TestListOrSecretFileMatchesEnvutilListSemanticsFromFile(t *testing.T) {
 		t.Setenv(key, sample)
 		t.Setenv(key+"_FILE", "")
 
-		want := envutil.List(key)
+		want, wantErr := envutil.List(key)
+		if wantErr != nil {
+			t.Fatalf("envutil.List(%q) error = %v", sample, wantErr)
+		}
 
 		path := writeSecretFile(t, dir, "sample-"+strconv.Itoa(i), sample, 0o600)
 		t.Setenv(key, "")
@@ -54,7 +57,7 @@ func TestMapOrSecretFileStrictParsingFromFile(t *testing.T) {
 			t.Setenv(key, sample.raw)
 			t.Setenv(key+"_FILE", "")
 
-			want := envutil.Map(key)
+			want, _ := envutil.Map(key)
 
 			path := writeSecretFile(t, dir, "map-sample-"+strconv.Itoa(i), sample.raw, 0o600)
 			t.Setenv(key, "")

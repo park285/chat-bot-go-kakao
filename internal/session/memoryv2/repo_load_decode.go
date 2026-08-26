@@ -4,7 +4,6 @@ import (
 	jsonv2 "encoding/json/v2"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -48,6 +47,11 @@ func decodeV2RecentOnlySnapshot(sid string, recentValues []string, recentMetaVal
 		return memtypes.Snapshot{}, fmt.Errorf("decode recent turns: %w", err)
 	}
 
+	recentMeta, err := decodeRecentMetaMap(recentMetaValues)
+	if err != nil {
+		return memtypes.Snapshot{}, fmt.Errorf("decode recent meta: %w", err)
+	}
+
 	return memtypes.Snapshot{
 		SID: sid,
 		State: memtypes.CanonicalState{
@@ -60,7 +64,7 @@ func decodeV2RecentOnlySnapshot(sid string, recentValues []string, recentMetaVal
 			MigrationState:  "append_only",
 		},
 		Recent:     recent,
-		RecentMeta: decodeRecentMetaMap(recentMetaValues),
+		RecentMeta: recentMeta,
 	}, nil
 }
 
@@ -85,18 +89,24 @@ func decodeStateMeta(resp valkey.ValkeyResult) (memtypes.StateMeta, error) {
 		return memtypes.StateMeta{}, fmt.Errorf("read state meta hash: %w", err)
 	}
 
-	return memtypes.StateMeta{
-		SchemaVersion:           parseInt(values["schema_version"]),
-		SummaryVersion:          int64(parseInt(values["summary_version"])),
-		SegmentSeq:              int64(parseInt(values["segment_seq"])),
-		LastCompactedTurnID:     int64(parseInt(values["last_compacted_turn_id"])),
-		LastCompactedExchangeID: int64(parseInt(values["last_compacted_exchange_id"])),
+	decoder := persistedMetaDecoder{values: values}
+	meta := memtypes.StateMeta{
+		SchemaVersion:           decoder.intValue("schema_version"),
+		SummaryVersion:          decoder.int64Value("summary_version"),
+		SegmentSeq:              decoder.int64Value("segment_seq"),
+		LastCompactedTurnID:     decoder.int64Value("last_compacted_turn_id"),
+		LastCompactedExchangeID: decoder.int64Value("last_compacted_exchange_id"),
 		StateHash:               values["state_hash"],
-		MergeVersion:            parseInt(values["merge_version"]),
-		RendererVersion:         parseInt(values["renderer_version"]),
+		MergeVersion:            decoder.intValue("merge_version"),
+		RendererVersion:         decoder.intValue("renderer_version"),
 		MigrationState:          values["migration_state"],
-		UpdatedAt:               parseUnixMillis(values["updated_at_ms"]),
-	}, nil
+		UpdatedAt:               decoder.unixMillisValue("updated_at_ms"),
+	}
+	if decoder.err != nil {
+		return memtypes.StateMeta{}, decoder.err
+	}
+
+	return meta, nil
 }
 
 func decodeRecentMeta(resp valkey.ValkeyResult) (memtypes.RecentMeta, error) {
@@ -105,45 +115,90 @@ func decodeRecentMeta(resp valkey.ValkeyResult) (memtypes.RecentMeta, error) {
 		return memtypes.RecentMeta{}, fmt.Errorf("read recent meta hash: %w", err)
 	}
 
-	return decodeRecentMetaMap(values), nil
+	return decodeRecentMetaMap(values)
 }
 
-func decodeRecentMetaMap(values map[string]string) memtypes.RecentMeta {
-	return memtypes.RecentMeta{
-		TurnSeq:                      int64(parseInt(values["turn_seq"])),
-		ExchangeSeq:                  int64(parseInt(values["exchange_seq"])),
-		RecentTurnsExact:             parseInt(values["recent_turns_exact"]),
-		RecentExchangesExact:         parseInt(values["recent_exchanges_exact"]),
-		RecentReplayTokensEst:        parseInt(values["recent_replay_tokens_est"]),
-		LastRequestInputTokens:       parseInt(values["last_request_input_tokens_actual"]),
-		LastRequestOutputTokens:      parseInt(values["last_request_output_tokens_actual"]),
-		LastRequestCachedInputTokens: parseInt(values["last_request_cached_input_tokens"]),
+func decodeRecentMetaMap(values map[string]string) (memtypes.RecentMeta, error) {
+	decoder := persistedMetaDecoder{values: values}
+	meta := memtypes.RecentMeta{
+		TurnSeq:                      decoder.int64Value("turn_seq"),
+		ExchangeSeq:                  decoder.int64Value("exchange_seq"),
+		RecentTurnsExact:             decoder.intValue("recent_turns_exact"),
+		RecentExchangesExact:         decoder.intValue("recent_exchanges_exact"),
+		RecentReplayTokensEst:        decoder.intValue("recent_replay_tokens_est"),
+		LastRequestInputTokens:       decoder.intValue("last_request_input_tokens_actual"),
+		LastRequestOutputTokens:      decoder.intValue("last_request_output_tokens_actual"),
+		LastRequestCachedInputTokens: decoder.intValue("last_request_cached_input_tokens"),
 		LastModel:                    values["last_model"],
 		OverflowFlag:                 values["overflow_flag"] == "1",
-		UpdatedAt:                    parseUnixMillis(values["updated_at_ms"]),
+		UpdatedAt:                    decoder.unixMillisValue("updated_at_ms"),
 	}
+	if decoder.err != nil {
+		return memtypes.RecentMeta{}, decoder.err
+	}
+
+	return meta, nil
 }
 
-func parseInt(value string) int {
-	if strings.TrimSpace(value) == "" {
+type persistedMetaDecoder struct {
+	values map[string]string
+	err    error
+}
+
+func (d *persistedMetaDecoder) intValue(field string) int {
+	if d.err != nil {
+		return 0
+	}
+
+	value, present := d.values[field]
+	if !present {
 		return 0
 	}
 
 	out, err := strconv.Atoi(value)
 	if err != nil {
+		d.err = fmt.Errorf("persisted field %s must be an integer", field)
+
 		return 0
 	}
 
 	return out
 }
 
-func parseUnixMillis(value string) time.Time {
-	if strings.TrimSpace(value) == "" {
+func (d *persistedMetaDecoder) int64Value(field string) int64 {
+	if d.err != nil {
+		return 0
+	}
+
+	value, present := d.values[field]
+	if !present {
+		return 0
+	}
+
+	out, err := strconv.ParseInt(value, 10, 64)
+	if err != nil {
+		d.err = fmt.Errorf("persisted field %s must be an int64", field)
+
+		return 0
+	}
+
+	return out
+}
+
+func (d *persistedMetaDecoder) unixMillisValue(field string) time.Time {
+	if d.err != nil {
+		return time.Time{}
+	}
+
+	value, present := d.values[field]
+	if !present {
 		return time.Time{}
 	}
 
 	ms, err := strconv.ParseInt(value, 10, 64)
 	if err != nil {
+		d.err = fmt.Errorf("persisted field %s must be Unix milliseconds", field)
+
 		return time.Time{}
 	}
 

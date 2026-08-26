@@ -5,6 +5,8 @@ import (
 	"strings"
 )
 
+const minAdminTokenBytes = 32
+
 func (c *Config) validateShared() []string {
 	problems := make([]string, 0, 24)
 
@@ -95,8 +97,11 @@ func appendAdminRequirementProblems(problems []string, enabled bool, token strin
 		return problems
 	}
 
-	if token == "" {
+	trimmedToken := strings.TrimSpace(token)
+	if trimmedToken == "" {
 		problems = append(problems, "ADMIN_TOKEN is required when ADMIN_ENABLED is true")
+	} else if len(trimmedToken) < minAdminTokenBytes {
+		problems = append(problems, "ADMIN_TOKEN must contain at least 32 bytes when ADMIN_ENABLED is true")
 	}
 
 	if userIDCount == 0 {

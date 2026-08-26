@@ -1,7 +1,6 @@
 package app
 
 import (
-	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -129,31 +128,6 @@ func TestCB01ReadyRuntimeNotRegisteredWithoutAdminOrPublic_e40db99f(t *testing.T
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("/ready/runtime status = %d, want 404 when neither admin nor public", rec.Code)
-	}
-}
-
-func TestCB01H3CertNotReparsedPerHandshake_679125bf(t *testing.T) {
-	t.Parallel()
-
-	certFile, keyFile := writeH3ServerCertificate(t)
-
-	reloader, err := newReloadingTLSCertificate(certFile, keyFile, nil)
-	if err != nil {
-		t.Fatalf("newReloadingTLSCertificate() error = %v", err)
-	}
-
-	clock := reloader.lastReloadAt
-
-	reloader.now = func() time.Time { return clock }
-
-	for range 50 {
-		if _, err := reloader.GetCertificate(&tls.ClientHelloInfo{}); err != nil {
-			t.Fatalf("GetCertificate() error = %v", err)
-		}
-	}
-
-	if !reloader.lastReloadAt.Equal(clock) {
-		t.Fatalf("lastReloadAt advanced within interval: %v != %v", reloader.lastReloadAt, clock)
 	}
 }
 

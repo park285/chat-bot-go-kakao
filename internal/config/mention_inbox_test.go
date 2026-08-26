@@ -55,6 +55,38 @@ func TestApplyBotMentionInboxEnvConfigLoadsRoomAndUserOptOuts(t *testing.T) {
 	}
 }
 
+func TestApplyBotMentionInboxEnvConfigLoadsStrictFileBackedOptOuts(t *testing.T) {
+	roomFile := writeSecretFile(t, t.TempDir(), "disabled-rooms", "123,456\n", 0o600)
+	userFile := writeSecretFile(t, t.TempDir(), "disabled-users", "789,101112\n", 0o600)
+	t.Setenv("MENTION_INBOX_DISABLED_ROOM_IDS", "")
+	t.Setenv("MENTION_INBOX_DISABLED_ROOM_IDS_FILE", roomFile)
+	t.Setenv("MENTION_INBOX_DISABLED_USER_IDS", "")
+	t.Setenv("MENTION_INBOX_DISABLED_USER_IDS_FILE", userFile)
+
+	cfg := &Config{}
+	if err := applyBotMentionInboxEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotMentionInboxEnvConfig() error = %v", err)
+	}
+
+	if got := strings.Join(cfg.MentionInboxDisabledRoomIDs, ","); got != "123,456" {
+		t.Fatalf("MentionInboxDisabledRoomIDs = %q, want %q", got, "123,456")
+	}
+
+	if got := strings.Join(cfg.MentionInboxDisabledUserIDs, ","); got != "789,101112" {
+		t.Fatalf("MentionInboxDisabledUserIDs = %q, want %q", got, "789,101112")
+	}
+}
+
+func TestApplyBotMentionInboxEnvConfigRejectsUnreadableOptOutFile(t *testing.T) {
+	t.Setenv("MENTION_INBOX_DISABLED_ROOM_IDS", "")
+	t.Setenv("MENTION_INBOX_DISABLED_ROOM_IDS_FILE", t.TempDir()+"/missing")
+
+	err := applyBotMentionInboxEnvConfig(&Config{})
+	if err == nil || !strings.Contains(err.Error(), "MENTION_INBOX_DISABLED_ROOM_IDS") {
+		t.Fatalf("applyBotMentionInboxEnvConfig() error = %v, want strict file failure", err)
+	}
+}
+
 func TestValidateBotMentionInboxAcceptsCanonicalRoomAndUserOptOuts(t *testing.T) {
 	cfg := &Config{
 		MentionInboxEnabled:         true,

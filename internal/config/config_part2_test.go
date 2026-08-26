@@ -211,7 +211,7 @@ func newValidSharedConfig() *Config {
 		MetricsEnabled:       true,
 		ReadyCacheTTL:        time.Second,
 		AdminEnabled:         true,
-		AdminToken:           "secret",
+		AdminToken:           testAdminTokenFixture,
 		AdminUserIDs:         []string{"admin-1"},
 		AdminUserRoles:       map[string]string{"admin-1": "viewer"},
 		AdminRoomIDs:         []string{"room-admin-1"},

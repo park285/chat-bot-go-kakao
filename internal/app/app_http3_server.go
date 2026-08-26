@@ -2,12 +2,10 @@ package app
 
 import (
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
 
 	"github.com/park285/shared-go/v2/pkg/h3"
 	"github.com/quic-go/quic-go/http3"
@@ -20,7 +18,9 @@ func newBotHTTP3Server(cfg *config.Config, handler http.Handler, logger *slog.Lo
 		logger = slog.Default()
 	}
 
-	certReloader, err := newReloadingTLSCertificate(cfg.H3CertFile, cfg.H3KeyFile, logger)
+	certReloader, err := h3.NewCertificateReloader(cfg.H3CertFile, cfg.H3KeyFile, h3.CertificateReloaderOptions{
+		Logger: logger,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("load h3 certificate: %w", err)
 	}
@@ -35,14 +35,9 @@ func newBotHTTP3Server(cfg *config.Config, handler http.Handler, logger *slog.Lo
 			return nil, errors.New("CHATBOTGO_H3_CLIENT_CA_FILE is required when CHATBOTGO_H3_REQUIRE_CLIENT_CERT is enabled")
 		}
 
-		pemBytes, err := os.ReadFile(cfg.H3ClientCAFile)
+		pool, err := h3.LoadCertificatePool(cfg.H3ClientCAFile)
 		if err != nil {
-			return nil, fmt.Errorf("read h3 client CA file: %w", err)
-		}
-
-		pool := x509.NewCertPool()
-		if !pool.AppendCertsFromPEM(pemBytes) {
-			return nil, errors.New("parse h3 client CA file")
+			return nil, fmt.Errorf("load h3 client CA file: %w", err)
 		}
 
 		tlsCfg.ClientCAs = pool

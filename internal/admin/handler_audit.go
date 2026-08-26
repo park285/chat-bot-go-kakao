@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 
@@ -126,15 +125,17 @@ func auditEffectiveOffset(offset int, cursor string) (int, error) {
 	return effectiveOffset, nil
 }
 
-func (h *Handler) recordAudit(ctx context.Context, r *http.Request, entry *audit.AuditEntry) {
+func (h *Handler) recordAudit(ctx context.Context, r *http.Request, entry *audit.AuditEntry) error {
 	if h == nil || h.auditLog == nil {
-		return
+		return audit.ErrAuditLogUnavailable
 	}
 
 	entry.AdminUserID = strings.TrimSpace(r.Header.Get(HeaderAdminUserID))
 	if err := h.auditLog.Append(ctx, entry); err != nil {
-		slog.Warn("admin_audit_append_failed", slog.Any("error", err), slog.String("action", entry.Action))
+		return fmt.Errorf("append admin audit entry: %w", err)
 	}
+
+	return nil
 }
 
 func sanitizeAuditEntries(entries []audit.AuditEntry) []auditEntryPreview {

@@ -176,17 +176,23 @@ func (h *Handler) handleSessionReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := h.recordAudit(r.Context(), r, &audit.AuditEntry{
+		Action:   "session_reset",
+		RoomID:   req.RoomID,
+		ThreadID: req.ThreadID,
+		UserID:   req.UserID,
+	}); err != nil {
+		h.deniedLogger().Warn("admin_audit_append_failed", "action", "session_reset")
+		writeError(w, http.StatusInternalServerError, "admin session audit failed")
+
+		return
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		jsonFieldStatus: "ok",
 		"roomId":        strings.TrimSpace(req.RoomID),
 		"threadId":      strings.TrimSpace(req.ThreadID),
 		"userId":        strings.TrimSpace(req.UserID),
-	})
-	h.recordAudit(r.Context(), r, &audit.AuditEntry{
-		Action:   "session_reset",
-		RoomID:   req.RoomID,
-		ThreadID: req.ThreadID,
-		UserID:   req.UserID,
 	})
 }
 

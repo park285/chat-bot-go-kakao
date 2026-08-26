@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -165,6 +166,19 @@ func TestApplyBotClientTimeoutEnvConfig_DefaultsLawKeywordTimeoutToCLIProxyTimeo
 
 	if cfg.LawKeywordExtractionTimeout != 17*time.Second {
 		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, 17*time.Second)
+	}
+}
+
+func TestApplyBotClientTimeoutEnvConfigRejectsInvalidCLIProxyTimeout(t *testing.T) {
+	for _, value := range []string{"not-a-duration", "0s", "-1s"} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv("CLIPROXY_TIMEOUT", value)
+
+			err := applyBotClientTimeoutEnvConfig(&Config{})
+			if err == nil || !strings.Contains(err.Error(), "CLIPROXY_TIMEOUT") {
+				t.Fatalf("applyBotClientTimeoutEnvConfig() error = %v, want strict positive timeout failure", err)
+			}
+		})
 	}
 }
 

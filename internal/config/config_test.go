@@ -12,6 +12,7 @@ import (
 const (
 	testPostgresURL                            = "postgres://localhost/chatbot"
 	testCLIProxyAPIKey                         = "proxy-key"
+	testAdminTokenFixture                      = "0123456789abcdef0123456789abcdef"
 	testIrisWebhookFixture, testIrisBotFixture = "test-webhook-token", "test-bot-token"
 	testBoolTrue                               = "true"
 )
@@ -175,7 +176,7 @@ func setLoadTestEnv(t *testing.T) {
 	}
 
 	t.Setenv("ADMIN_TOKEN", "")
-	t.Setenv("ADMIN_TOKEN_FILE", writeSecretFile(t, t.TempDir(), "admin-token", "admin-secret", 0o600))
+	t.Setenv("ADMIN_TOKEN_FILE", writeSecretFile(t, t.TempDir(), "admin-token", testAdminTokenFixture, 0o600))
 
 	t.Setenv("CHATBOTGO_METRICS_AUTH_TOKEN", "")
 	t.Setenv("CHATBOTGO_METRICS_AUTH_TOKEN_FILE",
@@ -282,7 +283,7 @@ func assertLoadedAdminConfig(t *testing.T, cfg *Config) {
 func assertLoadedAdminIdentityConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	if !cfg.AdminEnabled || cfg.AdminToken != "admin-secret" || len(cfg.AdminUserIDs) != 2 || cfg.AdminUserIDs[0] != "admin-1" || cfg.AdminUserIDs[1] != "admin-2" {
+	if !cfg.AdminEnabled || cfg.AdminToken != testAdminTokenFixture || len(cfg.AdminUserIDs) != 2 || cfg.AdminUserIDs[0] != "admin-1" || cfg.AdminUserIDs[1] != "admin-2" {
 		t.Fatalf("admin config = (%t,%q,%#v)", cfg.AdminEnabled, cfg.AdminToken, cfg.AdminUserIDs)
 	}
 }

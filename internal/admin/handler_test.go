@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -21,10 +22,20 @@ type fakeSessions struct {
 }
 
 type fakeAuditLog struct {
-	entries []audit.AuditEntry
+	entries   []audit.AuditEntry
+	appendErr error
+	onAppend  func()
 }
 
 func (f *fakeAuditLog) Append(_ context.Context, entry *audit.AuditEntry) error {
+	if f.onAppend != nil {
+		f.onAppend()
+	}
+
+	if f.appendErr != nil {
+		return f.appendErr
+	}
+
 	f.entries = append(f.entries, *entry)
 	return nil
 }
@@ -181,6 +192,11 @@ func TestHandlerSessionReset(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 
 	rec := httptest.NewRecorder()
+	auditLog.onAppend = func() {
+		if rec.Body.Len() != 0 || rec.Header().Get("Content-Type") != "" {
+			t.Fatal("success response was committed before audit persistence")
+		}
+	}
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
@@ -193,6 +209,35 @@ func TestHandlerSessionReset(t *testing.T) {
 
 	if len(auditLog.entries) != 1 || auditLog.entries[0].Action != "session_reset" || auditLog.entries[0].AdminUserID != testAdminID {
 		t.Fatalf("audit entries = %#v", auditLog.entries)
+	}
+}
+
+func TestHandlerSessionResetFailsClosedWhenAuditAppendFails(t *testing.T) {
+	t.Parallel()
+
+	sessions := &fakeSessions{}
+	auditLog := &fakeAuditLog{appendErr: errors.New("sensitive backend detail")}
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, auditLog)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1"}`))
+	req.Header.Set(HeaderAdminToken, "secret")
+	req.Header.Set(HeaderAdminUserID, testAdminID)
+	req.Header.Set("Content-Type", "application/json")
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
+	}
+
+	body := rec.Body.String()
+	if strings.Contains(body, "sensitive backend detail") || strings.Contains(body, `"status":"ok"`) {
+		t.Fatalf("body exposes backend detail or success: %s", body)
+	}
+
+	if sessions.resetRoom != "room-1" {
+		t.Fatalf("reset room = %q, want mutation attempted once before audit failure", sessions.resetRoom)
 	}
 }
 

@@ -18,6 +18,7 @@ func (c *Config) validateBotCLIProxy() []string {
 	}
 
 	problems = appendCLIProxyProvider(problems, c.CLIProxyProvider)
+	problems = appendPositiveDuration(problems, int64(c.CLIProxyTimeout), "CLIPROXY_TIMEOUT must be > 0")
 	problems = appendMinInt(problems, c.CLIProxyMaxIdleConns, 1, "CLIPROXY_MAX_IDLE_CONNS must be >= 1")
 	problems = appendMinInt(problems, c.CLIProxyMaxIdleConnsPerHost, 1, "CLIPROXY_MAX_IDLE_CONNS_PER_HOST must be >= 1")
 

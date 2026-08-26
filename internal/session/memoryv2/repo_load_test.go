@@ -141,6 +141,65 @@ func TestLoadOrMigrateStateOnlySnapshotPreservesSummaryState(t *testing.T) {
 	}
 }
 
+func TestLoadOrMigrateRejectsMalformedPresentStateMetadata(t *testing.T) {
+	t.Parallel()
+
+	repo, _, client := newTestRepository(t)
+	sid := "sid-malformed-state-meta"
+	stateJSON := mustMarshalState(t, &memtypes.CanonicalState{SchemaVersion: 1})
+
+	if err := client.Do(t.Context(), client.B().Set().Key(StateKey(sid)).Value(stateJSON).Build()).Error(); err != nil {
+		t.Fatalf("Set(state) error = %v", err)
+	}
+
+	const malformed = "private-invalid-value"
+	if err := client.Do(t.Context(), client.B().Hset().Key(MetaKey(sid)).FieldValue().
+		FieldValue("summary_version", malformed).
+		Build()).Error(); err != nil {
+		t.Fatalf("Hset(meta) error = %v", err)
+	}
+
+	_, err := repo.LoadOrMigrate(t.Context(), sid)
+	if err == nil || !strings.Contains(err.Error(), "summary_version") {
+		t.Fatalf("LoadOrMigrate() error = %v, want malformed summary_version failure", err)
+	}
+
+	if strings.Contains(err.Error(), malformed) {
+		t.Fatalf("LoadOrMigrate() error exposes persisted value: %v", err)
+	}
+}
+
+func TestDecodeRecentMetaMapRejectsMalformedPresentNumericAndTimeFields(t *testing.T) {
+	t.Parallel()
+
+	const malformed = "private-invalid-value"
+	for _, field := range []string{"turn_seq", "recent_turns_exact", "updated_at_ms"} {
+		t.Run(field, func(t *testing.T) {
+			_, err := decodeRecentMetaMap(map[string]string{field: malformed})
+			if err == nil || !strings.Contains(err.Error(), field) {
+				t.Fatalf("decodeRecentMetaMap() error = %v, want malformed %s failure", err, field)
+			}
+
+			if strings.Contains(err.Error(), malformed) {
+				t.Fatalf("decodeRecentMetaMap() error exposes persisted value: %v", err)
+			}
+		})
+	}
+}
+
+func TestDecodeRecentMetaMapKeepsAbsentOptionalFieldsAtZeroValues(t *testing.T) {
+	t.Parallel()
+
+	meta, err := decodeRecentMetaMap(nil)
+	if err != nil {
+		t.Fatalf("decodeRecentMetaMap(nil) error = %v", err)
+	}
+
+	if meta.TurnSeq != 0 || meta.RecentTurnsExact != 0 || !meta.UpdatedAt.IsZero() {
+		t.Fatalf("decodeRecentMetaMap(nil) = %#v, want documented zero values", meta)
+	}
+}
+
 func mustMarshalState(t *testing.T, state *memtypes.CanonicalState) string {
 	t.Helper()
 

@@ -6,8 +6,11 @@ func (c *Config) validateBotDiagnostics() []string {
 	problems := c.validateBotMetricsExposure()
 
 	if strings.TrimSpace(c.PprofListenAddr) != "" {
-		if strings.TrimSpace(c.AdminToken) == "" {
+		trimmedToken := strings.TrimSpace(c.AdminToken)
+		if trimmedToken == "" {
 			problems = append(problems, "ADMIN_TOKEN is required when CHATBOTGO_PPROF_ADDR is set (pprof must be admin-authenticated)")
+		} else if len(trimmedToken) < minAdminTokenBytes {
+			problems = append(problems, "ADMIN_TOKEN must contain at least 32 bytes when CHATBOTGO_PPROF_ADDR is set")
 		}
 
 		if !isLoopbackBindAddr(c.PprofListenAddr) && !c.PprofAllowNonLoopback {
