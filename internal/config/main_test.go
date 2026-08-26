@@ -218,6 +218,7 @@ func envutilImportNames(file *ast.File) map[string]bool {
 		if _, suffix, found := strings.CutLast(path, "/"); found {
 			name = suffix
 		}
+
 		names[name] = true
 	}
 
