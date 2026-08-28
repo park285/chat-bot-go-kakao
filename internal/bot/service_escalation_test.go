@@ -113,6 +113,26 @@ func TestServiceDoesNotAttributeUncorroboratedUserPromptBlockToUser(t *testing.T
 	}
 }
 
+func TestServiceAttributesImagePromptBlockToUser(t *testing.T) {
+	t.Parallel()
+
+	tracker := &fakeTracker{}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
+		AsyncOptions:      AsyncOptions{},
+		EscalationTracker: tracker,
+	})
+
+	svc.handleGuardFailure(t.Context(), &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, &promptguard.BlockedError{
+		Decision: promptguard.DecisionBlock,
+		Families: []string{"jailbreak"},
+		Source:   string(promptguard.SourceImagePrompt),
+	})
+
+	if tracker.recordCalls != 1 {
+		t.Fatalf("recordCalls = %d, want 1 for image-prompt guard block", tracker.recordCalls)
+	}
+}
+
 func TestServiceAllowsUnmutedUser(t *testing.T) {
 	t.Parallel()
 

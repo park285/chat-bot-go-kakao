@@ -191,10 +191,11 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       # 볼륨 재초기화 시 scripts/init-db/01-init-chatbot-roles.sh가 비특권 롤을 다시 만든다.
       CHATBOT_DB_PASSWORD: ${CHATBOT_DB_PASSWORD:?CHATBOT_DB_PASSWORD must be set}
+      CHATBOT_DB_MIGRATOR_PASSWORD: ${CHATBOT_DB_MIGRATOR_PASSWORD:?CHATBOT_DB_MIGRATOR_PASSWORD must be set}
       POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?POSTGRES_EXPORTER_PASSWORD must be set}
       # PG18 parent mount를 사용하되 기존 named volume의 pgdata 상대 경로는 유지한다.
       # builtin provider는 정렬을 libc에 위임하지 않아 base image가 glibc↔musl로 바뀌어도 기존 인덱스가 유효하다.
-      POSTGRES_INITDB_ARGS: "--locale-provider=builtin --builtin-locale=C.UTF-8 --encoding=UTF8"
+      POSTGRES_INITDB_ARGS: "--data-checksums --locale-provider=builtin --builtin-locale=C.UTF-8 --encoding=UTF8"
       PGDATA: /var/lib/postgresql/pgdata
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"

@@ -73,7 +73,7 @@ func (c *ValkeySessionCatalog) DeleteSession(ctx context.Context, roomID, userID
 	locker.Lock(sessionID)
 	defer locker.Unlock(sessionID)
 
-	deleteKeys := append(sessionLifecycleKeys(sessionID), memoryv2.PinnedKey(sessionID))
+	deleteKeys := append(sessionLifecycleKeys(sessionID), memoryv2.PinnedKey(sessionID), legacySessionTranscriptKey(sessionID))
 
 	results := client.DoMulti(ctx,
 		client.B().Zrem().Key(memoryv2.SessionIndexKey(roomID, userID)).Member(sessionID).Build(),
@@ -214,6 +214,7 @@ func (c *ValkeySessionCatalog) PinSession(ctx context.Context, sessionID string)
 
 	commands := []valkey.Completed{
 		builder.Set().Key(memoryv2.PinnedKey(sessionID)).Value("1").Build(),
+		builder.Del().Key(legacySessionTranscriptKey(sessionID)).Build(),
 	}
 	for _, key := range sessionLifecycleKeys(sessionID) {
 		commands = append(commands, builder.Persist().Key(key).Build())
@@ -250,6 +251,7 @@ func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID strin
 
 	commands := []valkey.Completed{
 		builder.Del().Key(memoryv2.PinnedKey(sessionID)).Build(),
+		builder.Del().Key(legacySessionTranscriptKey(sessionID)).Build(),
 	}
 	for _, key := range sessionLifecycleKeys(sessionID) {
 		commands = append(commands, builder.Expire().Key(key).Seconds(ttlSec).Build())
@@ -272,6 +274,12 @@ func sessionStorageKeys(sessionID string) []string {
 
 func sessionLifecycleKeys(sessionID string) []string {
 	return sessionStorageKeys(sessionID)
+}
+
+// legacySessionTranscriptKey는 퇴역한 transcript를 수명주기 조작 없이 삭제하기 위한
+// fade-out 경계다. 운영 key scan이 한 보존 주기 동안 0건임을 확인하면 이 정리 경로를 제거한다.
+func legacySessionTranscriptKey(sessionID string) string {
+	return fmt.Sprintf("chatbot:session:{%s}", sessionID)
 }
 
 // GhostPrune는 실제로 유효하지 않은 세션 인덱스 엔트리를 제거한다.

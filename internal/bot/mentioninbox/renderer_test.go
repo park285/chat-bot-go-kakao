@@ -13,6 +13,7 @@ func TestRenderDigestUsesCanonicalNameAndTenMinuteInclusiveBoundary(t *testing.T
 	items := []Item{{
 		RoomID:             "18398338829933617",
 		SourceMessageID:    "3885416235981082626",
+		SourceThreadScope:  1,
 		SenderUserID:       "sender-1",
 		SenderNameSnapshot: "old name",
 		MentionedAt:        returnedAt.Add(-10 * time.Minute),
@@ -58,6 +59,53 @@ func TestRenderDigestFallsBackToSnapshotAndUnknownUser(t *testing.T) {
 	}
 }
 
+func TestRenderDigestDistinguishesOrdinaryThreadAndUnknownSourceContext(t *testing.T) {
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
+	items := []Item{
+		{
+			RoomID:            "18398338829933617",
+			SourceMessageID:   "3885416235981082626",
+			SourceThreadScope: 1,
+			SenderUserID:      "ordinary",
+			MentionedAt:       returnedAt.Add(-time.Hour),
+		},
+		{
+			RoomID:            "18398338829933617",
+			SourceMessageID:   "3885416235981082999",
+			SourceThreadID:    "3885416235981082626",
+			SourceThreadScope: 2,
+			SenderUserID:      "thread",
+			MentionedAt:       returnedAt.Add(-time.Hour),
+		},
+		{
+			RoomID:            "18398338829933617",
+			SourceMessageID:   "3885416235981083000",
+			SourceThreadScope: 0,
+			SenderUserID:      "unknown",
+			MentionedAt:       returnedAt.Add(-time.Hour),
+		},
+	}
+
+	body, err := RenderDigest(Claim{ReturnedAt: returnedAt}, items, nil)
+	if err != nil {
+		t.Fatalf("RenderDigest() error = %v", err)
+	}
+
+	for _, want := range []string{
+		"[메시지로 이동](https://short.holoshi.com/k/m/18398338829933617/3885416235981082626)",
+		"[쓰레드로 이동](https://short.holoshi.com/k/t/18398338829933617/3885416235981082626/3885416235981082999)",
+		"위치 확인 불가",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("RenderDigest() body = %q, want substring %q", body, want)
+		}
+	}
+
+	if strings.Contains(body, "kakaotalk://") || strings.Contains(body, "redirect.zugu.io") {
+		t.Fatalf("RenderDigest() body = %q, want only owned HTTPS links", body)
+	}
+}
+
 func TestRenderDigestStaysBelowInternalMarkdownLimitAtMaximumItemCount(t *testing.T) {
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	items := make([]Item, 0, MaxClaimItems)
@@ -84,9 +132,10 @@ func TestRenderDigestStaysBelowInternalMarkdownLimitAtMaximumItemCount(t *testin
 
 func TestRenderDigestRejectsInvalidStoredMessageIdentity(t *testing.T) {
 	_, err := RenderDigest(Claim{ReturnedAt: time.Now()}, []Item{{
-		RoomID:          "not-a-room",
-		SourceMessageID: "2",
-		MentionedAt:     time.Now().Add(-time.Hour),
+		RoomID:            "not-a-room",
+		SourceMessageID:   "2",
+		SourceThreadScope: 1,
+		MentionedAt:       time.Now().Add(-time.Hour),
 	}}, nil)
 	if err == nil {
 		t.Fatal("RenderDigest() error = nil, want validation failure")

@@ -9,8 +9,13 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/deliverylatency"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
 
 const (
@@ -48,7 +53,8 @@ func NewConfirmedIrisImageReplySender(sender iris.Sender, logger *slog.Logger) *
 	}
 }
 
-func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, command draw.ImageReplyCommand) error {
+//nolint:wsl_v5 // span lifecycle and its bounded outcome state stay adjacent to the guarded send.
+func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, command draw.ImageReplyCommand) (returnErr error) {
 	if s == nil {
 		return nil
 	}
@@ -56,19 +62,31 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 	if s.sender == nil {
 		return errors.New("confirmed iris image sender sender is nil")
 	}
+	ctx, span := otel.Tracer("chatbotgo/reply").Start(ctx, "iris.reply.send")
+	defer func() {
+		outcome := "success"
+		if returnErr != nil {
+			outcome = "error"
+			span.SetStatus(codes.Error, "reply send failed")
+		}
+		span.SetAttributes(attribute.String("iris.reply.outcome", outcome))
+		span.End()
+	}()
 
 	opts := NewReplySendOptions(
 		command.ClientRequestID,
 		BuildIrisImageSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID, command.MIMEType),
 	)
 
-	accepted, err := SendWithClientRequestIDReissue(
-		ctx,
-		opts,
-		func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-			return s.sender.SendImage(sendCtx, command.RoomID, command.ImageData, sendOpts...)
-		},
-	)
+	accepted, err := ObserveIrisReplyAdmission(ctx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
+		return SendWithClientRequestIDReissue(
+			admissionCtx,
+			opts,
+			func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+				return s.sender.SendImage(sendCtx, command.RoomID, command.ImageData, sendOpts...)
+			},
+		)
+	})
 	if err != nil {
 		return fmt.Errorf("send confirmed iris image reply: %w", err)
 	}
@@ -80,7 +98,8 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 	return nil
 }
 
-func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, commands []draw.ImageReplyCommand) error {
+//nolint:wsl_v5 // span lifecycle and its bounded outcome state stay adjacent to the guarded send.
+func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, commands []draw.ImageReplyCommand) (returnErr error) {
 	if s == nil || len(commands) == 0 {
 		return nil
 	}
@@ -96,6 +115,16 @@ func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, co
 	if s.sender == nil {
 		return errors.New("confirmed iris image sender sender is nil")
 	}
+	ctx, span := otel.Tracer("chatbotgo/reply").Start(ctx, "iris.reply.send")
+	defer func() {
+		outcome := "success"
+		if returnErr != nil {
+			outcome = "error"
+			span.SetStatus(codes.Error, "reply send failed")
+		}
+		span.SetAttributes(attribute.String("iris.reply.outcome", outcome))
+		span.End()
+	}()
 
 	first := commands[0]
 	images := make([][]byte, len(commands))
@@ -111,13 +140,15 @@ func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, co
 		BuildIrisSendOptions(first.ThreadID, first.ThreadScope, batchClientRequestID),
 	)
 
-	accepted, err := SendWithClientRequestIDReissue(
-		ctx,
-		opts,
-		func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-			return s.sender.SendMultipleImages(sendCtx, first.RoomID, images, sendOpts...)
-		},
-	)
+	accepted, err := ObserveIrisReplyAdmission(ctx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
+		return SendWithClientRequestIDReissue(
+			admissionCtx,
+			opts,
+			func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+				return s.sender.SendMultipleImages(sendCtx, first.RoomID, images, sendOpts...)
+			},
+		)
+	})
 	if err != nil {
 		return fmt.Errorf("send confirmed iris multiple images reply: %w", err)
 	}
@@ -129,23 +160,28 @@ func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, co
 	return nil
 }
 
+//nolint:wsl_v5 // each terminal admission branch records its matching confirmation immediately.
 func (s *ConfirmedIrisImageReplySender) confirmAccepted(ctx context.Context, accepted *iris.ReplyAcceptedResponse) error {
 	NormalizeReplyAcceptedResponse(accepted)
 
 	if accepted == nil {
+		ObserveImmediateIrisReplyConfirmation(ctx, ImmediateReplyConfirmationInvalid, true)
 		return fmt.Errorf("%w: missing accepted response", iris.ErrRetryable)
 	}
 
 	if !accepted.Success {
+		ObserveImmediateIrisReplyConfirmation(ctx, ImmediateReplyConfirmationFailed, true)
 		return fmt.Errorf("send iris image reply not accepted: delivery=%s request_id=%s", accepted.Delivery, accepted.RequestID)
 	}
 
 	if !ShouldPollReplyStatus(accepted.Delivery) {
+		ObserveImmediateIrisReplyConfirmation(ctx, ImmediateReplyConfirmationDelivered, false)
 		return nil
 	}
 
 	requestID := strings.TrimSpace(accepted.RequestID)
 	if requestID == "" {
+		ObserveImmediateIrisReplyConfirmation(ctx, ImmediateReplyConfirmationInvalid, true)
 		s.logger.Warn("draw_image_status_unavailable", slog.String("reason", "missing_request_id"))
 
 		return fmt.Errorf("%w: missing request_id for %s delivery", iris.ErrRetryable, strings.TrimSpace(accepted.Delivery))
@@ -158,6 +194,7 @@ func (s *ConfirmedIrisImageReplySender) confirmAccepted(ctx context.Context, acc
 	return nil
 }
 
+//nolint:wsl_v5 // polling state and bounded telemetry updates intentionally stay next to each transition.
 func WaitForIrisReplyDelivery(
 	ctx context.Context,
 	statusGetter irisReplyStatusGetter,
@@ -165,8 +202,25 @@ func WaitForIrisReplyDelivery(
 	pollTimeout time.Duration,
 	requestID string,
 	replyKind string,
-) error {
+) (returnErr error) {
+	ctx, span := otel.Tracer("chatbotgo/reply").Start(ctx, "iris.reply.confirm")
+	startedAt := time.Now()
+	pollCount := 0
+	outcome := "unknown"
+	defer func() {
+		deliverylatency.Add(ctx, answermetrics.DeliveryPhaseIrisConfirmation, time.Since(startedAt))
+		span.SetAttributes(
+			attribute.Int("iris.reply.poll_count", pollCount),
+			attribute.String("iris.reply.outcome", outcome),
+		)
+		if returnErr != nil {
+			span.SetStatus(codes.Error, "confirmation_failed")
+		}
+		span.End()
+	}()
+
 	if statusGetter == nil {
+		outcome = "invalid"
 		return fmt.Errorf("get iris %s reply status: status getter is nil", replyKind)
 	}
 
@@ -178,24 +232,30 @@ func WaitForIrisReplyDelivery(
 
 	for {
 		status, err := statusGetter.GetReplyStatus(pollCtx, requestID)
+		pollCount++
 		if err != nil {
+			outcome = "status_error"
 			return fmt.Errorf("get iris reply status: %w", err)
 		}
 
 		if status == nil {
+			outcome = "empty_status"
 			return fmt.Errorf("get iris reply status: empty response for %s", requestID)
 		}
 
 		if IsDeliveredReplyState(status.State) {
+			outcome = "delivered"
 			return nil
 		}
 
 		if !IsPendingReplyState(status.State) {
+			outcome = "failed"
 			return fmt.Errorf("iris %s delivery failed: state=%s detail=%s", replyKind, strings.TrimSpace(status.State), ReplyStatusDetail(status))
 		}
 
 		select {
 		case <-pollCtx.Done():
+			outcome = "timeout"
 			return fmt.Errorf("wait for iris %s delivery: %w", replyKind, pollCtx.Err())
 		case <-ticker.C:
 		}

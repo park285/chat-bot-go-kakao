@@ -52,3 +52,29 @@ func TestArtifactDeliveryMetricsExposeOnlyBoundedLabels(t *testing.T) {
 		t.Fatalf("metric exposed unbounded artifact label:\n%s", body)
 	}
 }
+
+func TestAnswerDeliveryLatencyMetricsExposeOnlyFixedPhases(t *testing.T) {
+	t.Parallel()
+
+	metrics := NewMetrics()
+	metrics.ObserveAnswerPostGeneration(2 * time.Second)
+	metrics.ObserveAnswerDeliveryPhase(answermetrics.DeliveryPhaseOutputPrepare, 250*time.Millisecond)
+	metrics.ObserveAnswerDeliveryPhase(answermetrics.DeliveryPhase("PHASE_SENTINEL"), time.Second)
+
+	body := renderMetrics(t, metrics)
+
+	for _, want := range []string{
+		"chat_bot_answer_post_generation_duration_seconds_count 1",
+		"chat_bot_answer_post_generation_duration_seconds_sum 2",
+		`chat_bot_answer_delivery_phase_duration_seconds_count{phase="output_prepare"} 1`,
+		`chat_bot_answer_delivery_phase_duration_seconds_sum{phase="output_prepare"} 0.25`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body missing %q:\n%s", want, body)
+		}
+	}
+
+	if strings.Contains(body, "PHASE_SENTINEL") {
+		t.Fatalf("metric exposed unbounded delivery phase:\n%s", body)
+	}
+}

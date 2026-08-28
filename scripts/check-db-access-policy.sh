@@ -2,6 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "${ROOT_DIR}/scripts/ci/python-runtime.sh"
+repo_python_init
 SCAN_ROOT="${ROOT_DIR}"
 
 while (( $# > 0 )); do
@@ -64,7 +66,7 @@ for pattern in "${banned_patterns[@]}"; do
   esac
 done
 
-if ! python3 "${ROOT_DIR}/scripts/check-migrations.py" --root "${SCAN_ROOT}"; then
+if ! "${CI_PYTHON_BIN}" "${ROOT_DIR}/scripts/check-migrations.py" --root "${SCAN_ROOT}"; then
   fail=1
 fi
 

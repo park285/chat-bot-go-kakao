@@ -8,25 +8,6 @@ import (
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func TestTargetsFromAttachmentRequiresNumericUserIDsAndDeduplicates(t *testing.T) {
-	t.Parallel()
-
-	attachment := `{"mentions":[` +
-		`{"user_id":"00123","nickname":"first","at":[4],"len":1},` +
-		`{"userId":123,"nickname":"duplicate","at":[7],"len":1},` +
-		`{"user_id":"not-a-user","nickname":"forged","at":[10],"len":1}` +
-		`]}`
-
-	got := TargetsFromAttachment(attachment)
-	if len(got) != 1 {
-		t.Fatalf("TargetsFromAttachment() len = %d, want 1", len(got))
-	}
-
-	if got[0].UserID != "123" || got[0].Nickname != "first" {
-		t.Fatalf("target = %#v, want canonical first target", got[0])
-	}
-}
-
 func TestNormalizedTargetsCapsLookupAmplification(t *testing.T) {
 	t.Parallel()
 

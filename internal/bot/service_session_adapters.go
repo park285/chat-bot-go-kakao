@@ -2,8 +2,11 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
@@ -33,6 +36,10 @@ func (r serviceProfileRuntime) DownloadImage(ctx context.Context, imageURL strin
 }
 
 func (r serviceProfileRuntime) SendImageReply(ctx context.Context, cmd draw.ImageReplyCommand) error {
+	if r.Service == nil || reflectutil.IsNil(r.imageReplier) {
+		return errors.New("profile image replier unavailable")
+	}
+
 	if err := r.imageReplier.SendImageReply(ctx, cmd); err != nil {
 		return fmt.Errorf("send profile image reply: %w", err)
 	}

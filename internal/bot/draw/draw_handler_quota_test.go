@@ -16,6 +16,8 @@ import (
 
 var testQuotaUsedDate = time.Date(2026, time.July, 10, 0, 0, 0, 0, time.FixedZone("KST", 9*60*60))
 
+const testQuotaRemainingTwo = "quota_remaining:2"
+
 type panickingDrawImageCreator struct{}
 
 func (panickingDrawImageCreator) GenerateImage(context.Context, string, string) (*DrawImageResult, error) {
@@ -90,7 +92,7 @@ func TestHandleDrawImage_QuotaSuccess_ShowsRemaining(t *testing.T) {
 
 	assert.Equal(t, 1, h.creator.calls)
 	require.Len(t, h.replier.snapshot(), 1, "image must be sent")
-	assert.Equal(t, []string{testDrawAccepted, "quota_remaining:2"}, h.replySnapshot())
+	assert.Equal(t, []string{testDrawAccepted, testQuotaRemainingTwo}, h.replySnapshot())
 }
 
 func TestHandleDrawImage_QuotaGenerationFailed_ShowsRemaining(t *testing.T) {
@@ -103,7 +105,7 @@ func TestHandleDrawImage_QuotaGenerationFailed_ShowsRemaining(t *testing.T) {
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
-	assert.Equal(t, []string{testDrawAccepted, "draw_failed", "quota_remaining:3"}, h.replySnapshot())
+	assert.Equal(t, []string{testDrawAccepted, "draw_failed", testQuotaRemainingTwo}, h.replySnapshot())
 	assert.Empty(t, h.replier.snapshot())
 }
 
@@ -144,7 +146,7 @@ func TestHandleDrawImage_QuotaImageSendFailed_ShowsRemaining(t *testing.T) {
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
-	assert.Equal(t, []string{testDrawAccepted, "image_send_failed", "quota_remaining:2"}, h.replySnapshot())
+	assert.Equal(t, []string{testDrawAccepted, "image_send_failed", testQuotaRemainingTwo}, h.replySnapshot())
 	assert.Equal(t, 0, releaseCalls)
 }
 
@@ -158,11 +160,11 @@ func TestHandleDrawImage_QuotaNoImage_ShowsRemaining(t *testing.T) {
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
-	assert.Equal(t, []string{testDrawAccepted, "draw_no_image", "quota_remaining:3"}, h.replySnapshot())
+	assert.Equal(t, []string{testDrawAccepted, "draw_no_image", testQuotaRemainingTwo}, h.replySnapshot())
 	assert.Empty(t, h.replier.snapshot())
 }
 
-func TestHandleDrawImage_QuotaNoImage_ReleasesReservation(t *testing.T) {
+func TestHandleDrawImage_QuotaNoImageConsumesReservation(t *testing.T) {
 	var released []QuotaReservation
 
 	h := newDrawHandlerHarness(t, withQuota(func(context.Context, string) (int, *QuotaExceeded, bool, error) {
@@ -180,12 +182,11 @@ func TestHandleDrawImage_QuotaNoImage_ReleasesReservation(t *testing.T) {
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
-	require.Len(t, released, 1)
-	assert.Equal(t, testQuotaUsedDate, released[0].UsedDate)
-	assert.Equal(t, []string{testDrawAccepted, "draw_no_image", "quota_remaining:3"}, h.replySnapshot())
+	assert.Empty(t, released)
+	assert.Equal(t, []string{testDrawAccepted, "draw_no_image", testQuotaRemainingTwo}, h.replySnapshot())
 }
 
-func TestHandleDrawImage_QuotaGenerationPanic_ReleasesReservation(t *testing.T) {
+func TestHandleDrawImage_QuotaGenerationPanicConsumesReservation(t *testing.T) {
 	var released []QuotaReservation
 
 	h := newDrawHandlerHarness(t, withQuota(func(context.Context, string) (int, *QuotaExceeded, bool, error) {
@@ -202,9 +203,8 @@ func TestHandleDrawImage_QuotaGenerationPanic_ReleasesReservation(t *testing.T) 
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
-	require.Len(t, released, 1)
-	assert.Equal(t, testQuotaUsedDate, released[0].UsedDate)
-	assert.Equal(t, []string{testDrawAccepted, "draw_failed", "quota_remaining:3"}, h.replySnapshot())
+	assert.Empty(t, released)
+	assert.Equal(t, []string{testDrawAccepted, "draw_failed", testQuotaRemainingTwo}, h.replySnapshot())
 }
 
 func TestHandleDrawImage_QuotaNil_NoQuotaLogic(t *testing.T) {

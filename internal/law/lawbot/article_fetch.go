@@ -10,6 +10,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/beopmang"
 )
 
+const maxGrepWordRetries = 8
+
 func (p *Provider) fetchArticleByNumber(
 	ctx context.Context,
 	target *beopmang.SearchResult,
@@ -120,6 +122,8 @@ func (p *Provider) retryGrepArticlesByWord(
 	if len(words) <= 1 {
 		return nil, nil
 	}
+
+	words = words[:min(len(words), maxGrepWordRetries)]
 
 	for _, word := range words {
 		if ctx.Err() != nil {

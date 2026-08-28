@@ -75,12 +75,14 @@ func TestDeleteSessionRemovesFromIndexAndClearsKeys(t *testing.T) {
 
 	seedSessionIndex(ctx, t, client, sessionID, time.Now().UTC())
 	seedStringKey(t, ctx, client, testPinnedSessionKey(sessionID), "1")
+	seedStringKey(t, ctx, client, legacySessionTranscriptKey(sessionID), "private legacy transcript")
 
 	if err := catalog.DeleteSession(ctx, "room", "user", sessionID); err != nil {
 		t.Fatalf("DeleteSession() error = %v", err)
 	}
 
 	assertKeyMissing(t, ctx, client, testPinnedSessionKey(sessionID))
+	assertKeyMissing(t, ctx, client, legacySessionTranscriptKey(sessionID))
 
 	index, err := client.Do(ctx, client.B().Zrange().Key(memoryv2.SessionIndexKey("room", "user")).Min("0").Max("-1").Build()).AsStrSlice()
 	if err != nil {
@@ -269,10 +271,13 @@ func TestPinSessionPersistsMemoryV2BundleTTL(t *testing.T) {
 	sessionID := mustNewSessionID(t)
 
 	seedManagedSessionBundle(ctx, t, client, sessionID, 30)
+	seedStringKey(t, ctx, client, legacySessionTranscriptKey(sessionID), "private legacy transcript")
 
 	if err := catalog.PinSession(ctx, sessionID); err != nil {
 		t.Fatalf("PinSession() error = %v", err)
 	}
+
+	assertKeyMissing(t, ctx, client, legacySessionTranscriptKey(sessionID))
 
 	for _, key := range sessionLifecycleKeys(sessionID) {
 		if ttl := server.TTL(key); ttl > 0 {
@@ -290,12 +295,14 @@ func TestUnpinSessionReappliesTTLToMemoryV2Bundle(t *testing.T) {
 
 	seedManagedSessionBundle(ctx, t, client, sessionID, 0)
 	seedStringKey(t, ctx, client, testPinnedSessionKey(sessionID), "1")
+	seedStringKey(t, ctx, client, legacySessionTranscriptKey(sessionID), "private legacy transcript")
 
 	if err := catalog.UnpinSession(ctx, sessionID); err != nil {
 		t.Fatalf("UnpinSession() error = %v", err)
 	}
 
 	assertKeyMissing(t, ctx, client, testPinnedSessionKey(sessionID))
+	assertKeyMissing(t, ctx, client, legacySessionTranscriptKey(sessionID))
 
 	for _, key := range sessionLifecycleKeys(sessionID) {
 		if ttl := server.TTL(key); ttl <= 0 {

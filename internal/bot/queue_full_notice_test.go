@@ -2,6 +2,7 @@ package bot
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -58,6 +59,23 @@ func TestQueueFullNoticeGateReleaseReopensWindow(t *testing.T) {
 
 	if gate.allow(testRoomA, "bot.errors.queue_full", base.Add(2*time.Second)) {
 		t.Fatal("stale release must not reopen a newer window")
+	}
+}
+
+func TestQueueFullNoticeGateBoundsDistinctRooms(t *testing.T) {
+	t.Parallel()
+
+	gate := newQueueFullNoticeGate()
+	now := time.Now()
+
+	for index := range queueFullNoticeMaxEntries + 100 {
+		if !gate.allow(fmt.Sprintf("room-%d", index), "bot.errors.queue_full", now) {
+			t.Fatalf("distinct room %d was rejected", index)
+		}
+	}
+
+	if got := len(gate.last); got != queueFullNoticeMaxEntries {
+		t.Fatalf("gate entries = %d, want %d", got, queueFullNoticeMaxEntries)
 	}
 }
 

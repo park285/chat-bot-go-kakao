@@ -72,7 +72,7 @@ func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyC
 		return DeliveryUnknown, fmt.Errorf("send confirmed iris reply command: %w", err)
 	}
 
-	span.SetAttributes(attribute.String("iris.reply.outcome", string(outcome)))
+	span.SetAttributes(attribute.String("iris.reply.outcome", outcome.String()))
 
 	return outcome, nil
 }
@@ -145,10 +145,15 @@ func (a *Sender) SendImageReplies(ctx context.Context, commands []draw.ImageRepl
 }
 
 // SendMarkdownReplyConfirmed는 markdown reply의 확인된 delivery outcome을 반환한다.
+//
+//nolint:wsl_v5 // span status and bounded outcome stay adjacent to their matching terminal branch.
 func (a *Sender) SendMarkdownReplyConfirmed(
 	ctx context.Context,
 	command bottypes.MarkdownReplyCommand,
 ) (DeliveryOutcome, error) {
+	ctx, span := otel.Tracer("chatbotgo/reply").Start(ctx, "iris.reply.send")
+	defer span.End()
+
 	outcome, err := a.sendReplyCommandConfirmed(
 		ctx,
 		command.RoomID,
@@ -157,8 +162,10 @@ func (a *Sender) SendMarkdownReplyConfirmed(
 		replyKindMarkdown,
 	)
 	if err != nil {
+		span.SetStatus(codes.Error, "reply send failed")
 		return DeliveryUnknown, fmt.Errorf("send confirmed iris markdown reply: %w", err)
 	}
+	span.SetAttributes(attribute.String("iris.reply.outcome", outcome.String()))
 
 	return outcome, nil
 }
@@ -226,13 +233,15 @@ func (a *Sender) sendConfirmedTextReplyWithOutcome(
 	// 이 재시도 클로저는 send와 confirm(confirmAcceptedDelivery)을 함께 감싼다. confirm의 retryable 실패도
 	// send를 재실행시켜 재발송이 되지만, opts에 실린 결정적 ClientRequestID로 Iris admission dedup이 중복 발송을 흡수하는 데 의존한다.
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		accepted, err := image.SendWithClientRequestIDReissue(
-			attemptCtx,
-			opts,
-			func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-				return send(sendCtx, room, message, sendOpts...)
-			},
-		)
+		accepted, err := image.ObserveIrisReplyAdmission(attemptCtx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
+			return image.SendWithClientRequestIDReissue(
+				admissionCtx,
+				opts,
+				func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+					return send(sendCtx, room, message, sendOpts...)
+				},
+			)
+		})
 		if err != nil {
 			// 409만으로 기존 payload, 상태, handoff 완료 여부를 증명할 수 없다. Iris가
 			// clientRequestId terminal code를 명시한 경우에만 비성공 conflict로 반환한다.
@@ -282,23 +291,28 @@ func mergeDeliveryOutcome(current, next DeliveryOutcome) DeliveryOutcome {
 	return current
 }
 
+//nolint:wsl_v5 // each terminal admission branch records its matching confirmation immediately.
 func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.ReplyAcceptedResponse, replyKind string) error {
 	image.NormalizeReplyAcceptedResponse(accepted)
 
 	if accepted == nil {
+		image.ObserveImmediateIrisReplyConfirmation(ctx, image.ImmediateReplyConfirmationNotRequired, false)
 		return nil
 	}
 
 	if !accepted.Success {
+		image.ObserveImmediateIrisReplyConfirmation(ctx, image.ImmediateReplyConfirmationFailed, true)
 		return fmt.Errorf("send iris %s reply not accepted: delivery=%s request_id=%s", replyKind, accepted.Delivery, accepted.RequestID)
 	}
 
 	if !image.ShouldPollReplyStatus(accepted.Delivery) {
+		image.ObserveImmediateIrisReplyConfirmation(ctx, image.ImmediateReplyConfirmationDelivered, false)
 		return nil
 	}
 
 	requestID := strings.TrimSpace(accepted.RequestID)
 	if requestID == "" {
+		image.ObserveImmediateIrisReplyConfirmation(ctx, image.ImmediateReplyConfirmationInvalid, true)
 		return fmt.Errorf("confirm iris %s delivery: missing request_id", replyKind)
 	}
 

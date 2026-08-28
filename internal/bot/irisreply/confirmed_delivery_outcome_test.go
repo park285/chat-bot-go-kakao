@@ -63,6 +63,27 @@ func TestConfirmedReplyMethodsReportIrisAdmissionOutcome(t *testing.T) {
 	}
 }
 
+func TestDeliveryOutcomeStringReturnsBoundedLabels(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		outcome DeliveryOutcome
+		want    string
+	}{
+		{outcome: DeliveryUnknown, want: "unknown"},
+		{outcome: DeliveryFresh, want: "fresh"},
+		{outcome: DeliveryDuplicate, want: "duplicate"},
+		{outcome: DeliveryConflict, want: "conflict"},
+		{outcome: DeliveryOutcome(255), want: "unknown"},
+	}
+
+	for _, test := range tests {
+		if got := test.outcome.String(); got != test.want {
+			t.Errorf("DeliveryOutcome(%d).String() = %q, want %q", test.outcome, got, test.want)
+		}
+	}
+}
+
 func TestConfirmedReplyRecognizesOnlyValidatedClientRequestIDConflictCodes(t *testing.T) {
 	t.Parallel()
 

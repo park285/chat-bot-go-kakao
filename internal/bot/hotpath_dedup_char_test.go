@@ -179,7 +179,7 @@ func TestHandleIncomingReferencedImageAskPathCharacterization(t *testing.T) {
 	}
 }
 
-func TestMessageContextMentionAttachmentFallbackCharacterization(t *testing.T) {
+func TestMessageContextRejectsAttachmentMentionFallback(t *testing.T) {
 	t.Parallel()
 
 	attachment := `{"mentions":[{"user_id":"8691114094424718810","name":"카푸치노","at":[4],"len":4}]}`
@@ -191,12 +191,8 @@ func TestMessageContextMentionAttachmentFallbackCharacterization(t *testing.T) {
 		Attachment: attachment,
 	})
 
-	if len(fromAttachment.Mentions) != 1 {
-		t.Fatalf("attachment-only Mentions len = %d, want 1 (fallback parse)", len(fromAttachment.Mentions))
-	}
-
-	if got := fromAttachment.Mentions[0]; got.UserID != "8691114094424718810" || got.Nickname != "카푸치노" || got.Len != 4 {
-		t.Fatalf("attachment-only Mentions[0] = %#v, want attachment-derived mention", got)
+	if len(fromAttachment.Mentions) != 0 {
+		t.Fatalf("attachment-only Mentions = %#v, want no untrusted fallback", fromAttachment.Mentions)
 	}
 
 	explicit := messageContextFromIncoming(&types.IncomingMessage{

@@ -33,3 +33,5 @@
 0033 0033_persona_preference.sql
 0034 0034_webhook_inbox_backlog_snapshot_index.sql
 0035 0035_webhook_inbox_traceparent.sql
+0036 0036_mention_inbox_terminal_failure.sql
+0037 0037_mention_inbox_source_context.sql

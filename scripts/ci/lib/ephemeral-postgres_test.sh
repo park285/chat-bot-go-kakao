@@ -8,6 +8,7 @@ source "${SCRIPT_DIR}/ephemeral-postgres.sh"
 export DB_TEST_CONTAINER="ephemeral-postgres-test"
 host_probe_attempts=0
 captured_sentinel_sql=""
+captured_docker_run_args=()
 
 docker() {
   case "${1:-}" in
@@ -23,6 +24,10 @@ docker() {
       ;;
     port)
       printf '127.0.0.1:55432\n'
+      return 0
+      ;;
+    run)
+      captured_docker_run_args=("$@")
       return 0
       ;;
     *)
@@ -67,6 +72,18 @@ if [[ "${captured_sentinel_sql}" != *"CREATE TABLE ci_ephemeral_sentinel"* ]]; t
 fi
 if [[ "${captured_sentinel_sql}" != *"${TEST_DATABASE_OWNER_TOKEN}"* ]]; then
   echo "expected sentinel token to match TEST_DATABASE_OWNER_TOKEN" >&2
+  exit 1
+fi
+expected_initdb_args='POSTGRES_INITDB_ARGS=--data-checksums --locale-provider=builtin --builtin-locale=C.UTF-8 --encoding=UTF8'
+initdb_args_found=0
+for argument in "${captured_docker_run_args[@]}"; do
+  if [[ "${argument}" == "${expected_initdb_args}" ]]; then
+    initdb_args_found=1
+    break
+  fi
+done
+if ((initdb_args_found != 1)); then
+  echo "expected docker run to preserve checksum-enabled POSTGRES_INITDB_ARGS" >&2
   exit 1
 fi
 

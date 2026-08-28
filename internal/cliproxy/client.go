@@ -191,10 +191,6 @@ func (c *Client) GenerateImage(ctx context.Context, req *ImageGenerationRequest)
 }
 
 func imageGenerationBreakerExempt(req *ImageGenerationRequest, err error) bool {
-	if req.ExcludeFailuresFromBreaker {
-		return true
-	}
-
 	return strings.TrimSpace(req.InputFidelity) != "" && IsProviderStatus(err, http.StatusBadRequest)
 }
 

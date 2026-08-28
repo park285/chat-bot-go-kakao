@@ -75,6 +75,10 @@ func TestPostgres18LayoutRequiresDeliberateMajorUpgrade(t *testing.T) {
 	if !strings.Contains(compose, "--locale-provider=builtin") || !strings.Contains(compose, "--builtin-locale=C.UTF-8") {
 		t.Fatal("PostgreSQL volume must be initialized with the builtin C.UTF-8 locale provider")
 	}
+
+	if !strings.Contains(compose, "--data-checksums") {
+		t.Fatal("fresh PostgreSQL volumes must enable data checksums")
+	}
 }
 
 func TestPostgres18RuntimeContractAssets(t *testing.T) {

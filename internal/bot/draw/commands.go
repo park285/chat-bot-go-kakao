@@ -99,9 +99,9 @@ func (s Controller) enqueueDrawEdit(ctx context.Context, meta *types.MessageCont
 }
 
 type drawJobState struct {
-	started         bool
-	admissionDenied bool
-	imageAcquired   bool
+	started           bool
+	admissionDenied   bool
+	providerAttempted bool
 }
 
 func (s Controller) enqueueDrawJob(
@@ -146,29 +146,7 @@ func (s Controller) enqueueDrawJob(
 		Timeout:     s.drawJobTimeout(),
 		MaxQueueAge: s.drawMaxQueueAge(),
 		Run: func(jobCtx context.Context) {
-			if s.Deps.AcquirePaidWork != nil {
-				releasePaidWork, admitted := s.Deps.AcquirePaidWork(jobCtx, jobMeta)
-				if !admitted {
-					state.admissionDenied = true
-
-					return
-				}
-
-				defer releasePaidWork()
-			}
-
-			state.started = true
-
-			if observeAccepted {
-				s.Deps.Metrics.ObserveDrawAccepted()
-				s.Deps.Metrics.ObserveBotAskAccepted()
-			}
-
-			s.Deps.Runtime.SendReplyWithPolicy(jobCtx, jobMeta, s.Deps.Messages.Get(acceptedMessageKey), types.ReplyPolicy{
-				FailureLog: "send_draw_edit_accepted_message_failed",
-			})
-
-			state.imageAcquired = s.handleDrawRequest(jobCtx, jobMeta, promptText, jobRequest)
+			s.executeDrawJob(jobCtx, jobMeta, promptText, jobRequest, acceptedMessageKey, observeAccepted, state)
 		},
 		Finalize: func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
 			finalize(cleanupCtx, outcome)
@@ -183,6 +161,42 @@ func (s Controller) enqueueDrawJob(
 	return result.Accepted
 }
 
+func (s Controller) executeDrawJob(
+	ctx context.Context,
+	meta *types.MessageContext,
+	promptText string,
+	request drawGenerationRequest,
+	acceptedMessageKey string,
+	observeAccepted bool,
+	state *drawJobState,
+) {
+	if s.Deps.AcquirePaidWork != nil {
+		releasePaidWork, admitted := s.Deps.AcquirePaidWork(ctx, meta)
+		if !admitted {
+			state.admissionDenied = true
+
+			return
+		}
+
+		defer releasePaidWork()
+	}
+
+	state.started = true
+
+	if observeAccepted {
+		s.Deps.Metrics.ObserveDrawAccepted()
+		s.Deps.Metrics.ObserveBotAskAccepted()
+	}
+
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get(acceptedMessageKey), types.ReplyPolicy{
+		FailureLog: "send_draw_edit_accepted_message_failed",
+	})
+
+	state.providerAttempted = true
+
+	s.handleDrawRequest(ctx, meta, promptText, request)
+}
+
 func (s Controller) finalizeDrawJob(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -194,7 +208,7 @@ func (s Controller) finalizeDrawJob(
 	releaseDrawLock(release)
 
 	remaining := reservation.Remaining
-	if reservation.Remaining >= 0 && !state.imageAcquired && s.Deps.Runtime.ReleaseQuota(ctx, meta.UserID, reservation) {
+	if reservation.Remaining >= 0 && !state.providerAttempted && s.Deps.Runtime.ReleaseQuota(ctx, meta.UserID, reservation) {
 		remaining++
 	}
 

@@ -41,6 +41,7 @@ type stubRuntime struct {
 	events              []string
 	recordUsageOK       *bool
 	usageFailureReports int
+	deliveryConflicts   int
 	questionReplyErrors []error
 	deliveryOutcome     contracts.DeliveryOutcome
 	stagedReply         contracts.StagedReply

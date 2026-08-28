@@ -52,7 +52,7 @@ func TestObservedStoreKeyUsesV2Namespace(t *testing.T) {
 		t.Fatalf("StoreKey() error = %v", err)
 	}
 
-	want := "bot:observed:image:v2:room-1:anchor:image-chat-log-1"
+	want := "bot:observed:image:v2:{records}:room-1:anchor:image-chat-log-1"
 	if key != want {
 		t.Fatalf("StoreKey() = %q, want %q", key, want)
 	}

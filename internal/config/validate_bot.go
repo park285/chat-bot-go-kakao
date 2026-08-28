@@ -168,16 +168,14 @@ func (c *Config) validateBotImageGeneration() []string {
 	}
 
 	switch strings.TrimSpace(c.ImageGenerationBackend) {
-	case ImageGenerationBackendResponses, ImageGenerationBackendImagesAPI:
+	case ImageGenerationBackendResponses:
+	case ImageGenerationBackendImagesAPI:
+		problems = append(problems, "IMAGE_GENERATION_BACKEND=images_api is unsupported because it cannot preserve instruction role separation")
 	default:
-		problems = append(problems, "IMAGE_GENERATION_BACKEND must be responses or images_api")
+		problems = append(problems, "IMAGE_GENERATION_BACKEND must be responses")
 	}
 
 	problems = appendRequiredString(problems, strings.TrimSpace(c.ImageGenerationModel), "IMAGE_GENERATION_MODEL is required when image generation is enabled")
-	if c.ImageGenerationBackend == ImageGenerationBackendImagesAPI {
-		problems = appendRequiredString(problems, strings.TrimSpace(c.ImageAPIGroundingModel), "IMAGE_API_GROUNDING_MODEL is required when IMAGE_GENERATION_BACKEND=images_api")
-		problems = appendRequiredString(problems, strings.TrimSpace(c.ImageAPIModel), "IMAGE_API_MODEL is required when IMAGE_GENERATION_BACKEND=images_api")
-	}
 
 	problems = appendRequiredString(problems, strings.TrimSpace(c.ImageEditModel), "IMAGE_EDIT_MODEL is required when image generation is enabled")
 

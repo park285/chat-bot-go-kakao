@@ -7,6 +7,46 @@
 
 ## 미출시
 
+## v1.5.0 - 2026-08-29
+
+### 추가
+
+- Mention Inbox가 admission 시 보존한 일반·thread 문맥과 검증된 숫자 ID로
+  `https://short.holoshi.com/k/...` 소유 링크를 생성합니다. 문맥이 확정되지 않은 기존 row는
+  잘못된 링크로 추정하지 않고 `위치 확인 불가`로 표시합니다.
+- 이미지 source memory/Valkey 저장소와 queue-full notice suppression map에 명시적 용량 상한과
+  deterministic eviction을 추가했습니다.
+
+### 보안
+
+- web grounding citation은 exact HTTPS URL 문법, credential 부재, bounded URL/title, local/private
+  host 차단을 통과한 출처만 렌더링합니다.
+- message-scoped reply ID가 기존 exact session thread와 충돌하면 outbox stage가 다른 활성 세션으로
+  재결속하지 않고 영구 충돌로 거부합니다.
+- PostgreSQL runtime과 migration role을 분리하고 migration DSN을 bot-visible cert mount에서
+  제거했습니다. 배포 preflight가 pgx query authority override를 거부하고 안전하게 읽은 DSN
+  snapshot을 실제 migrator process에 전달합니다.
+- Compose가 소유하는 H3 server/client certificate·key·CA를 고정 경로에서 mutation 전에
+  검사하며 symlink, mount 밖 health CA, bot-visible legacy migration credential을 거부합니다.
+
+### 변경
+
+- Iris가 관찰된 thread 없이 message-scoped reply ID만 제공한 요청은 `room + user` session root와
+  user lock을 공유합니다. 실제 관찰된 thread는 기존 exact binding을 유지합니다.
+- 새 이미지 생성은 Responses `image_generation` 경로만 사용하고, 이미지 편집 moderation 거부를
+  다른 endpoint로 자동 fallback하지 않습니다. 실패·거부·미확정 delivery outcome은 success로
+  강등하지 않습니다.
+- 이미지 quota는 provider 호출이 시작된 시점에 소비를 확정하며, provider 호출 전 admission 실패만
+  reservation을 반환합니다.
+- PostgreSQL 18 role bootstrap은 database/schema/legacy object ownership과 default privilege를
+  migrator에 결속하고 runtime identity에는 DML만 허용합니다.
+- CI ownership gate가 app workflow 전체를 module-specific SHA-256 snapshot으로 고정해 early
+  exit, folded/flow YAML, custom shell, environment injection과 필수 gate 삭제를 거부합니다.
+- GitHub Actions 허용 정책 안에서 Python은 공식 `setup-python` action으로 고정하고 `uv`는
+  검증된 버전을 Python module로 설치합니다.
+- `shared-go v2.1.0`과 `iris-client-go v2.3.1`을 채택해 mTLS healthprobe와 bounded JSON
+  transport·canonical webhook message ID 계약을 검증된 릴리스에 고정합니다.
+
 ## v1.4.2 - 2026-08-26
 
 ### 변경

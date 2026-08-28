@@ -54,16 +54,7 @@ func userLockKey(meta *types.MessageContext, scope userLockScope) string {
 
 	roomID := userlock.NormalizeLockKeyPart(meta.RoomID, "room-root")
 
-	if scope == userLockScopeSession {
-		return "bot:lock:" + string(scope) + ":" + roomID + ":" + userID
-	}
-
-	if isSessionAnswerLockScope(scope) && meta.ActiveSessionID != "" {
-		sessionPart := userlock.EscapeLockKeyPart(meta.ActiveSessionID)
-		return "bot:lock:" + string(scope) + ":" + roomID + ":" + sessionPart + ":" + userID
-	}
-
-	if scope == userLockScopeAsk || scope == userLockScopeSummary {
+	if scope == userLockScopeSession || isPaidUserLockScope(scope) {
 		return "bot:lock:" + string(scope) + ":" + roomID + ":" + userID
 	}
 
@@ -72,8 +63,8 @@ func userLockKey(meta *types.MessageContext, scope userLockScope) string {
 	return "bot:lock:" + string(scope) + ":" + roomID + ":" + threadID + ":" + userID
 }
 
-func isSessionAnswerLockScope(scope userLockScope) bool {
-	return scope == userLockScopeAsk || scope == userLockScopeImage
+func isPaidUserLockScope(scope userLockScope) bool {
+	return scope == userLockScopeAsk || scope == userLockScopeImage || scope == userLockScopeDraw || scope == userLockScopeSummary
 }
 
 const userLockSlack = 15 * time.Second

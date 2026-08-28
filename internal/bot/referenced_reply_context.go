@@ -148,11 +148,13 @@ func applyLegacyReferencedContext(
 	context.Truncated = wire.SourceImagesTruncated
 
 	if context.SourceType == "27" || context.SourceType == "71" {
-		// 상위 truncation 표시는 canonical 목록이 일부라는 뜻이며, 남은 유효 항목은 계속 근거로 사용한다.
 		context.ImageURLs, context.Truncated = boundedReferencedImageURLs(
 			wire.SourceImages,
 			context.Truncated,
 		)
+		if context.Truncated {
+			context.ImageURLs = nil
+		}
 
 		return context
 	}

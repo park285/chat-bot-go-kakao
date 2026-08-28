@@ -71,6 +71,10 @@ func (c *Client) buildResponseParams(req *CompletionRequest) (responses.Response
 
 	applyWebSearchParams(&params, req)
 
+	if req.MaxToolCalls > 0 {
+		params.MaxToolCalls = openai.Int(int64(req.MaxToolCalls))
+	}
+
 	if req.ResponseFormat != nil {
 		params.Text = responses.ResponseTextConfigParam{
 			Format: responses.ResponseFormatTextConfigUnionParam{

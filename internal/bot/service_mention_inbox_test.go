@@ -219,6 +219,7 @@ func TestHandleMentionInboxReturnPreparesOnceAndRetriesStableCommand(t *testing.
 			RoomID:             "1",
 			TargetUserID:       mentionInboxTestTargetUserID,
 			SourceMessageID:    "100",
+			SourceThreadScope:  1,
 			SenderUserID:       "sender",
 			SenderNameSnapshot: "민수",
 			MentionedAt:        returnedAt.Add(-time.Hour),

@@ -15,9 +15,6 @@ func messageContextFromIncoming(msg *types.IncomingMessage) *types.MessageContex
 	}
 
 	mentionTargets := mentions.NormalizedTargets(msg.Mentions)
-	if len(mentionTargets) == 0 {
-		mentionTargets = mentions.TargetsFromAttachment(msg.Attachment)
-	}
 
 	meta := &types.MessageContext{
 		RoomID:             strings.TrimSpace(msg.RoomID),
@@ -53,7 +50,7 @@ func isEmptyMessageContext(meta *types.MessageContext) bool {
 func normalizeMessageThreadContext(meta *types.MessageContext) {
 	if meta.ThreadID == "" && meta.ChatLogID != "" {
 		meta.ThreadID = meta.ChatLogID
-		meta.ThreadFromChatLogGraft = isOpenChatContext(meta)
+		meta.ThreadFromChatLogGraft = true
 
 		if meta.ThreadScope == 0 {
 			meta.ThreadScope = 2

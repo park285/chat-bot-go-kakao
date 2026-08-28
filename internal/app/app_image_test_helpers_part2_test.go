@@ -89,7 +89,7 @@ func newCLIProxyImageEditServer(t *testing.T, expectedEdit string) *httptest.Ser
 		}
 
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		if err := r.ParseMultipartForm(1 << 20); err != nil {
+		if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // MaxBytesReader가 body 전체를 같은 한계로 먼저 제한합니다.
 			t.Fatalf("ParseMultipartForm() error = %v", err)
 		}
 

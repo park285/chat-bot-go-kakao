@@ -24,7 +24,7 @@ func newImageGenerationBreakerTestClient(serverURL string) *Client {
 	})
 }
 
-func failingImageEditRequest(excludeFromBreaker bool) *ImageGenerationRequest {
+func failingImageEditRequest() *ImageGenerationRequest {
 	return &ImageGenerationRequest{
 		Prompt:       testImagePrompt,
 		Action:       "edit",
@@ -32,11 +32,10 @@ func failingImageEditRequest(excludeFromBreaker bool) *ImageGenerationRequest {
 		InputImages: []ImageGenerationInputImage{
 			{Data: []byte("previous-image"), MIMEType: imageEditPNGMediaType},
 		},
-		ExcludeFailuresFromBreaker: excludeFromBreaker,
 	}
 }
 
-func TestGenerateImageExcludesFlaggedFailuresFromBreaker(t *testing.T) {
+func TestGenerateImageCountsEditFailuresInBreaker(t *testing.T) {
 	t.Parallel()
 
 	var requests atomic.Int32
@@ -47,34 +46,13 @@ func TestGenerateImageExcludesFlaggedFailuresFromBreaker(t *testing.T) {
 	client := newImageGenerationBreakerTestClient(server.URL)
 
 	for range 2 {
-		if _, err := client.GenerateImage(t.Context(), failingImageEditRequest(true)); err == nil {
-			t.Fatal("GenerateImage() error = nil, want provider status failure")
-		}
-	}
-
-	if got := requests.Load(); got != 2 {
-		t.Fatalf("provider requests = %d, want 2 (excluded failures must not open breaker)", got)
-	}
-}
-
-func TestGenerateImageCountsUnflaggedFailuresInBreaker(t *testing.T) {
-	t.Parallel()
-
-	var requests atomic.Int32
-
-	server := newImageGenerationBadRequestServer(&requests)
-	defer server.Close()
-
-	client := newImageGenerationBreakerTestClient(server.URL)
-
-	for range 2 {
-		if _, err := client.GenerateImage(t.Context(), failingImageEditRequest(false)); err == nil {
+		if _, err := client.GenerateImage(t.Context(), failingImageEditRequest()); err == nil {
 			t.Fatal("GenerateImage() error = nil, want provider status failure or open breaker")
 		}
 	}
 
 	if got := requests.Load(); got != 1 {
-		t.Fatalf("provider requests = %d, want 1 (unflagged failure must open breaker)", got)
+		t.Fatalf("provider requests = %d, want 1 (edit failure must open breaker)", got)
 	}
 }
 

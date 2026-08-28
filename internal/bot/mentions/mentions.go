@@ -3,8 +3,6 @@
 package mentions
 
 import (
-	"encoding/json/jsontext"
-	jsonv2 "encoding/json/v2"
 	"strconv"
 	"strings"
 
@@ -17,70 +15,6 @@ const (
 	// Kakao user ID는 uint64 범위의 decimal identity로만 수용한다.
 	maxUserIDDigits = 20
 )
-
-// TargetsFromAttachment는 attachment JSON에서 멘션 타깃 목록을 추출한다.
-func TargetsFromAttachment(attachment string) []bottypes.IncomingMentionTarget {
-	rawAttachment := strings.TrimSpace(attachment)
-	if rawAttachment == "" {
-		return nil
-	}
-
-	var payload struct {
-		Mentions []struct {
-			UserID      jsontext.Value `json:"user_id"`
-			UserIDAlt   jsontext.Value `json:"userId"`
-			Nickname    string         `json:"nickname"`
-			NicknameAlt string         `json:"name"`
-			At          []int          `json:"at"`
-			Len         int            `json:"len"`
-		} `json:"mentions"`
-	}
-
-	if err := jsonv2.Unmarshal([]byte(rawAttachment), &payload); err != nil {
-		return nil
-	}
-
-	targets := make([]bottypes.IncomingMentionTarget, 0, min(len(payload.Mentions), maxMentionTargets))
-	for _, mention := range payload.Mentions {
-		userID := userIDText(mention.UserID)
-		if userID == "" {
-			userID = userIDText(mention.UserIDAlt)
-		}
-
-		if userID == "" {
-			continue
-		}
-
-		nickname := strings.TrimSpace(mention.Nickname)
-		if nickname == "" {
-			nickname = strings.TrimSpace(mention.NicknameAlt)
-		}
-
-		targets = append(targets, bottypes.IncomingMentionTarget{
-			UserID:   userID,
-			Nickname: nickname,
-			At:       append([]int(nil), mention.At...),
-			Len:      mention.Len,
-		})
-	}
-
-	return NormalizedTargets(targets)
-}
-
-func userIDText(raw jsontext.Value) string {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "null" {
-		return ""
-	}
-
-	var text string
-
-	if err := jsonv2.Unmarshal(raw, &text); err == nil {
-		return canonicalUserID(text)
-	}
-
-	return canonicalUserID(trimmed)
-}
 
 func canonicalUserID(raw string) string {
 	raw = strings.TrimSpace(raw)

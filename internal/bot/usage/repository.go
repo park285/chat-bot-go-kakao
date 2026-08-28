@@ -75,7 +75,13 @@ type Repository struct {
 }
 
 func NewRepository(db *pgxpool.Pool) *Repository {
-	return &Repository{db: db, now: time.Now}
+	var repositoryDB database
+
+	if db != nil {
+		repositoryDB = db
+	}
+
+	return &Repository{db: repositoryDB, now: time.Now}
 }
 
 func CanonicalTokens(total, input, output int64) (int64, error) {

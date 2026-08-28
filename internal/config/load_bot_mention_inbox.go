@@ -12,6 +12,12 @@ import (
 const defaultMentionInboxRecentWindow = 10 * time.Minute
 
 func applyBotMentionInboxEnvConfig(cfg *Config) error {
+	for _, retired := range []string{"MENTION_INBOX_TARGET_USER_IDS", "MENTION_INBOX_TARGET_USER_IDS_FILE"} {
+		if _, configured := os.LookupEnv(retired); configured {
+			return fmt.Errorf("%s is retired; use explicit disabled room/user policy", retired)
+		}
+	}
+
 	enabled, err := envutil.BoolE("MENTION_INBOX_ENABLED", true)
 	if err != nil {
 		return fmt.Errorf("load MENTION_INBOX_ENABLED: %w", err)

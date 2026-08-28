@@ -32,17 +32,17 @@ func seedPruneFixture(t *testing.T, pool *pgxpool.Pool, old time.Time) {
 
 	if _, err := pool.Exec(t.Context(), `
 		INSERT INTO mention_inbox_items (
-			room_id, target_user_id, source_message_id, sender_user_id,
+			room_id, target_user_id, source_message_id, source_thread_scope, sender_user_id,
 			sender_name_snapshot, mentioned_at
-		) VALUES ('1', 'target', '100', 'sender', '민수', $1)`, old); err != nil {
+		) VALUES ('1', 'target', '100', 0, 'sender', '민수', $1)`, old); err != nil {
 		t.Fatalf("insert old pending item: %v", err)
 	}
 
 	if _, err := pool.Exec(t.Context(), `
 		INSERT INTO mention_inbox_items (
-			room_id, target_user_id, source_message_id, sender_user_id,
+			room_id, target_user_id, source_message_id, source_thread_scope, sender_user_id,
 			sender_name_snapshot, mentioned_at, state, resolution_reason, consumed_at
-		) VALUES ('1', 'target', '101', 'sender', '민수', $1, 'ignored', 'expired', $1)`, old); err != nil {
+		) VALUES ('1', 'target', '101', 0, 'sender', '민수', $1, 'ignored', 'expired', $1)`, old); err != nil {
 		t.Fatalf("insert old ignored item: %v", err)
 	}
 
@@ -58,9 +58,9 @@ func seedPruneFixture(t *testing.T, pool *pgxpool.Pool, old time.Time) {
 
 	if _, err := pool.Exec(t.Context(), `
 		INSERT INTO mention_inbox_items (
-			room_id, target_user_id, source_message_id, sender_user_id,
+			room_id, target_user_id, source_message_id, source_thread_scope, sender_user_id,
 			sender_name_snapshot, mentioned_at, state, claim_id, resolution_reason, consumed_at
-		) VALUES ('1', 'target', '102', 'sender', '민수', $1, 'delivered', $2, 'delivered', $1)`, old, claimID); err != nil {
+		) VALUES ('1', 'target', '102', 0, 'sender', '민수', $1, 'delivered', $2, 'delivered', $1)`, old, claimID); err != nil {
 		t.Fatalf("insert old delivered item: %v", err)
 	}
 
@@ -75,9 +75,9 @@ func seedPruneFixture(t *testing.T, pool *pgxpool.Pool, old time.Time) {
 
 	if _, err := pool.Exec(t.Context(), `
 		INSERT INTO mention_inbox_items (
-			room_id, target_user_id, source_message_id, sender_user_id,
+			room_id, target_user_id, source_message_id, source_thread_scope, sender_user_id,
 			sender_name_snapshot, mentioned_at, state, resolution_reason, consumed_at
-		) VALUES ('1', 'target', '103', 'sender', '민수', $1, 'ignored', 'permanent_failure', $1)`, old); err != nil {
+		) VALUES ('1', 'target', '103', 0, 'sender', '민수', $1, 'ignored', 'permanent_failure', $1)`, old); err != nil {
 		t.Fatalf("insert old permanent-failure item: %v", err)
 	}
 }
@@ -126,9 +126,9 @@ func TestPostgresRepositoryPruneDrainsBacklogInBoundedBatches(t *testing.T) {
 	for index := range 5 {
 		if _, err := pool.Exec(t.Context(), `
 			INSERT INTO mention_inbox_items (
-				room_id, target_user_id, source_message_id, sender_user_id,
+				room_id, target_user_id, source_message_id, source_thread_scope, sender_user_id,
 				sender_name_snapshot, mentioned_at, state, resolution_reason, consumed_at
-			) VALUES ('1', 'target', $1, 'sender', '민수', $2, 'ignored', 'expired', $2)`,
+			) VALUES ('1', 'target', $1, 0, 'sender', '민수', $2, 'ignored', 'expired', $2)`,
 			strconv.Itoa(1000+index), old); err != nil {
 			t.Fatalf("insert terminal item %d: %v", index, err)
 		}

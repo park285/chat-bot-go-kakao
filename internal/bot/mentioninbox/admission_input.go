@@ -14,19 +14,20 @@ import (
 )
 
 type normalizedAdmission struct {
-	roomID         string
-	sourceMessage  string
-	senderUserID   string
-	senderName     string
-	replyThreadID  string
-	typeName       string
-	attachment     string
-	mentions       []bottypes.IncomingMentionTarget
-	eventPayload   jsontext.Value
-	isMine         bool
-	validMessageID bool
-	validThread    bool
-	validRoute     bool
+	roomID            string
+	sourceMessage     string
+	sourceThreadID    string
+	senderUserID      string
+	senderName        string
+	replyThreadID     string
+	typeName          string
+	mentions          []bottypes.IncomingMentionTarget
+	eventPayload      jsontext.Value
+	sourceThreadScope int
+	isMine            bool
+	validMessageID    bool
+	validThread       bool
+	validRoute        bool
 }
 
 func normalizeAdmission(message *webhook.Message) normalizedAdmission {
@@ -38,7 +39,6 @@ func normalizeAdmission(message *webhook.Message) normalizedAdmission {
 	input := normalizedAdmission{
 		senderUserID: strings.TrimSpace(payload.UserID),
 		typeName:     strings.TrimSpace(payload.Type),
-		attachment:   payload.Attachment,
 		eventPayload: append(jsontext.Value(nil), payload.EventPayload...),
 		validRoute:   irisroute.Classify(payload.Route) != irisroute.RoleInvalid,
 	}
@@ -59,12 +59,30 @@ func normalizeAdmission(message *webhook.Message) normalizedAdmission {
 	input.roomID, _ = CanonicalPositiveID(roomID)
 	input.sourceMessage, input.validMessageID = CanonicalPositiveID(payload.ChatLogID)
 	input.replyThreadID, input.validThread = replyThreadTarget(payload.ThreadID, payload.ThreadScope, input.sourceMessage, input.validMessageID)
-	input.mentions = normalizedWebhookMentions(payload.Mentions, payload.Attachment)
+	input.sourceThreadScope, input.sourceThreadID = sourceThreadContext(payload.ThreadID, payload.ThreadScope)
+	input.mentions = normalizedWebhookMentions(payload.Mentions)
 
 	return input
 }
 
-func normalizedWebhookMentions(webhookMentions []webhook.WebhookMention, attachment string) []bottypes.IncomingMentionTarget {
+func sourceThreadContext(observedThreadID *string, observedThreadScope *int) (int, string) {
+	if observedThreadScope == nil || *observedThreadScope < 2 {
+		return 1, ""
+	}
+
+	if observedThreadID == nil {
+		return 0, ""
+	}
+
+	threadID, ok := CanonicalPositiveID(*observedThreadID)
+	if !ok {
+		return 0, ""
+	}
+
+	return *observedThreadScope, threadID
+}
+
+func normalizedWebhookMentions(webhookMentions []webhook.WebhookMention) []bottypes.IncomingMentionTarget {
 	targets := make([]bottypes.IncomingMentionTarget, 0, len(webhookMentions))
 	for _, target := range webhookMentions {
 		targets = append(targets, bottypes.IncomingMentionTarget{
@@ -73,11 +91,6 @@ func normalizedWebhookMentions(webhookMentions []webhook.WebhookMention, attachm
 			At:       append([]int(nil), target.At...),
 			Len:      target.Len,
 		})
-	}
-
-	targets = mentions.NormalizedTargets(targets)
-	if len(targets) == 0 {
-		targets = mentions.TargetsFromAttachment(attachment)
 	}
 
 	return mentions.NormalizedTargets(targets)

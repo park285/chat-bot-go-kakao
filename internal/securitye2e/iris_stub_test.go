@@ -95,7 +95,10 @@ func TestIrisStubAcknowledgesMentionBeforeDeliveringFinalReply(t *testing.T) {
 		t.Fatalf("PendingReplies() after mention = %d, want 1", stub.PendingReplies())
 	}
 
-	final := sendStubReply(t, stub, iris.ReplyRequest{Type: "markdown", Room: "room-mention", Data: "final answer"}, true)
+	final := sendStubReply(t, stub, iris.ReplyRequest{
+		Type: "markdown", Room: "room-mention", Data: "@sender\n\nfinal answer",
+		Mentions: []iris.ReplyMention{{UserID: 1, Nickname: "sender"}},
+	}, true)
 	if final.Code != http.StatusOK {
 		t.Fatalf("final status = %d", final.Code)
 	}

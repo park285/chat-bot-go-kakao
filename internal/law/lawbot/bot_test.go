@@ -3,6 +3,7 @@ package lawbot_test
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 
@@ -267,6 +268,29 @@ func TestProviderBuildContext_GrepRetryStopsOnContextError(t *testing.T) {
 	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawPrimary, Name: testLawLabor, Grep: testTermination, Depth: 1}, law.gotOpts[0])
 	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawPrimary, Name: testLawLabor, Grep: "부당해고", Depth: 1}, law.gotOpts[1])
 	assert.Equal(t, []string{testLawLabor}, law.gotQueries)
+}
+
+func TestProviderBuildContext_BoundsGrepWordRetries(t *testing.T) {
+	t.Parallel()
+
+	law := &mockLawClient{
+		searchResultsByQuery: map[string][]beopmang.SearchResult{
+			testLawLabor: {{LawID: testLawPrimary, LawName: testLawLabor}},
+		},
+	}
+	provider := lawbot.NewProvider(law, 30, 3, slog.Default())
+	query := testLawLabor + " " + strings.Repeat("검색어 ", 20)
+
+	got, err := provider.BuildContext(t.Context(), &lawbot.RetrievalPlan{
+		Mode:          lawbot.RetrievalModeLawGrep,
+		Primary:       testLawLabor,
+		Search:        query,
+		CaseMode:      lawbot.CaseModeNone,
+		OriginalQuery: query,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	assert.Len(t, law.gotOpts, 9, "one phrase request plus eight word retries")
 }
 
 func TestProviderBuildContext_GrepResolveRespectsMaxArticlesBudget(t *testing.T) {

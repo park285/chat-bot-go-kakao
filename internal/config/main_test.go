@@ -31,6 +31,7 @@ func failClosedEnvKeys() []struct {
 		{key: "CHATBOTGO_METRICS_AUTH_TOKEN", inlineRejected: true, helperResolved: true},
 		{key: "VALKEY_URL", helperResolved: true},
 		{key: "DATABASE_URL", helperResolved: true},
+		{key: "DATABASE_MIGRATION_URL", helperResolved: true},
 		{key: "CLIPROXY_API_KEY", helperResolved: true},
 		{key: "WEB_SEARCH_ANTHROPIC_API_KEY", helperResolved: true},
 		{key: "IRIS_WEBHOOK_TOKEN", helperResolved: true},

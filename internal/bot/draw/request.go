@@ -38,27 +38,29 @@ func (r drawGenerationRequest) Prompt() string {
 	return r.prompt
 }
 
-func (s Controller) handleDrawRequest(ctx context.Context, meta *types.MessageContext, promptText string, request drawGenerationRequest) bool {
+func (s Controller) handleDrawRequest(ctx context.Context, meta *types.MessageContext, promptText string, request drawGenerationRequest) {
 	result, err := s.generateDrawImage(ctx, request)
 	if err != nil {
 		s.handleDrawGenerationError(ctx, meta, err)
 
-		return false
+		return
+	}
+
+	if result == nil {
+		s.sendDrawResult(ctx, meta, nil)
+
+		return
 	}
 
 	if err := validateGeneratedDrawImage(result, defaultDrawStateLimits()); err != nil {
 		s.handleDrawGenerationError(ctx, meta, err)
 
-		return false
+		return
 	}
-
-	imageAcquired := result != nil && len(result.ImageData) > 0
 
 	if s.sendDrawResult(ctx, meta, result) {
 		s.finalizeDraw(ctx, meta, promptText, result, request)
 	}
-
-	return imageAcquired
 }
 
 func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *types.MessageContext, promptText, systemInstruction string) (drawGenerationRequest, error) {

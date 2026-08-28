@@ -18,6 +18,8 @@ func (s *stubRuntime) HandleQuestionReplyError(_ context.Context, _ *types.Messa
 
 func (s *stubRuntime) ReportQuestionDeliveryConflict(context.Context, *types.MessageContext) {
 	s.usageFailureReports++
+
+	s.deliveryConflicts++
 }
 
 func (s *stubRuntime) LoadQuestionReply(context.Context, *types.MessageContext) (contracts.StagedReply, bool, error) {

@@ -12,6 +12,9 @@ import (
 
 	iris "github.com/park285/iris-client-go/v2/iris"
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -46,14 +49,21 @@ func (a *Sender) SendFileReply(ctx context.Context, command bottypes.FileReplyCo
 }
 
 // SendFileReplyConfirmed는 file reply의 확인된 admission 결과를 반환한다.
+//
+//nolint:wsl_v5 // span status and bounded outcome stay adjacent to their matching terminal branch.
 func (a *Sender) SendFileReplyConfirmed(
 	ctx context.Context,
 	command bottypes.FileReplyCommand,
 ) (DeliveryOutcome, error) {
+	ctx, span := otel.Tracer("chatbotgo/reply").Start(ctx, "iris.reply.send")
+	defer span.End()
+
 	outcome, err := a.sendFileReplyResult(ctx, command, true)
 	if err != nil {
+		span.SetStatus(codes.Error, "reply send failed")
 		return DeliveryUnknown, fmt.Errorf("send confirmed iris file reply: %w", err)
 	}
+	span.SetAttributes(attribute.String("iris.reply.outcome", outcome.String()))
 
 	return outcome, nil
 }
@@ -82,13 +92,15 @@ func (a *Sender) sendFileReplyResult(
 	// admission과 delivery 확인을 하나의 재시도 단위로 묶는다. 같은 ClientRequestID와
 	// caller-owned ReaderAt을 재사용하므로 Iris의 semantic dedup 계약이 각 시도에 유지된다.
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		accepted, err := image.SendWithClientRequestIDReissue(
-			attemptCtx,
-			opts,
-			func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-				return client.SendFile(sendCtx, command.RoomID, file, sendOpts...)
-			},
-		)
+		accepted, err := image.ObserveIrisReplyAdmission(attemptCtx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
+			return image.SendWithClientRequestIDReissue(
+				admissionCtx,
+				opts,
+				func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+					return client.SendFile(sendCtx, command.RoomID, file, sendOpts...)
+				},
+			)
+		})
 		if err != nil {
 			if reportOutcome && image.IsUnrecoverableClientRequestIDConflict(err) {
 				outcome = DeliveryConflict
@@ -140,13 +152,15 @@ func (a *Sender) SendFilePathReply(ctx context.Context, command bottypes.FilePat
 	)
 
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		accepted, err := image.SendWithClientRequestIDReissue(
-			attemptCtx,
-			opts,
-			func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-				return client.SendFile(sendCtx, command.RoomID, file, sendOpts...)
-			},
-		)
+		accepted, err := image.ObserveIrisReplyAdmission(attemptCtx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
+			return image.SendWithClientRequestIDReissue(
+				admissionCtx,
+				opts,
+				func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+					return client.SendFile(sendCtx, command.RoomID, file, sendOpts...)
+				},
+			)
+		})
 		if err != nil {
 			return fmt.Errorf("send iris file path reply attempt: %w", err)
 		}

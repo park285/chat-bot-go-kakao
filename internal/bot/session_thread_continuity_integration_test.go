@@ -17,7 +17,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
-func TestOpenChatRootCreationIsolatesThreadAndUserThroughPostgresIntegration(t *testing.T) {
+func TestChatLogGraftsShareRoomUserSessionRootThroughPostgresIntegration(t *testing.T) {
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
 	ctx := t.Context()
 
@@ -33,38 +33,26 @@ func TestOpenChatRootCreationIsolatesThreadAndUserThroughPostgresIntegration(t *
 	t.Cleanup(pool.Close)
 
 	repo := session.NewPGMetadataRepo(pool)
-	catalog := &continuityCatalog{createdSessionIDs: []string{"session-a-1", "session-a-2", "session-b-1"}}
+	catalog := &continuityCatalog{createdSessionIDs: []string{"session-a-1"}}
 	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: repo}}
 
-	for _, fixture := range []struct {
-		userID, threadID, sessionID string
-	}{
-		{userID: "user-a", threadID: "root-a", sessionID: "session-a-1"},
-		{userID: "user-a", threadID: "root-b", sessionID: "session-a-2"},
-		{userID: "user-b", threadID: "root-a", sessionID: "session-b-1"},
-	} {
+	for _, threadID := range []string{"root-a", "root-b"} {
 		meta := messageContextFromIncoming(&types.IncomingMessage{
-			RoomID: "room-shared", UserID: fixture.userID, ChatLogID: fixture.threadID, RoomType: "OM",
+			RoomID: "room-shared", UserID: "user-a", ChatLogID: threadID, RoomType: "OM",
 		})
 
 		if err := controller.ResolveActiveSession(ctx, meta); err != nil {
-			t.Fatalf("ResolveActiveSession(%s/%s) error = %v", fixture.userID, fixture.threadID, err)
+			t.Fatalf("ResolveActiveSession(%s) error = %v", threadID, err)
 		}
 
-		if meta.ActiveSessionID != fixture.sessionID || meta.SessionThreadKey() != fixture.threadID {
-			t.Fatalf("resolved %s/%s = session:%q thread:%q, want %q/%q",
-				fixture.userID, fixture.threadID, meta.ActiveSessionID, meta.SessionThreadKey(), fixture.sessionID, fixture.threadID)
-		}
-
-		resolution, resolveErr := repo.ResolveThread(ctx, "room-shared", fixture.userID, fixture.threadID)
-		if resolveErr != nil || resolution.Source != session.ThreadResolutionExactMetadata ||
-			resolution.Metadata.SessionID != fixture.sessionID {
-			t.Fatalf("persisted %s/%s resolution = %#v, %v", fixture.userID, fixture.threadID, resolution, resolveErr)
+		if meta.ActiveSessionID != "session-a-1" || meta.SessionThreadKey() != "" {
+			t.Fatalf("resolved %s = session:%q thread:%q, want shared room/user root",
+				threadID, meta.ActiveSessionID, meta.SessionThreadKey())
 		}
 	}
 }
 
-func TestOpenChatQ1A1Q2RestoresManagedSessionThroughPostgresIntegration(t *testing.T) {
+func TestOpenChatChatLogGraftCannotRebindExactThreadAndQ2RestoresOwnerThroughPostgresIntegration(t *testing.T) {
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
 	ctx := t.Context()
 
@@ -93,7 +81,7 @@ func TestOpenChatQ1A1Q2RestoresManagedSessionThroughPostgresIntegration(t *testi
 
 	catalog := &continuityCatalog{activeSessionID: otherID}
 	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: metadataRepo}}
-	q1 := resolveContinuityQ1(t, controller, roomID, userID, rootID, threadT)
+	q1 := resolveContinuityQ1(t, controller, roomID, userID, otherID, threadT)
 
 	usageRepo := usage.NewRepository(db)
 	service := &Service{
@@ -103,7 +91,7 @@ func TestOpenChatQ1A1Q2RestoresManagedSessionThroughPostgresIntegration(t *testi
 		},
 	}
 
-	stageContinuityA1(t, service, q1, rootID, threadT)
+	assertContinuityA1BindingConflict(t, service, q1)
 
 	catalog.activeSessionID = otherID
 	resolveContinuityQ2(t, controller, catalog, roomID, userID, rootID, threadT)
@@ -143,7 +131,7 @@ func resolveContinuityQ1(
 	controller sessioncmd.Controller,
 	roomID string,
 	userID string,
-	rootID string,
+	expectedSessionID string,
 	threadID string,
 ) *types.MessageContext {
 	t.Helper()
@@ -153,33 +141,29 @@ func resolveContinuityQ1(
 		CanonicalMessageID: "message:q1",
 	})
 
-	if q1.SessionThreadKey() != threadID || !q1.ThreadFromChatLogGraft {
-		t.Fatalf("Q1 graft = key:%q graft:%v, want isolated thread scope %q", q1.SessionThreadKey(), q1.ThreadFromChatLogGraft, threadID)
+	if q1.SessionThreadKey() != "" || !q1.ThreadFromChatLogGraft {
+		t.Fatalf("Q1 graft = key:%q graft:%v, want room/user session root", q1.SessionThreadKey(), q1.ThreadFromChatLogGraft)
 	}
 
 	if err := controller.ResolveActiveSession(t.Context(), q1); err != nil {
 		t.Fatalf("ResolveActiveSession(Q1) error = %v", err)
 	}
 
-	if q1.ActiveSessionID != rootID {
-		t.Fatalf("Q1 active session = %q, want root %q", q1.ActiveSessionID, rootID)
+	if q1.ActiveSessionID != expectedSessionID {
+		t.Fatalf("Q1 active session = %q, want room/user active %q", q1.ActiveSessionID, expectedSessionID)
 	}
 
 	return q1
 }
 
-func stageContinuityA1(t *testing.T, service *Service, q1 *types.MessageContext, rootID, threadID string) {
+func assertContinuityA1BindingConflict(t *testing.T, service *Service, q1 *types.MessageContext) {
 	t.Helper()
 
-	staged, err := stageQuestionReply(
+	_, err := stageQuestionReply(
 		t.Context(), service, q1, usage.StagedReply{ReplyText: "A1", StorageText: "A1 stored"},
 	)
-	if err != nil {
-		t.Fatalf("stageQuestionReply(A1) error = %v", err)
-	}
-
-	if staged.ActiveSessionID != rootID || staged.ThreadID != threadID || staged.SessionThreadID != threadID {
-		t.Fatalf("A1 staged destination = %#v, want outbound and session thread %q", staged, threadID)
+	if !session.IsThreadBindingPermanentError(err) {
+		t.Fatalf("stageQuestionReply(A1) error = %v, want permanent exact-owner conflict", err)
 	}
 }
 

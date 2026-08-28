@@ -67,3 +67,15 @@ func TestRepositoryRejectsInvalidInputsBeforeDatabase(t *testing.T) {
 		t.Fatal("PruneBefore() error = nil with unavailable repository")
 	}
 }
+
+func TestRepositoryWithNilPoolReportsUnavailable(t *testing.T) {
+	repository := NewRepository(nil)
+
+	if err := repository.Record(t.Context(), "message:1", "user-1", 1); err == nil {
+		t.Fatal("Record() error = nil with unavailable repository")
+	}
+
+	if _, err := repository.PruneBefore(t.Context(), time.Now(), 1); err == nil {
+		t.Fatal("PruneBefore() error = nil with unavailable repository")
+	}
+}

@@ -7,6 +7,8 @@ fi
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "${ROOT_DIR}/scripts/ci/python-runtime.sh"
+repo_python_init
 OUTPUT_DIR="${BUILD_OUTPUT_DIR:-$ROOT_DIR/bin}"
 GO_FIX_LOG_PREFIX="build"
 # GOAMD64/UPX opt-in: 기본은 현 동작(v1, 압축 없음). 배포 호스트 CPU가 AVX2(Haswell
@@ -75,7 +77,6 @@ build_binary() {
 main() {
   require_command go
   ensure_golangci_lint
-  require_command python3
 
   validate_root_dir
   validate_output_ownership

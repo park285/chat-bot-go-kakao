@@ -183,6 +183,7 @@ func TestRunPipelineConflictDoesNotFinalize(t *testing.T) {
 	})
 	assert.NotContains(t, runtime.events, "finalize_usage")
 	assert.Equal(t, 1, runtime.usageFailureReports)
+	assert.Equal(t, 1, runtime.deliveryConflicts)
 }
 
 func TestRunPipeline_GuardFailure_StopsPipeline(t *testing.T) {

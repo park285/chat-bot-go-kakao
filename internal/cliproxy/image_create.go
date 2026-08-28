@@ -85,7 +85,7 @@ func validateImagesAPIGenerationRequest(req *ImageGenerationRequest) error {
 func buildImagesAPIGenerationRequestBody(req *ImageGenerationRequest) ([]byte, error) {
 	prompt := strings.TrimSpace(req.Prompt)
 	if instructions := strings.TrimSpace(req.Instructions); instructions != "" {
-		prompt = instructions + "\n\n" + prompt
+		return nil, errors.New("images API generation cannot preserve instruction role separation")
 	}
 
 	payload := map[string]any{

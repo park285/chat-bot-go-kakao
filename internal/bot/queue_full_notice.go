@@ -9,11 +9,15 @@ import (
 )
 
 // 억제 창은 webhook inbox 재시도 전체 구간(MaxAttempts 6, 지수 backoff 약 31초)을 덮어야 한다.
-const queueFullNoticeSuppressWindow = time.Minute
+const (
+	queueFullNoticeSuppressWindow = time.Minute
+	queueFullNoticeMaxEntries     = 10_000
+)
 
 type queueFullNoticeGate struct {
-	mu   sync.Mutex
-	last map[string]time.Time
+	mu        sync.Mutex
+	last      map[string]time.Time
+	nextSweep time.Time
 }
 
 func newQueueFullNoticeGate() *queueFullNoticeGate {
@@ -26,8 +30,33 @@ func (g *queueFullNoticeGate) allow(roomID, messageKey string, now time.Time) bo
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
+	if !now.Before(g.nextSweep) {
+		for existingKey, stamped := range g.last {
+			if now.Sub(stamped) >= queueFullNoticeSuppressWindow {
+				delete(g.last, existingKey)
+			}
+		}
+
+		g.nextSweep = now.Add(queueFullNoticeSuppressWindow)
+	}
+
 	if last, ok := g.last[key]; ok && now.Sub(last) < queueFullNoticeSuppressWindow {
 		return false
+	}
+
+	if len(g.last) >= queueFullNoticeMaxEntries {
+		oldestKey := ""
+
+		var oldest time.Time
+
+		for existingKey, stamped := range g.last {
+			if oldestKey == "" || stamped.Before(oldest) {
+				oldestKey = existingKey
+				oldest = stamped
+			}
+		}
+
+		delete(g.last, oldestKey)
 	}
 
 	g.last[key] = now

@@ -16,8 +16,8 @@ func loadConfigFromEnvWithOptions(ctx context.Context, role string, level slog.L
 	}
 
 	if role == "database" {
-		if err := applyDatabaseRuntimeEnvConfig(cfg); err != nil {
-			return nil, fmt.Errorf("apply database runtime env config: %w", err)
+		if err := applyDatabaseMigrationEnvConfig(cfg); err != nil {
+			return nil, fmt.Errorf("apply database migration env config: %w", err)
 		}
 
 		return cfg, nil

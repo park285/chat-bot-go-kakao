@@ -136,8 +136,8 @@ func (s *IrisStub) serveReply(writer http.ResponseWriter, request *http.Request)
 		return
 	}
 
-	if len(reply.Mentions) == 0 {
-		s.deliver(reply.Room, reply.Data)
+	if payload, final := securityE2EReplyPayload(reply); final {
+		s.deliver(reply.Room, payload)
 	}
 
 	writeJSON(writer, http.StatusOK, iris.ReplyAcceptedResponse{
@@ -147,6 +147,19 @@ func (s *IrisStub) serveReply(writer http.ResponseWriter, request *http.Request)
 		Room:      reply.Room,
 		Type:      reply.Type,
 	})
+}
+
+func securityE2EReplyPayload(reply iris.ReplyRequest) (string, bool) {
+	if len(reply.Mentions) == 0 {
+		return reply.Data, true
+	}
+
+	mentionLine, body, hasBody := strings.Cut(reply.Data, "\n\n")
+	if !hasBody || !strings.HasPrefix(strings.TrimSpace(mentionLine), "@") || strings.TrimSpace(body) == "" {
+		return "", false
+	}
+
+	return body, true
 }
 
 func hasIrisControlSignature(header http.Header) bool {

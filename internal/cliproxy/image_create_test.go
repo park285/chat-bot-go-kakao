@@ -19,7 +19,6 @@ const testImagesAPIModel = "gpt-image-2"
 func testImagesAPIGenerationRequest() *ImageGenerationRequest {
 	return &ImageGenerationRequest{
 		Prompt:       testImagePrompt,
-		Instructions: testDrawInstructions,
 		Model:        testImagesAPIModel,
 		Size:         defaultSize,
 		Quality:      imageGenerationQualityHigh,
@@ -54,8 +53,8 @@ func TestImagesAPIClientGenerateImage(t *testing.T) {
 
 		prompt := testutil.AssertType[string](t, "prompt", body["prompt"])
 
-		if !strings.Contains(prompt, testDrawInstructions) || !strings.Contains(prompt, testImagePrompt) {
-			t.Fatalf("prompt = %q, want instructions and user prompt", prompt)
+		if prompt != testImagePrompt {
+			t.Fatalf("prompt = %q, want user prompt only", prompt)
 		}
 
 		for _, field := range []string{"action", payloadFieldInput, "parallel_tool_calls", "store", payloadFieldStream, "tool_choice", "tools"} {
@@ -77,6 +76,33 @@ func TestImagesAPIClientGenerateImage(t *testing.T) {
 
 	if got.Text != "" || got.MIMEType != imageEditPNGMediaType || got.Model != testImagesAPIModel || string(got.ImageData) != testGeneratedImagePayload {
 		t.Fatalf("ImagesAPIClient.GenerateImage() = %#v, want decoded gpt-image-2 PNG", got)
+	}
+}
+
+func TestImagesAPIClientRejectsInstructionsWithoutSendingRequest(t *testing.T) {
+	t.Parallel()
+
+	var requests atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		requests.Add(1)
+	}))
+
+	defer server.Close()
+
+	req := testImagesAPIGenerationRequest()
+
+	req.Instructions = testDrawInstructions
+
+	client := NewImagesAPIClient(NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, nil))
+
+	_, err := client.GenerateImage(t.Context(), req)
+	if err == nil || !strings.Contains(err.Error(), "cannot preserve instruction role separation") {
+		t.Fatalf("ImagesAPIClient.GenerateImage() error = %v, want role-separation rejection", err)
+	}
+
+	if got := requests.Load(); got != 0 {
+		t.Fatalf("provider requests = %d, want 0", got)
 	}
 }
 

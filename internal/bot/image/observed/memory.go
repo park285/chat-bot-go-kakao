@@ -11,15 +11,17 @@ import (
 )
 
 type InMemoryStore struct {
-	mu    sync.Mutex
-	items map[string]*Record
-	now   func() time.Time
+	mu         sync.Mutex
+	items      map[string]*Record
+	now        func() time.Time
+	maxRecords int
 }
 
 func NewInMemoryStore() *InMemoryStore {
 	return &InMemoryStore{
-		items: make(map[string]*Record),
-		now:   time.Now,
+		items:      make(map[string]*Record),
+		now:        time.Now,
+		maxRecords: defaultRecordCapacity,
 	}
 }
 
@@ -39,6 +41,10 @@ func (s *InMemoryStore) StoreSources(_ context.Context, meta *types.MessageConte
 		}
 	}
 
+	if _, exists := s.items[key]; !exists && len(s.items) >= s.maxRecords {
+		s.evictOldest()
+	}
+
 	record, err := NewSourceRecord(sources, meta, now)
 	if err != nil {
 		return fmt.Errorf("create observed image record: %w", err)
@@ -47,6 +53,25 @@ func (s *InMemoryStore) StoreSources(_ context.Context, meta *types.MessageConte
 	s.items[key] = &record
 
 	return nil
+}
+
+func (s *InMemoryStore) evictOldest() {
+	var (
+		oldestKey string
+		oldestAt  time.Time
+	)
+
+	for key, record := range s.items {
+		if record == nil || oldestKey == "" || record.StoredAt.Before(oldestAt) {
+			oldestKey = key
+
+			if record != nil {
+				oldestAt = record.StoredAt
+			}
+		}
+	}
+
+	delete(s.items, oldestKey)
 }
 
 func (s *InMemoryStore) GetSources(_ context.Context, meta *types.MessageContext) ([]media.ImageSource, bool, error) {

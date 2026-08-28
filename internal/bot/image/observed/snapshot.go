@@ -18,6 +18,7 @@ type MessageSnapshot struct {
 	UserID                 string `json:"userId"`
 	CanonicalMessageID     string `json:"canonicalMessageId"`
 	ThreadFromChatLogGraft bool   `json:"threadFromChatLogGraft"`
+	ThreadIdentityKnown    bool   `json:"threadIdentityKnown"`
 	ThreadRepliesEnabled   bool   `json:"threadRepliesEnabled"`
 	ThreadRepliesKnown     bool   `json:"threadRepliesKnown"`
 }
@@ -38,6 +39,7 @@ func SnapshotMessage(meta *types.MessageContext) MessageSnapshot {
 		UserID:                 meta.UserID,
 		CanonicalMessageID:     meta.CanonicalMessageID,
 		ThreadFromChatLogGraft: meta.ThreadFromChatLogGraft,
+		ThreadIdentityKnown:    true,
 		ThreadRepliesEnabled:   meta.ThreadRepliesEnabled,
 		ThreadRepliesKnown:     meta.ThreadRepliesKnown,
 	}
@@ -47,6 +49,8 @@ func (m *MessageSnapshot) ToMessageMeta() types.MessageContext {
 	if m == nil {
 		return types.MessageContext{}
 	}
+
+	threadFromChatLogGraft := m.ThreadFromChatLogGraft || !m.ThreadIdentityKnown
 
 	return types.MessageContext{
 		RoomID:                 m.RoomID,
@@ -58,7 +62,7 @@ func (m *MessageSnapshot) ToMessageMeta() types.MessageContext {
 		RoomLinkID:             m.RoomLinkID,
 		UserID:                 m.UserID,
 		CanonicalMessageID:     m.CanonicalMessageID,
-		ThreadFromChatLogGraft: m.ThreadFromChatLogGraft,
+		ThreadFromChatLogGraft: threadFromChatLogGraft,
 		ThreadRepliesEnabled:   m.ThreadRepliesEnabled,
 		ThreadRepliesKnown:     m.ThreadRepliesKnown,
 	}

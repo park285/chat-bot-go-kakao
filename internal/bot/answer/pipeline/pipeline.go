@@ -7,6 +7,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/delivery"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/deliverylatency"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/finalization"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/guard"
@@ -14,6 +15,7 @@ import (
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
 
 func (s Controller) RunAnswerPipeline(
@@ -83,15 +85,24 @@ func (s Controller) runPipeline(
 	if err != nil {
 		return
 	}
+	if shouldRecordQuestionUsage(commandKind) {
+		ctx = deliverylatency.Start(ctx, s.Deps.Metrics)
+		defer deliverylatency.Finish(ctx)
+	}
+	outputStartedAt := time.Now()
 	parseModel := types.ResolveStoredModel(answerResult.Model, s.Deps.ChatModel)
 	output, err := s.Deps.Runtime.PrepareAnswerOutput(meta, promptText, commandKind, parseModel, answerResult)
 	if err != nil {
+		deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutputPrepare, time.Since(outputStartedAt))
+		deliverylatency.Fail(ctx)
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("prepare answer output: %w", err))
 
 		return
 	}
 
 	if err := validation.Outputs(protection, output, decodedStructuredOutput); err != nil {
+		deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutputPrepare, time.Since(outputStartedAt))
+		deliverylatency.Fail(ctx)
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)
 
 		return
@@ -99,13 +110,17 @@ func (s Controller) runPipeline(
 	if delivery.ShouldMention(commandKind) && output.Artifact == nil {
 		output.ReplyText = s.Deps.Runtime.PrepareMentionedAnswer(ctx, meta, output.ReplyText)
 	}
+	deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutputPrepare, time.Since(outputStartedAt))
 
 	if shouldRecordQuestionUsage(commandKind) {
+		stageStartedAt := time.Now()
 		staged, err := s.Deps.Runtime.StageQuestionReply(ctx, meta, contracts.StagedReply{
 			ReplyText: output.ReplyText, StorageText: output.StorageText, Artifact: output.Artifact,
 			Usage: answerResult.Usage, Model: types.ResolveStoredModel(s.Deps.ChatModel, answerResult.Model),
 		})
+		deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutboxStage, time.Since(stageStartedAt))
 		if err != nil {
+			deliverylatency.Fail(ctx)
 			s.Deps.Runtime.HandleQuestionReplyError(ctx, meta, err)
 			return
 		}

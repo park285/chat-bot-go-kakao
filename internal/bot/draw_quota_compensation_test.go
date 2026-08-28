@@ -83,7 +83,7 @@ func (q *quotaDrawQueue) CloseContext(ctx context.Context) error {
 	return nil
 }
 
-func TestDrawGenerationFailureRestoresReservedQuotaThroughProductionAdapter(t *testing.T) {
+func TestDrawGenerationFailureConsumesReservedQuotaAfterProviderAttemptThroughProductionAdapter(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	db := dbtest.NewTempDB(t, dsn, t.Name())
 
@@ -136,7 +136,7 @@ func TestDrawGenerationFailureRestoresReservedQuotaThroughProductionAdapter(t *t
 		t.Fatalf("GetUsage() error = %v", err)
 	}
 
-	if usage != 0 {
-		t.Fatalf("usage after failed generation = %d, want 0", usage)
+	if usage != 1 {
+		t.Fatalf("usage after failed generation = %d, want 1", usage)
 	}
 }

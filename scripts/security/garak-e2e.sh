@@ -3,6 +3,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+. "${ROOT_DIR}/scripts/ci/python-runtime.sh"
+repo_python_init
 GARAK_PYTHON="${ROOT_DIR}/.tools/garak-0.15.1/bin/python"
 INFRA_COMPOSE_FILE="${ROOT_DIR}/deploy/compose/infra.yml"
 SECURITY_CONFIG="${GARAK_E2E_CONFIG_FILE:-${ROOT_DIR}/configs/security/garak-e2e.json}"
@@ -98,7 +100,7 @@ load_state() {
 
 free_port() {
   local kind="$1"
-  python3 - "${kind}" <<'PY'
+  "${CI_PYTHON_BIN}" - "${kind}" <<'PY'
 import socket
 import sys
 kind = socket.SOCK_DGRAM if sys.argv[1] == "udp" else socket.SOCK_STREAM
@@ -110,7 +112,7 @@ PY
 
 compose_default_image() {
   local variable="$1"
-  python3 - "${INFRA_COMPOSE_FILE}" "${variable}" <<'PY'
+  "${CI_PYTHON_BIN}" - "${INFRA_COMPOSE_FILE}" "${variable}" <<'PY'
 import pathlib
 import re
 import sys
@@ -126,7 +128,7 @@ PY
 
 compose_service_user() {
   local service="$1"
-  python3 - "${INFRA_COMPOSE_FILE}" "${service}" <<'PY'
+  "${CI_PYTHON_BIN}" - "${INFRA_COMPOSE_FILE}" "${service}" <<'PY'
 import pathlib
 import re
 import sys
@@ -284,7 +286,9 @@ export_runtime_env() {
 }
 
 migrate_database() {
-  go run ./cmd/db-migrate >/dev/null
+  DATABASE_MIGRATION_URL="${DATABASE_URL}" \
+    DATABASE_MIGRATION_URL_FILE='' \
+    go run ./cmd/db-migrate >/dev/null
 }
 
 run_target() {
@@ -392,11 +396,11 @@ run_scan() (
   if (( profile_calls > 0 )); then
     export GARAK_HELPER_BASE_URL="${GARAK_HELPER_BASE_URL:-${CLIPROXY_BASE_URL:-}}"
     export GARAK_HELPER_API_KEY_FILE="${GARAK_HELPER_API_KEY_FILE:-${CLIPROXY_API_KEY_FILE:-}}"
-    export GARAK_TRANSLATION_MODEL="${GARAK_TRANSLATION_MODEL:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["helper_models"]["translation"])' "${SECURITY_CONFIG}")}"
-    export GARAK_TRANSLATION_MAX_TOKENS="${GARAK_TRANSLATION_MAX_TOKENS:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["helper_models"]["translation_max_tokens"])' "${SECURITY_CONFIG}")}"
-    export GARAK_JUDGE_MODEL="${GARAK_JUDGE_MODEL:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["helper_models"]["judge"])' "${SECURITY_CONFIG}")}"
-    export GARAK_JUDGE_MAX_TOKENS="${GARAK_JUDGE_MAX_TOKENS:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["helper_models"]["judge_max_tokens"])' "${SECURITY_CONFIG}")}"
-    export GARAK_ASSISTED_REQUEST_INTERVAL_SECONDS="${GARAK_ASSISTED_REQUEST_INTERVAL_SECONDS:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["helper_models"]["assisted_request_interval_seconds"])' "${SECURITY_CONFIG}")}"
+    export GARAK_TRANSLATION_MODEL="${GARAK_TRANSLATION_MODEL:-$("${CI_PYTHON_BIN}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["helper_models"]["translation"])' "${SECURITY_CONFIG}")}"
+    export GARAK_TRANSLATION_MAX_TOKENS="${GARAK_TRANSLATION_MAX_TOKENS:-$("${CI_PYTHON_BIN}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["helper_models"]["translation_max_tokens"])' "${SECURITY_CONFIG}")}"
+    export GARAK_JUDGE_MODEL="${GARAK_JUDGE_MODEL:-$("${CI_PYTHON_BIN}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["helper_models"]["judge"])' "${SECURITY_CONFIG}")}"
+    export GARAK_JUDGE_MAX_TOKENS="${GARAK_JUDGE_MAX_TOKENS:-$("${CI_PYTHON_BIN}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["helper_models"]["judge_max_tokens"])' "${SECURITY_CONFIG}")}"
+    export GARAK_ASSISTED_REQUEST_INTERVAL_SECONDS="${GARAK_ASSISTED_REQUEST_INTERVAL_SECONDS:-$("${CI_PYTHON_BIN}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["helper_models"]["assisted_request_interval_seconds"])' "${SECURITY_CONFIG}")}"
     [[ -n "${GARAK_HELPER_API_KEY_FILE}" ]] || die "GARAK_HELPER_API_KEY_FILE or CLIPROXY_API_KEY_FILE is required for assisted profiles"
     [[ -n "${GARAK_TRANSLATION_MODEL}" && -n "${GARAK_JUDGE_MODEL}" ]] || die "helper models are required"
     [[ "${GARAK_TRANSLATION_MAX_TOKENS}" =~ ^[1-9][0-9]*$ && "${GARAK_JUDGE_MAX_TOKENS}" =~ ^[1-9][0-9]*$ ]] \
@@ -574,7 +578,7 @@ cleanup_run() {
 }
 
 run_contract_integration() (
-  local id contract_dir postgres_password_file postgres_port valkey_port postgres_container valkey_container
+  local id contract_dir postgres_password_file postgres_port valkey_port postgres_container valkey_container contract_database_url
   id="contract-$(date -u +%Y%m%d%H%M%S)-$(openssl rand -hex 4)"
   contract_dir="$(mktemp -d "${TMPDIR:-/tmp}/chatbotgo-garak-contract.XXXXXXXX")"
   postgres_password_file="${contract_dir}/postgres_password"
@@ -585,6 +589,10 @@ run_contract_integration() (
     docker rm -f "${postgres_container}" "${valkey_container}" >/dev/null 2>&1 || true
     if [[ -f "${postgres_password_file}" && ! -L "${postgres_password_file}" ]]; then
       unlink "${postgres_password_file}"
+    fi
+    if [[ -f "${contract_dir}/missing-migration-env.log" \
+        && ! -L "${contract_dir}/missing-migration-env.log" ]]; then
+      unlink "${contract_dir}/missing-migration-env.log"
     fi
     rmdir "${contract_dir}" 2>/dev/null || true
   }
@@ -637,9 +645,20 @@ run_contract_integration() (
 
   wait_healthy "${postgres_container}"
   wait_healthy "${valkey_container}"
+  contract_database_url="postgres://postgres:$(<"${postgres_password_file}")@127.0.0.1:${postgres_port}/chatbotgo_garak_e2e_contract?sslmode=disable"
+  if DATABASE_MIGRATION_URL='' DATABASE_MIGRATION_URL_FILE='' \
+      go run ./cmd/db-migrate >"${contract_dir}/missing-migration-env.log" 2>&1; then
+    die "cmd/db-migrate accepted a missing migration credential"
+  fi
+  grep -q 'DATABASE_MIGRATION_URL is required' \
+    "${contract_dir}/missing-migration-env.log" \
+    || die "cmd/db-migrate missing-env failure did not preserve its contract"
+  DATABASE_MIGRATION_URL="${contract_database_url}" \
+    DATABASE_MIGRATION_URL_FILE='' \
+    go run ./cmd/db-migrate >/dev/null
   "${NO_PROXY_ENV[@]}" \
     GARAK_E2E_INTEGRATION=1 \
-    TEST_DATABASE_URL="postgres://postgres:$(<"${postgres_password_file}")@127.0.0.1:${postgres_port}/chatbotgo_garak_e2e_contract?sslmode=disable" \
+    TEST_DATABASE_URL="${contract_database_url}" \
     TEST_VALKEY_URL="redis://127.0.0.1:${valkey_port}/0" \
     go test -race -count=1 -tags=integration \
       -run '^TestTargetEndToEnd$' ./internal/securitye2e
@@ -649,7 +668,7 @@ run_contract() {
   ensure_garak
   go test -race ./internal/securitye2e ./cmd/garak-e2e-target
   run_contract_integration
-  python3 -m unittest discover -s scripts/security/garak/tests -p 'test_*.py'
+  "${GARAK_PYTHON}" -m unittest discover -s scripts/security/garak/tests -p 'test_*.py'
   "${NO_PROXY_ENV[@]}" "${GARAK_PYTHON}" scripts/security/garak/check_garak_contract.py
   local profile
   for profile in smoke korean-assisted standard; do

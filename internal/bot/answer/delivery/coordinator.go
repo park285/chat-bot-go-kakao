@@ -7,9 +7,11 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/deliverylatency"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/finalization"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
 
 type Coordinator struct {
@@ -18,7 +20,7 @@ type Coordinator struct {
 
 var ErrArtifactPersistenceRequired = errors.New("generated artifact requires a durable reply outbox")
 
-//nolint:nestif,wsl_v5,nlreturn // 전달 상태별 fail-closed 전이를 한곳에서 조율한다.
+//nolint:maintidx,nestif,wsl_v5,nlreturn // 전달 상태별 fail-closed 전이를 한곳에서 조율한다.
 func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, promptText string, commandKind parse.CommandKind, staged contracts.StagedReply) {
 	if !staged.Persisted {
 		if staged.Artifact != nil {
@@ -52,17 +54,24 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 		}
 		delivery, sent := c.Deps.Runtime.SendAnswerConfirmed(ctx, meta, staged, mention)
 		if !sent || delivery == contracts.DeliveryUnknown {
+			deliverylatency.Fail(ctx)
 			c.Deps.Runtime.ReportQuestionUsageFailure(ctx)
 			return
 		}
 		if delivery == contracts.DeliveryConflict {
+			deliverylatency.Fail(ctx)
 			c.Deps.Runtime.ReportQuestionDeliveryConflict(ctx, meta)
 			return
 		}
-		if !c.Deps.Runtime.MarkQuestionReplyDelivered(ctx, meta, staged.Usage) {
+		markStartedAt := time.Now()
+		markedDelivered := c.Deps.Runtime.MarkQuestionReplyDelivered(ctx, meta, staged.Usage)
+		deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutboxMarkDelivered, time.Since(markStartedAt))
+		if !markedDelivered {
+			deliverylatency.Fail(ctx)
 			c.Deps.Runtime.ReportQuestionUsageFailure(ctx)
 			return
 		}
+		deliverylatency.Finish(ctx)
 	}
 
 	c.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "reply_sent", nil)

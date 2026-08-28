@@ -46,8 +46,9 @@ const (
 )
 
 type observedStoreHarness struct {
-	store  Repository
-	setNow func(time.Time)
+	store       Repository
+	setNow      func(time.Time)
+	setCapacity func(int)
 }
 
 func newInMemoryObservedHarness(t *testing.T) observedStoreHarness {
@@ -65,6 +66,7 @@ func newInMemoryObservedHarness(t *testing.T) observedStoreHarness {
 
 			store.SetNow(func() time.Time { return now })
 		},
+		setCapacity: func(capacity int) { store.maxRecords = capacity },
 	}
 }
 
@@ -98,6 +100,7 @@ func newValkeyObservedHarness(t *testing.T) observedStoreHarness {
 
 			store.SetNow(func() time.Time { return now })
 		},
+		setCapacity: func(capacity int) { store.maxRecords = capacity },
 	}
 }
 
@@ -140,6 +143,46 @@ func runObservedStoreContract(t *testing.T, newStore func(t *testing.T) observed
 			t.Fatalf("Get() error = %v, want %v", err, ErrAnchorKey)
 		}
 	})
+
+	t.Run("capacity evicts oldest anchor", func(t *testing.T) {
+		t.Parallel()
+		assertObservedCapacity(t, newStore)
+	})
+}
+
+func assertObservedCapacity(t *testing.T, newStore func(t *testing.T) observedStoreHarness) {
+	t.Helper()
+
+	h := newStore(t)
+	h.setCapacity(2)
+
+	base := time.Date(2026, time.April, 29, 0, 0, 0, 0, time.UTC)
+
+	for i, anchor := range []string{"oldest", "middle", "newest"} {
+		h.setNow(base.Add(time.Duration(i) * time.Second))
+
+		if err := storeURL(t.Context(), h.store, &types.MessageContext{RoomID: captureTestRoomID, ChatLogID: anchor}); err != nil {
+			t.Fatalf("Store(%q) error = %v", anchor, err)
+		}
+	}
+
+	for _, testCase := range []struct {
+		anchor string
+		want   bool
+	}{
+		{anchor: "oldest", want: false},
+		{anchor: "middle", want: true},
+		{anchor: "newest", want: true},
+	} {
+		_, ok, err := getURL(t.Context(), h.store, &types.MessageContext{RoomID: captureTestRoomID, ObservedThreadID: testCase.anchor})
+		if err != nil {
+			t.Fatalf("Get(%q) error = %v", testCase.anchor, err)
+		}
+
+		if ok != testCase.want {
+			t.Fatalf("Get(%q) ok = %v, want %v", testCase.anchor, ok, testCase.want)
+		}
+	}
 }
 
 func assertObservedThreadLookup(t *testing.T, newStore func(t *testing.T) observedStoreHarness) {

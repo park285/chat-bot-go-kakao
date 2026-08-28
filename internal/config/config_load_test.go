@@ -142,7 +142,7 @@ func TestLoadRejectsInvalidOptionalEnvValues(t *testing.T) {
 func TestLoadDatabaseMigrateSkipsFullRuntimeValidation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("LOG_LEVEL", "info")
-	t.Setenv("DATABASE_URL", testPostgresURL)
+	t.Setenv("DATABASE_MIGRATION_URL", testPostgresURL)
 
 	cfg, err := LoadDatabaseMigrateContext(t.Context())
 	if err != nil {
@@ -157,7 +157,7 @@ func TestLoadDatabaseMigrateSkipsFullRuntimeValidation(t *testing.T) {
 func TestLoadDatabaseMigrateRejectsInvalidSharedACLValues(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("LOG_LEVEL", "info")
-	t.Setenv("DATABASE_URL", testPostgresURL)
+	t.Setenv("DATABASE_MIGRATION_URL", testPostgresURL)
 	t.Setenv("NICKNAME_HISTORY_DISPLAY_LIMITS", "room/user:zero")
 
 	_, err := LoadDatabaseMigrateContext(t.Context())

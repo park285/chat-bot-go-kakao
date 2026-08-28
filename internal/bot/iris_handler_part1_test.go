@@ -191,7 +191,7 @@ func TestIncomingMessageFromIrisTrimsThreadID(t *testing.T) {
 	}
 }
 
-func TestIncomingMessageFromIrisFallsBackToAttachmentMentions(t *testing.T) {
+func TestIncomingMessageFromIrisDoesNotTrustAttachmentMentions(t *testing.T) {
 	t.Parallel()
 
 	attachment := `{"mentions":[{"user_id":"8691114094424718810","name":"카푸치노","at":[4],"len":4}]}`
@@ -213,13 +213,8 @@ func TestIncomingMessageFromIrisFallsBackToAttachmentMentions(t *testing.T) {
 	}
 
 	meta := messageContextFromIncoming(&incoming)
-	if len(meta.Mentions) != 1 {
-		t.Fatalf("meta.Mentions len = %d, want 1 from attachment fallback", len(meta.Mentions))
-	}
-
-	got := meta.Mentions[0]
-	if got.UserID != "8691114094424718810" || got.Nickname != "카푸치노" || got.Len != 4 {
-		t.Fatalf("meta.Mentions[0] = %#v, want attachment-derived mention", got)
+	if len(meta.Mentions) != 0 {
+		t.Fatalf("meta.Mentions = %#v, want no attachment-derived targets", meta.Mentions)
 	}
 }
 

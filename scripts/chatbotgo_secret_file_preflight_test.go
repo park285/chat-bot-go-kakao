@@ -17,7 +17,7 @@ func TestChatbotgoRuntimeSecretFilePreflightAcceptsRenderedFiles(t *testing.T) {
 	botPath := writeRuntimeEnvFile(t, dir, "bot.env", "ADMIN_TOKEN_FILE="+adminPath+"\n")
 
 	output, err := runChatbotgoRuntimeEnvLibOutput(t,
-		"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
+		composeCertPreflightPrefix(t, dir)+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
 	if err != nil {
 		t.Fatalf("secret file preflight failed: %v\n%s", err, output)
 	}
@@ -140,7 +140,7 @@ func TestChatbotgoRuntimeSecretFilePreflightRejectsUnreadyFiles(t *testing.T) {
 			botPath := writeRuntimeEnvFile(t, dir, "bot.env", "SERVER_PORT=31001\n")
 
 			output, err := runChatbotgoRuntimeEnvLibOutput(t,
-				"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
+				composeCertPreflightPrefix(t, dir)+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
 			if err == nil {
 				t.Fatalf("expected secret file preflight to fail, output:\n%s", output)
 			}
@@ -163,14 +163,14 @@ func TestChatbotgoRuntimeSecretFilePreflightChecksOptionalKeysOnlyWhenSet(t *tes
 	unsetBotPath := writeRuntimeEnvFile(t, dir, "bot.env", "SERVER_PORT=31001\n")
 
 	if output, err := runChatbotgoRuntimeEnvLibOutput(t,
-		"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(unsetBotPath)); err != nil {
+		composeCertPreflightPrefix(t, dir)+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(unsetBotPath)); err != nil {
 		t.Fatalf("preflight must skip unset optional secret files: %v\n%s", err, output)
 	}
 
 	setBotPath := writeRuntimeEnvFile(t, dir, "bot-admin.env", "ADMIN_TOKEN_FILE="+filepath.Join(dir, "absent-admin-token")+"\n")
 
 	output, err := runChatbotgoRuntimeEnvLibOutput(t,
-		"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(setBotPath))
+		composeCertPreflightPrefix(t, dir)+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(setBotPath))
 	if err == nil {
 		t.Fatalf("expected preflight to fail for a configured ADMIN_TOKEN_FILE, output:\n%s", output)
 	}
@@ -190,7 +190,7 @@ func TestChatbotgoRuntimeSecretFilePreflightRejectsWhitespaceOnlyFileWithoutLeak
 	botPath := writeRuntimeEnvFile(t, dir, "bot.env", "ADMIN_TOKEN_FILE="+adminPath+"\n")
 
 	output, err := runChatbotgoRuntimeEnvLibOutput(t,
-		"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
+		composeCertPreflightPrefix(t, dir)+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
 	if err == nil {
 		t.Fatalf("expected preflight to reject a whitespace-only secret file, output:\n%s", output)
 	}
@@ -246,7 +246,7 @@ func TestChatbotgoRuntimeSecretFilePreflightAppliesSecretFileRulesToCollectionKe
 		"DESIGNATED_USER_NAMES_FILE="+filepath.Join(dir, "absent-names")+"\n")
 
 	output, err := runChatbotgoRuntimeEnvLibOutput(t,
-		"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(missingBotPath))
+		composeCertPreflightPrefix(t, dir)+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(missingBotPath))
 	if err == nil {
 		t.Fatalf("expected preflight to fail for a configured DESIGNATED_USER_NAMES_FILE, output:\n%s", output)
 	}
@@ -259,7 +259,7 @@ func TestChatbotgoRuntimeSecretFilePreflightAppliesSecretFileRulesToCollectionKe
 	insecureBotPath := writeRuntimeEnvFile(t, dir, "bot-banned.env", "BANNED_USER_IDS_FILE="+insecurePath+"\n")
 
 	output, err = runChatbotgoRuntimeEnvLibOutput(t,
-		"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(insecureBotPath))
+		composeCertPreflightPrefix(t, dir)+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(insecureBotPath))
 	if err == nil {
 		t.Fatalf("expected preflight to fail for an insecure BANNED_USER_IDS_FILE, output:\n%s", output)
 	}
@@ -273,43 +273,71 @@ func TestChatbotgoRuntimeSecretFilePreflightChecksH3FilesWithBootEquivalentRules
 	dir := t.TempDir()
 	tokenPath := writeSecretFileFixture(t, dir, "metrics-auth-token", "metrics-token-fixture", 0o600)
 	commonPath := writeRuntimeEnvFile(t, dir, "common.env", "CHATBOTGO_METRICS_AUTH_TOKEN_FILE="+tokenPath+"\n")
-
-	certPath := writeSecretFileFixture(t, dir, "h3.crt", "cert-pem-fixture", 0o644)
-	keyPath := writeSecretFileFixture(t, dir, "h3.key", "key-pem-fixture", 0o600)
-	caPath := writeSecretFileFixture(t, dir, "client-ca.crt", "ca-pem-fixture", 0o644)
-	readyBotPath := writeRuntimeEnvFile(t, dir, "bot.env",
-		"CHATBOTGO_H3_CERT_FILE="+certPath+"\nCHATBOTGO_H3_KEY_FILE="+keyPath+"\nCHATBOTGO_H3_CLIENT_CA_FILE="+caPath+"\n")
+	botPath := writeRuntimeEnvFile(t, dir, "bot.env", "SERVER_PORT=31001\n")
+	certDir := composeCertDirFixture(t, dir)
+	prefix := "CHATBOTGO_HOST_CERTS_DIR=" + shellQuote(certDir) + " "
 
 	if output, err := runChatbotgoRuntimeEnvLibOutput(t,
-		"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(readyBotPath)); err != nil {
-		t.Fatalf("preflight must accept world-readable non-empty H3 cert files (boot applies no permission mask): %v\n%s", err, output)
+		prefix+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath)); err != nil {
+		t.Fatalf("preflight must accept the three Compose-owned H3 files: %v\n%s", err, output)
 	}
 
-	missingBotPath := writeRuntimeEnvFile(t, dir, "bot-missing-cert.env",
-		"CHATBOTGO_H3_CERT_FILE="+filepath.Join(dir, "absent-h3.crt")+"\n")
+	if err := os.Remove(filepath.Join(certDir, "chatbotgo-h3.crt")); err != nil {
+		t.Fatalf("Remove chatbotgo-h3.crt error = %v", err)
+	}
 
 	output, err := runChatbotgoRuntimeEnvLibOutput(t,
-		"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(missingBotPath))
+		prefix+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
 	if err == nil {
-		t.Fatalf("expected preflight to fail for a configured missing CHATBOTGO_H3_CERT_FILE, output:\n%s", output)
+		t.Fatalf("expected preflight to fail for the missing Compose-owned CHATBOTGO_H3_CERT_FILE, output:\n%s", output)
 	}
 
 	if !strings.Contains(output, "CHATBOTGO_H3_CERT_FILE is missing") {
 		t.Fatalf("expected CHATBOTGO_H3_CERT_FILE failure, got:\n%s", output)
 	}
 
-	emptyKeyPath := writeSecretFileFixture(t, dir, "empty-h3.key", "", 0o600)
-	emptyKeyBotPath := writeRuntimeEnvFile(t, dir, "bot-empty-key.env",
-		"CHATBOTGO_H3_CERT_FILE="+certPath+"\nCHATBOTGO_H3_KEY_FILE="+emptyKeyPath+"\n")
+	targetCert := writeSecretFileFixture(t, certDir, "target.crt", "cert-pem-fixture", 0o644)
+	if symlinkErr := os.Symlink(targetCert, filepath.Join(certDir, "chatbotgo-h3.crt")); symlinkErr != nil {
+		t.Fatalf("Symlink chatbotgo-h3.crt error = %v", symlinkErr)
+	}
 
 	output, err = runChatbotgoRuntimeEnvLibOutput(t,
-		"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(emptyKeyBotPath))
+		prefix+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
+	if err == nil || !strings.Contains(output, "CHATBOTGO_H3_CERT_FILE must not be a symlink") {
+		t.Fatalf("symlinked Compose H3 cert result error=%v output=%q", err, output)
+	}
+
+	if removeErr := os.Remove(filepath.Join(certDir, "chatbotgo-h3.crt")); removeErr != nil {
+		t.Fatalf("Remove symlinked chatbotgo-h3.crt error = %v", removeErr)
+	}
+
+	writeSecretFileFixture(t, certDir, "chatbotgo-h3.crt", "cert-pem-fixture", 0o644)
+	writeSecretFileFixture(t, certDir, "chatbotgo-h3.key", "", 0o600)
+
+	output, err = runChatbotgoRuntimeEnvLibOutput(t,
+		prefix+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
 	if err == nil {
 		t.Fatalf("expected preflight to fail for an empty CHATBOTGO_H3_KEY_FILE, output:\n%s", output)
 	}
 
 	if !strings.Contains(output, "CHATBOTGO_H3_KEY_FILE is empty") {
 		t.Fatalf("expected CHATBOTGO_H3_KEY_FILE failure, got:\n%s", output)
+	}
+}
+
+func TestChatbotgoRuntimeSecretFilePreflightRejectsBotVisibleMigrationCredential(t *testing.T) {
+	dir := t.TempDir()
+	tokenPath := writeSecretFileFixture(t, dir, "metrics-auth-token", "metrics-token-fixture", 0o600)
+	commonPath := writeRuntimeEnvFile(t, dir, "common.env", "CHATBOTGO_METRICS_AUTH_TOKEN_FILE="+tokenPath+"\n")
+	botPath := writeRuntimeEnvFile(t, dir, "bot.env", "SERVER_PORT=31001\n")
+	certDir := composeCertDirFixture(t, dir)
+	writeSecretFileFixture(t, certDir, "database-migration-url", "fixture", 0o600)
+
+	output, err := runChatbotgoRuntimeEnvLibOutput(t,
+		"CHATBOTGO_HOST_CERTS_DIR="+shellQuote(certDir)+
+			" CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
+	if err == nil || !strings.Contains(output, "must not remain in the bot-visible cert directory") {
+		t.Fatalf("bot-visible migration credential result error=%v output=%q", err, output)
 	}
 }
 
@@ -320,27 +348,37 @@ func TestChatbotgoRuntimeSecretFilePreflightChecksHealthcheckCAFileWhenConfigure
 	botPath := writeRuntimeEnvFile(t, dir, "bot.env", "SERVER_PORT=31001\n")
 
 	output, err := runChatbotgoRuntimeEnvLibOutput(t,
-		"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= CHATBOTGO_H3_CA_CERT_FILE="+shellQuote(filepath.Join(dir, "absent-ca.pem"))+
+		composeCertPreflightPrefix(t, dir)+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= CHATBOTGO_H3_CA_CERT_FILE="+shellQuote(filepath.Join(dir, "absent-ca.pem"))+
 			" require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
 	if err == nil {
 		t.Fatalf("expected preflight to fail for a configured missing CHATBOTGO_H3_CA_CERT_FILE, output:\n%s", output)
 	}
 
-	if !strings.Contains(output, "CHATBOTGO_H3_CA_CERT_FILE is missing") {
-		t.Fatalf("expected CHATBOTGO_H3_CA_CERT_FILE failure, got:\n%s", output)
+	if !strings.Contains(output, "HEALTHCHECK_CA_CERT_FILE must use the Compose-owned") {
+		t.Fatalf("expected fixed HEALTHCHECK_CA_CERT_FILE failure, got:\n%s", output)
 	}
 
 	caCommonPath := writeRuntimeEnvFile(t, dir, "common-ca.env",
 		"CHATBOTGO_METRICS_AUTH_TOKEN_FILE="+tokenPath+"\nCHATBOTGO_H3_CA_CERT_FILE="+filepath.Join(dir, "absent-common-ca.pem")+"\n")
 
 	output, err = runChatbotgoRuntimeEnvLibOutput(t,
-		"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(caCommonPath)+" "+shellQuote(botPath))
+		composeCertPreflightPrefix(t, dir)+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(caCommonPath)+" "+shellQuote(botPath))
 	if err == nil {
 		t.Fatalf("expected preflight to read CHATBOTGO_H3_CA_CERT_FILE from the common env file, output:\n%s", output)
 	}
 
-	if !strings.Contains(output, "CHATBOTGO_H3_CA_CERT_FILE is missing") {
+	if !strings.Contains(output, "HEALTHCHECK_CA_CERT_FILE must use the Compose-owned") {
 		t.Fatalf("expected common env CHATBOTGO_H3_CA_CERT_FILE failure, got:\n%s", output)
+	}
+
+	hostOnlyCA := writeSecretFileFixture(t, dir, "host-only-ca.pem", "ca-pem-fixture", 0o644)
+
+	output, err = runChatbotgoRuntimeEnvLibOutput(t,
+		composeCertPreflightPrefix(t, dir)+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= CHATBOTGO_H3_CA_CERT_FILE="+shellQuote(hostOnlyCA)+
+			" require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
+
+	if err == nil || !strings.Contains(output, "must use the Compose-owned") {
+		t.Fatalf("host-only health CA result error=%v output=%q", err, output)
 	}
 }
 
@@ -384,6 +422,27 @@ func writeSecretFileFixture(t *testing.T, dir, name, content string, mode os.Fil
 	}
 
 	return path
+}
+
+func composeCertDirFixture(t *testing.T, dir string) string {
+	t.Helper()
+
+	certDir := filepath.Join(dir, "compose-certs")
+	if err := os.MkdirAll(certDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll compose-certs error = %v", err)
+	}
+
+	writeSecretFileFixture(t, certDir, "chatbotgo-h3.crt", "cert-pem-fixture", 0o644)
+	writeSecretFileFixture(t, certDir, "chatbotgo-h3.key", "key-pem-fixture", 0o600)
+	writeSecretFileFixture(t, certDir, "iris-ca.pem", "ca-pem-fixture", 0o644)
+
+	return certDir
+}
+
+func composeCertPreflightPrefix(t *testing.T, dir string) string {
+	t.Helper()
+
+	return "CHATBOTGO_HOST_CERTS_DIR=" + shellQuote(composeCertDirFixture(t, dir)) + " "
 }
 
 func writeRuntimeEnvFile(t *testing.T, dir, name, content string) string {

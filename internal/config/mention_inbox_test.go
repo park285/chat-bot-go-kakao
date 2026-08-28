@@ -37,6 +37,18 @@ func TestApplyBotMentionInboxEnvConfigDefaultsEnabledForAllUsers(t *testing.T) {
 	}
 }
 
+func TestApplyBotMentionInboxEnvConfigRejectsRetiredTargetAllowlist(t *testing.T) {
+	for _, key := range []string{"MENTION_INBOX_TARGET_USER_IDS", "MENTION_INBOX_TARGET_USER_IDS_FILE"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "configured")
+
+			if err := applyBotMentionInboxEnvConfig(&Config{}); err == nil || !strings.Contains(err.Error(), key+" is retired") {
+				t.Fatalf("applyBotMentionInboxEnvConfig() error = %v, want retired env rejection", err)
+			}
+		})
+	}
+}
+
 func TestApplyBotMentionInboxEnvConfigLoadsRoomAndUserOptOuts(t *testing.T) {
 	t.Setenv("MENTION_INBOX_DISABLED_ROOM_IDS", "123,456")
 	t.Setenv("MENTION_INBOX_DISABLED_USER_IDS", "789,101112")

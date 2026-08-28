@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	TTL       = 72 * time.Hour
-	KeyPrefix = "bot:observed:image:v2:"
+	TTL                   = 72 * time.Hour
+	KeyPrefix             = "bot:observed:image:v2:{records}:"
+	defaultRecordCapacity = 10_000
 )
 
 var ErrAnchorKey = errors.New("observed image anchor key unavailable")

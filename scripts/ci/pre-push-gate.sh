@@ -7,6 +7,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+. "${SCRIPT_DIR}/python-runtime.sh"
+repo_python_init
 PROFILE_ID="chat-bot-go-kakao-v1"
 GOVULNCHECK_VERSION="v1.7.0"
 DEFAULT_DB_TEST_IMAGE="postgres:18.6-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2"
@@ -150,6 +152,8 @@ emit_fingerprint() {
   docker_fingerprint="$(docker version --format '{{.Client.Version}}|{{.Server.Version}}')"
   toolchain_fingerprint="$(printf '%s\n' \
     "${go_fingerprint}" \
+    "uv=$(uv --version)" \
+    "python=$("${CI_PYTHON_BIN}" -I -S -c 'import platform; print(platform.python_version())')" \
     "govulncheck=${GOVULNCHECK_VERSION}" \
     "nilaway=${NILAWAY_VERSION}" \
     "nilaway_gomemlimit=${NILAWAY_GOMEMLIMIT}" \
@@ -158,7 +162,7 @@ emit_fingerprint() {
     "docker=${docker_fingerprint}" | sha256_text)"
 
   profile_tree="$(git ls-tree -r HEAD -- \
-    go.mod go.sum .golangci.yml \
+    .python-version go.mod go.sum .golangci.yml \
     scripts/build-go-binaries.sh scripts/pre-commit-go-checks.sh \
     scripts/check-responsibility-gate.sh scripts/structure \
     scripts/check-crosscutting-boundaries.sh scripts/check-db-access-policy.sh \
@@ -218,6 +222,7 @@ provision_db_for_tests() {
     return 0
   fi
   start_ephemeral_postgres "${DB_TEST_IMAGE}" "chatbotgo-dbtest" "chatbot" "${DB_TEST_READY_TIMEOUT}"
+  export CHATBOTGO_DB_TEST_CONTAINER="${DB_TEST_CONTAINER}"
 }
 
 if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
@@ -371,8 +376,9 @@ run_reusable_phase() {
   # dispatch-only ci.yml의 secret-free fast-gate 계약을 로컬 push 게이트에서도 검증한다.
   bash scripts/ci/check-workflow-secrets.sh
   bash scripts/ci/check-workflow-secrets_test.sh
-  python3 scripts/ci/check-workflow-ci-owner.py
-  python3 scripts/ci/check-workflow-ci-owner_test.py
+  "${CI_PYTHON_BIN}" scripts/ci/check-workflow-ci-owner.py
+  "${CI_PYTHON_BIN}" scripts/ci/check-workflow-ci-owner_test.py
+  bash scripts/ci/python-garak-boundary_test.sh
   bash scripts/ci/lib/nilaway_test.sh
   bash scripts/lib/go-tooling_test.sh
   while IFS= read -r script; do
@@ -382,6 +388,7 @@ run_reusable_phase() {
   bash scripts/check-sql-ownership.sh
   bash scripts/check-db-access-policy.sh
   bash scripts/check-db-access-policy_test.sh
+  bash scripts/database_role_separation_contract_test.sh
 
   # canonical build gate: responsibility/go-fix-drift/vet/modern-go/fmt/race(bot,session,simstate)/golangci-lint + 바이너리 빌드.
   # build-go-binaries.sh runs the cross-cutting boundary guardrail (check-crosscutting-boundaries.sh).

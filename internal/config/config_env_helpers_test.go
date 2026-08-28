@@ -128,17 +128,17 @@ func TestLoadWithContextFailsClosedOnInsecureSecretFile(t *testing.T) {
 		t.Fatalf("Chmod(secret) error = %v", err)
 	}
 
-	t.Setenv("DATABASE_URL", "")
+	t.Setenv("DATABASE_MIGRATION_URL", "")
 
-	if err := os.Unsetenv("DATABASE_URL"); err != nil {
-		t.Fatalf("Unsetenv(DATABASE_URL) error = %v", err)
+	if err := os.Unsetenv("DATABASE_MIGRATION_URL"); err != nil {
+		t.Fatalf("Unsetenv(DATABASE_MIGRATION_URL) error = %v", err)
 	}
 
-	t.Setenv("DATABASE_URL_FILE", secretPath)
+	t.Setenv("DATABASE_MIGRATION_URL_FILE", secretPath)
 
 	_, err := loadWithContext(t.Context(), "database")
 	if err == nil {
-		t.Fatal("loadWithContext() error = nil, want fail-closed error for insecure DATABASE_URL_FILE")
+		t.Fatal("loadWithContext() error = nil, want fail-closed error for insecure DATABASE_MIGRATION_URL_FILE")
 	}
 
 	if !strings.Contains(err.Error(), "insecure permissions") {

@@ -69,5 +69,9 @@ func (m *MessageContext) SessionThreadKey() string {
 		return ""
 	}
 
+	if m.ThreadFromChatLogGraft {
+		return ""
+	}
+
 	return strings.TrimSpace(m.ThreadID)
 }

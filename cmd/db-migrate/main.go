@@ -59,7 +59,7 @@ func run(ctx context.Context) (err error) {
 	}
 
 	if cfg.DatabaseURL == "" {
-		return errors.New("DATABASE_URL is required for schema migration")
+		return errors.New("DATABASE_MIGRATION_URL is required for schema migration")
 	}
 
 	conn, err := pgx.Connect(ctx, cfg.DatabaseURL)

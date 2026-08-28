@@ -59,13 +59,19 @@ Claim ID는 `room_id`, target user ID, return message ID의 canonical 조합을 
 
 ## 링크와 개인정보 경계
 
-각 항목 링크는 양의 숫자로 검증한 room/message ID만 사용해 다음 고정 deep link를 구성합니다.
+각 항목은 양의 10진수로 검증한 room/message/thread ID와 admission 시 저장한 원문 문맥만 사용해 다음 소유 HTTPS 링크 중 하나를 구성합니다.
 
 ```text
-kakaotalk://chats?chat_id=<room>&message_id=<message>
+일반 메시지: https://short.holoshi.com/k/m/<room>/<message>
+쓰레드 루트: https://short.holoshi.com/k/t/<room>/<thread>
+쓰레드 자식: https://short.holoshi.com/k/t/<room>/<thread>/<message>
 ```
 
-전체 deep link를 query-escape해 `https://redirect.zugu.io?url=...`로 보냅니다. 임의 scheme 또는 사용자 제공 URL은 허용하지 않습니다.
+일반 메시지는 `메시지로 이동`, 쓰레드 루트와 자식은 `쓰레드로 이동`으로 표시합니다. 기존 row 또는 잘못된 thread metadata처럼 원문 문맥이 확정되지 않은 항목은 `위치 확인 불가`만 표시하고 링크를 만들지 않습니다. digest를 게시할 reply thread와 각 멘션의 원문 thread 문맥은 서로 다른 필드이며, 한쪽을 다른 쪽으로 추론하지 않습니다.
+
+`short.holoshi.com`은 각 경로를 임의 입력 없이 고정된 `kakaotalk://chats/` target으로만 변환합니다. `/k/`는 `GET`과 일반 KakaoTalk 인앱 User-Agent만 허용하고, Kakao preview scraper를 먼저 거부하며, `HEAD`, 다른 method, 비카카오 User-Agent, query string, 비정규 path에는 `Location`을 보내지 않습니다. `/k` access log는 식별자 유출을 막기 위해 비활성화하고 응답은 `no-store`, `no-referrer`, `Vary: User-Agent`, `X-Robots-Tag`를 포함합니다. User-Agent는 위조할 수 있으므로 이 경계는 알려진 preview와 일반 crawler를 억제할 뿐 인증이나 완전한 봇 차단이 아닙니다.
+
+원문이나 renderer는 `redirect.zugu.io`, raw custom scheme, 임의 scheme·host·URL, 사용자 제공 redirect target을 사용하지 않습니다.
 
 원문 메시지 text는 저장하거나 digest에 다시 노출하지 않습니다. sender nickname snapshot은 저장 전에 제어문자를 제거하고 80 code point로 제한하며, 렌더 시 Markdown escape합니다. 로그와 metric label에는 raw user/room/message ID, nickname, 완성 URL, Markdown body를 기록하지 않습니다. opt-out 차단은 bounded `phase=admission|delivery`, `scope=global|room|user` label만 사용하는 `chat_bot_mention_inbox_policy_block_total`로 관측합니다.
 
@@ -76,8 +82,10 @@ kakaotalk://chats?chat_id=<room>&message_id=<message>
 - `mention_inbox_items`: `pending/claimed/delivered/ignored` 상태와 원본 메시지 locator
 - `mention_digest_claims`: `preparing/ready/delivered/failed` 상태, 불변 reply target/body/client-request seed와 전송 시도 정보
 
-서비스 시작 전 `cmd/db-migrate`로 migration을 적용해야 하며, schema verifier는 두 테이블의 필수 컬럼·제약·partial index와 `failed/permanent_failure` terminal 계약을 검사합니다.
+마이그레이션 `0037_mention_inbox_source_context.sql`은 `mention_inbox_items`에 원문 `source_thread_scope`와 `source_thread_id`를 추가합니다. scope `0`은 unknown, `1`은 일반 메시지, `2` 이상은 thread이며, thread scope만 canonical positive `source_thread_id`를 가질 수 있습니다. 기존 row는 scope `0`으로 남고 자동 backfill하거나 일반 메시지로 추정하지 않습니다.
 
-운영 rollout에서는 disabled room/user 목록을 먼저 검토하고, 실제 Kakao UI thread와 redirect 이동을 승인된 실기기 smoke에서 확인합니다. global, room 또는 user를 끄면 해당 범위의 새 capture와 전송이 즉시 중지되며 기존 데이터는 보존 기간에 따라 prune됩니다.
+서비스 시작 전 `cmd/db-migrate`로 migration을 적용해야 하며, schema verifier는 두 테이블의 필수 컬럼·제약·partial index, source-context 조합과 `failed/permanent_failure` terminal 계약을 검사합니다.
+
+운영 rollout에서는 disabled room/user 목록을 먼저 검토하고, `/k/` provider를 먼저 게시·검증한 뒤 migration과 schema-aware ChatBotGo consumer를 배포합니다. 그 후 승인된 실기기 smoke에서 일반 메시지는 main chat 위치로, thread root와 child는 각각 의도한 thread 위치로 이동하는지 확인합니다. global, room 또는 user를 끄면 해당 범위의 새 capture와 전송이 즉시 중지되며 기존 데이터는 보존 기간에 따라 prune됩니다.
 
 Observer route rollout은 반드시 observer-aware ChatBotGo를 먼저 배포한 뒤 Iris의 `chatbotgo-observer` endpoint, `attachmentPayloadRoutes`, `messageObserverRoutes`를 활성화하는 순서로 진행합니다. 구버전 ChatBotGo가 observer payload를 일반 command/LLM/image pipeline으로 처리할 수 있으므로 Iris fan-out을 먼저 켜서는 안 됩니다. 배포 중 ChatBotGo가 unknown route를 거부하거나 Iris delivery가 누적되면 fan-out 활성화를 중단합니다. Rollback은 반대로 Iris의 `messageObserverRoutes`를 먼저 비활성화한 뒤 ChatBotGo를 되돌립니다.

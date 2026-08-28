@@ -171,6 +171,8 @@ func (recorder *AdmissionRecorder) captureMentions(
 			input.roomID,
 			targetUserID,
 			input.sourceMessage,
+			input.sourceThreadScope,
+			input.sourceThreadID,
 			input.senderUserID,
 			input.senderName,
 			admittedAt,

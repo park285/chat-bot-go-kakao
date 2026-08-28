@@ -125,6 +125,7 @@ func TestPrePushGateDefaultPhaseOrderAndOwnership(t *testing.T) {
 
 	requireSectionContains(t, reusable, "reusable phase", []string{
 		"bash scripts/ci/check-workflow-secrets.sh",
+		"bash scripts/ci/python-garak-boundary_test.sh",
 		"bash scripts/ci/lib/nilaway_test.sh",
 		"./scripts/build-go-binaries.sh",
 		"run_nilaway",
@@ -275,23 +276,37 @@ func TestPrePushGateFingerprintProtocol(t *testing.T) {
 }
 
 func TestPrePushGateDocsOnlyReusableStillRunsReleaseCheck(t *testing.T) {
+	root := repoRoot(t)
 	stubDir := t.TempDir()
 	logPath := filepath.Join(stubDir, "calls.log")
+	pythonCommand := exec.CommandContext(t.Context(), filepath.Join(root, "scripts", "ci", "python-runner.sh"), "--print-interpreter") //nolint:gosec // repository의 고정 runner만 실행합니다.
 
-	if err := os.WriteFile(filepath.Join(stubDir, "bash"), []byte("#!/bin/bash\nprintf 'bash %s\\n' \"$*\" >>\"${GATE_TEST_LOG:?}\"\n"), 0o755); err != nil { //nolint:gosec // 실행 전용 임시 테스트 fixture다.
-		t.Fatalf("write bash stub: %v", err)
+	pythonCommand.Dir = root
+
+	pythonOutput, err := pythonCommand.Output()
+	if err != nil {
+		t.Fatalf("select Python runtime: %v", err)
+	}
+
+	pythonBin := strings.TrimSpace(string(pythonOutput))
+	if pythonBin == "" {
+		t.Fatal("selected Python runtime is empty")
+	}
+
+	if writeErr := os.WriteFile(filepath.Join(stubDir, "bash"), []byte("#!/bin/bash\nprintf 'bash %s\\n' \"$*\" >>\"${GATE_TEST_LOG:?}\"\n"), 0o755); writeErr != nil { //nolint:gosec // 실행 전용 임시 테스트 fixture다.
+		t.Fatalf("write bash stub: %v", writeErr)
 	}
 
 	gitScript := "#!/bin/bash\n" +
 		"if [[ \"${1:-}\" == diff && \"${2:-}\" == --name-only ]]; then printf 'docs/cache.md\\n'; exit 0; fi\n" +
 		"exit 1\n"
-	if err := os.WriteFile(filepath.Join(stubDir, "git"), []byte(gitScript), 0o755); err != nil { //nolint:gosec // 실행 전용 임시 테스트 fixture다.
-		t.Fatalf("write git stub: %v", err)
+	if writeErr := os.WriteFile(filepath.Join(stubDir, "git"), []byte(gitScript), 0o755); writeErr != nil { //nolint:gosec // 실행 전용 임시 테스트 fixture다.
+		t.Fatalf("write git stub: %v", writeErr)
 	}
 
 	cmd := exec.CommandContext(t.Context(), "/usr/bin/bash", "scripts/ci/pre-push-gate.sh", "--phase=reusable")
 
-	cmd.Dir = repoRoot(t)
+	cmd.Dir = root
 
 	cmd.Env = append(os.Environ(),
 		"PATH="+stubDir+string(os.PathListSeparator)+os.Getenv("PATH"),
@@ -301,10 +316,12 @@ func TestPrePushGateDocsOnlyReusableStillRunsReleaseCheck(t *testing.T) {
 		"PRE_PUSH_MODE=fast",
 		"RUN_DB_TESTS=true",
 		"TEST_DATABASE_URL=",
+		"CI_PYTHON_BIN="+pythonBin,
+		"CI_PYTHON_RUNTIME_ROOT="+root,
 	)
 
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("docs-only reusable phase: %v; output=%s", err, output)
+	if output, runErr := cmd.CombinedOutput(); runErr != nil {
+		t.Fatalf("docs-only reusable phase: %v; output=%s", runErr, output)
 	}
 
 	logData, err := os.ReadFile(logPath) //nolint:gosec // 테스트 임시 파일이다.

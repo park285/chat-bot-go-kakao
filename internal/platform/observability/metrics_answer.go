@@ -3,6 +3,7 @@ package observability
 import (
 	"io"
 	"sync/atomic"
+	"time"
 
 	"github.com/park285/shared-go/v2/pkg/obsmetrics"
 
@@ -15,6 +16,8 @@ type answerMetrics struct {
 	promiseCorrectionDuration *obsmetrics.Histogram
 	promiseCorrectionTerminal *obsmetrics.CounterVec
 	promiseCorrectionCalls    atomic.Uint64
+	postGenerationDuration    *obsmetrics.Histogram
+	deliveryPhaseDuration     *obsmetrics.HistogramVec
 }
 
 type artifactDeliveryMetrics struct {
@@ -25,6 +28,12 @@ func newAnswerMetrics() answerMetrics {
 	return answerMetrics{
 		promiseCorrectionDuration: newPromiseCorrectionDurationMetric(),
 		promiseCorrectionTerminal: newPromiseCorrectionTerminalMetric(),
+		postGenerationDuration:    obsmetrics.NewHistogram(answerDurationBuckets),
+		deliveryPhaseDuration: obsmetrics.NewHistogramVec(
+			"chat_bot_answer_delivery_phase_duration_seconds",
+			"Post-generation answer delivery duration by fixed phase.",
+			answerDurationBuckets,
+		),
 	}
 }
 
@@ -59,6 +68,22 @@ func (m *Metrics) ObservePromiseCorrection(observation answermetrics.PromiseCorr
 			m.answer.promiseCorrectionDuration.Observe(observation.Duration.Seconds())
 		}
 	}
+}
+
+func (m *Metrics) ObserveAnswerPostGeneration(duration time.Duration) {
+	if m == nil || m.answer.postGenerationDuration == nil || duration < 0 {
+		return
+	}
+
+	m.answer.postGenerationDuration.Observe(duration.Seconds())
+}
+
+func (m *Metrics) ObserveAnswerDeliveryPhase(phase answermetrics.DeliveryPhase, duration time.Duration) {
+	if m == nil || m.answer.deliveryPhaseDuration == nil || duration < 0 || !validDeliveryPhase(phase) {
+		return
+	}
+
+	m.answer.deliveryPhaseDuration.Observe(obsmetrics.Labels{"phase": string(phase)}, duration.Seconds())
 }
 
 func (m *artifactDeliveryMetrics) ObserveBotArtifactReply(format, status string) {
@@ -101,6 +126,19 @@ func (m *Metrics) writeAnswerMetrics(w io.Writer) bool {
 		return false
 	}
 
+	if m.answer.postGenerationDuration != nil && !obsmetrics.WriteHistogram(
+		w,
+		"chat_bot_answer_post_generation_duration_seconds",
+		"Latency from validated answer generation through durable outbox delivery.",
+		m.answer.postGenerationDuration.Snapshot(),
+	) {
+		return false
+	}
+
+	if m.answer.deliveryPhaseDuration != nil && !m.answer.deliveryPhaseDuration.WriteExposition(w) {
+		return false
+	}
+
 	return m.writeArtifactDeliveryMetrics(w)
 }
 
@@ -114,6 +152,19 @@ func validPromiseCorrectionStatus(status answermetrics.PromiseCorrectionStatus) 
 		answermetrics.PromiseCorrectionStatusUnavailable,
 		answermetrics.PromiseCorrectionStatusCallError,
 		answermetrics.PromiseCorrectionStatusStillPromise:
+		return true
+	default:
+		return false
+	}
+}
+
+func validDeliveryPhase(phase answermetrics.DeliveryPhase) bool {
+	switch phase {
+	case answermetrics.DeliveryPhaseOutputPrepare,
+		answermetrics.DeliveryPhaseOutboxStage,
+		answermetrics.DeliveryPhaseIrisAdmission,
+		answermetrics.DeliveryPhaseIrisConfirmation,
+		answermetrics.DeliveryPhaseOutboxMarkDelivered:
 		return true
 	default:
 		return false

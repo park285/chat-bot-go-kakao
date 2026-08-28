@@ -23,7 +23,8 @@ func TestChatbotgoRedeployOrdersSchemaMigrationSafely(t *testing.T) {
 	infraUp := `infra_compose up -d valkey postgres`
 	valkeyHealthy := `wait_for_infra_service_healthy valkey`
 	postgresHealthy := `wait_for_infra_service_healthy postgres`
-	migration := `compose run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo`
+	roles := `infra_compose exec -T postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh`
+	migration := `compose --profile tools run --rm --no-deps`
 	start := `compose up -d --force-recreate bot-chatbotgo`
 
 	for _, fragment := range []string{
@@ -32,6 +33,7 @@ func TestChatbotgoRedeployOrdersSchemaMigrationSafely(t *testing.T) {
 		infraUp,
 		valkeyHealthy,
 		postgresHealthy,
+		roles,
 		migration,
 		start,
 	} {
@@ -45,6 +47,7 @@ func TestChatbotgoRedeployOrdersSchemaMigrationSafely(t *testing.T) {
 	infraUpIndex := strings.Index(content, infraUp)
 	valkeyHealthyIndex := strings.Index(content, valkeyHealthy)
 	postgresHealthyIndex := strings.Index(content, postgresHealthy)
+	rolesIndex := strings.Index(content, roles)
 	migrationIndex := strings.Index(content, migration)
 	startIndex := strings.Index(content, start)
 
@@ -52,9 +55,58 @@ func TestChatbotgoRedeployOrdersSchemaMigrationSafely(t *testing.T) {
 		stopIndex >= infraUpIndex ||
 		infraUpIndex >= valkeyHealthyIndex ||
 		valkeyHealthyIndex >= postgresHealthyIndex ||
-		postgresHealthyIndex >= migrationIndex ||
+		postgresHealthyIndex >= rolesIndex ||
+		rolesIndex >= migrationIndex ||
 		migrationIndex >= startIndex {
 		t.Fatal("redeploy must preflight the infra transition, stop the old bot before infra mutation, wait for infra, migrate, then start the new bot")
+	}
+}
+
+func TestChatbotgoRedeployPassesValidatedMigrationSnapshot(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "chatbotgo-redeploy.sh"))
+	if err != nil {
+		t.Fatalf("ReadFile chatbotgo-redeploy.sh error = %v", err)
+	}
+
+	content := string(data)
+
+	for _, fragment := range []string{
+		`require_migration_database_endpoint "$CHATBOTGO_MIGRATOR_ENV_FILE"`,
+		`DATABASE_MIGRATION_URL="$CHATBOTGO_VALIDATED_MIGRATION_URL"`,
+		`DATABASE_MIGRATION_URL_FILE=`,
+		`-e DATABASE_MIGRATION_URL -e DATABASE_MIGRATION_URL_FILE db-migrate-chatbotgo`,
+	} {
+		if !strings.Contains(content, fragment) {
+			t.Fatalf("chatbotgo-redeploy.sh missing validated migration snapshot fragment %q", fragment)
+		}
+	}
+}
+
+func TestChatbotgoRedeployGuardsStoppedOrRemovedPostgres(t *testing.T) {
+	binDir := t.TempDir()
+	dockerPath := filepath.Join(binDir, "docker")
+	dockerStub := `#!/usr/bin/env bash
+set -euo pipefail
+if [[ " $* " == *" volume ls "* && " $* " == *"com.docker.compose.volume=pgdata18"* ]]; then
+  printf '%s\n' chat-bot-go-kakao_pgdata18
+fi
+`
+
+	if err := os.WriteFile(dockerPath, []byte(dockerStub), 0o700); err != nil { //nolint:gosec // 실행해야 하는 임시 docker fixture입니다.
+		t.Fatalf("WriteFile docker stub error = %v", err)
+	}
+
+	script := "PATH=" + shellQuote(binDir) + ":\"$PATH\"; " +
+		`infra_compose() { if [[ "$1" == config ]]; then printf '%s\n' 'postgres:18.6-alpine'; fi; }; ` +
+		"guard_postgres_image_transition"
+
+	output, err := runChatbotgoRuntimeEnvLibOutput(t, script)
+	if err == nil {
+		t.Fatalf("guard_postgres_image_transition succeeded with active pgdata18 and no container, output:\n%s", output)
+	}
+
+	if !strings.Contains(output, "absent-container-with-pgdata18") || !strings.Contains(output, "image transition pending") {
+		t.Fatalf("guard did not classify active pgdata18, output:\n%s", output)
 	}
 }
 

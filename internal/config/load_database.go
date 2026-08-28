@@ -21,3 +21,14 @@ func applyDatabaseRuntimeEnvConfig(cfg *Config) error {
 
 	return nil
 }
+
+func applyDatabaseMigrationEnvConfig(cfg *Config) error {
+	databaseURL, err := envutil.StringOrSecretFile("DATABASE_MIGRATION_URL", "")
+	if err != nil {
+		return fmt.Errorf("load DATABASE_MIGRATION_URL: %w", err)
+	}
+
+	cfg.DatabaseURL = databaseURL
+
+	return nil
+}

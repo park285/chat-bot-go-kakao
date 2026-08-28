@@ -281,8 +281,8 @@ func validateFileNameShape(fileName string) error {
 	}
 
 	for _, char := range fileName {
-		if unicode.IsControl(char) {
-			return errors.New("file name contains a control character")
+		if unicode.IsControl(char) || unicode.Is(unicode.Bidi_Control, char) {
+			return errors.New("file name contains a control or bidi formatting character")
 		}
 	}
 

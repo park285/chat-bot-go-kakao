@@ -25,8 +25,8 @@ func newCLIProxyImageGenerationServerWithCheck(t *testing.T, check func(*testing
 				t.Fatalf("grounding tool_choice = %#v, want required", got)
 			}
 
-			if got, exists := body["max_tool_calls"]; exists {
-				t.Fatalf("grounding max_tool_calls = %#v, want no search-count cap", got)
+			if got := body["max_tool_calls"]; got != float64(1) {
+				t.Fatalf("grounding max_tool_calls = %#v, want 1", got)
 			}
 
 			w.Header().Set("Content-Type", "application/json")
@@ -86,17 +86,14 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 
 func newTestCLIProxyImageCreator(client *cliproxy.Client) *cliproxyImageCreatorAdapter {
 	return &cliproxyImageCreatorAdapter{
-		client:            client,
-		imagesClient:      cliproxy.NewImagesAPIClient(client),
-		groundingClient:   client,
-		backend:           config.ImageGenerationBackendResponses,
-		model:             appTestImageModel,
-		apiGroundingModel: config.DefaultImageAPIGroundingModel,
-		apiModel:          config.DefaultImageAPIModel,
-		editModel:         config.DefaultImageEditModel,
-		size:              appTestImageSize,
-		quality:           appTestImageQuality,
-		moderation:        appTestImageModeration,
-		grounding:         config.DefaultImageGenerationGrounding,
+		client:          client,
+		groundingClient: client,
+		backend:         config.ImageGenerationBackendResponses,
+		model:           appTestImageModel,
+		editModel:       config.DefaultImageEditModel,
+		size:            appTestImageSize,
+		quality:         appTestImageQuality,
+		moderation:      appTestImageModeration,
+		grounding:       config.DefaultImageGenerationGrounding,
 	}
 }

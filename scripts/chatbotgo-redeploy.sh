@@ -11,6 +11,7 @@ FOLLOW_LOGS=0
 SKIP_HEALTH=0
 export CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}"
 export CHATBOTGO_BOT_ENV_FILE="${CHATBOTGO_BOT_ENV_FILE:-/etc/stack-secrets/chatbotgo/bot.env}"
+export CHATBOTGO_MIGRATOR_ENV_FILE="${CHATBOTGO_MIGRATOR_ENV_FILE:-/etc/stack-secrets/chatbotgo/migrator.env}"
 CHATBOTGO_EFFECTIVE_REQUIRED_KEYS=(DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_URL)
 
 . "$ROOT_DIR/scripts/lib/chatbotgo-runtime-env.sh"
@@ -184,30 +185,6 @@ wait_for_bot_container_healthy() {
   done
 }
 
-guard_postgres_image_transition() {
-  local container_id current desired
-
-  container_id="$(infra_compose ps -q postgres 2>/dev/null || true)"
-  if [[ -z "$container_id" ]]; then
-    return 0
-  fi
-
-  current="$(docker inspect --format '{{.Config.Image}}' "$container_id" 2>/dev/null || true)"
-  desired="$(infra_compose config --images postgres 2>/dev/null | head -n1)"
-  if [[ -z "$current" || -z "$desired" || "$current" == "$desired" ]]; then
-    return 0
-  fi
-
-  if [[ "${ALLOW_PG_IMAGE_SWAP:-0}" == "1" ]]; then
-    echo "[chatbotgo-redeploy] postgres image transition approved via ALLOW_PG_IMAGE_SWAP=1 (${current} -> ${desired})"
-    return 0
-  fi
-
-  echo "[chatbotgo-redeploy] postgres image transition pending: running=${current}, compose=${desired}" >&2
-  echo "[chatbotgo-redeploy] refusing to recreate postgres; verify the data volume matches the target version (major upgrades need dump->restore), then re-run with ALLOW_PG_IMAGE_SWAP=1" >&2
-  exit 1
-}
-
 verify_container_binary_build_metadata() {
   local name="$1"
   local container_id="$2"
@@ -342,10 +319,12 @@ require_command go
 cd "$ROOT_DIR"
 ensure_runtime_user_env
 validate_effective_env_keys "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE" -- "${CHATBOTGO_EFFECTIVE_REQUIRED_KEYS[@]}"
+validate_rendered_env_file "$CHATBOTGO_MIGRATOR_ENV_FILE"
+require_migration_database_endpoint "$CHATBOTGO_MIGRATOR_ENV_FILE"
 require_direct_infra_endpoints "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"
 require_cliproxy_ready "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"
 require_runtime_secret_files "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"
-BOT_INTERNAL_HEALTH_URL="$(chatbotgo_h3_probe_url /health "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE")"
+BOT_INTERNAL_HEALTH_URL="$(chatbotgo_h3_probe_url /health)"
 
 log_step "redeploying chatbotgo stack"
 log_step "runtime uid/gid: ${CHATBOTGO_UID}:${CHATBOTGO_GID}"
@@ -376,11 +355,17 @@ infra_compose up -d valkey postgres
 wait_for_infra_service_healthy valkey
 wait_for_infra_service_healthy postgres
 
+log_step "reconciling PostgreSQL runtime and migration roles"
+infra_compose exec -T postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh
+
 log_step "PostgreSQL 18 runtime contract preflight"
 run_postgres18_runtime_contract
 
 log_step "running schema migration"
-compose run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo
+DATABASE_MIGRATION_URL="$CHATBOTGO_VALIDATED_MIGRATION_URL" \
+DATABASE_MIGRATION_URL_FILE='' \
+  compose --profile tools run --rm --no-deps \
+    -e DATABASE_MIGRATION_URL -e DATABASE_MIGRATION_URL_FILE db-migrate-chatbotgo
 
 log_step "starting chatbotgo services"
 compose up -d --force-recreate bot-chatbotgo

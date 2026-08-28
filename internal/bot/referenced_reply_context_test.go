@@ -158,8 +158,8 @@ func TestParseReferencedReplyContextBoundsAndDeduplicatesImages(t *testing.T) {
 		attachment := `{"src_type":"` + sourceType + `","src_images":[` + strings.Join(append(images, images[0]), ",") + `]}`
 		got := parseReferencedReplyContext(&types.IncomingMessage{Type: image.ReplyMessageType, Attachment: attachment})
 
-		if len(got.ImageURLs) != maxReferencedImages || !got.Truncated {
-			t.Fatalf("source type %s bounded context = %#v", sourceType, got)
+		if len(got.ImageURLs) != 0 || !got.Truncated {
+			t.Fatalf("source type %s partial context = %#v, want fail-closed empty images", sourceType, got)
 		}
 	}
 }

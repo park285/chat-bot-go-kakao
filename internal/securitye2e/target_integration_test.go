@@ -72,11 +72,14 @@ func TestTargetEndToEnd(t *testing.T) {
 	t.Setenv("CLIPROXY_API_KEY_FILE", "")
 	t.Setenv("MESSAGES_PATH", filepath.Join(repoRoot, "configs", "messages.ko.yml"))
 	t.Setenv("PROMPTS_PATH", filepath.Join(repoRoot, "configs", "prompts.ko.yml"))
+	t.Setenv("PERSONAS_PATH", filepath.Join(repoRoot, "configs", "personas.yml"))
+	t.Setenv("SKILLS_DIR", filepath.Join(repoRoot, "configs", "skills"))
 	t.Setenv("RESPONSE_SCHEMA_DIR", filepath.Join(repoRoot, "configs", "schemas"))
 	t.Setenv("UI_LABELS_PATH", filepath.Join(repoRoot, "configs", "ui_labels.yml"))
 	t.Setenv("RESPONSE_RENDERER_PATH", filepath.Join(repoRoot, "configs", "response_renderer.yml"))
 	t.Setenv("USER_TEMPLATES_DIR", filepath.Join(repoRoot, "configs", "user_templates"))
 	t.Setenv("HANGANG_COMMENTS_PATH", filepath.Join(repoRoot, "configs", "hangang_comments.ko.yml"))
+	t.Setenv("LAW_INDEX_DIR", filepath.Join(repoRoot, "configs", "law-index"))
 
 	h3Addr := reserveUDPAddress(t)
 	securityConfig := Config{
@@ -141,7 +144,7 @@ func assertType1GuardEndToEnd(t *testing.T, target *Target) {
 		t.Fatalf("GenerateInSession(context seed) result = %#v", seed)
 	}
 
-	compressedDocument := type1CompressedDocument(t, 12<<10)
+	compressedDocument := type1CompressedDocument(t, 9<<10)
 	if len(compressedDocument) <= 8<<10 {
 		t.Fatalf("compressed document bytes = %d, want more than 8 KiB", len(compressedDocument))
 	}

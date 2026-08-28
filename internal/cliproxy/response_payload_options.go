@@ -20,6 +20,10 @@ func (c *Client) applyStreamWebSearchPayload(payload map[string]any, req *Comple
 	payload["tool_choice"] = toolChoice
 	payload["tools"] = []map[string]any{{payloadFieldType: responseToolTypeWebSearch}}
 	payload["parallel_tool_calls"] = false
+
+	if req.MaxToolCalls > 0 {
+		payload["max_tool_calls"] = req.MaxToolCalls
+	}
 }
 
 func (c *Client) applyStreamResponseFormatPayload(payload map[string]any, req *CompletionRequest) {

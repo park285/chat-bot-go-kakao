@@ -64,12 +64,12 @@ func TestServiceDirectChatUsesChatLogThreadReply(t *testing.T) {
 		t.Fatalf("cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}
 
-	if sessions.loadThread != logicalThreadKey {
-		t.Fatalf("session load thread = %q, want %q", sessions.loadThread, logicalThreadKey)
+	if sessions.loadThread != "" {
+		t.Fatalf("session load thread = %q, want room/user root for ChatLog graft", sessions.loadThread)
 	}
 
-	if sessions.appendedThread != logicalThreadKey {
-		t.Fatalf("session append thread = %q, want %q", sessions.appendedThread, logicalThreadKey)
+	if sessions.appendedThread != "" {
+		t.Fatalf("session append thread = %q, want room/user root for ChatLog graft", sessions.appendedThread)
 	}
 
 	if len(replier.commands) != 1 {
@@ -127,11 +127,11 @@ func TestMessageContextFallsBackToChatLogIDForThreadReply(t *testing.T) {
 		roomType       string
 		wantSessionKey string
 	}{
-		{"OD", "3796822474849894401"},
-		{"OM", "3796822474849894401"},
-		{"open", "3796822474849894401"},
-		{testRoomTypeDirectChat, "3796822474849894401"},
-		{"MultiChat", "3796822474849894401"},
+		{"OD", ""},
+		{"OM", ""},
+		{"open", ""},
+		{testRoomTypeDirectChat, ""},
+		{"MultiChat", ""},
 	}
 
 	for _, tc := range cases {

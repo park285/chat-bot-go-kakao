@@ -61,19 +61,16 @@ func buildCLIProxyImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Clien
 	}
 
 	return &cliproxyImageCreatorAdapter{
-		client:            cliProxyClient,
-		imagesClient:      cliproxy.NewImagesAPIClient(cliProxyClient),
-		groundingClient:   buildCLIProxyImageGroundingClient(in),
-		backend:           in.Cfg.ImageGenerationBackend,
-		model:             in.Cfg.ImageGenerationModel,
-		apiGroundingModel: in.Cfg.ImageAPIGroundingModel,
-		apiModel:          in.Cfg.ImageAPIModel,
-		editModel:         in.Cfg.ImageEditModel,
-		size:              in.Cfg.ImageGenerationSize,
-		quality:           in.Cfg.ImageGenerationQuality,
-		moderation:        in.Cfg.ImageGenerationModeration,
-		grounding:         in.Cfg.ImageGenerationGrounding,
-		logger:            in.Logger,
+		client:          cliProxyClient,
+		groundingClient: buildCLIProxyImageGroundingClient(in),
+		backend:         in.Cfg.ImageGenerationBackend,
+		model:           in.Cfg.ImageGenerationModel,
+		editModel:       in.Cfg.ImageEditModel,
+		size:            in.Cfg.ImageGenerationSize,
+		quality:         in.Cfg.ImageGenerationQuality,
+		moderation:      in.Cfg.ImageGenerationModeration,
+		grounding:       in.Cfg.ImageGenerationGrounding,
+		logger:          in.Logger,
 	}
 }
 

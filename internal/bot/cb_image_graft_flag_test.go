@@ -29,8 +29,8 @@ func TestImageGraftFlag_Preserved_6c348df6(t *testing.T) {
 	}
 
 	wantKey := meta.SessionThreadKey()
-	if wantKey != "per-message-12345" {
-		t.Fatalf("precondition: open-chat session thread key = %q, want grafted ChatLogID", wantKey)
+	if wantKey != "" {
+		t.Fatalf("precondition: open-chat session thread key = %q, want room/user root", wantKey)
 	}
 
 	imageMeta := imageMetaFromMessageContext(meta)
@@ -51,6 +51,10 @@ func TestImageGraftFlag_Preserved_6c348df6(t *testing.T) {
 
 	if !strings.Contains(string(raw), `"threadFromChatLogGraft":true`) {
 		t.Fatalf("persisted record missing camelCase graft flag: %s", raw)
+	}
+
+	if !strings.Contains(string(raw), `"threadIdentityKnown":true`) {
+		t.Fatalf("persisted record missing thread identity provenance: %s", raw)
 	}
 
 	if !strings.Contains(string(raw), `"canonicalMessageId":"message:image-stable"`) {
@@ -95,7 +99,7 @@ func roundTripObservedRecord(t *testing.T, meta *types.MessageContext) ([]byte, 
 	return raw, decoded
 }
 
-func TestImageGraftFlag_RecordWithoutFlagDecodesToZeroValue_6c348df6(t *testing.T) {
+func TestImageGraftFlag_RecordWithoutProvenanceFailsClosedToRoomUserRoot_6c348df6(t *testing.T) {
 	t.Parallel()
 
 	const recordWithoutFlag = `{"sources":[{"url":"https://example.test/image.png"}],"meta":{"roomId":"room-1","threadId":"3796822474849894401","chatLogId":"3796822474849894401","userId":"user-1"},"storedAt":"2026-04-29T00:00:00Z"}`
@@ -108,11 +112,11 @@ func TestImageGraftFlag_RecordWithoutFlagDecodesToZeroValue_6c348df6(t *testing.
 
 	restored := decoded.Meta.ToMessageMeta()
 
-	if restored.ThreadFromChatLogGraft {
-		t.Fatal("record without graft key must decode to false")
+	if !restored.ThreadFromChatLogGraft {
+		t.Fatal("record without thread identity provenance must fail closed as a graft")
 	}
 
-	if got := restored.SessionThreadKey(); got != "3796822474849894401" {
-		t.Fatalf("session thread key = %q, want ThreadID preserved", got)
+	if got := restored.SessionThreadKey(); got != "" {
+		t.Fatalf("session thread key = %q, want room/user root", got)
 	}
 }

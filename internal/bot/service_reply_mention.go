@@ -11,6 +11,28 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
+var markdownMentionEscaper = strings.NewReplacer(
+	"\\", "\\\\",
+	"*", "\\*",
+	"_", "\\_",
+	"[", "\\[",
+	"]", "\\]",
+	"(", "\\(",
+	")", "\\)",
+	"<", "\\<",
+	">", "\\>",
+	"#", "\\#",
+	"+", "\\+",
+	"-", "\\-",
+	".", "\\.",
+	"!", "\\!",
+	"|", "\\|",
+	"{", "\\{",
+	"}", "\\}",
+	"`", "\\`",
+	"~", "\\~",
+)
+
 func mentionReplyCommand(meta *types.MessageContext, canonicalNickname string) (types.ReplyCommand, bool) {
 	target, ok := mentionTargetFromContext(meta, canonicalNickname)
 	if !ok {
@@ -40,7 +62,7 @@ func prepareMentionedAnswer(ctx context.Context, s *Service, meta *types.Message
 		return answer
 	}
 
-	return "@" + visibleNickname + "\n\n" + answer
+	return "@" + markdownMentionEscaper.Replace(visibleNickname) + "\n\n" + answer
 }
 
 func mentionedAnswerTarget(meta *types.MessageContext, answer string) (*types.MentionTarget, bool) {
@@ -49,12 +71,28 @@ func mentionedAnswerTarget(meta *types.MessageContext, answer string) (*types.Me
 		return nil, false
 	}
 
-	nickname := strings.TrimPrefix(mentionLine, "@")
+	nickname := unescapeMarkdownMentionText(strings.TrimPrefix(mentionLine, "@"))
 	if nickname == "" || strings.ContainsAny(nickname, "\r\n") {
 		return nil, false
 	}
 
 	return mentionTargetFromContext(meta, nickname)
+}
+
+func unescapeMarkdownMentionText(value string) string {
+	var builder strings.Builder
+
+	builder.Grow(len(value))
+
+	for i := 0; i < len(value); i++ {
+		if value[i] == '\\' && i+1 < len(value) && strings.ContainsRune(`\\`+"`*_{}[]()<>#+-.!|~", rune(value[i+1])) {
+			i++
+		}
+
+		builder.WriteByte(value[i])
+	}
+
+	return builder.String()
 }
 
 func mentionTargetFromContext(meta *types.MessageContext, canonicalNickname string) (*types.MentionTarget, bool) {

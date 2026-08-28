@@ -1,11 +1,11 @@
 package bot
 
 import (
-	"net/url"
 	"strings"
 
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
 const maxAnswerSources = 4
@@ -46,9 +46,7 @@ func validatedSourceCandidates(candidates []botresponse.Source) []botresponse.So
 
 	for i := range candidates {
 		candidateURL := strings.TrimSpace(candidates[i].URL)
-		parsed, err := url.ParseRequestURI(candidateURL)
-
-		if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Hostname() == "" || parsed.User != nil {
+		if !websearch.ValidSourceURL(candidateURL) {
 			continue
 		}
 
@@ -73,39 +71,14 @@ func validatedSourceCandidates(candidates []botresponse.Source) []botresponse.So
 }
 
 func sourcesFromCitations(citations cliproxy.CitationMetadata) []botresponse.Source {
-	limit := min(len(citations), maxAnswerSources)
-	sources := make([]botresponse.Source, 0, limit)
-	seen := make(map[string]struct{}, limit)
-
-	for i := range limit {
-		sourceURL := strings.TrimSpace(citations[i].URL)
-		if sourceURL == "" {
-			continue
-		}
-
-		if _, exists := seen[sourceURL]; exists {
-			continue
-		}
-
-		seen[sourceURL] = struct{}{}
-		sources = append(sources, botresponse.Source{
-			Title: citationTitle(citations[i].Title, sourceURL),
-			URL:   sourceURL,
-		})
+	candidates := make([]botresponse.Source, 0, len(citations))
+	for _, citation := range citations {
+		candidates = append(candidates, botresponse.Source{Title: citation.Title, URL: citation.URL})
 	}
 
-	return sources
+	return validatedSourceCandidates(candidates)
 }
 
 func citationTitle(title, sourceURL string) string {
-	if title = strings.TrimSpace(title); title != "" {
-		return title
-	}
-
-	parsed, err := url.Parse(sourceURL)
-	if err != nil || strings.TrimSpace(parsed.Hostname()) == "" {
-		return "Source"
-	}
-
-	return strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.")
+	return websearch.NormalizeSourceTitle(title, sourceURL)
 }

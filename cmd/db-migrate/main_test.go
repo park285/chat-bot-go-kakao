@@ -34,7 +34,7 @@ func TestRunFailsFastWhenMigrationAdvisoryLockIsHeld(t *testing.T) {
 		}
 	}()
 
-	t.Setenv("DATABASE_URL", tempDSN)
+	t.Setenv("DATABASE_MIGRATION_URL", tempDSN)
 	t.Setenv("DB_MIGRATE_COMMAND_TIMEOUT", "2s")
 	t.Setenv("DB_MIGRATE_ADVISORY_LOCK_TIMEOUT", "75ms")
 	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "75ms")
@@ -63,7 +63,7 @@ func TestRunHonorsOverallCommandTimeout(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	_, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
 
-	t.Setenv("DATABASE_URL", tempDSN)
+	t.Setenv("DATABASE_MIGRATION_URL", tempDSN)
 	t.Setenv("DB_MIGRATE_COMMAND_TIMEOUT", "1ns")
 	t.Setenv("DB_MIGRATE_ADVISORY_LOCK_TIMEOUT", "1s")
 	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "1s")
@@ -84,7 +84,7 @@ func TestRunAppliesMigrationsAndReleasesAdvisoryLock(t *testing.T) {
 	ctx := t.Context()
 	_, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
 
-	t.Setenv("DATABASE_URL", tempDSN)
+	t.Setenv("DATABASE_MIGRATION_URL", tempDSN)
 	t.Setenv("DB_MIGRATE_COMMAND_TIMEOUT", "30s")
 	t.Setenv("DB_MIGRATE_ADVISORY_LOCK_TIMEOUT", "1s")
 	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "1s")

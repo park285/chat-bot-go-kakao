@@ -14,3 +14,19 @@ const (
 	// Iris의 검증된 terminal code로 확인한 비성공 결과다.
 	DeliveryConflict
 )
+
+// String은 telemetry와 log에 사용할 bounded outcome label을 반환한다.
+func (o DeliveryOutcome) String() string {
+	switch o {
+	case DeliveryFresh:
+		return "fresh"
+	case DeliveryDuplicate:
+		return "duplicate"
+	case DeliveryConflict:
+		return "conflict"
+	case DeliveryUnknown:
+		return "unknown"
+	default:
+		return "unknown"
+	}
+}

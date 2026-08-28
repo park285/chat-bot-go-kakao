@@ -181,9 +181,13 @@ func (col *chatSummaryMessageCollector) add(messages []iris.RecentMessage) {
 }
 
 func buildChatSummaryRecentMessagesRequest(roomID int64, scope Scope, cursor chatSummaryPageCursor, limit int) iris.QueryRecentMessagesRequest {
+	untilCreatedAt := time.Now().Unix()
+	sinceCreatedAt := time.Unix(untilCreatedAt, 0).Add(-chatSummaryMaxLookback).Unix()
 	req := iris.QueryRecentMessagesRequest{
-		ChatID: roomID,
-		Limit:  limit,
+		ChatID:         roomID,
+		Limit:          limit,
+		SinceCreatedAt: &sinceCreatedAt,
+		UntilCreatedAt: &untilCreatedAt,
 	}
 
 	if cursor.mode == chatSummaryPageModeAfter {

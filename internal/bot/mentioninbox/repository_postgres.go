@@ -236,6 +236,8 @@ func scanItem(row rowScanner) (Item, error) {
 		&item.RoomID,
 		&item.TargetUserID,
 		&item.SourceMessageID,
+		&item.SourceThreadScope,
+		&item.SourceThreadID,
 		&item.SenderUserID,
 		&item.SenderNameSnapshot,
 		&item.MentionedAt,

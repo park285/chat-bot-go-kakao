@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -16,11 +17,34 @@ import (
 
 var errObservedBackendUnavailable = errors.New("observed image backend unavailable")
 
+const observedStoreScript = `
+local expired = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1] - ARGV[2])
+for _, key in ipairs(expired) do
+  redis.call('DEL', key)
+end
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1] - ARGV[2])
+redis.call('SET', KEYS[2], ARGV[3], 'PX', ARGV[2])
+redis.call('ZADD', KEYS[1], ARGV[1], KEYS[2])
+local overflow = redis.call('ZCARD', KEYS[1]) - ARGV[4]
+if overflow > 0 then
+  local victims = redis.call('ZRANGE', KEYS[1], 0, overflow - 1)
+  for _, key in ipairs(victims) do
+    redis.call('DEL', key)
+    redis.call('ZREM', KEYS[1], key)
+  end
+end
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return 1
+`
+
+const observedIndexKey = KeyPrefix + "index"
+
 type ValkeyStore struct {
-	client valkey.Client
-	ttl    time.Duration
-	logger *slog.Logger
-	now    func() time.Time
+	client     valkey.Client
+	ttl        time.Duration
+	logger     *slog.Logger
+	now        func() time.Time
+	maxRecords int
 }
 
 func NewValkeyStore(client valkey.Client, ttl time.Duration, logger *slog.Logger) *ValkeyStore {
@@ -29,10 +53,11 @@ func NewValkeyStore(client valkey.Client, ttl time.Duration, logger *slog.Logger
 	}
 
 	return &ValkeyStore{
-		client: client,
-		ttl:    ttl,
-		logger: logger,
-		now:    time.Now,
+		client:     client,
+		ttl:        ttl,
+		logger:     logger,
+		now:        time.Now,
+		maxRecords: defaultRecordCapacity,
 	}
 }
 
@@ -56,7 +81,15 @@ func (s *ValkeyStore) StoreSources(ctx context.Context, meta *types.MessageConte
 		return fmt.Errorf("encode observed image record: %w", err)
 	}
 
-	resp := s.client.Do(ctx, s.client.B().Set().Key(key).Value(string(raw)).Px(s.ttl).Build())
+	resp := s.client.Do(ctx, s.client.B().Eval().Script(observedStoreScript).Numkeys(2).
+		Key(observedIndexKey, key).
+		Arg(
+			strconv.FormatInt(s.now().UnixMilli(), 10),
+			strconv.FormatInt(s.ttl.Milliseconds(), 10),
+			string(raw),
+			strconv.Itoa(s.maxRecords),
+		).
+		Build())
 	if respErr := resp.Error(); respErr != nil {
 		return fmt.Errorf("store observed image record: %w", respErr)
 	}

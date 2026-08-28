@@ -7,6 +7,8 @@ fi
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "${ROOT_DIR}/scripts/ci/python-runtime.sh"
+repo_python_init
 LINT_MODE="${CHATBOTGO_HOOK_LINT_MODE:-patch}"
 GO_FIX_LOG_PREFIX="pre-commit"
 source "$ROOT_DIR/scripts/lib/go-fix-drift.sh"
@@ -65,7 +67,6 @@ main() {
   require_command git
   require_command go
   ensure_golangci_lint
-  require_command python3
 
   validate_root_dir
   cd "$ROOT_DIR"

@@ -59,8 +59,10 @@ type Item struct {
 	RoomID             string
 	TargetUserID       string
 	SourceMessageID    string
+	SourceThreadID     string
 	SenderUserID       string
 	SenderNameSnapshot string
+	SourceThreadScope  int
 	MentionedAt        time.Time
 	State              string
 	ClaimID            string

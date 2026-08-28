@@ -196,11 +196,11 @@ func TestValidateBotRejectsInvalidImageGenerationBackend(t *testing.T) {
 	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IMAGE_GENERATION_BACKEND must be responses or images_api",
+		"IMAGE_GENERATION_BACKEND must be responses",
 	)
 }
 
-func TestValidateBotRequiresImageAPIModelForImagesAPIBackend(t *testing.T) {
+func TestValidateBotRejectsImagesAPIBackendRoleFlattening(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
@@ -210,27 +210,6 @@ func TestValidateBotRequiresImageAPIModelForImagesAPIBackend(t *testing.T) {
 	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageAPIGroundingModel = DefaultImageAPIGroundingModel
-	cfg.ImageAPIModel = ""
-	cfg.ImageEditModel = DefaultImageEditModel
-	cfg.ImageGenerationSize = DefaultImageGenerationSize
-	cfg.ImageGenerationQuality = DefaultImageGenerationQuality
-	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IMAGE_API_MODEL is required when IMAGE_GENERATION_BACKEND=images_api",
-	)
-}
-
-func TestValidateBotRequiresImageAPIGroundingModelForImagesAPIBackend(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.ImageGenerationEnabled = true
-	cfg.ImageGenerationBackend = ImageGenerationBackendImagesAPI
-	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
-	cfg.ImageGenerationModel = DefaultImageGenerationModel
-	cfg.ImageAPIGroundingModel = ""
 	cfg.ImageAPIModel = DefaultImageAPIModel
 	cfg.ImageEditModel = DefaultImageEditModel
 	cfg.ImageGenerationSize = DefaultImageGenerationSize
@@ -238,7 +217,7 @@ func TestValidateBotRequiresImageAPIGroundingModelForImagesAPIBackend(t *testing
 	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IMAGE_API_GROUNDING_MODEL is required when IMAGE_GENERATION_BACKEND=images_api",
+		"IMAGE_GENERATION_BACKEND=images_api is unsupported because it cannot preserve instruction role separation",
 	)
 }
 

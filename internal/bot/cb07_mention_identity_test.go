@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
@@ -128,6 +129,27 @@ func TestPrepareMentionedAnswerRejectsMultilineNickname(t *testing.T) {
 
 	if got := prepareMentionedAnswer(t.Context(), svc, meta, testActionAnswer); got != testActionAnswer {
 		t.Fatalf("prepared answer = %q, want unmentioned fallback", got)
+	}
+}
+
+func TestPrepareMentionedAnswerEscapesMarkdownNickname(t *testing.T) {
+	t.Parallel()
+
+	const nickname = `**관리자** [링크](https://example.com)`
+
+	svc := &Service{profileLookup: canonicalLookupStub{
+		members: []profile.NicknameMember{{UserID: "12345", Nickname: nickname}},
+	}}
+	meta := &types.MessageContext{UserID: "12345", RoomID: captureTestRoomID}
+
+	prepared := prepareMentionedAnswer(t.Context(), svc, meta, testActionAnswer)
+	if strings.Contains(prepared, nickname) {
+		t.Fatalf("prepared answer contains unescaped nickname: %q", prepared)
+	}
+
+	target, ok := mentionedAnswerTarget(meta, prepared)
+	if !ok || target.Nickname != nickname {
+		t.Fatalf("mentioned target = %#v ok=%v, want original nickname", target, ok)
 	}
 }
 

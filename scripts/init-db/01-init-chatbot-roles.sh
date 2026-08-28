@@ -3,25 +3,32 @@ set -eu
 
 CHATBOT_DB_NAME="${POSTGRES_DB:-chatbot}"
 CHATBOT_DB_USER="${CHATBOT_DB_USER:-chatbot_runtime}"
+CHATBOT_DB_MIGRATOR_USER="${CHATBOT_DB_MIGRATOR_USER:-chatbot_migrator}"
 CHATBOT_EXPORTER_USER="${CHATBOT_EXPORTER_USER:-postgres_exporter}"
 
 if [ -z "${CHATBOT_DB_PASSWORD:-}" ]; then
   echo "CHATBOT_DB_PASSWORD is empty. The runtime role cannot be created." >&2
   exit 1
 fi
+if [ -z "${CHATBOT_DB_MIGRATOR_PASSWORD:-}" ]; then
+  echo "CHATBOT_DB_MIGRATOR_PASSWORD is empty. The migration role cannot be created." >&2
+  exit 1
+fi
 if [ -z "${POSTGRES_EXPORTER_PASSWORD:-}" ]; then
   echo "POSTGRES_EXPORTER_PASSWORD is empty. The exporter role cannot be created." >&2
   exit 1
 fi
-export CHATBOT_DB_PASSWORD POSTGRES_EXPORTER_PASSWORD
+export CHATBOT_DB_PASSWORD CHATBOT_DB_MIGRATOR_PASSWORD POSTGRES_EXPORTER_PASSWORD
 
 psql -v ON_ERROR_STOP=1 \
   --username "${POSTGRES_USER}" \
   --dbname "postgres" \
   --set=chatbot_db="${CHATBOT_DB_NAME}" \
   --set=chatbot_user="${CHATBOT_DB_USER}" \
+  --set=chatbot_migrator_user="${CHATBOT_DB_MIGRATOR_USER}" \
   --set=exporter_user="${CHATBOT_EXPORTER_USER}" <<'EOSQL'
 \getenv chatbot_user_password CHATBOT_DB_PASSWORD
+\getenv chatbot_migrator_password CHATBOT_DB_MIGRATOR_PASSWORD
 \getenv exporter_user_password POSTGRES_EXPORTER_PASSWORD
 
 SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'chatbot_user', :'chatbot_user_password')
@@ -30,6 +37,14 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'chatbot_user') \gexec
 SELECT format(
   'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION INHERIT PASSWORD %L',
   :'chatbot_user', :'chatbot_user_password'
+) \gexec
+
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'chatbot_migrator_user', :'chatbot_migrator_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'chatbot_migrator_user') \gexec
+
+SELECT format(
+  'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION INHERIT PASSWORD %L',
+  :'chatbot_migrator_user', :'chatbot_migrator_password'
 ) \gexec
 
 SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'exporter_user', :'exporter_user_password')
@@ -42,6 +57,24 @@ SELECT format(
 
 SELECT format('GRANT pg_monitor TO %I', :'exporter_user') \gexec
 
--- entrypoint가 POSTGRES_DB를 이미 만들어 두므로 소유자만 넘긴다.
-SELECT format('ALTER DATABASE %I OWNER TO %I', :'chatbot_db', :'chatbot_user') \gexec
+-- 런타임 role에는 DDL 소유권을 주지 않고 migration role만 database owner로 둔다.
+SELECT format('ALTER DATABASE %I OWNER TO %I', :'chatbot_db', :'chatbot_migrator_user') \gexec
+EOSQL
+
+psql -v ON_ERROR_STOP=1 \
+  --username "${POSTGRES_USER}" \
+  --dbname "${CHATBOT_DB_NAME}" \
+  --set=chatbot_user="${CHATBOT_DB_USER}" \
+  --set=chatbot_migrator_user="${CHATBOT_DB_MIGRATOR_USER}" <<'EOSQL'
+SELECT format('REASSIGN OWNED BY %I TO %I', :'chatbot_user', :'chatbot_migrator_user') \gexec
+SELECT format('ALTER SCHEMA public OWNER TO %I', :'chatbot_migrator_user') \gexec
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), :'chatbot_user') \gexec
+SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'chatbot_user') \gexec
+SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', :'chatbot_user') \gexec
+SELECT format('GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO %I', :'chatbot_user') \gexec
+SELECT format('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO %I', :'chatbot_user') \gexec
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', :'chatbot_migrator_user', :'chatbot_user') \gexec
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO %I', :'chatbot_migrator_user', :'chatbot_user') \gexec
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO %I', :'chatbot_migrator_user', :'chatbot_user') \gexec
 EOSQL

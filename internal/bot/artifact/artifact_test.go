@@ -23,12 +23,13 @@ func TestPrepareHTMLPreservesApprovedContentAndDropsUnsafeURLs(t *testing.T) {
 	assert.Equal(t, "text/html", prepared.ContentType)
 	assert.Contains(t, output, `Content-Security-Policy`)
 	assert.Contains(t, output, "<h1>보고서</h1>")
-	assert.Contains(t, output, `<p style="background:url(https://evil.example/x)">본문</p>`)
-	assert.Contains(t, output, `<script>alert(1)</script>`)
-	assert.Contains(t, output, `onclick="steal()"`)
+	assert.Contains(t, output, `<p>본문</p>`)
+	assert.NotContains(t, output, `<script`)
+	assert.NotContains(t, output, `onclick=`)
+	assert.NotContains(t, output, `style=`)
 	assert.Contains(t, output, `href="https://example.com/report"`)
 	assert.Contains(t, output, `rel="noopener noreferrer"`)
-	assert.Contains(t, output, `<img src="https://evil.example/pixel">`)
+	assert.NotContains(t, output, `<img`)
 	assert.Contains(t, output, "TAIL")
 	assert.NotContains(t, output, "javascript:")
 	assert.NotContains(t, output, "data:image")
@@ -68,6 +69,19 @@ func TestPrepareCodeUsesAllowlistedLanguageContract(t *testing.T) {
 	assert.Equal(t, "text/x-go", prepared.ContentType)
 	assert.Equal(t, "hello.go", prepared.FileName)
 	assert.Equal(t, FormatCode, prepared.Format)
+}
+
+func TestPrepareRejectsBidiFilenameSpoofing(t *testing.T) {
+	t.Parallel()
+
+	prepared, err := Prepare(Request{
+		Format:   FormatCode,
+		FileName: "report\u202etxt.sh",
+		Language: "bash",
+		Content:  "echo safe",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "artifact.sh", prepared.FileName)
 }
 
 func TestPrepareCanonicalizesGeneratedArtifactMetadata(t *testing.T) {

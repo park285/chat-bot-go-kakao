@@ -186,11 +186,13 @@ func (s *Service) handleGuardFailure(ctx context.Context, meta *types.MessageCon
 }
 
 func shouldAttributeGuardBlockToUser(blocked *promptguard.BlockedError) bool {
-	if blocked == nil || blocked.Decision != promptguard.DecisionBlock || blocked.Source != string(promptguard.SourceUserPrompt) {
+	if blocked == nil || blocked.Decision != promptguard.DecisionBlock {
 		return false
 	}
 
-	return len(blocked.Families) > 0
+	source := promptguard.Source(blocked.Source)
+
+	return len(blocked.Families) > 0 && (source == promptguard.SourceUserPrompt || source == promptguard.SourceImagePrompt)
 }
 
 func logGuardBlock(logger *slog.Logger, meta *types.MessageContext, blocked *promptguard.BlockedError) {

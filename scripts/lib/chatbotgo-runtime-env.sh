@@ -82,16 +82,102 @@ validate_effective_env_keys() {
   done
 }
 
+service_url_query_preserves_authority() {
+  local url="$1" query pair key
+
+  [[ "$url" != *"#"* ]] || return 1
+  [[ "$url" == *"?"* ]] || return 0
+  query="${url#*\?}"
+  while true; do
+    pair="${query%%&*}"
+    key="${pair%%=*}"
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || return 1
+    case "${key,,}" in
+      host|hostaddr|port|user|username|password|passfile|service|servicefile|database|dbname)
+        return 1
+        ;;
+    esac
+    [[ "$query" == *"&"* ]] || break
+    query="${query#*&}"
+  done
+}
+
+service_url_targets() {
+  local url="$1" expected_host="$2" expected_port="$3" require_userinfo="$4" scheme candidate allowed=0 rest authority userinfo hostport
+  shift 4
+
+  [[ "$url" == *"://"* && ! "$url" =~ [[:space:]] ]] || return 1
+  scheme="${url%%://*}"
+  for candidate in "$@"; do
+    if [[ "$scheme" == "$candidate" ]]; then
+      allowed=1
+      break
+    fi
+  done
+  (( allowed == 1 )) || return 1
+
+  rest="${url#*://}"
+  authority="${rest%%[/?#]*}"
+  [[ -n "$authority" ]] || return 1
+  if [[ "$authority" == *"@"* ]]; then
+    userinfo="${authority%@*}"
+    [[ -n "$userinfo" && "$userinfo" != *"@"* ]] || return 1
+  elif [[ "$require_userinfo" == "true" ]]; then
+    return 1
+  fi
+
+  hostport="${authority##*@}"
+  [[ "$hostport" == "${expected_host}:${expected_port}" ]] || return 1
+  service_url_query_preserves_authority "$url"
+}
+
 require_direct_infra_endpoints() {
   local valkey_url database_url
   valkey_url="$(read_env_assignment_from_files VALKEY_URL "$@" || true)"
   database_url="$(read_env_assignment_from_files DATABASE_URL "$@" || true)"
   [[ -n "$valkey_url" ]] || { echo "[chatbotgo-redeploy] effective env VALKEY_URL is required" >&2; exit 1; }
   [[ -n "$database_url" ]] || { echo "[chatbotgo-redeploy] effective env DATABASE_URL is required" >&2; exit 1; }
-  [[ "$valkey_url" != *"host.docker.internal"* ]] || { echo "[chatbotgo-redeploy] effective env uses host.docker.internal for VALKEY_URL; use redis://valkey:6379/... instead" >&2; exit 1; }
-  [[ "$database_url" != *"host.docker.internal"* ]] || { echo "[chatbotgo-redeploy] effective env uses host.docker.internal for DATABASE_URL; use postgres://...@postgres:5432/... instead" >&2; exit 1; }
-  [[ "$valkey_url" == *"://valkey:"* ]] || { echo "[chatbotgo-redeploy] effective env VALKEY_URL must target the valkey service" >&2; exit 1; }
-  [[ "$database_url" == *"@postgres:"* ]] || { echo "[chatbotgo-redeploy] effective env DATABASE_URL must target the postgres service" >&2; exit 1; }
+  service_url_targets "$valkey_url" valkey 6379 false redis || { echo "[chatbotgo-redeploy] effective env VALKEY_URL must use redis and target valkey:6379 directly" >&2; exit 1; }
+  service_url_targets "$database_url" postgres 5432 true postgres postgresql || { echo "[chatbotgo-redeploy] effective env DATABASE_URL must use postgres/postgresql and target postgres:5432 directly" >&2; exit 1; }
+}
+
+require_migration_database_endpoint() {
+  local migration_url migration_file relative_path host_path
+  migration_url="$(read_env_assignment_from_files DATABASE_MIGRATION_URL "$@" || true)"
+  migration_file="$(read_env_assignment_from_files DATABASE_MIGRATION_URL_FILE "$@" || true)"
+  migration_url="$(trim_env_whitespace "$migration_url")"
+  migration_file="$(trim_env_whitespace "$migration_file")"
+
+  if [[ -n "$migration_url" && -n "$migration_file" ]]; then
+    echo "[chatbotgo-redeploy] migrator env must set exactly one of DATABASE_MIGRATION_URL or DATABASE_MIGRATION_URL_FILE" >&2
+    exit 1
+  fi
+  if [[ -z "$migration_url" && -z "$migration_file" ]]; then
+    echo "[chatbotgo-redeploy] migrator env DATABASE_MIGRATION_URL or DATABASE_MIGRATION_URL_FILE is required" >&2
+    exit 1
+  fi
+
+  if [[ -n "$migration_file" ]]; then
+    case "$migration_file" in
+      "$CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR"/*) ;;
+      *)
+        echo "[chatbotgo-redeploy] DATABASE_MIGRATION_URL_FILE must be inside the migrator-only ${CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR}/ directory" >&2
+        exit 1
+        ;;
+    esac
+    relative_path="${migration_file#"$CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR"/}"
+    if [[ -z "$relative_path" || "$relative_path" == */* || "$relative_path" == "." || "$relative_path" == ".." ]]; then
+      echo "[chatbotgo-redeploy] DATABASE_MIGRATION_URL_FILE must name one file in ${CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR}/" >&2
+      exit 1
+    fi
+    host_path="$(resolve_host_migrator_secret_file_path "$migration_file")"
+    if ! migration_url="$(read_validated_secret_file DATABASE_MIGRATION_URL "$host_path")"; then
+      exit 1
+    fi
+  fi
+
+  service_url_targets "$migration_url" postgres 5432 true postgres postgresql || { echo "[chatbotgo-redeploy] migrator env must use postgres/postgresql and target the postgres service directly on port 5432" >&2; exit 1; }
+  CHATBOTGO_VALIDATED_MIGRATION_URL="$migration_url"
 }
 
 require_cliproxy_ready() {
@@ -139,6 +225,11 @@ require_cliproxy_ready() {
 CHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT="/etc/stack-secrets/chatbotgo/certs/metrics-auth-token"
 CHATBOTGO_CONTAINER_CERTS_DIR="/run/chatbotgo/certs"
 CHATBOTGO_HOST_CERTS_DIR="/etc/stack-secrets/chatbotgo/certs"
+CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR="/run/chatbotgo/migrator"
+CHATBOTGO_HOST_MIGRATOR_SECRETS_DIR="/etc/stack-secrets/chatbotgo/migrator"
+# 이 값은 source 이후 chatbotgo-redeploy.sh가 마이그레이션 컨테이너에 명시적으로 전달한다.
+# shellcheck disable=SC2034
+CHATBOTGO_VALIDATED_MIGRATION_URL=""
 # ADMIN_TOKEN 뒤는 internal/config listOrSecretFile/mapOrSecretFile 경유 키: *_FILE 설정 시
 # shared-go envutil secretFile 강한 분기를 타므로 같은 기준으로 검사한다.
 CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS=(
@@ -156,10 +247,10 @@ CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS=(
 )
 # envutil.String 경로라 부팅(tls 로딩)은 권한 마스크를 검사하지 않는다.
 # 부팅과 동치 기준(존재·regular·판독 가능·비어있지 않음)만 검사한다.
-CHATBOTGO_H3_BOOT_FILE_KEYS=(
-  CHATBOTGO_H3_CERT_FILE
-  CHATBOTGO_H3_KEY_FILE
-  CHATBOTGO_H3_CLIENT_CA_FILE
+CHATBOTGO_COMPOSE_H3_BOOT_FILES=(
+  "CHATBOTGO_H3_CERT_FILE:chatbotgo-h3.crt"
+  "CHATBOTGO_H3_KEY_FILE:chatbotgo-h3.key"
+  "CHATBOTGO_H3_CLIENT_CA_FILE:iris-ca.pem"
 )
 
 require_secret_file_ready() {
@@ -206,6 +297,10 @@ require_secret_file_ready() {
 require_boot_file_ready() {
   local key="$1" path="$2"
 
+  if [[ -L "$path" ]]; then
+    echo "[chatbotgo-redeploy] ${key} must not be a symlink: ${path}" >&2
+    return 1
+  fi
   if [[ ! -e "$path" ]]; then
     echo "[chatbotgo-redeploy] ${key} is missing: ${path}" >&2
     return 1
@@ -245,6 +340,19 @@ resolve_host_secret_file_path() {
       ;;
     "$CHATBOTGO_CONTAINER_CERTS_DIR"/*)
       printf '%s/%s\n' "$CHATBOTGO_HOST_CERTS_DIR" "${path#"$CHATBOTGO_CONTAINER_CERTS_DIR"/}"
+      ;;
+    *)
+      printf '%s\n' "$path"
+      ;;
+  esac
+}
+
+resolve_host_migrator_secret_file_path() {
+  local path="$1"
+
+  case "$path" in
+    "$CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR"/*)
+      printf '%s/%s\n' "$CHATBOTGO_HOST_MIGRATOR_SECRETS_DIR" "${path#"$CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR"/}"
       ;;
     *)
       printf '%s\n' "$path"
@@ -306,7 +414,13 @@ read_validated_secret_file() {
 }
 
 require_runtime_secret_files() {
-  local common_env_file="$1" key path failures=0
+  local common_env_file="$1" key path spec filename legacy_migration_path failures=0
+
+  legacy_migration_path="${CHATBOTGO_HOST_CERTS_DIR}/database-migration-url"
+  if [[ -e "$legacy_migration_path" || -L "$legacy_migration_path" ]]; then
+    echo "[chatbotgo-redeploy] migration credential must not remain in the bot-visible cert directory: ${legacy_migration_path}" >&2
+    failures=$((failures + 1))
+  fi
 
   path="$(resolve_metrics_auth_token_file "$common_env_file")"
   path="$(resolve_host_secret_file_path "$path")"
@@ -319,22 +433,25 @@ require_runtime_secret_files() {
     require_secret_file_ready "$key" "$path" || failures=$((failures + 1))
   done
 
-  for key in "${CHATBOTGO_H3_BOOT_FILE_KEYS[@]}"; do
-    path="$(read_env_assignment_from_files "$key" "$@" || true)"
-    [[ -n "$path" ]] || continue
-    path="$(resolve_host_secret_file_path "$path")"
+  for spec in "${CHATBOTGO_COMPOSE_H3_BOOT_FILES[@]}"; do
+    key="${spec%%:*}"
+    filename="${spec#*:}"
+    path="${CHATBOTGO_HOST_CERTS_DIR}/${filename}"
     require_boot_file_ready "$key" "$path" || failures=$((failures + 1))
   done
 
-  # healthcheck CA는 compose environment: 보간 대상이라 env_file이 아닌 shell -> common 순으로 읽는다.
+  # healthcheck CA는 bot이 mount한 cert directory의 고정 파일만 허용한다.
   path="${CHATBOTGO_H3_CA_CERT_FILE:-}"
   if [[ -z "$path" ]]; then
     path="$(read_env_assignment_from_files CHATBOTGO_H3_CA_CERT_FILE "$common_env_file" || true)"
   fi
-  if [[ -n "$path" ]]; then
-    path="$(resolve_host_secret_file_path "$path")"
-    require_boot_file_ready CHATBOTGO_H3_CA_CERT_FILE "$path" || failures=$((failures + 1))
+  if [[ -n "$path" && "$path" != "$CHATBOTGO_CONTAINER_CERTS_DIR/iris-ca.pem" ]]; then
+    echo "[chatbotgo-redeploy] HEALTHCHECK_CA_CERT_FILE must use the Compose-owned ${CHATBOTGO_CONTAINER_CERTS_DIR}/iris-ca.pem" >&2
+    failures=$((failures + 1))
   fi
+  path="$CHATBOTGO_CONTAINER_CERTS_DIR/iris-ca.pem"
+  path="$(resolve_host_secret_file_path "$path")"
+  require_boot_file_ready HEALTHCHECK_CA_CERT_FILE "$path" || failures=$((failures + 1))
 
   if (( failures > 0 )); then
     echo "[chatbotgo-redeploy] refusing to mutate the running stack: ${failures} runtime secret file(s) failed preflight; check /etc/stack-secrets and re-run" >&2
@@ -345,12 +462,52 @@ require_runtime_secret_files() {
 }
 
 chatbotgo_h3_probe_url() {
-  local path="$1" h3_addr port
-  shift
-  h3_addr="$(read_env_assignment_from_files CHATBOTGO_H3_ADDR "$@" || true)"
-  h3_addr="${h3_addr:-:31001}"
-  if [[ "$h3_addr" =~ :([0-9]+)$ ]]; then port="${BASH_REMATCH[1]}"; else
-    echo "[chatbotgo-redeploy] CHATBOTGO_H3_ADDR must end with :port for internal probe" >&2; exit 1
+  local path="$1"
+  [[ "$path" == /* ]] || { echo "[chatbotgo-redeploy] internal H3 probe path must be absolute" >&2; exit 1; }
+  printf 'https://127.0.0.1:31001%s\n' "$path"
+}
+
+guard_postgres_image_transition() {
+  local container_id current data_volume desired volume_name
+
+  desired="$(infra_compose config --images postgres 2>/dev/null | head -n1)"
+  if [[ -z "$desired" ]]; then
+    echo "[chatbotgo-redeploy] postgres target image is unavailable; refusing redeploy" >&2
+    exit 1
   fi
-  printf 'https://127.0.0.1:%s%s\n' "$port" "$path"
+
+  container_id="$(infra_compose ps --all -q postgres 2>/dev/null || true)"
+  if [[ -z "$container_id" ]]; then
+    for volume_name in pgdata18 pgdata; do
+      data_volume="$(docker volume ls -q \
+        --filter label=com.docker.compose.project=chat-bot-go-kakao \
+        --filter "label=com.docker.compose.volume=${volume_name}" 2>/dev/null | head -n1)"
+      if [[ -n "$data_volume" ]]; then
+        current="absent-container-with-${volume_name}"
+        break
+      fi
+    done
+    if [[ -z "${current:-}" ]]; then
+      return 0
+    fi
+  else
+    current="$(docker inspect --format '{{.Config.Image}}' "$container_id" 2>/dev/null || true)"
+    if [[ -z "$current" ]]; then
+      echo "[chatbotgo-redeploy] postgres container image is unavailable; refusing redeploy" >&2
+      exit 1
+    fi
+  fi
+
+  if [[ "$current" == "$desired" ]]; then
+    return 0
+  fi
+
+  if [[ "${ALLOW_PG_IMAGE_SWAP:-0}" == "1" ]]; then
+    echo "[chatbotgo-redeploy] postgres image transition approved via ALLOW_PG_IMAGE_SWAP=1 (${current} -> ${desired})"
+    return 0
+  fi
+
+  echo "[chatbotgo-redeploy] postgres image transition pending: running=${current}, compose=${desired}" >&2
+  echo "[chatbotgo-redeploy] refusing to recreate postgres; verify the data volume matches the target version (major upgrades need dump->restore), then re-run with ALLOW_PG_IMAGE_SWAP=1" >&2
+  exit 1
 }

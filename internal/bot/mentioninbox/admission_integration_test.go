@@ -80,6 +80,90 @@ func TestAdmissionRecorderRoutesDigestByReturnThreadScope(t *testing.T) {
 	}
 }
 
+func TestAdmissionRecorderPersistsSourceContextIndependentlyOfDigestReplyTarget(t *testing.T) {
+	pool := newMentionInboxTestPool(t)
+	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{Enabled: true}, nil)
+	admittedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
+	threadID := "700"
+	validThreadScope := 2
+	invalidThreadID := "invalid"
+
+	ordinary := mentionWebhook("ordinary", "1", "100", "8001", "민수", "9001")
+	thread := mentionWebhook("thread", "1", "101", "8002", "영희", "9001")
+
+	thread.JSON.ThreadID = &threadID
+	thread.JSON.ThreadScope = &validThreadScope
+
+	unknown := mentionWebhook("unknown", "1", "102", "8003", "철수", "9001")
+
+	unknown.JSON.ThreadID = &invalidThreadID
+	unknown.JSON.ThreadScope = &validThreadScope
+
+	applyAdmission(t, pool, recorder, ordinary, admittedAt)
+	applyAdmission(t, pool, recorder, thread, admittedAt.Add(time.Second))
+	applyAdmission(t, pool, recorder, unknown, admittedAt.Add(2*time.Second))
+	assertStoredMentionSourceContexts(t, pool)
+}
+
+func assertStoredMentionSourceContexts(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+
+	rows, err := pool.Query(t.Context(), `
+		SELECT source_message_id, source_thread_scope, COALESCE(source_thread_id, '')
+		FROM mention_inbox_items
+		ORDER BY source_message_id`)
+	if err != nil {
+		t.Fatalf("load mention source contexts: %v", err)
+	}
+	defer rows.Close()
+
+	want := []struct {
+		messageID string
+		scope     int
+		threadID  string
+	}{
+		{messageID: "100", scope: 1},
+		{messageID: "101", scope: 2, threadID: "700"},
+		{messageID: "102", scope: 0},
+	}
+
+	for index := range want {
+		if !rows.Next() {
+			t.Fatalf("source context row %d is missing", index)
+		}
+
+		var (
+			messageID string
+			scope     int
+			storedID  string
+		)
+
+		if err := rows.Scan(&messageID, &scope, &storedID); err != nil {
+			t.Fatalf("scan mention source context: %v", err)
+		}
+
+		if messageID != want[index].messageID || scope != want[index].scope || storedID != want[index].threadID {
+			t.Fatalf(
+				"source context = (%q, %d, %q), want (%q, %d, %q)",
+				messageID,
+				scope,
+				storedID,
+				want[index].messageID,
+				want[index].scope,
+				want[index].threadID,
+			)
+		}
+	}
+
+	if rows.Next() {
+		t.Fatal("unexpected extra mention source context row")
+	}
+
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate mention source contexts: %v", err)
+	}
+}
+
 func TestAdmissionRecorderDoesNotConsumeMentionAdmittedAfterReturnTimestamp(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{

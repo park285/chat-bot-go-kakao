@@ -45,18 +45,34 @@ func RenderDigest(claim Claim, items []Item, canonicalNames map[string]string) (
 			name = "알 수 없는 사용자"
 		}
 
-		link, err := BuildMessageLink(item.RoomID, item.SourceMessageID)
+		link, label, linked, err := BuildSourceLink(
+			item.RoomID,
+			item.SourceMessageID,
+			item.SourceThreadID,
+			item.SourceThreadScope,
+		)
 		if err != nil {
-			return "", fmt.Errorf("build mention message link: %w", err)
+			return "", fmt.Errorf("build mention source link: %w", err)
 		}
 
-		fmt.Fprintf(
-			&builder,
-			"- %s · %s · [메시지로 이동](%s)\n",
-			escapeDisplayName(name),
-			relativeTime(claim.ReturnedAt, item.MentionedAt),
-			link,
-		)
+		if linked {
+			fmt.Fprintf(
+				&builder,
+				"- %s · %s · [%s](%s)\n",
+				escapeDisplayName(name),
+				relativeTime(claim.ReturnedAt, item.MentionedAt),
+				label,
+				link,
+			)
+		} else {
+			fmt.Fprintf(
+				&builder,
+				"- %s · %s · %s\n",
+				escapeDisplayName(name),
+				relativeTime(claim.ReturnedAt, item.MentionedAt),
+				label,
+			)
+		}
 	}
 
 	if claim.RemainingCount > 0 {
