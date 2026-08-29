@@ -44,8 +44,6 @@ func loadTargetBotConfig(environment targetEnvironment) (*botconfig.Config, erro
 		"CHATBOTGO_H3_ADDR":                     environment.h3Addr,
 		"CHATBOTGO_H3_CERT_FILE":                environment.certificates.ServerCertFile,
 		"CHATBOTGO_H3_KEY_FILE":                 environment.certificates.ServerKeyFile,
-		"CHATBOTGO_H3_CLIENT_CA_FILE":           "",
-		"CHATBOTGO_H3_REQUIRE_CLIENT_CERT":      disabledEnvironmentValue,
 		"CHATBOTGO_H3_REQUIRE_WEBHOOK":          "true",
 		"IRIS_BASE_URL":                         environment.irisBaseURL,
 		"IRIS_TRANSPORT":                        "http1",

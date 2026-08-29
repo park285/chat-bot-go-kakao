@@ -29,10 +29,8 @@ func assertChatbotgoForwardedEnv(t *testing.T, environment map[string]string) {
 	}
 
 	for key, want := range map[string]string{
-		"CHATBOTGO_H3_ADDR":                ":31001",
-		"CHATBOTGO_H3_CLIENT_CA_FILE":      "/run/chatbotgo/certs/iris-ca.pem",
-		"CHATBOTGO_H3_REQUIRE_CLIENT_CERT": "true",
-		"CHATBOTGO_H3_REQUIRE_WEBHOOK":     "true",
+		"CHATBOTGO_H3_ADDR":            ":31001",
+		"CHATBOTGO_H3_REQUIRE_WEBHOOK": "true",
 	} {
 		if got := environment[key]; got != want {
 			t.Errorf("bot-chatbotgo %s = %q, want fixed production value %q", key, got, want)

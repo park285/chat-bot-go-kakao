@@ -140,22 +140,14 @@ func TestChatbotgoComposeHealthcheckUsesH3(t *testing.T) {
 	for _, key := range []string{
 		"HEALTHCHECK_SERVER_NAME",
 		"HEALTHCHECK_CA_CERT_FILE",
-		"HEALTHCHECK_CLIENT_CERT_FILE",
-		"HEALTHCHECK_CLIENT_KEY_FILE",
 	} {
 		if strings.TrimSpace(bot.Environment[key]) == "" {
 			t.Fatalf("bot-chatbotgo environment missing %s (required for H3 healthcheck TLS verification)", key)
 		}
 	}
 
-	for key, want := range map[string]string{
-		"HEALTHCHECK_CA_CERT_FILE":     "/run/chatbotgo/certs/iris-ca.pem",
-		"HEALTHCHECK_CLIENT_CERT_FILE": "/run/chatbotgo/certs/chatbotgo-h3.crt",
-		"HEALTHCHECK_CLIENT_KEY_FILE":  "/run/chatbotgo/certs/chatbotgo-h3.key",
-	} {
-		if got := bot.Environment[key]; got != want {
-			t.Fatalf("bot-chatbotgo %s = %q, want Compose-owned path %q", key, got, want)
-		}
+	if got, want := bot.Environment["HEALTHCHECK_CA_CERT_FILE"], "/run/chatbotgo/certs/iris-ca.pem"; got != want {
+		t.Fatalf("bot-chatbotgo HEALTHCHECK_CA_CERT_FILE = %q, want Compose-owned path %q", got, want)
 	}
 
 	assertChatbotgoForwardedEnv(t, bot.Environment)

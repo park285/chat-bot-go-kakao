@@ -2,7 +2,6 @@ package app
 
 import (
 	"crypto/tls"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -28,20 +27,6 @@ func newBotHTTP3Server(cfg *config.Config, handler http.Handler, logger *slog.Lo
 	tlsCfg := &tls.Config{
 		MinVersion:     tls.VersionTLS13,
 		GetCertificate: certReloader.GetCertificate,
-	}
-
-	if cfg.H3RequireClientCert {
-		if cfg.H3ClientCAFile == "" {
-			return nil, errors.New("CHATBOTGO_H3_CLIENT_CA_FILE is required when CHATBOTGO_H3_REQUIRE_CLIENT_CERT is enabled")
-		}
-
-		pool, err := h3.LoadCertificatePool(cfg.H3ClientCAFile)
-		if err != nil {
-			return nil, fmt.Errorf("load h3 client CA file: %w", err)
-		}
-
-		tlsCfg.ClientCAs = pool
-		tlsCfg.ClientAuth = tls.RequireAndVerifyClientCert
 	}
 
 	server := h3.NewServerWithTLSConfig(cfg.H3Addr, handler, tlsCfg)

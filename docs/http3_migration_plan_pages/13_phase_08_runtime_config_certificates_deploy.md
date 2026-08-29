@@ -48,7 +48,6 @@ OpenBao policy/template files if used
 +CHATBOTGO_H3_ADDR=:31001
 +CHATBOTGO_H3_CERT_FILE=/run/chatbotgo/certs/chatbotgo-h3.crt
 +CHATBOTGO_H3_KEY_FILE=/run/chatbotgo/certs/chatbotgo-h3.key
-+CHATBOTGO_H3_CLIENT_CA_FILE=
 +CHATBOTGO_H3_REQUIRE_WEBHOOK=0
 +
 +IRIS_TRANSPORT=h3

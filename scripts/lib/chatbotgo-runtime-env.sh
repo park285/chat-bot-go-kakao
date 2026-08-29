@@ -250,7 +250,6 @@ CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS=(
 CHATBOTGO_COMPOSE_H3_BOOT_FILES=(
   "CHATBOTGO_H3_CERT_FILE:chatbotgo-h3.crt"
   "CHATBOTGO_H3_KEY_FILE:chatbotgo-h3.key"
-  "CHATBOTGO_H3_CLIENT_CA_FILE:iris-ca.pem"
 )
 
 require_secret_file_ready() {

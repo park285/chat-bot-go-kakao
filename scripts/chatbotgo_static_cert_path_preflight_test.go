@@ -26,8 +26,7 @@ func TestChatbotgoRuntimeSecretFilePreflightMapsContainerCertPathsToHostMount(t 
 	commonPath := writeRuntimeEnvFile(t, dir, "common.env", "CHATBOTGO_METRICS_AUTH_TOKEN_FILE="+tokenPath+"\n")
 	botPath := writeRuntimeEnvFile(t, dir, "bot.env",
 		"CHATBOTGO_H3_CERT_FILE=/run/chatbotgo/certs/chatbotgo-h3.crt\n"+
-			"CHATBOTGO_H3_KEY_FILE=/run/chatbotgo/certs/chatbotgo-h3.key\n"+
-			"CHATBOTGO_H3_CLIENT_CA_FILE=/run/chatbotgo/certs/iris-ca.pem\n")
+			"CHATBOTGO_H3_KEY_FILE=/run/chatbotgo/certs/chatbotgo-h3.key\n")
 
 	output, err := runChatbotgoRuntimeEnvLibOutput(t,
 		"CHATBOTGO_HOST_CERTS_DIR="+shellQuote(hostCertDir)+

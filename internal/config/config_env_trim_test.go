@@ -7,7 +7,6 @@ func TestApplyBotHTTPTransportEnvConfigTrimsWhitespace(t *testing.T) {
 
 	t.Setenv("CHATBOTGO_H3_CERT_FILE", "  /run/chatbotgo/certs/chatbotgo-h3.crt  ")
 	t.Setenv("CHATBOTGO_H3_KEY_FILE", "  /run/chatbotgo/certs/chatbotgo-h3.key  ")
-	t.Setenv("CHATBOTGO_H3_CLIENT_CA_FILE", "  /run/chatbotgo/client-ca.crt  ")
 	t.Setenv("CHATBOTGO_H3_QLOG_DIR", "  /var/log/chatbotgo/qlog  ")
 
 	if err := applyBotHTTPTransportEnvConfig(cfg); err != nil {
@@ -20,10 +19,6 @@ func TestApplyBotHTTPTransportEnvConfigTrimsWhitespace(t *testing.T) {
 
 	if cfg.H3KeyFile != "/run/chatbotgo/certs/chatbotgo-h3.key" {
 		t.Fatalf("H3KeyFile = %q", cfg.H3KeyFile)
-	}
-
-	if cfg.H3ClientCAFile != "/run/chatbotgo/client-ca.crt" {
-		t.Fatalf("H3ClientCAFile = %q", cfg.H3ClientCAFile)
 	}
 
 	if cfg.H3QlogDir != "/var/log/chatbotgo/qlog" {

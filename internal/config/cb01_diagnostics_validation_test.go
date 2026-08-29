@@ -98,23 +98,6 @@ func TestCB01MetricsRejectsNonLoopbackBindWithoutOverride_272c6886(t *testing.T)
 	}
 }
 
-func TestCB01H3ClientCAWithoutRequireClientCertFailsValidation_d48bd9f6(t *testing.T) {
-	cfg := baseDiagnosticsConfig()
-
-	cfg.H3ClientCAFile = "/run/chatbotgo/client-ca.crt"
-	cfg.H3RequireClientCert = false
-
-	problems := cfg.validateBotDiagnostics()
-	if !containsSubstring(problems, "CHATBOTGO_H3_REQUIRE_CLIENT_CERT must be true when CHATBOTGO_H3_CLIENT_CA_FILE is set") {
-		t.Fatalf("expected mTLS silent-downgrade rejection, got %#v", problems)
-	}
-
-	cfg.H3RequireClientCert = true
-	if problems := cfg.validateBotDiagnostics(); containsSubstring(problems, "CHATBOTGO_H3_REQUIRE_CLIENT_CERT must be true") {
-		t.Fatalf("require-client-cert should clear the validation, got %#v", problems)
-	}
-}
-
 func containsSubstring(items []string, want string) bool {
 	return slices.ContainsFunc(items, func(item string) bool {
 		return len(item) >= len(want) && (item == want || contains(item, want))

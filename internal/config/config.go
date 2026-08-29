@@ -198,13 +198,11 @@ type HTTPServerConfig struct {
 }
 
 type H3Config struct {
-	H3Addr              string
-	H3CertFile          string
-	H3KeyFile           string
-	H3ClientCAFile      string
-	H3RequireClientCert bool
-	H3RequireWebhook    bool
-	H3QlogDir           string
+	H3Addr           string
+	H3CertFile       string
+	H3KeyFile        string
+	H3RequireWebhook bool
+	H3QlogDir        string
 }
 
 type ObservabilityConfig struct {
@@ -220,7 +218,7 @@ type ObservabilityConfig struct {
 	ReadyTimeout         time.Duration
 
 	// MetricsListenAddr: Prometheus scrape용 평문 HTTP/1.1 /metrics 전용 리스너 주소.
-	// 운영 표면이 H3+mTLS 전용이라 Prometheus가 직접 scrape하지 못해 분리한다(PR-P1-05).
+	// 운영 표면이 H3 전용이라 Prometheus가 직접 scrape하지 못해 분리한다(PR-P1-05).
 	// 빈 값이면 비활성. compose에서 127.0.0.1로만 publish한다.
 	MetricsListenAddr       string
 	MetricsAllowNonLoopback bool

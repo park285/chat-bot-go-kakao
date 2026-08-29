@@ -131,8 +131,6 @@ func applyBotHTTPTransportEnvConfig(cfg *Config) error {
 	cfg.H3Addr = envutil.String("CHATBOTGO_H3_ADDR", ":31001")
 	cfg.H3CertFile = envutil.String("CHATBOTGO_H3_CERT_FILE", "")
 	cfg.H3KeyFile = envutil.String("CHATBOTGO_H3_KEY_FILE", "")
-	cfg.H3ClientCAFile = envutil.String("CHATBOTGO_H3_CLIENT_CA_FILE", "")
-	cfg.H3RequireClientCert = envutil.Bool("CHATBOTGO_H3_REQUIRE_CLIENT_CERT", false)
 	cfg.H3RequireWebhook = envutil.Bool("CHATBOTGO_H3_REQUIRE_WEBHOOK", false)
 	cfg.H3QlogDir = envutil.String("CHATBOTGO_H3_QLOG_DIR", "")
 

@@ -7,6 +7,11 @@
 
 ## 미출시
 
+### 변경
+
+- Iris webhook 발신자가 지원하지 않는 ChatBotGo H3 client-certificate 인증을 제거했습니다.
+  서버 TLS와 필수 HMAC v2 검증은 유지합니다.
+
 ## v1.5.0 - 2026-08-29
 
 ### 추가

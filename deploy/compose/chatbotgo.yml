@@ -89,8 +89,6 @@ services:
       READY_RUNTIME_PUBLIC: ${READY_RUNTIME_PUBLIC:-}
       HEALTHCHECK_SERVER_NAME: ${CHATBOTGO_H3_SERVER_NAME:-chatbotgo.kapu.ts.net}
       HEALTHCHECK_CA_CERT_FILE: /run/chatbotgo/certs/iris-ca.pem
-      HEALTHCHECK_CLIENT_CERT_FILE: /run/chatbotgo/certs/chatbotgo-h3.crt
-      HEALTHCHECK_CLIENT_KEY_FILE: /run/chatbotgo/certs/chatbotgo-h3.key
       METRICS_ENABLED: "true"
       CHATBOTGO_METRICS_ADDR: ${CHATBOTGO_METRICS_ADDR:-0.0.0.0:31091}
       CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK: ${CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK:-true}
@@ -100,8 +98,6 @@ services:
       CHATBOTGO_H3_ADDR: ":31001"
       CHATBOTGO_H3_CERT_FILE: /run/chatbotgo/certs/chatbotgo-h3.crt
       CHATBOTGO_H3_KEY_FILE: /run/chatbotgo/certs/chatbotgo-h3.key
-      CHATBOTGO_H3_CLIENT_CA_FILE: /run/chatbotgo/certs/iris-ca.pem
-      CHATBOTGO_H3_REQUIRE_CLIENT_CERT: "true"
       CHATBOTGO_H3_REQUIRE_WEBHOOK: "true"
       CHATBOTGO_H3_QLOG_DIR: ${CHATBOTGO_H3_QLOG_DIR:-}
       STACK_WORKER_PROFILE_FILE: /run/chatbotgo/stack-worker-profile.json

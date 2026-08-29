@@ -17,7 +17,7 @@ import (
 func writeLocalhostTestCert(t *testing.T) (string, string, *x509.CertPool) {
 	t.Helper()
 
-	certPEM, keyPEM := generateLocalhostTestCertificate(t, false)
+	certPEM, keyPEM := generateLocalhostTestCertificate(t)
 	dir := t.TempDir()
 	certFile := filepath.Join(dir, "localhost.crt")
 	keyFile := filepath.Join(dir, "localhost.key")
@@ -46,20 +46,7 @@ func writeH3ServerCertificate(t *testing.T) (string, string) {
 	return certFile, keyFile
 }
 
-func writeH3ClientCA(t *testing.T) string {
-	t.Helper()
-
-	certPEM, _ := generateLocalhostTestCertificate(t, true)
-	path := filepath.Join(t.TempDir(), "client-ca.crt")
-
-	if err := os.WriteFile(path, certPEM, 0o600); err != nil {
-		t.Fatalf("write client CA: %v", err)
-	}
-
-	return path
-}
-
-func generateLocalhostTestCertificate(t *testing.T, ca bool) ([]byte, []byte) {
+func generateLocalhostTestCertificate(t *testing.T) ([]byte, []byte) {
 	t.Helper()
 
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -82,12 +69,6 @@ func generateLocalhostTestCertificate(t *testing.T, ca bool) ([]byte, []byte) {
 		KeyUsage:              x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
-		IsCA:                  ca,
-	}
-	if ca {
-		template.KeyUsage |= x509.KeyUsageCertSign
-
-		template.ExtKeyUsage = nil
 	}
 
 	certDER, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
