@@ -11,9 +11,11 @@ import (
 	iris "github.com/park285/iris-client-go/v2/iris"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/stock"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/hangang"
+	"github.com/kapu/chat-bot-go-kakao/internal/integrations/tossinvest"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/userprefs"
 	"github.com/kapu/chat-bot-go-kakao/internal/vertexai"
 )
@@ -51,6 +53,11 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 
 	contextClient := botMemoryContextContract(userprefs.NewStore(in.MetadataPool))
 
+	stockCards, err := buildStockCardGenerator(in.Cfg)
+	if err != nil {
+		return boundaryClients{}, fmt.Errorf("build stock cards: %w", err)
+	}
+
 	return boundaryClients{
 		Guard:             guard,
 		CLIProxyClient:    cliProxyClient,
@@ -60,7 +67,41 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		IrisClient:        irisClient,
 		ContextClient:     contextClient,
 		HangangReporter:   buildHangangReporter(in),
+		StockCards:        stockCards,
 	}, nil
+}
+
+func buildStockCardGenerator(cfg *config.Config) (*stock.CardGenerator, error) {
+	if cfg == nil || !cfg.TossInvestEnabled {
+		return nil, nil //nolint:nilnil // 비활성 기능은 주입할 client가 없는 정상 상태입니다.
+	}
+
+	client, err := tossinvest.NewClient(cfg.TossInvestClientID, cfg.TossInvestClientSecret, nil)
+	if err != nil {
+		return nil, fmt.Errorf("create Toss Invest client: %w", err)
+	}
+
+	resolver, err := stock.NewResolver(client, nil)
+	if err != nil {
+		return nil, fmt.Errorf("create stock resolver: %w", err)
+	}
+
+	builder, err := stock.NewSnapshotBuilder(resolver, client)
+	if err != nil {
+		return nil, fmt.Errorf("create stock snapshot builder: %w", err)
+	}
+
+	renderer, err := stock.NewRenderer()
+	if err != nil {
+		return nil, fmt.Errorf("create stock renderer: %w", err)
+	}
+
+	generator, err := stock.NewCardGenerator(builder, renderer)
+	if err != nil {
+		return nil, fmt.Errorf("create stock card generator: %w", err)
+	}
+
+	return generator, nil
 }
 
 type vertexGeneratorFactory func(context.Context, vertexai.Config) (chatGenerator, error)

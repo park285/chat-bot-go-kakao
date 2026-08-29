@@ -12,7 +12,7 @@
     "command": {
       "executor": {"enabled": true, "configured_workers": 10, "attempt_timeout": {"mode": "per_job", "milliseconds": null}},
       "queue": {"capacity": {"mode": "bounded", "items": 100}, "max_age": {"mode": "fixed", "milliseconds": 30000}},
-      "settings": {"ask_timeout_ms": 255000, "image_timeout_ms": 135000, "law_timeout_ms": 90000, "sim_timeout_ms": 90000, "cleanup_timeout_ms": 15000, "finalize_concurrency": 10, "finalize_capacity": 110}
+      "settings": {"ask_timeout_ms": 255000, "image_timeout_ms": 135000, "law_timeout_ms": 90000, "sim_timeout_ms": 90000, "stock_timeout_ms": 240000, "cleanup_timeout_ms": 15000, "finalize_concurrency": 10, "finalize_capacity": 110}
     },
     "draw": {
       "executor": {"enabled": true, "configured_workers": 2, "attempt_timeout": {"mode": "fixed", "milliseconds": 600000}},

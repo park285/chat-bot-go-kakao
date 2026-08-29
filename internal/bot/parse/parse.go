@@ -110,6 +110,15 @@ func ParseCommand(raw string) ParsedCommand {
 		return ParsedCommand{Accepted: true, Kind: CommandHangang}
 	}
 
+	if rest, ok := parseCommandRest(raw, "!주식"); ok {
+		query := strings.TrimSpace(rest)
+		if query == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandStockTip}
+		}
+
+		return ParsedCommand{Accepted: true, Kind: CommandStock, Prompt: query}
+	}
+
 	if rest, ok := parseCommandRest(raw, "!요약"); ok {
 		if strings.TrimSpace(rest) == "" {
 			return ParsedCommand{Accepted: true, Kind: CommandChatSummary}

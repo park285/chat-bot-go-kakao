@@ -94,6 +94,16 @@ bot:
     quota_remaining: "draw_quota_remaining"
   hangang:
     error: "hangang_error"
+  stock:
+    usage: "stock_usage"
+    disabled: "stock_disabled"
+    invalid_query: "stock_invalid_query"
+    not_found: "stock_not_found"
+    ambiguous: "stock_ambiguous {Candidates}"
+    insufficient_data: "stock_insufficient_data"
+    ip_forbidden: "stock_ip_forbidden"
+    rate_limited: "stock_rate_limited"
+    unavailable: "stock_unavailable"
   chat_summary:
     progress: "chat_summary_progress"
     empty: "chat_summary_empty"

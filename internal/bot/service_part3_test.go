@@ -156,6 +156,10 @@ func applyTestCommandWorkerOptions(opts *Options) {
 	if opts.CommandSimJobTimeout == 0 {
 		opts.CommandSimJobTimeout = 90 * time.Second
 	}
+
+	if opts.CommandStockJobTimeout == 0 {
+		opts.CommandStockJobTimeout = 4 * time.Minute
+	}
 }
 
 func applyTestDrawWorkerOptions(opts *Options) {

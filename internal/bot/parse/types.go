@@ -31,6 +31,8 @@ const (
 	CommandSimReset         CommandKind = "sim_reset"
 	CommandAdmin            CommandKind = "admin"
 	CommandHangang          CommandKind = "hangang"
+	CommandStock            CommandKind = "stock"
+	CommandStockTip         CommandKind = "stock_tip"
 	CommandChatSummary      CommandKind = "chat_summary"
 	CommandChatVolume       CommandKind = "chat_volume"
 	CommandChatStats        CommandKind = "chat_stats"

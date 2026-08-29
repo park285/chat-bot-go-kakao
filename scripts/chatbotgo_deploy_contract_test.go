@@ -54,6 +54,16 @@ func TestChatbotgoComposeMountsOpenBaoCerts(t *testing.T) {
 	if slices.Contains(bot.Volumes, migratorSecretMount) {
 		t.Fatalf("bot-chatbotgo must not receive migrator credential mount: %#v", bot.Volumes)
 	}
+
+	const runtimeSecretMount = "/etc/stack-secrets/chatbotgo/secrets:/run/chatbotgo/secrets:ro" //nolint:gosec // secret 값이 아니라 고정 mount 경로입니다.
+
+	if !slices.Contains(bot.Volumes, runtimeSecretMount) {
+		t.Fatalf("bot-chatbotgo volumes = %#v, want bot-only runtime secret mount %q", bot.Volumes, runtimeSecretMount)
+	}
+
+	if slices.Contains(migrator.Volumes, runtimeSecretMount) {
+		t.Fatalf("db-migrate-chatbotgo must not receive bot runtime secret mount: %#v", migrator.Volumes)
+	}
 }
 
 func TestChatbotgoComposeUsesOpenBaoRenderedEnvFiles(t *testing.T) {

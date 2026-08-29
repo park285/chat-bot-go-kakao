@@ -18,6 +18,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/skill"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/stock"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -79,6 +80,7 @@ type boundaryClients struct {
 	IrisClient        *iris.APIClient
 	ContextClient     botMemoryContextContract
 	HangangReporter   *hangang.Reporter
+	StockCards        *stock.CardGenerator
 }
 
 type replyRuntime struct {

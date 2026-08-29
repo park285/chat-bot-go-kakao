@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "DEC-20260829-chatbotgo-toss-stock-rendering",
+  "title": "ChatBotGo 주식 카드는 Toss 조회 데이터와 순수 Go 정적 PNG 렌더링을 사용한다",
+  "decision_status": "accepted",
+  "delivery_status": "implemented",
+  "scope": [
+    "chat-bot-go-kakao"
+  ],
+  "decided_at": "2026-08-29",
+  "summary": "`!주식 <종목명|symbol>`은 토스증권 Open API의 OAuth2 Client Credentials, 종목 카탈로그, 종목 상세, 현재가, 수정 일봉과 시장 캘린더만 사용하는 읽기 전용 명령이다. 세 장의 Kakao 이미지 배치를 사용자 제공 965x603 요약, 1200x944 가격·거래량, 1323x864 RSI·MACD 기준과 같은 순서·레이아웃·색상 체계로 렌더링한다. PNG 계층은 `github.com/go-analyze/charts` v0.6.1의 순수 Go Painter·candlestick·line 기능을 사용하고, 한글은 SIL OFL 1.1의 Pretendard v1.3.9 Regular·SemiBold 정적 TTF와 라이선스를 저장소에 함께 고정한다. 서비스가 이동평균, Bollinger Bands, Wilder RSI와 MACD 공식을 소유하며 렌더링 라이브러리의 자동 지표 값에 의존하지 않는다. Toss가 제공하지 않는 PER, PBR, 배당수익률, 투자의견과 회사 로고는 추정하거나 다른 공급자로 보충하지 않고 카드에서 생략한다. 발행주식수와 현재가로 계산 가능한 시가총액만 파생한다. 공유 client의 API group별 limiter가 공식 TPS와 cooldown을 적용하며 429를 재시도하지 않는다. 브라우저, Node.js, Python, CGO, 런타임 시스템 폰트와 외부 이미지 다운로드를 추가하지 않으며 주문·계좌 API를 호출하지 않는다. 신규 Go 모듈과 폰트 자산 추가, raw secret 사용, 허용 IP 등록, 운영 secret 동기화, 배포와 재시작은 각각 필요한 별도 승인 전에는 수행하지 않는다.",
+  "sources": [],
+  "evidence": [],
+  "implementation": [
+    "internal/integrations/tossinvest/client.go",
+    "internal/bot/stock/renderer.go",
+    "internal/bot/service_stock.go"
+  ],
+  "supersedes": [],
+  "review": {
+    "trigger": "go-analyze/charts가 순수 Go 정적 PNG·Go 1.27 호환성을 잃거나, Pretendard 정적 TTF의 배포 계약이 바뀌거나, Toss 공식 API가 현재 제공하지 않는 항목을 추가하거나 기존 조회·인증·rate-limit 계약을 변경할 때"
+  }
+}

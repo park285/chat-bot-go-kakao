@@ -47,6 +47,7 @@ type Options struct {
 	ImageQuotaExemptRoomIDs       []string
 	ImageQuotaExemptUserIDs       []string
 	Hangang                       hangangReporter
+	StockCards                    StockCardGenerator
 	ChatAnalytics                 chatstats.Analytics
 	ChatSummaryCursorStore        chatstats.CursorStore
 	UserLocker                    userlock.Locker
@@ -91,6 +92,7 @@ type AsyncOptions struct {
 	CommandImageJobTimeout         time.Duration
 	CommandLawJobTimeout           time.Duration
 	CommandSimJobTimeout           time.Duration
+	CommandStockJobTimeout         time.Duration
 	ChatSummaryWorkers             int
 	ChatSummaryQueueSize           int
 	ChatSummaryJobTimeout          time.Duration
@@ -271,6 +273,7 @@ func validateWorkerOptions(opts *Options) error {
 		"command cleanup timeout": opts.CommandCleanupTimeout,
 		"command law timeout":     opts.CommandLawJobTimeout,
 		"command sim timeout":     opts.CommandSimJobTimeout,
+		"command stock timeout":   opts.CommandStockJobTimeout,
 		"draw job timeout":        opts.DrawJobTimeout,
 		"draw max queue age":      opts.DrawMaxQueueAge,
 		"draw cleanup timeout":    opts.DrawCleanupTimeout,

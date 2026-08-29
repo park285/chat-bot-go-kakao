@@ -149,6 +149,7 @@ services:
       - "vnic-kapu-iris-seoul-fk.tail742dd8.ts.net:100.100.1.5"
     volumes:
       - /etc/stack-secrets/chatbotgo/certs:/run/chatbotgo/certs:ro
+      - /etc/stack-secrets/chatbotgo/secrets:/run/chatbotgo/secrets:ro
       - /etc/stack-secrets/chatbotgo/stack-worker-profile.json:/run/chatbotgo/stack-worker-profile.json:ro
       - /etc/stack-secrets/chatbotgo/vertex/adc.json:/run/chatbotgo/vertex/adc.json:ro
       - ../../logs:/app/logs

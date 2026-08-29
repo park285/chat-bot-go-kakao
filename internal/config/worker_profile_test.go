@@ -34,8 +34,8 @@ func TestLoadBotAppliesExactWorkerProfile(t *testing.T) {
 		t.Fatalf("inbox = %d/%d/%v", cfg.InboxWorkers, cfg.InboxQueueSize, cfg.InboxJobTimeout)
 	}
 
-	if cfg.CommandWorkers != 10 || cfg.CommandQueueSize != 100 || cfg.CommandAskJobTimeout != 255*time.Second {
-		t.Fatalf("command = %d/%d/%v", cfg.CommandWorkers, cfg.CommandQueueSize, cfg.CommandAskJobTimeout)
+	if cfg.CommandWorkers != 10 || cfg.CommandQueueSize != 100 || cfg.CommandAskJobTimeout != 255*time.Second || cfg.CommandStockJobTimeout != 4*time.Minute {
+		t.Fatalf("command = %d/%d/%v/%v", cfg.CommandWorkers, cfg.CommandQueueSize, cfg.CommandAskJobTimeout, cfg.CommandStockJobTimeout)
 	}
 
 	if cfg.DrawFinalizeConcurrency != 2 || cfg.DrawFinalizeCapacity != 34 || cfg.WorkerShutdownTimeout != 30*time.Second {
@@ -63,6 +63,29 @@ func TestLoadBotRejectsUnknownWorkerSettings(t *testing.T) {
 
 	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "fallback_timeout_ms") {
 		t.Fatalf("LoadBot() error = %v", err)
+	}
+}
+
+func TestLoadBotRejectsStockTimeoutBelowRequestBudget(t *testing.T) {
+	setLoadTestEnv(t)
+
+	raw, err := os.ReadFile(filepath.Join("testdata", "stack-worker-profile.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mutated := strings.Replace(string(raw), `"stock_timeout_ms": 240000`, `"stock_timeout_ms": 239999`, 1)
+	path := filepath.Join(t.TempDir(), "worker-profile.json")
+
+	// #nosec G703 -- path is rooted in the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(mutated), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv(workerProfileFileEnv, path)
+
+	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "must cover the 240000ms") {
+		t.Fatalf("LoadBot() error = %v, want stock timeout budget failure", err)
 	}
 }
 

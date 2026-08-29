@@ -1,0 +1,163 @@
+package bot
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/stock"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/integrations/tossinvest"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
+)
+
+type StockCardGenerator interface {
+	Generate(context.Context, string) ([][]byte, error)
+}
+
+var errStockImageDeliveryUnknown = errors.New("stock image delivery outcome is unknown")
+
+func (s *Service) handleStockCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
+	query := strings.TrimSpace(parsed.Prompt)
+	if query == "" {
+		if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.stock.usage"), replyPolicy{failureLog: "send_stock_usage_failed"}) {
+			webhookinbox.ReportProcessingFailure(ctx)
+		}
+
+		return
+	}
+
+	if err := stock.ValidateQuery(query); err != nil {
+		if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.stock.invalid_query"), replyPolicy{failureLog: "send_stock_invalid_query_failed"}) {
+			webhookinbox.ReportProcessingFailure(ctx)
+		}
+
+		return
+	}
+
+	if s.stockCards == nil {
+		if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.stock.disabled"), replyPolicy{failureLog: "send_stock_disabled_failed"}) {
+			webhookinbox.ReportProcessingFailure(ctx)
+		}
+
+		return
+	}
+
+	enqueueCommandJob(ctx, s, string(parse.CommandStock), meta, nil, func(jobCtx context.Context, jobMeta *types.MessageContext) {
+		if err := s.runStockCommand(jobCtx, jobMeta, query); err != nil {
+			if s.logger != nil {
+				s.logger.Warn("stock_command_delivery_failed", slog.Any("error", err), slog.String("room", stockRoomID(jobMeta)))
+			}
+
+			if errors.Is(err, errStockImageDeliveryUnknown) {
+				webhookinbox.ReportProcessingPermanentFailure(jobCtx)
+			} else {
+				webhookinbox.ReportProcessingFailure(jobCtx)
+			}
+		}
+	})
+}
+
+func (s *Service) runStockCommand(ctx context.Context, meta *types.MessageContext, query string) error {
+	images, err := s.stockCards.Generate(ctx, query)
+	if err != nil {
+		if !s.handleStockError(ctx, meta, err) {
+			return errors.New("send stock generation failure reply")
+		}
+
+		return nil
+	}
+
+	if len(images) != 3 {
+		if !s.handleStockError(ctx, meta, errors.New("stock generator returned unexpected image count")) {
+			return errors.New("send stock image-count failure reply")
+		}
+
+		return nil
+	}
+
+	ordered, ok := s.imageReplier.(draw.OrderedImageReplySender)
+	if !ok {
+		if !s.handleStockError(ctx, meta, errors.New("ordered image reply sender is unavailable")) {
+			return errors.New("send stock ordered-replier failure reply")
+		}
+
+		return nil
+	}
+
+	commands := make([]draw.ImageReplyCommand, len(images))
+	for index, image := range images {
+		commands[index] = imageReplyCommandWithMIME(meta, image, "image/png")
+	}
+
+	if err := ordered.SendImageReplies(replyContext(ctx), commands); err != nil {
+		return errors.Join(errStockImageDeliveryUnknown, fmt.Errorf("send ordered stock cards: %w", err))
+	}
+
+	return nil
+}
+
+func (s *Service) handleStockError(ctx context.Context, meta *types.MessageContext, err error) bool {
+	messageKey := "bot.stock.unavailable"
+	params := []messageprovider.Param(nil)
+	class := "provider_unavailable"
+
+	switch {
+	case errors.Is(err, stock.ErrStockNotFound):
+		messageKey = "bot.stock.not_found"
+		class = "not_found"
+	case errors.Is(err, stock.ErrInsufficientData):
+		messageKey = "bot.stock.insufficient_data"
+		class = "insufficient_data"
+	default:
+		if ambiguous, ok := errors.AsType[*stock.AmbiguousError](err); ok {
+			messageKey = "bot.stock.ambiguous"
+			params = []messageprovider.Param{messageprovider.P("Candidates", formatStockCandidates(ambiguous.Candidates))}
+			class = "ambiguous"
+		} else if apiError, ok := errors.AsType[*tossinvest.APIError](err); ok {
+			switch apiError.Kind {
+			case tossinvest.ErrorForbidden:
+				messageKey = "bot.stock.ip_forbidden"
+				class = "ip_forbidden"
+			case tossinvest.ErrorRateLimited:
+				messageKey = "bot.stock.rate_limited"
+				class = "rate_limited"
+			case tossinvest.ErrorBadRequest, tossinvest.ErrorUnauthorized, tossinvest.ErrorNotFound, tossinvest.ErrorProvider:
+				class = "provider_" + string(apiError.Kind)
+			default:
+				class = "provider_unknown"
+			}
+		}
+	}
+
+	if s.logger != nil {
+		s.logger.Warn("stock_cards_failed", slog.String("error_class", class), slog.String("room", stockRoomID(meta)))
+	}
+
+	return s.sendReplyWithPolicy(ctx, meta, s.messages.Get(messageKey, params...), replyPolicy{failureLog: "send_stock_error_failed"})
+}
+
+func stockRoomID(meta *types.MessageContext) string {
+	if meta == nil {
+		return ""
+	}
+
+	return meta.RoomID
+}
+
+func formatStockCandidates(candidates []stock.Resolution) string {
+	const maximumCandidates = 5
+
+	formatted := make([]string, 0, min(len(candidates), maximumCandidates))
+
+	for _, candidate := range candidates[:min(len(candidates), maximumCandidates)] {
+		formatted = append(formatted, fmt.Sprintf("%s (%s)", candidate.Symbol, candidate.Market))
+	}
+
+	return strings.Join(formatted, ", ")
+}

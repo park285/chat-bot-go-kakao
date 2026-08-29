@@ -80,6 +80,8 @@ command.ask_timeout_ms      = 615000ms
 
 계산, validation, legacy env 보정은 `internal/config/command_timeout_budget.go`의 동일한 budget 함수를 사용합니다. 명시적 worker profile이 계약을 위반하면 startup에서 실제 값과 필요한 최소값을 포함한 오류로 실패하며, 명시적 값을 자동 수정하지 않습니다. 명시적 profile이 없는 legacy env 경로만 호환성을 위해 안전한 최소 ask timeout을 계산합니다. 적용된 profile 값은 그대로 bot `AsyncOptions`와 runtime `JobSpec.Timeout`으로 전달됩니다.
 
+Toss 주식 명령은 인증, 종목 검색, 가격·시장·차트 조회와 카드 렌더링을 하나의 managed command job에서 수행합니다. `command.stock_timeout_ms`는 이 전체 작업의 상한이며 240000ms 이상이어야 합니다. 기준 운영값은 240000ms이고, 더 작은 명시적 worker profile은 startup validation에서 거부합니다.
+
 ## Timeout finalization and retry
 
 managed command job이 timeout되면 generation context는 이미 취소되어 있으므로 사용자 실패 안내에는 이를 재사용하지 않습니다. workerpool이 제공하는 cancellation-independent cleanup context와 `command.cleanup_timeout_ms`를 사용합니다.

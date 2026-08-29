@@ -150,6 +150,7 @@ type WorkerJobConfig struct {
 	CommandImageJobTimeout         time.Duration
 	CommandLawJobTimeout           time.Duration
 	CommandSimJobTimeout           time.Duration
+	CommandStockJobTimeout         time.Duration
 	CommandMaxQueueAge             time.Duration
 	CommandCleanupTimeout          time.Duration
 	CommandFinalizeConcurrency     int
@@ -268,6 +269,12 @@ type WebSearchConfig struct {
 	WebSearchGroundingTimeout time.Duration
 }
 
+type TossInvestConfig struct {
+	TossInvestEnabled      bool
+	TossInvestClientID     string
+	TossInvestClientSecret string
+}
+
 type AssetPathsConfig struct {
 	MessagesPath         string
 	PromptsPath          string
@@ -317,6 +324,7 @@ type Config struct {
 	AssetPathsConfig
 	GuardConfig
 	WebSearchConfig
+	TossInvestConfig
 	LawBotConfig
 
 	WorkerProfile *BotWorkerProfile

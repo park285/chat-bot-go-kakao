@@ -24,11 +24,25 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotChatProvider()...)
 	problems = append(problems, c.validateBotCLIProxy()...)
 	problems = append(problems, c.validateBotWebSearch()...)
+	problems = append(problems, c.validateBotTossInvest()...)
 	problems = append(problems, c.validateBotStructuredOutputs()...)
 	problems = append(problems, c.validateBotLawIndex()...)
 	problems = append(problems, c.validateBotMessagesAndSession()...)
 	problems = append(problems, c.validateBotWebhookAndStorage()...)
 	problems = append(problems, c.validateBotDiagnostics()...)
+
+	return problems
+}
+
+func (c *Config) validateBotTossInvest() []string {
+	if !c.TossInvestEnabled {
+		return nil
+	}
+
+	var problems []string
+
+	problems = appendRequiredString(problems, c.TossInvestClientID, "TOSSINVEST_CLIENT_ID or TOSSINVEST_CLIENT_ID_FILE is required when TOSSINVEST_ENABLED=true")
+	problems = appendRequiredString(problems, c.TossInvestClientSecret, "TOSSINVEST_CLIENT_SECRET or TOSSINVEST_CLIENT_SECRET_FILE is required when TOSSINVEST_ENABLED=true")
 
 	return problems
 }

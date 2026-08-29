@@ -169,6 +169,12 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 	parse.CommandHangang: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 		r.service.handleHangangCommand(ctx, meta, parsed)
 	},
+	parse.CommandStock: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
+		r.service.handleStockCommand(ctx, meta, parsed)
+	},
+	parse.CommandStockTip: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
+		r.service.handleStockCommand(ctx, meta, parsed)
+	},
 	parse.CommandChatSummary: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 		release, ok := r.service.acquireUserLock(ctx, meta, userLockScopeSummary, summaryLockTimeout(r.service))
 		if !ok {
@@ -362,6 +368,8 @@ func commandJobTimeout(s *Service, commandKind string) time.Duration {
 		}
 
 		return s.lawKeywordExtractionTimeout + s.generationTimeout
+	case string(parse.CommandStock):
+		return s.workerPolicy.commandStockJobTimeout
 	case "sim":
 		if s.workerPolicy.commandSimJobTimeout > 0 {
 			return s.workerPolicy.commandSimJobTimeout

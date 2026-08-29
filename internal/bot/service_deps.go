@@ -98,6 +98,7 @@ type serviceProfileDeps struct {
 
 type serviceCommandDeps struct {
 	hangang            hangangReporter
+	stockCards         StockCardGenerator
 	chatAnalytics      chatstats.Analytics
 	chatSummaryCursors chatstats.CursorStore
 	admin              *adminchat.Chat
@@ -220,6 +221,7 @@ func newServiceProfileDeps(opts *Options) serviceProfileDeps {
 func newServiceCommandDeps(opts *Options) serviceCommandDeps {
 	return serviceCommandDeps{
 		hangang:            opts.Hangang,
+		stockCards:         opts.StockCards,
 		chatAnalytics:      opts.ChatAnalytics,
 		chatSummaryCursors: opts.ChatSummaryCursorStore,
 		admin:              adminchat.NewChat(opts.Admin),
@@ -344,6 +346,7 @@ type managedWorkerPolicy struct {
 	commandImageJobTimeout    time.Duration
 	commandLawJobTimeout      time.Duration
 	commandSimJobTimeout      time.Duration
+	commandStockJobTimeout    time.Duration
 	drawJobTimeout            time.Duration
 	drawMaxQueueAge           time.Duration
 	drawCleanupTimeout        time.Duration
@@ -368,6 +371,7 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 			commandImageJobTimeout:    opts.CommandImageJobTimeout,
 			commandLawJobTimeout:      opts.CommandLawJobTimeout,
 			commandSimJobTimeout:      opts.CommandSimJobTimeout,
+			commandStockJobTimeout:    opts.CommandStockJobTimeout,
 			drawJobTimeout:            opts.DrawJobTimeout,
 			drawMaxQueueAge:           opts.DrawMaxQueueAge,
 			drawCleanupTimeout:        opts.DrawCleanupTimeout,

@@ -9,6 +9,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -76,6 +77,25 @@ func TestCommandRuntimeUsesValidatedAskTimeoutUnchanged(t *testing.T) {
 
 	if queue.job.Timeout != askTimeout {
 		t.Fatalf("runtime JobSpec.Timeout = %v, want validated profile value %v", queue.job.Timeout, askTimeout)
+	}
+}
+
+func TestStockCommandTimeoutDoesNotFollowGenerationTimeout(t *testing.T) {
+	t.Parallel()
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubUserPreferences{},
+		&stubGenerator{},
+		&stubReplier{},
+		allowGuard{},
+		&stubMetrics{},
+		Options{GenerationTimeout: 10 * time.Minute, CommandStockJobTimeout: 4 * time.Minute},
+	)
+
+	if got := commandJobTimeout(svc, string(parse.CommandStock)); got != 4*time.Minute {
+		t.Fatalf("commandJobTimeout(stock) = %v, want 4m", got)
 	}
 }
 

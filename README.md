@@ -99,6 +99,7 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compo
 * **모델·이미지 backend:** `CHAT_PROVIDER=vertex`는 ADC로 `google.golang.org/genai` `BackendVertexAI`를 직접 사용하며 운영 구성은 `CHAT_MODEL=gemini-3.7-flash`, `GOOGLE_CLOUD_LOCATION=global`, HIGH thinking을 사용합니다. 일반 답변의 provider·model 자동 fallback은 없습니다. Gemini 3.x의 공급자 최대 context는 1,048,576 tokens이지만, session은 실제 유지 품질을 위해 272,000 tokens을 의도적인 compaction 기준으로 사용합니다. CLIProxy는 이미지 경로를 계속 소유합니다. 새 이미지 생성은 `IMAGE_GENERATION_BACKEND=responses`와 `IMAGE_GENERATION_MODEL`(기본 `gpt-5.6-terra`)의 `image_generation` tool만 사용합니다. 역할 분리를 보존할 수 없는 `images_api` 구성은 시작과 호출 경계에서 거부합니다. 편집은 `IMAGE_EDIT_MODEL`의 `/v1/images/edits`가 단 한 번 수행하며 moderation 거부를 다른 endpoint로 재시도하지 않습니다. `IMAGE_GENERATION_GROUNDING=force`는 필수이고 web search는 호출당 한 번으로 제한되며, 검색이 실제로 실행되지 않으면 생성 전에 실패합니다. grounding timeout은 일반 채팅 timeout과 독립적입니다. `CHAT_PROVIDER=cliproxy`의 기본 모델은 `gpt-5.6-terra`이며 `gpt-5.6*` session context window는 257,000 tokens입니다.
 * **DeepSeek 직접 연동:** `CLIPROXY_BASE_URL=https://api.deepseek.com`이면 provider가 `deepseek_chat_completions`로 자동 판별되며(`CLIPROXY_PROVIDER`로 명시할 수도 있습니다) OpenAI 호환 Chat Completions를 CLIProxyAPI 없이 직접 호출합니다. 이미지가 첨부된 `!질문`은 같은 client가 user content part(`image_url` data URL + `detail`)로 보내며, 모델은 `IMAGE_VISION_MODEL`(빈 값이면 `CHAT_MODEL`)을 사용합니다. DeepSeek에서 이미지를 받는 모델은 `deepseek-v4-flash-vision-exp`뿐입니다. DeepSeek는 `json_schema` response_format을 거부하므로 client가 `response_format`을 `json_object`로 내리고 요청 스키마를 system 메시지 끝에 실어 보냅니다(strict structured outputs·memoryv2 patch 생성 모두 유지, 출력은 기존 parser가 검증). OpenAI 호환 경로에는 내장 web_search 도구가 없으므로 `WEB_SEARCH_MODE=disabled`로 끄거나 `WEB_SEARCH_MODE=anthropic_messages`로 Anthropic Messages 호환 엔드포인트(`https://api.deepseek.com/anthropic`)의 서버 측 `web_search`를 답변 전 그라운딩에 사용합니다. Responses provider가 아니므로 `IMAGE_GENERATION_ENABLED=true`이면 기동에 실패합니다. 기본 thinking mode가 켜져 있으므로 지연시간 우선이면 `CLIPROXY_REASONING_EFFORT=low`를 검증하십시오.
 * **환경 변수 파일 수동 로드:** 로컬 개발 환경에서 `.env` 파일을 읽으려면 `CHATBOTGO_LOAD_DOTENV=true`를 반드시 명시적으로 전달해야 합니다.
+* **Toss 주식 카드:** `TOSSINVEST_ENABLED=true`일 때 `TOSSINVEST_CLIENT_ID`와 `TOSSINVEST_CLIENT_SECRET` 또는 각각의 `*_FILE`을 모두 설정합니다. 운영 파일은 `/run/chatbotgo/secrets`의 read-only mount를 사용하고, 현재 실행 호스트의 공인 egress IPv4를 Toss WTS 허용 목록에 먼저 등록해야 합니다. 로컬 `toss.env`는 추적하지 않으며 `Client Id` 같은 표시명이 아니라 위 canonical 환경 변수 이름을 사용합니다.
 * **스킬 확장:** `SKILLS_DIR`(기본값 `configs/skills`) 아래의 검증된 `SKILL.md`를 시작 시 로드해 모든 `!질문`에 선택 적용합니다. 사용자용 스킬 선택 명령은 없으며, 자산 형식과 실행 경계는 [`docs/current/SKILLS.md`](docs/current/SKILLS.md)를 참조하십시오.
 * **운영 환경 설정:** 운영 secret의 위치와 권한은 별도 배포 절차와 host manifest가 소유합니다. Compose는 전용 보간 파일과 bot 전용 `env_file`을 분리하고, 공통 설정 전체를 bot에 전달하지 않습니다. H3·health·metrics, logging·HTTP·session·guard, image quota, CLIProxy endpoint/key reference 등 필요한 runtime 설정만 선택 전달하며 PostgreSQL·exporter 비밀번호와 legacy Gemini key는 제외합니다. Production Compose는 `CHAT_PROVIDER=vertex`, `CHAT_MODEL=gemini-3.7-flash`, `WEB_SEARCH_MODE=native`, `GOOGLE_CLOUD_LOCATION=global`을 고정하며 기존 chat 설정으로 이를 덮어쓰지 않습니다. 인증서와 ADC는 container에 read-only로 mount합니다. `.runlogs/*`는 진단용 보조 출력이므로 설정 소유자로 사용하지 마십시오.
 * **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다.
@@ -141,7 +142,12 @@ cd /path/to/cliproxyapi
 | `!세션` / `!세션 <번호>` / `!세션 새로` | 활성 대화 세션 목록 조회, 세션 변경 및 신규 세션 개설 |
 | `!세션 삭제 <번호>` | 지정된 대화 세션 내역 영구 삭제 |
 | `!리셋` | 현재 활성화된 세션의 대화 컨텍스트 초기화 |
+| `!주식 <종목명 또는 심볼>` | 토스증권 Open API로 국내·미국 주식의 요약, 1년 일봉, RSI·MACD 카드 조회 |
 | `!관리자 상태` | 챗봇 런타임 진단 상태 조회 (관리자 전용 대화방에서만 작동) |
+
+`!주식`은 Toss의 인증 및 조회 전용 API만 사용합니다. 국내 KOSPI·KOSDAQ·KR_ETC와 미국 NYSE·NASDAQ·AMEX·US_ETC를 지원하며, 미국 종목은 USD로 표시하고 환율 변환은 하지 않습니다. 영문·숫자 심볼은 직접 조회하고 종목명은 일곱 시장의 활성 종목명과 정확히 일치할 때만 조회합니다. 첫 종목명 조회는 시장별 호출 간격 때문에 수 초가 걸릴 수 있으며, 완성된 전체 목록만 24시간 메모리에 보관합니다.
+
+카드의 시가총액은 Toss의 발행주식수와 현재가로 계산합니다. Toss 조회 API가 제공하지 않는 PER, PBR, 배당수익률, 투자의견과 회사 로고는 카드에서 생략하며 다른 공급자로 보충하지 않습니다. 제공 결과는 정보 조회용이며 투자 권유나 투자 자문이 아닙니다.
 
 ---
 

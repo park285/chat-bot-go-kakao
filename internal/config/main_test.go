@@ -34,6 +34,8 @@ func failClosedEnvKeys() []struct {
 		{key: "DATABASE_MIGRATION_URL", helperResolved: true},
 		{key: "CLIPROXY_API_KEY", helperResolved: true},
 		{key: "WEB_SEARCH_ANTHROPIC_API_KEY", helperResolved: true},
+		{key: "TOSSINVEST_CLIENT_ID", helperResolved: true},
+		{key: "TOSSINVEST_CLIENT_SECRET", helperResolved: true},
 		{key: "IRIS_WEBHOOK_TOKEN", helperResolved: true},
 		{key: "IRIS_BOT_TOKEN", helperResolved: true},
 		{key: envAdminUserIDs, helperResolved: true},

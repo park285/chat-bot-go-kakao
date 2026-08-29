@@ -43,6 +43,10 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 		return fmt.Errorf("apply bot web search env config: %w", err)
 	}
 
+	if err := applyBotTossInvestEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply bot Toss Invest env config: %w", err)
+	}
+
 	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
 		return fmt.Errorf("apply bot cliproxy env config: %w", err)
 	}
@@ -86,6 +90,25 @@ func applyBotWebSearchEnvConfig(cfg *Config) error {
 	cfg.WebSearchAnthropicModel = strings.TrimSpace(envutil.String("WEB_SEARCH_ANTHROPIC_MODEL", ""))
 	cfg.WebSearchAnthropicMaxUses = envutil.Int("WEB_SEARCH_ANTHROPIC_MAX_USES", 3)
 	cfg.WebSearchGroundingTimeout = envutil.Duration("WEB_SEARCH_GROUNDING_TIMEOUT", 30*time.Second)
+
+	return nil
+}
+
+func applyBotTossInvestEnvConfig(cfg *Config) error {
+	cfg.TossInvestEnabled = envutil.Bool("TOSSINVEST_ENABLED", false)
+
+	clientID, err := envutil.StringOrSecretFile("TOSSINVEST_CLIENT_ID", "")
+	if err != nil {
+		return fmt.Errorf("load TOSSINVEST_CLIENT_ID: %w", err)
+	}
+
+	clientSecret, err := envutil.StringOrSecretFile("TOSSINVEST_CLIENT_SECRET", "")
+	if err != nil {
+		return fmt.Errorf("load TOSSINVEST_CLIENT_SECRET: %w", err)
+	}
+
+	cfg.TossInvestClientID = clientID
+	cfg.TossInvestClientSecret = clientSecret
 
 	return nil
 }

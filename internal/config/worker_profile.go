@@ -39,6 +39,7 @@ type commandSettings struct {
 	ImageTimeoutMS      int64 `json:"image_timeout_ms"`
 	LawTimeoutMS        int64 `json:"law_timeout_ms"`
 	SimTimeoutMS        int64 `json:"sim_timeout_ms"`
+	StockTimeoutMS      int64 `json:"stock_timeout_ms"`
 	CleanupTimeoutMS    int64 `json:"cleanup_timeout_ms"`
 	FinalizeConcurrency int   `json:"finalize_concurrency"`
 	FinalizeCapacity    int   `json:"finalize_capacity"`
@@ -123,6 +124,7 @@ func validateBotWorkerProfile(profile *BotWorkerProfile) error {
 	problems := validateWorkerShapes(workers)
 
 	problems = append(problems, validateProfileValueBounds(profile)...)
+	problems = append(problems, validateStockCommandTimeout(profile.Command.StockTimeoutMS)...)
 	problems = append(problems, validateWebhookRelationships(profile, workers)...)
 
 	if len(problems) > 0 {
@@ -160,33 +162,7 @@ func validateWorkerShapes(workers map[string]workercontract.WorkerProfile) []str
 }
 
 func validateProfileValueBounds(profile *BotWorkerProfile) []string {
-	problems := make([]string, 0)
-	positiveDurations := map[string]int64{
-		"webhook_inbox.cleanup_timeout_ms":  profile.WebhookInbox.CleanupTimeoutMS,
-		"webhook_inbox.poll_interval_ms":    profile.WebhookInbox.PollIntervalMS,
-		"webhook_inbox.processing_lease_ms": profile.WebhookInbox.ProcessingLeaseMS,
-		"webhook_inbox.retry_base_delay_ms": profile.WebhookInbox.RetryBaseDelayMS,
-		"webhook_inbox.prune_interval_ms":   profile.WebhookInbox.PruneIntervalMS,
-		"webhook_inbox.admit_timeout_ms":    profile.WebhookInbox.AdmitTimeoutMS,
-		"webhook_inbox.dedup_ttl_ms":        profile.WebhookInbox.DedupTTLMS,
-		"webhook_inbox.dedup_timeout_ms":    profile.WebhookInbox.DedupTimeoutMS,
-		"webhook_inbox.shutdown_timeout_ms": profile.WebhookInbox.ShutdownTimeoutMS,
-		"command.ask_timeout_ms":            profile.Command.AskTimeoutMS,
-		"command.image_timeout_ms":          profile.Command.ImageTimeoutMS,
-		"command.law_timeout_ms":            profile.Command.LawTimeoutMS,
-		"command.sim_timeout_ms":            profile.Command.SimTimeoutMS,
-		"command.cleanup_timeout_ms":        profile.Command.CleanupTimeoutMS,
-		"draw.cleanup_timeout_ms":           profile.Draw.CleanupTimeoutMS,
-		"draw.cleanup_reserve_ms":           profile.Draw.CleanupReserveMS,
-		"summary.cleanup_timeout_ms":        profile.Summary.CleanupTimeoutMS,
-		"compaction.cleanup_timeout_ms":     profile.Compaction.CleanupTimeoutMS,
-	}
-
-	for field, value := range positiveDurations {
-		if value < 1 || value > int64((24*time.Hour)/time.Millisecond) {
-			problems = append(problems, field+" must be in 1..86400000")
-		}
-	}
+	problems := validatePositiveDurations(profile)
 
 	if profile.WebhookInbox.TerminalRetentionMS < 1 || profile.WebhookInbox.TerminalRetentionMS > int64((30*24*time.Hour)/time.Millisecond) {
 		problems = append(problems, "webhook_inbox.terminal_retention_ms must be in 1..2592000000")
@@ -223,6 +199,47 @@ func validateProfileValueBounds(profile *BotWorkerProfile) []string {
 	}
 
 	return problems
+}
+
+func validatePositiveDurations(profile *BotWorkerProfile) []string {
+	problems := make([]string, 0)
+	positiveDurations := map[string]int64{
+		"webhook_inbox.cleanup_timeout_ms":  profile.WebhookInbox.CleanupTimeoutMS,
+		"webhook_inbox.poll_interval_ms":    profile.WebhookInbox.PollIntervalMS,
+		"webhook_inbox.processing_lease_ms": profile.WebhookInbox.ProcessingLeaseMS,
+		"webhook_inbox.retry_base_delay_ms": profile.WebhookInbox.RetryBaseDelayMS,
+		"webhook_inbox.prune_interval_ms":   profile.WebhookInbox.PruneIntervalMS,
+		"webhook_inbox.admit_timeout_ms":    profile.WebhookInbox.AdmitTimeoutMS,
+		"webhook_inbox.dedup_ttl_ms":        profile.WebhookInbox.DedupTTLMS,
+		"webhook_inbox.dedup_timeout_ms":    profile.WebhookInbox.DedupTimeoutMS,
+		"webhook_inbox.shutdown_timeout_ms": profile.WebhookInbox.ShutdownTimeoutMS,
+		"command.ask_timeout_ms":            profile.Command.AskTimeoutMS,
+		"command.image_timeout_ms":          profile.Command.ImageTimeoutMS,
+		"command.law_timeout_ms":            profile.Command.LawTimeoutMS,
+		"command.sim_timeout_ms":            profile.Command.SimTimeoutMS,
+		"command.stock_timeout_ms":          profile.Command.StockTimeoutMS,
+		"command.cleanup_timeout_ms":        profile.Command.CleanupTimeoutMS,
+		"draw.cleanup_timeout_ms":           profile.Draw.CleanupTimeoutMS,
+		"draw.cleanup_reserve_ms":           profile.Draw.CleanupReserveMS,
+		"summary.cleanup_timeout_ms":        profile.Summary.CleanupTimeoutMS,
+		"compaction.cleanup_timeout_ms":     profile.Compaction.CleanupTimeoutMS,
+	}
+
+	for field, value := range positiveDurations {
+		if value < 1 || value > int64((24*time.Hour)/time.Millisecond) {
+			problems = append(problems, field+" must be in 1..86400000")
+		}
+	}
+
+	return problems
+}
+
+func validateStockCommandTimeout(timeoutMS int64) []string {
+	if timeoutMS < int64((4*time.Minute)/time.Millisecond) {
+		return []string{"command.stock_timeout_ms must cover the 240000ms Toss request and rendering budget"}
+	}
+
+	return nil
 }
 
 func validateWebhookRelationships(profile *BotWorkerProfile, workers map[string]workercontract.WorkerProfile) []string {
@@ -299,6 +316,7 @@ func applyCommandWorkerProfile(cfg *Config, profile *BotWorkerProfile, command w
 	cfg.CommandImageJobTimeout = durationMS(profile.Command.ImageTimeoutMS)
 	cfg.CommandLawJobTimeout = durationMS(profile.Command.LawTimeoutMS)
 	cfg.CommandSimJobTimeout = durationMS(profile.Command.SimTimeoutMS)
+	cfg.CommandStockJobTimeout = durationMS(profile.Command.StockTimeoutMS)
 	cfg.CommandCleanupTimeout = durationMS(profile.Command.CleanupTimeoutMS)
 	cfg.CommandFinalizeConcurrency = profile.Command.FinalizeConcurrency
 	cfg.CommandFinalizeCapacity = profile.Command.FinalizeCapacity
