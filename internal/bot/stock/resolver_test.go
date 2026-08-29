@@ -20,7 +20,7 @@ func TestResolverSymbolBypassesCatalog(t *testing.T) {
 
 	client := &catalogStub{}
 	resolver := newTestResolver(t, client)
-	resolution, err := resolver.Resolve(t.Context(), " iren ")
+	resolution, err := resolver.Resolve(t.Context(), " i r e n ")
 	require.NoError(t, err)
 	assert.Equal(t, Resolution{Symbol: "IREN"}, resolution)
 	assert.Zero(t, client.calls.Load())
@@ -43,6 +43,63 @@ func TestResolverSearchesKoreanAndUSNamesAndCaches(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, Resolution{Symbol: "IREN", Name: "아이렌", Market: tossinvest.MarketNASDAQ}, iren)
 	assert.EqualValues(t, len(catalogMarkets), client.calls.Load())
+}
+
+func TestResolverUsesAliasRulepackBeforeCatalog(t *testing.T) {
+	t.Parallel()
+
+	client := &catalogStub{}
+	resolver := newTestResolver(t, client)
+
+	tests := []struct {
+		query string
+		want  Resolution
+	}{
+		{query: "하이닉스", want: Resolution{Symbol: "000660", Name: "SK하이닉스", Market: tossinvest.MarketKOSPI}},
+		{query: "s K 하 닉", want: Resolution{Symbol: "000660", Name: "SK하이닉스", Market: tossinvest.MarketKOSPI}},
+		{query: "삼전", want: Resolution{Symbol: "005930", Name: "삼성전자", Market: tossinvest.MarketKOSPI}},
+		{query: "a P p L e", want: Resolution{Symbol: "AAPL", Name: "Apple", Market: tossinvest.MarketNASDAQ}},
+		{query: "마소", want: Resolution{Symbol: "MSFT", Name: "Microsoft", Market: tossinvest.MarketNASDAQ}},
+	}
+	for _, test := range tests {
+		resolved, err := resolver.Resolve(t.Context(), test.query)
+		require.NoError(t, err, test.query)
+		assert.Equal(t, test.want, resolved, test.query)
+	}
+
+	assert.Zero(t, client.calls.Load())
+}
+
+func TestResolverIgnoresCaseAndWhitespaceInCatalogNames(t *testing.T) {
+	t.Parallel()
+
+	want := Resolution{Symbol: "402340", Name: "SK스퀘어", Market: tossinvest.MarketKOSPI}
+	client := &catalogStub{stocks: map[tossinvest.Market][]tossinvest.ListedStock{
+		tossinvest.MarketKOSPI: {{Symbol: want.Symbol, Name: want.Name}},
+	}}
+	resolver := newTestResolver(t, client)
+
+	resolved, err := resolver.Resolve(t.Context(), "s K 스 퀘 어")
+	require.NoError(t, err)
+	assert.Equal(t, want, resolved)
+}
+
+func TestResolverReturnsAmbiguousAliasCandidates(t *testing.T) {
+	t.Parallel()
+
+	client := &catalogStub{}
+	resolver := newTestResolver(t, client)
+
+	_, err := resolver.Resolve(t.Context(), "구글")
+	require.ErrorIs(t, err, ErrAmbiguousStock)
+
+	ambiguous, ok := errors.AsType[*AmbiguousError](err)
+	require.True(t, ok)
+	assert.Equal(t, []Resolution{
+		{Symbol: "GOOG", Name: "Alphabet Class C", Market: tossinvest.MarketNASDAQ},
+		{Symbol: "GOOGL", Name: "Alphabet Class A", Market: tossinvest.MarketNASDAQ},
+	}, ambiguous.Candidates)
+	assert.Zero(t, client.calls.Load())
 }
 
 func TestResolverReturnsSortedAmbiguousCandidates(t *testing.T) {
@@ -119,6 +176,7 @@ func TestValidateQueryRejectsOversizedNamesAndSymbols(t *testing.T) {
 	require.ErrorIs(t, ValidateQuery(strings.Repeat("가", maximumStockNameRunes+1)), ErrQueryTooLong)
 	require.NoError(t, ValidateQuery(strings.Repeat("A", maximumStockSymbolBytes)))
 	require.ErrorIs(t, ValidateQuery(strings.Repeat("A", maximumStockSymbolBytes+1)), ErrQueryTooLong)
+	require.ErrorIs(t, ValidateQuery(strings.Repeat("A ", maximumStockSymbolBytes+1)), ErrQueryTooLong)
 }
 
 func TestResolverExpiredCatalogDoesNotFallBackToStaleData(t *testing.T) {

@@ -79,7 +79,7 @@ func TestStockCommandBuildFailureSendsNoImages(t *testing.T) {
 	assert.Zero(t, imageReplies.batchCalls)
 	assert.Empty(t, imageReplies.commands)
 	require.Len(t, textReplies.commands, 1)
-	assert.Equal(t, "정확히 일치하는 종목명이나 심볼을 찾지 못했습니다.", textReplies.commands[0].Message)
+	assert.Equal(t, "일치하는 종목명이나 심볼을 찾지 못했습니다.", textReplies.commands[0].Message)
 }
 
 func TestStockCommandDoesNotFallBackToSeparateImageSends(t *testing.T) {

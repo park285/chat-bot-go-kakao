@@ -75,6 +75,7 @@ type catalogSnapshot struct {
 
 type Resolver struct {
 	client                 CatalogClient
+	aliases                map[string][]Resolution
 	catalogTTL             time.Duration
 	catalogRequestInterval time.Duration
 	now                    func() time.Time
@@ -88,6 +89,11 @@ type Resolver struct {
 func NewResolver(client CatalogClient, options *ResolverOptions) (*Resolver, error) {
 	if client == nil {
 		return nil, errors.New("stock catalog client is required")
+	}
+
+	aliases, err := loadStockAliasIndex()
+	if err != nil {
+		return nil, fmt.Errorf("load stock aliases: %w", err)
 	}
 
 	ttl := defaultCatalogTTL
@@ -105,6 +111,7 @@ func NewResolver(client CatalogClient, options *ResolverOptions) (*Resolver, err
 
 	return &Resolver{
 		client:                 client,
+		aliases:                aliases,
 		catalogTTL:             ttl,
 		catalogRequestInterval: interval,
 		now:                    time.Now,
@@ -118,8 +125,18 @@ func (r *Resolver) Resolve(ctx context.Context, query string) (Resolution, error
 		return Resolution{}, fmt.Errorf("validate stock query: %w", err)
 	}
 
-	if isSymbol(query) {
-		return Resolution{Symbol: strings.ToUpper(query)}, nil
+	normalizedQuery := normalizeStockName(query)
+	if candidates := r.aliases[normalizedQuery]; len(candidates) > 0 {
+		resolution, err := resolveCandidates(query, candidates)
+		if err != nil {
+			return Resolution{}, fmt.Errorf("resolve stock alias: %w", err)
+		}
+
+		return resolution, nil
+	}
+
+	if isSymbol(normalizedQuery) {
+		return Resolution{Symbol: strings.ToUpper(normalizedQuery)}, nil
 	}
 
 	snapshot, err := r.catalog(ctx)
@@ -127,7 +144,15 @@ func (r *Resolver) Resolve(ctx context.Context, query string) (Resolution, error
 		return Resolution{}, fmt.Errorf("resolve from stock catalog: %w", err)
 	}
 
-	candidates := snapshot.byName[query]
+	resolution, err := resolveCandidates(query, snapshot.byName[normalizedQuery])
+	if err != nil {
+		return Resolution{}, fmt.Errorf("resolve stock name: %w", err)
+	}
+
+	return resolution, nil
+}
+
+func resolveCandidates(query string, candidates []Resolution) (Resolution, error) {
 	switch len(candidates) {
 	case 0:
 		return Resolution{}, ErrStockNotFound
@@ -205,7 +230,9 @@ func (r *Resolver) loadCatalog(ctx context.Context) (*catalogSnapshot, error) {
 				continue
 			}
 
-			byName[name] = append(byName[name], Resolution{
+			normalizedName := normalizeStockName(name)
+
+			byName[normalizedName] = append(byName[normalizedName], Resolution{
 				Symbol: strings.ToUpper(item.Symbol),
 				Name:   name,
 				Market: market,
@@ -214,13 +241,7 @@ func (r *Resolver) loadCatalog(ctx context.Context) (*catalogSnapshot, error) {
 	}
 
 	for name := range maps.Keys(byName) {
-		slices.SortFunc(byName[name], func(left, right Resolution) int {
-			if order := cmp.Compare(left.Market, right.Market); order != 0 {
-				return order
-			}
-
-			return cmp.Compare(left.Symbol, right.Symbol)
-		})
+		sortResolutions(byName[name])
 	}
 
 	return &catalogSnapshot{
@@ -229,13 +250,35 @@ func (r *Resolver) loadCatalog(ctx context.Context) (*catalogSnapshot, error) {
 	}, nil
 }
 
+func normalizeStockName(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+
+		return unicode.ToLower(r)
+	}, name)
+}
+
+func sortResolutions(resolutions []Resolution) {
+	slices.SortFunc(resolutions, func(left, right Resolution) int {
+		if order := cmp.Compare(left.Market, right.Market); order != 0 {
+			return order
+		}
+
+		return cmp.Compare(left.Symbol, right.Symbol)
+	})
+}
+
 func ValidateQuery(query string) error {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return ErrEmptyQuery
 	}
 
-	if utf8.RuneCountInString(query) > maximumStockNameRunes || isSymbol(query) && len(query) > maximumStockSymbolBytes {
+	normalizedQuery := normalizeStockName(query)
+	if utf8.RuneCountInString(query) > maximumStockNameRunes ||
+		isSymbol(normalizedQuery) && len(normalizedQuery) > maximumStockSymbolBytes {
 		return ErrQueryTooLong
 	}
 

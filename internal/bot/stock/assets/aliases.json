@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "rules": [
+    {"symbol": "005930", "name": "삼성전자", "market": "KOSPI", "aliases": ["삼전"]},
+    {"symbol": "005935", "name": "삼성전자우", "market": "KOSPI", "aliases": ["삼전우", "삼성전자 우"]},
+    {"symbol": "000660", "name": "SK하이닉스", "market": "KOSPI", "aliases": ["하이닉스", "하닉", "에스케이하이닉스", "SK 하닉"]},
+    {"symbol": "005380", "name": "현대차", "market": "KOSPI", "aliases": ["현차"]},
+    {"symbol": "000270", "name": "기아", "market": "KOSPI", "aliases": ["기아차"]},
+    {"symbol": "035420", "name": "NAVER", "market": "KOSPI", "aliases": ["네이버"]},
+    {"symbol": "207940", "name": "삼성바이오로직스", "market": "KOSPI", "aliases": ["삼바", "삼성바이오"]},
+    {"symbol": "373220", "name": "LG에너지솔루션", "market": "KOSPI", "aliases": ["엘지엔솔", "LG 엔솔"]},
+    {"symbol": "005490", "name": "POSCO홀딩스", "market": "KOSPI", "aliases": ["포홀", "포스코홀딩스"]},
+    {"symbol": "066570", "name": "LG전자", "market": "KOSPI", "aliases": ["엘전", "엘지전자"]},
+    {"symbol": "051910", "name": "LG화학", "market": "KOSPI", "aliases": ["엘화", "엘지화학"]},
+
+    {"symbol": "AAPL", "name": "Apple", "market": "NASDAQ", "aliases": ["애플", "Apple"]},
+    {"symbol": "MSFT", "name": "Microsoft", "market": "NASDAQ", "aliases": ["마소", "마이크로소프트", "Microsoft"]},
+    {"symbol": "NVDA", "name": "NVIDIA", "market": "NASDAQ", "aliases": ["엔비", "엔비디아", "NVIDIA"]},
+    {"symbol": "TSLA", "name": "Tesla", "market": "NASDAQ", "aliases": ["테슬라", "Tesla"]},
+    {"symbol": "AMZN", "name": "Amazon", "market": "NASDAQ", "aliases": ["아마존", "Amazon"]},
+    {"symbol": "META", "name": "Meta Platforms", "market": "NASDAQ", "aliases": ["메타", "페이스북", "Meta"]},
+    {"symbol": "GOOGL", "name": "Alphabet Class A", "market": "NASDAQ", "aliases": ["구글", "알파벳", "구글 A", "알파벳 A"]},
+    {"symbol": "GOOG", "name": "Alphabet Class C", "market": "NASDAQ", "aliases": ["구글", "알파벳", "구글 C", "알파벳 C"]},
+    {"symbol": "NFLX", "name": "Netflix", "market": "NASDAQ", "aliases": ["넷플", "넷플릭스", "Netflix"]},
+    {"symbol": "AVGO", "name": "Broadcom", "market": "NASDAQ", "aliases": ["브로드컴", "Broadcom"]},
+    {"symbol": "PLTR", "name": "Palantir", "market": "NASDAQ", "aliases": ["팔란티어", "Palantir"]},
+    {"symbol": "AMD", "name": "Advanced Micro Devices", "market": "NASDAQ", "aliases": ["에이엠디"]},
+    {"symbol": "TSM", "name": "Taiwan Semiconductor Manufacturing", "market": "NYSE", "aliases": ["TSMC", "대만반도체"]},
+    {"symbol": "BRK.A", "name": "Berkshire Hathaway Class A", "market": "NYSE", "aliases": ["버크셔 A", "버크셔해서웨이 A"]},
+    {"symbol": "BRK.B", "name": "Berkshire Hathaway Class B", "market": "NYSE", "aliases": ["버크셔", "버크셔 B", "버크셔해서웨이", "버크셔해서웨이 B"]}
+  ]
+}

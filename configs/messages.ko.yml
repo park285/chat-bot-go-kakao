@@ -60,8 +60,8 @@ bot:
       예시: !주식 IREN
     disabled: "주식 조회 기능이 비활성화되어 있습니다."
     invalid_query: "종목명이나 심볼이 너무 깁니다. 더 짧게 입력해주세요."
-    not_found: "정확히 일치하는 종목명이나 심볼을 찾지 못했습니다."
-    ambiguous: "같은 이름의 종목이 여러 개입니다: {Candidates}\n심볼을 지정해 다시 조회해주세요."
+    not_found: "일치하는 종목명이나 심볼을 찾지 못했습니다."
+    ambiguous: "일치하는 종목이 여러 개입니다: {Candidates}\n심볼을 지정해 다시 조회해주세요."
     insufficient_data: "1년 차트를 만들기에 거래 이력이 부족한 종목입니다."
     ip_forbidden: "토스증권 API에 등록된 서버 IP가 아니어서 주식을 조회하지 못했습니다."
     rate_limited: "토스증권 API 호출 한도를 초과했습니다. 잠시 후 다시 시도해주세요."
