@@ -16,7 +16,7 @@ func TestQuestionHelpCardsMatchApprovedStaticAssetContract(t *testing.T) {
 		Asset  string
 		SHA256 string
 	}{
-		{ID: "basic", Asset: "commands-basic.png", SHA256: "5748663ba7c524a17a79c5e0f73663fa88debf1ff1e725d7a54d7df01f85fb02"},
+		{ID: "basic", Asset: "commands-basic.png", SHA256: "921d26c9a6180ca055eafdf6198c066266fb54be897b3a8fb281323ed0109988"},
 		{ID: "session-user", Asset: "commands-session-user.png", SHA256: "3feda4cbb0d80a694454a0f5ee352e5c7dddf38ed3a8af9ac23bfeb0374e6412"},
 		{ID: "image-tools", Asset: "commands-image-tools.png", SHA256: "dd15d866eb3f05ead9ce76f17b0a3c0ee6de38a75d033e117cfac23804e95ea9"},
 	}

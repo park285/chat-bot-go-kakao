@@ -161,7 +161,11 @@ func TestMACDRangeUsesOnlyDisplayedSessions(t *testing.T) {
 
 	values[0].MACD = 10000
 
-	display := macdValuesSince(values, values[len(values)-displaySessionCount].Time)
+	display := macdValuesBetween(
+		values,
+		values[len(values)-displaySessionCount].Time,
+		values[len(values)-1].Time,
+	)
 	minimum, maximum := macdRange(display)
 
 	assert.Len(t, display, displaySessionCount)
