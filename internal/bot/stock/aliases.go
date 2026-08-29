@@ -11,7 +11,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/tossinvest"
 )
 
-const stockAliasRulepackSchemaVersion = 1
+const stockAliasRulepackSchemaVersion = 2
 
 //go:embed assets/aliases.json
 var stockAliasRulepackJSON []byte
@@ -43,14 +43,21 @@ func loadStockAliasIndex() (map[string][]Resolution, error) {
 		return nil, errors.New("stock alias rulepack has no rules")
 	}
 
-	index := make(map[string][]Resolution, len(rulepack.Rules)*2)
+	index := make(map[string][]Resolution, len(rulepack.Rules)*3)
 	for ruleIndex, rule := range rulepack.Rules {
 		resolution, err := validateStockAliasRule(rule)
 		if err != nil {
 			return nil, fmt.Errorf("validate stock alias rule %d: %w", ruleIndex, err)
 		}
 
-		for _, rawAlias := range rule.Aliases {
+		inputs := rule.Aliases
+		if normalizeStockName(rule.Name) != normalizeStockName(resolution.Symbol) {
+			inputs = make([]string, 1, len(rule.Aliases)+1)
+			inputs[0] = rule.Name
+			inputs = append(inputs, rule.Aliases...)
+		}
+
+		for _, rawAlias := range inputs {
 			alias := normalizeStockName(rawAlias)
 			if alias == "" {
 				return nil, fmt.Errorf("stock alias rule %d has an empty alias", ruleIndex)

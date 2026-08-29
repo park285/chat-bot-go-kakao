@@ -29,19 +29,21 @@ func TestResolverSymbolBypassesCatalog(t *testing.T) {
 func TestResolverSearchesKoreanAndUSNamesAndCaches(t *testing.T) {
 	t.Parallel()
 
+	korean := Resolution{Symbol: "123456", Name: "카탈로그 국내 종목", Market: tossinvest.MarketKOSPI}
+	us := Resolution{Symbol: "ZZZX", Name: "카탈로그 미국 종목", Market: tossinvest.MarketNASDAQ}
 	client := &catalogStub{stocks: map[tossinvest.Market][]tossinvest.ListedStock{
-		tossinvest.MarketKOSPI:  {{Symbol: testSamsungSymbol, Name: testSamsungName}},
-		tossinvest.MarketNASDAQ: {{Symbol: "IREN", Name: "아이렌"}},
+		tossinvest.MarketKOSPI:  {{Symbol: korean.Symbol, Name: korean.Name}},
+		tossinvest.MarketNASDAQ: {{Symbol: us.Symbol, Name: us.Name}},
 	}}
 	resolver := newTestResolver(t, client)
 
-	samsung, err := resolver.Resolve(t.Context(), testSamsungName)
+	resolvedKorean, err := resolver.Resolve(t.Context(), korean.Name)
 	require.NoError(t, err)
-	assert.Equal(t, Resolution{Symbol: testSamsungSymbol, Name: testSamsungName, Market: tossinvest.MarketKOSPI}, samsung)
+	assert.Equal(t, korean, resolvedKorean)
 
-	iren, err := resolver.Resolve(t.Context(), "아이렌")
+	resolvedUS, err := resolver.Resolve(t.Context(), us.Name)
 	require.NoError(t, err)
-	assert.Equal(t, Resolution{Symbol: "IREN", Name: "아이렌", Market: tossinvest.MarketNASDAQ}, iren)
+	assert.Equal(t, us, resolvedUS)
 	assert.EqualValues(t, len(catalogMarkets), client.calls.Load())
 }
 
@@ -58,8 +60,13 @@ func TestResolverUsesAliasRulepackBeforeCatalog(t *testing.T) {
 		{query: "하이닉스", want: Resolution{Symbol: "000660", Name: "SK하이닉스", Market: tossinvest.MarketKOSPI}},
 		{query: "s K 하 닉", want: Resolution{Symbol: "000660", Name: "SK하이닉스", Market: tossinvest.MarketKOSPI}},
 		{query: "삼전", want: Resolution{Symbol: "005930", Name: "삼성전자", Market: tossinvest.MarketKOSPI}},
+		{query: "tiger 미국s&p500", want: Resolution{Symbol: "360750", Name: "TIGER 미국S&P500", Market: tossinvest.MarketKOSPI}},
+		{query: "곱 버스", want: Resolution{Symbol: "252670", Name: "KODEX 200선물인버스2X", Market: tossinvest.MarketKOSPI}},
+		{query: "에코프로 b m", want: Resolution{Symbol: "247540", Name: "에코프로비엠", Market: tossinvest.MarketKOSDAQ}},
 		{query: "a P p L e", want: Resolution{Symbol: "AAPL", Name: "Apple", Market: tossinvest.MarketNASDAQ}},
 		{query: "마소", want: Resolution{Symbol: "MSFT", Name: "Microsoft", Market: tossinvest.MarketNASDAQ}},
+		{query: "아이온 큐", want: Resolution{Symbol: "IONQ", Name: "IonQ", Market: tossinvest.MarketNYSE}},
+		{query: "속 슬", want: Resolution{Symbol: "SOXL", Name: "Direxion Daily Semiconductor Bull 3X Shares", Market: tossinvest.MarketAMEX}},
 	}
 	for _, test := range tests {
 		resolved, err := resolver.Resolve(t.Context(), test.query)
@@ -67,6 +74,26 @@ func TestResolverUsesAliasRulepackBeforeCatalog(t *testing.T) {
 		assert.Equal(t, test.want, resolved, test.query)
 	}
 
+	assert.Zero(t, client.calls.Load())
+}
+
+func TestResolverReturnsAmbiguousPopularETFThemeCandidates(t *testing.T) {
+	t.Parallel()
+
+	client := &catalogStub{}
+	resolver := newTestResolver(t, client)
+
+	_, err := resolver.Resolve(t.Context(), "미국 s&p 500")
+	require.ErrorIs(t, err, ErrAmbiguousStock)
+
+	ambiguous, ok := errors.AsType[*AmbiguousError](err)
+	require.True(t, ok)
+	assert.Equal(t, []Resolution{
+		{Symbol: "360200", Name: "ACE 미국S&P500", Market: tossinvest.MarketKOSPI},
+		{Symbol: "360750", Name: "TIGER 미국S&P500", Market: tossinvest.MarketKOSPI},
+		{Symbol: "379780", Name: "RISE 미국S&P500", Market: tossinvest.MarketKOSPI},
+		{Symbol: "379800", Name: "KODEX 미국S&P500", Market: tossinvest.MarketKOSPI},
+	}, ambiguous.Candidates)
 	assert.Zero(t, client.calls.Load())
 }
 
@@ -144,8 +171,9 @@ func TestResolverDoesNotPublishPartialCatalog(t *testing.T) {
 func TestResolverCoalescesConcurrentFirstLoad(t *testing.T) {
 	t.Parallel()
 
+	want := Resolution{Symbol: "123456", Name: "동시 카탈로그 종목", Market: tossinvest.MarketKOSPI}
 	client := &catalogStub{stocks: map[tossinvest.Market][]tossinvest.ListedStock{
-		tossinvest.MarketKOSPI: {{Symbol: testSamsungSymbol, Name: testSamsungName}},
+		tossinvest.MarketKOSPI: {{Symbol: want.Symbol, Name: want.Name}},
 	}}
 	resolver := newTestResolver(t, client)
 
@@ -156,8 +184,8 @@ func TestResolverCoalescesConcurrentFirstLoad(t *testing.T) {
 
 	for range 20 {
 		wg.Go(func() {
-			resolution, err := resolver.Resolve(t.Context(), testSamsungName)
-			if err != nil || resolution.Symbol != testSamsungSymbol {
+			resolution, err := resolver.Resolve(t.Context(), want.Name)
+			if err != nil || resolution.Symbol != want.Symbol {
 				failures.Add(1)
 			}
 		})
@@ -183,15 +211,16 @@ func TestResolverExpiredCatalogDoesNotFallBackToStaleData(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.August, 29, 0, 0, 0, 0, time.UTC)
+	want := Resolution{Symbol: "123456", Name: "만료 카탈로그 종목", Market: tossinvest.MarketKOSPI}
 	client := &catalogStub{stocks: map[tossinvest.Market][]tossinvest.ListedStock{
-		tossinvest.MarketKOSPI: {{Symbol: testSamsungSymbol, Name: testSamsungName}},
+		tossinvest.MarketKOSPI: {{Symbol: want.Symbol, Name: want.Name}},
 	}}
 	resolver := newTestResolver(t, client)
 
 	resolver.catalogTTL = time.Hour
 	resolver.now = func() time.Time { return now }
 
-	_, err := resolver.Resolve(t.Context(), testSamsungName)
+	_, err := resolver.Resolve(t.Context(), want.Name)
 	require.NoError(t, err)
 
 	now = now.Add(2 * time.Hour)
@@ -201,7 +230,7 @@ func TestResolverExpiredCatalogDoesNotFallBackToStaleData(t *testing.T) {
 	client.failMarket = tossinvest.MarketKOSPI
 	client.mu.Unlock()
 
-	_, err = resolver.Resolve(t.Context(), testSamsungName)
+	_, err = resolver.Resolve(t.Context(), want.Name)
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrStockNotFound)
 }
