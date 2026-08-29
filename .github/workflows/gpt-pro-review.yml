@@ -1,0 +1,81 @@
+name: GPT Pro PR Verification
+run-name: GPT Pro PR Verification · ${{ github.event.pull_request.head.sha || github.sha }}
+
+# GPT Pro 코드 리뷰용 supplemental evidence다. canonical blocking gate와 security scan은
+# 기존 local pre-push 및 dispatch-only workflow가 계속 소유한다.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gpt-pro-review-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOWORK: "off"
+  GOTOOLCHAIN: local
+
+jobs:
+  go-verification:
+    name: Go Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Show verification context
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual_sha="$(git rev-parse HEAD)"
+          printf 'event=%s\nexpected_sha=%s\nchecked_out_sha=%s\n' \
+            "${GITHUB_EVENT_NAME}" "${EXPECTED_SHA}" "${actual_sha}"
+          test "${actual_sha}" = "${EXPECTED_SHA}"
+
+      - name: Setup Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: .python-version
+
+      - name: Install uv
+        run: python -m pip install --disable-pip-version-check --no-cache-dir --no-deps uv==0.12.7
+
+      - name: Initialize Python runtime
+        run: |
+          interpreter="$(bash scripts/ci/python-runner.sh --print-interpreter)"
+          printf 'CI_PYTHON_BIN=%s\n' "${interpreter}" >>"${GITHUB_ENV}"
+          printf 'CI_PYTHON_RUNTIME_ROOT=%s\n' "${GITHUB_WORKSPACE}" >>"${GITHUB_ENV}"
+
+      - name: Setup Go from go.mod
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Show Go environment
+        run: |
+          go version
+          go env GOOS GOARCH GOMOD GOWORK CGO_ENABLED GOTOOLCHAIN
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run canonical build, vet, lint, tests, PostgreSQL integration, and race gate
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PRE_PUSH_MODE: full
+        run: bash scripts/ci/pre-push-gate.sh --phase=reusable

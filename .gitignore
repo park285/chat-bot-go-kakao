@@ -36,8 +36,7 @@ __pycache__/
 .DS_Store
 
 # LLM 산출물
-AGENTS.md
-!internal/**/AGENTS.md
+!AGENTS.md
 CLAUDE.md
 GEMINI.md
 docs/superpowers/
