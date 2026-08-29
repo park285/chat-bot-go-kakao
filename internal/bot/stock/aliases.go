@@ -13,8 +13,11 @@ import (
 
 const stockAliasRulepackSchemaVersion = 2
 
-//go:embed assets/aliases.json
-var stockAliasRulepackJSON []byte
+//go:embed assets/company_aliases.json
+var stockCompanyAliasRulepackJSON []byte
+
+//go:embed assets/product_aliases.json
+var stockProductAliasRulepackJSON []byte
 
 type stockAliasRulepack struct {
 	SchemaVersion int              `json:"schema_version"`
@@ -28,48 +31,71 @@ type stockAliasRule struct {
 	Aliases []string          `json:"aliases"`
 }
 
+type stockAliasRulepackSource struct {
+	name string
+	data []byte
+}
+
 func loadStockAliasIndex() (map[string][]Resolution, error) {
-	var rulepack stockAliasRulepack
-
-	if err := jsonv2.Unmarshal(stockAliasRulepackJSON, &rulepack); err != nil {
-		return nil, fmt.Errorf("decode stock alias rulepack: %w", err)
+	sources := [...]stockAliasRulepackSource{
+		{name: "company", data: stockCompanyAliasRulepackJSON},
+		{name: "product", data: stockProductAliasRulepackJSON},
 	}
 
-	if rulepack.SchemaVersion != stockAliasRulepackSchemaVersion {
-		return nil, fmt.Errorf("unsupported stock alias rulepack schema %d", rulepack.SchemaVersion)
-	}
+	index := make(map[string][]Resolution)
+	symbolSources := make(map[string]string)
 
-	if len(rulepack.Rules) == 0 {
-		return nil, errors.New("stock alias rulepack has no rules")
-	}
-
-	index := make(map[string][]Resolution, len(rulepack.Rules)*3)
-	for ruleIndex, rule := range rulepack.Rules {
-		resolution, err := validateStockAliasRule(rule)
+	for _, source := range sources {
+		rulepack, err := decodeStockAliasRulepack(source)
 		if err != nil {
-			return nil, fmt.Errorf("validate stock alias rule %d: %w", ruleIndex, err)
+			return nil, fmt.Errorf("load %s stock alias rulepack: %w", source.name, err)
 		}
 
-		inputs := rule.Aliases
-		if normalizeStockName(rule.Name) != normalizeStockName(resolution.Symbol) {
-			inputs = make([]string, 1, len(rule.Aliases)+1)
-			inputs[0] = rule.Name
-			inputs = append(inputs, rule.Aliases...)
-		}
-
-		for _, rawAlias := range inputs {
-			alias := normalizeStockName(rawAlias)
-			if alias == "" {
-				return nil, fmt.Errorf("stock alias rule %d has an empty alias", ruleIndex)
+		for ruleIndex, rule := range rulepack.Rules {
+			resolution, err := validateStockAliasRule(rule)
+			if err != nil {
+				return nil, fmt.Errorf("validate %s stock alias rule %d: %w", source.name, ruleIndex, err)
 			}
 
-			if slices.ContainsFunc(index[alias], func(candidate Resolution) bool {
-				return candidate.Symbol == resolution.Symbol && candidate.Market == resolution.Market
-			}) {
-				return nil, fmt.Errorf("stock alias rule %d duplicates alias %q for %s", ruleIndex, rawAlias, resolution.Symbol)
+			if previousSource, exists := symbolSources[resolution.Symbol]; exists {
+				return nil, fmt.Errorf(
+					"%s stock alias rule %d duplicates symbol %s from %s rulepack",
+					source.name,
+					ruleIndex,
+					resolution.Symbol,
+					previousSource,
+				)
 			}
 
-			index[alias] = append(index[alias], resolution)
+			symbolSources[resolution.Symbol] = source.name
+
+			inputs := rule.Aliases
+			if normalizeStockName(rule.Name) != normalizeStockName(resolution.Symbol) {
+				inputs = make([]string, 1, len(rule.Aliases)+1)
+				inputs[0] = rule.Name
+				inputs = append(inputs, rule.Aliases...)
+			}
+
+			for _, rawAlias := range inputs {
+				alias := normalizeStockName(rawAlias)
+				if alias == "" {
+					return nil, fmt.Errorf("%s stock alias rule %d has an empty alias", source.name, ruleIndex)
+				}
+
+				if slices.ContainsFunc(index[alias], func(candidate Resolution) bool {
+					return candidate.Symbol == resolution.Symbol && candidate.Market == resolution.Market
+				}) {
+					return nil, fmt.Errorf(
+						"%s stock alias rule %d duplicates alias %q for %s",
+						source.name,
+						ruleIndex,
+						rawAlias,
+						resolution.Symbol,
+					)
+				}
+
+				index[alias] = append(index[alias], resolution)
+			}
 		}
 	}
 
@@ -78,6 +104,28 @@ func loadStockAliasIndex() (map[string][]Resolution, error) {
 	}
 
 	return index, nil
+}
+
+func decodeStockAliasRulepack(source stockAliasRulepackSource) (stockAliasRulepack, error) {
+	var rulepack stockAliasRulepack
+
+	if err := jsonv2.Unmarshal(source.data, &rulepack, jsonv2.RejectUnknownMembers(true)); err != nil {
+		return stockAliasRulepack{}, fmt.Errorf("decode %s stock alias rulepack: %w", source.name, err)
+	}
+
+	if rulepack.SchemaVersion != stockAliasRulepackSchemaVersion {
+		return stockAliasRulepack{}, fmt.Errorf(
+			"unsupported %s stock alias rulepack schema %d",
+			source.name,
+			rulepack.SchemaVersion,
+		)
+	}
+
+	if len(rulepack.Rules) == 0 {
+		return stockAliasRulepack{}, fmt.Errorf("%s stock alias rulepack has no rules", source.name)
+	}
+
+	return rulepack, nil
 }
 
 func validateStockAliasRule(rule stockAliasRule) (Resolution, error) {

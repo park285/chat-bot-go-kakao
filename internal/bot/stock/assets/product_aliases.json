@@ -1,0 +1,1477 @@
+{
+  "schema_version": 2,
+  "rules": [
+    {
+      "symbol": "0043B0",
+      "name": "TIGER 머니마켓액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거MMF",
+        "타이거머니마켓액티브"
+      ]
+    },
+    {
+      "symbol": "0072R0",
+      "name": "TIGER KRX금현물",
+      "market": "KOSPI",
+      "aliases": [
+        "국내금현물ETF",
+        "타이거KRX금현물",
+        "타이거금현물"
+      ]
+    },
+    {
+      "symbol": "0117V0",
+      "name": "TIGER 코리아AI전력기기TOP3플러스",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거AI전력기기TOP3",
+        "타이거코리아AI전력기기"
+      ]
+    },
+    {
+      "symbol": "0139F0",
+      "name": "TIGER 12월자동연장금융채(AA-이상)액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거12월금융채",
+        "타이거자동연장금융채"
+      ]
+    },
+    {
+      "symbol": "0162Z0",
+      "name": "RISE 삼성전자SK하이닉스채권혼합50",
+      "market": "KOSPI",
+      "aliases": [
+        "라이즈삼성전자하이닉스채권혼합",
+        "라이즈삼전하닉"
+      ]
+    },
+    {
+      "symbol": "0167A0",
+      "name": "SOL AI반도체TOP2플러스",
+      "market": "KOSPI",
+      "aliases": [
+        "솔AI반도체TOP2플러스",
+        "솔AI반도체탑2"
+      ]
+    },
+    {
+      "symbol": "0177N0",
+      "name": "KODEX 삼성전자SK하이닉스채권혼합50",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스삼성전자하이닉스채권혼합",
+        "코덱스삼전하닉"
+      ]
+    },
+    {
+      "symbol": "0183J0",
+      "name": "TIGER 미국우주테크",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거미국우주테크",
+        "타이거우주테크"
+      ]
+    },
+    {
+      "symbol": "0193T0",
+      "name": "KODEX SK하이닉스단일종목레버리지",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스하이닉스레버리지",
+        "하이닉스2배"
+      ]
+    },
+    {
+      "symbol": "0193W0",
+      "name": "KODEX 삼성전자단일종목레버리지",
+      "market": "KOSPI",
+      "aliases": [
+        "삼성전자2배",
+        "코덱스삼성전자레버리지"
+      ]
+    },
+    {
+      "symbol": "0195S0",
+      "name": "TIGER SK하이닉스단일종목레버리지",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거하이닉스레버리지",
+        "하이닉스2배"
+      ]
+    },
+    {
+      "symbol": "069500",
+      "name": "KODEX 200",
+      "market": "KOSPI",
+      "aliases": [
+        "KODEX 코스피200",
+        "코덱스200",
+        "코덱스코스피200"
+      ]
+    },
+    {
+      "symbol": "091160",
+      "name": "KODEX 반도체",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스 반도체ETF",
+        "코덱스반도체"
+      ]
+    },
+    {
+      "symbol": "091230",
+      "name": "TIGER 반도체",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거 반도체ETF",
+        "타이거반도체"
+      ]
+    },
+    {
+      "symbol": "102110",
+      "name": "TIGER 200",
+      "market": "KOSPI",
+      "aliases": [
+        "TIGER 코스피200",
+        "타이거200",
+        "타이거코스피200"
+      ]
+    },
+    {
+      "symbol": "102780",
+      "name": "KODEX 삼성그룹",
+      "market": "KOSPI",
+      "aliases": [
+        "삼성그룹ETF",
+        "코덱스삼성그룹"
+      ]
+    },
+    {
+      "symbol": "105190",
+      "name": "ACE 200",
+      "market": "KOSPI",
+      "aliases": [
+        "ACE 코스피200",
+        "에이스200",
+        "에이스코스피200"
+      ]
+    },
+    {
+      "symbol": "114800",
+      "name": "KODEX 인버스",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스인버스",
+        "코스피인버스"
+      ]
+    },
+    {
+      "symbol": "122630",
+      "name": "KODEX 레버리지",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스레버리지",
+        "코스피200레버리지",
+        "코스피레버리지"
+      ]
+    },
+    {
+      "symbol": "133690",
+      "name": "TIGER 미국나스닥100",
+      "market": "KOSPI",
+      "aliases": [
+        "TIGER 나스닥100",
+        "미국나스닥100",
+        "타이거 나스닥100",
+        "타이거 미국나스닥100"
+      ]
+    },
+    {
+      "symbol": "139260",
+      "name": "TIGER 200 IT",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거200IT",
+        "타이거코스피IT"
+      ]
+    },
+    {
+      "symbol": "144600",
+      "name": "KODEX 은선물(H)",
+      "market": "KOSPI",
+      "aliases": [
+        "국내은ETF",
+        "코덱스은선물"
+      ]
+    },
+    {
+      "symbol": "148020",
+      "name": "RISE 200",
+      "market": "KOSPI",
+      "aliases": [
+        "RISE 코스피200",
+        "라이즈200",
+        "라이즈코스피200"
+      ]
+    },
+    {
+      "symbol": "152100",
+      "name": "PLUS 200",
+      "market": "KOSPI",
+      "aliases": [
+        "아리랑200",
+        "플러스200"
+      ]
+    },
+    {
+      "symbol": "157450",
+      "name": "TIGER 단기통안채",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거단기채",
+        "타이거단기통안채"
+      ]
+    },
+    {
+      "symbol": "161510",
+      "name": "PLUS 고배당주",
+      "market": "KOSPI",
+      "aliases": [
+        "아리랑고배당주",
+        "플러스고배당주"
+      ]
+    },
+    {
+      "symbol": "214980",
+      "name": "KODEX 단기채권PLUS",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스단기채권",
+        "코덱스단기채권플러스"
+      ]
+    },
+    {
+      "symbol": "226490",
+      "name": "KODEX 코스피",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스코스피",
+        "코스피ETF"
+      ]
+    },
+    {
+      "symbol": "229200",
+      "name": "KODEX 코스닥150",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스코스닥150",
+        "코스닥150ETF"
+      ]
+    },
+    {
+      "symbol": "232080",
+      "name": "TIGER 코스닥150",
+      "market": "KOSPI",
+      "aliases": [
+        "코스닥150ETF",
+        "타이거코스닥150"
+      ]
+    },
+    {
+      "symbol": "233740",
+      "name": "KODEX 코스닥150레버리지",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스코스닥150레버리지",
+        "코스닥150레버리지"
+      ]
+    },
+    {
+      "symbol": "237350",
+      "name": "KODEX 코스피100",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스코스피100",
+        "코스피100ETF"
+      ]
+    },
+    {
+      "symbol": "252670",
+      "name": "KODEX 200선물인버스2X",
+      "market": "KOSPI",
+      "aliases": [
+        "곱버스",
+        "코덱스곱버스",
+        "코스피인버스2배"
+      ]
+    },
+    {
+      "symbol": "273130",
+      "name": "KODEX 종합채권(AA-이상)액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스AA채권",
+        "코덱스종합채권"
+      ]
+    },
+    {
+      "symbol": "278530",
+      "name": "KODEX 200TR",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스200TR",
+        "코덱스코스피200TR"
+      ]
+    },
+    {
+      "symbol": "278540",
+      "name": "KODEX MSCI Korea TR",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스MSCI코리아TR",
+        "코덱스코리아TR"
+      ]
+    },
+    {
+      "symbol": "284430",
+      "name": "KODEX 200미국채혼합50",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스200미국채혼합",
+        "코덱스주식채권혼합"
+      ]
+    },
+    {
+      "symbol": "292150",
+      "name": "TIGER 코리아TOP10",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거코리아TOP10",
+        "타이거코리아탑10"
+      ]
+    },
+    {
+      "symbol": "294400",
+      "name": "KIWOOM 200TR",
+      "market": "KOSPI",
+      "aliases": [
+        "키움200TR",
+        "키움코스피200TR"
+      ]
+    },
+    {
+      "symbol": "295040",
+      "name": "SOL 200TR",
+      "market": "KOSPI",
+      "aliases": [
+        "솔200TR",
+        "솔코스피200TR"
+      ]
+    },
+    {
+      "symbol": "305540",
+      "name": "TIGER 2차전지테마",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거2차전지",
+        "타이거이차전지"
+      ]
+    },
+    {
+      "symbol": "305720",
+      "name": "KODEX 2차전지산업",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스2차전지",
+        "코덱스이차전지"
+      ]
+    },
+    {
+      "symbol": "310970",
+      "name": "TIGER MSCI Korea TR",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거MSCI코리아TR",
+        "타이거코리아TR"
+      ]
+    },
+    {
+      "symbol": "314250",
+      "name": "KODEX 미국빅테크10(H)",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스미국FANG플러스",
+        "코덱스미국빅테크10"
+      ]
+    },
+    {
+      "symbol": "315930",
+      "name": "KODEX Top5PlusTR",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스TOP5플러스TR",
+        "코덱스탑5TR"
+      ]
+    },
+    {
+      "symbol": "329200",
+      "name": "TIGER 리츠부동산인프라",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거리츠",
+        "타이거리츠부동산인프라"
+      ]
+    },
+    {
+      "symbol": "329750",
+      "name": "TIGER 미국달러단기채권액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거달러단기채",
+        "타이거미국달러단기채"
+      ]
+    },
+    {
+      "symbol": "356540",
+      "name": "ACE 종합채권(AA-이상)액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "에이스AA채권",
+        "에이스종합채권"
+      ]
+    },
+    {
+      "symbol": "357870",
+      "name": "TIGER CD금리투자KIS(합성)",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거CD금리",
+        "타이거CD금리투자"
+      ]
+    },
+    {
+      "symbol": "360200",
+      "name": "ACE 미국S&P500",
+      "market": "KOSPI",
+      "aliases": [
+        "ACE S&P500",
+        "미국S&P500",
+        "미국에스앤피500",
+        "에이스 S&P500",
+        "에이스 미국S&P500"
+      ]
+    },
+    {
+      "symbol": "360750",
+      "name": "TIGER 미국S&P500",
+      "market": "KOSPI",
+      "aliases": [
+        "TIGER S&P500",
+        "미국S&P500",
+        "미국에스앤피500",
+        "타이거 S&P500",
+        "타이거 미국S&P500"
+      ]
+    },
+    {
+      "symbol": "364980",
+      "name": "TIGER 2차전지TOP10",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거2차전지TOP10",
+        "타이거이차전지탑10"
+      ]
+    },
+    {
+      "symbol": "367380",
+      "name": "ACE 미국나스닥100",
+      "market": "KOSPI",
+      "aliases": [
+        "ACE 나스닥100",
+        "미국나스닥100",
+        "에이스 나스닥100",
+        "에이스 미국나스닥100"
+      ]
+    },
+    {
+      "symbol": "368590",
+      "name": "RISE 미국나스닥100",
+      "market": "KOSPI",
+      "aliases": [
+        "RISE 나스닥100",
+        "라이즈 나스닥100",
+        "라이즈 미국나스닥100",
+        "미국나스닥100"
+      ]
+    },
+    {
+      "symbol": "371460",
+      "name": "TIGER 차이나전기차SOLACTIVE",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거중국전기차",
+        "타이거차이나전기차"
+      ]
+    },
+    {
+      "symbol": "379780",
+      "name": "RISE 미국S&P500",
+      "market": "KOSPI",
+      "aliases": [
+        "RISE S&P500",
+        "라이즈 S&P500",
+        "라이즈 미국S&P500",
+        "미국S&P500",
+        "미국에스앤피500"
+      ]
+    },
+    {
+      "symbol": "379800",
+      "name": "KODEX 미국S&P500",
+      "market": "KOSPI",
+      "aliases": [
+        "KODEX S&P500",
+        "미국S&P500",
+        "미국에스앤피500",
+        "코덱스 S&P500",
+        "코덱스 미국S&P500"
+      ]
+    },
+    {
+      "symbol": "379810",
+      "name": "KODEX 미국나스닥100",
+      "market": "KOSPI",
+      "aliases": [
+        "KODEX 나스닥100",
+        "미국나스닥100",
+        "코덱스 나스닥100",
+        "코덱스 미국나스닥100"
+      ]
+    },
+    {
+      "symbol": "381170",
+      "name": "TIGER 미국테크TOP10 INDXX",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거미국테크TOP10",
+        "타이거미국테크탑10"
+      ]
+    },
+    {
+      "symbol": "381180",
+      "name": "TIGER 미국필라델피아반도체나스닥",
+      "market": "KOSPI",
+      "aliases": [
+        "TIGER 필반나",
+        "타이거 미국필라델피아반도체",
+        "타이거필반나"
+      ]
+    },
+    {
+      "symbol": "385540",
+      "name": "RISE 종합채권(A-이상)액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "라이즈A이상채권",
+        "라이즈종합채권"
+      ]
+    },
+    {
+      "symbol": "390390",
+      "name": "KODEX 미국반도체",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스미국반도체",
+        "코덱스미반도체"
+      ]
+    },
+    {
+      "symbol": "395160",
+      "name": "KODEX AI반도체TOP2플러스",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스AI반도체TOP2플러스",
+        "코덱스AI반도체탑2"
+      ]
+    },
+    {
+      "symbol": "395270",
+      "name": "HANARO Fn K-반도체",
+      "market": "KOSPI",
+      "aliases": [
+        "하나로K반도체",
+        "하나로반도체"
+      ]
+    },
+    {
+      "symbol": "396500",
+      "name": "TIGER 반도체TOP10",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거 반도체TOP10",
+        "타이거반도체탑10"
+      ]
+    },
+    {
+      "symbol": "402970",
+      "name": "ACE 미국배당다우존스",
+      "market": "KOSPI",
+      "aliases": [
+        "미국배당다우존스",
+        "에이스 미국배당다우존스",
+        "에이스한국형SCHD",
+        "한국형SCHD"
+      ]
+    },
+    {
+      "symbol": "411060",
+      "name": "ACE KRX금현물",
+      "market": "KOSPI",
+      "aliases": [
+        "국내금현물ETF",
+        "에이스KRX금현물",
+        "에이스금현물"
+      ]
+    },
+    {
+      "symbol": "418660",
+      "name": "TIGER 미국나스닥100레버리지(합성)",
+      "market": "KOSPI",
+      "aliases": [
+        "국내나스닥2배",
+        "타이거나스닥100레버리지"
+      ]
+    },
+    {
+      "symbol": "423160",
+      "name": "KODEX KOFR금리액티브(합성)",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스KOFR",
+        "코덱스코퍼금리"
+      ]
+    },
+    {
+      "symbol": "426030",
+      "name": "TIME 미국나스닥100액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "타임미국나스닥100액티브",
+        "타임폴리오나스닥100"
+      ]
+    },
+    {
+      "symbol": "436140",
+      "name": "SOL 종합채권(AA-이상)액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "솔AA채권",
+        "솔종합채권"
+      ]
+    },
+    {
+      "symbol": "438080",
+      "name": "ACE 미국S&P500미국채혼합50액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "에이스S&P500미국채혼합",
+        "에이스미국주식채권혼합"
+      ]
+    },
+    {
+      "symbol": "441640",
+      "name": "KODEX 미국배당커버드콜액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스미국배당커버드콜",
+        "코덱스미배당커버드콜"
+      ]
+    },
+    {
+      "symbol": "442580",
+      "name": "PLUS 글로벌HBM반도체",
+      "market": "KOSPI",
+      "aliases": [
+        "플러스HBM반도체",
+        "플러스글로벌HBM"
+      ]
+    },
+    {
+      "symbol": "445290",
+      "name": "KODEX 로봇액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스로봇",
+        "코덱스로봇액티브"
+      ]
+    },
+    {
+      "symbol": "446720",
+      "name": "SOL 미국배당다우존스",
+      "market": "KOSPI",
+      "aliases": [
+        "미국배당다우존스",
+        "솔 미국배당다우존스",
+        "솔한국형SCHD",
+        "한국형SCHD"
+      ]
+    },
+    {
+      "symbol": "446770",
+      "name": "ACE 글로벌반도체TOP4 Plus",
+      "market": "KOSPI",
+      "aliases": [
+        "에이스글로벌반도체TOP4",
+        "에이스반도체탑4"
+      ]
+    },
+    {
+      "symbol": "448330",
+      "name": "KODEX 삼성전자채권혼합",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스삼성전자채권혼합",
+        "코덱스삼전채권"
+      ]
+    },
+    {
+      "symbol": "449170",
+      "name": "TIGER KOFR금리액티브(합성)",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거KOFR",
+        "타이거코퍼금리"
+      ]
+    },
+    {
+      "symbol": "449180",
+      "name": "KODEX 미국S&P500(H)",
+      "market": "KOSPI",
+      "aliases": [
+        "미국S&P500환헤지",
+        "코덱스S&P500H",
+        "코덱스미국S&P500환헤지"
+      ]
+    },
+    {
+      "symbol": "449450",
+      "name": "PLUS K방산",
+      "market": "KOSPI",
+      "aliases": [
+        "플러스K방산",
+        "플러스방산"
+      ]
+    },
+    {
+      "symbol": "451540",
+      "name": "TIGER 종합채권(AA-이상)액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거AA채권",
+        "타이거종합채권"
+      ]
+    },
+    {
+      "symbol": "453850",
+      "name": "ACE 미국30년국채액티브(H)",
+      "market": "KOSPI",
+      "aliases": [
+        "에이스미국30년국채",
+        "에이스미국장기채"
+      ]
+    },
+    {
+      "symbol": "455850",
+      "name": "SOL AI반도체소부장",
+      "market": "KOSPI",
+      "aliases": [
+        "솔AI반도체소부장",
+        "솔반도체소부장"
+      ]
+    },
+    {
+      "symbol": "455890",
+      "name": "RISE 머니마켓액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "라이즈MMF",
+        "라이즈머니마켓액티브"
+      ]
+    },
+    {
+      "symbol": "456600",
+      "name": "TIME 글로벌AI인공지능액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "타임글로벌AI",
+        "타임폴리오글로벌AI"
+      ]
+    },
+    {
+      "symbol": "458730",
+      "name": "TIGER 미국배당다우존스",
+      "market": "KOSPI",
+      "aliases": [
+        "미국배당다우존스",
+        "타이거 미국배당다우존스",
+        "타이거한국형SCHD",
+        "한국형SCHD"
+      ]
+    },
+    {
+      "symbol": "458760",
+      "name": "TIGER 미국배당다우존스타겟커버드콜2호",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거SCHD커버드콜",
+        "타이거미국배당커버드콜"
+      ]
+    },
+    {
+      "symbol": "459580",
+      "name": "KODEX CD금리액티브(합성)",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스CD금리",
+        "코덱스CD금리액티브"
+      ]
+    },
+    {
+      "symbol": "465580",
+      "name": "ACE 미국빅테크TOP7 Plus",
+      "market": "KOSPI",
+      "aliases": [
+        "에이스미국빅테크TOP7",
+        "에이스빅테크탑7"
+      ]
+    },
+    {
+      "symbol": "466920",
+      "name": "SOL 조선TOP3플러스",
+      "market": "KOSPI",
+      "aliases": [
+        "솔조선TOP3",
+        "솔조선탑3"
+      ]
+    },
+    {
+      "symbol": "469150",
+      "name": "ACE AI반도체TOP3+",
+      "market": "KOSPI",
+      "aliases": [
+        "에이스AI반도체TOP3",
+        "에이스AI반도체탑3"
+      ]
+    },
+    {
+      "symbol": "469830",
+      "name": "SOL 초단기채권액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "솔초단기채",
+        "솔초단기채권"
+      ]
+    },
+    {
+      "symbol": "472150",
+      "name": "TIGER 배당커버드콜액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거배당커버드콜",
+        "타이거커버드콜액티브"
+      ]
+    },
+    {
+      "symbol": "475630",
+      "name": "TIGER CD1년금리액티브(합성)",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거CD1년",
+        "타이거CD1년금리"
+      ]
+    },
+    {
+      "symbol": "476800",
+      "name": "KODEX 한국부동산리츠인프라",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스리츠인프라",
+        "코덱스한국리츠"
+      ]
+    },
+    {
+      "symbol": "477080",
+      "name": "RISE CD금리액티브(합성)",
+      "market": "KOSPI",
+      "aliases": [
+        "라이즈CD금리",
+        "라이즈CD금리액티브"
+      ]
+    },
+    {
+      "symbol": "479080",
+      "name": "1Q 머니마켓액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "원큐머니마켓액티브",
+        "하나머니마켓액티브"
+      ]
+    },
+    {
+      "symbol": "479520",
+      "name": "RISE KOFR금리액티브(합성)",
+      "market": "KOSPI",
+      "aliases": [
+        "라이즈KOFR",
+        "라이즈코퍼금리"
+      ]
+    },
+    {
+      "symbol": "481050",
+      "name": "KODEX CD1년금리플러스액티브(합성)",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스CD1년",
+        "코덱스CD1년금리"
+      ]
+    },
+    {
+      "symbol": "482730",
+      "name": "TIGER 미국S&P500타겟데일리커버드콜",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거S&P500데일리커버드콜",
+        "타이거S&P500타겟커버드콜"
+      ]
+    },
+    {
+      "symbol": "486290",
+      "name": "TIGER 미국나스닥100타겟데일리커버드콜",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거나스닥100데일리커버드콜",
+        "타이거나스닥타겟커버드콜"
+      ]
+    },
+    {
+      "symbol": "487230",
+      "name": "KODEX 미국AI전력핵심인프라",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스AI전력인프라",
+        "코덱스미국AI전력"
+      ]
+    },
+    {
+      "symbol": "487240",
+      "name": "KODEX AI전력핵심설비",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스AI전력",
+        "코덱스AI전력핵심설비"
+      ]
+    },
+    {
+      "symbol": "488770",
+      "name": "KODEX 머니마켓액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스 머니마켓액티브",
+        "코덱스MMF"
+      ]
+    },
+    {
+      "symbol": "489250",
+      "name": "KODEX 미국배당다우존스",
+      "market": "KOSPI",
+      "aliases": [
+        "미국배당다우존스",
+        "코덱스 미국배당다우존스",
+        "코덱스한국형SCHD",
+        "한국형SCHD"
+      ]
+    },
+    {
+      "symbol": "494300",
+      "name": "KODEX 미국나스닥100데일리커버드콜OTM",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스나스닥100데일리커버드콜",
+        "코덱스나스닥OTM"
+      ]
+    },
+    {
+      "symbol": "494310",
+      "name": "KODEX 반도체레버리지",
+      "market": "KOSPI",
+      "aliases": [
+        "국내반도체2배",
+        "코덱스반도체레버리지"
+      ]
+    },
+    {
+      "symbol": "494890",
+      "name": "KODEX 200액티브",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스200액티브",
+        "코덱스코스피200액티브"
+      ]
+    },
+    {
+      "symbol": "495050",
+      "name": "RISE 코리아밸류업",
+      "market": "KOSPI",
+      "aliases": [
+        "라이즈밸류업",
+        "라이즈코리아밸류업"
+      ]
+    },
+    {
+      "symbol": "497570",
+      "name": "TIGER 미국필라델피아AI반도체나스닥",
+      "market": "KOSPI",
+      "aliases": [
+        "타이거AI필반나",
+        "타이거필라델피아AI반도체"
+      ]
+    },
+    {
+      "symbol": "498400",
+      "name": "KODEX 200타겟위클리커버드콜",
+      "market": "KOSPI",
+      "aliases": [
+        "코덱스200위클리커버드콜",
+        "코덱스200타겟커버드콜"
+      ]
+    },
+    {
+      "symbol": "CONL",
+      "name": "GraniteShares 2x Long COIN Daily ETF",
+      "market": "NASDAQ",
+      "aliases": [
+        "코인베이스2배",
+        "코인베이스레버리지"
+      ]
+    },
+    {
+      "symbol": "IBIT",
+      "name": "iShares Bitcoin Trust ETF",
+      "market": "NASDAQ",
+      "aliases": [
+        "블랙록비트코인",
+        "비트코인현물ETF",
+        "아이빗"
+      ]
+    },
+    {
+      "symbol": "IONX",
+      "name": "Defiance Daily Target 2X Long IONQ ETF",
+      "market": "NASDAQ",
+      "aliases": [
+        "아이온큐2배",
+        "아이온큐레버리지"
+      ]
+    },
+    {
+      "symbol": "JEPQ",
+      "name": "JPMorgan Nasdaq Equity Premium Income ETF",
+      "market": "NASDAQ",
+      "aliases": [
+        "나스닥커버드콜",
+        "제피큐",
+        "젭큐"
+      ]
+    },
+    {
+      "symbol": "NVDL",
+      "name": "GraniteShares 2x Long NVDA Daily ETF",
+      "market": "NASDAQ",
+      "aliases": [
+        "엔비디아2배",
+        "엔비디아레버리지"
+      ]
+    },
+    {
+      "symbol": "PLTU",
+      "name": "Direxion Daily PLTR Bull 2X Shares",
+      "market": "NASDAQ",
+      "aliases": [
+        "팔란티어2배",
+        "팔란티어레버리지"
+      ]
+    },
+    {
+      "symbol": "QQQ",
+      "name": "Invesco QQQ Trust",
+      "market": "NASDAQ",
+      "aliases": [
+        "미국나스닥100 ETF",
+        "인베스코QQQ",
+        "큐큐큐"
+      ]
+    },
+    {
+      "symbol": "QQQM",
+      "name": "Invesco NASDAQ 100 ETF",
+      "market": "NASDAQ",
+      "aliases": [
+        "QQQ미니",
+        "미국나스닥100 ETF",
+        "큐큐큐엠"
+      ]
+    },
+    {
+      "symbol": "SMH",
+      "name": "VanEck Semiconductor ETF",
+      "market": "NASDAQ",
+      "aliases": [
+        "미국반도체ETF",
+        "반에크반도체",
+        "에스엠에이치"
+      ]
+    },
+    {
+      "symbol": "SOXX",
+      "name": "iShares Semiconductor ETF",
+      "market": "NASDAQ",
+      "aliases": [
+        "미국반도체ETF",
+        "삭스",
+        "아이셰어즈반도체"
+      ]
+    },
+    {
+      "symbol": "SQQQ",
+      "name": "ProShares UltraPro Short QQQ",
+      "market": "NASDAQ",
+      "aliases": [
+        "나스닥인버스3배",
+        "스큐",
+        "스큐큐큐"
+      ]
+    },
+    {
+      "symbol": "TLT",
+      "name": "iShares 20+ Year Treasury Bond ETF",
+      "market": "NASDAQ",
+      "aliases": [
+        "미국20년국채ETF",
+        "미국장기채",
+        "티엘티"
+      ]
+    },
+    {
+      "symbol": "TQQQ",
+      "name": "ProShares UltraPro QQQ",
+      "market": "NASDAQ",
+      "aliases": [
+        "나스닥3배",
+        "티큐",
+        "티큐큐큐"
+      ]
+    },
+    {
+      "symbol": "TSLL",
+      "name": "Direxion Daily TSLA Bull 2X Shares",
+      "market": "NASDAQ",
+      "aliases": [
+        "테슬라2배",
+        "테슬라레버리지",
+        "티슬라"
+      ]
+    },
+    {
+      "symbol": "VXUS",
+      "name": "Vanguard Total International Stock ETF",
+      "market": "NASDAQ",
+      "aliases": [
+        "미국제외전세계ETF",
+        "뱅가드미국제외"
+      ]
+    },
+    {
+      "symbol": "AGQ",
+      "name": "ProShares Ultra Silver",
+      "market": "AMEX",
+      "aliases": [
+        "실버2배",
+        "은2배"
+      ]
+    },
+    {
+      "symbol": "ARKK",
+      "name": "ARK Innovation ETF",
+      "market": "AMEX",
+      "aliases": [
+        "아크",
+        "아크이노베이션"
+      ]
+    },
+    {
+      "symbol": "BITO",
+      "name": "ProShares Bitcoin Strategy ETF",
+      "market": "AMEX",
+      "aliases": [
+        "비토",
+        "비트코인선물ETF"
+      ]
+    },
+    {
+      "symbol": "BMNX",
+      "name": "T-Rex 2X Long BMNR Daily Target ETF",
+      "market": "AMEX",
+      "aliases": [
+        "BMNR2배",
+        "비트마인2배"
+      ]
+    },
+    {
+      "symbol": "DIA",
+      "name": "SPDR Dow Jones Industrial Average ETF Trust",
+      "market": "AMEX",
+      "aliases": [
+        "다우ETF",
+        "다우존스ETF",
+        "다이아"
+      ]
+    },
+    {
+      "symbol": "ETHU",
+      "name": "Volatility Shares 2x Ether ETF",
+      "market": "AMEX",
+      "aliases": [
+        "이더2배",
+        "이더리움2배"
+      ]
+    },
+    {
+      "symbol": "GLD",
+      "name": "SPDR Gold Shares",
+      "market": "AMEX",
+      "aliases": [
+        "골드ETF",
+        "금ETF",
+        "미국금ETF"
+      ]
+    },
+    {
+      "symbol": "IVV",
+      "name": "iShares Core S&P 500 ETF",
+      "market": "AMEX",
+      "aliases": [
+        "IVV ETF",
+        "미국S&P500 ETF",
+        "아이셰어즈S&P500"
+      ]
+    },
+    {
+      "symbol": "IWM",
+      "name": "iShares Russell 2000 ETF",
+      "market": "AMEX",
+      "aliases": [
+        "러셀2000ETF",
+        "미국소형주ETF"
+      ]
+    },
+    {
+      "symbol": "JEPI",
+      "name": "JPMorgan Equity Premium Income ETF",
+      "market": "AMEX",
+      "aliases": [
+        "제이피모건커버드콜",
+        "제피"
+      ]
+    },
+    {
+      "symbol": "KORU",
+      "name": "Direxion Daily MSCI South Korea Bull 3X Shares",
+      "market": "AMEX",
+      "aliases": [
+        "코루",
+        "코스피3배미국",
+        "한국3배ETF"
+      ]
+    },
+    {
+      "symbol": "MSTU",
+      "name": "T-Rex 2X Long MSTR Daily Target ETF",
+      "market": "AMEX",
+      "aliases": [
+        "마이크로스트래티지2배",
+        "스트래티지2배"
+      ]
+    },
+    {
+      "symbol": "QLD",
+      "name": "ProShares Ultra QQQ",
+      "market": "AMEX",
+      "aliases": [
+        "나스닥2배",
+        "큐엘디"
+      ]
+    },
+    {
+      "symbol": "SCHD",
+      "name": "Schwab U.S. Dividend Equity ETF",
+      "market": "AMEX",
+      "aliases": [
+        "미국배당ETF",
+        "슈드",
+        "찰스슈왑배당"
+      ]
+    },
+    {
+      "symbol": "SGOV",
+      "name": "iShares 0-3 Month Treasury Bond ETF",
+      "market": "AMEX",
+      "aliases": [
+        "미국단기국채ETF",
+        "미국초단기채",
+        "에스고브"
+      ]
+    },
+    {
+      "symbol": "SLV",
+      "name": "iShares Silver Trust",
+      "market": "AMEX",
+      "aliases": [
+        "미국은ETF",
+        "실버ETF",
+        "은ETF"
+      ]
+    },
+    {
+      "symbol": "SOXL",
+      "name": "Direxion Daily Semiconductor Bull 3X Shares",
+      "market": "AMEX",
+      "aliases": [
+        "미국반도체3배",
+        "반도체3배",
+        "속슬"
+      ]
+    },
+    {
+      "symbol": "SOXS",
+      "name": "Direxion Daily Semiconductor Bear 3X Shares",
+      "market": "AMEX",
+      "aliases": [
+        "미국반도체인버스3배",
+        "반도체인버스3배",
+        "속스"
+      ]
+    },
+    {
+      "symbol": "SPY",
+      "name": "SPDR S&P 500 ETF Trust",
+      "market": "AMEX",
+      "aliases": [
+        "SPDR S&P500",
+        "미국S&P500 ETF",
+        "스파이"
+      ]
+    },
+    {
+      "symbol": "TMF",
+      "name": "Direxion Daily 20+ Year Treasury Bull 3X Shares",
+      "market": "AMEX",
+      "aliases": [
+        "미국장기채3배",
+        "티엠에프"
+      ]
+    },
+    {
+      "symbol": "UPRO",
+      "name": "ProShares UltraPro S&P500",
+      "market": "AMEX",
+      "aliases": [
+        "S&P500 3배",
+        "유프로"
+      ]
+    },
+    {
+      "symbol": "UVIX",
+      "name": "2x Long VIX Futures ETF",
+      "market": "AMEX",
+      "aliases": [
+        "VIX2배",
+        "빅스2배"
+      ]
+    },
+    {
+      "symbol": "VGT",
+      "name": "Vanguard Information Technology ETF",
+      "market": "AMEX",
+      "aliases": [
+        "미국기술주ETF",
+        "뱅가드기술주ETF"
+      ]
+    },
+    {
+      "symbol": "VOO",
+      "name": "Vanguard S&P 500 ETF",
+      "market": "AMEX",
+      "aliases": [
+        "VOO ETF",
+        "미국S&P500 ETF",
+        "뱅가드S&P500"
+      ]
+    },
+    {
+      "symbol": "VT",
+      "name": "Vanguard Total World Stock ETF",
+      "market": "AMEX",
+      "aliases": [
+        "뱅가드전세계",
+        "전세계ETF"
+      ]
+    },
+    {
+      "symbol": "VTI",
+      "name": "Vanguard Total Stock Market ETF",
+      "market": "AMEX",
+      "aliases": [
+        "미국전체시장ETF",
+        "뱅가드미국전체"
+      ]
+    },
+    {
+      "symbol": "XLE",
+      "name": "Energy Select Sector SPDR Fund",
+      "market": "AMEX",
+      "aliases": [
+        "미국에너지ETF",
+        "에너지섹터ETF"
+      ]
+    },
+    {
+      "symbol": "XLF",
+      "name": "Financial Select Sector SPDR Fund",
+      "market": "AMEX",
+      "aliases": [
+        "금융섹터ETF",
+        "미국금융ETF"
+      ]
+    },
+    {
+      "symbol": "XLK",
+      "name": "Technology Select Sector SPDR Fund",
+      "market": "AMEX",
+      "aliases": [
+        "미국기술섹터ETF",
+        "테크섹터ETF"
+      ]
+    },
+    {
+      "symbol": "XLV",
+      "name": "Health Care Select Sector SPDR Fund",
+      "market": "AMEX",
+      "aliases": [
+        "미국헬스케어ETF",
+        "헬스케어섹터ETF"
+      ]
+    }
+  ]
+}
