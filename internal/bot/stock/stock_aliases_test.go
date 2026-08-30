@@ -56,6 +56,7 @@ var (
 		normalizeStockName("SK 하닉"):  {"000660"},
 		normalizeStockName("대한통운"):   {"000120"},
 		normalizeStockName("펄업"):     {"263750"},
+		normalizeStockName("이라"):     {"293490"},
 		normalizeStockName("LIG넥스원"): {"079550"},
 		normalizeStockName("아프리카TV"): {"067160"},
 		normalizeStockName("구글"):     {"GOOG", "GOOGL"},

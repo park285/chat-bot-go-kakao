@@ -62,6 +62,7 @@ func TestResolverUsesAliasRulepackBeforeCatalog(t *testing.T) {
 		{query: "삼전", want: Resolution{Symbol: "005930", Name: "삼성전자", Market: tossinvest.MarketKOSPI}},
 		{query: "대한통운", want: Resolution{Symbol: "000120", Name: "CJ대한통운", Market: tossinvest.MarketKOSPI}},
 		{query: "펄업", want: Resolution{Symbol: "263750", Name: "펄어비스", Market: tossinvest.MarketKOSDAQ}},
+		{query: "이라", want: Resolution{Symbol: "293490", Name: "카카오게임즈", Market: tossinvest.MarketKOSDAQ}},
 		{query: "tiger 미국s&p500", want: Resolution{Symbol: "360750", Name: "TIGER 미국S&P500", Market: tossinvest.MarketKOSPI}},
 		{query: "곱 버스", want: Resolution{Symbol: "252670", Name: "KODEX 200선물인버스2X", Market: tossinvest.MarketKOSPI}},
 		{query: "에코프로 b m", want: Resolution{Symbol: "247540", Name: "에코프로비엠", Market: tossinvest.MarketKOSDAQ}},
