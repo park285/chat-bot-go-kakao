@@ -175,11 +175,13 @@ func TestChatbotgoRedeployVerifiesBotViaContainerHealth(t *testing.T) {
 
 func TestChatbotgoRedeployDefaultsToRuntimeGroup(t *testing.T) {
 	root := repoRoot(t)
-	data, err := os.ReadFile(filepath.Join(root, "scripts", "chatbotgo-redeploy.sh"))
+
+	data, err := os.ReadFile(filepath.Join(root, "scripts", "chatbotgo-redeploy.sh")) //nolint:gosec // fixed repository-relative contract path
 	if err != nil {
 		t.Fatalf("ReadFile chatbotgo-redeploy.sh error = %v", err)
 	}
-	runtimeEnv, err := os.ReadFile(filepath.Join(root, "scripts", "lib", "chatbotgo-runtime-env.sh"))
+
+	runtimeEnv, err := os.ReadFile(filepath.Join(root, "scripts", "lib", "chatbotgo-runtime-env.sh")) //nolint:gosec // fixed repository-relative contract path
 	if err != nil {
 		t.Fatalf("ReadFile chatbotgo-runtime-env.sh error = %v", err)
 	}
@@ -271,6 +273,7 @@ func TestChatbotgoComposeWrapperOwnsCanonicalEnvironment(t *testing.T) {
 	}
 
 	content := string(data)
+
 	for _, required := range []string{
 		`CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}"`,
 		`CHATBOTGO_BOT_ENV_FILE="${CHATBOTGO_BOT_ENV_FILE:-/etc/stack-secrets/chatbotgo/bot.env}"`,
@@ -285,15 +288,18 @@ func TestChatbotgoComposeWrapperOwnsCanonicalEnvironment(t *testing.T) {
 
 func TestChatbotgoRedeployBindsCandidateBeforeSideEffects(t *testing.T) {
 	root := repoRoot(t)
-	redeployData, err := os.ReadFile(filepath.Join(root, "scripts", "chatbotgo-redeploy.sh"))
+
+	redeployData, err := os.ReadFile(filepath.Join(root, "scripts", "chatbotgo-redeploy.sh")) //nolint:gosec // fixed repository-relative contract path
 	if err != nil {
 		t.Fatalf("ReadFile chatbotgo-redeploy.sh error = %v", err)
 	}
-	helpData, err := os.ReadFile(filepath.Join(root, "scripts", "lib", "chatbotgo-image-candidate.sh"))
+
+	helpData, err := os.ReadFile(filepath.Join(root, "scripts", "lib", "chatbotgo-image-candidate.sh")) //nolint:gosec // fixed repository-relative contract path
 	if err != nil {
 		t.Fatalf("ReadFile chatbotgo-image-candidate.sh error = %v", err)
 	}
-	composeData, err := os.ReadFile(filepath.Join(root, "deploy", "compose", "chatbotgo.yml"))
+
+	composeData, err := os.ReadFile(filepath.Join(root, "deploy", "compose", "chatbotgo.yml")) //nolint:gosec // fixed repository-relative contract path
 	if err != nil {
 		t.Fatalf("ReadFile chatbotgo.yml error = %v", err)
 	}
@@ -306,18 +312,22 @@ func TestChatbotgoRedeployBindsCandidateBeforeSideEffects(t *testing.T) {
 		`compose stop bot-chatbotgo`,
 	}
 	previous := -1
+
 	for _, fragment := range ordered {
 		index := strings.Index(redeploy, fragment)
 		if index < 0 {
 			t.Fatalf("chatbotgo-redeploy.sh missing candidate ordering fragment %q", fragment)
 		}
+
 		if index <= previous {
 			t.Fatalf("candidate identity must be bound before deploy side effects: %q", fragment)
 		}
+
 		previous = index
 	}
 
 	helper := string(helpData)
+
 	for _, required := range []string{
 		`compose config --images`,
 		`docker image inspect --format '{{.Id}}' "$declared_ref"`,
@@ -336,16 +346,19 @@ func TestChatbotgoRedeployBindsCandidateBeforeSideEffects(t *testing.T) {
 
 func TestChatbotgoSystemdBudgetsCoverCanonicalDeploy(t *testing.T) {
 	root := repoRoot(t)
-	mainData, err := os.ReadFile(filepath.Join(root, "scripts", "systemd", "chatbotgo-compose.service"))
+
+	mainData, err := os.ReadFile(filepath.Join(root, "scripts", "systemd", "chatbotgo-compose.service")) //nolint:gosec // fixed repository-relative contract path
 	if err != nil {
 		t.Fatalf("ReadFile chatbotgo-compose.service error = %v", err)
 	}
-	infraData, err := os.ReadFile(filepath.Join(root, "scripts", "systemd", "chatbot-infra-compose.service"))
+
+	infraData, err := os.ReadFile(filepath.Join(root, "scripts", "systemd", "chatbot-infra-compose.service")) //nolint:gosec // fixed repository-relative contract path
 	if err != nil {
 		t.Fatalf("ReadFile chatbot-infra-compose.service error = %v", err)
 	}
 
 	main := string(mainData)
+
 	for _, required := range []string{
 		`ExecStartPre=/usr/bin/env bash scripts/chatbotgo-host-ready.sh`,
 		`ExecStart=/usr/bin/env bash scripts/chatbotgo-redeploy.sh --no-build --timeout 120`,
@@ -359,6 +372,7 @@ func TestChatbotgoSystemdBudgetsCoverCanonicalDeploy(t *testing.T) {
 	}
 
 	infra := string(infraData)
+
 	for _, required := range []string{
 		`ExecStartPre=/usr/bin/env bash scripts/chatbotgo-host-ready.sh`,
 		`ExecStart=/usr/bin/env bash scripts/chatbotgo-compose.sh --infra up -d postgres valkey`,
