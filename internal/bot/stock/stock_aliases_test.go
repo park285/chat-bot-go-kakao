@@ -52,6 +52,10 @@ var (
 		normalizeStockName("한국형SCHD"):      {"402970", "446720", "458730", "489250"},
 	}
 
+	reviewedNameSymbolCollisions = map[string]stockNameSymbolCollision{
+		normalizeStockName("GS"): {nameOwner: "078930", symbolOwner: "GS"},
+	}
+
 	requiredAliasOwners = map[string][]string{
 		normalizeStockName("SK 하닉"):  {"000660"},
 		normalizeStockName("대한통운"):   {"000120"},
@@ -82,6 +86,11 @@ type stockAliasRulepackSpec struct {
 type stockAliasIdentity struct {
 	symbol string
 	source string
+}
+
+type stockNameSymbolCollision struct {
+	nameOwner   string
+	symbolOwner string
 }
 
 type stockAliasRulepackOrder struct {
@@ -127,6 +136,47 @@ func TestStockAliasRulepacks(t *testing.T) {
 	audit.requireGrowth()
 	audit.requireCollisionPolicy()
 	audit.requireAnchors()
+}
+
+func TestValidateStockAliasRuleRejectsOversizedResolvableFields(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		rule stockAliasRule
+		want string
+	}{
+		{
+			name: "symbol",
+			rule: stockAliasRule{
+				Symbol:  strings.Repeat("A", maximumStockSymbolBytes+1),
+				Name:    "종목",
+				Market:  tossinvest.MarketNASDAQ,
+				Aliases: []string{"별칭"},
+			},
+			want: "exceeds 32 bytes",
+		},
+		{
+			name: "alias",
+			rule: stockAliasRule{
+				Symbol:  "TEST",
+				Name:    "종목",
+				Market:  tossinvest.MarketNASDAQ,
+				Aliases: []string{strings.Repeat("가", maximumStockNameRunes+1)},
+			},
+			want: "alias 0 exceeds 80 runes",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := validateStockAliasRule(test.rule)
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("validateStockAliasRule() error = %v, want substring %q", err, test.want)
+			}
+		})
+	}
 }
 
 func newStockAliasAudit(t *testing.T) *stockAliasAudit {
@@ -413,6 +463,42 @@ func (a *stockAliasAudit) requireCollisionPolicy() {
 
 	for aliasKey, expectedOwners := range reviewedAmbiguousAliasOwners {
 		requireStockAliasOwners(a.t, aliasKey, a.aliasOwners, expectedOwners)
+	}
+
+	a.requireReviewedNameSymbolCollisions()
+}
+
+func (a *stockAliasAudit) requireReviewedNameSymbolCollisions() {
+	seen := make(map[string]stockNameSymbolCollision)
+
+	for nameKey, nameOwner := range a.nameOwners {
+		symbolOwner, exists := a.symbolOwners[nameKey]
+		if !exists || nameOwner.symbol == symbolOwner.symbol {
+			continue
+		}
+
+		collision := stockNameSymbolCollision{
+			nameOwner:   nameOwner.symbol,
+			symbolOwner: symbolOwner.symbol,
+		}
+
+		seen[nameKey] = collision
+
+		if expected, reviewed := reviewedNameSymbolCollisions[nameKey]; !reviewed || collision != expected {
+			a.t.Errorf(
+				"name %q for %s collides with symbol %s; want explicitly reviewed collision %v",
+				nameKey,
+				nameOwner.symbol,
+				symbolOwner.symbol,
+				expected,
+			)
+		}
+	}
+
+	for nameKey, expected := range reviewedNameSymbolCollisions {
+		if actual := seen[nameKey]; actual != expected {
+			a.t.Errorf("reviewed name/symbol collision %q = %v, want %v", nameKey, actual, expected)
+		}
 	}
 }
 
