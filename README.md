@@ -63,8 +63,8 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 # 환경 변수 설정 복사 및 수정
 cp .env.example .env
 
-# 인프라 의존성 (Valkey, PostgreSQL) 컨테이너 기동
-docker compose -f deploy/compose/infra.yml up -d valkey postgres
+# DATABASE_URL과 VALKEY_URL은 개발 전용 PostgreSQL/Valkey endpoint로 수정
+# 운영 static-secret mirror는 로컬 dependency provider가 아님
 
 # 데이터베이스 마이그레이션 실행
 CHATBOTGO_LOAD_DOTENV=true go run ./cmd/db-migrate
@@ -73,17 +73,14 @@ CHATBOTGO_LOAD_DOTENV=true go run ./cmd/db-migrate
 CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
 ```
 
-### 2. Docker Compose 활용 일괄 실행
+### 2. 운영 Compose 인프라 제어
 
-```bash
-docker compose -f deploy/compose/infra.yml up --build
-```
+`scripts/chatbotgo-compose.sh`는 `/etc/stack-secrets/chatbotgo/common.env`와 운영 runtime identity를 사용하는 control-host 전용 wrapper입니다. 로컬 `.env`를 읽지 않으며 개발 인프라를 기동하는 명령으로 사용하지 않습니다. 운영 기동·재시작은 승인된 `chatbotgo-ops` 절차로만 수행합니다.
 
 ### 3. chatbotgo 전용 레이닝 스크립트 실행
 
 ```bash
-# 컨테이너 서비스 무중단 업데이트 및 재시작
-CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compose/chatbotgo.yml up -d --build
+# 아래 명령은 control/runtime host의 운영 static env를 사용하며 별도 승인이 필요
 ./scripts/chatbotgo-redeploy.sh              # 빌드 + 재배포 + 헬스체크 수행
 ./scripts/chatbotgo-redeploy.sh --no-build   # 빌드 제외 후 재시작만 수행
 ./scripts/chatbotgo-redeploy.sh --follow-logs # 로그 모니터링 연계

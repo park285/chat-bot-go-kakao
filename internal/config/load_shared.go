@@ -134,7 +134,7 @@ func loadSharedAccessControlEnvConfig() (sharedAccessControlConfig, error) {
 		return sharedAccessControlConfig{}, fmt.Errorf("load ADMIN_USER_IDS: %w", err)
 	}
 
-	adminUserRoleEntries, err := mapOrSecretFile("ADMIN_USER_ROLES")
+	adminUserRoles, err := envutil.Map("ADMIN_USER_ROLES")
 	if err != nil {
 		return sharedAccessControlConfig{}, fmt.Errorf("load ADMIN_USER_ROLES: %w", err)
 	}
@@ -160,7 +160,7 @@ func loadSharedAccessControlEnvConfig() (sharedAccessControlConfig, error) {
 	}
 
 	acl.adminUserIDs = adminUserIDs
-	acl.adminUserRoles = envMapFromEntries(adminUserRoleEntries)
+	acl.adminUserRoles = adminUserRoles
 	acl.adminRoomIDs = adminRoomIDs
 	acl.bannedUserIDs = bannedUserIDs
 	acl.bannedRoomIDs = bannedRoomIDs
@@ -169,12 +169,12 @@ func loadSharedAccessControlEnvConfig() (sharedAccessControlConfig, error) {
 }
 
 func loadSharedRoomDisplayEnvConfig() (sharedAccessControlConfig, error) {
-	designatedUserNames, err := mapOrSecretFile("DESIGNATED_USER_NAMES")
+	designatedUserNames, err := envutil.Map("DESIGNATED_USER_NAMES")
 	if err != nil {
 		return sharedAccessControlConfig{}, fmt.Errorf("load DESIGNATED_USER_NAMES: %w", err)
 	}
 
-	nicknameHistoryDisplayLimits, err := mapOrSecretFile("NICKNAME_HISTORY_DISPLAY_LIMITS")
+	nicknameHistoryDisplayLimits, err := orderedMapEntriesOrSecretFile("NICKNAME_HISTORY_DISPLAY_LIMITS")
 	if err != nil {
 		return sharedAccessControlConfig{}, fmt.Errorf("load NICKNAME_HISTORY_DISPLAY_LIMITS: %w", err)
 	}
@@ -185,7 +185,7 @@ func loadSharedRoomDisplayEnvConfig() (sharedAccessControlConfig, error) {
 	}
 
 	return sharedAccessControlConfig{
-		designatedUserNames:          envMapFromEntries(designatedUserNames),
+		designatedUserNames:          designatedUserNames,
 		nicknameHistoryDisplayLimits: limits,
 	}, nil
 }

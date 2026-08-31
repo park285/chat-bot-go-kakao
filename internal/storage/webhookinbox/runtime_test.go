@@ -1,8 +1,12 @@
 package webhookinbox
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -146,11 +150,11 @@ func (s *fakeStore) MarkUnattempted(ctx context.Context, item Item, _ time.Time)
 	return Transition{Kind: TransitionReleased}, nil
 }
 
-func (s *fakeStore) RecoverExpiredClaims(context.Context, time.Time, int) (RecoveryResult, error) {
+func (s *fakeStore) RecoverExpiredClaims(context.Context, time.Time, int, int) (RecoveryResult, error) {
 	return RecoveryResult{}, nil
 }
 
-func (s *fakeStore) MarkStaleBefore(context.Context, time.Time) (int64, error) {
+func (s *fakeStore) MarkStaleBefore(context.Context, time.Time, int) (int64, error) {
 	return 0, nil
 }
 
@@ -172,6 +176,226 @@ func (s *fakeStore) ReadReadySnapshot(context.Context) (ReadySnapshot, error) {
 	defer s.mu.Unlock()
 
 	return ReadySnapshot{Depth: s.backlog.Pending, OldestAge: s.backlog.OldestAge}, nil
+}
+
+type saturatedMaintenanceStore struct {
+	*fakeStore
+
+	recoveryCalls  int
+	staleCalls     int
+	recoveryLimits []int
+	staleLimits    []int
+}
+
+type deadlineMaintenanceStore struct {
+	*fakeStore
+
+	causes chan error
+}
+
+func (s *deadlineMaintenanceStore) wait(ctx context.Context) error {
+	<-ctx.Done()
+
+	s.causes <- context.Cause(ctx)
+
+	return fmt.Errorf("wait for maintenance context: %w", context.Cause(ctx))
+}
+
+func (s *deadlineMaintenanceStore) RecoverExpiredClaims(ctx context.Context, _ time.Time, _, _ int) (RecoveryResult, error) {
+	return RecoveryResult{}, fmt.Errorf("recover expired claims: %w", s.wait(ctx))
+}
+
+func (s *deadlineMaintenanceStore) MarkStaleBefore(ctx context.Context, _ time.Time, _ int) (int64, error) {
+	return 0, fmt.Errorf("mark stale rows: %w", s.wait(ctx))
+}
+
+func (s *deadlineMaintenanceStore) PruneTerminalBefore(ctx context.Context, _ time.Time, _ int) (int64, error) {
+	return 0, fmt.Errorf("prune terminal rows: %w", s.wait(ctx))
+}
+
+type partialFailureMaintenanceStore struct {
+	*fakeStore
+
+	calls int
+}
+
+func (s *partialFailureMaintenanceStore) RecoverExpiredClaims(
+	context.Context,
+	time.Time,
+	int,
+	int,
+) (RecoveryResult, error) {
+	s.calls++
+	if s.calls == 1 {
+		return RecoveryResult{Retried: 2}, nil
+	}
+
+	return RecoveryResult{}, errors.New("next recovery batch failed")
+}
+
+func (s *saturatedMaintenanceStore) RecoverExpiredClaims(
+	_ context.Context,
+	_ time.Time,
+	_ int,
+	limit int,
+) (RecoveryResult, error) {
+	s.recoveryCalls++
+
+	s.recoveryLimits = append(s.recoveryLimits, limit)
+
+	return RecoveryResult{Retried: int64(limit)}, nil
+}
+
+func (s *saturatedMaintenanceStore) MarkStaleBefore(_ context.Context, _ time.Time, limit int) (int64, error) {
+	s.staleCalls++
+
+	s.staleLimits = append(s.staleLimits, limit)
+
+	return int64(limit), nil
+}
+
+func TestRuntimeMaintenancePassIsBoundedAndAccountsEveryBatch(t *testing.T) {
+	store := &saturatedMaintenanceStore{fakeStore: newFakeStore()}
+	runtime := &Runtime{
+		store: store,
+		config: RuntimeConfig{
+			ProcessingLease: time.Minute,
+			MaxQueueAge:     time.Hour,
+			MaxAttempts:     3,
+			PruneBatchSize:  2,
+			PruneMaxBatches: 3,
+		},
+		logger:      slog.New(slog.DiscardHandler),
+		transitions: make(map[TransitionKind]uint64),
+		deadReasons: make(map[DeadReason]uint64),
+	}
+
+	runtime.recoverExpiredClaims(t.Context(), time.Now())
+	runtime.sweepStaleRows(t.Context(), time.Now())
+
+	if store.recoveryCalls != 3 || store.staleCalls != 3 {
+		t.Fatalf("maintenance calls = recovery %d, stale %d; want pass cap 3 each", store.recoveryCalls, store.staleCalls)
+	}
+
+	for operation, limits := range map[string][]int{
+		"recovery": store.recoveryLimits,
+		"stale":    store.staleLimits,
+	} {
+		for index, limit := range limits {
+			if limit != 2 {
+				t.Fatalf("%s limit[%d] = %d, want configured batch size 2", operation, index, limit)
+			}
+		}
+	}
+
+	if runtime.transitions[TransitionRetry] != 6 || runtime.transitions[TransitionStale] != 6 {
+		t.Fatalf("maintenance transitions = retry %d, stale %d; want every committed batch accounted", runtime.transitions[TransitionRetry], runtime.transitions[TransitionStale])
+	}
+}
+
+func TestRuntimeMaintenanceCleanersHaveIndependentDeadlines(t *testing.T) {
+	store := &deadlineMaintenanceStore{fakeStore: newFakeStore(), causes: make(chan error, 3)}
+
+	var logs bytes.Buffer
+
+	runtime := &Runtime{
+		store: store,
+		config: RuntimeConfig{
+			ProcessingLease:   90 * time.Millisecond,
+			MaxQueueAge:       time.Hour,
+			MaxAttempts:       3,
+			TerminalRetention: time.Hour,
+			PruneInterval:     time.Minute,
+			PruneBatchSize:    2,
+			PruneMaxBatches:   3,
+		},
+		logger:      slog.New(slog.NewJSONHandler(&logs, nil)),
+		transitions: make(map[TransitionKind]uint64),
+		deadReasons: make(map[DeadReason]uint64),
+	}
+
+	started := time.Now()
+	runtime.runMaintenanceIfDue(t.Context(), started)
+
+	if elapsed := time.Since(started); elapsed > 100*time.Millisecond {
+		t.Fatalf("maintenance elapsed = %v, want bounded by one 30ms interval", elapsed)
+	}
+
+	for cleaner := range 3 {
+		if cause := <-store.causes; !errors.Is(cause, errMaintenanceDeadline) {
+			t.Fatalf("cleaner %d cause = %v, want maintenance deadline", cleaner, cause)
+		}
+	}
+
+	if got := strings.Count(logs.String(), "webhook_inbox_maintenance_cleaner_deadline_exceeded"); got != 3 {
+		t.Fatalf("maintenance deadline warnings = %d, want one per cleaner; logs=%s", got, logs.String())
+	}
+}
+
+func TestRuntimeMaintenanceParentCancellationIsNotReportedAsCleanerDeadline(t *testing.T) {
+	store := &deadlineMaintenanceStore{fakeStore: newFakeStore(), causes: make(chan error, 3)}
+
+	var logs bytes.Buffer
+
+	runtime := &Runtime{
+		store: store,
+		config: RuntimeConfig{
+			ProcessingLease:   90 * time.Millisecond,
+			MaxQueueAge:       time.Hour,
+			MaxAttempts:       3,
+			TerminalRetention: time.Hour,
+			PruneInterval:     time.Minute,
+			PruneBatchSize:    2,
+			PruneMaxBatches:   3,
+		},
+		logger:      slog.New(slog.NewJSONHandler(&logs, nil)),
+		transitions: make(map[TransitionKind]uint64),
+		deadReasons: make(map[DeadReason]uint64),
+	}
+
+	parent, cancel := context.WithCancel(t.Context())
+	cancel()
+	runtime.runMaintenanceIfDue(parent, time.Now())
+
+	for cleaner := range 3 {
+		if cause := <-store.causes; !errors.Is(cause, context.Canceled) {
+			t.Fatalf("cleaner %d cause = %v, want parent cancellation", cleaner, cause)
+		}
+	}
+
+	if strings.Contains(logs.String(), "webhook_inbox_maintenance_cleaner_deadline_exceeded") {
+		t.Fatalf("parent cancellation reported as cleaner deadline: %s", logs.String())
+	}
+}
+
+func TestRuntimeMaintenancePreservesCommittedBatchAccountingOnNextError(t *testing.T) {
+	store := &partialFailureMaintenanceStore{fakeStore: newFakeStore()}
+
+	var logs bytes.Buffer
+
+	runtime := &Runtime{
+		store: store,
+		config: RuntimeConfig{
+			ProcessingLease: time.Minute,
+			MaxAttempts:     3,
+			PruneBatchSize:  2,
+			PruneMaxBatches: 3,
+		},
+		logger:      slog.New(slog.NewJSONHandler(&logs, nil)),
+		transitions: make(map[TransitionKind]uint64),
+		deadReasons: make(map[DeadReason]uint64),
+	}
+
+	runtime.recoverExpiredClaims(t.Context(), time.Now())
+
+	if runtime.transitions[TransitionRetry] != 2 {
+		t.Fatalf("retry transitions = %d, want committed first batch 2", runtime.transitions[TransitionRetry])
+	}
+
+	logOutput := logs.String()
+	if !strings.Contains(logOutput, "next recovery batch failed") || !strings.Contains(logOutput, `"recovered":2`) {
+		t.Fatalf("partial failure log = %s, want cumulative rows and next error", logOutput)
+	}
 }
 
 func TestRuntimeRefreshesBacklogAtBoundedCadence(t *testing.T) {

@@ -4,11 +4,11 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/park285/shared-go/v2/pkg/panicguard"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
-	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/ghostprune"
 )
@@ -44,7 +44,7 @@ func startGhostPruneLoopIfEnabled(
 	go func() {
 		defer close(app.ghostPruneDone)
 
-		runtimekit.RecoverLogged(logger, "ghost_prune_loop", func() {
+		panicguard.Run(logger, panicguard.Goroutine, "ghost_prune_loop", func() {
 			loop.Run(pruneCtx)
 		})
 	}()

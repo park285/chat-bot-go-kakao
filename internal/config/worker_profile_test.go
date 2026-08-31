@@ -89,6 +89,51 @@ func TestLoadBotRejectsStockTimeoutBelowRequestBudget(t *testing.T) {
 	}
 }
 
+func TestLoadBotRequiresProcessingLeaseStrictlyAboveCompleteEnvelope(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		leaseMS   string
+		wantError bool
+	}{
+		{name: "one millisecond above", leaseMS: "735001"},
+		{name: "equal", leaseMS: "735000", wantError: true},
+		{name: "one millisecond below", leaseMS: "734999", wantError: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setLoadTestEnv(t)
+
+			raw, err := os.ReadFile(filepath.Join("testdata", "stack-worker-profile.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			mutated := strings.Replace(string(raw), `"processing_lease_ms": 1440000`, `"processing_lease_ms": `+test.leaseMS, 1)
+			path := filepath.Join(t.TempDir(), "worker-profile.json")
+
+			// #nosec G703 -- path is rooted in the test-owned temporary directory.
+			if writeErr := os.WriteFile(path, []byte(mutated), 0o600); writeErr != nil {
+				t.Fatal(writeErr)
+			}
+
+			t.Setenv(workerProfileFileEnv, path)
+
+			_, loadErr := LoadBot()
+
+			if test.wantError {
+				if loadErr == nil || !strings.Contains(loadErr.Error(), "must exceed the longest queue plus attempt plus cleanup envelope") {
+					t.Fatalf("LoadBot() error = %v, want processing lease envelope failure", loadErr)
+				}
+
+				return
+			}
+
+			if loadErr != nil {
+				t.Fatalf("LoadBot() error = %v", loadErr)
+			}
+		})
+	}
+}
+
 func TestLoadDatabaseMigrateDoesNotRequireWorkerProfile(t *testing.T) {
 	if err := os.Unsetenv(workerProfileFileEnv); err != nil {
 		t.Fatalf("Unsetenv(%s) error = %v", workerProfileFileEnv, err)

@@ -65,6 +65,27 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
+      - name: Install exact ripgrep policy tool
+        run: |
+          cargo install --locked --version 15.2.0 ripgrep
+          test "$(rg --version | sed -n '1s/^ripgrep //p')" = "15.2.0"
+
+      - name: Setup Docker Compose for repository contract tests
+        env:
+          DOCKER_COMPOSE_VERSION: v2.39.4
+          DOCKER_COMPOSE_LINUX_X86_64_SHA256: 7af95166a730b87e172d4fc9aefea8725d3c6c7327d59149267b452114ddb7d4
+        run: |
+          compose_dir="${HOME}/.docker/cli-plugins"
+          compose_bin="${compose_dir}/docker-compose"
+          download="${RUNNER_TEMP}/docker-compose-linux-x86_64"
+          mkdir -p "${compose_dir}"
+          curl --fail --location --retry 3 --retry-all-errors \
+            "https://github.com/docker/compose/releases/download/${DOCKER_COMPOSE_VERSION}/docker-compose-linux-x86_64" \
+            --output "${download}"
+          printf '%s  %s\n' "${DOCKER_COMPOSE_LINUX_X86_64_SHA256}" "${download}" | sha256sum --check -
+          install -m 0755 "${download}" "${compose_bin}"
+          test "$(docker compose version --short)" = "${DOCKER_COMPOSE_VERSION#v}"
+
       - name: Show Go environment
         run: |
           go version

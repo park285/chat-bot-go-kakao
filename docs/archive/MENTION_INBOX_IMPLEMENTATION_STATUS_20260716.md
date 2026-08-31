@@ -1,4 +1,8 @@
-# Mention inbox implementation status and completion runbook
+# Mention inbox implementation status and completion record
+
+Status: archived. Current behavior is owned by [`../MENTION_INBOX.md`](../MENTION_INBOX.md) and the
+[`../current/runbooks/webhook-inbox.md`](../current/runbooks/webhook-inbox.md) runbook. The tool versions and
+rollout checklist below are historical evidence from 2026-07-16, not current requirements.
 
 이 문서는 mention inbox thread digest 변경에서 **코드로 구현된 범위**, **현재 환경에서 검증한 범위**, **아직 검증하거나 운영에 적용하지 않은 범위**를 분리해 기록합니다.
 

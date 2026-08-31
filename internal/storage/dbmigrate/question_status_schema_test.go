@@ -10,11 +10,12 @@ import (
 
 func TestQuestionStatusMigrationReappliesAndSchemaVerificationDetectsMissingIndexes(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	ctx := t.Context()
 
 	for _, index := range []string{"idx_ai_usage_ledger_user_date", "idx_ai_usage_ledger_retention", "idx_question_reply_outbox_retention"} {
 		t.Run(index, func(t *testing.T) {
+			ctx := t.Context()
 			db, pool := newTempDBAndPool(t, dsn)
+
 			if err := dbmigrate.Apply(ctx, pool); err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}
@@ -51,7 +52,6 @@ func TestQuestionReplyOutboxSchemaVerificationDetectsMissingExactPayloadColumn(t
 
 func TestQuestionStatusSchemaVerificationDetectsMissingUsageConstraints(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	ctx := t.Context()
 
 	for _, constraint := range []string{
 		"ai_usage_ledger_pkey",
@@ -60,7 +60,9 @@ func TestQuestionStatusSchemaVerificationDetectsMissingUsageConstraints(t *testi
 		"ai_usage_ledger_token_count_positive",
 	} {
 		t.Run(constraint, func(t *testing.T) {
+			ctx := t.Context()
 			db, pool := newTempDBAndPool(t, dsn)
+
 			if err := dbmigrate.Apply(ctx, pool); err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}

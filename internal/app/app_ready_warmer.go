@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
+	"github.com/park285/shared-go/v2/pkg/panicguard"
 )
 
 func (a *App) startReadyCacheWarmer(ctx context.Context) {
@@ -23,7 +23,7 @@ func (a *App) startReadyCacheWarmer(ctx context.Context) {
 	go func() {
 		defer close(a.readyWarmDone)
 
-		runtimekit.RecoverLogged(a.logger, "ready_cache_warmer", func() {
+		panicguard.Run(a.logger, panicguard.Goroutine, "ready_cache_warmer", func() {
 			runReadyCacheWarmLoop(warmCtx, interval, a.warmReadyCacheOnce)
 		})
 	}()

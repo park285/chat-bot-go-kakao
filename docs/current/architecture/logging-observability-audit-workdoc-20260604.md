@@ -156,7 +156,7 @@
 - MultiWriter stdout 블로킹 방어: `runtimekit/logger_async_writer.go` — stdout lane을 drop-on-full 비동기 writer(큐 256)로 감싸 stdout fd 정체 시에도 파일 로깅·핸들러가 블로킹되지 않음. Close 시 잔여 드레인(2s 상한). 파일(lumberjack) lane은 동기 유지.
 - `hashForLog` 지연 평가: `lazyHash`(`slog.LogValuer`) 도입 — `bot_message_received` `question_hash`, `generation_failed` `question_hash`, memberidentity `payload_hash` 3곳. 레벨 미달 레코드에서 SHA-256 선평가 제거, emit 출력은 기존과 동일(기존 해시 동일성 테스트 유지 통과).
 - admin `Handler` logger 주입: `NewHandlerWithAuthorizer`에 logger 파라미터 추가(prod 유일 호출부 `app_routes.go`는 `a.logger` 전달), nil이면 `slog.Default()` 폴백 — 전역 의존 fragility 해소.
-- goroutine recover 래퍼: `runtimekit.RecoverLogged`(`goroutine_panic_recovered` Error + stack) 신설, `answer/pipeline.go` stream notifier·`app_ghost_prune.go` ghost prune loop에 적용.
+- goroutine recover 경계: shared-go `panicguard.Run(..., panicguard.Goroutine, ...)`이 `goroutine_panic_recovered` Error + stack 계약을 소유하며, stream notifier와 ghost prune loop를 포함한 goroutine 진입점이 이를 사용한다.
 - pending image lookup 실패 Debug: pending queue 경로 제거로 종료.
 
 ### 신설 관측 표면 요약

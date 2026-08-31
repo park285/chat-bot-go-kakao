@@ -35,48 +35,10 @@ x-db-security: &db-security
     - /tmp:size=64m,mode=1777
     - /var/run/postgresql:size=16m,mode=3775,uid=999,gid=999
 
-x-build: &default-build
-  context: ../..
-  dockerfile: deploy/docker/Dockerfile
-  target: bot
-  args:
-    VERSION: ${VERSION:-dev}
-    REVISION: ${REVISION:-unknown}
-    CREATED: ${CREATED:-unknown}
-  provenance: mode=max
-  sbom: true
-
-x-app-file-log-env: &app-file-log-env
-  LOG_LEVEL: ${LOG_LEVEL:-info}
-  LOG_MAX_SIZE_MB: ${LOG_MAX_SIZE_MB:-5}
-  LOG_MAX_BACKUPS: ${LOG_MAX_BACKUPS:-5}
-  LOG_MAX_AGE_DAYS: ${LOG_MAX_AGE_DAYS:-30}
-  LOG_COMPRESS: ${LOG_COMPRESS:-true}
-
-x-app-runtime: &app-runtime
-  <<: *security-hardening
-  env_file:
-    - ${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}
-  volumes: ["../../secrets:/run/secrets:ro", "../../logs:/app/logs"]
-  extra_hosts: ["host.docker.internal:host-gateway"]
-  logging: *default-logging
-
-x-ready-healthcheck: &ready-healthcheck
-  interval: 10s
-  timeout: 5s
-  retries: 3
-  start_period: 15s
-
 x-infra-healthcheck: &infra-healthcheck
   interval: 5s
   timeout: 3s
   retries: 5
-
-x-deploy-bot: &deploy-bot
-  resources:
-    limits:
-      memory: 512m
-      pids: 256
 
 x-deploy-valkey: &deploy-valkey
   resources:
@@ -91,25 +53,6 @@ x-deploy-postgres: &deploy-postgres
       pids: 256
 
 services:
-  bot:
-    <<: *app-runtime
-    user: "${CHATBOTGO_UID:-1000}:${CHATBOTGO_GID:-1003}"
-    build: *default-build
-    image: chat-bot-go-kakao-bot:local
-    restart: unless-stopped
-    ports: ["127.0.0.1:${BOT_HOST_PORT:-33001}:30001"]
-    environment:
-      <<: *app-file-log-env
-      GOMEMLIMIT: 450MiB
-      SERVER_PORT: 30001
-    depends_on:
-      valkey: {condition: service_healthy}
-      postgres: {condition: service_healthy}
-    healthcheck:
-      <<: *ready-healthcheck
-      test: ["CMD", "/app/healthcheck", "http://localhost:30001/ready"]
-    deploy: *deploy-bot
-
   valkey:
     <<: [*restart-logging, *security-hardening]
     image: ${VALKEY_IMAGE:-valkey/valkey:9.1.1-alpine3.24@sha256:ee91f7a174ac4d6a6b0685b3a60e321f0a9dbbb691f9b0e285be2ba1d1be8328}

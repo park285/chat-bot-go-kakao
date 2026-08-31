@@ -42,7 +42,10 @@ func IrisClientOptions(
 		options = append(options, iris.WithHMACSecret(token))
 	}
 
-	if strings.TrimSpace(cfg.IrisBaseURL) != "" {
+	normalizedTransport, recognizedTransport := normalizeHTTPTransport(cfg.IrisTransport)
+	usesH3DialGuard := !recognizedTransport || normalizedTransport != protocolHTTP1
+
+	if strings.TrimSpace(cfg.IrisBaseURL) != "" && usesH3DialGuard {
 		guardOption, err := irisH3DialGuardOption(ctx, cfg.IrisBaseURL, logger)
 		if err != nil {
 			return nil, fmt.Errorf("build Iris H3 dial guard option: %w", err)

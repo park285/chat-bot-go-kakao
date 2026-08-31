@@ -10,7 +10,6 @@ import (
 
 func TestVerifyRequiredSchemaDetectsDroppedLoadBearingColumns(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	ctx := t.Context()
 
 	cases := []struct {
 		name string
@@ -30,7 +29,9 @@ func TestVerifyRequiredSchemaDetectsDroppedLoadBearingColumns(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
 			db, pool := newTempDBAndPool(t, dsn)
+
 			if err := dbmigrate.Apply(ctx, pool); err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}

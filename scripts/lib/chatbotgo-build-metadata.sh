@@ -47,6 +47,8 @@ configure_chatbotgo_build_metadata() {
   local root_dir="$1"
   local chatbotgo_revision
   local release_version
+  local commit_epoch
+  local commit_timestamp
 
   chatbotgo_revision="$(clean_git_source_revision "$root_dir" "chat-bot-go-kakao")" || return 1
 
@@ -68,9 +70,17 @@ configure_chatbotgo_build_metadata() {
 
   REVISION="$chatbotgo_revision"
   VERSION="${release_version}"
-  if [[ -z "${CREATED:-}" || "$CREATED" == "unknown" ]]; then
-    CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  commit_epoch="$(chatbotgo_source_git "$root_dir" show -s --format=%ct "$chatbotgo_revision")"
+  if [[ ! "$commit_epoch" =~ ^[0-9]+$ ]]; then
+    echo "[chatbotgo-redeploy] failed to resolve commit timestamp for ${chatbotgo_revision}" >&2
+    return 1
   fi
+  commit_timestamp="$(date -u -d "@${commit_epoch}" +%Y-%m-%dT%H:%M:%SZ)"
+  if [[ -n "${CREATED:-}" && "$CREATED" != "unknown" && "$CREATED" != "$commit_timestamp" ]]; then
+    echo "[chatbotgo-redeploy] configured CREATED does not match the source commit timestamp" >&2
+    return 1
+  fi
+  CREATED="$commit_timestamp"
 
   export VERSION REVISION CREATED
 }

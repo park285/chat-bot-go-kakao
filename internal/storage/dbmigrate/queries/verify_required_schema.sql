@@ -44,6 +44,7 @@ expected_inbox_indexes(index_name, definition_tokens, predicate_tokens) AS (
     VALUES
         ('idx_webhook_inbox_claim', ARRAY['(available_at, id)'], ARRAY['status', '''pending''', '''retry''']),
         ('idx_webhook_inbox_processing_lease', ARRAY['(claimed_at, id)'], ARRAY['status', '''processing''']),
+        ('idx_webhook_inbox_backlog_snapshot', ARRAY['(status, created_at) include (completed_at, id)'], ARRAY['status', '''pending''', '''retry''', '''processing''', '''dead''']),
         ('idx_webhook_inbox_ordering', ARRAY['(ordering_key, id)'], ARRAY['status', '''pending''', '''processing''', '''retry''']),
         ('idx_webhook_inbox_ordering_partition', ARRAY['(ordering_key, ordering_partition, id)'], ARRAY['status', '''pending''', '''processing''', '''retry''']),
         ('idx_webhook_inbox_terminal_retention', ARRAY['(completed_at, id)'], ARRAY['status', '''succeeded''', '''dead''', '''stale''', 'completed_at is not null'])
@@ -117,6 +118,26 @@ required(name, present) AS (
         ('table session_deletion_tombstones', to_regclass('public.session_deletion_tombstones') IS NOT NULL),
         ('table session_turn_applications', to_regclass('public.session_turn_applications') IS NOT NULL),
         ('table webhook_inbox', to_regclass('public.webhook_inbox') IS NOT NULL),
+        ('index public.idx_webhook_inbox_backlog_snapshot exact maintenance contract', EXISTS (
+            SELECT 1
+            FROM pg_index AS index_row
+            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
+            WHERE index_row.indrelid = to_regclass('public.webhook_inbox')
+              AND index_class.relname = 'idx_webhook_inbox_backlog_snapshot'
+              AND index_row.indisvalid
+              AND index_row.indisready
+              AND index_row.indnkeyatts = 2
+              AND index_row.indnatts = 4
+              AND ARRAY(
+                  SELECT attribute_row.attname::text
+                  FROM unnest(index_row.indkey) WITH ORDINALITY AS key_row(attnum, position)
+                  JOIN pg_attribute AS attribute_row
+                    ON attribute_row.attrelid = index_row.indrelid
+                   AND attribute_row.attnum = key_row.attnum
+                  ORDER BY key_row.position
+              ) = ARRAY['status', 'created_at', 'completed_at', 'id']
+              AND pg_get_expr(index_row.indpred, index_row.indrelid) =
+                  '(status = ANY (ARRAY[''pending''::text, ''retry''::text, ''processing''::text, ''dead''::text]))')),
         ('index public.idx_ai_usage_ledger_user_date valid contract', EXISTS (
             SELECT 1
             FROM pg_index AS index_row

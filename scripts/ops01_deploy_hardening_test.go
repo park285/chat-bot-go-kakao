@@ -96,31 +96,36 @@ func TestOPS01RedeployRefusesRootContainerIdentity_6eb81bbf(t *testing.T) {
 func TestOPS01InfraServicesDeclareNonRootUser_6eb81bbf(t *testing.T) {
 	t.Parallel()
 
-	var compose struct {
-		Services map[string]struct {
-			User string `yaml:"user"`
-		} `yaml:"services"`
-	}
+	for _, target := range []struct {
+		rel     string
+		service string
+	}{
+		{rel: filepath.Join("deploy", "compose", "chatbotgo.yml"), service: "bot-chatbotgo"},
+		{rel: filepath.Join("deploy", "compose", "chatbotgo.yml"), service: "db-migrate-chatbotgo"},
+		{rel: filepath.Join("deploy", "compose", "infra.yml"), service: "valkey"},
+	} {
+		var compose struct {
+			Services map[string]struct {
+				User string `yaml:"user"`
+			} `yaml:"services"`
+		}
 
-	rel := filepath.Join("deploy", "compose", "infra.yml")
+		if err := yaml.Unmarshal([]byte(readRepoTextFile(t, target.rel)), &compose); err != nil {
+			t.Fatalf("Unmarshal %s error = %v", target.rel, err)
+		}
 
-	if err := yaml.Unmarshal([]byte(readRepoTextFile(t, rel)), &compose); err != nil {
-		t.Fatalf("Unmarshal %s error = %v", rel, err)
-	}
-
-	for _, svc := range []string{"bot", "valkey"} {
-		got, ok := compose.Services[svc]
+		got, ok := compose.Services[target.service]
 		if !ok {
-			t.Fatalf("service %q missing from %s", svc, rel)
+			t.Fatalf("service %q missing from %s", target.service, target.rel)
 		}
 
 		user := strings.TrimSpace(got.User)
 		if user == "" {
-			t.Fatalf("infra service %q has no user:; defaults to root", svc)
+			t.Fatalf("service %q in %s has no user:; defaults to root", target.service, target.rel)
 		}
 
 		if strings.HasPrefix(user, "0:") || user == "0" || strings.Contains(user, ":-0") {
-			t.Fatalf("infra service %q user = %q resolves to root", svc, user)
+			t.Fatalf("service %q in %s user = %q resolves to root", target.service, target.rel, user)
 		}
 	}
 }

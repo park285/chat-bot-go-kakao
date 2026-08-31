@@ -69,6 +69,10 @@ type apiErrorResponse struct {
 }
 
 func NewClient(clientID, clientSecret string, options *ClientOptions) (*Client, error) {
+	if _, err := loadOpenAPIProvenance(); err != nil {
+		return nil, fmt.Errorf("validate tossinvest runtime operation contract: %w", err)
+	}
+
 	clientID = strings.TrimSpace(clientID)
 	clientSecret = strings.TrimSpace(clientSecret)
 
@@ -129,7 +133,7 @@ func (c *Client) GetStocks(ctx context.Context, symbols []string) ([]StockInfo, 
 
 	query := url.Values{"symbols": {encoded}}
 
-	stocks, err := c.doGet[[]StockInfo](ctx, apiGroupStock, "stocks", "/api/v1/stocks", query)
+	stocks, err := c.doGet[[]StockInfo](ctx, operationStocks, "stocks", query)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +166,7 @@ func (c *Client) ListStocks(ctx context.Context, market Market, options ListStoc
 		query.Set("commonShare", strconv.FormatBool(*options.CommonShare))
 	}
 
-	stocks, err := c.doGet[[]ListedStock](ctx, apiGroupStockAll, "stocks_all", "/api/v1/stocks/all", query)
+	stocks, err := c.doGet[[]ListedStock](ctx, operationStocksAll, "stocks_all", query)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +189,7 @@ func (c *Client) GetPrices(ctx context.Context, symbols []string) ([]Price, erro
 
 	query := url.Values{"symbols": {encoded}}
 
-	prices, err := c.doGet[[]Price](ctx, apiGroupMarketData, "prices", "/api/v1/prices", query)
+	prices, err := c.doGet[[]Price](ctx, operationPrices, "prices", query)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +232,7 @@ func (c *Client) GetCandles(ctx context.Context, request CandleRequest) (CandleP
 		query.Set("before", request.Before.Format(time.RFC3339Nano))
 	}
 
-	page, err := c.doGet[CandlePage](ctx, apiGroupMarketDataChart, "candles", "/api/v1/candles", query)
+	page, err := c.doGet[CandlePage](ctx, operationCandles, "candles", query)
 	if err != nil {
 		return CandlePage{}, err
 	}
@@ -249,7 +253,7 @@ func (c *Client) GetCandles(ctx context.Context, request CandleRequest) (CandleP
 func (c *Client) GetKRMarketCalendar(ctx context.Context, date string) (KRMarketCalendar, error) {
 	query := dateQuery(date)
 
-	calendar, err := c.doGet[KRMarketCalendar](ctx, apiGroupMarketInfo, "market_calendar_kr", "/api/v1/market-calendar/KR", query)
+	calendar, err := c.doGet[KRMarketCalendar](ctx, operationMarketCalendarKR, "market_calendar_kr", query)
 	if err != nil {
 		return KRMarketCalendar{}, err
 	}
@@ -264,7 +268,7 @@ func (c *Client) GetKRMarketCalendar(ctx context.Context, date string) (KRMarket
 func (c *Client) GetUSMarketCalendar(ctx context.Context, date string) (USMarketCalendar, error) {
 	query := dateQuery(date)
 
-	calendar, err := c.doGet[USMarketCalendar](ctx, apiGroupMarketInfo, "market_calendar_us", "/api/v1/market-calendar/US", query)
+	calendar, err := c.doGet[USMarketCalendar](ctx, operationMarketCalendarUS, "market_calendar_us", query)
 	if err != nil {
 		return USMarketCalendar{}, err
 	}
@@ -276,15 +280,24 @@ func (c *Client) GetUSMarketCalendar(ctx context.Context, date string) (USMarket
 	return calendar, nil
 }
 
-func (c *Client) doGet[T any](ctx context.Context, group apiGroup, operation, path string, query url.Values) (T, error) {
+func (c *Client) doGet[T any](ctx context.Context, id operationID, operation string, query url.Values) (T, error) {
 	var zero T
+
+	contract, err := runtimeOperationByID(id)
+	if err != nil {
+		return zero, fmt.Errorf("authorize %s operation: %w", operation, err)
+	}
+
+	if contract.contract.Method != http.MethodGet || contract.contract.Auth != readAuthorization {
+		return zero, fmt.Errorf("authorize %s operation: %w", operation, errOperationNotAllowed)
+	}
 
 	token, err := c.token(ctx)
 	if err != nil {
 		return zero, fmt.Errorf("authorize %s request: %w", operation, err)
 	}
 
-	status, header, body, err := c.execute(ctx, group, http.MethodGet, path, query, nil, token)
+	status, header, body, err := c.execute(ctx, contract.contract.Method, contract.contract.Path, query, nil, token)
 	if err != nil {
 		return zero, fmt.Errorf("execute %s request: %w", operation, err)
 	}
@@ -297,7 +310,7 @@ func (c *Client) doGet[T any](ctx context.Context, group apiGroup, operation, pa
 			return zero, fmt.Errorf("reauthorize %s request: %w", operation, err)
 		}
 
-		status, header, body, err = c.execute(ctx, group, http.MethodGet, path, query, nil, token)
+		status, header, body, err = c.execute(ctx, contract.contract.Method, contract.contract.Path, query, nil, token)
 		if err != nil {
 			return zero, fmt.Errorf("repeat %s request after unauthorized response: %w", operation, err)
 		}
@@ -329,12 +342,17 @@ func (c *Client) token(ctx context.Context) (string, error) {
 	}
 
 	form := url.Values{
-		"grant_type":    {"client_credentials"},
+		"grant_type":    {tokenAuthorization},
 		"client_id":     {c.clientID},
 		"client_secret": {c.clientSecret},
 	}
 
-	status, header, body, err := c.execute(ctx, apiGroupOAuth, http.MethodPost, "/oauth2/token", nil, strings.NewReader(form.Encode()), "")
+	operation, err := runtimeOperationByID(operationToken)
+	if err != nil {
+		return "", fmt.Errorf("resolve oauth2 token operation: %w", err)
+	}
+
+	status, header, body, err := c.execute(ctx, operation.contract.Method, operation.contract.Path, nil, form, "")
 	if err != nil {
 		return "", fmt.Errorf("execute oauth2 token request: %w", err)
 	}
@@ -378,16 +396,20 @@ func (c *Client) invalidateToken(token string) {
 
 func (c *Client) execute(
 	ctx context.Context,
-	group apiGroup,
 	method, path string,
 	query url.Values,
-	body io.Reader,
+	form url.Values,
 	token string,
 ) (int, http.Header, []byte, error) {
-	limiter := c.limiters[group]
+	operation, err := c.authorizeExecution(method, path, query, form, token)
+	if err != nil {
+		return 0, nil, nil, fmt.Errorf("authorize tossinvest operation: %w", err)
+	}
+
+	limiter := c.limiters[operation.group]
 	if limiter != nil {
-		if err := limiter.Wait(ctx); err != nil {
-			return 0, nil, nil, fmt.Errorf("wait for tossinvest API rate limit: %w", err)
+		if waitErr := limiter.Wait(ctx); waitErr != nil {
+			return 0, nil, nil, fmt.Errorf("wait for tossinvest API rate limit: %w", waitErr)
 		}
 	}
 
@@ -406,7 +428,7 @@ func (c *Client) execute(
 		endpoint.RawQuery = query.Encode()
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), body)
+	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), encodedForm(form))
 	if err != nil {
 		return 0, nil, nil, fmt.Errorf("build tossinvest request: %w", err)
 	}
@@ -414,7 +436,7 @@ func (c *Client) execute(
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "chat-bot-go-kakao/tossinvest")
 
-	if method == http.MethodPost {
+	if operation.contract.Auth == tokenAuthorization {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 
@@ -441,6 +463,62 @@ func (c *Client) execute(
 	}
 
 	return resp.StatusCode, resp.Header.Clone(), responseBody, nil
+}
+
+func (c *Client) authorizeExecution(
+	method, path string,
+	query, form url.Values,
+	token string,
+) (runtimeOperation, error) {
+	operation, err := runtimeOperationFor(method, path)
+	if err != nil {
+		return runtimeOperation{}, fmt.Errorf("resolve operation contract: %w", err)
+	}
+
+	if authErr := c.validateOperationAuth(operation, query, form, token); authErr != nil {
+		return runtimeOperation{}, fmt.Errorf("validate operation authorization: %w", authErr)
+	}
+
+	return operation, nil
+}
+
+func encodedForm(form url.Values) io.Reader {
+	if form == nil {
+		return nil
+	}
+
+	return strings.NewReader(form.Encode())
+}
+
+func (c *Client) validateOperationAuth(
+	operation runtimeOperation,
+	query, form url.Values,
+	token string,
+) error {
+	switch operation.contract.Auth {
+	case tokenAuthorization:
+		if len(query) != 0 || token != "" || !c.isClientCredentialsForm(form) {
+			return errors.New("tossinvest oauth operation requires exact client credentials form")
+		}
+	case readAuthorization:
+		if len(form) != 0 || token == "" {
+			return errors.New("tossinvest business operation requires bearer authorization")
+		}
+	default:
+		return errors.New("tossinvest operation auth contract is invalid")
+	}
+
+	return nil
+}
+
+func (c *Client) isClientCredentialsForm(form url.Values) bool {
+	if len(form) != 3 {
+		return false
+	}
+
+	return len(form["grant_type"]) == 1 && form.Get("grant_type") == tokenAuthorization &&
+		len(form["client_id"]) == 1 && form.Get("client_id") == c.clientID &&
+		len(form["client_secret"]) == 1 && form.Get("client_secret") == c.clientSecret
 }
 
 func readResponseBody(resp *http.Response) ([]byte, error) {
