@@ -2,10 +2,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+default_limit="$(env -u NILAWAY_GOMEMLIMIT bash -c 'source "$1"; printf "%s\n" "$NILAWAY_GOMEMLIMIT"' _ "${SCRIPT_DIR}/nilaway.sh")"
 source "${SCRIPT_DIR}/nilaway.sh"
 export NILAWAY_VERSION
 
-if [[ "${NILAWAY_GOMEMLIMIT}" != "10GiB" ]]; then
+if [[ "${default_limit}" != "10GiB" ]]; then
   echo "NilAway local memory limit default changed unexpectedly" >&2
   exit 1
 fi
