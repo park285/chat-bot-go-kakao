@@ -45,6 +45,10 @@ write_common_env_fixture() {
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 write_common_env_fixture "$tmpdir/common.env" 192.0.2.10
+printf '' >"$tmpdir/bot.env"
+printf '' >"$tmpdir/migrator.env"
+export CHATBOTGO_BOT_ENV_FILE="$tmpdir/bot.env"
+export CHATBOTGO_MIGRATOR_ENV_FILE="$tmpdir/migrator.env"
 printf '#!/usr/bin/env bash\nprintf "1: tailscale0    inet 192.0.2.10/32 scope global tailscale0\\n"\n' >"$tmpdir/ip"
 chmod +x "$tmpdir/ip"
 CHATBOTGO_COMMON_ENV_FILE="$tmpdir/common.env" CHATBOTGO_IP_BIN="$tmpdir/ip" CHATBOTGO_READY_MAX_ATTEMPTS=1 \
