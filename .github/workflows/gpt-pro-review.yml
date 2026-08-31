@@ -65,6 +65,11 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
+      - name: Install exact ripgrep policy tool
+        run: |
+          cargo install --locked --version 15.2.0 ripgrep
+          test "$(rg --version | sed -n '1s/^ripgrep //p')" = "15.2.0"
+
       - name: Show Go environment
         run: |
           go version
