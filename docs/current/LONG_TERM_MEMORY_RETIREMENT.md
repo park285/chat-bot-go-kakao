@@ -22,7 +22,7 @@ ChatBotGo worker profile은 이 계약 변경과 함께 `version: 2`를 사용�
 - bounded worker admission과 shutdown drain
 - Valkey `chatbot:writer-guard` single-writer
 - `IMAGE_THREAD_GRAFT_READY=false` fail-closed
-- OpenBao-rendered production secret 경로
+- `/etc/stack-secrets/chatbotgo` production static-secret 경로
 
 ## 검증
 
@@ -37,7 +37,7 @@ PRE_PUSH_MODE=full ./scripts/ci/pre-push-gate.sh
 
 1. 기존 서비스를 중지합니다.
 2. production DB 백업을 생성하고 복원 가능성을 확인합니다.
-3. OpenBao worker profile을 `version: 2`로 교체하고 `capture_pool`, `fallback_reserve_ms` 및 장기기억 환경 변수를 제거합니다.
+3. `chatbotgo-ops`가 지정한 static-secret master에서 worker profile을 `version: 2`로 교체하고 `capture_pool`, `fallback_reserve_ms` 및 장기기억 환경 변수를 제거합니다.
 4. `cmd/db-migrate`로 migration을 적용합니다.
 5. 새 바이너리를 기동합니다.
 6. readiness, metrics, 로그를 확인합니다.

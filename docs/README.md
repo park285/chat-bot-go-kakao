@@ -13,7 +13,7 @@
 
 ## docs/ 최상위 느슨한 파일
 
-live 계약·기능 문서·runbook만 허용한다(예: `RELEASE_VERSIONING.md`, `MENTION_INBOX.md`, `native-web-search.md`, `iris-file-replies.md`, `openbao-designated-user-names.md`). 문서가 종료 상태(`Status: archived`, 완료된 마이그레이션 산출물 등)가 되면 `archive/`로 이동하고, gitignored 문서라면 `.gitignore`의 대응 glob도 새 경로로 함께 갱신한다.
+live 계약·기능 문서·runbook만 허용한다(예: `RELEASE_VERSIONING.md`, `MENTION_INBOX.md`, `native-web-search.md`, `iris-file-replies.md`, `current/runbooks/designated-user-names.md`). 문서가 종료 상태(`Status: archived`, 완료된 마이그레이션 산출물 등)가 되면 `archive/`로 이동하고, gitignored 문서라면 `.gitignore`의 대응 glob도 새 경로로 함께 갱신한다.
 
 ## 이동 시 규칙
 

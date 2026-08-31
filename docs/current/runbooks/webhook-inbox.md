@@ -69,4 +69,4 @@ LIMIT 100;
 
 Shutdown order is ingress, admission, maintenance loops, inbox consumer, command/draw/summary/capture pools, compaction, then Iris/DB/Valkey/telemetry resources. `HTTP_SHUTDOWN_TIMEOUT` is HTTP-owned; the worker shutdown budget is owned only by `webhook_inbox.settings.shutdown_timeout_ms` in `STACK_WORKER_PROFILE_FILE`. Queued jobs are finalized and in-flight jobs are canceled before PostgreSQL closes. Signal cancellation뿐 아니라 listener failure와 writer-guard loss도 동일한 staged shutdown을 실행합니다.
 
-Do not manually change `processing` rows during an ordinary restart. The lease recovery pass requeues abandoned claims. Manual row mutation, deployment, restart, and OpenBao changes require their normal separate approval.
+Do not manually change `processing` rows during an ordinary restart. The lease recovery pass requeues abandoned claims. Manual row mutation, deployment, restart, and static-secret changes require their normal separate approval and owning ops-skill route.

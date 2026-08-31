@@ -20,49 +20,52 @@ DESIGNATED_USER_NAMES=<room-id-a>/<user-id-a>:철수,<room-id-a>/<user-id-b>:영
 - `<room-id-a>/<user-id-a>:철수` — in room `<room-id-a>`, user `<user-id-a>` shows as `철수`.
 - `<room-id-b>/<user-id-a>:카푸치노` — the same user id shows differently in room `<room-id-b>`.
 
-`roomID` and `userID` are numeric Kakao ids; the OpenBao update helper validates this shape (`[0-9]+/[0-9]+:name`).
+`roomID` and `userID` are numeric Kakao ids. Configuration validation enforces the
+`[0-9]+/[0-9]+:name` shape.
 - An entry **without** a `/` (legacy global `userID:name`) is dropped — there is no global fallback. A slash-less value silently disappears.
 
 ## Source of Truth
 
-- Production source of truth: OpenBao `kv/prod/chatbotgo/bot-env`, key `DESIGNATED_USER_NAMES`
-- Rendered runtime file: `/run/chatbotgo/bot.env`
-- Compose input: `deploy/compose/chatbotgo.yml` reads `/run/chatbotgo/common.env` and `/run/chatbotgo/bot.env`
+- Static-secret master and manifest: resolved by `chatbotgo-ops`, which routes any
+  separately approved distribution step through `stack-platform-ops`
+- Host runtime mirror: resolved and verified by the owning ops workflow
+- Compose input: `deploy/compose/chatbotgo.yml` reads the host runtime mirror
 - Runtime effect: the bot container must be recreated after the rendered env changes
 
 Do not commit real user ids or the full map value. Treat the map as user identity data even though it is not a token.
 
 ## Migration from the global format
 
-The room-isolation change is a breaking value-format change. Before (or together with) the deploy that ships this code, the KV value must be rewritten from `userID:name` to `roomID/userID:name`. **If the old flat value is left in place, every designated name is dropped at startup and the `고정닉` line disappears for all rooms.** Prefix each existing entry with the intended room id; an entry that should apply to several rooms must be duplicated once per room id.
+The room-isolation change is a breaking value-format change. Before (or together with) the deploy that ships this code, the static-secret value must be rewritten from `userID:name` to `roomID/userID:name`. **If the old flat value is left in place, every designated name is dropped at startup and the `고정닉` line disappears for all rooms.** Prefix each existing entry with the intended room id; an entry that should apply to several rooms must be duplicated once per room id.
 
 ## Update Rules
 
-- Updating `DESIGNATED_USER_NAMES` is a live OpenBao KV write.
-- The existing helper replaces the whole map, not one entry.
-- Helper output is redacted to presence and entry count (`DESIGNATED_USER_NAMES=present entries=N`); do not paste manual `bao kv get -field=...` output or rendered-file grep results into issues, PRs, chat transcripts, or logs.
-- The helper restarts `openbao-agent-chatbotgo.service` itself when the rendered value is stale; only manual (non-helper) updates need an explicit restart of that unit.
-- Apply the env-only change with `scripts/chatbotgo-redeploy.sh --no-build`.
+- Route designated-name changes through the `chatbotgo-ops` skill. It owns the approval
+  boundary and the current static-secret/runbook path.
+- Change the static master first. Do not edit `/etc/stack-secrets` directly.
+- The static-secret sync and the container recreation are separate live actions and each
+  requires its own current authorization.
+- Replace the whole map atomically; do not maintain a second per-entry source of truth.
+- Output only presence and entry counts (`DESIGNATED_USER_NAMES=present entries=N`). Never
+  print or paste the map or raw Kakao identities into logs, issues, PRs, or evidence.
 
 ## Redacted Verification
 
 Verify with counts rather than values:
 
 - before update: target partial match count is exactly `1`
-- after KV patch: KV version increased
-- after render: old target match count is `0`, new designated name match count is `1`
+- after static-master update: the approved manifest records the intended revision
+- after approved distribution: the host mirror reports old target match count `0` and new
+  designated-name match count `1`
 - after recreate: container env has the same counts
 - service health: `GET /health` and `GET /ready` return ok/ready
 - container status: `bot-chatbotgo` is healthy
 
 For env-only redeploys, `scripts/chatbotgo-redeploy.sh --no-build` verifies the container binary via Go build metadata (`go version -m` module path), not a host/container hash comparison; a metadata failure is a separate binary-sync signal, not proof that the env failed to apply. Env success requires container recreation plus the redacted env counts and health checks above.
 
-## Private Procedure
+## Operational Routing
 
-The command-level runbook lives in the private OpenBao stack document:
-
-```text
-/home/kapu/work/openbao-secrets-stack/docs/08-current-env-centralization.md
-```
-
-Use that document for maintenance-token handling, Agent render checks, and redacted awk verification snippets.
+Use `chatbotgo-ops` for the bounded designated-name workflow and `stack-platform-ops` only
+when that workflow routes a separately approved static-secret distribution step. Do not use
+retired provider documents, direct `docker` commands, or direct runtime endpoint probes as an
+alternate procedure.
