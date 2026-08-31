@@ -28,6 +28,26 @@ func TestResolverSymbolBypassesCatalog(t *testing.T) {
 	assert.Zero(t, client.calls.Load())
 }
 
+func TestResolverKnownSymbolTakesPrecedenceOverAliasName(t *testing.T) {
+	t.Parallel()
+
+	client := &catalogStub{}
+	resolver := newTestResolver(t, client)
+
+	direct, err := resolver.Resolve(t.Context(), "GS")
+	require.NoError(t, err)
+	assert.Equal(t, Resolution{Symbol: "GS"}, direct)
+
+	byAlias, err := resolver.Resolve(t.Context(), "지 에 스")
+	require.NoError(t, err)
+	assert.Equal(
+		t,
+		Resolution{Symbol: "078930", Name: "GS", Market: tossinvest.MarketKOSPI},
+		byAlias,
+	)
+	assert.Zero(t, client.calls.Load())
+}
+
 func TestResolverSearchesKoreanAndUSNamesAndCaches(t *testing.T) {
 	t.Parallel()
 
