@@ -11,6 +11,11 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 )
 
+const (
+	maxMaintenanceBatchSize = 1000
+	maxMaintenanceBatches   = 10
+)
+
 type admissionStore interface {
 	AdmitResult(context.Context, *webhook.Message) (workercontract.AdmissionResult, error)
 }
@@ -24,8 +29,8 @@ type processingStore interface {
 }
 
 type maintenanceStore interface {
-	RecoverExpiredClaims(context.Context, time.Time, int) (RecoveryResult, error)
-	MarkStaleBefore(context.Context, time.Time) (int64, error)
+	RecoverExpiredClaims(context.Context, time.Time, int, int) (RecoveryResult, error)
+	MarkStaleBefore(context.Context, time.Time, int) (int64, error)
 	PruneTerminalBefore(context.Context, time.Time, int) (int64, error)
 	ReadBacklogSnapshot(context.Context) (BacklogSnapshot, error)
 	ReadReadySnapshot(context.Context) (ReadySnapshot, error)
@@ -160,8 +165,12 @@ func validateMaintenanceConfig(config RuntimeConfig) []error {
 		problems = append(problems, errors.New("prune interval must be > 0"))
 	}
 
-	if config.PruneBatchSize < 1 || config.PruneMaxBatches < 1 {
-		problems = append(problems, errors.New("prune batch size and max batches must be >= 1"))
+	if config.PruneBatchSize < 1 || config.PruneBatchSize > maxMaintenanceBatchSize {
+		problems = append(problems, errors.New("maintenance batch size must be between 1 and 1000"))
+	}
+
+	if config.PruneMaxBatches < 1 || config.PruneMaxBatches > maxMaintenanceBatches {
+		problems = append(problems, errors.New("maintenance max batches must be between 1 and 10"))
 	}
 
 	return problems

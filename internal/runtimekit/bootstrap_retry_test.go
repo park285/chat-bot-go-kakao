@@ -11,6 +11,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/park285/shared-go/v2/pkg/telemetry"
+	"github.com/stretchr/testify/require"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -42,7 +43,7 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 	oldMaxWait := valkeyBootstrapMaxWait
 	oldRetryInterval := valkeyBootstrapRetryInterval
 	oldNow := valkeyBootstrapNow
-	oldSleep := valkeyBootstrapSleep
+	oldWait := valkeyBootstrapWait
 
 	t.Cleanup(func() {
 		createLogger = oldCreateLogger
@@ -52,7 +53,7 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 		valkeyBootstrapMaxWait = oldMaxWait
 		valkeyBootstrapRetryInterval = oldRetryInterval
 		valkeyBootstrapNow = oldNow
-		valkeyBootstrapSleep = oldSleep
+		valkeyBootstrapWait = oldWait
 	})
 
 	now := time.Unix(1, 0)
@@ -77,8 +78,10 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 	valkeyBootstrapMaxWait = 5 * time.Second
 	valkeyBootstrapRetryInterval = 500 * time.Millisecond
 	valkeyBootstrapNow = func() time.Time { return now }
-	valkeyBootstrapSleep = func(d time.Duration) {
+	valkeyBootstrapWait = func(_ context.Context, d time.Duration) error {
 		now = now.Add(d)
+
+		return nil
 	}
 
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
@@ -106,7 +109,7 @@ func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T)
 	oldMaxWait := valkeyBootstrapMaxWait
 	oldRetryInterval := valkeyBootstrapRetryInterval
 	oldNow := valkeyBootstrapNow
-	oldSleep := valkeyBootstrapSleep
+	oldWait := valkeyBootstrapWait
 
 	t.Cleanup(func() {
 		createLogger = oldCreateLogger
@@ -115,7 +118,7 @@ func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T)
 		valkeyBootstrapMaxWait = oldMaxWait
 		valkeyBootstrapRetryInterval = oldRetryInterval
 		valkeyBootstrapNow = oldNow
-		valkeyBootstrapSleep = oldSleep
+		valkeyBootstrapWait = oldWait
 	})
 
 	now := time.Unix(1, 0)
@@ -141,8 +144,10 @@ func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T)
 	valkeyBootstrapMaxWait = time.Second
 	valkeyBootstrapRetryInterval = 500 * time.Millisecond
 	valkeyBootstrapNow = func() time.Time { return now }
-	valkeyBootstrapSleep = func(d time.Duration) {
+	valkeyBootstrapWait = func(_ context.Context, d time.Duration) error {
 		now = now.Add(d)
+
+		return nil
 	}
 
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
@@ -225,4 +230,95 @@ func TestCreateBootstrapValkeyClientInvalidURLStopsWithoutRetry(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "create valkey client") {
 		t.Fatalf("createBootstrapValkeyClient() error = %v, want create valkey client error", err)
 	}
+}
+
+func TestCreateBootstrapValkeyClientBoundsBlockedPingByTotalBudget(t *testing.T) {
+	oldPing := pingValkeyClient
+	oldMaxWait := valkeyBootstrapMaxWait
+
+	t.Cleanup(func() {
+		pingValkeyClient = oldPing
+		valkeyBootstrapMaxWait = oldMaxWait
+	})
+
+	client := newRetryTestValkeyClient(t)
+
+	pingValkeyClient = func(ctx context.Context, _ valkey.Client) error {
+		<-ctx.Done()
+
+		return context.Cause(ctx)
+	}
+	valkeyBootstrapMaxWait = 25 * time.Millisecond
+
+	started := time.Now()
+	_, err := createBootstrapValkeyClient(t.Context(), func(string, bool) (valkey.Client, error) {
+		return client, nil
+	}, nil, "redis://valkey:6379/0", true)
+	require.Error(t, err)
+	require.Less(t, time.Since(started), 250*time.Millisecond)
+}
+
+func TestCreateBootstrapValkeyClientCancelsRetryWaitPromptly(t *testing.T) {
+	oldMaxWait := valkeyBootstrapMaxWait
+	oldRetryInterval := valkeyBootstrapRetryInterval
+
+	t.Cleanup(func() {
+		valkeyBootstrapMaxWait = oldMaxWait
+		valkeyBootstrapRetryInterval = oldRetryInterval
+	})
+
+	valkeyBootstrapMaxWait = time.Minute
+	valkeyBootstrapRetryInterval = time.Minute
+
+	ctx, cancel := context.WithCancel(t.Context())
+
+	done := make(chan error, 1)
+
+	go func() {
+		_, err := createBootstrapValkeyClient(ctx, func(string, bool) (valkey.Client, error) {
+			return nil, errors.New("unavailable")
+		}, nil, "redis://valkey:6379/0", true)
+		done <- err
+	}()
+
+	cancel()
+
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(250 * time.Millisecond):
+		t.Fatal("valkey bootstrap retry wait ignored cancellation")
+	}
+}
+
+func TestCreateBootstrapValkeyClientDoesNotAttemptAtDeadline(t *testing.T) {
+	oldMaxWait := valkeyBootstrapMaxWait
+	oldNow := valkeyBootstrapNow
+
+	t.Cleanup(func() {
+		valkeyBootstrapMaxWait = oldMaxWait
+		valkeyBootstrapNow = oldNow
+	})
+
+	base := time.Unix(1, 0)
+	nowCalls := 0
+
+	valkeyBootstrapMaxWait = time.Second
+	valkeyBootstrapNow = func() time.Time {
+		nowCalls++
+		if nowCalls == 1 {
+			return base
+		}
+
+		return base.Add(time.Second)
+	}
+
+	factoryCalls := 0
+	_, err := createBootstrapValkeyClient(t.Context(), func(string, bool) (valkey.Client, error) {
+		factoryCalls++
+
+		return nil, errors.New("unexpected attempt")
+	}, nil, "redis://valkey:6379/0", true)
+	require.ErrorIs(t, err, errValkeyBootstrapBudget)
+	require.Zero(t, factoryCalls)
 }

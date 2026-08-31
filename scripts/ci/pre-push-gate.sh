@@ -389,6 +389,8 @@ run_reusable_phase() {
   bash scripts/check-db-access-policy.sh
   bash scripts/check-db-access-policy_test.sh
   bash scripts/database_role_separation_contract_test.sh
+  bash scripts/chatbotgo_topology_contract_test.sh
+  bash scripts/docs_tree_contract_test.sh
 
   # canonical build gate: responsibility/go-fix-drift/vet/modern-go/fmt/race(bot,session,simstate)/golangci-lint + 바이너리 빌드.
   # build-go-binaries.sh runs the cross-cutting boundary guardrail (check-crosscutting-boundaries.sh).

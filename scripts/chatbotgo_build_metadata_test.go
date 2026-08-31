@@ -190,6 +190,26 @@ configure_chatbotgo_build_metadata "$ROOT"
 	}
 }
 
+func TestConfigureChatbotgoBuildMetadataRejectsCreatedOverride(t *testing.T) {
+	root := initBuildMetadataGitRepo(t, "chatbotgo")
+	script := `
+set -euo pipefail
+. "$LIB"
+configure_chatbotgo_build_metadata "$ROOT"
+`
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", script)
+
+	cmd.Env = append(os.Environ(),
+		"CREATED=2000-01-01T00:00:00Z",
+		"LIB="+filepath.Join(repoRoot(t), "scripts", "lib", "chatbotgo-build-metadata.sh"),
+		"ROOT="+root,
+	)
+
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("mismatched CREATED unexpectedly accepted:\n%s", out)
+	}
+}
+
 func TestConfigureChatbotgoBuildMetadataDoesNotUseSiblingWorkspaces(t *testing.T) {
 	root := initBuildMetadataGitRepo(t, "chatbotgo")
 	sharedGo := initBuildMetadataGitRepo(t, "shared-go")

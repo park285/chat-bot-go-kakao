@@ -1,8 +1,10 @@
 package stock
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -158,8 +160,12 @@ func TestResolverReturnsSortedAmbiguousCandidates(t *testing.T) {
 func TestResolverDoesNotPublishPartialCatalog(t *testing.T) {
 	t.Parallel()
 
+	now := time.Date(2026, time.August, 30, 0, 0, 0, 0, time.UTC)
 	client := &catalogStub{failMarket: tossinvest.MarketKRETC}
 	resolver := newTestResolver(t, client)
+
+	resolver.now = func() time.Time { return now }
+
 	_, err := resolver.Resolve(t.Context(), "없는종목")
 	require.ErrorContains(t, err, "load KR_ETC stock catalog")
 	assert.Nil(t, resolver.snapshot)
@@ -168,6 +174,8 @@ func TestResolverDoesNotPublishPartialCatalog(t *testing.T) {
 
 	client.failMarket = ""
 	client.mu.Unlock()
+
+	now = now.Add(minimumCatalogFailureCooldown)
 
 	_, err = resolver.Resolve(t.Context(), "없는종목")
 	require.ErrorIs(t, err, ErrStockNotFound)
@@ -201,6 +209,182 @@ func TestResolverCoalescesConcurrentFirstLoad(t *testing.T) {
 
 	assert.Zero(t, failures.Load())
 	assert.EqualValues(t, len(catalogMarkets), client.calls.Load())
+}
+
+func TestResolverPublishesOneFailedGenerationAndGatesRetry(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.August, 30, 0, 0, 0, 0, time.UTC)
+	failure := errors.New("catalog unavailable")
+	client := &catalogStub{failMarket: tossinvest.MarketKOSPI, failure: failure}
+	resolver := newTestResolver(t, client)
+
+	resolver.catalogRequestInterval = 250 * time.Millisecond
+	resolver.now = func() time.Time { return now }
+
+	start := make(chan struct{})
+	errorsSeen := make(chan error, 20)
+
+	var workers sync.WaitGroup
+
+	for range 20 {
+		workers.Go(func() {
+			<-start
+
+			_, err := resolver.Resolve(t.Context(), "없는종목")
+			errorsSeen <- err
+		})
+	}
+
+	close(start)
+	workers.Wait()
+	close(errorsSeen)
+
+	var sharedError error
+
+	for err := range errorsSeen {
+		require.ErrorIs(t, err, failure)
+
+		if sharedError == nil {
+			sharedError = err
+
+			continue
+		}
+
+		require.Same(t, sharedError, err)
+	}
+
+	assert.EqualValues(t, 1, client.calls.Load())
+
+	_, err := resolver.Resolve(t.Context(), "없는종목")
+	require.ErrorIs(t, err, failure)
+	assert.EqualValues(t, 1, client.calls.Load())
+
+	now = now.Add(minimumCatalogFailureCooldown)
+	_, err = resolver.Resolve(t.Context(), "없는종목")
+	require.ErrorIs(t, err, failure)
+	assert.EqualValues(t, 2, client.calls.Load())
+}
+
+func TestResolverPublishesCanceledGenerationWithoutCooldown(t *testing.T) {
+	t.Parallel()
+
+	client := &cancelThenSuccessCatalogStub{started: make(chan struct{})}
+	resolver := newTestResolver(t, client)
+	leaderCtx, cancelLeader := context.WithCancel(t.Context())
+
+	errorsSeen := make(chan error, 21)
+
+	go func() {
+		_, err := resolver.Resolve(leaderCtx, "없는종목")
+		errorsSeen <- err
+	}()
+
+	<-client.started
+
+	var (
+		waiters      sync.WaitGroup
+		waiterStarts sync.WaitGroup
+		waiterStart  = make(chan struct{})
+	)
+
+	waiterStarts.Add(20)
+
+	for range 20 {
+		waiters.Go(func() {
+			waiterStarts.Done()
+			<-waiterStart
+
+			_, err := resolver.Resolve(t.Context(), "없는종목")
+			errorsSeen <- err
+		})
+	}
+
+	waiterStarts.Wait()
+	close(waiterStart)
+	time.Sleep(200 * time.Millisecond)
+	cancelLeader()
+	waiters.Wait()
+
+	var sharedError error
+
+	for range 21 {
+		err := <-errorsSeen
+		require.ErrorIs(t, err, context.Canceled)
+
+		if sharedError == nil {
+			sharedError = err
+
+			continue
+		}
+
+		require.Same(t, sharedError, err)
+	}
+
+	_, err := resolver.Resolve(t.Context(), "없는종목")
+	require.ErrorIs(t, err, ErrStockNotFound)
+	assert.EqualValues(t, 1+len(catalogMarkets), client.calls.Load())
+}
+
+func TestResolverPublishesCustomTimeoutCauseWithoutCooldown(t *testing.T) {
+	t.Parallel()
+
+	workerTimeout := errors.New("workerpool stock catalog attempt timed out")
+	client := &cancelThenSuccessCatalogStub{started: make(chan struct{})}
+	resolver := newTestResolver(t, client)
+	leaderCtx, cancelLeader := context.WithTimeoutCause(t.Context(), time.Second, workerTimeout)
+
+	defer cancelLeader()
+
+	errorsSeen := make(chan error, 21)
+
+	go func() {
+		_, err := resolver.Resolve(leaderCtx, "없는종목")
+		errorsSeen <- err
+	}()
+
+	<-client.started
+
+	var (
+		waiters      sync.WaitGroup
+		waiterStarts sync.WaitGroup
+		waiterStart  = make(chan struct{})
+	)
+
+	waiterStarts.Add(20)
+
+	for range 20 {
+		waiters.Go(func() {
+			waiterStarts.Done()
+			<-waiterStart
+
+			_, err := resolver.Resolve(t.Context(), "없는종목")
+			errorsSeen <- err
+		})
+	}
+
+	waiterStarts.Wait()
+	close(waiterStart)
+	waiters.Wait()
+
+	var sharedError error
+
+	for range 21 {
+		err := <-errorsSeen
+		require.ErrorIs(t, err, workerTimeout)
+
+		if sharedError == nil {
+			sharedError = err
+
+			continue
+		}
+
+		require.Same(t, sharedError, err)
+	}
+
+	_, err := resolver.Resolve(t.Context(), "없는종목")
+	require.ErrorIs(t, err, ErrStockNotFound)
+	assert.EqualValues(t, 1+len(catalogMarkets), client.calls.Load())
 }
 
 func TestValidateQueryRejectsOversizedNamesAndSymbols(t *testing.T) {
@@ -266,7 +450,30 @@ type catalogStub struct {
 	mu         sync.Mutex
 	stocks     map[tossinvest.Market][]tossinvest.ListedStock
 	failMarket tossinvest.Market
+	failure    error
 	calls      atomic.Int32
+}
+
+type cancelThenSuccessCatalogStub struct {
+	started chan struct{}
+	once    sync.Once
+	calls   atomic.Int32
+}
+
+func (s *cancelThenSuccessCatalogStub) ListStocks(
+	ctx context.Context,
+	_ tossinvest.Market,
+	_ tossinvest.ListStocksOptions,
+) ([]tossinvest.ListedStock, error) {
+	call := s.calls.Add(1)
+	if call == 1 {
+		s.once.Do(func() { close(s.started) })
+		<-ctx.Done()
+
+		return nil, fmt.Errorf("cancel test stock catalog: %w", context.Cause(ctx))
+	}
+
+	return nil, nil
 }
 
 func (s *catalogStub) ListStocks(
@@ -279,7 +486,7 @@ func (s *catalogStub) ListStocks(
 	defer s.mu.Unlock()
 
 	if market == s.failMarket {
-		return nil, errors.New("catalog failure")
+		return nil, fmt.Errorf("catalog stub failure: %w", cmp.Or(s.failure, errors.New("catalog failure")))
 	}
 
 	return s.stocks[market], nil

@@ -3,7 +3,6 @@ package securitye2e
 import (
 	"context"
 	cryptorand "crypto/rand"
-	"crypto/subtle"
 	"encoding/hex"
 	jsonv2 "encoding/json/v2"
 	"errors"
@@ -13,6 +12,8 @@ import (
 	"net/http"
 	"strings"
 	"sync/atomic"
+
+	"github.com/park285/shared-go/v2/pkg/httputil"
 )
 
 const requestBodyOverhead = 512
@@ -176,11 +177,11 @@ func bearerAuthorized(token, header string) bool {
 	provided := strings.TrimSpace(strings.TrimPrefix(header, prefix))
 	expected := token
 
-	if len(provided) != len(expected) || expected == "" {
+	if provided == "" || expected == "" {
 		return false
 	}
 
-	return subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) == 1
+	return httputil.ConstantTimeStringEqual(provided, expected)
 }
 
 func (s *Server) decodeRequest(writer http.ResponseWriter, request *http.Request) (string, string, error) {

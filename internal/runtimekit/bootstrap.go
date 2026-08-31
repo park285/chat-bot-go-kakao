@@ -23,9 +23,10 @@ type telemetryProvider interface {
 type telemetryProviderFactory func(context.Context, telemetry.Config) (telemetryProvider, error)
 
 var (
-	createLogger                                     = NewLogger
-	createValkeyClient                               = NewValkeyClient
-	createTelemetryProvider telemetryProviderFactory = func(ctx context.Context, cfg telemetry.Config) (telemetryProvider, error) {
+	errValkeyBootstrapBudget                          = errors.New("valkey bootstrap time budget exhausted")
+	createLogger                                      = NewLogger
+	createValkeyClient                                = NewValkeyClient
+	createTelemetryProvider  telemetryProviderFactory = func(ctx context.Context, cfg telemetry.Config) (telemetryProvider, error) {
 		return telemetry.NewProvider(ctx, cfg)
 	}
 	pingValkeyClient = func(ctx context.Context, client valkey.Client) error {
@@ -38,7 +39,7 @@ var (
 	valkeyBootstrapMaxWait       = 45 * time.Second
 	valkeyBootstrapRetryInterval = time.Second
 	valkeyBootstrapNow           = time.Now
-	valkeyBootstrapSleep         = time.Sleep
+	valkeyBootstrapWait          = waitValkeyBootstrap
 )
 
 type RuntimeBootstrap struct {
@@ -156,31 +157,43 @@ func createBootstrapValkeyClient(ctx context.Context, factory func(string, bool)
 	}
 
 	deadline := valkeyBootstrapNow().Add(valkeyBootstrapMaxWait)
+	bootstrapCtx := ctx
+	cancel := func() {}
+
+	if valkeyBootstrapMaxWait > 0 {
+		bootstrapCtx, cancel = context.WithTimeoutCause(ctx, valkeyBootstrapMaxWait, errValkeyBootstrapBudget)
+	}
+
+	defer cancel()
+
 	attempt := 0
 
+	var lastErr error
+
 	for {
-		attempt++
-
-		client, err := factory(rawURL, disableCache)
-		if err == nil {
-			pingErr := pingValkeyClient(ctx, client)
-			if pingErr == nil {
-				return client, nil
-			}
-
-			client.Close()
-
-			err = fmt.Errorf("ping valkey: %w", pingErr)
-		} else {
-			err = fmt.Errorf("create valkey client: %w", err)
+		if valkeyBootstrapMaxWait > 0 && (bootstrapCtx.Err() != nil || !shouldRetryValkeyBootstrap(deadline)) {
+			return nil, fmt.Errorf("finish valkey bootstrap: %w", valkeyBootstrapExhaustedError(bootstrapCtx, lastErr))
 		}
 
+		attempt++
+
+		client, err := attemptBootstrapValkey(bootstrapCtx, factory, rawURL, disableCache)
+		if err == nil {
+			return client, nil
+		}
+
+		lastErr = err
+
 		if ctx.Err() != nil {
-			return nil, fmt.Errorf("valkey bootstrap canceled after %d attempt(s): %w", attempt, ctx.Err())
+			return nil, fmt.Errorf("valkey bootstrap canceled after %d attempt(s): %w", attempt, context.Cause(ctx))
+		}
+
+		if bootstrapCtx.Err() != nil {
+			return nil, fmt.Errorf("valkey bootstrap attempt reached deadline: %w", err)
 		}
 
 		if !shouldRetryValkeyBootstrap(deadline) {
-			return nil, err
+			return nil, fmt.Errorf("valkey bootstrap attempt exhausted retry budget: %w", err)
 		}
 
 		if logger != nil {
@@ -191,7 +204,58 @@ func createBootstrapValkeyClient(ctx context.Context, factory func(string, bool)
 			)
 		}
 
-		valkeyBootstrapSleep(normalizedValkeyBootstrapRetryInterval())
+		if waitErr := valkeyBootstrapWait(bootstrapCtx, normalizedValkeyBootstrapRetryInterval()); waitErr != nil {
+			if ctx.Err() != nil {
+				return nil, fmt.Errorf("valkey bootstrap canceled after %d attempt(s): %w", attempt, context.Cause(ctx))
+			}
+
+			return nil, lastErr
+		}
+	}
+}
+
+func attemptBootstrapValkey(
+	ctx context.Context,
+	factory func(string, bool) (valkey.Client, error),
+	rawURL string,
+	disableCache bool,
+) (valkey.Client, error) {
+	client, err := factory(rawURL, disableCache)
+	if err != nil {
+		return nil, fmt.Errorf("create valkey client: %w", err)
+	}
+
+	if err := pingValkeyClient(ctx, client); err != nil {
+		client.Close()
+
+		return nil, fmt.Errorf("ping valkey: %w", err)
+	}
+
+	return client, nil
+}
+
+func valkeyBootstrapExhaustedError(ctx context.Context, lastErr error) error {
+	if lastErr != nil {
+		return lastErr
+	}
+
+	cause := context.Cause(ctx)
+	if cause == nil {
+		cause = errValkeyBootstrapBudget
+	}
+
+	return fmt.Errorf("valkey bootstrap budget ended before first attempt: %w", cause)
+}
+
+func waitValkeyBootstrap(ctx context.Context, duration time.Duration) error {
+	timer := time.NewTimer(duration)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("wait for valkey bootstrap retry: %w", context.Cause(ctx))
+	case <-timer.C:
+		return nil
 	}
 }
 

@@ -15,6 +15,38 @@ import (
 
 const testAPIToken = "test-token"
 
+func TestBearerAuthorized(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		token  string
+		header string
+		want   bool
+	}{
+		{name: "equal", token: testAPIToken, header: "Bearer " + testAPIToken, want: true},
+		{name: "trim provided", token: testAPIToken, header: "Bearer   " + testAPIToken + "  ", want: true},
+		{name: "same length unequal", token: testAPIToken, header: "Bearer test-tokex", want: false},
+		{name: "unequal length", token: testAPIToken, header: "Bearer short", want: false},
+		{name: "empty expected", token: "", header: "Bearer token", want: false},
+		{name: "empty provided", token: testAPIToken, header: "Bearer   ", want: false},
+		{name: "missing bearer separator", token: testAPIToken, header: "Bearer" + testAPIToken, want: false},
+		{name: "wrong scheme", token: testAPIToken, header: "Basic " + testAPIToken, want: false},
+		{name: "lowercase scheme", token: testAPIToken, header: "bearer " + testAPIToken, want: false},
+		{name: "leading whitespace before scheme", token: testAPIToken, header: " Bearer " + testAPIToken, want: false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := bearerAuthorized(test.token, test.header); got != test.want {
+				t.Fatalf("bearerAuthorized(%q, %q) = %t, want %t", test.token, test.header, got, test.want)
+			}
+		})
+	}
+}
+
 func TestServerRejectsInvalidRequests(t *testing.T) {
 	tests := []struct {
 		name       string

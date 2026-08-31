@@ -2,8 +2,23 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+default_limit="$(env -u NILAWAY_GOMEMLIMIT bash -c 'source "$1"; printf "%s\n" "$NILAWAY_GOMEMLIMIT"' _ "${SCRIPT_DIR}/nilaway.sh")"
 source "${SCRIPT_DIR}/nilaway.sh"
 export NILAWAY_VERSION
+
+if [[ "${default_limit}" != "10GiB" ]]; then
+  echo "NilAway local memory limit default changed unexpectedly" >&2
+  exit 1
+fi
+hosted_limit="$(NILAWAY_GOMEMLIMIT=5GiB bash -c 'source "$1"; printf "%s\n" "$NILAWAY_GOMEMLIMIT"' _ "${SCRIPT_DIR}/nilaway.sh")"
+if [[ "${hosted_limit}" != "5GiB" ]]; then
+  echo "NilAway hosted memory limit override was not preserved" >&2
+  exit 1
+fi
+grep -Fq 'NILAWAY_GOMEMLIMIT: "5GiB"' "${SCRIPT_DIR}/../../../.github/workflows/gpt-pro-review.yml" || {
+  echo "GPT Pro hosted workflow does not own its NilAway memory ceiling" >&2
+  exit 1
+}
 
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "${tmp_dir}"' EXIT

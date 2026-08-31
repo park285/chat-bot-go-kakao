@@ -29,7 +29,7 @@ hololive-bot의 로그 롤링 기준을 동일하게 반영한 ChatBotGo 로그 
   v0.2.0부터 기본값 json이 실제로 반영되므로 아카이브된 과거 로그와 신규 로그의 포맷이 다르다.
   허용 값은 `json`(기본)뿐이며 `text`를 포함한 그 외 값은 config validate에서 부팅을 거부한다
   (shared-go 로깅의 text 인코더 제거에 따른 JSON 단일 계약).
-- compose: `deploy/compose/infra.yml` `x-logging`/`x-app-file-log-env` 앵커, `deploy/compose/chatbotgo.yml` 인라인 동일값.
+- compose: application log rotation은 `deploy/compose/chatbotgo.yml`의 bot lane만 소유하며, `deploy/compose/infra.yml`은 PostgreSQL/Valkey container logging budget만 소유한다.
 - 타임스탬프 KST는 코드 변환이 아니라 `deploy/docker/Dockerfile`의 `ENV TZ=Asia/Seoul`(+운영 compose `TZ`)로 보장한다.
 
 ## 운영 절차

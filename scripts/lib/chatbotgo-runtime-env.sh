@@ -39,6 +39,44 @@ read_env_assignment_from_files() {
   strip_env_value_quotes "$value"
 }
 
+chatbotgo_runtime_user_id() {
+  if [[ -n "${SUDO_UID:-}" && "${SUDO_UID:-0}" != "0" ]]; then
+    printf '%s\n' "$SUDO_UID"
+    return
+  fi
+  id -u
+}
+
+chatbotgo_runtime_group_id() {
+  local group_entry
+
+  group_entry="$(getent group chatbotgo-runtime 2>/dev/null || true)"
+  if [[ -n "$group_entry" ]]; then
+    printf '%s\n' "$group_entry" | awk -F: '{print $3}'
+    return
+  fi
+  id -g
+}
+
+chatbotgo_validate_ipv4() {
+  local address="$1" octet
+  local -a octets
+
+  [[ "$address" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+  IFS=. read -r -a octets <<<"$address"
+  for octet in "${octets[@]}"; do
+    (( 10#$octet <= 255 )) || return 1
+  done
+}
+
+chatbotgo_select_inventory_ipv4() {
+  local ambient="$1" canonical="$2"
+
+  chatbotgo_validate_ipv4 "$canonical" || return 1
+  [[ -z "$ambient" || "$ambient" == "$canonical" ]] || return 1
+  printf '%s' "$canonical"
+}
+
 validate_rendered_env_file() {
   local file="$1" required_key
   shift || true

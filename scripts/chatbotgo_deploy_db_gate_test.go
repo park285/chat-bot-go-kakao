@@ -24,7 +24,7 @@ func TestChatbotgoRedeployOrdersSchemaMigrationSafely(t *testing.T) {
 	valkeyHealthy := `wait_for_infra_service_healthy valkey`
 	postgresHealthy := `wait_for_infra_service_healthy postgres`
 	roles := `infra_compose exec -T postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh`
-	migration := `compose --profile tools run --rm --no-deps`
+	migration := `"$ROOT_DIR/scripts/chatbotgo-compose.sh" --profile tools run --rm --no-deps`
 	start := `compose up -d --force-recreate bot-chatbotgo`
 
 	for _, fragment := range []string{

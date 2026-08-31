@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 NILAWAY_VERSION="v0.0.0-20260808063849-8649a03c818a"
-NILAWAY_GOMEMLIMIT="10GiB"
+NILAWAY_GOMEMLIMIT="${NILAWAY_GOMEMLIMIT:-10GiB}"
 
 nilaway_install_path() {
   local gobin

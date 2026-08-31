@@ -69,7 +69,7 @@ Local contract checks:
 
 ```bash
 go test ./internal/config ./scripts/...
-docker compose -f deploy/compose/chatbotgo.yml config --quiet
+./scripts/chatbotgo-compose.sh config --quiet
 ```
 
 Read-only runtime metadata:
@@ -82,11 +82,11 @@ sudo sh -c 'for f in /run/chatbotgo/*.env; do test -r "$f" && printf "%s\n" "$f"
 Live checks after explicit approval:
 
 ```bash
-docker compose -f deploy/compose/chatbotgo.yml ps
-bot_container_id="$(docker compose -f deploy/compose/chatbotgo.yml ps -q bot-chatbotgo)"
+./scripts/chatbotgo-compose.sh ps
+bot_container_id="$(./scripts/chatbotgo-compose.sh ps -q bot-chatbotgo)"
 docker exec "$bot_container_id" /app/healthcheck https://127.0.0.1:31001/health
 docker exec "$bot_container_id" /app/healthcheck https://127.0.0.1:31001/ready
-docker compose -f deploy/compose/chatbotgo.yml logs --since=20m bot-chatbotgo 2>&1 |
+./scripts/chatbotgo-compose.sh logs --since=20m bot-chatbotgo 2>&1 |
   rg 'ready|health|iris_ping|ERR|WRN|panic|permission denied|x509|no such file|deadline|timeout' || true
 ```
 

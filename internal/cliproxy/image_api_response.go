@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"github.com/park285/shared-go/v2/pkg/httputil"
 )
 
 const (
@@ -38,13 +40,13 @@ func decodeImageAPIResponse(body io.Reader, source *ImageGenerationRequest, empt
 		return nil, ErrMalformedProviderEnvelope
 	}
 
-	raw, err := io.ReadAll(io.LimitReader(body, maxImageAPIResponseBytes+1))
+	raw, err := httputil.ReadAllLimited(body, maxImageAPIResponseBytes)
 	if err != nil {
-		return nil, fmt.Errorf("read Images API response: %w", err)
-	}
+		if errors.Is(err, httputil.ErrResponseBodyTooLarge) {
+			return nil, ErrResponseOutputTooLarge
+		}
 
-	if len(raw) > maxImageAPIResponseBytes {
-		return nil, ErrResponseOutputTooLarge
+		return nil, fmt.Errorf("read Images API response: %w", err)
 	}
 
 	var decoded imageAPIResponse
@@ -80,8 +82,8 @@ func imageAPIProviderError(resp *http.Response, logger *slog.Logger, operation, 
 
 	statusErr := contentFreeProviderStatusError(operation, resp.StatusCode)
 
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxImageAPIErrorResponseBytes+1))
-	if err != nil || len(raw) > maxImageAPIErrorResponseBytes {
+	raw, err := httputil.ReadAllLimited(resp.Body, maxImageAPIErrorResponseBytes)
+	if err != nil {
 		return statusErr
 	}
 

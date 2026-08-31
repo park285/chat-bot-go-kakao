@@ -151,6 +151,50 @@ func TestRepositoryFallbackPartitionDoesNotBlockIdentifiedPartition(t *testing.T
 	}
 }
 
+func TestRepositoryNullPartitionHeadBlocksAndReleasesIdentifiedFollowers(t *testing.T) {
+	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
+	admitPartitionMessage(t, repo, "legacy-head", "", partitionTestStandardLane)
+	admitPartitionMessage(t, repo, "identified-follower", partitionTestUserA, partitionTestStandardLane)
+
+	if _, updateErr := db.Exec(t.Context(), `
+		UPDATE webhook_inbox
+		SET ordering_partition = NULL
+		WHERE message_id = 'message:legacy-head'`); updateErr != nil {
+		t.Fatalf("restore schema-valid legacy NULL partition: %v", updateErr)
+	}
+
+	head, err := repo.Claim(t.Context(), 2)
+	if err != nil {
+		t.Fatalf("Claim(head) error = %v", err)
+	}
+
+	if len(head.Items) != 1 || head.Items[0].MessageID != "message:legacy-head" {
+		t.Fatalf("Claim(head) = %#v, want only NULL partition barrier", head)
+	}
+
+	blocked, err := repo.Claim(t.Context(), 2)
+	if err != nil {
+		t.Fatalf("Claim(blocked) error = %v", err)
+	}
+
+	if len(blocked.Items) != 0 {
+		t.Fatalf("Claim(blocked) = %#v, want identified follower blocked", blocked)
+	}
+
+	if _, markErr := repo.MarkSucceeded(t.Context(), head.Items[0]); markErr != nil {
+		t.Fatalf("MarkSucceeded(head) error = %v", markErr)
+	}
+
+	follower, err := repo.Claim(t.Context(), 2)
+	if err != nil {
+		t.Fatalf("Claim(follower) error = %v", err)
+	}
+
+	if len(follower.Items) != 1 || follower.Items[0].MessageID != "message:identified-follower" {
+		t.Fatalf("Claim(follower) = %#v, want released identified follower", follower)
+	}
+}
+
 func TestRepositoryOrderingPartitionCanonicalDigest(t *testing.T) {
 	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 	admitPartitionMessage(t, repo, "digest", "user-1", partitionTestStandardLane)
@@ -276,7 +320,7 @@ func TestLeaseRecoveryIsRequiredToUnblockCrashedPartitionHead(t *testing.T) {
 		t.Fatalf("age abandoned claim: %v", execErr)
 	}
 
-	if _, sweepErr := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Second)); sweepErr != nil {
+	if _, sweepErr := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Second), 1000); sweepErr != nil {
 		t.Fatalf("MarkStaleBefore() error = %v", sweepErr)
 	}
 
@@ -289,12 +333,12 @@ func TestLeaseRecoveryIsRequiredToUnblockCrashedPartitionHead(t *testing.T) {
 		t.Fatalf("blocked Claim() = %#v, want the crashed head to keep blocking; the stale sweep does not see 'processing'", blocked)
 	}
 
-	recovery, recoverErr := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Second), 3)
+	recovery, recoverErr := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Second), 3, 1000)
 	if recoverErr != nil || recovery.Retried != 1 {
 		t.Fatalf("RecoverExpiredClaims() = %+v, %v, want one retried row", recovery, recoverErr)
 	}
 
-	if _, sweepErr := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Second)); sweepErr != nil {
+	if _, sweepErr := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Second), 1000); sweepErr != nil {
 		t.Fatalf("second MarkStaleBefore() error = %v", sweepErr)
 	}
 

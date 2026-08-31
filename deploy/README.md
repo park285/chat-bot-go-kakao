@@ -6,7 +6,7 @@
 
 ## Compose
 
-- `compose/infra.yml`: local/infra stack (`bot`, `valkey`, `postgres`).
+- `compose/infra.yml`: shared infrastructure only (`valkey`, `postgres`).
 - `compose/chatbotgo.yml`: production ChatBotGo lane (`bot-chatbotgo`) that joins the infra network.
 
 The production metrics listener binds inside the container and requires a bearer token of at least 32 bytes. By default, Compose reads it through `CHATBOTGO_METRICS_AUTH_TOKEN_FILE=/run/chatbotgo/certs/metrics-auth-token`; health and readiness endpoints remain on their existing listeners and do not use this token.
@@ -17,4 +17,12 @@ Use repository scripts for operational restarts:
 
 ```bash
 ./scripts/chatbotgo-redeploy.sh
+```
+
+For direct read-only/status or local Compose operations, use the canonical wrapper so non-secret topology
+and runtime identity are derived and validated consistently:
+
+```bash
+./scripts/chatbotgo-compose.sh --infra ps
+./scripts/chatbotgo-compose.sh ps bot-chatbotgo
 ```

@@ -10,11 +10,12 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/shared-go/v2/pkg/panicguard"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
+
+var errMaintenanceDeadline = errors.New("webhook inbox maintenance deadline exceeded")
 
 // Runtime은 HTTP admission과 durable inbox consumer를 하나의 수명으로 묶는다.
 type Runtime struct {
@@ -102,7 +103,7 @@ func NewRuntime(parent context.Context, store Store, downstream webhook.MessageH
 
 	go runtime.workerSampler.Run(runCtx)
 
-	go runtimekit.RecoverLogged(config.Logger, "webhook_inbox_consumer", func() {
+	go panicguard.Run(config.Logger, panicguard.Goroutine, "webhook_inbox_consumer", func() {
 		runtime.consume(runCtx)
 	})
 
@@ -211,35 +212,91 @@ func (r *Runtime) runMaintenanceIfDue(ctx context.Context, now time.Time) {
 
 	r.lastMaintenance = now
 
-	r.recoverExpiredClaims(ctx, now)
-	r.sweepStaleRows(ctx, now)
-	r.pruneTerminalRowsIfDue(ctx, now)
+	cleanerBudget := maintenanceInterval / 3
+	r.runMaintenanceCleaner(ctx, cleanerBudget, "lease_recovery", func(cleanerCtx context.Context) {
+		r.recoverExpiredClaims(cleanerCtx, now)
+	})
+	r.runMaintenanceCleaner(ctx, cleanerBudget, "stale_sweep", func(cleanerCtx context.Context) {
+		r.sweepStaleRows(cleanerCtx, now)
+	})
+	r.runMaintenanceCleaner(ctx, cleanerBudget, "terminal_prune", func(cleanerCtx context.Context) {
+		r.pruneTerminalRowsIfDue(cleanerCtx, now)
+	})
+}
+
+func (r *Runtime) runMaintenanceCleaner(
+	parent context.Context,
+	budget time.Duration,
+	cleaner string,
+	run func(context.Context),
+) {
+	cleanerCtx, cancel := context.WithTimeoutCause(parent, budget, errMaintenanceDeadline)
+	defer cancel()
+
+	run(cleanerCtx)
+
+	cause := context.Cause(cleanerCtx)
+
+	if parent.Err() == nil && errors.Is(cause, errMaintenanceDeadline) {
+		r.logger.Warn("webhook_inbox_maintenance_cleaner_deadline_exceeded", slog.String("cleaner", cleaner))
+	}
 }
 
 func (r *Runtime) recoverExpiredClaims(ctx context.Context, now time.Time) {
-	recovery, err := r.store.RecoverExpiredClaims(ctx, now.Add(-r.config.ProcessingLease), r.config.MaxAttempts)
-	if err != nil {
-		if !isContextDone(err) {
-			r.logger.Warn("webhook_inbox_lease_recovery_failed", slog.Any("error", err))
+	var recovered int64
+
+	for range r.config.PruneMaxBatches {
+		recovery, err := r.store.RecoverExpiredClaims(
+			ctx,
+			now.Add(-r.config.ProcessingLease),
+			r.config.MaxAttempts,
+			r.config.PruneBatchSize,
+		)
+		if err != nil {
+			if !isContextDone(err) {
+				r.logger.Warn("webhook_inbox_lease_recovery_failed", slog.Int64("recovered", recovered), slog.Any("error", err))
+			}
+
+			return
 		}
 
-		return
+		r.recordRecovery(recovery)
+
+		batchCount := recovery.Retried + recovery.Dead
+
+		recovered += batchCount
+
+		if batchCount < int64(r.config.PruneBatchSize) {
+			return
+		}
 	}
 
-	r.recordRecovery(recovery)
+	r.logger.Warn("webhook_inbox_lease_recovery_pass_capped", slog.Int64("recovered", recovered))
 }
 
 func (r *Runtime) sweepStaleRows(ctx context.Context, now time.Time) {
-	swept, err := r.store.MarkStaleBefore(ctx, now.Add(-r.config.MaxQueueAge))
-	if err != nil {
-		if !isContextDone(err) {
-			r.logger.Warn("webhook_inbox_stale_sweep_failed", slog.Any("error", err))
+	var total int64
+
+	for range r.config.PruneMaxBatches {
+		swept, err := r.store.MarkStaleBefore(ctx, now.Add(-r.config.MaxQueueAge), r.config.PruneBatchSize)
+		if err != nil {
+			if !isContextDone(err) {
+				r.logger.Warn("webhook_inbox_stale_sweep_failed", slog.Int64("swept", total), slog.Any("error", err))
+			}
+
+			return
 		}
 
-		return
+		r.recordStaleSweep(swept)
+
+		total += swept
+
+		if swept < int64(r.config.PruneBatchSize) {
+			return
+		}
 	}
 
-	r.recordStaleSweep(swept)
+	r.logger.Warn("webhook_inbox_stale_sweep_pass_capped", slog.Int64("swept", total))
 }
 
 func (r *Runtime) availableClaimSlots() int {

@@ -197,6 +197,37 @@ func TestCollectionEnvFileLoadsSecureFile(t *testing.T) {
 	}
 }
 
+func TestCollectionInlineValueTakesPrecedenceOverFile(t *testing.T) {
+	for name, testCase := range collectionEnvCases() {
+		t.Run(name, func(t *testing.T) {
+			path := writeSecretFile(t, t.TempDir(), "values", "file:2", 0o600)
+
+			t.Setenv(testCase.envKey, "inline:1")
+			t.Setenv(testCase.envKey+"_FILE", path)
+
+			cfg := &Config{}
+			if err := testCase.apply(cfg); err != nil {
+				t.Fatalf("%s inline load error = %v", testCase.envKey, err)
+			}
+
+			switch {
+			case testCase.list != nil:
+				if !slices.Equal(testCase.list(cfg), []string{"inline:1"}) {
+					t.Fatalf("%s = %#v, want inline value", testCase.envKey, testCase.list(cfg))
+				}
+			case testCase.pairs != nil:
+				if !maps.Equal(testCase.pairs(cfg), map[string]string{"inline": "1"}) {
+					t.Fatalf("%s = %#v, want inline map", testCase.envKey, testCase.pairs(cfg))
+				}
+			default:
+				if !maps.Equal(cfg.NicknameHistoryDisplayLimits, map[string]int{"inline": 1}) {
+					t.Fatalf("%s = %#v, want inline typed map", testCase.envKey, cfg.NicknameHistoryDisplayLimits)
+				}
+			}
+		})
+	}
+}
+
 func TestCollectionEnvUnsetKeepsFallbackOnly(t *testing.T) {
 	for name, testCase := range collectionEnvCases() {
 		t.Run(name, func(t *testing.T) {
@@ -299,7 +330,7 @@ func envMapParsingSamples() []envMapParsingSample {
 	}
 }
 
-func TestMapOrSecretFileStrictParsing(t *testing.T) {
+func TestOrderedMapEntriesOrSecretFileStrictParsing(t *testing.T) {
 	const key = "CHATBOTGO_MAP_PARITY_PROBE"
 
 	for _, sample := range envMapParsingSamples() {
@@ -307,7 +338,7 @@ func TestMapOrSecretFileStrictParsing(t *testing.T) {
 			t.Setenv(key, sample.raw)
 			t.Setenv(key+"_FILE", "")
 
-			got, err := mapOrSecretFile(key)
+			got, err := orderedMapEntriesOrSecretFile(key)
 
 			if len(sample.wantErr) != 0 {
 				assertErrorContainsAll(t, err, append([]string{"parse " + key}, sample.wantErr...)...)
@@ -316,7 +347,7 @@ func TestMapOrSecretFileStrictParsing(t *testing.T) {
 			}
 
 			if err != nil {
-				t.Fatalf("mapOrSecretFile(%q) error = %v", sample.raw, err)
+				t.Fatalf("orderedMapEntriesOrSecretFile(%q) error = %v", sample.raw, err)
 			}
 
 			want, wantErr := envutil.Map(key)
@@ -324,15 +355,63 @@ func TestMapOrSecretFileStrictParsing(t *testing.T) {
 				t.Fatalf("envutil.Map(%q) error = %v", sample.raw, wantErr)
 			}
 
-			if !maps.Equal(envMapFromEntries(got), want) {
-				t.Fatalf("mapOrSecretFile(%q) = %#v, want envutil.Map parity %#v", sample.raw, got, want)
+			gotMap := envMapEntriesToMap(got)
+			if !maps.Equal(gotMap, want) {
+				t.Fatalf("orderedMapEntriesOrSecretFile(%q) = %#v, want envutil.Map parity %#v", sample.raw, got, want)
 			}
 
-			if (envMapFromEntries(got) == nil) != (want == nil) {
-				t.Fatalf("mapOrSecretFile(%q) nil-ness = %v, want %v", sample.raw, envMapFromEntries(got) == nil, want == nil)
+			if (gotMap == nil) != (want == nil) {
+				t.Fatalf("orderedMapEntriesOrSecretFile(%q) nil-ness = %v, want %v", sample.raw, gotMap == nil, want == nil)
 			}
 		})
 	}
+}
+
+func TestUnorderedCollectionMapsMatchEnvutilSemantics(t *testing.T) {
+	tests := []struct {
+		key string
+		get func(sharedAccessControlConfig) map[string]string
+	}{
+		{key: envAdminUserRoles, get: func(acl sharedAccessControlConfig) map[string]string { return acl.adminUserRoles }},
+		{key: envDesignatedUserNames, get: func(acl sharedAccessControlConfig) map[string]string { return acl.designatedUserNames }},
+	}
+
+	for _, test := range tests {
+		t.Run(test.key, func(t *testing.T) {
+			for _, collection := range collectionEnvCases() {
+				t.Setenv(collection.envKey, "")
+				t.Setenv(collection.envKey+"_FILE", "")
+			}
+
+			for _, sample := range []string{"", "alpha:1,beta=2", " alpha : 1 , beta = 2 ", "alpha:1\nbeta:2", "alpha:1,alpha:2"} {
+				t.Setenv(test.key, sample)
+
+				want, wantErr := envutil.Map(test.key)
+				got, gotErr := loadSharedAccessControlEnvConfig()
+
+				if (gotErr != nil) != (wantErr != nil) {
+					t.Fatalf("%s=%q error = %v, want envutil.Map error = %v", test.key, sample, gotErr, wantErr)
+				}
+
+				if gotErr == nil && !maps.Equal(test.get(got), want) {
+					t.Fatalf("%s=%q map = %#v, want envutil.Map parity %#v", test.key, sample, test.get(got), want)
+				}
+			}
+		})
+	}
+}
+
+func envMapEntriesToMap(entries []envMapEntry) map[string]string {
+	if len(entries) == 0 {
+		return nil
+	}
+
+	out := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		out[entry.key] = entry.value
+	}
+
+	return out
 }
 
 func TestApplySharedAdminEnvConfigRejectsMalformedMapEntries(t *testing.T) {
@@ -341,7 +420,12 @@ func TestApplySharedAdminEnvConfigRejectsMalformedMapEntries(t *testing.T) {
 			t.Setenv(key, "room/user5")
 
 			err := applySharedAdminEnvConfig(&Config{})
-			assertErrorContainsAll(t, err, "parse "+key, "entry #1: missing ':' or '=' separator")
+
+			if key == envNicknameHistoryDisplayLimits {
+				assertErrorContainsAll(t, err, "parse "+key, "entry #1: missing ':' or '=' separator")
+			} else {
+				assertErrorContainsAll(t, err, "invalid map env "+key+" entry #1")
+			}
 		})
 	}
 }

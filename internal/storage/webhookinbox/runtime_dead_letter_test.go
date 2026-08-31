@@ -39,7 +39,7 @@ func (s *transitionStore) Claim(ctx context.Context, limit int) (ClaimResult, er
 	return result, nil
 }
 
-func (s *transitionStore) RecoverExpiredClaims(context.Context, time.Time, int) (RecoveryResult, error) {
+func (s *transitionStore) RecoverExpiredClaims(context.Context, time.Time, int, int) (RecoveryResult, error) {
 	if s.recoveryDone.Swap(true) {
 		return RecoveryResult{}, nil
 	}
@@ -47,7 +47,7 @@ func (s *transitionStore) RecoverExpiredClaims(context.Context, time.Time, int) 
 	return s.recovery, nil
 }
 
-func (s *transitionStore) MarkStaleBefore(context.Context, time.Time) (int64, error) {
+func (s *transitionStore) MarkStaleBefore(context.Context, time.Time, int) (int64, error) {
 	return s.staleSwept.Swap(0), nil
 }
 

@@ -19,6 +19,7 @@ import (
 const (
 	defaultCatalogTTL             = 24 * time.Hour
 	defaultCatalogRequestInterval = time.Second
+	minimumCatalogFailureCooldown = time.Second
 	maximumStockNameRunes         = 80
 	maximumStockSymbolBytes       = 32
 )
@@ -73,6 +74,21 @@ type catalogSnapshot struct {
 	byName    map[string][]Resolution
 }
 
+type catalogFailure struct {
+	err        error
+	retryAfter time.Time
+}
+
+type catalogLoad struct {
+	done   chan struct{}
+	result catalogResult
+}
+
+type catalogResult struct {
+	snapshot *catalogSnapshot
+	err      error
+}
+
 type Resolver struct {
 	client                 CatalogClient
 	aliases                map[string][]Resolution
@@ -83,7 +99,8 @@ type Resolver struct {
 
 	mu       sync.Mutex
 	snapshot *catalogSnapshot
-	loading  chan struct{}
+	loading  *catalogLoad
+	failure  *catalogFailure
 }
 
 func NewResolver(client CatalogClient, options *ResolverOptions) (*Resolver, error) {
@@ -139,12 +156,12 @@ func (r *Resolver) Resolve(ctx context.Context, query string) (Resolution, error
 		return Resolution{Symbol: strings.ToUpper(normalizedQuery)}, nil
 	}
 
-	snapshot, err := r.catalog(ctx)
-	if err != nil {
-		return Resolution{}, fmt.Errorf("resolve from stock catalog: %w", err)
+	catalog := r.catalog(ctx)
+	if catalog.err != nil {
+		return Resolution{}, catalog.err
 	}
 
-	resolution, err := resolveCandidates(query, snapshot.byName[normalizedQuery])
+	resolution, err := resolveCandidates(query, catalog.snapshot.byName[normalizedQuery])
 	if err != nil {
 		return Resolution{}, fmt.Errorf("resolve stock name: %w", err)
 	}
@@ -163,50 +180,72 @@ func resolveCandidates(query string, candidates []Resolution) (Resolution, error
 	}
 }
 
-func (r *Resolver) catalog(ctx context.Context) (*catalogSnapshot, error) {
-	for {
-		r.mu.Lock()
+func (r *Resolver) catalog(ctx context.Context) catalogResult {
+	r.mu.Lock()
 
-		if r.snapshot != nil && r.now().Before(r.snapshot.expiresAt) {
-			snapshot := r.snapshot
-			r.mu.Unlock()
-
-			return snapshot, nil
-		}
-
-		if r.loading != nil {
-			done := r.loading
-			r.mu.Unlock()
-
-			select {
-			case <-ctx.Done():
-				return nil, fmt.Errorf("wait for stock catalog load: %w", context.Cause(ctx))
-			case <-done:
-				continue
-			}
-		}
-
-		r.loading = make(chan struct{})
+	if r.snapshot != nil && r.now().Before(r.snapshot.expiresAt) {
+		result := catalogResult{snapshot: r.snapshot}
 		r.mu.Unlock()
 
-		snapshot, err := r.loadCatalog(ctx)
-		r.mu.Lock()
-
-		if err == nil {
-			r.snapshot = snapshot
-		}
-
-		close(r.loading)
-
-		r.loading = nil
-		r.mu.Unlock()
-
-		if err != nil {
-			return nil, fmt.Errorf("refresh stock catalog: %w", err)
-		}
-
-		return snapshot, nil
+		return result
 	}
+
+	if r.failure != nil && r.now().Before(r.failure.retryAfter) {
+		result := catalogResult{err: r.failure.err}
+		r.mu.Unlock()
+
+		return result
+	}
+
+	if r.loading != nil {
+		load := r.loading
+		r.mu.Unlock()
+
+		select {
+		case <-ctx.Done():
+			return catalogResult{err: fmt.Errorf(
+				"resolve from stock catalog: wait for stock catalog load: %w",
+				context.Cause(ctx),
+			)}
+		case <-load.done:
+			return load.result
+		}
+	}
+
+	load := &catalogLoad{done: make(chan struct{})}
+
+	r.loading = load
+	r.mu.Unlock()
+
+	snapshot, err := r.loadCatalog(ctx)
+	ownerCanceled := ctx.Err() != nil
+
+	if err != nil {
+		load.result = catalogResult{err: fmt.Errorf("resolve from stock catalog: refresh stock catalog: %w", err)}
+	} else {
+		load.result = catalogResult{snapshot: snapshot}
+	}
+
+	r.mu.Lock()
+
+	if load.result.err == nil {
+		r.snapshot = load.result.snapshot
+		r.failure = nil
+	} else if !ownerCanceled {
+		r.failure = &catalogFailure{
+			err:        load.result.err,
+			retryAfter: r.now().Add(max(r.catalogRequestInterval, minimumCatalogFailureCooldown)),
+		}
+	} else {
+		r.failure = nil
+	}
+
+	r.loading = nil
+
+	close(load.done)
+	r.mu.Unlock()
+
+	return load.result
 }
 
 func (r *Resolver) loadCatalog(ctx context.Context) (*catalogSnapshot, error) {

@@ -8,13 +8,14 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/park285/shared-go/v2/pkg/panicguard"
+
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 var errWorkerPoolClosePanic = errors.New("worker pool close panicked")
@@ -65,7 +66,7 @@ func (s *Service) CloseContext(ctx context.Context) error {
 	}
 
 	for _, target := range targets {
-		go runtimekit.RecoverLogged(logger, "worker_pool_close", func() {
+		go panicguard.Run(logger, panicguard.Goroutine, "worker_pool_close", func() {
 			closeErr := errWorkerPoolClosePanic
 
 			defer func() { result <- closeErr }()

@@ -140,9 +140,9 @@ func productionGoSources(t *testing.T) map[string]string {
 const envutilImportPath = "github.com/park285/shared-go/v2/pkg/envutil"
 
 var failClosedEnvWrapperFuncs = map[string]bool{
-	"secretFileOnly":   true,
-	"listOrSecretFile": true,
-	"mapOrSecretFile":  true,
+	"secretFileOnly":                true,
+	"listOrSecretFile":              true,
+	"orderedMapEntriesOrSecretFile": true,
 }
 
 func isFailClosedEnvWrapperDecl(decl ast.Decl) bool {
@@ -165,8 +165,16 @@ func failClosedEnvCallee(call *ast.CallExpr, envutilNames map[string]bool) (stri
 		return fun.Name, failClosedEnvWrapperFuncs[fun.Name]
 	case *ast.SelectorExpr:
 		pkg, isIdent := fun.X.(*ast.Ident)
+		if !isIdent || !envutilNames[pkg.Name] {
+			return "", false
+		}
 
-		return "envutil.StringOrSecretFile", isIdent && fun.Sel.Name == "StringOrSecretFile" && envutilNames[pkg.Name]
+		switch fun.Sel.Name {
+		case "List", "Map", "StringOrSecretFile":
+			return "envutil." + fun.Sel.Name, true
+		default:
+			return "", false
+		}
 	default:
 		return "", false
 	}
