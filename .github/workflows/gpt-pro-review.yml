@@ -18,6 +18,7 @@ concurrency:
 env:
   GOWORK: "off"
   GOTOOLCHAIN: local
+  NILAWAY_GOMEMLIMIT: "5GiB"
 
 jobs:
   go-verification:
