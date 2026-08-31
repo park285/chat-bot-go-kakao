@@ -14,7 +14,7 @@ PGSERVICEFILE=/dev/null PGDATABASE="$DATABASE_URL" \
 With the Compose PostgreSQL service, stream the host file over stdin because the repository path is not mounted in the container:
 
 ```bash
-docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f deploy/compose/infra.yml \
+CHATBOTGO_COMMON_ENV_FILE="$CHATBOTGO_COMMON_ENV_FILE" ./scripts/chatbotgo-compose.sh --infra \
   exec -T postgres psql -U postgres -d chatbot -f - \
   < scripts/db/maintenance/pg18-nickname-projection-index.sql
 ```

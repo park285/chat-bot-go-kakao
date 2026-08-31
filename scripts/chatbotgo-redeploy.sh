@@ -2,9 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COMPOSE_FILE="$ROOT_DIR/deploy/compose/chatbotgo.yml"
-INFRA_COMPOSE_FILE="$ROOT_DIR/deploy/compose/infra.yml"
 TIMEOUT_SECONDS=90
+MIGRATION_TIMEOUT_SECONDS=300
 BUILD_FLAG="--build"
 BUILD_NO_CACHE=0
 FOLLOW_LOGS=0
@@ -12,10 +11,12 @@ SKIP_HEALTH=0
 export CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}"
 export CHATBOTGO_BOT_ENV_FILE="${CHATBOTGO_BOT_ENV_FILE:-/etc/stack-secrets/chatbotgo/bot.env}"
 export CHATBOTGO_MIGRATOR_ENV_FILE="${CHATBOTGO_MIGRATOR_ENV_FILE:-/etc/stack-secrets/chatbotgo/migrator.env}"
+export CHATBOTGO_IMAGE_REF="${CHATBOTGO_IMAGE_REF:-chat-bot-go-kakao-chatbotgo-bot:local}"
 CHATBOTGO_EFFECTIVE_REQUIRED_KEYS=(DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_URL)
 
 . "$ROOT_DIR/scripts/lib/chatbotgo-runtime-env.sh"
 . "$ROOT_DIR/scripts/lib/chatbotgo-build-metadata.sh"
+. "$ROOT_DIR/scripts/lib/chatbotgo-image-candidate.sh"
 
 usage() {
   cat <<'EOF'
@@ -40,8 +41,8 @@ require_command() {
 }
 
 ensure_runtime_user_env() {
-  export CHATBOTGO_UID="${CHATBOTGO_UID:-$(runtime_user_id)}"
-  export CHATBOTGO_GID="${CHATBOTGO_GID:-$(runtime_group_id)}"
+  export CHATBOTGO_UID="${CHATBOTGO_UID:-$(chatbotgo_runtime_user_id)}"
+  export CHATBOTGO_GID="${CHATBOTGO_GID:-$(chatbotgo_runtime_group_id)}"
 
   if [[ "$CHATBOTGO_UID" == "0" || "$CHATBOTGO_GID" == "0" ]]; then
     echo "[chatbotgo-redeploy] refusing to run containers as root; set CHATBOTGO_UID/GID to a non-root runtime identity" >&2
@@ -52,33 +53,12 @@ ensure_runtime_user_env() {
   touch "$ROOT_DIR/logs/bot-chatbotgo.log"
 }
 
-runtime_user_id() {
-  if [[ -n "${SUDO_UID:-}" && "${SUDO_UID:-0}" != "0" ]]; then
-    printf '%s\n' "$SUDO_UID"
-    return
-  fi
-
-  id -u
-}
-
-runtime_group_id() {
-  local group_entry
-
-  group_entry="$(getent group chatbotgo-runtime 2>/dev/null || true)"
-  if [[ -n "$group_entry" ]]; then
-    printf '%s\n' "$group_entry" | awk -F: '{print $3}'
-    return
-  fi
-
-  id -g
-}
-
 compose() {
-  docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  "$ROOT_DIR/scripts/chatbotgo-compose.sh" "$@"
 }
 
 infra_compose() {
-  docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$INFRA_COMPOSE_FILE" "$@"
+  "$ROOT_DIR/scripts/chatbotgo-compose.sh" --infra "$@"
 }
 
 log_step() {
@@ -315,6 +295,7 @@ done
 require_command docker
 require_command curl
 require_command go
+require_command timeout
 
 cd "$ROOT_DIR"
 ensure_runtime_user_env
@@ -325,11 +306,11 @@ require_direct_infra_endpoints "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_
 require_cliproxy_ready "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"
 require_runtime_secret_files "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"
 BOT_INTERNAL_HEALTH_URL="$(chatbotgo_h3_probe_url /health)"
+configure_chatbotgo_build_metadata "$ROOT_DIR"
 
 log_step "redeploying chatbotgo stack"
 log_step "runtime uid/gid: ${CHATBOTGO_UID}:${CHATBOTGO_GID}"
 if [[ -n "$BUILD_FLAG" ]]; then
-  configure_chatbotgo_build_metadata "$ROOT_DIR"
   log_step "build provenance: version=${VERSION}, revision=${REVISION}; dependency versions and sums come from reviewed go.mod/go.sum"
   log_step "building go binaries on host"
   build_host_binaries_in_temp_dir
@@ -340,6 +321,8 @@ if [[ -n "$BUILD_FLAG" ]]; then
     compose build bot-chatbotgo
   fi
 fi
+
+resolve_and_bind_chatbotgo_candidate_image
 
 log_step "checking shared infra transition"
 guard_postgres_image_transition
@@ -364,8 +347,9 @@ run_postgres18_runtime_contract
 log_step "running schema migration"
 DATABASE_MIGRATION_URL="$CHATBOTGO_VALIDATED_MIGRATION_URL" \
 DATABASE_MIGRATION_URL_FILE='' \
-  compose --profile tools run --rm --no-deps \
-    -e DATABASE_MIGRATION_URL -e DATABASE_MIGRATION_URL_FILE db-migrate-chatbotgo
+  timeout --foreground --signal=TERM --kill-after=10s "${MIGRATION_TIMEOUT_SECONDS}s" \
+    "$ROOT_DIR/scripts/chatbotgo-compose.sh" --profile tools run --rm --no-deps \
+      -e DATABASE_MIGRATION_URL -e DATABASE_MIGRATION_URL_FILE db-migrate-chatbotgo
 
 log_step "starting chatbotgo services"
 compose up -d --force-recreate bot-chatbotgo
@@ -393,6 +377,10 @@ if (( SKIP_HEALTH == 0 )); then
 fi
 
 verify_container_binary_build_metadata "bot" "$BOT_CONTAINER_ID" "/app/chat-bot" "github.com/kapu/chat-bot-go-kakao/cmd/bot" || {
+  dump_failure_context
+  exit 1
+}
+verify_running_chatbotgo_candidate_image "$BOT_CONTAINER_ID" || {
   dump_failure_context
   exit 1
 }

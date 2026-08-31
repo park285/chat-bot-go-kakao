@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/park285/shared-go/v2/pkg/panicguard"
 	"github.com/valkey-io/valkey-go"
 )
 
@@ -89,7 +90,7 @@ func AcquireValkeyWriterGuard(ctx context.Context, client valkey.Client, key, to
 		renewRetryWait: waitWriterGuardRenewRetry,
 	}
 
-	go RecoverLogged(nil, "valkey_writer_guard_renew", func() {
+	go panicguard.Run(nil, panicguard.Goroutine, "valkey_writer_guard_renew", func() {
 		guard.renewLoop(loopCtx)
 	})
 

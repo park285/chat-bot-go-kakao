@@ -12,7 +12,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
+	"github.com/park285/shared-go/v2/pkg/panicguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/securitye2e"
 )
 
@@ -100,7 +101,7 @@ func startHTTPServer(ctx context.Context, addr string, handler http.Handler, req
 	}
 	running := &runningHTTPServer{server: server, listener: listener, done: make(chan error, 1)}
 
-	go runtimekit.RecoverLogged(nil, "garak_e2e_http_server", func() {
+	go panicguard.Run(nil, panicguard.Goroutine, "garak_e2e_http_server", func() {
 		defer close(running.done)
 
 		serveErr := server.Serve(listener)

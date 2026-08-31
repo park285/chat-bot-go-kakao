@@ -47,7 +47,7 @@ func TestIrisH3DialGuardOptionRejectsHostlessBaseURL(t *testing.T) {
 
 	for _, want := range []string{
 		"create Iris H3 dial guard option:",
-		"iris: H3 dial guard base URL must be absolute and include a host",
+		"iris: parse H3 dial guard base URL: base endpoint must include a host",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("irisClientOptionsFromConfig() error = %q, want it to contain %q", err, want)

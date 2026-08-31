@@ -83,8 +83,8 @@ func TestRepositoryReadySnapshotUsesClaimDueAndOrderingPredicate(t *testing.T) {
 		t.Fatalf("ReadReadySnapshot() error = %v", err)
 	}
 
-	if snapshot.Depth != 2 || snapshot.OldestAge < 2*time.Minute {
-		t.Fatalf("ReadReadySnapshot() = %#v, want two claimable rows and oldest age >= 2m", snapshot)
+	if snapshot.Depth != 3 || snapshot.OldestAge < 2*time.Minute {
+		t.Fatalf("ReadReadySnapshot() = %#v, want three claimable rows and oldest age >= 2m", snapshot)
 	}
 }
 

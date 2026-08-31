@@ -8,15 +8,17 @@ import (
 	"github.com/park285/shared-go/v2/pkg/envutil"
 )
 
-// 이 패키지는 오류 문맥과 기존 fallback 인자를 보존하기 위해 collection wrapper를
-// 유지하지만, 파일 읽기는 shared-go의 strict StringOrSecretFile 한 경로만 사용한다.
 func listOrSecretFile(key, fallback string) ([]string, error) {
-	raw, err := envutil.StringOrSecretFile(key, fallback)
+	values, err := envutil.List(key)
 	if err != nil {
-		return nil, fmt.Errorf("resolve %s_FILE: %w", key, err)
+		return nil, fmt.Errorf("load %s list: %w", key, err)
 	}
 
-	return parseEnvList(raw), nil
+	if values == nil && fallback != "" {
+		return []string{fallback}, nil
+	}
+
+	return values, nil
 }
 
 type envMapEntry struct {
@@ -24,7 +26,7 @@ type envMapEntry struct {
 	value string
 }
 
-func mapOrSecretFile(key string) ([]envMapEntry, error) {
+func orderedMapEntriesOrSecretFile(key string) ([]envMapEntry, error) {
 	raw, err := envutil.StringOrSecretFile(key, "")
 	if err != nil {
 		return nil, fmt.Errorf("resolve %s_FILE: %w", key, err)
@@ -36,48 +38,6 @@ func mapOrSecretFile(key string) ([]envMapEntry, error) {
 	}
 
 	return entries, nil
-}
-
-func envMapFromEntries(entries []envMapEntry) map[string]string {
-	if len(entries) == 0 {
-		return nil
-	}
-
-	out := make(map[string]string, len(entries))
-	for _, entry := range entries {
-		out[entry.key] = entry.value
-	}
-
-	return out
-}
-
-func parseEnvList(raw string) []string {
-	if raw == "" {
-		return nil
-	}
-
-	parts := strings.FieldsFunc(raw, func(r rune) bool {
-		return r == ',' || r == '\n' || r == '\r' || r == '\t' || r == ' '
-	})
-	out := make([]string, 0, len(parts))
-
-	seen := make(map[string]struct{}, len(parts))
-
-	for _, part := range parts {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-
-		if _, ok := seen[part]; ok {
-			continue
-		}
-
-		seen[part] = struct{}{}
-		out = append(out, part)
-	}
-
-	return out
 }
 
 func parseEnvMapEntries(raw string) ([]envMapEntry, error) {

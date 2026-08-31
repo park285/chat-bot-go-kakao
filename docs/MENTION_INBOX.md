@@ -69,7 +69,7 @@ Claim ID는 `room_id`, target user ID, return message ID의 canonical 조합을 
 
 일반 메시지는 `메시지로 이동`, 쓰레드 루트와 자식은 `쓰레드로 이동`으로 표시합니다. 기존 row 또는 잘못된 thread metadata처럼 원문 문맥이 확정되지 않은 항목은 `위치 확인 불가`만 표시하고 링크를 만들지 않습니다. digest를 게시할 reply thread와 각 멘션의 원문 thread 문맥은 서로 다른 필드이며, 한쪽을 다른 쪽으로 추론하지 않습니다.
 
-`short.holoshi.com`은 각 경로를 임의 입력 없이 고정된 `kakaotalk://chats/` target으로만 변환합니다. `/k/`는 `GET`과 일반 KakaoTalk 인앱 User-Agent만 허용하고, Kakao preview scraper를 먼저 거부하며, `HEAD`, 다른 method, 비카카오 User-Agent, query string, 비정규 path에는 `Location`을 보내지 않습니다. `/k` access log는 식별자 유출을 막기 위해 비활성화하고 응답은 `no-store`, `no-referrer`, `Vary: User-Agent`, `X-Robots-Tag`를 포함합니다. User-Agent는 위조할 수 있으므로 이 경계는 알려진 preview와 일반 crawler를 억제할 뿐 인증이나 완전한 봇 차단이 아닙니다.
+`short.holoshi.com`은 각 경로를 임의 입력 없이 고정된 `kakaotalk://chats/` target으로만 변환합니다. `/k/`는 유효한 경로의 `GET`을 User-Agent와 무관하게 허용하고 Kakao preview scraper를 먼저 거부하며, `HEAD`, 다른 method, query string, 비정규 path에는 `Location`을 보내지 않습니다. `/k` access log는 식별자 유출을 막기 위해 비활성화하고 응답은 `no-store`, `no-referrer`, `Vary: User-Agent`, `X-Robots-Tag`를 포함합니다. User-Agent는 위조할 수 있으므로 scraper 판정은 알려진 preview를 억제할 뿐 인증이나 완전한 봇 차단이 아닙니다.
 
 원문이나 renderer는 `redirect.zugu.io`, raw custom scheme, 임의 scheme·host·URL, 사용자 제공 redirect target을 사용하지 않습니다.
 

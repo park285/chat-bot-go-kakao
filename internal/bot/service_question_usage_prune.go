@@ -8,8 +8,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/park285/shared-go/v2/pkg/panicguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
-	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 const (
@@ -35,7 +36,7 @@ func startQuestionUsagePruner(s *Service, interval time.Duration) *questionUsage
 	ctx, cancel := context.WithCancel(context.Background()) //nolint:gosec // cancel은 lifecycle.stop이 소유한다.
 	lifecycle := &questionUsagePruneLifecycle{cancel: cancel, done: make(chan struct{})}
 
-	go runtimekit.RecoverLogged(s.logger, "question_usage_pruner", func() {
+	go panicguard.Run(s.logger, panicguard.Goroutine, "question_usage_pruner", func() {
 		defer close(lifecycle.done)
 
 		runQuestionUsagePruneLoop(ctx, s, interval)

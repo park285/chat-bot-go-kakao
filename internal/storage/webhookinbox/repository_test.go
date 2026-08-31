@@ -2,6 +2,7 @@ package webhookinbox
 
 import (
 	"crypto/sha256"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -164,7 +165,7 @@ func TestRepositoryRetryDeadAndLeaseRecovery(t *testing.T) {
 		t.Fatalf("age processing claim: %v", execErr)
 	}
 
-	recovery, err := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Minute), 3)
+	recovery, err := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Minute), 3, 1000)
 	if err != nil || recovery != (RecoveryResult{Retried: 1}) {
 		t.Fatalf("RecoverExpiredClaims() = %#v, %v, want one retry, nil", recovery, err)
 	}
@@ -251,13 +252,404 @@ func TestRepositoryBacklogAndStaleTransitions(t *testing.T) {
 		t.Fatalf("ReadBacklogSnapshot() = %#v, %v", snapshot, err)
 	}
 
-	marked, err := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Minute))
+	marked, err := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Minute), 1000)
 	if err != nil || marked != 1 {
 		t.Fatalf("MarkStaleBefore() = %d, %v, want 1, nil", marked, err)
 	}
 
 	assertInboxStatusCount(t, db, "stale", 1)
 	assertInboxPayloadRedacted(t, db, "stale")
+}
+
+func TestRepositoryRecoveryIsBoundedSkipsLocksAndConverges(t *testing.T) {
+	repo, db := newTestRepository(t)
+	now := time.Now().UTC()
+
+	if _, err := db.Exec(t.Context(), `
+		INSERT INTO webhook_inbox (
+			message_id, ordering_key, ordering_partition, payload, status, attempts, claimed_at, created_at, updated_at
+		)
+		SELECT
+			'recover-' || value, 'recover-order-' || value, 'recover-partition-' || value,
+			'{}'::jsonb, 'processing', 1, $1::timestamptz - (value * INTERVAL '1 second'), $2, $2
+		FROM generate_series(1, 3) AS value
+	`, now.Add(-time.Hour), now); err != nil {
+		t.Fatalf("insert recovery rows: %v", err)
+	}
+
+	recoveryLock, err := db.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("begin recovery lock: %v", err)
+	}
+
+	if _, lockErr := recoveryLock.Exec(t.Context(), `SELECT id FROM webhook_inbox WHERE message_id = 'recover-3' FOR UPDATE`); lockErr != nil {
+		t.Fatalf("lock oldest recovery row: %v", lockErr)
+	}
+
+	recovery, err := repo.RecoverExpiredClaims(t.Context(), now.Add(-time.Minute), 3, 2)
+	if err != nil || recovery != (RecoveryResult{Retried: 2}) {
+		t.Fatalf("locked RecoverExpiredClaims() = %#v, %v, want two unlocked rows", recovery, err)
+	}
+
+	if commitErr := recoveryLock.Commit(t.Context()); commitErr != nil {
+		t.Fatalf("commit recovery lock: %v", commitErr)
+	}
+
+	recovery, err = repo.RecoverExpiredClaims(t.Context(), now.Add(-time.Minute), 3, 2)
+	if err != nil || recovery != (RecoveryResult{Retried: 1}) {
+		t.Fatalf("second RecoverExpiredClaims() = %#v, %v, want locked remainder", recovery, err)
+	}
+
+	recovery, err = repo.RecoverExpiredClaims(t.Context(), now.Add(-time.Minute), 3, 2)
+	if err != nil || recovery != (RecoveryResult{}) {
+		t.Fatalf("converged RecoverExpiredClaims() = %#v, %v, want empty", recovery, err)
+	}
+}
+
+func TestRepositoryStaleSweepIsBoundedSkipsLocksAndConverges(t *testing.T) {
+	repo, db := newTestRepository(t)
+	now := time.Now().UTC()
+
+	if _, insertErr := db.Exec(t.Context(), `
+		INSERT INTO webhook_inbox (
+			message_id, ordering_key, ordering_partition, payload, status, created_at, updated_at
+		)
+		SELECT
+			'stale-' || value, 'stale-order-' || value, 'stale-partition-' || value,
+			'{}'::jsonb, CASE WHEN value % 2 = 0 THEN 'retry' ELSE 'pending' END,
+			$1::timestamptz + (value * INTERVAL '1 second'), $1
+		FROM generate_series(1, 12) AS value
+	`, now.Add(-3*time.Hour)); insertErr != nil {
+		t.Fatalf("insert stale rows: %v", insertErr)
+	}
+
+	staleLock, err := db.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("begin stale lock: %v", err)
+	}
+
+	if _, lockErr := staleLock.Exec(t.Context(), `
+		SELECT id
+		FROM webhook_inbox
+		WHERE message_id LIKE 'stale-%'
+		ORDER BY created_at, id
+		LIMIT 5
+		FOR UPDATE`); lockErr != nil {
+		t.Fatalf("lock more than twice the stale batch size: %v", lockErr)
+	}
+
+	marked, err := repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 2)
+	if err != nil || marked != 0 {
+		t.Fatalf("locked MarkStaleBefore() = %d, %v, want bounded preselection underfill", marked, err)
+	}
+
+	if commitErr := staleLock.Commit(t.Context()); commitErr != nil {
+		t.Fatalf("commit stale lock: %v", commitErr)
+	}
+
+	var swept int64
+
+	for range 6 {
+		marked, err = repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 2)
+		if err != nil || marked < 1 || marked > 2 {
+			t.Fatalf("repeat MarkStaleBefore() = %d, %v, want bounded progress", marked, err)
+		}
+
+		swept += marked
+	}
+
+	if swept != 12 {
+		t.Fatalf("repeat stale sweep rows = %d, want all 12 remaining rows", swept)
+	}
+
+	marked, err = repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 2)
+	if err != nil || marked != 0 {
+		t.Fatalf("converged MarkStaleBefore() = %d, %v, want empty", marked, err)
+	}
+}
+
+func TestRepositoryStaleSweepRechecksConcurrentStatusTransition(t *testing.T) {
+	repo, db := newTestRepository(t)
+	now := time.Now().UTC()
+
+	if _, err := db.Exec(t.Context(), `
+		INSERT INTO webhook_inbox (
+			message_id, ordering_key, ordering_partition, payload, status, attempts, created_at, updated_at
+		) VALUES ('transitioning', 'transitioning-order', 'transitioning-partition', '{}'::jsonb, 'pending', 1, $1, $1)
+	`, now.Add(-time.Hour)); err != nil {
+		t.Fatalf("insert transitioning row: %v", err)
+	}
+
+	transition, err := db.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("begin concurrent transition: %v", err)
+	}
+
+	if _, updateErr := transition.Exec(t.Context(), `
+		UPDATE webhook_inbox
+		SET status = 'processing', claimed_at = $1, updated_at = $1
+		WHERE message_id = 'transitioning'
+	`, now); updateErr != nil {
+		t.Fatalf("move candidate to processing while locked: %v", updateErr)
+	}
+
+	marked, err := repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 1)
+	if err != nil || marked != 0 {
+		t.Fatalf("MarkStaleBefore() during concurrent transition = %d, %v, want no overwrite", marked, err)
+	}
+
+	if commitErr := transition.Commit(t.Context()); commitErr != nil {
+		t.Fatalf("commit concurrent transition: %v", commitErr)
+	}
+
+	var status string
+
+	if err := db.QueryRow(t.Context(), `SELECT status FROM webhook_inbox WHERE message_id = 'transitioning'`).Scan(&status); err != nil {
+		t.Fatalf("read transitioned status: %v", err)
+	}
+
+	if status != "processing" {
+		t.Fatalf("transitioned status = %q, want processing preserved", status)
+	}
+}
+
+func TestRepositoryStaleSweepSelectsGlobalOldestAcrossStatuses(t *testing.T) {
+	repo, db := newTestRepository(t)
+	now := time.Now().UTC()
+
+	if _, err := db.Exec(t.Context(), `
+		INSERT INTO webhook_inbox (message_id, ordering_key, ordering_partition, payload, status, created_at, updated_at)
+		VALUES
+			('old-retry', 'old-retry-order', 'old-retry-partition', '{}'::jsonb, 'retry', $1, $1),
+			('newer-pending', 'newer-pending-order', 'newer-pending-partition', '{}'::jsonb, 'pending', $2, $2)
+	`, now.Add(-2*time.Hour), now.Add(-time.Hour)); err != nil {
+		t.Fatalf("insert cross-status stale rows: %v", err)
+	}
+
+	marked, err := repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 1)
+	if err != nil || marked != 1 {
+		t.Fatalf("MarkStaleBefore() = %d, %v, want global oldest row", marked, err)
+	}
+
+	var retryStatus, pendingStatus string
+
+	if err := db.QueryRow(t.Context(), `
+		SELECT
+			max(status) FILTER (WHERE message_id = 'old-retry'),
+			max(status) FILTER (WHERE message_id = 'newer-pending')
+		FROM webhook_inbox
+	`).Scan(&retryStatus, &pendingStatus); err != nil {
+		t.Fatalf("read cross-status results: %v", err)
+	}
+
+	if retryStatus != "stale" || pendingStatus != "pending" {
+		t.Fatalf("cross-status results = retry %q, pending %q; want global oldest retry only", retryStatus, pendingStatus)
+	}
+}
+
+func TestRepositoryMaintenancePlansStayIndexBoundedAtScale(t *testing.T) {
+	_, db := newTestRepository(t)
+	now := time.Now().UTC()
+
+	if _, err := db.Exec(t.Context(), `
+		INSERT INTO webhook_inbox (
+			message_id, ordering_key, ordering_partition, payload, status, attempts,
+			available_at, claimed_at, created_at, updated_at
+		)
+		SELECT
+			'plan-' || value, 'plan-order-' || value, 'plan-partition-' || value, '{}'::jsonb,
+			CASE value % 3 WHEN 0 THEN 'processing' WHEN 1 THEN 'pending' ELSE 'retry' END,
+			1, $1::timestamptz + (value * INTERVAL '1 millisecond'),
+			CASE WHEN value % 3 = 0 THEN $1::timestamptz + (value * INTERVAL '1 millisecond') ELSE NULL END,
+			$1::timestamptz + (value * INTERVAL '1 millisecond'), $1::timestamptz
+		FROM generate_series(1, 100000) AS value
+	`, now.Add(-2*time.Hour)); err != nil {
+		t.Fatalf("insert maintenance plan fixture: %v", err)
+	}
+
+	if _, err := db.Exec(t.Context(), "ANALYZE webhook_inbox"); err != nil {
+		t.Fatalf("analyze maintenance plan fixture: %v", err)
+	}
+
+	stalePlan := explainMaintenanceQuery(
+		t,
+		db,
+		queryMarkStaleBefore,
+		now.Add(-time.Minute),
+		1000,
+	)
+	assertBoundedMaintenancePlan(t, stalePlan, "idx_webhook_inbox_backlog_snapshot", 2)
+
+	recoveryPlan := explainMaintenanceQuery(
+		t,
+		db,
+		queryRecoverExpiredClaims,
+		now.Add(-time.Minute),
+		3,
+		1000,
+	)
+	assertBoundedMaintenancePlan(t, recoveryPlan, "idx_webhook_inbox_processing_lease", 1)
+}
+
+func TestRepositoryStaleCandidateScansStopAtLimitForEqualTimestamps(t *testing.T) {
+	_, db := newTestRepository(t)
+	now := time.Now().UTC()
+
+	const limit = 1000
+
+	if _, err := db.Exec(t.Context(), `
+		INSERT INTO webhook_inbox (
+			message_id, ordering_key, ordering_partition, payload, status, created_at, updated_at
+		)
+		SELECT
+			'equal-time-' || value,
+			'equal-order-' || value,
+			'equal-partition-' || value,
+			'{}'::jsonb,
+			CASE WHEN value <= 50000 THEN 'pending' ELSE 'retry' END,
+			$1,
+			$1
+		FROM generate_series(1, 100000) AS value
+	`, now.Add(-2*time.Hour)); err != nil {
+		t.Fatalf("insert equal-timestamp maintenance fixture: %v", err)
+	}
+
+	if _, err := db.Exec(t.Context(), "ANALYZE webhook_inbox"); err != nil {
+		t.Fatalf("analyze equal-timestamp maintenance fixture: %v", err)
+	}
+
+	plan := explainMaintenanceJSON(t, db, queryMarkStaleBefore, now.Add(-time.Minute), limit)
+	assertEqualTimestampStalePlan(t, plan, limit)
+}
+
+type explainPlanDocument struct {
+	Plan explainPlanNode `json:"Plan"`
+}
+
+type explainPlanNode struct {
+	NodeType    string            `json:"Node Type"`
+	IndexName   string            `json:"Index Name"`
+	ActualRows  float64           `json:"Actual Rows"`
+	ActualLoops float64           `json:"Actual Loops"`
+	Plans       []explainPlanNode `json:"Plans"`
+}
+
+func explainMaintenanceJSON(t *testing.T, db *pgxpool.Pool, query string, args ...any) explainPlanNode {
+	t.Helper()
+
+	var raw []byte
+
+	if err := db.QueryRow(
+		t.Context(),
+		"EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, SUMMARY OFF, FORMAT JSON) "+query,
+		args...,
+	).Scan(&raw); err != nil {
+		t.Fatalf("explain maintenance query as JSON: %v", err)
+	}
+
+	var documents []explainPlanDocument
+
+	if err := jsonv2.Unmarshal(raw, &documents); err != nil {
+		t.Fatalf("decode maintenance JSON plan: %v", err)
+	}
+
+	if len(documents) != 1 {
+		t.Fatalf("maintenance plan documents = %d, want 1", len(documents))
+	}
+
+	return documents[0].Plan
+}
+
+func assertEqualTimestampStalePlan(t *testing.T, plan explainPlanNode, limit int) {
+	t.Helper()
+
+	var candidateScans int
+
+	visitExplainPlan(plan, func(node explainPlanNode) {
+		if node.NodeType == "Incremental Sort" {
+			t.Fatalf("equal-timestamp stale plan contains Incremental Sort: %#v", node)
+		}
+
+		if node.NodeType == "Sort" && node.ActualRows*node.ActualLoops > float64(2*limit) {
+			t.Fatalf("equal-timestamp stale sort rows x loops = %.0f, want <= %d", node.ActualRows*node.ActualLoops, 2*limit)
+		}
+
+		if node.IndexName != "idx_webhook_inbox_backlog_snapshot" {
+			return
+		}
+
+		candidateScans++
+		t.Logf(
+			"candidate index scan %d actual_rows=%.0f actual_loops=%.0f rows_x_loops=%.0f",
+			candidateScans,
+			node.ActualRows,
+			node.ActualLoops,
+			node.ActualRows*node.ActualLoops,
+		)
+
+		if scanned := node.ActualRows * node.ActualLoops; scanned > float64(limit) {
+			t.Fatalf("candidate index rows x loops = %.0f, want <= %d", scanned, limit)
+		}
+	})
+
+	if candidateScans != 2 {
+		t.Fatalf("candidate index scans = %d, want one pending and one retry scan", candidateScans)
+	}
+}
+
+func visitExplainPlan(node explainPlanNode, visit func(explainPlanNode)) {
+	visit(node)
+
+	for _, child := range node.Plans {
+		visitExplainPlan(child, visit)
+	}
+}
+
+func explainMaintenanceQuery(t *testing.T, db *pgxpool.Pool, query string, args ...any) string {
+	t.Helper()
+
+	rows, err := db.Query(t.Context(), "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, SUMMARY OFF) "+query, args...)
+	if err != nil {
+		t.Fatalf("explain maintenance query: %v", err)
+	}
+	defer rows.Close()
+
+	var plan strings.Builder
+
+	for rows.Next() {
+		var line string
+
+		if err := rows.Scan(&line); err != nil {
+			t.Fatalf("scan maintenance plan: %v", err)
+		}
+
+		plan.WriteString(line)
+		plan.WriteByte('\n')
+	}
+
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate maintenance plan: %v", err)
+	}
+
+	return plan.String()
+}
+
+func assertBoundedMaintenancePlan(t *testing.T, plan, candidateIndex string, minimumCandidateScans int) {
+	t.Helper()
+
+	if got := strings.Count(plan, candidateIndex); got < minimumCandidateScans {
+		t.Fatalf("maintenance plan uses %s %d times, want at least %d:\n%s", candidateIndex, got, minimumCandidateScans, plan)
+	}
+
+	if !strings.Contains(plan, "webhook_inbox_pkey") {
+		t.Fatalf("maintenance plan lacks bounded primary-key lookup:\n%s", plan)
+	}
+
+	for _, forbidden := range []string{"Seq Scan on webhook_inbox", "external merge"} {
+		if strings.Contains(plan, forbidden) {
+			t.Fatalf("maintenance plan contains %q:\n%s", forbidden, plan)
+		}
+	}
 }
 
 func newTestRepository(t *testing.T, options ...RepositoryOption) (*Repository, *pgxpool.Pool) {

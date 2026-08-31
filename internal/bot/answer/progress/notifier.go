@@ -7,10 +7,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/park285/shared-go/v2/pkg/panicguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 type Notifier struct {
@@ -27,7 +28,7 @@ func (n Notifier) Run(
 	var notifierWG sync.WaitGroup
 
 	notifierWG.Go(func() {
-		runtimekit.RecoverLogged(n.Deps.Logger, "stream_notifiers", func() {
+		panicguard.Run(n.Deps.Logger, panicguard.Goroutine, "stream_notifiers", func() {
 			n.RunStream(ctx, meta, doneCh)
 		})
 	})

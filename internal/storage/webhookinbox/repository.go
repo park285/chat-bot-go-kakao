@@ -308,14 +308,18 @@ func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) 
 	return result, nil
 }
 
-func (r *Repository) RecoverExpiredClaims(ctx context.Context, before time.Time, maxAttempts int) (RecoveryResult, error) {
+func (r *Repository) RecoverExpiredClaims(ctx context.Context, before time.Time, maxAttempts, limit int) (RecoveryResult, error) {
 	if r == nil || r.pool == nil {
 		return RecoveryResult{}, errors.New("webhook inbox repository unavailable")
 	}
 
+	if limit < 1 {
+		return RecoveryResult{}, nil
+	}
+
 	var result RecoveryResult
 
-	if err := r.pool.QueryRow(ctx, queryRecoverExpiredClaims, before.UTC(), maxAttempts).
+	if err := r.pool.QueryRow(ctx, queryRecoverExpiredClaims, before.UTC(), maxAttempts, limit).
 		Scan(&result.Retried, &result.Dead); err != nil {
 		return RecoveryResult{}, fmt.Errorf("recover expired webhook inbox claims: %w", err)
 	}
@@ -323,12 +327,16 @@ func (r *Repository) RecoverExpiredClaims(ctx context.Context, before time.Time,
 	return result, nil
 }
 
-func (r *Repository) MarkStaleBefore(ctx context.Context, before time.Time) (int64, error) {
+func (r *Repository) MarkStaleBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
 	if r == nil || r.pool == nil {
 		return 0, errors.New("webhook inbox repository unavailable")
 	}
 
-	tag, err := r.pool.Exec(ctx, queryMarkStaleBefore, before.UTC())
+	if limit < 1 {
+		return 0, nil
+	}
+
+	tag, err := r.pool.Exec(ctx, queryMarkStaleBefore, before.UTC(), limit)
 	if err != nil {
 		return 0, fmt.Errorf("mark stale webhook inbox rows: %w", err)
 	}

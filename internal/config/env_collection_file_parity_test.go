@@ -43,7 +43,7 @@ func TestListOrSecretFileMatchesEnvutilListSemanticsFromFile(t *testing.T) {
 	}
 }
 
-func TestMapOrSecretFileStrictParsingFromFile(t *testing.T) {
+func TestOrderedMapEntriesOrSecretFileStrictParsingFromFile(t *testing.T) {
 	const key = "CHATBOTGO_MAP_FILE_PARITY_PROBE"
 
 	dir := t.TempDir()
@@ -66,7 +66,7 @@ func TestMapOrSecretFileStrictParsingFromFile(t *testing.T) {
 			t.Setenv(key, "")
 			t.Setenv(key+"_FILE", path)
 
-			got, err := mapOrSecretFile(key)
+			got, err := orderedMapEntriesOrSecretFile(key)
 
 			if len(sample.wantErr) != 0 {
 				assertErrorContainsAll(t, err, append([]string{"parse " + key}, sample.wantErr...)...)
@@ -75,11 +75,11 @@ func TestMapOrSecretFileStrictParsingFromFile(t *testing.T) {
 			}
 
 			if err != nil {
-				t.Fatalf("mapOrSecretFile(file %q) error = %v", sample.raw, err)
+				t.Fatalf("orderedMapEntriesOrSecretFile(file %q) error = %v", sample.raw, err)
 			}
 
-			if !maps.Equal(envMapFromEntries(got), want) {
-				t.Fatalf("mapOrSecretFile(file %q) = %#v, want inline parity %#v", sample.raw, got, want)
+			if !maps.Equal(envMapEntriesToMap(got), want) {
+				t.Fatalf("orderedMapEntriesOrSecretFile(file %q) = %#v, want inline parity %#v", sample.raw, got, want)
 			}
 		})
 	}

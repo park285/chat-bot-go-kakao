@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -17,8 +18,7 @@ import (
 )
 
 const (
-	testOAuthPath     = "/oauth2/token"
-	testPricesPath    = "/api/v1/prices"
+	testOrdersPath    = "/api/v1/orders"
 	testSamsungSymbol = "005930"
 )
 
@@ -29,7 +29,7 @@ func TestClientReadFlowReusesToken(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case testOAuthPath:
+		case operationPath(t, operationToken):
 			tokenCalls.Add(1)
 
 			if err := r.ParseForm(); err != nil {
@@ -42,11 +42,11 @@ func TestClientReadFlowReusesToken(t *testing.T) {
 			assert.Equal(t, "client-id", r.Form.Get("client_id"))
 			assert.Equal(t, "client-secret", r.Form.Get("client_secret"))
 			writeJSON(t, w, `{"access_token":"token-1","token_type":"Bearer","expires_in":86400}`)
-		case "/api/v1/stocks":
+		case operationPath(t, operationStocks):
 			assertBearer(t, r, "token-1")
 			assert.Equal(t, testSamsungSymbol, r.URL.Query().Get("symbols"))
 			writeJSON(t, w, stockResponseJSON)
-		case testPricesPath:
+		case operationPath(t, operationPrices):
 			assertBearer(t, r, "token-1")
 			writeJSON(t, w, priceResponseJSON)
 		default:
@@ -69,6 +69,115 @@ func TestClientReadFlowReusesToken(t *testing.T) {
 	assert.EqualValues(t, 1, tokenCalls.Load())
 }
 
+func TestClientRejectsUnpinnedOperationsBeforeLimiterAndNetwork(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		method string
+		path   string
+	}{
+		{method: http.MethodGet, path: testOrdersPath},
+		{method: http.MethodPost, path: testOrdersPath},
+		{method: http.MethodPut, path: testOrdersPath},
+		{method: http.MethodPatch, path: testOrdersPath},
+		{method: http.MethodDelete, path: testOrdersPath},
+		{method: http.MethodPost, path: operationPath(t, operationPrices)},
+	}
+
+	for _, test := range tests {
+		t.Run(test.method+" "+test.path, func(t *testing.T) {
+			t.Parallel()
+
+			var (
+				limiterCalls atomic.Int32
+				networkCalls atomic.Int32
+			)
+
+			client := newContractTestClient(t, &networkCalls)
+			armContractTestLimiters(client, &limiterCalls)
+
+			_, _, _, err := client.execute(t.Context(), test.method, test.path, nil, nil, "token")
+			require.ErrorIs(t, err, errOperationNotAllowed)
+			assert.Zero(t, limiterCalls.Load())
+			assert.Zero(t, networkCalls.Load())
+		})
+	}
+}
+
+func TestClientAllowsOnlyExactOAuthClientCredentialsRequest(t *testing.T) {
+	t.Parallel()
+
+	exactForm := url.Values{
+		"grant_type":    {tokenAuthorization},
+		"client_id":     {"client-id"},
+		"client_secret": {"client-secret"},
+	}
+
+	tests := []struct {
+		name  string
+		query url.Values
+		form  url.Values
+		token string
+	}{
+		{name: "missing form"},
+		{name: "unexpected query", query: url.Values{"scope": {"read"}}, form: exactForm},
+		{name: "unexpected bearer", form: exactForm, token: "token"},
+		{name: "wrong grant", form: url.Values{"grant_type": {"password"}, "client_id": {"client-id"}, "client_secret": {"client-secret"}}},
+		{name: "extra field", form: url.Values{"grant_type": {tokenAuthorization}, "client_id": {"client-id"}, "client_secret": {"client-secret"}, "scope": {"read"}}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			var (
+				limiterCalls atomic.Int32
+				networkCalls atomic.Int32
+			)
+
+			client := newContractTestClient(t, &networkCalls)
+			armContractTestLimiters(client, &limiterCalls)
+
+			_, _, _, err := client.execute(t.Context(), http.MethodPost, operationPath(t, operationToken), test.query, test.form, test.token)
+			require.Error(t, err)
+			assert.Zero(t, limiterCalls.Load())
+			assert.Zero(t, networkCalls.Load())
+		})
+	}
+
+	var networkCalls atomic.Int32
+
+	client := newContractTestClient(t, &networkCalls)
+	status, _, _, err := client.execute(t.Context(), http.MethodPost, operationPath(t, operationToken), nil, exactForm, "")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, status)
+	assert.EqualValues(t, 1, networkCalls.Load())
+}
+
+func TestClientAllowsEveryPinnedBusinessOperation(t *testing.T) {
+	t.Parallel()
+
+	var networkCalls atomic.Int32
+
+	client := newContractTestClient(t, &networkCalls)
+
+	var businessOperations int
+
+	for _, operation := range runtimeOperations {
+		if operation.contract.Auth != readAuthorization {
+			continue
+		}
+
+		businessOperations++
+
+		status, _, _, err := client.execute(t.Context(), operation.contract.Method, operation.contract.Path, nil, nil, "token")
+		require.NoErrorf(t, err, "%s %s", operation.contract.Method, operation.contract.Path)
+		assert.Equal(t, http.StatusOK, status)
+	}
+
+	assert.EqualValues(t, businessOperations, networkCalls.Load())
+}
+
 func TestClientConcurrentTokenAcquisitionIsCoalesced(t *testing.T) {
 	t.Parallel()
 
@@ -76,10 +185,10 @@ func TestClientConcurrentTokenAcquisitionIsCoalesced(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case testOAuthPath:
+		case operationPath(t, operationToken):
 			tokenCalls.Add(1)
 			writeJSON(t, w, `{"access_token":"shared-token","token_type":"Bearer","expires_in":86400}`)
-		case testPricesPath:
+		case operationPath(t, operationPrices):
 			assertBearer(t, r, "shared-token")
 			writeJSON(t, w, priceResponseJSON)
 		default:
@@ -120,10 +229,10 @@ func TestClientRefreshesTokenOnceAfterUnauthorizedGET(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case testOAuthPath:
+		case operationPath(t, operationToken):
 			call := tokenCalls.Add(1)
 			writeJSON(t, w, fmt.Sprintf(`{"access_token":"token-%d","token_type":"Bearer","expires_in":86400}`, call))
-		case testPricesPath:
+		case operationPath(t, operationPrices):
 			priceCalls.Add(1)
 
 			if r.Header.Get("Authorization") == "Bearer token-1" {
@@ -158,10 +267,10 @@ func TestClientStopsAfterSecondUnauthorized(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case testOAuthPath:
+		case operationPath(t, operationToken):
 			call := tokenCalls.Add(1)
 			writeJSON(t, w, fmt.Sprintf(`{"access_token":"token-%d","token_type":"Bearer","expires_in":86400}`, call))
-		case testPricesPath:
+		case operationPath(t, operationPrices):
 			priceCalls.Add(1)
 			writeAPIError(t, w, http.StatusUnauthorized, "invalid-token")
 		default:
@@ -204,9 +313,9 @@ func TestClientDoesNotRetryTerminalStatuses(t *testing.T) {
 
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
-				case testOAuthPath:
+				case operationPath(t, operationToken):
 					writeJSON(t, w, `{"access_token":"token","token_type":"Bearer","expires_in":86400}`)
-				case testPricesPath:
+				case operationPath(t, operationPrices):
 					calls.Add(1)
 
 					if test.retryAfter != "" {
@@ -244,9 +353,9 @@ func TestClientDecodesGzipAPIError(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case testOAuthPath:
+		case operationPath(t, operationToken):
 			writeJSON(t, w, `{"access_token":"token","token_type":"Bearer","expires_in":86400}`)
-		case "/api/v1/candles":
+		case operationPath(t, operationCandles):
 			w.Header().Set("Content-Type", "application/json;charset=UTF-8")
 			w.Header().Set("Content-Encoding", "gzip")
 			w.Header().Set("X-Request-Id", "request-id")
@@ -286,9 +395,9 @@ func TestClientPreservesHTTPClassForNonJSONError(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case testOAuthPath:
+		case operationPath(t, operationToken):
 			writeJSON(t, w, `{"access_token":"token","token_type":"Bearer","expires_in":86400}`)
-		case testPricesPath:
+		case operationPath(t, operationPrices):
 			w.WriteHeader(http.StatusTooManyRequests)
 			writeBody(t, w, "not json")
 		default:
@@ -313,9 +422,9 @@ func TestClientSendsInclusiveCandleCursor(t *testing.T) {
 	before := time.Date(2026, time.March, 25, 9, 0, 0, 0, time.FixedZone("KST", 9*60*60))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case testOAuthPath:
+		case operationPath(t, operationToken):
 			writeJSON(t, w, `{"access_token":"token","token_type":"Bearer","expires_in":86400}`)
-		case "/api/v1/candles":
+		case operationPath(t, operationCandles):
 			assert.Equal(t, testSamsungSymbol, r.URL.Query().Get("symbol"))
 			assert.Equal(t, "1d", r.URL.Query().Get("interval"))
 			assert.Equal(t, "200", r.URL.Query().Get("count"))
@@ -341,7 +450,7 @@ func TestClientRejectsMissingRequiredField(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == testOAuthPath {
+		if r.URL.Path == operationPath(t, operationToken) {
 			writeJSON(t, w, `{"access_token":"token","token_type":"Bearer","expires_in":86400}`)
 
 			return
@@ -400,6 +509,65 @@ func newTestClient(t *testing.T, baseURL string) *Client {
 	require.NoError(t, err)
 
 	return client
+}
+
+func operationPath(t *testing.T, id operationID) string {
+	t.Helper()
+
+	operation, err := runtimeOperationByID(id)
+	require.NoError(t, err)
+
+	return operation.contract.Path
+}
+
+func newContractTestClient(t *testing.T, networkCalls *atomic.Int32) *Client {
+	t.Helper()
+
+	transport := roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		networkCalls.Add(1)
+
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       http.NoBody,
+		}, nil
+	})
+
+	client, err := NewClient("client-id", "client-secret", &ClientOptions{
+		BaseURL:    "https://example.invalid",
+		HTTPClient: &http.Client{Transport: transport},
+	})
+	require.NoError(t, err)
+
+	return client
+}
+
+func armContractTestLimiters(client *Client, calls *atomic.Int32) {
+	now := time.Date(2026, time.August, 30, 0, 0, 0, 0, time.UTC)
+
+	for group := range client.limiters {
+		client.limiters[group] = &requestLimiter{
+			interval: time.Second,
+			next:     now.Add(time.Second),
+			now:      func() time.Time { return now },
+			wait: func(context.Context, time.Duration) error {
+				calls.Add(1)
+
+				return errors.New("unexpected rate limiter call")
+			},
+		}
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (roundTrip roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	response, err := roundTrip(request)
+	if err != nil {
+		return nil, fmt.Errorf("execute test round trip: %w", err)
+	}
+
+	return response, nil
 }
 
 func assertBearer(t *testing.T, r *http.Request, token string) {

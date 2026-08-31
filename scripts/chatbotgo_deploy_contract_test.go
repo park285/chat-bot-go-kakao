@@ -174,17 +174,22 @@ func TestChatbotgoRedeployVerifiesBotViaContainerHealth(t *testing.T) {
 }
 
 func TestChatbotgoRedeployDefaultsToRuntimeGroup(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "chatbotgo-redeploy.sh"))
+	root := repoRoot(t)
+	data, err := os.ReadFile(filepath.Join(root, "scripts", "chatbotgo-redeploy.sh"))
 	if err != nil {
 		t.Fatalf("ReadFile chatbotgo-redeploy.sh error = %v", err)
 	}
-
-	if !strings.Contains(string(data), "chatbotgo-runtime") {
-		t.Fatal("chatbotgo-redeploy.sh must default CHATBOTGO_GID from chatbotgo-runtime group")
+	runtimeEnv, err := os.ReadFile(filepath.Join(root, "scripts", "lib", "chatbotgo-runtime-env.sh"))
+	if err != nil {
+		t.Fatalf("ReadFile chatbotgo-runtime-env.sh error = %v", err)
 	}
 
-	if !strings.Contains(string(data), "SUDO_UID") {
-		t.Fatal("chatbotgo-redeploy.sh must preserve the invoking user UID when run through sudo")
+	if !strings.Contains(string(data), "chatbotgo_runtime_group_id") || !strings.Contains(string(runtimeEnv), "chatbotgo-runtime") {
+		t.Fatal("redeploy must derive CHATBOTGO_GID through the canonical chatbotgo-runtime group helper")
+	}
+
+	if !strings.Contains(string(data), "chatbotgo_runtime_user_id") || !strings.Contains(string(runtimeEnv), "SUDO_UID") {
+		t.Fatal("redeploy must preserve the invoking user UID through the canonical runtime identity helper")
 	}
 }
 
@@ -243,8 +248,8 @@ func TestChatbotgoRedeployValidatesRenderedEnvFiles(t *testing.T) {
 		`validate_rendered_env_file "$CHATBOTGO_MIGRATOR_ENV_FILE"`,
 		`require_migration_database_endpoint "$CHATBOTGO_MIGRATOR_ENV_FILE"`,
 		`require_cliproxy_ready "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"`,
-		`docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$COMPOSE_FILE" "$@"`,
-		`docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$INFRA_COMPOSE_FILE" "$@"`,
+		`"$ROOT_DIR/scripts/chatbotgo-compose.sh" "$@"`,
+		`"$ROOT_DIR/scripts/chatbotgo-compose.sh" --infra "$@"`,
 		`BOT_INTERNAL_HEALTH_URL="$(chatbotgo_h3_probe_url /health)"`,
 	} {
 		if !strings.Contains(content, required) {
@@ -255,6 +260,114 @@ func TestChatbotgoRedeployValidatesRenderedEnvFiles(t *testing.T) {
 	for line := range strings.SplitSeq(content, "\n") {
 		if strings.Contains(line, "echo ") && (strings.Contains(line, "$valkey_url") || strings.Contains(line, "$database_url") || strings.Contains(line, "${valkey_url}") || strings.Contains(line, "${database_url}")) {
 			t.Fatalf("chatbotgo-redeploy.sh must not echo endpoint values: %s", line)
+		}
+	}
+}
+
+func TestChatbotgoComposeWrapperOwnsCanonicalEnvironment(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "chatbotgo-compose.sh"))
+	if err != nil {
+		t.Fatalf("ReadFile chatbotgo-compose.sh error = %v", err)
+	}
+
+	content := string(data)
+	for _, required := range []string{
+		`CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}"`,
+		`CHATBOTGO_BOT_ENV_FILE="${CHATBOTGO_BOT_ENV_FILE:-/etc/stack-secrets/chatbotgo/bot.env}"`,
+		`CHATBOTGO_MIGRATOR_ENV_FILE="${CHATBOTGO_MIGRATOR_ENV_FILE:-/etc/stack-secrets/chatbotgo/migrator.env}"`,
+		`exec docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$compose_file" "$@"`,
+	} {
+		if !strings.Contains(content, required) {
+			t.Fatalf("chatbotgo-compose.sh missing canonical environment contract %q", required)
+		}
+	}
+}
+
+func TestChatbotgoRedeployBindsCandidateBeforeSideEffects(t *testing.T) {
+	root := repoRoot(t)
+	redeployData, err := os.ReadFile(filepath.Join(root, "scripts", "chatbotgo-redeploy.sh"))
+	if err != nil {
+		t.Fatalf("ReadFile chatbotgo-redeploy.sh error = %v", err)
+	}
+	helpData, err := os.ReadFile(filepath.Join(root, "scripts", "lib", "chatbotgo-image-candidate.sh"))
+	if err != nil {
+		t.Fatalf("ReadFile chatbotgo-image-candidate.sh error = %v", err)
+	}
+	composeData, err := os.ReadFile(filepath.Join(root, "deploy", "compose", "chatbotgo.yml"))
+	if err != nil {
+		t.Fatalf("ReadFile chatbotgo.yml error = %v", err)
+	}
+
+	redeploy := string(redeployData)
+	ordered := []string{
+		`configure_chatbotgo_build_metadata "$ROOT_DIR"`,
+		`resolve_and_bind_chatbotgo_candidate_image`,
+		`guard_postgres_image_transition`,
+		`compose stop bot-chatbotgo`,
+	}
+	previous := -1
+	for _, fragment := range ordered {
+		index := strings.Index(redeploy, fragment)
+		if index < 0 {
+			t.Fatalf("chatbotgo-redeploy.sh missing candidate ordering fragment %q", fragment)
+		}
+		if index <= previous {
+			t.Fatalf("candidate identity must be bound before deploy side effects: %q", fragment)
+		}
+		previous = index
+	}
+
+	helper := string(helpData)
+	for _, required := range []string{
+		`compose config --images`,
+		`docker image inspect --format '{{.Id}}' "$declared_ref"`,
+		`CHATBOTGO_IMAGE_REF="$CHATBOTGO_CANDIDATE_IMAGE_ID"`,
+		`docker inspect --format '{{.Image}}' "$container_id"`,
+	} {
+		if !strings.Contains(helper, required) {
+			t.Fatalf("chatbotgo-image-candidate.sh missing immutable identity contract %q", required)
+		}
+	}
+
+	if got := strings.Count(string(composeData), `${CHATBOTGO_IMAGE_REF:-chat-bot-go-kakao-chatbotgo-bot:local}`); got != 2 {
+		t.Fatalf("chatbotgo.yml candidate image references = %d, want bot and migrator", got)
+	}
+}
+
+func TestChatbotgoSystemdBudgetsCoverCanonicalDeploy(t *testing.T) {
+	root := repoRoot(t)
+	mainData, err := os.ReadFile(filepath.Join(root, "scripts", "systemd", "chatbotgo-compose.service"))
+	if err != nil {
+		t.Fatalf("ReadFile chatbotgo-compose.service error = %v", err)
+	}
+	infraData, err := os.ReadFile(filepath.Join(root, "scripts", "systemd", "chatbot-infra-compose.service"))
+	if err != nil {
+		t.Fatalf("ReadFile chatbot-infra-compose.service error = %v", err)
+	}
+
+	main := string(mainData)
+	for _, required := range []string{
+		`ExecStartPre=/usr/bin/env bash scripts/chatbotgo-host-ready.sh`,
+		`ExecStart=/usr/bin/env bash scripts/chatbotgo-redeploy.sh --no-build --timeout 120`,
+		`ExecStop=/usr/bin/env bash scripts/chatbotgo-compose.sh down --timeout 7200`,
+		`TimeoutStartSec=9min`,
+		`TimeoutStopSec=2h5min`,
+	} {
+		if !strings.Contains(main, required) {
+			t.Fatalf("chatbotgo-compose.service missing bounded canonical contract %q", required)
+		}
+	}
+
+	infra := string(infraData)
+	for _, required := range []string{
+		`ExecStartPre=/usr/bin/env bash scripts/chatbotgo-host-ready.sh`,
+		`ExecStart=/usr/bin/env bash scripts/chatbotgo-compose.sh --infra up -d postgres valkey`,
+		`ExecStop=/usr/bin/env bash scripts/chatbotgo-compose.sh --infra down --timeout 60`,
+		`TimeoutStartSec=180`,
+		`TimeoutStopSec=2min`,
+	} {
+		if !strings.Contains(infra, required) {
+			t.Fatalf("chatbot-infra-compose.service missing bounded canonical contract %q", required)
 		}
 	}
 }

@@ -14,10 +14,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/v2/pkg/panicguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/app"
 	botconfig "github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 const targetStartupTimeout = 15 * time.Second
@@ -110,7 +110,7 @@ func (t *Target) startIrisStub(ctx context.Context) (net.Listener, error) {
 		IdleTimeout:       15 * time.Second,
 	}
 
-	go runtimekit.RecoverLogged(nil, "security_e2e_iris_stub", func() {
+	go panicguard.Run(nil, panicguard.Goroutine, "security_e2e_iris_stub", func() {
 		if err := t.stubServer.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Default().Warn("security_e2e_iris_stub_serve_failed", slog.Any("error", err))
 		}
@@ -152,7 +152,7 @@ func (t *Target) startApplication(
 
 	t.appCancel = appCancel
 
-	go runtimekit.RecoverLogged(nil, "security_e2e_target_app", func() {
+	go panicguard.Run(nil, panicguard.Goroutine, "security_e2e_target_app", func() {
 		defer close(t.appDone)
 
 		t.appDone <- botApp.Run(appCtx)

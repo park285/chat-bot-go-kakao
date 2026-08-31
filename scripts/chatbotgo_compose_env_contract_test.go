@@ -5,6 +5,10 @@ import "testing"
 func assertChatbotgoForwardedEnv(t *testing.T, environment map[string]string) {
 	t.Helper()
 
+	if got := environment["GOOGLE_CLOUD_PROJECT"]; got != "${GOOGLE_CLOUD_PROJECT:?GOOGLE_CLOUD_PROJECT must be set}" {
+		t.Fatalf("bot-chatbotgo GOOGLE_CLOUD_PROJECT = %q, want required tenant-owned interpolation", got)
+	}
+
 	if got := environment["CLIPROXY_API_KEY"]; got != "${CLIPROXY_API_KEY:-}" {
 		t.Fatalf("bot-chatbotgo CLIPROXY_API_KEY = %q, want optional inline-key forwarding", got)
 	}

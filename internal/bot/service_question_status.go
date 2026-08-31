@@ -9,11 +9,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/park285/shared-go/v2/pkg/panicguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
-	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
@@ -135,17 +136,17 @@ func renderQuestionStatusDashboard(ctx context.Context, s *Service, meta *types.
 	var wg sync.WaitGroup
 
 	wg.Go(func() {
-		runtimekit.RecoverLogged(s.logger, "question_status_thread", func() {
+		panicguard.Run(s.logger, panicguard.Goroutine, "question_status_thread", func() {
 			status.thread = threadStatus(lookupCtx, s, meta)
 		})
 	})
 	wg.Go(func() {
-		runtimekit.RecoverLogged(s.logger, "question_status_image", func() {
+		panicguard.Run(s.logger, panicguard.Goroutine, "question_status_image", func() {
 			status.image = imageStatus(lookupCtx, s, meta)
 		})
 	})
 	wg.Go(func() {
-		runtimekit.RecoverLogged(s.logger, "question_status_usage", func() {
+		panicguard.Run(s.logger, panicguard.Goroutine, "question_status_usage", func() {
 			status.usage = s.questionStatus.usageStatus(lookupCtx, meta)
 		})
 	})

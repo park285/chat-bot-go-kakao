@@ -254,11 +254,33 @@ func validateWebhookRelationships(profile *BotWorkerProfile, workers map[string]
 		problems = append(problems, "webhook_inbox.dedup_ttl_ms must outlive Iris maximum delivery horizon")
 	}
 
-	if profile.WebhookInbox.ProcessingLeaseMS <= profile.WebhookInbox.CleanupTimeoutMS+fixedDurationMS(workers["webhook_inbox"].Executor.AttemptTimeout) {
-		problems = append(problems, "webhook_inbox.processing_lease_ms must exceed attempt plus cleanup")
+	if profile.WebhookInbox.ProcessingLeaseMS <= maximumProcessingEnvelopeMS(profile, workers) {
+		problems = append(problems, "webhook_inbox.processing_lease_ms must exceed the longest queue plus attempt plus cleanup envelope")
 	}
 
 	return problems
+}
+
+func maximumProcessingEnvelopeMS(profile *BotWorkerProfile, workers map[string]workercontract.WorkerProfile) int64 {
+	inbox := fixedDurationMS(workers["webhook_inbox"].Queue.MaxAge) +
+		fixedDurationMS(workers["webhook_inbox"].Executor.AttemptTimeout) +
+		profile.WebhookInbox.CleanupTimeoutMS
+	command := fixedDurationMS(workers["command"].Queue.MaxAge) +
+		max(
+			profile.Command.AskTimeoutMS,
+			profile.Command.ImageTimeoutMS,
+			profile.Command.LawTimeoutMS,
+			profile.Command.SimTimeoutMS,
+			profile.Command.StockTimeoutMS,
+		) + profile.Command.CleanupTimeoutMS
+	draw := fixedDurationMS(workers["draw"].Queue.MaxAge) +
+		fixedDurationMS(workers["draw"].Executor.AttemptTimeout) + profile.Draw.CleanupTimeoutMS
+	summary := fixedDurationMS(workers["summary"].Queue.MaxAge) +
+		fixedDurationMS(workers["summary"].Executor.AttemptTimeout) + profile.Summary.CleanupTimeoutMS
+	compaction := fixedDurationMS(workers["compaction"].Queue.MaxAge) +
+		fixedDurationMS(workers["compaction"].Executor.AttemptTimeout) + profile.Compaction.CleanupTimeoutMS
+
+	return max(inbox, command, draw, summary, compaction)
 }
 
 func fixedDurationMS(policy workercontract.DurationPolicy) int64 {

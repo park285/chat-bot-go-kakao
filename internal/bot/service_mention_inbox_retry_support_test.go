@@ -162,11 +162,12 @@ func (stub *webhookInboxStoreStub) RecoverExpiredClaims(
 	context.Context,
 	time.Time,
 	int,
+	int,
 ) (webhookinbox.RecoveryResult, error) {
 	return webhookinbox.RecoveryResult{}, nil
 }
 
-func (stub *webhookInboxStoreStub) MarkStaleBefore(context.Context, time.Time) (int64, error) {
+func (stub *webhookInboxStoreStub) MarkStaleBefore(context.Context, time.Time, int) (int64, error) {
 	return 0, nil
 }
 
