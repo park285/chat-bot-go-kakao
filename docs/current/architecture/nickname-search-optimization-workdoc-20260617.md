@@ -9,7 +9,7 @@ Scope: ChatBotGo `!닉검색`, `!고정닉`, Iris nickname-history read path
 The optimization should be Iris-centric.
 
 - Iris remains the SSOT for Kakao current member state, current nicknames, and nickname history.
-- OpenBao remains the SSOT for `DESIGNATED_USER_NAMES`.
+- The static-secret master documented in `../runbooks/designated-user-names.md` remains the SSOT for `DESIGNATED_USER_NAMES`.
 - ChatBotGo may keep only derived, delete-and-rebuildable caches or indexes.
 - ChatBotGo must not use local nickname state to short-circuit Iris history queries or prove that no history exists.
 
@@ -107,7 +107,7 @@ Expected repositories:
 - `iris-client-go/`: add typed client method and exported response types.
 - `chat-bot-go-kakao/`: wire `SearchNicknameByExact` to the new client method and preserve fail-closed response semantics.
 
-Do not mutate live OpenBao values, deploy, restart services, or update production env as part of this work without explicit approval.
+Do not mutate live static secrets, deploy, restart services, or update production env as part of this work without explicit approval and `chatbotgo-ops` routing.
 
 ## Validation
 

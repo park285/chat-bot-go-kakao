@@ -1,10 +1,14 @@
 # ChatBotGo OpenBao Env Minimization
 
+> Historical document. OpenBao was retired on 2026-08-08. Do not use this file as an
+> operational procedure. Current runtime ownership is defined by `AGENTS.md` and
+> `docs/current/runbooks/designated-user-names.md`.
+
 ## Goal
 
 ChatBotGo Kakao 운영에서 repo-local `.env`와 `.env.chatbotgo` 의존을 제거하고, OpenBao Agent가 렌더한 `/run/chatbotgo/*` 파일만 운영 runtime input으로 사용한다.
 
-상위 cross-repo 계획은 `/home/kapu/work/iris-stack/hololive-bot/docs/current/architecture/openbao-env-minimization.md`에 있다.
+상위 historical 기록은 `/home/kapu/work/iris-stack/hololive-bot/docs/history/openbao/openbao-env-minimization.md`에 있다.
 
 ## Non-Goals
 

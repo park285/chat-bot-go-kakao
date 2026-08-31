@@ -5,6 +5,11 @@ DB_TEST_CONTAINER=""
 DB_TEST_HOST_PORT=""
 DB_TEST_PASSWORD=""
 DB_TEST_DATABASE=""
+DB_TEST_OWNER_TOKEN=""
+DB_TEST_SENSITIVE_DIR=""
+DB_TEST_ENV_FILE=""
+DB_TEST_LABEL_FILE=""
+EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP="${EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP:-false}"
 
 cleanup_ephemeral_postgres() {
   if [[ -n "${DB_TEST_CONTAINER}" ]]; then
@@ -13,14 +18,31 @@ cleanup_ephemeral_postgres() {
     DB_TEST_HOST_PORT=""
     DB_TEST_PASSWORD=""
     DB_TEST_DATABASE=""
-    unset TEST_DATABASE_URL TEST_DATABASE_OWNER_TOKEN
+    DB_TEST_OWNER_TOKEN=""
   fi
+  if [[ -n "${DB_TEST_ENV_FILE}" ]]; then
+    rm -f -- "${DB_TEST_ENV_FILE}"
+    DB_TEST_ENV_FILE=""
+  fi
+  if [[ -n "${DB_TEST_LABEL_FILE}" ]]; then
+    rm -f -- "${DB_TEST_LABEL_FILE}"
+    DB_TEST_LABEL_FILE=""
+  fi
+  if [[ -n "${DB_TEST_SENSITIVE_DIR}" ]]; then
+    rmdir -- "${DB_TEST_SENSITIVE_DIR}" 2>/dev/null || true
+    DB_TEST_SENSITIVE_DIR=""
+  fi
+  unset TEST_DATABASE_URL TEST_DATABASE_OWNER_TOKEN TWENTYQ_TEST_PG TWENTYQ_E2E_TARGET_VERIFIED TWENTYQ_E2E_DATABASE_NAME
   if [[ -n "${EPHEMERAL_POSTGRES_EXTRA_CLEANUP:-}" ]]; then
     "${EPHEMERAL_POSTGRES_EXTRA_CLEANUP}"
   fi
 }
 
 ephemeral_postgres_trap_exit() {
+  if (( ${BASH_SUBSHELL:-0} > 0 )); then
+    return
+  fi
+
   cleanup_ephemeral_postgres
 }
 
@@ -40,6 +62,15 @@ launch_ephemeral_postgres() {
   local container_prefix="$2"
   local database="$3"
 
+  [[ "${container_prefix}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || {
+    echo "[pre-push] invalid ephemeral postgres container prefix" >&2
+    exit 1
+  }
+  [[ "${database}" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || {
+    echo "[pre-push] invalid ephemeral postgres database identifier" >&2
+    exit 1
+  }
+
   if ! command -v docker >/dev/null 2>&1; then
     echo "[pre-push] docker not found; cannot provision ephemeral postgres" >&2
     exit 1
@@ -49,25 +80,65 @@ launch_ephemeral_postgres() {
     exit 1
   fi
 
-  DB_TEST_PASSWORD="$(openssl rand -hex 16)"
-  DB_TEST_DATABASE="${database}"
-  DB_TEST_CONTAINER="${container_prefix}-$$-${RANDOM}"
-
   trap ephemeral_postgres_trap_exit EXIT
   trap ephemeral_postgres_trap_int INT
   trap ephemeral_postgres_trap_term TERM
 
+  local restore_xtrace=false
+  if [[ $- == *x* ]]; then
+    set +x
+    restore_xtrace=true
+  fi
+
+  DB_TEST_PASSWORD="$(openssl rand -hex 16)"
+  DB_TEST_OWNER_TOKEN="$(openssl rand -hex 16)"
+  [[ "${DB_TEST_PASSWORD}" =~ ^[0-9a-f]{32}$ && "${DB_TEST_OWNER_TOKEN}" =~ ^[0-9a-f]{32}$ ]] || {
+    echo "[pre-push] failed to generate bounded hexadecimal postgres credentials" >&2
+    exit 1
+  }
+  DB_TEST_DATABASE="${database}"
+  DB_TEST_CONTAINER="${container_prefix}-$$-${RANDOM}"
+
+  DB_TEST_SENSITIVE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ephemeral-postgres.XXXXXX")"
+  DB_TEST_ENV_FILE="${DB_TEST_SENSITIVE_DIR}/container.env"
+  DB_TEST_LABEL_FILE="${DB_TEST_SENSITIVE_DIR}/container.labels"
+  (
+    umask 077
+    printf '%s\n' \
+      'POSTGRES_USER=postgres' \
+      "POSTGRES_PASSWORD=${DB_TEST_PASSWORD}" \
+      "POSTGRES_DB=${DB_TEST_DATABASE}" \
+      'POSTGRES_INITDB_ARGS=--data-checksums --locale-provider=builtin --builtin-locale=C.UTF-8 --encoding=UTF8' \
+      'PGDATA=/var/lib/postgresql/data/pgdata' >"${DB_TEST_ENV_FILE}"
+    printf '%s\n' \
+      'com.park285.ci.ephemeral-postgres-owned=true' \
+      "com.park285.ci.ephemeral-postgres-owner-token=${DB_TEST_OWNER_TOKEN}" >"${DB_TEST_LABEL_FILE}"
+    if [[ "${EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP}" == true ]]; then
+      printf '%s\n' \
+        'com.park285.twentyq.e2e-owned=true' \
+        "com.park285.twentyq.e2e-owner-token=${DB_TEST_OWNER_TOKEN}" >>"${DB_TEST_LABEL_FILE}"
+    fi
+  )
+  chmod 600 "${DB_TEST_ENV_FILE}" "${DB_TEST_LABEL_FILE}"
+
   docker rm -f "${DB_TEST_CONTAINER}" >/dev/null 2>&1 || true
   echo "[pre-push] starting ephemeral postgres image=${image} container=${DB_TEST_CONTAINER}"
   docker run -d --name "${DB_TEST_CONTAINER}" \
-    -e POSTGRES_USER=postgres \
-    -e POSTGRES_PASSWORD="${DB_TEST_PASSWORD}" \
-    -e POSTGRES_DB="${DB_TEST_DATABASE}" \
-    -e POSTGRES_INITDB_ARGS="--data-checksums --locale-provider=builtin --builtin-locale=C.UTF-8 --encoding=UTF8" \
-    -e PGDATA=/var/lib/postgresql/data/pgdata \
+    --env-file "${DB_TEST_ENV_FILE}" \
+    --label-file "${DB_TEST_LABEL_FILE}" \
     --tmpfs /var/lib/postgresql/data \
     -p 127.0.0.1::5432 \
     "${image}" >/dev/null
+
+  rm -f -- "${DB_TEST_ENV_FILE}" "${DB_TEST_LABEL_FILE}"
+  DB_TEST_ENV_FILE=""
+  DB_TEST_LABEL_FILE=""
+  rmdir -- "${DB_TEST_SENSITIVE_DIR}"
+  DB_TEST_SENSITIVE_DIR=""
+
+  if [[ "${restore_xtrace}" == true ]]; then
+    set -x
+  fi
 
   local port_line
   port_line="$(docker port "${DB_TEST_CONTAINER}" 5432/tcp 2>/dev/null | head -n1 || true)"
@@ -91,14 +162,48 @@ await_ephemeral_postgres_ready() {
   echo "[pre-push] waiting for postgres readiness on 127.0.0.1:${DB_TEST_HOST_PORT} (timeout ${ready_timeout}s)"
   wait_for_ephemeral_postgres_ready "127.0.0.1" "${DB_TEST_HOST_PORT}" "${ready_timeout}"
 
-  local owner_token
-  owner_token="$(openssl rand -hex 16)"
-  docker exec "${DB_TEST_CONTAINER}" psql -q -v ON_ERROR_STOP=1 -U postgres -d "${DB_TEST_DATABASE}" \
-    -c "CREATE TABLE ci_ephemeral_sentinel(token text NOT NULL)" \
-    -c "INSERT INTO ci_ephemeral_sentinel(token) VALUES ('${owner_token}')"
+  local restore_xtrace=false
+  if [[ $- == *x* ]]; then
+    set +x
+    restore_xtrace=true
+  fi
+
+  [[ "${DB_TEST_OWNER_TOKEN}" =~ ^[0-9a-f]{32}$ ]] || {
+    echo "[pre-push] invalid ephemeral postgres ownership token" >&2
+    exit 1
+  }
+
+  docker exec -i "${DB_TEST_CONTAINER}" psql -q -v ON_ERROR_STOP=1 -U postgres -d "${DB_TEST_DATABASE}" <<SQL
+BEGIN;
+CREATE TABLE ci_ephemeral_sentinel(token text NOT NULL);
+COPY ci_ephemeral_sentinel(token) FROM STDIN;
+${DB_TEST_OWNER_TOKEN}
+\.
+COMMIT;
+SQL
+
+  if [[ "${EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP}" == true ]]; then
+    docker exec -i "${DB_TEST_CONTAINER}" psql -q -v ON_ERROR_STOP=1 -U postgres -d "${DB_TEST_DATABASE}" <<SQL
+BEGIN;
+CREATE TABLE twentyq_e2e_sentinel(name text PRIMARY KEY, identity text NOT NULL);
+COPY twentyq_e2e_sentinel(name, identity) FROM STDIN;
+owned-test-target	${DB_TEST_OWNER_TOKEN}
+\.
+COMMIT;
+SQL
+  fi
 
   export TEST_DATABASE_URL="postgres://postgres:${DB_TEST_PASSWORD}@127.0.0.1:${DB_TEST_HOST_PORT}/${DB_TEST_DATABASE}?sslmode=disable"
-  export TEST_DATABASE_OWNER_TOKEN="${owner_token}"
+  export TEST_DATABASE_OWNER_TOKEN="${DB_TEST_OWNER_TOKEN}"
+  if [[ "${EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP}" == true ]]; then
+    export TWENTYQ_TEST_PG="${DB_TEST_CONTAINER}"
+    export TWENTYQ_E2E_TARGET_VERIFIED="${DB_TEST_OWNER_TOKEN}"
+    export TWENTYQ_E2E_DATABASE_NAME="${DB_TEST_DATABASE}"
+  fi
+
+  if [[ "${restore_xtrace}" == true ]]; then
+    set -x
+  fi
   echo "[pre-push] postgres ready; TEST_DATABASE_URL exported (127.0.0.1:${DB_TEST_HOST_PORT}/${DB_TEST_DATABASE}, user=postgres)"
 }
 
