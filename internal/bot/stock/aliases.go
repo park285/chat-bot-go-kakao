@@ -32,7 +32,7 @@ type stockAliasRule struct {
 func loadStockAliasIndex() (map[string][]Resolution, error) {
 	rulepack, err := decodeStockAliasRulepack(stockAliasRulepackJSON)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load stock alias rulepack: %w", err)
 	}
 
 	index := make(map[string][]Resolution)
