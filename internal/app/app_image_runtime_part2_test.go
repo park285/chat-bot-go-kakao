@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw/imagecreator"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -70,12 +71,12 @@ func TestCLIProxyImageGroundingUsesDedicatedTimeout(t *testing.T) {
 	cfg.ImageGroundingTimeout = 500 * time.Millisecond
 	cfg.ImageGroundingHeaderTimeout = 500 * time.Millisecond
 
-	creator, ok := buildCLIProxyImageCreator(&botBuildInput{Cfg: cfg, Logger: slog.New(slog.DiscardHandler)}, primaryClient).(*cliproxyImageCreatorAdapter)
+	creator, ok := buildCLIProxyImageCreator(&botBuildInput{Cfg: cfg, Logger: slog.New(slog.DiscardHandler)}, primaryClient).(*imagecreator.Creator)
 	if !ok {
 		t.Fatal("buildCLIProxyImageCreator() did not return cliproxy adapter")
 	}
 
-	prompt, err := creator.groundImagePrompt(t.Context(), "draw subject")
+	prompt, err := creator.GroundPrompt(t.Context(), "draw subject")
 	if err != nil {
 		t.Fatalf("groundImagePrompt() error = %v", err)
 	}

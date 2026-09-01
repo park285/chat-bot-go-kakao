@@ -1,4 +1,4 @@
-package app
+package imagecreator
 
 import (
 	"context"
@@ -12,17 +12,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
-// imageCreatorIface는 app 배선 계층에서 쓰려고 bot.imageCreator를 미러링한 것이다.
-type imageCreatorIface interface {
-	GenerateImage(ctx context.Context, prompt, systemInstruction string) (*draw.DrawImageResult, error)
-}
-
 const (
 	imageEditApplyInstruction = "Apply this edit to the provided input image:\n"
 	imageOutputFormatPNG      = "png"
 )
 
-type cliproxyImageCreatorAdapter struct {
+type Creator struct {
 	client          *cliproxy.Client
 	groundingClient *cliproxy.Client
 	backend         string
@@ -35,7 +30,35 @@ type cliproxyImageCreatorAdapter struct {
 	logger          *slog.Logger
 }
 
-func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*draw.DrawImageResult, error) {
+type Config struct {
+	Client          *cliproxy.Client
+	GroundingClient *cliproxy.Client
+	Backend         string
+	Model           string
+	EditModel       string
+	Size            string
+	Quality         string
+	Moderation      string
+	Grounding       string
+	Logger          *slog.Logger
+}
+
+func New(cfg Config) *Creator {
+	return &Creator{
+		client:          cfg.Client,
+		groundingClient: cfg.GroundingClient,
+		backend:         cfg.Backend,
+		model:           cfg.Model,
+		editModel:       cfg.EditModel,
+		size:            cfg.Size,
+		quality:         cfg.Quality,
+		moderation:      cfg.Moderation,
+		grounding:       cfg.Grounding,
+		logger:          cfg.Logger,
+	}
+}
+
+func (a *Creator) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*draw.DrawImageResult, error) {
 	if a.backend != config.ImageGenerationBackendResponses {
 		return nil, fmt.Errorf("generate image: unsupported backend %q", a.backend)
 	}
@@ -50,7 +73,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 		instructions += "\n\n"
 	}
 
-	instructions += imageGenerationVisibleTextContract() + "\n\n"
+	instructions += VisibleTextContract() + "\n\n"
 	instructions += imageGroundingTrustBoundaryInstruction()
 
 	request := &cliproxy.ImageGenerationRequest{
@@ -71,7 +94,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 
 	result, err = a.client.GenerateImage(ctx, request)
 	if err != nil {
-		if mapped := mapCliproxyImageError(err); mapped != nil {
+		if mapped := MapCliproxyImageError(err); mapped != nil {
 			return nil, fmt.Errorf("generate image: %w", mapped)
 		}
 
@@ -85,7 +108,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 	}, nil
 }
 
-func mapCliproxyImageError(err error) error {
+func MapCliproxyImageError(err error) error {
 	if errors.Is(err, cliproxy.ErrImageGenerationRefused) {
 		return draw.ErrImageGenerationRefused
 	}
@@ -97,14 +120,14 @@ func mapCliproxyImageError(err error) error {
 	return nil
 }
 
-func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req *draw.DrawImageEditRequest) (*draw.DrawImageResult, error) {
+func (a *Creator) GenerateImageEdit(ctx context.Context, req *draw.DrawImageEditRequest) (*draw.DrawImageResult, error) {
 	if req == nil {
 		return nil, errors.New("image edit request is nil")
 	}
 
 	result, err := a.generateImageEdit(ctx, req)
 	if err != nil {
-		if mapped := mapCliproxyImageError(err); mapped != nil {
+		if mapped := MapCliproxyImageError(err); mapped != nil {
 			return nil, fmt.Errorf("generate image edit: %w", mapped)
 		}
 
@@ -118,8 +141,8 @@ func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req
 	}, nil
 }
 
-func (a *cliproxyImageCreatorAdapter) generateImageEdit(ctx context.Context, req *draw.DrawImageEditRequest) (*cliproxy.ImageGenerationResult, error) {
-	prompt := imageGenerationVisibleTextContract() + "\n\n" + imageEditApplyInstruction + strings.TrimSpace(req.Prompt)
+func (a *Creator) generateImageEdit(ctx context.Context, req *draw.DrawImageEditRequest) (*cliproxy.ImageGenerationResult, error) {
+	prompt := VisibleTextContract() + "\n\n" + imageEditApplyInstruction + strings.TrimSpace(req.Prompt)
 
 	result, err := a.client.GenerateImageEdit(ctx, &cliproxy.ImageGenerationRequest{
 		Prompt:       prompt,
@@ -148,6 +171,6 @@ func imageEditInputImages(req *draw.DrawImageEditRequest) []cliproxy.ImageGenera
 	}
 }
 
-func imageGenerationVisibleTextContract() string {
+func VisibleTextContract() string {
 	return "Allowed visible text is only exact visible text explicitly requested by the user. If no visible text was requested, keep the image text-free. Preserve spelling, capitalization, punctuation, line breaks, and language exactly. Add only allowed visible text; keep other letters, numbers, logos, labels, signs, captions, watermarks, pseudo-text, and fake writing out."
 }

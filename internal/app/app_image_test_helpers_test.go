@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw/imagecreator"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
@@ -84,16 +85,16 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 	return cfg, newCLIProxyImageRuntimeTestClient(cfg)
 }
 
-func newTestCLIProxyImageCreator(client *cliproxy.Client) *cliproxyImageCreatorAdapter {
-	return &cliproxyImageCreatorAdapter{
-		client:          client,
-		groundingClient: client,
-		backend:         config.ImageGenerationBackendResponses,
-		model:           appTestImageModel,
-		editModel:       config.DefaultImageEditModel,
-		size:            appTestImageSize,
-		quality:         appTestImageQuality,
-		moderation:      appTestImageModeration,
-		grounding:       config.DefaultImageGenerationGrounding,
-	}
+func newTestCLIProxyImageCreator(client *cliproxy.Client) *imagecreator.Creator {
+	return imagecreator.New(imagecreator.Config{
+		Client:          client,
+		GroundingClient: client,
+		Backend:         config.ImageGenerationBackendResponses,
+		Model:           appTestImageModel,
+		EditModel:       config.DefaultImageEditModel,
+		Size:            appTestImageSize,
+		Quality:         appTestImageQuality,
+		Moderation:      appTestImageModeration,
+		Grounding:       config.DefaultImageGenerationGrounding,
+	})
 }

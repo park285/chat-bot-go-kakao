@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/skill"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	lawprompts "github.com/kapu/chat-bot-go-kakao/internal/law"
 	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
@@ -29,7 +30,7 @@ type botInitBundle struct {
 	skillRegistry   *skill.Registry
 
 	lawProvider    *lawbot.Provider
-	lawPrompts     lawPromptBundle
+	lawPrompts     lawprompts.PromptBundle
 	sessionStore   *session.Store
 	sessionCatalog *session.ValkeySessionCatalog
 	metadataPool   *pgxpool.Pool
@@ -63,7 +64,7 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		return botInitBundle{}, fmt.Errorf("load skill registry: %w", err)
 	}
 
-	lawPrompts, err := loadLawPromptsForConfig(cfg)
+	lawPrompts, err := lawprompts.LoadPromptsForConfig(cfg)
 	if err != nil {
 		return botInitBundle{}, fmt.Errorf("load law prompts: %w", err)
 	}
@@ -135,12 +136,12 @@ func (b *botInitBundle) toBotBuildInput(cfg *config.Config, logger *slog.Logger,
 		SkillRegistry:              b.skillRegistry,
 		QuotaPool:                  b.quotaPool,
 		LawProvider:                b.lawProvider,
-		LawSystemPrompt:            b.lawPrompts.system,
-		LawDeveloperPrompt:         b.lawPrompts.developer,
-		LawStructuredSystemPrompt:  b.lawPrompts.structuredSystem,
-		LawKeywordSystemPrompt:     b.lawPrompts.keywordSystem,
-		LawKeywordExtractionPrompt: b.lawPrompts.keywordExtraction,
-		LawFollowUpDeveloperPrompt: b.lawPrompts.followUpDeveloper,
-		LawNoResultsMsg:            b.lawPrompts.noResults,
+		LawSystemPrompt:            b.lawPrompts.System,
+		LawDeveloperPrompt:         b.lawPrompts.Developer,
+		LawStructuredSystemPrompt:  b.lawPrompts.StructuredSystem,
+		LawKeywordSystemPrompt:     b.lawPrompts.KeywordSystem,
+		LawKeywordExtractionPrompt: b.lawPrompts.KeywordExtraction,
+		LawFollowUpDeveloperPrompt: b.lawPrompts.FollowUpDeveloper,
+		LawNoResultsMsg:            b.lawPrompts.NoResults,
 	}
 }

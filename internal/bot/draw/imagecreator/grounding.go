@@ -1,4 +1,4 @@
-package app
+package imagecreator
 
 import (
 	"context"
@@ -23,7 +23,7 @@ type imageGroundingBrief struct {
 	Uncertainties []string `json:"uncertainties"`
 }
 
-func (a *cliproxyImageCreatorAdapter) groundImagePrompt(ctx context.Context, userPrompt string) (string, error) {
+func (a *Creator) groundImagePrompt(ctx context.Context, userPrompt string) (string, error) {
 	if a == nil || a.groundingClient == nil {
 		return "", errors.New("image grounding client is unavailable")
 	}
@@ -65,6 +65,15 @@ func (a *cliproxyImageCreatorAdapter) groundImagePrompt(ctx context.Context, use
 	}
 
 	return composeGroundedImagePrompt(userPrompt, brief), nil
+}
+
+func (a *Creator) GroundPrompt(ctx context.Context, userPrompt string) (string, error) {
+	prompt, err := a.groundImagePrompt(ctx, userPrompt)
+	if err != nil {
+		return "", fmt.Errorf("ground image prompt: %w", err)
+	}
+
+	return prompt, nil
 }
 
 func imageGroundingRequestError(err error) error {

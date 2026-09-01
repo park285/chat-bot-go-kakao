@@ -5,13 +5,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/park285/shared-go/v2/pkg/httputil"
-	"go.yaml.in/yaml/v3"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/beopmang"
@@ -65,111 +62,4 @@ func loadLawIndexResolver(rawDir string) (lawbot.LawNameResolver, error) {
 	}
 
 	return lawindex.NewResolver(index), nil
-}
-
-type lawPromptBundle struct {
-	system            string
-	developer         string
-	structuredSystem  string
-	keywordSystem     string
-	keywordExtraction string
-	followUpDeveloper string
-	noResults         string
-}
-
-func loadLawPrompts() lawPromptBundle {
-	body, err := readLawPromptFile()
-	if err != nil {
-		slog.Warn("law_prompts_read_failed", slog.Any("error", err))
-
-		return lawPromptBundle{}
-	}
-
-	var cfg struct {
-		Law struct {
-			System            string `yaml:"system"`
-			Developer         string `yaml:"developer"`
-			StructuredSystem  string `yaml:"structured_system"`
-			KeywordSystem     string `yaml:"keyword_system"`
-			KeywordExtraction string `yaml:"keyword_extraction"`
-			FollowUpDeveloper string `yaml:"followup_developer"`
-			NoResults         string `yaml:"no_results"`
-		} `yaml:"law"`
-	}
-
-	if unmarshalErr := yaml.Unmarshal(body, &cfg); unmarshalErr != nil {
-		slog.Warn("law_prompts_parse_failed", slog.Any("error", unmarshalErr))
-
-		return lawPromptBundle{}
-	}
-
-	return lawPromptBundle{
-		system:            cfg.Law.System,
-		developer:         cfg.Law.Developer,
-		structuredSystem:  cfg.Law.StructuredSystem,
-		keywordSystem:     cfg.Law.KeywordSystem,
-		keywordExtraction: cfg.Law.KeywordExtraction,
-		followUpDeveloper: cfg.Law.FollowUpDeveloper,
-		noResults:         cfg.Law.NoResults,
-	}
-}
-
-func loadLawPromptsForConfig(cfg *config.Config) (lawPromptBundle, error) {
-	bundle := loadLawPrompts()
-
-	if !lawPromptsRequired(cfg) {
-		return bundle, nil
-	}
-
-	if strings.TrimSpace(bundle.system) == "" {
-		return lawPromptBundle{}, errors.New("law system is required when law prompts are enabled")
-	}
-
-	if strings.TrimSpace(bundle.developer) == "" {
-		return lawPromptBundle{}, errors.New("law developer is required when law prompts are enabled")
-	}
-
-	if strings.TrimSpace(bundle.followUpDeveloper) == "" {
-		return lawPromptBundle{}, errors.New("law followup_developer is required when law prompts are enabled")
-	}
-
-	if strings.TrimSpace(bundle.keywordExtraction) != "" && strings.TrimSpace(bundle.keywordSystem) == "" {
-		return lawPromptBundle{}, errors.New("law keyword_system is required when keyword extraction is enabled")
-	}
-
-	if strings.TrimSpace(bundle.noResults) == "" {
-		return lawPromptBundle{}, errors.New("law no_results is required when law prompts are enabled")
-	}
-
-	if cfg != nil && cfg.PromptsStructuredOutputs && strings.TrimSpace(bundle.structuredSystem) == "" {
-		return lawPromptBundle{}, errors.New("law structured_system is required when structured outputs are enabled")
-	}
-
-	return bundle, nil
-}
-
-func lawPromptsRequired(cfg *config.Config) bool {
-	if cfg == nil {
-		return false
-	}
-
-	return strings.TrimSpace(cfg.LawBotBeopmangURL) != ""
-}
-
-func readLawPromptFile() ([]byte, error) {
-	for _, candidate := range lawPromptCandidates() {
-		body, err := os.ReadFile(filepath.Clean(candidate))
-		if err == nil {
-			return body, nil
-		}
-	}
-
-	return nil, os.ErrNotExist
-}
-
-func lawPromptCandidates() []string {
-	return []string{
-		"configs/prompts.law.yml",
-		filepath.Join("..", "..", "configs", "prompts.law.yml"),
-	}
 }

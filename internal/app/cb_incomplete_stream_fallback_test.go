@@ -8,6 +8,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	drawgeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/draw/generation"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw/imagecreator"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
@@ -30,11 +31,11 @@ func (c *stubImageCreator) GenerateImage(_ context.Context, _, _ string) (*draw.
 func TestIncompleteStream_NoFallback_23325edd(t *testing.T) {
 	t.Parallel()
 
-	if mapped := mapCliproxyImageError(cliproxy.ErrIncompleteImageStream); !errors.Is(mapped, draw.ErrNoImageGenerated) {
+	if mapped := imagecreator.MapCliproxyImageError(cliproxy.ErrIncompleteImageStream); !errors.Is(mapped, draw.ErrNoImageGenerated) {
 		t.Fatalf("mapCliproxyImageError(ErrIncompleteImageStream) = %v, want draw.ErrNoImageGenerated", mapped)
 	}
 
-	primary := &stubImageCreator{err: mapCliproxyImageError(cliproxy.ErrIncompleteImageStream)}
+	primary := &stubImageCreator{err: imagecreator.MapCliproxyImageError(cliproxy.ErrIncompleteImageStream)}
 	chain := drawgeneration.NewChainedImageCreatorWithReserves(primary, time.Second, 0)
 
 	_, err := chain.GenerateImage(t.Context(), "prompt", "system")

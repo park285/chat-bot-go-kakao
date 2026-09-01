@@ -96,7 +96,7 @@ type replyRuntime struct {
 }
 
 type imageRuntime struct {
-	ImageCreator   imageCreatorIface
+	ImageCreator   draw.ImageCreator
 	QuotaEnforcer  *quota.Enforcer
 	ObservedStore  *imageobserved.ValkeyStore
 	DrawStateStore *draw.ValkeyDrawStateStore

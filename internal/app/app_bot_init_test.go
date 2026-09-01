@@ -2,8 +2,6 @@ package app
 
 import (
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -18,13 +16,7 @@ func TestPrepareBotInitRequiresStructuredLawPromptWhenStructuredOutputsEnabled(t
 	dir := t.TempDir()
 	paths := writeRepoFiles(t, dir)
 
-	configDir := filepath.Join(dir, "configs")
-	if err := os.MkdirAll(configDir, 0o750); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-
-	writeTestFile(t, filepath.Join(configDir, "prompts.law.yml"), "law:\n  system: \"law system {law_text}\"\n  developer: \"law developer\"\n  followup_developer: \"law followup developer\"\n  no_results: \"law no results\"\n")
-	t.Chdir(dir)
+	writeTestFile(t, paths.lawPromptsPath, "law:\n  system: \"law system {law_text}\"\n  developer: \"law developer\"\n  followup_developer: \"law followup developer\"\n  no_results: \"law no results\"\n")
 
 	cfg := newBotHTTPTransportConfig(paths)
 
@@ -49,13 +41,7 @@ func TestPrepareBotInitRequiresLawPromptBundleWhenLawProviderEnabled(t *testing.
 	dir := t.TempDir()
 	paths := writeRepoFiles(t, dir)
 
-	configDir := filepath.Join(dir, "configs")
-	if err := os.MkdirAll(configDir, 0o750); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-
-	writeTestFile(t, filepath.Join(configDir, "prompts.law.yml"), "law:\n  system: \"\"\n  no_results: \"\"\n")
-	t.Chdir(dir)
+	writeTestFile(t, paths.lawPromptsPath, "law:\n  system: \"\"\n  no_results: \"\"\n")
 
 	cfg := newBotHTTPTransportConfig(paths)
 

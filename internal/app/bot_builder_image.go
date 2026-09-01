@@ -8,6 +8,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	drawgeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/draw/generation"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw/imagecreator"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
@@ -46,7 +47,7 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	return runtime, nil
 }
 
-func buildImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Client) (imageCreatorIface, error) {
+func buildImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Client) (draw.ImageCreator, error) {
 	creator := buildCLIProxyImageCreator(in, cliProxyClient)
 	if creator == nil {
 		return nil, errors.New("image generation requires a CLIProxy Responses provider")
@@ -55,23 +56,23 @@ func buildImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Client) (imag
 	return creator, nil
 }
 
-func buildCLIProxyImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Client) imageCreatorIface {
+func buildCLIProxyImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Client) draw.ImageCreator {
 	if cliProxyClient == nil || !cliProxyClient.SupportsImageGeneration() {
 		return nil
 	}
 
-	return &cliproxyImageCreatorAdapter{
-		client:          cliProxyClient,
-		groundingClient: buildCLIProxyImageGroundingClient(in),
-		backend:         in.Cfg.ImageGenerationBackend,
-		model:           in.Cfg.ImageGenerationModel,
-		editModel:       in.Cfg.ImageEditModel,
-		size:            in.Cfg.ImageGenerationSize,
-		quality:         in.Cfg.ImageGenerationQuality,
-		moderation:      in.Cfg.ImageGenerationModeration,
-		grounding:       in.Cfg.ImageGenerationGrounding,
-		logger:          in.Logger,
-	}
+	return imagecreator.New(imagecreator.Config{
+		Client:          cliProxyClient,
+		GroundingClient: buildCLIProxyImageGroundingClient(in),
+		Backend:         in.Cfg.ImageGenerationBackend,
+		Model:           in.Cfg.ImageGenerationModel,
+		EditModel:       in.Cfg.ImageEditModel,
+		Size:            in.Cfg.ImageGenerationSize,
+		Quality:         in.Cfg.ImageGenerationQuality,
+		Moderation:      in.Cfg.ImageGenerationModeration,
+		Grounding:       in.Cfg.ImageGenerationGrounding,
+		Logger:          in.Logger,
+	})
 }
 
 func buildQuotaEnforcer(_ context.Context, in *botBuildInput) (*quota.Enforcer, error) {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw/imagecreator"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
@@ -111,7 +112,7 @@ func newCLIProxyImageEditServer(t *testing.T, expectedEdit string) *httptest.Ser
 
 		prompt := r.FormValue("prompt")
 
-		for _, want := range []string{expectedEdit, imageGenerationVisibleTextContract()} {
+		for _, want := range []string{expectedEdit, imagecreator.VisibleTextContract()} {
 			if !strings.Contains(prompt, want) {
 				t.Fatalf("prompt = %q, want substring %q", prompt, want)
 			}

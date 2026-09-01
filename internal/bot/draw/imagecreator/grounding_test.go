@@ -1,4 +1,4 @@
-package app
+package imagecreator
 
 import (
 	"context"
@@ -14,6 +14,14 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
+)
+
+const (
+	appTestImageModel      = "gpt-test"
+	appTestImageSize       = "1024x1024"
+	appTestImageQuality    = "high"
+	appTestImageModeration = "auto"
+	testDrawSafely         = "draw safely"
 )
 
 func TestImageGroundingFailsClosedWithoutWebSearch(t *testing.T) {
@@ -33,7 +41,7 @@ func TestImageGroundingFailsClosedWithoutWebSearch(t *testing.T) {
 	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
-	creator := &cliproxyImageCreatorAdapter{
+	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel, size: appTestImageSize,
 		quality: appTestImageQuality, moderation: appTestImageModeration,
 		backend:   config.ImageGenerationBackendResponses,
@@ -67,7 +75,7 @@ func TestImageGroundingFailsClosedWhenAllWebSearchCallsFail(t *testing.T) {
 	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
-	creator := &cliproxyImageCreatorAdapter{
+	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel, size: appTestImageSize,
 		quality: appTestImageQuality, moderation: appTestImageModeration,
 		backend:   config.ImageGenerationBackendResponses,
@@ -87,7 +95,7 @@ func TestImageGroundingFailsClosedWhenAllWebSearchCallsFail(t *testing.T) {
 func TestImageGroundingRejectsNonForceMode(t *testing.T) {
 	t.Parallel()
 
-	creator := &cliproxyImageCreatorAdapter{client: &cliproxy.Client{}, groundingClient: &cliproxy.Client{}, grounding: "off"}
+	creator := &Creator{client: &cliproxy.Client{}, groundingClient: &cliproxy.Client{}, grounding: "off"}
 	_, err := creator.groundImagePrompt(t.Context(), "draw subject")
 
 	if err == nil || !strings.Contains(err.Error(), "want force") {
@@ -141,7 +149,7 @@ func TestImageGroundingMapsCanceledContext(t *testing.T) {
 	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
-	creator := &cliproxyImageCreatorAdapter{client: client, groundingClient: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding}
+	creator := &Creator{client: client, groundingClient: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -164,7 +172,7 @@ func TestImageGroundingAllowsMultipleSearchCalls(t *testing.T) {
 	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
-	creator := &cliproxyImageCreatorAdapter{
+	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding,
 		logger: slog.New(slog.DiscardHandler),
 	}
@@ -204,7 +212,7 @@ func TestImageGroundingRetriesTransientProviderFailure(t *testing.T) {
 	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
 		Timeout: 2 * time.Second, BreakerEnabled: false,
 	})
-	creator := &cliproxyImageCreatorAdapter{
+	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel,
 		grounding: config.DefaultImageGenerationGrounding, logger: slog.New(slog.DiscardHandler),
 	}
@@ -241,7 +249,7 @@ func TestImageGroundingBoundsTransientProviderRetries(t *testing.T) {
 	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
 		Timeout: 2 * time.Second, BreakerEnabled: false,
 	})
-	creator := &cliproxyImageCreatorAdapter{
+	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel,
 		grounding: config.DefaultImageGenerationGrounding,
 	}
@@ -278,7 +286,7 @@ func TestImageGroundingDoesNotLeakProviderErrorBody(t *testing.T) {
 	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
-	creator := &cliproxyImageCreatorAdapter{
+	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding,
 	}
 
