@@ -1,11 +1,9 @@
 name: GPT Pro PR Verification
 run-name: GPT Pro PR Verification · ${{ github.event.pull_request.head.sha || github.sha }}
 
-# GPT Pro 코드 리뷰용 supplemental evidence다. canonical blocking gate와 security scan은
-# 기존 local pre-push 및 dispatch-only workflow가 계속 소유한다.
+# GPT Pro 코드 리뷰용 수동 supplemental evidence다. 자동 원격 PR 검사는 만들지 않으며,
+# canonical blocking gate와 security scan은 local pre-push 및 dispatch-only workflow가 소유한다.
 on:
-  pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
 
 permissions:
