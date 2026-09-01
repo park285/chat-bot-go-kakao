@@ -5,12 +5,31 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"strings"
+
+	iris "github.com/park285/iris-client-go/v2/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
+)
+
+const (
+	imageDownloadSourceURL       = "url"
+	imageDownloadSourceIrisMedia = "iris_media"
+
+	imageDownloadFailureInvalid    = "invalid"
+	imageDownloadFailureIris4xx    = "iris_4xx"
+	imageDownloadFailureIris5xx    = "iris_5xx"
+	imageDownloadFailureTransport  = "transport"
+	imageDownloadFailureTimeout    = "timeout"
+	imageDownloadFailureFormat     = "format"
+	imageDownloadFailureIntegrity  = "integrity"
+	imageDownloadFailureSize       = "size"
+	imageDownloadFailureIncomplete = "incomplete"
+	imageDownloadFailureUnknown    = "unknown"
 )
 
 func (c Controller) downloadImageSources(
@@ -207,12 +226,75 @@ func (c Controller) handleUnavailableDirectSource(ctx context.Context, meta *typ
 	return true
 }
 
-func (c Controller) LogImageDownloadFailure(userID string, _ error, _ string) {
+func (c Controller) LogImageDownloadFailure(userID string, err error, imageURL string) {
 	if c.Deps.Logger == nil {
 		return
 	}
 
 	c.Deps.Logger.Error("image_download_failed",
 		slog.String("user_id", userID),
+		slog.String("source_kind", imageDownloadSourceKind(imageURL)),
+		slog.String("reason", imageDownloadFailureReason(err)),
 	)
+}
+
+func imageDownloadSourceKind(imageURL string) string {
+	if strings.TrimSpace(imageURL) != "" {
+		return imageDownloadSourceURL
+	}
+
+	return imageDownloadSourceIrisMedia
+}
+
+func imageDownloadFailureReason(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return imageDownloadFailureTimeout
+	}
+
+	if httpErr, ok := errors.AsType[*iris.HTTPError](err); ok && httpErr != nil {
+		switch {
+		case httpErr.StatusCode >= 400 && httpErr.StatusCode < 500:
+			return imageDownloadFailureIris4xx
+		case httpErr.StatusCode >= 500 && httpErr.StatusCode < 600:
+			return imageDownloadFailureIris5xx
+		}
+	}
+
+	switch {
+	case errors.Is(err, media.ErrInvalidImageSource),
+		errors.Is(err, media.ErrInvalidMediaRef),
+		errors.Is(err, media.ErrInvalidChunkResponse),
+		errors.Is(err, media.ErrMediaMetadata),
+		errors.Is(err, media.ErrMediaContextNil),
+		errors.Is(err, media.ErrMediaClientNil),
+		errors.Is(err, media.ErrMediaBudgetNil),
+		errors.Is(err, media.ErrMediaBudgetMismatch),
+		errors.Is(err, media.ErrMediaAlreadyConsumed),
+		errors.Is(err, ErrImageDownloadNotHTTPS),
+		errors.Is(err, ErrImageDownloadHostDenied),
+		errors.Is(err, ErrImageDownloadRedirect):
+		return imageDownloadFailureInvalid
+	case errors.Is(err, media.ErrMediaTooLarge), errors.Is(err, errReferencedImagesTooLarge):
+		return imageDownloadFailureSize
+	case errors.Is(err, media.ErrMediaIntegrity):
+		return imageDownloadFailureIntegrity
+	case errors.Is(err, media.ErrMediaFormat), errors.Is(err, ErrImageDownloadContentType):
+		return imageDownloadFailureFormat
+	case errors.Is(err, media.ErrMediaIncomplete), errors.Is(err, errImageDownloadReturnedNoResult):
+		return imageDownloadFailureIncomplete
+	}
+
+	if networkErr, ok := errors.AsType[net.Error](err); ok {
+		if networkErr.Timeout() {
+			return imageDownloadFailureTimeout
+		}
+
+		return imageDownloadFailureTransport
+	}
+
+	if errors.Is(err, iris.ErrTransport) || errors.Is(err, context.Canceled) {
+		return imageDownloadFailureTransport
+	}
+
+	return imageDownloadFailureUnknown
 }
