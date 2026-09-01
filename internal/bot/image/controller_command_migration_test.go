@@ -1,10 +1,17 @@
 package image
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
+	iris "github.com/park285/iris-client-go/v2/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -246,9 +253,71 @@ func TestLogImageDownloadFailureRedactsURLAndErrorDetails(t *testing.T) {
 	}
 
 	entries := logEntries(t, &h.logs)
-	if len(entries) != 1 || entries[0]["msg"] != "image_download_failed" || entries[0]["user_id"] != captureTestUserID {
+	if len(entries) != 1 || entries[0]["msg"] != "image_download_failed" || entries[0]["user_id"] != captureTestUserID ||
+		entries[0]["source_kind"] != imageDownloadSourceURL || entries[0]["reason"] != imageDownloadFailureUnknown {
 		t.Fatal("image download failure log did not retain its redacted event metadata")
 	}
+}
+
+func TestLogImageDownloadFailureClassifiesBoundedReasons(t *testing.T) {
+	t.Parallel()
+
+	testImageDownloadFailureLog(
+		t, "invalid URL source", "https://cdn.invalid/image?token=secret",
+		&url.Error{Op: "Get", URL: "https://cdn.invalid/image?token=secret", Err: ErrImageDownloadRedirect},
+		imageDownloadSourceURL, imageDownloadFailureInvalid,
+	)
+	testImageDownloadFailureLog(t, "Iris client error", "",
+		&iris.HTTPError{StatusCode: http.StatusNotFound, URL: "/media?token=secret", Body: "secret"},
+		imageDownloadSourceIrisMedia, imageDownloadFailureIris4xx)
+	testImageDownloadFailureLog(t, "Iris server error", "",
+		&iris.HTTPError{StatusCode: http.StatusBadGateway, URL: "/media?token=secret", Body: "secret"},
+		imageDownloadSourceIrisMedia, imageDownloadFailureIris5xx)
+	testImageDownloadFailureLog(t, "transport", "", iris.ErrTransport,
+		imageDownloadSourceIrisMedia, imageDownloadFailureTransport)
+	testImageDownloadFailureLog(t, "timeout", "", context.DeadlineExceeded,
+		imageDownloadSourceIrisMedia, imageDownloadFailureTimeout)
+	testImageDownloadFailureLog(t, "format", "", media.ErrMediaFormat,
+		imageDownloadSourceIrisMedia, imageDownloadFailureFormat)
+	testImageDownloadFailureLog(t, "integrity", "", media.ErrMediaIntegrity,
+		imageDownloadSourceIrisMedia, imageDownloadFailureIntegrity)
+	testImageDownloadFailureLog(t, "size", "", media.ErrMediaTooLarge,
+		imageDownloadSourceIrisMedia, imageDownloadFailureSize)
+	testImageDownloadFailureLog(t, "incomplete", "", media.ErrMediaIncomplete,
+		imageDownloadSourceIrisMedia, imageDownloadFailureIncomplete)
+	testImageDownloadFailureLog(t, "unknown", "", errors.New("unclassified secret detail"),
+		imageDownloadSourceIrisMedia, imageDownloadFailureUnknown)
+}
+
+func testImageDownloadFailureLog(
+	t *testing.T,
+	name string,
+	imageURL string,
+	err error,
+	wantSource string,
+	wantReason string,
+) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		t.Parallel()
+
+		h := newImageControllerHarness(t)
+		h.controller().LogImageDownloadFailure(
+			captureTestUserID,
+			fmt.Errorf("wrapped failure: %w", err),
+			imageURL,
+		)
+
+		entries := logEntries(t, &h.logs)
+		if len(entries) != 1 || entries[0]["source_kind"] != wantSource || entries[0]["reason"] != wantReason {
+			t.Fatalf("failure metadata = %#v, want source=%q reason=%q", entries, wantSource, wantReason)
+		}
+
+		logs := h.logs.String()
+		if strings.Contains(logs, "secret") || strings.Contains(logs, err.Error()) {
+			t.Fatal("image download failure log leaked URL or error details")
+		}
+	})
 }
 
 func TestHandleIncomingImageCommand_BannedUserIgnored(t *testing.T) {
