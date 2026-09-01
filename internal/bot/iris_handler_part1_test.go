@@ -52,6 +52,18 @@ func TestIncomingMessageFromIrisNilJSONKeepsRoomAndSender(t *testing.T) {
 	}
 }
 
+func TestIncomingMessageFromIrisPreservesSourceCreatedAtMilliseconds(t *testing.T) {
+	t.Parallel()
+
+	incoming := incomingMessageFromIris(&webhook.Message{
+		JSON: &webhook.MessageJSON{SourceCreatedAtMS: 1_700_000_000_000},
+	})
+
+	if incoming.SourceCreatedAtMS != 1_700_000_000_000 {
+		t.Fatalf("SourceCreatedAtMS = %d, want 1700000000000", incoming.SourceCreatedAtMS)
+	}
+}
+
 func TestTrimWebhookDisplayTextPreservesTrimSpaceSemantics(t *testing.T) {
 	t.Parallel()
 

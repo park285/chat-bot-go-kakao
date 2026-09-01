@@ -36,6 +36,11 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 
 	incoming := incomingMessageFromIris(msg)
 
+	if timing, ok := webhookinbox.ProcessingTimingFromContext(ctx); ok {
+		incoming.InboxAdmittedAt = timing.AdmittedAt
+		incoming.ProcessingStartedAt = timing.StartedAt
+	}
+
 	incoming.CanonicalMessageID = canonicalMessageIDFromIrisContext(ctx)
 	if incoming.CanonicalMessageID == "" {
 		a.observeMissingIdentity(incoming.RoomID, incoming.Route)
@@ -151,6 +156,7 @@ func incomingMessageFromIris(msg *webhook.Message) types.IncomingMessage {
 	incoming.Type = strings.TrimSpace(msg.JSON.Type)
 	incoming.Attachment = msg.JSON.Attachment
 	incoming.MessageID = strings.TrimSpace(msg.JSON.MessageID)
+	incoming.SourceCreatedAtMS = msg.JSON.SourceCreatedAtMS
 	incoming.SourceGenerationID = cloneInt64Pointer(msg.JSON.SourceGenerationID)
 	incoming.RawSourceLogID = cloneInt64Pointer(msg.JSON.RawSourceLogID)
 	incoming.SourceLogID = cloneInt64Pointer(msg.JSON.SourceLogID)

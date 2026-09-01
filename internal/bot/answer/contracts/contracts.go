@@ -154,6 +154,10 @@ type PromiseCorrectionMetrics interface {
 	ObservePromiseCorrection(observation answermetrics.PromiseCorrectionObservation)
 }
 
+type FirstProgressMetrics interface {
+	ObserveQuestionFirstProgress(observation answermetrics.FirstProgressObservation)
+}
+
 type BotLLMMetrics interface {
 	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens, cacheWriteTokens int)
 }

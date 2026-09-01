@@ -103,6 +103,9 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage
 
 	meta := messageContextFromIncoming(msg)
 	parsed := parse.ParseCommand(msg.Text)
+
+	meta.QuestionProgressEligible = parsed.Accepted && parsed.Kind == parse.CommandAsk
+
 	referencedContext := parseReferencedReplyContext(msg)
 	applyReferencedReplyContext(&parsed, referencedContext)
 

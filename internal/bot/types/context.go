@@ -1,26 +1,33 @@
 package types
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // MessageContext는 수신 메시지에서 추출한 세션/라우팅 컨텍스트이다.
 type MessageContext struct {
-	RoomID                string
-	ThreadID              string // Iris reply용 실제 webhook thread
-	ActiveSessionID       string // 세션 연산용 session_id (resolveActiveSession 결과)
-	SessionOriginThreadID string // 세션이 생성된 불변 origin thread
-	ThreadScope           int
-	ObservedThreadID      string
-	ChatLogID             string
-	RoomType              string
-	RoomLinkID            string
-	UserID                string
-	SenderName            string
-	Mentions              []IncomingMentionTarget
-	CanonicalMessageID    string
-	ThreadRepliesEnabled  bool
-	ThreadRepliesKnown    bool
-	PersonaID             string
-	PersonaKnown          bool
+	RoomID                   string
+	ThreadID                 string // Iris reply용 실제 webhook thread
+	ActiveSessionID          string // 세션 연산용 session_id (resolveActiveSession 결과)
+	SessionOriginThreadID    string // 세션이 생성된 불변 origin thread
+	ThreadScope              int
+	ObservedThreadID         string
+	ChatLogID                string
+	RoomType                 string
+	RoomLinkID               string
+	UserID                   string
+	SenderName               string
+	Mentions                 []IncomingMentionTarget
+	CanonicalMessageID       string
+	SourceCreatedAtMS        int64
+	InboxAdmittedAt          time.Time
+	ProcessingStartedAt      time.Time
+	QuestionProgressEligible bool
+	ThreadRepliesEnabled     bool
+	ThreadRepliesKnown       bool
+	PersonaID                string
+	PersonaKnown             bool
 
 	// ExecutionPartition은 webhook admission에서 확정된 불변 실행 경계다.
 	// handler 정규화 이후 room/thread 값으로 재계산하지 않는다.

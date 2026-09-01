@@ -419,6 +419,7 @@ type recordingHandler struct {
 	called   chan *webhook.Message
 	deadline chan time.Duration
 	identity chan string
+	timing   chan ProcessingTiming
 	panicNow bool
 }
 
@@ -450,6 +451,11 @@ func (h *recordingHandler) HandleMessage(ctx context.Context, message *webhook.M
 	if h.identity != nil {
 		h.identity <- CanonicalMessageID(ctx)
 	}
+
+	if h.timing != nil {
+		timing, _ := ProcessingTimingFromContext(ctx)
+		h.timing <- timing
+	}
 }
 
 func TestRuntimeAdmitCommitsToStore(t *testing.T) {
@@ -477,16 +483,21 @@ func TestRuntimeAdmitCommitsToStore(t *testing.T) {
 
 func TestRuntimeClaimsRunsAndMarksSuccess(t *testing.T) {
 	store := newFakeStore()
+	admittedAt := time.Now()
 
 	store.claims = [][]Item{{{
 		ID:        1,
 		MessageID: "message:1",
 		Message:   webhook.Message{Msg: testInboxMessage, Room: testInboxRoom},
 		Attempts:  1,
-		CreatedAt: time.Now(),
+		CreatedAt: admittedAt,
 	}}}
 
-	handler := &recordingHandler{called: make(chan *webhook.Message, 1), deadline: make(chan time.Duration, 1)}
+	handler := &recordingHandler{
+		called:   make(chan *webhook.Message, 1),
+		deadline: make(chan time.Duration, 1),
+		timing:   make(chan ProcessingTiming, 1),
+	}
 
 	runtime, err := NewRuntime(t.Context(), store, handler, testRuntimeConfig())
 	if err != nil {
@@ -511,6 +522,19 @@ func TestRuntimeClaimsRunsAndMarksSuccess(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for job deadline")
+	}
+
+	select {
+	case timing := <-handler.timing:
+		if !timing.AdmittedAt.Equal(admittedAt) {
+			t.Fatalf("AdmittedAt = %s, want %s", timing.AdmittedAt, admittedAt)
+		}
+
+		if timing.StartedAt.Before(timing.AdmittedAt) {
+			t.Fatalf("StartedAt = %s before AdmittedAt = %s", timing.StartedAt, timing.AdmittedAt)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for processing timing")
 	}
 
 	waitForStoreResult(t, store)

@@ -78,3 +78,54 @@ func TestAnswerDeliveryLatencyMetricsExposeOnlyFixedPhases(t *testing.T) {
 		t.Fatalf("metric exposed unbounded delivery phase:\n%s", body)
 	}
 }
+
+func TestQuestionFirstProgressMetricsExposeOnlyValidSentDurationsAndBoundedLabels(t *testing.T) {
+	t.Parallel()
+
+	metrics := NewMetrics()
+	metrics.ObserveQuestionFirstProgress(answermetrics.FirstProgressObservation{
+		Outcome:     answermetrics.FirstProgressOutcomeSent,
+		E2EDuration: 11 * time.Second,
+		Phases: []answermetrics.FirstProgressPhaseObservation{
+			{Phase: answermetrics.FirstProgressPhaseSourceToAdmission, Duration: 100 * time.Millisecond},
+			{Phase: answermetrics.FirstProgressPhaseInboxWait, Duration: 200 * time.Millisecond},
+			{Phase: answermetrics.FirstProgressPhasePreGeneration, Duration: 300 * time.Millisecond},
+			{Phase: answermetrics.FirstProgressPhaseTimerWait, Duration: 10 * time.Second},
+			{Phase: answermetrics.FirstProgressPhaseIrisConfirmation, Duration: 400 * time.Millisecond},
+		},
+	})
+	metrics.ObserveQuestionFirstProgress(answermetrics.FirstProgressObservation{
+		Outcome: answermetrics.FirstProgressOutcomeInvalidSourceTime,
+	})
+	metrics.ObserveQuestionFirstProgress(answermetrics.FirstProgressObservation{
+		Outcome: answermetrics.FirstProgressOutcome("OUTCOME_SENTINEL"),
+	})
+	metrics.ObserveQuestionFirstProgress(answermetrics.FirstProgressObservation{
+		Outcome:     answermetrics.FirstProgressOutcomeSent,
+		E2EDuration: time.Second,
+		Phases: []answermetrics.FirstProgressPhaseObservation{
+			{Phase: answermetrics.FirstProgressPhase("PHASE_SENTINEL"), Duration: time.Second},
+		},
+	})
+
+	body := renderMetrics(t, metrics)
+
+	for _, want := range []string{
+		`chat_bot_question_first_progress_total{outcome="sent"} 1`,
+		`chat_bot_question_first_progress_total{outcome="invalid_source_time"} 1`,
+		"chat_bot_question_first_progress_e2e_duration_seconds_count 1",
+		"chat_bot_question_first_progress_e2e_duration_seconds_sum 11",
+		`chat_bot_question_first_progress_e2e_duration_seconds_bucket{le="10.5"} 0`,
+		`chat_bot_question_first_progress_e2e_duration_seconds_bucket{le="11"} 1`,
+		`chat_bot_question_first_progress_phase_duration_seconds_count{phase="timer_wait"} 1`,
+		`chat_bot_question_first_progress_phase_duration_seconds_sum{phase="timer_wait"} 10`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body missing %q:\n%s", want, body)
+		}
+	}
+
+	if strings.Contains(body, "SENTINEL") {
+		t.Fatalf("metric exposed unbounded first-progress label:\n%s", body)
+	}
+}

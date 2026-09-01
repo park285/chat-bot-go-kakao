@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
 
 type Notifier struct {
@@ -47,21 +48,43 @@ func (n Notifier) Run(
 }
 
 func (n Notifier) RunStream(ctx context.Context, meta *types.MessageContext, doneCh <-chan struct{}) {
+	notifierStartedAt := time.Now()
+	firstProgressCtx, recorder := newFirstProgressRecorderWithMetrics(ctx, meta, n.Deps.Metrics)
 	firstTimer := time.NewTimer(n.Deps.StreamNotifyFirstDelay)
+
 	defer firstTimer.Stop()
 
 	select {
 	case <-firstTimer.C:
+		timerFiredAt := time.Now()
+
 		select {
 		case <-doneCh:
+			recorder.finish(answermetrics.FirstProgressObservation{Outcome: answermetrics.FirstProgressOutcomeNotTriggered})
+
 			return
 		default:
 		}
 
-		n.maybeSend(ctx, meta, "bot.notify.progress")
+		if !n.maybeSend(firstProgressCtx, meta, "bot.notify.progress") {
+			outcome := answermetrics.FirstProgressOutcomeSendFailed
+
+			if firstProgressCtx.Err() != nil {
+				outcome = answermetrics.FirstProgressOutcomeCanceled
+			}
+
+			recorder.finish(answermetrics.FirstProgressObservation{Outcome: outcome})
+		} else {
+			observation, _ := sentFirstProgressObservation(meta, notifierStartedAt, timerFiredAt, time.Now())
+			recorder.finish(observation)
+		}
 	case <-doneCh:
+		recorder.finish(answermetrics.FirstProgressObservation{Outcome: answermetrics.FirstProgressOutcomeNotTriggered})
+
 		return
 	case <-ctx.Done():
+		recorder.finish(answermetrics.FirstProgressObservation{Outcome: answermetrics.FirstProgressOutcomeCanceled})
+
 		return
 	}
 
@@ -86,18 +109,21 @@ func (n Notifier) RunStream(ctx context.Context, meta *types.MessageContext, don
 	}
 }
 
-func (n Notifier) maybeSend(ctx context.Context, meta *types.MessageContext, msgKey string) {
+func (n Notifier) maybeSend(ctx context.Context, meta *types.MessageContext, msgKey string) bool {
 	if ctx.Err() != nil {
 		n.log(meta, msgKey, "skipped_ctx_done")
 
-		return
+		return false
 	}
 
-	if n.Deps.Runtime.SendReplyWithPolicy(ctx, meta, n.Deps.Messages.Get(msgKey), "send_stream_notify_failed") {
+	sent := n.Deps.Runtime.SendReplyWithPolicy(ctx, meta, n.Deps.Messages.Get(msgKey), "send_stream_notify_failed")
+	if sent {
 		n.log(meta, msgKey, "sent")
 	} else {
 		n.log(meta, msgKey, "send_failed")
 	}
+
+	return sent
 }
 
 func (n Notifier) log(meta *types.MessageContext, msgKey, event string) {
