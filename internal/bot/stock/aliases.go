@@ -14,11 +14,8 @@ import (
 
 const stockAliasRulepackSchemaVersion = 2
 
-//go:embed assets/company_aliases.json
-var stockCompanyAliasRulepackJSON []byte
-
-//go:embed assets/product_aliases.json
-var stockProductAliasRulepackJSON []byte
+//go:embed assets/aliases.json
+var stockAliasRulepackJSON []byte
 
 type stockAliasRulepack struct {
 	SchemaVersion int              `json:"schema_version"`
@@ -32,66 +29,27 @@ type stockAliasRule struct {
 	Aliases []string          `json:"aliases"`
 }
 
-type stockAliasRulepackSource struct {
-	name string
-	data []byte
-}
-
 func loadStockAliasIndex() (map[string][]Resolution, error) {
-	sources := [...]stockAliasRulepackSource{
-		{name: "company", data: stockCompanyAliasRulepackJSON},
-		{name: "product", data: stockProductAliasRulepackJSON},
+	rulepack, err := decodeStockAliasRulepack(stockAliasRulepackJSON)
+	if err != nil {
+		return nil, err
 	}
 
 	index := make(map[string][]Resolution)
-	symbolSources := make(map[string]string)
-
-	for _, source := range sources {
-		if err := mergeStockAliasSource(index, symbolSources, source); err != nil {
-			return nil, fmt.Errorf("merge %s stock alias source: %w", source.name, err)
-		}
-	}
-
-	// 룰팩에 등록된 심볼은 같은 문자열의 공식명이나 별칭보다 우선합니다.
-	for symbolKey := range symbolSources {
-		delete(index, symbolKey)
-	}
-
-	for alias := range index {
-		sortResolutions(index[alias])
-	}
-
-	return index, nil
-}
-
-func mergeStockAliasSource(
-	index map[string][]Resolution,
-	symbolSources map[string]string,
-	source stockAliasRulepackSource,
-) error {
-	rulepack, err := decodeStockAliasRulepack(source)
-	if err != nil {
-		return fmt.Errorf("load %s stock alias rulepack: %w", source.name, err)
-	}
+	symbols := make(map[string]struct{}, len(rulepack.Rules))
 
 	for ruleIndex, rule := range rulepack.Rules {
 		resolution, err := validateStockAliasRule(rule)
 		if err != nil {
-			return fmt.Errorf("validate %s stock alias rule %d: %w", source.name, ruleIndex, err)
+			return nil, fmt.Errorf("validate stock alias rule %d: %w", ruleIndex, err)
 		}
 
 		symbolKey := normalizeStockName(resolution.Symbol)
-		if previousSource, exists := symbolSources[symbolKey]; exists {
-			return fmt.Errorf(
-				"%s stock alias rule %d duplicates symbol %s from %s rulepack",
-				source.name,
-				ruleIndex,
-				resolution.Symbol,
-				previousSource,
-			)
+		if _, exists := symbols[symbolKey]; exists {
+			return nil, fmt.Errorf("stock alias rule %d duplicates symbol %s", ruleIndex, resolution.Symbol)
 		}
 
-		symbolSources[symbolKey] = source.name
+		symbols[symbolKey] = struct{}{}
 
 		inputs := rule.Aliases
 		if normalizeStockName(rule.Name) != symbolKey {
@@ -103,15 +61,14 @@ func mergeStockAliasSource(
 		for _, rawAlias := range inputs {
 			alias := normalizeStockName(rawAlias)
 			if alias == "" {
-				return fmt.Errorf("%s stock alias rule %d has an empty alias", source.name, ruleIndex)
+				return nil, fmt.Errorf("stock alias rule %d has an empty alias", ruleIndex)
 			}
 
 			if slices.ContainsFunc(index[alias], func(candidate Resolution) bool {
 				return candidate.Symbol == resolution.Symbol && candidate.Market == resolution.Market
 			}) {
-				return fmt.Errorf(
-					"%s stock alias rule %d duplicates alias %q for %s",
-					source.name,
+				return nil, fmt.Errorf(
+					"stock alias rule %d duplicates alias %q for %s",
 					ruleIndex,
 					rawAlias,
 					resolution.Symbol,
@@ -122,26 +79,34 @@ func mergeStockAliasSource(
 		}
 	}
 
-	return nil
+	// 룰팩에 등록된 심볼은 같은 문자열의 공식명이나 별칭보다 우선합니다.
+	for symbolKey := range symbols {
+		delete(index, symbolKey)
+	}
+
+	for alias := range index {
+		sortResolutions(index[alias])
+	}
+
+	return index, nil
 }
 
-func decodeStockAliasRulepack(source stockAliasRulepackSource) (stockAliasRulepack, error) {
+func decodeStockAliasRulepack(data []byte) (stockAliasRulepack, error) {
 	var rulepack stockAliasRulepack
 
-	if err := jsonv2.Unmarshal(source.data, &rulepack, jsonv2.RejectUnknownMembers(true)); err != nil {
-		return stockAliasRulepack{}, fmt.Errorf("decode %s stock alias rulepack: %w", source.name, err)
+	if err := jsonv2.Unmarshal(data, &rulepack, jsonv2.RejectUnknownMembers(true)); err != nil {
+		return stockAliasRulepack{}, fmt.Errorf("decode stock alias rulepack: %w", err)
 	}
 
 	if rulepack.SchemaVersion != stockAliasRulepackSchemaVersion {
 		return stockAliasRulepack{}, fmt.Errorf(
-			"unsupported %s stock alias rulepack schema %d",
-			source.name,
+			"unsupported stock alias rulepack schema %d",
 			rulepack.SchemaVersion,
 		)
 	}
 
 	if len(rulepack.Rules) == 0 {
-		return stockAliasRulepack{}, fmt.Errorf("%s stock alias rulepack has no rules", source.name)
+		return stockAliasRulepack{}, errors.New("stock alias rulepack has no rules")
 	}
 
 	return rulepack, nil

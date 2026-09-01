@@ -3,6 +3,7 @@ package stock
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -14,19 +15,15 @@ import (
 )
 
 const (
-	stockCompanyAliasMinimumRules   = 500
-	stockCompanyAliasMinimumAliases = 900
-	stockProductAliasMinimumRules   = 150
-	stockProductAliasMinimumAliases = 350
-	previousStockAliasRuleCount     = 355
-	previousStockAliasAliasCount    = 696
+	stockAliasMinimumRules       = 650
+	stockAliasMinimumAliases     = 1250
+	previousStockAliasRuleCount  = 355
+	previousStockAliasAliasCount = 696
 )
 
 var (
-	koreanCompanySymbolPattern = regexp.MustCompile(`^\d{6}$`)
-	koreanProductSymbolPattern = regexp.MustCompile(`^[0-9A-Z]{6}$`)
-	usStockSymbolPattern       = regexp.MustCompile(`^[A-Z][A-Z0-9]{0,7}(?:[.-][A-Z])?$`)
-	fundProductTokenPattern    = regexp.MustCompile(`(?i)(^|[^A-Z0-9])(ETF|ETN)([^A-Z0-9]|$)`)
+	koreanStockSymbolPattern = regexp.MustCompile(`^[0-9A-Z]{6}$`)
+	usStockSymbolPattern     = regexp.MustCompile(`^[A-Z][A-Z0-9]{0,7}(?:[.-][A-Z])?$`)
 
 	reviewedOneRuneAliasOwners = map[string]string{
 		"흠": "011200",
@@ -76,18 +73,6 @@ var (
 	}
 )
 
-type stockAliasRulepackSpec struct {
-	source         stockAliasRulepackSource
-	companyOnly    bool
-	minimumRules   int
-	minimumAliases int
-}
-
-type stockAliasIdentity struct {
-	symbol string
-	source string
-}
-
 type stockNameSymbolCollision struct {
 	nameOwner   string
 	symbolOwner string
@@ -101,8 +86,8 @@ type stockAliasRulepackOrder struct {
 type stockAliasAudit struct {
 	t                  *testing.T
 	marketRanks        map[tossinvest.Market]int
-	symbolOwners       map[string]stockAliasIdentity
-	nameOwners         map[string]stockAliasIdentity
+	symbolOwners       map[string]string
+	nameOwners         map[string]string
 	namesBySymbol      map[string]string
 	aliasOwners        map[string]map[string]struct{}
 	aliasDisplays      map[string]string
@@ -111,27 +96,11 @@ type stockAliasAudit struct {
 	totalAliases       int
 }
 
-func TestStockAliasRulepacks(t *testing.T) {
+func TestStockAliasRulepack(t *testing.T) {
 	t.Parallel()
 
-	specs := [...]stockAliasRulepackSpec{
-		{
-			source:         stockAliasRulepackSource{name: "company", data: stockCompanyAliasRulepackJSON},
-			companyOnly:    true,
-			minimumRules:   stockCompanyAliasMinimumRules,
-			minimumAliases: stockCompanyAliasMinimumAliases,
-		},
-		{
-			source:         stockAliasRulepackSource{name: "product", data: stockProductAliasRulepackJSON},
-			minimumRules:   stockProductAliasMinimumRules,
-			minimumAliases: stockProductAliasMinimumAliases,
-		},
-	}
 	audit := newStockAliasAudit(t)
-
-	for _, spec := range specs {
-		audit.auditRulepack(spec)
-	}
+	audit.auditRulepack()
 
 	audit.requireGrowth()
 	audit.requireCollisionPolicy()
@@ -191,8 +160,8 @@ func newStockAliasAudit(t *testing.T) *stockAliasAudit {
 			tossinvest.MarketNYSE:   3,
 			tossinvest.MarketAMEX:   4,
 		},
-		symbolOwners:       make(map[string]stockAliasIdentity),
-		nameOwners:         make(map[string]stockAliasIdentity),
+		symbolOwners:       make(map[string]string),
+		nameOwners:         make(map[string]string),
 		namesBySymbol:      make(map[string]string),
 		aliasOwners:        make(map[string]map[string]struct{}),
 		aliasDisplays:      make(map[string]string),
@@ -200,21 +169,16 @@ func newStockAliasAudit(t *testing.T) *stockAliasAudit {
 	}
 }
 
-func (a *stockAliasAudit) auditRulepack(spec stockAliasRulepackSpec) {
-	a.requireValidSource(spec.source)
+func (a *stockAliasAudit) auditRulepack() {
+	a.requireValidSource(stockAliasRulepackJSON)
 
-	pack, err := decodeStockAliasRulepack(spec.source)
+	pack, err := decodeStockAliasRulepack(stockAliasRulepackJSON)
 	if err != nil {
 		a.t.Fatal(err)
 	}
 
-	if len(pack.Rules) < spec.minimumRules {
-		a.t.Errorf(
-			"%s rule count = %d, want at least %d",
-			spec.source.name,
-			len(pack.Rules),
-			spec.minimumRules,
-		)
+	if len(pack.Rules) < stockAliasMinimumRules {
+		a.t.Errorf("rule count = %d, want at least %d", len(pack.Rules), stockAliasMinimumRules)
 	}
 
 	a.totalRules += len(pack.Rules)
@@ -223,89 +187,71 @@ func (a *stockAliasAudit) auditRulepack(spec stockAliasRulepackSpec) {
 	aliasCount := 0
 
 	for ruleIndex, rule := range pack.Rules {
-		aliasCount += a.auditRule(spec, ruleIndex, rule, &order)
+		aliasCount += a.auditRule(ruleIndex, rule, &order)
 	}
 
-	if aliasCount < spec.minimumAliases {
-		a.t.Errorf(
-			"%s alias count = %d, want at least %d",
-			spec.source.name,
-			aliasCount,
-			spec.minimumAliases,
-		)
+	if aliasCount < stockAliasMinimumAliases {
+		a.t.Errorf("alias count = %d, want at least %d", aliasCount, stockAliasMinimumAliases)
 	}
 
 	a.totalAliases += aliasCount
 }
 
-func (a *stockAliasAudit) requireValidSource(source stockAliasRulepackSource) {
+func (a *stockAliasAudit) requireValidSource(data []byte) {
 	a.t.Helper()
 
-	if !utf8.Valid(source.data) {
-		a.t.Fatalf("%s stock alias rulepack is not valid UTF-8", source.name)
+	if !utf8.Valid(data) {
+		a.t.Fatal("stock alias rulepack is not valid UTF-8")
 	}
 
-	if bytes.ContainsRune(source.data, unicode.ReplacementChar) {
-		a.t.Fatalf("%s stock alias rulepack contains a replacement character", source.name)
+	if bytes.ContainsRune(data, unicode.ReplacementChar) {
+		a.t.Fatal("stock alias rulepack contains a replacement character")
 	}
 }
 
 func (a *stockAliasAudit) auditRule(
-	spec stockAliasRulepackSpec,
 	ruleIndex int,
 	rule stockAliasRule,
 	order *stockAliasRulepackOrder,
 ) int {
-	if !a.auditRuleOrder(spec.source.name, ruleIndex, rule, order) {
+	if !a.auditRuleOrder(ruleIndex, rule, order) {
 		return 0
 	}
 
 	requireStockAliasText(
 		a.t,
-		fmt.Sprintf("%s rules[%d].symbol", spec.source.name, ruleIndex),
+		fmt.Sprintf("rules[%d].symbol", ruleIndex),
 		rule.Symbol,
 		10,
 	)
 	requireStockAliasText(
 		a.t,
-		fmt.Sprintf("%s rules[%d].name", spec.source.name, ruleIndex),
+		fmt.Sprintf("rules[%d].name", ruleIndex),
 		rule.Name,
 		120,
 	)
-	requireStockAliasSymbol(a.t, spec.source.name, ruleIndex, rule, spec.companyOnly)
-	a.auditRuleIdentity(spec.source.name, ruleIndex, rule)
-
-	if spec.companyOnly && fundProductTokenPattern.MatchString(rule.Name) {
-		a.t.Errorf(
-			"%s rules[%d].name = %q: fund products are not company rules",
-			spec.source.name,
-			ruleIndex,
-			rule.Name,
-		)
-	}
-
-	a.auditRuleAliases(spec, ruleIndex, rule)
+	requireStockAliasSymbol(a.t, ruleIndex, rule)
+	a.auditRuleIdentity(ruleIndex, rule)
+	a.auditRuleAliases(ruleIndex, rule)
 
 	return len(rule.Aliases)
 }
 
 func (a *stockAliasAudit) auditRuleOrder(
-	source string,
 	ruleIndex int,
 	rule stockAliasRule,
 	order *stockAliasRulepackOrder,
 ) bool {
 	rank, supportedMarket := a.marketRanks[rule.Market]
 	if !supportedMarket {
-		a.t.Errorf("%s rules[%d].market = %q: unsupported market", source, ruleIndex, rule.Market)
+		a.t.Errorf("rules[%d].market = %q: unsupported market", ruleIndex, rule.Market)
 
 		return false
 	}
 
 	if rank < order.marketRank || (rank == order.marketRank && rule.Symbol <= order.symbol) {
 		a.t.Errorf(
-			"%s rules[%d] = %s/%s: rules must be sorted by market and symbol",
-			source,
+			"rules[%d] = %s/%s: rules must be sorted by market and symbol",
 			ruleIndex,
 			rule.Market,
 			rule.Symbol,
@@ -318,47 +264,38 @@ func (a *stockAliasAudit) auditRuleOrder(
 	return true
 }
 
-func (a *stockAliasAudit) auditRuleIdentity(source string, ruleIndex int, rule stockAliasRule) {
-	identity := stockAliasIdentity{symbol: rule.Symbol, source: source}
+func (a *stockAliasAudit) auditRuleIdentity(ruleIndex int, rule stockAliasRule) {
 	symbolKey := normalizeStockName(rule.Symbol)
 
 	if owner, exists := a.symbolOwners[symbolKey]; exists {
 		a.t.Errorf(
-			"%s rules[%d].symbol = %q: already owned by %s rulepack symbol %s",
-			source,
+			"rules[%d].symbol = %q: already owned by symbol %s",
 			ruleIndex,
 			rule.Symbol,
-			owner.source,
-			owner.symbol,
+			owner,
 		)
 	} else {
-		a.symbolOwners[symbolKey] = identity
+		a.symbolOwners[symbolKey] = rule.Symbol
 	}
 
 	nameKey := normalizeStockName(rule.Name)
 	if owner, exists := a.nameOwners[nameKey]; exists {
 		a.t.Errorf(
-			"%s rules[%d].name = %q: already owned by %s rulepack symbol %s",
-			source,
+			"rules[%d].name = %q: already owned by symbol %s",
 			ruleIndex,
 			rule.Name,
-			owner.source,
-			owner.symbol,
+			owner,
 		)
 	} else {
-		a.nameOwners[nameKey] = identity
+		a.nameOwners[nameKey] = rule.Symbol
 	}
 
 	a.namesBySymbol[rule.Symbol] = rule.Name
 }
 
-func (a *stockAliasAudit) auditRuleAliases(
-	spec stockAliasRulepackSpec,
-	ruleIndex int,
-	rule stockAliasRule,
-) {
+func (a *stockAliasAudit) auditRuleAliases(ruleIndex int, rule stockAliasRule) {
 	if len(rule.Aliases) == 0 {
-		a.t.Errorf("%s rules[%d] %s: aliases must not be empty", spec.source.name, ruleIndex, rule.Symbol)
+		a.t.Errorf("rules[%d] %s: aliases must not be empty", ruleIndex, rule.Symbol)
 
 		return
 	}
@@ -366,23 +303,22 @@ func (a *stockAliasAudit) auditRuleAliases(
 	ruleAliases := make(map[string]struct{}, len(rule.Aliases))
 
 	for aliasIndex, alias := range rule.Aliases {
-		a.auditAlias(spec, ruleIndex, aliasIndex, rule.Symbol, alias, ruleAliases)
+		a.auditAlias(ruleIndex, aliasIndex, rule.Symbol, alias, ruleAliases)
 	}
 }
 
 func (a *stockAliasAudit) auditAlias(
-	spec stockAliasRulepackSpec,
 	ruleIndex int,
 	aliasIndex int,
 	symbol string,
 	alias string,
 	ruleAliases map[string]struct{},
 ) {
-	location := fmt.Sprintf("%s rules[%d].aliases[%d]", spec.source.name, ruleIndex, aliasIndex)
+	location := fmt.Sprintf("rules[%d].aliases[%d]", ruleIndex, aliasIndex)
 	requireStockAliasText(a.t, location, alias, 80)
 
-	if spec.companyOnly && isDisallowedCompanyAlias(alias) {
-		a.t.Errorf("%s = %q: product or generated search phrase is not a company alias", location, alias)
+	if isGeneratedStockAlias(alias) {
+		a.t.Errorf("%s = %q: generated search phrase is not an alias", location, alias)
 	}
 
 	aliasKey := normalizeStockName(alias)
@@ -426,7 +362,7 @@ func (a *stockAliasAudit) auditOneRuneAlias(location, aliasKey, alias, symbol st
 func (a *stockAliasAudit) requireGrowth() {
 	if a.totalRules <= previousStockAliasRuleCount {
 		a.t.Errorf(
-			"combined rule count = %d, want more than previous %d",
+			"rule count = %d, want more than previous %d",
 			a.totalRules,
 			previousStockAliasRuleCount,
 		)
@@ -434,7 +370,7 @@ func (a *stockAliasAudit) requireGrowth() {
 
 	if a.totalAliases <= previousStockAliasAliasCount {
 		a.t.Errorf(
-			"combined alias count = %d, want more than previous %d",
+			"alias count = %d, want more than previous %d",
 			a.totalAliases,
 			previousStockAliasAliasCount,
 		)
@@ -473,13 +409,13 @@ func (a *stockAliasAudit) requireReviewedNameSymbolCollisions() {
 
 	for nameKey, nameOwner := range a.nameOwners {
 		symbolOwner, exists := a.symbolOwners[nameKey]
-		if !exists || nameOwner.symbol == symbolOwner.symbol {
+		if !exists || nameOwner == symbolOwner {
 			continue
 		}
 
 		collision := stockNameSymbolCollision{
-			nameOwner:   nameOwner.symbol,
-			symbolOwner: symbolOwner.symbol,
+			nameOwner:   nameOwner,
+			symbolOwner: symbolOwner,
 		}
 
 		seen[nameKey] = collision
@@ -488,8 +424,8 @@ func (a *stockAliasAudit) requireReviewedNameSymbolCollisions() {
 			a.t.Errorf(
 				"name %q for %s collides with symbol %s; want explicitly reviewed collision %v",
 				nameKey,
-				nameOwner.symbol,
-				symbolOwner.symbol,
+				nameOwner,
+				symbolOwner,
 				expected,
 			)
 		}
@@ -503,23 +439,21 @@ func (a *stockAliasAudit) requireReviewedNameSymbolCollisions() {
 }
 
 func (a *stockAliasAudit) requireNoIdentityCollision(aliasKey string, owners map[string]struct{}) {
-	if identity, exists := a.nameOwners[aliasKey]; exists {
+	if symbol, exists := a.nameOwners[aliasKey]; exists {
 		a.t.Errorf(
-			"alias %q owned by %v collides with %s rulepack name for %s",
+			"alias %q owned by %v collides with name for %s",
 			a.aliasDisplays[aliasKey],
 			sortedStockAliasOwners(owners),
-			identity.source,
-			identity.symbol,
+			symbol,
 		)
 	}
 
-	if identity, exists := a.symbolOwners[aliasKey]; exists {
+	if symbol, exists := a.symbolOwners[aliasKey]; exists {
 		a.t.Errorf(
-			"alias %q owned by %v collides with %s rulepack symbol %s",
+			"alias %q owned by %v collides with symbol %s",
 			a.aliasDisplays[aliasKey],
 			sortedStockAliasOwners(owners),
-			identity.source,
-			identity.symbol,
+			symbol,
 		)
 	}
 }
@@ -544,10 +478,8 @@ func (a *stockAliasAudit) requireAnchors() {
 
 func requireStockAliasSymbol(
 	t *testing.T,
-	source string,
 	ruleIndex int,
 	rule stockAliasRule,
-	companyOnly bool,
 ) {
 	t.Helper()
 
@@ -555,11 +487,7 @@ func requireStockAliasSymbol(
 
 	switch rule.Market {
 	case tossinvest.MarketKOSPI, tossinvest.MarketKOSDAQ:
-		if companyOnly {
-			valid = koreanCompanySymbolPattern.MatchString(rule.Symbol)
-		} else {
-			valid = koreanProductSymbolPattern.MatchString(rule.Symbol)
-		}
+		valid = koreanStockSymbolPattern.MatchString(rule.Symbol)
 	case tossinvest.MarketNASDAQ, tossinvest.MarketNYSE, tossinvest.MarketAMEX:
 		valid = usStockSymbolPattern.MatchString(rule.Symbol)
 	case tossinvest.MarketKRETC, tossinvest.MarketUSETC:
@@ -567,7 +495,7 @@ func requireStockAliasSymbol(
 	}
 
 	if !valid {
-		t.Errorf("%s rules[%d].symbol = %q: invalid stock symbol", source, ruleIndex, rule.Symbol)
+		t.Errorf("rules[%d].symbol = %q: invalid stock symbol", ruleIndex, rule.Symbol)
 	}
 }
 
@@ -605,8 +533,8 @@ func requireStockAliasText(t *testing.T, location, value string, maximumRunes in
 	}
 }
 
-func isDisallowedCompanyAlias(alias string) bool {
-	if fundProductTokenPattern.MatchString(alias) || strings.Contains(alias, "주식회사") {
+func isGeneratedStockAlias(alias string) bool {
+	if strings.Contains(alias, "주식회사") {
 		return true
 	}
 
@@ -620,15 +548,7 @@ func isDisallowedCompanyAlias(alias string) bool {
 }
 
 func sortedStockAliasOwners(owners map[string]struct{}) []string {
-	symbols := make([]string, 0, len(owners))
-
-	for symbol := range owners {
-		symbols = append(symbols, symbol)
-	}
-
-	slices.Sort(symbols)
-
-	return symbols
+	return slices.Sorted(maps.Keys(owners))
 }
 
 func requireStockAliasOwners(
