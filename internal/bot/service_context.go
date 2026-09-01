@@ -17,17 +17,20 @@ func messageContextFromIncoming(msg *types.IncomingMessage) *types.MessageContex
 	mentionTargets := mentions.NormalizedTargets(msg.Mentions)
 
 	meta := &types.MessageContext{
-		RoomID:             strings.TrimSpace(msg.RoomID),
-		UserID:             strings.TrimSpace(msg.UserID),
-		ChatLogID:          strings.TrimSpace(msg.ChatLogID),
-		RoomType:           strings.TrimSpace(msg.RoomType),
-		RoomLinkID:         strings.TrimSpace(msg.RoomLinkID),
-		ThreadID:           strings.TrimSpace(msg.ThreadID),
-		ObservedThreadID:   strings.TrimSpace(msg.ThreadID),
-		SenderName:         strings.TrimSpace(msg.SenderName),
-		Mentions:           mentionTargets,
-		CanonicalMessageID: strings.TrimSpace(msg.CanonicalMessageID),
-		ExecutionPartition: msg.ExecutionPartition,
+		RoomID:              strings.TrimSpace(msg.RoomID),
+		UserID:              strings.TrimSpace(msg.UserID),
+		ChatLogID:           strings.TrimSpace(msg.ChatLogID),
+		RoomType:            strings.TrimSpace(msg.RoomType),
+		RoomLinkID:          strings.TrimSpace(msg.RoomLinkID),
+		ThreadID:            strings.TrimSpace(msg.ThreadID),
+		ObservedThreadID:    strings.TrimSpace(msg.ThreadID),
+		SenderName:          strings.TrimSpace(msg.SenderName),
+		Mentions:            mentionTargets,
+		CanonicalMessageID:  strings.TrimSpace(msg.CanonicalMessageID),
+		SourceCreatedAtMS:   msg.SourceCreatedAtMS,
+		InboxAdmittedAt:     msg.InboxAdmittedAt,
+		ProcessingStartedAt: msg.ProcessingStartedAt,
+		ExecutionPartition:  msg.ExecutionPartition,
 	}
 
 	if msg.ThreadScope > 0 {

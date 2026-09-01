@@ -340,6 +340,10 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 			handlerRan.Store(true)
 
 			jobCtx = WithCanonicalMessageID(jobCtx, item.MessageID)
+			jobCtx = withProcessingTiming(jobCtx, ProcessingTiming{
+				AdmittedAt: item.CreatedAt,
+				StartedAt:  time.Now(),
+			})
 
 			jobCtx, processSpan := startProcessSpan(jobCtx, item)
 			trackedCtx, createdTracker := withProcessingTracker(jobCtx, func(outcome workerpool.JobOutcome) {

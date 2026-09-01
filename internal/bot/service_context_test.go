@@ -3,6 +3,7 @@ package bot
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/park285/iris-client-go/v2/iris"
 	"github.com/park285/iris-client-go/v2/webhook"
@@ -10,6 +11,24 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
+
+func TestMessageContextPreservesFirstProgressTiming(t *testing.T) {
+	t.Parallel()
+
+	admittedAt := time.Unix(1_700_000_001, 0)
+	startedAt := admittedAt.Add(time.Second)
+	meta := messageContextFromIncoming(&types.IncomingMessage{
+		SourceCreatedAtMS:   1_700_000_000_000,
+		InboxAdmittedAt:     admittedAt,
+		ProcessingStartedAt: startedAt,
+	})
+
+	if meta.SourceCreatedAtMS != 1_700_000_000_000 ||
+		!meta.InboxAdmittedAt.Equal(admittedAt) ||
+		!meta.ProcessingStartedAt.Equal(startedAt) {
+		t.Fatalf("first-progress timing = %#v", meta)
+	}
+}
 
 func TestServiceUsesSharedPromptCacheKey(t *testing.T) {
 	t.Parallel()

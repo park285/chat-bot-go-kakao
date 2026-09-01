@@ -12,12 +12,17 @@ import (
 
 var answerDurationBuckets = []float64{0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30}
 
+var firstProgressDurationBuckets = []float64{0.5, 1, 2, 3, 5, 7.5, 9, 10, 10.5, 11, 12, 13, 15, 20, 30, 45, 60, 90}
+
 type answerMetrics struct {
 	promiseCorrectionDuration *obsmetrics.Histogram
 	promiseCorrectionTerminal *obsmetrics.CounterVec
 	promiseCorrectionCalls    atomic.Uint64
 	postGenerationDuration    *obsmetrics.Histogram
 	deliveryPhaseDuration     *obsmetrics.HistogramVec
+	firstProgressE2EDuration  *obsmetrics.Histogram
+	firstProgressPhase        *obsmetrics.HistogramVec
+	firstProgressOutcome      *obsmetrics.CounterVec
 }
 
 type artifactDeliveryMetrics struct {
@@ -33,6 +38,16 @@ func newAnswerMetrics() answerMetrics {
 			"chat_bot_answer_delivery_phase_duration_seconds",
 			"Post-generation answer delivery duration by fixed phase.",
 			answerDurationBuckets,
+		),
+		firstProgressE2EDuration: obsmetrics.NewHistogram(firstProgressDurationBuckets),
+		firstProgressPhase: obsmetrics.NewHistogramVec(
+			"chat_bot_question_first_progress_phase_duration_seconds",
+			"Question source-to-first-progress duration by fixed non-LLM phase.",
+			firstProgressDurationBuckets,
+		),
+		firstProgressOutcome: obsmetrics.NewCounterVec(
+			"chat_bot_question_first_progress_total",
+			"Question first-progress attempts by bounded terminal outcome.",
 		),
 	}
 }
@@ -84,6 +99,33 @@ func (m *Metrics) ObserveAnswerDeliveryPhase(phase answermetrics.DeliveryPhase, 
 	}
 
 	m.answer.deliveryPhaseDuration.Observe(obsmetrics.Labels{"phase": string(phase)}, duration.Seconds())
+}
+
+func (m *Metrics) ObserveQuestionFirstProgress(observation answermetrics.FirstProgressObservation) {
+	if m == nil || m.answer.firstProgressOutcome == nil || !validFirstProgressOutcome(observation.Outcome) {
+		return
+	}
+
+	if observation.Outcome == answermetrics.FirstProgressOutcomeSent && !validFirstProgressDurations(observation) {
+		return
+	}
+
+	m.answer.firstProgressOutcome.Inc(obsmetrics.Labels{"outcome": string(observation.Outcome)})
+
+	if observation.Outcome != answermetrics.FirstProgressOutcomeSent ||
+		m.answer.firstProgressE2EDuration == nil ||
+		m.answer.firstProgressPhase == nil {
+		return
+	}
+
+	m.answer.firstProgressE2EDuration.Observe(observation.E2EDuration.Seconds())
+
+	for _, phase := range observation.Phases {
+		m.answer.firstProgressPhase.Observe(
+			obsmetrics.Labels{"phase": string(phase.Phase)},
+			phase.Duration.Seconds(),
+		)
+	}
 }
 
 func (m *artifactDeliveryMetrics) ObserveBotArtifactReply(format, status string) {
@@ -139,6 +181,23 @@ func (m *Metrics) writeAnswerMetrics(w io.Writer) bool {
 		return false
 	}
 
+	if m.answer.firstProgressE2EDuration != nil && !obsmetrics.WriteHistogram(
+		w,
+		"chat_bot_question_first_progress_e2e_duration_seconds",
+		"Latency from Kakao source timestamp through confirmed first progress reply, excluding final LLM completion.",
+		m.answer.firstProgressE2EDuration.Snapshot(),
+	) {
+		return false
+	}
+
+	if m.answer.firstProgressPhase != nil && !m.answer.firstProgressPhase.WriteExposition(w) {
+		return false
+	}
+
+	if m.answer.firstProgressOutcome != nil && !m.answer.firstProgressOutcome.WriteExposition(w) {
+		return false
+	}
+
 	return m.writeArtifactDeliveryMetrics(w)
 }
 
@@ -165,6 +224,54 @@ func validDeliveryPhase(phase answermetrics.DeliveryPhase) bool {
 		answermetrics.DeliveryPhaseIrisAdmission,
 		answermetrics.DeliveryPhaseIrisConfirmation,
 		answermetrics.DeliveryPhaseOutboxMarkDelivered:
+		return true
+	default:
+		return false
+	}
+}
+
+func validFirstProgressOutcome(outcome answermetrics.FirstProgressOutcome) bool {
+	switch outcome {
+	case answermetrics.FirstProgressOutcomeSent,
+		answermetrics.FirstProgressOutcomeNotTriggered,
+		answermetrics.FirstProgressOutcomeSendFailed,
+		answermetrics.FirstProgressOutcomeCanceled,
+		answermetrics.FirstProgressOutcomeInvalidSourceTime:
+		return true
+	default:
+		return false
+	}
+}
+
+func validFirstProgressDurations(observation answermetrics.FirstProgressObservation) bool {
+	if observation.E2EDuration < 0 || len(observation.Phases) != 5 {
+		return false
+	}
+
+	seen := make(map[answermetrics.FirstProgressPhase]struct{}, len(observation.Phases))
+
+	for _, phase := range observation.Phases {
+		if phase.Duration < 0 || !validFirstProgressPhase(phase.Phase) {
+			return false
+		}
+
+		if _, duplicate := seen[phase.Phase]; duplicate {
+			return false
+		}
+
+		seen[phase.Phase] = struct{}{}
+	}
+
+	return true
+}
+
+func validFirstProgressPhase(phase answermetrics.FirstProgressPhase) bool {
+	switch phase {
+	case answermetrics.FirstProgressPhaseSourceToAdmission,
+		answermetrics.FirstProgressPhaseInboxWait,
+		answermetrics.FirstProgressPhasePreGeneration,
+		answermetrics.FirstProgressPhaseTimerWait,
+		answermetrics.FirstProgressPhaseIrisConfirmation:
 		return true
 	default:
 		return false
