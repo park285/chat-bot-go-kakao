@@ -2,10 +2,11 @@
 
 iris-stack의 `bash tools/checks/check-decision-catalog.sh render`가 생성하는 파일입니다. 직접 편집하지 말고 레코드를 고친 뒤 다시 생성하십시오. 규칙은 iris-stack의 `docs/agent-workflows/decisions/README.md`에 있고, 둘 이상의 저장소에 걸치는 결정은 그쪽 색인에 있습니다.
 
-레코드 6건: proposed 0, accepted 6, rejected 0, withdrawn 0, superseded 0
+레코드 7건: proposed 0, accepted 7, rejected 0, withdrawn 0, superseded 0
 
 | ID | 제목 | 결정 상태 | 이행 상태 | scope | 결정일 | 재검토 | 대체 관계 | 원본 |
 |---|---|---|---|---|---|---|---|---|
+| [DEC-20260902-chatbotgo-bot-tree-canonicalization](records/DEC-20260902-chatbotgo-bot-tree-canonicalization.json) | chat-bot-go-kakao bot 트리의 공유 타입·helper는 bot/types와 shared-go가 단일 소유하며 그 정리는 PLN-20260902 W5 트랙에 흡수한다 | accepted | in_progress | chat-bot-go-kakao | 2026-09-02 | trigger | - | - |
 | [DEC-20260829-chatbotgo-toss-stock-rendering](records/DEC-20260829-chatbotgo-toss-stock-rendering.json) | ChatBotGo 주식 카드는 Toss 조회 데이터와 순수 Go 정적 PNG 렌더링을 사용한다 | accepted | verified | chat-bot-go-kakao | 2026-08-29 | trigger | - | - |
 | [DEC-20260824-chatbotgo-native-vertex-grounding](records/DEC-20260824-chatbotgo-native-vertex-grounding.json) | ChatBotGo Vertex provider는 ADC 기반 네이티브 API와 2단계 Google Search grounding을 사용한다 | accepted | verified | chat-bot-go-kakao | 2026-08-24 | trigger | - | - |
 | [DEC-20260803-chatbotgo-artifact-html-sanitize-permissive](records/DEC-20260803-chatbotgo-artifact-html-sanitize-permissive.json) | ChatBotGo artifact HTML sanitize는 script/style/link/img/svg/math를 허용하고 CSP는 https 강제만 남긴다 | accepted | implemented | chat-bot-go-kakao | 2026-08-03 | - | - | [iris-stack: 2026-08-03-chatbotgo-artifact-ask-image-and-html-sanitize.md](../../../docs/agent-workflows/plans/2026-08-03-chatbotgo-artifact-ask-image-and-html-sanitize.md) |

@@ -62,12 +62,12 @@ func TestUserLockFailureLogOmitsCompositeLockKey(t *testing.T) {
 	logger, buf := newUserLockPrivacyLogger()
 	meta := userLockCanaryMeta()
 
-	key := userLockKey(meta, userLockScopeDraw)
+	key := userLockKey(meta, types.LockScopeDraw)
 	if key == "" {
 		t.Fatal("userLockKey() = \"\", want a composite lock key")
 	}
 
-	logUserLockFailure(logger, meta, userLockScopeDraw, key, "bot_user_lock_acquire_failed", errors.New("valkey unavailable"))
+	logUserLockFailure(logger, meta, types.LockScopeDraw, key, "bot_user_lock_acquire_failed", errors.New("valkey unavailable"))
 
 	assertLockKeyNotLogged(t, buf.String(), "bot_user_lock_acquire_failed", key)
 }
@@ -84,14 +84,14 @@ func TestUserLockReleaseFailureLogOmitsCompositeLockKey(t *testing.T) {
 	logger, buf := newUserLockPrivacyLogger()
 	meta := userLockCanaryMeta()
 
-	key := userLockKey(meta, userLockScopeImage)
+	key := userLockKey(meta, types.LockScopeImage)
 	if key == "" {
 		t.Fatal("userLockKey() = \"\", want a composite lock key")
 	}
 
 	deps := userLockDeps{logger: logger}
 
-	release := deps.newReleaseFunc(t.Context(), meta, userLockScopeImage, key, failingReleaseHandle{})
+	release := deps.newReleaseFunc(t.Context(), meta, types.LockScopeImage, key, failingReleaseHandle{})
 	release()
 
 	assertLockKeyNotLogged(t, buf.String(), "bot_user_lock_release_failed", key)

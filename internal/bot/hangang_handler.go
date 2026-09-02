@@ -21,7 +21,7 @@ func (s *Service) handleHangangCommand(ctx context.Context, meta *types.MessageC
 		return
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, result, replyPolicy{failureLog: "send_hangang_reply_failed"})
+	s.sendReplyWithPolicy(ctx, meta, result, types.ReplyPolicy{FailureLog: "send_hangang_reply_failed"})
 }
 
 func sendHangangError(ctx context.Context, s *Service, meta *types.MessageContext, detail string) {

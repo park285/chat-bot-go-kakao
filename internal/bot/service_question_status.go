@@ -69,7 +69,7 @@ func handleThreadReplyToggle(ctx context.Context, s *Service, meta *types.Messag
 	}
 
 	if s.userPreferences == nil || meta == nil {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.thread.toggle_failed"), replyPolicy{failureLog: "send_thread_toggle_failure_message_failed"})
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.thread.toggle_failed"), types.ReplyPolicy{FailureLog: "send_thread_toggle_failure_message_failed"})
 
 		return
 	}
@@ -80,7 +80,7 @@ func handleThreadReplyToggle(ctx context.Context, s *Service, meta *types.Messag
 	cancel()
 
 	if err != nil {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.thread.toggle_failed"), replyPolicy{failureLog: "send_thread_toggle_failure_message_failed"})
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.thread.toggle_failed"), types.ReplyPolicy{FailureLog: "send_thread_toggle_failure_message_failed"})
 
 		return
 	}
@@ -94,7 +94,7 @@ func handleThreadReplyToggle(ctx context.Context, s *Service, meta *types.Messag
 		key = "bot.thread.enabled"
 	}
 
-	if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get(key), replyPolicy{failureLog: "send_thread_toggle_confirmation_failed"}) {
+	if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get(key), types.ReplyPolicy{FailureLog: "send_thread_toggle_confirmation_failed"}) {
 		s.questionStatus.reportProcessingFailure(ctx)
 	}
 }

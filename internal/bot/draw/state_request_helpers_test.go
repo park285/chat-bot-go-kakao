@@ -26,8 +26,8 @@ type drawTestRuntime struct {
 
 var _ Runtime = (*drawTestRuntime)(nil)
 
-func (r *drawTestRuntime) DownloadImage(context.Context, string) (*ImageDownloadResult, error) {
-	return &ImageDownloadResult{}, nil
+func (r *drawTestRuntime) DownloadImage(context.Context, string) (*types.ImageDownloadResult, error) {
+	return &types.ImageDownloadResult{}, nil
 }
 
 func (r *drawTestRuntime) ReserveQuota(ctx context.Context, userID string) (QuotaReservation, *QuotaExceeded, bool, error) {

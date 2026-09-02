@@ -32,7 +32,7 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *types.Me
 	}
 
 	// 1. 세션 변경 락 (room:user 단위)
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, SessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession, SessionLockTimeout)
 	if !ok {
 		return
 	}
@@ -48,7 +48,7 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *types.Me
 
 	meta.ActiveSessionID = md.SessionID
 
-	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeAsk, SessionLockTimeout)
+	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeAsk, SessionLockTimeout)
 	if !askOK {
 		meta.ActiveSessionID = previousActiveSessionID
 
@@ -57,11 +57,25 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *types.Me
 
 	defer releaseAsk()
 
+	if !s.activateLoadedSession(ctx, meta, md, previousActiveSessionID) {
+		return
+	}
+
+	setLoadedSessionThreadID(meta, strings.TrimSpace(md.ThreadID))
+
+	s.Deps.Runtime.SendSessionReply(ctx, meta,
+		s.Deps.Messages.Get("bot.session.load_done", messageprovider.P("Seq", seq)),
+		"send_session_load_done_message_failed",
+	)
+}
+
+// activateLoadedSession은 스레드 바인딩과 활성 세션 전환을 수행하고, 실패하면 바인딩을 보상하고 이전 활성 세션을 복원한다.
+func (s Controller) activateLoadedSession(ctx context.Context, meta *types.MessageContext, md *session.SessionMetadata, previousActiveSessionID string) bool {
 	binding, bindingCreated, bindOK := s.bindLoadedSessionThread(ctx, meta, md)
 	if !bindOK {
 		meta.ActiveSessionID = previousActiveSessionID
 
-		return
+		return false
 	}
 
 	if err := s.Deps.Catalog.SetActiveSession(ctx, meta.RoomID, meta.UserID, md.SessionID); err != nil {
@@ -80,16 +94,10 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *types.Me
 
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.load_failed"), "send_session_load_failed_message_failed")
 
-		return
+		return false
 	}
 
-	loadedThreadID := strings.TrimSpace(md.ThreadID)
-	setLoadedSessionThreadID(meta, loadedThreadID)
-
-	s.Deps.Runtime.SendSessionReply(ctx, meta,
-		s.Deps.Messages.Get("bot.session.load_done", messageprovider.P("Seq", seq)),
-		"send_session_load_done_message_failed",
-	)
+	return true
 }
 
 func setLoadedSessionThreadID(meta *types.MessageContext, threadID string) {
@@ -129,7 +137,7 @@ func (s Controller) handleSessionPinCommand(ctx context.Context, meta *types.Mes
 		return
 	}
 
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, SessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession, SessionLockTimeout)
 	if !ok {
 		return
 	}
@@ -247,7 +255,7 @@ func (s Controller) handleSessionUnpinCommand(ctx context.Context, meta *types.M
 		return
 	}
 
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, SessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession, SessionLockTimeout)
 	if !ok {
 		return
 	}
@@ -290,7 +298,7 @@ func (s Controller) handleSessionNewCommand(ctx context.Context, meta *types.Mes
 	}
 
 	// 세션 변경 락 획득
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, SessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession, SessionLockTimeout)
 	if !ok {
 		return
 	}

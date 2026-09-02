@@ -2,45 +2,31 @@ package usage
 
 import (
 	"embed"
-	"fmt"
-	"strings"
+
+	"github.com/park285/shared-go/v2/pkg/sqlutil"
 )
 
 //go:embed queries/*.sql
 var queryFS embed.FS
 
-func mustQuery(name string) string {
-	b, err := queryFS.ReadFile(name)
-	if err != nil {
-		panic(fmt.Sprintf("missing SQL asset %s: %v", name, err))
-	}
-
-	query := strings.TrimSpace(string(b))
-	if query == "" {
-		panic(fmt.Sprintf("empty SQL asset %s", name))
-	}
-
-	return query
-}
-
 var (
-	queryRecord                      = mustQuery("queries/record.sql")
-	queryReserve                     = mustQuery("queries/reserve.sql")
-	queryFinalize                    = mustQuery("queries/finalize.sql")
-	queryGet                         = mustQuery("queries/get.sql")
-	queryPruneBefore                 = mustQuery("queries/prune_before.sql")
-	queryLoadReply                   = mustQuery("queries/load_reply.sql")
-	queryStageReply                  = mustQuery("queries/stage_reply.sql")
-	queryMarkReplyDelivered          = mustQuery("queries/mark_reply_delivered.sql")
-	queryFinalizeStagedUsage         = mustQuery("queries/finalize_staged_usage.sql")
-	queryClearReply                  = mustQuery("queries/clear_reply.sql")
-	queryBlockReply                  = mustQuery("queries/block_reply.sql")
-	queryPrepareSessionDeletion      = mustQuery("queries/prepare_session_deletion.sql")
-	queryLockSession                 = mustQuery("queries/lock_session.sql")
-	queryLoadSessionDeletionState    = mustQuery("queries/load_session_deletion_state.sql")
-	queryCommitSessionDeletion       = mustQuery("queries/commit_session_deletion.sql")
-	queryAbortSessionDeletion        = mustQuery("queries/abort_session_deletion.sql")
-	queryPruneRepliesBefore          = mustQuery("queries/prune_replies_before.sql")
-	queryPruneSessionTurnsBefore     = mustQuery("queries/prune_session_turn_applications_before.sql")
-	queryPruneSessionDeletionsBefore = mustQuery("queries/prune_session_deletions_before.sql")
+	queryRecord                      = sqlutil.MustQuery(queryFS, "queries/record.sql")
+	queryReserve                     = sqlutil.MustQuery(queryFS, "queries/reserve.sql")
+	queryFinalize                    = sqlutil.MustQuery(queryFS, "queries/finalize.sql")
+	queryGet                         = sqlutil.MustQuery(queryFS, "queries/get.sql")
+	queryPruneBefore                 = sqlutil.MustQuery(queryFS, "queries/prune_before.sql")
+	queryLoadReply                   = sqlutil.MustQuery(queryFS, "queries/load_reply.sql")
+	queryStageReply                  = sqlutil.MustQuery(queryFS, "queries/stage_reply.sql")
+	queryMarkReplyDelivered          = sqlutil.MustQuery(queryFS, "queries/mark_reply_delivered.sql")
+	queryFinalizeStagedUsage         = sqlutil.MustQuery(queryFS, "queries/finalize_staged_usage.sql")
+	queryClearReply                  = sqlutil.MustQuery(queryFS, "queries/clear_reply.sql")
+	queryBlockReply                  = sqlutil.MustQuery(queryFS, "queries/block_reply.sql")
+	queryPrepareSessionDeletion      = sqlutil.MustQuery(queryFS, "queries/prepare_session_deletion.sql")
+	queryLockSession                 = sqlutil.MustQuery(queryFS, "queries/lock_session.sql")
+	queryLoadSessionDeletionState    = sqlutil.MustQuery(queryFS, "queries/load_session_deletion_state.sql")
+	queryCommitSessionDeletion       = sqlutil.MustQuery(queryFS, "queries/commit_session_deletion.sql")
+	queryAbortSessionDeletion        = sqlutil.MustQuery(queryFS, "queries/abort_session_deletion.sql")
+	queryPruneRepliesBefore          = sqlutil.MustQuery(queryFS, "queries/prune_replies_before.sql")
+	queryPruneSessionTurnsBefore     = sqlutil.MustQuery(queryFS, "queries/prune_session_turn_applications_before.sql")
+	queryPruneSessionDeletionsBefore = sqlutil.MustQuery(queryFS, "queries/prune_session_deletions_before.sql")
 )

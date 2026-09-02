@@ -54,7 +54,7 @@ func handlePersonaStatus(ctx context.Context, s *Service, meta *types.MessageCon
 	}
 
 	if s.userPreferences == nil || meta == nil {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.change_failed"), replyPolicy{failureLog: "send_persona_status_failure_message_failed"})
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.change_failed"), types.ReplyPolicy{FailureLog: "send_persona_status_failure_message_failed"})
 
 		return
 	}
@@ -76,7 +76,7 @@ func handlePersonaStatus(ctx context.Context, s *Service, meta *types.MessageCon
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.status",
 		messageprovider.P("Current", persona.DisplayName(personaID)),
 		messageprovider.P("Choices", personaChoiceList()),
-	), replyPolicy{failureLog: "send_persona_status_failed"})
+	), types.ReplyPolicy{FailureLog: "send_persona_status_failed"})
 }
 
 func handlePersonaSet(ctx context.Context, s *Service, meta *types.MessageContext, parsed parse.ParsedCommand) {
@@ -85,7 +85,7 @@ func handlePersonaSet(ctx context.Context, s *Service, meta *types.MessageContex
 	}
 
 	if s.userPreferences == nil || meta == nil {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.change_failed"), replyPolicy{failureLog: "send_persona_change_failure_message_failed"})
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.change_failed"), types.ReplyPolicy{FailureLog: "send_persona_change_failure_message_failed"})
 
 		return
 	}
@@ -94,7 +94,7 @@ func handlePersonaSet(ctx context.Context, s *Service, meta *types.MessageContex
 	if !ok {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.unknown",
 			messageprovider.P("Choices", personaChoiceList()),
-		), replyPolicy{failureLog: "send_persona_unknown_message_failed"})
+		), types.ReplyPolicy{FailureLog: "send_persona_unknown_message_failed"})
 
 		return
 	}
@@ -106,7 +106,7 @@ func handlePersonaSet(ctx context.Context, s *Service, meta *types.MessageContex
 
 	if err != nil {
 		logPersonaPreferenceWriteFailure(s, meta, err)
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.change_failed"), replyPolicy{failureLog: "send_persona_change_failure_message_failed"})
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.change_failed"), types.ReplyPolicy{FailureLog: "send_persona_change_failure_message_failed"})
 
 		return
 	}
@@ -116,7 +116,7 @@ func handlePersonaSet(ctx context.Context, s *Service, meta *types.MessageContex
 
 	if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.changed",
 		messageprovider.P("Current", persona.DisplayName(personaID)),
-	), replyPolicy{failureLog: "send_persona_change_confirmation_failed"}) {
+	), types.ReplyPolicy{FailureLog: "send_persona_change_confirmation_failed"}) {
 		reportQuestionProcessingFailure(ctx, s)
 	}
 }

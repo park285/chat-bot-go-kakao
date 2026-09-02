@@ -33,7 +33,7 @@ func TestInMemoryDrawStateStoreScopesCopiesAndExpires(t *testing.T) {
 	}
 	state := &ImageState{
 		Prompt:    "first image",
-		Image:     DrawImageBlob{Data: []byte("image-bytes"), MIMEType: " image/png "},
+		Image:     types.ImageDownloadResult{Data: []byte("image-bytes"), MIMEType: " image/png "},
 		EditCount: 2,
 	}
 
@@ -213,7 +213,7 @@ func TestBuildDrawGenerationRequestRootPromptDoesNotReuseStoredImage(t *testing.
 
 	if err := store.Store(t.Context(), &ImageState{
 		Prompt: stateTestOldPrompt,
-		Image:  DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
+		Image:  types.ImageDownloadResult{Data: []byte("base"), MIMEType: testImageMimePng},
 	}, meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
@@ -245,7 +245,7 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 
 	if storeErr := store.Store(t.Context(), &ImageState{
 		Prompt:    stateTestOldPrompt,
-		Image:     DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
+		Image:     types.ImageDownloadResult{Data: []byte("base"), MIMEType: testImageMimePng},
 		EditCount: 3,
 	}, meta); storeErr != nil {
 		t.Fatalf("Store() error = %v", storeErr)
@@ -271,7 +271,7 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 
 	if storeErr := store.Store(t.Context(), &ImageState{
 		Prompt:    "edited prompt",
-		Image:     DrawImageBlob{Data: []byte("base2"), MIMEType: "image/jpeg"},
+		Image:     types.ImageDownloadResult{Data: []byte("base2"), MIMEType: "image/jpeg"},
 		EditCount: drawImageRefreshAfterEdits,
 	}, meta); storeErr != nil {
 		t.Fatalf("Store() refresh state error = %v", storeErr)
@@ -294,7 +294,7 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 func TestBuildDrawGenerationRequestRefreshRequiresCatalogPrompt(t *testing.T) {
 	state := &ImageState{
 		Prompt:    "previous prompt",
-		Image:     DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
+		Image:     types.ImageDownloadResult{Data: []byte("base"), MIMEType: testImageMimePng},
 		EditCount: drawImageRefreshAfterEdits,
 	}
 	ctrl := Controller{}
@@ -340,14 +340,14 @@ func TestBuildDrawPromptWithSessionContext(t *testing.T) {
 func TestDrawRequestAndReplyHelpers(t *testing.T) {
 	edit := &DrawImageEditRequest{
 		Prompt:         "make it night",
-		BaseImage:      DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
+		BaseImage:      types.ImageDownloadResult{Data: []byte("base"), MIMEType: testImageMimePng},
 		PreviousPrompt: "day",
 		EditCount:      2,
 	}
 	request := drawGenerationRequest{
 		prompt:        "make it night",
 		edit:          edit,
-		previousState: &ImageState{Prompt: "day", Image: DrawImageBlob{Data: []byte("old")}},
+		previousState: &ImageState{Prompt: "day", Image: types.ImageDownloadResult{Data: []byte("old")}},
 	}
 	cloned := cloneDrawGenerationRequest(request)
 

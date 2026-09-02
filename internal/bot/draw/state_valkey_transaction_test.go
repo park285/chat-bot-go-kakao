@@ -279,5 +279,5 @@ func openChatObservedThreadMeta() *types.MessageContext {
 }
 
 func transactionTestImageState() *ImageState {
-	return &ImageState{Image: DrawImageBlob{Data: []byte("image"), MIMEType: testImageMimePng}}
+	return &ImageState{Image: types.ImageDownloadResult{Data: []byte("image"), MIMEType: testImageMimePng}}
 }

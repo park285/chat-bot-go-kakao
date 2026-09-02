@@ -11,6 +11,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
@@ -34,19 +35,13 @@ type Service struct {
 	mentionInboxDelivery *mentionInboxDelivery
 	escalationCtl        escalationController
 	commands             commandDispatcher
-	downloadImageFn      func(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error)
+	downloadImageFn      func(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
 	inlineCommandJobs    bool
 	nicknameEvents       *memberidentity.NicknameEventDeduper
 	paidWork             *paidWorkLimiter
 	queueFullNotices     *queueFullNoticeGate
 	observedRoomsMu      sync.Mutex
 	observedRooms        map[string]struct{}
-}
-
-type replyPolicy struct {
-	failureLog     string
-	observeSuccess func(botMetrics)
-	observeFailure func(botMetrics)
 }
 
 func NewService(

@@ -25,8 +25,8 @@ func (r serviceAnswerRuntime) HandleQuestionReplyError(ctx context.Context, meta
 	if session.IsThreadBindingPermanentError(err) {
 		r.reportThreadBindingPermanentFailure(meta, err)
 
-		_ = r.sendReplyWithPolicy(ctx, meta, r.messages.Get("bot.errors.generation_failed"), replyPolicy{
-			failureLog: "send_thread_binding_failure_message_failed",
+		_ = r.sendReplyWithPolicy(ctx, meta, r.messages.Get("bot.errors.generation_failed"), types.ReplyPolicy{
+			FailureLog: "send_thread_binding_failure_message_failed",
 		})
 		if r.questionStatus.reportPermanent != nil {
 			r.questionStatus.reportPermanent(ctx)
@@ -54,7 +54,7 @@ func (r serviceAnswerRuntime) HandleQuestionReplyError(ctx context.Context, meta
 		return
 	}
 
-	if !r.sendReplyWithPolicy(ctx, meta, r.messages.Get(messageKey), replyPolicy{failureLog: failureLog}) {
+	if !r.sendReplyWithPolicy(ctx, meta, r.messages.Get(messageKey), types.ReplyPolicy{FailureLog: failureLog}) {
 		r.ReportQuestionUsageFailure(ctx)
 
 		return

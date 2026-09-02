@@ -6,6 +6,8 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestListNicknameHistoryUsesLedgerBackedByTypeAPIFetchAll(t *testing.T) {
@@ -13,7 +15,7 @@ func TestListNicknameHistoryUsesLedgerBackedByTypeAPIFetchAll(t *testing.T) {
 
 	client := &stubIrisRoomClient{
 		events: []iris.RoomEventRecord{
-			nicknameChangeRoomEvent(1, testInitialNick, testCurrentNick, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
+			nicknameChangeRoomEvent(1, testInitialNick, testCurrentNick, time.Date(2026, time.April, 24, 23, 34, 0, 0, types.KSTZone).Unix()),
 		},
 	}
 	lookup := requireIrisProfileLookup(t, client)
@@ -30,7 +32,7 @@ func TestListNicknameHistoryUsesLedgerBackedByTypeAPIBounded(t *testing.T) {
 
 	client := &stubIrisRoomClient{
 		events: []iris.RoomEventRecord{
-			nicknameChangeRoomEvent(1, testInitialNick, testCurrentNick, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
+			nicknameChangeRoomEvent(1, testInitialNick, testCurrentNick, time.Date(2026, time.April, 24, 23, 34, 0, 0, types.KSTZone).Unix()),
 		},
 	}
 	lookup := requireIrisProfileLookup(t, client)
@@ -65,7 +67,7 @@ func TestSearchNicknameByExactDoesNotUseLegacyEventScan(t *testing.T) {
 
 	client := &stubIrisRoomClient{
 		events: []iris.RoomEventRecord{
-			nicknameChangeRoomEvent(1, testInitialNick, testCurrentNick, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
+			nicknameChangeRoomEvent(1, testInitialNick, testCurrentNick, time.Date(2026, time.April, 24, 23, 34, 0, 0, types.KSTZone).Unix()),
 		},
 	}
 	lookup := requireConcreteIrisProfileLookup(t, client)

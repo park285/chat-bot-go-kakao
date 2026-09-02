@@ -13,9 +13,9 @@ func (s *Service) handleConvertTipCommand(ctx context.Context, meta *types.Messa
 		return
 	}
 
-	s.sendMarkdownReplyWithPolicy(ctx, meta, s.messages.Get("bot.convert.usage"), replyPolicy{
-		failureLog: "send_convert_usage_message_failed",
-		observeSuccess: func(m botMetrics) {
+	s.sendMarkdownReplyWithPolicy(ctx, meta, s.messages.Get("bot.convert.usage"), types.ReplyPolicy{
+		FailureLog: "send_convert_usage_message_failed",
+		ObserveSuccess: func(m types.ReplyObserver) {
 			m.ObserveBotUsageReply()
 		},
 	})
@@ -28,5 +28,5 @@ func (s *Service) handleConvertCommand(ctx context.Context, meta *types.MessageC
 
 	converted := plaintext.RenderKakao(parsed.Prompt)
 
-	s.sendMarkdownReplyWithPolicy(ctx, meta, converted, replyPolicy{failureLog: "send_convert_reply_failed"})
+	s.sendMarkdownReplyWithPolicy(ctx, meta, converted, types.ReplyPolicy{FailureLog: "send_convert_reply_failed"})
 }

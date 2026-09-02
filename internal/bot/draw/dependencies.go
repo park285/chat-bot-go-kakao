@@ -23,17 +23,12 @@ type DrawImageResult struct {
 	MIMEType  string
 }
 
-type DrawImageBlob struct {
-	Data     []byte
-	MIMEType string
-}
-
-type DrawImageLoader func(context.Context) (DrawImageBlob, error)
+type DrawImageLoader func(context.Context) (types.ImageDownloadResult, error)
 
 type DrawImageEditRequest struct {
 	Prompt            string
 	SystemInstruction string
-	BaseImage         DrawImageBlob
+	BaseImage         types.ImageDownloadResult
 	PreviousPrompt    string
 	EditCount         int
 	Refresh           bool
@@ -46,11 +41,6 @@ type ImageReplyCommand struct {
 	ClientRequestID string
 	ThreadID        string
 	ThreadScope     int
-}
-
-type ImageDownloadResult struct {
-	Data     []byte
-	MIMEType string
 }
 
 func isOpenChat(meta *types.MessageContext) bool {
@@ -127,7 +117,7 @@ type QuotaReservation struct {
 
 //nolint:interfacebloat // 그림 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
-	DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
+	DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
 	ReserveQuota(ctx context.Context, userID string) (QuotaReservation, *QuotaExceeded, bool, error)
 	ReleaseQuota(ctx context.Context, userID string, reservation QuotaReservation) bool
 	QuotaLimit() int

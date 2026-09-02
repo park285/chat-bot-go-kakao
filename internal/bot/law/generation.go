@@ -117,7 +117,7 @@ func (c Controller) lawOutputProtection(followUp bool) (generationprotect.Genera
 
 func (c Controller) ensureLawContextAllowed(ctx context.Context, meta *types.MessageContext, lawContext string) bool {
 	if c.Deps.Guard == nil {
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), types.ReplyPolicy{
 			FailureLog: "send_law_context_guard_unavailable_failed",
 		})
 
@@ -131,7 +131,7 @@ func (c Controller) ensureLawContextAllowed(ctx context.Context, meta *types.Mes
 			c.Deps.Logger.Warn("law_context_guard_rejected", slog.Any("error", err))
 		}
 
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), types.ReplyPolicy{
 			FailureLog: "send_law_context_guard_rejection_failed",
 		})
 
@@ -294,7 +294,7 @@ func (c Controller) ensureLawPromptConfigured(ctx context.Context, meta *types.M
 		return true
 	}
 
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), types.ReplyPolicy{
 		FailureLog: "send_law_prompt_missing_message_failed",
 	})
 

@@ -25,7 +25,7 @@ var errStockImageDeliveryUnknown = errors.New("stock image delivery outcome is u
 func (s *Service) handleStockCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	query := strings.TrimSpace(parsed.Prompt)
 	if query == "" {
-		if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.stock.usage"), replyPolicy{failureLog: "send_stock_usage_failed"}) {
+		if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.stock.usage"), types.ReplyPolicy{FailureLog: "send_stock_usage_failed"}) {
 			webhookinbox.ReportProcessingFailure(ctx)
 		}
 
@@ -33,7 +33,7 @@ func (s *Service) handleStockCommand(ctx context.Context, meta *types.MessageCon
 	}
 
 	if err := stock.ValidateQuery(query); err != nil {
-		if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.stock.invalid_query"), replyPolicy{failureLog: "send_stock_invalid_query_failed"}) {
+		if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.stock.invalid_query"), types.ReplyPolicy{FailureLog: "send_stock_invalid_query_failed"}) {
 			webhookinbox.ReportProcessingFailure(ctx)
 		}
 
@@ -41,7 +41,7 @@ func (s *Service) handleStockCommand(ctx context.Context, meta *types.MessageCon
 	}
 
 	if s.stockCards == nil {
-		if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.stock.disabled"), replyPolicy{failureLog: "send_stock_disabled_failed"}) {
+		if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.stock.disabled"), types.ReplyPolicy{FailureLog: "send_stock_disabled_failed"}) {
 			webhookinbox.ReportProcessingFailure(ctx)
 		}
 
@@ -139,7 +139,7 @@ func (s *Service) handleStockError(ctx context.Context, meta *types.MessageConte
 		s.logger.Warn("stock_cards_failed", slog.String("error_class", class), slog.String("room", stockRoomID(meta)))
 	}
 
-	return s.sendReplyWithPolicy(ctx, meta, s.messages.Get(messageKey, params...), replyPolicy{failureLog: "send_stock_error_failed"})
+	return s.sendReplyWithPolicy(ctx, meta, s.messages.Get(messageKey, params...), types.ReplyPolicy{FailureLog: "send_stock_error_failed"})
 }
 
 func stockRoomID(meta *types.MessageContext) string {

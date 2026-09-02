@@ -27,12 +27,6 @@ type AnswerResult struct {
 	Model       string
 }
 
-type ReplyPolicy struct {
-	FailureLog     string
-	ObserveSuccess func(Metrics)
-	ObserveFailure func(Metrics)
-}
-
 type Metrics interface {
 	ObserveBotAskAccepted()
 	ObserveBotUsageReply()
@@ -56,7 +50,7 @@ type PromptGuard interface {
 //nolint:interfacebloat // 법령 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
 	RejectIfBanned(meta *types.MessageContext) bool
-	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy ReplyPolicy) bool
+	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
 	NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)

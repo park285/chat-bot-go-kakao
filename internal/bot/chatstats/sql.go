@@ -2,28 +2,14 @@ package chatstats
 
 import (
 	"embed"
-	"fmt"
-	"strings"
+
+	"github.com/park285/shared-go/v2/pkg/sqlutil"
 )
 
 //go:embed queries/*.sql
 var queryFS embed.FS
 
-func mustQuery(name string) string {
-	b, err := queryFS.ReadFile(name)
-	if err != nil {
-		panic(fmt.Sprintf("missing SQL asset %s: %v", name, err))
-	}
-
-	q := strings.TrimSpace(string(b))
-	if q == "" {
-		panic(fmt.Sprintf("empty SQL asset %s", name))
-	}
-
-	return q
-}
-
 var (
-	queryLoadCursor  = mustQuery("queries/load_cursor.sql")
-	queryStoreCursor = mustQuery("queries/store_cursor.sql")
+	queryLoadCursor  = sqlutil.MustQuery(queryFS, "queries/load_cursor.sql")
+	queryStoreCursor = sqlutil.MustQuery(queryFS, "queries/store_cursor.sql")
 )

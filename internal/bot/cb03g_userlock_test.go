@@ -13,8 +13,8 @@ func TestCB03gAskLockIsPerUserNotPerThread_5ba4fb31(t *testing.T) {
 	metaThreadA := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: "thread-a"}
 	metaThreadB := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: "thread-b"}
 
-	keyA := userLockKey(metaThreadA, userLockScopeAsk)
-	keyB := userLockKey(metaThreadB, userLockScopeAsk)
+	keyA := userLockKey(metaThreadA, types.LockScopeAsk)
+	keyB := userLockKey(metaThreadB, types.LockScopeAsk)
 
 	if keyA == "" || keyB == "" {
 		t.Fatalf("ask lock key empty: %q %q", keyA, keyB)
@@ -35,7 +35,7 @@ func TestCB03gAskLockStillPerUser_5ba4fb31(t *testing.T) {
 	metaUser1 := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	metaUser2 := &types.MessageContext{RoomID: captureTestRoomID, UserID: "user-2"}
 
-	if userLockKey(metaUser1, userLockScopeAsk) == userLockKey(metaUser2, userLockScopeAsk) {
+	if userLockKey(metaUser1, types.LockScopeAsk) == userLockKey(metaUser2, types.LockScopeAsk) {
 		t.Fatal("distinct users must not share an ask lock key")
 	}
 }

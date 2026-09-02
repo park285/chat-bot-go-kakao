@@ -61,7 +61,7 @@ func TestHandleDrawImage_EditRequestRefreshesAfterRepeatedEdits(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 	require.NoError(t, stateStore.Store(t.Context(), &ImageState{
 		Prompt:    "previous consolidated prompt",
-		Image:     DrawImageBlob{Data: []byte("noisy-image"), MIMEType: testImageMimePng},
+		Image:     types.ImageDownloadResult{Data: []byte("noisy-image"), MIMEType: testImageMimePng},
 		EditCount: drawImageRefreshAfterEdits,
 	}, meta))
 
@@ -87,7 +87,7 @@ func TestBuildDrawGenerationRequest_ThreadContextUsesPreviousStateWithoutEditTok
 		getOK: true,
 		getState: &ImageState{
 			Prompt:    "잠자는 캐릭터와 인형",
-			Image:     DrawImageBlob{Data: []byte("previous-image"), MIMEType: testImageMimePng},
+			Image:     types.ImageDownloadResult{Data: []byte("previous-image"), MIMEType: testImageMimePng},
 			EditCount: 1,
 		},
 	}
@@ -120,7 +120,7 @@ func TestBuildDrawGenerationRequest_PreviousStateEditIncludesSessionContext(t *t
 		getOK: true,
 		getState: &ImageState{
 			Prompt:    "잠자는 캐릭터와 인형",
-			Image:     DrawImageBlob{Data: []byte("previous-image"), MIMEType: testImageMimePng},
+			Image:     types.ImageDownloadResult{Data: []byte("previous-image"), MIMEType: testImageMimePng},
 			EditCount: 1,
 		},
 	}

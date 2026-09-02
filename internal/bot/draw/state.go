@@ -60,7 +60,7 @@ type drawStateUsage struct {
 
 type ImageState struct {
 	Prompt    string
-	Image     DrawImageBlob
+	Image     types.ImageDownloadResult
 	EditCount int
 	StoredAt  time.Time
 }
@@ -386,7 +386,7 @@ func (r *drawStateRecord) toState() *ImageState {
 
 	return &ImageState{
 		Prompt: r.Prompt,
-		Image: DrawImageBlob{
+		Image: types.ImageDownloadResult{
 			Data:     append([]byte(nil), r.Image.Data...),
 			MIMEType: r.Image.MIMEType,
 		},

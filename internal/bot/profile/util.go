@@ -19,7 +19,7 @@ func NormalizeEventTimestamp(timestamp int64) int64 {
 }
 
 func FormatNicknameHistoryTimestamp(timestamp int64) string {
-	return time.Unix(NormalizeEventTimestamp(timestamp), 0).In(nicknameHistoryTimeZone).Format("060102 15:04")
+	return time.Unix(NormalizeEventTimestamp(timestamp), 0).In(types.KSTZone).Format("060102 15:04")
 }
 
 func nicknameHistoryDisplayValue(value, placeholder string) string {

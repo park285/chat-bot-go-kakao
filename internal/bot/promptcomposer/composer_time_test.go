@@ -1,46 +1,37 @@
 package promptcomposer
 
 import (
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-var promptComposerClockTestMu sync.Mutex
+// fixedTestClock은 Compose 결과 전체를 비교하는 테스트가 분 경계 통과로 흔들리지 않도록 고정한 시계다.
+func fixedTestClock() time.Time {
+	return time.Date(2026, time.July, 19, 8, 9, 0, 0, bottypes.KSTZone)
+}
 
-func TestCurrentTimeInKSTNowReturnsKSTTimezone(t *testing.T) {
+func TestComposerDefaultClockReturnsKSTTimezone(t *testing.T) {
 	t.Parallel()
-	lockPromptComposerClock(t)
 
-	got := CurrentTimeInKSTNow()
+	got := NewComposer(nil, nil, nil, nil).currentTime()
 	name, offset := got.Zone()
 
 	assert.Equal(t, "KST", name)
 	assert.Equal(t, 9*60*60, offset)
 }
 
-func TestSetCurrentTimeInKSTReplacesAndRestoresClock(t *testing.T) {
+func TestComposerWithClockReplacesClock(t *testing.T) {
 	t.Parallel()
-	lockPromptComposerClock(t)
-
-	base := time.Date(2026, time.March, 14, 18, 11, 18, 0, time.UTC)
-	firstRestore := SetCurrentTimeInKST(func() time.Time { return base })
-	t.Cleanup(firstRestore)
 
 	replacement := time.Date(2026, time.April, 2, 7, 8, 9, 0, time.UTC)
-	restore := SetCurrentTimeInKST(func() time.Time { return replacement })
-	require.NotNil(t, restore)
+	composer := NewComposer(nil, nil, nil, nil).WithClock(func() time.Time { return replacement })
 
-	assert.Equal(t, replacement, CurrentTimeInKSTNow())
-
-	restore()
-
-	assert.Equal(t, base, CurrentTimeInKSTNow())
+	assert.Equal(t, replacement, composer.currentTime())
+	assert.NotEqual(t, replacement, NewComposer(nil, nil, nil, nil).currentTime())
 }
 
 func TestPromptTimeContextLayoutIncludesKSTDate(t *testing.T) {
@@ -49,11 +40,4 @@ func TestPromptTimeContextLayoutIncludesKSTDate(t *testing.T) {
 	value := time.Date(2026, time.July, 19, 8, 9, 0, 0, bottypes.KSTZone)
 
 	assert.Equal(t, "2026-07-19 08:09", value.Format(promptTimeContextLayout))
-}
-
-func lockPromptComposerClock(t *testing.T) {
-	t.Helper()
-
-	promptComposerClockTestMu.Lock()
-	t.Cleanup(promptComposerClockTestMu.Unlock)
 }

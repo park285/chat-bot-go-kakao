@@ -87,7 +87,7 @@ func TestSimulationPromptFiltersPersistentSessionContext(t *testing.T) {
 	const rejected = "SIM_SESSION_REVIEW_SENTINEL"
 
 	guard := &simTestGuard{blockedSubstring: rejected, decision: promptguard.DecisionReview}
-	composer := newSimPromptComposer(simTestPrompts(t), guard, nil)
+	composer := newSimPromptComposer(simTestPrompts(t), guard, nil, nil)
 	state := simTestState()
 
 	messages, err := composer.Compose(&state, session.Session{

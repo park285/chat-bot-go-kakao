@@ -54,7 +54,7 @@ func TestDrawStateWithoutImageBytesIsNotEditEvidence(t *testing.T) {
 	controller := Controller{Deps: Deps{
 		Runtime: &drawTestRuntime{},
 		DrawStates: fixedDrawStateRepository{
-			state: &ImageState{Prompt: stateTestOldPrompt, Image: DrawImageBlob{MIMEType: testImageMimePng}, EditCount: 2},
+			state: &ImageState{Prompt: stateTestOldPrompt, Image: types.ImageDownloadResult{MIMEType: testImageMimePng}, EditCount: 2},
 			ok:    true,
 		},
 	}}
@@ -76,7 +76,7 @@ func TestOversizedDrawStateIsRejectedBeforeEditRequestCopy(t *testing.T) {
 		DrawStates: fixedDrawStateRepository{
 			state: &ImageState{
 				Prompt: stateTestOldPrompt,
-				Image: DrawImageBlob{
+				Image: types.ImageDownloadResult{
 					Data:     make([]byte, drawStateMaxImageBytes+1),
 					MIMEType: testImageMimePng,
 				},
@@ -105,7 +105,7 @@ func TestThreadDrawStateWithImageBytesIsEditEvidence(t *testing.T) {
 		DrawStates: fixedDrawStateRepository{
 			state: &ImageState{
 				Prompt:    stateTestOldPrompt,
-				Image:     DrawImageBlob{Data: []byte("image-bytes"), MIMEType: testImageMimePng},
+				Image:     types.ImageDownloadResult{Data: []byte("image-bytes"), MIMEType: testImageMimePng},
 				EditCount: 2,
 			},
 			ok: true,

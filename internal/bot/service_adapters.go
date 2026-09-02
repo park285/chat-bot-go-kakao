@@ -15,7 +15,7 @@ func adminchatDepsVal(s *Service) adminchat.Dependencies {
 		Messages: s.messages,
 		Logger:   s.logger,
 		SendReplyWithPolicy: func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
-			return s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
+			return s.sendReplyWithPolicy(ctx, meta, message, policy)
 		},
 	}
 }
@@ -23,7 +23,7 @@ func adminchatDepsVal(s *Service) adminchat.Dependencies {
 type serviceMemberIdentityRuntime struct{ *Service }
 
 func (r serviceMemberIdentityRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool {
-	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
+	return r.sendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: failureLog})
 }
 
 func memberIdentityDepsVal(s *Service) memberidentity.Deps {

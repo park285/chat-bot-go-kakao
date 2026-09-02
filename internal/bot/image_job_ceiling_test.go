@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
@@ -34,11 +33,11 @@ func TestEnqueueImageQuestionDownloadBudgetSurvivesExpiredInboundDeadline(t *tes
 
 	result := make(chan observed, 1)
 
-	svc.downloadImageFn = func(ctx context.Context, _ string) (*image.ImageDownloadResult, error) {
+	svc.downloadImageFn = func(ctx context.Context, _ string) (*types.ImageDownloadResult, error) {
 		dl, has := ctx.Deadline()
 		result <- observed{err: ctx.Err(), remaining: time.Until(dl), ok: has}
 
-		return &image.ImageDownloadResult{Data: []byte("image-bytes"), MIMEType: testMIMEImagePNG}, nil
+		return &types.ImageDownloadResult{Data: []byte("image-bytes"), MIMEType: testMIMEImagePNG}, nil
 	}
 
 	expired, cancelExpired := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))

@@ -131,14 +131,13 @@ func TestParseSimulationStateUpdateNormalizationEdges(t *testing.T) {
 }
 
 func TestSimPromptComposerComposeAndGuard(t *testing.T) {
-	restore := SetCurrentTimeInKST(func() time.Time {
+	fixedClock := func() time.Time {
 		return time.Date(2026, time.May, 24, 14, 30, 0, 0, time.FixedZone("KST", 9*60*60))
-	})
-	defer restore()
+	}
 
 	guard := &simTestGuard{}
 	state := simTestState()
-	composer := newSimPromptComposer(simTestPrompts(t), guard, nil)
+	composer := newSimPromptComposer(simTestPrompts(t), guard, nil, fixedClock)
 
 	messages, err := composer.Compose(&state, session.Session{
 		Summary: "session summary",
@@ -154,7 +153,7 @@ func TestSimPromptComposerComposeAndGuard(t *testing.T) {
 
 	assertSimPromptMessages(t, messages)
 
-	structured, err := newStructuredSimPromptComposer(simTestPrompts(t), guard, nil).Compose(&state, session.Session{}, "structured prompt")
+	structured, err := newStructuredSimPromptComposer(simTestPrompts(t), guard, nil, nil).Compose(&state, session.Session{}, "structured prompt")
 	if err != nil {
 		t.Fatalf("structured Compose() error = %v", err)
 	}
@@ -163,13 +162,13 @@ func TestSimPromptComposerComposeAndGuard(t *testing.T) {
 
 	blockedGuard := &simTestGuard{errBySource: map[string]error{"prompt_bundle": errors.New("blocked bundle")}}
 
-	_, err = newSimPromptComposer(simTestPrompts(t), blockedGuard, nil).Compose(&state, session.Session{}, "blocked")
+	_, err = newSimPromptComposer(simTestPrompts(t), blockedGuard, nil, nil).Compose(&state, session.Session{}, "blocked")
 
 	assertSimPromptValidationError(t, err)
 
 	stateBlockedGuard := &simTestGuard{errBySource: map[string]error{"simulation_state": errors.New("blocked state")}}
 
-	_, err = newSimPromptComposer(simTestPrompts(t), stateBlockedGuard, nil).Compose(&state, session.Session{}, "blocked")
+	_, err = newSimPromptComposer(simTestPrompts(t), stateBlockedGuard, nil, nil).Compose(&state, session.Session{}, "blocked")
 
 	assertSimPromptValidationError(t, err)
 }
@@ -186,7 +185,7 @@ func TestSimPromptComposerKeepsDynamicContextInDataRoles(t *testing.T) {
 
 	state.World.LocationName = stateSentinel
 
-	messages, err := newSimPromptComposer(simTestPrompts(t), &simTestGuard{}, nil).Compose(&state, session.Session{
+	messages, err := newSimPromptComposer(simTestPrompts(t), &simTestGuard{}, nil, nil).Compose(&state, session.Session{
 		Summary: summarySentinel,
 		Turns:   []session.Turn{{Role: messageRoleDeveloper, Content: historySentinel}},
 	}, actionSentinel)

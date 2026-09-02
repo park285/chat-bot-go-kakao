@@ -116,7 +116,7 @@ func TestAskCommandResolveActiveSessionFalseReturnsEarly(t *testing.T) {
 	svc.commandPool = queue
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
-	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeSession, 0)
+	release, ok := svc.acquireUserLock(t.Context(), meta, types.LockScopeSession, 0)
 	require.True(t, ok)
 
 	defer release()
@@ -143,7 +143,7 @@ func TestAskCommandUserLockNotAcquiredReturnsEarly(t *testing.T) {
 	svc.commandPool = queue
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
-	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, 0)
+	release, ok := svc.acquireUserLock(t.Context(), meta, types.LockScopeAsk, 0)
 	require.True(t, ok)
 
 	defer release()
@@ -202,7 +202,7 @@ func TestAskCommandQueueFullFallbackRepliesQueueFull(t *testing.T) {
 	release, ok := svc.acquireUserLock(t.Context(), &types.MessageContext{
 		RoomID: captureTestRoomID,
 		UserID: captureTestUserID,
-	}, userLockScopeAsk, 0)
+	}, types.LockScopeAsk, 0)
 	require.True(t, ok)
 	release()
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	draw "github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -180,7 +181,7 @@ func testChainedEditPrimaryErrorPreserved(t *testing.T) {
 
 	_, err := chain.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 		Prompt:    testActionEdit,
-		BaseImage: draw.DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
+		BaseImage: types.ImageDownloadResult{Data: []byte("base"), MIMEType: testImageMimePng},
 	})
 	if !errors.Is(err, primaryErr) {
 		t.Fatalf("GenerateImageEdit() error = %v, want primary edit error", err)

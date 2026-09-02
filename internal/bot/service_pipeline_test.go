@@ -25,7 +25,7 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, preferences, generator, replier, allowGuard{}, nil, Options{})
-	withFixedPromptClock(t, fixedTestPromptTime())
+	withFixedPromptClock(t, svc, fixedTestPromptTime())
 
 	threadID := " thread-1 "
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 current prompt", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &threadID}})

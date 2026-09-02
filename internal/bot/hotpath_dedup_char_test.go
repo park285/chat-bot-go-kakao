@@ -25,8 +25,8 @@ func newHotPathTestService(t *testing.T, replier *stubReplier, metrics *stubMetr
 	)
 	testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
-	svc.downloadImageFn = func(context.Context, string) (*image.ImageDownloadResult, error) {
-		return &image.ImageDownloadResult{Data: []byte("png-bytes"), MIMEType: testMIMEImagePNG}, nil
+	svc.downloadImageFn = func(context.Context, string) (*types.ImageDownloadResult, error) {
+		return &types.ImageDownloadResult{Data: []byte("png-bytes"), MIMEType: testMIMEImagePNG}, nil
 	}
 
 	return svc

@@ -69,7 +69,7 @@ func (s *Service) handleAnswerBlocked(ctx context.Context, meta *types.MessageCo
 		s.logger.Warn("answer_output_blocked", slog.Any("error", err), slog.String("room", meta.RoomID))
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.answer_blocked"), replyPolicy{failureLog: "send_answer_blocked_message_failed"})
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.answer_blocked"), types.ReplyPolicy{FailureLog: "send_answer_blocked_message_failed"})
 }
 
 func (s *Service) newGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
@@ -117,7 +117,7 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *types.Message
 		s.logger.LogAttrs(context.WithoutCancel(ctx), slog.LevelError, "generation_failed", attrs...)
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send_failure_message_failed"})
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), types.ReplyPolicy{FailureLog: "send_failure_message_failed"})
 }
 
 func classifyGenerationError(err error) llmmetrics.FailureReason {

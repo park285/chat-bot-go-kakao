@@ -44,7 +44,7 @@ type drawHandlerHarness struct {
 	alreadyProcessing int
 	graftReady        bool
 
-	downloadImage        func(context.Context, string) (*ImageDownloadResult, error)
+	downloadImage        func(context.Context, string) (*types.ImageDownloadResult, error)
 	reserveQuota         func(context.Context, string) (QuotaReservation, *QuotaExceeded, bool, error)
 	releaseQuota         func(context.Context, string, QuotaReservation) bool
 	resolveActiveSession func(context.Context, *types.MessageContext) bool
@@ -74,8 +74,8 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 		blockedScopes: map[types.LockScope]bool{},
 		bannedUsers:   map[string]bool{},
 		graftReady:    true,
-		downloadImage: func(context.Context, string) (*ImageDownloadResult, error) {
-			return &ImageDownloadResult{Data: []byte("downloaded-image"), MIMEType: "image/jpeg"}, nil
+		downloadImage: func(context.Context, string) (*types.ImageDownloadResult, error) {
+			return &types.ImageDownloadResult{Data: []byte("downloaded-image"), MIMEType: "image/jpeg"}, nil
 		},
 	}
 

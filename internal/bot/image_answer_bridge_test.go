@@ -5,7 +5,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -21,7 +20,7 @@ func TestRunImageAnswerUsesStrictBotResponseFormat(t *testing.T) {
 	svc.runImageAnswer(t.Context(), &imageAnswerRequest{
 		prompt: "이 이미지가 무엇인지 설명해줘",
 		meta:   types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
-	}, []image.ImageDownloadResult{{Data: []byte("image-bytes"), MIMEType: "image/jpeg"}})
+	}, []types.ImageDownloadResult{{Data: []byte("image-bytes"), MIMEType: "image/jpeg"}})
 
 	require.NotNil(t, generator.input.ResponseFormat)
 	require.Equal(t, structuredBotResponseFormatName, generator.input.ResponseFormat.Name)
@@ -43,7 +42,7 @@ func TestRunImageAnswerPrefersImageVisionModel(t *testing.T) {
 	svc.runImageAnswer(t.Context(), &imageAnswerRequest{
 		prompt: "이 이미지의 색은?",
 		meta:   types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
-	}, []image.ImageDownloadResult{{Data: []byte("image-bytes"), MIMEType: "image/png"}})
+	}, []types.ImageDownloadResult{{Data: []byte("image-bytes"), MIMEType: "image/png"}})
 
 	require.Equal(t, 1, generator.calls)
 	require.Equal(t, "deepseek-v4-flash-vision-exp", generator.input.Model)
@@ -60,7 +59,7 @@ func TestRunImageAnswerFallsBackToDefaultChatModel(t *testing.T) {
 	svc.runImageAnswer(t.Context(), &imageAnswerRequest{
 		prompt: "이 이미지의 색은?",
 		meta:   types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
-	}, []image.ImageDownloadResult{{Data: []byte("image-bytes"), MIMEType: "image/png"}})
+	}, []types.ImageDownloadResult{{Data: []byte("image-bytes"), MIMEType: "image/png"}})
 
 	require.Equal(t, 1, generator.calls)
 	require.Equal(t, "deepseek-v4-flash-vision-exp", generator.input.Model)

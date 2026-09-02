@@ -14,7 +14,7 @@ type drawRuntimeStub struct {
 
 var _ Runtime = drawRuntimeStub{}
 
-func (r drawRuntimeStub) DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
+func (r drawRuntimeStub) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	return r.h.downloadImage(ctx, imageURL) //nolint:wrapcheck // 테스트 더블은 주입된 download error를 그대로 반환해 호출측 계약을 보존한다.
 }
 

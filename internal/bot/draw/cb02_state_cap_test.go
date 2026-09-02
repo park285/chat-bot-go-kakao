@@ -24,7 +24,7 @@ func TestCB02DrawStateStoreTTLAndPerUserCap_487d4414(t *testing.T) {
 			UserID: "user-" + strconv.Itoa(i),
 		}
 
-		state := &ImageState{Prompt: "p" + strconv.Itoa(i), Image: DrawImageBlob{Data: []byte("x")}}
+		state := &ImageState{Prompt: "p" + strconv.Itoa(i), Image: types.ImageDownloadResult{Data: []byte("x")}}
 		if err := store.Store(t.Context(), state, meta); err != nil {
 			if errors.Is(err, ErrDrawStateLimitExceeded) {
 				break
@@ -56,7 +56,7 @@ func TestCB02DrawStateExpiresAfterTTL_487d4414(t *testing.T) {
 	}
 
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
-	if err := store.Store(t.Context(), &ImageState{Prompt: "p", Image: DrawImageBlob{Data: []byte("x")}}, meta); err != nil {
+	if err := store.Store(t.Context(), &ImageState{Prompt: "p", Image: types.ImageDownloadResult{Data: []byte("x")}}, meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 

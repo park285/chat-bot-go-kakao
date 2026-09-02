@@ -22,7 +22,7 @@ func TestDownloadMediaWithClientRejectsNilResponse(t *testing.T) {
 
 	client := &http.Client{Transport: nilResponseRoundTripper{}}
 
-	_, err := DownloadMediaWithClient(t.Context(), "https://example.com/profile.jpg", client)
+	_, err := image.DownloadMediaWithClient(t.Context(), "https://example.com/profile.jpg", client, MediaContentType)
 	if err == nil {
 		t.Fatal("DownloadMediaWithClient() error = nil, want missing response error")
 	}
@@ -39,7 +39,7 @@ func TestDownloadMediaWithClientAcceptsVideoMP4(t *testing.T) {
 
 	defer server.Close()
 
-	result, err := DownloadMediaWithClient(t.Context(), server.URL+"/profile.mp4", server.Client())
+	result, err := image.DownloadMediaWithClient(t.Context(), server.URL+"/profile.mp4", server.Client(), MediaContentType)
 	if err != nil {
 		t.Fatalf("DownloadMediaWithClient() error = %v", err)
 	}
@@ -67,7 +67,7 @@ func TestDownloadMediaWithClientSniffsOctetStreamMP4(t *testing.T) {
 
 	defer server.Close()
 
-	result, err := DownloadMediaWithClient(t.Context(), server.URL+"/profile.bin", server.Client())
+	result, err := image.DownloadMediaWithClient(t.Context(), server.URL+"/profile.bin", server.Client(), MediaContentType)
 	if err != nil {
 		t.Fatalf("DownloadMediaWithClient() error = %v", err)
 	}
@@ -92,7 +92,7 @@ func TestDownloadMediaWithClientRejectsUnknownOctetStream(t *testing.T) {
 
 	defer server.Close()
 
-	_, err := DownloadMediaWithClient(t.Context(), server.URL+"/profile.bin", server.Client())
+	_, err := image.DownloadMediaWithClient(t.Context(), server.URL+"/profile.bin", server.Client(), MediaContentType)
 	if !errors.Is(err, image.ErrImageDownloadContentType) {
 		t.Fatalf("DownloadMediaWithClient() error = %v, want content type error", err)
 	}
@@ -109,7 +109,7 @@ func TestDownloadMediaWithClientRejectsHTML(t *testing.T) {
 
 	defer server.Close()
 
-	_, err := DownloadMediaWithClient(t.Context(), server.URL+"/profile.html", server.Client())
+	_, err := image.DownloadMediaWithClient(t.Context(), server.URL+"/profile.html", server.Client(), MediaContentType)
 	if !errors.Is(err, image.ErrImageDownloadContentType) {
 		t.Fatalf("DownloadMediaWithClient() error = %v, want content type error", err)
 	}

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -25,7 +24,7 @@ func TestThreadResolvedReferenceBlockedByGateSkipsDrawState(t *testing.T) {
 
 	drawStates := &referencedImageRoutingDrawStateStore{state: &draw.ImageState{
 		Prompt: "must not be read",
-		Image:  draw.DrawImageBlob{Data: []byte("must-not-be-read"), MIMEType: testMIMEImagePNG},
+		Image:  types.ImageDownloadResult{Data: []byte("must-not-be-read"), MIMEType: testMIMEImagePNG},
 	}}
 	creator := &referencedImageRoutingCreator{}
 	downloadCalls := 0
@@ -46,10 +45,10 @@ func TestThreadResolvedReferenceBlockedByGateSkipsDrawState(t *testing.T) {
 		},
 	)
 
-	svc.downloadImageFn = func(context.Context, string) (*image.ImageDownloadResult, error) {
+	svc.downloadImageFn = func(context.Context, string) (*types.ImageDownloadResult, error) {
 		downloadCalls++
 
-		return &image.ImageDownloadResult{Data: []byte("unexpected-download"), MIMEType: testMIMEImageJPEG}, nil
+		return &types.ImageDownloadResult{Data: []byte("unexpected-download"), MIMEType: testMIMEImageJPEG}, nil
 	}
 
 	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
@@ -104,12 +103,12 @@ func TestThreadResolvedReferenceWithoutDrawStateUsesRootURL(t *testing.T) {
 		},
 	)
 
-	svc.downloadImageFn = func(_ context.Context, imageURL string) (*image.ImageDownloadResult, error) {
+	svc.downloadImageFn = func(_ context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 		downloadCalls++
 
 		downloadedExpectedReference = imageURL == "https://dn-m.talk.kakao.com/thread-root.jpg"
 
-		return &image.ImageDownloadResult{Data: []byte("thread-root-source"), MIMEType: testMIMEImageJPEG}, nil
+		return &types.ImageDownloadResult{Data: []byte("thread-root-source"), MIMEType: testMIMEImageJPEG}, nil
 	}
 
 	svc.HandleIncoming(t.Context(), &types.IncomingMessage{

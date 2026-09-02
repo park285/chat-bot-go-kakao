@@ -24,9 +24,9 @@ func (s *Service) handleAskUsageCommand(ctx context.Context, meta *types.Message
 	}
 
 	if usePlaintext {
-		if !s.applyReplyPolicy(sendQuestionHelpText(ctx, s, meta, questionStatusDashboard(ctx, s, meta), "plaintext"), meta, replyPolicy{
-			failureLog: "send_usage_message_failed",
-			observeSuccess: func(metrics botMetrics) {
+		if !s.applyReplyPolicy(sendQuestionHelpText(ctx, s, meta, questionStatusDashboard(ctx, s, meta), "plaintext"), meta, types.ReplyPolicy{
+			FailureLog: "send_usage_message_failed",
+			ObserveSuccess: func(metrics types.ReplyObserver) {
 				metrics.ObserveBotUsageReply()
 			},
 		}) {
@@ -36,17 +36,17 @@ func (s *Service) handleAskUsageCommand(ctx context.Context, meta *types.Message
 		return
 	}
 
-	if !s.applyReplyPolicy(sendQuestionHelpText(ctx, s, meta, questionStatusCompactDashboard(ctx, s, meta), "status"), meta, replyPolicy{
-		failureLog: "send_usage_message_failed",
+	if !s.applyReplyPolicy(sendQuestionHelpText(ctx, s, meta, questionStatusCompactDashboard(ctx, s, meta), "status"), meta, types.ReplyPolicy{
+		FailureLog: "send_usage_message_failed",
 	}) {
 		reportQuestionProcessingFailure(ctx, s)
 
 		return
 	}
 
-	if !s.applyReplyPolicy(sendQuestionHelpCards(ctx, s, meta), meta, replyPolicy{
-		failureLog: "send_usage_cards_failed",
-		observeSuccess: func(metrics botMetrics) {
+	if !s.applyReplyPolicy(sendQuestionHelpCards(ctx, s, meta), meta, types.ReplyPolicy{
+		FailureLog: "send_usage_cards_failed",
+		ObserveSuccess: func(metrics types.ReplyObserver) {
 			metrics.ObserveBotUsageReply()
 		},
 	}) {

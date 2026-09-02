@@ -172,8 +172,8 @@ func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoo
 
 func withDownload(data string) func(*drawHandlerHarness) {
 	return func(h *drawHandlerHarness) {
-		h.downloadImage = func(context.Context, string) (*ImageDownloadResult, error) {
-			return &ImageDownloadResult{Data: []byte(data), MIMEType: "image/jpeg"}, nil
+		h.downloadImage = func(context.Context, string) (*types.ImageDownloadResult, error) {
+			return &types.ImageDownloadResult{Data: []byte(data), MIMEType: "image/jpeg"}, nil
 		}
 	}
 }

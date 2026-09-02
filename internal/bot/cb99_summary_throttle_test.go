@@ -70,7 +70,7 @@ func TestCB99AsyncChatSummaryThrottledPerUser_57aa77f8(t *testing.T) {
 	svc.chatSummaryPool = summaryQueue
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
-	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeSummary, 0)
+	release, ok := svc.acquireUserLock(t.Context(), meta, types.LockScopeSummary, 0)
 	require.True(t, ok)
 
 	defer release()

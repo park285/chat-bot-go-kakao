@@ -3,12 +3,10 @@ package bot
 import (
 	"context"
 	"fmt"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -39,18 +37,10 @@ func (s *stubMarkdownReplier) SendMarkdownReply(_ context.Context, command types
 	return s.err
 }
 
-var fixedPromptClockMu sync.Mutex
-
-func withFixedPromptClock(t *testing.T, when time.Time) {
+func withFixedPromptClock(t *testing.T, svc *Service, when time.Time) {
 	t.Helper()
-	fixedPromptClockMu.Lock()
 
-	restore := promptcomposer.SetCurrentTimeInKST(func() time.Time { return when })
-
-	t.Cleanup(func() {
-		restore()
-		fixedPromptClockMu.Unlock()
-	})
+	svc.clock = func() time.Time { return when }
 }
 
 func (s *stubMarkdownReplier) SendMarkdownReplyConfirmed(ctx context.Context, command types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error) {

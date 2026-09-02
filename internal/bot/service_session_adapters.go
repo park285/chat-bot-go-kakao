@@ -19,15 +19,15 @@ import (
 type serviceProfileRuntime struct{ *Service }
 
 func (r serviceProfileRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool {
-	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
+	return r.sendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: failureLog})
 }
 
 func (r serviceProfileRuntime) RejectIfBanned(meta *types.MessageContext) bool {
 	return r.rejectIfBanned(meta)
 }
 
-func (r serviceProfileRuntime) DownloadImage(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error) {
-	result, err := profile.DownloadMedia(ctx, imageURL)
+func (r serviceProfileRuntime) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
+	result, err := image.DownloadMedia(ctx, imageURL, profile.MediaContentType)
 	if err != nil {
 		return nil, fmt.Errorf("download profile image: %w", err)
 	}
@@ -76,11 +76,11 @@ var _ profile.Runtime = serviceProfileRuntime{}
 type serviceSessionRuntime struct{ *Service }
 
 func (r serviceSessionRuntime) SendSessionReply(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool {
-	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
+	return r.sendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: failureLog})
 }
 
-func (r serviceSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope sessioncmd.UserLockScope, ttl time.Duration) (func(), bool) {
-	return r.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
+func (r serviceSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
+	return r.acquireUserLock(ctx, meta, scope, ttl)
 }
 
 func (r serviceSessionRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {

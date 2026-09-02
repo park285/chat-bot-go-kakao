@@ -102,7 +102,7 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 
 	// 테스트에서는 URL 신뢰 경계 검증을 우회하여 HTTP 테스트 서버에 접근한다.
 	// URL 검증 자체는 attachment_test.go에서 별도로 보호한다.
-	svc.downloadImageFn = func(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error) {
+	svc.downloadImageFn = func(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 		return image.DownloadImageWithClient(ctx, imageURL, nil)
 	}
 	svc.inlineCommandJobs = true

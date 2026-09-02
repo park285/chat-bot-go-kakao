@@ -170,7 +170,6 @@ func TestComposeLongestPathStaysWithinFourCacheBreakpoints(t *testing.T) {
 	for _, tt := range promptComposerTestComposers(&prompt.UserTemplateStore{}) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			pinPromptComposerClock(t)
 
 			prompts := newPromptComposerTestPrompts(t)
 			defaultParts := promptComposerTestDeveloperParts(t, prompts, tt.developerKey)
@@ -235,14 +234,14 @@ func promptComposerTestComposers(userTemplates *prompt.UserTemplateStore) []prom
 		{
 			name: "plain",
 			composer: func(prompts *prompt.Store) *Composer {
-				return NewComposer(prompts, userTemplates, allowTestGuard{}, nil)
+				return NewComposer(prompts, userTemplates, allowTestGuard{}, nil).WithClock(fixedTestClock)
 			},
 			developerKey: "bot.developer",
 		},
 		{
 			name: "structured",
 			composer: func(prompts *prompt.Store) *Composer {
-				return NewStructuredComposer(prompts, userTemplates, allowTestGuard{}, nil)
+				return NewStructuredComposer(prompts, userTemplates, allowTestGuard{}, nil).WithClock(fixedTestClock)
 			},
 			developerKey: "bot.structured.developer",
 		},

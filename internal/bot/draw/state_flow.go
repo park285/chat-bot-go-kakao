@@ -21,7 +21,7 @@ func (s Controller) storeDrawState(ctx context.Context, meta *types.MessageConte
 
 	state := &ImageState{
 		Prompt:    nextDrawStatePrompt(promptText, request),
-		Image:     DrawImageBlob{Data: append([]byte(nil), result.ImageData...), MIMEType: result.MIMEType},
+		Image:     types.ImageDownloadResult{Data: append([]byte(nil), result.ImageData...), MIMEType: result.MIMEType},
 		EditCount: nextDrawEditCount(request),
 	}
 

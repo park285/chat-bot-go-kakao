@@ -321,10 +321,10 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *types.MessageConte
 // active session resolve와 ask admission 사이의 삭제 선점을 막는다.
 func resolveSessionAndAcquireAsk(ctx context.Context, s *Service, meta *types.MessageContext) (func(), bool) {
 	if s.catalog == nil {
-		return s.acquireUserLock(ctx, meta, userLockScopeAsk, askLockTimeout(s))
+		return s.acquireUserLock(ctx, meta, types.LockScopeAsk, askLockTimeout(s))
 	}
 
-	releaseSession, ok := s.acquireUserLock(ctx, meta, userLockScopeSession, sessioncmd.SessionLockTimeout)
+	releaseSession, ok := s.acquireUserLock(ctx, meta, types.LockScopeSession, sessioncmd.SessionLockTimeout)
 	if !ok {
 		return nil, false
 	}
@@ -335,7 +335,7 @@ func resolveSessionAndAcquireAsk(ctx context.Context, s *Service, meta *types.Me
 		return nil, false
 	}
 
-	releaseAsk, askOK := s.acquireUserLock(ctx, meta, userLockScopeAsk, askLockTimeout(s))
+	releaseAsk, askOK := s.acquireUserLock(ctx, meta, types.LockScopeAsk, askLockTimeout(s))
 
 	releaseSession()
 
@@ -351,7 +351,7 @@ func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *types
 		return true
 	}
 
-	releaseSession, ok := s.acquireUserLock(ctx, meta, userLockScopeSession, sessionResolveLockTimeout)
+	releaseSession, ok := s.acquireUserLock(ctx, meta, types.LockScopeSession, sessionResolveLockTimeout)
 	if !ok {
 		return false
 	}
@@ -374,7 +374,7 @@ func resolveActiveSession(ctx context.Context, s *Service, meta *types.MessageCo
 
 		s.sendReplyWithPolicy(ctx, meta,
 			s.messages.Get("bot.errors.generation_failed"),
-			replyPolicy{failureLog: "send_resolve_session_failure_message_failed"},
+			types.ReplyPolicy{FailureLog: "send_resolve_session_failure_message_failed"},
 		)
 
 		return false
@@ -388,7 +388,7 @@ func (s *Service) acquireAskLockForMutation(ctx context.Context, meta *types.Mes
 		return func() {}
 	}
 
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, sessioncmd.SessionLockTimeout+userLockSlack)
+	release, ok := s.acquireUserLock(ctx, meta, types.LockScopeAsk, sessioncmd.SessionLockTimeout+userLockSlack)
 	if !ok {
 		return nil
 	}

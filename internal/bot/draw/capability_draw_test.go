@@ -15,8 +15,8 @@ func TestCapabilityDrawImageEditBlobPassesInMemoryImageToEditor(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	imageData := []byte("capability-image")
 
-	h.ctrl.HandleIncomingDrawImageEditBlob(t.Context(), meta, "capability edit", true, func(context.Context) (DrawImageBlob, error) {
-		return DrawImageBlob{Data: imageData, MIMEType: "image/gif"}, nil
+	h.ctrl.HandleIncomingDrawImageEditBlob(t.Context(), meta, "capability edit", true, func(context.Context) (types.ImageDownloadResult, error) {
+		return types.ImageDownloadResult{Data: imageData, MIMEType: "image/gif"}, nil
 	})
 	h.wait(t)
 
@@ -35,8 +35,8 @@ func TestCapabilityDrawImageEditBlobRejectsLoaderFailureBeforeEditor(t *testing.
 	h := newDrawHandlerHarness(t)
 	wantErr := errors.New("capability rejected")
 
-	h.ctrl.HandleIncomingDrawImageEditBlob(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: testUserID}, "capability edit", true, func(context.Context) (DrawImageBlob, error) {
-		return DrawImageBlob{}, wantErr
+	h.ctrl.HandleIncomingDrawImageEditBlob(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: testUserID}, "capability edit", true, func(context.Context) (types.ImageDownloadResult, error) {
+		return types.ImageDownloadResult{}, wantErr
 	})
 
 	if h.creator.editCalls != 0 {
@@ -56,8 +56,8 @@ func TestCapabilityThreadReferencedDrawImageBlobUsesInMemoryImageWhenNoPreviousS
 	h := newDrawHandlerHarness(t)
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 
-	NewThreadReferenceHandler(h.ctrl).HandleIncomingDrawImageBlob(t.Context(), meta, "thread capability", func(context.Context) (DrawImageBlob, error) {
-		return DrawImageBlob{Data: []byte("thread-image"), MIMEType: "image/png"}, nil
+	NewThreadReferenceHandler(h.ctrl).HandleIncomingDrawImageBlob(t.Context(), meta, "thread capability", func(context.Context) (types.ImageDownloadResult, error) {
+		return types.ImageDownloadResult{Data: []byte("thread-image"), MIMEType: "image/png"}, nil
 	})
 	h.wait(t)
 

@@ -1,8 +1,9 @@
 package sim
 
 import (
-	"sync"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -12,20 +13,6 @@ const (
 	messageRoleAssistant = "assistant"
 )
 
-var koreaStandardTime = func() *time.Location {
-	loc, err := time.LoadLocation("Asia/Seoul")
-	if err != nil {
-		return time.UTC
-	}
-
-	return loc
-}()
-
-var (
-	currentTimeInKSTMu sync.Mutex
-	currentTimeInKST   = func() time.Time { return time.Now().In(koreaStandardTime) }
-)
-
 type promptValidationError struct {
 	cause error
 }
@@ -33,11 +20,11 @@ type promptValidationError struct {
 func (e *promptValidationError) Error() string { return e.cause.Error() }
 func (e *promptValidationError) Unwrap() error { return e.cause }
 
-func currentTimeInKSTNow() time.Time {
-	currentTimeInKSTMu.Lock()
+// currentTime은 주입된 시계가 있으면 그것을, 없으면 KST 현재 시각을 돌려준다.
+func (s Controller) currentTime() time.Time {
+	if s.Deps.Now != nil {
+		return s.Deps.Now()
+	}
 
-	fn := currentTimeInKST
-	currentTimeInKSTMu.Unlock()
-
-	return fn()
+	return time.Now().In(types.KSTZone)
 }

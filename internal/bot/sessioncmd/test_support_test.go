@@ -20,7 +20,7 @@ type ReplyCommand = types.ReplyCommand
 
 type IncomingMessage = types.IncomingMessage
 
-const userLockScopeImage = UserLockScopeImage
+const userLockScopeImage = types.LockScopeImage
 
 func assertSingleReply(t *testing.T, messages []string, want string) {
 	t.Helper()
@@ -101,7 +101,7 @@ func (r testSessionRuntime) SendSessionReply(ctx context.Context, meta *types.Me
 	return r.replier.SendReply(ctx, ReplyCommand{RoomID: meta.RoomID, Message: message}) == nil
 }
 
-func (r testSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope UserLockScope, ttl time.Duration) (func(), bool) {
+func (r testSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
 	if r.locker == nil {
 		return func() {}, true
 	}
@@ -166,7 +166,7 @@ type stubMetrics struct {
 	ignored int
 }
 
-func userLockKey(meta *types.MessageContext, scope UserLockScope) string {
+func userLockKey(meta *types.MessageContext, scope types.LockScope) string {
 	if meta == nil {
 		return ""
 	}
@@ -180,11 +180,11 @@ func userLockKey(meta *types.MessageContext, scope UserLockScope) string {
 
 	roomID := userlock.NormalizeLockKeyPart(meta.RoomID, "room-root")
 
-	if scope == UserLockScopeSession {
+	if scope == types.LockScopeSession {
 		return "bot:lock:" + string(scope) + ":" + roomID + ":" + userID
 	}
 
-	if (scope == UserLockScopeAsk || scope == UserLockScopeImage) && meta.ActiveSessionID != "" {
+	if (scope == types.LockScopeAsk || scope == types.LockScopeImage) && meta.ActiveSessionID != "" {
 		sessionPart := userlock.EscapeLockKeyPart(meta.ActiveSessionID)
 		return "bot:lock:" + string(scope) + ":" + roomID + ":" + sessionPart + ":" + userID
 	}

@@ -129,9 +129,9 @@ func (s Controller) generateSimulationNarrative(ctx context.Context, meta *types
 }
 
 func (s Controller) composeSimulationNarrativeMessages(turnState *simulationTurnState, sess session.Session, normalizedPrompt string, commandKind parse.CommandKind) ([]cliproxy.Message, error) {
-	composer := newSimPromptComposer(s.Deps.Prompts, s.Deps.Guard, s.Deps.Logger)
+	composer := newSimPromptComposer(s.Deps.Prompts, s.Deps.Guard, s.Deps.Logger, s.currentTime)
 	if s.Deps.Runtime.ShouldUseStructuredOutputs(commandKind) {
-		composer = newStructuredSimPromptComposer(s.Deps.Prompts, s.Deps.Guard, s.Deps.Logger)
+		composer = newStructuredSimPromptComposer(s.Deps.Prompts, s.Deps.Guard, s.Deps.Logger, s.currentTime)
 	}
 
 	messages, err := composer.Compose(&turnState.state, sess, normalizedPrompt)
@@ -166,7 +166,7 @@ func (s Controller) processSimulationNarrativeOutput(meta *types.MessageContext,
 
 	rendered, err := s.Deps.StructuredOutputRenderer.Render(&parsed, botresponse.RenderContext{
 		Locale:      botresponse.ResolveLocale(normalizedPrompt),
-		CurrentTime: currentTimeInKSTNow(),
+		CurrentTime: s.currentTime(),
 	})
 	if err != nil {
 		s.Deps.Runtime.LogStructuredOutputFallback(meta, commandKind, "render_failed", err)

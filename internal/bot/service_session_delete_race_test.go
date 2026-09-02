@@ -130,7 +130,7 @@ func TestResolveSessionAndAcquireAskReleasesSessionLockOnResolveFailure(t *testi
 		t.Fatalf("resolveSessionAndAcquireAsk() release_nil=%v acquired=%v, want true/false", release == nil, ok)
 	}
 
-	releaseSession, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeSession, time.Second)
+	releaseSession, ok := svc.acquireUserLock(t.Context(), meta, types.LockScopeSession, time.Second)
 	if !ok {
 		t.Fatal("session lock remained held after resolve failure")
 	}
@@ -154,7 +154,7 @@ func TestResolveSessionAndAcquireAskReleasesSessionLockOnAskLockFailure(t *testi
 	})
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ActiveSessionID: sessionID}
-	heldAsk, ok, err := locker.Acquire(t.Context(), userLockKey(meta, userLockScopeAsk), time.Minute)
+	heldAsk, ok, err := locker.Acquire(t.Context(), userLockKey(meta, types.LockScopeAsk), time.Minute)
 	if err != nil || !ok {
 		t.Fatalf("pre-acquire ask lock ok=%v error=%v", ok, err)
 	}
@@ -169,7 +169,7 @@ func TestResolveSessionAndAcquireAskReleasesSessionLockOnAskLockFailure(t *testi
 		t.Fatalf("resolveSessionAndAcquireAsk() release_nil=%v acquired=%v, want true/false", release == nil, acquired)
 	}
 
-	releaseSession, acquired := svc.acquireUserLock(t.Context(), meta, userLockScopeSession, time.Second)
+	releaseSession, acquired := svc.acquireUserLock(t.Context(), meta, types.LockScopeSession, time.Second)
 	if !acquired {
 		t.Fatal("session lock remained held after ask lock failure")
 	}
@@ -200,13 +200,13 @@ func TestHandleAskQueueFailureReleasesResolvedAskLock(t *testing.T) {
 		t.Fatalf("resolved session = %q, want %q", meta.ActiveSessionID, sessionID)
 	}
 
-	releaseAsk, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Second)
+	releaseAsk, ok := svc.acquireUserLock(t.Context(), meta, types.LockScopeAsk, time.Second)
 	if !ok {
 		t.Fatal("ask lock remained held after queue rejection")
 	}
 	releaseAsk()
 
-	releaseSession, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeSession, time.Second)
+	releaseSession, ok := svc.acquireUserLock(t.Context(), meta, types.LockScopeSession, time.Second)
 	if !ok {
 		t.Fatal("session lock remained held after queue rejection")
 	}

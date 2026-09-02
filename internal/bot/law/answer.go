@@ -26,7 +26,7 @@ func (c Controller) generateLawFollowUpReply(ctx context.Context, meta *types.Me
 		}
 
 		c.Deps.Logger.Error("law_followup_generation_failed", slog.Any("error", err))
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), types.ReplyPolicy{
 			FailureLog: "send_law_followup_generation_error_failed",
 		})
 
@@ -123,7 +123,7 @@ func (c Controller) generateLawReply(ctx context.Context, meta *types.MessageCon
 		}
 
 		c.Deps.Logger.Error("law_generation_failed", slog.Any("error", err))
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), types.ReplyPolicy{
 			FailureLog: "send_law_generation_error_failed",
 		})
 
@@ -149,7 +149,7 @@ func (c Controller) handleLawSearchWithFallback(ctx context.Context, meta *types
 	combinedContext, err := c.BuildLawContext(ctx, plan)
 	if err != nil {
 		c.Deps.Logger.Error("law_context_build_failed", slog.Any("error", err))
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), types.ReplyPolicy{
 			FailureLog: "send_law_error_message_failed",
 		})
 
@@ -172,7 +172,7 @@ func (c Controller) handleLawSearchWithFallback(ctx context.Context, meta *types
 		return c.handleLawFollowUp(ctx, meta, originalQuery, sess)
 
 	default:
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.LawNoResultsMsg, ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.LawNoResultsMsg, types.ReplyPolicy{
 			FailureLog: "send_law_no_results_message_failed",
 		})
 

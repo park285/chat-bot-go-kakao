@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -18,8 +19,8 @@ const (
 func TestProcessImageQuestionsPassesAllImagesInOrder(t *testing.T) {
 	h := newImageControllerHarness(t)
 
-	h.downloadFn = func(_ context.Context, imageURL string) (*ImageDownloadResult, error) {
-		return &ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImagePNG}, nil
+	h.downloadFn = func(_ context.Context, imageURL string) (*types.ImageDownloadResult, error) {
+		return &types.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImagePNG}, nil
 	}
 
 	h.controller().ProcessImageQuestions(t.Context(), testImageMeta(), []string{firstReferencedImage, secondReferencedImage}, testPromptWhatImage)
@@ -37,12 +38,12 @@ func TestProcessImageQuestionsPassesAllImagesInOrder(t *testing.T) {
 func TestProcessImageQuestionsFailsClosedOnPartialDownload(t *testing.T) {
 	h := newImageControllerHarness(t)
 
-	h.downloadFn = func(_ context.Context, imageURL string) (*ImageDownloadResult, error) {
+	h.downloadFn = func(_ context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 		if imageURL == secondReferencedImage {
 			return nil, errors.New("download failed")
 		}
 
-		return &ImageDownloadResult{Data: []byte(firstReferencedImage), MIMEType: testMIMEImagePNG}, nil
+		return &types.ImageDownloadResult{Data: []byte(firstReferencedImage), MIMEType: testMIMEImagePNG}, nil
 	}
 
 	h.controller().ProcessImageQuestions(t.Context(), testImageMeta(), []string{firstReferencedImage, secondReferencedImage}, testPromptWhatImage)
@@ -58,8 +59,8 @@ func TestProcessImageQuestionsEnforcesCumulativeByteLimit(t *testing.T) {
 	h := newImageControllerHarness(t)
 	large := bytes.Repeat([]byte("x"), 11<<20)
 
-	h.downloadFn = func(context.Context, string) (*ImageDownloadResult, error) {
-		return &ImageDownloadResult{Data: large, MIMEType: testMIMEImagePNG}, nil
+	h.downloadFn = func(context.Context, string) (*types.ImageDownloadResult, error) {
+		return &types.ImageDownloadResult{Data: large, MIMEType: testMIMEImagePNG}, nil
 	}
 
 	h.controller().ProcessImageQuestions(t.Context(), testImageMeta(), []string{firstReferencedImage, secondReferencedImage}, testPromptWhatImage)
@@ -80,7 +81,7 @@ func TestProcessImageQuestionsSharesPhaseDeadlineAndShrinksReadLimit(t *testing.
 		byteLimits       []int
 	)
 
-	h.downloadFn = func(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
+	h.downloadFn = func(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 		deadline, ok := ctx.Deadline()
 		if !ok {
 			t.Fatal("image download context has no cumulative deadline")
@@ -90,7 +91,7 @@ func TestProcessImageQuestionsSharesPhaseDeadlineAndShrinksReadLimit(t *testing.
 		remainingBudgets = append(remainingBudgets, time.Until(deadline))
 		byteLimits = append(byteLimits, imageDownloadByteLimit(ctx))
 
-		return &ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImagePNG}, nil
+		return &types.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImagePNG}, nil
 	}
 
 	h.controller().ProcessImageQuestions(t.Context(), testImageMeta(), []string{firstReferencedImage, secondReferencedImage}, testPromptWhatImage)
