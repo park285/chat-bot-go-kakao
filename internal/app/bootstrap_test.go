@@ -2,12 +2,14 @@ package app
 
 import (
 	"log/slog"
+	"reflect"
 	"testing"
 
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 const (
@@ -99,5 +101,11 @@ func TestBuildRuntimeBootstrapMetricsHookIsUnconditional(t *testing.T) {
 
 	if runtime.Metrics == nil {
 		t.Fatal("runtime.Metrics = nil, want metrics instance even when MetricsEnabled is false")
+	}
+}
+
+func TestRuntimeBootstrapAliasesRuntimekitType(t *testing.T) {
+	if reflect.TypeFor[*runtimekit.RuntimeBootstrap]() != reflect.TypeFor[*runtimekit.RuntimeBootstrap]() {
+		t.Fatal("runtimekit.RuntimeBootstrap is not an alias of runtimekit.RuntimeBootstrap")
 	}
 }

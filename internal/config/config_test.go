@@ -3,6 +3,7 @@ package config
 import (
 	"log/slog"
 	"maps"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -359,4 +360,403 @@ func assertLoadedRuntimeConfig(t *testing.T, cfg *Config) {
 	if cfg.CommandQueueSize != 100 {
 		t.Fatalf("CommandQueueSize = %d, want 100", cfg.CommandQueueSize)
 	}
+}
+
+func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.IrisWebhookToken != testIrisWebhookFixture {
+		t.Fatalf("IrisWebhookToken = %q, want %q", cfg.IrisWebhookToken, testIrisWebhookFixture)
+	}
+
+	if !cfg.IrisWebhookRequireHMAC {
+		t.Fatal("IrisWebhookRequireHMAC = false, want true")
+	}
+
+	if cfg.IrisBotToken != testIrisBotFixture {
+		t.Fatalf("IrisBotToken = %q, want %q", cfg.IrisBotToken, testIrisBotFixture)
+	}
+
+	if cfg.IrisBaseURL != "https://iris.example" {
+		t.Fatalf("IrisBaseURL = %q", cfg.IrisBaseURL)
+	}
+
+	if cfg.IrisMaxIdleConns != 30 || cfg.IrisMaxIdleConnsPerHost != 12 || cfg.IrisIdleConnTimeout != 75*time.Second {
+		t.Fatalf("iris pool = (%d,%d,%v), want (30,12,75s)", cfg.IrisMaxIdleConns, cfg.IrisMaxIdleConnsPerHost, cfg.IrisIdleConnTimeout)
+	}
+
+	if cfg.IrisClientTimeout != 11*time.Second || cfg.IrisDialTimeout != 4*time.Second || cfg.IrisResponseHeaderTimeout != 6*time.Second {
+		t.Fatalf("iris timeouts = (%v,%v,%v), want (11s,4s,6s)", cfg.IrisClientTimeout, cfg.IrisDialTimeout, cfg.IrisResponseHeaderTimeout)
+	}
+
+	if cfg.ImageQuotaDaily != 9 {
+		t.Fatalf("ImageQuotaDaily = %d, want %d", cfg.ImageQuotaDaily, 9)
+	}
+
+	if got := strings.Join(cfg.ImageQuotaExemptRoomIDs, ","); got != "room-1,room-2" {
+		t.Fatalf("ImageQuotaExemptRoomIDs = %q, want %q", got, "room-1,room-2")
+	}
+
+	if got := strings.Join(cfg.ImageQuotaExemptUserIDs, ","); got != "user-1,user-2" {
+		t.Fatalf("ImageQuotaExemptUserIDs = %q, want %q", got, "user-1,user-2")
+	}
+}
+
+func assertLoadedDrawConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.DrawWorkers != 2 || cfg.DrawQueueSize != 32 {
+		t.Fatalf("draw queue = (%d,%d), want (2,32)", cfg.DrawWorkers, cfg.DrawQueueSize)
+	}
+
+	if cfg.WorkerProfile == nil || cfg.WorkerProfile.Loaded.Profile.ProfileID != "chatbotgo-test" {
+		t.Fatalf("worker profile = %#v", cfg.WorkerProfile)
+	}
+}
+
+func assertLoadedCLIProxyConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	assertLoadedCLIProxyTimeoutConfig(t, cfg)
+
+	if cfg.CLIProxyTemperature != 1.0 {
+		t.Fatalf("CLIProxyTemperature = %v, want %v", cfg.CLIProxyTemperature, 1.0)
+	}
+
+	if cfg.CLIProxyMaxIdleConns != 40 || cfg.CLIProxyMaxIdleConnsPerHost != 18 {
+		t.Fatalf("cliproxy pool = (%d,%d), want (40,18)", cfg.CLIProxyMaxIdleConns, cfg.CLIProxyMaxIdleConnsPerHost)
+	}
+
+	if !cfg.CLIProxyBreakerEnabled || cfg.CLIProxyBreakerInterval != 45*time.Second || cfg.CLIProxyBreakerOpenTimeout != 25*time.Second || cfg.CLIProxyBreakerFailureCount != 7 || cfg.CLIProxyBreakerHalfOpenMax != 2 {
+		t.Fatalf("cliproxy breaker = enabled:%t interval:%v timeout:%v failures:%d half-open:%d", cfg.CLIProxyBreakerEnabled, cfg.CLIProxyBreakerInterval, cfg.CLIProxyBreakerOpenTimeout, cfg.CLIProxyBreakerFailureCount, cfg.CLIProxyBreakerHalfOpenMax)
+	}
+}
+
+func assertLoadedCLIProxyTimeoutConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.CLIProxyStreamTimeout != 4*time.Minute {
+		t.Fatalf("CLIProxyStreamTimeout = %v, want %v", cfg.CLIProxyStreamTimeout, 4*time.Minute)
+	}
+
+	if cfg.ImageVisionTimeout != 35*time.Second {
+		t.Fatalf("ImageVisionTimeout = %v, want %v", cfg.ImageVisionTimeout, 35*time.Second)
+	}
+
+	if cfg.ImageVisionMinBudget != 25*time.Second {
+		t.Fatalf("ImageVisionMinBudget = %v, want %v", cfg.ImageVisionMinBudget, 25*time.Second)
+	}
+
+	if cfg.StreamNotifyFirstDelay != 12*time.Second {
+		t.Fatalf("StreamNotifyFirstDelay = %v, want %v", cfg.StreamNotifyFirstDelay, 12*time.Second)
+	}
+
+	if cfg.StreamNotifySecondDelay != 45*time.Second {
+		t.Fatalf("StreamNotifySecondDelay = %v, want %v", cfg.StreamNotifySecondDelay, 45*time.Second)
+	}
+
+	if cfg.LawKeywordExtractionTimeout != 12*time.Second {
+		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, 12*time.Second)
+	}
+
+	if cfg.CLIProxyDialTimeout != 4*time.Second || cfg.CLIProxyResponseHeaderTimeout != 6*time.Second || cfg.CLIProxyIdleConnTimeout != 95*time.Second {
+		t.Fatalf("cliproxy timeout trio = (%v,%v,%v)", cfg.CLIProxyDialTimeout, cfg.CLIProxyResponseHeaderTimeout, cfg.CLIProxyIdleConnTimeout)
+	}
+}
+
+func assertLoadedSessionConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.Session.TTL != 2*time.Hour || cfg.Session.MaxTurns != 20 {
+		t.Fatalf("session base = (%v,%d), want (%v,%d)", cfg.Session.TTL, cfg.Session.MaxTurns, 2*time.Hour, 20)
+	}
+
+	if cfg.Session.MaxCount != 40 || cfg.Session.MaxPinned != 8 || cfg.Session.MaxListSize != 15 {
+		t.Fatalf("session limits = (%d,%d,%d), want (40,8,15)", cfg.Session.MaxCount, cfg.Session.MaxPinned, cfg.Session.MaxListSize)
+	}
+
+	if cfg.Session.IndexPruneInterval != 30*time.Minute {
+		t.Fatalf("Session.IndexPruneInterval = %v, want %v", cfg.Session.IndexPruneInterval, 30*time.Minute)
+	}
+}
+
+func assertLoadedSessionAndDatabaseConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	assertLoadedSessionConfig(t, cfg)
+
+	if cfg.DatabaseMaxOpenConns != 30 {
+		t.Fatalf("database pool size = %d, want 30", cfg.DatabaseMaxOpenConns)
+	}
+
+	if cfg.DatabaseConnMaxLifetime != 2*time.Hour || cfg.DatabaseConnMaxIdleTime != 20*time.Minute {
+		t.Fatalf("database pool duration = (%v,%v), want (%v,%v)", cfg.DatabaseConnMaxLifetime, cfg.DatabaseConnMaxIdleTime, 2*time.Hour, 20*time.Minute)
+	}
+}
+
+func assertLoadedWebhookConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.WebhookMaxBodyBytes != 1048576 {
+		t.Fatalf("WebhookMaxBodyBytes = %d", cfg.WebhookMaxBodyBytes)
+	}
+
+	if cfg.WebhookWorkerCount != 16 {
+		t.Fatalf("WebhookWorkerCount = %d, want 16", cfg.WebhookWorkerCount)
+	}
+
+	if cfg.WebhookQueueSize != 128 {
+		t.Fatalf("WebhookQueueSize = %d, want 128", cfg.WebhookQueueSize)
+	}
+
+	if cfg.WebhookEnqueueTimeout != 30*time.Second {
+		t.Fatalf("WebhookEnqueueTimeout = %v, want 30s", cfg.WebhookEnqueueTimeout)
+	}
+
+	if cfg.WebhookHandlerTimeout != 2*time.Minute {
+		t.Fatalf("WebhookHandlerTimeout = %v, want 2m", cfg.WebhookHandlerTimeout)
+	}
+
+	if cfg.WorkerProfile == nil || cfg.WorkerProfile.Loaded.Hash == "" {
+		t.Fatal("WorkerProfile is missing")
+	}
+}
+
+func assertLoadedGuardConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.GuardCacheSize != 123 || cfg.GuardCacheTTL != 30*time.Minute {
+		t.Fatalf("guard cache = (%d,%v), want (%d,%v)", cfg.GuardCacheSize, cfg.GuardCacheTTL, 123, 30*time.Minute)
+	}
+}
+
+func newValidConfig() *Config {
+	cfg := newValidSharedConfig()
+	applyValidRuntimeConfig(cfg)
+
+	return cfg
+}
+
+func newValidSharedConfig() *Config {
+	return &Config{
+		ServerPort:    30001,
+		LogLevel:      slog.LevelInfo,
+		LogFormat:     "json",
+		LogDir:        "logs",
+		LogFile:       "bot.log",
+		LogMaxSizeMB:  5,
+		LogMaxBackups: 5,
+		LogMaxAgeDays: 30,
+		LogCompress:   true,
+
+		ValkeyURL: "redis://127.0.0.1:6379/0",
+
+		PromptsStructuredOutputs: true,
+
+		Session: SessionConfig{
+			TTL:                24 * time.Hour,
+			MaxTurns:           12,
+			MaxCount:           50,
+			MaxPinned:          10,
+			MaxListSize:        20,
+			IndexPruneInterval: time.Hour,
+		},
+		OTelServiceName:      "chat-bot-go-kakao",
+		OTelTraceSampleRatio: 0.1,
+		MetricsEnabled:       true,
+		ReadyCacheTTL:        time.Second,
+		AdminEnabled:         true,
+		AdminToken:           testAdminTokenFixture,
+		AdminUserIDs:         []string{"admin-1"},
+		AdminUserRoles:       map[string]string{"admin-1": "viewer"},
+		AdminRoomIDs:         []string{"room-admin-1"},
+		AdminRateLimit:       10,
+		AdminRateWindow:      time.Minute,
+		AdminAuditMaxEntries: 100,
+		AdminAuditRetention:  24 * time.Hour, DatabaseConfig: DatabaseConfig{},
+		WebhookWorkerCount:    16,
+		WebhookQueueSize:      1000,
+		WebhookEnqueueTimeout: 50 * time.Millisecond,
+		WebhookHandlerTimeout: 120 * time.Second,
+		WebhookDedupTTL:       60 * time.Second,
+		WebhookDedupTimeout:   200 * time.Millisecond,
+		WebhookMaxBodyBytes:   64 << 10,
+		HTTPReadHeaderTimeout: 5 * time.Second,
+		HTTPReadTimeout:       30 * time.Second,
+		HTTPWriteTimeout:      130 * time.Second,
+		HTTPIdleTimeout:       120 * time.Second,
+		HTTPShutdownTimeout:   10 * time.Second,
+		MessagesPath:          "messages.yml",
+		PromptsPath:           "prompts.yml",
+		PersonasPath:          "personas.yml",
+
+		ResponseSchemaDir:    testResponseSchemaDir(),
+		UILabelsPath:         testUILabelsPath(),
+		ResponseRendererPath: testResponseRendererPath(),
+		UserTemplatesDir:     testUserTemplatesDir(),
+		GuardEnabled:         true,
+		GuardRulepacksDir:    "rulepacks",
+	}
+}
+
+func applyValidCLIProxyRuntimeConfig(cfg *Config) {
+	cfg.CLIProxyBaseURL = "http://proxy.example/v1"
+	cfg.CLIProxyAPIKey = testCLIProxyAPIKey
+	cfg.CLIProxyModel = DefaultChatModel
+	cfg.CLIProxyTimeout = DefaultCLIProxyTimeout
+	cfg.CLIProxyMaxIdleConns = 20
+	cfg.CLIProxyMaxIdleConnsPerHost = 20
+	cfg.CLIProxyStreamTimeout = 3 * time.Minute
+	cfg.StreamNotifyFirstDelay = 10 * time.Second
+	cfg.StreamNotifySecondDelay = 40 * time.Second
+	cfg.LawKeywordExtractionTimeout = 45 * time.Second
+	cfg.ImageVisionTimeout = 90 * time.Second
+	cfg.ImageVisionMinBudget = 30 * time.Second
+	cfg.ImageGroundingTimeout = DefaultImageGroundingTimeout
+	cfg.ImageGroundingHeaderTimeout = DefaultImageGroundingHeaderTimeout
+	cfg.CLIProxyDialTimeout = 3 * time.Second
+	cfg.CLIProxyResponseHeaderTimeout = 5 * time.Second
+	cfg.CLIProxyIdleConnTimeout = 90 * time.Second
+	cfg.CLIProxyBreakerEnabled = true
+	cfg.CLIProxyBreakerInterval = time.Minute
+	cfg.CLIProxyBreakerOpenTimeout = 30 * time.Second
+	cfg.CLIProxyBreakerFailureCount = 5
+	cfg.CLIProxyBreakerHalfOpenMax = 1
+}
+
+func applyValidDatabaseRuntimeConfig(cfg *Config) {
+	cfg.DatabaseURL = testPostgresURL
+	cfg.DatabaseMaxOpenConns = 20
+	cfg.DatabaseQuotaMaxOpenConns = 4
+	cfg.DatabaseConnMaxLifetime = time.Hour
+	cfg.DatabaseConnMaxIdleTime = 15 * time.Minute
+}
+
+func newValidSplitBotConfig() *Config {
+	return newValidConfig()
+}
+
+func assertErrorContainsAll(t *testing.T, err error, wants ...string) {
+	t.Helper()
+
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+
+	for _, want := range wants {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error = %q, want substring %q", err.Error(), want)
+		}
+	}
+}
+
+func loadExampleEnvKeys(t *testing.T) map[string]struct{} {
+	t.Helper()
+
+	data, err := os.ReadFile(filepath.Join("..", "..", ".env.example"))
+	if err != nil {
+		t.Fatalf("read .env.example: %v", err)
+	}
+
+	keys := make(map[string]struct{})
+
+	for line := range strings.SplitSeq(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+
+		key, _, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+
+		key = strings.TrimSpace(key)
+		if key == "" {
+			continue
+		}
+
+		keys[key] = struct{}{}
+	}
+
+	return keys
+}
+
+func invalidConfigForValidation(valid *Config) *Config {
+	invalid := *valid
+
+	applyInvalidValidationFields(&invalid)
+
+	return &invalid
+}
+
+func applyInvalidValidationFields(cfg *Config) {
+	applyInvalidSharedValidationFields(cfg)
+	applyInvalidBotValidationFields(cfg)
+}
+
+func applyInvalidSharedValidationFields(cfg *Config) {
+	cfg.LogFormat = "yaml"
+	cfg.LogDir = ""
+	cfg.LogFile = ""
+	cfg.LogMaxSizeMB = 0
+	cfg.LogMaxBackups = -1
+	cfg.LogMaxAgeDays = 0
+	cfg.ResponseSchemaDir = ""
+	cfg.UILabelsPath = ""
+	cfg.ResponseRendererPath = ""
+	cfg.UserTemplatesDir = ""
+	cfg.OTelTraceSampleRatio = 2
+	cfg.ReadyCacheTTL = -time.Second
+	cfg.ReadyTimeout = -time.Second
+	cfg.AdminToken = ""
+	cfg.AdminUserIDs = nil
+	cfg.AdminUserRoles = map[string]string{"admin-2": "super"}
+	cfg.AdminRateLimit = 0
+	cfg.AdminRateWindow = 0
+	cfg.AdminAuditMaxEntries = 0
+	cfg.AdminAuditRetention = 0
+}
+
+func applyInvalidBotValidationFields(cfg *Config) {
+	cfg.IrisMaxIdleConnsPerHost = 11
+	cfg.CLIProxyBreakerHalfOpenMax = 0
+	cfg.WebhookMaxBodyBytes = 0
+	cfg.LawKeywordExtractionTimeout = 0
+	cfg.CLIProxyIdleConnTimeout = 0
+}
+
+func applyValidRuntimeConfig(cfg *Config) {
+	applyValidObservabilityRuntimeConfig(cfg)
+	applyValidIrisRuntimeConfig(cfg)
+	applyValidCLIProxyRuntimeConfig(cfg)
+	applyValidDatabaseRuntimeConfig(cfg)
+}
+
+func applyValidObservabilityRuntimeConfig(cfg *Config) {
+	cfg.OTelServiceName = "chat-bot-go-kakao"
+	cfg.OTelTraceSampleRatio = 0.1
+	cfg.MetricsEnabled = true
+	cfg.ReadyCacheTTL = time.Second
+}
+
+func applyValidIrisRuntimeConfig(cfg *Config) {
+	cfg.IrisBaseURL = "https://iris.example"
+	cfg.IrisTransport = "h3"
+	cfg.HTTPTransports = []string{"h3"}
+	cfg.H3Addr = ":31001"
+	cfg.H3CertFile = "/run/chatbotgo/certs/chatbotgo-h3.crt"
+	cfg.H3KeyFile = "/run/chatbotgo/certs/chatbotgo-h3.key"
+	cfg.IrisWebhookToken = testIrisWebhookFixture
+	cfg.IrisWebhookRequireHMAC = true
+	cfg.IrisBotToken = testIrisBotFixture
+	cfg.IrisMaxIdleConns = 10
+	cfg.IrisMaxIdleConnsPerHost = 10
+	cfg.IrisIdleConnTimeout = 90 * time.Second
+	cfg.WorkerProfile = &BotWorkerProfile{}
+	cfg.ImageQuotaDaily = 0
+	cfg.ImageQuotaExemptRoomIDs = []string{"room-1"}
+	cfg.ImageQuotaExemptUserIDs = []string{"user-1"}
+	cfg.DrawWorkers = 2
+	cfg.DrawQueueSize = 32
 }
