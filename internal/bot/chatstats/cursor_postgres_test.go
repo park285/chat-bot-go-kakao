@@ -41,4 +41,13 @@ func TestPostgresCursorStoreStoreMonotonic(t *testing.T) {
 	if err != nil || !ok || got != 110 {
 		t.Fatalf("load after newer cursor got=%d ok=%v err=%v, want 110/true/nil", got, ok, err)
 	}
+
+	if err = store.Rebase(ctx, scope, 80); err != nil {
+		t.Fatalf("rebase cursor: %v", err)
+	}
+
+	got, ok, err = store.Load(ctx, scope)
+	if err != nil || !ok || got != 80 {
+		t.Fatalf("load after rebase got=%d ok=%v err=%v, want 80/true/nil", got, ok, err)
+	}
 }

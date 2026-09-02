@@ -69,8 +69,21 @@ func (s *InMemoryCursorStore) Load(_ context.Context, scope Scope) (int64, bool,
 }
 
 func (s *InMemoryCursorStore) Store(_ context.Context, scope Scope, cursor int64) error {
+	s.store(scope, cursor, false)
+
+	return nil
+}
+
+// Rebase는 Iris 메시지 시퀀스 회귀가 확인된 범위의 커서를 새 기준점으로 교체한다.
+func (s *InMemoryCursorStore) Rebase(_ context.Context, scope Scope, cursor int64) error {
+	s.store(scope, cursor, true)
+
+	return nil
+}
+
+func (s *InMemoryCursorStore) store(scope Scope, cursor int64, rebase bool) {
 	if s == nil {
-		return nil
+		return
 	}
 
 	s.mu.Lock()
@@ -78,7 +91,7 @@ func (s *InMemoryCursorStore) Store(_ context.Context, scope Scope, cursor int64
 
 	scope = NormalizeScope(scope)
 	if scope.RoomID == "" || scope.UserID == "" || cursor <= 0 {
-		return nil
+		return
 	}
 
 	if s.cursors == nil {
@@ -86,8 +99,8 @@ func (s *InMemoryCursorStore) Store(_ context.Context, scope Scope, cursor int64
 	}
 
 	if existing, exists := s.cursors[scope]; exists {
-		if existing >= cursor {
-			return nil
+		if !rebase && existing >= cursor {
+			return
 		}
 	} else {
 		s.evictIfFull()
@@ -100,8 +113,6 @@ func (s *InMemoryCursorStore) Store(_ context.Context, scope Scope, cursor int64
 	if s.metrics != nil {
 		s.metrics.SetChatStatsCursorEntries(len(s.cursors))
 	}
-
-	return nil
 }
 
 func (s *InMemoryCursorStore) evictIfFull() {

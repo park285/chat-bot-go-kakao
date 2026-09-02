@@ -97,6 +97,7 @@ type stubSummaryCursors struct{}
 
 func (stubSummaryCursors) Load(_ context.Context, _ Scope) (int64, bool, error) { return 0, false, nil }
 func (stubSummaryCursors) Store(_ context.Context, _ Scope, _ int64) error      { return nil }
+func (stubSummaryCursors) Rebase(_ context.Context, _ Scope, _ int64) error     { return nil }
 
 func testSummaryPrompts(t *testing.T) *prompt.Store {
 	t.Helper()

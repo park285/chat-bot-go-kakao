@@ -33,23 +33,27 @@ type chatSummaryMessageCollector struct {
 	triggerID int64
 }
 
-func (c Controller) loadChatSummaryMessages(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope) ([]iris.RecentMessage, error) {
+func (c Controller) loadChatSummaryMessages(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope) ([]iris.RecentMessage, bool, error) {
 	pageCursor := c.initialChatSummaryPageCursor(ctx, scope)
+	rebaseCursor := false
 
 	if pageCursor.mode == chatSummaryPageModeAfter {
-		if messages, done, err := c.tryIncrementalFetch(ctx, meta, roomID, scope, pageCursor); err != nil {
-			return nil, fmt.Errorf("try incremental fetch: %w", err)
+		messages, done, rebase, err := c.tryIncrementalFetch(ctx, meta, roomID, scope, pageCursor)
+		if err != nil {
+			return nil, false, fmt.Errorf("try incremental fetch: %w", err)
 		} else if done {
-			return messages, nil
+			return messages, false, nil
 		}
+
+		rebaseCursor = rebase
 	}
 
 	messages, _, err := c.fetchSinglePage(ctx, meta, roomID, scope, chatSummaryPageCursor{})
 	if err != nil {
-		return nil, fmt.Errorf("load latest chat summary messages: %w", err)
+		return nil, false, fmt.Errorf("load latest chat summary messages: %w", err)
 	}
 
-	return filterChatSummaryRecency(messages, time.Now().Add(-chatSummaryMaxLookback).Unix()), nil
+	return filterChatSummaryRecency(messages, time.Now().Add(-chatSummaryMaxLookback).Unix()), rebaseCursor, nil
 }
 
 func filterChatSummaryRecency(messages []iris.RecentMessage, minCreatedAt int64) []iris.RecentMessage {
@@ -64,28 +68,30 @@ func filterChatSummaryRecency(messages []iris.RecentMessage, minCreatedAt int64)
 	return kept
 }
 
-func (c Controller) tryIncrementalFetch(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, error) {
+func (c Controller) tryIncrementalFetch(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, bool, error) {
 	messages, pageFull, err := c.fetchSinglePage(ctx, meta, roomID, scope, pageCursor)
 	if err != nil {
-		return nil, false, fmt.Errorf("load chat summary messages after cursor: %w", err)
+		return nil, false, false, fmt.Errorf("load chat summary messages after cursor: %w", err)
 	}
 
 	if len(messages) > 0 && !pageFull {
-		return messages, true, nil
+		return messages, true, false, nil
 	}
 
 	if len(messages) == 0 {
 		fallback, err := c.shouldFallbackChatSummaryCursorToLatest(ctx, roomID, scope, pageCursor.id)
 		if err != nil {
-			return nil, false, fmt.Errorf("check chat summary cursor fallback: %w", err)
+			return nil, false, false, fmt.Errorf("check chat summary cursor fallback: %w", err)
 		}
 
 		if !fallback {
-			return nil, true, nil
+			return nil, true, false, nil
 		}
+
+		return nil, false, true, nil
 	}
 
-	return nil, false, nil
+	return nil, false, false, nil
 }
 
 func (c Controller) fetchSinglePage(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, error) {

@@ -174,7 +174,7 @@ func (c Controller) runChatSummary(ctx context.Context, meta *types.MessageConte
 
 	scope := ScopeFromMeta(meta)
 
-	messages, err := c.loadChatSummaryMessages(ctx, meta, roomID, scope)
+	messages, rebaseCursor, err := c.loadChatSummaryMessages(ctx, meta, roomID, scope)
 	if err != nil {
 		return fmt.Errorf("load chat summary messages: %w", err)
 	}
@@ -204,11 +204,21 @@ func (c Controller) runChatSummary(ctx context.Context, meta *types.MessageConte
 		return nil
 	}
 
-	if err := c.Deps.Cursors.Store(ctx, scope, maxChatSummaryMessageID(messages)); err != nil {
+	cursor := maxChatSummaryMessageID(messages)
+	operation := "advance"
+	storeCursor := c.Deps.Cursors.Store
+
+	if rebaseCursor {
+		operation = "rebase"
+		storeCursor = c.Deps.Cursors.Rebase
+	}
+
+	if err := storeCursor(ctx, scope, cursor); err != nil {
 		if c.Deps.Logger != nil {
 			c.Deps.Logger.Warn(
 				"chat_summary_cursor_store_failed",
 				slog.Any("error", err),
+				slog.String("operation", operation),
 				slog.String("room", meta.RoomID),
 				slog.String("user_id", scope.UserID),
 				slog.String("thread_id", scope.ThreadID),

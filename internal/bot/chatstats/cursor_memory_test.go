@@ -152,6 +152,31 @@ func TestInMemoryCursorStoreGetSetSemanticsUnchanged(t *testing.T) {
 	}
 }
 
+func TestInMemoryCursorStoreRebaseAllowsVerifiedRegression(t *testing.T) {
+	t.Parallel()
+
+	store := NewInMemoryCursorStore()
+	ctx := t.Context()
+	testScope := Scope{RoomID: "rebase-room", UserID: "rebase-user"}
+
+	if err := store.Store(ctx, testScope, 100); err != nil {
+		t.Fatalf("store initial cursor: %v", err)
+	}
+
+	if err := store.Store(ctx, testScope, 90); err != nil {
+		t.Fatalf("store stale cursor: %v", err)
+	}
+
+	if err := store.Rebase(ctx, testScope, 90); err != nil {
+		t.Fatalf("rebase cursor: %v", err)
+	}
+
+	got, ok, err := store.Load(ctx, testScope)
+	if err != nil || !ok || got != 90 {
+		t.Fatalf("load rebased cursor got=%d ok=%v err=%v, want 90/true/nil", got, ok, err)
+	}
+}
+
 func TestInMemoryCursorStoreNilMetricsSafe(t *testing.T) {
 	t.Parallel()
 
