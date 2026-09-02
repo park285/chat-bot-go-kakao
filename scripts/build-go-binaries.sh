@@ -95,17 +95,11 @@ main() {
   log_step "running go fix drift gate"
   check_go_fix_drift
 
-  log_step "running go vet ./..."
-  go vet ./...
-
   log_step "running modern Go syntax gate"
   ./scripts/check-modern-go.sh
 
   log_step "running golangci-lint fmt --diff"
   "${GOLANGCI_LINT_BIN}" fmt --diff
-
-  log_step "running go test -race ./internal/bot/..."
-  go test -race ./internal/bot/...
 
   log_step "running go test -race ./internal/session/... ./internal/simstate/..."
   go test -race ./internal/session/... ./internal/simstate/...

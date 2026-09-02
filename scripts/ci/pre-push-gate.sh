@@ -16,6 +16,8 @@ source "${ROOT_DIR}/scripts/ci/lib/nilaway.sh"
 
 requested_phase=""
 release_checked=false
+route_resolved=false
+route_exact=false
 case "$#" in
   0)
     ;;
@@ -82,17 +84,67 @@ sanitize_route_environment() {
   export BASE_SHA HEAD_SHA PRE_PUSH_MODE
 }
 
+# 변경 집합은 정확한 push 범위(BASE_SHA..HEAD_SHA)에서만 계산한다. 범위가 없으면(새 branch·
+# 삭제·수동 실행) 집합을 비워 docs-only skip과 자기 테스트 생략을 모두 닫는다.
+# 계약: iris-stack docs/contracts/pre-push-gate-phases-v1.md
 determine_changed_files() {
+  if [[ "${route_resolved}" == "true" ]]; then
+    return 0
+  fi
   if [[ -n "${BASE_SHA}" && -n "${HEAD_SHA}" ]]; then
     if ! changed_files="$(git diff --name-only "${BASE_SHA}..${HEAD_SHA}")"; then
       echo "failed to resolve exact pushed range ${BASE_SHA}..${HEAD_SHA}" >&2
       exit 1
     fi
-  elif git rev-parse --verify origin/main >/dev/null 2>&1; then
-    changed_files="$(git diff --name-only origin/main...HEAD 2>/dev/null || true)"
+    route_exact=true
   else
-    changed_files="$(git diff --name-only HEAD~1..HEAD 2>/dev/null || true)"
+    changed_files=""
+    route_exact=false
   fi
+  route_resolved=true
+}
+
+# docs/markdown 만 바뀐 push 는 Go 검증을 건너뛴다. full 모드는 이 최적화를 우회한다.
+# grep -qv 회피: ugrep 는 quiet+invert 조합 exit 코드가 GNU grep 과 달라(혼합 push 를 docs-only 로
+# 오판해 게이트를 통째로 스킵) 필터 결과가 비었는지로 판정한다.
+is_docs_only_route() {
+  local non_doc_changes docs_code_changes
+  determine_changed_files
+  non_doc_changes="$(grep -vE '^(docs/|.*\.md$)' <<<"${changed_files}" || true)"
+  docs_code_changes="$(grep -E '^docs/.*\.(go|sh|sql)$' <<<"${changed_files}" || true)"
+  [[ "${PRE_PUSH_MODE}" != "full" ]] && [[ -n "${changed_files}" ]] \
+    && [[ -z "${non_doc_changes}" ]] && [[ -z "${docs_code_changes}" ]]
+}
+
+self_test_inputs_changed() {
+  local input file
+  for input in "$@"; do
+    while IFS= read -r file; do
+      [[ -n "${file}" ]] || continue
+      case "${file}" in
+        "${input}"|"${input}"/*) return 0 ;;
+      esac
+    done <<<"${changed_files}"
+  done
+  return 1
+}
+
+# 자기 테스트는 테스트 자신·검사기·fixture·공용 lib 이 push 범위에서 바뀔 때만 실행한다.
+# 범위를 못 얻었거나 PRE_PUSH_MODE=full 이면 전량 실행한다(fail-closed).
+run_self_test() {
+  local test="$1"
+  shift
+  determine_changed_files
+  if [[ "${PRE_PUSH_MODE}" != "full" && "${route_exact}" == "true" ]] \
+    && ! self_test_inputs_changed "${test}" "$@"; then
+    echo "[pre-push] self-test skipped (inputs unchanged): ${test}"
+    return 0
+  fi
+  echo "[pre-push] self-test: ${test}"
+  case "${test}" in
+    *.py) "${CI_PYTHON_BIN}" "${test}" ;;
+    *) bash "${test}" ;;
+  esac
 }
 
 sha256_text() {
@@ -188,10 +240,6 @@ if [[ "${requested_phase}" == "fingerprint" ]]; then
   exit 0
 fi
 
-if [[ -z "${requested_phase}" || "${requested_phase}" == reusable \
-  || "${DB_TESTS_ONLY:-false}" == "true" ]]; then
-  run_release_check
-fi
 source scripts/ci/lib/ephemeral-postgres.sh
 normalize_mode
 sanitize_route_environment
@@ -230,24 +278,13 @@ if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
     echo "DB_TESTS_ONLY is supported only by the no-argument compatibility path" >&2
     exit 2
   fi
+  run_release_check
   provision_db_for_tests
   read -r -a db_test_pkgs <<< "${DB_TEST_PKGS:-./...}"
   # 모든 패키지가 하나의 disposable DB를 공유하므로 패키지별 migration을 직렬화한다.
   echo "[pre-push] DB_TESTS_ONLY: go test -count=1 -p=1 ${db_test_pkgs[*]}"
   go test -count=1 -p=1 "${db_test_pkgs[@]}"
   cleanup_ephemeral_postgres
-  exit 0
-fi
-
-determine_changed_files
-
-# docs/markdown 만 바뀐 push 는 Go 풀검증을 건너뛴다. full 모드는 이 최적화를 우회한다.
-# grep -qv 회피: ugrep 는 quiet+invert 조합 exit 코드가 GNU grep 과 달라(혼합 push 를 docs-only 로
-# 오판해 게이트를 통째로 스킵) 필터 결과가 비었는지로 판정한다.
-non_doc_changes="$(grep -vE '^(docs/|.*\.md$)' <<<"${changed_files}" || true)"
-docs_code_changes="$(grep -E '^docs/.*\.(go|sh|sql)$' <<<"${changed_files}" || true)"
-if [[ "${PRE_PUSH_MODE}" != "full" ]] && [[ -n "${changed_files}" ]] && [[ -z "${non_doc_changes}" ]] && [[ -z "${docs_code_changes}" ]]; then
-  echo "[pre-push] docs-only change detected; skipping Go full gate"
   exit 0
 fi
 
@@ -372,29 +409,49 @@ partition_race_scope() {
 
 run_reusable_phase() {
   run_release_check
+  if is_docs_only_route; then
+    echo "[pre-push] docs-only change detected; skipping reusable Go gate"
+    return 0
+  fi
 
   # dispatch-only ci.yml의 secret-free fast-gate 계약을 로컬 push 게이트에서도 검증한다.
   bash scripts/ci/check-workflow-secrets.sh
-  bash scripts/ci/check-workflow-secrets_test.sh
+  run_self_test scripts/ci/check-workflow-secrets_test.sh \
+    scripts/ci/check-workflow-secrets.sh scripts/ci/python-runtime.sh
   "${CI_PYTHON_BIN}" scripts/ci/check-workflow-ci-owner.py
-  "${CI_PYTHON_BIN}" scripts/ci/check-workflow-ci-owner_test.py
-  bash scripts/ci/python-garak-boundary_test.sh
-  bash scripts/ci/lib/nilaway_test.sh
-  bash scripts/lib/go-tooling_test.sh
+  run_self_test scripts/ci/check-workflow-ci-owner_test.py scripts/ci/check-workflow-ci-owner.py
+  run_self_test scripts/ci/python-garak-boundary_test.sh \
+    scripts/ci/python-runtime.sh scripts/security/garak-e2e.sh
+  run_self_test scripts/ci/lib/nilaway_test.sh \
+    scripts/ci/lib/nilaway.sh .github/workflows/gpt-pro-review.yml
+  run_self_test scripts/lib/go-tooling_test.sh scripts/lib/go-tooling.sh
   while IFS= read -r script; do
     bash -n "$script"
   done < <(find scripts -type f -name '*.sh' | sort)
-  bash scripts/ci/lib/ephemeral-postgres_test.sh
+  run_self_test scripts/ci/lib/ephemeral-postgres_test.sh scripts/ci/lib/ephemeral-postgres.sh
   bash scripts/check-sql-ownership.sh
   bash scripts/check-db-access-policy.sh
-  bash scripts/check-db-access-policy_test.sh
-  bash scripts/database_role_separation_contract_test.sh
-  bash scripts/chatbotgo_topology_contract_test.sh
-  bash scripts/docs_tree_contract_test.sh
+  run_self_test scripts/check-db-access-policy_test.sh \
+    scripts/check-db-access-policy.sh scripts/ci/python-runtime.sh
+  run_self_test scripts/database_role_separation_contract_test.sh \
+    scripts/init-db/01-init-chatbot-roles.sh internal/config/load_database.go cmd/db-migrate/main.go \
+    deploy/compose/chatbotgo.yml scripts/chatbotgo-redeploy.sh
+  run_self_test scripts/chatbotgo_topology_contract_test.sh \
+    deploy/compose/chatbotgo.yml deploy/compose/infra.yml \
+    scripts/systemd/chatbotgo-compose.service scripts/systemd/chatbot-infra-compose.service \
+    scripts/chatbotgo-host-ready.sh scripts/chatbotgo-compose.sh scripts/lib/chatbotgo-runtime-env.sh \
+    README.md deploy/README.md docs/current scripts/db/maintenance/README.md
+  run_self_test scripts/docs_tree_contract_test.sh \
+    docs/tracked-local-docs.allowlist .gitignore docs/agent-workflows docs/superpowers \
+    docs/archive/MENTION_INBOX_IMPLEMENTATION_STATUS_20260716.md
 
-  # canonical build gate: responsibility/go-fix-drift/vet/modern-go/fmt/race(bot,session,simstate)/golangci-lint + 바이너리 빌드.
+  # canonical build gate: responsibility/go-fix-drift/modern-go/fmt/race(session,simstate)/golangci-lint + 바이너리 빌드.
+  # go vet 은 golangci-lint(govet enable-all)가, bot race 는 아래 partition_race_scope 가 소유한다.
   # build-go-binaries.sh runs the cross-cutting boundary guardrail (check-crosscutting-boundaries.sh).
   ./scripts/build-go-binaries.sh
+
+  echo "[pre-push] go mod tidy -diff"
+  go mod tidy -diff
 
   # NilAway는 전체 저장소와 test files를 포함해 blocking으로 실행한다.
   run_nilaway
@@ -429,6 +486,10 @@ run_reusable_phase() {
 
 run_freshness_phase() {
   local gobin go_tool_dir govulncheck_bin
+  if is_docs_only_route; then
+    echo "[pre-push] docs-only change detected; skipping freshness Go gate"
+    return 0
+  fi
   # 의존성 취약점 스캔. dispatch-only GitHub workflow에는 두지 않고 로컬 풀게이트가 책임진다.
   gobin="$(go env GOBIN)"
   go_tool_dir="${gobin:-$(go env GOPATH)/bin}"
@@ -446,6 +507,10 @@ run_freshness_phase() {
 }
 
 run_ambient_phase() {
+  if is_docs_only_route; then
+    echo "[pre-push] docs-only change detected; skipping ambient Go gate"
+    return 0
+  fi
   if [[ -f "${ROOT_DIR}/../go.work" ]]; then
     echo "[pre-push] workspace compatibility smoke (sibling HEAD)"
     GOWORK="${ROOT_DIR}/../go.work" go build ./...
