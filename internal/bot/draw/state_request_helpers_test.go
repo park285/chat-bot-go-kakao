@@ -37,7 +37,7 @@ func (r *drawTestRuntime) ReserveQuota(ctx context.Context, userID string) (Quot
 
 	remaining, exceeded, unavailable, err := r.reserveQuota(ctx, userID)
 
-	return QuotaReservation{Remaining: remaining}, exceeded, unavailable, err //nolint:nilnil,wrapcheck // 테스트 더블은 주입된 quota error와 상세를 그대로 반환해 호출측 계약을 보존한다.
+	return QuotaReservation{Remaining: remaining}, exceeded, unavailable, err //nolint:nilnil // 테스트 더블은 주입된 quota error와 상세를 그대로 반환해 호출측 계약을 보존한다.
 }
 
 func (r *drawTestRuntime) ReleaseQuota(ctx context.Context, userID string, reservation QuotaReservation) bool {

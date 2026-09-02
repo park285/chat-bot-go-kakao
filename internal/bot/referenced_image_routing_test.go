@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -30,7 +31,11 @@ func (s *referencedImageRoutingObservedStore) StoreSources(
 	s.storeCalls++
 	s.mu.Unlock()
 
-	return s.store.StoreSources(ctx, meta, sources) //nolint:wrapcheck // test spy는 저장소 계약을 그대로 전달한다.
+	if err := s.store.StoreSources(ctx, meta, sources); err != nil {
+		return fmt.Errorf("store sources: %w", err)
+	}
+
+	return nil
 }
 
 func (s *referencedImageRoutingObservedStore) GetSources(
@@ -42,7 +47,12 @@ func (s *referencedImageRoutingObservedStore) GetSources(
 	s.getCalls++
 	s.mu.Unlock()
 
-	return s.store.GetSources(ctx, meta) //nolint:wrapcheck // test spy는 저장소 계약을 그대로 전달한다.
+	sources, found, err := s.store.GetSources(ctx, meta)
+	if err != nil {
+		return nil, false, fmt.Errorf("get sources: %w", err)
+	}
+
+	return sources, found, nil
 }
 
 func (s *referencedImageRoutingObservedStore) counts() (int, int) {

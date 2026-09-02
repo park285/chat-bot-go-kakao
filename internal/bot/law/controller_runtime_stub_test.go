@@ -67,7 +67,7 @@ func (r lawRuntimeStub) PrepareAnswerOutput(meta *types.MessageContext, query, m
 }
 
 func (r lawRuntimeStub) ValidateAnswerOutputs(output AnswerOutput) error {
-	return r.h.validateAnswer(output) //nolint:wrapcheck // 테스트 더블은 주입된 error를 그대로 반환해 호출측 계약을 보존한다.
+	return r.h.validateAnswer(output)
 }
 
 func (r lawRuntimeStub) HandleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error) {

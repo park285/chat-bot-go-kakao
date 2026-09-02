@@ -207,7 +207,7 @@ func (r imageRuntimeStub) Check(req promptguard.CheckRequest) (promptguard.Evalu
 func (r imageRuntimeStub) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	r.h.downloadURLs = append(r.h.downloadURLs, imageURL)
 	if r.h.downloadFn != nil {
-		return r.h.downloadFn(ctx, imageURL) //nolint:wrapcheck // test double은 주입된 error를 그대로 반환해 호출측 계약을 보존한다.
+		return r.h.downloadFn(ctx, imageURL)
 	}
 
 	if r.h.downloadErr != nil {

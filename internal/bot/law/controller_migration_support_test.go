@@ -282,7 +282,7 @@ func (h *lawControllerHarness) prepareAnswer(meta *types.MessageContext, query, 
 
 func (h *lawControllerHarness) validateAnswer(output AnswerOutput) error {
 	if h.validateOutput != nil {
-		return h.validateOutput(output) //nolint:wrapcheck // test double은 주입된 error를 그대로 반환해 호출측 계약을 보존한다.
+		return h.validateOutput(output)
 	}
 
 	combined := strings.ToLower(output.ReplyText + "\n" + output.StorageText)

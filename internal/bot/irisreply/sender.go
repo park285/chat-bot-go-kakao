@@ -317,12 +317,17 @@ func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.Rep
 	}
 
 	if err := image.WaitForIrisReplyDelivery(ctx, a.client, a.pollInterval, a.pollTimeout, requestID, replyKind); err != nil {
-		if errors.Is(err, iris.ErrPermanent) {
-			return err //nolint:wrapcheck // 영구 실패는 재시도 중단을 위해 의도적으로 unwrap 전달
-		}
-
-		return fmt.Errorf("confirm iris %s delivery: %w", replyKind, err)
+		return confirmDeliveryError(replyKind, err)
 	}
 
 	return nil
+}
+
+// 영구 실패는 재시도 판정과 로그가 Iris 오류를 그대로 보도록 confirm 문맥 없이 반환한다.
+func confirmDeliveryError(replyKind string, err error) error {
+	if errors.Is(err, iris.ErrPermanent) {
+		return err
+	}
+
+	return fmt.Errorf("confirm iris %s delivery: %w", replyKind, err)
 }

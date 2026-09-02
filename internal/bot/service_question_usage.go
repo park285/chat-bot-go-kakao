@@ -1,4 +1,4 @@
-//nolint:wsl_v5,nlreturn,wrapcheck // 짧은 DB adapter 단계의 조기 반환과 내부 위임 오류 전달을 일관되게 유지한다.
+//nolint:wsl_v5,nlreturn // 짧은 DB adapter 단계의 조기 반환과 내부 위임 오류 전달을 일관되게 유지한다.
 package bot
 
 import (

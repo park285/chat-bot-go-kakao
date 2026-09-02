@@ -45,7 +45,7 @@ func ObserveIrisReplyAdmission(
 	span.SetAttributes(attribute.String("iris.reply.outcome", outcome))
 	span.End()
 
-	return accepted, err //nolint:nilnil,wrapcheck // preserve the wrapped sender's exact response/error tuple.
+	return accepted, err //nolint:nilnil // preserve the wrapped sender's exact response/error tuple.
 }
 
 //nolint:wsl_v5 // this short helper keeps the phase and span observation as one atomic-looking block.

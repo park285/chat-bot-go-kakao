@@ -121,7 +121,7 @@ func applyMigrationsWithSessionGuard(ctx context.Context, conn *pgx.Conn, cfg db
 			StatementTimeout: cfg.StatementTimeout,
 		}))
 		if migrationErr != nil {
-			return migrationErr //nolint:wrapcheck // 호출자가 apply schema migrations로 감싼다.
+			return fmt.Errorf("apply migrations: %w", migrationErr)
 		}
 
 		return nil
@@ -131,7 +131,7 @@ func applyMigrationsWithSessionGuard(ctx context.Context, conn *pgx.Conn, cfg db
 			return fmt.Errorf("acquire migration advisory lock: %w", lockErr)
 		}
 
-		return lockErr //nolint:wrapcheck // 호출자가 apply schema migrations로 감싼다.
+		return fmt.Errorf("run migrations under advisory lock: %w", lockErr)
 	}
 
 	if unlockErr != nil {

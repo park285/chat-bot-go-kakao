@@ -60,7 +60,7 @@ func (r serviceLawRuntime) PrepareAnswerOutput(meta *types.MessageContext, query
 }
 
 func (r serviceLawRuntime) ValidateAnswerOutputs(output law.AnswerOutput) error {
-	return validateAnswerOutputs(answerOutput{ReplyText: output.ReplyText, StorageText: output.StorageText}) //nolint:wrapcheck // validateAnswerOutputs가 이미 %w로 래핑한 에러를 그대로 반환해 answer_output_blocked 로그 계약을 보존한다.
+	return validateAnswerOutputs(answerOutput{ReplyText: output.ReplyText, StorageText: output.StorageText})
 }
 
 func (r serviceLawRuntime) HandleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error) {

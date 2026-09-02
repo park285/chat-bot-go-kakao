@@ -32,11 +32,9 @@ func (a *App) shutdownHTTP3Server(ctx context.Context) error {
 }
 
 func (a *App) shutdownMetricsServer(ctx context.Context) error {
-	//nolint:wrapcheck // httpserver.Shutdown이 errorText로 이미 wrap한다.
 	return httpserver.Shutdown(ctx, a.metricsServer, "shutdown metrics server")
 }
 
 func (a *App) shutdownPprofServer(ctx context.Context) error {
-	//nolint:wrapcheck // httpserver.Shutdown이 errorText로 이미 wrap한다.
 	return httpserver.Shutdown(ctx, a.pprofServer, "shutdown pprof server")
 }

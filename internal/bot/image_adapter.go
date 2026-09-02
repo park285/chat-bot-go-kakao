@@ -129,7 +129,12 @@ func (r serviceImageRuntime) HandleGuardFailure(ctx context.Context, meta *types
 }
 
 func (r serviceImageRuntime) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
-	return r.guard.Check(req) //nolint:wrapcheck // guard 위반 에러를 그대로 전달해 image guard 실패 처리 계약을 보존한다.
+	evaluation, err := r.guard.Check(req)
+	if err != nil {
+		return evaluation, fmt.Errorf("check image prompt guard: %w", err)
+	}
+
+	return evaluation, nil
 }
 
 func (r serviceImageRuntime) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {

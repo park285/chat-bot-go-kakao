@@ -15,7 +15,7 @@ type drawRuntimeStub struct {
 var _ Runtime = drawRuntimeStub{}
 
 func (r drawRuntimeStub) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
-	return r.h.downloadImage(ctx, imageURL) //nolint:wrapcheck // 테스트 더블은 주입된 download error를 그대로 반환해 호출측 계약을 보존한다.
+	return r.h.downloadImage(ctx, imageURL)
 }
 
 func (r drawRuntimeStub) ReserveQuota(ctx context.Context, userID string) (QuotaReservation, *QuotaExceeded, bool, error) {
@@ -23,7 +23,7 @@ func (r drawRuntimeStub) ReserveQuota(ctx context.Context, userID string) (Quota
 		return QuotaReservation{Remaining: -1}, nil, false, nil //nolint:nilnil // quota 미설정 시 (-1,nil,false,nil)은 production 어댑터와 동일한 "no quota" sentinel이다.
 	}
 
-	return r.h.reserveQuota(ctx, userID) //nolint:wrapcheck // 테스트 더블은 주입된 quota 결과를 그대로 반환해 호출측 계약을 보존한다.
+	return r.h.reserveQuota(ctx, userID)
 }
 
 func (r drawRuntimeStub) ReleaseQuota(ctx context.Context, userID string, reservation QuotaReservation) bool {

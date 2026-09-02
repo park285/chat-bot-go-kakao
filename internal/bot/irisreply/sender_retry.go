@@ -60,7 +60,7 @@ func retryTransient(ctx context.Context, configured retryPolicy, send func(conte
 			lastErr = sendErr
 		}
 
-		return sendErr //nolint:wrapcheck // 재시도 콜백은 원본 오류를 그대로 넘기고 종료 후 lastErr로 최종 래핑한다.
+		return sendErr
 	})
 	if err == nil {
 		return nil

@@ -19,7 +19,6 @@ type controllableImageCreator struct {
 	calls  int
 }
 
-//nolint:wrapcheck // 테스트 stub은 실제 취소 동작을 재현하려고 context 에러를 그대로 통과시킨다.
 func (c *controllableImageCreator) GenerateImage(ctx context.Context, _, _ string) (*DrawImageResult, error) {
 	c.calls++
 
@@ -47,7 +46,6 @@ type controllableImageEditor struct {
 	editCalls  int
 }
 
-//nolint:wrapcheck // 테스트 stub은 실제 취소 동작과 주입된 sentinel을 그대로 재현한다.
 func (c *controllableImageEditor) GenerateImageEdit(ctx context.Context, _ *DrawImageEditRequest) (*DrawImageResult, error) {
 	c.editCalls++
 

@@ -247,7 +247,7 @@ func (c *Client) doGet[T any](ctx context.Context, path string, params url.Value
 	if resp.StatusCode == http.StatusTooManyRequests {
 		resp, err = c.retryWithChallenge(ctx, endpoint, resp)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // retryWithChallenge는 *APIError 또는 이미 래핑된 에러를 반환한다.
+			return nil, err
 		}
 		defer resp.Body.Close()
 	}

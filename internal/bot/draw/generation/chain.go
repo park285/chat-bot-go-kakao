@@ -30,7 +30,6 @@ func NewChainedImageCreatorWithReserves(
 	}
 }
 
-//nolint:wrapcheck // 그대로 통과시키는 에러는 chain 경계를 넘어 sentinel 정체성을 보존한다.
 func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemInstruction string) (*draw.DrawImageResult, error) {
 	primaryCtx, cancel, ok := c.primaryContext(ctx)
 	if !ok {
@@ -39,7 +38,12 @@ func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemI
 
 	defer cancel()
 
-	return c.primary.GenerateImage(primaryCtx, prompt, systemInstruction)
+	result, err := c.primary.GenerateImage(primaryCtx, prompt, systemInstruction)
+	if err != nil {
+		return nil, fmt.Errorf("generate image with primary: %w", err)
+	}
+
+	return result, nil
 }
 
 func (c *chainedImageCreator) GenerateImageEdit(ctx context.Context, req *draw.DrawImageEditRequest) (*draw.DrawImageResult, error) {

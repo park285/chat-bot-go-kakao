@@ -209,12 +209,12 @@ func TableExists(ctx context.Context, db Querier, schema, table string) (bool, e
 func SchemaSnapshot(ctx context.Context, db Querier, schema string) (string, error) {
 	cols, err := snapshotColumns(ctx, db, schema)
 	if err != nil {
-		return "", err //nolint:wrapcheck // snapshotColumns가 이미 내부에서 래핑한다.
+		return "", err
 	}
 
 	idx, err := snapshotIndexes(ctx, db, schema)
 	if err != nil {
-		return "", err //nolint:wrapcheck // snapshotIndexes가 이미 내부에서 래핑한다.
+		return "", err
 	}
 
 	return "== columns ==\n" + cols + "\n== indexes ==\n" + idx, nil

@@ -39,14 +39,14 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	bundle, err := prepareBotInit(ctx, cfg, logger, valkeyClient)
 	if err != nil {
-		return nil, fail("prepare bot init", err) //nolint:wrapcheck // fail이 단계명으로 이미 래핑한다.
+		return nil, fail("prepare bot init", err)
 	}
 
 	cleanups = append(cleanups, bundle.closeOnInitFailure)
 
 	botRuntime, err := buildBotRuntimeForApp(ctx, bundle.toBotBuildInput(cfg, logger, metrics, valkeyClient))
 	if err != nil {
-		return nil, fail("build bot service", err) //nolint:wrapcheck // fail이 단계명으로 이미 래핑한다.
+		return nil, fail("build bot service", err)
 	}
 
 	cleanups = append(cleanups, func() { //nolint:contextcheck // 기동 실패 unwind는 호출 ctx 취소와 무관하게 Close해야 한다.
@@ -56,7 +56,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	inboxRuntime, err := buildWebhookInboxRuntime(ctx, bundle.metadataPool, botRuntime.Handler, cfg, logger, metrics)
 	if err != nil {
-		return nil, fail("build durable webhook inbox", err) //nolint:wrapcheck // fail이 단계명으로 이미 래핑한다.
+		return nil, fail("build durable webhook inbox", err)
 	}
 
 	cleanups = append(cleanups, func() { //nolint:contextcheck // 기동 실패 unwind는 호출 ctx 취소와 무관하게 Close해야 한다.
@@ -67,7 +67,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	wh, err := buildIrisDurableWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, inboxRuntime)
 	if err != nil {
-		return nil, fail("create iris webhook handler", err) //nolint:wrapcheck // fail이 단계명으로 이미 래핑한다.
+		return nil, fail("create iris webhook handler", err)
 	}
 
 	cleanups = append(cleanups, func() { //nolint:contextcheck // 기동 실패 unwind는 호출 ctx 취소와 무관하게 Close해야 한다.
@@ -78,7 +78,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	workerRegistry, err := buildStackWorkerRegistry(ctx, cfg, botRuntime.Service, bundle.sessionStore, inboxRuntime)
 	if err != nil {
-		return nil, fail("build stack worker registry", err) //nolint:wrapcheck // fail이 단계명으로 이미 래핑한다.
+		return nil, fail("build stack worker registry", err)
 	}
 
 	metrics.SetStackWorkerRegistry(workerRegistry)
