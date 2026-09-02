@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/park285/shared-go/v2/pkg/workercontract"
 )
 
 func TestLoad(t *testing.T) {
@@ -93,7 +95,7 @@ func TestLoadFunctionsWrapErrors(t *testing.T) {
 
 			t.Chdir(t.TempDir())
 			t.Setenv("LOG_LEVEL", tc.level)
-			t.Setenv(workerProfileFileEnv, profilePath)
+			t.Setenv(workercontract.ProfileFileEnv, profilePath)
 
 			_, err := tc.load()
 			assertErrorContainsAll(t, err, tc.wants...)

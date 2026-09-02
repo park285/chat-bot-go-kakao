@@ -6,12 +6,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/park285/shared-go/v2/pkg/workercontract"
 )
 
 func TestLoadBotRequiresStrictLocalWorkerProfile(t *testing.T) {
 	setLoadTestEnv(t)
 
-	t.Setenv(workerProfileFileEnv, "")
+	t.Setenv(workercontract.ProfileFileEnv, "")
 
 	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "STACK_WORKER_PROFILE_FILE is required") {
 		t.Fatalf("LoadBot() error = %v", err)
@@ -59,7 +61,7 @@ func TestLoadBotRejectsUnknownWorkerSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Setenv(workerProfileFileEnv, path)
+	t.Setenv(workercontract.ProfileFileEnv, path)
 
 	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "fallback_timeout_ms") {
 		t.Fatalf("LoadBot() error = %v", err)
@@ -82,7 +84,7 @@ func TestLoadBotRejectsStockTimeoutBelowRequestBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Setenv(workerProfileFileEnv, path)
+	t.Setenv(workercontract.ProfileFileEnv, path)
 
 	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "must cover the 240000ms") {
 		t.Fatalf("LoadBot() error = %v, want stock timeout budget failure", err)
@@ -115,7 +117,7 @@ func TestLoadBotRequiresProcessingLeaseStrictlyAboveCompleteEnvelope(t *testing.
 				t.Fatal(writeErr)
 			}
 
-			t.Setenv(workerProfileFileEnv, path)
+			t.Setenv(workercontract.ProfileFileEnv, path)
 
 			_, loadErr := LoadBot()
 
@@ -135,8 +137,8 @@ func TestLoadBotRequiresProcessingLeaseStrictlyAboveCompleteEnvelope(t *testing.
 }
 
 func TestLoadDatabaseMigrateDoesNotRequireWorkerProfile(t *testing.T) {
-	if err := os.Unsetenv(workerProfileFileEnv); err != nil {
-		t.Fatalf("Unsetenv(%s) error = %v", workerProfileFileEnv, err)
+	if err := os.Unsetenv(workercontract.ProfileFileEnv); err != nil {
+		t.Fatalf("Unsetenv(%s) error = %v", workercontract.ProfileFileEnv, err)
 	}
 
 	t.Setenv("DATABASE_URL", testPostgresURL)

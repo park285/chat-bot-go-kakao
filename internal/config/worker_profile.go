@@ -3,15 +3,12 @@ package config
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 )
-
-const workerProfileFileEnv = "STACK_WORKER_PROFILE_FILE"
 
 type webhookInboxSettings struct {
 	PrefetchCapacity    int64 `json:"prefetch_capacity"`
@@ -70,21 +67,7 @@ type BotWorkerProfile struct {
 }
 
 func loadBotWorkerProfile() (*BotWorkerProfile, error) {
-	rawPath, present := os.LookupEnv(workerProfileFileEnv)
-	if !present || rawPath == "" {
-		return nil, errors.New("STACK_WORKER_PROFILE_FILE is required")
-	}
-
-	if rawPath != strings.TrimSpace(rawPath) {
-		return nil, errors.New("STACK_WORKER_PROFILE_FILE must not contain surrounding whitespace")
-	}
-
-	identity, err := workercontract.KnownIdentity("chatbotgo", "bot")
-	if err != nil {
-		return nil, fmt.Errorf("resolve ChatBotGo worker identity: %w", err)
-	}
-
-	loaded, err := workercontract.LoadProfileFile(rawPath, identity)
+	loaded, err := workercontract.LoadProfileFromEnv("chatbotgo", "bot")
 	if err != nil {
 		return nil, fmt.Errorf("load stack worker profile: %w", err)
 	}
@@ -102,9 +85,8 @@ func loadBotWorkerProfile() (*BotWorkerProfile, error) {
 	}
 
 	for _, decoder := range decoders {
-		worker := loaded.Profile.Workers[decoder.workerID]
-		if err := workercontract.DecodeSettings(worker.Settings, decoder.destination); err != nil {
-			return nil, fmt.Errorf("decode %s settings: %w", decoder.workerID, err)
+		if err := workercontract.DecodeWorkerSettings(loaded, decoder.workerID, decoder.destination); err != nil {
+			return nil, fmt.Errorf("load stack worker profile: %w", err)
 		}
 	}
 
@@ -137,28 +119,27 @@ func validateBotWorkerProfile(profile *BotWorkerProfile) error {
 }
 
 func validateWorkerShapes(workers map[string]workercontract.WorkerProfile) []string {
-	problems := make([]string, 0)
-	requireShape := func(workerID string, timeout workercontract.DurationMode, capacity workercontract.CapacityMode) {
-		worker := workers[workerID]
-		if worker.Executor.AttemptTimeout.Mode != timeout {
-			problems = append(problems, workerID+" attempt_timeout mode mismatch")
-		}
-
-		if worker.Queue.Capacity.Mode != capacity {
-			problems = append(problems, workerID+" capacity mode mismatch")
-		}
-
-		if worker.Queue.MaxAge.Mode != workercontract.DurationModeFixed {
-			problems = append(problems, workerID+" max_age must be fixed")
-		}
+	fixedBounded := workercontract.WorkerShape{
+		AttemptTimeout: workercontract.DurationModeFixed,
+		Capacity:       workercontract.CapacityModeBounded,
+		MaxAge:         workercontract.DurationModeFixed,
 	}
-	requireShape("webhook_inbox", workercontract.DurationModeFixed, workercontract.CapacityModeUnbounded)
-	requireShape("command", workercontract.DurationModePerJob, workercontract.CapacityModeBounded)
-	requireShape("draw", workercontract.DurationModeFixed, workercontract.CapacityModeBounded)
-	requireShape("summary", workercontract.DurationModeFixed, workercontract.CapacityModeBounded)
-	requireShape("compaction", workercontract.DurationModeFixed, workercontract.CapacityModeBounded)
 
-	return problems
+	return workercontract.ShapeProblems(workers, map[string]workercontract.WorkerShape{
+		"webhook_inbox": {
+			AttemptTimeout: workercontract.DurationModeFixed,
+			Capacity:       workercontract.CapacityModeUnbounded,
+			MaxAge:         workercontract.DurationModeFixed,
+		},
+		"command": {
+			AttemptTimeout: workercontract.DurationModePerJob,
+			Capacity:       workercontract.CapacityModeBounded,
+			MaxAge:         workercontract.DurationModeFixed,
+		},
+		"draw":       fixedBounded,
+		"summary":    fixedBounded,
+		"compaction": fixedBounded,
+	})
 }
 
 func validateProfileValueBounds(profile *BotWorkerProfile) []string {
