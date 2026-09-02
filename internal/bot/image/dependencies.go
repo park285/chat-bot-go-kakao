@@ -14,11 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-type ImageDownloadResult struct {
-	Data     []byte
-	MIMEType string
-}
-
 type Metrics interface {
 	ObserveBotAskAccepted()
 }
@@ -36,7 +31,7 @@ type DrawStateBridge interface {
 }
 
 type AnswerBridge interface {
-	RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, images []ImageDownloadResult)
+	RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, images []types.ImageDownloadResult)
 	SupportsVision() bool
 }
 
@@ -53,7 +48,7 @@ type Runtime interface {
 	EnqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), task func(jobCtx context.Context)) bool
 	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
 	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
-	DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
+	DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
 	LogImageDownloadFailure(userID string, err error, imageURL string)
 }
 

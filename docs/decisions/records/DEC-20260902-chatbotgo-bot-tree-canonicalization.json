@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "DEC-20260902-chatbotgo-bot-tree-canonicalization",
+  "title": "chat-bot-go-kakao bot 트리의 공유 타입·helper는 bot/types와 shared-go가 단일 소유하며 그 정리는 PLN-20260902 W5 트랙에 흡수한다",
+  "decision_status": "accepted",
+  "delivery_status": "in_progress",
+  "scope": [
+    "chat-bot-go-kakao"
+  ],
+  "decided_at": "2026-09-02",
+  "summary": "2026-09-02 chat-bot-go-kakao 코드 기반 분석은 internal/bot(비테스트 60파일, 내부 패키지 46개 import, Service 메서드 42개와 *Service 자유 함수 62개)이 feature 패키지와 같은 개념을 서로 다른 타입으로 재선언하고 serviceXRuntime 어댑터 7파일 1,144줄이 그 변환을 담당함을 확인했다. 따라서 lock scope(ask·image·sim·draw·summary·session), reply policy(관측 훅 포함), image download result의 정의는 internal/bot/types 하나이고, SQL 파일 로더는 shared-go sqlutil.MustQuery, 시간대는 types.KSTZone과 주입된 now 함수, 미디어 다운로드는 image 패키지, prompt·botresponse 자산 검증은 internal/app 조립이 단일 소유한다. in-memory store는 withDefaultOptions의 암묵 치환이 아니라 app 조립이 같은 조건(Valkey 미구성)에서 명시적으로 선택한다. 이 정리는 별도 플랜이 아니라 PLN-20260902-stack-code-reaudit-refactoring-waves의 T13(소유가 겹치지 않는 타입·helper 정본화, T01 이후 T02~T09와 병행)과 T10(reply 전송 타입 이동, AnswerOutput 병합, 단일 Runtime 계약, controller 1회 생성, 하위 패키지 승격)에 흡수한다. T13은 PLN-20260828 소유 파일 5개, internal/storage/webhookinbox, scripts/structure/policy.json을 건드리지 않고 _partN 파일은 타입 참조만 갱신하며, 그 파일에 닿는 항목은 reply-latency PLN이 terminal이 되고 T09의 chat-bot-go-kakao 단계가 끝난 뒤 T10에서 처리한다. lock key 형식 bot:lock:<scope>:<room>:<user>, paid scope 집합, commandJobTimeout·commandLockTimeout 산식, session→ask lock 순서, 다운로드 byte limit과 MIME 허용 조건은 유지하며 호환 alias·wrapper·중복 export와 새 폴백 경로는 만들지 않는다. commit/push·deploy·production dependency 추가는 이 결정이 승인하지 않는다.",
+  "sources": [],
+  "evidence": [
+    "internal/bot/cb03g_userlock_test.go",
+    "internal/bot/service_userlock_privacy_log_test.go",
+    "internal/bot/image/attachment_test.go",
+    "internal/bot/profile/download_test.go",
+    "internal/bot/promptcomposer/composer_time_test.go",
+    "internal/bot/sim/state_flow_test.go",
+    "internal/bot/service_pipeline_test.go"
+  ],
+  "implementation": [
+    "internal/bot/types/lock_scope.go",
+    "internal/bot/types/reply_policy.go",
+    "internal/bot/types/media.go",
+    "internal/bot/service_userlock.go",
+    "internal/bot/law_adapter.go",
+    "internal/bot/chatstats_adapter.go",
+    "internal/bot/image/attachment.go",
+    "internal/bot/profile/download.go",
+    "internal/bot/promptcomposer/composer.go",
+    "internal/bot/sim/shared.go",
+    "internal/bot/service_structured_outputs.go",
+    "internal/session/sql.go",
+    "internal/config/validate_bot.go"
+  ],
+  "supersedes": [],
+  "review": {
+    "trigger": "T13·T10 실행이 PLN-20260828 소유 파일이나 internal/storage/webhookinbox를 건드려야 하거나, 정본 타입 이동이 lock key 형식·paid scope 집합·SQL 파일 소유·공개 계약을 바꾸어야 하거나, PLN-20260902가 terminal이 되기 전에 W5 순서가 재정의될 때"
+  }
+}

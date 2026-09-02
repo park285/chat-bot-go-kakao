@@ -51,21 +51,6 @@ func imageReplyClientRequestID(meta *types.MessageContext, imageData []byte) str
 	return replyClientRequestID(meta, "image", hex.EncodeToString(sum[:]))
 }
 
-func drawDownloadImageAdapter(s *Service) func(context.Context, string) (*draw.ImageDownloadResult, error) {
-	return func(ctx context.Context, imageURL string) (*draw.ImageDownloadResult, error) {
-		result, err := s.downloadImageFn(ctx, imageURL)
-		if err != nil {
-			return nil, fmt.Errorf("download draw image: %w", err)
-		}
-
-		if result == nil {
-			return nil, nil
-		}
-
-		return &draw.ImageDownloadResult{Data: result.Data, MIMEType: result.MIMEType}, nil
-	}
-}
-
 func drawReserveQuotaAdapter(s *Service) func(context.Context, string) (draw.QuotaReservation, *draw.QuotaExceeded, bool, error) {
 	return func(ctx context.Context, userID string) (draw.QuotaReservation, *draw.QuotaExceeded, bool, error) {
 		if s.quotaEnforcer == nil {
@@ -94,8 +79,13 @@ func drawReserveQuotaAdapter(s *Service) func(context.Context, string) (draw.Quo
 
 type serviceDrawRuntime struct{ *Service }
 
-func (r serviceDrawRuntime) DownloadImage(ctx context.Context, imageURL string) (*draw.ImageDownloadResult, error) {
-	return drawDownloadImageAdapter(r.Service)(ctx, imageURL)
+func (r serviceDrawRuntime) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
+	result, err := r.downloadImageFn(ctx, imageURL)
+	if err != nil {
+		return nil, fmt.Errorf("download draw image: %w", err)
+	}
+
+	return result, nil
 }
 
 func (r serviceDrawRuntime) ReserveQuota(ctx context.Context, userID string) (draw.QuotaReservation, *draw.QuotaExceeded, bool, error) {
@@ -127,7 +117,7 @@ func (r serviceDrawRuntime) NewDependencyContext(ctx context.Context) (context.C
 }
 
 func (r serviceDrawRuntime) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
-	return r.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
+	return r.acquireUserLock(ctx, meta, scope, ttl)
 }
 
 func (r serviceDrawRuntime) AskLockTimeout() time.Duration {
@@ -159,7 +149,7 @@ func (r serviceDrawRuntime) ObserveIgnoredCommand() {
 }
 
 func (r serviceDrawRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
-	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
+	return r.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
 func (r serviceDrawRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {

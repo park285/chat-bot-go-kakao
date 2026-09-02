@@ -44,7 +44,7 @@ func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEdit(ctx context.Context
 }
 
 func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEditSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string, observeAccepted bool) {
-	newDrawPackageController(a.s).HandleIncomingDrawImageEditBlob(ctx, meta, prompt, observeAccepted, func(loadCtx context.Context) (draw.DrawImageBlob, error) {
+	newDrawPackageController(a.s).HandleIncomingDrawImageEditBlob(ctx, meta, prompt, observeAccepted, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
 		return assembleDrawImageSource(loadCtx, a.s.mediaAssembler, source)
 	})
 }
@@ -54,7 +54,7 @@ func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImage(ctx con
 }
 
 func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImageSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string) {
-	draw.NewThreadReferenceHandler(newDrawPackageController(a.s)).HandleIncomingDrawImageBlob(ctx, meta, prompt, func(loadCtx context.Context) (draw.DrawImageBlob, error) {
+	draw.NewThreadReferenceHandler(newDrawPackageController(a.s)).HandleIncomingDrawImageBlob(ctx, meta, prompt, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
 		return assembleDrawImageSource(loadCtx, a.s.mediaAssembler, source)
 	})
 }
@@ -71,7 +71,7 @@ func (a *imageDrawBridgeAdapter) HandleDrawImageCommand(ctx context.Context, met
 
 type imageAnswerBridgeAdapter struct{ s *Service }
 
-func (a *imageAnswerBridgeAdapter) RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, images []image.ImageDownloadResult) {
+func (a *imageAnswerBridgeAdapter) RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, images []types.ImageDownloadResult) {
 	a.s.runImageAnswer(ctx, &imageAnswerRequest{prompt: prompt, meta: *meta}, images)
 }
 
@@ -95,7 +95,7 @@ func (r serviceImageRuntime) ObserveIgnoredCommand() {
 }
 
 func (r serviceImageRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
-	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
+	return r.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
 func (r serviceImageRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
@@ -111,7 +111,7 @@ func (r serviceImageRuntime) NewDependencyContext(ctx context.Context) (context.
 }
 
 func (r serviceImageRuntime) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
-	return r.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
+	return r.acquireUserLock(ctx, meta, scope, ttl)
 }
 
 func (r serviceImageRuntime) ImageLockTimeout() time.Duration {
@@ -132,23 +132,13 @@ func (r serviceImageRuntime) Check(req promptguard.CheckRequest) (promptguard.Ev
 	return r.guard.Check(req) //nolint:wrapcheck // guard 위반 에러를 그대로 전달해 image guard 실패 처리 계약을 보존한다.
 }
 
-func imageDownloadImageAdapter(s *Service) func(context.Context, string) (*image.ImageDownloadResult, error) {
-	return func(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error) {
-		result, err := s.downloadImageFn(ctx, imageURL)
-		if err != nil {
-			return nil, fmt.Errorf("download image: %w", err)
-		}
-
-		if result == nil {
-			return nil, nil
-		}
-
-		return &image.ImageDownloadResult{Data: result.Data, MIMEType: result.MIMEType}, nil
+func (r serviceImageRuntime) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
+	result, err := r.downloadImageFn(ctx, imageURL)
+	if err != nil {
+		return nil, fmt.Errorf("download image: %w", err)
 	}
-}
 
-func (r serviceImageRuntime) DownloadImage(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error) {
-	return imageDownloadImageAdapter(r.Service)(ctx, imageURL)
+	return result, nil
 }
 
 func (r serviceImageRuntime) LogImageDownloadFailure(userID string, err error, imageURL string) {
@@ -170,27 +160,27 @@ func imageDepsVal(s *Service) image.Deps {
 	}
 }
 
-func assembleDrawImageSource(ctx context.Context, assembler *media.Assembler, source media.ImageSource) (draw.DrawImageBlob, error) {
+func assembleDrawImageSource(ctx context.Context, assembler *media.Assembler, source media.ImageSource) (types.ImageDownloadResult, error) {
 	if err := media.ValidateImageSourceSet([]media.ImageSource{source}); err != nil {
-		return draw.DrawImageBlob{}, fmt.Errorf("validate draw image source: %w", err)
+		return types.ImageDownloadResult{}, fmt.Errorf("validate draw image source: %w", err)
 	}
 
 	if source.MediaRef == nil {
-		return draw.DrawImageBlob{}, errors.New("draw image source has no capability")
+		return types.ImageDownloadResult{}, errors.New("draw image source has no capability")
 	}
 
 	if assembler == nil {
-		return draw.DrawImageBlob{}, media.ErrMediaClientNil
+		return types.ImageDownloadResult{}, media.ErrMediaClientNil
 	}
 
 	ref := *source.MediaRef
 
 	assembled, err := assembleDrawMediaRef(ctx, assembler, ref)
 	if err != nil {
-		return draw.DrawImageBlob{}, fmt.Errorf("assemble draw image source: %w", err)
+		return types.ImageDownloadResult{}, fmt.Errorf("assemble draw image source: %w", err)
 	}
 
-	return draw.DrawImageBlob{
+	return types.ImageDownloadResult{
 		Data:     append([]byte(nil), assembled.Data...),
 		MIMEType: assembled.MIMEType,
 	}, nil

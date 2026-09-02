@@ -92,10 +92,10 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 		r.service.handleAskCommand(ctx, meta, parsed)
 	},
 	parse.CommandRoomID: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-		r.service.sendReplyWithPolicy(ctx, meta, contextIDCommandReply(meta, meta.RoomID), replyPolicy{failureLog: "send_room_id_failed"})
+		r.service.sendReplyWithPolicy(ctx, meta, contextIDCommandReply(meta, meta.RoomID), types.ReplyPolicy{FailureLog: "send_room_id_failed"})
 	},
 	parse.CommandUserID: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-		r.service.sendReplyWithPolicy(ctx, meta, contextIDCommandReply(meta, meta.UserID), replyPolicy{failureLog: "send_user_id_failed"})
+		r.service.sendReplyWithPolicy(ctx, meta, contextIDCommandReply(meta, meta.UserID), types.ReplyPolicy{FailureLog: "send_user_id_failed"})
 	},
 	parse.CommandThreadRepliesOn: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 		handleThreadReplyToggle(ctx, r.service, meta, true)
@@ -176,7 +176,7 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 		r.service.handleStockCommand(ctx, meta, parsed)
 	},
 	parse.CommandChatSummary: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-		release, ok := r.service.acquireUserLock(ctx, meta, userLockScopeSummary, summaryLockTimeout(r.service))
+		release, ok := r.service.acquireUserLock(ctx, meta, types.LockScopeSummary, summaryLockTimeout(r.service))
 		if !ok {
 			return
 		}
@@ -329,7 +329,7 @@ func askLockTimeout(s *Service) time.Duration {
 }
 
 func imageLockTimeout(s *Service) time.Duration {
-	return commandLockTimeout(s, commandJobTimeout(s, string(userLockScopeImage)))
+	return commandLockTimeout(s, commandJobTimeout(s, string(types.LockScopeImage)))
 }
 
 func summaryLockTimeout(s *Service) time.Duration {
@@ -356,7 +356,7 @@ func commandJobTimeout(s *Service, commandKind string) time.Duration {
 		}
 
 		return s.generationTimeout
-	case string(userLockScopeImage):
+	case string(types.LockScopeImage):
 		if s.workerPolicy.commandImageJobTimeout > 0 {
 			return s.workerPolicy.commandImageJobTimeout
 		}

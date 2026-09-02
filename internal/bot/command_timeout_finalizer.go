@@ -32,7 +32,7 @@ func commandInboxOutcome(
 		noticeCtx,
 		meta,
 		service.messages.Get("bot.errors.generation_failed"),
-		replyPolicy{failureLog: "send_command_timeout_message_failed"},
+		types.ReplyPolicy{FailureLog: "send_command_timeout_message_failed"},
 	)
 	if !sent {
 		return outcome

@@ -111,6 +111,7 @@ type servicePromptDeps struct {
 	markdownReplier  markdownReplier
 	personaPrompts   personaPromptCatalog
 	skillDeveloper   string
+	clock            func() time.Time
 }
 
 type serviceSafetyDeps struct {

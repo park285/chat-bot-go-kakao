@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -70,7 +69,7 @@ func (c Controller) sendProfileImage(
 	profileIndex int,
 	profileCount int,
 ) bool {
-	var result *image.ImageDownloadResult
+	var result *types.ImageDownloadResult
 
 	var err error
 
@@ -154,7 +153,7 @@ func (c Controller) handleProfileImageDownloadFailure(
 
 func (c Controller) logProfileImageDownloadSuccess(
 	meta *types.MessageContext,
-	result *image.ImageDownloadResult,
+	result *types.ImageDownloadResult,
 	profileIndex int,
 	profileCount int,
 ) {

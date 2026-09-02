@@ -4,12 +4,12 @@ import (
 	"context"
 
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
-func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerRequest, images []image.ImageDownloadResult) {
+func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerRequest, images []types.ImageDownloadResult) {
 	meta := &pending.meta
 	ac := answerpipeline.Controller{Deps: answerDepsVal(s)}
 	inputImages := make([]cliproxy.ImageGenerationInputImage, 0, len(images))

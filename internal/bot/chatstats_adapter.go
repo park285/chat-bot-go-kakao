@@ -24,7 +24,7 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 		Guard:             s.guard,
 		Messages:          s.messages,
 		Prompts:           s.prompts,
-		Metrics:           chatstatsMetricsAdapter{s.metrics},
+		Metrics:           s.metrics,
 		Logger:            s.logger,
 		ProfileHistory:    chatstatsProfileHistoryAdapter{s: s},
 		GenerationTimeout: s.workerPolicy.chatSummaryJobTimeout,
@@ -38,7 +38,7 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 			return s.rejectIfBanned(meta)
 		},
 		SendReplyWithPolicy: func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
-			return s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
+			return s.sendReplyWithPolicy(ctx, meta, message, policy)
 		},
 		SendChatAnalyticsError: func(ctx context.Context, meta *types.MessageContext, detail string) {
 			s.sendLoggedFailureReply(ctx, meta, "chat_analytics_failed", detail, "bot.errors.generation_failed", "send_chat_analytics_error_failed")
@@ -62,16 +62,6 @@ func (q serviceChatSummaryQueue) TrySubmitResult(task workerpool.JobSpec) worker
 	}
 
 	return q.s.chatSummaryPool.TrySubmitResult(task)
-}
-
-type chatstatsMetricsAdapter struct {
-	inner botMetrics
-}
-
-func (a chatstatsMetricsAdapter) ObserveBotGenerationFailure() {
-	if a.inner != nil {
-		a.inner.ObserveBotGenerationFailure()
-	}
 }
 
 type chatstatsProfileHistoryAdapter struct {

@@ -29,18 +29,10 @@ type Deps struct {
 
 type Runtime interface {
 	SendSessionReply(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
-	AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope UserLockScope, ttl time.Duration) (func(), bool)
+	AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	AcquireAskLockForMutation(ctx context.Context, meta *types.MessageContext) func()
 }
-
-type UserLockScope string
-
-const (
-	UserLockScopeAsk     UserLockScope = "ask"
-	UserLockScopeImage   UserLockScope = "image"
-	UserLockScopeSession UserLockScope = "session"
-)
 
 //nolint:interfacebloat // 세션 카탈로그의 CRUD + 고정 해제 기능은 모두 필수적이다.
 type Catalog interface {

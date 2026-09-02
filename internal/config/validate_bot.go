@@ -6,9 +6,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-
-	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 const protocolHTTP1 = "http1"
@@ -224,52 +221,6 @@ func (c *Config) validateBotStructuredOutputs() []string {
 	problems = appendExistingDirIfSet(problems, c.ResponseSchemaDir, "RESPONSE_SCHEMA_DIR must point to an existing directory")
 	problems = appendExistingFileIfSet(problems, c.UILabelsPath, "UI_LABELS_PATH must point to an existing file")
 	problems = appendExistingFileIfSet(problems, c.ResponseRendererPath, "RESPONSE_RENDERER_PATH must point to an existing file")
-	problems = appendStructuredOutputSchemaProblems(problems, c.ResponseSchemaDir)
-	problems = appendStructuredOutputLabelCatalogProblems(problems, c.UILabelsPath)
-	problems = appendStructuredOutputRendererProblems(problems, c.ResponseRendererPath)
-
-	return problems
-}
-
-func appendStructuredOutputSchemaProblems(problems []string, rawDir string) []string {
-	if !hasExistingDir(rawDir) {
-		return problems
-	}
-
-	schemaStore, err := prompt.NewSchemaStoreFromDir(rawDir)
-	if err != nil {
-		return append(problems, fmt.Sprintf("RESPONSE_SCHEMA_DIR must load schema store: %v", err))
-	}
-
-	for _, name := range []string{"bot", "law", "sim"} {
-		if _, err := schemaStore.Load(name); err != nil {
-			problems = append(problems, fmt.Sprintf("RESPONSE_SCHEMA_DIR must load %s schema: %v", name, err))
-		}
-	}
-
-	return problems
-}
-
-func appendStructuredOutputLabelCatalogProblems(problems []string, rawPath string) []string {
-	if !hasExistingRegularFile(rawPath) {
-		return problems
-	}
-
-	if _, err := botresponse.LoadLabelCatalogFromPath(rawPath); err != nil {
-		return append(problems, fmt.Sprintf("UI_LABELS_PATH must load label catalog: %v", err))
-	}
-
-	return problems
-}
-
-func appendStructuredOutputRendererProblems(problems []string, rawPath string) []string {
-	if !hasExistingRegularFile(rawPath) {
-		return problems
-	}
-
-	if _, err := botresponse.NewRendererFromPath(rawPath, &botresponse.LabelCatalog{}); err != nil {
-		return append(problems, fmt.Sprintf("RESPONSE_RENDERER_PATH must load renderer config: %v", err))
-	}
 
 	return problems
 }

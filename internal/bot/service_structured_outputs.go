@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	answerpresentation "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/presentation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -148,7 +148,7 @@ func prepareParsedAnswerOutput(
 
 	rendered, err := s.structuredOutput.renderer.Render(&parsed, botresponse.RenderContext{
 		Locale:      botresponse.ResolveLocale(promptText),
-		CurrentTime: promptcomposer.CurrentTimeInKSTNow(),
+		CurrentTime: s.currentTime(),
 	})
 	if err != nil {
 		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "render_failed", err)
@@ -224,4 +224,13 @@ func structuredResponseFormatForSchema(name string, schema map[string]any) *clip
 		Schema: schema,
 		Strict: true,
 	}
+}
+
+// currentTime은 프롬프트 시간 문맥과 구조화 출력 렌더링에 쓰는 시계다. 주입이 없으면 KST 현재 시각을 쓴다.
+func (s *Service) currentTime() time.Time {
+	if s.clock != nil {
+		return s.clock()
+	}
+
+	return time.Now().In(types.KSTZone)
 }

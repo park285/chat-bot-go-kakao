@@ -85,7 +85,7 @@ func notifyQueueFull(ctx context.Context, s *Service, meta *types.MessageContext
 		return
 	}
 
-	if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get(messageKey), replyPolicy{failureLog: failureLog}) {
+	if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get(messageKey), types.ReplyPolicy{FailureLog: failureLog}) {
 		s.queueFullNotices.release(meta.RoomID, messageKey, now)
 	}
 }

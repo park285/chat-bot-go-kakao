@@ -18,12 +18,12 @@ func (r lawRuntimeStub) RejectIfBanned(meta *types.MessageContext) bool {
 	return r.h.rejectIfBanned(meta)
 }
 
-func (r lawRuntimeStub) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy ReplyPolicy) bool {
+func (r lawRuntimeStub) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
 	return r.h.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
 func (r lawRuntimeStub) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
-	r.h.sendReplyWithPolicy(ctx, meta, r.h.messages.Get("bot.errors.queue_full"), ReplyPolicy{FailureLog: failureLog})
+	r.h.sendReplyWithPolicy(ctx, meta, r.h.messages.Get("bot.errors.queue_full"), types.ReplyPolicy{FailureLog: failureLog})
 }
 
 func (r lawRuntimeStub) ResolveActiveSessionUnderLock(_ context.Context, meta *types.MessageContext) bool {

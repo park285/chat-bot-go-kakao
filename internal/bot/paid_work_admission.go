@@ -79,8 +79,8 @@ func reportPaidWorkContention(ctx context.Context, service *Service, meta *types
 
 	service.metrics.ObserveBotAlreadyProcessing()
 
-	if !service.sendReplyWithPolicy(ctx, meta, service.messages.Get("bot.errors.already_processing"), replyPolicy{
-		failureLog: "send_paid_work_admission_message_failed",
+	if !service.sendReplyWithPolicy(ctx, meta, service.messages.Get("bot.errors.already_processing"), types.ReplyPolicy{
+		FailureLog: "send_paid_work_admission_message_failed",
 	}) {
 		reportQuestionProcessingFailure(ctx, service)
 	}

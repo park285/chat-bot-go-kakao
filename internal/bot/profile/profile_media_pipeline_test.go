@@ -10,6 +10,7 @@ import (
 	iris "github.com/park285/iris-client-go/v2/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type profileMediaFixtureRoundTripper func(*http.Request) (*http.Response, error)
@@ -76,7 +77,7 @@ func TestLookupProfileImageProviderURLFeedsMediaDownload(t *testing.T) {
 
 func assertProfileMediaDownload(
 	t *testing.T,
-	result *image.ImageDownloadResult,
+	result *types.ImageDownloadResult,
 	seenRequest *http.Request,
 	providerURL string,
 	jpeg []byte,
@@ -116,7 +117,7 @@ func downloadProfileMediaFixture(
 	t *testing.T,
 	providerURL string,
 	jpeg []byte,
-) (*image.ImageDownloadResult, *http.Request) {
+) (*types.ImageDownloadResult, *http.Request) {
 	t.Helper()
 
 	var seenRequest *http.Request
@@ -134,7 +135,7 @@ func downloadProfileMediaFixture(
 		}),
 	}
 
-	result, err := DownloadMediaWithClient(t.Context(), providerURL, client)
+	result, err := image.DownloadMediaWithClient(t.Context(), providerURL, client, MediaContentType)
 	if err != nil {
 		t.Fatalf("DownloadMediaWithClient() error = %v", err)
 	}

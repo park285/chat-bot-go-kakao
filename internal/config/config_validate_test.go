@@ -204,46 +204,6 @@ func TestValidateRejectsMissingStructuredOutputAssetPaths(t *testing.T) {
 	)
 }
 
-func TestValidateRejectsStructuredOutputSchemaDirWithoutParseableRequiredSchemas(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.ResponseSchemaDir = writeStructuredOutputSchemaFixtureDir(t, map[string]string{
-		"bot": `{"type":`,
-		"sim": `{"type":"object"}`,
-	})
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"RESPONSE_SCHEMA_DIR must load bot schema",
-		"RESPONSE_SCHEMA_DIR must load law schema",
-	)
-}
-
-func TestValidateRejectsStructuredOutputUILabelCatalogThatCannotLoad(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.UILabelsPath = writeStructuredOutputFixtureFile(t, "ui_labels.yml", "ko: [")
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"UI_LABELS_PATH must load label catalog",
-	)
-}
-
-func TestValidateRejectsStructuredOutputRendererConfigThatCannotLoad(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.ResponseRendererPath = writeStructuredOutputFixtureFile(t, "response_renderer.yml", "search_status: [")
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"RESPONSE_RENDERER_PATH must load renderer config",
-	)
-}
-
 func TestValidateRejectsWhitespaceOnlyStructuredOutputAssetPaths(t *testing.T) {
 	t.Parallel()
 

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -26,7 +25,7 @@ func TestMismatchedThreadSourceDoesNotRouteQuestionImage(t *testing.T) {
 
 	downloadCalls := 0
 
-	svc.downloadImageFn = func(context.Context, string) (*image.ImageDownloadResult, error) {
+	svc.downloadImageFn = func(context.Context, string) (*types.ImageDownloadResult, error) {
 		downloadCalls++
 
 		return nil, errors.New("unexpected referenced image download")
@@ -69,12 +68,12 @@ func TestCanonicalOpenThreadSourceImageRoutesQuestionImage(t *testing.T) {
 
 	const imageURL = "https://dn-m.talk.kakao.com/thread-source.jpg"
 
-	svc.downloadImageFn = func(_ context.Context, gotURL string) (*image.ImageDownloadResult, error) {
+	svc.downloadImageFn = func(_ context.Context, gotURL string) (*types.ImageDownloadResult, error) {
 		if gotURL != imageURL {
 			t.Fatalf("download URL = %q, want canonical thread source", gotURL)
 		}
 
-		return &image.ImageDownloadResult{Data: []byte(gotURL), MIMEType: testMIMEImageJPEG}, nil
+		return &types.ImageDownloadResult{Data: []byte(gotURL), MIMEType: testMIMEImageJPEG}, nil
 	}
 
 	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{

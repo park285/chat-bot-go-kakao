@@ -2,13 +2,11 @@ package promptcomposer
 
 import (
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -28,7 +26,7 @@ func TestWithPersonaDeveloperKeepsCommonPrefixAndGraftsIdentity(t *testing.T) {
 			newComposer: func(t *testing.T, prompts *prompt.Store) *Composer {
 				t.Helper()
 
-				return NewComposer(prompts, nil, allowTestGuard{}, nil)
+				return NewComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock)
 			},
 			developerKey: "bot.developer",
 		},
@@ -37,7 +35,7 @@ func TestWithPersonaDeveloperKeepsCommonPrefixAndGraftsIdentity(t *testing.T) {
 			newComposer: func(t *testing.T, prompts *prompt.Store) *Composer {
 				t.Helper()
 
-				return NewStructuredComposer(prompts, nil, allowTestGuard{}, nil)
+				return NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock)
 			},
 			developerKey: "bot.structured.developer",
 		},
@@ -46,7 +44,6 @@ func TestWithPersonaDeveloperKeepsCommonPrefixAndGraftsIdentity(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			pinPromptComposerClock(t)
 
 			prompts := newPromptComposerTestPrompts(t)
 			defaultParts := promptComposerTestDeveloperParts(t, prompts, tc.developerKey)
@@ -103,7 +100,6 @@ func TestWithPersonaDeveloperRejectsInvalidParts(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			pinPromptComposerClock(t)
 
 			prompts := newPromptComposerTestPrompts(t)
 			defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.developer")
@@ -121,7 +117,7 @@ func TestWithPersonaDeveloperRejectsInvalidParts(t *testing.T) {
 				t.Fatalf("unknown invalid parts case %q", tc.name)
 			}
 
-			_, err := NewComposer(prompts, nil, allowTestGuard{}, nil).
+			_, err := NewComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
 				WithPersonaDeveloper(override).
 				Compose(session.Session{}, "question")
 
@@ -136,7 +132,7 @@ func TestWithPersonaDeveloperTrimsIdentityMessageOnly(t *testing.T) {
 
 	prompts := newPromptComposerTestPrompts(t)
 	defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.developer")
-	composer := NewComposer(prompts, nil, allowTestGuard{}, nil).
+	composer := NewComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
 		WithPersonaDeveloper(persona.DeveloperParts{
 			Identity: "\n\n" + personaTestIdentity + "\n\n",
 			Shared:   defaultParts.Shared,
@@ -147,16 +143,4 @@ func TestWithPersonaDeveloperTrimsIdentityMessageOnly(t *testing.T) {
 	require.GreaterOrEqual(t, len(messages), 4)
 
 	assert.Equal(t, personaTestIdentity, messages[3].Content)
-}
-
-// 두 Compose 결과 전체를 비교하는 테스트는 병렬 clock 교체 테스트나 분 경계 통과로
-// time context 메시지가 달라지면 깨지므로, 전역 clock을 잠그고 고정한다.
-func pinPromptComposerClock(t *testing.T) {
-	t.Helper()
-
-	lockPromptComposerClock(t)
-
-	fixed := time.Date(2026, time.July, 19, 8, 9, 0, 0, bottypes.KSTZone)
-
-	t.Cleanup(SetCurrentTimeInKST(func() time.Time { return fixed }))
 }

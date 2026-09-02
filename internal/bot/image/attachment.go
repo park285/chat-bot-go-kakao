@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
@@ -305,12 +306,34 @@ func IsAllowedImageHost(host string) bool {
 	return false
 }
 
-func DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
-	if _, err := ValidateImageDownloadURL(imageURL); err != nil {
+// ContentTypeResolver는 응답 Content-Type 헤더와 본문으로 허용할 MIME 타입을 결정한다.
+type ContentTypeResolver func(rawContentType string, data []byte) (string, error)
+
+// ImageContentType은 image/* 응답만 허용하고 헤더 값을 그대로 돌려주는 기본 정책이다.
+func ImageContentType(rawContentType string, _ []byte) (string, error) {
+	if !strings.HasPrefix(rawContentType, "image/") {
+		return "", fmt.Errorf("%w: %s", ErrImageDownloadContentType, rawContentType)
+	}
+
+	return rawContentType, nil
+}
+
+func DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
+	result, err := DownloadMedia(ctx, imageURL, ImageContentType)
+	if err != nil {
+		return nil, fmt.Errorf("download image: %w", err)
+	}
+
+	return result, nil
+}
+
+// DownloadMedia는 URL을 검증한 뒤 기본 클라이언트로 미디어를 내려받고 resolve로 MIME 타입을 결정한다.
+func DownloadMedia(ctx context.Context, mediaURL string, resolve ContentTypeResolver) (*types.ImageDownloadResult, error) {
+	if _, err := ValidateImageDownloadURL(mediaURL); err != nil {
 		return nil, fmt.Errorf("validate image url: %w", err)
 	}
 
-	result, err := DownloadImageWithClient(ctx, imageURL, ImageHTTPClient)
+	result, err := DownloadMediaWithClient(ctx, mediaURL, ImageHTTPClient, resolve)
 	if err != nil {
 		return nil, fmt.Errorf("download image with default client: %w", err)
 	}
@@ -318,14 +341,28 @@ func DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, 
 	return result, nil
 }
 
-func DownloadImageWithClient(ctx context.Context, imageURL string, client *http.Client) (*ImageDownloadResult, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, http.NoBody)
+func DownloadImageWithClient(ctx context.Context, imageURL string, client *http.Client) (*types.ImageDownloadResult, error) {
+	result, err := DownloadMediaWithClient(ctx, imageURL, client, ImageContentType)
+	if err != nil {
+		return nil, fmt.Errorf("download image with client: %w", err)
+	}
+
+	return result, nil
+}
+
+// DownloadMediaWithClient는 단일 다운로드 코어다. 바이트 상한은 ctx의 제한을 따르고 MIME 허용 여부는 resolve가 정한다.
+func DownloadMediaWithClient(ctx context.Context, mediaURL string, client *http.Client, resolve ContentTypeResolver) (*types.ImageDownloadResult, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, mediaURL, http.NoBody)
 	if err != nil {
 		return nil, fmt.Errorf("create image download request: %w", err)
 	}
 
 	if client == nil {
 		client = ImageHTTPClient
+	}
+
+	if resolve == nil {
+		resolve = ImageContentType
 	}
 
 	resp, err := client.Do(req)
@@ -355,10 +392,10 @@ func DownloadImageWithClient(ctx context.Context, imageURL string, client *http.
 		return nil, fmt.Errorf("image exceeds %d bytes", maxBytes)
 	}
 
-	mimeType := resp.Header.Get("Content-Type")
-	if !strings.HasPrefix(mimeType, "image/") {
-		return nil, fmt.Errorf("%w: %s", ErrImageDownloadContentType, mimeType)
+	mimeType, err := resolve(resp.Header.Get("Content-Type"), data)
+	if err != nil {
+		return nil, fmt.Errorf("resolve image content type: %w", err)
 	}
 
-	return &ImageDownloadResult{Data: data, MIMEType: mimeType}, nil
+	return &types.ImageDownloadResult{Data: data, MIMEType: mimeType}, nil
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -47,7 +48,7 @@ func TestCLIProxyImageCreatorEditRefusalIsTerminal(t *testing.T) {
 	_, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 		Prompt:            "이 캐릭을 고슴도치 버전으로 만들어줘",
 		SystemInstruction: testDrawSafely,
-		BaseImage:         draw.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+		BaseImage:         types.ImageDownloadResult{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
 	})
 	if !errors.Is(err, draw.ErrImageGenerationRefused) {
 		t.Fatalf("GenerateImageEdit() error = %v, want terminal draw.ErrImageGenerationRefused", err)

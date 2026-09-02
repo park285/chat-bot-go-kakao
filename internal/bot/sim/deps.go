@@ -39,6 +39,7 @@ type Deps struct {
 	StructuredOutputRenderer StructuredOutputRenderer
 	GenerationTimeout        time.Duration
 	ChatModel                string
+	Now                      func() time.Time
 }
 
 //nolint:interfacebloat // 시뮬레이션 답변 파이프라인 런타임 게이트는 단일 워크플로에서 모두 사용된다.
@@ -50,7 +51,7 @@ type Runtime interface {
 	HandleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error)
 	HandleGenerationError(ctx context.Context, meta *types.MessageContext, promptText string, generationTimeout time.Duration, err error)
 	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
-	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope UserLockScope, ttl time.Duration) (func(), bool)
+	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc)
 	ShouldUseStructuredOutputs(commandKind parse.CommandKind) bool
@@ -63,12 +64,6 @@ type Runtime interface {
 	ValidateGeneratedAnswer(answer string) error
 	ObserveSessionAppendFailure()
 }
-
-type UserLockScope string
-
-const (
-	UserLockScopeSim UserLockScope = "sim"
-)
 
 type Generator interface {
 	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)

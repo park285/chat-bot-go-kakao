@@ -109,7 +109,7 @@ func (s Controller) buildDrawGenerationRequestFromState(
 	request.edit = &DrawImageEditRequest{
 		Prompt:            editPrompt,
 		SystemInstruction: systemInstruction,
-		BaseImage: DrawImageBlob{
+		BaseImage: types.ImageDownloadResult{
 			Data:     append([]byte(nil), state.Image.Data...),
 			MIMEType: state.Image.MIMEType,
 		},
@@ -130,11 +130,11 @@ func (s Controller) buildDrawGenerationRequestForTest(ctx context.Context, meta 
 	return request, nil
 }
 
-func (s Controller) buildUploadedDrawEditRequest(promptText, systemInstruction string, baseImage DrawImageBlob) drawGenerationRequest {
+func (s Controller) buildUploadedDrawEditRequest(promptText, systemInstruction string, baseImage types.ImageDownloadResult) drawGenerationRequest {
 	edit := &DrawImageEditRequest{
 		Prompt:            promptText,
 		SystemInstruction: systemInstruction,
-		BaseImage: DrawImageBlob{
+		BaseImage: types.ImageDownloadResult{
 			Data:     append([]byte(nil), baseImage.Data...),
 			MIMEType: baseImage.MIMEType,
 		},

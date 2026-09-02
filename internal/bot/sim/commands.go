@@ -36,7 +36,7 @@ func (s Controller) handleSimStartCommand(ctx context.Context, meta *types.Messa
 		return
 	}
 
-	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, UserLockScopeSim, s.Deps.Runtime.CommandLockTimeout(s.Deps.GenerationTimeout))
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSim, s.Deps.Runtime.CommandLockTimeout(s.Deps.GenerationTimeout))
 	if !ok {
 		return
 	}
@@ -70,7 +70,7 @@ func (s Controller) handleSimActionCommand(ctx context.Context, meta *types.Mess
 		return
 	}
 
-	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, UserLockScopeSim, s.Deps.Runtime.CommandLockTimeout(s.Deps.GenerationTimeout))
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSim, s.Deps.Runtime.CommandLockTimeout(s.Deps.GenerationTimeout))
 	if !ok {
 		return
 	}
@@ -104,7 +104,7 @@ func (s Controller) handleSimResumeCommand(ctx context.Context, meta *types.Mess
 		return
 	}
 
-	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, UserLockScopeSim, s.Deps.Runtime.CommandLockTimeout(s.Deps.GenerationTimeout))
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSim, s.Deps.Runtime.CommandLockTimeout(s.Deps.GenerationTimeout))
 	if !ok {
 		return
 	}
@@ -139,7 +139,7 @@ func (s Controller) handleSimSaveCommand(ctx context.Context, meta *types.Messag
 		return
 	}
 
-	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, UserLockScopeSim, s.Deps.Runtime.CommandLockTimeout(s.Deps.GenerationTimeout))
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSim, s.Deps.Runtime.CommandLockTimeout(s.Deps.GenerationTimeout))
 	if !ok {
 		return
 	}
@@ -213,7 +213,7 @@ func (s Controller) runSimSaveCompaction(ctx context.Context, meta *types.Messag
 }
 
 func (s Controller) handleSimResetCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, UserLockScopeSim, s.Deps.GenerationTimeout+userLockSlack)
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSim, s.Deps.GenerationTimeout+userLockSlack)
 	if !ok {
 		return
 	}

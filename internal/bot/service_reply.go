@@ -175,14 +175,14 @@ func (s *Service) handleGuardFailure(ctx context.Context, meta *types.MessageCon
 			s.escalationCtl.recordViolation(ctx, meta)
 		}
 
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.safety_blocked"), replyPolicy{failureLog: "send_safety_block_message_failed"})
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.safety_blocked"), types.ReplyPolicy{FailureLog: "send_safety_block_message_failed"})
 
 		return
 	}
 
 	s.metrics.ObserveBotTemplateFailure()
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.template_failed"), replyPolicy{failureLog: "send_guard_failure_message_failed"})
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.template_failed"), types.ReplyPolicy{FailureLog: "send_guard_failure_message_failed"})
 }
 
 func shouldAttributeGuardBlockToUser(blocked *promptguard.BlockedError) bool {
@@ -216,32 +216,32 @@ func logGuardBlock(logger *slog.Logger, meta *types.MessageContext, blocked *pro
 	)
 }
 
-func (s *Service) sendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy replyPolicy) bool {
+func (s *Service) sendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
 	return s.applyReplyPolicy(s.sendReply(ctx, meta, message), meta, policy)
 }
 
-func (s *Service) sendMarkdownReplyWithPolicy(ctx context.Context, meta *types.MessageContext, markdown string, policy replyPolicy) {
+func (s *Service) sendMarkdownReplyWithPolicy(ctx context.Context, meta *types.MessageContext, markdown string, policy types.ReplyPolicy) {
 	s.applyReplyPolicy(s.sendMarkdownReply(ctx, meta, markdown), meta, policy)
 }
 
-func (s *Service) applyReplyPolicy(err error, meta *types.MessageContext, policy replyPolicy) bool {
+func (s *Service) applyReplyPolicy(err error, meta *types.MessageContext, policy types.ReplyPolicy) bool {
 	if err == nil {
-		if policy.observeSuccess != nil {
-			policy.observeSuccess(s.metrics)
+		if policy.ObserveSuccess != nil {
+			policy.ObserveSuccess(s.metrics)
 		}
 
 		return true
 	}
 
-	if policy.observeFailure != nil {
-		policy.observeFailure(s.metrics)
+	if policy.ObserveFailure != nil {
+		policy.ObserveFailure(s.metrics)
 	}
 
 	if s.logger == nil {
 		return false
 	}
 
-	failureLog := policy.failureLog
+	failureLog := policy.FailureLog
 	if failureLog == "" {
 		failureLog = "send_reply_failed"
 	}

@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
@@ -30,12 +29,8 @@ type Composer struct {
 	personaDeveloper         *persona.DeveloperParts
 	skillDeveloper           string
 	structuredOutputsEnabled bool
+	now                      func() time.Time
 }
-
-var (
-	currentTimeInKSTMu sync.RWMutex
-	currentTimeInKST   = func() time.Time { return time.Now().In(bottypes.KSTZone) }
-)
 
 const (
 	messageRoleSystem       = "system"
@@ -75,11 +70,19 @@ func (c *Composer) WithSkillDeveloper(text string) *Composer {
 	return c
 }
 
-func CurrentTimeInKSTNow() time.Time {
-	currentTimeInKSTMu.RLock()
-	defer currentTimeInKSTMu.RUnlock()
+// WithClock은 프롬프트 시간 문맥에 쓸 시계를 주입한다. 주입이 없으면 KST 현재 시각을 쓴다.
+func (c *Composer) WithClock(now func() time.Time) *Composer {
+	c.now = now
 
-	return currentTimeInKST()
+	return c
+}
+
+func (c *Composer) currentTime() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+
+	return time.Now().In(bottypes.KSTZone)
 }
 
 func (c *Composer) Compose(
@@ -271,7 +274,7 @@ func (c *Composer) loadDeveloperParts(key string) (persona.DeveloperParts, error
 
 func (c *Composer) buildTimeContextUserMessage(key string) (cliproxy.Message, error) {
 	timeContext, err := c.prompts.Render(key, map[string]string{
-		"currentTime": CurrentTimeInKSTNow().Format(promptTimeContextLayout),
+		"currentTime": c.currentTime().Format(promptTimeContextLayout),
 	})
 	if err != nil {
 		return cliproxy.Message{}, fmt.Errorf("render %s: %w", key, err)

@@ -1,40 +1,8 @@
 package config
 
 import (
-	"os"
-	"path/filepath"
-	"testing"
 	"time"
 )
-
-func writeStructuredOutputSchemaFixtureDir(t *testing.T, files map[string]string) string {
-	t.Helper()
-
-	dir := filepath.Join(t.TempDir(), "schemas")
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		t.Fatalf("MkdirAll(%q) error = %v", dir, err)
-	}
-
-	for name, content := range files {
-		path := filepath.Join(dir, name+".json")
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatalf("WriteFile(%q) error = %v", path, err)
-		}
-	}
-
-	return dir
-}
-
-func writeStructuredOutputFixtureFile(t *testing.T, name, content string) string {
-	t.Helper()
-
-	path := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatalf("WriteFile(%q) error = %v", path, err)
-	}
-
-	return path
-}
 
 func applyValidRuntimeConfig(cfg *Config) {
 	applyValidObservabilityRuntimeConfig(cfg)

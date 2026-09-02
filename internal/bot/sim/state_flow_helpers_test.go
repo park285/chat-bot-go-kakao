@@ -100,7 +100,7 @@ func (r *simTestRuntime) HandleGuardFailure(_ context.Context, _ *types.MessageC
 	r.guardFailures = append(r.guardFailures, err)
 }
 
-func (r *simTestRuntime) AcquireUserLock(context.Context, *types.MessageContext, UserLockScope, time.Duration) (func(), bool) {
+func (r *simTestRuntime) AcquireUserLock(context.Context, *types.MessageContext, types.LockScope, time.Duration) (func(), bool) {
 	if r.lockDenied {
 		return nil, false
 	}

@@ -2,39 +2,25 @@ package session
 
 import (
 	"embed"
-	"fmt"
-	"strings"
+
+	"github.com/park285/shared-go/v2/pkg/sqlutil"
 )
 
 //go:embed queries/*.sql
 var queryFS embed.FS
 
-func mustQuery(name string) string {
-	b, err := queryFS.ReadFile(name)
-	if err != nil {
-		panic(fmt.Sprintf("missing SQL asset %s: %v", name, err))
-	}
-
-	q := strings.TrimSpace(string(b))
-	if q == "" {
-		panic(fmt.Sprintf("empty SQL asset %s", name))
-	}
-
-	return q
-}
-
 var (
-	queryUpsertMetadata         = mustQuery("queries/upsert_metadata.sql")
-	queryGetMetadataByIDs       = mustQuery("queries/get_metadata_by_session_ids.sql")
-	queryResolveThread          = mustQuery("queries/resolve_thread.sql")
-	queryBindThread             = mustQuery("queries/bind_thread.sql")
-	queryDeleteThreadBinding    = mustQuery("queries/delete_thread_binding.sql")
-	queryGetMetadataBySeq       = mustQuery("queries/get_metadata_by_seq.sql")
-	queryDeleteMetadata         = mustQuery("queries/delete_metadata.sql")
-	querySetPinned              = mustQuery("queries/set_pinned.sql")
-	queryNextSeq                = mustQuery("queries/next_seq.sql")
-	queryIncrementTurnCountOnce = mustQuery("queries/increment_turn_count_once.sql")
-	queryUpdateSummary          = mustQuery("queries/update_summary.sql")
-	queryResetTurnCount         = mustQuery("queries/reset_turn_count.sql")
-	queryCountPinned            = mustQuery("queries/count_pinned.sql")
+	queryUpsertMetadata         = sqlutil.MustQuery(queryFS, "queries/upsert_metadata.sql")
+	queryGetMetadataByIDs       = sqlutil.MustQuery(queryFS, "queries/get_metadata_by_session_ids.sql")
+	queryResolveThread          = sqlutil.MustQuery(queryFS, "queries/resolve_thread.sql")
+	queryBindThread             = sqlutil.MustQuery(queryFS, "queries/bind_thread.sql")
+	queryDeleteThreadBinding    = sqlutil.MustQuery(queryFS, "queries/delete_thread_binding.sql")
+	queryGetMetadataBySeq       = sqlutil.MustQuery(queryFS, "queries/get_metadata_by_seq.sql")
+	queryDeleteMetadata         = sqlutil.MustQuery(queryFS, "queries/delete_metadata.sql")
+	querySetPinned              = sqlutil.MustQuery(queryFS, "queries/set_pinned.sql")
+	queryNextSeq                = sqlutil.MustQuery(queryFS, "queries/next_seq.sql")
+	queryIncrementTurnCountOnce = sqlutil.MustQuery(queryFS, "queries/increment_turn_count_once.sql")
+	queryUpdateSummary          = sqlutil.MustQuery(queryFS, "queries/update_summary.sql")
+	queryResetTurnCount         = sqlutil.MustQuery(queryFS, "queries/reset_turn_count.sql")
+	queryCountPinned            = sqlutil.MustQuery(queryFS, "queries/count_pinned.sql")
 )

@@ -217,7 +217,7 @@ func (h *lawControllerHarness) rejectIfBanned(meta *types.MessageContext) bool {
 	return false
 }
 
-func (h *lawControllerHarness) sendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message string, policy ReplyPolicy) bool {
+func (h *lawControllerHarness) sendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message string, policy types.ReplyPolicy) bool {
 	if h.replyErr != nil {
 		h.replyFailures++
 

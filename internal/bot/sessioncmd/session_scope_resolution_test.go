@@ -48,7 +48,7 @@ func TestSessionKeyArgs_Legacy(t *testing.T) {
 
 func TestUserLockKey_SessionScope(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
-	got := userLockKey(meta, UserLockScopeSession)
+	got := userLockKey(meta, types.LockScopeSession)
 
 	want := "bot:lock:session:room1:user1"
 	if got != want {
@@ -63,7 +63,7 @@ func TestUserLockKey_AskWithActiveSessionID(t *testing.T) {
 		UserID:          testUserID,
 		ActiveSessionID: "SID123",
 	}
-	got := userLockKey(meta, UserLockScopeAsk)
+	got := userLockKey(meta, types.LockScopeAsk)
 
 	want := "bot:lock:ask:room1:SID123:user1"
 	if got != want {
@@ -88,7 +88,7 @@ func TestUserLockKey_ImageWithActiveSessionID(t *testing.T) {
 
 func TestUserLockKey_AskLegacy(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
-	got := userLockKey(meta, UserLockScopeAsk)
+	got := userLockKey(meta, types.LockScopeAsk)
 
 	want := "bot:lock:ask:room1:thread1:user1"
 	if got != want {

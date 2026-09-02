@@ -68,9 +68,9 @@ type imageControllerHarness struct {
 	jobWG            sync.WaitGroup
 	guardErr         error
 	guardInputs      []string
-	downloadResult   *ImageDownloadResult
+	downloadResult   *types.ImageDownloadResult
 	downloadErr      error
-	downloadFn       func(context.Context, string) (*ImageDownloadResult, error)
+	downloadFn       func(context.Context, string) (*types.ImageDownloadResult, error)
 	downloadURLs     []string
 	downloadFailures []string
 }
@@ -92,7 +92,7 @@ func newImageControllerHarness(t *testing.T) *imageControllerHarness {
 		messages:       messages,
 		resolveOK:      true,
 		inlineJobs:     true,
-		downloadResult: &ImageDownloadResult{Data: []byte("image-bytes"), MIMEType: "image/jpeg"},
+		downloadResult: &types.ImageDownloadResult{Data: []byte("image-bytes"), MIMEType: "image/jpeg"},
 	}
 
 	h.logger = slog.New(slog.NewJSONHandler(&h.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
@@ -204,7 +204,7 @@ func (r imageRuntimeStub) Check(req promptguard.CheckRequest) (promptguard.Evalu
 	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
 }
 
-func (r imageRuntimeStub) DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
+func (r imageRuntimeStub) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	r.h.downloadURLs = append(r.h.downloadURLs, imageURL)
 	if r.h.downloadFn != nil {
 		return r.h.downloadFn(ctx, imageURL) //nolint:wrapcheck // test double은 주입된 error를 그대로 반환해 호출측 계약을 보존한다.
@@ -311,7 +311,7 @@ type imageAnswerCall struct {
 	prompt   string
 	data     []byte
 	mimeType string
-	images   []ImageDownloadResult
+	images   []types.ImageDownloadResult
 }
 
 type stubImageAnswerBridge struct {
@@ -326,7 +326,7 @@ func (a *stubImageAnswerBridge) SupportsVision() bool {
 	return !a.noVision
 }
 
-func (a *stubImageAnswerBridge) RunImageAnswerPipeline(_ context.Context, meta *types.MessageContext, prompt string, images []ImageDownloadResult) {
+func (a *stubImageAnswerBridge) RunImageAnswerPipeline(_ context.Context, meta *types.MessageContext, prompt string, images []types.ImageDownloadResult) {
 	a.mu.Lock()
 
 	var (
@@ -344,7 +344,7 @@ func (a *stubImageAnswerBridge) RunImageAnswerPipeline(_ context.Context, meta *
 		prompt:   prompt,
 		data:     data,
 		mimeType: mimeType,
-		images:   append([]ImageDownloadResult(nil), images...),
+		images:   append([]types.ImageDownloadResult(nil), images...),
 	})
 	a.mu.Unlock()
 

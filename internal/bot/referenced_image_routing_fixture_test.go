@@ -51,7 +51,7 @@ func newUnresolvedReplyFixture(t *testing.T) *unresolvedReplyFixture {
 	fixture := &unresolvedReplyFixture{
 		replier:      &stubReplier{},
 		observed:     &referencedImageRoutingObservedStore{store: baseObservedStore},
-		drawStates:   &referencedImageRoutingDrawStateStore{state: &draw.ImageState{Prompt: "hedgehog", Image: draw.DrawImageBlob{Data: []byte("hedgehog"), MIMEType: testMIMEImagePNG}}},
+		drawStates:   &referencedImageRoutingDrawStateStore{state: &draw.ImageState{Prompt: "hedgehog", Image: types.ImageDownloadResult{Data: []byte("hedgehog"), MIMEType: testMIMEImagePNG}}},
 		creator:      &referencedImageRoutingCreator{},
 		imageReplier: &referencedImageRoutingImageReplier{},
 	}
@@ -67,10 +67,10 @@ func newUnresolvedReplyFixture(t *testing.T) *unresolvedReplyFixture {
 			ImageThreadGraftReady: true,
 		},
 	)
-	fixture.svc.downloadImageFn = func(context.Context, string) (*image.ImageDownloadResult, error) {
+	fixture.svc.downloadImageFn = func(context.Context, string) (*types.ImageDownloadResult, error) {
 		fixture.downloadCalls++
 
-		return &image.ImageDownloadResult{Data: []byte("floor-dimensions"), MIMEType: testMIMEImageJPEG}, nil
+		return &types.ImageDownloadResult{Data: []byte("floor-dimensions"), MIMEType: testMIMEImageJPEG}, nil
 	}
 
 	return fixture
@@ -130,7 +130,7 @@ func newResolvedReplyFixture(t *testing.T) *resolvedReplyFixture {
 
 	fixture := &resolvedReplyFixture{
 		observed:     &referencedImageRoutingObservedStore{store: imageobserved.NewInMemoryStore()},
-		drawStates:   &referencedImageRoutingDrawStateStore{state: &draw.ImageState{Prompt: "unrelated previous state", Image: draw.DrawImageBlob{Data: []byte("previous-state"), MIMEType: testMIMEImagePNG}}},
+		drawStates:   &referencedImageRoutingDrawStateStore{state: &draw.ImageState{Prompt: "unrelated previous state", Image: types.ImageDownloadResult{Data: []byte("previous-state"), MIMEType: testMIMEImagePNG}}},
 		creator:      &referencedImageRoutingCreator{called: make(chan struct{}, 1)},
 		imageReplier: &referencedImageRoutingImageReplier{},
 	}
@@ -146,12 +146,12 @@ func newResolvedReplyFixture(t *testing.T) *resolvedReplyFixture {
 			ImageThreadGraftReady: true,
 		},
 	)
-	fixture.svc.downloadImageFn = func(_ context.Context, imageURL string) (*image.ImageDownloadResult, error) {
+	fixture.svc.downloadImageFn = func(_ context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 		fixture.downloadCalls++
 
 		fixture.downloadedExpectedReference = imageURL == "https://dn-m.talk.kakao.com/replied-source.jpg"
 
-		return &image.ImageDownloadResult{Data: []byte("explicit-reply-source"), MIMEType: testMIMEImageJPEG}, nil
+		return &types.ImageDownloadResult{Data: []byte("explicit-reply-source"), MIMEType: testMIMEImageJPEG}, nil
 	}
 
 	return fixture
@@ -220,8 +220,8 @@ func newThreadStateFixture(t *testing.T) *threadStateFixture {
 	fixture := &threadStateFixture{
 		observed: &referencedImageRoutingObservedStore{store: imageobserved.NewInMemoryStore()},
 		drawStates: &referencedImageRoutingDrawStateStore{states: []*draw.ImageState{
-			{Prompt: "latest generated hedgehog", Image: draw.DrawImageBlob{Data: []byte("latest-generated-state"), MIMEType: testMIMEImagePNG}},
-			{Prompt: "unexpected second lookup", Image: draw.DrawImageBlob{Data: []byte("unexpected-second-state"), MIMEType: testMIMEImagePNG}},
+			{Prompt: "latest generated hedgehog", Image: types.ImageDownloadResult{Data: []byte("latest-generated-state"), MIMEType: testMIMEImagePNG}},
+			{Prompt: "unexpected second lookup", Image: types.ImageDownloadResult{Data: []byte("unexpected-second-state"), MIMEType: testMIMEImagePNG}},
 		}},
 		creator:      &referencedImageRoutingCreator{called: make(chan struct{}, 1)},
 		imageReplier: &referencedImageRoutingImageReplier{},
@@ -238,10 +238,10 @@ func newThreadStateFixture(t *testing.T) *threadStateFixture {
 			ImageThreadGraftReady: true,
 		},
 	)
-	fixture.svc.downloadImageFn = func(context.Context, string) (*image.ImageDownloadResult, error) {
+	fixture.svc.downloadImageFn = func(context.Context, string) (*types.ImageDownloadResult, error) {
 		fixture.downloads++
 
-		return &image.ImageDownloadResult{Data: []byte("thread-root-source"), MIMEType: testMIMEImageJPEG}, nil
+		return &types.ImageDownloadResult{Data: []byte("thread-root-source"), MIMEType: testMIMEImageJPEG}, nil
 	}
 
 	return fixture

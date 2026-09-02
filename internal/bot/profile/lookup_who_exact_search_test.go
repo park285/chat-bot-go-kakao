@@ -5,6 +5,8 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
@@ -16,8 +18,8 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 			UserID:         123,
 			LatestNickname: testCurrentNick,
 			History: []iris.NicknameHistoryEntry{
-				{PreviousDisplayName: testInitialNick, CurrentDisplayName: testPastNickname, CreatedAtMs: time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).UnixMilli()},
-				{PreviousDisplayName: testPastNickname, CurrentDisplayName: testCurrentNick, CreatedAtMs: time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).UnixMilli()},
+				{PreviousDisplayName: testInitialNick, CurrentDisplayName: testPastNickname, CreatedAtMs: time.Date(2026, time.April, 24, 23, 34, 0, 0, types.KSTZone).UnixMilli()},
+				{PreviousDisplayName: testPastNickname, CurrentDisplayName: testCurrentNick, CreatedAtMs: time.Date(2026, time.April, 24, 23, 35, 0, 0, types.KSTZone).UnixMilli()},
 			},
 		}},
 	}

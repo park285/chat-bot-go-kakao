@@ -9,6 +9,7 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -20,18 +21,20 @@ type simPromptComposer struct {
 	guard                    PromptGuard
 	logger                   *slog.Logger
 	structuredOutputsEnabled bool
+	now                      func() time.Time
 }
 
-func newSimPromptComposer(prompts *prompt.Store, guard PromptGuard, logger *slog.Logger) *simPromptComposer {
-	return &simPromptComposer{prompts: prompts, guard: guard, logger: logger}
+func newSimPromptComposer(prompts *prompt.Store, guard PromptGuard, logger *slog.Logger, now func() time.Time) *simPromptComposer {
+	return &simPromptComposer{prompts: prompts, guard: guard, logger: logger, now: now}
 }
 
-func newStructuredSimPromptComposer(prompts *prompt.Store, guard PromptGuard, logger *slog.Logger) *simPromptComposer {
+func newStructuredSimPromptComposer(prompts *prompt.Store, guard PromptGuard, logger *slog.Logger, now func() time.Time) *simPromptComposer {
 	return &simPromptComposer{
 		prompts:                  prompts,
 		guard:                    guard,
 		logger:                   logger,
 		structuredOutputsEnabled: true,
+		now:                      now,
 	}
 }
 
@@ -68,7 +71,7 @@ func (c *simPromptComposer) Compose(state *simstate.SimState, sess session.Sessi
 	}
 
 	timeContext, err := c.prompts.Render("sim.time_context", map[string]string{
-		"currentTime": currentTimeInKSTNow().Format(time.TimeOnly),
+		"currentTime": c.currentTime().Format(time.TimeOnly),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("render sim time context: %w", err)
@@ -181,7 +184,7 @@ func (c *simPromptComposer) composeStructured(state *simstate.SimState, sess ses
 	}
 
 	timeContext, err := c.prompts.Render("sim.structured.time_context", map[string]string{
-		"currentTime": currentTimeInKSTNow().Format(time.TimeOnly),
+		"currentTime": c.currentTime().Format(time.TimeOnly),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("render sim structured time context: %w", err)
@@ -344,4 +347,12 @@ func (c *simPromptComposer) validatePromptBundle(messages []cliproxy.Message) er
 	}
 
 	return nil
+}
+
+func (c *simPromptComposer) currentTime() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+
+	return time.Now().In(types.KSTZone)
 }

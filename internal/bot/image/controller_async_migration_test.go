@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestHandleIncomingImageCommandReturnsWhileVisionJobRuns(t *testing.T) {
@@ -16,12 +17,12 @@ func TestHandleIncomingImageCommandReturnsWhileVisionJobRuns(t *testing.T) {
 	h := newImageControllerHarness(t)
 
 	h.inlineJobs = false
-	h.downloadFn = func(_ context.Context, _ string) (*ImageDownloadResult, error) {
+	h.downloadFn = func(_ context.Context, _ string) (*types.ImageDownloadResult, error) {
 		started <- struct{}{}
 
 		<-unblock
 
-		return &ImageDownloadResult{Data: []byte("image"), MIMEType: testMIMEImagePNG}, nil
+		return &types.ImageDownloadResult{Data: []byte("image"), MIMEType: testMIMEImagePNG}, nil
 	}
 
 	t.Cleanup(func() {
@@ -62,12 +63,12 @@ func TestImageQuestionBlocksSameSessionAskWhileVisionJobRuns(t *testing.T) {
 	h := newImageControllerHarness(t)
 
 	h.inlineJobs = false
-	h.downloadFn = func(_ context.Context, _ string) (*ImageDownloadResult, error) {
+	h.downloadFn = func(_ context.Context, _ string) (*types.ImageDownloadResult, error) {
 		started <- struct{}{}
 
 		<-unblock
 
-		return &ImageDownloadResult{Data: []byte("image"), MIMEType: testMIMEImagePNG}, nil
+		return &types.ImageDownloadResult{Data: []byte("image"), MIMEType: testMIMEImagePNG}, nil
 	}
 
 	t.Cleanup(func() {

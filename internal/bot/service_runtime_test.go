@@ -211,7 +211,7 @@ func TestAcquireUserLock_Success(t *testing.T) {
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
-	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
+	release, ok := svc.acquireUserLock(t.Context(), meta, types.LockScopeAsk, time.Minute)
 	if !ok {
 		t.Fatal("acquireUserLock() ok = false, want true")
 	}
@@ -240,14 +240,14 @@ func TestAcquireUserLock_AlreadyHeld(t *testing.T) {
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
-	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
+	release, ok := svc.acquireUserLock(t.Context(), meta, types.LockScopeAsk, time.Minute)
 	if !ok {
 		t.Fatal("first acquireUserLock() ok = false, want true")
 	}
 
 	defer release()
 
-	_, secondOK := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
+	_, secondOK := svc.acquireUserLock(t.Context(), meta, types.LockScopeAsk, time.Minute)
 	if secondOK {
 		t.Fatal("second acquireUserLock() ok = true, want false (already held)")
 	}
@@ -278,7 +278,7 @@ func TestAcquireUserLock_EmptyUserID(t *testing.T) {
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: ""}
 
-	_, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
+	_, ok := svc.acquireUserLock(t.Context(), meta, types.LockScopeAsk, time.Minute)
 	if ok {
 		t.Fatal("acquireUserLock() with empty userID ok = true, want false")
 	}
@@ -303,14 +303,14 @@ func TestAcquireUserLock_ReleaseAllowsReacquire(t *testing.T) {
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
-	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
+	release, ok := svc.acquireUserLock(t.Context(), meta, types.LockScopeAsk, time.Minute)
 	if !ok {
 		t.Fatal("first acquireUserLock() ok = false")
 	}
 
 	release()
 
-	release2, ok2 := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
+	release2, ok2 := svc.acquireUserLock(t.Context(), meta, types.LockScopeAsk, time.Minute)
 	if !ok2 {
 		t.Fatal("re-acquire after release ok = false, want true")
 	}

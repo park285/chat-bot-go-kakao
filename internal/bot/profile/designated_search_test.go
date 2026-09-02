@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -42,7 +41,7 @@ func (s *stubReplyRuntime) SendReplyWithPolicy(_ context.Context, _ *types.Messa
 
 func (s *stubReplyRuntime) RejectIfBanned(_ *types.MessageContext) bool { return s.banned }
 
-func (s *stubReplyRuntime) DownloadImage(_ context.Context, imageURL string) (*image.ImageDownloadResult, error) {
+func (s *stubReplyRuntime) DownloadImage(_ context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	s.downloadedURLs = append(s.downloadedURLs, imageURL)
 
 	if err := s.downloadErrs[imageURL]; err != nil {
@@ -63,7 +62,7 @@ func (s *stubReplyRuntime) DownloadImage(_ context.Context, imageURL string) (*i
 		mimeType = "image/jpeg"
 	}
 
-	return &image.ImageDownloadResult{Data: append([]byte(nil), data...), MIMEType: mimeType}, nil
+	return &types.ImageDownloadResult{Data: append([]byte(nil), data...), MIMEType: mimeType}, nil
 }
 
 func (s *stubReplyRuntime) SendImageReply(_ context.Context, cmd draw.ImageReplyCommand) error {

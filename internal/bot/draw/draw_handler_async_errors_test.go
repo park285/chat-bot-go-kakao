@@ -288,7 +288,7 @@ func TestHandleDrawImage_NoImagePartLogsWarning(t *testing.T) {
 func TestHandleIncomingImageDrawEdit_DownloadFailed(t *testing.T) {
 	downloadErr := errors.New("download failed")
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
-		h.downloadImage = func(context.Context, string) (*ImageDownloadResult, error) {
+		h.downloadImage = func(context.Context, string) (*types.ImageDownloadResult, error) {
 			return nil, downloadErr
 		}
 	})

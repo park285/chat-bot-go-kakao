@@ -62,8 +62,8 @@ func (s *Service) sendLoggedFailureReply(ctx context.Context, meta *types.Messag
 		)
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(messageKey), replyPolicy{
-		failureLog: failureLog,
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(messageKey), types.ReplyPolicy{
+		FailureLog: failureLog,
 	})
 }
 

@@ -32,7 +32,7 @@ func (s Controller) handleSessionDeleteCommand(ctx context.Context, meta *types.
 	}
 
 	// 세션 변경 락 획득
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, SessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession, SessionLockTimeout)
 	if !ok {
 		return
 	}
@@ -61,7 +61,7 @@ func (s Controller) deleteSessionBySeq(ctx context.Context, meta *types.MessageC
 	// 진행 중인 질문 완료를 대기하기 위해 대상 세션의 ask lock 획득
 	meta.ActiveSessionID = md.SessionID
 
-	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeAsk, SessionLockTimeout)
+	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeAsk, SessionLockTimeout)
 	if !askOK {
 		return deleteResult{Seq: seq, Failed: true}
 	}

@@ -36,9 +36,9 @@ func (c Controller) HandleLawTipCommand(ctx context.Context, meta *types.Message
 
 	c.Deps.Metrics.ObserveBotAskAccepted()
 
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, LawUsageTip, ReplyPolicy{
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, LawUsageTip, types.ReplyPolicy{
 		FailureLog: "send_law_usage_message_failed",
-		ObserveSuccess: func(metrics Metrics) {
+		ObserveSuccess: func(metrics types.ReplyObserver) {
 			metrics.ObserveBotUsageReply()
 		},
 	})
@@ -50,7 +50,7 @@ func (c Controller) HandleLawCommand(ctx context.Context, meta *types.MessageCon
 	}
 
 	if c.Deps.Runtime.IsNilLawProvider() {
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), types.ReplyPolicy{
 			FailureLog: "send_law_unavailable_message_failed",
 		})
 
@@ -61,7 +61,7 @@ func (c Controller) HandleLawCommand(ctx context.Context, meta *types.MessageCon
 		return
 	}
 
-	release, ok := c.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScope("ask"), c.Deps.Runtime.CommandLockTimeout(c.Deps.GenerationTimeout))
+	release, ok := c.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeAsk, c.Deps.Runtime.CommandLockTimeout(c.Deps.GenerationTimeout))
 	if !ok {
 		return
 	}
@@ -104,12 +104,12 @@ func (c Controller) HandleLaw(ctx context.Context, meta *types.MessageContext, q
 		return
 	}
 
-	if !c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, result.ReplyText, ReplyPolicy{
+	if !c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, result.ReplyText, types.ReplyPolicy{
 		FailureLog: "send_law_answer_failed",
-		ObserveSuccess: func(metrics Metrics) {
+		ObserveSuccess: func(metrics types.ReplyObserver) {
 			metrics.ObserveBotAnswerReply()
 		},
-		ObserveFailure: func(metrics Metrics) {
+		ObserveFailure: func(metrics types.ReplyObserver) {
 			metrics.ObserveBotReplyFailure()
 		},
 	}) {

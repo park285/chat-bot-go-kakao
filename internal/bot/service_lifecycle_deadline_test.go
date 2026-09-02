@@ -175,7 +175,7 @@ func TestCommandJobTimeoutUsesPerKindBudget(t *testing.T) {
 		want time.Duration
 	}{
 		{kind: "ask", want: 10*time.Minute + 15*time.Second},
-		{kind: string(userLockScopeImage), want: 135 * time.Second},
+		{kind: string(types.LockScopeImage), want: 135 * time.Second},
 		{kind: "law", want: 90 * time.Second},
 		{kind: "sim", want: 90 * time.Second},
 		{kind: "other", want: 45 * time.Second},

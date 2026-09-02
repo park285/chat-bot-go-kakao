@@ -11,6 +11,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw/imagecreator"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -101,7 +102,7 @@ func TestCLIProxyImageCreatorEditUsesMultipartImagesEndpoint(t *testing.T) {
 	result, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 		Prompt:            "인형을 더 많이 추가해줘",
 		SystemInstruction: testDrawSafely,
-		BaseImage:         draw.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+		BaseImage:         types.ImageDownloadResult{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
 	})
 	if err != nil {
 		t.Fatalf("GenerateImageEdit() error = %v", err)
@@ -127,7 +128,7 @@ func TestCLIProxyImageCreatorRefreshStillEditsReferenceImage(t *testing.T) {
 	result, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 		Prompt:            "반복 편집 노이즈를 줄이고 배경을 밤하늘로 바꿔줘",
 		SystemInstruction: testDrawSafely,
-		BaseImage:         draw.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+		BaseImage:         types.ImageDownloadResult{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
 		Refresh:           true,
 	})
 	if err != nil {
@@ -159,7 +160,7 @@ func TestCLIProxyImageCreatorEditMapsModerationRefusal(t *testing.T) {
 	_, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 		Prompt:            "피부를 깔끔하게 정리해줘",
 		SystemInstruction: testDrawSafely,
-		BaseImage:         draw.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+		BaseImage:         types.ImageDownloadResult{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
 	})
 	if !errors.Is(err, draw.ErrImageGenerationRefused) {
 		t.Fatalf("GenerateImageEdit() error = %v, want terminal draw.ErrImageGenerationRefused", err)

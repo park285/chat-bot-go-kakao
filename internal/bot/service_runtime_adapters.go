@@ -30,7 +30,7 @@ func (r serviceAnswerRuntime) HandleGenerationError(ctx context.Context, meta *t
 }
 
 func (r serviceAnswerRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool {
-	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
+	return r.sendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: failureLog})
 }
 
 func (r serviceAnswerRuntime) RecordQuestionUsage(ctx context.Context, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage) bool {
@@ -92,12 +92,14 @@ func (r serviceAnswerRuntime) PromptCacheKey(meta *types.MessageContext) string 
 
 func (r serviceAnswerRuntime) NewPromptComposer(meta *types.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
 	return promptcomposer.NewComposer(prompts, userTemplates, guard, logger).
+		WithClock(r.currentTime).
 		WithPersonaDeveloper(personaDeveloperParts(r.Service, meta, false)).
 		WithSkillDeveloper(skillDeveloperPrompt(r.Service))
 }
 
 func (r serviceAnswerRuntime) NewStructuredPromptComposer(meta *types.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
 	return promptcomposer.NewStructuredComposer(prompts, userTemplates, guard, logger).
+		WithClock(r.currentTime).
 		WithPersonaDeveloper(personaDeveloperParts(r.Service, meta, true)).
 		WithSkillDeveloper(skillDeveloperPrompt(r.Service))
 }
@@ -139,7 +141,7 @@ var _ contracts.Runtime = serviceAnswerRuntime{}
 type serviceSimRuntime struct{ *Service }
 
 func (r serviceSimRuntime) SendSimReply(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool {
-	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
+	return r.sendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: failureLog})
 }
 
 func (r serviceSimRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
@@ -166,8 +168,8 @@ func (r serviceSimRuntime) HandleGuardFailure(ctx context.Context, meta *types.M
 	r.handleGuardFailure(ctx, meta, err)
 }
 
-func (r serviceSimRuntime) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope sim.UserLockScope, ttl time.Duration) (func(), bool) {
-	return r.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
+func (r serviceSimRuntime) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
+	return r.acquireUserLock(ctx, meta, scope, ttl)
 }
 
 func (r serviceSimRuntime) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
@@ -238,6 +240,7 @@ func simDepsVal(s *Service) sim.Deps {
 		StructuredOutputRenderer: s.structuredOutput.renderer,
 		GenerationTimeout:        s.generationTimeout,
 		ChatModel:                s.defaultChatModel,
+		Now:                      s.currentTime,
 	}
 }
 

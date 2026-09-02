@@ -166,8 +166,8 @@ func TestServiceAskImageIncludesReferencedReplyText(t *testing.T) {
 		Options{},
 	)
 
-	svc.downloadImageFn = func(_ context.Context, imageURL string) (*image.ImageDownloadResult, error) {
-		return &image.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImageJPEG}, nil
+	svc.downloadImageFn = func(_ context.Context, imageURL string) (*types.ImageDownloadResult, error) {
+		return &types.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImageJPEG}, nil
 	}
 
 	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{

@@ -65,7 +65,7 @@ func TestHandleIncomingReferencedImageCommand_WithImageCommandRunsAnswerBridge(t
 
 	meta.CanonicalMessageID = "message:referenced"
 
-	h.downloadResult = &ImageDownloadResult{Data: []byte("referenced-image"), MIMEType: "image/jpeg"}
+	h.downloadResult = &types.ImageDownloadResult{Data: []byte("referenced-image"), MIMEType: "image/jpeg"}
 
 	handled := h.controller().HandleIncomingReferencedImageCommand(t.Context(), meta, "https://example.test/problem.jpg", parse.ParsedCommand{
 		Accepted: true,
@@ -87,7 +87,7 @@ func TestHandleIncomingObservedImageCommand_UsesObservedRootImage(t *testing.T) 
 
 	h := newImageControllerHarness(t)
 
-	h.downloadResult = &ImageDownloadResult{Data: []byte("thread-root-image"), MIMEType: testMIMEImagePNG}
+	h.downloadResult = &types.ImageDownloadResult{Data: []byte("thread-root-image"), MIMEType: testMIMEImagePNG}
 
 	ctrl := h.controller()
 

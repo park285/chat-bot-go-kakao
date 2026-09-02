@@ -6,6 +6,7 @@ import (
 	"time"
 
 	draw "github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestChainedEditUnsupportedPrimaryReturnsSentinel(t *testing.T) {
@@ -14,7 +15,7 @@ func TestChainedEditUnsupportedPrimaryReturnsSentinel(t *testing.T) {
 
 	_, err := chain.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 		Prompt:    testActionEdit,
-		BaseImage: draw.DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
+		BaseImage: types.ImageDownloadResult{Data: []byte("base"), MIMEType: testImageMimePng},
 	})
 	if !errors.Is(err, draw.ErrImageEditUnsupported) {
 		t.Fatalf("GenerateImageEdit() error = %v, want ErrImageEditUnsupported", err)

@@ -35,7 +35,7 @@ const (
 func (c Controller) downloadImageSources(
 	ctx context.Context,
 	sources []media.ImageSource,
-) ([]ImageDownloadResult, int, string, error) {
+) ([]types.ImageDownloadResult, int, string, error) {
 	downloadCtx, cancel := context.WithTimeout(ctx, workerbudget.ReferencedImageDownloadBudget)
 	defer cancel()
 
@@ -44,7 +44,7 @@ func (c Controller) downloadImageSources(
 		return nil, 0, "", fmt.Errorf("prepare referenced image media budget: %w", err)
 	}
 
-	results := make([]ImageDownloadResult, 0, len(sources))
+	results := make([]types.ImageDownloadResult, 0, len(sources))
 	totalBytes := 0
 
 	for _, source := range sources {
@@ -75,7 +75,7 @@ func (c Controller) downloadImageSources(
 	return results, totalBytes, "", nil
 }
 
-func (c Controller) downloadImageSource(ctx context.Context, source media.ImageSource, budget *media.BatchBudget) (*ImageDownloadResult, error) {
+func (c Controller) downloadImageSource(ctx context.Context, source media.ImageSource, budget *media.BatchBudget) (*types.ImageDownloadResult, error) {
 	if err := source.Validate(); err != nil {
 		return nil, fmt.Errorf("validate image source: %w", err)
 	}
@@ -110,7 +110,7 @@ func (c Controller) downloadFileImageSource(
 	ctx context.Context,
 	ref media.MediaRef,
 	budget *media.BatchBudget,
-) (*ImageDownloadResult, error) {
+) (*types.ImageDownloadResult, error) {
 	if c.Deps.MediaAssembler == nil {
 		return nil, errFileAnalysisUnsupported
 	}
@@ -128,14 +128,14 @@ func (c Controller) downloadFileImageSource(
 		return nil, fmt.Errorf("%w: %w", errFileAnalysisUnsupported, err)
 	}
 
-	return &ImageDownloadResult{Data: assembled.Data, MIMEType: assembled.MIMEType}, nil
+	return &types.ImageDownloadResult{Data: assembled.Data, MIMEType: assembled.MIMEType}, nil
 }
 
 func (c Controller) downloadImageCapabilitySource(
 	ctx context.Context,
 	ref media.MediaRef,
 	budget *media.BatchBudget,
-) (*ImageDownloadResult, error) {
+) (*types.ImageDownloadResult, error) {
 	if c.Deps.MediaAssembler == nil {
 		return nil, media.ErrMediaFormat
 	}
@@ -145,7 +145,7 @@ func (c Controller) downloadImageCapabilitySource(
 		return nil, fmt.Errorf("assemble image source: %w", err)
 	}
 
-	return &ImageDownloadResult{Data: assembled.Data, MIMEType: assembled.MIMEType}, nil
+	return &types.ImageDownloadResult{Data: assembled.Data, MIMEType: assembled.MIMEType}, nil
 }
 
 func mediaBatchBudget(sources []media.ImageSource) (*media.BatchBudget, error) {

@@ -17,21 +17,10 @@ type userLockDeps struct {
 	logger    *slog.Logger
 	metrics   botMetrics
 	messages  *messageprovider.Provider
-	sendReply func(context.Context, *types.MessageContext, string, replyPolicy) bool
+	sendReply func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool
 }
 
-type userLockScope string
-
-const (
-	userLockScopeAsk     userLockScope = "ask"
-	userLockScopeImage   userLockScope = "image"
-	userLockScopeSim     userLockScope = "sim"
-	userLockScopeDraw    userLockScope = "draw"
-	userLockScopeSummary userLockScope = "summary"
-	userLockScopeSession userLockScope = "session"
-)
-
-func resolveUserLockKey(meta *types.MessageContext, scope userLockScope) (string, error) {
+func resolveUserLockKey(meta *types.MessageContext, scope types.LockScope) (string, error) {
 	key := userLockKey(meta, scope)
 	if key == "" {
 		return "", userlock.ErrKeyUnavailable
@@ -40,7 +29,7 @@ func resolveUserLockKey(meta *types.MessageContext, scope userLockScope) (string
 	return key, nil
 }
 
-func userLockKey(meta *types.MessageContext, scope userLockScope) string {
+func userLockKey(meta *types.MessageContext, scope types.LockScope) string {
 	if meta == nil {
 		return ""
 	}
@@ -54,7 +43,7 @@ func userLockKey(meta *types.MessageContext, scope userLockScope) string {
 
 	roomID := userlock.NormalizeLockKeyPart(meta.RoomID, "room-root")
 
-	if scope == userLockScopeSession || isPaidUserLockScope(scope) {
+	if scope == types.LockScopeSession || isPaidUserLockScope(scope) {
 		return "bot:lock:" + string(scope) + ":" + roomID + ":" + userID
 	}
 
@@ -63,19 +52,19 @@ func userLockKey(meta *types.MessageContext, scope userLockScope) string {
 	return "bot:lock:" + string(scope) + ":" + roomID + ":" + threadID + ":" + userID
 }
 
-func isPaidUserLockScope(scope userLockScope) bool {
-	return scope == userLockScopeAsk || scope == userLockScopeImage || scope == userLockScopeDraw || scope == userLockScopeSummary
+func isPaidUserLockScope(scope types.LockScope) bool {
+	return scope == types.LockScopeAsk || scope == types.LockScopeImage || scope == types.LockScopeDraw || scope == types.LockScopeSummary
 }
 
 const userLockSlack = 15 * time.Second
 
 const sessionResolveLockTimeout = 5 * time.Second
 
-func (s *Service) acquireUserLock(ctx context.Context, meta *types.MessageContext, scope userLockScope, ttl time.Duration) (func(), bool) {
+func (s *Service) acquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
 	return s.userLock.acquire(ctx, meta, scope, ttl)
 }
 
-func (d *userLockDeps) acquire(ctx context.Context, meta *types.MessageContext, scope userLockScope, ttl time.Duration) (func(), bool) {
+func (d *userLockDeps) acquire(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
 	key, err := resolveUserLockKey(meta, scope)
 	if err != nil {
 		return d.rejectFailure(ctx, meta, scope, "", "bot_user_lock_key_unavailable", err)
@@ -104,20 +93,20 @@ func (d *userLockDeps) acquire(ctx context.Context, meta *types.MessageContext, 
 func (d *userLockDeps) rejectFailure(
 	ctx context.Context,
 	meta *types.MessageContext,
-	scope userLockScope,
+	scope types.LockScope,
 	key, event string,
 	err error,
 ) (func(), bool) {
 	logUserLockFailure(d.logger, meta, scope, key, event, err)
 	d.sendReply(ctx, meta,
 		d.messages.Get("bot.errors.generation_failed"),
-		replyPolicy{failureLog: "send_user_lock_failure_message_failed"},
+		types.ReplyPolicy{FailureLog: "send_user_lock_failure_message_failed"},
 	)
 
 	return nil, false
 }
 
-func logUserLockFailure(logger *slog.Logger, meta *types.MessageContext, scope userLockScope, key, event string, err error) {
+func logUserLockFailure(logger *slog.Logger, meta *types.MessageContext, scope types.LockScope, key, event string, err error) {
 	if logger == nil {
 		return
 	}
@@ -141,11 +130,11 @@ func logUserLockFailure(logger *slog.Logger, meta *types.MessageContext, scope u
 func rejectAlreadyProcessing(
 	ctx context.Context,
 	meta *types.MessageContext,
-	scope userLockScope,
+	scope types.LockScope,
 	logger *slog.Logger,
 	metrics botMetrics,
 	message string,
-	sendReplyWithPolicy func(context.Context, *types.MessageContext, string, replyPolicy) bool,
+	sendReplyWithPolicy func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool,
 ) (func(), bool) {
 	metrics.ObserveBotAlreadyProcessing()
 
@@ -161,7 +150,7 @@ func rejectAlreadyProcessing(
 
 	sendReplyWithPolicy(ctx, meta,
 		message,
-		replyPolicy{failureLog: "send_already_processing_message_failed"},
+		types.ReplyPolicy{FailureLog: "send_already_processing_message_failed"},
 	)
 
 	return nil, false
@@ -170,7 +159,7 @@ func rejectAlreadyProcessing(
 func (d *userLockDeps) newReleaseFunc(
 	ctx context.Context,
 	meta *types.MessageContext,
-	scope userLockScope,
+	scope types.LockScope,
 	key string,
 	handle userlock.Handle,
 ) func() {

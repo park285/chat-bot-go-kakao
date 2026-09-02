@@ -19,21 +19,8 @@ func (r serviceLawRuntime) RejectIfBanned(meta *types.MessageContext) bool {
 	return r.rejectIfBanned(meta)
 }
 
-func (r serviceLawRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy law.ReplyPolicy) bool {
-	botPolicy := replyPolicy{failureLog: policy.FailureLog}
-	if policy.ObserveSuccess != nil {
-		botPolicy.observeSuccess = func(m botMetrics) {
-			policy.ObserveSuccess(lawMetricsAdapter{m})
-		}
-	}
-
-	if policy.ObserveFailure != nil {
-		botPolicy.observeFailure = func(m botMetrics) {
-			policy.ObserveFailure(lawMetricsAdapter{m})
-		}
-	}
-
-	return r.sendReplyWithPolicy(ctx, meta, message, botPolicy)
+func (r serviceLawRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
+	return r.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
 func (r serviceLawRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
@@ -45,7 +32,7 @@ func (r serviceLawRuntime) ResolveActiveSessionUnderLock(ctx context.Context, me
 }
 
 func (r serviceLawRuntime) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
-	return r.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
+	return r.acquireUserLock(ctx, meta, scope, ttl)
 }
 
 func (r serviceLawRuntime) CommandLockTimeout(_ time.Duration) time.Duration {
@@ -126,7 +113,7 @@ func lawDepsVal(s *Service) law.Deps {
 		Guard:                      s.guard,
 		Messages:                   s.messages,
 		Logger:                     s.logger,
-		Metrics:                    lawMetricsAdapter{s.metrics},
+		Metrics:                    s.metrics,
 		Sessions:                   s.sessions,
 		ChatModel:                  s.defaultChatModel,
 	}
@@ -136,38 +123,4 @@ var _ law.Runtime = serviceLawRuntime{}
 
 func newLawPackageController(s *Service) law.Controller {
 	return law.Controller{Deps: lawDepsVal(s)}
-}
-
-type lawMetricsAdapter struct {
-	inner botMetrics
-}
-
-func (a lawMetricsAdapter) ObserveBotAskAccepted() {
-	if a.inner != nil {
-		a.inner.ObserveBotAskAccepted()
-	}
-}
-
-func (a lawMetricsAdapter) ObserveBotUsageReply() {
-	if a.inner != nil {
-		a.inner.ObserveBotUsageReply()
-	}
-}
-
-func (a lawMetricsAdapter) ObserveBotAnswerReply() {
-	if a.inner != nil {
-		a.inner.ObserveBotAnswerReply()
-	}
-}
-
-func (a lawMetricsAdapter) ObserveBotReplyFailure() {
-	if a.inner != nil {
-		a.inner.ObserveBotReplyFailure()
-	}
-}
-
-func (a lawMetricsAdapter) ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens, cacheWriteTokens int) {
-	if a.inner != nil {
-		a.inner.ObserveLLMGeneration(d, inputTokens, cachedInputTokens, cacheWriteTokens)
-	}
 }
