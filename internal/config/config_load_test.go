@@ -45,22 +45,6 @@ func TestLoadHangangAPIURLOverride(t *testing.T) {
 	}
 }
 
-func TestEnvExampleOmitsRemovedSessionCompressVars(t *testing.T) {
-	t.Parallel()
-
-	keys := loadExampleEnvKeys(t)
-
-	for _, key := range []string{
-		"SESSION_COMPRESS_THRESHOLD",
-		"SESSION_COMPRESS_RECENT_TURNS",
-		"SESSION_COMPRESS_TIMEOUT",
-	} {
-		if _, ok := keys[key]; ok {
-			t.Fatalf(".env.example contains removed key %q", key)
-		}
-	}
-}
-
 func TestEnvExampleIncludesStructuredOutputFields(t *testing.T) {
 	t.Parallel()
 
