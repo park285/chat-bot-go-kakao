@@ -7,7 +7,7 @@ import (
 
 const (
 	DefaultChatModel                   = "gpt-5.6-terra"
-	DefaultVertexChatModel             = "gemini-3.7-flash"
+	DefaultVertexChatModel             = "gemini-3.8-flash"
 	ChatProviderCLIProxy               = "cliproxy"
 	ChatProviderVertex                 = "vertex"
 	ImageGenerationBackendResponses    = "responses"

@@ -26,7 +26,7 @@ func TestGroundUsesEmbeddedGoogleSearchAndExtractsBoundedMetadata(t *testing.T) 
 	}
 
 	models := &stubModels{streamResponses: []streamItem{{response: terminal}}}
-	client := newClient(models, "gemini-3.7-flash", 1)
+	client := newClient(models, testVertexModel, 1)
 
 	result, err := client.Ground(t.Context(), "최신 사실을 확인해줘")
 	if err != nil {
@@ -56,7 +56,7 @@ func TestGroundWithoutSearchMetadataReturnsNonSearchedBrief(t *testing.T) {
 	models := &stubModels{streamResponses: []streamItem{{
 		response: responseChunk("검색이 필요하지 않습니다.", genai.FinishReasonStop),
 	}}}
-	client := newClient(models, "gemini-3.7-flash", 1)
+	client := newClient(models, testVertexModel, 1)
 
 	result, err := client.Ground(t.Context(), "인사")
 	if err != nil {
@@ -74,7 +74,7 @@ func TestGroundPreservesNonStopFailure(t *testing.T) {
 	models := &stubModels{streamResponses: []streamItem{{
 		response: responseChunk("partial", genai.FinishReasonSafety),
 	}}}
-	client := newClient(models, "gemini-3.7-flash", 1)
+	client := newClient(models, testVertexModel, 1)
 
 	_, err := client.Ground(t.Context(), "query")
 	if !errors.Is(err, ErrInvalidResponse) {

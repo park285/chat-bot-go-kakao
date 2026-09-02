@@ -8,7 +8,7 @@
     "chat-bot-go-kakao"
   ],
   "decided_at": "2026-08-24",
-  "summary": "ChatBotGo의 Vertex 경로는 CLIProxy subtype이나 OpenAI 호환 endpoint가 아니라 google.golang.org/genai BackendVertexAI와 Application Default Credentials를 사용하는 first-class provider다. 기본 대상은 gemini-3.7-flash, global, HIGH thinking이며 provider 자동 fallback은 두지 않는다. Gemini 3.x의 공급자 최대 context window는 1,048,576 tokens이지만 실제 대화 유지 품질을 위한 ChatBotGo session compaction 기준은 의도적으로 272,000 tokens을 사용한다. Google Search와 structured output을 한 요청에 결합하지 않고, WEB_SEARCH_MODE=native에서 동일 Vertex client가 GoogleSearch 검색 stream으로 bounded untrusted context를 만든 뒤 기존 JSON schema를 사용하는 structured final stream을 실행한다. 검색 단계 실패 시 기존 websearch.Grounder 계약대로 관측 후 ungrounded final generation을 계속하며 이를 다른 provider 성공으로 바꾸지 않는다. SearchEntryPoint.RenderedContent는 owner가 Google로부터 이 내부 1차 검색 용도에 표시 의무가 없다는 서면 확인을 받았다고 명시적으로 승인했으므로 저장하거나 Kakao reply에 전달하지 않는다.",
+  "summary": "ChatBotGo의 Vertex 경로는 CLIProxy subtype이나 OpenAI 호환 endpoint가 아니라 google.golang.org/genai BackendVertexAI와 Application Default Credentials를 사용하는 first-class provider다. 기본 대상은 gemini-3.8-flash, global, HIGH thinking이며 provider 자동 fallback은 두지 않는다. Gemini 3.x의 공급자 최대 context window는 1,048,576 tokens이지만 실제 대화 유지 품질을 위한 ChatBotGo session compaction 기준은 의도적으로 272,000 tokens을 사용한다. Google Search와 structured output을 한 요청에 결합하지 않고, WEB_SEARCH_MODE=native에서 동일 Vertex client가 GoogleSearch 검색 stream으로 bounded untrusted context를 만든 뒤 기존 JSON schema를 사용하는 structured final stream을 실행한다. 검색 단계 실패 시 기존 websearch.Grounder 계약대로 관측 후 ungrounded final generation을 계속하며 이를 다른 provider 성공으로 바꾸지 않는다. SearchEntryPoint.RenderedContent는 owner가 Google로부터 이 내부 1차 검색 용도에 표시 의무가 없다는 서면 확인을 받았다고 명시적으로 승인했으므로 저장하거나 Kakao reply에 전달하지 않는다.",
   "sources": [],
   "evidence": [
     "internal/vertexai/client_test.go",
@@ -31,6 +31,6 @@
   ],
   "supersedes": [],
   "review": {
-    "trigger": "Google의 표시 예외 범위가 철회·변경되거나 gemini-3.7-flash의 Google Search 또는 structured output 계약이 변경됨"
+    "trigger": "Google의 표시 예외 범위가 철회·변경되거나 gemini-3.8-flash의 Google Search 또는 structured output 계약이 변경됨"
   }
 }

@@ -12,6 +12,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
+const testVertexModel = "gemini-3.8-flash"
+
 type stubModels struct {
 	generateResponse *genai.GenerateContentResponse
 	generateErr      error
@@ -98,7 +100,7 @@ func TestCompleteBuildsNativeVertexRequestAndMapsResponse(t *testing.T) {
 	t.Parallel()
 
 	models := &stubModels{generateResponse: &genai.GenerateContentResponse{
-		ModelVersion: "gemini-3.7-flash-20260801",
+		ModelVersion: testVertexModel,
 		Candidates: []*genai.Candidate{{
 			FinishReason: genai.FinishReasonStop,
 			Content: &genai.Content{Parts: []*genai.Part{
@@ -114,7 +116,7 @@ func TestCompleteBuildsNativeVertexRequestAndMapsResponse(t *testing.T) {
 			TotalTokenCount:         31,
 		},
 	}}
-	client := newClient(models, "gemini-3.7-flash", 1)
+	client := newClient(models, testVertexModel, 1)
 	schema := map[string]any{"type": "object", "required": []any{"answer"}}
 
 	result, err := client.Complete(t.Context(), &cliproxy.CompletionRequest{
@@ -141,7 +143,7 @@ func TestCompleteBuildsNativeVertexRequestAndMapsResponse(t *testing.T) {
 func assertMappedCompletion(t *testing.T, result cliproxy.CompletionResult) {
 	t.Helper()
 
-	if result.Text != `{"answer":"ok"}` || result.Model != "gemini-3.7-flash-20260801" {
+	if result.Text != `{"answer":"ok"}` || result.Model != testVertexModel {
 		t.Fatalf("Complete() = %#v", result)
 	}
 
@@ -160,7 +162,7 @@ func assertCapturedVertexRequest(t *testing.T, models *stubModels) {
 func assertCapturedVertexConfig(t *testing.T, models *stubModels) {
 	t.Helper()
 
-	if models.model != "gemini-3.7-flash" || models.config == nil {
+	if models.model != testVertexModel || models.config == nil {
 		t.Fatalf("captured model/config = %q/%#v", models.model, models.config)
 	}
 
@@ -195,7 +197,7 @@ func TestCompleteStreamAccumulatesVisibleTextAndRequiresStop(t *testing.T) {
 
 	thought := responseChunk("hidden", genai.FinishReasonUnspecified)
 
-	thought.ModelVersion = "gemini-3.7-flash-20260801"
+	thought.ModelVersion = testVertexModel
 
 	thought.Candidates[0].Content.Parts[0].Thought = true
 
@@ -210,7 +212,7 @@ func TestCompleteStreamAccumulatesVisibleTextAndRequiresStop(t *testing.T) {
 		{response: responseChunk("hel", genai.FinishReasonUnspecified)},
 		{response: terminal},
 	}}
-	client := newClient(models, "gemini-3.7-flash", 1)
+	client := newClient(models, testVertexModel, 1)
 	firstTokens := 0
 
 	result, err := client.CompleteStream(t.Context(), textRequest(), func() { firstTokens++ })
@@ -218,7 +220,7 @@ func TestCompleteStreamAccumulatesVisibleTextAndRequiresStop(t *testing.T) {
 		t.Fatalf("CompleteStream() error = %v", err)
 	}
 
-	if result.Text != "hello" || result.Model != "gemini-3.7-flash-20260801" || firstTokens != 1 || result.Usage.ReasoningOutput != 4 {
+	if result.Text != "hello" || result.Model != testVertexModel || firstTokens != 1 || result.Usage.ReasoningOutput != 4 {
 		t.Fatalf("result/first tokens = %#v/%d", result, firstTokens)
 	}
 }
@@ -229,7 +231,7 @@ func TestCompleteStreamRejectsNonStopAndPreservesPartialText(t *testing.T) {
 	models := &stubModels{streamResponses: []streamItem{{
 		response: responseChunk("partial", genai.FinishReasonMaxTokens),
 	}}}
-	client := newClient(models, "gemini-3.7-flash", 1)
+	client := newClient(models, testVertexModel, 1)
 
 	result, err := client.CompleteStream(t.Context(), textRequest(), nil)
 	if !errors.Is(err, ErrInvalidResponse) || result.Text != "partial" {
@@ -243,7 +245,7 @@ func TestCompleteRedactsVertexAPIErrorMessage(t *testing.T) {
 	models := &stubModels{generateErr: genai.APIError{
 		Code: 400, Status: "INVALID_ARGUMENT", Message: "secret prompt and credential body",
 	}}
-	client := newClient(models, "gemini-3.7-flash", 1)
+	client := newClient(models, testVertexModel, 1)
 
 	_, err := client.Complete(t.Context(), textRequest())
 	if !errors.Is(err, ErrProviderRequest) || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "credential") {
@@ -257,7 +259,7 @@ func TestCompleteStreamRedactsNonAPIProviderErrorAndPreservesCancellation(t *tes
 	models := &stubModels{streamResponses: []streamItem{{
 		err: errors.New("invalid stream chunk containing secret response body"),
 	}}}
-	client := newClient(models, "gemini-3.7-flash", 1)
+	client := newClient(models, testVertexModel, 1)
 
 	_, err := client.CompleteStream(t.Context(), textRequest(), nil)
 	if !errors.Is(err, ErrProviderRequest) || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "response body") {
@@ -276,7 +278,7 @@ func TestCountInputTokensUsesSchemaAwareVertexRequest(t *testing.T) {
 	t.Parallel()
 
 	models := &stubModels{countResponse: &genai.CountTokensResponse{TotalTokens: 321}}
-	client := newClient(models, "gemini-3.7-flash", 1)
+	client := newClient(models, testVertexModel, 1)
 	req := textRequest()
 
 	req.ResponseFormat = &cliproxy.ResponseFormat{Schema: map[string]any{"type": "object"}, Strict: true}
@@ -294,7 +296,7 @@ func TestCountInputTokensUsesSchemaAwareVertexRequest(t *testing.T) {
 func TestBuildGenerationRequestRejectsInlineSearchAndUnsupportedImageReference(t *testing.T) {
 	t.Parallel()
 
-	client := newClient(&stubModels{}, "gemini-3.7-flash", 1)
+	client := newClient(&stubModels{}, testVertexModel, 1)
 	searchReq := textRequest()
 
 	searchReq.AllowWebSearch = true
