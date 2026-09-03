@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -40,6 +41,8 @@ func (h *durableTestHandler) HandleMessage(_ context.Context, message *webhook.M
 }
 
 func TestBuildIrisDurableWebhookHandler_UsesAdmissionBeforeOK(t *testing.T) {
+	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
+
 	webhookToken := testConfiguredWebhookToken
 	valkeyEnv := newTestValkeyClient(t)
 	t.Cleanup(valkeyEnv.cleanup)
@@ -87,6 +90,113 @@ func TestBuildIrisDurableWebhookHandler_UsesAdmissionBeforeOK(t *testing.T) {
 	select {
 	case <-handler.handled:
 		t.Fatal("durable admission path called in-memory handler")
+	default:
+	}
+}
+
+func TestBuildIrisDurableWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(t *testing.T) {
+	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
+
+	valkeyEnv := newTestValkeyClient(t)
+	t.Cleanup(valkeyEnv.cleanup)
+
+	handler := &durableTestHandler{admitted: make(chan *webhook.Message, 1)}
+
+	wh, err := buildIrisDurableWebhookHandler(
+		t.Context(),
+		slog.New(slog.DiscardHandler),
+		observability.NewMetrics(),
+		valkeyEnv.client,
+		&config.Config{
+			IrisWebhookToken:       testConfiguredWebhookToken,
+			IrisWebhookRequireHMAC: true,
+			WebhookEnqueueTimeout:  time.Second,
+			WebhookDedupTTL:        time.Second,
+			WebhookDedupTimeout:    time.Second,
+			WebhookMaxBodyBytes:    1 << 20,
+		},
+		handler,
+	)
+	if err != nil {
+		t.Fatalf("buildIrisDurableWebhookHandler() error = %v", err)
+	}
+
+	testutil.CloseOnCleanup(t, "wh.Close", wh.Close)
+
+	body := `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://chatbotgo.example"+webhook.PathWebhook, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Iris-Token", testConfiguredWebhookToken)
+	req.Header.Set(webhook.HeaderIrisMessageID, "mid-durable-require-hmac-1")
+
+	rec := httptest.NewRecorder()
+	wh.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("ServeHTTP() status = %d, want %d", rec.Code, http.StatusUnauthorized)
+	}
+
+	select {
+	case message := <-handler.admitted:
+		t.Fatalf("unsigned request unexpectedly admitted: %#v", message)
+	default:
+	}
+}
+
+func TestBuildIrisDurableWebhookHandlerRejectsMissingValkeyNonceOwner(t *testing.T) {
+	t.Parallel()
+
+	wh, err := buildIrisDurableWebhookHandler(
+		t.Context(),
+		slog.New(slog.DiscardHandler),
+		observability.NewMetrics(),
+		nil,
+		&config.Config{IrisWebhookToken: testConfiguredWebhookToken},
+		&durableTestHandler{},
+	)
+	if wh != nil {
+		t.Fatal("buildIrisDurableWebhookHandler() returned a handler without a Valkey nonce owner")
+	}
+
+	if err == nil || !strings.Contains(err.Error(), "valkey client is required") {
+		t.Fatalf("buildIrisDurableWebhookHandler() error = %v, want missing Valkey error", err)
+	}
+}
+
+func TestBuildIrisDurableWebhookHandler_MalformedJSONDoesNotReachAdmission(t *testing.T) {
+	valkeyEnv := newTestValkeyClient(t)
+	t.Cleanup(valkeyEnv.cleanup)
+
+	handler := &durableTestHandler{admitted: make(chan *webhook.Message, 1)}
+
+	wh, err := buildIrisDurableWebhookHandler(
+		t.Context(),
+		slog.New(slog.DiscardHandler),
+		observability.NewMetrics(),
+		valkeyEnv.client,
+		&config.Config{
+			IrisWebhookToken:      testConfiguredWebhookToken,
+			WebhookEnqueueTimeout: time.Second,
+			WebhookDedupTTL:       time.Second,
+			WebhookDedupTimeout:   time.Second,
+			WebhookMaxBodyBytes:   1 << 20,
+		},
+		handler,
+	)
+	if err != nil {
+		t.Fatalf("buildIrisDurableWebhookHandler() error = %v", err)
+	}
+
+	testutil.CloseOnCleanup(t, "wh.Close", wh.Close)
+
+	rec := serveIrisWebhookForTest(t, wh, "mid-durable-malformed-1", `{"text":"!질문 hello"`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("ServeHTTP() status = %d, want %d", rec.Code, http.StatusBadRequest)
+	}
+
+	select {
+	case message := <-handler.admitted:
+		t.Fatalf("malformed request unexpectedly admitted: %#v", message)
 	default:
 	}
 }

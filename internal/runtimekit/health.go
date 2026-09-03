@@ -62,10 +62,6 @@ type DependencyCheck struct {
 	mark func(*admin.DependencyStatus)
 }
 
-type boolDependencyPinger interface {
-	Ping(context.Context) bool
-}
-
 type errorDependencyPinger interface {
 	Ping(context.Context) error
 }
@@ -84,12 +80,6 @@ type DependencyStatusSnapshot struct {
 
 func NewDependencyCheck(name string, ok func(context.Context) bool, mark func(*admin.DependencyStatus)) DependencyCheck {
 	return DependencyCheck{name: name, ok: ok, mark: mark}
-}
-
-func NewBoolPingDependencyCheck(name string, pinger boolDependencyPinger, mark func(*admin.DependencyStatus)) DependencyCheck {
-	return NewDependencyCheck(name, func(ctx context.Context) bool {
-		return pinger != nil && pinger.Ping(ctx)
-	}, mark)
 }
 
 func NewErrorPingDependencyCheck(name string, pinger errorDependencyPinger, mark func(*admin.DependencyStatus)) DependencyCheck {

@@ -83,7 +83,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	metrics.SetStackWorkerRegistry(workerRegistry)
 
-	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, inboxRuntime, nil, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaPool, bundle.metadataPool)
+	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, inboxRuntime, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaPool, bundle.metadataPool)
 
 	app.workerRegistry = workerRegistry
 	startAppBackgroundLoops(ctx, app, cfg, bundle, valkeyClient, logger, metrics)
@@ -106,7 +106,6 @@ func newApp(
 	writerGuard *runtimekit.ValkeyWriterGuard,
 	wh *webhook.Handler,
 	webhookInbox *webhookinbox.Runtime,
-	webhookTaskPool interface{ StopAndWait() },
 	botCloser interface{ Close() error },
 	irisClient *iris.APIClient,
 	metrics *observability.Metrics,
@@ -114,23 +113,22 @@ func newApp(
 	metadataPool *pgxpool.Pool,
 ) *App {
 	app := &App{
-		cfg:             cfg,
-		logger:          logger,
-		logCloser:       logCloser,
-		webhook:         wh,
-		webhookInbox:    webhookInbox,
-		webhookTaskPool: webhookTaskPool,
-		botCloser:       botCloser,
-		metrics:         metrics,
-		traceShutdown:   traceShutdown,
-		startedAt:       time.Now().UTC(),
-		sessionStore:    sessionStore,
-		readyCache:      runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL),
-		irisClient:      irisClient,
-		valkeyClient:    valkeyClient,
-		writerGuard:     writerGuard,
-		quotaPool:       quotaPool,
-		metadataPool:    metadataPool,
+		cfg:           cfg,
+		logger:        logger,
+		logCloser:     logCloser,
+		webhook:       wh,
+		webhookInbox:  webhookInbox,
+		botCloser:     botCloser,
+		metrics:       metrics,
+		traceShutdown: traceShutdown,
+		startedAt:     time.Now().UTC(),
+		sessionStore:  sessionStore,
+		readyCache:    runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL),
+		irisClient:    irisClient,
+		valkeyClient:  valkeyClient,
+		writerGuard:   writerGuard,
+		quotaPool:     quotaPool,
+		metadataPool:  metadataPool,
 	}
 	bindInboxDiagnostics(metrics, webhookInbox)
 

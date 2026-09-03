@@ -31,24 +31,9 @@ func newReadyStatusCache() *runtimekit.ReadyStatusCache {
 	return runtimekit.NewReadyStatusCache(time.Second)
 }
 
-type noopMsgHandler struct{}
+type noopMessageAdmitter struct{}
 
-func (noopMsgHandler) HandleMessage(context.Context, *webhook.Message) {}
-
-type signalMsgHandler struct {
-	called chan *webhook.Message
-}
-
-func (h signalMsgHandler) HandleMessage(_ context.Context, msg *webhook.Message) {
-	if h.called == nil {
-		return
-	}
-
-	select {
-	case h.called <- msg:
-	default:
-	}
-}
+func (noopMessageAdmitter) AdmitMessage(context.Context, *webhook.Message) error { return nil }
 
 const (
 	testRoomID                 = "room-1"
@@ -269,8 +254,8 @@ func writeTestFile(t *testing.T, path, content string) {
 }
 
 func newTestWebhook(ctx context.Context) *webhook.Handler {
-	handler, err := iris.NewWebhookHandler(
-		noopMsgHandler{},
+	handler, err := iris.NewDurableWebhookHandler(
+		noopMessageAdmitter{},
 		webhook.WithContext(ctx),
 		webhook.WithWebhookToken("test-token"),
 		webhook.WithWebhookLogger(slog.Default()),

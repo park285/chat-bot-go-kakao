@@ -276,24 +276,7 @@ func (a *App) webhookAdmissionCloseSteps() []lifecycle.CloseStep {
 }
 
 func (a *App) workerCloseSteps() []lifecycle.CloseStep {
-	steps := make([]lifecycle.CloseStep, 0, 4)
-
-	if a.webhookTaskPool != nil {
-		steps = append(steps, lifecycle.CloseStep{
-			Name: "webhook task pool",
-			Close: func(ctx context.Context) error {
-				if ctxPool, ok := a.webhookTaskPool.(interface {
-					StopAndWaitContext(context.Context) error
-				}); ok {
-					return ctxPool.StopAndWaitContext(ctx)
-				}
-
-				a.webhookTaskPool.StopAndWait()
-
-				return nil
-			},
-		})
-	}
+	steps := make([]lifecycle.CloseStep, 0, 3)
 
 	if a.webhookInbox != nil {
 		steps = append(steps, lifecycle.CloseStep{

@@ -21,31 +21,30 @@ import (
 )
 
 type App struct {
-	cfg             *config.Config
-	logger          *slog.Logger
-	logCloser       io.Closer
-	h3Server        *http3.Server
-	metricsServer   *http.Server
-	pprofServer     *http.Server
-	webhook         *webhook.Handler
-	webhookInbox    *webhookinbox.Runtime
-	webhookTaskPool interface{ StopAndWait() }
-	botCloser       interface{ Close() error }
-	metrics         *observability.Metrics
-	traceShutdown   func(context.Context) error
-	startedAt       time.Time
-	sessionStore    appSessionManager
-	readyCache      *runtimekit.ReadyStatusCache
-	irisClient      appIrisClient
-	valkeyClient    valkey.Client
-	writerGuard     *runtimekit.ValkeyWriterGuard
-	quotaPool       *pgxpool.Pool
-	metadataPool    *pgxpool.Pool      // 세션 메타데이터용 pgx pool (nil이면 비활성화)
-	stopGhostPrune  context.CancelFunc // ghost prune goroutine 중지 (nil이면 미실행)
-	ghostPruneDone  chan struct{}      // ghost prune goroutine 종료 신호
-	stopReadyWarm   context.CancelFunc
-	readyWarmDone   chan struct{}
-	workerRegistry  *workercontract.Registry
+	cfg            *config.Config
+	logger         *slog.Logger
+	logCloser      io.Closer
+	h3Server       *http3.Server
+	metricsServer  *http.Server
+	pprofServer    *http.Server
+	webhook        *webhook.Handler
+	webhookInbox   *webhookinbox.Runtime
+	botCloser      interface{ Close() error }
+	metrics        *observability.Metrics
+	traceShutdown  func(context.Context) error
+	startedAt      time.Time
+	sessionStore   appSessionManager
+	readyCache     *runtimekit.ReadyStatusCache
+	irisClient     appIrisClient
+	valkeyClient   valkey.Client
+	writerGuard    *runtimekit.ValkeyWriterGuard
+	quotaPool      *pgxpool.Pool
+	metadataPool   *pgxpool.Pool      // 세션 메타데이터용 pgx pool (nil이면 비활성화)
+	stopGhostPrune context.CancelFunc // ghost prune goroutine 중지 (nil이면 미실행)
+	ghostPruneDone chan struct{}      // ghost prune goroutine 종료 신호
+	stopReadyWarm  context.CancelFunc
+	readyWarmDone  chan struct{}
+	workerRegistry *workercontract.Registry
 }
 
 type appIrisClient interface {
