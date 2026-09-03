@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/progress"
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -14,7 +15,29 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
+// GenerateAsk는 !질문 답변을 생성하며, streaming 경로에서는 prompt 준비와 web search grounding까지
+// 진행 알림 타이머 안에 넣어 사용자가 첫 반응을 받기까지 grounding 소요 시간만큼 더 기다리지 않게 한다.
 func (e Engine) GenerateAsk(
+	ctx context.Context,
+	meta *types.MessageContext,
+	promptText string,
+	messages []cliproxy.Message,
+) (cliproxy.CompletionResult, error) {
+	if e.Deps.StreamGen == nil {
+		return e.generateAsk(ctx, meta, promptText, messages)
+	}
+
+	answer, err := (progress.Notifier{Deps: e.Deps}).Run(ctx, meta, func() (cliproxy.CompletionResult, error) {
+		return e.generateAsk(ctx, meta, promptText, messages)
+	})
+	if err != nil {
+		return answer, fmt.Errorf("generate ask with progress notifiers: %w", err)
+	}
+
+	return answer, nil
+}
+
+func (e Engine) generateAsk(
 	ctx context.Context,
 	meta *types.MessageContext,
 	promptText string,

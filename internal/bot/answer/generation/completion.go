@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/progress"
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -60,16 +59,9 @@ func (e Engine) CompleteStream(
 	req *cliproxy.CompletionRequest,
 	protection generationprotect.GenerationProtection,
 ) (cliproxy.CompletionResult, error) {
-	answer, err := (progress.Notifier{Deps: e.Deps}).Run(ctx, meta, func() (cliproxy.CompletionResult, error) {
-		streamed, streamErr := e.Deps.StreamGen.CompleteStream(ctx, req, nil)
-		if streamErr != nil {
-			return streamed, fmt.Errorf("complete stream answer: %w", streamErr)
-		}
-
-		return streamed, nil
-	})
+	answer, err := e.Deps.StreamGen.CompleteStream(ctx, req, nil)
 	if err != nil {
-		return answer, fmt.Errorf("streaming generation: %w", err)
+		return answer, fmt.Errorf("complete stream answer: %w", err)
 	}
 
 	if validationErr := ValidateLateOutput(protection, answer.Text, req.ResponseFormat); validationErr != nil {
