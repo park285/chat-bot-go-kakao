@@ -30,7 +30,7 @@ func buildAdminRuntime(in *botBuildInput, irisClient *iris.APIClient) *adminchat
 		Runtime:    admin.BuildRuntimeSummary(in.Cfg, in.Metrics),
 		DependencyStatus: func(checkCtx context.Context) (admin.DependencyStatus, []string) {
 			irisReady := func(ctx context.Context) bool {
-				return irisDependencyReady(ctx, in.Cfg, irisClient, in.Logger)
+				return irisClient != nil && irisClient.Ping(ctx)
 			}
 			status := evaluateBotDependencyStatusWithIrisReady(checkCtx, in.ValkeyClient, in.MetadataPool, irisReady, in.QuotaPool)
 

@@ -34,10 +34,7 @@ func applyTestWorkerProfile(cfg *config.Config) {
 }
 
 func applyTestInboxWorkerProfile(cfg *config.Config, configuredWorkers int) {
-	cfg.WebhookWorkerCount = configuredWorkers
-	cfg.WebhookQueueSize = 128
 	cfg.WebhookEnqueueTimeout = 30 * time.Second
-	cfg.WebhookHandlerTimeout = 2 * time.Minute
 	cfg.WebhookDedupTTL = 16 * time.Minute
 	cfg.WebhookDedupTimeout = 200 * time.Millisecond
 	cfg.WebhookMaxBodyBytes = 1 << 20

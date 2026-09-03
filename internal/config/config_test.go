@@ -501,20 +501,20 @@ func assertLoadedWebhookConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("WebhookMaxBodyBytes = %d", cfg.WebhookMaxBodyBytes)
 	}
 
-	if cfg.WebhookWorkerCount != 16 {
-		t.Fatalf("WebhookWorkerCount = %d, want 16", cfg.WebhookWorkerCount)
+	if cfg.InboxWorkers != 16 {
+		t.Fatalf("InboxWorkers = %d, want 16", cfg.InboxWorkers)
 	}
 
-	if cfg.WebhookQueueSize != 128 {
-		t.Fatalf("WebhookQueueSize = %d, want 128", cfg.WebhookQueueSize)
+	if cfg.InboxQueueSize != 128 {
+		t.Fatalf("InboxQueueSize = %d, want 128", cfg.InboxQueueSize)
 	}
 
 	if cfg.WebhookEnqueueTimeout != 30*time.Second {
 		t.Fatalf("WebhookEnqueueTimeout = %v, want 30s", cfg.WebhookEnqueueTimeout)
 	}
 
-	if cfg.WebhookHandlerTimeout != 2*time.Minute {
-		t.Fatalf("WebhookHandlerTimeout = %v, want 2m", cfg.WebhookHandlerTimeout)
+	if cfg.InboxJobTimeout != 2*time.Minute {
+		t.Fatalf("InboxJobTimeout = %v, want 2m", cfg.InboxJobTimeout)
 	}
 
 	if cfg.WorkerProfile == nil || cfg.WorkerProfile.Loaded.Hash == "" {
@@ -574,13 +574,13 @@ func newValidSharedConfig() *Config {
 		AdminRateWindow:      time.Minute,
 		AdminAuditMaxEntries: 100,
 		AdminAuditRetention:  24 * time.Hour, DatabaseConfig: DatabaseConfig{},
-		WebhookWorkerCount:    16,
-		WebhookQueueSize:      1000,
 		WebhookEnqueueTimeout: 50 * time.Millisecond,
-		WebhookHandlerTimeout: 120 * time.Second,
 		WebhookDedupTTL:       60 * time.Second,
 		WebhookDedupTimeout:   200 * time.Millisecond,
 		WebhookMaxBodyBytes:   64 << 10,
+		InboxWorkers:          16,
+		InboxQueueSize:        1000,
+		InboxJobTimeout:       120 * time.Second,
 		HTTPReadHeaderTimeout: 5 * time.Second,
 		HTTPReadTimeout:       30 * time.Second,
 		HTTPWriteTimeout:      130 * time.Second,
