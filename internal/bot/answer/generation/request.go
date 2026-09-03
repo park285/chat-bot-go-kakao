@@ -56,11 +56,21 @@ func (e Engine) generateAsk(
 		req.ResponseFormat = e.Deps.Runtime.StructuredResponseFormat(parse.CommandAsk)
 	}
 
+	// grounding은 promptText만 입력으로 쓰므로 prompt 준비·compaction과 겹쳐 돌려 왕복을 숨긴다.
+	groundingCtx, cancelGrounding := context.WithCancel(ctx)
+	defer cancelGrounding()
+
+	awaitGrounding := e.startAskGrounding(groundingCtx, meta, promptText)
+
 	if err := e.prepareAskRequest(ctx, meta, promptText, &req); err != nil {
+		cancelGrounding()
+		awaitGrounding()
+
 		return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask request: %w", err)
 	}
 
-	grounding := e.groundAskRequest(ctx, meta, promptText, &req)
+	grounding := awaitGrounding()
+	grounding.applyTo(&req)
 
 	requestProtection, err := generationprotect.NewGenerationProtection(req.Messages)
 	if err != nil {

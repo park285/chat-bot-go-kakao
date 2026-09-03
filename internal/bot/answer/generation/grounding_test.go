@@ -123,7 +123,7 @@ func groundSuccessfully(t *testing.T) (askGrounding, cliproxy.CompletionRequest,
 	engine, runtime, metrics := newGroundingEngine(grounder, time.Second)
 	req := cliproxy.CompletionRequest{Messages: groundingTestMessages(), AllowWebSearch: true}
 
-	grounding := engine.groundAskRequest(t.Context(), &types.MessageContext{}, "질문", &req)
+	grounding := groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
 	if !grounding.applied {
 		t.Fatal("grounding.applied = false, want true")
 	}
@@ -202,7 +202,7 @@ func TestGroundAskRequestFailureContinuesUngrounded(t *testing.T) {
 	original := groundingTestMessages()
 	req := cliproxy.CompletionRequest{Messages: slices.Clone(original), AllowWebSearch: true}
 
-	grounding := engine.groundAskRequest(t.Context(), &types.MessageContext{}, "질문", &req)
+	grounding := groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
 
 	if grounding.applied || !slices.Equal(req.Messages, original) || !req.AllowWebSearch {
 		t.Fatalf("grounding = %+v request = %+v, want untouched request with AllowWebSearch left true", grounding, req)
@@ -251,7 +251,7 @@ func TestGroundAskRequestNoSearchSkipsInjection(t *testing.T) {
 			original := groundingTestMessages()
 			req := cliproxy.CompletionRequest{Messages: slices.Clone(original)}
 
-			grounding := engine.groundAskRequest(t.Context(), &types.MessageContext{}, "질문", &req)
+			grounding := groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
 
 			if grounding.applied || !slices.Equal(req.Messages, original) {
 				t.Fatalf("grounding = %+v messages = %+v, want untouched request", grounding, req.Messages)
@@ -275,7 +275,7 @@ func TestGroundAskRequestNilGrounderLeavesRequestUnchanged(t *testing.T) {
 	original := groundingTestMessages()
 	req := cliproxy.CompletionRequest{Messages: slices.Clone(original)}
 
-	grounding := engine.groundAskRequest(t.Context(), &types.MessageContext{}, "질문", &req)
+	grounding := groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
 
 	if grounding.applied || !slices.Equal(req.Messages, original) {
 		t.Fatalf("grounding = %+v messages = %+v, want untouched request", grounding, req.Messages)
@@ -299,7 +299,7 @@ func TestGroundAskRequestMetricsWithoutGroundingObserver(t *testing.T) {
 	}}
 	req := cliproxy.CompletionRequest{Messages: groundingTestMessages()}
 
-	grounding := engine.groundAskRequest(t.Context(), &types.MessageContext{}, "질문", &req)
+	grounding := groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
 
 	if grounding.applied {
 		t.Fatal("grounding.applied = true, want false after failure with nil metrics")
@@ -337,7 +337,7 @@ func TestGroundAskRequestPropagatesTimeout(t *testing.T) {
 			req := cliproxy.CompletionRequest{Messages: groundingTestMessages()}
 			startedAt := time.Now()
 
-			engine.groundAskRequest(t.Context(), &types.MessageContext{}, "질문", &req)
+			groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
 
 			if !hasDeadline {
 				t.Fatal("grounder ctx has no deadline, want grounding timeout")
@@ -370,7 +370,7 @@ func TestGroundAskRequestKeepsShorterParentDeadline(t *testing.T) {
 	engine, runtime, _ := newGroundingEngine(grounder, time.Minute)
 	req := cliproxy.CompletionRequest{Messages: groundingTestMessages()}
 
-	grounding := engine.groundAskRequest(parentCtx, &types.MessageContext{}, "질문", &req)
+	grounding := groundAndApply(parentCtx, engine, &types.MessageContext{}, &req)
 
 	if grounding.applied || !errors.Is(seenErr, context.DeadlineExceeded) {
 		t.Fatalf("grounding = %+v seenErr = %v, want parent deadline to cancel grounder", grounding, seenErr)
@@ -378,5 +378,88 @@ func TestGroundAskRequestKeepsShorterParentDeadline(t *testing.T) {
 
 	if !slices.Equal(runtime.stages, []string{"web_search_grounding_failed"}) {
 		t.Fatalf("stages = %v, want failed stage", runtime.stages)
+	}
+}
+
+// groundAndApply는 프로덕션 경로와 같은 순서로 grounding을 실행하고 결과를 요청에 적용한다.
+func groundAndApply(
+	ctx context.Context,
+	engine Engine,
+	meta *types.MessageContext,
+	req *cliproxy.CompletionRequest,
+) askGrounding {
+	grounding := engine.startAskGrounding(ctx, meta, "질문")()
+	grounding.applyTo(req)
+
+	return grounding
+}
+
+func TestStartAskGroundingRunsWhileCallerPreparesRequest(t *testing.T) {
+	t.Parallel()
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+
+	grounder := stubGrounder{ground: func(context.Context, string) (websearch.Result, error) {
+		close(entered)
+		<-release
+
+		return websearch.Result{}, nil
+	}}
+
+	engine, _, _ := newGroundingEngine(grounder, time.Minute)
+	await := engine.startAskGrounding(t.Context(), &types.MessageContext{}, "질문")
+
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("grounder did not start while the caller was still running")
+	}
+
+	close(release)
+	await()
+}
+
+func TestStartAskGroundingAwaitReturnsAfterCancel(t *testing.T) {
+	t.Parallel()
+
+	grounder := stubGrounder{ground: func(ctx context.Context, _ string) (websearch.Result, error) {
+		<-ctx.Done()
+
+		return websearch.Result{}, ctx.Err()
+	}}
+
+	engine, _, _ := newGroundingEngine(grounder, time.Minute)
+	ctx, cancel := context.WithCancel(t.Context())
+	await := engine.startAskGrounding(ctx, &types.MessageContext{}, "질문")
+
+	cancel()
+
+	awaited := make(chan askGrounding, 1)
+
+	go func() { awaited <- await() }()
+
+	select {
+	case grounding := <-awaited:
+		if grounding.applied {
+			t.Fatalf("grounding = %+v, want unapplied grounding after cancel", grounding)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("await did not return after the grounding context was canceled")
+	}
+}
+
+func TestStartAskGroundingWithoutGrounderAwaitsImmediately(t *testing.T) {
+	t.Parallel()
+
+	engine, runtime, metrics := newGroundingEngine(nil, time.Minute)
+
+	grounding := engine.startAskGrounding(t.Context(), &types.MessageContext{}, "질문")()
+	if grounding.applied {
+		t.Fatalf("grounding = %+v, want unapplied grounding without a grounder", grounding)
+	}
+
+	if len(runtime.stages) != 0 || len(metrics.statuses) != 0 {
+		t.Fatalf("stages = %v metrics = %v, want no observations without grounder", runtime.stages, metrics.statuses)
 	}
 }
