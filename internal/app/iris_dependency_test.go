@@ -34,7 +34,6 @@ func TestIrisDependencyReadyUsesStartupClient(t *testing.T) {
 	if got := stub.pings.Load(); got != 1 {
 		t.Fatalf("reused client pings = %d, want 1", got)
 	}
-
 }
 
 func TestIrisDependencyReadyFailsClosedWithoutStartupClient(t *testing.T) {
