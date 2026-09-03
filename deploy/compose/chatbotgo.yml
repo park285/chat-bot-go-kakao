@@ -120,6 +120,9 @@ services:
       CLIPROXY_API_KEY_FILE: ${CLIPROXY_API_KEY_FILE:-}
       CLIPROXY_PROVIDER: ${CLIPROXY_PROVIDER:-}
       CLIPROXY_MODEL_CONTEXT_WINDOW_FALLBACK: ${CLIPROXY_MODEL_CONTEXT_WINDOW_FALLBACK:-}
+      # 답변 provider 조합은 배포 계약이라 여기서 고정한다. compose environment는 env_file보다 우선하므로
+      # bot.env·common.env에 같은 이름의 이전 값이 남아 있어도 런타임에는 아래 값만 적용된다.
+      # 그 파일들의 값을 읽고 런타임 구성을 판단하지 말고, 이 블록을 권위로 볼 것.
       CHAT_PROVIDER: vertex
       CHAT_MODEL: gemini-3.8-flash
       WEB_SEARCH_MODE: native
