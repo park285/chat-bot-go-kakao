@@ -5,10 +5,10 @@ Requires=docker.service
 Wants=network-online.target
 
 [Service]
-User=kapu
-Group=kapu
+User=ubuntu
+Group=ubuntu
 Type=oneshot
-WorkingDirectory=/home/kapu/work/iris-stack/chat-bot-go-kakao
+WorkingDirectory=/opt/iris-stack/cbgk/chat-bot-go-kakao
 ExecStartPre=/usr/bin/env bash scripts/chatbotgo-host-ready.sh
 ExecStart=/usr/bin/env bash scripts/chatbotgo-compose.sh --infra up -d postgres valkey
 ExecStop=/usr/bin/env bash scripts/chatbotgo-compose.sh --infra down --timeout 60

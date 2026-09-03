@@ -2,12 +2,12 @@
 Description=ChatBotGo daily log rollup into archive tar.gz
 
 [Service]
-User=kapu
-Group=kapu
+User=ubuntu
+Group=ubuntu
 Type=oneshot
-WorkingDirectory=/home/kapu/work/iris-stack/chat-bot-go-kakao
-Environment=LOG_ROOT=/home/kapu/work/iris-stack/chat-bot-go-kakao/logs
-ExecStart=/home/kapu/work/iris-stack/chat-bot-go-kakao/scripts/logs/daily-rollup-logs.sh once
+WorkingDirectory=/opt/iris-stack/cbgk/chat-bot-go-kakao
+Environment=LOG_ROOT=/opt/iris-stack/cbgk/chat-bot-go-kakao/logs
+ExecStart=/usr/bin/env bash scripts/logs/daily-rollup-logs.sh once
 UMask=0027
 Nice=10
 IOSchedulingClass=best-effort

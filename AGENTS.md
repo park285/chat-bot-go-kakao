@@ -18,7 +18,7 @@ Use the repository as a user-controlled automation and memory system that integr
 2. Use `./scripts/pre-commit-go-checks.sh` as the standard verification gate.
 3. Use `docker compose -f deploy/compose/infra.yml up -d valkey postgres` before local service runs when backing services are needed.
 4. Use `./scripts/chatbotgo-redeploy.sh` for deployment or restart work when the user explicitly requests redeploy operations.
-5. Treat `/home/kapu/work/stack-secrets/` as the production static-secret master and `hosts/kapu/manifest` as the mode/uid/gid authority. The host mirror is `/etc/stack-secrets/chatbotgo`; local `.env*` paths are development-only.
+5. Treat `/home/kapu/work/stack-secrets/` as the production static-secret master and `hosts/kt032/manifest` as the mode/uid/gid authority. The host mirror is `/etc/stack-secrets/chatbotgo`; local `.env*` paths are development-only.
 6. Keep CI weight placement fixed — do not regress it: the local pre-push gate (`scripts/ci/pre-push-gate.sh`) owns ALL verification (canonical build, race tests, full `go test` backed by an ephemeral digest-pinned PostgreSQL container so `TEST_DATABASE_URL`-gated DB-integration tests actually run instead of self-skipping — `RUN_DB_TESTS=false` opts out for emergencies, while an inherited `TEST_DATABASE_URL` is rejected unless a dedicated disposable server is explicitly selected with `ALLOW_EXTERNAL_TEST_DB=true` — govulncheck, plus the check-workflow-secrets and shell-syntax sweep moved from the old remote fast gate). Both GitHub Actions workflows (`ci.yml`, `security.yml`) are `workflow_dispatch:`-only and run manually on demand (the Actions budget is exhausted); do not add `push`, `pull_request`, or `schedule` triggers without restoring the matching local coverage.
 
 ## Verification Commands
@@ -45,10 +45,10 @@ go run ./cmd/bot
 
 ## Static Secret Runtime
 
-- `/home/kapu/work/stack-secrets/hosts/kapu/chatbotgo` mirrors to `/etc/stack-secrets/chatbotgo`; `hosts/kapu/manifest` owns file modes and identities.
+- `/home/kapu/work/stack-secrets/hosts/kt032/chatbotgo` mirrors to `/etc/stack-secrets/chatbotgo` on the `kt032` runtime host; `hosts/kt032/manifest` owns file modes and identities. `tools/sync-host.sh` copies that manifest byte-identically to `/etc/stack-secrets/manifest`, which is the only copy a runtime-host tool can read.
 - Current Compose inputs are `/etc/stack-secrets/chatbotgo/common.env` and `/etc/stack-secrets/chatbotgo/bot.env`. `kimi.env` may remain as rollback/reference material but is not consumed by `bot-chatbotgo`.
 - Containers bind-mount the host mirror read-only while preserving internal `/run/chatbotgo/...` paths for certificate and secret-file consumers.
-- Change the static master first, apply it through `tools/sync-host.sh kapu --apply` under the `stack-secrets-operations` approval gate, then recreate only the affected consumer under separate approval.
+- Change the static master first, apply it through `tools/sync-host.sh kt032 --apply` under the `stack-secrets-operations` approval gate, then recreate only the affected consumer under separate approval.
 - Verify secret migration or boot recovery without printing values: use manifest rows, `stat`, `docker compose ... config --quiet`, and service health checks rather than dumping env contents.
 
 ## Key Runtime Decisions
