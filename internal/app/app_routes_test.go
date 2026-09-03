@@ -360,11 +360,13 @@ func adminRoutesTestConfig() *config.Config {
 		AdminRateLimit:       10,
 		AdminRateWindow:      time.Minute,
 		AdminAuditMaxEntries: 100,
-		AdminAuditRetention:  24 * time.Hour, IrisTransport: "h3",
-		WebhookWorkerCount: 16,
-		WebhookQueueSize:   1000,
-
-		WebhookHandlerTimeout: 30 * time.Second, HTTPShutdownTimeout: 10 * time.Second, GuardEnabled: true,
+		AdminAuditRetention:  24 * time.Hour,
+		IrisTransport:        "h3",
+		InboxWorkers:         16,
+		InboxQueueSize:       1000,
+		InboxJobTimeout:      30 * time.Second,
+		HTTPShutdownTimeout:  10 * time.Second,
+		GuardEnabled:         true,
 	}
 }
 

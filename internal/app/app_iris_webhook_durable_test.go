@@ -58,10 +58,11 @@ func TestBuildIrisDurableWebhookHandler_UsesAdmissionBeforeOK(t *testing.T) {
 		observability.NewMetrics(),
 		valkeyEnv.client,
 		&config.Config{
-			IrisWebhookToken:   webhookToken,
-			WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Second,
-			WebhookHandlerTimeout: time.Second, WebhookDedupTTL: time.Second,
-			WebhookDedupTimeout: time.Second, WebhookMaxBodyBytes: 1 << 20,
+			IrisWebhookToken:      webhookToken,
+			WebhookEnqueueTimeout: time.Second,
+			WebhookDedupTTL:       time.Second,
+			WebhookDedupTimeout:   time.Second,
+			WebhookMaxBodyBytes:   1 << 20,
 		},
 		handler,
 	)
@@ -218,10 +219,11 @@ func TestBuildIrisDurableWebhookHandler_SkipsDeadHandlerWarning(t *testing.T) {
 		observability.NewMetrics(),
 		valkeyEnv.client,
 		&config.Config{
-			IrisWebhookToken:   webhookToken,
-			WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Second,
-			WebhookHandlerTimeout: time.Second, WebhookDedupTTL: time.Second,
-			WebhookDedupTimeout: time.Second, WebhookMaxBodyBytes: 1 << 20,
+			IrisWebhookToken:      webhookToken,
+			WebhookEnqueueTimeout: time.Second,
+			WebhookDedupTTL:       time.Second,
+			WebhookDedupTimeout:   time.Second,
+			WebhookMaxBodyBytes:   1 << 20,
 		},
 		handler,
 	)

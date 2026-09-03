@@ -120,10 +120,7 @@ type DatabaseConfig struct {
 }
 
 type WebhookConfig struct {
-	WebhookWorkerCount    int
-	WebhookQueueSize      int
 	WebhookEnqueueTimeout time.Duration
-	WebhookHandlerTimeout time.Duration
 	WebhookDedupTTL       time.Duration
 	WebhookDedupTimeout   time.Duration
 	WebhookMaxBodyBytes   int64

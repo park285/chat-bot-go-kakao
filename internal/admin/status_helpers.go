@@ -35,7 +35,7 @@ func BuildRuntimeSummary(cfg *config.Config, metrics *observability.Metrics) Run
 		GuardEnabled:          cfg.GuardEnabled,
 		StackWorkerProfile:    buildStackWorkerProfileSummary(cfg),
 		SessionMaxTurns:       cfg.Session.MaxTurns,
-		HandlerTimeout:        cfg.WebhookHandlerTimeout.String(),
+		HandlerTimeout:        cfg.InboxJobTimeout.String(),
 		ShutdownTimeout:       cfg.HTTPShutdownTimeout.String(),
 		WorkerShutdownTimeout: cfg.WorkerShutdownTimeout.String(),
 		Transport:             cfg.IrisTransport,

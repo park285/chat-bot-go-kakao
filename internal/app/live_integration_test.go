@@ -177,12 +177,13 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			DatabaseURL:          databaseURL,
 			DatabaseMaxOpenConns: 4,
 		}, WebhookConfig: config.WebhookConfig{
-			WebhookWorkerCount:    1,
-			WebhookQueueSize:      8,
 			WebhookEnqueueTimeout: 100 * time.Millisecond,
-			WebhookHandlerTimeout: 3 * time.Second,
 			WebhookDedupTTL:       time.Minute,
 			WebhookDedupTimeout:   100 * time.Millisecond,
+		}, WorkerJobConfig: config.WorkerJobConfig{
+			InboxWorkers:    1,
+			InboxQueueSize:  8,
+			InboxJobTimeout: 3 * time.Second,
 		}, HTTPServerConfig: config.HTTPServerConfig{
 			HTTPReadHeaderTimeout: 5 * time.Second,
 			HTTPIdleTimeout:       30 * time.Second,

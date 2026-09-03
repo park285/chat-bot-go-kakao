@@ -286,10 +286,7 @@ func applyBotWorkerProfile(cfg *Config, profile *BotWorkerProfile) {
 }
 
 func applyInboxWorkerProfile(cfg *Config, profile *BotWorkerProfile, inbox workercontract.WorkerProfile) {
-	cfg.WebhookWorkerCount = inbox.Executor.ConfiguredWorkers
-	cfg.WebhookQueueSize = int(profile.WebhookInbox.PrefetchCapacity)
 	cfg.WebhookEnqueueTimeout = durationMS(profile.WebhookInbox.AdmitTimeoutMS)
-	cfg.WebhookHandlerTimeout = durationMS(fixedDurationMS(inbox.Executor.AttemptTimeout))
 	cfg.WebhookDedupTTL = durationMS(profile.WebhookInbox.DedupTTLMS)
 	cfg.WebhookDedupTimeout = durationMS(profile.WebhookInbox.DedupTimeoutMS)
 	cfg.WebhookMaxBodyBytes = profile.WebhookInbox.MaxBodyBytes
