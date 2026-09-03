@@ -40,6 +40,12 @@ const (
 	replyKindMarkdown = "markdown"
 )
 
+// 이 간격은 text·markdown reply의 전달 확인에만 쓰인다. 실측상 그 확인은 0.5~0.9초에 끝나므로
+// (chat_bot_answer_delivery_phase_duration_seconds phase=iris_confirmation) 이미지용 300ms 간격은
+// 확인 시점을 최대 그만큼 늦춘다. 전달이 훨씬 오래 걸리는 이미지 확인은 별도 타입인
+// image.ConfirmedIrisImageReplySender가 폴링 부하를 아끼려고 300ms를 유지한다.
+const defaultTextReplyPollInterval = 100 * time.Millisecond
+
 var (
 	_ draw.ReplySender             = (*Sender)(nil)
 	_ draw.OrderedImageReplySender = (*Sender)(nil)
@@ -49,7 +55,7 @@ func NewSender(c Client) *Sender {
 	return &Sender{
 		client:       c,
 		retry:        defaultRetryPolicy(),
-		pollInterval: image.DefaultImageReplyPollInterval,
+		pollInterval: defaultTextReplyPollInterval,
 		pollTimeout:  image.DefaultImageReplyPollTimeout,
 	}
 }
