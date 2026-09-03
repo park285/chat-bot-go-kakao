@@ -16,14 +16,6 @@ import (
 
 const testComponentValkey = "valkey"
 
-type runtimekitBoolPinger struct {
-	ok bool
-}
-
-func (p runtimekitBoolPinger) Ping(context.Context) bool {
-	return p.ok
-}
-
 type runtimekitErrorPinger struct {
 	err error
 }
@@ -88,10 +80,6 @@ func TestEvaluateDependencyStatusChecks(t *testing.T) {
 		NewDependencyCheck("quota", nil, func(deps *admin.DependencyStatus) {
 			deps.QuotaDB = true
 		}),
-		NewBoolPingDependencyCheck("valkey", runtimekitBoolPinger{ok: true}, func(deps *admin.DependencyStatus) {
-			deps.Valkey = true
-		}),
-		NewBoolPingDependencyCheck("nil-bool", nil, nil),
 		NewErrorPingDependencyCheck("error-ok", runtimekitErrorPinger{}, func(deps *admin.DependencyStatus) {
 			deps.Valkey = true
 		}),
@@ -106,7 +94,7 @@ func TestEvaluateDependencyStatusChecks(t *testing.T) {
 		t.Fatalf("EvaluateDependencyStatus() deps = %#v, want failed checks unmarked", result.Deps)
 	}
 
-	wantProblems := []string{"iris", "quota", "nil-bool", "error-fail"}
+	wantProblems := []string{"iris", "quota", "error-fail"}
 	if !reflect.DeepEqual(result.Problems, wantProblems) {
 		t.Fatalf("EvaluateDependencyStatus() problems = %#v, want %#v", result.Problems, wantProblems)
 	}

@@ -16,32 +16,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
-func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, handler webhook.MessageHandler, taskPool webhook.TaskPool) (*webhook.Handler, error) {
-	webhookOptions, err := irisWebhookOptions(ctx, logger, metrics, valkeyClient, cfg)
-	if err != nil {
-		return nil, fmt.Errorf("configure Iris webhook: %w", err)
-	}
-
-	webhookOptions = append(webhookOptions,
-		webhook.WithMessageDeduplicator(valkeydedup.NewMessageDeduplicator(valkeyClient)),
-		webhook.WithWorkerCount(cfg.WebhookWorkerCount),
-		webhook.WithQueueSize(cfg.WebhookQueueSize),
-		webhook.WithEnqueueTimeout(cfg.WebhookEnqueueTimeout),
-		webhook.WithHandlerTimeout(cfg.WebhookHandlerTimeout),
-	)
-
-	if taskPool != nil {
-		webhookOptions = append(webhookOptions, webhook.WithTaskPool(taskPool))
-	}
-
-	wh, err := iris.NewWebhookHandler(handler, webhookOptions...)
-	if err != nil {
-		return nil, fmt.Errorf("new iris webhook handler: %w", err)
-	}
-
-	return wh, nil
-}
-
 func buildIrisDurableWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, admitter webhook.MessageAdmitter) (*webhook.Handler, error) {
 	webhookOptions, err := irisWebhookOptions(ctx, logger, metrics, valkeyClient, cfg)
 	if err != nil {
