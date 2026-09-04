@@ -7,10 +7,30 @@
 
 ## 미출시
 
+## v2.0.0 - 2026-09-04
+
+### 호환성이 깨지는 변경
+
+- Iris webhook 발신자가 지원하지 않는 ChatBotGo H3 client-certificate 인증과
+  `CHATBOTGO_H3_CLIENT_CA_FILE`, `CHATBOTGO_H3_REQUIRE_CLIENT_CERT` 설정을 제거합니다.
+  서버 TLS와 필수 HMAC v2 검증은 유지합니다.
+- 비내구 webhook 실행 경로를 제거하고 PostgreSQL durable admission, dedup과 reply outbox만
+  production 경로로 사용합니다.
+
+### 추가
+
+- Toss 주식 카드 명령과 별칭 rulepack을 추가하고 회사·상품·심볼 충돌 우선순위를 한 owner에
+  결속합니다.
+- 첫 진행 응답과 Iris reply confirmation의 end-to-end latency를 계측합니다.
+
 ### 변경
 
-- Iris webhook 발신자가 지원하지 않는 ChatBotGo H3 client-certificate 인증을 제거했습니다.
-  서버 TLS와 필수 HMAC v2 검증은 유지합니다.
+- 기본 Vertex 모델을 Gemini 3.8 Flash로 갱신하고 web grounding 준비와 진행 알림을 병렬화합니다.
+- kt032 systemd identity·경로와 static-secret manifest 권위를 실제 runtime topology에 맞춥니다.
+- Go toolchain을 `1.27.1`로 올리고 OpenTelemetry, OpenAI·GenAI, gRPC와 container builder
+  dependency graph를 갱신합니다.
+- Iris client와 lifecycle·webhook 구성의 중복 조립 경로를 제거하고 `iris-client-go v2.4.2`,
+  `shared-go v2.5.0`에 고정합니다.
 
 ## v1.5.0 - 2026-08-29
 
