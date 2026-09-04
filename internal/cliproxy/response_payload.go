@@ -146,7 +146,6 @@ func (c *Client) buildResponseRequestPayload(req *CompletionRequest, mode respon
 	}
 
 	model := c.resolvedModel(req)
-	temperature := fixedCompletionTemperature
 	// input_tokens 엔드포인트는 캐시 필드를 계약에 두지 않고 토큰 수도 캐시와 무관하므로 stream만 켠다.
 	cacheable := mode == responsePayloadStream && modelSupportsExplicitPromptCache(model)
 
@@ -157,12 +156,13 @@ func (c *Client) buildResponseRequestPayload(req *CompletionRequest, mode respon
 	}
 
 	payload := map[string]any{
-		"model":       model,
-		"input":       input,
-		"temperature": temperature,
+		"model": model,
+		"input": input,
 	}
 
+	// temperature와 stream은 /responses 전용이다. input_tokens 계약에는 없어 400 unknown_parameter로 거부된다.
 	if mode == responsePayloadStream {
+		payload["temperature"] = fixedCompletionTemperature
 		payload["stream"] = true
 	}
 
@@ -179,10 +179,15 @@ func (c *Client) buildResponseRequestPayload(req *CompletionRequest, mode respon
 		}
 	}
 
-	c.applyStreamWebSearchPayload(payload, req)
+	c.applyStreamWebSearchPayload(payload, req, mode)
 	c.applyStreamResponseFormatPayload(payload, req)
 	c.applyStreamReasoningPayload(payload, req)
-	c.applyStreamCacheKeyPayload(payload, req)
+
+	// prompt_cache_key도 input_tokens 계약 밖이다.
+	if mode == responsePayloadStream {
+		c.applyStreamCacheKeyPayload(payload, req)
+	}
+
 	c.applyStreamPromptCacheOptionsPayload(payload, cacheable)
 
 	return payload, nil

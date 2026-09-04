@@ -7,6 +7,22 @@
 
 ## 미출시
 
+### 수정
+
+- `/responses/input_tokens` 요청 본문에서 `temperature`, `prompt_cache_key`, `max_tool_calls`를
+  제거합니다. 이 세 필드는 해당 엔드포인트 계약에 없어 OpenAI가 `400 unknown_parameter`로
+  거부하며, `CountInputTokens` 실패는 우아하게 스킵되지 않고 `!질문` 경로 전체를 중단시킵니다.
+  `/responses` 스트리밍 본문의 필드 집합은 그대로 유지합니다.
+
+### 변경
+
+- `deploy/compose/chatbotgo.yml`이 `CHAT_PROVIDER`와 `CHAT_MODEL`을 새 보간 입력
+  `CHATBOTGO_CHAT_PROVIDER` / `CHATBOTGO_CHAT_MODEL`에서 받습니다. 기본값은 기존 운영값
+  (`vertex` / `gemini-3.8-flash`)이라 동작이 바뀌지 않으며, CLIProxy 경유와 OpenAI
+  직결(`https://api.openai.com/v1`) 사이를 코드 변경 없이 왕복 전환할 수 있습니다.
+  `CHAT_*`가 아닌 전용 이름을 쓰는 이유는 `common.env`에 남은 이전 실험 값이 재배포만으로
+  누출되는 것을 막기 위해서입니다. 두 값은 한 쌍이므로 함께 바꿔야 합니다.
+
 ## v2.0.0 - 2026-09-04
 
 ### 호환성이 깨지는 변경

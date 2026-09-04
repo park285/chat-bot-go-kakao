@@ -6,7 +6,7 @@ import (
 	"github.com/openai/openai-go/v3/shared"
 )
 
-func (c *Client) applyStreamWebSearchPayload(payload map[string]any, req *CompletionRequest) {
+func (c *Client) applyStreamWebSearchPayload(payload map[string]any, req *CompletionRequest, mode responsePayloadMode) {
 	if req == nil || !req.AllowWebSearch {
 		return
 	}
@@ -17,12 +17,13 @@ func (c *Client) applyStreamWebSearchPayload(payload map[string]any, req *Comple
 		toolChoice = toolChoiceRequired
 	}
 
-	payload["tool_choice"] = toolChoice
-	payload["tools"] = []map[string]any{{payloadFieldType: responseToolTypeWebSearch}}
-	payload["parallel_tool_calls"] = false
+	payload[payloadFieldToolChoice] = toolChoice
+	payload[payloadFieldTools] = []map[string]any{{payloadFieldType: responseToolTypeWebSearch}}
+	payload[payloadFieldParallelToolCalls] = false
 
-	if req.MaxToolCalls > 0 {
-		payload["max_tool_calls"] = req.MaxToolCalls
+	// max_tool_calls는 /responses 전용이다. input_tokens 계약에는 없어 400 unknown_parameter로 거부된다.
+	if mode == responsePayloadStream && req.MaxToolCalls > 0 {
+		payload[payloadFieldMaxToolCalls] = req.MaxToolCalls
 	}
 }
 

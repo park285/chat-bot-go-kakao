@@ -61,18 +61,18 @@ func (c *Client) buildImageGenerationRequestBody(req *ImageGenerationRequest) ([
 	}
 
 	payload := map[string]any{
-		"model":               c.resolvedImageGenerationModel(req),
-		"store":               false,
-		"stream":              true,
-		"parallel_tool_calls": false,
+		"model":                       c.resolvedImageGenerationModel(req),
+		"store":                       false,
+		"stream":                      true,
+		payloadFieldParallelToolCalls: false,
 		"input": []map[string]any{
 			{
 				"role":    messageRoleUser,
 				"content": content,
 			},
 		},
-		"tools": []map[string]any{tool},
-		"tool_choice": map[string]any{
+		payloadFieldTools: []map[string]any{tool},
+		payloadFieldToolChoice: map[string]any{
 			payloadFieldType: "image_generation",
 		},
 	}

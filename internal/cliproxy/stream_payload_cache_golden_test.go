@@ -1,6 +1,7 @@
 package cliproxy
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -189,5 +190,67 @@ func TestConvertRawCacheAwareMessagesMergesBreakpointWithImages(t *testing.T) {
 
 	if _, exists := content[1][payloadFieldPromptCacheBreak]; exists {
 		t.Fatal("image block carries a prompt cache breakpoint, want text block only")
+	}
+}
+
+// inputTokenSchemaFields는 OpenAI /responses/input_tokens가 받아들이는 최상위 요청 인자다.
+// 2026-09-04 api.openai.com 실측: temperature·prompt_cache_key·max_tool_calls·prompt_cache_options·store를
+// 실으면 400 unknown_parameter로 거부되고, 아래 필드만 200으로 통과한다.
+var inputTokenSchemaFields = []string{
+	payloadFieldModel,
+	payloadFieldInput,
+	goldenFieldReasoning,
+	payloadFieldText,
+	payloadFieldTools,
+	payloadFieldToolChoice,
+	payloadFieldParallelToolCalls,
+}
+
+// 스트리밍 전용 인자가 input_tokens 본문으로 새면 !질문 경로 전체가 400으로 죽는다.
+// ErrInputTokenCountUnsupported는 production에서 반환되는 곳이 없어 우아한 스킵이 일어나지 않는다.
+func TestBuildInputTokenRequestBodyOmitsNonSchemaParams(t *testing.T) {
+	client := newGoldenStreamClient(t)
+
+	raw, err := client.buildInputTokenRequestBody(&CompletionRequest{
+		Model:          goldenPromptCacheModel,
+		CacheKey:       goldenCacheKey,
+		AllowWebSearch: true,
+		MaxToolCalls:   3,
+		Messages: []Message{
+			{Role: messageRoleSystem, Content: "you are a bot", CacheBreakpoint: true},
+			{Role: messageRoleUser, Content: goldenNewQuestion},
+		},
+	})
+	if err != nil {
+		t.Fatalf("buildInputTokenRequestBody error = %v", err)
+	}
+
+	for field := range marshalToStructure(t, raw) {
+		if !slices.Contains(inputTokenSchemaFields, field) {
+			t.Errorf("input token payload carries %q, want absent: /responses/input_tokens rejects it with 400 unknown_parameter", field)
+		}
+	}
+}
+
+// tools·tool_choice·parallel_tool_calls는 input_tokens 계약에 있으므로 계속 실려야 한다.
+// 위 테스트만으로는 전량 제거해도 통과하므로 존재 방향을 함께 고정한다.
+func TestBuildInputTokenRequestBodyKeepsSchemaParams(t *testing.T) {
+	client := newGoldenStreamClient(t)
+
+	raw, err := client.buildInputTokenRequestBody(&CompletionRequest{
+		Model:          goldenPromptCacheModel,
+		AllowWebSearch: true,
+		Messages:       []Message{{Role: messageRoleUser, Content: goldenNewQuestion}},
+	})
+	if err != nil {
+		t.Fatalf("buildInputTokenRequestBody error = %v", err)
+	}
+
+	got := marshalToStructure(t, raw)
+
+	for _, field := range []string{payloadFieldModel, payloadFieldInput, goldenFieldReasoning, payloadFieldTools, payloadFieldToolChoice, payloadFieldParallelToolCalls} {
+		if _, exists := got[field]; !exists {
+			t.Errorf("input token payload omits %q, want present", field)
+		}
 	}
 }

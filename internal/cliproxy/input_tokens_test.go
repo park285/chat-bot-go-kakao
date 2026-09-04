@@ -26,10 +26,6 @@ func TestCountInputTokens(t *testing.T) {
 		body := decodeRequestBody(t, r)
 		assertInputTokenRequestBody(t, body)
 
-		if _, ok := body["stream"]; ok {
-			t.Fatalf("stream = %#v, want omitted", body["stream"])
-		}
-
 		writeTestJSONResponse(t, w, `{"object":"response.input_tokens","input_tokens":456}`)
 	}))
 	defer server.Close()
@@ -56,7 +52,16 @@ func TestCountInputTokens(t *testing.T) {
 func assertInputTokenRequestBody(t *testing.T, body map[string]any) {
 	t.Helper()
 
-	assertCompleteRequestCommonBody(t, body)
+	if got := body["model"]; got != testModelName {
+		t.Fatalf("model = %#v, want %#v", got, testModelName)
+	}
+
+	// /responses/input_tokens는 /responses 전용 인자를 400 unknown_parameter로 거부한다.
+	for _, field := range []string{"stream", "temperature", "prompt_cache_key", payloadFieldMaxToolCalls, payloadFieldPromptCacheOpts} {
+		if got, ok := body[field]; ok {
+			t.Fatalf("%s = %#v, want omitted", field, got)
+		}
+	}
 
 	if body["tool_choice"] != toolChoiceAuto {
 		t.Fatalf("tool_choice = %#v, want %q", body["tool_choice"], toolChoiceAuto)
