@@ -21,7 +21,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
@@ -236,10 +235,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		t.Fatal("timed out waiting for Iris /reply")
 	}
 
-	store, ok := app.sessionStore.(*session.Store)
-	if !ok {
-		t.Fatalf("sessionStore type = %T", app.sessionStore)
-	}
+	store := app.sessionStore
 	if err := store.AppendTurnPair(context.Background(), "room-other", "thread-other", "user-other", "p", "a", cliproxy.TokenUsage{}, ""); err != nil {
 		t.Fatalf("AppendTurnPair() error = %v", err)
 	}

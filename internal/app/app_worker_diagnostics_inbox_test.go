@@ -23,7 +23,7 @@ func TestBindInboxDiagnosticsExposesDeadLetters(t *testing.T) {
 	t.Parallel()
 
 	metrics := observability.NewMetrics()
-	bindInboxDiagnostics(metrics, inboxDiagnosticsStub{diagnostics: webhookinbox.Diagnostics{
+	stub := inboxDiagnosticsStub{diagnostics: webhookinbox.Diagnostics{
 		Transitions: map[webhookinbox.TransitionKind]uint64{
 			webhookinbox.TransitionDead:      3,
 			webhookinbox.TransitionClaimLost: 1,
@@ -36,7 +36,8 @@ func TestBindInboxDiagnosticsExposesDeadLetters(t *testing.T) {
 		DeadRows:       3,
 		OldestRetryAge: 5 * time.Second,
 		OldestDeadAge:  time.Hour,
-	}})
+	}}
+	bindInboxDiagnostics(metrics, stub.Diagnostics)
 
 	body := scrapeAppMetrics(t, metrics)
 

@@ -26,24 +26,15 @@ type compactionPoolSnapshotSource interface {
 	CompactionPoolSnapshot() (workerpool.ManagedSnapshot, bool)
 }
 
-func buildStackWorkerRegistry(ctx context.Context, cfg *config.Config, botRuntime, sessions, inbox any) (*workercontract.Registry, error) {
+func buildStackWorkerRegistry(
+	ctx context.Context,
+	cfg *config.Config,
+	botSource workerPoolSnapshotSource,
+	sessionSource compactionPoolSnapshotSource,
+	inboxSource inboxWorkerSnapshotSource,
+) (*workercontract.Registry, error) {
 	if cfg == nil || cfg.WorkerProfile == nil {
 		return nil, errors.New("worker profile is required")
-	}
-
-	botSource, ok := botRuntime.(workerPoolSnapshotSource)
-	if !ok {
-		return nil, errors.New("bot runtime does not expose worker pool snapshots")
-	}
-
-	sessionSource, ok := sessions.(compactionPoolSnapshotSource)
-	if !ok {
-		return nil, errors.New("session runtime does not expose compaction snapshot")
-	}
-
-	inboxSource, ok := inbox.(inboxWorkerSnapshotSource)
-	if !ok {
-		return nil, errors.New("webhook inbox does not expose worker snapshots")
 	}
 
 	checker := workercontract.NewProfileFileChecker(cfg.WorkerProfile.Loaded, time.Now())

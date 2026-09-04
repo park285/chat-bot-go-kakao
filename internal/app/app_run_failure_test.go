@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"sync/atomic"
 	"testing"
@@ -15,7 +16,7 @@ type trackingBotCloser struct {
 	closed atomic.Bool
 }
 
-func (c *trackingBotCloser) Close() error {
+func (c *trackingBotCloser) CloseContext(context.Context) error {
 	c.closed.Store(true)
 
 	return nil

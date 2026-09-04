@@ -48,12 +48,6 @@ func TestCloseRetainsWorkerDependenciesWhenWorkerDrainTimesOut(t *testing.T) {
 	}
 }
 
-func (c *blockingCtxCloser) Close() error {
-	<-c.block
-
-	return nil
-}
-
 func (c *blockingCtxCloser) CloseContext(ctx context.Context) error {
 	select {
 	case <-c.block:
