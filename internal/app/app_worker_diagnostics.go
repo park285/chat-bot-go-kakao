@@ -5,22 +5,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
-type inboxDiagnosticsSource interface {
-	Diagnostics() webhookinbox.Diagnostics
-}
-
-func bindInboxDiagnostics(metrics *observability.Metrics, inbox any) {
-	if metrics == nil {
-		return
-	}
-
-	source, ok := inbox.(inboxDiagnosticsSource)
-	if !ok {
+func bindInboxDiagnostics(metrics *observability.Metrics, diagnostics func() webhookinbox.Diagnostics) {
+	if metrics == nil || diagnostics == nil {
 		return
 	}
 
 	metrics.SetInboxDiagnosticsSource(func() (observability.InboxDiagnostics, bool) {
-		return convertInboxDiagnostics(source.Diagnostics()), true
+		return convertInboxDiagnostics(diagnostics()), true
 	})
 }
 

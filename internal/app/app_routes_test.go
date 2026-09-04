@@ -324,7 +324,7 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 	assertAdminStatusUnauthorized(t, handler)
 	assertAdminStatusReady(t, handler)
 
-	store := requireSessionStore(t, app.sessionStore)
+	store := app.sessionStore
 	assertAdminSessionFlow(t, handler, store)
 }
 
@@ -391,17 +391,6 @@ func assertAdminStatusReady(t *testing.T, handler http.Handler) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ready"`) || !strings.Contains(rec.Body.String(), `"adminUserId":"admin-1"`) || !strings.Contains(rec.Body.String(), `"sessionMaxTurns":12`) {
 		t.Fatalf("admin status = %d body=%q", rec.Code, rec.Body.String())
 	}
-}
-
-func requireSessionStore(t *testing.T, store appSessionManager) *session.Store {
-	t.Helper()
-
-	typed, ok := store.(*session.Store)
-	if !ok {
-		t.Fatalf("sessionStore type = %T, want *session.Store", store)
-	}
-
-	return typed
 }
 
 func assertAdminSessionFlow(t *testing.T, handler http.Handler, store *session.Store) {

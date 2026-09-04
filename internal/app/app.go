@@ -29,11 +29,11 @@ type App struct {
 	pprofServer    *http.Server
 	webhook        *webhook.Handler
 	webhookInbox   *webhookinbox.Runtime
-	botCloser      interface{ Close() error }
+	botCloser      interface{ CloseContext(context.Context) error }
 	metrics        *observability.Metrics
 	traceShutdown  func(context.Context) error
 	startedAt      time.Time
-	sessionStore   appSessionManager
+	sessionStore   *session.Store
 	readyCache     *runtimekit.ReadyStatusCache
 	irisClient     appIrisClient
 	valkeyClient   valkey.Client
@@ -50,9 +50,4 @@ type App struct {
 type appIrisClient interface {
 	Ping(context.Context) bool
 	Close() error
-}
-
-type appSessionManager interface {
-	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
-	Reset(ctx context.Context, roomID, threadID, userID string) error
 }

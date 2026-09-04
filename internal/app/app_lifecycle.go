@@ -287,28 +287,16 @@ func (a *App) workerCloseSteps() []lifecycle.CloseStep {
 
 	if a.botCloser != nil {
 		steps = append(steps, lifecycle.CloseStep{
-			Name: "bot",
-			Close: func(ctx context.Context) error {
-				if ctxCloser, ok := a.botCloser.(interface {
-					CloseContext(context.Context) error
-				}); ok {
-					return ctxCloser.CloseContext(ctx)
-				}
-
-				return a.botCloser.Close()
-			},
+			Name:  "bot",
+			Close: a.botCloser.CloseContext,
 		})
 	}
 
 	if a.sessionStore != nil {
-		if closer, ok := a.sessionStore.(interface {
-			CloseContext(context.Context) error
-		}); ok {
-			steps = append(steps, lifecycle.CloseStep{
-				Name:  "session compaction pool",
-				Close: closer.CloseContext,
-			})
-		}
+		steps = append(steps, lifecycle.CloseStep{
+			Name:  "session compaction pool",
+			Close: a.sessionStore.CloseContext,
+		})
 	}
 
 	return steps

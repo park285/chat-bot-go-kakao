@@ -138,7 +138,12 @@ func (a *App) requireH3Webhook(next http.Handler) http.Handler {
 }
 
 func (a *App) dependencyStatus(ctx context.Context) runtimekit.DependencyStatusSnapshot {
-	status := evaluateBotDependencyStatusWithIrisReady(ctx, a.valkeyClient, a.metadataPool, a.irisDependencyReady, a.quotaPool)
+	irisReady := func(checkCtx context.Context) bool {
+		return a.irisClient != nil && a.irisClient.Ping(checkCtx)
+	}
+
+	status := evaluateBotDependencyStatusWithIrisReady(ctx, a.valkeyClient, a.metadataPool, irisReady, a.quotaPool)
+
 	if a.writerGuard != nil && a.writerGuard.Err() != nil {
 		status.Problems = append(status.Problems, "writer-guard")
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
@@ -101,12 +102,12 @@ func newApp(
 	logger *slog.Logger,
 	logCloser io.Closer,
 	traceShutdown func(context.Context) error,
-	sessionStore appSessionManager,
+	sessionStore *session.Store,
 	valkeyClient valkey.Client,
 	writerGuard *runtimekit.ValkeyWriterGuard,
 	wh *webhook.Handler,
 	webhookInbox *webhookinbox.Runtime,
-	botCloser interface{ Close() error },
+	botCloser interface{ CloseContext(context.Context) error },
 	irisClient *iris.APIClient,
 	metrics *observability.Metrics,
 	quotaPool *pgxpool.Pool,
@@ -130,7 +131,7 @@ func newApp(
 		quotaPool:     quotaPool,
 		metadataPool:  metadataPool,
 	}
-	bindInboxDiagnostics(metrics, webhookInbox)
+	bindInboxDiagnostics(metrics, webhookInbox.Diagnostics)
 
 	return app
 }
