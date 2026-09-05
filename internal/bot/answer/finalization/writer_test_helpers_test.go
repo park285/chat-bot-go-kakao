@@ -20,8 +20,15 @@ const (
 )
 
 type appendRecord struct {
-	sessionID, roomID, threadID, userID, prompt, answer, model, key string
-	usage                                                       cliproxy.TokenUsage
+	sessionID string
+	roomID    string
+	threadID  string
+	userID    string
+	prompt    string
+	answer    string
+	model     string
+	key       string
+	usage     cliproxy.TokenUsage
 }
 
 type recordingAppender struct {

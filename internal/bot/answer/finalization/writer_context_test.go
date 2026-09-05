@@ -20,12 +20,14 @@ func TestWriterPreservesParentDeadlineValuesAndReleasesChild(t *testing.T) {
 	parent = context.WithValue(parent, writerContextKey{}, writerKey)
 	appender := &recordingAppender{}
 	writer := New(appender, nil, nil, nil, time.Hour)
+
 	require.True(t, writer.FinalizeStaged(parent, writerStagedReply(), writerPrompt))
 	require.Len(t, appender.contexts, 1)
 
 	child := appender.contexts[0]
 	wantDeadline, _ := parent.Deadline()
 	gotDeadline, ok := child.Deadline()
+
 	require.True(t, ok)
 	require.Equal(t, wantDeadline, gotDeadline)
 	require.Equal(t, writerKey, child.Value(writerContextKey{}))
@@ -43,6 +45,7 @@ func TestWriterNonpositiveTimeoutDoesNotCancelParent(t *testing.T) {
 			parent := t.Context()
 			appender := &recordingAppender{}
 			writer := New(appender, nil, nil, nil, timeout)
+
 			require.True(t, writer.FinalizeStaged(parent, writerStagedReply(), writerPrompt))
 			require.Same(t, parent, appender.contexts[0])
 			require.NoError(t, parent.Err())
@@ -61,7 +64,9 @@ func TestWriterParentCancellationStopsMetadata(t *testing.T) {
 	metrics := &appendMetrics{}
 	staged := writerStagedReply()
 	staged.ActiveSessionID = writerSession
+
 	writer := New(appender, metadata, metrics, nil, time.Second)
+
 	require.False(t, writer.FinalizeStaged(parent, staged, writerPrompt))
 	require.ErrorIs(t, appender.contexts[0].Err(), context.Canceled)
 	require.Empty(t, metadata.calls)
@@ -83,7 +88,9 @@ func TestWriterAppendDeadlineStopsMetadataAndReleasesTimer(t *testing.T) {
 	metrics := &appendMetrics{}
 	staged := writerStagedReply()
 	staged.ActiveSessionID = writerSession
+
 	writer := New(appender, metadata, metrics, nil, 10*time.Millisecond)
+
 	require.False(t, writer.FinalizeStaged(parent, staged, writerPrompt))
 	require.NoError(t, parent.Err())
 	require.ErrorIs(t, appender.contexts[0].Err(), context.DeadlineExceeded)
@@ -99,6 +106,7 @@ func TestWriterCleanupUsesCanceledParentAndReleasesChild(t *testing.T) {
 
 	cleaner := &recordingCleaner{recordingAppender: &recordingAppender{}, err: context.Canceled}
 	writer := New(cleaner, nil, nil, nil, time.Second)
+
 	require.ErrorIs(t, writer.CleanupStagedMarker(parent, writerStagedReply()), context.Canceled)
 	require.Len(t, cleaner.contexts, 1)
 	require.ErrorIs(t, cleaner.errorsAtCall[0], context.Canceled)

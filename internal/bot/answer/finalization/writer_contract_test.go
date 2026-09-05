@@ -1,6 +1,7 @@
 package finalization
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -8,12 +9,22 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func writerStagedReply() contracts.StagedReply {
 	return contracts.StagedReply{
-		CanonicalMessageID: "  " + writerKey + "  ", RoomID: writerRoom, UserID: writerUser,
-		SessionThreadID: writerThread, StorageText: writerAnswer, Model: writerModel,
+		CanonicalMessageID: "  " + writerKey + "  ",
+		RoomID:             writerRoom,
+		UserID:             writerUser,
+		SessionThreadID:    writerThread,
+		StorageText:        writerAnswer,
+		Model:              writerModel,
+		ReplyText:          "wire-payload-is-not-session-storage",
+		Usage: cliproxy.TokenUsage{
+			InputTokens: 101, OutputTokens: 23, TotalTokens: 124,
+			CachedInput: 17, CacheWrite: 7, ReasoningOutput: 5,
+		},
 	}
 }
 
@@ -22,6 +33,7 @@ func TestWriterUsesOnlyAppendCapabilitiesAndStoredTarget(t *testing.T) {
 
 	for _, managed := range []bool{false, true} {
 		name := "thread"
+
 		if managed {
 			name = "managed"
 		}
@@ -34,7 +46,7 @@ func TestWriterUsesOnlyAppendCapabilitiesAndStoredTarget(t *testing.T) {
 			metadata := &recordingMetadata{events: &events}
 			writer := New(appender, metadata, nil, nil, time.Second)
 			staged := writerStagedReply()
-			want := appendRecord{roomID: writerRoom, threadID: writerThread, userID: writerUser, prompt: writerPrompt, answer: writerAnswer, model: writerModel, key: writerKey}
+			want := appendRecord{roomID: writerRoom, threadID: writerThread, userID: writerUser, prompt: writerPrompt, answer: writerAnswer, model: writerModel, key: writerKey, usage: staged.Usage}
 
 			if managed {
 				staged.ActiveSessionID = writerSession
@@ -89,9 +101,11 @@ func TestWriterFailureStopsRemainingEffects(t *testing.T) {
 			if tc.missingKey {
 				staged.CanonicalMessageID = "  "
 			}
+
 			if tc.appendError {
 				appender.err = errors.New("append unavailable")
 			}
+
 			if tc.metadataErr {
 				metadata.err = errors.New("metadata unavailable")
 			}
@@ -128,18 +142,25 @@ func TestWriterCleanupPreservesOptionalCapabilityAndErrorCause(t *testing.T) {
 
 	staged := writerStagedReply()
 	withoutCleaner := New(&recordingAppender{}, nil, nil, nil, time.Second)
+
 	require.ErrorContains(t, withoutCleaner.CleanupStagedMarker(t.Context(), staged), "capability unavailable")
 
 	cause := errors.New("cleanup interrupted")
 	cleaner := &recordingCleaner{recordingAppender: &recordingAppender{}, err: cause}
 	writer := New(cleaner, nil, nil, nil, time.Second)
+
 	require.ErrorIs(t, writer.CleanupStagedMarker(t.Context(), staged), cause)
+	require.NoError(t, cleaner.errorsAtCall[0])
+	require.ErrorIs(t, cleaner.contexts[0].Err(), context.Canceled)
 	require.Equal(t, []appendRecord{{roomID: writerRoom, threadID: writerThread, userID: writerUser, key: writerKey}}, cleaner.calls)
 
 	staged.ActiveSessionID = writerSession
 	cleaner.err = nil
 
 	require.NoError(t, writer.CleanupStagedMarker(t.Context(), staged))
+	require.NoError(t, cleaner.errorsAtCall[1])
+	require.ErrorIs(t, cleaner.contexts[1].Err(), context.Canceled)
+	require.NoError(t, t.Context().Err())
 	require.Equal(t, appendRecord{sessionID: writerSession, key: writerKey}, cleaner.calls[1])
 	require.Empty(t, cleaner.recordingAppender.calls)
 
