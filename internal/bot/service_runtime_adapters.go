@@ -49,10 +49,6 @@ func (r serviceAnswerRuntime) LogAnswerPipelineStage(meta *types.MessageContext,
 	r.logAnswerPipelineStage(meta, commandKind, stage, extra)
 }
 
-func (r serviceAnswerRuntime) NewSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return r.newSessionAppendContext(ctx)
-}
-
 func (r serviceAnswerRuntime) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	return r.newGenerationContext(ctx, timeout)
 }
