@@ -13,6 +13,11 @@
   제거합니다. 이 세 필드는 해당 엔드포인트 계약에 없어 OpenAI가 `400 unknown_parameter`로
   거부하며, `CountInputTokens` 실패는 우아하게 스킵되지 않고 `!질문` 경로 전체를 중단시킵니다.
   `/responses` 스트리밍 본문의 필드 집합은 그대로 유지합니다.
+- OpenAI 직결 `POST /v1/responses/input_tokens`가 400/404/422를 주면 `CountInputTokens`가
+  `ErrInputTokenCountUnsupported`로 접어 pre-generation compaction만 건너뛰고 `!질문` 생성은
+  `/responses`로 계속 진행합니다. 오류 본문 `message`는 남기지 않고 `type`/`code`/`param`만
+  남깁니다. 2026-09-05 운영에서 같은 바이너리가 일부 `!질문`만 input_tokens 400으로 중단하고
+  직전 짧은 질문은 통과한 사례가 있습니다. 5xx는 기존처럼 생성을 중단합니다.
 
 ### 변경
 

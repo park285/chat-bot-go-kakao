@@ -1,6 +1,7 @@
 package cliproxy
 
 import (
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 
@@ -10,10 +11,26 @@ import (
 type providerStatusError struct {
 	operation  string
 	statusCode int
+	code       string
+	errType    string
+	param      string
 }
 
 func (e *providerStatusError) Error() string {
-	return fmt.Sprintf("%s status %d", e.operation, e.statusCode)
+	msg := fmt.Sprintf("%s status %d", e.operation, e.statusCode)
+	if e.errType != "" {
+		msg += " type=" + e.errType
+	}
+
+	if e.code != "" {
+		msg += " code=" + e.code
+	}
+
+	if e.param != "" {
+		msg += " param=" + e.param
+	}
+
+	return msg
 }
 
 // IsProviderStatus는 응답 본문을 읽거나 노출하지 않고 provider HTTP status만 비교한다.
@@ -38,4 +55,68 @@ func ProviderStatusCode(err error) (int, bool) {
 
 func contentFreeProviderStatusError(operation string, statusCode int) *providerStatusError {
 	return &providerStatusError{operation: operation, statusCode: statusCode}
+}
+
+func applyProviderErrorMeta(err *providerStatusError, meta providerErrorMeta) {
+	if err == nil {
+		return
+	}
+
+	err.code = meta.Code
+	err.errType = meta.Type
+	err.param = meta.Param
+}
+
+type providerErrorMeta struct {
+	Code  string
+	Type  string
+	Param string
+}
+
+func decodeProviderErrorMeta(raw []byte) providerErrorMeta {
+	if len(raw) == 0 {
+		return providerErrorMeta{}
+	}
+
+	var envelope struct {
+		Error map[string]any `json:"error"`
+	}
+
+	if err := jsonv2.Unmarshal(raw, &envelope); err != nil || envelope.Error == nil {
+		return providerErrorMeta{}
+	}
+
+	return providerErrorMeta{
+		Code:  sanitizeProviderErrorToken(jsonStringValue(envelope.Error["code"])),
+		Type:  sanitizeProviderErrorToken(jsonStringValue(envelope.Error["type"])),
+		Param: sanitizeProviderErrorToken(jsonStringValue(envelope.Error["param"])),
+	}
+}
+
+func jsonStringValue(value any) string {
+	text, ok := value.(string)
+
+	if !ok {
+		return ""
+	}
+
+	return text
+}
+
+func sanitizeProviderErrorToken(value string) string {
+	if value == "" || len(value) > 64 {
+		return ""
+	}
+
+	for i := range len(value) {
+		c := value[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case c == '_' || c == '.' || c == '-' || c == '[' || c == ']':
+		default:
+			return ""
+		}
+	}
+
+	return value
 }

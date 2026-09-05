@@ -1,6 +1,7 @@
 package cliproxy
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -18,7 +19,7 @@ func TestCountInputTokensErrorOmitsProviderResponseBody(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 
-		testutil.WriteResponse(t, w, `{"error":{"message":"invalid input: `+promptCanary+`"}}`)
+		testutil.WriteResponse(t, w, `{"error":{"message":"invalid input: `+promptCanary+`","type":"invalid_request_error","code":"unknown_parameter","param":"temperature"}}`)
 	}))
 	defer server.Close()
 
@@ -35,8 +36,18 @@ func TestCountInputTokensErrorOmitsProviderResponseBody(t *testing.T) {
 		t.Fatalf("provider response body leaked into error: %q", err.Error())
 	}
 
+	if !errors.Is(err, ErrInputTokenCountUnsupported) {
+		t.Fatalf("CountInputTokens() error = %v, want %v", err, ErrInputTokenCountUnsupported)
+	}
+
 	status, ok := ProviderStatusCode(err)
 	if !ok || status != http.StatusBadRequest {
 		t.Fatalf("ProviderStatusCode() = (%d, %t), want (%d, true)", status, ok, http.StatusBadRequest)
+	}
+
+	if !strings.Contains(err.Error(), "type=invalid_request_error") ||
+		!strings.Contains(err.Error(), "code=unknown_parameter") ||
+		!strings.Contains(err.Error(), "param=temperature") {
+		t.Fatalf("CountInputTokens() error = %q, want type/code/param metadata", err.Error())
 	}
 }

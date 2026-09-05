@@ -228,3 +228,31 @@ func TestNewImagesHTTPClientHonorsConfiguredRequestTimeout(t *testing.T) {
 			tightened.Timeout, minImagesRequestTimeout)
 	}
 }
+
+func TestCountInputTokensServerErrorStaysProviderStatus(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		writeTestJSONResponse(t, w, `{"error":{"message":"upstream","type":"server_error"}}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
+
+	_, err := client.CountInputTokens(t.Context(), &CompletionRequest{
+		Messages: []Message{{Role: testRoleUser, Content: "hi"}},
+	})
+	if err == nil {
+		t.Fatal("CountInputTokens() error = nil, want a provider status error")
+	}
+
+	if errors.Is(err, ErrInputTokenCountUnsupported) {
+		t.Fatalf("CountInputTokens() error = %v, want provider 502 without unsupported wrap", err)
+	}
+
+	status, ok := ProviderStatusCode(err)
+	if !ok || status != http.StatusBadGateway {
+		t.Fatalf("ProviderStatusCode() = (%d, %t), want (%d, true)", status, ok, http.StatusBadGateway)
+	}
+}

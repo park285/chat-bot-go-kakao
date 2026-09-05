@@ -206,8 +206,9 @@ var inputTokenSchemaFields = []string{
 	payloadFieldParallelToolCalls,
 }
 
-// 스트리밍 전용 인자가 input_tokens 본문으로 새면 !질문 경로 전체가 400으로 죽는다.
-// ErrInputTokenCountUnsupported는 production에서 반환되는 곳이 없어 우아한 스킵이 일어나지 않는다.
+// 스트리밍 전용 인자가 input_tokens 본문으로 새면 OpenAI가 400 unknown_parameter로 거부한다.
+// CountInputTokens는 그 400을 ErrInputTokenCountUnsupported로 접어 compaction만 건너뛰므로
+// 생성은 계속되지만 예산 preflight가 빠진다.
 func TestBuildInputTokenRequestBodyOmitsNonSchemaParams(t *testing.T) {
 	client := newGoldenStreamClient(t)
 

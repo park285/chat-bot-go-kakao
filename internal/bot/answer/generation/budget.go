@@ -81,20 +81,7 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 
 	inputTokens, err := counter.CountInputTokens(ctx, req)
 	if err != nil {
-		if errors.Is(err, cliproxy.ErrInputTokenCountUnsupported) {
-			return false, nil
-		}
-
-		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_preflight_failed", []slog.Attr{
-			slog.Duration("elapsed", time.Since(startedAt)),
-			slog.Any("error", err),
-		})
-
-		if e.Deps.Logger != nil {
-			e.Deps.Logger.Warn("input_tokens_preflight_failed", slog.Any("error", err))
-		}
-
-		return false, fmt.Errorf("count input tokens before generation: %w", err)
+		return e.finishInputTokenPreflightError(meta, commandKind, startedAt, err)
 	}
 
 	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_preflight_counted", []slog.Attr{
@@ -126,6 +113,40 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 	return compacted, nil
 }
 
+func (e Engine) finishInputTokenPreflightError(
+	meta *types.MessageContext,
+	commandKind parse.CommandKind,
+	startedAt time.Time,
+	err error,
+) (bool, error) {
+	if errors.Is(err, cliproxy.ErrInputTokenCountUnsupported) {
+		e.logInputTokenCountOutcome(meta, commandKind, "input_tokens_preflight_skipped", startedAt, err)
+
+		return false, nil
+	}
+
+	e.logInputTokenCountOutcome(meta, commandKind, "input_tokens_preflight_failed", startedAt, err)
+
+	return false, fmt.Errorf("count input tokens before generation: %w", err)
+}
+
+func (e Engine) logInputTokenCountOutcome(
+	meta *types.MessageContext,
+	commandKind parse.CommandKind,
+	stage string,
+	startedAt time.Time,
+	err error,
+) {
+	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, stage, []slog.Attr{
+		slog.Duration("elapsed", time.Since(startedAt)),
+		slog.Any("error", err),
+	})
+
+	if e.Deps.Logger != nil {
+		e.Deps.Logger.Warn(stage, slog.Any("error", err))
+	}
+}
+
 func (e Engine) fillMissingInputTokens(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -146,18 +167,12 @@ func (e Engine) fillMissingInputTokens(
 
 	inputTokens, err := counter.CountInputTokens(ctx, req)
 	if err != nil {
+		stage := "input_tokens_fallback_count_failed"
 		if errors.Is(err, cliproxy.ErrInputTokenCountUnsupported) {
-			return
+			stage = "input_tokens_fallback_count_skipped"
 		}
 
-		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_fallback_count_failed", []slog.Attr{
-			slog.Duration("elapsed", time.Since(startedAt)),
-			slog.Any("error", err),
-		})
-
-		if e.Deps.Logger != nil {
-			e.Deps.Logger.Warn("input_tokens_fallback_count_failed", slog.Any("error", err))
-		}
+		e.logInputTokenCountOutcome(meta, commandKind, stage, startedAt, err)
 
 		return
 	}

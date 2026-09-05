@@ -209,6 +209,41 @@ func TestHandleAsk_PreGenerationCompactionRecomposesBeforeGeneration(t *testing.
 	require.Equal(t, 1, sessions.appendCalls)
 }
 
+func TestHandleAsk_PreGenerationUnsupportedCountSkipsCompactionAndGenerates(t *testing.T) {
+	t.Parallel()
+
+	runtime := &stubRuntime{}
+	sessions := &stubCompactingSessionStore{}
+	generator := &stubCountingGenerator{
+		result: cliproxy.CompletionResult{
+			Text:  testAnswerText,
+			Model: testModel,
+			Usage: cliproxy.TokenUsage{InputTokens: 5000, OutputTokens: 5},
+		},
+		countErr: cliproxy.ErrInputTokenCountUnsupported,
+	}
+
+	ctrl := Controller{Deps: contracts.Deps{
+		Runtime:           runtime,
+		Sessions:          sessions,
+		Generator:         generator,
+		Guard:             &stubGuard{},
+		Metrics:           &stubMetrics{},
+		Logger:            testLogger(),
+		GenerationTimeout: 5 * time.Second,
+	}}
+
+	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
+
+	require.Equal(t, 1, generator.countCalls)
+	require.Equal(t, 1, generator.completeCalls)
+	require.Equal(t, 0, sessions.compactCalls)
+	require.Empty(t, runtime.generationErrors)
+	assert.Contains(t, runtime.logStages, "input_tokens_preflight_skipped")
+	assert.NotContains(t, runtime.logStages, "input_tokens_preflight_failed")
+	require.Equal(t, 1, sessions.appendCalls)
+}
+
 func TestHandleAsk_PreGenerationCountFailureStopsGeneration(t *testing.T) {
 	t.Parallel()
 
