@@ -11,7 +11,9 @@ import (
 )
 
 func (s Controller) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answerText string, usage cliproxy.TokenUsage, model string) {
-	_ = (finalization.Writer{Deps: s.Deps}).Finalize(ctx, meta, promptText, answerText, usage, model)
+	writer := finalization.New(s.Deps.Sessions, s.Deps.MetadataRepo, s.Deps.Metrics, s.Deps.Logger, s.Deps.SessionAppendTimeout)
+
+	_ = writer.Finalize(ctx, meta, promptText, answerText, usage, model)
 }
 
 func (s Controller) RunWithProgressNotifiers(

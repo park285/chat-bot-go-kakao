@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/finalization"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
@@ -22,13 +21,13 @@ func TestFinalizeStagedAnswerPropagatesCanonicalIdempotencyKey(t *testing.T) {
 	t.Parallel()
 
 	sessions := &recordingIdempotentSessionStore{stubSessionStore: &stubSessionStore{}}
-	ctrl := Controller{Deps: contracts.Deps{Runtime: &stubRuntime{}, Sessions: sessions, Logger: testLogger()}}
+	ctrl := Controller{Deps: contracts.Deps{Sessions: sessions, Logger: testLogger()}}
 	staged := contracts.StagedReply{
 		CanonicalMessageID: "message:canonical-1", RoomID: idempotencyTestRoomID, UserID: idempotencyTestUserID,
 		SessionThreadID: idempotencyTestThreadID, StorageText: testAnswerText, Model: testModel,
 	}
 
-	if ok := (finalization.Writer{Deps: ctrl.Deps}).FinalizeStaged(t.Context(), staged, "prompt"); !ok {
+	if ok := finalizationWriterForTest(ctrl.Deps).FinalizeStaged(t.Context(), staged, "prompt"); !ok {
 		t.Fatal("finalizeStagedAnswer() = false, want success")
 	}
 
@@ -41,13 +40,13 @@ func TestFinalizeStagedAnswerFailsClosedWithoutIdempotencyKey(t *testing.T) {
 
 	sessions := &recordingIdempotentSessionStore{stubSessionStore: &stubSessionStore{}}
 	metrics := &stubMetrics{}
-	ctrl := Controller{Deps: contracts.Deps{Runtime: &stubRuntime{}, Sessions: sessions, Metrics: metrics, Logger: testLogger()}}
+	ctrl := Controller{Deps: contracts.Deps{Sessions: sessions, Metrics: metrics, Logger: testLogger()}}
 	staged := contracts.StagedReply{
 		RoomID: idempotencyTestRoomID, UserID: idempotencyTestUserID,
 		SessionThreadID: idempotencyTestThreadID, StorageText: testAnswerText, Model: testModel,
 	}
 
-	if ok := (finalization.Writer{Deps: ctrl.Deps}).FinalizeStaged(t.Context(), staged, "prompt"); ok {
+	if ok := finalizationWriterForTest(ctrl.Deps).FinalizeStaged(t.Context(), staged, "prompt"); ok {
 		t.Fatal("FinalizeStaged() = true, want fail-closed result")
 	}
 
@@ -60,7 +59,7 @@ func TestFinalizeStagedAnswerIncrementsManagedMetadataOnceAcrossRetry(t *testing
 
 	sessions := &recordingIdempotentSessionStore{stubSessionStore: &stubSessionStore{}}
 	metadata := &stubMetadataRepo{}
-	ctrl := Controller{Deps: contracts.Deps{Runtime: &stubRuntime{}, Sessions: sessions, MetadataRepo: metadata, Logger: testLogger()}}
+	ctrl := Controller{Deps: contracts.Deps{Sessions: sessions, MetadataRepo: metadata, Logger: testLogger()}}
 	staged := contracts.StagedReply{
 		CanonicalMessageID: "message:metadata-once", ActiveSessionID: "session-1",
 		RoomID: idempotencyTestRoomID, UserID: idempotencyTestUserID,
@@ -68,7 +67,7 @@ func TestFinalizeStagedAnswerIncrementsManagedMetadataOnceAcrossRetry(t *testing
 	}
 
 	for range 2 {
-		if ok := (finalization.Writer{Deps: ctrl.Deps}).FinalizeStaged(t.Context(), staged, "prompt"); !ok {
+		if ok := finalizationWriterForTest(ctrl.Deps).FinalizeStaged(t.Context(), staged, "prompt"); !ok {
 			t.Fatal("finalizeStagedAnswer() = false, want retry-safe success")
 		}
 	}
@@ -83,7 +82,6 @@ func TestFinalizeStagedAnswerStopsWhenManagedSessionWasDeleted(t *testing.T) {
 	found := false
 	metadata := &stubMetadataRepo{onceSessionFound: &found}
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:      &stubRuntime{},
 		Sessions:     &recordingIdempotentSessionStore{stubSessionStore: &stubSessionStore{}},
 		MetadataRepo: metadata, Logger: testLogger(),
 	}}
@@ -93,7 +91,7 @@ func TestFinalizeStagedAnswerStopsWhenManagedSessionWasDeleted(t *testing.T) {
 		StorageText: testAnswerText, Model: testModel,
 	}
 
-	if ok := (finalization.Writer{Deps: ctrl.Deps}).FinalizeStaged(t.Context(), staged, "prompt"); ok {
+	if ok := finalizationWriterForTest(ctrl.Deps).FinalizeStaged(t.Context(), staged, "prompt"); ok {
 		t.Fatal("finalizeStagedAnswer() = true, want missing session failure")
 	}
 

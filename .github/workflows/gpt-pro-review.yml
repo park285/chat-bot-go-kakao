@@ -1,10 +1,12 @@
 name: GPT Pro PR Verification
 run-name: GPT Pro PR Verification · ${{ github.event.pull_request.head.sha || github.sha }}
 
-# GPT Pro 코드 리뷰용 수동 supplemental evidence다. 자동 원격 PR 검사는 만들지 않으며,
+# 사용자가 승인한 PR head 리뷰용 supplemental evidence다. 기존 ci/security 배치는 유지하며,
 # canonical blocking gate와 security scan은 local pre-push 및 dispatch-only workflow가 소유한다.
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -81,6 +83,9 @@ jobs:
 
       - name: Download dependencies
         run: go mod download
+
+      - name: Focused finalization regression tests
+        run: go test -count=1 -v ./internal/bot/answer/finalization
 
       - name: Run canonical build, vet, lint, tests, PostgreSQL integration, and race gate
         env:

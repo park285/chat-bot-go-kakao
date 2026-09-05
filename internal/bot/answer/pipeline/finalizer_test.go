@@ -20,17 +20,15 @@ func TestFinalizeAnswer_ThreadBased_AppendTurnPair(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
-	runtime := &stubRuntime{}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:  runtime,
 		Sessions: sessions,
 		Logger:   testLogger(),
 	}}
 
 	meta := testMeta()
 
-	(finalization.Writer{Deps: ctrl.Deps}).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, sessions.appendCalls)
 	assert.Equal(t, 0, sessions.managedCalls)
@@ -40,17 +38,15 @@ func TestFinalizeAnswer_ManagedSession_AppendTurnPairManaged(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
-	runtime := &stubRuntime{}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:  runtime,
 		Sessions: sessions,
 		Logger:   testLogger(),
 	}}
 
 	meta := testMetaManaged("session-123")
 
-	(finalization.Writer{Deps: ctrl.Deps}).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, sessions.appendCalls)
 	assert.Equal(t, 1, sessions.managedCalls)
@@ -61,17 +57,15 @@ func TestFinalizeAnswer_AppendError_Logged(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{appendErr: errors.New("store unavailable")}
-	runtime := &stubRuntime{}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:  runtime,
 		Sessions: sessions,
 		Logger:   testLogger(),
 	}}
 
 	meta := testMeta()
 
-	(finalization.Writer{Deps: ctrl.Deps}).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, sessions.appendCalls)
 }
@@ -80,17 +74,15 @@ func TestFinalizeAnswer_AppendError_IncrementsCounter(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{appendErr: errors.New("store unavailable")}
-	runtime := &stubRuntime{}
 	metrics := &stubMetrics{}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:  runtime,
 		Sessions: sessions,
 		Metrics:  metrics,
 		Logger:   testLogger(),
 	}}
 
-	(finalization.Writer{Deps: ctrl.Deps}).Finalize(t.Context(), testMeta(), "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), testMeta(), "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, metrics.sessionAppendFailed)
 }
@@ -99,17 +91,15 @@ func TestFinalizeAnswer_AppendSuccess_NoCounter(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
-	runtime := &stubRuntime{}
 	metrics := &stubMetrics{}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:  runtime,
 		Sessions: sessions,
 		Metrics:  metrics,
 		Logger:   testLogger(),
 	}}
 
-	(finalization.Writer{Deps: ctrl.Deps}).Finalize(t.Context(), testMeta(), "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), testMeta(), "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, metrics.sessionAppendFailed)
 }
@@ -119,10 +109,8 @@ func TestFinalizeAnswer_MetadataIncrement_OnManagedSuccess(t *testing.T) {
 
 	sessions := &stubSessionStore{}
 	metadataRepo := &stubMetadataRepo{}
-	runtime := &stubRuntime{}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:      runtime,
 		Sessions:     sessions,
 		MetadataRepo: metadataRepo,
 		Logger:       testLogger(),
@@ -130,7 +118,7 @@ func TestFinalizeAnswer_MetadataIncrement_OnManagedSuccess(t *testing.T) {
 
 	meta := testMetaManaged("session-456")
 
-	(finalization.Writer{Deps: ctrl.Deps}).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, metadataRepo.calls)
 }
@@ -140,10 +128,8 @@ func TestFinalizeAnswer_MetadataIncrement_SkippedOnAppendError(t *testing.T) {
 
 	sessions := &stubSessionStore{appendErr: errors.New("store fail")}
 	metadataRepo := &stubMetadataRepo{}
-	runtime := &stubRuntime{}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:      runtime,
 		Sessions:     sessions,
 		MetadataRepo: metadataRepo,
 		Logger:       testLogger(),
@@ -151,7 +137,7 @@ func TestFinalizeAnswer_MetadataIncrement_SkippedOnAppendError(t *testing.T) {
 
 	meta := testMetaManaged("session-789")
 
-	(finalization.Writer{Deps: ctrl.Deps}).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, metadataRepo.calls)
 }
@@ -161,10 +147,8 @@ func TestFinalizeAnswer_MetadataIncrement_SkippedForThreadBased(t *testing.T) {
 
 	sessions := &stubSessionStore{}
 	metadataRepo := &stubMetadataRepo{}
-	runtime := &stubRuntime{}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:      runtime,
 		Sessions:     sessions,
 		MetadataRepo: metadataRepo,
 		Logger:       testLogger(),
@@ -172,7 +156,7 @@ func TestFinalizeAnswer_MetadataIncrement_SkippedForThreadBased(t *testing.T) {
 
 	meta := testMeta()
 
-	(finalization.Writer{Deps: ctrl.Deps}).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, metadataRepo.calls)
 }
@@ -267,4 +251,8 @@ func TestValidateAnswerOutputs(t *testing.T) {
 
 		require.NoError(t, err)
 	})
+}
+
+func finalizationWriterForTest(deps contracts.Deps) finalization.Writer {
+	return finalization.New(deps.Sessions, deps.MetadataRepo, deps.Metrics, deps.Logger, deps.SessionAppendTimeout)
 }
