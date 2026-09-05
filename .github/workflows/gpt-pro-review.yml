@@ -55,6 +55,26 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
+      - name: Download dependencies and preserve exact source evidence
+        run: |
+          go mod download all
+          evidence="${RUNNER_TEMP}/source-evidence"
+          mkdir -p "${evidence}"
+          git archive --format=tar HEAD | gzip > "${evidence}/source.tar.gz"
+          git ls-tree -r HEAD > "${evidence}/source-tree.txt"
+          git rev-parse HEAD > "${evidence}/source-commit.txt"
+          tar -C "$(go env GOMODCACHE)" -czf "${evidence}/go-modcache.tar.gz" .
+          (cd "${evidence}" && sha256sum source.tar.gz go-modcache.tar.gz > SHA256SUMS)
+
+      - name: Upload exact source evidence
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: source-evidence-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/source-evidence/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
       - name: Install exact ripgrep policy tool
         run: |
           cargo install --locked --version 15.2.0 ripgrep
@@ -80,9 +100,6 @@ jobs:
         run: |
           go version
           go env GOOS GOARCH GOMOD GOWORK CGO_ENABLED GOTOOLCHAIN
-
-      - name: Download dependencies
-        run: go mod download
 
       - name: Focused finalization regression tests
         run: go test -count=1 -v ./internal/bot/answer/finalization
