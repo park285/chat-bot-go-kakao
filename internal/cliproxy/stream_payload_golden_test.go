@@ -19,6 +19,7 @@ const (
 	goldenPrevAnswer         = "previous answer"
 	goldenNewQuestion        = "new question"
 	goldenBlankContent       = "   "
+	goldenCacheKey           = "kakao:golden"
 	goldenFieldTemperature   = "temperature"
 	goldenFieldReasoning     = "reasoning"
 	goldenFieldEffort        = "effort"

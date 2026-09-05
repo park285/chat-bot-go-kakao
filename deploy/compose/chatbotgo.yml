@@ -123,8 +123,16 @@ services:
       # 답변 provider 조합은 배포 계약이라 여기서 고정한다. compose environment는 env_file보다 우선하므로
       # bot.env·common.env에 같은 이름의 이전 값이 남아 있어도 런타임에는 아래 값만 적용된다.
       # 그 파일들의 값을 읽고 런타임 구성을 판단하지 말고, 이 블록을 권위로 볼 것.
-      CHAT_PROVIDER: vertex
-      CHAT_MODEL: gemini-3.8-flash
+      #
+      # 보간 입력을 CHAT_* 가 아니라 CHATBOTGO_CHAT_* 로 둔 것은 의도적이다. --env-file(common.env)은
+      # 같은 이름의 키를 그대로 집어오므로, 이전 provider 실험이 남긴 CHAT_MODEL 한 줄만으로 재배포가
+      # vertex + 비-Gemini 모델 조합이 되어 답변이 전량 실패할 수 있다. 전용 이름은 그런 값이 절대 새지
+      # 않게 하고, 전환은 두 키를 명시적으로 넣는 행위로만 일어나게 한다.
+      #
+      # 두 값은 한 쌍이다. cliproxy로 바꾸면 CHATBOTGO_CHAT_MODEL도 CLIPROXY_BASE_URL이 가리키는 backend의
+      # 모델명이어야 한다. 한쪽만 바꾸면 기동은 성공하고 매 요청이 provider에서 거부된다.
+      CHAT_PROVIDER: ${CHATBOTGO_CHAT_PROVIDER:-vertex}
+      CHAT_MODEL: ${CHATBOTGO_CHAT_MODEL:-gemini-3.8-flash}
       WEB_SEARCH_MODE: native
       GOOGLE_APPLICATION_CREDENTIALS: /run/chatbotgo/vertex/adc.json
       GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:?GOOGLE_CLOUD_PROJECT must be set}
