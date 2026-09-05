@@ -168,6 +168,7 @@ func (e Engine) fillMissingInputTokens(
 	inputTokens, err := counter.CountInputTokens(ctx, req)
 	if err != nil {
 		stage := "input_tokens_fallback_count_failed"
+
 		if errors.Is(err, cliproxy.ErrInputTokenCountUnsupported) {
 			stage = "input_tokens_fallback_count_skipped"
 		}
