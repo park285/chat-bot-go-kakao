@@ -18,6 +18,7 @@ func TestWriterPreservesParentDeadlineValuesAndReleasesChild(t *testing.T) {
 	defer cancel()
 
 	parent = context.WithValue(parent, writerContextKey{}, writerKey)
+
 	appender := &recordingAppender{}
 	writer := New(appender, nil, nil, nil, time.Hour)
 
@@ -63,6 +64,7 @@ func TestWriterParentCancellationStopsMetadata(t *testing.T) {
 	metadata := &recordingMetadata{}
 	metrics := &appendMetrics{}
 	staged := writerStagedReply()
+
 	staged.ActiveSessionID = writerSession
 
 	writer := New(appender, metadata, metrics, nil, time.Second)
@@ -87,6 +89,7 @@ func TestWriterAppendDeadlineStopsMetadataAndReleasesTimer(t *testing.T) {
 	metadata := &recordingMetadata{}
 	metrics := &appendMetrics{}
 	staged := writerStagedReply()
+
 	staged.ActiveSessionID = writerSession
 
 	writer := New(appender, metadata, metrics, nil, 10*time.Millisecond)

@@ -96,6 +96,7 @@ func TestWriterFailureStopsRemainingEffects(t *testing.T) {
 			metadata := &recordingMetadata{missing: tc.missing}
 			metrics := &appendMetrics{}
 			staged := writerStagedReply()
+
 			staged.ActiveSessionID = writerSession
 
 			if tc.missingKey {
@@ -125,6 +126,7 @@ func TestWriterRetryPreservesOnceKeyAfterMetadataFailure(t *testing.T) {
 	metadata := &recordingMetadata{err: errors.New("metadata interrupted")}
 	writer := New(appender, metadata, nil, nil, time.Second)
 	staged := writerStagedReply()
+
 	staged.ActiveSessionID = writerSession
 
 	require.False(t, writer.FinalizeStaged(t.Context(), staged, writerPrompt))
