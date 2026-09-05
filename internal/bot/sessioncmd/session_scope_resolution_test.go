@@ -223,6 +223,33 @@ func TestResolveActiveSession_DurableBindingRestoresSessionDespiteChangedActiveP
 	}
 }
 
+func TestResolveActiveSession_ImplicitReplyBindingRestoresRootOpenedThread(t *testing.T) {
+	catalog := &stubCatalogForResolve{
+		activeSessionID: "SID-OTHER-THREAD",
+		createErr:       errors.New("create must not run for implicit reply continuation"),
+	}
+	repo := &stubMetadataRepoForResolve{
+		byThread: &session.SessionMetadata{
+			SessionID: testRootSessionID, RoomID: testRoomID, UserID: testUserID, ThreadID: testOriginThread,
+		},
+		threadSource: session.ThreadResolutionImplicitReply,
+	}
+	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
+	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: "reply-thread", ThreadScope: 3, UserID: testUserID}
+
+	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
+		t.Fatalf("resolveActiveSession() error = %v", err)
+	}
+
+	if meta.ActiveSessionID != testRootSessionID || meta.SessionOriginThreadID != testOriginThread {
+		t.Fatalf("resolved session = (%q,%q), want implicit root with immutable origin", meta.ActiveSessionID, meta.SessionOriginThreadID)
+	}
+
+	if catalog.setActiveID != testRootSessionID {
+		t.Fatalf("restored active pointer = %q, want SID-ROOT", catalog.setActiveID)
+	}
+}
+
 func TestResolveActiveSession_ThreadMetadataFailureDoesNotReuseRoomUserActivePointer(t *testing.T) {
 	catalog := &stubCatalogForResolve{activeSessionID: "SID-OTHER-THREAD"}
 	repo := &stubMetadataRepoForResolve{threadErr: errors.New("metadata unavailable")}

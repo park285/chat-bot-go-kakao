@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestPGMetadataRepoThreadResolutionRequiresExplicitBinding(t *testing.T) {
+func TestPGMetadataRepoThreadResolutionUsesImplicitReplyThenPrefersExplicit(t *testing.T) {
 	repo, pool := setupMetadataRepo(t)
 	ctx := t.Context()
 	owner := newThreadBindingOwner("binding-provenance")
@@ -25,8 +25,9 @@ func TestPGMetadataRepoThreadResolutionRequiresExplicitBinding(t *testing.T) {
 		t.Fatalf("seed implicit binding: %v", err)
 	}
 
-	if _, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, binding.ThreadID); !errors.Is(err, ErrMetadataNotFound) {
-		t.Fatalf("ResolveThread(implicit) error = %v, want not found", err)
+	implicit, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, binding.ThreadID)
+	if err != nil || implicit.Metadata.SessionID != root.SessionID || implicit.Source != ThreadResolutionImplicitReply {
+		t.Fatalf("ResolveThread(implicit) = %#v, %v, want implicit session %q", implicit, err, root.SessionID)
 	}
 
 	created, err := repo.BindThread(ctx, binding)
@@ -40,7 +41,7 @@ func TestPGMetadataRepoThreadResolutionRequiresExplicitBinding(t *testing.T) {
 	}
 }
 
-func TestSessionMetadataLegacyThreadUpdateCreatesIgnoredImplicitAlias(t *testing.T) {
+func TestSessionMetadataLegacyThreadUpdateKeepsOriginAndRestoresViaImplicitAlias(t *testing.T) {
 	repo, pool := setupMetadataRepo(t)
 	ctx := t.Context()
 	owner := newThreadBindingOwner("legacy-update")
@@ -65,7 +66,38 @@ func TestSessionMetadataLegacyThreadUpdateCreatesIgnoredImplicitAlias(t *testing
 		t.Fatalf("metadata origin = %q, want immutable origin-thread", origin)
 	}
 
-	if _, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, "alias-thread"); !errors.Is(err, ErrMetadataNotFound) {
-		t.Fatalf("legacy implicit alias resolution error = %v, want not found", err)
+	resolved, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, "alias-thread")
+	if err != nil || resolved.Metadata.SessionID != metadata.SessionID || resolved.Source != ThreadResolutionImplicitReply {
+		t.Fatalf("legacy implicit alias resolution = %#v, %v, want implicit session %q", resolved, err, metadata.SessionID)
+	}
+
+	exact, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, "origin-thread")
+	if err != nil || exact.Metadata.SessionID != metadata.SessionID || exact.Source != ThreadResolutionExactMetadata {
+		t.Fatalf("origin exact resolution = %#v, %v, want exact session %q", exact, err, metadata.SessionID)
+	}
+}
+
+func TestPGMetadataRepoThreadResolutionDoesNotCrossUserOwner(t *testing.T) {
+	repo, pool := setupMetadataRepo(t)
+	ctx := t.Context()
+	owner := newThreadBindingOwner("cross-user")
+	cleanupThreadBindingOwner(t, pool, owner)
+
+	root := owner.metadata("root", "origin-thread", 1)
+	if err := repo.Upsert(ctx, &root); err != nil {
+		t.Fatalf("Upsert(root) error = %v", err)
+	}
+
+	binding := owner.binding("reply-thread", root.SessionID)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO session_thread_bindings (room_id, user_id, thread_id, session_id)
+		VALUES ($1, $2, $3, $4)`,
+		binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID,
+	); err != nil {
+		t.Fatalf("seed implicit binding: %v", err)
+	}
+
+	if _, err := repo.ResolveThread(ctx, owner.roomID, owner.userID+"-other", binding.ThreadID); !errors.Is(err, ErrMetadataNotFound) {
+		t.Fatalf("ResolveThread(other user) error = %v, want not found", err)
 	}
 }

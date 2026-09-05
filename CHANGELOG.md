@@ -21,6 +21,9 @@
 
 ### 변경
 
+- 루트에서 열린 답장 스레드의 같은 owner `implicit_reply`를 세션 복원에 사용해, 그 스레드의
+  후속 `!질문`이 새 세션을 만들지 않고 루트 대화를 이어갑니다. exact metadata와
+  `!세션` `explicit_load`가 우선하고, 다른 사용자 binding은 쓰지 않습니다.
 - `deploy/compose/chatbotgo.yml`이 `CHAT_PROVIDER`와 `CHAT_MODEL`을 새 보간 입력
   `CHATBOTGO_CHAT_PROVIDER` / `CHATBOTGO_CHAT_MODEL`에서 받습니다. 기본값은 기존 운영값
   (`vertex` / `gemini-3.8-flash`)이라 동작이 바뀌지 않으며, CLIProxy 경유와 OpenAI

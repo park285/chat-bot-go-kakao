@@ -57,7 +57,7 @@ func (s Controller) resolveThreadActiveSession(ctx context.Context, meta *types.
 		return errors.New("resolve active session: exact metadata thread mismatch")
 	}
 
-	if resolution.Source != session.ThreadResolutionExactMetadata && resolution.Source != session.ThreadResolutionDurableBinding {
+	if !resolution.Source.Valid() {
 		return errors.New("resolve active session: unknown thread resolution source")
 	}
 

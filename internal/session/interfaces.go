@@ -53,7 +53,17 @@ type ThreadResolutionSource string
 const (
 	ThreadResolutionExactMetadata  ThreadResolutionSource = "exact_metadata"
 	ThreadResolutionDurableBinding ThreadResolutionSource = "durable_binding"
+	ThreadResolutionImplicitReply  ThreadResolutionSource = "implicit_reply"
 )
+
+func (source ThreadResolutionSource) Valid() bool {
+	switch source {
+	case ThreadResolutionExactMetadata, ThreadResolutionDurableBinding, ThreadResolutionImplicitReply:
+		return true
+	default:
+		return false
+	}
+}
 
 // ThreadResolution은 해석된 metadata와 선택된 영속 경로를 함께 반환한다.
 type ThreadResolution struct {

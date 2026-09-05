@@ -20,7 +20,7 @@ const (
 	threadBindingOwnerSQLState    = "PTB02"
 )
 
-// ResolveThread는 exact metadata를 우선하고 명시적 session-load binding을 차선으로 조회한다.
+// ResolveThread는 exact metadata, 명시적 session-load, 같은 owner implicit_reply 순으로 조회한다.
 func (r *PGMetadataRepo) ResolveThread(
 	ctx context.Context,
 	roomID, userID, threadID string,
@@ -122,6 +122,9 @@ func scanThreadResolution(row pgx.Row) (ThreadResolution, error) {
 	}
 
 	resolution.Source = ThreadResolutionSource(source)
+	if !resolution.Source.Valid() {
+		return ThreadResolution{}, fmt.Errorf("unknown thread resolution source %q", source)
+	}
 
 	return resolution, nil
 }
