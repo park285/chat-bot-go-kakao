@@ -22,6 +22,8 @@ var ErrArtifactPersistenceRequired = errors.New("generated artifact requires a d
 
 //nolint:maintidx,nestif,wsl_v5,nlreturn // 전달 상태별 fail-closed 전이를 한곳에서 조율한다.
 func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, promptText string, commandKind parse.CommandKind, staged contracts.StagedReply) {
+	writer := finalization.New(c.Deps.Sessions, c.Deps.MetadataRepo, c.Deps.Metrics, c.Deps.Logger, c.Deps.SessionAppendTimeout)
+
 	if !staged.Persisted {
 		if staged.Artifact != nil {
 			c.Deps.Runtime.HandleQuestionReplyError(ctx, meta, ErrArtifactPersistenceRequired)
@@ -32,11 +34,11 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 		if !c.Send(ctx, meta, commandKind, staged.ReplyText) {
 			return
 		}
-		_ = (finalization.Writer{Deps: c.Deps}).Finalize(ctx, meta, promptText, staged.StorageText, staged.Usage, staged.Model)
+		_ = writer.Finalize(ctx, meta, promptText, staged.StorageText, staged.Usage, staged.Model)
 		return
 	}
 	if staged.Finalized || staged.Canceled {
-		if err := (finalization.Writer{Deps: c.Deps}).CleanupStagedMarker(ctx, staged); err != nil {
+		if err := writer.CleanupStagedMarker(ctx, staged); err != nil {
 			c.reportSessionMarkerCleanupFailure(ctx, err)
 		}
 
@@ -53,14 +55,14 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 			c.Deps.Runtime.SendResponseMention(ctx, meta, "send_answer_mention_failed")
 		}
 		delivery, sent := c.Deps.Runtime.SendAnswerConfirmed(ctx, meta, staged, mention)
-		if !sent || delivery == contracts.DeliveryUnknown {
-			deliverylatency.Fail(ctx)
-			c.Deps.Runtime.ReportQuestionUsageFailure(ctx)
-			return
-		}
 		if delivery == contracts.DeliveryConflict {
 			deliverylatency.Fail(ctx)
 			c.Deps.Runtime.ReportQuestionDeliveryConflict(ctx, meta)
+			return
+		}
+		if !sent || delivery == contracts.DeliveryUnknown {
+			deliverylatency.Fail(ctx)
+			c.Deps.Runtime.ReportQuestionUsageFailure(ctx)
 			return
 		}
 		markStartedAt := time.Now()
@@ -75,7 +77,7 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 	}
 
 	c.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "reply_sent", nil)
-	if !(finalization.Writer{Deps: c.Deps}).FinalizeStaged(ctx, staged, promptText) {
+	if !writer.FinalizeStaged(ctx, staged, promptText) {
 		c.Deps.Runtime.ReportQuestionUsageFailure(ctx)
 		return
 	}
@@ -87,7 +89,7 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 		return
 	}
 
-	if err := (finalization.Writer{Deps: c.Deps}).CleanupStagedMarker(ctx, staged); err != nil {
+	if err := writer.CleanupStagedMarker(ctx, staged); err != nil {
 		c.reportSessionMarkerCleanupFailure(ctx, err)
 	}
 }

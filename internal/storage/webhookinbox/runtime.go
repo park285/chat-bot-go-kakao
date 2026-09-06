@@ -117,10 +117,29 @@ func (r *Runtime) AdmitMessage(ctx context.Context, message *webhook.Message) er
 	}
 
 	result, err := r.store.AdmitResult(ctx, message)
+	switch result {
+	case workercontract.AdmissionAccepted, workercontract.AdmissionDuplicate:
+		if err != nil {
+			result = workercontract.AdmissionOutcomeUnknown
+		}
+	case workercontract.AdmissionRejected, workercontract.AdmissionFailed, workercontract.AdmissionOutcomeUnknown:
+		if err == nil {
+			result = workercontract.AdmissionOutcomeUnknown
+			err = errors.New("webhook inbox admission failure has no cause")
+		}
+	default:
+		result = workercontract.AdmissionOutcomeUnknown
+		err = errors.Join(err, errors.New("webhook inbox admission result is invalid"))
+	}
+
 	r.workerTotals.RecordAdmission(result)
 
 	if err != nil {
 		return fmt.Errorf("durable webhook admission: %w", err)
+	}
+
+	if result == workercontract.AdmissionDuplicate {
+		return webhook.ErrAlreadyAdmitted
 	}
 
 	select {

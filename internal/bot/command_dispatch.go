@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/park285/shared-go/v2/pkg/workerpool"
@@ -266,6 +267,9 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	}
 
 	finishInbox := webhookinbox.BeginManagedChild(ctx)
+	replyStageStarted := new(atomic.Bool)
+
+	ctx = context.WithValue(ctx, replyStageStartedContextKey{}, replyStageStarted)
 
 	var finalizeOnce sync.Once
 
@@ -275,6 +279,13 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 
 			if outcome == workerpool.JobOutcomeRejected {
 				s.observeCommandQueueFull(commandKind, meta)
+			}
+
+			if outcome == workerpool.JobOutcomeTimeout && replyStageStarted.Load() {
+				// COMMIT 결과 불명 뒤의 일시적인 SELECT 부재는 stage 실패를 확정하지 않는다.
+				finishInbox(outcome)
+
+				return
 			}
 
 			finishInbox(commandInboxOutcome(cleanupCtx, s, commandKind, jobMeta, outcome))

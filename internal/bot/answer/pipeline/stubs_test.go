@@ -103,10 +103,6 @@ func (s *stubRuntime) LogAnswerPipelineStage(_ *types.MessageContext, _ parse.Co
 	s.logStages = append(s.logStages, stage)
 }
 
-func (s *stubRuntime) NewSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return ctx, func() {}
-}
-
 func (s *stubRuntime) NewGenerationContext(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
 	return ctx, func() {}
 }

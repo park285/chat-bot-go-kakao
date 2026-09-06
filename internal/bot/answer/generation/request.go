@@ -2,6 +2,7 @@ package generation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -114,18 +115,20 @@ func (e Engine) prepareAskRequest(
 	return nil
 }
 
-func (e Engine) loadPromptInputs(ctx context.Context, meta *types.MessageContext) session.Session {
+var errSessionLoad = errors.New("answer session load failed")
+
+func (e Engine) loadPromptInputs(ctx context.Context, meta *types.MessageContext) (session.Session, error) {
 	loadCtx, cancel := e.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
 	keys := meta.SessionKeyArgs()
-	sessionState, loadErr := e.Deps.Sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
 
-	if loadErr != nil && e.Deps.Logger != nil {
-		e.Deps.Logger.Warn("session_load_failed", slog.Any("error", loadErr))
+	sessionState, loadErr := e.Deps.Sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
+	if loadErr != nil {
+		return session.Session{}, fmt.Errorf("%w: %w", errSessionLoad, loadErr)
 	}
 
-	return sessionState
+	return sessionState, nil
 }
 
 func (e Engine) ComposeMessages(
@@ -136,7 +139,12 @@ func (e Engine) ComposeMessages(
 	composer contracts.PromptComposer,
 ) ([]cliproxy.Message, error) {
 	loadStartedAt := time.Now()
-	sessionState := e.loadPromptInputs(ctx, meta)
+
+	sessionState, err := e.loadPromptInputs(ctx, meta)
+	if err != nil {
+		return nil, err
+	}
+
 	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "prompt_inputs_loaded", []slog.Attr{
 		slog.Duration("elapsed", time.Since(loadStartedAt)),
 		slog.Int("session_turns", len(sessionState.Turns)),
@@ -158,6 +166,12 @@ func (e Engine) ComposeMessages(
 }
 
 func (e Engine) HandleComposeError(ctx context.Context, meta *types.MessageContext, composer contracts.PromptComposer, err error) {
+	if errors.Is(err, errSessionLoad) {
+		e.Deps.Runtime.HandleQuestionReplyError(ctx, meta, err)
+
+		return
+	}
+
 	if cause := composer.ValidationCause(err); cause != nil {
 		e.Deps.Runtime.HandleGuardFailure(ctx, meta, cause)
 

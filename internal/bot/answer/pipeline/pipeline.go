@@ -131,7 +131,9 @@ func (s Controller) runPipeline(
 	if !(delivery.Coordinator{Deps: s.Deps}).Send(ctx, meta, commandKind, output.ReplyText) {
 		return
 	}
-	_ = (finalization.Writer{Deps: s.Deps}).Finalize(ctx, meta, promptText, output.StorageText, answerResult.Usage, types.ResolveStoredModel(s.Deps.ChatModel, answerResult.Model))
+	writer := finalization.New(s.Deps.Sessions, s.Deps.MetadataRepo, s.Deps.Metrics, s.Deps.Logger, s.Deps.SessionAppendTimeout)
+
+	_ = writer.Finalize(ctx, meta, promptText, output.StorageText, answerResult.Usage, types.ResolveStoredModel(s.Deps.ChatModel, answerResult.Model))
 }
 
 func shouldRecordQuestionUsage(commandKind parse.CommandKind) bool {

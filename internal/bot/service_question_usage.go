@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
@@ -166,6 +167,9 @@ func (d *questionStatusDeps) stageReply(ctx context.Context, logger *slog.Logger
 	}
 	writeCtx, cancel := d.usageWriteContext(ctx)
 	defer cancel()
+	if started, ok := ctx.Value(replyStageStartedContextKey{}).(*atomic.Bool); ok {
+		started.Store(true)
+	}
 	result, err := outbox.StageReply(writeCtx, staged)
 	if err != nil {
 		// thread binding permanent 실패는 HandleQuestionReplyError가 sqlstate와 함께
