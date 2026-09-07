@@ -21,7 +21,7 @@ const (
 )
 
 // ResolveThread는 exact metadata, 명시적 session-load, 같은 owner implicit_reply 순으로 조회한다.
-// implicit 조회는 root에서 열린 기존 답장 스레드의 연속성을 보존하며 다른 room/user의 문맥을 허용하지 않는다.
+// 암시적(implicit) 조회는 root에서 열린 기존 답장 스레드의 연속성을 보존하며 다른 room/user의 문맥을 허용하지 않는다.
 func (r *PGMetadataRepo) ResolveThread(
 	ctx context.Context,
 	roomID, userID, threadID string,
