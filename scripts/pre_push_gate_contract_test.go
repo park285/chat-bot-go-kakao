@@ -128,7 +128,6 @@ func TestPrePushGateDefaultPhaseOrderAndOwnership(t *testing.T) {
 		"run_self_test scripts/ci/python-garak-boundary_test.sh",
 		"run_self_test scripts/ci/lib/nilaway_test.sh",
 		"run_self_test scripts/ci/lib/ephemeral-postgres_test.sh scripts/ci/lib/ephemeral-postgres.sh",
-		"go mod tidy -diff",
 		"./scripts/build-go-binaries.sh",
 		"run_nilaway",
 		"compute_test_partition",
@@ -140,10 +139,13 @@ func TestPrePushGateDefaultPhaseOrderAndOwnership(t *testing.T) {
 	})
 
 	requireSectionLacks(t, reusable, "reusable phase (unpartitioned suite)", []string{
+		"go mod tidy -diff",
 		"go test -count=1 -p=1 ./...",
 		"go test -count=1 ./...",
 		"go test -race -count=1 ./...",
 	})
+
+	requireSectionContains(t, freshness, "freshness phase", []string{"go mod tidy -diff"})
 
 	if !strings.Contains(freshness, "go install \"golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}\"") ||
 		!strings.Contains(freshness, "\"${govulncheck_bin}\" ./...") {
