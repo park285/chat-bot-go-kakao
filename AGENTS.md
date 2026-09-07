@@ -34,7 +34,7 @@ golangci-lint run
 
 ## Runtime Commands
 
-These commands start services or change runtime state; they are not validation commands. Confirm the actual target and configuration first. A verified disposable local test instance may be used for in-scope testing. Shared or production targets, raw-secret use, and deployment require the corresponding explicit authorization. Use `chatbotgo-ops` for live operations.
+These commands start services or change runtime state; they are not validation commands. Confirm the actual target and configuration first. A verified disposable local test instance may be used for in-scope testing. Shared or production runtime changes, secret inspection/export, and deployment require the corresponding explicit authorization. Existing configured credentials may be consumed in place for requested API/metrics/database checks or an already-authorized action without separate secret-use approval; never expose their values. Use `chatbotgo-ops` for live operations.
 
 ```bash
 docker compose -f deploy/compose/infra.yml up -d valkey postgres
