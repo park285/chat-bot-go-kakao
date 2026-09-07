@@ -34,7 +34,7 @@ BEGIN
     -- 잠금 후 전체 조건을 확인하므로 prune/다른 종결 작업과 경합해도 부분 변경하지 않는다.
     PERFORM id FROM public.webhook_inbox
     WHERE id = ANY(target_ids) ORDER BY id FOR UPDATE;
-    IF (SELECT count(*) FROM public.webhook_inbox WHERE id = ANY(target_ids)) <> target_count THEN
+    IF (SELECT count(id) FROM public.webhook_inbox WHERE id = ANY(target_ids)) <> target_count THEN
         RAISE EXCEPTION 'dead resolution requires every inbox row to exist';
     END IF;
 
@@ -68,7 +68,7 @@ BEGIN
     END IF;
 
     -- 최대 8행의 예상 결과를 서버 메모리에서만 비교한다. 본문/identity/실패 정보와 기존 감사값은 출력하거나 덮어쓰지 않는다.
-    SELECT count(*) FILTER (WHERE resolved_at IS NULL),
+    SELECT count(inbox.id) FILTER (WHERE resolved_at IS NULL),
            jsonb_agg(to_jsonb(inbox) || CASE WHEN resolved_at IS NULL THEN jsonb_build_object(
                'resolved_at', resolution_time, 'resolved_by', operator_name,
                'resolution_disposition', 'closed_without_replay'
@@ -76,7 +76,7 @@ BEGIN
     INTO unresolved_count, expected_inbox
     FROM public.webhook_inbox AS inbox WHERE id = ANY(target_ids);
 
-    SELECT count(*) FILTER (WHERE state = 'staged'),
+    SELECT count(outbox.canonical_message_id) FILTER (WHERE state = 'staged'),
            jsonb_agg(to_jsonb(outbox) || CASE WHEN state = 'staged' THEN jsonb_build_object(
                'state', 'blocked', 'terminal_at', COALESCE(terminal_at, resolution_time)
            ) ELSE '{}'::JSONB END ORDER BY canonical_message_id)

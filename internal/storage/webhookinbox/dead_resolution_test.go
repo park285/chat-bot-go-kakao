@@ -148,7 +148,7 @@ func seedDeadResolutionRows(t *testing.T, db *pgxpool.Pool) {
 func readDeadResolutionSQL(t *testing.T) string {
 	t.Helper()
 
-	raw, err := os.ReadFile("../../../scripts/ops/resolve-webhook-inbox-dead.sql")
+	raw, err := os.ReadFile("../../../scripts/db/maintenance/resolve-webhook-inbox-dead.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

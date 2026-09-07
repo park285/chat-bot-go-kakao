@@ -72,7 +72,7 @@ LIMIT 100;
 
 이 종결은 운영상 처리를 마쳤다는 기록입니다. 전송 성공이나 사용자의 미수신을 확정하지 않습니다. inbox의 `status`, `attempts`, `completed_at`, `last_error`, `payload`, `message_id`와 outbox의 `reply_text`, canonical identity, `client_request_id`를 보존합니다. 재전송하거나 재시도 큐로 되돌리지 않습니다. `completed_at` 기준 기존 7일 retention을 그대로 적용하므로 종결 시각부터 보존 기간을 다시 계산하지 않습니다. 별도 감사 테이블이나 추가 보존 기간도 없습니다.
 
-운영 종결은 대상 DB, inbox ID, 작업자와 무재전송 종결 범위에 대한 명시적 승인을 받은 뒤 수행합니다. 먼저 정상 migration 경로로 `0038`을 적용하고 schema verification을 통과시킵니다. 단일 운영 파일 [`scripts/ops/resolve-webhook-inbox-dead.sql`](../../../scripts/ops/resolve-webhook-inbox-dead.sql)이 검증과 변경의 원본이며, 로컬 DB 테스트도 그 파일을 그대로 실행합니다. SQL을 별도로 복사·수정해 실행하지 않습니다.
+운영 종결은 대상 DB, inbox ID, 작업자와 무재전송 종결 범위에 대한 명시적 승인을 받은 뒤 수행합니다. 먼저 정상 migration 경로로 `0038`을 적용하고 schema verification을 통과시킵니다. 단일 운영 파일 [`scripts/db/maintenance/resolve-webhook-inbox-dead.sql`](../../../scripts/db/maintenance/resolve-webhook-inbox-dead.sql)이 검증과 변경의 원본이며, 로컬 DB 테스트도 그 파일을 그대로 실행합니다. SQL을 별도로 복사·수정해 실행하지 않습니다.
 
 SQL은 공백 없는 `{id,id,...}` 표기로 양의 bigint ID 1~8개와 작업자를 받습니다. 누락·빈 값·잘못된 ID·중복·상한 초과, 존재하지 않거나 dead가 아닌 inbox, 누락되거나 전달 완료·기타 상태인 outbox, artifact가 하나라도 남아 있는 outbox, 충돌하거나 일부만 있는 종결 메타데이터는 전체 거절합니다. 본문을 출력하지 않고 ID·상태·시각·건수와 artifact 존재 여부만 사전 확인합니다.
 
@@ -87,7 +87,7 @@ SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '30s';
 SELECT set_config('chatbotgo.dead_resolution_ids', '{101,102}', true);
 SELECT set_config('chatbotgo.dead_resolution_operator', 'operator-name', true);
-\i scripts/ops/resolve-webhook-inbox-dead.sql
+\i scripts/db/maintenance/resolve-webhook-inbox-dead.sql
 SELECT inbox.id, inbox.status, inbox.attempts, inbox.completed_at,
        inbox.resolved_at, inbox.resolved_by, inbox.resolution_disposition,
        outbox.state AS outbox_state, outbox.terminal_at
