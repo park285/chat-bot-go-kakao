@@ -149,6 +149,10 @@ func protectInlineCodeSpans(input string, store *markdownPlaceholderStore) strin
 		i = end
 	}
 
+	if runs == nil {
+		return input
+	}
+
 	closing := make(map[int]int, len(runs))
 	next := make(map[int]int)
 
