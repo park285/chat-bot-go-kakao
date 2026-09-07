@@ -114,3 +114,71 @@ LaTeX·Markdown 수정과 shared-go v2.6.0 채택이 포함된다. 위 `d3af602c
   스키마 키 순서가 구조화 출력 순서에 반영된다.
 - Go 1.27.1의 `go doc encoding/json/v2.Deterministic`: 동일 입력의 결정적 직렬화와
   map 키 정렬을 제공한다.
+
+## 운영 반영 후 승인된 API 재검증
+
+2026-09-07 사용자가 캐시 개선 작업과 실제 모델 호출을 승인한 뒤,
+운영 revision `9d304336523d787053baf9883b913a3883a9fe5e`와 같은 로컬 소스에서
+기존 2-call smoke를 다시 실행했다. 운영의 유효 설정은 `gpt-5.6-terra`,
+`https://api.openai.com/v1`, `reasoning=medium`, native web search다.
+기존 인증 파일을 참조했고 master와 운영 파일의 일치는 값이나 해시를 출력하지 않고
+비교했다. 런타임의 inline 인증 값은 비어 있어 파일 참조가 실제 인증을 소유한다.
+
+`TestPromptCacheIntegrationReusesPrefixAcrossConversations`는 5.60초에 통과했다.
+첫 요청은 input/cached/write `10380/0/10287`, 두 번째는 `10380/10274/13`이었다.
+두 번째 요청의 입력 재사용률은 약 98.98%다. 이 테스트는 합성 프롬프트의 공통
+prefix 재사용을 확인하며 실제 운영의 24시간 적중률과 같은 수치가 아니다.
+
+운영 컨테이너의 `prompts.ko.yml`, `personas.yml`, `schemas/bot.json`,
+`user_templates/long_context.tmpl`, `user_templates/standard.tmpl`은 로컬 소스와
+SHA-256이 모두 일치했다. 해당 설정을 덮는 mount는 없고 `configs/skills`는
+로컬과 운영 모두 `.gitkeep`만 포함한다. 운영 준비 상태는 정상이고 재시작은 0회였다.
+
+13:04:12 UTC의 운영 누적 지표는 generation 2회, input 15,259, cached 0,
+write 9,634였다. 두 자연 요청은 이미지 `Complete`와 native web search를 사용하는
+텍스트 `CompleteStream`으로 요청 형태가 달라 동일 prefix의 검증 쌍이 아니다.
+12:59:14 UTC의 24시간 적중률은 약 2.5537%이며 캐시 경보는 계속 활성 상태였다.
+합성 검증은 봇의 generation 카운터를 갱신하지 않는다.
+
+현재 [OpenAI Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)
+계약에서 GPT-5.6 이상의 캐시 보존 설정은 기본값인 `30m`만 지원한다. 재사용은
+동일한 렌더링 prefix와 유효한 캐시 항목을 요구하며, 도구와 구조화 출력 스키마도
+prefix에 영향을 준다. 따라서 위 두 자연 요청의 미스만으로 배포 회귀나 보존 시간
+문제를 확정하지 않는다.
+
+기존 smoke의 합성 지침과 운영 프롬프트 사이의 검증 공백을 줄이기 위해
+`TestPromptCacheIntegrationReusesProductionPrefix`를 추가했다. 실제 structured
+composer, user template, persona registry, skill registry와 응답 스키마를 읽는다.
+서로 다른 페르소나·합성 대화 요약·시간을 사용하되 운영의 공통 지침을 그대로
+유지한다. 첫 요청이 이미 warm일 수 있으므로 cold start를 요구하지 않는다.
+웹 검색은 운영처럼 허용하고 `MaxToolCalls`는 지정하지 않으며, 테스트 요청의
+재시도는 끈다. 시간 제한은 요청당 90초, 전체 3분이다.
+
+새 테스트의 실제 API 호출 두 번은 5.49초에 통과했다.
+
+| 운영 프롬프트 검증 | 입력 | 캐시 읽기 | 캐시 쓰기 |
+|---|---:|---:|---:|
+| 첫 요청 | 7,253 | 0 | 7,132 |
+| 페르소나·문맥·시간을 바꾼 두 번째 요청 | 7,030 | 6,165 | 744 |
+
+두 번째 요청의 입력 재사용률은 약 87.70%다. 이는 서로 다른 페르소나에서도
+운영의 공통 프롬프트를 재사용한 결과다. 두 응답 모두 구조화 응답 파서를 통과하고
+`answer_body=OK`를 만족했다. 추가한 무비용 검사도 실제 지침과 스킬의 공통 prefix가
+동적 문맥 앞에서 유지되는지 검증한다.
+
+이번 재검증의 실제 모델 생성은 기존 smoke 2회와 운영 프롬프트 smoke 2회로 총
+4회다. 운영 DB·대화 상태·발송 경로와 generation 지표는 변경하지 않았다.
+새 운영 결함은 확인되지 않아 production 코드·프롬프트·경보 조건을 수정하거나
+재배포하지 않았다. 87.70%는 통제된 연속 요청의 결과이며, 자연 트래픽의 24시간
+적중률이나 경보 해제를 뜻하지 않는다.
+
+최종 무비용 검증은 `RUN_LLM_PROMPT_CACHE_SMOKE=false`와 `GOWORK=off`로 수행했다.
+`go test -count=1 ./internal/bot`와 full lint 모드의 `pre-commit-go-checks.sh`가
+통과했다. 초기 lint가 지적한 신규 테스트의 복잡도·shadow·context 인자 순서·공백을
+정리한 뒤 필수 검사를 다시 실행했고 lint는 `0 issues`였다. 독립 Astra 검토에서도
+조치가 필요한 결함은 없었으며, 마지막 정리는 asset·요청·응답 계약을 유지한다.
+13:21:58 UTC에도 24시간 비율 `0.02553655362220325`와 활성 경보를 다시 확인했다.
+
+두 유료 테스트는 같은 opt-in 환경 변수를 사용한다. 운영 프롬프트 검증만 실행할
+때는 `-run '^TestPromptCacheIntegrationReusesProductionPrefix$'`로 한정하면 생성
+호출이 두 번이며, 두 테스트를 모두 선택하면 네 번이다.
