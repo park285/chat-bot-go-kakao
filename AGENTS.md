@@ -15,19 +15,29 @@ Use the repository as a user-controlled automation and memory system that integr
 ## Working Defaults
 
 1. Use `./scripts/build-go-binaries.sh` as the canonical local build path.
-2. Use `./scripts/pre-commit-go-checks.sh` as the standard verification gate.
-3. Use `docker compose -f deploy/compose/infra.yml up -d valkey postgres` before local service runs when backing services are needed.
+2. Use `./scripts/pre-commit-go-checks.sh` for relevant Go changes; keep the full pre-push gate for publish work.
+3. Before a local service run requiring backing services, verify the target is a disposable local test instance. Shared or production targets follow the runtime approval boundary below.
 4. Use `./scripts/chatbotgo-redeploy.sh` for deployment or restart work when the user explicitly requests redeploy operations.
 5. Treat `/home/kapu/work/stack-secrets/` as the production static-secret master and `hosts/kt032/manifest` as the mode/uid/gid authority. The host mirror is `/etc/stack-secrets/chatbotgo`; local `.env*` paths are development-only.
 6. Keep CI weight placement fixed — do not regress it: the local pre-push gate (`scripts/ci/pre-push-gate.sh`) owns ALL verification (canonical build, race tests, full `go test` backed by an ephemeral digest-pinned PostgreSQL container so `TEST_DATABASE_URL`-gated DB-integration tests actually run instead of self-skipping — `RUN_DB_TESTS=false` opts out for emergencies, while an inherited `TEST_DATABASE_URL` is rejected unless a dedicated disposable server is explicitly selected with `ALLOW_EXTERNAL_TEST_DB=true` — govulncheck, plus the check-workflow-secrets and shell-syntax sweep moved from the old remote fast gate). Both GitHub Actions workflows (`ci.yml`, `security.yml`) are `workflow_dispatch:`-only and run manually on demand (the Actions budget is exhausted); do not add `push`, `pull_request`, or `schedule` triggers without restoring the matching local coverage.
 
 ## Verification Commands
 
+Choose checks relevant to the changed behavior; this list does not require every command. Documentation-only edits normally need diff inspection. Publish-time and explicitly required gates remain mandatory.
+
 ```bash
 ./scripts/build-go-binaries.sh
 ./scripts/pre-commit-go-checks.sh
 go test ./...
 golangci-lint run
+```
+
+## Runtime Commands
+
+These commands start services or change runtime state; they are not validation commands. Confirm the actual target and configuration first. A verified disposable local test instance may be used for in-scope testing. Shared or production targets, raw-secret use, and deployment require the corresponding explicit authorization. Use `chatbotgo-ops` for live operations.
+
+```bash
+docker compose -f deploy/compose/infra.yml up -d valkey postgres
 go run ./cmd/bot
 ```
 
@@ -48,7 +58,7 @@ go run ./cmd/bot
 - `/home/kapu/work/stack-secrets/hosts/kt032/chatbotgo` mirrors to `/etc/stack-secrets/chatbotgo` on the `kt032` runtime host; `hosts/kt032/manifest` owns file modes and identities. `tools/sync-host.sh` copies that manifest byte-identically to `/etc/stack-secrets/manifest`, which is the only copy a runtime-host tool can read.
 - Current Compose inputs are `/etc/stack-secrets/chatbotgo/common.env` and `/etc/stack-secrets/chatbotgo/bot.env`. `kimi.env` may remain as rollback/reference material but is not consumed by `bot-chatbotgo`.
 - Containers bind-mount the host mirror read-only while preserving internal `/run/chatbotgo/...` paths for certificate and secret-file consumers.
-- Change the static master first, apply it through `tools/sync-host.sh kt032 --apply` under the `stack-secrets-operations` approval gate, then recreate only the affected consumer under separate approval.
+- Use `stack-platform-ops` and its secrets runbook to change the static master first and apply it through `tools/sync-host.sh kt032 --apply`, then recreate only the affected consumer. Sync and recreation must each be covered by explicit approval; one approval may cover both when both actions and targets are named.
 - Verify secret migration or boot recovery without printing values: use manifest rows, `stat`, `docker compose ... config --quiet`, and service health checks rather than dumping env contents.
 
 ## Key Runtime Decisions

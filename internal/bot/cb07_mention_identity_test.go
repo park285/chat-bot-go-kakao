@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
@@ -132,24 +131,34 @@ func TestPrepareMentionedAnswerRejectsMultilineNickname(t *testing.T) {
 	}
 }
 
-func TestPrepareMentionedAnswerEscapesMarkdownNickname(t *testing.T) {
+func TestPrepareMentionedAnswerPreservesLiteralMention(t *testing.T) {
 	t.Parallel()
 
-	const nickname = `**관리자** [링크](https://example.com)`
+	for _, nickname := range []string{
+		"사용자(운영)",
+		`**관리자** [링크](https://example.com)`,
+		`경로\(원문\)`,
+		"이름_별칭!+~|{}<>#.`",
+		"😀사용자(운영)",
+	} {
+		t.Run(nickname, func(t *testing.T) {
+			t.Parallel()
 
-	svc := &Service{profileLookup: canonicalLookupStub{
-		members: []profile.NicknameMember{{UserID: "12345", Nickname: nickname}},
-	}}
-	meta := &types.MessageContext{UserID: "12345", RoomID: captureTestRoomID}
+			svc := &Service{profileLookup: canonicalLookupStub{
+				members: []profile.NicknameMember{{UserID: "12345", Nickname: nickname}},
+			}}
+			meta := &types.MessageContext{UserID: "12345", RoomID: captureTestRoomID}
 
-	prepared := prepareMentionedAnswer(t.Context(), svc, meta, testActionAnswer)
-	if strings.Contains(prepared, nickname) {
-		t.Fatalf("prepared answer contains unescaped nickname: %q", prepared)
-	}
+			prepared := prepareMentionedAnswer(t.Context(), svc, meta, "**답변**")
+			if prepared != "@"+nickname+"\n\n**답변**" {
+				t.Fatalf("prepared answer = %q, want literal nickname and unchanged body", prepared)
+			}
 
-	target, ok := mentionedAnswerTarget(meta, prepared)
-	if !ok || target.Nickname != nickname {
-		t.Fatalf("mentioned target = %#v ok=%v, want original nickname", target, ok)
+			target, ok := mentionedAnswerTarget(meta, prepared)
+			if !ok || target.Nickname != nickname || target.UserID != 12345 {
+				t.Fatalf("mentioned target = %#v ok=%v, want original nickname and user", target, ok)
+			}
+		})
 	}
 }
 

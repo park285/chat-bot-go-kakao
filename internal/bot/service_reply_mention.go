@@ -11,28 +11,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
-var markdownMentionEscaper = strings.NewReplacer(
-	"\\", "\\\\",
-	"*", "\\*",
-	"_", "\\_",
-	"[", "\\[",
-	"]", "\\]",
-	"(", "\\(",
-	")", "\\)",
-	"<", "\\<",
-	">", "\\>",
-	"#", "\\#",
-	"+", "\\+",
-	"-", "\\-",
-	".", "\\.",
-	"!", "\\!",
-	"|", "\\|",
-	"{", "\\{",
-	"}", "\\}",
-	"`", "\\`",
-	"~", "\\~",
-)
-
 func mentionReplyCommand(meta *types.MessageContext, canonicalNickname string) (types.ReplyCommand, bool) {
 	target, ok := mentionTargetFromContext(meta, canonicalNickname)
 	if !ok {
@@ -62,7 +40,8 @@ func prepareMentionedAnswer(ctx context.Context, s *Service, meta *types.Message
 		return answer
 	}
 
-	return "@" + markdownMentionEscaper.Replace(visibleNickname) + "\n\n" + answer
+	// Iris는 전송할 data의 @nickname 원문으로 멘션 위치를 검증하므로 닉네임을 이스케이프하지 않는다.
+	return "@" + visibleNickname + "\n\n" + answer
 }
 
 func mentionedAnswerTarget(meta *types.MessageContext, answer string) (*types.MentionTarget, bool) {
@@ -71,28 +50,12 @@ func mentionedAnswerTarget(meta *types.MessageContext, answer string) (*types.Me
 		return nil, false
 	}
 
-	nickname := unescapeMarkdownMentionText(strings.TrimPrefix(mentionLine, "@"))
+	nickname := strings.TrimPrefix(mentionLine, "@")
 	if nickname == "" || strings.ContainsAny(nickname, "\r\n") {
 		return nil, false
 	}
 
 	return mentionTargetFromContext(meta, nickname)
-}
-
-func unescapeMarkdownMentionText(value string) string {
-	var builder strings.Builder
-
-	builder.Grow(len(value))
-
-	for i := 0; i < len(value); i++ {
-		if value[i] == '\\' && i+1 < len(value) && strings.ContainsRune(`\\`+"`*_{}[]()<>#+-.!|~", rune(value[i+1])) {
-			i++
-		}
-
-		builder.WriteByte(value[i])
-	}
-
-	return builder.String()
 }
 
 func mentionTargetFromContext(meta *types.MessageContext, canonicalNickname string) (*types.MentionTarget, bool) {

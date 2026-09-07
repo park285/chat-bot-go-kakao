@@ -7,6 +7,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
 func buildBotOptions(
@@ -50,6 +51,7 @@ func buildBotOptions(
 		QuestionStatusLookupTimeout:   in.Cfg.QuestionStatusLookupTimeout,
 		AIUsageWriteTimeout:           in.Cfg.AIUsageWriteTimeout,
 		AIUsagePruneTimeout:           in.Cfg.AIUsagePruneTimeout,
+		AnswerRenderer:                plaintext.RenderMath,
 		PersonaPrompts:                in.PersonaRegistry,
 		SkillPrompts:                  in.SkillRegistry,
 		UserTemplateStore:             in.UserTemplateStore,

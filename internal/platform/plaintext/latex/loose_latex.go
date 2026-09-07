@@ -3,9 +3,11 @@ package latex
 import (
 	"regexp"
 	"strings"
+	"unicode"
 )
 
-var reLooseLatexCommand = regexp.MustCompile(`\\(?:alpha|beta|gamma|Gamma|delta|Delta|epsilon|theta|Theta|lambda|Lambda|mu|pi|Pi|sigma|Sigma|phi|Phi|omega|Omega|times|cdot|pm|mp|div|neq|leq|geq|le|ge|approx|rightarrow|leftarrow|leftrightarrow|Rightarrow|Leftarrow|Leftrightarrow|infty|partial|nabla|forall|exists|in|notin|subseteq|supseteq|subset|supset|cup|cap|therefore|because|left|right|cdots|ldots|quad|qquad|frac|sqrt|boxed|text|textcolor|operatorname|sum|prod|int|oint|mathbf|mathbb|mathcal|mathfrak|overline|widehat|widetilde|vec|bar|dot|ddot|hat|tilde|begin|end|sin|cos|tan|cot|sec|csc|log|ln|exp)\b`)
+// 명령 지원 여부는 수식 파서가 소유하며 여기서는 구간 후보만 찾는다.
+var reLooseLatexCommand = regexp.MustCompile(`\\[A-Za-z]+`)
 
 func NormalizeLooseDisplayMathBlocks(input string) string {
 	lines := strings.Split(input, "\n")
@@ -30,7 +32,14 @@ func NormalizeLooseDisplayMathBlocks(input string) string {
 		}
 
 		content := strings.Join(lines[index+1:end], "\n")
-		if !looksLikeLooseLatex(content) {
+		if !looksLikeLooseLatex(content) || strings.Contains(content, `:\`) {
+			output = append(output, lines[index:end+1]...)
+			index = end + 1
+
+			continue
+		}
+
+		if _, ok := parseMath(content, 0); !ok {
 			output = append(output, lines[index:end+1]...)
 			index = end + 1
 
@@ -82,13 +91,64 @@ func RenderLooseInlineLatexParens(input string) string {
 		}
 
 		builder.WriteByte('(')
-		builder.WriteString(RenderLaTeX(content))
+		builder.WriteString(renderLooseContent(content))
 		builder.WriteByte(')')
 
 		index = end + 1
 	}
 
 	return builder.String()
+}
+
+var reProseWord = regexp.MustCompile(`[A-Za-z]{3,}`)
+
+func renderLooseContent(input string) string {
+	if strings.Contains(input, `:\`) {
+		return input
+	}
+
+	prose := reProseWord.MatchString(reLooseLatexCommand.ReplaceAllString(input, ""))
+	for _, char := range input {
+		if unicode.IsLetter(char) && char > unicode.MaxASCII && !unicode.Is(unicode.Greek, char) {
+			prose = true
+			break
+		}
+	}
+
+	if !prose {
+		return RenderLaTeX(input)
+	}
+
+	// 일반 문장의 식별자·첨자처럼 보이는 문자는 그대로 두고 명시된 명령만 변환한다.
+	var output strings.Builder
+
+	for index := 0; index < len(input); {
+		if input[index] != '\\' {
+			output.WriteByte(input[index])
+
+			index++
+
+			continue
+		}
+
+		parser := mathParser{input: input, pos: index}
+		value, ok := parser.atom(0)
+
+		if !ok {
+			return input
+		}
+
+		value, ok = parser.scripts(value, 0)
+		if !ok {
+			return input
+		}
+
+		output.WriteString(value.text)
+
+		index = parser.pos
+	}
+
+	return output.String()
 }
 
 func looksLikeLooseLatex(input string) bool {

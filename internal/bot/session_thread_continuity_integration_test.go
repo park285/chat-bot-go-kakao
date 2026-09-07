@@ -17,7 +17,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
-func TestChatLogGraftsShareRoomUserSessionRootThroughPostgresIntegration(t *testing.T) {
+// 독립 root A/B를 분리하고 같은 root 재처리는 원래 metadata를 복원한다.
+func TestQuestionChatLogRootsIsolateAndReplayThroughPostgresIntegration(t *testing.T) {
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
 	ctx := t.Context()
 
@@ -33,21 +34,60 @@ func TestChatLogGraftsShareRoomUserSessionRootThroughPostgresIntegration(t *test
 	t.Cleanup(pool.Close)
 
 	repo := session.NewPGMetadataRepo(pool)
-	catalog := &continuityCatalog{createdSessionIDs: []string{"session-a-1"}}
+	catalog := &continuityCatalog{createdSessionIDs: []string{questionDBSessionA, "session-b-1", "session-after-load"}}
 	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: repo}}
 
-	for _, threadID := range []string{"root-a", "root-b"} {
+	for i, threadID := range []string{questionRootA, "root-b", questionRootA} {
 		meta := messageContextFromIncoming(&types.IncomingMessage{
-			RoomID: "room-shared", UserID: "user-a", ChatLogID: threadID, RoomType: "OM",
+			RoomID: questionDBRoomID, UserID: captureTestUserID, ChatLogID: threadID, RoomType: "OM",
 		})
 
-		if err := controller.ResolveActiveSession(ctx, meta); err != nil {
+		if err := controller.ResolveQuestionSession(ctx, meta); err != nil {
 			t.Fatalf("ResolveActiveSession(%s) error = %v", threadID, err)
 		}
 
-		if meta.ActiveSessionID != "session-a-1" || meta.SessionThreadKey() != "" {
-			t.Fatalf("resolved %s = session:%q thread:%q, want shared room/user root",
-				threadID, meta.ActiveSessionID, meta.SessionThreadKey())
+		wantID := []string{questionDBSessionA, "session-b-1", questionDBSessionA}[i]
+		if meta.ActiveSessionID != wantID || meta.SessionOriginThreadID != threadID {
+			t.Fatalf("resolved %s = session:%q origin:%q, want %s/%s",
+				threadID, meta.ActiveSessionID, meta.SessionOriginThreadID, wantID, threadID)
+		}
+	}
+
+	if catalog.createIndex != 2 {
+		t.Fatalf("created sessions = %d, want 2", catalog.createIndex)
+	}
+
+	assertQuestionLoadedThreadBoundary(t, controller, repo, catalog)
+}
+
+func assertQuestionLoadedThreadBoundary(t *testing.T, controller sessioncmd.Controller, repo *session.PGMetadataRepo, catalog *continuityCatalog) {
+	t.Helper()
+
+	ctx := t.Context()
+	if _, bindErr := repo.BindThread(ctx, session.ThreadBinding{RoomID: questionDBRoomID, UserID: captureTestUserID, ThreadID: "load-command", SessionID: questionDBSessionA}); bindErr != nil {
+		t.Fatal(bindErr)
+	}
+
+	for _, threadID := range []string{questionRootA, "load-command"} {
+		catalog.activeSessionID = "session-b-1"
+
+		meta := messageContextFromIncoming(&types.IncomingMessage{RoomID: questionDBRoomID, UserID: captureTestUserID, ThreadID: threadID})
+
+		if err := controller.ResolveQuestionSession(ctx, meta); err != nil || meta.ActiveSessionID != questionDBSessionA {
+			t.Fatalf("follow-up %s session=%q error=%v", threadID, meta.ActiveSessionID, err)
+		}
+	}
+
+	afterLoad := messageContextFromIncoming(&types.IncomingMessage{RoomID: questionDBRoomID, UserID: captureTestUserID, ChatLogID: "root-after-load"})
+	if err := controller.ResolveQuestionSession(ctx, afterLoad); err != nil || afterLoad.ActiveSessionID != "session-after-load" {
+		t.Fatalf("root after load session=%q error=%v", afterLoad.ActiveSessionID, err)
+	}
+
+	for _, owner := range [][2]string{{"other-room", captureTestUserID}, {questionDBRoomID, "other-user"}} {
+		for _, threadID := range []string{questionRootA, "load-command"} {
+			if _, err := repo.ResolveThread(ctx, owner[0], owner[1], threadID); !errors.Is(err, session.ErrMetadataNotFound) {
+				t.Fatalf("cross-owner lookup %v/%s error=%v", owner, threadID, err)
+			}
 		}
 	}
 }
@@ -81,7 +121,7 @@ func TestOpenChatChatLogGraftCannotRebindExactThreadAndQ2RestoresOwnerThroughPos
 
 	catalog := &continuityCatalog{activeSessionID: otherID}
 	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: metadataRepo}}
-	q1 := resolveContinuityQ1(t, controller, roomID, userID, otherID, threadT)
+	q1 := legacyContinuityQ1(roomID, userID, otherID, threadT)
 
 	usageRepo := usage.NewRepository(db)
 	service := &Service{
@@ -126,32 +166,19 @@ func seedContinuitySessions(
 	}
 }
 
-func resolveContinuityQ1(
-	t *testing.T,
-	controller sessioncmd.Controller,
+// 기존에 공유된 root 세션의 staged reply도 다른 exact owner를 덮어쓸 수 없다.
+func legacyContinuityQ1(
 	roomID string,
 	userID string,
 	expectedSessionID string,
 	threadID string,
 ) *types.MessageContext {
-	t.Helper()
-
 	q1 := messageContextFromIncoming(&types.IncomingMessage{
 		RoomID: roomID, UserID: userID, ChatLogID: threadID, RoomType: "OM",
 		CanonicalMessageID: "message:q1",
 	})
 
-	if q1.SessionThreadKey() != "" || !q1.ThreadFromChatLogGraft {
-		t.Fatalf("Q1 graft = key:%q graft:%v, want room/user session root", q1.SessionThreadKey(), q1.ThreadFromChatLogGraft)
-	}
-
-	if err := controller.ResolveActiveSession(t.Context(), q1); err != nil {
-		t.Fatalf("ResolveActiveSession(Q1) error = %v", err)
-	}
-
-	if q1.ActiveSessionID != expectedSessionID {
-		t.Fatalf("Q1 active session = %q, want room/user active %q", q1.ActiveSessionID, expectedSessionID)
-	}
+	q1.ActiveSessionID = expectedSessionID
 
 	return q1
 }
@@ -183,7 +210,7 @@ func resolveContinuityQ2(
 		CanonicalMessageID: "message:q2",
 	})
 
-	if err := controller.ResolveActiveSession(t.Context(), q2); err != nil {
+	if err := controller.ResolveQuestionSession(t.Context(), q2); err != nil {
 		t.Fatalf("ResolveActiveSession(Q2) error = %v", err)
 	}
 
@@ -224,7 +251,7 @@ func TestRootOpenedReplyThreadFollowUpReusesSessionThroughPostgresIntegration(t 
 
 	catalog := &continuityCatalog{activeSessionID: rootID}
 	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: metadataRepo}}
-	q1 := resolveRootOpenedQ1(t, controller, roomID, userID, rootID, replyThread)
+	q1 := legacyRootOpenedQ1(roomID, userID, rootID, originID, replyThread)
 	stageRootOpenedA1(t, db, q1)
 	assertRootOpenedImplicitBinding(t, metadataRepo, roomID, userID, replyThread, rootID)
 	resolveRootOpenedQ2(t, controller, catalog, roomID, userID, rootID, replyThread)
@@ -244,29 +271,17 @@ func seedRootOpenedSession(
 	}
 }
 
-func resolveRootOpenedQ1(
-	t *testing.T,
-	controller sessioncmd.Controller,
-	roomID, userID, rootID, replyThread string,
+// 배포 전에 origin 밖의 root에서 생성된 답변도 기존 implicit alias로 이어갈 수 있어야 한다.
+func legacyRootOpenedQ1(
+	roomID, userID, rootID, originID, replyThread string,
 ) *types.MessageContext {
-	t.Helper()
-
 	q1 := messageContextFromIncoming(&types.IncomingMessage{
 		RoomID: roomID, UserID: userID, ChatLogID: replyThread, RoomType: "OM",
 		CanonicalMessageID: "message:root-q1",
 	})
 
-	if q1.SessionThreadKey() != "" || !q1.ThreadFromChatLogGraft {
-		t.Fatalf("Q1 graft = key:%q graft:%v, want room/user session root", q1.SessionThreadKey(), q1.ThreadFromChatLogGraft)
-	}
-
-	if err := controller.ResolveActiveSession(t.Context(), q1); err != nil {
-		t.Fatalf("ResolveActiveSession(Q1) error = %v", err)
-	}
-
-	if q1.ActiveSessionID != rootID {
-		t.Fatalf("Q1 active session = %q, want %q", q1.ActiveSessionID, rootID)
-	}
+	q1.ActiveSessionID = rootID
+	q1.SessionOriginThreadID = originID
 
 	return q1
 }
@@ -312,7 +327,7 @@ func resolveRootOpenedQ2(
 		RoomID: roomID, UserID: userID, ThreadID: replyThread, ThreadScope: 3,
 		CanonicalMessageID: "message:root-q2",
 	})
-	if err := controller.ResolveActiveSession(t.Context(), q2); err != nil {
+	if err := controller.ResolveQuestionSession(t.Context(), q2); err != nil {
 		t.Fatalf("ResolveActiveSession(Q2) error = %v", err)
 	}
 

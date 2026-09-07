@@ -2,13 +2,6 @@ package latex
 
 import "strings"
 
-func convertLatexFonts(input string) string {
-	return reLatexFont.ReplaceAllStringFunc(input, func(match string) string {
-		parts := reLatexFont.FindStringSubmatch(match)
-		return mapLatexFont(parts[1], parts[2])
-	})
-}
-
 func mapLatexFont(name, content string) string {
 	switch name {
 	case "mathbf":

@@ -1,0 +1,88 @@
+package latex
+
+import "strings"
+
+func (p *mathParser) scripts(value mathValue, depth int) (mathValue, bool) {
+	var sub, sup string
+
+	first := true
+
+	for {
+		saved := p.pos
+		p.skipSpaces()
+
+		if p.pos >= len(p.input) || p.input[p.pos] != '^' && p.input[p.pos] != '_' {
+			p.pos = saved
+			break
+		}
+
+		kind := p.input[p.pos]
+		p.pos++
+
+		arg, ok := p.argument(depth)
+
+		if !ok || value.atoms == 0 {
+			return mathValue{}, false
+		}
+
+		converted := renderScript(arg.text, kind)
+
+		if first {
+			value = groupScriptBase(value)
+			first = false
+		}
+
+		if kind == '^' {
+			if sup != "" {
+				return mathValue{}, false
+			}
+
+			sup = converted
+		} else {
+			if sub != "" {
+				return mathValue{}, false
+			}
+
+			sub = converted
+		}
+
+		if !value.limit {
+			value.text += converted
+		}
+	}
+
+	if value.limit && (sub != "" || sup != "") {
+		value.text += "[" + sup + sub + "]"
+	}
+
+	return value, true
+}
+
+func groupScriptBase(value mathValue) mathValue {
+	if !value.limit && (value.compound || value.atoms > 1) {
+		value.text = "(" + value.text + ")"
+	}
+
+	return value
+}
+
+func renderScript(input string, kind byte) string {
+	mapping := latexSuperscriptMap
+
+	if kind == '_' {
+		mapping = latexSubscriptMap
+	}
+
+	var output strings.Builder
+
+	for _, char := range strings.ReplaceAll(input, " ", "") {
+		mapped, ok := mapping[char]
+		if !ok {
+			return string(kind) + "(" + input + ")"
+		}
+
+		output.WriteRune(mapped)
+	}
+
+	return output.String()
+}

@@ -2,10 +2,13 @@ package plaintext
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
+)
 
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext/latex"
+var (
+	reMarkdownCodeBlock  = regexp.MustCompile("(?ms)^([ \t]*)```([^\n`]*)\n(.*?)\n```[ \t]*")
+	reMarkdownInlineCode = regexp.MustCompile("`([^`\n]+)`")
 )
 
 type markdownPlaceholderStore struct {
@@ -40,44 +43,25 @@ func (s *markdownPlaceholderStore) Restore(text string) string {
 	return strings.NewReplacer(pairs...).Replace(text)
 }
 
-func protectMarkdownCodeBlocks(input string, store *markdownPlaceholderStore) string {
-	return reMarkdownCodeBlock.ReplaceAllStringFunc(input, func(match string) string {
-		parts := reMarkdownCodeBlock.FindStringSubmatch(match)
-		lang := strings.TrimSpace(parts[2])
+func formatKakaoFence(fence codeFence, input string) string {
+	body := strings.TrimRight(input[fence.bodyStart:fence.bodyEnd], "\r\n")
+	lang := fence.language
 
-		if lang == "" {
-			lang = "Code"
-		}
+	if lang == "" {
+		lang = "Code"
+	}
 
-		return store.Put(kakaoCodeBox(parts[1], lang, renderKakaoCodeLines(strings.TrimRight(parts[3], "\n"))))
-	})
-}
-
-func protectMarkdownWrappedCodeBlocks(input string, store *markdownPlaceholderStore) string {
-	return reMarkdownWrappedCode.ReplaceAllStringFunc(input, func(match string) string {
-		parts := reMarkdownWrappedCode.FindStringSubmatch(match)
-		body := strings.Trim(parts[2], "\n")
-		lang := "Code"
-		displayCode := body
-
+	if fence.width >= 4 {
 		if inner := reMarkdownCodeBlock.FindStringSubmatch(body); len(inner) > 0 {
 			if name := strings.TrimSpace(inner[2]); name != "" {
 				lang = name
 			}
 
-			displayCode = "```\n" + strings.TrimRight(inner[3], "\n") + "\n```"
+			body = "```\n" + strings.TrimRight(inner[3], "\n") + "\n```"
 		}
+	}
 
-		return store.Put(kakaoCodeBox(parts[1], lang, renderKakaoCodeLines(displayCode)))
-	})
-}
-
-func protectMarkdownInlineCode(input string, store *markdownPlaceholderStore) string {
-	return reMarkdownInlineCode.ReplaceAllStringFunc(input, func(match string) string {
-		parts := reMarkdownInlineCode.FindStringSubmatch(match)
-
-		return store.Put("`" + parts[1] + "`")
-	})
+	return kakaoCodeBox(fence.indent, lang, renderKakaoCodeLines(body))
 }
 
 func kakaoCodeBox(indent, lang, body string) string {
@@ -91,24 +75,4 @@ func kakaoCodeBox(indent, lang, body string) string {
 		indent,
 		strings.Repeat("━", 10+((len([]rune(lang))+1)/2)),
 	)
-}
-
-func renderStandaloneLatexBlocks(input string) string {
-	return reStandaloneLatexBlock.ReplaceAllStringFunc(input, latex.RenderLaTeX)
-}
-
-func renderMarkdownDisplayMath(input string) string {
-	return reMarkdownDisplayMath.ReplaceAllStringFunc(input, func(match string) string {
-		parts := reMarkdownDisplayMath.FindStringSubmatch(match)
-		content := bottypes.FirstNonEmptyString(parts[1], parts[2])
-
-		return "\n" + latex.RenderLaTeX(content) + "\n"
-	})
-}
-
-func renderMarkdownInlineMath(input string) string {
-	return reMarkdownInlineMath.ReplaceAllStringFunc(input, func(match string) string {
-		parts := reMarkdownInlineMath.FindStringSubmatch(match)
-		return latex.RenderLaTeX(bottypes.FirstNonEmptyString(parts[1], parts[2]))
-	})
 }

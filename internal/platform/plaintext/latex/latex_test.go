@@ -37,7 +37,7 @@ var latexFixtureCases = []latexFixtureCase{
 	{
 		name:     "align environment",
 		input:    "\\begin{align}\na&=b+c\\\\\nd&=e-f\n\\end{align}",
-		expected: "┌─ align ─────\n\n\n│ a = = b + c\n│ d = = e - f\n└────────────",
+		expected: "┌─ align ─────\n\n\n│ a = b + c\n│ d = e - f\n└────────────",
 	},
 	{
 		name:     "gather environment",

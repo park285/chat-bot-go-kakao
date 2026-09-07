@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "DEC-20260906-chatbotgo-explicit-load-root-continuation",
+  "title": "ChatBotGo 명시적 세션 load는 연결된 스레드에만 적용하고 새 일반 질문은 독립 세션으로 시작한다",
+  "decision_status": "accepted",
+  "delivery_status": "verified",
+  "scope": ["chat-bot-go-kakao"],
+  "decided_at": "2026-09-06",
+  "summary": "2026-09-06 사용자는 두 안의 그림 설명을 본 뒤 '1번이 맞음'으로 범위를 확정했다. 일반 채팅의 !세션 3은 해당 명령에 연결된 스레드에서만 3번 세션을 이어가게 한다. 이후 일반 채팅에 새로 작성한 !질문은 명시적 load 여부와 무관하게 새 세션으로 시작하며 3번 세션의 질문·답변·요약을 받지 않는다. 명시적 load를 사용자의 이후 일반 질문 전체에 전파하는 전역 선택 상태는 도입하지 않는다. 같은 방·사용자의 thread binding, 기존 exact/explicit 충돌 및 실패 보상 계약은 보존한다. 이 경계를 resolver·load binding 주석, 회귀 테스트와 README에 명시하여 다음 작업자가 room/user 활성 포인터 재사용을 복원하지 않게 한다. 동작 확정은 리뷰·계획 범위의 결정이며 제품 코드 구현·게시·배포는 별도 후속 지시 전에는 수행하지 않는다.",
+  "sources": [],
+  "evidence": [
+    "internal/bot/thread_question_isolation_test.go",
+    "internal/bot/session_thread_continuity_integration_test.go"
+  ],
+  "implementation": [
+    "internal/bot/sessioncmd/service_answer.go",
+    "internal/bot/sessioncmd/session_thread_binding.go",
+    "internal/bot/sessioncmd/session_commands.go",
+    "configs/messages.ko.yml",
+    "README.md"
+  ],
+  "supersedes": []
+}

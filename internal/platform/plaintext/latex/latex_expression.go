@@ -1,213 +1,201 @@
 package latex
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
 
-func renderLatexExpression(input string) string {
-	text := strings.TrimSpace(input)
-	if text == "" {
-		return ""
+// 중첩 입력은 제한 안에서만 해석하고 초과하면 호출자가 식 전체의 원문을 보존한다.
+const maxMathDepth = 64
+
+type mathValue struct {
+	text     string
+	atoms    int
+	compound bool
+	limit    bool
+}
+
+type mathParser struct {
+	input string
+	pos   int
+}
+
+func parseMath(input string, depth int) (mathValue, bool) {
+	p := mathParser{input: input}
+	value, ok := p.sequence(0, depth)
+
+	return value, ok && p.pos == len(input)
+}
+
+func (p *mathParser) sequence(stop byte, depth int) (mathValue, bool) {
+	if depth > maxMathDepth {
+		return mathValue{}, false
 	}
 
-	text = strings.ReplaceAll(text, `\displaystyle`, "")
-	text = strings.ReplaceAll(text, `\dfrac`, `\frac`)
-	text = reLatexBoxed.ReplaceAllString(text, "[$1]")
-	text = reLatexTextColor.ReplaceAllString(text, "$1")
-	text = reLatexText.ReplaceAllString(text, "$1")
-	text = reLatexOperator.ReplaceAllString(text, "$1")
-	text = convertLatexLimits(text)
-	text = convertLatexFractions(text)
-	text = convertLatexSqrt(text)
-	text = convertLatexFonts(text)
-	text = convertLatexDecorations(text)
-	text = latexSymbolReplacer.Replace(text)
-	text = convertLatexIntegrals(text)
-	text = convertLatexScripts(text)
-	text = cleanupLatexText(text)
+	var output strings.Builder
 
-	return strings.TrimSpace(text)
-}
+	value := mathValue{}
 
-func convertLatexLimits(input string) string {
-	return reLatexLimit.ReplaceAllStringFunc(input, func(match string) string {
-		parts := reLatexLimit.FindStringSubmatch(match)
-		symbol := "Σ"
+	for p.pos < len(p.input) {
+		if stop != 0 && p.input[p.pos] == stop {
+			p.pos++
 
-		if parts[1] == "prod" {
-			symbol = "Π"
+			value.text = strings.TrimSpace(reMathSpaces.ReplaceAllString(output.String(), " "))
+
+			return value, true
 		}
 
-		upper := convertLatexScript(parts[3], latexSuperscriptMap)
-		lower := convertLatexScript(parts[2], latexSubscriptMap)
+		char, size := utf8.DecodeRuneInString(p.input[p.pos:])
+		if unicode.IsSpace(char) {
+			output.WriteByte(' ')
 
-		return symbol + "[" + upper + lower + "]"
-	})
-}
-
-func convertLatexIntegrals(input string) string {
-	return reLatexIntegral.ReplaceAllStringFunc(input, func(match string) string {
-		parts := reLatexIntegral.FindStringSubmatch(match)
-		symbol := "∫"
-
-		if parts[1] == "oint" {
-			symbol = "∮"
-		}
-
-		if strings.TrimSpace(parts[2]) == "" {
-			return symbol
-		}
-
-		return symbol + parts[2]
-	})
-}
-
-func convertLatexFractions(input string) string {
-	for {
-		index := strings.Index(input, `\frac`)
-		if index == -1 {
-			return input
-		}
-
-		rest := input[index+len(`\frac`):]
-		numerator, consumedNumerator, ok := readLatexBracketContent(rest, '{', '}')
-
-		if !ok {
-			return input
-		}
-
-		denominator, consumedDenominator, ok := readLatexBracketContent(rest[consumedNumerator:], '{', '}')
-		if !ok {
-			return input
-		}
-
-		left := renderLatexExpression(numerator)
-		right := renderLatexExpression(denominator)
-
-		if strings.ContainsAny(left, "+-/ ") {
-			left = "(" + left + ")"
-		}
-
-		if strings.ContainsAny(right, "+-/ ") {
-			right = "(" + right + ")"
-		}
-
-		input = input[:index] + left + "/" + right + rest[consumedNumerator+consumedDenominator:]
-	}
-}
-
-func convertLatexSqrt(input string) string {
-	for {
-		index := strings.Index(input, `\sqrt`)
-		if index == -1 {
-			return input
-		}
-
-		rest := input[index+len(`\sqrt`):]
-		root := "√"
-
-		if strings.HasPrefix(rest, "[") {
-			value, consumed, ok := readLatexBracketContent(rest, '[', ']')
-			if !ok {
-				return input
-			}
-
-			switch value {
-			case "3":
-				root = "∛"
-			case "4":
-				root = "∜"
-			default:
-				root = value + "√"
-			}
-
-			rest = rest[consumed:]
-		}
-
-		value, consumed, ok := readLatexBracketContent(rest, '{', '}')
-		if !ok {
-			return input
-		}
-
-		input = input[:index] + root + "(" + renderLatexExpression(value) + ")" + rest[consumed:]
-	}
-}
-
-func convertLatexDecorations(input string) string {
-	return reLatexDecoration.ReplaceAllStringFunc(input, func(match string) string {
-		parts := reLatexDecoration.FindStringSubmatch(match)
-		return parts[2] + latexDecorationMap[parts[1]]
-	})
-}
-
-func convertLatexScripts(input string) string {
-	text := reLatexSubBraced.ReplaceAllStringFunc(input, func(match string) string {
-		parts := reLatexSubBraced.FindStringSubmatch(match)
-		return convertLatexScript(parts[1], latexSubscriptMap)
-	})
-
-	text = reLatexSubSingle.ReplaceAllStringFunc(text, func(match string) string {
-		parts := reLatexSubSingle.FindStringSubmatch(match)
-		return convertLatexScript(parts[1], latexSubscriptMap)
-	})
-	text = reLatexSupBraced.ReplaceAllStringFunc(text, func(match string) string {
-		parts := reLatexSupBraced.FindStringSubmatch(match)
-		return convertLatexScript(parts[1], latexSuperscriptMap)
-	})
-
-	return reLatexSupSingle.ReplaceAllStringFunc(text, func(match string) string {
-		parts := reLatexSupSingle.FindStringSubmatch(match)
-		return convertLatexScript(parts[1], latexSuperscriptMap)
-	})
-}
-
-func convertLatexScript(input string, mapping map[rune]rune) string {
-	var builder strings.Builder
-
-	for _, char := range strings.ToLower(input) {
-		if mapped, ok := mapping[char]; ok {
-			builder.WriteRune(mapped)
+			p.pos += size
 
 			continue
 		}
 
-		builder.WriteRune(char)
+		atom, ok := p.atom(depth)
+		if !ok {
+			return mathValue{}, false
+		}
+
+		atom, ok = p.scripts(atom, depth)
+		if !ok {
+			return mathValue{}, false
+		}
+
+		output.WriteString(atom.text)
+
+		value.atoms += atom.atoms
+
+		value.compound = value.compound || atom.compound
 	}
 
-	return builder.String()
+	value.text = strings.TrimSpace(reMathSpaces.ReplaceAllString(output.String(), " "))
+
+	return value, stop == 0
 }
 
-func readLatexBracketContent(input string, open, closeMark byte) (content string, consumed int, ok bool) {
-	if input == "" || input[0] != open {
-		return "", 0, false
+func (p *mathParser) atom(depth int) (mathValue, bool) {
+	if depth > maxMathDepth || p.pos >= len(p.input) {
+		return mathValue{}, false
 	}
 
-	depth := 0
+	char, size := utf8.DecodeRuneInString(p.input[p.pos:])
 
-	for index := range len(input) {
-		switch input[index] {
-		case open:
+	p.pos += size
+
+	switch char {
+	case '\\':
+		return p.command(depth)
+	case '{':
+		value, ok := p.sequence('}', depth+1)
+		if value.atoms > 1 || value.compound {
+			value.text = "(" + value.text + ")"
+		}
+
+		value.atoms = 1
+
+		return value, ok
+	case '}', '^', '_', '$', '&':
+		return mathValue{}, false
+	}
+
+	text := string(char)
+	if char >= '0' && char <= '9' {
+		start := p.pos - size
+		for p.pos < len(p.input) && (p.input[p.pos] >= '0' && p.input[p.pos] <= '9' || p.input[p.pos] == '.') {
+			p.pos++
+		}
+
+		text = p.input[start:p.pos]
+	}
+
+	if strings.ContainsRune("+-=<>≤≥≈≠×÷·∪∩∈∉⊂⊃⊆⊇", char) {
+		return mathValue{text: " " + text + " ", compound: true}, true
+	}
+
+	return mathValue{text: text, atoms: 1}, true
+}
+
+func (p *mathParser) argument(depth int) (mathValue, bool) {
+	p.skipSpaces()
+
+	if p.pos >= len(p.input) {
+		return mathValue{}, false
+	}
+
+	if p.input[p.pos] == '{' {
+		p.pos++
+		return p.sequence('}', depth+1)
+	}
+
+	// 중괄호가 없으면 숫자 묶음도 TeX 토큰 하나만 인자로 소비한다.
+	if p.input[p.pos] >= '0' && p.input[p.pos] <= '9' {
+		char := p.input[p.pos : p.pos+1]
+		p.pos++
+
+		return mathValue{text: char, atoms: 1}, true
+	}
+
+	return p.atom(depth + 1)
+}
+
+func (p *mathParser) skipSpaces() {
+	for p.pos < len(p.input) {
+		char, size := utf8.DecodeRuneInString(p.input[p.pos:])
+		if !unicode.IsSpace(char) {
+			return
+		}
+
+		p.pos += size
+	}
+}
+
+func (p *mathParser) rawGroup() (string, bool) {
+	p.skipSpaces()
+
+	if p.pos >= len(p.input) || p.input[p.pos] != '{' {
+		return "", false
+	}
+
+	p.pos++
+
+	start, depth := p.pos, 1
+
+	for p.pos < len(p.input) {
+		char := p.input[p.pos]
+		p.pos++
+
+		if char == '\\' && p.pos < len(p.input) {
+			p.pos++
+			continue
+		}
+
+		if char == '{' {
 			depth++
-		case closeMark:
+		}
+
+		if depth > maxMathDepth {
+			return "", false
+		}
+
+		if char == '}' {
 			depth--
 			if depth == 0 {
-				return input[1:index], index + 1, true
+				return p.input[start : p.pos-1], true
 			}
 		}
 	}
 
-	return "", 0, false
+	return "", false
 }
 
-var (
-	latexBraceStripper     = strings.NewReplacer("{", "", "}", "", `\`, "")
-	latexBigOperatorJoiner = strings.NewReplacer("Σ [", "Σ[", "Π [", "Π[")
-)
+func groupedFraction(value mathValue) string {
+	if value.compound || value.atoms > 1 {
+		return "(" + value.text + ")"
+	}
 
-func cleanupLatexText(input string) string {
-	text := latexBraceStripper.Replace(input)
-
-	text = reLatexOperators.ReplaceAllString(text, " $1 ")
-	text = reLatexWhitespace.ReplaceAllString(text, " ")
-	text = latexBigOperatorJoiner.Replace(text)
-
-	return strings.TrimSpace(text)
+	return value.text
 }

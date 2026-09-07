@@ -5,7 +5,7 @@ import (
 	"unicode"
 )
 
-func renderMarkdownLines(input string) string {
+func renderMarkdownLines(input string, code *markdownPlaceholderStore) string {
 	lines := strings.Split(input, "\n")
 	for index, line := range lines {
 		switch {
@@ -20,7 +20,7 @@ func renderMarkdownLines(input string) string {
 		case reMarkdownBulletList.MatchString(line):
 			lines[index] = renderMarkdownBulletListLine(line)
 		case reMarkdownBlockquote.MatchString(line):
-			lines[index] = renderMarkdownBlockquoteLine(line)
+			lines[index] = renderMarkdownBlockquoteLine(code.Restore(line))
 		}
 	}
 

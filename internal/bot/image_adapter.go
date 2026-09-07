@@ -14,6 +14,7 @@ import (
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -103,7 +104,18 @@ func (r serviceImageRuntime) NotifyQueueFull(ctx context.Context, meta *types.Me
 }
 
 func (r serviceImageRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
-	return r.resolveActiveSessionUnderLock(ctx, meta)
+	if r.catalog == nil {
+		return true
+	}
+
+	release, ok := r.acquireUserLock(ctx, meta, types.LockScopeSession, sessionResolveLockTimeout)
+	if !ok {
+		return false
+	}
+
+	defer release()
+
+	return reportSessionResolution(ctx, r.Service, meta, (sessioncmd.Controller{Deps: sessionCmdDeps(r.Service)}).ResolveQuestionSession(ctx, meta))
 }
 
 func (r serviceImageRuntime) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {

@@ -114,6 +114,38 @@ func TestRoomAwareMarkdownAdapterPreservesOpenChatMarkdown(t *testing.T) {
 	require.Equal(t, command, markdownRecorder.command)
 }
 
+func TestAnswerMathRenderingBeforeRoomTransport(t *testing.T) {
+	t.Parallel()
+
+	for _, openChat := range []bool{false, true} {
+		t.Run(map[bool]string{false: "normal chat", true: "open chat"}[openChat], func(t *testing.T) {
+			t.Parallel()
+
+			options := buildBotOptions(t.Context(), &botBuildInput{Cfg: &config.Config{}}, &botCoreDeps{}, false, structuredOutputRuntime{})
+			require.NotNil(t, options.AnswerRenderer)
+
+			command := types.MarkdownReplyCommand{
+				RoomID: "room-1", OpenChat: openChat,
+				Markdown: options.AnswerRenderer("# 결과\n**수식**: \\(\\frac{5\\cdot4}{2}=10\\)"),
+			}
+			textRecorder := &plaintextReplyRecorder{outcome: irisreply.DeliveryFresh}
+			markdownRecorder := &markdownReplyRecorder{outcome: irisreply.DeliveryFresh}
+			replier := roomAwareMarkdownAdapter{markdownSender: markdownRecorder, textSender: textRecorder}
+
+			_, err := replier.SendMarkdownReplyConfirmed(t.Context(), command)
+			require.NoError(t, err)
+
+			if openChat {
+				require.Equal(t, "# 결과\n**수식**: (5 · 4)/2 = 10", markdownRecorder.command.Markdown)
+				require.Zero(t, textRecorder.calls)
+			} else {
+				require.Equal(t, "【결과】\n\n❪수식❫: (5 · 4)/2 = 10", textRecorder.command.Message)
+				require.Zero(t, markdownRecorder.calls)
+			}
+		})
+	}
+}
+
 type plaintextReplyRecorder struct {
 	contextValue any
 	command      types.ReplyCommand

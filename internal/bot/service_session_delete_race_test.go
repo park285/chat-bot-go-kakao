@@ -82,7 +82,7 @@ func TestHandleAskKeepsSessionLockUntilAskLockIsAcquired(t *testing.T) {
 	})
 	t.Cleanup(func() { require.NoError(t, svc.Close()) })
 
-	askMeta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:delete-race"}
+	askMeta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: "thread-old", CanonicalMessageID: "message:delete-race"}
 	askDone := make(chan struct{})
 
 	go func() {
@@ -153,7 +153,7 @@ func TestResolveSessionAndAcquireAskReleasesSessionLockOnAskLockFailure(t *testi
 		UserLocker: locker, Catalog: catalog, MetadataRepo: metadata,
 	})
 
-	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ActiveSessionID: sessionID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: "thread-ask-locked", ActiveSessionID: sessionID}
 	heldAsk, ok, err := locker.Acquire(t.Context(), userLockKey(meta, types.LockScopeAsk), time.Minute)
 	if err != nil || !ok {
 		t.Fatalf("pre-acquire ask lock ok=%v error=%v", ok, err)
@@ -194,7 +194,7 @@ func TestHandleAskQueueFailureReleasesResolvedAskLock(t *testing.T) {
 	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}
 
-	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: "thread-queue"}
 	svc.handleAskCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandAsk, Prompt: "queue rejected"})
 	if meta.ActiveSessionID != sessionID {
 		t.Fatalf("resolved session = %q, want %q", meta.ActiveSessionID, sessionID)

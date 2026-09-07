@@ -57,10 +57,25 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 	confirmed := outcome == irisreply.DeliveryFresh || outcome == irisreply.DeliveryDuplicate
 	if err == nil && confirmed {
 		s.metrics.ObserveBotAnswerReply()
-	} else {
-		s.metrics.ObserveBotReplyFailure()
+		return mapDeliveryOutcome(outcome), true
 	}
-	return mapDeliveryOutcome(outcome), err == nil && confirmed
+
+	s.metrics.ObserveBotReplyFailure()
+	if s.logger != nil {
+		// HTTP 오류 본문에는 사용자 입력이 섞일 수 있어 상태와 검증된 코드만 기록한다.
+		statusCode := 0
+		if httpErr, ok := errors.AsType[*iris.HTTPError](err); ok && httpErr != nil {
+			statusCode = httpErr.StatusCode
+		}
+		s.logger.Error("send_answer_failed",
+			slog.String("room", staged.RoomID),
+			slog.String("client_request_id", staged.ClientRequestID),
+			slog.String("delivery_outcome", outcome.String()),
+			slog.Int("http_status", statusCode),
+			slog.String("iris_error_code", iris.HTTPErrorCode(err)),
+		)
+	}
+	return mapDeliveryOutcome(outcome), false
 }
 
 func mapDeliveryOutcome(outcome irisreply.DeliveryOutcome) contracts.DeliveryOutcome {
@@ -123,14 +138,6 @@ func replyDedupSeed(meta *types.MessageContext) string {
 
 func (s *Service) sendAnswer(ctx context.Context, meta *types.MessageContext, answer string, mention bool) bool {
 	_, delivered := sendAnswerConfirmedWithMention(ctx, s, meta, answer, mention)
-	if !delivered && s.logger != nil {
-		roomID := ""
-		if meta != nil {
-			roomID = meta.RoomID
-		}
-
-		s.logger.Error("send_answer_failed", slog.String("room", roomID))
-	}
 
 	return delivered
 }

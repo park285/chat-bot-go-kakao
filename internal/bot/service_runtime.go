@@ -329,7 +329,7 @@ func resolveSessionAndAcquireAsk(ctx context.Context, s *Service, meta *types.Me
 		return nil, false
 	}
 
-	if !resolveActiveSession(ctx, s, meta) {
+	if !reportSessionResolution(ctx, s, meta, (sessioncmd.Controller{Deps: sessionCmdDeps(s)}).ResolveQuestionSession(ctx, meta)) {
 		releaseSession()
 
 		return nil, false
@@ -363,6 +363,10 @@ func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *types
 
 func resolveActiveSession(ctx context.Context, s *Service, meta *types.MessageContext) bool {
 	err := (sessioncmd.Controller{Deps: sessionCmdDeps(s)}).ResolveActiveSession(ctx, meta)
+	return reportSessionResolution(ctx, s, meta, err)
+}
+
+func reportSessionResolution(ctx context.Context, s *Service, meta *types.MessageContext, err error) bool {
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("resolve_active_session_failed",

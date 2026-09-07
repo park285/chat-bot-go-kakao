@@ -1,3 +1,4 @@
+-- 같은 owner의 exact → explicit → implicit 순서를 유지하여 root에서 열린 기존 답장 스레드의 연속성을 보존한다.
 WITH candidates AS (
     SELECT metadata.session_id, metadata.room_id, metadata.user_id, metadata.thread_id,
            metadata.seq, metadata.preview, metadata.summary, metadata.turn_count,

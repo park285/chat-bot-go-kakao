@@ -29,6 +29,7 @@ func resolveUserLockKey(meta *types.MessageContext, scope types.LockScope) (stri
 	return key, nil
 }
 
+// userLockKey는 문맥의 스레드별 분리와 무관하게 세션 변경·유료 작업을 room/user로 제한하여 병렬 과금을 막는다.
 func userLockKey(meta *types.MessageContext, scope types.LockScope) string {
 	if meta == nil {
 		return ""

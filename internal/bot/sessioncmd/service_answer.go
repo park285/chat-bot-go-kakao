@@ -11,6 +11,38 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
+// ResolveQuestionSession은 session 락 안에서 질문의 inbound thread 또는 root를 복원하고 없으면 생성한다.
+// 활성 포인터는 갱신하지만 다른 root의 대화 재사용 근거로 읽지 않는다.
+func (s Controller) ResolveQuestionSession(ctx context.Context, meta *types.MessageContext) error {
+	if s.Deps.Catalog == nil {
+		return nil
+	}
+
+	if s.Deps.MetadataRepo == nil {
+		return errors.New("resolve question session: session metadata repository is unavailable")
+	}
+
+	// DEC-20260906-chatbotgo-thread-session-isolation: 새 root는 분리하되 같은 root 재처리는 저장된 owner로 수렴한다.
+	threadID := strings.TrimSpace(meta.ObservedThreadID)
+	if threadID == "" {
+		threadID = meta.SessionThreadKey()
+	}
+
+	if threadID == "" {
+		threadID = strings.TrimSpace(meta.ChatLogID)
+	}
+
+	if threadID == "" {
+		return errors.New("resolve question session: inbound thread and root identity are unavailable")
+	}
+
+	if err := s.resolveThreadActiveSession(ctx, meta, threadID); err != nil {
+		return fmt.Errorf("resolve question conversation scope: %w", err)
+	}
+
+	return nil
+}
+
 func (s Controller) resolveActiveSession(ctx context.Context, meta *types.MessageContext) error {
 	if s.Deps.Catalog == nil {
 		return nil
@@ -36,7 +68,7 @@ func (s Controller) resolveThreadActiveSession(ctx context.Context, meta *types.
 	resolution, err := s.Deps.MetadataRepo.ResolveThread(ctx, meta.RoomID, meta.UserID, threadID)
 	switch {
 	case errors.Is(err, session.ErrMetadataNotFound):
-		_, createErr := s.createAndActivateSessionLocked(ctx, meta)
+		_, createErr := s.createAndActivateSessionLocked(ctx, meta, threadID)
 		if createErr != nil {
 			return fmt.Errorf("create session for conversation scope: %w", createErr)
 		}
@@ -119,7 +151,7 @@ func (s Controller) resolveRootActiveSession(ctx context.Context, meta *types.Me
 }
 
 func (s Controller) createRootSession(ctx context.Context, meta *types.MessageContext) error {
-	if _, err := s.createAndActivateSessionLocked(ctx, meta); err != nil {
+	if _, err := s.createAndActivateSessionLocked(ctx, meta, meta.SessionThreadKey()); err != nil {
 		return fmt.Errorf("create root session: %w", err)
 	}
 

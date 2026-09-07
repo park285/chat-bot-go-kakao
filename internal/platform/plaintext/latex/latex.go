@@ -1,32 +1,37 @@
 package latex
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
-// RenderLaTeX는 upstream helper 기준으로 LaTeX 표기를 읽기 쉬운 텍스트로 바꾼다.
+// RenderLaTeX는 지원하는 수식을 평문으로 변환하고 미지원·불완전·깊이 초과 식은 원문 그대로 반환한다.
 func RenderLaTeX(input string) string {
-	trimmed := strings.TrimSpace(input)
-	if trimmed == "" {
+	if !utf8.ValidString(input) {
 		return input
 	}
 
-	text := renderLatexEnvironments(trimmed)
-
-	text = reLatexDisplayWrap.ReplaceAllStringFunc(text, func(match string) string {
-		parts := reLatexDisplayWrap.FindStringSubmatch(match)
-		return renderLatexExpression(firstNonEmptyString(parts[1], parts[2]))
-	})
-	text = reLatexInlineWrap.ReplaceAllStringFunc(text, func(match string) string {
-		parts := reLatexInlineWrap.FindStringSubmatch(match)
-		return renderLatexExpression(firstNonEmptyString(parts[1], parts[2]))
-	})
-
-	if looksLikeLatexExpression(text) {
-		return renderLatexExpression(text)
+	body := strings.TrimSpace(input)
+	if body == "" {
+		return input
 	}
 
-	return strings.TrimSpace(text)
-}
+	for _, pair := range [][2]string{{`\[`, `\]`}, {`\(`, `\)`}, {"$$", "$$"}, {"$", "$"}} {
+		if strings.HasPrefix(body, pair[0]) {
+			if len(body) < len(pair[0])+len(pair[1]) || !strings.HasSuffix(body, pair[1]) {
+				return input
+			}
 
-func looksLikeLatexExpression(input string) bool {
-	return strings.Contains(input, `\`) || strings.Contains(input, "^") || strings.Contains(input, "_")
+			body = body[len(pair[0]) : len(body)-len(pair[1])]
+
+			break
+		}
+	}
+
+	value, ok := parseMath(body, 0)
+	if !ok {
+		return input
+	}
+
+	return value.text
 }

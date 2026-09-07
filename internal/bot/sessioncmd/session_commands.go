@@ -305,7 +305,8 @@ func (s Controller) handleSessionNewCommand(ctx context.Context, meta *types.Mes
 
 	defer releaseSession()
 
-	seq, createErr := s.createAndActivateSessionLocked(ctx, meta)
+	// 새로 연 명령의 스레드에서 후속 질문이 이 세션을 찾도록 명령 root를 origin으로 저장한다.
+	seq, createErr := s.createAndActivateSessionLocked(ctx, meta, strings.TrimSpace(meta.ThreadID))
 	if createErr != nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_new_create_error_message_failed")
 
@@ -318,9 +319,8 @@ func (s Controller) handleSessionNewCommand(ctx context.Context, meta *types.Mes
 	)
 }
 
-func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *types.MessageContext) (int, error) {
-	threadID := meta.SessionThreadKey()
-
+// createAndActivateSessionLocked는 caller가 확정한 origin을 저장한다. 질문 재처리는 생성 전에 같은 origin을 조회해야 한다.
+func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *types.MessageContext, threadID string) (int, error) {
 	if err := s.ensureSessionBelowMaxCount(ctx, meta); err != nil {
 		return 0, fmt.Errorf("check session count limit: %w", err)
 	}

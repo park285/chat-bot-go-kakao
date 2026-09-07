@@ -6,9 +6,11 @@
 
 `!질문 쓰레드 켜기|끄기` 또는 `!질문 인쓰레드 켜기|끄기`로 사용자별 답장 위치를 저장할 수 있습니다. 끄더라도 수신 쓰레드는 세션과 이미지 상관관계에 계속 사용되고 outbound 답장만 채팅방 루트로 전송됩니다.
 
-관리형 대화 세션은 PostgreSQL `session_metadata`의 정확한 `room_id + user_id + thread_id` 바인딩으로 복원합니다. Iris가 관찰된 `threadId`를 주지 않아 `ChatLogID`를 outbound reply thread로 보존하는 경우, 그 message-scoped 값은 세션 identity와 throttling key로 사용하지 않습니다. 이 요청들은 `room + user` session root를 공유하고, 동일 사용자의 동시 유료 작업도 같은 사용자 경계에서 직렬화됩니다. 루트에서 열린 답장 스레드의 같은 owner `implicit_reply` alias는 후속 `!질문`이 그 세션을 이어가게 합니다. 관찰된 thread가 있는 요청은 다른 사용자 binding이나 다른 thread의 대화 컨텍스트로 fallback하지 않습니다. 메타데이터 조회가 실패하면 다른 활성 세션으로 fallback하지 않습니다. 같은 thread 문자열이라도 `user_id`가 다르면 별도 owner입니다.
+관리형 텍스트·이미지 질문은 PostgreSQL `session_metadata`의 정확한 `room_id + user_id + thread_id` 바인딩으로 복원합니다. 관찰된 inbound thread가 없는 일반 질문은 `ChatLogID`를 root identity로 사용하여 독립 질문마다 새 세션을 만들며, 같은 root의 재처리는 기존 세션을 복원합니다. 연결된 스레드의 후속 질문은 활성 포인터가 바뀌어도 원래 세션을 이어갑니다. 같은 owner의 exact metadata → `explicit_load` → `implicit_reply` 순서를 유지하므로 기존 root에서 열린 답장 스레드의 연속성도 보존됩니다. thread와 root를 모두 확인할 수 없거나 메타데이터 조회가 실패하면 다른 활성 세션을 읽지 않고 질문을 중단합니다. 같은 thread 문자열이라도 방이나 사용자가 다르면 별도 owner입니다. 이미 섞인 과거 대화를 자동 분할하지 않습니다. 문맥 분리와 무관하게 동시 유료 작업과 세션 변경은 기존 `room + user` 경계에서 제한됩니다.
 
 사용자가 `!세션 <번호>`로 명시적으로 불러온 `session_thread_bindings.binding_kind = 'explicit_load'` alias와 exact metadata는 같은 thread에서 `implicit_reply`보다 우선합니다. Iris thread reference에는 원문 작성자 ID가 없으므로 `!질문`과 이미지 질문은 implicit thread의 원문·복합 이미지를 prompt에 넣지 않습니다. 단, Iris가 source row에서 만든 canonical `src_type="2"` 단일 이미지는 `srcLogId`가 현재 `threadId`와 정확히 일치할 때만 이미지 질문에 grounding합니다. 일반톡에서 사용자가 실제 reply로 지정한 explicit reference grounding은 그대로 유지합니다.
+
+일반 채팅의 `!세션 <번호>`는 그 명령에 연결된 스레드에서만 선택한 세션을 이어갑니다. 이후 일반 채팅의 새 질문은 선택과 무관하게 독립 세션으로 시작합니다. `!세션 새로`도 해당 명령에 연결된 스레드에서 이어서 질문할 수 있습니다.
 
 사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 보존 기간은 `receive.dedup_ttl_ms`보다 짧게 설정할 수 없습니다.
 
@@ -23,7 +25,7 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 `0030_session_thread_bindings.sql`은 `session_thread_bindings` table과 자동 reply binding 기반을 추가합니다. `0032_session_binding_provenance.sql`은 기존 행을 삭제하지 않고 `implicit_reply`로 분류하고, 사용자가 `!세션`으로 불러온 alias만 `explicit_load`로 승격합니다. runtime resolution은 exact `(room_id, user_id, thread_id)` metadata를 우선하고, 같은 owner의 `explicit_load`와 `implicit_reply`를 그 다음으로 사용합니다.
 
 * **Rollout:** 표준 경로는 `scripts/chatbotgo-redeploy.sh`이며 compose stop → `cmd/db-migrate` → compose up 순으로 진행합니다. 새 binary는 `binding_kind`를 요구하므로 migration 전에는 기동하지 않습니다. 수동 migration은 반드시 `cmd/bot`을 정지한 뒤 실행하십시오. 라이브 `StageReply`와 migration DDL의 lock 경합을 피하고, 실패하면 원인을 조치한 뒤 migration부터 다시 실행합니다.
-* **Rollback:** 0032 이전 binary는 `binding_kind`를 무시하고 과거 implicit alias를 다시 세션 복원에 사용하므로 격리 결함이 재발합니다. privacy 계약을 보존하는 rollback 대상이 아니며 새 binary와 schema로 roll-forward합니다. 부득이한 복구에는 migration 전 database backup이 필요합니다.
+* **Rollback:** 질문 root를 `room + user` 활성 포인터로 재사용하는 이전 binary는 독립 질문을 다시 합치므로 이 격리 계약을 보존하는 rollback 대상이 아닙니다. 0032 이전 binary도 현행 binding provenance 계약을 만족하지 않으므로 새 binary와 schema로 roll-forward합니다. 같은 owner의 `implicit_reply` 조회 자체는 현재도 스레드 연속성을 위해 유지합니다.
 * **Roll-forward (schema repair):** 0030을 다시 적용하면 함수와 trigger가 0030 정의로 돌아가므로 반드시 0032도 같은 maintenance window에서 뒤이어 다시 적용해야 합니다. migration runner로 복구할 때는 `schema_migrations`에서 0030과 0032 ledger row를 함께 제거한 뒤 `cmd/db-migrate`를 실행합니다. `session_thread_bindings_owner_fkey`까지 drop한 상태에서 세션 삭제가 있었다면 재적용 전에 orphan binding row를 정리해야 `VALIDATE CONSTRAINT`가 통과합니다.
 * **Cap:** binding은 owner(`room_id` + `user_id`)당 최대 200개입니다. 자동 outbox 행은 `implicit_reply`로 남고, 같은 owner가 그 thread에서 후속 `!질문`을 보내면 해당 세션을 이어갑니다. 명시적 load는 같은 thread의 기존 implicit row를 사용자가 선택한 session의 `explicit_load`로 대체합니다. cap 도달 시 가장 오래된 binding을 축출하며, 소유 session 삭제 시 FK cascade로 capacity를 회수합니다.
 * **계측:** binding 실패는 `chat_bot_session_thread_binding_failures_total{code}` counter로 관측하며 `code`는 `ptb01`·`ptb02`·`other`입니다. legacy try-lock 경합 `55P03`은 구 binary의 UPDATE 경로에서만 발생하므로 이 counter에는 나타나지 않습니다. cap 축출은 PostgreSQL server log의 `session thread binding cap eviction` 라인으로 관측합니다.

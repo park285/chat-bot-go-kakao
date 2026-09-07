@@ -92,32 +92,6 @@ func nextMarkdownRune(text string, byteIndex int) rune {
 	return 0
 }
 
-func renderMarkdownLinks(input string) string {
-	text := reMarkdownImage.ReplaceAllStringFunc(input, func(match string) string {
-		parts := reMarkdownImage.FindStringSubmatch(match)
-		alt := strings.TrimSpace(parts[1])
-		url := strings.TrimSpace(parts[2])
-
-		if alt == "" || strings.EqualFold(alt, url) {
-			return url
-		}
-
-		return alt + "( " + url + " )"
-	})
-
-	return reMarkdownLink.ReplaceAllStringFunc(text, func(match string) string {
-		parts := reMarkdownLink.FindStringSubmatch(match)
-		label := strings.TrimSpace(parts[1])
-		url := strings.TrimSpace(parts[2])
-
-		if label == "" || strings.EqualFold(label, url) {
-			return url
-		}
-
-		return label + "( " + url + " )"
-	})
-}
-
 func renderMarkdownStrike(input string) string {
 	return reMarkdownStrike.ReplaceAllStringFunc(input, func(match string) string {
 		parts := reMarkdownStrike.FindStringSubmatch(match)

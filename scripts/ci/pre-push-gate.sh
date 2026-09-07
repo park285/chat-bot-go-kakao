@@ -450,9 +450,6 @@ run_reusable_phase() {
   # build-go-binaries.sh runs the cross-cutting boundary guardrail (check-crosscutting-boundaries.sh).
   ./scripts/build-go-binaries.sh
 
-  echo "[pre-push] go mod tidy -diff"
-  go mod tidy -diff
-
   # NilAway는 전체 저장소와 test files를 포함해 blocking으로 실행한다.
   run_nilaway
 
@@ -490,6 +487,9 @@ run_freshness_phase() {
     echo "[pre-push] docs-only change detected; skipping freshness Go gate"
     return 0
   fi
+  echo "[pre-push] go mod tidy -diff"
+  go mod tidy -diff
+
   # 의존성 취약점 스캔. dispatch-only GitHub workflow에는 두지 않고 로컬 풀게이트가 책임진다.
   gobin="$(go env GOBIN)"
   go_tool_dir="${gobin:-$(go env GOPATH)/bin}"

@@ -6,7 +6,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func TestCB03bOpenChatChatLogGraftDoesNotScopeSession_50117172(t *testing.T) {
+func TestOpenChatGraftPreservesNonQuestionGenericScope(t *testing.T) {
 	t.Parallel()
 
 	meta := &types.MessageContext{
@@ -27,11 +27,11 @@ func TestCB03bOpenChatChatLogGraftDoesNotScopeSession_50117172(t *testing.T) {
 	}
 
 	if got := meta.SessionThreadKey(); got != "" {
-		t.Fatalf("session thread key = %q, want room/user root", got)
+		t.Fatalf("session thread key = %q, want unchanged non-question scope", got)
 	}
 }
 
-func TestCB03bDirectChatChatLogGraftDoesNotScopeSession_50117172(t *testing.T) {
+func TestDirectChatGraftPreservesNonQuestionGenericScope(t *testing.T) {
 	t.Parallel()
 
 	meta := &types.MessageContext{
@@ -48,11 +48,11 @@ func TestCB03bDirectChatChatLogGraftDoesNotScopeSession_50117172(t *testing.T) {
 	}
 
 	if got := meta.SessionThreadKey(); got != "" {
-		t.Fatalf("DirectChat session thread key = %q, want room/user root", got)
+		t.Fatalf("DirectChat session thread key = %q, want unchanged non-question scope", got)
 	}
 }
 
-func TestCB03bDistinctChatLogFallbacksShareSessionScope_7e157924(t *testing.T) {
+func TestDistinctRootsPreserveGenericScopeForNonQuestionCallers(t *testing.T) {
 	t.Parallel()
 
 	makeMeta := func(chatLogID string) *types.MessageContext {
@@ -71,7 +71,7 @@ func TestCB03bDistinctChatLogFallbacksShareSessionScope_7e157924(t *testing.T) {
 	second := makeMeta("chatlog-bbbb")
 
 	if first.SessionThreadKey() != second.SessionThreadKey() || first.SessionThreadKey() != "" {
-		t.Fatalf("distinct ChatLogIDs split the room/user session scope (%q vs %q)",
+		t.Fatalf("distinct ChatLogIDs changed the non-question generic scope (%q vs %q)",
 			first.SessionThreadKey(), second.SessionThreadKey())
 	}
 }

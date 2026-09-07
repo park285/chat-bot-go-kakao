@@ -7,7 +7,14 @@
 
 ## 미출시
 
+## v2.0.1 - 2026-09-07
+
 ### 수정
+
+- 질문 스레드별 세션을 분리하고 같은 root의 후속 질문·재처리는 기존 세션으로 수렴시킵니다.
+- LaTeX와 Markdown의 미지원 원문·코드·링크를 보존하고 수식·멘션의 방별 전달 경계를 맞춥니다.
+- shared-go v2.5.2의 URL 강조 경계와 보호 표식 수정을 정식 의존성으로 반영합니다.
+- webhook inbox claim의 partition 순서와 lock 동작을 보완하고 tidy 검사를 발행 시점에 실행합니다.
 
 - `/responses/input_tokens` 요청 본문에서 `temperature`, `prompt_cache_key`, `max_tool_calls`를
   제거합니다. 이 세 필드는 해당 엔드포인트 계약에 없어 OpenAI가 `400 unknown_parameter`로
