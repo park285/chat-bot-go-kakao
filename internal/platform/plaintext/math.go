@@ -3,90 +3,120 @@ package plaintext
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext/latex"
 )
 
 var (
-	reDisplayMath     = regexp.MustCompile(`(?s)\$\$(.+?)\$\$|\\\[(.+?)\\\]`)
-	reInlineMath      = regexp.MustCompile(`\$(.+?)\$|\\\((.+?)\\\)`)
-	reLiteralURL      = regexp.MustCompile(`https?://[^\s<>]+`)
-	reMathEnvironment = regexp.MustCompile(`(?s)\\begin\{(?:align|align\*|gather|gather\*|cases|pmatrix|bmatrix)\}.*?\\end\{(?:align|align\*|gather|gather\*|cases|pmatrix|bmatrix)\}`)
-	reMathExpression  = regexp.MustCompile("(?:" + reDisplayMath.String() + ")|(?:" + reMathEnvironment.String() + ")|(?:" + reInlineMath.String() + ")")
+	reLiteralURL          = regexp.MustCompile(`https?://[^\s<>]+`)
+	reReferenceDefinition = regexp.MustCompile(`(?m)^[ \t]{0,3}\[[^\]\n]+\]:[^\n]*`)
 )
 
-// RenderMath는 Markdown과 코드 원문을 보존하고 본문의 LaTeX 수식만 읽기 쉬운 텍스트로 바꾼다.
+// RenderMath는 코드·주소·Markdown 원문을 보존하고 본문의 수식만 평문으로 변환한다.
 func RenderMath(input string) string {
-	code := newMarkdownPlaceholderStore("MATHCODE")
-	references := newMarkdownPlaceholderStore("MATHREF")
-	urls := newMarkdownPlaceholderStore("MATHURL")
-	text := protectCodeFences(input, code, nil)
-
-	text = protectInlineCodeSpans(text, code)
-	text = protectLinkDestinations(text, references)
-	text = reLiteralURL.ReplaceAllStringFunc(text, urls.Put)
-	text = protectEscapedDollars(text, code)
-	text = renderMathExpressions(text)
-
-	// 주소가 코드 표식을 포함할 수 있으므로 바깥 보호 영역부터 복원한다.
-	return code.Restore(references.Restore(urls.Restore(text)))
+	return renderMath(input, func(value string) string { return value })
 }
 
-func renderMathExpressions(input string) string {
-	expressions := newMarkdownPlaceholderStore("MATHEXPR")
-	text := latex.NormalizeLooseDisplayMathBlocks(input)
+// RenderMathMarkdown은 수식을 변환하고 그 결과를 Markdown에 안전하게 삽입한다.
+// 코드·기존 Markdown 원문은 유지하며 반환값에는 후속 렌더러용 이스케이프가 포함된다.
+func RenderMathMarkdown(input string) string { return renderMath(input, kakaoformat.EscapeMarkdown) }
 
-	text = renderProtectedMath(text, expressions)
+func renderMath(input string, format func(string) string) string {
+	if !utf8.ValidString(input) || strings.ContainsRune(input, 0) {
+		return input
+	}
 
-	// 명시적 수식 구분자를 먼저 처리해야 일반 괄호 변환이 \( ... \)를 훼손하지 않는다.
-	return expressions.Restore(latex.RenderLooseInlineLatexParens(text))
-}
+	protected := mathProtectedRanges(input)
 
-func renderProtectedMath(input string, expressions *markdownPlaceholderStore) string {
 	var output strings.Builder
 
-	last := 0
+	plainStart := 0
+	flush := func(end int) {
+		output.WriteString(latex.TransformLooseInlineLatexParens(input[plainStart:end], format))
+	}
 
-	// 가장 먼저 시작하는 바깥 식을 한 번만 처리하여 중첩 환경의 내부 표식을 만들지 않는다.
-	for _, match := range reMathExpression.FindAllStringIndex(input, -1) {
-		start, end := match[0], match[1]
-		output.WriteString(input[last:start])
+	for i := 0; i < len(input); {
+		if end, ok := protected[i]; ok {
+			flush(i)
+			output.WriteString(input[i:end])
 
-		// 일반 답변의 $5부터 $10까지를 수식으로 오인해 통화 기호를 삭제하지 않는다.
-		original := input[start:end]
-		display := strings.HasPrefix(original, "$$") || strings.HasPrefix(original, `\[`)
+			i, plainStart = end, end
 
-		if !display && input[start] == '$' && (end < len(input) && (input[end] >= '0' && input[end] <= '9' || input[end] == '.') || strings.HasSuffix(input[start:end-1], " ")) {
-			output.WriteString(input[start:end])
-		} else {
-			rendered := latex.RenderLaTeX(original)
-			if display && rendered != original {
-				rendered = "\n" + rendered + "\n"
+			continue
+		}
+
+		end, display, found := mathExpressionEnd(input, i)
+		if found {
+			flush(i)
+
+			original := input[i:end]
+			output.WriteString(formatMathExpression(original, display, format))
+
+			i, plainStart = end, end
+
+			continue
+		}
+
+		if end, normalized, ok := looseDisplayAt(input, i); ok {
+			flush(i)
+
+			if normalized == input[i:end] {
+				output.WriteString(input[i:end])
+			} else {
+				output.WriteString(formatMathExpression(normalized, true, format))
 			}
 
-			output.WriteString(expressions.Put(rendered))
+			i, plainStart = end, end
+
+			continue
 		}
 
-		last = end
+		if input[i] == '\\' && i+1 < len(input) && (input[i+1] == '\\' || input[i+1] == '$') {
+			i += 2
+		} else {
+			i++
+		}
 	}
 
-	output.WriteString(input[last:])
+	flush(len(input))
 
 	return output.String()
 }
 
-func protectEscapedDollars(input string, store *markdownPlaceholderStore) string {
-	var output strings.Builder
+func formatMathExpression(input string, display bool, format func(string) string) string {
+	rendered := latex.RenderLaTeX(input)
+	if display && rendered != input {
+		return "\n" + format(rendered) + "\n"
+	}
 
-	for i := 0; i < len(input); i++ {
-		if input[i] == '\\' && i+1 < len(input) && input[i+1] == '$' && !isEscaped(input, i) {
-			output.WriteString(store.Put(input[i : i+2]))
+	return format(rendered)
+}
 
-			i++
-		} else {
-			output.WriteByte(input[i])
+func mathProtectedRanges(input string) map[int]int {
+	ranges := make(map[int]int)
+	add := func(start, end int) {
+		// 빈 링크 목적지에는 보호할 바이트가 없으며 커서를 같은 위치에 묶어서는 안 된다.
+		if start < end {
+			ranges[start] = max(ranges[start], end)
 		}
 	}
 
-	return output.String()
+	for _, code := range kakaoformat.CodeRanges(input) {
+		add(code.Start, code.End)
+	}
+
+	for _, link := range markdownLinks(input) {
+		add(link.labelEnd+2, link.end-1)
+	}
+
+	for _, re := range []*regexp.Regexp{reLiteralURL, reReferenceDefinition} {
+		for _, match := range re.FindAllStringIndex(input, -1) {
+			add(match[0], match[1])
+		}
+	}
+
+	return ranges
 }

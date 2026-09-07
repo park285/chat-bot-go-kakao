@@ -14,18 +14,21 @@ type mathValue struct {
 	atoms    int
 	compound bool
 	limit    bool
+	fraction bool
+	textMode bool
 }
 
 type mathParser struct {
-	input string
-	pos   int
+	input     string
+	pos       int
+	leftDepth int
 }
 
 func parseMath(input string, depth int) (mathValue, bool) {
 	p := mathParser{input: input}
 	value, ok := p.sequence(0, depth)
 
-	return value, ok && p.pos == len(input)
+	return value, ok && p.pos == len(input) && p.leftDepth == 0
 }
 
 func (p *mathParser) sequence(stop byte, depth int) (mathValue, bool) {
@@ -36,6 +39,7 @@ func (p *mathParser) sequence(stop byte, depth int) (mathValue, bool) {
 	var output strings.Builder
 
 	value := mathValue{}
+	previous := mathValue{}
 
 	for p.pos < len(p.input) {
 		if stop != 0 && p.input[p.pos] == stop {
@@ -47,6 +51,14 @@ func (p *mathParser) sequence(stop byte, depth int) (mathValue, bool) {
 		}
 
 		char, size := utf8.DecodeRuneInString(p.input[p.pos:])
+		if char == '%' {
+			for p.pos < len(p.input) && p.input[p.pos] != '\n' {
+				p.pos++
+			}
+
+			continue
+		}
+
 		if unicode.IsSpace(char) {
 			output.WriteByte(' ')
 
@@ -65,11 +77,17 @@ func (p *mathParser) sequence(stop byte, depth int) (mathValue, bool) {
 			return mathValue{}, false
 		}
 
+		output.WriteString(fractionSeparator(previous, atom))
 		output.WriteString(atom.text)
+
+		if atom.text != "" {
+			previous = atom
+		}
 
 		value.atoms += atom.atoms
 
 		value.compound = value.compound || atom.compound
+		value.textMode = value.textMode || atom.textMode
 	}
 
 	value.text = strings.TrimSpace(reMathSpaces.ReplaceAllString(output.String(), " "))
@@ -89,6 +107,19 @@ func (p *mathParser) atom(depth int) (mathValue, bool) {
 	switch char {
 	case '\\':
 		return p.command(depth)
+	case '(', '[':
+		closeByte := byte(')')
+
+		if char == '[' {
+			closeByte = ']'
+		}
+
+		value, ok := p.sequence(closeByte, depth+1)
+
+		value.text = string(char) + value.text + string(closeByte)
+		value.atoms, value.compound, value.fraction = 1, false, false
+
+		return value, ok
 	case '{':
 		value, ok := p.sequence('}', depth+1)
 		if value.atoms > 1 || value.compound {
@@ -98,18 +129,15 @@ func (p *mathParser) atom(depth int) (mathValue, bool) {
 		value.atoms = 1
 
 		return value, ok
-	case '}', '^', '_', '$', '&':
+	case '}', '^', '_', '$', '&', '#', '\x00':
 		return mathValue{}, false
+	case '~':
+		return mathValue{text: " "}, true
 	}
 
 	text := string(char)
 	if char >= '0' && char <= '9' {
-		start := p.pos - size
-		for p.pos < len(p.input) && (p.input[p.pos] >= '0' && p.input[p.pos] <= '9' || p.input[p.pos] == '.') {
-			p.pos++
-		}
-
-		text = p.input[start:p.pos]
+		text = p.number(p.pos - size)
 	}
 
 	if strings.ContainsRune("+-=<>≤≥≈≠×÷·∪∩∈∉⊂⊃⊆⊇", char) {
@@ -117,6 +145,34 @@ func (p *mathParser) atom(depth int) (mathValue, bool) {
 	}
 
 	return mathValue{text: text, atoms: 1}, true
+}
+
+// 분수의 끝과 다음 항이 붙어 다른 숫자가 되지 않도록 경계를 유지한다.
+func fractionSeparator(previous, current mathValue) string {
+	if current.text == "" {
+		return ""
+	}
+
+	if previous.fraction && current.atoms > 0 && !strings.ContainsAny(current.text[:1], ",;:)]}") {
+		return " · "
+	}
+
+	if current.fraction && previous.text != "" {
+		last := previous.text[len(previous.text)-1]
+		if last >= '0' && last <= '9' {
+			return " "
+		}
+	}
+
+	return ""
+}
+
+func (p *mathParser) number(start int) string {
+	for p.pos < len(p.input) && (p.input[p.pos] >= '0' && p.input[p.pos] <= '9' || p.input[p.pos] == '.') {
+		p.pos++
+	}
+
+	return p.input[start:p.pos]
 }
 
 func (p *mathParser) argument(depth int) (mathValue, bool) {
@@ -193,7 +249,7 @@ func (p *mathParser) rawGroup() (string, bool) {
 }
 
 func groupedFraction(value mathValue) string {
-	if value.compound || value.atoms > 1 {
+	if value.compound || value.atoms > 1 || value.textMode && utf8.RuneCountInString(value.text) > 1 {
 		return "(" + value.text + ")"
 	}
 

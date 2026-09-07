@@ -3,7 +3,10 @@ package latex
 import "strings"
 
 func (p *mathParser) scripts(value mathValue, depth int) (mathValue, bool) {
-	var sub, sup string
+	var (
+		sub, sup       string
+		hasSub, hasSup bool
+	)
 
 	first := true
 
@@ -26,6 +29,9 @@ func (p *mathParser) scripts(value mathValue, depth int) (mathValue, bool) {
 		}
 
 		converted := renderScript(arg.text, kind)
+		if arg.textMode && strings.ContainsAny(arg.text, " \t\n") {
+			converted = string(kind) + "(" + arg.text + ")"
+		}
 
 		if first {
 			value = groupScriptBase(value)
@@ -33,17 +39,19 @@ func (p *mathParser) scripts(value mathValue, depth int) (mathValue, bool) {
 		}
 
 		if kind == '^' {
-			if sup != "" {
+			if hasSup {
 				return mathValue{}, false
 			}
 
 			sup = converted
+			hasSup = true
 		} else {
-			if sub != "" {
+			if hasSub {
 				return mathValue{}, false
 			}
 
 			sub = converted
+			hasSub = true
 		}
 
 		if !value.limit {

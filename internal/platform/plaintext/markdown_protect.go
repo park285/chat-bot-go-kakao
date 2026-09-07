@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
 )
 
 var (
@@ -43,15 +45,15 @@ func (s *markdownPlaceholderStore) Restore(text string) string {
 	return strings.NewReplacer(pairs...).Replace(text)
 }
 
-func formatKakaoFence(fence codeFence, input string) string {
-	body := strings.TrimRight(input[fence.bodyStart:fence.bodyEnd], "\r\n")
-	lang := fence.language
+func formatKakaoFence(fence kakaoformat.CodeRange, input string) string {
+	body := strings.TrimRight(input[fence.BodyStart:fence.BodyEnd], "\r\n")
+	lang := fence.Language
 
 	if lang == "" {
 		lang = "Code"
 	}
 
-	if fence.width >= 4 {
+	if fence.Width >= 4 {
 		if inner := reMarkdownCodeBlock.FindStringSubmatch(body); len(inner) > 0 {
 			if name := strings.TrimSpace(inner[2]); name != "" {
 				lang = name
@@ -61,7 +63,7 @@ func formatKakaoFence(fence codeFence, input string) string {
 		}
 	}
 
-	return kakaoCodeBox(fence.indent, lang, renderKakaoCodeLines(body))
+	return kakaoCodeBox(fence.Indent, lang, renderKakaoCodeLines(body))
 }
 
 func kakaoCodeBox(indent, lang, body string) string {

@@ -36,7 +36,7 @@ func TestReviewNestedExpressionAndURLLabel(t *testing.T) {
 	t.Parallel()
 
 	for _, input := range []string{`$$\begin{pmatrix}1&2\\3&4\end{pmatrix}$$`, `\[\begin{pmatrix}1&2\\3&4\end{pmatrix}\]`} {
-		if got := RenderMath(input); strings.TrimSpace(got) != "( 1 2 | 3 4 )" {
+		if got := RenderMath(input); strings.TrimSpace(got) != "( (1, 2); (3, 4) )" {
 			t.Errorf("RenderMath(%q) = %q", input, got)
 		}
 	}

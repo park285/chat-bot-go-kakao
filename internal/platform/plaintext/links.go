@@ -58,24 +58,6 @@ func pairedDelimiters(input string, open, closeByte byte) map[int]int {
 	return pairs
 }
 
-func protectLinkDestinations(input string, store *markdownPlaceholderStore) string {
-	var output strings.Builder
-
-	last := 0
-
-	for _, link := range markdownLinks(input) {
-		start, end := link.labelEnd+2, link.end-1
-		output.WriteString(input[last:start])
-		output.WriteString(store.Put(input[start:end]))
-
-		last = end
-	}
-
-	output.WriteString(input[last:])
-
-	return output.String()
-}
-
 func renderMarkdownLinks(input string) string {
 	var output strings.Builder
 

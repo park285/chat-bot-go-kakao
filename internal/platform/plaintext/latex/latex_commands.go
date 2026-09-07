@@ -1,10 +1,14 @@
 package latex
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 var namedMathValues = map[string]mathValue{
 	"displaystyle": {}, "quad": {text: " "}, "qquad": {text: " "},
-	"sum": {text: "Σ", atoms: 1, limit: true}, "prod": {text: "Π", atoms: 1, limit: true},
+	"sum": {text: "∑", atoms: 1, limit: true}, "prod": {text: "∏", atoms: 1, limit: true},
+	"lim": {text: "lim", atoms: 1, limit: true},
 	"int": {text: "∫", atoms: 1}, "oint": {text: "∮", atoms: 1},
 	"sin": {text: "sin", atoms: 1}, "cos": {text: "cos", atoms: 1}, "tan": {text: "tan", atoms: 1},
 	"cot": {text: "cot", atoms: 1}, "sec": {text: "sec", atoms: 1}, "csc": {text: "csc", atoms: 1},
@@ -44,38 +48,23 @@ func (p *mathParser) command(depth int) (mathValue, bool) {
 func (p *mathParser) structuredCommand(name string, depth int) (mathValue, bool) {
 	switch name {
 	case "frac", "dfrac", "binom":
-		left, ok := p.argument(depth)
-		if !ok {
-			return mathValue{}, false
-		}
-
-		right, ok := p.argument(depth)
-		if !ok {
-			return mathValue{}, false
-		}
-
-		if name == "binom" {
-			return mathValue{text: "C(" + left.text + ", " + right.text + ")", atoms: 1}, true
-		}
-
-		return mathValue{text: groupedFraction(left) + "/" + groupedFraction(right), atoms: 1, compound: true}, true
+		return p.fraction(name, depth)
 	case "sqrt":
 		return p.sqrt(depth)
 	case "boxed":
 		value, ok := p.argument(depth)
 		return mathValue{text: "[" + value.text + "]", atoms: 1}, ok
 	case "left", "right":
-		return p.delimiter()
+		return p.pairedDelimiter(name)
 	case "text", "operatorname":
-		text, ok := p.rawGroup()
-		return mathValue{text: text, atoms: 1}, ok
+		return p.textArgument(depth)
 	case "textcolor":
 		if _, ok := p.rawGroup(); !ok {
 			return mathValue{}, false
 		}
 
 		return p.argument(depth)
-	case "mathbf", "mathbb", "mathcal", "mathfrak":
+	case "mathbf", "mathbb", "mathcal", "mathfrak", "mathrm":
 		value, ok := p.argument(depth)
 
 		value.text = mapLatexFont(name, value.text)
@@ -87,13 +76,49 @@ func (p *mathParser) structuredCommand(name string, depth int) (mathValue, bool)
 
 	if mark, ok := latexDecorationMap[name]; ok {
 		value, valid := p.argument(depth)
-
-		value.text += mark
+		if utf8.RuneCountInString(value.text) != 1 || value.compound {
+			value.text = name + "(" + value.text + ")"
+			value.atoms, value.compound, value.fraction = 1, false, false
+		} else {
+			value.text += mark
+		}
 
 		return value, valid
 	}
 
 	return mathValue{}, false
+}
+
+func (p *mathParser) fraction(name string, depth int) (mathValue, bool) {
+	left, ok := p.argument(depth)
+	if !ok {
+		return mathValue{}, false
+	}
+
+	right, ok := p.argument(depth)
+	if !ok || left.text == "" || right.text == "" {
+		return mathValue{}, false
+	}
+
+	if name == "binom" {
+		return mathValue{text: "C(" + left.text + ", " + right.text + ")", atoms: 1}, true
+	}
+
+	return mathValue{text: groupedFraction(left) + "/" + groupedFraction(right), atoms: 1, compound: true, fraction: true}, true
+}
+
+func (p *mathParser) pairedDelimiter(name string) (mathValue, bool) {
+	if name == "left" {
+		p.leftDepth++
+	} else {
+		p.leftDepth--
+	}
+
+	if p.leftDepth < 0 || p.leftDepth > maxMathDepth {
+		return mathValue{}, false
+	}
+
+	return p.delimiter()
 }
 
 func isCommandLetter(char byte) bool { return char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' }
@@ -107,8 +132,15 @@ func (p *mathParser) delimiter() (mathValue, bool) {
 
 	if p.input[p.pos] == '\\' {
 		p.pos++
-		if p.pos >= len(p.input) || !strings.ContainsRune("{}|", rune(p.input[p.pos])) {
-			return mathValue{}, false
+		if p.pos < len(p.input) && isCommandLetter(p.input[p.pos]) {
+			start := p.pos
+			for p.pos < len(p.input) && isCommandLetter(p.input[p.pos]) {
+				p.pos++
+			}
+
+			symbol, ok := latexSymbols[p.input[start:p.pos]]
+
+			return mathValue{text: symbol, atoms: 1}, ok && strings.ContainsAny(symbol, "|‖{}()[]⟨⟩")
 		}
 
 		return p.escapedSymbol()
@@ -132,6 +164,10 @@ func (p *mathParser) escapedSymbol() (mathValue, bool) {
 	char := p.input[p.pos]
 	p.pos++
 
+	if char == '|' {
+		return mathValue{text: "‖", atoms: 1}, true
+	}
+
 	if strings.ContainsRune("{}%$#_&|", rune(char)) {
 		return mathValue{text: string(char), atoms: 1}, true
 	}
@@ -151,23 +187,20 @@ func (p *mathParser) sqrt(depth int) (mathValue, bool) {
 	if p.pos < len(p.input) && p.input[p.pos] == '[' {
 		p.pos++
 
-		index := strings.IndexByte(p.input[p.pos:], ']')
-
-		if index < 0 {
+		degree, valid := p.sequence(']', depth+1)
+		if !valid || degree.text == "" {
 			return mathValue{}, false
 		}
 
-		degree := p.input[p.pos : p.pos+index]
-
-		p.pos += index + 1
-
-		switch degree {
+		switch degree.text {
+		case "2":
+			root = "√"
 		case "3":
 			root = "∛"
 		case "4":
 			root = "∜"
 		default:
-			root = degree + "√"
+			root = "root[" + degree.text + "]"
 		}
 	}
 

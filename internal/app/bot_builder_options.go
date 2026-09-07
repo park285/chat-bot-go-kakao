@@ -51,7 +51,7 @@ func buildBotOptions(
 		QuestionStatusLookupTimeout:   in.Cfg.QuestionStatusLookupTimeout,
 		AIUsageWriteTimeout:           in.Cfg.AIUsageWriteTimeout,
 		AIUsagePruneTimeout:           in.Cfg.AIUsagePruneTimeout,
-		AnswerRenderer:                plaintext.RenderMath,
+		AnswerRenderer:                plaintext.RenderMathMarkdown,
 		PersonaPrompts:                in.PersonaRegistry,
 		SkillPrompts:                  in.SkillRegistry,
 		UserTemplateStore:             in.UserTemplateStore,

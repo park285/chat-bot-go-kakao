@@ -27,12 +27,12 @@ var latexFixtureCases = []latexFixtureCase{
 	{
 		name:     "decorations",
 		input:    "$\\vec{x}+\\overline{AB}$",
-		expected: "x⃗ + AB̄",
+		expected: "x⃗ + overline(AB)",
 	},
 	{
 		name:     "sum and product",
 		input:    "$\\sum_{i=1}^{n} i + \\prod_{k=1}^{m} k$",
-		expected: "Σ[ⁿᵢ₌₁] i + Π[ᵐₖ₌₁] k",
+		expected: "∑[ⁿᵢ₌₁] i + ∏[ᵐₖ₌₁] k",
 	},
 	{
 		name:     "align environment",
@@ -52,7 +52,7 @@ var latexFixtureCases = []latexFixtureCase{
 	{
 		name:     "matrix environment",
 		input:    "$\\begin{pmatrix}a & b\\\\ c & d\\end{pmatrix}$",
-		expected: "( a b | c d )",
+		expected: "( (a, b); (c, d) )",
 	},
 }
 

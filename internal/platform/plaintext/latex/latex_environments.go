@@ -14,16 +14,14 @@ func (p *mathParser) environment(depth int) (mathValue, bool) {
 		return mathValue{}, false
 	}
 
-	closing := `\end{` + name + "}"
-	end := strings.Index(p.input[p.pos:], closing)
-
-	if end < 0 {
+	end, after, valid := environmentClosing(p.input[p.pos:], name)
+	if !valid {
 		return mathValue{}, false
 	}
 
 	body := p.input[p.pos : p.pos+end]
 
-	p.pos += end + len(closing)
+	p.pos += after
 
 	rows := splitMathParts(body, `\\`)
 
@@ -43,11 +41,11 @@ func (p *mathParser) environment(depth int) (mathValue, bool) {
 	}
 
 	if name == "pmatrix" {
-		return mathValue{text: "( " + strings.Join(rendered, " | ") + " )", atoms: 1}, true
+		return mathValue{text: "( " + strings.Join(rendered, "; ") + " )", atoms: 1}, true
 	}
 
 	if name == "bmatrix" {
-		return mathValue{text: "[ " + strings.Join(rendered, " | ") + " ]", atoms: 1}, true
+		return mathValue{text: "[ " + strings.Join(rendered, "; ") + " ]", atoms: 1}, true
 	}
 
 	name = strings.TrimSuffix(name, "*")
@@ -65,15 +63,28 @@ func renderEnvironmentRow(name, row string, depth int) (string, bool) {
 			return "", false
 		}
 
-		values = append(values, value.text)
+		if name == "pmatrix" || name == "bmatrix" {
+			values = append(values, groupedFraction(value))
+		} else {
+			values = append(values, value.text)
+		}
 	}
 
 	if name == "pmatrix" || name == "bmatrix" {
-		return strings.Join(values, " "), true
+		return "(" + strings.Join(values, ", ") + ")", true
 	}
 
 	if name == "cases" && len(values) > 1 {
-		return "│ " + values[0] + " if " + strings.TrimPrefix(strings.TrimSpace(strings.Join(values[1:], " ")), "if "), true
+		if len(values) != 2 {
+			return "", false
+		}
+
+		condition := strings.TrimSpace(values[1])
+		if condition == "otherwise" {
+			return "│ " + values[0] + " otherwise", true
+		}
+
+		return "│ " + values[0] + " if " + strings.TrimPrefix(condition, "if "), true
 	}
 
 	// &는 정렬 위치이므로 관계 연산자는 입력에 있는 것만 사용한다.
@@ -83,10 +94,10 @@ func renderEnvironmentRow(name, row string, depth int) (string, bool) {
 func splitMathParts(input, separator string) []string {
 	var parts []string
 
-	start, depth := 0, 0
+	start, depth, environments := 0, 0, 0
 
 	for i := 0; i < len(input); i++ {
-		if depth == 0 && strings.HasPrefix(input[i:], separator) {
+		if depth == 0 && environments == 0 && strings.HasPrefix(input[i:], separator) {
 			parts = append(parts, input[start:i])
 
 			i += len(separator) - 1
@@ -97,7 +108,16 @@ func splitMathParts(input, separator string) []string {
 		}
 
 		if input[i] == '\\' {
+			if strings.HasPrefix(input[i:], `\begin{`) {
+				environments++
+			}
+
+			if strings.HasPrefix(input[i:], `\end{`) {
+				environments--
+			}
+
 			i++
+
 			continue
 		}
 

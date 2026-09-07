@@ -3,6 +3,8 @@ package plaintext
 import (
 	"regexp"
 	"strings"
+
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
 )
 
 var (
@@ -19,7 +21,7 @@ var (
 
 // RenderMarkdown은 Markdown 서식을 카카오 표시용 텍스트로 바꾸며 LaTeX 수식은 해석하지 않는다.
 func RenderMarkdown(input string) string {
-	if strings.TrimSpace(input) == "" {
+	if strings.TrimSpace(input) == "" || strings.ContainsRune(input, 0) {
 		return input
 	}
 
@@ -28,6 +30,7 @@ func RenderMarkdown(input string) string {
 	text := protectCodeFences(input, codeBlocks, formatKakaoFence)
 
 	text = protectInlineCodeSpans(text, codeBlocks)
+	text = kakaoformat.TransformEscapes(text, func(value string) string { return codeBlocks.Put("\\" + value) })
 	text = renderMarkdownLines(text, codeBlocks)
 	text = protectInlineCodeSpans(text, codeBlocks)
 	text = renderMarkdownTables(text)

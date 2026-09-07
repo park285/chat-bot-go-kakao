@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
@@ -13,6 +14,31 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
+
+func TestAnswerMathLiteralBeforeRoomTransport(t *testing.T) {
+	t.Parallel()
+
+	for _, openChat := range []bool{false, true} {
+		t.Run(map[bool]string{false: "normal", true: "open"}[openChat], func(t *testing.T) {
+			t.Parallel()
+
+			options := buildBotOptions(t.Context(), &botBuildInput{Cfg: &config.Config{}}, &botCoreDeps{}, false, structuredOutputRuntime{})
+			text := &plaintextReplyRecorder{outcome: irisreply.DeliveryFresh}
+			markdown := &markdownReplyRecorder{outcome: irisreply.DeliveryFresh}
+			replier := roomAwareMarkdownAdapter{markdownSender: markdown, textSender: text}
+			_, err := replier.SendMarkdownReplyConfirmed(t.Context(), types.MarkdownReplyCommand{RoomID: "room-1", OpenChat: openChat, Markdown: options.AnswerRenderer(`$\text{[x](y)}$` + "\n" + `$\mathbf{\$5}$`)})
+			require.NoError(t, err)
+
+			if openChat {
+				require.Equal(t, "\\[x\\](y)\n$𝟓", markdown.command.Markdown)
+			} else {
+				require.Equal(t, "[x](y)\n$𝟓", text.command.Message)
+			}
+
+			require.False(t, strings.ContainsRune(text.command.Message+markdown.command.Markdown, 0))
+		})
+	}
+}
 
 type plaintextReplyContextKey struct{}
 

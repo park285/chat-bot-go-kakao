@@ -58,8 +58,8 @@ github.com/openai/openai-go/v3 v3.56.0 h1:Xb+gsS7Gsb5dx+Uat9BHTWhifAOvQjU+pQNWT/
 github.com/openai/openai-go/v3 v3.56.0/go.mod h1:ufI1+K+t0ijRB3gk8eztiw1crcDpsBuxRQL4sbLIrts=
 github.com/park285/iris-client-go/v2 v2.5.0 h1:jSCX7VYrn1gDgHuPIULVNe44mCAxy48tD0wGKTcPqwE=
 github.com/park285/iris-client-go/v2 v2.5.0/go.mod h1:YpD1Ivqyii1RJwmpVEByT1pMtBbHwfjqJlZSHzCBn6c=
-github.com/park285/shared-go/v2 v2.5.2 h1:4az1brUiSRVhY1oQxrGEaILanVb3EvEd0KkAsBOXZRc=
-github.com/park285/shared-go/v2 v2.5.2/go.mod h1:2LY5CTeEUy190KMMUwk1brk228rC+ibeXelLfw3yV4w=
+github.com/park285/shared-go/v2 v2.6.0 h1:3iVMAzRx7HulQNk8qq4w3Z+q/6PKmS9EsCAsKgm9PA8=
+github.com/park285/shared-go/v2 v2.6.0/go.mod h1:2LY5CTeEUy190KMMUwk1brk228rC+ibeXelLfw3yV4w=
 github.com/pborman/getopt v0.0.0-20170112200414-7148bc3a4c30/go.mod h1:85jBQOZwpVEaDAr341tbn15RS4fCAsIst0qp7i8ex1o=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/quic-go/go-ossfuzz-seeds v0.1.0 h1:APacT+iIaNF6fd8AGEiN3bT/Jtkd2jz4v4TzM7MFjy0=

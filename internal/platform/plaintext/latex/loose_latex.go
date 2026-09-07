@@ -32,7 +32,7 @@ func NormalizeLooseDisplayMathBlocks(input string) string {
 		}
 
 		content := strings.Join(lines[index+1:end], "\n")
-		if !looksLikeLooseLatex(content) || strings.Contains(content, `:\`) {
+		if !looksLikeLooseLatex(content) || strings.Contains(content, `:\`) || looseProse(content) {
 			output = append(output, lines[index:end+1]...)
 			index = end + 1
 
@@ -54,6 +54,12 @@ func NormalizeLooseDisplayMathBlocks(input string) string {
 }
 
 func RenderLooseInlineLatexParens(input string) string {
+	return TransformLooseInlineLatexParens(input, func(value string) string { return value })
+}
+
+// TransformLooseInlineLatexParens는 일반 괄호 속 LaTeX를 변환하고 수식 결과에만 format을 적용한다.
+// 설명문의 식별자와 Markdown은 유지하며 실패한 명령은 원문으로 남긴다.
+func TransformLooseInlineLatexParens(input string, format func(string) string) string {
 	var (
 		builder strings.Builder
 		matches map[int]int
@@ -82,7 +88,7 @@ func RenderLooseInlineLatexParens(input string) string {
 		}
 
 		content := input[index+1 : end]
-		if strings.Contains(content, "\n") || !looksLikeLooseLatex(content) {
+		if strings.Contains(content, "\n") || strings.Contains(content, `:\`) || !looksLikeLooseLatex(content) {
 			builder.WriteString(input[index : end+1])
 
 			index = end + 1
@@ -90,9 +96,18 @@ func RenderLooseInlineLatexParens(input string) string {
 			continue
 		}
 
-		builder.WriteByte('(')
-		builder.WriteString(renderLooseContent(content))
-		builder.WriteByte(')')
+		if !looseProse(content) {
+			rendered := RenderLaTeX(content)
+			if rendered == content {
+				builder.WriteString(input[index : end+1])
+			} else {
+				builder.WriteString(format("(" + rendered + ")"))
+			}
+		} else {
+			builder.WriteByte('(')
+			builder.WriteString(renderLooseContent(content, format))
+			builder.WriteByte(')')
+		}
 
 		index = end + 1
 	}
@@ -100,23 +115,26 @@ func RenderLooseInlineLatexParens(input string) string {
 	return builder.String()
 }
 
-var reProseWord = regexp.MustCompile(`[A-Za-z]{3,}`)
+var (
+	reProseWord       = regexp.MustCompile(`[A-Za-z]{3,}`)
+	reLooseIdentifier = regexp.MustCompile(`[A-Za-z]{2,}_`)
+)
 
-func renderLooseContent(input string) string {
-	if strings.Contains(input, `:\`) {
-		return input
-	}
-
+func looseProse(input string) bool {
 	prose := reProseWord.MatchString(reLooseLatexCommand.ReplaceAllString(input, ""))
 	for _, char := range input {
 		if unicode.IsLetter(char) && char > unicode.MaxASCII && !unicode.Is(unicode.Greek, char) {
-			prose = true
-			break
+			return true
 		}
 	}
 
-	if !prose {
-		return RenderLaTeX(input)
+	// 구분자 없는 id_a 같은 식별자는 명시된 명령과 달리 첨자로 해석하지 않는다.
+	return prose || reLooseIdentifier.MatchString(input)
+}
+
+func renderLooseContent(input string, format func(string) string) string {
+	if strings.Contains(input, `:\`) {
+		return input
 	}
 
 	// 일반 문장의 식별자·첨자처럼 보이는 문자는 그대로 두고 명시된 명령만 변환한다.
@@ -143,7 +161,7 @@ func renderLooseContent(input string) string {
 			return input
 		}
 
-		output.WriteString(value.text)
+		output.WriteString(format(value.text))
 
 		index = parser.pos
 	}

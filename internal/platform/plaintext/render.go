@@ -13,5 +13,5 @@ func RenderPlain(input string) string {
 
 // RenderKakao는 수식 변환 후 Markdown 서식 변환을 적용한다.
 func RenderKakao(input string) string {
-	return RenderMarkdown(RenderMath(input))
+	return RenderMarkdown(RenderMathMarkdown(input))
 }

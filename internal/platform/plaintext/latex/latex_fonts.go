@@ -26,6 +26,8 @@ func mapLatexMathBold(content string) string {
 			builder.WriteRune(0x1D400 + (char - 'A'))
 		case 'a' <= char && char <= 'z':
 			builder.WriteRune(0x1D41A + (char - 'a'))
+		case '0' <= char && char <= '9':
+			builder.WriteRune(0x1D7CE + (char - '0'))
 		default:
 			builder.WriteRune(char)
 		}
