@@ -9,12 +9,15 @@ import (
 	"github.com/park285/shared-go/v2/pkg/obsmetrics"
 )
 
+// InboxDiagnostics는 inbox 저장소 전이와 보존 잔량을 도메인 지표로 전달한다.
 type InboxDiagnostics struct {
-	Transitions    map[string]uint64
-	DeadReasons    map[string]uint64
-	DeadRows       int
-	OldestRetryAge time.Duration
-	OldestDeadAge  time.Duration
+	Transitions map[string]uint64
+	DeadReasons map[string]uint64
+	DeadRows    int
+	// UnresolvedDeadRows는 보존된 dead 행 중 운영상 종결되지 않은 행 수다.
+	UnresolvedDeadRows int
+	OldestRetryAge     time.Duration
+	OldestDeadAge      time.Duration
 }
 
 const permanentLabel = "permanent"
@@ -110,6 +113,11 @@ func writeInboxBacklogGauges(w io.Writer, diagnostics InboxDiagnostics) bool {
 		"chat_bot_worker_inbox_dead_rows",
 		"Current durable webhook inbox rows retained in the dead state.",
 		strconv.Itoa(diagnostics.DeadRows),
+	) && obsmetrics.WriteGauge(
+		w,
+		"chat_bot_worker_inbox_unresolved_dead_rows",
+		"Current durable webhook inbox dead rows without an operational resolution.",
+		strconv.Itoa(diagnostics.UnresolvedDeadRows),
 	) && obsmetrics.WriteGauge(
 		w,
 		"chat_bot_worker_inbox_oldest_retry_age_seconds",

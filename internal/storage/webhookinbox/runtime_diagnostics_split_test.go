@@ -53,8 +53,9 @@ func TestRuntimeRefreshesActiveAndTerminalSnapshotsAtIndependentCadence(t *testi
 			OldestRetryAge: 2 * time.Minute,
 		},
 		terminal: terminalBacklogSnapshot{
-			Dead:          7,
-			OldestDeadAge: 3 * time.Hour,
+			Dead:           7,
+			UnresolvedDead: 3,
+			OldestDeadAge:  3 * time.Hour,
 		},
 	}
 	runtime := &Runtime{store: store, logger: slog.Default()}
@@ -80,7 +81,7 @@ func TestRuntimeRefreshesActiveAndTerminalSnapshotsAtIndependentCadence(t *testi
 	backlog := runtime.backlog
 	runtime.snapshotMu.RUnlock()
 
-	if backlog.Pending != 3 || backlog.Processing != 2 || backlog.Dead != 7 {
+	if backlog.Pending != 3 || backlog.Processing != 2 || backlog.Dead != 7 || backlog.UnresolvedDead != 3 {
 		t.Fatalf("backlog counts = %#v, want active and terminal snapshots merged", backlog)
 	}
 
@@ -93,8 +94,9 @@ func TestRuntimeRetriesFailedTerminalSnapshotWithoutRefreshingSuccessTooEarly(t 
 	store := &splitSnapshotFakeStore{
 		fakeStore: newFakeStore(),
 		terminal: terminalBacklogSnapshot{
-			Dead:          7,
-			OldestDeadAge: 3 * time.Hour,
+			Dead:           7,
+			UnresolvedDead: 3,
+			OldestDeadAge:  3 * time.Hour,
 		},
 		terminalErrs: []error{errors.New("terminal snapshot unavailable")},
 	}
@@ -102,15 +104,16 @@ func TestRuntimeRetriesFailedTerminalSnapshotWithoutRefreshingSuccessTooEarly(t 
 		store:  store,
 		logger: slog.Default(),
 		backlog: BacklogSnapshot{
-			Dead:          1,
-			OldestDeadAge: time.Hour,
+			Dead:           1,
+			UnresolvedDead: 1,
+			OldestDeadAge:  time.Hour,
 		},
 	}
 	started := time.Unix(1_700_000_000, 0)
 
 	runtime.refreshTerminalBacklogIfDue(t.Context(), started, store)
 	assertTerminalSnapshotReads(t, store, 1)
-	assertTerminalBacklog(t, runtime, 1, time.Hour)
+	assertTerminalBacklog(t, runtime, 1, 1, time.Hour)
 
 	runtime.refreshTerminalBacklogIfDue(
 		t.Context(),
@@ -122,7 +125,7 @@ func TestRuntimeRetriesFailedTerminalSnapshotWithoutRefreshingSuccessTooEarly(t 
 	retriedAt := started.Add(terminalBacklogSnapshotRetryInterval)
 	runtime.refreshTerminalBacklogIfDue(t.Context(), retriedAt, store)
 	assertTerminalSnapshotReads(t, store, 2)
-	assertTerminalBacklog(t, runtime, 7, 3*time.Hour)
+	assertTerminalBacklog(t, runtime, 7, 3, 3*time.Hour)
 
 	runtime.refreshTerminalBacklogIfDue(
 		t.Context(),
@@ -150,11 +153,31 @@ func assertTerminalSnapshotReads(t *testing.T, store *splitSnapshotFakeStore, wa
 	}
 }
 
-func assertTerminalBacklog(t *testing.T, runtime *Runtime, wantDead int, wantOldestDeadAge time.Duration) {
+func TestRuntimeRefreshesResolvedDeadAtExistingTerminalCadence(t *testing.T) {
+	store := &splitSnapshotFakeStore{
+		fakeStore: newFakeStore(),
+		terminal:  terminalBacklogSnapshot{Dead: 8, UnresolvedDead: 8, OldestDeadAge: time.Hour},
+	}
+	runtime := &Runtime{store: store, logger: slog.Default()}
+	started := time.Unix(1_700_000_000, 0)
+	runtime.refreshBacklogIfDue(t.Context(), started)
+	assertTerminalBacklog(t, runtime, 8, 8, time.Hour)
+
+	store.mu.Lock()
+
+	store.terminal.UnresolvedDead = 0
+	store.mu.Unlock()
+	runtime.refreshBacklogIfDue(t.Context(), started.Add(time.Minute-time.Nanosecond))
+	assertTerminalBacklog(t, runtime, 8, 8, time.Hour)
+	runtime.refreshBacklogIfDue(t.Context(), started.Add(time.Minute))
+	assertTerminalBacklog(t, runtime, 8, 0, time.Hour)
+}
+
+func assertTerminalBacklog(t *testing.T, runtime *Runtime, wantDead, wantUnresolved int, wantOldestDeadAge time.Duration) {
 	t.Helper()
 
 	diagnostics := runtime.Diagnostics()
-	if diagnostics.DeadRows != wantDead || diagnostics.OldestDeadAge != wantOldestDeadAge {
-		t.Fatalf("terminal diagnostics = %#v, want dead=%d oldest_dead_age=%v", diagnostics, wantDead, wantOldestDeadAge)
+	if diagnostics.DeadRows != wantDead || diagnostics.UnresolvedDeadRows != wantUnresolved || diagnostics.OldestDeadAge != wantOldestDeadAge {
+		t.Fatalf("terminal diagnostics = %#v, want dead=%d unresolved=%d oldest_dead_age=%v", diagnostics, wantDead, wantUnresolved, wantOldestDeadAge)
 	}
 }

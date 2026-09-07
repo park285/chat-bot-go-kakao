@@ -26,9 +26,10 @@ func TestInboxDiagnosticsExposeDeadLettersWithBoundedLabels(t *testing.T) {
 			"decode_failure":               1,
 			"room:1234 payload was broken": 9,
 		},
-		DeadRows:       5,
-		OldestRetryAge: 1500 * time.Millisecond,
-		OldestDeadAge:  2 * time.Hour,
+		DeadRows:           5,
+		UnresolvedDeadRows: 2,
+		OldestRetryAge:     1500 * time.Millisecond,
+		OldestDeadAge:      2 * time.Hour,
 	})
 
 	for _, expected := range []string{
@@ -42,6 +43,7 @@ func TestInboxDiagnosticsExposeDeadLettersWithBoundedLabels(t *testing.T) {
 		`chat_bot_worker_inbox_dead_total{reason="max_attempts"} 2`,
 		`chat_bot_worker_inbox_dead_total{reason="decode_failure"} 1`,
 		`chat_bot_worker_inbox_dead_rows 5`,
+		`chat_bot_worker_inbox_unresolved_dead_rows 2`,
 		`chat_bot_worker_inbox_oldest_retry_age_seconds 1.5`,
 		`chat_bot_worker_inbox_oldest_dead_age_seconds 7200`,
 	} {
@@ -65,6 +67,7 @@ func TestInboxDeadLetterCountersStayVisibleWhenIdle(t *testing.T) {
 		`chat_bot_worker_inbox_dead_total{reason="max_attempts"} 0`,
 		`chat_bot_worker_inbox_dead_total{reason="decode_failure"} 0`,
 		`chat_bot_worker_inbox_dead_rows 0`,
+		`chat_bot_worker_inbox_unresolved_dead_rows 0`,
 	} {
 		if !hasExactMetricLine(body, expected) {
 			t.Fatalf("metrics missing %q\n%s", expected, body)

@@ -46,9 +46,11 @@ type Store interface {
 // BacklogSnapshot은 아직 managed pool로 전달되지 않은 durable backlog 상태다.
 // Dead 계열 필드는 backlog에 포함되지 않는 영구 유실 잔량이므로 Pending/OldestAge에 합산하지 않는다.
 type BacklogSnapshot struct {
-	Pending        int
-	Processing     int
-	Dead           int
+	Pending    int
+	Processing int
+	Dead       int
+	// UnresolvedDead는 보존된 Dead 중 운영상 종결 메타데이터가 없는 행 수다.
+	UnresolvedDead int
 	OldestAge      time.Duration
 	OldestRetryAge time.Duration
 	OldestDeadAge  time.Duration

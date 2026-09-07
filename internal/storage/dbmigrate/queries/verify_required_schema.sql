@@ -13,7 +13,10 @@ WITH expected_inbox_columns(column_name, udt_name, is_nullable, default_expressi
         ('last_error', 'text', 'NO', '''''::text'),
         ('created_at', 'timestamptz', 'NO', 'now()'),
         ('updated_at', 'timestamptz', 'NO', 'now()'),
-        ('traceparent', 'text', 'YES', 'none')
+        ('traceparent', 'text', 'YES', 'none'),
+        ('resolved_at', 'timestamptz', 'YES', 'none'),
+        ('resolved_by', 'text', 'YES', 'none'),
+        ('resolution_disposition', 'text', 'YES', 'none')
 ),
 actual_inbox_columns AS (
     SELECT column_name, udt_name, is_nullable, column_default
@@ -30,6 +33,12 @@ expected_inbox_constraints(constraint_name, constraint_type, required_tokens) AS
         ('webhook_inbox_payload_object', 'c', ARRAY['jsonb_typeof(payload)', '''object''']),
         ('webhook_inbox_status_valid', 'c', ARRAY['status', '''pending''', '''processing''', '''retry''', '''succeeded''', '''dead''', '''stale''']),
         ('webhook_inbox_attempts_nonnegative', 'c', ARRAY['attempts', '>= 0']),
+        ('webhook_inbox_resolution_consistent', 'c', ARRAY[
+            'resolved_at is null', 'resolved_by is null', 'resolution_disposition is null',
+            'status', '''dead''', 'resolved_at is not null', 'resolved_by is not null',
+            'resolution_disposition is not null', 'resolved_by = btrim(resolved_by,',
+            'length(resolved_by) > 0', 'length(resolved_by) <= 128', '''closed_without_replay'''
+        ]),
         ('webhook_inbox_message_id_unique', 'u', ARRAY['unique (message_id)'])
 ),
 actual_inbox_constraints AS (

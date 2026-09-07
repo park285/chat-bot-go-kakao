@@ -53,11 +53,13 @@ func (r *Runtime) WorkerTotalsSnapshot() workercontract.WorkerTotals {
 
 // Diagnostics는 worker outcome이 아니라 저장소 전이 기준으로 집계한 inbox 관측치다.
 type Diagnostics struct {
-	Transitions    map[TransitionKind]uint64
-	DeadReasons    map[DeadReason]uint64
-	DeadRows       int
-	OldestRetryAge time.Duration
-	OldestDeadAge  time.Duration
+	Transitions map[TransitionKind]uint64
+	DeadReasons map[DeadReason]uint64
+	DeadRows    int
+	// UnresolvedDeadRows는 종결 메타데이터가 없는 dead 잔량이며 DeadRows에서 제외하지 않는다.
+	UnresolvedDeadRows int
+	OldestRetryAge     time.Duration
+	OldestDeadAge      time.Duration
 }
 
 func (r *Runtime) Snapshot() workerpool.ManagedSnapshot {
@@ -95,11 +97,12 @@ func (r *Runtime) Diagnostics() Diagnostics {
 	defer r.snapshotMu.RUnlock()
 
 	return Diagnostics{
-		Transitions:    maps.Clone(r.transitions),
-		DeadReasons:    maps.Clone(r.deadReasons),
-		DeadRows:       r.backlog.Dead,
-		OldestRetryAge: r.backlog.OldestRetryAge,
-		OldestDeadAge:  r.backlog.OldestDeadAge,
+		Transitions:        maps.Clone(r.transitions),
+		DeadReasons:        maps.Clone(r.deadReasons),
+		DeadRows:           r.backlog.Dead,
+		UnresolvedDeadRows: r.backlog.UnresolvedDead,
+		OldestRetryAge:     r.backlog.OldestRetryAge,
+		OldestDeadAge:      r.backlog.OldestDeadAge,
 	}
 }
 
@@ -326,6 +329,7 @@ func (r *Runtime) refreshTerminalBacklogIfDue(
 	r.snapshotMu.Lock()
 
 	r.backlog.Dead = snapshot.Dead
+	r.backlog.UnresolvedDead = snapshot.UnresolvedDead
 	r.backlog.OldestDeadAge = snapshot.OldestDeadAge
 	r.snapshotMu.Unlock()
 }

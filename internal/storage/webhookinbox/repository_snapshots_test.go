@@ -60,7 +60,7 @@ func TestRepositorySplitBacklogSnapshotsPreserveCombinedSemantics(t *testing.T) 
 		t.Fatalf("active oldest age = %v, want backlog-only age", active.OldestAge)
 	}
 
-	if terminal.Dead != 1 || terminal.OldestDeadAge < time.Hour {
+	if terminal.Dead != 1 || terminal.UnresolvedDead != 1 || terminal.OldestDeadAge < time.Hour {
 		t.Fatalf("terminal snapshot = %#v, want one dead row aged >= 1h", terminal)
 	}
 }
@@ -120,6 +120,7 @@ func TestRepositorySplitBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing
 	}{
 		{name: "active", query: queryReadActiveBacklogSnapshot},
 		{name: "terminal", query: queryReadTerminalBacklogSnapshot},
+		{name: "combined", query: queryReadBacklogSnapshot},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			rows, err := db.Query(t.Context(), `EXPLAIN (COSTS OFF) `+test.query)
@@ -149,6 +150,8 @@ func TestRepositorySplitBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing
 			if !strings.Contains(plan.String(), "Index Only Scan using idx_webhook_inbox_backlog_snapshot") {
 				t.Fatalf("%s snapshot plan did not use covering index:\n%s", test.name, plan.String())
 			}
+
+			t.Logf("%s snapshot plan:\n%s", test.name, plan.String())
 		})
 	}
 }

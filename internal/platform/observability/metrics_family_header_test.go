@@ -29,6 +29,7 @@ func TestExpositionEmitsSingleFamilyHeader(t *testing.T) {
 		"chat_bot_worker_inbox_transitions_total",
 		"chat_bot_worker_inbox_dead_total",
 		"chat_bot_worker_inbox_dead_rows",
+		"chat_bot_worker_inbox_unresolved_dead_rows",
 	} {
 		if helpCounts[family] != 1 || typeCounts[family] != 1 {
 			t.Fatalf("family %q header count help=%d type=%d, want 1/1:\n%s", family, helpCounts[family], typeCounts[family], body)

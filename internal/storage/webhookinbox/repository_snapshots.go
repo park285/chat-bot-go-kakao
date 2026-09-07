@@ -22,8 +22,9 @@ type activeBacklogSnapshot struct {
 }
 
 type terminalBacklogSnapshot struct {
-	Dead          int
-	OldestDeadAge time.Duration
+	Dead           int
+	UnresolvedDead int
+	OldestDeadAge  time.Duration
 }
 
 var _ splitBacklogSnapshotStore = (*Repository)(nil)
@@ -67,6 +68,7 @@ func (r *Repository) readTerminalBacklogSnapshot(ctx context.Context) (terminalB
 	if err := r.pool.QueryRow(ctx, queryReadTerminalBacklogSnapshot).Scan(
 		&snapshot.Dead,
 		&oldestDeadSeconds,
+		&snapshot.UnresolvedDead,
 	); err != nil {
 		return terminalBacklogSnapshot{}, fmt.Errorf("read terminal webhook inbox backlog snapshot: %w", err)
 	}

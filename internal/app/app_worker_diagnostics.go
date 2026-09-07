@@ -27,10 +27,11 @@ func convertInboxDiagnostics(diagnostics webhookinbox.Diagnostics) observability
 	}
 
 	return observability.InboxDiagnostics{
-		Transitions:    transitions,
-		DeadReasons:    reasons,
-		DeadRows:       diagnostics.DeadRows,
-		OldestRetryAge: diagnostics.OldestRetryAge,
-		OldestDeadAge:  diagnostics.OldestDeadAge,
+		Transitions:        transitions,
+		DeadReasons:        reasons,
+		DeadRows:           diagnostics.DeadRows,
+		UnresolvedDeadRows: diagnostics.UnresolvedDeadRows,
+		OldestRetryAge:     diagnostics.OldestRetryAge,
+		OldestDeadAge:      diagnostics.OldestDeadAge,
 	}
 }

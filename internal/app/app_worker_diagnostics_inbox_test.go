@@ -33,9 +33,10 @@ func TestBindInboxDiagnosticsExposesDeadLetters(t *testing.T) {
 			webhookinbox.DeadReasonMaxAttempts:   1,
 			webhookinbox.DeadReasonDecodeFailure: 1,
 		},
-		DeadRows:       3,
-		OldestRetryAge: 5 * time.Second,
-		OldestDeadAge:  time.Hour,
+		DeadRows:           3,
+		UnresolvedDeadRows: 1,
+		OldestRetryAge:     5 * time.Second,
+		OldestDeadAge:      time.Hour,
 	}}
 	bindInboxDiagnostics(metrics, stub.Diagnostics)
 
@@ -48,6 +49,7 @@ func TestBindInboxDiagnosticsExposesDeadLetters(t *testing.T) {
 		`chat_bot_worker_inbox_transitions_total{transition="dead"} 3`,
 		`chat_bot_worker_inbox_transitions_total{transition="claim_lost"} 1`,
 		`chat_bot_worker_inbox_dead_rows 3`,
+		`chat_bot_worker_inbox_unresolved_dead_rows 1`,
 		`chat_bot_worker_inbox_oldest_retry_age_seconds 5`,
 		`chat_bot_worker_inbox_oldest_dead_age_seconds 3600`,
 	} {

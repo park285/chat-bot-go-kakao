@@ -181,6 +181,7 @@ func TestRuntimeExposesDeadBacklogWithoutInflatingQueueDepth(t *testing.T) {
 		Pending:        2,
 		Processing:     1,
 		Dead:           5,
+		UnresolvedDead: 2,
 		OldestAge:      time.Minute,
 		OldestRetryAge: 30 * time.Second,
 		OldestDeadAge:  2 * time.Hour,
@@ -191,7 +192,8 @@ func TestRuntimeExposesDeadBacklogWithoutInflatingQueueDepth(t *testing.T) {
 
 	for {
 		diagnostics := runtime.Diagnostics()
-		if diagnostics.DeadRows == 5 && diagnostics.OldestDeadAge == 2*time.Hour && diagnostics.OldestRetryAge == 30*time.Second {
+		if diagnostics.DeadRows == 5 && diagnostics.UnresolvedDeadRows == 2 &&
+			diagnostics.OldestDeadAge == 2*time.Hour && diagnostics.OldestRetryAge == 30*time.Second {
 			if depth := runtime.Snapshot().QueueDepth; depth != 2 {
 				t.Fatalf("QueueDepth = %d, want durable pending only", depth)
 			}

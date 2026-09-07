@@ -26,6 +26,7 @@ func (r *Repository) ReadBacklogSnapshot(ctx context.Context) (BacklogSnapshot, 
 		&snapshot.Dead,
 		&oldestRetrySeconds,
 		&oldestDeadSeconds,
+		&snapshot.UnresolvedDead,
 	); err != nil {
 		return BacklogSnapshot{}, fmt.Errorf("read webhook inbox backlog snapshot: %w", err)
 	}

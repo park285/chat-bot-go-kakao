@@ -46,6 +46,7 @@ Use application metrics rather than dumping payloads:
 - `chat_bot_worker_inbox_transitions_total{transition="succeeded|retry|dead|stale|claim_lost|failed"}` owns storage-transition accounting, including lease recovery and the bulk stale sweep. `claim_lost` means another actor (lease recovery, stale sweep, or a competing consumer) had already moved the row, so this consumer's write matched no `processing` row; `failed` means the write itself failed and the row stays for lease recovery.
 - `chat_bot_worker_inbox_dead_total{reason="permanent|max_attempts|decode_failure"}` counts dead-letter transitions from both the finalizer and lease recovery. Any increase is permanent message loss and needs triage before the 7-day terminal prune removes the evidence.
 - `chat_bot_worker_inbox_dead_rows`, `chat_bot_worker_inbox_oldest_dead_age_seconds` (age since `completed_at`), and `chat_bot_worker_inbox_oldest_retry_age_seconds` (age since admission `created_at`) expose retained dead rows and the oldest retry/dead ages. Dead rows are excluded from queue depth and backlog age.
+- `chat_bot_worker_inbox_unresolved_dead_rows` counts `status = 'dead' AND resolved_at IS NULL`. Operational resolution reduces this gauge while retained dead rows, terminal ages, transition counters, and the common worker metrics keep their existing meaning. The terminal snapshot refreshes once per minute; the next scrape and any existing alert hold time also affect when resolution becomes visible.
 - Dead-letter rows are logged once as `webhook_inbox_dead_letter` with `inbox_id`/`reason`, or with `reason=max_attempts, source=lease_recovery, rows=N` for the bulk recovery path. This log is the only per-row triage evidence for decode failures, because the `payload` column is redacted to `{}` on the dead transition.
 
 Counter limitation: the decode-failure dead transition commits in PostgreSQL before the result reaches the consumer. If the connection drops between commit and response, the row is dead in the database while `chat_bot_worker_inbox_dead_total{reason="decode_failure"}` misses that increment. Reconcile against `SELECT count(*) FROM webhook_inbox WHERE status = 'dead'` when the counter and `chat_bot_worker_inbox_dead_rows` disagree.
@@ -64,6 +65,40 @@ WHERE status IN ('pending', 'processing', 'retry', 'dead', 'stale')
 ORDER BY created_at
 LIMIT 100;
 ```
+
+## Dead 보존 종결
+
+`0038_webhook_inbox_dead_resolution.sql`은 nullable `resolved_at`, `resolved_by`, `resolution_disposition`을 추가합니다. 세 필드가 모두 `NULL`이면 미종결입니다. 종결은 `status = 'dead'`에서만 허용하며, 세 필드가 모두 존재하고 작업자 이름은 양끝 공백을 제거한 1~128자여야 합니다. disposition은 `closed_without_replay` 하나만 지원합니다.
+
+이 종결은 운영상 처리를 마쳤다는 기록입니다. 전송 성공이나 사용자의 미수신을 확정하지 않습니다. inbox의 `status`, `attempts`, `completed_at`, `last_error`, `payload`, `message_id`와 outbox의 `reply_text`, canonical identity, `client_request_id`를 보존합니다. 재전송하거나 재시도 큐로 되돌리지 않습니다. `completed_at` 기준 기존 7일 retention을 그대로 적용하므로 종결 시각부터 보존 기간을 다시 계산하지 않습니다. 별도 감사 테이블이나 추가 보존 기간도 없습니다.
+
+운영 종결은 대상 DB, inbox ID, 작업자와 무재전송 종결 범위에 대한 명시적 승인을 받은 뒤 수행합니다. 먼저 정상 migration 경로로 `0038`을 적용하고 schema verification을 통과시킵니다. 단일 운영 파일 [`scripts/ops/resolve-webhook-inbox-dead.sql`](../../../scripts/ops/resolve-webhook-inbox-dead.sql)이 검증과 변경의 원본이며, 로컬 DB 테스트도 그 파일을 그대로 실행합니다. SQL을 별도로 복사·수정해 실행하지 않습니다.
+
+SQL은 공백 없는 `{id,id,...}` 표기로 양의 bigint ID 1~8개와 작업자를 받습니다. 누락·빈 값·잘못된 ID·중복·상한 초과, 존재하지 않거나 dead가 아닌 inbox, 누락되거나 전달 완료·기타 상태인 outbox, artifact가 하나라도 남아 있는 outbox, 충돌하거나 일부만 있는 종결 메타데이터는 전체 거절합니다. 본문을 출력하지 않고 ID·상태·시각·건수와 artifact 존재 여부만 사전 확인합니다.
+
+모든 inbox를 ID 순서로 잠근 뒤 모든 outbox를 canonical identity 순서로 잠그고, 전체 조건을 검사합니다. text-only `staged` outbox만 `blocked`로 바꾸고 `terminal_at = COALESCE(terminal_at, now())`를 설정합니다. 이미 `blocked`인 outbox와 기존 `terminal_at`은 변경하지 않습니다. 종결 메타데이터는 모두 `NULL`인 행에만 설정합니다. 같은 작업자와 disposition으로 재실행하면 기존 감사값과 행을 변경하지 않으며, 이미 종결된 inbox의 outbox가 `staged`이거나 다른 작업자의 기록이 있으면 전체 거절합니다. 행 수와 변경 전후 전체 행을 검사하므로 허용되지 않은 변경이나 중간 실패는 트랜잭션 전체를 실패시킵니다.
+
+저장소 루트에서 승인된 대상에 연결한 `psql` 세션을 사용합니다. 아래 ID와 작업자는 예시이므로 승인된 값으로 바꿉니다. 실행 전후에도 payload, reply text, artifact 본문을 조회하거나 로그로 남기지 않습니다.
+
+```sql
+\set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
+SELECT set_config('chatbotgo.dead_resolution_ids', '{101,102}', true);
+SELECT set_config('chatbotgo.dead_resolution_operator', 'operator-name', true);
+\i scripts/ops/resolve-webhook-inbox-dead.sql
+SELECT inbox.id, inbox.status, inbox.attempts, inbox.completed_at,
+       inbox.resolved_at, inbox.resolved_by, inbox.resolution_disposition,
+       outbox.state AS outbox_state, outbox.terminal_at
+FROM webhook_inbox AS inbox
+JOIN question_reply_outbox AS outbox ON outbox.canonical_message_id = inbox.message_id
+WHERE inbox.id = ANY(current_setting('chatbotgo.dead_resolution_ids')::bigint[])
+ORDER BY inbox.id;
+COMMIT;
+```
+
+검사 실패나 잠금 timeout이면 `ROLLBACK`하고 원인을 확인합니다. commit 전 검토에서 적용을 중단할 때도 `ROLLBACK`하면 됩니다. 연결 단절 등으로 commit 결과가 불명확하면 즉시 다시 실행하지 않습니다. 대상 행의 종결 메타데이터와 outbox 상태를 새 연결에서 본문 없이 확인하여 확정된 결과를 구분합니다. 전체 대상에 같은 작업자·disposition과 `blocked`가 확인되면 이미 완료된 작업입니다. 미종결이 확인된 경우에만 실패 원인과 기존 승인 범위를 검토한 뒤 다시 실행하고, 혼합·충돌·누락 상태는 완료로 간주하지 않습니다.
 
 ## Shutdown and recovery
 
