@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,21 +26,31 @@ func TestCB01PprofRequiresAdminTokenWhenEnabled_9c149273(t *testing.T) {
 
 	server := newPprofListener(cfg)
 
-	rec := httptest.NewRecorder()
-	server.Handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/debug/pprof/", http.NoBody))
+	for _, path := range []string{"/debug/pprof/", "/debug/pprof/goroutineleak?debug=1"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
 
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated pprof status = %d, want 401", rec.Code)
-	}
+			rec := httptest.NewRecorder()
+			server.Handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody))
 
-	authed := httptest.NewRecorder()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/debug/pprof/", http.NoBody)
-	req.Header.Set(admin.HeaderAdminToken, testPprofAdminToken)
-	req.Header.Set(admin.HeaderAdminUserID, testPprofAdminUser)
-	server.Handler.ServeHTTP(authed, req)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("unauthenticated pprof status = %d, want 401", rec.Code)
+			}
 
-	if authed.Code != http.StatusOK {
-		t.Fatalf("authenticated pprof status = %d, want 200", authed.Code)
+			authed := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
+			req.Header.Set(admin.HeaderAdminToken, testPprofAdminToken)
+			req.Header.Set(admin.HeaderAdminUserID, testPprofAdminUser)
+			server.Handler.ServeHTTP(authed, req)
+
+			if authed.Code != http.StatusOK {
+				t.Fatalf("authenticated pprof status = %d, want 200", authed.Code)
+			}
+
+			if strings.Contains(path, "goroutineleak") && !strings.HasPrefix(authed.Body.String(), "goroutineleak profile: total ") {
+				t.Fatal("goroutineleak endpoint did not return the leak profile")
+			}
+		})
 	}
 }
 

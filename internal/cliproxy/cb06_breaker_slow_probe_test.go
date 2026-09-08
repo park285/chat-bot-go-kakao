@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -74,214 +75,228 @@ func admitSlowHalfOpenProbe(t *testing.T, b *responseBreaker, failureThreshold u
 }
 
 func TestCB06BreakerHonorsSlowProbeSuccessAfterForcedReopen_b0e9f218(t *testing.T) {
-	b := newTestBreaker(1, 1, 50*time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		b := newTestBreaker(1, 1, 50*time.Millisecond)
 
-	probeToken := admitSlowHalfOpenProbe(t, b, 1)
+		probeToken := admitSlowHalfOpenProbe(t, b, 1)
 
-	b.afterExecute(t.Context(), probeToken, nil)
+		b.afterExecute(t.Context(), probeToken, nil)
 
-	snapshot := snapshotBreaker(b)
-	if snapshot.state != responseBreakerStateClosed {
-		t.Fatalf("state = %q, want closed after slow probe succeeded", snapshot.state)
-	}
+		snapshot := snapshotBreaker(b)
+		if snapshot.state != responseBreakerStateClosed {
+			t.Fatalf("state = %q, want closed after slow probe succeeded", snapshot.state)
+		}
 
-	if len(snapshot.retainedPermits) != 0 {
-		t.Fatalf("retained permits = %v, want empty after recovery", snapshot.retainedPermits)
-	}
+		if len(snapshot.retainedPermits) != 0 {
+			t.Fatalf("retained permits = %v, want empty after recovery", snapshot.retainedPermits)
+		}
 
-	if _, err := b.beforeExecute(); err != nil {
-		t.Fatalf("closed breaker rejected traffic: %v", err)
-	}
+		if _, err := b.beforeExecute(); err != nil {
+			t.Fatalf("closed breaker rejected traffic: %v", err)
+		}
+	})
 }
 
 func TestCB06BreakerSlowProbeFailureKeepsRetryCycle_b0e9f218(t *testing.T) {
-	b := newTestBreaker(1, 1, 50*time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		b := newTestBreaker(1, 1, 50*time.Millisecond)
 
-	probeToken := admitSlowHalfOpenProbe(t, b, 1)
+		probeToken := admitSlowHalfOpenProbe(t, b, 1)
 
-	before := snapshotBreaker(b)
+		before := snapshotBreaker(b)
 
-	b.afterExecute(t.Context(), probeToken, errors.New("backend failure"))
+		b.afterExecute(t.Context(), probeToken, errors.New("backend failure"))
 
-	after := snapshotBreaker(b)
-	if after.state != responseBreakerStateOpen {
-		t.Fatalf("state = %q, want open after slow probe failed", after.state)
-	}
+		after := snapshotBreaker(b)
+		if after.state != responseBreakerStateOpen {
+			t.Fatalf("state = %q, want open after slow probe failed", after.state)
+		}
 
-	if slices.Contains(after.retainedPermits, probeToken.permitID) {
-		t.Fatalf("retained permit %d leaked after the probe reported", probeToken.permitID)
-	}
+		if slices.Contains(after.retainedPermits, probeToken.permitID) {
+			t.Fatalf("retained permit %d leaked after the probe reported", probeToken.permitID)
+		}
 
-	if !after.openedAt.Equal(before.openedAt) {
-		t.Fatalf("late failure extended the cooldown: openedAt %v -> %v", before.openedAt, after.openedAt)
-	}
+		if !after.openedAt.Equal(before.openedAt) {
+			t.Fatalf("late failure extended the cooldown: openedAt %v -> %v", before.openedAt, after.openedAt)
+		}
 
-	if _, err := b.beforeExecute(); !errors.Is(err, errResponseBreakerOpen) {
-		t.Fatalf("breaker admitted traffic during cooldown: %v", err)
-	}
+		if _, err := b.beforeExecute(); !errors.Is(err, errResponseBreakerOpen) {
+			t.Fatalf("breaker admitted traffic during cooldown: %v", err)
+		}
 
-	time.Sleep(60 * time.Millisecond)
+		synctest.Sleep(60 * time.Millisecond)
 
-	if _, err := b.beforeExecute(); err != nil {
-		t.Fatalf("breaker did not resume retry cycle: %v", err)
-	}
+		if _, err := b.beforeExecute(); err != nil {
+			t.Fatalf("breaker did not resume retry cycle: %v", err)
+		}
+	})
 }
 
 func TestCB06BreakerStaleProbeSuccessYieldsToFresherFailure_b0e9f218(t *testing.T) {
-	b := newTestBreaker(1, 1, 50*time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		b := newTestBreaker(1, 1, 50*time.Millisecond)
 
-	staleProbe := admitSlowHalfOpenProbe(t, b, 1)
+		staleProbe := admitSlowHalfOpenProbe(t, b, 1)
 
-	time.Sleep(60 * time.Millisecond)
+		synctest.Sleep(60 * time.Millisecond)
 
-	freshProbe, err := b.beforeExecute()
-	if err != nil {
-		t.Fatalf("fresh half-open probe rejected: %v", err)
-	}
+		freshProbe, err := b.beforeExecute()
+		if err != nil {
+			t.Fatalf("fresh half-open probe rejected: %v", err)
+		}
 
-	b.afterExecute(t.Context(), freshProbe, errors.New("backend failure"))
+		b.afterExecute(t.Context(), freshProbe, errors.New("backend failure"))
 
-	if state := snapshotBreaker(b).state; state != responseBreakerStateOpen {
-		t.Fatalf("state = %q, want open after fresh probe failed", state)
-	}
+		if state := snapshotBreaker(b).state; state != responseBreakerStateOpen {
+			t.Fatalf("state = %q, want open after fresh probe failed", state)
+		}
 
-	b.afterExecute(t.Context(), staleProbe, nil)
+		b.afterExecute(t.Context(), staleProbe, nil)
 
-	snapshot := snapshotBreaker(b)
-	if snapshot.state != responseBreakerStateOpen {
-		t.Fatalf("state = %q, want open: stale success overrode a fresher failure", snapshot.state)
-	}
+		snapshot := snapshotBreaker(b)
+		if snapshot.state != responseBreakerStateOpen {
+			t.Fatalf("state = %q, want open: stale success overrode a fresher failure", snapshot.state)
+		}
 
-	if slices.Contains(snapshot.retainedPermits, staleProbe.permitID) {
-		t.Fatalf("retained permit %d leaked after the stale probe reported", staleProbe.permitID)
-	}
+		if slices.Contains(snapshot.retainedPermits, staleProbe.permitID) {
+			t.Fatalf("retained permit %d leaked after the stale probe reported", staleProbe.permitID)
+		}
 
-	if _, err := b.beforeExecute(); !errors.Is(err, errResponseBreakerOpen) {
-		t.Fatalf("breaker admitted traffic during cooldown: %v", err)
-	}
+		if _, err := b.beforeExecute(); !errors.Is(err, errResponseBreakerOpen) {
+			t.Fatalf("breaker admitted traffic during cooldown: %v", err)
+		}
+	})
 }
 
 func TestCB06BreakerStaleProbeSuccessDoesNotDisturbLiveProbe_b0e9f218(t *testing.T) {
-	b := newTestBreaker(1, 1, 50*time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		b := newTestBreaker(1, 1, 50*time.Millisecond)
 
-	staleProbe := admitSlowHalfOpenProbe(t, b, 1)
+		staleProbe := admitSlowHalfOpenProbe(t, b, 1)
 
-	time.Sleep(60 * time.Millisecond)
+		synctest.Sleep(60 * time.Millisecond)
 
-	liveProbe, err := b.beforeExecute()
-	if err != nil {
-		t.Fatalf("fresh half-open probe rejected: %v", err)
-	}
+		liveProbe, err := b.beforeExecute()
+		if err != nil {
+			t.Fatalf("fresh half-open probe rejected: %v", err)
+		}
 
-	b.afterExecute(t.Context(), staleProbe, nil)
+		b.afterExecute(t.Context(), staleProbe, nil)
 
-	snapshot := snapshotBreaker(b)
-	if snapshot.state != responseBreakerStateHalfOpen {
-		t.Fatalf("state = %q, want half_open: stale success preempted the live probe", snapshot.state)
-	}
+		snapshot := snapshotBreaker(b)
+		if snapshot.state != responseBreakerStateHalfOpen {
+			t.Fatalf("state = %q, want half_open: stale success preempted the live probe", snapshot.state)
+		}
 
-	if !slices.Contains(snapshot.halfOpenPermits, liveProbe.permitID) {
-		t.Fatalf("stale success cleared live permit %d: half-open=%v", liveProbe.permitID, snapshot.halfOpenPermits)
-	}
+		if !slices.Contains(snapshot.halfOpenPermits, liveProbe.permitID) {
+			t.Fatalf("stale success cleared live permit %d: half-open=%v", liveProbe.permitID, snapshot.halfOpenPermits)
+		}
 
-	b.afterExecute(t.Context(), liveProbe, errors.New("backend failure"))
+		b.afterExecute(t.Context(), liveProbe, errors.New("backend failure"))
 
-	if state := snapshotBreaker(b).state; state != responseBreakerStateOpen {
-		t.Fatalf("state = %q, want open: the live probe verdict was discarded", state)
-	}
+		if state := snapshotBreaker(b).state; state != responseBreakerStateOpen {
+			t.Fatalf("state = %q, want open: the live probe verdict was discarded", state)
+		}
+	})
 }
 
 func TestCB06BreakerRetainsProbesAcrossConsecutiveForcedReopens_b0e9f218(t *testing.T) {
-	b := newTestBreaker(1, 1, 50*time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		b := newTestBreaker(1, 1, 50*time.Millisecond)
 
-	firstProbe := admitSlowHalfOpenProbe(t, b, 1)
+		firstProbe := admitSlowHalfOpenProbe(t, b, 1)
 
-	time.Sleep(60 * time.Millisecond)
+		synctest.Sleep(60 * time.Millisecond)
 
-	secondProbe := forceReopenAroundSlowProbe(t, b)
+		secondProbe := forceReopenAroundSlowProbe(t, b)
 
-	if secondProbe.permitID == firstProbe.permitID {
-		t.Fatalf("second probe reused permit %d", firstProbe.permitID)
-	}
+		if secondProbe.permitID == firstProbe.permitID {
+			t.Fatalf("second probe reused permit %d", firstProbe.permitID)
+		}
 
-	if retained := snapshotBreaker(b).retainedPermits; !slices.Contains(retained, firstProbe.permitID) {
-		t.Fatalf("second forced reopen dropped probe %d: retained=%v", firstProbe.permitID, retained)
-	}
+		if retained := snapshotBreaker(b).retainedPermits; !slices.Contains(retained, firstProbe.permitID) {
+			t.Fatalf("second forced reopen dropped probe %d: retained=%v", firstProbe.permitID, retained)
+		}
 
-	b.afterExecute(t.Context(), firstProbe, nil)
+		b.afterExecute(t.Context(), firstProbe, nil)
 
-	if state := snapshotBreaker(b).state; state != responseBreakerStateClosed {
-		t.Fatalf("state = %q, want closed: the earlier retained probe lost its verdict", state)
-	}
+		if state := snapshotBreaker(b).state; state != responseBreakerStateClosed {
+			t.Fatalf("state = %q, want closed: the earlier retained probe lost its verdict", state)
+		}
+	})
 }
 
 func TestCB06BreakerDropsRetainedProbesOnRecovery_b0e9f218(t *testing.T) {
-	b := newTestBreaker(3, 1, 50*time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		b := newTestBreaker(3, 1, 50*time.Millisecond)
 
-	staleProbe := admitSlowHalfOpenProbe(t, b, 3)
+		staleProbe := admitSlowHalfOpenProbe(t, b, 3)
 
-	time.Sleep(60 * time.Millisecond)
+		synctest.Sleep(60 * time.Millisecond)
 
-	freshProbe, err := b.beforeExecute()
-	if err != nil {
-		t.Fatalf("fresh half-open probe rejected: %v", err)
-	}
+		freshProbe, err := b.beforeExecute()
+		if err != nil {
+			t.Fatalf("fresh half-open probe rejected: %v", err)
+		}
 
-	b.afterExecute(t.Context(), freshProbe, nil)
+		b.afterExecute(t.Context(), freshProbe, nil)
 
-	recovered := snapshotBreaker(b)
-	if recovered.state != responseBreakerStateClosed {
-		t.Fatalf("state = %q, want closed after fresh probe succeeded", recovered.state)
-	}
+		recovered := snapshotBreaker(b)
+		if recovered.state != responseBreakerStateClosed {
+			t.Fatalf("state = %q, want closed after fresh probe succeeded", recovered.state)
+		}
 
-	if len(recovered.retainedPermits) != 0 {
-		t.Fatalf("retained permits = %v, want empty after recovery", recovered.retainedPermits)
-	}
+		if len(recovered.retainedPermits) != 0 {
+			t.Fatalf("retained permits = %v, want empty after recovery", recovered.retainedPermits)
+		}
 
-	time.Sleep(time.Millisecond)
+		synctest.Sleep(time.Millisecond)
 
-	b.afterExecute(t.Context(), staleProbe, nil)
+		b.afterExecute(t.Context(), staleProbe, nil)
 
-	snapshot := snapshotBreaker(b)
-	if !snapshot.lastResetAt.Equal(recovered.lastResetAt) {
-		t.Fatalf(
-			"stale success mutated a healthy closed breaker: lastResetAt %v -> %v",
-			recovered.lastResetAt,
-			snapshot.lastResetAt,
-		)
-	}
+		snapshot := snapshotBreaker(b)
+		if !snapshot.lastResetAt.Equal(recovered.lastResetAt) {
+			t.Fatalf(
+				"stale success mutated a healthy closed breaker: lastResetAt %v -> %v",
+				recovered.lastResetAt,
+				snapshot.lastResetAt,
+			)
+		}
 
-	if snapshot.state != responseBreakerStateClosed {
-		t.Fatalf("state = %q, want closed", snapshot.state)
-	}
+		if snapshot.state != responseBreakerStateClosed {
+			t.Fatalf("state = %q, want closed", snapshot.state)
+		}
+	})
 }
 
 func TestCB06BreakerRetainedSuccessYieldsToFresherRetainedFailure_b0e9f218(t *testing.T) {
-	b := newTestBreaker(1, 1, 50*time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		b := newTestBreaker(1, 1, 50*time.Millisecond)
 
-	firstProbe := admitSlowHalfOpenProbe(t, b, 1)
+		firstProbe := admitSlowHalfOpenProbe(t, b, 1)
 
-	time.Sleep(60 * time.Millisecond)
+		synctest.Sleep(60 * time.Millisecond)
 
-	secondProbe := forceReopenAroundSlowProbe(t, b)
+		secondProbe := forceReopenAroundSlowProbe(t, b)
 
-	retained := snapshotBreaker(b).retainedPermits
-	if !slices.Contains(retained, firstProbe.permitID) || !slices.Contains(retained, secondProbe.permitID) {
-		t.Fatalf("retained = %v, want both %d and %d", retained, firstProbe.permitID, secondProbe.permitID)
-	}
+		retained := snapshotBreaker(b).retainedPermits
+		if !slices.Contains(retained, firstProbe.permitID) || !slices.Contains(retained, secondProbe.permitID) {
+			t.Fatalf("retained = %v, want both %d and %d", retained, firstProbe.permitID, secondProbe.permitID)
+		}
 
-	b.afterExecute(t.Context(), secondProbe, errors.New("backend failure"))
+		b.afterExecute(t.Context(), secondProbe, errors.New("backend failure"))
 
-	b.afterExecute(t.Context(), firstProbe, nil)
+		b.afterExecute(t.Context(), firstProbe, nil)
 
-	snapshot := snapshotBreaker(b)
-	if snapshot.state != responseBreakerStateOpen {
-		t.Fatalf("state = %q, want open: an older retained success overrode a fresher retained failure", snapshot.state)
-	}
+		snapshot := snapshotBreaker(b)
+		if snapshot.state != responseBreakerStateOpen {
+			t.Fatalf("state = %q, want open: an older retained success overrode a fresher retained failure", snapshot.state)
+		}
 
-	if _, err := b.beforeExecute(); !errors.Is(err, errResponseBreakerOpen) {
-		t.Fatalf("breaker admitted traffic after a fresher retained failure: %v", err)
-	}
+		if _, err := b.beforeExecute(); !errors.Is(err, errResponseBreakerOpen) {
+			t.Fatalf("breaker admitted traffic after a fresher retained failure: %v", err)
+		}
+	})
 }
 
 func TestCB06BreakerEvictsOldestRetainedProbes_b0e9f218(t *testing.T) {
@@ -329,34 +344,36 @@ func TestCB06BreakerRetainedCapacityCoversOneForcedReopen_b0e9f218(t *testing.T)
 }
 
 func TestCB06BreakerRecoveryResetsFailedProbeWatermark_b0e9f218(t *testing.T) {
-	b := newTestBreaker(1, 1, 50*time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		b := newTestBreaker(1, 1, 50*time.Millisecond)
 
-	staleProbe := admitSlowHalfOpenProbe(t, b, 1)
+		staleProbe := admitSlowHalfOpenProbe(t, b, 1)
 
-	b.afterExecute(t.Context(), staleProbe, errors.New("backend failure"))
+		b.afterExecute(t.Context(), staleProbe, errors.New("backend failure"))
 
-	if watermark := snapshotBreaker(b).failedProbeWatermark; watermark != staleProbe.permitID {
-		t.Fatalf("failedProbeWatermark = %d, want %d after a retained probe failed", watermark, staleProbe.permitID)
-	}
+		if watermark := snapshotBreaker(b).failedProbeWatermark; watermark != staleProbe.permitID {
+			t.Fatalf("failedProbeWatermark = %d, want %d after a retained probe failed", watermark, staleProbe.permitID)
+		}
 
-	time.Sleep(60 * time.Millisecond)
+		synctest.Sleep(60 * time.Millisecond)
 
-	freshProbe, err := b.beforeExecute()
-	if err != nil {
-		t.Fatalf("fresh half-open probe rejected: %v", err)
-	}
+		freshProbe, err := b.beforeExecute()
+		if err != nil {
+			t.Fatalf("fresh half-open probe rejected: %v", err)
+		}
 
-	b.afterExecute(t.Context(), freshProbe, nil)
+		b.afterExecute(t.Context(), freshProbe, nil)
 
-	snapshot := snapshotBreaker(b)
-	if snapshot.state != responseBreakerStateClosed {
-		t.Fatalf("state = %q, want closed after fresh probe succeeded", snapshot.state)
-	}
+		snapshot := snapshotBreaker(b)
+		if snapshot.state != responseBreakerStateClosed {
+			t.Fatalf("state = %q, want closed after fresh probe succeeded", snapshot.state)
+		}
 
-	if snapshot.failedProbeWatermark != 0 {
-		t.Fatalf(
-			"failedProbeWatermark = %d, want 0: the watermark outlived the outage it belongs to",
-			snapshot.failedProbeWatermark,
-		)
-	}
+		if snapshot.failedProbeWatermark != 0 {
+			t.Fatalf(
+				"failedProbeWatermark = %d, want 0: the watermark outlived the outage it belongs to",
+				snapshot.failedProbeWatermark,
+			)
+		}
+	})
 }
