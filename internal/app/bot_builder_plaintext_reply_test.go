@@ -40,6 +40,37 @@ func TestAnswerMathLiteralBeforeRoomTransport(t *testing.T) {
 	}
 }
 
+func TestAnswerEmphasisBeforeRoomTransport(t *testing.T) {
+	t.Parallel()
+
+	const answer = "**100엔당 988원**이었다는 기준이면 지금 환율(1엔당 약 8.742원, 즉 **100엔당 약 874.2원**)입니다."
+
+	const plain = "❪𝟭𝟬𝟬엔당 𝟵𝟴𝟴원❫이었다는 기준이면 지금 환율(1엔당 약 8.742원, 즉 ❪𝟭𝟬𝟬엔당 약 𝟴𝟳𝟰.𝟮원❫)입니다."
+
+	for _, openChat := range []bool{false, true} {
+		t.Run(map[bool]string{false: "normal", true: "open"}[openChat], func(t *testing.T) {
+			t.Parallel()
+
+			options := buildBotOptions(t.Context(), &botBuildInput{Cfg: &config.Config{}}, &botCoreDeps{}, false, structuredOutputRuntime{})
+			text := &plaintextReplyRecorder{outcome: irisreply.DeliveryFresh}
+			markdown := &markdownReplyRecorder{outcome: irisreply.DeliveryFresh}
+			replier := roomAwareMarkdownAdapter{markdownSender: markdown, textSender: text}
+			_, err := replier.SendMarkdownReplyConfirmed(t.Context(), types.MarkdownReplyCommand{
+				RoomID: testRoomID, OpenChat: openChat, Markdown: options.AnswerRenderer(answer),
+			})
+			require.NoError(t, err)
+
+			if openChat {
+				require.Equal(t, answer, markdown.command.Markdown)
+				require.Zero(t, text.calls)
+			} else {
+				require.Equal(t, plain, text.command.Message)
+				require.Zero(t, markdown.calls)
+			}
+		})
+	}
+}
+
 type plaintextReplyContextKey struct{}
 
 func TestBuildReplyRuntimeSelectsRoomAwareMarkdownTransport(t *testing.T) {

@@ -135,6 +135,9 @@ func TestCompositionMarkdownTransport(t *testing.T) {
 	for _, tc := range []struct{ input, want string }{
 		{`$\text{[x](y)}$`, "[x](y)"},
 		{`$\text{**hello**}$`, "**hello**"},
+		{`$\text{&amp;}$`, "&amp;"},
+		{`$\text{0)}$`, "0)"},
+		{`$\text{0.}$`, "0."},
 		{`$[a](x_q)$`, "[a](x_(q))"},
 		{`$\mathbf{\$5}$`, "$𝟓"},
 		{`\[\text{\# title}\]`, "# title"},

@@ -58,8 +58,8 @@ github.com/openai/openai-go/v3 v3.56.0 h1:Xb+gsS7Gsb5dx+Uat9BHTWhifAOvQjU+pQNWT/
 github.com/openai/openai-go/v3 v3.56.0/go.mod h1:ufI1+K+t0ijRB3gk8eztiw1crcDpsBuxRQL4sbLIrts=
 github.com/park285/iris-client-go/v2 v2.5.0 h1:jSCX7VYrn1gDgHuPIULVNe44mCAxy48tD0wGKTcPqwE=
 github.com/park285/iris-client-go/v2 v2.5.0/go.mod h1:YpD1Ivqyii1RJwmpVEByT1pMtBbHwfjqJlZSHzCBn6c=
-github.com/park285/shared-go/v2 v2.6.0 h1:3iVMAzRx7HulQNk8qq4w3Z+q/6PKmS9EsCAsKgm9PA8=
-github.com/park285/shared-go/v2 v2.6.0/go.mod h1:2LY5CTeEUy190KMMUwk1brk228rC+ibeXelLfw3yV4w=
+github.com/park285/shared-go/v2 v2.6.2 h1:DdEuSGjhn+ylh0BUw1zoBKEaurw0iwe0CH/BJ30ilZw=
+github.com/park285/shared-go/v2 v2.6.2/go.mod h1:vYwuKHZSF9BlKUoHrt6o/3uMjXqPmQypaQusi7NDT7I=
 github.com/pborman/getopt v0.0.0-20170112200414-7148bc3a4c30/go.mod h1:85jBQOZwpVEaDAr341tbn15RS4fCAsIst0qp7i8ex1o=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/quic-go/go-ossfuzz-seeds v0.1.0 h1:APacT+iIaNF6fd8AGEiN3bT/Jtkd2jz4v4TzM7MFjy0=
@@ -88,6 +88,8 @@ github.com/valkey-io/valkey-go v1.0.77 h1:0H5yQ8cOkISr5mU4NDNIgjHvA7bPs2ijgymPjB
 github.com/valkey-io/valkey-go v1.0.77/go.mod h1:gvC/r2m3eW4Hbj0YnjogTzNtFdPSM/D+NCqen+5OABM=
 github.com/ymw0407/jamo v1.0.0 h1:qUXf6Xh13Wc/gdACE7RGy3FIlznLkIzlg+7ze3y/Oic=
 github.com/ymw0407/jamo v1.0.0/go.mod h1:Q+f2QgRcTRHnJdmdNb2H4pkp4S8feNCtxRSCOFOKkkI=
+github.com/yuin/goldmark v1.8.5 h1:r6N5afV5qj/5S4UTch8agZHJ8UxNCMwX7WjkkJam2NA=
+github.com/yuin/goldmark v1.8.5/go.mod h1:ip/1k0VRfGynBgxOz0yCqHrbZXhcjxyuS66Brc7iBKg=
 github.com/yuin/gopher-lua v1.1.2 h1:yF/FjE3hD65tBbt0VXLE13HWS9h34fdzJmrWRXwobGA=
 github.com/yuin/gopher-lua v1.1.2/go.mod h1:7aRmXIWl37SqRf0koeyylBEzJ+aPt8A+mmkQ4f1ntR8=
 go.opentelemetry.io/auto/sdk v1.2.1 h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64=

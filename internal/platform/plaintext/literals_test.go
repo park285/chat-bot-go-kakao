@@ -5,6 +5,30 @@ import (
 	"testing"
 )
 
+func TestMarkdownPreservesInvalidInput(t *testing.T) {
+	t.Parallel()
+
+	for _, input := range []string{"\xff", " \xff ", "**\xff**", "\x00CODE0\x00"} {
+		if got := RenderMarkdown(input); got != input {
+			t.Fatalf("invalid input changed: got %q, want %q", got, input)
+		}
+	}
+}
+
+func TestMarkdownPreservesNestedFenceSurroundings(t *testing.T) {
+	t.Parallel()
+
+	const input = "````text\nbefore\n```go\nx\n```\nafter\n\n\n````"
+
+	got := RenderMarkdown(input)
+
+	for _, want := range []string{"┏━━━━━ text ━━━━━┓", "before", "go", "after", "\n\n\n"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("fence lost %q: %q", want, got)
+		}
+	}
+}
+
 func TestRenderPreservesMultilineCodeAndMalformedMath(t *testing.T) {
 	t.Parallel()
 

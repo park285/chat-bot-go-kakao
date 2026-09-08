@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	reMarkdownCodeBlock  = regexp.MustCompile("(?ms)^([ \t]*)```([^\n`]*)\n(.*?)\n```[ \t]*")
+	reMarkdownCodeBlock  = regexp.MustCompile("(?s)\\A([ \t]*)```([^\n`]*)\n(.*?)\n```[ \t]*\\z")
 	reMarkdownInlineCode = regexp.MustCompile("`([^`\n]+)`")
 )
 
@@ -46,7 +46,7 @@ func (s *markdownPlaceholderStore) Restore(text string) string {
 }
 
 func formatKakaoFence(fence kakaoformat.CodeRange, input string) string {
-	body := strings.TrimRight(input[fence.BodyStart:fence.BodyEnd], "\r\n")
+	body := strings.TrimSuffix(strings.TrimSuffix(input[fence.BodyStart:fence.BodyEnd], "\n"), "\r")
 	lang := fence.Language
 
 	if lang == "" {
@@ -54,6 +54,7 @@ func formatKakaoFence(fence kakaoformat.CodeRange, input string) string {
 	}
 
 	if fence.Width >= 4 {
+		// 본문 전체가 fence 하나일 때만 겹친 포장을 벗겨 앞뒤 코드가 누락되지 않게 한다.
 		if inner := reMarkdownCodeBlock.FindStringSubmatch(body); len(inner) > 0 {
 			if name := strings.TrimSpace(inner[2]); name != "" {
 				lang = name
