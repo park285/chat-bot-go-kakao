@@ -19,7 +19,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-func TestStockCommandSendsSingleSummaryImage(t *testing.T) {
+func TestStockCommandSendsSingleSummaryImageToRoot(t *testing.T) {
 	images := [][]byte{[]byte("summary")}
 	cards := &stockCardGeneratorStub{images: images}
 	imageReplies := &statusImageReplier{}
@@ -36,7 +36,9 @@ func TestStockCommandSendsSingleSummaryImage(t *testing.T) {
 	command := imageReplies.commands[0]
 	assert.True(t, bytes.Equal(images[0], command.ImageData))
 	assert.Equal(t, "image/png", command.MIMEType)
-	assert.Equal(t, captureTestThreadID, command.ThreadID)
+	assert.Equal(t, captureTestRoomID, command.RoomID)
+	assert.Empty(t, command.ThreadID)
+	assert.Zero(t, command.ThreadScope)
 	assert.NotEmpty(t, command.ClientRequestID)
 }
 
@@ -93,6 +95,8 @@ func TestStockCommandBuildFailureSendsNoImages(t *testing.T) {
 	assert.Empty(t, imageReplies.commands)
 	require.Len(t, textReplies.commands, 1)
 	assert.Equal(t, "일치하는 종목명이나 심볼을 찾지 못했습니다.", textReplies.commands[0].Message)
+	assert.Empty(t, textReplies.commands[0].ThreadID)
+	assert.Zero(t, textReplies.commands[0].ThreadScope)
 }
 
 func TestStockCommandDoesNotFallBackToSeparateImageSends(t *testing.T) {
@@ -130,6 +134,8 @@ func TestStockCommandUsageAndDisabledMessages(t *testing.T) {
 			service.HandleIncoming(withInlineCommandJobs(t.Context()), stockTestMessage(test.input))
 			require.Len(t, textReplies.commands, 1)
 			assert.Contains(t, textReplies.commands[0].Message, test.message)
+			assert.Empty(t, textReplies.commands[0].ThreadID)
+			assert.Zero(t, textReplies.commands[0].ThreadScope)
 		})
 	}
 }

@@ -32,7 +32,7 @@ func (r *Renderer) renderSummary(snapshot Snapshot) ([]byte, error) {
 		r.textRight(p, formatReturn(returnValues[index]), 290, y, 18, returnColor(returnValues[index]))
 	}
 
-	r.text(p, "최근 3개월", 384, 293, 15, cardTheme.mutedText)
+	r.text(p, "최근 3개월 · 시작가 대비", 384, 293, 15, cardTheme.mutedText)
 
 	mini := p.Child(charts.PainterBoxOption(charts.NewBox(384, 312, 832, 428)))
 	r.drawMiniPrice(mini, snapshot.Candles[len(snapshot.Candles)-63:])

@@ -10,8 +10,53 @@ import (
 func (r *Renderer) drawMiniPrice(p *charts.Painter, candles []CandlePoint) {
 	minValue, maxValue := closeRange(candles)
 	points := valuePoints(len(candles), p.Width(), func(index int) float64 { return candles[index].Close }, minValue, maxValue, p.Height()-10)
-	area := append(slices.Clone(points), charts.Point{X: p.Width(), Y: p.Height()}, charts.Point{X: 0, Y: p.Height()}, points[0])
-	line := changeColor(candles[len(candles)-1].Close - candles[0].Close)
+	baseline := points[0].Y
+	segment := []charts.Point{points[0]}
+
+	p.DashedLineStroke([]charts.Point{{X: 0, Y: baseline}, {X: p.Width(), Y: baseline}}, cardTheme.grid, 1, []float64{4, 4})
+
+	// 표시 구간 시작 종가 대비 손익으로 색을 나누고, 교차점에서 선과 음영을 함께 분리합니다.
+	for index := 1; index < len(points); index++ {
+		previous := candles[index-1].Close - candles[0].Close
+		current := candles[index].Close - candles[0].Close
+
+		if (previous < 0 && current > 0) || (previous > 0 && current < 0) {
+			ratio := -previous / (current - previous)
+			crossing := charts.Point{
+				X: points[index-1].X + int(math.Round(ratio*float64(points[index].X-points[index-1].X))),
+				Y: baseline,
+			}
+
+			segment = append(segment, crossing)
+			drawMiniPriceSegment(p, segment, baseline, previous)
+
+			segment = []charts.Point{crossing}
+		}
+
+		segment = append(segment, points[index])
+
+		if current == 0 {
+			drawMiniPriceSegment(p, segment, baseline, previous)
+
+			segment = []charts.Point{points[index]}
+		}
+	}
+
+	drawMiniPriceSegment(p, segment, baseline, candles[len(candles)-1].Close-candles[0].Close)
+}
+
+func drawMiniPriceSegment(p *charts.Painter, points []charts.Point, baseline int, change float64) {
+	if len(points) < 2 {
+		return
+	}
+
+	line := cardTheme.mutedText
+
+	if change != 0 {
+		line = changeColor(change)
+	}
+
+	area := append(slices.Clone(points), charts.Point{X: points[len(points)-1].X, Y: baseline}, charts.Point{X: points[0].X, Y: baseline}, points[0])
 	fill := line
 
 	fill.A = 20

@@ -23,6 +23,11 @@ type StockCardGenerator interface {
 var errStockImageDeliveryUnknown = errors.New("stock image delivery outcome is unknown")
 
 func (s *Service) handleStockCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
+	// 주식 응답은 항상 대화방 루트로 보내며, 원본 수신 컨텍스트와 실행 경계는 유지합니다.
+	meta = cloneMessageContext(meta)
+	meta.ThreadRepliesKnown = true
+	meta.ThreadRepliesEnabled = false
+
 	query := strings.TrimSpace(parsed.Prompt)
 	if query == "" {
 		if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.stock.usage"), types.ReplyPolicy{FailureLog: "send_stock_usage_failed"}) {
