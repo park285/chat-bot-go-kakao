@@ -5,12 +5,9 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"time"
 
 	"github.com/golang/freetype/truetype"
 )
-
-const displaySessionCount = 252
 
 type Renderer struct {
 	regular  *truetype.Font
@@ -26,31 +23,18 @@ func NewRenderer() (*Renderer, error) {
 	return &Renderer{regular: fonts.regular, semibold: fonts.semibold}, nil
 }
 
+// Render는 검증된 주식 요약을 PNG 이미지 한 장으로 반환합니다.
 func (r *Renderer) Render(snapshot Snapshot) ([][]byte, error) {
 	if err := validateRenderableSnapshot(snapshot); err != nil {
 		return nil, fmt.Errorf("validate stock card snapshot: %w", err)
 	}
 
-	renders := []struct {
-		name string
-		run  func(Snapshot) ([]byte, error)
-	}{
-		{name: "summary", run: r.renderSummary},
-		{name: "price", run: r.renderPrice},
-		{name: "indicators", run: r.renderIndicators},
-	}
-	images := make([][]byte, len(renders))
-
-	for index, render := range renders {
-		image, err := render.run(snapshot)
-		if err != nil {
-			return nil, fmt.Errorf("render %s stock card: %w", render.name, err)
-		}
-
-		images[index] = image
+	image, err := r.renderSummary(snapshot)
+	if err != nil {
+		return nil, fmt.Errorf("render summary stock card: %w", err)
 	}
 
-	return images, nil
+	return [][]byte{image}, nil
 }
 
 func validateRenderableSnapshot(snapshot Snapshot) error {
@@ -113,50 +97,12 @@ func validateRenderSummary(snapshot Snapshot) error {
 }
 
 func validateRenderChartHistory(snapshot Snapshot) error {
-	if len(snapshot.Candles) < displaySessionCount || len(snapshot.Indicators.MA20) == 0 ||
-		len(snapshot.Indicators.MA60) == 0 || len(snapshot.Indicators.Bollinger) == 0 ||
-		len(snapshot.Indicators.RSI) == 0 || len(snapshot.Indicators.MACD) == 0 {
+	if len(snapshot.Candles) < 63 {
 		return errors.New("stock chart history is insufficient")
 	}
 
 	if err := validateRenderCandles(snapshot.Candles); err != nil {
 		return fmt.Errorf("validate candles: %w", err)
-	}
-
-	if err := validateRenderIndicators(snapshot); err != nil {
-		return fmt.Errorf("validate indicators: %w", err)
-	}
-
-	return nil
-}
-
-func validateRenderIndicators(snapshot Snapshot) error {
-	latest := snapshot.Candles[len(snapshot.Candles)-1].Time
-	for _, series := range []struct {
-		name   string
-		values []ValuePoint
-	}{
-		{name: "MA20", values: snapshot.Indicators.MA20},
-		{name: "MA60", values: snapshot.Indicators.MA60},
-		{name: "RSI", values: snapshot.Indicators.RSI},
-	} {
-		if err := validateRenderValues(series.name, series.values, latest); err != nil {
-			return fmt.Errorf("validate %s values: %w", series.name, err)
-		}
-	}
-
-	for _, point := range snapshot.Indicators.RSI {
-		if point.Value < 0 || point.Value > 100 {
-			return errors.New("stock RSI values are outside 0..100")
-		}
-	}
-
-	if err := validateRenderBands(snapshot.Indicators.Bollinger, latest); err != nil {
-		return fmt.Errorf("validate Bollinger values: %w", err)
-	}
-
-	if err := validateRenderMACD(snapshot.Indicators.MACD, latest); err != nil {
-		return fmt.Errorf("validate MACD values: %w", err)
 	}
 
 	return nil
@@ -176,61 +122,6 @@ func validateRenderCandles(candles []CandlePoint) error {
 		if index > 0 && !candles[index-1].Time.Before(candle.Time) {
 			return errors.New("stock candles are not strictly ordered")
 		}
-	}
-
-	return nil
-}
-
-func validateRenderValues(name string, values []ValuePoint, latest time.Time) error {
-	for index, point := range values {
-		if point.Time.IsZero() || !finite(point.Value) {
-			return fmt.Errorf("stock %s values are invalid", name)
-		}
-
-		if index > 0 && !values[index-1].Time.Before(point.Time) {
-			return fmt.Errorf("stock %s values are not strictly ordered", name)
-		}
-	}
-
-	if !values[len(values)-1].Time.Equal(latest) {
-		return fmt.Errorf("stock %s values do not reach the latest candle", name)
-	}
-
-	return nil
-}
-
-func validateRenderBands(values []BandPoint, latest time.Time) error {
-	for index, point := range values {
-		if point.Time.IsZero() || !finitePositive(point.Lower) || !finitePositive(point.Middle) || !finitePositive(point.Upper) ||
-			point.Lower > point.Middle || point.Middle > point.Upper {
-			return errors.New("stock Bollinger values are invalid")
-		}
-
-		if index > 0 && !values[index-1].Time.Before(point.Time) {
-			return errors.New("stock Bollinger values are not strictly ordered")
-		}
-	}
-
-	if !values[len(values)-1].Time.Equal(latest) {
-		return errors.New("stock Bollinger values do not reach the latest candle")
-	}
-
-	return nil
-}
-
-func validateRenderMACD(values []MACDPoint, latest time.Time) error {
-	for index, point := range values {
-		if point.Time.IsZero() || !finite(point.MACD) || !finite(point.Signal) || !finite(point.Histogram) {
-			return errors.New("stock MACD values are invalid")
-		}
-
-		if index > 0 && !values[index-1].Time.Before(point.Time) {
-			return errors.New("stock MACD values are not strictly ordered")
-		}
-	}
-
-	if !values[len(values)-1].Time.Equal(latest) {
-		return errors.New("stock MACD values do not reach the latest candle")
 	}
 
 	return nil

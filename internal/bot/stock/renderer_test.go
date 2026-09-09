@@ -24,7 +24,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/tossinvest"
 )
 
-func TestRendererProducesOrderedReferenceCardGeometry(t *testing.T) {
+func TestRendererProducesSingleWhiteSummary(t *testing.T) {
 	t.Parallel()
 
 	renderer, err := NewRenderer()
@@ -32,11 +32,12 @@ func TestRendererProducesOrderedReferenceCardGeometry(t *testing.T) {
 
 	images, err := renderer.Render(representativeSnapshot(t))
 	require.NoError(t, err)
-	require.Len(t, images, 3)
+	require.Len(t, images, 1)
+	assert.Equal(t, color.RGBA{R: 255, G: 255, B: 255, A: 255}, color.RGBAModel.Convert(decodeImage(t, images[0]).At(0, 0)))
 
 	usImages, err := renderer.Render(representativeUSSnapshot(t))
 	require.NoError(t, err)
-	require.Len(t, usImages, 3)
+	require.Len(t, usImages, 1)
 
 	wants := []struct {
 		name       string
@@ -45,8 +46,6 @@ func TestRendererProducesOrderedReferenceCardGeometry(t *testing.T) {
 		background charts.Color
 	}{
 		{name: "summary", width: summaryWidth, height: summaryHeight, background: cardTheme.summaryBackground},
-		{name: "price", width: priceWidth, height: priceHeight, background: cardTheme.chartBackground},
-		{name: "indicators", width: indicatorsWidth, height: indicatorsHeight, background: cardTheme.chartBackground},
 	}
 	for index, want := range wants {
 		decoded, _, err := image.Decode(bytes.NewReader(images[index]))
@@ -61,11 +60,6 @@ func TestRendererProducesOrderedReferenceCardGeometry(t *testing.T) {
 		assert.Equal(t, image.Rect(0, 0, want.width, want.height), usDecoded.Bounds(), "US "+want.name)
 	}
 
-	assert.Greater(t, countColor(decodeImage(t, images[1]), rgba(cardTheme.ma20)), 30)
-	assert.Greater(t, countColor(decodeImage(t, images[1]), rgba(cardTheme.ma60)), 30)
-	assert.Greater(t, countColor(decodeImage(t, images[2]), rgba(cardTheme.rsi)), 30)
-	assert.Greater(t, countColor(decodeImage(t, images[2]), rgba(cardTheme.macd)), 30)
-
 	if outputDirectory := os.Getenv("STOCK_RENDER_OUTPUT_DIR"); outputDirectory != "" {
 		require.NoError(t, os.MkdirAll(outputDirectory, 0o750)) //nolint:gosec // 명시적인 테스트 artifact 경로입니다.
 
@@ -76,7 +70,7 @@ func TestRendererProducesOrderedReferenceCardGeometry(t *testing.T) {
 			{prefix: "samsung", images: images},
 			{prefix: "iren", images: usImages},
 		} {
-			for index, name := range []string{"summary", "price", "indicators"} {
+			for index, name := range []string{"summary"} {
 				require.NoError(t, os.WriteFile(filepath.Join(outputDirectory, output.prefix+"-"+name+".png"), output.images[index], 0o600)) //nolint:gosec // 명시적인 테스트 artifact 경로입니다.
 			}
 		}
@@ -100,7 +94,7 @@ func TestRendererIsSafeForConcurrentCalls(t *testing.T) {
 	for range 8 {
 		wg.Go(func() {
 			images, err := renderer.Render(snapshot)
-			if err == nil && len(images) != 3 {
+			if err == nil && len(images) != 1 {
 				err = fmt.Errorf("got %d images", len(images))
 			}
 
@@ -143,34 +137,6 @@ func TestRendererEllipsizesLongTitlesWithinRightBoundary(t *testing.T) {
 
 	box := painter.MeasureText(fitted, 0, renderer.font(21, cardTheme.primaryText, true))
 	assert.LessOrEqual(t, left+box.Width(), right)
-}
-
-func TestMACDRangeUsesOnlyDisplayedSessions(t *testing.T) {
-	t.Parallel()
-
-	base := time.Date(2025, time.January, 1, 0, 0, 0, 0, time.UTC)
-	values := make([]MACDPoint, 300)
-
-	for index := range values {
-		value := float64(index%5) - 2
-
-		values[index] = MACDPoint{
-			Time: base.AddDate(0, 0, index), MACD: value, Signal: value / 2, Histogram: value / 2, HasSignal: true,
-		}
-	}
-
-	values[0].MACD = 10000
-
-	display := macdValuesBetween(
-		values,
-		values[len(values)-displaySessionCount].Time,
-		values[len(values)-1].Time,
-	)
-	minimum, maximum := macdRange(display)
-
-	assert.Len(t, display, displaySessionCount)
-	assert.Less(t, maximum, 10.0)
-	assert.Greater(t, minimum, -10.0)
 }
 
 func TestRendererRejectsIncompleteSnapshot(t *testing.T) {
@@ -248,9 +214,6 @@ func representativeFixture(t *testing.T, options representativeOptions) Snapshot
 		}
 	}
 
-	indicators, err := calculateIndicators(candles)
-	require.NoError(t, err)
-
 	high, low, err := fiftyTwoWeekRange(candles)
 	require.NoError(t, err)
 
@@ -264,7 +227,7 @@ func representativeFixture(t *testing.T, options representativeOptions) Snapshot
 		PreviousClose: previous, Change: options.price - previous, ChangePercent: (options.price/previous - 1) * 100,
 		FiftyTwoWeekHigh: high, FiftyTwoWeekLow: low, Returns: calculateReturns(options.price, candles),
 		MarketCapitalization: options.marketCap, MarketState: MarketStateClosed,
-		Candles: candles, Indicators: indicators,
+		Candles: candles,
 	}
 }
 

@@ -16,39 +16,11 @@ type CandlePoint struct {
 	Volume float64
 }
 
-type ValuePoint struct {
-	Time  time.Time
-	Value float64
-}
-
-type BandPoint struct {
-	Time   time.Time
-	Middle float64
-	Upper  float64
-	Lower  float64
-}
-
-type MACDPoint struct {
-	Time      time.Time
-	MACD      float64
-	Signal    float64
-	Histogram float64
-	HasSignal bool
-}
-
 type PeriodReturns struct {
 	Week    *float64
 	Month   *float64
 	Quarter *float64
 	Year    *float64
-}
-
-type Indicators struct {
-	MA20      []ValuePoint
-	MA60      []ValuePoint
-	Bollinger []BandPoint
-	RSI       []ValuePoint
-	MACD      []MACDPoint
 }
 
 type MarketState string
@@ -80,5 +52,4 @@ type Snapshot struct {
 	MarketCapitalization *big.Rat
 	MarketState          MarketState
 	Candles              []CandlePoint
-	Indicators           Indicators
 }

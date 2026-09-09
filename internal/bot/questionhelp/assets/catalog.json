@@ -15,7 +15,7 @@
         {"syntax": "!질문 쓰레드 켜기 · 끄기", "description": "답장 위치 설정"},
         {"syntax": "!리셋", "description": "현재 대화 컨텍스트 초기화"},
         {"syntax": "!요약", "description": "최근 대화 요약"},
-        {"syntax": "!주식 <종목명 또는 심볼>", "description": "주식 요약 · 차트 · 지표 조회"}
+        {"syntax": "!주식 <종목명 또는 심볼>", "description": "주식 요약 이미지 한 장 조회"}
       ]
     },
     {

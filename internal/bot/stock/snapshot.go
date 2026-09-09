@@ -16,7 +16,8 @@ import (
 )
 
 const (
-	minimumCandleCount = 312
+	// 요약의 1년 수익률에 필요한 252거래일 전 종가까지 조회합니다.
+	minimumCandleCount = 253
 	maximumCandlePages = 4
 	candlePageSize     = 200
 	koreaUTCOffset     = 9 * 60 * 60
@@ -109,11 +110,6 @@ func (b *SnapshotBuilder) Build(ctx context.Context, query string) (Snapshot, er
 		return Snapshot{}, fmt.Errorf("load stock market state: %w", err)
 	}
 
-	indicators, err := calculateIndicators(candles)
-	if err != nil {
-		return Snapshot{}, fmt.Errorf("calculate stock indicators: %w", err)
-	}
-
 	high, low, err := fiftyTwoWeekRange(candles)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("calculate 52-week range: %w", err)
@@ -147,7 +143,6 @@ func (b *SnapshotBuilder) Build(ctx context.Context, query string) (Snapshot, er
 		MarketCapitalization: marketCapitalization,
 		MarketState:          state,
 		Candles:              slices.Clone(candles),
-		Indicators:           indicators,
 	}, nil
 }
 

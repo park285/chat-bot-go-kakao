@@ -2,7 +2,6 @@ package stock
 
 import (
 	"cmp"
-	"math"
 	"math/big"
 	"strconv"
 	"strings"
@@ -36,24 +35,6 @@ func formatAmount(value float64, currency tossinvest.Currency) string {
 	}
 
 	return "$" + formatted
-}
-
-func formatAxisNumber(value float64) string {
-	return groupedDecimal(strconv.FormatFloat(value, 'f', 0, 64))
-}
-
-func formatAxisCompact(value float64) string {
-	abs := math.Abs(value)
-	switch {
-	case abs >= 1_000_000_000:
-		return strconv.FormatFloat(value/1_000_000_000, 'f', 0, 64) + "B"
-	case abs >= 1_000_000:
-		return strconv.FormatFloat(value/1_000_000, 'f', 0, 64) + "M"
-	case abs >= 1_000:
-		return strconv.FormatFloat(value/1_000, 'f', 0, 64) + "K"
-	default:
-		return strconv.FormatFloat(value, 'f', 0, 64)
-	}
 }
 
 func formatChange(snapshot Snapshot) string {

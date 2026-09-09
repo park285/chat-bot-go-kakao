@@ -19,8 +19,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-func TestStockCommandSendsOneOrderedThreeImageBatch(t *testing.T) {
-	images := [][]byte{[]byte("summary"), []byte("price"), []byte("indicators")}
+func TestStockCommandSendsSingleSummaryImage(t *testing.T) {
+	images := [][]byte{[]byte("summary")}
 	cards := &stockCardGeneratorStub{images: images}
 	imageReplies := &statusImageReplier{}
 	textReplies := &stubReplier{}
@@ -30,23 +30,36 @@ func TestStockCommandSendsOneOrderedThreeImageBatch(t *testing.T) {
 
 	assert.Equal(t, []string{"삼성전자"}, cards.queries)
 	assert.Equal(t, 1, imageReplies.batchCalls)
-	require.Len(t, imageReplies.commands, 3)
+	require.Len(t, imageReplies.commands, 1)
 	assert.Empty(t, textReplies.commands)
 
-	for index, command := range imageReplies.commands {
-		assert.True(t, bytes.Equal(images[index], command.ImageData))
-		assert.Equal(t, "image/png", command.MIMEType)
-		assert.Equal(t, captureTestThreadID, command.ThreadID)
-		assert.NotEmpty(t, command.ClientRequestID)
-	}
+	command := imageReplies.commands[0]
+	assert.True(t, bytes.Equal(images[0], command.ImageData))
+	assert.Equal(t, "image/png", command.MIMEType)
+	assert.Equal(t, captureTestThreadID, command.ThreadID)
+	assert.NotEmpty(t, command.ClientRequestID)
+}
 
-	assert.NotEqual(t, imageReplies.commands[0].ClientRequestID, imageReplies.commands[1].ClientRequestID)
+func TestStockCommandRejectsUnexpectedImageCounts(t *testing.T) {
+	for _, images := range [][][]byte{nil, {[]byte("summary"), []byte("price"), []byte("indicators")}} {
+		cards := &stockCardGeneratorStub{images: images}
+		imageReplies := &statusImageReplier{}
+		textReplies := &stubReplier{}
+		service := newStockTestService(t, textReplies, imageReplies, cards)
+
+		service.HandleIncoming(withInlineCommandJobs(t.Context()), stockTestMessage("!주식 삼성전자"))
+
+		assert.Zero(t, imageReplies.batchCalls)
+		assert.Empty(t, imageReplies.commands)
+		require.Len(t, textReplies.commands, 1)
+		assert.Contains(t, textReplies.commands[0].Message, "조회하지 못했습니다")
+	}
 }
 
 func TestRunStockCommandReturnsDeliveryFailure(t *testing.T) {
 	t.Parallel()
 
-	cards := &stockCardGeneratorStub{images: [][]byte{[]byte("summary"), []byte("price"), []byte("indicators")}}
+	cards := &stockCardGeneratorStub{images: [][]byte{[]byte("summary")}}
 	imageReplies := &statusImageReplier{failAt: 1, err: errors.New("send failed")}
 	service := newStockTestService(t, &stubReplier{}, imageReplies, cards)
 
@@ -83,7 +96,7 @@ func TestStockCommandBuildFailureSendsNoImages(t *testing.T) {
 }
 
 func TestStockCommandDoesNotFallBackToSeparateImageSends(t *testing.T) {
-	cards := &stockCardGeneratorStub{images: [][]byte{[]byte("summary"), []byte("price"), []byte("indicators")}}
+	cards := &stockCardGeneratorStub{images: [][]byte{[]byte("summary")}}
 	imageReplies := &singleStatusImageReplier{}
 	textReplies := &stubReplier{}
 	service := newStockTestService(t, textReplies, imageReplies, cards)

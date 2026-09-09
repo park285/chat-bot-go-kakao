@@ -2,9 +2,7 @@ package stock
 
 import (
 	"math"
-	"slices"
 	"strings"
-	"time"
 
 	"github.com/go-analyze/charts"
 	"github.com/golang/freetype/truetype"
@@ -116,67 +114,6 @@ func closeRange(candles []CandlePoint) (float64, float64) {
 	}
 
 	return paddedRange(minimum, maximum)
-}
-
-func priceRange(candles []CandlePoint, bands []BandPoint, currentPrice float64) (float64, float64) {
-	minimum, maximum := min(candles[0].Low, currentPrice), max(candles[0].High, currentPrice)
-	start, end := candles[0].Time, candles[len(candles)-1].Time
-
-	for _, candle := range candles[1:] {
-		minimum = min(minimum, candle.Low)
-		maximum = max(maximum, candle.High)
-	}
-
-	for _, band := range bands {
-		if !band.Time.Before(start) && !band.Time.After(end) {
-			minimum = min(minimum, band.Lower)
-			maximum = max(maximum, band.Upper)
-		}
-	}
-
-	return paddedRange(minimum, maximum)
-}
-
-func maxVolume(candles []CandlePoint) float64 {
-	maximum := 0.0
-
-	for _, candle := range candles {
-		maximum = max(maximum, candle.Volume)
-	}
-
-	return maximum
-}
-
-func macdRange(values []MACDPoint) (float64, float64) {
-	minimum, maximum := 0.0, 0.0
-
-	for _, point := range values {
-		if point.HasSignal {
-			minimum = min(minimum, point.MACD, point.Signal, point.Histogram)
-			maximum = max(maximum, point.MACD, point.Signal, point.Histogram)
-		}
-	}
-
-	if minimum == maximum {
-		return -1, 1
-	}
-
-	return paddedRange(minimum, maximum)
-}
-
-func macdValuesBetween(values []MACDPoint, start, end time.Time) []MACDPoint {
-	startIndex, _ := slices.BinarySearchFunc(values, start, func(point MACDPoint, target time.Time) int {
-		return point.Time.Compare(target)
-	})
-	endIndex, found := slices.BinarySearchFunc(values, end, func(point MACDPoint, target time.Time) int {
-		return point.Time.Compare(target)
-	})
-
-	if found {
-		endIndex++
-	}
-
-	return values[startIndex:endIndex]
 }
 
 func paddedRange(minimum, maximum float64) (float64, float64) {

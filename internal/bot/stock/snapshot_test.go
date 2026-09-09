@@ -41,11 +41,37 @@ func TestSnapshotBuilderBuildsValidatedSnapshotAcrossInclusivePages(t *testing.T
 	assert.True(t, snapshot.Candles[0].Time.Before(snapshot.Candles[len(snapshot.Candles)-1].Time))
 	assert.Equal(t, MarketStateRegular, snapshot.MarketState)
 	assert.Equal(t, new(big.Rat).Mul(big.NewRat(5_000_000, 1), big.NewRat(256_500, 1)), snapshot.MarketCapitalization)
-	assert.Len(t, snapshot.Indicators.MA60, len(snapshot.Candles)-59)
 	assert.Len(t, client.candleRequests, 2)
 	assert.Nil(t, client.candleRequests[0].Before)
 	require.NotNil(t, client.candleRequests[1].Before)
 	assert.True(t, client.candleRequests[1].Before.Equal(next))
+}
+
+func TestSnapshotBuilderSummaryNeedsOnly253Candles(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.August, 28, 20, 0, 0, 0, time.FixedZone("KST", koreaUTCOffset))
+	client := validSnapshotClient(now)
+	first := candleFixtures(53, 200)
+	next := first[0].Timestamp
+
+	client.pages = []tossinvest.CandlePage{
+		{Candles: first, NextBefore: &next},
+		{Candles: candleFixtures(0, 53)},
+	}
+
+	builder := newSnapshotBuilderForTest(t, client, now)
+	snapshot, err := builder.Build(t.Context(), testSamsungName)
+	require.NoError(t, err)
+	require.Len(t, snapshot.Candles, 253)
+	require.NotNil(t, snapshot.Returns.Year)
+
+	renderer, err := NewRenderer()
+	require.NoError(t, err)
+
+	images, err := renderer.Render(snapshot)
+	require.NoError(t, err)
+	require.Len(t, images, 1)
 }
 
 func TestSnapshotBuilderRejectsConflictingDuplicateCandle(t *testing.T) {

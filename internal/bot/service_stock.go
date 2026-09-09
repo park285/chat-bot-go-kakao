@@ -73,7 +73,7 @@ func (s *Service) runStockCommand(ctx context.Context, meta *types.MessageContex
 		return nil
 	}
 
-	if len(images) != 3 {
+	if len(images) != 1 {
 		if !s.handleStockError(ctx, meta, errors.New("stock generator returned unexpected image count")) {
 			return errors.New("send stock image-count failure reply")
 		}
