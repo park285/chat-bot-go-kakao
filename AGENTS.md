@@ -17,7 +17,7 @@ Use the repository as a user-controlled automation and memory system that integr
 1. Use `./scripts/build-go-binaries.sh` as the canonical local build path.
 2. Use `./scripts/pre-commit-go-checks.sh` for relevant Go changes; keep the full pre-push gate for publish work.
 3. Before a local service run requiring backing services, verify the target is a disposable local test instance. Shared or production targets follow the runtime approval boundary below.
-4. Use `./scripts/chatbotgo-redeploy.sh` for deployment or restart work when the user explicitly requests redeploy operations.
+4. Use `./scripts/chatbotgo-redeploy.sh` for authorized deployment or restart work, including a required restart within an approved runtime configuration change. Select its scope and flags through `chatbotgo-ops`.
 5. Treat `/home/kapu/work/stack-secrets/` as the production static-secret master and `hosts/kt032/manifest` as the mode/uid/gid authority. The host mirror is `/etc/stack-secrets/chatbotgo`; local `.env*` paths are development-only.
 6. Keep CI weight placement fixed — do not regress it: the local pre-push gate (`scripts/ci/pre-push-gate.sh`) owns ALL verification (canonical build, race tests, full `go test` backed by an ephemeral digest-pinned PostgreSQL container so `TEST_DATABASE_URL`-gated DB-integration tests actually run instead of self-skipping — `RUN_DB_TESTS=false` opts out for emergencies, while an inherited `TEST_DATABASE_URL` is rejected unless a dedicated disposable server is explicitly selected with `ALLOW_EXTERNAL_TEST_DB=true` — govulncheck, plus the check-workflow-secrets and shell-syntax sweep moved from the old remote fast gate). Both GitHub Actions workflows (`ci.yml`, `security.yml`) are `workflow_dispatch:`-only and run manually on demand (the Actions budget is exhausted); do not add `push`, `pull_request`, or `schedule` triggers without restoring the matching local coverage.
 
@@ -34,7 +34,7 @@ golangci-lint run
 
 ## Runtime Commands
 
-These commands start services or change runtime state; they are not validation commands. Confirm the actual target and configuration first. A verified disposable local test instance may be used for in-scope testing. Shared or production runtime changes, secret inspection/export, and deployment require the corresponding explicit authorization. Existing configured credentials may be consumed in place for requested API/metrics/database checks or an already-authorized action without separate secret-use approval; never expose their values. Use `chatbotgo-ops` for live operations.
+These commands start services or change runtime state. Verify the actual target and configuration first; a verified disposable local test instance may be used for in-scope testing. Use `chatbotgo-ops` for live operations. The global working agreement owns approval scope, reuse of existing authorization, and credential handling for runtime changes, deployment, and secret access.
 
 ```bash
 docker compose -f deploy/compose/infra.yml up -d valkey postgres
@@ -58,7 +58,7 @@ go run ./cmd/bot
 - `/home/kapu/work/stack-secrets/hosts/kt032/chatbotgo` mirrors to `/etc/stack-secrets/chatbotgo` on the `kt032` runtime host; `hosts/kt032/manifest` owns file modes and identities. `tools/sync-host.sh` copies that manifest byte-identically to `/etc/stack-secrets/manifest`, which is the only copy a runtime-host tool can read.
 - Current Compose inputs are `/etc/stack-secrets/chatbotgo/common.env` and `/etc/stack-secrets/chatbotgo/bot.env`. `kimi.env` may remain as rollback/reference material but is not consumed by `bot-chatbotgo`.
 - Containers bind-mount the host mirror read-only while preserving internal `/run/chatbotgo/...` paths for certificate and secret-file consumers.
-- Use `stack-platform-ops` and its secrets runbook to change the static master first and apply it through `tools/sync-host.sh kt032 --apply`, then recreate only the affected consumer. Sync and recreation must each be covered by explicit approval; one approval may cover both when both actions and targets are named.
+- Use `stack-platform-ops` and its secrets runbook to change the static master first and apply it through `tools/sync-host.sh kt032 --apply`, then recreate only the affected consumer. Apply the global approval-scope rule across master editing, host sync, and consumer activation, preserving any user-imposed limit to these stages.
 - Verify secret migration or boot recovery without printing values: use manifest rows, `stat`, `docker compose ... config --quiet`, and service health checks rather than dumping env contents.
 
 ## Key Runtime Decisions
