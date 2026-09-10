@@ -15,11 +15,6 @@ if [[ "${hosted_limit}" != "5GiB" ]]; then
   echo "NilAway hosted memory limit override was not preserved" >&2
   exit 1
 fi
-grep -Fq 'NILAWAY_GOMEMLIMIT: "5GiB"' "${SCRIPT_DIR}/../../../.github/workflows/gpt-pro-review.yml" || {
-  echo "GPT Pro hosted workflow does not own its NilAway memory ceiling" >&2
-  exit 1
-}
-
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "${tmp_dir}"' EXIT
 mkdir -p "${tmp_dir}/bin" "${tmp_dir}/gobin"

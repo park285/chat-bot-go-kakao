@@ -423,7 +423,7 @@ run_reusable_phase() {
   run_self_test scripts/ci/python-garak-boundary_test.sh \
     scripts/ci/python-runtime.sh scripts/security/garak-e2e.sh
   run_self_test scripts/ci/lib/nilaway_test.sh \
-    scripts/ci/lib/nilaway.sh .github/workflows/gpt-pro-review.yml
+    scripts/ci/lib/nilaway.sh
   run_self_test scripts/lib/go-tooling_test.sh scripts/lib/go-tooling.sh
   while IFS= read -r script; do
     bash -n "$script"
