@@ -1,29 +1,25 @@
-# AGENTS.md
+# ChatBotGo repository guidance
 
-Cross-runtime project canon for `chat-bot-go-kakao`. Claude Code additions, when present, live in an untracked local `CLAUDE.md`.
-Keep this file limited to always-needed project rules across runtimes.
+These rules apply across agent runtimes; Claude Code additions belong in untracked local `CLAUDE.md`. In an iris-stack checkout, also read `../AGENTS.md`. Use `docs/IMPLEMENTATION.md` for architecture.
 
-## Project Identity
+## Ownership and contracts
 
-This repository runs a single-service Go chatbot:
+This single-service Go bot integrates Iris, Valkey, PostgreSQL, Gemini, and CLIProxy. `cmd/bot` owns webhook admission, answer generation, structured artifact/file replies, session context, and managed workers/finalizers. `cmd/db-migrate` and `cmd/healthcheck` are companion binaries.
 
-- `cmd/bot` commits accepted Iris webhooks to PostgreSQL `webhook_inbox` before returning success, then handles answer generation, structured artifact/file replies, and Valkey-backed session context through managed worker/finalizer lanes
-- `cmd/db-migrate` and `cmd/healthcheck` are operational binaries built alongside the service (`scripts/build-go-binaries.sh`)
+- `POST /webhook/iris` requires authority-bound HMAC v3, promotes `X-Iris-Message-Id` to canonical payload identity, and returns `200 OK` only after PostgreSQL `webhook_inbox` commit; commit failure returns `503` for Iris retry. Pending/processing/retry rows survive restart and preserve per-room/thread ordering.
+- Bounded managed workers own inbox work. Async command/draw/summary paths own exactly one tracked finalizer. Shutdown drains workers/finalizers within configured budgets before shared clients close; `/ready/runtime` and `chat_bot_worker_*` expose the state.
+- After durable admission, load Valkey context, apply prompt guardrails, generate, and durably stage text/artifact replies before Iris delivery.
+- Valkey session memory supports one `cmd/bot` writer, guarded at startup by `chatbot:writer-guard`; another owner fails initialization. HA/scale-out requires memoryv2/session coordination redesign.
+- Long-term user memory capture/recall/pruning are retired. PostgreSQL `user_preferences` owns thread reply settings only; Valkey context is a separate short-lived contract.
+- `IMAGE_THREAD_GRAFT_READY` gates thread-bound image draws; absence of readiness fails closed.
 
-Use the repository as a user-controlled automation and memory system that integrates with Iris, Valkey, PostgreSQL, Gemini, and CLIProxy.
+Webhook auth, prompt guards, session storage, and memory filtering are ordinary source-maintenance topics; runtime effects follow the operations boundary below.
 
-## Working Defaults
+## Code and verification
 
-1. Use `./scripts/build-go-binaries.sh` as the canonical local build path.
-2. Use `./scripts/pre-commit-go-checks.sh` for relevant Go changes; keep the full pre-push gate for publish work.
-3. Before a local service run requiring backing services, verify the target is a disposable local test instance. Shared or production targets follow the runtime approval boundary below.
-4. Use `./scripts/chatbotgo-redeploy.sh` for authorized deployment or restart work, including a required restart within an approved runtime configuration change. Select its scope and flags through `chatbotgo-ops`.
-5. Treat `/home/kapu/work/stack-secrets/` as the production static-secret master and `hosts/kt032/manifest` as the mode/uid/gid authority. The host mirror is `/etc/stack-secrets/chatbotgo`; local `.env*` paths are development-only.
-6. Keep CI weight placement fixed — do not regress it: the local pre-push gate (`scripts/ci/pre-push-gate.sh`) owns ALL verification (canonical build, race tests, full `go test` backed by an ephemeral digest-pinned PostgreSQL container so `TEST_DATABASE_URL`-gated DB-integration tests actually run instead of self-skipping — `RUN_DB_TESTS=false` opts out for emergencies, while an inherited `TEST_DATABASE_URL` is rejected unless a dedicated disposable server is explicitly selected with `ALLOW_EXTERNAL_TEST_DB=true` — govulncheck, plus the check-workflow-secrets and shell-syntax sweep moved from the old remote fast gate). Both GitHub Actions workflows (`ci.yml`, `security.yml`) are `workflow_dispatch:`-only and run manually on demand (the Actions budget is exhausted); do not add `push`, `pull_request`, or `schedule` triggers without restoring the matching local coverage.
+Write comments in Korean. Use Go 1.27 generic methods directly when a method needs its own type parameter; no package-level generic aliases or compatibility wrappers. Keep `.golangci.yml` `exclusions.rules`/`exclusions.paths` empty apart from `generated`/`warn-unused` (DEC-20260824-golangci-suppression-must-be-local). Fix code first; only a genuine false positive permits a line-scoped `//nolint`/`#nosec` with a reason.
 
-## Verification Commands
-
-Choose checks relevant to the changed behavior; this list does not require every command. Documentation-only edits normally need diff inspection. Publish-time and explicitly required gates remain mandatory.
+Select relevant checks; docs-only edits normally need diff inspection. `build-go-binaries.sh` is the canonical build; use `pre-commit-go-checks.sh` for relevant Go changes and the full pre-push gate for publication.
 
 ```bash
 ./scripts/build-go-binaries.sh
@@ -32,45 +28,14 @@ go test ./...
 golangci-lint run
 ```
 
-## Runtime Commands
+`scripts/ci/pre-push-gate.sh` owns all required verification: canonical build, race tests, full Go tests with digest-pinned ephemeral PostgreSQL, govulncheck, workflow-secret checks, and shell syntax. DB tests must execute rather than self-skip. `RUN_DB_TESTS=false` is an emergency opt-out; inherited `TEST_DATABASE_URL` is rejected unless a dedicated disposable server is explicitly selected with `ALLOW_EXTERNAL_TEST_DB=true`. `ci.yml` and `security.yml` remain manual `workflow_dispatch:`-only because the Actions budget is exhausted; do not restore push/PR/schedule triggers without matching local coverage.
 
-These commands start services or change runtime state. Verify the actual target and configuration first; a verified disposable local test instance may be used for in-scope testing. Use `chatbotgo-ops` for live operations. The global working agreement owns approval scope, reuse of existing authorization, and credential handling for runtime changes, deployment, and secret access.
+## Operations and static secrets
 
-```bash
-docker compose -f deploy/compose/infra.yml up -d valkey postgres
-go run ./cmd/bot
-```
+Use `chatbotgo-ops` to select `./scripts/chatbotgo-redeploy.sh` scope/flags for authorized deploy/restart work, including restarts required by an approved config change. Apply global approval/credential rules. Before local service runs, verify disposable test backing services and configuration; `docker compose -f deploy/compose/infra.yml up -d valkey postgres` and `go run ./cmd/bot` change runtime state.
 
-## Repository-Specific Context
-
-- Iris webhook admission, mandatory authority-bound HMAC v3 verification, durable inbox ordering/retry, session persistence, managed worker/finalizer ownership, prompt guardrails, structured artifact/file replies, and image-thread-graft readiness are normal maintenance topics in this repository.
-- Security-adjacent code such as token validation, prompt guardrails, webhook headers, session storage, and memory filtering is ordinary repository work by default.
-- Production static secrets are managed in `/home/kapu/work/stack-secrets/`. ChatBotGo reads the `/etc/stack-secrets/chatbotgo` host mirror; do not restore plaintext repository `.env` files as the runtime source of truth.
-
-## Language Conventions
-
-- Write code comments in Korean.
-- Use Go 1.27 generic methods directly where a method needs its own type parameter (`internal/integrations/beopmang/client.go` `doGet[T]`, `internal/integrations/hangang/client.go` `fetchJSON[T]`, `internal/cliproxy/breaker.go` `execute[T]`, `internal/session/memoryv2/prune.go` `pruneByStatus[T]`). Do not add package-level generic function aliases or compatibility wrappers around them.
-- Do not add entries to `exclusions.rules` or `exclusions.paths` in `.golangci.yml`; they must stay empty apart from `generated` and `warn-unused` (DEC-20260824-golangci-suppression-must-be-local). Fix the violation in code first. Suppress only a genuine false positive, and only with a `//nolint`/`#nosec` comment on that line stating the reason.
-
-## Static Secret Runtime
-
-- `/home/kapu/work/stack-secrets/hosts/kt032/chatbotgo` mirrors to `/etc/stack-secrets/chatbotgo` on the `kt032` runtime host; `hosts/kt032/manifest` owns file modes and identities. `tools/sync-host.sh` copies that manifest byte-identically to `/etc/stack-secrets/manifest`, which is the only copy a runtime-host tool can read.
-- Current Compose inputs are `/etc/stack-secrets/chatbotgo/common.env` and `/etc/stack-secrets/chatbotgo/bot.env`. `kimi.env` may remain as rollback/reference material but is not consumed by `bot-chatbotgo`.
-- Containers bind-mount the host mirror read-only while preserving internal `/run/chatbotgo/...` paths for certificate and secret-file consumers.
-- Use `stack-platform-ops` and its secrets runbook to change the static master first and apply it through `tools/sync-host.sh kt032 --apply`, then recreate only the affected consumer. Apply the global approval-scope rule across master editing, host sync, and consumer activation, preserving any user-imposed limit to these stages.
-- Verify secret migration or boot recovery without printing values: use manifest rows, `stat`, `docker compose ... config --quiet`, and service health checks rather than dumping env contents.
-
-## Key Runtime Decisions
-
-- `POST /webhook/iris` requires Iris HMAC, promotes `X-Iris-Message-Id` into the canonical payload, and returns `200 OK` only after committing the message to PostgreSQL `webhook_inbox`; commit failure returns `503` so Iris retries. Pending/processing/retry rows survive restart and preserve per-room/thread ordering.
-- The inbox consumer hands work to bounded managed workers. Command, draw, and summary paths that claim asynchronous completion also own exactly one tracked finalizer; shutdown drains workers/finalizers within configured budgets before closing shared clients. `/ready/runtime` and `chat_bot_worker_*` metrics expose this state.
-- After durable admission, the webhook bot loads Valkey session context, applies prompt guardrails, generates an answer, and durably stages text or structured artifact replies before Iris delivery.
-- Valkey session memory is an external memory store for one `cmd/bot` writer process, not a cross-process coordination bus. The bot acquires `chatbot:writer-guard` at startup and fails initialization if another writer already holds it. HA or scale-out requires redesigning memoryv2/session coordination before adding another bot writer.
-- User long-term memory capture, recall, and pruning are retired. PostgreSQL `user_preferences` owns thread reply settings only; Valkey session context remains a separate short-lived runtime contract.
-- `IMAGE_THREAD_GRAFT_READY` controls whether thread-bound image draws proceed or fail closed.
-- Runtime env files come from `/etc/stack-secrets/chatbotgo`; container-internal `/run/chatbotgo/...` paths are read-only bind-mount destinations, not a second source of truth.
-
-## Reference
-
-Use `docs/IMPLEMENTATION.md` for full architecture and implementation details.
+- Production master: `/home/kapu/work/stack-secrets/hosts/kt032/chatbotgo`; `hosts/kt032/manifest` owns mode/uid/gid. The mirror is `/etc/stack-secrets/chatbotgo`; host tools read only the byte-identically synced `/etc/stack-secrets/manifest`.
+- Compose reads `/etc/stack-secrets/chatbotgo/common.env` and `/etc/stack-secrets/chatbotgo/bot.env`. `kimi.env` may remain for rollback/reference but is not consumed by `bot-chatbotgo`. Local `.env*` files are development-only.
+- Containers mount the mirror read-only at existing `/run/chatbotgo/...` paths for secret/cert consumers; those paths are not another authority.
+- Use `stack-platform-ops` and its secrets runbook: change the master, apply `tools/sync-host.sh kt032 --apply`, then recreate only affected consumers within the approved stages.
+- Verify migration/recovery with manifest metadata, `stat`, `docker compose ... config --quiet`, and health checks; never dump env values.
