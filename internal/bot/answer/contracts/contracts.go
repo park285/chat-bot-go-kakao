@@ -13,6 +13,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
@@ -159,6 +160,7 @@ type FirstProgressMetrics interface {
 
 type BotLLMMetrics interface {
 	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens, cacheWriteTokens int)
+	ObserveInputTokenPreflight(outcome llmmetrics.InputTokenPreflightOutcome, reason llmmetrics.InputTokenPreflightReason)
 }
 
 type WebSearchCallMetrics interface {

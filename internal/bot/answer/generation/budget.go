@@ -84,6 +84,8 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 		return e.finishInputTokenPreflightError(meta, commandKind, startedAt, err)
 	}
 
+	e.observeInputTokenPreflight(nil)
+
 	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_preflight_counted", []slog.Attr{
 		slog.Duration("elapsed", time.Since(startedAt)),
 		slog.Int("input_tokens", inputTokens),
@@ -119,6 +121,8 @@ func (e Engine) finishInputTokenPreflightError(
 	startedAt time.Time,
 	err error,
 ) (bool, error) {
+	e.observeInputTokenPreflight(err)
+
 	if errors.Is(err, cliproxy.ErrInputTokenCountUnsupported) {
 		e.logInputTokenCountOutcome(meta, commandKind, "input_tokens_preflight_skipped", startedAt, err)
 
@@ -137,13 +141,15 @@ func (e Engine) logInputTokenCountOutcome(
 	startedAt time.Time,
 	err error,
 ) {
+	reason := inputTokenPreflightReason(err)
 	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, stage, []slog.Attr{
 		slog.Duration("elapsed", time.Since(startedAt)),
+		slog.String("reason", string(reason)),
 		slog.Any("error", err),
 	})
 
 	if e.Deps.Logger != nil {
-		e.Deps.Logger.Warn(stage, slog.Any("error", err))
+		e.Deps.Logger.Warn(stage, slog.String("reason", string(reason)), slog.Any("error", err))
 	}
 }
 

@@ -53,6 +53,16 @@ func ProviderStatusCode(err error) (int, bool) {
 	return 0, false
 }
 
+// ProviderErrorCode는 이미 본문과 분리해 검증한 provider 오류 코드만 반환한다.
+// 메타데이터가 없는 오류는 빈 문자열로 보존하며 오류 문장에서 코드를 추정하지 않는다.
+func ProviderErrorCode(err error) string {
+	if statusErr, ok := errors.AsType[*providerStatusError](err); ok {
+		return statusErr.code
+	}
+
+	return ""
+}
+
 func contentFreeProviderStatusError(operation string, statusCode int) *providerStatusError {
 	return &providerStatusError{operation: operation, statusCode: statusCode}
 }

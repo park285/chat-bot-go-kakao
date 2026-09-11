@@ -14,6 +14,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -317,6 +318,11 @@ type stubMetrics struct {
 	llmInputTokens       int
 	llmCachedInputTokens int
 	webSearchCalls       int
+	inputTokenPreflights []llmmetrics.InputTokenPreflightOutcome
+}
+
+func (s *stubMetrics) ObserveInputTokenPreflight(outcome llmmetrics.InputTokenPreflightOutcome, _ llmmetrics.InputTokenPreflightReason) {
+	s.inputTokenPreflights = append(s.inputTokenPreflights, outcome)
 }
 
 func (s *stubMetrics) ObserveBotAskAccepted()          { s.askAccepted++ }

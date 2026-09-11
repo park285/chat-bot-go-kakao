@@ -11,6 +11,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 )
 
 const testAnswerText = "answer"
@@ -31,6 +32,7 @@ func TestHandleAsk_PreflightCountsOncePerRequestWithoutSearch(t *testing.T) {
 	t.Parallel()
 
 	runtime := &stubRuntime{}
+	metrics := &stubMetrics{}
 	sessions := &stubCompactingSessionStore{}
 	generator := &stubCountingGenerator{
 		result: cliproxy.CompletionResult{
@@ -46,7 +48,7 @@ func TestHandleAsk_PreflightCountsOncePerRequestWithoutSearch(t *testing.T) {
 		Sessions:          sessions,
 		Generator:         generator,
 		Guard:             &stubGuard{},
-		Metrics:           &stubMetrics{},
+		Metrics:           metrics,
 		Logger:            testLogger(),
 		GenerationTimeout: 5 * time.Second,
 	}}
@@ -59,6 +61,7 @@ func TestHandleAsk_PreflightCountsOncePerRequestWithoutSearch(t *testing.T) {
 	require.Len(t, generator.countRequests, 1)
 	assert.False(t, messagesContain(generator.countRequests[0], `"search_status"`))
 	assert.Equal(t, 1, countLogStage(runtime.logStages, "input_tokens_preflight_counted"))
+	assert.Equal(t, []llmmetrics.InputTokenPreflightOutcome{llmmetrics.InputTokenPreflightCounted}, metrics.inputTokenPreflights)
 }
 
 func TestHandleAsk_SkipsInputTokenFallbackWhenGenerationUsagePresent(t *testing.T) {
@@ -99,6 +102,7 @@ func TestHandleAsk_SkipsInputTokenFallbackWhenGenerationUsagePresent(t *testing.
 	assert.Equal(t, 2, sessions.lastUsage.CachedInput)
 	assert.Equal(t, 77, metrics.llmInputTokens)
 	assert.NotContains(t, runtime.logStages, "input_tokens_fallback_counted")
+	assert.Empty(t, metrics.inputTokenPreflights)
 }
 
 func TestHandleAsk_InputTokenFallbackFillsMissingGenerationUsage(t *testing.T) {
@@ -138,6 +142,7 @@ func TestHandleAsk_InputTokenFallbackFillsMissingGenerationUsage(t *testing.T) {
 	assert.Equal(t, 2, sessions.lastUsage.CachedInput)
 	assert.Equal(t, 1234, metrics.llmInputTokens)
 	assert.Contains(t, runtime.logStages, "input_tokens_fallback_counted")
+	assert.Empty(t, metrics.inputTokenPreflights)
 }
 
 func TestHandleAsk_InputTokenFallbackFailureKeepsGenerationResult(t *testing.T) {
@@ -145,6 +150,7 @@ func TestHandleAsk_InputTokenFallbackFailureKeepsGenerationResult(t *testing.T) 
 
 	countErr := errors.New("count failed")
 	runtime := &stubRuntime{}
+	metrics := &stubMetrics{}
 	sessions := &stubSessionStore{}
 	generator := &stubCountingGenerator{
 		result: cliproxy.CompletionResult{
@@ -160,7 +166,7 @@ func TestHandleAsk_InputTokenFallbackFailureKeepsGenerationResult(t *testing.T) 
 		Sessions:          sessions,
 		Generator:         generator,
 		Guard:             &stubGuard{},
-		Metrics:           &stubMetrics{},
+		Metrics:           metrics,
 		Logger:            testLogger(),
 		GenerationTimeout: 5 * time.Second,
 	}}
@@ -172,6 +178,7 @@ func TestHandleAsk_InputTokenFallbackFailureKeepsGenerationResult(t *testing.T) 
 	require.Equal(t, 1, sessions.appendCalls)
 	assert.Equal(t, 0, sessions.lastUsage.InputTokens)
 	assert.Contains(t, runtime.logStages, "input_tokens_fallback_count_failed")
+	assert.Empty(t, metrics.inputTokenPreflights)
 }
 
 func TestHandleAsk_PreGenerationCompactionRecomposesBeforeGeneration(t *testing.T) {
@@ -213,6 +220,7 @@ func TestHandleAsk_PreGenerationUnsupportedCountSkipsCompactionAndGenerates(t *t
 	t.Parallel()
 
 	runtime := &stubRuntime{}
+	metrics := &stubMetrics{}
 	sessions := &stubCompactingSessionStore{}
 	generator := &stubCountingGenerator{
 		result: cliproxy.CompletionResult{
@@ -228,7 +236,7 @@ func TestHandleAsk_PreGenerationUnsupportedCountSkipsCompactionAndGenerates(t *t
 		Sessions:          sessions,
 		Generator:         generator,
 		Guard:             &stubGuard{},
-		Metrics:           &stubMetrics{},
+		Metrics:           metrics,
 		Logger:            testLogger(),
 		GenerationTimeout: 5 * time.Second,
 	}}
@@ -241,6 +249,7 @@ func TestHandleAsk_PreGenerationUnsupportedCountSkipsCompactionAndGenerates(t *t
 	require.Empty(t, runtime.generationErrors)
 	assert.Contains(t, runtime.logStages, "input_tokens_preflight_skipped")
 	assert.NotContains(t, runtime.logStages, "input_tokens_preflight_failed")
+	assert.Equal(t, []llmmetrics.InputTokenPreflightOutcome{llmmetrics.InputTokenPreflightSkipped}, metrics.inputTokenPreflights)
 	require.Equal(t, 1, sessions.appendCalls)
 }
 
@@ -249,6 +258,7 @@ func TestHandleAsk_PreGenerationCountFailureStopsGeneration(t *testing.T) {
 
 	countErr := errors.New("count failed")
 	runtime := &stubRuntime{}
+	metrics := &stubMetrics{}
 	sessions := &stubCompactingSessionStore{}
 	generator := &stubCountingGenerator{
 		countErr: countErr,
@@ -259,7 +269,7 @@ func TestHandleAsk_PreGenerationCountFailureStopsGeneration(t *testing.T) {
 		Sessions:          sessions,
 		Generator:         generator,
 		Guard:             &stubGuard{},
-		Metrics:           &stubMetrics{},
+		Metrics:           metrics,
 		Logger:            testLogger(),
 		GenerationTimeout: 5 * time.Second,
 	}}
@@ -270,6 +280,7 @@ func TestHandleAsk_PreGenerationCountFailureStopsGeneration(t *testing.T) {
 	require.Equal(t, 0, generator.completeCalls)
 	require.Len(t, runtime.generationErrors, 1)
 	assert.Contains(t, runtime.logStages, "input_tokens_preflight_failed")
+	assert.Equal(t, []llmmetrics.InputTokenPreflightOutcome{llmmetrics.InputTokenPreflightFailed}, metrics.inputTokenPreflights)
 	assert.Equal(t, 0, sessions.appendCalls)
 }
 

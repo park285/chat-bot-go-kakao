@@ -51,6 +51,9 @@ func (s *stubMetrics) ObserveLLMGenerationFailure(reason llmmetrics.FailureReaso
 	s.llmGenerationFailureReasons = append(s.llmGenerationFailureReasons, reason)
 }
 
+func (s *stubMetrics) ObserveInputTokenPreflight(llmmetrics.InputTokenPreflightOutcome, llmmetrics.InputTokenPreflightReason) {
+}
+
 func (s *stubMetrics) ObserveBotReplyFailure() { s.replyFailed++ }
 
 func (s *stubMetrics) ObserveBotAnswerReply() { s.answerReplies++ }

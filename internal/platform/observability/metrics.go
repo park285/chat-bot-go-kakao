@@ -52,6 +52,7 @@ type Metrics struct {
 	chatStatsCursorEntries   atomic.Int64
 
 	llmGenerationDuration        *obsmetrics.Histogram
+	inputTokenPreflight          *obsmetrics.CounterVec
 	guardEvaluations             *obsmetrics.CounterVec
 	guardEscalationFailOpen      *obsmetrics.CounterVec
 	kakaoFeedEventsDegraded      *obsmetrics.CounterVec
@@ -101,6 +102,7 @@ func NewMetrics() *Metrics {
 	return &Metrics{
 		WebhookMetrics:               webhookMetrics,
 		llmGenerationDuration:        obsmetrics.NewHistogram(llmGenerationDurationBuckets),
+		inputTokenPreflight:          newInputTokenPreflightMetric(),
 		llmGenerationFailureMetrics:  newLLMGenerationFailureMetrics(),
 		guardEvaluations:             newGuardEvaluationMetric(),
 		guardEscalationFailOpen:      newGuardEscalationFailOpenMetric(),

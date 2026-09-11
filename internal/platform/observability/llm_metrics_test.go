@@ -75,3 +75,38 @@ func TestObserveLLMGenerationFailureExposesOnlyBoundedReasons(t *testing.T) {
 		t.Fatalf("metrics body contains unbounded failure reason:\n%s", body)
 	}
 }
+
+func TestInputTokenPreflightExposesZeroAndRejectsUnboundedLabels(t *testing.T) {
+	t.Parallel()
+
+	m := NewMetrics()
+	initial := renderMetrics(t, m)
+
+	if !strings.Contains(initial, `chat_bot_llm_input_tokens_preflight_total{outcome="skipped",reason="invalid_request"} 0`) {
+		t.Fatal("first schema rejection must have a zero baseline")
+	}
+
+	m.ObserveInputTokenPreflight(llmmetrics.InputTokenPreflightCounted, llmmetrics.InputTokenReasonNone)
+	m.ObserveInputTokenPreflight(llmmetrics.InputTokenPreflightSkipped, llmmetrics.InputTokenReasonInvalidRequest)
+	m.ObserveInputTokenPreflight(llmmetrics.InputTokenPreflightFailed, llmmetrics.InputTokenReasonUnknown)
+	m.ObserveInputTokenPreflight("private-outcome", llmmetrics.InputTokenReasonUnknown)
+	m.ObserveInputTokenPreflight(llmmetrics.InputTokenPreflightSkipped, "private-reason")
+	m.ObserveInputTokenPreflight(llmmetrics.InputTokenPreflightCounted, llmmetrics.InputTokenReasonInvalidRequest)
+
+	body := renderMetrics(t, m)
+
+	for _, want := range []string{
+		`# TYPE chat_bot_llm_input_tokens_preflight_total counter`,
+		`chat_bot_llm_input_tokens_preflight_total{outcome="counted",reason="none"} 1`,
+		`chat_bot_llm_input_tokens_preflight_total{outcome="skipped",reason="invalid_request"} 1`,
+		`chat_bot_llm_input_tokens_preflight_total{outcome="failed",reason="unknown"} 1`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("metrics missing %q", want)
+		}
+	}
+
+	if strings.Contains(body, "private-") || strings.Contains(body, `outcome="counted",reason="invalid_request"`) {
+		t.Fatal("unbounded or inconsistent labels were exposed")
+	}
+}

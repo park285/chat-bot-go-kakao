@@ -18,6 +18,7 @@ type botMetrics interface {
 	ObserveBotTemplateFailure()
 	ObserveBotGenerationFailure()
 	ObserveLLMGenerationFailure(reason llmmetrics.FailureReason)
+	ObserveInputTokenPreflight(outcome llmmetrics.InputTokenPreflightOutcome, reason llmmetrics.InputTokenPreflightReason)
 	ObserveBotReplyFailure()
 	ObserveBotAnswerReply()
 	ObserveBotSessionAppendFailure()
@@ -57,6 +58,9 @@ func (noopBotMetrics) ObserveBotTemplateFailure() {}
 func (noopBotMetrics) ObserveBotGenerationFailure() {}
 
 func (noopBotMetrics) ObserveLLMGenerationFailure(llmmetrics.FailureReason) {}
+
+func (noopBotMetrics) ObserveInputTokenPreflight(llmmetrics.InputTokenPreflightOutcome, llmmetrics.InputTokenPreflightReason) {
+}
 
 func (noopBotMetrics) ObserveBotReplyFailure() {}
 
