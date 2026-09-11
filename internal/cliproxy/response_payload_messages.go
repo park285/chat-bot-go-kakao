@@ -6,6 +6,18 @@ func convertRawInputTokenMessages(messages []Message, inputImages ...ImageGenera
 	attachedImages := false
 
 	for _, entry := range ir {
+		role := entry.streamingRole()
+		if role == messageRoleAssistant {
+			// input_text 배열은 assistant 이력에서 400으로 거부되므로 SDK의 easy message 문자열 계약을 사용한다.
+			out = append(out, map[string]any{
+				payloadFieldType:    payloadTypeMessage,
+				payloadFieldRole:    role,
+				payloadFieldContent: entry.content,
+			})
+
+			continue
+		}
+
 		content := []map[string]any{{
 			payloadFieldType: payloadTypeInputText,
 			payloadFieldText: entry.content,
@@ -19,7 +31,7 @@ func convertRawInputTokenMessages(messages []Message, inputImages ...ImageGenera
 
 		out = append(out, map[string]any{
 			payloadFieldType:    payloadTypeMessage,
-			payloadFieldRole:    entry.streamingRole(),
+			payloadFieldRole:    role,
 			payloadFieldContent: content,
 		})
 	}

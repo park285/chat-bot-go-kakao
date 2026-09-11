@@ -36,6 +36,8 @@ func TestCountInputTokens(t *testing.T) {
 		Messages: []Message{
 			{Role: testRoleSystem, Content: testInstructions},
 			{Role: testRoleUser, Content: "hi"},
+			{Role: messageRoleAssistant, Content: "previous answer"},
+			{Role: testRoleUser, Content: "follow-up"},
 		},
 		CacheKey:       testCacheKey,
 		AllowWebSearch: true,
@@ -68,12 +70,14 @@ func assertInputTokenRequestBody(t *testing.T, body map[string]any) {
 	}
 
 	input, ok := body["input"].([]any)
-	if !ok || len(input) != 2 {
-		t.Fatalf("input = %#v, want 2 typed messages", body["input"])
+	if !ok || len(input) != 4 {
+		t.Fatalf("input = %#v, want 4 messages including conversation history", body["input"])
 	}
 
 	assertInputTokenTextMessage(t, input[0], messageRoleDeveloper, testLabeledInvariant, "input[0]")
 	assertInputTokenTextMessage(t, input[1], testRoleUser, "hi", "input[1]")
+	assertInputTokenTextMessage(t, input[2], messageRoleAssistant, "previous answer", "input[2]")
+	assertInputTokenTextMessage(t, input[3], testRoleUser, "follow-up", "input[3]")
 }
 
 func assertInputTokenTextMessage(t *testing.T, raw any, role, text, label string) {
@@ -82,6 +86,14 @@ func assertInputTokenTextMessage(t *testing.T, raw any, role, text, label string
 	message, ok := raw.(map[string]any)
 	if !ok || message[payloadFieldType] != payloadTypeMessage || message[payloadFieldRole] != role {
 		t.Fatalf("%s = %#v, want typed %s message", label, raw, role)
+	}
+
+	if role == messageRoleAssistant {
+		if message[payloadFieldContent] != text {
+			t.Fatalf("%s.content = %#v, want assistant easy message text %q", label, message[payloadFieldContent], text)
+		}
+
+		return
 	}
 
 	content, ok := message[payloadFieldContent].([]any)
