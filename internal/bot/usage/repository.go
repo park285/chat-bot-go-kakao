@@ -35,6 +35,42 @@ type Reservation struct {
 	Delivered bool
 }
 
+// StagedReplyKind는 outbox payload의 durable side-effect 종류다.
+// Zero value는 기존 answer writer와 migration default에 대응한다.
+type StagedReplyKind uint8
+
+const (
+	StagedReplyAnswer StagedReplyKind = iota
+	StagedReplyNotice
+)
+
+const (
+	stagedReplyKindAnswer = "answer"
+	stagedReplyKindNotice = "notice"
+)
+
+func (k StagedReplyKind) databaseValue() (string, error) {
+	switch k {
+	case StagedReplyAnswer:
+		return stagedReplyKindAnswer, nil
+	case StagedReplyNotice:
+		return stagedReplyKindNotice, nil
+	default:
+		return "", fmt.Errorf("unknown staged reply kind: %d", k)
+	}
+}
+
+func parseStagedReplyKind(value string) (StagedReplyKind, error) {
+	switch strings.TrimSpace(value) {
+	case stagedReplyKindAnswer:
+		return StagedReplyAnswer, nil
+	case stagedReplyKindNotice:
+		return StagedReplyNotice, nil
+	default:
+		return StagedReplyAnswer, fmt.Errorf("unknown persisted staged reply kind: %q", value)
+	}
+}
+
 type StagedReply struct {
 	CanonicalMessageID string
 	UserID             string
@@ -44,6 +80,7 @@ type StagedReply struct {
 	ClientRequestID    string
 	ActiveSessionID    string
 	SessionThreadID    string
+	Kind               StagedReplyKind
 	ReplyText          string
 	StorageText        string
 	Artifact           *artifact.Prepared
@@ -195,12 +232,17 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (_ Stag
 		return StagedReply{}, fmt.Errorf("guard staged question reply session: %w", err)
 	}
 
+	replyKind, err := staged.Kind.databaseValue()
+	if err != nil {
+		return StagedReply{}, fmt.Errorf("encode staged question reply kind: %w", err)
+	}
+
 	artifactFormat, artifactFileName, artifactContentType, artifactContent := stagedArtifactFields(staged.Artifact)
 	if _, err = tx.Exec(ctx, queryStageReply,
 		staged.CanonicalMessageID, staged.UserID, staged.RoomID, staged.ThreadID, staged.ThreadScope, staged.ClientRequestID, staged.ReplyText, staged.StorageText,
 		artifactFormat, artifactFileName, artifactContentType, artifactContent,
 		staged.InputTokens, staged.OutputTokens, staged.TotalTokens, staged.CachedInput,
-		staged.ReasoningOutput, staged.Model, staged.ActiveSessionID, staged.SessionThreadID,
+		staged.ReasoningOutput, staged.Model, staged.ActiveSessionID, staged.SessionThreadID, replyKind,
 	); err != nil {
 		return StagedReply{}, fmt.Errorf("stage question reply: %w", err)
 	}
@@ -314,14 +356,19 @@ func scanStagedReply(row rowScanner) (StagedReply, error) {
 	var staged StagedReply
 	var artifactFormat, artifactFileName, artifactContentType string
 	var artifactContent []byte
-	var state string
+	var replyKind, state string
 	if err := row.Scan(&staged.CanonicalMessageID, &staged.UserID, &staged.RoomID, &staged.ThreadID, &staged.ThreadScope, &staged.ClientRequestID, &staged.ReplyText, &staged.StorageText,
 		&artifactFormat, &artifactFileName, &artifactContentType, &artifactContent,
 		&staged.InputTokens, &staged.OutputTokens, &staged.TotalTokens, &staged.CachedInput,
 		&staged.ReasoningOutput, &staged.Model, &staged.ActiveSessionID, &staged.SessionThreadID,
-		&state); err != nil {
+		&replyKind, &state); err != nil {
 		return StagedReply{}, fmt.Errorf("load staged question reply: %w", err)
 	}
+	parsedKind, err := parseStagedReplyKind(replyKind)
+	if err != nil {
+		return StagedReply{}, fmt.Errorf("load staged question reply kind: %w", err)
+	}
+	staged.Kind = parsedKind
 	if artifactFormat != "" {
 		prepared, err := artifact.Restore(artifact.Format(artifactFormat), artifactFileName, artifactContentType, artifactContent)
 		if err != nil {
@@ -349,10 +396,30 @@ func validateStagedReply(staged StagedReply) error {
 	if staged.InputTokens < 0 || staged.OutputTokens < 0 || staged.TotalTokens < 0 || staged.CachedInput < 0 || staged.ReasoningOutput < 0 {
 		return errors.New("staged token counts must not be negative")
 	}
+	if _, err := staged.Kind.databaseValue(); err != nil {
+		return err
+	}
+	if err := validateNoticeEffects(staged); err != nil {
+		return err
+	}
 	if staged.Artifact != nil {
 		if _, err := artifact.Restore(staged.Artifact.Format, staged.Artifact.FileName, staged.Artifact.ContentType, staged.Artifact.Content); err != nil {
 			return fmt.Errorf("validate staged artifact: %w", err)
 		}
+	}
+
+	return nil
+}
+
+func validateNoticeEffects(staged StagedReply) error {
+	if staged.Kind != StagedReplyNotice {
+		return nil
+	}
+
+	if strings.TrimSpace(staged.StorageText) != "" || staged.Artifact != nil || staged.InputTokens != 0 || staged.OutputTokens != 0 ||
+		staged.TotalTokens != 0 || staged.CachedInput != 0 || staged.ReasoningOutput != 0 || staged.Model != "" ||
+		staged.ActiveSessionID != "" || staged.SessionThreadID != "" {
+		return errors.New("staged notice must not contain session, artifact, model, or usage effects")
 	}
 
 	return nil

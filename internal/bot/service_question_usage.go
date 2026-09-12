@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/delivery"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -107,6 +109,70 @@ func loadQuestionReply(ctx context.Context, s *Service, meta *types.MessageConte
 	return s.questionStatus.loadReply(ctx, s.logger, meta)
 }
 
+// resumeQuestionPreparationNotice는 source·session 해석이 바뀌기 전에 이미 선택된 notice만 복원한다.
+// Answer와 no-row는 기존 image/text 경로가 guard와 session 해석을 마친 뒤 다시 조회한다.
+func resumeQuestionPreparationNotice(
+	ctx context.Context,
+	s *Service,
+	meta *types.MessageContext,
+	promptText string,
+	commandKind parse.CommandKind,
+) bool {
+	if s == nil || meta == nil || strings.TrimSpace(meta.UserID) == "" {
+		return false
+	}
+
+	staged, found, err := s.questionStatus.loadPreparationNotice(ctx, s.logger, meta)
+	if err != nil {
+		(serviceAnswerRuntime{Service: s}).HandleQuestionReplyError(ctx, meta, err)
+
+		return true
+	}
+	if !found {
+		return false
+	}
+	if s.rejectIfBanned(meta) {
+		return true
+	}
+
+	(delivery.Coordinator{Deps: answerDepsVal(s)}).Deliver(
+		ctx,
+		meta,
+		promptText,
+		commandKind,
+		stagedReplyToAnswer(staged),
+	)
+
+	return true
+}
+
+func (d *questionStatusDeps) loadPreparationNotice(
+	ctx context.Context,
+	logger *slog.Logger,
+	meta *types.MessageContext,
+) (usage.StagedReply, bool, error) {
+	if meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
+		return usage.StagedReply{}, false, nil
+	}
+	outbox, ok := d.usage.(questionReplyOutbox)
+	if !ok {
+		return usage.StagedReply{}, false, nil
+	}
+	readCtx, cancel := d.usageWriteContext(ctx)
+	defer cancel()
+	staged, found, err := outbox.LoadReply(readCtx, meta.CanonicalMessageID)
+	if err != nil {
+		logUsageFailure(logger, meta, err)
+
+		return usage.StagedReply{}, false, fmt.Errorf("load preparation notice: %w", err)
+	}
+	if !found || staged.Kind != usage.StagedReplyNotice {
+		return usage.StagedReply{}, false, nil
+	}
+
+	return staged, true, nil
+}
+
 func (d *questionStatusDeps) loadReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) (usage.StagedReply, bool, error) {
 	if meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
 		return usage.StagedReply{}, false, nil
@@ -117,17 +183,20 @@ func (d *questionStatusDeps) loadReply(ctx context.Context, logger *slog.Logger,
 	}
 	readCtx, cancel := d.usageWriteContext(ctx)
 	defer cancel()
+	staged, found, err := outbox.LoadReply(readCtx, meta.CanonicalMessageID)
+	if err != nil {
+		logUsageFailure(logger, meta, err)
+		return usage.StagedReply{}, false, fmt.Errorf("load exact question reply: %w", err)
+	}
+	if found && staged.Kind == usage.StagedReplyNotice {
+		return staged, true, nil
+	}
 	if guard, guarded := d.usage.(questionReplySessionGuard); guarded {
 		if err := guard.CheckSessionReplyAllowed(readCtx, meta.ActiveSessionID); err != nil {
 			logUsageFailure(logger, meta, err)
 
 			return usage.StagedReply{}, false, fmt.Errorf("guard question reply session: %w", err)
 		}
-	}
-	staged, found, err := outbox.LoadReply(readCtx, meta.CanonicalMessageID)
-	if err != nil {
-		logUsageFailure(logger, meta, err)
-		return usage.StagedReply{}, false, fmt.Errorf("load exact question reply: %w", err)
 	}
 	return staged, found, nil
 }
@@ -150,13 +219,19 @@ func (d *questionStatusDeps) stageReply(ctx context.Context, logger *slog.Logger
 	staged.UserID = meta.UserID
 	staged.RoomID = meta.RoomID
 	staged.ThreadID, staged.ThreadScope = meta.OutboundThread()
-	if staged.Artifact != nil {
+	if staged.Kind == usage.StagedReplyNotice {
+		staged.ClientRequestID = replyClientRequestID(meta, "reply", staged.ReplyText)
+		staged.ActiveSessionID = ""
+		staged.SessionThreadID = ""
+	} else if staged.Artifact != nil {
 		staged.ClientRequestID = generatedArtifactClientRequestID(meta, staged.Artifact)
 	} else {
 		staged.ClientRequestID = generatedAnswerClientRequestID(meta, staged.ReplyText)
 	}
-	staged.ActiveSessionID = meta.ActiveSessionID
-	staged.SessionThreadID = meta.SessionThreadKey()
+	if staged.Kind != usage.StagedReplyNotice {
+		staged.ActiveSessionID = meta.ActiveSessionID
+		staged.SessionThreadID = meta.SessionThreadKey()
+	}
 	outbox, ok := d.usage.(questionReplyOutbox)
 	if !ok {
 		tokenUsage := cliproxy.TokenUsage{InputTokens: staged.InputTokens, OutputTokens: staged.OutputTokens, TotalTokens: staged.TotalTokens, CachedInput: staged.CachedInput, ReasoningOutput: staged.ReasoningOutput}

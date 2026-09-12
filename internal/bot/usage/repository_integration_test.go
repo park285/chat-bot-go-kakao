@@ -181,6 +181,61 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 	assertDurableThreadBinding(t, pool, first)
 }
 
+//nolint:gocyclo,wsl_v5 // notice의 stage부터 retention까지 단일 DB lifecycle로 검증한다.
+func TestRepositoryPreservesFirstNoticeKindAndPayloadIntegration(t *testing.T) {
+	pool := newUsageTestPool(t)
+	repository := NewRepository(pool)
+	first := StagedReply{
+		CanonicalMessageID: "message:notice-first", UserID: "notice-user", RoomID: "notice-room",
+		ThreadID: "notice-thread", ThreadScope: 2, ClientRequestID: "notice-request",
+		Kind: StagedReplyNotice, ReplyText: "durable preparation notice",
+	}
+
+	staged, err := repository.StageReply(t.Context(), first)
+	if err != nil {
+		t.Fatalf("StageReply(notice) error = %v", err)
+	}
+	if !staged.Persisted || staged.Kind != StagedReplyNotice || staged.ReplyText != first.ReplyText || staged.ClientRequestID != first.ClientRequestID {
+		t.Fatalf("StageReply(notice) = %#v, want exact persisted notice", staged)
+	}
+
+	conflict := StagedReply{
+		CanonicalMessageID: first.CanonicalMessageID, UserID: first.UserID, RoomID: first.RoomID,
+		ClientRequestID: "later-answer-request", Kind: StagedReplyAnswer,
+		ReplyText: "later generated answer", StorageText: "later generated storage", TotalTokens: 19, Model: "later-model",
+	}
+	winner, err := repository.StageReply(t.Context(), conflict)
+	if err != nil {
+		t.Fatalf("StageReply(conflicting answer) error = %v", err)
+	}
+	if winner.Kind != StagedReplyNotice || winner.ReplyText != first.ReplyText || winner.ClientRequestID != first.ClientRequestID || winner.TotalTokens != 0 {
+		t.Fatalf("StageReply(conflicting answer) winner = %#v, want first notice", winner)
+	}
+
+	if markErr := repository.MarkReplyDelivered(t.Context(), first.CanonicalMessageID); markErr != nil {
+		t.Fatalf("MarkReplyDelivered(notice) error = %v", markErr)
+	}
+	if clearErr := repository.ClearReply(t.Context(), first.CanonicalMessageID); clearErr != nil {
+		t.Fatalf("ClearReply(notice) error = %v", clearErr)
+	}
+	loaded, found, err := repository.LoadReply(t.Context(), first.CanonicalMessageID)
+	if err != nil || !found || !loaded.Finalized || loaded.Kind != StagedReplyNotice {
+		t.Fatalf("LoadReply(finalized notice) = %#v, found=%v error=%v", loaded, found, err)
+	}
+	if rows := retentionRowCount(t, pool, "ai_usage_ledger"); rows != 0 {
+		t.Fatalf("AI usage rows after notice delivery = %d, want 0", rows)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE question_reply_outbox SET terminal_at = now() - interval '60 days' WHERE canonical_message_id = $1`, first.CanonicalMessageID); err != nil {
+		t.Fatalf("age finalized notice: %v", err)
+	}
+	if _, err := repository.PruneBefore(t.Context(), time.Now().Add(-30*24*time.Hour), 10); err != nil {
+		t.Fatalf("PruneBefore() finalized notice error = %v", err)
+	}
+	if _, found, err := repository.LoadReply(t.Context(), first.CanonicalMessageID); err != nil || found {
+		t.Fatalf("LoadReply() after notice retention found=%v error=%v", found, err)
+	}
+}
+
 func assertDurableThreadBinding(t *testing.T, pool *pgxpool.Pool, staged StagedReply) {
 	t.Helper()
 

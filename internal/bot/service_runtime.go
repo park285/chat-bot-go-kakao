@@ -90,6 +90,7 @@ func (s *Service) CloseContext(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+//nolint:gocyclo // durable notice preflight를 기존 command routing 앞에서 한 번만 분기한다.
 func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage) {
 	if msg == nil {
 		return
@@ -119,6 +120,13 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage
 
 	if shouldLoadPersonaPreference(parsed) {
 		loadPersonaPreference(ctx, s, meta)
+	}
+
+	if parsed.Accepted && parsed.Kind.IsQuestion() && strings.TrimSpace(parsed.Prompt) != "" &&
+		resumeQuestionPreparationNotice(ctx, s, meta, parsed.Prompt, parsed.Kind) {
+		logIncomingMessage(s.logger, msg, meta, parsed)
+
+		return
 	}
 
 	if s.handleIncomingAttachedImage(ctx, msg, meta, parsed) {

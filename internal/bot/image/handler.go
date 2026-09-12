@@ -326,20 +326,25 @@ func (c Controller) ProcessImageSources(ctx context.Context, meta *types.Message
 		return
 	}
 
-	if c.Deps.Answer == nil || !c.Deps.Answer.SupportsVision() {
-		if c.Deps.Logger != nil {
-			c.Deps.Logger.Info("image_question_vision_unsupported",
-				slog.String("room", meta.RoomID),
-				slog.String("user_id", userID),
-			)
-		}
-
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.vision_unavailable"), types.ReplyPolicy{
+	if c.Deps.Answer == nil {
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.visionUnavailableReply(meta), types.ReplyPolicy{
 			FailureLog: "send_image_vision_unavailable_message_failed",
 		})
 
 		return
 	}
+
+	c.Deps.Answer.RunImageAnswerPipeline(ctx, meta, prompt, func(prepareCtx context.Context) AnswerImagesPreparation {
+		return c.prepareAnswerImages(prepareCtx, meta, sources)
+	})
+}
+
+func (c Controller) prepareAnswerImages(ctx context.Context, meta *types.MessageContext, sources []media.ImageSource) AnswerImagesPreparation {
+	if !c.Deps.Answer.SupportsVision() {
+		return AnswerImagesPreparation{ReplyText: c.visionUnavailableReply(meta)}
+	}
+
+	userID := strings.TrimSpace(meta.UserID)
 
 	if c.Deps.Logger != nil {
 		c.Deps.Logger.Debug("image_download_attempt",
@@ -351,19 +356,12 @@ func (c Controller) ProcessImageSources(ctx context.Context, meta *types.Message
 	results, totalBytes, failedURL, err := c.downloadImageSources(ctx, sources)
 	if err != nil {
 		if errors.Is(err, errFileAnalysisUnsupported) {
-			c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.file_analysis_unsupported"), types.ReplyPolicy{
-				FailureLog: "send_file_analysis_unsupported_message_failed",
-			})
-
-			return
+			return AnswerImagesPreparation{ReplyText: c.Deps.Messages.Get("bot.image.file_analysis_unsupported")}
 		}
 
 		c.Deps.Runtime.LogImageDownloadFailure(userID, err, failedURL)
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.download_failed"), types.ReplyPolicy{
-			FailureLog: "send_image_download_failure_message_failed",
-		})
 
-		return
+		return AnswerImagesPreparation{ReplyText: c.Deps.Messages.Get("bot.image.download_failed")}
 	}
 
 	if c.Deps.Logger != nil {
@@ -375,5 +373,16 @@ func (c Controller) ProcessImageSources(ctx context.Context, meta *types.Message
 		)
 	}
 
-	c.Deps.Answer.RunImageAnswerPipeline(ctx, meta, prompt, results)
+	return AnswerImagesPreparation{Images: results, Ready: true}
+}
+
+func (c Controller) visionUnavailableReply(meta *types.MessageContext) string {
+	if c.Deps.Logger != nil {
+		c.Deps.Logger.Info("image_question_vision_unsupported",
+			slog.String("room", meta.RoomID),
+			slog.String("user_id", strings.TrimSpace(meta.UserID)),
+		)
+	}
+
+	return c.Deps.Messages.Get("bot.image.vision_unavailable")
 }

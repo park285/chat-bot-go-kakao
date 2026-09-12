@@ -2,7 +2,9 @@ package pipeline
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
@@ -18,6 +20,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
 
+var errInvalidGenerationPreparation = errors.New("invalid generation preparation result")
+
 func (s Controller) RunAnswerPipeline(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -29,7 +33,7 @@ func (s Controller) RunAnswerPipeline(
 	s.runPipeline(ctx, meta, promptText, commandKind, generationTimeout, generate)
 }
 
-//nolint:maintidx,wsl_v5,nlreturn // 답변 수명 주기의 단계별 조기 종료를 한곳에서 조율한다.
+//nolint:gocyclo,maintidx,wsl_v5,nlreturn // 답변 수명 주기의 단계별 조기 종료를 한곳에서 조율한다.
 func (s Controller) runPipeline(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -40,25 +44,34 @@ func (s Controller) runPipeline(
 ) {
 	pipelineStartedAt := time.Now()
 	decodedStructuredOutput := s.Deps.Runtime.ShouldUseStructuredOutputs(commandKind)
+	staged, found, err := s.loadQuestionReply(ctx, meta, commandKind)
+	if err != nil {
+		s.Deps.Runtime.HandleQuestionReplyError(ctx, meta, err)
 
-	if err := guard.CheckPrompt(s.Deps.Guard, promptText); err != nil {
-		s.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
+		return
+	}
+	if found && staged.Kind == contracts.StagedReplyNotice {
+		s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "start", nil)
+		(delivery.Coordinator{Deps: s.Deps}).Deliver(ctx, meta, promptText, commandKind, staged)
+
+		return
+	}
+	if guardErr := guard.CheckPrompt(s.Deps.Guard, promptText); guardErr != nil {
+		s.Deps.Runtime.HandleGuardFailure(ctx, meta, guardErr)
 
 		return
 	}
 
 	s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "start", nil)
 
-	if shouldRecordQuestionUsage(commandKind) {
-		staged, found, err := s.Deps.Runtime.LoadQuestionReply(ctx, meta)
-		if err != nil {
-			s.Deps.Runtime.HandleQuestionReplyError(ctx, meta, err)
-			return
-		}
-		if found {
-			(delivery.Coordinator{Deps: s.Deps}).Deliver(ctx, meta, promptText, commandKind, staged)
-			return
-		}
+	if found {
+		(delivery.Coordinator{Deps: s.Deps}).Deliver(ctx, meta, promptText, commandKind, staged)
+
+		return
+	}
+
+	if s.handleGenerationPreparation(ctx, meta, promptText, commandKind) {
+		return
 	}
 
 	composer := s.Deps.Runtime.NewPromptComposer(meta, s.Deps.Prompts, s.Deps.UserTemplates, s.Deps.Guard, s.Deps.Logger)
@@ -134,6 +147,69 @@ func (s Controller) runPipeline(
 	writer := finalization.New(s.Deps.Sessions, s.Deps.MetadataRepo, s.Deps.Metrics, s.Deps.Logger, s.Deps.SessionAppendTimeout)
 
 	_ = writer.Finalize(ctx, meta, promptText, output.StorageText, answerResult.Usage, types.ResolveStoredModel(s.Deps.ChatModel, answerResult.Model))
+}
+
+// handleGenerationPreparation은 생성 전 실패 안내를 exact outbox에 먼저 저장한다.
+// Notice delivery는 일반 생성 답변과 같은 confirmed/unknown 복원 경로를 사용한다.
+func (s Controller) handleGenerationPreparation(
+	ctx context.Context,
+	meta *types.MessageContext,
+	promptText string,
+	commandKind parse.CommandKind,
+) bool {
+	if s.PrepareGeneration == nil {
+		return false
+	}
+
+	prepared := s.PrepareGeneration(ctx)
+	if prepared.Ready {
+		if strings.TrimSpace(prepared.ReplyText) != "" {
+			s.Deps.Runtime.HandleQuestionReplyError(ctx, meta, fmt.Errorf("%w: ready result includes notice text", errInvalidGenerationPreparation))
+
+			return true
+		}
+
+		return false
+	}
+
+	if strings.TrimSpace(prepared.ReplyText) == "" {
+		s.Deps.Runtime.HandleQuestionReplyError(ctx, meta, fmt.Errorf("%w: notice text is blank", errInvalidGenerationPreparation))
+
+		return true
+	}
+
+	staged, err := s.Deps.Runtime.StageQuestionReply(ctx, meta, contracts.StagedReply{
+		Kind:      contracts.StagedReplyNotice,
+		ReplyText: prepared.ReplyText,
+	})
+	if err != nil {
+		s.Deps.Runtime.HandleQuestionReplyError(ctx, meta, err)
+
+		return true
+	}
+
+	(delivery.Coordinator{Deps: s.Deps}).Deliver(ctx, meta, promptText, commandKind, staged)
+
+	return true
+}
+
+// loadQuestionReply는 guard 이전에 durable notice를 식별할 수 있도록 exact outbox를 조회한다.
+// 호출자는 answer/no-row를 기존 guard 뒤에서만 처리한다.
+func (s Controller) loadQuestionReply(
+	ctx context.Context,
+	meta *types.MessageContext,
+	commandKind parse.CommandKind,
+) (contracts.StagedReply, bool, error) {
+	if !shouldRecordQuestionUsage(commandKind) {
+		return contracts.StagedReply{}, false, nil
+	}
+
+	staged, found, err := s.Deps.Runtime.LoadQuestionReply(ctx, meta)
+	if err != nil {
+		return contracts.StagedReply{}, false, fmt.Errorf("load question reply before guard: %w", err)
+	}
+
+	return staged, found, nil
 }
 
 func shouldRecordQuestionUsage(commandKind parse.CommandKind) bool {

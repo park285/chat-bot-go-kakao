@@ -7,6 +7,27 @@
 
 ## 미출시
 
+## v3.0.0 - 2026-09-12
+
+### 호환성이 깨지는 변경
+
+- 이미지 분석 준비 실패 안내를 생성 답변과 구분하는 `question_reply_outbox.reply_kind`를
+  migration `0039`로 추가합니다. required schema는 25열이 되며 이전 binary와 혼합 실행이나
+  단순 rollback을 지원하지 않습니다. Migration 성공 뒤에는 새 schema 호환 binary로
+  roll-forward해야 합니다.
+
+### 수정
+
+- 이미지 질문 재처리가 저장된 답변과 준비 실패 안내를 source 다운로드·vision 호출보다 먼저
+  복원합니다. 전송 결과가 미확정이어도 최초 notice 본문·target·request ID를 유지하고,
+  이미지·provider·prompt guard·session 상태가 바뀐 재처리에서 다른 안내나 LLM 생성을 막습니다.
+- 이미지 다운로드와 vision 생성을 별도 제한 시간으로 실행해 다운로드가 vision 예산을 소진하지
+  않도록 하고, 취소된 다운로드 뒤에도 제한된 저장 context로 notice를 보존합니다.
+
+### 변경
+
+- `iris-client-go/v2`를 검증된 `v2.6.0`으로 갱신합니다.
+
 ## v2.0.3 - 2026-09-11
 
 ### 개선

@@ -17,6 +17,11 @@ func TestQuestionArtifactSchemaIsVerifiedAndRepaired(t *testing.T) {
 		t.Fatalf("read artifact migration: %v", err)
 	}
 
+	noticeMigration, err := migrations.FS.ReadFile("0039_question_reply_notice_kind.sql")
+	if err != nil {
+		t.Fatalf("read notice migration: %v", err)
+	}
+
 	for _, column := range []string{"artifact_format", "artifact_file_name", "artifact_content_type", "artifact_content"} {
 		t.Run(column, func(t *testing.T) {
 			db, pool := newTempDBAndPool(t, dsn)
@@ -35,6 +40,10 @@ func TestQuestionArtifactSchemaIsVerifiedAndRepaired(t *testing.T) {
 
 			if _, reapplyErr := db.Exec(t.Context(), string(migration)); reapplyErr != nil {
 				t.Fatalf("reapply artifact migration: %v", reapplyErr)
+			}
+
+			if _, reapplyErr := db.Exec(t.Context(), string(noticeMigration)); reapplyErr != nil {
+				t.Fatalf("reapply dependent notice constraint: %v", reapplyErr)
 			}
 
 			if verifyErr = dbmigrate.VerifyRequiredSchema(t.Context(), pool); verifyErr != nil {

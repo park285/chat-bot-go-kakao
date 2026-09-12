@@ -18,13 +18,21 @@ type Coordinator struct {
 	Deps contracts.Deps
 }
 
-var ErrArtifactPersistenceRequired = errors.New("generated artifact requires a durable reply outbox")
+var (
+	ErrArtifactPersistenceRequired = errors.New("generated artifact requires a durable reply outbox")
+	ErrNoticePersistenceRequired   = errors.New("preparation notice requires a durable reply outbox")
+)
 
-//nolint:maintidx,nestif,wsl_v5,nlreturn // 전달 상태별 fail-closed 전이를 한곳에서 조율한다.
+//nolint:gocyclo,maintidx,nestif,wsl_v5,nlreturn // 전달 상태별 fail-closed 전이를 한곳에서 조율한다.
 func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, promptText string, commandKind parse.CommandKind, staged contracts.StagedReply) {
 	writer := finalization.New(c.Deps.Sessions, c.Deps.MetadataRepo, c.Deps.Metrics, c.Deps.Logger, c.Deps.SessionAppendTimeout)
 
 	if !staged.Persisted {
+		if staged.Kind == contracts.StagedReplyNotice {
+			c.Deps.Runtime.HandleQuestionReplyError(ctx, meta, ErrNoticePersistenceRequired)
+
+			return
+		}
 		if staged.Artifact != nil {
 			c.Deps.Runtime.HandleQuestionReplyError(ctx, meta, ErrArtifactPersistenceRequired)
 
@@ -38,6 +46,9 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 		return
 	}
 	if staged.Finalized || staged.Canceled {
+		if staged.Kind == contracts.StagedReplyNotice {
+			return
+		}
 		if err := writer.CleanupStagedMarker(ctx, staged); err != nil {
 			c.reportSessionMarkerCleanupFailure(ctx, err)
 		}
@@ -50,7 +61,7 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 	}
 
 	if !staged.Delivered {
-		mention := ShouldMention(commandKind)
+		mention := staged.Kind != contracts.StagedReplyNotice && ShouldMention(commandKind)
 		if shouldSendSeparateResponseMention(mention, staged.Artifact != nil) {
 			c.Deps.Runtime.SendResponseMention(ctx, meta, "send_answer_mention_failed")
 		}
@@ -77,7 +88,7 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 	}
 
 	c.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "reply_sent", nil)
-	if !writer.FinalizeStaged(ctx, staged, promptText) {
+	if staged.Kind != contracts.StagedReplyNotice && !writer.FinalizeStaged(ctx, staged, promptText) {
 		c.Deps.Runtime.ReportQuestionUsageFailure(ctx)
 		return
 	}
@@ -86,6 +97,10 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 		// ambiguous commit도 다음 retry에서 terminal 상태를 읽어 side effect를 건너뛴다.
 		c.Deps.Runtime.ReportQuestionUsageFailure(ctx)
 
+		return
+	}
+
+	if staged.Kind == contracts.StagedReplyNotice {
 		return
 	}
 

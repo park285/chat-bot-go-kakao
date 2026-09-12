@@ -41,6 +41,10 @@ func sendAnswerConfirmed(ctx context.Context, s *Service, meta *types.MessageCon
 }
 
 func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.MessageContext, staged contracts.StagedReply, mention bool) (contracts.DeliveryOutcome, bool) {
+	if staged.Kind == contracts.StagedReplyNotice {
+		return sendStagedNoticeConfirmed(ctx, s, staged)
+	}
+
 	if staged.Artifact != nil {
 		return sendStagedArtifactConfirmed(ctx, s, staged)
 	}
@@ -75,6 +79,34 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 			slog.String("iris_error_code", iris.HTTPErrorCode(err)),
 		)
 	}
+	return mapDeliveryOutcome(outcome), false
+}
+
+func sendStagedNoticeConfirmed(ctx context.Context, s *Service, staged contracts.StagedReply) (contracts.DeliveryOutcome, bool) {
+	command := types.ReplyCommand{
+		RoomID: staged.RoomID, Message: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
+		ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
+	}
+	outcome, err := s.irisClient.SendReplyConfirmed(replyContext(ctx), command)
+	confirmed := outcome == irisreply.DeliveryFresh || outcome == irisreply.DeliveryDuplicate
+	if err == nil && confirmed {
+		return mapDeliveryOutcome(outcome), true
+	}
+
+	if s.logger != nil {
+		statusCode := 0
+		if httpErr, ok := errors.AsType[*iris.HTTPError](err); ok && httpErr != nil {
+			statusCode = httpErr.StatusCode
+		}
+		s.logger.Error("send_question_notice_failed",
+			slog.String("room", staged.RoomID),
+			slog.String("client_request_id", staged.ClientRequestID),
+			slog.String("delivery_outcome", outcome.String()),
+			slog.Int("http_status", statusCode),
+			slog.String("iris_error_code", iris.HTTPErrorCode(err)),
+		)
+	}
+
 	return mapDeliveryOutcome(outcome), false
 }
 

@@ -107,6 +107,7 @@ func (r serviceAnswerRuntime) StageQuestionReply(ctx context.Context, meta *type
 		ReplyText: staged.ReplyText, StorageText: staged.StorageText, Artifact: staged.Artifact.Clone(),
 		InputTokens: staged.Usage.InputTokens, OutputTokens: staged.Usage.OutputTokens, TotalTokens: staged.Usage.TotalTokens,
 		CachedInput: staged.Usage.CachedInput, ReasoningOutput: staged.Usage.ReasoningOutput, Model: staged.Model,
+		Kind: usage.StagedReplyKind(staged.Kind),
 	})
 	if err == nil && result.Canceled && result.ActiveSessionID != "" {
 		err = usage.ErrSessionDeleted
@@ -121,6 +122,7 @@ func stagedReplyToAnswer(staged usage.StagedReply) contracts.StagedReply {
 		ReplyText:          staged.ReplyText, StorageText: staged.StorageText, Artifact: staged.Artifact.Clone(),
 		UserID: staged.UserID, RoomID: staged.RoomID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope, ClientRequestID: staged.ClientRequestID,
 		ActiveSessionID: staged.ActiveSessionID, SessionThreadID: staged.SessionThreadID,
+		Kind:  contracts.StagedReplyKind(staged.Kind),
 		Usage: cliproxy.TokenUsage{InputTokens: staged.InputTokens, OutputTokens: staged.OutputTokens, TotalTokens: staged.TotalTokens, CachedInput: staged.CachedInput, ReasoningOutput: staged.ReasoningOutput},
 		Model: staged.Model, Delivered: staged.Delivered, Blocked: staged.Blocked,
 		Finalized: staged.Finalized, Canceled: staged.Canceled, Persisted: staged.Persisted,

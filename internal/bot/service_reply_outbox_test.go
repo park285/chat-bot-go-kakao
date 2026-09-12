@@ -186,7 +186,7 @@ func TestSendStagedAnswerConfirmedCarriesMentionOnMarkdownReply(t *testing.T) {
 	}
 }
 
-func TestLoadQuestionReplyRejectsPendingSessionDeletionBeforeOutboxLoad(t *testing.T) {
+func TestLoadQuestionReplyChecksNoticeBeforePendingSessionDeletion(t *testing.T) {
 	outbox := &deletingSessionOutbox{guardErr: usage.ErrSessionDeletionInProgress}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
 	svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
@@ -197,8 +197,8 @@ func TestLoadQuestionReplyRejectsPendingSessionDeletionBeforeOutboxLoad(t *testi
 	if !errors.Is(err, usage.ErrSessionDeletionInProgress) || found {
 		t.Fatalf("loadQuestionReply() found=%v error=%v, want pending deletion failure", found, err)
 	}
-	if outbox.loadCalls != 0 {
-		t.Fatalf("LoadReply() calls = %d, want early guard before load/generation", outbox.loadCalls)
+	if outbox.loadCalls != 1 {
+		t.Fatalf("LoadReply() calls = %d, want notice lookup before session guard", outbox.loadCalls)
 	}
 }
 
@@ -229,7 +229,7 @@ func TestSessionDeletionGuardTerminatesQuestionBeforeGeneration(t *testing.T) {
 
 			(answerpipeline.Controller{Deps: answerDepsVal(svc)}).HandleAsk(t.Context(), meta, "stale session question")
 
-			if generator.calls != 0 || outbox.loadCalls != 0 || outbox.stageCalls != 0 {
+			if generator.calls != 0 || outbox.loadCalls != 1 || outbox.stageCalls != 0 {
 				t.Fatalf("calls generator=%d load=%d stage=%d, want generation/persistence skipped", generator.calls, outbox.loadCalls, outbox.stageCalls)
 			}
 			if retryReports != 0 || permanentReports != 1 {
@@ -360,5 +360,34 @@ func TestStageQuestionReplySnapshotsSessionDestination(t *testing.T) {
 	converted := stagedReplyToAnswer(result)
 	if converted.CanonicalMessageID != "message:snapshot" || converted.ActiveSessionID != outbox.staged.ActiveSessionID || converted.SessionThreadID != outbox.staged.SessionThreadID {
 		t.Fatalf("answer staged snapshot = %#v, want repository snapshot", converted)
+	}
+}
+
+func TestStageQuestionReplyNoticeClearsGenerationEffectsAndPreservesKind(t *testing.T) {
+	outbox := &snapshotOutbox{}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
+	svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
+	meta := &types.MessageContext{
+		CanonicalMessageID: "message:notice-snapshot", UserID: noticeTestUserID, RoomID: "notice-room",
+		ThreadID: "notice-thread", ThreadScope: 2, ActiveSessionID: "session-must-not-be-used",
+	}
+	const notice = "preparation failed"
+
+	result, err := stageQuestionReply(t.Context(), svc, meta, usage.StagedReply{
+		Kind: usage.StagedReplyNotice, ReplyText: notice,
+	})
+	if err != nil {
+		t.Fatalf("stageQuestionReply(notice) error = %v", err)
+	}
+
+	if outbox.staged.Kind != usage.StagedReplyNotice || outbox.staged.ActiveSessionID != "" || outbox.staged.SessionThreadID != "" {
+		t.Fatalf("staged notice = %#v, want explicit kind without session effects", outbox.staged)
+	}
+	if outbox.staged.ClientRequestID != replyClientRequestID(meta, "reply", notice) {
+		t.Fatalf("notice request id = %q, want canonical reply id", outbox.staged.ClientRequestID)
+	}
+	converted := stagedReplyToAnswer(result)
+	if converted.Kind != contracts.StagedReplyNotice || converted.ReplyText != notice {
+		t.Fatalf("converted notice = %#v, want preserved kind and body", converted)
 	}
 }

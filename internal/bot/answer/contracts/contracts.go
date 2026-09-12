@@ -63,6 +63,22 @@ const (
 	DeliveryConflict
 )
 
+// StagedReplyKind는 outbox payload가 session exchange를 남기는 답변인지 notice인지 구분한다.
+// Zero value는 기존 answer 계약이다.
+type StagedReplyKind uint8
+
+const (
+	StagedReplyAnswer StagedReplyKind = iota
+	StagedReplyNotice
+)
+
+// GenerationPreparation은 생성 입력 준비 결과를 나타낸다.
+// Ready가 false이면 ReplyText를 durable notice로 stage한 뒤 생성을 종료한다.
+type GenerationPreparation struct {
+	ReplyText string
+	Ready     bool
+}
+
 type StagedReply struct {
 	CanonicalMessageID string
 	ReplyText          string
@@ -75,6 +91,7 @@ type StagedReply struct {
 	ClientRequestID    string
 	ActiveSessionID    string
 	SessionThreadID    string
+	Kind               StagedReplyKind
 	Usage              cliproxy.TokenUsage
 	Model              string
 	Delivered          bool

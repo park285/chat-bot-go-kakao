@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"testing"
+	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
 
@@ -14,6 +15,7 @@ import (
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -76,15 +78,26 @@ func TestServiceRejectsType18NonImageWithoutLLMForDirectAndReferencedPaths(t *te
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{
 				MediaClient: client,
 			})
+
+			outbox := &imageNoticeOutbox{}
+
+			svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
 			testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
-			svc.HandleIncoming(withInlineCommandJobs(t.Context()), type18ServiceMessage(test.referenced))
+			message := type18ServiceMessage(test.referenced)
+
+			message.CanonicalMessageID = "message:type18-notice:" + test.name
+			svc.HandleIncoming(withInlineCommandJobs(t.Context()), message)
 
 			if generator.calls != 0 {
 				t.Fatalf("generator calls = %d, want 0", generator.calls)
 			}
 
 			assertSingleReply(t, replier.messages, "file_analysis_unsupported")
+
+			if outbox.staged.Kind != usage.StagedReplyNotice {
+				t.Fatalf("staged reply kind = %v, want notice", outbox.staged.Kind)
+			}
 
 			if client.calls != 1 {
 				t.Fatalf("media broker calls = %d, want 1", client.calls)

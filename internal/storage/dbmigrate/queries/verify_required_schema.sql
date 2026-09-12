@@ -218,8 +218,8 @@ required(name, present) AS (
               AND index_row.indisvalid AND index_row.indisready
               AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(applied_at, canonical_message_id)') > 0)),
         ('column question_reply_outbox exact payload contract',
-            (SELECT count(column_name) FROM information_schema.columns
-             WHERE table_schema = 'public' AND table_name = 'question_reply_outbox') = 24
+	            (SELECT count(column_name) FROM information_schema.columns
+	             WHERE table_schema = 'public' AND table_name = 'question_reply_outbox') = 25
             AND NOT EXISTS (
             SELECT 1 FROM (VALUES
                 ('canonical_message_id', 'text', 'NO'), ('user_id', 'text', 'NO'),
@@ -231,7 +231,8 @@ required(name, present) AS (
                 ('artifact_content_type', 'text', 'NO'), ('artifact_content', 'bytea', 'NO'),
                 ('input_tokens', 'int8', 'NO'), ('output_tokens', 'int8', 'NO'),
                 ('total_tokens', 'int8', 'NO'), ('cached_input_tokens', 'int8', 'NO'),
-                ('reasoning_output_tokens', 'int8', 'NO'), ('model', 'text', 'NO'),
+	                ('reasoning_output_tokens', 'int8', 'NO'), ('model', 'text', 'NO'),
+	                ('reply_kind', 'text', 'NO'),
                 ('state', 'text', 'NO'), ('created_at', 'timestamptz', 'NO'),
                 ('delivered_at', 'timestamptz', 'YES'), ('terminal_at', 'timestamptz', 'YES')
             ) AS expected(column_name, udt_name, is_nullable)
@@ -257,21 +258,46 @@ required(name, present) AS (
                 ('question_reply_outbox_state_valid'),
                 ('question_reply_outbox_delivery_time_consistent'),
                 ('question_reply_outbox_terminal_time_consistent'),
-                ('question_reply_outbox_artifact_consistent')
+	                ('question_reply_outbox_artifact_consistent'),
+	                ('question_reply_outbox_kind_valid'),
+	                ('question_reply_outbox_notice_no_effects')
             ) AS expected(constraint_name)
             LEFT JOIN pg_constraint AS actual
               ON actual.conrelid = to_regclass('public.question_reply_outbox')
              AND actual.conname = expected.constraint_name
              AND actual.convalidated
             WHERE actual.oid IS NULL)),
-        ('constraint public.question_reply_outbox terminal states contract', EXISTS (
+	        ('constraint public.question_reply_outbox terminal states contract', EXISTS (
             SELECT 1
             FROM pg_constraint
             WHERE conrelid = to_regclass('public.question_reply_outbox')
               AND conname = 'question_reply_outbox_state_valid'
               AND convalidated
               AND strpos(lower(pg_get_constraintdef(oid)), '''finalized''') > 0
-              AND strpos(lower(pg_get_constraintdef(oid)), '''canceled''') > 0)),
+	              AND strpos(lower(pg_get_constraintdef(oid)), '''canceled''') > 0)),
+	        ('column public.question_reply_outbox reply kind default contract', EXISTS (
+	            SELECT 1
+	            FROM information_schema.columns
+	            WHERE table_schema = 'public'
+	              AND table_name = 'question_reply_outbox'
+	              AND column_name = 'reply_kind'
+	              AND column_default = '''answer''::text')),
+	        ('constraint public.question_reply_outbox notice kind contract', EXISTS (
+	            SELECT 1
+	            FROM pg_constraint
+	            WHERE conrelid = to_regclass('public.question_reply_outbox')
+	              AND conname = 'question_reply_outbox_kind_valid'
+	              AND convalidated
+	              AND pg_get_constraintdef(oid) =
+	                  'CHECK ((reply_kind = ANY (ARRAY[''answer''::text, ''notice''::text])))')),
+	        ('constraint public.question_reply_outbox notice no effects contract', EXISTS (
+	            SELECT 1
+	            FROM pg_constraint
+	            WHERE conrelid = to_regclass('public.question_reply_outbox')
+	              AND conname = 'question_reply_outbox_notice_no_effects'
+	              AND convalidated
+	              AND pg_get_constraintdef(oid) =
+	                  'CHECK (((reply_kind <> ''notice''::text) OR ((storage_text = ''''::text) AND (artifact_format = ''''::text) AND (artifact_file_name = ''''::text) AND (artifact_content_type = ''''::text) AND (octet_length(artifact_content) = 0) AND (input_tokens = 0) AND (output_tokens = 0) AND (total_tokens = 0) AND (cached_input_tokens = 0) AND (reasoning_output_tokens = 0) AND (model = ''''::text) AND (active_session_id = ''''::text) AND (session_thread_id = ''''::text))))')),
         ('column session_deletion_tombstones contract', NOT EXISTS (
             SELECT 1 FROM (VALUES
                 ('session_id', 'text', 'NO'), ('state', 'text', 'NO'),

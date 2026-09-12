@@ -48,6 +48,10 @@ func TestWebhookInboxDeadResolutionMigrationPreservesRowsAndReapplies(t *testing
 		}
 	}
 
+	if _, err := db.Exec(t.Context(), readMigrationSQL(t, "0039_question_reply_notice_kind.sql")); err != nil {
+		t.Fatalf("apply following notice migration: %v", err)
+	}
+
 	if err := db.QueryRow(t.Context(), `SELECT jsonb_agg(
 		to_jsonb(inbox) - ARRAY['resolved_at', 'resolved_by', 'resolution_disposition'] ORDER BY id
 	)::text FROM webhook_inbox AS inbox`).Scan(&after); err != nil {

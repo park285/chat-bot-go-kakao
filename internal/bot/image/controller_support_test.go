@@ -95,6 +95,8 @@ func newImageControllerHarness(t *testing.T) *imageControllerHarness {
 		downloadResult: &types.ImageDownloadResult{Data: []byte("image-bytes"), MIMEType: "image/jpeg"},
 	}
 
+	h.answer.sendNotice = func(message string) { h.replies = append(h.replies, message) }
+
 	h.logger = slog.New(slog.NewJSONHandler(&h.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
 	return h
@@ -315,18 +317,30 @@ type imageAnswerCall struct {
 }
 
 type stubImageAnswerBridge struct {
-	mu       sync.Mutex
-	calls    []imageAnswerCall
-	started  chan struct{}
-	block    chan struct{}
-	noVision bool
+	mu         sync.Mutex
+	calls      []imageAnswerCall
+	started    chan struct{}
+	block      chan struct{}
+	noVision   bool
+	sendNotice func(string)
 }
 
 func (a *stubImageAnswerBridge) SupportsVision() bool {
 	return !a.noVision
 }
 
-func (a *stubImageAnswerBridge) RunImageAnswerPipeline(_ context.Context, meta *types.MessageContext, prompt string, images []types.ImageDownloadResult) {
+func (a *stubImageAnswerBridge) RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, prepare PrepareAnswerImages) {
+	prepared := prepare(ctx)
+	if !prepared.Ready {
+		if a.sendNotice != nil {
+			a.sendNotice(prepared.ReplyText)
+		}
+
+		return
+	}
+
+	images := prepared.Images
+
 	a.mu.Lock()
 
 	var (

@@ -162,6 +162,109 @@ func TestRunPipeline_UsageFailureDoesNotSuppressConfirmedAnswer(t *testing.T) {
 	assert.Equal(t, 1, runtime.usageFailureReports, "reserve failure must reopen durable processing for retry")
 }
 
+func TestRunPipeline_PreparationNoticeUsesDurableDeliveryWithoutGenerationEffects(t *testing.T) {
+	t.Parallel()
+
+	runtime := &stubRuntime{}
+	sessions := &stubSessionStore{}
+	ctrl := Controller{
+		Deps: contracts.Deps{
+			Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger(),
+		},
+		PrepareGeneration: func(context.Context) contracts.GenerationPreparation {
+			return contracts.GenerationPreparation{ReplyText: "durable preparation notice"}
+		},
+	}
+	generationCalls := 0
+
+	ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAskImage, time.Second,
+		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+			generationCalls++
+
+			return cliproxy.CompletionResult{}, nil
+		})
+
+	assert.Zero(t, generationCalls)
+	require.Len(t, runtime.sentStaged, 1)
+	assert.Equal(t, contracts.StagedReplyNotice, runtime.sentStaged[0].Kind)
+	assert.Equal(t, "durable preparation notice", runtime.sentStaged[0].ReplyText)
+	assert.False(t, runtime.mentionSent)
+	assert.False(t, runtime.responseMentionSent)
+	assert.Zero(t, sessions.appendCalls)
+	assert.Zero(t, sessions.managedCalls)
+	assert.Zero(t, sessions.cleanupCalls)
+	assert.Equal(t, 1, runtime.clearCalls)
+}
+
+func TestRunPipeline_StoredNoticeBypassesChangedPromptGuard(t *testing.T) {
+	t.Parallel()
+
+	staged := contracts.StagedReply{
+		CanonicalMessageID: "message:stored-notice", Kind: contracts.StagedReplyNotice,
+		ReplyText: "stored preparation notice", ClientRequestID: "stored-request", Persisted: true,
+	}
+	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
+	ctrl := Controller{
+		Deps: contracts.Deps{
+			Runtime: runtime, Sessions: &stubSessionStore{},
+			Guard: &stubGuard{err: errors.New("changed policy blocks original prompt")}, Metrics: &stubMetrics{}, Logger: testLogger(),
+		},
+		PrepareGeneration: func(context.Context) contracts.GenerationPreparation {
+			t.Fatal("stored notice must not prepare generation inputs")
+
+			return contracts.GenerationPreparation{}
+		},
+	}
+
+	ctrl.runPipeline(t.Context(), testMeta(), "now blocked prompt", parse.CommandAskImage, time.Second,
+		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+			t.Fatal("stored notice must not generate")
+
+			return cliproxy.CompletionResult{}, nil
+		})
+
+	require.Equal(t, []contracts.StagedReply{staged}, runtime.sentStaged)
+	assert.Empty(t, runtime.guardFailures)
+	assert.Equal(t, 1, runtime.clearCalls)
+}
+
+func TestRunPipeline_InvalidPreparationFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name     string
+		prepared contracts.GenerationPreparation
+	}{
+		{name: "ready with notice", prepared: contracts.GenerationPreparation{Ready: true, ReplyText: "ambiguous"}},
+		{name: "failure without notice", prepared: contracts.GenerationPreparation{}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			runtime := &stubRuntime{}
+			ctrl := Controller{
+				Deps: contracts.Deps{Runtime: runtime, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()},
+				PrepareGeneration: func(context.Context) contracts.GenerationPreparation {
+					return test.prepared
+				},
+			}
+			generationCalls := 0
+
+			ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAskImage, time.Second,
+				func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+					generationCalls++
+
+					return cliproxy.CompletionResult{}, nil
+				})
+
+			assert.Zero(t, generationCalls)
+			assert.Empty(t, runtime.sentStaged)
+			require.Len(t, runtime.questionReplyErrors, 1)
+			require.ErrorIs(t, runtime.questionReplyErrors[0], errInvalidGenerationPreparation)
+		})
+	}
+}
+
 func TestShouldRecordQuestionUsageAllowlist(t *testing.T) {
 	for _, kind := range []parse.CommandKind{parse.CommandAsk, parse.CommandAskImage} {
 		if !shouldRecordQuestionUsage(kind) {
