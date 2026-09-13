@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# 임시 Git 저장소에는 호출자의 -c 훅·설정 override를 상속하지 않는다.
+unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/go-tooling.sh"
 
