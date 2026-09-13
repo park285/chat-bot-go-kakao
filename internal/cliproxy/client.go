@@ -13,6 +13,8 @@ import (
 	"github.com/openai/openai-go/v3/shared"
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
 func breakerExcludedDomainErrors() []error {
@@ -26,6 +28,7 @@ func breakerExcludedDomainErrors() []error {
 }
 
 type Client struct {
+	recorder           analytics.Recorder
 	openai             *openai.Client
 	streamOpenai       *openai.Client // 스트리밍 전용 클라이언트
 	streamHTTP         *http.Client
@@ -89,6 +92,7 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64,
 	responsesPreset, responsesPresetErr := newResponsesPreset(normalizedBaseURL, strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), nonStreamHTTP, resolvedProvider)
 
 	return &Client{
+		recorder:           normalizedOpt.Recorder,
 		openai:             &client,
 		streamOpenai:       &streamClient,
 		streamHTTP:         streamHTTP,
@@ -114,7 +118,11 @@ func (c *Client) ResponsesPresetErr() error {
 	return c.responsesPresetErr
 }
 
-func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
+func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (observedResult CompletionResult, observedErr error) {
+	finish := c.observeCompletion(ctx, req, "generation")
+
+	defer func() { finish(observedResult, observedErr) }()
+
 	if c != nil && c.usesChatCompletions() {
 		output, err := c.completeChatCompletions(ctx, req)
 		if err != nil {
@@ -141,10 +149,14 @@ func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (Completi
 	return output, nil
 }
 
-func (c *Client) GenerateImage(ctx context.Context, req *ImageGenerationRequest) (*ImageGenerationResult, error) {
+func (c *Client) GenerateImage(ctx context.Context, req *ImageGenerationRequest) (observedResult *ImageGenerationResult, observedErr error) {
 	if c == nil {
 		return nil, errors.New("cliproxy client is nil")
 	}
+
+	finish := c.observeImage(ctx, req, "image_generation")
+
+	defer func() { finish(observedResult, observedErr) }()
 
 	if c.provider != providerOpenAIResponses {
 		return nil, errors.New("cliproxy image generation requires responses provider")
@@ -206,7 +218,11 @@ func (c *Client) resolvedModel(req *CompletionRequest) string {
 	return strings.TrimSpace(c.defaultModel)
 }
 
-func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onFirstToken FirstTokenFunc) (CompletionResult, error) {
+func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onFirstToken FirstTokenFunc) (observedResult CompletionResult, observedErr error) {
+	finish := c.observeCompletion(ctx, req, "generation_stream")
+
+	defer func() { finish(observedResult, observedErr) }()
+
 	if c != nil && c.usesChatCompletions() {
 		output, err := c.completeStreamChatCompletions(ctx, req, onFirstToken)
 		if err != nil {

@@ -13,6 +13,8 @@ import (
 	"github.com/park285/shared-go/v2/pkg/panicguard"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
 var errMaintenanceDeadline = errors.New("webhook inbox maintenance deadline exceeded")
@@ -238,6 +240,13 @@ func (r *Runtime) runMaintenanceIfDue(ctx context.Context, now time.Time) {
 	r.runMaintenanceCleaner(ctx, cleanerBudget, "stale_sweep", func(cleanerCtx context.Context) {
 		r.sweepStaleRows(cleanerCtx, now)
 	})
+	r.runMaintenanceCleaner(ctx, cleanerBudget, "analytics_prune", func(cleanerCtx context.Context) {
+		if r.config.Analytics != nil {
+			if err := r.config.Analytics.Prune(cleanerCtx); err != nil && !isContextDone(err) {
+				r.logger.Warn("admin_analytics_prune_failed")
+			}
+		}
+	})
 	r.runMaintenanceCleaner(ctx, cleanerBudget, "terminal_prune", func(cleanerCtx context.Context) {
 		r.pruneTerminalRowsIfDue(cleanerCtx, now)
 	})
@@ -342,6 +351,8 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 
 		return
 	}
+
+	runCtx = context.WithValue(runCtx, analyticsObservationKey{}, analytics.Start("chatbot", "webhook", "", "request"))
 
 	message := item.Message
 

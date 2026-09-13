@@ -10,6 +10,7 @@ import (
 	"google.golang.org/genai"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
 var (
@@ -18,20 +19,35 @@ var (
 )
 
 type streamedResponse struct {
-	completion cliproxy.CompletionResult
-	grounding  *genai.GroundingMetadata
+	completion    cliproxy.CompletionResult
+	grounding     *genai.GroundingMetadata
+	usageReported bool
 }
 
-func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) (result cliproxy.CompletionResult, resultErr error) {
+	if c == nil {
+		return result, errors.New("vertex client is nil")
+	}
+
+	observation := analytics.Start("vertex", c.model, c.region, analytics.Operation(ctx, "generation"))
+
+	var usageReported bool
+
+	defer func() { observation.Finish(ctx, c.recorder, observedUsage(result.Usage, usageReported), resultErr) }()
+
 	built, err := c.buildGenerationRequest(req)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("build vertex ai completion request: %w", err)
 	}
 
+	observation.Model = built.model
+
 	response, err := c.models.GenerateContent(ctx, built.model, built.contents, built.config)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("generate vertex ai content: %w", sanitizeProviderError(err))
 	}
+
+	usageReported = response != nil && response.UsageMetadata != nil
 
 	result, finishReason, _, parseErr := parseResponseChunk(response, built.model)
 	if parseErr != nil {
@@ -49,17 +65,32 @@ func (c *Client) CompleteStream(
 	ctx context.Context,
 	req *cliproxy.CompletionRequest,
 	onFirstToken cliproxy.FirstTokenFunc,
-) (cliproxy.CompletionResult, error) {
+) (result cliproxy.CompletionResult, resultErr error) {
+	if c == nil {
+		return result, errors.New("vertex client is nil")
+	}
+
+	observation := analytics.Start("vertex", c.model, c.region, analytics.Operation(ctx, "generation_stream"))
+
+	var usageReported bool
+
+	defer func() { observation.Finish(ctx, c.recorder, observedUsage(result.Usage, usageReported), resultErr) }()
+
 	built, err := c.buildGenerationRequest(req)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("build vertex ai streaming request: %w", err)
 	}
+
+	observation.Model = built.model
 
 	streamed, err := consumeStream(
 		c.models.GenerateContentStream(ctx, built.model, built.contents, built.config),
 		built.model,
 		onFirstToken,
 	)
+
+	usageReported = streamed.usageReported
+
 	if err != nil {
 		return streamed.completion, fmt.Errorf("consume vertex ai stream: %w", err)
 	}
@@ -96,15 +127,20 @@ func consumeStream(
 		finishReason  genai.FinishReason
 		grounding     *genai.GroundingMetadata
 		firstObserved bool
+		usageReported bool
 	)
 
 	result.Model = fallbackModel
 
 	for response, streamErr := range sequence {
+		if response != nil && response.UsageMetadata != nil {
+			usageReported = true
+		}
+
 		if streamErr != nil {
 			result.Text = strings.TrimSpace(textBuilder.String())
 
-			return streamedResponse{completion: result, grounding: grounding}, fmt.Errorf(
+			return streamedResponse{completion: result, grounding: grounding, usageReported: usageReported}, fmt.Errorf(
 				"stream vertex ai content: %w",
 				sanitizeProviderError(streamErr),
 			)
@@ -114,7 +150,7 @@ func consumeStream(
 		if err != nil {
 			result.Text = strings.TrimSpace(textBuilder.String())
 
-			return streamedResponse{completion: result, grounding: grounding}, fmt.Errorf("parse vertex ai stream chunk: %w", err)
+			return streamedResponse{completion: result, grounding: grounding, usageReported: usageReported}, fmt.Errorf("parse vertex ai stream chunk: %w", err)
 		}
 
 		if chunk.Text != "" {
@@ -148,10 +184,10 @@ func consumeStream(
 
 	result.Text = strings.TrimSpace(textBuilder.String())
 	if err := validateCompletedResponse(result, finishReason); err != nil {
-		return streamedResponse{completion: result, grounding: grounding}, fmt.Errorf("validate vertex ai stream: %w", err)
+		return streamedResponse{completion: result, grounding: grounding, usageReported: usageReported}, fmt.Errorf("validate vertex ai stream: %w", err)
 	}
 
-	return streamedResponse{completion: result, grounding: grounding}, nil
+	return streamedResponse{completion: result, grounding: grounding, usageReported: usageReported}, nil
 }
 
 func parseResponseChunk(

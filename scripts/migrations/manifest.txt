@@ -37,3 +37,4 @@
 0037 0037_mention_inbox_source_context.sql
 0038 0038_webhook_inbox_dead_resolution.sql
 0039 0039_question_reply_notice_kind.sql
+0040 0040_admin_ai_observations.sql

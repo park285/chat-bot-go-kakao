@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
@@ -54,7 +55,7 @@ func (client *CompletionAdapter) Complete(ctx context.Context, req CompletionReq
 		}
 	}
 
-	res, err := client.client.Complete(ctx, outReq)
+	res, err := client.client.Complete(analytics.WithOperation(ctx, "context_memory"), outReq)
 	if err != nil {
 		return CompletionResult{}, fmt.Errorf("complete provider request: %w", err)
 	}

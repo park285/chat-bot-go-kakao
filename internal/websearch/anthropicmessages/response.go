@@ -57,6 +57,10 @@ type contentBlock struct {
 }
 
 type usage struct {
+	InputTokens   *int64           `json:"input_tokens"`
+	OutputTokens  *int64           `json:"output_tokens"`
+	CachedInput   int64            `json:"cache_read_input_tokens"`
+	CacheWrite    int64            `json:"cache_creation_input_tokens"`
 	ServerToolUse *serverToolUsage `json:"server_tool_use"`
 }
 

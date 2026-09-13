@@ -52,4 +52,5 @@ func (r *Runtime) finalize(ctx context.Context, item Item, outcome workerpool.Jo
 	}
 
 	r.recordFinalize(outcome, transition, err)
+	r.recordAnalytics(ctx, outcome, transition, err, handlerRan)
 }

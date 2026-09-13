@@ -1,0 +1,49 @@
+WITH scoped AS (
+    SELECT *,
+           CASE WHEN operation = 'request' THEN 'requests' ELSE 'calls' END AS kind,
+           date_bin(make_interval(secs => $3::double precision), started_at, '2000-01-01 UTC'::timestamptz) AS bucket
+    FROM admin_ai_observations
+    WHERE started_at >= $1 AND started_at < $2
+), aggregates AS (
+    SELECT kind, bucket, provider, model, operation,
+           CASE WHEN grouping(bucket) = 0 THEN 'series'
+                WHEN grouping(provider) = 0 THEN 'groups' ELSE 'summary' END AS level,
+           jsonb_build_object(
+               'count', count(*),
+               'succeeded', count(*) FILTER (WHERE outcome = 'succeeded'),
+               'failed', count(*) FILTER (WHERE outcome = 'failed'),
+               'canceled', count(*) FILTER (WHERE outcome = 'canceled'),
+               'unknown', count(*) FILTER (WHERE outcome = 'unknown'),
+               'averageMs', round(avg(duration_ms), 2),
+               'p95Ms', percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms),
+               'inputTokens', coalesce(sum(input_tokens) FILTER (WHERE usage_reported), 0),
+               'outputTokens', coalesce(sum(output_tokens) FILTER (WHERE usage_reported), 0),
+               'cachedInputTokens', coalesce(sum(cached_input_tokens) FILTER (WHERE usage_reported), 0),
+               'cacheWriteTokens', coalesce(sum(cache_write_tokens) FILTER (WHERE usage_reported), 0),
+               'reasoningOutputTokens', coalesce(sum(reasoning_output_tokens) FILTER (WHERE usage_reported), 0),
+               'usageReported', count(*) FILTER (WHERE usage_reported),
+               'estimatedCostUsd', (sum(estimated_cost_nanousd) / 1000000000)::text,
+               'costComplete', count(*) FILTER (WHERE cost_complete),
+               'searchRequests', sum(search_requests)
+           ) AS metrics
+    FROM scoped
+    GROUP BY GROUPING SETS ((kind), (kind, bucket), (kind, provider, model, operation))
+), empty_metrics AS (
+    SELECT '{"count":0,"succeeded":0,"failed":0,"canceled":0,"unknown":0,"averageMs":null,"p95Ms":null,"inputTokens":0,"outputTokens":0,"cachedInputTokens":0,"cacheWriteTokens":0,"reasoningOutputTokens":0,"usageReported":0,"estimatedCostUsd":null,"costComplete":0,"searchRequests":0}'::jsonb AS value
+), groups AS (
+    SELECT provider, model, operation, metrics FROM aggregates
+    WHERE level = 'groups' AND kind = 'calls'
+    ORDER BY provider, model, operation
+    LIMIT 65
+)
+SELECT jsonb_build_object(
+    'availableSince', (SELECT (extract(epoch FROM min(started_at))*1000)::bigint FROM admin_ai_observations),
+    'calls', coalesce((SELECT metrics FROM aggregates WHERE level = 'summary' AND kind = 'calls'), (SELECT value FROM empty_metrics)),
+    'requests', coalesce((SELECT metrics FROM aggregates WHERE level = 'summary' AND kind = 'requests'), (SELECT value FROM empty_metrics)),
+    'series', coalesce((SELECT jsonb_agg(jsonb_build_object('at', (extract(epoch FROM bucket)*1000)::bigint, 'metrics', metrics) ORDER BY bucket)
+                       FROM aggregates WHERE level = 'series' AND kind = 'calls'), '[]'::jsonb),
+    'requestSeries', coalesce((SELECT jsonb_agg(jsonb_build_object('at', (extract(epoch FROM bucket)*1000)::bigint, 'metrics', metrics) ORDER BY bucket)
+                              FROM aggregates WHERE level = 'series' AND kind = 'requests'), '[]'::jsonb),
+    'groups', coalesce((SELECT jsonb_agg(jsonb_build_object('provider', provider, 'model', model, 'operation', operation, 'metrics', metrics)
+                                       ORDER BY provider, model, operation) FROM groups), '[]'::jsonb)
+)

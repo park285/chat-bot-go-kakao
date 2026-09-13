@@ -46,9 +46,10 @@ func buildWebSearch(in *botBuildInput, client *cliproxy.Client, generator chatGe
 			in.Cfg.WebSearchAnthropicAPIKey,
 			in.Cfg.WebSearchAnthropicModel,
 			&anthropicmessages.Options{
-				Timeout: in.Cfg.WebSearchGroundingTimeout,
-				MaxUses: in.Cfg.WebSearchAnthropicMaxUses,
-				Logger:  in.Logger,
+				Recorder: in.Analytics,
+				Timeout:  in.Cfg.WebSearchGroundingTimeout,
+				MaxUses:  in.Cfg.WebSearchAnthropicMaxUses,
+				Logger:   in.Logger,
 			},
 		)
 		if err != nil {

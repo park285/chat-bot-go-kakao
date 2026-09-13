@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
@@ -37,6 +38,7 @@ var (
 )
 
 type Options struct {
+	Recorder   analytics.Recorder
 	Timeout    time.Duration
 	MaxUses    int
 	MaxTokens  int
@@ -45,6 +47,8 @@ type Options struct {
 }
 
 type Client struct {
+	recorder  analytics.Recorder
+	provider  string
 	endpoint  string
 	apiKey    string
 	model     string
@@ -97,7 +101,23 @@ func NewClient(baseURL, apiKey, model string, opts *Options) (*Client, error) {
 		resolved.Logger = slog.New(slog.DiscardHandler)
 	}
 
+	provider := "anthropic_compatible"
+
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("parse resolved grounding endpoint: %w", err)
+	}
+
+	switch u.Hostname() {
+	case "api.anthropic.com":
+		provider = "anthropic"
+	case "api.deepseek.com":
+		provider = "deepseek"
+	}
+
 	return &Client{
+		recorder:  resolved.Recorder,
+		provider:  provider,
 		endpoint:  endpoint,
 		apiKey:    strings.TrimSpace(apiKey),
 		model:     strings.TrimSpace(model),
@@ -135,7 +155,13 @@ func resolveEndpoint(baseURL string) (string, error) {
 	}
 }
 
-func (c *Client) Ground(ctx context.Context, query string) (websearch.Result, error) {
+func (c *Client) Ground(ctx context.Context, query string) (result websearch.Result, resultErr error) {
+	var decoded messagesResponse
+
+	finish := c.observeGround(ctx)
+
+	defer func() { finish(decoded, resultErr) }()
+
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return websearch.Result{}, errors.New("anthropic messages grounding query is empty")
@@ -182,13 +208,11 @@ func (c *Client) Ground(ctx context.Context, query string) (websearch.Result, er
 		return websearch.Result{}, fmt.Errorf("anthropic messages status %d type %q", resp.StatusCode, errorType(raw))
 	}
 
-	var decoded messagesResponse
-
 	if err = jsonv2.Unmarshal(raw, &decoded); err != nil {
 		return websearch.Result{}, fmt.Errorf("decode anthropic messages response: %w", err)
 	}
 
-	result, err := parseResponse(&decoded)
+	result, err = parseResponse(&decoded)
 	if err != nil {
 		return websearch.Result{}, fmt.Errorf("parse anthropic messages response: %w", err)
 	}

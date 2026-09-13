@@ -303,7 +303,11 @@ func (a *App) workerCloseSteps() []lifecycle.CloseStep {
 }
 
 func (a *App) resourceCloseSteps() []lifecycle.CloseStep {
-	steps := make([]lifecycle.CloseStep, 0, 7)
+	steps := make([]lifecycle.CloseStep, 0, 8)
+
+	if a.analytics != nil {
+		steps = append(steps, lifecycle.CloseStep{Name: "analytics writer", Close: a.analytics.CloseContext})
+	}
 
 	if a.irisClient != nil {
 		steps = append(steps, lifecycle.CloseStep{

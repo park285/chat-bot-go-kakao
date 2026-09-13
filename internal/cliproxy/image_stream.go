@@ -18,6 +18,8 @@ import (
 )
 
 type imageGenerationStreamState struct {
+	usage            TokenUsage
+	usageReported    bool
 	text             boundedTextAccumulator
 	imageData        []byte
 	partialImageData []byte
@@ -69,10 +71,12 @@ func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, r
 	}
 
 	return &ImageGenerationResult{
-		Text:      strings.TrimSpace(state.text.String()),
-		ImageData: append([]byte(nil), state.imageData...),
-		MIMEType:  state.mimeType,
-		Model:     strings.TrimSpace(state.model),
+		Usage:         state.usage,
+		UsageReported: state.usageReported,
+		Text:          strings.TrimSpace(state.text.String()),
+		ImageData:     append([]byte(nil), state.imageData...),
+		MIMEType:      state.mimeType,
+		Model:         strings.TrimSpace(state.model),
 	}, nil
 }
 
@@ -302,6 +306,9 @@ func processImageGenerationPartialImage(state *imageGenerationStreamState, paylo
 
 func consumeCompletedImageGenerationResponse(state *imageGenerationStreamState, response *responses.Response, outputFormat string) error {
 	completion := openaipreset.CompletionFromResponse(response, state.model)
+
+	state.usage = tokenUsageFromPreset(completion.Usage)
+	state.usageReported = response.JSON.Usage.Valid()
 
 	if model := strings.TrimSpace(completion.Model); model != "" {
 		state.model = model

@@ -20,6 +20,11 @@ const (
 )
 
 type imageAPIResponse struct {
+	Usage *struct {
+		Input  int `json:"input_tokens"`
+		Output int `json:"output_tokens"`
+		Total  int `json:"total_tokens"`
+	} `json:"usage"`
 	Data []struct {
 		B64JSON string `json:"b64_json"`
 	} `json:"data"`
@@ -68,10 +73,18 @@ func decodeImageAPIResponse(body io.Reader, source *ImageGenerationRequest, empt
 		return nil, ErrMalformedProviderEnvelope
 	}
 
+	var usage TokenUsage
+
+	if decoded.Usage != nil {
+		usage = TokenUsage{InputTokens: decoded.Usage.Input, OutputTokens: decoded.Usage.Output, TotalTokens: decoded.Usage.Total}
+	}
+
 	return &ImageGenerationResult{
-		ImageData: imageData,
-		MIMEType:  imageGenerationMIMEType(source.OutputFormat),
-		Model:     strings.TrimSpace(source.Model),
+		Usage:         usage,
+		UsageReported: decoded.Usage != nil,
+		ImageData:     imageData,
+		MIMEType:      imageGenerationMIMEType(source.OutputFormat),
+		Model:         strings.TrimSpace(source.Model),
 	}, nil
 }
 

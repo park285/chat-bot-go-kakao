@@ -3,16 +3,34 @@ package app
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
-func buildBotRuntime(ctx context.Context, in *botBuildInput) (builtBotRuntime, error) {
+func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRuntime, resultErr error) {
+	if in.QuotaPool != nil {
+		in.Analytics = analytics.NewRepository(in.QuotaPool, in.Logger)
+		if err := in.Analytics.Start(); err != nil {
+			return builtBotRuntime{}, fmt.Errorf("start analytics: %w", err)
+		}
+
+		defer func() {
+			if resultErr != nil {
+				cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+				defer cancel()
+
+				warnInitUnwindClose(in.Logger, "analytics", in.Analytics.CloseContext(cleanupCtx))
+			}
+		}()
+	}
+
 	clients, err := buildBoundaryClients(ctx, in)
 	if err != nil {
 		return builtBotRuntime{}, fmt.Errorf("build boundary clients: %w", err)
@@ -43,6 +61,7 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (builtBotRuntime, e
 	}
 
 	return builtBotRuntime{
+		Analytics:  in.Analytics,
 		Handler:    bot.NewKakaoFeedEventHandler(in.Logger, in.Metrics, bot.NewIrisMessageHandler(service)),
 		Service:    service,
 		IrisClient: clients.IrisClient,

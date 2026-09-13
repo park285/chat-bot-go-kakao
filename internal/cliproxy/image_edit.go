@@ -16,10 +16,14 @@ const (
 	imageEditPNGMediaType = "image/png"
 )
 
-func (c *Client) GenerateImageEdit(ctx context.Context, req *ImageGenerationRequest) (*ImageGenerationResult, error) {
+func (c *Client) GenerateImageEdit(ctx context.Context, req *ImageGenerationRequest) (observedResult *ImageGenerationResult, observedErr error) {
 	if c == nil {
 		return nil, errors.New("cliproxy client is nil")
 	}
+
+	finish := c.observeImage(ctx, req, "image_edit")
+
+	defer func() { finish(observedResult, observedErr) }()
 
 	if c.provider != providerOpenAIResponses {
 		return nil, errors.New("cliproxy image edit requires responses provider")

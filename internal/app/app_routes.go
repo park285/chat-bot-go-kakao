@@ -37,6 +37,8 @@ func (a *App) routes() http.Handler {
 		adminLimiter := newAdminRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
 
 		adminAuthorizer := admin.NewAuthorizer(a.cfg.AdminToken, a.cfg.AdminUserIDs, a.cfg.AdminUserRoles, adminLimiter)
+		mux.Handle("/admin/analytics", admin.NewAnalyticsHandler(adminAuthorizer, a.analytics))
+
 		if a.metrics != nil && a.cfg.MetricsEnabled {
 			mux.Handle("/admin/metrics", adminAuthorizer.Wrap(admin.RoleViewer, a.metrics.Handler()))
 		}

@@ -123,10 +123,12 @@ type ImageGenerationInputImage struct {
 }
 
 type ImageGenerationResult struct {
-	Text      string
-	ImageData []byte
-	MIMEType  string
-	Model     string
+	Usage         TokenUsage
+	UsageReported bool
+	Text          string
+	ImageData     []byte
+	MIMEType      string
+	Model         string
 }
 
 type ImageCompletionRequest struct {

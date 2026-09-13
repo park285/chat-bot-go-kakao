@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	iris "github.com/park285/iris-client-go/v2/iris"
 	"github.com/park285/iris-client-go/v2/webhook"
 	"github.com/valkey-io/valkey-go"
 
@@ -50,12 +49,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fail("build bot service", err)
 	}
 
-	cleanups = append(cleanups, func() { //nolint:contextcheck // 기동 실패 unwind는 호출 ctx 취소와 무관하게 Close해야 한다.
-		warnInitUnwindClose(logger, "bot_service", botRuntime.Service.CloseContext(context.Background()))
-		warnInitUnwindClose(logger, "iris_client", botRuntime.IrisClient.Close())
-	})
+	cleanups = append(cleanups, func() { closeBuiltBotOnInitError(ctx, logger, botRuntime) })
 
-	inboxRuntime, err := buildWebhookInboxRuntime(ctx, bundle.metadataPool, botRuntime.Handler, cfg, logger, metrics)
+	inboxRuntime, err := buildWebhookInboxRuntime(ctx, bundle.metadataPool, botRuntime.Handler, cfg, logger, botRuntime.Analytics, metrics)
 	if err != nil {
 		return nil, fail("build durable webhook inbox", err)
 	}
@@ -84,7 +80,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	metrics.SetStackWorkerRegistry(workerRegistry)
 
-	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, inboxRuntime, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaPool, bundle.metadataPool)
+	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, inboxRuntime, botRuntime, metrics, bundle.quotaPool, bundle.metadataPool)
 
 	app.workerRegistry = workerRegistry
 	startAppBackgroundLoops(ctx, app, cfg, bundle, valkeyClient, logger, metrics)
@@ -107,8 +103,7 @@ func newApp(
 	writerGuard *runtimekit.ValkeyWriterGuard,
 	wh *webhook.Handler,
 	webhookInbox *webhookinbox.Runtime,
-	botCloser interface{ CloseContext(context.Context) error },
-	irisClient *iris.APIClient,
+	botRuntime builtBotRuntime,
 	metrics *observability.Metrics,
 	quotaPool *pgxpool.Pool,
 	metadataPool *pgxpool.Pool,
@@ -119,13 +114,14 @@ func newApp(
 		logCloser:     logCloser,
 		webhook:       wh,
 		webhookInbox:  webhookInbox,
-		botCloser:     botCloser,
+		botCloser:     botRuntime.Service,
+		analytics:     botRuntime.Analytics,
 		metrics:       metrics,
 		traceShutdown: traceShutdown,
 		startedAt:     time.Now().UTC(),
 		sessionStore:  sessionStore,
 		readyCache:    runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL),
-		irisClient:    irisClient,
+		irisClient:    botRuntime.IrisClient,
 		valkeyClient:  valkeyClient,
 		writerGuard:   writerGuard,
 		quotaPool:     quotaPool,
@@ -142,4 +138,13 @@ func warnInitUnwindClose(logger *slog.Logger, component string, err error) {
 	}
 
 	logger.Warn("init_unwind_close_failed", slog.String("component", component), slog.Any("error", err))
+}
+
+func closeBuiltBotOnInitError(ctx context.Context, logger *slog.Logger, runtime builtBotRuntime) {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+
+	warnInitUnwindClose(logger, "bot_service", runtime.Service.CloseContext(cleanupCtx))
+	warnInitUnwindClose(logger, "iris_client", runtime.IrisClient.Close())
+	warnInitUnwindClose(logger, "analytics", runtime.Analytics.CloseContext(cleanupCtx))
 }

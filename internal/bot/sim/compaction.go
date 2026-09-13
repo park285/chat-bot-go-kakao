@@ -12,6 +12,7 @@ import (
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
@@ -55,7 +56,7 @@ func (s Controller) compactSimulation(ctx context.Context, meta *types.MessageCo
 		return nil, fmt.Errorf("create sim checkpoint generation protection: %w", err)
 	}
 
-	output, err := s.Deps.Generator.Complete(ctx, &cliproxy.CompletionRequest{
+	output, err := s.Deps.Generator.Complete(analytics.WithOperation(ctx, "context_simulation"), &cliproxy.CompletionRequest{
 		Messages:       messages,
 		CacheKey:       s.Deps.Runtime.PromptCacheKey(meta) + ":sim:save",
 		AllowWebSearch: false,

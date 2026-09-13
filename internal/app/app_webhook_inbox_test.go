@@ -9,7 +9,7 @@ import (
 )
 
 func TestBuildWebhookInboxRuntimeRejectsMissingPostgres(t *testing.T) {
-	_, err := buildWebhookInboxRuntime(t.Context(), nil, nil, nil, nil)
+	_, err := buildWebhookInboxRuntime(t.Context(), nil, nil, nil, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "postgres pool is nil") {
 		t.Fatalf("buildWebhookInboxRuntime() error = %v", err)
 	}

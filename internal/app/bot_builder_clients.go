@@ -145,6 +145,7 @@ func buildChatGeneratorWithVertexFactory(
 			Location:    in.Cfg.VertexLocation,
 			Model:       in.Cfg.CLIProxyModel,
 			Temperature: in.Cfg.CLIProxyTemperature,
+			Recorder:    in.Analytics,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("create native vertex ai generator: %w", err)
@@ -220,6 +221,7 @@ func buildCLIProxyImageGroundingClient(in *botBuildInput) *cliproxy.Client {
 
 func cliProxyClientOptions(in *botBuildInput, provider string) *cliproxy.ClientOptions {
 	return &cliproxy.ClientOptions{
+		Recorder:              in.Analytics,
 		Logger:                in.Logger,
 		Timeout:               cliProxyRequestTimeout(in.Cfg.CLIProxyTimeout, in.Cfg.ImageVisionTimeout),
 		DialTimeout:           in.Cfg.CLIProxyDialTimeout,

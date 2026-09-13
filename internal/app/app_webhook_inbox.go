@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
@@ -21,6 +22,7 @@ func buildWebhookInboxRuntime(
 	downstream webhook.MessageHandler,
 	cfg *config.Config,
 	logger *slog.Logger,
+	recorder analytics.Store,
 	metricSources ...mentioninbox.AdmissionMetrics,
 ) (*webhookinbox.Runtime, error) {
 	if pool == nil {
@@ -28,6 +30,9 @@ func buildWebhookInboxRuntime(
 	}
 
 	runtimeConfig := webhookInboxRuntimeConfig(cfg, logger)
+
+	runtimeConfig.Analytics = recorder
+
 	repositoryOptions := []webhookinbox.RepositoryOption{
 		webhookinbox.WithOrderingPartitionKeyResolver(bot.WebhookOrderingPartitionKey),
 	}

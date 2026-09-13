@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
 const (
@@ -36,6 +38,7 @@ func baseURLHostMatches(rawURL, apiHost string) bool {
 }
 
 type ClientOptions struct {
+	Recorder              analytics.Recorder
 	Logger                *slog.Logger
 	Timeout               time.Duration
 	DialTimeout           time.Duration

@@ -13,6 +13,7 @@ import (
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
@@ -152,7 +153,7 @@ func completeSimulationStateUpdate(ctx context.Context, deps *Deps, meta *types.
 		return simstate.SimState{}, false
 	}
 
-	output, err := deps.Generator.Complete(ctx, &cliproxy.CompletionRequest{
+	output, err := deps.Generator.Complete(analytics.WithOperation(ctx, "context_simulation"), &cliproxy.CompletionRequest{
 		Messages:       messages,
 		CacheKey:       deps.Runtime.PromptCacheKey(meta) + ":sim:state-update",
 		AllowWebSearch: false,

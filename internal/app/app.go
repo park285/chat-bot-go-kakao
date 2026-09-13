@@ -14,6 +14,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -31,6 +32,7 @@ type App struct {
 	webhookInbox   *webhookinbox.Runtime
 	botCloser      interface{ CloseContext(context.Context) error }
 	metrics        *observability.Metrics
+	analytics      *analytics.Repository
 	traceShutdown  func(context.Context) error
 	startedAt      time.Time
 	sessionStore   *session.Store

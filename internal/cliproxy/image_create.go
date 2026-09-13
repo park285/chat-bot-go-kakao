@@ -18,10 +18,14 @@ func NewImagesAPIClient(client *Client) *ImagesAPIClient {
 	return &ImagesAPIClient{client: client}
 }
 
-func (c *ImagesAPIClient) GenerateImage(ctx context.Context, req *ImageGenerationRequest) (*ImageGenerationResult, error) {
+func (c *ImagesAPIClient) GenerateImage(ctx context.Context, req *ImageGenerationRequest) (observedResult *ImageGenerationResult, observedErr error) {
 	if c == nil || c.client == nil {
 		return nil, errors.New("images API client is nil")
 	}
+
+	finish := c.client.observeImage(ctx, req, "image_generation")
+
+	defer func() { finish(observedResult, observedErr) }()
 
 	if c.client.provider != providerOpenAIResponses {
 		return nil, errors.New("images API generation requires responses provider")

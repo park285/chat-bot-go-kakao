@@ -9,6 +9,8 @@ import (
 
 	"github.com/park285/iris-client-go/v2/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
 const (
@@ -63,6 +65,7 @@ type ReadySnapshot struct {
 
 // RuntimeConfig는 durable inbox consumer의 immutable startup policy다.
 type RuntimeConfig struct {
+	Analytics           analytics.Store
 	Workers             int
 	QueueSize           int
 	JobTimeout          time.Duration

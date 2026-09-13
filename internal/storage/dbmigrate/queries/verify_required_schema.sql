@@ -123,6 +123,22 @@ required(name, present) AS (
         ('table session_sequence_counters', to_regclass('public.session_sequence_counters') IS NOT NULL),
         ('table user_preferences', to_regclass('public.user_preferences') IS NOT NULL),
         ('table ai_usage_ledger', to_regclass('public.ai_usage_ledger') IS NOT NULL),
+        ('table admin_ai_observations contract', to_regclass('public.admin_ai_observations') IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM (VALUES
+                ('id', 'uuid'), ('provider', 'text'), ('model', 'text'), ('operation', 'text'),
+                ('started_at', 'timestamptz'), ('duration_ms', 'int8'), ('outcome', 'text'),
+                ('usage_reported', 'bool'), ('input_tokens', 'int8'), ('output_tokens', 'int8'),
+                ('cached_input_tokens', 'int8'), ('cache_write_tokens', 'int8'), ('reasoning_output_tokens', 'int8'),
+                ('estimated_cost_nanousd', 'int8'), ('cost_complete', 'bool'), ('price_version', 'text'), ('search_requests', 'int8')
+            ) AS expected(name, type)
+            LEFT JOIN information_schema.columns actual ON actual.table_schema = 'public'
+                AND actual.table_name = 'admin_ai_observations' AND actual.column_name = expected.name
+                AND actual.udt_name = expected.type
+            WHERE actual.column_name IS NULL)),
+        ('index admin_ai_observations period contract', EXISTS (
+            SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+            WHERE i.indrelid = to_regclass('public.admin_ai_observations')
+                AND c.relname = 'idx_admin_ai_observations_started' AND i.indisvalid AND i.indisready)),
         ('table question_reply_outbox', to_regclass('public.question_reply_outbox') IS NOT NULL),
         ('table session_deletion_tombstones', to_regclass('public.session_deletion_tombstones') IS NOT NULL),
         ('table session_turn_applications', to_regclass('public.session_turn_applications') IS NOT NULL),

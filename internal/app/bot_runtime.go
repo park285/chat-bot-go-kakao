@@ -26,6 +26,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -34,6 +35,7 @@ import (
 )
 
 type builtBotRuntime struct {
+	Analytics  *analytics.Repository
 	Handler    webhook.MessageHandler
 	Service    *bot.Service
 	IrisClient *iris.APIClient
@@ -47,6 +49,7 @@ type botMemoryContextContract interface {
 }
 
 type botBuildInput struct {
+	Analytics                  *analytics.Repository
 	Cfg                        *config.Config
 	Logger                     *slog.Logger
 	Metrics                    *observability.Metrics

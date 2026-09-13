@@ -11,6 +11,7 @@ import (
 	"google.golang.org/genai"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
@@ -23,6 +24,7 @@ type modelService interface {
 }
 
 type Config struct {
+	Recorder    analytics.Recorder
 	Project     string
 	Location    string
 	Model       string
@@ -30,6 +32,8 @@ type Config struct {
 }
 
 type Client struct {
+	recorder    analytics.Recorder
+	region      string
 	models      modelService
 	model       string
 	temperature float64
@@ -73,7 +77,12 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("create vertex ai client with ADC: %w", err)
 	}
 
-	return newClient(sdkClient.Models, model, cfg.Temperature), nil
+	client := newClient(sdkClient.Models, model, cfg.Temperature)
+
+	client.recorder = cfg.Recorder
+	client.region = location
+
+	return client, nil
 }
 
 func newClient(models modelService, model string, temperature float64) *Client {
