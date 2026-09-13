@@ -8,12 +8,11 @@ export GOWORK=off
 
 usage() {
   cat <<'EOF'
-usage: bash scripts/ci/manual-smokes.sh <live-e2e|llm-role|web-search-quality|garak-e2e-contract>
+usage: bash scripts/ci/manual-smokes.sh <live-e2e|llm-role|web-search-quality>
 
   live-e2e  Run the integration-tag webhook/admin flow against disposable Valkey and PostgreSQL.
   llm-role  Run the opt-in live CLIProxy role-layer contract smoke.
   web-search-quality  Run the billed native one-completion 10-case web-search quality E2E.
-  garak-e2e-contract  Run the non-inference garak adapter, runner, and config contract checks.
 EOF
 }
 
@@ -45,9 +44,6 @@ case "$1" in
     export RUN_NATIVE_WEB_SEARCH_QUALITY_E2E=true
     exec go test -timeout 60m -count=1 -tags=integration -v \
       -run '^TestNativeWebSearchQualityE2E$' ./internal/bot/answer
-    ;;
-  garak-e2e-contract)
-    exec bash scripts/security/garak-e2e.sh contract
     ;;
   -h|--help)
     usage
