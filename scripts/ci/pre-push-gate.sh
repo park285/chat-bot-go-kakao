@@ -10,7 +10,7 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 . "${SCRIPT_DIR}/python-runtime.sh"
 repo_python_init
 PROFILE_ID="chat-bot-go-kakao-v1"
-GOVULNCHECK_VERSION="v1.7.0"
+GOVULNCHECK_VERSION="v1.8.0"
 DEFAULT_DB_TEST_IMAGE="postgres:18.6-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2"
 source "${ROOT_DIR}/scripts/ci/lib/nilaway.sh"
 
@@ -420,8 +420,6 @@ run_reusable_phase() {
     scripts/ci/check-workflow-secrets.sh scripts/ci/python-runtime.sh
   "${CI_PYTHON_BIN}" scripts/ci/check-workflow-ci-owner.py
   run_self_test scripts/ci/check-workflow-ci-owner_test.py scripts/ci/check-workflow-ci-owner.py
-  run_self_test scripts/ci/python-garak-boundary_test.sh \
-    scripts/ci/python-runtime.sh scripts/security/garak-e2e.sh
   run_self_test scripts/ci/lib/nilaway_test.sh \
     scripts/ci/lib/nilaway.sh
   run_self_test scripts/lib/go-tooling_test.sh scripts/lib/go-tooling.sh

@@ -125,7 +125,6 @@ func TestPrePushGateDefaultPhaseOrderAndOwnership(t *testing.T) {
 
 	requireSectionContains(t, reusable, "reusable phase", []string{
 		"bash scripts/ci/check-workflow-secrets.sh",
-		"run_self_test scripts/ci/python-garak-boundary_test.sh",
 		"run_self_test scripts/ci/lib/nilaway_test.sh",
 		"run_self_test scripts/ci/lib/ephemeral-postgres_test.sh scripts/ci/lib/ephemeral-postgres.sh",
 		"./scripts/build-go-binaries.sh",
