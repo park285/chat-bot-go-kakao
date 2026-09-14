@@ -39,6 +39,16 @@ func TestAggregationPersistenceCoverageAndRetentionIntegration(t *testing.T) {
 
 	first := seedObservations(t, repo, now)
 
+	// DDL 성공 뒤 ledger 기록 전에 중단된 경우에도 기존 관측을 보존하며 다시 적용합니다.
+	deleted, err := pool.Exec(t.Context(), "DELETE FROM schema_migrations WHERE filename = $1", "0040_admin_ai_observations.sql")
+	if err != nil || deleted.RowsAffected() != 1 {
+		t.Fatalf("prepare migration replay: rows=%d, error=%v", deleted.RowsAffected(), err)
+	}
+
+	if replayErr := dbmigrate.Apply(t.Context(), pool); replayErr != nil {
+		t.Fatal(replayErr)
+	}
+
 	// 새 Repository도 DB 이력을 사용하며 프로세스 카운터로 과거 데이터를 합성하지 않습니다.
 	restarted := NewRepository(pool, nil)
 
