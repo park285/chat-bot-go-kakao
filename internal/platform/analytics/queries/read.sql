@@ -1,5 +1,7 @@
 WITH scoped AS (
-    SELECT *,
+    SELECT id, provider, model, operation, duration_ms, outcome, usage_reported,
+           input_tokens, output_tokens, cached_input_tokens, cache_write_tokens,
+           reasoning_output_tokens, estimated_cost_nanousd, cost_complete, search_requests,
            CASE WHEN operation = 'request' THEN 'requests' ELSE 'calls' END AS kind,
            date_bin(make_interval(secs => $3::double precision), started_at, '2000-01-01 UTC'::timestamptz) AS bucket
     FROM admin_ai_observations
@@ -9,11 +11,11 @@ WITH scoped AS (
            CASE WHEN grouping(bucket) = 0 THEN 'series'
                 WHEN grouping(provider) = 0 THEN 'groups' ELSE 'summary' END AS level,
            jsonb_build_object(
-               'count', count(*),
-               'succeeded', count(*) FILTER (WHERE outcome = 'succeeded'),
-               'failed', count(*) FILTER (WHERE outcome = 'failed'),
-               'canceled', count(*) FILTER (WHERE outcome = 'canceled'),
-               'unknown', count(*) FILTER (WHERE outcome = 'unknown'),
+               'count', count(id),
+               'succeeded', count(id) FILTER (WHERE outcome = 'succeeded'),
+               'failed', count(id) FILTER (WHERE outcome = 'failed'),
+               'canceled', count(id) FILTER (WHERE outcome = 'canceled'),
+               'unknown', count(id) FILTER (WHERE outcome = 'unknown'),
                'averageMs', round(avg(duration_ms), 2),
                'p95Ms', percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms),
                'inputTokens', coalesce(sum(input_tokens) FILTER (WHERE usage_reported), 0),
@@ -21,9 +23,9 @@ WITH scoped AS (
                'cachedInputTokens', coalesce(sum(cached_input_tokens) FILTER (WHERE usage_reported), 0),
                'cacheWriteTokens', coalesce(sum(cache_write_tokens) FILTER (WHERE usage_reported), 0),
                'reasoningOutputTokens', coalesce(sum(reasoning_output_tokens) FILTER (WHERE usage_reported), 0),
-               'usageReported', count(*) FILTER (WHERE usage_reported),
+               'usageReported', count(id) FILTER (WHERE usage_reported),
                'estimatedCostUsd', (sum(estimated_cost_nanousd) / 1000000000)::text,
-               'costComplete', count(*) FILTER (WHERE cost_complete),
+               'costComplete', count(id) FILTER (WHERE cost_complete),
                'searchRequests', sum(search_requests)
            ) AS metrics
     FROM scoped
