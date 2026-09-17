@@ -9,7 +9,11 @@ func (p *mathParser) environment(depth int) (mathValue, bool) {
 	}
 
 	switch name {
-	case "align", "align*", "aligned", "gather", "gather*", "cases", "pmatrix", "bmatrix":
+	case "aligned":
+		if !p.alignedPosition() {
+			return mathValue{}, false
+		}
+	case "align", "align*", "gather", "gather*", "cases", "pmatrix", "bmatrix":
 	default:
 		return mathValue{}, false
 	}
@@ -51,6 +55,24 @@ func (p *mathParser) environment(depth int) (mathValue, bool) {
 	name = strings.TrimSuffix(name, "*")
 
 	return mathValue{text: "┌─ " + name + " ─────\n\n\n" + strings.Join(rendered, "\n") + "\n└────────────", atoms: 1}, true
+}
+
+// aligned의 세로 배치 옵션은 수식 내용이 아니므로 소비하고, 미지원 옵션은 원문 보존 경로로 돌린다.
+func (p *mathParser) alignedPosition() bool {
+	p.skipSpaces()
+
+	if p.pos >= len(p.input) || p.input[p.pos] != '[' {
+		return true
+	}
+
+	option := p.input[p.pos:]
+	if len(option) < 3 || option[2] != ']' || !strings.ContainsRune("tbc", rune(option[1])) {
+		return false
+	}
+
+	p.pos += 3
+
+	return true
 }
 
 func renderEnvironmentRow(name, row string, depth int) (string, bool) {
