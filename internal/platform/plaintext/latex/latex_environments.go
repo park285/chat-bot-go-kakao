@@ -9,7 +9,7 @@ func (p *mathParser) environment(depth int) (mathValue, bool) {
 	}
 
 	switch name {
-	case "align", "align*", "gather", "gather*", "cases", "pmatrix", "bmatrix":
+	case "align", "align*", "aligned", "gather", "gather*", "cases", "pmatrix", "bmatrix":
 	default:
 		return mathValue{}, false
 	}
