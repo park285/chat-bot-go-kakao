@@ -44,7 +44,13 @@ func TestParserDepthLimitPreservesOriginal(t *testing.T) {
 }
 
 func FuzzRenderLaTeX(f *testing.F) {
-	for _, input := range []string{`$\frac12$`, `\left\{x\right\}`, `x^A`, `\begin{align}a&<b\end{align}`, `\unknown{x}`, `\text{a_b}`} {
+	for _, input := range []string{
+		`$\frac12$`, `\left\{x\right\}`, `x^A`, `\begin{align}a&<b\end{align}`, `\unknown{x}`, `\text{a_b}`,
+		"\\begin{pmatrix}1&2% & ignored\n\\\\[2pt]3&4\\end{pmatrix}",
+		`\begin{alignedat}[b]{2}a&=b&c&=d\end{alignedat}`,
+		`$\operatorname*{arg max}\limits_{x}\cfrac[l]{1}{2}$`,
+		`\begin{array}{c|c}a&b\end{array}`,
+	} {
 		f.Add(input)
 	}
 

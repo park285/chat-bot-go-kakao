@@ -7,12 +7,12 @@ import (
 
 var namedMathValues = map[string]mathValue{
 	"displaystyle": {}, "quad": {text: " "}, "qquad": {text: " "},
-	"sum": {text: "∑", atoms: 1, limit: true}, "prod": {text: "∏", atoms: 1, limit: true},
-	"lim": {text: "lim", atoms: 1, limit: true},
-	"int": {text: "∫", atoms: 1}, "oint": {text: "∮", atoms: 1},
-	"sin": {text: "sin", atoms: 1}, "cos": {text: "cos", atoms: 1}, "tan": {text: "tan", atoms: 1},
-	"cot": {text: "cot", atoms: 1}, "sec": {text: "sec", atoms: 1}, "csc": {text: "csc", atoms: 1},
-	"log": {text: "log", atoms: 1}, "ln": {text: "ln", atoms: 1}, "exp": {text: "exp", atoms: 1},
+	"sum": {text: "∑", atoms: 1, limit: true, operator: true}, "prod": {text: "∏", atoms: 1, limit: true, operator: true},
+	"lim": {text: "lim", atoms: 1, limit: true, operator: true},
+	"int": {text: "∫", atoms: 1, operator: true}, "oint": {text: "∮", atoms: 1, operator: true},
+	"sin": {text: "sin", atoms: 1, operator: true}, "cos": {text: "cos", atoms: 1, operator: true}, "tan": {text: "tan", atoms: 1, operator: true},
+	"cot": {text: "cot", atoms: 1, operator: true}, "sec": {text: "sec", atoms: 1, operator: true}, "csc": {text: "csc", atoms: 1, operator: true},
+	"log": {text: "log", atoms: 1, operator: true}, "ln": {text: "ln", atoms: 1, operator: true}, "exp": {text: "exp", atoms: 1, operator: true},
 }
 
 func (p *mathParser) command(depth int) (mathValue, bool) {
@@ -47,7 +47,13 @@ func (p *mathParser) command(depth int) (mathValue, bool) {
 
 func (p *mathParser) structuredCommand(name string, depth int) (mathValue, bool) {
 	switch name {
-	case "frac", "dfrac", "binom":
+	case "frac", "dfrac", "tfrac", "binom":
+		return p.fraction(name, depth)
+	case "cfrac":
+		if !p.optionalPosition("lr") {
+			return mathValue{}, false
+		}
+
 		return p.fraction(name, depth)
 	case "sqrt":
 		return p.sqrt(depth)
@@ -56,8 +62,10 @@ func (p *mathParser) structuredCommand(name string, depth int) (mathValue, bool)
 		return mathValue{text: "[" + value.text + "]", atoms: 1}, ok
 	case "left", "right":
 		return p.pairedDelimiter(name)
-	case "text", "operatorname":
+	case "text":
 		return p.textArgument(depth)
+	case "operatorname":
+		return p.operatorName(depth)
 	case "textcolor":
 		if _, ok := p.rawGroup(); !ok {
 			return mathValue{}, false
@@ -87,6 +95,20 @@ func (p *mathParser) structuredCommand(name string, depth int) (mathValue, bool)
 	}
 
 	return mathValue{}, false
+}
+
+func (p *mathParser) operatorName(depth int) (mathValue, bool) {
+	limits := p.pos < len(p.input) && p.input[p.pos] == '*'
+	if limits {
+		p.pos++
+	}
+
+	value, ok := p.textArgument(depth)
+
+	value.operator, value.limit, value.textMode = true, limits, false
+	value.atoms = 1
+
+	return value, ok && value.text != ""
 }
 
 func (p *mathParser) fraction(name string, depth int) (mathValue, bool) {
@@ -139,6 +161,7 @@ func (p *mathParser) delimiter() (mathValue, bool) {
 			}
 
 			symbol, ok := latexSymbols[p.input[start:p.pos]]
+			p.skipSpaces()
 
 			return mathValue{text: symbol, atoms: 1}, ok && strings.ContainsAny(symbol, "|‖{}()[]⟨⟩")
 		}

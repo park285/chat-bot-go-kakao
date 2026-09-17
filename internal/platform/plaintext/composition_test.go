@@ -60,7 +60,7 @@ func TestCompositionMathMeaning(t *testing.T) {
 		{`$x^2$와 $y^2$2개`, "x²와 y²2개"},
 		{`가격 $5, 수식 $\frac12$`, "가격 $5, 수식 1/2"},
 		{`$a\to b$`, "a → b"},
-		{`$\lim_{n\to\infty}a_n$`, "lim[_(n → ∞)]aₙ"},
+		{`$\lim_{n\to\infty}a_n$`, "lim[_(n → ∞)] aₙ"},
 		{`$a\implies b\iff c$`, "a ⇒ b ⟺ c"},
 		{`$\mathrm{kg}$`, "kg"},
 		{`$f\colon A\rightarrow B$`, "f: A → B"},

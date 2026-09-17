@@ -16,6 +16,7 @@ type mathValue struct {
 	limit    bool
 	fraction bool
 	textMode bool
+	operator bool
 }
 
 type mathParser struct {
@@ -25,10 +26,11 @@ type mathParser struct {
 }
 
 func parseMath(input string, depth int) (mathValue, bool) {
-	p := mathParser{input: input}
+	// 행·열이나 명령 인자를 나누기 전에 주석을 제거해야 주석 속 구분자가 되살아나지 않는다.
+	p := mathParser{input: stripMathComments(input)}
 	value, ok := p.sequence(0, depth)
 
-	return value, ok && p.pos == len(input) && p.leftDepth == 0
+	return value, ok && p.pos == len(p.input) && p.leftDepth == 0
 }
 
 func (p *mathParser) sequence(stop byte, depth int) (mathValue, bool) {
@@ -51,14 +53,6 @@ func (p *mathParser) sequence(stop byte, depth int) (mathValue, bool) {
 		}
 
 		char, size := utf8.DecodeRuneInString(p.input[p.pos:])
-		if char == '%' {
-			for p.pos < len(p.input) && p.input[p.pos] != '\n' {
-				p.pos++
-			}
-
-			continue
-		}
-
 		if unicode.IsSpace(char) {
 			output.WriteByte(' ')
 
@@ -77,7 +71,7 @@ func (p *mathParser) sequence(stop byte, depth int) (mathValue, bool) {
 			return mathValue{}, false
 		}
 
-		output.WriteString(fractionSeparator(previous, atom))
+		output.WriteString(mathAtomSeparator(previous, atom))
 		output.WriteString(atom.text)
 
 		if atom.text != "" {
@@ -93,6 +87,69 @@ func (p *mathParser) sequence(stop byte, depth int) (mathValue, bool) {
 	value.text = strings.TrimSpace(reMathSpaces.ReplaceAllString(output.String(), " "))
 
 	return value, stop == 0
+}
+
+func stripMathComments(input string) string {
+	if !strings.Contains(input, "%") {
+		return input
+	}
+
+	var output strings.Builder
+
+	controlWord := false
+
+	for i := 0; i < len(input); i++ {
+		switch input[i] {
+		case '\\':
+			output.WriteByte(input[i])
+
+			controlWord = i+1 < len(input) && isCommandLetter(input[i+1])
+
+			if i+1 < len(input) {
+				i++
+				output.WriteByte(input[i])
+			}
+
+			for controlWord && i+1 < len(input) && isCommandLetter(input[i+1]) {
+				i++
+				output.WriteByte(input[i])
+			}
+		case '%':
+			for i < len(input) && input[i] != '\n' {
+				i++
+			}
+
+			// 주석은 개행까지 지운다. 단, 이미 끝난 제어어에 다음 줄의 문자가 붙어서는 안 된다.
+			if controlWord && i+1 < len(input) && isCommandLetter(input[i+1]) {
+				output.WriteByte(' ')
+
+				controlWord = false
+			}
+		default:
+			output.WriteByte(input[i])
+
+			controlWord = false
+		}
+	}
+
+	return output.String()
+}
+
+// 이름 있는 연산자와 인자의 경계를 보존하되 sin(x)의 명시적 괄호는 그대로 둔다.
+func mathAtomSeparator(previous, current mathValue) string {
+	if separator := fractionSeparator(previous, current); separator != "" {
+		return separator
+	}
+
+	if previous.operator && current.atoms > 0 && current.text != "" && !strings.ContainsAny(current.text[:1], "(),;:)]}") {
+		return " "
+	}
+
+	if current.operator && previous.atoms > 0 && !strings.HasSuffix(previous.text, "(") {
+		return " "
+	}
+
+	return ""
 }
 
 func (p *mathParser) atom(depth int) (mathValue, bool) {
