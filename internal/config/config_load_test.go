@@ -19,6 +19,32 @@ func TestLoad(t *testing.T) {
 	assertConfigLoad(t, cfg)
 }
 
+func TestLoadPlaintextRenderEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value string
+		want  bool
+	}{
+		{name: "default renders plaintext", want: true},
+		{name: "explicit plaintext", value: "true", want: true},
+		{name: "explicit native markdown", value: "false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setLoadTestEnv(t)
+			t.Setenv("PLAINTEXT_RENDER_ENABLED", tc.value)
+
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+
+			if cfg.PlaintextRenderEnabled != tc.want {
+				t.Fatalf("PlaintextRenderEnabled = %t, want %t", cfg.PlaintextRenderEnabled, tc.want)
+			}
+		})
+	}
+}
+
 func TestLoadHangangAPIURLDefaults(t *testing.T) {
 	setLoadTestEnv(t)
 

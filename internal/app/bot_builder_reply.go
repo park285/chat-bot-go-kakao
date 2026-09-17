@@ -25,28 +25,17 @@ type retryingImageReplier struct {
 
 var _ draw.OrderedImageReplySender = retryingImageReplier{}
 
-type roomAwareMarkdownAdapter struct {
-	markdownSender interface {
-		SendMarkdownReplyConfirmed(context.Context, types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error)
-	}
+type plaintextMarkdownAdapter struct {
 	textSender interface {
 		SendReplyConfirmed(context.Context, types.ReplyCommand) (irisreply.DeliveryOutcome, error)
 	}
 }
 
-func (r roomAwareMarkdownAdapter) SendMarkdownReplyConfirmed(
+// SendMarkdownReplyConfirmed는 방 유형과 무관하게 기존 평문 렌더러를 적용하며 전달 정보와 결과를 보존합니다.
+func (r plaintextMarkdownAdapter) SendMarkdownReplyConfirmed(
 	ctx context.Context,
 	command types.MarkdownReplyCommand,
 ) (irisreply.DeliveryOutcome, error) {
-	if command.OpenChat {
-		outcome, err := r.markdownSender.SendMarkdownReplyConfirmed(ctx, command)
-		if err != nil {
-			return 0, fmt.Errorf("send open chat markdown reply: %w", err)
-		}
-
-		return outcome, nil
-	}
-
 	outcome, err := r.textSender.SendReplyConfirmed(ctx, types.ReplyCommand{
 		RoomID:          command.RoomID,
 		Message:         plaintext.RenderPlain(command.Markdown),
@@ -108,9 +97,8 @@ func buildReplyRuntime(in *botBuildInput, irisClient *iris.APIClient) (replyRunt
 	}
 
 	if in.Cfg.PlaintextRenderEnabled {
-		runtime.MarkdownReplier = roomAwareMarkdownAdapter{
-			markdownSender: runtime.MarkdownReplier,
-			textSender:     runtime.ReplySender,
+		runtime.MarkdownReplier = plaintextMarkdownAdapter{
+			textSender: runtime.ReplySender,
 		}
 	}
 

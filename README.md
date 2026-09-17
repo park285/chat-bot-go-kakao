@@ -1,5 +1,11 @@
 # chat-bot-go-kakao
 
+## 메시지 서식 변환
+
+`PLAINTEXT_RENDER_ENABLED=true`가 기본값이며 오픈채팅과 일반채팅 모두 기존 `kakaoformat.Render` 변환 렌더러를 사용합니다. 제목·강조·목록·링크·표를 유니코드와 일반 텍스트로 변환한 뒤 Iris 일반 텍스트로 전송하여 카카오톡 자체 Markdown 렌더링에 의존하지 않습니다. 답변 수식은 기존 순서대로 먼저 변환하고 멘션·스레드·client request ID와 전송 결과 확인은 유지합니다.
+
+기존 운영 환경에 `PLAINTEXT_RENDER_ENABLED=false`가 명시되어 있으면 기본값보다 우선하므로 배포 시 `true`로 맞춰야 합니다. 명시적인 `false`는 기존 네이티브 Markdown 전송을 유지합니다.
+
 ## 질문 상태와 쓰레드 답장
 
 `!질문`, `!도움`, `!도움 질문`은 쓰레드 답장, 오늘 이미지 사용량과 질문 토큰을 보여주는 개인화 상태 카드와 기본 → 세션·사용자 → 이미지·도구 순서의 정적 명령어 카드 3장을 전송합니다. 이미지 응답을 사용할 수 없으면 전체 명령어를 텍스트로 표시합니다. 정적 카드는 이미지 생성이나 일일 이미지 한도를 사용하지 않습니다. Ledger는 canonical message별로 최종 출력 검증을 통과한 `!질문` 또는 이미지 분석 최종 생성 1건만 기록하며 답변 본문이나 전달 target은 저장하지 않습니다. 전송 전 임시 outbox에는 검증·렌더링된 정확한 답변, session 저장용 답변, 전달 target/key, token usage와 model만 저장하고 prompt는 저장하지 않습니다. Iris의 `handoff_completed`가 확인되면 usage와 outbox 전달 상태를 함께 확정하고, session 반영 뒤 본문을 삭제합니다. 완료되지 않은 임시 본문과 이미 수렴한 session turn application도 `AI_USAGE_RETENTION_DAYS` 경계에서 제한된 batch로 정리하되, `webhook_inbox`가 `pending`, `processing`, `retry`인 canonical message는 재시도와 idempotency를 위해 계속 보존합니다. 법령, 시뮬레이션, 이미지 생성, 백그라운드 모델 호출은 이 usage 범위에서 제외됩니다.
