@@ -1,4 +1,4 @@
-package bot
+package delivery
 
 import (
 	"errors"
@@ -12,11 +12,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func (delivery *mentionInboxDelivery) returnIdentity(
+func (delivery *Controller) returnIdentity(
 	msg *types.IncomingMessage,
 	meta *types.MessageContext,
 ) (string, string, bool) {
-	if delivery == nil || delivery.repository == nil || msg == nil || msg.IsMine {
+	if delivery == nil || delivery.Deps.Repository == nil || msg == nil || msg.IsMine {
 		return "", "", false
 	}
 
@@ -25,7 +25,7 @@ func (delivery *mentionInboxDelivery) returnIdentity(
 	}
 
 	if meta == nil {
-		meta = messageContextFromIncoming(msg)
+		meta = &types.MessageContext{RoomID: strings.TrimSpace(msg.RoomID), UserID: strings.TrimSpace(msg.UserID)}
 	}
 
 	if meta == nil || !validMentionInboxReturnTarget(msg) {

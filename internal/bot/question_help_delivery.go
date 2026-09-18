@@ -22,7 +22,7 @@ func sendQuestionHelpText(ctx context.Context, s *Service, meta *types.MessageCo
 		return fmt.Errorf("send question help text: %w", err)
 	}
 
-	if err := requireConfirmedDelivery(outcome); err != nil {
+	if err := outcome.RequireConfirmation(); err != nil {
 		return fmt.Errorf("confirm question help delivery: %w", err)
 	}
 

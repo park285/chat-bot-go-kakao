@@ -33,7 +33,7 @@ func TestHandleMentionInboxReturnTerminalizesTamperedClaimAndContinues(t *testin
 	service := mentionInboxTestService(repository, replier)
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want original message pipeline to continue")
 	}
 
@@ -61,7 +61,7 @@ func TestHandleMentionInboxReturnTerminalizesIrisPermanentFailure(t *testing.T) 
 	service := mentionInboxTestService(repository, replier)
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want permanent failure to be terminalized")
 	}
 
@@ -87,11 +87,11 @@ func TestHandleMentionInboxReturnTerminalizesPersistentIrisConflict(t *testing.T
 	metrics := &mentionInboxMetricsStub{}
 	service := mentionInboxTestService(repository, replier)
 
-	service.mentionInboxDelivery.metrics = metrics
+	service.mentionInboxDelivery.Deps.Metrics = metrics
 
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want persistent conflict to terminalize claim")
 	}
 
@@ -119,7 +119,7 @@ func TestHandleMentionInboxReturnTerminalizesPersistentIrisConflict(t *testing.T
 
 func TestHandleMentionInboxReturnExpiresRetryFromFirstAttempt(t *testing.T) {
 	now := time.Now().UTC()
-	firstAttemptAt := now.Add(-mentionDigestRetryWindow - time.Hour)
+	firstAttemptAt := now.Add(-(144 * time.Hour) - time.Hour)
 	lastAttemptAt := now.Add(-time.Hour)
 	repository := &mentionInboxRepositoryStub{claim: readyMentionInboxClaim(2)}
 
@@ -130,11 +130,11 @@ func TestHandleMentionInboxReturnExpiresRetryFromFirstAttempt(t *testing.T) {
 	metrics := &mentionInboxMetricsStub{}
 	service := mentionInboxTestService(repository, replier)
 
-	service.mentionInboxDelivery.metrics = metrics
+	service.mentionInboxDelivery.Deps.Metrics = metrics
 
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want expired retry to terminalize claim")
 	}
 
@@ -157,7 +157,7 @@ func TestHandleMentionInboxReturnExpiresRetryFromFirstAttempt(t *testing.T) {
 
 func TestHandleMentionInboxReturnExpiresLegacyRetryWithoutFirstAttempt(t *testing.T) {
 	now := time.Now().UTC()
-	createdAt := now.Add(-mentionDigestRetryWindow - time.Hour)
+	createdAt := now.Add(-(144 * time.Hour) - time.Hour)
 	lastAttemptAt := now.Add(-time.Hour)
 	repository := &mentionInboxRepositoryStub{claim: readyMentionInboxClaim(1)}
 
@@ -169,7 +169,7 @@ func TestHandleMentionInboxReturnExpiresLegacyRetryWithoutFirstAttempt(t *testin
 	service := mentionInboxTestService(repository, replier)
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want legacy retry to terminalize claim")
 	}
 
@@ -206,7 +206,7 @@ func TestHandleMentionInboxReturnRetriesWhenPermanentResolutionCannotCommit(t *t
 	service := mentionInboxTestService(repository, &markdownReplierStub{})
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = true, want durable retry until failure resolution commits")
 	}
 

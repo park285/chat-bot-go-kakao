@@ -1,4 +1,4 @@
-package bot
+package delivery
 
 import (
 	"context"
@@ -17,7 +17,7 @@ type mentionInboxClaimLock struct {
 	users int
 }
 
-func (delivery *mentionInboxDelivery) handleLockedClaim(
+func (delivery *Controller) handleLockedClaim(
 	ctx context.Context,
 	claimID string,
 	roomID string,
@@ -27,7 +27,7 @@ func (delivery *mentionInboxDelivery) handleLockedClaim(
 	unlock := delivery.claimLocks.lock(claimID)
 	defer unlock()
 
-	claim, found, err := delivery.repository.LoadActiveClaim(ctx, roomID, userID)
+	claim, found, err := delivery.Deps.Repository.LoadActiveClaim(ctx, roomID, userID)
 	if err != nil {
 		return false, delivery.failDigest(ctx, mentioninbox.Claim{ID: claimID}, err, "mention_digest_load_failed")
 	}

@@ -52,7 +52,7 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 	cmd := types.MarkdownReplyCommand{
 		Markdown: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
 		RoomID: staged.RoomID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
-		OpenChat: isOpenChatContext(meta),
+		OpenChat: types.IsOpenChatContext(meta),
 	}
 	if mention {
 		cmd.Mention, _ = mentionedAnswerTarget(meta, staged.ReplyText)
@@ -271,7 +271,7 @@ func (s *Service) sendReply(ctx context.Context, meta *types.MessageContext, mes
 		return fmt.Errorf("send iris reply: %w", err)
 	}
 
-	if err := requireConfirmedDelivery(outcome); err != nil {
+	if err := outcome.RequireConfirmation(); err != nil {
 		return fmt.Errorf("confirm reply delivery: %w", err)
 	}
 
@@ -286,7 +286,7 @@ func (s *Service) sendMarkdownReply(ctx context.Context, meta *types.MessageCont
 		cmd.RoomID = meta.RoomID
 		cmd.ClientRequestID = replyClientRequestID(meta, "markdown", 0)
 		cmd.ThreadID, cmd.ThreadScope = meta.OutboundThread()
-		cmd.OpenChat = isOpenChatContext(meta)
+		cmd.OpenChat = types.IsOpenChatContext(meta)
 	}
 
 	outcome, err := s.markdownReplier.SendMarkdownReplyConfirmed(replyCtx, cmd)
@@ -294,25 +294,11 @@ func (s *Service) sendMarkdownReply(ctx context.Context, meta *types.MessageCont
 		return fmt.Errorf("send iris markdown reply: %w", err)
 	}
 
-	if err := requireConfirmedDelivery(outcome); err != nil {
+	if err := outcome.RequireConfirmation(); err != nil {
 		return fmt.Errorf("confirm markdown reply delivery: %w", err)
 	}
 
 	return nil
-}
-
-func requireConfirmedDelivery(outcome irisreply.DeliveryOutcome) error {
-	if outcome == irisreply.DeliveryFresh || outcome == irisreply.DeliveryDuplicate {
-		return nil
-	}
-
-	// DeliveryConflict는 sender가 원본 409 HTTPError를 소거한 뒤의 terminal 판정이라, 여기서
-	// ErrPermanent를 다시 실어주지 않으면 mention inbox 등의 permanent 분류가 재시도로 오분류한다.
-	if outcome == irisreply.DeliveryConflict {
-		return fmt.Errorf("unconfirmed reply delivery outcome %d: %w", outcome, iris.ErrPermanent)
-	}
-
-	return fmt.Errorf("unconfirmed reply delivery outcome: %d", outcome)
 }
 
 func replyContext(ctx context.Context) context.Context {

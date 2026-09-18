@@ -40,13 +40,13 @@ func TestHandleMentionInboxReturnReleasesClaimLockAfterPanic(t *testing.T) {
 			}
 		}()
 
-		service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message))
+		service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message))
 	}()
 
 	done := make(chan bool, 1)
 
 	go func() {
-		done <- service.mentionInboxDelivery.handleReturn(
+		done <- service.mentionInboxDelivery.HandleReturn(
 			t.Context(),
 			message,
 			messageContextFromIncoming(message),

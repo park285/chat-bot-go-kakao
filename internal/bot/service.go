@@ -11,6 +11,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
+	mentiondelivery "github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox/delivery"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -32,7 +33,7 @@ type Service struct {
 	questionStatus questionStatusDeps
 	userLock       userLockDeps
 
-	mentionInboxDelivery *mentionInboxDelivery
+	mentionInboxDelivery *mentiondelivery.Controller
 	escalationCtl        escalationController
 	commands             commandDispatcher
 	controllers          commandControllers
@@ -149,7 +150,7 @@ func buildService(
 	async *serviceAsyncDeps,
 	sessionDeps *serviceSessionDeps,
 	runtime *serviceRuntimeConfig,
-	mentionDelivery *mentionInboxDelivery,
+	mentionDelivery *mentiondelivery.Controller,
 	imageDeps serviceImageDeps,
 	opts *Options,
 ) *Service {

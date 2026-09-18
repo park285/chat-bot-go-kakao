@@ -95,7 +95,7 @@ func (s *Service) sendResponseMention(ctx context.Context, meta *types.MessageCo
 
 	outcome, err := s.irisClient.SendReplyConfirmed(replyContext(ctx), cmd)
 	if err == nil {
-		err = requireConfirmedDelivery(outcome)
+		err = outcome.RequireConfirmation()
 	}
 
 	if err != nil && s.logger != nil {

@@ -57,7 +57,7 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 	}
 
 	if delivery := a.service.mentionInboxDelivery; delivery != nil {
-		if !delivery.handleReturn(ctx, &incoming, messageContextFromIncoming(&incoming)) {
+		if !delivery.HandleReturn(ctx, &incoming, messageContextFromIncoming(&incoming)) {
 			return
 		}
 	}

@@ -19,22 +19,22 @@ func TestNewMentionInboxDeliverySharesRuntimeBannedSets(t *testing.T) {
 		t.Fatal("delivery = nil, want constructed delivery")
 	}
 
-	if _, ok := delivery.bannedUserIDs["user-1"]; !ok {
-		t.Fatalf("bannedUserIDs = %#v, want normalized user-1", delivery.bannedUserIDs)
+	if _, ok := delivery.Deps.BannedUserIDs["user-1"]; !ok {
+		t.Fatalf("bannedUserIDs = %#v, want normalized user-1", delivery.Deps.BannedUserIDs)
 	}
 
-	if _, ok := delivery.bannedRoomIDs[captureTestRoomID]; !ok {
-		t.Fatalf("bannedRoomIDs = %#v, want normalized %s", delivery.bannedRoomIDs, captureTestRoomID)
+	if _, ok := delivery.Deps.BannedRoomIDs[captureTestRoomID]; !ok {
+		t.Fatalf("bannedRoomIDs = %#v, want normalized %s", delivery.Deps.BannedRoomIDs, captureTestRoomID)
 	}
 
 	runtime.bannedUserIDs["user-added-after"] = struct{}{}
 	runtime.bannedRoomIDs["room-added-after"] = struct{}{}
 
-	if _, ok := delivery.bannedUserIDs["user-added-after"]; !ok {
+	if _, ok := delivery.Deps.BannedUserIDs["user-added-after"]; !ok {
 		t.Fatal("bannedUserIDs = distinct copy, want the runtime map instance shared")
 	}
 
-	if _, ok := delivery.bannedRoomIDs["room-added-after"]; !ok {
+	if _, ok := delivery.Deps.BannedRoomIDs["room-added-after"]; !ok {
 		t.Fatal("bannedRoomIDs = distinct copy, want the runtime map instance shared")
 	}
 }

@@ -12,7 +12,7 @@ import (
 func TestRequireConfirmedDeliveryConflictIsPermanent(t *testing.T) {
 	t.Parallel()
 
-	err := requireConfirmedDelivery(irisreply.DeliveryConflict)
+	err := irisreply.DeliveryConflict.RequireConfirmation()
 	if err == nil {
 		t.Fatal("DeliveryConflict must return an error")
 	}
@@ -25,7 +25,7 @@ func TestRequireConfirmedDeliveryConflictIsPermanent(t *testing.T) {
 func TestRequireConfirmedDeliveryUnknownIsNotPermanent(t *testing.T) {
 	t.Parallel()
 
-	err := requireConfirmedDelivery(irisreply.DeliveryUnknown)
+	err := irisreply.DeliveryUnknown.RequireConfirmation()
 	if err == nil {
 		t.Fatal("DeliveryUnknown must return an error")
 	}
@@ -39,7 +39,7 @@ func TestRequireConfirmedDeliverySuccessOutcomes(t *testing.T) {
 	t.Parallel()
 
 	for _, outcome := range []irisreply.DeliveryOutcome{irisreply.DeliveryFresh, irisreply.DeliveryDuplicate} {
-		if err := requireConfirmedDelivery(outcome); err != nil {
+		if err := outcome.RequireConfirmation(); err != nil {
 			t.Fatalf("outcome %d error = %v, want nil", outcome, err)
 		}
 	}

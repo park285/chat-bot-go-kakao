@@ -1,4 +1,4 @@
-package bot
+package delivery
 
 import (
 	"context"
@@ -9,53 +9,46 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
-	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
-type mentionInboxDelivery struct {
-	repository    mentioninbox.DeliveryRepository
-	failures      mentioninbox.FailureRepository
-	metrics       mentioninbox.DeliveryMetrics
-	replier       markdownReplier
-	profileLookup profile.LookupClient
-	accessPolicy  mentioninbox.AccessPolicy
-	bannedUserIDs map[string]struct{}
-	bannedRoomIDs map[string]struct{}
-	claimLocks    mentionInboxClaimLocks
-	logger        *slog.Logger
+// Controller은 멘션 알림 claim의 잠금·검증·전송·완료를 소유한다.
+// 같은 인스턴스는 claim 잠금을 공유하며 시작 후 Deps를 바꾸지 않는다.
+type Controller struct {
+	Deps       Dependencies
+	claimLocks mentionInboxClaimLocks
 }
 
-func newMentionInboxDelivery(opts *Options, runtime *serviceRuntimeConfig, logger *slog.Logger) *mentionInboxDelivery {
-	if opts == nil || !opts.MentionInboxEnabled || reflectutil.IsNil(opts.MentionInboxRepository) {
-		return nil
+// Dependencies는 멘션 알림 전송의 저장소와 정책이다. 소유 Service가 한 번 조립한다.
+type Dependencies struct {
+	Repository mentioninbox.DeliveryRepository
+	Failures   mentioninbox.FailureRepository
+	Metrics    mentioninbox.DeliveryMetrics
+	Replier    interface {
+		SendMarkdownReplyConfirmed(context.Context, types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error)
 	}
-
-	return &mentionInboxDelivery{
-		repository:    opts.MentionInboxRepository,
-		failures:      opts.MentionInboxFailureRepository,
-		metrics:       opts.MentionInboxMetrics,
-		replier:       opts.MarkdownReplier,
-		profileLookup: opts.ProfileLookup,
-		accessPolicy:  mentioninbox.NewAccessPolicy(opts.MentionInboxEnabled, opts.MentionInboxDisabledRoomIDs, opts.MentionInboxDisabledUserIDs),
-		bannedUserIDs: runtime.bannedUserIDs,
-		bannedRoomIDs: runtime.bannedRoomIDs,
-		logger:        logger,
-	}
+	ProfileLookup profile.LookupClient
+	AccessPolicy  mentioninbox.AccessPolicy
+	BannedUserIDs map[string]struct{}
+	BannedRoomIDs map[string]struct{}
+	Logger        *slog.Logger
 }
 
-func (delivery *mentionInboxDelivery) handleReturn(ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext) bool {
+// HandleReturn은 복귀 사용자의 기존 claim을 처리한다. 반환값이 true면 원래 메시지 처리를 계속하고,
+// 반환값이 false면 inbox가 재시도하도록 처리 실패를 기록한다. 불명확한 전송은 성공으로 바꾸지 않는다.
+func (delivery *Controller) HandleReturn(ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext) bool {
 	roomID, userID, eligible := delivery.returnIdentity(msg, meta)
 	if !eligible {
 		return true
 	}
 
 	for {
-		claim, found, loadErr := delivery.repository.LoadActiveClaim(ctx, roomID, userID)
+		claim, found, loadErr := delivery.Deps.Repository.LoadActiveClaim(ctx, roomID, userID)
 		if loadErr != nil {
 			return delivery.failDigest(ctx, mentioninbox.Claim{}, loadErr, "mention_digest_load_failed")
 		}
@@ -64,7 +57,7 @@ func (delivery *mentionInboxDelivery) handleReturn(ctx context.Context, msg *typ
 			return true
 		}
 
-		reload, result := delivery.handleLockedClaim(ctx, claim.ID, roomID, userID, isOpenChatContext(meta))
+		reload, result := delivery.handleLockedClaim(ctx, claim.ID, roomID, userID, types.IsOpenChatContext(meta))
 		if reload {
 			continue
 		}
@@ -73,7 +66,7 @@ func (delivery *mentionInboxDelivery) handleReturn(ctx context.Context, msg *typ
 	}
 }
 
-func (delivery *mentionInboxDelivery) handleClaim(
+func (delivery *Controller) handleClaim(
 	ctx context.Context,
 	claim mentioninbox.Claim,
 	roomID string,
@@ -106,7 +99,7 @@ func (delivery *mentionInboxDelivery) handleClaim(
 	return delivery.deliverClaim(ctx, claim, openChat)
 }
 
-func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim mentioninbox.Claim, openChat bool) bool {
+func (delivery *Controller) deliverClaim(ctx context.Context, claim mentioninbox.Claim, openChat bool) bool {
 	switch claim.State {
 	case mentioninbox.ClaimStateDelivered, mentioninbox.ClaimStateFailed:
 		return true
@@ -134,7 +127,7 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 		)
 	}
 
-	deliveryStarted, startErr := delivery.repository.RecordDeliveryStart(ctx, claim.ID, time.Now().UTC())
+	deliveryStarted, startErr := delivery.Deps.Repository.RecordDeliveryStart(ctx, claim.ID, time.Now().UTC())
 	if startErr != nil {
 		return delivery.failDigest(ctx, claim, startErr, "mention_digest_delivery_start_failed")
 	}
@@ -143,7 +136,7 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 		return true
 	}
 
-	outcome, sendErr := delivery.replier.SendMarkdownReplyConfirmed(ctx, types.MarkdownReplyCommand{
+	outcome, sendErr := delivery.Deps.Replier.SendMarkdownReplyConfirmed(ctx, types.MarkdownReplyCommand{
 		RoomID:          claim.RoomID,
 		Markdown:        claim.MarkdownBody,
 		ClientRequestID: mentioninbox.ClientRequestID(claim.ID),
@@ -152,24 +145,24 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 		OpenChat:        openChat,
 	})
 	if sendErr == nil {
-		sendErr = requireConfirmedDelivery(outcome)
+		sendErr = outcome.RequireConfirmation()
 	}
 
 	if sendErr != nil {
 		return delivery.handleSendFailure(ctx, claim, sendErr)
 	}
 
-	completeErr := delivery.repository.CompleteClaim(ctx, claim.ID, time.Now().UTC())
+	completeErr := delivery.Deps.Repository.CompleteClaim(ctx, claim.ID, time.Now().UTC())
 	if completeErr != nil {
 		return delivery.failDigest(ctx, claim, completeErr, "mention_digest_complete_failed")
 	}
 
-	if delivery.metrics != nil {
-		delivery.metrics.ObserveMentionDigestSend(mentioninbox.SendResultSuccess)
+	if delivery.Deps.Metrics != nil {
+		delivery.Deps.Metrics.ObserveMentionDigestSend(mentioninbox.SendResultSuccess)
 	}
 
-	if delivery.logger != nil {
-		delivery.logger.Info(
+	if delivery.Deps.Logger != nil {
+		delivery.Deps.Logger.Info(
 			"mention_digest_delivered",
 			slog.String("claim", mentioninbox.ShortClaimID(claim.ID)),
 			slog.Int("attempt", claim.Attempts+1),
@@ -179,7 +172,7 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 	return true
 }
 
-func (delivery *mentionInboxDelivery) handleSendFailure(
+func (delivery *Controller) handleSendFailure(
 	ctx context.Context,
 	claim mentioninbox.Claim,
 	err error,
@@ -188,12 +181,12 @@ func (delivery *mentionInboxDelivery) handleSendFailure(
 		return delivery.failDigest(ctx, claim, err, "mention_digest_send_failed")
 	}
 
-	result, recordErr := delivery.failures.RecordSendFailure(ctx, claim.ID, time.Now().UTC())
+	result, recordErr := delivery.Deps.Failures.RecordSendFailure(ctx, claim.ID, time.Now().UTC())
 	if recordErr != nil {
 		delivery.observeFailure("mention_digest_send_failed", claim, mentioninbox.SendResultRetryable)
 
-		if delivery.logger != nil {
-			delivery.logger.Error(
+		if delivery.Deps.Logger != nil {
+			delivery.Deps.Logger.Error(
 				"mention_digest_send_failure_record_failed",
 				slog.String("claim", mentioninbox.ShortClaimID(claim.ID)),
 				slog.Any("error", recordErr),
@@ -218,8 +211,8 @@ func (delivery *mentionInboxDelivery) handleSendFailure(
 	return true
 }
 
-func (delivery *mentionInboxDelivery) prepareDigest(ctx context.Context, claim mentioninbox.Claim) (mentioninbox.Claim, error) {
-	items, err := delivery.repository.ListClaimItems(ctx, claim.ID)
+func (delivery *Controller) prepareDigest(ctx context.Context, claim mentioninbox.Claim) (mentioninbox.Claim, error) {
+	items, err := delivery.Deps.Repository.ListClaimItems(ctx, claim.ID)
 	if err != nil {
 		return claim, fmt.Errorf("list mention digest claim items: %w", err)
 	}
@@ -235,20 +228,20 @@ func (delivery *mentionInboxDelivery) prepareDigest(ctx context.Context, claim m
 		return claim, errors.Join(mentioninbox.ErrPermanentValidation, err)
 	}
 
-	prepared, err := delivery.repository.PrepareClaim(ctx, claim.ID, body, mentioninbox.MarkdownSHA256(body))
+	prepared, err := delivery.Deps.Repository.PrepareClaim(ctx, claim.ID, body, mentioninbox.MarkdownSHA256(body))
 	if err != nil {
 		return claim, fmt.Errorf("prepare mention digest claim: %w", err)
 	}
 
-	if delivery.metrics != nil {
-		delivery.metrics.ObserveMentionDigestItems(len(items))
+	if delivery.Deps.Metrics != nil {
+		delivery.Deps.Metrics.ObserveMentionDigestItems(len(items))
 	}
 
 	return prepared, nil
 }
 
-func (delivery *mentionInboxDelivery) lookupNames(ctx context.Context, roomID string, items []mentioninbox.Item) map[string]string {
-	if delivery.profileLookup == nil || len(items) == 0 {
+func (delivery *Controller) lookupNames(ctx context.Context, roomID string, items []mentioninbox.Item) map[string]string {
+	if delivery.Deps.ProfileLookup == nil || len(items) == 0 {
 		return nil
 	}
 
@@ -273,10 +266,10 @@ func (delivery *mentionInboxDelivery) lookupNames(ctx context.Context, roomID st
 		return nil
 	}
 
-	members, err := delivery.profileLookup.ListMembersByUserID(ctx, roomID, userIDs)
+	members, err := delivery.Deps.ProfileLookup.ListMembersByUserID(ctx, roomID, userIDs)
 	if err != nil {
-		if delivery.logger != nil {
-			delivery.logger.Warn("mention_digest_profile_lookup_failed", slog.Int("sender_count", len(userIDs)))
+		if delivery.Deps.Logger != nil {
+			delivery.Deps.Logger.Warn("mention_digest_profile_lookup_failed", slog.Int("sender_count", len(userIDs)))
 		}
 
 		return nil
@@ -301,25 +294,25 @@ func (delivery *mentionInboxDelivery) lookupNames(ctx context.Context, roomID st
 	return names
 }
 
-func (delivery *mentionInboxDelivery) blocked(roomID, userID string) bool {
-	if scope := delivery.accessPolicy.BlockedScope(roomID, userID); scope != "" {
-		if delivery.metrics != nil {
-			delivery.metrics.ObserveMentionInboxPolicyBlock(mentioninbox.PolicyPhaseDelivery, scope, 1)
+func (delivery *Controller) blocked(roomID, userID string) bool {
+	if scope := delivery.Deps.AccessPolicy.BlockedScope(roomID, userID); scope != "" {
+		if delivery.Deps.Metrics != nil {
+			delivery.Deps.Metrics.ObserveMentionInboxPolicyBlock(mentioninbox.PolicyPhaseDelivery, scope, 1)
 		}
 
 		return true
 	}
 
-	if _, banned := delivery.bannedRoomIDs[strings.TrimSpace(roomID)]; banned {
+	if _, banned := delivery.Deps.BannedRoomIDs[strings.TrimSpace(roomID)]; banned {
 		return true
 	}
 
-	_, banned := delivery.bannedUserIDs[strings.TrimSpace(userID)]
+	_, banned := delivery.Deps.BannedUserIDs[strings.TrimSpace(userID)]
 
 	return banned
 }
 
-func (delivery *mentionInboxDelivery) failDigest(
+func (delivery *Controller) failDigest(
 	ctx context.Context,
 	claim mentioninbox.Claim,
 	err error,
@@ -339,7 +332,7 @@ func (delivery *mentionInboxDelivery) failDigest(
 			return false
 		}
 
-		failErr := delivery.failures.FailClaim(ctx, claimID, time.Now().UTC())
+		failErr := delivery.Deps.Failures.FailClaim(ctx, claimID, time.Now().UTC())
 		if failErr != nil && !errors.Is(failErr, mentioninbox.ErrClaimNotFound) {
 			delivery.observeFailure("mention_digest_failure_resolution_failed", claim, mentioninbox.SendResultRetryable)
 			webhookinbox.ReportProcessingFailure(ctx)
@@ -360,13 +353,13 @@ func (delivery *mentionInboxDelivery) failDigest(
 	return false
 }
 
-func (delivery *mentionInboxDelivery) observeFailure(event string, claim mentioninbox.Claim, result string) {
-	if delivery.metrics != nil {
-		delivery.metrics.ObserveMentionDigestSend(result)
+func (delivery *Controller) observeFailure(event string, claim mentioninbox.Claim, result string) {
+	if delivery.Deps.Metrics != nil {
+		delivery.Deps.Metrics.ObserveMentionDigestSend(result)
 	}
 
-	if delivery.logger != nil {
-		delivery.logger.Warn(
+	if delivery.Deps.Logger != nil {
+		delivery.Deps.Logger.Warn(
 			event,
 			slog.String("claim", mentioninbox.ShortClaimID(claim.ID)),
 			slog.String("result", result),

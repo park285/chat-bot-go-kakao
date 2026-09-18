@@ -12,6 +12,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
+	mentiondelivery "github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox/delivery"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -234,7 +235,7 @@ func TestHandleMentionInboxReturnPreparesOnceAndRetriesStableCommand(t *testing.
 	}
 	meta := messageContextFromIncoming(message)
 
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, meta) {
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, meta) {
 		t.Fatal("first handleMentionInboxReturn() = false, want carrier processing to continue")
 	}
 
@@ -242,7 +243,7 @@ func TestHandleMentionInboxReturnPreparesOnceAndRetriesStableCommand(t *testing.
 		t.Fatalf("claim attempts after retryable failure = %d, want 1", repository.claim.Attempts)
 	}
 
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, meta) {
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, meta) {
 		t.Fatal("second handleMentionInboxReturn() = false, want success")
 	}
 
@@ -313,11 +314,11 @@ func TestHandleMentionInboxReturnPassesQuietlyWhenConcurrentCarrierResolvedClaim
 	metrics := &mentionInboxMetricsStub{}
 	service := mentionInboxTestService(repository, replier)
 
-	service.mentionInboxDelivery.metrics = metrics
+	service.mentionInboxDelivery.Deps.Metrics = metrics
 
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want quiet pass after concurrent resolution")
 	}
 
@@ -345,16 +346,16 @@ func TestHandleMentionInboxReturnSkipsMineInvalidAndBannedInputs(t *testing.T) {
 		{RoomID: "not-numeric", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"},
 		{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "not-numeric"},
 	} {
-		if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+		if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 			t.Fatalf("handleMentionInboxReturn(%#v) = false, want skipped success", message)
 		}
 	}
 
-	service.mentionInboxDelivery.bannedRoomIDs["1"] = struct{}{}
+	service.mentionInboxDelivery.Deps.BannedRoomIDs["1"] = struct{}{}
 
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"}
 
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("banned room result = false, want skipped success")
 	}
 
@@ -370,15 +371,15 @@ type mentionInboxTestRepository interface {
 
 func mentionInboxTestService(repository mentionInboxTestRepository, replier markdownReplier) *Service {
 	return &Service{
-		mentionInboxDelivery: &mentionInboxDelivery{
-			repository:    repository,
-			failures:      repository,
-			replier:       replier,
-			accessPolicy:  mentioninbox.NewAccessPolicy(true, nil, nil),
-			bannedRoomIDs: make(map[string]struct{}),
-			bannedUserIDs: make(map[string]struct{}),
-			logger:        slog.New(slog.DiscardHandler),
-		},
+		mentionInboxDelivery: &mentiondelivery.Controller{Deps: mentiondelivery.Dependencies{
+			Repository:    repository,
+			Failures:      repository,
+			Replier:       replier,
+			AccessPolicy:  mentioninbox.NewAccessPolicy(true, nil, nil),
+			BannedRoomIDs: make(map[string]struct{}),
+			BannedUserIDs: make(map[string]struct{}),
+			Logger:        slog.New(slog.DiscardHandler),
+		}},
 	}
 }
 

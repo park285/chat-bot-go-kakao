@@ -14,15 +14,15 @@ func TestHandleMentionInboxReturnHonorsIndependentRoomAndUserOptOuts(t *testing.
 	service := mentionInboxTestService(repository, replier)
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"}
 
-	service.mentionInboxDelivery.metrics = metrics
+	service.mentionInboxDelivery.Deps.Metrics = metrics
 
-	service.mentionInboxDelivery.accessPolicy = mentioninbox.NewAccessPolicy(true, nil, []string{mentionInboxTestTargetUserID})
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	service.mentionInboxDelivery.Deps.AccessPolicy = mentioninbox.NewAccessPolicy(true, nil, []string{mentionInboxTestTargetUserID})
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("disabled user result = false, want skipped success")
 	}
 
-	service.mentionInboxDelivery.accessPolicy = mentioninbox.NewAccessPolicy(true, []string{"1"}, nil)
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	service.mentionInboxDelivery.Deps.AccessPolicy = mentioninbox.NewAccessPolicy(true, []string{"1"}, nil)
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("disabled room result = false, want skipped success")
 	}
 
@@ -41,8 +41,8 @@ func TestHandleMentionInboxReturnKeepsClaimPendingUntilUserOptIn(t *testing.T) {
 	service := mentionInboxTestService(repository, replier)
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"}
 
-	service.mentionInboxDelivery.accessPolicy = mentioninbox.NewAccessPolicy(true, nil, []string{mentionInboxTestTargetUserID})
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	service.mentionInboxDelivery.Deps.AccessPolicy = mentioninbox.NewAccessPolicy(true, nil, []string{mentionInboxTestTargetUserID})
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("disabled user result = false, want skipped success")
 	}
 
@@ -50,8 +50,8 @@ func TestHandleMentionInboxReturnKeepsClaimPendingUntilUserOptIn(t *testing.T) {
 		t.Fatalf("disabled user loaded %d claims with state %q, want 0 and ready", repository.loadCalls, repository.claim.State)
 	}
 
-	service.mentionInboxDelivery.accessPolicy = mentioninbox.NewAccessPolicy(true, nil, nil)
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	service.mentionInboxDelivery.Deps.AccessPolicy = mentioninbox.NewAccessPolicy(true, nil, nil)
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("re-enabled user result = false, want delivery success")
 	}
 

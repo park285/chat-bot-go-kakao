@@ -30,7 +30,7 @@ func TestHandleMentionInboxReturnRetriesPreparingFailureInsideWindow(t *testing.
 	service := mentionInboxTestService(repository, &markdownReplierStub{})
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleReturn() = true, want retryable failure to hold the carrier")
 	}
 
@@ -42,14 +42,14 @@ func TestHandleMentionInboxReturnRetriesPreparingFailureInsideWindow(t *testing.
 func TestHandleMentionInboxReturnTerminalizesPreparingClaimPastWindow(t *testing.T) {
 	now := time.Now().UTC()
 	repository := &mentionInboxRepositoryStub{
-		claim:        preparingMentionInboxClaim(now.Add(-mentionDigestPrepareWindow - time.Minute)),
+		claim:        preparingMentionInboxClaim(now.Add(-time.Hour - time.Minute)),
 		listItemsErr: errors.New("acquire connection"),
 	}
 
 	service := mentionInboxTestService(repository, &markdownReplierStub{})
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleReturn() = false, want the expired preparing claim to stop blocking the pipeline")
 	}
 

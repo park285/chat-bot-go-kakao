@@ -1,4 +1,4 @@
-package bot
+package delivery
 
 import (
 	"errors"
@@ -10,7 +10,7 @@ import (
 // 이 선언 형식은 check-stack-retry-contract가 정규식으로 파싱한다. 한 줄 const 문을 유지해야 한다.
 const mentionDigestRetryWindow = 144 * time.Hour
 
-// prepare 실패는 attempts를 올리지 않아 시도 상한이 걸리지 않고, 그 사이 handleReturn이 false를
+// prepare 실패는 attempts를 올리지 않아 시도 상한이 걸리지 않고, 그 사이 HandleReturn이 false를
 // 반환해 해당 사용자의 메시지 파이프라인 전체가 막힌다. 배달 재시도 창과 달리 짧게 닫아야 한다.
 const mentionDigestPrepareWindow = time.Hour
 

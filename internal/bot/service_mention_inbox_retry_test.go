@@ -81,7 +81,7 @@ func TestHandleMentionInboxReturnSerializesConcurrentCarriersForSameClaim(t *tes
 	results := make(chan bool, 2)
 
 	go func() {
-		results <- service.mentionInboxDelivery.handleReturn(
+		results <- service.mentionInboxDelivery.HandleReturn(
 			t.Context(),
 			message,
 			messageContextFromIncoming(message),
@@ -95,7 +95,7 @@ func TestHandleMentionInboxReturnSerializesConcurrentCarriersForSameClaim(t *tes
 	}
 
 	go func() {
-		results <- service.mentionInboxDelivery.handleReturn(
+		results <- service.mentionInboxDelivery.HandleReturn(
 			t.Context(),
 			message,
 			messageContextFromIncoming(message),
@@ -139,12 +139,12 @@ func TestHandleMentionInboxReturnFailureSequenceTerminalizesAtAttemptCap(t *test
 	metrics := &mentionInboxMetricsStub{}
 	service := mentionInboxTestService(repository, replier)
 
-	service.mentionInboxDelivery.metrics = metrics
+	service.mentionInboxDelivery.Deps.Metrics = metrics
 
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	for attempt := 1; attempt <= mentioninbox.MaxDeliveryAttempts; attempt++ {
-		if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+		if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 			t.Fatalf("handleMentionInboxReturn(%d) = false, want carrier processing to continue", attempt)
 		}
 
@@ -184,7 +184,7 @@ func TestHandleMentionInboxReturnFailureSequenceTerminalizesAtAttemptCap(t *test
 		)
 	}
 
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("post-terminal handleMentionInboxReturn() = false, want terminal claim not to block")
 	}
 
@@ -208,11 +208,11 @@ func TestHandleMentionInboxReturnContinuesWhenSendFailureRecordCannotCommit(t *t
 	metrics := &mentionInboxMetricsStub{}
 	service := mentionInboxTestService(repository, replier)
 
-	service.mentionInboxDelivery.metrics = metrics
+	service.mentionInboxDelivery.Deps.Metrics = metrics
 
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want carrier processing despite record failure")
 	}
 
@@ -239,7 +239,7 @@ func TestHandleMentionInboxReturnCompletionFailureKeepsFirstAttemptCutoff(t *tes
 	service := mentionInboxTestService(repository, replier)
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = true, want durable retry after completion failure")
 	}
 
@@ -260,11 +260,11 @@ func TestHandleMentionInboxReturnCompletionFailureKeepsFirstAttemptCutoff(t *tes
 		)
 	}
 
-	expiredAt := time.Now().UTC().Add(-mentionDigestRetryWindow - time.Hour)
+	expiredAt := time.Now().UTC().Add(-(144 * time.Hour) - time.Hour)
 
 	repository.claim.FirstAttemptAt = &expiredAt
 
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("expired completion retry = false, want terminalized success")
 	}
 
@@ -294,7 +294,7 @@ func TestHandleMentionInboxReturnDoesNotSendWithoutDeliveryStartRecord(t *testin
 	service := mentionInboxTestService(repository, replier)
 	message := &types.IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if service.mentionInboxDelivery.HandleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = true, want durable retry before unrecorded egress")
 	}
 

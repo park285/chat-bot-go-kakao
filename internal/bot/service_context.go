@@ -61,19 +61,6 @@ func normalizeMessageThreadContext(meta *types.MessageContext) {
 	}
 }
 
-func isOpenChatContext(meta *types.MessageContext) bool {
-	if meta == nil {
-		return false
-	}
-
-	roomType := strings.TrimSpace(meta.RoomType)
-	if roomType != "" && strings.HasPrefix(strings.ToUpper(roomType), "O") {
-		return true
-	}
-
-	return strings.TrimSpace(meta.RoomLinkID) != ""
-}
-
 func normalizeUserIDSet(userIDs []string) map[string]struct{} {
 	return normalizeStringSet(userIDs)
 }
