@@ -40,14 +40,18 @@ func TestRepositoryAdmissionRecorderRollsBackWithWebhookRow(t *testing.T) {
 
 		return nil, errors.New("forced recorder failure")
 	})
-	repository := webhookinbox.NewRepository(pool, webhookinbox.WithAdmissionRecorder(recorder))
+
+	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.WithAdmissionRecorder(recorder))
+	if repositoryErr != nil {
+		t.Fatal(repositoryErr)
+	}
 
 	err := repository.Admit(t.Context(), durableWebhook("rollback-test"))
 	if err == nil {
 		t.Fatal("Admit() error = nil, want recorder failure")
 	}
 
-	for _, table := range []string{"webhook_inbox", "mention_side_effects"} {
+	for _, table := range []string{"iris_webhook_inbox", "mention_side_effects"} {
 		var count int
 
 		if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM "+table).Scan(&count); err != nil {
@@ -75,7 +79,12 @@ func TestRepositoryAdmissionRecorderRunsOnceAndReceivesDurableTimestamp(t *testi
 
 		return func() { afterCommitCalls++ }, nil
 	})
-	repository := webhookinbox.NewRepository(pool, webhookinbox.WithAdmissionRecorder(recorder))
+
+	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.WithAdmissionRecorder(recorder))
+	if repositoryErr != nil {
+		t.Fatal(repositoryErr)
+	}
+
 	message := durableWebhook("dedup-test")
 
 	if err := repository.Admit(t.Context(), message); err != nil {
@@ -88,7 +97,7 @@ func TestRepositoryAdmissionRecorderRunsOnceAndReceivesDurableTimestamp(t *testi
 
 	var inboxCount, sideEffectCount int
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM webhook_inbox").Scan(&inboxCount); err != nil {
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM iris_webhook_inbox").Scan(&inboxCount); err != nil {
 		t.Fatalf("count webhook inbox: %v", err)
 	}
 
@@ -104,13 +113,13 @@ func TestRepositoryAdmissionRecorderRunsOnceAndReceivesDurableTimestamp(t *testi
 
 	if err := pool.QueryRow(t.Context(), `
 		SELECT inbox.created_at = side.admitted_at
-		FROM webhook_inbox AS inbox
+		FROM iris_webhook_inbox AS inbox
 		JOIN mention_side_effects AS side ON side.message_id = 'dedup-test'`).Scan(&sameTimestamp); err != nil {
 		t.Fatalf("compare admission timestamps: %v", err)
 	}
 
 	if !sameTimestamp {
-		t.Fatal("recorder admittedAt did not match webhook_inbox.created_at")
+		t.Fatal("recorder admittedAt did not match iris_webhook_inbox.created_at")
 	}
 }
 
@@ -148,7 +157,11 @@ func durableWebhook(messageID string) *webhook.Message {
 
 func TestRepositoryPermanentFailureDeadLettersImmediately(t *testing.T) {
 	pool := newWebhookInboxTestPool(t)
-	repository := webhookinbox.NewRepository(pool)
+
+	repository, repositoryErr := webhookinbox.NewRepository(pool)
+	if repositoryErr != nil {
+		t.Fatal(repositoryErr)
+	}
 
 	if err := repository.Admit(t.Context(), durableWebhook("permanent-test")); err != nil {
 		t.Fatalf("Admit() error = %v", err)
@@ -169,11 +182,11 @@ func TestRepositoryPermanentFailureDeadLettersImmediately(t *testing.T) {
 
 	var status string
 
-	if err := pool.QueryRow(t.Context(), "SELECT status FROM webhook_inbox WHERE message_id = 'message:permanent-test'").Scan(&status); err != nil {
+	if err := pool.QueryRow(t.Context(), "SELECT status FROM iris_webhook_inbox WHERE message_id = 'message:permanent-test'").Scan(&status); err != nil {
 		t.Fatalf("load permanent webhook status: %v", err)
 	}
 
-	if status != "dead" {
+	if status != "manual_review" {
 		t.Fatalf("permanent webhook status = %q, want dead", status)
 	}
 }

@@ -258,11 +258,15 @@ func insertRetentionInbox(t *testing.T, db *pgxpool.Pool, messageID, status stri
 	t.Helper()
 
 	if _, err := db.Exec(t.Context(), `
-		INSERT INTO webhook_inbox (
-			message_id, ordering_key, payload, status, created_at, updated_at, completed_at
-		) VALUES ($1, $1, '{}'::jsonb, $2, $3::timestamptz, $3::timestamptz,
-			CASE WHEN $2 IN ('succeeded', 'dead', 'stale') THEN $3::timestamptz ELSE NULL END)`,
-		messageID, status, createdAt); err != nil {
+ INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, status, created_at, updated_at,
+ terminal_at, terminal_reason, claim_token, lease_until)
+ VALUES ('chatbotgo', $1, $1, '{}',
+ CASE WHEN $2 IN ('pending','retry') THEN 'pending' WHEN $2 = 'processing' THEN 'processing'
+ WHEN $2 = 'dead' THEN 'manual_review' ELSE 'completed' END, $3, $3,
+ CASE WHEN $2 IN ('succeeded','dead','stale') THEN $3::timestamptz ELSE NULL END,
+ CASE WHEN $2 = 'dead' THEN 'fixture failure' ELSE NULL END,
+ CASE WHEN $2 = 'processing' THEN 'token' ELSE NULL END,
+ CASE WHEN $2 = 'processing' THEN now()+interval '1 minute' ELSE NULL END)`, messageID, status, createdAt); err != nil {
 		t.Fatalf("insert inbox %q: %v", messageID, err)
 	}
 }

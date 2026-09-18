@@ -5,9 +5,9 @@ WHERE canonical_message_id = ANY (ARRAY(
     WHERE application.applied_at < $1
       AND NOT EXISTS (
           SELECT 1
-          FROM webhook_inbox
-          WHERE webhook_inbox.message_id = application.canonical_message_id
-            AND webhook_inbox.status IN ('pending', 'processing', 'retry')
+          FROM iris_webhook_inbox
+          WHERE iris_webhook_inbox.message_id = application.canonical_message_id
+            AND iris_webhook_inbox.scope = 'chatbotgo' AND iris_webhook_inbox.status IN ('pending', 'processing')
       )
       AND NOT EXISTS (
           SELECT 1

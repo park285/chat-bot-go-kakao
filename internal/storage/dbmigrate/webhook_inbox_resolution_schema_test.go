@@ -77,8 +77,8 @@ func TestWebhookInboxDeadResolutionMigrationPreservesRowsAndReapplies(t *testing
 		t.Fatalf("migration resolved %d existing rows without an operation", metadataRows)
 	}
 
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err != nil {
-		t.Fatalf("VerifyRequiredSchema() after migration reapply: %v", err)
+	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err == nil {
+		t.Fatal("pre-cutover schema unexpectedly satisfies the pgstore runtime")
 	}
 }
 
@@ -132,9 +132,7 @@ func TestWebhookInboxDeadResolutionConstraintRejectsPartialMetadata(t *testing.T
 				disposition = testResolutionDisposition
 			}
 
-			_, err := db.Exec(t.Context(), `INSERT INTO webhook_inbox
-				(message_id, ordering_key, payload, status, resolved_at, resolved_by, resolution_disposition)
-				VALUES ($1, 'room', '{}', 'dead', $2, $3, $4)`, t.Name(), resolvedAt, operator, disposition)
+			err := insertResolutionMetadata(t, db, testResolutionStatus, resolvedAt, operator, disposition)
 			assertResolutionConstraintResult(t, err, mask == 0 || mask == 7)
 		})
 	}
@@ -143,8 +141,8 @@ func TestWebhookInboxDeadResolutionConstraintRejectsPartialMetadata(t *testing.T
 		name, status, operator, disposition string
 		valid                               bool
 	}{
-		{name: "pending", status: "pending", operator: testResolutionOperator, disposition: testResolutionDisposition},
-		{name: "processing", status: "processing", operator: testResolutionOperator, disposition: testResolutionDisposition},
+		{name: testInboxPending, status: testInboxPending, operator: testResolutionOperator, disposition: testResolutionDisposition},
+		{name: testInboxProcessing, status: testInboxProcessing, operator: testResolutionOperator, disposition: testResolutionDisposition},
 		{name: "retry", status: "retry", operator: testResolutionOperator, disposition: testResolutionDisposition},
 		{name: "succeeded", status: "succeeded", operator: testResolutionOperator, disposition: testResolutionDisposition},
 		{name: "stale", status: "stale", operator: testResolutionOperator, disposition: testResolutionDisposition},
@@ -156,9 +154,7 @@ func TestWebhookInboxDeadResolutionConstraintRejectsPartialMetadata(t *testing.T
 		{name: "other disposition", status: testResolutionStatus, operator: testResolutionOperator, disposition: "replayed"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := db.Exec(t.Context(), `INSERT INTO webhook_inbox
-				(message_id, ordering_key, payload, status, resolved_at, resolved_by, resolution_disposition)
-				VALUES ($1, 'room', '{}', $2, now(), $3, $4)`, t.Name(), test.status, test.operator, test.disposition)
+			err := insertResolutionMetadata(t, db, test.status, time.Now(), test.operator, test.disposition)
 			assertResolutionConstraintResult(t, err, test.valid)
 		})
 	}
@@ -176,7 +172,25 @@ func assertResolutionConstraintResult(t *testing.T, err error, valid bool) {
 	}
 
 	pgErr, ok := errors.AsType[*pgconn.PgError](err)
-	if !ok || pgErr.Code != "23514" || pgErr.ConstraintName != "webhook_inbox_resolution_consistent" {
+	if !ok || pgErr.Code != "23514" || pgErr.ConstraintName != "chatbot_inbox_resolution_consistent" {
 		t.Fatalf("invalid resolution error = %v, want resolution check violation", err)
 	}
+}
+
+func insertResolutionMetadata(t *testing.T, db *pgxpool.Pool, status string, resolvedAt, operator, disposition any) error {
+	t.Helper()
+
+	_, err := db.Exec(t.Context(), `WITH inserted AS (
+ INSERT INTO iris_webhook_inbox (scope,message_id,ordering_key,payload,status,terminal_at,terminal_reason,claim_token,lease_until)
+ VALUES ('chatbotgo',$1,'room','{}',
+ CASE WHEN $2 IN ('pending','retry') THEN 'pending' WHEN $2 = 'processing' THEN 'processing'
+ WHEN $2 = 'dead' THEN 'manual_review' ELSE 'completed' END,
+ CASE WHEN $2 IN ('succeeded','dead','stale') THEN now() ELSE NULL END,
+ CASE WHEN $2 = 'dead' THEN 'fixture failure' ELSE NULL END,
+ CASE WHEN $2 = 'processing' THEN 'token' ELSE NULL END,
+ CASE WHEN $2 = 'processing' THEN now()+interval '1 minute' ELSE NULL END) RETURNING id
+ ) INSERT INTO chatbot_webhook_inbox_metadata (inbox_id,resolved_at,resolved_by,resolution_disposition)
+ SELECT id,$3,$4,$5 FROM inserted`, t.Name(), status, resolvedAt, operator, disposition)
+
+	return err
 }

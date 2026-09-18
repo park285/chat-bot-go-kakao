@@ -16,7 +16,7 @@ ChatBotGo worker profile은 이 계약 변경과 함께 `version: 2`를 사용�
 ## 보존하는 invariant
 
 - Iris HMAC v2 검증과 `X-Iris-Message-Id` canonical identity
-- PostgreSQL `webhook_inbox` durable commit 후 성공 응답, 실패 시 `503`
+- PostgreSQL `iris_webhook_inbox` durable commit 후 성공 응답, 실패 시 `503`
 - pending/processing/retry 복구와 room/thread ordering
 - exact-reply 및 session append idempotency
 - bounded worker admission과 shutdown drain

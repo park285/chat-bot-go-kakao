@@ -76,7 +76,7 @@ func assertInboxTraceparent(t *testing.T, db *pgxpool.Pool, messageID string, wa
 	var got pgtype.Text
 
 	if err := db.QueryRow(t.Context(),
-		`SELECT traceparent FROM webhook_inbox WHERE message_id = $1`, messageID).Scan(&got); err != nil {
+		`SELECT traceparent FROM iris_webhook_inbox JOIN chatbot_webhook_inbox_metadata ON inbox_id = id WHERE message_id = $1`, messageID).Scan(&got); err != nil {
 		t.Fatalf("query traceparent for %s: %v", messageID, err)
 	}
 

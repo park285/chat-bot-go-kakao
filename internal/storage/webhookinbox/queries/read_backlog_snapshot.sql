@@ -1,10 +1,11 @@
-SELECT COUNT(webhook_inbox.id) FILTER (WHERE status IN ('pending', 'retry')),
-       COUNT(webhook_inbox.id) FILTER (WHERE status = 'processing'),
-       COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(created_at) FILTER (WHERE status IN ('pending', 'retry', 'processing')))), 0),
-       COUNT(webhook_inbox.id) FILTER (WHERE status = 'dead'),
-       COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(created_at) FILTER (WHERE status = 'retry'))), 0),
-       COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(COALESCE(completed_at, created_at)) FILTER (WHERE status = 'dead'))), 0),
-       -- 기존 집계는 covering index를 유지하고 종결 메타데이터만 별도로 조회한다.
-       (SELECT COUNT(id) FROM webhook_inbox WHERE status = 'dead' AND resolved_at IS NULL)
-FROM webhook_inbox
-WHERE status IN ('pending', 'retry', 'processing', 'dead')
+SELECT COUNT(id) FILTER (WHERE status = 'pending'),
+       COUNT(id) FILTER (WHERE status = 'processing'),
+       COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(created_at) FILTER (WHERE status IN ('pending', 'processing')))), 0),
+       COUNT(id) FILTER (WHERE status = 'manual_review'),
+       COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(created_at) FILTER (WHERE status = 'pending' AND id IN (SELECT inbox_id FROM chatbot_webhook_inbox_metadata WHERE retry_scheduled)))), 0),
+       COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(terminal_at) FILTER (WHERE status = 'manual_review'))), 0),
+       (SELECT COUNT(inbox.id) FROM iris_webhook_inbox AS inbox
+        JOIN chatbot_webhook_inbox_metadata AS metadata ON metadata.inbox_id = inbox.id
+        WHERE inbox.scope = 'chatbotgo' AND inbox.status = 'manual_review' AND metadata.resolved_at IS NULL)
+FROM iris_webhook_inbox
+WHERE scope = 'chatbotgo' AND status IN ('pending', 'processing', 'manual_review')

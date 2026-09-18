@@ -56,6 +56,7 @@ func TestManifestOrder(t *testing.T) {
 		"0038_webhook_inbox_dead_resolution.sql",
 		"0039_question_reply_notice_kind.sql",
 		"0040_admin_ai_observations.sql",
+		"0041_irisdurable_inbox.sql",
 	}
 
 	if len(got) != len(want) {
@@ -149,8 +150,8 @@ func TestRequiredSchemaVerifiersCoverDurableRuntime(t *testing.T) {
 		"session_metadata_thread_guard",
 		"question_reply_outbox_thread_binding",
 		"webhook_inbox",
-		"idx_webhook_inbox_claim",
-		"idx_webhook_inbox_ordering_partition",
+		"idx_iris_webhook_inbox_claim",
+		"idx_iris_webhook_inbox_head",
 		"information_schema.columns",
 		"pg_get_constraintdef",
 		"pg_get_indexdef",

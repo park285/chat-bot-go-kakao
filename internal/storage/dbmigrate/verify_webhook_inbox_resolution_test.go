@@ -15,41 +15,41 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxResolutionContract(t *t
 	}{
 		{
 			name: "column type",
-			ddl:  "ALTER TABLE webhook_inbox ALTER COLUMN resolved_at TYPE timestamp",
-			want: "webhook_inbox.resolved_at",
+			ddl:  "ALTER TABLE chatbot_webhook_inbox_metadata ALTER COLUMN resolved_at TYPE timestamp",
+			want: "chatbot_webhook_inbox_metadata.resolved_at",
 		},
 		{
 			name: "column default",
-			ddl:  "ALTER TABLE webhook_inbox ALTER COLUMN resolved_by SET DEFAULT 'kapu'",
-			want: "webhook_inbox.resolved_by",
+			ddl:  "ALTER TABLE chatbot_webhook_inbox_metadata ALTER COLUMN resolved_by SET DEFAULT 'kapu'",
+			want: "chatbot_webhook_inbox_metadata.resolved_by",
 		},
 		{
 			name: "column nullability",
-			ddl:  "ALTER TABLE webhook_inbox ALTER COLUMN resolution_disposition SET NOT NULL",
-			want: "webhook_inbox.resolution_disposition",
+			ddl:  "ALTER TABLE chatbot_webhook_inbox_metadata ALTER COLUMN resolution_disposition SET NOT NULL",
+			want: "chatbot_webhook_inbox_metadata.resolution_disposition",
 		},
 		{
 			name: "constraint missing",
-			ddl:  "ALTER TABLE webhook_inbox DROP CONSTRAINT webhook_inbox_resolution_consistent",
-			want: "webhook_inbox_resolution_consistent",
+			ddl:  "ALTER TABLE chatbot_webhook_inbox_metadata DROP CONSTRAINT chatbot_inbox_resolution_consistent",
+			want: "chatbot_inbox_resolution_consistent",
 		},
 		{
 			name: "constraint shape",
-			ddl: `ALTER TABLE webhook_inbox DROP CONSTRAINT webhook_inbox_resolution_consistent;
-				ALTER TABLE webhook_inbox ADD CONSTRAINT webhook_inbox_resolution_consistent CHECK (true)`,
-			want: "webhook_inbox_resolution_consistent",
+			ddl: `ALTER TABLE chatbot_webhook_inbox_metadata DROP CONSTRAINT chatbot_inbox_resolution_consistent;
+				ALTER TABLE chatbot_webhook_inbox_metadata ADD CONSTRAINT chatbot_inbox_resolution_consistent CHECK (true)`,
+			want: "chatbot_inbox_resolution_consistent",
 		},
 		{
 			name: "null unsafe constraint",
-			ddl: `ALTER TABLE webhook_inbox DROP CONSTRAINT webhook_inbox_resolution_consistent;
-				ALTER TABLE webhook_inbox ADD CONSTRAINT webhook_inbox_resolution_consistent CHECK (
+			ddl: `ALTER TABLE chatbot_webhook_inbox_metadata DROP CONSTRAINT chatbot_inbox_resolution_consistent;
+				ALTER TABLE chatbot_webhook_inbox_metadata ADD CONSTRAINT chatbot_inbox_resolution_consistent CHECK (
 					(resolved_at IS NULL AND resolved_by IS NULL AND resolution_disposition IS NULL)
-					OR (status = 'dead' AND resolved_at IS NOT NULL
+					OR (resolved_at IS NOT NULL
 						AND resolved_by = btrim(resolved_by, E' \t\n\r\f\013')
 						AND length(resolved_by) > 0 AND length(resolved_by) <= 128
 						AND resolution_disposition = 'closed_without_replay')
 				)`,
-			want: "webhook_inbox_resolution_consistent",
+			want: "chatbot_inbox_resolution_consistent",
 		},
 	}
 

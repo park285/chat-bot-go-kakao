@@ -41,8 +41,8 @@ func TestResolveWebhookInboxDeadPreservesEvidenceAndIsIdempotent(t *testing.T) {
 
 	var resolved, blocked int
 
-	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM webhook_inbox
-		WHERE id BETWEEN 1 AND 8 AND status = 'dead' AND resolved_at IS NOT NULL
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM iris_webhook_inbox JOIN chatbot_webhook_inbox_metadata ON inbox_id = id
+		WHERE id BETWEEN 1 AND 8 AND status = 'manual_review' AND resolved_at IS NOT NULL
 		AND resolved_by = 'kapu' AND resolution_disposition = 'closed_without_replay'`).Scan(&resolved); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestResolveWebhookInboxDeadPreservesEvidenceAndIsIdempotent(t *testing.T) {
 func TestResolveWebhookInboxDeadPreservesCompletedAtRetention(t *testing.T) {
 	repo, db := newTestRepository(t)
 	seedDeadResolutionRows(t, db)
-	execDeadResolutionSetup(t, db, `UPDATE webhook_inbox SET completed_at = now() - interval '8 days' WHERE id IN (1,2)`)
+	execDeadResolutionSetup(t, db, `UPDATE iris_webhook_inbox SET terminal_at = now() - interval '8 days' WHERE id IN (1,2)`)
 
 	tx := beginDeadResolution(t, db)
 	setDeadResolutionInputs(t, tx, new(resolutionBatchIDs), new("kapu"))
@@ -89,7 +89,7 @@ func TestResolveWebhookInboxDeadPreservesCompletedAtRetention(t *testing.T) {
 
 	pruned, err := repo.PruneTerminalBefore(t.Context(), time.Now().Add(-7*24*time.Hour), 100)
 	if err != nil || pruned != 2 {
-		t.Fatalf("PruneTerminalBefore() = %d, %v; want two old resolved rows pruned by completed_at", pruned, err)
+		t.Fatalf("PruneTerminalBefore() = %d, %v; want two old resolved rows pruned by terminal_at", pruned, err)
 	}
 
 	assertInboxStatusCount(t, db, "dead", 7)
@@ -129,10 +129,12 @@ func seedDeadResolutionRows(t *testing.T, db *pgxpool.Pool) {
 	t.Helper()
 
 	execDeadResolutionSetup(t, db, `
-		INSERT INTO webhook_inbox (id, message_id, ordering_key, payload, status, attempts, completed_at, last_error)
-		SELECT value, 'message:resolution-' || value, 'room', '{}', 'dead', 6,
+		INSERT INTO iris_webhook_inbox (scope, id, message_id, ordering_key, payload, status, attempts, terminal_at, terminal_reason)
+		SELECT 'chatbotgo', value, 'message:resolution-' || value, 'room', '{}', 'manual_review', 6,
 		       now() - interval '2 hours', 'synthetic permanent failure'
 		FROM generate_series(1,9) AS value;
+ INSERT INTO chatbot_webhook_inbox_metadata (inbox_id, last_error)
+ SELECT id, terminal_reason FROM iris_webhook_inbox;
 		INSERT INTO question_reply_outbox (
 			canonical_message_id, user_id, room_id, thread_id, thread_scope, client_request_id,
 			reply_text, storage_text, input_tokens, output_tokens, total_tokens,
@@ -207,8 +209,8 @@ func readDeadResolutionRows(t *testing.T, db dbtest.Querier) [2]string {
 	var snapshot [2]string
 
 	if err := db.QueryRow(t.Context(), `
-		SELECT (SELECT jsonb_agg(to_jsonb(inbox) || jsonb_build_object('version', xmin::text, 'tuple', ctid::text)
-		                        ORDER BY id)::text FROM webhook_inbox AS inbox),
+		SELECT (SELECT jsonb_agg(to_jsonb(inbox) || to_jsonb(metadata) || jsonb_build_object('version', inbox.xmin::text, 'tuple', inbox.ctid::text, 'metadata_version', metadata.xmin::text, 'metadata_tuple', metadata.ctid::text)
+		                        ORDER BY id)::text FROM iris_webhook_inbox AS inbox JOIN chatbot_webhook_inbox_metadata AS metadata ON metadata.inbox_id = inbox.id),
 		       (SELECT jsonb_agg(to_jsonb(outbox) || jsonb_build_object('version', xmin::text, 'tuple', ctid::text)
 		                        ORDER BY canonical_message_id)::text FROM question_reply_outbox AS outbox)
 	`).Scan(&snapshot[0], &snapshot[1]); err != nil {
@@ -225,8 +227,8 @@ func readDeadResolutionEvidence(t *testing.T, db dbtest.Querier) [2]string {
 
 	if err := db.QueryRow(t.Context(), `
 		SELECT (SELECT jsonb_agg(CASE WHEN id <= 8
-		           THEN to_jsonb(inbox) - ARRAY['resolved_at', 'resolved_by', 'resolution_disposition']
-		           ELSE to_jsonb(inbox) END ORDER BY id)::text FROM webhook_inbox AS inbox),
+		           THEN (to_jsonb(inbox) || to_jsonb(metadata)) - ARRAY['resolved_at', 'resolved_by', 'resolution_disposition']
+		           ELSE to_jsonb(inbox) || to_jsonb(metadata) END ORDER BY id)::text FROM iris_webhook_inbox AS inbox JOIN chatbot_webhook_inbox_metadata AS metadata ON metadata.inbox_id = inbox.id),
 		       (SELECT jsonb_agg(CASE WHEN canonical_message_id <> 'message:resolution-9'
 		           THEN to_jsonb(outbox) - ARRAY['state', 'terminal_at']
 		           ELSE to_jsonb(outbox) END ORDER BY canonical_message_id)::text FROM question_reply_outbox AS outbox)

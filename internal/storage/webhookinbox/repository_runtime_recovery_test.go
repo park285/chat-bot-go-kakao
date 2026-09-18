@@ -29,12 +29,12 @@ func TestRuntimeRedactsCrashedClaimPastQueueAge(t *testing.T) {
 		t.Fatalf("Claim() items=%d error=%v, want one processing row", len(claimed.Items), claimErr)
 	}
 
-	// 운영에서 created_at <= claimed_at 은 항상 성립하므로 lease 만료는 created_at 도 최소
-	// 같은 만큼 과거임을 뜻한다. claimed_at 만 늙히면 도달 불가능한 상태를 검증하게 된다.
+	// 운영에서 created_at <= lease_until 은 항상 성립하므로 lease 만료는 created_at 도 최소
+	// 같은 만큼 과거임을 뜻한다. lease_until 만 늙히면 도달 불가능한 상태를 검증하게 된다.
 	if _, execErr := db.Exec(t.Context(), `
-		UPDATE webhook_inbox
+		UPDATE iris_webhook_inbox
 		SET created_at = NOW() - INTERVAL '2 seconds',
-		    claimed_at = NOW() - INTERVAL '2 seconds'
+		    lease_until = NOW() - INTERVAL '2 seconds'
 		WHERE id = $1`, claimed.Items[0].ID); execErr != nil {
 		t.Fatalf("age abandoned claim: %v", execErr)
 	}
@@ -77,14 +77,14 @@ func waitForCrashedClaimRedacted(t *testing.T, db *pgxpool.Pool) {
 
 		err := db.QueryRow(t.Context(), `
 			SELECT min(status), count(*)
-			FROM webhook_inbox
+			FROM iris_webhook_inbox
 			WHERE message_id = 'message:crash-recovery'
 		`).Scan(&status, &rows)
 		if err != nil {
 			t.Fatalf("query recovered inbox state: %v", err)
 		}
 
-		if status == "stale" {
+		if status == "completed" {
 			if rows != 1 {
 				t.Fatalf("recovered state rows = %d, want the duplicate Admit to be deduplicated to 1", rows)
 			}

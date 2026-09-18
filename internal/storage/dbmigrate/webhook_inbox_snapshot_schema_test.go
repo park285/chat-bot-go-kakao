@@ -21,18 +21,17 @@ func TestWebhookInboxBacklogSnapshotIndexContract(t *testing.T) {
 	if err := db.QueryRow(t.Context(), `
 		SELECT pg_get_indexdef(indexrelid) || ' WHERE ' || pg_get_expr(indpred, indrelid)
 		FROM pg_index
-		WHERE indexrelid = 'idx_webhook_inbox_backlog_snapshot'::regclass`,
+		WHERE indexrelid = 'idx_chatbot_inbox_backlog'::regclass`,
 	).Scan(&definition); err != nil {
 		t.Fatalf("query backlog snapshot index: %v", err)
 	}
 
 	for _, fragment := range []string{
-		"USING btree (status, created_at) INCLUDE (completed_at, id)",
+		"USING btree (scope, status, created_at) INCLUDE (terminal_at, attempts, id)",
 		"status = ANY",
-		"pending",
-		"retry",
-		"processing",
-		"dead",
+		testInboxPending,
+		testInboxProcessing,
+		"manual_review",
 	} {
 		if !strings.Contains(definition, fragment) {
 			t.Errorf("index definition = %q, want fragment %q", definition, fragment)
@@ -47,24 +46,24 @@ func TestRequiredSchemaRejectsWebhookInboxBacklogSnapshotIndexShapeDrift(t *test
 	}{
 		{
 			name: "key order",
-			createIndex: `CREATE INDEX idx_webhook_inbox_backlog_snapshot
-				ON webhook_inbox (created_at, status)
-				INCLUDE (completed_at, id)
-				WHERE status IN ('pending', 'retry', 'processing', 'dead')`,
+			createIndex: `CREATE INDEX idx_chatbot_inbox_backlog
+				ON iris_webhook_inbox (scope, created_at, status)
+				INCLUDE (terminal_at, attempts, id)
+				WHERE status IN ('pending', 'processing', 'manual_review')`,
 		},
 		{
 			name: "include order",
-			createIndex: `CREATE INDEX idx_webhook_inbox_backlog_snapshot
-				ON webhook_inbox (status, created_at)
-				INCLUDE (id, completed_at)
-				WHERE status IN ('pending', 'retry', 'processing', 'dead')`,
+			createIndex: `CREATE INDEX idx_chatbot_inbox_backlog
+				ON iris_webhook_inbox (scope, status, created_at)
+				INCLUDE (id, terminal_at, attempts)
+				WHERE status IN ('pending', 'processing', 'manual_review')`,
 		},
 		{
 			name: "predicate",
-			createIndex: `CREATE INDEX idx_webhook_inbox_backlog_snapshot
-				ON webhook_inbox (status, created_at)
-				INCLUDE (completed_at, id)
-				WHERE status IN ('pending', 'retry', 'processing')`,
+			createIndex: `CREATE INDEX idx_chatbot_inbox_backlog
+				ON iris_webhook_inbox (scope, status, created_at)
+				INCLUDE (terminal_at, attempts, id)
+				WHERE status IN ('pending', 'processing')`,
 		},
 	}
 
@@ -77,7 +76,7 @@ func TestRequiredSchemaRejectsWebhookInboxBacklogSnapshotIndexShapeDrift(t *test
 				t.Fatalf("Apply() error = %v", err)
 			}
 
-			if _, err := db.Exec(t.Context(), "DROP INDEX idx_webhook_inbox_backlog_snapshot"); err != nil {
+			if _, err := db.Exec(t.Context(), "DROP INDEX idx_chatbot_inbox_backlog"); err != nil {
 				t.Fatalf("drop backlog snapshot index: %v", err)
 			}
 
@@ -86,7 +85,7 @@ func TestRequiredSchemaRejectsWebhookInboxBacklogSnapshotIndexShapeDrift(t *test
 			}
 
 			err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
-			if err == nil || !strings.Contains(err.Error(), "idx_webhook_inbox_backlog_snapshot") {
+			if err == nil || !strings.Contains(err.Error(), "idx_chatbot_inbox_backlog") {
 				t.Fatalf("VerifyRequiredSchema() error = %v, want backlog snapshot index drift", err)
 			}
 		})

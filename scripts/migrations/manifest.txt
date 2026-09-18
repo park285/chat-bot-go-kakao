@@ -38,3 +38,4 @@
 0038 0038_webhook_inbox_dead_resolution.sql
 0039 0039_question_reply_notice_kind.sql
 0040 0040_admin_ai_observations.sql
+0041 0041_irisdurable_inbox.sql

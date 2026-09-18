@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v2/webhook"
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
+	"github.com/park285/shared-go/v2/pkg/irisdurable"
+	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -26,6 +28,7 @@ type Item struct {
 	Attempts    int
 	CreatedAt   time.Time
 	Traceparent string
+	ClaimToken  string
 }
 
 type AdmissionRecorder interface {
@@ -38,6 +41,7 @@ type OrderingPartitionKeyResolver func(*webhook.Message) string
 
 type Repository struct {
 	pool                        *pgxpool.Pool
+	coreOptions                 pgstore.Options
 	admissionRecorder           AdmissionRecorder
 	resolveOrderingPartitionKey OrderingPartitionKeyResolver
 }
@@ -58,8 +62,13 @@ func WithOrderingPartitionKeyResolver(resolve OrderingPartitionKeyResolver) Repo
 	}
 }
 
-func NewRepository(pool *pgxpool.Pool, options ...RepositoryOption) *Repository {
-	repository := &Repository{pool: pool}
+// NewRepository는 저장소와 보존·lease 계약을 검증한다. DB 변경이나 worker 기동은 하지 않는다.
+func NewRepository(pool *pgxpool.Pool, options ...RepositoryOption) (*Repository, error) {
+	repository := &Repository{pool: pool, coreOptions: pgstore.Options{
+		Scope: "chatbotgo", InboxExplicitRecovery: true, DiscardInboxManualReviewPayload: true,
+		InboxTerminalRetention:     irisdurable.IrisReplyAdmissionRetention,
+		InboxManualReviewRetention: irisdurable.IrisReplyAdmissionRetention,
+	}}
 
 	for _, option := range options {
 		if option != nil {
@@ -67,7 +76,14 @@ func NewRepository(pool *pgxpool.Pool, options ...RepositoryOption) *Repository 
 		}
 	}
 
-	return repository
+	core, err := repository.core(pool)
+	if err != nil {
+		return nil, err
+	}
+
+	repository.coreOptions = core.Options()
+
+	return repository, nil
 }
 
 func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error {
@@ -100,18 +116,26 @@ func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message) 
 
 	defer pgxdb.RollbackDeferred(context.WithoutCancel(ctx), tx, &err)
 
-	var (
-		rowID      int64
-		admittedAt time.Time
-	)
+	core, coreErr := r.core(tx)
+	if coreErr != nil {
+		return workercontract.AdmissionFailed, coreErr
+	}
 
-	if admitErr := tx.QueryRow(ctx, queryAdmit, row.messageID, row.orderingKey,
-		&row.orderingPartition, row.payload, row.traceparent).Scan(&rowID, &admittedAt); admitErr != nil {
-		if errors.Is(admitErr, pgx.ErrNoRows) {
-			return workercontract.AdmissionDuplicate, nil
-		}
-
+	admission, admitErr := core.Admit(ctx, irisdurable.AdmissionInput{
+		MessageID: row.messageID, OrderingKey: row.orderingKey + ":" + row.orderingPartition, Payload: []byte(row.payload),
+	})
+	if admitErr != nil {
 		return workercontract.AdmissionFailed, fmt.Errorf("insert webhook inbox admission: %w", admitErr)
+	}
+
+	if admission != workercontract.AdmissionAccepted {
+		return admission, nil
+	}
+
+	var admittedAt time.Time
+
+	if err = tx.QueryRow(ctx, queryInsertMetadata, r.coreOptions.Scope, row.messageID, row.traceparent).Scan(&admittedAt); err != nil {
+		return workercontract.AdmissionFailed, fmt.Errorf("insert webhook inbox metadata: %w", err)
 	}
 
 	var afterCommit func()
@@ -248,115 +272,4 @@ func stableSourceMessageID(message *webhook.Message) (string, error) {
 	}
 
 	return "", ErrMissingMessageIdentity
-}
-
-func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) {
-	if r == nil || r.pool == nil {
-		return ClaimResult{}, errors.New("webhook inbox repository unavailable")
-	}
-
-	if limit < 1 {
-		return ClaimResult{}, nil
-	}
-
-	rows, err := r.pool.Query(ctx, queryClaim, limit)
-	if err != nil {
-		return ClaimResult{}, fmt.Errorf("claim webhook inbox rows: %w", err)
-	}
-	defer rows.Close()
-
-	result := ClaimResult{Items: make([]Item, 0, limit)}
-
-	var undecodable []Item
-
-	for rows.Next() {
-		var (
-			item        Item
-			payload     []byte
-			traceparent *string
-		)
-
-		if err := rows.Scan(&item.ID, &item.MessageID, &payload, &item.Attempts, &item.CreatedAt, &traceparent); err != nil {
-			return result, fmt.Errorf("scan webhook inbox row: %w", err)
-		}
-
-		if traceparent != nil {
-			item.Traceparent = *traceparent
-		}
-
-		if err := jsonv2.Unmarshal(payload, &item.Message); err != nil {
-			undecodable = append(undecodable, item)
-
-			continue
-		}
-
-		result.Items = append(result.Items, item)
-	}
-
-	if err := rows.Err(); err != nil {
-		return result, fmt.Errorf("iterate webhook inbox rows: %w", err)
-	}
-
-	for _, dead := range undecodable {
-		if err := r.updateClaim(ctx, dead, queryMarkDead, decodeFailureDetail); err != nil {
-			return result, fmt.Errorf("mark undecodable webhook inbox row %d dead: %w", dead.ID, err)
-		}
-
-		result.DecodeFailedRowIDs = append(result.DecodeFailedRowIDs, dead.ID)
-	}
-
-	return result, nil
-}
-
-func (r *Repository) RecoverExpiredClaims(ctx context.Context, before time.Time, maxAttempts, limit int) (RecoveryResult, error) {
-	if r == nil || r.pool == nil {
-		return RecoveryResult{}, errors.New("webhook inbox repository unavailable")
-	}
-
-	if limit < 1 {
-		return RecoveryResult{}, nil
-	}
-
-	var result RecoveryResult
-
-	if err := r.pool.QueryRow(ctx, queryRecoverExpiredClaims, before.UTC(), maxAttempts, limit).
-		Scan(&result.Retried, &result.Dead); err != nil {
-		return RecoveryResult{}, fmt.Errorf("recover expired webhook inbox claims: %w", err)
-	}
-
-	return result, nil
-}
-
-func (r *Repository) MarkStaleBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
-	if r == nil || r.pool == nil {
-		return 0, errors.New("webhook inbox repository unavailable")
-	}
-
-	if limit < 1 {
-		return 0, nil
-	}
-
-	tag, err := r.pool.Exec(ctx, queryMarkStaleBefore, before.UTC(), limit)
-	if err != nil {
-		return 0, fmt.Errorf("mark stale webhook inbox rows: %w", err)
-	}
-
-	return tag.RowsAffected(), nil
-}
-
-func (r *Repository) PruneTerminalBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
-	if r == nil || r.pool == nil {
-		return 0, errors.New("webhook inbox repository unavailable")
-	}
-
-	if limit < 1 {
-		return 0, nil
-	}
-
-	tag, err := r.pool.Exec(ctx, queryPruneTerminalBefore, before.UTC(), limit)
-	if err != nil {
-		return 0, fmt.Errorf("prune terminal webhook inbox rows: %w", err)
-	}
-
-	return tag.RowsAffected(), nil
 }

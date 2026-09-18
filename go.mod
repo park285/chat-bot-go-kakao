@@ -10,7 +10,7 @@ require (
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/openai/openai-go/v3 v3.56.0
 	github.com/park285/iris-client-go/v2 v2.6.0
-	github.com/park285/shared-go/v2 v2.6.2
+	github.com/park285/shared-go/v2 v2.6.3-0.20260918081250-603737f7b5db
 	github.com/quic-go/quic-go v0.61.0
 	github.com/stretchr/testify v1.12.1
 	github.com/valkey-io/valkey-go v1.0.77

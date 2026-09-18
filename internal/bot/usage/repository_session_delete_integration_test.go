@@ -153,8 +153,8 @@ func TestPruneBeforeKeepsActiveRetryReplyAndBoundsTerminalRowsIntegration(t *tes
 	}
 
 	if _, err := db.Exec(t.Context(), `
-		INSERT INTO webhook_inbox (message_id, ordering_key, payload, status, created_at, updated_at)
-		VALUES ($1, $1, '{}'::jsonb, 'retry', now() - interval '60 days', now() - interval '60 days')`, live.CanonicalMessageID); err != nil {
+		INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, status, created_at, updated_at)
+		VALUES ('chatbotgo', $1, $1, '{}'::jsonb, 'pending', now() - interval '60 days', now() - interval '60 days')`, live.CanonicalMessageID); err != nil {
 		t.Fatalf("insert active retry inbox: %v", err)
 	}
 

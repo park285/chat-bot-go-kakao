@@ -9,7 +9,11 @@ import (
 
 func TestPermanentFailureRowCannotBeClaimedAgain(t *testing.T) {
 	pool := newWebhookInboxTestPool(t)
-	repository := webhookinbox.NewRepository(pool)
+
+	repository, repositoryErr := webhookinbox.NewRepository(pool)
+	if repositoryErr != nil {
+		t.Fatal(repositoryErr)
+	}
 
 	if err := repository.Admit(t.Context(), durableWebhook("terminal-timeout-test")); err != nil {
 		t.Fatalf("Admit() error = %v", err)
@@ -38,12 +42,12 @@ func TestPermanentFailureRowCannotBeClaimedAgain(t *testing.T) {
 
 	if queryErr := pool.QueryRow(
 		t.Context(),
-		"SELECT status FROM webhook_inbox WHERE message_id = 'message:terminal-timeout-test'",
+		"SELECT status FROM iris_webhook_inbox WHERE message_id = 'message:terminal-timeout-test'",
 	).Scan(&status); queryErr != nil {
 		t.Fatalf("load permanent webhook status: %v", queryErr)
 	}
 
-	if status != "dead" {
+	if status != "manual_review" {
 		t.Fatalf("permanent webhook status = %q, want dead", status)
 	}
 

@@ -16,9 +16,9 @@ WHERE canonical_message_id = ANY (ARRAY(
     ) AS candidate
     WHERE NOT EXISTS (
         SELECT 1
-        FROM webhook_inbox
-        WHERE webhook_inbox.message_id = candidate.canonical_message_id
-          AND webhook_inbox.status IN ('pending', 'processing', 'retry')
+        FROM iris_webhook_inbox
+        WHERE iris_webhook_inbox.message_id = candidate.canonical_message_id
+          AND iris_webhook_inbox.scope = 'chatbotgo' AND iris_webhook_inbox.status IN ('pending', 'processing')
     )
     ORDER BY candidate.retention_at, candidate.canonical_message_id
     LIMIT $2

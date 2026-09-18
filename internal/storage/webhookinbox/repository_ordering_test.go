@@ -151,61 +151,17 @@ func TestRepositoryFallbackPartitionDoesNotBlockIdentifiedPartition(t *testing.T
 	}
 }
 
-func TestRepositoryNullPartitionHeadBlocksAndReleasesIdentifiedFollowers(t *testing.T) {
-	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
-	admitPartitionMessage(t, repo, "legacy-head", "", partitionTestStandardLane)
-	admitPartitionMessage(t, repo, "identified-follower", partitionTestUserA, partitionTestStandardLane)
-
-	if _, updateErr := db.Exec(t.Context(), `
-		UPDATE webhook_inbox
-		SET ordering_partition = NULL
-		WHERE message_id = 'message:legacy-head'`); updateErr != nil {
-		t.Fatalf("restore schema-valid legacy NULL partition: %v", updateErr)
-	}
-
-	head, err := repo.Claim(t.Context(), 2)
-	if err != nil {
-		t.Fatalf("Claim(head) error = %v", err)
-	}
-
-	if len(head.Items) != 1 || head.Items[0].MessageID != "message:legacy-head" {
-		t.Fatalf("Claim(head) = %#v, want only NULL partition barrier", head)
-	}
-
-	blocked, err := repo.Claim(t.Context(), 2)
-	if err != nil {
-		t.Fatalf("Claim(blocked) error = %v", err)
-	}
-
-	if len(blocked.Items) != 0 {
-		t.Fatalf("Claim(blocked) = %#v, want identified follower blocked", blocked)
-	}
-
-	if _, markErr := repo.MarkSucceeded(t.Context(), head.Items[0]); markErr != nil {
-		t.Fatalf("MarkSucceeded(head) error = %v", markErr)
-	}
-
-	follower, err := repo.Claim(t.Context(), 2)
-	if err != nil {
-		t.Fatalf("Claim(follower) error = %v", err)
-	}
-
-	if len(follower.Items) != 1 || follower.Items[0].MessageID != "message:identified-follower" {
-		t.Fatalf("Claim(follower) = %#v, want released identified follower", follower)
-	}
-}
-
 func TestRepositoryOrderingPartitionCanonicalDigest(t *testing.T) {
 	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 	admitPartitionMessage(t, repo, "digest", "user-1", partitionTestStandardLane)
 
 	var stored string
 
-	if err := db.QueryRow(t.Context(), `SELECT ordering_partition FROM webhook_inbox WHERE message_id = 'message:digest'`).Scan(&stored); err != nil {
+	if err := db.QueryRow(t.Context(), `SELECT ordering_key FROM iris_webhook_inbox WHERE message_id = 'message:digest'`).Scan(&stored); err != nil {
 		t.Fatalf("query ordering_partition: %v", err)
 	}
 
-	const want = "sha256:efcc49ca05eb43b71b7d73d2c56f9777518690031070aa212b494b7534fdb081"
+	want := orderingDigest(testInboxRoom+"\x1f"+partitionTestThread) + ":sha256:efcc49ca05eb43b71b7d73d2c56f9777518690031070aa212b494b7534fdb081"
 
 	if stored != want {
 		t.Fatalf("ordering_partition = %q, want canonical digest %q", stored, want)
@@ -313,9 +269,9 @@ func TestLeaseRecoveryIsRequiredToUnblockCrashedPartitionHead(t *testing.T) {
 	}
 
 	if _, execErr := db.Exec(t.Context(), `
-		UPDATE webhook_inbox
+		UPDATE iris_webhook_inbox
 		SET created_at = NOW() - INTERVAL '2 seconds',
-		    claimed_at = NOW() - INTERVAL '2 seconds'
+		    lease_until = NOW() - INTERVAL '2 seconds'
 		WHERE id = $1`, head.Items[0].ID); execErr != nil {
 		t.Fatalf("age abandoned claim: %v", execErr)
 	}

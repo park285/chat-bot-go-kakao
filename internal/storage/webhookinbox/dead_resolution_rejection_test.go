@@ -35,18 +35,18 @@ func deadResolutionRejectionCases() []deadResolutionRejectionCase {
 		{name: "blank operator", ids: new(resolutionBatchIDs), operator: new(" \t\n\r\f\v"), want: "operator"},
 		{name: "long operator", ids: new(resolutionBatchIDs), operator: new(strings.Repeat("k", 129)), want: "operator"},
 		{name: "missing inbox", ids: new("{1,2,3,4,5,6,7,99}"), operator: new("kapu"), want: "every inbox row"},
-		{name: "nondead inbox", setup: `UPDATE webhook_inbox SET status = 'retry' WHERE id = 8`, want: invalidResolutionRows},
+		{name: "nondead inbox", setup: `UPDATE iris_webhook_inbox SET status = 'pending', terminal_at = NULL, terminal_reason = NULL WHERE id = 8`, want: invalidResolutionRows},
 		{name: "missing outbox", setup: `DELETE FROM question_reply_outbox WHERE canonical_message_id = 'message:resolution-8'`, want: invalidResolutionRows},
 		{name: "delivered outbox", setup: `UPDATE question_reply_outbox SET state = 'delivered', delivered_at = now() WHERE canonical_message_id = 'message:resolution-8'`, want: invalidResolutionRows},
 		{name: "finalized outbox", setup: `UPDATE question_reply_outbox SET state = 'finalized', delivered_at = now(), terminal_at = now() WHERE canonical_message_id = 'message:resolution-8'`, want: invalidResolutionRows},
 		{name: "canceled outbox", setup: `UPDATE question_reply_outbox SET state = 'canceled', terminal_at = now() WHERE canonical_message_id = 'message:resolution-8'`, want: invalidResolutionRows},
 		{name: "artifact outbox", setup: `UPDATE question_reply_outbox SET artifact_format = 'html', artifact_file_name = 'reply.html', artifact_content_type = 'text/html', artifact_content = 'content'::bytea WHERE canonical_message_id = 'message:resolution-8'`, want: invalidResolutionRows},
 		{name: "null artifact field", setup: `ALTER TABLE question_reply_outbox ALTER COLUMN artifact_format DROP NOT NULL; UPDATE question_reply_outbox SET artifact_format = NULL WHERE canonical_message_id = 'message:resolution-8'`, want: invalidResolutionRows},
-		{name: "different operator", setup: `UPDATE webhook_inbox SET resolved_at = now(), resolved_by = 'other', resolution_disposition = 'closed_without_replay' WHERE id = 3`, want: invalidResolutionRows},
-		{name: "resolved staged outbox", setup: `UPDATE webhook_inbox SET resolved_at = now(), resolved_by = 'kapu', resolution_disposition = 'closed_without_replay' WHERE id = 8`, want: invalidResolutionRows},
+		{name: "different operator", setup: `UPDATE chatbot_webhook_inbox_metadata SET resolved_at = now(), resolved_by = 'other', resolution_disposition = 'closed_without_replay' WHERE inbox_id = 3`, want: invalidResolutionRows},
+		{name: "resolved staged outbox", setup: `UPDATE chatbot_webhook_inbox_metadata SET resolved_at = now(), resolved_by = 'kapu', resolution_disposition = 'closed_without_replay' WHERE inbox_id = 8`, want: invalidResolutionRows},
 		{name: "malformed blocked outbox", setup: `ALTER TABLE question_reply_outbox DROP CONSTRAINT question_reply_outbox_terminal_time_consistent; UPDATE question_reply_outbox SET terminal_at = NULL WHERE canonical_message_id = 'message:resolution-3'`, want: invalidResolutionRows},
-		{name: "partial metadata", setup: `ALTER TABLE webhook_inbox DROP CONSTRAINT webhook_inbox_resolution_consistent; UPDATE webhook_inbox SET resolved_at = now() WHERE id = 8`, want: invalidResolutionRows},
-		{name: "different disposition", setup: `ALTER TABLE webhook_inbox DROP CONSTRAINT webhook_inbox_resolution_consistent; UPDATE webhook_inbox SET resolved_at = now(), resolved_by = 'kapu', resolution_disposition = 'replayed' WHERE id = 3`, want: invalidResolutionRows},
+		{name: "partial metadata", setup: `ALTER TABLE chatbot_webhook_inbox_metadata DROP CONSTRAINT chatbot_inbox_resolution_consistent; UPDATE chatbot_webhook_inbox_metadata SET resolved_at = now() WHERE inbox_id = 8`, want: invalidResolutionRows},
+		{name: "different disposition", setup: `ALTER TABLE chatbot_webhook_inbox_metadata DROP CONSTRAINT chatbot_inbox_resolution_consistent; UPDATE chatbot_webhook_inbox_metadata SET resolved_at = now(), resolved_by = 'kapu', resolution_disposition = 'replayed' WHERE inbox_id = 3`, want: invalidResolutionRows},
 	}
 }
 
@@ -103,8 +103,8 @@ func TestResolveWebhookInboxDeadRollsBackChangesOnCountOrPostconditionFailure(t 
 		{
 			name: "inbox count mismatch after outbox update",
 			setup: `CREATE FUNCTION test_resolution_trigger() RETURNS trigger LANGUAGE plpgsql AS $fn$
-				BEGIN IF NEW.id = 8 THEN RETURN NULL; END IF; RETURN NEW; END $fn$;
-				CREATE TRIGGER test_resolution BEFORE UPDATE ON webhook_inbox FOR EACH ROW EXECUTE FUNCTION test_resolution_trigger()`,
+				BEGIN IF NEW.inbox_id = 8 THEN RETURN NULL; END IF; RETURN NEW; END $fn$;
+				CREATE TRIGGER test_resolution BEFORE UPDATE ON chatbot_webhook_inbox_metadata FOR EACH ROW EXECUTE FUNCTION test_resolution_trigger()`,
 			want: "inbox update count mismatch",
 		},
 		{
@@ -141,7 +141,7 @@ func TestResolveWebhookInboxDeadLocksEveryInboxAndOutboxRow(t *testing.T) {
 	query := readDeadResolutionSQL(t)
 
 	for _, test := range []struct{ name, lock string }{
-		{name: "inbox", lock: `SELECT id FROM webhook_inbox WHERE id = 8 FOR UPDATE`},
+		{name: "inbox", lock: `SELECT id FROM iris_webhook_inbox WHERE id = 8 FOR UPDATE`},
 		{name: "outbox", lock: `SELECT canonical_message_id FROM question_reply_outbox WHERE canonical_message_id = 'message:resolution-8' FOR UPDATE`},
 	} {
 		t.Run(test.name, func(t *testing.T) {

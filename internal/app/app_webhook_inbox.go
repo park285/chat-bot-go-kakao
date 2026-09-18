@@ -34,6 +34,7 @@ func buildWebhookInboxRuntime(
 	runtimeConfig.Analytics = recorder
 
 	repositoryOptions := []webhookinbox.RepositoryOption{
+		webhookinbox.WithInboxPolicy(runtimeConfig.ProcessingLease, runtimeConfig.TerminalRetention),
 		webhookinbox.WithOrderingPartitionKeyResolver(bot.WebhookOrderingPartitionKey),
 	}
 
@@ -49,7 +50,12 @@ func buildWebhookInboxRuntime(
 		)
 	}
 
-	runtime, err := webhookinbox.NewRuntime(ctx, webhookinbox.NewRepository(pool, repositoryOptions...), downstream, runtimeConfig)
+	repository, err := webhookinbox.NewRepository(pool, repositoryOptions...)
+	if err != nil {
+		return nil, fmt.Errorf("create durable webhook inbox repository: %w", err)
+	}
+
+	runtime, err := webhookinbox.NewRuntime(ctx, repository, downstream, runtimeConfig)
 	if err != nil {
 		return nil, fmt.Errorf("create durable webhook inbox runtime: %w", err)
 	}

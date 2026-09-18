@@ -71,7 +71,7 @@ func TestRepositoryClaimReportsDecodeFailuresAsDeadLetters(t *testing.T) {
 
 	if _, err := db.Exec(
 		t.Context(),
-		`UPDATE webhook_inbox SET payload = '{"msg": 123}'::jsonb WHERE message_id = 'message:corrupt'`,
+		`UPDATE iris_webhook_inbox SET payload = '{"msg": 123}'::jsonb WHERE message_id = 'message:corrupt'`,
 	); err != nil {
 		t.Fatalf("corrupt payload: %v", err)
 	}
@@ -125,26 +125,18 @@ func TestRepositoryBacklogSnapshotUsesPartialCoveringIndex(t *testing.T) {
 	_, db := newTestRepository(t)
 
 	if _, err := db.Exec(t.Context(), `
-		INSERT INTO webhook_inbox (
-			message_id, ordering_key, payload, status, completed_at
+		INSERT INTO iris_webhook_inbox (
+			scope, message_id, ordering_key, payload, status, terminal_at
 		)
-		SELECT 'terminal-' || value, 'room:terminal', '{}'::jsonb, 'succeeded', NOW()
+		SELECT 'chatbotgo', 'terminal-' || value, 'room:terminal', '{}'::jsonb, 'completed', NOW()
 		FROM generate_series(1, 20000) AS value`); err != nil {
 		t.Fatalf("seed terminal rows: %v", err)
 	}
 
-	if _, err := db.Exec(t.Context(), `
-		INSERT INTO webhook_inbox (message_id, ordering_key, payload, status)
-		VALUES
-			('active-pending', 'room:active', '{}'::jsonb, 'pending'),
-			('active-retry', 'room:active', '{}'::jsonb, 'retry'),
-			('active-processing', 'room:active', '{}'::jsonb, 'processing'),
-			('active-dead', 'room:active', '{}'::jsonb, 'dead')`); err != nil {
-		t.Fatalf("seed active rows: %v", err)
-	}
+	seedSnapshotActiveRows(t, db)
 
-	if _, err := db.Exec(t.Context(), `ANALYZE webhook_inbox`); err != nil {
-		t.Fatalf("analyze webhook_inbox: %v", err)
+	if _, err := db.Exec(t.Context(), `ANALYZE iris_webhook_inbox`); err != nil {
+		t.Fatalf("analyze iris_webhook_inbox: %v", err)
 	}
 
 	rows, err := db.Query(t.Context(), `EXPLAIN (COSTS OFF) `+queryReadBacklogSnapshot)
@@ -171,7 +163,7 @@ func TestRepositoryBacklogSnapshotUsesPartialCoveringIndex(t *testing.T) {
 		t.Fatalf("iterate explain plan: %v", rows.Err())
 	}
 
-	if !strings.Contains(plan.String(), "Index Only Scan using idx_webhook_inbox_backlog_snapshot") {
+	if !strings.Contains(plan.String(), "Index Only Scan using idx_chatbot_inbox_backlog") {
 		t.Fatalf("backlog snapshot plan did not use covering index:\n%s", plan.String())
 	}
 }
@@ -204,8 +196,8 @@ func ageBacklogRows(t *testing.T, db *pgxpool.Pool) {
 	t.Helper()
 
 	statements := []string{
-		`UPDATE webhook_inbox SET created_at = NOW() - INTERVAL '2 minutes' WHERE message_id = 'message:retry-row'`,
-		`UPDATE webhook_inbox SET created_at = NOW() - INTERVAL '10 hours', completed_at = NOW() - INTERVAL '1 hour'
+		`UPDATE iris_webhook_inbox SET created_at = NOW() - INTERVAL '2 minutes' WHERE message_id = 'message:retry-row'`,
+		`UPDATE iris_webhook_inbox SET created_at = NOW() - INTERVAL '10 hours', terminal_at = NOW() - INTERVAL '1 hour'
 		 WHERE message_id = 'message:dead-row'`,
 	}
 
@@ -232,8 +224,8 @@ func admitTransitionRows(t *testing.T, repo *Repository, ids ...string) {
 
 func indexTransitionItems(items []Item) map[string]Item {
 	indexed := make(map[string]Item, len(items))
-	for _, item := range items {
-		indexed[item.Message.Msg] = item
+	for index := range items {
+		indexed[items[index].Message.Msg] = items[index]
 	}
 
 	return indexed

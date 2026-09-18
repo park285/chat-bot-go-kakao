@@ -29,7 +29,7 @@
 
 ## Identity-less fallback
 
-user identity를 신뢰성 있게 얻지 못하면 durable inbox는 `ordering_partition = NULL`을 저장합니다. claim SQL은 해당 row를 `ordering_key` 전체의 legacy barrier로 취급합니다. 앞선 non-terminal `NULL` row가 있으면 같은 room/thread의 뒤 identified partition도 기다립니다.
+user identity가 없으면 기존 canonical builder가 room/thread digest를 partition으로 사용합니다. 이 partition의 standard/draw는 직렬화되고 identified partition과는 분리됩니다. 구 schema의 NULL partition 활성 행은 0041 전환 전에 drain해야 하며 새 runtime은 이를 재생하지 않습니다.
 
 paid-work limiter는 같은 room/thread에서 lane을 제거한 fallback key를 사용합니다. 따라서 identity-less `standard`와 `draw`가 서로 우회하지 못합니다. identity가 없는 작업을 임의의 가짜 user ID나 빈 문자열 + lane으로 분리하지 않습니다.
 
@@ -41,20 +41,19 @@ identified partition의 hash 전 raw encoding은 다음과 같이 고정되어 �
 <trimmed-user-id>\x1f<lane>
 ```
 
-repository는 이 raw key를 `sha256:<lowercase-hex>`로 변환해 `ordering_partition`에 저장합니다. migration `0027_webhook_inbox_ordering_partition.sql`과 기존 row가 이 의미를 공유합니다.
+repository는 이 raw key를 `sha256:<lowercase-hex>`로 변환합니다. 공용 inbox의 `ordering_key`는 `<room/thread digest>:<partition digest>`이며 각 digest의 기존 입력과 encoding은 유지합니다. 0041은 종단 receipt만 이관하므로 두 encoding의 활성 행이 함께 처리되지 않습니다.
 
-이 encoding을 바꾸면 동일한 logical partition이 두 key로 갈라져 같은 사용자의 같은 lane 작업이 동시에 실행될 수 있습니다. 변경이 필요하면 migration, dual-read/dual-write 또는 drain 전략, golden compatibility test, rollout/rollback 절차를 먼저 설계해야 합니다. canonical builder 외부에서 separator나 persisted key를 직접 만들지 않습니다.
+이 encoding을 바꾸면 동일한 logical partition이 두 key로 갈라져 같은 사용자의 같은 lane 작업이 동시에 실행될 수 있습니다. 변경이 필요하면 migration과 drain 전략, golden contract test, rollout/rollback 절차를 먼저 설계해야 합니다. canonical builder 외부에서 separator나 persisted key를 직접 만들지 않습니다.
 
 ## Durable claim semantics
 
 claim은 기존 PostgreSQL 원자성을 유지합니다.
 
-- 대상 상태는 `pending` 또는 실행 가능한 `retry`입니다.
-- identified row는 같은 `ordering_key`와 같은 `ordering_partition`의 가장 앞선 non-terminal row만 claim합니다.
-- identity-less/legacy row는 같은 `ordering_key` 전체의 가장 앞선 non-terminal row만 claim합니다.
-- 앞선 identity-less/legacy row는 뒤의 identified partition을 막습니다.
-- 서로 다른 identified partition은 같은 room/thread에서도 함께 claim할 수 있습니다.
-- `FOR UPDATE SKIP LOCKED`와 단일 `UPDATE ... RETURNING`으로 경쟁 claim의 중복 소유를 막습니다.
+- 대상 상태는 실행 가능한 `pending`이며 retry 대기도 같은 core 상태를 사용합니다.
+- 같은 합성 `ordering_key`의 가장 앞선 non-terminal row만 claim합니다.
+- 서로 다른 partition은 같은 room/thread에서도 함께 claim할 수 있습니다.
+- `FOR UPDATE SKIP LOCKED`와 단일 `UPDATE ... RETURNING`, claim token으로 경쟁 소유를 막습니다.
+- 만료 processing은 유한 복구가 재시도 상한을 판정한 뒤에만 claim할 수 있습니다.
 
 worker 수, queue size, claim 제한 제거로 이 계약을 대체하지 않습니다.
 

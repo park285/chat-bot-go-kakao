@@ -6,12 +6,15 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
 )
 
 const decodeFailureDetail = "webhook inbox payload decode failed"
 
 func (r *Repository) MarkSucceeded(ctx context.Context, item Item) (Transition, error) {
-	if err := r.updateClaim(ctx, item, queryMarkSucceeded); err != nil {
+	if err := r.transition(ctx, item, new(""), false, func(core *pgstore.Store) error { return core.Complete(ctx, item.claim(), "") }); err != nil {
 		return failedTransition(err), fmt.Errorf("mark webhook inbox item succeeded: %w", err)
 	}
 
@@ -26,14 +29,14 @@ func (r *Repository) MarkRetry(
 	maxAttempts int,
 ) (Transition, error) {
 	if reason, terminal := deadReasonForRetry(detail, item.Attempts, maxAttempts); terminal {
-		if err := r.updateClaim(ctx, item, queryMarkDead, truncateInboxError(detail)); err != nil {
+		if err := r.markDead(ctx, item, detail); err != nil {
 			return failedTransition(err), fmt.Errorf("mark webhook inbox item dead (%s): %w", reason, err)
 		}
 
 		return Transition{Kind: TransitionDead, DeadReason: reason}, nil
 	}
 
-	if err := r.updateClaim(ctx, item, queryMarkRetry, availableAt.UTC(), truncateInboxError(detail)); err != nil {
+	if err := r.transition(ctx, item, new(truncateInboxError(detail)), true, func(core *pgstore.Store) error { return core.ReleaseInboxAt(ctx, item.claim(), availableAt) }); err != nil {
 		return failedTransition(err), fmt.Errorf("mark webhook inbox item retryable: %w", err)
 	}
 
@@ -41,7 +44,7 @@ func (r *Repository) MarkRetry(
 }
 
 func (r *Repository) MarkUnattempted(ctx context.Context, item Item, availableAt time.Time) (Transition, error) {
-	if err := r.updateClaim(ctx, item, queryReleaseUnattempted, availableAt.UTC()); err != nil {
+	if err := r.transition(ctx, item, nil, false, func(core *pgstore.Store) error { return core.DeferInboxUntil(ctx, item.claim(), availableAt) }); err != nil {
 		return failedTransition(err), fmt.Errorf("release webhook inbox item without attempt: %w", err)
 	}
 
@@ -49,31 +52,47 @@ func (r *Repository) MarkUnattempted(ctx context.Context, item Item, availableAt
 }
 
 func (r *Repository) MarkStaleClaim(ctx context.Context, item Item) (Transition, error) {
-	if err := r.updateClaim(ctx, item, queryMarkStaleClaim); err != nil {
+	if err := r.transition(ctx, item, new("inbox age exceeded"), false, func(core *pgstore.Store) error { return core.Complete(ctx, item.claim(), "inbox age exceeded") }); err != nil {
 		return failedTransition(err), fmt.Errorf("mark webhook inbox item stale: %w", err)
 	}
 
 	return Transition{Kind: TransitionStale}, nil
 }
 
-func (r *Repository) updateClaim(ctx context.Context, item Item, query string, args ...any) error {
-	if r == nil || r.pool == nil {
-		return errors.New("webhook inbox repository unavailable")
+func (r *Repository) markDead(ctx context.Context, item Item, detail string) error {
+	detail = truncateInboxError(detail)
+
+	reason := detail
+
+	if reason == "" {
+		reason = "max attempts exhausted"
 	}
 
-	params := make([]any, 2, 2+len(args))
+	return r.transition(ctx, item, new(detail), false, func(core *pgstore.Store) error { return core.ManualReviewInbox(ctx, item.claim(), reason) })
+}
 
-	params[0] = item.ID
-	params[1] = item.Attempts
-	params = append(params, args...)
+func (r *Repository) transition(ctx context.Context, item Item, detail *string, retryScheduled bool, apply func(*pgstore.Store) error) error {
+	return r.inTransaction(ctx, func(tx pgx.Tx, core *pgstore.Store) error {
+		if err := apply(core); err != nil {
+			return err
+		}
 
-	tag, err := r.pool.Exec(ctx, query, params...)
+		return updateInboxMetadata(ctx, tx, []int64{item.ID}, detail, retryScheduled)
+	})
+}
+
+func updateInboxMetadata(ctx context.Context, tx pgx.Tx, ids []int64, detail *string, retryScheduled bool) error {
+	if len(ids) == 0 {
+		return nil
+	}
+
+	tag, err := tx.Exec(ctx, queryUpdateRetryErrors, ids, detail, retryScheduled)
 	if err != nil {
-		return fmt.Errorf("update webhook inbox row %d: %w", item.ID, err)
+		return fmt.Errorf("update inbox metadata: %w", err)
 	}
 
-	if tag.RowsAffected() != 1 {
-		return fmt.Errorf("update webhook inbox row %d: %w", item.ID, ErrClaimLost)
+	if tag.RowsAffected() != int64(len(ids)) {
+		return errors.New("webhook inbox metadata missing for transition")
 	}
 
 	return nil

@@ -68,13 +68,13 @@ func TestRepositorySplitBacklogSnapshotsPreserveCombinedSemantics(t *testing.T) 
 func TestRepositoryReadySnapshotUsesClaimDueAndOrderingPredicate(t *testing.T) {
 	repo, db := newTestRepository(t)
 	if _, err := db.Exec(t.Context(), `
-		INSERT INTO webhook_inbox (message_id, ordering_key, ordering_partition, payload, status, available_at, created_at)
+		INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, status, available_at, created_at)
 		VALUES
-			('ready-first', 'room:one', 'lane:a', '{}'::jsonb, 'pending', NOW(), NOW() - INTERVAL '2 minutes'),
-			('blocked-second', 'room:one', 'lane:a', '{}'::jsonb, 'pending', NOW(), NOW()),
-			('future-retry', 'room:two', 'lane:b', '{}'::jsonb, 'retry', NOW() + INTERVAL '1 hour', NOW() - INTERVAL '1 hour'),
-			('ready-retry', 'room:three', 'lane:c', '{}'::jsonb, 'retry', NOW(), NOW() - INTERVAL '1 minute'),
-			('unpartitioned', 'room:four', NULL, '{}'::jsonb, 'pending', NOW(), NOW())`); err != nil {
+			('chatbotgo', 'ready-first', 'room:one:lane:a', '{}'::jsonb, 'pending', NOW(), NOW() - INTERVAL '2 minutes'),
+			('chatbotgo', 'blocked-second', 'room:one:lane:a', '{}'::jsonb, 'pending', NOW(), NOW()),
+			('chatbotgo', 'future-retry', 'room:two:lane:b', '{}'::jsonb, 'pending', NOW() + INTERVAL '1 hour', NOW() - INTERVAL '1 hour'),
+			('chatbotgo', 'ready-retry', 'room:three:lane:c', '{}'::jsonb, 'pending', NOW(), NOW() - INTERVAL '1 minute'),
+			('chatbotgo', 'unpartitioned', 'room:four', '{}'::jsonb, 'pending', NOW(), NOW())`); err != nil {
 		t.Fatalf("seed ready snapshot rows: %v", err)
 	}
 
@@ -92,26 +92,18 @@ func TestRepositorySplitBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing
 	_, db := newTestRepository(t)
 
 	if _, err := db.Exec(t.Context(), `
-		INSERT INTO webhook_inbox (
-			message_id, ordering_key, payload, status, completed_at
+		INSERT INTO iris_webhook_inbox (
+			scope, message_id, ordering_key, payload, status, terminal_at
 		)
-		SELECT 'terminal-' || value, 'room:terminal', '{}'::jsonb, 'succeeded', NOW()
+		SELECT 'chatbotgo', 'terminal-' || value, 'room:terminal', '{}'::jsonb, 'completed', NOW()
 		FROM generate_series(1, 20000) AS value`); err != nil {
 		t.Fatalf("seed terminal rows: %v", err)
 	}
 
-	if _, err := db.Exec(t.Context(), `
-		INSERT INTO webhook_inbox (message_id, ordering_key, payload, status)
-		VALUES
-			('active-pending', 'room:active', '{}'::jsonb, 'pending'),
-			('active-retry', 'room:active', '{}'::jsonb, 'retry'),
-			('active-processing', 'room:active', '{}'::jsonb, 'processing'),
-			('active-dead', 'room:active', '{}'::jsonb, 'dead')`); err != nil {
-		t.Fatalf("seed split snapshot rows: %v", err)
-	}
+	seedSnapshotActiveRows(t, db)
 
-	if _, err := db.Exec(t.Context(), `VACUUM (ANALYZE) webhook_inbox`); err != nil {
-		t.Fatalf("vacuum webhook_inbox: %v", err)
+	if _, err := db.Exec(t.Context(), `VACUUM (ANALYZE) iris_webhook_inbox`); err != nil {
+		t.Fatalf("vacuum iris_webhook_inbox: %v", err)
 	}
 
 	for _, test := range []struct {
@@ -147,7 +139,13 @@ func TestRepositorySplitBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing
 				t.Fatalf("iterate %s explain plan: %v", test.name, rows.Err())
 			}
 
-			if !strings.Contains(plan.String(), "Index Only Scan using idx_webhook_inbox_backlog_snapshot") {
+			index := "idx_chatbot_inbox_backlog"
+
+			if test.name == "terminal" {
+				index = "idx_iris_webhook_inbox_prune_manual_review"
+			}
+
+			if !strings.Contains(plan.String(), "Index Only Scan using "+index) {
 				t.Fatalf("%s snapshot plan did not use covering index:\n%s", test.name, plan.String())
 			}
 

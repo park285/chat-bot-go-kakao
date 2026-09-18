@@ -1,72 +1,59 @@
 WITH expected_inbox_columns(column_name, udt_name, is_nullable, default_expression) AS (
     VALUES
         ('id', 'int8', 'NO', 'sequence'),
+        ('scope', 'text', 'NO', 'none'),
         ('message_id', 'text', 'NO', 'none'),
         ('ordering_key', 'text', 'NO', 'none'),
-        ('ordering_partition', 'text', 'YES', 'none'),
         ('payload', 'jsonb', 'NO', 'none'),
         ('status', 'text', 'NO', '''pending''::text'),
         ('attempts', 'int4', 'NO', '0'),
         ('available_at', 'timestamptz', 'NO', 'now()'),
-        ('claimed_at', 'timestamptz', 'YES', 'none'),
-        ('completed_at', 'timestamptz', 'YES', 'none'),
-        ('last_error', 'text', 'NO', '''''::text'),
+        ('claim_token', 'text', 'YES', 'none'),
+        ('lease_until', 'timestamptz', 'YES', 'none'),
+        ('terminal_at', 'timestamptz', 'YES', 'none'),
+        ('terminal_reason', 'text', 'YES', 'none'),
         ('created_at', 'timestamptz', 'NO', 'now()'),
-        ('updated_at', 'timestamptz', 'NO', 'now()'),
-        ('traceparent', 'text', 'YES', 'none'),
-        ('resolved_at', 'timestamptz', 'YES', 'none'),
-        ('resolved_by', 'text', 'YES', 'none'),
-        ('resolution_disposition', 'text', 'YES', 'none')
+        ('updated_at', 'timestamptz', 'NO', 'now()')
 ),
 actual_inbox_columns AS (
     SELECT column_name, udt_name, is_nullable, column_default
-    FROM information_schema.columns
-    WHERE table_schema = 'public'
-      AND table_name = 'webhook_inbox'
+    FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'iris_webhook_inbox'
 ),
 expected_inbox_constraints(constraint_name, constraint_type, required_tokens) AS (
     VALUES
-        ('webhook_inbox_pkey', 'p', ARRAY['primary key (id)']),
-        ('webhook_inbox_message_id_not_blank', 'c', ARRAY['btrim(message_id)', '<>']),
-        ('webhook_inbox_ordering_key_not_blank', 'c', ARRAY['btrim(ordering_key)', '<>']),
-        ('webhook_inbox_ordering_partition_not_blank', 'c', ARRAY['ordering_partition is null', 'btrim(ordering_partition)', '<>']),
-        ('webhook_inbox_payload_object', 'c', ARRAY['jsonb_typeof(payload)', '''object''']),
-        ('webhook_inbox_status_valid', 'c', ARRAY['status', '''pending''', '''processing''', '''retry''', '''succeeded''', '''dead''', '''stale''']),
-        ('webhook_inbox_attempts_nonnegative', 'c', ARRAY['attempts', '>= 0']),
-        ('webhook_inbox_resolution_consistent', 'c', ARRAY[
-            'resolved_at is null', 'resolved_by is null', 'resolution_disposition is null',
-            'status', '''dead''', 'resolved_at is not null', 'resolved_by is not null',
-            'resolution_disposition is not null', 'resolved_by = btrim(resolved_by,',
-            'length(resolved_by) > 0', 'length(resolved_by) <= 128', '''closed_without_replay'''
-        ]),
-        ('webhook_inbox_message_id_unique', 'u', ARRAY['unique (message_id)'])
+        ('iris_webhook_inbox_pkey', 'p', ARRAY['primary key (id)']),
+        ('uq_iris_webhook_inbox_identity', 'u', ARRAY['unique (scope, message_id)']),
+        ('chk_iris_webhook_inbox_message_id', 'c', ARRAY['length(btrim(message_id)) > 0']),
+        ('chk_iris_webhook_inbox_ordering_key', 'c', ARRAY['length(btrim(ordering_key)) > 0']),
+        ('chk_iris_webhook_inbox_payload', 'c', ARRAY['jsonb_typeof(payload)', '''object''']),
+        ('chk_iris_webhook_inbox_status', 'c', ARRAY['status', '''pending''', '''processing''', '''completed''', '''manual_review''']),
+        ('chk_iris_webhook_inbox_attempts', 'c', ARRAY['attempts', '>= 0']),
+        ('chk_iris_webhook_inbox_terminal_reason', 'c', ARRAY['manual_review', 'length(btrim(coalesce(terminal_reason', '> 0', 'completed', 'terminal_reason is null']),
+        ('chk_iris_webhook_inbox_lease', 'c', ARRAY['claim_token is null', 'lease_until is null', 'terminal_at is null', 'claim_token is not null', 'lease_until is not null', 'terminal_at is not null']),
+        ('chatbot_inbox_scope', 'c', ARRAY['scope =', 'chatbotgo']),
+        ('chatbot_inbox_terminal_payload', 'c', ARRAY['completed', 'manual_review', 'payload =', '{}'])
 ),
 actual_inbox_constraints AS (
-    SELECT constraint_row.conname AS constraint_name,
-           constraint_row.contype::text AS constraint_type,
-           constraint_row.convalidated,
-           lower(pg_get_constraintdef(constraint_row.oid)) AS definition
-    FROM pg_constraint AS constraint_row
-    WHERE constraint_row.conrelid = to_regclass('public.webhook_inbox')
+    SELECT conname AS constraint_name, contype::text AS constraint_type, convalidated,
+           lower(pg_get_constraintdef(oid)) AS definition
+    FROM pg_constraint WHERE conrelid = to_regclass('public.iris_webhook_inbox')
 ),
 expected_inbox_indexes(index_name, definition_tokens, predicate_tokens) AS (
     VALUES
-        ('idx_webhook_inbox_claim', ARRAY['(available_at, id)'], ARRAY['status', '''pending''', '''retry''']),
-        ('idx_webhook_inbox_processing_lease', ARRAY['(claimed_at, id)'], ARRAY['status', '''processing''']),
-        ('idx_webhook_inbox_backlog_snapshot', ARRAY['(status, created_at) include (completed_at, id)'], ARRAY['status', '''pending''', '''retry''', '''processing''', '''dead''']),
-        ('idx_webhook_inbox_ordering', ARRAY['(ordering_key, id)'], ARRAY['status', '''pending''', '''processing''', '''retry''']),
-        ('idx_webhook_inbox_ordering_partition', ARRAY['(ordering_key, ordering_partition, id)'], ARRAY['status', '''pending''', '''processing''', '''retry''']),
-        ('idx_webhook_inbox_terminal_retention', ARRAY['(completed_at, id)'], ARRAY['status', '''succeeded''', '''dead''', '''stale''', 'completed_at is not null'])
+        ('idx_iris_webhook_inbox_claim', ARRAY['(scope, available_at, created_at, id)'], ARRAY['pending', 'processing']),
+        ('idx_iris_webhook_inbox_head', ARRAY['(scope, ordering_key, created_at, id)'], ARRAY['pending', 'processing']),
+        ('idx_iris_webhook_inbox_lease', ARRAY['(scope, lease_until, id)'], ARRAY['processing']),
+        ('idx_iris_webhook_inbox_pending_age', ARRAY['(scope, created_at, id)'], ARRAY['pending']),
+        ('idx_iris_webhook_inbox_prune', ARRAY['(scope, terminal_at, id)'], ARRAY['completed']),
+        ('idx_iris_webhook_inbox_prune_manual_review', ARRAY['(scope, terminal_at, id)'], ARRAY['manual_review']),
+        ('idx_chatbot_inbox_backlog', ARRAY['(scope, status, created_at) include (terminal_at, attempts, id)'], ARRAY['pending', 'processing', 'manual_review'])
 ),
 actual_inbox_indexes AS (
-    SELECT index_class.relname AS index_name,
-           index_row.indisvalid,
-           index_row.indisready,
-           lower(pg_get_indexdef(index_row.indexrelid)) AS definition,
-           lower(coalesce(pg_get_expr(index_row.indpred, index_row.indrelid), '')) AS predicate
-    FROM pg_index AS index_row
-    JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
-    WHERE index_row.indrelid = to_regclass('public.webhook_inbox')
+    SELECT c.relname AS index_name, i.indisvalid, i.indisready,
+           lower(pg_get_indexdef(i.indexrelid)) AS definition,
+           lower(coalesce(pg_get_expr(i.indpred, i.indrelid), '')) AS predicate
+    FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+    WHERE i.indrelid = to_regclass('public.iris_webhook_inbox')
 ),
 expected_usage_columns(column_name, udt_name, is_nullable, default_expression) AS (
     VALUES
@@ -142,17 +129,17 @@ required(name, present) AS (
         ('table question_reply_outbox', to_regclass('public.question_reply_outbox') IS NOT NULL),
         ('table session_deletion_tombstones', to_regclass('public.session_deletion_tombstones') IS NOT NULL),
         ('table session_turn_applications', to_regclass('public.session_turn_applications') IS NOT NULL),
-        ('table webhook_inbox', to_regclass('public.webhook_inbox') IS NOT NULL),
-        ('index public.idx_webhook_inbox_backlog_snapshot exact maintenance contract', EXISTS (
+        ('table iris_webhook_inbox', to_regclass('public.iris_webhook_inbox') IS NOT NULL),
+        ('index public.idx_chatbot_inbox_backlog exact maintenance contract', EXISTS (
             SELECT 1
             FROM pg_index AS index_row
             JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
-            WHERE index_row.indrelid = to_regclass('public.webhook_inbox')
-              AND index_class.relname = 'idx_webhook_inbox_backlog_snapshot'
+            WHERE index_row.indrelid = to_regclass('public.iris_webhook_inbox')
+              AND index_class.relname = 'idx_chatbot_inbox_backlog'
               AND index_row.indisvalid
               AND index_row.indisready
-              AND index_row.indnkeyatts = 2
-              AND index_row.indnatts = 4
+              AND index_row.indnkeyatts = 3
+              AND index_row.indnatts = 6
               AND ARRAY(
                   SELECT attribute_row.attname::text
                   FROM unnest(index_row.indkey) WITH ORDINALITY AS key_row(attnum, position)
@@ -160,9 +147,9 @@ required(name, present) AS (
                     ON attribute_row.attrelid = index_row.indrelid
                    AND attribute_row.attnum = key_row.attnum
                   ORDER BY key_row.position
-              ) = ARRAY['status', 'created_at', 'completed_at', 'id']
+              ) = ARRAY['scope', 'status', 'created_at', 'terminal_at', 'attempts', 'id']
               AND pg_get_expr(index_row.indpred, index_row.indrelid) =
-                  '(status = ANY (ARRAY[''pending''::text, ''retry''::text, ''processing''::text, ''dead''::text]))')),
+                  '(status = ANY (ARRAY[''pending''::text, ''processing''::text, ''manual_review''::text]))')),
         ('index public.idx_ai_usage_ledger_user_date valid contract', EXISTS (
             SELECT 1
             FROM pg_index AS index_row
@@ -452,7 +439,7 @@ required(name, present) AS (
 
     UNION ALL
 
-    SELECT 'column webhook_inbox.' || expected.column_name || ' contract',
+    SELECT 'column iris_webhook_inbox.' || expected.column_name || ' contract',
            actual.column_name IS NOT NULL
              AND actual.udt_name = expected.udt_name
              AND actual.is_nullable = expected.is_nullable
@@ -506,7 +493,7 @@ required(name, present) AS (
 
     UNION ALL
 
-    SELECT 'constraint public.webhook_inbox.' || expected.constraint_name || ' validated contract',
+    SELECT 'constraint public.iris_webhook_inbox.' || expected.constraint_name || ' validated contract',
            actual.constraint_name IS NOT NULL
              AND actual.constraint_type = expected.constraint_type
              AND actual.convalidated

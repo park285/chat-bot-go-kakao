@@ -95,7 +95,8 @@ func TestRepositoryMarkUnattemptedRejectsStaleClaim(t *testing.T) {
 	}
 
 	stale := claim.Items[0]
-	stale.Attempts++
+	// 재청구 뒤에는 시도 횟수가 같아도 이전 token으로 소유권을 증명할 수 없다.
+	stale.ClaimToken = "stale-claim-token"
 
 	transition, err := repo.MarkUnattempted(t.Context(), stale, time.Now())
 	if !errors.Is(err, ErrClaimLost) || transition.Kind != TransitionClaimLost {
@@ -136,7 +137,7 @@ func TestRepositoryMarkUnattemptedRestoresAttemptAndKeepsPayload(t *testing.T) {
 	)
 
 	if err := db.QueryRow(t.Context(),
-		`SELECT status, attempts, payload::text FROM webhook_inbox WHERE message_id = $1`,
+		`SELECT status, attempts, payload::text FROM iris_webhook_inbox WHERE message_id = $1`,
 		"message:"+messageID,
 	).Scan(&status, &attempts, &payload); err != nil {
 		t.Fatalf("read inbox row: %v", err)

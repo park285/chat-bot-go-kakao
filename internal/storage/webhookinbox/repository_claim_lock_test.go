@@ -24,7 +24,7 @@ func TestRepositoryClaimSkipsLockedHeadWithoutOvertaking(t *testing.T) {
 
 	var lockedID int64
 
-	if queryErr := tx.QueryRow(t.Context(), `SELECT id FROM webhook_inbox
+	if queryErr := tx.QueryRow(t.Context(), `SELECT id FROM iris_webhook_inbox
 	        WHERE message_id = 'message:locked-head' FOR UPDATE`).Scan(&lockedID); queryErr != nil {
 		t.Fatalf("lock head: %v", queryErr)
 	}
@@ -66,7 +66,7 @@ func TestRepositoryCanceledClaimDoesNotSpendAttempt(t *testing.T) {
 		attempts int
 	)
 
-	if queryErr := db.QueryRow(t.Context(), `SELECT status, attempts FROM webhook_inbox
+	if queryErr := db.QueryRow(t.Context(), `SELECT status, attempts FROM iris_webhook_inbox
 	        WHERE message_id = 'message:canceled'`).Scan(&status, &attempts); queryErr != nil {
 		t.Fatalf("read canceled admission: %v", queryErr)
 	}

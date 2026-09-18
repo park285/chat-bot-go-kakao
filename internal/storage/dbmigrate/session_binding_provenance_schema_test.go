@@ -66,6 +66,10 @@ func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t 
 	}
 
 	for _, name := range afterProvenance {
+		if name == inboxCutoverMigration {
+			baselineBeforeInboxCutover(t, db)
+		}
+
 		if _, err := db.Exec(ctx, readMigrationSQL(t, name)); err != nil {
 			t.Fatalf("apply migration %s: %v", name, err)
 		}

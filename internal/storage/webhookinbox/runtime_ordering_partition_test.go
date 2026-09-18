@@ -101,7 +101,7 @@ func TestRuntimeDoesNotStartLaterSameLaneJobBeforeFirstCompletes(t *testing.T) {
 
 	var secondStatus string
 
-	if err := db.QueryRow(t.Context(), `SELECT status FROM webhook_inbox WHERE message_id = 'message:second'`).Scan(&secondStatus); err != nil {
+	if err := db.QueryRow(t.Context(), `SELECT status FROM iris_webhook_inbox WHERE message_id = 'message:second'`).Scan(&secondStatus); err != nil {
 		t.Fatalf("query second row status: %v", err)
 	}
 

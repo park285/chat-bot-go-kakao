@@ -17,7 +17,8 @@ import (
 
 // TestIrisDurableContract는 PostgreSQL webhook inbox가 irisdurable 계약을 지키는지 스택 공통
 // 스위트로 검증한다. NonceStore는 iris-client-go의 Valkey nonce store(app_iris_webhook.go)이고
-// reply outbox는 없으므로(irisreply가 동기 확인) 두 절은 비운다.
+// auth nonce는 Valkey가 소유한다. Question reply/usage는 회계·세션 tombstone을 함께 저장하는
+// 도메인 transaction이므로 generic ReplyOutbox 절 대신 usage 회귀 스위트로 검증한다.
 func TestIrisDurableContract(t *testing.T) {
 	contracttest.Run(t, contracttest.Suite{
 		Admitter: func(t *testing.T) irisdurable.Admitter {
@@ -90,7 +91,7 @@ func loadInboxTerminalRetention(t *testing.T) time.Duration {
 	}
 
 	if err := jsonv2.Unmarshal(worker.Settings, &settings); err != nil {
-		t.Fatalf("decode webhook_inbox settings: %v", err)
+		t.Fatalf("decode iris_webhook_inbox settings: %v", err)
 	}
 
 	if settings.TerminalRetentionMS <= 0 {

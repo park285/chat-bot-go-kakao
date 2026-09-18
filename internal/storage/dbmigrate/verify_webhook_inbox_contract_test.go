@@ -17,45 +17,45 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxContract(t *testing.T) 
 	}{
 		{
 			name: "status default",
-			ddl:  []string{"ALTER TABLE webhook_inbox ALTER COLUMN status DROP DEFAULT"},
-			want: "webhook_inbox.status",
+			ddl:  []string{"ALTER TABLE iris_webhook_inbox ALTER COLUMN status DROP DEFAULT"},
+			want: "iris_webhook_inbox.status",
 		},
 		{
 			name: "status constraint shape",
 			ddl: []string{
-				"ALTER TABLE webhook_inbox DROP CONSTRAINT webhook_inbox_status_valid",
-				"ALTER TABLE webhook_inbox ADD CONSTRAINT webhook_inbox_status_valid CHECK (true)",
+				"ALTER TABLE iris_webhook_inbox DROP CONSTRAINT chk_iris_webhook_inbox_status",
+				"ALTER TABLE iris_webhook_inbox ADD CONSTRAINT chk_iris_webhook_inbox_status CHECK (true)",
 			},
-			want: "webhook_inbox_status_valid",
+			want: "chk_iris_webhook_inbox_status",
 		},
 		{
 			name: "payload constraint shape",
 			ddl: []string{
-				"ALTER TABLE webhook_inbox DROP CONSTRAINT webhook_inbox_payload_object",
-				"ALTER TABLE webhook_inbox ADD CONSTRAINT webhook_inbox_payload_object CHECK (true)",
+				"ALTER TABLE iris_webhook_inbox DROP CONSTRAINT chk_iris_webhook_inbox_payload",
+				"ALTER TABLE iris_webhook_inbox ADD CONSTRAINT chk_iris_webhook_inbox_payload CHECK (true)",
 			},
-			want: "webhook_inbox_payload_object",
+			want: "chk_iris_webhook_inbox_payload",
 		},
 		{
 			name: "message id uniqueness",
-			ddl:  []string{"ALTER TABLE webhook_inbox DROP CONSTRAINT webhook_inbox_message_id_unique"},
-			want: "webhook_inbox_message_id_unique",
+			ddl:  []string{"ALTER TABLE iris_webhook_inbox DROP CONSTRAINT uq_iris_webhook_inbox_identity"},
+			want: "uq_iris_webhook_inbox_identity",
 		},
 		{
 			name: "claim index shape",
 			ddl: []string{
-				"DROP INDEX idx_webhook_inbox_claim",
-				"CREATE INDEX idx_webhook_inbox_claim ON webhook_inbox (id)",
+				"DROP INDEX idx_iris_webhook_inbox_claim",
+				"CREATE INDEX idx_iris_webhook_inbox_claim ON iris_webhook_inbox (id)",
 			},
-			want: "idx_webhook_inbox_claim",
+			want: "idx_iris_webhook_inbox_claim",
 		},
 		{
 			name: "terminal retention index shape",
 			ddl: []string{
-				"DROP INDEX idx_webhook_inbox_terminal_retention",
-				"CREATE INDEX idx_webhook_inbox_terminal_retention ON webhook_inbox (id)",
+				"DROP INDEX idx_iris_webhook_inbox_prune",
+				"CREATE INDEX idx_iris_webhook_inbox_prune ON iris_webhook_inbox (id)",
 			},
-			want: "idx_webhook_inbox_terminal_retention",
+			want: "idx_iris_webhook_inbox_prune",
 		},
 	}
 
@@ -86,7 +86,7 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxContract(t *testing.T) 
 	}
 }
 
-func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxOrderingPartitionConstraint(t *testing.T) {
+func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxOrderingKeyConstraint(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
 	db, pool := newTempDBAndPool(t, dsn)
@@ -96,20 +96,20 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxOrderingPartitionConstr
 	}
 
 	for _, ddl := range []string{
-		"ALTER TABLE webhook_inbox DROP CONSTRAINT webhook_inbox_ordering_partition_not_blank",
-		"ALTER TABLE webhook_inbox ADD CONSTRAINT webhook_inbox_ordering_partition_not_blank CHECK (true)",
+		"ALTER TABLE iris_webhook_inbox DROP CONSTRAINT chk_iris_webhook_inbox_ordering_key",
+		"ALTER TABLE iris_webhook_inbox ADD CONSTRAINT chk_iris_webhook_inbox_ordering_key CHECK (true)",
 	} {
 		if _, err := db.Exec(ctx, ddl); err != nil {
-			t.Fatalf("mutate webhook inbox ordering partition constraint: %v", err)
+			t.Fatalf("mutate webhook inbox ordering key constraint: %v", err)
 		}
 	}
 
 	err := dbmigrate.VerifyRequiredSchema(ctx, pool)
 	if err == nil {
-		t.Fatal("VerifyRequiredSchema() error = nil, want divergent ordering partition constraint failure")
+		t.Fatal("VerifyRequiredSchema() error = nil, want divergent ordering key constraint failure")
 	}
 
-	if !strings.Contains(err.Error(), "webhook_inbox_ordering_partition_not_blank") {
-		t.Fatalf("VerifyRequiredSchema() error = %v, want ordering partition constraint", err)
+	if !strings.Contains(err.Error(), "chk_iris_webhook_inbox_ordering_key") {
+		t.Fatalf("VerifyRequiredSchema() error = %v, want ordering key constraint", err)
 	}
 }
