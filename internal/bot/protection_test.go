@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
@@ -127,7 +127,7 @@ func TestGenerationProtectionBlocksWithoutExposingProtectedText(t *testing.T) {
 	t.Parallel()
 
 	protected := strings.Repeat("canonical application policy token ", 12)
-	protection, err := generationprotect.NewGenerationProtection([]cliproxy.Message{
+	protection, err := bottypes.NewGenerationProtection([]cliproxy.Message{
 		{Role: "system", Content: protected},
 		{Role: "user", Content: "runtime data"},
 	})

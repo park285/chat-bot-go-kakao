@@ -12,7 +12,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contextmessages"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
@@ -89,7 +89,7 @@ func (e Engine) CorrectPromiseOnly(
 	correctedReq.Messages = contextmessages.Insert(req.Messages, corrective)
 	correctedReq.AllowWebSearch = false
 
-	correctedProtection, err := generationprotect.NewGenerationProtection(correctedReq.Messages)
+	correctedProtection, err := bottypes.NewGenerationProtection(correctedReq.Messages)
 	if err != nil {
 		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
 

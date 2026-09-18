@@ -10,7 +10,6 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
@@ -144,7 +143,7 @@ func buildSimulationStateUpdateMessages(static func(string) (string, error), use
 }
 
 func completeSimulationStateUpdate(ctx context.Context, deps *Deps, meta *types.MessageContext, messages []cliproxy.Message) (simstate.SimState, bool) {
-	protection, err := generationprotect.NewGenerationProtection(messages)
+	protection, err := types.NewGenerationProtection(messages)
 	if err != nil {
 		if deps.Logger != nil {
 			deps.Logger.Warn("sim_state_update_protection_failed", slog.Any("error", err))

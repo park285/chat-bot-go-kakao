@@ -10,7 +10,6 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -99,7 +98,7 @@ func (c Controller) lawPromptsForAnswer() (string, string) {
 	return strings.Replace(invariantPrompt, "{law_text}", "", 1), strings.Replace(c.Deps.LawDeveloperPrompt, "{law_text}", "", 1)
 }
 
-func (c Controller) lawOutputProtection(followUp bool) (generationprotect.GenerationProtection, error) {
+func (c Controller) lawOutputProtection(followUp bool) (types.GenerationProtection, error) {
 	invariantPrompt, developerPrompt := c.lawPromptsForAnswer()
 	protected := []string{strings.TrimSpace(invariantPrompt), strings.TrimSpace(developerPrompt)}
 
@@ -107,9 +106,9 @@ func (c Controller) lawOutputProtection(followUp bool) (generationprotect.Genera
 		protected = append(protected, strings.TrimSpace(c.Deps.LawFollowUpDeveloperPrompt))
 	}
 
-	protection, err := generationprotect.NewFromInstructionTexts(protected...)
+	protection, err := types.NewGenerationProtectionFromInstructions(protected...)
 	if err != nil {
-		return generationprotect.GenerationProtection{}, fmt.Errorf("create law output protection: %w", err)
+		return types.GenerationProtection{}, fmt.Errorf("create law output protection: %w", err)
 	}
 
 	return protection, nil
@@ -165,7 +164,7 @@ func (c Controller) generateLawFollowUpAnswer(ctx context.Context, meta *types.M
 	messages = append(messages, session.NormalizeTurnMessages(sess.Turns)...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
 
-	protection, err := generationprotect.NewGenerationProtection(messages)
+	protection, err := types.NewGenerationProtection(messages)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("create law followup generation protection: %w", err)
 	}
@@ -248,7 +247,7 @@ func (c Controller) GenerateLawAnswer(ctx context.Context, meta *types.MessageCo
 	messages = append(messages, session.NormalizeTurnMessages(sess.Turns)...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
 
-	protection, err := generationprotect.NewGenerationProtection(messages)
+	protection, err := types.NewGenerationProtection(messages)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("create law generation protection: %w", err)
 	}

@@ -12,7 +12,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
@@ -20,7 +19,7 @@ import (
 func TestValidateLateAskOutputDefersOnlyStrictStructuredEnvelope(t *testing.T) {
 	t.Parallel()
 
-	protection, err := generationprotect.NewFromInstructionTexts(strings.Repeat("canonical instruction token ", 12))
+	protection, err := types.NewGenerationProtectionFromInstructions(strings.Repeat("canonical instruction token ", 12))
 	require.NoError(t, err)
 
 	field := nestedEncodedSafeText()
@@ -34,20 +33,20 @@ func TestValidateLateAskOutputDefersOnlyStrictStructuredEnvelope(t *testing.T) {
 func TestAskCompletionDefersStrictStructuredEnvelopeForStreamingAndNonStreaming(t *testing.T) {
 	t.Parallel()
 
-	protection, err := generationprotect.NewFromInstructionTexts(strings.Repeat("canonical instruction token ", 12))
+	protection, err := types.NewGenerationProtectionFromInstructions(strings.Repeat("canonical instruction token ", 12))
 	require.NoError(t, err)
 
 	output := strictAnswerEnvelope(nestedEncodedSafeText())
 	req := &cliproxy.CompletionRequest{ResponseFormat: &cliproxy.ResponseFormat{Strict: true}}
 
-	for name, complete := range map[string]func(context.Context, *types.MessageContext, *cliproxy.CompletionRequest, generationprotect.GenerationProtection) (cliproxy.CompletionResult, error){
-		"non_streaming": func(ctx context.Context, meta *types.MessageContext, request *cliproxy.CompletionRequest, bound generationprotect.GenerationProtection) (cliproxy.CompletionResult, error) {
+	for name, complete := range map[string]func(context.Context, *types.MessageContext, *cliproxy.CompletionRequest, types.GenerationProtection) (cliproxy.CompletionResult, error){
+		"non_streaming": func(ctx context.Context, meta *types.MessageContext, request *cliproxy.CompletionRequest, bound types.GenerationProtection) (cliproxy.CompletionResult, error) {
 			generator := &stubGenerator{result: cliproxy.CompletionResult{Text: output, Usage: cliproxy.TokenUsage{InputTokens: 1}}}
 			controller := Controller{Deps: contracts.Deps{Generator: generator, Metrics: &stubMetrics{}}}
 
 			return (generation.Engine{Deps: controller.Deps}).Complete(ctx, meta, request, bound)
 		},
-		"streaming": func(ctx context.Context, meta *types.MessageContext, request *cliproxy.CompletionRequest, bound generationprotect.GenerationProtection) (cliproxy.CompletionResult, error) {
+		"streaming": func(ctx context.Context, meta *types.MessageContext, request *cliproxy.CompletionRequest, bound types.GenerationProtection) (cliproxy.CompletionResult, error) {
 			generator := &stubGenerator{result: cliproxy.CompletionResult{Text: output, Usage: cliproxy.TokenUsage{InputTokens: 1}}}
 			controller := Controller{Deps: contracts.Deps{
 				Runtime: &stubRuntime{}, StreamGen: generator,

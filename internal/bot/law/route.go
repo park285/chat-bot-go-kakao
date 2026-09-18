@@ -7,7 +7,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
@@ -137,7 +136,7 @@ func (c Controller) RouteLawQuery(ctx context.Context, meta *types.MessageContex
 
 	messages := c.lawRouteMessages(sess, query)
 
-	protection, err := generationprotect.NewGenerationProtection(messages)
+	protection, err := types.NewGenerationProtection(messages)
 	if err != nil {
 		if c.Deps.Logger != nil {
 			c.Deps.Logger.Warn("law_route_output_protection_unavailable")
@@ -236,7 +235,7 @@ func (c Controller) completeLawRoute(
 	return cliproxy.CompletionResult{}, elapsed, false
 }
 
-func validLawRouteOutput(text string, protection generationprotect.GenerationProtection) bool {
+func validLawRouteOutput(text string, protection types.GenerationProtection) bool {
 	return len(text) <= maxLawRouteOutputBytes &&
 		utf8.RuneCountInString(text) <= maxLawRouteOutputRunes &&
 		protection.Validate(text) == nil

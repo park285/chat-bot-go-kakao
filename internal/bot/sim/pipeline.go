@@ -9,7 +9,6 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -76,7 +75,7 @@ func (s Controller) generateSimulationNarrative(ctx context.Context, meta *types
 		return simulationNarrativeResult{}, false
 	}
 
-	protection, err := generationprotect.NewGenerationProtection(messages)
+	protection, err := types.NewGenerationProtection(messages)
 	if err != nil {
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("create sim narrative generation protection: %w", err))
 

@@ -4,14 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func ValidateLateOutput(
-	protection generationprotect.GenerationProtection,
+	protection types.GenerationProtection,
 	text string,
 	responseFormat *cliproxy.ResponseFormat,
 ) error {
@@ -30,7 +29,7 @@ func (e Engine) Complete(
 	ctx context.Context,
 	meta *types.MessageContext,
 	req *cliproxy.CompletionRequest,
-	protection generationprotect.GenerationProtection,
+	protection types.GenerationProtection,
 ) (cliproxy.CompletionResult, error) {
 	answer, err := e.Deps.Generator.Complete(ctx, req)
 	if err != nil {
@@ -57,7 +56,7 @@ func (e Engine) CompleteStream(
 	ctx context.Context,
 	meta *types.MessageContext,
 	req *cliproxy.CompletionRequest,
-	protection generationprotect.GenerationProtection,
+	protection types.GenerationProtection,
 ) (cliproxy.CompletionResult, error) {
 	answer, err := e.Deps.StreamGen.CompleteStream(ctx, req, nil)
 	if err != nil {

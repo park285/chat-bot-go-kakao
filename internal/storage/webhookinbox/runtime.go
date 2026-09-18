@@ -14,6 +14,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
@@ -369,8 +370,8 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 		Run: func(jobCtx context.Context) {
 			handlerRan.Store(true)
 
-			jobCtx = WithCanonicalMessageID(jobCtx, item.MessageID)
-			jobCtx = withProcessingTiming(jobCtx, ProcessingTiming{
+			jobCtx = bottypes.WithCanonicalMessageID(jobCtx, item.MessageID)
+			jobCtx = bottypes.WithProcessingTiming(jobCtx, bottypes.ProcessingTiming{
 				AdmittedAt: item.CreatedAt,
 				StartedAt:  time.Now(),
 			})

@@ -1,4 +1,4 @@
-package generationprotect
+package types
 
 import (
 	"encoding/base64"
@@ -29,9 +29,9 @@ func TestGenerationProtectionBlocksComposedProtectedCopy(t *testing.T) {
 		"combining-separated run": "internal--\u0301---boundary",
 	}
 
-	protection, err := NewFromInstructionTexts(protected)
+	protection, err := NewGenerationProtectionFromInstructions(protected)
 	if err != nil {
-		t.Fatalf("NewFromInstructionTexts() error = %v", err)
+		t.Fatalf("NewGenerationProtectionFromInstructions() error = %v", err)
 	}
 
 	for name, output := range tests {

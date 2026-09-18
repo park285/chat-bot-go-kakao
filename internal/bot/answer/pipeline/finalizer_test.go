@@ -11,7 +11,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/finalization"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/validation"
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
@@ -191,7 +190,7 @@ func TestValidateAnswerOutputs(t *testing.T) {
 	t.Parallel()
 
 	protected := strings.Repeat("canonical instruction token ", 12)
-	protection, err := generationprotect.NewFromInstructionTexts(protected)
+	protection, err := bottypes.NewGenerationProtectionFromInstructions(protected)
 	require.NoError(t, err)
 
 	t.Run("passes_when_validation_succeeds", func(t *testing.T) {

@@ -54,6 +54,10 @@ pre-cutover DB snapshot과 old artifact의 일치가 필요합니다. 새 admiss
 보존하는 별도 복구 검증 없이 과거 DB/구 버전으로 되돌리지 않습니다. guard 삭제·구 테이블
 drop·활성 행 초기화는 이 절차의 자동 rollback 경로가 아닙니다.
 
+구 테이블과 retire guard 제거의 owner는 ChatBotGo DB migration 담당입니다. 운영 cutover와
+새 revision 채택, 원래 종단 보존 기간 종료를 증명하고 구 테이블 삭제를 별도로 승인받은 후
+같은 후속 migration에서 함께 제거합니다. 그 전에는 guard만 해제하지 않습니다.
+
 ## Observation
 
 Use application metrics rather than dumping payloads:

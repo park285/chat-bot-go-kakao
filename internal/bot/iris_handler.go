@@ -36,7 +36,7 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 
 	incoming := incomingMessageFromIris(msg)
 
-	if timing, ok := webhookinbox.ProcessingTimingFromContext(ctx); ok {
+	if timing, ok := types.ProcessingTimingFromContext(ctx); ok {
 		incoming.InboxAdmittedAt = timing.AdmittedAt
 		incoming.ProcessingStartedAt = timing.StartedAt
 	}
@@ -107,7 +107,7 @@ func (a *irisMessageHandlerAdapter) observeRejectedRoute(route string) {
 }
 
 func canonicalMessageIDFromIrisContext(ctx context.Context) string {
-	return webhookinbox.CanonicalMessageID(ctx)
+	return types.CanonicalMessageID(ctx)
 }
 
 func incomingMessageFromIris(msg *webhook.Message) types.IncomingMessage {

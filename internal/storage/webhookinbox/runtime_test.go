@@ -14,6 +14,8 @@ import (
 	"github.com/park285/iris-client-go/v2/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
+
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type fakeStore struct {
@@ -419,7 +421,7 @@ type recordingHandler struct {
 	called   chan *webhook.Message
 	deadline chan time.Duration
 	identity chan string
-	timing   chan ProcessingTiming
+	timing   chan bottypes.ProcessingTiming
 	panicNow bool
 }
 
@@ -449,11 +451,11 @@ func (h *recordingHandler) HandleMessage(ctx context.Context, message *webhook.M
 	}
 
 	if h.identity != nil {
-		h.identity <- CanonicalMessageID(ctx)
+		h.identity <- bottypes.CanonicalMessageID(ctx)
 	}
 
 	if h.timing != nil {
-		timing, _ := ProcessingTimingFromContext(ctx)
+		timing, _ := bottypes.ProcessingTimingFromContext(ctx)
 		h.timing <- timing
 	}
 }
@@ -496,7 +498,7 @@ func TestRuntimeClaimsRunsAndMarksSuccess(t *testing.T) {
 	handler := &recordingHandler{
 		called:   make(chan *webhook.Message, 1),
 		deadline: make(chan time.Duration, 1),
-		timing:   make(chan ProcessingTiming, 1),
+		timing:   make(chan bottypes.ProcessingTiming, 1),
 	}
 
 	runtime, err := NewRuntime(t.Context(), store, handler, testRuntimeConfig())

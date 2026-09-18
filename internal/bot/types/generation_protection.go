@@ -1,4 +1,4 @@
-package generationprotect
+package types
 
 import (
 	"errors"
@@ -10,13 +10,16 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
+// ErrGenerationProtectionUnavailable은 검증할 지시문이 없거나 보호 규칙을 구성하지 못한 상태다.
 var ErrGenerationProtectionUnavailable = errors.New("generation protection unavailable")
 
+// GenerationProtection은 한 생성 요청의 지시문에 결합된 출력 보호 상태다.
 type GenerationProtection struct {
 	guard              *outputguard.BoundGuard
 	protectedTextCount int
 }
 
+// NewGenerationProtection은 system/developer 메시지만 보호 대상으로 삼으며 원본 메시지를 변경하지 않는다.
 func NewGenerationProtection(messages []cliproxy.Message) (GenerationProtection, error) {
 	protected := make([]string, 0, len(messages))
 	for _, message := range messages {
@@ -30,7 +33,7 @@ func NewGenerationProtection(messages []cliproxy.Message) (GenerationProtection,
 		}
 	}
 
-	protection, err := NewFromInstructionTexts(protected...)
+	protection, err := NewGenerationProtectionFromInstructions(protected...)
 	if err != nil {
 		return GenerationProtection{}, fmt.Errorf("create generation protection from instruction messages: %w", err)
 	}
@@ -38,7 +41,9 @@ func NewGenerationProtection(messages []cliproxy.Message) (GenerationProtection,
 	return protection, nil
 }
 
-func NewFromInstructionTexts(protectedTexts ...string) (GenerationProtection, error) {
+// NewGenerationProtectionFromInstructions는 비어 있지 않은 지시문으로 보호 규칙을 결합한다.
+// 대상이나 규칙을 만들 수 없으면 검사를 생략하지 않고 unavailable 오류를 반환한다.
+func NewGenerationProtectionFromInstructions(protectedTexts ...string) (GenerationProtection, error) {
 	protected := make([]string, 0, len(protectedTexts))
 	for _, text := range protectedTexts {
 		if strings.TrimSpace(text) != "" {
@@ -58,6 +63,7 @@ func NewFromInstructionTexts(protectedTexts ...string) (GenerationProtection, er
 	return GenerationProtection{guard: guard, protectedTextCount: len(protected)}, nil
 }
 
+// Validate는 생성 결과의 제한된 지시문 노출을 검사하고 미구성 상태도 거부한다.
 func (p GenerationProtection) Validate(text string) error {
 	if err := p.validate(text, false); err != nil {
 		return fmt.Errorf("validate generated text: %w", err)
@@ -99,6 +105,7 @@ func (p GenerationProtection) validate(text string, allowDecodeIncompleteOnly bo
 	return nil
 }
 
+// ProtectedTextCount는 실제 보호에 결합한 비어 있지 않은 지시문 개수다.
 func (p GenerationProtection) ProtectedTextCount() int {
 	return p.protectedTextCount
 }

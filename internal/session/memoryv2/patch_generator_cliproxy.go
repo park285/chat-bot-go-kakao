@@ -5,9 +5,9 @@ import (
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"fmt"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"time"
 
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
@@ -88,7 +88,7 @@ func (g *StructuredPatchGenerator) GeneratePatch(ctx context.Context, input Patc
 		return memtypes.Patch{}, fmt.Errorf("render patch user prompt: %w", err)
 	}
 
-	protection, err := generationprotect.NewFromInstructionTexts(systemPrompt, developerPrompt)
+	protection, err := bottypes.NewGenerationProtectionFromInstructions(systemPrompt, developerPrompt)
 	if err != nil {
 		return memtypes.Patch{}, fmt.Errorf("create patch generation protection: %w", err)
 	}

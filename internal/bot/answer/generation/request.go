@@ -9,7 +9,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/progress"
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -73,7 +72,7 @@ func (e Engine) generateAsk(
 	grounding := awaitGrounding()
 	grounding.applyTo(&req)
 
-	requestProtection, err := generationprotect.NewGenerationProtection(req.Messages)
+	requestProtection, err := types.NewGenerationProtection(req.Messages)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("protect prepared ask request: %w", err)
 	}

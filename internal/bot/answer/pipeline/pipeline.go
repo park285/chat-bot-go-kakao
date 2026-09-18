@@ -14,7 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/guard"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/validation"
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
@@ -87,7 +86,7 @@ func (s Controller) runPipeline(
 		return
 	}
 
-	protection, err := generationprotect.NewGenerationProtection(messages)
+	protection, err := types.NewGenerationProtection(messages)
 	if err != nil {
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("create answer generation protection: %w", err))
 

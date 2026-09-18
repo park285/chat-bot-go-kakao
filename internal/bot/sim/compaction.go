@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
@@ -51,7 +50,7 @@ func (s Controller) compactSimulation(ctx context.Context, meta *types.MessageCo
 
 	messages := buildSimulationCompactionMessages(baseInvariant, saveInvariant, developerPrompt, userPrompt)
 
-	protection, err := generationprotect.NewGenerationProtection(messages)
+	protection, err := types.NewGenerationProtection(messages)
 	if err != nil {
 		return nil, fmt.Errorf("create sim checkpoint generation protection: %w", err)
 	}

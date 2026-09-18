@@ -10,7 +10,7 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
-	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
@@ -61,7 +61,7 @@ func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messag
 		{Role: "user", Content: userPrompt},
 	}
 
-	protection, err := generationprotect.NewGenerationProtection(messagesForGeneration)
+	protection, err := bottypes.NewGenerationProtection(messagesForGeneration)
 	if err != nil {
 		return "", fmt.Errorf("create chat summary generation protection: %w", err)
 	}

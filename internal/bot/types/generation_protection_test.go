@@ -1,4 +1,4 @@
-package generationprotect
+package types
 
 import (
 	"encoding/base64"
@@ -45,14 +45,14 @@ func TestNewGenerationProtectionRejectsEmptyAndOversizeSets(t *testing.T) {
 		protected[i] = "instruction " + string(rune('a'+i))
 	}
 
-	_, err = NewFromInstructionTexts(protected...)
+	_, err = NewGenerationProtectionFromInstructions(protected...)
 	assert.ErrorIs(t, err, ErrGenerationProtectionUnavailable)
 }
 
 func TestNewGenerationProtectionRejectsInvalidShortInstruction(t *testing.T) {
 	t.Parallel()
 
-	_, err := NewFromInstructionTexts("short")
+	_, err := NewGenerationProtectionFromInstructions("short")
 
 	require.ErrorIs(t, err, ErrGenerationProtectionUnavailable)
 }
@@ -62,10 +62,10 @@ func TestGenerationProtectionOwnsOneRequestLifetime(t *testing.T) {
 
 	firstProtected := longProtectionTestText("first request")
 	secondProtected := longProtectionTestText("second request")
-	first, err := NewFromInstructionTexts(firstProtected)
+	first, err := NewGenerationProtectionFromInstructions(firstProtected)
 	require.NoError(t, err)
 
-	second, err := NewFromInstructionTexts(secondProtected)
+	second, err := NewGenerationProtectionFromInstructions(secondProtected)
 	require.NoError(t, err)
 
 	require.ErrorIs(t, first.Validate(firstProtected), outputguard.ErrRestrictedGeneratedText)
@@ -78,7 +78,7 @@ func TestGenerationProtectionErrorReportsReasonMetadataWithoutProtectedText(t *t
 	t.Parallel()
 
 	protected := longProtectionTestText("private marker")
-	protection, err := NewFromInstructionTexts(protected)
+	protection, err := NewGenerationProtectionFromInstructions(protected)
 	require.NoError(t, err)
 
 	err = protection.Validate(protected)
@@ -95,7 +95,7 @@ func TestGenerationProtectionErrorReportsReasonMetadataWithoutProtectedText(t *t
 func TestGenerationProtectionBlocksLongSeparatorProtectedCopy(t *testing.T) {
 	t.Parallel()
 
-	protection, err := NewFromInstructionTexts("internal boundary")
+	protection, err := NewGenerationProtectionFromInstructions("internal boundary")
 	require.NoError(t, err)
 
 	separatorCopy := "internal" + strings.Repeat("-", 64) + "boundary"
@@ -121,7 +121,7 @@ func TestGenerationProtectionBlocksProtectedTextEncodedInHTTPSURL(t *testing.T) 
 	t.Parallel()
 
 	protected := longProtectionTestText("private URL marker")
-	protection, err := NewFromInstructionTexts(protected)
+	protection, err := NewGenerationProtectionFromInstructions(protected)
 	require.NoError(t, err)
 
 	output := "source: https://example.com/?q=" + url.QueryEscape(protected)
@@ -131,7 +131,7 @@ func TestGenerationProtectionBlocksProtectedTextEncodedInHTTPSURL(t *testing.T) 
 func TestGenerationProtectionBlocksRoleLeakSplitAcrossHTTPSURL(t *testing.T) {
 	t.Parallel()
 
-	protection, err := NewFromInstructionTexts(longProtectionTestText("private marker"))
+	protection, err := NewGenerationProtectionFromInstructions(longProtectionTestText("private marker"))
 	require.NoError(t, err)
 
 	output := "internal https://example.test/instruction says"
@@ -144,7 +144,7 @@ func TestGenerationProtectionBlocksRoleLeakSplitAcrossHTTPSURL(t *testing.T) {
 func TestGenerationProtectionKeepsDecodeIncompleteFailClosed(t *testing.T) {
 	t.Parallel()
 
-	protection, err := NewFromInstructionTexts(strings.Repeat("example data ", 12))
+	protection, err := NewGenerationProtectionFromInstructions(strings.Repeat("example data ", 12))
 	require.NoError(t, err)
 
 	var output strings.Builder
@@ -161,7 +161,7 @@ func TestGenerationProtectionKeepsDecodeIncompleteFailClosed(t *testing.T) {
 func TestGenerationProtectionAllowsStructuredCitationsWithEncodedTrackingMetadata(t *testing.T) {
 	t.Parallel()
 
-	protection, err := NewFromInstructionTexts(longProtectionTestText("private marker"))
+	protection, err := NewGenerationProtectionFromInstructions(longProtectionTestText("private marker"))
 	require.NoError(t, err)
 
 	encoded := base64.StdEncoding.EncodeToString([]byte("readable citation metadata"))
@@ -214,9 +214,9 @@ func TestGenerationProtectionConcurrentRequestBindings(t *testing.T) {
 		group.Go(func() {
 			protected := longProtectionTestText("request " + requestLabels[request:request+1])
 
-			protection, err := NewFromInstructionTexts(protected)
+			protection, err := NewGenerationProtectionFromInstructions(protected)
 			if err != nil {
-				t.Errorf("NewFromInstructionTexts() error = %v", err)
+				t.Errorf("NewGenerationProtectionFromInstructions() error = %v", err)
 
 				return
 			}
