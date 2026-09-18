@@ -3,7 +3,7 @@
   "id": "DEC-20260902-chatbotgo-bot-tree-canonicalization",
   "title": "chat-bot-go-kakao bot 트리의 공유 타입·helper는 bot/types와 shared-go가 단일 소유하며 그 정리는 PLN-20260902 W5 트랙에 흡수한다",
   "decision_status": "accepted",
-  "delivery_status": "in_progress",
+  "delivery_status": "verified",
   "scope": [
     "chat-bot-go-kakao"
   ],
@@ -17,7 +17,10 @@
     "internal/bot/profile/download_test.go",
     "internal/bot/promptcomposer/composer_time_test.go",
     "internal/bot/sim/state_flow_test.go",
-    "internal/bot/service_pipeline_test.go"
+    "internal/bot/service_pipeline_test.go",
+    "internal/bot/types/generation_protection_test.go",
+    "internal/bot/question_usage_prune_lifecycle_test.go",
+    "internal/storage/webhookinbox/irisdurable_contract_test.go"
   ],
   "implementation": [
     "internal/bot/types/lock_scope.go",
@@ -32,7 +35,13 @@
     "internal/bot/sim/shared.go",
     "internal/bot/service_structured_outputs.go",
     "internal/session/sql.go",
-    "internal/config/validate_bot.go"
+    "internal/config/validate_bot.go",
+    "internal/bot/types/inbox_context.go",
+    "internal/bot/types/generation_protection.go",
+    "internal/bot/service_runtime_common.go",
+    "internal/bot/question/state.go",
+    "internal/bot/mentioninbox/delivery/controller.go",
+    "chat-bot-go-kakao@1fb2e3a23717c14ba5f4cb807b66dc1b0f11dec7"
   ],
   "supersedes": [],
   "review": {
