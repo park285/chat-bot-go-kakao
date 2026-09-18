@@ -1,5 +1,7 @@
 # Kakao `thread + markdown` 후킹 체크리스트
 
+> 개인정보 보호: 아래 room/user/thread/log 식별자는 합성 값이며, 같은 값의 참조 관계와 JSON 값 형식만 보존합니다.
+
 ## 1. 우선순위
 
 1. `Yq.j.u / h / w / v`로 세션 파괴 원인 확정
@@ -59,7 +61,7 @@
   "cls": "ry0.C0637A",
   "method": "v",
   "caller": "ry0.C0637A.v",
-  "chatId": 18478615493603057,
+  "chatId": 9000037,
   "messageType": "Text",
   "message": "**MARKER**",
   "attachment": {"callingPkg":"com.kakao.talk","markdown":true},
@@ -146,7 +148,7 @@
 아래가 같은 object에서 한 번이라도 보이는가:
 
 ```json
-{"attachment":{"markdown":true},"message":"**...**","scope":2,"threadId":3802867075122876418}
+{"attachment":{"markdown":true},"message":"**...**","scope":2,"threadId":9000014}
 ```
 
 #### 실패 의미

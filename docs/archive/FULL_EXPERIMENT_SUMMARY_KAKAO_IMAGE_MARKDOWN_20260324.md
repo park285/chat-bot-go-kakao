@@ -1,5 +1,7 @@
 # 이미지/카카오 Markdown 실험 전체 정리 (통합본)
 
+> 개인정보 보호: 아래 room/user/thread/log 식별자는 합성 값이며, 같은 값의 참조 관계와 JSON 값 형식만 보존합니다.
+
 - 작성일: 2026-03-24
 - 기준 브랜치: `feat/memory-improvements`
 - 브랜치 상태: `main`과 같은 커밋(`a998ad4`) 위에 있고, 최근 조사 문서 3개는 아직 작업트리에만 존재
@@ -143,12 +145,12 @@
 #### DB 증거
 
 ```
-_id=37209 type=1 thread_id=""                  user=7138889... (명령)
-_id=37210 type=1 thread_id="3801242668783149058" user=433971580  (봇 답장 -> 스레드 생성)
-_id=37213 type=2 thread_id="3801242668783149058" user=7138889... (이미지 -> 봇 스레드)
+_id=9000033 type=1 thread_id=""                  user=9000019... (명령)
+_id=9000038 type=1 thread_id="9000009" user=9000031  (봇 답장 -> 스레드 생성)
+_id=9000017 type=2 thread_id="9000009" user=9000019... (이미지 -> 봇 스레드)
 ```
 
-명령의 threadID(`""`)와 이미지의 threadID(`3801242668783149058`)가 구조적으로 불일치.
+명령의 threadID(`""`)와 이미지의 threadID(`9000009`)가 구조적으로 불일치.
 
 ### 후속 구조 메모
 
@@ -171,20 +173,20 @@ _id=37213 type=2 thread_id="3801242668783149058" user=7138889... (이미지 -> �
 [카푸치노] 사진
 ```
 
-해당 방 `chat_id = 18477992485199234`의 `chat_logs`를 `/query`로 조회한 결과:
+해당 방 `chat_id = 9000026`의 `chat_logs`를 `/query`로 조회한 결과:
 
 ```
-_id=37625 id=3801326889178873858 type=1 user=6881229111782686823 thread_id=null
-_id=37626 id=3801326891732740098 type=1 user=433971580          thread_id=3801326889178873858
-_id=37628 id=3801326967928870912 type=2 user=6881229111782686823 thread_id=3801326889178873858
-_id=37629 id=3801327043834980353 type=1 user=433971580          thread_id=3801326889178873858
+_id=9000022 id=9000007 type=1 user=9000005 thread_id=null
+_id=9000011 id=9000036 type=1 user=9000031          thread_id=9000007
+_id=9000010 id=9000021 type=2 user=9000005 thread_id=9000007
+_id=9000001 id=9000018 type=1 user=9000031          thread_id=9000007
 ```
 
 이 캡처는 다음을 보여준다.
 
-1. 루트 명령의 `chatLogId` = `3801326889178873858`
-2. 봇 대기 응답의 `thread_id` = `3801326889178873858`
-3. 후속 이미지의 observed `thread_id` = `3801326889178873858`
+1. 루트 명령의 `chatLogId` = `9000007`
+2. 봇 대기 응답의 `thread_id` = `9000007`
+3. 후속 이미지의 observed `thread_id` = `9000007`
 4. 최종 봇 응답도 같은 `thread_id`에 붙음
 
 즉 이번 검증 케이스에서는 `anchor:<sourceChatLogId>`가 실제 observed thread root와 일치했다.
@@ -340,14 +342,14 @@ incident 당시에는 이미지 쪽이 이후 단계에서 populated `threadID`�
 
 이 경로로 보낸 bot 메시지는 실제 DB에 다음 형태로 저장됐습니다.
 
-- `_id=43265`
+- `_id=9000029`
   - message: `MD_VALID_20260323_194800 **고슴도치귀여워**`
   - attachment: `{"callingPkg":"com.kakao.talk","markdown":true}`
-- `_id=43268`
+- `_id=9000028`
   - message: `**안녕!**`
   - attachment: `{"callingPkg":"com.kakao.talk","markdown":true}`
-- `_id=43376`
-  - room: `18219201472247343`
+- `_id=9000023`
+  - room: `9000020`
   - message: `**나 배고파**`
   - attachment: `{"callingPkg":"com.kakao.talk","markdown":true}`
 
@@ -450,7 +452,7 @@ DB 기준으로는 `markdown:true`가 정상 저장됩니다.
 
 초기 실험 row 예시:
 
-- `_id=43043`, `_id=43057`, `_id=43067`
+- `_id=9000034`, `_id=9000030`, `_id=9000012`
 - `origin=WRITE`
 - `attachment={"callingPkg":"com.kakao.talk"}` 또는 `{}`
 - `markdown` 없음
@@ -478,13 +480,13 @@ Iris 실험 경로:
 - `EXTRA_CHAT_ATTACHMENT={"markdown":true}`
 - caller package override `com.kakao.talk`
 
-이 조합으로 safe room `18476130232878491`에 보낸 최신 검증 row:
+이 조합으로 safe room `9000008`에 보낸 최신 검증 row:
 
-- `_id=43265`
+- `_id=9000029`
   - message: `MD_VALID_20260323_194800 **고슴도치귀여워**`
   - attachment: `{"callingPkg":"com.kakao.talk","markdown":true}`
   - v.origin: `WRITE`
-- `_id=43268`
+- `_id=9000028`
   - message: `**안녕!**`
   - attachment: `{"callingPkg":"com.kakao.talk","markdown":true}`
   - v.origin: `WRITE`
@@ -495,8 +497,8 @@ Iris 실험 경로:
 
 사람 메시지 중에는 다음처럼 `markdown`만 있는 row도 있었습니다.
 
-- `_id=42806`
-- `_id=42812`
+- `_id=9000016`
+- `_id=9000006`
 - attachment: `{"markdown":true}`
 - `origin=MSG`
 
@@ -513,7 +515,7 @@ Iris 실험 경로:
 
 #### 1. 잘못된 테스트 문자열
 
-한동안 대표 성공 row로 본 `_id=43159`의 본문은:
+한동안 대표 성공 row로 본 `_id=9000002`의 본문은:
 
 `NESTED_CHATMSG_TEST_20260323_181000 ** 고슴도치귀여워 **`
 
@@ -598,7 +600,7 @@ production bot 전체에 켜기 전에 다음을 정해야 합니다.
 
 ### 추천 후속 작업
 
-1. safe room에서 `_id=43268` 같은 유효 문법 row의 실제 UI 렌더를 다시 확인한다.
+1. safe room에서 `_id=9000028` 같은 유효 문법 row의 실제 UI 렌더를 다시 확인한다.
 2. 렌더가 확인되면 `iris-client-go`와 `chat-bot-go-kakao`를 `/reply/text-share`로 배선한다.
 3. 그 뒤에만 bot 프롬프트의 markdown 금지 규칙을 선택적으로 완화한다.
 
@@ -658,9 +660,9 @@ production bot 전체에 켜기 전에 다음을 정해야 합니다.
 - adb serial:
   - `127.0.0.1:5555`
 - test room:
-  - `18478615493603057`
+  - `9000037`
 - test thread root:
-  - `3802867075122876418`
+  - `9000014`
 
 #### 핵심 로그 파일
 
@@ -936,8 +938,8 @@ ssh -i /home/kapu/gemini/hololive-bot/KR.key root@100.100.1.4 '
 
 room/thread는 고정:
 
-- room: `18478615493603057`
-- thread root: `3802867075122876418`
+- room: `9000037`
+- thread root: `9000014`
 
 요청 예시:
 
@@ -945,7 +947,7 @@ room/thread는 고정:
 curl -sS -D - \
   -H "X-Bot-Token: <IRIS_BOT_TOKEN>" \
   -H "Content-Type: application/json" \
-  --data-binary '{"type":"text","room":"18478615493603057","data":"**MARKER**","threadId":"3802867075122876418","threadScope":2}' \
+  --data-binary '{"type":"text","room":"9000037","data":"**MARKER**","threadId":"9000014","threadScope":2}' \
   http://127.0.0.1:3400/reply/thread-markdown
 ```
 
@@ -964,14 +966,14 @@ adb -s 127.0.0.1:5555 shell "su 0 sh -c 'tail -n 220 /data/local/tmp/iris-thread
 ```sql
 SELECT _id, id, thread_id, scope, message, attachment
 FROM chat_logs
-WHERE chat_id = 18478615493603057
+WHERE chat_id = 9000037
   AND message LIKE '%MARKER%'
 ORDER BY _id DESC
 LIMIT 10;
 
 SELECT _id, id, thread_id, scope, message, attachment
 FROM chat_sending_logs
-WHERE chat_id = 18478615493603057
+WHERE chat_id = 9000037
   AND message LIKE '%MARKER%'
 ORDER BY _id DESC
 LIMIT 10;

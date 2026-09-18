@@ -59,10 +59,15 @@ ensure_nilaway() {
 }
 
 run_nilaway() {
-  local bin
-  bin="$(ensure_nilaway)"
-  echo "[pre-push] nilaway -exclude-test-files=false ./... (GOMEMLIMIT=${NILAWAY_GOMEMLIMIT})"
+  local bin root
+  bin="$(ensure_nilaway)" || return 1
+  # Go와 같은 논리 PWD를 써야 symlink 체크아웃의 진단이 필터링되지 않는다.
+  root="$(pwd)"
+  # 고정 바이너리의 unitchecker 경로는 Go fact 캐시를 재사용한다. 패키지별 cwd에서도
+  # 기존 루트 기준 진단과 테스트 파일을 유지하고 분석 프로세스는 하나로 제한한다.
+  echo "[pre-push] go vet NilAway -p 1 -exclude-test-files=false ./... (GOMEMLIMIT=${NILAWAY_GOMEMLIMIT})"
   env GOMEMLIMIT="${NILAWAY_GOMEMLIMIT}" \
     GOFLAGS="${GOFLAGS:+${GOFLAGS} }-mod=readonly" \
-    "${bin}" -pretty-print -exclude-test-files=false ./...
+    go vet -p 1 -vettool="${bin}" -pretty-print -exclude-test-files=false \
+      -include-errors-in-files="${root}" ./...
 }

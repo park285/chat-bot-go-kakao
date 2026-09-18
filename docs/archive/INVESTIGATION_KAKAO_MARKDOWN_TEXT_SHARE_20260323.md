@@ -1,5 +1,7 @@
 # Investigation: Kakao Markdown Text Share Path
 
+> 개인정보 보호: 아래 room/user/thread/log 식별자는 합성 값이며, 같은 값의 참조 관계와 JSON 값 형식만 보존합니다.
+
 - 발생일: 2026-03-23
 - 조사 범위: `chat-bot-go-kakao`, `iris-client-go`, `Iris`, Kakao APK decompile, live `/query` 검증
 - 현재 상태: 원인 경로 확인, Iris 실험 엔드포인트 구현 완료, production bot 배선은 미반영
@@ -22,7 +24,7 @@
 
 초기 실험 row 예시:
 
-- `_id=43043`, `_id=43057`, `_id=43067`
+- `_id=9000034`, `_id=9000030`, `_id=9000012`
 - `origin=WRITE`
 - `attachment={"callingPkg":"com.kakao.talk"}` 또는 `{}`
 - `markdown` 없음
@@ -50,13 +52,13 @@ Iris 실험 경로:
 - `EXTRA_CHAT_ATTACHMENT={"markdown":true}`
 - caller package override `com.kakao.talk`
 
-이 조합으로 safe room `18476130232878491`에 보낸 최신 검증 row:
+이 조합으로 safe room `9000008`에 보낸 최신 검증 row:
 
-- `_id=43265`
+- `_id=9000029`
   - message: `MD_VALID_20260323_194800 **고슴도치귀여워**`
   - attachment: `{"callingPkg":"com.kakao.talk","markdown":true}`
   - v.origin: `WRITE`
-- `_id=43268`
+- `_id=9000028`
   - message: `**안녕!**`
   - attachment: `{"callingPkg":"com.kakao.talk","markdown":true}`
   - v.origin: `WRITE`
@@ -67,8 +69,8 @@ Iris 실험 경로:
 
 사람 메시지 중에는 다음처럼 `markdown`만 있는 row도 있었습니다.
 
-- `_id=42806`
-- `_id=42812`
+- `_id=9000016`
+- `_id=9000006`
 - attachment: `{"markdown":true}`
 - `origin=MSG`
 
@@ -85,7 +87,7 @@ Iris 실험 경로:
 
 ### 1. 잘못된 테스트 문자열
 
-한동안 대표 성공 row로 본 `_id=43159`의 본문은:
+한동안 대표 성공 row로 본 `_id=9000002`의 본문은:
 
 `NESTED_CHATMSG_TEST_20260323_181000 ** 고슴도치귀여워 **`
 
@@ -170,6 +172,6 @@ production bot 전체에 켜기 전에 다음을 정해야 합니다.
 
 ## 추천 후속 작업
 
-1. safe room에서 `_id=43268` 같은 유효 문법 row의 실제 UI 렌더를 다시 확인한다.
+1. safe room에서 `_id=9000028` 같은 유효 문법 row의 실제 UI 렌더를 다시 확인한다.
 2. 렌더가 확인되면 `iris-client-go`와 `chat-bot-go-kakao`를 `/reply/text-share`로 배선한다.
 3. 그 뒤에만 bot 프롬프트의 markdown 금지 규칙을 선택적으로 완화한다.

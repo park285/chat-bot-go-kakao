@@ -1,5 +1,7 @@
 # Kakao Thread Graft — Frida Hook 방식 검증 완료
 
+> 개인정보 보호: 아래 room/user/thread/log 식별자는 합성 값이며, 같은 값의 참조 관계와 JSON 값 형식만 보존합니다.
+
 작성일: 2026-03-24
 
 ## 요약
@@ -56,8 +58,8 @@ intent 자체를 변형하는 것이 아니라, intent가 Kakao 내부에서 처
 
 | 구분 | DB 증거 | 결과 |
 |------|---------|------|
-| 텍스트 (markdown) | chat_logs _id=2385, scope=2, type=1 | thread 내부 렌더링 확인 |
-| 이미지 (Photo) | chat_logs _id=2457, scope=2, type=2 | thread 내부 렌더링 확인 |
+| 텍스트 (markdown) | chat_logs _id=9000003, scope=2, type=1 | thread 내부 렌더링 확인 |
+| 이미지 (Photo) | chat_logs _id=9000035, scope=2, type=2 | thread 내부 렌더링 확인 |
 | DataStore 안전성 | LocalUser_DataStore.pref 2107B, sha256 불변 | 세션 파괴 없음 |
 | 서버 수용 | thread + markdown 조합 거부 없음 | 정상 처리 |
 
@@ -74,7 +76,7 @@ intent 자체를 변형하는 것이 아니라, intent가 Kakao 내부에서 처
 ## JS 주의사항
 
 - threadId는 2^53 초과 → JS Number 정밀도 손실 발생
-- 반드시 문자열로 처리: `Java.use("java.lang.Long").valueOf("3803466729815130113")`
+- 반드시 문자열로 처리: `Java.use("java.lang.Long").valueOf("9000027")`
 - chatRoomId 비교도 동일: `Java.use("java.lang.String").valueOf(sendingLog.getChatRoomId())`
 
 ## 환경
@@ -128,7 +130,7 @@ Kakao 프로세스 (Frida hook)
 ### Thread hint 파일 형식
 
 ```json
-{"room":18478615493603057,"threadId":3803466729815130113,"threadScope":2}
+{"room":9000037,"threadId":9000027,"threadScope":2}
 ```
 
 경로: `/data/local/tmp/iris-thread-hint.json`

@@ -1,5 +1,7 @@
 # Chat Summary Data Source Check - 2026-04-26
 
+> 개인정보 보호: 아래 room/user/thread/log 식별자는 합성 값이며, 같은 값의 참조 관계와 JSON 값 형식만 보존합니다.
+
 ## Scope
 
 This document records the pre-implementation data-source check for the planned `!요약` and `!채팅량` commands in `chat-bot-go-kakao`.
@@ -265,9 +267,9 @@ Recommended upstream shape:
 
 ```json
 {
-  "chatId": 18219201472247343,
-  "threadId": "3826731584158650368",
-  "afterId": 3826000000000000000,
+  "chatId": 9000020,
+  "threadId": "9000024",
+  "afterId": 9000039,
   "limit": 1000
 }
 ```
@@ -276,12 +278,12 @@ Recommended response remains close to `RecentMessagesResponse`, optionally addin
 
 ```json
 {
-  "chatId": 18219201472247343,
+  "chatId": 9000020,
   "messages": [
     {
-      "id": 3827000000000000000,
-      "chatId": 18219201472247343,
-      "userId": 9202117570623786224,
+      "id": 9000004,
+      "chatId": 9000020,
+      "userId": 9000013,
       "nickname": "카푸치노",
       "message": "...",
       "type": 1,

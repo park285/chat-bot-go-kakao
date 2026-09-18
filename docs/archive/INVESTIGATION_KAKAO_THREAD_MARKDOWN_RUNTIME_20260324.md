@@ -1,5 +1,7 @@
 # Investigation: Kakao Thread Markdown Runtime Path
 
+> 개인정보 보호: 아래 room/user/thread/log 식별자는 합성 값이며, 같은 값의 참조 관계와 JSON 값 형식만 보존합니다.
+
 - 작성일: 2026-03-24
 - 조사 범위: `/home/kapu/gemini/Iris`, remote host `root@100.100.1.4`, device `127.0.0.1:5555`, Kakao runtime/decompile, live `/reply/thread-markdown` 재현
 - 목적: `thread + markdown`를 카카오에서 재현하려다 어디까지 성공했고, 무엇이 실패했고, 어떤 실험이 위험했는지 다음 세션에서 그대로 이어갈 수 있게 정리
@@ -52,9 +54,9 @@
 - adb serial:
   - `127.0.0.1:5555`
 - test room:
-  - `18478615493603057`
+  - `9000037`
 - test thread root:
-  - `3802867075122876418`
+  - `9000014`
 
 ### 핵심 로그 파일
 
@@ -333,8 +335,8 @@ ssh -i /home/kapu/gemini/hololive-bot/KR.key root@100.100.1.4 '
 
 room/thread는 고정:
 
-- room: `18478615493603057`
-- thread root: `3802867075122876418`
+- room: `9000037`
+- thread root: `9000014`
 
 요청 예시:
 
@@ -342,7 +344,7 @@ room/thread는 고정:
 curl -sS -D - \
   -H "X-Bot-Token: <IRIS_BOT_TOKEN>" \
   -H "Content-Type: application/json" \
-  --data-binary '{"type":"text","room":"18478615493603057","data":"**MARKER**","threadId":"3802867075122876418","threadScope":2}' \
+  --data-binary '{"type":"text","room":"9000037","data":"**MARKER**","threadId":"9000014","threadScope":2}' \
   http://127.0.0.1:3400/reply/thread-markdown
 ```
 
@@ -361,14 +363,14 @@ adb -s 127.0.0.1:5555 shell "su 0 sh -c 'tail -n 220 /data/local/tmp/iris-thread
 ```sql
 SELECT _id, id, thread_id, scope, message, attachment
 FROM chat_logs
-WHERE chat_id = 18478615493603057
+WHERE chat_id = 9000037
   AND message LIKE '%MARKER%'
 ORDER BY _id DESC
 LIMIT 10;
 
 SELECT _id, id, thread_id, scope, message, attachment
 FROM chat_sending_logs
-WHERE chat_id = 18478615493603057
+WHERE chat_id = 9000037
   AND message LIKE '%MARKER%'
 ORDER BY _id DESC
 LIMIT 10;

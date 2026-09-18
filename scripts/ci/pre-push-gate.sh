@@ -422,6 +422,8 @@ run_reusable_phase() {
   run_self_test scripts/ci/check-workflow-ci-owner_test.py scripts/ci/check-workflow-ci-owner.py
   run_self_test scripts/ci/lib/nilaway_test.sh \
     scripts/ci/lib/nilaway.sh
+  run_self_test scripts/ci/lib/nilaway-driver_test.sh \
+    scripts/ci/lib/nilaway.sh go.mod go.sum
   run_self_test scripts/lib/go-tooling_test.sh scripts/lib/go-tooling.sh
   while IFS= read -r script; do
     bash -n "$script"
@@ -442,6 +444,9 @@ run_reusable_phase() {
   run_self_test scripts/docs_tree_contract_test.sh \
     docs/tracked-local-docs.allowlist .gitignore docs/agent-workflows docs/superpowers \
     docs/archive/MENTION_INBOX_IMPLEMENTATION_STATUS_20260716.md
+  run_self_test scripts/ci/check-document-identifiers_test.py \
+    scripts/ci/check-document-identifiers.py scripts/ci/document-identifier-hashes.json
+  "${CI_PYTHON_BIN}" scripts/ci/check-document-identifiers.py
 
   # canonical build gate: responsibility/go-fix-drift/modern-go/fmt/race(session,simstate)/golangci-lint + 바이너리 빌드.
   # go vet 은 golangci-lint(govet enable-all)가, bot race 는 아래 partition_race_scope 가 소유한다.

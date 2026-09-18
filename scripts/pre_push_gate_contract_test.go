@@ -184,7 +184,8 @@ func TestPrePushGateNilAwayContract(t *testing.T) {
 		`NILAWAY_GOMEMLIMIT="${NILAWAY_GOMEMLIMIT:-10GiB}"`,
 		`go install "go.uber.org/nilaway/cmd/nilaway@${NILAWAY_VERSION}"`,
 		`GOFLAGS="${GOFLAGS:+${GOFLAGS} }-mod=readonly"`,
-		`"${bin}" -pretty-print -exclude-test-files=false ./...`,
+		`go vet -p 1 -vettool="${bin}" -pretty-print -exclude-test-files=false`,
+		`-include-errors-in-files="${root}" ./...`,
 	} {
 		if !strings.Contains(tooling, fragment) {
 			t.Errorf("NilAway tooling missing %q", fragment)

@@ -1,5 +1,7 @@
 # Kakao Markdown Reply Guide
 
+> 개인정보 보호: 아래 room/user/thread/log 식별자는 합성 값이며, 같은 값의 참조 관계와 JSON 값 형식만 보존합니다.
+
 - 작성일: 2026-03-23
 - 대상: `chat-bot-go-kakao`, `iris-client-go`, `Iris`
 - 목적: 봇 텍스트 응답에 Kakao markdown 강조를 붙이는 방법 정리
@@ -31,14 +33,14 @@
 
 이 경로로 보낸 bot 메시지는 실제 DB에 다음 형태로 저장됐습니다.
 
-- `_id=43265`
+- `_id=9000029`
   - message: `MD_VALID_20260323_194800 **고슴도치귀여워**`
   - attachment: `{"callingPkg":"com.kakao.talk","markdown":true}`
-- `_id=43268`
+- `_id=9000028`
   - message: `**안녕!**`
   - attachment: `{"callingPkg":"com.kakao.talk","markdown":true}`
-- `_id=43376`
-  - room: `18219201472247343`
+- `_id=9000023`
+  - room: `9000020`
   - message: `**나 배고파**`
   - attachment: `{"callingPkg":"com.kakao.talk","markdown":true}`
 
