@@ -17,11 +17,11 @@ type sessionThreadBindingMetrics interface {
 	ObserveSessionThreadBindingFailure(code string)
 }
 
-func (r serviceAnswerRuntime) ReportQuestionUsageFailure(ctx context.Context) {
+func (r serviceRuntime) ReportQuestionUsageFailure(ctx context.Context) {
 	reportQuestionProcessingFailure(ctx, r.Service)
 }
 
-func (r serviceAnswerRuntime) HandleQuestionReplyError(ctx context.Context, meta *types.MessageContext, err error) {
+func (r serviceRuntime) HandleQuestionReplyError(ctx context.Context, meta *types.MessageContext, err error) {
 	if session.IsThreadBindingPermanentError(err) {
 		r.reportThreadBindingPermanentFailure(meta, err)
 
@@ -69,7 +69,7 @@ func (r serviceAnswerRuntime) HandleQuestionReplyError(ctx context.Context, meta
 	webhookinbox.ReportProcessingPermanentFailure(ctx)
 }
 
-func (r serviceAnswerRuntime) reportThreadBindingPermanentFailure(meta *types.MessageContext, err error) {
+func (r serviceRuntime) reportThreadBindingPermanentFailure(meta *types.MessageContext, err error) {
 	sqlState := session.ThreadBindingSQLState(err)
 
 	if metrics, ok := r.metrics.(sessionThreadBindingMetrics); ok {
@@ -86,7 +86,7 @@ func (r serviceAnswerRuntime) reportThreadBindingPermanentFailure(meta *types.Me
 	}
 }
 
-func (r serviceAnswerRuntime) ReportQuestionDeliveryConflict(ctx context.Context, meta *types.MessageContext) {
+func (r serviceRuntime) ReportQuestionDeliveryConflict(ctx context.Context, meta *types.MessageContext) {
 	if blockQuestionReply(ctx, r.Service, meta) {
 		webhookinbox.ReportProcessingPermanentFailure(ctx)
 
@@ -96,13 +96,13 @@ func (r serviceAnswerRuntime) ReportQuestionDeliveryConflict(ctx context.Context
 	reportQuestionProcessingFailure(ctx, r.Service)
 }
 
-func (r serviceAnswerRuntime) LoadQuestionReply(ctx context.Context, meta *types.MessageContext) (contracts.StagedReply, bool, error) {
+func (r serviceRuntime) LoadQuestionReply(ctx context.Context, meta *types.MessageContext) (contracts.StagedReply, bool, error) {
 	staged, found, err := loadQuestionReply(ctx, r.Service, meta)
 
 	return stagedReplyToAnswer(staged), found, err
 }
 
-func (r serviceAnswerRuntime) StageQuestionReply(ctx context.Context, meta *types.MessageContext, staged contracts.StagedReply) (contracts.StagedReply, error) {
+func (r serviceRuntime) StageQuestionReply(ctx context.Context, meta *types.MessageContext, staged contracts.StagedReply) (contracts.StagedReply, error) {
 	result, err := stageQuestionReply(ctx, r.Service, meta, usage.StagedReply{
 		ReplyText: staged.ReplyText, StorageText: staged.StorageText, Artifact: staged.Artifact.Clone(),
 		InputTokens: staged.Usage.InputTokens, OutputTokens: staged.Usage.OutputTokens, TotalTokens: staged.Usage.TotalTokens,
@@ -129,14 +129,14 @@ func stagedReplyToAnswer(staged usage.StagedReply) contracts.StagedReply {
 	}
 }
 
-func (r serviceAnswerRuntime) MarkQuestionReplyDelivered(ctx context.Context, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage) bool {
+func (r serviceRuntime) MarkQuestionReplyDelivered(ctx context.Context, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage) bool {
 	return markQuestionReplyDelivered(ctx, r.Service, meta, tokenUsage)
 }
 
-func (r serviceAnswerRuntime) ClearQuestionReply(ctx context.Context, meta *types.MessageContext) bool {
+func (r serviceRuntime) ClearQuestionReply(ctx context.Context, meta *types.MessageContext) bool {
 	return clearQuestionReply(ctx, r.Service, meta)
 }
 
-func (r serviceAnswerRuntime) SendAnswerConfirmed(ctx context.Context, meta *types.MessageContext, staged contracts.StagedReply, mention bool) (contracts.DeliveryOutcome, bool) {
+func (r serviceRuntime) SendAnswerConfirmed(ctx context.Context, meta *types.MessageContext, staged contracts.StagedReply, mention bool) (contracts.DeliveryOutcome, bool) {
 	return sendStagedAnswerConfirmed(ctx, r.Service, meta, staged, mention)
 }

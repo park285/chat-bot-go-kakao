@@ -116,7 +116,7 @@ func (n Notifier) maybeSend(ctx context.Context, meta *types.MessageContext, msg
 		return false
 	}
 
-	sent := n.Deps.Runtime.SendReplyWithPolicy(ctx, meta, n.Deps.Messages.Get(msgKey), "send_stream_notify_failed")
+	sent := n.Deps.Runtime.SendReplyWithLog(ctx, meta, n.Deps.Messages.Get(msgKey), "send_stream_notify_failed")
 	if sent {
 		n.log(meta, msgKey, "sent")
 	} else {

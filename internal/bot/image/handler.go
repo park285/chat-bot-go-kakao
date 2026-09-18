@@ -224,7 +224,7 @@ func (c Controller) handleImageQuestionSources(
 		return true
 	}
 
-	if !c.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
+	if !c.Deps.Runtime.ResolveImageSessionUnderLock(ctx, meta) {
 		return true
 	}
 

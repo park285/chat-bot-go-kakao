@@ -26,7 +26,7 @@ var (
 
 func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, promptText string, observeAccepted bool) {
 	s.handleIncomingDrawImageEditWithLoader(ctx, meta, promptText, observeAccepted, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
-		result, err := s.Deps.Runtime.DownloadImage(loadCtx, imageURL)
+		result, err := s.Deps.Runtime.DownloadDrawImage(loadCtx, imageURL)
 		if err != nil {
 			return types.ImageDownloadResult{}, fmt.Errorf("download draw edit image: %w", err)
 		}
@@ -99,7 +99,7 @@ func (s Controller) handleIncomingDrawImageEditWithLoader(
 	}
 
 	if !s.enqueueDrawEdit(ctx, meta, promptText, request, release, observeAccepted) {
-		s.Deps.Runtime.NotifyQueueFull(ctx, meta, "send_draw_queue_full_message_failed")
+		s.Deps.Runtime.NotifyDrawQueueFull(ctx, meta, "send_draw_queue_full_message_failed")
 
 		return
 	}
@@ -135,7 +135,7 @@ func (s Controller) buildDrawEditPromptSnapshot(ctx context.Context, meta *types
 
 func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *types.MessageContext, imageURL string) (types.ImageDownloadResult, bool) {
 	return s.loadDrawEditBaseImage(ctx, meta, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
-		result, err := s.Deps.Runtime.DownloadImage(loadCtx, imageURL)
+		result, err := s.Deps.Runtime.DownloadDrawImage(loadCtx, imageURL)
 		if err != nil {
 			return types.ImageDownloadResult{}, fmt.Errorf("download draw edit base image: %w", err)
 		}

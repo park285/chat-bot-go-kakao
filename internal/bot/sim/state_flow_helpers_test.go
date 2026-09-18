@@ -136,7 +136,7 @@ func (r *simTestRuntime) RenderAnswerOutput(answer string) string {
 	return strings.TrimSpace(answer)
 }
 
-func (r *simTestRuntime) EnqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool {
+func (r *simTestRuntime) EnqueueSimJob(ctx context.Context, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool {
 	r.enqueued++
 
 	if r.queueFull {
@@ -151,7 +151,7 @@ func (r *simTestRuntime) EnqueueCommandJob(ctx context.Context, meta *types.Mess
 	return true
 }
 
-func (r *simTestRuntime) CommandLockTimeout(jobTimeout time.Duration) time.Duration {
+func (r *simTestRuntime) SimLockTimeout(jobTimeout time.Duration) time.Duration {
 	return jobTimeout + time.Second
 }
 
@@ -159,7 +159,7 @@ func (r *simTestRuntime) PromptCacheKey(*types.MessageContext) string {
 	return "cache-key"
 }
 
-func (r *simTestRuntime) ValidateGeneratedAnswer(answer string) error {
+func (r *simTestRuntime) ValidateSimAnswer(answer string) error {
 	r.validateAnswerLog = append(r.validateAnswerLog, answer)
 	return r.validationErr
 }

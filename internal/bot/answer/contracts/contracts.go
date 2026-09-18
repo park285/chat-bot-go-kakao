@@ -106,7 +106,7 @@ type Runtime interface {
 	HandleGuardFailure(ctx context.Context, meta *bottypes.MessageContext, err error)
 	HandleAnswerBlocked(ctx context.Context, meta *bottypes.MessageContext, err error)
 	HandleGenerationError(ctx context.Context, meta *bottypes.MessageContext, promptText string, generationTimeout time.Duration, err error)
-	SendReplyWithPolicy(ctx context.Context, meta *bottypes.MessageContext, message, failureLog string) bool
+	SendReplyWithLog(ctx context.Context, meta *bottypes.MessageContext, message, failureLog string) bool
 	RecordQuestionUsage(ctx context.Context, meta *bottypes.MessageContext, usage cliproxy.TokenUsage) bool
 	FinalizeQuestionUsage(ctx context.Context, meta *bottypes.MessageContext, usage cliproxy.TokenUsage, outcome DeliveryOutcome) bool
 	LoadQuestionReply(ctx context.Context, meta *bottypes.MessageContext) (StagedReply, bool, error)

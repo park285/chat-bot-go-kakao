@@ -11,7 +11,7 @@ import (
 )
 
 func (c Controller) HandleProfileTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.usage"), "send_profile_usage_message_failed")
+	c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.usage"), "send_profile_usage_message_failed")
 }
 
 func (c Controller) HandleProfileCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
@@ -27,7 +27,7 @@ func (c Controller) HandleProfileCommand(ctx context.Context, meta *types.Messag
 	}
 
 	if c.Deps.ProfileLookup == nil {
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.unavailable"), "send_profile_unavailable_message_failed")
+		c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.unavailable"), "send_profile_unavailable_message_failed")
 
 		return
 	}
@@ -77,7 +77,7 @@ func (c Controller) sendProfileImage(
 	for candidateIndex, candidateURL := range candidates {
 		c.logProfileImageDownloadAttempt(meta, candidateIndex+1, len(candidates), profileIndex, profileCount)
 
-		result, err = c.Deps.Runtime.DownloadImage(ctx, candidateURL)
+		result, err = c.Deps.Runtime.DownloadProfileMedia(ctx, candidateURL)
 		if err == nil {
 			break
 		}
@@ -148,7 +148,7 @@ func (c Controller) handleProfileImageDownloadFailure(
 		)
 	}
 
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.download_failed"), "send_profile_image_download_failure_message_failed")
+	c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.download_failed"), "send_profile_image_download_failure_message_failed")
 }
 
 func (c Controller) logProfileImageDownloadSuccess(
@@ -188,7 +188,7 @@ func (c Controller) handleProfileImageSendFailure(
 		)
 	}
 
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.image_send_failed"), "send_profile_image_send_failure_message_failed")
+	c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.image_send_failed"), "send_profile_image_send_failure_message_failed")
 }
 
 func (c Controller) handleProfileLookupFailure(ctx context.Context, meta *types.MessageContext, err error) {
@@ -203,10 +203,10 @@ func (c Controller) handleProfileLookupFailure(ctx context.Context, meta *types.
 
 	switch {
 	case errors.Is(err, ErrProfileImageNotFound):
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.not_found"), "send_profile_not_found_message_failed")
+		c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.not_found"), "send_profile_not_found_message_failed")
 	case errors.Is(err, ErrProfileLookupUnavailable):
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.unavailable"), "send_profile_unavailable_message_failed")
+		c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.unavailable"), "send_profile_unavailable_message_failed")
 	default:
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.lookup_failed"), "send_profile_lookup_failure_message_failed")
+		c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.lookup_failed"), "send_profile_lookup_failure_message_failed")
 	}
 }

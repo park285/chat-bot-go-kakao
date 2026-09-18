@@ -146,7 +146,7 @@ func (r imageRuntimeStub) NotifyQueueFull(ctx context.Context, meta *types.Messa
 	r.SendReplyWithPolicy(ctx, meta, r.h.messages.Get("bot.errors.queue_full"), types.ReplyPolicy{FailureLog: failureLog})
 }
 
-func (r imageRuntimeStub) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
+func (r imageRuntimeStub) ResolveImageSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	r.h.resolveCalls++
 	if r.h.resolveFn != nil {
 		return r.h.resolveFn(ctx, meta)
@@ -169,7 +169,7 @@ func (r imageRuntimeStub) ImageLockTimeout() time.Duration {
 	return time.Minute
 }
 
-func (r imageRuntimeStub) EnqueueCommandJob(ctx context.Context, _ *types.MessageContext, release func(), task func(jobCtx context.Context)) bool {
+func (r imageRuntimeStub) EnqueueImageJob(ctx context.Context, _ *types.MessageContext, release func(), task func(jobCtx context.Context)) bool {
 	if r.h.queueReject {
 		release()
 

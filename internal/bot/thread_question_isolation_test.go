@@ -303,7 +303,7 @@ func TestImageQuestionAdapterUsesIndependentRootScope(t *testing.T) {
 
 	for i, root := range []string{"image-root-a", "image-root-b"} {
 		meta := messageContextFromIncoming(&types.IncomingMessage{RoomID: captureTestRoomID, UserID: captureTestUserID, ChatLogID: root})
-		if !(serviceImageRuntime{Service: svc}).ResolveActiveSessionUnderLock(t.Context(), meta) {
+		if !(serviceRuntime{Service: svc}).ResolveImageSessionUnderLock(t.Context(), meta) {
 			t.Fatalf("image root %s failed", root)
 		}
 

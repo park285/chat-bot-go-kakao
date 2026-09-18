@@ -32,7 +32,7 @@ type stubReplyRuntime struct {
 	sentImageCommands []types.ImageReplyCommand
 }
 
-func (s *stubReplyRuntime) SendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message, _ string) bool {
+func (s *stubReplyRuntime) SendReplyWithLog(_ context.Context, _ *types.MessageContext, message, _ string) bool {
 	s.messages = append(s.messages, message)
 
 	return true
@@ -40,7 +40,7 @@ func (s *stubReplyRuntime) SendReplyWithPolicy(_ context.Context, _ *types.Messa
 
 func (s *stubReplyRuntime) RejectIfBanned(_ *types.MessageContext) bool { return s.banned }
 
-func (s *stubReplyRuntime) DownloadImage(_ context.Context, imageURL string) (*types.ImageDownloadResult, error) {
+func (s *stubReplyRuntime) DownloadProfileMedia(_ context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	s.downloadedURLs = append(s.downloadedURLs, imageURL)
 
 	if err := s.downloadErrs[imageURL]; err != nil {

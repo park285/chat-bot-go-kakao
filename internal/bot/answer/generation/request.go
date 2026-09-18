@@ -184,5 +184,5 @@ func (e Engine) HandleComposeError(ctx context.Context, meta *types.MessageConte
 		e.Deps.Logger.Error("prompt_build_failed", slog.Any("error", err))
 	}
 
-	e.Deps.Runtime.SendReplyWithPolicy(ctx, meta, e.Deps.Messages.Get("bot.errors.template_failed"), "send_template_failure_message_failed")
+	e.Deps.Runtime.SendReplyWithLog(ctx, meta, e.Deps.Messages.Get("bot.errors.template_failed"), "send_template_failure_message_failed")
 }

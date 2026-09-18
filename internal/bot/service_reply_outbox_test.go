@@ -249,7 +249,7 @@ func TestThreadBindingFailureIsPermanentAfterGeneration(t *testing.T) {
 		reportPermanent: func(context.Context) { permanentReports++ },
 	}
 
-	(serviceAnswerRuntime{Service: svc}).HandleQuestionReplyError(
+	(serviceRuntime{Service: svc}).HandleQuestionReplyError(
 		t.Context(),
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		fmt.Errorf("stage exact question reply: %w", session.ErrThreadBindingConflict),
@@ -304,7 +304,7 @@ func TestHandleQuestionReplyErrorRecordsThreadBindingSQLState(t *testing.T) {
 				reportPermanent: func(context.Context) { permanentReports++ },
 			}
 
-			(serviceAnswerRuntime{Service: svc}).HandleQuestionReplyError(
+			(serviceRuntime{Service: svc}).HandleQuestionReplyError(
 				t.Context(),
 				&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 				test.err,
@@ -328,7 +328,7 @@ func TestDeliveryConflictRetriesWhenBlockedStateCannotPersist(t *testing.T) {
 		reportFailure: func(context.Context) { reports++ },
 	}
 
-	(serviceAnswerRuntime{Service: svc}).ReportQuestionDeliveryConflict(t.Context(), &types.MessageContext{
+	(serviceRuntime{Service: svc}).ReportQuestionDeliveryConflict(t.Context(), &types.MessageContext{
 		CanonicalMessageID: "message:block-fail", UserID: "user-1",
 	})
 

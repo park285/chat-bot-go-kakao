@@ -14,7 +14,7 @@ type drawRuntimeStub struct {
 
 var _ Runtime = drawRuntimeStub{}
 
-func (r drawRuntimeStub) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
+func (r drawRuntimeStub) DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	return r.h.downloadImage(ctx, imageURL)
 }
 
@@ -90,7 +90,7 @@ func (r drawRuntimeStub) SendReplyWithPolicy(ctx context.Context, meta *types.Me
 	return r.h.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
-func (r drawRuntimeStub) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
+func (r drawRuntimeStub) NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
 	r.h.sendReplyWithPolicy(ctx, meta, r.h.ctrl.Deps.Messages.Get("bot.draw.queue_full"), types.ReplyPolicy{FailureLog: failureLog})
 }
 

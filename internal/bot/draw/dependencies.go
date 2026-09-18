@@ -99,7 +99,7 @@ type QuotaReservation struct {
 
 //nolint:interfacebloat // 그림 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
-	DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
+	DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
 	ReserveQuota(ctx context.Context, userID string) (QuotaReservation, *QuotaExceeded, bool, error)
 	ReleaseQuota(ctx context.Context, userID string, reservation QuotaReservation) bool
 	QuotaLimit() int
@@ -114,7 +114,7 @@ type Runtime interface {
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	ObserveIgnoredCommand()
 	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
-	NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
+	NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
 	SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string)
 	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
 	FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string)

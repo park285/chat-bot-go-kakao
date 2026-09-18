@@ -33,7 +33,7 @@ func (c Controller) EnqueueImageSources(ctx context.Context, meta *types.Message
 		releaseAsk()
 	}
 
-	submitted := c.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context) {
+	submitted := c.Deps.Runtime.EnqueueImageJob(ctx, meta, release, func(jobCtx context.Context) {
 		c.ProcessImageSources(jobCtx, meta, media.CloneImageSources(sources), prompt)
 	})
 

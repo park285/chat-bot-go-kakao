@@ -11,11 +11,9 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/stringutil"
 
-	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func cloneMessageContext(meta *types.MessageContext) *types.MessageContext {
@@ -86,9 +84,7 @@ func drawReserveQuotaAdapter(s *Service) func(context.Context, string) (draw.Quo
 	}
 }
 
-type serviceDrawRuntime struct{ *Service }
-
-func (r serviceDrawRuntime) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
+func (r serviceRuntime) DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	result, err := r.downloadImageFn(ctx, imageURL)
 	if err != nil {
 		return nil, fmt.Errorf("download draw image: %w", err)
@@ -97,11 +93,11 @@ func (r serviceDrawRuntime) DownloadImage(ctx context.Context, imageURL string) 
 	return result, nil
 }
 
-func (r serviceDrawRuntime) ReserveQuota(ctx context.Context, userID string) (draw.QuotaReservation, *draw.QuotaExceeded, bool, error) {
+func (r serviceRuntime) ReserveQuota(ctx context.Context, userID string) (draw.QuotaReservation, *draw.QuotaExceeded, bool, error) {
 	return drawReserveQuotaAdapter(r.Service)(ctx, userID)
 }
 
-func (r serviceDrawRuntime) ReleaseQuota(ctx context.Context, userID string, reservation draw.QuotaReservation) bool {
+func (r serviceRuntime) ReleaseQuota(ctx context.Context, userID string, reservation draw.QuotaReservation) bool {
 	if r.quotaEnforcer == nil {
 		return false
 	}
@@ -109,7 +105,7 @@ func (r serviceDrawRuntime) ReleaseQuota(ctx context.Context, userID string, res
 	return r.quotaEnforcer.Release(ctx, userID, reservation.UsedDate)
 }
 
-func (r serviceDrawRuntime) QuotaLimit() int {
+func (r serviceRuntime) QuotaLimit() int {
 	if r.quotaEnforcer == nil {
 		return 0
 	}
@@ -117,81 +113,33 @@ func (r serviceDrawRuntime) QuotaLimit() int {
 	return r.quotaEnforcer.Limit()
 }
 
-func (r serviceDrawRuntime) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	return r.newGenerationContext(ctx, timeout)
-}
-
-func (r serviceDrawRuntime) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return r.newDependencyContext(ctx)
-}
-
-func (r serviceDrawRuntime) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
-	return r.acquireUserLock(ctx, meta, scope, ttl)
-}
-
-func (r serviceDrawRuntime) AskLockTimeout() time.Duration {
+func (r serviceRuntime) AskLockTimeout() time.Duration {
 	return askLockTimeout(r.Service)
 }
 
-func (r serviceDrawRuntime) ImageLockTimeout() time.Duration {
-	return imageLockTimeout(r.Service)
-}
-
-func (r serviceDrawRuntime) DrawLockTimeout() time.Duration {
+func (r serviceRuntime) DrawLockTimeout() time.Duration {
 	return r.workerPolicy.drawMaxQueueAge + r.workerPolicy.drawJobTimeout + r.workerPolicy.drawCleanupTimeout + userLockSlack
 }
 
-func (r serviceDrawRuntime) RejectIfBanned(meta *types.MessageContext) bool {
-	return r.rejectIfBanned(meta)
-}
-
-func (r serviceDrawRuntime) SkipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool {
+func (r serviceRuntime) SkipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool {
 	return r.skipThreadedImageIfGraftNotReady(meta)
 }
 
-func (r serviceDrawRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
-	return r.resolveActiveSessionUnderLock(ctx, meta)
-}
-
-func (r serviceDrawRuntime) ObserveIgnoredCommand() {
-	r.observeIgnoredCommand()
-}
-
-func (r serviceDrawRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
-	return r.sendReplyWithPolicy(ctx, meta, message, policy)
-}
-
-func (r serviceDrawRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
+func (r serviceRuntime) NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
 	notifyQueueFull(ctx, r.Service, meta, "bot.draw.queue_full", failureLog)
 }
 
-func (r serviceDrawRuntime) SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string) {
-	r.sendResponseMention(ctx, meta, failureLog)
-}
-
-func (r serviceDrawRuntime) HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error) {
-	r.handleGuardFailure(ctx, meta, err)
-}
-
-func (r serviceDrawRuntime) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) {
-	(answerpipeline.Controller{Deps: answerDepsVal(r.Service)}).FinalizeAnswer(ctx, meta, promptText, answer, usage, model)
-}
-
-func (r serviceDrawRuntime) LogImageDownloadFailure(userID string, err error, imageURL string) {
-	r.controllers.image.LogImageDownloadFailure(userID, err, imageURL)
-}
-
-func (r serviceDrawRuntime) IsImageQuotaExemptRoom(meta *types.MessageContext) bool {
+func (r serviceRuntime) IsImageQuotaExemptRoom(meta *types.MessageContext) bool {
 	return isImageQuotaExemptRoom(r.imageQuotaExemptRooms, meta)
 }
 
-func (r serviceDrawRuntime) IsImageQuotaExemptUser(meta *types.MessageContext) bool {
+func (r serviceRuntime) IsImageQuotaExemptUser(meta *types.MessageContext) bool {
 	return isImageQuotaExemptUser(r.imageQuotaExemptUsers, meta)
 }
 
 func drawDepsVal(s *Service) draw.Deps {
 	return draw.Deps{
-		Runtime: serviceDrawRuntime{s},
+		Runtime: serviceRuntime{s},
 
 		Sessions:     s.sessions,
 		ImageCreator: s.imageCreator,
@@ -211,7 +159,7 @@ func drawDepsVal(s *Service) draw.Deps {
 	}
 }
 
-var _ draw.Runtime = serviceDrawRuntime{}
+var _ draw.Runtime = serviceRuntime{}
 
 func newDrawPackageController(s *Service) draw.Controller {
 	return draw.Controller{Deps: drawDepsVal(s)}

@@ -51,11 +51,11 @@ type Runtime interface {
 	ObserveIgnoredCommand()
 	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
 	NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
-	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
+	ResolveImageSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	ImageLockTimeout() time.Duration
-	EnqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), task func(jobCtx context.Context)) bool
+	EnqueueImageJob(ctx context.Context, meta *types.MessageContext, release func(), task func(jobCtx context.Context)) bool
 	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
 	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
 	DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)

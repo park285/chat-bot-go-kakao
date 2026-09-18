@@ -22,7 +22,7 @@ const (
 )
 
 func (c Controller) HandleWhoTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.who.usage"), "send_who_usage_message_failed")
+	c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.who.usage"), "send_who_usage_message_failed")
 }
 
 func (c Controller) HandleWhoCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
@@ -49,7 +49,7 @@ func (c Controller) HandleWhoCommand(ctx context.Context, meta *types.MessageCon
 	}
 
 	for _, message := range renderWhoNicknameHistoryMessages(results, c.designatedNamesForRoom(meta.RoomID)) {
-		if !c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send_who_nickname_history_message_failed") {
+		if !c.Deps.Runtime.SendReplyWithLog(ctx, meta, message, "send_who_nickname_history_message_failed") {
 			return
 		}
 	}
@@ -188,7 +188,7 @@ func (c Controller) lookupNicknameHistory(ctx context.Context, meta *types.Messa
 }
 
 func (c Controller) sendWhoReply(ctx context.Context, meta *types.MessageContext, key, failureLog string) {
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get(key), failureLog)
+	c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get(key), failureLog)
 }
 
 func renderWhoNicknameHistoryMessages(results []NicknameLookupResult, designatedNames map[string]string) []string {

@@ -124,7 +124,7 @@ func resumeQuestionPreparationNotice(
 
 	staged, found, err := s.questionStatus.loadPreparationNotice(ctx, s.logger, meta)
 	if err != nil {
-		(serviceAnswerRuntime{Service: s}).HandleQuestionReplyError(ctx, meta, err)
+		(serviceRuntime{Service: s}).HandleQuestionReplyError(ctx, meta, err)
 
 		return true
 	}

@@ -178,13 +178,13 @@ func (s Controller) processSimulationNarrativeOutput(meta *types.MessageContext,
 }
 
 func validateSimulationNarrativeResult(runtime Runtime, result simulationNarrativeResult) error {
-	if err := runtime.ValidateGeneratedAnswer(result.rendered); err != nil {
+	if err := runtime.ValidateSimAnswer(result.rendered); err != nil {
 		return fmt.Errorf("validate rendered sim narrative: %w", err)
 	}
 
 	raw := strings.TrimSpace(result.raw)
 	if raw != "" && raw != result.rendered {
-		if err := runtime.ValidateGeneratedAnswer(raw); err != nil {
+		if err := runtime.ValidateSimAnswer(raw); err != nil {
 			return fmt.Errorf("validate raw sim narrative: %w", err)
 		}
 	}

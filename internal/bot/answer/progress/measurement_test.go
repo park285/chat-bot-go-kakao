@@ -43,7 +43,7 @@ type firstProgressOutcomeCase struct {
 	want       answermetrics.FirstProgressOutcome
 }
 
-func (s *progressRuntimeStub) SendReplyWithPolicy(
+func (s *progressRuntimeStub) SendReplyWithLog(
 	_ context.Context,
 	_ *types.MessageContext,
 	_, _ string,

@@ -289,8 +289,8 @@ func TestCommandLockTimeoutsUseKindSpecificJobBudgets(t *testing.T) {
 	}{
 		{name: "ask", got: askLockTimeout(svc), job: 3 * time.Minute},
 		{name: "image", got: imageLockTimeout(svc), job: 2 * time.Minute},
-		{name: "law", got: (serviceLawRuntime{svc}).CommandLockTimeout(time.Second), job: 90 * time.Second},
-		{name: "sim", got: (serviceSimRuntime{svc}).CommandLockTimeout(time.Second), job: 80 * time.Second},
+		{name: "law", got: (serviceRuntime{svc}).LawLockTimeout(time.Second), job: 90 * time.Second},
+		{name: "sim", got: (serviceRuntime{svc}).SimLockTimeout(time.Second), job: 80 * time.Second},
 	}
 
 	for _, test := range tests {

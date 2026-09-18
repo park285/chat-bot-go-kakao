@@ -59,7 +59,7 @@ func (h ThreadReferenceHandler) handleIncomingDraw(
 	}
 
 	if !s.enqueueDrawEdit(ctx, meta, promptText, request, release, true) {
-		s.Deps.Runtime.NotifyQueueFull(ctx, meta, "send_draw_queue_full_message_failed")
+		s.Deps.Runtime.NotifyDrawQueueFull(ctx, meta, "send_draw_queue_full_message_failed")
 	}
 }
 

@@ -24,7 +24,7 @@ type recordingRuntime struct {
 	messages []string
 }
 
-func (r *recordingRuntime) SendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message, _ string) bool {
+func (r *recordingRuntime) SendReplyWithLog(_ context.Context, _ *types.MessageContext, message, _ string) bool {
 	r.calls++
 
 	r.messages = append(r.messages, message)

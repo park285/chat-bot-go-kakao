@@ -50,17 +50,17 @@ type Runtime interface {
 	NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
-	CommandLockTimeout(jobTimeout time.Duration) time.Duration
-	EnqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool
+	LawLockTimeout(jobTimeout time.Duration) time.Duration
+	EnqueueLawJob(ctx context.Context, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
-	PrepareAnswerOutput(meta *types.MessageContext, query, model, rawAnswer string) answercontracts.AnswerOutput
+	PrepareLawAnswerOutput(meta *types.MessageContext, query, model, rawAnswer string) answercontracts.AnswerOutput
 	ValidateAnswerOutputs(output answercontracts.AnswerOutput) error
 	HandleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error)
 	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
 	FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string)
-	ShouldUseStructuredOutputs() bool
-	StructuredResponseFormat() *cliproxy.ResponseFormat
+	ShouldUseLawStructuredOutputs() bool
+	LawResponseFormat() *cliproxy.ResponseFormat
 	PromptCacheKey(meta *types.MessageContext) string
 	WithTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	IsNilLawProvider() bool

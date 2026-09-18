@@ -38,7 +38,7 @@ func (c Controller) HandleDesignatedSearchCommand(ctx context.Context, meta *typ
 	currentByID := c.lookupCurrentNicknamesByUserID(ctx, meta, userIDs)
 
 	message := renderDesignatedSearch(query, userIDs, currentByID)
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send_designated_search_result_message_failed")
+	c.Deps.Runtime.SendReplyWithLog(ctx, meta, message, "send_designated_search_result_message_failed")
 }
 
 func renderDesignatedSearch(query string, userIDs []string, currentByID map[string]string) string {

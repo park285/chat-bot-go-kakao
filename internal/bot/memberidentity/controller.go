@@ -17,7 +17,7 @@ import (
 )
 
 type Runtime interface {
-	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
+	SendReplyWithLog(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
 }
 
 type NicknameProjectionInvalidator interface {
@@ -167,7 +167,7 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 		message += "\n" + line
 	}
 
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send_nickname_change_notification_failed")
+	c.Deps.Runtime.SendReplyWithLog(ctx, meta, message, "send_nickname_change_notification_failed")
 }
 
 func memberNicknameDisplayValue(value, placeholder string) string {

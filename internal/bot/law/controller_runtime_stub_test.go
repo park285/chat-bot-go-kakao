@@ -47,11 +47,11 @@ func (r lawRuntimeStub) AcquireUserLock(context.Context, *types.MessageContext, 
 	return func() { r.h.releaseCalls.Add(1) }, true
 }
 
-func (r lawRuntimeStub) CommandLockTimeout(jobTimeout time.Duration) time.Duration {
+func (r lawRuntimeStub) LawLockTimeout(jobTimeout time.Duration) time.Duration {
 	return jobTimeout
 }
 
-func (r lawRuntimeStub) EnqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool {
+func (r lawRuntimeStub) EnqueueLawJob(ctx context.Context, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool {
 	return r.h.enqueueCommandJob(ctx, meta, release, run)
 }
 
@@ -63,7 +63,7 @@ func (r lawRuntimeStub) NewGenerationContext(ctx context.Context, timeout time.D
 	return context.WithTimeout(ctx, timeout)
 }
 
-func (r lawRuntimeStub) PrepareAnswerOutput(meta *types.MessageContext, query, model, rawAnswer string) answercontracts.AnswerOutput {
+func (r lawRuntimeStub) PrepareLawAnswerOutput(meta *types.MessageContext, query, model, rawAnswer string) answercontracts.AnswerOutput {
 	return r.h.prepareAnswer(meta, query, model, rawAnswer)
 }
 
@@ -83,11 +83,11 @@ func (r lawRuntimeStub) FinalizeAnswer(ctx context.Context, meta *types.MessageC
 	r.h.finalizeAnswer(ctx, meta, promptText, answer, usage, model)
 }
 
-func (r lawRuntimeStub) ShouldUseStructuredOutputs() bool {
+func (r lawRuntimeStub) ShouldUseLawStructuredOutputs() bool {
 	return r.h.structuredOutputs
 }
 
-func (r lawRuntimeStub) StructuredResponseFormat() *cliproxy.ResponseFormat {
+func (r lawRuntimeStub) LawResponseFormat() *cliproxy.ResponseFormat {
 	return r.h.responseFormat
 }
 

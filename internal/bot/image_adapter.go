@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"time"
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
@@ -79,25 +78,7 @@ type imageAnswerRequest struct {
 	meta   types.MessageContext
 }
 
-type serviceImageRuntime struct{ *Service }
-
-func (r serviceImageRuntime) RejectIfBanned(meta *types.MessageContext) bool {
-	return r.rejectIfBanned(meta)
-}
-
-func (r serviceImageRuntime) ObserveIgnoredCommand() {
-	r.observeIgnoredCommand()
-}
-
-func (r serviceImageRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
-	return r.sendReplyWithPolicy(ctx, meta, message, policy)
-}
-
-func (r serviceImageRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
-	notifyQueueFull(ctx, r.Service, meta, "bot.errors.queue_full", failureLog)
-}
-
-func (r serviceImageRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
+func (r serviceRuntime) ResolveImageSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	if r.catalog == nil {
 		return true
 	}
@@ -112,29 +93,13 @@ func (r serviceImageRuntime) ResolveActiveSessionUnderLock(ctx context.Context, 
 	return reportSessionResolution(ctx, r.Service, meta, r.controllers.session.ResolveQuestionSession(ctx, meta))
 }
 
-func (r serviceImageRuntime) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return r.newDependencyContext(ctx)
-}
-
-func (r serviceImageRuntime) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
-	return r.acquireUserLock(ctx, meta, scope, ttl)
-}
-
-func (r serviceImageRuntime) ImageLockTimeout() time.Duration {
-	return imageLockTimeout(r.Service)
-}
-
-func (r serviceImageRuntime) EnqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), task func(jobCtx context.Context)) bool {
+func (r serviceRuntime) EnqueueImageJob(ctx context.Context, meta *types.MessageContext, release func(), task func(jobCtx context.Context)) bool {
 	return enqueueCommandJob(ctx, r.Service, "image", meta, release, func(jobCtx context.Context, _ *types.MessageContext) {
 		task(jobCtx)
 	})
 }
 
-func (r serviceImageRuntime) HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error) {
-	r.handleGuardFailure(ctx, meta, err)
-}
-
-func (r serviceImageRuntime) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+func (r serviceRuntime) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
 	evaluation, err := r.guard.Check(req)
 	if err != nil {
 		return evaluation, fmt.Errorf("check image prompt guard: %w", err)
@@ -143,7 +108,7 @@ func (r serviceImageRuntime) Check(req promptguard.CheckRequest) (promptguard.Ev
 	return evaluation, nil
 }
 
-func (r serviceImageRuntime) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
+func (r serviceRuntime) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	result, err := r.downloadImageFn(ctx, imageURL)
 	if err != nil {
 		return nil, fmt.Errorf("download image: %w", err)
@@ -152,13 +117,9 @@ func (r serviceImageRuntime) DownloadImage(ctx context.Context, imageURL string)
 	return result, nil
 }
 
-func (r serviceImageRuntime) LogImageDownloadFailure(userID string, err error, imageURL string) {
-	r.controllers.image.LogImageDownloadFailure(userID, err, imageURL)
-}
-
 func imageDepsVal(s *Service) image.Deps {
 	return image.Deps{
-		Runtime: serviceImageRuntime{s},
+		Runtime: serviceRuntime{s},
 
 		ObservedImages: s.observedImages,
 		MediaAssembler: s.mediaAssembler,
@@ -230,7 +191,7 @@ func assembleDrawMediaRef(ctx context.Context, assembler *media.Assembler, ref m
 	return assembled, nil
 }
 
-var _ image.Runtime = serviceImageRuntime{}
+var _ image.Runtime = serviceRuntime{}
 
 func newImagePackageController(s *Service) image.Controller {
 	return image.Controller{Deps: imageDepsVal(s)}

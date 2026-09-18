@@ -72,7 +72,7 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *types.Mess
 
 	acceptedMessageKey := drawAcceptedMessageKey(request)
 	if !s.enqueueDraw(ctx, meta, parsed.Prompt, request, acceptedMessageKey, release) {
-		s.Deps.Runtime.NotifyQueueFull(ctx, meta, "send_draw_queue_full_message_failed")
+		s.Deps.Runtime.NotifyDrawQueueFull(ctx, meta, "send_draw_queue_full_message_failed")
 
 		return
 	}

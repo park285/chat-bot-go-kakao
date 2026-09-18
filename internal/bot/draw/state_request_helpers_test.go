@@ -26,7 +26,7 @@ type drawTestRuntime struct {
 
 var _ Runtime = (*drawTestRuntime)(nil)
 
-func (r *drawTestRuntime) DownloadImage(context.Context, string) (*types.ImageDownloadResult, error) {
+func (r *drawTestRuntime) DownloadDrawImage(context.Context, string) (*types.ImageDownloadResult, error) {
 	return &types.ImageDownloadResult{}, nil
 }
 
@@ -102,7 +102,7 @@ func (r *drawTestRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.M
 	return r.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
-func (r *drawTestRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
+func (r *drawTestRuntime) NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
 	r.SendReplyWithPolicy(ctx, meta, "bot.draw.queue_full", types.ReplyPolicy{FailureLog: failureLog})
 }
 

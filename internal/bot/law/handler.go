@@ -61,12 +61,12 @@ func (c Controller) HandleLawCommand(ctx context.Context, meta *types.MessageCon
 		return
 	}
 
-	release, ok := c.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeAsk, c.Deps.Runtime.CommandLockTimeout(c.Deps.GenerationTimeout))
+	release, ok := c.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeAsk, c.Deps.Runtime.LawLockTimeout(c.Deps.GenerationTimeout))
 	if !ok {
 		return
 	}
 
-	if !c.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *types.MessageContext) {
+	if !c.Deps.Runtime.EnqueueLawJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *types.MessageContext) {
 		c.HandleLaw(jobCtx, jobMeta, parsed.Prompt)
 	}) {
 		c.Deps.Runtime.NotifyQueueFull(ctx, meta, "send_law_queue_full_message_failed")

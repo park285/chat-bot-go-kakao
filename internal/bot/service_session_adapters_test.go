@@ -23,7 +23,7 @@ func TestServiceProfileRuntimeRejectsUnavailableImageReplier(t *testing.T) {
 		{},
 		{imageReplier: typedNil},
 	} {
-		runtime := serviceProfileRuntime{Service: service}
+		runtime := serviceRuntime{Service: service}
 		if err := runtime.SendImageReply(t.Context(), bottypes.ImageReplyCommand{}); err == nil {
 			t.Fatal("SendImageReply() error = nil with unavailable image replier")
 		}

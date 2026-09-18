@@ -36,7 +36,7 @@ func (s Controller) handleSimStartCommand(ctx context.Context, meta *types.Messa
 		return
 	}
 
-	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSim, s.Deps.Runtime.CommandLockTimeout(s.Deps.GenerationTimeout))
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSim, s.Deps.Runtime.SimLockTimeout(s.Deps.GenerationTimeout))
 	if !ok {
 		return
 	}
@@ -58,7 +58,7 @@ func (s Controller) handleSimStartCommand(ctx context.Context, meta *types.Messa
 		return
 	}
 
-	if !s.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *types.MessageContext) {
+	if !s.Deps.Runtime.EnqueueSimJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *types.MessageContext) {
 		s.runSimulationPipeline(jobCtx, jobMeta, "", parse.CommandSimStart)
 	}) {
 		s.Deps.Runtime.NotifyQueueFull(ctx, meta, "send_sim_start_queue_full_message_failed")
@@ -70,7 +70,7 @@ func (s Controller) handleSimActionCommand(ctx context.Context, meta *types.Mess
 		return
 	}
 
-	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSim, s.Deps.Runtime.CommandLockTimeout(s.Deps.GenerationTimeout))
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSim, s.Deps.Runtime.SimLockTimeout(s.Deps.GenerationTimeout))
 	if !ok {
 		return
 	}
@@ -92,7 +92,7 @@ func (s Controller) handleSimActionCommand(ctx context.Context, meta *types.Mess
 		return
 	}
 
-	if !s.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *types.MessageContext) {
+	if !s.Deps.Runtime.EnqueueSimJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *types.MessageContext) {
 		s.runSimulationPipeline(jobCtx, jobMeta, parsed.Prompt, parse.CommandSimAction)
 	}) {
 		s.Deps.Runtime.NotifyQueueFull(ctx, meta, "send_sim_action_queue_full_message_failed")
@@ -104,7 +104,7 @@ func (s Controller) handleSimResumeCommand(ctx context.Context, meta *types.Mess
 		return
 	}
 
-	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSim, s.Deps.Runtime.CommandLockTimeout(s.Deps.GenerationTimeout))
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSim, s.Deps.Runtime.SimLockTimeout(s.Deps.GenerationTimeout))
 	if !ok {
 		return
 	}
@@ -139,7 +139,7 @@ func (s Controller) handleSimSaveCommand(ctx context.Context, meta *types.Messag
 		return
 	}
 
-	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSim, s.Deps.Runtime.CommandLockTimeout(s.Deps.GenerationTimeout))
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSim, s.Deps.Runtime.SimLockTimeout(s.Deps.GenerationTimeout))
 	if !ok {
 		return
 	}
@@ -177,7 +177,7 @@ func (s Controller) handleSimSaveCommand(ctx context.Context, meta *types.Messag
 		return
 	}
 
-	if !s.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *types.MessageContext) {
+	if !s.Deps.Runtime.EnqueueSimJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *types.MessageContext) {
 		s.runSimSaveCompaction(jobCtx, jobMeta, state)
 	}) {
 		s.Deps.Runtime.NotifyQueueFull(ctx, meta, "send_sim_save_queue_full_message_failed")

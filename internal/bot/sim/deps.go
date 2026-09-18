@@ -58,10 +58,10 @@ type Runtime interface {
 	StructuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat
 	LogStructuredOutputFallback(meta *types.MessageContext, commandKind parse.CommandKind, reason string, err error)
 	RenderAnswerOutput(answer string) string
-	EnqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool
-	CommandLockTimeout(jobTimeout time.Duration) time.Duration
+	EnqueueSimJob(ctx context.Context, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool
+	SimLockTimeout(jobTimeout time.Duration) time.Duration
 	PromptCacheKey(meta *types.MessageContext) string
-	ValidateGeneratedAnswer(answer string) error
+	ValidateSimAnswer(answer string) error
 	ObserveSessionAppendFailure()
 }
 

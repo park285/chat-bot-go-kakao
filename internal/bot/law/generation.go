@@ -92,7 +92,7 @@ func HasGroundedLawTurn(sess session.Session) bool {
 
 func (c Controller) lawPromptsForAnswer() (string, string) {
 	invariantPrompt := c.Deps.LawSystemPrompt
-	if c.Deps.Runtime.ShouldUseStructuredOutputs() && strings.TrimSpace(c.Deps.LawStructuredSystemPrompt) != "" {
+	if c.Deps.Runtime.ShouldUseLawStructuredOutputs() && strings.TrimSpace(c.Deps.LawStructuredSystemPrompt) != "" {
 		invariantPrompt = strings.TrimSpace(invariantPrompt) + "\n" + strings.TrimSpace(c.Deps.LawStructuredSystemPrompt)
 	}
 
@@ -180,7 +180,7 @@ func (c Controller) generateLawFollowUpAnswer(ctx context.Context, meta *types.M
 		Model:          c.lawCompletionModel(),
 	}
 
-	if format := c.Deps.Runtime.StructuredResponseFormat(); format != nil {
+	if format := c.Deps.Runtime.LawResponseFormat(); format != nil {
 		req.ResponseFormat = format
 	}
 
@@ -263,7 +263,7 @@ func (c Controller) GenerateLawAnswer(ctx context.Context, meta *types.MessageCo
 		Model:          c.lawCompletionModel(),
 	}
 
-	if format := c.Deps.Runtime.StructuredResponseFormat(); format != nil {
+	if format := c.Deps.Runtime.LawResponseFormat(); format != nil {
 		req.ResponseFormat = format
 	}
 
@@ -286,7 +286,7 @@ func (c Controller) GenerateLawAnswer(ctx context.Context, meta *types.MessageCo
 }
 
 func (c Controller) ensureLawPromptConfigured(ctx context.Context, meta *types.MessageContext) bool {
-	if c.Deps.Runtime.ShouldUseStructuredOutputs() {
+	if c.Deps.Runtime.ShouldUseLawStructuredOutputs() {
 		if strings.TrimSpace(c.Deps.LawSystemPrompt) != "" && strings.TrimSpace(c.Deps.LawDeveloperPrompt) != "" && strings.TrimSpace(c.Deps.LawStructuredSystemPrompt) != "" {
 			return true
 		}

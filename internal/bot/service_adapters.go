@@ -20,15 +20,9 @@ func adminchatDepsVal(s *Service) adminchat.Dependencies {
 	}
 }
 
-type serviceMemberIdentityRuntime struct{ *Service }
-
-func (r serviceMemberIdentityRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool {
-	return r.sendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: failureLog})
-}
-
 func memberIdentityDepsVal(s *Service) memberidentity.Deps {
 	return memberidentity.Deps{
-		Runtime:            serviceMemberIdentityRuntime{s},
+		Runtime:            serviceRuntime{s},
 		Messages:           s.messages,
 		Logger:             s.logger,
 		NicknameEvents:     s.nicknameEvents,
@@ -61,4 +55,4 @@ func memberIdentityMetaFrom(meta *types.MessageContext) *types.MessageContext {
 	}
 }
 
-var _ memberidentity.Runtime = serviceMemberIdentityRuntime{}
+var _ memberidentity.Runtime = serviceRuntime{}

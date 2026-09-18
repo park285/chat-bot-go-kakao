@@ -157,7 +157,7 @@ func TestAnswerRuntimeComposersGraftPersonaDeveloperPrompt(t *testing.T) {
 			t.Parallel()
 
 			svc := newPersonaCatalogTestService(t, catalog)
-			runtime := serviceAnswerRuntime{svc}
+			runtime := serviceRuntime{svc}
 			meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, PersonaID: tc.personaID, PersonaKnown: true}
 
 			composer := runtime.NewPromptComposer(meta, svc.prompts, svc.userTemplates, svc.guard, svc.logger)
@@ -192,7 +192,7 @@ func TestAnswerRuntimeComposerIgnoresPersonaWithoutCatalog(t *testing.T) {
 	t.Parallel()
 
 	svc := newPersonaCatalogTestService(t, nil)
-	runtime := serviceAnswerRuntime{svc}
+	runtime := serviceRuntime{svc}
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, PersonaID: testPersonaMikuID, PersonaKnown: true}
 
 	messages, err := runtime.NewPromptComposer(meta, svc.prompts, svc.userTemplates, svc.guard, svc.logger).

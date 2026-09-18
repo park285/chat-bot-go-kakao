@@ -65,7 +65,7 @@ func (s *stubRuntime) HandleGenerationError(_ context.Context, _ *types.MessageC
 	s.generationErrors = append(s.generationErrors, err)
 }
 
-func (s *stubRuntime) SendReplyWithPolicy(_ context.Context, _ *types.MessageContext, msg, _ string) bool {
+func (s *stubRuntime) SendReplyWithLog(_ context.Context, _ *types.MessageContext, msg, _ string) bool {
 	s.replySent = append(s.replySent, msg)
 	return true
 }
