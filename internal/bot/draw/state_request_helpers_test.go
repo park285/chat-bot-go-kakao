@@ -179,10 +179,10 @@ func (s *drawTestSessionStore) Load(_ context.Context, roomID, _, userID string)
 type drawTestReplySender struct {
 	err     error
 	calls   int
-	command ImageReplyCommand
+	command types.ImageReplyCommand
 }
 
-func (s *drawTestReplySender) SendImageReply(_ context.Context, command ImageReplyCommand) error {
+func (s *drawTestReplySender) SendImageReply(_ context.Context, command types.ImageReplyCommand) error {
 	s.calls++
 
 	s.command = command

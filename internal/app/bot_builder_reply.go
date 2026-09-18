@@ -9,7 +9,6 @@ import (
 
 	iris "github.com/park285/iris-client-go/v2/iris"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -18,12 +17,12 @@ import (
 
 type retryingImageReplier struct {
 	delegate interface {
-		draw.ReplySender
-		draw.OrderedImageReplySender
+		types.ReplySender
+		types.OrderedImageReplySender
 	}
 }
 
-var _ draw.OrderedImageReplySender = retryingImageReplier{}
+var _ types.OrderedImageReplySender = retryingImageReplier{}
 
 type plaintextMarkdownAdapter struct {
 	textSender interface {
@@ -51,7 +50,7 @@ func (r plaintextMarkdownAdapter) SendMarkdownReplyConfirmed(
 	return outcome, nil
 }
 
-func (r retryingImageReplier) SendImageReply(ctx context.Context, command draw.ImageReplyCommand) error {
+func (r retryingImageReplier) SendImageReply(ctx context.Context, command types.ImageReplyCommand) error {
 	err := irisreply.RetryTransient(ctx, func(attemptCtx context.Context) error {
 		if err := r.delegate.SendImageReply(attemptCtx, command); err != nil {
 			return fmt.Errorf("send confirmed image reply attempt: %w", err)
@@ -66,7 +65,7 @@ func (r retryingImageReplier) SendImageReply(ctx context.Context, command draw.I
 	return nil
 }
 
-func (r retryingImageReplier) SendImageReplies(ctx context.Context, commands []draw.ImageReplyCommand) error {
+func (r retryingImageReplier) SendImageReplies(ctx context.Context, commands []types.ImageReplyCommand) error {
 	err := irisreply.RetryTransient(ctx, func(attemptCtx context.Context) error {
 		if err := r.delegate.SendImageReplies(attemptCtx, commands); err != nil {
 			return fmt.Errorf("send confirmed image replies attempt: %w", err)

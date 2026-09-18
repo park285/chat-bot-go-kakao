@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestConfirmedImageReplyPreHandoffConflictReissuesClientRequestID(t *testing.T) {
@@ -120,7 +121,7 @@ func TestConfirmedMultipleImagesReplyReissuesBatchClientRequestID(t *testing.T) 
 	second.ImageData = []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x02}
 	second.ClientRequestID = testImageReplyBase + "-2"
 
-	commands := []draw.ImageReplyCommand{first, second}
+	commands := []bottypes.ImageReplyCommand{first, second}
 	base := draw.BatchClientRequestID(commands)
 
 	server, recorder := newReissueImageServer(t, respondConflict(map[string]string{
@@ -135,40 +136,6 @@ func TestConfirmedMultipleImagesReplyReissuesBatchClientRequestID(t *testing.T) 
 	for _, request := range recorder.snapshot() {
 		require.Equal(t, "image_multiple", request.replyType)
 		require.Equal(t, [][]byte{first.ImageData, second.ImageData}, request.payloads)
-	}
-}
-
-func TestReissuedClientRequestIDRejectsUnusableBase(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name       string
-		base       string
-		generation int
-		wantID     string
-		wantOK     bool
-	}{
-		{name: "first generation", base: "chatbotgo:abc:answer", generation: 1, wantID: "chatbotgo:abc:answer:r1", wantOK: true},
-		{name: "empty base", base: "   ", generation: 1},
-		{name: "zero generation", base: "chatbotgo:abc:answer"},
-		{name: "over max bytes", base: strings.Repeat("a", 158), generation: 1},
-	}
-
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			opts := NewReplySendOptions(testCase.base, nil)
-			sendOpts, ok := opts.forGeneration(testCase.generation)
-
-			require.Equal(t, testCase.wantOK, ok)
-
-			if testCase.wantOK {
-				require.Len(t, sendOpts, 1)
-			} else {
-				require.Nil(t, sendOpts)
-			}
-		})
 	}
 }
 
@@ -202,24 +169,25 @@ func TestSendWithClientRequestIDReissueStopsOnCanceledContext(t *testing.T) {
 func TestSendWithClientRequestIDReissueKeepsOptionsWhenBaseIsUnusable(t *testing.T) {
 	t.Parallel()
 
-	attempts := 0
-	conflict := &iris.HTTPError{
-		StatusCode: http.StatusConflict,
-		Body:       `{"code":"` + iris.HTTPErrorCodeClientRequestIDFailed + `"}`,
+	for _, base := range []string{"", "   ", strings.Repeat("a", 158)} {
+		t.Run(base, func(t *testing.T) {
+			t.Parallel()
+
+			attempts := 0
+			conflict := &iris.HTTPError{StatusCode: http.StatusConflict, Body: `{"code":"` + iris.HTTPErrorCodeClientRequestIDFailed + `"}`}
+			options := []iris.SendOption{iris.WithClientRequestID("existing-option")}
+			accepted, err := SendWithClientRequestIDReissue(t.Context(), NewReplySendOptions(base, options),
+				func(_ context.Context, actual []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+					attempts++
+
+					require.Len(t, actual, 1)
+
+					return nil, conflict
+				})
+			require.Nil(t, accepted)
+			require.ErrorIs(t, err, conflict)
+			require.Equal(t, 1, attempts)
+			require.True(t, IsUnrecoverableClientRequestIDConflict(err))
+		})
 	}
-
-	accepted, err := SendWithClientRequestIDReissue(
-		t.Context(),
-		NewReplySendOptions("", nil),
-		func(_ context.Context, _ []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-			attempts++
-
-			return nil, conflict
-		},
-	)
-
-	require.Nil(t, accepted)
-	require.ErrorIs(t, err, conflict)
-	require.Equal(t, 1, attempts)
-	require.True(t, IsUnrecoverableClientRequestIDConflict(err))
 }

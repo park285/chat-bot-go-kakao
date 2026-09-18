@@ -47,8 +47,8 @@ const (
 const defaultTextReplyPollInterval = 100 * time.Millisecond
 
 var (
-	_ draw.ReplySender             = (*Sender)(nil)
-	_ draw.OrderedImageReplySender = (*Sender)(nil)
+	_ bottypes.ReplySender             = (*Sender)(nil)
+	_ bottypes.OrderedImageReplySender = (*Sender)(nil)
 )
 
 func NewSender(c Client) *Sender {
@@ -83,7 +83,7 @@ func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyC
 	return outcome, nil
 }
 
-func (a *Sender) SendImageReply(ctx context.Context, command draw.ImageReplyCommand) error {
+func (a *Sender) SendImageReply(ctx context.Context, command bottypes.ImageReplyCommand) error {
 	if a == nil {
 		return nil
 	}
@@ -109,7 +109,7 @@ func (a *Sender) SendImageReply(ctx context.Context, command draw.ImageReplyComm
 	return nil
 }
 
-func (a *Sender) SendImageReplies(ctx context.Context, commands []draw.ImageReplyCommand) error {
+func (a *Sender) SendImageReplies(ctx context.Context, commands []bottypes.ImageReplyCommand) error {
 	if a == nil || len(commands) == 0 {
 		return nil
 	}

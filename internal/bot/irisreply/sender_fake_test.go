@@ -7,7 +7,6 @@ import (
 
 	iris "github.com/park285/iris-client-go/v2/iris"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -175,7 +174,7 @@ func sendTestReply(ctx context.Context, sender *Sender, replyKind string) error 
 			return fmt.Errorf("send test markdown reply: %w", err)
 		}
 	case testReplyKindImage:
-		if err := sender.SendImageReply(ctx, draw.ImageReplyCommand{RoomID: captureTestRoomID, ImageData: []byte("image")}); err != nil {
+		if err := sender.SendImageReply(ctx, bottypes.ImageReplyCommand{RoomID: captureTestRoomID, ImageData: []byte("image")}); err != nil {
 			return fmt.Errorf("send test image reply: %w", err)
 		}
 	default:

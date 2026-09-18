@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type confirmedImageReplyServerState struct {
@@ -233,7 +233,7 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 	sender.SetPollInterval(5 * time.Millisecond)
 	sender.SetPollTimeout(time.Second)
 
-	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
+	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		RoomID:    captureTestRoomID,
 		ImageData: []byte("base64data"),
 	})

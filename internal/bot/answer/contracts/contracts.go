@@ -131,6 +131,7 @@ type Runtime interface {
 	NewStructuredPromptComposer(meta *bottypes.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
 }
 
+// AnswerOutput은 표시·저장 텍스트와 선택적 파일 artifact를 함께 보존하는 공용 결과다.
 type AnswerOutput struct {
 	ReplyText   string
 	StorageText string

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	answercontracts "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	answerpresentation "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/presentation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -21,11 +22,7 @@ const (
 	structuredSimResponseFormatName = "sim_response"
 )
 
-type answerOutput struct {
-	ReplyText   string
-	StorageText string
-	Artifact    *artifact.Prepared
-}
+type answerOutput = answercontracts.AnswerOutput
 
 func (s *Service) shouldUseStructuredOutputs(commandKind parse.CommandKind) bool {
 	if s == nil || !s.structuredOutput.enabled {

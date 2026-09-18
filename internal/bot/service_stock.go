@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/stock"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -86,7 +85,7 @@ func (s *Service) runStockCommand(ctx context.Context, meta *types.MessageContex
 		return nil
 	}
 
-	ordered, ok := s.imageReplier.(draw.OrderedImageReplySender)
+	ordered, ok := s.imageReplier.(types.OrderedImageReplySender)
 	if !ok {
 		if !s.handleStockError(ctx, meta, errors.New("ordered image reply sender is unavailable")) {
 			return errors.New("send stock ordered-replier failure reply")
@@ -95,7 +94,7 @@ func (s *Service) runStockCommand(ctx context.Context, meta *types.MessageContex
 		return nil
 	}
 
-	commands := make([]draw.ImageReplyCommand, len(images))
+	commands := make([]types.ImageReplyCommand, len(images))
 	for index, image := range images {
 		commands[index] = imageReplyCommandWithMIME(meta, image, "image/png")
 	}

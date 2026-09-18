@@ -14,7 +14,7 @@ import (
 
 	iris "github.com/park285/iris-client-go/v2/iris"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -216,8 +216,8 @@ func respondConflict(failed map[string]string, duplicate map[string]bool) func(s
 	}
 }
 
-func reissueImageCommand() draw.ImageReplyCommand {
-	return draw.ImageReplyCommand{
+func reissueImageCommand() bottypes.ImageReplyCommand {
+	return bottypes.ImageReplyCommand{
 		RoomID:          captureTestRoomID,
 		ImageData:       []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x01},
 		MIMEType:        testMIMEImagePNG,

@@ -11,10 +11,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func newInMemoryChatSummaryCursorStore() chatstats.CursorStore {
-	return chatstats.NewInMemoryCursorStore()
-}
-
 func chatstatsDepsVal(s *Service) chatstats.Deps {
 	return chatstats.Deps{
 		Analytics:         s.chatAnalytics,

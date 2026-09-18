@@ -10,14 +10,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestSenderExposesOrderedImageReplyCapability(t *testing.T) {
 	t.Parallel()
 
-	var sender draw.ReplySender = NewSender(&fakeIrisClient{})
+	var sender bottypes.ReplySender = NewSender(&fakeIrisClient{})
 
-	_, ok := sender.(draw.OrderedImageReplySender)
+	_, ok := sender.(bottypes.OrderedImageReplySender)
 	require.True(t, ok)
 }
 
@@ -143,8 +144,8 @@ func TestSendImageRepliesRetriesWholeGroupedAlbum(t *testing.T) {
 	}, fake.sentMultipleImages[0].images)
 }
 
-func orderedImageReplyCommands() []draw.ImageReplyCommand {
-	return []draw.ImageReplyCommand{
+func orderedImageReplyCommands() []bottypes.ImageReplyCommand {
+	return []bottypes.ImageReplyCommand{
 		{
 			RoomID:          captureTestRoomID,
 			ImageData:       []byte("first-card"),

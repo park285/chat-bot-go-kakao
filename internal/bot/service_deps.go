@@ -17,6 +17,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
@@ -86,7 +87,7 @@ type serviceImageDeps struct {
 	mediaAssembler *media.Assembler
 	drawStates     draw.StateRepository
 	imageCreator   draw.ImageCreator
-	imageReplier   draw.ReplySender
+	imageReplier   bottypes.ReplySender
 	quotaEnforcer  *quota.Enforcer
 }
 

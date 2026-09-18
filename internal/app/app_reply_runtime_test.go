@@ -13,7 +13,6 @@ import (
 	iris "github.com/park285/iris-client-go/v2/iris"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -201,7 +200,7 @@ func TestBuildReplyRuntimeRetriesConfirmedImageAsOneOperation(t *testing.T) {
 	}, client)
 	require.NoError(t, err)
 
-	err = replies.ImageReplier.SendImageReply(t.Context(), draw.ImageReplyCommand{
+	err = replies.ImageReplier.SendImageReply(t.Context(), types.ImageReplyCommand{
 		RoomID:          testRoomID,
 		ImageData:       []byte("\x89PNG\r\n\x1a\npayload"),
 		MIMEType:        "image/png",
@@ -265,7 +264,7 @@ func TestBuildReplyRuntimeRetriesUnconfirmableImageAdmission(t *testing.T) {
 			}, client)
 			require.NoError(t, err)
 
-			err = replies.ImageReplier.SendImageReply(t.Context(), draw.ImageReplyCommand{
+			err = replies.ImageReplier.SendImageReply(t.Context(), types.ImageReplyCommand{
 				RoomID:          testRoomID,
 				ImageData:       []byte("\x89PNG\r\n\x1a\npayload"),
 				MIMEType:        "image/png",

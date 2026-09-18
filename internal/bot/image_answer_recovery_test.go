@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
@@ -547,7 +548,7 @@ func TestHandleIncomingRestoresNoticeBeforeMutableImageRouting(t *testing.T) {
 			replier := &imageNoticeReplier{outcomes: []irisreply.DeliveryOutcome{irisreply.DeliveryDuplicate}}
 			sessions := &stageRecoverySessions{}
 			service := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, test.guard, nil, test.options)
-			service.observedImages = newInMemoryObservedImageStore()
+			service.observedImages = imageobserved.NewInMemoryStore()
 			outbox := &imageNoticeOutbox{
 				found: true,
 				staged: usage.StagedReply{

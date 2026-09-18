@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
@@ -18,23 +17,23 @@ import (
 )
 
 type statusImageReplier struct {
-	commands   []draw.ImageReplyCommand
+	commands   []types.ImageReplyCommand
 	batchCalls int
 	failAt     int
 	err        error
 }
 
 type singleStatusImageReplier struct {
-	commands []draw.ImageReplyCommand
+	commands []types.ImageReplyCommand
 }
 
-func (r *singleStatusImageReplier) SendImageReply(_ context.Context, command draw.ImageReplyCommand) error {
+func (r *singleStatusImageReplier) SendImageReply(_ context.Context, command types.ImageReplyCommand) error {
 	r.commands = append(r.commands, command)
 
 	return nil
 }
 
-func (r *statusImageReplier) SendImageReply(_ context.Context, command draw.ImageReplyCommand) error {
+func (r *statusImageReplier) SendImageReply(_ context.Context, command types.ImageReplyCommand) error {
 	r.commands = append(r.commands, command)
 
 	if r.failAt > 0 && len(r.commands) == r.failAt {
@@ -44,7 +43,7 @@ func (r *statusImageReplier) SendImageReply(_ context.Context, command draw.Imag
 	return nil
 }
 
-func (r *statusImageReplier) SendImageReplies(ctx context.Context, commands []draw.ImageReplyCommand) error {
+func (r *statusImageReplier) SendImageReplies(ctx context.Context, commands []types.ImageReplyCommand) error {
 	r.batchCalls++
 
 	for _, command := range commands {
@@ -311,7 +310,7 @@ func TestQuestionHelpCardsPreserveStoredThreadRoute(t *testing.T) {
 				t.Fatalf("reply counts = text %d image %d, want 1 and 3", len(textReplies.commands), len(imageReplies.commands))
 			}
 
-			commands := append([]draw.ImageReplyCommand(nil), imageReplies.commands...)
+			commands := append([]types.ImageReplyCommand(nil), imageReplies.commands...)
 
 			for i, command := range commands {
 				if command.ThreadID != test.wantThread || command.ThreadScope != test.wantScope {

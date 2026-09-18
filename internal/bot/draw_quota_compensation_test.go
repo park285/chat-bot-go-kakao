@@ -28,7 +28,7 @@ func (failingQuotaDrawCreator) GenerateImage(context.Context, string, string) (*
 
 type quotaDrawImageReplier struct{}
 
-func (quotaDrawImageReplier) SendImageReply(context.Context, draw.ImageReplyCommand) error {
+func (quotaDrawImageReplier) SendImageReply(context.Context, types.ImageReplyCommand) error {
 	return nil
 }
 

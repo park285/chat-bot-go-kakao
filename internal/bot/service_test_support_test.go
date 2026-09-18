@@ -90,6 +90,7 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 func newTestService(t *testing.T, sessions sessionStore, preferences userPreferencesStore, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
 	t.Helper()
 	applyTestWorkerOptions(&opts)
+	applyTestMemoryStores(&opts)
 
 	if opts.MarkdownReplier == nil {
 		opts.MarkdownReplier = testMarkdownReplierAdapter{replier: replier}

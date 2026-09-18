@@ -8,7 +8,6 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
@@ -35,7 +34,7 @@ func (r serviceProfileRuntime) DownloadImage(ctx context.Context, imageURL strin
 	return result, nil
 }
 
-func (r serviceProfileRuntime) SendImageReply(ctx context.Context, cmd draw.ImageReplyCommand) error {
+func (r serviceProfileRuntime) SendImageReply(ctx context.Context, cmd types.ImageReplyCommand) error {
 	if r.Service == nil || reflectutil.IsNil(r.imageReplier) {
 		return errors.New("profile image replier unavailable")
 	}
@@ -55,7 +54,7 @@ func (r serviceProfileRuntime) MentionTargetsWithPromptNames(prompt string, targ
 	return mentions.TargetsWithPromptNames(prompt, targets)
 }
 
-func (r serviceProfileRuntime) ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) draw.ImageReplyCommand {
+func (r serviceProfileRuntime) ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand {
 	return imageReplyCommandWithMIME(meta, imageData, mimeType)
 }
 

@@ -3,9 +3,11 @@ package image
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
+	"github.com/park285/shared-go/v2/pkg/irisdurable"
 )
 
 type ReplySendOptions struct {
@@ -15,20 +17,6 @@ type ReplySendOptions struct {
 
 func NewReplySendOptions(clientRequestID string, opts []iris.SendOption) ReplySendOptions {
 	return ReplySendOptions{clientRequestID: strings.TrimSpace(clientRequestID), opts: opts}
-}
-
-// iris.SendOption은 순서대로 적용되고 ClientRequestID는 마지막 값이 이기므로,
-// base opts 뒤에 재발급 id만 덧붙이면 mention 등 나머지 option은 그대로 보존된다.
-func (o ReplySendOptions) forGeneration(generation int) ([]iris.SendOption, bool) {
-	reissued, err := iris.ReissuedClientRequestID(o.clientRequestID, generation)
-	if err != nil {
-		return nil, false
-	}
-
-	next := make([]iris.SendOption, len(o.opts), len(o.opts)+1)
-	copy(next, o.opts)
-
-	return append(next, iris.WithClientRequestID(reissued)), true
 }
 
 type ReplySendAttempt func(context.Context, []iris.SendOption) (*iris.ReplyAcceptedResponse, error)
@@ -41,24 +29,48 @@ func SendWithClientRequestIDReissue(
 	options ReplySendOptions,
 	attempt ReplySendAttempt,
 ) (*iris.ReplyAcceptedResponse, error) {
-	accepted, err := attempt(ctx, options.opts)
+	var (
+		accepted *iris.ReplyAcceptedResponse
+		sendErr  error
+	)
 
-	for generation := 1; generation <= iris.ReplyReissueMaxGenerations &&
-		iris.IsPreHandoffClientRequestIDConflict(err); generation++ {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, fmt.Errorf("stop iris reply clientRequestId reissue: %w", ctxErr)
-		}
+	deriveFailed := false
+	ladder := irisdurable.ReissueLadder{
+		MaxGenerations: iris.ReplyReissueMaxGenerations,
+		Derive: func(base string, generation int) (string, error) {
+			id, err := iris.ReissuedClientRequestID(base, generation)
 
-		reissued, ok := options.forGeneration(generation)
-		if !ok {
-			break
-		}
+			deriveFailed = err != nil
+			if err != nil {
+				return "", fmt.Errorf("derive reply clientRequestId: %w", err)
+			}
 
-		accepted, err = attempt(ctx, reissued)
+			return id, nil
+		},
 	}
 
+	result, err := ladder.Run(ctx, options.clientRequestID, 0,
+		func(attemptCtx context.Context, id string, generation int) error {
+			opts := options.opts
+
+			if generation > 0 {
+				// SendOption은 마지막 값이 이긴다. base 옵션을 변형하지 않고 ID만 덧붙인다.
+				opts = append(slices.Clone(options.opts), iris.WithClientRequestID(id))
+			}
+
+			accepted, sendErr = attempt(attemptCtx, opts)
+
+			return sendErr
+		}, iris.IsPreHandoffClientRequestIDConflict)
 	if err != nil {
-		return nil, fmt.Errorf("send iris reply with clientRequestId reissue: %w", err)
+		// 공용 ladder의 종결 원인을 기존 caller 오류 계약으로 투영한다. 잘못된 base와
+		// 소진은 마지막 conflict를, 다음 세대 전 취소는 context 오류를 보존한다.
+		if !deriveFailed && result.Generation < iris.ReplyReissueMaxGenerations &&
+			iris.IsPreHandoffClientRequestIDConflict(sendErr) && ctx.Err() != nil {
+			return nil, fmt.Errorf("stop iris reply clientRequestId reissue: %w", ctx.Err())
+		}
+
+		return nil, fmt.Errorf("send iris reply with clientRequestId reissue: %w", sendErr)
 	}
 
 	return accepted, nil

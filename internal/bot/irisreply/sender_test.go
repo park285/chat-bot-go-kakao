@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -63,7 +62,7 @@ func TestSendImageReply_WithThread(t *testing.T) {
 	fake := &fakeIrisClient{}
 	sender := NewSender(fake)
 
-	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
+	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		RoomID:      captureTestRoomID,
 		ImageData:   []byte("base64data"),
 		ThreadID:    "42",
@@ -146,7 +145,7 @@ func TestSendImageReplyPreservesMIMEType(t *testing.T) {
 	client := iris.NewAPIClient(server.URL, "", iris.WithTransport("http1"))
 	sender := NewSender(client)
 
-	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
+	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		RoomID:    captureTestRoomID,
 		ImageData: []byte("profile-media-without-mp4-signature"),
 		MIMEType:  "video/mp4",
@@ -164,7 +163,7 @@ func TestSendImageReply_WithoutThread(t *testing.T) {
 	fake := &fakeIrisClient{}
 	sender := NewSender(fake)
 
-	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
+	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		RoomID:    captureTestRoomID,
 		ImageData: []byte("base64data"),
 	})
@@ -180,7 +179,7 @@ func TestSendImageReply_Error(t *testing.T) {
 	fake := &fakeIrisClient{sendErr: assert.AnError}
 	sender := NewSender(fake)
 
-	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
+	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		RoomID:    captureTestRoomID,
 		ImageData: []byte("data"),
 	})

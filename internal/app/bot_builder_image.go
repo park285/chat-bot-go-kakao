@@ -42,6 +42,9 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	if in.ValkeyClient != nil {
 		runtime.ObservedStore = imageobserved.NewValkeyStore(in.ValkeyClient, 0, in.Logger)
 		runtime.DrawStateStore = draw.NewValkeyDrawStateStore(in.ValkeyClient, 0, in.Logger)
+	} else {
+		runtime.ObservedStore = imageobserved.NewInMemoryStore()
+		runtime.DrawStateStore = draw.NewInMemoryStateStore()
 	}
 
 	return runtime, nil

@@ -7,17 +7,13 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
+	answercontracts "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
-
-type AnswerOutput struct {
-	ReplyText   string
-	StorageText string
-}
 
 type AnswerResult struct {
 	ReplyText   string
@@ -58,8 +54,8 @@ type Runtime interface {
 	EnqueueCommandJob(ctx context.Context, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
-	PrepareAnswerOutput(meta *types.MessageContext, query, model, rawAnswer string) AnswerOutput
-	ValidateAnswerOutputs(output AnswerOutput) error
+	PrepareAnswerOutput(meta *types.MessageContext, query, model, rawAnswer string) answercontracts.AnswerOutput
+	ValidateAnswerOutputs(output answercontracts.AnswerOutput) error
 	HandleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error)
 	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
 	FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string)

@@ -91,7 +91,7 @@ type replyRuntime struct {
 		SendReplyConfirmed(context.Context, types.ReplyCommand) (irisreply.DeliveryOutcome, error)
 	}
 	ImageReplier interface {
-		SendImageReply(context.Context, draw.ImageReplyCommand) error
+		SendImageReply(context.Context, types.ImageReplyCommand) error
 	}
 	MarkdownReplier interface {
 		SendMarkdownReplyConfirmed(context.Context, types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error)
@@ -101,8 +101,8 @@ type replyRuntime struct {
 type imageRuntime struct {
 	ImageCreator   draw.ImageCreator
 	QuotaEnforcer  *quota.Enforcer
-	ObservedStore  *imageobserved.ValkeyStore
-	DrawStateStore *draw.ValkeyDrawStateStore
+	ObservedStore  imageobserved.Repository
+	DrawStateStore draw.StateRepository
 	UserLocker     userlock.Locker
 }
 

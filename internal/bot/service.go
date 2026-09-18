@@ -35,6 +35,7 @@ type Service struct {
 	mentionInboxDelivery *mentionInboxDelivery
 	escalationCtl        escalationController
 	commands             commandDispatcher
+	controllers          commandControllers
 	downloadImageFn      func(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
 	inlineCommandJobs    bool
 	nicknameEvents       *memberidentity.NicknameEventDeduper
@@ -44,6 +45,8 @@ type Service struct {
 	observedRooms        map[string]struct{}
 }
 
+// NewService는 조립된 저장소·전송 의존성을 사용한다. 메모리 backend를 암묵 생성하지 않으며,
+// 시작한 worker와 maintenance는 CloseContext로 종료해야 한다.
 func NewService(
 	sessions sessionStore,
 	preferences userPreferencesStore,
@@ -67,6 +70,10 @@ func NewService(
 	opts = withDefaultOptions(opts)
 	if err := validateServiceOptions(opts); err != nil {
 		return nil, fmt.Errorf("validate service options: %w", err)
+	}
+
+	if err := validateServiceStateStores(opts); err != nil {
+		return nil, fmt.Errorf("validate service state stores: %w", err)
 	}
 
 	imageDeps, err := newServiceImageDeps(opts)
@@ -173,6 +180,7 @@ func buildService(
 		observedRooms:        make(map[string]struct{}),
 	}
 
+	service.controllers = buildCommandControllers(service)
 	service.commands = newCommandRouter(service)
 	service.questionStatus.pruner = startQuestionUsagePruner(service, usagePruneInterval)
 	service.userLock = userLockDeps{

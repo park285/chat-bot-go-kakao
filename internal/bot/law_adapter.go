@@ -6,6 +6,7 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
+	answercontracts "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/law"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -53,14 +54,18 @@ func (r serviceLawRuntime) NewGenerationContext(ctx context.Context, timeout tim
 	return r.newGenerationContext(ctx, timeout)
 }
 
-func (r serviceLawRuntime) PrepareAnswerOutput(meta *types.MessageContext, query, model, rawAnswer string) law.AnswerOutput {
+func (r serviceLawRuntime) PrepareAnswerOutput(meta *types.MessageContext, query, model, rawAnswer string) answercontracts.AnswerOutput {
 	output := r.prepareAnswerOutput(meta, query, parse.CommandLaw, model, rawAnswer)
 
-	return law.AnswerOutput{ReplyText: output.ReplyText, StorageText: output.StorageText}
+	// 법률 응답은 기존 plain-text 계약을 유지하고 artifact를 전달하지 않는다.
+	output.Artifact = nil
+
+	return output
 }
 
-func (r serviceLawRuntime) ValidateAnswerOutputs(output law.AnswerOutput) error {
-	return validateAnswerOutputs(answerOutput{ReplyText: output.ReplyText, StorageText: output.StorageText})
+func (r serviceLawRuntime) ValidateAnswerOutputs(output answercontracts.AnswerOutput) error {
+	output.Artifact = nil
+	return validateAnswerOutputs(output)
 }
 
 func (r serviceLawRuntime) HandleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error) {

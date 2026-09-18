@@ -11,7 +11,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-func newHotPathTestService(t *testing.T, replier *stubReplier, metrics *stubMetrics) *Service {
+func newHotPathTestService(t *testing.T, replier *stubReplier, metrics *stubMetrics, opts Options) *Service {
 	t.Helper()
 
 	svc := newTestService(t,
@@ -21,7 +21,7 @@ func newHotPathTestService(t *testing.T, replier *stubReplier, metrics *stubMetr
 		replier,
 		allowGuard{},
 		metrics,
-		Options{},
+		opts,
 	)
 	testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
@@ -37,7 +37,7 @@ func TestHandleIncomingPlainCommandPathCharacterization(t *testing.T) {
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newHotPathTestService(t, replier, metrics)
+	svc := newHotPathTestService(t, replier, metrics, Options{})
 
 	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
 		Text:   testAskHello,
@@ -59,7 +59,7 @@ func TestHandleIncomingAttachedImageAskPathCharacterization(t *testing.T) {
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newHotPathTestService(t, replier, metrics)
+	svc := newHotPathTestService(t, replier, metrics, Options{})
 
 	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
 		Text:       "!질문 이 사진 뭐야",
@@ -79,7 +79,7 @@ func TestIrisMessageHandlerDirectChatAttachedImageAskPathCharacterization(t *tes
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newHotPathTestService(t, replier, metrics)
+	svc := newHotPathTestService(t, replier, metrics, Options{})
 
 	NewIrisMessageHandler(svc).HandleMessage(irisIdentityContext(t), &webhook.Message{
 		Msg:  "!질문 이 사진 뭐야",
@@ -105,10 +105,8 @@ func TestIrisMessageHandlerDirectChatAttachedImageAskContinuesWhenObservationSto
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newHotPathTestService(t, replier, metrics)
 	observedImages := newFailOnceObservedImageStore()
-
-	svc.observedImages = observedImages
+	svc := newHotPathTestService(t, replier, metrics, Options{ObservedImageStore: observedImages})
 
 	NewIrisMessageHandler(svc).HandleMessage(irisIdentityContext(t), &webhook.Message{
 		Msg:  "!질문 이 사진 뭐야",
@@ -138,7 +136,7 @@ func TestHandleIncomingAttachedImageNoCommandPathCharacterization(t *testing.T) 
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newHotPathTestService(t, replier, metrics)
+	svc := newHotPathTestService(t, replier, metrics, Options{})
 
 	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
 		Text:       "그냥 사진",
@@ -162,7 +160,7 @@ func TestHandleIncomingReferencedImageAskPathCharacterization(t *testing.T) {
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newHotPathTestService(t, replier, metrics)
+	svc := newHotPathTestService(t, replier, metrics, Options{})
 
 	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
 		Text:        "!질문 원본 이미지 분석",
@@ -240,7 +238,7 @@ func TestHandleIncomingReferencedImageNonCommandFallsThroughCharacterization(t *
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newHotPathTestService(t, replier, metrics)
+	svc := newHotPathTestService(t, replier, metrics, Options{})
 
 	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
 		Text:        "그냥 답글",

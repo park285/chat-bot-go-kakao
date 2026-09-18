@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestConfirmedImageReplySender_PollsUntilDelivered(t *testing.T) {
@@ -113,7 +113,7 @@ func TestConfirmedImageReplySenderPreservesMIMEType(t *testing.T) {
 	)
 	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
-	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
+	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		RoomID:    captureTestRoomID,
 		ImageData: []byte("profile-media-without-mp4-signature"),
 		MIMEType:  "video/mp4",
@@ -167,7 +167,7 @@ func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *test
 	sender.SetPollInterval(5 * time.Millisecond)
 	sender.SetPollTimeout(time.Second)
 
-	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
+	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		RoomID:    captureTestRoomID,
 		ImageData: []byte("base64data"),
 	})
@@ -219,7 +219,7 @@ func TestConfirmedImageReplySender_ReturnsFailureStatus(t *testing.T) {
 	sender.SetPollInterval(5 * time.Millisecond)
 	sender.SetPollTimeout(time.Second)
 
-	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
+	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		RoomID:    captureTestRoomID,
 		ImageData: []byte("base64data"),
 	})
@@ -252,7 +252,7 @@ func TestConfirmedImageReplySender_SurfacesExplicitRejection(t *testing.T) {
 	)
 	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
-	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
+	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		RoomID:    captureTestRoomID,
 		ImageData: []byte("base64data"),
 	})

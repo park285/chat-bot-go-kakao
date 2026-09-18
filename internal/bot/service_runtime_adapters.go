@@ -71,7 +71,7 @@ func (r serviceAnswerRuntime) PrepareAnswerOutput(meta *types.MessageContext, pr
 		return contracts.AnswerOutput{}, fmt.Errorf("prepare service answer output: %w", err)
 	}
 
-	return contracts.AnswerOutput{ReplyText: out.ReplyText, StorageText: out.StorageText, Artifact: out.Artifact}, nil
+	return out, nil
 }
 
 func (r serviceAnswerRuntime) ValidateGeneratedAnswer(answerText string) error {

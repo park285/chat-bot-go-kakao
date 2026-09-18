@@ -17,6 +17,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
@@ -120,7 +121,7 @@ type SimOptions struct {
 type ImageOptions struct {
 	ImageGen              ImageGenerator
 	ImageCreator          draw.ImageCreator
-	ImageReplier          draw.ReplySender
+	ImageReplier          bottypes.ReplySender
 	ObservedImageStore    imageobserved.Repository
 	MediaClient           iris.MediaClient
 	DrawStateStore        draw.StateRepository
@@ -175,22 +176,6 @@ func withDefaultOptions(opts *Options) *Options {
 	opts.AIUsageRetentionDays = positiveInt(opts.AIUsageRetentionDays, 30)
 	opts.LawKeywordExtractionTimeout = positiveDuration(opts.LawKeywordExtractionTimeout, opts.GenerationTimeout)
 	applyCommandTimeoutDefaults(opts)
-
-	if opts.ObservedImageStore == nil {
-		opts.ObservedImageStore = newInMemoryObservedImageStore()
-	}
-
-	if opts.DrawStateStore == nil {
-		opts.DrawStateStore = newInMemoryDrawStateStore()
-	}
-
-	if opts.ChatSummaryCursorStore == nil {
-		opts.ChatSummaryCursorStore = newInMemoryChatSummaryCursorStore()
-	}
-
-	if opts.UserLocker == nil {
-		opts.UserLocker = userlock.NewInMemoryLocker()
-	}
 
 	if opts.AnswerRenderer == nil {
 		opts.AnswerRenderer = func(input string) string { return input }

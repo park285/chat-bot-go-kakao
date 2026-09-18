@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	answercontracts "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
@@ -62,11 +63,11 @@ func (r lawRuntimeStub) NewGenerationContext(ctx context.Context, timeout time.D
 	return context.WithTimeout(ctx, timeout)
 }
 
-func (r lawRuntimeStub) PrepareAnswerOutput(meta *types.MessageContext, query, model, rawAnswer string) AnswerOutput {
+func (r lawRuntimeStub) PrepareAnswerOutput(meta *types.MessageContext, query, model, rawAnswer string) answercontracts.AnswerOutput {
 	return r.h.prepareAnswer(meta, query, model, rawAnswer)
 }
 
-func (r lawRuntimeStub) ValidateAnswerOutputs(output AnswerOutput) error {
+func (r lawRuntimeStub) ValidateAnswerOutputs(output answercontracts.AnswerOutput) error {
 	return r.h.validateAnswer(output)
 }
 

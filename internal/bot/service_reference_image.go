@@ -24,7 +24,7 @@ func (s *Service) handleIncomingReferencedImage(
 
 	if invalidThreadSourceImageReference(msg, parsed, reference) {
 		if reference.MediaDeclared {
-			return newImagePackageController(s).HandleUnavailableReferencedImageCommand(
+			return s.controllers.image.HandleUnavailableReferencedImageCommand(
 				ctx,
 				imageMetaFromMessageContext(meta),
 				msg.Type,
@@ -38,7 +38,7 @@ func (s *Service) handleIncomingReferencedImage(
 
 	observeReferencedContext(s.logger, reference)
 
-	controller := newImagePackageController(s)
+	controller := s.controllers.image
 	imageMeta := imageMetaFromMessageContext(meta)
 
 	if handleReferencedVisualSources(ctx, msg, meta, parsed, reference, controller, imageMeta, s.logger) {

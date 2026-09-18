@@ -1,7 +1,6 @@
 package bot
 
 import (
-	"reflect"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
@@ -26,8 +25,8 @@ func TestWithDefaultOptionsDoesNotMutateCaller(t *testing.T) {
 		t.Fatal("normalized GenerationTimeout was not defaulted")
 	}
 
-	if got.ObservedImageStore == nil || got.DrawStateStore == nil || got.ChatSummaryCursorStore == nil || got.UserLocker == nil {
-		t.Fatal("normalized options are missing service-owned defaults")
+	if got.ObservedImageStore != nil || got.DrawStateStore != nil || got.ChatSummaryCursorStore != nil || got.UserLocker != nil {
+		t.Fatal("normalization must not choose a state backend")
 	}
 }
 
@@ -96,32 +95,5 @@ func TestWithDefaultOptionsOwnsMutableInputs(t *testing.T) {
 
 	if originalEnum[0] != "yes" {
 		t.Fatalf("caller structured schema mutated: %#v", input.StructuredOutputSchema)
-	}
-}
-
-func TestWithDefaultOptionsCreatesIndependentDefaultStores(t *testing.T) {
-	t.Parallel()
-
-	first := withDefaultOptions(&Options{})
-	second := withDefaultOptions(&Options{})
-
-	assertDifferentPointer(t, "ObservedImageStore", first.ObservedImageStore, second.ObservedImageStore)
-	assertDifferentPointer(t, "DrawStateStore", first.DrawStateStore, second.DrawStateStore)
-	assertDifferentPointer(t, "ChatSummaryCursorStore", first.ChatSummaryCursorStore, second.ChatSummaryCursorStore)
-	assertDifferentPointer(t, "UserLocker", first.UserLocker, second.UserLocker)
-}
-
-func assertDifferentPointer(t *testing.T, name string, first, second any) {
-	t.Helper()
-
-	firstValue := reflect.ValueOf(first)
-	secondValue := reflect.ValueOf(second)
-
-	if firstValue.Kind() != reflect.Pointer || secondValue.Kind() != reflect.Pointer {
-		t.Fatalf("%s default types = %T and %T, want pointer-owned stores", name, first, second)
-	}
-
-	if firstValue.Pointer() == secondValue.Pointer() {
-		t.Fatalf("%s defaults share one instance", name)
 	}
 }

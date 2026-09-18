@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/stock"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/tossinvest"
@@ -205,7 +204,7 @@ func newStockTestService(
 	t *testing.T,
 	textReplies *stubReplier,
 	imageReplies interface {
-		SendImageReply(context.Context, draw.ImageReplyCommand) error
+		SendImageReply(context.Context, types.ImageReplyCommand) error
 	},
 	cards StockCardGenerator,
 ) *Service {

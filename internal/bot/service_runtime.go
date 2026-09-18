@@ -145,7 +145,7 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage
 		return
 	}
 
-	if newImagePackageController(s).HandleIncomingObservedImageCommand(ctx, imageMetaFromMessageContext(meta), parsed) {
+	if s.controllers.image.HandleIncomingObservedImageCommand(ctx, imageMetaFromMessageContext(meta), parsed) {
 		return
 	}
 
@@ -274,7 +274,7 @@ func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *types.In
 			return false
 		}
 
-		if newImagePackageController(s).HandleIncomingImageSourcesCommand(ctx, imageMetaFromMessageContext(meta), nil, parsed) {
+		if s.controllers.image.HandleIncomingImageSourcesCommand(ctx, imageMetaFromMessageContext(meta), nil, parsed) {
 			logHandledImageCommand(s.logger, msg, meta, parsed)
 		}
 
@@ -285,7 +285,7 @@ func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *types.In
 		return false
 	}
 
-	if newImagePackageController(s).HandleIncomingImageSourcesCommand(ctx, observation.ImageMeta, observation.ImageSources, parsed) {
+	if s.controllers.image.HandleIncomingImageSourcesCommand(ctx, observation.ImageMeta, observation.ImageSources, parsed) {
 		logHandledImageCommand(s.logger, msg, meta, parsed)
 
 		return true
@@ -337,7 +337,7 @@ func resolveSessionAndAcquireAsk(ctx context.Context, s *Service, meta *types.Me
 		return nil, false
 	}
 
-	if !reportSessionResolution(ctx, s, meta, (sessioncmd.Controller{Deps: sessionCmdDeps(s)}).ResolveQuestionSession(ctx, meta)) {
+	if !reportSessionResolution(ctx, s, meta, s.controllers.session.ResolveQuestionSession(ctx, meta)) {
 		releaseSession()
 
 		return nil, false
@@ -370,7 +370,7 @@ func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *types
 }
 
 func resolveActiveSession(ctx context.Context, s *Service, meta *types.MessageContext) bool {
-	err := (sessioncmd.Controller{Deps: sessionCmdDeps(s)}).ResolveActiveSession(ctx, meta)
+	err := s.controllers.session.ResolveActiveSession(ctx, meta)
 	return reportSessionResolution(ctx, s, meta, err)
 }
 

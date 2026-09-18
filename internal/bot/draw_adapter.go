@@ -18,10 +18,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
-func newInMemoryDrawStateStore() draw.StateRepository {
-	return draw.NewInMemoryStateStore()
-}
-
 func cloneMessageContext(meta *types.MessageContext) *types.MessageContext {
 	if meta == nil {
 		return &types.MessageContext{}
@@ -32,14 +28,14 @@ func cloneMessageContext(meta *types.MessageContext) *types.MessageContext {
 	return &cloned
 }
 
-func imageReplyCommandWithMIME(meta *types.MessageContext, imageData []byte, mimeType string) draw.ImageReplyCommand {
+func imageReplyCommandWithMIME(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand {
 	if meta == nil {
-		return draw.ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
+		return types.ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
 	}
 
 	threadID, threadScope := meta.OutboundThread()
 
-	return draw.ImageReplyCommand{
+	return types.ImageReplyCommand{
 		RoomID:          meta.RoomID,
 		ImageData:       append([]byte(nil), imageData...),
 		MIMEType:        mimeType,
@@ -182,7 +178,7 @@ func (r serviceDrawRuntime) FinalizeAnswer(ctx context.Context, meta *types.Mess
 }
 
 func (r serviceDrawRuntime) LogImageDownloadFailure(userID string, err error, imageURL string) {
-	newImagePackageController(r.Service).LogImageDownloadFailure(userID, err, imageURL)
+	r.controllers.image.LogImageDownloadFailure(userID, err, imageURL)
 }
 
 func (r serviceDrawRuntime) IsImageQuotaExemptRoom(meta *types.MessageContext) bool {

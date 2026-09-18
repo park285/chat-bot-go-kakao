@@ -45,7 +45,7 @@ func observeIncomingAttachedImage(
 		observation.ImageMeta = imageMeta
 
 		if imageSourcesOnly(sources) {
-			observation.StoreErr = newImagePackageController(s).RememberObservedSources(ctx, imageMeta, sources)
+			observation.StoreErr = s.controllers.image.RememberObservedSources(ctx, imageMeta, sources)
 		}
 
 		return observation
@@ -67,7 +67,7 @@ func observeIncomingAttachedImage(
 		ImageURL:     imageURL,
 		ImageSources: []media.ImageSource{source},
 		ImageMeta:    imageMeta,
-		StoreErr:     newImagePackageController(s).RememberObservedImage(ctx, imageMeta, imageURL),
+		StoreErr:     s.controllers.image.RememberObservedImage(ctx, imageMeta, imageURL),
 	}
 }
 

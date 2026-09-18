@@ -8,7 +8,7 @@ import (
 	iris "github.com/park285/iris-client-go/v2/iris"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type fakeConfirmedIrisSender struct {
@@ -153,10 +153,10 @@ func TestConfirmedIrisImageReplySenderRejectsUnconfirmableAdmissionAsRetryable(t
 	}
 }
 
-func confirmedBatchImageReplyCommands() []draw.ImageReplyCommand {
+func confirmedBatchImageReplyCommands() []bottypes.ImageReplyCommand {
 	const roomID = "confirmed-batch-room"
 
-	return []draw.ImageReplyCommand{
+	return []bottypes.ImageReplyCommand{
 		{
 			RoomID:          roomID,
 			ImageData:       []byte("first-card"),

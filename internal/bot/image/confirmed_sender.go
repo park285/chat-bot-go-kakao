@@ -15,6 +15,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/deliverylatency"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
 
@@ -34,7 +35,7 @@ type ConfirmedIrisImageReplySender struct {
 	pollTimeout  time.Duration
 }
 
-var _ draw.OrderedImageReplySender = (*ConfirmedIrisImageReplySender)(nil)
+var _ bottypes.OrderedImageReplySender = (*ConfirmedIrisImageReplySender)(nil)
 
 type irisReplyStatusGetter interface {
 	GetReplyStatus(ctx context.Context, requestID string) (*iris.ReplyStatusSnapshot, error)
@@ -54,7 +55,7 @@ func NewConfirmedIrisImageReplySender(sender iris.Sender, logger *slog.Logger) *
 }
 
 //nolint:wsl_v5 // span lifecycle and its bounded outcome state stay adjacent to the guarded send.
-func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, command draw.ImageReplyCommand) (returnErr error) {
+func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, command bottypes.ImageReplyCommand) (returnErr error) {
 	if s == nil {
 		return nil
 	}
@@ -99,7 +100,7 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 }
 
 //nolint:wsl_v5 // span lifecycle and its bounded outcome state stay adjacent to the guarded send.
-func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, commands []draw.ImageReplyCommand) (returnErr error) {
+func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, commands []bottypes.ImageReplyCommand) (returnErr error) {
 	if s == nil || len(commands) == 0 {
 		return nil
 	}

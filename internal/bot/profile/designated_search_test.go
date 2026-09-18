@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -30,7 +29,7 @@ type stubReplyRuntime struct {
 	downloadMIMEByURL map[string]string
 	downloadNilByURL  map[string]bool
 	sentImages        [][]byte
-	sentImageCommands []draw.ImageReplyCommand
+	sentImageCommands []types.ImageReplyCommand
 }
 
 func (s *stubReplyRuntime) SendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message, _ string) bool {
@@ -65,7 +64,7 @@ func (s *stubReplyRuntime) DownloadImage(_ context.Context, imageURL string) (*t
 	return &types.ImageDownloadResult{Data: append([]byte(nil), data...), MIMEType: mimeType}, nil
 }
 
-func (s *stubReplyRuntime) SendImageReply(_ context.Context, cmd draw.ImageReplyCommand) error {
+func (s *stubReplyRuntime) SendImageReply(_ context.Context, cmd types.ImageReplyCommand) error {
 	s.sentImageCommands = append(s.sentImageCommands, cmd)
 	s.sentImages = append(s.sentImages, append([]byte(nil), cmd.ImageData...))
 
@@ -78,8 +77,8 @@ func (s *stubReplyRuntime) MentionTargetsWithPromptNames(_ string, targets []typ
 	return targets
 }
 
-func (s *stubReplyRuntime) ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) draw.ImageReplyCommand {
-	cmd := draw.ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
+func (s *stubReplyRuntime) ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand {
+	cmd := types.ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
 
 	if meta != nil {
 		cmd.RoomID = meta.RoomID

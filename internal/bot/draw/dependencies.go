@@ -34,15 +34,6 @@ type DrawImageEditRequest struct {
 	Refresh           bool
 }
 
-type ImageReplyCommand struct {
-	RoomID          string
-	ImageData       []byte
-	MIMEType        string
-	ClientRequestID string
-	ThreadID        string
-	ThreadScope     int
-}
-
 func isOpenChat(meta *types.MessageContext) bool {
 	if meta == nil {
 		return false
@@ -62,15 +53,6 @@ type ImageCreator interface {
 
 type ImageEditor interface {
 	GenerateImageEdit(ctx context.Context, req *DrawImageEditRequest) (*DrawImageResult, error)
-}
-
-type ReplySender interface {
-	SendImageReply(ctx context.Context, command ImageReplyCommand) error
-}
-
-// OrderedImageReplySender는 여러 command를 하나의 image_multiple reply(앨범)로 묶어 순서대로 전송한다.
-type OrderedImageReplySender interface {
-	SendImageReplies(ctx context.Context, commands []ImageReplyCommand) error
 }
 
 type SessionStore interface {
@@ -146,7 +128,7 @@ type Deps struct {
 
 	Sessions        SessionStore
 	ImageCreator    ImageCreator
-	ImageReplier    ReplySender
+	ImageReplier    types.ReplySender
 	Guard           PromptGuard
 	Messages        *messageprovider.Provider
 	Prompts         *prompt.Store

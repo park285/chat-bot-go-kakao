@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -57,8 +56,8 @@ type Runtime interface {
 	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
 	RejectIfBanned(meta *types.MessageContext) bool
 	DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
-	SendImageReply(ctx context.Context, cmd draw.ImageReplyCommand) error
+	SendImageReply(ctx context.Context, cmd types.ImageReplyCommand) error
 	ReplyContext(ctx context.Context) context.Context
 	MentionTargetsWithPromptNames(prompt string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget
-	ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) draw.ImageReplyCommand
+	ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand
 }

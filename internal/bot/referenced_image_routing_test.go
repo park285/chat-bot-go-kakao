@@ -167,7 +167,7 @@ type referencedImageRoutingImageReplier struct {
 	calls int
 }
 
-func (r *referencedImageRoutingImageReplier) SendImageReply(context.Context, draw.ImageReplyCommand) error {
+func (r *referencedImageRoutingImageReplier) SendImageReply(context.Context, types.ImageReplyCommand) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 

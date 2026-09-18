@@ -11,16 +11,10 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
-	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
-
-func newInMemoryObservedImageStore() imageobserved.Repository {
-	return imageobserved.NewInMemoryStore()
-}
 
 func imageMetaFromMessageContext(meta *types.MessageContext) *types.MessageContext {
 	if meta == nil {
@@ -41,33 +35,33 @@ func imageMetaFromMessageContext(meta *types.MessageContext) *types.MessageConte
 type imageDrawBridgeAdapter struct{ s *Service }
 
 func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, prompt string, observeAccepted bool) {
-	newDrawPackageController(a.s).HandleIncomingDrawImageEdit(ctx, meta, imageURL, prompt, observeAccepted)
+	a.s.controllers.draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, prompt, observeAccepted)
 }
 
 func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEditSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string, observeAccepted bool) {
-	newDrawPackageController(a.s).HandleIncomingDrawImageEditBlob(ctx, meta, prompt, observeAccepted, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
+	a.s.controllers.draw.HandleIncomingDrawImageEditBlob(ctx, meta, prompt, observeAccepted, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
 		return assembleDrawImageSource(loadCtx, a.s.mediaAssembler, source)
 	})
 }
 
 func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImage(ctx context.Context, meta *types.MessageContext, imageURL, prompt string) {
-	draw.NewThreadReferenceHandler(newDrawPackageController(a.s)).HandleIncomingDrawImage(ctx, meta, imageURL, prompt)
+	draw.NewThreadReferenceHandler(a.s.controllers.draw).HandleIncomingDrawImage(ctx, meta, imageURL, prompt)
 }
 
 func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImageSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string) {
-	draw.NewThreadReferenceHandler(newDrawPackageController(a.s)).HandleIncomingDrawImageBlob(ctx, meta, prompt, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
+	draw.NewThreadReferenceHandler(a.s.controllers.draw).HandleIncomingDrawImageBlob(ctx, meta, prompt, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
 		return assembleDrawImageSource(loadCtx, a.s.mediaAssembler, source)
 	})
 }
 
 func (a *imageDrawBridgeAdapter) LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) bool {
-	_, hasState := newDrawPackageController(a.s).LoadPreviousDrawState(ctx, meta)
+	_, hasState := a.s.controllers.draw.LoadPreviousDrawState(ctx, meta)
 
 	return hasState
 }
 
 func (a *imageDrawBridgeAdapter) HandleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	newDrawPackageController(a.s).HandleDrawImageCommand(ctx, meta, parsed)
+	a.s.controllers.draw.HandleDrawImageCommand(ctx, meta, parsed)
 }
 
 type imageAnswerBridgeAdapter struct{ s *Service }
@@ -115,7 +109,7 @@ func (r serviceImageRuntime) ResolveActiveSessionUnderLock(ctx context.Context, 
 
 	defer release()
 
-	return reportSessionResolution(ctx, r.Service, meta, (sessioncmd.Controller{Deps: sessionCmdDeps(r.Service)}).ResolveQuestionSession(ctx, meta))
+	return reportSessionResolution(ctx, r.Service, meta, r.controllers.session.ResolveQuestionSession(ctx, meta))
 }
 
 func (r serviceImageRuntime) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -159,7 +153,7 @@ func (r serviceImageRuntime) DownloadImage(ctx context.Context, imageURL string)
 }
 
 func (r serviceImageRuntime) LogImageDownloadFailure(userID string, err error, imageURL string) {
-	newImagePackageController(r.Service).LogImageDownloadFailure(userID, err, imageURL)
+	r.controllers.image.LogImageDownloadFailure(userID, err, imageURL)
 }
 
 func imageDepsVal(s *Service) image.Deps {

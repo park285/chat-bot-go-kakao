@@ -12,6 +12,8 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 	"github.com/stretchr/testify/require"
+
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -70,12 +72,12 @@ func (s *stubImageCreator) GenerateImageEdit(ctx context.Context, req *DrawImage
 
 type recordingImageReplier struct {
 	mu       sync.Mutex
-	commands []ImageReplyCommand
+	commands []bottypes.ImageReplyCommand
 	err      error
 	sent     chan struct{}
 }
 
-func (s *recordingImageReplier) SendImageReply(_ context.Context, cmd ImageReplyCommand) error {
+func (s *recordingImageReplier) SendImageReply(_ context.Context, cmd bottypes.ImageReplyCommand) error {
 	s.mu.Lock()
 
 	s.commands = append(s.commands, cmd)
@@ -88,11 +90,11 @@ func (s *recordingImageReplier) SendImageReply(_ context.Context, cmd ImageReply
 	return s.err
 }
 
-func (s *recordingImageReplier) snapshot() []ImageReplyCommand {
+func (s *recordingImageReplier) snapshot() []bottypes.ImageReplyCommand {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return append([]ImageReplyCommand(nil), s.commands...)
+	return append([]bottypes.ImageReplyCommand(nil), s.commands...)
 }
 
 type asyncTaskQueue struct {

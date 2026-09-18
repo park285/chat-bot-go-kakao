@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	answercontracts "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -66,8 +67,8 @@ type lawControllerHarness struct {
 	releaseCalls    atomic.Int64
 
 	answerRenderer func(string) string
-	prepareOutput  func(meta *types.MessageContext, query, model, rawAnswer string) AnswerOutput
-	validateOutput func(AnswerOutput) error
+	prepareOutput  func(meta *types.MessageContext, query, model, rawAnswer string) answercontracts.AnswerOutput
+	validateOutput func(answercontracts.AnswerOutput) error
 
 	answerBlocked  int
 	guardFailures  int
@@ -260,7 +261,7 @@ func (h *lawControllerHarness) enqueueCommandJob(ctx context.Context, meta *type
 	return true
 }
 
-func (h *lawControllerHarness) prepareAnswer(meta *types.MessageContext, query, model, rawAnswer string) AnswerOutput {
+func (h *lawControllerHarness) prepareAnswer(meta *types.MessageContext, query, model, rawAnswer string) answercontracts.AnswerOutput {
 	if h.prepareOutput != nil {
 		return h.prepareOutput(meta, query, model, rawAnswer)
 	}
@@ -277,10 +278,10 @@ func (h *lawControllerHarness) prepareAnswer(meta *types.MessageContext, query, 
 		text = h.answerRenderer(text)
 	}
 
-	return AnswerOutput{ReplyText: text, StorageText: text}
+	return answercontracts.AnswerOutput{ReplyText: text, StorageText: text}
 }
 
-func (h *lawControllerHarness) validateAnswer(output AnswerOutput) error {
+func (h *lawControllerHarness) validateAnswer(output answercontracts.AnswerOutput) error {
 	if h.validateOutput != nil {
 		return h.validateOutput(output)
 	}

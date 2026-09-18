@@ -24,7 +24,7 @@ type drawHandlerHarness struct {
 	creator      *stubImageCreator
 	imageCreator ImageCreator
 	replier      *recordingImageReplier
-	imageReplier ReplySender
+	imageReplier types.ReplySender
 	queue        *asyncTaskQueue
 	guard        *drawTestGuard
 	metrics      *drawTestMetrics

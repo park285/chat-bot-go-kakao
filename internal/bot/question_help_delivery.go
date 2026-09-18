@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -32,7 +31,7 @@ func sendQuestionHelpText(ctx context.Context, s *Service, meta *types.MessageCo
 
 func sendQuestionHelpCards(ctx context.Context, s *Service, meta *types.MessageContext) error {
 	cards := questionhelp.Cards()
-	commands := make([]draw.ImageReplyCommand, 0, len(cards))
+	commands := make([]types.ImageReplyCommand, 0, len(cards))
 
 	for _, card := range cards {
 		command := imageReplyCommandWithMIME(meta, card.Data, "image/png")
@@ -41,7 +40,7 @@ func sendQuestionHelpCards(ctx context.Context, s *Service, meta *types.MessageC
 		commands = append(commands, command)
 	}
 
-	if ordered, ok := s.imageReplier.(draw.OrderedImageReplySender); ok {
+	if ordered, ok := s.imageReplier.(types.OrderedImageReplySender); ok {
 		if err := ordered.SendImageReplies(replyContext(ctx), commands); err != nil {
 			return fmt.Errorf("send ordered question help cards: %w", err)
 		}

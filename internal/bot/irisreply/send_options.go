@@ -6,7 +6,7 @@ import (
 
 	iris "github.com/park285/iris-client-go/v2/iris"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const irisFileThreadScope = 2
@@ -49,7 +49,7 @@ func validReplyThreadID(value string) bool {
 	return err == nil
 }
 
-func buildImageSendOptions(command draw.ImageReplyCommand) []iris.SendOption {
+func buildImageSendOptions(command bottypes.ImageReplyCommand) []iris.SendOption {
 	opts := buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
 	if mimeType := strings.TrimSpace(command.MIMEType); mimeType != "" {
 		opts = append(opts, iris.WithImageContentType(mimeType))

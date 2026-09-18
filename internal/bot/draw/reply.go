@@ -171,14 +171,14 @@ func drawSessionAnswerText(result *DrawImageResult, request drawGenerationReques
 }
 
 // imageReplyCommand는 호출 이후 원본 슬라이스 변경이 전송 데이터에 영향을 주지 않도록 이미지를 복사한다.
-func imageReplyCommand(meta *types.MessageContext, imageData []byte) ImageReplyCommand {
+func imageReplyCommand(meta *types.MessageContext, imageData []byte) types.ImageReplyCommand {
 	if meta == nil {
-		return ImageReplyCommand{ImageData: append([]byte(nil), imageData...)}
+		return types.ImageReplyCommand{ImageData: append([]byte(nil), imageData...)}
 	}
 
 	threadID, threadScope := meta.OutboundThread()
 
-	return ImageReplyCommand{
+	return types.ImageReplyCommand{
 		RoomID:          meta.RoomID,
 		ImageData:       append([]byte(nil), imageData...),
 		ClientRequestID: imageReplyClientRequestID(meta, imageData),
@@ -192,7 +192,7 @@ func imageReplyClientRequestID(meta *types.MessageContext, imageData []byte) str
 	return imageReplyRequestID(meta, hex.EncodeToString(sum[:]))
 }
 
-func BatchClientRequestID(commands []ImageReplyCommand) string {
+func BatchClientRequestID(commands []types.ImageReplyCommand) string {
 	ids := make([]string, 0, len(commands))
 
 	for _, command := range commands {
