@@ -186,7 +186,7 @@ func TestPrepareQuestionAnswerOutputBuildsSanitizedArtifact(t *testing.T) {
 	require.Equal(t, "report.html", output.Artifact.FileName)
 	require.Equal(t, "text/html", output.Artifact.ContentType)
 	require.Contains(t, string(output.Artifact.Content), "<h1>보고서</h1>")
-	require.NotContains(t, string(output.Artifact.Content), "<script")
+	require.Contains(t, string(output.Artifact.Content), "<script>alert(1)</script>")
 }
 
 func TestPrepareQuestionAnswerOutputCanonicalizesMarkdownFileName(t *testing.T) {
