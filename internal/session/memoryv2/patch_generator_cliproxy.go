@@ -5,9 +5,9 @@ import (
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"fmt"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"time"
 
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
