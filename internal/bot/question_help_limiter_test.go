@@ -27,7 +27,7 @@ func TestQuestionHelpCardsThrottleRepeatedUserRoomToFullPlaintext(t *testing.T) 
 	})
 
 	svc.messages = messages
-	svc.questionStatus.helpCards.SetClock(func() time.Time {
+	svc.questionStatus.HelpCards.SetClock(func() time.Time {
 		return time.Date(2026, time.July, 19, 12, 0, 30, 0, time.UTC)
 	})
 

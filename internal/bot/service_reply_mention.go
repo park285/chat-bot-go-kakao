@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
@@ -24,7 +25,7 @@ func mentionReplyCommand(meta *types.MessageContext, canonicalNickname string) (
 
 	cmd := replyCommand(meta, "@"+visibleNickname+" ")
 
-	cmd.ClientRequestID = replyClientRequestID(meta, "mention", 0)
+	cmd.ClientRequestID = irisreply.ClientRequestID(meta, "mention", 0)
 	cmd.Mention = target
 
 	return cmd, true

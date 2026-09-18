@@ -11,6 +11,7 @@ import (
 	"github.com/park285/iris-client-go/v2/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -91,9 +92,9 @@ bot:
 	svc := newTestService(t, &stubSessionStore{}, preferences, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
 
 	svc.messages = messages
-	svc.questionStatus = questionStatusDeps{
-		usage:         &statusUsageRepo{daily: usage.DailyUsage{Tokens: 2500}},
-		lookupTimeout: time.Second,
+	svc.questionStatus = question.State{
+		Usage:         &statusUsageRepo{daily: usage.DailyUsage{Tokens: 2500}},
+		LookupTimeout: time.Second,
 	}
 
 	meta := &types.MessageContext{UserID: captureTestUserID, SenderName: "\n테\t스트\x00", ThreadID: captureTestThreadID, ThreadScope: 2}
@@ -165,7 +166,7 @@ func TestThreadPreferenceFailurePreservesInboundRouteAndStatusIsUnavailable(t *t
 	preferences := &stubUserPreferences{threadRepliesErr: errors.New("db unavailable")}
 	svc := &Service{
 		serviceCoreDeps:      &serviceCoreDeps{userPreferences: preferences},
-		questionStatus:       questionStatusDeps{lookupTimeout: time.Second},
+		questionStatus:       question.State{LookupTimeout: time.Second},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
 	meta := &types.MessageContext{ThreadID: captureTestThreadID, ThreadScope: 2, UserID: captureTestUserID}
@@ -178,8 +179,8 @@ func TestThreadPreferenceFailurePreservesInboundRouteAndStatusIsUnavailable(t *t
 		t.Fatalf("OutboundThread() = (%q,%d), want inbound thread preserved", threadID, scope)
 	}
 
-	if got := threadStatus(t.Context(), svc, meta); got != statusUnavailable {
-		t.Fatalf("threadStatus() = %q, want %q", got, statusUnavailable)
+	if got := threadStatus(t.Context(), svc, meta); got != question.StatusUnavailable {
+		t.Fatalf("threadStatus() = %q, want %q", got, question.StatusUnavailable)
 	}
 }
 
@@ -240,7 +241,7 @@ bot:
 	replier := &stubReplier{}
 	svc := &Service{
 		serviceCoreDeps:      &serviceCoreDeps{userPreferences: preferences, irisClient: replier, messages: messages},
-		questionStatus:       questionStatusDeps{lookupTimeout: time.Second},
+		questionStatus:       question.State{LookupTimeout: time.Second},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
 	meta := &types.MessageContext{UserID: captureTestUserID, ThreadID: captureTestThreadID, ThreadScope: 2}
@@ -339,9 +340,9 @@ bot:
 	reports := 0
 	svc := &Service{
 		serviceCoreDeps: &serviceCoreDeps{userPreferences: &stubUserPreferences{}, irisClient: &stubReplier{err: errors.New("send failed")}, messages: messages},
-		questionStatus: questionStatusDeps{
-			lookupTimeout: time.Second,
-			reportFailure: func(context.Context) { reports++ },
+		questionStatus: question.State{
+			LookupTimeout: time.Second,
+			ReportFailure: func(context.Context) { reports++ },
 		},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -202,9 +203,9 @@ func testImageAnswerRecovery(t *testing.T, tt imageRecoveryCase) {
 	failures := 0
 	downloads := 0
 
-	service.questionStatus = questionStatusDeps{
-		usage: outbox, writeTimeout: time.Second,
-		reportFailure: func(context.Context) { failures++ },
+	service.questionStatus = question.State{
+		Usage: outbox, WriteTimeout: time.Second,
+		ReportFailure: func(context.Context) { failures++ },
 	}
 	service.downloadImageFn = func(context.Context, string) (*types.ImageDownloadResult, error) {
 		downloads++
@@ -262,7 +263,7 @@ func TestImageAnswerRecoveryPreservesPromptGuard(t *testing.T) {
 	service := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, blockedGuard{}, nil, Options{})
 	outbox := &imageRecoveryOutbox{staged: usage.StagedReply{Persisted: true}}
 
-	service.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
+	service.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 
 	downloads := 0
 
@@ -301,9 +302,9 @@ func TestImageAnswerRecoveryPreservesSessionDeletionGuard(t *testing.T) {
 			outbox := &deletingSessionOutbox{guardErr: tt.guardErr}
 			permanentReports := 0
 
-			service.questionStatus = questionStatusDeps{
-				usage: outbox, writeTimeout: time.Second,
-				reportPermanent: func(context.Context) { permanentReports++ },
+			service.questionStatus = question.State{
+				Usage: outbox, WriteTimeout: time.Second,
+				ReportPermanent: func(context.Context) { permanentReports++ },
 			}
 
 			downloads := 0
@@ -351,7 +352,7 @@ func TestImageAnswerPreparationFailureSendsOneNotice(t *testing.T) {
 			service := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 			outbox := &imageNoticeOutbox{}
 
-			service.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
+			service.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 
 			downloads := 0
 
@@ -397,9 +398,9 @@ func TestImageAnswerNoticeRecoveryPreservesFirstFailureAfterMediaRecovers(t *tes
 	outbox := &imageNoticeOutbox{}
 	failures := 0
 
-	service.questionStatus = questionStatusDeps{
-		usage: outbox, writeTimeout: time.Second,
-		reportFailure: func(context.Context) { failures++ },
+	service.questionStatus = question.State{
+		Usage: outbox, WriteTimeout: time.Second,
+		ReportFailure: func(context.Context) { failures++ },
 	}
 
 	downloads := 0
@@ -458,9 +459,9 @@ func TestImageAnswerPreparationCancellationPersistsNoticeForNextProcess(t *testi
 	outbox := &imageNoticeOutbox{}
 	failures := 0
 
-	service.questionStatus = questionStatusDeps{
-		usage: outbox, writeTimeout: time.Second,
-		reportFailure: func(context.Context) { failures++ },
+	service.questionStatus = question.State{
+		Usage: outbox, WriteTimeout: time.Second,
+		ReportFailure: func(context.Context) { failures++ },
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -557,7 +558,7 @@ func TestHandleIncomingRestoresNoticeBeforeMutableImageRouting(t *testing.T) {
 					Kind: usage.StagedReplyNotice, ReplyText: "stored preparation notice", Persisted: true,
 				},
 			}
-			service.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
+			service.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 			service.downloadImageFn = func(context.Context, string) (*types.ImageDownloadResult, error) {
 				t.Fatal("stored notice recovery must not access mutable media")
 
@@ -603,7 +604,7 @@ func TestHandleIncomingDoesNotRestoreNoticeForBannedUser(t *testing.T) {
 		},
 	}
 
-	service.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
+	service.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 
 	service.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
 		Text: "!질문 저장된 이미지", RoomID: "banned-room", UserID: testBannedUser,

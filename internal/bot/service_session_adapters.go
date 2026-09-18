@@ -2,65 +2,13 @@ package bot
 
 import (
 	"context"
-	"errors"
-	"fmt"
+	"strings"
 	"time"
 
-	"github.com/park285/shared-go/v2/pkg/reflectutil"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	answercontracts "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
-
-func (r serviceRuntime) DownloadProfileMedia(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
-	result, err := image.DownloadMedia(ctx, imageURL, profile.MediaContentType)
-	if err != nil {
-		return nil, fmt.Errorf("download profile image: %w", err)
-	}
-
-	return result, nil
-}
-
-func (r serviceRuntime) SendImageReply(ctx context.Context, cmd types.ImageReplyCommand) error {
-	if r.Service == nil || reflectutil.IsNil(r.imageReplier) {
-		return errors.New("profile image replier unavailable")
-	}
-
-	if err := r.imageReplier.SendImageReply(ctx, cmd); err != nil {
-		return fmt.Errorf("send profile image reply: %w", err)
-	}
-
-	return nil
-}
-
-func (r serviceRuntime) ReplyContext(ctx context.Context) context.Context {
-	return replyContext(ctx)
-}
-
-func (r serviceRuntime) MentionTargetsWithPromptNames(prompt string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget {
-	return mentions.TargetsWithPromptNames(prompt, targets)
-}
-
-func (r serviceRuntime) ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand {
-	return imageReplyCommandWithMIME(meta, imageData, mimeType)
-}
-
-func profileDepsVal(s *Service) profile.Deps {
-	return profile.Deps{
-		Runtime:                      serviceRuntime{s},
-		ProfileLookup:                s.profileLookup,
-		DesignatedNames:              s.designatedUserNames,
-		DesignatedIndex:              s.designatedNameIndex,
-		NicknameHistoryDisplayLimits: s.nicknameHistoryDisplayLimits,
-		Messages:                     s.messages,
-		Logger:                       s.logger,
-	}
-}
-
-var _ profile.Runtime = serviceRuntime{}
 
 func (r serviceRuntime) SendSessionReply(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool {
 	return r.sendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: failureLog})
@@ -87,9 +35,35 @@ func sessionCmdDeps(s *Service) sessioncmd.Deps {
 		Runtime:            serviceRuntime{s},
 	}
 
-	if coordinator, ok := s.questionStatus.usage.(sessioncmd.SessionReplyDeletionCoordinator); ok {
+	if coordinator, ok := s.questionStatus.Usage.(sessioncmd.SessionReplyDeletionCoordinator); ok {
 		deps.ReplyOutbox = coordinator
 	}
 
 	return deps
+}
+
+type serviceSessionDeps struct {
+	catalog            sessioncmd.Catalog
+	metadataRepo       sessionMetadataRepo
+	sessionMaxCount    int
+	sessionMaxListSize int
+	sessionMaxPinned   int
+	defaultChatModel   string
+}
+
+func newServiceSessionDeps(opts *Options) *serviceSessionDeps {
+	return &serviceSessionDeps{
+		catalog:            opts.Catalog,
+		metadataRepo:       opts.MetadataRepo,
+		sessionMaxCount:    defaultSessionMaxCount(opts.SessionMaxCount),
+		sessionMaxListSize: defaultSessionMaxListSize(opts.SessionMaxListSize),
+		sessionMaxPinned:   defaultSessionMaxPinned(opts.SessionMaxPinned),
+		defaultChatModel:   strings.TrimSpace(opts.DefaultChatModel),
+	}
+}
+
+// sessionMetadataRepo는 세션 명령과 답변 기록이 실제 사용하는 두 소비자 계약을 조립한다.
+type sessionMetadataRepo interface {
+	sessioncmd.MetadataRepo
+	answercontracts.SessionMetadataRepo
 }

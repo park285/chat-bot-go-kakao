@@ -12,7 +12,7 @@ const (
 	testMentionUserID            = "123456789"
 	testMentionUserIDInt         = int64(123456789)
 
-	testActionAnswer            = answerReplyKind
+	testActionAnswer            = "answer"
 	testActionAlreadyProcessing = "already_processing"
 
 	testMIMEImagePNG   = "image/png"

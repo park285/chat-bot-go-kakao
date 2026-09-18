@@ -210,7 +210,7 @@ func TestAcquirePaidWorkInvariantFailureDoesNotMasqueradeAsContention(t *testing
 
 	reported := 0
 
-	service.questionStatus.reportFailure = func(context.Context) { reported++ }
+	service.questionStatus.ReportFailure = func(context.Context) { reported++ }
 
 	partition, ok := types.ResolveExecutionPartition(captureTestUserID, testRoomID, "thread", types.ExecutionLaneDraw)
 
@@ -251,7 +251,7 @@ func TestAcquirePaidWorkContentionReplyFailureRequestsRetry(t *testing.T) {
 
 	reported := 0
 
-	service.questionStatus.reportFailure = func(context.Context) { reported++ }
+	service.questionStatus.ReportFailure = func(context.Context) { reported++ }
 	service.paidWork = newPaidWorkLimiter(0, 0)
 
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: captureTestUserID}

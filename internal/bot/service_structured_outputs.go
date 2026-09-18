@@ -14,6 +14,7 @@ import (
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 const (
@@ -230,4 +231,39 @@ func (s *Service) currentTime() time.Time {
 	}
 
 	return time.Now().In(types.KSTZone)
+}
+
+type servicePromptDeps struct {
+	userTemplates    *prompt.UserTemplateStore
+	answerRenderer   func(string) string
+	structuredOutput serviceStructuredOutputDeps
+	markdownReplier  markdownReplier
+	personaPrompts   personaPromptCatalog
+	skillDeveloper   string
+	clock            func() time.Time
+}
+
+type serviceStructuredOutputDeps struct {
+	enabled   bool
+	schema    map[string]any
+	lawSchema map[string]any
+	simSchema map[string]any
+	renderer  structuredOutputRenderer
+}
+
+func newServicePromptDeps(opts *Options) servicePromptDeps {
+	return servicePromptDeps{
+		userTemplates:  opts.UserTemplateStore,
+		answerRenderer: opts.AnswerRenderer,
+		structuredOutput: serviceStructuredOutputDeps{
+			enabled:   opts.StructuredOutputsEnabled,
+			schema:    opts.StructuredOutputSchema,
+			lawSchema: opts.StructuredOutputLawSchema,
+			simSchema: opts.StructuredOutputSimSchema,
+			renderer:  opts.StructuredOutputRenderer,
+		},
+		markdownReplier: opts.MarkdownReplier,
+		personaPrompts:  opts.PersonaPrompts,
+		skillDeveloper:  snapshotSkillDeveloperPrompt(opts.SkillPrompts),
+	}
 }

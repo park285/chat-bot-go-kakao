@@ -14,9 +14,9 @@ func TestQuestionStatusOptionDefaults(t *testing.T) {
 }
 
 func TestNilUsageRepositoryDoesNotBecomeNonNilInterface(t *testing.T) {
-	status := newQuestionStatusDeps(withDefaultOptions(&Options{}))
+	status := newQuestionState(withDefaultOptions(&Options{}))
 
-	if status.usage != nil {
-		t.Fatalf("question usage repository = %#v, want nil", status.usage)
+	if status.Usage != nil {
+		t.Fatalf("question usage repository = %#v, want nil", status.Usage)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -52,7 +53,7 @@ func assertMessagesPrefix(t *testing.T, got, want []cliproxy.Message) {
 }
 
 type partialServiceForTest struct {
-	catalog            sessionCatalog
+	catalog            sessioncmd.Catalog
 	defaultChatModel   string
 	irisClient         replier
 	userPreferences    userPreferencesStore

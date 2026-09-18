@@ -10,8 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
-type replyStageStartedContextKey struct{}
-
 func commandInboxOutcome(
 	cleanupCtx context.Context,
 	service *Service,

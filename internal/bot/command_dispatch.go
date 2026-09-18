@@ -17,6 +17,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/law"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sim"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -268,7 +269,7 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	finishInbox := webhookinbox.BeginManagedChild(ctx)
 	replyStageStarted := new(atomic.Bool)
 
-	ctx = context.WithValue(ctx, replyStageStartedContextKey{}, replyStageStarted)
+	ctx = question.WithReplyStageObserver(ctx, replyStageStarted)
 
 	var finalizeOnce sync.Once
 

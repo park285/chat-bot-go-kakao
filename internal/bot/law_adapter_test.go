@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/law"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -78,7 +79,7 @@ func requireReplyCommandMatchesLawAdapterMeta(t *testing.T, got types.ReplyComma
 	require.Equal(t, meta.RoomID, got.RoomID)
 	require.Equal(t, meta.ThreadID, got.ThreadID)
 	require.Equal(t, meta.ThreadScope, got.ThreadScope)
-	require.Equal(t, replyClientRequestID(meta, "reply", 0), got.ClientRequestID)
+	require.Equal(t, irisreply.ClientRequestID(meta, "reply", 0), got.ClientRequestID)
 }
 
 func TestServiceLawDepsPreserveOptions(t *testing.T) {

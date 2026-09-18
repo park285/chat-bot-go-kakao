@@ -28,8 +28,8 @@ func (r serviceRuntime) HandleQuestionReplyError(ctx context.Context, meta *type
 		_ = r.sendReplyWithPolicy(ctx, meta, r.messages.Get("bot.errors.generation_failed"), types.ReplyPolicy{
 			FailureLog: "send_thread_binding_failure_message_failed",
 		})
-		if r.questionStatus.reportPermanent != nil {
-			r.questionStatus.reportPermanent(ctx)
+		if r.questionStatus.ReportPermanent != nil {
+			r.questionStatus.ReportPermanent(ctx)
 
 			return
 		}
@@ -60,8 +60,8 @@ func (r serviceRuntime) HandleQuestionReplyError(ctx context.Context, meta *type
 		return
 	}
 
-	if r.questionStatus.reportPermanent != nil {
-		r.questionStatus.reportPermanent(ctx)
+	if r.questionStatus.ReportPermanent != nil {
+		r.questionStatus.ReportPermanent(ctx)
 
 		return
 	}

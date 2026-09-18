@@ -71,7 +71,7 @@ func structuredAnswerPayload(t *testing.T, answerBody string) string {
 	t.Helper()
 
 	payload, err := jsonv2.Marshal(map[string]any{
-		"response_mode": answerReplyKind, "answer_body": answerBody, "artifact": nil,
+		"response_mode": testActionAnswer, "answer_body": answerBody, "artifact": nil,
 		"search_status": "not_applicable", "sources": []any{},
 	})
 	if err != nil {

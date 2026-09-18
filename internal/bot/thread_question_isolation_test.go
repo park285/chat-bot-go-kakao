@@ -238,7 +238,7 @@ func TestQuestionCanonicalRootReplayReusesOutboxAndTurn(t *testing.T) {
 
 	outbox := &questionReplayOutbox{replies: make(map[string]usage.StagedReply)}
 
-	svc.questionStatus.usage = outbox
+	svc.questionStatus.Usage = outbox
 
 	for _, root := range []string{questionRootA, "root-b", questionRootA} {
 		meta := messageContextFromIncoming(&types.IncomingMessage{RoomID: captureTestRoomID, UserID: captureTestUserID, ChatLogID: root, CanonicalMessageID: "message:" + root})

@@ -11,6 +11,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 )
 
 func (r serviceRuntime) LawLockTimeout(_ time.Duration) time.Duration {
@@ -81,4 +82,28 @@ var _ law.Runtime = serviceRuntime{}
 
 func newLawPackageController(s *Service) law.Controller {
 	return law.Controller{Deps: lawDepsVal(s)}
+}
+
+type serviceLawDeps struct {
+	provider                *lawbot.Provider
+	systemPrompt            string
+	developerPrompt         string
+	structuredSystemPrompt  string
+	keywordSystemPrompt     string
+	keywordExtractionPrompt string
+	followUpDeveloperPrompt string
+	noResultsMsg            string
+}
+
+func newServiceLawDeps(opts *Options) serviceLawDeps {
+	return serviceLawDeps{
+		provider:                opts.LawProvider,
+		systemPrompt:            opts.LawSystemPrompt,
+		developerPrompt:         opts.LawDeveloperPrompt,
+		structuredSystemPrompt:  opts.LawStructuredSystemPrompt,
+		keywordSystemPrompt:     opts.LawKeywordSystemPrompt,
+		keywordExtractionPrompt: opts.LawKeywordExtractionPrompt,
+		followUpDeveloperPrompt: opts.LawFollowUpDeveloperPrompt,
+		noResultsMsg:            opts.LawNoResultsMsg,
+	}
 }

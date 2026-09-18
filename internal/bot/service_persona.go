@@ -20,7 +20,7 @@ func loadPersonaPreference(ctx context.Context, s *Service, meta *types.MessageC
 		return
 	}
 
-	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.lookupTimeout)
+	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.LookupTimeout)
 	defer cancel()
 
 	personaID, err := s.userPreferences.PersonaID(lookupCtx, meta.UserID)
@@ -59,7 +59,7 @@ func handlePersonaStatus(ctx context.Context, s *Service, meta *types.MessageCon
 		return
 	}
 
-	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.lookupTimeout)
+	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.LookupTimeout)
 	personaID, err := s.userPreferences.PersonaID(lookupCtx, meta.UserID)
 
 	cancel()
@@ -99,7 +99,7 @@ func handlePersonaSet(ctx context.Context, s *Service, meta *types.MessageContex
 		return
 	}
 
-	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.lookupTimeout)
+	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.LookupTimeout)
 	err := s.userPreferences.SetPersonaID(lookupCtx, meta.UserID, personaID)
 
 	cancel()

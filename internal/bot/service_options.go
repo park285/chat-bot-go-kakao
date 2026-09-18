@@ -17,6 +17,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
@@ -141,7 +142,7 @@ type LawOptions struct {
 }
 
 type SessionManagementOptions struct {
-	Catalog            sessionCatalog      // nil이면 세션 관리 비활성화
+	Catalog            sessioncmd.Catalog  // nil이면 세션 관리 비활성화
 	MetadataRepo       sessionMetadataRepo // nil이면 메타데이터 비활성화
 	SessionMaxCount    int                 // 유저별 세션 최대 수 (기본 50)
 	SessionMaxListSize int                 // 세션 목록 최대 항목 수 (기본 20)

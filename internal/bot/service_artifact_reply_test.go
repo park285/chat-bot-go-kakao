@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -18,9 +19,9 @@ func TestGeneratedArtifactClientRequestIDIsDeterministicAndPayloadBound(t *testi
 		Format: artifact.FormatTXT, FileName: "answer.txt", ContentType: "text/plain", Content: []byte("first"),
 	}
 
-	firstID := generatedArtifactClientRequestID(meta, first)
+	firstID := irisreply.ArtifactClientRequestID(meta, first)
 	require.NotEmpty(t, firstID)
-	assert.Equal(t, firstID, generatedArtifactClientRequestID(meta, first.Clone()))
+	assert.Equal(t, firstID, irisreply.ArtifactClientRequestID(meta, first.Clone()))
 
 	changed := first.Clone()
 	if changed == nil {
@@ -28,6 +29,6 @@ func TestGeneratedArtifactClientRequestIDIsDeterministicAndPayloadBound(t *testi
 	}
 
 	changed.Content = []byte("second")
-	assert.NotEqual(t, firstID, generatedArtifactClientRequestID(meta, changed))
+	assert.NotEqual(t, firstID, irisreply.ArtifactClientRequestID(meta, changed))
 	assert.LessOrEqual(t, len(firstID), 160)
 }

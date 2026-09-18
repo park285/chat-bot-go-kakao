@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 )
 
@@ -80,12 +81,12 @@ func TestQuestionUsagePrunePassDrainsOnlyBoundedBatches(t *testing.T) {
 	svc.metrics = metrics
 	svc.logger = slog.New(slog.NewTextHandler(&logs, nil))
 
-	if err := executeQuestionUsagePrunePass(t.Context(), svc, time.Now()); err != nil {
+	if err := svc.questionStatus.ExecutePrunePass(t.Context(), time.Now(), questionUsageLogger(svc), questionUsageObserver(svc)); err != nil {
 		t.Fatalf("executeQuestionUsagePrunePass() error = %v", err)
 	}
 
-	if got := repo.callCount(); got != usagePruneMaxBatches {
-		t.Fatalf("prune batch calls = %d, want bounded %d", got, usagePruneMaxBatches)
+	if got := repo.callCount(); got != 4 {
+		t.Fatalf("prune batch calls = %d, want bounded %d", got, 4)
 	}
 
 	if metrics.saturations != 1 {
@@ -113,7 +114,7 @@ func TestQuestionUsagePrunePassDoesNotSignalSaturationWhenBatchDrains(t *testing
 	svc.metrics = metrics
 	svc.logger = slog.New(slog.NewTextHandler(&logs, nil))
 
-	if err := executeQuestionUsagePrunePass(t.Context(), svc, time.Now()); err != nil {
+	if err := svc.questionStatus.ExecutePrunePass(t.Context(), time.Now(), questionUsageLogger(svc), questionUsageObserver(svc)); err != nil {
 		t.Fatalf("executeQuestionUsagePrunePass() error = %v", err)
 	}
 
@@ -133,7 +134,7 @@ func TestQuestionUsagePrunePassDoesNotSignalSaturationWhenBatchDrains(t *testing
 func TestQuestionUsagePrunerRunsImmediatelyAndPeriodicallyWhileIdle(t *testing.T) {
 	repo := &maintenanceUsageRepo{started: make(chan struct{}, 4)}
 	svc := testUsagePruneService(repo, time.Second)
-	lifecycle := startQuestionUsagePruner(svc, 10*time.Millisecond)
+	lifecycle := svc.questionStatus.StartPruner(questionUsageLogger(svc), questionUsageObserver(svc), 10*time.Millisecond)
 
 	if lifecycle == nil {
 		t.Fatal("startQuestionUsagePruner() = nil")
@@ -147,7 +148,7 @@ func TestQuestionUsagePrunerRunsImmediatelyAndPeriodicallyWhileIdle(t *testing.T
 		}
 	}
 
-	if err := lifecycle.stop(t.Context()); err != nil {
+	if err := lifecycle.Stop(t.Context()); err != nil {
 		t.Fatalf("stop() error = %v", err)
 	}
 }
@@ -158,13 +159,13 @@ func TestServiceCloseContextCancelsAndWaitsForUsagePruner(t *testing.T) {
 
 	svc.serviceAsyncDeps = &serviceAsyncDeps{}
 
-	pruner := startQuestionUsagePruner(svc, time.Hour)
+	pruner := svc.questionStatus.StartPruner(questionUsageLogger(svc), questionUsageObserver(svc), time.Hour)
 
 	if pruner == nil {
 		t.Fatal("startQuestionUsagePruner() = nil")
 	}
 
-	svc.questionStatus.pruner = pruner
+	svc.questionPruner = pruner
 
 	select {
 	case <-repo.started:
@@ -180,19 +181,19 @@ func TestServiceCloseContextCancelsAndWaitsForUsagePruner(t *testing.T) {
 	}
 
 	select {
-	case <-pruner.done:
+	case <-pruner.Done():
 	default:
 		t.Fatal("CloseContext() returned before usage pruner exited")
 	}
 }
 
-func testUsagePruneService(repo questionUsageRepository, timeout time.Duration) *Service {
+func testUsagePruneService(repo question.Repository, timeout time.Duration) *Service {
 	return &Service{
 		serviceCoreDeps: &serviceCoreDeps{},
-		questionStatus: questionStatusDeps{
-			usage:         repo,
-			retentionDays: 30,
-			lookupTimeout: timeout,
+		questionStatus: question.State{
+			Usage:         repo,
+			RetentionDays: 30,
+			LookupTimeout: timeout,
 		},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}

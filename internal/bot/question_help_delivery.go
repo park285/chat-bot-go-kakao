@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func questionHelpClientRequestID(meta *types.MessageContext, part string) string {
-	return replyClientRequestID(meta, "question-help-"+part, 0)
+	return irisreply.ClientRequestID(meta, "question-help-"+part, 0)
 }
 
 func sendQuestionHelpText(ctx context.Context, s *Service, meta *types.MessageContext, message, part string) error {

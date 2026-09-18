@@ -4,6 +4,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -38,15 +39,15 @@ func TestMentionReplyControlsOnlyUsesVisiblePlaceholderAndRawMetadata(t *testing
 }
 
 func TestQuestionStatusNameStripsBidiControlsBeforePlaceholderAndTruncation(t *testing.T) {
-	if got := sanitizedStatusName(&types.MessageContext{SenderName: "테\u202e스트"}); got != "테스트" {
-		t.Fatalf("sanitizedStatusName() = %q, want %q", got, "테스트")
+	if got := question.SanitizedStatusName(&types.MessageContext{SenderName: "테\u202e스트"}); got != "테스트" {
+		t.Fatalf("question.SanitizedStatusName() = %q, want %q", got, "테스트")
 	}
 
-	if got := sanitizedStatusName(&types.MessageContext{SenderName: "\u202d\u202e"}); got != "사용자" {
-		t.Fatalf("sanitizedStatusName() = %q, want placeholder", got)
+	if got := question.SanitizedStatusName(&types.MessageContext{SenderName: "\u202d\u202e"}); got != "사용자" {
+		t.Fatalf("question.SanitizedStatusName() = %q, want placeholder", got)
 	}
 
-	got := sanitizedStatusName(&types.MessageContext{SenderName: "가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하\u202e"})
+	got := question.SanitizedStatusName(&types.MessageContext{SenderName: "가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하\u202e"})
 	if len([]rune(got)) != 40 {
 		t.Fatalf("sanitizedStatusName rune count = %d, want 40", len([]rune(got)))
 	}

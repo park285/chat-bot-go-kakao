@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -49,9 +50,9 @@ func TestStageQuestionReplySkipsUsageLogForThreadBindingError(t *testing.T) {
 			var logs bytes.Buffer
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
 			svc.logger = slog.New(slog.NewTextHandler(&logs, nil))
-			svc.questionStatus = questionStatusDeps{
-				usage:        stageErrorOutbox{stageErr: test.stageErr},
-				writeTimeout: time.Second,
+			svc.questionStatus = question.State{
+				Usage:        stageErrorOutbox{stageErr: test.stageErr},
+				WriteTimeout: time.Second,
 			}
 
 			meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "msg-stage-1"}

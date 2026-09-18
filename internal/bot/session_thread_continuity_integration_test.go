@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
@@ -126,8 +127,8 @@ func TestOpenChatChatLogGraftCannotRebindExactThreadAndQ2RestoresOwnerThroughPos
 	usageRepo := usage.NewRepository(db)
 	service := &Service{
 		serviceCoreDeps: &serviceCoreDeps{},
-		questionStatus: questionStatusDeps{
-			usage: usageRepo, writeTimeout: time.Second,
+		questionStatus: question.State{
+			Usage: usageRepo, WriteTimeout: time.Second,
 		},
 	}
 
@@ -291,8 +292,8 @@ func stageRootOpenedA1(t *testing.T, db *pgxpool.Pool, q1 *types.MessageContext)
 
 	service := &Service{
 		serviceCoreDeps: &serviceCoreDeps{},
-		questionStatus: questionStatusDeps{
-			usage: usage.NewRepository(db), writeTimeout: time.Second,
+		questionStatus: question.State{
+			Usage: usage.NewRepository(db), WriteTimeout: time.Second,
 		},
 	}
 	if _, err := stageQuestionReply(

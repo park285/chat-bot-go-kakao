@@ -59,5 +59,5 @@ func allowQuestionHelpCards(s *Service, meta *types.MessageContext) bool {
 		return false
 	}
 
-	return s.questionStatus.helpCards.Allow(meta.RoomID, meta.UserID)
+	return s.questionStatus.HelpCards.Allow(meta.RoomID, meta.UserID)
 }

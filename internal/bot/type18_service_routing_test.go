@@ -14,6 +14,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
@@ -81,7 +82,7 @@ func TestServiceRejectsType18NonImageWithoutLLMForDirectAndReferencedPaths(t *te
 
 			outbox := &imageNoticeOutbox{}
 
-			svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
+			svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 			testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
 			message := type18ServiceMessage(test.referenced)

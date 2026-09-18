@@ -10,8 +10,10 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -195,4 +197,37 @@ var _ image.Runtime = serviceRuntime{}
 
 func newImagePackageController(s *Service) image.Controller {
 	return image.Controller{Deps: imageDepsVal(s)}
+}
+
+type serviceImageDeps struct {
+	imageGen       ImageGenerator
+	observedImages imageobserved.Repository
+	mediaAssembler *media.Assembler
+	drawStates     draw.StateRepository
+	imageCreator   draw.ImageCreator
+	imageReplier   types.ReplySender
+	quotaEnforcer  *quota.Enforcer
+}
+
+func newServiceImageDeps(opts *Options) (serviceImageDeps, error) {
+	var mediaAssembler *media.Assembler
+
+	if opts.MediaClient != nil {
+		var err error
+
+		mediaAssembler, err = media.NewAssembler(opts.MediaClient)
+		if err != nil {
+			return serviceImageDeps{}, fmt.Errorf("create media assembler: %w", err)
+		}
+	}
+
+	return serviceImageDeps{
+		imageGen:       opts.ImageGen,
+		observedImages: opts.ObservedImageStore,
+		mediaAssembler: mediaAssembler,
+		drawStates:     opts.DrawStateStore,
+		imageCreator:   opts.ImageCreator,
+		imageReplier:   opts.ImageReplier,
+		quotaEnforcer:  opts.QuotaEnforcer,
+	}, nil
 }

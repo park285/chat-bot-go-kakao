@@ -13,6 +13,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/delivery"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
@@ -43,7 +44,7 @@ func TestAuditTimeoutMustPreservePendingStagedRecovery(t *testing.T) {
 	outbox := &auditPendingOutbox{staged: usage.StagedReply{CanonicalMessageID: meta.CanonicalMessageID, RoomID: meta.RoomID, UserID: meta.UserID, ClientRequestID: "audit-staged", ReplyText: "staged answer", Persisted: true}}
 	retries := 0
 
-	svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second, reportFailure: func(context.Context) { retries++ }}
+	svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second, ReportFailure: func(context.Context) { retries++ }}
 
 	jobCtx, cancel := context.WithDeadlineCause(t.Context(), time.Now().Add(-time.Second), workerpool.ErrJobTimeout)
 
@@ -72,7 +73,7 @@ func TestAuditRealAdapterConflictMustBlockOutbox(t *testing.T) {
 	outbox := &auditConflictOutbox{}
 	retries := 0
 
-	svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second, reportFailure: func(context.Context) { retries++ }}
+	svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second, ReportFailure: func(context.Context) { retries++ }}
 
 	meta := &types.MessageContext{RoomID: "audit-room", UserID: "audit-user", CanonicalMessageID: "audit-conflict"}
 	staged := contracts.StagedReply{CanonicalMessageID: meta.CanonicalMessageID, RoomID: meta.RoomID, UserID: meta.UserID, ClientRequestID: "audit-request", ReplyText: "answer", Persisted: true}
@@ -162,7 +163,7 @@ func TestStageCommitUncertaintyKeepsInboxRecoveryUntilExactReplyIsVisible(t *tes
 
 	outbox := &delayedCommitOutbox{}
 
-	service.questionStatus.usage = outbox
+	service.questionStatus.Usage = outbox
 
 	item := webhookinbox.Item{ID: 1, MessageID: "message:commit-uncertain", Message: webhook.Message{Msg: testAskHello, Room: "1", JSON: &webhook.MessageJSON{UserID: "123"}}, Attempts: 1, CreatedAt: time.Now()}
 	store := newWebhookInboxStoreStub(item)

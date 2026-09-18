@@ -12,6 +12,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -48,7 +49,7 @@ func imageReplyClientRequestID(meta *types.MessageContext, imageData []byte) str
 		return ""
 	}
 
-	seed := replyDedupSeed(meta)
+	seed := irisreply.ContentReplyIdentity(meta)
 	if seed == "" {
 		return ""
 	}

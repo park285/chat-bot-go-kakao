@@ -8,6 +8,7 @@ import (
 	"github.com/park285/iris-client-go/v2/iris"
 	"github.com/park285/iris-client-go/v2/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -273,7 +274,7 @@ func TestReplyClientRequestIDSeparatesStablePhasesAndOrdinals(t *testing.T) {
 
 	for _, phase := range []string{"reply", "markdown", "answer", "mention", "draw-accepted", "draw-quota"} {
 		for ordinal := range 2 {
-			id := replyClientRequestID(meta, phase, ordinal)
+			id := irisreply.ClientRequestID(meta, phase, ordinal)
 			if ids[id] {
 				t.Fatalf("colliding phase/ordinal ID %q", id)
 			}
@@ -285,13 +286,13 @@ func TestReplyClientRequestIDSeparatesStablePhasesAndOrdinals(t *testing.T) {
 		}
 	}
 
-	if got := replyClientRequestID(meta, "reply", 0); got != "chatbotgo:v1:message-123:reply:0" {
+	if got := irisreply.ClientRequestID(meta, "reply", 0); got != "chatbotgo:v1:message-123:reply:0" {
 		t.Fatal(got)
 	}
 
 	meta.CanonicalMessageID = "invalid / message"
 
-	id := replyClientRequestID(meta, "reply", 0)
+	id := irisreply.ClientRequestID(meta, "reply", 0)
 
 	if len(id) != 64 || iris.ValidateClientRequestID(id) != nil {
 		t.Fatal(id)

@@ -16,6 +16,7 @@ import (
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -189,7 +190,7 @@ func TestSendStagedAnswerConfirmedCarriesMentionOnMarkdownReply(t *testing.T) {
 func TestLoadQuestionReplyChecksNoticeBeforePendingSessionDeletion(t *testing.T) {
 	outbox := &deletingSessionOutbox{guardErr: usage.ErrSessionDeletionInProgress}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
-	svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
+	svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 
 	_, found, err := loadQuestionReply(t.Context(), svc, &types.MessageContext{
 		CanonicalMessageID: "message:pending-delete", ActiveSessionID: "session-pending-delete", UserID: "user-pending-delete",
@@ -217,10 +218,10 @@ func TestSessionDeletionGuardTerminatesQuestionBeforeGeneration(t *testing.T) {
 			replier := &stubReplier{}
 			retryReports, permanentReports := 0, 0
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
-			svc.questionStatus = questionStatusDeps{
-				usage: outbox, writeTimeout: time.Second,
-				reportFailure:   func(context.Context) { retryReports++ },
-				reportPermanent: func(context.Context) { permanentReports++ },
+			svc.questionStatus = question.State{
+				Usage: outbox, WriteTimeout: time.Second,
+				ReportFailure:   func(context.Context) { retryReports++ },
+				ReportPermanent: func(context.Context) { permanentReports++ },
 			}
 			meta := &types.MessageContext{
 				CanonicalMessageID: "message:" + test.name, ActiveSessionID: "session:" + test.name,
@@ -244,9 +245,9 @@ func TestThreadBindingFailureIsPermanentAfterGeneration(t *testing.T) {
 	retryReports, permanentReports := 0, 0
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
-	svc.questionStatus = questionStatusDeps{
-		reportFailure:   func(context.Context) { retryReports++ },
-		reportPermanent: func(context.Context) { permanentReports++ },
+	svc.questionStatus = question.State{
+		ReportFailure:   func(context.Context) { retryReports++ },
+		ReportPermanent: func(context.Context) { permanentReports++ },
 	}
 
 	(serviceRuntime{Service: svc}).HandleQuestionReplyError(
@@ -298,10 +299,10 @@ func TestHandleQuestionReplyErrorRecordsThreadBindingSQLState(t *testing.T) {
 			replier := &stubReplier{}
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, metrics, Options{})
 			permanentReports := 0
-			svc.questionStatus = questionStatusDeps{
-				usage: blockFailOutbox{}, writeTimeout: time.Second,
-				reportFailure:   func(context.Context) {},
-				reportPermanent: func(context.Context) { permanentReports++ },
+			svc.questionStatus = question.State{
+				Usage: blockFailOutbox{}, WriteTimeout: time.Second,
+				ReportFailure:   func(context.Context) {},
+				ReportPermanent: func(context.Context) { permanentReports++ },
 			}
 
 			(serviceRuntime{Service: svc}).HandleQuestionReplyError(
@@ -323,9 +324,9 @@ func TestHandleQuestionReplyErrorRecordsThreadBindingSQLState(t *testing.T) {
 func TestDeliveryConflictRetriesWhenBlockedStateCannotPersist(t *testing.T) {
 	reports := 0
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
-	svc.questionStatus = questionStatusDeps{
-		usage: blockFailOutbox{}, writeTimeout: time.Second,
-		reportFailure: func(context.Context) { reports++ },
+	svc.questionStatus = question.State{
+		Usage: blockFailOutbox{}, WriteTimeout: time.Second,
+		ReportFailure: func(context.Context) { reports++ },
 	}
 
 	(serviceRuntime{Service: svc}).ReportQuestionDeliveryConflict(t.Context(), &types.MessageContext{
@@ -340,7 +341,7 @@ func TestDeliveryConflictRetriesWhenBlockedStateCannotPersist(t *testing.T) {
 func TestStageQuestionReplySnapshotsSessionDestination(t *testing.T) {
 	outbox := &snapshotOutbox{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
-	svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
+	svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 	meta := &types.MessageContext{
 		CanonicalMessageID: "message:snapshot", UserID: "user-original", RoomID: "room-original",
 		ThreadID: "delivery-thread", ThreadScope: 2, ActiveSessionID: "session-original",
@@ -366,7 +367,7 @@ func TestStageQuestionReplySnapshotsSessionDestination(t *testing.T) {
 func TestStageQuestionReplyNoticeClearsGenerationEffectsAndPreservesKind(t *testing.T) {
 	outbox := &snapshotOutbox{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
-	svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
+	svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 	meta := &types.MessageContext{
 		CanonicalMessageID: "message:notice-snapshot", UserID: noticeTestUserID, RoomID: "notice-room",
 		ThreadID: "notice-thread", ThreadScope: 2, ActiveSessionID: "session-must-not-be-used",
@@ -383,7 +384,7 @@ func TestStageQuestionReplyNoticeClearsGenerationEffectsAndPreservesKind(t *test
 	if outbox.staged.Kind != usage.StagedReplyNotice || outbox.staged.ActiveSessionID != "" || outbox.staged.SessionThreadID != "" {
 		t.Fatalf("staged notice = %#v, want explicit kind without session effects", outbox.staged)
 	}
-	if outbox.staged.ClientRequestID != replyClientRequestID(meta, "reply", 0) {
+	if outbox.staged.ClientRequestID != irisreply.ClientRequestID(meta, "reply", 0) {
 		t.Fatalf("notice request id = %q, want canonical reply id", outbox.staged.ClientRequestID)
 	}
 	converted := stagedReplyToAnswer(result)

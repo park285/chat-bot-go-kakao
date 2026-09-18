@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	mentiondelivery "github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox/delivery"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -30,7 +31,8 @@ type Service struct {
 
 	sim            serviceSimDeps
 	law            serviceLawDeps
-	questionStatus questionStatusDeps
+	questionStatus question.State
+	questionPruner *question.Pruner
 	userLock       userLockDeps
 
 	mentionInboxDelivery *mentiondelivery.Controller
@@ -171,7 +173,7 @@ func buildService(
 		serviceSafetyDeps:    safetyDeps,
 		sim:                  newServiceSimDeps(opts),
 		law:                  newServiceLawDeps(opts),
-		questionStatus:       newQuestionStatusDeps(opts),
+		questionStatus:       newQuestionState(opts),
 		mentionInboxDelivery: mentionDelivery,
 		escalationCtl:        newEscalationController(safetyDeps.escalation, core.metrics, core.logger),
 		downloadImageFn:      image.DownloadImage,
@@ -183,7 +185,7 @@ func buildService(
 
 	service.controllers = buildCommandControllers(service)
 	service.commands = newCommandRouter(service)
-	service.questionStatus.pruner = startQuestionUsagePruner(service, usagePruneInterval)
+	service.questionPruner = service.questionStatus.StartPruner(questionUsageLogger(service), questionUsageObserver(service), question.PruneInterval)
 	service.userLock = userLockDeps{
 		locker:    safetyDeps.userLocker,
 		logger:    core.logger,

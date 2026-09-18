@@ -7,6 +7,7 @@ import (
 	"time"
 
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -17,8 +18,8 @@ func TestQuestionUsageFailOnceRecoveryRecordsOnlyActuallySentAttempt(t *testing.
 	markdown := &stubMarkdownReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{MarkdownReplier: markdown})
 
-	svc.questionStatus.usage = repo
-	svc.questionStatus.lookupTimeout = time.Second
+	svc.questionStatus.Usage = repo
+	svc.questionStatus.LookupTimeout = time.Second
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:durable-1"}
 	controller := answerpipeline.Controller{Deps: answerDepsVal(svc)}
@@ -42,7 +43,7 @@ func TestQuestionUsageFailOnceRecoveryRecordsOnlyActuallySentAttempt(t *testing.
 		t.Fatalf("visible answers = %#v, want retry payload", markdown.commands)
 	}
 
-	wantRequestID := generatedAnswerClientRequestID(meta)
+	wantRequestID := irisreply.AnswerClientRequestID(meta)
 	if markdown.commands[0].ClientRequestID != wantRequestID {
 		t.Fatalf("answer request ID = %q, want stable %q", markdown.commands[0].ClientRequestID, wantRequestID)
 	}
