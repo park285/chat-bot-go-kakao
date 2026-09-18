@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -27,41 +26,40 @@ type compactionPoolSnapshotSource interface {
 }
 
 func buildStackWorkerRegistry(
-	ctx context.Context,
 	cfg *config.Config,
 	botSource workerPoolSnapshotSource,
 	sessionSource compactionPoolSnapshotSource,
 	inboxSource inboxWorkerSnapshotSource,
-) (*workercontract.Registry, error) {
+) (*workercontract.Registry, *workercontract.ProfileFileChecker, error) {
 	if cfg == nil || cfg.WorkerProfile == nil {
-		return nil, errors.New("worker profile is required")
+		return nil, nil, errors.New("worker profile is required")
 	}
 
 	checker := workercontract.NewProfileFileChecker(cfg.WorkerProfile.Loaded, time.Now())
 	registry := workercontract.NewRegistry(cfg.WorkerProfile.Loaded, checker)
 
-	go checker.Run(ctx)
+	// 검증이 끝나기 전에는 goroutine을 시작하지 않는다. App이 성공 경로의 수명을 소유한다.
 
 	for _, workerID := range []string{"command", "draw", "summary"} {
 		_, present := botSource.WorkerPoolSnapshots()[workerID]
 		if !present {
-			return nil, fmt.Errorf("worker %s has no managed pool", workerID)
+			return nil, nil, fmt.Errorf("worker %s has no managed pool", workerID)
 		}
 
 		if err := registry.Register(memoryPoolRegistration(workerID, func() (workerpool.ManagedSnapshot, bool) {
 			snapshot, found := botSource.WorkerPoolSnapshots()[workerID]
 			return snapshot, found
 		}, workerID == "command")); err != nil {
-			return nil, fmt.Errorf("register %s worker: %w", workerID, err)
+			return nil, nil, fmt.Errorf("register %s worker: %w", workerID, err)
 		}
 	}
 
 	if _, present := sessionSource.CompactionPoolSnapshot(); !present {
-		return nil, errors.New("worker compaction has no managed pool")
+		return nil, nil, errors.New("worker compaction has no managed pool")
 	}
 
 	if err := registry.Register(memoryPoolRegistration("compaction", sessionSource.CompactionPoolSnapshot, false)); err != nil {
-		return nil, fmt.Errorf("register compaction worker: %w", err)
+		return nil, nil, fmt.Errorf("register compaction worker: %w", err)
 	}
 
 	if err := registry.Register(workercontract.Registration{
@@ -74,14 +72,14 @@ func buildStackWorkerRegistry(
 		QueueSnapshot:     inboxSource.WorkerQueueSnapshot,
 		TotalsSnapshot:    inboxSource.WorkerTotalsSnapshot,
 	}); err != nil {
-		return nil, fmt.Errorf("register webhook inbox worker: %w", err)
+		return nil, nil, fmt.Errorf("register webhook inbox worker: %w", err)
 	}
 
 	if err := registry.Seal(); err != nil {
-		return nil, fmt.Errorf("seal stack worker registry: %w", err)
+		return nil, nil, fmt.Errorf("seal stack worker registry: %w", err)
 	}
 
-	return registry, nil
+	return registry, checker, nil
 }
 
 func memoryPoolRegistration(workerID string, snapshot func() (workerpool.ManagedSnapshot, bool), perJobDeadline bool) workercontract.Registration {

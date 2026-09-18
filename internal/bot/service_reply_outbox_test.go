@@ -383,7 +383,7 @@ func TestStageQuestionReplyNoticeClearsGenerationEffectsAndPreservesKind(t *test
 	if outbox.staged.Kind != usage.StagedReplyNotice || outbox.staged.ActiveSessionID != "" || outbox.staged.SessionThreadID != "" {
 		t.Fatalf("staged notice = %#v, want explicit kind without session effects", outbox.staged)
 	}
-	if outbox.staged.ClientRequestID != replyClientRequestID(meta, "reply", notice) {
+	if outbox.staged.ClientRequestID != replyClientRequestID(meta, "reply", 0) {
 		t.Fatalf("notice request id = %q, want canonical reply id", outbox.staged.ClientRequestID)
 	}
 	converted := stagedReplyToAnswer(result)

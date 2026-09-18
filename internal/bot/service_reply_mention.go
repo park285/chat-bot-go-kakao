@@ -24,6 +24,7 @@ func mentionReplyCommand(meta *types.MessageContext, canonicalNickname string) (
 
 	cmd := replyCommand(meta, "@"+visibleNickname+" ")
 
+	cmd.ClientRequestID = replyClientRequestID(meta, "mention", 0)
 	cmd.Mention = target
 
 	return cmd, true

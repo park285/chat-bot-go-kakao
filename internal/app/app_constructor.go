@@ -73,7 +73,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	bindWebhookSignatureDiagnostics(metrics, wh)
 
-	workerRegistry, err := buildStackWorkerRegistry(ctx, cfg, botRuntime.Service, bundle.sessionStore, inboxRuntime)
+	workerRegistry, checker, err := buildStackWorkerRegistry(cfg, botRuntime.Service, bundle.sessionStore, inboxRuntime)
 	if err != nil {
 		return nil, fail("build stack worker registry", err)
 	}
@@ -83,6 +83,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, inboxRuntime, botRuntime, metrics, bundle.quotaPool, bundle.metadataPool)
 
 	app.workerRegistry = workerRegistry
+	app.startWorkerProfileChecker(ctx, checker)
 	startAppBackgroundLoops(ctx, app, cfg, bundle, valkeyClient, logger, metrics)
 
 	return app, nil

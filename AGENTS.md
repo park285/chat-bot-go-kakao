@@ -1,6 +1,6 @@
 # ChatBotGo repository guidance
 
-These rules apply across agent runtimes; Claude Code additions belong in untracked local `CLAUDE.md`. In an iris-stack checkout, also read `../AGENTS.md`. Use `docs/IMPLEMENTATION.md` for architecture.
+These rules apply across agent runtimes; Claude Code additions belong in untracked local `CLAUDE.md`. In an iris-stack checkout, also read `../AGENTS.md`. Use tracked `README.md` for architecture and `docs/current/LONG_TERM_MEMORY_RETIREMENT.md` for the boundary between retired long-term memory and current session context.
 
 ## Ownership and contracts
 

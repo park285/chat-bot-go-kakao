@@ -218,7 +218,7 @@ func TestMessageContextLeavesNonOpenChatWithoutThreadWhenNoThreadSignal(t *testi
 	}
 }
 
-func TestReplyCommandDerivesClientRequestIDFromChatLogIDAndPayload(t *testing.T) {
+func TestReplyCommandDerivesClientRequestIDFromChatLogIDWithoutPayload(t *testing.T) {
 	t.Parallel()
 
 	meta := &types.MessageContext{
@@ -238,8 +238,8 @@ func TestReplyCommandDerivesClientRequestIDFromChatLogIDAndPayload(t *testing.T)
 		t.Fatalf("ClientRequestID = %q then %q, want stable id", first.ClientRequestID, second.ClientRequestID)
 	}
 
-	if first.ClientRequestID == changed.ClientRequestID {
-		t.Fatalf("ClientRequestID = %q, want payload-sensitive id", first.ClientRequestID)
+	if first.ClientRequestID != changed.ClientRequestID {
+		t.Fatalf("ClientRequestID = %q, want payload-independent id", first.ClientRequestID)
 	}
 }
 
@@ -256,42 +256,45 @@ func TestReplyCommandLegacyChatLogIDIsRoomScoped(t *testing.T) {
 	}
 }
 
-func TestReplyCommandFallbackClientRequestIDWhenNoChatLogID(t *testing.T) {
+func TestReplyCommandDoesNotInventIdentityFromUserOrThread(t *testing.T) {
 	t.Parallel()
 
-	base := &types.MessageContext{
-		RoomID:   captureTestRoomID,
-		UserID:   captureTestUserID,
-		ThreadID: "thread-1",
+	meta := &types.MessageContext{RoomID: "room", UserID: "user", ThreadID: "thread"}
+	if got := replyCommand(meta, "first").ClientRequestID; got != "" {
+		t.Fatalf("missing message identity generated ID %q", got)
+	}
+}
+
+func TestReplyClientRequestIDSeparatesStablePhasesAndOrdinals(t *testing.T) {
+	t.Parallel()
+
+	meta := &types.MessageContext{CanonicalMessageID: "message-123"}
+	ids := map[string]bool{}
+
+	for _, phase := range []string{"reply", "markdown", "answer", "mention", "draw-accepted", "draw-quota"} {
+		for ordinal := range 2 {
+			id := replyClientRequestID(meta, phase, ordinal)
+			if ids[id] {
+				t.Fatalf("colliding phase/ordinal ID %q", id)
+			}
+
+			ids[id] = true
+			if err := iris.ValidateClientRequestID(id); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 
-	first := replyCommand(base, testActionAnswer)
-	if first.ClientRequestID == "" {
-		t.Fatal("fallback ClientRequestID is empty, want dedup id when chatLogId absent")
+	if got := replyClientRequestID(meta, "reply", 0); got != "chatbotgo:v1:message-123:reply:0" {
+		t.Fatal(got)
 	}
 
-	second := replyCommand(base, testActionAnswer)
-	if first.ClientRequestID != second.ClientRequestID {
-		t.Fatalf("ClientRequestID = %q then %q, want retry-stable id", first.ClientRequestID, second.ClientRequestID)
-	}
+	meta.CanonicalMessageID = "invalid / message"
 
-	if changed := replyCommand(base, "different answer"); changed.ClientRequestID == first.ClientRequestID {
-		t.Fatalf("ClientRequestID = %q, want payload-sensitive id", first.ClientRequestID)
-	}
+	id := replyClientRequestID(meta, "reply", 0)
 
-	otherUser := &types.MessageContext{RoomID: captureTestRoomID, UserID: "other-user", ThreadID: "thread-1"}
-	if replyCommand(otherUser, testActionAnswer).ClientRequestID == first.ClientRequestID {
-		t.Fatal("distinct user produced same dedup id, want user-distinct fallback")
-	}
-
-	withChatLog := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: "thread-1", ChatLogID: "3796822474849894401"}
-	if replyCommand(withChatLog, testActionAnswer).ClientRequestID == first.ClientRequestID {
-		t.Fatal("fallback id collided with chatLogId-based id, want namespace separation")
-	}
-
-	noRoom := &types.MessageContext{UserID: captureTestUserID}
-	if id := replyCommand(noRoom, testActionAnswer).ClientRequestID; id != "" {
-		t.Fatalf("ClientRequestID = %q with no room/chatLogId, want empty (no-dedup)", id)
+	if len(id) != 64 || iris.ValidateClientRequestID(id) != nil {
+		t.Fatal(id)
 	}
 }
 

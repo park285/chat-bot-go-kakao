@@ -220,13 +220,13 @@ func (d *questionStatusDeps) stageReply(ctx context.Context, logger *slog.Logger
 	staged.RoomID = meta.RoomID
 	staged.ThreadID, staged.ThreadScope = meta.OutboundThread()
 	if staged.Kind == usage.StagedReplyNotice {
-		staged.ClientRequestID = replyClientRequestID(meta, "reply", staged.ReplyText)
+		staged.ClientRequestID = replyClientRequestID(meta, "reply", 0)
 		staged.ActiveSessionID = ""
 		staged.SessionThreadID = ""
 	} else if staged.Artifact != nil {
 		staged.ClientRequestID = generatedArtifactClientRequestID(meta, staged.Artifact)
 	} else {
-		staged.ClientRequestID = generatedAnswerClientRequestID(meta, staged.ReplyText)
+		staged.ClientRequestID = generatedAnswerClientRequestID(meta)
 	}
 	if staged.Kind != usage.StagedReplyNotice {
 		staged.ActiveSessionID = meta.ActiveSessionID

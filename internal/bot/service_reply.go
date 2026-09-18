@@ -3,6 +3,7 @@ package bot
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,7 +12,6 @@ import (
 
 	iris "github.com/park285/iris-client-go/v2/iris"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
-	stringutil "github.com/park285/shared-go/v2/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
@@ -30,7 +30,7 @@ func replyCommand(meta *types.MessageContext, message string) types.ReplyCommand
 	return types.ReplyCommand{
 		RoomID:          meta.RoomID,
 		Message:         message,
-		ClientRequestID: replyClientRequestID(meta, "reply", message),
+		ClientRequestID: replyClientRequestID(meta, "reply", 0),
 		ThreadID:        threadID,
 		ThreadScope:     threadScope,
 	}
@@ -125,47 +125,24 @@ func mapDeliveryOutcome(outcome irisreply.DeliveryOutcome) contracts.DeliveryOut
 	return contracts.DeliveryUnknown
 }
 
-func replyClientRequestID(meta *types.MessageContext, kind, payload string) string {
+// ID는 본문/시각/시도 횟수를 포함하지 않는다. 별개 발화는 명시적 phase와 ordinal로 구분한다.
+func replyClientRequestID(meta *types.MessageContext, phase string, ordinal int) string {
 	if meta == nil {
 		return ""
 	}
-
-	seed := replyDedupSeed(meta)
-	if seed == "" {
-		return ""
+	messageID := strings.TrimSpace(meta.CanonicalMessageID)
+	if messageID == "" {
+		roomID, chatLogID := strings.TrimSpace(meta.RoomID), strings.TrimSpace(meta.ChatLogID)
+		if roomID == "" || chatLogID == "" {
+			return ""
+		}
+		messageID = fmt.Sprintf("%x", sha256.Sum256([]byte(roomID+"\x1f"+chatLogID)))
 	}
-
-	parts := []string{
-		"chatbotgo",
-		stringutil.TruncatedLogHash(seed),
-		strings.TrimSpace(kind),
-		stringutil.TruncatedLogHash(payload),
+	candidate := strings.Join([]string{"chatbotgo", "v1", messageID, phase, strconv.Itoa(ordinal)}, ":")
+	if iris.ValidateClientRequestID(candidate) != nil {
+		return fmt.Sprintf("%x", sha256.Sum256([]byte(candidate)))
 	}
-
-	return strings.Join(parts, ":")
-}
-
-func replyDedupSeed(meta *types.MessageContext) string {
-	if canonicalMessageID := strings.TrimSpace(meta.CanonicalMessageID); canonicalMessageID != "" {
-		return "canonical\x1f" + canonicalMessageID
-	}
-
-	roomID := strings.TrimSpace(meta.RoomID)
-	if roomID == "" {
-		return ""
-	}
-
-	if chatLogID := strings.TrimSpace(meta.ChatLogID); chatLogID != "" {
-		return strings.Join([]string{"chatlog", roomID, chatLogID}, "\x1f")
-	}
-
-	return strings.Join([]string{
-		"fb",
-		roomID,
-		strings.TrimSpace(meta.UserID),
-		strings.TrimSpace(meta.ThreadID),
-		strconv.Itoa(meta.ThreadScope),
-	}, "\x1f")
+	return candidate
 }
 
 func (s *Service) sendAnswer(ctx context.Context, meta *types.MessageContext, answer string, mention bool) bool {
@@ -175,7 +152,7 @@ func (s *Service) sendAnswer(ctx context.Context, meta *types.MessageContext, an
 }
 
 func sendAnswerConfirmedWithMention(ctx context.Context, s *Service, meta *types.MessageContext, answer string, mention bool) (contracts.DeliveryOutcome, bool) {
-	staged := contracts.StagedReply{ReplyText: answer, ClientRequestID: generatedAnswerClientRequestID(meta, answer)}
+	staged := contracts.StagedReply{ReplyText: answer, ClientRequestID: generatedAnswerClientRequestID(meta)}
 	if meta != nil {
 		staged.RoomID = meta.RoomID
 		staged.ThreadID, staged.ThreadScope = meta.OutboundThread()
@@ -184,16 +161,8 @@ func sendAnswerConfirmedWithMention(ctx context.Context, s *Service, meta *types
 	return sendStagedAnswerConfirmed(ctx, s, meta, staged, mention)
 }
 
-func generatedAnswerClientRequestID(meta *types.MessageContext, payload string) string {
-	if meta == nil {
-		return ""
-	}
-
-	if canonical := strings.TrimSpace(meta.CanonicalMessageID); canonical != "" {
-		return strings.Join([]string{"chatbotgo", stringutil.TruncatedLogHash(canonical), answerReplyKind}, ":")
-	}
-
-	return replyClientRequestID(meta, answerReplyKind, payload)
+func generatedAnswerClientRequestID(meta *types.MessageContext) string {
+	return replyClientRequestID(meta, answerReplyKind, 0)
 }
 
 func (s *Service) renderAnswerOutput(answer string) string {
@@ -256,7 +225,7 @@ func logGuardBlock(logger *slog.Logger, meta *types.MessageContext, blocked *pro
 }
 
 func (s *Service) sendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
-	return s.applyReplyPolicy(s.sendReply(ctx, meta, message), meta, policy)
+	return s.applyReplyPolicy(s.sendReply(ctx, meta, message, policy.RequestPhase), meta, policy)
 }
 
 func (s *Service) sendMarkdownReplyWithPolicy(ctx context.Context, meta *types.MessageContext, markdown string, policy types.ReplyPolicy) {
@@ -290,10 +259,14 @@ func (s *Service) applyReplyPolicy(err error, meta *types.MessageContext, policy
 	return false
 }
 
-func (s *Service) sendReply(ctx context.Context, meta *types.MessageContext, message string) error {
+func (s *Service) sendReply(ctx context.Context, meta *types.MessageContext, message, phase string) error {
 	replyCtx := replyContext(ctx)
 
-	outcome, err := s.irisClient.SendReplyConfirmed(replyCtx, replyCommand(meta, message))
+	command := replyCommand(meta, message)
+	if phase != "" {
+		command.ClientRequestID = replyClientRequestID(meta, phase, 0)
+	}
+	outcome, err := s.irisClient.SendReplyConfirmed(replyCtx, command)
 	if err != nil {
 		return fmt.Errorf("send iris reply: %w", err)
 	}
@@ -311,7 +284,7 @@ func (s *Service) sendMarkdownReply(ctx context.Context, meta *types.MessageCont
 
 	if meta != nil {
 		cmd.RoomID = meta.RoomID
-		cmd.ClientRequestID = replyClientRequestID(meta, "markdown", markdown)
+		cmd.ClientRequestID = replyClientRequestID(meta, "markdown", 0)
 		cmd.ThreadID, cmd.ThreadScope = meta.OutboundThread()
 		cmd.OpenChat = isOpenChatContext(meta)
 	}

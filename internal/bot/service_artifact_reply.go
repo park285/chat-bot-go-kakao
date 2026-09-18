@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"strconv"
 	"strings"
 
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
@@ -105,4 +106,28 @@ func generatedArtifactClientRequestID(meta *types.MessageContext, prepared *arti
 		"artifact",
 		hex.EncodeToString(sum[:8]),
 	}, ":")
+}
+
+// 이미지/파일의 기존 content-bound identity와 저장된 재전송 계약을 보존한다.
+func replyDedupSeed(meta *types.MessageContext) string {
+	if canonicalMessageID := strings.TrimSpace(meta.CanonicalMessageID); canonicalMessageID != "" {
+		return "canonical\x1f" + canonicalMessageID
+	}
+
+	roomID := strings.TrimSpace(meta.RoomID)
+	if roomID == "" {
+		return ""
+	}
+
+	if chatLogID := strings.TrimSpace(meta.ChatLogID); chatLogID != "" {
+		return strings.Join([]string{"chatlog", roomID, chatLogID}, "\x1f")
+	}
+
+	return strings.Join([]string{
+		"fb",
+		roomID,
+		strings.TrimSpace(meta.UserID),
+		strings.TrimSpace(meta.ThreadID),
+		strconv.Itoa(meta.ThreadScope),
+	}, "\x1f")
 }

@@ -10,7 +10,7 @@ import (
 )
 
 func questionHelpClientRequestID(meta *types.MessageContext, part string) string {
-	return replyClientRequestID(meta, "question-help", part)
+	return replyClientRequestID(meta, "question-help-"+part, 0)
 }
 
 func sendQuestionHelpText(ctx context.Context, s *Service, meta *types.MessageContext, message, part string) error {

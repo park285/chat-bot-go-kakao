@@ -42,7 +42,7 @@ func TestQuestionUsageFailOnceRecoveryRecordsOnlyActuallySentAttempt(t *testing.
 		t.Fatalf("visible answers = %#v, want retry payload", markdown.commands)
 	}
 
-	wantRequestID := generatedAnswerClientRequestID(meta, "payload-independent")
+	wantRequestID := generatedAnswerClientRequestID(meta)
 	if markdown.commands[0].ClientRequestID != wantRequestID {
 		t.Fatalf("answer request ID = %q, want stable %q", markdown.commands[0].ClientRequestID, wantRequestID)
 	}

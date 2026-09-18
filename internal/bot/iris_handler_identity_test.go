@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v2/webhook"
-	stringutil "github.com/park285/shared-go/v2/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
@@ -66,7 +65,7 @@ func TestIrisMessageHandlerSeededIdentityReachesService(t *testing.T) {
 		t.Fatalf("reply commands = %d, want 1", len(replier.commands))
 	}
 
-	want := strings.Join([]string{"chatbotgo", stringutil.TruncatedLogHash(identity), answerReplyKind}, ":")
+	want := "chatbotgo:v1:" + identity + ":answer:0"
 	if got := replier.commands[0].ClientRequestID; got != want {
 		t.Fatalf("ClientRequestID = %q, want identity-derived %q", got, want)
 	}

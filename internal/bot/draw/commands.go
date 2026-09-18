@@ -189,7 +189,8 @@ func (s Controller) executeDrawJob(
 	}
 
 	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get(acceptedMessageKey), types.ReplyPolicy{
-		FailureLog: "send_draw_edit_accepted_message_failed",
+		FailureLog:   "send_draw_edit_accepted_message_failed",
+		RequestPhase: "draw-accepted",
 	})
 
 	state.providerAttempted = true

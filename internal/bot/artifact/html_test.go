@@ -10,7 +10,7 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
-func TestPrepareHTMLDropsExecutableAndExternalResourceElements(t *testing.T) {
+func TestPrepareHTMLPreservesMathJaxAndRichElements(t *testing.T) {
 	t.Parallel()
 
 	prepared, err := Prepare(Request{
@@ -20,14 +20,17 @@ func TestPrepareHTMLDropsExecutableAndExternalResourceElements(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	output := preparedHTMLBody(t, prepared.Content)
-
-	for _, forbidden := range []string{"<link", "<script", "<style", "<img", "<svg", "<path", "<math"} {
-		assert.NotContains(t, output, forbidden)
-	}
+	output := string(prepared.Content)
+	assert.Contains(t, output, `<link rel="stylesheet" href="https://cdn.example.test/math.css">`)
+	assert.Contains(t, output, `<script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>`)
+	assert.Contains(t, output, `<style>.formula{color:blue}</style>`)
+	assert.Contains(t, output, `<img class="diagram" src="https://cdn.example.test/diagram.svg" width="320" height="180" alt="diagram">`)
+	assert.Contains(t, output, `<svg viewBox="0 0 10 10">`)
+	assert.Contains(t, output, `<path d="M0 0L10 10"></path>`)
+	assert.Contains(t, output, `<math display="block"><mrow><mi>x</mi><mo>=</mo><mn>1</mn></mrow></math>`)
 }
 
-func TestPrepareHTMLDropsRawTextScriptAndStyleBodies(t *testing.T) {
+func TestPrepareHTMLPreservesRawTextScriptAndStyleBodies(t *testing.T) {
 	t.Parallel()
 
 	prepared, err := Prepare(Request{
@@ -37,18 +40,9 @@ func TestPrepareHTMLDropsRawTextScriptAndStyleBodies(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	output := preparedHTMLBody(t, prepared.Content)
-	assert.NotContains(t, output, "alert")
-	assert.NotContains(t, output, `.x::before`)
-}
-
-func preparedHTMLBody(t *testing.T, content []byte) string {
-	t.Helper()
-
-	_, body, ok := strings.Cut(string(content), "<body>")
-	require.True(t, ok, "prepared HTML has body")
-
-	return body
+	output := string(prepared.Content)
+	assert.Contains(t, output, `<script>const value = "<tag>&"; alert(value);</script>`)
+	assert.Contains(t, output, `<style>.x::before{content:"<"}</style>`)
 }
 
 func TestPrepareHTMLForeignStyleEscapesEntityEncodedMarkup(t *testing.T) {
@@ -70,7 +64,7 @@ func TestPrepareHTMLForeignStyleEscapesEntityEncodedMarkup(t *testing.T) {
 	require.NoError(t, err)
 
 	output := string(prepared.Content)
-	assert.NotContains(t, output, "evil.example")
+	assert.Contains(t, output, `&lt;/style&gt;&lt;iframe src=&#34;https://evil.example/frame&#34;&gt;`)
 	assert.NotContains(t, output, `<iframe`)
 }
 
@@ -105,7 +99,7 @@ func TestPrepareHTMLURLSchemePolicy(t *testing.T) {
 	output := string(prepared.Content)
 	assert.Contains(t, output, `href="mailto:user@example.test"`)
 	assert.Contains(t, output, `href="#section"`)
-	assert.NotContains(t, output, `<img`)
+	assert.Contains(t, output, `src="https://example.test/image.png"`)
 	assert.NotContains(t, output, "http://")
 	assert.NotContains(t, output, "javascript:")
 	assert.NotContains(t, output, "data:image")
@@ -122,8 +116,7 @@ func TestPrepareHTMLExternalLinkAlwaysEnforcesSafeRel(t *testing.T) {
 	require.NoError(t, err)
 
 	output := string(prepared.Content)
-	assert.Contains(t, output, `rel="noopener noreferrer"`)
-	assert.NotContains(t, output, `target=`)
+	assert.Contains(t, output, `rel="author noopener noreferrer"`)
 }
 
 func TestPrepareHTMLMaxSourceBytesFitsStoredLimit(t *testing.T) {

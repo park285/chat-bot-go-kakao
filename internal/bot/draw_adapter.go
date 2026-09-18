@@ -6,7 +6,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/park285/shared-go/v2/pkg/stringutil"
 
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
@@ -47,8 +50,18 @@ func imageReplyCommandWithMIME(meta *types.MessageContext, imageData []byte, mim
 }
 
 func imageReplyClientRequestID(meta *types.MessageContext, imageData []byte) string {
+	if meta == nil {
+		return ""
+	}
+
+	seed := replyDedupSeed(meta)
+	if seed == "" {
+		return ""
+	}
+
 	sum := sha256.Sum256(imageData)
-	return replyClientRequestID(meta, "image", hex.EncodeToString(sum[:]))
+
+	return strings.Join([]string{"chatbotgo", stringutil.TruncatedLogHash(seed), "image", stringutil.TruncatedLogHash(hex.EncodeToString(sum[:]))}, ":")
 }
 
 func drawReserveQuotaAdapter(s *Service) func(context.Context, string) (draw.QuotaReservation, *draw.QuotaExceeded, bool, error) {

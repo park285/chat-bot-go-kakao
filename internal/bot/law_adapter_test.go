@@ -73,11 +73,12 @@ func richLawAdapterMessageContext() *types.MessageContext {
 
 func requireReplyCommandMatchesLawAdapterMeta(t *testing.T, got types.ReplyCommand, meta *types.MessageContext, message string) {
 	t.Helper()
+	require.Equal(t, message, got.Message)
 
 	require.Equal(t, meta.RoomID, got.RoomID)
 	require.Equal(t, meta.ThreadID, got.ThreadID)
 	require.Equal(t, meta.ThreadScope, got.ThreadScope)
-	require.Equal(t, replyClientRequestID(meta, "reply", message), got.ClientRequestID)
+	require.Equal(t, replyClientRequestID(meta, "reply", 0), got.ClientRequestID)
 }
 
 func TestServiceLawDepsPreserveOptions(t *testing.T) {
