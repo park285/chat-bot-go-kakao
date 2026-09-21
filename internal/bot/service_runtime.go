@@ -90,7 +90,8 @@ func (s *Service) CloseContext(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-//nolint:gocyclo // durable notice preflight를 기존 command routing 앞에서 한 번만 분기한다.
+// HandleIncoming은 장문 원문을 검증·복원한 뒤 명령 처리와 응답 전송을 수행한다.
+// 입력 객체는 변경하지 않으며 복원 실패 시 잘린 내용으로 명령을 실행하지 않는다.
 func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage) {
 	if msg == nil {
 		return
@@ -103,6 +104,17 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage
 	s.observeIncomingRoom(ctx, msg)
 
 	meta := messageContextFromIncoming(msg)
+	parsed := parse.ParseCommand(msg.Text)
+	msg, restored := s.restoreLongText(ctx, msg, meta, parsed)
+
+	if !restored {
+		return
+	}
+
+	s.handleIncomingCommand(ctx, msg, meta)
+}
+
+func (s *Service) handleIncomingCommand(ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext) {
 	parsed := parse.ParseCommand(msg.Text)
 
 	meta.QuestionProgressEligible = parsed.Accepted && parsed.Kind == parse.CommandAsk

@@ -8,6 +8,17 @@
 
 ## 질문 상태와 쓰레드 답장
 
+Kakao가 type=1 장문을 미리보기로 전달한 경우, 봇은 기존 Iris 이벤트 조회로 동일한
+방·사용자·메시지·source generation을 확인하고 `sd=true` 첨부의 전체 텍스트를 복원한 뒤
+명령을 파싱합니다. 복원은 15초·256 KiB로 제한되며, Kakao CDN의 `longtext/plain` 응답과
+선언 크기·UTF-8·미리보기 prefix 일치를 검사합니다. 실패하면 내용을 나누어 다시 보내라는
+안내를 보내고 잘린 질문으로 답변을 생성하지 않습니다. 원문에도 기존 prompt guard와
+모델 입력 토큰 검사를 적용합니다.
+
+`!요약`은 진행 안내와 최종 결과를 별도 응답 ID로 보냅니다. 최근 7일·최대 1,000건과
+개별 메시지의 1,024자 요약 입력 제한은 유지하며, 이전 요약 cursor 이후 1,000건이
+꽉 차도 최초 페이지부터 처리해 다음 요약이 그 이후부터 이어지도록 합니다.
+
 `!질문`, `!도움`, `!도움 질문`은 쓰레드 답장, 오늘 이미지 사용량과 질문 토큰을 보여주는 개인화 상태 카드와 기본 → 세션·사용자 → 이미지·도구 순서의 정적 명령어 카드 3장을 전송합니다. 이미지 응답을 사용할 수 없으면 전체 명령어를 텍스트로 표시합니다. 정적 카드는 이미지 생성이나 일일 이미지 한도를 사용하지 않습니다. Ledger는 canonical message별로 최종 출력 검증을 통과한 `!질문` 또는 이미지 분석 최종 생성 1건만 기록하며 답변 본문이나 전달 target은 저장하지 않습니다. 전송 전 임시 outbox에는 검증·렌더링된 정확한 답변, session 저장용 답변, 전달 target/key, token usage와 model만 저장하고 prompt는 저장하지 않습니다. Iris의 `handoff_completed`가 확인되면 usage와 outbox 전달 상태를 함께 확정하고, session 반영 뒤 본문을 삭제합니다. 완료되지 않은 임시 본문과 이미 수렴한 session turn application도 `AI_USAGE_RETENTION_DAYS` 경계에서 제한된 batch로 정리하되, `iris_webhook_inbox`가 `pending`, `processing`인 canonical message는 재시도와 idempotency를 위해 계속 보존합니다. 법령, 시뮬레이션, 이미지 생성, 백그라운드 모델 호출은 이 usage 범위에서 제외됩니다.
 
 이미지 분석의 vision·file·download 준비 실패 안내도 `question_reply_outbox.reply_kind = 'notice'`로 전송 전에 저장합니다. notice는 같은 canonical message의 최초 본문·전달 target·client request ID를 복원하며 이미지 재조회나 모델 생성, mention, session turn·metadata, token usage를 만들지 않습니다. `0039_question_reply_notice_kind.sql`은 기존 행을 `answer`로 유지하는 additive migration이지만 required schema를 25열로 변경합니다. 구 binary는 새 kind를 읽지 못하므로 migration 이후 혼합 실행과 단순 rollback은 지원하지 않으며, 별도 역 migration과 old-reader 검증 없이 새 binary로 roll-forward해야 합니다.

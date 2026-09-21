@@ -321,7 +321,7 @@ func TestDownloadImageWithClient_RespectsContextByteLimit(t *testing.T) {
 	}))
 	defer server.Close()
 
-	ctx := withImageDownloadByteLimit(t.Context(), 5)
+	ctx := WithDownloadByteLimit(t.Context(), 5)
 	_, err := DownloadImageWithClient(ctx, server.URL+"/img.png", &http.Client{Timeout: 5 * time.Second})
 
 	if err == nil || !strings.Contains(err.Error(), "image exceeds 5 bytes") {

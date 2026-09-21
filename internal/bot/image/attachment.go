@@ -46,7 +46,9 @@ var ImageHTTPClient = &http.Client{
 
 type imageDownloadByteLimitContextKey struct{}
 
-func withImageDownloadByteLimit(ctx context.Context, maxBytes int) context.Context {
+// WithDownloadByteLimit은 미디어 다운로드에 기본 20 MiB보다 작은 양의 바이트 상한을 적용한다.
+// 범위 밖 값은 기존 기본 상한을 유지하며, 반환 context는 다운로드 요청에 전달해야 한다.
+func WithDownloadByteLimit(ctx context.Context, maxBytes int) context.Context {
 	if maxBytes <= 0 || maxBytes >= MaxImageDownloadSize {
 		return ctx
 	}

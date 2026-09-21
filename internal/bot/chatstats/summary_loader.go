@@ -48,7 +48,7 @@ func (c Controller) loadChatSummaryMessages(ctx context.Context, meta *types.Mes
 		rebaseCursor = rebase
 	}
 
-	messages, _, err := c.fetchSinglePage(ctx, meta, roomID, scope, chatSummaryPageCursor{})
+	messages, err := c.fetchSinglePage(ctx, meta, roomID, scope, chatSummaryPageCursor{})
 	if err != nil {
 		return nil, false, fmt.Errorf("load latest chat summary messages: %w", err)
 	}
@@ -69,51 +69,42 @@ func filterChatSummaryRecency(messages []iris.RecentMessage, minCreatedAt int64)
 }
 
 func (c Controller) tryIncrementalFetch(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, bool, error) {
-	messages, pageFull, err := c.fetchSinglePage(ctx, meta, roomID, scope, pageCursor)
+	messages, err := c.fetchSinglePage(ctx, meta, roomID, scope, pageCursor)
 	if err != nil {
 		return nil, false, false, fmt.Errorf("load chat summary messages after cursor: %w", err)
 	}
 
-	if len(messages) > 0 && !pageFull {
+	// afterId는 오름차순이다. 꽉 찬 첫 페이지도 처리해야 미요약 구간을 건너뛰지 않는다.
+	if len(messages) > 0 {
 		return messages, true, false, nil
 	}
 
-	if len(messages) == 0 {
-		fallback, err := c.shouldFallbackChatSummaryCursorToLatest(ctx, roomID, scope, pageCursor.id)
-		if err != nil {
-			return nil, false, false, fmt.Errorf("check chat summary cursor fallback: %w", err)
-		}
-
-		if !fallback {
-			return nil, true, false, nil
-		}
-
-		return nil, false, true, nil
+	fallback, err := c.shouldFallbackChatSummaryCursorToLatest(ctx, roomID, scope, pageCursor.id)
+	if err != nil {
+		return nil, false, false, fmt.Errorf("check chat summary cursor fallback: %w", err)
 	}
 
-	return nil, false, false, nil
+	return nil, !fallback, fallback, nil
 }
 
-func (c Controller) fetchSinglePage(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, error) {
+func (c Controller) fetchSinglePage(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, error) {
 	recentReq := buildChatSummaryRecentMessagesRequest(roomID, scope, pageCursor, chatSummaryPageLimit)
 
 	resp, err := c.Deps.Analytics.QueryRecentMessages(ctx, recentReq)
 	if err != nil {
-		return nil, false, fmt.Errorf("query recent messages: %w", err)
+		return nil, fmt.Errorf("query recent messages: %w", err)
 	}
 
 	if !hasChatSummaryMessages(resp) {
-		return nil, false, nil
+		return nil, nil
 	}
-
-	pageFull := len(resp.Messages) >= chatSummaryPageLimit
 
 	collector := newChatSummaryMessageCollector(parseOptionalSummaryInt64(meta.ChatLogID))
 	collector.add(resp.Messages)
 
 	sortChatSummaryMessages(collector.messages)
 
-	return collector.messages, pageFull, nil
+	return collector.messages, nil
 }
 
 func (c Controller) initialChatSummaryPageCursor(ctx context.Context, scope Scope) chatSummaryPageCursor {

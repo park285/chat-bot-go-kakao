@@ -55,7 +55,7 @@ func (c Controller) downloadImageSources(
 			return nil, 0, failedURL, errReferencedImagesTooLarge
 		}
 
-		result, err := c.downloadImageSource(withImageDownloadByteLimit(downloadCtx, remainingBytes), source, budget)
+		result, err := c.downloadImageSource(WithDownloadByteLimit(downloadCtx, remainingBytes), source, budget)
 		if err != nil {
 			return nil, 0, failedURL, fmt.Errorf("download referenced image: %w", err)
 		}
