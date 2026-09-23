@@ -308,6 +308,7 @@ func TestChatbotgoRedeployBindsCandidateBeforeSideEffects(t *testing.T) {
 	ordered := []string{
 		`configure_chatbotgo_build_metadata "$ROOT_DIR"`,
 		`resolve_and_bind_chatbotgo_candidate_image`,
+		`bind_verified_postgres_candidate`,
 		`guard_postgres_image_transition`,
 		`compose stop bot-chatbotgo`,
 	}

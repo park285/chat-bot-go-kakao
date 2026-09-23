@@ -41,11 +41,11 @@ func TestPostgres18LayoutRequiresDeliberateMajorUpgrade(t *testing.T) {
 	root := pg18RuntimeContractRepoRoot(t)
 	compose := readPG18ContractFile(t, root, "deploy", "compose", "infra.yml")
 
-	imagePattern := regexp.MustCompile(`(?m)^[ \t]*image:[ \t]*\$\{POSTGRES_IMAGE:-postgres:18\.([0-9]+)(-[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}\}[ \t]*$`)
+	imagePattern := regexp.MustCompile(`(?m)^[ \t]*image:[ \t]*\$\{POSTGRES_IMAGE:-iris-stack-postgres:18\.([0-9]+)-gosu-6e8ac4133fbffec72abc8ad547af0dec677bc560\}[ \t]*$`)
 	imageMatches := imagePattern.FindAllStringSubmatch(compose, -1)
 
 	if len(imageMatches) != 1 {
-		t.Fatalf("expected exactly one digest-pinned PostgreSQL 18 image default, got %d", len(imageMatches))
+		t.Fatalf("expected exactly one source-pinned PostgreSQL 18 image default, got %d", len(imageMatches))
 	}
 
 	minor, err := strconv.Atoi(imageMatches[0][1])
@@ -55,6 +55,10 @@ func TestPostgres18LayoutRequiresDeliberateMajorUpgrade(t *testing.T) {
 
 	if minor < 6 {
 		t.Fatalf("PostgreSQL image default must be 18.6 or newer, got 18.%d", minor)
+	}
+
+	if !strings.Contains(compose, "pull_policy: never") {
+		t.Fatal("source-built PostgreSQL image must not be pulled by Compose")
 	}
 
 	pgdataPattern := regexp.MustCompile(`(?m)^[ \t]*PGDATA:[ \t]*/var/lib/postgresql/pgdata[ \t]*$`)

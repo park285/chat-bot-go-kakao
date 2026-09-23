@@ -325,6 +325,7 @@ fi
 resolve_and_bind_chatbotgo_candidate_image
 
 log_step "checking shared infra transition"
+bind_verified_postgres_candidate
 guard_postgres_image_transition
 
 log_step "validating stack worker profile"
