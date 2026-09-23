@@ -214,13 +214,21 @@ func TestOPS01PostgresRunsNonRootViaOfficialImageEntrypoint_6eb81bbf(t *testing.
 	}
 
 	image := strings.TrimSpace(postgres.Image)
-	if !strings.HasPrefix(image, "postgres:") && !strings.Contains(image, ":-postgres:") {
-		t.Fatalf("postgres image = %q; 6eb81bbf accepts no explicit user: only because the official postgres image entrypoint drops to uid 999 (gosu). A non-official default image voids that acceptance and needs an explicit non-root user: plus a fresh-volume chown story", image)
+	official := strings.HasPrefix(image, "postgres:") || strings.Contains(image, ":-postgres:")
+	owned := image == "${POSTGRES_IMAGE:-iris-stack-postgres:18.6-gosu-6e8ac4133fbffec72abc8ad547af0dec677bc560}"
+
+	if !official && !owned {
+		t.Fatalf("postgres image = %q; require the official base or the reviewed gosu rebuild", image)
 	}
 
-	if forced := strings.TrimSpace(postgres.User); forced != "" {
+	forced := strings.TrimSpace(postgres.User)
+	if owned && forced != "999:999" {
+		t.Fatalf("source-built postgres user = %q, want explicit 999:999 for the existing TLS and volume layout", forced)
+	}
+
+	if forced != "" {
 		if forced == "0" || strings.HasPrefix(forced, "0:") || strings.Contains(forced, ":-0") {
-			t.Fatalf("postgres user = %q resolves to root; must stay unset (official entrypoint drops to 999) or pin a non-root uid", forced)
+			t.Fatalf("postgres user = %q resolves to root; require a non-root uid", forced)
 		}
 	}
 }

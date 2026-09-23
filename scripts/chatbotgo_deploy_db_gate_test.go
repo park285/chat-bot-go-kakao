@@ -110,6 +110,32 @@ fi
 	}
 }
 
+func TestChatbotgoBindsReviewedPostgresImageBeforeMutation(t *testing.T) {
+	script := `owned='iris-stack-postgres:18.6-gosu-6e8ac4133fbffec72abc8ad547af0dec677bc560'
+	candidate='sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+	infra_compose() { printf '%s\n' "${POSTGRES_IMAGE:-$owned}"; }
+	docker() {
+		[[ "${1:-}" == image && "${2:-}" == inspect ]] || return 99
+		case "${4:-}" in
+			'{{.Id}}') printf '%s\n' "$candidate" ;;
+			'{{.Os}}/{{.Architecture}}') printf '%s\n' 'linux/amd64' ;;
+			'{{index .Config.Labels "org.opencontainers.image.revision"}}')
+				printf '%s\n' "${PG_TEST_REVISION:-6e8ac4133fbffec72abc8ad547af0dec677bc560}" ;;
+			'{{index .Config.Labels "io.hololive.gosu.toolchain"}}') printf '%s\n' 'go1.27.1' ;;
+			'{{index .Config.Labels "org.opencontainers.image.source"}}')
+				printf '%s\n' 'https://github.com/park285/hololive-bot' ;;
+			*) return 99 ;;
+		esac
+	}
+	bind_verified_postgres_candidate
+	[[ "$POSTGRES_IMAGE" == "$candidate" ]]
+	POSTGRES_IMAGE=postgres:18.6-alpine
+	if bind_verified_postgres_candidate >/dev/null 2>&1; then exit 91; fi
+	POSTGRES_IMAGE="$owned"; PG_TEST_REVISION=incorrect
+	if bind_verified_postgres_candidate >/dev/null 2>&1; then exit 92; fi`
+	runChatbotgoRuntimeEnvLib(t, script)
+}
+
 func TestChatbotgoRedeployPreflightsSecretFilesBeforeStoppingBot(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "chatbotgo-redeploy.sh"))
 	if err != nil {

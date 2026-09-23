@@ -227,6 +227,9 @@ func (c *Composer) appendCachedDeveloperPrompts(messages []cliproxy.Message, ide
 
 func appendSessionContextMessages(messages []cliproxy.Message, sess session.Session) []cliproxy.Message {
 	sessionMessages := session.ContextMessages(sess, "session memory")
+	if len(sessionMessages) == 0 {
+		return messages
+	}
 
 	for i, message := range slices.Backward(sessionMessages) {
 		if message.Role == messageRoleAssistant {
