@@ -169,7 +169,9 @@ func TestRequestTimeoutRemainingNoneAndNil(t *testing.T) {
 		t.Fatal("expected no remaining on bare context")
 	}
 
-	if _, ok := RequestTimeoutRemaining(nil); ok { //nolint:staticcheck // nil ctx 허용 동작 자체를 고정하는 테스트
+	var ctx context.Context
+
+	if _, ok := RequestTimeoutRemaining(ctx); ok {
 		t.Fatal("expected no remaining on nil context")
 	}
 }

@@ -182,7 +182,7 @@ func TestPrePushGateNilAwayContract(t *testing.T) {
 
 	for _, fragment := range []string{
 		`NILAWAY_GOMEMLIMIT="${NILAWAY_GOMEMLIMIT:-10GiB}"`,
-		`go install "go.uber.org/nilaway/cmd/nilaway@${NILAWAY_VERSION}"`,
+		`NILAWAY_VERSION="${NILAWAY_VERSION}" bash "${tooling_dir}/nilaway-models/build.sh"`,
 		`GOFLAGS="${GOFLAGS:+${GOFLAGS} }-mod=readonly"`,
 		`go vet -p 1 -vettool="${bin}" -pretty-print -exclude-test-files=false`,
 		`-include-errors-in-files="${root}" ./...`,

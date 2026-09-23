@@ -230,8 +230,9 @@ func TestAppendTimeoutRemainingAtGenerationStart(t *testing.T) {
 	t.Run("nil_context_returns_original", func(t *testing.T) {
 		t.Parallel()
 
-		//nolint:staticcheck // nil context 경계 테스트
-		attrs := generation.AppendTimeoutRemainingAtGenerationStart(nil, []slog.Attr{slog.String("existing", "value")})
+		var ctx context.Context
+
+		attrs := generation.AppendTimeoutRemainingAtGenerationStart(ctx, []slog.Attr{slog.String("existing", "value")})
 		assert.Len(t, attrs, 1)
 	})
 
