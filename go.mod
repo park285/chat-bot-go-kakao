@@ -8,10 +8,10 @@ require (
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/oklog/ulid/v2 v2.1.2
-	github.com/openai/openai-go/v3 v3.64.0
-	github.com/park285/iris-client-go/v2 v2.6.1
-	github.com/park285/shared-go/v2 v2.6.3
-	github.com/quic-go/quic-go v0.62.0
+	github.com/openai/openai-go/v3 v3.66.0
+	github.com/park285/iris-client-go/v2 v2.6.2
+	github.com/park285/shared-go/v2 v2.6.4
+	github.com/quic-go/quic-go v0.63.0
 	github.com/stretchr/testify v1.12.1
 	github.com/valkey-io/valkey-go v1.0.78
 	go.opentelemetry.io/otel v1.46.0
@@ -68,7 +68,7 @@ require (
 	google.golang.org/api v0.278.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260819154853-08b0e4226688 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260819154853-08b0e4226688 // indirect
-	google.golang.org/grpc v1.83.2 // indirect
+	google.golang.org/grpc v1.84.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 )
