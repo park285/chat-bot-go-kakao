@@ -131,8 +131,8 @@ func TestHandleSessionLoadCommand_CompensationSurvivesCanceledParentContext(t *t
 	}
 }
 
-func TestHandleSessionNewCommand_ThreadBindingConflictRollsBackCatalogSession(t *testing.T) {
-	catalog := &stubCatalogForResolve{createdRef: session.SessionRef{SessionID: "NEW-CONFLICT-SID"}}
+func TestHandleSessionNewCommand_ThreadBindingConflictDoesNotPublishCatalogSession(t *testing.T) {
+	catalog := &stubCatalogForResolve{}
 	repo := &stubMetadataRepoForResolve{nextSeqVal: 5, upsertErr: session.ErrThreadBindingConflict}
 	replier := &collectingReplier{}
 	svc := newPartialServiceForTest(partialServiceForTest{
@@ -145,8 +145,8 @@ func TestHandleSessionNewCommand_ThreadBindingConflictRollsBackCatalogSession(t 
 		t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionNew},
 	)
 
-	if catalog.deletedID != "NEW-CONFLICT-SID" || meta.ActiveSessionID != "" {
-		t.Fatalf("conflicting new session rollback = deleted:%q active:%q", catalog.deletedID, meta.ActiveSessionID)
+	if catalog.deletedID != "" || catalog.setActiveID != "" || meta.ActiveSessionID != "" {
+		t.Fatalf("conflicting new session published: deleted:%q active:%q meta:%q", catalog.deletedID, catalog.setActiveID, meta.ActiveSessionID)
 	}
 
 	assertSingleReply(t, replier.messages, "session_unavailable")

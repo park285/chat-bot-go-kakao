@@ -22,6 +22,7 @@ type stubMetadataRepoForResolve struct {
 	upsertCalled bool
 	upsertMeta   *session.SessionMetadata
 	upsertErr    error
+	deletedID    string
 	bindCreated  bool
 	bindErr      error
 	bound        session.ThreadBinding
@@ -85,7 +86,10 @@ func (r *stubMetadataRepoForResolve) Upsert(_ context.Context, meta *session.Ses
 	return r.upsertErr
 }
 
-func (r *stubMetadataRepoForResolve) Delete(context.Context, string) error { return nil }
+func (r *stubMetadataRepoForResolve) Delete(_ context.Context, sessionID string) error {
+	r.deletedID = sessionID
+	return nil
+}
 
 func (r *stubMetadataRepoForResolve) ResetTurnCount(context.Context, string) error { return nil }
 

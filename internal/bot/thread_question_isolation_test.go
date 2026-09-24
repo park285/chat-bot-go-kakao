@@ -14,16 +14,14 @@ import (
 )
 
 const (
-	questionSessionA   = "session-a"
-	questionRootA      = "root-a"
-	questionDBSessionA = "session-a-1"
-	questionDBRoomID   = "room-shared"
+	questionRootA    = "root-a"
+	questionDBRoomID = "room-shared"
 )
 
 // 독립 root A/B는 분리하고 A의 재처리와 연결된 후속 질문은 A로 돌아가야 한다.
 func TestQuestionRootsIsolateAndReplayRestoresOrigin(t *testing.T) {
 	repo := &questionMetadataRepo{metadata: make(map[string]session.SessionMetadata)}
-	catalog := &continuityCatalog{createdSessionIDs: []string{questionSessionA, "session-b"}}
+	catalog := &continuityCatalog{createdSessionIDs: make([]string, 2)}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{Catalog: catalog, MetadataRepo: repo})
 	t.Cleanup(func() {
 		if err := svc.Close(); err != nil {
@@ -32,7 +30,7 @@ func TestQuestionRootsIsolateAndReplayRestoresOrigin(t *testing.T) {
 	})
 
 	roots := []string{questionRootA, "root-b", questionRootA}
-	want := []string{questionSessionA, "session-b", questionSessionA}
+	wantIndex := []int{0, 1, 0}
 
 	for i, root := range roots {
 		meta := messageContextFromIncoming(&types.IncomingMessage{RoomID: captureTestRoomID, UserID: captureTestUserID, ChatLogID: root})
@@ -44,8 +42,8 @@ func TestQuestionRootsIsolateAndReplayRestoresOrigin(t *testing.T) {
 
 		release()
 
-		if meta.ActiveSessionID != want[i] {
-			t.Fatalf("root %s resolved session=%q origin=%q, want %s/%s", root, meta.ActiveSessionID, meta.SessionOriginThreadID, want[i], root)
+		if meta.ActiveSessionID != catalog.createdSessionIDs[wantIndex[i]] {
+			t.Fatalf("root %s resolved session=%q origin=%q, want %s/%s", root, meta.ActiveSessionID, meta.SessionOriginThreadID, catalog.createdSessionIDs[wantIndex[i]], root)
 		}
 	}
 
@@ -102,7 +100,7 @@ func (r *questionMetadataRepo) GetBySessionIDs(_ context.Context, ids []string) 
 // 실제 생성 입력으로 A의 질문·답변·요약이 B에 없고 A 후속에는 남는지 검증한다.
 func TestQuestionPromptSeparatesRootsAndKeepsThreadContinuation(t *testing.T) {
 	repo := &questionMetadataRepo{metadata: make(map[string]session.SessionMetadata)}
-	catalog := &continuityCatalog{createdSessionIDs: []string{questionSessionA, "session-b", "session-after-load"}}
+	catalog := &continuityCatalog{createdSessionIDs: make([]string, 3)}
 	store := &questionContextStore{sessions: make(map[string]session.Session)}
 	generator := &stubGenerator{reply: "answer-a-marker"}
 	svc := newTestService(t, store, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{Catalog: catalog, MetadataRepo: repo})
@@ -122,10 +120,11 @@ func TestQuestionPromptSeparatesRootsAndKeepsThreadContinuation(t *testing.T) {
 		t.Fatalf("A generation calls = %d", generator.calls)
 	}
 
-	a := store.sessions[questionSessionA]
+	aID := catalog.createdSessionIDs[0]
+	a := store.sessions[aID]
 
 	a.Summary = "summary-a-marker"
-	store.sessions[questionSessionA] = a
+	store.sessions[aID] = a
 
 	ask("root-b", "", "question-b-marker")
 
@@ -145,7 +144,7 @@ func TestQuestionPromptSeparatesRootsAndKeepsThreadContinuation(t *testing.T) {
 	loadMeta := messageContextFromIncoming(&types.IncomingMessage{RoomID: captureTestRoomID, UserID: captureTestUserID, ChatLogID: "load-command"})
 	(sessioncmd.Controller{Deps: sessionCmdDeps(svc)}).HandleSessionLoadCommand(t.Context(), loadMeta, parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "1"})
 
-	if loadMeta.ActiveSessionID != questionSessionA {
+	if loadMeta.ActiveSessionID != aID {
 		t.Fatalf("loaded session = %q, want session-a", loadMeta.ActiveSessionID)
 	}
 
@@ -225,7 +224,7 @@ func (r *questionMetadataRepo) BindThread(_ context.Context, binding session.Thr
 // 활성 포인터가 B로 이동한 뒤 A를 다시 처리해도 생성·전송·turn을 늘리지 않는다.
 func TestQuestionCanonicalRootReplayReusesOutboxAndTurn(t *testing.T) {
 	repo := &questionMetadataRepo{metadata: make(map[string]session.SessionMetadata)}
-	catalog := &continuityCatalog{createdSessionIDs: []string{questionSessionA, "session-b"}}
+	catalog := &continuityCatalog{createdSessionIDs: make([]string, 2)}
 	store := &questionContextStore{sessions: make(map[string]session.Session)}
 	generator := &stubGenerator{reply: "durable answer"}
 	replier := &stubReplier{}
@@ -245,11 +244,12 @@ func TestQuestionCanonicalRootReplayReusesOutboxAndTurn(t *testing.T) {
 		svc.handleAskCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandAsk, Prompt: "question-" + root})
 	}
 
-	if catalog.createIndex != 2 || generator.calls != 2 || len(replier.commands) != 2 || len(store.sessions[questionSessionA].Turns) != 2 {
-		t.Fatalf("replay counts: sessions=%d generations=%d sends=%d A turns=%d", catalog.createIndex, generator.calls, len(replier.commands), len(store.sessions[questionSessionA].Turns))
+	aID := catalog.createdSessionIDs[0]
+	if catalog.createIndex != 2 || generator.calls != 2 || len(replier.commands) != 2 || len(store.sessions[aID].Turns) != 2 {
+		t.Fatalf("replay counts: sessions=%d generations=%d sends=%d A turns=%d", catalog.createIndex, generator.calls, len(replier.commands), len(store.sessions[aID].Turns))
 	}
 
-	if outbox.replies["message:root-a"].ActiveSessionID != questionSessionA || catalog.activeSessionID != questionSessionA {
+	if outbox.replies["message:root-a"].ActiveSessionID != aID || catalog.activeSessionID != aID {
 		t.Fatal("replay selected another session")
 	}
 }
@@ -315,7 +315,7 @@ func TestImageQuestionAdapterUsesIndependentRootScope(t *testing.T) {
 
 func TestSessionNewRootCommandOpensQuestionThread(t *testing.T) {
 	repo := &questionMetadataRepo{metadata: make(map[string]session.SessionMetadata)}
-	catalog := &continuityCatalog{createdSessionIDs: []string{"session-new"}}
+	catalog := &continuityCatalog{createdSessionIDs: make([]string, 1)}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{Catalog: catalog, MetadataRepo: repo})
 	t.Cleanup(func() {
 		if err := svc.Close(); err != nil {
@@ -332,7 +332,7 @@ func TestSessionNewRootCommandOpensQuestionThread(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if follow.ActiveSessionID != command.ActiveSessionID || follow.ActiveSessionID != "session-new" || catalog.createIndex != 1 {
+	if follow.ActiveSessionID != command.ActiveSessionID || follow.ActiveSessionID != catalog.createdSessionIDs[0] || !session.ValidateSessionID(follow.ActiveSessionID) || catalog.createIndex != 1 {
 		t.Fatalf("new command=%q follow=%q creates=%d", command.ActiveSessionID, follow.ActiveSessionID, catalog.createIndex)
 	}
 }

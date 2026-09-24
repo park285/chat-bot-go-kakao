@@ -2,6 +2,7 @@ package sessioncmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -41,6 +42,12 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *types.Me
 
 	md, ok := s.loadSessionMetadataBySeq(ctx, meta, seq)
 	if !ok {
+		return
+	}
+
+	if guardErr := s.checkSessionPublicationAllowed(ctx, md.SessionID); guardErr != nil {
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.load_failed"), "send_session_load_failed_message_failed")
+
 		return
 	}
 
@@ -334,25 +341,44 @@ func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *ty
 		return 0, fmt.Errorf("next session sequence: %w", seqErr)
 	}
 
-	ref, createErr := s.Deps.Catalog.CreateSession(ctx, meta.RoomID, meta.UserID, threadID)
-	if createErr != nil {
+	sessionID, idErr := session.NewSessionID()
+	if idErr != nil {
 		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("session_new_create_failed", slog.Any("error", createErr))
+			s.Deps.Logger.Warn("session_new_id_failed", slog.Any("error", idErr))
 		}
 
-		return 0, fmt.Errorf("create session: %w", createErr)
+		return 0, fmt.Errorf("create session id: %w", idErr)
+	}
+
+	if guardErr := s.checkSessionPublicationAllowed(ctx, sessionID); guardErr != nil {
+		return 0, fmt.Errorf("check new session publication: %w", guardErr)
 	}
 
 	if upsertErr := s.Deps.MetadataRepo.Upsert(ctx, &session.SessionMetadata{
-		SessionID: ref.SessionID,
+		SessionID: sessionID,
 		RoomID:    meta.RoomID,
 		UserID:    meta.UserID,
 		ThreadID:  threadID,
 		Seq:       seq,
 	}); upsertErr != nil {
-		rollbackErr := s.rollbackNewSessionAfterMetadataFailure(ctx, meta, ref.SessionID, upsertErr)
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_new_metadata_failed", slog.Any("error", upsertErr), slog.String("session_id", sessionID))
+		}
 
-		return 0, fmt.Errorf("store new session metadata: %w", rollbackErr)
+		return 0, fmt.Errorf("store new session metadata: %w", upsertErr)
+	}
+
+	ref, createErr := s.Deps.Catalog.CreateSession(ctx, meta.RoomID, meta.UserID, threadID, sessionID)
+	if createErr != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_new_publish_failed", slog.Any("error", createErr), slog.String("session_id", sessionID))
+		}
+
+		return 0, fmt.Errorf("publish new session: %w", createErr)
+	}
+
+	if ref.SessionID != sessionID {
+		return 0, errors.New("publish new session: identity mismatch")
 	}
 
 	meta.ActiveSessionID = ref.SessionID

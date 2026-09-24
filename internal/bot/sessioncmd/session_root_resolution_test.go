@@ -50,7 +50,7 @@ func TestResolveActiveSession_RootActiveMetadataFailureFailsClosed(t *testing.T)
 }
 
 func TestResolveActiveSession_RootWithoutSelectionCreatesRootSession(t *testing.T) {
-	catalog := &stubCatalogForResolve{createdRef: session.SessionRef{SessionID: testRootSessionID}}
+	catalog := &stubCatalogForResolve{}
 	repo := &stubMetadataRepoForResolve{}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
@@ -60,7 +60,7 @@ func TestResolveActiveSession_RootWithoutSelectionCreatesRootSession(t *testing.
 		t.Fatalf("resolveActiveSession() error = %v", err)
 	}
 
-	if meta.ActiveSessionID != testRootSessionID || repo.upsertMeta == nil || repo.upsertMeta.ThreadID != "" {
+	if repo.upsertMeta == nil || !session.ValidateSessionID(meta.ActiveSessionID) || meta.ActiveSessionID != repo.upsertMeta.SessionID || repo.upsertMeta.ThreadID != "" {
 		t.Fatalf("root session result = id %q metadata %#v", meta.ActiveSessionID, repo.upsertMeta)
 	}
 }
@@ -68,7 +68,6 @@ func TestResolveActiveSession_RootWithoutSelectionCreatesRootSession(t *testing.
 func TestResolveActiveSession_RootStaleSelectionCreatesRootSession(t *testing.T) {
 	catalog := &stubCatalogForResolve{
 		activeSessionID: "SID-STALE",
-		createdRef:      session.SessionRef{SessionID: testRootSessionID},
 	}
 	repo := &stubMetadataRepoForResolve{}
 
@@ -79,7 +78,7 @@ func TestResolveActiveSession_RootStaleSelectionCreatesRootSession(t *testing.T)
 		t.Fatalf("resolveActiveSession() error = %v", err)
 	}
 
-	if meta.ActiveSessionID != testRootSessionID {
+	if repo.upsertMeta == nil || !session.ValidateSessionID(meta.ActiveSessionID) || meta.ActiveSessionID != repo.upsertMeta.SessionID || meta.ActiveSessionID == "SID-STALE" {
 		t.Fatalf("ActiveSessionID = %q, want fresh root session", meta.ActiveSessionID)
 	}
 }

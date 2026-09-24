@@ -84,7 +84,10 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 	}
 
 	h.ctrl = Controller{Deps: Deps{
-		Runtime: drawRuntimeStub{h},
+		Runtime:         drawRuntimeStub{h},
+		QuotaLimit:      5,
+		AskLockTimeout:  drawImageTimeout,
+		DrawLockTimeout: drawMaxQueueAge + drawImageTimeout + lockSlack,
 
 		Sessions:     &drawTestSessionStore{},
 		ImageCreator: h.imageCreator,

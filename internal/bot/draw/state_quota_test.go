@@ -20,7 +20,6 @@ func TestControllerSendDrawResultAndQuotaPaths(t *testing.T) {
 		reserveQuota: func(context.Context, string) (int, *QuotaExceeded, bool, error) {
 			return 4, nil, false, nil //nolint:nilnil // 테스트 픽스처에서 정상 상태를 나타낸다.
 		},
-		quotaLimit: func() int { return 5 },
 		sendResponseMention: func(context.Context, *types.MessageContext, string) {
 			mentions++
 		},
@@ -35,6 +34,7 @@ func TestControllerSendDrawResultAndQuotaPaths(t *testing.T) {
 		Runtime:      rt,
 		ImageReplier: replier,
 		Metrics:      metrics,
+		QuotaLimit:   5,
 	}}
 
 	if !ctrl.sendDrawResult(t.Context(), meta, &DrawImageResult{ImageData: []byte("png")}) {

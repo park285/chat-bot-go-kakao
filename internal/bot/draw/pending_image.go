@@ -93,7 +93,7 @@ func (s Controller) handleIncomingDrawImageEditWithLoader(
 
 	request := s.buildUploadedDrawEditRequest(snapshot.prompt, snapshot.systemInstruction, baseImage)
 
-	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, s.Deps.Runtime.DrawLockTimeout())
+	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, s.Deps.DrawLockTimeout)
 	if !locked {
 		return
 	}

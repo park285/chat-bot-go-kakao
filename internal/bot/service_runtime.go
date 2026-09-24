@@ -349,15 +349,13 @@ func resolveSessionAndAcquireAsk(ctx context.Context, s *Service, meta *types.Me
 		return nil, false
 	}
 
-	if !reportSessionResolution(ctx, s, meta, s.controllers.session.ResolveQuestionSession(ctx, meta)) {
-		releaseSession()
+	defer releaseSession()
 
+	if !reportSessionResolution(ctx, s, meta, s.controllers.session.ResolveQuestionSession(ctx, meta)) {
 		return nil, false
 	}
 
 	releaseAsk, askOK := s.acquireUserLock(ctx, meta, types.LockScopeAsk, askLockTimeout(s))
-
-	releaseSession()
 
 	if !askOK {
 		return nil, false

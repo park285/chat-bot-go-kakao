@@ -11,7 +11,7 @@ import (
 func TestResolveQuestionSessionRootFailuresDoNotReuseActivePointer(t *testing.T) {
 	for _, name := range []string{"missing_identity", "lookup_failure", "metadata_write_failure", "wrong_room", "wrong_user", "restore_failure"} {
 		t.Run(name, func(t *testing.T) {
-			catalog := &stubCatalogForResolve{activeSessionID: "other-active", createdRef: session.SessionRef{SessionID: "new-session"}}
+			catalog := &stubCatalogForResolve{activeSessionID: "other-active"}
 			repo := &stubMetadataRepoForResolve{}
 			meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ChatLogID: "root-question", ThreadID: "root-question", ThreadFromChatLogGraft: true}
 
@@ -44,8 +44,8 @@ func TestResolveQuestionSessionRootFailuresDoNotReuseActivePointer(t *testing.T)
 				t.Fatal("missing identity queried metadata")
 			}
 
-			if name == "metadata_write_failure" && catalog.deletedID != "new-session" {
-				t.Fatalf("rollback session=%q", catalog.deletedID)
+			if name == "metadata_write_failure" && (catalog.deletedID != "" || catalog.setActiveID != "") {
+				t.Fatalf("metadata failure published session: deleted=%q active=%q", catalog.deletedID, catalog.setActiveID)
 			}
 		})
 	}

@@ -223,12 +223,17 @@ func TestHandleSessionDeleteKeepsPendingTombstoneWhenCatalogFailureIsAmbiguous(t
 
 type stubSessionDeletionCoordinator struct {
 	events       *[]string
+	checkErr     error
 	prepareErr   error
 	commitErr    error
 	abortErr     error
 	prepareCalls int
 	commitCalls  int
 	abortCalls   int
+}
+
+func (s *stubSessionDeletionCoordinator) CheckSessionReplyAllowed(context.Context, string) error {
+	return s.checkErr
 }
 
 func (s *stubSessionDeletionCoordinator) PrepareSessionDeletion(_ context.Context, sessionID string) error {

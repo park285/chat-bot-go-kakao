@@ -2,6 +2,7 @@ package sessioncmd
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -36,7 +37,7 @@ type Runtime interface {
 
 //nolint:interfacebloat // 세션 카탈로그의 CRUD + 고정 해제 기능은 모두 필수적이다.
 type Catalog interface {
-	CreateSession(ctx context.Context, roomID, userID, threadID string) (session.SessionRef, error)
+	CreateSession(ctx context.Context, roomID, userID, threadID, sessionID string) (session.SessionRef, error)
 	DeleteSession(ctx context.Context, roomID, userID, sessionID string) error
 	ListSessions(ctx context.Context, roomID, userID string, limit int) ([]session.SessionRef, error)
 	GetActiveSession(ctx context.Context, roomID, userID string) (string, error)
@@ -65,7 +66,20 @@ type SessionStore interface {
 }
 
 type SessionReplyDeletionCoordinator interface {
+	CheckSessionReplyAllowed(ctx context.Context, sessionID string) error
 	PrepareSessionDeletion(ctx context.Context, sessionID string) error
 	CommitSessionDeletion(ctx context.Context, sessionID string) error
 	AbortSessionDeletion(ctx context.Context, sessionID string) error
+}
+
+func (s Controller) checkSessionPublicationAllowed(ctx context.Context, sessionID string) error {
+	if s.Deps.ReplyOutbox == nil {
+		return nil
+	}
+
+	if err := s.Deps.ReplyOutbox.CheckSessionReplyAllowed(ctx, sessionID); err != nil {
+		return fmt.Errorf("check session publication: %w", err)
+	}
+
+	return nil
 }

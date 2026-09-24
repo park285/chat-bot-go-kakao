@@ -65,7 +65,7 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *types.Mess
 		return
 	}
 
-	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, s.Deps.Runtime.DrawLockTimeout())
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, s.Deps.DrawLockTimeout)
 	if !ok {
 		return
 	}
@@ -289,7 +289,7 @@ func (s Controller) HandleDrawImageTipCommand(ctx context.Context, meta *types.M
 }
 
 func (s Controller) acquireDrawSnapshotLock(ctx context.Context, meta *types.MessageContext) (func(), bool) {
-	releaseAsk, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeAsk, s.Deps.Runtime.AskLockTimeout())
+	releaseAsk, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeAsk, s.Deps.AskLockTimeout)
 	if !ok {
 		return nil, false
 	}

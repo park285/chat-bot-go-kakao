@@ -102,13 +102,10 @@ type Runtime interface {
 	DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
 	ReserveQuota(ctx context.Context, userID string) (QuotaReservation, *QuotaExceeded, bool, error)
 	ReleaseQuota(ctx context.Context, userID string, reservation QuotaReservation) bool
-	QuotaLimit() int
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
-	AskLockTimeout() time.Duration
 	ImageLockTimeout() time.Duration
-	DrawLockTimeout() time.Duration
 	RejectIfBanned(meta *types.MessageContext) bool
 	SkipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
@@ -139,6 +136,9 @@ type Deps struct {
 	AcquirePaidWork func(ctx context.Context, meta *types.MessageContext) (func(), bool)
 	JobTimeout      time.Duration
 	MaxQueueAge     time.Duration
+	QuotaLimit      int
+	AskLockTimeout  time.Duration
+	DrawLockTimeout time.Duration
 }
 
 type Controller struct {

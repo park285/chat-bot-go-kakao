@@ -14,6 +14,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
 func TestRunOnceReturnsSummaryAndObservesSuccessfulPrune(t *testing.T) {
@@ -30,7 +31,7 @@ func TestRunOnceReturnsSummaryAndObservesSuccessfulPrune(t *testing.T) {
 		},
 	}
 	catalog := &stubCatalog{
-		prune: func(_ context.Context, roomID, userID string, valid map[string]struct{}) (int, error) {
+		prune: func(_ context.Context, roomID, userID string, _ []string, valid map[string]struct{}) (int, error) {
 			if roomID != "room" || userID != "user" {
 				t.Fatalf("identity = (%q, %q), want (room, user)", roomID, userID)
 			}
@@ -116,6 +117,290 @@ func TestRunOnceReturnsScanFailureInsteadOfSuccessfulFinish(t *testing.T) {
 	}
 }
 
+func TestRunOnceRotatesBoundedKeysAcrossPasses(t *testing.T) {
+	server, client := newTestValkeyClient(t)
+
+	for _, key := range []string{
+		"chatbot:session-index:{room-a}:user",
+		"chatbot:session-index:{room-b}:user",
+		"chatbot:session-index:{room-c}:user",
+	} {
+		mustZAdd(t, server, key, "keep")
+	}
+
+	seen := make(map[string]int)
+	loop := Loop{
+		Catalog: &stubCatalog{prune: func(_ context.Context, roomID, _ string, _ []string, _ map[string]struct{}) (int, error) {
+			seen[roomID]++
+			return 0, nil
+		}},
+		MetadataRepo: &stubMetadataRepo{get: func(_ context.Context, ids []string) ([]session.SessionMetadata, error) {
+			return []session.SessionMetadata{{SessionID: ids[0]}}, nil
+		}},
+		ValkeyClient: client,
+		MaxKeys:      1,
+	}
+
+	for range 3 {
+		summary, err := loop.RunOnce(t.Context())
+		if err != nil || summary.KeysScanned != 1 || summary.PartialFailures != 0 {
+			t.Fatalf("bounded pass = %+v, %v", summary, err)
+		}
+	}
+
+	if len(seen) != 3 {
+		t.Fatalf("visited owners = %v, want all three", seen)
+	}
+}
+
+func TestRunOnceRevisitsTimedKeyOnNextSweep(t *testing.T) {
+	server, client := newTestValkeyClient(t)
+	mustZAdd(t, server, "chatbot:session-index:{room}:user", "keep")
+
+	calls := 0
+	loop := Loop{
+		Catalog: &stubCatalog{},
+		MetadataRepo: &stubMetadataRepo{get: func(ctx context.Context, ids []string) ([]session.SessionMetadata, error) {
+			calls++
+			if calls == 1 {
+				<-ctx.Done()
+
+				return nil, ctx.Err()
+			}
+
+			return []session.SessionMetadata{{SessionID: ids[0]}}, nil
+		}},
+		ValkeyClient: client,
+		MaxDuration:  100 * time.Millisecond,
+	}
+
+	first, err := loop.RunOnce(t.Context())
+	if !errors.Is(err, context.DeadlineExceeded) || first.KeysScanned != 1 || first.PartialFailures != 1 {
+		t.Fatalf("timed pass = %+v, %v", first, err)
+	}
+
+	second, err := loop.RunOnce(t.Context())
+	if err != nil || second.KeysScanned != 1 || calls != 2 {
+		t.Fatalf("resumed pass = %+v, %v, calls=%d", second, err, calls)
+	}
+}
+
+func TestRunOnceTimedKeyDoesNotStarveOtherKeys(t *testing.T) {
+	server, client := newTestValkeyClient(t)
+
+	for i, key := range []string{
+		"chatbot:session-index:{room-a}:user",
+		"chatbot:session-index:{room-b}:user",
+		"chatbot:session-index:{room-c}:user",
+	} {
+		mustZAdd(t, server, key, fmt.Sprintf("keep-%d", i))
+	}
+
+	seen := make(map[string]int)
+	slowRoom := ""
+	loop := Loop{
+		Catalog: &stubCatalog{prune: func(_ context.Context, roomID, _ string, _ []string, _ map[string]struct{}) (int, error) {
+			seen[roomID]++
+			return 0, nil
+		}},
+		MetadataRepo: &stubMetadataRepo{get: func(ctx context.Context, ids []string) ([]session.SessionMetadata, error) {
+			if slowRoom == "" {
+				slowRoom = ids[0]
+			}
+
+			if ids[0] == slowRoom {
+				<-ctx.Done()
+
+				return nil, ctx.Err()
+			}
+
+			return []session.SessionMetadata{{SessionID: ids[0]}}, nil
+		}},
+		ValkeyClient: client,
+		MaxDuration:  30 * time.Millisecond,
+	}
+
+	for range 4 {
+		if _, runErr := loop.RunOnce(t.Context()); runErr != nil && !errors.Is(runErr, context.DeadlineExceeded) {
+			t.Fatal(runErr)
+		}
+	}
+
+	if len(seen) != 2 {
+		t.Fatalf("successful owners = %v, want both after timed key %q", seen, slowRoom)
+	}
+
+	mustZAdd(t, server, "chatbot:session-index:{room-new}:user", "keep-new")
+
+	for range 4 {
+		if _, runErr := loop.RunOnce(t.Context()); runErr != nil && !errors.Is(runErr, context.DeadlineExceeded) {
+			t.Fatal(runErr)
+		}
+	}
+
+	if seen["room-new"] == 0 {
+		t.Fatalf("new owner starved by timed key %q: %v", slowRoom, seen)
+	}
+}
+
+func TestRunOnceReportsIndependentDeadlineAndPartialPrune(t *testing.T) {
+	server, client := newTestValkeyClient(t)
+	mustZAdd(t, server, "chatbot:session-index:{room}:user", "ghost")
+
+	var logs bytes.Buffer
+
+	loop := Loop{
+		Catalog: &stubCatalog{prune: func(context.Context, string, string, []string, map[string]struct{}) (int, error) {
+			return 1, context.DeadlineExceeded
+		}},
+		MetadataRepo: &stubMetadataRepo{},
+		ValkeyClient: client,
+		Logger:       testLogger(&logs),
+		MaxDuration:  time.Second,
+	}
+
+	summary, err := loop.RunOnce(t.Context())
+	if !errors.Is(err, context.DeadlineExceeded) || summary != (Summary{KeysScanned: 1, Pruned: 1, PartialFailures: 1}) {
+		t.Fatalf("partial prune = %+v, %v", summary, err)
+	}
+
+	assertLogContains(t, logs.String(), `"total_pruned":1`, `"partial_failures":1`, `"msg":"session_index_ghost_prune_failed"`)
+}
+
+func TestRunOncePreservesLifecycleChangesBetweenPasses(t *testing.T) {
+	server, client := newTestValkeyClient(t)
+	catalog := session.NewValkeySessionCatalog(client, time.Hour)
+
+	first, err := catalog.CreateSession(t.Context(), "room-a", "user", "", mustSessionID(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	deleted, err := catalog.CreateSession(t.Context(), "room-b", "user", "", mustSessionID(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	valid := map[string]bool{first.SessionID: true, deleted.SessionID: true}
+	seen := make(map[string]int)
+	loop := Loop{
+		Catalog: catalog,
+		MetadataRepo: &stubMetadataRepo{get: func(_ context.Context, ids []string) ([]session.SessionMetadata, error) {
+			metas := make([]session.SessionMetadata, 0, len(ids))
+			for _, id := range ids {
+				seen[id]++
+				if valid[id] {
+					metas = append(metas, session.SessionMetadata{SessionID: id})
+				}
+			}
+
+			return metas, nil
+		}},
+		ValkeyClient: client,
+		MaxKeys:      1,
+	}
+
+	if _, runErr := loop.RunOnce(t.Context()); runErr != nil {
+		t.Fatal(runErr)
+	}
+
+	created, err := catalog.CreateSession(t.Context(), "room-new", "user", "", mustSessionID(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	valid[created.SessionID] = true
+	if pinErr := catalog.PinSession(t.Context(), created.SessionID); pinErr != nil {
+		t.Fatal(pinErr)
+	}
+
+	if deleteErr := catalog.DeleteSession(t.Context(), "room-b", "user", deleted.SessionID); deleteErr != nil {
+		t.Fatal(deleteErr)
+	}
+
+	delete(valid, deleted.SessionID)
+
+	for range 8 {
+		if _, runErr := loop.RunOnce(t.Context()); runErr != nil {
+			t.Fatal(runErr)
+		}
+	}
+
+	assertLifecycleChanges(t, catalog, server, seen, created.SessionID)
+}
+
+func assertLifecycleChanges(t *testing.T, catalog *session.ValkeySessionCatalog, server *miniredis.Miniredis, seen map[string]int, createdID string) {
+	t.Helper()
+
+	if seen[createdID] == 0 || !server.Exists(memoryv2.PinnedKey(createdID)) {
+		t.Fatalf("new pinned session lost: seen=%v", seen)
+	}
+
+	newRefs, err := catalog.ListSessions(t.Context(), "room-new", "user", 5)
+	if err != nil || len(newRefs) != 1 || newRefs[0].SessionID != createdID {
+		t.Fatalf("new session index lost: refs=%v, err=%v", newRefs, err)
+	}
+
+	refs, err := catalog.ListSessions(t.Context(), "room-b", "user", 5)
+	if err != nil || len(refs) != 0 {
+		t.Fatalf("deleted session retained: refs=%v, err=%v", refs, err)
+	}
+}
+
+func TestRunOnceDoesNotPruneSessionAddedDuringMetadataLookup(t *testing.T) {
+	server, client := newTestValkeyClient(t)
+	catalog := session.NewValkeySessionCatalog(client, time.Hour)
+
+	oldID, err := session.NewSessionID()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	newID, err := session.NewSessionID()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const (
+		roomID = "room"
+		userID = "user"
+	)
+
+	key := memoryv2.SessionIndexKey(roomID, userID)
+	mustZAdd(t, server, key, oldID)
+
+	inserted := false
+	loop := Loop{
+		Catalog: catalog,
+		MetadataRepo: &stubMetadataRepo{get: func(ctx context.Context, _ []string) ([]session.SessionMetadata, error) {
+			if !inserted {
+				inserted = true
+
+				if writeErr := client.Do(ctx, client.B().Zadd().Key(key).ScoreMember().ScoreMember(float64(time.Now().Unix()), newID).Build()).Error(); writeErr != nil {
+					return nil, fmt.Errorf("add concurrent session: %w", writeErr)
+				}
+
+				if pinErr := catalog.PinSession(ctx, newID); pinErr != nil {
+					return nil, fmt.Errorf("pin concurrent session: %w", pinErr)
+				}
+			}
+
+			return nil, nil
+		}},
+		ValkeyClient: client,
+	}
+	summary, err := loop.RunOnce(t.Context())
+
+	if err != nil || summary.Pruned != 1 {
+		t.Fatalf("prune snapshot = %+v, %v", summary, err)
+	}
+
+	refs, err := catalog.ListSessions(t.Context(), roomID, userID, 5)
+	if err != nil || len(refs) != 1 || refs[0].SessionID != newID || !server.Exists(memoryv2.PinnedKey(newID)) {
+		t.Fatalf("new pinned session lost: refs=%v, err=%v", refs, err)
+	}
+}
+
 func TestRunOncePreservesMetadataAndCatalogPartialFailures(t *testing.T) {
 	metadataErr := errors.New("metadata unavailable")
 	catalogErr := errors.New("catalog unavailable")
@@ -134,7 +419,7 @@ func TestRunOncePreservesMetadataAndCatalogPartialFailures(t *testing.T) {
 			repo: &stubMetadataRepo{get: func(context.Context, []string) ([]session.SessionMetadata, error) {
 				return []session.SessionMetadata{{SessionID: "keep"}}, nil
 			}},
-			catalog: &stubCatalog{prune: func(context.Context, string, string, map[string]struct{}) (int, error) {
+			catalog: &stubCatalog{prune: func(context.Context, string, string, []string, map[string]struct{}) (int, error) {
 				return 2, catalogErr
 			}},
 			wantErr:    catalogErr,
@@ -239,7 +524,8 @@ func TestRunStopsPromptlyOnContextCancellation(t *testing.T) {
 	done := make(chan struct{})
 
 	go func() {
-		Loop{Interval: time.Hour}.Run(ctx)
+		loop := Loop{Interval: time.Hour}
+		loop.Run(ctx)
 		close(done)
 	}()
 
@@ -253,15 +539,15 @@ func TestRunStopsPromptlyOnContextCancellation(t *testing.T) {
 }
 
 type stubCatalog struct {
-	prune func(context.Context, string, string, map[string]struct{}) (int, error)
+	prune func(context.Context, string, string, []string, map[string]struct{}) (int, error)
 }
 
-func (s *stubCatalog) GhostPrune(ctx context.Context, roomID, userID string, valid map[string]struct{}) (int, error) {
+func (s *stubCatalog) GhostPrune(ctx context.Context, roomID, userID string, candidates []string, valid map[string]struct{}) (int, error) {
 	if s.prune == nil {
 		return 0, nil
 	}
 
-	pruned, err := s.prune(ctx, roomID, userID, valid)
+	pruned, err := s.prune(ctx, roomID, userID, candidates, valid)
 	if err != nil {
 		return pruned, fmt.Errorf("stub catalog prune: %w", err)
 	}
@@ -289,6 +575,17 @@ func (s *stubMetadataRepo) GetBySessionIDs(ctx context.Context, sessionIDs []str
 type stubMetrics struct {
 	pruned          int
 	partialFailures int
+}
+
+func mustSessionID(t *testing.T) string {
+	t.Helper()
+
+	id, err := session.NewSessionID()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return id
 }
 
 func (m *stubMetrics) ObserveSessionGhostPruned(count int) {

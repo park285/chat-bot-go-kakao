@@ -166,9 +166,7 @@ func TestHandleSessionLoadCommand_CatalogNil(t *testing.T) {
 // --- Phase 4: !세션 새로 / !세션 삭제 / !리셋 확장 테스트 ---
 
 func TestHandleSessionNewCommand_Success(t *testing.T) {
-	catalog := &stubCatalogForNew{
-		createdRef: session.SessionRef{SessionID: "NEW-SID"},
-	}
+	catalog := &stubCatalogForNew{}
 	repo := &stubMetadataRepoForNew{nextSeqVal: 4}
 	locker := &fakeLocker{}
 	replier := &collectingReplier{}
@@ -190,12 +188,12 @@ func TestHandleSessionNewCommand_Success(t *testing.T) {
 		t.Fatal("Upsert was not called")
 	}
 
-	if catalog.setActiveID != "NEW-SID" {
-		t.Fatalf("SetActiveSession called with %q, want %q", catalog.setActiveID, "NEW-SID")
+	if repo.upsertMeta == nil || !session.ValidateSessionID(repo.upsertMeta.SessionID) || catalog.setActiveID != repo.upsertMeta.SessionID {
+		t.Fatalf("published ID differs from metadata: active=%q metadata=%#v", catalog.setActiveID, repo.upsertMeta)
 	}
 
-	if meta.ActiveSessionID != "NEW-SID" {
-		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, "NEW-SID")
+	if meta.ActiveSessionID != repo.upsertMeta.SessionID {
+		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, repo.upsertMeta.SessionID)
 	}
 
 	if len(replier.messages) != 1 || replier.messages[0] != "new 4" {

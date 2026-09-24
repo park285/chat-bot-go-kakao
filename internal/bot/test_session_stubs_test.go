@@ -9,13 +9,12 @@ import (
 type stubCatalogForResolve struct {
 	activeSessionID string
 	activeErr       error
-	createdRef      session.SessionRef
 	createErr       error
 	setActiveID     string
 }
 
-func (c *stubCatalogForResolve) CreateSession(context.Context, string, string, string) (session.SessionRef, error) {
-	return c.createdRef, c.createErr
+func (c *stubCatalogForResolve) CreateSession(_ context.Context, _, _, _, sessionID string) (session.SessionRef, error) {
+	return session.SessionRef{SessionID: sessionID}, c.createErr
 }
 
 func (c *stubCatalogForResolve) ListSessions(context.Context, string, string, int) ([]session.SessionRef, error) {

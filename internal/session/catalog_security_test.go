@@ -1,7 +1,6 @@
 package session
 
 import (
-	"fmt"
 	"slices"
 	"testing"
 
@@ -16,9 +15,5 @@ func TestSessionLifecycleKeysMatchBundleKeys(t *testing.T) {
 
 	if want := memoryv2.SessionBundleKeys(sessionID); !slices.Equal(got, want) {
 		t.Fatalf("sessionLifecycleKeys = %v, want bundle keys %v", got, want)
-	}
-
-	if bare := fmt.Sprintf("chatbot:session:{%s}", sessionID); slices.Contains(got, bare) {
-		t.Fatalf("sessionLifecycleKeys includes retired bare transcript key %q", bare)
 	}
 }

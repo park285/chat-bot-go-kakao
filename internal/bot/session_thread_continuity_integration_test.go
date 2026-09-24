@@ -35,7 +35,7 @@ func TestQuestionChatLogRootsIsolateAndReplayThroughPostgresIntegration(t *testi
 	t.Cleanup(pool.Close)
 
 	repo := session.NewPGMetadataRepo(pool)
-	catalog := &continuityCatalog{createdSessionIDs: []string{questionDBSessionA, "session-b-1", "session-after-load"}}
+	catalog := &continuityCatalog{createdSessionIDs: make([]string, 3)}
 	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: repo}}
 
 	for i, threadID := range []string{questionRootA, "root-b", questionRootA} {
@@ -47,7 +47,7 @@ func TestQuestionChatLogRootsIsolateAndReplayThroughPostgresIntegration(t *testi
 			t.Fatalf("ResolveActiveSession(%s) error = %v", threadID, err)
 		}
 
-		wantID := []string{questionDBSessionA, "session-b-1", questionDBSessionA}[i]
+		wantID := catalog.createdSessionIDs[[]int{0, 1, 0}[i]]
 		if meta.ActiveSessionID != wantID || meta.SessionOriginThreadID != threadID {
 			t.Fatalf("resolved %s = session:%q origin:%q, want %s/%s",
 				threadID, meta.ActiveSessionID, meta.SessionOriginThreadID, wantID, threadID)
@@ -65,22 +65,22 @@ func assertQuestionLoadedThreadBoundary(t *testing.T, controller sessioncmd.Cont
 	t.Helper()
 
 	ctx := t.Context()
-	if _, bindErr := repo.BindThread(ctx, session.ThreadBinding{RoomID: questionDBRoomID, UserID: captureTestUserID, ThreadID: "load-command", SessionID: questionDBSessionA}); bindErr != nil {
+	if _, bindErr := repo.BindThread(ctx, session.ThreadBinding{RoomID: questionDBRoomID, UserID: captureTestUserID, ThreadID: "load-command", SessionID: catalog.createdSessionIDs[0]}); bindErr != nil {
 		t.Fatal(bindErr)
 	}
 
 	for _, threadID := range []string{questionRootA, "load-command"} {
-		catalog.activeSessionID = "session-b-1"
+		catalog.activeSessionID = catalog.createdSessionIDs[1]
 
 		meta := messageContextFromIncoming(&types.IncomingMessage{RoomID: questionDBRoomID, UserID: captureTestUserID, ThreadID: threadID})
 
-		if err := controller.ResolveQuestionSession(ctx, meta); err != nil || meta.ActiveSessionID != questionDBSessionA {
+		if err := controller.ResolveQuestionSession(ctx, meta); err != nil || meta.ActiveSessionID != catalog.createdSessionIDs[0] {
 			t.Fatalf("follow-up %s session=%q error=%v", threadID, meta.ActiveSessionID, err)
 		}
 	}
 
 	afterLoad := messageContextFromIncoming(&types.IncomingMessage{RoomID: questionDBRoomID, UserID: captureTestUserID, ChatLogID: "root-after-load"})
-	if err := controller.ResolveQuestionSession(ctx, afterLoad); err != nil || afterLoad.ActiveSessionID != "session-after-load" {
+	if err := controller.ResolveQuestionSession(ctx, afterLoad); err != nil || afterLoad.ActiveSessionID != catalog.createdSessionIDs[2] {
 		t.Fatalf("root after load session=%q error=%v", afterLoad.ActiveSessionID, err)
 	}
 
@@ -351,12 +351,12 @@ type continuityCatalog struct {
 	createIndex       int
 }
 
-func (catalog *continuityCatalog) CreateSession(context.Context, string, string, string) (session.SessionRef, error) {
+func (catalog *continuityCatalog) CreateSession(_ context.Context, _, _, _, sessionID string) (session.SessionRef, error) {
 	if catalog.createIndex >= len(catalog.createdSessionIDs) {
 		return session.SessionRef{}, fmt.Errorf("continuity catalog session fixture exhausted at %d", catalog.createIndex)
 	}
 
-	sessionID := catalog.createdSessionIDs[catalog.createIndex]
+	catalog.createdSessionIDs[catalog.createIndex] = sessionID
 	catalog.createIndex++
 
 	catalog.activeSessionID = sessionID

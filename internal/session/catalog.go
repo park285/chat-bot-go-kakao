@@ -15,6 +15,26 @@ import (
 
 const sessionIndexMaxEntries = 200
 
+// 하나의 Valkey 명령에서 선택한 세션을 제외한 오래된 인덱스 항목을 지우고
+// 활성 포인터를 공개한다. 뒤쪽 rank를 먼저 지워 앞쪽 rank가 밀리지 않게 한다.
+const publishSessionScript = `
+local added = redis.call('ZADD', KEYS[1], 'NX', ARGV[1], ARGV[2])
+local overflow = redis.call('ZCARD', KEYS[1]) - tonumber(ARGV[3])
+if overflow > 0 then
+  local rank = redis.call('ZRANK', KEYS[1], ARGV[2])
+  if rank < overflow then
+    redis.call('ZREMRANGEBYRANK', KEYS[1], rank + 1, overflow)
+    if rank > 0 then
+      redis.call('ZREMRANGEBYRANK', KEYS[1], 0, rank - 1)
+    end
+  else
+    redis.call('ZREMRANGEBYRANK', KEYS[1], 0, overflow - 1)
+  end
+end
+redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[4])
+return added
+`
+
 var (
 	errCatalogUnavailable = errors.New("session catalog unavailable")
 	// 정상 경로는 NewSessionID() ULID만 들어오므로 운영 입력에서는 no-op 가드다.
@@ -34,24 +54,11 @@ func NewValkeySessionCatalog(client valkey.Client, sessionTTL time.Duration) *Va
 	return &ValkeySessionCatalog{client: client, sessionTTL: sessionTTL, sessionLocks: memoryv2.DefaultSessionLocker()}
 }
 
-func (c *ValkeySessionCatalog) CreateSession(ctx context.Context, roomID, userID, threadID string) (SessionRef, error) {
-	client, err := c.clientOrError()
-	if err != nil {
-		return SessionRef{}, fmt.Errorf("create session client: %w", err)
-	}
-
-	sessionID, err := NewSessionID()
-	if err != nil {
-		return SessionRef{}, fmt.Errorf("create session id: %w", err)
-	}
-
+// CreateSession은 이미 영속화된 metadata의 동일 ID를 인덱스와 active pointer에 공개한다.
+func (c *ValkeySessionCatalog) CreateSession(ctx context.Context, roomID, userID, threadID, sessionID string) (SessionRef, error) {
 	ref := SessionRef{SessionID: sessionID, LastActivity: time.Now().UTC().Truncate(time.Second)}
-	if err := c.upsertSessionIndex(ctx, client, roomID, userID, sessionID, ref.LastActivity); err != nil {
-		return SessionRef{}, fmt.Errorf("create session index: %w", err)
-	}
-
-	if err := c.SetActiveSession(ctx, roomID, userID, sessionID); err != nil {
-		return SessionRef{}, fmt.Errorf("create session active: %w", err)
+	if err := c.setActiveSessionAt(ctx, roomID, userID, sessionID, ref.LastActivity); err != nil {
+		return SessionRef{}, fmt.Errorf("create session publication: %w", err)
 	}
 
 	_ = threadID
@@ -73,7 +80,7 @@ func (c *ValkeySessionCatalog) DeleteSession(ctx context.Context, roomID, userID
 	locker.Lock(sessionID)
 	defer locker.Unlock(sessionID)
 
-	deleteKeys := append(sessionLifecycleKeys(sessionID), memoryv2.PinnedKey(sessionID), legacySessionTranscriptKey(sessionID))
+	deleteKeys := append(sessionLifecycleKeys(sessionID), memoryv2.PinnedKey(sessionID))
 
 	results := client.DoMulti(ctx,
 		client.B().Zrem().Key(memoryv2.SessionIndexKey(roomID, userID)).Member(sessionID).Build(),
@@ -155,6 +162,10 @@ func (c *ValkeySessionCatalog) GetActiveSession(ctx context.Context, roomID, use
 }
 
 func (c *ValkeySessionCatalog) SetActiveSession(ctx context.Context, roomID, userID, sessionID string) error {
+	return c.setActiveSessionAt(ctx, roomID, userID, sessionID, time.Now().UTC().Truncate(time.Second))
+}
+
+func (c *ValkeySessionCatalog) setActiveSessionAt(ctx context.Context, roomID, userID, sessionID string, at time.Time) error {
 	if !ValidateSessionID(sessionID) {
 		return fmt.Errorf("set active session: %w", errInvalidSessionID)
 	}
@@ -164,15 +175,28 @@ func (c *ValkeySessionCatalog) SetActiveSession(ctx context.Context, roomID, use
 		return fmt.Errorf("set active session client: %w", err)
 	}
 
-	key := memoryv2.ActiveSessionKey(roomID, userID)
-	c.activeLocks.Lock(key)
-	defer c.activeLocks.Unlock(key)
+	ttlMillis := c.sessionTTL.Milliseconds()
+	if ttlMillis <= 0 {
+		return errors.New("set active session: TTL must be at least one millisecond")
+	}
 
-	builder := client.B().Set().Key(key).Value(sessionID)
+	activeKey := memoryv2.ActiveSessionKey(roomID, userID)
+	c.activeLocks.Lock(activeKey)
+	defer c.activeLocks.Unlock(activeKey)
 
-	resp := client.Do(ctx, builder.Px(c.sessionTTL).Build())
-	if respErr := resp.Error(); respErr != nil {
-		return fmt.Errorf("set active session: %w", respErr)
+	// 호출자는 PostgreSQL metadata로 owner와 ID를 확인한다. NX는 기존 score를 보존한다.
+	resp := client.Do(ctx, client.B().Eval().Script(publishSessionScript).Numkeys(2).
+		Key(memoryv2.SessionIndexKey(roomID, userID), activeKey).
+		Arg(strconv.FormatInt(at.Unix(), 10), sessionID, strconv.Itoa(sessionIndexMaxEntries), strconv.FormatInt(ttlMillis, 10)).
+		Build())
+
+	added, err := resp.AsInt64()
+	if err != nil {
+		return fmt.Errorf("publish active session: %w", err)
+	}
+
+	if added != 0 && added != 1 {
+		return fmt.Errorf("publish active session: unexpected add count %d", added)
 	}
 
 	return nil
@@ -214,7 +238,6 @@ func (c *ValkeySessionCatalog) PinSession(ctx context.Context, sessionID string)
 
 	commands := []valkey.Completed{
 		builder.Set().Key(memoryv2.PinnedKey(sessionID)).Value("1").Build(),
-		builder.Del().Key(legacySessionTranscriptKey(sessionID)).Build(),
 	}
 	for _, key := range sessionLifecycleKeys(sessionID) {
 		commands = append(commands, builder.Persist().Key(key).Build())
@@ -251,7 +274,6 @@ func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID strin
 
 	commands := []valkey.Completed{
 		builder.Del().Key(memoryv2.PinnedKey(sessionID)).Build(),
-		builder.Del().Key(legacySessionTranscriptKey(sessionID)).Build(),
 	}
 	for _, key := range sessionLifecycleKeys(sessionID) {
 		commands = append(commands, builder.Expire().Key(key).Seconds(ttlSec).Build())
@@ -276,54 +298,38 @@ func sessionLifecycleKeys(sessionID string) []string {
 	return sessionStorageKeys(sessionID)
 }
 
-// legacySessionTranscriptKey는 퇴역한 transcript를 수명주기 조작 없이 삭제하기 위한
-// fade-out 경계다. 운영 key scan이 한 보존 주기 동안 0건임을 확인하면 이 정리 경로를 제거한다.
-func legacySessionTranscriptKey(sessionID string) string {
-	return fmt.Sprintf("chatbot:session:{%s}", sessionID)
-}
-
-// GhostPrune는 실제로 유효하지 않은 세션 인덱스 엔트리를 제거한다.
-func (c *ValkeySessionCatalog) GhostPrune(ctx context.Context, roomID, userID string, validSessionIDs map[string]struct{}) (int, error) {
+// GhostPrune는 메타데이터 조회 전에 읽은 후보 중 유효하지 않은 인덱스 엔트리만 제거한다.
+// 조회 도중 새로 추가된 세션을 유효 목록에 없다는 이유로 삭제하지 않는다.
+func (c *ValkeySessionCatalog) GhostPrune(ctx context.Context, roomID, userID string, candidateSessionIDs []string, validSessionIDs map[string]struct{}) (int, error) {
 	client, err := c.clientOrError()
 	if err != nil {
 		return 0, fmt.Errorf("ghost prune client: %w", err)
 	}
 
-	resp := client.Do(ctx, client.B().Zrange().Key(memoryv2.SessionIndexKey(roomID, userID)).Min("0").Max("-1").Build())
-	if respErr := resp.Error(); respErr != nil && !valkey.IsValkeyNil(respErr) {
-		return 0, fmt.Errorf("ghost prune list sessions: %w", respErr)
-	}
-
-	sessionIDs, err := resp.AsStrSlice()
-	if err != nil {
-		if valkey.IsValkeyNil(err) {
-			return 0, nil
-		}
-
-		return 0, fmt.Errorf("decode ghost prune sessions: %w", err)
-	}
-
-	pruned := 0
-
-	for _, sessionID := range sessionIDs {
+	invalid := make([]string, 0, len(candidateSessionIDs))
+	for _, sessionID := range candidateSessionIDs {
 		if _, ok := validSessionIDs[sessionID]; ok {
 			continue
 		}
 
-		removeResp := client.Do(ctx, client.B().Zrem().Key(memoryv2.SessionIndexKey(roomID, userID)).Member(sessionID).Build())
-		if removeErr := removeResp.Error(); removeErr != nil {
-			return pruned, fmt.Errorf("ghost prune remove session: %w", removeErr)
-		}
-
-		removed, err := removeResp.AsInt64()
-		if err != nil {
-			return pruned, fmt.Errorf("decode ghost prune removal: %w", err)
-		}
-
-		pruned += int(removed)
+		invalid = append(invalid, sessionID)
 	}
 
-	return pruned, nil
+	if len(invalid) == 0 {
+		return 0, nil
+	}
+
+	removeResp := client.Do(ctx, client.B().Zrem().Key(memoryv2.SessionIndexKey(roomID, userID)).Member(invalid...).Build())
+	if removeErr := removeResp.Error(); removeErr != nil {
+		return 0, fmt.Errorf("ghost prune remove sessions: %w", removeErr)
+	}
+
+	removed, err := removeResp.AsInt64()
+	if err != nil {
+		return 0, fmt.Errorf("decode ghost prune removal: %w", err)
+	}
+
+	return int(removed), nil
 }
 
 func (c *ValkeySessionCatalog) clientOrError() (valkey.Client, error) {
@@ -332,18 +338,4 @@ func (c *ValkeySessionCatalog) clientOrError() (valkey.Client, error) {
 	}
 
 	return c.client, nil
-}
-
-func (c *ValkeySessionCatalog) upsertSessionIndex(ctx context.Context, client valkey.Client, roomID, userID, sessionID string, at time.Time) error {
-	indexKey := memoryv2.SessionIndexKey(roomID, userID)
-
-	if err := client.Do(ctx, client.B().Zadd().Key(indexKey).ScoreMember().ScoreMember(float64(at.Unix()), sessionID).Build()).Error(); err != nil {
-		return fmt.Errorf("update session index: %w", err)
-	}
-
-	if err := client.Do(ctx, client.B().Zremrangebyrank().Key(indexKey).Start(0).Stop(int64(-sessionIndexMaxEntries-1)).Build()).Error(); err != nil {
-		return fmt.Errorf("trim session index: %w", err)
-	}
-
-	return nil
 }

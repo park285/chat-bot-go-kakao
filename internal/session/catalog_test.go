@@ -17,7 +17,7 @@ func TestCreateSessionGeneratesULIDAndAddsToIndex(t *testing.T) {
 	catalog, _, client := newTestCatalog(t)
 	ctx := t.Context()
 
-	ref, err := catalog.CreateSession(ctx, "room", "user", "thread")
+	ref, err := catalog.CreateSession(ctx, "room", "user", "thread", mustNewSessionID(t))
 	if err != nil {
 		t.Fatalf("CreateSession() error = %v", err)
 	}
@@ -53,6 +53,96 @@ func TestCreateSessionGeneratesULIDAndAddsToIndex(t *testing.T) {
 	}
 }
 
+func TestSetActiveSessionRestoresMembershipWithoutChangingExistingScore(t *testing.T) {
+	catalog, _, client := newTestCatalog(t)
+	ctx := t.Context()
+	oldID := mustNewSessionID(t)
+	newID := mustNewSessionID(t)
+	oldTime := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	seedSessionIndex(ctx, t, client, oldID, oldTime)
+
+	if err := catalog.SetActiveSession(ctx, "room", "user", oldID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := catalog.SetActiveSession(ctx, "room", "user", newID); err != nil {
+		t.Fatal(err)
+	}
+
+	indexKey := memoryv2.SessionIndexKey("room", "user")
+	readScores := func() map[string]float64 {
+		t.Helper()
+
+		scores, readErr := client.Do(ctx, client.B().Zrange().Key(indexKey).Min("0").Max("-1").Withscores().Build()).AsZScores()
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+
+		result := make(map[string]float64, len(scores))
+		for _, score := range scores {
+			result[score.Member] = score.Score
+		}
+
+		return result
+	}
+	before := readScores()
+
+	if len(before) != 2 || before[oldID] != float64(oldTime.Unix()) {
+		t.Fatalf("membership/old score = %v", before)
+	}
+
+	if err := catalog.ClearActiveSession(ctx, "room", "user"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := catalog.SetActiveSession(ctx, "room", "user", newID); err != nil {
+		t.Fatal(err)
+	}
+
+	if after := readScores(); after[oldID] != before[oldID] || after[newID] != before[newID] || len(after) != 2 {
+		t.Fatalf("repeated activation changed scores: before=%v after=%v", before, after)
+	}
+}
+
+func TestSetActiveSessionRepairsCapAfterEarlierTrimFailure(t *testing.T) {
+	catalog, _, client := newTestCatalog(t)
+	ctx := t.Context()
+	oldestID := mustNewSessionID(t)
+	seedSessionIndex(ctx, t, client, oldestID, time.Now().UTC().Add(-time.Hour))
+
+	for range sessionIndexMaxEntries {
+		seedSessionIndex(ctx, t, client, mustNewSessionID(t), time.Now().UTC())
+	}
+
+	count, err := client.Do(ctx, client.B().Zcard().Key(memoryv2.SessionIndexKey("room", "user")).Build()).AsInt64()
+	if err != nil || count != sessionIndexMaxEntries+1 {
+		t.Fatalf("partial publication count=%d err=%v", count, err)
+	}
+
+	active, err := catalog.GetActiveSession(ctx, "room", "user")
+	if err != nil || active != "" {
+		t.Fatalf("active pointer after trim failure = %q, %v", active, err)
+	}
+
+	if recoveryErr := catalog.SetActiveSession(ctx, "room", "user", oldestID); recoveryErr != nil {
+		t.Fatalf("same-ID recovery failed: %v", recoveryErr)
+	}
+
+	count, err = client.Do(ctx, client.B().Zcard().Key(memoryv2.SessionIndexKey("room", "user")).Build()).AsInt64()
+	if err != nil || count != sessionIndexMaxEntries {
+		t.Fatalf("recovered cap count=%d err=%v", count, err)
+	}
+
+	refs, err := catalog.ListSessions(ctx, "room", "user", sessionIndexMaxEntries)
+	if err != nil || len(refs) != sessionIndexMaxEntries {
+		t.Fatalf("recovered index refs=%d err=%v", len(refs), err)
+	}
+
+	if refs[len(refs)-1].SessionID != oldestID {
+		t.Fatalf("selected oldest session was trimmed: %q", refs[len(refs)-1].SessionID)
+	}
+}
+
 func TestDeleteSessionRemovesFromIndexAndClearsKeys(t *testing.T) {
 	t.Parallel()
 
@@ -62,14 +152,12 @@ func TestDeleteSessionRemovesFromIndexAndClearsKeys(t *testing.T) {
 
 	seedSessionIndex(ctx, t, client, sessionID, time.Now().UTC())
 	seedStringKey(ctx, t, client, testPinnedSessionKey(sessionID), "1")
-	seedStringKey(ctx, t, client, legacySessionTranscriptKey(sessionID), "private legacy transcript")
 
 	if err := catalog.DeleteSession(ctx, "room", "user", sessionID); err != nil {
 		t.Fatalf("DeleteSession() error = %v", err)
 	}
 
 	assertKeyMissing(ctx, t, client, testPinnedSessionKey(sessionID))
-	assertKeyMissing(ctx, t, client, legacySessionTranscriptKey(sessionID))
 
 	index, err := client.Do(ctx, client.B().Zrange().Key(memoryv2.SessionIndexKey("room", "user")).Min("0").Max("-1").Build()).AsStrSlice()
 	if err != nil {
@@ -258,13 +346,10 @@ func TestPinSessionPersistsMemoryV2BundleTTL(t *testing.T) {
 	sessionID := mustNewSessionID(t)
 
 	seedManagedSessionBundle(ctx, t, client, sessionID, 30)
-	seedStringKey(ctx, t, client, legacySessionTranscriptKey(sessionID), "private legacy transcript")
 
 	if err := catalog.PinSession(ctx, sessionID); err != nil {
 		t.Fatalf("PinSession() error = %v", err)
 	}
-
-	assertKeyMissing(ctx, t, client, legacySessionTranscriptKey(sessionID))
 
 	for _, key := range sessionLifecycleKeys(sessionID) {
 		if ttl := server.TTL(key); ttl > 0 {
@@ -282,14 +367,12 @@ func TestUnpinSessionReappliesTTLToMemoryV2Bundle(t *testing.T) {
 
 	seedManagedSessionBundle(ctx, t, client, sessionID, 0)
 	seedStringKey(ctx, t, client, testPinnedSessionKey(sessionID), "1")
-	seedStringKey(ctx, t, client, legacySessionTranscriptKey(sessionID), "private legacy transcript")
 
 	if err := catalog.UnpinSession(ctx, sessionID); err != nil {
 		t.Fatalf("UnpinSession() error = %v", err)
 	}
 
 	assertKeyMissing(ctx, t, client, testPinnedSessionKey(sessionID))
-	assertKeyMissing(ctx, t, client, legacySessionTranscriptKey(sessionID))
 
 	for _, key := range sessionLifecycleKeys(sessionID) {
 		if ttl := server.TTL(key); ttl <= 0 {
@@ -312,7 +395,7 @@ func TestGhostPruneRemovesOrphanedMembers(t *testing.T) {
 	seedSessionIndex(ctx, t, client, pruneA, now)
 	seedSessionIndex(ctx, t, client, pruneB, now)
 
-	pruned, err := catalog.GhostPrune(ctx, "room", "user", map[string]struct{}{keepID: {}})
+	pruned, err := catalog.GhostPrune(ctx, "room", "user", []string{keepID, pruneA, pruneB}, map[string]struct{}{keepID: {}})
 	if err != nil {
 		t.Fatalf("GhostPrune() error = %v", err)
 	}

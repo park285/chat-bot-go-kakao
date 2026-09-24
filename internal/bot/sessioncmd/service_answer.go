@@ -93,6 +93,10 @@ func (s Controller) resolveThreadActiveSession(ctx context.Context, meta *types.
 		return errors.New("resolve active session: unknown thread resolution source")
 	}
 
+	if guardErr := s.checkSessionPublicationAllowed(ctx, metadata.SessionID); guardErr != nil {
+		return fmt.Errorf("check thread session publication: %w", guardErr)
+	}
+
 	if err := s.Deps.Catalog.SetActiveSession(ctx, meta.RoomID, meta.UserID, metadata.SessionID); err != nil {
 		return fmt.Errorf("restore active session for conversation scope: %w", err)
 	}
@@ -142,6 +146,10 @@ func (s Controller) resolveRootActiveSession(ctx context.Context, meta *types.Me
 
 	if len(metas) != 1 || metas[0].SessionID != sessionID || metas[0].RoomID != meta.RoomID || metas[0].UserID != meta.UserID {
 		return errors.New("resolve root active session: metadata scope mismatch")
+	}
+
+	if guardErr := s.checkSessionPublicationAllowed(ctx, sessionID); guardErr != nil {
+		return fmt.Errorf("check root session activation: %w", guardErr)
 	}
 
 	meta.ActiveSessionID = sessionID

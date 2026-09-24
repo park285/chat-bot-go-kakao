@@ -320,7 +320,6 @@ func TestResolveActiveSession_RequiresMetadataRepositoryForManagedSessions(t *te
 func TestResolveActiveSession_CreatesWhenConversationScopeIsMissing(t *testing.T) {
 	catalog := &stubCatalogForResolve{
 		activeSessionID: "",
-		createdRef:      session.SessionRef{SessionID: "SID-CREATED"},
 	}
 	repo := &stubMetadataRepoForResolve{}
 
@@ -331,8 +330,8 @@ func TestResolveActiveSession_CreatesWhenConversationScopeIsMissing(t *testing.T
 		t.Fatalf("err = %v", err)
 	}
 
-	if meta.ActiveSessionID != "SID-CREATED" {
-		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, "SID-CREATED")
+	if repo.upsertMeta == nil || !session.ValidateSessionID(meta.ActiveSessionID) || meta.ActiveSessionID != repo.upsertMeta.SessionID {
+		t.Fatalf("activeSessionID = %q, metadata=%#v", meta.ActiveSessionID, repo.upsertMeta)
 	}
 
 	if meta.SessionOriginThreadID != "fresh-thread" {
@@ -343,7 +342,6 @@ func TestResolveActiveSession_CreatesWhenConversationScopeIsMissing(t *testing.T
 func TestResolveActiveSession_CreatePersistsConversationScopeMetadata(t *testing.T) {
 	catalog := &stubCatalogForResolve{
 		activeSessionID: "",
-		createdRef:      session.SessionRef{SessionID: "SID-CREATED"},
 	}
 	repo := &stubMetadataRepoForResolve{nextSeqVal: 7}
 
@@ -358,7 +356,7 @@ func TestResolveActiveSession_CreatePersistsConversationScopeMetadata(t *testing
 		t.Fatal("expected new session metadata upsert to be called")
 	}
 
-	if repo.upsertMeta.SessionID != "SID-CREATED" || repo.upsertMeta.ThreadID != "fresh-thread" || repo.upsertMeta.Seq != 7 {
+	if !session.ValidateSessionID(repo.upsertMeta.SessionID) || repo.upsertMeta.ThreadID != "fresh-thread" || repo.upsertMeta.Seq != 7 || meta.ActiveSessionID != repo.upsertMeta.SessionID {
 		t.Fatalf("upsertMeta = %#v", repo.upsertMeta)
 	}
 }
@@ -377,8 +375,8 @@ func TestResolveActiveSession_CreateError(t *testing.T) {
 	}
 }
 
-func TestResolveActiveSession_MetadataWriteFailureRollsBackEmptyCatalogSession(t *testing.T) {
-	catalog := &stubCatalogForResolve{createdRef: session.SessionRef{SessionID: "SID-ROLLBACK"}}
+func TestResolveActiveSession_MetadataWriteFailureDoesNotPublishCatalogSession(t *testing.T) {
+	catalog := &stubCatalogForResolve{}
 	repo := &stubMetadataRepoForResolve{upsertErr: errors.New("metadata write failed")}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
@@ -388,12 +386,12 @@ func TestResolveActiveSession_MetadataWriteFailureRollsBackEmptyCatalogSession(t
 		t.Fatal("resolveActiveSession() error = nil, want metadata write failure")
 	}
 
-	if catalog.deletedID != "SID-ROLLBACK" {
-		t.Fatalf("rolled back session = %q, want SID-ROLLBACK", catalog.deletedID)
+	if catalog.deletedID != "" || catalog.setActiveID != "" {
+		t.Fatalf("metadata failure published session: deleted=%q active=%q", catalog.deletedID, catalog.setActiveID)
 	}
 
 	if meta.ActiveSessionID != "" {
-		t.Fatalf("ActiveSessionID = %q, want empty after rollback", meta.ActiveSessionID)
+		t.Fatalf("ActiveSessionID = %q, want empty after metadata failure", meta.ActiveSessionID)
 	}
 }
 

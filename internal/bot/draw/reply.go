@@ -138,7 +138,7 @@ func (s Controller) sendDrawQuotaRemainingIfKnown(ctx context.Context, meta *typ
 
 	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.quota_remaining",
 		messageprovider.P("Remaining", remaining),
-		messageprovider.P("Limit", s.Deps.Runtime.QuotaLimit()),
+		messageprovider.P("Limit", s.Deps.QuotaLimit),
 	), types.ReplyPolicy{
 		FailureLog:   "send_draw_quota_remaining_message_failed",
 		RequestPhase: "draw-quota",

@@ -8,7 +8,7 @@ import (
 
 // Catalog는 유저별 세션 인덱스(Valkey ZSET)와 활성 세션 포인터를 관리한다.
 type Catalog interface {
-	CreateSession(ctx context.Context, roomID, userID, threadID string) (SessionRef, error)
+	CreateSession(ctx context.Context, roomID, userID, threadID, sessionID string) (SessionRef, error)
 	DeleteSession(ctx context.Context, roomID, userID, sessionID string) error
 	ListSessions(ctx context.Context, roomID, userID string, limit int) ([]SessionRef, error)
 	GetActiveSession(ctx context.Context, roomID, userID string) (string, error)

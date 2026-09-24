@@ -71,7 +71,14 @@ func (d *userLockDeps) acquire(ctx context.Context, meta *types.MessageContext, 
 		return d.rejectFailure(ctx, meta, scope, "", "bot_user_lock_key_unavailable", err)
 	}
 
-	handle, ok, err := d.locker.Acquire(ctx, key, positiveDuration(ttl, time.Minute))
+	lockTTL := positiveDuration(ttl, time.Minute)
+
+	if scope == types.LockScopeSession {
+		// 세션 생성·재게시와 삭제는 release 전까지 같은 room/user 소유권을 유지한다.
+		lockTTL = 0
+	}
+
+	handle, ok, err := d.locker.Acquire(ctx, key, lockTTL)
 	if err != nil {
 		return d.rejectFailure(ctx, meta, scope, key, "bot_user_lock_acquire_failed", err)
 	}

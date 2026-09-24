@@ -34,10 +34,6 @@ func (r drawRuntimeStub) ReleaseQuota(ctx context.Context, userID string, reserv
 	return true
 }
 
-func (r drawRuntimeStub) QuotaLimit() int {
-	return 5
-}
-
 func (r drawRuntimeStub) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	if r.h.newGenerationContext != nil {
 		return r.h.newGenerationContext(ctx, timeout)
@@ -58,16 +54,8 @@ func (r drawRuntimeStub) AcquireUserLock(ctx context.Context, meta *types.Messag
 	return r.h.acquireUserLock(ctx, meta, scope, ttl)
 }
 
-func (r drawRuntimeStub) AskLockTimeout() time.Duration {
-	return drawImageTimeout
-}
-
 func (r drawRuntimeStub) ImageLockTimeout() time.Duration {
 	return drawImageTimeout
-}
-
-func (r drawRuntimeStub) DrawLockTimeout() time.Duration {
-	return drawMaxQueueAge + drawImageTimeout + lockSlack
 }
 
 func (r drawRuntimeStub) RejectIfBanned(meta *types.MessageContext) bool {

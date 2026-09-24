@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/park285/shared-go/v2/pkg/stringutil"
 
@@ -106,22 +105,6 @@ func (r serviceRuntime) ReleaseQuota(ctx context.Context, userID string, reserva
 	return r.quotaEnforcer.Release(ctx, userID, reservation.UsedDate)
 }
 
-func (r serviceRuntime) QuotaLimit() int {
-	if r.quotaEnforcer == nil {
-		return 0
-	}
-
-	return r.quotaEnforcer.Limit()
-}
-
-func (r serviceRuntime) AskLockTimeout() time.Duration {
-	return askLockTimeout(r.Service)
-}
-
-func (r serviceRuntime) DrawLockTimeout() time.Duration {
-	return r.workerPolicy.drawMaxQueueAge + r.workerPolicy.drawJobTimeout + r.workerPolicy.drawCleanupTimeout + userLockSlack
-}
-
 func (r serviceRuntime) SkipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool {
 	return r.skipThreadedImageIfGraftNotReady(meta)
 }
@@ -139,6 +122,12 @@ func (r serviceRuntime) IsImageQuotaExemptUser(meta *types.MessageContext) bool 
 }
 
 func drawDepsVal(s *Service) draw.Deps {
+	quotaLimit := 0
+
+	if s.quotaEnforcer != nil {
+		quotaLimit = s.quotaEnforcer.Limit()
+	}
+
 	return draw.Deps{
 		Runtime: serviceRuntime{s},
 
@@ -155,8 +144,11 @@ func drawDepsVal(s *Service) draw.Deps {
 		AcquirePaidWork: func(ctx context.Context, meta *types.MessageContext) (func(), bool) {
 			return acquirePaidWork(ctx, s, meta, types.ExecutionLaneDraw)
 		},
-		JobTimeout:  s.workerPolicy.drawJobTimeout,
-		MaxQueueAge: s.workerPolicy.drawMaxQueueAge,
+		JobTimeout:      s.workerPolicy.drawJobTimeout,
+		MaxQueueAge:     s.workerPolicy.drawMaxQueueAge,
+		QuotaLimit:      quotaLimit,
+		AskLockTimeout:  askLockTimeout(s),
+		DrawLockTimeout: s.workerPolicy.drawMaxQueueAge + s.workerPolicy.drawJobTimeout + s.workerPolicy.drawCleanupTimeout + userLockSlack,
 	}
 }
 

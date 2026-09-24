@@ -25,19 +25,18 @@ func assertSessionKeyArgs(t *testing.T, meta *types.MessageContext, want types.S
 type stubCatalogForResolve struct {
 	activeSessionID string
 	activeErr       error
-	createdRef      session.SessionRef
 	createErr       error
 	setActiveID     string
 	setActiveErr    error
 	deletedID       string
 }
 
-func (c *stubCatalogForResolve) CreateSession(context.Context, string, string, string) (session.SessionRef, error) {
+func (c *stubCatalogForResolve) CreateSession(_ context.Context, _, _, _, sessionID string) (session.SessionRef, error) {
 	if c.createErr == nil {
-		c.setActiveID = c.createdRef.SessionID
+		c.setActiveID = sessionID
 	}
 
-	return c.createdRef, c.createErr
+	return session.SessionRef{SessionID: sessionID}, c.createErr
 }
 
 func (c *stubCatalogForResolve) ListSessions(context.Context, string, string, int) ([]session.SessionRef, error) {
@@ -64,14 +63,11 @@ func (c *stubCatalogForResolve) PinSession(context.Context, string) error { retu
 
 func (c *stubCatalogForResolve) UnpinSession(context.Context, string) error { return nil }
 
-const newSessionID = "SID-NEW"
-
 func assertResolveActiveSessionCreatesFreshSession(t *testing.T, meta *types.MessageContext) {
 	t.Helper()
 
 	catalog := &stubCatalogForResolve{
 		activeSessionID: testSessionIDExist,
-		createdRef:      session.SessionRef{SessionID: newSessionID},
 	}
 	repo := &stubMetadataRepoForResolve{}
 
@@ -84,16 +80,16 @@ func assertResolveActiveSessionCreatesFreshSession(t *testing.T, meta *types.Mes
 		t.Fatalf("err = %v", err)
 	}
 
-	if meta.ActiveSessionID != newSessionID {
-		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, newSessionID)
+	if repo.upsertMeta == nil || !session.ValidateSessionID(meta.ActiveSessionID) || meta.ActiveSessionID != repo.upsertMeta.SessionID {
+		t.Fatalf("activeSessionID = %q, metadata=%#v", meta.ActiveSessionID, repo.upsertMeta)
 	}
 
 	if meta.SessionOriginThreadID != testNewThread {
 		t.Fatalf("activeThreadID = %q, want %q", meta.SessionOriginThreadID, testNewThread)
 	}
 
-	if catalog.setActiveID != newSessionID {
-		t.Fatalf("setActiveID = %q, want %q", catalog.setActiveID, newSessionID)
+	if catalog.setActiveID != meta.ActiveSessionID {
+		t.Fatalf("setActiveID = %q, want %q", catalog.setActiveID, meta.ActiveSessionID)
 	}
 }
 
@@ -104,7 +100,7 @@ type stubCatalogForLoad struct {
 	setErr          error
 }
 
-func (c *stubCatalogForLoad) CreateSession(context.Context, string, string, string) (session.SessionRef, error) {
+func (c *stubCatalogForLoad) CreateSession(context.Context, string, string, string, string) (session.SessionRef, error) {
 	return session.SessionRef{}, nil
 }
 
@@ -177,7 +173,6 @@ bot:
 type stubCatalogForNew struct {
 	stubCatalogForLoad
 
-	createdRef session.SessionRef
 	createErr  error
 	refs       []session.SessionRef
 	listErr    error
@@ -185,13 +180,13 @@ type stubCatalogForNew struct {
 	createHits int
 }
 
-func (c *stubCatalogForNew) CreateSession(context.Context, string, string, string) (session.SessionRef, error) {
+func (c *stubCatalogForNew) CreateSession(_ context.Context, _, _, _, sessionID string) (session.SessionRef, error) {
 	c.createHits++
 	if c.createErr == nil {
-		c.setActiveID = c.createdRef.SessionID
+		c.setActiveID = sessionID
 	}
 
-	return c.createdRef, c.createErr
+	return session.SessionRef{SessionID: sessionID}, c.createErr
 }
 
 func (c *stubCatalogForNew) ListSessions(_ context.Context, _, _ string, limit int) ([]session.SessionRef, error) {
@@ -206,6 +201,7 @@ type stubMetadataRepoForNew struct {
 	nextSeqVal   int
 	nextSeqErr   error
 	upsertCalled bool
+	upsertHook   func(*session.SessionMetadata) error
 	nextHits     int
 }
 
@@ -215,8 +211,13 @@ func (r *stubMetadataRepoForNew) NextSeq(context.Context, string, string) (int, 
 	return r.nextSeqVal, r.nextSeqErr
 }
 
-func (r *stubMetadataRepoForNew) Upsert(_ context.Context, _ *session.SessionMetadata) error {
+func (r *stubMetadataRepoForNew) Upsert(_ context.Context, meta *session.SessionMetadata) error {
 	r.upsertCalled = true
+	r.upsertMeta = meta
+
+	if r.upsertHook != nil {
+		return r.upsertHook(meta)
+	}
 
 	return nil
 }

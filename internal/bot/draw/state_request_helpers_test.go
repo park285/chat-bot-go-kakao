@@ -16,7 +16,6 @@ import (
 type drawTestRuntime struct {
 	reserveQuota           func(context.Context, string) (int, *QuotaExceeded, bool, error)
 	releaseQuota           func(context.Context, string, QuotaReservation) bool
-	quotaLimit             func() int
 	finalizeAnswer         func(context.Context, *types.MessageContext, string, string, cliproxy.TokenUsage, string)
 	sendResponseMention    func(context.Context, *types.MessageContext, string)
 	sendReplyWithPolicy    func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool
@@ -48,14 +47,6 @@ func (r *drawTestRuntime) ReleaseQuota(ctx context.Context, userID string, reser
 	return true
 }
 
-func (r *drawTestRuntime) QuotaLimit() int {
-	if r.quotaLimit == nil {
-		return 0
-	}
-
-	return r.quotaLimit()
-}
-
 func (r *drawTestRuntime) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, timeout)
 }
@@ -68,16 +59,8 @@ func (r *drawTestRuntime) AcquireUserLock(context.Context, *types.MessageContext
 	return func() {}, true
 }
 
-func (r *drawTestRuntime) AskLockTimeout() time.Duration {
-	return drawImageTimeout
-}
-
 func (r *drawTestRuntime) ImageLockTimeout() time.Duration {
 	return drawImageTimeout
-}
-
-func (r *drawTestRuntime) DrawLockTimeout() time.Duration {
-	return drawMaxQueueAge + drawImageTimeout + lockSlack
 }
 
 func (r *drawTestRuntime) RejectIfBanned(*types.MessageContext) bool {

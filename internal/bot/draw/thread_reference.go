@@ -53,7 +53,7 @@ func (h ThreadReferenceHandler) handleIncomingDraw(
 		return
 	}
 
-	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, s.Deps.Runtime.DrawLockTimeout())
+	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, s.Deps.DrawLockTimeout)
 	if !locked {
 		return
 	}
