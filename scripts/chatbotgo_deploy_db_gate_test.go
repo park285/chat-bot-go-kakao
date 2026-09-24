@@ -110,6 +110,30 @@ fi
 	}
 }
 
+func TestChatbotgoRedeployComparesPostgresImageIdentity(t *testing.T) {
+	fixture := `fixture_desired_id='sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+	fixture_current_id='sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+	infra_compose() {
+		if [[ "$1" == config ]]; then printf '%s\n' "$fixture_desired_id"; else printf '%s\n' postgres-container; fi
+	}
+	docker() {
+		if [[ "$1" == inspect ]]; then
+			if [[ "$3" == '{{.Config.Image}}' ]]; then printf '%s\n' 'iris-stack-postgres:18.6';
+			else printf '%s\n' "$fixture_current_id"; fi
+		elif [[ "$1" == image && "$2" == inspect ]]; then
+			printf '%s\n' "$fixture_desired_id"
+		else return 99; fi
+	}
+	`
+
+	runChatbotgoRuntimeEnvLib(t, fixture+`fixture_current_id="$fixture_desired_id"; guard_postgres_image_transition`)
+
+	output, err := runChatbotgoRuntimeEnvLibOutput(t, fixture+`guard_postgres_image_transition`)
+	if err == nil || !strings.Contains(output, "image transition pending") {
+		t.Fatalf("different postgres image ID was accepted: error=%v, output=%s", err, output)
+	}
+}
+
 func TestChatbotgoBindsReviewedPostgresImageBeforeMutation(t *testing.T) {
 	script := `owned='iris-stack-postgres:18.6-gosu-6e8ac4133fbffec72abc8ad547af0dec677bc560'
 	candidate='sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'

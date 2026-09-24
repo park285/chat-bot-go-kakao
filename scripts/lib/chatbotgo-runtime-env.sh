@@ -540,7 +540,7 @@ bind_verified_postgres_candidate() {
 }
 
 guard_postgres_image_transition() {
-  local container_id current data_volume desired volume_name
+  local container_id current current_id data_volume desired desired_id volume_name
 
   desired="$(infra_compose config --images postgres 2>/dev/null | head -n1)"
   if [[ -z "$desired" ]]; then
@@ -567,6 +567,11 @@ guard_postgres_image_transition() {
     if [[ -z "$current" ]]; then
       echo "[chatbotgo-redeploy] postgres container image is unavailable; refusing redeploy" >&2
       exit 1
+    fi
+    current_id="$(docker inspect --format '{{.Image}}' "$container_id" 2>/dev/null || true)"
+    desired_id="$(docker image inspect --format '{{.Id}}' "$desired" 2>/dev/null || true)"
+    if [[ -n "$current_id" && "$current_id" == "$desired_id" ]]; then
+      return 0
     fi
   fi
 
