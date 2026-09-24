@@ -27,6 +27,8 @@ Kakao가 type=1 장문을 미리보기로 전달한 경우, 봇은 기존 Iris �
 
 관리형 텍스트·이미지 질문은 PostgreSQL `session_metadata`의 정확한 `room_id + user_id + thread_id` 바인딩으로 복원합니다. 관찰된 inbound thread가 없는 일반 질문은 `ChatLogID`를 root identity로 사용하여 독립 질문마다 새 세션을 만들며, 같은 root의 재처리는 기존 세션을 복원합니다. 연결된 스레드의 후속 질문은 활성 포인터가 바뀌어도 원래 세션을 이어갑니다. 같은 owner의 exact metadata → `explicit_load` → `implicit_reply` 순서를 유지하므로 기존 root에서 열린 답장 스레드의 연속성도 보존됩니다. thread와 root를 모두 확인할 수 없거나 메타데이터 조회가 실패하면 다른 활성 세션을 읽지 않고 질문을 중단합니다. 같은 thread 문자열이라도 방이나 사용자가 다르면 별도 owner입니다. 이미 섞인 과거 대화를 자동 분할하지 않습니다. 문맥 분리와 무관하게 동시 유료 작업과 세션 변경은 기존 `room + user` 경계에서 제한됩니다.
 
+새 세션은 PostgreSQL metadata가 먼저 확정된 뒤 같은 session ID를 Valkey 인덱스와 활성 포인터에 공개합니다. 공개 결과가 불명확하면 확인된 metadata를 삭제하거나 새 ID로 자동 재시도하지 않습니다. 같은 owner의 명시적 thread·세션 재접근은 metadata ID를 보존하는 cap 보정과 활성 포인터 전환을 하나의 Valkey 명령으로 확정하며, Valkey가 계속 실패하면 요청을 실패로 유지합니다. 단일 writer에서 세션 공개·재활성화와 삭제는 같은 room/user의 해제 전까지 유지되는 세션 잠금 아래에서 직렬화하며, 삭제 tombstone이 있는 ID는 활성화하지 않습니다.
+
 사용자가 `!세션 <번호>`로 명시적으로 불러온 `session_thread_bindings.binding_kind = 'explicit_load'` alias와 exact metadata는 같은 thread에서 `implicit_reply`보다 우선합니다. Iris thread reference에는 원문 작성자 ID가 없으므로 `!질문`과 이미지 질문은 implicit thread의 원문·복합 이미지를 prompt에 넣지 않습니다. 단, Iris가 source row에서 만든 canonical `src_type="2"` 단일 이미지는 `srcLogId`가 현재 `threadId`와 정확히 일치할 때만 이미지 질문에 grounding합니다. 일반톡에서 사용자가 실제 reply로 지정한 explicit reference grounding은 그대로 유지합니다.
 
 일반 채팅의 `!세션 <번호>`는 그 명령에 연결된 스레드에서만 선택한 세션을 이어갑니다. 이후 일반 채팅의 새 질문은 선택과 무관하게 독립 세션으로 시작합니다. `!세션 새로`도 해당 명령에 연결된 스레드에서 이어서 질문할 수 있습니다.

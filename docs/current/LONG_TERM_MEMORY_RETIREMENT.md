@@ -21,6 +21,7 @@ ChatBotGo worker profile은 이 계약 변경과 함께 `version: 2`를 사용�
 - exact-reply 및 session append idempotency
 - bounded worker admission과 shutdown drain
 - Valkey `chatbot:writer-guard` single-writer
+- 현 세션의 memoryv2 bundle·pin marker 수명은 유지하며, 과거 bare transcript key 정리 호출은 퇴역했습니다.
 - `IMAGE_THREAD_GRAFT_READY=false` fail-closed
 - `/etc/stack-secrets/chatbotgo` production static-secret 경로
 

@@ -20,7 +20,6 @@ func newResponsesPreset(baseURL, apiKey, defaultModel string, httpClient *http.C
 
 	client, err := openaipreset.New(baseURL, apiKey, defaultModel,
 		openaipreset.WithHTTPClient(httpClient),
-		openaipreset.WithAllowChatCompletionsFallback(false),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create responses preset client: %w", err)
