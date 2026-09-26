@@ -13,7 +13,7 @@ EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP="${EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP:-fa
 
 cleanup_ephemeral_postgres() {
   if [[ -n "${DB_TEST_CONTAINER}" ]]; then
-    docker rm -f "${DB_TEST_CONTAINER}" >/dev/null 2>&1 || true
+    docker rm -f -v "${DB_TEST_CONTAINER}" >/dev/null 2>&1 || true
     DB_TEST_CONTAINER=""
     DB_TEST_HOST_PORT=""
     DB_TEST_PASSWORD=""
@@ -121,7 +121,7 @@ launch_ephemeral_postgres() {
   )
   chmod 600 "${DB_TEST_ENV_FILE}" "${DB_TEST_LABEL_FILE}"
 
-  docker rm -f "${DB_TEST_CONTAINER}" >/dev/null 2>&1 || true
+  docker rm -f -v "${DB_TEST_CONTAINER}" >/dev/null 2>&1 || true
   echo "[pre-push] starting ephemeral postgres image=${image} container=${DB_TEST_CONTAINER}"
   docker run -d --name "${DB_TEST_CONTAINER}" \
     --env-file "${DB_TEST_ENV_FILE}" \
