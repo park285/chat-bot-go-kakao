@@ -10,12 +10,7 @@ const (
 	DefaultVertexChatModel             = "gemini-3.8-flash"
 	ChatProviderCLIProxy               = "cliproxy"
 	ChatProviderVertex                 = "vertex"
-	ImageGenerationBackendResponses    = "responses"
-	ImageGenerationBackendImagesAPI    = "images_api"
-	DefaultImageGenerationBackend      = ImageGenerationBackendResponses
 	DefaultImageGenerationModel        = DefaultChatModel
-	DefaultImageAPIGroundingModel      = "gpt-5.6-sol"
-	DefaultImageAPIModel               = "gpt-image-2"
 	DefaultImageEditModel              = "gpt-image-2"
 	DefaultImageGenerationSize         = "1024x1536"
 	DefaultImageGenerationQuality      = "high"
@@ -43,7 +38,6 @@ type IrisConfig struct {
 	IrisMaxIdleConns          int
 	IrisMaxIdleConnsPerHost   int
 	IrisWebhookToken          string
-	IrisWebhookRequireHMAC    bool
 	IrisBotToken              string
 	IrisClientTimeout         time.Duration
 	IrisDialTimeout           time.Duration
@@ -56,8 +50,6 @@ type CLIProxyConfig struct {
 	CLIProxyAPIKey                     string
 	CLIProxyModel                      string
 	CLIProxyProvider                   string
-	FallbackChatModel                  string
-	FallbackChatProvider               string
 	CLIProxyReasoningEffort            string
 	CLIProxyTemperature                float64
 	CLIProxyMaxIdleConns               int
@@ -78,10 +70,7 @@ type CLIProxyConfig struct {
 
 type ImageConfig struct {
 	ImageGenerationEnabled      bool
-	ImageGenerationBackend      string
 	ImageGenerationModel        string
-	ImageAPIGroundingModel      string
-	ImageAPIModel               string
 	ImageEditModel              string
 	ImageGenerationSize         string
 	ImageGenerationQuality      string
@@ -96,7 +85,6 @@ type ImageConfig struct {
 	ImageVisionTimeout          time.Duration
 	ImageVisionMinBudget        time.Duration
 	ImageVisionModel            string
-	ImageThreadGraftReady       bool
 	CommandWorkers              int
 	CommandQueueSize            int
 	DrawWorkers                 int
@@ -145,8 +133,6 @@ type WorkerJobConfig struct {
 	InboxPruneMaxBatches           int
 	CommandAskJobTimeout           time.Duration
 	CommandImageJobTimeout         time.Duration
-	CommandLawJobTimeout           time.Duration
-	CommandSimJobTimeout           time.Duration
 	CommandStockJobTimeout         time.Duration
 	CommandMaxQueueAge             time.Duration
 	CommandCleanupTimeout          time.Duration
@@ -281,21 +267,12 @@ type AssetPathsConfig struct {
 	UserTemplatesDir     string
 	HangangCommentsPath  string
 	HangangAPIURL        string
-	HangangFallbackURL   string
 	HangangAPITimeout    time.Duration
 }
 
-type LawBotConfig struct {
-	LawBotBeopmangURL string
-	LawBotMaxArticles int
-	LawBotMaxCases    int
-	LawIndexDir       string
-}
-
 type StreamConfig struct {
-	StreamNotifyFirstDelay      time.Duration
-	StreamNotifySecondDelay     time.Duration
-	LawKeywordExtractionTimeout time.Duration
+	StreamNotifyFirstDelay  time.Duration
+	StreamNotifySecondDelay time.Duration
 }
 
 type Config struct {
@@ -320,7 +297,6 @@ type Config struct {
 	GuardConfig
 	WebSearchConfig
 	TossInvestConfig
-	LawBotConfig
 
 	WorkerProfile *BotWorkerProfile
 	// WorkerShutdownTimeout bounds the process-wide worker drain during shutdown.
@@ -344,14 +320,11 @@ type Config struct {
 	BannedRoomIDs                []string
 	DesignatedUserNames          map[string]string
 	NicknameHistoryDisplayLimits map[string]int
-	PlaintextRenderEnabled       bool
-	PromptsStructuredOutputs     bool
 }
 
 // SessionConfig는 세션 관리 및 자동 압축 설정을 그룹화한다.
 type SessionConfig struct {
 	TTL                time.Duration // SESSION_TTL (기본 24h)
-	MaxTurns           int           // SESSION_MAX_TURNS (기본 30)
 	MaxCount           int           // SESSION_MAX_COUNT (기본 50)
 	MaxPinned          int           // SESSION_MAX_PINNED (기본 10)
 	MaxListSize        int           // SESSION_MAX_LIST_SIZE (기본 20)

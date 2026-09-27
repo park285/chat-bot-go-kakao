@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"path/filepath"
 	"reflect"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
-	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -98,24 +98,26 @@ func TestIrisTransportH3PassesTransportToSDK(t *testing.T) {
 	}
 }
 
+// TestBuildBotRuntime_StructuredOutputsByChatCompletionsProvider는 structured output을 지원하지 않는 provider가
+// structured output을 끄고 기동하지 않고 기동 거절되는지, 지원하는 provider는 질문 답변과 memoryv2 patch에 같은
+// generator를 쓰는지 고정한다(DEC-20260926-chatbotgo-rollout-flags-retirement).
 func TestBuildBotRuntime_StructuredOutputsByChatCompletionsProvider(t *testing.T) {
 	cases := []struct {
-		name        string
-		baseURL     string
-		apiKey      string
-		provider    string
-		model       string
-		wantEnabled bool
+		name     string
+		baseURL  string
+		apiKey   string
+		provider string
+		model    string
+		wantErr  bool
 	}{
-		{name: "moonshot", baseURL: "https://api.moonshot.ai", apiKey: "kimi-key", provider: "moonshot_chat_completions", model: "kimi-k2.6", wantEnabled: false},
-		{name: "deepseek host auto-detect", baseURL: "https://api.deepseek.com", apiKey: "deepseek-key", provider: "", model: "deepseek-v4-flash-vision-exp", wantEnabled: true},
+		{name: "moonshot", baseURL: "https://api.moonshot.ai", apiKey: "kimi-key", provider: "moonshot_chat_completions", model: "kimi-k2.6", wantErr: true},
+		{name: "deepseek host auto-detect", baseURL: "https://api.deepseek.com", apiKey: "deepseek-key", provider: "", model: "deepseek-v4-flash-vision-exp"},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			setup := newBuildBotRuntimeTestSetup(t)
 
-			setup.cfg.PromptsStructuredOutputs = true
 			setup.cfg.CLIProxyBaseURL = tc.baseURL
 			setup.cfg.CLIProxyAPIKey = tc.apiKey
 			setup.cfg.CLIProxyProvider = tc.provider
@@ -135,16 +137,21 @@ func TestBuildBotRuntime_StructuredOutputsByChatCompletionsProvider(t *testing.T
 				PromptStore:       setup.promptStore,
 				UserTemplateStore: setup.userTemplates,
 			})
+
+			if tc.wantErr {
+				if !errors.Is(err, errStructuredOutputsUnsupported) {
+					t.Fatalf("buildBotRuntime() error = %v, want %v", err, errStructuredOutputsUnsupported)
+				}
+
+				return
+			}
+
 			if err != nil {
 				t.Fatalf("buildBotRuntime() error = %v", err)
 			}
 
-			serviceValue := reflect.ValueOf(runtime.Service).Elem()
-			promptDepsValue := serviceValue.FieldByName("servicePromptDeps")
-			structuredOutputValue := promptDepsValue.FieldByName("structuredOutput")
-
-			if got := structuredOutputValue.FieldByName("enabled").Bool(); got != tc.wantEnabled {
-				t.Fatalf("structuredOutput.enabled = %v, want %v for %s provider", got, tc.wantEnabled, tc.name)
+			if runtime.Service == nil {
+				t.Fatal("buildBotRuntime() service = nil")
 			}
 
 			storeValue := reflect.ValueOf(setup.sessionStore).Elem()
@@ -154,36 +161,11 @@ func TestBuildBotRuntime_StructuredOutputsByChatCompletionsProvider(t *testing.T
 				t.Fatal("memoryV2 = nil, want initialized runtime")
 			}
 
-			generatorValue := memoryV2Value.Elem().FieldByName("generator")
-			if got := !generatorValue.IsNil(); got != tc.wantEnabled {
-				t.Fatalf("memoryV2.generator enabled = %v, want %v for %s provider", got, tc.wantEnabled, tc.name)
+			if memoryV2Value.Elem().FieldByName("generator").IsNil() {
+				t.Fatalf("memoryV2.generator = nil, want the structured-output generator for %s provider", tc.name)
 			}
 		})
 	}
-}
-
-func TestBuildSimStores_StateStoreImplementsSerializer(t *testing.T) {
-	t.Helper()
-
-	setup := newBuildBotRuntimeTestSetup(t)
-
-	stores := buildSimStores(&botBuildInput{
-		Cfg:          setup.cfg,
-		ValkeyClient: setup.valkeyClient,
-	})
-
-	if stores.StateStore == nil {
-		t.Fatal("StateStore is nil")
-	}
-
-	type simStateSerializerContract interface {
-		Export(simstate.SimState) (string, error)
-		Import(string) (simstate.SimState, error)
-	}
-
-	var serializer simStateSerializerContract = stores.StateStore
-
-	_ = serializer
 }
 
 func TestNew(t *testing.T) {

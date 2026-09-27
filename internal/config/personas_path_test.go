@@ -19,7 +19,9 @@ func TestApplySharedPromptAndGuardEnvConfigResolvesPersonasPath(t *testing.T) {
 			t.Setenv("PERSONAS_PATH", tc.value)
 
 			cfg := &Config{}
-			applySharedPromptAndGuardEnvConfig(cfg)
+			if err := applySharedPromptAndGuardEnvConfig(cfg); err != nil {
+				t.Fatalf("applySharedPromptAndGuardEnvConfig() error = %v", err)
+			}
 
 			if cfg.PersonasPath != tc.want {
 				t.Fatalf("PersonasPath = %q, want %q", cfg.PersonasPath, tc.want)

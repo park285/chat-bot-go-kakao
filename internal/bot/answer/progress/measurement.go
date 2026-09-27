@@ -34,10 +34,6 @@ func newFirstProgressRecorderWithMetrics(
 		return ctx, nil
 	}
 
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
 	spanCtx, span := otel.Tracer("chatbotgo/answer").Start(ctx, "answer.first_progress")
 	observer := firstProgressMetrics(candidate)
 

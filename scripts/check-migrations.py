@@ -31,6 +31,8 @@ IDEMPOTENCY_TOKENS = (
     re.compile(r"\bON\s+CONFLICT\b", re.IGNORECASE),
     re.compile(r"\bVALIDATE\s+CONSTRAINT\b", re.IGNORECASE),
 )
+# REVOKE 자체는 재실행 가능하지만, 섞인 비멱등 DDL까지 면제하지 않는다.
+REVOKE_ONLY_RE = re.compile(r"(?:\s*REVOKE\b[^;]+;)+\s*", re.IGNORECASE)
 
 SET_NOT_NULL_RE = re.compile(r"\bSET\s+NOT\s+NULL\b", re.IGNORECASE)
 VALIDATE_CONSTRAINT_RE = re.compile(r"\bVALIDATE\s+CONSTRAINT\b", re.IGNORECASE)
@@ -174,13 +176,15 @@ def check_migrations(root: Path) -> list[Finding]:
                 )
 
     for path, masked in parsed:
-        if not any(token.search(masked) for token in IDEMPOTENCY_TOKENS):
+        if not REVOKE_ONLY_RE.fullmatch(masked) and not any(
+            token.search(masked) for token in IDEMPOTENCY_TOKENS
+        ):
             findings.append(
                 Finding(
                     path,
                     1,
                     "migration lacks idempotency-convention token "
-                    "(IF [NOT] EXISTS / ON CONFLICT / VALIDATE CONSTRAINT)",
+                    "(IF [NOT] EXISTS / ON CONFLICT / VALIDATE CONSTRAINT / REVOKE-only)",
                     excerpt(masked),
                 )
             )

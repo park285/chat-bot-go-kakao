@@ -6,7 +6,6 @@ type LockScope string
 const (
 	LockScopeAsk     LockScope = "ask"
 	LockScopeImage   LockScope = "image"
-	LockScopeSim     LockScope = "sim"
 	LockScopeDraw    LockScope = "draw"
 	LockScopeSummary LockScope = "summary"
 	LockScopeSession LockScope = "session"

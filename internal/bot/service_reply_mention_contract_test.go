@@ -2,7 +2,9 @@ package bot
 
 import (
 	"bytes"
+	"context"
 	jsonv2 "encoding/json/v2"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -16,7 +18,36 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
+
+// plaintextMarkdownTestReplier는 운영 MarkdownReplier(app 패키지의 plaintextMarkdownAdapter)와 같은 경로, 즉 평문
+// 렌더 뒤 Iris 일반 텍스트 전송을 bot 패키지 테스트에서 재현한다. App 패키지가 bot을 import하므로 직접 쓸 수 없다.
+// 네이티브 Markdown 전송은 DEC-20260926-chatbotgo-rollout-flags-retirement로 삭제됐다.
+type plaintextMarkdownTestReplier struct {
+	sender *irisreply.Sender
+}
+
+func (r plaintextMarkdownTestReplier) SendMarkdownReplyConfirmed(ctx context.Context, command types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error) {
+	message := plaintext.RenderPlain(command.Markdown)
+	if command.Mention != nil {
+		message = plaintext.RenderPlainAfterMention(command.Markdown, command.Mention.Nickname)
+	}
+
+	outcome, err := r.sender.SendReplyConfirmed(ctx, types.ReplyCommand{
+		RoomID:          command.RoomID,
+		Message:         message,
+		ClientRequestID: command.ClientRequestID,
+		ThreadID:        command.ThreadID,
+		ThreadScope:     command.ThreadScope,
+		Mention:         command.Mention,
+	})
+	if err != nil {
+		return outcome, fmt.Errorf("send plaintext test reply: %w", err)
+	}
+
+	return outcome, nil
+}
 
 func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T) {
 	t.Parallel()
@@ -52,7 +83,7 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 
 			sender := irisreply.NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
-				MarkdownReplier: sender,
+				MarkdownReplier: plaintextMarkdownTestReplier{sender: sender},
 			})
 
 			svc.profileLookup = canonicalLookupStub{
@@ -68,8 +99,8 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 			outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, true)
 			require.True(t, sent)
 			require.Equal(t, contracts.DeliveryFresh, outcome)
-			require.Equal(t, "markdown", got.Type)
-			require.Equal(t, staged.ReplyText, got.Data)
+			require.Equal(t, "text", got.Type)
+			require.Equal(t, "@"+nickname+"\n\n"+plaintext.RenderPlain("**답변 본문**"), got.Data)
 			require.Equal(t, new(staged.ClientRequestID), got.ClientRequestID)
 			require.Equal(t, new(staged.ThreadID), got.ThreadID)
 			require.Equal(t, new(staged.ThreadScope), got.ThreadScope)
@@ -94,7 +125,7 @@ func TestStagedAnswerFailureLogsHTTPMetadataWithoutResponseBody(t *testing.T) {
 
 	sender := irisreply.NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
-		MarkdownReplier: sender,
+		MarkdownReplier: plaintextMarkdownTestReplier{sender: sender},
 	})
 
 	var logs bytes.Buffer

@@ -13,7 +13,7 @@ import (
 
 var errUnsupportedSessionMemorySnapshot = errors.New("unsupported session memory snapshot")
 
-func (r *ValkeyRepository) LoadOrMigrate(ctx context.Context, sid string) (memtypes.Snapshot, error) {
+func (r *ValkeyRepository) Load(ctx context.Context, sid string) (memtypes.Snapshot, error) {
 	client, err := r.clientOrError()
 	if err != nil {
 		return memtypes.Snapshot{}, fmt.Errorf("load repository client: %w", err)

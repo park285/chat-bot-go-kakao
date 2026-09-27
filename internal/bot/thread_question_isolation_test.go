@@ -102,7 +102,7 @@ func TestQuestionPromptSeparatesRootsAndKeepsThreadContinuation(t *testing.T) {
 	repo := &questionMetadataRepo{metadata: make(map[string]session.SessionMetadata)}
 	catalog := &continuityCatalog{createdSessionIDs: make([]string, 3)}
 	store := &questionContextStore{sessions: make(map[string]session.Session)}
-	generator := &stubGenerator{reply: "answer-a-marker"}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, "answer-a-marker")}
 	svc := newTestService(t, store, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{Catalog: catalog, MetadataRepo: repo})
 	t.Cleanup(func() {
 		if err := svc.Close(); err != nil {
@@ -226,7 +226,7 @@ func TestQuestionCanonicalRootReplayReusesOutboxAndTurn(t *testing.T) {
 	repo := &questionMetadataRepo{metadata: make(map[string]session.SessionMetadata)}
 	catalog := &continuityCatalog{createdSessionIDs: make([]string, 2)}
 	store := &questionContextStore{sessions: make(map[string]session.Session)}
-	generator := &stubGenerator{reply: "durable answer"}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, "durable answer")}
 	replier := &stubReplier{}
 	svc := newTestService(t, store, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{Catalog: catalog, MetadataRepo: repo})
 	t.Cleanup(func() {

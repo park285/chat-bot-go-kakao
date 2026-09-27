@@ -2,7 +2,6 @@ package question
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
@@ -44,88 +42,13 @@ func (d *State) UsageStatus(ctx context.Context, meta *types.MessageContext) str
 	return fmt.Sprintf("%d 토큰", daily.Tokens)
 }
 
-// RecordUsage는 canonical message에 토큰 사용량을 예약하거나 기록한다. 잘못된 토큰과 저장소 실패는 false다.
-func (d *State) RecordUsage(ctx context.Context, logger *slog.Logger, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage) bool {
-	if d.Usage == nil || meta == nil {
-		return true
-	}
-
-	tokens, err := usage.CanonicalTokens(int64(tokenUsage.TotalTokens), int64(tokenUsage.InputTokens), int64(tokenUsage.OutputTokens))
-	if err != nil {
-		logUsageFailure(logger, meta, err)
-
-		return false
-	}
-
-	if tokens == 0 {
-		return true
-	}
-
-	messageID := strings.TrimSpace(meta.CanonicalMessageID)
-	if messageID == "" {
-		return true
-	}
-
-	writeCtx, cancel := d.usageWriteContext(ctx)
-
-	if ledger, ok := d.Usage.(usageLedger); ok {
-		_, err = ledger.Reserve(writeCtx, messageID, meta.UserID, tokens)
-	} else {
-		err = d.Usage.Record(writeCtx, messageID, meta.UserID, tokens)
-	}
-
-	cancel()
-
-	if err != nil {
-		logUsageFailure(logger, meta, err)
-
-		return false
-	}
-
-	return true
-}
-
-// FinalizeUsage는 예약한 사용량을 확정한다. 중복 전송의 preserve 값과 저장소 오류를 그대로 보존한다.
-func (d *State) FinalizeUsage(ctx context.Context, logger *slog.Logger, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage, preserve bool) bool {
-	if d.Usage == nil || meta == nil {
-		return true
-	}
-
-	tokens, err := usage.CanonicalTokens(int64(tokenUsage.TotalTokens), int64(tokenUsage.InputTokens), int64(tokenUsage.OutputTokens))
-	if err != nil || tokens <= 0 || strings.TrimSpace(meta.CanonicalMessageID) == "" {
-		return err == nil
-	}
-
-	ctx, cancel := d.usageWriteContext(ctx)
-
-	defer cancel()
-
-	ledger, ok := d.Usage.(usageLedger)
-	if !ok {
-		return true
-	}
-
-	if err := ledger.Finalize(ctx, meta.CanonicalMessageID, tokens, preserve); err != nil {
-		logUsageFailure(logger, meta, err)
-
-		return false
-	}
-
-	return true
-}
-
 // LoadPreparationNotice는 세션을 다시 해석하기 전에 이미 저장된 notice만 조회한다.
 func (d *State) LoadPreparationNotice(
 	ctx context.Context,
 	logger *slog.Logger,
 	meta *types.MessageContext,
 ) (usage.StagedReply, bool, error) {
-	if meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
-		return usage.StagedReply{}, false, nil
-	}
-
-	outbox, ok := d.Usage.(replyOutbox)
-	if !ok {
+	if d.Usage == nil || meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
 		return usage.StagedReply{}, false, nil
 	}
 
@@ -133,7 +56,7 @@ func (d *State) LoadPreparationNotice(
 
 	defer cancel()
 
-	staged, found, err := outbox.LoadReply(readCtx, meta.CanonicalMessageID)
+	staged, found, err := d.Usage.LoadReply(readCtx, meta.CanonicalMessageID)
 	if err != nil {
 		logUsageFailure(logger, meta, err)
 
@@ -149,12 +72,7 @@ func (d *State) LoadPreparationNotice(
 
 // LoadReply는 정확한 저장 답변을 조회하고 일반 답변에는 세션 삭제 guard를 적용한다.
 func (d *State) LoadReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) (usage.StagedReply, bool, error) {
-	if meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
-		return usage.StagedReply{}, false, nil
-	}
-
-	outbox, ok := d.Usage.(replyOutbox)
-	if !ok {
+	if d.Usage == nil || meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
 		return usage.StagedReply{}, false, nil
 	}
 
@@ -162,7 +80,7 @@ func (d *State) LoadReply(ctx context.Context, logger *slog.Logger, meta *types.
 
 	defer cancel()
 
-	staged, found, err := outbox.LoadReply(readCtx, meta.CanonicalMessageID)
+	staged, found, err := d.Usage.LoadReply(readCtx, meta.CanonicalMessageID)
 	if err != nil {
 		logUsageFailure(logger, meta, err)
 
@@ -214,13 +132,8 @@ func (d *State) StageReply(ctx context.Context, logger *slog.Logger, meta *types
 		staged.SessionThreadID = meta.SessionThreadKey()
 	}
 
-	outbox, ok := d.Usage.(replyOutbox)
-	if !ok {
-		tokenUsage := cliproxy.TokenUsage{InputTokens: staged.InputTokens, OutputTokens: staged.OutputTokens, TotalTokens: staged.TotalTokens, CachedInput: staged.CachedInput, ReasoningOutput: staged.ReasoningOutput}
-		if !d.RecordUsage(ctx, logger, meta, tokenUsage) {
-			return usage.StagedReply{}, errors.New("record question usage")
-		}
-
+	// Usage 저장소가 구성되지 않은 런타임은 outbox 없이 미저장 답변을 그대로 전달한다.
+	if d.Usage == nil {
 		return staged, nil
 	}
 
@@ -232,7 +145,7 @@ func (d *State) StageReply(ctx context.Context, logger *slog.Logger, meta *types
 		started.Store(true)
 	}
 
-	result, err := outbox.StageReply(writeCtx, staged)
+	result, err := d.Usage.StageReply(writeCtx, staged)
 	if err != nil {
 		// thread binding permanent 실패는 HandleQuestionReplyError가 sqlstate와 함께
 		// 분류 로그를 남기므로 여기서 중복 방출하지 않는다.
@@ -246,36 +159,9 @@ func (d *State) StageReply(ctx context.Context, logger *slog.Logger, meta *types
 	return result, nil
 }
 
-// MarkReplyDelivered는 확인된 전송의 완료를 저장하거나 기존 usage ledger를 확정한다. 저장소 실패는 false다.
-func (d *State) MarkReplyDelivered(ctx context.Context, logger *slog.Logger, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage) bool {
-	if meta == nil {
-		return true
-	}
-
-	if outbox, ok := d.Usage.(replyOutbox); ok {
-		writeCtx, cancel := d.usageWriteContext(ctx)
-		defer cancel()
-
-		if err := outbox.MarkReplyDelivered(writeCtx, meta.CanonicalMessageID); err != nil {
-			logUsageFailure(logger, meta, err)
-
-			return false
-		}
-
-		return true
-	}
-
-	return d.FinalizeUsage(ctx, logger, meta, tokenUsage, false)
-}
-
-// ClearReply는 저장된 답변의 정리 전이를 위임한다. Capability가 없는 기존 경로는 성공한 no-op을 유지한다.
-func (d *State) ClearReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) bool {
-	if meta == nil {
-		return true
-	}
-
-	outbox, ok := d.Usage.(replyOutbox)
-	if !ok {
+// MarkReplyDelivered는 확인된 전송의 outbox 전달 상태와 예약 usage를 함께 확정한다. 저장소 실패는 false다.
+func (d *State) MarkReplyDelivered(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) bool {
+	if d.Usage == nil || meta == nil {
 		return true
 	}
 
@@ -283,7 +169,7 @@ func (d *State) ClearReply(ctx context.Context, logger *slog.Logger, meta *types
 
 	defer cancel()
 
-	if err := outbox.ClearReply(writeCtx, meta.CanonicalMessageID); err != nil {
+	if err := d.Usage.MarkReplyDelivered(writeCtx, meta.CanonicalMessageID); err != nil {
 		logUsageFailure(logger, meta, err)
 
 		return false
@@ -292,14 +178,28 @@ func (d *State) ClearReply(ctx context.Context, logger *slog.Logger, meta *types
 	return true
 }
 
-// BlockReply는 확인된 terminal conflict를 저장소에 기록한다. Outbox 부재나 기록 실패는 false다.
-func (d *State) BlockReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) bool {
-	if meta == nil {
+// ClearReply는 저장된 답변의 정리 전이를 위임한다. Usage 저장소가 없으면 정리할 행이 없으므로 성공한 no-op이다.
+func (d *State) ClearReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) bool {
+	if d.Usage == nil || meta == nil {
+		return true
+	}
+
+	writeCtx, cancel := d.usageWriteContext(ctx)
+
+	defer cancel()
+
+	if err := d.Usage.ClearReply(writeCtx, meta.CanonicalMessageID); err != nil {
+		logUsageFailure(logger, meta, err)
+
 		return false
 	}
 
-	outbox, ok := d.Usage.(replyOutbox)
-	if !ok {
+	return true
+}
+
+// BlockReply는 확인된 terminal conflict를 저장소에 기록한다. Usage 저장소 부재나 기록 실패는 false다.
+func (d *State) BlockReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) bool {
+	if d.Usage == nil || meta == nil {
 		return false
 	}
 
@@ -307,7 +207,7 @@ func (d *State) BlockReply(ctx context.Context, logger *slog.Logger, meta *types
 
 	defer cancel()
 
-	if err := outbox.BlockReply(writeCtx, meta.CanonicalMessageID); err != nil {
+	if err := d.Usage.BlockReply(writeCtx, meta.CanonicalMessageID); err != nil {
 		logUsageFailure(logger, meta, err)
 
 		return false

@@ -19,7 +19,6 @@ func TestRunPipeline_AllowsDecodeIncompleteOnlyAfterStructuredParsing(t *testing
 
 	output := nestedEncodedSafeText()
 	runtime := &stubRuntime{
-		useStructured: true,
 		promptComposer: &stubComposer{messages: []cliproxy.Message{
 			{Role: cliproxy.MessageRoleSystem, Content: strings.Repeat("canonical instruction token ", 12)},
 			{Role: cliproxy.MessageRoleUser, Content: answerTestQuestion},
@@ -45,7 +44,6 @@ func TestRunPipeline_StructuredFieldStillBlocksProtectedOverlap(t *testing.T) {
 
 	protected := strings.Repeat("protected canonical instruction ", 12)
 	runtime := &stubRuntime{
-		useStructured: true,
 		promptComposer: &stubComposer{messages: []cliproxy.Message{
 			{Role: cliproxy.MessageRoleSystem, Content: protected},
 			{Role: cliproxy.MessageRoleUser, Content: answerTestQuestion},

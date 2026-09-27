@@ -14,7 +14,7 @@ import (
 )
 
 func TestQuestionUsageFailOnceRecoveryRecordsOnlyActuallySentAttempt(t *testing.T) {
-	repo := &statusUsageRepo{recordErrs: []error{errors.New("transient"), nil}}
+	repo := &statusUsageRepo{stageErrs: []error{errors.New("transient"), nil}}
 	markdown := &stubMarkdownReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{MarkdownReplier: markdown})
 
@@ -27,14 +27,14 @@ func TestQuestionUsageFailOnceRecoveryRecordsOnlyActuallySentAttempt(t *testing.
 	runAttempt := func(text string, tokens int) {
 		controller.RunAnswerPipeline(t.Context(), meta, "question", parse.CommandAsk, time.Second,
 			func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
-				return cliproxy.CompletionResult{Text: text, Usage: cliproxy.TokenUsage{TotalTokens: tokens}}, nil
+				return cliproxy.CompletionResult{Text: structuredAnswerPayload(t, text), Usage: cliproxy.TokenUsage{TotalTokens: tokens}}, nil
 			})
 	}
 
 	runAttempt("first unsent payload", 111)
 
 	if len(markdown.commands) != 0 {
-		t.Fatalf("answers after failed reserve = %#v, want none", markdown.commands)
+		t.Fatalf("answers after failed stage = %#v, want none", markdown.commands)
 	}
 
 	runAttempt("second visible payload", 222)
@@ -48,7 +48,7 @@ func TestQuestionUsageFailOnceRecoveryRecordsOnlyActuallySentAttempt(t *testing.
 		t.Fatalf("answer request ID = %q, want stable %q", markdown.commands[0].ClientRequestID, wantRequestID)
 	}
 
-	if len(repo.records) != 1 || repo.records["message:durable-1"] != 222 {
-		t.Fatalf("ledger records = %#v, want sent retry's 222 tokens", repo.records)
+	if len(repo.delivered) != 1 || repo.delivered["message:durable-1"] != 222 {
+		t.Fatalf("delivered usage = %#v, want sent retry's 222 tokens", repo.delivered)
 	}
 }

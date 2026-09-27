@@ -19,32 +19,6 @@ func TestLoad(t *testing.T) {
 	assertConfigLoad(t, cfg)
 }
 
-func TestLoadPlaintextRenderEnabled(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		value string
-		want  bool
-	}{
-		{name: "default renders plaintext", want: true},
-		{name: "explicit plaintext", value: "true", want: true},
-		{name: "explicit native markdown", value: "false"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			setLoadTestEnv(t)
-			t.Setenv("PLAINTEXT_RENDER_ENABLED", tc.value)
-
-			cfg, err := Load()
-			if err != nil {
-				t.Fatalf("Load() error = %v", err)
-			}
-
-			if cfg.PlaintextRenderEnabled != tc.want {
-				t.Fatalf("PlaintextRenderEnabled = %t, want %t", cfg.PlaintextRenderEnabled, tc.want)
-			}
-		})
-	}
-}
-
 func TestLoadHangangAPIURLDefaults(t *testing.T) {
 	setLoadTestEnv(t)
 
@@ -56,10 +30,6 @@ func TestLoadHangangAPIURLDefaults(t *testing.T) {
 	if cfg.HangangAPIURL != "https://api.hangang.life/" {
 		t.Fatalf("HangangAPIURL = %q, want %q", cfg.HangangAPIURL, "https://api.hangang.life/")
 	}
-
-	if cfg.HangangFallbackURL != "" {
-		t.Fatalf("HangangFallbackURL = %q, want empty", cfg.HangangFallbackURL)
-	}
 }
 
 func TestLoadHangangAPIURLOverride(t *testing.T) {
@@ -68,7 +38,7 @@ func TestLoadHangangAPIURLOverride(t *testing.T) {
 	t.Setenv("HANGANG_FALLBACK_URL", "https://fallback.example/temp")
 
 	_, err := Load()
-	if err == nil || !strings.Contains(err.Error(), "HANGANG_FALLBACK_URL is not supported") {
+	if err == nil || !strings.Contains(err.Error(), "HANGANG_FALLBACK_URL is retired by "+secondarySourceRemovalRevision) {
 		t.Fatalf("Load() error = %v, want HANGANG_FALLBACK_URL rejection", err)
 	}
 }
@@ -79,7 +49,6 @@ func TestEnvExampleIncludesStructuredOutputFields(t *testing.T) {
 	keys := loadExampleEnvKeys(t)
 
 	for _, key := range []string{
-		"PROMPTS_STRUCTURED_OUTPUTS",
 		"RESPONSE_SCHEMA_DIR",
 		"UI_LABELS_PATH",
 		"RESPONSE_RENDERER_PATH",

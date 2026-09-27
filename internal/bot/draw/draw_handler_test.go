@@ -42,7 +42,6 @@ type drawHandlerHarness struct {
 	quotaExemptUsers  map[string]bool
 	ignored           int
 	alreadyProcessing int
-	graftReady        bool
 
 	downloadImage        func(context.Context, string) (*types.ImageDownloadResult, error)
 	reserveQuota         func(context.Context, string) (QuotaReservation, *QuotaExceeded, bool, error)
@@ -73,7 +72,6 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 		heldLocks:     map[string]bool{},
 		blockedScopes: map[types.LockScope]bool{},
 		bannedUsers:   map[string]bool{},
-		graftReady:    true,
 		downloadImage: func(context.Context, string) (*types.ImageDownloadResult, error) {
 			return &types.ImageDownloadResult{Data: []byte("downloaded-image"), MIMEType: "image/jpeg"}, nil
 		},
@@ -224,10 +222,6 @@ func (h *drawHandlerHarness) rejectIfBanned(meta *types.MessageContext) bool {
 	return false
 }
 
-func (h *drawHandlerHarness) skipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool {
-	return !h.graftReady && meta != nil && strings.TrimSpace(meta.ThreadID) != "" && meta.ThreadScope > 0
-}
-
 func (h *drawHandlerHarness) resolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	if h.resolveActiveSession != nil {
 		return h.resolveActiveSession(ctx, meta)
@@ -264,11 +258,13 @@ func (h *drawHandlerHarness) handleGuardFailure(ctx context.Context, _ *types.Me
 	h.sendReplyWithPolicy(ctx, nil, "safety_blocked", types.ReplyPolicy{})
 }
 
-func (h *drawHandlerHarness) finalizeAnswer(_ context.Context, _ *types.MessageContext, promptText, answer string, _ cliproxy.TokenUsage, _ string) {
+func (h *drawHandlerHarness) finalizeAnswer(_ context.Context, _ *types.MessageContext, promptText, answer string, _ cliproxy.TokenUsage, _ string) bool {
 	h.mu.Lock()
 
 	h.finalized = append(h.finalized, drawFinalizedAnswer{prompt: promptText, answer: answer})
 	h.mu.Unlock()
+
+	return true
 }
 
 func (h *drawHandlerHarness) logImageDownloadFailure(_ string, err error, imageURL string) {

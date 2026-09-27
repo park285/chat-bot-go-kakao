@@ -66,14 +66,6 @@ func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (Sess
 	return session, nil
 }
 
-func (s *Store) AppendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error {
-	if err := s.appendTurnPair(ctx, roomID, threadID, userID, prompt, answer, usage, model, ""); err != nil {
-		return fmt.Errorf("append turn pair: %w", err)
-	}
-
-	return nil
-}
-
 // AppendTurnPairIdempotent는 durable message identity로 일반 세션 append를 멱등 처리한다.
 func (s *Store) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
 	idempotencyKey = strings.TrimSpace(idempotencyKey)

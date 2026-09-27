@@ -111,75 +111,7 @@ func requiredMessagesYAMLExcept(t *testing.T, additionalKeys []string, missingKe
 	return string(data)
 }
 
-func TestRepoSimulationStateUpdatePromptIncludesTurnDataPlaceholders(t *testing.T) {
-	store, err := prompt.NewStoreFromPath(filepath.Join("..", "..", "configs", "prompts.ko.yml"))
-	if err != nil {
-		t.Fatalf("NewStoreFromPath() error = %v", err)
-	}
-
-	value, err := store.Static("sim.state_update.user")
-	if err != nil {
-		t.Fatalf("Static() error = %v", err)
-	}
-
-	for _, token := range []string{"{state}", "{prompt}", "{narrative}"} {
-		if !strings.Contains(value, token) {
-			t.Fatalf("sim.state_update.user = %q, want token %q", value, token)
-		}
-	}
-}
-
-func TestLoadBotStoresRequiresSimulationKeys(t *testing.T) {
-	dir := t.TempDir()
-	messagesPath := filepath.Join(dir, "messages.yml")
-	promptsPath := filepath.Join(dir, "prompts.yml")
-
-	writeTestFile(t, messagesPath, testMessagesYAML)
-	writeTestFile(t, promptsPath, `
-chat_summary:
-  system: "chat summary system"
-  developer: "chat summary developer"
-  user: "chat summary user {roomId} {threadId} {messageCount} {messages}"
-bot:
-  system: "system"
-  developer: "developer"
-  developer_guidance:
-    context: "user context"
-    constraints: "user constraints"
-    desired_output: "user desired output"
-  structured:
-    system: "structured system"
-    developer: "structured developer"
-    time_context: "structured time {currentTime}"
-    developer_guidance:
-      context: "structured user context"
-      constraints: "structured user constraints"
-      desired_output: "structured user desired output"
-  final_output_rules: "final output rules"
-  time_context: "time context {currentTime}"
-  memory:
-    header: "header"
-    item: "- [{id}] {title} | {summary}"
-    item_with_body: "- [{id}] {title} | {summary} | {body}"
-memory:
-  extract:
-    system: "extract system"
-    user: "roomId: {roomId}"
-`)
-
-	cfg := newBotHTTPTransportConfig(repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath})
-
-	_, _, _, err := loadBotStores(cfg)
-	if err == nil {
-		t.Fatal("loadBotStores() error = nil, want missing sim key error")
-	}
-
-	if !strings.Contains(err.Error(), "sim.system") {
-		t.Fatalf("loadBotStores() error = %v, want sim.system", err)
-	}
-}
-
-func TestLoadBotStores_DoesNotRequireRemovedSimLoadKeys(t *testing.T) {
+func TestLoadBotStoresAcceptsRepoFixture(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -252,7 +184,8 @@ func TestLoadBotStoresRejectsStandardTemplatePlaceholderDrift(t *testing.T) {
 	}
 }
 
-func TestLoadBotStoresRequiresStructuredPromptKeysWhenStructuredOutputsEnabled(t *testing.T) {
+// TestLoadBotStoresRequiresStructuredPromptKeys는 structured output 프롬프트가 flag 없이 항상 필수인지 고정한다.
+func TestLoadBotStoresRequiresStructuredPromptKeys(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -267,44 +200,17 @@ chat_summary:
   user: "chat summary user {roomId} {threadId} {messageCount} {messages}"
 bot:
   system: "system"
-  developer: "developer"
   structured:
     developer: "structured developer"
-  developer_guidance:
-    context: "user context"
-    constraints: "user constraints"
-    desired_output: "user desired output"
+    time_context: "structured time context {currentTime}"
+    developer_guidance:
+      context: "user context"
+      constraints: "user constraints"
+      desired_output: "user desired output"
   final_output_rules: "final output rules"
-  time_context: "time context {currentTime}"
-  memory:
-    header: "header"
-    item: "- [{id}] {title} | {summary}"
-    item_with_body: "- [{id}] {title} | {summary} | {body}"
-sim:
-  system: "sim system"
-  developer: "sim developer"
-  final_output_rules: "sim final output rules"
-  time_context: "sim time context {currentTime}"
-  state:
-    header: "sim state header"
-    item: "- {label}: {value}"
-  save:
-    system: "sim save system"
-    developer: "sim save developer"
-    user: "sim save user"
-  state_update:
-    system: "sim state update system"
-    developer: "sim state update developer"
-    user: "sim state update user"
-memory:
-  extract:
-    system: "extract system"
-    user: "roomId: {roomId}"
 `)
 
 	cfg := newBotHTTPTransportConfig(repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath})
-
-	cfg.PromptsStructuredOutputs = true
 
 	_, _, _, err := loadBotStores(cfg)
 	if err == nil {

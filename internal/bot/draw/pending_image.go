@@ -52,10 +52,6 @@ func (s Controller) handleIncomingDrawImageEditWithLoader(
 		return
 	}
 
-	if s.Deps.Runtime.SkipThreadedImageIfGraftNotReady(meta) {
-		return
-	}
-
 	userID := strings.TrimSpace(meta.UserID)
 	if userID == "" {
 		s.Deps.Runtime.ObserveIgnoredCommand()

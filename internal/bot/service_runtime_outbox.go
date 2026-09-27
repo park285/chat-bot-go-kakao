@@ -129,8 +129,8 @@ func stagedReplyToAnswer(staged usage.StagedReply) contracts.StagedReply {
 	}
 }
 
-func (r serviceRuntime) MarkQuestionReplyDelivered(ctx context.Context, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage) bool {
-	return markQuestionReplyDelivered(ctx, r.Service, meta, tokenUsage)
+func (r serviceRuntime) MarkQuestionReplyDelivered(ctx context.Context, meta *types.MessageContext) bool {
+	return markQuestionReplyDelivered(ctx, r.Service, meta)
 }
 
 func (r serviceRuntime) ClearQuestionReply(ctx context.Context, meta *types.MessageContext) bool {

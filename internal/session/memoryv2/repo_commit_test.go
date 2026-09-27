@@ -85,9 +85,9 @@ func appendExchangePairs(t *testing.T, repo *ValkeyRepository, sid string, pairs
 func mustLoadSnapshot(t *testing.T, repo *ValkeyRepository, sid, label string) memtypes.Snapshot {
 	t.Helper()
 
-	snapshot, err := repo.LoadOrMigrate(t.Context(), sid)
+	snapshot, err := repo.Load(t.Context(), sid)
 	if err != nil {
-		t.Fatalf("LoadOrMigrate(%s) error = %v", label, err)
+		t.Fatalf("Load(%s) error = %v", label, err)
 	}
 
 	return snapshot

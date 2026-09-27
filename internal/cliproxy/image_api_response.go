@@ -40,7 +40,7 @@ type imageAPIErrorResponse struct {
 	} `json:"error"`
 }
 
-func decodeImageAPIResponse(body io.Reader, source *ImageGenerationRequest, emptyDataErr error) (*ImageGenerationResult, error) {
+func decodeImageAPIResponse(body io.Reader, source *ImageGenerationRequest) (*ImageGenerationResult, error) {
 	if body == nil || source == nil {
 		return nil, ErrMalformedProviderEnvelope
 	}
@@ -61,11 +61,7 @@ func decodeImageAPIResponse(body io.Reader, source *ImageGenerationRequest, empt
 	}
 
 	if len(decoded.Data) == 0 {
-		if emptyDataErr == nil {
-			emptyDataErr = ErrMalformedProviderEnvelope
-		}
-
-		return nil, emptyDataErr
+		return nil, ErrMalformedProviderEnvelope
 	}
 
 	imageData, err := base64.StdEncoding.DecodeString(strings.TrimSpace(decoded.Data[0].B64JSON))

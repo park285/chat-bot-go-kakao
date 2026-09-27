@@ -99,7 +99,7 @@ func (s *Service) runStockCommand(ctx context.Context, meta *types.MessageContex
 		commands[index] = imageReplyCommandWithMIME(meta, image, "image/png")
 	}
 
-	if err := ordered.SendImageReplies(replyContext(ctx), commands); err != nil {
+	if err := ordered.SendImageReplies(ctx, commands); err != nil {
 		return errors.Join(errStockImageDeliveryUnknown, fmt.Errorf("send ordered stock cards: %w", err))
 	}
 

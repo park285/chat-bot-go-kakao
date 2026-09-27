@@ -62,10 +62,6 @@ func (r drawRuntimeStub) RejectIfBanned(meta *types.MessageContext) bool {
 	return r.h.rejectIfBanned(meta)
 }
 
-func (r drawRuntimeStub) SkipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool {
-	return r.h.skipThreadedImageIfGraftNotReady(meta)
-}
-
 func (r drawRuntimeStub) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	return r.h.resolveActiveSessionUnderLock(ctx, meta)
 }
@@ -90,8 +86,8 @@ func (r drawRuntimeStub) HandleGuardFailure(ctx context.Context, meta *types.Mes
 	r.h.handleGuardFailure(ctx, meta, err)
 }
 
-func (r drawRuntimeStub) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) {
-	r.h.finalizeAnswer(ctx, meta, promptText, answer, usage, model)
+func (r drawRuntimeStub) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) bool {
+	return r.h.finalizeAnswer(ctx, meta, promptText, answer, usage, model)
 }
 
 func (r drawRuntimeStub) LogImageDownloadFailure(userID string, err error, imageURL string) {

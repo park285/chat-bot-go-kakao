@@ -14,50 +14,6 @@ func parseResetSubcommand(rest string) ParsedCommand {
 	return ParsedCommand{}
 }
 
-func parseSimSubcommand(rest string) ParsedCommand {
-	trimmed := strings.TrimLeftFunc(rest, unicode.IsSpace)
-	if trimmed == "" {
-		return ParsedCommand{Accepted: true, Kind: CommandSim}
-	}
-
-	switch trimmed {
-	case "시작":
-		return ParsedCommand{Accepted: true, Kind: CommandSimStart}
-	case "재개":
-		return ParsedCommand{Accepted: true, Kind: CommandSimResume}
-	case "저장":
-		return ParsedCommand{Accepted: true, Kind: CommandSimSave}
-	case "리셋":
-		return ParsedCommand{Accepted: true, Kind: CommandSimReset}
-	}
-
-	if _, ok := parseCommandRest(trimmed, "시작"); ok {
-		return ParsedCommand{}
-	}
-
-	if _, ok := parseCommandRest(trimmed, "재개"); ok {
-		return ParsedCommand{}
-	}
-
-	if _, ok := parseCommandRest(trimmed, "저장"); ok {
-		return ParsedCommand{}
-	}
-
-	if _, ok := parseCommandRest(trimmed, "리셋"); ok {
-		return ParsedCommand{}
-	}
-
-	if _, ok := parseCommandRest(trimmed, "불러오기"); ok {
-		return ParsedCommand{}
-	}
-
-	return ParsedCommand{
-		Accepted: true,
-		Kind:     CommandSimAction,
-		Prompt:   strings.TrimSpace(trimmed),
-	}
-}
-
 func parseSessionSubcommand(rest string) ParsedCommand {
 	trimmed := strings.TrimLeftFunc(rest, unicode.IsSpace)
 	if trimmed == "" {

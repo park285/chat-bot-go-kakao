@@ -93,10 +93,6 @@ func ParseCommand(raw string) ParsedCommand {
 		return parseResetSubcommand(rest)
 	}
 
-	if rest, ok := parseCommandRest(raw, "!시뮬"); ok {
-		return parseSimSubcommand(rest)
-	}
-
 	if rest, ok := parseCommandRest(raw, "!변환"); ok {
 		prompt := strings.TrimSpace(rest)
 		if prompt == "" {
@@ -137,15 +133,6 @@ func ParseCommand(raw string) ParsedCommand {
 
 	if rest, ok := parseCommandRest(raw, "!채팅"); ok {
 		return ParsedCommand{Accepted: true, Kind: CommandChatStats, Prompt: strings.TrimSpace(rest)}
-	}
-
-	if rest, ok := parseCommandRest(raw, "!법령"); ok {
-		prompt := strings.TrimSpace(rest)
-		if prompt == "" {
-			return ParsedCommand{Accepted: true, Kind: CommandLawTip}
-		}
-
-		return ParsedCommand{Accepted: true, Kind: CommandLaw, Prompt: prompt}
 	}
 
 	if admin, ok := parseAdminCommand(raw); ok {

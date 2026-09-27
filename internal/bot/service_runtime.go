@@ -101,8 +101,6 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage
 		return
 	}
 
-	s.observeIncomingRoom(ctx, msg)
-
 	meta := messageContextFromIncoming(msg)
 	parsed := parse.ParseCommand(msg.Text)
 	msg, restored := s.restoreLongText(ctx, msg, meta, parsed)
@@ -193,49 +191,6 @@ func shouldLoadPersonaPreference(parsed parse.ParsedCommand) bool {
 	}
 
 	return parsed.Kind.IsQuestion()
-}
-
-func (s *Service) observeIncomingRoom(ctx context.Context, msg *types.IncomingMessage) {
-	if s == nil || msg == nil {
-		return
-	}
-
-	roomID := strings.TrimSpace(msg.RoomID)
-	if roomID == "" {
-		return
-	}
-
-	store := s.observedRoomStore
-	if store == nil {
-		return
-	}
-
-	s.observedRoomsMu.Lock()
-
-	if s.observedRooms == nil {
-		s.observedRooms = make(map[string]struct{})
-	}
-
-	if _, seen := s.observedRooms[roomID]; seen {
-		s.observedRoomsMu.Unlock()
-
-		return
-	}
-
-	s.observedRooms[roomID] = struct{}{}
-	s.observedRoomsMu.Unlock()
-
-	if err := store.ObserveRoom(ctx, roomID); err != nil {
-		s.observedRoomsMu.Lock()
-		delete(s.observedRooms, roomID)
-		s.observedRoomsMu.Unlock()
-
-		if s.logger != nil {
-			s.logger.Warn("chatbotgo_room_observe_failed", slog.String("room", roomID), slog.Any("error", err))
-		}
-
-		return
-	}
 }
 
 func isPlainImageMessage(msg *types.IncomingMessage, parsed parse.ParsedCommand) bool {

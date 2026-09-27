@@ -79,3 +79,30 @@ func TestRenderKakaoDoesNotTreatWindowsPathAsLooseLatex(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderPlainAfterMentionKeepsMentionLineLiteral(t *testing.T) {
+	t.Parallel()
+
+	const body = "**답변 본문**"
+
+	tests := []struct {
+		name     string
+		input    string
+		nickname string
+		want     string
+	}{
+		{name: "escaped nickname", input: "@경로\\(원문\\)\n\n" + body, nickname: `경로\(원문\)`, want: "@경로\\(원문\\)\n\n" + RenderPlain(body)},
+		{name: "emphasis nickname", input: "@_별칭_\n\n" + body, nickname: "_별칭_", want: "@_별칭_\n\n" + RenderPlain(body)},
+		{name: "no mention line", input: body, nickname: "alice", want: RenderPlain(body)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := RenderPlainAfterMention(tt.input, tt.nickname); got != tt.want {
+				t.Fatalf("RenderPlainAfterMention() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

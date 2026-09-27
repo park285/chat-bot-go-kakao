@@ -109,14 +109,14 @@ func TestConfirmedImageReplySenderPreservesMIMEType(t *testing.T) {
 
 	client := iris.NewAPIClient(server.URL, "bot-token",
 		iris.WithHTTPClient(server.Client()),
-		iris.WithHMACSecret("bot-token"),
 	)
 	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
 	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
-		RoomID:    captureTestRoomID,
-		ImageData: []byte("profile-media-without-mp4-signature"),
-		MIMEType:  "video/mp4",
+		ClientRequestID: testConfirmedImageClientRequestID,
+		RoomID:          captureTestRoomID,
+		ImageData:       []byte("profile-media-without-mp4-signature"),
+		MIMEType:        "video/mp4",
 	})
 
 	require.NoError(t, err)
@@ -160,7 +160,6 @@ func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *test
 
 	client := iris.NewAPIClient(server.URL, "bot-token",
 		iris.WithHTTPClient(server.Client()),
-		iris.WithHMACSecret("bot-token"),
 	)
 	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
@@ -168,8 +167,9 @@ func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *test
 	sender.SetPollTimeout(time.Second)
 
 	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
-		RoomID:    captureTestRoomID,
-		ImageData: []byte("base64data"),
+		ClientRequestID: testConfirmedImageClientRequestID,
+		RoomID:          captureTestRoomID,
+		ImageData:       []byte("base64data"),
 	})
 
 	require.NoError(t, err)
@@ -212,7 +212,6 @@ func TestConfirmedImageReplySender_ReturnsFailureStatus(t *testing.T) {
 
 	client := iris.NewAPIClient(server.URL, "bot-token",
 		iris.WithHTTPClient(server.Client()),
-		iris.WithHMACSecret("bot-token"),
 	)
 	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
@@ -220,8 +219,9 @@ func TestConfirmedImageReplySender_ReturnsFailureStatus(t *testing.T) {
 	sender.SetPollTimeout(time.Second)
 
 	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
-		RoomID:    captureTestRoomID,
-		ImageData: []byte("base64data"),
+		ClientRequestID: testConfirmedImageClientRequestID,
+		RoomID:          captureTestRoomID,
+		ImageData:       []byte("base64data"),
 	})
 
 	require.Error(t, err)
@@ -248,13 +248,13 @@ func TestConfirmedImageReplySender_SurfacesExplicitRejection(t *testing.T) {
 
 	client := iris.NewAPIClient(server.URL, "bot-token",
 		iris.WithHTTPClient(server.Client()),
-		iris.WithHMACSecret("bot-token"),
 	)
 	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
 	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
-		RoomID:    captureTestRoomID,
-		ImageData: []byte("base64data"),
+		ClientRequestID: testConfirmedImageClientRequestID,
+		RoomID:          captureTestRoomID,
+		ImageData:       []byte("base64data"),
 	})
 
 	require.Error(t, err)

@@ -10,11 +10,13 @@ import (
 	iris "github.com/park285/iris-client-go/v2/iris"
 )
 
+// IrisClientOptions는 config가 정하는 Iris transport 옵션만 만든다. Bot token은 호출자가 WithBotToken으로
+// bot-control 역할에만 넘기며, 서버 Inbound 역할(/config*)의 서명 비밀로 공유하지 않는다
+// (DEC-20260926-stack-iris-client-go-role-secrets).
 func IrisClientOptions(
 	ctx context.Context,
 	cfg *Config,
 	logger *slog.Logger,
-	botToken string,
 	extra ...iris.ClientOption,
 ) ([]iris.ClientOption, error) {
 	if cfg == nil {
@@ -36,10 +38,6 @@ func IrisClientOptions(
 		iris.WithIdleConnTimeout(cfg.IrisIdleConnTimeout),
 		iris.WithMaxIdleConns(cfg.IrisMaxIdleConns),
 		iris.WithMaxIdleConnsPerHost(cfg.IrisMaxIdleConnsPerHost),
-	}
-
-	if token := strings.TrimSpace(botToken); token != "" {
-		options = append(options, iris.WithHMACSecret(token))
 	}
 
 	normalizedTransport, recognizedTransport := normalizeHTTPTransport(cfg.IrisTransport)

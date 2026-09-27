@@ -57,7 +57,6 @@ type Runtime interface {
 	RejectIfBanned(meta *types.MessageContext) bool
 	DownloadProfileMedia(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
 	SendImageReply(ctx context.Context, cmd types.ImageReplyCommand) error
-	ReplyContext(ctx context.Context) context.Context
 	MentionTargetsWithPromptNames(prompt string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget
 	ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand
 }

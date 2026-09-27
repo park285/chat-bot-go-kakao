@@ -18,7 +18,7 @@ func sendQuestionHelpText(ctx context.Context, s *Service, meta *types.MessageCo
 
 	command.ClientRequestID = questionHelpClientRequestID(meta, part)
 
-	outcome, err := s.irisClient.SendReplyConfirmed(replyContext(ctx), command)
+	outcome, err := s.irisClient.SendReplyConfirmed(ctx, command)
 	if err != nil {
 		return fmt.Errorf("send question help text: %w", err)
 	}
@@ -42,7 +42,7 @@ func sendQuestionHelpCards(ctx context.Context, s *Service, meta *types.MessageC
 	}
 
 	if ordered, ok := s.imageReplier.(types.OrderedImageReplySender); ok {
-		if err := ordered.SendImageReplies(replyContext(ctx), commands); err != nil {
+		if err := ordered.SendImageReplies(ctx, commands); err != nil {
 			return fmt.Errorf("send ordered question help cards: %w", err)
 		}
 
@@ -50,7 +50,7 @@ func sendQuestionHelpCards(ctx context.Context, s *Service, meta *types.MessageC
 	}
 
 	for i, command := range commands {
-		if err := s.imageReplier.SendImageReply(replyContext(ctx), command); err != nil {
+		if err := s.imageReplier.SendImageReply(ctx, command); err != nil {
 			return fmt.Errorf("send question help card %s: %w", cards[i].ID, err)
 		}
 	}

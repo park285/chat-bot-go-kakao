@@ -29,7 +29,7 @@ func TestLoadSnapshotResponsesRejectsNilAndShortResults(t *testing.T) {
 	}
 }
 
-func TestLoadOrMigrateOldRecentOnlySnapshotFailsClosed(t *testing.T) {
+func TestLoadOldRecentOnlySnapshotFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	repo, _, client := newTestRepository(t)
@@ -42,9 +42,9 @@ func TestLoadOrMigrateOldRecentOnlySnapshotFailsClosed(t *testing.T) {
 		oldRecentTurn{Role: OwnerUser, Content: "u1", CreatedAt: time.Date(2026, time.April, 5, 15, 0, 5, 0, time.UTC)},
 	)
 
-	_, err := repo.LoadOrMigrate(t.Context(), sid)
+	_, err := repo.Load(t.Context(), sid)
 	if !errors.Is(err, errUnsupportedSessionMemorySnapshot) {
-		t.Fatalf("LoadOrMigrate() error = %v, want %v", err, errUnsupportedSessionMemorySnapshot)
+		t.Fatalf("Load() error = %v, want %v", err, errUnsupportedSessionMemorySnapshot)
 	}
 
 	assertKeyMissing(t, client, StateKey(sid))
@@ -52,7 +52,7 @@ func TestLoadOrMigrateOldRecentOnlySnapshotFailsClosed(t *testing.T) {
 	assertKeyMissing(t, client, RecentMetaKey(sid))
 }
 
-func TestLoadOrMigrateOldRecentOnlySnapshotDoesNotRewriteTTL(t *testing.T) {
+func TestLoadOldRecentOnlySnapshotDoesNotRewriteTTL(t *testing.T) {
 	t.Parallel()
 
 	repo, server, client := newTestRepository(t)
@@ -67,8 +67,8 @@ func TestLoadOrMigrateOldRecentOnlySnapshotDoesNotRewriteTTL(t *testing.T) {
 		t.Fatalf("Expire(recent) error = %v", err)
 	}
 
-	if _, err := repo.LoadOrMigrate(t.Context(), sid); !errors.Is(err, errUnsupportedSessionMemorySnapshot) {
-		t.Fatalf("LoadOrMigrate() error = %v, want %v", err, errUnsupportedSessionMemorySnapshot)
+	if _, err := repo.Load(t.Context(), sid); !errors.Is(err, errUnsupportedSessionMemorySnapshot) {
+		t.Fatalf("Load() error = %v, want %v", err, errUnsupportedSessionMemorySnapshot)
 	}
 
 	ttl := server.TTL(RecentKey(sid))
@@ -81,7 +81,7 @@ func TestLoadOrMigrateOldRecentOnlySnapshotDoesNotRewriteTTL(t *testing.T) {
 	assertKeyMissing(t, client, RecentMetaKey(sid))
 }
 
-func TestLoadOrMigrateStateOnlySnapshotPreservesSummaryState(t *testing.T) {
+func TestLoadStateOnlySnapshotPreservesSummaryState(t *testing.T) {
 	t.Parallel()
 
 	repo, _, client := newTestRepository(t)
@@ -106,22 +106,18 @@ func TestLoadOrMigrateStateOnlySnapshotPreservesSummaryState(t *testing.T) {
 	}
 
 	if err := client.Do(t.Context(), client.B().Hset().Key(MetaKey(sid)).FieldValue().
-		FieldValue("schema_version", "1").
 		FieldValue("summary_version", "2").
 		FieldValue("segment_seq", "3").
 		FieldValue("last_compacted_turn_id", "4").
 		FieldValue("last_compacted_exchange_id", "2").
 		FieldValue("state_hash", "hash-1").
-		FieldValue("merge_version", "1").
-		FieldValue("renderer_version", "1").
-		FieldValue("migration_state", "compacted").
 		Build()).Error(); err != nil {
 		t.Fatalf("Hset(meta) error = %v", err)
 	}
 
-	snapshot, err := repo.LoadOrMigrate(t.Context(), sid)
+	snapshot, err := repo.Load(t.Context(), sid)
 	if err != nil {
-		t.Fatalf("LoadOrMigrate() error = %v", err)
+		t.Fatalf("Load() error = %v", err)
 	}
 
 	if snapshot.State.SessionGoal == nil || snapshot.State.SessionGoal.Text != "keep summary" {
@@ -141,7 +137,7 @@ func TestLoadOrMigrateStateOnlySnapshotPreservesSummaryState(t *testing.T) {
 	}
 }
 
-func TestLoadOrMigrateRejectsMalformedPresentStateMetadata(t *testing.T) {
+func TestLoadRejectsMalformedPresentStateMetadata(t *testing.T) {
 	t.Parallel()
 
 	repo, _, client := newTestRepository(t)
@@ -160,13 +156,13 @@ func TestLoadOrMigrateRejectsMalformedPresentStateMetadata(t *testing.T) {
 		t.Fatalf("Hset(meta) error = %v", err)
 	}
 
-	_, err := repo.LoadOrMigrate(t.Context(), sid)
+	_, err := repo.Load(t.Context(), sid)
 	if err == nil || !strings.Contains(err.Error(), "summary_version") {
-		t.Fatalf("LoadOrMigrate() error = %v, want malformed summary_version failure", err)
+		t.Fatalf("Load() error = %v, want malformed summary_version failure", err)
 	}
 
 	if strings.Contains(err.Error(), malformed) {
-		t.Fatalf("LoadOrMigrate() error exposes persisted value: %v", err)
+		t.Fatalf("Load() error exposes persisted value: %v", err)
 	}
 }
 

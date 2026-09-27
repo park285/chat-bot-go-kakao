@@ -2,6 +2,7 @@ package image
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,6 +10,11 @@ import (
 	iris "github.com/park285/iris-client-go/v2/iris"
 	"github.com/park285/shared-go/v2/pkg/irisdurable"
 )
+
+// ErrReplyClientRequestIDRequired는 canonical message identity가 없어 clientRequestId를 만들 수 없는 reply를
+// 전송 전에 거절한 결과다. Iris admission dedup 없이 보내면 lease 재처리에서 중복 발화가 되므로
+// 식별자 합성 폴백 대신 거절로 드러낸다(stack-audit 2026-09-26 T17).
+var ErrReplyClientRequestIDRequired = errors.New("iris reply clientRequestId is required; canonical message identity is missing")
 
 type ReplySendOptions struct {
 	clientRequestID string
@@ -24,11 +30,16 @@ type ReplySendAttempt func(context.Context, []iris.SendOption) (*iris.ReplyAccep
 // SendWithClientRequestIDReissue는 Iris가 "durable queue handoff 전에 실패했으니 새
 // clientRequestId를 쓰라"고 답한 409에서만 세대를 올린 id로 같은 payload를 다시 보낸다.
 // 다른 409는 전송 결과가 미상이거나 payload가 다르다는 뜻이라 재발급하면 중복 발화가 된다.
+// 빈 clientRequestId이면 attempt를 호출하지 않고 ErrReplyClientRequestIDRequired를 반환한다.
 func SendWithClientRequestIDReissue(
 	ctx context.Context,
 	options ReplySendOptions,
 	attempt ReplySendAttempt,
 ) (*iris.ReplyAcceptedResponse, error) {
+	if options.clientRequestID == "" {
+		return nil, ErrReplyClientRequestIDRequired
+	}
+
 	var (
 		accepted *iris.ReplyAcceptedResponse
 		sendErr  error

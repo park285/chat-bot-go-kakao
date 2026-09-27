@@ -21,7 +21,6 @@ const (
 	SearchStatusNotApplicable      SearchStatus = "not_applicable"
 	SearchStatusWebSearchUsed      SearchStatus = "web_search_used"
 	SearchStatusWebSearchNoResults SearchStatus = "web_search_no_results"
-	SearchStatusWebSearchError     SearchStatus = "web_search_error"
 )
 
 type Source struct {
@@ -37,17 +36,17 @@ type Artifact struct {
 }
 
 type AssistantResponse struct {
-	ResponseMode Mode         `json:"response_mode"`
-	AnswerBody   string       `json:"answer_body"`
-	Artifact     *Artifact    `json:"artifact,omitempty"`
-	SearchStatus SearchStatus `json:"search_status"`
+	ResponseMode Mode      `json:"response_mode"`
+	AnswerBody   string    `json:"answer_body"`
+	Artifact     *Artifact `json:"artifact,omitempty"`
+	// SearchStatus는 모델 출력이 아니다. provider 검색 metadata로 applySearchMetadata만 채운다.
+	SearchStatus SearchStatus `json:"-"`
 	Sources      []Source     `json:"sources"`
 }
 
 func (r *AssistantResponse) Normalize() {
 	r.ResponseMode = Mode(strings.TrimSpace(string(r.ResponseMode)))
 	r.AnswerBody = strings.TrimSpace(r.AnswerBody)
-	r.SearchStatus = SearchStatus(strings.TrimSpace(string(r.SearchStatus)))
 
 	if r.Artifact != nil {
 		r.Artifact.Format = strings.ToLower(strings.TrimSpace(r.Artifact.Format))
@@ -76,10 +75,6 @@ func (r *AssistantResponse) Validate() error {
 
 	if err := r.validateArtifact(); err != nil {
 		return fmt.Errorf("validate response artifact: %w", err)
-	}
-
-	if !validSearchStatus(r.SearchStatus) {
-		return fmt.Errorf("invalid search_status %q", r.SearchStatus)
 	}
 
 	for i := range r.Sources {
@@ -126,15 +121,6 @@ func (r *AssistantResponse) validateArtifact() error {
 func validMode(mode Mode) bool {
 	switch mode {
 	case ModeAnswer, ModeClarification, ModeRefusal, ModeArtifact:
-		return true
-	default:
-		return false
-	}
-}
-
-func validSearchStatus(status SearchStatus) bool {
-	switch status {
-	case SearchStatusNotApplicable, SearchStatusWebSearchUsed, SearchStatusWebSearchNoResults, SearchStatusWebSearchError:
 		return true
 	default:
 		return false

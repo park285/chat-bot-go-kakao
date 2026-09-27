@@ -2,6 +2,7 @@ package usage
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -48,18 +49,20 @@ func TestKSTDateUsesMidnightBoundary(t *testing.T) {
 func TestRepositoryRejectsInvalidInputsBeforeDatabase(t *testing.T) {
 	repository := NewRepository(nil)
 
-	for _, input := range []struct {
-		messageID string
-		userID    string
-		tokens    int64
-	}{
-		{messageID: "", userID: "user-1", tokens: 1},
-		{messageID: "message:1", userID: "", tokens: 1},
-		{messageID: "message:1", userID: "user-1", tokens: -1},
-		{messageID: "message:1", userID: "user-1", tokens: 0},
+	if _, err := repository.Get(t.Context(), " "); err == nil {
+		t.Fatal("Get() error = nil with blank user id")
+	}
+
+	for _, mutate := range []func(*StagedReply){
+		func(staged *StagedReply) { staged.CanonicalMessageID = "" },
+		func(staged *StagedReply) { staged.UserID = "" },
+		func(staged *StagedReply) { staged.TotalTokens = -1 },
 	} {
-		if err := repository.Record(t.Context(), input.messageID, input.userID, input.tokens); err == nil {
-			t.Fatalf("Record(%q, %q, %d) error = nil", input.messageID, input.userID, input.tokens)
+		staged := validStagedReplyForTest()
+		mutate(&staged)
+
+		if _, err := repository.StageReply(t.Context(), staged); err == nil || !strings.Contains(err.Error(), "validate staged question reply") {
+			t.Fatalf("StageReply(%#v) error = %v, want validation failure before database", staged, err)
 		}
 	}
 
@@ -70,12 +73,24 @@ func TestRepositoryRejectsInvalidInputsBeforeDatabase(t *testing.T) {
 
 func TestRepositoryWithNilPoolReportsUnavailable(t *testing.T) {
 	repository := NewRepository(nil)
+	staged := validStagedReplyForTest()
 
-	if err := repository.Record(t.Context(), "message:1", "user-1", 1); err == nil {
-		t.Fatal("Record() error = nil with unavailable repository")
+	if _, err := repository.Get(t.Context(), staged.UserID); err == nil {
+		t.Fatal("Get() error = nil with unavailable repository")
+	}
+
+	if _, err := repository.StageReply(t.Context(), staged); err == nil {
+		t.Fatal("StageReply() error = nil with unavailable repository")
 	}
 
 	if _, err := repository.PruneBefore(t.Context(), time.Now(), 1); err == nil {
 		t.Fatal("PruneBefore() error = nil with unavailable repository")
+	}
+}
+
+func validStagedReplyForTest() StagedReply {
+	return StagedReply{
+		CanonicalMessageID: "message:1", UserID: "user-1", RoomID: "room-1",
+		ClientRequestID: "request-1", ReplyText: "reply",
 	}
 }

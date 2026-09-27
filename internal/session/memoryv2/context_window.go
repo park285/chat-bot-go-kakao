@@ -3,7 +3,10 @@ package memoryv2
 import "strings"
 
 const (
+	// GPT-5.6 계열(gpt-5.6*)은 257,000 tokens로 고정한다. 아래 prefix 항목 하나가 이 계열의 유일한 판정이고,
+	// CLIPROXY_MODEL_CONTEXT_WINDOWS의 이 계열 override는 config 로드가 IsGPT56Family로 거절한다.
 	contextWindowGPT56   = 257000
+	gpt56ModelPrefix     = "gpt-5.6"
 	contextWindowGemini3 = 272000
 	modelGPT54           = "gpt-5.4"
 	modelGPT55           = "gpt-5.5"
@@ -29,16 +32,13 @@ var knownContextWindows = map[string]int{
 	modelGPT54:            272000,
 	"gpt-5.4-mini":        272000,
 	"gpt-5.4-nano":        272000,
-	"gpt-5.6-sol":         contextWindowGPT56,
-	"gpt-5.6-terra":       contextWindowGPT56,
-	"gpt-5.6-luna":        contextWindowGPT56,
 }
 
 var knownContextWindowPrefixes = []struct {
 	prefix string
 	window int
 }{
-	{prefix: "gpt-5.6", window: contextWindowGPT56},
+	{prefix: gpt56ModelPrefix, window: contextWindowGPT56},
 	{prefix: "gpt-5.3", window: 272000},
 	{prefix: modelGPT55, window: 272000},
 	{prefix: "gpt-5.4", window: 272000},
@@ -77,10 +77,6 @@ func (r ContextWindowResolver) Lookup(model string) (int, ContextWindowSource) {
 		return r.fallbackWindow(), ContextWindowSourceFallback
 	}
 
-	if isGPT56Family(normalized) {
-		return contextWindowGPT56, ContextWindowSourceKnown
-	}
-
 	if window, ok := r.overrides[normalized]; ok {
 		return window, ContextWindowSourceOverride
 	}
@@ -106,6 +102,7 @@ func (r ContextWindowResolver) fallbackWindow() int {
 	return r.fallback
 }
 
-func isGPT56Family(model string) bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "gpt-5.6")
+// IsGPT56Family는 context window가 고정된 gpt-5.6 계열 모델인지 알려 준다.
+func IsGPT56Family(model string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), gpt56ModelPrefix)
 }

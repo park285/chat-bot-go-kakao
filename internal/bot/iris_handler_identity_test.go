@@ -56,7 +56,7 @@ func TestIrisMessageHandlerSeededIdentityReachesService(t *testing.T) {
 
 	sessions := &stubSessionStore{}
 	replier := &stubReplier{}
-	service := newIrisIdentityTestService(t, sessions, &stubGenerator{reply: "ok"}, replier)
+	service := newIrisIdentityTestService(t, sessions, &stubGenerator{reply: structuredAnswerPayload(t, "ok")}, replier)
 	ctx := types.WithCanonicalMessageID(t.Context(), identity)
 
 	NewIrisMessageHandler(service).HandleMessage(ctx, &webhook.Message{Msg: testAskHello, Room: "1", JSON: &webhook.MessageJSON{UserID: "123"}})

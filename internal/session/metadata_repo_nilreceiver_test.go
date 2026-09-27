@@ -44,7 +44,6 @@ func TestPGMetadataRepo_NilReceiverPanics(t *testing.T) {
 			_, err := repo.IncrementTurnCountOnce(ctx, "x", "message:x", "p")
 			return nilReceiverCall(err)
 		}},
-		{"UpdateSummary", func() error { return nilReceiverCall(repo.UpdateSummary(ctx, "x", "s")) }},
 		{"ResetTurnCount", func() error { return nilReceiverCall(repo.ResetTurnCount(ctx, "x")) }},
 		{"CountPinned", func() error { _, err := repo.CountPinned(ctx, "r", "u"); return nilReceiverCall(err) }},
 	}

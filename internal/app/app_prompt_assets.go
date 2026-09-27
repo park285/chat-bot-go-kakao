@@ -23,12 +23,6 @@ var requiredBotMessageKeys = []string{
 	"bot.persona.change_failed",
 	"bot.admin.usage",
 	"bot.reset.done",
-	"bot.sim.reset.done",
-	"bot.sim.terminal.done",
-	"bot.sim.save.empty",
-	"bot.sim.save.done",
-	"bot.sim.save.recommended",
-	"bot.sim.errors.state_update_failed",
 	"bot.hangang.error",
 	"bot.stock.usage",
 	"bot.stock.disabled",
@@ -94,13 +88,8 @@ var requiredBotMessageKeys = []string{
 }
 
 var requiredDynamicBotPromptKeys = []string{
-	"bot.time_context",
+	"bot.structured.time_context",
 	"chat_summary.user",
-	"sim.time_context",
-	"sim.state.header",
-	"sim.state.item",
-	"sim.save.user",
-	"sim.state_update.user",
 }
 
 func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store, *prompt.UserTemplateStore, error) {
@@ -118,18 +107,12 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		return nil, nil, nil, fmt.Errorf("load prompts: %w", err)
 	}
 
+	// 질문 답변은 structured output 프롬프트 한 벌만 쓴다(DEC-20260926-chatbotgo-rollout-flags-retirement).
 	if requireErr := promptStore.RequireStatic(
-		"bot.system", "bot.developer", "bot.structured.developer", "bot.final_output_rules",
+		"bot.system", "bot.structured.system", "bot.structured.developer", "bot.final_output_rules",
 		"chat_summary.system", "chat_summary.developer",
-		"sim.system", "sim.developer", "sim.final_output_rules",
-		"sim.save.system", "sim.save.developer",
-		"sim.state_update.system", "sim.state_update.developer",
 	); requireErr != nil {
 		return nil, nil, nil, fmt.Errorf("require static bot prompts: %w", requireErr)
-	}
-
-	if structuredErr := requireStructuredBotPrompts(cfg, promptStore); structuredErr != nil {
-		return nil, nil, nil, fmt.Errorf("require structured bot prompts: %w", structuredErr)
 	}
 
 	if requireErr := promptStore.Require(requiredDynamicBotPromptKeys...); requireErr != nil {
@@ -158,17 +141,12 @@ func loadPersonaRegistry(cfg *config.Config, promptStore *prompt.Store) (*person
 		return nil, fmt.Errorf("load personas: %w", err)
 	}
 
-	developer, err := promptStore.Static("bot.developer")
-	if err != nil {
-		return nil, fmt.Errorf("read bot developer prompt: %w", err)
-	}
-
 	structuredDeveloper, err := promptStore.Static("bot.structured.developer")
 	if err != nil {
 		return nil, fmt.Errorf("read bot structured developer prompt: %w", err)
 	}
 
-	registry, err := persona.NewRegistry(personaStore, developer, structuredDeveloper)
+	registry, err := persona.NewRegistry(personaStore, structuredDeveloper)
 	if err != nil {
 		return nil, fmt.Errorf("build persona registry: %w", err)
 	}
@@ -208,9 +186,6 @@ func requireImageGenerationPrompts(promptStore *prompt.Store) error {
 
 func requireAnswerGuidancePrompts(promptStore *prompt.Store) error {
 	if err := promptStore.Require(
-		"bot.developer_guidance.context",
-		"bot.developer_guidance.constraints",
-		"bot.developer_guidance.desired_output",
 		"bot.structured.developer_guidance.context",
 		"bot.structured.developer_guidance.constraints",
 		"bot.structured.developer_guidance.desired_output",
@@ -244,20 +219,4 @@ func loadValidatedUserTemplates(cfg *config.Config) (*prompt.UserTemplateStore, 
 	}
 
 	return userTemplates, nil
-}
-
-func requireStructuredBotPrompts(cfg *config.Config, promptStore *prompt.Store) error {
-	if cfg == nil || !cfg.PromptsStructuredOutputs {
-		return nil
-	}
-
-	if requireErr := promptStore.RequireStatic("bot.structured.system", "sim.structured.system"); requireErr != nil {
-		return fmt.Errorf("require structured bot prompts: %w", requireErr)
-	}
-
-	if requireErr := promptStore.Require("bot.structured.time_context", "sim.structured.time_context"); requireErr != nil {
-		return fmt.Errorf("require structured bot prompts: %w", requireErr)
-	}
-
-	return nil
 }

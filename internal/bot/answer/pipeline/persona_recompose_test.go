@@ -15,12 +15,11 @@ func TestHandleAsk_PreGenerationCompactionKeepsTheSamePersonaMeta(t *testing.T) 
 	t.Parallel()
 
 	tests := []struct {
-		name          string
-		personaID     string
-		useStructured bool
+		name      string
+		personaID string
 	}{
-		{name: "plaintext composer", personaID: "miku"},
-		{name: "structured composer", personaID: "sosuke", useStructured: true},
+		{name: "miku persona", personaID: "miku"},
+		{name: "sosuke persona", personaID: "sosuke"},
 		{name: "default persona", personaID: ""},
 	}
 
@@ -28,7 +27,7 @@ func TestHandleAsk_PreGenerationCompactionKeepsTheSamePersonaMeta(t *testing.T) 
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			runtime := &stubRuntime{useStructured: tc.useStructured}
+			runtime := &stubRuntime{}
 			sessions := &stubCompactingSessionStore{results: []bool{true, false}}
 			generator := &stubCountingGenerator{
 				result: cliproxy.CompletionResult{

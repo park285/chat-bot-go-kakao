@@ -12,7 +12,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -35,21 +34,13 @@ type retryPolicy struct {
 	sleep       func(context.Context, time.Duration) bool
 }
 
-const (
-	replyKindMessage  = "message"
-	replyKindMarkdown = "markdown"
-)
+const replyKindMessage = "message"
 
-// 이 간격은 text·markdown reply의 전달 확인에만 쓰인다. 실측상 그 확인은 0.5~0.9초에 끝나므로
+// 이 간격은 text reply의 전달 확인에만 쓰인다. 실측상 그 확인은 0.5~0.9초에 끝나므로
 // (chat_bot_answer_delivery_phase_duration_seconds phase=iris_confirmation) 이미지용 300ms 간격은
 // 확인 시점을 최대 그만큼 늦춘다. 전달이 훨씬 오래 걸리는 이미지 확인은 별도 타입인
 // image.ConfirmedIrisImageReplySender가 폴링 부하를 아끼려고 300ms를 유지한다.
 const defaultTextReplyPollInterval = 100 * time.Millisecond
-
-var (
-	_ bottypes.ReplySender             = (*Sender)(nil)
-	_ bottypes.OrderedImageReplySender = (*Sender)(nil)
-)
 
 func NewSender(c Client) *Sender {
 	return &Sender{
@@ -65,13 +56,7 @@ func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyC
 	ctx, span := otel.Tracer("chatbotgo/reply").Start(ctx, "iris.reply.send")
 	defer span.End()
 
-	outcome, err := a.sendReplyCommandConfirmed(
-		ctx,
-		command.RoomID,
-		command.Message,
-		buildReplyCommandSendOptions(command),
-		replyKindMessage,
-	)
+	outcome, err := a.sendConfirmedTextReply(ctx, command.RoomID, command.Message, buildReplyCommandSendOptions(command))
 	if err != nil {
 		span.SetStatus(codes.Error, "reply send failed")
 
@@ -83,107 +68,7 @@ func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyC
 	return outcome, nil
 }
 
-func (a *Sender) SendImageReply(ctx context.Context, command bottypes.ImageReplyCommand) error {
-	if a == nil {
-		return nil
-	}
-
-	client := a.client
-	if client == nil {
-		return nil
-	}
-
-	opts := buildImageSendOptions(command)
-
-	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		_, err := client.SendImage(attemptCtx, command.RoomID, command.ImageData, opts...)
-		if err != nil {
-			return fmt.Errorf("send iris image attempt: %w", err)
-		}
-
-		return nil
-	}); err != nil {
-		return fmt.Errorf("send iris image reply: %w", err)
-	}
-
-	return nil
-}
-
-func (a *Sender) SendImageReplies(ctx context.Context, commands []bottypes.ImageReplyCommand) error {
-	if a == nil || len(commands) == 0 {
-		return nil
-	}
-
-	if len(commands) == 1 {
-		if err := a.SendImageReply(ctx, commands[0]); err != nil {
-			return fmt.Errorf("send single iris image reply: %w", err)
-		}
-
-		return nil
-	}
-
-	client := a.client
-	if client == nil {
-		return nil
-	}
-
-	first := commands[0]
-	images := make([][]byte, len(commands))
-
-	for i, command := range commands {
-		images[i] = command.ImageData
-	}
-
-	// SendMultipleImages는 per-image content type override를 거부하므로 MIMEType 없이 배치 옵션만 싣는다.
-	opts := buildSendOptions(first.ThreadID, first.ThreadScope, draw.BatchClientRequestID(commands))
-
-	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		if _, err := client.SendMultipleImages(attemptCtx, first.RoomID, images, opts...); err != nil {
-			return fmt.Errorf("send iris multiple images attempt: %w", err)
-		}
-
-		return nil
-	}); err != nil {
-		return fmt.Errorf("send iris multiple images reply: %w", err)
-	}
-
-	return nil
-}
-
-// SendMarkdownReplyConfirmed는 markdown reply의 확인된 delivery outcome을 반환한다.
-//
-//nolint:wsl_v5 // span status and bounded outcome stay adjacent to their matching terminal branch.
-func (a *Sender) SendMarkdownReplyConfirmed(
-	ctx context.Context,
-	command bottypes.MarkdownReplyCommand,
-) (DeliveryOutcome, error) {
-	ctx, span := otel.Tracer("chatbotgo/reply").Start(ctx, "iris.reply.send")
-	defer span.End()
-
-	outcome, err := a.sendReplyCommandConfirmed(
-		ctx,
-		command.RoomID,
-		command.Markdown,
-		buildMarkdownReplyCommandSendOptions(command),
-		replyKindMarkdown,
-	)
-	if err != nil {
-		span.SetStatus(codes.Error, "reply send failed")
-		return DeliveryUnknown, fmt.Errorf("send confirmed iris markdown reply: %w", err)
-	}
-	span.SetAttributes(attribute.String("iris.reply.outcome", outcome.String()))
-
-	return outcome, nil
-}
-
 func buildReplyCommandSendOptions(command bottypes.ReplyCommand) image.ReplySendOptions {
-	return image.NewReplySendOptions(command.ClientRequestID, appendMentionSendOption(
-		buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID),
-		command.Mention,
-	))
-}
-
-func buildMarkdownReplyCommandSendOptions(command bottypes.MarkdownReplyCommand) image.ReplySendOptions {
 	return image.NewReplySendOptions(command.ClientRequestID, appendMentionSendOption(
 		buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID),
 		command.Mention,
@@ -201,39 +86,18 @@ func appendMentionSendOption(opts []iris.SendOption, mention *bottypes.MentionTa
 	return opts
 }
 
-func (a *Sender) sendReplyCommandConfirmed(
+// sendConfirmedTextReply는 Iris 일반 텍스트 전송과 전달 확인을 수행한다. Markdown 답변도 호출자가 평문으로
+// 렌더링한 뒤 이 경로로만 보낸다(DEC-20260926-chatbotgo-rollout-flags-retirement).
+func (a *Sender) sendConfirmedTextReply(
 	ctx context.Context,
 	room string,
 	message string,
 	opts image.ReplySendOptions,
-	replyKind string,
 ) (DeliveryOutcome, error) {
 	if a == nil || a.client == nil {
 		return DeliveryUnknown, nil
 	}
 
-	send := a.client.SendMessageAccepted
-
-	if replyKind == replyKindMarkdown {
-		send = a.client.SendMarkdown
-	}
-
-	outcome, err := a.sendConfirmedTextReplyWithOutcome(ctx, room, message, replyKind, opts, send)
-	if err != nil {
-		return DeliveryUnknown, fmt.Errorf("send reply command with outcome: %w", err)
-	}
-
-	return outcome, nil
-}
-
-func (a *Sender) sendConfirmedTextReplyWithOutcome(
-	ctx context.Context,
-	room string,
-	message string,
-	replyKind string,
-	opts image.ReplySendOptions,
-	send func(context.Context, string, string, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error),
-) (DeliveryOutcome, error) {
 	outcome := DeliveryUnknown
 
 	// 이 재시도 클로저는 send와 confirm(confirmAcceptedDelivery)을 함께 감싼다. confirm의 retryable 실패도
@@ -244,7 +108,7 @@ func (a *Sender) sendConfirmedTextReplyWithOutcome(
 				admissionCtx,
 				opts,
 				func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-					return send(sendCtx, room, message, sendOpts...)
+					return a.client.SendMessageAccepted(sendCtx, room, message, sendOpts...)
 				},
 			)
 		})
@@ -256,22 +120,22 @@ func (a *Sender) sendConfirmedTextReplyWithOutcome(
 				return nil
 			}
 
-			return fmt.Errorf("send iris %s attempt: %w", replyKind, err)
+			return fmt.Errorf("send iris %s attempt: %w", replyKindMessage, err)
 		}
 
 		if accepted == nil {
-			return fmt.Errorf("confirm iris %s attempt: missing accepted response", replyKind)
+			return fmt.Errorf("confirm iris %s attempt: missing accepted response", replyKindMessage)
 		}
 
 		outcome = mergeDeliveryOutcome(outcome, deliveryOutcomeFromAccepted(accepted))
 
-		if err := a.confirmAcceptedDelivery(attemptCtx, accepted, replyKind); err != nil {
-			return fmt.Errorf("confirm iris %s attempt: %w", replyKind, err)
+		if err := a.confirmAcceptedDelivery(attemptCtx, accepted, replyKindMessage); err != nil {
+			return fmt.Errorf("confirm iris %s attempt: %w", replyKindMessage, err)
 		}
 
 		return nil
 	}); err != nil {
-		return DeliveryUnknown, fmt.Errorf("send confirmed iris %s reply with outcome: %w", replyKind, err)
+		return DeliveryUnknown, fmt.Errorf("send confirmed iris %s reply with outcome: %w", replyKindMessage, err)
 	}
 
 	return outcome, nil

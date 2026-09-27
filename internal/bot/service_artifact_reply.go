@@ -32,7 +32,7 @@ func sendStagedArtifactConfirmed(
 		ByteLength: int64(len(staged.Artifact.Content)), ReaderAt: bytes.NewReader(staged.Artifact.Content),
 		ClientRequestID: staged.ClientRequestID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
 	}
-	outcome, err := sender.SendFileReplyConfirmed(replyContext(ctx), command)
+	outcome, err := sender.SendFileReplyConfirmed(ctx, command)
 	confirmed := outcome == irisreply.DeliveryFresh || outcome == irisreply.DeliveryDuplicate
 
 	if err == nil && confirmed {

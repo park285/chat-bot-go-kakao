@@ -22,7 +22,7 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 
 	sessions := &stubSessionStore{session: testPromptSession()}
 	preferences := &stubUserPreferences{}
-	generator := &stubGenerator{reply: testActionAnswer}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, testActionAnswer)}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, preferences, generator, replier, allowGuard{}, nil, Options{})
 	withFixedPromptClock(t, svc, fixedTestPromptTime())
@@ -35,10 +35,10 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 	}
 
 	wantPrefix := []cliproxy.Message{
-		{Role: cliproxy.MessageRoleSystem, Content: "test system instruction"},
+		{Role: cliproxy.MessageRoleSystem, Content: "test system instruction\nstructured system"},
 		{Role: cliproxy.MessageRoleDeveloper, Content: testBaseDeveloperPrompt},
 		{Role: cliproxy.MessageRoleDeveloper, Content: "final output rules", CacheBreakpoint: true},
-		{Role: cliproxy.MessageRoleDeveloper, Content: "역할: test bot identity", CacheBreakpoint: true},
+		{Role: cliproxy.MessageRoleDeveloper, Content: "역할: structured test bot identity", CacheBreakpoint: true},
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
 	assertNativeWebSearchContextPlacement(t, generator.input.Messages)
@@ -67,8 +67,8 @@ func assertNativeWebSearchContextPlacement(t *testing.T, msgs []cliproxy.Message
 	}
 
 	if timeContext := msgs[len(msgs)-2]; timeContext.Role != cliproxy.MessageRoleUser ||
-		timeContext.Content != "time context 2026-03-14 18:11" {
-		t.Fatalf("time-context message = %#v, want user message %q", timeContext, "time context 2026-03-14 18:11")
+		timeContext.Content != "structured current time 2026-03-14 18:11" {
+		t.Fatalf("time-context message = %#v, want user message %q", timeContext, "structured current time 2026-03-14 18:11")
 	}
 
 	if finalPrompt := msgs[len(msgs)-1]; finalPrompt.Role != cliproxy.MessageRoleUser {
@@ -117,7 +117,7 @@ func TestServiceFinalizeAnswerPassesUsageToSessionStore(t *testing.T) {
 	}
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: testActionAnswer, usage: usage}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, testActionAnswer), usage: usage}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 
@@ -134,7 +134,7 @@ func TestServiceFinalizeAnswerStoresActualCompletionModel(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: testActionAnswer, model: "gpt-5.4-mini-actual"}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, testActionAnswer), model: "gpt-5.4-mini-actual"}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 
@@ -150,7 +150,7 @@ func TestServiceFinalizeAnswerUsesDetachedSessionAppendContext(t *testing.T) {
 	t.Parallel()
 
 	sessions := &ctxAwareSessionStore{}
-	generator := &ctxAwareGenerator{reply: testActionAnswer}
+	generator := &ctxAwareGenerator{reply: structuredAnswerPayload(t, testActionAnswer)}
 	replier := &ctxAwareReplier{}
 	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
@@ -324,7 +324,7 @@ func TestAnswerPipelineStageLogLevels(t *testing.T) {
 	var buf bytes.Buffer
 
 	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: structuredAnswerPayload(t, testActionAnswer)}, &stubReplier{}, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
 	svc.logger = logger
 

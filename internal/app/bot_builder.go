@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -11,7 +12,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
 func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRuntime, resultErr error) {
@@ -46,7 +46,6 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRun
 		return builtBotRuntime{}, fmt.Errorf("build image runtime: %w", err)
 	}
 
-	sim := buildSimStores(in)
 	adminRuntime := buildAdminRuntime(in, clients.IrisClient)
 
 	service, err := buildBotCore(ctx, in, &botCoreDeps{
@@ -54,7 +53,6 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRun
 		Reply:    replies,
 		Image:    images,
 		Admin:    adminRuntime,
-		Sim:      sim,
 	})
 	if err != nil {
 		return builtBotRuntime{}, fmt.Errorf("build bot core: %w", err)
@@ -68,31 +66,11 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRun
 	}, nil
 }
 
-func buildSimStores(in *botBuildInput) simStores {
-	return simStores{
-		StateStore:      simstate.NewStore(in.ValkeyClient, in.Cfg.Session.TTL, 0),
-		SessionStore:    simstate.NewSessionStore(in.ValkeyClient, in.Cfg.Session.TTL, in.Cfg.Session.MaxTurns),
-		CheckpointStore: simstate.NewStore(in.ValkeyClient, in.Cfg.Session.TTL, 0),
-		HistoryStore:    simstate.NewHistoryStore(in.ValkeyClient, in.Cfg.Session.TTL),
-	}
-}
-
 func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
-	patchClient := deps.Boundary.Generator
-	structuredOutputsEnabled := in.Cfg.PromptsStructuredOutputs
-
-	structuredCapability, supportsStructuredOutputs := patchClient.(interface {
-		SupportsStructuredOutputs() bool
-	})
-	if patchClient != nil && (!supportsStructuredOutputs || !structuredCapability.SupportsStructuredOutputs()) {
-		structuredOutputsEnabled = false
-		patchClient = nil
-
-		if in.Logger != nil {
-			in.Logger.Warn("chat_provider_disables_strict_structured_outputs",
-				"model", in.Cfg.CLIProxyModel,
-				"provider", in.Cfg.ChatProvider)
-		}
+	// 질문 답변과 memoryv2 patch는 structured output 한 경로만 쓴다. 이를 지원하지 않는 provider는 structured output을
+	// 끄고 계속하지 않고 기동을 거절한다(DEC-20260926-chatbotgo-rollout-flags-retirement).
+	if err := requireStructuredOutputProvider(deps.Boundary.Generator); err != nil {
+		return nil, fmt.Errorf("chat provider %q model %q: %w", in.Cfg.ChatProvider, in.Cfg.CLIProxyModel, err)
 	}
 
 	soRuntime, err := buildStructuredOutputRuntime(in.Cfg)
@@ -102,7 +80,7 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 
 	if in.SessionStore != nil {
 		if configureErr := in.SessionStore.ConfigureMemoryV2(session.MemoryV2Options{
-			PatchClient:                   patchClient,
+			PatchClient:                   deps.Boundary.Generator,
 			PatchModel:                    in.Cfg.CLIProxyModel,
 			DefaultModel:                  in.Cfg.CLIProxyModel,
 			PatchTimeout:                  in.Cfg.CLIProxyTimeout,
@@ -131,7 +109,7 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 		in.MsgProvider,
 		in.PromptStore,
 		in.Metrics,
-		buildBotOptions(ctx, in, deps, structuredOutputsEnabled, soRuntime),
+		buildBotOptions(ctx, in, deps, soRuntime),
 		in.Logger,
 	)
 	if err != nil {
@@ -141,18 +119,23 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 	return service, nil
 }
 
+var errStructuredOutputsUnsupported = errors.New("chat generator does not support structured outputs")
+
+func requireStructuredOutputProvider(generator chatGenerator) error {
+	capability, ok := generator.(interface{ SupportsStructuredOutputs() bool })
+	if !ok || !capability.SupportsStructuredOutputs() {
+		return errStructuredOutputsUnsupported
+	}
+
+	return nil
+}
+
 type structuredOutputRuntime struct {
 	botSchema map[string]any
-	lawSchema map[string]any
-	simSchema map[string]any
 	renderer  *botresponse.Renderer
 }
 
 func buildStructuredOutputRuntime(cfg *config.Config) (structuredOutputRuntime, error) {
-	if cfg == nil || !cfg.PromptsStructuredOutputs {
-		return structuredOutputRuntime{}, nil
-	}
-
 	schemaStore, err := prompt.NewSchemaStoreFromDir(cfg.ResponseSchemaDir)
 	if err != nil {
 		return structuredOutputRuntime{}, fmt.Errorf("load schema store: %w", err)
@@ -161,16 +144,6 @@ func buildStructuredOutputRuntime(cfg *config.Config) (structuredOutputRuntime, 
 	botSchema, err := schemaStore.Load("bot")
 	if err != nil {
 		return structuredOutputRuntime{}, fmt.Errorf("load bot schema: %w", err)
-	}
-
-	lawSchema, err := schemaStore.Load("law")
-	if err != nil {
-		return structuredOutputRuntime{}, fmt.Errorf("load law schema: %w", err)
-	}
-
-	simSchema, err := schemaStore.Load("sim")
-	if err != nil {
-		return structuredOutputRuntime{}, fmt.Errorf("load sim schema: %w", err)
 	}
 
 	labels, err := botresponse.LoadLabelCatalogFromPath(cfg.UILabelsPath)
@@ -185,8 +158,6 @@ func buildStructuredOutputRuntime(cfg *config.Config) (structuredOutputRuntime, 
 
 	return structuredOutputRuntime{
 		botSchema: botSchema,
-		lawSchema: lawSchema,
-		simSchema: simSchema,
 		renderer:  renderer,
 	}, nil
 }

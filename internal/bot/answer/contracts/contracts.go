@@ -107,11 +107,9 @@ type Runtime interface {
 	HandleAnswerBlocked(ctx context.Context, meta *bottypes.MessageContext, err error)
 	HandleGenerationError(ctx context.Context, meta *bottypes.MessageContext, promptText string, generationTimeout time.Duration, err error)
 	SendReplyWithLog(ctx context.Context, meta *bottypes.MessageContext, message, failureLog string) bool
-	RecordQuestionUsage(ctx context.Context, meta *bottypes.MessageContext, usage cliproxy.TokenUsage) bool
-	FinalizeQuestionUsage(ctx context.Context, meta *bottypes.MessageContext, usage cliproxy.TokenUsage, outcome DeliveryOutcome) bool
 	LoadQuestionReply(ctx context.Context, meta *bottypes.MessageContext) (StagedReply, bool, error)
 	StageQuestionReply(ctx context.Context, meta *bottypes.MessageContext, staged StagedReply) (StagedReply, error)
-	MarkQuestionReplyDelivered(ctx context.Context, meta *bottypes.MessageContext, usage cliproxy.TokenUsage) bool
+	MarkQuestionReplyDelivered(ctx context.Context, meta *bottypes.MessageContext) bool
 	ClearQuestionReply(ctx context.Context, meta *bottypes.MessageContext) bool
 	SendAnswerConfirmed(ctx context.Context, meta *bottypes.MessageContext, staged StagedReply, mention bool) (DeliveryOutcome, bool)
 	HandleQuestionReplyError(ctx context.Context, meta *bottypes.MessageContext, err error)
@@ -123,11 +121,9 @@ type Runtime interface {
 	LogAnswerPipelineStage(meta *bottypes.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr)
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
-	ShouldUseStructuredOutputs(commandKind parse.CommandKind) bool
 	StructuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat
-	PrepareAnswerOutput(meta *bottypes.MessageContext, promptText string, commandKind parse.CommandKind, model string, completion cliproxy.CompletionResult) (AnswerOutput, error)
+	PrepareAnswerOutput(meta *bottypes.MessageContext, promptText string, commandKind parse.CommandKind, completion cliproxy.CompletionResult) (AnswerOutput, error)
 	PromptCacheKey(meta *bottypes.MessageContext) string
-	NewPromptComposer(meta *bottypes.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
 	NewStructuredPromptComposer(meta *bottypes.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
 }
 

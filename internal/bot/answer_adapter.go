@@ -1,7 +1,6 @@
 package bot
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 
@@ -13,20 +12,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
-func (r serviceRuntime) RecordQuestionUsage(ctx context.Context, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage) bool {
-	return recordQuestionUsage(ctx, r.Service, meta, tokenUsage)
-}
-
-func (r serviceRuntime) FinalizeQuestionUsage(ctx context.Context, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage, outcome contracts.DeliveryOutcome) bool {
-	return finalizeQuestionUsage(ctx, r.Service, meta, tokenUsage, outcome == contracts.DeliveryDuplicate)
-}
-
 func (r serviceRuntime) LogAnswerPipelineStage(meta *types.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr) {
 	r.logAnswerPipelineStage(meta, commandKind, stage, extra)
 }
 
-func (r serviceRuntime) PrepareAnswerOutput(meta *types.MessageContext, promptText string, commandKind parse.CommandKind, model string, completion cliproxy.CompletionResult) (contracts.AnswerOutput, error) {
-	out, err := prepareQuestionAnswerOutput(r.Service, meta, promptText, commandKind, model, completion)
+func (r serviceRuntime) PrepareAnswerOutput(meta *types.MessageContext, promptText string, commandKind parse.CommandKind, completion cliproxy.CompletionResult) (contracts.AnswerOutput, error) {
+	out, err := prepareQuestionAnswerOutput(r.Service, meta, promptText, commandKind, completion)
 	if err != nil {
 		return contracts.AnswerOutput{}, fmt.Errorf("prepare service answer output: %w", err)
 	}
@@ -42,17 +33,10 @@ func (r serviceRuntime) ValidateGeneratedAnswer(answerText string) error {
 	return nil
 }
 
-func (r serviceRuntime) NewPromptComposer(meta *types.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
-	return promptcomposer.NewComposer(prompts, userTemplates, guard, logger).
-		WithClock(r.currentTime).
-		WithPersonaDeveloper(personaDeveloperParts(r.Service, meta, false)).
-		WithSkillDeveloper(skillDeveloperPrompt(r.Service))
-}
-
 func (r serviceRuntime) NewStructuredPromptComposer(meta *types.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
 	return promptcomposer.NewStructuredComposer(prompts, userTemplates, guard, logger).
 		WithClock(r.currentTime).
-		WithPersonaDeveloper(personaDeveloperParts(r.Service, meta, true)).
+		WithPersonaDeveloper(personaDeveloperParts(r.Service, meta)).
 		WithSkillDeveloper(skillDeveloperPrompt(r.Service))
 }
 

@@ -15,12 +15,12 @@ type splitSnapshotFakeStore struct {
 	mu            sync.Mutex
 	activeReads   int
 	terminalReads int
-	active        activeBacklogSnapshot
-	terminal      terminalBacklogSnapshot
+	active        ActiveBacklogSnapshot
+	terminal      TerminalBacklogSnapshot
 	terminalErrs  []error
 }
 
-func (store *splitSnapshotFakeStore) readActiveBacklogSnapshot(context.Context) (activeBacklogSnapshot, error) {
+func (store *splitSnapshotFakeStore) ReadActiveBacklogSnapshot(context.Context) (ActiveBacklogSnapshot, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 
@@ -29,7 +29,7 @@ func (store *splitSnapshotFakeStore) readActiveBacklogSnapshot(context.Context) 
 	return store.active, nil
 }
 
-func (store *splitSnapshotFakeStore) readTerminalBacklogSnapshot(context.Context) (terminalBacklogSnapshot, error) {
+func (store *splitSnapshotFakeStore) ReadTerminalBacklogSnapshot(context.Context) (TerminalBacklogSnapshot, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 
@@ -37,7 +37,7 @@ func (store *splitSnapshotFakeStore) readTerminalBacklogSnapshot(context.Context
 	store.terminalReads++
 
 	if read < len(store.terminalErrs) && store.terminalErrs[read] != nil {
-		return terminalBacklogSnapshot{}, store.terminalErrs[read]
+		return TerminalBacklogSnapshot{}, store.terminalErrs[read]
 	}
 
 	return store.terminal, nil
@@ -46,13 +46,13 @@ func (store *splitSnapshotFakeStore) readTerminalBacklogSnapshot(context.Context
 func TestRuntimeRefreshesActiveAndTerminalSnapshotsAtIndependentCadence(t *testing.T) {
 	store := &splitSnapshotFakeStore{
 		fakeStore: newFakeStore(),
-		active: activeBacklogSnapshot{
+		active: ActiveBacklogSnapshot{
 			Pending:        3,
 			Processing:     2,
 			OldestAge:      4 * time.Minute,
 			OldestRetryAge: 2 * time.Minute,
 		},
-		terminal: terminalBacklogSnapshot{
+		terminal: TerminalBacklogSnapshot{
 			Dead:           7,
 			UnresolvedDead: 3,
 			OldestDeadAge:  3 * time.Hour,
@@ -93,7 +93,7 @@ func TestRuntimeRefreshesActiveAndTerminalSnapshotsAtIndependentCadence(t *testi
 func TestRuntimeRetriesFailedTerminalSnapshotWithoutRefreshingSuccessTooEarly(t *testing.T) {
 	store := &splitSnapshotFakeStore{
 		fakeStore: newFakeStore(),
-		terminal: terminalBacklogSnapshot{
+		terminal: TerminalBacklogSnapshot{
 			Dead:           7,
 			UnresolvedDead: 3,
 			OldestDeadAge:  3 * time.Hour,
@@ -111,34 +111,22 @@ func TestRuntimeRetriesFailedTerminalSnapshotWithoutRefreshingSuccessTooEarly(t 
 	}
 	started := time.Unix(1_700_000_000, 0)
 
-	runtime.refreshTerminalBacklogIfDue(t.Context(), started, store)
+	runtime.refreshTerminalBacklogIfDue(t.Context(), started)
 	assertTerminalSnapshotReads(t, store, 1)
 	assertTerminalBacklog(t, runtime, 1, 1, time.Hour)
 
-	runtime.refreshTerminalBacklogIfDue(
-		t.Context(),
-		started.Add(terminalBacklogSnapshotRetryInterval-time.Nanosecond),
-		store,
-	)
+	runtime.refreshTerminalBacklogIfDue(t.Context(), started.Add(terminalBacklogSnapshotRetryInterval-time.Nanosecond))
 	assertTerminalSnapshotReads(t, store, 1)
 
 	retriedAt := started.Add(terminalBacklogSnapshotRetryInterval)
-	runtime.refreshTerminalBacklogIfDue(t.Context(), retriedAt, store)
+	runtime.refreshTerminalBacklogIfDue(t.Context(), retriedAt)
 	assertTerminalSnapshotReads(t, store, 2)
 	assertTerminalBacklog(t, runtime, 7, 3, 3*time.Hour)
 
-	runtime.refreshTerminalBacklogIfDue(
-		t.Context(),
-		retriedAt.Add(terminalBacklogSnapshotRefreshInterval-time.Nanosecond),
-		store,
-	)
+	runtime.refreshTerminalBacklogIfDue(t.Context(), retriedAt.Add(terminalBacklogSnapshotRefreshInterval-time.Nanosecond))
 	assertTerminalSnapshotReads(t, store, 2)
 
-	runtime.refreshTerminalBacklogIfDue(
-		t.Context(),
-		retriedAt.Add(terminalBacklogSnapshotRefreshInterval),
-		store,
-	)
+	runtime.refreshTerminalBacklogIfDue(t.Context(), retriedAt.Add(terminalBacklogSnapshotRefreshInterval))
 	assertTerminalSnapshotReads(t, store, 3)
 }
 
@@ -156,7 +144,7 @@ func assertTerminalSnapshotReads(t *testing.T, store *splitSnapshotFakeStore, wa
 func TestRuntimeRefreshesResolvedDeadAtExistingTerminalCadence(t *testing.T) {
 	store := &splitSnapshotFakeStore{
 		fakeStore: newFakeStore(),
-		terminal:  terminalBacklogSnapshot{Dead: 8, UnresolvedDead: 8, OldestDeadAge: time.Hour},
+		terminal:  TerminalBacklogSnapshot{Dead: 8, UnresolvedDead: 8, OldestDeadAge: time.Hour},
 	}
 	runtime := &Runtime{store: store, logger: slog.Default()}
 	started := time.Unix(1_700_000_000, 0)

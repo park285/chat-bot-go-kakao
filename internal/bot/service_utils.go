@@ -27,8 +27,6 @@ func positiveInt(value, fallback int) int {
 }
 
 func withChildTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	ctx = nonNilContext(ctx)
-
 	if timeout <= 0 {
 		return ctx, func() {}
 	}
@@ -37,21 +35,13 @@ func withChildTimeout(ctx context.Context, timeout time.Duration) (context.Conte
 }
 
 func withDetachedCleanupTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	base := context.WithoutCancel(nonNilContext(ctx))
+	base := context.WithoutCancel(ctx)
 
 	if timeout <= 0 {
 		return base, func() {}
 	}
 
 	return context.WithTimeout(base, timeout)
-}
-
-func nonNilContext(ctx context.Context) context.Context {
-	if ctx == nil {
-		return context.Background()
-	}
-
-	return ctx
 }
 
 func (s *Service) sendLoggedFailureReply(ctx context.Context, meta *types.MessageContext, logKey, detail, messageKey, failureLog string) {

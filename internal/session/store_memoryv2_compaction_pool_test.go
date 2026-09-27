@@ -193,9 +193,9 @@ func TestMaybeCompactMemoryV2PreservesTurnsWhenGuardOmitsWholePatch(t *testing.T
 			seedMemoryV2Exchange(t, store, sid, 13000)
 			seedMemoryV2Exchange(t, store, sid, 13000)
 
-			before, err := store.memoryV2.repo.LoadOrMigrate(t.Context(), sid)
+			before, err := store.memoryV2.repo.Load(t.Context(), sid)
 			if err != nil {
-				t.Fatalf("LoadOrMigrate(before) error = %v", err)
+				t.Fatalf("Load(before) error = %v", err)
 			}
 
 			store.memoryV2.generator = &stubMemoryV2PatchGenerator{patch: memtypes.Patch{
@@ -215,9 +215,9 @@ func TestMaybeCompactMemoryV2PreservesTurnsWhenGuardOmitsWholePatch(t *testing.T
 				t.Fatalf("maybeCompactMemoryV2() = (%v, %v), want false/errMemoryV2PatchFullyOmitted", compacted, err)
 			}
 
-			after, err := store.memoryV2.repo.LoadOrMigrate(t.Context(), sid)
+			after, err := store.memoryV2.repo.Load(t.Context(), sid)
 			if err != nil {
-				t.Fatalf("LoadOrMigrate(after) error = %v", err)
+				t.Fatalf("Load(after) error = %v", err)
 			}
 
 			if !reflect.DeepEqual(after.Recent, before.Recent) || !reflect.DeepEqual(after.State, before.State) {

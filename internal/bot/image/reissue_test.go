@@ -169,7 +169,7 @@ func TestSendWithClientRequestIDReissueStopsOnCanceledContext(t *testing.T) {
 func TestSendWithClientRequestIDReissueKeepsOptionsWhenBaseIsUnusable(t *testing.T) {
 	t.Parallel()
 
-	for _, base := range []string{"", "   ", strings.Repeat("a", 158)} {
+	for _, base := range []string{strings.Repeat("a", 158)} {
 		t.Run(base, func(t *testing.T) {
 			t.Parallel()
 
@@ -188,6 +188,29 @@ func TestSendWithClientRequestIDReissueKeepsOptionsWhenBaseIsUnusable(t *testing
 			require.ErrorIs(t, err, conflict)
 			require.Equal(t, 1, attempts)
 			require.True(t, IsUnrecoverableClientRequestIDConflict(err))
+		})
+	}
+}
+
+// TestSendWithClientRequestIDReissueRejectsMissingClientRequestID는 canonical message identity가 없어
+// clientRequestId가 비었을 때 dedup 없이 보내지 않고 전송 전에 거절하는지 고정한다.
+func TestSendWithClientRequestIDReissueRejectsMissingClientRequestID(t *testing.T) {
+	t.Parallel()
+
+	for _, base := range []string{"", "   "} {
+		t.Run(base, func(t *testing.T) {
+			t.Parallel()
+
+			attempts := 0
+			accepted, err := SendWithClientRequestIDReissue(t.Context(), NewReplySendOptions(base, nil),
+				func(context.Context, []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+					attempts++
+
+					return &iris.ReplyAcceptedResponse{Success: true}, nil
+				})
+			require.Nil(t, accepted)
+			require.ErrorIs(t, err, ErrReplyClientRequestIDRequired)
+			require.Zero(t, attempts)
 		})
 	}
 }

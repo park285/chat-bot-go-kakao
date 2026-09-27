@@ -74,7 +74,7 @@ func AcquireValkeyWriterGuard(ctx context.Context, client valkey.Client, key, to
 		return nil, fmt.Errorf("acquire valkey writer guard: %w", err)
 	}
 
-	loopCtx, cancel := context.WithCancel(detachedContext(ctx))
+	loopCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	now := time.Now
 	guard := &ValkeyWriterGuard{
 		client:         client,
@@ -266,12 +266,4 @@ func defaultWriterGuardToken() string {
 	}
 
 	return fmt.Sprintf("%s:%d:%d", hostname, os.Getpid(), time.Now().UTC().UnixNano())
-}
-
-func detachedContext(ctx context.Context) context.Context {
-	if ctx == nil {
-		return context.Background()
-	}
-
-	return context.WithoutCancel(ctx)
 }

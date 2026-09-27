@@ -148,9 +148,11 @@ func TestBuildMentionChatStatsIgnoresUnresolvedMemberNicknameBeforeHistory(t *te
 func TestBuildMentionChatStatsMarksTruncatedWhenHistoryExceedsCap(t *testing.T) {
 	t.Parallel()
 
+	createdAtMs := time.Now().UnixMilli()
 	events := make([]iris.RoomEventRecord, chatStatsMaxTotalEvents+1)
+
 	for i := range events {
-		events[i] = iris.RoomEventRecord{ID: int64(i + 1), UserID: 456}
+		events[i] = iris.RoomEventRecord{ID: int64(i + 1), UserID: 456, EventType: "1", Payload: `{"text":"message"}`, CreatedAtMs: createdAtMs}
 	}
 
 	ctrl := Controller{Deps: Deps{Analytics: pagedMentionStatsAnalyticsStub{events: events}}}

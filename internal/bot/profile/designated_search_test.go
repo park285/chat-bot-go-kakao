@@ -71,8 +71,6 @@ func (s *stubReplyRuntime) SendImageReply(_ context.Context, cmd types.ImageRepl
 	return nil
 }
 
-func (s *stubReplyRuntime) ReplyContext(ctx context.Context) context.Context { return ctx }
-
 func (s *stubReplyRuntime) MentionTargetsWithPromptNames(_ string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget {
 	return targets
 }

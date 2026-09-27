@@ -175,8 +175,12 @@ func (stub *webhookInboxStoreStub) PruneTerminalBefore(context.Context, time.Tim
 	return 0, nil
 }
 
-func (stub *webhookInboxStoreStub) ReadBacklogSnapshot(context.Context) (webhookinbox.BacklogSnapshot, error) {
-	return webhookinbox.BacklogSnapshot{}, nil
+func (stub *webhookInboxStoreStub) ReadActiveBacklogSnapshot(context.Context) (webhookinbox.ActiveBacklogSnapshot, error) {
+	return webhookinbox.ActiveBacklogSnapshot{}, nil
+}
+
+func (stub *webhookInboxStoreStub) ReadTerminalBacklogSnapshot(context.Context) (webhookinbox.TerminalBacklogSnapshot, error) {
+	return webhookinbox.TerminalBacklogSnapshot{}, nil
 }
 
 func (stub *webhookInboxStoreStub) ReadReadySnapshot(context.Context) (webhookinbox.ReadySnapshot, error) {

@@ -52,7 +52,7 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 	if mention {
 		cmd.Mention, _ = mentionedAnswerTarget(meta, staged.ReplyText)
 	}
-	outcome, err := s.markdownReplier.SendMarkdownReplyConfirmed(replyContext(ctx), cmd)
+	outcome, err := s.markdownReplier.SendMarkdownReplyConfirmed(ctx, cmd)
 	confirmed := outcome == irisreply.DeliveryFresh || outcome == irisreply.DeliveryDuplicate
 	if err == nil && confirmed {
 		s.metrics.ObserveBotAnswerReply()
@@ -82,7 +82,7 @@ func sendStagedNoticeConfirmed(ctx context.Context, s *Service, staged contracts
 		RoomID: staged.RoomID, Message: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
 		ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
 	}
-	outcome, err := s.irisClient.SendReplyConfirmed(replyContext(ctx), command)
+	outcome, err := s.irisClient.SendReplyConfirmed(ctx, command)
 	confirmed := outcome == irisreply.DeliveryFresh || outcome == irisreply.DeliveryDuplicate
 	if err == nil && confirmed {
 		return mapDeliveryOutcome(outcome), true
@@ -231,13 +231,11 @@ func (s *Service) applyReplyPolicy(err error, meta *types.MessageContext, policy
 }
 
 func (s *Service) sendReply(ctx context.Context, meta *types.MessageContext, message, phase string) error {
-	replyCtx := replyContext(ctx)
-
 	command := replyCommand(meta, message)
 	if phase != "" {
 		command.ClientRequestID = irisreply.ClientRequestID(meta, phase, 0)
 	}
-	outcome, err := s.irisClient.SendReplyConfirmed(replyCtx, command)
+	outcome, err := s.irisClient.SendReplyConfirmed(ctx, command)
 	if err != nil {
 		return fmt.Errorf("send iris reply: %w", err)
 	}
@@ -250,7 +248,6 @@ func (s *Service) sendReply(ctx context.Context, meta *types.MessageContext, mes
 }
 
 func (s *Service) sendMarkdownReply(ctx context.Context, meta *types.MessageContext, markdown string) error {
-	replyCtx := replyContext(ctx)
 	cmd := types.MarkdownReplyCommand{Markdown: markdown}
 
 	if meta != nil {
@@ -260,7 +257,7 @@ func (s *Service) sendMarkdownReply(ctx context.Context, meta *types.MessageCont
 		cmd.OpenChat = types.IsOpenChatContext(meta)
 	}
 
-	outcome, err := s.markdownReplier.SendMarkdownReplyConfirmed(replyCtx, cmd)
+	outcome, err := s.markdownReplier.SendMarkdownReplyConfirmed(ctx, cmd)
 	if err != nil {
 		return fmt.Errorf("send iris markdown reply: %w", err)
 	}
@@ -270,12 +267,4 @@ func (s *Service) sendMarkdownReply(ctx context.Context, meta *types.MessageCont
 	}
 
 	return nil
-}
-
-func replyContext(ctx context.Context) context.Context {
-	if ctx == nil {
-		return context.Background()
-	}
-
-	return ctx
 }

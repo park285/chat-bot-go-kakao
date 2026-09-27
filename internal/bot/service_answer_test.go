@@ -37,6 +37,7 @@ bot:
 	opts := &Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}}
 	applyTestWorkerOptions(opts)
 	applyTestMemoryStores(opts)
+	applyStructuredOutputTestOptions(t, opts)
 
 	svc, err := NewService(
 		&stubSessionStore{},
@@ -107,7 +108,7 @@ func TestServiceRendersGeneratedAnswerBeforeReplyAndPersist(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: "# 제목\n- **강조**\n$\\frac{x+1}{2}$"}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, "# 제목\n- **강조**\n$\\frac{x+1}{2}$")}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{
 		AsyncOptions: AsyncOptions{}, AnswerRenderer: func(input string) string {
@@ -134,7 +135,7 @@ func TestServiceLeavesGeneratedAnswerUntouchedWithoutAnswerRenderer(t *testing.T
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: "# 제목\n- **강조**\n$\\frac{x+1}{2}$"}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, "# 제목\n- **강조**\n$\\frac{x+1}{2}$")}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 
@@ -191,7 +192,7 @@ func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: "# 제목\n- **강조** 항목\n> 인용"}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, "# 제목\n- **강조** 항목\n> 인용")}
 	plainReplier := &stubReplier{}
 	markdownReplier := &stubMarkdownReplier{}
 	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, plainReplier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{}, AnswerRenderer: plaintext.Render})
@@ -222,7 +223,7 @@ func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T
 func TestServiceAskSendsMentionWithGeneratedAnswer(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{reply: testAnswerBody}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, testAnswerBody)}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 
@@ -244,7 +245,7 @@ func TestServiceAskSendsMentionWithGeneratedAnswer(t *testing.T) {
 func TestServiceAskSkipsMentionWhenMetadataInvalid(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{reply: testAnswerBody}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, testAnswerBody)}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 
@@ -266,7 +267,7 @@ func TestServiceAskSkipsMentionWhenMetadataInvalid(t *testing.T) {
 func TestServiceAskDoesNotDuplicateAnswerWhenMentionedDeliveryFails(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{reply: testAnswerBody}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, testAnswerBody)}
 	replier := &mentionFailingReplier{mentionErr: errors.New("mention failed")}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 
@@ -327,7 +328,7 @@ func TestServiceAppliesPlaintextRendererBeforeReplyAndPersist(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: "# 제목\n- **강조** 항목\n> 인용\n$\\frac{x+1}{\\sqrt{2}}$"}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, "# 제목\n- **강조** 항목\n> 인용\n$\\frac{x+1}{\\sqrt{2}}$")}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{}, AnswerRenderer: plaintext.Render})
 

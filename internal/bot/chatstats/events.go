@@ -1,9 +1,9 @@
 package chatstats
 
 import (
-	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
-	"strconv"
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -12,15 +12,15 @@ import (
 	types "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
+// chatStatsEventPayload는 Iris room event payload에서 통계에 쓰는 본문 필드만 읽는다. 이벤트 종류와 시각은
+// payload가 아니라 record의 eventType·createdAtMs가 정본이다(Iris sqlite/read_model/event_payload.rs는 payload에
+// 시각 키를 싣지 않는다).
 type chatStatsEventPayload struct {
-	Text           string         `json:"text"`
-	Type           jsontext.Value `json:"type"`
-	Attachment     *string        `json:"attachment"`
-	CreatedAt      jsontext.Value `json:"createdAt"`
-	CreatedAtMs    jsontext.Value `json:"createdAtMs"`
-	CreatedAtSnake jsontext.Value `json:"created_at"`
-	Timestamp      jsontext.Value `json:"timestamp"`
+	Text       string  `json:"text"`
+	Attachment *string `json:"attachment"`
 }
+
+var errChatStatsEventTimeMissing = errors.New("room event createdAtMs is missing")
 
 func decodeChatStatsEventPayload(raw string) chatStatsEventPayload {
 	var payload chatStatsEventPayload
@@ -32,101 +32,14 @@ func decodeChatStatsEventPayload(raw string) chatStatsEventPayload {
 	return payload
 }
 
-func chatStatsEventType(record iris.RoomEventRecord, payload chatStatsEventPayload) string {
-	if eventType := strings.TrimSpace(record.EventType); eventType != "" {
-		return eventType
+// chatStatsEventTime은 Iris가 millisecond로 채우는 record.CreatedAtMs만 쓴다. 값이 없으면 현재 시각이나
+// epoch로 대신하지 않고 오류를 돌려준다.
+func chatStatsEventTime(record iris.RoomEventRecord) (time.Time, error) {
+	if record.CreatedAtMs <= 0 {
+		return time.Time{}, fmt.Errorf("room event %d: %w", record.ID, errChatStatsEventTimeMissing)
 	}
 
-	return chatStatsRawString(payload.Type)
-}
-
-func chatStatsRawString(raw jsontext.Value) string {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "null" {
-		return ""
-	}
-
-	var text string
-
-	if err := jsonv2.Unmarshal(raw, &text); err == nil {
-		return strings.TrimSpace(text)
-	}
-
-	unquoted := strings.Trim(trimmed, `"`)
-	if _, err := strconv.ParseFloat(unquoted, 64); err == nil {
-		return unquoted
-	}
-
-	return ""
-}
-
-func chatStatsEventTime(record iris.RoomEventRecord, payload chatStatsEventPayload) time.Time {
-	if timestamp, ok := chatStatsPayloadTimestamp(payload); ok {
-		return chatStatsUnixTime(timestamp)
-	}
-
-	if record.CreatedAtMs != 0 {
-		return chatStatsUnixTime(record.CreatedAtMs)
-	}
-
-	return chatStatsUnixTime(0)
-}
-
-func chatStatsPayloadTimestamp(payload chatStatsEventPayload) (int64, bool) {
-	for _, raw := range []jsontext.Value{
-		payload.CreatedAt,
-		payload.CreatedAtMs,
-		payload.CreatedAtSnake,
-		payload.Timestamp,
-	} {
-		if value, ok := chatStatsRawInt64(raw); ok {
-			return value, true
-		}
-	}
-
-	return 0, false
-}
-
-func chatStatsRawInt64(raw jsontext.Value) (int64, bool) {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "null" {
-		return 0, false
-	}
-
-	var value int64
-
-	if err := jsonv2.Unmarshal(raw, &value); err == nil {
-		return value, true
-	}
-
-	var text string
-
-	if err := jsonv2.Unmarshal(raw, &text); err == nil {
-		parsed, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64)
-		if err == nil {
-			return parsed, true
-		}
-	}
-
-	return 0, false
-}
-
-func chatStatsUnixTime(timestamp int64) time.Time {
-	absTimestamp := timestamp
-	if absTimestamp < 0 {
-		absTimestamp = -absTimestamp
-	}
-
-	switch {
-	case absTimestamp >= 100_000_000_000_000_000:
-		return time.Unix(0, timestamp).In(types.KSTZone)
-	case absTimestamp >= 100_000_000_000_000:
-		return time.UnixMicro(timestamp).In(types.KSTZone)
-	case absTimestamp >= 100_000_000_000:
-		return time.UnixMilli(timestamp).In(types.KSTZone)
-	default:
-		return time.Unix(timestamp, 0).In(types.KSTZone)
-	}
+	return time.UnixMilli(record.CreatedAtMs).In(types.KSTZone), nil
 }
 
 func chatStatsIsChatMessageEvent(eventType string) bool {

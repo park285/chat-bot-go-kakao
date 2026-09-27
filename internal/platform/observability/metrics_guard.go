@@ -70,13 +70,14 @@ func guardMetricSource(source promptguard.Source) bool {
 		promptguard.SourceRetrievedMemory,
 		promptguard.SourceMemoryCandidate,
 		promptguard.SourceSessionPatch,
-		promptguard.SourceSimulationState,
-		promptguard.SourceLawContext,
 		promptguard.SourceSessionContext,
 		promptguard.SourceChatLog,
 		promptguard.SourceWebSearchResult,
 		promptguard.SourceImagePrompt:
 		return true
+	case promptguard.SourceSimulationState, promptguard.SourceLawContext:
+		// DEC-20260926-chatbotgo-law-sim-removal로 이 source의 방출처가 사라져 bounded label에서 뺐다.
+		return false
 	default:
 		return false
 	}

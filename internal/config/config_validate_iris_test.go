@@ -2,18 +2,6 @@ package config
 
 import "testing"
 
-func TestValidateBotRejectsWebhookRequireHMACFalse(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.IrisWebhookRequireHMAC = false
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IRIS_WEBHOOK_REQUIRE_HMAC=false is unsupported",
-	)
-}
-
 func TestValidateBotRejectsIrisBaseURLWithoutHost(t *testing.T) {
 	t.Parallel()
 
@@ -26,7 +14,7 @@ func TestValidateBotRejectsIrisBaseURLWithoutHost(t *testing.T) {
 			cfg.IrisBaseURL = baseURL
 
 			assertErrorContainsAll(t, cfg.ValidateBot(),
-				"IRIS_BASE_URL must be a valid URL with a host when set",
+				"IRIS_BASE_URL must be a valid URL with a host",
 			)
 		})
 	}
@@ -49,7 +37,7 @@ func TestValidateBotRejectsAmbiguousIrisBaseEndpointShapes(t *testing.T) {
 			cfg.IrisBaseURL = baseURL
 
 			assertErrorContainsAll(t, cfg.ValidateBot(),
-				"IRIS_BASE_URL must be a valid URL with a host when set",
+				"IRIS_BASE_URL must be a valid URL with a host",
 			)
 		})
 	}

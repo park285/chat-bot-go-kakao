@@ -57,12 +57,6 @@ func decodeV2RecentOnlySnapshot(sid string, recentValues []string, recentMetaVal
 		State: memtypes.CanonicalState{
 			SchemaVersion: 1,
 		},
-		StateMeta: memtypes.StateMeta{
-			SchemaVersion:   1,
-			MergeVersion:    1,
-			RendererVersion: 1,
-			MigrationState:  "append_only",
-		},
 		Recent:     recent,
 		RecentMeta: recentMeta,
 	}, nil
@@ -91,15 +85,11 @@ func decodeStateMeta(resp valkey.ValkeyResult) (memtypes.StateMeta, error) {
 
 	decoder := persistedMetaDecoder{values: values}
 	meta := memtypes.StateMeta{
-		SchemaVersion:           decoder.intValue("schema_version"),
 		SummaryVersion:          decoder.int64Value("summary_version"),
 		SegmentSeq:              decoder.int64Value("segment_seq"),
 		LastCompactedTurnID:     decoder.int64Value("last_compacted_turn_id"),
 		LastCompactedExchangeID: decoder.int64Value("last_compacted_exchange_id"),
 		StateHash:               values["state_hash"],
-		MergeVersion:            decoder.intValue("merge_version"),
-		RendererVersion:         decoder.intValue("renderer_version"),
-		MigrationState:          values["migration_state"],
 		UpdatedAt:               decoder.unixMillisValue("updated_at_ms"),
 	}
 

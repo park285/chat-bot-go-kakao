@@ -1,4 +1,4 @@
-SELECT session_id, room_id, user_id, thread_id, seq, preview, summary,
+SELECT session_id, room_id, user_id, thread_id, seq, preview,
        turn_count, pinned, created_at, updated_at
 FROM session_metadata
 WHERE session_id = ANY($1)

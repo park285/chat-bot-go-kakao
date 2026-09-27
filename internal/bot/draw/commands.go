@@ -27,10 +27,6 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *types.Mess
 		return
 	}
 
-	if s.Deps.Runtime.SkipThreadedImageIfGraftNotReady(meta) {
-		return
-	}
-
 	if reflectutil.IsNil(s.Deps.ImageCreator) || reflectutil.IsNil(s.Deps.ImageReplier) {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.unavailable"), types.ReplyPolicy{
 			FailureLog: "send_draw_unavailable_message_failed",

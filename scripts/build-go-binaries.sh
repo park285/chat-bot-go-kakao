@@ -101,8 +101,8 @@ main() {
   log_step "running golangci-lint fmt --diff"
   "${GOLANGCI_LINT_BIN}" fmt --diff
 
-  log_step "running go test -race ./internal/session/... ./internal/simstate/..."
-  go test -race ./internal/session/... ./internal/simstate/...
+  log_step "running go test -race ./internal/session/..."
+  go test -race ./internal/session/...
 
   log_step "running golangci-lint run"
   "${GOLANGCI_LINT_BIN}" run

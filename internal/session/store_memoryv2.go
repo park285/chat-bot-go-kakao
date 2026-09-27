@@ -122,7 +122,7 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) error {
 }
 
 func (s *Store) loadMemoryV2(ctx context.Context, sid string) (Session, error) {
-	snapshot, err := s.memoryV2.repo.LoadOrMigrate(ctx, sid)
+	snapshot, err := s.memoryV2.repo.Load(ctx, sid)
 	if err != nil {
 		return Session{}, fmt.Errorf("load memoryv2 snapshot: %w", err)
 	}
@@ -197,7 +197,7 @@ func (s *Store) maybeCompactMemoryV2(ctx context.Context, sid string) (bool, err
 	compactedAny := false
 
 	for range maxRuns {
-		snapshot, err := s.memoryV2.repo.LoadOrMigrate(ctx, sid)
+		snapshot, err := s.memoryV2.repo.Load(ctx, sid)
 		if err != nil {
 			return false, fmt.Errorf("reload snapshot for compaction: %w", err)
 		}

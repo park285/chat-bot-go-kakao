@@ -61,9 +61,8 @@ func loadAdminEnvValues() map[string]string {
 		"ADMIN_USER_ROLES":                "admin-1:viewer,admin-2:operator",
 		"ADMIN_ROOM_IDS":                  "room-admin-1,room-admin-2",
 		"BANNED_USER_IDS":                 "banned-1,banned-2",
-		"DESIGNATED_USER_NAMES":           "5011091868391606111=고슴도치",
+		"DESIGNATED_USER_NAMES":           "18219201472247343/5011091868391606111=고슴도치",
 		"NICKNAME_HISTORY_DISPLAY_LIMITS": "18219201472247343/5011091868391606111:5",
-		"IMAGE_THREAD_GRAFT_READY":        testBoolTrue,
 		"ADMIN_RATE_LIMIT":                "15",
 		"ADMIN_RATE_WINDOW":               "2m",
 		"ADMIN_AUDIT_MAX_ENTRIES":         "250",
@@ -78,7 +77,6 @@ func loadRuntimeEnvValues() map[string]string {
 		"CHATBOTGO_H3_CERT_FILE":                  "/run/chatbotgo/certs/chatbotgo-h3.crt",
 		"CHATBOTGO_H3_KEY_FILE":                   "/run/chatbotgo/certs/chatbotgo-h3.key",
 		"IRIS_WEBHOOK_TOKEN":                      testIrisWebhookFixture,
-		"IRIS_WEBHOOK_REQUIRE_HMAC":               testBoolTrue,
 		"IRIS_BOT_TOKEN":                          testIrisBotFixture,
 		"IRIS_MAX_IDLE_CONNS":                     "30",
 		"IRIS_MAX_IDLE_CONNS_PER_HOST":            "12",
@@ -97,7 +95,6 @@ func loadRuntimeEnvValues() map[string]string {
 		"CLIPROXY_MAX_IDLE_CONNS":                 "40",
 		"CLIPROXY_MAX_IDLE_CONNS_PER_HOST":        "18",
 		"CLIPROXY_STREAM_TIMEOUT":                 "4m",
-		"LAW_KEYWORD_EXTRACTION_TIMEOUT":          "12s",
 		"IMAGE_VISION_TIMEOUT":                    "35s",
 		"IMAGE_VISION_MIN_BUDGET":                 "25s",
 		"CLIPROXY_DIAL_TIMEOUT":                   "4s",
@@ -113,7 +110,6 @@ func loadRuntimeEnvValues() map[string]string {
 		"VALKEY_URL":                              "redis://127.0.0.1:6379/1",
 		"VALKEY_DISABLE_CACHE":                    "false",
 		"SESSION_TTL":                             "2h",
-		"SESSION_MAX_TURNS":                       "20",
 		"SESSION_MAX_COUNT":                       "40",
 		"SESSION_MAX_PINNED":                      "8",
 		"SESSION_MAX_LIST_SIZE":                   "15",
@@ -126,11 +122,10 @@ func loadRuntimeEnvValues() map[string]string {
 
 func loadPromptAssetEnvValues() map[string]string {
 	return map[string]string{
-		"PROMPTS_STRUCTURED_OUTPUTS": testBoolTrue,
-		"RESPONSE_SCHEMA_DIR":        testResponseSchemaDir(),
-		"UI_LABELS_PATH":             testUILabelsPath(),
-		"RESPONSE_RENDERER_PATH":     testResponseRendererPath(),
-		"USER_TEMPLATES_DIR":         testUserTemplatesDir(),
+		"RESPONSE_SCHEMA_DIR":    testResponseSchemaDir(),
+		"UI_LABELS_PATH":         testUILabelsPath(),
+		"RESPONSE_RENDERER_PATH": testResponseRendererPath(),
+		"USER_TEMPLATES_DIR":     testUserTemplatesDir(),
 	}
 }
 
@@ -250,10 +245,6 @@ func assertLoadedCoreMetricsConfig(t *testing.T, cfg *Config) {
 func assertLoadedPromptAssetConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	if !cfg.PromptsStructuredOutputs {
-		t.Fatal("PromptsStructuredOutputs = false, want true")
-	}
-
 	if cfg.ResponseSchemaDir != testResponseSchemaDir() {
 		t.Fatalf("ResponseSchemaDir = %q, want %q", cfg.ResponseSchemaDir, testResponseSchemaDir())
 	}
@@ -300,16 +291,12 @@ func assertLoadedAdminListConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("banned user config = %#v", cfg.BannedUserIDs)
 	}
 
-	if got := cfg.DesignatedUserNames["5011091868391606111"]; got != "고슴도치" {
-		t.Fatalf("DesignatedUserNames[5011091868391606111] = %q, want %q", got, "고슴도치")
+	if got := cfg.DesignatedUserNames["18219201472247343/5011091868391606111"]; got != "고슴도치" {
+		t.Fatalf("DesignatedUserNames[18219201472247343/5011091868391606111] = %q, want %q", got, "고슴도치")
 	}
 
 	if got := cfg.NicknameHistoryDisplayLimits["18219201472247343/5011091868391606111"]; got != 5 || len(cfg.NicknameHistoryDisplayLimits) != 1 {
 		t.Fatalf("NicknameHistoryDisplayLimits = %#v, want single target 5", cfg.NicknameHistoryDisplayLimits)
-	}
-
-	if !cfg.ImageThreadGraftReady {
-		t.Fatal("ImageThreadGraftReady = false, want true")
 	}
 }
 
@@ -367,10 +354,6 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 
 	if cfg.IrisWebhookToken != testIrisWebhookFixture {
 		t.Fatalf("IrisWebhookToken = %q, want %q", cfg.IrisWebhookToken, testIrisWebhookFixture)
-	}
-
-	if !cfg.IrisWebhookRequireHMAC {
-		t.Fatal("IrisWebhookRequireHMAC = false, want true")
 	}
 
 	if cfg.IrisBotToken != testIrisBotFixture {
@@ -455,10 +438,6 @@ func assertLoadedCLIProxyTimeoutConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("StreamNotifySecondDelay = %v, want %v", cfg.StreamNotifySecondDelay, 45*time.Second)
 	}
 
-	if cfg.LawKeywordExtractionTimeout != 12*time.Second {
-		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, 12*time.Second)
-	}
-
 	if cfg.CLIProxyDialTimeout != 4*time.Second || cfg.CLIProxyResponseHeaderTimeout != 6*time.Second || cfg.CLIProxyIdleConnTimeout != 95*time.Second {
 		t.Fatalf("cliproxy timeout trio = (%v,%v,%v)", cfg.CLIProxyDialTimeout, cfg.CLIProxyResponseHeaderTimeout, cfg.CLIProxyIdleConnTimeout)
 	}
@@ -467,8 +446,8 @@ func assertLoadedCLIProxyTimeoutConfig(t *testing.T, cfg *Config) {
 func assertLoadedSessionConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	if cfg.Session.TTL != 2*time.Hour || cfg.Session.MaxTurns != 20 {
-		t.Fatalf("session base = (%v,%d), want (%v,%d)", cfg.Session.TTL, cfg.Session.MaxTurns, 2*time.Hour, 20)
+	if cfg.Session.TTL != 2*time.Hour {
+		t.Fatalf("session TTL = %v, want %v", cfg.Session.TTL, 2*time.Hour)
 	}
 
 	if cfg.Session.MaxCount != 40 || cfg.Session.MaxPinned != 8 || cfg.Session.MaxListSize != 15 {
@@ -551,11 +530,8 @@ func newValidSharedConfig() *Config {
 
 		ValkeyURL: "redis://127.0.0.1:6379/0",
 
-		PromptsStructuredOutputs: true,
-
 		Session: SessionConfig{
 			TTL:                24 * time.Hour,
-			MaxTurns:           12,
 			MaxCount:           50,
 			MaxPinned:          10,
 			MaxListSize:        20,
@@ -609,7 +585,6 @@ func applyValidCLIProxyRuntimeConfig(cfg *Config) {
 	cfg.CLIProxyStreamTimeout = 3 * time.Minute
 	cfg.StreamNotifyFirstDelay = 10 * time.Second
 	cfg.StreamNotifySecondDelay = 40 * time.Second
-	cfg.LawKeywordExtractionTimeout = 45 * time.Second
 	cfg.ImageVisionTimeout = 90 * time.Second
 	cfg.ImageVisionMinBudget = 30 * time.Second
 	cfg.ImageGroundingTimeout = DefaultImageGroundingTimeout
@@ -722,7 +697,6 @@ func applyInvalidBotValidationFields(cfg *Config) {
 	cfg.IrisMaxIdleConnsPerHost = 11
 	cfg.CLIProxyBreakerHalfOpenMax = 0
 	cfg.WebhookMaxBodyBytes = 0
-	cfg.LawKeywordExtractionTimeout = 0
 	cfg.CLIProxyIdleConnTimeout = 0
 }
 
@@ -748,7 +722,6 @@ func applyValidIrisRuntimeConfig(cfg *Config) {
 	cfg.H3CertFile = "/run/chatbotgo/certs/chatbotgo-h3.crt"
 	cfg.H3KeyFile = "/run/chatbotgo/certs/chatbotgo-h3.key"
 	cfg.IrisWebhookToken = testIrisWebhookFixture
-	cfg.IrisWebhookRequireHMAC = true
 	cfg.IrisBotToken = testIrisBotFixture
 	cfg.IrisMaxIdleConns = 10
 	cfg.IrisMaxIdleConnsPerHost = 10

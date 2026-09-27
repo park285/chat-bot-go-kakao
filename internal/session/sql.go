@@ -20,7 +20,6 @@ var (
 	querySetPinned              = sqlutil.MustQuery(queryFS, "queries/set_pinned.sql")
 	queryNextSeq                = sqlutil.MustQuery(queryFS, "queries/next_seq.sql")
 	queryIncrementTurnCountOnce = sqlutil.MustQuery(queryFS, "queries/increment_turn_count_once.sql")
-	queryUpdateSummary          = sqlutil.MustQuery(queryFS, "queries/update_summary.sql")
 	queryResetTurnCount         = sqlutil.MustQuery(queryFS, "queries/reset_turn_count.sql")
 	queryCountPinned            = sqlutil.MustQuery(queryFS, "queries/count_pinned.sql")
 )

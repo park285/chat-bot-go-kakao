@@ -40,7 +40,7 @@ func TestPromptCacheIntegrationReusesPrefixAcrossConversations(t *testing.T) {
 	firstMessages, secondMessages := composePromptCacheSmokeMessages(t)
 	responseFormat := &cliproxy.ResponseFormat{
 		Name:   structuredBotResponseFormatName,
-		Schema: testStructuredOutputSchemaByName(t, "bot"),
+		Schema: testBotStructuredOutputSchema(t),
 		Strict: true,
 	}
 
@@ -112,25 +112,27 @@ func composePromptCacheSmokeMessages(t *testing.T) ([]cliproxy.Message, []clipro
 	prompts, err := prompt.NewStoreFromYAML(fmt.Sprintf(`
 bot:
   system: "Cache smoke run %d. Follow developer instructions."
-  developer: "역할: 기본 테스트 봇이다.\n\n[[developer_shared]]\n\nAnswer accurately."
-  final_output_rules: "Use the response schema. Set answer_body to OK, response_mode to answer, artifact to null, search_status to not_applicable, and sources to an empty array."
-  time_context: "Current time: {currentTime}"
+  final_output_rules: "Use the response schema. Set answer_body to OK, response_mode to answer, artifact to null, and sources to an empty array."
+  structured:
+    system: "Return only a JSON object that matches the structured response format required by the API."
+    developer: "역할: 기본 테스트 봇이다.\n\n[[developer_shared]]\n\nAnswer accurately."
+    time_context: "Current time: {currentTime}"
 `, time.Now().UnixNano()))
 	require.NoError(t, err)
 
-	developerText, err := prompts.Static("bot.developer")
+	developerText, err := prompts.Static("bot.structured.developer")
 	require.NoError(t, err)
 
 	defaultParts, err := persona.ParseDeveloperParts(developerText)
 	require.NoError(t, err)
 
 	stableSkill := "Installed skills\n\n" + strings.Repeat("Use the stable cache skill instruction. ", 800)
-	firstMessages, err := promptcomposer.NewComposer(prompts, nil, allowGuard{}, nil).
+	firstMessages, err := promptcomposer.NewStructuredComposer(prompts, nil, allowGuard{}, nil).
 		WithSkillDeveloper(stableSkill).
 		Compose(session.Session{}, "Return OK.")
 	require.NoError(t, err)
 
-	secondMessages, err := promptcomposer.NewComposer(prompts, nil, allowGuard{}, nil).
+	secondMessages, err := promptcomposer.NewStructuredComposer(prompts, nil, allowGuard{}, nil).
 		WithSkillDeveloper(stableSkill).
 		WithPersonaDeveloper(persona.DeveloperParts{
 			Identity: "역할: 다른 테스트 봇이다.",

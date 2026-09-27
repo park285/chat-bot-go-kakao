@@ -145,7 +145,7 @@ func (q *timeoutContractQueue) nextJob(t *testing.T) workerpool.JobSpec {
 }
 
 func TestStageCommitUncertaintyKeepsInboxRecoveryUntilExactReplyIsVisible(t *testing.T) {
-	generator := &stubGenerator{reply: "exact staged answer"}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, "exact staged answer")}
 	replier := &stubReplier{}
 	sessions := &stageRecoverySessions{}
 	service := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})

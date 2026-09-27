@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -78,20 +77,6 @@ func (s *Service) newGenerationContext(ctx context.Context, timeout time.Duratio
 
 func (s *Service) newSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return withChildTimeout(ctx, s.sessionAppendTimeout)
-}
-
-func validateAnswerOutputs(output answerOutput) error {
-	if err := validateGeneratedAnswer(output.ReplyText); err != nil {
-		return fmt.Errorf("validate reply text: %w", err)
-	}
-
-	if storage := strings.TrimSpace(output.StorageText); storage != "" && storage != output.ReplyText {
-		if err := validateGeneratedAnswer(storage); err != nil {
-			return fmt.Errorf("validate storage text: %w", err)
-		}
-	}
-
-	return nil
 }
 
 func (s *Service) handleGenerationError(ctx context.Context, meta *types.MessageContext, promptText string, generationTimeout time.Duration, err error) {

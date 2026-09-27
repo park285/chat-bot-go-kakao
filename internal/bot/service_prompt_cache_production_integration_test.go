@@ -93,8 +93,8 @@ func TestPromptCacheIntegrationReusesProductionPrefix(t *testing.T) {
 	defer cancelOverall()
 
 	first, second := runProductionPromptCacheCalls(overallContext, t, client, firstMessages, secondMessages, cacheKey, responseFormat)
-	assertProductionPromptCacheOK(t, smokeConfig.model, first)
-	assertProductionPromptCacheOK(t, smokeConfig.model, second)
+	assertProductionPromptCacheOK(t, first)
+	assertProductionPromptCacheOK(t, second)
 	assertProductionPromptCacheUsage(t, first, second)
 }
 
@@ -195,17 +195,12 @@ func loadProductionPersonaParts(t *testing.T, root string, promptStore *prompt.S
 		t.Fatalf("load production personas: %v", err)
 	}
 
-	defaultDeveloper, err := promptStore.Static("bot.developer")
-	if err != nil {
-		t.Fatalf("load default developer prompt: %v", err)
-	}
-
 	structuredDeveloper, err := promptStore.Static("bot.structured.developer")
 	if err != nil {
 		t.Fatalf("load structured developer prompt: %v", err)
 	}
 
-	personaRegistry, err := persona.NewRegistry(personaStore, defaultDeveloper, structuredDeveloper)
+	personaRegistry, err := persona.NewRegistry(personaStore, structuredDeveloper)
 	if err != nil {
 		t.Fatalf("build production persona registry: %v", err)
 	}
@@ -455,16 +450,12 @@ func assertProductionPromptCacheUsage(t *testing.T, first, second cliproxy.Compl
 	}
 }
 
-func assertProductionPromptCacheOK(t *testing.T, model string, result cliproxy.CompletionResult) {
+func assertProductionPromptCacheOK(t *testing.T, result cliproxy.CompletionResult) {
 	t.Helper()
 
-	parsed, metadata, err := botresponse.ParseForModel(model, result.Text)
+	parsed, err := botresponse.Parse(result.Text)
 	if err != nil {
 		t.Fatalf("parse production structured response: %v", err)
-	}
-
-	if metadata.UsedFallback {
-		t.Fatal("production structured response required JSON fallback parsing")
 	}
 
 	if parsed.ResponseMode != botresponse.ModeAnswer || parsed.AnswerBody != "OK" {

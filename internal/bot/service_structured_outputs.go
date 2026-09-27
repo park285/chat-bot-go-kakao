@@ -17,41 +17,26 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
+const structuredBotResponseFormatName = "bot_response"
+
+// structuredOutputFallbackEvent는 structured 답변 해석·렌더링 실패를 남기는 로그 메시지이자 pipeline stage다.
+// 운영 로그 조회가 이 이름과 reason 값을 쓰므로 바꾸지 않는다.
+const structuredOutputFallbackEvent = "structured_output_fallback"
+
+type structuredOutputFallbackReason string
+
 const (
-	structuredBotResponseFormatName = "bot_response"
-	structuredLawResponseFormatName = "law_response"
-	structuredSimResponseFormatName = "sim_response"
+	// Strict 해석 실패다. 답변은 오류로 끝나며 원문 전송으로 되돌리지 않는다.
+	structuredOutputParseFailed structuredOutputFallbackReason = "parse_failed"
+	// 해석한 답변의 렌더링 실패다. 이때는 answer_body만 렌더링해 보낸다.
+	structuredOutputRenderFailed structuredOutputFallbackReason = "render_failed"
 )
 
 type answerOutput = answercontracts.AnswerOutput
 
-func (s *Service) shouldUseStructuredOutputs(commandKind parse.CommandKind) bool {
-	if s == nil || !s.structuredOutput.enabled {
-		return false
-	}
-
-	if commandKind.IsQuestion() {
-		return true
-	}
-
-	return commandKind == parse.CommandLaw || isSimTurnCommand(commandKind)
-}
-
-func isSimTurnCommand(commandKind parse.CommandKind) bool {
-	return commandKind == parse.CommandSimStart || commandKind == parse.CommandSimAction
-}
-
 func (s *Service) structuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat {
 	if commandKind.IsQuestion() {
 		return structuredResponseFormatForSchema(structuredBotResponseFormatName, s.structuredOutput.schema)
-	}
-
-	if commandKind == parse.CommandLaw {
-		return structuredResponseFormatForSchema(structuredLawResponseFormatName, s.structuredOutput.lawSchema)
-	}
-
-	if isSimTurnCommand(commandKind) {
-		return structuredResponseFormatForSchema(structuredSimResponseFormatName, s.structuredOutput.simSchema)
 	}
 
 	return nil
@@ -62,22 +47,15 @@ func prepareQuestionAnswerOutput(
 	meta *types.MessageContext,
 	promptText string,
 	commandKind parse.CommandKind,
-	model string,
 	completion cliproxy.CompletionResult,
 ) (answerOutput, error) {
-	if !commandKind.IsQuestion() || !s.shouldUseStructuredOutputs(commandKind) || s.structuredOutput.renderer == nil {
-		return s.prepareAnswerOutput(meta, promptText, commandKind, model, completion.Text), nil
-	}
-
-	parsed, parseMeta, err := botresponse.ParseForModel(model, completion.Text)
+	// 질문 답변은 structured output 한 경로만 쓴다. 원문 답변 경로와 PROMPTS_STRUCTURED_OUTPUTS는
+	// DEC-20260926-chatbotgo-rollout-flags-retirement로 삭제했다.
+	parsed, err := botresponse.Parse(completion.Text)
 	if err != nil {
-		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "parse_failed", err)
+		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputParseFailed, err)
 
 		return answerOutput{}, fmt.Errorf("parse strict question response: %w", err)
-	}
-
-	if parseMeta.UsedFallback {
-		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "parse_recovered", nil)
 	}
 
 	applySearchMetadata(&parsed, completion)
@@ -105,29 +83,6 @@ func prepareQuestionAnswerOutput(
 	}, nil
 }
 
-func (s *Service) prepareAnswerOutput(meta *types.MessageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) answerOutput {
-	storageText := strings.TrimSpace(rawAnswer)
-	replyText := s.renderAnswerOutput(rawAnswer)
-	compactCasual := answerpresentation.ShouldUseCompactCasualAnswer(promptText, commandKind)
-
-	if !s.shouldUseStructuredOutputs(commandKind) || s.structuredOutput.renderer == nil {
-		return finalizePreparedOutput(storageText, replyText, compactCasual, s.renderAnswerOutput)
-	}
-
-	parsed, parseMeta, err := botresponse.ParseForModel(model, rawAnswer)
-	if err != nil {
-		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "parse_failed", err)
-
-		return finalizePreparedOutput(storageText, replyText, compactCasual, s.renderAnswerOutput)
-	}
-
-	if parseMeta.UsedFallback {
-		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "parse_recovered", nil)
-	}
-
-	return prepareParsedAnswerOutput(s, meta, promptText, commandKind, parsed)
-}
-
 func prepareParsedAnswerOutput(
 	s *Service,
 	meta *types.MessageContext,
@@ -149,7 +104,7 @@ func prepareParsedAnswerOutput(
 		CurrentTime: s.currentTime(),
 	})
 	if err != nil {
-		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "render_failed", err)
+		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputRenderFailed, err)
 
 		return answerOutput{ReplyText: fallbackReply, StorageText: storageText}
 	}
@@ -158,14 +113,6 @@ func prepareParsedAnswerOutput(
 		ReplyText:   s.renderAnswerOutput(rendered),
 		StorageText: storageText,
 	}
-}
-
-func finalizePreparedOutput(storageText, replyText string, compactCasual bool, renderAnswerOutput func(string) string) answerOutput {
-	if compactCasual {
-		return compactCasualAnswerOutput(storageText, renderAnswerOutput)
-	}
-
-	return answerOutput{ReplyText: replyText, StorageText: storageText}
 }
 
 func compactCasualAnswerOutput(storageText string, renderAnswerOutput func(string) string) answerOutput {
@@ -182,34 +129,29 @@ func logStructuredOutputFallback(
 	logAnswerPipelineStage func(*types.MessageContext, parse.CommandKind, string, []slog.Attr),
 	meta *types.MessageContext,
 	commandKind parse.CommandKind,
-	reason string,
+	reason structuredOutputFallbackReason,
 	err error,
 ) {
-	attrs := []slog.Attr{slog.String("reason", reason)}
+	attrs := []slog.Attr{slog.String("reason", string(reason))}
 
 	if err != nil {
 		attrs = append(attrs, slog.Any("error", err))
 	}
 
 	if logAnswerPipelineStage != nil {
-		logAnswerPipelineStage(meta, commandKind, "structured_output_fallback", attrs)
+		logAnswerPipelineStage(meta, commandKind, structuredOutputFallbackEvent, attrs)
 	}
 
 	if logger == nil {
 		return
 	}
 
-	logAttrs := []slog.Attr{
+	logAttrs := append([]slog.Attr{
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
-		slog.String("reason", reason),
-	}
+	}, attrs...)
 
-	if err != nil {
-		logAttrs = append(logAttrs, slog.Any("error", err))
-	}
-
-	logger.LogAttrs(context.Background(), slog.LevelWarn, "structured_output_fallback", logAttrs...)
+	logger.LogAttrs(context.Background(), slog.LevelWarn, structuredOutputFallbackEvent, logAttrs...)
 }
 
 func structuredResponseFormatForSchema(name string, schema map[string]any) *cliproxy.ResponseFormat {
@@ -244,11 +186,8 @@ type servicePromptDeps struct {
 }
 
 type serviceStructuredOutputDeps struct {
-	enabled   bool
-	schema    map[string]any
-	lawSchema map[string]any
-	simSchema map[string]any
-	renderer  structuredOutputRenderer
+	schema   map[string]any
+	renderer structuredOutputRenderer
 }
 
 func newServicePromptDeps(opts *Options) servicePromptDeps {
@@ -256,11 +195,8 @@ func newServicePromptDeps(opts *Options) servicePromptDeps {
 		userTemplates:  opts.UserTemplateStore,
 		answerRenderer: opts.AnswerRenderer,
 		structuredOutput: serviceStructuredOutputDeps{
-			enabled:   opts.StructuredOutputsEnabled,
-			schema:    opts.StructuredOutputSchema,
-			lawSchema: opts.StructuredOutputLawSchema,
-			simSchema: opts.StructuredOutputSimSchema,
-			renderer:  opts.StructuredOutputRenderer,
+			schema:   opts.StructuredOutputSchema,
+			renderer: opts.StructuredOutputRenderer,
 		},
 		markdownReplier: opts.MarkdownReplier,
 		personaPrompts:  opts.PersonaPrompts,

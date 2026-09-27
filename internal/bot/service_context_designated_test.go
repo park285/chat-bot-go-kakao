@@ -112,37 +112,3 @@ func TestLogDesignatedNameIndexBuiltNilIndexSilent(t *testing.T) {
 		t.Fatalf("unexpected output for nil index: %q", buf.String())
 	}
 }
-
-func TestWarnIfDesignatedNamesDropped(t *testing.T) {
-	t.Parallel()
-
-	var buf strings.Builder
-
-	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
-
-	warnIfDesignatedNamesDropped(logger, map[string]string{"r/u": "n"}, map[string]map[string]string{"r": {"u": "n"}})
-
-	if strings.Contains(buf.String(), "designated_user_names_entries_dropped") {
-		t.Fatalf("unexpected warn when nothing dropped: %q", buf.String())
-	}
-
-	buf.Reset()
-
-	warnIfDesignatedNamesDropped(logger, map[string]string{"legacyUser": "이름"}, nil)
-
-	if !strings.Contains(buf.String(), "designated_user_names_entries_dropped") {
-		t.Fatalf("expected drop warn, got %q", buf.String())
-	}
-
-	if !strings.Contains(buf.String(), "input_entries=1") || !strings.Contains(buf.String(), "loaded_entries=0") {
-		t.Fatalf("warn missing counts: %q", buf.String())
-	}
-
-	buf.Reset()
-
-	warnIfDesignatedNamesDropped(logger, nil, nil)
-
-	if buf.Len() != 0 {
-		t.Fatalf("unexpected output for empty input: %q", buf.String())
-	}
-}

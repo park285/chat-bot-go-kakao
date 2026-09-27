@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -13,15 +12,15 @@ import (
 )
 
 type incomingAttachedImageObservation struct {
-	ImageURL           string
 	ImageSources       []media.ImageSource
 	ImageMeta          *types.MessageContext
 	CapabilityDeclared bool
 	StoreErr           error
 }
 
-// observeIncomingAttachedImage은 직접 수신한 이미지 source를 관찰 저장한다.
+// observeIncomingAttachedImage은 직접 수신한 이미지의 media marker source를 관찰 저장한다.
 // 관찰 저장과 이후 명령 pipeline을 분리해 observer route도 저장만 수행할 수 있게 한다.
+// Iris webhook은 직접 이미지 attachment에 url을 싣지 않으므로 marker가 없는 메시지는 관찰하지 않는다.
 func observeIncomingAttachedImage(
 	ctx context.Context,
 	s *Service,
@@ -51,24 +50,7 @@ func observeIncomingAttachedImage(
 		return observation
 	}
 
-	imageURL := image.ExtractImageURL(msg.Type, msg.Attachment)
-	if imageURL == "" {
-		return incomingAttachedImageObservation{}
-	}
-
-	source, err := media.NewURLSource(imageURL)
-	if err != nil {
-		return incomingAttachedImageObservation{}
-	}
-
-	imageMeta := imageMetaFromMessageContext(meta)
-
-	return incomingAttachedImageObservation{
-		ImageURL:     imageURL,
-		ImageSources: []media.ImageSource{source},
-		ImageMeta:    imageMeta,
-		StoreErr:     s.controllers.image.RememberObservedImage(ctx, imageMeta, imageURL),
-	}
+	return incomingAttachedImageObservation{}
 }
 
 func mediaCapabilityIdentity(msg *types.IncomingMessage) media.CapabilityIdentity {

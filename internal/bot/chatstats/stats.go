@@ -99,7 +99,10 @@ func (c Controller) buildMentionChatStats(
 		return ChatStatsResult{}, fmt.Errorf("load chat stats room events: %w", err)
 	}
 
-	stats := SummarizeChatStatsEvents(records, targetUserID, time.Now().In(types.KSTZone))
+	stats, err := SummarizeChatStatsEvents(records, targetUserID, time.Now().In(types.KSTZone))
+	if err != nil {
+		return ChatStatsResult{}, fmt.Errorf("summarize chat stats room events: %w", err)
+	}
 
 	stats.Truncated = truncated
 

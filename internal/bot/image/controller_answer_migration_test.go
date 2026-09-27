@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -92,8 +93,14 @@ func TestHandleIncomingObservedImageCommand_UsesObservedRootImage(t *testing.T) 
 	ctrl := h.controller()
 
 	rootMeta := testOpenChatMeta(testImageChatLogID)
-	if err := ctrl.RememberObservedImage(t.Context(), rootMeta, "https://example.test/thread-root.png"); err != nil {
-		t.Fatalf("RememberObservedImage() error = %v", err)
+
+	rootSource, err := media.NewURLSource("https://example.test/thread-root.png")
+	if err != nil {
+		t.Fatalf("NewURLSource() error = %v", err)
+	}
+
+	if err := ctrl.RememberObservedSources(t.Context(), rootMeta, []media.ImageSource{rootSource}); err != nil {
+		t.Fatalf("RememberObservedSources() error = %v", err)
 	}
 
 	askMeta := &types.MessageContext{

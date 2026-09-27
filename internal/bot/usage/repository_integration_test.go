@@ -31,9 +31,7 @@ func TestRepositoryIdempotencyKSTAndBoundedPruneIntegration(t *testing.T) {
 
 	repository.now = func() time.Time { return time.Date(2026, time.July, 18, 15, 0, 0, 0, time.UTC) }
 
-	if err := repository.Record(t.Context(), "message:1", "user-1", 12); err != nil {
-		t.Fatalf("Record() error = %v", err)
-	}
+	stageDeliveredUsage(t, repository, "message:1", 12)
 
 	for _, tokens := range []int64{0, -1} {
 		if _, insertErr := pool.Exec(t.Context(), `
@@ -43,9 +41,8 @@ func TestRepositoryIdempotencyKSTAndBoundedPruneIntegration(t *testing.T) {
 		}
 	}
 
-	if err := repository.Record(t.Context(), "message:1", "user-1", 99); err != nil {
-		t.Fatalf("idempotent Record() error = %v", err)
-	}
+	// 같은 canonical message의 재시도는 첫 staged payload와 예약 토큰을 유지한다.
+	stageDeliveredUsage(t, repository, "message:1", 99)
 
 	daily, err := repository.Get(t.Context(), "user-1")
 	if err != nil {
@@ -75,6 +72,24 @@ func TestRepositoryIdempotencyKSTAndBoundedPruneIntegration(t *testing.T) {
 	daily, err = repository.Get(t.Context(), "user-1")
 	if err != nil || daily.Tokens != 12 {
 		t.Fatalf("current daily usage after prune = %#v, %v", daily, err)
+	}
+}
+
+func stageDeliveredUsage(t *testing.T, repository *Repository, messageID string, tokens int) {
+	t.Helper()
+
+	staged := validStagedReplyForTest()
+
+	staged.CanonicalMessageID = messageID
+	staged.ClientRequestID = "request:" + messageID
+	staged.TotalTokens = tokens
+
+	if _, err := repository.StageReply(t.Context(), staged); err != nil {
+		t.Fatalf("StageReply(%s, %d) error = %v", messageID, tokens, err)
+	}
+
+	if err := repository.MarkReplyDelivered(t.Context(), messageID); err != nil {
+		t.Fatalf("MarkReplyDelivered(%s) error = %v", messageID, err)
 	}
 }
 

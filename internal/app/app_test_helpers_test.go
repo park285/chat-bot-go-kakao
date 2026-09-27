@@ -16,14 +16,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 )
 
 type repoFilePaths struct {
 	messagesPath     string
 	promptsPath      string
 	personasPath     string
-	lawPromptsPath   string
 	userTemplatesDir string
 }
 
@@ -104,30 +102,6 @@ bot:
       unavailable: "admin_unavailable"
   reset:
     done: "reset_done"
-  sim:
-    help:
-      idle: "sim_help_idle"
-      active: "sim_help_active"
-    start:
-      exists: "sim_start_exists"
-      guide_no_active: "sim_no_active_start_guide"
-    resume:
-      done: "sim_resume_done {summary}"
-      empty: "sim_resume_empty"
-    compacting:
-      wait: "sim_compacting_wait"
-      failed: "sim_compaction_failed"
-    reset:
-      done: "sim_reset_done"
-    terminal:
-      done: "sim_terminal_done"
-    save:
-      empty: "sim_save_empty"
-      done: "sim_save_done"
-      recommended: "sim_save_recommended"
-    errors:
-      compacting: "sim_compacting_error"
-      state_update_failed: "sim_state_update_failed"
   notify:
     progress: "notify_progress"
     progress_extended: "notify_progress_extended"
@@ -169,16 +143,6 @@ chat_summary:
   user: "chat summary user {roomId} {threadId} {messageCount} {messages}"
 bot:
   system: "system"
-  developer: |
-    역할: 당신의 이름은 카푸봇이다.
-
-    [[developer_shared]]
-
-    developer
-  developer_guidance:
-    context: "user context"
-    constraints: "user constraints"
-    desired_output: "user desired output"
   structured:
     system: "structured system"
     developer: |
@@ -193,30 +157,10 @@ bot:
       constraints: "structured user constraints"
       desired_output: "structured user desired output"
   final_output_rules: "final output rules"
-  time_context: "time context {currentTime}"
   memory:
     header: "header"
     item: "- [{id}] {title} | {summary}"
     item_with_body: "- [{id}] {title} | {summary} | {body}"
-sim:
-  system: "sim system"
-  developer: "sim developer"
-  structured:
-    system: "sim structured system"
-    time_context: "sim structured time context {currentTime}"
-  final_output_rules: "sim final output rules"
-  time_context: "sim time context {currentTime}"
-  state:
-    header: "sim state header"
-    item: "- {label}: {value}"
-  save:
-    system: "sim save system"
-    developer: "sim save developer"
-    user: "sim save user"
-  state_update:
-    system: "sim state update system"
-    developer: "sim state update developer"
-    user: "sim state update user\nstate={state}\nprompt={prompt}\nnarrative={narrative}"
 memory:
   extract:
     system: "extract system"
@@ -232,17 +176,6 @@ persona:
     anchor: "sosuke anchor"
   miku:
     anchor: "miku anchor"
-`
-
-const testLawPromptsYAML = `
-law:
-  system: "law system {law_text}"
-  developer: "law developer"
-  structured_system: "law structured system"
-  keyword_system: "law keyword invariant"
-  keyword_extraction: "law keyword developer"
-  followup_developer: "law followup developer"
-  no_results: "law no results"
 `
 
 func writeTestFile(t *testing.T, path, content string) {
@@ -274,13 +207,11 @@ func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
 	messagesPath := filepath.Join(dir, "messages.yml")
 	promptsPath := filepath.Join(dir, "prompts.yml")
 	personasPath := filepath.Join(dir, "personas.yml")
-	lawPromptsPath := filepath.Join(dir, "prompts.law.yml")
 	userTemplatesDir := filepath.Join(dir, "user_templates")
 
 	writeTestFile(t, messagesPath, testMessagesYAML)
 	writeTestFile(t, promptsPath, testPromptsYAML)
 	writeTestFile(t, personasPath, testPersonasYAML)
-	writeTestFile(t, lawPromptsPath, testLawPromptsYAML)
 
 	if err := os.MkdirAll(userTemplatesDir, 0o750); err != nil {
 		t.Fatalf("MkdirAll(user_templates) error = %v", err)
@@ -289,7 +220,7 @@ func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
 	writeTestFile(t, filepath.Join(userTemplatesDir, "standard.tmpl"), "{task}\n")
 	writeTestFile(t, filepath.Join(userTemplatesDir, "long_context.tmpl"), "{documents}\n\n{task}\n")
 
-	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath, personasPath: personasPath, lawPromptsPath: lawPromptsPath, userTemplatesDir: userTemplatesDir}
+	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath, personasPath: personasPath, userTemplatesDir: userTemplatesDir}
 }
 
 func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
@@ -325,25 +256,14 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 		PromptsPath:                   paths.promptsPath,
 		PersonasPath:                  paths.personasPath,
 		UserTemplatesDir:              userTemplatesDir, GuardEnabled: false,
+		// 질문 답변은 structured output 한 경로만 쓰므로 bot 조립에는 저장소 schema·label·renderer 자산이 필수다.
+		ResponseSchemaDir:    filepath.Join("..", "..", "configs", "schemas"),
+		UILabelsPath:         filepath.Join("..", "..", "configs", "ui_labels.yml"),
+		ResponseRendererPath: filepath.Join("..", "..", "configs", "response_renderer.yml"),
 	}
 	applyTestWorkerProfile(cfg)
 
 	return cfg
-}
-
-func stubMetadataRepoOpen(t *testing.T) {
-	t.Helper()
-
-	prev := openSessionMetadataRepo
-	prevVerify := verifyRequiredSchema
-
-	openSessionMetadataRepo = newStubSessionMetadataRepoOpener(t)
-	verifyRequiredSchema = func(context.Context, dbmigrate.Queryer) error { return nil }
-
-	t.Cleanup(func() {
-		openSessionMetadataRepo = prev
-		verifyRequiredSchema = prevVerify
-	})
 }
 
 func newStubSessionMetadataRepoOpener(t *testing.T) func(context.Context, string, *config.Config, *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo, error) {

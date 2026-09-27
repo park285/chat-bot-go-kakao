@@ -71,7 +71,5 @@ func newAdapterDelegationService(t *testing.T) (*Service, *stubReplier) {
 		metrics:    newBotMetrics(nil),
 	})
 
-	svc.imageThreadGraftReady = true
-
 	return svc, replier
 }

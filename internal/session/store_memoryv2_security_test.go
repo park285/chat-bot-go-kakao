@@ -59,9 +59,9 @@ func TestMaybeCompactMemoryV2PreservesSourceTurnsWhenGuardUnavailable(t *testing
 	seedMemoryV2Exchange(t, store, sid, 13000)
 	seedMemoryV2Exchange(t, store, sid, 13000)
 
-	before, err := store.memoryV2.repo.LoadOrMigrate(t.Context(), sid)
+	before, err := store.memoryV2.repo.Load(t.Context(), sid)
 	if err != nil {
-		t.Fatalf("LoadOrMigrate(before) error = %v", err)
+		t.Fatalf("Load(before) error = %v", err)
 	}
 
 	compacted, err := store.maybeCompactMemoryV2(t.Context(), sid)
@@ -73,9 +73,9 @@ func TestMaybeCompactMemoryV2PreservesSourceTurnsWhenGuardUnavailable(t *testing
 		t.Fatalf("generator calls = %d, want 0 before guarded chat log is safe", generator.calls)
 	}
 
-	after, err := store.memoryV2.repo.LoadOrMigrate(t.Context(), sid)
+	after, err := store.memoryV2.repo.Load(t.Context(), sid)
 	if err != nil {
-		t.Fatalf("LoadOrMigrate(after) error = %v", err)
+		t.Fatalf("Load(after) error = %v", err)
 	}
 
 	if !reflect.DeepEqual(after.Recent, before.Recent) || !reflect.DeepEqual(after.State, before.State) {
@@ -155,9 +155,9 @@ func TestMaybeCompactMemoryV2PersistsOnlySafePatchItems(t *testing.T) {
 	seedMemoryV2Exchange(t, store, sid, 13000)
 	seedMemoryV2Exchange(t, store, sid, 13000)
 
-	snapshot, err := store.memoryV2.repo.LoadOrMigrate(t.Context(), sid)
+	snapshot, err := store.memoryV2.repo.Load(t.Context(), sid)
 	if err != nil {
-		t.Fatalf("LoadOrMigrate() error = %v", err)
+		t.Fatalf("Load() error = %v", err)
 	}
 
 	evidenceID := snapshot.Recent[0].TurnID
@@ -177,9 +177,9 @@ func TestMaybeCompactMemoryV2PersistsOnlySafePatchItems(t *testing.T) {
 		t.Fatalf("maybeCompactMemoryV2() = (%v, %v), want true/nil", compacted, err)
 	}
 
-	after, err := store.memoryV2.repo.LoadOrMigrate(t.Context(), sid)
+	after, err := store.memoryV2.repo.Load(t.Context(), sid)
 	if err != nil {
-		t.Fatalf("LoadOrMigrate(after) error = %v", err)
+		t.Fatalf("Load(after) error = %v", err)
 	}
 
 	if len(after.State.Facts) != 1 || after.State.Facts[0].Text != "safe fact" {
@@ -206,9 +206,9 @@ func TestMaybeCompactMemoryV2DoesNotExposeInvalidPatchContentInErrors(t *testing
 	seedMemoryV2Exchange(t, store, sid, 13000)
 	seedMemoryV2Exchange(t, store, sid, 13000)
 
-	snapshot, err := store.memoryV2.repo.LoadOrMigrate(t.Context(), sid)
+	snapshot, err := store.memoryV2.repo.Load(t.Context(), sid)
 	if err != nil {
-		t.Fatalf("LoadOrMigrate() error = %v", err)
+		t.Fatalf("Load() error = %v", err)
 	}
 
 	store.memoryV2.generator = &stubMemoryV2PatchGenerator{patch: memtypes.Patch{

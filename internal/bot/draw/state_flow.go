@@ -39,7 +39,11 @@ func (s Controller) appendDrawSession(ctx context.Context, meta *types.MessageCo
 		return
 	}
 
-	s.Deps.Runtime.FinalizeAnswer(ctx, meta, promptText, answer, cliproxy.TokenUsage{}, "")
+	// 이미지는 이미 전송됐으므로 재처리하면 같은 이미지가 다시 나간다. 세션 기록 실패는 재시도하지 않고
+	// 원인은 writer의 session_append_failed 로그·metric에, room 문맥은 이 로그에 남긴다.
+	if !s.Deps.Runtime.FinalizeAnswer(ctx, meta, promptText, answer, cliproxy.TokenUsage{}, "") && s.Deps.Logger != nil {
+		s.Deps.Logger.Warn("draw_session_finalize_failed", slog.String("room", meta.RoomID))
+	}
 }
 
 func nextDrawStatePrompt(promptText string, request drawGenerationRequest) string {

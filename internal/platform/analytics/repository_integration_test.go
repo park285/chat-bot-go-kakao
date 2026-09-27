@@ -2,10 +2,16 @@ package analytics
 
 import (
 	"context"
+	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
@@ -62,6 +68,162 @@ func TestAggregationPersistenceCoverageAndRetentionIntegration(t *testing.T) {
 	assertSnapshot(t, value)
 	assertConcurrentReads(t, restarted)
 	assertRetention(t, repo, first, now)
+}
+
+// Prune은 planner가 잠금 subquery를 nested-loop 안쪽에서 재스캔하더라도 한 번에
+// 가장 오래된 1000행만 지우고, 다른 트랜잭션이 잠근 행과 30일 이내 행은 남겨야 합니다.
+func TestPruneDeletesOneOldestBatchIntegration(t *testing.T) {
+	const plannerOff = "off"
+
+	cases := []struct {
+		name    string
+		planner map[string]string
+	}{
+		{name: "default planner"},
+		{name: "nested loop rescan", planner: map[string]string{
+			"enable_hashjoin":  plannerOff,
+			"enable_mergejoin": plannerOff,
+			"enable_hashagg":   plannerOff,
+			"enable_material":  plannerOff,
+			"enable_sort":      plannerOff,
+		}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pool, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
+			if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+				t.Fatal(err)
+			}
+
+			old := seedPruneObservations(t, pool)
+
+			// 가장 오래된 행을 다른 트랜잭션이 잠가 SKIP LOCKED 대상이 되게 합니다.
+			locker, err := pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			defer func() {
+				if rollbackErr := locker.Rollback(context.WithoutCancel(t.Context())); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+					t.Errorf("rollback locking transaction: %v", rollbackErr)
+				}
+			}()
+
+			if _, err = locker.Exec(t.Context(), "SELECT 1 FROM admin_ai_observations WHERE id = $1 FOR UPDATE", old[0]); err != nil {
+				t.Fatal(err)
+			}
+
+			repo := NewRepository(prunePool(t, tempDSN, tc.planner), nil)
+			if err = repo.Prune(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+
+			want := append([]string{old[0]}, old[1001:]...)
+			assertPruneRemaining(t, pool, want)
+
+			if err = locker.Rollback(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+
+			// 잠금이 풀린 행은 다음 배치에서 순서대로 정리됩니다.
+			if err = repo.Prune(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+
+			assertPruneRemaining(t, pool, nil)
+		})
+	}
+}
+
+// seedPruneObservations는 오래된 순으로 물리 저장된 1500개의 만료 행과 3개의 보존 행을 넣고
+// 만료 행 id를 (started_at, id) 순서로 반환합니다.
+func seedPruneObservations(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO admin_ai_observations (
+    id, provider, model, operation, started_at, duration_ms, outcome, usage_reported,
+    input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_output_tokens,
+    estimated_cost_nanousd, cost_complete, price_version, search_requests
+)
+SELECT gen_random_uuid(), 'p', 'm', 'o', started_at, 1, 'succeeded', false, 0, 0, 0, 0, 0, NULL, false, 'v', 0
+FROM (
+    SELECT now() - interval '32 days' + g * interval '1 second' AS started_at FROM generate_series(1, 1500) AS g
+    UNION ALL
+    SELECT now() - interval '29 days'
+    UNION ALL
+    SELECT now() - interval '1 hour'
+    UNION ALL
+    SELECT now()
+) AS seeded
+ORDER BY started_at`); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := pool.Exec(t.Context(), "ANALYZE admin_ai_observations"); err != nil {
+		t.Fatal(err)
+	}
+
+	old := expiredObservationIDs(t, pool)
+	if len(old) != 1500 {
+		t.Fatalf("seeded expired rows = %d, want 1500", len(old))
+	}
+
+	return old
+}
+
+func prunePool(t *testing.T, dsn string, planner map[string]string) *pgxpool.Pool {
+	t.Helper()
+
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("pgxpool.ParseConfig() error = %v", err)
+	}
+
+	// 계획 GUC는 이 테스트 pool의 연결에만 적용됩니다.
+	maps.Copy(cfg.ConnConfig.RuntimeParams, planner)
+
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatalf("pgxpool.NewWithConfig() error = %v", err)
+	}
+
+	t.Cleanup(pool.Close)
+
+	return pool
+}
+
+func assertPruneRemaining(t *testing.T, pool *pgxpool.Pool, wantExpired []string) {
+	t.Helper()
+
+	if got := expiredObservationIDs(t, pool); !slices.Equal(got, wantExpired) {
+		t.Fatalf("remaining expired rows = %d, want %d (first got %v)", len(got), len(wantExpired), got[:min(len(got), 3)])
+	}
+
+	var recent int
+
+	if err := pool.QueryRow(t.Context(),
+		"SELECT count(*) FROM admin_ai_observations WHERE started_at >= now() - interval '30 days'").Scan(&recent); err != nil || recent != 3 {
+		t.Fatalf("retained recent rows = %d, %v; want 3", recent, err)
+	}
+}
+
+func expiredObservationIDs(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+
+	rows, err := pool.Query(t.Context(),
+		"SELECT id::text FROM admin_ai_observations WHERE started_at < now() - interval '30 days' ORDER BY started_at, id")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return ids
 }
 
 func assertSnapshot(t *testing.T, value Snapshot) {

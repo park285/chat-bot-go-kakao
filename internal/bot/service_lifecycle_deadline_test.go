@@ -163,11 +163,10 @@ func TestCommandJobTimeoutUsesPerKindBudget(t *testing.T) {
 	t.Parallel()
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubStreamGenerator{answer: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
-		GenerationTimeout:           45 * time.Second,
-		ImageVisionTimeout:          90 * time.Second,
-		CommandAskJobTimeout:        10*time.Minute + 15*time.Second,
-		LawKeywordExtractionTimeout: 12 * time.Second,
-		StreamGenerationTimeout:     10 * time.Minute,
+		GenerationTimeout:       45 * time.Second,
+		ImageVisionTimeout:      90 * time.Second,
+		CommandAskJobTimeout:    10*time.Minute + 15*time.Second,
+		StreamGenerationTimeout: 10 * time.Minute,
 	})
 
 	tests := []struct {
@@ -176,8 +175,6 @@ func TestCommandJobTimeoutUsesPerKindBudget(t *testing.T) {
 	}{
 		{kind: "ask", want: 10*time.Minute + 15*time.Second},
 		{kind: string(types.LockScopeImage), want: 135 * time.Second},
-		{kind: "law", want: 90 * time.Second},
-		{kind: "sim", want: 90 * time.Second},
 		{kind: "other", want: 45 * time.Second},
 	}
 	for _, test := range tests {
@@ -217,11 +214,10 @@ func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 	t.Parallel()
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubStreamGenerator{answer: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
-		GenerationTimeout:           45 * time.Second,
-		ImageVisionTimeout:          90 * time.Second,
-		CommandAskJobTimeout:        10*time.Minute + 15*time.Second,
-		LawKeywordExtractionTimeout: 12 * time.Second,
-		StreamGenerationTimeout:     10 * time.Minute,
+		GenerationTimeout:       45 * time.Second,
+		ImageVisionTimeout:      90 * time.Second,
+		CommandAskJobTimeout:    10*time.Minute + 15*time.Second,
+		StreamGenerationTimeout: 10 * time.Minute,
 	})
 
 	svc.inlineCommandJobs = false
@@ -234,7 +230,7 @@ func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 
 	remaining := make(chan time.Duration, 1)
 
-	if ok := enqueueCommandJob(t.Context(), svc, "law", &types.MessageContext{UserID: "user-1"}, func() {}, func(jobCtx context.Context, _ *types.MessageContext) {
+	if ok := enqueueCommandJob(t.Context(), svc, string(types.LockScopeImage), &types.MessageContext{UserID: "user-1"}, func() {}, func(jobCtx context.Context, _ *types.MessageContext) {
 		deadline, hasDeadline := jobCtx.Deadline()
 		if !hasDeadline {
 			remaining <- 0
@@ -247,10 +243,10 @@ func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 	}
 
 	got := <-remaining
-	want := 90 * time.Second
+	want := 135 * time.Second
 
 	if got < want-time.Second || got > want+time.Second {
-		t.Fatalf("law job remaining = %v, want ~%v; stream budget must not leak", got, want)
+		t.Fatalf("image job remaining = %v, want ~%v; stream budget must not leak", got, want)
 	}
 }
 

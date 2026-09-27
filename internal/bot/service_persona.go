@@ -149,7 +149,7 @@ func personaChoiceList() string {
 	return strings.Join(names, " / ")
 }
 
-func personaDeveloperParts(s *Service, meta *types.MessageContext, structured bool) persona.DeveloperParts {
+func personaDeveloperParts(s *Service, meta *types.MessageContext) persona.DeveloperParts {
 	if s == nil || meta == nil || meta.PersonaID == "" {
 		return persona.DeveloperParts{}
 	}
@@ -158,13 +158,7 @@ func personaDeveloperParts(s *Service, meta *types.MessageContext, structured bo
 		return persona.DeveloperParts{}
 	}
 
-	lookup := s.personaPrompts.Developer
-
-	if structured {
-		lookup = s.personaPrompts.StructuredDeveloper
-	}
-
-	parts, ok := lookup(meta.PersonaID)
+	parts, ok := s.personaPrompts.StructuredDeveloper(meta.PersonaID)
 	if !ok {
 		logPersonaPromptMissing(s, meta)
 	}

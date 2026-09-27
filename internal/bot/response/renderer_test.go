@@ -45,14 +45,14 @@ func TestRenderMatchesGolden(t *testing.T) {
 			goldenPath: filepath.Join("testdata", "render_en_no_results.golden.txt"),
 		},
 		{
-			name:   "ja error no sources",
+			name:   "ja no results",
 			locale: "ja",
 			resp: AssistantResponse{
 				ResponseMode: ModeAnswer,
 				AnswerBody:   "回答本文です。",
-				SearchStatus: SearchStatusWebSearchError,
+				SearchStatus: SearchStatusWebSearchNoResults,
 			},
-			goldenPath: filepath.Join("testdata", "render_ja_error.golden.txt"),
+			goldenPath: filepath.Join("testdata", "render_ja_no_results.golden.txt"),
 		},
 	}
 
@@ -215,7 +215,72 @@ func TestLoadRendererConfigDefaultsToAnswerFirstOrder(t *testing.T) {
 	}
 }
 
-func testRenderer(t *testing.T) *Renderer {
+// fallback_locale은 설정 파일이 정한다. 비어 있을 때 "en"으로 채우던 load·render 이중 기본값 대신 생성 시 거절한다.
+func TestNewRendererRequiresFallbackLocale(t *testing.T) {
+	t.Parallel()
+
+	labels := testLabelCatalog(t)
+
+	for name, raw := range map[string]string{
+		"missing": "section_order:\n  - answer_body\n",
+		"blank":   "fallback_locale: \"  \"\n",
+	} {
+		path := filepath.Join(t.TempDir(), "renderer.yml")
+		if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+			t.Fatalf("WriteFile() error = %v", err)
+		}
+
+		if _, err := NewRendererFromPath(path, labels); err == nil {
+			t.Fatalf("NewRendererFromPath(%s) error = nil, want fallback_locale required error", name)
+		}
+	}
+}
+
+// fallback locale 라벨이 catalog에 없으면 render마다 라벨 해석이 실패하므로 생성 시 거절한다.
+func TestNewRendererRejectsFallbackLocaleWithoutLabels(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "renderer.yml")
+	if err := os.WriteFile(path, []byte("fallback_locale: fr\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	if _, err := NewRendererFromPath(path, testLabelCatalog(t)); err == nil {
+		t.Fatal("NewRendererFromPath() error = nil, want missing fallback labels error")
+	}
+}
+
+// catalog에 없는 요청 locale은 설정한 fallback locale 라벨로만 해석하며 암묵적인 "en" 후보를 두지 않는다.
+func TestRenderResolvesUnknownLocaleToConfiguredFallback(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "renderer.yml")
+	if err := os.WriteFile(path, []byte("fallback_locale: ko\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	renderer, err := NewRendererFromPath(path, testLabelCatalog(t))
+	if err != nil {
+		t.Fatalf("NewRendererFromPath() error = %v", err)
+	}
+
+	resp := AssistantResponse{
+		ResponseMode: ModeAnswer,
+		AnswerBody:   "본문",
+		Sources:      []Source{{Title: "출처 문서", URL: "https://example.com/doc"}},
+	}
+
+	got, err := renderer.Render(&resp, RenderContext{Locale: "fr-FR"})
+	if err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	if !strings.Contains(got, "출처\n1. ") {
+		t.Fatalf("Render() = %q, want configured ko fallback labels", got)
+	}
+}
+
+func testLabelCatalog(t *testing.T) *LabelCatalog {
 	t.Helper()
 
 	labels, err := LoadLabelCatalogFromPath(filepath.Join("..", "..", "..", "configs", "ui_labels.yml"))
@@ -223,7 +288,13 @@ func testRenderer(t *testing.T) *Renderer {
 		t.Fatalf("LoadLabelCatalogFromPath() error = %v", err)
 	}
 
-	renderer, err := NewRendererFromPath(filepath.Join("..", "..", "..", "configs", "response_renderer.yml"), labels)
+	return labels
+}
+
+func testRenderer(t *testing.T) *Renderer {
+	t.Helper()
+
+	renderer, err := NewRendererFromPath(filepath.Join("..", "..", "..", "configs", "response_renderer.yml"), testLabelCatalog(t))
 	if err != nil {
 		t.Fatalf("NewRendererFromPath() error = %v", err)
 	}

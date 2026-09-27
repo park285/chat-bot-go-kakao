@@ -147,7 +147,6 @@ func TestValidate(t *testing.T) {
 		"IRIS_MAX_IDLE_CONNS_PER_HOST must be <= IRIS_MAX_IDLE_CONNS",
 		"CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS must be >= 1 when breaker is enabled",
 		"receive.max_body_bytes must be >= 1",
-		"LAW_KEYWORD_EXTRACTION_TIMEOUT must be > 0",
 		"CLIPROXY_IDLE_CONN_TIMEOUT must be > 0",
 	)
 }
@@ -172,22 +171,6 @@ func TestValidateRejectsNonPositiveCLIProxyTimeout(t *testing.T) {
 	assertErrorContainsAll(t, cfg.ValidateBot(), "CLIPROXY_TIMEOUT must be > 0")
 }
 
-func TestValidateAllowsMissingStructuredOutputAssetsWhenFeatureFlagDisabled(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.PromptsStructuredOutputs = false
-	cfg.ResponseSchemaDir = ""
-	cfg.UILabelsPath = ""
-	cfg.ResponseRendererPath = ""
-	cfg.UserTemplatesDir = ""
-
-	if err := cfg.Validate(); err != nil {
-		t.Fatalf("Validate() error = %v", err)
-	}
-}
-
 func TestValidateRejectsMissingStructuredOutputAssetPaths(t *testing.T) {
 	t.Parallel()
 
@@ -209,7 +192,6 @@ func TestValidateRejectsWhitespaceOnlyStructuredOutputAssetPaths(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.PromptsStructuredOutputs = true
 	cfg.ResponseSchemaDir = "   "
 	cfg.UILabelsPath = "   "
 	cfg.ResponseRendererPath = "   "
@@ -272,16 +254,18 @@ func TestValidateBotRequiresDatabaseWhenImageQuotaEnabled(t *testing.T) {
 	)
 }
 
-func TestValidateBotAllowsEmptyIrisBaseURL(t *testing.T) {
+// TestValidateBotRequiresIrisBaseURL는 IRIS_BASE_URL이 비면 이미지 전송 확인을 끈 채 기동하지 않고 설정 오류로
+// 거절하는지 고정한다.
+func TestValidateBotRequiresIrisBaseURL(t *testing.T) {
 	t.Parallel()
 
-	cfg := newValidSplitBotConfig()
+	for _, baseURL := range []string{"", " \t "} {
+		cfg := newValidSplitBotConfig()
 
-	cfg.DatabaseURL = testPostgresURL
-	cfg.IrisBaseURL = ""
+		cfg.DatabaseURL = testPostgresURL
+		cfg.IrisBaseURL = baseURL
 
-	if err := cfg.ValidateBot(); err != nil {
-		t.Fatalf("ValidateBot() error = %v", err)
+		assertErrorContainsAll(t, cfg.ValidateBot(), "IRIS_BASE_URL is required")
 	}
 }
 
@@ -293,7 +277,7 @@ func TestValidateBotRejectsInvalidIrisBaseURL(t *testing.T) {
 	cfg.IrisBaseURL = "://bad"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IRIS_BASE_URL must be a valid URL with a host when set",
+		"IRIS_BASE_URL must be a valid URL with a host",
 	)
 }
 
@@ -453,42 +437,6 @@ func TestValidateBotRejectsInvalidStreamNotifyOrder(t *testing.T) {
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"STREAM_NOTIFY_SECOND_DELAY must be greater than STREAM_NOTIFY_FIRST_DELAY",
-	)
-}
-
-func TestValidateBotRejectsFallbackChatModel(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.FallbackChatModel = "gemini-3.5-flash"
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"FALLBACK_CHAT_MODEL is not supported",
-	)
-}
-
-func TestValidateBotRejectsHangangFallbackURL(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.HangangFallbackURL = "https://api.ivl.is/hangangtemp"
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"HANGANG_FALLBACK_URL is not supported",
-	)
-}
-
-func TestValidateBotRejectsFallbackChatProvider(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.FallbackChatProvider = "google_chat_completions"
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"FALLBACK_CHAT_PROVIDER is not supported",
 	)
 }
 

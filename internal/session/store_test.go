@@ -27,9 +27,9 @@ func TestNilReceiverBehavior(t *testing.T) {
 		t.Fatalf("Load() turns = %#v, want empty session", loaded.Turns)
 	}
 
-	err = store.AppendTurnPair(t.Context(), "room", "thread", "user", "hi", "hello", cliproxy.TokenUsage{}, "")
+	err = store.AppendTurnPairIdempotent(t.Context(), "room", "thread", "user", "hi", "hello", cliproxy.TokenUsage{}, "", "message:nil-receiver")
 	if !errors.Is(err, errStoreUnavailable) {
-		t.Fatalf("AppendTurnPair() error = %v, want %v", err, errStoreUnavailable)
+		t.Fatalf("AppendTurnPairIdempotent() error = %v, want %v", err, errStoreUnavailable)
 	}
 
 	if err := store.Reset(t.Context(), "room", "thread", "user"); !errors.Is(err, errStoreUnavailable) {
@@ -51,9 +51,9 @@ func TestNilClientBehavior(t *testing.T) {
 		t.Fatalf("Load() turns = %#v, want empty session", loaded.Turns)
 	}
 
-	err = store.AppendTurnPair(t.Context(), "room", "thread", "user", "hi", "hello", cliproxy.TokenUsage{}, "")
+	err = store.AppendTurnPairIdempotent(t.Context(), "room", "thread", "user", "hi", "hello", cliproxy.TokenUsage{}, "", "message:nil-client")
 	if !errors.Is(err, errStoreUnavailable) {
-		t.Fatalf("AppendTurnPair() error = %v, want %v", err, errStoreUnavailable)
+		t.Fatalf("AppendTurnPairIdempotent() error = %v, want %v", err, errStoreUnavailable)
 	}
 
 	if err := store.Reset(t.Context(), "room", "thread", "user"); !errors.Is(err, errStoreUnavailable) {
@@ -61,18 +61,18 @@ func TestNilClientBehavior(t *testing.T) {
 	}
 }
 
-func TestAppendTurnPairAndLoad(t *testing.T) {
+func TestAppendTurnPairIdempotentAndLoad(t *testing.T) {
 	t.Parallel()
 
 	store := newTestStore(t)
 	ctx := t.Context()
 
-	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p1", "a1", cliproxy.TokenUsage{}, ""); appendErr != nil {
-		t.Fatalf("AppendTurnPair(first) error = %v", appendErr)
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p1", "a1", cliproxy.TokenUsage{}, "", "message:1"); appendErr != nil {
+		t.Fatalf("AppendTurnPairIdempotent(first) error = %v", appendErr)
 	}
 
-	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p2", "a2", cliproxy.TokenUsage{}, ""); appendErr != nil {
-		t.Fatalf("AppendTurnPair(second) error = %v", appendErr)
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p2", "a2", cliproxy.TokenUsage{}, "", "message:2"); appendErr != nil {
+		t.Fatalf("AppendTurnPairIdempotent(second) error = %v", appendErr)
 	}
 
 	loaded, err := store.Load(ctx, "room", "thread", "user")
@@ -91,8 +91,8 @@ func TestAppendTurnPairAndLoad(t *testing.T) {
 		{role: "assistant", content: "a2"},
 	})
 
-	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p3", "a3", cliproxy.TokenUsage{}, ""); appendErr != nil {
-		t.Fatalf("AppendTurnPair(third) error = %v", appendErr)
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p3", "a3", cliproxy.TokenUsage{}, "", "message:3"); appendErr != nil {
+		t.Fatalf("AppendTurnPairIdempotent(third) error = %v", appendErr)
 	}
 
 	loadedAfterThirdAppend, err := store.Load(ctx, "room", "thread", "user")
@@ -203,12 +203,12 @@ func TestResetClearsOnlyMatchingScopedSession(t *testing.T) {
 	store := newTestStore(t)
 	ctx := t.Context()
 
-	if appendErr := store.AppendTurnPair(ctx, "room", "thread-a", "user-1", "p1", "a1", cliproxy.TokenUsage{}, ""); appendErr != nil {
-		t.Fatalf("AppendTurnPair(thread-a) error = %v", appendErr)
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread-a", "user-1", "p1", "a1", cliproxy.TokenUsage{}, "", "message:thread-a"); appendErr != nil {
+		t.Fatalf("AppendTurnPairIdempotent(thread-a) error = %v", appendErr)
 	}
 
-	if appendErr := store.AppendTurnPair(ctx, "room", "thread-b", "user-1", "p2", "a2", cliproxy.TokenUsage{}, ""); appendErr != nil {
-		t.Fatalf("AppendTurnPair(thread-b) error = %v", appendErr)
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread-b", "user-1", "p2", "a2", cliproxy.TokenUsage{}, "", "message:thread-b"); appendErr != nil {
+		t.Fatalf("AppendTurnPairIdempotent(thread-b) error = %v", appendErr)
 	}
 
 	if resetErr := store.Reset(ctx, "room", " thread-a ", "user-1"); resetErr != nil {

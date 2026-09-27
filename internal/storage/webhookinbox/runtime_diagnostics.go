@@ -16,11 +16,6 @@ const (
 	terminalBacklogSnapshotRetryInterval   = backlogSnapshotRefreshInterval
 )
 
-type splitBacklogSnapshotStore interface {
-	readActiveBacklogSnapshot(context.Context) (activeBacklogSnapshot, error)
-	readTerminalBacklogSnapshot(context.Context) (terminalBacklogSnapshot, error)
-}
-
 func (r *Runtime) WorkerQueueSnapshot() workercontract.QueueSnapshot {
 	if r == nil || r.workerSampler == nil {
 		return (*workercontract.QueueSampler)(nil).Latest()
@@ -238,50 +233,22 @@ func classifyTransitionFailure(err error) TransitionKind {
 	return failedTransition(err).Kind
 }
 
-func (r *Runtime) refreshBacklog(ctx context.Context) {
-	snapshot, err := r.store.ReadBacklogSnapshot(ctx)
-	if err != nil {
-		if !isContextDone(err) {
-			r.logger.Warn("webhook_inbox_snapshot_failed", slog.Any("error", err))
-		}
-
-		return
-	}
-
-	r.snapshotMu.Lock()
-
-	r.backlog = snapshot
-	r.snapshotMu.Unlock()
-}
-
+// refreshBacklogIfDue는 active(5초)와 terminal(1분) backlog를 독립 주기로 갱신한다.
+// 두 조회를 합친 단일 스냅샷 경로는 두지 않는다. 합치면 5초마다 manual_review 행까지
+// 다시 집계하게 된다.
 func (r *Runtime) refreshBacklogIfDue(ctx context.Context, now time.Time) {
-	if store, ok := r.store.(splitBacklogSnapshotStore); ok {
-		r.refreshActiveBacklogIfDue(ctx, now, store)
-		r.refreshTerminalBacklogIfDue(ctx, now, store)
-
-		return
-	}
-
-	if !r.lastSnapshot.IsZero() && now.Sub(r.lastSnapshot) < backlogSnapshotRefreshInterval {
-		return
-	}
-
-	r.lastSnapshot = now
-	r.refreshBacklog(ctx)
+	r.refreshActiveBacklogIfDue(ctx, now)
+	r.refreshTerminalBacklogIfDue(ctx, now)
 }
 
-func (r *Runtime) refreshActiveBacklogIfDue(
-	ctx context.Context,
-	now time.Time,
-	store splitBacklogSnapshotStore,
-) {
+func (r *Runtime) refreshActiveBacklogIfDue(ctx context.Context, now time.Time) {
 	if !r.lastSnapshot.IsZero() && now.Sub(r.lastSnapshot) < backlogSnapshotRefreshInterval {
 		return
 	}
 
 	r.lastSnapshot = now
 
-	snapshot, err := store.readActiveBacklogSnapshot(ctx)
+	snapshot, err := r.store.ReadActiveBacklogSnapshot(ctx)
 	if err != nil {
 		if !isContextDone(err) {
 			r.logger.Warn("webhook_inbox_active_snapshot_failed", slog.Any("error", err))
@@ -299,11 +266,7 @@ func (r *Runtime) refreshActiveBacklogIfDue(
 	r.snapshotMu.Unlock()
 }
 
-func (r *Runtime) refreshTerminalBacklogIfDue(
-	ctx context.Context,
-	now time.Time,
-	store splitBacklogSnapshotStore,
-) {
+func (r *Runtime) refreshTerminalBacklogIfDue(ctx context.Context, now time.Time) {
 	if !r.lastTerminalSnapshot.IsZero() && now.Sub(r.lastTerminalSnapshot) < terminalBacklogSnapshotRefreshInterval {
 		return
 	}
@@ -314,7 +277,7 @@ func (r *Runtime) refreshTerminalBacklogIfDue(
 
 	r.lastTerminalSnapshotAttempt = now
 
-	snapshot, err := store.readTerminalBacklogSnapshot(ctx)
+	snapshot, err := r.store.ReadTerminalBacklogSnapshot(ctx)
 	if err != nil {
 		if !isContextDone(err) {
 			r.logger.Warn("webhook_inbox_terminal_snapshot_failed", slog.Any("error", err))

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"testing"
 	"time"
 
@@ -227,15 +226,6 @@ func TestAppendImageVisionBudgetFromDeps(t *testing.T) {
 func TestAppendTimeoutRemainingAtGenerationStart(t *testing.T) {
 	t.Parallel()
 
-	t.Run("nil_context_returns_original", func(t *testing.T) {
-		t.Parallel()
-
-		var ctx context.Context
-
-		attrs := generation.AppendTimeoutRemainingAtGenerationStart(ctx, []slog.Attr{slog.String("existing", "value")})
-		assert.Len(t, attrs, 1)
-	})
-
 	t.Run("context_without_deadline_returns_original", func(t *testing.T) {
 		t.Parallel()
 
@@ -256,15 +246,6 @@ func TestAppendTimeoutRemainingAtGenerationStart(t *testing.T) {
 
 func TestRequestTimeoutRemaining(t *testing.T) {
 	t.Parallel()
-
-	t.Run("nil_context", func(t *testing.T) {
-		t.Parallel()
-
-		var ctx context.Context
-
-		_, ok := bottypes.RequestTimeoutRemaining(ctx)
-		assert.False(t, ok)
-	})
 
 	t.Run("context_with_deadline", func(t *testing.T) {
 		t.Parallel()

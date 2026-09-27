@@ -181,7 +181,7 @@ func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType stri
 		return nil, fmt.Errorf("classify image edit provider response: %w", imageAPIProviderError(resp, c.logger, "image edit", "image_edit_moderation_blocked"))
 	}
 
-	result, err := decodeImageAPIResponse(resp.Body, source, ErrMalformedProviderEnvelope)
+	result, err := decodeImageAPIResponse(resp.Body, source)
 	if err != nil {
 		return nil, fmt.Errorf("decode image edit response: %w", err)
 	}

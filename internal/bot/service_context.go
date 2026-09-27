@@ -142,32 +142,6 @@ func normalizeRoomScopedUserIntMap(flat map[string]int) map[string]map[string]in
 	return out
 }
 
-// warnIfDesignatedNamesDropped는 입력 항목 중 방별 맵으로 살아남지 못한 수를 startup에 알린다.
-// 구형 전역 포맷(userID:name)이 KV에 남은 채 배포되면 모든 고정닉이 조용히 사라지므로,
-// 마이그레이션 누락을 로그로 드러낸다. 식별 정보(user id·이름·room id)는 남기지 않고 count만 찍는다.
-func warnIfDesignatedNamesDropped(logger *slog.Logger, input map[string]string, scoped map[string]map[string]string) {
-	if logger == nil || len(input) == 0 {
-		return
-	}
-
-	loaded := 0
-
-	for _, room := range scoped {
-		loaded += len(room)
-	}
-
-	if loaded == len(input) {
-		return
-	}
-
-	logger.Warn("designated_user_names_entries_dropped",
-		slog.Int("input_entries", len(input)),
-		slog.Int("loaded_entries", loaded),
-		slog.Int("rooms", len(scoped)),
-		slog.String("hint", "entries without a roomID/userID '/' separator are dropped (room isolation, no global fallback) — check DESIGNATED_USER_NAMES migration"),
-	)
-}
-
 func logDesignatedNameIndexBuilt(logger *slog.Logger, scoped map[string]map[string]string, index designated.Index) {
 	if logger == nil || len(index) == 0 {
 		return
@@ -265,26 +239,6 @@ func (s *Service) rejectIfBanned(meta *types.MessageContext) bool {
 	}
 
 	return false
-}
-
-func (s *Service) skipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool {
-	if s.imageThreadGraftReady {
-		return false
-	}
-
-	if meta.ThreadID == "" {
-		return false
-	}
-
-	if s.logger != nil {
-		s.logger.Info(
-			"draw_skipped_graft_not_ready",
-			slog.String("room", meta.RoomID),
-			slog.String("thread_id", meta.ThreadID),
-		)
-	}
-
-	return true
 }
 
 func logBannedUser(logger *slog.Logger, meta *types.MessageContext) {

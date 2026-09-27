@@ -58,7 +58,7 @@ func TestLongQuestionReachesModelOnlyAfterCompleteSourceRestoration(t *testing.T
 			require.NoError(t, err)
 
 			analytics := longTextAnalyticsStub{event: iris.RoomEventRecord{ID: 100, ChatID: 1, UserID: 7, EventType: "1", Payload: string(payload)}, err: test.lookupErr}
-			generator := &stubGenerator{reply: "answer"}
+			generator := &stubGenerator{reply: structuredAnswerPayload(t, "answer")}
 			replier := &stubReplier{}
 			sessions := &stubSessionStore{}
 			service := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{ChatAnalytics: analytics})

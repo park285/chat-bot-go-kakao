@@ -28,21 +28,7 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 	writer := finalization.New(c.Deps.Sessions, c.Deps.MetadataRepo, c.Deps.Metrics, c.Deps.Logger, c.Deps.SessionAppendTimeout)
 
 	if !staged.Persisted {
-		if staged.Kind == contracts.StagedReplyNotice {
-			c.Deps.Runtime.HandleQuestionReplyError(ctx, meta, ErrNoticePersistenceRequired)
-
-			return
-		}
-		if staged.Artifact != nil {
-			c.Deps.Runtime.HandleQuestionReplyError(ctx, meta, ErrArtifactPersistenceRequired)
-
-			return
-		}
-
-		if !c.Send(ctx, meta, commandKind, staged.ReplyText) {
-			return
-		}
-		_ = writer.Finalize(ctx, meta, promptText, staged.StorageText, staged.Usage, staged.Model)
+		c.deliverUnpersisted(ctx, writer, meta, promptText, commandKind, staged)
 		return
 	}
 	if staged.Finalized || staged.Canceled {
@@ -77,7 +63,7 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 			return
 		}
 		markStartedAt := time.Now()
-		markedDelivered := c.Deps.Runtime.MarkQuestionReplyDelivered(ctx, meta, staged.Usage)
+		markedDelivered := c.Deps.Runtime.MarkQuestionReplyDelivered(ctx, meta)
 		deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutboxMarkDelivered, time.Since(markStartedAt))
 		if !markedDelivered {
 			deliverylatency.Fail(ctx)
@@ -106,6 +92,31 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 
 	if err := writer.CleanupStagedMarker(ctx, staged); err != nil {
 		c.reportSessionMarkerCleanupFailure(ctx, err)
+	}
+}
+
+// deliverUnpersisted는 outbox에 저장되지 않은 답변을 보낸다. Notice와 artifact는 durable outbox 없이 보내지 않는다.
+func (c Coordinator) deliverUnpersisted(ctx context.Context, writer finalization.Writer, meta *types.MessageContext, promptText string, commandKind parse.CommandKind, staged contracts.StagedReply) {
+	if staged.Kind == contracts.StagedReplyNotice {
+		c.Deps.Runtime.HandleQuestionReplyError(ctx, meta, ErrNoticePersistenceRequired)
+
+		return
+	}
+
+	if staged.Artifact != nil {
+		c.Deps.Runtime.HandleQuestionReplyError(ctx, meta, ErrArtifactPersistenceRequired)
+
+		return
+	}
+
+	if !c.Send(ctx, meta, commandKind, staged.ReplyText) {
+		return
+	}
+
+	// 전송 receipt가 없어 inbox 재처리가 같은 답변을 다시 보내므로 세션 기록 실패를 처리 실패로 보고하지 않는다.
+	// 실패는 writer의 session_append_failed 로그·metric과 이 stage로 남긴다.
+	if !writer.Finalize(ctx, meta, promptText, staged.StorageText, staged.Usage, staged.Model) {
+		c.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "session_finalize_failed", nil)
 	}
 }
 

@@ -17,7 +17,6 @@ func TestIrisH3DialGuardOptionSkipsEmptyBaseURL(t *testing.T) {
 		t.Context(),
 		&config.Config{IrisBaseURL: "   "},
 		slog.New(slog.DiscardHandler),
-		"",
 	)
 	if err != nil {
 		t.Fatalf("irisClientOptionsFromConfig() error = %v", err)
@@ -35,7 +34,6 @@ func TestIrisH3DialGuardOptionRejectsHostlessBaseURL(t *testing.T) {
 		t.Context(),
 		&config.Config{IrisBaseURL: "https:///path"},
 		slog.New(slog.DiscardHandler),
-		"",
 	)
 	if err == nil {
 		t.Fatal("irisClientOptionsFromConfig() error = nil")
@@ -65,7 +63,6 @@ func TestIrisClientOptionsUseLenientH3DialGuardInitialization(t *testing.T) {
 		ctx,
 		&config.Config{IrisBaseURL: "https://iris-h3-guard.invalid:31001"},
 		slog.New(slog.DiscardHandler),
-		"",
 	)
 	if err != nil {
 		t.Fatalf("irisClientOptionsFromConfig() error = %v", err)
@@ -91,7 +88,6 @@ func TestIrisClientOptionsKeepNilLoggerSilent(t *testing.T) {
 		ctx,
 		&config.Config{IrisBaseURL: "https://iris-h3-guard.invalid:31001"},
 		nil,
-		"",
 	)
 	if err != nil {
 		t.Fatalf("irisClientOptionsFromConfig() error = %v", err)

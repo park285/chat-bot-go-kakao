@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseModelContextWindowsValid(t *testing.T) {
 	t.Parallel()
@@ -64,6 +67,19 @@ func TestParseModelContextWindowFallback(t *testing.T) {
 	for _, raw := range []string{"abc", "0", "-5"} {
 		if _, err := parseModelContextWindowFallback(raw); err == nil {
 			t.Fatalf("parseModelContextWindowFallback(%q) = nil error, want rejection", raw)
+		}
+	}
+}
+
+// TestParseModelContextWindowsRejectsGPT56Override는 고정 window인 gpt-5.6 계열 override가 조용히 무시되지 않고
+// config 로드에서 거절되는지 고정한다. 이전에는 resolver가 override를 받아 두고 Lookup에서 무시했다.
+func TestParseModelContextWindowsRejectsGPT56Override(t *testing.T) {
+	t.Parallel()
+
+	for _, raw := range []string{"gpt-5.6-terra=372000", " GPT-5.6-SOL=300000 ", "custom-model=128000,gpt-5.6-future=500000"} {
+		_, err := parseModelContextWindows(raw)
+		if err == nil || !strings.Contains(err.Error(), "gpt-5.6 context window is fixed") {
+			t.Fatalf("parseModelContextWindows(%q) error = %v, want gpt-5.6 override rejection", raw, err)
 		}
 	}
 }

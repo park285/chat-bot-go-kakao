@@ -129,6 +129,21 @@ write_lines "${nonidem}/scripts/migrations/0002_nonidem.sql" \
   'CREATE TABLE t2 (id TEXT PRIMARY KEY);'
 expect_red "non-idempotent migration detected" "${nonidem}" "idempotency-convention token"
 
+revoke_only="${TMP_ROOT}/revoke-only"
+scaffold_ok "${revoke_only}"
+write_lines "${revoke_only}/scripts/migrations/0002_revoke.sql" \
+  '-- Repeated privilege revocation does not change the result.' \
+  'REVOKE EXECUTE ON FUNCTION public.bind_session_thread(text, text, text, text) FROM PUBLIC;' \
+  'revoke execute on function public.bind_explicit_session_thread(text, text, text, text) from public;'
+expect_green "revoke-only migration is intrinsically idempotent" "${revoke_only}"
+
+revoke_mixed="${TMP_ROOT}/revoke-mixed"
+scaffold_ok "${revoke_mixed}"
+write_lines "${revoke_mixed}/scripts/migrations/0002_revoke.sql" \
+  'REVOKE EXECUTE ON FUNCTION public.bind_session_thread(text, text, text, text) FROM PUBLIC;' \
+  'CREATE TABLE t2 (id TEXT PRIMARY KEY);'
+expect_red "REVOKE does not exempt mixed non-idempotent DDL" "${revoke_mixed}" "idempotency-convention token"
+
 notvalid="${TMP_ROOT}/notvalid"
 scaffold_ok "${notvalid}"
 write_lines "${notvalid}/scripts/migrations/0002_notvalid.sql" \

@@ -232,13 +232,6 @@ type promptComposerTestComposer struct {
 func promptComposerTestComposers(userTemplates *prompt.UserTemplateStore) []promptComposerTestComposer {
 	return []promptComposerTestComposer{
 		{
-			name: "plain",
-			composer: func(prompts *prompt.Store) *Composer {
-				return NewComposer(prompts, userTemplates, allowTestGuard{}, nil).WithClock(fixedTestClock)
-			},
-			developerKey: "bot.developer",
-		},
-		{
 			name: "structured",
 			composer: func(prompts *prompt.Store) *Composer {
 				return NewStructuredComposer(prompts, userTemplates, allowTestGuard{}, nil).WithClock(fixedTestClock)

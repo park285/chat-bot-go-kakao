@@ -265,20 +265,6 @@ func TestRunPipeline_InvalidPreparationFailsClosed(t *testing.T) {
 	}
 }
 
-func TestShouldRecordQuestionUsageAllowlist(t *testing.T) {
-	for _, kind := range []parse.CommandKind{parse.CommandAsk, parse.CommandAskImage} {
-		if !shouldRecordQuestionUsage(kind) {
-			t.Fatalf("shouldRecordQuestionUsage(%q) = false", kind)
-		}
-	}
-
-	for _, kind := range []parse.CommandKind{parse.CommandAskUsage, parse.CommandDrawImage, parse.CommandProfile} {
-		if shouldRecordQuestionUsage(kind) {
-			t.Fatalf("shouldRecordQuestionUsage(%q) = true", kind)
-		}
-	}
-}
-
 func TestRunPipelineConflictDoesNotFinalize(t *testing.T) {
 	runtime := &stubRuntime{deliveryOutcome: contracts.DeliveryConflict}
 	ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
@@ -554,7 +540,6 @@ func TestRunPipeline_StructuredOutputsComposer(t *testing.T) {
 	}
 
 	runtime := &stubRuntime{
-		useStructured:  true,
 		promptComposer: structuredComposer,
 		prepareOutput: contracts.AnswerOutput{
 			ReplyText:   "reply",

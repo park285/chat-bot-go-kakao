@@ -105,10 +105,6 @@ func (r serviceRuntime) ReleaseQuota(ctx context.Context, userID string, reserva
 	return r.quotaEnforcer.Release(ctx, userID, reservation.UsedDate)
 }
 
-func (r serviceRuntime) SkipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool {
-	return r.skipThreadedImageIfGraftNotReady(meta)
-}
-
 func (r serviceRuntime) NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
 	notifyQueueFull(ctx, r.Service, meta, "bot.draw.queue_full", failureLog)
 }

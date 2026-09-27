@@ -51,11 +51,10 @@ func (c Controller) HandleProfileCommand(ctx context.Context, meta *types.Messag
 }
 
 func (c Controller) sendProfileImages(ctx context.Context, meta *types.MessageContext, imageURLs []string) {
-	replyCtx := c.Deps.Runtime.ReplyContext(ctx)
 	profileCount := len(imageURLs)
 
 	for i, imageURL := range imageURLs {
-		if !c.sendProfileImage(ctx, replyCtx, meta, imageURL, i+1, profileCount) {
+		if !c.sendProfileImage(ctx, meta, imageURL, i+1, profileCount) {
 			return
 		}
 	}
@@ -63,7 +62,6 @@ func (c Controller) sendProfileImages(ctx context.Context, meta *types.MessageCo
 
 func (c Controller) sendProfileImage(
 	ctx context.Context,
-	replyCtx context.Context,
 	meta *types.MessageContext,
 	imageURL string,
 	profileIndex int,
@@ -101,7 +99,7 @@ func (c Controller) sendProfileImage(
 
 	c.logProfileImageDownloadSuccess(meta, result, profileIndex, profileCount)
 
-	if err := c.Deps.Runtime.SendImageReply(replyCtx, c.Deps.Runtime.ImageReplyCommand(meta, result.Data, result.MIMEType)); err != nil {
+	if err := c.Deps.Runtime.SendImageReply(ctx, c.Deps.Runtime.ImageReplyCommand(meta, result.Data, result.MIMEType)); err != nil {
 		c.handleProfileImageSendFailure(ctx, meta, profileIndex, profileCount, err)
 
 		return false

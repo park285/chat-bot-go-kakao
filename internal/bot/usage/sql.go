@@ -10,9 +10,7 @@ import (
 var queryFS embed.FS
 
 var (
-	queryRecord                      = sqlutil.MustQuery(queryFS, "queries/record.sql")
 	queryReserve                     = sqlutil.MustQuery(queryFS, "queries/reserve.sql")
-	queryFinalize                    = sqlutil.MustQuery(queryFS, "queries/finalize.sql")
 	queryGet                         = sqlutil.MustQuery(queryFS, "queries/get.sql")
 	queryPruneBefore                 = sqlutil.MustQuery(queryFS, "queries/prune_before.sql")
 	queryLoadReply                   = sqlutil.MustQuery(queryFS, "queries/load_reply.sql")
@@ -29,4 +27,5 @@ var (
 	queryPruneRepliesBefore          = sqlutil.MustQuery(queryFS, "queries/prune_replies_before.sql")
 	queryPruneSessionTurnsBefore     = sqlutil.MustQuery(queryFS, "queries/prune_session_turn_applications_before.sql")
 	queryPruneSessionDeletionsBefore = sqlutil.MustQuery(queryFS, "queries/prune_session_deletions_before.sql")
+	queryPruneImageQuotaBefore       = sqlutil.MustQuery(queryFS, "queries/prune_image_quota_before.sql")
 )

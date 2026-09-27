@@ -21,35 +21,103 @@ func TestReferencedSourceTypeCompatibility(t *testing.T) {
 
 	for _, sourceType := range []string{"1", "2", "27", "71"} {
 		for _, raw := range []string{sourceType, `"` + sourceType + `"`} {
-			if got := referencedSourceType([]byte(raw), nil); got != sourceType {
+			if got := referencedSourceType([]byte(raw)); got != sourceType {
 				t.Fatalf("referencedSourceType(%q) = %q, want %q", raw, got, sourceType)
 			}
 		}
 	}
 }
 
-func TestReferencedSourceLogIDCompatibility(t *testing.T) {
+func TestReferencedSourceLogIDValue(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name      string
-		canonical string
-		legacy    string
-		want      string
+		name string
+		raw  string
+		want string
 	}{
-		{name: "canonical", canonical: `"source-1"`, want: "source-1"},
-		{name: "legacy alias", legacy: `"source-2"`, want: "source-2"},
-		{name: "matching aliases", canonical: `"source-3"`, legacy: `"source-3"`, want: "source-3"},
-		{name: "conflicting aliases fail closed", canonical: `"source-4"`, legacy: `"foreign"`},
-		{name: "non-string fails closed", canonical: `42`},
+		{name: "canonical", raw: `"source-1"`, want: "source-1"},
+		{name: "trimmed", raw: `" source-2 "`, want: "source-2"},
+		{name: "absent"},
+		{name: "non-string fails closed", raw: `42`},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := referencedSourceLogID([]byte(tt.canonical), []byte(tt.legacy)); got != tt.want {
-				t.Fatalf("referencedSourceLogID() = %q, want %q", got, tt.want)
+			if got := referencedSourceLogIDValue([]byte(tt.raw)); got != tt.want {
+				t.Fatalf("referencedSourceLogIDValue(%q) = %q, want %q", tt.raw, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestParseReferencedReplyContextRejectsRetiredAliases는 Iris가 내보내지 않는 대체 이름(srcType·src_logId·srcMessage)이
+// 조용히 무시되거나 canonical 값 대신 선택되지 않고, 참조 wire 전체가 디코드 거절되는지 고정한다.
+func TestParseReferencedReplyContextRejectsRetiredAliases(t *testing.T) {
+	t.Parallel()
+
+	for _, attachment := range []string{
+		`{"srcType":"1","srcLogId":"source-2","srcMessage":" quoted text "}`,
+		`{"src_type":"1","src_logId":"source-1","src_message":"quoted"}`,
+		`{"src_type":"1","srcLogId":"source-1","src_message":"quoted","srcMessage":null}`,
+		`{"src_type":"2","srcType":"2","src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
+	} {
+		got := parseReferencedReplyContext(&types.IncomingMessage{Type: image.ReplyMessageType, Attachment: attachment})
+		if !got.Applicable || got.SourceType != "" || got.SourceLogID != "" || got.SourceText != "" || len(got.ImageURLs) != 0 || got.VisualDeclared {
+			t.Fatalf("parseReferencedReplyContext(%s) = %#v, want rejected wire without source fields", attachment, got)
+		}
+	}
+}
+
+// TestParseReferencedReplyContextType2LegacyAttachmentSinglePath는 src_media가 없는 type 2 참조가 Iris의
+// src_type·src_attachment 문자열 하나로만 해석되고, 이전 추측 키 체인이 읽던 다른 모양은 원본 이미지로 쓰이지 않는지 고정한다.
+func TestParseReferencedReplyContextType2LegacyAttachmentSinglePath(t *testing.T) {
+	t.Parallel()
+
+	const sourceURL = "https://dn-m.talk.kakao.com/source.jpg"
+
+	tests := []struct {
+		name           string
+		attachment     string
+		wantSourceType string
+		wantVisual     bool
+		wantURLs       []string
+	}{
+		{
+			name:           "canonical src_attachment string",
+			attachment:     `{"src_type":"2","src_attachment":"{\"url\":\"` + sourceURL + `\"}"}`,
+			wantSourceType: "2",
+			wantVisual:     true,
+			wantURLs:       []string{sourceURL},
+		},
+		{
+			name:           "nested guessed source object is not an image",
+			attachment:     `{"src_type":"2","source":{"type":"photo","attachment":{"url":"` + sourceURL + `"}}}`,
+			wantSourceType: "2",
+			wantVisual:     true,
+		},
+		{
+			name:           "src_attachment with extra members is not an image",
+			attachment:     `{"src_type":"2","src_attachment":"{\"url\":\"` + sourceURL + `\",\"k\":\"token\"}"}`,
+			wantSourceType: "2",
+			wantVisual:     true,
+		},
+		{
+			name:       "guessed image type and url keys without src_type",
+			attachment: `{"src_type":"image","src_url":"` + sourceURL + `"}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := parseReferencedReplyContext(&types.IncomingMessage{Type: image.ReplyMessageType, Attachment: tt.attachment})
+			if got.SourceType != tt.wantSourceType || got.VisualDeclared != tt.wantVisual || strings.Join(got.ImageURLs, ",") != strings.Join(tt.wantURLs, ",") {
+				t.Fatalf("parseReferencedReplyContext() = (type=%q visual=%t urls=%v), want (type=%q visual=%t urls=%v)",
+					got.SourceType, got.VisualDeclared, got.ImageURLs, tt.wantSourceType, tt.wantVisual, tt.wantURLs)
 			}
 		})
 	}

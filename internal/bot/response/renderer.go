@@ -43,6 +43,12 @@ func NewRendererFromPath(path string, labels *LabelCatalog) (*Renderer, error) {
 		return nil, fmt.Errorf("new renderer: %w", err)
 	}
 
+	// fallback locale은 요청 locale 라벨이 없을 때의 유일한 대체 대상이다. 라벨이 없으면 render마다
+	// 해석이 실패하므로 암묵적인 "en" 후보를 두지 않고 생성 시 거절한다.
+	if !labels.has(config.FallbackLocale) {
+		return nil, fmt.Errorf("new renderer: labels for fallback_locale %q not found", config.FallbackLocale)
+	}
+
 	return &Renderer{
 		config: config,
 		labels: labels,
@@ -66,8 +72,9 @@ func loadRendererConfig(path string) (RendererConfig, error) {
 		return RendererConfig{}, fmt.Errorf("unmarshal renderer config: %w", err)
 	}
 
-	if strings.TrimSpace(config.FallbackLocale) == "" {
-		config.FallbackLocale = "en"
+	config.FallbackLocale = normalizeLocale(config.FallbackLocale)
+	if config.FallbackLocale == "" {
+		return RendererConfig{}, errors.New("load renderer config: fallback_locale is required")
 	}
 
 	if len(config.SectionOrder) == 0 {
@@ -88,12 +95,7 @@ func (r *Renderer) Render(resp *AssistantResponse, ctx RenderContext) (string, e
 		return "", fmt.Errorf("render response: %w", err)
 	}
 
-	fallbackLocale := strings.TrimSpace(r.config.FallbackLocale)
-	if fallbackLocale == "" {
-		fallbackLocale = "en"
-	}
-
-	labels, err := r.labels.Resolve(ctx.Locale, fallbackLocale)
+	labels, err := r.labels.Resolve(ctx.Locale, r.config.FallbackLocale)
 	if err != nil {
 		return "", fmt.Errorf("resolve labels: %w", err)
 	}
@@ -248,10 +250,6 @@ func localeCandidates(locale, fallback string) []string {
 
 	if normalizedFallback != "" {
 		candidates = append(candidates, normalizedFallback)
-	}
-
-	if normalizedFallback != "en" {
-		candidates = append(candidates, "en")
 	}
 
 	return dedupeStrings(candidates)

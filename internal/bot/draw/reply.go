@@ -60,11 +60,9 @@ func (s Controller) sendDrawResult(ctx context.Context, meta *types.MessageConte
 }
 
 func (s Controller) sendDrawImage(ctx context.Context, meta *types.MessageContext, imageData []byte) bool {
-	replyCtx := replyContext(ctx)
-
 	s.Deps.Runtime.SendResponseMention(ctx, meta, "send_draw_mention_failed")
 
-	if err := s.Deps.ImageReplier.SendImageReply(replyCtx, imageReplyCommand(meta, imageData)); err != nil {
+	if err := s.Deps.ImageReplier.SendImageReply(ctx, imageReplyCommand(meta, imageData)); err != nil {
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Error("draw_image_send_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 		}
@@ -192,13 +190,18 @@ func imageReplyClientRequestID(meta *types.MessageContext, imageData []byte) str
 	return imageReplyRequestID(meta, hex.EncodeToString(sum[:]))
 }
 
+// BatchClientRequestID는 모든 command가 식별자를 가질 때만 batch 식별자를 만든다. 하나라도 비면 빈 값을
+// 돌려 전송 경계에서 거절되게 하며, 식별자가 있는 일부만으로 batch ID를 만들지 않는다.
 func BatchClientRequestID(commands []types.ImageReplyCommand) string {
 	ids := make([]string, 0, len(commands))
 
 	for _, command := range commands {
-		if id := strings.TrimSpace(command.ClientRequestID); id != "" {
-			ids = append(ids, id)
+		id := strings.TrimSpace(command.ClientRequestID)
+		if id == "" {
+			return ""
 		}
+
+		ids = append(ids, id)
 	}
 
 	if len(ids) == 0 {

@@ -21,7 +21,6 @@ import (
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
@@ -29,9 +28,7 @@ import (
 
 type Options struct {
 	AsyncOptions
-	SimOptions
 	ImageOptions
-	LawOptions
 	SessionManagementOptions
 	StructuredOutputOptions
 	StreamOptions
@@ -55,7 +52,6 @@ type Options struct {
 	UserLocker                    userlock.Locker
 	EscalationTracker             abuse.Tracker
 	ProfileLookup                 profile.LookupClient
-	ObservedRoomStore             profile.ObservedRoomStore
 	NicknameProjection            profile.NicknameProjectionStore
 	QuotaEnforcer                 *quota.Enforcer
 	UsageRepository               *usage.Repository
@@ -92,8 +88,6 @@ type AsyncOptions struct {
 	CommandFinalizeCapacity        int
 	CommandAskJobTimeout           time.Duration
 	CommandImageJobTimeout         time.Duration
-	CommandLawJobTimeout           time.Duration
-	CommandSimJobTimeout           time.Duration
 	CommandStockJobTimeout         time.Duration
 	ChatSummaryWorkers             int
 	ChatSummaryQueueSize           int
@@ -111,34 +105,13 @@ type AsyncOptions struct {
 	DrawFinalizeCapacity           int
 }
 
-type SimOptions struct {
-	SimSessionStore    simSessionStore
-	SimStateStore      simStateStore
-	SimStateSerializer simStateSerializer
-	SimCheckpointStore simCheckpointStore
-	SimHistoryStore    simHistoryStore
-}
-
 type ImageOptions struct {
-	ImageGen              ImageGenerator
-	ImageCreator          draw.ImageCreator
-	ImageReplier          bottypes.ReplySender
-	ObservedImageStore    imageobserved.Repository
-	MediaClient           iris.MediaClient
-	DrawStateStore        draw.StateRepository
-	ImageThreadGraftReady bool
-}
-
-type LawOptions struct {
-	LawProvider                 *lawbot.Provider
-	LawSystemPrompt             string
-	LawDeveloperPrompt          string
-	LawStructuredSystemPrompt   string
-	LawKeywordSystemPrompt      string
-	LawKeywordExtractionPrompt  string
-	LawFollowUpDeveloperPrompt  string
-	LawKeywordExtractionTimeout time.Duration
-	LawNoResultsMsg             string
+	ImageGen           ImageGenerator
+	ImageCreator       draw.ImageCreator
+	ImageReplier       bottypes.ReplySender
+	ObservedImageStore imageobserved.Repository
+	MediaClient        iris.MediaClient
+	DrawStateStore     draw.StateRepository
 }
 
 type SessionManagementOptions struct {
@@ -150,12 +123,10 @@ type SessionManagementOptions struct {
 	DefaultChatModel   string              // 시스템 기본 모델
 }
 
+// StructuredOutputOptions는 질문 답변의 유일한 경로인 structured output의 schema와 renderer다. 둘 다 필수다.
 type StructuredOutputOptions struct {
-	StructuredOutputsEnabled  bool
-	StructuredOutputSchema    map[string]any
-	StructuredOutputLawSchema map[string]any
-	StructuredOutputSimSchema map[string]any
-	StructuredOutputRenderer  structuredOutputRenderer
+	StructuredOutputSchema   map[string]any
+	StructuredOutputRenderer structuredOutputRenderer
 }
 
 type StreamOptions struct {
@@ -175,7 +146,6 @@ func withDefaultOptions(opts *Options) *Options {
 	opts.AIUsageWriteTimeout = positiveDuration(opts.AIUsageWriteTimeout, 2*time.Second)
 	opts.AIUsagePruneTimeout = positiveDuration(opts.AIUsagePruneTimeout, 5*time.Second)
 	opts.AIUsageRetentionDays = positiveInt(opts.AIUsageRetentionDays, 30)
-	opts.LawKeywordExtractionTimeout = positiveDuration(opts.LawKeywordExtractionTimeout, opts.GenerationTimeout)
 	applyCommandTimeoutDefaults(opts)
 
 	if opts.AnswerRenderer == nil {
@@ -230,24 +200,12 @@ func validateServiceOptions(opts *Options) error {
 		return errors.New("media client must not be a typed nil")
 	}
 
-	if !opts.StructuredOutputsEnabled {
-		return nil
-	}
-
 	if len(opts.StructuredOutputSchema) == 0 {
-		return errors.New("structured output schema is required when structured outputs are enabled")
-	}
-
-	if len(opts.StructuredOutputLawSchema) == 0 {
-		return errors.New("structured output law schema is required when structured outputs are enabled")
-	}
-
-	if len(opts.StructuredOutputSimSchema) == 0 {
-		return errors.New("structured output sim schema is required when structured outputs are enabled")
+		return errors.New("structured output schema is required")
 	}
 
 	if opts.StructuredOutputRenderer == nil {
-		return errors.New("structured output renderer is required when structured outputs are enabled")
+		return errors.New("structured output renderer is required")
 	}
 
 	return nil
@@ -257,8 +215,6 @@ func validateWorkerOptions(opts *Options) error {
 	positiveDurations := map[string]time.Duration{
 		"command max queue age":   opts.CommandMaxQueueAge,
 		"command cleanup timeout": opts.CommandCleanupTimeout,
-		"command law timeout":     opts.CommandLawJobTimeout,
-		"command sim timeout":     opts.CommandSimJobTimeout,
 		"command stock timeout":   opts.CommandStockJobTimeout,
 		"draw job timeout":        opts.DrawJobTimeout,
 		"draw max queue age":      opts.DrawMaxQueueAge,

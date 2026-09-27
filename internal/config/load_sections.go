@@ -27,8 +27,6 @@ func loadConfigFromEnvWithOptions(ctx context.Context, role string, level slog.L
 		return nil, fmt.Errorf("apply bot runtime env config: %w", err)
 	}
 
-	applyLawBotEnvConfig(cfg)
-
 	if err := applyDatabaseRuntimeEnvConfig(cfg); err != nil {
 		return nil, fmt.Errorf("apply database runtime env config: %w", err)
 	}

@@ -37,7 +37,7 @@ func (r *PGMetadataRepo) Upsert(ctx context.Context, meta *SessionMetadata) erro
 
 	if _, err := r.pool.Exec(ctx, queryUpsertMetadata,
 		meta.SessionID, meta.RoomID, meta.UserID, meta.ThreadID,
-		meta.Seq, meta.Preview, meta.Summary, meta.TurnCount,
+		meta.Seq, meta.Preview, meta.TurnCount,
 		meta.Pinned, meta.CreatedAt, meta.UpdatedAt,
 	); err != nil {
 		return fmt.Errorf("upsert session metadata: %w", err)
@@ -139,16 +139,7 @@ func (r *PGMetadataRepo) IncrementTurnCountOnce(
 	return result, nil
 }
 
-// UpdateSummary는 세션의 압축 요약을 갱신한다.
-func (r *PGMetadataRepo) UpdateSummary(ctx context.Context, sessionID, summary string) error {
-	if _, err := r.pool.Exec(ctx, queryUpdateSummary, sessionID, summary); err != nil {
-		return fmt.Errorf("update summary session metadata: %w", err)
-	}
-
-	return nil
-}
-
-// ResetTurnCount는 세션의 turn_count를 0으로 초기화하고 summary를 비운다.
+// ResetTurnCount는 세션의 turn_count를 0으로 초기화한다.
 func (r *PGMetadataRepo) ResetTurnCount(ctx context.Context, sessionID string) error {
 	if _, err := r.pool.Exec(ctx, queryResetTurnCount, sessionID); err != nil {
 		return fmt.Errorf("reset turn count session metadata: %w", err)
@@ -175,7 +166,7 @@ type metadataScanner interface {
 func scanMetadataInto(scanner metadataScanner, meta *SessionMetadata) error {
 	if err := scanner.Scan(
 		&meta.SessionID, &meta.RoomID, &meta.UserID, &meta.ThreadID,
-		&meta.Seq, &meta.Preview, &meta.Summary, &meta.TurnCount,
+		&meta.Seq, &meta.Preview, &meta.TurnCount,
 		&meta.Pinned, &meta.CreatedAt, &meta.UpdatedAt,
 	); err != nil {
 		return fmt.Errorf("scan metadata row: %w", err)

@@ -36,7 +36,6 @@ type MetadataRepo interface {
 	CountPinned(ctx context.Context, roomID, userID string) (int, error)
 	ResetTurnCount(ctx context.Context, sessionID string) error
 	IncrementTurnCountOnce(ctx context.Context, sessionID, canonicalMessageID, preview string) (TurnCountApplyResult, error)
-	UpdateSummary(ctx context.Context, sessionID, summary string) error
 }
 
 // ThreadBinding은 사용자가 명시적으로 불러온 세션을 현재 reply thread에 불변으로 연결한다.
@@ -85,7 +84,6 @@ type SessionMetadata struct {
 	ThreadID  string    `json:"thread_id"`  // 생성 시점의 origin thread
 	Seq       int       `json:"seq"`        // per-(room,user) 단조증가 정수
 	Preview   string    `json:"preview"`    // 첫 user 메시지 40자
-	Summary   string    `json:"summary"`    // 압축 요약 영속 사본
 	TurnCount int       `json:"turn_count"` // 대화 쌍 수
 	Pinned    bool      `json:"pinned"`     // 핀 여부
 	CreatedAt time.Time `json:"created_at"`

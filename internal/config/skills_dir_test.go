@@ -17,7 +17,9 @@ func TestApplySharedPromptAndGuardEnvConfigResolvesSkillsDir(t *testing.T) {
 			t.Setenv("SKILLS_DIR", test.value)
 
 			cfg := &Config{}
-			applySharedPromptAndGuardEnvConfig(cfg)
+			if err := applySharedPromptAndGuardEnvConfig(cfg); err != nil {
+				t.Fatalf("applySharedPromptAndGuardEnvConfig() error = %v", err)
+			}
 
 			if cfg.SkillsDir != test.want {
 				t.Fatalf("SkillsDir = %q, want %q", cfg.SkillsDir, test.want)

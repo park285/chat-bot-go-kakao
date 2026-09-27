@@ -36,7 +36,6 @@ var (
 	ErrMediaFormat          = errors.New("unsupported media format")
 	ErrMediaMetadata        = errors.New("media chunk metadata is not stable")
 	ErrMediaIncomplete      = errors.New("media chunks are incomplete")
-	ErrMediaContextNil      = errors.New("media context is nil")
 	ErrMediaClientNil       = errors.New("iris media client is nil")
 	ErrMediaBudgetNil       = errors.New("multi-image batch budget is nil")
 	ErrMediaBudgetMismatch  = errors.New("media ref does not belong to the batch budget")
@@ -236,10 +235,6 @@ func (assembler *Assembler) assemble(
 ) (Media, error) {
 	if assembler == nil || assembler.fetcher == nil {
 		return Media{}, ErrMediaClientNil
-	}
-
-	if ctx == nil {
-		return Media{}, ErrMediaContextNil
 	}
 
 	if err := ref.Validate(); err != nil {

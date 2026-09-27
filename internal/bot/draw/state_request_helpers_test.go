@@ -3,6 +3,8 @@ package draw
 import (
 	"bytes"
 	"context"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,7 +18,7 @@ import (
 type drawTestRuntime struct {
 	reserveQuota           func(context.Context, string) (int, *QuotaExceeded, bool, error)
 	releaseQuota           func(context.Context, string, QuotaReservation) bool
-	finalizeAnswer         func(context.Context, *types.MessageContext, string, string, cliproxy.TokenUsage, string)
+	finalizeAnswer         func(context.Context, *types.MessageContext, string, string, cliproxy.TokenUsage, string) bool
 	sendResponseMention    func(context.Context, *types.MessageContext, string)
 	sendReplyWithPolicy    func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool
 	isImageQuotaExemptRoom func(*types.MessageContext) bool
@@ -67,10 +69,6 @@ func (r *drawTestRuntime) RejectIfBanned(*types.MessageContext) bool {
 	return false
 }
 
-func (r *drawTestRuntime) SkipThreadedImageIfGraftNotReady(*types.MessageContext) bool {
-	return false
-}
-
 func (r *drawTestRuntime) ResolveActiveSessionUnderLock(context.Context, *types.MessageContext) bool {
 	return true
 }
@@ -97,10 +95,12 @@ func (r *drawTestRuntime) SendResponseMention(ctx context.Context, meta *types.M
 
 func (r *drawTestRuntime) HandleGuardFailure(context.Context, *types.MessageContext, error) {}
 
-func (r *drawTestRuntime) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) {
-	if r.finalizeAnswer != nil {
-		r.finalizeAnswer(ctx, meta, promptText, answer, usage, model)
+func (r *drawTestRuntime) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) bool {
+	if r.finalizeAnswer == nil {
+		return true
 	}
+
+	return r.finalizeAnswer(ctx, meta, promptText, answer, usage, model)
 }
 
 func (r *drawTestRuntime) LogImageDownloadFailure(string, error, string) {}
@@ -211,9 +211,11 @@ func TestFinalizeDrawStoresStateAndAppendsSessionAnswer(t *testing.T) {
 
 	ctrl := Controller{Deps: Deps{
 		Runtime: &drawTestRuntime{
-			finalizeAnswer: func(_ context.Context, _ *types.MessageContext, promptText, answer string, _ cliproxy.TokenUsage, _ string) {
+			finalizeAnswer: func(_ context.Context, _ *types.MessageContext, promptText, answer string, _ cliproxy.TokenUsage, _ string) bool {
 				finalizedPrompt = promptText
 				finalizedAnswer = answer
+
+				return true
 			},
 		},
 		DrawStates: store,
@@ -236,5 +238,27 @@ func TestFinalizeDrawStoresStateAndAppendsSessionAnswer(t *testing.T) {
 
 	if finalizedPrompt != "make it night" || finalizedAnswer != "이미지 수정 완료\nsaved" {
 		t.Fatalf("finalized = prompt %q answer %q, want session answer", finalizedPrompt, finalizedAnswer)
+	}
+}
+
+func TestFinalizeDrawLogsSessionFinalizeFailure(t *testing.T) {
+	var logs bytes.Buffer
+
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
+	ctrl := Controller{Deps: Deps{
+		Runtime: &drawTestRuntime{
+			finalizeAnswer: func(context.Context, *types.MessageContext, string, string, cliproxy.TokenUsage, string) bool {
+				return false
+			},
+		},
+		Logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+	}}
+	result := &DrawImageResult{Text: "saved", ImageData: []byte("image"), MIMEType: testImageMimePng}
+
+	ctrl.finalizeDraw(t.Context(), meta, "draw a cat", result, drawGenerationRequest{})
+
+	output := logs.String()
+	if !strings.Contains(output, `"msg":"draw_session_finalize_failed"`) || !strings.Contains(output, `"room":"`+testRoomID+`"`) {
+		t.Fatalf("logs = %s, want draw_session_finalize_failed with room", output)
 	}
 }

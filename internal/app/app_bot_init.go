@@ -12,8 +12,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/skill"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	lawprompts "github.com/kapu/chat-bot-go-kakao/internal/law"
-	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -29,8 +27,6 @@ type botInitBundle struct {
 	personaRegistry *persona.Registry
 	skillRegistry   *skill.Registry
 
-	lawProvider    *lawbot.Provider
-	lawPrompts     lawprompts.PromptBundle
 	sessionStore   *session.Store
 	sessionCatalog *session.ValkeySessionCatalog
 	metadataPool   *pgxpool.Pool
@@ -64,20 +60,6 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		return botInitBundle{}, fmt.Errorf("load skill registry: %w", err)
 	}
 
-	lawPrompts, err := lawprompts.LoadPromptsForConfig(cfg)
-	if err != nil {
-		return botInitBundle{}, fmt.Errorf("load law prompts: %w", err)
-	}
-
-	var lawProvider *lawbot.Provider
-
-	if lawBotEnabled(cfg) {
-		lawProvider, err = buildLawProvider(cfg, logger)
-		if err != nil {
-			return botInitBundle{}, fmt.Errorf("build law provider: %w", err)
-		}
-	}
-
 	quotaPool, err := openQuotaPoolForBotInit(ctx, cfg.DatabaseURL, cfg, logger)
 	if err != nil {
 		return botInitBundle{}, fmt.Errorf("prepare usage storage pool: %w", err)
@@ -101,8 +83,6 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		personaRegistry: personaRegistry,
 		skillRegistry:   skillRegistry,
 
-		lawProvider:    lawProvider,
-		lawPrompts:     lawPrompts,
 		sessionStore:   session.NewStore(valkeyClient, cfg.Session.TTL),
 		sessionCatalog: session.NewValkeySessionCatalog(valkeyClient, cfg.Session.TTL),
 		metadataPool:   metadataPool,
@@ -121,27 +101,19 @@ func validateRequiredQuotaPool(quotaPool *pgxpool.Pool) error {
 
 func (b *botInitBundle) toBotBuildInput(cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client) *botBuildInput {
 	return &botBuildInput{
-		Cfg:                        cfg,
-		Logger:                     logger,
-		Metrics:                    metrics,
-		ValkeyClient:               valkeyClient,
-		SessionStore:               b.sessionStore,
-		Catalog:                    b.sessionCatalog,
-		MetadataRepo:               b.metadataRepo,
-		MetadataPool:               b.metadataPool,
-		MsgProvider:                b.msgProvider,
-		PromptStore:                b.promptStore,
-		UserTemplateStore:          b.userTemplates,
-		PersonaRegistry:            b.personaRegistry,
-		SkillRegistry:              b.skillRegistry,
-		QuotaPool:                  b.quotaPool,
-		LawProvider:                b.lawProvider,
-		LawSystemPrompt:            b.lawPrompts.System,
-		LawDeveloperPrompt:         b.lawPrompts.Developer,
-		LawStructuredSystemPrompt:  b.lawPrompts.StructuredSystem,
-		LawKeywordSystemPrompt:     b.lawPrompts.KeywordSystem,
-		LawKeywordExtractionPrompt: b.lawPrompts.KeywordExtraction,
-		LawFollowUpDeveloperPrompt: b.lawPrompts.FollowUpDeveloper,
-		LawNoResultsMsg:            b.lawPrompts.NoResults,
+		Cfg:               cfg,
+		Logger:            logger,
+		Metrics:           metrics,
+		ValkeyClient:      valkeyClient,
+		SessionStore:      b.sessionStore,
+		Catalog:           b.sessionCatalog,
+		MetadataRepo:      b.metadataRepo,
+		MetadataPool:      b.metadataPool,
+		MsgProvider:       b.msgProvider,
+		PromptStore:       b.promptStore,
+		UserTemplateStore: b.userTemplates,
+		PersonaRegistry:   b.personaRegistry,
+		SkillRegistry:     b.skillRegistry,
+		QuotaPool:         b.quotaPool,
 	}
 }

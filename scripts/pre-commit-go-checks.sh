@@ -89,7 +89,7 @@ main() {
   log_step "running log attr privacy gate"
   go test -count=1 ./internal/platform/privacylog/
 
-  # go test ./... · race(internal/bot, internal/session, internal/simstate) · full golangci-lint 풀검증은
+  # go test ./... · race(internal/bot, internal/session) · full golangci-lint 풀검증은
   # pre-push 게이트(scripts/ci/pre-push-gate.sh → build-go-binaries.sh + go test ./...)로 이관했다.
   # pre-commit 은 매 커밋 빠른 정적 검사(hard structure/modern-go/fmt/go-fix-drift/vet/변경분 lint)만 수행한다.
   case "$LINT_MODE" in

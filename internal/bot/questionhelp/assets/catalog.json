@@ -41,24 +41,21 @@
       "id": "image-tools",
       "title": "이미지 · 도구",
       "asset": "commands-image-tools.png",
-      "sha256": "dd15d866eb3f05ead9ce76f17b0a3c0ee6de38a75d033e117cfac23804e95ea9",
+      "sha256": "b8c3108d445a40233fe2faa559482cc855365059098a02ada9fa02abc4ee02fe",
       "entries": [
         {"syntax": "!그림 <설명>", "description": "이미지 생성"},
         {"syntax": "이미지에 답장 + !그림", "description": "기존 이미지 참고 · 수정"},
         {"syntax": "이미지 첨부 + !질문", "description": "첨부 이미지 분석"},
         {"syntax": "이미지에 답장 + !질문", "description": "답장한 이미지 분석"},
-        {"syntax": "!법령 <질문>", "description": "대한민국 법령 검색 · 답변"},
         {"syntax": "!변환 <마크다운>", "description": "카카오톡용 문서 변환"},
         {"syntax": "!한강", "description": "한강 수온 조회"},
-        {"syntax": "!채팅량 · !채팅", "description": "채팅 통계 조회"},
-        {"syntax": "!시뮬 · !시뮬 시작", "description": "시뮬레이션 안내 · 시작"},
-        {"syntax": "!시뮬 저장 · 재개 · 리셋", "description": "시뮬레이션 상태 관리"}
+        {"syntax": "!채팅량 · !채팅", "description": "채팅 통계 조회"}
       ]
     }
   ],
   "notes": [
     "이미지 분석은 이미지를 첨부하거나 이미지에 답장한 상태에서 !질문 <요청>을 사용합니다.",
-    "canonical message별로 최종 출력 검증을 통과한 !질문/이미지 분석 생성 1건의 토큰만 기록합니다. 법령·시뮬레이션·이미지 생성·백그라운드 모델 호출은 제외합니다."
+    "canonical message별로 최종 출력 검증을 통과한 !질문/이미지 분석 생성 1건의 토큰만 기록합니다. 이미지 생성·백그라운드 모델 호출은 제외합니다."
   ],
   "examples": [
     "!질문 오늘 일정 정리해줘",

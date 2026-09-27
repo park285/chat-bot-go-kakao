@@ -216,18 +216,6 @@ func TestParseCommand(t *testing.T) {
 		{name: "rejects retired reset memory on with extra spaces", input: "!리셋   메모리켜기  ", accepted: false},
 		{name: "rejects reset memory with extra suffix", input: "!리셋 메모리 전체", accepted: false},
 		{name: "rejects reset prefixed word", input: "!리셋now", accepted: false},
-		{name: "accepts bare sim command", input: "!시뮬", accepted: true, kind: CommandSim},
-		{name: "accepts bare sim command with trailing whitespace", input: "!시뮬   ", accepted: true, kind: CommandSim},
-		{name: "accepts sim start", input: "!시뮬 시작", accepted: true, kind: CommandSimStart},
-		{name: "accepts sim resume", input: "!시뮬 재개", accepted: true, kind: CommandSimResume},
-		{name: "accepts sim action", input: "!시뮬 북쪽 마을로 간다", accepted: true, kind: CommandSimAction, prompt: "북쪽 마을로 간다"},
-		{name: "accepts exact sim save", input: "!시뮬 저장", accepted: true, kind: CommandSimSave},
-		{name: "accepts exact sim reset", input: "!시뮬 리셋", accepted: true, kind: CommandSimReset},
-		{name: "rejects save with extra words", input: "!시뮬 저장 지점으로 이동", accepted: false},
-		{name: "rejects reset with extra words", input: "!시뮬 리셋 마법진 조사", accepted: false},
-		{name: "rejects sim resume with extra payload", input: "!시뮬 재개 {}", accepted: false},
-		{name: "rejects legacy sim load", input: "!시뮬 불러오기", accepted: false},
-		{name: "rejects prefixed sim command", input: "!시뮬레이션 시작", accepted: false},
 		{name: "hangang command", input: "!한강", accepted: true, kind: CommandHangang},
 		{name: "hangang with trailing space", input: "!한강 ", accepted: true, kind: CommandHangang},
 		{name: "hangang prefix but not command", input: "!한강물온도", accepted: false},
@@ -244,10 +232,6 @@ func TestParseCommand(t *testing.T) {
 		{name: "chat stats mention command", input: "!채팅 @홍길동", accepted: true, kind: CommandChatStats, prompt: "@홍길동"},
 		{name: "chat stats without mention text still reaches handler usage", input: "!채팅", accepted: true, kind: CommandChatStats},
 		{name: "rejects chat stats prefixed word", input: "!채팅통계 @홍길동", accepted: false},
-		{name: "accepts bare law as tip", input: "!법령", accepted: true, kind: CommandLawTip},
-		{name: "accepts bare law with trailing space as tip", input: "!법령   ", accepted: true, kind: CommandLawTip},
-		{name: "accepts law with prompt", input: "!법령 민법 제750조", accepted: true, kind: CommandLaw, prompt: "민법 제750조"},
-		{name: "rejects law prefixed word", input: "!법령검색", accepted: false},
 		{name: "accepts bare convert as tip", input: "!변환", accepted: true, kind: CommandConvertTip},
 		{name: "accepts convert with trailing space as tip", input: "!변환   ", accepted: true, kind: CommandConvertTip},
 		{name: "accepts convert with prompt", input: "!변환 # 제목\n**굵게**", accepted: true, kind: CommandConvert, prompt: "# 제목\n**굵게**"},
@@ -323,37 +307,17 @@ func TestParseCommand_WhoUnicodeWhitespace(t *testing.T) {
 	}
 }
 
-func TestParseCommand_Simulation(t *testing.T) {
+// 법률·시뮬레이션 명령은 DEC-20260926-chatbotgo-law-sim-removal로 삭제되어 다른 미지원 입력과 같이 거절된다.
+func TestParseCommand_RetiredLawAndSimulationCommandsRejected(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name     string
-		input    string
-		accepted bool
-		kind     CommandKind
-		prompt   string
-	}{
-		{name: "accepts bare sim", input: "!시뮬", accepted: true, kind: CommandSim},
-		{name: "accepts bare sim with whitespace", input: "!시뮬   ", accepted: true, kind: CommandSim},
-		{name: "accepts sim start", input: "!시뮬 시작", accepted: true, kind: CommandSimStart},
-		{name: "accepts sim resume", input: "!시뮬 재개", accepted: true, kind: CommandSimResume},
-		{name: "accepts sim action", input: "!시뮬 북쪽 마을로 간다", accepted: true, kind: CommandSimAction, prompt: "북쪽 마을로 간다"},
-		{name: "accepts sim action with newline boundary", input: "!시뮬 \n북쪽 마을로 간다", accepted: true, kind: CommandSimAction, prompt: "북쪽 마을로 간다"},
-		{name: "accepts sim save", input: "!시뮬 저장", accepted: true, kind: CommandSimSave},
-		{name: "accepts sim reset", input: "!시뮬 리셋", accepted: true, kind: CommandSimReset},
-		{name: "rejects legacy sim load without payload", input: "!시뮬 불러오기", accepted: false},
-		{name: "rejects sim prefixed word", input: "!시뮬레이션", accepted: false},
-		{name: "rejects sim save with extra args", input: "!시뮬 저장 지금", accepted: false},
-		{name: "rejects sim reset with extra args", input: "!시뮬 리셋 전체", accepted: false},
-		{name: "rejects sim resume with payload", input: "!시뮬 재개 {}", accepted: false},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			assertParsedCommand(t, ParseCommand(tc.input), tc.accepted, tc.kind, tc.prompt, nil)
-		})
+	for _, input := range []string{
+		"!법령", "!법령 민법 제750조",
+		"!시뮬", "!시뮬 시작", "!시뮬 재개", "!시뮬 저장", "!시뮬 리셋", "!시뮬 북쪽 마을로 간다",
+	} {
+		if got := ParseCommand(input); got.Accepted || got.Kind != CommandUnknown {
+			t.Fatalf("ParseCommand(%q) = %#v, want unsupported command", input, got)
+		}
 	}
 }
 

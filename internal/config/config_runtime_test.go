@@ -14,7 +14,10 @@ func TestApplySharedServerTimeoutEnvConfig(t *testing.T) {
 	t.Setenv("HTTP_WRITE_TIMEOUT", "33s")
 	t.Setenv("HTTP_IDLE_TIMEOUT", "77s")
 	t.Setenv("HTTP_SHUTDOWN_TIMEOUT", "11s")
-	applySharedServerTimeoutEnvConfig(cfg)
+
+	if err := applySharedServerTimeoutEnvConfig(cfg); err != nil {
+		t.Fatalf("applySharedServerTimeoutEnvConfig() error = %v", err)
+	}
 
 	if cfg.HTTPReadHeaderTimeout != 7*time.Second {
 		t.Fatalf("HTTPReadHeaderTimeout = %v, want %v", cfg.HTTPReadHeaderTimeout, 7*time.Second)
@@ -97,7 +100,6 @@ func TestApplyBotIrisEnvConfigLoadsH3Settings(t *testing.T) {
 
 	t.Setenv("IRIS_H3_CA_FILE", "/run/iris/h3-ca.crt")
 	t.Setenv("IRIS_H3_SERVER_NAME", "iris.internal")
-	t.Setenv("IRIS_WEBHOOK_REQUIRE_HMAC", "1")
 
 	if err := applyBotIrisEnvConfig(cfg); err != nil {
 		t.Fatalf("applyBotIrisEnvConfig() error = %v", err)
@@ -113,24 +115,6 @@ func TestApplyBotIrisEnvConfigLoadsH3Settings(t *testing.T) {
 
 	if cfg.IrisTransport != "h3" {
 		t.Fatalf("IrisTransport = %q, want h3", cfg.IrisTransport)
-	}
-
-	if !cfg.IrisWebhookRequireHMAC {
-		t.Fatal("IrisWebhookRequireHMAC = false, want true")
-	}
-}
-
-func TestApplyBotIrisEnvConfigDefaultsWebhookRequireHMACTrue(t *testing.T) {
-	cfg := &Config{}
-
-	t.Setenv("IRIS_WEBHOOK_REQUIRE_HMAC", "")
-
-	if err := applyBotIrisEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotIrisEnvConfig() error = %v", err)
-	}
-
-	if !cfg.IrisWebhookRequireHMAC {
-		t.Fatal("IrisWebhookRequireHMAC = false, want true")
 	}
 }
 
@@ -152,21 +136,18 @@ func TestApplySharedPromptAndGuardEnvConfigLoadsStructuredOutputAssetPaths(t *te
 	cfg := &Config{}
 
 	t.Setenv("PROMPTS_PATH", "shared-prompts.yml")
-	t.Setenv("PROMPTS_STRUCTURED_OUTPUTS", "1")
 	t.Setenv("RESPONSE_SCHEMA_DIR", "configs/structured/schemas")
 	t.Setenv("UI_LABELS_PATH", "configs/ui.labels.yml")
 	t.Setenv("RESPONSE_RENDERER_PATH", "configs/renderer.yml")
 	t.Setenv("USER_TEMPLATES_DIR", "configs/user-templates")
 	t.Setenv("GUARD_RULEPACKS_DIR", "configs/guard-overlay")
 
-	applySharedPromptAndGuardEnvConfig(cfg)
+	if err := applySharedPromptAndGuardEnvConfig(cfg); err != nil {
+		t.Fatalf("applySharedPromptAndGuardEnvConfig() error = %v", err)
+	}
 
 	if cfg.PromptsPath != "shared-prompts.yml" {
 		t.Fatalf("PromptsPath = %q, want %q", cfg.PromptsPath, "shared-prompts.yml")
-	}
-
-	if !cfg.PromptsStructuredOutputs {
-		t.Fatal("PromptsStructuredOutputs = false, want true")
 	}
 
 	if cfg.ResponseSchemaDir != "configs/structured/schemas" {
@@ -183,25 +164,6 @@ func TestApplySharedPromptAndGuardEnvConfigLoadsStructuredOutputAssetPaths(t *te
 
 	if cfg.UserTemplatesDir != "configs/user-templates" {
 		t.Fatalf("UserTemplatesDir = %q, want %q", cfg.UserTemplatesDir, "configs/user-templates")
-	}
-}
-
-func TestApplySharedPromptAndGuardEnvConfigDefaultsStructuredOutputsEnabled(t *testing.T) {
-	cfg := &Config{}
-
-	t.Setenv("PROMPTS_STRUCTURED_OUTPUTS", "")
-
-	applySharedPromptAndGuardEnvConfig(cfg)
-
-	if !cfg.PromptsStructuredOutputs {
-		t.Fatal("PromptsStructuredOutputs = false, want true by default")
-	}
-
-	t.Setenv("PROMPTS_STRUCTURED_OUTPUTS", "0")
-	applySharedPromptAndGuardEnvConfig(cfg)
-
-	if cfg.PromptsStructuredOutputs {
-		t.Fatal("PromptsStructuredOutputs = true, want false when explicitly disabled")
 	}
 }
 
@@ -276,15 +238,6 @@ func TestApplyBotImageEnvConfig_DefaultsQuotaDisabled(t *testing.T) {
 
 	if len(cfg.ImageQuotaExemptUserIDs) != 0 {
 		t.Fatalf("ImageQuotaExemptUserIDs = %#v, want empty", cfg.ImageQuotaExemptUserIDs)
-	}
-}
-
-func TestApplyBotImageEnvConfigRejectsRetiredQuotaFailOpen(t *testing.T) {
-	t.Setenv("IMAGE_QUOTA_FAIL_OPEN", "false")
-
-	err := applyBotImageEnvConfig(&Config{})
-	if err == nil || !strings.Contains(err.Error(), "IMAGE_QUOTA_FAIL_OPEN is not supported") {
-		t.Fatalf("applyBotImageEnvConfig() error = %v, want retired env rejection", err)
 	}
 }
 
@@ -461,7 +414,7 @@ func TestApplyBotClientTimeoutEnvConfigUnsetSecondsUseDefaults(t *testing.T) {
 	}
 }
 
-func TestApplyBotClientTimeoutEnvConfig_DefaultsLawKeywordTimeoutToCLIProxyTimeout(t *testing.T) {
+func TestApplyBotClientTimeoutEnvConfig_LoadsCLIProxyTimeout(t *testing.T) {
 	cfg := &Config{}
 
 	t.Setenv("CLIPROXY_TIMEOUT", "17s")
@@ -472,10 +425,6 @@ func TestApplyBotClientTimeoutEnvConfig_DefaultsLawKeywordTimeoutToCLIProxyTimeo
 
 	if cfg.CLIProxyTimeout != 17*time.Second {
 		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, 17*time.Second)
-	}
-
-	if cfg.LawKeywordExtractionTimeout != 17*time.Second {
-		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, 17*time.Second)
 	}
 }
 
@@ -501,10 +450,6 @@ func TestApplyBotClientTimeoutEnvConfig_DefaultTimeoutIsThreeMinutes(t *testing.
 
 	if cfg.CLIProxyTimeout != DefaultCLIProxyTimeout {
 		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, DefaultCLIProxyTimeout)
-	}
-
-	if cfg.LawKeywordExtractionTimeout != DefaultCLIProxyTimeout {
-		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, DefaultCLIProxyTimeout)
 	}
 
 	if cfg.ImageVisionTimeout != 90*time.Second {

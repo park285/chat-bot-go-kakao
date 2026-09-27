@@ -14,6 +14,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
 func TestAnswerMathLiteralBeforeRoomTransport(t *testing.T) {
@@ -23,7 +24,7 @@ func TestAnswerMathLiteralBeforeRoomTransport(t *testing.T) {
 		t.Run(map[bool]string{false: "normal", true: "open"}[openChat], func(t *testing.T) {
 			t.Parallel()
 
-			options := buildBotOptions(t.Context(), &botBuildInput{Cfg: &config.Config{}}, &botCoreDeps{}, false, structuredOutputRuntime{})
+			options := buildBotOptions(t.Context(), &botBuildInput{Cfg: &config.Config{}}, &botCoreDeps{}, structuredOutputRuntime{})
 			text := &plaintextReplyRecorder{outcome: irisreply.DeliveryFresh}
 			replier := plaintextMarkdownAdapter{textSender: text}
 			_, err := replier.SendMarkdownReplyConfirmed(t.Context(), types.MarkdownReplyCommand{RoomID: testRoomID, OpenChat: openChat, Markdown: options.AnswerRenderer(`$\text{[x](y)}$` + "\n" + `$\mathbf{\$5}$`)})
@@ -46,7 +47,7 @@ func TestAnswerEmphasisBeforeRoomTransport(t *testing.T) {
 		t.Run(map[bool]string{false: "normal", true: "open"}[openChat], func(t *testing.T) {
 			t.Parallel()
 
-			options := buildBotOptions(t.Context(), &botBuildInput{Cfg: &config.Config{}}, &botCoreDeps{}, false, structuredOutputRuntime{})
+			options := buildBotOptions(t.Context(), &botBuildInput{Cfg: &config.Config{}}, &botCoreDeps{}, structuredOutputRuntime{})
 			text := &plaintextReplyRecorder{outcome: irisreply.DeliveryFresh}
 			replier := plaintextMarkdownAdapter{textSender: text}
 			_, err := replier.SendMarkdownReplyConfirmed(t.Context(), types.MarkdownReplyCommand{
@@ -62,41 +63,25 @@ func TestAnswerEmphasisBeforeRoomTransport(t *testing.T) {
 
 type plaintextReplyContextKey struct{}
 
-func TestBuildReplyRuntimeSelectsPlaintextMarkdownTransport(t *testing.T) {
+// TestBuildReplyRuntimeAlwaysUsesPlaintextMarkdownTransport는 Markdown 답변이 설정과 무관하게 평문 렌더 어댑터로만
+// 전송되는지 고정한다. PLAINTEXT_RENDER_ENABLED와 네이티브 Markdown 전송 분기는
+// DEC-20260926-chatbotgo-rollout-flags-retirement로 삭제됐다.
+func TestBuildReplyRuntimeAlwaysUsesPlaintextMarkdownTransport(t *testing.T) {
 	t.Parallel()
 
-	for _, testCase := range []struct {
-		name    string
-		enabled bool
-		adapted bool
-	}{
-		{name: "plaintext in all rooms", enabled: true, adapted: true},
-		{name: "raw markdown", enabled: false, adapted: false},
-	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
 
-			server := httptest.NewServer(http.NotFoundHandler())
-			t.Cleanup(server.Close)
+	client := iris.NewAPIClient(server.URL, "", iris.WithTransport("http1"))
 
-			client := iris.NewAPIClient(server.URL, "", iris.WithTransport("http1"))
+	t.Cleanup(func() { require.NoError(t, client.Close()) })
 
-			t.Cleanup(func() { require.NoError(t, client.Close()) })
+	replies, err := buildReplyRuntime(&botBuildInput{Cfg: &config.Config{}}, client)
+	require.NoError(t, err)
 
-			replies, err := buildReplyRuntime(&botBuildInput{
-				Cfg: &config.Config{PlaintextRenderEnabled: testCase.enabled},
-			}, client)
-			require.NoError(t, err)
-
-			_, gotAdapted := replies.MarkdownReplier.(plaintextMarkdownAdapter)
-			require.Equal(t, testCase.adapted, gotAdapted)
-
-			if !testCase.adapted {
-				_, rawMarkdown := replies.MarkdownReplier.(*irisreply.Sender)
-				require.True(t, rawMarkdown)
-			}
-		})
-	}
+	adapter, adapted := replies.MarkdownReplier.(plaintextMarkdownAdapter)
+	require.True(t, adapted)
+	require.Same(t, replies.ReplySender, adapter.textSender)
 }
 
 func TestPlaintextMarkdownAdapterRendersNormalChat(t *testing.T) {
@@ -165,6 +150,33 @@ func TestPlaintextMarkdownAdapterRendersOpenChat(t *testing.T) {
 	require.Same(t, command.Mention, textRecorder.command.Mention)
 }
 
+// TestPlaintextMarkdownAdapterKeepsMentionLineLiteral은 멘션 답변의 "@nickname" 줄이 평문 렌더러를 거치지 않는지
+// 고정한다. Iris는 전송 data의 @nickname 원문으로 멘션 위치를 검증하므로(admission/mention_ordinals.rs) 닉네임의
+// Markdown 문자(백슬래시 이스케이프, 강조 표시)가 렌더링으로 바뀌면 요청이 400으로 거절된다.
+func TestPlaintextMarkdownAdapterKeepsMentionLineLiteral(t *testing.T) {
+	t.Parallel()
+
+	for _, nickname := range []string{`경로\(원문\)`, "_별칭_", "**굵게**"} {
+		t.Run(nickname, func(t *testing.T) {
+			t.Parallel()
+
+			mention := &types.MentionTarget{UserID: 42, Nickname: nickname}
+			textRecorder := &plaintextReplyRecorder{outcome: irisreply.DeliveryFresh}
+			replier := plaintextMarkdownAdapter{textSender: textRecorder}
+
+			_, err := replier.SendMarkdownReplyConfirmed(t.Context(), types.MarkdownReplyCommand{
+				RoomID:   testRoomID,
+				Markdown: "@" + nickname + "\n\n**답변 본문**",
+				Mention:  mention,
+			})
+			require.NoError(t, err)
+
+			require.Equal(t, "@"+nickname+"\n\n"+plaintext.RenderPlain("**답변 본문**"), textRecorder.command.Message)
+			require.Same(t, mention, textRecorder.command.Mention)
+		})
+	}
+}
+
 func TestAnswerMathRenderingBeforeRoomTransport(t *testing.T) {
 	t.Parallel()
 
@@ -172,7 +184,7 @@ func TestAnswerMathRenderingBeforeRoomTransport(t *testing.T) {
 		t.Run(map[bool]string{false: "normal chat", true: "open chat"}[openChat], func(t *testing.T) {
 			t.Parallel()
 
-			options := buildBotOptions(t.Context(), &botBuildInput{Cfg: &config.Config{}}, &botCoreDeps{}, false, structuredOutputRuntime{})
+			options := buildBotOptions(t.Context(), &botBuildInput{Cfg: &config.Config{}}, &botCoreDeps{}, structuredOutputRuntime{})
 			require.NotNil(t, options.AnswerRenderer)
 
 			command := types.MarkdownReplyCommand{

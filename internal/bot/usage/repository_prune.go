@@ -51,10 +51,13 @@ func pruneTargets(before time.Time) []pruneTarget {
 		{name: "session turn applications", query: queryPruneSessionTurnsBefore, boundary: before.UTC()},
 		{name: "session deletion tombstones", query: queryPruneSessionDeletionsBefore, boundary: before.UTC()},
 		{name: "AI usage", query: queryPruneBefore, boundary: kstDate(before)},
+		// image_quota_usage는 quota 패키지가 소유하지만 같은 QuotaPool을 쓰고, 당일·예약일 행만
+		// 읽으므로 과거 날짜 행은 다시 쓰이지 않는다. used_date가 KST 날짜라 같은 KST 경계를 쓴다.
+		{name: "image quota usage", query: queryPruneImageQuotaBefore, boundary: kstDate(before)},
 	}
 }
 
-// 네 DELETE는 하나의 pass 예산을 나눠 쓰고 autocommit이라, 앞쪽이 예산을 소진하면 뒤쪽은
+// 각 DELETE는 하나의 pass 예산을 나눠 쓰고 autocommit이라, 앞쪽이 예산을 소진하면 뒤쪽은
 // 그 pass에서 아예 실행되지 않는다. 순서가 고정이면 마지막 target이 영구히 굶는다.
 func (r *Repository) nextPruneStart(count int) int {
 	if count <= 0 {

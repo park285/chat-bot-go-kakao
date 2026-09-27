@@ -20,10 +20,10 @@ func TestLookupContextWindowKnownModelFamilies(t *testing.T) {
 		{name: "gemini claude sonnet prefix", model: "gemini-claude-sonnet-4-5", want: 200000},
 		{name: "gpt codex spark exact", model: "gpt-5.3-codex-spark", want: 272000},
 		{name: "gpt codex spark trimmed case", model: " GPT-5.3-CODEX-SPARK ", want: 272000},
-		{name: "gpt 5.6 sol exact", model: "gpt-5.6-sol", want: 257000},
-		{name: "gpt 5.6 terra exact", model: "gpt-5.6-terra", want: 257000},
-		{name: "gpt 5.6 luna exact", model: "gpt-5.6-luna", want: 257000},
-		{name: "gpt 5.6 prefix", model: "gpt-5.6-future-variant", want: 257000},
+		{name: "gpt 5.6 sol family", model: "gpt-5.6-sol", want: 257000},
+		{name: "gpt 5.6 terra family", model: "gpt-5.6-terra", want: 257000},
+		{name: "gpt 5.6 luna family", model: "gpt-5.6-luna", want: 257000},
+		{name: "gpt 5.6 future variant family", model: "gpt-5.6-future-variant", want: 257000},
 	}
 
 	resolver := NewContextWindowResolver(nil, 0)
@@ -44,7 +44,6 @@ func TestContextWindowResolverUsesOverride(t *testing.T) {
 	t.Parallel()
 
 	resolver := NewContextWindowResolver(map[string]int{
-		"gpt-5.6-terra":       372000,
 		"gpt-5.3-codex-spark": 123456,
 		"claude-opus-4-1":     654321,
 	}, 0)
@@ -67,25 +66,6 @@ func TestContextWindowResolverUsesOverride(t *testing.T) {
 				t.Fatalf("Lookup(%q) = (%d, %q), want (%d, %q)", tt.model, got, source, tt.want, ContextWindowSourceOverride)
 			}
 		})
-	}
-}
-
-func TestContextWindowResolverGPT56CannotBeOverridden(t *testing.T) {
-	t.Parallel()
-
-	resolver := NewContextWindowResolver(map[string]int{
-		"gpt-5.6-terra": 372000,
-		"gpt-5.3":       123456,
-	}, 0)
-
-	window, source := resolver.Lookup("gpt-5.6-terra")
-	if window != contextWindowGPT56 || source != ContextWindowSourceKnown {
-		t.Fatalf("Lookup(gpt-5.6-terra) = (%d, %q), want (%d, %q)", window, source, contextWindowGPT56, ContextWindowSourceKnown)
-	}
-
-	window, source = resolver.Lookup("gpt-5.3")
-	if window != 123456 || source != ContextWindowSourceOverride {
-		t.Fatalf("Lookup(gpt-5.3) = (%d, %q), want (123456, %q)", window, source, ContextWindowSourceOverride)
 	}
 }
 

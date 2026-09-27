@@ -68,12 +68,17 @@ func loadInstructionProfileSmokeConfig() (instructionProfileSmokeConfig, error) 
 		return instructionProfileSmokeConfig{}, fmt.Errorf("load CLIProxy API key: %w", err)
 	}
 
+	timeout, err := envutil.DurationE("CLIPROXY_TIMEOUT", time.Minute)
+	if err != nil {
+		return instructionProfileSmokeConfig{}, fmt.Errorf("load CLIPROXY_TIMEOUT: %w", err)
+	}
+
 	config := instructionProfileSmokeConfig{
 		baseURL:         strings.TrimSpace(envutil.String("CLIPROXY_BASE_URL", "")),
 		apiKey:          strings.TrimSpace(apiKey),
 		model:           strings.TrimSpace(envutil.String(instructionProfileSmokeModelEnv, "")),
 		reasoningEffort: strings.TrimSpace(envutil.String("CLIPROXY_REASONING_EFFORT", "")),
-		timeout:         envutil.Duration("CLIPROXY_TIMEOUT", time.Minute),
+		timeout:         timeout,
 	}
 
 	if config.baseURL == "" || config.apiKey == "" || config.model == "" {

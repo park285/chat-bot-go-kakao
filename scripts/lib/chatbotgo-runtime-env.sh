@@ -451,11 +451,15 @@ read_validated_secret_file() {
 }
 
 require_runtime_secret_files() {
-  local common_env_file="$1" key path spec filename legacy_migration_path failures=0
+  local common_env_file="$1" key path spec filename bot_visible_migration_path failures=0
 
-  legacy_migration_path="${CHATBOTGO_HOST_CERTS_DIR}/database-migration-url"
-  if [[ -e "$legacy_migration_path" || -L "$legacy_migration_path" ]]; then
-    echo "[chatbotgo-redeploy] migration credential must not remain in the bot-visible cert directory: ${legacy_migration_path}" >&2
+  # 영구 계약(퇴역 가드 아님): bot 자격 증명에 migration 권한을 두지 않는 최소 권한 불변식이다.
+  # bot이 mount하는 cert directory에는 migration DSN 파일이 어떤 이유로도 있으면 안 되며, migration DSN은
+  # migrator 전용 mount(/run/chatbotgo/migrator)로만 전달한다. 제거 조건이 없고 재검토 대상도 아니다
+  # (DEC-20260926-chatbotgo-rollout-flags-retirement 제외 조항, stack-audit 2026-09-26 T17 재분류).
+  bot_visible_migration_path="${CHATBOTGO_HOST_CERTS_DIR}/database-migration-url"
+  if [[ -e "$bot_visible_migration_path" || -L "$bot_visible_migration_path" ]]; then
+    echo "[chatbotgo-redeploy] migration credential must not be present in the bot-visible cert directory: ${bot_visible_migration_path}" >&2
     failures=$((failures + 1))
   fi
 

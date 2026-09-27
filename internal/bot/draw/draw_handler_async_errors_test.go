@@ -633,21 +633,9 @@ func TestHandleDrawImage_BannedUser(t *testing.T) {
 	assert.Equal(t, 1, h.ignored)
 }
 
-func TestHandleDrawImage_ThreadedSkippedWhenGraftNotReady(t *testing.T) {
-	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
-		h.graftReady = false
-	})
-
-	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: "thread-99", ThreadScope: 2})
-	h.wait(t)
-
-	assert.Equal(t, 0, h.creator.calls)
-	assert.Empty(t, h.replySnapshot())
-	assert.Empty(t, h.replier.snapshot())
-	assert.Equal(t, 0, h.ignored)
-}
-
-func TestHandleDrawImage_ThreadPropagationWhenGraftReady(t *testing.T) {
+// TestHandleDrawImage_ThreadPropagation은 thread 이미지가 flag 없이 항상 Iris graft 경로로 thread를 보존해 가는지 고정한다.
+// IMAGE_THREAD_GRAFT_READY는 DEC-20260926-chatbotgo-rollout-flags-retirement로 삭제됐다.
+func TestHandleDrawImage_ThreadPropagation(t *testing.T) {
 	h := newDrawHandlerHarness(t)
 
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: "thread-99", ThreadScope: 2})

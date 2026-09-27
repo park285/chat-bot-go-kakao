@@ -41,9 +41,9 @@ func TestAppendExchangeAppendsWithoutTrimAndUpdatesRecentMeta(t *testing.T) {
 		t.Fatalf("stored turns = %#v", stored)
 	}
 
-	snapshot, err := repo.LoadOrMigrate(t.Context(), sid)
+	snapshot, err := repo.Load(t.Context(), sid)
 	if err != nil {
-		t.Fatalf("LoadOrMigrate() error = %v", err)
+		t.Fatalf("Load() error = %v", err)
 	}
 
 	if snapshot.RecentMeta.RecentTurnsExact != 4 || snapshot.RecentMeta.RecentExchangesExact != 2 {
@@ -311,9 +311,9 @@ func TestAppendExchangeSerializesConcurrentAppendsForSameSession(t *testing.T) {
 		}
 	}
 
-	snapshot, err := repo.LoadOrMigrate(t.Context(), sid)
+	snapshot, err := repo.Load(t.Context(), sid)
 	if err != nil {
-		t.Fatalf("LoadOrMigrate() error = %v", err)
+		t.Fatalf("Load() error = %v", err)
 	}
 
 	if snapshot.RecentMeta.TurnSeq != appenders*2 || snapshot.RecentMeta.ExchangeSeq != appenders {

@@ -16,18 +16,16 @@ func TestOutputsRejectsNULBeforeOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, structured := range []bool{false, true} {
-		for _, output := range []contracts.AnswerOutput{
-			{ReplyText: "\x00𝐌𝐀𝐓𝐇𝐂𝐎𝐃𝐄0\x005", StorageText: `$\mathbf{\$5}$`},
-			{ReplyText: "ok", StorageText: "original\x00"},
-		} {
-			if err := Outputs(protection, output, structured); err == nil || !strings.Contains(err.Error(), "NUL") {
-				t.Fatalf("expected NUL rejection, got %v", err)
-			}
+	for _, output := range []contracts.AnswerOutput{
+		{ReplyText: "\x00𝐌𝐀𝐓𝐇𝐂𝐎𝐃𝐄0\x005", StorageText: `$\mathbf{\$5}$`},
+		{ReplyText: "ok", StorageText: "original\x00"},
+	} {
+		if err := Outputs(protection, output); err == nil || !strings.Contains(err.Error(), "NUL") {
+			t.Fatalf("expected NUL rejection, got %v", err)
 		}
+	}
 
-		if err := Outputs(protection, contracts.AnswerOutput{ReplyText: "$𝟓", StorageText: `$\mathbf{\$5}$`}, structured); err != nil {
-			t.Fatalf("valid math rejected: %v", err)
-		}
+	if err := Outputs(protection, contracts.AnswerOutput{ReplyText: "$𝟓", StorageText: `$\mathbf{\$5}$`}); err != nil {
+		t.Fatalf("valid math rejected: %v", err)
 	}
 }

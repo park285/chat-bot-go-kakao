@@ -226,7 +226,6 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 
 	client := iris.NewAPIClient(server.URL, "bot-token",
 		iris.WithHTTPClient(server.Client()),
-		iris.WithHMACSecret("bot-token"),
 	)
 	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
@@ -234,14 +233,19 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 	sender.SetPollTimeout(time.Second)
 
 	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
-		RoomID:    captureTestRoomID,
-		ImageData: []byte("base64data"),
+		ClientRequestID: testConfirmedImageClientRequestID,
+		RoomID:          captureTestRoomID,
+		ImageData:       []byte("base64data"),
 	})
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, state.postCount)
 	assert.GreaterOrEqual(t, state.statusCount, wantPolls)
 }
+
+// testConfirmedImageClientRequestID는 canonical message identity에서 만든 것과 같은 형식의 고정 식별자다.
+// 빈 clientRequestId는 전송 경계에서 거절되므로 확인 경로 테스트는 항상 식별자를 싣는다.
+const testConfirmedImageClientRequestID = "chatbotgo:v1:test-image:image:0"
 
 func assertConfirmedImageReplyRequest(t *testing.T, w http.ResponseWriter, r *http.Request) bool {
 	t.Helper()

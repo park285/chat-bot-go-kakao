@@ -22,14 +22,13 @@ type Guard interface {
 }
 
 type Composer struct {
-	prompts                  *prompt.Store
-	userTemplates            *prompt.UserTemplateStore
-	guard                    Guard
-	logger                   *slog.Logger
-	personaDeveloper         *persona.DeveloperParts
-	skillDeveloper           string
-	structuredOutputsEnabled bool
-	now                      func() time.Time
+	prompts          *prompt.Store
+	userTemplates    *prompt.UserTemplateStore
+	guard            Guard
+	logger           *slog.Logger
+	personaDeveloper *persona.DeveloperParts
+	skillDeveloper   string
+	now              func() time.Time
 }
 
 const (
@@ -40,18 +39,10 @@ const (
 	promptTimeContextLayout = "2006-01-02 15:04"
 )
 
-func NewComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard Guard, logger *slog.Logger) *Composer {
-	return &Composer{prompts: prompts, userTemplates: userTemplates, guard: guard, logger: logger}
-}
-
+// NewStructuredComposer는 질문 답변의 유일한 경로인 structured output 프롬프트를 조립한다. 비구조 프롬프트 경로는
+// DEC-20260926-chatbotgo-rollout-flags-retirement로 삭제했다.
 func NewStructuredComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard Guard, logger *slog.Logger) *Composer {
-	return &Composer{
-		prompts:                  prompts,
-		userTemplates:            userTemplates,
-		guard:                    guard,
-		logger:                   logger,
-		structuredOutputsEnabled: true,
-	}
+	return &Composer{prompts: prompts, userTemplates: userTemplates, guard: guard, logger: logger}
 }
 
 func (c *Composer) WithPersonaDeveloper(parts persona.DeveloperParts) *Composer {
@@ -104,60 +95,6 @@ func (c *Composer) Compose(
 }
 
 func (c *Composer) buildMessages(
-	sess session.Session,
-	promptText string,
-) ([]cliproxy.Message, error) {
-	if c.structuredOutputsEnabled {
-		messages, err := c.buildStructuredMessages(sess, promptText)
-		if err != nil {
-			return nil, fmt.Errorf("build structured prompt messages: %w", err)
-		}
-
-		return messages, nil
-	}
-
-	systemPrompt, err := c.prompts.Static("bot.system")
-	if err != nil {
-		return nil, fmt.Errorf("load bot system prompt: %w", err)
-	}
-
-	developerParts, err := c.loadDeveloperParts("bot.developer")
-	if err != nil {
-		return nil, fmt.Errorf("load bot developer prompt: %w", err)
-	}
-
-	messages := []cliproxy.Message{
-		{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)},
-		{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerParts.Shared)},
-	}
-
-	finalOutputRules, err := c.prompts.Static("bot.final_output_rules")
-	if err != nil {
-		return nil, fmt.Errorf("load bot final output rules: %w", err)
-	}
-
-	messages = append(messages, cliproxy.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(finalOutputRules)})
-
-	messages, err = c.appendAnswerGuidance(messages)
-	if err != nil {
-		return nil, fmt.Errorf("append answer guidance: %w", err)
-	}
-
-	messages = c.appendCachedDeveloperPrompts(messages, developerParts.Identity)
-
-	messages = appendSessionContextMessages(messages, sess)
-
-	timeContext, err := c.buildTimeContextUserMessage("bot.time_context")
-	if err != nil {
-		return nil, fmt.Errorf("build bot time context message: %w", err)
-	}
-
-	messages = append(messages, timeContext, c.buildAskUserMessage(promptText))
-
-	return messages, nil
-}
-
-func (c *Composer) buildStructuredMessages(
 	sess session.Session,
 	promptText string,
 ) ([]cliproxy.Message, error) {

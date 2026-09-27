@@ -344,7 +344,6 @@ func adminRoutesTestConfig() *config.Config {
 	return &config.Config{
 		Session: config.SessionConfig{
 			TTL:                24 * time.Hour,
-			MaxTurns:           12,
 			MaxCount:           50,
 			MaxPinned:          10,
 			MaxListSize:        20,
@@ -388,8 +387,13 @@ func assertAdminStatusReady(t *testing.T, handler http.Handler) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ready"`) || !strings.Contains(rec.Body.String(), `"adminUserId":"admin-1"`) || !strings.Contains(rec.Body.String(), `"sessionMaxTurns":12`) {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ready"`) || !strings.Contains(rec.Body.String(), `"adminUserId":"admin-1"`) {
 		t.Fatalf("admin status = %d body=%q", rec.Code, rec.Body.String())
+	}
+
+	// DEC-20260927-stack-chatbotgo-session-max-turns-retirement: 효과 없는 sessionMaxTurns는 admin runtime 계약에서 퇴역했다.
+	if strings.Contains(rec.Body.String(), "sessionMaxTurns") {
+		t.Fatalf("admin status still exposes retired sessionMaxTurns: body=%q", rec.Body.String())
 	}
 }
 
@@ -404,8 +408,8 @@ func assertAdminSessionFlow(t *testing.T, handler http.Handler, store *session.S
 		t.Fatalf("admin reset = %d body=%q", resetRec.Code, resetRec.Body.String())
 	}
 
-	if err := store.AppendTurnPair(t.Context(), "room-b", "thread-1", "user-b", strings.Repeat("x", 140), "reply", cliproxy.TokenUsage{}, ""); err != nil {
-		t.Fatalf("AppendTurnPair() error = %v", err)
+	if err := store.AppendTurnPairIdempotent(t.Context(), "room-b", "thread-1", "user-b", strings.Repeat("x", 140), "reply", cliproxy.TokenUsage{}, "", "message:admin-session-flow"); err != nil {
+		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
 	}
 
 	sessionsReq := adminRequest(t, http.MethodGet, "/admin/sessions?roomId=room-b&threadId=thread-1&userId=user-b&limit=1", http.NoBody)

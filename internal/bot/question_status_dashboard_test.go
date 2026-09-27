@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -37,39 +38,79 @@ func (r *statusQuotaRepo) GetUsage(context.Context, string, time.Time) (int, err
 	return r.used, r.err
 }
 
+// statusUsageRepo는 exact-reply outbox의 first-writer 저장과 전달 확정 시 usage 확정을 흉내 낸다.
 type statusUsageRepo struct {
-	daily      usage.DailyUsage
-	getErr     error
-	recordErrs []error
-	records    map[string]int64
-	prunes     int
+	daily     usage.DailyUsage
+	getErr    error
+	stageErrs []error
+	staged    map[string]usage.StagedReply
+	delivered map[string]int64
+	prunes    int
 }
 
 func (r *statusUsageRepo) Get(context.Context, string) (usage.DailyUsage, error) {
 	return r.daily, r.getErr
 }
 
-func (r *statusUsageRepo) Record(_ context.Context, messageID, _ string, tokens int64) error {
-	if len(r.recordErrs) > 0 {
-		err := r.recordErrs[0]
+func (r *statusUsageRepo) LoadReply(_ context.Context, messageID string) (usage.StagedReply, bool, error) {
+	staged, found := r.staged[messageID]
 
-		r.recordErrs = r.recordErrs[1:]
+	return staged, found, nil
+}
+
+func (r *statusUsageRepo) StageReply(_ context.Context, staged usage.StagedReply) (usage.StagedReply, error) {
+	if len(r.stageErrs) > 0 {
+		err := r.stageErrs[0]
+
+		r.stageErrs = r.stageErrs[1:]
 
 		if err != nil {
-			return err
+			return usage.StagedReply{}, err
 		}
 	}
 
-	if r.records == nil {
-		r.records = make(map[string]int64)
+	if existing, found := r.staged[staged.CanonicalMessageID]; found {
+		return existing, nil
 	}
 
-	if _, exists := r.records[messageID]; !exists {
-		r.records[messageID] = tokens
+	if r.staged == nil {
+		r.staged = make(map[string]usage.StagedReply)
+	}
+
+	staged.Persisted = true
+	r.staged[staged.CanonicalMessageID] = staged
+
+	return staged, nil
+}
+
+func (r *statusUsageRepo) MarkReplyDelivered(_ context.Context, messageID string) error {
+	staged, found := r.staged[messageID]
+	if !found {
+		return errors.New("mark question reply delivered: staged reply is missing")
+	}
+
+	tokens, err := usage.CanonicalTokens(int64(staged.TotalTokens), int64(staged.InputTokens), int64(staged.OutputTokens))
+	if err != nil {
+		return fmt.Errorf("canonicalize delivered usage: %w", err)
+	}
+
+	staged.Delivered = true
+	r.staged[messageID] = staged
+
+	if r.delivered == nil {
+		r.delivered = make(map[string]int64)
+	}
+
+	if _, exists := r.delivered[messageID]; !exists {
+		r.delivered[messageID] = tokens
 	}
 
 	return nil
 }
+
+func (*statusUsageRepo) ClearReply(context.Context, string) error { return nil }
+
+func (*statusUsageRepo) BlockReply(context.Context, string) error { return nil }
 
 func (r *statusUsageRepo) PruneBefore(context.Context, time.Time, int) (int64, error) {
 	r.prunes++

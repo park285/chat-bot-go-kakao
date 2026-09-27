@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"sync"
 
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
@@ -29,8 +28,6 @@ type Service struct {
 	servicePromptDeps
 	serviceSafetyDeps
 
-	sim            serviceSimDeps
-	law            serviceLawDeps
 	questionStatus question.State
 	questionPruner *question.Pruner
 	userLock       userLockDeps
@@ -44,8 +41,6 @@ type Service struct {
 	nicknameEvents       *memberidentity.NicknameEventDeduper
 	paidWork             *paidWorkLimiter
 	queueFullNotices     *queueFullNoticeGate
-	observedRoomsMu      sync.Mutex
-	observedRooms        map[string]struct{}
 }
 
 // NewService는 조립된 저장소·전송 의존성을 사용한다. 메모리 backend를 암묵 생성하지 않으며,
@@ -111,7 +106,6 @@ func NewService(
 	sessionDeps := newServiceSessionDeps(opts)
 	runtimeConfig := newServiceRuntimeConfig(opts, generator)
 	mentionDelivery := newMentionInboxDelivery(opts, runtimeConfig, logger)
-	warnIfDesignatedNamesDropped(logger, opts.DesignatedUserNames, runtimeConfig.designatedUserNames)
 	logDesignatedNameIndexBuilt(logger, runtimeConfig.designatedUserNames, runtimeConfig.designatedNameIndex)
 
 	return buildService(
@@ -171,8 +165,6 @@ func buildService(
 		serviceCommandDeps:   commandDeps,
 		servicePromptDeps:    promptDeps,
 		serviceSafetyDeps:    safetyDeps,
-		sim:                  newServiceSimDeps(opts),
-		law:                  newServiceLawDeps(opts),
 		questionStatus:       newQuestionState(opts),
 		mentionInboxDelivery: mentionDelivery,
 		escalationCtl:        newEscalationController(safetyDeps.escalation, core.metrics, core.logger),
@@ -180,7 +172,6 @@ func buildService(
 		nicknameEvents:       memberidentity.NewNicknameEventDeduper(),
 		paidWork:             newPaidWorkLimiter(defaultPaidWorkMaxWaiters, defaultPaidWorkWait),
 		queueFullNotices:     newQueueFullNoticeGate(),
-		observedRooms:        make(map[string]struct{}),
 	}
 
 	service.controllers = buildCommandControllers(service)

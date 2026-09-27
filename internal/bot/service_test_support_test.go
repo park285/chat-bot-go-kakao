@@ -25,7 +25,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-func testStructuredOutputSchemaByName(t *testing.T, name string) map[string]any {
+func testBotStructuredOutputSchema(t *testing.T) map[string]any {
 	t.Helper()
 
 	store, err := prompt.NewSchemaStoreFromDir(filepath.Join("..", "..", "configs", "schemas"))
@@ -33,9 +33,9 @@ func testStructuredOutputSchemaByName(t *testing.T, name string) map[string]any 
 		t.Fatalf("NewSchemaStoreFromDir() error = %v", err)
 	}
 
-	schema, err := store.Load(name)
+	schema, err := store.Load("bot")
 	if err != nil {
-		t.Fatalf("Load(%s schema) error = %v", name, err)
+		t.Fatalf("Load(bot schema) error = %v", err)
 	}
 
 	return schema
@@ -60,10 +60,7 @@ func testStructuredOutputRenderer(t *testing.T) *botresponse.Renderer {
 func applyStructuredOutputTestOptions(t *testing.T, opts *Options) {
 	t.Helper()
 
-	opts.StructuredOutputsEnabled = true
-	opts.StructuredOutputSchema = testStructuredOutputSchemaByName(t, "bot")
-	opts.StructuredOutputLawSchema = testStructuredOutputSchemaByName(t, "law")
-	opts.StructuredOutputSimSchema = testStructuredOutputSchemaByName(t, "sim")
+	opts.StructuredOutputSchema = testBotStructuredOutputSchema(t)
 	opts.StructuredOutputRenderer = testStructuredOutputRenderer(t)
 }
 
@@ -72,7 +69,7 @@ func structuredAnswerPayload(t *testing.T, answerBody string) string {
 
 	payload, err := jsonv2.Marshal(map[string]any{
 		"response_mode": testActionAnswer, "answer_body": answerBody, "artifact": nil,
-		"search_status": "not_applicable", "sources": []any{},
+		"sources": []any{},
 	})
 	if err != nil {
 		t.Fatalf("marshal structured answer: %v", err)
@@ -91,6 +88,11 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 	t.Helper()
 	applyTestWorkerOptions(&opts)
 	applyTestMemoryStores(&opts)
+
+	// 질문 답변은 structured output 한 경로만 쓰므로 Service는 schema와 renderer를 항상 요구한다.
+	if opts.StructuredOutputSchema == nil && opts.StructuredOutputRenderer == nil {
+		applyStructuredOutputTestOptions(t, &opts)
+	}
 
 	if opts.MarkdownReplier == nil {
 		opts.MarkdownReplier = testMarkdownReplierAdapter{replier: replier}
@@ -148,14 +150,6 @@ func applyTestCommandWorkerOptions(opts *Options) {
 
 	if opts.CommandImageJobTimeout == 0 {
 		opts.CommandImageJobTimeout = 135 * time.Second
-	}
-
-	if opts.CommandLawJobTimeout == 0 {
-		opts.CommandLawJobTimeout = 90 * time.Second
-	}
-
-	if opts.CommandSimJobTimeout == 0 {
-		opts.CommandSimJobTimeout = 90 * time.Second
 	}
 
 	if opts.CommandStockJobTimeout == 0 {
@@ -251,10 +245,9 @@ func withAdminOptions(opts Options) Options {
 		RoomIDs:    []string{testAdminRoom},
 		Authorizer: admin.NewAuthorizer("secret", []string{"admin-1", testViewerID, testOperatorID}, map[string]string{testViewerID: "viewer", testOperatorID: "operator"}, httputil.NewFixedWindowRateLimiter(10, time.Minute, httputil.FixedWindowOptions{})),
 		Runtime: admin.RuntimeSummary{
-			MetricsEnabled:  true,
-			GuardEnabled:    true,
-			SessionMaxTurns: 12,
-			Transport:       "h3",
+			MetricsEnabled: true,
+			GuardEnabled:   true,
+			Transport:      "h3",
 		},
 		DependencyStatus: func(context.Context) (admin.DependencyStatus, []string) {
 			return admin.DependencyStatus{Valkey: true, Iris: true}, nil

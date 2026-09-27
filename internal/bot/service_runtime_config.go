@@ -19,7 +19,6 @@ type serviceRuntimeConfig struct {
 	streamNotifyFirstDelay       time.Duration
 	streamNotifySecondDelay      time.Duration
 	sessionAppendTimeout         time.Duration
-	lawKeywordExtractionTimeout  time.Duration
 	bannedUserIDs                map[string]struct{}
 	bannedRoomIDs                map[string]struct{}
 	designatedUserNames          map[string]map[string]string
@@ -27,7 +26,6 @@ type serviceRuntimeConfig struct {
 	nicknameHistoryDisplayLimits map[string]map[string]int
 	imageQuotaExemptRooms        map[string]struct{}
 	imageQuotaExemptUsers        map[string]struct{}
-	imageThreadGraftReady        bool
 	nativeWebSearchEnabled       bool
 	webSearchGrounder            websearch.Grounder
 	webSearchGroundingTimeout    time.Duration
@@ -38,8 +36,6 @@ type managedWorkerPolicy struct {
 	commandCleanupTimeout     time.Duration
 	commandAskJobTimeout      time.Duration
 	commandImageJobTimeout    time.Duration
-	commandLawJobTimeout      time.Duration
-	commandSimJobTimeout      time.Duration
 	commandStockJobTimeout    time.Duration
 	drawJobTimeout            time.Duration
 	drawMaxQueueAge           time.Duration
@@ -63,8 +59,6 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 			commandCleanupTimeout:     opts.CommandCleanupTimeout,
 			commandAskJobTimeout:      opts.CommandAskJobTimeout,
 			commandImageJobTimeout:    opts.CommandImageJobTimeout,
-			commandLawJobTimeout:      opts.CommandLawJobTimeout,
-			commandSimJobTimeout:      opts.CommandSimJobTimeout,
 			commandStockJobTimeout:    opts.CommandStockJobTimeout,
 			drawJobTimeout:            opts.DrawJobTimeout,
 			drawMaxQueueAge:           opts.DrawMaxQueueAge,
@@ -78,7 +72,6 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		streamNotifyFirstDelay:       positiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),
 		streamNotifySecondDelay:      positiveDuration(opts.StreamNotifySecondDelay, 40*time.Second),
 		sessionAppendTimeout:         opts.SessionAppendTimeout,
-		lawKeywordExtractionTimeout:  opts.LawKeywordExtractionTimeout,
 		bannedUserIDs:                normalizeUserIDSet(opts.BannedUserIDs),
 		bannedRoomIDs:                normalizeRoomIDSet(opts.BannedRoomIDs),
 		designatedUserNames:          designatedUserNames,
@@ -86,7 +79,6 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		nicknameHistoryDisplayLimits: normalizeRoomScopedUserIntMap(opts.NicknameHistoryDisplayLimits),
 		imageQuotaExemptRooms:        normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
 		imageQuotaExemptUsers:        normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),
-		imageThreadGraftReady:        opts.ImageThreadGraftReady,
 		nativeWebSearchEnabled:       opts.NativeWebSearchEnabled,
 		webSearchGrounder:            opts.WebSearchGrounder,
 		webSearchGroundingTimeout:    opts.webSearchGroundingBudget(),

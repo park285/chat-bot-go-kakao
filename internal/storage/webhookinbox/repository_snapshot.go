@@ -7,37 +7,6 @@ import (
 	"time"
 )
 
-func (r *Repository) ReadBacklogSnapshot(ctx context.Context) (BacklogSnapshot, error) {
-	if r == nil || r.pool == nil {
-		return BacklogSnapshot{}, errors.New("webhook inbox repository unavailable")
-	}
-
-	var (
-		snapshot           BacklogSnapshot
-		oldestSeconds      float64
-		oldestRetrySeconds float64
-		oldestDeadSeconds  float64
-	)
-
-	if err := r.pool.QueryRow(ctx, queryReadBacklogSnapshot).Scan(
-		&snapshot.Pending,
-		&snapshot.Processing,
-		&oldestSeconds,
-		&snapshot.Dead,
-		&oldestRetrySeconds,
-		&oldestDeadSeconds,
-		&snapshot.UnresolvedDead,
-	); err != nil {
-		return BacklogSnapshot{}, fmt.Errorf("read webhook inbox backlog snapshot: %w", err)
-	}
-
-	snapshot.OldestAge = backlogAge(oldestSeconds)
-	snapshot.OldestRetryAge = backlogAge(oldestRetrySeconds)
-	snapshot.OldestDeadAge = backlogAge(oldestDeadSeconds)
-
-	return snapshot, nil
-}
-
 func (r *Repository) ReadReadySnapshot(ctx context.Context) (ReadySnapshot, error) {
 	if r == nil || r.pool == nil {
 		return ReadySnapshot{}, errors.New("webhook inbox repository unavailable")

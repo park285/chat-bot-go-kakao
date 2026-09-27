@@ -11,8 +11,6 @@ import (
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/skill"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
-	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -63,7 +61,7 @@ func TestBuildBotOptionsMapsQuestionStatusConfig(t *testing.T) {
 		AIUsagePruneTimeout:         3 * time.Second,
 	}
 
-	options := buildBotOptions(t.Context(), &botBuildInput{Cfg: cfg}, &botCoreDeps{}, false, structuredOutputRuntime{})
+	options := buildBotOptions(t.Context(), &botBuildInput{Cfg: cfg}, &botCoreDeps{}, structuredOutputRuntime{})
 	if options.AIUsageRetentionDays != 45 || options.QuestionStatusLookupTimeout != 750*time.Millisecond || options.AIUsageWriteTimeout != 900*time.Millisecond || options.AIUsagePruneTimeout != 3*time.Second {
 		t.Fatalf("question status options = (%d, %v, %v, %v)", options.AIUsageRetentionDays, options.QuestionStatusLookupTimeout, options.AIUsageWriteTimeout, options.AIUsagePruneTimeout)
 	}
@@ -76,7 +74,6 @@ func TestBuildBotOptionsMapsNativeWebSearch(t *testing.T) {
 		t.Context(),
 		&botBuildInput{Cfg: &config.Config{}},
 		&botCoreDeps{Boundary: boundaryClients{NativeWebSearch: true}},
-		false,
 		structuredOutputRuntime{},
 	)
 
@@ -101,70 +98,11 @@ func TestBuildBotOptionsMapsSkillRegistry(t *testing.T) {
 		t.Context(),
 		&botBuildInput{Cfg: &config.Config{}, SkillRegistry: registry},
 		&botCoreDeps{},
-		false,
 		structuredOutputRuntime{},
 	)
 
 	if options.SkillPrompts != registry {
 		t.Fatal("SkillPrompts was not mapped from bot build input")
-	}
-}
-
-func TestBuildLawOptions_MapsInput(t *testing.T) {
-	t.Parallel()
-
-	provider := &lawbot.Provider{}
-	in := &botBuildInput{
-		Cfg: &config.Config{
-			LawKeywordExtractionTimeout: 8 * time.Second,
-		},
-		LawProvider:                provider,
-		LawSystemPrompt:            "sys",
-		LawDeveloperPrompt:         "developer",
-		LawStructuredSystemPrompt:  "structured",
-		LawKeywordSystemPrompt:     "keyword system",
-		LawKeywordExtractionPrompt: "keyword",
-		LawFollowUpDeveloperPrompt: "followup",
-		LawNoResultsMsg:            "none",
-	}
-
-	got := buildLawOptions(in)
-
-	if got.LawProvider != provider {
-		t.Error("LawProvider not passed through")
-	}
-
-	if got.LawSystemPrompt != "sys" {
-		t.Errorf("LawSystemPrompt = %q, want %q", got.LawSystemPrompt, "sys")
-	}
-
-	if got.LawDeveloperPrompt != "developer" {
-		t.Errorf("LawDeveloperPrompt = %q, want %q", got.LawDeveloperPrompt, "developer")
-	}
-
-	if got.LawStructuredSystemPrompt != "structured" {
-		t.Errorf("LawStructuredSystemPrompt = %q, want %q", got.LawStructuredSystemPrompt, "structured")
-	}
-
-	if got.LawKeywordSystemPrompt != "keyword system" {
-		t.Errorf("LawKeywordSystemPrompt = %q, want %q", got.LawKeywordSystemPrompt, "keyword system")
-	}
-
-	if got.LawKeywordExtractionPrompt != "keyword" {
-		t.Errorf("LawKeywordExtractionPrompt = %q, want %q", got.LawKeywordExtractionPrompt, "keyword")
-	}
-
-	if got.LawFollowUpDeveloperPrompt != "followup" {
-		t.Errorf("LawFollowUpDeveloperPrompt = %q, want %q", got.LawFollowUpDeveloperPrompt, "followup")
-	}
-
-	if got.LawKeywordExtractionTimeout != in.Cfg.LawKeywordExtractionTimeout {
-		t.Errorf("LawKeywordExtractionTimeout = %v, want %v",
-			got.LawKeywordExtractionTimeout, in.Cfg.LawKeywordExtractionTimeout)
-	}
-
-	if got.LawNoResultsMsg != "none" {
-		t.Errorf("LawNoResultsMsg = %q, want %q", got.LawNoResultsMsg, "none")
 	}
 }
 
@@ -176,17 +114,12 @@ func TestBuildBotImageOptions_MapsDeps(t *testing.T) {
 
 	testutil.CloseOnCleanup(t, "mediaClient.Close", mediaClient.Close)
 
-	in := &botBuildInput{
-		Cfg: &config.Config{
-			ImageThreadGraftReady: true,
-		},
-	}
 	deps := &botCoreDeps{
 		Boundary: boundaryClients{IrisClient: mediaClient},
 		Image:    imageRuntime{ImageCreator: creator},
 	}
 
-	got := buildBotImageOptions(in, deps)
+	got := buildBotImageOptions(deps)
 
 	if got.ImageCreator != creator {
 		t.Error("ImageCreator not passed through")
@@ -195,50 +128,6 @@ func TestBuildBotImageOptions_MapsDeps(t *testing.T) {
 	if got.MediaClient != mediaClient {
 		t.Error("MediaClient not passed through")
 	}
-
-	if !got.ImageThreadGraftReady {
-		t.Error("ImageThreadGraftReady = false, want true")
-	}
-}
-
-func TestBuildBotSimOptions_MapsStores(t *testing.T) {
-	t.Parallel()
-
-	stateStore := simstate.NewStore(nil, time.Second, 0)
-	sessionStore := simstate.NewSessionStore(nil, time.Second, 0)
-	checkpointStore := simstate.NewStore(nil, time.Second, 0)
-	historyStore := simstate.NewHistoryStore(nil, time.Second)
-
-	deps := &botCoreDeps{
-		Sim: simStores{
-			StateStore:      stateStore,
-			SessionStore:    sessionStore,
-			CheckpointStore: checkpointStore,
-			HistoryStore:    historyStore,
-		},
-	}
-
-	got := buildBotSimOptions(deps)
-
-	if got.SimSessionStore != sessionStore {
-		t.Error("SimSessionStore not wired to session store")
-	}
-
-	if got.SimStateStore != stateStore {
-		t.Error("SimStateStore not wired to state store")
-	}
-
-	if got.SimStateSerializer != stateStore {
-		t.Error("SimStateSerializer not wired to state store")
-	}
-
-	if got.SimCheckpointStore != checkpointStore {
-		t.Error("SimCheckpointStore not wired to checkpoint store")
-	}
-
-	if got.SimHistoryStore != historyStore {
-		t.Error("SimHistoryStore not wired to history store")
-	}
 }
 
 func TestBuildBotStructuredOutputOptions_MapsRuntime(t *testing.T) {
@@ -246,36 +135,17 @@ func TestBuildBotStructuredOutputOptions_MapsRuntime(t *testing.T) {
 
 	rt := structuredOutputRuntime{
 		botSchema: map[string]any{"bot": true},
-		lawSchema: map[string]any{"law": true},
-		simSchema: map[string]any{"sim": true},
 		renderer:  &botresponse.Renderer{},
 	}
 
-	got := buildBotStructuredOutputOptions(true, rt)
-
-	if !got.StructuredOutputsEnabled {
-		t.Error("StructuredOutputsEnabled = false, want true")
-	}
+	got := buildBotStructuredOutputOptions(rt)
 
 	if got.StructuredOutputSchema["bot"] != true {
 		t.Error("StructuredOutputSchema not wired")
 	}
 
-	if got.StructuredOutputLawSchema["law"] != true {
-		t.Error("StructuredOutputLawSchema not wired")
-	}
-
-	if got.StructuredOutputSimSchema["sim"] != true {
-		t.Error("StructuredOutputSimSchema not wired")
-	}
-
 	if got.StructuredOutputRenderer == nil {
 		t.Error("StructuredOutputRenderer not wired")
-	}
-
-	disabled := buildBotStructuredOutputOptions(false, structuredOutputRuntime{})
-	if disabled.StructuredOutputsEnabled {
-		t.Error("StructuredOutputsEnabled = true, want false when disabled")
 	}
 }
 

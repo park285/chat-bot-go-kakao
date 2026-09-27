@@ -3,22 +3,18 @@ ko:
   search_status:
     web_search_used: "웹에서 확인함 · 출처 {sourceCount}개"
     web_search_no_results: "확인 가능한 웹 출처 없음"
-    web_search_error: "웹 검색 오류"
 en:
   sources_title: "Sources"
   search_status:
     web_search_used: "Checked on the web · {sourceCount} sources"
     web_search_no_results: "No verifiable web sources"
-    web_search_error: "Web search error"
 ja:
   sources_title: "出典"
   search_status:
     web_search_used: "ウェブで確認済み · 出典{sourceCount}件"
     web_search_no_results: "確認可能なウェブ出典なし"
-    web_search_error: "ウェブ検索エラー"
 zh:
   sources_title: "来源"
   search_status:
     web_search_used: "已通过网页核实 · {sourceCount}个来源"
     web_search_no_results: "没有可验证的网页来源"
-    web_search_error: "网页搜索错误"

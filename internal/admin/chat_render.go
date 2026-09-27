@@ -20,7 +20,7 @@ func RenderStatusChat(principal Principal, deps DependencyStatus, problems []str
 		fmt.Sprintf("관리자 상태: %s", status),
 		fmt.Sprintf("권한: %s (%s)", principal.UserID, principal.Role.String()),
 		fmt.Sprintf("의존성: valkey=%t iris=%t postgres=%t quotaDB=%t", deps.Valkey, deps.Iris, deps.Postgres, deps.QuotaDB),
-		fmt.Sprintf("런타임: guard=%t metrics=%t sessionMaxTurns=%d transport=%s", runtime.GuardEnabled, runtime.MetricsEnabled, runtime.SessionMaxTurns, runtime.Transport),
+		fmt.Sprintf("런타임: guard=%t metrics=%t transport=%s", runtime.GuardEnabled, runtime.MetricsEnabled, runtime.Transport),
 	}
 
 	if len(problems) == 0 {

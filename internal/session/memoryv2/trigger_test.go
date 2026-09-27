@@ -104,7 +104,7 @@ func TestShouldCompactUsesFallbackWindowForUnknownModel(t *testing.T) {
 	}
 }
 
-func TestShouldCompactNoopsWhenFallbackWindowIsZero(t *testing.T) {
+func TestShouldCompactBudgetNoopsWhenFallbackWindowIsZero(t *testing.T) {
 	t.Parallel()
 
 	policy := DefaultBudgetPolicy()
@@ -112,12 +112,39 @@ func TestShouldCompactNoopsWhenFallbackWindowIsZero(t *testing.T) {
 		LastRequestInputTokens:  999999,
 		LastRequestOutputTokens: 999999,
 		RecentReplayTokensEst:   999999,
-		OverflowFlag:            true,
 	}
 
 	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, 0))
 	if decision.ShouldCompact || decision.ContextWindow != 0 {
-		t.Fatalf("ShouldCompact() = %#v, want no-op when window is 0", decision)
+		t.Fatalf("ShouldCompact() = %#v, want budget no-op when window is 0", decision)
+	}
+
+	current := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 999999, NewContextWindowResolver(nil, 0))
+	if current.ShouldCompact || current.ContextWindow != 0 {
+		t.Fatalf("ShouldCompactCurrentInput() = %#v, want budget no-op when window is 0", current)
+	}
+}
+
+// Provider가 보고한 overflow는 window 기반 예산 판정보다 먼저 봐야 한다. Window를 모르는 모델에서
+// overflow를 무시하면 같은 세션이 압축 없이 overflow를 반복한다.
+func TestOverflowFlagCompactsBeforeUnknownWindowReturn(t *testing.T) {
+	t.Parallel()
+
+	policy := DefaultBudgetPolicy()
+	meta := &memtypes.RecentMeta{
+		LastRequestInputTokens: 1,
+		OverflowFlag:           true,
+	}
+	unknownWindow := NewContextWindowResolver(nil, 0)
+
+	decision := ShouldCompact(&policy, meta, "unknown-model", unknownWindow)
+	if !decision.ShouldCompact || decision.Reason != "overflow" || decision.ContextWindow != 0 {
+		t.Fatalf("ShouldCompact() = %#v, want overflow trigger with unknown window", decision)
+	}
+
+	current := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 1, unknownWindow)
+	if !current.ShouldCompact || current.Reason != "overflow" || current.ContextWindow != 0 {
+		t.Fatalf("ShouldCompactCurrentInput() = %#v, want overflow trigger with unknown window", current)
 	}
 }
 

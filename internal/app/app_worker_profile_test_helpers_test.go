@@ -61,8 +61,6 @@ func applyTestMemoryWorkerProfile(cfg *config.Config, workers map[string]workerc
 	cfg.CommandQueueSize = 100
 	cfg.CommandAskJobTimeout = 255 * time.Second
 	cfg.CommandImageJobTimeout = 135 * time.Second
-	cfg.CommandLawJobTimeout = 90 * time.Second
-	cfg.CommandSimJobTimeout = 90 * time.Second
 	cfg.CommandStockJobTimeout = 4 * time.Minute
 	cfg.CommandMaxQueueAge = 30 * time.Second
 	cfg.CommandCleanupTimeout = 15 * time.Second

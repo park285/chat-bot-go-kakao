@@ -61,13 +61,12 @@ func TestHandleIncomingAttachedImageAskPathCharacterization(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics, Options{})
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
-		Text:       "!질문 이 사진 뭐야",
-		RoomID:     captureTestRoomID,
-		UserID:     captureTestUserID,
-		Type:       image.ImageMessageType,
-		Attachment: `{"url":"https://dn.kakaocdn.net/x.jpg"}`,
-	})
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), withDirectImageCapability(&types.IncomingMessage{
+		Text:      "!질문 이 사진 뭐야",
+		RoomID:    "710",
+		ChatLogID: "711",
+		UserID:    captureTestUserID,
+	}, "outer-attached-image-ask"))
 
 	if metrics.askAccepted != 1 {
 		t.Fatalf("askAccepted = %d, want 1 (attached-image ask enqueued)", metrics.askAccepted)
@@ -81,19 +80,20 @@ func TestIrisMessageHandlerDirectChatAttachedImageAskPathCharacterization(t *tes
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics, Options{})
 
-	NewIrisMessageHandler(svc).HandleMessage(irisIdentityContext(t), &webhook.Message{
+	message := &webhook.Message{
 		Msg:  "!질문 이 사진 뭐야",
-		Room: captureTestRoomID,
+		Room: "720",
 		JSON: &webhook.MessageJSON{
-			Route:      testPrimaryRoute,
-			ChatID:     captureTestRoomID,
-			UserID:     captureTestUserID,
-			ChatLogID:  "direct-chat-image-log",
-			RoomType:   testRoomTypeDirectChat,
-			Type:       image.ImageMessageType,
-			Attachment: `{"url":"https://dn.kakaocdn.net/direct-chat.jpg"}`,
+			Route:     testPrimaryRoute,
+			ChatID:    "720",
+			UserID:    captureTestUserID,
+			ChatLogID: "721",
+			RoomType:  testRoomTypeDirectChat,
 		},
-	})
+	}
+	withDirectImageCapabilityJSON(message.JSON, "outer-direct-chat-image")
+
+	NewIrisMessageHandler(svc).HandleMessage(irisIdentityContext(t), message)
 
 	if metrics.askAccepted != 1 {
 		t.Fatalf("askAccepted = %d, want 1 (DirectChat attached-image ask enqueued once)", metrics.askAccepted)
@@ -108,19 +108,20 @@ func TestIrisMessageHandlerDirectChatAttachedImageAskContinuesWhenObservationSto
 	observedImages := newFailOnceObservedImageStore()
 	svc := newHotPathTestService(t, replier, metrics, Options{ObservedImageStore: observedImages})
 
-	NewIrisMessageHandler(svc).HandleMessage(irisIdentityContext(t), &webhook.Message{
+	message := &webhook.Message{
 		Msg:  "!질문 이 사진 뭐야",
-		Room: captureTestRoomID,
+		Room: "730",
 		JSON: &webhook.MessageJSON{
-			Route:      testPrimaryRoute,
-			ChatID:     captureTestRoomID,
-			UserID:     captureTestUserID,
-			ChatLogID:  "direct-chat-image-store-failure-log",
-			RoomType:   testRoomTypeDirectChat,
-			Type:       image.ImageMessageType,
-			Attachment: `{"url":"https://dn.kakaocdn.net/direct-chat-store-failure.jpg"}`,
+			Route:     testPrimaryRoute,
+			ChatID:    "730",
+			UserID:    captureTestUserID,
+			ChatLogID: "731",
+			RoomType:  testRoomTypeDirectChat,
 		},
-	})
+	}
+	withDirectImageCapabilityJSON(message.JSON, "outer-direct-chat-store-failure")
+
+	NewIrisMessageHandler(svc).HandleMessage(irisIdentityContext(t), message)
 
 	if calls := observedImages.calls(); calls != 1 {
 		t.Fatalf("observed image store calls = %d, want 1 failed best-effort attempt", calls)
@@ -138,13 +139,12 @@ func TestHandleIncomingAttachedImageNoCommandPathCharacterization(t *testing.T) 
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics, Options{})
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
-		Text:       "그냥 사진",
-		RoomID:     captureTestRoomID,
-		UserID:     captureTestUserID,
-		Type:       image.ImageMessageType,
-		Attachment: `{"url":"https://dn.kakaocdn.net/x.jpg"}`,
-	})
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), withDirectImageCapability(&types.IncomingMessage{
+		Text:      "그냥 사진",
+		RoomID:    "740",
+		ChatLogID: "741",
+		UserID:    captureTestUserID,
+	}, "outer-attached-image-no-command"))
 
 	if metrics.askAccepted != 0 {
 		t.Fatalf("askAccepted = %d, want 0 (no command on attached image)", metrics.askAccepted)
@@ -167,7 +167,7 @@ func TestHandleIncomingReferencedImageAskPathCharacterization(t *testing.T) {
 		RoomID:      captureTestRoomID,
 		UserID:      captureTestUserID,
 		Type:        image.ReplyMessageType,
-		Attachment:  `{"src_type":"image","src_url":"https://dn.kakaocdn.net/ref.jpg"}`,
+		Attachment:  `{"src_type":"2","src_attachment":"{\"url\":\"https://dn.kakaocdn.net/ref.jpg\"}"}`,
 		ThreadID:    captureTestThreadID,
 		ThreadScope: 2,
 	})
@@ -245,7 +245,7 @@ func TestHandleIncomingReferencedImageNonCommandFallsThroughCharacterization(t *
 		RoomID:      captureTestRoomID,
 		UserID:      captureTestUserID,
 		Type:        image.ReplyMessageType,
-		Attachment:  `{"src_type":"image","src_url":"https://dn.kakaocdn.net/ref.jpg"}`,
+		Attachment:  `{"src_type":"2","src_attachment":"{\"url\":\"https://dn.kakaocdn.net/ref.jpg\"}"}`,
 		ThreadID:    captureTestThreadID,
 		ThreadScope: 2,
 	})

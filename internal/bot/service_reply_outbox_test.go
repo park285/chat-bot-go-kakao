@@ -65,7 +65,6 @@ func (s *confirmedFileReplyStub) SendFileReplyConfirmed(_ context.Context, comma
 
 type blockFailOutbox struct{}
 
-func (blockFailOutbox) Record(context.Context, string, string, int64) error { return nil }
 func (blockFailOutbox) Get(context.Context, string) (usage.DailyUsage, error) {
 	return usage.DailyUsage{}, nil
 }

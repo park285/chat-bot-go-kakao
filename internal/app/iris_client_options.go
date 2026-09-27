@@ -14,10 +14,9 @@ func irisClientOptionsFromConfig(
 	ctx context.Context,
 	cfg *config.Config,
 	logger *slog.Logger,
-	botToken string,
 	extra ...iris.ClientOption,
 ) ([]iris.ClientOption, error) {
-	options, err := config.IrisClientOptions(ctx, cfg, logger, botToken, extra...)
+	options, err := config.IrisClientOptions(ctx, cfg, logger, extra...)
 	if err != nil {
 		return nil, fmt.Errorf("build iris client options: %w", err)
 	}

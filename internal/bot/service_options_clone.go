@@ -21,8 +21,6 @@ func cloneServiceOptions(opts *Options) *Options {
 	clone.MentionInboxDisabledRoomIDs = slices.Clone(opts.MentionInboxDisabledRoomIDs)
 	clone.MentionInboxDisabledUserIDs = slices.Clone(opts.MentionInboxDisabledUserIDs)
 	clone.StructuredOutputSchema = cloneStructuredSchema(opts.StructuredOutputSchema)
-	clone.StructuredOutputLawSchema = cloneStructuredSchema(opts.StructuredOutputLawSchema)
-	clone.StructuredOutputSimSchema = cloneStructuredSchema(opts.StructuredOutputSimSchema)
 
 	if opts.Admin != nil {
 		admin := *opts.Admin

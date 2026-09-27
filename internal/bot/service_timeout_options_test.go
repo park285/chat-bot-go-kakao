@@ -39,6 +39,7 @@ func TestWithDefaultOptionsPreservesValidExplicitAskBudget(t *testing.T) {
 		CommandAskJobTimeout:    explicit,
 	})
 	applyTestWorkerOptions(got)
+	applyStructuredOutputTestOptions(t, got)
 
 	if got.CommandAskJobTimeout != explicit {
 		t.Fatalf("explicit CommandAskJobTimeout = %v, want %v", got.CommandAskJobTimeout, explicit)
@@ -122,6 +123,34 @@ func TestValidateServiceOptionsRejectsTypedNilMediaClient(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "media client must not be a typed nil") {
 		t.Fatalf("validateServiceOptions() error = %v, want typed nil rejection", err)
+	}
+}
+
+// TestValidateServiceOptionsRequiresStructuredOutputAssets는 질문 답변의 유일한 경로인 structured output의 schema와
+// renderer가 flag 없이 항상 필수인지 고정한다(DEC-20260926-chatbotgo-rollout-flags-retirement).
+func TestValidateServiceOptionsRequiresStructuredOutputAssets(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name  string
+		apply func(*Options)
+		want  string
+	}{
+		{name: "schema", apply: func(opts *Options) { opts.StructuredOutputSchema = nil }, want: "structured output schema is required"},
+		{name: "renderer", apply: func(opts *Options) { opts.StructuredOutputRenderer = nil }, want: "structured output renderer is required"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			opts := withDefaultOptions(&Options{MarkdownReplier: &stubMarkdownReplier{}})
+			applyTestWorkerOptions(opts)
+			applyStructuredOutputTestOptions(t, opts)
+			test.apply(opts)
+
+			if err := validateServiceOptions(opts); err == nil || err.Error() != test.want {
+				t.Fatalf("validateServiceOptions() error = %v, want %q", err, test.want)
+			}
+		})
 	}
 }
 

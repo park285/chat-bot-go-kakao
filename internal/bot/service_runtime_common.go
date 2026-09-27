@@ -18,8 +18,8 @@ func (r serviceRuntime) AcquireUserLock(ctx context.Context, meta *types.Message
 	return r.acquireUserLock(ctx, meta, scope, ttl)
 }
 
-func (r serviceRuntime) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) {
-	(answerpipeline.Controller{Deps: answerDepsVal(r.Service)}).FinalizeAnswer(ctx, meta, promptText, answer, usage, model)
+func (r serviceRuntime) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) bool {
+	return (answerpipeline.Controller{Deps: answerDepsVal(r.Service)}).FinalizeAnswer(ctx, meta, promptText, answer, usage, model)
 }
 
 func (r serviceRuntime) HandleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error) {
@@ -80,10 +80,6 @@ func (r serviceRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.Mes
 
 func (r serviceRuntime) SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string) {
 	r.sendResponseMention(ctx, meta, failureLog)
-}
-
-func (r serviceRuntime) ShouldUseStructuredOutputs(commandKind parse.CommandKind) bool {
-	return r.shouldUseStructuredOutputs(commandKind)
 }
 
 func (r serviceRuntime) StructuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat {

@@ -10,10 +10,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
-func (s Controller) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answerText string, usage cliproxy.TokenUsage, model string) {
+// FinalizeAnswer는 pipeline 밖에서 이미 보낸 답변을 세션에 기록하고 성공 여부를 돌려준다.
+// 실패 원인 로그와 metric은 writer가 남기며, 호출자는 false를 버리지 않고 자기 문맥으로 기록한다.
+func (s Controller) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answerText string, usage cliproxy.TokenUsage, model string) bool {
 	writer := finalization.New(s.Deps.Sessions, s.Deps.MetadataRepo, s.Deps.Metrics, s.Deps.Logger, s.Deps.SessionAppendTimeout)
 
-	_ = writer.Finalize(ctx, meta, promptText, answerText, usage, model)
+	return writer.Finalize(ctx, meta, promptText, answerText, usage, model)
 }
 
 func (s Controller) RunWithProgressNotifiers(

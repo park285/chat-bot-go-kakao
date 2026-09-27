@@ -37,7 +37,7 @@ func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendPara
 		return appliedMeta, nil
 	}
 
-	snapshot, err := r.LoadOrMigrate(ctx, params.SID)
+	snapshot, err := r.Load(ctx, params.SID)
 	if err != nil {
 		return memtypes.RecentMeta{}, fmt.Errorf("load session before append: %w", err)
 	}
@@ -118,7 +118,7 @@ func (r *ValkeyRepository) runAppendExchangeTransaction(
 
 		if !pinned {
 			// 번들 일부만 갱신하면 CommitCompaction만 손대는 state/meta/segments가 먼저 만료되고,
-			// LoadOrMigrate가 그 세션을 압축된 적 없는 세션으로 읽어 오류 없이 빈 상태를 돌려준다.
+			// Load가 그 세션을 압축된 적 없는 세션으로 읽어 오류 없이 빈 상태를 돌려준다.
 			for _, key := range SessionBundleKeys(params.SID) {
 				commands = append(commands, builder.Expire().Key(key).Seconds(int64(params.TTLSeconds)).Build())
 			}

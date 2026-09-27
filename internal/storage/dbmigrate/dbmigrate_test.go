@@ -57,6 +57,7 @@ func TestManifestOrder(t *testing.T) {
 		"0039_question_reply_notice_kind.sql",
 		"0040_admin_ai_observations.sql",
 		"0041_irisdurable_inbox.sql",
+		"0042_revoke_public_session_binding_execute.sql",
 	}
 
 	if len(got) != len(want) {
@@ -108,7 +109,7 @@ func TestApplyIdempotent(t *testing.T) {
 		t.Fatalf("first Apply() error = %v", err)
 	}
 
-	first, err := dbtest.SchemaSnapshot(ctx, db, "public")
+	first, err := dbtest.SchemaSnapshot(ctx, db)
 	if err != nil {
 		t.Fatalf("first snapshot error = %v", err)
 	}
@@ -117,7 +118,7 @@ func TestApplyIdempotent(t *testing.T) {
 		t.Fatalf("second Apply() error = %v", err)
 	}
 
-	second, err := dbtest.SchemaSnapshot(ctx, db, "public")
+	second, err := dbtest.SchemaSnapshot(ctx, db)
 	if err != nil {
 		t.Fatalf("second snapshot error = %v", err)
 	}
@@ -136,7 +137,6 @@ func TestRequiredSchemaVerifiersCoverDurableRuntime(t *testing.T) {
 	runtimeQuery := string(runtimeRaw)
 
 	for _, fragment := range []string{
-		"chatbotgo_observed_rooms",
 		"chat_summary_cursors",
 		"image_quota_usage",
 		"nickname_projection_events",

@@ -41,9 +41,7 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 			CacheKey:       promptCacheKey(meta),
 			AllowWebSearch: false,
 			Model:          s.imageAnswerModel(),
-		}
-		if s.shouldUseStructuredOutputs(parse.CommandAskImage) {
-			req.ResponseFormat = s.structuredResponseFormat(parse.CommandAskImage)
+			ResponseFormat: s.structuredResponseFormat(parse.CommandAskImage),
 		}
 
 		return ac.RunWithProgressNotifiers(ctx, meta, func() (cliproxy.CompletionResult, error) {

@@ -20,10 +20,6 @@ type LookupClient interface {
 	SearchNicknameByExact(ctx context.Context, roomID, nickname string) ([]NicknameLookupResult, error)
 }
 
-type ObservedRoomStore interface {
-	ObserveRoom(ctx context.Context, roomID string) error
-}
-
 type NicknameMember struct {
 	UserID   string
 	Nickname string

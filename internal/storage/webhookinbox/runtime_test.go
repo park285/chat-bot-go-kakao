@@ -19,21 +19,22 @@ import (
 )
 
 type fakeStore struct {
-	mu           sync.Mutex
-	admitted     []*webhook.Message
-	claims       [][]Item
-	claimLimits  []int
-	succeeded    []Item
-	retried      []Item
-	retryDetails []string
-	stale        []Item
-	released     []Item
-	backlog      BacklogSnapshot
-	backlogReads int
-	admitErr     error
-	resultReady  chan struct{}
-	retryCtx     chan retryContextState
-	succeedWait  <-chan struct{}
+	mu            sync.Mutex
+	admitted      []*webhook.Message
+	claims        [][]Item
+	claimLimits   []int
+	succeeded     []Item
+	retried       []Item
+	retryDetails  []string
+	stale         []Item
+	released      []Item
+	backlog       BacklogSnapshot
+	activeReads   int
+	terminalReads int
+	admitErr      error
+	resultReady   chan struct{}
+	retryCtx      chan retryContextState
+	succeedWait   <-chan struct{}
 }
 
 type retryContextState struct {
@@ -164,13 +165,31 @@ func (s *fakeStore) PruneTerminalBefore(context.Context, time.Time, int) (int64,
 	return 0, nil
 }
 
-func (s *fakeStore) ReadBacklogSnapshot(context.Context) (BacklogSnapshot, error) {
+func (s *fakeStore) ReadActiveBacklogSnapshot(context.Context) (ActiveBacklogSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.backlogReads++
+	s.activeReads++
 
-	return s.backlog, nil
+	return ActiveBacklogSnapshot{
+		Pending:        s.backlog.Pending,
+		Processing:     s.backlog.Processing,
+		OldestAge:      s.backlog.OldestAge,
+		OldestRetryAge: s.backlog.OldestRetryAge,
+	}, nil
+}
+
+func (s *fakeStore) ReadTerminalBacklogSnapshot(context.Context) (TerminalBacklogSnapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.terminalReads++
+
+	return TerminalBacklogSnapshot{
+		Dead:           s.backlog.Dead,
+		UnresolvedDead: s.backlog.UnresolvedDead,
+		OldestDeadAge:  s.backlog.OldestDeadAge,
+	}, nil
 }
 
 func (s *fakeStore) ReadReadySnapshot(context.Context) (ReadySnapshot, error) {
@@ -412,8 +431,8 @@ func TestRuntimeRefreshesBacklogAtBoundedCadence(t *testing.T) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 
-	if store.backlogReads != 2 {
-		t.Fatalf("ReadBacklogSnapshot() calls = %d, want initial and one interval refresh", store.backlogReads)
+	if store.activeReads != 2 || store.terminalReads != 1 {
+		t.Fatalf("snapshot reads active=%d terminal=%d, want 2/1 within one terminal interval", store.activeReads, store.terminalReads)
 	}
 }
 

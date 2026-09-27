@@ -1,8 +1,6 @@
 package draw
 
 import (
-	"context"
-	"strconv"
 	"strings"
 
 	stringutil "github.com/park285/shared-go/v2/pkg/stringutil"
@@ -18,14 +16,6 @@ const (
 	messageRoleUser      = "user"
 	messageRoleAssistant = "assistant"
 )
-
-func replyContext(ctx context.Context) context.Context {
-	if ctx == nil {
-		return context.Background()
-	}
-
-	return ctx
-}
 
 func imageReplyRequestID(meta *types.MessageContext, payload string) string {
 	if meta == nil {
@@ -47,21 +37,9 @@ func imageReplyRequestID(meta *types.MessageContext, payload string) string {
 	return strings.Join(parts, ":")
 }
 
+// replyDedupSeed는 draw 이미지 reply의 dedup seed로 canonical message ID만 쓴다. 값이 없으면 빈 seed이고,
+// 빈 clientRequestId는 전송 경계(image.SendWithClientRequestIDReissue)에서 거절된다. 이전의 chatLogID와
+// room·user·thread 합성("fb") 폴백은 stack-audit 2026-09-26(T17)에서 삭제했다.
 func replyDedupSeed(meta *types.MessageContext) string {
-	if chatLogID := strings.TrimSpace(meta.ChatLogID); chatLogID != "" {
-		return chatLogID
-	}
-
-	roomID := strings.TrimSpace(meta.RoomID)
-	if roomID == "" {
-		return ""
-	}
-
-	return strings.Join([]string{
-		"fb",
-		roomID,
-		strings.TrimSpace(meta.UserID),
-		strings.TrimSpace(meta.ThreadID),
-		strconv.Itoa(meta.ThreadScope),
-	}, "\x1f")
+	return strings.TrimSpace(meta.CanonicalMessageID)
 }

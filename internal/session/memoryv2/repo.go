@@ -14,7 +14,7 @@ import (
 var errRepositoryUnavailable = errors.New("session memory v2 repository unavailable")
 
 type Repository interface {
-	LoadOrMigrate(ctx context.Context, sid string) (memtypes.Snapshot, error)
+	Load(ctx context.Context, sid string) (memtypes.Snapshot, error)
 	AppendExchange(ctx context.Context, params AppendParams) (memtypes.RecentMeta, error)
 	RemoveAppliedExchange(ctx context.Context, sid, idempotencyKey string) error
 	CommitCompaction(ctx context.Context, params CommitParams) (memtypes.Snapshot, error)

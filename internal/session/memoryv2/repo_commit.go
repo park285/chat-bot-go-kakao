@@ -85,7 +85,7 @@ func (r *ValkeyRepository) CommitCompaction(ctx context.Context, params CommitPa
 		return memtypes.Snapshot{}, fmt.Errorf("commit compaction transaction: %w", txErr)
 	}
 
-	snapshot, err := r.LoadOrMigrate(ctx, params.SID)
+	snapshot, err := r.Load(ctx, params.SID)
 	if err != nil {
 		return memtypes.Snapshot{}, fmt.Errorf("reload snapshot after commit: %w", err)
 	}

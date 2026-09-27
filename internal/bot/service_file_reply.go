@@ -25,7 +25,7 @@ func SendFileReply(ctx context.Context, service *Service, command types.FileRepl
 		return fmt.Errorf("resolve bot file replier: %w", err)
 	}
 
-	if err := replier.SendFileReply(nonNilContext(ctx), command); err != nil {
+	if err := replier.SendFileReply(ctx, command); err != nil {
 		return fmt.Errorf("send bot file reply: %w", err)
 	}
 
@@ -39,7 +39,7 @@ func SendFilePathReply(ctx context.Context, service *Service, command types.File
 		return fmt.Errorf("resolve bot file path replier: %w", err)
 	}
 
-	if err := replier.SendFilePathReply(nonNilContext(ctx), command); err != nil {
+	if err := replier.SendFilePathReply(ctx, command); err != nil {
 		return fmt.Errorf("send bot file path reply: %w", err)
 	}
 

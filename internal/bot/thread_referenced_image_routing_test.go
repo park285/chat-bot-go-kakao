@@ -36,12 +36,11 @@ func TestThreadResolvedReferenceBlockedByGateSkipsDrawState(t *testing.T) {
 		allowGuard{},
 		&stubMetrics{},
 		Options{
-			BannedUserIDs:         []string{userID},
-			ImageCreator:          creator,
-			ImageReplier:          &referencedImageRoutingImageReplier{},
-			ObservedImageStore:    imageobserved.NewInMemoryStore(),
-			DrawStateStore:        drawStates,
-			ImageThreadGraftReady: true,
+			BannedUserIDs:      []string{userID},
+			ImageCreator:       creator,
+			ImageReplier:       &referencedImageRoutingImageReplier{},
+			ObservedImageStore: imageobserved.NewInMemoryStore(),
+			DrawStateStore:     drawStates,
 		},
 	)
 
@@ -95,11 +94,10 @@ func TestThreadResolvedReferenceWithoutDrawStateUsesRootURL(t *testing.T) {
 		allowGuard{},
 		&stubMetrics{},
 		Options{
-			ImageCreator:          creator,
-			ImageReplier:          imageReplier,
-			ObservedImageStore:    observed,
-			DrawStateStore:        drawStates,
-			ImageThreadGraftReady: true,
+			ImageCreator:       creator,
+			ImageReplier:       imageReplier,
+			ObservedImageStore: observed,
+			DrawStateStore:     drawStates,
 		},
 	)
 

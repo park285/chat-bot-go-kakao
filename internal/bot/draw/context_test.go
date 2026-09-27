@@ -6,14 +6,14 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func TestReplyClientRequestIDFallbackWhenNoChatLogID(t *testing.T) {
+func TestImageReplyRequestIDUsesCanonicalMessageIDOnly(t *testing.T) {
 	t.Parallel()
 
-	base := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
+	base := &types.MessageContext{CanonicalMessageID: "canonical-draw-1", RoomID: testRoomID, UserID: testUserID, ChatLogID: "3796822474849894401"}
 
 	first := imageReplyRequestID(base, "payload-a")
 	if first == "" {
-		t.Fatal("fallback clientRequestID is empty, want dedup id when chatLogId absent")
+		t.Fatal("clientRequestID is empty, want canonical-message dedup id")
 	}
 
 	if second := imageReplyRequestID(base, "payload-a"); second != first {
@@ -24,18 +24,42 @@ func TestReplyClientRequestIDFallbackWhenNoChatLogID(t *testing.T) {
 		t.Fatalf("clientRequestID = %q, want payload-sensitive id", first)
 	}
 
-	otherUser := &types.MessageContext{RoomID: testRoomID, UserID: "user-2", ThreadID: testThreadID}
-	if imageReplyRequestID(otherUser, "payload-a") == first {
-		t.Fatal("distinct user produced same dedup id, want user-distinct fallback")
+	redelivered := &types.MessageContext{CanonicalMessageID: "canonical-draw-1", RoomID: testRoomID, UserID: testUserID, ChatLogID: "3796822474849894999"}
+	if got := imageReplyRequestID(redelivered, "payload-a"); got != first {
+		t.Fatalf("clientRequestID = %q, want canonical-only %q regardless of chatLogId", got, first)
 	}
 
-	withChatLog := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ChatLogID: "3796822474849894401"}
-	if imageReplyRequestID(withChatLog, "payload-a") == first {
-		t.Fatal("fallback id collided with chatLogId-based id, want namespace separation")
+	other := &types.MessageContext{CanonicalMessageID: "canonical-draw-2", RoomID: testRoomID, UserID: testUserID, ChatLogID: "3796822474849894401"}
+	if imageReplyRequestID(other, "payload-a") == first {
+		t.Fatal("distinct canonical messages produced the same dedup id")
+	}
+}
+
+// TestImageReplyRequestIDRequiresCanonicalMessageID는 chatLogID 또는 room·user·thread 합성 seed로
+// 식별자를 만들던 폴백이 없어졌는지 고정한다. 빈 식별자는 전송 경계에서 거절된다.
+func TestImageReplyRequestIDRequiresCanonicalMessageID(t *testing.T) {
+	t.Parallel()
+
+	for name, meta := range map[string]*types.MessageContext{
+		"chat log only":        {RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ChatLogID: "3796822474849894401"},
+		"room user and thread": {RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID},
+	} {
+		if id := imageReplyRequestID(meta, "payload-a"); id != "" {
+			t.Fatalf("%s: clientRequestID = %q without canonical message ID, want empty", name, id)
+		}
+	}
+}
+
+func TestBatchClientRequestIDRequiresEveryCommandIdentity(t *testing.T) {
+	t.Parallel()
+
+	complete := []types.ImageReplyCommand{{ClientRequestID: "chatbotgo:a:image:1"}, {ClientRequestID: "chatbotgo:a:image:2"}}
+	if BatchClientRequestID(complete) == "" {
+		t.Fatal("BatchClientRequestID() is empty for commands that all carry identity")
 	}
 
-	noRoom := &types.MessageContext{UserID: testUserID}
-	if id := imageReplyRequestID(noRoom, "payload-a"); id != "" {
-		t.Fatalf("clientRequestID = %q with no room/chatLogId, want empty (no-dedup)", id)
+	partial := []types.ImageReplyCommand{{ClientRequestID: "chatbotgo:a:image:1"}, {}}
+	if got := BatchClientRequestID(partial); got != "" {
+		t.Fatalf("BatchClientRequestID() = %q with a command missing identity, want empty", got)
 	}
 }

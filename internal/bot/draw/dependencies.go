@@ -107,14 +107,13 @@ type Runtime interface {
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	ImageLockTimeout() time.Duration
 	RejectIfBanned(meta *types.MessageContext) bool
-	SkipThreadedImageIfGraftNotReady(meta *types.MessageContext) bool
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	ObserveIgnoredCommand()
 	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
 	NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
 	SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string)
 	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
-	FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string)
+	FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) bool
 	LogImageDownloadFailure(userID string, err error, imageURL string)
 	IsImageQuotaExemptRoom(meta *types.MessageContext) bool
 	IsImageQuotaExemptUser(meta *types.MessageContext) bool

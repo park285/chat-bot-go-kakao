@@ -2,7 +2,6 @@ package webhookinbox
 
 import (
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -90,106 +89,6 @@ func TestRepositoryClaimReportsDecodeFailuresAsDeadLetters(t *testing.T) {
 	}
 
 	assertInboxStatusCount(t, db, "dead", 1)
-}
-
-func TestRepositoryBacklogSnapshotSeparatesDeadFromBacklog(t *testing.T) {
-	repo, db := newTestRepository(t)
-	admitTransitionRows(t, repo, "dead-row", "retry-row", "pending-row")
-
-	claim, err := repo.Claim(t.Context(), 2)
-	if err != nil || len(claim.Items) != 2 {
-		t.Fatalf("Claim() items=%d error=%v, want 2", len(claim.Items), err)
-	}
-
-	items := indexTransitionItems(claim.Items)
-
-	if _, markErr := repo.MarkRetry(t.Context(), items["dead-row"], string(JobOutcomePermanentFailure), time.Now(), 6); markErr != nil {
-		t.Fatalf("MarkRetry(dead) error = %v", markErr)
-	}
-
-	if _, markErr := repo.MarkRetry(t.Context(), items["retry-row"], "failed", time.Now().Add(time.Hour), 6); markErr != nil {
-		t.Fatalf("MarkRetry(retry) error = %v", markErr)
-	}
-
-	ageBacklogRows(t, db)
-
-	snapshot, err := repo.ReadBacklogSnapshot(t.Context())
-	if err != nil {
-		t.Fatalf("ReadBacklogSnapshot() error = %v", err)
-	}
-
-	assertBacklogSnapshot(t, snapshot)
-}
-
-func TestRepositoryBacklogSnapshotUsesPartialCoveringIndex(t *testing.T) {
-	_, db := newTestRepository(t)
-
-	if _, err := db.Exec(t.Context(), `
-		INSERT INTO iris_webhook_inbox (
-			scope, message_id, ordering_key, payload, status, terminal_at
-		)
-		SELECT 'chatbotgo', 'terminal-' || value, 'room:terminal', '{}'::jsonb, 'completed', NOW()
-		FROM generate_series(1, 20000) AS value`); err != nil {
-		t.Fatalf("seed terminal rows: %v", err)
-	}
-
-	seedSnapshotActiveRows(t, db)
-
-	if _, err := db.Exec(t.Context(), `ANALYZE iris_webhook_inbox`); err != nil {
-		t.Fatalf("analyze iris_webhook_inbox: %v", err)
-	}
-
-	rows, err := db.Query(t.Context(), `EXPLAIN (COSTS OFF) `+queryReadBacklogSnapshot)
-	if err != nil {
-		t.Fatalf("explain backlog snapshot: %v", err)
-	}
-
-	defer rows.Close()
-
-	var plan strings.Builder
-
-	for rows.Next() {
-		var line string
-
-		if scanErr := rows.Scan(&line); scanErr != nil {
-			t.Fatalf("scan explain plan: %v", scanErr)
-		}
-
-		plan.WriteString(line)
-		plan.WriteByte('\n')
-	}
-
-	if rows.Err() != nil {
-		t.Fatalf("iterate explain plan: %v", rows.Err())
-	}
-
-	if !strings.Contains(plan.String(), "Index Only Scan using idx_chatbot_inbox_backlog") {
-		t.Fatalf("backlog snapshot plan did not use covering index:\n%s", plan.String())
-	}
-}
-
-func assertBacklogSnapshot(t *testing.T, snapshot BacklogSnapshot) {
-	t.Helper()
-
-	if snapshot.Pending != 2 || snapshot.Processing != 0 {
-		t.Fatalf("ReadBacklogSnapshot() = %#v, want pending+retry=2 processing=0", snapshot)
-	}
-
-	if snapshot.Dead != 1 {
-		t.Fatalf("ReadBacklogSnapshot() dead = %d, want 1", snapshot.Dead)
-	}
-
-	if snapshot.OldestRetryAge < 2*time.Minute {
-		t.Fatalf("ReadBacklogSnapshot() oldest retry age = %v, want >= 2m", snapshot.OldestRetryAge)
-	}
-
-	if snapshot.OldestDeadAge < time.Hour {
-		t.Fatalf("ReadBacklogSnapshot() oldest dead age = %v, want >= 1h", snapshot.OldestDeadAge)
-	}
-
-	if snapshot.OldestAge < 2*time.Minute || snapshot.OldestAge > time.Hour {
-		t.Fatalf("ReadBacklogSnapshot() oldest age = %v, want backlog-only age unaffected by the dead row", snapshot.OldestAge)
-	}
 }
 
 func ageBacklogRows(t *testing.T, db *pgxpool.Pool) {

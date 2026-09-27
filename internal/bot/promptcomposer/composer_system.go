@@ -34,12 +34,8 @@ func (c *Composer) appendAnswerGuidance(messages []cliproxy.Message) ([]cliproxy
 	return append(messages, cliproxy.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(guidance)}), nil
 }
 
-func (c *Composer) answerGuidancePromptKey(suffix string) string {
-	if c != nil && c.structuredOutputsEnabled {
-		return "bot.structured.developer_guidance." + suffix
-	}
-
-	return "bot.developer_guidance." + suffix
+func (*Composer) answerGuidancePromptKey(suffix string) string {
+	return "bot.structured.developer_guidance." + suffix
 }
 
 func (c *Composer) requiredPromptStatic(key string) string {

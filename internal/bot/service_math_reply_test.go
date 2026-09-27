@@ -17,7 +17,7 @@ func TestServiceRendersMathAndPreservesMarkdownAndStoredAnswer(t *testing.T) {
 
 	sessions := &stubSessionStore{}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubUserPreferences{}, &stubGenerator{reply: answer}, replier, allowGuard{}, nil, Options{AnswerRenderer: plaintext.RenderMath})
+	svc := newTestService(t, sessions, &stubUserPreferences{}, &stubGenerator{reply: structuredAnswerPayload(t, answer)}, replier, allowGuard{}, nil, Options{AnswerRenderer: plaintext.RenderMath})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
@@ -32,7 +32,7 @@ func TestServicePreservesStoredMathWithoutGeneratedNUL(t *testing.T) {
 
 	sessions := &stubSessionStore{}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubUserPreferences{}, &stubGenerator{reply: answer}, replier, allowGuard{}, nil, Options{AnswerRenderer: plaintext.RenderMathMarkdown})
+	svc := newTestService(t, sessions, &stubUserPreferences{}, &stubGenerator{reply: structuredAnswerPayload(t, answer)}, replier, allowGuard{}, nil, Options{AnswerRenderer: plaintext.RenderMathMarkdown})
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 	require.Equal(t, answer, sessions.appendedAnswer)
 	require.Equal(t, []string{"$𝟓"}, replier.messages)

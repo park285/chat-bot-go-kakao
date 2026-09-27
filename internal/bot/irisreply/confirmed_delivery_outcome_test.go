@@ -44,22 +44,20 @@ func TestConfirmedReplyMethodsReportIrisAdmissionOutcome(t *testing.T) {
 		},
 	}
 
-	for _, replyKind := range []string{testReplyTypeText, replyKindMarkdown} {
-		for _, testCase := range cases {
-			t.Run(replyKind+"/"+testCase.name, func(t *testing.T) {
-				t.Parallel()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-				server, requests := newDeliveryOutcomeServer(t, testCase.statusCode, testCase.duplicate, testCase.errorCode)
-				defer server.Close()
+			server, requests := newDeliveryOutcomeServer(t, testCase.statusCode, testCase.duplicate, testCase.errorCode)
+			defer server.Close()
 
-				sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
-				outcome, err := sendConfirmedReply(t, sender, replyKind)
+			sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
+			outcome, err := sendConfirmedReply(t, sender)
 
-				require.NoError(t, err)
-				require.Equal(t, testCase.want, outcome)
-				require.Equal(t, int32(1), requests.Load(), "terminal admission outcome must not resend")
-			})
-		}
+			require.NoError(t, err)
+			require.Equal(t, testCase.want, outcome)
+			require.Equal(t, int32(1), requests.Load(), "terminal admission outcome must not resend")
+		})
 	}
 }
 
@@ -133,17 +131,8 @@ func TestConfirmedReplyRecognizesOnlyValidatedClientRequestIDConflictCodes(t *te
 	}
 }
 
-func sendConfirmedReply(t *testing.T, sender *Sender, replyKind string) (DeliveryOutcome, error) {
+func sendConfirmedReply(t *testing.T, sender *Sender) (DeliveryOutcome, error) {
 	t.Helper()
-
-	if replyKind == replyKindMarkdown {
-		outcome, err := sender.SendMarkdownReplyConfirmed(t.Context(), confirmedMarkdownCommand())
-		if err != nil {
-			return DeliveryUnknown, fmt.Errorf("send confirmed markdown test reply: %w", err)
-		}
-
-		return outcome, nil
-	}
 
 	outcome, err := sender.SendReplyConfirmed(t.Context(), confirmedReplyCommand())
 	if err != nil {
@@ -203,13 +192,5 @@ func confirmedReplyCommand() bottypes.ReplyCommand {
 		RoomID:          captureTestRoomID,
 		Message:         "confirmed reply",
 		ClientRequestID: "confirmed-reply-1",
-	}
-}
-
-func confirmedMarkdownCommand() bottypes.MarkdownReplyCommand {
-	return bottypes.MarkdownReplyCommand{
-		RoomID:          captureTestRoomID,
-		Markdown:        "**confirmed reply**",
-		ClientRequestID: "confirmed-markdown-1",
 	}
 }

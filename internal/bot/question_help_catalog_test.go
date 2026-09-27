@@ -18,7 +18,7 @@ func TestQuestionHelpCardsMatchApprovedStaticAssetContract(t *testing.T) {
 	}{
 		{ID: "basic", Asset: "commands-basic.png", SHA256: "921d26c9a6180ca055eafdf6198c066266fb54be897b3a8fb281323ed0109988"},
 		{ID: "session-user", Asset: "commands-session-user.png", SHA256: "3feda4cbb0d80a694454a0f5ee352e5c7dddf38ed3a8af9ac23bfeb0374e6412"},
-		{ID: "image-tools", Asset: "commands-image-tools.png", SHA256: "dd15d866eb3f05ead9ce76f17b0a3c0ee6de38a75d033e117cfac23804e95ea9"},
+		{ID: "image-tools", Asset: "commands-image-tools.png", SHA256: "b8c3108d445a40233fe2faa559482cc855365059098a02ada9fa02abc4ee02fe"},
 	}
 	if len(questionhelp.Cards()) != len(expected) {
 		t.Fatalf("help card count = %d, want %d", len(questionhelp.Cards()), len(expected))
@@ -86,5 +86,12 @@ func TestQuestionHelpCatalogOwnsCompletePlaintextSemantics(t *testing.T) {
 
 	if strings.Contains(help, "!이미지") {
 		t.Fatalf("plaintext help exposes legacy image alias: %q", help)
+	}
+
+	// DEC-20260926-chatbotgo-law-sim-removal로 삭제한 명령은 도움말에 노출하지 않는다.
+	for _, retired := range []string{"!법령", "!시뮬", "법령", "시뮬레이션"} {
+		if strings.Contains(help, retired) {
+			t.Fatalf("plaintext help exposes retired command text %q: %q", retired, help)
+		}
 	}
 }

@@ -14,12 +14,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/law"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/sim"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
@@ -40,10 +38,8 @@ type commandControllers struct {
 	chatStats chatstats.Controller
 	draw      draw.Controller
 	image     image.Controller
-	law       law.Controller
 	profile   profile.Controller
 	session   sessioncmd.Controller
-	sim       sim.Controller
 }
 
 func buildCommandControllers(service *Service) commandControllers {
@@ -52,10 +48,8 @@ func buildCommandControllers(service *Service) commandControllers {
 		chatStats: chatstats.Controller{Deps: chatstatsDepsVal(service)},
 		draw:      newDrawPackageController(service),
 		image:     newImagePackageController(service),
-		law:       newLawPackageController(service),
 		profile:   profile.Controller{Deps: profileDepsVal(service)},
 		session:   sessioncmd.Controller{Deps: sessionCmdDeps(service)},
-		sim:       sim.Controller{Deps: simDepsVal(service)},
 	}
 }
 
@@ -146,24 +140,6 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 	parse.CommandDesignatedSearch: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 		r.service.controllers.profile.HandleDesignatedSearchCommand(ctx, meta, parsed)
 	},
-	parse.CommandSim: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-		r.service.controllers.sim.HandleSimHelpCommand(ctx, meta, parsed)
-	},
-	parse.CommandSimStart: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-		r.service.controllers.sim.HandleSimStartCommand(ctx, meta, parsed)
-	},
-	parse.CommandSimAction: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-		r.service.controllers.sim.HandleSimActionCommand(ctx, meta, parsed)
-	},
-	parse.CommandSimSave: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-		r.service.controllers.sim.HandleSimSaveCommand(ctx, meta, parsed)
-	},
-	parse.CommandSimResume: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-		r.service.controllers.sim.HandleSimResumeCommand(ctx, meta, parsed)
-	},
-	parse.CommandSimReset: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-		r.service.controllers.sim.HandleSimResetCommand(ctx, meta, parsed)
-	},
 	parse.CommandReset: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 		r.service.controllers.session.HandleResetCommand(ctx, meta, parsed)
 	},
@@ -189,12 +165,6 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 	},
 	parse.CommandChatStats: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 		r.service.controllers.chatStats.HandleChatStatsCommand(ctx, meta, parsed)
-	},
-	parse.CommandLaw: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-		r.service.controllers.law.HandleLawCommand(ctx, meta, parsed)
-	},
-	parse.CommandLawTip: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-		r.service.controllers.law.HandleLawTipCommand(ctx, meta, parsed)
 	},
 	parse.CommandConvert: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 		r.service.handleConvertCommand(ctx, meta, parsed)
@@ -373,20 +343,8 @@ func commandJobTimeout(s *Service, commandKind string) time.Duration {
 		}
 
 		return s.imageVisionTimeout + s.generationTimeout
-	case string(parse.CommandLaw):
-		if s.workerPolicy.commandLawJobTimeout > 0 {
-			return s.workerPolicy.commandLawJobTimeout
-		}
-
-		return s.lawKeywordExtractionTimeout + s.generationTimeout
 	case string(parse.CommandStock):
 		return s.workerPolicy.commandStockJobTimeout
-	case "sim":
-		if s.workerPolicy.commandSimJobTimeout > 0 {
-			return s.workerPolicy.commandSimJobTimeout
-		}
-
-		return 2 * s.generationTimeout
 	default:
 		return s.generationTimeout
 	}

@@ -85,7 +85,7 @@ func TestComposeFiltersPersistentSessionFieldsBeforePromptAssembly(t *testing.T)
 	const rejected = "review-me session injection"
 
 	requests := make([]promptguard.CheckRequest, 0)
-	composer := NewComposer(newPromptComposerTestPrompts(t), nil, keywordTestGuard{
+	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), nil, keywordTestGuard{
 		keyword: rejected, decision: promptguard.DecisionReview, requests: &requests,
 	}, nil)
 
@@ -121,7 +121,7 @@ func TestComposeWrapsGuardFailureInValidationError(t *testing.T) {
 	t.Parallel()
 
 	guardErr := errors.New("unsafe prompt")
-	composer := NewComposer(newPromptComposerTestPrompts(t), nil, keywordTestGuard{
+	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), nil, keywordTestGuard{
 		keyword: testGuardResultUnsafe,
 		err:     guardErr,
 	}, nil)
@@ -164,7 +164,7 @@ func TestStructuredComposerIncludesFinalOutputRules(t *testing.T) {
 func TestComposerEmitsAnswerGuidanceAsDeveloperInstructions(t *testing.T) {
 	t.Parallel()
 
-	composer := NewComposer(newPromptComposerTestPrompts(t), &prompt.UserTemplateStore{}, allowTestGuard{}, nil)
+	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), &prompt.UserTemplateStore{}, allowTestGuard{}, nil)
 	messages, err := composer.Compose(session.Session{}, "hello")
 
 	require.NoError(t, err)
@@ -175,7 +175,7 @@ func TestComposerEmitsAnswerGuidanceAsDeveloperInstructions(t *testing.T) {
 	assert.Equal(t, messageRoleDeveloper, messages[3].Role)
 	assert.Contains(t, messages[3].Content, "Answering guidance:")
 	assert.Equal(t, messageRoleDeveloper, messages[4].Role)
-	assert.Equal(t, "역할: developer identity", messages[4].Content)
+	assert.Equal(t, "역할: structured developer identity", messages[4].Content)
 	assert.Equal(t, messageRoleUser, messages[5].Role)
 	assert.Equal(t, messageRoleUser, messages[6].Role)
 }
@@ -252,13 +252,7 @@ func newPromptComposerTestPrompts(t *testing.T) *prompt.Store {
 	store, err := prompt.NewStoreFromYAML(`
 bot:
   system: "system"
-  developer: "역할: developer identity\n\n[[developer_shared]]\n\ndeveloper shared"
-  developer_guidance:
-    context: "developer context"
-    constraints: "developer constraints"
-    desired_output: "developer desired output"
   final_output_rules: "final output rules"
-  time_context: "time context {currentTime}"
   structured:
     system: "structured system"
     developer: "역할: structured developer identity\n\n[[developer_shared]]\n\nstructured developer shared"

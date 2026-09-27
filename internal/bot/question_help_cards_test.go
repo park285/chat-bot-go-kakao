@@ -260,7 +260,7 @@ func TestQuestionHelpImageFailureRetryFallsBackToPlaintextWithinWindow(t *testin
 
 	svc.questionStatus.ReportFailure = func(context.Context) { reports++ }
 
-	incoming := &types.IncomingMessage{Text: bareQuestionHelpCommand(), RoomID: captureTestRoomID, UserID: captureTestUserID, ChatLogID: "help-retry-log"}
+	incoming := &types.IncomingMessage{Text: bareQuestionHelpCommand(), RoomID: captureTestRoomID, UserID: captureTestUserID, ChatLogID: "help-retry-log", CanonicalMessageID: "canonical-help-retry"}
 
 	svc.HandleIncoming(t.Context(), incoming)
 

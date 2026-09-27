@@ -236,7 +236,7 @@ func TestConfirmAcceptedDelivery_AuthFailureDoesNotRetry(t *testing.T) {
 	}
 	sender := newFastRetryIrisReplySender(fake)
 
-	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
+	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello, ClientRequestID: testReplyClientRequestID})
 
 	require.Error(t, err)
 	require.ErrorIs(t, err, iris.ErrAuthFailed)

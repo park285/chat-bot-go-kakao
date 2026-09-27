@@ -10,7 +10,7 @@ import (
 func TestNewRegistryRejectsUnexpectedPersonaKeys(t *testing.T) {
 	t.Parallel()
 
-	developer, structuredDeveloper := repoDefaultDevelopers(t)
+	structuredDeveloper := repoStructuredDeveloper(t)
 
 	tests := []struct {
 		name    string
@@ -38,7 +38,7 @@ func TestNewRegistryRejectsUnexpectedPersonaKeys(t *testing.T) {
 				t.Fatalf("NewStoreFromYAML() = %v, want nil", err)
 			}
 
-			gotErr := assertNewRegistryFails(t, store, developer, structuredDeveloper)
+			gotErr := assertNewRegistryFails(t, store, structuredDeveloper)
 			if !strings.Contains(gotErr, tt.wantErr) {
 				t.Fatalf("NewRegistry(...) = %q, want an error containing %q", gotErr, tt.wantErr)
 			}

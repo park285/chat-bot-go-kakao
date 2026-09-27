@@ -168,7 +168,7 @@ func TestGenerationProtectionAllowsStructuredCitationsWithEncodedTrackingMetadat
 
 	var output strings.Builder
 
-	output.WriteString(`{"response_mode":"answer","answer_body":"근거를 확인한 답변입니다.","artifact":null,"search_status":"web_search_used","sources":[`)
+	output.WriteString(`{"response_mode":"answer","answer_body":"근거를 확인한 답변입니다.","artifact":null,"sources":[`)
 
 	for sourceIndex := range 4 {
 		if sourceIndex > 0 {

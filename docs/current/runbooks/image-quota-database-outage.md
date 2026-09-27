@@ -2,7 +2,11 @@
 
 `IMAGE_QUOTA_DAILY > 0`인 runtime은 quota database가 없으면 시작하지 않으며, 실행 중 reserve
 query가 실패하면 image generation을 허용하지 않습니다. `IMAGE_QUOTA_FAIL_OPEN`은 retired
-configuration이므로 값과 무관하게 설정되어 있으면 시작 오류입니다.
+configuration이므로 값과 무관하게(빈 값 포함) 설정되어 있으면 시작 오류입니다. 이 가드의 도입
+리비전(08a61af12), 제거 조건(운영 `bot.env`·`common.env`·stack-secrets master와 운영 컨테이너 env에서
+키 0건), 삭제 시점과 재검토 날짜(2026-12-31)는 `internal/config/retired_settings.go`의 통합 퇴역 표에
+있습니다. 2026-09-26 운영 확인은 kt032의 `bot.env`·`common.env`만 다뤘으므로, 가드를 지우기 전에
+chatbotgo-ops가 stack-secrets master와 운영 컨테이너 env의 키 존재를 확인해야 합니다.
 
 ## 진단
 

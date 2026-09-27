@@ -164,15 +164,9 @@ func TestRequestTimeoutRemainingUsesCtxDeadlineFirst(t *testing.T) {
 	}
 }
 
-func TestRequestTimeoutRemainingNoneAndNil(t *testing.T) {
+func TestRequestTimeoutRemainingNone(t *testing.T) {
 	if _, ok := RequestTimeoutRemaining(t.Context()); ok {
 		t.Fatal("expected no remaining on bare context")
-	}
-
-	var ctx context.Context
-
-	if _, ok := RequestTimeoutRemaining(ctx); ok {
-		t.Fatal("expected no remaining on nil context")
 	}
 }
 

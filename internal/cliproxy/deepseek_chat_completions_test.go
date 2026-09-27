@@ -89,7 +89,7 @@ func assertDeepSeekChatRequestBody(t *testing.T, body map[string]any) {
 
 	assertMessage(t, messages[0], testRoleSystem, testDeepSeekSystemWithSchema, "messages[0]")
 	assertDeepSeekUserImageMessage(t, messages[1], "hi")
-	assertMoonshotResponseFormat(t, body["response_format"])
+	assertJSONObjectResponseFormat(t, body["response_format"])
 }
 
 func assertDeepSeekUserImageMessage(t *testing.T, raw any, wantText string) {

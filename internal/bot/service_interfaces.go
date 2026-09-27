@@ -11,19 +11,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
 type sessionStore interface {
-	simSessionStore
+	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
+	Reset(ctx context.Context, roomID, threadID, userID string) error
 	AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error
 	AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error
-}
-
-type simSessionStore interface {
-	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
-	AppendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error
-	Reset(ctx context.Context, roomID, threadID, userID string) error
 }
 
 type userPreferencesStore interface {
@@ -34,38 +28,11 @@ type userPreferencesStore interface {
 }
 
 type personaPromptCatalog interface {
-	Developer(id string) (persona.DeveloperParts, bool)
 	StructuredDeveloper(id string) (persona.DeveloperParts, bool)
 }
 
 type skillPromptCatalog interface {
 	DeveloperPrompt() string
-}
-
-type simStateStore interface {
-	Load(ctx context.Context, roomID, threadID, userID string) (simstate.SimState, bool, error)
-	Save(ctx context.Context, roomID, threadID, userID string, state simstate.SimState) error
-	Reset(ctx context.Context, roomID, threadID, userID string) error
-	LoadSnapshot(ctx context.Context, roomID, threadID, userID string) (simstate.SimState, bool, error)
-	SaveSnapshot(ctx context.Context, roomID, threadID, userID string, state simstate.SimState) error
-}
-
-// simStateSerializer는 시뮬레이션 상태의 직렬화/역직렬화를 담당한다.
-type simStateSerializer interface {
-	Export(state simstate.SimState) (string, error)
-	Import(raw string) (simstate.SimState, error)
-}
-
-type simCheckpointStore interface {
-	LoadCheckpoint(ctx context.Context, roomID, threadID, userID string) (simstate.Checkpoint, bool, error)
-	SaveCheckpoint(ctx context.Context, roomID, threadID, userID string, checkpoint simstate.Checkpoint) error
-	ResetCheckpoint(ctx context.Context, roomID, threadID, userID string) error
-}
-
-type simHistoryStore interface {
-	Append(ctx context.Context, roomID, threadID, userID string, record simstate.TurnRecord) error
-	LoadAll(ctx context.Context, roomID, threadID, userID string) ([]simstate.TurnRecord, error)
-	Reset(ctx context.Context, roomID, threadID, userID string) error
 }
 
 type generator interface {

@@ -177,10 +177,12 @@ func TestCollectionEnvFileRejectsFIFOWithoutBlocking(t *testing.T) {
 	}
 }
 
+// 방별 표시 설정(DESIGNATED_USER_NAMES·NICKNAME_HISTORY_DISPLAY_LIMITS)은 roomID/userID key만 받으므로 공통 표본도
+// 그 형식을 쓴다. 다른 collection에는 '/'가 든 일반 문자열이다.
 func TestCollectionEnvFileLoadsSecureFile(t *testing.T) {
 	for name, testCase := range collectionEnvCases() {
 		t.Run(name, func(t *testing.T) {
-			path := writeSecretFile(t, t.TempDir(), "values", "alpha:1,beta:2", 0o640)
+			path := writeSecretFile(t, t.TempDir(), "values", "r/alpha:1,r/beta:2", 0o640)
 
 			t.Setenv(testCase.envKey, "")
 			t.Setenv(testCase.envKey+"_FILE", path)
@@ -200,9 +202,9 @@ func TestCollectionEnvFileLoadsSecureFile(t *testing.T) {
 func TestCollectionInlineValueTakesPrecedenceOverFile(t *testing.T) {
 	for name, testCase := range collectionEnvCases() {
 		t.Run(name, func(t *testing.T) {
-			path := writeSecretFile(t, t.TempDir(), "values", "file:2", 0o600)
+			path := writeSecretFile(t, t.TempDir(), "values", "r/file:2", 0o600)
 
-			t.Setenv(testCase.envKey, "inline:1")
+			t.Setenv(testCase.envKey, "r/inline:1")
 			t.Setenv(testCase.envKey+"_FILE", path)
 
 			cfg := &Config{}
@@ -212,15 +214,15 @@ func TestCollectionInlineValueTakesPrecedenceOverFile(t *testing.T) {
 
 			switch {
 			case testCase.list != nil:
-				if !slices.Equal(testCase.list(cfg), []string{"inline:1"}) {
+				if !slices.Equal(testCase.list(cfg), []string{"r/inline:1"}) {
 					t.Fatalf("%s = %#v, want inline value", testCase.envKey, testCase.list(cfg))
 				}
 			case testCase.pairs != nil:
-				if !maps.Equal(testCase.pairs(cfg), map[string]string{"inline": "1"}) {
+				if !maps.Equal(testCase.pairs(cfg), map[string]string{"r/inline": "1"}) {
 					t.Fatalf("%s = %#v, want inline map", testCase.envKey, testCase.pairs(cfg))
 				}
 			default:
-				if !maps.Equal(cfg.NicknameHistoryDisplayLimits, map[string]int{"inline": 1}) {
+				if !maps.Equal(cfg.NicknameHistoryDisplayLimits, map[string]int{"r/inline": 1}) {
 					t.Fatalf("%s = %#v, want inline typed map", testCase.envKey, cfg.NicknameHistoryDisplayLimits)
 				}
 			}
@@ -369,11 +371,21 @@ func TestOrderedMapEntriesOrSecretFileStrictParsing(t *testing.T) {
 
 func TestUnorderedCollectionMapsMatchEnvutilSemantics(t *testing.T) {
 	tests := []struct {
-		key string
-		get func(sharedAccessControlConfig) map[string]string
+		key     string
+		get     func(sharedAccessControlConfig) map[string]string
+		samples []string
 	}{
-		{key: envAdminUserRoles, get: func(acl sharedAccessControlConfig) map[string]string { return acl.adminUserRoles }},
-		{key: envDesignatedUserNames, get: func(acl sharedAccessControlConfig) map[string]string { return acl.designatedUserNames }},
+		{
+			key:     envAdminUserRoles,
+			get:     func(acl sharedAccessControlConfig) map[string]string { return acl.adminUserRoles },
+			samples: []string{"", "alpha:1,beta=2", " alpha : 1 , beta = 2 ", "alpha:1\nbeta:2", "alpha:1,alpha:2"},
+		},
+		{
+			// DESIGNATED_USER_NAMES는 roomID/userID key만 받으므로 같은 파싱 표본을 그 형식으로 쓴다.
+			key:     envDesignatedUserNames,
+			get:     func(acl sharedAccessControlConfig) map[string]string { return acl.designatedUserNames },
+			samples: []string{"", "r/alpha:1,r/beta=2", " r/alpha : 1 , r/beta = 2 ", "r/alpha:1\nr/beta:2", "r/alpha:1,r/alpha:2"},
+		},
 	}
 
 	for _, test := range tests {
@@ -383,7 +395,7 @@ func TestUnorderedCollectionMapsMatchEnvutilSemantics(t *testing.T) {
 				t.Setenv(collection.envKey+"_FILE", "")
 			}
 
-			for _, sample := range []string{"", "alpha:1,beta=2", " alpha : 1 , beta = 2 ", "alpha:1\nbeta:2", "alpha:1,alpha:2"} {
+			for _, sample := range test.samples {
 				t.Setenv(test.key, sample)
 
 				want, wantErr := envutil.Map(test.key)

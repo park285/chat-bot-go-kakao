@@ -98,22 +98,22 @@ func TestResolveWebhookInboxDeadPreservesCompletedAtRetention(t *testing.T) {
 func assertResolvedBacklogSnapshots(t *testing.T, repo *Repository) {
 	t.Helper()
 
-	combined, err := repo.ReadBacklogSnapshot(t.Context())
+	active, err := repo.ReadActiveBacklogSnapshot(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	terminal, err := repo.readTerminalBacklogSnapshot(t.Context())
+	terminal, err := repo.ReadTerminalBacklogSnapshot(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if combined.Dead != 9 || combined.UnresolvedDead != 1 || terminal.Dead != 9 || terminal.UnresolvedDead != 1 {
-		t.Fatalf("snapshots = %#v / %#v, want 9 retained dead and 1 unresolved", combined, terminal)
+	if terminal.Dead != 9 || terminal.UnresolvedDead != 1 {
+		t.Fatalf("terminal snapshot = %#v, want 9 retained dead and 1 unresolved", terminal)
 	}
 
-	if combined.OldestDeadAge < 2*time.Hour || terminal.OldestDeadAge < 2*time.Hour || combined.Pending != 0 {
-		t.Fatal("resolution changed retained dead age or included dead rows in active backlog")
+	if terminal.OldestDeadAge < 2*time.Hour || active.Pending != 0 || active.Processing != 0 {
+		t.Fatalf("snapshots = %#v / %#v, want retained dead age and no dead rows in active backlog", active, terminal)
 	}
 
 	runtime := &Runtime{store: repo, logger: slog.Default()}

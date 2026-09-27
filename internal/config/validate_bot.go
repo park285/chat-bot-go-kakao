@@ -23,7 +23,6 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotWebSearch()...)
 	problems = append(problems, c.validateBotTossInvest()...)
 	problems = append(problems, c.validateBotStructuredOutputs()...)
-	problems = append(problems, c.validateBotLawIndex()...)
 	problems = append(problems, c.validateBotMessagesAndSession()...)
 	problems = append(problems, c.validateBotWebhookAndStorage()...)
 	problems = append(problems, c.validateBotDiagnostics()...)
@@ -178,14 +177,6 @@ func (c *Config) validateBotImageGeneration() []string {
 		return problems
 	}
 
-	switch strings.TrimSpace(c.ImageGenerationBackend) {
-	case ImageGenerationBackendResponses:
-	case ImageGenerationBackendImagesAPI:
-		problems = append(problems, "IMAGE_GENERATION_BACKEND=images_api is unsupported because it cannot preserve instruction role separation")
-	default:
-		problems = append(problems, "IMAGE_GENERATION_BACKEND must be responses")
-	}
-
 	problems = appendRequiredString(problems, strings.TrimSpace(c.ImageGenerationModel), "IMAGE_GENERATION_MODEL is required when image generation is enabled")
 
 	problems = appendRequiredString(problems, strings.TrimSpace(c.ImageEditModel), "IMAGE_EDIT_MODEL is required when image generation is enabled")
@@ -208,12 +199,9 @@ func (c *Config) validateBotImageGeneration() []string {
 	return problems
 }
 
+// validateBotStructuredOutputs는 질문 답변의 유일한 경로인 structured output 자산을 검사한다.
 func (c *Config) validateBotStructuredOutputs() []string {
 	var problems []string
-
-	if !c.PromptsStructuredOutputs {
-		return problems
-	}
 
 	problems = appendRequiredString(problems, strings.TrimSpace(c.ResponseSchemaDir), "RESPONSE_SCHEMA_DIR is required")
 	problems = appendRequiredString(problems, strings.TrimSpace(c.UILabelsPath), "UI_LABELS_PATH is required")
@@ -275,14 +263,9 @@ func (c *Config) validateBotMessagesAndSession() []string {
 	// EXPIRE는 초 단위 절삭이라 1초 미만 TTL은 EXPIRE 0이 되고, Valkey는 그것을 즉시 삭제로
 	// 처리한다. 방금 쓴 세션 번들이 같은 트랜잭션 안에서 사라지므로 기동 실패로 막는다.
 	problems = appendMinInt(problems, int(c.Session.TTL/time.Second), 1, "SESSION_TTL must be >= 1s")
-	problems = appendMinInt(problems, c.Session.MaxTurns, 2, "SESSION_MAX_TURNS must be >= 2")
 	problems = appendMinInt(problems, c.Session.MaxCount, 1, "SESSION_MAX_COUNT must be >= 1")
 	problems = appendMinInt(problems, c.Session.MaxPinned, 1, "SESSION_MAX_PINNED must be >= 1")
 	problems = appendMinInt(problems, c.Session.MaxListSize, 1, "SESSION_MAX_LIST_SIZE must be >= 1")
-
-	if strings.TrimSpace(c.HangangFallbackURL) != "" {
-		problems = append(problems, "HANGANG_FALLBACK_URL is not supported")
-	}
 
 	return problems
 }

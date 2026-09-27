@@ -66,7 +66,11 @@ func TestChatbotgoComposeMountsOpenBaoCerts(t *testing.T) {
 	}
 }
 
-func TestChatbotgoComposeUsesOpenBaoRenderedEnvFiles(t *testing.T) {
+// TestChatbotgoComposeReadsRuntimeInputsOnlyFromStackSecrets는 재도입 방지 CI 게이트이며 퇴역 가드가 아닌 영구
+// 계약이다. 배포 compose가 저장소 checkout 기준 상대 경로(../../.env, ../../.env.chatbotgo, ../../secrets)에서 runtime
+// 입력이나 비밀을 읽으면 /etc/stack-secrets 정본을 우회하므로 어떤 시점에도 허용하지 않는다. 제거 조건이 없다
+// (stack-audit 2026-09-26 T17 재분류).
+func TestChatbotgoComposeReadsRuntimeInputsOnlyFromStackSecrets(t *testing.T) {
 	var compose struct {
 		Services map[string]struct {
 			EnvFile []string `yaml:"env_file"`
@@ -83,9 +87,9 @@ func TestChatbotgoComposeUsesOpenBaoRenderedEnvFiles(t *testing.T) {
 
 	content := string(data)
 
-	for _, legacy := range []string{"../../.env", "../../.env.chatbotgo", "../../secrets:/run/secrets:ro"} {
-		if strings.Contains(content, legacy) {
-			t.Fatalf("%s still references legacy runtime input %q", composePath, legacy)
+	for _, forbidden := range []string{"../../.env", "../../.env.chatbotgo", "../../secrets:/run/secrets:ro"} {
+		if strings.Contains(content, forbidden) {
+			t.Fatalf("%s references repository-relative runtime input %q; runtime inputs must come from /etc/stack-secrets", composePath, forbidden)
 		}
 	}
 

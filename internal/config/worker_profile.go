@@ -10,6 +10,9 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 )
 
+// commandWorkerID는 명령 작업 pool의 worker profile ID다.
+const commandWorkerID = "command"
+
 type webhookInboxSettings struct {
 	PrefetchCapacity    int64 `json:"prefetch_capacity"`
 	CleanupTimeoutMS    int64 `json:"cleanup_timeout_ms"`
@@ -34,8 +37,6 @@ type webhookInboxSettings struct {
 type commandSettings struct {
 	AskTimeoutMS        int64 `json:"ask_timeout_ms"`
 	ImageTimeoutMS      int64 `json:"image_timeout_ms"`
-	LawTimeoutMS        int64 `json:"law_timeout_ms"`
-	SimTimeoutMS        int64 `json:"sim_timeout_ms"`
 	StockTimeoutMS      int64 `json:"stock_timeout_ms"`
 	CleanupTimeoutMS    int64 `json:"cleanup_timeout_ms"`
 	FinalizeConcurrency int   `json:"finalize_concurrency"`
@@ -72,13 +73,17 @@ func loadBotWorkerProfile() (*BotWorkerProfile, error) {
 		return nil, fmt.Errorf("load stack worker profile: %w", err)
 	}
 
+	if err := rejectRetiredWorkerProfileSettings(loaded); err != nil {
+		return nil, fmt.Errorf("load stack worker profile: %w", err)
+	}
+
 	profile := &BotWorkerProfile{Loaded: loaded}
 	decoders := []struct {
 		workerID    string
 		destination any
 	}{
 		{"webhook_inbox", &profile.WebhookInbox},
-		{"command", &profile.Command},
+		{commandWorkerID, &profile.Command},
 		{"draw", &profile.Draw},
 		{"summary", &profile.Summary},
 		{"compaction", &profile.Compaction},
@@ -131,7 +136,7 @@ func validateWorkerShapes(workers map[string]workercontract.WorkerProfile) []str
 			Capacity:       workercontract.CapacityModeUnbounded,
 			MaxAge:         workercontract.DurationModeFixed,
 		},
-		"command": {
+		commandWorkerID: {
 			AttemptTimeout: workercontract.DurationModePerJob,
 			Capacity:       workercontract.CapacityModeBounded,
 			MaxAge:         workercontract.DurationModeFixed,
@@ -169,7 +174,7 @@ func validateProfileValueBounds(profile *BotWorkerProfile) []string {
 
 	for field, settings := range map[string]poolSettings{
 		"webhook_inbox": {CleanupTimeoutMS: profile.WebhookInbox.CleanupTimeoutMS, FinalizeConcurrency: profile.WebhookInbox.FinalizeConcurrency, FinalizeCapacity: profile.WebhookInbox.FinalizeCapacity},
-		"command":       {CleanupTimeoutMS: profile.Command.CleanupTimeoutMS, FinalizeConcurrency: profile.Command.FinalizeConcurrency, FinalizeCapacity: profile.Command.FinalizeCapacity},
+		commandWorkerID: {CleanupTimeoutMS: profile.Command.CleanupTimeoutMS, FinalizeConcurrency: profile.Command.FinalizeConcurrency, FinalizeCapacity: profile.Command.FinalizeCapacity},
 		"draw":          {CleanupTimeoutMS: profile.Draw.CleanupTimeoutMS, FinalizeConcurrency: profile.Draw.FinalizeConcurrency, FinalizeCapacity: profile.Draw.FinalizeCapacity},
 		"summary":       profile.Summary,
 		"compaction":    profile.Compaction,
@@ -196,8 +201,6 @@ func validatePositiveDurations(profile *BotWorkerProfile) []string {
 		"webhook_inbox.shutdown_timeout_ms": profile.WebhookInbox.ShutdownTimeoutMS,
 		"command.ask_timeout_ms":            profile.Command.AskTimeoutMS,
 		"command.image_timeout_ms":          profile.Command.ImageTimeoutMS,
-		"command.law_timeout_ms":            profile.Command.LawTimeoutMS,
-		"command.sim_timeout_ms":            profile.Command.SimTimeoutMS,
 		"command.stock_timeout_ms":          profile.Command.StockTimeoutMS,
 		"command.cleanup_timeout_ms":        profile.Command.CleanupTimeoutMS,
 		"draw.cleanup_timeout_ms":           profile.Draw.CleanupTimeoutMS,
@@ -246,12 +249,10 @@ func maximumProcessingEnvelopeMS(profile *BotWorkerProfile, workers map[string]w
 	inbox := fixedDurationMS(workers["webhook_inbox"].Queue.MaxAge) +
 		fixedDurationMS(workers["webhook_inbox"].Executor.AttemptTimeout) +
 		profile.WebhookInbox.CleanupTimeoutMS
-	command := fixedDurationMS(workers["command"].Queue.MaxAge) +
+	command := fixedDurationMS(workers[commandWorkerID].Queue.MaxAge) +
 		max(
 			profile.Command.AskTimeoutMS,
 			profile.Command.ImageTimeoutMS,
-			profile.Command.LawTimeoutMS,
-			profile.Command.SimTimeoutMS,
 			profile.Command.StockTimeoutMS,
 		) + profile.Command.CleanupTimeoutMS
 	draw := fixedDurationMS(workers["draw"].Queue.MaxAge) +
@@ -277,7 +278,7 @@ func applyBotWorkerProfile(cfg *Config, profile *BotWorkerProfile) {
 
 	workers := profile.Loaded.Profile.Workers
 	applyInboxWorkerProfile(cfg, profile, workers["webhook_inbox"])
-	applyCommandWorkerProfile(cfg, profile, workers["command"])
+	applyCommandWorkerProfile(cfg, profile, workers[commandWorkerID])
 	applyDrawWorkerProfile(cfg, profile, workers["draw"])
 	applySummaryWorkerProfile(cfg, profile, workers["summary"])
 	applyCompactionWorkerProfile(cfg, profile, workers["compaction"])
@@ -314,8 +315,6 @@ func applyCommandWorkerProfile(cfg *Config, profile *BotWorkerProfile, command w
 	cfg.CommandMaxQueueAge = durationMS(fixedDurationMS(command.Queue.MaxAge))
 	cfg.CommandAskJobTimeout = durationMS(profile.Command.AskTimeoutMS)
 	cfg.CommandImageJobTimeout = durationMS(profile.Command.ImageTimeoutMS)
-	cfg.CommandLawJobTimeout = durationMS(profile.Command.LawTimeoutMS)
-	cfg.CommandSimJobTimeout = durationMS(profile.Command.SimTimeoutMS)
 	cfg.CommandStockJobTimeout = durationMS(profile.Command.StockTimeoutMS)
 	cfg.CommandCleanupTimeout = durationMS(profile.Command.CleanupTimeoutMS)
 	cfg.CommandFinalizeConcurrency = profile.Command.FinalizeConcurrency

@@ -16,7 +16,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/integrations/beopmang"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -141,12 +140,6 @@ type stubGenerator struct {
 	inputs  []cliproxy.CompletionRequest
 }
 
-type stubLawClient struct {
-	context string
-	err     error
-	queries []string
-}
-
 const testMessagesYAML = `
 bot:
   usage: "usage"
@@ -207,30 +200,6 @@ bot:
     quota_remaining: "quota_remaining"
   reset:
     done: "reset_done"
-  sim:
-    help:
-      idle: "sim_help_idle"
-      active: "sim_help_active"
-    start:
-      exists: "sim_start_exists"
-      guide_no_active: "sim_no_active_start_guide"
-    resume:
-      done: "sim_resume_done {summary}"
-      empty: "sim_resume_empty"
-    compacting:
-      wait: "sim_compacting_wait"
-      failed: "sim_compaction_failed"
-    reset:
-      done: "sim_reset_done"
-    terminal:
-      done: "sim_terminal_done"
-    save:
-      empty: "sim_save_empty"
-      done: "sim_save_done"
-      recommended: "sim_save_recommended"
-    errors:
-      compacting: "sim_compacting_error"
-      state_update_failed: "sim_state_update_failed"
   session:
     errors:
       delete_retry_required: "delete_retry_required"
@@ -248,53 +217,6 @@ bot:
     answer_blocked: "answer_blocked"
     already_processing: "already_processing"
 `
-
-func (s *stubLawClient) Search(_ context.Context, query string) ([]beopmang.SearchResult, error) {
-	s.queries = append(s.queries, query)
-	if s.err != nil {
-		return nil, s.err
-	}
-
-	if strings.TrimSpace(s.context) == "" {
-		return nil, nil
-	}
-
-	return []beopmang.SearchResult{{LawID: testLawID, LawName: "민법"}}, nil
-}
-
-func (s *stubLawClient) GetLaw(_ context.Context, _ beopmang.GetLawOptions) ([]beopmang.Article, error) {
-	if s.err != nil {
-		return nil, s.err
-	}
-
-	if strings.TrimSpace(s.context) == "" {
-		return nil, nil
-	}
-
-	return []beopmang.Article{{LawID: testLawID, LawName: "민법", Label: "제750조", FullText: s.context}}, nil
-}
-
-func (s *stubLawClient) SearchCases(_ context.Context, _ beopmang.SearchCasesOptions) ([]beopmang.CaseSearchResult, error) {
-	if s.err != nil {
-		return nil, s.err
-	}
-
-	return nil, nil
-}
-
-func (s *stubLawClient) Overview(_ context.Context, _ beopmang.OverviewOptions) (*beopmang.OverviewResult, error) {
-	//nolint:nilnil // 테스트 스텁은 결과 부재를 nil 포인터로 표현한다.
-	return nil, nil
-}
-
-func (s *stubLawClient) GetCase(_ context.Context, _ string) (*beopmang.CaseDetail, error) {
-	if s.err != nil {
-		return nil, s.err
-	}
-
-	//nolint:nilnil // 테스트 스텁은 판례 부재를 nil 포인터로 표현한다.
-	return nil, nil
-}
 
 func (s *stubGenerator) Complete(_ context.Context, input *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
 	s.calls++
@@ -591,11 +513,6 @@ chat_summary:
   user: "roomId: {roomId}\nthreadId: {threadId}\ncount: {messageCount}\n{messages_json}"
 bot:
   system: "test system instruction"
-  developer: "역할: test bot identity\n\n[[developer_shared]]\n\ndeveloper"
-  developer_guidance:
-    context: "developer context"
-    constraints: "developer constraints"
-    desired_output: "developer desired output"
   structured:
     system: "structured system"
     developer: "역할: structured test bot identity\n\n[[developer_shared]]\n\nstructured developer"
@@ -605,26 +522,6 @@ bot:
       constraints: "structured developer constraints"
       desired_output: "structured developer desired output"
   final_output_rules: "final output rules"
-  time_context: "time context {currentTime}"
-sim:
-  system: "sim system"
-  developer: "sim developer"
-  structured:
-    system: "sim structured system"
-    time_context: "sim structured time context {currentTime}"
-  final_output_rules: "sim final output rules"
-  time_context: "sim time context {currentTime}"
-  state:
-    header: "sim state header"
-    item: "- {label}: {value}"
-  save:
-    system: "sim save system"
-    developer: "sim save developer"
-    user: "sim save user"
-  state_update:
-    system: "sim state update system"
-    developer: "sim state update developer"
-    user: "sim state update user\nstate={state}\nprompt={prompt}\nnarrative={narrative}"
 `)
 	if err != nil {
 		t.Fatalf("NewStoreFromYAML() error = %v", err)

@@ -13,6 +13,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/envutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
 const (
@@ -24,6 +25,10 @@ const (
 )
 
 func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
+	if err := rejectRetiredEnvSettings(); err != nil {
+		return fmt.Errorf("reject retired env settings: %w", err)
+	}
+
 	if err := applyBotHTTPTransportEnvConfig(cfg); err != nil {
 		return fmt.Errorf("apply bot http transport env config: %w", err)
 	}
@@ -36,7 +41,10 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 		return fmt.Errorf("apply bot image env config: %w", err)
 	}
 
-	applyBotAIUsageEnvConfig(cfg)
+	if err := applyBotAIUsageEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply bot AI usage env config: %w", err)
+	}
+
 	applyBotChatProviderEnvConfig(cfg)
 
 	if err := applyBotWebSearchEnvConfig(cfg); err != nil {
@@ -51,7 +59,9 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 		return fmt.Errorf("apply bot cliproxy env config: %w", err)
 	}
 
-	applyBotSessionAndMessageEnvConfig(cfg)
+	if err := applyBotSessionAndMessageEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply bot session and message env config: %w", err)
+	}
 
 	if err := applyBotMentionInboxEnvConfig(cfg); err != nil {
 		return fmt.Errorf("apply bot mention inbox env config: %w", err)
@@ -88,14 +98,17 @@ func applyBotWebSearchEnvConfig(cfg *Config) error {
 
 	cfg.WebSearchAnthropicAPIKey = apiKey
 	cfg.WebSearchAnthropicModel = strings.TrimSpace(envutil.String("WEB_SEARCH_ANTHROPIC_MODEL", ""))
-	cfg.WebSearchAnthropicMaxUses = envutil.Int("WEB_SEARCH_ANTHROPIC_MAX_USES", 3)
-	cfg.WebSearchGroundingTimeout = envutil.Duration("WEB_SEARCH_GROUNDING_TIMEOUT", 30*time.Second)
 
-	return nil
+	return errors.Join(
+		loadEnvInto(envutil.IntE, "WEB_SEARCH_ANTHROPIC_MAX_USES", 3, &cfg.WebSearchAnthropicMaxUses),
+		loadEnvInto(envutil.DurationE, "WEB_SEARCH_GROUNDING_TIMEOUT", 30*time.Second, &cfg.WebSearchGroundingTimeout),
+	)
 }
 
 func applyBotTossInvestEnvConfig(cfg *Config) error {
-	cfg.TossInvestEnabled = envutil.Bool("TOSSINVEST_ENABLED", false)
+	if err := loadEnvInto(envutil.BoolE, "TOSSINVEST_ENABLED", false, &cfg.TossInvestEnabled); err != nil {
+		return err
+	}
 
 	clientID, err := envutil.StringOrSecretFile("TOSSINVEST_CLIENT_ID", "")
 	if err != nil {
@@ -113,12 +126,19 @@ func applyBotTossInvestEnvConfig(cfg *Config) error {
 	return nil
 }
 
-func applyBotAIUsageEnvConfig(cfg *Config) {
-	cfg.AIUsageRetentionDays = envutil.Int("AI_USAGE_RETENTION_DAYS", 30)
-	cfg.QuestionStatusLookupTimeout = envutil.Duration("QUESTION_STATUS_LOOKUP_TIMEOUT", 2*time.Second)
-	cfg.AIUsageWriteTimeout = envutil.Duration("AI_USAGE_WRITE_TIMEOUT", 2*time.Second)
-	cfg.AIUsagePruneTimeout = envutil.Duration("AI_USAGE_PRUNE_TIMEOUT", 5*time.Second)
+func applyBotAIUsageEnvConfig(cfg *Config) error {
+	if err := errors.Join(
+		loadEnvInto(envutil.IntE, "AI_USAGE_RETENTION_DAYS", 30, &cfg.AIUsageRetentionDays),
+		loadEnvInto(envutil.DurationE, "QUESTION_STATUS_LOOKUP_TIMEOUT", 2*time.Second, &cfg.QuestionStatusLookupTimeout),
+		loadEnvInto(envutil.DurationE, "AI_USAGE_WRITE_TIMEOUT", 2*time.Second, &cfg.AIUsageWriteTimeout),
+		loadEnvInto(envutil.DurationE, "AI_USAGE_PRUNE_TIMEOUT", 5*time.Second, &cfg.AIUsagePruneTimeout),
+	); err != nil {
+		return err
+	}
+
 	cfg.aiUsageConfigLoaded = true
+
+	return nil
 }
 
 func applyBotHTTPTransportEnvConfig(cfg *Config) error {
@@ -131,10 +151,9 @@ func applyBotHTTPTransportEnvConfig(cfg *Config) error {
 	cfg.H3Addr = envutil.String("CHATBOTGO_H3_ADDR", ":31001")
 	cfg.H3CertFile = envutil.String("CHATBOTGO_H3_CERT_FILE", "")
 	cfg.H3KeyFile = envutil.String("CHATBOTGO_H3_KEY_FILE", "")
-	cfg.H3RequireWebhook = envutil.Bool("CHATBOTGO_H3_REQUIRE_WEBHOOK", false)
 	cfg.H3QlogDir = envutil.String("CHATBOTGO_H3_QLOG_DIR", "")
 
-	return nil
+	return loadEnvInto(envutil.BoolE, "CHATBOTGO_H3_REQUIRE_WEBHOOK", false, &cfg.H3RequireWebhook)
 }
 
 func applyBotIrisEnvConfig(cfg *Config) error {
@@ -142,8 +161,13 @@ func applyBotIrisEnvConfig(cfg *Config) error {
 	cfg.IrisTransport = envutil.String("IRIS_TRANSPORT", "h3")
 	cfg.IrisH3CACertFile = envutil.String(irisH3CAFileEnv, "")
 	cfg.IrisH3ServerName = envutil.String("IRIS_H3_SERVER_NAME", "")
-	cfg.IrisMaxIdleConns = envutil.Int("IRIS_MAX_IDLE_CONNS", 10)
-	cfg.IrisMaxIdleConnsPerHost = envutil.Int("IRIS_MAX_IDLE_CONNS_PER_HOST", 10)
+
+	if err := errors.Join(
+		loadEnvInto(envutil.IntE, "IRIS_MAX_IDLE_CONNS", 10, &cfg.IrisMaxIdleConns),
+		loadEnvInto(envutil.IntE, "IRIS_MAX_IDLE_CONNS_PER_HOST", 10, &cfg.IrisMaxIdleConnsPerHost),
+	); err != nil {
+		return err
+	}
 
 	webhookToken, err := envutil.StringOrSecretFile("IRIS_WEBHOOK_TOKEN", "")
 	if err != nil {
@@ -151,7 +175,6 @@ func applyBotIrisEnvConfig(cfg *Config) error {
 	}
 
 	cfg.IrisWebhookToken = webhookToken
-	cfg.IrisWebhookRequireHMAC = envutil.Bool("IRIS_WEBHOOK_REQUIRE_HMAC", true)
 
 	botToken, err := envutil.StringOrSecretFile("IRIS_BOT_TOKEN", "")
 	if err != nil {
@@ -164,10 +187,6 @@ func applyBotIrisEnvConfig(cfg *Config) error {
 }
 
 func applyBotImageEnvConfig(cfg *Config) error {
-	if _, present := os.LookupEnv("IMAGE_QUOTA_FAIL_OPEN"); present {
-		return errors.New("IMAGE_QUOTA_FAIL_OPEN is not supported")
-	}
-
 	exemptRoomIDs, err := listOrSecretFile("IMAGE_QUOTA_EXEMPT_ROOM_IDS", "")
 	if err != nil {
 		return fmt.Errorf("load IMAGE_QUOTA_EXEMPT_ROOM_IDS: %w", err)
@@ -180,27 +199,42 @@ func applyBotImageEnvConfig(cfg *Config) error {
 
 	cfg.ImageQuotaExemptRoomIDs = exemptRoomIDs
 	cfg.ImageQuotaExemptUserIDs = exemptUserIDs
-	cfg.ImageGenerationEnabled = envutil.Bool("IMAGE_GENERATION_ENABLED", true)
-	cfg.ImageGenerationBackend = strings.ToLower(strings.TrimSpace(envutil.String("IMAGE_GENERATION_BACKEND", DefaultImageGenerationBackend)))
 	cfg.ImageGenerationModel = envutil.String("IMAGE_GENERATION_MODEL", DefaultImageGenerationModel)
-	cfg.ImageAPIGroundingModel = envutil.String("IMAGE_API_GROUNDING_MODEL", DefaultImageAPIGroundingModel)
-	cfg.ImageAPIModel = envutil.String("IMAGE_API_MODEL", DefaultImageAPIModel)
 	cfg.ImageVisionModel = strings.TrimSpace(envutil.String("IMAGE_VISION_MODEL", ""))
 	cfg.ImageEditModel = envutil.String("IMAGE_EDIT_MODEL", DefaultImageEditModel)
 	cfg.ImageGenerationSize = envutil.String("IMAGE_GENERATION_SIZE", DefaultImageGenerationSize)
 	cfg.ImageGenerationQuality = strings.ToLower(strings.TrimSpace(envutil.String("IMAGE_GENERATION_QUALITY", DefaultImageGenerationQuality)))
 	cfg.ImageGenerationModeration = envutil.String("IMAGE_GENERATION_MODERATION", DefaultImageGenerationModeration)
 	cfg.ImageGenerationGrounding = strings.ToLower(strings.TrimSpace(envutil.String("IMAGE_GENERATION_GROUNDING", DefaultImageGenerationGrounding)))
-	cfg.ImageGroundingTimeout = envutil.Duration("IMAGE_GENERATION_GROUNDING_TIMEOUT", DefaultImageGroundingTimeout)
-	cfg.ImageGroundingHeaderTimeout = envutil.Duration("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", DefaultImageGroundingHeaderTimeout)
-	cfg.ImageQuotaDaily = envutil.Int("IMAGE_QUOTA_DAILY", 0)
-	cfg.ImageQuotaDisabled = envutil.Bool("IMAGE_QUOTA_DISABLED", false)
 
-	return nil
+	return errors.Join(
+		loadEnvInto(envutil.BoolE, "IMAGE_GENERATION_ENABLED", true, &cfg.ImageGenerationEnabled),
+		loadEnvInto(envutil.DurationE, "IMAGE_GENERATION_GROUNDING_TIMEOUT", DefaultImageGroundingTimeout, &cfg.ImageGroundingTimeout),
+		loadEnvInto(
+			envutil.DurationE,
+			"IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT",
+			DefaultImageGroundingHeaderTimeout,
+			&cfg.ImageGroundingHeaderTimeout,
+		),
+		loadEnvInto(envutil.IntE, "IMAGE_QUOTA_DAILY", 0, &cfg.ImageQuotaDaily),
+		loadEnvInto(envutil.BoolE, "IMAGE_QUOTA_DISABLED", false, &cfg.ImageQuotaDisabled),
+	)
 }
 
 func applyBotCLIProxyEnvConfig(cfg *Config) error {
 	cfg.CLIProxyBaseURL = envutil.String("CLIPROXY_BASE_URL", "")
+
+	if err := errors.Join(
+		loadEnvInto(envutil.IntE, "CLIPROXY_MAX_IDLE_CONNS", 20, &cfg.CLIProxyMaxIdleConns),
+		loadEnvInto(envutil.IntE, "CLIPROXY_MAX_IDLE_CONNS_PER_HOST", 20, &cfg.CLIProxyMaxIdleConnsPerHost),
+		loadEnvInto(envutil.BoolE, "CLIPROXY_BREAKER_ENABLED", true, &cfg.CLIProxyBreakerEnabled),
+		loadEnvInto(envutil.DurationE, "CLIPROXY_BREAKER_INTERVAL", time.Minute, &cfg.CLIProxyBreakerInterval),
+		loadEnvInto(envutil.DurationE, "CLIPROXY_BREAKER_OPEN_TIMEOUT", 30*time.Second, &cfg.CLIProxyBreakerOpenTimeout),
+		loadEnvInto(uint32Env, "CLIPROXY_BREAKER_FAILURE_COUNT", 5, &cfg.CLIProxyBreakerFailureCount),
+		loadEnvInto(uint32Env, "CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS", 1, &cfg.CLIProxyBreakerHalfOpenMax),
+	); err != nil {
+		return err
+	}
 
 	cliProxyAPIKey, err := envutil.StringOrSecretFile("CLIPROXY_API_KEY", "")
 	if err != nil {
@@ -217,17 +251,8 @@ func applyBotCLIProxyEnvConfig(cfg *Config) error {
 
 	cfg.CLIProxyModel = envutil.String("CHAT_MODEL", defaultModel)
 	cfg.CLIProxyProvider = envutil.String("CLIPROXY_PROVIDER", "")
-	cfg.FallbackChatModel = strings.TrimSpace(envutil.String("FALLBACK_CHAT_MODEL", ""))
-	cfg.FallbackChatProvider = strings.TrimSpace(envutil.String("FALLBACK_CHAT_PROVIDER", ""))
 	cfg.CLIProxyReasoningEffort = envutil.String("CLIPROXY_REASONING_EFFORT", "")
 	cfg.CLIProxyTemperature = 1.0
-	cfg.CLIProxyMaxIdleConns = envutil.Int("CLIPROXY_MAX_IDLE_CONNS", 20)
-	cfg.CLIProxyMaxIdleConnsPerHost = envutil.Int("CLIPROXY_MAX_IDLE_CONNS_PER_HOST", 20)
-	cfg.CLIProxyBreakerEnabled = envutil.Bool("CLIPROXY_BREAKER_ENABLED", true)
-	cfg.CLIProxyBreakerInterval = envutil.Duration("CLIPROXY_BREAKER_INTERVAL", time.Minute)
-	cfg.CLIProxyBreakerOpenTimeout = envutil.Duration("CLIPROXY_BREAKER_OPEN_TIMEOUT", 30*time.Second)
-	cfg.CLIProxyBreakerFailureCount = safeUint32FromEnv("CLIPROXY_BREAKER_FAILURE_COUNT", 5)
-	cfg.CLIProxyBreakerHalfOpenMax = safeUint32FromEnv("CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS", 1)
 
 	windows, err := parseModelContextWindows(os.Getenv("CLIPROXY_MODEL_CONTEXT_WINDOWS"))
 	if err != nil {
@@ -265,6 +290,11 @@ func parseModelContextWindows(raw string) (map[string]int, error) {
 			return nil, fmt.Errorf("entry %q: empty model key", trimmed)
 		}
 
+		// gpt-5.6 계열 window는 memoryv2가 고정한다. override를 받아 두고 조회에서 무시하지 않고 기동을 거절한다.
+		if memoryv2.IsGPT56Family(model) {
+			return nil, fmt.Errorf("entry %q: gpt-5.6 context window is fixed and cannot be overridden", trimmed)
+		}
+
 		window, err := strconv.Atoi(strings.TrimSpace(value))
 		if err != nil {
 			return nil, fmt.Errorf("entry %q: %w", trimmed, err)
@@ -298,32 +328,34 @@ func parseModelContextWindowFallback(raw string) (int, error) {
 	return window, nil
 }
 
-func applyBotSessionAndMessageEnvConfig(cfg *Config) {
-	cfg.Session.TTL = envutil.Duration("SESSION_TTL", 24*time.Hour)
-	cfg.Session.MaxTurns = envutil.Int("SESSION_MAX_TURNS", 30)
-	cfg.Session.MaxCount = envutil.Int("SESSION_MAX_COUNT", 50)
-	cfg.Session.MaxPinned = envutil.Int("SESSION_MAX_PINNED", 10)
-	cfg.Session.MaxListSize = envutil.Int("SESSION_MAX_LIST_SIZE", 20)
-	cfg.Session.IndexPruneInterval = envutil.Duration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
-
+func applyBotSessionAndMessageEnvConfig(cfg *Config) error {
 	cfg.MessagesPath = envutil.String("MESSAGES_PATH", "configs/messages.ko.yml")
 	cfg.HangangCommentsPath = envutil.String("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")
 	cfg.HangangAPIURL = envutil.String("HANGANG_API_URL", "https://api.hangang.life/")
-	cfg.HangangFallbackURL = strings.TrimSpace(envutil.String("HANGANG_FALLBACK_URL", ""))
-	cfg.HangangAPITimeout = envutil.Duration("HANGANG_API_TIMEOUT", 5*time.Second)
+
+	return errors.Join(
+		loadEnvInto(envutil.DurationE, "SESSION_TTL", 24*time.Hour, &cfg.Session.TTL),
+		loadEnvInto(envutil.IntE, "SESSION_MAX_COUNT", 50, &cfg.Session.MaxCount),
+		loadEnvInto(envutil.IntE, "SESSION_MAX_PINNED", 10, &cfg.Session.MaxPinned),
+		loadEnvInto(envutil.IntE, "SESSION_MAX_LIST_SIZE", 20, &cfg.Session.MaxListSize),
+		loadEnvInto(envutil.DurationE, "SESSION_INDEX_PRUNE_INTERVAL", time.Hour, &cfg.Session.IndexPruneInterval),
+		loadEnvInto(envutil.DurationE, "HANGANG_API_TIMEOUT", 5*time.Second, &cfg.HangangAPITimeout),
+	)
 }
 
-func safeUint32FromEnv(key string, fallback int) uint32 {
-	value := envutil.Int(key, fallback)
-	if value < 0 {
-		return 0
+// uint32Env는 breaker 계수를 strict하게 읽는다. 음수나 uint32 범위를 넘는 값은 0이나
+// 최댓값으로 조용히 자르지 않고 설정 오류로 돌려준다.
+func uint32Env(key string, def uint32) (uint32, error) {
+	value, err := envutil.Int64E(key, int64(def))
+	if err != nil {
+		return 0, fmt.Errorf("parse uint32: %w", err)
 	}
 
-	if value > int(^uint32(0)) {
-		return ^uint32(0)
+	if value < 0 || value > math.MaxUint32 {
+		return 0, fmt.Errorf("must be between 0 and %d", uint64(math.MaxUint32))
 	}
 
-	return uint32(value)
+	return uint32(value), nil
 }
 
 const defaultCLIProxyStreamTimeout = 3 * time.Minute
@@ -356,22 +388,24 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) error {
 	cfg.IrisClientTimeout = irisClientTimeout
 	cfg.IrisDialTimeout = irisDialTimeout
 	cfg.IrisResponseHeaderTimeout = irisResponseHeaderTimeout
-	cfg.IrisIdleConnTimeout = envutil.Duration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
 	cfg.CLIProxyTimeout = cliProxyTimeout
-	cfg.ImageVisionTimeout = envutil.Duration("IMAGE_VISION_TIMEOUT", 90*time.Second)
-	cfg.ImageVisionMinBudget = envutil.Duration("IMAGE_VISION_MIN_BUDGET", 30*time.Second)
-	cfg.LawKeywordExtractionTimeout = envutil.Duration("LAW_KEYWORD_EXTRACTION_TIMEOUT", cfg.CLIProxyTimeout)
-	cfg.CLIProxyDialTimeout = envutil.Duration("CLIPROXY_DIAL_TIMEOUT", 3*time.Second)
-	cfg.CLIProxyResponseHeaderTimeout = envutil.Duration(
-		"CLIPROXY_RESPONSE_HEADER_TIMEOUT",
-		cliproxy.DefaultResponseHeaderTimeout,
-	)
-	cfg.CLIProxyIdleConnTimeout = envutil.Duration("CLIPROXY_IDLE_CONN_TIMEOUT", 90*time.Second)
-	cfg.CLIProxyStreamTimeout = envutil.Duration("CLIPROXY_STREAM_TIMEOUT", defaultCLIProxyStreamTimeout)
-	cfg.StreamNotifyFirstDelay = envutil.Duration("STREAM_NOTIFY_FIRST_DELAY", 10*time.Second)
-	cfg.StreamNotifySecondDelay = envutil.Duration("STREAM_NOTIFY_SECOND_DELAY", 40*time.Second)
 
-	return nil
+	return errors.Join(
+		loadEnvInto(envutil.DurationE, "IRIS_IDLE_CONN_TIMEOUT", 90*time.Second, &cfg.IrisIdleConnTimeout),
+		loadEnvInto(envutil.DurationE, "IMAGE_VISION_TIMEOUT", 90*time.Second, &cfg.ImageVisionTimeout),
+		loadEnvInto(envutil.DurationE, "IMAGE_VISION_MIN_BUDGET", 30*time.Second, &cfg.ImageVisionMinBudget),
+		loadEnvInto(envutil.DurationE, "CLIPROXY_DIAL_TIMEOUT", 3*time.Second, &cfg.CLIProxyDialTimeout),
+		loadEnvInto(
+			envutil.DurationE,
+			"CLIPROXY_RESPONSE_HEADER_TIMEOUT",
+			cliproxy.DefaultResponseHeaderTimeout,
+			&cfg.CLIProxyResponseHeaderTimeout,
+		),
+		loadEnvInto(envutil.DurationE, "CLIPROXY_IDLE_CONN_TIMEOUT", 90*time.Second, &cfg.CLIProxyIdleConnTimeout),
+		loadEnvInto(envutil.DurationE, "CLIPROXY_STREAM_TIMEOUT", defaultCLIProxyStreamTimeout, &cfg.CLIProxyStreamTimeout),
+		loadEnvInto(envutil.DurationE, "STREAM_NOTIFY_FIRST_DELAY", 10*time.Second, &cfg.StreamNotifyFirstDelay),
+		loadEnvInto(envutil.DurationE, "STREAM_NOTIFY_SECOND_DELAY", 40*time.Second, &cfg.StreamNotifySecondDelay),
+	)
 }
 
 const maxDurationSeconds = math.MaxInt64 / int64(time.Second)

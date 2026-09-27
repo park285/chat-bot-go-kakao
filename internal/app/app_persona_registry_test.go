@@ -29,19 +29,14 @@ func TestLoadPersonaRegistryBuildsFromRepoAssets(t *testing.T) {
 	}
 
 	for _, def := range persona.Definitions() {
-		developer, ok := registry.Developer(def.ID)
-		if !ok || strings.TrimSpace(developer.Identity) == "" || strings.TrimSpace(developer.Shared) == "" {
-			t.Fatalf("Developer(%q) = %+v/%t, want non-empty identity and shared parts", def.ID, developer, ok)
-		}
-
 		structured, ok := registry.StructuredDeveloper(def.ID)
 		if !ok || strings.TrimSpace(structured.Identity) == "" || strings.TrimSpace(structured.Shared) == "" {
 			t.Fatalf("StructuredDeveloper(%q) = %+v/%t, want non-empty identity and shared parts", def.ID, structured, ok)
 		}
 	}
 
-	if developer, ok := registry.Developer(persona.DefaultID); ok || developer != (persona.DeveloperParts{}) {
-		t.Fatalf("Developer(default) = %+v/%t, want the base developer prompt to stay in place", developer, ok)
+	if developer, ok := registry.StructuredDeveloper(persona.DefaultID); ok || developer != (persona.DeveloperParts{}) {
+		t.Fatalf("StructuredDeveloper(default) = %+v/%t, want the base developer prompt to stay in place", developer, ok)
 	}
 }
 

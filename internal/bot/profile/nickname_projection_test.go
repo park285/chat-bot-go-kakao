@@ -5,8 +5,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
+
+func testDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+
+	dsn := dbtest.RequireDSN(t)
+	pool := dbtest.NewTempDB(t, dsn, t.Name())
+
+	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+		t.Fatalf("apply db migrations: %v", err)
+	}
+
+	return pool
+}
 
 func setupProjectionDB(t *testing.T) *PostgresNicknameProjectionStore {
 	t.Helper()
@@ -21,8 +38,8 @@ func seedSyncState(ctx context.Context, t *testing.T, store *PostgresNicknamePro
 
 	if _, err := store.db.Exec(ctx,
 		`INSERT INTO nickname_projection_sync_state
-             (room_id, as_of_source_log_id, iris_head_source_log_id, complete, built_at, expires_at, status, last_error)
-         VALUES ($1, $2, $3, $4, now(), $5, $6, '')
+             (room_id, as_of_source_log_id, iris_head_source_log_id, complete, built_at, expires_at, status)
+         VALUES ($1, $2, $3, $4, now(), $5, $6)
          ON CONFLICT (room_id) DO UPDATE SET
              as_of_source_log_id = EXCLUDED.as_of_source_log_id,
              iris_head_source_log_id = EXCLUDED.iris_head_source_log_id,

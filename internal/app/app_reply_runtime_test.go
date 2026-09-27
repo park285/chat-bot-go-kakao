@@ -67,7 +67,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 		t.Fatalf("buildReplyRuntime() error = %v", err)
 	}
 
-	if _, err := replys.ReplySender.SendReplyConfirmed(t.Context(), types.ReplyCommand{RoomID: testRoomID, Message: "hello"}); err != nil {
+	if _, err := replys.ReplySender.SendReplyConfirmed(t.Context(), types.ReplyCommand{RoomID: testRoomID, Message: "hello", ClientRequestID: "chatbotgo:v1:app-runtime-test:reply:0"}); err != nil {
 		t.Fatalf("SendReplyConfirmed() error = %v", err)
 	}
 
@@ -115,8 +115,9 @@ func TestBuildIrisClientLeavesReplyRetryToApplicationSender(t *testing.T) {
 
 	go func() {
 		_, sendErr := replies.ReplySender.SendReplyConfirmed(ctx, types.ReplyCommand{
-			RoomID:  testRoomID,
-			Message: "hello",
+			RoomID:          testRoomID,
+			Message:         "hello",
+			ClientRequestID: "chatbotgo:v1:app-retry-test:reply:0",
 		})
 		errCh <- sendErr
 	}()

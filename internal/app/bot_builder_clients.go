@@ -246,7 +246,6 @@ func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.APIClient, e
 		ctx,
 		in.Cfg,
 		in.Logger,
-		botToken,
 		iris.WithReplyRetry(1),
 	)
 	if err != nil {

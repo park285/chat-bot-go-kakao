@@ -13,7 +13,9 @@ func TestQuestionStatusConfigDefaultsAndOverrides(t *testing.T) {
 		t.Setenv("AI_USAGE_PRUNE_TIMEOUT", "")
 
 		cfg := &Config{}
-		applyBotAIUsageEnvConfig(cfg)
+		if err := applyBotAIUsageEnvConfig(cfg); err != nil {
+			t.Fatalf("applyBotAIUsageEnvConfig() error = %v", err)
+		}
 
 		if cfg.AIUsageRetentionDays != 30 || cfg.QuestionStatusLookupTimeout != 2*time.Second || cfg.AIUsageWriteTimeout != 2*time.Second || cfg.AIUsagePruneTimeout != 5*time.Second {
 			t.Fatalf("AI usage defaults = (%d, %v, %v, %v)", cfg.AIUsageRetentionDays, cfg.QuestionStatusLookupTimeout, cfg.AIUsageWriteTimeout, cfg.AIUsagePruneTimeout)
@@ -27,7 +29,9 @@ func TestQuestionStatusConfigDefaultsAndOverrides(t *testing.T) {
 		t.Setenv("AI_USAGE_PRUNE_TIMEOUT", "3s")
 
 		cfg := &Config{}
-		applyBotAIUsageEnvConfig(cfg)
+		if err := applyBotAIUsageEnvConfig(cfg); err != nil {
+			t.Fatalf("applyBotAIUsageEnvConfig() error = %v", err)
+		}
 
 		if cfg.AIUsageRetentionDays != 45 || cfg.QuestionStatusLookupTimeout != 750*time.Millisecond || cfg.AIUsageWriteTimeout != 900*time.Millisecond || cfg.AIUsagePruneTimeout != 3*time.Second {
 			t.Fatalf("AI usage overrides = (%d, %v, %v, %v)", cfg.AIUsageRetentionDays, cfg.QuestionStatusLookupTimeout, cfg.AIUsageWriteTimeout, cfg.AIUsagePruneTimeout)

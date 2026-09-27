@@ -10,7 +10,7 @@ import (
 	types "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func SummarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64, now time.Time) ChatStatsResult {
+func SummarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64, now time.Time) (ChatStatsResult, error) {
 	var stats ChatStatsResult
 
 	for i := range records {
@@ -19,14 +19,19 @@ func SummarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64
 			continue
 		}
 
-		payload := decodeChatStatsEventPayload(record.Payload)
-		eventType := chatStatsEventType(record, payload)
-
+		// Iris는 Kakao message_type이 NULL인 row의 eventType을 빈 문자열로 싣는다. 빈 값은 채팅 메시지
+		// 종류가 아니므로 chatStatsIsChatMessageEvent가 건너뛰고, payload type으로 종류를 추측하지 않는다.
+		eventType := record.EventType
 		if !chatStatsIsChatMessageEvent(eventType) {
 			continue
 		}
 
-		eventTime := chatStatsEventTime(record, payload)
+		eventTime, err := chatStatsEventTime(record)
+		if err != nil {
+			return ChatStatsResult{}, err
+		}
+
+		payload := decodeChatStatsEventPayload(record.Payload)
 		charCount := utf8.RuneCountInString(strings.TrimSpace(payload.Text))
 		fileCount := 0
 
@@ -45,7 +50,7 @@ func SummarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64
 		}
 	}
 
-	return stats
+	return stats, nil
 }
 
 func sameChatStatsDay(left, right time.Time) bool {

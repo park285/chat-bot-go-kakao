@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -86,11 +87,6 @@ func TestCompleteMoonshotChatCompletions(t *testing.T) {
 		},
 		AllowWebSearch: true,
 		CacheKey:       testCacheKey,
-		ResponseFormat: &ResponseFormat{
-			Name:   testAssistantResponse,
-			Strict: true,
-			Schema: map[string]any{payloadFieldType: testSchemaTypeObject},
-		},
 	})
 	if err != nil {
 		t.Fatalf("Complete() error = %v", err)
@@ -108,6 +104,42 @@ func TestCompleteMoonshotChatCompletions(t *testing.T) {
 		ReasoningOutput: 1,
 	}) {
 		t.Fatalf("Complete().Usage = %#v", got.Usage)
+	}
+}
+
+// TestCompleteMoonshotRejectsStructuredResponseFormat는 strict·prompt-schema 구조화 출력을 모두 지원하지 않는
+// provider가 응답 형식을 json_object로 조용히 낮추지 않고 전송 전에 거절하는지 고정한다
+// (DEC-20260926-chatbotgo-rollout-flags-retirement: 구조화 출력이 질문 답변의 유일한 경로다).
+func TestCompleteMoonshotRejectsStructuredResponseFormat(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		writeTestJSONResponse(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"kimi-k2.6","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{}"}}]}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "kimi-k2.6", reasoningEffortLow, 0.4, &ClientOptions{
+		Timeout:  time.Second,
+		Provider: "moonshot_chat_completions",
+	})
+
+	_, err := client.Complete(t.Context(), &CompletionRequest{
+		Messages: []Message{{Role: testRoleUser, Content: "hi"}},
+		ResponseFormat: &ResponseFormat{
+			Name:   testAssistantResponse,
+			Strict: true,
+			Schema: map[string]any{payloadFieldType: testSchemaTypeObject},
+		},
+	})
+	if !errors.Is(err, ErrStructuredOutputsUnsupported) {
+		t.Fatalf("Complete() error = %v, want %v", err, ErrStructuredOutputsUnsupported)
+	}
+
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("HTTP calls = %d, want 0", got)
 	}
 }
 

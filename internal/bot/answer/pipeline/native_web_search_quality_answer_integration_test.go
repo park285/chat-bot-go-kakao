@@ -11,7 +11,7 @@ func nativeQualityAnswerText(raw string) string {
 }
 
 func nativeQualityAnswer(raw string) (string, int) {
-	parsed, _, err := botresponse.Parse(raw)
+	parsed, err := botresponse.Parse(raw)
 	if err == nil {
 		return parsed.AnswerBody, len(parsed.Sources)
 	}

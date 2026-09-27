@@ -16,7 +16,7 @@ import (
 
 // state/meta/segments의 TTL은 compaction에서만 갱신되는데 recent 계열은 append마다 갱신된다.
 // 다음 compaction 임계치에 도달하지 못한 채 TTL 한 주기가 지나면 압축된 장기 기억만 만료되고,
-// LoadOrMigrate가 그 세션을 "압축된 적 없음"으로 읽어 오류 없이 빈 상태를 돌려준다.
+// Load가 그 세션을 "압축된 적 없음"으로 읽어 오류 없이 빈 상태를 돌려준다.
 func TestAppendExchangeRefreshesCompactedStateTTL(t *testing.T) {
 	t.Parallel()
 

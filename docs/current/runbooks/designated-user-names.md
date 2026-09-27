@@ -20,9 +20,11 @@ DESIGNATED_USER_NAMES=<room-id-a>/<user-id-a>:철수,<room-id-a>/<user-id-b>:영
 - `<room-id-a>/<user-id-a>:철수` — in room `<room-id-a>`, user `<user-id-a>` shows as `철수`.
 - `<room-id-b>/<user-id-a>:카푸치노` — the same user id shows differently in room `<room-id-b>`.
 
-`roomID` and `userID` are numeric Kakao ids. Configuration validation enforces the
-`[0-9]+/[0-9]+:name` shape.
-- An entry **without** a `/` (legacy global `userID:name`) is dropped — there is no global fallback. A slash-less value silently disappears.
+`roomID` and `userID` are numeric Kakao ids. Configuration loading rejects any entry whose key is
+not `roomID/userID` with both parts non-empty, and `NICKNAME_HISTORY_DISPLAY_LIMITS` follows the same
+key rule. The error reports only entry counts or positions, never ids or names.
+- An entry **without** a `/` (legacy global `userID:name`) fails startup — there is no global fallback
+  and no silent drop.
 
 ## Source of Truth
 
@@ -36,7 +38,7 @@ Do not commit real user ids or the full map value. Treat the map as user identit
 
 ## Migration from the global format
 
-The room-isolation change is a breaking value-format change. Before (or together with) the deploy that ships this code, the static-secret value must be rewritten from `userID:name` to `roomID/userID:name`. **If the old flat value is left in place, every designated name is dropped at startup and the `고정닉` line disappears for all rooms.** Prefix each existing entry with the intended room id; an entry that should apply to several rooms must be duplicated once per room id.
+The room-isolation change is a breaking value-format change. The static-secret value must use `roomID/userID:name`; T18 (2026-09-26) confirmed that every production `DESIGNATED_USER_NAMES` and `NICKNAME_HISTORY_DISPLAY_LIMITS` entry already has this form. **A value that still contains a flat `userID:name` entry now fails startup.** Prefix each entry with the intended room id; an entry that should apply to several rooms must be duplicated once per room id.
 
 ## Update Rules
 

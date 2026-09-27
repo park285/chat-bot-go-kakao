@@ -38,22 +38,39 @@ actual_inbox_constraints AS (
            lower(pg_get_constraintdef(oid)) AS definition
     FROM pg_constraint WHERE conrelid = to_regclass('public.iris_webhook_inbox')
 ),
-expected_inbox_indexes(index_name, definition_tokens, predicate_tokens) AS (
+-- 인덱스 존재·유효성·정의 토큰 계약은 이 목록 하나에서 관리한다. 진단 이름은
+-- 'index public.<index_name> valid contract'로 고정되며 테스트가 부분 문자열로 검사한다.
+-- indkey 배열 정확 비교(idx_chatbot_inbox_backlog)나 다른 진단 이름(admin_ai period)이 필요한 인덱스는
+-- required의 특수 행으로 남긴다.
+expected_indexes(table_name, index_name, definition_tokens, predicate_tokens) AS (
     VALUES
-        ('idx_iris_webhook_inbox_claim', ARRAY['(scope, available_at, created_at, id)'], ARRAY['pending', 'processing']),
-        ('idx_iris_webhook_inbox_head', ARRAY['(scope, ordering_key, created_at, id)'], ARRAY['pending', 'processing']),
-        ('idx_iris_webhook_inbox_lease', ARRAY['(scope, lease_until, id)'], ARRAY['processing']),
-        ('idx_iris_webhook_inbox_pending_age', ARRAY['(scope, created_at, id)'], ARRAY['pending']),
-        ('idx_iris_webhook_inbox_prune', ARRAY['(scope, terminal_at, id)'], ARRAY['completed']),
-        ('idx_iris_webhook_inbox_prune_manual_review', ARRAY['(scope, terminal_at, id)'], ARRAY['manual_review']),
-        ('idx_chatbot_inbox_backlog', ARRAY['(scope, status, created_at) include (terminal_at, attempts, id)'], ARRAY['pending', 'processing', 'manual_review'])
+        ('iris_webhook_inbox', 'idx_iris_webhook_inbox_claim', ARRAY['(scope, available_at, created_at, id)'], ARRAY['pending', 'processing']),
+        ('iris_webhook_inbox', 'idx_iris_webhook_inbox_head', ARRAY['(scope, ordering_key, created_at, id)'], ARRAY['pending', 'processing']),
+        ('iris_webhook_inbox', 'idx_iris_webhook_inbox_lease', ARRAY['(scope, lease_until, id)'], ARRAY['processing']),
+        ('iris_webhook_inbox', 'idx_iris_webhook_inbox_pending_age', ARRAY['(scope, created_at, id)'], ARRAY['pending']),
+        ('iris_webhook_inbox', 'idx_iris_webhook_inbox_prune', ARRAY['(scope, terminal_at, id)'], ARRAY['completed']),
+        ('iris_webhook_inbox', 'idx_iris_webhook_inbox_prune_manual_review', ARRAY['(scope, terminal_at, id)'], ARRAY['manual_review']),
+        ('iris_webhook_inbox', 'idx_chatbot_inbox_backlog', ARRAY['(scope, status, created_at) include (terminal_at, attempts, id)'], ARRAY['pending', 'processing', 'manual_review']),
+        ('ai_usage_ledger', 'idx_ai_usage_ledger_user_date', ARRAY['(user_id, used_date)', 'include (token_count)'], ARRAY[]::text[]),
+        ('ai_usage_ledger', 'idx_ai_usage_ledger_retention', ARRAY['(used_date, canonical_message_id)'], ARRAY[]::text[]),
+        ('question_reply_outbox', 'idx_question_reply_outbox_terminal_retention', ARRAY['(terminal_at, canonical_message_id)', 'terminal_at is not null'], ARRAY[]::text[]),
+        ('question_reply_outbox', 'idx_question_reply_outbox_active_retention', ARRAY['(created_at, canonical_message_id)'], ARRAY['''staged''', '''delivered''']),
+        ('session_deletion_tombstones', 'idx_session_deletion_tombstones_retention', ARRAY['(deleted_at, session_id)'], ARRAY[]::text[]),
+        ('session_turn_applications', 'idx_session_turn_applications_session_id', ARRAY['(session_id)'], ARRAY[]::text[]),
+        ('session_turn_applications', 'idx_session_turn_applications_retention', ARRAY['(applied_at, canonical_message_id)'], ARRAY[]::text[])
 ),
-actual_inbox_indexes AS (
-    SELECT c.relname AS index_name, i.indisvalid, i.indisready,
-           lower(pg_get_indexdef(i.indexrelid)) AS definition,
-           lower(coalesce(pg_get_expr(i.indpred, i.indrelid), '')) AS predicate
-    FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
-    WHERE i.indrelid = to_regclass('public.iris_webhook_inbox')
+actual_indexes AS (
+    SELECT table_relation.relname AS table_name,
+           index_relation.relname AS index_name,
+           index_row.indisvalid,
+           index_row.indisready,
+           lower(pg_get_indexdef(index_row.indexrelid)) AS definition,
+           lower(coalesce(pg_get_expr(index_row.indpred, index_row.indrelid), '')) AS predicate
+    FROM pg_index AS index_row
+    JOIN pg_class AS table_relation ON table_relation.oid = index_row.indrelid
+    JOIN pg_class AS index_relation ON index_relation.oid = index_row.indexrelid
+    WHERE table_relation.relnamespace = 'public'::regnamespace
+      AND table_relation.relname IN (SELECT table_name FROM expected_indexes)
 ),
 expected_usage_columns(column_name, udt_name, is_nullable, default_expression) AS (
     VALUES
@@ -100,7 +117,6 @@ actual_preference_columns AS (
 required(name, present) AS (
     SELECT fixed.name, fixed.present
     FROM (VALUES
-        ('table chatbotgo_observed_rooms', to_regclass('public.chatbotgo_observed_rooms') IS NOT NULL),
         ('table chat_summary_cursors', to_regclass('public.chat_summary_cursors') IS NOT NULL),
         ('table image_quota_usage', to_regclass('public.image_quota_usage') IS NOT NULL),
         ('table nickname_projection_events', to_regclass('public.nickname_projection_events') IS NOT NULL),
@@ -150,76 +166,6 @@ required(name, present) AS (
               ) = ARRAY['scope', 'status', 'created_at', 'terminal_at', 'attempts', 'id']
               AND pg_get_expr(index_row.indpred, index_row.indrelid) =
                   '(status = ANY (ARRAY[''pending''::text, ''processing''::text, ''manual_review''::text]))')),
-        ('index public.idx_ai_usage_ledger_user_date valid contract', EXISTS (
-            SELECT 1
-            FROM pg_index AS index_row
-            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
-            WHERE index_row.indrelid = to_regclass('public.ai_usage_ledger')
-              AND index_class.relname = 'idx_ai_usage_ledger_user_date'
-              AND index_row.indisvalid
-              AND index_row.indisready
-              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(user_id, used_date)') > 0
-              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), 'include (token_count)') > 0)),
-        ('index public.idx_ai_usage_ledger_retention valid contract', EXISTS (
-            SELECT 1
-            FROM pg_index AS index_row
-            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
-            WHERE index_row.indrelid = to_regclass('public.ai_usage_ledger')
-              AND index_class.relname = 'idx_ai_usage_ledger_retention'
-              AND index_row.indisvalid
-              AND index_row.indisready
-              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(used_date, canonical_message_id)') > 0)),
-        ('index public.idx_question_reply_outbox_retention valid contract', EXISTS (
-            SELECT 1
-            FROM pg_index AS index_row
-            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
-            WHERE index_row.indrelid = to_regclass('public.question_reply_outbox')
-              AND index_class.relname = 'idx_question_reply_outbox_retention'
-              AND index_row.indisvalid AND index_row.indisready
-              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(created_at, canonical_message_id)') > 0)),
-        ('index public.idx_question_reply_outbox_terminal_retention valid contract', EXISTS (
-            SELECT 1
-            FROM pg_index AS index_row
-            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
-            WHERE index_row.indrelid = to_regclass('public.question_reply_outbox')
-              AND index_class.relname = 'idx_question_reply_outbox_terminal_retention'
-              AND index_row.indisvalid AND index_row.indisready
-              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(terminal_at, canonical_message_id)') > 0
-              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), 'terminal_at is not null') > 0)),
-        ('index public.idx_question_reply_outbox_active_retention valid contract', EXISTS (
-            SELECT 1
-            FROM pg_index AS index_row
-            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
-            WHERE index_row.indrelid = to_regclass('public.question_reply_outbox')
-              AND index_class.relname = 'idx_question_reply_outbox_active_retention'
-              AND index_row.indisvalid AND index_row.indisready
-              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(created_at, canonical_message_id)') > 0
-              AND strpos(lower(coalesce(pg_get_expr(index_row.indpred, index_row.indrelid), '')), '''staged''') > 0
-              AND strpos(lower(coalesce(pg_get_expr(index_row.indpred, index_row.indrelid), '')), '''delivered''') > 0)),
-        ('index public.idx_session_deletion_tombstones_retention valid contract', EXISTS (
-            SELECT 1
-            FROM pg_index AS index_row
-            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
-            WHERE index_row.indrelid = to_regclass('public.session_deletion_tombstones')
-              AND index_class.relname = 'idx_session_deletion_tombstones_retention'
-              AND index_row.indisvalid AND index_row.indisready
-              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(deleted_at, session_id)') > 0)),
-        ('index public.idx_session_turn_applications_session_id valid contract', EXISTS (
-            SELECT 1
-            FROM pg_index AS index_row
-            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
-            WHERE index_row.indrelid = to_regclass('public.session_turn_applications')
-              AND index_class.relname = 'idx_session_turn_applications_session_id'
-              AND index_row.indisvalid AND index_row.indisready
-              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(session_id)') > 0)),
-        ('index public.idx_session_turn_applications_retention valid contract', EXISTS (
-            SELECT 1
-            FROM pg_index AS index_row
-            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
-            WHERE index_row.indrelid = to_regclass('public.session_turn_applications')
-              AND index_class.relname = 'idx_session_turn_applications_retention'
-              AND index_row.indisvalid AND index_row.indisready
-              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(applied_at, canonical_message_id)') > 0)),
         ('column question_reply_outbox exact payload contract',
 	            (SELECT count(column_name) FROM information_schema.columns
 	             WHERE table_schema = 'public' AND table_name = 'question_reply_outbox') = 25
@@ -521,8 +467,10 @@ required(name, present) AS (
                  FROM unnest(expected.predicate_tokens) AS required_token
                  WHERE strpos(actual.predicate, required_token) = 0
              )
-    FROM expected_inbox_indexes AS expected
-    LEFT JOIN actual_inbox_indexes AS actual USING (index_name)
+    FROM expected_indexes AS expected
+    LEFT JOIN actual_indexes AS actual
+      ON actual.table_name = expected.table_name
+     AND actual.index_name = expected.index_name
 )
 SELECT name
 FROM required

@@ -24,13 +24,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/hangang"
-	"github.com/kapu/chat-bot-go-kakao/internal/law/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
@@ -49,29 +47,21 @@ type botMemoryContextContract interface {
 }
 
 type botBuildInput struct {
-	Analytics                  *analytics.Repository
-	Cfg                        *config.Config
-	Logger                     *slog.Logger
-	Metrics                    *observability.Metrics
-	ValkeyClient               valkey.Client
-	SessionStore               *session.Store
-	Catalog                    *session.ValkeySessionCatalog // nil이면 세션 관리 비활성화
-	MetadataRepo               *session.PGMetadataRepo       // nil이면 메타데이터 비활성화
-	MetadataPool               *pgxpool.Pool
-	MsgProvider                *messageprovider.Provider
-	PromptStore                *prompt.Store
-	UserTemplateStore          *prompt.UserTemplateStore
-	PersonaRegistry            *persona.Registry
-	SkillRegistry              *skill.Registry
-	QuotaPool                  *pgxpool.Pool
-	LawProvider                *lawbot.Provider
-	LawSystemPrompt            string
-	LawDeveloperPrompt         string
-	LawStructuredSystemPrompt  string
-	LawKeywordSystemPrompt     string
-	LawKeywordExtractionPrompt string
-	LawFollowUpDeveloperPrompt string
-	LawNoResultsMsg            string
+	Analytics         *analytics.Repository
+	Cfg               *config.Config
+	Logger            *slog.Logger
+	Metrics           *observability.Metrics
+	ValkeyClient      valkey.Client
+	SessionStore      *session.Store
+	Catalog           *session.ValkeySessionCatalog // nil이면 세션 관리 비활성화
+	MetadataRepo      *session.PGMetadataRepo       // nil이면 메타데이터 비활성화
+	MetadataPool      *pgxpool.Pool
+	MsgProvider       *messageprovider.Provider
+	PromptStore       *prompt.Store
+	UserTemplateStore *prompt.UserTemplateStore
+	PersonaRegistry   *persona.Registry
+	SkillRegistry     *skill.Registry
+	QuotaPool         *pgxpool.Pool
 }
 
 type boundaryClients struct {
@@ -106,17 +96,9 @@ type imageRuntime struct {
 	UserLocker     userlock.Locker
 }
 
-type simStores struct {
-	StateStore      *simstate.Store
-	SessionStore    *simstate.SessionStore
-	CheckpointStore *simstate.Store
-	HistoryStore    *simstate.HistoryStore
-}
-
 type botCoreDeps struct {
 	Boundary boundaryClients
 	Reply    replyRuntime
 	Image    imageRuntime
 	Admin    *adminchat.Options
-	Sim      simStores
 }

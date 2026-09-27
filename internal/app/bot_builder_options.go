@@ -14,7 +14,6 @@ func buildBotOptions(
 	ctx context.Context,
 	in *botBuildInput,
 	deps *botCoreDeps,
-	structuredOutputsEnabled bool,
 	soRuntime structuredOutputRuntime,
 ) *bot.Options {
 	nicknameProjection := buildNicknameProjectionStore(ctx, in)
@@ -26,7 +25,6 @@ func buildBotOptions(
 		ImageVisionMinBudget:          in.Cfg.ImageVisionMinBudget,
 		ImageVisionModel:              in.Cfg.ImageVisionModel,
 		AsyncOptions:                  buildAsyncOptions(in.Cfg),
-		LawOptions:                    buildLawOptions(in),
 		NativeWebSearchEnabled:        deps.Boundary.NativeWebSearch,
 		WebSearchGrounder:             deps.Boundary.WebSearchGrounder,
 		WebSearchGroundingTimeout:     in.Cfg.WebSearchGroundingTimeout,
@@ -36,12 +34,10 @@ func buildBotOptions(
 		NicknameHistoryDisplayLimits:  maps.Clone(in.Cfg.NicknameHistoryDisplayLimits),
 		ImageQuotaExemptRoomIDs:       append([]string(nil), in.Cfg.ImageQuotaExemptRoomIDs...),
 		ImageQuotaExemptUserIDs:       append([]string(nil), in.Cfg.ImageQuotaExemptUserIDs...),
-		ImageOptions:                  buildBotImageOptions(in, deps),
-		SimOptions:                    buildBotSimOptions(deps),
+		ImageOptions:                  buildBotImageOptions(deps),
 		ChatAnalytics:                 deps.Boundary.IrisClient,
 		ChatSummaryCursorStore:        resolveChatSummaryCursorStore(ctx, in),
 		ProfileLookup:                 buildProfileLookup(in, deps, nicknameProjection),
-		ObservedRoomStore:             buildObservedRoomStore(ctx, in),
 		NicknameProjection:            nicknameProjection,
 		UserLocker:                    deps.Image.UserLocker,
 		EscalationTracker:             buildEscalationTracker(in),
@@ -55,7 +51,7 @@ func buildBotOptions(
 		PersonaPrompts:                in.PersonaRegistry,
 		SkillPrompts:                  in.SkillRegistry,
 		UserTemplateStore:             in.UserTemplateStore,
-		StructuredOutputOptions:       buildBotStructuredOutputOptions(structuredOutputsEnabled, soRuntime),
+		StructuredOutputOptions:       buildBotStructuredOutputOptions(soRuntime),
 		MarkdownReplier:               deps.Reply.MarkdownReplier,
 		MentionInboxEnabled:           in.Cfg.MentionInboxEnabled,
 		MentionInboxRepository:        mentionInboxRepository,
@@ -91,8 +87,6 @@ func buildAsyncOptions(cfg *config.Config) bot.AsyncOptions {
 		CommandFinalizeCapacity:        cfg.CommandFinalizeCapacity,
 		CommandAskJobTimeout:           cfg.CommandAskJobTimeout,
 		CommandImageJobTimeout:         cfg.CommandImageJobTimeout,
-		CommandLawJobTimeout:           cfg.CommandLawJobTimeout,
-		CommandSimJobTimeout:           cfg.CommandSimJobTimeout,
 		CommandStockJobTimeout:         cfg.CommandStockJobTimeout,
 		DrawWorkers:                    cfg.DrawWorkers,
 		DrawQueueSize:                  cfg.DrawQueueSize,
@@ -111,48 +105,20 @@ func buildAsyncOptions(cfg *config.Config) bot.AsyncOptions {
 	}
 }
 
-func buildLawOptions(in *botBuildInput) bot.LawOptions {
-	return bot.LawOptions{
-		LawProvider:                 in.LawProvider,
-		LawSystemPrompt:             in.LawSystemPrompt,
-		LawDeveloperPrompt:          in.LawDeveloperPrompt,
-		LawStructuredSystemPrompt:   in.LawStructuredSystemPrompt,
-		LawKeywordSystemPrompt:      in.LawKeywordSystemPrompt,
-		LawKeywordExtractionPrompt:  in.LawKeywordExtractionPrompt,
-		LawFollowUpDeveloperPrompt:  in.LawFollowUpDeveloperPrompt,
-		LawKeywordExtractionTimeout: in.Cfg.LawKeywordExtractionTimeout,
-		LawNoResultsMsg:             in.LawNoResultsMsg,
-	}
-}
-
-func buildBotImageOptions(in *botBuildInput, deps *botCoreDeps) bot.ImageOptions {
+func buildBotImageOptions(deps *botCoreDeps) bot.ImageOptions {
 	return bot.ImageOptions{
-		ImageCreator:          deps.Image.ImageCreator,
-		ImageReplier:          deps.Reply.ImageReplier,
-		ObservedImageStore:    deps.Image.ObservedStore,
-		MediaClient:           deps.Boundary.IrisClient,
-		DrawStateStore:        deps.Image.DrawStateStore,
-		ImageThreadGraftReady: in.Cfg.ImageThreadGraftReady,
+		ImageCreator:       deps.Image.ImageCreator,
+		ImageReplier:       deps.Reply.ImageReplier,
+		ObservedImageStore: deps.Image.ObservedStore,
+		MediaClient:        deps.Boundary.IrisClient,
+		DrawStateStore:     deps.Image.DrawStateStore,
 	}
 }
 
-func buildBotSimOptions(deps *botCoreDeps) bot.SimOptions {
-	return bot.SimOptions{
-		SimSessionStore:    deps.Sim.SessionStore,
-		SimStateStore:      deps.Sim.StateStore,
-		SimStateSerializer: deps.Sim.StateStore,
-		SimCheckpointStore: deps.Sim.CheckpointStore,
-		SimHistoryStore:    deps.Sim.HistoryStore,
-	}
-}
-
-func buildBotStructuredOutputOptions(enabled bool, rt structuredOutputRuntime) bot.StructuredOutputOptions {
+func buildBotStructuredOutputOptions(rt structuredOutputRuntime) bot.StructuredOutputOptions {
 	return bot.StructuredOutputOptions{
-		StructuredOutputsEnabled:  enabled,
-		StructuredOutputSchema:    rt.botSchema,
-		StructuredOutputLawSchema: rt.lawSchema,
-		StructuredOutputSimSchema: rt.simSchema,
-		StructuredOutputRenderer:  rt.renderer,
+		StructuredOutputSchema:   rt.botSchema,
+		StructuredOutputRenderer: rt.renderer,
 	}
 }
 

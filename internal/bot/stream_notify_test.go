@@ -204,6 +204,10 @@ func newMinimalServiceWithStreamGenOptions(t *testing.T, replier *stubReplier, g
 	applyTestWorkerOptions(opts)
 	applyTestMemoryStores(opts)
 
+	if opts.StructuredOutputSchema == nil && opts.StructuredOutputRenderer == nil {
+		applyStructuredOutputTestOptions(t, opts)
+	}
+
 	if opts.MarkdownReplier == nil {
 		opts.MarkdownReplier = testMarkdownReplierAdapter{replier: replier}
 	}

@@ -16,7 +16,6 @@ const (
 )
 
 type Registry struct {
-	developer           map[string]DeveloperParts
 	structuredDeveloper map[string]DeveloperParts
 }
 
@@ -25,12 +24,9 @@ type DeveloperParts struct {
 	Shared   string
 }
 
-func NewRegistry(store *prompt.Store, defaultDeveloper, defaultStructuredDeveloper string) (*Registry, error) {
-	developerParts, err := ParseDeveloperParts(defaultDeveloper)
-	if err != nil {
-		return nil, fmt.Errorf("parse persona developer prompt: %w", err)
-	}
-
+// NewRegistry는 structured developer 프롬프트의 공유 부분에 persona anchor를 붙인 persona별 developer 부분을 만든다.
+// 질문 답변은 structured output 한 경로만 쓰므로 비구조 developer 프롬프트 변형은 없다.
+func NewRegistry(store *prompt.Store, defaultStructuredDeveloper string) (*Registry, error) {
 	structuredParts, err := ParseDeveloperParts(defaultStructuredDeveloper)
 	if err != nil {
 		return nil, fmt.Errorf("parse persona structured developer prompt: %w", err)
@@ -41,7 +37,6 @@ func NewRegistry(store *prompt.Store, defaultDeveloper, defaultStructuredDevelop
 	}
 
 	registry := &Registry{
-		developer:           make(map[string]DeveloperParts, len(definitions)),
 		structuredDeveloper: make(map[string]DeveloperParts, len(definitions)),
 	}
 
@@ -53,7 +48,6 @@ func NewRegistry(store *prompt.Store, defaultDeveloper, defaultStructuredDevelop
 			return nil, fmt.Errorf("load persona anchor %q: %w", key, err)
 		}
 
-		registry.developer[def.ID] = DeveloperParts{Identity: anchor, Shared: developerParts.Shared}
 		registry.structuredDeveloper[def.ID] = DeveloperParts{Identity: anchor, Shared: structuredParts.Shared}
 	}
 
@@ -89,16 +83,6 @@ func validatePersonaKeys(store *prompt.Store) error {
 	}
 
 	return nil
-}
-
-func (r *Registry) Developer(id string) (DeveloperParts, bool) {
-	if r == nil || id == DefaultID {
-		return DeveloperParts{}, false
-	}
-
-	text, ok := r.developer[id]
-
-	return text, ok
 }
 
 func (r *Registry) StructuredDeveloper(id string) (DeveloperParts, bool) {

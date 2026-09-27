@@ -22,13 +22,6 @@ func TestWithSkillDeveloperAddsCachedSkillBeforePersonaAndSessionData(t *testing
 		newComposer  func(*prompt.Store) *Composer
 	}{
 		{
-			name:         "plain",
-			developerKey: "bot.developer",
-			newComposer: func(prompts *prompt.Store) *Composer {
-				return NewComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock)
-			},
-		},
-		{
 			name:         "structured",
 			developerKey: "bot.structured.developer",
 			newComposer: func(prompts *prompt.Store) *Composer {
@@ -65,15 +58,15 @@ func TestWithSkillDeveloperKeepsSkillPrefixReusableAcrossPersonas(t *testing.T) 
 	t.Parallel()
 
 	prompts := newPromptComposerTestPrompts(t)
-	defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.developer")
+	defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.structured.developer")
 	sess := session.Session{Summary: "persona session context"}
 
-	baseline, err := NewComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
+	baseline, err := NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
 		WithSkillDeveloper(skillTestDeveloperPrompt).
 		Compose(sess, "question")
 	require.NoError(t, err)
 
-	grafted, err := NewComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
+	grafted, err := NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
 		WithSkillDeveloper(skillTestDeveloperPrompt).
 		WithPersonaDeveloper(persona.DeveloperParts{
 			Identity: personaTestIdentity,
@@ -94,10 +87,10 @@ func TestWithSkillDeveloperIgnoresBlankPrompt(t *testing.T) {
 	t.Parallel()
 
 	prompts := newPromptComposerTestPrompts(t)
-	baseline, err := NewComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).Compose(session.Session{}, "question")
+	baseline, err := NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).Compose(session.Session{}, "question")
 	require.NoError(t, err)
 
-	withBlank, err := NewComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
+	withBlank, err := NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
 		WithSkillDeveloper("   ").
 		Compose(session.Session{}, "question")
 	require.NoError(t, err)

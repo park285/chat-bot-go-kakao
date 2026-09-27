@@ -97,10 +97,6 @@ func (r *stubMetadataRepoForResolve) IncrementTurnCount(context.Context, string,
 	return nil
 }
 
-func (r *stubMetadataRepoForResolve) UpdateSummary(context.Context, string, string) error {
-	return nil
-}
-
 func (r *stubMetadataRepoForResolve) SetPinned(context.Context, string, bool) error {
 	return nil
 }

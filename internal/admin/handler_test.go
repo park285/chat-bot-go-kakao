@@ -430,17 +430,10 @@ func TestBuildStatusResponse(t *testing.T) {
 
 	resp := BuildStatusResponse(&config.Config{
 		GuardEnabled: true,
-		Session: config.SessionConfig{
-			MaxTurns: 12,
-		},
 	}, nil, DependencyStatus{}, nil)
 
 	if !resp.Runtime.GuardEnabled {
 		t.Fatal("GuardEnabled = false, want true")
-	}
-
-	if resp.Runtime.SessionMaxTurns != 12 {
-		t.Fatalf("SessionMaxTurns = %d, want 12", resp.Runtime.SessionMaxTurns)
 	}
 }
 

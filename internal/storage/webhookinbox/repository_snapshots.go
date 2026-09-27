@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/park285/shared-go/v2/pkg/sqlutil"
 )
@@ -14,28 +13,15 @@ var (
 	queryReadTerminalBacklogSnapshot = sqlutil.MustQuery(queryFS, "queries/read_terminal_backlog_snapshot.sql")
 )
 
-type activeBacklogSnapshot struct {
-	Pending        int
-	Processing     int
-	OldestAge      time.Duration
-	OldestRetryAge time.Duration
-}
+var _ Store = (*Repository)(nil)
 
-type terminalBacklogSnapshot struct {
-	Dead           int
-	UnresolvedDead int
-	OldestDeadAge  time.Duration
-}
-
-var _ splitBacklogSnapshotStore = (*Repository)(nil)
-
-func (r *Repository) readActiveBacklogSnapshot(ctx context.Context) (activeBacklogSnapshot, error) {
+func (r *Repository) ReadActiveBacklogSnapshot(ctx context.Context) (ActiveBacklogSnapshot, error) {
 	if r == nil || r.pool == nil {
-		return activeBacklogSnapshot{}, errors.New("webhook inbox repository unavailable")
+		return ActiveBacklogSnapshot{}, errors.New("webhook inbox repository unavailable")
 	}
 
 	var (
-		snapshot           activeBacklogSnapshot
+		snapshot           ActiveBacklogSnapshot
 		oldestSeconds      float64
 		oldestRetrySeconds float64
 	)
@@ -46,7 +32,7 @@ func (r *Repository) readActiveBacklogSnapshot(ctx context.Context) (activeBackl
 		&oldestSeconds,
 		&oldestRetrySeconds,
 	); err != nil {
-		return activeBacklogSnapshot{}, fmt.Errorf("read active webhook inbox backlog snapshot: %w", err)
+		return ActiveBacklogSnapshot{}, fmt.Errorf("read active webhook inbox backlog snapshot: %w", err)
 	}
 
 	snapshot.OldestAge = backlogAge(oldestSeconds)
@@ -55,13 +41,13 @@ func (r *Repository) readActiveBacklogSnapshot(ctx context.Context) (activeBackl
 	return snapshot, nil
 }
 
-func (r *Repository) readTerminalBacklogSnapshot(ctx context.Context) (terminalBacklogSnapshot, error) {
+func (r *Repository) ReadTerminalBacklogSnapshot(ctx context.Context) (TerminalBacklogSnapshot, error) {
 	if r == nil || r.pool == nil {
-		return terminalBacklogSnapshot{}, errors.New("webhook inbox repository unavailable")
+		return TerminalBacklogSnapshot{}, errors.New("webhook inbox repository unavailable")
 	}
 
 	var (
-		snapshot          terminalBacklogSnapshot
+		snapshot          TerminalBacklogSnapshot
 		oldestDeadSeconds float64
 	)
 
@@ -70,7 +56,7 @@ func (r *Repository) readTerminalBacklogSnapshot(ctx context.Context) (terminalB
 		&oldestDeadSeconds,
 		&snapshot.UnresolvedDead,
 	); err != nil {
-		return terminalBacklogSnapshot{}, fmt.Errorf("read terminal webhook inbox backlog snapshot: %w", err)
+		return TerminalBacklogSnapshot{}, fmt.Errorf("read terminal webhook inbox backlog snapshot: %w", err)
 	}
 
 	snapshot.OldestDeadAge = backlogAge(oldestDeadSeconds)

@@ -20,16 +20,17 @@ type State struct {
 	ReportPermanent func(context.Context)
 }
 
-// Repository는 사용량 기록·조회·보존 정리의 필수 저장소 계약이다.
+// Repository는 exact-reply outbox, 사용량 조회, 보존 정리의 필수 저장소 계약이다.
+// 사용량 회계는 StageReply의 예약과 MarkReplyDelivered의 확정으로만 이뤄진다.
+// Outbox를 구현하지 않는 저장소로 강등해 ledger에 직접 기록하는 경로는 두지 않는다.
 type Repository interface {
-	Record(ctx context.Context, canonicalMessageID, userID string, tokens int64) error
-	Get(ctx context.Context, userID string) (usage.DailyUsage, error)
-	PruneBefore(ctx context.Context, before time.Time, limit int) (int64, error)
+	usageRetention
+	replyOutbox
 }
 
-type usageLedger interface {
-	Reserve(ctx context.Context, canonicalMessageID, userID string, tokens int64) (usage.Reservation, error)
-	Finalize(ctx context.Context, canonicalMessageID string, tokens int64, preserve bool) error
+type usageRetention interface {
+	Get(ctx context.Context, userID string) (usage.DailyUsage, error)
+	PruneBefore(ctx context.Context, before time.Time, limit int) (int64, error)
 }
 
 type replyOutbox interface {
@@ -44,9 +45,9 @@ type replySessionGuard interface {
 	CheckSessionReplyAllowed(ctx context.Context, sessionID string) error
 }
 
-// 프로덕션 usage repo가 outbox/guard 계약에서 이탈(메서드 rename 등)하면 런타임 type assertion이
-// 무음으로 비-outbox 경로로 강등되므로, 컴파일 타임에 계약 일치를 고정한다.
+// 프로덕션 usage repo가 guard 계약에서 이탈(메서드 rename 등)하면 런타임 type assertion이
+// 무음으로 guard를 건너뛰므로, 컴파일 타임에 계약 일치를 고정한다.
 var (
-	_ replyOutbox       = (*usage.Repository)(nil)
+	_ Repository        = (*usage.Repository)(nil)
 	_ replySessionGuard = (*usage.Repository)(nil)
 )

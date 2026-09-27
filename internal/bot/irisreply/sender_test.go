@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -19,29 +20,20 @@ const (
 	testHello         = "hello"
 	testReqText       = "req-text"
 
-	testReplyKindImage = "image"
-	testReplyTypeText  = "text"
+	testReplyTypeText = "text"
+
+	testReplyClientRequestID = "chatbotgo:v1:test-message:reply:0"
 )
 
 type fakeIrisClient struct {
-	sentMessages       []fakeSentMessage
-	sentImages         []fakeSentImage
-	sentMultipleImages []fakeSentMultipleImage
-	statusRequests     []string
-	sendErr            error
-	sendMessageErrs    []error
-	sendMarkdownErrs   []error
-	sendImageErrs      []error
-	sendAccepted       *iris.ReplyAcceptedResponse
-	status             *iris.ReplyStatusSnapshot
-	statuses           []*iris.ReplyStatusSnapshot
-	statusErr          error
-}
-
-type fakeSentMultipleImage struct {
-	room   string
-	images [][]byte
-	opts   []iris.SendOption
+	sentMessages    []fakeSentMessage
+	statusRequests  []string
+	sendErr         error
+	sendMessageErrs []error
+	sendAccepted    *iris.ReplyAcceptedResponse
+	status          *iris.ReplyStatusSnapshot
+	statuses        []*iris.ReplyStatusSnapshot
+	statusErr       error
 }
 
 type fakeSentMessage struct {
@@ -50,141 +42,18 @@ type fakeSentMessage struct {
 	opts    []iris.SendOption
 }
 
-type fakeSentImage struct {
-	room      string
-	imageData []byte
-	opts      []iris.SendOption
-}
-
-func TestSendImageReply_WithThread(t *testing.T) {
+// TestIrisReplySenderRejectsMissingClientRequestID는 canonical message identity가 없어 clientRequestId가 빈
+// reply를 dedup 없이 보내지 않고 Iris 호출 전에 거절하는지 고정한다.
+func TestIrisReplySenderRejectsMissingClientRequestID(t *testing.T) {
 	t.Parallel()
 
 	fake := &fakeIrisClient{}
 	sender := NewSender(fake)
 
-	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
-		RoomID:      captureTestRoomID,
-		ImageData:   []byte("base64data"),
-		ThreadID:    "42",
-		ThreadScope: 2,
-	})
+	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
+	require.ErrorIs(t, err, image.ErrReplyClientRequestIDRequired)
 
-	require.NoError(t, err)
-	require.Len(t, fake.sentImages, 1)
-	assert.Equal(t, captureTestRoomID, fake.sentImages[0].room)
-	assert.Equal(t, []byte("base64data"), fake.sentImages[0].imageData)
-	assert.GreaterOrEqual(t, len(fake.sentImages[0].opts), 2)
-}
-
-//nolint:maintidx // multipart metadata와 MIME part 검증을 한 회귀 테스트에서 함께 확인한다.
-func TestSendImageReplyPreservesMIMEType(t *testing.T) {
-	t.Parallel()
-
-	var (
-		gotMetadata struct {
-			Images []struct {
-				ContentType string `json:"contentType"`
-			} `json:"images"`
-		}
-		gotPartContentType string
-	)
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != iris.PathReply {
-			t.Errorf("path = %s, want %s", r.URL.Path, iris.PathReply)
-			http.Error(w, "bad path", http.StatusBadRequest)
-
-			return
-		}
-
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // MaxBytesReader가 이미 body를 상한 처리한다.
-			t.Errorf("ParseMultipartForm() error = %v", err)
-			http.Error(w, "bad multipart", http.StatusBadRequest)
-
-			return
-		}
-
-		metadata := r.MultipartForm.Value["metadata"]
-		if len(metadata) == 0 {
-			t.Error("missing metadata")
-			http.Error(w, "missing metadata", http.StatusBadRequest)
-
-			return
-		}
-
-		if err := jsonv2.Unmarshal([]byte(metadata[0]), &gotMetadata); err != nil {
-			t.Errorf("decode metadata: %v", err)
-			http.Error(w, "bad metadata", http.StatusBadRequest)
-
-			return
-		}
-
-		files := r.MultipartForm.File["image"]
-		if len(files) != 1 {
-			t.Errorf("image files = %d, want 1", len(files))
-			http.Error(w, "missing image", http.StatusBadRequest)
-
-			return
-		}
-
-		gotPartContentType = files[0].Header.Get("Content-Type")
-
-		if err := jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
-			Success:   true,
-			Delivery:  "sent",
-			RequestID: "req-image",
-			Room:      captureTestRoomID,
-			Type:      "image",
-		}); err != nil {
-			t.Errorf("encode response: %v", err)
-		}
-	}))
-	defer server.Close()
-
-	client := iris.NewAPIClient(server.URL, "", iris.WithTransport("http1"))
-	sender := NewSender(client)
-
-	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
-		RoomID:    captureTestRoomID,
-		ImageData: []byte("profile-media-without-mp4-signature"),
-		MIMEType:  "video/mp4",
-	})
-
-	require.NoError(t, err)
-	require.Len(t, gotMetadata.Images, 1)
-	assert.Equal(t, "video/mp4", gotMetadata.Images[0].ContentType)
-	assert.Equal(t, "video/mp4", gotPartContentType)
-}
-
-func TestSendImageReply_WithoutThread(t *testing.T) {
-	t.Parallel()
-
-	fake := &fakeIrisClient{}
-	sender := NewSender(fake)
-
-	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
-		RoomID:    captureTestRoomID,
-		ImageData: []byte("base64data"),
-	})
-
-	require.NoError(t, err)
-	require.Len(t, fake.sentImages, 1)
-	assert.Empty(t, fake.sentImages[0].opts)
-}
-
-func TestSendImageReply_Error(t *testing.T) {
-	t.Parallel()
-
-	fake := &fakeIrisClient{sendErr: assert.AnError}
-	sender := NewSender(fake)
-
-	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
-		RoomID:    captureTestRoomID,
-		ImageData: []byte("data"),
-	})
-
-	require.Error(t, err)
+	require.Empty(t, fake.sentMessages)
 }
 
 func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
@@ -221,7 +90,7 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 	require.Equal(t, "chatbotgo:log-42:reply-v1", got.ClientRequestID)
 }
 
-func TestIrisReplySenderSendsMarkdownMention(t *testing.T) {
+func TestIrisReplySenderSendsMention(t *testing.T) {
 	t.Parallel()
 
 	var got iris.ReplyRequest
@@ -230,8 +99,8 @@ func TestIrisReplySenderSendsMarkdownMention(t *testing.T) {
 		assert.Equal(t, iris.PathReply, r.URL.Path)
 		assert.NoError(t, jsonv2.UnmarshalRead(r.Body, &got))
 		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
-			Success: true, Delivery: testFileDeliverySent, RequestID: "req-markdown-mention",
-			Room: captureTestRoomID, Type: "markdown",
+			Success: true, Delivery: testFileDeliverySent, RequestID: "req-mention",
+			Room: captureTestRoomID, Type: testReplyTypeText,
 		}))
 	}))
 
@@ -239,8 +108,8 @@ func TestIrisReplySenderSendsMarkdownMention(t *testing.T) {
 
 	client := iris.NewAPIClient(server.URL, "", iris.WithTransport("http1"))
 	sender := NewSender(client)
-	_, err := sender.SendMarkdownReplyConfirmed(t.Context(), bottypes.MarkdownReplyCommand{
-		RoomID: captureTestRoomID, Markdown: "@홍길동\n\n**hello**",
+	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{
+		RoomID: captureTestRoomID, Message: "@홍길동\n\nhello", ClientRequestID: testReplyClientRequestID,
 		Mention: &bottypes.MentionTarget{UserID: 123456789, Nickname: "홍길동"},
 	})
 
@@ -279,22 +148,16 @@ func TestValidReplyThreadID(t *testing.T) {
 func TestIrisReplySender_RetriesConnectionRefused(t *testing.T) {
 	t.Parallel()
 
-	for _, replyKind := range []string{replyKindMessage, replyKindMarkdown, testReplyKindImage} {
-		t.Run(replyKind, func(t *testing.T) {
-			t.Parallel()
+	fake := &fakeIrisClient{}
 
-			fake := &fakeIrisClient{}
+	setupConnectionRefusedReplyAttempt(fake)
 
-			setupConnectionRefusedReplyAttempt(fake, replyKind)
+	sender := newFastRetryIrisReplySender(fake)
 
-			sender := newFastRetryIrisReplySender(fake)
+	err := sendTestReply(t.Context(), sender)
 
-			err := sendTestReply(t.Context(), sender, replyKind)
-
-			require.NoError(t, err)
-			require.Equal(t, 2, fakeReplyAttempts(fake, replyKind))
-		})
-	}
+	require.NoError(t, err)
+	require.Len(t, fake.sentMessages, 2)
 }
 
 func TestIrisReplySender_DoesNotRetryPermanentMessageError(t *testing.T) {
@@ -303,7 +166,7 @@ func TestIrisReplySender_DoesNotRetryPermanentMessageError(t *testing.T) {
 	fake := &fakeIrisClient{sendMessageErrs: []error{assert.AnError, nil}}
 	sender := newFastRetryIrisReplySender(fake)
 
-	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
+	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello, ClientRequestID: testReplyClientRequestID})
 
 	require.Error(t, err)
 	require.ErrorIs(t, err, assert.AnError)
@@ -331,7 +194,7 @@ func TestIrisReplySender_PollsMessageReplyUntilDelivered(t *testing.T) {
 	sender.pollInterval = 5 * time.Millisecond
 	sender.pollTimeout = time.Second
 
-	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
+	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello, ClientRequestID: testReplyClientRequestID})
 
 	require.NoError(t, err)
 	require.Equal(t, []string{testReqText, testReqText}, fake.statusRequests)
@@ -360,7 +223,7 @@ func TestIrisReplySender_ReturnsMessageReplyFailureStatus(t *testing.T) {
 	sender.pollInterval = 5 * time.Millisecond
 	sender.pollTimeout = time.Second
 
-	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
+	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello, ClientRequestID: testReplyClientRequestID})
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "platform callback returned failure")

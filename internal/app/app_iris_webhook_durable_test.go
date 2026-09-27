@@ -109,12 +109,11 @@ func TestBuildIrisDurableWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(
 		observability.NewMetrics(),
 		valkeyEnv.client,
 		&config.Config{
-			IrisWebhookToken:       testConfiguredWebhookToken,
-			IrisWebhookRequireHMAC: true,
-			WebhookEnqueueTimeout:  time.Second,
-			WebhookDedupTTL:        time.Second,
-			WebhookDedupTimeout:    time.Second,
-			WebhookMaxBodyBytes:    1 << 20,
+			IrisWebhookToken:      testConfiguredWebhookToken,
+			WebhookEnqueueTimeout: time.Second,
+			WebhookDedupTTL:       time.Second,
+			WebhookDedupTimeout:   time.Second,
+			WebhookMaxBodyBytes:   1 << 20,
 		},
 		handler,
 	)

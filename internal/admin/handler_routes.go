@@ -44,10 +44,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func principalFromContext(ctx context.Context) Principal {
-	if ctx == nil {
-		return Principal{}
-	}
-
 	principal, ok := ctx.Value(adminPrincipalContextKey{}).(Principal)
 	if !ok {
 		return Principal{}

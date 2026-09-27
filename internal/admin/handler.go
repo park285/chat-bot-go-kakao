@@ -28,7 +28,6 @@ type RuntimeSummary struct {
 	MetricsEnabled        bool                       `json:"metricsEnabled"`
 	GuardEnabled          bool                       `json:"guardEnabled"`
 	StackWorkerProfile    *StackWorkerProfileSummary `json:"stackWorkerProfile,omitempty"`
-	SessionMaxTurns       int                        `json:"sessionMaxTurns"`
 	HandlerTimeout        string                     `json:"handlerTimeout"`
 	ShutdownTimeout       string                     `json:"shutdownTimeout"`
 	WorkerShutdownTimeout string                     `json:"workerShutdownTimeout"`

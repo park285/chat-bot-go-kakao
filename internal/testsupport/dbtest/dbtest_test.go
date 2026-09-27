@@ -73,3 +73,36 @@ func TestUniqueDatabaseName(t *testing.T) {
 		t.Fatalf("UniqueDatabaseName() length = %d, want <= 63", len(longName))
 	}
 }
+
+// TestSchemaSnapshotControlCharacters는 정의 안의 제어문자가 이스케이프되어 객체 하나가 한 줄로 남는지,
+// 이스케이프 목록 밖의 제어문자는 golden에 조용히 들어가지 않고 실패하는지 확인한다.
+func TestSchemaSnapshotControlCharacters(t *testing.T) {
+	dsn := RequireDSN(t)
+	ctx := t.Context()
+	pool := NewTempDB(t, dsn, t.Name())
+
+	// 0038·0041의 btrim(resolved_by, E' \t\n\r\f\013')와 같은 문자 집합에 역슬래시를 더한다.
+	if _, err := pool.Exec(ctx, `CREATE TABLE escape_probe (v text CONSTRAINT escape_probe_trim CHECK (v = btrim(v, E'\\ \t\n\r\f\013')))`); err != nil {
+		t.Fatalf("create escape probe: %v", err)
+	}
+
+	got, err := SchemaSnapshot(ctx, pool)
+	if err != nil {
+		t.Fatalf("SchemaSnapshot() error = %v", err)
+	}
+
+	const wantEscaped = `escape_probe.escape_probe_trim CHECK ((v = btrim(v, '\\ \t\n\r\f\v'::text)))`
+
+	if !strings.Contains(got, "\n"+wantEscaped+"\n") {
+		t.Fatalf("SchemaSnapshot() missing escaped constraint line %q\n%s", wantEscaped, got)
+	}
+
+	if _, execErr := pool.Exec(ctx, `ALTER TABLE escape_probe ADD CONSTRAINT escape_probe_esc CHECK (v <> E'\033')`); execErr != nil {
+		t.Fatalf("add escape probe constraint: %v", execErr)
+	}
+
+	_, err = SchemaSnapshot(ctx, pool)
+	if err == nil || !strings.Contains(err.Error(), "unescaped control character") || !strings.Contains(err.Error(), "escape_probe_esc") {
+		t.Fatalf("SchemaSnapshot() error = %v, want unescaped control character naming escape_probe_esc", err)
+	}
+}

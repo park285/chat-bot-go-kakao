@@ -17,7 +17,7 @@ func fixedTestClock() time.Time {
 func TestComposerDefaultClockReturnsKSTTimezone(t *testing.T) {
 	t.Parallel()
 
-	got := NewComposer(nil, nil, nil, nil).currentTime()
+	got := NewStructuredComposer(nil, nil, nil, nil).currentTime()
 	name, offset := got.Zone()
 
 	assert.Equal(t, "KST", name)
@@ -28,10 +28,10 @@ func TestComposerWithClockReplacesClock(t *testing.T) {
 	t.Parallel()
 
 	replacement := time.Date(2026, time.April, 2, 7, 8, 9, 0, time.UTC)
-	composer := NewComposer(nil, nil, nil, nil).WithClock(func() time.Time { return replacement })
+	composer := NewStructuredComposer(nil, nil, nil, nil).WithClock(func() time.Time { return replacement })
 
 	assert.Equal(t, replacement, composer.currentTime())
-	assert.NotEqual(t, replacement, NewComposer(nil, nil, nil, nil).currentTime())
+	assert.NotEqual(t, replacement, NewStructuredComposer(nil, nil, nil, nil).currentTime())
 }
 
 func TestPromptTimeContextLayoutIncludesKSTDate(t *testing.T) {

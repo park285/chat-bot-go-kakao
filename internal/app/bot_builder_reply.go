@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-	"strings"
 
 	iris "github.com/park285/iris-client-go/v2/iris"
 
@@ -31,13 +29,19 @@ type plaintextMarkdownAdapter struct {
 }
 
 // SendMarkdownReplyConfirmed는 방 유형과 무관하게 기존 평문 렌더러를 적용하며 전달 정보와 결과를 보존합니다.
+// 멘션 답변의 "@nickname" 줄은 Iris 멘션 검증이 원문을 요구하므로 렌더링하지 않습니다.
 func (r plaintextMarkdownAdapter) SendMarkdownReplyConfirmed(
 	ctx context.Context,
 	command types.MarkdownReplyCommand,
 ) (irisreply.DeliveryOutcome, error) {
+	message := plaintext.RenderPlain(command.Markdown)
+	if command.Mention != nil {
+		message = plaintext.RenderPlainAfterMention(command.Markdown, command.Mention.Nickname)
+	}
+
 	outcome, err := r.textSender.SendReplyConfirmed(ctx, types.ReplyCommand{
 		RoomID:          command.RoomID,
-		Message:         plaintext.RenderPlain(command.Markdown),
+		Message:         message,
 		ClientRequestID: command.ClientRequestID,
 		ThreadID:        command.ThreadID,
 		ThreadScope:     command.ThreadScope,
@@ -81,33 +85,24 @@ func (r retryingImageReplier) SendImageReplies(ctx context.Context, commands []t
 }
 
 func buildReplyRuntime(in *botBuildInput, irisClient *iris.APIClient) (replyRuntime, error) {
-	if in == nil || in.Cfg == nil {
-		return replyRuntime{}, errors.New("reply runtime: config is required")
+	if in == nil {
+		return replyRuntime{}, errors.New("reply runtime: build input is required")
 	}
 
 	if irisClient == nil {
 		return replyRuntime{}, errors.New("reply runtime: iris client is required")
 	}
 
-	runtime := replyRuntime{
-		ReplySender:     irisreply.NewSender(irisClient),
-		ImageReplier:    irisreply.NewSender(irisClient),
-		MarkdownReplier: irisreply.NewSender(irisClient),
-	}
+	textSender := irisreply.NewSender(irisClient)
 
-	if in.Cfg.PlaintextRenderEnabled {
-		runtime.MarkdownReplier = plaintextMarkdownAdapter{
-			textSender: runtime.ReplySender,
-		}
-	}
-
-	if irisBaseURL := strings.TrimSpace(in.Cfg.IrisBaseURL); irisBaseURL != "" {
-		runtime.ImageReplier = retryingImageReplier{
+	return replyRuntime{
+		ReplySender: textSender,
+		// 이미지 답장은 항상 Iris 전송 확인을 거친다. IRIS_BASE_URL은 config 검증이 필수로 요구한다.
+		ImageReplier: retryingImageReplier{
 			delegate: botimage.NewConfirmedIrisImageReplySender(irisClient, in.Logger),
-		}
-	} else if in.Logger != nil {
-		in.Logger.Warn("iris_image_delivery_confirmation_disabled", slog.String("reason", "missing_base_url"))
-	}
-
-	return runtime, nil
+		},
+		// Markdown 답변은 방 유형과 무관하게 평문 렌더러를 거쳐 Iris 일반 텍스트로만 보낸다. Iris 네이티브
+		// Markdown 전송 분기는 DEC-20260926-chatbotgo-rollout-flags-retirement로 삭제했다.
+		MarkdownReplier: plaintextMarkdownAdapter{textSender: textSender},
+	}, nil
 }

@@ -32,7 +32,6 @@ type observerImageRetryState struct {
 	botReplier     *stubReplier
 	generator      *stubGenerator
 	message        *webhook.Message
-	imageURL       string
 }
 
 func newFailOnceObservedImageStore() *failOnceObservedImageStore {
@@ -150,8 +149,9 @@ func assertObserverImageRetryState(t *testing.T, state observerImageRetryState) 
 		t.Fatalf("observedImages.GetSources() error = %v", err)
 	}
 
-	if !found || len(sources) != 1 || sources[0].URL != state.imageURL {
-		t.Fatalf("observed image after retry = (%#v, %t), want URL %q", sources, found, state.imageURL)
+	if !found || len(sources) != 1 || sources[0].MediaRef == nil || sources[0].MediaRef.Type != image.ImageMessageType ||
+		sources[0].MediaRef.ChatLogID != state.message.JSON.ChatLogID {
+		t.Fatalf("observed image after retry = (%#v, %t), want one type 2 capability", sources, found)
 	}
 
 	if calls := state.observedImages.calls(); calls != 2 {
@@ -176,8 +176,6 @@ func assertObserverImageRetryState(t *testing.T, state observerImageRetryState) 
 }
 
 func TestWebhookInboxRetriesObserverImageStoreFailureWithoutDuplicatingMentionDigest(t *testing.T) {
-	const imageURL = "https://dn.kakaocdn.net/observer-retry-root.jpg"
-
 	repository := &mentionInboxRepositoryStub{claim: readyMentionInboxClaim(0)}
 	digestReplier := &markdownReplierStub{}
 	digestMetrics := &mentionInboxMetricsStub{}
@@ -206,8 +204,7 @@ func TestWebhookInboxRetriesObserverImageStoreFailureWithoutDuplicatingMentionDi
 	message := mentionInboxCarrierWebhookMessage()
 
 	message.JSON.Route = testObserverRoute
-	message.JSON.Type = image.ImageMessageType
-	message.JSON.Attachment = `{"url":"` + imageURL + `"}`
+	withDirectImageCapabilityJSON(message.JSON, "outer-observer-retry-image")
 
 	runtime, store := newObserverImageRetryRuntime(t, service, message)
 
@@ -221,6 +218,5 @@ func TestWebhookInboxRetriesObserverImageStoreFailureWithoutDuplicatingMentionDi
 		botReplier:     botReplier,
 		generator:      generator,
 		message:        message,
-		imageURL:       imageURL,
 	})
 }

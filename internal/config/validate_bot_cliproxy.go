@@ -1,21 +1,11 @@
 package config
 
-import "strings"
-
 func (c *Config) validateBotCLIProxy() []string {
 	var problems []string
 
 	problems = appendRequiredString(problems, c.CLIProxyAPIKey, "CLIPROXY_API_KEY is required")
 	problems = appendRequiredString(problems, c.CLIProxyBaseURL, "CLIPROXY_BASE_URL is required")
 	problems = appendRequiredString(problems, c.CLIProxyModel, "CHAT_MODEL is required")
-
-	if strings.TrimSpace(c.FallbackChatModel) != "" {
-		problems = append(problems, "FALLBACK_CHAT_MODEL is not supported")
-	}
-
-	if strings.TrimSpace(c.FallbackChatProvider) != "" {
-		problems = append(problems, "FALLBACK_CHAT_PROVIDER is not supported")
-	}
 
 	problems = appendCLIProxyProvider(problems, c.CLIProxyProvider)
 	problems = appendPositiveDuration(problems, int64(c.CLIProxyTimeout), "CLIPROXY_TIMEOUT must be > 0")
@@ -39,7 +29,6 @@ func (c *Config) validateBotCLIProxy() []string {
 		}
 	}
 
-	problems = appendPositiveDuration(problems, int64(c.LawKeywordExtractionTimeout), "LAW_KEYWORD_EXTRACTION_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.ImageVisionTimeout), "IMAGE_VISION_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.ImageVisionMinBudget), "IMAGE_VISION_MIN_BUDGET must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.CLIProxyDialTimeout), "CLIPROXY_DIAL_TIMEOUT must be > 0")

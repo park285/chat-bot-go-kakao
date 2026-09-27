@@ -10,7 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/delivery"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/deliverylatency"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/finalization"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/guard"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/validation"
@@ -21,6 +20,8 @@ import (
 
 var errInvalidGenerationPreparation = errors.New("invalid generation preparation result")
 
+// RunAnswerPipeline은 질문 명령(parse.CommandAsk, parse.CommandAskImage)의 답변을 만든다.
+// 모든 답변은 exact outbox에 저장한 뒤 delivery.Coordinator로 보낸다.
 func (s Controller) RunAnswerPipeline(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -32,7 +33,7 @@ func (s Controller) RunAnswerPipeline(
 	s.runPipeline(ctx, meta, promptText, commandKind, generationTimeout, generate)
 }
 
-//nolint:gocyclo,maintidx,wsl_v5,nlreturn // 답변 수명 주기의 단계별 조기 종료를 한곳에서 조율한다.
+//nolint:maintidx,wsl_v5,nlreturn // 답변 수명 주기의 단계별 조기 종료를 한곳에서 조율한다.
 func (s Controller) runPipeline(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -42,8 +43,7 @@ func (s Controller) runPipeline(
 	generate contracts.GenerateFunc,
 ) {
 	pipelineStartedAt := time.Now()
-	decodedStructuredOutput := s.Deps.Runtime.ShouldUseStructuredOutputs(commandKind)
-	staged, found, err := s.loadQuestionReply(ctx, meta, commandKind)
+	staged, found, err := s.loadQuestionReply(ctx, meta)
 	if err != nil {
 		s.Deps.Runtime.HandleQuestionReplyError(ctx, meta, err)
 
@@ -73,10 +73,8 @@ func (s Controller) runPipeline(
 		return
 	}
 
-	composer := s.Deps.Runtime.NewPromptComposer(meta, s.Deps.Prompts, s.Deps.UserTemplates, s.Deps.Guard, s.Deps.Logger)
-	if decodedStructuredOutput {
-		composer = s.Deps.Runtime.NewStructuredPromptComposer(meta, s.Deps.Prompts, s.Deps.UserTemplates, s.Deps.Guard, s.Deps.Logger)
-	}
+	// 질문 답변은 structured output 한 경로만 쓴다(DEC-20260926-chatbotgo-rollout-flags-retirement).
+	composer := s.Deps.Runtime.NewStructuredPromptComposer(meta, s.Deps.Prompts, s.Deps.UserTemplates, s.Deps.Guard, s.Deps.Logger)
 
 	generator := generation.Engine{Deps: s.Deps}
 	messages, err := generator.ComposeMessages(ctx, meta, promptText, commandKind, composer)
@@ -97,13 +95,10 @@ func (s Controller) runPipeline(
 	if err != nil {
 		return
 	}
-	if shouldRecordQuestionUsage(commandKind) {
-		ctx = deliverylatency.Start(ctx, s.Deps.Metrics)
-		defer deliverylatency.Finish(ctx)
-	}
+	ctx = deliverylatency.Start(ctx, s.Deps.Metrics)
+	defer deliverylatency.Finish(ctx)
 	outputStartedAt := time.Now()
-	parseModel := types.ResolveStoredModel(answerResult.Model, s.Deps.ChatModel)
-	output, err := s.Deps.Runtime.PrepareAnswerOutput(meta, promptText, commandKind, parseModel, answerResult)
+	output, err := s.Deps.Runtime.PrepareAnswerOutput(meta, promptText, commandKind, answerResult)
 	if err != nil {
 		deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutputPrepare, time.Since(outputStartedAt))
 		deliverylatency.Fail(ctx)
@@ -112,7 +107,7 @@ func (s Controller) runPipeline(
 		return
 	}
 
-	if err := validation.Outputs(protection, output, decodedStructuredOutput); err != nil {
+	if err := validation.Outputs(protection, output); err != nil {
 		deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutputPrepare, time.Since(outputStartedAt))
 		deliverylatency.Fail(ctx)
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)
@@ -124,28 +119,18 @@ func (s Controller) runPipeline(
 	}
 	deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutputPrepare, time.Since(outputStartedAt))
 
-	if shouldRecordQuestionUsage(commandKind) {
-		stageStartedAt := time.Now()
-		staged, err := s.Deps.Runtime.StageQuestionReply(ctx, meta, contracts.StagedReply{
-			ReplyText: output.ReplyText, StorageText: output.StorageText, Artifact: output.Artifact,
-			Usage: answerResult.Usage, Model: types.ResolveStoredModel(s.Deps.ChatModel, answerResult.Model),
-		})
-		deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutboxStage, time.Since(stageStartedAt))
-		if err != nil {
-			deliverylatency.Fail(ctx)
-			s.Deps.Runtime.HandleQuestionReplyError(ctx, meta, err)
-			return
-		}
-		(delivery.Coordinator{Deps: s.Deps}).Deliver(ctx, meta, promptText, commandKind, staged)
+	stageStartedAt := time.Now()
+	stagedAnswer, stageErr := s.Deps.Runtime.StageQuestionReply(ctx, meta, contracts.StagedReply{
+		ReplyText: output.ReplyText, StorageText: output.StorageText, Artifact: output.Artifact,
+		Usage: answerResult.Usage, Model: types.ResolveStoredModel(s.Deps.ChatModel, answerResult.Model),
+	})
+	deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutboxStage, time.Since(stageStartedAt))
+	if stageErr != nil {
+		deliverylatency.Fail(ctx)
+		s.Deps.Runtime.HandleQuestionReplyError(ctx, meta, stageErr)
 		return
 	}
-
-	if !(delivery.Coordinator{Deps: s.Deps}).Send(ctx, meta, commandKind, output.ReplyText) {
-		return
-	}
-	writer := finalization.New(s.Deps.Sessions, s.Deps.MetadataRepo, s.Deps.Metrics, s.Deps.Logger, s.Deps.SessionAppendTimeout)
-
-	_ = writer.Finalize(ctx, meta, promptText, output.StorageText, answerResult.Usage, types.ResolveStoredModel(s.Deps.ChatModel, answerResult.Model))
+	(delivery.Coordinator{Deps: s.Deps}).Deliver(ctx, meta, promptText, commandKind, stagedAnswer)
 }
 
 // handleGenerationPreparation은 생성 전 실패 안내를 exact outbox에 먼저 저장한다.
@@ -194,23 +179,11 @@ func (s Controller) handleGenerationPreparation(
 
 // loadQuestionReply는 guard 이전에 durable notice를 식별할 수 있도록 exact outbox를 조회한다.
 // 호출자는 answer/no-row를 기존 guard 뒤에서만 처리한다.
-func (s Controller) loadQuestionReply(
-	ctx context.Context,
-	meta *types.MessageContext,
-	commandKind parse.CommandKind,
-) (contracts.StagedReply, bool, error) {
-	if !shouldRecordQuestionUsage(commandKind) {
-		return contracts.StagedReply{}, false, nil
-	}
-
+func (s Controller) loadQuestionReply(ctx context.Context, meta *types.MessageContext) (contracts.StagedReply, bool, error) {
 	staged, found, err := s.Deps.Runtime.LoadQuestionReply(ctx, meta)
 	if err != nil {
 		return contracts.StagedReply{}, false, fmt.Errorf("load question reply before guard: %w", err)
 	}
 
 	return staged, found, nil
-}
-
-func shouldRecordQuestionUsage(commandKind parse.CommandKind) bool {
-	return commandKind.IsQuestion()
 }

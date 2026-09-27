@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -14,12 +15,13 @@ func applyDatabaseRuntimeEnvConfig(cfg *Config) error {
 	}
 
 	cfg.DatabaseURL = databaseURL
-	cfg.DatabaseMaxOpenConns = envutil.Int("DATABASE_MAX_OPEN_CONNS", 8)
-	cfg.DatabaseQuotaMaxOpenConns = envutil.Int("DATABASE_QUOTA_MAX_OPEN_CONNS", 4)
-	cfg.DatabaseConnMaxLifetime = envutil.Duration("DATABASE_CONN_MAX_LIFETIME", time.Hour)
-	cfg.DatabaseConnMaxIdleTime = envutil.Duration("DATABASE_CONN_MAX_IDLE_TIME", 15*time.Minute)
 
-	return nil
+	return errors.Join(
+		loadEnvInto(envutil.IntE, "DATABASE_MAX_OPEN_CONNS", 8, &cfg.DatabaseMaxOpenConns),
+		loadEnvInto(envutil.IntE, "DATABASE_QUOTA_MAX_OPEN_CONNS", 4, &cfg.DatabaseQuotaMaxOpenConns),
+		loadEnvInto(envutil.DurationE, "DATABASE_CONN_MAX_LIFETIME", time.Hour, &cfg.DatabaseConnMaxLifetime),
+		loadEnvInto(envutil.DurationE, "DATABASE_CONN_MAX_IDLE_TIME", 15*time.Minute, &cfg.DatabaseConnMaxIdleTime),
+	)
 }
 
 func applyDatabaseMigrationEnvConfig(cfg *Config) error {

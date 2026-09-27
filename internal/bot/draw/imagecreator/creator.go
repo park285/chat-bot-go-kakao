@@ -9,7 +9,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
 const (
@@ -20,7 +19,6 @@ const (
 type Creator struct {
 	client          *cliproxy.Client
 	groundingClient *cliproxy.Client
-	backend         string
 	model           string
 	editModel       string
 	size            string
@@ -33,7 +31,6 @@ type Creator struct {
 type Config struct {
 	Client          *cliproxy.Client
 	GroundingClient *cliproxy.Client
-	Backend         string
 	Model           string
 	EditModel       string
 	Size            string
@@ -47,7 +44,6 @@ func New(cfg Config) *Creator {
 	return &Creator{
 		client:          cfg.Client,
 		groundingClient: cfg.GroundingClient,
-		backend:         cfg.Backend,
 		model:           cfg.Model,
 		editModel:       cfg.EditModel,
 		size:            cfg.Size,
@@ -59,10 +55,6 @@ func New(cfg Config) *Creator {
 }
 
 func (a *Creator) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*draw.DrawImageResult, error) {
-	if a.backend != config.ImageGenerationBackendResponses {
-		return nil, fmt.Errorf("generate image: unsupported backend %q", a.backend)
-	}
-
 	groundedPrompt, err := a.groundImagePrompt(ctx, userPrompt)
 	if err != nil {
 		return nil, fmt.Errorf("ground image prompt: %w", err)

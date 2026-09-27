@@ -231,7 +231,8 @@ func assertGoogleStructuredResponseFormat(t *testing.T, raw any) {
 	}
 }
 
-func assertMoonshotResponseFormat(t *testing.T, raw any) {
+// assertJSONObjectResponseFormat는 prompt-schema provider(DeepSeek)의 json_object 응답 형식을 검사한다.
+func assertJSONObjectResponseFormat(t *testing.T, raw any) {
 	t.Helper()
 
 	responseFormat, ok := raw.(map[string]any)
@@ -278,7 +279,10 @@ func assertMoonshotChatRequestBody(t *testing.T, body map[string]any) {
 
 	assertMessage(t, messages[0], testRoleSystem, testLabeledInvariant, "messages[0]")
 	assertMessage(t, messages[1], testRoleUser, "hi", "messages[1]")
-	assertMoonshotResponseFormat(t, body["response_format"])
+
+	if _, ok := body["response_format"]; ok {
+		t.Fatalf("response_format = %#v, want omitted for plain moonshot request", body["response_format"])
+	}
 }
 
 func assertCompleteRequestCommonBody(t *testing.T, body map[string]any) {

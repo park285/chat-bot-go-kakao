@@ -74,7 +74,7 @@ func TestHandleAskKeepsSessionLockUntilAskLockIsAcquired(t *testing.T) {
 		bySeq: &session.SessionMetadata{SessionID: sessionID, Seq: 1},
 	}
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: "old session answer"}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, "old session answer")}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{
 		UserLocker: locker,

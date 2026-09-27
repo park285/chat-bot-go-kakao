@@ -98,13 +98,3 @@ func newServiceSafetyDeps(opts *Options) serviceSafetyDeps {
 		escalation: opts.EscalationTracker,
 	}
 }
-
-func newServiceSimDeps(opts *Options) serviceSimDeps {
-	return serviceSimDeps{
-		sessions:    opts.SimSessionStore,
-		states:      opts.SimStateStore,
-		serializer:  opts.SimStateSerializer,
-		checkpoints: opts.SimCheckpointStore,
-		history:     opts.SimHistoryStore,
-	}
-}

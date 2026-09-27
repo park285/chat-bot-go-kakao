@@ -79,7 +79,7 @@ func TestRecordNativeQualityAnswerExtractsStructuredBodyAndCitationCount(t *test
 
 	report := nativeQualityReport{}
 	result := cliproxy.CompletionResult{
-		Text:      `{"response_mode":"answer","answer_body":"검증된 본문","artifact":null,"search_status":"not_applicable","sources":[{"title":"Candidate","url":"https://example.com/candidate"}]}`,
+		Text:      `{"response_mode":"answer","answer_body":"검증된 본문","artifact":null,"sources":[{"title":"Candidate","url":"https://example.com/candidate"}]}`,
 		Citations: cliproxy.CitationMetadata{{Title: "Official", URL: "https://example.com/source"}},
 	}
 

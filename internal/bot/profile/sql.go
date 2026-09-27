@@ -10,7 +10,6 @@ import (
 var queryFS embed.FS
 
 var (
-	queryObserveRoom                 = sqlutil.MustQuery(queryFS, "queries/observe_room.sql")
 	queryLookupProjection            = sqlutil.MustQuery(queryFS, "queries/lookup_projection.sql")
 	queryNegativeLookup              = sqlutil.MustQuery(queryFS, "queries/negative_lookup.sql")
 	queryLockProjectionSyncState     = sqlutil.MustQuery(queryFS, "queries/lock_projection_sync_state.sql")

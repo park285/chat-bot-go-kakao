@@ -115,7 +115,7 @@ func scanThreadResolution(row pgx.Row) (ThreadResolution, error) {
 		&resolution.Metadata.SessionID, &resolution.Metadata.RoomID,
 		&resolution.Metadata.UserID, &resolution.Metadata.ThreadID,
 		&resolution.Metadata.Seq, &resolution.Metadata.Preview,
-		&resolution.Metadata.Summary, &resolution.Metadata.TurnCount,
+		&resolution.Metadata.TurnCount,
 		&resolution.Metadata.Pinned, &resolution.Metadata.CreatedAt,
 		&resolution.Metadata.UpdatedAt, &source,
 	); err != nil {

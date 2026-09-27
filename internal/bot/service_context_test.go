@@ -219,12 +219,13 @@ func TestMessageContextLeavesNonOpenChatWithoutThreadWhenNoThreadSignal(t *testi
 	}
 }
 
-func TestReplyCommandDerivesClientRequestIDFromChatLogIDWithoutPayload(t *testing.T) {
+func TestReplyCommandDerivesClientRequestIDFromCanonicalMessageIDWithoutPayload(t *testing.T) {
 	t.Parallel()
 
 	meta := &types.MessageContext{
-		RoomID:    captureTestRoomID,
-		ChatLogID: "3796822474849894401",
+		RoomID:             captureTestRoomID,
+		ChatLogID:          "3796822474849894401",
+		CanonicalMessageID: "canonical-reply-1",
 	}
 
 	first := replyCommand(meta, testActionAnswer)
@@ -244,16 +245,32 @@ func TestReplyCommandDerivesClientRequestIDFromChatLogIDWithoutPayload(t *testin
 	}
 }
 
-func TestReplyCommandLegacyChatLogIDIsRoomScoped(t *testing.T) {
-	first := &types.MessageContext{RoomID: captureTestRoomID, ChatLogID: "shared-chat-log"}
-	firstID := replyCommand(first, testActionAnswer).ClientRequestID
+// TestReplyCommandDoesNotDeriveIdentityFromChatLogID는 room+chatLogID 해시 폴백이 없어졌는지 고정한다.
+// 따라서 canonical message ID가 없는 reply는 빈 식별자로 전송 경계에서 거절된다.
+func TestReplyCommandDoesNotDeriveIdentityFromChatLogID(t *testing.T) {
+	t.Parallel()
 
-	if retryID := replyCommand(first, testActionAnswer).ClientRequestID; retryID != firstID {
-		t.Fatalf("legacy retry ID = %q, want stable %q", retryID, firstID)
+	meta := &types.MessageContext{RoomID: captureTestRoomID, ChatLogID: "shared-chat-log"}
+	if got := replyCommand(meta, testActionAnswer).ClientRequestID; got != "" {
+		t.Fatalf("ChatLogID-only reply generated ID %q, want empty", got)
+	}
+}
+
+// TestMemberIdentityMetaKeepsCanonicalMessageID는 nickname 변경 알림 경로가 canonical message ID를
+// 떨어뜨려 reply 식별자를 잃지 않는지 고정한다. 수신 webhook 경로는 canonical ID가 없으면 처리 전에 거절하므로
+// 파생 metadata가 이 값을 보존해야 모든 reply가 canonical 식별자를 가진다.
+func TestMemberIdentityMetaKeepsCanonicalMessageID(t *testing.T) {
+	t.Parallel()
+
+	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: "user-1", ChatLogID: "3796822474849894401", CanonicalMessageID: "canonical-nickname-1"}
+
+	derived := memberIdentityMetaFrom(meta)
+	if derived.CanonicalMessageID != meta.CanonicalMessageID {
+		t.Fatalf("CanonicalMessageID = %q, want %q", derived.CanonicalMessageID, meta.CanonicalMessageID)
 	}
 
-	if otherRoomID := replyCommand(&types.MessageContext{RoomID: "room-2", ChatLogID: "shared-chat-log"}, testActionAnswer).ClientRequestID; otherRoomID == firstID {
-		t.Fatalf("same legacy ChatLogID in different rooms shares reply ID %q", firstID)
+	if got, want := replyCommand(derived, testActionAnswer).ClientRequestID, irisreply.ClientRequestID(meta, "reply", 0); got != want || got == "" {
+		t.Fatalf("nickname notification ClientRequestID = %q, want canonical %q", got, want)
 	}
 }
 

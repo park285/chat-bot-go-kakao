@@ -127,7 +127,7 @@ func (s *Store) runMemoryV2PreGenerationCompactionPass(
 }
 
 func (s *Store) maybeCompactMemoryV2ForCurrentInput(ctx context.Context, sid, model string, inputTokens int) (bool, error) {
-	snapshot, err := s.memoryV2.repo.LoadOrMigrate(ctx, sid)
+	snapshot, err := s.memoryV2.repo.Load(ctx, sid)
 	if err != nil {
 		return false, fmt.Errorf("load snapshot for pre-generation compaction: %w", err)
 	}

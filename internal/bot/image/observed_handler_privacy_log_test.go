@@ -25,7 +25,7 @@ func (repository failingObservedImageRepository) GetSources(context.Context, *ty
 	return nil, false, repository.getErr
 }
 
-func TestRememberObservedImageRedactsIdentifiersOnStoreFailure(t *testing.T) {
+func TestRememberObservedSourcesRedactsIdentifiersOnStoreFailure(t *testing.T) {
 	const imageURL = "https://dn.kakaocdn.net/privacy-sentinel.jpg"
 
 	h := newImageControllerHarness(t)
@@ -43,9 +43,13 @@ func TestRememberObservedImageRedactsIdentifiersOnStoreFailure(t *testing.T) {
 		ObservedThreadID: "privacy-thread-sentinel",
 	}
 
-	err := controller.RememberObservedImage(t.Context(), meta, imageURL)
-	if err == nil {
-		t.Fatal("RememberObservedImage() error = nil, want store failure")
+	source, err := media.NewURLSource(imageURL)
+	if err != nil {
+		t.Fatalf("NewURLSource() error = %v", err)
+	}
+
+	if err := controller.RememberObservedSources(t.Context(), meta, []media.ImageSource{source}); err == nil {
+		t.Fatal("RememberObservedSources() error = nil, want store failure")
 	}
 
 	assertObservedImageFailureLogRedacted(t, h.logs.String(), "observed_image_store_failed", meta, imageURL)

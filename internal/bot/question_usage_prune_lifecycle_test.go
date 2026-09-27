@@ -14,7 +14,26 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 )
 
+// noopReplyOutbox는 outbox 동작을 검증하지 않는 usage double이 필수 저장소 계약을 채우게 한다.
+type noopReplyOutbox struct{}
+
+func (noopReplyOutbox) LoadReply(context.Context, string) (usage.StagedReply, bool, error) {
+	return usage.StagedReply{}, false, nil
+}
+
+func (noopReplyOutbox) StageReply(_ context.Context, staged usage.StagedReply) (usage.StagedReply, error) {
+	return staged, nil
+}
+
+func (noopReplyOutbox) MarkReplyDelivered(context.Context, string) error { return nil }
+
+func (noopReplyOutbox) ClearReply(context.Context, string) error { return nil }
+
+func (noopReplyOutbox) BlockReply(context.Context, string) error { return nil }
+
 type maintenanceUsageRepo struct {
+	noopReplyOutbox
+
 	mu         sync.Mutex
 	calls      int
 	alwaysFull bool
@@ -31,8 +50,6 @@ type questionUsagePruneSaturationMetrics struct {
 func (m *questionUsagePruneSaturationMetrics) ObserveQuestionUsagePruneSaturation() {
 	m.saturations++
 }
-
-func (*maintenanceUsageRepo) Record(context.Context, string, string, int64) error { return nil }
 
 func (*maintenanceUsageRepo) Get(context.Context, string) (usage.DailyUsage, error) {
 	return usage.DailyUsage{}, nil

@@ -43,6 +43,13 @@ func LoadLabelCatalogFromPath(path string) (*LabelCatalog, error) {
 	return &LabelCatalog{locales: locales}, nil
 }
 
+// has는 Resolve와 같은 정규화 규칙으로 locale 라벨이 있는지 확인한다. 호출자는 nil catalog를 먼저 거절한다.
+func (c *LabelCatalog) has(locale string) bool {
+	_, ok := c.locales[normalizeLocale(locale)]
+
+	return ok
+}
+
 func (c *LabelCatalog) Resolve(locale, fallback string) (Labels, error) {
 	if c == nil || len(c.locales) == 0 {
 		return Labels{}, errors.New("label catalog is empty")

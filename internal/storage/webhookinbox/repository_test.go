@@ -246,9 +246,9 @@ func TestRepositoryBacklogAndStaleTransitions(t *testing.T) {
 		t.Fatalf("age inbox row: %v", err)
 	}
 
-	snapshot, err := repo.ReadBacklogSnapshot(t.Context())
+	snapshot, err := repo.ReadActiveBacklogSnapshot(t.Context())
 	if err != nil || snapshot.Pending != 1 || snapshot.Processing != 0 || snapshot.OldestAge < time.Minute {
-		t.Fatalf("ReadBacklogSnapshot() = %#v, %v", snapshot, err)
+		t.Fatalf("ReadActiveBacklogSnapshot() = %#v, %v", snapshot, err)
 	}
 
 	marked, err := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Minute), 1000)

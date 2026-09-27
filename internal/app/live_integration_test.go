@@ -98,7 +98,6 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			iris.WithBotToken(cfg.IrisBotToken),
 			iris.WithTransport(cfg.IrisTransport),
 			iris.WithLogger(logger),
-			iris.WithHMACSecret(cfg.IrisBotToken),
 		)
 		if irisClientErr != nil {
 			return builtBotRuntime{}, irisClientErr
@@ -129,7 +128,6 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 
 		Session: config.SessionConfig{
 			TTL:                24 * time.Hour,
-			MaxTurns:           12,
 			MaxCount:           50,
 			MaxPinned:          10,
 			MaxListSize:        20,
@@ -236,8 +234,8 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	}
 
 	store := app.sessionStore
-	if err := store.AppendTurnPair(context.Background(), "room-other", "thread-other", "user-other", "p", "a", cliproxy.TokenUsage{}, ""); err != nil {
-		t.Fatalf("AppendTurnPair() error = %v", err)
+	if err := store.AppendTurnPairIdempotent(context.Background(), "room-other", "thread-other", "user-other", "p", "a", cliproxy.TokenUsage{}, "", "message:live-reset"); err != nil {
+		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
 	}
 
 	resetReq, err := http.NewRequest(http.MethodPost, server.URL+"/admin/sessions/reset", bytes.NewBufferString(`{"roomId":"room-other","threadId":"thread-other","userId":"user-other"}`))

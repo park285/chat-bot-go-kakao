@@ -37,10 +37,6 @@ var orderedPhases = [...]answermetrics.DeliveryPhase{
 }
 
 func Start(ctx context.Context, candidate any) context.Context {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
 	ctx, span := otel.Tracer("chatbotgo/answer").Start(ctx, "answer.post_generation")
 	value := &tracker{
 		observer:  observerFrom(candidate),
@@ -123,10 +119,6 @@ type phaseObservation struct {
 }
 
 func fromContext(ctx context.Context) *tracker {
-	if ctx == nil {
-		return nil
-	}
-
 	value, ok := ctx.Value(trackerContextKey{}).(*tracker)
 	if !ok {
 		return nil

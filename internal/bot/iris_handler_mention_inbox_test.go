@@ -89,9 +89,8 @@ func TestIrisMessageHandlerObserverRouteSkipsCommandPipeline(t *testing.T) {
 
 func TestIrisMessageHandlerObserverRouteStoresDirectImageWithoutPipeline(t *testing.T) {
 	const (
-		roomID   = "observer-image-room"
-		rootID   = "observer-image-root"
-		imageURL = "https://dn.kakaocdn.net/observer-root.jpg"
+		roomID = "610"
+		rootID = "611"
 	)
 
 	observed := imageobserved.NewInMemoryStore()
@@ -109,18 +108,19 @@ func TestIrisMessageHandlerObserverRouteStoresDirectImageWithoutPipeline(t *test
 	)
 	testutil.CloseOnCleanup(t, "service.Close", service.Close)
 
-	NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), &webhook.Message{
+	message := &webhook.Message{
 		Msg:  "!질문 이 이미지 보여?",
 		Room: roomID,
 		JSON: &webhook.MessageJSON{
-			Route:      testObserverRoute,
-			ChatID:     roomID,
-			ChatLogID:  rootID,
-			UserID:     "observer-user",
-			Type:       image.ImageMessageType,
-			Attachment: `{"url":"` + imageURL + `"}`,
+			Route:     testObserverRoute,
+			ChatID:    roomID,
+			ChatLogID: rootID,
+			UserID:    "observer-user",
 		},
-	})
+	}
+	withDirectImageCapabilityJSON(message.JSON, "outer-observer-image")
+
+	NewIrisMessageHandler(service).HandleMessage(irisIdentityContext(t), message)
 
 	followUpMeta := &types.MessageContext{
 		RoomID:           roomID,
@@ -136,8 +136,9 @@ func TestIrisMessageHandlerObserverRouteStoresDirectImageWithoutPipeline(t *test
 		t.Fatalf("observed.GetSources() error = %v", err)
 	}
 
-	if !found || len(sources) != 1 || sources[0].URL != imageURL {
-		t.Fatalf("observed image = (%#v, %t), want URL %q", sources, found, imageURL)
+	if !found || len(sources) != 1 || sources[0].MediaRef == nil || sources[0].MediaRef.Type != image.ImageMessageType ||
+		sources[0].MediaRef.ChatLogID != rootID {
+		t.Fatalf("observed image = (%#v, %t), want one type 2 capability for chat log %s", sources, found, rootID)
 	}
 
 	if generator.calls != 0 {
@@ -162,7 +163,9 @@ func TestIrisMessageHandlerObserverRouteIgnoresInvalidDirectImage(t *testing.T) 
 	}{
 		{name: "non-image type", msgType: "1", attachment: `{"url":"https://dn.kakaocdn.net/not-image.jpg"}`},
 		{name: "malformed attachment", msgType: image.ImageMessageType, attachment: `{not-json`},
-		{name: "missing url", msgType: image.ImageMessageType, attachment: `{"caption":"no image url"}`},
+		{name: "missing media marker", msgType: image.ImageMessageType, attachment: `{"caption":"no image url"}`},
+		// Iris는 직접 이미지에 url을 싣지 않는다. marker 없는 url attachment는 관찰하지 않는다.
+		{name: "url without media marker", msgType: image.ImageMessageType, attachment: `{"url":"https://dn.kakaocdn.net/no-marker.jpg"}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			observed := imageobserved.NewInMemoryStore()

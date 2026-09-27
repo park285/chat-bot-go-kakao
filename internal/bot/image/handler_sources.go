@@ -265,7 +265,6 @@ func imageDownloadFailureReason(err error) string {
 		errors.Is(err, media.ErrInvalidMediaRef),
 		errors.Is(err, media.ErrInvalidChunkResponse),
 		errors.Is(err, media.ErrMediaMetadata),
-		errors.Is(err, media.ErrMediaContextNil),
 		errors.Is(err, media.ErrMediaClientNil),
 		errors.Is(err, media.ErrMediaBudgetNil),
 		errors.Is(err, media.ErrMediaBudgetMismatch),

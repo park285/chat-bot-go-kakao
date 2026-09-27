@@ -48,7 +48,10 @@ func main() {
 }
 
 func run(ctx context.Context) (err error) {
-	runtimeCfg := loadDBMigrateRuntimeConfig()
+	runtimeCfg, err := loadDBMigrateRuntimeConfig()
+	if err != nil {
+		return fmt.Errorf("load db migrate runtime config: %w", err)
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, runtimeCfg.CommandTimeout)
 	defer cancel()
@@ -85,13 +88,17 @@ func run(ctx context.Context) (err error) {
 	return nil
 }
 
-func loadDBMigrateRuntimeConfig() dbMigrateRuntimeConfig {
-	return dbMigrateRuntimeConfig{
-		CommandTimeout:      envDuration("DB_MIGRATE_COMMAND_TIMEOUT", defaultDBMigrateCommandTimeout),
-		AdvisoryLockTimeout: envDuration("DB_MIGRATE_ADVISORY_LOCK_TIMEOUT", defaultDBMigrateAdvisoryLockTimeout),
-		LockTimeout:         envDuration("DB_MIGRATE_LOCK_TIMEOUT", defaultDBMigrateLockTimeout),
-		StatementTimeout:    envDuration("DB_MIGRATE_STATEMENT_TIMEOUT", defaultDBMigrateStatementTimeout),
-	}
+func loadDBMigrateRuntimeConfig() (dbMigrateRuntimeConfig, error) {
+	var cfg dbMigrateRuntimeConfig
+
+	err := errors.Join(
+		positiveDurationEnv("DB_MIGRATE_COMMAND_TIMEOUT", defaultDBMigrateCommandTimeout, &cfg.CommandTimeout),
+		positiveDurationEnv("DB_MIGRATE_ADVISORY_LOCK_TIMEOUT", defaultDBMigrateAdvisoryLockTimeout, &cfg.AdvisoryLockTimeout),
+		positiveDurationEnv("DB_MIGRATE_LOCK_TIMEOUT", defaultDBMigrateLockTimeout, &cfg.LockTimeout),
+		positiveDurationEnv("DB_MIGRATE_STATEMENT_TIMEOUT", defaultDBMigrateStatementTimeout, &cfg.StatementTimeout),
+	)
+
+	return cfg, err
 }
 
 func applyMigrationsWithSessionGuard(ctx context.Context, conn *pgx.Conn, cfg dbMigrateRuntimeConfig) error {
@@ -178,10 +185,19 @@ func (s pgxLockSession) EvictAfterUnlockFailure() error {
 	return nil
 }
 
-func envDuration(key string, fallback time.Duration) time.Duration {
-	if parsed := envutil.Duration(key, fallback); parsed > 0 {
-		return parsed
+// positiveDurationEnv는 migration timeout을 strict하게 읽는다. 파싱 실패와 0 이하 값은
+// 기본값으로 대체하지 않고 DB 연결 전에 설정 오류로 돌려준다.
+func positiveDurationEnv(key string, def time.Duration, dst *time.Duration) error {
+	value, err := envutil.DurationE(key, def)
+	if err != nil {
+		return fmt.Errorf("load %s: %w", key, err)
 	}
 
-	return fallback
+	if value <= 0 {
+		return fmt.Errorf("load %s: must be > 0", key)
+	}
+
+	*dst = value
+
+	return nil
 }

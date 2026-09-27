@@ -202,10 +202,6 @@ func AppendImageVisionBudget(imageVisionMinBudget time.Duration, commandKind par
 }
 
 func AppendTimeoutRemainingAtGenerationStart(ctx context.Context, attrs []slog.Attr) []slog.Attr {
-	if ctx == nil {
-		return attrs
-	}
-
 	remaining, ok := types.RequestTimeoutRemaining(ctx)
 	if !ok {
 		return attrs

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func TestRepositorySplitBacklogSnapshotsPreserveCombinedSemantics(t *testing.T) {
+func TestRepositoryBacklogSnapshotsSeparateDeadFromBacklog(t *testing.T) {
 	repo, db := newTestRepository(t)
 	admitTransitionRows(t, repo, "dead-row", "retry-row", "pending-row")
 
@@ -38,14 +38,14 @@ func TestRepositorySplitBacklogSnapshotsPreserveCombinedSemantics(t *testing.T) 
 
 	ageBacklogRows(t, db)
 
-	active, err := repo.readActiveBacklogSnapshot(t.Context())
+	active, err := repo.ReadActiveBacklogSnapshot(t.Context())
 	if err != nil {
-		t.Fatalf("readActiveBacklogSnapshot() error = %v", err)
+		t.Fatalf("ReadActiveBacklogSnapshot() error = %v", err)
 	}
 
-	terminal, err := repo.readTerminalBacklogSnapshot(t.Context())
+	terminal, err := repo.ReadTerminalBacklogSnapshot(t.Context())
 	if err != nil {
-		t.Fatalf("readTerminalBacklogSnapshot() error = %v", err)
+		t.Fatalf("ReadTerminalBacklogSnapshot() error = %v", err)
 	}
 
 	if active.Pending != 2 || active.Processing != 0 {
@@ -88,7 +88,7 @@ func TestRepositoryReadySnapshotUsesClaimDueAndOrderingPredicate(t *testing.T) {
 	}
 }
 
-func TestRepositorySplitBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing.T) {
+func TestRepositoryBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing.T) {
 	_, db := newTestRepository(t)
 
 	if _, err := db.Exec(t.Context(), `
@@ -112,7 +112,6 @@ func TestRepositorySplitBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing
 	}{
 		{name: "active", query: queryReadActiveBacklogSnapshot},
 		{name: "terminal", query: queryReadTerminalBacklogSnapshot},
-		{name: "combined", query: queryReadBacklogSnapshot},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			rows, err := db.Query(t.Context(), `EXPLAIN (COSTS OFF) `+test.query)

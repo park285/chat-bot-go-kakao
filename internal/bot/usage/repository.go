@@ -30,11 +30,6 @@ type DailyUsage struct {
 	Tokens   int64
 }
 
-type Reservation struct {
-	Tokens    int64
-	Delivered bool
-}
-
 // StagedReplyKind는 outbox payload의 durable side-effect 종류다.
 // Zero value는 기존 answer writer와 migration default에 대응한다.
 type StagedReplyKind uint8
@@ -135,74 +130,6 @@ func CanonicalTokens(total, input, output int64) (int64, error) {
 	}
 
 	return input + output, nil
-}
-
-func (r *Repository) Record(ctx context.Context, canonicalMessageID, userID string, tokens int64) error {
-	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
-	userID = strings.TrimSpace(userID)
-
-	if canonicalMessageID == "" {
-		return errors.New("canonical message id is required")
-	}
-
-	if userID == "" {
-		return errors.New("user id is required")
-	}
-
-	if tokens <= 0 {
-		return errors.New("tokens must be positive")
-	}
-
-	if r == nil || r.db == nil {
-		return errors.New("usage repository unavailable")
-	}
-
-	if _, err := r.db.Exec(ctx, queryRecord, canonicalMessageID, userID, kstDate(r.clock()), tokens); err != nil {
-		return fmt.Errorf("record AI usage: %w", err)
-	}
-
-	return nil
-}
-
-//nolint:wsl_v5 // 입력 검증과 단일 SQL 결과를 순서대로 반환한다.
-func (r *Repository) Reserve(ctx context.Context, canonicalMessageID, userID string, tokens int64) (Reservation, error) {
-	canonicalMessageID, userID = strings.TrimSpace(canonicalMessageID), strings.TrimSpace(userID)
-	if canonicalMessageID == "" || userID == "" || tokens <= 0 {
-		return Reservation{}, errors.New("canonical identity, user id, and positive tokens are required")
-	}
-	if r == nil || r.db == nil {
-		return Reservation{}, errors.New("usage repository unavailable")
-	}
-	var reserved int64
-	var delivered bool
-	if err := r.db.QueryRow(ctx, queryReserve, canonicalMessageID, userID, kstDate(r.clock()), tokens).Scan(&reserved, &delivered); err != nil {
-		return Reservation{}, fmt.Errorf("reserve AI usage: %w", err)
-	}
-
-	return Reservation{Tokens: reserved, Delivered: delivered}, nil
-}
-
-//nolint:wsl_v5 // 입력 검증 뒤 단일 ledger 갱신을 수행한다.
-func (r *Repository) Finalize(ctx context.Context, canonicalMessageID string, tokens int64, preserve bool) error {
-	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
-	if canonicalMessageID == "" || tokens < 0 {
-		return errors.New("canonical identity and nonnegative tokens are required")
-	}
-	if r == nil || r.db == nil {
-		return errors.New("usage repository unavailable")
-	}
-	if tokens == 0 {
-		return nil
-	}
-	result, err := r.db.Exec(ctx, queryFinalize, canonicalMessageID, tokens, preserve)
-	if err != nil {
-		return fmt.Errorf("finalize AI usage: %w", err)
-	}
-	if result.RowsAffected() != 1 {
-		return errors.New("finalize AI usage: reservation is missing")
-	}
-
-	return nil
 }
 
 //nolint:wsl_v5 // exact payload와 ledger를 한 transaction에서 단계별로 처리한다.

@@ -86,7 +86,6 @@ expected_indexes(table_name, index_name, unique_required, definition_tokens, pre
         ('mention_inbox_items', 'idx_mention_inbox_items_claim', false, ARRAY['(claim_id, mentioned_at, id)'], ARRAY['claim_id is not null']),
         ('mention_inbox_items', 'idx_mention_inbox_items_consumed', false, ARRAY['(consumed_at, id)'], ARRAY['consumed_at is not null']),
         ('mention_digest_claims', 'idx_mention_digest_claims_one_active', true, ARRAY['(room_id, target_user_id)'], ARRAY['state', '''preparing''', '''ready''']),
-        ('mention_digest_claims', 'idx_mention_digest_claims_active_return', false, ARRAY['(return_message_id, state)'], ARRAY[]::text[]),
         ('mention_digest_claims', 'idx_mention_digest_claims_completed', false, ARRAY['(completed_at, id)'], ARRAY['completed_at is not null'])
 ),
 actual_indexes AS (

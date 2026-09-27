@@ -7,6 +7,153 @@
 
 ## 미출시
 
+### 호환성이 깨지는 변경
+
+- 법률(`!법령`)과 시뮬레이션(`!시뮬`과 하위 명령) 명령·기능을 삭제합니다
+  (DEC-20260926-chatbotgo-law-sim-removal). 삭제된 명령 입력은 기존 미지원 명령 처리로
+  수렴하며 별도 안내를 보내지 않습니다. 시뮬레이션 Valkey `chatbot:sim:*` 키는 더 읽지 않고
+  TTL로 자연 만료됩니다.
+- 퇴역한 `LAW_BOT_BEOPMANG_URL`, `LAW_BOT_MAX_ARTICLES`, `LAW_BOT_MAX_CASES`,
+  `LAW_INDEX_DIR`, `LAW_KEYWORD_EXTRACTION_TIMEOUT` env와 worker profile의
+  `command.law_timeout_ms`·`command.sim_timeout_ms`가 값과 관계없이 존재하기만 해도 기동을
+  거절합니다. 배포 전에 운영 env(common.env 포함)에서 `LAW_*` 키를 제거해야 합니다. 이전
+  binary는 worker profile의 두 키를 필수로 요구하므로, worker profile 키 제거와 compose의
+  `LAW_BOT_BEOPMANG_URL` 전달 삭제, 새 binary 배포는 한 유지보수 단계로 함께 진행합니다.
+- 정수·실수·불리언·duration 환경 변수를 shared-go `envutil`의 strict 파서(`IntE`·`BoolE`·
+  `FloatE`·`DurationE`·`Int64E`)로 읽습니다. 파싱할 수 없는 값은 경고 로그와 함께 기본값으로
+  대체하던 동작 대신 키 이름을 담은 설정 오류로 기동을 거절합니다. CLIProxy breaker 계수의
+  음수·uint32 초과 값을 0이나 최댓값으로 자르던 동작과 `cmd/db-migrate`가
+  `DB_MIGRATE_*_TIMEOUT`의 0 이하 값을 기본값으로 바꾸던 동작도 설정 오류로 바뀝니다. 배포 전
+  운영 env의 해당 키 값이 유효한지 확인해야 합니다. `cmd/db-migrate`도 공통 설정 키(`SERVER_PORT`,
+  `LOG_*`, `METRICS_*`, `READY_*`, `ADMIN_*`, `GUARD_*`, `HTTP_*` 등)를 먼저 읽으므로 bot env뿐 아니라
+  migrator env(`CHATBOTGO_MIGRATOR_ENV_FILE`)도 확인 대상입니다.
+- 일반 질문 strict schema와 prompt에서 `search_status` placeholder를 제거합니다. 검색 상태는
+  provider metadata로만 정하며 모델 응답의 `search_status`는 무시합니다. 배포 직후 prompt
+  cache key가 바뀌어 첫 요청들은 cache miss가 날 수 있습니다.
+- `IRIS_WEBHOOK_REQUIRE_HMAC` 설정을 삭제하고 값과 관계없이(빈 값 포함) 키가 있으면 기동을
+  거절합니다. Iris webhook HMAC은 항상 필수입니다. 운영 `bot.env`에 이 키가 남아 있으므로
+  chatbotgo-ops가 키를 지운 뒤에만 배포합니다. `.env.example`의 해당 줄도 지웠습니다.
+- 퇴역 env 가드를 `internal/config/retired_settings.go`의 통합 퇴역 표 하나로 모으고 존재
+  기준으로 통일합니다. `FALLBACK_CHAT_MODEL`·`FALLBACK_CHAT_PROVIDER`·`HANGANG_FALLBACK_URL`은
+  이제 빈 값으로 있어도 기동을 거절하고, `IMAGE_QUOTA_FAIL_OPEN`·
+  `MENTION_INBOX_TARGET_USER_IDS`·`MENTION_INBOX_TARGET_USER_IDS_FILE`의 거절 문구는
+  `<KEY> is retired by <근거>` 형식으로 바뀝니다. 표에 각 가드의 도입 리비전, 제거 조건, 삭제
+  시점 또는 재검토 날짜(2026-12-31)를 적었습니다.
+- reply `clientRequestId`와 이미지·파일 dedup seed를 canonical message ID(`X-Iris-Message-Id`)
+  하나로만 만듭니다. room+chatLogID 해시와 room·user·thread 합성 seed 폴백을 삭제했고,
+  canonical ID가 없어 식별자가 비는 reply는 Iris 호출 전에 거절합니다
+  (`image.ErrReplyClientRequestIDRequired`). 여러 이미지 batch는 모든 이미지가 식별자를 가질
+  때만 batch 식별자를 만듭니다. draw 이미지 reply의 seed가 chatLogID에서 canonical ID로 바뀌지만
+  이미지 식별자는 payload hash를 포함하므로 기존 dedup 기록과 겹치지 않습니다. 구 seed로 staged된
+  `question_reply_outbox` 비종단 행이 0건임을 운영 확인(2026-09-26)한 뒤 적용합니다.
+- 효과 없는 `SESSION_MAX_TURNS`를 퇴역합니다
+  (DEC-20260927-stack-chatbotgo-session-max-turns-retirement). admin runtime 응답의
+  `sessionMaxTurns`와 Kakao 관리자 상태 메시지의 표시를 지우고, 설정 로드·검증과 compose 전달을
+  삭제했으며, 키가 있으면(빈 값 포함) 기동을 거절합니다. Iris Console이 `sessionMaxTurns`를 읽지
+  않는 버전을 먼저 배포하고, chatbotgo-ops가 운영 env에서 키를 지운 뒤에만 배포합니다.
+- 생산 호출자가 없던 Images API 생성 client와 `IMAGE_API_GROUNDING_MODEL`·`IMAGE_API_MODEL`
+  설정을 삭제합니다. 두 키는 이제 존재만으로 기동을 거절하므로 운영 env에서 먼저 지워야 합니다.
+- `CLIPROXY_MODEL_CONTEXT_WINDOWS`의 `gpt-5.6*` 항목을 조용히 무시하지 않고 기동 시 거절합니다.
+  `gpt-5.6*` session context window는 계속 257,000 tokens로 고정됩니다.
+- `DESIGNATED_USER_NAMES`·`NICKNAME_HISTORY_DISPLAY_LIMITS`에서 `roomID/userID` 형식이 아닌 구형
+  전역 항목을 버리고 경고만 남기던 동작 대신 설정 오류로 기동을 거절합니다. 오류에는 식별자 없이
+  개수나 위치만 싣습니다(2026-09-26 운영 값 전 항목 `/` 형식 확인).
+- `IRIS_BASE_URL`을 설정 검증에서 필수로 요구하고, 값이 없을 때 이미지 전송 확인을 끄던 분기를
+  삭제합니다. 그 분기만 쓰던 `irisreply.Sender`의 전송 미확인 이미지 메서드(`SendImageReply`·
+  `SendImageReplies`)도 삭제해, 이미지 답장은 Iris 전송 확인 경로 하나만 거칩니다. Iris client는
+  이전에도 base URL 없이는 만들어지지 않았습니다.
+- 참조 답장 context는 Iris canonical 이름만 읽습니다. `srcType`·`src_logId`·`srcMessage` 대체
+  이름이 오면 참조 context 전체를 디코드 거절하고, `src_media`가 없는 type 2 참조 이미지는
+  `src_type`과 `src_attachment` 문자열 하나로만 해석합니다. 20여 개 추측 키를 5단까지 뒤지던
+  이미지 URL 탐색을 삭제했습니다.
+- media marker 없이 attachment `url`만 가진 직접 이미지 메시지는 더 관찰 저장하지 않습니다. Iris
+  webhook은 직접 이미지에 url을 싣지 않으므로 운영 경로는 바뀌지 않습니다.
+- `!채팅` 통계 집계가 room event record의 `eventType`·`createdAtMs`만 씁니다. payload의 시각·종류
+  추측 키와 단위 추정을 삭제했고, `createdAtMs`가 없는 대상 채팅 record는 오류로 드러냅니다.
+  Iris가 Kakao `message_type` NULL row에 싣는 빈 `eventType`은 채팅이 아닌 이벤트로 건너뜁니다.
+- Claude 계열 모델에만 `response_mode`를 채우던 응답 parse profile을 삭제합니다. 모든 모델 응답이
+  같은 strict 계약을 따르며, 운영 `CHAT_MODEL`·`IMAGE_VISION_MODEL`에 Claude 계열이 없음을
+  2026-09-26에 확인했습니다.
+- 질문 structured 응답이 strict JSON으로 해석되지 않을 때 원문에서 JSON 객체 후보를 추출해 다시
+  해석하던 salvage 경로를 삭제합니다. 앞뒤에 산문이 붙은 응답은
+  `structured_output_fallback{reason=parse_failed}`와 함께 오류로 끝나며 `reason=parse_recovered`는 더
+  나오지 않습니다. 30일 운영 로그의 `parse_recovered`가 0건임을 2026-09-26에 확인했습니다.
+- `RESPONSE_RENDERER_PATH` 파일의 `fallback_locale`을 필수로 요구하고, 그 locale 라벨이
+  `UI_LABELS_PATH` catalog에 없으면 기동을 거절합니다. 값이 비면 `en`으로 채우던 설정 load·render의
+  이중 기본값과 라벨 해석의 암묵적 `en` 후보를 삭제했습니다. 이미지에 들어가는
+  `configs/response_renderer.yml`(`fallback_locale: en`)과 `configs/ui_labels.yml`은 이미 조건을
+  만족합니다.
+- rollout flag를 운영 값 하나로 고정하고 다른 분기를 삭제합니다
+  (DEC-20260926-chatbotgo-rollout-flags-retirement). 답변은 방 유형과 무관하게 평문 렌더러를 거쳐
+  Iris 일반 텍스트로만 보내며 Iris 네이티브 Markdown 전송 경로를 삭제했습니다. thread 이미지는 항상
+  Iris graft 경로를 씁니다. 질문 답변은 structured output 한 경로만 쓰며, 비구조 프롬프트
+  (`bot.developer`, `bot.developer_guidance.*`, `bot.time_context`)와 persona의 비구조 developer
+  변형, 원문 답변 경로를 삭제했습니다. 운영(2026-09-26 확인: 평문 렌더, structured output, graft
+  준비됨)은 이미 남긴 경로만 썼으므로 모델에 보내는 프롬프트와 전송 형식은 바뀌지 않습니다.
+- structured output을 지원하지 않는 chat provider(예: `moonshot_chat_completions`)는 structured
+  output과 memoryv2 patch를 끄고 계속하던 동작 대신 기동을 거절합니다. CLIProxy client도 strict
+  (`json_schema`)나 prompt-schema(DeepSeek `json_object`) 구조화 출력을 지원하지 않는 provider에
+  응답 형식을 요청하면 `json_object`로 낮추지 않고 전송 전에 `ErrStructuredOutputsUnsupported`로
+  거절합니다. 운영 provider(`openai_responses`)는 영향이 없습니다.
+- `IMAGE_GENERATION_BACKEND`(유효 값 `responses` 하나), `IMAGE_THREAD_GRAFT_READY`,
+  `PLAINTEXT_RENDER_ENABLED`, `PROMPTS_STRUCTURED_OUTPUTS` 설정을 삭제하고, 장기기억 제거 뒤 가드
+  없이 무시되던 `LONG_TERM_MEMORY_ENABLED`와 `MEMORY_*` 12개 키(합계 13개)를 퇴역 표에
+  넣었습니다. 모두 값과 관계없이(빈 값 포함) 키가 있으면 기동을 거절합니다. 운영 `bot.env`에 앞의 세 키가 남아 있으므로
+  chatbotgo-ops가 bot.env·common.env·stack-secrets master와 컨테이너 env에서 키를 지우고 0건을
+  확인한 뒤에만 배포합니다. `.env.example`의 해당 줄도 지웠습니다.
+
+### 변경
+
+- `iris-client-go/v2`를 게시된 `v2.7.0`으로 고정해 reply 결과 불명 오류 보존과 서버 퇴역 사전 이관 계약을 적용합니다.
+- `shared-go/v2`를 검증된 `v2.7.2`로 고정해 inbox prune의 호출당 삭제 상한을 보장합니다. 이 패치는 기존 공개 API와 TLS env 폴백을 유지합니다.
+- migration 0013이 대체한 수동 `pg18-nickname-projection-index.sql` 운영 SQL과 README 절을
+  삭제합니다(운영 `schema_migrations`에 0013 적용 확인).
+- memoryv2 저장소의 `LoadOrMigrate`를 `Load`로 바꾸고, 쓰는 곳 없이 읽기만 하던 meta 필드
+  (`schema_version`·`merge_version`·`renderer_version`·`migration_state`)를 삭제합니다. 이전 버전이
+  남긴 hash 필드는 세션 TTL로 사라집니다.
+- reply outbox에 저장되지 않은 답변을 보낸 뒤 세션 기록이 실패하면 결과를 버리지 않고
+  `answer_pipeline_stage{stage=session_finalize_failed}`로 남깁니다. 전송 receipt가 없어 재처리하면 같은
+  답변을 다시 보내므로 처리 실패로 보고하지 않는 동작은 그대로입니다.
+- 그림 답장을 보낸 뒤 세션 기록이 실패하면 결과를 버리지 않고 room이 붙은
+  `draw_session_finalize_failed` 경고로 남깁니다. 이미지는 이미 전송됐으므로 재시도하지 않습니다.
+- 질문 답변 pipeline에서 질문이 아닌 명령용으로 남아 있던 도달할 수 없는 직접 전송·세션 기록 분기를
+  삭제합니다. pipeline 호출자는 `!질문`과 이미지 질문뿐이며 모든 답변은 reply outbox를 거칩니다.
+- Iris client에 bot token을 공유 비밀(`WithHMACSecret`)로도 넘기던 옵션을 삭제합니다
+  (DEC-20260926-stack-iris-client-go-role-secrets). bot token은 bot-control 역할에만 쓰이므로 ChatBotGo가
+  보내는 요청의 서명은 바뀌지 않고, 호출하지 않는 Iris `/config*`(Inbound 역할)는 bot token으로 서명되지
+  않습니다.
+- 운영 호출자가 nil을 넘기지 않는 context 인자의 nil 방어 15곳과, 그 방어만 하던 항등 helper
+  (`replyContext`, `nonNilContext`, `detachedContext`, profile runtime의 `ReplyContext`)와
+  `media.ErrMediaContextNil`을 삭제합니다.
+- migration 결과 스키마를 제약·트리거·함수 md5·reloptions까지 직렬화해 golden과 비교하고, 적용된 migration 파일의 sha256을 고정해 in-place 수정을 막습니다. 운영 catalog 대조 절차는 `docs/current/runbooks/schema-snapshot.md`에 둡니다. 런타임 동작 변경은 없습니다.
+- webhook inbox의 사용하지 않는 합산 backlog 조회와 type-assertion fallback을 제거합니다. active backlog는 5초, terminal backlog는 1분의 독립 주기로 계속 갱신합니다.
+- 호출되지 않는 usage Record/Reserve/Finalize 경로를 제거하고, 사용량 예약·확정은 reply outbox의 `StageReply`·`MarkReplyDelivered` 경로로 유지합니다.
+- 사용하지 않는 session summary 읽기·수정과 nickname projection의 `last_error` 쓰기, observed-room 수집 경로를 제거합니다. 직전 binary rollback을 위해 summary 열과 INSERT의 빈 문자열은 유지하고, observed-room 테이블도 삭제하지 않습니다.
+- 사용량 보존 정리에 `image_quota_usage`를 포함해 `AI_USAGE_RETENTION_DAYS` 기준을 지난 KST 날짜의 행을 배치 삭제합니다.
+- 기동 스키마 검증의 인덱스 검사를 공통 목록 비교로 합치고, 퇴역 예정 `chatbotgo_observed_rooms`와 인덱스 `idx_question_reply_outbox_retention`·`idx_mention_digest_claims_active_return`을 필수 목록에서 뺍니다. 실제 객체와 migration은 유지하며 DROP은 후속 릴리스로 분리합니다.
+- migration 0042가 session thread binding 함수 `bind_explicit_session_thread(text,text,text,text)`,
+  `bind_session_thread(text,text,text,text)`,
+  `bind_session_thread_internal(text,text,text,text,boolean,timestamptz)`의 PUBLIC EXECUTE만 회수합니다.
+  함수 소유자(migrator)와 runtime의 명시 EXECUTE, 함수 본문·인자, 전역 default privilege는 그대로라
+  앱 동작은 바뀌지 않고, 모니터링 등 비앱 role은 세 함수를 호출할 수 없습니다. 적용은 정상 `db-migrate`
+  경로(함수 소유 migrator)로 합니다.
+- migration lint는 `REVOKE` 문으로만 이루어진 파일의 멱등성을 인정합니다. 비멱등 DDL이
+  함께 있으면 기존 검사를 유지하며, 승인된 0042 SQL에 불필요한 조건문을 추가하지 않습니다.
+
+### 수정
+
+- 멘션 답변을 평문으로 렌더링할 때 `@닉네임` 줄까지 렌더러를 거쳐, 닉네임에 백슬래시 이스케이프나
+  강조 표시 같은 Markdown 문자가 있으면 전송 data의 `@닉네임`이 멘션 대상과 달라져 Iris가 400으로
+  거절하던 문제를 고칩니다. 멘션 줄은 원문 그대로 두고 본문만 렌더링합니다.
+- recent 턴 수가 비상 상한을 넘어 memoryv2 overflow 표식이 세워지면 context window를
+  확인할 수 없는 경우에도 압축을 실행합니다. 이전에는 window 확인이 먼저 반환되어 overflow
+  압축이 건너뛰어졌습니다.
+- nickname 변경 알림이 member identity용 metadata를 만들 때 canonical message ID를 떨어뜨려
+  room+chatLogID 해시 식별자로 전송되던 문제를 고칩니다. 이제 원 메시지의 canonical 식별자로
+  `clientRequestId`를 만듭니다.
+- pre-push 일회용 PostgreSQL을 정리할 때 이미지가 선언한 익명 volume도 함께 지워 빌드 호스트에 남지 않게 합니다.
+- 관리 AI 관측 보존 정리가 잠금 선택 집합을 CTE로 한 번만 확정해 삭제하도록 바꿔, `IN` subquery가 재실행되면 한 번에 1000행을 넘겨 지우던 문제를 수정합니다. 30일 기준·오래된 순서·`SKIP LOCKED`는 유지합니다.
+
 ## v3.0.4 - 2026-09-25
 
 - `shared-go v2.7.1`과 gRPC 수정 안정판 `v1.83.2`를 고정하여 `CVE-2026-84445` / `GO-2026-6443`을 해소합니다. 개발 버전·로컬 replace 없이 공개 모듈을 사용합니다.

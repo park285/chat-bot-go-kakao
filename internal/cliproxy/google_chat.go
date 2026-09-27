@@ -130,7 +130,12 @@ func (c *Client) buildChatCompletionParams(req *CompletionRequest, stream bool) 
 	}
 
 	if req != nil && req.ResponseFormat != nil {
-		params.ResponseFormat = c.chatCompletionResponseFormat(req.ResponseFormat)
+		responseFormat, err := c.chatCompletionResponseFormat(req.ResponseFormat)
+		if err != nil {
+			return openai.ChatCompletionNewParams{}, fmt.Errorf("build chat completion response format: %w", err)
+		}
+
+		params.ResponseFormat = responseFormat
 	}
 
 	if stream {
@@ -144,27 +149,28 @@ func (c *Client) buildChatCompletionParams(req *CompletionRequest, stream bool) 
 	return params, nil
 }
 
-func (c *Client) chatCompletionResponseFormat(format *ResponseFormat) openai.ChatCompletionNewParamsResponseFormatUnion {
-	if format == nil {
-		return openai.ChatCompletionNewParamsResponseFormatUnion{}
-	}
-
-	if c != nil && !c.provider.supportsStrictStructuredOutputs() {
+// chatCompletionResponseFormat은 provider가 지원하는 구조화 출력 형식 하나로 응답 형식을 만든다. Strict provider는
+// json_schema를 쓰고, prompt-schema provider(DeepSeek)는 promptSchemaMessages가 스키마를 프롬프트에 실은 뒤
+// json_object를 쓴다. 둘 다 아니면 형식을 낮춰 보내지 않고 전송 전에 ErrStructuredOutputsUnsupported로 거절한다
+// (DEC-20260926-chatbotgo-rollout-flags-retirement).
+func (c *Client) chatCompletionResponseFormat(format *ResponseFormat) (openai.ChatCompletionNewParamsResponseFormatUnion, error) {
+	switch {
+	case c.provider.supportsStrictStructuredOutputs():
+		return openai.ChatCompletionNewParamsResponseFormatUnion{
+			OfJSONSchema: &shared.ResponseFormatJSONSchemaParam{
+				JSONSchema: shared.ResponseFormatJSONSchemaJSONSchemaParam{
+					Name:   strings.TrimSpace(format.Name),
+					Strict: openai.Bool(format.Strict),
+					Schema: format.Schema,
+				},
+			},
+		}, nil
+	case c.provider.supportsPromptSchemaStructuredOutputs():
 		jsonObject := shared.NewResponseFormatJSONObjectParam()
 
-		return openai.ChatCompletionNewParamsResponseFormatUnion{
-			OfJSONObject: &jsonObject,
-		}
-	}
-
-	return openai.ChatCompletionNewParamsResponseFormatUnion{
-		OfJSONSchema: &shared.ResponseFormatJSONSchemaParam{
-			JSONSchema: shared.ResponseFormatJSONSchemaJSONSchemaParam{
-				Name:   strings.TrimSpace(format.Name),
-				Strict: openai.Bool(format.Strict),
-				Schema: format.Schema,
-			},
-		},
+		return openai.ChatCompletionNewParamsResponseFormatUnion{OfJSONObject: &jsonObject}, nil
+	default:
+		return openai.ChatCompletionNewParamsResponseFormatUnion{}, fmt.Errorf("%w: provider %s", ErrStructuredOutputsUnsupported, c.provider)
 	}
 }
 
@@ -280,11 +286,6 @@ func (c *Client) logChatCompletionsUnsupportedFields(req *CompletionRequest) {
 
 	if strings.TrimSpace(req.CacheKey) != "" {
 		c.logger.Debug("cliproxy_chat_completions_cache_key_ignored",
-			slog.String("provider", string(c.provider)))
-	}
-
-	if req.ResponseFormat != nil && !c.provider.supportsStrictStructuredOutputs() {
-		c.logger.Debug("cliproxy_chat_completions_json_schema_downgraded",
 			slog.String("provider", string(c.provider)))
 	}
 }

@@ -70,10 +70,6 @@ func (h ThreadReferenceHandler) acceptIncomingDraw(ctx context.Context, meta *ty
 		return false
 	}
 
-	if s.Deps.Runtime.SkipThreadedImageIfGraftNotReady(meta) {
-		return false
-	}
-
 	userID := strings.TrimSpace(meta.UserID)
 	if userID == "" {
 		s.Deps.Runtime.ObserveIgnoredCommand()

@@ -34,17 +34,12 @@ const (
 	testRoomA      = "room-a"
 
 	testBetaModel = "beta"
-	testNoResults = "no_results"
-	testLawID     = "law-1"
 	testViewerID  = "viewer-1"
 
-	testTitleHeading   = "**【제목】**"
-	testLawAnswer      = "법령 답변"
-	testLawArticle     = "민법 제750조"
-	testLawArticleFull = "제750조 불법행위"
-	testAnswerBody     = "answer body"
-	testWhitespace     = "   "
-	testPrevAssistant  = "previous assistant"
+	testTitleHeading  = "**【제목】**"
+	testAnswerBody    = "answer body"
+	testWhitespace    = "   "
+	testPrevAssistant = "previous assistant"
 
 	testRoomTypeDirectChat  = "DirectChat"
 	testMessageTypeText     = "text"
@@ -53,12 +48,10 @@ const (
 	testObserverRoute       = "chatbotgo-observer"
 	testGeneratorMustNotRun = "must not run"
 
-	testLawSystemPrompt = "test law system instruction\n{law_text}"
-
 	testPersonaMikuID       = "miku"
 	testPersonaSosukeID     = "sosuke"
 	testPersonaMikuName     = "Hatsune Miku"
 	testPersonaSosukeName   = "Aizen Sousuke"
 	testPersonaDefaultName  = "카푸봇"
-	testBaseDeveloperPrompt = "developer"
+	testBaseDeveloperPrompt = "structured developer"
 )

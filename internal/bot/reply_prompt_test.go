@@ -27,14 +27,19 @@ func TestReferencedReplyText(t *testing.T) {
 		{
 			name:        "numeric text type",
 			messageType: image.ReplyMessageType,
-			attachment:  `{"src_type":1,"src_logId":"source-1","src_message":"[workspace]\nmembers = [\"iris-runtime\"]"}`,
+			attachment:  `{"src_type":1,"srcLogId":"source-1","src_message":"[workspace]\nmembers = [\"iris-runtime\"]"}`,
 			want:        "[workspace]\nmembers = [\"iris-runtime\"]",
 		},
 		{
-			name:        "string text type and camel case message",
+			name:        "string text type",
 			messageType: " " + image.ReplyMessageType + " ",
-			attachment:  `{"srcType":"1","srcLogId":"source-2","srcMessage":" quoted text "}`,
+			attachment:  `{"src_type":"1","srcLogId":"source-2","src_message":" quoted text "}`,
 			want:        "quoted text",
+		},
+		{
+			name:        "retired camel case aliases are rejected",
+			messageType: image.ReplyMessageType,
+			attachment:  `{"srcType":"1","srcLogId":"source-2","srcMessage":" quoted text "}`,
 		},
 		{name: "ordinary text message", messageType: image.ImageMessageType, attachment: `{"src_type":1,"src_message":"quoted"}`},
 		{name: "image reply text", messageType: image.ReplyMessageType, attachment: `{"src_type":2,"src_message":"photo"}`, want: "photo"},
@@ -89,7 +94,7 @@ func TestServiceAskIncludesReferencedReplyText(t *testing.T) {
 	)
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: testActionAnswer}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, testActionAnswer)}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 
@@ -99,7 +104,7 @@ func TestServiceAskIncludesReferencedReplyText(t *testing.T) {
 		JSON: &webhook.MessageJSON{
 			UserID:     captureTestUserID,
 			Type:       "26",
-			Attachment: `{"src_logId":"source-text","src_type":1,"src_message":"[workspace]\nmembers = [\"iris-runtime\", \"iris-bridge-core\"]"}`,
+			Attachment: `{"srcLogId":"source-text","src_type":1,"src_message":"[workspace]\nmembers = [\"iris-runtime\", \"iris-bridge-core\"]"}`,
 		},
 	})
 
@@ -124,7 +129,7 @@ func TestServiceAskExcludesImplicitThreadReferenceFromPersistedPrompt(t *testing
 	const question = "내 질문만 설명"
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: testActionAnswer}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, testActionAnswer)}
 	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{})
 
 	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{

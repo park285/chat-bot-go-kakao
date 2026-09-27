@@ -115,9 +115,9 @@ func TestAppendMemoryV2StoresCompletionModel(t *testing.T) {
 		t.Fatalf("appendMemoryV2() error = %v", err)
 	}
 
-	snapshot, err := store.memoryV2.repo.LoadOrMigrate(t.Context(), sid)
+	snapshot, err := store.memoryV2.repo.Load(t.Context(), sid)
 	if err != nil {
-		t.Fatalf("LoadOrMigrate() error = %v", err)
+		t.Fatalf("Load() error = %v", err)
 	}
 
 	if snapshot.RecentMeta.LastModel != "gpt-5.4" {

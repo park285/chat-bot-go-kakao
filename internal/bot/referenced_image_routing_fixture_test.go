@@ -60,11 +60,10 @@ func newUnresolvedReplyFixture(t *testing.T) *unresolvedReplyFixture {
 		&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{},
 		fixture.replier, allowGuard{}, &stubMetrics{},
 		Options{
-			ImageCreator:          fixture.creator,
-			ImageReplier:          fixture.imageReplier,
-			ObservedImageStore:    fixture.observed,
-			DrawStateStore:        fixture.drawStates,
-			ImageThreadGraftReady: true,
+			ImageCreator:       fixture.creator,
+			ImageReplier:       fixture.imageReplier,
+			ObservedImageStore: fixture.observed,
+			DrawStateStore:     fixture.drawStates,
 		},
 	)
 	fixture.svc.downloadImageFn = func(context.Context, string) (*types.ImageDownloadResult, error) {
@@ -139,11 +138,10 @@ func newResolvedReplyFixture(t *testing.T) *resolvedReplyFixture {
 		&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{},
 		&stubReplier{}, allowGuard{}, &stubMetrics{},
 		Options{
-			ImageCreator:          fixture.creator,
-			ImageReplier:          fixture.imageReplier,
-			ObservedImageStore:    fixture.observed,
-			DrawStateStore:        fixture.drawStates,
-			ImageThreadGraftReady: true,
+			ImageCreator:       fixture.creator,
+			ImageReplier:       fixture.imageReplier,
+			ObservedImageStore: fixture.observed,
+			DrawStateStore:     fixture.drawStates,
 		},
 	)
 	fixture.svc.downloadImageFn = func(_ context.Context, imageURL string) (*types.ImageDownloadResult, error) {
@@ -231,11 +229,10 @@ func newThreadStateFixture(t *testing.T) *threadStateFixture {
 		&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{},
 		&stubReplier{}, allowGuard{}, &stubMetrics{},
 		Options{
-			ImageCreator:          fixture.creator,
-			ImageReplier:          fixture.imageReplier,
-			ObservedImageStore:    fixture.observed,
-			DrawStateStore:        fixture.drawStates,
-			ImageThreadGraftReady: true,
+			ImageCreator:       fixture.creator,
+			ImageReplier:       fixture.imageReplier,
+			ObservedImageStore: fixture.observed,
+			DrawStateStore:     fixture.drawStates,
 		},
 	)
 	fixture.svc.downloadImageFn = func(context.Context, string) (*types.ImageDownloadResult, error) {

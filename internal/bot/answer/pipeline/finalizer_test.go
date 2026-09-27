@@ -9,8 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/delivery"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/finalization"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/validation"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
@@ -199,7 +201,7 @@ func TestValidateAnswerOutputs(t *testing.T) {
 		err := validation.Outputs(protection, contracts.AnswerOutput{
 			ReplyText:   "good answer",
 			StorageText: "good answer",
-		}, false)
+		})
 
 		require.NoError(t, err)
 	})
@@ -210,7 +212,7 @@ func TestValidateAnswerOutputs(t *testing.T) {
 		err := validation.Outputs(protection, contracts.AnswerOutput{
 			ReplyText:   protected,
 			StorageText: "safe storage",
-		}, false)
+		})
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "validate reply text")
@@ -222,7 +224,7 @@ func TestValidateAnswerOutputs(t *testing.T) {
 		err := validation.Outputs(protection, contracts.AnswerOutput{
 			ReplyText:   "safe reply",
 			StorageText: protected,
-		}, false)
+		})
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "validate storage text")
@@ -234,7 +236,7 @@ func TestValidateAnswerOutputs(t *testing.T) {
 		err := validation.Outputs(protection, contracts.AnswerOutput{
 			ReplyText:   protected,
 			StorageText: protected,
-		}, true)
+		})
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "validate reply text")
@@ -246,10 +248,69 @@ func TestValidateAnswerOutputs(t *testing.T) {
 		err := validation.Outputs(protection, contracts.AnswerOutput{
 			ReplyText:   "reply",
 			StorageText: "",
-		}, false)
+		})
 
 		require.NoError(t, err)
 	})
+}
+
+// outbox에 저장되지 않은 답변은 전송 뒤 durable receipt가 없어 inbox 재처리가 같은 답변을 다시 보낸다.
+// 그래서 세션 기록 실패를 처리 실패로 보고하지 않되, 결과를 버리지 않고 answer pipeline stage로 남긴다.
+func TestDeliverUnpersistedReplyRecordsSessionFinalizeFailureWithoutRetry(t *testing.T) {
+	t.Parallel()
+
+	for name, appendErr := range map[string]error{
+		"append_ok":     nil,
+		"append_failed": errors.New("store unavailable"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			runtime := &stubRuntime{}
+			sessions := &stubSessionStore{appendErr: appendErr}
+			metrics := &stubMetrics{}
+			deps := contracts.Deps{Runtime: runtime, Sessions: sessions, Metrics: metrics, Logger: testLogger()}
+			staged := contracts.StagedReply{ReplyText: testAnswerText, StorageText: testAnswerText, Model: testModel}
+
+			delivery.Coordinator{Deps: deps}.Deliver(t.Context(), testMeta(), "prompt", parse.CommandAsk, staged)
+
+			assert.Equal(t, []string{testAnswerText}, runtime.answerSent)
+			assert.Equal(t, 1, sessions.appendCalls)
+			assert.Zero(t, runtime.usageFailureReports)
+
+			if appendErr == nil {
+				assert.NotContains(t, runtime.logStages, "session_finalize_failed")
+				assert.Zero(t, metrics.sessionAppendFailed)
+
+				return
+			}
+
+			assert.Contains(t, runtime.logStages, "session_finalize_failed")
+			assert.Equal(t, 1, metrics.sessionAppendFailed)
+		})
+	}
+}
+
+// pipeline 밖에서 답변을 보낸 호출자(draw)가 세션 기록 실패를 직접 처리할 수 있도록 결과를 돌려준다.
+func TestControllerFinalizeAnswerReturnsSessionFinalizeResult(t *testing.T) {
+	t.Parallel()
+
+	for name, appendErr := range map[string]error{
+		"append_ok":     nil,
+		"append_failed": errors.New("store unavailable"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			sessions := &stubSessionStore{appendErr: appendErr}
+			ctrl := Controller{Deps: contracts.Deps{Sessions: sessions, Logger: testLogger()}}
+
+			finalized := ctrl.FinalizeAnswer(t.Context(), testMeta(), "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+
+			assert.Equal(t, appendErr == nil, finalized)
+			assert.Equal(t, 1, sessions.appendCalls)
+		})
+	}
 }
 
 func finalizationWriterForTest(deps contracts.Deps) finalization.Writer {

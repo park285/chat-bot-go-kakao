@@ -6,57 +6,6 @@ import (
 	"testing"
 )
 
-const testBeopmangURL = "https://api.beopmang.example"
-
-func TestPrepareBotInitRequiresStructuredLawPromptWhenStructuredOutputsEnabled(t *testing.T) {
-	valkeyEnv := newTestValkeyClient(t)
-	t.Cleanup(valkeyEnv.cleanup)
-	stubMetadataRepoOpen(t)
-
-	dir := t.TempDir()
-	paths := writeRepoFiles(t, dir)
-
-	writeTestFile(t, paths.lawPromptsPath, "law:\n  system: \"law system {law_text}\"\n  developer: \"law developer\"\n  followup_developer: \"law followup developer\"\n  no_results: \"law no results\"\n")
-
-	cfg := newBotHTTPTransportConfig(paths)
-
-	cfg.PromptsStructuredOutputs = true
-	cfg.LawBotBeopmangURL = testBeopmangURL
-
-	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.DiscardHandler), valkeyEnv.client)
-	if err == nil {
-		t.Fatal("prepareBotInit() error = nil, want structured law prompt validation failure")
-	}
-
-	if !strings.Contains(err.Error(), "law structured_system") {
-		t.Fatalf("prepareBotInit() error = %v, want structured law prompt failure", err)
-	}
-}
-
-func TestPrepareBotInitRequiresLawPromptBundleWhenLawProviderEnabled(t *testing.T) {
-	valkeyEnv := newTestValkeyClient(t)
-	t.Cleanup(valkeyEnv.cleanup)
-	stubMetadataRepoOpen(t)
-
-	dir := t.TempDir()
-	paths := writeRepoFiles(t, dir)
-
-	writeTestFile(t, paths.lawPromptsPath, "law:\n  system: \"\"\n  no_results: \"\"\n")
-
-	cfg := newBotHTTPTransportConfig(paths)
-
-	cfg.LawBotBeopmangURL = testBeopmangURL
-
-	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.DiscardHandler), valkeyEnv.client)
-	if err == nil {
-		t.Fatal("prepareBotInit() error = nil, want law prompt validation failure")
-	}
-
-	if !strings.Contains(err.Error(), "law system is required") {
-		t.Fatalf("prepareBotInit() error = %v, want law system validation failure", err)
-	}
-}
-
 func TestPrepareBotInitRequiresDatabaseStorage(t *testing.T) {
 	valkeyEnv := newTestValkeyClient(t)
 	t.Cleanup(valkeyEnv.cleanup)

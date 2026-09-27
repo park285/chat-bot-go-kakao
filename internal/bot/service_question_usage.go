@@ -9,24 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
-
-func recordQuestionUsage(ctx context.Context, s *Service, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage) bool {
-	if s == nil {
-		return true
-	}
-
-	return s.questionStatus.RecordUsage(ctx, s.logger, meta, tokenUsage)
-}
-
-func finalizeQuestionUsage(ctx context.Context, s *Service, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage, preserve bool) bool {
-	if s == nil {
-		return true
-	}
-
-	return s.questionStatus.FinalizeUsage(ctx, s.logger, meta, tokenUsage, preserve)
-}
 
 func loadQuestionReply(ctx context.Context, s *Service, meta *types.MessageContext) (usage.StagedReply, bool, error) {
 	if s == nil {
@@ -93,12 +76,12 @@ func stageQuestionReply(ctx context.Context, s *Service, meta *types.MessageCont
 	return result, nil
 }
 
-func markQuestionReplyDelivered(ctx context.Context, s *Service, meta *types.MessageContext, tokenUsage cliproxy.TokenUsage) bool {
+func markQuestionReplyDelivered(ctx context.Context, s *Service, meta *types.MessageContext) bool {
 	if s == nil {
 		return true
 	}
 
-	return s.questionStatus.MarkReplyDelivered(ctx, s.logger, meta, tokenUsage)
+	return s.questionStatus.MarkReplyDelivered(ctx, s.logger, meta)
 }
 
 func clearQuestionReply(ctx context.Context, s *Service, meta *types.MessageContext) bool {

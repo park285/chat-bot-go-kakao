@@ -151,6 +151,59 @@ func TestPruneBeforeReportsFullSessionTurnBatchIntegration(t *testing.T) {
 	}
 }
 
+// image_quota_usage.used_date는 KST 날짜다. UTC 날짜로 경계를 자르면 KST 자정 직후 하루치가 남는다.
+func TestPruneBeforeRemovesAgedImageQuotaRowsAtKSTBoundaryIntegration(t *testing.T) {
+	db := newRetentionTestDB(t)
+	before := time.Date(2026, time.July, 18, 15, 30, 0, 0, time.UTC)
+
+	if _, err := db.Exec(t.Context(), `
+		INSERT INTO image_quota_usage (user_id, used_date, usage_count)
+		VALUES ('quota-user-a', DATE '2026-07-17', 1),
+		       ('quota-user-b', DATE '2026-07-18', 2),
+		       ('quota-user-a', DATE '2026-07-19', 3),
+		       ('quota-user-b', DATE '2026-07-20', 1)`); err != nil {
+		t.Fatalf("seed image quota usage: %v", err)
+	}
+
+	repository := NewRepository(db)
+
+	for call, wantOldest := range []string{"2026-07-18", "2026-07-19"} {
+		deleted, err := repository.PruneBefore(t.Context(), before, 1)
+		if err != nil {
+			t.Fatalf("PruneBefore() call %d error = %v", call+1, err)
+		}
+
+		if deleted != 1 {
+			t.Fatalf("PruneBefore() call %d deleted = %d, want full batch signal 1", call+1, deleted)
+		}
+
+		if oldest := oldestImageQuotaDate(t, db); oldest != wantOldest {
+			t.Fatalf("oldest image quota date after call %d = %s, want %s", call+1, oldest, wantOldest)
+		}
+	}
+
+	deleted, err := repository.PruneBefore(t.Context(), before, 1)
+	if err != nil || deleted != 0 {
+		t.Fatalf("final PruneBefore() = %d, %v, want 0 with KST boundary day retained", deleted, err)
+	}
+
+	if remaining := retentionRowCount(t, db, "image_quota_usage"); remaining != 2 {
+		t.Fatalf("remaining image quota rows = %d, want KST boundary day and later", remaining)
+	}
+}
+
+func oldestImageQuotaDate(t *testing.T, db *pgxpool.Pool) string {
+	t.Helper()
+
+	var oldest string
+
+	if err := db.QueryRow(t.Context(), `SELECT min(used_date)::text FROM image_quota_usage`).Scan(&oldest); err != nil {
+		t.Fatalf("read oldest image quota date: %v", err)
+	}
+
+	return oldest
+}
+
 func TestDeliveryFinalizationFailsClosedWithoutUsageReservationIntegration(t *testing.T) {
 	db := newRetentionTestDB(t)
 
@@ -168,11 +221,6 @@ func TestDeliveryFinalizationFailsClosedWithoutUsageReservationIntegration(t *te
 	loaded, found, err := repository.LoadReply(t.Context(), messageID)
 	if err != nil || !found || loaded.Delivered {
 		t.Fatalf("LoadReply() after failed delivery = %#v, found=%v error=%v, want staged rollback", loaded, found, err)
-	}
-
-	err = repository.Finalize(t.Context(), "missing-direct-reservation", 2, false)
-	if err == nil || !strings.Contains(err.Error(), "reservation is missing") {
-		t.Fatalf("Finalize() error = %v, want missing reservation", err)
 	}
 }
 
@@ -215,10 +263,6 @@ func TestZeroUsageReplyDeliveryAndFinalizationWithoutLedgerIntegration(t *testin
 
 	if rows := retentionRowCount(t, db, "ai_usage_ledger"); rows != 0 {
 		t.Fatalf("usage ledger rows after zero-token finalization = %d, want 0", rows)
-	}
-
-	if finalizeErr := repository.Finalize(t.Context(), "zero-direct-finalize", 0, false); finalizeErr != nil {
-		t.Fatalf("Finalize() zero-token no-op error = %v", finalizeErr)
 	}
 }
 

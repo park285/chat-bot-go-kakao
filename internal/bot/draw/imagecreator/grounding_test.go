@@ -44,7 +44,6 @@ func TestImageGroundingFailsClosedWithoutWebSearch(t *testing.T) {
 	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel, size: appTestImageSize,
 		quality: appTestImageQuality, moderation: appTestImageModeration,
-		backend:   config.ImageGenerationBackendResponses,
 		grounding: config.DefaultImageGenerationGrounding, logger: slog.New(slog.DiscardHandler),
 	}
 
@@ -78,7 +77,6 @@ func TestImageGroundingFailsClosedWhenAllWebSearchCallsFail(t *testing.T) {
 	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel, size: appTestImageSize,
 		quality: appTestImageQuality, moderation: appTestImageModeration,
-		backend:   config.ImageGenerationBackendResponses,
 		grounding: config.DefaultImageGenerationGrounding, logger: slog.New(slog.DiscardHandler),
 	}
 

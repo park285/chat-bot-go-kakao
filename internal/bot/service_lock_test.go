@@ -27,10 +27,6 @@ func TestWithDefaultOptions(t *testing.T) {
 		t.Fatalf("ImageVisionMinBudget = %v, want %v", got.ImageVisionMinBudget, 30*time.Second)
 	}
 
-	if got.LawKeywordExtractionTimeout != 45*time.Second {
-		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", got.LawKeywordExtractionTimeout, 45*time.Second)
-	}
-
 	if got.SessionAppendTimeout != 3*time.Second {
 		t.Fatalf("SessionAppendTimeout = %v, want %v", got.SessionAppendTimeout, 3*time.Second)
 	}
@@ -277,8 +273,6 @@ func TestCommandLockTimeoutsUseKindSpecificJobBudgets(t *testing.T) {
 			commandCleanupTimeout:  15 * time.Second,
 			commandAskJobTimeout:   3 * time.Minute,
 			commandImageJobTimeout: 2 * time.Minute,
-			commandLawJobTimeout:   90 * time.Second,
-			commandSimJobTimeout:   80 * time.Second,
 		},
 	}}
 
@@ -289,8 +283,6 @@ func TestCommandLockTimeoutsUseKindSpecificJobBudgets(t *testing.T) {
 	}{
 		{name: "ask", got: askLockTimeout(svc), job: 3 * time.Minute},
 		{name: "image", got: imageLockTimeout(svc), job: 2 * time.Minute},
-		{name: "law", got: (serviceRuntime{svc}).LawLockTimeout(time.Second), job: 90 * time.Second},
-		{name: "sim", got: (serviceRuntime{svc}).SimLockTimeout(time.Second), job: 80 * time.Second},
 	}
 
 	for _, test := range tests {

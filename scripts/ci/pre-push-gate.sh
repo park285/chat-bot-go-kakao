@@ -448,7 +448,7 @@ run_reusable_phase() {
     scripts/ci/check-document-identifiers.py scripts/ci/document-identifier-hashes.json
   "${CI_PYTHON_BIN}" scripts/ci/check-document-identifiers.py
 
-  # canonical build gate: responsibility/go-fix-drift/modern-go/fmt/race(session,simstate)/golangci-lint + 바이너리 빌드.
+  # canonical build gate: responsibility/go-fix-drift/modern-go/fmt/race(session)/golangci-lint + 바이너리 빌드.
   # go vet 은 golangci-lint(govet enable-all)가, bot race 는 아래 partition_race_scope 가 소유한다.
   # build-go-binaries.sh runs the cross-cutting boundary guardrail (check-crosscutting-boundaries.sh).
   ./scripts/build-go-binaries.sh

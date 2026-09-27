@@ -22,15 +22,6 @@ func TestWithPersonaDeveloperKeepsCommonPrefixAndGraftsIdentity(t *testing.T) {
 		developerKey string
 	}{
 		{
-			name: "plaintext composer",
-			newComposer: func(t *testing.T, prompts *prompt.Store) *Composer {
-				t.Helper()
-
-				return NewComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock)
-			},
-			developerKey: "bot.developer",
-		},
-		{
 			name: "structured composer",
 			newComposer: func(t *testing.T, prompts *prompt.Store) *Composer {
 				t.Helper()
@@ -102,7 +93,7 @@ func TestWithPersonaDeveloperRejectsInvalidParts(t *testing.T) {
 			t.Parallel()
 
 			prompts := newPromptComposerTestPrompts(t)
-			defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.developer")
+			defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.structured.developer")
 
 			var override persona.DeveloperParts
 
@@ -117,7 +108,7 @@ func TestWithPersonaDeveloperRejectsInvalidParts(t *testing.T) {
 				t.Fatalf("unknown invalid parts case %q", tc.name)
 			}
 
-			_, err := NewComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
+			_, err := NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
 				WithPersonaDeveloper(override).
 				Compose(session.Session{}, "question")
 
@@ -131,8 +122,8 @@ func TestWithPersonaDeveloperTrimsIdentityMessageOnly(t *testing.T) {
 	t.Parallel()
 
 	prompts := newPromptComposerTestPrompts(t)
-	defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.developer")
-	composer := NewComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
+	defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.structured.developer")
+	composer := NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
 		WithPersonaDeveloper(persona.DeveloperParts{
 			Identity: "\n\n" + personaTestIdentity + "\n\n",
 			Shared:   defaultParts.Shared,

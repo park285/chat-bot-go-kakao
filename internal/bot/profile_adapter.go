@@ -34,10 +34,6 @@ func (r serviceRuntime) SendImageReply(ctx context.Context, cmd types.ImageReply
 	return nil
 }
 
-func (r serviceRuntime) ReplyContext(ctx context.Context) context.Context {
-	return replyContext(ctx)
-}
-
 func (r serviceRuntime) MentionTargetsWithPromptNames(prompt string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget {
 	return mentions.TargetsWithPromptNames(prompt, targets)
 }
@@ -62,14 +58,12 @@ var _ profile.Runtime = serviceRuntime{}
 
 type serviceProfileDeps struct {
 	profileLookup      profile.LookupClient
-	observedRoomStore  profile.ObservedRoomStore
 	nicknameProjection profile.NicknameProjectionStore
 }
 
 func newServiceProfileDeps(opts *Options) serviceProfileDeps {
 	return serviceProfileDeps{
 		profileLookup:      opts.ProfileLookup,
-		observedRoomStore:  opts.ObservedRoomStore,
 		nicknameProjection: opts.NicknameProjection,
 	}
 }

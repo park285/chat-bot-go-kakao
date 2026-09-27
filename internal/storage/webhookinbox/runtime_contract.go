@@ -34,7 +34,11 @@ type maintenanceStore interface {
 	RecoverExpiredClaims(context.Context, time.Time, int, int) (RecoveryResult, error)
 	MarkStaleBefore(context.Context, time.Time, int) (int64, error)
 	PruneTerminalBefore(context.Context, time.Time, int) (int64, error)
-	ReadBacklogSnapshot(context.Context) (BacklogSnapshot, error)
+}
+
+type snapshotStore interface {
+	ReadActiveBacklogSnapshot(context.Context) (ActiveBacklogSnapshot, error)
+	ReadTerminalBacklogSnapshot(context.Context) (TerminalBacklogSnapshot, error)
 	ReadReadySnapshot(context.Context) (ReadySnapshot, error)
 }
 
@@ -43,6 +47,7 @@ type Store interface {
 	admissionStore
 	processingStore
 	maintenanceStore
+	snapshotStore
 }
 
 // BacklogSnapshot은 아직 managed pool로 전달되지 않은 durable backlog 상태다.
@@ -55,6 +60,22 @@ type BacklogSnapshot struct {
 	UnresolvedDead int
 	OldestAge      time.Duration
 	OldestRetryAge time.Duration
+	OldestDeadAge  time.Duration
+}
+
+// ActiveBacklogSnapshot은 짧은 주기로 갱신하는 pending/processing backlog 조회 결과다.
+type ActiveBacklogSnapshot struct {
+	Pending        int
+	Processing     int
+	OldestAge      time.Duration
+	OldestRetryAge time.Duration
+}
+
+// TerminalBacklogSnapshot은 긴 주기로 갱신하는 dead(manual_review) 잔량 조회 결과다.
+// 5초 주기 active 조회와 쿼리를 분리해 종단 행 집계가 짧은 주기에 섞이지 않게 한다.
+type TerminalBacklogSnapshot struct {
+	Dead           int
+	UnresolvedDead int
 	OldestDeadAge  time.Duration
 }
 

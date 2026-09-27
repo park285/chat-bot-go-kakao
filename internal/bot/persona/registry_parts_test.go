@@ -10,16 +10,10 @@ import (
 func TestRegistryDeveloperPartsPreserveInternalBlankParagraphs(t *testing.T) {
 	t.Parallel()
 
-	developer, structuredDeveloper := repoDefaultDevelopers(t)
 	registry := repoRegistry(t)
 	store := repoPersonaStore(t)
 
-	developerParts, err := persona.ParseDeveloperParts(developer)
-	if err != nil {
-		t.Fatalf("ParseDeveloperParts(bot.developer) = %v, want nil", err)
-	}
-
-	structuredParts, err := persona.ParseDeveloperParts(structuredDeveloper)
+	structuredParts, err := persona.ParseDeveloperParts(repoStructuredDeveloper(t))
 	if err != nil {
 		t.Fatalf("ParseDeveloperParts(bot.structured.developer) = %v, want nil", err)
 	}
@@ -36,19 +30,6 @@ func TestRegistryDeveloperPartsPreserveInternalBlankParagraphs(t *testing.T) {
 			}
 
 			wantIdentity := strings.TrimSpace(anchor)
-
-			gotDeveloper, ok := registry.Developer(id)
-			if !ok {
-				t.Fatalf("Developer(%q) = (_, %v), want (_, true)", id, ok)
-			}
-
-			if gotDeveloper.Identity != wantIdentity {
-				t.Fatalf("Developer(%q).Identity = %q, want %q", id, gotDeveloper.Identity, wantIdentity)
-			}
-
-			if gotDeveloper.Shared != developerParts.Shared {
-				t.Fatalf("Developer(%q).Shared = %q, want %q", id, gotDeveloper.Shared, developerParts.Shared)
-			}
 
 			gotStructured, ok := registry.StructuredDeveloper(id)
 			if !ok {

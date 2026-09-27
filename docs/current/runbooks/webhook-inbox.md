@@ -58,6 +58,21 @@ drop·활성 행 초기화는 이 절차의 자동 rollback 경로가 아닙니�
 새 revision 채택, 원래 종단 보존 기간 종료를 증명하고 구 테이블 삭제를 별도로 승인받은 후
 같은 후속 migration에서 함께 제거합니다. 그 전에는 guard만 해제하지 않습니다.
 
+- 도입 리비전: f4fd90c9b(`0041_irisdurable_inbox.sql`의 `webhook_inbox_retired_write_guard`).
+  적용된 migration이므로 guard 해제는 0041을 고치지 않고 후속 migration으로만 합니다.
+- 유지 근거: 승인된 DEC-20260918-chatbotgo-pgstore-terminal-receipts가 구 테이블을 삭제하지 않는다고
+  정했고, 그 승인 범위에 구 테이블 삭제가 없습니다. 이를 대체하는 결정 기록이 없으므로 drop migration을
+  manifest에 올리지 않습니다.
+- 제거 조건: 운영 DB `schema_migrations`의 0041 적용 시각과 구 `webhook_inbox` 최신 종단 시각이 모두
+  7일 보존 기간을 넘었고, 구 `webhook_inbox`의 `pending`/`processing`/`retry`가 0건이며, DEC-20260918을
+  대체하는 결정 기록과 테이블 삭제 승인이 있어야 합니다. T18(2026-09-26)에서 0041 적용 2026-09-18,
+  구 행 17,581건 모두 종단, 최종 종단 2026-09-18로 보존 기간 경과를 확인했습니다. 남은 조건은 결정
+  기록과 테이블 삭제 승인입니다.
+- 배포 경계: `scripts/chatbotgo-redeploy.sh`는 매 재배포마다 `db-migrate-chatbotgo`로 manifest의 미적용
+  migration을 모두 적용합니다. drop migration은 다른 변경과 분리한 별도 커밋·릴리스로만 manifest에
+  추가해, 그 리비전의 배포 승인이 곧 테이블 삭제 승인임을 드러냅니다.
+- 재검토: 2026-12-31. 그때까지 결정 기록이 없으면 guard와 구 테이블을 유지한 채 이 절을 다시 봅니다.
+
 ## Observation
 
 Use application metrics rather than dumping payloads:

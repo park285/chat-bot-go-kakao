@@ -52,25 +52,3 @@ func TestBuildQuotaEnforcer_NoRuntimeDDL(t *testing.T) {
 		t.Error("image_quota_usage should NOT be created by runtime")
 	}
 }
-
-// TestBuildObservedRoomStore_NoRuntimeDDL는 observed room store가 runtime DDL을 실행하지
-// 않는다는 계약을 검증한다.
-func TestBuildObservedRoomStore_NoRuntimeDDL(t *testing.T) {
-	dsn := dbtest.RequireDSN(t)
-	ctx := t.Context()
-	pool := dbtest.NewTempDB(t, dsn, t.Name())
-
-	cfg := &config.Config{}
-
-	in := &botBuildInput{QuotaPool: pool, Cfg: cfg}
-
-	if store := buildObservedRoomStore(ctx, in); store == nil {
-		t.Fatal("expected store, got nil")
-	}
-
-	if exists, err := dbtest.TableExists(ctx, pool, "public", "chatbotgo_observed_rooms"); err != nil {
-		t.Fatalf("table exists check: %v", err)
-	} else if exists {
-		t.Error("chatbotgo_observed_rooms should NOT be created by runtime")
-	}
-}

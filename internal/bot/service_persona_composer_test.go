@@ -14,14 +14,7 @@ import (
 )
 
 type stubPersonaCatalog struct {
-	developer           map[string]persona.DeveloperParts
 	structuredDeveloper map[string]persona.DeveloperParts
-}
-
-func (s *stubPersonaCatalog) Developer(id string) (persona.DeveloperParts, bool) {
-	parts, ok := s.developer[id]
-
-	return parts, ok
 }
 
 func (s *stubPersonaCatalog) StructuredDeveloper(id string) (persona.DeveloperParts, bool) {
@@ -117,14 +110,9 @@ func assertComposedDeveloperParts(t *testing.T, messages []cliproxy.Message, wan
 func TestAnswerRuntimeComposersGraftPersonaDeveloperPrompt(t *testing.T) {
 	t.Parallel()
 
-	plainParts := testPersonaDeveloperParts(t, "bot.developer", "miku identity")
 	structuredParts := testPersonaDeveloperParts(t, "bot.structured.developer", "miku structured identity")
 
 	catalog := &stubPersonaCatalog{
-		developer: map[string]persona.DeveloperParts{testPersonaMikuID: {
-			Identity: plainParts.Identity,
-			Shared:   plainParts.Shared,
-		}},
 		structuredDeveloper: map[string]persona.DeveloperParts{testPersonaMikuID: {
 			Identity: structuredParts.Identity,
 			Shared:   structuredParts.Shared,
@@ -132,21 +120,14 @@ func TestAnswerRuntimeComposersGraftPersonaDeveloperPrompt(t *testing.T) {
 	}
 
 	tests := []struct {
-		name       string
-		personaID  string
-		structured bool
-		wantParts  persona.DeveloperParts
+		name      string
+		personaID string
+		wantParts persona.DeveloperParts
 	}{
 		{
-			name:      "plaintext persona",
+			name:      "structured persona",
 			personaID: testPersonaMikuID,
-			wantParts: plainParts,
-		},
-		{
-			name:       "structured persona",
-			personaID:  testPersonaMikuID,
-			structured: true,
-			wantParts:  structuredParts,
+			wantParts: structuredParts,
 		},
 		{name: "default persona keeps base developer", personaID: ""},
 		{name: "unknown persona degrades to base developer", personaID: "unregistered"},
@@ -160,11 +141,7 @@ func TestAnswerRuntimeComposersGraftPersonaDeveloperPrompt(t *testing.T) {
 			runtime := serviceRuntime{svc}
 			meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, PersonaID: tc.personaID, PersonaKnown: true}
 
-			composer := runtime.NewPromptComposer(meta, svc.prompts, svc.userTemplates, svc.guard, svc.logger)
-
-			if tc.structured {
-				composer = runtime.NewStructuredPromptComposer(meta, svc.prompts, svc.userTemplates, svc.guard, svc.logger)
-			}
+			composer := runtime.NewStructuredPromptComposer(meta, svc.prompts, svc.userTemplates, svc.guard, svc.logger)
 
 			messages, err := composer.Compose(session.Session{}, "question")
 			if err != nil {
@@ -172,13 +149,7 @@ func TestAnswerRuntimeComposersGraftPersonaDeveloperPrompt(t *testing.T) {
 			}
 
 			if tc.wantParts == (persona.DeveloperParts{}) {
-				key := "bot.developer"
-
-				if tc.structured {
-					key = "bot.structured.developer"
-				}
-
-				assertComposedDeveloperParts(t, messages, serviceDeveloperParts(t, svc, key))
+				assertComposedDeveloperParts(t, messages, serviceDeveloperParts(t, svc, "bot.structured.developer"))
 
 				return
 			}
@@ -195,20 +166,20 @@ func TestAnswerRuntimeComposerIgnoresPersonaWithoutCatalog(t *testing.T) {
 	runtime := serviceRuntime{svc}
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, PersonaID: testPersonaMikuID, PersonaKnown: true}
 
-	messages, err := runtime.NewPromptComposer(meta, svc.prompts, svc.userTemplates, svc.guard, svc.logger).
+	messages, err := runtime.NewStructuredPromptComposer(meta, svc.prompts, svc.userTemplates, svc.guard, svc.logger).
 		Compose(session.Session{}, "question")
 	if err != nil {
 		t.Fatalf("Compose() error = %v", err)
 	}
 
-	assertComposedDeveloperParts(t, messages, serviceDeveloperParts(t, svc, "bot.developer"))
+	assertComposedDeveloperParts(t, messages, serviceDeveloperParts(t, svc, "bot.structured.developer"))
 }
 
 func TestPersonaDeveloperPartsRejectsMissingInputs(t *testing.T) {
 	t.Parallel()
 
-	wantParts := testPersonaDeveloperParts(t, "bot.developer", "miku identity")
-	catalog := &stubPersonaCatalog{developer: map[string]persona.DeveloperParts{testPersonaMikuID: wantParts}}
+	wantParts := testPersonaDeveloperParts(t, "bot.structured.developer", "miku identity")
+	catalog := &stubPersonaCatalog{structuredDeveloper: map[string]persona.DeveloperParts{testPersonaMikuID: wantParts}}
 	svc := newPersonaCatalogTestService(t, catalog)
 
 	tests := []struct {
@@ -227,7 +198,7 @@ func TestPersonaDeveloperPartsRejectsMissingInputs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := personaDeveloperParts(tc.svc, tc.meta, false); got != tc.want {
+			if got := personaDeveloperParts(tc.svc, tc.meta); got != tc.want {
 				t.Fatalf("personaDeveloperParts() = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -287,13 +258,8 @@ func TestPersonaSwitchAppliesToTheNextAskThroughHandleIncoming(t *testing.T) {
 
 	const personaIdentity = "역할: 하츠네 미쿠로 행동하는 대화형 비서"
 
-	plainParts := testPersonaDeveloperParts(t, "bot.developer", personaIdentity)
 	structuredParts := testPersonaDeveloperParts(t, "bot.structured.developer", "structured "+personaIdentity)
 	catalog := &stubPersonaCatalog{
-		developer: map[string]persona.DeveloperParts{testPersonaMikuID: {
-			Identity: plainParts.Identity,
-			Shared:   plainParts.Shared,
-		}},
 		structuredDeveloper: map[string]persona.DeveloperParts{testPersonaMikuID: {
 			Identity: structuredParts.Identity,
 			Shared:   structuredParts.Shared,
@@ -325,5 +291,5 @@ func TestPersonaSwitchAppliesToTheNextAskThroughHandleIncoming(t *testing.T) {
 	}
 
 	messages := generator.input.Messages
-	assertComposedDeveloperParts(t, messages, plainParts)
+	assertComposedDeveloperParts(t, messages, structuredParts)
 }

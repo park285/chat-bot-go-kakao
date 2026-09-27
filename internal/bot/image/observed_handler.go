@@ -83,23 +83,6 @@ func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *ty
 	return true
 }
 
-func (c Controller) RememberObservedImage(ctx context.Context, meta *types.MessageContext, imageURL string) error {
-	if strings.TrimSpace(imageURL) == "" {
-		return nil
-	}
-
-	source, err := media.NewURLSource(imageURL)
-	if err != nil {
-		return fmt.Errorf("create observed URL source: %w", err)
-	}
-
-	if err := c.RememberObservedSources(ctx, meta, []media.ImageSource{source}); err != nil {
-		return fmt.Errorf("remember observed URL source: %w", err)
-	}
-
-	return nil
-}
-
 func (c Controller) RememberObservedSources(ctx context.Context, meta *types.MessageContext, sources []media.ImageSource) error {
 	if c.Deps.ObservedImages == nil || len(sources) == 0 {
 		return nil

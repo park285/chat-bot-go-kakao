@@ -1,21 +1,21 @@
 // Package dbtest는 마이그레이션/스키마 테스트용 PostgreSQL 하니스를 제공한다.
-// 테스트마다 격리된 임시 데이터베이스를 만들어 DDL을 적용하고, information_schema/
-// pg_indexes 기반 스냅샷으로 두 적용 경로(SQL 파일 vs 인라인 Go DDL)의 스키마
-// 드리프트를 대조한다. 임시 DB는 빈 상태로 시작하므로 vector 확장을 fresh 설치하고
+// 테스트마다 격리된 임시 데이터베이스를 만들어 DDL을 적용하고, pg_catalog 기반 스냅샷으로
+// migration 결과 스키마를 golden 및 운영 catalog와 대조한다. 임시 DB는 빈 상태로 시작해
 // public 스키마에 테이블을 생성하는 prod 구조를 그대로 재현한다.
 package dbtest
 
 import (
 	"context"
 	cryptorand "crypto/rand"
+	_ "embed"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
 	"os"
-	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,6 +31,9 @@ const (
 
 // SentinelQuery는 ephemeral PostgreSQL 소유권 토큰을 읽는다.
 const SentinelQuery = "SELECT token FROM ci_ephemeral_sentinel LIMIT 1"
+
+//go:embed queries/schema_snapshot.sql
+var schemaSnapshotQuery string
 
 // Querier는 스냅샷/존재 검사 헬퍼가 요구하는 최소 쿼리 표면이다
 // (*pgxpool.Pool, *pgx.Conn, pgx.Tx가 충족).
@@ -204,100 +207,31 @@ func TableExists(ctx context.Context, db Querier, schema, table string) (bool, e
 	return exists, nil
 }
 
-// SchemaSnapshot은 스키마의 컬럼과 인덱스를 정규화된 텍스트로 직렬화한다.
-// Indexdef의 스키마 한정자(`schema.`)는 제거하여 서로 다른 DB/스키마끼리 비교 가능하다.
-func SchemaSnapshot(ctx context.Context, db Querier, schema string) (string, error) {
-	cols, err := snapshotColumns(ctx, db, schema)
+// SchemaSnapshot은 public 스키마에서 migration이 소유하는 catalog(relation·저장 옵션·컬럼·제약·
+// 인덱스·트리거·함수 md5)를 정렬된 텍스트로 직렬화한다. 직렬화는 전부 queries/schema_snapshot.sql에
+// 있으며, 운영 catalog를 같은 파일로 `psql --no-psqlrc -At` 추출하면 golden과 바이트 단위로 비교된다.
+// SQL이 이스케이프하지 못한 제어문자가 결과에 남으면 오류를 반환한다.
+func SchemaSnapshot(ctx context.Context, db Querier) (string, error) {
+	rows, err := db.Query(ctx, schemaSnapshotQuery)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("schema snapshot: query: %w", err)
 	}
 
-	idx, err := snapshotIndexes(ctx, db, schema)
+	lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("schema snapshot: collect rows: %w", err)
 	}
 
-	return "== columns ==\n" + cols + "\n== indexes ==\n" + idx, nil
-}
-
-func snapshotColumns(ctx context.Context, db Querier, schema string) (string, error) {
-	const q = `
-SELECT table_name, column_name, data_type, udt_name, is_nullable,
-       COALESCE(column_default, ''),
-       COALESCE(character_maximum_length, -1),
-       COALESCE(numeric_precision, -1)
-FROM information_schema.columns
-WHERE table_schema = $1
-ORDER BY table_name, column_name`
-
-	rows, err := db.Query(ctx, q, schema)
-	if err != nil {
-		return "", fmt.Errorf("query columns: %w", err)
-	}
-
-	defer rows.Close()
-
-	var lines []string
-
-	for rows.Next() {
-		var (
-			table, col, dataType, udt, nullable, def string
-			maxLen, numPrec                          int64
-		)
-
-		if scanErr := rows.Scan(&table, &col, &dataType, &udt, &nullable, &def, &maxLen, &numPrec); scanErr != nil {
-			return "", fmt.Errorf("scan column: %w", scanErr)
+	// 한 행이 golden 한 줄이라는 계약은 SQL의 이스케이프 목록에 달려 있다. 목록 밖의 제어문자가 정의에
+	// 새로 들어오면 줄이 쪼개지거나 diff에서 보이지 않게 바뀌므로, 조용히 통과시키지 않고 실패시킨다.
+	for i, line := range lines {
+		if strings.ContainsFunc(line, unicode.IsControl) {
+			return "", fmt.Errorf("schema snapshot: row %d: unescaped control character, extend the escape chain in queries/schema_snapshot.sql: %q", i+1, line)
 		}
-
-		lines = append(lines, fmt.Sprintf("%s.%s %s/%s null=%s default=%q len=%d prec=%d",
-			table, col, dataType, udt, nullable, def, maxLen, numPrec))
 	}
 
-	if rows.Err() != nil {
-		return "", fmt.Errorf("iterate columns: %w", rows.Err())
-	}
-
-	slices.Sort(lines)
-
-	return strings.Join(lines, "\n"), nil
-}
-
-func snapshotIndexes(ctx context.Context, db Querier, schema string) (string, error) {
-	const q = `
-SELECT tablename, indexname, indexdef
-FROM pg_indexes
-WHERE schemaname = $1
-ORDER BY tablename, indexname`
-
-	rows, err := db.Query(ctx, q, schema)
-	if err != nil {
-		return "", fmt.Errorf("query indexes: %w", err)
-	}
-
-	defer rows.Close()
-
-	qualifier := schema + "."
-
-	var lines []string
-
-	for rows.Next() {
-		var table, name, def string
-
-		if scanErr := rows.Scan(&table, &name, &def); scanErr != nil {
-			return "", fmt.Errorf("scan index: %w", scanErr)
-		}
-
-		def = strings.ReplaceAll(def, qualifier, "")
-		lines = append(lines, fmt.Sprintf("%s.%s :: %s", table, name, def))
-	}
-
-	if rows.Err() != nil {
-		return "", fmt.Errorf("iterate indexes: %w", rows.Err())
-	}
-
-	slices.Sort(lines)
-
-	return strings.Join(lines, "\n"), nil
+	// psql -At는 마지막 행 뒤에도 개행을 출력하므로 같은 모양으로 맞춰 운영 추출본과 그대로 diff한다.
+	return strings.Join(lines, "\n") + "\n", nil
 }
 
 func replaceDBName(t *testing.T, dsn, name string) string {

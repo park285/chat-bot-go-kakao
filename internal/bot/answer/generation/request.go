@@ -50,10 +50,7 @@ func (e Engine) generateAsk(
 		RequireWebSearch: false,
 		DisableRetries:   e.Deps.NativeWebSearchEnabled,
 		Model:            e.Deps.ChatModel,
-	}
-
-	if e.Deps.Runtime.ShouldUseStructuredOutputs(parse.CommandAsk) {
-		req.ResponseFormat = e.Deps.Runtime.StructuredResponseFormat(parse.CommandAsk)
+		ResponseFormat:   e.Deps.Runtime.StructuredResponseFormat(parse.CommandAsk),
 	}
 
 	// grounding은 promptText만 입력으로 쓰므로 prompt 준비·compaction과 겹쳐 돌려 왕복을 숨긴다.

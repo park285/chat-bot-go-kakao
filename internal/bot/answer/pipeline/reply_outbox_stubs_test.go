@@ -6,7 +6,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func (s *stubRuntime) ReportQuestionUsageFailure(context.Context) { s.usageFailureReports++ }
@@ -43,7 +42,7 @@ func (s *stubRuntime) StageQuestionReply(_ context.Context, meta *types.MessageC
 	return staged, nil
 }
 
-func (s *stubRuntime) MarkQuestionReplyDelivered(context.Context, *types.MessageContext, cliproxy.TokenUsage) bool {
+func (s *stubRuntime) MarkQuestionReplyDelivered(context.Context, *types.MessageContext) bool {
 	s.events = append(s.events, "finalize_usage")
 
 	return true

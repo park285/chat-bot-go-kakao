@@ -36,7 +36,6 @@ type stubRuntime struct {
 	preparedCompletion  cliproxy.CompletionResult
 	responseFormat      *cliproxy.ResponseFormat
 	cacheKey            string
-	useStructured       bool
 	promptComposer      contracts.PromptComposer
 	composerMetas       []*types.MessageContext
 	events              []string
@@ -82,21 +81,6 @@ func (s *stubRuntime) SendAnswer(_ context.Context, _ *types.MessageContext, ans
 	return true
 }
 
-func (s *stubRuntime) RecordQuestionUsage(_ context.Context, _ *types.MessageContext, _ cliproxy.TokenUsage) bool {
-	s.events = append(s.events, "record_usage")
-
-	if s.recordUsageOK != nil {
-		return *s.recordUsageOK
-	}
-
-	return true
-}
-
-func (s *stubRuntime) FinalizeQuestionUsage(context.Context, *types.MessageContext, cliproxy.TokenUsage, contracts.DeliveryOutcome) bool {
-	s.events = append(s.events, "finalize_usage")
-	return true
-}
-
 func (s *stubRuntime) LogAnswerPipelineStage(_ *types.MessageContext, _ parse.CommandKind, stage string, _ []slog.Attr) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -112,15 +96,11 @@ func (s *stubRuntime) NewDependencyContext(ctx context.Context) (context.Context
 	return ctx, func() {}
 }
 
-func (s *stubRuntime) ShouldUseStructuredOutputs(_ parse.CommandKind) bool {
-	return s.useStructured
-}
-
 func (s *stubRuntime) StructuredResponseFormat(_ parse.CommandKind) *cliproxy.ResponseFormat {
 	return s.responseFormat
 }
 
-func (s *stubRuntime) PrepareAnswerOutput(_ *types.MessageContext, _ string, _ parse.CommandKind, _ string, completion cliproxy.CompletionResult) (contracts.AnswerOutput, error) {
+func (s *stubRuntime) PrepareAnswerOutput(_ *types.MessageContext, _ string, _ parse.CommandKind, completion cliproxy.CompletionResult) (contracts.AnswerOutput, error) {
 	s.preparedCompletion = completion
 
 	if s.prepareOutputErr != nil {
@@ -136,16 +116,6 @@ func (s *stubRuntime) PrepareAnswerOutput(_ *types.MessageContext, _ string, _ p
 
 func (s *stubRuntime) PromptCacheKey(_ *types.MessageContext) string {
 	return s.cacheKey
-}
-
-func (s *stubRuntime) NewPromptComposer(meta *types.MessageContext, _ *prompt.Store, _ *prompt.UserTemplateStore, _ contracts.PromptGuard, _ *slog.Logger) contracts.PromptComposer {
-	s.recordComposerMeta(meta)
-
-	if s.promptComposer != nil {
-		return s.promptComposer
-	}
-
-	return &stubComposer{}
 }
 
 func (s *stubRuntime) NewStructuredPromptComposer(meta *types.MessageContext, _ *prompt.Store, _ *prompt.UserTemplateStore, _ contracts.PromptGuard, _ *slog.Logger) contracts.PromptComposer {

@@ -38,15 +38,6 @@ func ShouldCompact(policy *memtypes.BudgetPolicy, meta *memtypes.RecentMeta, fal
 
 	decision.ContextWindow = window
 	decision.UsedFallbackWindow = source == ContextWindowSourceFallback
-
-	if window <= 0 {
-		return decision
-	}
-
-	_, soft, emergency := policy.Thresholds(window, modelUsesReasoningBudget(model))
-
-	decision.SoftBudget = soft
-	decision.Emergency = emergency
 	decision.LastInput = meta.LastRequestInputTokens
 	decision.ProjectedNextInput = ProjectedNextInput(
 		meta.LastRequestInputTokens,
@@ -54,6 +45,11 @@ func ShouldCompact(policy *memtypes.BudgetPolicy, meta *memtypes.RecentMeta, fal
 		meta.RecentReplayTokensEst,
 	)
 
+	if window > 0 {
+		_, decision.SoftBudget, decision.Emergency = policy.Thresholds(window, modelUsesReasoningBudget(model))
+	}
+
+	// provider가 보고한 overflow는 window를 몰라도 압축한다. window가 필요한 것은 아래 예산 판정뿐이다.
 	if meta.OverflowFlag {
 		decision.ShouldCompact = true
 		decision.Reason = "overflow"
@@ -61,18 +57,22 @@ func ShouldCompact(policy *memtypes.BudgetPolicy, meta *memtypes.RecentMeta, fal
 		return decision
 	}
 
+	if window <= 0 {
+		return decision
+	}
+
 	if meta.RecentReplayTokensEst < policy.CompactMinReplayTokens {
 		return decision
 	}
 
-	if decision.ProjectedNextInput >= emergency {
+	if decision.ProjectedNextInput >= decision.Emergency {
 		decision.ShouldCompact = true
 		decision.Reason = "emergency_budget"
 
 		return decision
 	}
 
-	if decision.ProjectedNextInput > soft {
+	if decision.ProjectedNextInput > decision.SoftBudget {
 		decision.ShouldCompact = true
 		decision.Reason = "soft_budget"
 	}
@@ -98,18 +98,14 @@ func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.Rec
 
 	decision.ContextWindow = window
 	decision.UsedFallbackWindow = source == ContextWindowSourceFallback
-
-	if window <= 0 {
-		return decision
-	}
-
-	_, soft, emergency := policy.Thresholds(window, modelUsesReasoningBudget(model))
-
-	decision.SoftBudget = soft
-	decision.Emergency = emergency
 	decision.LastInput = inputTokens
 	decision.ProjectedNextInput = inputTokens
 
+	if window > 0 {
+		_, decision.SoftBudget, decision.Emergency = policy.Thresholds(window, modelUsesReasoningBudget(model))
+	}
+
+	// provider가 보고한 overflow는 window를 몰라도 압축한다. window가 필요한 것은 아래 예산 판정뿐이다.
 	if meta.OverflowFlag {
 		decision.ShouldCompact = true
 		decision.Reason = "overflow"
@@ -117,7 +113,11 @@ func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.Rec
 		return decision
 	}
 
-	if inputTokens >= emergency {
+	if window <= 0 {
+		return decision
+	}
+
+	if inputTokens >= decision.Emergency {
 		decision.ShouldCompact = true
 		decision.Reason = reasonCurrentInputEmergencyBudget
 
@@ -128,7 +128,7 @@ func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.Rec
 		return decision
 	}
 
-	if inputTokens > soft {
+	if inputTokens > decision.SoftBudget {
 		decision.ShouldCompact = true
 		decision.Reason = "current_input_soft_budget"
 	}
@@ -142,7 +142,7 @@ func modelUsesReasoningBudget(model string) bool {
 		return false
 	}
 
-	if isGPT56Family(normalized) {
+	if IsGPT56Family(normalized) {
 		return true
 	}
 
