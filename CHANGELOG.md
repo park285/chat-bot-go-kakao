@@ -7,6 +7,8 @@
 
 ## 미출시
 
+- `scripts/ci/python-runner.sh`를 iris-bridge 정본과 같게 맞췄습니다. 인자를 해석기 탐색 전에 검사해 `--` 뒤 인자가 없거나 `--print-interpreter`에 인자가 붙으면 usage와 종료 코드 2로 끝나고, `.python-version`은 symlink가 아닌 개행으로 끝나는 한 줄짜리 regular 파일만 받습니다.
+
 ## v6.0.0 - 2026-09-28
 
 ### 호환성이 깨지는 변경
