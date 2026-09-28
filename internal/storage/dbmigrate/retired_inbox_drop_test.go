@@ -47,6 +47,7 @@ func TestRetiredInboxDropRemovesOnlyOldTableAndGuard(t *testing.T) {
 	}
 
 	var oldTable, guardFunction, dropReceipt bool
+
 	var receipts int
 
 	if err := db.QueryRow(t.Context(), `SELECT to_regclass('public.webhook_inbox') IS NOT NULL,
