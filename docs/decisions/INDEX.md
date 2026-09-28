@@ -6,8 +6,8 @@ iris-stack의 `bash tools/checks/check-decision-catalog.sh render`가 생성하�
 
 | ID | 제목 | 결정 상태 | 이행 상태 | scope | 결정일 | 재검토 | 대체 관계 | 원본 |
 |---|---|---|---|---|---|---|---|---|
-| [DEC-20260926-chatbotgo-law-sim-removal](records/DEC-20260926-chatbotgo-law-sim-removal.json) | ChatBotGo 법률·시뮬레이션 기능을 삭제하고 삭제된 명령은 미지원 명령 처리로 수렴시킨다 | accepted | planned | chat-bot-go-kakao | 2026-09-26 | - | - | - |
-| [DEC-20260926-chatbotgo-rollout-flags-retirement](records/DEC-20260926-chatbotgo-rollout-flags-retirement.json) | rollout flag를 운영 값 하나로 고정하고 단일 값 env와 퇴역 memory env를 정리한다 | accepted | planned | chat-bot-go-kakao | 2026-09-26 | - | - | - |
+| [DEC-20260926-chatbotgo-law-sim-removal](records/DEC-20260926-chatbotgo-law-sim-removal.json) | ChatBotGo 법률·시뮬레이션 기능을 삭제하고 삭제된 명령은 미지원 명령 처리로 수렴시킨다 | accepted | verified | chat-bot-go-kakao | 2026-09-26 | - | - | - |
+| [DEC-20260926-chatbotgo-rollout-flags-retirement](records/DEC-20260926-chatbotgo-rollout-flags-retirement.json) | rollout flag를 운영 값 하나로 고정하고 단일 값 env와 퇴역 memory env를 정리한다 | accepted | verified | chat-bot-go-kakao | 2026-09-26 | - | - | - |
 | [DEC-20260906-chatbotgo-evidence-turn-retention](records/DEC-20260906-chatbotgo-evidence-turn-retention.json) | ChatBotGo 세션 증거 turn ID의 보존 범위를 확정한다 | accepted | verified | chat-bot-go-kakao | 2026-09-06 | - | - | - |
 | [DEC-20260906-chatbotgo-explicit-load-root-continuation](records/DEC-20260906-chatbotgo-explicit-load-root-continuation.json) | ChatBotGo 명시적 세션 load는 연결된 스레드에만 적용하고 새 일반 질문은 독립 세션으로 시작한다 | accepted | verified | chat-bot-go-kakao | 2026-09-06 | - | - | - |
 | [DEC-20260906-chatbotgo-thread-session-isolation](records/DEC-20260906-chatbotgo-thread-session-isolation.json) | ChatBotGo 질문 세션은 스레드별로 분리하고 연결된 스레드 또는 명시적 불러오기에서 재사용한다 | accepted | verified | chat-bot-go-kakao | 2026-09-06 | - | - | - |

@@ -7,6 +7,24 @@
 
 ## 미출시
 
+## v4.0.1 - 2026-09-28
+
+### 변경
+
+- `shared-go/v2`와 `iris-client-go/v2`를 함께 게시된 `v2.8.0`으로 고정합니다. shared-go `v2.8.0`은
+  비엄격 `envutil` 파서(`Int`·`Bool`·`Float`·`Duration`)와 `StringAny`, `llm.JSONRequest.SystemPrompt`·
+  `openaipreset.Client.GenerateJSON` 같은 호환 API를 삭제한 strict 계약 릴리스입니다. ChatBotGo는
+  v4.0.0에서 strict 파서(`IntE`·`BoolE`·`FloatE`·`DurationE`·`Int64E`)로 이관을 마쳤으므로 소스 변경
+  없이 pin만 올립니다. iris-client-go `v2.8.0`은 ChatBotGo가 읽지 않는 `ConfigState.WebEndpoint`에
+  폐기 예정 표시만 더하며 SDK 동작은 바뀌지 않습니다.
+- 로컬 dotenv opt-in `CHATBOTGO_LOAD_DOTENV`는 shared-go `BoolE` 규칙(`1`/`true`/`yes`/`y`/`on`,
+  `0`/`false`/`no`/`n`/`off`, 빈 값은 미설정)으로 읽습니다. 해석할 수 없는 값은 경고 없이 dotenv를
+  건너뛰던 대신 설정 오류로 기동을 거절합니다. 운영 배포는 이 키를 쓰지 않습니다.
+- reply 재시도와 writer guard TTL 갱신이 쓰는 `retry.WithRetry`는 실패 뒤 context 취소·만료로 멈추면 마지막
+  오류와 context 오류를 함께 담아 반환합니다. writer guard는 갱신 실패 뒤 종료 context가 취소된 경우
+  취소를 식별해 정상 종료하며, 취소되지 않은 갱신 실패의 소유권 상실 처리는 유지합니다.
+  prompt guard의 fail-closed 로그에는 원인 분류 `cause` 속성이 붙습니다.
+
 ## v4.0.0 - 2026-09-28
 
 ### 호환성이 깨지는 변경
