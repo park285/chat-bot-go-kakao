@@ -7,6 +7,15 @@
 
 ## 미출시
 
+## v5.0.0 - 2026-09-28
+
+### 호환성이 깨지는 변경
+
+- `0043_drop_retired_webhook_inbox.sql`이 0041 전환 뒤 보존한 구 `public.webhook_inbox`와 전용
+  쓰기 거부 함수를 삭제합니다. 기존 0042 이력은 유지합니다. 운영 DB에서는 백업과 실측 행 수·상태·
+  7일 종단 보존 경과를 확인한 뒤 이 drop 전용 릴리스를 적용합니다. 새 `iris_webhook_inbox`와
+  `chatbot_webhook_inbox_metadata`는 유지합니다.
+
 ## v4.0.1 - 2026-09-28
 
 ### 변경

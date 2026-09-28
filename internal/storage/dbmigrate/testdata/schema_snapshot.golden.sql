@@ -21,8 +21,6 @@ session_sequence_counters kind=r persistence=p options=autovacuum_analyze_scale_
 session_thread_bindings kind=r persistence=p options= toast_options=
 session_turn_applications kind=r persistence=p options= toast_options=
 user_preferences kind=r persistence=p options= toast_options=
-webhook_inbox kind=r persistence=p options= toast_options=
-webhook_inbox_id_seq kind=S persistence=p options= toast_options=
 == columns ==
 admin_ai_observations.id uuid NOT NULL
 admin_ai_observations.provider text NOT NULL
@@ -190,23 +188,6 @@ user_preferences.created_at timestamp with time zone NOT NULL DEFAULT now()
 user_preferences.updated_at timestamp with time zone NOT NULL DEFAULT now()
 user_preferences.thread_replies_enabled boolean NOT NULL DEFAULT true
 user_preferences.persona_id text NOT NULL DEFAULT ''::text
-webhook_inbox.id bigint NOT NULL DEFAULT nextval('webhook_inbox_id_seq'::regclass)
-webhook_inbox.message_id text NOT NULL
-webhook_inbox.ordering_key text NOT NULL
-webhook_inbox.payload jsonb NOT NULL
-webhook_inbox.status text NOT NULL DEFAULT 'pending'::text
-webhook_inbox.attempts integer NOT NULL DEFAULT 0
-webhook_inbox.available_at timestamp with time zone NOT NULL DEFAULT now()
-webhook_inbox.claimed_at timestamp with time zone
-webhook_inbox.completed_at timestamp with time zone
-webhook_inbox.last_error text NOT NULL DEFAULT ''::text
-webhook_inbox.created_at timestamp with time zone NOT NULL DEFAULT now()
-webhook_inbox.updated_at timestamp with time zone NOT NULL DEFAULT now()
-webhook_inbox.ordering_partition text
-webhook_inbox.traceparent text
-webhook_inbox.resolved_at timestamp with time zone
-webhook_inbox.resolved_by text
-webhook_inbox.resolution_disposition text
 == constraints ==
 admin_ai_observations.admin_ai_observations_cache_write_tokens_check CHECK ((cache_write_tokens >= 0))
 admin_ai_observations.admin_ai_observations_check CHECK (((cached_input_tokens >= 0) AND (cached_input_tokens <= input_tokens)))
@@ -308,15 +289,6 @@ session_turn_applications.session_turn_applications_pkey PRIMARY KEY (canonical_
 session_turn_applications.session_turn_applications_session_id_fkey FOREIGN KEY (session_id) REFERENCES session_metadata(session_id) ON DELETE CASCADE
 session_turn_applications.session_turn_applications_session_id_not_blank CHECK ((btrim(session_id) <> ''::text))
 user_preferences.user_preferences_pkey PRIMARY KEY (user_id)
-webhook_inbox.webhook_inbox_attempts_nonnegative CHECK ((attempts >= 0))
-webhook_inbox.webhook_inbox_message_id_not_blank CHECK ((btrim(message_id) <> ''::text))
-webhook_inbox.webhook_inbox_message_id_unique UNIQUE (message_id)
-webhook_inbox.webhook_inbox_ordering_key_not_blank CHECK ((btrim(ordering_key) <> ''::text))
-webhook_inbox.webhook_inbox_ordering_partition_not_blank CHECK (((ordering_partition IS NULL) OR (btrim(ordering_partition) <> ''::text)))
-webhook_inbox.webhook_inbox_payload_object CHECK ((jsonb_typeof(payload) = 'object'::text))
-webhook_inbox.webhook_inbox_pkey PRIMARY KEY (id)
-webhook_inbox.webhook_inbox_resolution_consistent CHECK ((((resolved_at IS NULL) AND (resolved_by IS NULL) AND (resolution_disposition IS NULL)) OR ((status = 'dead'::text) AND (resolved_at IS NOT NULL) AND (resolved_by IS NOT NULL) AND (resolution_disposition IS NOT NULL) AND (resolved_by = btrim(resolved_by, ' \t\n\r\f\v'::text)) AND (length(resolved_by) > 0) AND (length(resolved_by) <= 128) AND (resolution_disposition = 'closed_without_replay'::text))))
-webhook_inbox.webhook_inbox_status_valid CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'retry'::text, 'succeeded'::text, 'dead'::text, 'stale'::text])))
 == indexes ==
 admin_ai_observations.admin_ai_observations_pkey :: CREATE UNIQUE INDEX admin_ai_observations_pkey ON public.admin_ai_observations USING btree (id)
 admin_ai_observations.idx_admin_ai_observations_started :: CREATE INDEX idx_admin_ai_observations_started ON public.admin_ai_observations USING btree (started_at)
@@ -372,21 +344,12 @@ session_turn_applications.idx_session_turn_applications_retention :: CREATE INDE
 session_turn_applications.idx_session_turn_applications_session_id :: CREATE INDEX idx_session_turn_applications_session_id ON public.session_turn_applications USING btree (session_id)
 session_turn_applications.session_turn_applications_pkey :: CREATE UNIQUE INDEX session_turn_applications_pkey ON public.session_turn_applications USING btree (canonical_message_id)
 user_preferences.user_preferences_pkey :: CREATE UNIQUE INDEX user_preferences_pkey ON public.user_preferences USING btree (user_id)
-webhook_inbox.idx_webhook_inbox_backlog_snapshot :: CREATE INDEX idx_webhook_inbox_backlog_snapshot ON public.webhook_inbox USING btree (status, created_at) INCLUDE (completed_at, id) WHERE (status = ANY (ARRAY['pending'::text, 'retry'::text, 'processing'::text, 'dead'::text]))
-webhook_inbox.idx_webhook_inbox_claim :: CREATE INDEX idx_webhook_inbox_claim ON public.webhook_inbox USING btree (available_at, id) WHERE (status = ANY (ARRAY['pending'::text, 'retry'::text]))
-webhook_inbox.idx_webhook_inbox_ordering :: CREATE INDEX idx_webhook_inbox_ordering ON public.webhook_inbox USING btree (ordering_key, id) WHERE (status = ANY (ARRAY['pending'::text, 'processing'::text, 'retry'::text]))
-webhook_inbox.idx_webhook_inbox_ordering_partition :: CREATE INDEX idx_webhook_inbox_ordering_partition ON public.webhook_inbox USING btree (ordering_key, ordering_partition, id) WHERE (status = ANY (ARRAY['pending'::text, 'processing'::text, 'retry'::text]))
-webhook_inbox.idx_webhook_inbox_processing_lease :: CREATE INDEX idx_webhook_inbox_processing_lease ON public.webhook_inbox USING btree (claimed_at, id) WHERE (status = 'processing'::text)
-webhook_inbox.idx_webhook_inbox_terminal_retention :: CREATE INDEX idx_webhook_inbox_terminal_retention ON public.webhook_inbox USING btree (completed_at, id) WHERE ((status = ANY (ARRAY['succeeded'::text, 'dead'::text, 'stale'::text])) AND (completed_at IS NOT NULL))
-webhook_inbox.webhook_inbox_message_id_unique :: CREATE UNIQUE INDEX webhook_inbox_message_id_unique ON public.webhook_inbox USING btree (message_id)
-webhook_inbox.webhook_inbox_pkey :: CREATE UNIQUE INDEX webhook_inbox_pkey ON public.webhook_inbox USING btree (id)
 == triggers ==
 chatbot_webhook_inbox_metadata.chatbot_inbox_resolution_guard enabled=O :: CREATE TRIGGER chatbot_inbox_resolution_guard BEFORE INSERT OR UPDATE ON public.chatbot_webhook_inbox_metadata FOR EACH ROW EXECUTE FUNCTION check_chatbot_inbox_resolution()
 iris_webhook_inbox.chatbot_inbox_resolved_state_guard enabled=O :: CREATE TRIGGER chatbot_inbox_resolved_state_guard BEFORE UPDATE ON public.iris_webhook_inbox FOR EACH ROW EXECUTE FUNCTION check_chatbot_inbox_resolved_state()
 mention_digest_claims.trg_mention_digest_first_attempt_at enabled=O :: CREATE TRIGGER trg_mention_digest_first_attempt_at BEFORE INSERT OR UPDATE ON public.mention_digest_claims FOR EACH ROW EXECUTE FUNCTION set_mention_digest_first_attempt_at()
 question_reply_outbox.question_reply_outbox_thread_binding enabled=O :: CREATE TRIGGER question_reply_outbox_thread_binding AFTER INSERT ON public.question_reply_outbox FOR EACH ROW EXECUTE FUNCTION bind_question_reply_thread()
 session_metadata.session_metadata_thread_guard enabled=O :: CREATE TRIGGER session_metadata_thread_guard BEFORE INSERT OR UPDATE OF thread_id ON public.session_metadata FOR EACH ROW EXECUTE FUNCTION guard_session_metadata_thread()
-webhook_inbox.webhook_inbox_retired_write_guard enabled=O :: CREATE TRIGGER webhook_inbox_retired_write_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.webhook_inbox FOR EACH STATEMENT EXECUTE FUNCTION reject_retired_webhook_inbox_write()
 == functions ==
 bind_explicit_session_thread(requested_room_id text, requested_user_id text, requested_thread_id text, requested_session_id text) kind=f md5=1156d7c859d53cf0f0da214de9428c6c
 bind_question_reply_thread() kind=f md5=c28236b2a2208c91a8a2ed6b90cd9710
@@ -395,5 +358,4 @@ bind_session_thread_internal(requested_room_id text, requested_user_id text, req
 check_chatbot_inbox_resolution() kind=f md5=ef4c82232aeb3cd73693b02936d85195
 check_chatbot_inbox_resolved_state() kind=f md5=e6f1f178357ebd6689bd5582a3d94fd7
 guard_session_metadata_thread() kind=f md5=3f75d1e8407b9142fab1fc2b281c6290
-reject_retired_webhook_inbox_write() kind=f md5=49bf95ab3a103ab53c55788aad681c11
 set_mention_digest_first_attempt_at() kind=f md5=f663756162d98cb9286550c714e487e0

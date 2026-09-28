@@ -60,18 +60,24 @@ drop·활성 행 초기화는 이 절차의 자동 rollback 경로가 아닙니�
 
 - 도입 리비전: f4fd90c9b(`0041_irisdurable_inbox.sql`의 `webhook_inbox_retired_write_guard`).
   적용된 migration이므로 guard 해제는 0041을 고치지 않고 후속 migration으로만 합니다.
-- 유지 근거: 승인된 DEC-20260918-chatbotgo-pgstore-terminal-receipts가 구 테이블을 삭제하지 않는다고
-  정했고, 그 승인 범위에 구 테이블 삭제가 없습니다. 이를 대체하는 결정 기록이 없으므로 drop migration을
-  manifest에 올리지 않습니다.
 - 제거 조건: 운영 DB `schema_migrations`의 0041 적용 시각과 구 `webhook_inbox` 최신 종단 시각이 모두
-  7일 보존 기간을 넘었고, 구 `webhook_inbox`의 `pending`/`processing`/`retry`가 0건이며, DEC-20260918을
-  대체하는 결정 기록과 테이블 삭제 승인이 있어야 합니다. T18(2026-09-26)에서 0041 적용 2026-09-18,
-  구 행 17,581건 모두 종단, 최종 종단 2026-09-18로 보존 기간 경과를 확인했습니다. 남은 조건은 결정
-  기록과 테이블 삭제 승인입니다.
+  기존 7일 보존 기간을 넘었고, 구 테이블의 모든 행이 `succeeded`/`dead`/`stale`이며 본문이 비워져
+  있어야 합니다. 새 설치처럼 구 행이 0건이면 기다릴 종단 receipt가 없습니다. T18(2026-09-26)에서
+  0041 적용 2026-09-18, 구 행 17,581건 모두 종단, 최종 종단 2026-09-18로 확인했으나 적용 직전
+  운영 수치로 다시 확인합니다.
 - 배포 경계: `scripts/chatbotgo-redeploy.sh`는 매 재배포마다 `db-migrate-chatbotgo`로 manifest의 미적용
-  migration을 모두 적용합니다. drop migration은 다른 변경과 분리한 별도 커밋·릴리스로만 manifest에
-  추가해, 그 리비전의 배포 승인이 곧 테이블 삭제 승인임을 드러냅니다.
-- 재검토: 2026-12-31. 그때까지 결정 기록이 없으면 guard와 구 테이블을 유지한 채 이 절을 다시 봅니다.
+  migration을 모두 적용합니다. `v5.0.0`의 `0043_drop_retired_webhook_inbox.sql`은 구 테이블과 전용
+  `reject_retired_webhook_inbox_write()` 함수를 같은 transaction에서 삭제하고 receipt를 남깁니다.
+  기존 `0042_revoke_public_session_binding_execute.sql`은 유지합니다. `DROP CASCADE`는 사용하지 않아
+  외부 DB 객체가 구 테이블이나 guard 함수에 의존하면 삭제가 실패합니다. 이 drop 전용 릴리스의
+  배포 승인이 운영 테이블 삭제 승인입니다.
+- 적용 직전: 승인된 운영 DB의 구 테이블 행 수·status별 건수·최신 `completed_at`, 0041 `applied_at`을
+  본문 없이 조회하고, 0041 때 이관한 종단 receipt와 대조합니다. 백업의 구 테이블 행 수와 현재 행 수가
+  정확히 같은지 CAS로 재확인한 뒤, 백업 복원 검증과 대상·시각·행 수를 배포 기록에 남깁니다.
+  값이 다르거나 의존 객체가 발견되면 적용하지 않습니다. migration도 잠금 아래 종단 상태·본문 삭제와
+  보존 기간을 재검사합니다. 새 설치의 빈 구 테이블은 행 수 0을 확인하고 같은 migration을 적용합니다.
+  삭제 뒤 복구에는 삭제 전 백업에서 구 테이블과 guard를 복원하고 이후 생성된 데이터와 충돌이 없는지
+  검증해야 합니다. 단순 바이너리 rollback으로 구 테이블은 돌아오지 않습니다.
 
 ## Observation
 

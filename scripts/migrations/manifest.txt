@@ -40,3 +40,4 @@
 0040 0040_admin_ai_observations.sql
 0041 0041_irisdurable_inbox.sql
 0042 0042_revoke_public_session_binding_execute.sql
+0043 0043_drop_retired_webhook_inbox.sql

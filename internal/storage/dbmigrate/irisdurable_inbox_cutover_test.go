@@ -23,6 +23,12 @@ const (
 
 const inboxCutoverMigration = "0041_irisdurable_inbox.sql"
 
+// applyInboxCutover는 최근 종단 행을 보존한 채 0041 전환만 검증한다.
+func applyInboxCutover(t *testing.T, db *pgxpool.Pool) error {
+	t.Helper()
+	return dbmigrate.Apply(t.Context(), db, sharedmigrate.WithOnly(inboxCutoverMigration))
+}
+
 func setupBeforeInboxCutover(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
@@ -66,7 +72,7 @@ func TestInboxCutoverRetainsTerminalReceiptsAndIsAtomicWithLedger(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	if err = dbmigrate.Apply(t.Context(), db); err != nil {
+	if err = applyInboxCutover(t, db); err != nil {
 		t.Fatal(err)
 	}
 
@@ -129,7 +135,7 @@ func TestInboxCutoverRejectsActiveAndMalformedTerminal(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if err = dbmigrate.Apply(t.Context(), db); err == nil {
+			if err = applyInboxCutover(t, db); err == nil {
 				t.Fatal("invalid cutover succeeded")
 			}
 
@@ -167,7 +173,7 @@ func TestInboxCutoverPreservesDuplicateAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err = dbmigrate.Apply(t.Context(), db); err != nil {
+	if err = applyInboxCutover(t, db); err != nil {
 		t.Fatal(err)
 	}
 
@@ -194,7 +200,7 @@ func TestInboxCutoverRollsBackDestinationAfterMetadataFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err = dbmigrate.Apply(t.Context(), db); err == nil {
+	if err = applyInboxCutover(t, db); err == nil {
 		t.Fatal("malformed metadata copied")
 	}
 
@@ -212,7 +218,7 @@ func TestInboxCutoverRollsBackDestinationAfterMetadataFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err = dbmigrate.Apply(t.Context(), db); err != nil {
+	if err = applyInboxCutover(t, db); err != nil {
 		t.Fatalf("corrected metadata could not cut over: %v", err)
 	}
 }
