@@ -29,8 +29,8 @@ BEGIN
     END IF;
 
     LOCK TABLE public.webhook_inbox IN ACCESS EXCLUSIVE MODE;
-    SELECT count(*),
-           count(*) FILTER (WHERE status IN ('succeeded', 'dead', 'stale')
+    SELECT count(id),
+           count(id) FILTER (WHERE status IN ('succeeded', 'dead', 'stale')
                              AND completed_at IS NOT NULL AND payload = '{}'::jsonb),
            max(completed_at)
     INTO old_row_count, terminal_row_count, latest_completed_at
