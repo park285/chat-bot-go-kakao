@@ -109,10 +109,10 @@ func handleUnavailableReferencedVisual(
 	logger *slog.Logger,
 ) bool {
 	visualUnavailable := reference.VisualDeclared && referencedImageCount(reference) == 0
-	legacyExplicitUnavailable := reference.ExplicitReply &&
+	explicitDrawUnavailable := reference.ExplicitReply &&
 		(parsed.Kind == parse.CommandDrawImage || parsed.Kind == parse.CommandDrawImageEdit)
 
-	if (visualUnavailable || legacyExplicitUnavailable) && controller.HandleUnavailableReferencedImageCommand(
+	if (visualUnavailable || explicitDrawUnavailable) && controller.HandleUnavailableReferencedImageCommand(
 		ctx,
 		imageMeta,
 		msg.Type,

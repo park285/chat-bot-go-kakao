@@ -47,6 +47,25 @@ The repository constructor also rejects retention shorter than the shared replay
 worker profile retains terminal identities for seven days; configuration validation is not evidence that
 an operating database has already been migrated.
 
+## SDK v3 and referenced media cutover
+
+`v6.0.0`은 Iris 생산자가 먼저 canonical webhook을 방출한 뒤 적용합니다. 새 payload는 본문
+`messageId`가 필수이고 `X-Iris-Message-Id`와 같아야 합니다. 본문·방은 `Msg`·`Room` 하나로 전달하고
+멘션 `userId`는 문자열만 허용합니다. type 2 참조 답장은 양수 `srcLogId`가 있으면 `src_media`를,
+없으면 `src_images: []`와 `src_images_truncated: true`를 사용합니다. `src_attachment` URL은
+더 이상 이미지 원본으로 소비하지 않으며 type 27·71의 `src_images`는 유지합니다.
+
+1. Iris 생산자를 먼저 배포하고 canonical `messageId` 및 type 2 표현을 확인합니다. 기존 ChatBotGo는
+   이 payload의 `src_media`와 이미지 사용 불가 표현을 처리할 수 있습니다. Iris outbox의 구 형식
+   전달·재시도도 이 소비자가 처리하도록 두고, 구 형식 backlog가 0건임을 확인합니다.
+2. 상위 webhook 전달을 중단하고 구 ChatBotGo worker를 drain합니다. `iris_webhook_inbox`의
+   `pending`·`processing`이 0건임을 본문 없이 확인합니다. SDK v2가 저장한 구 webhook JSON에는
+   v3에서 거절하는 `MessageJSON.message`·`chat_id`가 있을 수 있으므로 활성 행이 남으면
+   `v6.0.0`으로 전환하지 않습니다.
+3. 승인된 `v6.0.0` 배포 후 schema 검증과 readiness, 새 수신의 정본 ID·중복 방지 및 type 2
+   이미지 사용 가능/불가 결과를 확인한 다음 상위 전달을 재개합니다. 이전 inbox가 남았다면
+   배포를 중단하고 old consumer로 drain한 뒤 다시 검증합니다.
+
 Migration이 실패하면 전체 transaction이 rollback되어 구 테이블에 retire guard나 새 receipt가
 부분 적용되지 않습니다. 실패 원인을 확인한 뒤 기존 승인 범위에서 복구합니다. 성공 후에는
 old binary를 그대로 다시 시작할 수 없습니다. 새 admission 전의 복구도 사전에 검증한

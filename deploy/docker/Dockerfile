@@ -37,7 +37,7 @@ FROM build-base AS workspace-build
 COPY --from=shared_go_workspace go.mod go.sum /workspace/shared-go/
 COPY --from=iris_client_go_workspace go.mod go.sum /workspace/iris-client-go/
 RUN go mod edit -replace github.com/park285/shared-go/v2=/workspace/shared-go && \
-    go mod edit -replace github.com/park285/iris-client-go/v2=/workspace/iris-client-go
+    go mod edit -replace github.com/park285/iris-client-go/v3=/workspace/iris-client-go
 RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 

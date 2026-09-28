@@ -174,10 +174,10 @@ func (c *Client) presetCompletionRequest(req *CompletionRequest) openaipreset.Co
 	return out
 }
 
-func presetMessages(messages []Message, cacheable bool) []openaipreset.Message {
-	out := make([]openaipreset.Message, 0, len(messages))
+func presetMessages(messages []Message, cacheable bool) []sharedllm.Message {
+	out := make([]sharedllm.Message, 0, len(messages))
 	for _, message := range messages {
-		out = append(out, openaipreset.Message{
+		out = append(out, sharedllm.Message{
 			Role:            message.Role,
 			Content:         message.Content,
 			CacheBreakpoint: cacheable && message.CacheBreakpoint && supportsInputTextPromptCacheBreakpoint(message.Role),

@@ -3,7 +3,7 @@ package bot
 import (
 	"testing"
 
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/webhook"
 )
 
 func benchIrisMessage() *webhook.Message {
@@ -13,11 +13,10 @@ func benchIrisMessage() *webhook.Message {
 
 	return &webhook.Message{
 		Msg:    "오늘 회의록 정리해서 공유드립니다. 확인 부탁드려요.",
-		Room:   "room-name",
+		Room:   "987654321",
 		Sender: &sender,
 		JSON: &webhook.MessageJSON{
 			UserID:      "123456789",
-			ChatID:      "987654321",
 			Type:        "1",
 			ChatLogID:   "10101010",
 			RoomType:    "OM",

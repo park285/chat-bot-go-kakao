@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -14,9 +14,8 @@ func TestPaidWorkConsumesCanonicalWebhookPartitionFromMessageValue(t *testing.T)
 
 	message := &webhook.Message{
 		Msg:  "!그림 고양이",
-		Room: "raw-webhook-room",
+		Room: "normalized-chat-room",
 		JSON: &webhook.MessageJSON{
-			ChatID:    "normalized-chat-room",
 			ChatLogID: "root-chat-log",
 		},
 	}

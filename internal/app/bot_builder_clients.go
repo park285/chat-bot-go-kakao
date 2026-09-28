@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v2/iris"
+	iris "github.com/park285/iris-client-go/v3/iris"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/stock"

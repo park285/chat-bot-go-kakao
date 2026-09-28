@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/park285/iris-client-go/v2/iris"
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/iris"
+	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -81,7 +81,7 @@ func TestTrimWebhookDisplayTextPreservesTrimSpaceSemantics(t *testing.T) {
 	}
 }
 
-func TestIncomingMessageFromIrisBlankChatIDDoesNotOverrideRoom(t *testing.T) {
+func TestIncomingMessageFromIrisUsesRoom(t *testing.T) {
 	t.Parallel()
 
 	incoming := incomingMessageFromIris(&webhook.Message{
@@ -89,12 +89,11 @@ func TestIncomingMessageFromIrisBlankChatIDDoesNotOverrideRoom(t *testing.T) {
 		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
 			UserID: captureTestUserID,
-			ChatID: "   ",
 		},
 	})
 
 	if incoming.RoomID != captureTestRoomID {
-		t.Fatalf("RoomID = %q, want room alias preserved for blank chat_id", incoming.RoomID)
+		t.Fatalf("RoomID = %q, want canonical room", incoming.RoomID)
 	}
 }
 
@@ -103,9 +102,8 @@ func TestIncomingMessageFromIrisTrimsStringFields(t *testing.T) {
 
 	incoming := incomingMessageFromIris(&webhook.Message{
 		Msg:  testAskCommand,
-		Room: "room-alias",
+		Room: "  chat-9  ",
 		JSON: &webhook.MessageJSON{
-			ChatID:     "  chat-9  ",
 			UserID:     "  user-9  ",
 			ChatLogID:  "  log-9  ",
 			RoomType:   "  DirectChat  ",

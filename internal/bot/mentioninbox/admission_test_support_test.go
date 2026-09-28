@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
@@ -71,7 +71,6 @@ func mentionWebhook(messageID, roomID, chatLogID, senderUserID, senderName, targ
 		Sender: &senderName,
 		JSON: &webhook.MessageJSON{
 			MessageID: messageID,
-			ChatID:    roomID,
 			ChatLogID: chatLogID,
 			UserID:    senderUserID,
 			Mentions: []webhook.WebhookMention{{
@@ -90,7 +89,6 @@ func returnWebhookWithThreadScope(messageID, roomID, chatLogID, targetUserID str
 		Room: roomID,
 		JSON: &webhook.MessageJSON{
 			MessageID:   messageID,
-			ChatID:      roomID,
 			ChatLogID:   chatLogID,
 			UserID:      targetUserID,
 			ThreadID:    threadID,

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
@@ -53,7 +53,6 @@ func mentionInboxCarrierWebhookMessage() *webhook.Message {
 		Msg:  "그냥 텍스트",
 		Room: "1",
 		JSON: &webhook.MessageJSON{
-			ChatID:    "1",
 			ChatLogID: "201",
 			UserID:    mentionInboxTestTargetUserID,
 		},

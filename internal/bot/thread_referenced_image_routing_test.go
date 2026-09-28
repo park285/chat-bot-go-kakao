@@ -57,7 +57,7 @@ func TestThreadResolvedReferenceBlockedByGateSkipsDrawState(t *testing.T) {
 		ThreadID:    threadID,
 		ThreadScope: 3,
 		Type:        "1",
-		Attachment:  `{"src_type":2,"src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/thread-root.jpg\"}"}`,
+		Attachment:  `{"src_type":"27","src_images":[{"url":"https://dn-m.talk.kakao.com/thread-root.jpg"}]}`,
 	})
 
 	if err := svc.Close(); err != nil {
@@ -116,7 +116,7 @@ func TestThreadResolvedReferenceWithoutDrawStateUsesRootURL(t *testing.T) {
 		ThreadID:    threadID,
 		ThreadScope: 3,
 		Type:        "1",
-		Attachment:  `{"src_type":2,"src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/thread-root.jpg\"}"}`,
+		Attachment:  `{"src_type":"27","src_images":[{"url":"https://dn-m.talk.kakao.com/thread-root.jpg"}]}`,
 	})
 	creator.waitForCall(t)
 

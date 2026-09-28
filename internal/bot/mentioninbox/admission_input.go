@@ -5,8 +5,8 @@ import (
 	jsonv2 "encoding/json/v2"
 	"strings"
 
-	"github.com/park285/iris-client-go/v2/iris"
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/iris"
+	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -51,11 +51,7 @@ func normalizeAdmission(message *webhook.Message) normalizedAdmission {
 		input.senderName = sanitizeDisplayName(*message.Sender)
 	}
 
-	roomID := strings.TrimSpace(payload.ChatID)
-	if roomID == "" {
-		roomID = strings.TrimSpace(message.Room)
-	}
-
+	roomID := strings.TrimSpace(message.Room)
 	input.roomID, _ = CanonicalPositiveID(roomID)
 	input.sourceMessage, input.validMessageID = CanonicalPositiveID(payload.ChatLogID)
 	input.replyThreadID, input.validThread = replyThreadTarget(payload.ThreadID, payload.ThreadScope, input.sourceMessage, input.validMessageID)

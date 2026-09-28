@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
@@ -139,7 +139,7 @@ func assertObserverImageRetryState(t *testing.T, state observerImageRetryState) 
 	t.Helper()
 
 	followUpMeta := &types.MessageContext{
-		RoomID:           state.message.JSON.ChatID,
+		RoomID:           state.message.Room,
 		ThreadID:         state.message.JSON.ChatLogID,
 		ObservedThreadID: state.message.JSON.ChatLogID,
 	}

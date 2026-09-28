@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v2/iris"
+	iris "github.com/park285/iris-client-go/v3/iris"
 )
 
 // IrisClientOptions는 config가 정하는 Iris transport 옵션만 만든다. Bot token은 호출자가 WithBotToken으로

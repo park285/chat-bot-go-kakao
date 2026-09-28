@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
@@ -21,51 +21,29 @@ const (
 	testInboxRoom    = "room"
 )
 
-func TestStableMessageIDPrefersProducerIdentity(t *testing.T) {
-	sourceLogID := int64(42)
-	generation := int64(3)
-	tests := []struct {
-		name    string
-		message *webhook.Message
-		want    string
-	}{
-		{
-			name:    "message id",
-			message: &webhook.Message{Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "mid-1", ChatLogID: "chat-1"}},
-			want:    "message:mid-1",
-		},
-		{
-			name:    "chat log id is room scoped",
-			message: &webhook.Message{Room: testInboxRoom, JSON: &webhook.MessageJSON{ChatLogID: "chat-1"}},
-			want:    "chatlog:room:chat-1",
-		},
-		{
-			name: "source identity",
-			message: &webhook.Message{JSON: &webhook.MessageJSON{
-				SourceAccountID: "account", SourceGenerationID: &generation, SourceLogID: &sourceLogID,
-			}},
-			want: "source:account:3:42",
-		},
+func TestStableMessageIDUsesRequiredProducerIdentity(t *testing.T) {
+	message := &webhook.Message{Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: " mid-1 ", ChatLogID: "chat-1"}}
+	got, err := StableMessageID(message)
+	if err != nil {
+		t.Fatalf("StableMessageID() error = %v", err)
 	}
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			got, err := StableMessageID(test.message)
-			if err != nil {
-				t.Fatalf("StableMessageID() error = %v", err)
-			}
-
-			if got != test.want {
-				t.Fatalf("StableMessageID() = %q, want %q", got, test.want)
-			}
-		})
+	if got != "message:mid-1" {
+		t.Fatalf("StableMessageID() = %q, want message:mid-1", got)
 	}
 }
 
-func TestStableMessageIDRejectsPayloadOnlyFallback(t *testing.T) {
-	_, err := StableMessageID(&webhook.Message{Msg: "same", Room: testInboxRoom})
-	if !errors.Is(err, ErrMissingMessageIdentity) {
-		t.Fatalf("StableMessageID() error = %v, want ErrMissingMessageIdentity", err)
+func TestStableMessageIDRejectsFallbackIdentities(t *testing.T) {
+	sourceLogID := int64(42)
+	for _, message := range []*webhook.Message{
+		{Msg: "same", Room: testInboxRoom},
+		{Room: testInboxRoom, JSON: &webhook.MessageJSON{ChatLogID: "chat-1"}},
+		{Room: testInboxRoom, JSON: &webhook.MessageJSON{SourceAccountID: "account", SourceLogID: &sourceLogID}},
+	} {
+		_, err := StableMessageID(message)
+		if !errors.Is(err, ErrMissingMessageIdentity) {
+			t.Fatalf("StableMessageID(%#v) error = %v, want ErrMissingMessageIdentity", message, err)
+		}
 	}
 }
 

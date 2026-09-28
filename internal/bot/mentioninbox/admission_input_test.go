@@ -3,7 +3,7 @@ package mentioninbox
 import (
 	"testing"
 
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/webhook"
 )
 
 func TestNormalizeAdmissionUsesObservedThreadOnlyForThreadScope(t *testing.T) {
@@ -42,8 +42,7 @@ func TestNormalizeAdmissionUsesObservedThreadOnlyForThreadScope(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			input := normalizeAdmission(&webhook.Message{JSON: &webhook.MessageJSON{
-				ChatID:      "1",
+			input := normalizeAdmission(&webhook.Message{Room: "1", JSON: &webhook.MessageJSON{
 				ChatLogID:   test.sourceID,
 				UserID:      "300",
 				ThreadID:    test.threadID,
@@ -78,9 +77,8 @@ func TestNormalizeAdmissionAcceptsOnlyChatBotGoRoutes(t *testing.T) {
 		{route: "chatbotgo-observer", want: true},
 		{route: "hololive", want: false},
 	} {
-		input := normalizeAdmission(&webhook.Message{JSON: &webhook.MessageJSON{
+		input := normalizeAdmission(&webhook.Message{Room: "1", JSON: &webhook.MessageJSON{
 			Route:     test.route,
-			ChatID:    "1",
 			ChatLogID: "2",
 			UserID:    "3",
 		}})

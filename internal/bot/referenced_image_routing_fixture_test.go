@@ -165,7 +165,7 @@ func (f *resolvedReplyFixture) run(t *testing.T) {
 		ThreadID:    "resolved-reply-thread",
 		ThreadScope: 3,
 		Type:        image.ReplyMessageType,
-		Attachment:  `{"src_type":2,"src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/replied-source.jpg\"}"}`,
+		Attachment:  `{"src_type":"71","src_images":[{"url":"https://dn-m.talk.kakao.com/replied-source.jpg"}]}`,
 	})
 	f.creator.waitForCall(t)
 	closeRoutingService(t, f.svc)
@@ -254,7 +254,7 @@ func (f *threadStateFixture) run(t *testing.T) {
 		ThreadID:    "thread-chain-thread",
 		ThreadScope: 3,
 		Type:        "1",
-		Attachment:  `{"src_type":2,"src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/thread-root.jpg\"}"}`,
+		Attachment:  `{"src_type":"27","src_images":[{"url":"https://dn-m.talk.kakao.com/thread-root.jpg"}]}`,
 	})
 	f.creator.waitForCall(t)
 	closeRoutingService(t, f.svc)

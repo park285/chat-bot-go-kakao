@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -85,7 +85,6 @@ func TestIrisMessageHandlerDirectChatAttachedImageAskPathCharacterization(t *tes
 		Room: "720",
 		JSON: &webhook.MessageJSON{
 			Route:     testPrimaryRoute,
-			ChatID:    "720",
 			UserID:    captureTestUserID,
 			ChatLogID: "721",
 			RoomType:  testRoomTypeDirectChat,
@@ -113,7 +112,6 @@ func TestIrisMessageHandlerDirectChatAttachedImageAskContinuesWhenObservationSto
 		Room: "730",
 		JSON: &webhook.MessageJSON{
 			Route:     testPrimaryRoute,
-			ChatID:    "730",
 			UserID:    captureTestUserID,
 			ChatLogID: "731",
 			RoomType:  testRoomTypeDirectChat,
@@ -167,7 +165,7 @@ func TestHandleIncomingReferencedImageAskPathCharacterization(t *testing.T) {
 		RoomID:      captureTestRoomID,
 		UserID:      captureTestUserID,
 		Type:        image.ReplyMessageType,
-		Attachment:  `{"src_type":"2","src_attachment":"{\"url\":\"https://dn.kakaocdn.net/ref.jpg\"}"}`,
+		Attachment:  `{"src_type":"71","src_images":[{"url":"https://dn.kakaocdn.net/ref.jpg"}]}`,
 		ThreadID:    captureTestThreadID,
 		ThreadScope: 2,
 	})
@@ -245,7 +243,7 @@ func TestHandleIncomingReferencedImageNonCommandFallsThroughCharacterization(t *
 		RoomID:      captureTestRoomID,
 		UserID:      captureTestUserID,
 		Type:        image.ReplyMessageType,
-		Attachment:  `{"src_type":"2","src_attachment":"{\"url\":\"https://dn.kakaocdn.net/ref.jpg\"}"}`,
+		Attachment:  `{"src_type":"71","src_images":[{"url":"https://dn.kakaocdn.net/ref.jpg"}]}`,
 		ThreadID:    captureTestThreadID,
 		ThreadScope: 2,
 	})

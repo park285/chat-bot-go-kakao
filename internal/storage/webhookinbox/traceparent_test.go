@@ -2,9 +2,10 @@ package webhookinbox
 
 import (
 	"context"
+	"errors"
 	"testing"
 
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/webhook"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -189,8 +190,8 @@ func TestAdmissionRowSetsTrimmedMessageIDOnActiveSpan(t *testing.T) {
 	fallbackCtx, fallbackSpan := otel.Tracer("test").Start(t.Context(), "webhook.admission.fallback")
 	fallback := &webhook.Message{Room: "room-1", JSON: &webhook.MessageJSON{ChatLogID: "77"}}
 
-	if _, err := (&Repository{}).admissionRow(fallbackCtx, fallback); err != nil {
-		t.Fatalf("admissionRow(fallback) error = %v", err)
+	if _, err := (&Repository{}).admissionRow(fallbackCtx, fallback); !errors.Is(err, ErrMissingMessageIdentity) {
+		t.Fatalf("admissionRow(fallback) error = %v, want ErrMissingMessageIdentity", err)
 	}
 
 	fallbackSpan.End()

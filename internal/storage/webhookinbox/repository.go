@@ -12,7 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/webhook"
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/irisdurable"
 	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
@@ -228,48 +228,16 @@ func orderingDigest(value string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// webhook.MessageContext.StableMessageIdentity로 대체하면 안 된다: 이 값은 webhook_inbox PK라
-// 업그레이드 간 불변이어야 하는데, 라이브러리 쪽은 반환 format을 안정 계약으로 보장하지 않는다.
+// StableMessageID는 SDK v3가 검증한 body messageId만 inbox PK로 사용한다.
 func StableMessageID(message *webhook.Message) (string, error) {
 	if message == nil || message.JSON == nil {
 		return "", ErrMissingMessageIdentity
 	}
 
-	if id := strings.TrimSpace(message.JSON.MessageID); id != "" {
-		return "message:" + id, nil
-	}
-
-	if id, room := strings.TrimSpace(message.JSON.ChatLogID), strings.TrimSpace(message.Room); id != "" && room != "" {
-		return "chatlog:" + room + ":" + id, nil
-	}
-
-	messageID, err := stableSourceMessageID(message)
-	if err != nil {
-		return "", fmt.Errorf("resolve source webhook identity: %w", err)
-	}
-
-	return messageID, nil
-}
-
-func stableSourceMessageID(message *webhook.Message) (string, error) {
-	payload := message.JSON
-	if payload.SourceLogID == nil || *payload.SourceLogID <= 0 {
+	id := strings.TrimSpace(message.JSON.MessageID)
+	if id == "" {
 		return "", ErrMissingMessageIdentity
 	}
 
-	generation := int64(0)
-
-	if payload.SourceGenerationID != nil {
-		generation = *payload.SourceGenerationID
-	}
-
-	if account := strings.TrimSpace(payload.SourceAccountID); account != "" {
-		return fmt.Sprintf("source:%s:%d:%d", account, generation, *payload.SourceLogID), nil
-	}
-
-	if room := strings.TrimSpace(message.Room); room != "" {
-		return fmt.Sprintf("source-room:%s:%d:%d", room, generation, *payload.SourceLogID), nil
-	}
-
-	return "", ErrMissingMessageIdentity
+	return "message:" + id, nil
 }

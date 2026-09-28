@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v2/iris"
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/iris"
+	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
@@ -316,20 +316,19 @@ func TestReplyClientRequestIDSeparatesStablePhasesAndOrdinals(t *testing.T) {
 	}
 }
 
-func TestIncomingMessageFromIrisPrefersChatIDOverRoomAlias(t *testing.T) {
+func TestIncomingMessageFromIrisUsesCanonicalRoom(t *testing.T) {
 	t.Parallel()
 
 	incoming := incomingMessageFromIris(&webhook.Message{
 		Msg:  testAskCommand,
-		Room: "room-alias",
+		Room: "18219201472247343",
 		JSON: &webhook.MessageJSON{
 			UserID: captureTestUserID,
-			ChatID: "18219201472247343",
 		},
 	})
 
 	if incoming.RoomID != "18219201472247343" {
-		t.Fatalf("RoomID = %q, want chat_id override", incoming.RoomID)
+		t.Fatalf("RoomID = %q, want canonical room", incoming.RoomID)
 	}
 }
 

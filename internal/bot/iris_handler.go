@@ -9,8 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/park285/iris-client-go/v2/iris"
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/iris"
+	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/irisroute"
@@ -126,7 +126,7 @@ func incomingMessageFromIris(msg *webhook.Message) types.IncomingMessage {
 		incoming.Route = strings.TrimSpace(msg.JSON.Route)
 	}
 
-	incoming.RoomID = msg.Room
+	incoming.RoomID = strings.TrimSpace(msg.Room)
 
 	if msg.Sender != nil {
 		incoming.SenderName = trimWebhookDisplayText(*msg.Sender)
@@ -134,10 +134,6 @@ func incomingMessageFromIris(msg *webhook.Message) types.IncomingMessage {
 
 	if msg.JSON == nil {
 		return incoming
-	}
-
-	if chatID := strings.TrimSpace(msg.JSON.ChatID); chatID != "" {
-		incoming.RoomID = chatID
 	}
 
 	incoming.UserID = strings.TrimSpace(msg.JSON.UserID)

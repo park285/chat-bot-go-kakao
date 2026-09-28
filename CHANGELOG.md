@@ -7,6 +7,20 @@
 
 ## 미출시
 
+## v6.0.0 - 2026-09-28
+
+### 호환성이 깨지는 변경
+
+- `iris-client-go/v3`의 필수 body `messageId`와 일치하는 `X-Iris-Message-Id`, `Msg`·`Room` 단일
+  필드, 문자열 멘션 `userId` 계약으로 이관합니다. inbox 식별자는 검증된 `messageId`로만 만듭니다.
+  SDK v2가 저장한 구 webhook JSON은 v3에서 거절되므로 Iris 생산자를 먼저 교체하고 이전 inbox의
+  활성 행을 모두 drain한 뒤 이 릴리스를 배포합니다.
+- type 2 참조 답장의 `src_attachment` URL 소비를 종료합니다. 양수 `srcLogId`의 `src_media`만
+  이미지 원본으로 쓰고, 원본 ID가 없는 type 2는 답장 텍스트를 보존하면서 기존 이미지 사용 불가
+  안내를 보냅니다. type 27·71의 `src_images`는 유지합니다.
+- `shared-go/v2`의 `openaipreset.Message` alias 대신 `llm.Message`를 사용합니다. 의존성은
+  `iris-client-go/v3.0.2`, `shared-go/v2.9.1`으로 올립니다.
+
 ## v5.0.0 - 2026-09-28
 
 ### 호환성이 깨지는 변경

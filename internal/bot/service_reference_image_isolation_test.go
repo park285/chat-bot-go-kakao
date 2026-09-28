@@ -55,6 +55,7 @@ func TestCanonicalOpenThreadSourceImageRoutesQuestionImage(t *testing.T) {
 	t.Parallel()
 
 	generator := &stubGenerator{reply: testActionAnswer}
+	mediaClient := &type18ServiceMediaClient{data: []byte("GIF89a referenced-image"), mimeType: "image/gif"}
 	svc := newTestService(
 		t,
 		&stubSessionStore{},
@@ -63,31 +64,36 @@ func TestCanonicalOpenThreadSourceImageRoutesQuestionImage(t *testing.T) {
 		&stubReplier{},
 		allowGuard{},
 		nil,
-		Options{},
+		Options{MediaClient: mediaClient},
 	)
 
-	const imageURL = "https://dn-m.talk.kakao.com/thread-source.jpg"
-
-	svc.downloadImageFn = func(_ context.Context, gotURL string) (*types.ImageDownloadResult, error) {
-		if gotURL != imageURL {
-			t.Fatalf("download URL = %q, want canonical thread source", gotURL)
-		}
-
-		return &types.ImageDownloadResult{Data: []byte(gotURL), MIMEType: testMIMEImageJPEG}, nil
+	svc.downloadImageFn = func(context.Context, string) (*types.ImageDownloadResult, error) {
+		return nil, errors.New("canonical source must use media broker")
 	}
+	generation := int64(0)
+	rawSourceLogID := int64(101)
+	sourceLogID := int64(202)
 
 	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
-		Text:        "!질문 이 이미지 보여?",
-		RoomID:      captureTestRoomID,
-		UserID:      captureTestUserID,
-		Type:        "1",
-		ThreadID:    captureTestThreadID,
-		ThreadScope: 3,
-		Attachment:  `{"src_type":"2","srcLogId":"` + captureTestThreadID + `","src_attachment":"{\"url\":\"` + imageURL + `\"}"}`,
+		Text:               "!질문 이 이미지 보여?",
+		RoomID:             "505",
+		UserID:             captureTestUserID,
+		Type:               "1",
+		ThreadID:           "303",
+		ThreadScope:        3,
+		ChatLogID:          "404",
+		MessageID:          "outer-referenced-type2",
+		SourceGenerationID: &generation,
+		RawSourceLogID:     &rawSourceLogID,
+		SourceLogID:        &sourceLogID,
+		Attachment:         `{"src_type":"2","srcLogId":"303","src_media":{"version":1,"type":"2","count":1,"items":[{"index":0}]}}`,
 	})
 
 	if generator.calls != 1 || len(generator.input.InputImages) != 1 {
 		t.Fatalf("canonical thread generation = calls:%d images:%d, want 1/1", generator.calls, len(generator.input.InputImages))
+	}
+	if mediaClient.calls != 1 {
+		t.Fatalf("media broker calls = %d, want 1", mediaClient.calls)
 	}
 
 	last := generator.input.Messages[len(generator.input.Messages)-1]

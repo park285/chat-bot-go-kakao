@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/park285/iris-client-go/v2/iris"
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/iris"
+	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/irisroute"
 )
@@ -47,7 +47,6 @@ func newKakaoFeedTestMessage(route, payload string) *webhook.Message {
 		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
 			Route:        route,
-			ChatID:       captureTestRoomID,
 			UserID:       captureTestUserID,
 			Type:         "0",
 			EventPayload: []byte(payload),
@@ -156,7 +155,7 @@ func TestKakaoFeedHandlerNonFeedMessagePassesThroughSamePointer(t *testing.T) {
 	msg := &webhook.Message{
 		Msg:  "!질문 hello",
 		Room: captureTestRoomID,
-		JSON: &webhook.MessageJSON{Route: irisroute.Primary, ChatID: captureTestRoomID, UserID: captureTestUserID, Type: "1"},
+		JSON: &webhook.MessageJSON{Route: irisroute.Primary, UserID: captureTestUserID, Type: "1"},
 	}
 
 	handler.HandleMessage(t.Context(), msg)
@@ -181,7 +180,7 @@ func TestKakaoFeedHandlerRawTypeZeroWithoutEventPayloadPassesThrough(t *testing.
 	msg := &webhook.Message{
 		Msg:  "님이 들어왔습니다.",
 		Room: captureTestRoomID,
-		JSON: &webhook.MessageJSON{Route: irisroute.Primary, ChatID: captureTestRoomID, UserID: captureTestUserID, Type: "0"},
+		JSON: &webhook.MessageJSON{Route: irisroute.Primary, UserID: captureTestUserID, Type: "0"},
 	}
 
 	handler.HandleMessage(t.Context(), msg)
@@ -207,7 +206,6 @@ func TestKakaoFeedHandlerMemberNicknameSemanticEventPassesThrough(t *testing.T) 
 		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
 			Route:        irisroute.Primary,
-			ChatID:       captureTestRoomID,
 			UserID:       captureTestUserID,
 			Type:         "0",
 			EventPayload: []byte(`{"type":"` + iris.EventTypeMemberNicknameUpdated + `","userId":"user-1","nickname":"새닉"}`),

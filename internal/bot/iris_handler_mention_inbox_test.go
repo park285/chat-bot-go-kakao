@@ -3,7 +3,7 @@ package bot
 import (
 	"testing"
 
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
@@ -18,11 +18,10 @@ func TestIncomingMessageFromIrisPreservesMentionInboxMetadata(t *testing.T) {
 	sender := " sender "
 	message := &webhook.Message{
 		Msg:    "hello",
-		Room:   "1",
+		Room:   "2",
 		Sender: &sender,
 		JSON: &webhook.MessageJSON{
 			Route:       " " + testObserverRoute + " ",
-			ChatID:      "2",
 			ChatLogID:   "200",
 			UserID:      mentionInboxTestTargetUserID,
 			ThreadID:    &threadID,
@@ -113,7 +112,6 @@ func TestIrisMessageHandlerObserverRouteStoresDirectImageWithoutPipeline(t *test
 		Room: roomID,
 		JSON: &webhook.MessageJSON{
 			Route:     testObserverRoute,
-			ChatID:    roomID,
 			ChatLogID: rootID,
 			UserID:    "observer-user",
 		},
@@ -185,7 +183,6 @@ func TestIrisMessageHandlerObserverRouteIgnoresInvalidDirectImage(t *testing.T) 
 				Room: roomID,
 				JSON: &webhook.MessageJSON{
 					Route:      testObserverRoute,
-					ChatID:     roomID,
 					ChatLogID:  rootID,
 					UserID:     "observer-user",
 					Type:       test.msgType,

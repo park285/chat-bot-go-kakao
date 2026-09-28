@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v2/webhook"
+	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
@@ -148,7 +148,6 @@ func durableWebhook(messageID string) *webhook.Message {
 		Room: "1",
 		JSON: &webhook.MessageJSON{
 			MessageID: messageID,
-			ChatID:    "1",
 			ChatLogID: "100",
 			UserID:    "sender",
 		},
