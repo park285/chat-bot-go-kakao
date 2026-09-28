@@ -50,7 +50,7 @@ func (m *contractAdmissionMetrics) ObserveEnqueueFailure() { m.failed++ }
 func serveAdmissionContractRequest(t *testing.T, handler http.Handler, invalidSignature bool) *httptest.ResponseRecorder {
 	t.Helper()
 
-	const body = `{"text":"!ask","room":"room","sender":"tester","userId":"user"}`
+	const body = `{"text":"!ask","room":"room","sender":"tester","userId":"user","messageId":"same-delivery"}`
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://contract.example"+webhook.PathWebhook, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")

@@ -204,7 +204,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	server := httptest.NewServer(app.routes())
 	defer server.Close()
 
-	webhookBody := `{"text":"!질문 hello","room":"room-live","sender":"user","userId":"user-live","threadId":"101"}`
+	webhookBody := `{"text":"!질문 hello","room":"room-live","sender":"user","userId":"user-live","threadId":"101","messageId":"mid-live-1"}`
 	reqBody := bytes.NewBufferString(webhookBody)
 	req, err := http.NewRequest(http.MethodPost, server.URL+webhook.PathWebhook, reqBody)
 	if err != nil {

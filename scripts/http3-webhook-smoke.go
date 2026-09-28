@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
+	jsonv2 "encoding/json/v2"
 	"flag"
 	"fmt"
 	"io"
@@ -31,15 +32,12 @@ func main() {
 	flag.StringVar(&caFile, "ca", "", "PEM CA file")
 	flag.StringVar(&serverName, "server-name", "", "TLS server name override")
 	flag.StringVar(&tokenEnv, "token-env", "IRIS_WEBHOOK_TOKEN", "environment variable containing X-Iris-Token")
-	flag.StringVar(&messageID, "message-id", "", "X-Iris-Message-Id value")
+	flag.StringVar(&messageID, "message-id", "", "optional X-Iris-Message-Id value; must match stdin JSON messageId")
 	flag.DurationVar(&timeout, "timeout", 20*time.Second, "request timeout")
 	flag.Parse()
 
 	if caFile == "" {
 		fatalf("-ca is required")
-	}
-	if messageID == "" {
-		messageID = fmt.Sprintf("chatbotgo-webhook-smoke-%d", time.Now().UnixNano())
 	}
 	token := strings.TrimSpace(os.Getenv(tokenEnv))
 	if token == "" {
@@ -53,6 +51,25 @@ func main() {
 	if len(bytes.TrimSpace(body)) == 0 {
 		fatalf("stdin JSON body is required")
 	}
+
+	var payload struct {
+		MessageID string `json:"messageId"`
+	}
+
+	if err := jsonv2.Unmarshal(body, &payload); err != nil {
+		fatalf("stdin must be valid JSON with a string messageId")
+	}
+
+	bodyMessageID := strings.TrimSpace(payload.MessageID)
+	if bodyMessageID == "" {
+		fatalf("stdin JSON messageId is required")
+	}
+
+	if messageID != "" && strings.TrimSpace(messageID) != bodyMessageID {
+		fatalf("-message-id must match stdin JSON messageId")
+	}
+
+	messageID = bodyMessageID
 
 	roots := x509.NewCertPool()
 	caPEM, err := os.ReadFile(caFile)
