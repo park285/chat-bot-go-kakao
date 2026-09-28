@@ -2,6 +2,7 @@ package dbmigrate_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -26,7 +27,12 @@ const inboxCutoverMigration = "0041_irisdurable_inbox.sql"
 // applyInboxCutover는 최근 종단 행을 보존한 채 0041 전환만 검증한다.
 func applyInboxCutover(t *testing.T, db *pgxpool.Pool) error {
 	t.Helper()
-	return dbmigrate.Apply(t.Context(), db, sharedmigrate.WithOnly(inboxCutoverMigration))
+
+	if err := dbmigrate.Apply(t.Context(), db, sharedmigrate.WithOnly(inboxCutoverMigration)); err != nil {
+		return fmt.Errorf("apply %s: %w", inboxCutoverMigration, err)
+	}
+
+	return nil
 }
 
 func setupBeforeInboxCutover(t *testing.T) *pgxpool.Pool {
