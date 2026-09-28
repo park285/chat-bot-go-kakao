@@ -338,6 +338,54 @@ def check_source_literals() -> list[Finding]:
     return findings
 
 
+# generic webhook inbox 행의 상태 전이는 shared-go irisdurable/pgstore가 소유한다. 이 저장소의 런타임
+# query 자산은 그 테이블을 읽을 수는 있지만 쓰지 않는다. schema 한정·따옴표 이름과 ONLY, MERGE도 쓰기로 본다.
+SHARED_OWNED_WRITE_RE = re.compile(
+    r"(?is)\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|MERGE\s+INTO)\s+(?:ONLY\s+)?"
+    r"(?:\"?public\"?\s*\.\s*)?\"?(?:iris_webhook_inbox|webhook_inbox)\b"
+)
+
+
+def strip_sql_comments(sql: str) -> str:
+    """`--`와 중첩 가능한 `/* */` 주석을 공백으로 바꾼다. 개행과 '...'/"..." 리터럴 내부는 보존한다."""
+    out: list[str] = []
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch in {"'", '"'}:
+            end = sql.find(ch, i + 1)
+            end = n if end < 0 else end + 1
+            out.append(sql[i:end])
+            i = end
+            continue
+        if sql.startswith("--", i):
+            end = sql.find("\n", i)
+            end = n if end < 0 else end
+            out.append(" " * (end - i))
+            i = end
+            continue
+        if sql.startswith("/*", i):
+            depth = 0
+            start = i
+            while i < n:
+                if sql.startswith("/*", i):
+                    depth += 1
+                    i += 2
+                elif sql.startswith("*/", i):
+                    depth -= 1
+                    i += 2
+                    if depth == 0:
+                        break
+                else:
+                    i += 1
+            out.append("".join("\n" if c == "\n" else " " for c in sql[start:i]))
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def check_sql_asset_locations() -> list[Finding]:
     findings: list[Finding] = []
     for path in sql_asset_files():
@@ -346,6 +394,17 @@ def check_sql_asset_locations() -> list[Finding]:
         if not allowed_sql_asset(path):
             findings.append(Finding(path, 1, "SQL asset is outside allowed locations", ""))
             continue
+        if "queries" in path.relative_to(ROOT).parts:
+            code = strip_sql_comments(text)
+            for match in SHARED_OWNED_WRITE_RE.finditer(code):
+                findings.append(
+                    Finding(
+                        path,
+                        line_number(code, match.start()),
+                        "runtime query asset writes a shared-go pgstore-owned table",
+                        excerpt(match.group(0)),
+                    )
+                )
         if "queries" in path.relative_to(ROOT).parts and DDL_RE.search(text) and not migration_command_asset(path):
             findings.append(Finding(path, 1, "runtime query asset contains DDL/operator SQL", excerpt(text)))
     return findings

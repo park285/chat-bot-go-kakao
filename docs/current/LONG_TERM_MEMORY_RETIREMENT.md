@@ -29,7 +29,7 @@ ChatBotGo worker profile은 이 계약 변경과 함께 `version: 2`를 사용�
 
 ```bash
 ./scripts/pre-commit-go-checks.sh
-PRE_PUSH_MODE=full ./scripts/ci/pre-push-gate.sh
+FULL_PRE_PUSH=true ./scripts/ci/pre-push-gate.sh
 ```
 
 ## 운영 적용과 rollback

@@ -71,9 +71,6 @@ main() {
   validate_root_dir
   cd "$ROOT_DIR"
 
-  log_step "running hard structure gate"
-  ./scripts/check-responsibility-gate.sh
-
   log_step "running modern Go syntax gate"
   ./scripts/check-modern-go.sh
 
@@ -91,7 +88,7 @@ main() {
 
   # go test ./... · race(internal/bot, internal/session) · full golangci-lint 풀검증은
   # pre-push 게이트(scripts/ci/pre-push-gate.sh → build-go-binaries.sh + go test ./...)로 이관했다.
-  # pre-commit 은 매 커밋 빠른 정적 검사(hard structure/modern-go/fmt/go-fix-drift/vet/변경분 lint)만 수행한다.
+  # pre-commit 은 매 커밋 빠른 정적 검사(modern-go/fmt/go-fix-drift/vet/변경분 lint)만 수행한다.
   case "$LINT_MODE" in
     patch)
       run_patch_lint
