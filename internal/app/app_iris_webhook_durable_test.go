@@ -100,6 +100,7 @@ func TestBuildIrisDurableWebhookHandlerRejectsMissingOrMismatchedBodyMessageID(t
 	t.Cleanup(valkeyEnv.cleanup)
 
 	handler := &durableTestHandler{admitted: make(chan *webhook.Message, 1)}
+
 	wh, err := buildIrisDurableWebhookHandler(
 		t.Context(),
 		slog.New(slog.DiscardHandler),

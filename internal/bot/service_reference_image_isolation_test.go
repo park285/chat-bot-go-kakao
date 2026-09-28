@@ -70,6 +70,7 @@ func TestCanonicalOpenThreadSourceImageRoutesQuestionImage(t *testing.T) {
 	svc.downloadImageFn = func(context.Context, string) (*types.ImageDownloadResult, error) {
 		return nil, errors.New("canonical source must use media broker")
 	}
+
 	generation := int64(0)
 	rawSourceLogID := int64(101)
 	sourceLogID := int64(202)
@@ -92,6 +93,7 @@ func TestCanonicalOpenThreadSourceImageRoutesQuestionImage(t *testing.T) {
 	if generator.calls != 1 || len(generator.input.InputImages) != 1 {
 		t.Fatalf("canonical thread generation = calls:%d images:%d, want 1/1", generator.calls, len(generator.input.InputImages))
 	}
+
 	if mediaClient.calls != 1 {
 		t.Fatalf("media broker calls = %d, want 1", mediaClient.calls)
 	}

@@ -52,6 +52,7 @@ func normalizeAdmission(message *webhook.Message) normalizedAdmission {
 	}
 
 	roomID := strings.TrimSpace(message.Room)
+
 	input.roomID, _ = CanonicalPositiveID(roomID)
 	input.sourceMessage, input.validMessageID = CanonicalPositiveID(payload.ChatLogID)
 	input.replyThreadID, input.validThread = replyThreadTarget(payload.ThreadID, payload.ThreadScope, input.sourceMessage, input.validMessageID)

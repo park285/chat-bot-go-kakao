@@ -23,6 +23,7 @@ const (
 
 func TestStableMessageIDUsesRequiredProducerIdentity(t *testing.T) {
 	message := &webhook.Message{Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: " mid-1 ", ChatLogID: "chat-1"}}
+
 	got, err := StableMessageID(message)
 	if err != nil {
 		t.Fatalf("StableMessageID() error = %v", err)

@@ -139,7 +139,7 @@ func applyReferencedCapabilityContext(
 }
 
 // applyReferencedImageContext는 marker가 없는 type 27·71의 src_images를 읽는다.
-// type 2는 src_media가 없으면 원본 이미지가 사용 불가능하므로 텍스트만 보존한다.
+// Type 2는 src_media가 없으면 원본 이미지가 사용 불가능하므로 텍스트만 보존한다.
 func applyReferencedImageContext(context referencedReplyContext, wire referencedReplyWire) referencedReplyContext {
 	if context.SourceType == "" {
 		return context
@@ -149,6 +149,7 @@ func applyReferencedImageContext(context referencedReplyContext, wire referenced
 
 	context.VisualDeclared = context.SourceType == "2" || context.SourceType == "27" || context.SourceType == "71"
 	context.Truncated = wire.SourceImagesTruncated
+
 	if context.SourceType == "2" {
 		context.Truncated = true
 
