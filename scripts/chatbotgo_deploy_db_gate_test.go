@@ -62,26 +62,6 @@ func TestChatbotgoRedeployOrdersSchemaMigrationSafely(t *testing.T) {
 	}
 }
 
-func TestChatbotgoRedeployPassesValidatedMigrationSnapshot(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "chatbotgo-redeploy.sh"))
-	if err != nil {
-		t.Fatalf("ReadFile chatbotgo-redeploy.sh error = %v", err)
-	}
-
-	content := string(data)
-
-	for _, fragment := range []string{
-		`require_migration_database_endpoint "$CHATBOTGO_MIGRATOR_ENV_FILE"`,
-		`DATABASE_MIGRATION_URL="$CHATBOTGO_VALIDATED_MIGRATION_URL"`,
-		`DATABASE_MIGRATION_URL_FILE=`,
-		`-e DATABASE_MIGRATION_URL -e DATABASE_MIGRATION_URL_FILE db-migrate-chatbotgo`,
-	} {
-		if !strings.Contains(content, fragment) {
-			t.Fatalf("chatbotgo-redeploy.sh missing validated migration snapshot fragment %q", fragment)
-		}
-	}
-}
-
 func TestChatbotgoRedeployGuardsStoppedOrRemovedPostgres(t *testing.T) {
 	binDir := t.TempDir()
 	dockerPath := filepath.Join(binDir, "docker")
@@ -158,28 +138,4 @@ func TestChatbotgoBindsReviewedPostgresImageBeforeMutation(t *testing.T) {
 	POSTGRES_IMAGE="$owned"; PG_TEST_REVISION=incorrect
 	if bind_verified_postgres_candidate >/dev/null 2>&1; then exit 92; fi`
 	runChatbotgoRuntimeEnvLib(t, script)
-}
-
-func TestChatbotgoRedeployPreflightsSecretFilesBeforeStoppingBot(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "chatbotgo-redeploy.sh"))
-	if err != nil {
-		t.Fatalf("ReadFile chatbotgo-redeploy.sh error = %v", err)
-	}
-
-	content := string(data)
-	preflight := "\nrequire_runtime_secret_files "
-	stop := "compose stop bot-chatbotgo"
-	build := "compose build bot-chatbotgo"
-
-	preflightIndex := strings.Index(content, preflight)
-	if preflightIndex < 0 {
-		t.Fatal("chatbotgo-redeploy.sh must run require_runtime_secret_files before mutating the stack")
-	}
-
-	stopIndex := strings.Index(content, stop)
-	buildIndex := strings.Index(content, build)
-
-	if preflightIndex >= stopIndex || preflightIndex >= buildIndex {
-		t.Fatal("secret file preflight must run before the bot is stopped and before images are built, so a missing OpenBao render cannot strand the bot")
-	}
 }

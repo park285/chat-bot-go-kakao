@@ -338,6 +338,13 @@ def check_source_literals() -> list[Finding]:
     return findings
 
 
+# generic webhook inbox 행의 상태 전이는 shared-go irisdurable/pgstore가 소유한다. 이 저장소의 런타임
+# query 자산은 그 테이블을 읽을 수는 있지만 쓰지 않는다.
+SHARED_OWNED_WRITE_RE = re.compile(
+    r"(?is)\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+\"?(?:iris_webhook_inbox|webhook_inbox)\b"
+)
+
+
 def check_sql_asset_locations() -> list[Finding]:
     findings: list[Finding] = []
     for path in sql_asset_files():
@@ -346,6 +353,8 @@ def check_sql_asset_locations() -> list[Finding]:
         if not allowed_sql_asset(path):
             findings.append(Finding(path, 1, "SQL asset is outside allowed locations", ""))
             continue
+        if "queries" in path.relative_to(ROOT).parts and SHARED_OWNED_WRITE_RE.search(text):
+            findings.append(Finding(path, 1, "runtime query asset writes a shared-go pgstore-owned table", excerpt(text)))
         if "queries" in path.relative_to(ROOT).parts and DDL_RE.search(text) and not migration_command_asset(path):
             findings.append(Finding(path, 1, "runtime query asset contains DDL/operator SQL", excerpt(text)))
     return findings

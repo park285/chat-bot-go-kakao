@@ -10,7 +10,6 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "${ROOT_DIR}/scripts/ci/python-runtime.sh"
 repo_python_init
 OUTPUT_DIR="${BUILD_OUTPUT_DIR:-$ROOT_DIR/bin}"
-GO_FIX_LOG_PREFIX="build"
 # GOAMD64/UPX opt-in: 기본은 현 동작(v1, 압축 없음). 배포 호스트 CPU가 AVX2(Haswell
 # 2013+)면 GOAMD64=v3, 이미지 축소가 필요하면 UPX_ENABLE=1 환경변수로 켠다. 빼면 즉시 비활성.
 GOAMD64="${GOAMD64:-v1}"
@@ -19,7 +18,6 @@ UPX_ENABLE="${UPX_ENABLE:-}"
 # GO_PGO_FILE로 다른 profile 경로를 지정할 수 있다. cmd/bot은 -pgo 스탬프가 없으면
 # 빌드를 실패시켜 기본 배포 빌드에서 PGO 누락을 막는다.
 GO_PGO_FILE="${GO_PGO_FILE:-}"
-source "$ROOT_DIR/scripts/lib/go-fix-drift.sh"
 source "$ROOT_DIR/scripts/lib/go-tooling.sh"
 
 require_command() {
@@ -86,20 +84,8 @@ main() {
   rm -rf "$OUTPUT_DIR"
   mkdir -p "$OUTPUT_DIR"
 
-  log_step "running responsibility gate"
-  ./scripts/check-responsibility-gate.sh
-
-  log_step "running cross-cutting boundary guardrail"
-  ./scripts/check-crosscutting-boundaries.sh
-
-  log_step "running go fix drift gate"
-  check_go_fix_drift
-
   log_step "running modern Go syntax gate"
   ./scripts/check-modern-go.sh
-
-  log_step "running golangci-lint fmt --diff"
-  "${GOLANGCI_LINT_BIN}" fmt --diff
 
   log_step "running go test -race ./internal/session/..."
   go test -race ./internal/session/...

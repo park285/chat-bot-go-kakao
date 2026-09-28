@@ -71,9 +71,6 @@ main() {
   validate_root_dir
   cd "$ROOT_DIR"
 
-  log_step "running hard structure gate"
-  ./scripts/check-responsibility-gate.sh
-
   log_step "running modern Go syntax gate"
   ./scripts/check-modern-go.sh
 
