@@ -46,6 +46,8 @@ provision_db_for_tests() {
 }
 
 bash scripts/check-release-version.sh
+# tracked Markdown 검사라 docs-only push에서도 건너뛰지 않는다.
+"${CI_PYTHON_BIN}" scripts/ci/check-document-identifiers.py
 
 if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
   provision_db_for_tests
@@ -57,11 +59,13 @@ if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
   exit 0
 fi
 
-# 정확한 push 범위에서 문서만 바뀌었으면 Go 검증을 건너뛴다. 범위를 모르거나 full이면 전부 실행한다.
+# 정확한 push 범위에서 문서만 바뀌었으면 Go 검증을 건너뛴다. docs/ 아래 코드(.go/.sh/.sql)는 문서로 보지 않는다.
+# 범위를 모르거나 full이면 전부 실행한다.
 if [[ "${FULL_PRE_PUSH:-false}" != "true" && -n "${BASE_SHA:-}" && -n "${HEAD_SHA:-}" ]]; then
   changed_files="$(git diff --name-only "${BASE_SHA}..${HEAD_SHA}")"
-  if [[ -n "${changed_files}" ]] \
-    && ! grep -vE '^(docs/|.*\.md$)' <<<"${changed_files}" >/dev/null; then
+  non_doc_files="$(grep -vE '^docs/|\.md$' <<<"${changed_files}" || true)"
+  docs_code_files="$(grep -E '^docs/.*\.(go|sh|sql)$' <<<"${changed_files}" || true)"
+  if [[ -n "${changed_files}" && -z "${non_doc_files}" && -z "${docs_code_files}" ]]; then
     echo "[pre-push] docs-only change detected; skipping Go gate"
     exit 0
   fi
@@ -194,7 +198,7 @@ bash scripts/check-db-access-policy.sh
 bash scripts/database_role_separation_contract_test.sh
 bash scripts/chatbotgo_topology_contract_test.sh
 
-# canonical build gate: responsibility/modern-go/race(session)/golangci-lint + 바이너리 빌드.
+# canonical build gate: modern-go/race(session)/golangci-lint + 바이너리 빌드.
 ./scripts/build-go-binaries.sh
 
 # NilAway는 전체 저장소와 test files를 포함해 blocking으로 실행한다.
