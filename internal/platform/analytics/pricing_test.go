@@ -9,6 +9,7 @@ import (
 const (
 	testOpenAIProvider      = "openai"
 	testLunaModel           = "gpt-6-luna"
+	testTerraModel          = "gpt-5.6-terra"
 	testSolModel            = "gpt-6.1-sol"
 	testGenerationOperation = "generation"
 	testSucceededOutcome    = "succeeded"
@@ -134,6 +135,7 @@ func TestEstimateOpenAICacheWriteInputRates(t *testing.T) {
 	}{
 		{"luna mixed cache", testLunaModel, 1000, 200, 300, 100, 139500},
 		{"sol mixed cache", testSolModel, 1000, 200, 300, 100, 2770000},
+		{"terra historical mixed cache", testTerraModel, 1000, 200, 300, 100, 2990000},
 		{"luna long context writes", testLunaModel, 272001, 200, 300, 100, 54454200},
 		{"sol long context writes", testSolModel, 272001, 200, 300, 100, 1089044000},
 		{"all cache writes", testSolModel, 1000, 0, 1000, 0, 2500000},
@@ -145,6 +147,37 @@ func TestEstimateOpenAICacheWriteInputRates(t *testing.T) {
 
 			if cost == nil || *cost != tc.want || !complete {
 				t.Fatalf("estimate = %v, %v; want %d, true", cost, complete, tc.want)
+			}
+		})
+	}
+}
+
+func TestEstimateUsesBillableSearchActionsAndActualTier(t *testing.T) {
+	base := Observation{Provider: testOpenAIProvider, Model: testSolModel, Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 30, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 1000, CachedInput: 200, CacheWrite: 300, Output: 100}, SearchRequests: 4}
+
+	for _, tc := range []struct {
+		name, tier string
+		billable   *int64
+		unknown    bool
+		want       int64
+		complete   bool
+	}{
+		{"two searches and two page operations", "default", new(int64(2)), false, 22770000, true},
+		{"page operations only", "default", new(int64(0)), false, 2770000, true},
+		{"fast token rates retain fixed search fee", "priority", new(int64(2)), false, 25540000, true},
+		{"flex token rates retain fixed search fee", "flex", new(int64(2)), false, 21385000, true},
+		{"historical action types unknown", "", nil, false, 2770000, false},
+		{"another tool remains unknown", "default", new(int64(2)), true, 22770000, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			observation := base
+
+			observation.Billing = Billing{ServiceTier: tc.tier, BillableSearchRequests: tc.billable}
+			observation.AdditionalCostUnknown = tc.unknown
+
+			cost, complete, _ := Estimate(observation)
+			if cost == nil || *cost != tc.want || complete != tc.complete {
+				t.Fatalf("estimate = %v, %v; want %d, %v", cost, complete, tc.want, tc.complete)
 			}
 		})
 	}

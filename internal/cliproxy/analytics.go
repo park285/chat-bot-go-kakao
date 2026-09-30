@@ -45,9 +45,14 @@ func (c *Client) observeCompletion(ctx context.Context, req *CompletionRequest, 
 	observation := analytics.Start(c.analyticsProvider(), c.resolvedModel(req), "", analytics.Operation(ctx, operation))
 
 	return func(result CompletionResult, resultErr error) {
+		if analyticsModel := strings.TrimSpace(result.Model); analyticsModel != "" {
+			observation.Model = analyticsModel
+		}
+
 		observation.SearchRequests = int64(result.WebSearchCalls)
-		observation.AdditionalCostUnknown = result.WebSearchCalls > 0
-		observation.Finish(ctx, c.recorder, observedUsage(result.Usage, false), resultErr)
+		observation.Billing = result.Billing
+		observation.AdditionalCostUnknown = result.AdditionalCostUnknown
+		observation.Finish(ctx, c.recorder, observedUsage(result.Usage, result.UsageReported), resultErr)
 	}
 }
 
@@ -65,6 +70,12 @@ func (c *Client) observeImage(ctx context.Context, req *ImageGenerationRequest, 
 
 		if result != nil {
 			usage = observedUsage(result.Usage, result.UsageReported)
+			observation.Billing = result.Billing
+			observation.AdditionalCostUnknown = result.Billing.Image == nil
+
+			if model := strings.TrimSpace(result.Model); model != "" {
+				observation.Model = model
+			}
 		}
 
 		observation.Finish(ctx, c.recorder, usage, resultErr)

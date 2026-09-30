@@ -39,9 +39,16 @@ func (r *Repository) persist(ctx context.Context, observation Observation) {
 	cost, complete, version := Estimate(observation)
 	u := observation.Usage
 
-	_, err := r.pool.Exec(ctx, recordSQL, observation.ID, observation.Provider, observation.Model, observation.Operation,
+	billing, err := jsonv2.Marshal(observation.Billing)
+	if err != nil {
+		r.recordingErrors.Add(1)
+
+		return
+	}
+
+	_, err = r.pool.Exec(ctx, recordSQL, observation.ID, observation.Provider, observation.Model, observation.Operation,
 		observation.StartedAt.UTC(), observation.Duration.Milliseconds(), observation.Outcome, u.Reported,
-		u.Input, u.Output, u.CachedInput, u.CacheWrite, u.ReasoningOutput, cost, complete, version, observation.SearchRequests)
+		u.Input, u.Output, u.CachedInput, u.CacheWrite, u.ReasoningOutput, cost, complete, version, observation.SearchRequests, string(billing))
 	if err != nil {
 		r.recordingErrors.Add(1)
 

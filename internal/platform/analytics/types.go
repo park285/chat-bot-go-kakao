@@ -20,6 +20,21 @@ type Usage struct {
 	ReasoningOutput int64
 }
 
+// Billing은 본문·주소·식별자 없이 공급자가 보고한 과금 근거만 보존합니다.
+// BillableSearchRequests가 nil이면 과거 검색 동작의 과금 여부를 확인하지 못한 상태입니다.
+type Billing struct {
+	ServiceTier            string      `json:"service_tier,omitempty"`
+	BillableSearchRequests *int64      `json:"billable_search_requests,omitempty"`
+	Image                  *ImageUsage `json:"image,omitempty"`
+}
+
+// ImageUsage는 직접 Images API가 보고한 입력 modality를 구분합니다.
+// Responses 이미지 도구의 보고되지 않은 캐시 사용량은 이 값으로 합성하지 않습니다.
+type ImageUsage struct {
+	TextInput  int64 `json:"text_input"`
+	ImageInput int64 `json:"image_input"`
+}
+
 // Observation은 개인정보·본문·endpoint 없이 한 업무 또는 공급자 호출의 결과를 표현합니다.
 type Observation struct {
 	ID                    string
@@ -31,6 +46,7 @@ type Observation struct {
 	Duration              time.Duration
 	Outcome               string
 	Usage                 Usage
+	Billing               Billing
 	SearchRequests        int64
 	AdditionalCostUnknown bool
 }
@@ -146,10 +162,26 @@ func valid(observation Observation) bool {
 		return false
 	}
 
+	if !observation.Billing.valid(observation.SearchRequests) {
+		return false
+	}
+
 	switch observation.Outcome {
 	case "succeeded", "failed", "canceled", "unknown":
 		return true
 	default:
 		return false
 	}
+}
+
+func (billing Billing) valid(searchRequests int64) bool {
+	if billing.BillableSearchRequests != nil && (*billing.BillableSearchRequests < 0 || *billing.BillableSearchRequests > searchRequests) {
+		return false
+	}
+
+	if billing.Image != nil && (billing.Image.TextInput < 0 || billing.Image.ImageInput < 0) {
+		return false
+	}
+
+	return billing.ServiceTier == "" || label(billing.ServiceTier)
 }

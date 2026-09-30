@@ -73,9 +73,12 @@ func streamPartialResult(state *sseStreamState) CompletionResult {
 	}
 
 	return CompletionResult{
-		Usage:          state.usage,
-		Model:          state.model,
-		WebSearchCalls: state.webSearchCalls,
-		Citations:      state.citations,
+		Usage:                 state.usage,
+		UsageReported:         state.usageReported,
+		Billing:               state.billing,
+		AdditionalCostUnknown: state.additionalCostUnknown,
+		Model:                 state.model,
+		WebSearchCalls:        state.webSearchCalls,
+		Citations:             state.citations,
 	}
 }

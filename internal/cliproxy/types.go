@@ -2,6 +2,8 @@ package cliproxy
 
 import (
 	"errors"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
 const responseToolTypeWebSearch = "web_search"
@@ -87,11 +89,14 @@ type TokenUsage struct {
 }
 
 type CompletionResult struct {
-	Text           string
-	Usage          TokenUsage
-	Model          string
-	WebSearchCalls int
-	Citations      CitationMetadata
+	Text                  string
+	Usage                 TokenUsage
+	UsageReported         bool
+	Billing               analytics.Billing
+	AdditionalCostUnknown bool
+	Model                 string
+	WebSearchCalls        int
+	Citations             CitationMetadata
 }
 
 type Citation struct {
@@ -125,6 +130,7 @@ type ImageGenerationInputImage struct {
 type ImageGenerationResult struct {
 	Usage         TokenUsage
 	UsageReported bool
+	Billing       analytics.Billing
 	Text          string
 	ImageData     []byte
 	MIMEType      string

@@ -13,6 +13,8 @@ import (
 
 	"github.com/openai/openai-go/v3/responses"
 	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
 const (
@@ -88,10 +90,11 @@ type responseCompletedEvent struct {
 }
 
 type responseCompletedResponse struct {
-	Model  string                              `json:"model"`
-	Status jsontext.Value                      `json:"status"`
-	Usage  responses.ResponseUsage             `json:"usage"`
-	Output []responses.ResponseOutputItemUnion `json:"output"`
+	Model       string                              `json:"model"`
+	Status      jsontext.Value                      `json:"status"`
+	Usage       *responses.ResponseUsage            `json:"usage"`
+	ServiceTier string                              `json:"service_tier"`
+	Output      []responses.ResponseOutputItemUnion `json:"output"`
 }
 
 type responseDeltaEvent struct {
@@ -108,16 +111,19 @@ const (
 )
 
 type sseStreamState struct {
-	buf            boundedTextAccumulator
-	usage          TokenUsage
-	model          string
-	webSearchCalls int
-	citations      CitationMetadata
-	terminalText   string
-	notified       bool
-	phase          sseStreamPhase
-	done           bool
-	failure        error
+	buf                   boundedTextAccumulator
+	usage                 TokenUsage
+	usageReported         bool
+	billing               analytics.Billing
+	additionalCostUnknown bool
+	model                 string
+	webSearchCalls        int
+	citations             CitationMetadata
+	terminalText          string
+	notified              bool
+	phase                 sseStreamPhase
+	done                  bool
+	failure               error
 }
 
 type sseEventBuffer struct {
@@ -217,6 +223,8 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 
 		return nil
 	case bareErrorEventType, "response.error", "response.failed", "response.incomplete":
+		captureFailureBilling(state, payload)
+
 		state.failure = fmt.Errorf("%w: %s", ErrStreamFailed, describeStreamFailure(effectiveType, payload))
 		state.phase = sseStreamFailed
 
@@ -303,6 +311,8 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 		return fmt.Errorf("validate response.completed: %w", ErrMalformedProviderEnvelope)
 	}
 
+	state.captureResponseBilling(event.Response)
+
 	if len(event.Response.Status) > 0 {
 		var status string
 
@@ -310,9 +320,6 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 			return fmt.Errorf("validate response.completed status: %w", ErrMalformedProviderEnvelope)
 		}
 	}
-
-	state.usage = tokenUsageFromPreset(openaipreset.UsageFromResponseUsage(&event.Response.Usage))
-	state.webSearchCalls = countCompletedWebSearchCalls(event.Response.Output)
 
 	completion := openaipreset.CompletionFromResponse(&responses.Response{Output: event.Response.Output}, state.model)
 	terminalText := strings.TrimSpace(completion.Text)
@@ -325,11 +332,33 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 
 	state.terminalText = terminalText
 
-	if completedModel := strings.TrimSpace(event.Response.Model); completedModel != "" {
-		state.model = completedModel
+	return nil
+}
+
+// 실패 응답에 사용량이 있으면 보존하되 실패 상태와 본문 검증은 바꾸지 않습니다.
+func captureFailureBilling(state *sseStreamState, payload string) {
+	var event responseCompletedEvent
+
+	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil || event.Response == nil {
+		return
 	}
 
-	return nil
+	state.captureResponseBilling(event.Response)
+
+	if event.Response.Output == nil {
+		state.additionalCostUnknown = true
+	}
+}
+
+func (state *sseStreamState) captureResponseBilling(response *responseCompletedResponse) {
+	state.usage = tokenUsageFromPreset(openaipreset.UsageFromResponseUsage(response.Usage))
+	state.usageReported = responseUsageReported(response.Usage)
+	state.webSearchCalls = countCompletedWebSearchCalls(response.Output)
+	state.billing, state.additionalCostUnknown = responseBilling(response.ServiceTier, response.Output)
+
+	if model := strings.TrimSpace(response.Model); model != "" {
+		state.model = model
+	}
 }
 
 func decodeOpaqueStreamEvent(_ *sseStreamState, payload string) error {

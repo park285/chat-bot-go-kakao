@@ -2,6 +2,7 @@ package cliproxy
 
 import (
 	"encoding/base64"
+	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -11,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/park285/shared-go/v2/pkg/httputil"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
 const (
@@ -21,9 +24,10 @@ const (
 
 type imageAPIResponse struct {
 	Usage *struct {
-		Input  int `json:"input_tokens"`
-		Output int `json:"output_tokens"`
-		Total  int `json:"total_tokens"`
+		Input        int            `json:"input_tokens"`
+		Output       int            `json:"output_tokens"`
+		Total        int            `json:"total_tokens"`
+		InputDetails jsontext.Value `json:"input_tokens_details"`
 	} `json:"usage"`
 	Data []struct {
 		B64JSON string `json:"b64_json"`
@@ -71,17 +75,34 @@ func decodeImageAPIResponse(body io.Reader, source *ImageGenerationRequest) (*Im
 
 	var usage TokenUsage
 
+	var billing analytics.Billing
+
 	if decoded.Usage != nil {
 		usage = TokenUsage{InputTokens: decoded.Usage.Input, OutputTokens: decoded.Usage.Output, TotalTokens: decoded.Usage.Total}
+		billing = directImageBilling(decoded.Usage.InputDetails)
 	}
 
 	return &ImageGenerationResult{
 		Usage:         usage,
 		UsageReported: decoded.Usage != nil,
+		Billing:       billing,
 		ImageData:     imageData,
 		MIMEType:      imageGenerationMIMEType(source.OutputFormat),
 		Model:         strings.TrimSpace(source.Model),
 	}, nil
+}
+
+func directImageBilling(raw jsontext.Value) analytics.Billing {
+	var details struct {
+		Text  *int64 `json:"text_tokens"`
+		Image *int64 `json:"image_tokens"`
+	}
+
+	if err := jsonv2.Unmarshal(raw, &details); err != nil || details.Text == nil || details.Image == nil {
+		return analytics.Billing{}
+	}
+
+	return analytics.Billing{Image: &analytics.ImageUsage{TextInput: *details.Text, ImageInput: *details.Image}}
 }
 
 func imageAPIProviderError(resp *http.Response, logger *slog.Logger, operation, logEvent string) error {

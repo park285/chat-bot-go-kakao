@@ -28,53 +28,15 @@ func newResponsesPreset(baseURL, apiKey, defaultModel string, httpClient *http.C
 	return client, nil
 }
 
-func (c *Client) completeOpenAIResponsesWithPreset(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
-	if c == nil {
-		return CompletionResult{}, errors.New("cliproxy client is nil")
-	}
-
-	if c.responsesPreset == nil {
-		if c.responsesPresetErr != nil {
-			return CompletionResult{}, fmt.Errorf("cliproxy responses preset unavailable: %w", c.responsesPresetErr)
-		}
-
-		return CompletionResult{}, errors.New("cliproxy responses preset unavailable")
-	}
-
-	presetReq := c.presetCompletionRequest(req)
-	run := func() (CompletionResult, error) {
-		response, err := c.responsesPreset.Complete(ctx, presetReq)
-		if err != nil {
-			return CompletionResult{}, fmt.Errorf("create completion response: %w", err)
-		}
-
-		output, err := validateCompletion(completionResultFromPreset(response))
-		if err != nil {
-			return CompletionResult{}, fmt.Errorf("validate completion response: %w", err)
-		}
-
-		return output, nil
-	}
-
-	breaker := c.breakerForRequest(req)
-	if breaker == nil {
-		output, err := run()
-		if err != nil {
-			return CompletionResult{}, fmt.Errorf("run completion response: %w", err)
-		}
-
-		return output, nil
-	}
-
-	output, err := breaker.execute(ctx, run)
-	if err != nil {
-		return CompletionResult{}, fmt.Errorf("execute completion breaker: %w", err)
-	}
-
-	return output, nil
-}
-
 func (c *Client) completeOpenAIResponsesDirect(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
+	if c == nil || c.openai == nil {
+		return CompletionResult{}, errors.New("cliproxy client unavailable")
+	}
+
+	if c.responsesPresetErr != nil {
+		return CompletionResult{}, fmt.Errorf("cliproxy responses preset unavailable: %w", c.responsesPresetErr)
+	}
+
 	resolvedModel := c.resolvedModel(req)
 
 	params, buildErr := c.buildResponseParams(req)
@@ -91,6 +53,8 @@ func (c *Client) completeOpenAIResponsesDirect(ctx context.Context, req *Complet
 		completion := completionResultFromPreset(openaipreset.CompletionFromResponse(response, resolvedModel))
 
 		completion.WebSearchCalls = countCompletedWebSearchCalls(response.Output)
+		completion.UsageReported = responseUsageReported(&response.Usage)
+		completion.Billing, completion.AdditionalCostUnknown = responseBilling(string(response.ServiceTier), response.Output)
 		completion.Citations = extractResponseCitations(response.Output, completion.Text)
 
 		output, err := validateCompletion(completion)

@@ -59,6 +59,7 @@ func TestManifestOrder(t *testing.T) {
 		"0041_irisdurable_inbox.sql",
 		"0042_revoke_public_session_binding_execute.sql",
 		"0043_drop_retired_webhook_inbox.sql",
+		"0044_admin_ai_billing.sql",
 	}
 
 	if len(got) != len(want) {

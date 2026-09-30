@@ -8,6 +8,9 @@ import (
 // openAIPrices는 조회 시 기존 unpriced 관측에도 사용하는 Standard 토큰 단가입니다.
 // https://developers.openai.com/api/docs/models/gpt-6-luna
 // https://developers.openai.com/api/docs/models/gpt-6.1-sol (2026-09-30 확인).
+// Terra는 2026-07-30 단가 인하 이후 가격을 적용합니다.
+// https://developers.openai.com/api/docs/models/gpt-5.6-terra
+// https://developers.openai.com/api/docs/changelog
 var openAIPrices = []struct {
 	Model            string    `json:"model"`
 	Since            time.Time `json:"since"`
@@ -18,11 +21,12 @@ var openAIPrices = []struct {
 	LongContextAbove int64     `json:"long_context_above"`
 	Version          string    `json:"version"`
 }{
+	{Model: "gpt-5.6-terra", Since: time.Date(2026, time.July, 30, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 200, CacheWrite: 2500, Output: 12000, LongContextAbove: 272000, Version: "openai-standard-2026-07-30"},
 	{Model: "gpt-6-luna", Since: time.Date(2026, time.September, 22, 0, 0, 0, 0, time.UTC), Input: 100, CachedInput: 10, CacheWrite: 125, Output: 500, LongContextAbove: 272000, Version: "openai-standard-2026-09-22"},
 	{Model: "gpt-6.1-sol", Since: time.Date(2026, time.September, 30, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 100, CacheWrite: 2500, Output: 10000, LongContextAbove: 272000, Version: "openai-standard-2026-09-30"},
 }
 
-// Estimate는 확인된 공식 가격표의 token 비용만 nanodollar로 계산합니다.
+// Estimate는 확인된 공식 가격표의 토큰·검색 비용을 nanodollar로 계산합니다.
 // Vertex: https://cloud.google.com/vertex-ai/generative-ai/pricing (2026-09-13 확인).
 // 검색·이미지 추가 요금과 공급자 미확인은 비용 0으로 취급하지 않습니다.
 func Estimate(observation Observation) (nanodollars *int64, complete bool, version string) {
@@ -30,9 +34,14 @@ func Estimate(observation Observation) (nanodollars *int64, complete bool, versi
 		return nil, false, "unpriced"
 	}
 
+	if observation.Billing.Image != nil {
+		return observation.estimateDirectImageCost()
+	}
+
 	input, cached, write, output, version := tokenRates(observation)
 
 	u := observation.Usage
+
 	if input == 0 || (write == 0 && u.CacheWrite != 0) || u.CacheWrite > u.Input-u.CachedInput {
 		return nil, false, "unpriced"
 	}
@@ -51,7 +60,58 @@ func Estimate(observation Observation) (nanodollars *int64, complete bool, versi
 		cost += part.quantity * part.rate
 	}
 
+	if observation.Provider == "openai" {
+		return observation.estimateOpenAIBilling(cost, version)
+	}
+
 	return &cost, observation.SearchRequests == 0 && !observation.AdditionalCostUnknown, version
+}
+
+func (observation Observation) estimateOpenAIBilling(cost int64, version string) (*int64, bool, string) {
+	multiplier, divisor := int64(1), int64(1)
+
+	switch observation.Billing.ServiceTier {
+	case "", "default", "standard":
+	case "priority", "fast":
+		multiplier = 2
+
+		version += "-" + observation.Billing.ServiceTier
+	case "flex", "batch":
+		divisor = 2
+
+		version += "-" + observation.Billing.ServiceTier
+	default:
+		return nil, false, "unpriced-tier"
+	}
+
+	if cost > math.MaxInt64/multiplier {
+		return nil, false, "overflow"
+	}
+
+	cost *= multiplier
+
+	// 저장 단위인 nanodollar보다 작은 절반 단위는 반올림합니다.
+	cost = cost/divisor + cost%divisor
+
+	complete := observation.SearchRequests == 0 && !observation.AdditionalCostUnknown
+
+	if billable := observation.Billing.BillableSearchRequests; billable != nil {
+		// web_search의 search 동작만 $10/1,000회이며 페이지 열기·본문 찾기는 제외합니다.
+		// https://developers.openai.com/api/docs/guides/tools-web-search
+		const searchNanodollars = int64(10000000)
+
+		if *billable > (math.MaxInt64-cost)/searchNanodollars {
+			return nil, false, "overflow"
+		}
+
+		cost += *billable * searchNanodollars
+
+		complete = !observation.AdditionalCostUnknown
+
+		version += "-search-v1"
+	}
+
+	return &cost, complete, version
 }
 
 func tokenRates(observation Observation) (input, cached, write, output int64, version string) {

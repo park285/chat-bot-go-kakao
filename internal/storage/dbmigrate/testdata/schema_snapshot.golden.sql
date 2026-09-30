@@ -39,6 +39,7 @@ admin_ai_observations.estimated_cost_nanousd bigint
 admin_ai_observations.cost_complete boolean NOT NULL
 admin_ai_observations.price_version text NOT NULL
 admin_ai_observations.search_requests bigint NOT NULL
+admin_ai_observations.billing jsonb NOT NULL DEFAULT '{}'::jsonb
 ai_usage_ledger.canonical_message_id text NOT NULL
 ai_usage_ledger.user_id text NOT NULL
 ai_usage_ledger.used_date date NOT NULL
@@ -189,6 +190,7 @@ user_preferences.updated_at timestamp with time zone NOT NULL DEFAULT now()
 user_preferences.thread_replies_enabled boolean NOT NULL DEFAULT true
 user_preferences.persona_id text NOT NULL DEFAULT ''::text
 == constraints ==
+admin_ai_observations.admin_ai_observations_billing_check CHECK ((jsonb_typeof(billing) = 'object'::text))
 admin_ai_observations.admin_ai_observations_cache_write_tokens_check CHECK ((cache_write_tokens >= 0))
 admin_ai_observations.admin_ai_observations_check CHECK (((cached_input_tokens >= 0) AND (cached_input_tokens <= input_tokens)))
 admin_ai_observations.admin_ai_observations_check1 CHECK (((reasoning_output_tokens >= 0) AND (reasoning_output_tokens <= output_tokens)))

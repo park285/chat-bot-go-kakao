@@ -12,7 +12,6 @@ import (
 	"github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/shared"
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
-	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
@@ -33,7 +32,6 @@ type Client struct {
 	streamOpenai       *openai.Client // 스트리밍 전용 클라이언트
 	streamHTTP         *http.Client
 	imagesHTTP         *http.Client
-	responsesPreset    *openaipreset.Client
 	responsesPresetErr error
 	baseURL            string
 	apiKey             string
@@ -89,7 +87,7 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64,
 		Transport: transport,
 	}
 	imagesHTTP := newImagesHTTPClient(transport, normalizedOpt.Timeout)
-	responsesPreset, responsesPresetErr := newResponsesPreset(normalizedBaseURL, strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), nonStreamHTTP, resolvedProvider)
+	_, responsesPresetErr := newResponsesPreset(normalizedBaseURL, strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), nonStreamHTTP, resolvedProvider)
 
 	return &Client{
 		recorder:           normalizedOpt.Recorder,
@@ -97,7 +95,6 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64,
 		streamOpenai:       &streamClient,
 		streamHTTP:         streamHTTP,
 		imagesHTTP:         imagesHTTP,
-		responsesPreset:    responsesPreset,
 		responsesPresetErr: responsesPresetErr,
 		baseURL:            normalizedBaseURL,
 		apiKey:             strings.TrimSpace(apiKey),
@@ -132,18 +129,9 @@ func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (observed
 		return output, nil
 	}
 
-	if hasCompletionInputImages(req) || (req != nil && (req.DisableRetries || req.RequireWebSearch)) {
-		output, err := c.completeOpenAIResponsesDirect(ctx, req)
-		if err != nil {
-			return output, fmt.Errorf("complete responses directly: %w", err)
-		}
-
-		return output, nil
-	}
-
-	output, err := c.completeOpenAIResponsesWithPreset(ctx, req)
+	output, err := c.completeOpenAIResponsesDirect(ctx, req)
 	if err != nil {
-		return CompletionResult{}, fmt.Errorf("complete responses with preset: %w", err)
+		return output, fmt.Errorf("complete responses directly: %w", err)
 	}
 
 	return output, nil
