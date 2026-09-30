@@ -1,11 +1,32 @@
-WITH scoped AS (
-    SELECT id, provider, model, operation, duration_ms, outcome, usage_reported,
-           input_tokens, output_tokens, cached_input_tokens, cache_write_tokens,
-           reasoning_output_tokens, estimated_cost_nanousd, cost_complete, search_requests,
-           CASE WHEN operation = 'request' THEN 'requests' ELSE 'calls' END AS kind,
-           date_bin(make_interval(secs => $3::double precision), started_at, '2000-01-01 UTC'::timestamptz) AS bucket
-    FROM admin_ai_observations
-    WHERE started_at >= $1 AND started_at < $2
+WITH prices AS (
+    SELECT * FROM jsonb_to_recordset($4::jsonb) AS price(
+        model text, since timestamptz, input bigint, cached_input bigint,
+        output bigint, long_context_above bigint, version text
+    )
+), scoped AS (
+    SELECT o.id, o.provider, o.model, o.operation, o.duration_ms, o.outcome, o.usage_reported,
+           o.input_tokens, o.output_tokens, o.cached_input_tokens, o.cache_write_tokens,
+           o.reasoning_output_tokens,
+           coalesce(o.estimated_cost_nanousd,
+                    CASE WHEN estimate.cost <= 9223372036854775807 THEN estimate.cost END) AS estimated_cost_nanousd,
+           o.cost_complete OR coalesce(estimate.cost <= 9223372036854775807 AND o.search_requests = 0, false) AS cost_complete,
+           o.search_requests,
+           CASE WHEN o.operation = 'request' THEN 'requests' ELSE 'calls' END AS kind,
+           date_bin(make_interval(secs => $3::double precision), o.started_at, '2000-01-01 UTC'::timestamptz) AS bucket
+    FROM admin_ai_observations o
+    -- 저장된 가격은 보존하고 기존 미계산 텍스트 호출만 조회 시 계산합니다.
+    LEFT JOIN prices p ON o.provider = 'openai' AND o.model = p.model AND o.started_at >= p.since
+        AND o.estimated_cost_nanousd IS NULL AND o.price_version = 'unpriced'
+        AND o.usage_reported AND o.cache_write_tokens = 0
+        AND o.operation IN ('generation', 'generation_stream', 'grounding', 'context_memory')
+    LEFT JOIN LATERAL (
+        SELECT ((o.input_tokens - o.cached_input_tokens)::numeric * p.input
+                + o.cached_input_tokens::numeric * p.cached_input)
+                   * CASE WHEN o.input_tokens > p.long_context_above THEN 2 ELSE 1 END
+               + o.output_tokens::numeric * p.output
+                   * CASE WHEN o.input_tokens > p.long_context_above THEN 1.5 ELSE 1 END AS cost
+    ) estimate ON true
+    WHERE o.started_at >= $1 AND o.started_at < $2
 ), aggregates AS (
     SELECT kind, bucket, provider, model, operation,
            CASE WHEN grouping(bucket) = 0 THEN 'series'

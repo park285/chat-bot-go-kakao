@@ -93,6 +93,13 @@ func (g *StructuredPatchGenerator) GeneratePatch(ctx context.Context, input Patc
 		return memtypes.Patch{}, fmt.Errorf("create patch generation protection: %w", err)
 	}
 
+	effort := "none"
+
+	if g.model == "gpt-6.1-sol" {
+		// Sol 6.1은 none을 지원하지 않아 최소 지원 추론 레벨을 사용합니다.
+		effort = "low"
+	}
+
 	req := CompletionRequest{
 		Model: g.model,
 		Messages: []Message{
@@ -105,7 +112,7 @@ func (g *StructuredPatchGenerator) GeneratePatch(ctx context.Context, input Patc
 			Schema: append(jsontext.Value(nil), g.schema...),
 			Strict: true,
 		},
-		ReasoningEffort: "none",
+		ReasoningEffort: effort,
 	}
 
 	cctx, cancel := context.WithTimeout(ctx, g.timeout)

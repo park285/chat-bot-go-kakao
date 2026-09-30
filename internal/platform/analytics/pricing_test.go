@@ -6,8 +6,16 @@ import (
 	"time"
 )
 
+const (
+	testOpenAIProvider      = "openai"
+	testLunaModel           = "gpt-6-luna"
+	testSolModel            = "gpt-6.1-sol"
+	testGenerationOperation = "generation"
+	testSucceededOutcome    = "succeeded"
+)
+
 func TestEstimatePreservesCacheAndReasoningSubsets(t *testing.T) {
-	observation := Observation{Provider: "vertex", Model: "gemini-3.8-flash", Region: "global", Operation: "generation", StartedAt: time.Date(2026, time.September, 14, 0, 0, 0, 0, time.UTC), Outcome: "succeeded", Usage: Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}}
+	observation := Observation{Provider: "vertex", Model: "gemini-3.8-flash", Region: "global", Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 14, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}}
 	cost, complete, version := Estimate(observation)
 
 	if cost == nil || *cost != 990000 || !complete || version != "vertex-global-2026-09-13" {
@@ -23,7 +31,7 @@ func TestEstimatePreservesCacheAndReasoningSubsets(t *testing.T) {
 }
 
 func TestEstimateDoesNotInventMissingOrAdditionalCosts(t *testing.T) {
-	base := Observation{Provider: "vertex", Model: "gemini-3.8-flash", Region: "global", Operation: "generation", StartedAt: time.Date(2026, time.September, 14, 0, 0, 0, 0, time.UTC), Outcome: "succeeded", Usage: Usage{Reported: true, Input: 100}}
+	base := Observation{Provider: "vertex", Model: "gemini-3.8-flash", Region: "global", Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 14, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 100}}
 
 	for _, mutate := range []func(*Observation){
 		func(o *Observation) { o.Provider = "cliproxy" },
@@ -43,6 +51,75 @@ func TestEstimateDoesNotInventMissingOrAdditionalCosts(t *testing.T) {
 	base.SearchRequests = 1
 	if cost, complete, _ := Estimate(base); cost == nil || complete {
 		t.Fatal("search must retain known token subtotal and unknown additional cost")
+	}
+}
+
+func TestEstimateOpenAIStandardTokens(t *testing.T) {
+	for _, tc := range []struct {
+		name, model string
+		input       int64
+		cached      int64
+		output      int64
+		want        int64
+		version     string
+	}{
+		{"luna cached and reasoning subsets", testLunaModel, 1000, 200, 100, 132000, "openai-standard-2026-09-22"},
+		{"sol cached and reasoning subsets", testSolModel, 1000, 200, 100, 2620000, "openai-standard-2026-09-30"},
+		{"luna context boundary", testLunaModel, 272000, 200, 100, 27232000, "openai-standard-2026-09-22"},
+		{"luna long context", testLunaModel, 272001, 200, 100, 54439200, "openai-standard-2026-09-22"},
+		{"sol long context", testSolModel, 272001, 200, 100, 1088744000, "openai-standard-2026-09-30"},
+		{"all cached input", testSolModel, 1000, 1000, 0, 100000, "openai-standard-2026-09-30"},
+		{"reported zero usage", testSolModel, 0, 0, 0, 0, "openai-standard-2026-09-30"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			observation := Observation{Provider: testOpenAIProvider, Model: tc.model, Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 30, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: tc.input, CachedInput: tc.cached, Output: tc.output, ReasoningOutput: tc.output}}
+			cost, complete, version := Estimate(observation)
+
+			if cost == nil || *cost != tc.want || !complete || version != tc.version {
+				t.Fatalf("estimate = %v, %v, %s; want %d, true, %s", cost, complete, version, tc.want, tc.version)
+			}
+		})
+	}
+}
+
+func TestEstimateOpenAIPreservesUnknownCosts(t *testing.T) {
+	base := Observation{Provider: testOpenAIProvider, Model: testSolModel, Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 30, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 1000}}
+
+	for _, tc := range []struct {
+		name   string
+		mutate func(*Observation)
+	}{
+		{"unknown upstream", func(o *Observation) { o.Provider = "openai_compatible" }},
+		{"unknown model", func(o *Observation) { o.Model = "gpt-6.1-sol-unknown" }},
+		{"regional pricing", func(o *Observation) { o.Region = "eu" }},
+		{"before verified pricing", func(o *Observation) { o.StartedAt = o.StartedAt.Add(-time.Second) }},
+		{"missing usage", func(o *Observation) { o.Usage.Reported = false }},
+		{"unknown cache writes", func(o *Observation) { o.Usage.CacheWrite = 1 }},
+		{"invalid cached subset", func(o *Observation) { o.Usage.CachedInput = 1001 }},
+		{"overflow", func(o *Observation) { o.Usage.Input = math.MaxInt64 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			observation := base
+			tc.mutate(&observation)
+
+			if cost, complete, _ := Estimate(observation); cost != nil || complete {
+				t.Fatalf("unknown estimate = %v, %v", cost, complete)
+			}
+		})
+	}
+
+	for _, withSearch := range []bool{false, true} {
+		observation := base
+
+		observation.AdditionalCostUnknown = true
+
+		if withSearch {
+			observation.SearchRequests = 2
+		}
+
+		if cost, complete, _ := Estimate(observation); cost == nil || *cost != 2000000 || complete {
+			t.Fatalf("partial estimate = %v, %v", cost, complete)
+		}
 	}
 }
 

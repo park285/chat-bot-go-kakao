@@ -315,11 +315,11 @@ func seedObservations(t *testing.T, repo *Repository, now time.Time) Observation
 	var first Observation
 
 	for i := range 20 {
-		o := Start("vertex", "gemini-3.8-flash", "global", "generation")
+		o := Start("vertex", "gemini-3.8-flash", "global", testGenerationOperation)
 
 		o.StartedAt = now.Add(-time.Hour)
 		o.Duration = time.Duration(i+1) * time.Millisecond
-		o.Outcome = "succeeded"
+		o.Outcome = testSucceededOutcome
 		o.Usage = Usage{Reported: true, Input: 1000, Output: 100, CachedInput: 200, ReasoningOutput: 20}
 
 		if i == 0 {

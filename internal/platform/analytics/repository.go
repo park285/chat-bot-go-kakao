@@ -70,7 +70,12 @@ func (r *Repository) Read(ctx context.Context, window string) (Snapshot, error) 
 
 	var raw []byte
 
-	if err := r.pool.QueryRow(ctx, readSQL, from, now, int64(bucket.Seconds())).Scan(&raw); err != nil {
+	prices, err := jsonv2.Marshal(openAIPrices)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("encode analytics prices: %w", err)
+	}
+
+	if err := r.pool.QueryRow(ctx, readSQL, from, now, int64(bucket.Seconds()), string(prices)).Scan(&raw); err != nil {
 		return Snapshot{}, fmt.Errorf("read admin analytics: %w", err)
 	}
 

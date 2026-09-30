@@ -157,6 +157,21 @@ func TestStructuredPatchGeneratorKeepsSnapshotsAndTurnsInUserLayer(t *testing.T)
 	}
 }
 
+func TestStructuredPatchGeneratorUsesSupportedSolReasoningEffort(t *testing.T) {
+	t.Parallel()
+
+	client := &stubCompletionClient{}
+	generator := NewStructuredPatchGenerator(client, EmbeddedPromptRenderer{}, "gpt-6.1-sol", time.Second, PatchSchemaJSON)
+
+	if _, err := generator.GeneratePatch(t.Context(), PatchGenInput{}); err != nil {
+		t.Fatalf("GeneratePatch() error = %v", err)
+	}
+
+	if client.req.Model != "gpt-6.1-sol" || client.req.ReasoningEffort != "low" {
+		t.Fatalf("CompletionRequest = %#v, want Sol 6.1 with low reasoning", client.req)
+	}
+}
+
 func TestStructuredPatchGeneratorGeneratePatchDefensivelyCopiesSchema(t *testing.T) {
 	t.Parallel()
 
