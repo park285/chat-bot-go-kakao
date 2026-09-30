@@ -1,5 +1,6 @@
 WITH prices AS (
-    SELECT * FROM jsonb_to_recordset($4::jsonb) AS price(
+    SELECT model, since, input, cached_input, cache_write, output, long_context_above, version
+    FROM jsonb_to_recordset($4::jsonb) AS price(
         model text, since timestamptz, input bigint, cached_input bigint, cache_write bigint,
         output bigint, long_context_above bigint, version text
     )
