@@ -10,6 +10,7 @@ import (
 )
 
 // Usage는 공급자가 보고한 token 수입니다. CachedInput과 ReasoningOutput은 각 합계의 부분집합입니다.
+// OpenAI의 CacheWrite도 CachedInput과 겹치지 않는 Input의 부분집합입니다.
 type Usage struct {
 	Reported        bool
 	Input           int64

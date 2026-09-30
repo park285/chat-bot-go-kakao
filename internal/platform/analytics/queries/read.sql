@@ -1,6 +1,6 @@
 WITH prices AS (
     SELECT * FROM jsonb_to_recordset($4::jsonb) AS price(
-        model text, since timestamptz, input bigint, cached_input bigint,
+        model text, since timestamptz, input bigint, cached_input bigint, cache_write bigint,
         output bigint, long_context_above bigint, version text
     )
 ), scoped AS (
@@ -17,11 +17,12 @@ WITH prices AS (
     -- 저장된 가격은 보존하고 기존 미계산 텍스트 호출만 조회 시 계산합니다.
     LEFT JOIN prices p ON o.provider = 'openai' AND o.model = p.model AND o.started_at >= p.since
         AND o.estimated_cost_nanousd IS NULL AND o.price_version = 'unpriced'
-        AND o.usage_reported AND o.cache_write_tokens = 0
+        AND o.usage_reported AND o.cache_write_tokens <= o.input_tokens - o.cached_input_tokens
         AND o.operation IN ('generation', 'generation_stream', 'grounding', 'context_memory')
     LEFT JOIN LATERAL (
-        SELECT ((o.input_tokens - o.cached_input_tokens)::numeric * p.input
-                + o.cached_input_tokens::numeric * p.cached_input)
+        SELECT ((o.input_tokens - o.cached_input_tokens - o.cache_write_tokens)::numeric * p.input
+                + o.cached_input_tokens::numeric * p.cached_input
+                + o.cache_write_tokens::numeric * p.cache_write)
                    * CASE WHEN o.input_tokens > p.long_context_above THEN 2 ELSE 1 END
                + o.output_tokens::numeric * p.output
                    * CASE WHEN o.input_tokens > p.long_context_above THEN 1.5 ELSE 1 END AS cost

@@ -94,7 +94,7 @@ func TestEstimateOpenAIPreservesUnknownCosts(t *testing.T) {
 		{"regional pricing", func(o *Observation) { o.Region = "eu" }},
 		{"before verified pricing", func(o *Observation) { o.StartedAt = o.StartedAt.Add(-time.Second) }},
 		{"missing usage", func(o *Observation) { o.Usage.Reported = false }},
-		{"unknown cache writes", func(o *Observation) { o.Usage.CacheWrite = 1 }},
+		{"invalid cache write subset", func(o *Observation) { o.Usage.CacheWrite = 1001 }},
 		{"invalid cached subset", func(o *Observation) { o.Usage.CachedInput = 1001 }},
 		{"overflow", func(o *Observation) { o.Usage.Input = math.MaxInt64 }},
 	} {
@@ -120,6 +120,33 @@ func TestEstimateOpenAIPreservesUnknownCosts(t *testing.T) {
 		if cost, complete, _ := Estimate(observation); cost == nil || *cost != 2000000 || complete {
 			t.Fatalf("partial estimate = %v, %v", cost, complete)
 		}
+	}
+}
+
+func TestEstimateOpenAICacheWriteInputRates(t *testing.T) {
+	for _, tc := range []struct {
+		name, model string
+		input       int64
+		cached      int64
+		write       int64
+		output      int64
+		want        int64
+	}{
+		{"luna mixed cache", testLunaModel, 1000, 200, 300, 100, 139500},
+		{"sol mixed cache", testSolModel, 1000, 200, 300, 100, 2770000},
+		{"luna long context writes", testLunaModel, 272001, 200, 300, 100, 54454200},
+		{"sol long context writes", testSolModel, 272001, 200, 300, 100, 1089044000},
+		{"all cache writes", testSolModel, 1000, 0, 1000, 0, 2500000},
+		{"recent stream with cache writes", testLunaModel, 75897, 0, 6166, 8277, 11882350},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			observation := Observation{Provider: testOpenAIProvider, Model: tc.model, Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 30, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: tc.input, CachedInput: tc.cached, CacheWrite: tc.write, Output: tc.output, ReasoningOutput: tc.output}}
+			cost, complete, _ := Estimate(observation)
+
+			if cost == nil || *cost != tc.want || !complete {
+				t.Fatalf("estimate = %v, %v; want %d, true", cost, complete, tc.want)
+			}
+		})
 	}
 }
 

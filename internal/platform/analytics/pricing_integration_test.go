@@ -28,7 +28,7 @@ func TestOpenAICostAggregationPreservesHistoricalObservationsIntegration(t *test
 	}
 
 	// 확인된 네 호출의 토큰 비용만 합산하고 검색이 있는 두 건은 부분 비용을 유지합니다.
-	if value.Calls.Count != 9 || value.Calls.CostComplete != 2 || value.Calls.EstimatedCostUSD == nil || *value.Calls.EstimatedCostUSD != "1.1459352000000000" || value.Calls.SearchRequests != 3 {
+	if value.Calls.Count != 9 || value.Calls.CostComplete != 2 || value.Calls.EstimatedCostUSD == nil || *value.Calls.EstimatedCostUSD != "1.1459427000000000" || value.Calls.SearchRequests != 3 {
 		t.Fatalf("calls = %+v", value.Calls)
 	}
 
@@ -52,14 +52,14 @@ func seedOpenAIPricingObservations(t *testing.T, repo *Repository, now time.Time
 		search                     int64
 		historical                 bool
 	}{
-		{testLunaModel, testOpenAIProvider, testGenerationOperation, Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}, 0, true},
+		{testLunaModel, testOpenAIProvider, testGenerationOperation, Usage{Reported: true, Input: 1000, CachedInput: 200, CacheWrite: 300, Output: 100, ReasoningOutput: 70}, 0, true},
 		{testLunaModel, testOpenAIProvider, "generation_stream", Usage{Reported: true, Input: 272001, CachedInput: 200, Output: 100}, 2, true},
 		{testSolModel, testOpenAIProvider, testGenerationOperation, Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100}, 0, false},
 		{testSolModel, testOpenAIProvider, "generation_stream", Usage{Reported: true, Input: 272001, CachedInput: 200, Output: 100}, 1, true},
 		{testLunaModel, testOpenAIProvider, testGenerationOperation, Usage{}, 0, true},
 		{testLunaModel, "openai_compatible", testGenerationOperation, Usage{Reported: true, Input: 1000}, 0, true},
 		{testLunaModel, testOpenAIProvider, "image_generation", Usage{Reported: true, Input: 1000}, 0, true},
-		{testLunaModel, testOpenAIProvider, testGenerationOperation, Usage{Reported: true, Input: 1000, CacheWrite: 1}, 0, true},
+		{testLunaModel, testOpenAIProvider, testGenerationOperation, Usage{Reported: true, Input: 1000, CacheWrite: 1001}, 0, true},
 		{testLunaModel, testOpenAIProvider, testGenerationOperation, Usage{Reported: true, Input: math.MaxInt64/200 + 1}, 0, true},
 	} {
 		observation := Start(tc.provider, tc.model, "", tc.operation)
