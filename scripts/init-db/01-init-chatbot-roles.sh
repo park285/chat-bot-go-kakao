@@ -69,6 +69,7 @@ psql -v ON_ERROR_STOP=1 \
 SELECT format('REASSIGN OWNED BY %I TO %I', :'chatbot_user', :'chatbot_migrator_user') \gexec
 SELECT format('ALTER SCHEMA public OWNER TO %I', :'chatbot_migrator_user') \gexec
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+SELECT format('REVOKE CREATE ON SCHEMA public FROM %I', :'chatbot_user') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), :'chatbot_user') \gexec
 SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'chatbot_user') \gexec
 SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', :'chatbot_user') \gexec

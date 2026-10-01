@@ -42,6 +42,10 @@ func TestDatabaseRolesSeparateMigrationDDLFromRuntimeDML(t *testing.T) {
 		t.Fatalf("assign legacy runtime owner: %v", err)
 	}
 
+	if _, err := admin.Exec(ctx, "GRANT CREATE ON SCHEMA public TO "+pgx.Identifier{runtimeRole}.Sanitize()); err != nil {
+		t.Fatalf("grant legacy runtime schema creation: %v", err)
+	}
+
 	runDatabaseRoleInitScript(t, tempDSN, runtimeRole, migratorRole, exporterRole, credential)
 	assertDatabaseRoleOwnership(t, admin, migratorRole)
 	assertDatabaseRolePermissions(t, tempDSN, runtimeRole, migratorRole, credential)
