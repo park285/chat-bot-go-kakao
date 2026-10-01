@@ -70,6 +70,21 @@ SELECT format('REASSIGN OWNED BY %I TO %I', :'chatbot_user', :'chatbot_migrator_
 SELECT format('ALTER SCHEMA public OWNER TO %I', :'chatbot_migrator_user') \gexec
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 SELECT format('REVOKE CREATE ON SCHEMA public FROM %I', :'chatbot_user') \gexec
+SELECT format('REVOKE CREATE ON DATABASE %I FROM %I', current_database(), :'chatbot_user') \gexec
+
+-- 기존 membership/PUBLIC 권한은 임의로 회수하지 않고, 남은 DDL 권한이 있으면 배포를 거부한다.
+SELECT set_config('chatbotgo.runtime_role', :'chatbot_user', false);
+SELECT set_config('chatbotgo.migrator_role', :'chatbot_migrator_user', false);
+DO $policy$
+BEGIN
+  IF has_database_privilege(current_setting('chatbotgo.runtime_role'), current_database(), 'CREATE')
+    OR has_schema_privilege(current_setting('chatbotgo.runtime_role'), 'public', 'CREATE')
+    OR pg_has_role(current_setting('chatbotgo.runtime_role'), current_setting('chatbotgo.migrator_role'), 'SET') THEN
+    RAISE EXCEPTION 'runtime role retains CREATE or migrator SET ROLE authority; review inherited or PUBLIC grants';
+  END IF;
+END
+$policy$;
+
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), :'chatbot_user') \gexec
 SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'chatbot_user') \gexec
 SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', :'chatbot_user') \gexec

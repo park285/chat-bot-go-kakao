@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/responses"
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
@@ -47,6 +48,20 @@ func (c *Client) completeOpenAIResponsesDirect(ctx context.Context, req *Complet
 	run := func() (CompletionResult, error) {
 		response, err := c.openai.Responses.New(ctx, params, completionRequestOptions(req)...)
 		if err != nil {
+			if apiErr, ok := errors.AsType[*openai.Error](err); ok && apiErr != nil {
+				providerErr := contentFreeProviderStatusError("completion response", apiErr.StatusCode)
+				applyProviderErrorMeta(providerErr, providerErrorMeta{
+					Code:  sanitizeProviderErrorToken(apiErr.Code),
+					Type:  sanitizeProviderErrorToken(apiErr.Type),
+					Param: sanitizeProviderErrorToken(apiErr.Param),
+				})
+				if apiErr.Response != nil {
+					providerErr.requestID = sanitizeProviderErrorToken(apiErr.Response.Header.Get("X-Request-Id"))
+				}
+
+				err = providerErr
+			}
+
 			return CompletionResult{}, fmt.Errorf("create completion response: %w", err)
 		}
 

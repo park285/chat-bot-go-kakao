@@ -3,6 +3,7 @@ package scripts
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
@@ -31,7 +32,10 @@ func TestDatabaseRolesSeparateMigrationDDLFromRuntimeDML(t *testing.T) {
 
 	admin, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
 	ctx := t.Context()
-	runDatabaseRoleInitScript(t, tempDSN, runtimeRole, migratorRole, exporterRole, credential)
+
+	if output, err := runDatabaseRoleInitScript(t, tempDSN, runtimeRole, migratorRole, exporterRole, credential); err != nil {
+		t.Fatalf("apply database role init script: %v\n%s", err, output)
+	}
 
 	legacyTable := pgx.Identifier{"public", "legacy_runtime_owned"}.Sanitize()
 	if _, err := admin.Exec(ctx, "CREATE TABLE "+legacyTable+" (id bigint PRIMARY KEY)"); err != nil {
@@ -46,9 +50,62 @@ func TestDatabaseRolesSeparateMigrationDDLFromRuntimeDML(t *testing.T) {
 		t.Fatalf("grant legacy runtime schema creation: %v", err)
 	}
 
-	runDatabaseRoleInitScript(t, tempDSN, runtimeRole, migratorRole, exporterRole, credential)
+	if _, err := admin.Exec(ctx, "GRANT CREATE ON DATABASE "+pgx.Identifier{admin.Config().ConnConfig.Database}.Sanitize()+" TO "+pgx.Identifier{runtimeRole}.Sanitize()); err != nil {
+		t.Fatalf("grant legacy runtime database creation: %v", err)
+	}
+
+	if output, err := runDatabaseRoleInitScript(t, tempDSN, runtimeRole, migratorRole, exporterRole, credential); err != nil {
+		t.Fatalf("reapply database role init script: %v\n%s", err, output)
+	}
+
 	assertDatabaseRoleOwnership(t, admin, migratorRole)
 	assertDatabaseRolePermissions(t, tempDSN, runtimeRole, migratorRole, credential)
+}
+
+func TestDatabaseRoleInitRejectsInheritedDDLAuthority(t *testing.T) {
+	for name, inherit := range map[string]bool{"inherited": true, "set_only": false} {
+		t.Run(name, func(t *testing.T) {
+			dsn := dbtest.RequireDSN(t)
+			migratorRole := dbtest.UniqueDatabaseName(t, "chatbot_migrator_test")
+			runtimeRole := dbtest.UniqueDatabaseName(t, "chatbot_runtime_test")
+			exporterRole := dbtest.UniqueDatabaseName(t, "chatbot_exporter_test")
+			credential := dbtest.UniqueDatabaseName(t, "chatbot_role_credential")
+
+			t.Cleanup(func() {
+				cleanupDatabaseRoles(t, dsn, []string{runtimeRole, migratorRole, exporterRole})
+			})
+
+			admin, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
+			if output, err := runDatabaseRoleInitScript(t, tempDSN, runtimeRole, migratorRole, exporterRole, credential); err != nil {
+				t.Fatalf("apply database role init script: %v\n%s", err, output)
+			}
+
+			grant := fmt.Sprintf("GRANT %s TO %s WITH INHERIT %t, SET TRUE", pgx.Identifier{migratorRole}.Sanitize(), pgx.Identifier{runtimeRole}.Sanitize(), inherit)
+			if _, err := admin.Exec(t.Context(), grant); err != nil {
+				t.Fatalf("grant migrator authority: %v", err)
+			}
+
+			output, err := runDatabaseRoleInitScript(t, tempDSN, runtimeRole, migratorRole, exporterRole, credential)
+			exitError, ok := errors.AsType[*exec.ExitError](err)
+
+			if !ok || exitError.ExitCode() != 3 || !strings.Contains(string(output), "runtime role retains CREATE or migrator SET ROLE authority") {
+				t.Fatalf("migrator authority init = %v\n%s, want rejected DDL authority", err, output)
+			}
+
+			var membership, setRole, databaseCreate, schemaCreate bool
+
+			if err := admin.QueryRow(t.Context(), `SELECT
+				pg_has_role($1, $2, 'MEMBER'), pg_has_role($1, $2, 'SET'),
+				has_database_privilege($1, current_database(), 'CREATE'),
+				has_schema_privilege($1, 'public', 'CREATE')`, runtimeRole, migratorRole).Scan(&membership, &setRole, &databaseCreate, &schemaCreate); err != nil {
+				t.Fatalf("query retained role membership: %v", err)
+			}
+
+			if !membership || !setRole || databaseCreate != inherit || schemaCreate != inherit {
+				t.Fatalf("retained membership=%t SET=%t database CREATE=%t schema CREATE=%t, want membership/SET preserved and CREATE=%t", membership, setRole, databaseCreate, schemaCreate, inherit)
+			}
+		})
+	}
 }
 
 func cleanupDatabaseRoles(t *testing.T, dsn string, roles []string) {
@@ -113,6 +170,19 @@ func assertDatabaseRolePermissions(t *testing.T, tempDSN, runtimeRole, migratorR
 
 	runtimePool := openRolePool(t, tempDSN, runtimeRole, credential)
 
+	var connect, temporary, usage bool
+
+	if err := runtimePool.QueryRow(t.Context(), `SELECT
+		has_database_privilege(current_user, current_database(), 'CONNECT'),
+		has_database_privilege(current_user, current_database(), 'TEMP'),
+		has_schema_privilege(current_user, 'public', 'USAGE')`).Scan(&connect, &temporary, &usage); err != nil {
+		t.Fatalf("query runtime connection privileges: %v", err)
+	}
+
+	if !connect || !temporary || !usage {
+		t.Fatalf("runtime privileges CONNECT=%t TEMP=%t USAGE=%t, want retained privileges", connect, temporary, usage)
+	}
+
 	if _, err := runtimePool.Exec(t.Context(), "INSERT INTO "+tableName+" (value) VALUES ('ok')"); err != nil {
 		t.Fatalf("runtime DML: %v", err)
 	}
@@ -121,16 +191,20 @@ func assertDatabaseRolePermissions(t *testing.T, tempDSN, runtimeRole, migratorR
 		t.Fatalf("runtime update: %v", err)
 	}
 
-	forbiddenTable := pgx.Identifier{"public", "runtime_forbidden"}.Sanitize()
-	_, err := runtimePool.Exec(t.Context(), "CREATE TABLE "+forbiddenTable+" (id bigint)")
-	pgError, ok := errors.AsType[*pgconn.PgError](err)
+	for label, query := range map[string]string{
+		"public table": "CREATE TABLE public.runtime_forbidden (id bigint)",
+		"new schema":   "CREATE SCHEMA runtime_forbidden",
+	} {
+		_, err := runtimePool.Exec(t.Context(), query)
+		pgError, ok := errors.AsType[*pgconn.PgError](err)
 
-	if !ok || pgError.Code != "42501" {
-		t.Fatalf("runtime DDL error = %v, want insufficient_privilege", err)
+		if !ok || pgError.Code != "42501" {
+			t.Fatalf("runtime %s DDL error = %v, want insufficient_privilege", label, err)
+		}
 	}
 }
 
-func runDatabaseRoleInitScript(t *testing.T, dsn, runtimeRole, migratorRole, exporterRole, password string) {
+func runDatabaseRoleInitScript(t *testing.T, dsn, runtimeRole, migratorRole, exporterRole, password string) ([]byte, error) {
 	t.Helper()
 
 	parsed, err := url.Parse(dsn)
@@ -159,9 +233,12 @@ func runDatabaseRoleInitScript(t *testing.T, dsn, runtimeRole, migratorRole, exp
 
 	command := databaseRoleInitCommand(t, parsed, scriptPath, baseEnv, port, adminPassword)
 
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("apply database role init script: %v\n%s", err, output)
+	output, err := command.CombinedOutput()
+	if err != nil {
+		return output, fmt.Errorf("execute database role init script: %w", err)
 	}
+
+	return output, nil
 }
 
 func databaseRoleInitCommand(

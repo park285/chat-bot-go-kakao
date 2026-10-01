@@ -7,6 +7,10 @@
 
 ## 미출시
 
+## v6.0.1 - 2026-10-01
+
+- 비스트리밍 Responses 호출의 공급자 오류 본문을 반환 오류와 로그에서 제외합니다. HTTP 상태와 검증된 오류 메타데이터는 보존하며 취소·타임아웃과 breaker 분류는 유지합니다.
+- PostgreSQL 역할 재정합 시 runtime의 기존 직접 database CREATE 권한을 회수합니다. 유효 CREATE 또는 지정된 migrator로의 SET ROLE 권한이 남으면 배포를 거부하고, 기존 membership은 임의로 삭제하지 않습니다.
 - `scripts/ci/python-runner.sh`를 iris-bridge 정본과 같게 맞췄습니다. 인자를 해석기 탐색 전에 검사해 `--` 뒤 인자가 없거나 `--print-interpreter`에 인자가 붙으면 usage와 종료 코드 2로 끝나고, `.python-version`은 symlink가 아닌 개행으로 끝나는 한 줄짜리 regular 파일만 받습니다.
 
 ## v6.0.0 - 2026-09-28

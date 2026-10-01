@@ -1,11 +1,16 @@
 package cliproxy
 
 import (
+	"bytes"
+	"context"
 	jsonv2 "encoding/json/v2"
 	"errors"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,6 +84,123 @@ func TestComplete(t *testing.T) {
 		ReasoningOutput: 11,
 	}) {
 		t.Fatalf("Complete().Usage = %#v", got.Usage)
+	}
+}
+
+func TestCompleteProviderErrorsOmitResponseBody(t *testing.T) {
+	t.Parallel()
+
+	const privateContent = "비공개프롬프트-8691114094424718810"
+	const requestID = "req_completion_privacy"
+
+	for _, tc := range []struct {
+		name      string
+		status    int
+		body      string
+		requestID string
+		wantCode  string
+		breaker   bool
+	}{
+		{
+			name: "bad request", status: http.StatusBadRequest,
+			body:      `{"error":{"message":"invalid input: ` + privateContent + `","type":"invalid_request_error","code":"unknown_parameter","param":"temperature"}}`,
+			requestID: requestID, wantCode: "unknown_parameter",
+		},
+		{
+			name: "unsafe metadata", status: http.StatusBadRequest,
+			body:      `{"error":{"message":"` + privateContent + `","type":"` + privateContent + `","code":"` + privateContent + `","param":"` + privateContent + `"}}`,
+			requestID: privateContent, breaker: true,
+		},
+		{
+			name: "rate limit", status: http.StatusTooManyRequests,
+			body:      `{"error":{"message":"` + privateContent + `","type":"rate_limit_error","code":"rate_limit_exceeded","param":"input"}}`,
+			requestID: requestID, wantCode: "rate_limit_exceeded", breaker: true,
+		},
+		{
+			name: "non JSON body", status: http.StatusServiceUnavailable,
+			body: privateContent, requestID: requestID,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				calls.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("X-Request-Id", tc.requestID)
+				w.WriteHeader(tc.status)
+				writeTestJSONResponse(t, w, tc.body)
+			}))
+			defer server.Close()
+
+			client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+				Timeout: time.Second, BreakerEnabled: tc.breaker,
+			})
+			_, err := client.Complete(t.Context(), &CompletionRequest{
+				Messages: []Message{{Role: testRoleUser, Content: privateContent}}, DisableRetries: true,
+			})
+			if err == nil {
+				t.Fatal("Complete() error = nil, want provider failure")
+			}
+
+			var log bytes.Buffer
+			slog.New(slog.NewJSONHandler(&log, nil)).Warn("session_memoryv2_compact_failed", slog.Any("error", err))
+			if strings.Contains(err.Error(), privateContent) || strings.Contains(log.String(), privateContent) {
+				t.Fatalf("provider response content leaked into error or log: error=%q log=%q", err.Error(), log.String())
+			}
+
+			if !IsProviderStatus(err, tc.status) {
+				t.Fatalf("Complete() error = %v, want status %d", err, tc.status)
+			}
+
+			if got := ProviderErrorCode(err); got != tc.wantCode {
+				t.Fatalf("ProviderErrorCode() = %q, want %q", got, tc.wantCode)
+			}
+
+			if tc.requestID == requestID && !strings.Contains(err.Error(), "request_id="+requestID) {
+				t.Fatalf("Complete() error = %q, want request ID metadata", err.Error())
+			}
+
+			if calls.Load() != 1 {
+				t.Fatalf("HTTP calls = %d, want one with retries disabled", calls.Load())
+			}
+		})
+	}
+}
+
+func TestCompleteHTTPClientTimeoutPreservesBreakerFailure(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+		Timeout: time.Second, BreakerEnabled: true, BreakerFailureCount: 1,
+	})
+	req := &CompletionRequest{Messages: []Message{{Role: testRoleUser, Content: "timeout"}}, DisableRetries: true}
+	_, err := client.Complete(t.Context(), req)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Complete() error = %v, want context.DeadlineExceeded", err)
+	}
+
+	if timeoutErr, ok := errors.AsType[net.Error](err); !ok || !timeoutErr.Timeout() {
+		t.Fatalf("Complete() error = %v, want a network timeout", err)
+	}
+
+	_, err = client.Complete(t.Context(), req)
+	if !errors.Is(err, errResponseBreakerOpen) || calls.Load() != 1 {
+		t.Fatalf("Complete() error/HTTP calls = %v/%d, want open breaker/1", err, calls.Load())
 	}
 }
 

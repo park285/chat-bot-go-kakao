@@ -14,6 +14,7 @@ type providerStatusError struct {
 	code       string
 	errType    string
 	param      string
+	requestID  string
 }
 
 func (e *providerStatusError) Error() string {
@@ -28,6 +29,10 @@ func (e *providerStatusError) Error() string {
 
 	if e.param != "" {
 		msg += " param=" + e.param
+	}
+
+	if e.requestID != "" {
+		msg += " request_id=" + e.requestID
 	}
 
 	return msg
