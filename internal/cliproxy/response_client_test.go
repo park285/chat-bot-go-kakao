@@ -90,8 +90,10 @@ func TestComplete(t *testing.T) {
 func TestCompleteProviderErrorsOmitResponseBody(t *testing.T) {
 	t.Parallel()
 
-	const privateContent = "비공개프롬프트-8691114094424718810"
-	const requestID = "req_completion_privacy"
+	const (
+		privateContent = "비공개프롬프트-8691114094424718810"
+		requestID      = "req_completion_privacy"
+	)
 
 	for _, tc := range []struct {
 		name      string
@@ -125,6 +127,7 @@ func TestCompleteProviderErrorsOmitResponseBody(t *testing.T) {
 			t.Parallel()
 
 			var calls atomic.Int32
+
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				calls.Add(1)
 				w.Header().Set("Content-Type", "application/json")
@@ -132,35 +135,18 @@ func TestCompleteProviderErrorsOmitResponseBody(t *testing.T) {
 				w.WriteHeader(tc.status)
 				writeTestJSONResponse(t, w, tc.body)
 			}))
+
 			defer server.Close()
 
 			client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
 				Timeout: time.Second, BreakerEnabled: tc.breaker,
 			})
+
 			_, err := client.Complete(t.Context(), &CompletionRequest{
 				Messages: []Message{{Role: testRoleUser, Content: privateContent}}, DisableRetries: true,
 			})
-			if err == nil {
-				t.Fatal("Complete() error = nil, want provider failure")
-			}
 
-			var log bytes.Buffer
-			slog.New(slog.NewJSONHandler(&log, nil)).Warn("session_memoryv2_compact_failed", slog.Any("error", err))
-			if strings.Contains(err.Error(), privateContent) || strings.Contains(log.String(), privateContent) {
-				t.Fatalf("provider response content leaked into error or log: error=%q log=%q", err.Error(), log.String())
-			}
-
-			if !IsProviderStatus(err, tc.status) {
-				t.Fatalf("Complete() error = %v, want status %d", err, tc.status)
-			}
-
-			if got := ProviderErrorCode(err); got != tc.wantCode {
-				t.Fatalf("ProviderErrorCode() = %q, want %q", got, tc.wantCode)
-			}
-
-			if tc.requestID == requestID && !strings.Contains(err.Error(), "request_id="+requestID) {
-				t.Fatalf("Complete() error = %q, want request ID metadata", err.Error())
-			}
+			assertCompleteProviderError(t, err, privateContent, tc.status, tc.wantCode, tc.requestID)
 
 			if calls.Load() != 1 {
 				t.Fatalf("HTTP calls = %d, want one with retries disabled", calls.Load())
@@ -169,11 +155,41 @@ func TestCompleteProviderErrorsOmitResponseBody(t *testing.T) {
 	}
 }
 
+func assertCompleteProviderError(t *testing.T, err error, privateContent string, status int, wantCode, requestID string) {
+	t.Helper()
+
+	if err == nil {
+		t.Fatal("Complete() error = nil, want provider failure")
+	}
+
+	var log bytes.Buffer
+
+	slog.New(slog.NewJSONHandler(&log, nil)).Warn("session_memoryv2_compact_failed", slog.Any("error", err))
+
+	if strings.Contains(err.Error(), privateContent) || strings.Contains(log.String(), privateContent) {
+		t.Fatalf("provider response content leaked into error or log: error=%q log=%q", err.Error(), log.String())
+	}
+
+	if !IsProviderStatus(err, status) {
+		t.Fatalf("Complete() error = %v, want status %d", err, status)
+	}
+
+	if got := ProviderErrorCode(err); got != wantCode {
+		t.Fatalf("ProviderErrorCode() = %q, want %q", got, wantCode)
+	}
+
+	if requestID != privateContent && !strings.Contains(err.Error(), "request_id="+requestID) {
+		t.Fatalf("Complete() error = %q, want request ID metadata", err.Error())
+	}
+}
+
 func TestCompleteHTTPClientTimeoutPreservesBreakerFailure(t *testing.T) {
 	t.Parallel()
 
 	var calls atomic.Int32
+
 	release := make(chan struct{})
+
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 
@@ -182,6 +198,7 @@ func TestCompleteHTTPClientTimeoutPreservesBreakerFailure(t *testing.T) {
 		case <-release:
 		}
 	}))
+
 	defer server.Close()
 	defer close(release)
 
@@ -190,6 +207,7 @@ func TestCompleteHTTPClientTimeoutPreservesBreakerFailure(t *testing.T) {
 	})
 	req := &CompletionRequest{Messages: []Message{{Role: testRoleUser, Content: "timeout"}}, DisableRetries: true}
 	_, err := client.Complete(t.Context(), req)
+
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Complete() error = %v, want context.DeadlineExceeded", err)
 	}

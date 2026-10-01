@@ -55,6 +55,7 @@ func (c *Client) completeOpenAIResponsesDirect(ctx context.Context, req *Complet
 					Type:  sanitizeProviderErrorToken(apiErr.Type),
 					Param: sanitizeProviderErrorToken(apiErr.Param),
 				})
+
 				if apiErr.Response != nil {
 					providerErr.requestID = sanitizeProviderErrorToken(apiErr.Response.Header.Get("X-Request-Id"))
 				}
