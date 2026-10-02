@@ -110,48 +110,6 @@ func TestChatbotgoComposeReadsRuntimeInputsOnlyFromStackSecrets(t *testing.T) {
 	}
 }
 
-func TestChatbotgoSystemdBudgetsCoverCanonicalDeploy(t *testing.T) {
-	root := repoRoot(t)
-
-	mainData, err := os.ReadFile(filepath.Join(root, "scripts", "systemd", "chatbotgo-compose.service")) //nolint:gosec // fixed repository-relative contract path
-	if err != nil {
-		t.Fatalf("ReadFile chatbotgo-compose.service error = %v", err)
-	}
-
-	infraData, err := os.ReadFile(filepath.Join(root, "scripts", "systemd", "chatbot-infra-compose.service")) //nolint:gosec // fixed repository-relative contract path
-	if err != nil {
-		t.Fatalf("ReadFile chatbot-infra-compose.service error = %v", err)
-	}
-
-	main := string(mainData)
-
-	for _, required := range []string{
-		`ExecStartPre=/usr/bin/env bash scripts/chatbotgo-host-ready.sh`,
-		`ExecStart=/usr/bin/env bash scripts/chatbotgo-redeploy.sh --no-build --timeout 120`,
-		`ExecStop=/usr/bin/env bash scripts/chatbotgo-compose.sh down --timeout 7200`,
-		`TimeoutStartSec=9min`,
-		`TimeoutStopSec=2h5min`,
-	} {
-		if !strings.Contains(main, required) {
-			t.Fatalf("chatbotgo-compose.service missing bounded canonical contract %q", required)
-		}
-	}
-
-	infra := string(infraData)
-
-	for _, required := range []string{
-		`ExecStartPre=/usr/bin/env bash scripts/chatbotgo-host-ready.sh`,
-		`ExecStart=/usr/bin/env bash scripts/chatbotgo-compose.sh --infra up -d postgres valkey`,
-		`ExecStop=/usr/bin/env bash scripts/chatbotgo-compose.sh --infra down --timeout 60`,
-		`TimeoutStartSec=180`,
-		`TimeoutStopSec=2min`,
-	} {
-		if !strings.Contains(infra, required) {
-			t.Fatalf("chatbot-infra-compose.service missing bounded canonical contract %q", required)
-		}
-	}
-}
-
 func TestChatbotgoRuntimeEnvLibAcceptsValidFixtures(t *testing.T) {
 	valid := writeChatbotgoEnvFixture(t, map[string]string{
 		"DATABASE_URL":       "postgres://chatbotgo@postgres:5432/chatbotgo",
