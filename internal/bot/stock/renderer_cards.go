@@ -16,12 +16,14 @@ func (r *Renderer) renderSummary(snapshot Snapshot) ([]byte, error) {
 	r.textEllipsized(p, snapshot.Name, 48, 62, badgeLeft-20, 26, cardTheme.primaryText)
 	r.text(p, snapshot.Symbol, 48, 90, 15, cardTheme.mutedText)
 	r.textFitSingle(p, formatPrice(snapshot.PriceText, snapshot.Currency), 48, 145, 832, 42, cardTheme.primaryText)
-	r.textFitSingle(p, formatChange(snapshot), 48, 181, 530, 21, changeColor(snapshot.Change))
+	r.textFitSingle(p, formatChange(snapshot), 48, 181, 530, 21, returnColor(snapshot.Change))
 	r.textRight(p, "토스증권 · "+snapshot.PriceTimestamp.Format("01/02 15:04")+" 기준", 832, 181, 14, cardTheme.mutedText)
 
 	drawRangeBar(p, snapshot, 48, 214, 784, 8)
-	r.text(p, "52주 최저 "+formatAmount(snapshot.FiftyTwoWeekLow, snapshot.Currency), 48, 250, 16, cardTheme.mutedText)
-	r.textRight(p, "52주 최고 "+formatAmount(snapshot.FiftyTwoWeekHigh, snapshot.Currency), 832, 250, 16, cardTheme.mutedText)
+
+	rangeLabel := priceRangeLabel(snapshot.Candles)
+	r.text(p, rangeLabel+" 최저 "+formatAmount(snapshot.PeriodLow, snapshot.Currency), 48, 250, 16, cardTheme.mutedText)
+	r.textRight(p, rangeLabel+" 최고 "+formatAmount(snapshot.PeriodHigh, snapshot.Currency), 832, 250, 16, cardTheme.mutedText)
 
 	returnLabels := []string{"1주", "1달", "3달", "1년"}
 	returnValues := []*float64{snapshot.Returns.Week, snapshot.Returns.Month, snapshot.Returns.Quarter, snapshot.Returns.Year}
@@ -32,10 +34,10 @@ func (r *Renderer) renderSummary(snapshot Snapshot) ([]byte, error) {
 		r.textRight(p, formatReturn(returnValues[index]), 290, y, 18, returnColor(returnValues[index]))
 	}
 
-	r.text(p, "최근 3개월 · 시작가 대비", 384, 293, 15, cardTheme.mutedText)
+	r.text(p, miniChartLabel(snapshot.Candles), 384, 293, 15, cardTheme.mutedText)
 
 	mini := p.Child(charts.PainterBoxOption(charts.NewBox(384, 312, 832, 428)))
-	r.drawMiniPrice(mini, snapshot.Candles[len(snapshot.Candles)-63:])
+	r.drawMiniPrice(mini, snapshot.Candles[max(0, len(snapshot.Candles)-63):])
 
 	p.LineStroke([]charts.Point{{X: 48, Y: 456}, {X: 832, Y: 456}}, cardTheme.grid, 1)
 
@@ -51,4 +53,20 @@ func (r *Renderer) renderSummary(snapshot Snapshot) ([]byte, error) {
 	}
 
 	return encoded, nil
+}
+
+func priceRangeLabel(candles []CandlePoint) string {
+	if len(candles) < 252 {
+		return "조회기간"
+	}
+
+	return "52주"
+}
+
+func miniChartLabel(candles []CandlePoint) string {
+	if len(candles) < 63 {
+		return fmt.Sprintf("%s–%s · %d거래일", candles[0].Time.Format("01/02"), candles[len(candles)-1].Time.Format("01/02"), len(candles))
+	}
+
+	return "최근 3개월 · 시작가 대비"
 }

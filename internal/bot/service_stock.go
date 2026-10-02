@@ -160,8 +160,8 @@ func formatStockCandidates(candidates []stock.Resolution) string {
 	formatted := make([]string, 0, min(len(candidates), maximumCandidates))
 
 	for _, candidate := range candidates[:min(len(candidates), maximumCandidates)] {
-		formatted = append(formatted, fmt.Sprintf("%s (%s)", candidate.Symbol, candidate.Market))
+		formatted = append(formatted, fmt.Sprintf("%s · %s (%s)", candidate.Name, candidate.Symbol, candidate.Market))
 	}
 
-	return strings.Join(formatted, ", ")
+	return strings.Join(formatted, "\n")
 }

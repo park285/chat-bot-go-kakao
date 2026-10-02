@@ -23,7 +23,7 @@ func TestReturnsAndFiftyTwoWeekRange(t *testing.T) {
 	require.NotNil(t, returns.Year)
 	assert.InDelta(t, 50500, *returns.Year, 1e-9)
 
-	high, low, err := fiftyTwoWeekRange(candles)
+	high, low, err := availablePriceRange(candles)
 	require.NoError(t, err)
 	assert.InDelta(t, 255, high, 1e-9)
 	assert.InDelta(t, 1, low, 1e-9)

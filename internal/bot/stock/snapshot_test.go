@@ -36,8 +36,8 @@ func TestSnapshotBuilderBuildsValidatedSnapshotAcrossInclusivePages(t *testing.T
 	assert.Equal(t, tossinvest.CurrencyKRW, snapshot.Currency)
 	assert.InDelta(t, 256500, snapshot.Price, 1e-9)
 	assert.Len(t, snapshot.Candles, 313)
-	assert.InDelta(t, snapshot.Candles[len(snapshot.Candles)-2].Close, snapshot.PreviousClose, 1e-9)
-	assert.InDelta(t, snapshot.Price-snapshot.PreviousClose, snapshot.Change, 1e-9)
+	assert.InDelta(t, snapshot.Candles[len(snapshot.Candles)-2].Close, *snapshot.PreviousClose, 1e-9)
+	assert.InDelta(t, snapshot.Price-*snapshot.PreviousClose, *snapshot.Change, 1e-9)
 	assert.True(t, snapshot.Candles[0].Time.Before(snapshot.Candles[len(snapshot.Candles)-1].Time))
 	assert.Equal(t, MarketStateRegular, snapshot.MarketState)
 	assert.Equal(t, new(big.Rat).Mul(big.NewRat(5_000_000, 1), big.NewRat(256_500, 1)), snapshot.MarketCapitalization)
@@ -47,7 +47,7 @@ func TestSnapshotBuilderBuildsValidatedSnapshotAcrossInclusivePages(t *testing.T
 	assert.True(t, client.candleRequests[1].Before.Equal(next))
 }
 
-func TestSnapshotBuilderSummaryNeedsOnly253Candles(t *testing.T) {
+func TestSnapshotBuilderComputesAnnualReturnWith253Candles(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.August, 28, 20, 0, 0, 0, time.FixedZone("KST", koreaUTCOffset))
@@ -116,7 +116,7 @@ func TestSnapshotBuilderRejectsInvalidCandleValues(t *testing.T) {
 			t.Parallel()
 
 			client := validSnapshotClient(now)
-			candles := candleFixtures(0, minimumCandleCount)
+			candles := candleFixtures(0, targetCandleCount)
 			test.mutate(&candles[10])
 
 			client.pages = []tossinvest.CandlePage{{Candles: candles}}
@@ -138,7 +138,7 @@ func TestSnapshotBuilderRejectsInsufficientOrStalledPagination(t *testing.T) {
 
 		client := validSnapshotClient(now)
 
-		client.pages = []tossinvest.CandlePage{{Candles: candleFixtures(0, 100)}}
+		client.pages = []tossinvest.CandlePage{{}}
 
 		builder := newSnapshotBuilderForTest(t, client, now)
 		_, err := builder.Build(t.Context(), testSamsungName)

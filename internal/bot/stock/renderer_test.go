@@ -199,7 +199,7 @@ func representativeFixture(t *testing.T, options representativeOptions) Snapshot
 	t.Helper()
 
 	base := time.Date(2025, time.June, 1, 0, 0, 0, 0, time.FixedZone("KST", 9*60*60))
-	candles := make([]CandlePoint, minimumCandleCount)
+	candles := make([]CandlePoint, targetCandleCount)
 
 	for index := range candles {
 		trend := options.trendStart + float64(index)*options.trendStep
@@ -214,7 +214,7 @@ func representativeFixture(t *testing.T, options representativeOptions) Snapshot
 		}
 	}
 
-	high, low, err := fiftyTwoWeekRange(candles)
+	high, low, err := availablePriceRange(candles)
 	require.NoError(t, err)
 
 	priceTime := time.Date(2026, time.August, 28, 19, 59, 59, 0, time.FixedZone("KST", 9*60*60))
@@ -224,8 +224,8 @@ func representativeFixture(t *testing.T, options representativeOptions) Snapshot
 		Symbol: options.symbol, Name: options.name, EnglishName: options.englishName,
 		Market: options.market, Currency: options.currency,
 		PriceText: options.priceText, Price: options.price, PriceTimestamp: &priceTime,
-		PreviousClose: previous, Change: options.price - previous, ChangePercent: (options.price/previous - 1) * 100,
-		FiftyTwoWeekHigh: high, FiftyTwoWeekLow: low, Returns: calculateReturns(options.price, candles),
+		PreviousClose: new(previous), Change: new(options.price - previous), ChangePercent: new((options.price/previous - 1) * 100),
+		PeriodHigh: high, PeriodLow: low, Returns: calculateReturns(options.price, candles),
 		MarketCapitalization: options.marketCap, MarketState: MarketStateClosed,
 		Candles: candles,
 	}

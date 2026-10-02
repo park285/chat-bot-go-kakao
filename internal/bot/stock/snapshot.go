@@ -17,7 +17,7 @@ import (
 
 const (
 	// 요약의 1년 수익률에 필요한 252거래일 전 종가까지 조회합니다.
-	minimumCandleCount = 253
+	targetCandleCount  = 253
 	maximumCandlePages = 4
 	candlePageSize     = 200
 	koreaUTCOffset     = 9 * 60 * 60
@@ -110,19 +110,21 @@ func (b *SnapshotBuilder) Build(ctx context.Context, query string) (Snapshot, er
 		return Snapshot{}, fmt.Errorf("load stock market state: %w", err)
 	}
 
-	high, low, err := fiftyTwoWeekRange(candles)
+	high, low, err := availablePriceRange(candles)
 	if err != nil {
-		return Snapshot{}, fmt.Errorf("calculate 52-week range: %w", err)
+		return Snapshot{}, fmt.Errorf("calculate available price range: %w", err)
 	}
 
 	// 현재가가 속한 거래일의 일봉은 장중에도 최신 항목으로 포함될 수 있으므로,
 	// 등락 기준은 그 직전 거래일 종가로 고정합니다.
-	previousClose := candles[len(candles)-2].Close
-	if previousClose <= 0 {
-		return Snapshot{}, errors.New("previous close is not positive")
+	var previousClose, change, changePercent *float64
+
+	if len(candles) > 1 {
+		previousClose = new(candles[len(candles)-2].Close)
+		change = new(priceValue - *previousClose)
+		changePercent = new(*change / *previousClose * 100)
 	}
 
-	change := priceValue - previousClose
 	marketCapitalization := new(big.Rat).Mul(sharesRat, priceRat)
 
 	return Snapshot{
@@ -136,9 +138,9 @@ func (b *SnapshotBuilder) Build(ctx context.Context, query string) (Snapshot, er
 		PriceTimestamp:       new(*price.Timestamp),
 		PreviousClose:        previousClose,
 		Change:               change,
-		ChangePercent:        change / previousClose * 100,
-		FiftyTwoWeekHigh:     high,
-		FiftyTwoWeekLow:      low,
+		ChangePercent:        changePercent,
+		PeriodHigh:           high,
+		PeriodLow:            low,
 		Returns:              calculateReturns(priceValue, candles),
 		MarketCapitalization: marketCapitalization,
 		MarketState:          state,
@@ -183,11 +185,11 @@ func (b *SnapshotBuilder) fetchCandles(
 	symbol string,
 	currency tossinvest.Currency,
 ) ([]CandlePoint, error) {
-	byTimestamp := make(map[int64]CandlePoint, minimumCandleCount)
+	byTimestamp := make(map[int64]CandlePoint, targetCandleCount)
 
 	var (
-		before         *time.Time
-		previousBefore *time.Time
+		before          *time.Time
+		historyComplete bool
 	)
 
 	for range maximumCandlePages {
@@ -212,26 +214,31 @@ func (b *SnapshotBuilder) fetchCandles(
 			byTimestamp[key] = point
 		}
 
-		if len(byTimestamp) >= minimumCandleCount {
+		if len(byTimestamp) >= targetCandleCount {
 			break
 		}
 
 		if page.NextBefore == nil {
+			historyComplete = true
+
 			break
 		}
 
-		if previousBefore != nil && page.NextBefore.Equal(*previousBefore) {
+		if before != nil && !page.NextBefore.Before(*before) {
 			return nil, errors.New("candle pagination did not advance")
 		}
 
 		next := new(*page.NextBefore)
 
-		previousBefore = next
 		before = next
 	}
 
-	if len(byTimestamp) < minimumCandleCount {
-		return nil, fmt.Errorf("%w: daily candles got %d, need %d", ErrInsufficientData, len(byTimestamp), minimumCandleCount)
+	if len(byTimestamp) < targetCandleCount && !historyComplete {
+		return nil, errors.New("candle pagination limit reached before history completed")
+	}
+
+	if len(byTimestamp) == 0 {
+		return nil, fmt.Errorf("%w: no daily candles", ErrInsufficientData)
 	}
 
 	candles := slices.SortedFunc(maps.Values(byTimestamp), func(left, right CandlePoint) int {

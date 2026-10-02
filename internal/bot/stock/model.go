@@ -43,11 +43,11 @@ type Snapshot struct {
 	PriceText            string
 	Price                float64
 	PriceTimestamp       *time.Time
-	PreviousClose        float64
-	Change               float64
-	ChangePercent        float64
-	FiftyTwoWeekHigh     float64
-	FiftyTwoWeekLow      float64
+	PreviousClose        *float64
+	Change               *float64
+	ChangePercent        *float64
+	PeriodHigh           float64
+	PeriodLow            float64
 	Returns              PeriodReturns
 	MarketCapitalization *big.Rat
 	MarketState          MarketState

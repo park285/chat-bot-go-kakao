@@ -10,6 +10,14 @@ import (
 func (r *Renderer) drawMiniPrice(p *charts.Painter, candles []CandlePoint) {
 	minValue, maxValue := closeRange(candles)
 	points := valuePoints(len(candles), p.Width(), func(index int) float64 { return candles[index].Close }, minValue, maxValue, p.Height()-10)
+
+	if len(points) == 1 {
+		x, y := p.Width()/2, points[0].Y
+		p.FilledRect(x-3, y-3, x+3, y+3, cardTheme.mutedText, cardTheme.mutedText, 0)
+
+		return
+	}
+
 	baseline := points[0].Y
 	segment := []charts.Point{points[0]}
 
@@ -67,11 +75,11 @@ func drawMiniPriceSegment(p *charts.Painter, points []charts.Point, baseline int
 func drawRangeBar(p *charts.Painter, snapshot Snapshot, x, y, width, height int) {
 	p.FilledRect(x, y, x+width, y+height, cardTheme.rangeTrack, cardTheme.rangeTrack, 0)
 
-	rangeWidth := snapshot.FiftyTwoWeekHigh - snapshot.FiftyTwoWeekLow
+	rangeWidth := snapshot.PeriodHigh - snapshot.PeriodLow
 	ratio := 0.0
 
 	if rangeWidth > 0 {
-		ratio = (snapshot.Price - snapshot.FiftyTwoWeekLow) / rangeWidth
+		ratio = (snapshot.Price - snapshot.PeriodLow) / rangeWidth
 	}
 
 	ratio = min(1, max(0, ratio))

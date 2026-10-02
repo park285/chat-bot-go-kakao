@@ -27,12 +27,12 @@ func intervalReturn(current float64, candles []CandlePoint, intervals int) *floa
 	return new((current/reference - 1) * 100)
 }
 
-func fiftyTwoWeekRange(candles []CandlePoint) (float64, float64, error) {
-	if len(candles) < 252 {
-		return 0, 0, errors.New("fewer than 252 candles")
+func availablePriceRange(candles []CandlePoint) (float64, float64, error) {
+	if len(candles) == 0 {
+		return 0, 0, errors.New("no candles")
 	}
 
-	window := candles[len(candles)-252:]
+	window := candles[max(0, len(candles)-252):]
 	high := window[0].High
 	low := window[0].Low
 

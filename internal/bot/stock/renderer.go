@@ -63,7 +63,7 @@ func validateRenderIdentityAndPrice(snapshot Snapshot) error {
 	}
 
 	if !supportedCurrency(snapshot.Currency) || strings.TrimSpace(snapshot.PriceText) == "" ||
-		!finitePositive(snapshot.Price) || !finitePositive(snapshot.PreviousClose) {
+		!finitePositive(snapshot.Price) {
 		return errors.New("stock price or currency is invalid")
 	}
 
@@ -83,9 +83,12 @@ func validateRenderMetadata(snapshot Snapshot) error {
 }
 
 func validateRenderSummary(snapshot Snapshot) error {
-	if !finite(snapshot.Change) || !finite(snapshot.ChangePercent) ||
-		!finitePositive(snapshot.FiftyTwoWeekHigh) || !finitePositive(snapshot.FiftyTwoWeekLow) ||
-		snapshot.FiftyTwoWeekHigh < snapshot.FiftyTwoWeekLow {
+	if err := validatePriceChange(snapshot); err != nil {
+		return err
+	}
+
+	if !finitePositive(snapshot.PeriodHigh) || !finitePositive(snapshot.PeriodLow) ||
+		snapshot.PeriodHigh < snapshot.PeriodLow {
 		return errors.New("stock summary values are invalid")
 	}
 
@@ -96,8 +99,22 @@ func validateRenderSummary(snapshot Snapshot) error {
 	return nil
 }
 
+func validatePriceChange(snapshot Snapshot) error {
+	if len(snapshot.Candles) == 1 && snapshot.PreviousClose == nil && snapshot.Change == nil && snapshot.ChangePercent == nil {
+		return nil
+	}
+
+	if snapshot.PreviousClose == nil || !finitePositive(*snapshot.PreviousClose) ||
+		snapshot.Change == nil || !finite(*snapshot.Change) ||
+		snapshot.ChangePercent == nil || !finite(*snapshot.ChangePercent) {
+		return errors.New("stock price change is invalid")
+	}
+
+	return nil
+}
+
 func validateRenderChartHistory(snapshot Snapshot) error {
-	if len(snapshot.Candles) < 63 {
+	if len(snapshot.Candles) == 0 {
 		return errors.New("stock chart history is insufficient")
 	}
 

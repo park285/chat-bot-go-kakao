@@ -38,6 +38,10 @@ func formatAmount(value float64, currency tossinvest.Currency) string {
 }
 
 func formatChange(snapshot Snapshot) string {
+	if snapshot.Change == nil || snapshot.ChangePercent == nil {
+		return "전일 대비 데이터 부족"
+	}
+
 	decimals := 0
 	suffix := "원"
 
@@ -46,7 +50,7 @@ func formatChange(snapshot Snapshot) string {
 		suffix = ""
 	}
 
-	return formatSigned(snapshot.Change, decimals) + suffix + " (" + formatSigned(snapshot.ChangePercent, 2) + "%)"
+	return formatSigned(*snapshot.Change, decimals) + suffix + " (" + formatSigned(*snapshot.ChangePercent, 2) + "%)"
 }
 
 func formatReturn(value *float64) string {

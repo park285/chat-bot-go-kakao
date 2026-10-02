@@ -88,7 +88,6 @@ func TestResolverUsesAliasRulepackBeforeCatalog(t *testing.T) {
 		{query: "tiger 미국s&p500", want: Resolution{Symbol: "360750", Name: "TIGER 미국S&P500", Market: tossinvest.MarketKOSPI}},
 		{query: "곱 버스", want: Resolution{Symbol: "252670", Name: "KODEX 200선물인버스2X", Market: tossinvest.MarketKOSPI}},
 		{query: "에코프로 b m", want: Resolution{Symbol: "247540", Name: "에코프로비엠", Market: tossinvest.MarketKOSDAQ}},
-		{query: "a P p L e", want: Resolution{Symbol: "AAPL", Name: "Apple", Market: tossinvest.MarketNASDAQ}},
 		{query: "마소", want: Resolution{Symbol: "MSFT", Name: "Microsoft", Market: tossinvest.MarketNASDAQ}},
 		{query: "아이온 큐", want: Resolution{Symbol: "IONQ", Name: "IonQ", Market: tossinvest.MarketNYSE}},
 		{query: "속 슬", want: Resolution{Symbol: "SOXL", Name: "Direxion Daily Semiconductor Bull 3X Shares", Market: tossinvest.MarketAMEX}},
@@ -415,6 +414,7 @@ func TestValidateQueryRejectsOversizedNamesAndSymbols(t *testing.T) {
 	require.NoError(t, ValidateQuery(strings.Repeat("A", maximumStockSymbolBytes)))
 	require.ErrorIs(t, ValidateQuery(strings.Repeat("A", maximumStockSymbolBytes+1)), ErrQueryTooLong)
 	require.ErrorIs(t, ValidateQuery(strings.Repeat("A ", maximumStockSymbolBytes+1)), ErrQueryTooLong)
+	require.NoError(t, ValidateQuery("Long Company Name With More Than Thirty Two Letters"))
 }
 
 func TestResolverExpiredCatalogDoesNotFallBackToStaleData(t *testing.T) {

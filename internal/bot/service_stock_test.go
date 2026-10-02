@@ -150,10 +150,10 @@ func TestStockCommandMapsBoundedDomainAndProviderErrors(t *testing.T) {
 		{
 			name: "ambiguous",
 			err: fmt.Errorf("resolve: %w", &stock.AmbiguousError{Candidates: []stock.Resolution{
-				{Symbol: "AAA", Market: tossinvest.MarketNASDAQ},
-				{Symbol: "BBB", Market: tossinvest.MarketNYSE},
+				{Symbol: "AAA", Name: "후보 하나", Market: tossinvest.MarketNASDAQ},
+				{Symbol: "BBB", Name: "후보 둘", Market: tossinvest.MarketNYSE},
 			}}),
-			message: "AAA (NASDAQ), BBB (NYSE)",
+			message: "후보 하나 · AAA (NASDAQ)\n후보 둘 · BBB (NYSE)",
 		},
 		{name: "insufficient", err: fmt.Errorf("snapshot: %w", stock.ErrInsufficientData), message: "거래 이력이 부족"},
 		{name: "forbidden", err: &tossinvest.APIError{Kind: tossinvest.ErrorForbidden}, message: "등록된 서버 IP가 아니어서"},
