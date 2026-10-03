@@ -50,7 +50,7 @@ func (s Controller) runPipeline(
 		return
 	}
 	if found && staged.Kind == contracts.StagedReplyNotice {
-		s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "start", nil)
+		s.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "start", nil)
 		(delivery.Coordinator{Deps: s.Deps}).Deliver(ctx, meta, promptText, commandKind, staged)
 
 		return
@@ -61,7 +61,7 @@ func (s Controller) runPipeline(
 		return
 	}
 
-	s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "start", nil)
+	s.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "start", nil)
 
 	if found {
 		(delivery.Coordinator{Deps: s.Deps}).Deliver(ctx, meta, promptText, commandKind, staged)
@@ -98,7 +98,7 @@ func (s Controller) runPipeline(
 	ctx = deliverylatency.Start(ctx, s.Deps.Metrics)
 	defer deliverylatency.Finish(ctx)
 	outputStartedAt := time.Now()
-	output, err := s.Deps.Runtime.PrepareAnswerOutput(meta, promptText, commandKind, answerResult)
+	output, err := s.Deps.Runtime.PrepareAnswerOutput(ctx, meta, promptText, commandKind, answerResult)
 	if err != nil {
 		deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutputPrepare, time.Since(outputStartedAt))
 		deliverylatency.Fail(ctx)

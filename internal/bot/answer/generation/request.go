@@ -141,7 +141,7 @@ func (e Engine) ComposeMessages(
 		return nil, err
 	}
 
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "prompt_inputs_loaded", []slog.Attr{
+	e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "prompt_inputs_loaded", []slog.Attr{
 		slog.Duration("elapsed", time.Since(loadStartedAt)),
 		slog.Int("session_turns", len(sessionState.Turns)),
 	})
@@ -153,7 +153,7 @@ func (e Engine) ComposeMessages(
 		return nil, fmt.Errorf("compose answer messages: %w", err)
 	}
 
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "prompt_composed", []slog.Attr{
+	e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "prompt_composed", []slog.Attr{
 		slog.Duration("elapsed", time.Since(composeStartedAt)),
 		slog.Int("message_count", len(messages)),
 	})
