@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/park285/shared-go/v2/pkg/workercontract"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
 // commandWorkerID는 명령 작업 pool의 worker profile ID다.
@@ -112,7 +114,10 @@ func validateBotWorkerProfile(profile *BotWorkerProfile) error {
 
 	problems = append(problems, validateProfileValueBounds(profile)...)
 	problems = append(problems, validateStockCommandTimeout(profile.Command.StockTimeoutMS)...)
-	problems = append(problems, validateWebhookRelationships(profile, workers)...)
+
+	if len(problems) == 0 {
+		problems = append(problems, validateWebhookRelationships(profile, workers)...)
+	}
 
 	if len(problems) > 0 {
 		slices.Sort(problems)
@@ -166,6 +171,10 @@ func validateProfileValueBounds(profile *BotWorkerProfile) []string {
 		if value < 1 {
 			problems = append(problems, field+" must be positive")
 		}
+	}
+
+	if profile.Draw.CleanupTimeoutMS < workerbudget.QuotaReleaseTimeout.Milliseconds() {
+		problems = append(problems, "draw.cleanup_timeout_ms must cover the quota release timeout")
 	}
 
 	if profile.Draw.PrimaryTimeoutMS == nil || *profile.Draw.PrimaryTimeoutMS < 0 {
@@ -245,24 +254,39 @@ func validateWebhookRelationships(profile *BotWorkerProfile, workers map[string]
 	return problems
 }
 
+// maximumProcessingEnvelopeMS는 inbox 큐·handler 다음에 시작하는 자식 작업과
+// 예약된 finalizer의 대기·정산까지 포함한다. 부모 취소는 managed child에 전파되지 않는다.
 func maximumProcessingEnvelopeMS(profile *BotWorkerProfile, workers map[string]workercontract.WorkerProfile) int64 {
-	inbox := fixedDurationMS(workers["webhook_inbox"].Queue.MaxAge) +
-		fixedDurationMS(workers["webhook_inbox"].Executor.AttemptTimeout) +
-		profile.WebhookInbox.CleanupTimeoutMS
+	inbox := workers["webhook_inbox"]
+	inboxRun := fixedDurationMS(inbox.Queue.MaxAge) + fixedDurationMS(inbox.Executor.AttemptTimeout)
+	inboxFinalize := finalizerEnvelopeMS(profile.WebhookInbox.CleanupTimeoutMS, profile.WebhookInbox.FinalizeCapacity, profile.WebhookInbox.FinalizeConcurrency)
 	command := fixedDurationMS(workers[commandWorkerID].Queue.MaxAge) +
-		max(
-			profile.Command.AskTimeoutMS,
-			profile.Command.ImageTimeoutMS,
-			profile.Command.StockTimeoutMS,
-		) + profile.Command.CleanupTimeoutMS
-	draw := fixedDurationMS(workers["draw"].Queue.MaxAge) +
-		fixedDurationMS(workers["draw"].Executor.AttemptTimeout) + profile.Draw.CleanupTimeoutMS
-	summary := fixedDurationMS(workers["summary"].Queue.MaxAge) +
-		fixedDurationMS(workers["summary"].Executor.AttemptTimeout) + profile.Summary.CleanupTimeoutMS
-	compaction := fixedDurationMS(workers["compaction"].Queue.MaxAge) +
-		fixedDurationMS(workers["compaction"].Executor.AttemptTimeout) + profile.Compaction.CleanupTimeoutMS
+		max(profile.Command.AskTimeoutMS, profile.Command.ImageTimeoutMS, profile.Command.StockTimeoutMS) +
+		finalizerEnvelopeMS(profile.Command.CleanupTimeoutMS+profile.WebhookInbox.CleanupTimeoutMS, profile.Command.FinalizeCapacity, profile.Command.FinalizeConcurrency)
+	draw := fixedDurationMS(workers["draw"].Queue.MaxAge) + fixedDurationMS(workers["draw"].Executor.AttemptTimeout) +
+		finalizerEnvelopeMS(profile.Draw.CleanupTimeoutMS+profile.WebhookInbox.CleanupTimeoutMS, profile.Draw.FinalizeCapacity, profile.Draw.FinalizeConcurrency)
+	summary := fixedDurationMS(workers["summary"].Queue.MaxAge) + fixedDurationMS(workers["summary"].Executor.AttemptTimeout) +
+		finalizerEnvelopeMS(profile.Summary.CleanupTimeoutMS+profile.WebhookInbox.CleanupTimeoutMS, profile.Summary.FinalizeCapacity, profile.Summary.FinalizeConcurrency)
 
-	return max(inbox, command, draw, summary, compaction)
+	// 마지막으로 끝나는 child callback은 inbox DB 정산도 동기 실행한다.
+	// 다른 callback의 inbox 정산 대기까지 같은 finalizer 예약 용량으로 계산한다.
+	return min(int64((24*time.Hour)/time.Millisecond)+1, inboxRun+max(inboxFinalize, command, draw, summary)+profile.WebhookInbox.CleanupTimeoutMS)
+}
+
+func finalizerEnvelopeMS(timeoutMS int64, capacity, concurrency int) int64 {
+	if concurrency < 1 || capacity < concurrency || timeoutMS < 1 {
+		return 0 // 별도 설정 검증에서 거부한다.
+	}
+
+	batches := int64(1 + (capacity-1)/concurrency)
+
+	const rejectedEnvelopeMS = int64((24*time.Hour)/time.Millisecond) + 1
+
+	if batches > rejectedEnvelopeMS/timeoutMS {
+		return rejectedEnvelopeMS
+	}
+
+	return batches * timeoutMS
 }
 
 func fixedDurationMS(policy workercontract.DurationPolicy) int64 {

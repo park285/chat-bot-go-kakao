@@ -148,7 +148,14 @@ services:
     stop_grace_period: 1m
     healthcheck:
       <<: *infra-healthcheck
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test:
+        - CMD-SHELL
+        - >-
+          pg_isready -h 127.0.0.1 -U chatbot_runtime -d chatbot &&
+          test "$(PGPASSWORD="$$CHATBOT_DB_PASSWORD" psql
+          -v ON_ERROR_STOP=1 --no-psqlrc
+          -h 127.0.0.1 -U chatbot_runtime -d chatbot -Atqc
+          "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')")" = t
     volumes:
       - "pgdata18:/var/lib/postgresql"
       - "../../scripts/init-db:/docker-entrypoint-initdb.d:ro"

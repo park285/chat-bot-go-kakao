@@ -7,7 +7,9 @@ import (
 )
 
 const (
-	maxDuration                    = time.Duration(1<<63 - 1)
+	maxDuration = time.Duration(1<<63 - 1)
+	// QuotaReleaseTimeout은 취소 뒤에도 실행하는 quota 반환의 최대 수명이다.
+	QuotaReleaseTimeout            = 3 * time.Second
 	MaxReferencedImageCount        = 10
 	ReferencedImageDownloadTimeout = 15 * time.Second
 	ReferencedImageDownloadBudget  = 30 * time.Second

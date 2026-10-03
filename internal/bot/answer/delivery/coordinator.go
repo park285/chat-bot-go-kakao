@@ -73,7 +73,7 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 		deliverylatency.Finish(ctx)
 	}
 
-	c.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "reply_sent", nil)
+	c.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "reply_sent", nil)
 	if staged.Kind != contracts.StagedReplyNotice && !writer.FinalizeStaged(ctx, staged, promptText) {
 		c.Deps.Runtime.ReportQuestionUsageFailure(ctx)
 		return
@@ -116,7 +116,7 @@ func (c Coordinator) deliverUnpersisted(ctx context.Context, writer finalization
 	// 전송 receipt가 없어 inbox 재처리가 같은 답변을 다시 보내므로 세션 기록 실패를 처리 실패로 보고하지 않는다.
 	// 실패는 writer의 session_append_failed 로그·metric과 이 stage로 남긴다.
 	if !writer.Finalize(ctx, meta, promptText, staged.StorageText, staged.Usage, staged.Model) {
-		c.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "session_finalize_failed", nil)
+		c.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "session_finalize_failed", nil)
 	}
 }
 
@@ -128,14 +128,14 @@ func (c Coordinator) Send(ctx context.Context, meta *types.MessageContext, comma
 	sendStartedAt := time.Now()
 
 	if !c.Deps.Runtime.SendAnswer(ctx, meta, answer, ShouldMention(commandKind)) {
-		c.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "reply_failed", []slog.Attr{
+		c.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "reply_failed", []slog.Attr{
 			slog.Duration("elapsed", time.Since(sendStartedAt)),
 		})
 
 		return false
 	}
 
-	c.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "reply_sent", []slog.Attr{
+	c.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "reply_sent", []slog.Attr{
 		slog.Duration("elapsed", time.Since(sendStartedAt)),
 	})
 

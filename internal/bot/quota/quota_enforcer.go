@@ -8,6 +8,7 @@ import (
 	"time"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
 func kstToday(now time.Time) time.Time {
@@ -117,14 +118,12 @@ func (e *Enforcer) Reserve(ctx context.Context, userID string) (Reservation, err
 	return Reservation{Remaining: e.limit - reserved.Used, UsedDate: today}, nil
 }
 
-const quotaReleaseTimeout = 3 * time.Second
-
 func (e *Enforcer) Release(ctx context.Context, userID string, usedDate time.Time) bool {
 	if e == nil || e.repo == nil {
 		return false
 	}
 
-	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), quotaReleaseTimeout)
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), workerbudget.QuotaReleaseTimeout)
 	defer cancel()
 
 	if err := e.repo.Release(releaseCtx, userID, usedDate); err != nil {

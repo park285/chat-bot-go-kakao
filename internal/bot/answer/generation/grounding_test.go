@@ -29,7 +29,7 @@ type stubGroundingRuntime struct {
 	attrs  map[string][]slog.Attr
 }
 
-func (s *stubGroundingRuntime) LogAnswerPipelineStage(_ *types.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr) {
+func (s *stubGroundingRuntime) LogAnswerPipelineStage(_ context.Context, _ *types.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

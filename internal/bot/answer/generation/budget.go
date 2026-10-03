@@ -78,12 +78,12 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 
 	inputTokens, err := counter.CountInputTokens(ctx, req)
 	if err != nil {
-		return e.finishInputTokenPreflightError(meta, commandKind, startedAt, err)
+		return e.finishInputTokenPreflightError(ctx, meta, commandKind, startedAt, err)
 	}
 
 	e.observeInputTokenPreflight(nil)
 
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_preflight_counted", []slog.Attr{
+	e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "input_tokens_preflight_counted", []slog.Attr{
 		slog.Duration("elapsed", time.Since(startedAt)),
 		slog.Int("input_tokens", inputTokens),
 	})
@@ -93,7 +93,7 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 
 	compacted, err := compactor.CompactBeforeGeneration(ctx, keys.RoomID, keys.ThreadID, keys.UserID, req.Model, inputTokens)
 	if err != nil {
-		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "pre_generation_compaction_failed", []slog.Attr{
+		e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "pre_generation_compaction_failed", []slog.Attr{
 			slog.Duration("elapsed", time.Since(compactStartedAt)),
 			slog.Int("input_tokens", inputTokens),
 			slog.Any("error", err),
@@ -103,7 +103,7 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 	}
 
 	if compacted {
-		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "pre_generation_compacted", []slog.Attr{
+		e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "pre_generation_compacted", []slog.Attr{
 			slog.Duration("elapsed", time.Since(compactStartedAt)),
 			slog.Int("input_tokens", inputTokens),
 		})
@@ -113,6 +113,7 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 }
 
 func (e Engine) finishInputTokenPreflightError(
+	ctx context.Context,
 	meta *types.MessageContext,
 	commandKind parse.CommandKind,
 	startedAt time.Time,
@@ -121,17 +122,18 @@ func (e Engine) finishInputTokenPreflightError(
 	e.observeInputTokenPreflight(err)
 
 	if errors.Is(err, cliproxy.ErrInputTokenCountUnsupported) {
-		e.logInputTokenCountOutcome(meta, commandKind, "input_tokens_preflight_skipped", startedAt, err)
+		e.logInputTokenCountOutcome(ctx, meta, commandKind, "input_tokens_preflight_skipped", startedAt, err)
 
 		return false, nil
 	}
 
-	e.logInputTokenCountOutcome(meta, commandKind, "input_tokens_preflight_failed", startedAt, err)
+	e.logInputTokenCountOutcome(ctx, meta, commandKind, "input_tokens_preflight_failed", startedAt, err)
 
 	return false, fmt.Errorf("count input tokens before generation: %w", err)
 }
 
 func (e Engine) logInputTokenCountOutcome(
+	ctx context.Context,
 	meta *types.MessageContext,
 	commandKind parse.CommandKind,
 	stage string,
@@ -139,14 +141,14 @@ func (e Engine) logInputTokenCountOutcome(
 	err error,
 ) {
 	reason := inputTokenPreflightReason(err)
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, stage, []slog.Attr{
+	e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, stage, []slog.Attr{
 		slog.Duration("elapsed", time.Since(startedAt)),
 		slog.String("reason", string(reason)),
 		slog.Any("error", err),
 	})
 
 	if e.Deps.Logger != nil {
-		e.Deps.Logger.Warn(stage, slog.String("reason", string(reason)), slog.Any("error", err))
+		e.Deps.Logger.WarnContext(ctx, stage, slog.String("reason", string(reason)), slog.Any("error", err))
 	}
 }
 
@@ -176,14 +178,14 @@ func (e Engine) fillMissingInputTokens(
 			stage = "input_tokens_fallback_count_skipped"
 		}
 
-		e.logInputTokenCountOutcome(meta, commandKind, stage, startedAt, err)
+		e.logInputTokenCountOutcome(ctx, meta, commandKind, stage, startedAt, err)
 
 		return
 	}
 
 	answer.Usage.InputTokens = inputTokens
 
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "input_tokens_fallback_counted", []slog.Attr{
+	e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "input_tokens_fallback_counted", []slog.Attr{
 		slog.Duration("elapsed", time.Since(startedAt)),
 		slog.Int("input_tokens", inputTokens),
 	})

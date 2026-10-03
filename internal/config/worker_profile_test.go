@@ -97,9 +97,11 @@ func TestLoadBotRequiresProcessingLeaseStrictlyAboveCompleteEnvelope(t *testing.
 		leaseMS   string
 		wantError bool
 	}{
-		{name: "one millisecond above", leaseMS: "735001"},
-		{name: "equal", leaseMS: "735000", wantError: true},
-		{name: "one millisecond below", leaseMS: "734999", wantError: true},
+		{name: "one millisecond above", leaseMS: "1875001"},
+		{name: "previously accepted parent-only envelope", leaseMS: "735001", wantError: true},
+		{name: "parent plus child without finalizer queue", leaseMS: "1380001", wantError: true},
+		{name: "equal", leaseMS: "1875000", wantError: true},
+		{name: "one millisecond below", leaseMS: "1874999", wantError: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setLoadTestEnv(t)
@@ -109,7 +111,7 @@ func TestLoadBotRequiresProcessingLeaseStrictlyAboveCompleteEnvelope(t *testing.
 				t.Fatal(err)
 			}
 
-			mutated := strings.Replace(string(raw), `"processing_lease_ms": 1440000`, `"processing_lease_ms": `+test.leaseMS, 1)
+			mutated := strings.Replace(string(raw), `"processing_lease_ms": 1920000`, `"processing_lease_ms": `+test.leaseMS, 1)
 			path := filepath.Join(t.TempDir(), "worker-profile.json")
 
 			// #nosec G703 -- path is rooted in the test-owned temporary directory.
@@ -145,5 +147,19 @@ func TestLoadDatabaseMigrateDoesNotRequireWorkerProfile(t *testing.T) {
 
 	if _, err := LoadDatabaseMigrateContext(t.Context()); err != nil {
 		t.Fatalf("LoadDatabaseMigrateContext() error = %v", err)
+	}
+}
+
+func TestWorkerProfileRejectsDrawCleanupBelowDetachedQuotaRelease(t *testing.T) {
+	setLoadTestEnv(t)
+
+	profile, err := loadBotWorkerProfile()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	profile.Draw.CleanupTimeoutMS = 1
+	if err := validateBotWorkerProfile(profile); err == nil || !strings.Contains(err.Error(), "must cover the quota release timeout") {
+		t.Fatalf("unsafe quota cleanup accepted: %v", err)
 	}
 }

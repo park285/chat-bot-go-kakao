@@ -33,7 +33,7 @@ func NewLogger(level slog.Level, format, dir, fileName string, rotation LogRotat
 		MaxBackups: rotation.MaxBackups,
 		MaxAgeDays: rotation.MaxAgeDays,
 		Compress:   rotation.Compress,
-	}, fileName, logging.Options{AsyncStdout: true})
+	}, fileName, logging.Options{OTel: true, AsyncStdout: true})
 	if err != nil {
 		return nil, nil, fmt.Errorf("create logger: %w", err)
 	}

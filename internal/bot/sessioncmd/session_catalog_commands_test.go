@@ -491,8 +491,8 @@ func TestHandleSessionPinCommand_AlreadyPinned(t *testing.T) {
 
 	(Controller{Deps: svc.Deps()}).handleSessionPinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "1"})
 
-	if catalog.pinCalled {
-		t.Fatal("PinSession should not be called for already-pinned session")
+	if !catalog.pinCalled || !repo.setPinnedCalled {
+		t.Fatal("already-pinned session must reconcile both stores")
 	}
 
 	assertSingleReply(t, replier.messages, "pinned 1")

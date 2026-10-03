@@ -43,6 +43,7 @@ func (s *Service) structuredResponseFormat(commandKind parse.CommandKind) *clipr
 }
 
 func prepareQuestionAnswerOutput(
+	ctx context.Context,
 	s *Service,
 	meta *types.MessageContext,
 	promptText string,
@@ -53,7 +54,7 @@ func prepareQuestionAnswerOutput(
 	// DEC-20260926-chatbotgo-rollout-flags-retirement로 삭제했다.
 	parsed, err := botresponse.Parse(completion.Text)
 	if err != nil {
-		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputParseFailed, err)
+		logStructuredOutputFallback(ctx, s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputParseFailed, err)
 
 		return answerOutput{}, fmt.Errorf("parse strict question response: %w", err)
 	}
@@ -61,7 +62,7 @@ func prepareQuestionAnswerOutput(
 	applySearchMetadata(&parsed, completion)
 
 	if parsed.ResponseMode != botresponse.ModeArtifact {
-		return prepareParsedAnswerOutput(s, meta, promptText, commandKind, parsed), nil
+		return prepareParsedAnswerOutput(ctx, s, meta, promptText, commandKind, parsed), nil
 	}
 
 	prepared, err := artifact.Prepare(artifact.Request{
@@ -84,6 +85,7 @@ func prepareQuestionAnswerOutput(
 }
 
 func prepareParsedAnswerOutput(
+	ctx context.Context,
 	s *Service,
 	meta *types.MessageContext,
 	promptText string,
@@ -104,7 +106,7 @@ func prepareParsedAnswerOutput(
 		CurrentTime: s.currentTime(),
 	})
 	if err != nil {
-		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputRenderFailed, err)
+		logStructuredOutputFallback(ctx, s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputRenderFailed, err)
 
 		return answerOutput{ReplyText: fallbackReply, StorageText: storageText}
 	}
@@ -125,8 +127,9 @@ func compactCasualAnswerOutput(storageText string, renderAnswerOutput func(strin
 }
 
 func logStructuredOutputFallback(
+	ctx context.Context,
 	logger *slog.Logger,
-	logAnswerPipelineStage func(*types.MessageContext, parse.CommandKind, string, []slog.Attr),
+	logAnswerPipelineStage func(context.Context, *types.MessageContext, parse.CommandKind, string, []slog.Attr),
 	meta *types.MessageContext,
 	commandKind parse.CommandKind,
 	reason structuredOutputFallbackReason,
@@ -139,7 +142,7 @@ func logStructuredOutputFallback(
 	}
 
 	if logAnswerPipelineStage != nil {
-		logAnswerPipelineStage(meta, commandKind, structuredOutputFallbackEvent, attrs)
+		logAnswerPipelineStage(ctx, meta, commandKind, structuredOutputFallbackEvent, attrs)
 	}
 
 	if logger == nil {
@@ -151,7 +154,7 @@ func logStructuredOutputFallback(
 		slog.String("user_id", meta.UserID),
 	}, attrs...)
 
-	logger.LogAttrs(context.Background(), slog.LevelWarn, structuredOutputFallbackEvent, logAttrs...)
+	logger.LogAttrs(ctx, slog.LevelWarn, structuredOutputFallbackEvent, logAttrs...)
 }
 
 func structuredResponseFormatForSchema(name string, schema map[string]any) *cliproxy.ResponseFormat {

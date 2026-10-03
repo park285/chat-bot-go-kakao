@@ -7,6 +7,14 @@
 
 ## 미출시
 
+- 세션 pin/unpin의 PostgreSQL 저장과 Valkey TTL 변경을 정합화합니다. 후속 캐시 변경 실패는
+  성공으로 숨기지 않고 반환하며, 같은 요청을 다시 실행하면 저장 상태에 맞춰 수렴합니다.
+- inbox 처리 lease의 하한에 자식 command/draw/summary 대기·실행, quota 해제와 finalizer의
+  DB 정산을 포함합니다. 새 상한을 만족하지 않는 운영 worker profile은 배포 전에 거절합니다.
+- PostgreSQL readiness는 실제 TCP 인증과 `pg_stat_statements` 사용 가능 여부를 확인합니다.
+- `iris-client-go/v3`를 v3.0.4로 올려 webhook body timeout을 유한 재시도 대상인 `408`로
+  보존하고, v3.0.3의 dispatcher queue-full 오류 처리도 함께 반영합니다.
+
 - 주식 검색을 활성 종목의 심볼·공식명·별칭과 거래소·상품 유형·주식 종류 조건으로 확장합니다. 표기 차이와 심볼 충돌을 처리하고, 레버리지 부호·배수 및 공식명의 명시적 상품 구분을 보존합니다.
 - 신규 상장 등 거래 이력이 짧은 종목도 일봉 한 개부터 요약 카드를 생성합니다. 확보한 기간을 표시하고 계산할 수 없는 전일 대비·기간 수익률은 데이터 부족으로 안내합니다.
 

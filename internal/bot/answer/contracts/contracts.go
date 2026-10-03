@@ -107,6 +107,7 @@ type Runtime interface {
 	HandleAnswerBlocked(ctx context.Context, meta *bottypes.MessageContext, err error)
 	HandleGenerationError(ctx context.Context, meta *bottypes.MessageContext, promptText string, generationTimeout time.Duration, err error)
 	SendReplyWithLog(ctx context.Context, meta *bottypes.MessageContext, message, failureLog string) bool
+	SendReplyWithPolicy(ctx context.Context, meta *bottypes.MessageContext, message string, policy bottypes.ReplyPolicy) bool
 	LoadQuestionReply(ctx context.Context, meta *bottypes.MessageContext) (StagedReply, bool, error)
 	StageQuestionReply(ctx context.Context, meta *bottypes.MessageContext, staged StagedReply) (StagedReply, error)
 	MarkQuestionReplyDelivered(ctx context.Context, meta *bottypes.MessageContext) bool
@@ -118,11 +119,11 @@ type Runtime interface {
 	PrepareMentionedAnswer(ctx context.Context, meta *bottypes.MessageContext, answer string) string
 	SendAnswer(ctx context.Context, meta *bottypes.MessageContext, answer string, mention bool) bool
 	SendResponseMention(ctx context.Context, meta *bottypes.MessageContext, failureLog string)
-	LogAnswerPipelineStage(meta *bottypes.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr)
+	LogAnswerPipelineStage(ctx context.Context, meta *bottypes.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr)
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	StructuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat
-	PrepareAnswerOutput(meta *bottypes.MessageContext, promptText string, commandKind parse.CommandKind, completion cliproxy.CompletionResult) (AnswerOutput, error)
+	PrepareAnswerOutput(ctx context.Context, meta *bottypes.MessageContext, promptText string, commandKind parse.CommandKind, completion cliproxy.CompletionResult) (AnswerOutput, error)
 	PromptCacheKey(meta *bottypes.MessageContext) string
 	NewStructuredPromptComposer(meta *bottypes.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
 }

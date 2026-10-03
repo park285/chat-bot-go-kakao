@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 
@@ -12,12 +13,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
-func (r serviceRuntime) LogAnswerPipelineStage(meta *types.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr) {
-	r.logAnswerPipelineStage(meta, commandKind, stage, extra)
+func (r serviceRuntime) LogAnswerPipelineStage(ctx context.Context, meta *types.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr) {
+	r.logAnswerPipelineStage(ctx, meta, commandKind, stage, extra)
 }
 
-func (r serviceRuntime) PrepareAnswerOutput(meta *types.MessageContext, promptText string, commandKind parse.CommandKind, completion cliproxy.CompletionResult) (contracts.AnswerOutput, error) {
-	out, err := prepareQuestionAnswerOutput(r.Service, meta, promptText, commandKind, completion)
+func (r serviceRuntime) PrepareAnswerOutput(ctx context.Context, meta *types.MessageContext, promptText string, commandKind parse.CommandKind, completion cliproxy.CompletionResult) (contracts.AnswerOutput, error) {
+	out, err := prepareQuestionAnswerOutput(ctx, r.Service, meta, promptText, commandKind, completion)
 	if err != nil {
 		return contracts.AnswerOutput{}, fmt.Errorf("prepare service answer output: %w", err)
 	}

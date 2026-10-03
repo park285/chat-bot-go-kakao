@@ -66,7 +66,7 @@ func (n Notifier) RunStream(ctx context.Context, meta *types.MessageContext, don
 		default:
 		}
 
-		if !n.maybeSend(firstProgressCtx, meta, "bot.notify.progress") {
+		if !n.maybeSend(firstProgressCtx, meta, "bot.notify.progress", "progress") {
 			outcome := answermetrics.FirstProgressOutcomeSendFailed
 
 			if firstProgressCtx.Err() != nil {
@@ -101,7 +101,7 @@ func (n Notifier) RunStream(ctx context.Context, meta *types.MessageContext, don
 		default:
 		}
 
-		n.maybeSend(ctx, meta, "bot.notify.progress_extended")
+		n.maybeSend(ctx, meta, "bot.notify.progress_extended", "progress_extended")
 	case <-doneCh:
 		return
 	case <-ctx.Done():
@@ -109,14 +109,17 @@ func (n Notifier) RunStream(ctx context.Context, meta *types.MessageContext, don
 	}
 }
 
-func (n Notifier) maybeSend(ctx context.Context, meta *types.MessageContext, msgKey string) bool {
+func (n Notifier) maybeSend(ctx context.Context, meta *types.MessageContext, msgKey, phase string) bool {
 	if ctx.Err() != nil {
 		n.log(meta, msgKey, "skipped_ctx_done")
 
 		return false
 	}
 
-	sent := n.Deps.Runtime.SendReplyWithLog(ctx, meta, n.Deps.Messages.Get(msgKey), "send_stream_notify_failed")
+	// 진행 안내와 최종 실패 안내의 본문이 다르므로 전송 ID도 단계별로 분리한다.
+	sent := n.Deps.Runtime.SendReplyWithPolicy(ctx, meta, n.Deps.Messages.Get(msgKey), types.ReplyPolicy{
+		FailureLog: "send_stream_notify_failed", RequestPhase: phase,
+	})
 	if sent {
 		n.log(meta, msgKey, "sent")
 	} else {

@@ -118,7 +118,7 @@ func TestPrepareQuestionAnswerOutputBuildsAskImageArtifact(t *testing.T) {
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
-	output, err := prepareQuestionAnswerOutput(svc,
+	output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"이 이미지 풀이를 코드 파일로 만들어줘",
 		parse.CommandAskImage,
@@ -139,7 +139,7 @@ func TestPrepareQuestionAnswerOutputKeepsAskImageAnswerAsText(t *testing.T) {
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
-	output, err := prepareQuestionAnswerOutput(svc,
+	output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"이 이미지가 무엇인지 설명해줘",
 		parse.CommandAskImage,
@@ -159,7 +159,7 @@ func TestPrepareQuestionAnswerOutputBuildsSanitizedArtifact(t *testing.T) {
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
-	output, err := prepareQuestionAnswerOutput(svc,
+	output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"HTML 파일로 만들어줘",
 		parse.CommandAsk,
@@ -181,7 +181,7 @@ func TestPrepareQuestionAnswerOutputCanonicalizesMarkdownFileName(t *testing.T) 
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
-	output, err := prepareQuestionAnswerOutput(svc,
+	output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"Markdown 파일로 만들어줘",
 		parse.CommandAsk,
@@ -201,7 +201,7 @@ func TestPrepareQuestionAnswerOutputCanonicalizesMismatchedCodeExtension(t *test
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
-	output, err := prepareQuestionAnswerOutput(svc,
+	output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"파일로 만들어줘",
 		parse.CommandAsk,
@@ -230,7 +230,7 @@ func TestPrepareQuestionAnswerOutputUsesObservedSearchMetadata(t *testing.T) {
 		}},
 	}
 
-	output, err := prepareQuestionAnswerOutput(svc,
+	output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"손목 보호대가 도움 될까?",
 		parse.CommandAsk,
@@ -253,7 +253,7 @@ func TestPrepareQuestionAnswerOutputReportsMissingObservedCitations(t *testing.T
 		WebSearchCalls: 1,
 	}
 
-	output, err := prepareQuestionAnswerOutput(svc,
+	output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"검색해줘",
 		parse.CommandAsk,
@@ -275,7 +275,7 @@ func TestPrepareQuestionAnswerOutputUsesBoundedSourceFallback(t *testing.T) {
 		WebSearchCalls: 1,
 	}
 
-	output, err := prepareQuestionAnswerOutput(svc,
+	output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"HTTP/3 RFC를 확인해줘",
 		parse.CommandAsk,
@@ -295,7 +295,7 @@ func TestPrepareQuestionAnswerOutputRemovesUnobservedSourceCandidates(t *testing
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
 	completion := cliproxy.CompletionResult{Text: `{"response_mode":"answer","answer_body":"검색 없는 답변입니다.","artifact":null,"sources":[{"title":"임의 출처","url":"https://unverified.example/source"}]}`}
-	output, err := prepareQuestionAnswerOutput(svc,
+	output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"안정된 사실 질문",
 		parse.CommandAsk,

@@ -7,7 +7,7 @@
     "webhook_inbox": {
       "executor": {"enabled": true, "configured_workers": 16, "attempt_timeout": {"mode": "fixed", "milliseconds": 120000}},
       "queue": {"capacity": {"mode": "unbounded", "items": null}, "max_age": {"mode": "fixed", "milliseconds": 600000}},
-      "settings": {"prefetch_capacity": 128, "cleanup_timeout_ms": 15000, "finalize_concurrency": 16, "finalize_capacity": 144, "poll_interval_ms": 500, "claim_batch_size": 16, "processing_lease_ms": 1440000, "retry_base_delay_ms": 1000, "max_attempts": 6, "terminal_retention_ms": 604800000, "prune_interval_ms": 300000, "prune_batch_size": 1000, "prune_max_batches": 10, "admit_timeout_ms": 30000, "dedup_ttl_ms": 960000, "dedup_timeout_ms": 200, "max_body_bytes": 1048576, "shutdown_timeout_ms": 30000}
+      "settings": {"prefetch_capacity": 128, "cleanup_timeout_ms": 15000, "finalize_concurrency": 16, "finalize_capacity": 144, "poll_interval_ms": 500, "claim_batch_size": 16, "processing_lease_ms": 1920000, "retry_base_delay_ms": 1000, "max_attempts": 6, "terminal_retention_ms": 604800000, "prune_interval_ms": 300000, "prune_batch_size": 1000, "prune_max_batches": 10, "admit_timeout_ms": 30000, "dedup_ttl_ms": 960000, "dedup_timeout_ms": 200, "max_body_bytes": 1048576, "shutdown_timeout_ms": 30000}
     },
     "command": {
       "executor": {"enabled": true, "configured_workers": 10, "attempt_timeout": {"mode": "per_job", "milliseconds": null}},

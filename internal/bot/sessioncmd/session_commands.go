@@ -159,11 +159,9 @@ func (s Controller) handleSessionPinCommand(ctx context.Context, meta *types.Mes
 		return
 	}
 
-	if replySessionAlreadyPinned(ctx, s.Deps.Runtime, s.Deps.Messages, meta, seq, md) {
-		return
-	}
-
-	if !ensureSessionPinAllowed(ctx, meta, s.Deps.MetadataRepo, s.Deps.Runtime, s.Deps.Messages, s.Deps.Logger, s.Deps.SessionMaxPinned) {
+	// 이미 고정됐다는 PG 값만으로 Valkey의 TTL 상태를 추정하지 않는다.
+	// 이전 부분 실패도 같은 session ID의 멱등 갱신으로 수렴시킨다.
+	if !md.Pinned && !ensureSessionPinAllowed(ctx, meta, s.Deps.MetadataRepo, s.Deps.Runtime, s.Deps.Messages, s.Deps.Logger, s.Deps.SessionMaxPinned) {
 		return
 	}
 
@@ -175,26 +173,6 @@ func (s Controller) handleSessionPinCommand(ctx context.Context, meta *types.Mes
 		s.Deps.Messages.Get("bot.session.pin_done", messageprovider.P("Seq", seq)),
 		"send_session_pin_done_message_failed",
 	)
-}
-
-func replySessionAlreadyPinned(
-	ctx context.Context,
-	runtime Runtime,
-	messages *messageprovider.Provider,
-	meta *types.MessageContext,
-	seq int,
-	md *session.SessionMetadata,
-) bool {
-	if !md.Pinned {
-		return false
-	}
-
-	runtime.SendSessionReply(ctx, meta,
-		messages.Get("bot.session.pin_done", messageprovider.P("Seq", seq)),
-		"send_session_already_pinned_message_failed",
-	)
-
-	return true
 }
 
 func ensureSessionPinAllowed(
@@ -240,8 +218,14 @@ func (s Controller) persistSessionPin(ctx context.Context, meta *types.MessageCo
 		return false
 	}
 
-	if metaErr := s.Deps.MetadataRepo.SetPinned(ctx, md.SessionID, true); metaErr != nil && s.Deps.Logger != nil {
-		s.Deps.Logger.Warn("session_pin_metadata_failed", slog.Any("error", metaErr))
+	if metaErr := s.Deps.MetadataRepo.SetPinned(ctx, md.SessionID, true); metaErr != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_pin_metadata_failed", slog.Any("error", metaErr))
+		}
+
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_pin_metadata_error_message_failed")
+
+		return false
 	}
 
 	return true
@@ -277,6 +261,18 @@ func (s Controller) handleSessionUnpinCommand(ctx context.Context, meta *types.M
 		return
 	}
 
+	// 해제 의도를 PG에 확정하기 전에는 Valkey 만료 시간을 부여하지 않는다.
+	// 이후 Valkey 실패는 고정 상태를 보존하며 명시적 재시도로 수렴한다.
+	if metaErr := s.Deps.MetadataRepo.SetPinned(ctx, md.SessionID, false); metaErr != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_unpin_metadata_failed", slog.Any("error", metaErr))
+		}
+
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unpin_metadata_error_message_failed")
+
+		return
+	}
+
 	if err := s.Deps.Catalog.UnpinSession(ctx, md.SessionID); err != nil {
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Warn("session_unpin_failed", slog.Any("error", err), slog.String("session_id", md.SessionID))
@@ -285,10 +281,6 @@ func (s Controller) handleSessionUnpinCommand(ctx context.Context, meta *types.M
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unpin_error_message_failed")
 
 		return
-	}
-
-	if metaErr := s.Deps.MetadataRepo.SetPinned(ctx, md.SessionID, false); metaErr != nil && s.Deps.Logger != nil {
-		s.Deps.Logger.Warn("session_unpin_metadata_failed", slog.Any("error", metaErr))
 	}
 
 	s.Deps.Runtime.SendSessionReply(ctx, meta,

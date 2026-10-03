@@ -29,6 +29,8 @@ Kakao가 type=1 장문을 미리보기로 전달한 경우, 봇은 기존 Iris �
 
 새 세션은 PostgreSQL metadata가 먼저 확정된 뒤 같은 session ID를 Valkey 인덱스와 활성 포인터에 공개합니다. 공개 결과가 불명확하면 확인된 metadata를 삭제하거나 새 ID로 자동 재시도하지 않습니다. 같은 owner의 명시적 thread·세션 재접근은 metadata ID를 보존하는 cap 보정과 활성 포인터 전환을 하나의 Valkey 명령으로 확정하며, Valkey가 계속 실패하면 요청을 실패로 유지합니다. 단일 writer에서 세션 공개·재활성화와 삭제는 같은 room/user의 해제 전까지 유지되는 세션 잠금 아래에서 직렬화하며, 삭제 tombstone이 있는 ID는 활성화하지 않습니다.
 
+세션 고정·해제는 같은 owner 잠금 안에서 Valkey와 PostgreSQL을 모두 갱신한 뒤에만 성공을 알립니다. 둘 중 하나가 실패하면 실패로 남기며 같은 명령의 재시도는 두 저장소를 다시 갱신해 수렴합니다. PG에 이미 고정된 세션도 Valkey의 TTL을 다시 없애는 멱등 고정을 수행합니다.
+
 사용자가 `!세션 <번호>`로 명시적으로 불러온 `session_thread_bindings.binding_kind = 'explicit_load'` alias와 exact metadata는 같은 thread에서 `implicit_reply`보다 우선합니다. Iris thread reference에는 원문 작성자 ID가 없으므로 `!질문`과 이미지 질문은 implicit thread의 원문·복합 이미지를 prompt에 넣지 않습니다. 단, Iris가 source row에서 만든 canonical `src_type="2"` 단일 이미지는 `srcLogId`가 현재 `threadId`와 정확히 일치할 때만 이미지 질문에 grounding합니다. 일반톡에서 사용자가 실제 reply로 지정한 explicit reference grounding은 그대로 유지합니다.
 
 일반 채팅의 `!세션 <번호>`는 그 명령에 연결된 스레드에서만 선택한 세션을 이어갑니다. 이후 일반 채팅의 새 질문은 선택과 무관하게 독립 세션으로 시작합니다. `!세션 새로`도 해당 명령에 연결된 스레드에서 이어서 질문할 수 있습니다.
@@ -129,6 +131,9 @@ CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
 * **퇴역 rollout 설정:** `IMAGE_GENERATION_BACKEND`, `IMAGE_THREAD_GRAFT_READY`, `PLAINTEXT_RENDER_ENABLED`, `PROMPTS_STRUCTURED_OUTPUTS`와 장기기억 `LONG_TERM_MEMORY_ENABLED`·`MEMORY_*`는 값과 관계없이(빈 값 포함) 키가 있으면 기동을 거절합니다(`DEC-20260926-chatbotgo-rollout-flags-retirement`). thread 이미지는 항상 Iris graft 경로로 thread를 보존해 보내고, 답변은 항상 평문 렌더러를 거치며, 질문 답변은 structured output만 씁니다.
 * **Durable webhook admission:** 정상 운영 경로의 `POST /webhook/iris`는 `X-Iris-Message-Id` 기반 row를 PostgreSQL `iris_webhook_inbox`에 commit한 뒤에만 `200 OK`를 반환합니다. commit 실패 시 `503`을 반환하여 Iris outbox retry를 유지하고, 미완료 row는 재기동 후 다시 claim합니다. 동일한 room/thread 안에서 user·execution lane별 durable ordering key로 순차 처리합니다. 전환은 [inbox runbook](docs/current/runbooks/webhook-inbox.md)의 `0041` drain·종단 receipt 이관 절차를 따릅니다.
 * **Worker profile 계약:** `cmd/bot`은 `STACK_WORKER_PROFILE_FILE`의 service-local Stack Worker Contract v1 파일을 strict하게 검증한 뒤 실제 PostgreSQL/memory worker를 생성합니다. 파일이 없거나 identity/settings가 맞지 않으면 listener와 worker를 시작하기 전에 실패하며, `/diagnostics/workers`와 `iris_stack_worker_*`가 실제 runtime 상태를 노출합니다.
+
+  처리 lease는 inbox 대기·handler 이후 자식 command/draw/summary 대기·실행과 예약된 finalizer 정산까지 포함한 상한보다 길어야 합니다. 각 finalizer는 뒤따르는 inbox DB 정산도 포함합니다. 기존 24분 fixture는 이 전체 상한을 만족하지 않아 32분으로 변경했습니다. 운영 profile도 `--check-worker-profile`로 검증한 값으로 명시적으로 준비해야 하며, 검증 실패 시 기존 값으로 자동 대체하지 않습니다.
+
 * **Prompt guard v3:** baseline policy와 한/영 rule은 `shared-go` 바이너리에 embedded됩니다. `GUARD_RULEPACKS_DIR`은 비워 두는 것이 기본이며, 지정할 경우 policy가 없는 v3 `kind: rules` overlay만 허용됩니다. 시작 로그의 `prompt_guard_policy_loaded.policy_digest`로 최종 유효 policy를 확인할 수 있습니다. 다른 rulepack version과 이전 guard API/config는 지원하지 않습니다.
 * **Persistent enforcement:** session patch처럼 저장 또는 재사용되는 데이터는 `EnforcementPersistent`로 검사합니다. `Review`, `Block`, oversize 또는 guard unavailable이면 해당 쓰기/재사용을 fail closed로 중단합니다.
 * **web search:** `WEB_SEARCH_MODE`는 `native`(기본값), `anthropic_messages`, `disabled`를 지원합니다. Vertex의 `native`는 embedded `GoogleSearch` stream으로 bounded 근거 요약과 출처를 만들고 `[UNTRUSTED CONTEXT]`로 주입한 뒤, 기존 JSON schema의 structured final stream을 실행합니다. CLIProxy Responses의 `native`는 기존 단일 completion 내 `web_search` 경로를 유지합니다. `anthropic_messages`는 Anthropic Messages 호환 endpoint에서 같은 2단계 grounding을 수행합니다. 별도 grounding이 실패하면 기존 계약대로 근거 없이 같은 primary provider의 final generation을 계속하고 metric으로 드러내며, 다른 provider로 fallback하지 않습니다. 검색 결과와 사용자 입력은 untrusted data로 취급합니다. 상세 계약은 [`docs/native-web-search.md`](docs/native-web-search.md)를 참조하십시오.
