@@ -34,7 +34,7 @@ var debugAnswerPipelineStages = map[string]struct{}{
 	"prompt_composed":      {},
 }
 
-func (s *Service) logAnswerPipelineStage(meta *types.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr) {
+func (s *Service) logAnswerPipelineStage(ctx context.Context, meta *types.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr) {
 	if s == nil || s.logger == nil {
 		return
 	}
@@ -58,7 +58,7 @@ func (s *Service) logAnswerPipelineStage(meta *types.MessageContext, commandKind
 		level = slog.LevelDebug
 	}
 
-	s.logger.LogAttrs(context.Background(), level, "answer_pipeline_stage", attrs...)
+	s.logger.LogAttrs(ctx, level, "answer_pipeline_stage", attrs...)
 }
 
 func (s *Service) handleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error) {

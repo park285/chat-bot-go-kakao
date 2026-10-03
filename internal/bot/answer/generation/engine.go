@@ -59,7 +59,7 @@ func (e Engine) logSkippedGeneration(
 
 	attrs = AppendImageVisionBudget(e.Deps.ImageVisionMinBudget, commandKind, attrs)
 	attrs = AppendTimeoutRemainingAtGenerationStart(ctx, attrs)
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_skipped", attrs)
+	e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "generation_skipped", attrs)
 
 	e.Deps.Runtime.HandleGenerationError(ctx, meta, promptText, generationTimeout, err)
 }
@@ -83,6 +83,8 @@ func (e Engine) Generate(
 	generationCtx, cancel := e.Deps.Runtime.NewGenerationContext(ctx, generationTimeout)
 	defer cancel()
 
+	generationCtx, llmSpan := otel.Tracer("chatbotgo/llm").Start(generationCtx, "llm.generate")
+
 	generateStartedAt := time.Now()
 
 	attrs := []slog.Attr{
@@ -93,9 +95,7 @@ func (e Engine) Generate(
 
 	attrs = AppendImageVisionBudget(e.Deps.ImageVisionMinBudget, commandKind, attrs)
 	attrs = AppendTimeoutRemainingAtGenerationStart(ctx, attrs)
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_started", attrs)
-
-	generationCtx, llmSpan := otel.Tracer("chatbotgo/llm").Start(generationCtx, "llm.generate")
+	e.Deps.Runtime.LogAnswerPipelineStage(generationCtx, meta, commandKind, "generation_started", attrs)
 
 	answer, err := e.Execute(generationCtx, messages, generate)
 	endLLMSpan(llmSpan, answer, err)
@@ -106,7 +106,7 @@ func (e Engine) Generate(
 			return cliproxy.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
 		}
 
-		e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_failed", []slog.Attr{
+		e.Deps.Runtime.LogAnswerPipelineStage(generationCtx, meta, commandKind, "generation_failed", []slog.Attr{
 			slog.Duration("elapsed", time.Since(generateStartedAt)),
 			slog.Any("error", err),
 			slog.Any("generation_ctx_err", generationCtx.Err()),
@@ -117,7 +117,7 @@ func (e Engine) Generate(
 		return cliproxy.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
 	}
 
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_succeeded", []slog.Attr{
+	e.Deps.Runtime.LogAnswerPipelineStage(generationCtx, meta, commandKind, "generation_succeeded", []slog.Attr{
 		slog.Duration("elapsed", time.Since(generateStartedAt)),
 		slog.Int("answer_length", utf8.RuneCountInString(strings.TrimSpace(answer.Text))),
 	})
@@ -146,7 +146,7 @@ func (e Engine) handleBlockedGenerationOutput(
 		return false
 	}
 
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_blocked", []slog.Attr{
+	e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "generation_blocked", []slog.Attr{
 		slog.Duration("elapsed", time.Since(generateStartedAt)),
 		slog.Any("error", err),
 	})

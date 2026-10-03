@@ -118,11 +118,11 @@ type Runtime interface {
 	PrepareMentionedAnswer(ctx context.Context, meta *bottypes.MessageContext, answer string) string
 	SendAnswer(ctx context.Context, meta *bottypes.MessageContext, answer string, mention bool) bool
 	SendResponseMention(ctx context.Context, meta *bottypes.MessageContext, failureLog string)
-	LogAnswerPipelineStage(meta *bottypes.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr)
+	LogAnswerPipelineStage(ctx context.Context, meta *bottypes.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr)
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	StructuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat
-	PrepareAnswerOutput(meta *bottypes.MessageContext, promptText string, commandKind parse.CommandKind, completion cliproxy.CompletionResult) (AnswerOutput, error)
+	PrepareAnswerOutput(ctx context.Context, meta *bottypes.MessageContext, promptText string, commandKind parse.CommandKind, completion cliproxy.CompletionResult) (AnswerOutput, error)
 	PromptCacheKey(meta *bottypes.MessageContext) string
 	NewStructuredPromptComposer(meta *bottypes.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
 }

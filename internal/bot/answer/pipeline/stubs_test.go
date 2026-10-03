@@ -81,7 +81,7 @@ func (s *stubRuntime) SendAnswer(_ context.Context, _ *types.MessageContext, ans
 	return true
 }
 
-func (s *stubRuntime) LogAnswerPipelineStage(_ *types.MessageContext, _ parse.CommandKind, stage string, _ []slog.Attr) {
+func (s *stubRuntime) LogAnswerPipelineStage(_ context.Context, _ *types.MessageContext, _ parse.CommandKind, stage string, _ []slog.Attr) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -100,7 +100,7 @@ func (s *stubRuntime) StructuredResponseFormat(_ parse.CommandKind) *cliproxy.Re
 	return s.responseFormat
 }
 
-func (s *stubRuntime) PrepareAnswerOutput(_ *types.MessageContext, _ string, _ parse.CommandKind, completion cliproxy.CompletionResult) (contracts.AnswerOutput, error) {
+func (s *stubRuntime) PrepareAnswerOutput(_ context.Context, _ *types.MessageContext, _ string, _ parse.CommandKind, completion cliproxy.CompletionResult) (contracts.AnswerOutput, error) {
 	s.preparedCompletion = completion
 
 	if s.prepareOutputErr != nil {

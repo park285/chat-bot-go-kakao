@@ -81,7 +81,7 @@ func (e Engine) runAskGrounding(
 
 	result, err := grounder.Ground(groundCtx, promptText)
 	if err != nil {
-		e.finishGrounding(meta, "web_search_grounding_failed", websearch.GroundingStatusFailed, []slog.Attr{
+		e.finishGrounding(ctx, meta, "web_search_grounding_failed", websearch.GroundingStatusFailed, []slog.Attr{
 			slog.Duration("elapsed", time.Since(startedAt)),
 			slog.Any("error", err),
 		})
@@ -98,7 +98,7 @@ func (e Engine) runAskGrounding(
 	}
 
 	if contextMessage.Content == "" {
-		e.finishGrounding(meta, "web_search_grounding_skipped", websearch.GroundingStatusNoSearch, []slog.Attr{
+		e.finishGrounding(ctx, meta, "web_search_grounding_skipped", websearch.GroundingStatusNoSearch, []slog.Attr{
 			slog.Duration("elapsed", time.Since(startedAt)),
 			slog.Int("search_requests", result.SearchRequests),
 		})
@@ -106,7 +106,7 @@ func (e Engine) runAskGrounding(
 		return askGrounding{}
 	}
 
-	e.finishGrounding(meta, "web_search_grounding_succeeded", websearch.GroundingStatusSucceeded, []slog.Attr{
+	e.finishGrounding(ctx, meta, "web_search_grounding_succeeded", websearch.GroundingStatusSucceeded, []slog.Attr{
 		slog.Duration("elapsed", time.Since(startedAt)),
 		slog.Int("search_requests", result.SearchRequests),
 		slog.Int("source_count", len(result.Sources)),
@@ -124,8 +124,8 @@ func (g askGrounding) applyTo(req *cliproxy.CompletionRequest) {
 	req.Messages = contextmessages.Insert(req.Messages, g.contextMessage)
 }
 
-func (e Engine) finishGrounding(meta *types.MessageContext, stage, status string, attrs []slog.Attr) {
-	e.Deps.Runtime.LogAnswerPipelineStage(meta, parse.CommandAsk, stage, attrs)
+func (e Engine) finishGrounding(ctx context.Context, meta *types.MessageContext, stage, status string, attrs []slog.Attr) {
+	e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, parse.CommandAsk, stage, attrs)
 
 	if metrics, ok := e.Deps.Metrics.(contracts.WebSearchGroundingMetrics); ok {
 		metrics.ObserveWebSearchGrounding(status)
