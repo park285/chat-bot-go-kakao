@@ -51,6 +51,7 @@ func TestNewLoggerWritesFileWithRotationApplied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	ctx := trace.ContextWithSpanContext(t.Context(), trace.NewSpanContext(trace.SpanContextConfig{
 		TraceID: traceID, SpanID: spanID, TraceFlags: trace.FlagsSampled,
 	}))
