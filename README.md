@@ -33,6 +33,8 @@ Kakao가 type=1 장문을 미리보기로 전달한 경우, 봇은 기존 Iris �
 
 사용자가 `!세션 <번호>`로 명시적으로 불러온 `session_thread_bindings.binding_kind = 'explicit_load'` alias와 exact metadata는 같은 thread에서 `implicit_reply`보다 우선합니다. `!질문`과 이미지 질문은 Iris가 제공한 canonical `srcLogId`가 현재 `threadId`와 정확히 일치할 때만 `src_message`를 `[답장한 원문]`으로 인용합니다. 원문은 작성자와 무관하게 해당 질문의 참고 자료로 사용하며, 작성자의 세션이나 다른 대화 이력을 조회하지 않습니다. 인용은 기존 16,000자 제한과 생략 표시를 유지합니다. 스레드 이미지 선택은 기존 media 검증 경로를 따르며 type 27·71의 복합 이미지는 텍스트 인용만으로 활성화하지 않습니다. 사용 가능한 참조 이미지도 없고 원문이 누락되거나 ID가 불일치하면 모델을 호출하지 않고 원문 확인 실패 안내를 outbox에 저장·전송합니다. 안내에는 세션 turn이나 질문 사용량을 기록하지 않습니다. 일반톡에서 사용자가 실제 reply로 지정한 explicit reference grounding은 그대로 유지합니다.
 
+참조 attachment가 없는 스레드 질문은 원문 누락 안내 전에 기존 관찰 이미지 경로를 확인합니다. 조회는 같은 방과 스레드의 이미지 및 기존 72시간 보존 기간에 한정하며, 이미지가 없으면 원문 확인 실패 안내로 종료합니다. 손상된 attachment나 불일치하는 원문 ID는 관찰 이미지로 대체하지 않습니다.
+
 일반 채팅의 `!세션 <번호>`는 그 명령에 연결된 스레드에서만 선택한 세션을 이어갑니다. 이후 일반 채팅의 새 질문은 선택과 무관하게 독립 세션으로 시작합니다. `!세션 새로`도 해당 명령에 연결된 스레드에서 이어서 질문할 수 있습니다.
 
 사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application, 지난 KST 날짜의 `image_quota_usage` 행의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 보존 기간은 `receive.dedup_ttl_ms`보다 짧게 설정할 수 없습니다.

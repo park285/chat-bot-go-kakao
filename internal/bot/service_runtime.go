@@ -147,12 +147,6 @@ func (s *Service) handleIncomingCommand(ctx context.Context, msg *types.Incoming
 		return
 	}
 
-	if s.handleUnavailableThreadReference(ctx, meta, parsed, referencedContext) {
-		logIncomingMessage(s.logger, msg, meta, parsed)
-
-		return
-	}
-
 	logIncomingMessage(s.logger, msg, meta, parsed)
 
 	if !parsed.Accepted {
@@ -161,7 +155,12 @@ func (s *Service) handleIncomingCommand(ctx context.Context, msg *types.Incoming
 		return
 	}
 
-	if s.controllers.image.HandleIncomingObservedImageCommand(ctx, imageMetaFromMessageContext(meta), parsed) {
+	if referencedContext.allowsObservedImage(parsed.Kind, msg.Attachment) &&
+		s.controllers.image.HandleIncomingObservedImageCommand(ctx, imageMetaFromMessageContext(meta), parsed) {
+		return
+	}
+
+	if s.handleUnavailableThreadReference(ctx, meta, parsed, referencedContext) {
 		return
 	}
 
