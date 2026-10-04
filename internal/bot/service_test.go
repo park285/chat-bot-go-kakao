@@ -210,6 +210,7 @@ bot:
   errors:
     generation_failed: "generation_failed"
     long_text_unavailable: "long_text_unavailable"
+    thread_reference_unavailable: "thread_reference_unavailable"
     queue_full: "queue_full"
     safety_blocked: "safety_blocked"
     template_failed: "template_failed"

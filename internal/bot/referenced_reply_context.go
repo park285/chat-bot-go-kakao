@@ -20,6 +20,7 @@ type referencedReplyContext struct {
 	Applicable      bool
 	ExplicitReply   bool
 	ThreadReference bool
+	MatchesThread   bool
 	SourceType      string
 	SourceLogID     string
 	SourceText      string
@@ -73,6 +74,8 @@ func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyCont
 	}
 
 	context.SourceLogID = referencedSourceLogIDValue(wire.SourceLogID)
+	context.MatchesThread = context.ThreadReference && context.SourceLogID != "" &&
+		context.SourceLogID == strings.TrimSpace(msg.ThreadID)
 	context.SourceType = referencedSourceType(wire.SourceType)
 
 	if mediaDeclared {

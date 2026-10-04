@@ -301,7 +301,7 @@ func assertCanonicalReferenceGrounding(
 	}
 }
 
-func TestServiceDoesNotGroundImplicitOpenThreadContextForQuestion(t *testing.T) {
+func TestServiceGroundsMatchingThreadTextWithoutCompositeImages(t *testing.T) {
 	t.Parallel()
 
 	for _, source := range []struct {
@@ -331,8 +331,15 @@ func TestServiceDoesNotGroundImplicitOpenThreadContextForQuestion(t *testing.T) 
 		}
 
 		last := generator.input.Messages[len(generator.input.Messages)-1]
-		if last.Content != "동일조건으로 비교" {
-			t.Fatalf("implicit thread prompt = %q, want current question only", last.Content)
+		wantText := "비교 대상"
+
+		if source.threadID == "source-search" {
+			wantText = "검색 결과 원문"
+		}
+
+		wantPrompt := quotedReplyHeader + "\n" + wantText + "\n\n" + currentQuestionHeader + "\n동일조건으로 비교"
+		if last.Content != wantPrompt {
+			t.Fatalf("thread prompt = %q, want %q", last.Content, wantPrompt)
 		}
 	}
 }

@@ -123,7 +123,7 @@ func TestServiceAskIncludesReferencedReplyText(t *testing.T) {
 	}
 }
 
-func TestServiceAskExcludesImplicitThreadReferenceFromPersistedPrompt(t *testing.T) {
+func TestServiceAskIncludesMatchingThreadReferenceInPersistedPrompt(t *testing.T) {
 	t.Parallel()
 
 	const question = "내 질문만 설명"
@@ -139,20 +139,21 @@ func TestServiceAskExcludesImplicitThreadReferenceFromPersistedPrompt(t *testing
 		ThreadID:           captureTestThreadID,
 		ThreadScope:        2,
 		Type:               "1",
-		Attachment:         `{"src_type":"1","src_message":"다른 사용자의 thread 원문"}`,
+		Attachment:         `{"src_type":"1","srcLogId":"` + captureTestThreadID + `","src_message":"다른 사용자의 thread 원문"}`,
 		CanonicalMessageID: "message:implicit-thread-isolation",
 	})
 
-	if sessions.appendedPrompt != question {
-		t.Fatalf("persisted prompt = %q, want current question only", sessions.appendedPrompt)
+	wantPrompt := quotedReplyHeader + "\n다른 사용자의 thread 원문\n\n" + currentQuestionHeader + "\n" + question
+	if sessions.appendedPrompt != wantPrompt {
+		t.Fatalf("persisted prompt = %q, want %q", sessions.appendedPrompt, wantPrompt)
 	}
 
 	if len(generator.input.Messages) == 0 {
 		t.Fatal("generator received no prompt messages")
 	}
 
-	if got := generator.input.Messages[len(generator.input.Messages)-1].Content; got != question {
-		t.Fatalf("generator user prompt = %q, want current question only", got)
+	if got := generator.input.Messages[len(generator.input.Messages)-1].Content; got != wantPrompt {
+		t.Fatalf("generator user prompt = %q, want %q", got, wantPrompt)
 	}
 }
 

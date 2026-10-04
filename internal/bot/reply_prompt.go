@@ -21,12 +21,17 @@ func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referenced
 		return
 	}
 
-	if !parsed.Kind.IsQuestion() || context.ThreadReference {
+	if !parsed.Kind.IsQuestion() || (context.ThreadReference && !context.MatchesThread) {
 		return
 	}
 
 	referencedText, textTruncated := boundedReferencedReplyText(context.SourceText)
 	imageCount := referencedImageCount(context)
+
+	if context.ThreadReference {
+		// 스레드 원문은 인용 자료로만 추가한다. 이미지 선택과 사용자별 세션 복원은 별도로 검증한다.
+		imageCount = 0
+	}
 
 	if referencedText == "" && imageCount == 0 {
 		return

@@ -147,6 +147,12 @@ func (s *Service) handleIncomingCommand(ctx context.Context, msg *types.Incoming
 		return
 	}
 
+	if s.handleUnavailableThreadReference(ctx, meta, parsed, referencedContext) {
+		logIncomingMessage(s.logger, msg, meta, parsed)
+
+		return
+	}
+
 	logIncomingMessage(s.logger, msg, meta, parsed)
 
 	if !parsed.Accepted {
