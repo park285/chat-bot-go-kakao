@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 var rowDimension = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)\s*(?:pt|pc|in|bp|cm|mm|dd|cc|sp|em|ex)$`)
@@ -178,6 +179,14 @@ func renderEnvironmentRow(name, row string, columns, depth int) (string, bool) {
 		return "│ " + values[0] + " if " + strings.TrimPrefix(condition, "if "), true
 	}
 
+	// 이어 쓰는 환경의 행 첫 부호는 앞 줄에 이어지는 이항 연산이므로 단항처럼 붙이지 않는다.
+	switch strings.TrimSuffix(name, "*") {
+	case "align", "aligned", "alignat", "alignedat", "split", "multline":
+		if len(values) > 0 {
+			values[0] = spacedLeadingSign(values[0])
+		}
+	}
+
 	// 여러 등식 쌍이 한 행에 있을 때 다음 좌변이 앞 등식의 곱처럼 붙지 않게 구분한다.
 	switch strings.TrimSuffix(name, "*") {
 	case "align", "aligned", "alignat", "alignedat":
@@ -272,4 +281,13 @@ func mathRowStart(input string, start int, arraySpaces bool) (int, bool) {
 	}
 
 	return start + len(option) + 2, true
+}
+
+func spacedLeadingSign(value string) string {
+	sign, size := utf8.DecodeRuneInString(value)
+	if !strings.ContainsRune("+-±∓", sign) || size == len(value) || value[size] == ' ' {
+		return value
+	}
+
+	return value[:size] + " " + value[size:]
 }

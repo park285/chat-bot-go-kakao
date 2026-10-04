@@ -11,50 +11,66 @@ const maxMathDepth = 64
 
 type mathValue struct {
 	text     string
+	infix    string
 	atoms    int
 	compound bool
 	limit    bool
 	fraction bool
 	textMode bool
 	operator bool
+	radical  bool
 }
 
 type mathParser struct {
 	input     string
 	pos       int
 	leftDepth int
+	// lineBreaks는 환경 밖 최상위 식에서만 \\를 줄바꿈으로 허용한다. 환경 본문은 각 환경 규칙을 따른다.
+	lineBreaks bool
 }
 
 func parseMath(input string, depth int) (mathValue, bool) {
 	// 행·열이나 명령 인자를 나누기 전에 주석을 제거해야 주석 속 구분자가 되살아나지 않는다.
-	p := mathParser{input: stripMathComments(input)}
+	p := mathParser{input: stripMathComments(input), lineBreaks: depth == 0}
 	value, ok := p.sequence(0, depth)
 
 	return value, ok && p.pos == len(p.input) && p.leftDepth == 0
 }
 
 func (p *mathParser) sequence(stop byte, depth int) (mathValue, bool) {
-	if depth > maxMathDepth {
-		return mathValue{}, false
+	stops := ""
+
+	if stop != 0 {
+		stops = string(stop)
 	}
 
-	var output strings.Builder
+	value, _, ok := p.sequenceUntil(stops, depth)
 
-	value := mathValue{}
-	previous := mathValue{}
+	return value, ok
+}
+
+// sequenceUntil은 stops 중 하나를 만날 때까지 항을 이어 붙이고 실제로 닫은 문자를 함께 반환한다.
+// 입력 끝까지 읽으려면 stops를 비운다. 중위 명령 \over·\choose는 그 앞뒤 항 전체를 한 분수로 묶는다.
+func (p *mathParser) sequenceUntil(stops string, depth int) (mathValue, byte, bool) {
+	if depth > maxMathDepth {
+		return mathValue{}, 0, false
+	}
+
+	var terms mathTerms
 
 	for p.pos < len(p.input) {
-		if stop != 0 && p.input[p.pos] == stop {
+		if stops != "" && strings.IndexByte(stops, p.input[p.pos]) >= 0 {
+			closed := p.input[p.pos]
 			p.pos++
 
-			value.text = strings.TrimSpace(reMathSpaces.ReplaceAllString(output.String(), " "))
+			result, ok := terms.finish()
 
-			return value, true
+			return result, closed, ok
 		}
 
 		char, size := utf8.DecodeRuneInString(p.input[p.pos:])
 		if unicode.IsSpace(char) {
-			output.WriteByte(' ')
+			terms.output.WriteByte(' ')
 
 			p.pos += size
 
@@ -62,31 +78,98 @@ func (p *mathParser) sequence(stop byte, depth int) (mathValue, bool) {
 		}
 
 		atom, ok := p.atom(depth)
-		if !ok {
-			return mathValue{}, false
+		if ok && atom.infix == "" {
+			atom, ok = p.scripts(atom, depth)
 		}
 
-		atom, ok = p.scripts(atom, depth)
-		if !ok {
-			return mathValue{}, false
+		if !ok || !terms.add(atom) {
+			return mathValue{}, 0, false
 		}
-
-		output.WriteString(mathAtomSeparator(previous, atom))
-		output.WriteString(atom.text)
-
-		if atom.text != "" {
-			previous = atom
-		}
-
-		value.atoms += atom.atoms
-
-		value.compound = value.compound || atom.compound
-		value.textMode = value.textMode || atom.textMode
 	}
 
-	value.text = strings.TrimSpace(reMathSpaces.ReplaceAllString(output.String(), " "))
+	result, ok := terms.finish()
 
-	return value, stop == 0
+	return result, 0, ok && stops == ""
+}
+
+// mathTerms는 한 sequence에서 이어 붙인 항과 중위 분수의 왼쪽 항을 보관한다.
+type mathTerms struct {
+	output   strings.Builder
+	left     mathValue
+	infix    string
+	value    mathValue
+	previous mathValue
+}
+
+func (t *mathTerms) add(atom mathValue) bool {
+	if atom.infix != "" {
+		if t.infix != "" {
+			return false
+		}
+
+		t.left, t.infix = t.value, atom.infix
+		t.left.text = normalizeMathSpaces(t.output.String())
+
+		t.output.Reset()
+
+		t.value, t.previous = mathValue{}, mathValue{}
+
+		return true
+	}
+
+	// 식 시작이나 관계·연산 기호 뒤의 부호는 단항이므로 피연산자에 붙인다.
+	if signAtom(atom) && t.previous.atoms == 0 {
+		atom.text = strings.TrimSpace(atom.text)
+	}
+
+	t.output.WriteString(mathAtomSeparator(t.previous, atom))
+	t.output.WriteString(atom.text)
+
+	if atom.text != "" {
+		t.previous = atom
+	}
+
+	t.value.atoms += atom.atoms
+
+	t.value.compound = t.value.compound || atom.compound
+	t.value.textMode = t.value.textMode || atom.textMode
+
+	return true
+}
+
+func (t *mathTerms) finish() (mathValue, bool) {
+	t.value.text = normalizeMathSpaces(t.output.String())
+
+	if t.infix == "" {
+		return t.value, true
+	}
+
+	return combineInfix(t.infix, t.left, t.value)
+}
+
+func signAtom(value mathValue) bool {
+	switch strings.TrimSpace(value.text) {
+	case "-", "+", "±", "∓":
+		return value.compound && value.atoms == 0
+	default:
+		return false
+	}
+}
+
+func combineInfix(name string, left, right mathValue) (mathValue, bool) {
+	if left.text == "" || right.text == "" {
+		return mathValue{}, false
+	}
+
+	if name == "choose" {
+		return mathValue{text: "C(" + left.text + ", " + right.text + ")", atoms: 1}, true
+	}
+
+	return mathValue{text: groupedFraction(left) + "/" + groupedFraction(right), atoms: 1, compound: true, fraction: true}, true
+}
+
+func normalizeMathSpaces(value string) string {
+	return strings.TrimSpace(reMathLineBreakSpaces.ReplaceAllString(reMathSpaces.ReplaceAllString(value, " "), "\n"))
 }
 
 func stripMathComments(input string) string {
@@ -115,6 +198,14 @@ func stripMathComments(input string) string {
 				output.WriteByte(input[i])
 			}
 		case '%':
+			if PercentIsLiteral(input, i, "") {
+				output.WriteByte('%')
+
+				controlWord = false
+
+				continue
+			}
+
 			for i < len(input) && input[i] != '\n' {
 				i++
 			}
@@ -141,6 +232,13 @@ func mathAtomSeparator(previous, current mathValue) string {
 		return separator
 	}
 
+	// 괄호를 생략한 근호 뒤에 문자가 붙으면 근호 안으로 읽히므로 곱셈점을 둔다.
+	if previous.radical && current.atoms > 0 && current.text != "" {
+		if first, _ := utf8.DecodeRuneInString(current.text); unicode.IsLetter(first) || unicode.IsDigit(first) {
+			return " · "
+		}
+	}
+
 	if previous.operator && current.atoms > 0 && current.text != "" && !strings.ContainsAny(current.text[:1], "(),;:)]}") {
 		return " "
 	}
@@ -165,15 +263,10 @@ func (p *mathParser) atom(depth int) (mathValue, bool) {
 	case '\\':
 		return p.command(depth)
 	case '(', '[':
-		closeByte := byte(')')
+		// 반열린구간 [0, 1)·(0, 1]처럼 여는 괄호와 다른 괄호로 닫힐 수 있다.
+		value, closed, ok := p.sequenceUntil(")]", depth+1)
 
-		if char == '[' {
-			closeByte = ']'
-		}
-
-		value, ok := p.sequence(closeByte, depth+1)
-
-		value.text = string(char) + value.text + string(closeByte)
+		value.text = string(char) + value.text + string(closed)
 		value.atoms, value.compound, value.fraction = 1, false, false
 
 		return value, ok
@@ -186,10 +279,19 @@ func (p *mathParser) atom(depth int) (mathValue, bool) {
 		value.atoms = 1
 
 		return value, ok
-	case '}', '^', '_', '$', '&', '#', '\x00':
+	case '}', '^', '_', '$', '#', '\x00':
 		return mathValue{}, false
+	case '&':
+		// 환경 없이 쓴 정렬 표시는 화면 평문에서 위치 의미가 없다.
+		return mathValue{}, true
 	case '~':
 		return mathValue{text: " "}, true
+	case ':':
+		if p.pos < len(p.input) && p.input[p.pos] == '=' {
+			p.pos++
+
+			return mathValue{text: " := ", compound: true}, true
+		}
 	}
 
 	text := string(char)
@@ -210,7 +312,7 @@ func fractionSeparator(previous, current mathValue) string {
 		return ""
 	}
 
-	if previous.fraction && current.atoms > 0 && !strings.ContainsAny(current.text[:1], ",;:)]}") {
+	if previous.fraction && current.atoms > 0 && !startsWithAny(current.text, ",;:)]}|%!'‖⟩⌋⌉°′") {
 		return " · "
 	}
 
@@ -311,4 +413,22 @@ func groupedFraction(value mathValue) string {
 	}
 
 	return value.text
+}
+
+func startsWithAny(value, chars string) bool {
+	first, _ := utf8.DecodeRuneInString(value)
+
+	return strings.ContainsRune(chars, first)
+}
+
+// PercentIsLiteral은 숫자 바로 뒤 %를 TeX 주석이 아닌 백분율 기호로 볼지 판정한다.
+// 같은 줄의 나머지가 비었거나 closeMarker로 수식이 같은 줄에서 닫히면, 주석으로 읽을 때 기호나 닫는 구분자가 사라진다.
+func PercentIsLiteral(input string, index int, closeMarker string) bool {
+	if index == 0 || input[index-1] < '0' || input[index-1] > '9' {
+		return false
+	}
+
+	rest, _, _ := strings.Cut(input[index+1:], "\n")
+
+	return strings.TrimSpace(rest) == "" || closeMarker != "" && strings.Contains(rest, closeMarker)
 }

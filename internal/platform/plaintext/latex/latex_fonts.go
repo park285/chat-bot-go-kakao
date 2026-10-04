@@ -8,7 +8,7 @@ func mapLatexFont(name, content string) string {
 		return mapLatexMathBold(content)
 	case "mathbb":
 		return mapLatexRunes(content, latexMathbbUpper, latexMathbbLower)
-	case "mathcal":
+	case "mathcal", "mathscr":
 		return mapLatexRunes(content, latexMathcalUpper, latexMathcalLower)
 	case "mathfrak":
 		return mapLatexRunes(content, latexMathfrakUpper, latexMathfrakLower)
