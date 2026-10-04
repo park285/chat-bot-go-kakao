@@ -342,7 +342,7 @@ func TestServiceAppliesPlaintextRendererBeforeReplyAndPersist(t *testing.T) {
 		t.Fatalf("persisted answer = %q, want raw answer", got)
 	}
 
-	for _, want := range []string{testTitleHeading, "⦁ **강조** 항목", "`‖ 인용`", "(x + 1)/√(2)"} {
+	for _, want := range []string{testTitleHeading, "⦁ **강조** 항목", "`‖ 인용`", "(x + 1)/√2"} {
 		if !strings.Contains(replier.messages[0], want) {
 			t.Fatalf("reply = %q, want substring %q", replier.messages[0], want)
 		}

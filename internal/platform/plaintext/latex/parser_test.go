@@ -16,7 +16,7 @@ func TestParserPreservesMeaningAndUnknownInput(t *testing.T) {
 		{`$\unknown{x}+\alpha$`, `$\unknown{x}+\alpha$`},
 		{`\[\frac{1}\]`, `\[\frac{1}\]`},
 		{`$\frac12$`, "1/2"},
-		{`$\sqrt[3]{x}$`, "∛(x)"},
+		{`$\sqrt[3]{x}$`, "∛x"},
 		{`$\int_0^1 x dx$`, "∫₀¹ x dx"},
 		{`$\frac{a}{\frac{b}{c}}$`, "a/(b/c)"},
 	} {

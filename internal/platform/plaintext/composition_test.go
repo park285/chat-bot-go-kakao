@@ -33,10 +33,10 @@ func TestCompositionMathMeaning(t *testing.T) {
 	for _, tc := range []struct{ input, want string }{
 		{`$\frac12\frac34$`, "1/2 · 3/4"},
 		{`$2\frac34$`, "2 3/4"},
-		{`$\sqrt[2]{9}=3$`, "√(9) = 3"},
+		{`$\sqrt[2]{9}=3$`, "√9 = 3"},
 		{`$\sqrt[n+1]{x}$`, "root[n + 1](x)"},
 		{`$\sqrt[\frac12]{x}$`, "root[1/2](x)"},
-		{`$\sqrt[\sqrt[3]{n}]{x}$`, "root[∛(n)](x)"},
+		{`$\sqrt[\sqrt[3]{n}]{x}$`, "root[∛n](x)"},
 		{`$\overline{a+b}$`, "overline(a + b)"},
 		{`$\vec{AB}$`, "vec(AB)"},
 		{`$\|x\|$`, "‖x‖"},

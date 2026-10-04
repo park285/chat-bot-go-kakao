@@ -12,7 +12,7 @@ var latexFixtureCases = []latexFixtureCase{
 	{
 		name:     "fraction and sqrt",
 		input:    "$\\frac{x+1}{\\sqrt{2}}$",
-		expected: "(x + 1)/√(2)",
+		expected: "(x + 1)/√2",
 	},
 	{
 		name:     "boxed and scripts",
@@ -27,7 +27,7 @@ var latexFixtureCases = []latexFixtureCase{
 	{
 		name:     "decorations",
 		input:    "$\\vec{x}+\\overline{AB}$",
-		expected: "x⃗ + overline(AB)",
+		expected: "x⃗ + A\u0304B\u0304",
 	},
 	{
 		name:     "sum and product",

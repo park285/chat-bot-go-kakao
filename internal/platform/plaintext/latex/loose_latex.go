@@ -157,7 +157,8 @@ func renderLooseContent(input string, format func(string) string) string {
 		}
 
 		value, ok = parser.scripts(value, 0)
-		if !ok {
+		if !ok || consumesProse(input[index:parser.pos]) {
+			// (\frac 명령)처럼 명령 이름을 설명하는 문장에서 한글을 인자로 삼으면 문장이 깨진다.
 			return input
 		}
 
@@ -192,4 +193,14 @@ func matchParens(input string) map[int]int {
 	}
 
 	return matches
+}
+
+func consumesProse(source string) bool {
+	for _, char := range source {
+		if unicode.IsLetter(char) && char > unicode.MaxASCII && !unicode.Is(unicode.Greek, char) {
+			return true
+		}
+	}
+
+	return false
 }
