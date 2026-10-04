@@ -113,3 +113,22 @@ func TestRenderMathRepeatedUnclosedDelimitersBoundedTime(t *testing.T) {
 		}
 	}
 }
+
+// 답변 전송 경로는 수식 변환 뒤 kakaoformat으로 Markdown을 평문화하며, 한국어 범위 표기와 조사 앞 강조를 보존해야 한다.
+func TestRenderPlainAnswerKeepsKoreanMarkdown(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ input, want string }{
+		{"기간은 3~5일이고, 비용은 10~20만 원입니다.", "기간은 3~5일이고, 비용은 10~20만 원입니다."},
+		{"**최대 50%**까지 할인되고 \\(x \\ne 1\\)입니다.", "❪최대 𝟱𝟬%❫까지 할인되고 x ≠ 1입니다."},
+		{"범위는 $5~$10이고 **주의:**다음", "범위는 $5~$10이고 ❪주의:❫다음"},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			t.Parallel()
+
+			if got := RenderPlain(RenderMathMarkdown(tc.input)); got != tc.want {
+				t.Fatalf("RenderPlain(RenderMathMarkdown()) = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
