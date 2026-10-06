@@ -246,17 +246,17 @@ echo "[pre-push] go mod tidy -diff"
 go mod tidy -diff
 
 # 의존성 취약점 스캔. dispatch-only GitHub workflow에는 두지 않고 로컬 풀게이트가 책임진다.
-gobin="$(go env GOBIN)"
-go_tool_dir="${gobin:-$(go env GOPATH)/bin}"
-govulncheck_bin="$(command -v govulncheck || true)"
-if [[ -z "${govulncheck_bin}" && -x "${go_tool_dir}/govulncheck" ]]; then
-  govulncheck_bin="${go_tool_dir}/govulncheck"
-fi
-if [[ -z "${govulncheck_bin}" ]] || [[ "$("${govulncheck_bin}" -version 2>/dev/null || true)" != *"govulncheck@${GOVULNCHECK_VERSION}"* ]]; then
+source scripts/lib/go-tooling.sh
+govulncheck_bin="$(go_bin_tool govulncheck "${GOVULNCHECK_VERSION}")"
+if [[ -z "${govulncheck_bin}" ]]; then
   echo "[pre-push] installing govulncheck ${GOVULNCHECK_VERSION}"
   go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
-  govulncheck_bin="${go_tool_dir}/govulncheck"
+  govulncheck_bin="$(go_bin_tool govulncheck "${GOVULNCHECK_VERSION}")"
 fi
+[[ -n "${govulncheck_bin}" ]] || {
+  echo "[pre-push] govulncheck >= ${GOVULNCHECK_VERSION} is required" >&2
+  exit 1
+}
 echo "[pre-push] govulncheck ./..."
 "${govulncheck_bin}" ./...
 
