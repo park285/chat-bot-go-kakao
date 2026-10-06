@@ -46,8 +46,7 @@ var knownContextWindowPrefixes = []struct {
 	{prefix: "gpt-5.1", window: 272000},
 	{prefix: "gemini-claude-opus-", window: 200000},
 	{prefix: "gemini-claude-sonnet-", window: 200000},
-	// Provider input limits are larger; this is an intentional application compaction
-	// threshold chosen for sustained conversation quality.
+	// 제공자의 입력 한도보다 일찍 압축해 장기 대화 품질을 유지한다.
 	{prefix: "gemini-3.", window: contextWindowGemini3},
 	{prefix: "claude-opus", window: 200000},
 	{prefix: "claude-sonnet", window: 200000},

@@ -9,50 +9,11 @@ make_go_fix_tmp_dir() {
   mktemp -d "${tmp_parent%/}/chatbotgo-go-fix.XXXXXX"
 }
 
-# go fix drift 는 (Go 소스 트리, go 버전)의 순수 함수라 동일 키 재실행을 건너뛴다.
-# 키를 못 만드는 상황(비추적 .go, unstaged Go 변경, git 실패)은 빈 출력 → 호출자가 무조건 실행.
-go_fix_drift_memo_key() {
-  local porcelain tree
-  porcelain="$(git -C "$ROOT_DIR" status --porcelain 2>/dev/null)" || return 0
-  if [[ -z "$porcelain" ]]; then
-    tree="$(git -C "$ROOT_DIR" rev-parse 'HEAD^{tree}' 2>/dev/null)" || return 0
-  else
-    local go_unstaged
-    go_unstaged="$(git -C "$ROOT_DIR" status --porcelain -- '*.go' 'go.mod' 'go.sum' | grep -v '^[ACDMRT]  ' || true)"
-    if [[ -n "$go_unstaged" ]]; then
-      return 0
-    fi
-    tree="$(git -C "$ROOT_DIR" write-tree 2>/dev/null)" || return 0
-  fi
-  if [[ -z "$tree" ]]; then
-    return 0
-  fi
-  printf '%s|%s' "$tree" "$(go version)"
-}
-
-go_fix_drift_stamp_file() {
-  local git_dir
-  git_dir="$(git -C "$ROOT_DIR" rev-parse --absolute-git-dir 2>/dev/null)" || return 0
-  if [[ -z "$git_dir" ]]; then
-    return 0
-  fi
-  printf '%s/gate-cache/go-fix-drift.ok' "$git_dir"
-}
-
 check_go_fix_drift() {
   local prefix="${GO_FIX_LOG_PREFIX:-go-fix}"
   local tmp_dir=""
 
   validate_root_dir
-
-  local memo_key stamp_file
-  memo_key="$(go_fix_drift_memo_key)"
-  stamp_file="$(go_fix_drift_stamp_file)"
-  if [[ -n "$memo_key" && -n "$stamp_file" && -f "$stamp_file" ]] \
-    && [[ "$(cat "$stamp_file")" == "$memo_key" ]]; then
-    echo "[$prefix] go fix drift: tree unchanged since last pass; skipping"
-    return 0
-  fi
 
   tmp_dir="$(make_go_fix_tmp_dir)"
   trap '[[ -n "${tmp_dir:-}" ]] && rm -rf "$tmp_dir"' RETURN
@@ -92,10 +53,5 @@ check_go_fix_drift() {
     printf '  - %s\n' "${changed[@]}" >&2
     echo "[$prefix] run 'go fix ./...' and stage the result." >&2
     return 1
-  fi
-
-  if [[ -n "$memo_key" && -n "$stamp_file" ]]; then
-    mkdir -p "$(dirname "$stamp_file")"
-    printf '%s' "$memo_key" >"$stamp_file"
   fi
 }

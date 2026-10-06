@@ -35,8 +35,8 @@ func NewAdmissionRecorder(policy Policy, metrics AdmissionMetrics) *AdmissionRec
 	}
 }
 
-// RecordAdmission applies all mention capture and return transitions through the caller's
-// webhook admission transaction. The returned hook must be invoked only after that transaction commits.
+// RecordAdmission은 호출자의 웹훅 수락 트랜잭션에서 멘션 수집·복귀 상태를 갱신한다.
+// 반환한 훅은 해당 트랜잭션을 커밋한 뒤에만 호출해야 한다.
 func (recorder *AdmissionRecorder) RecordAdmission(
 	ctx context.Context,
 	tx pgx.Tx,

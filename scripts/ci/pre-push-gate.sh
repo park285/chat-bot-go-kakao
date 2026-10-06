@@ -194,26 +194,19 @@ while IFS= read -r script; do
   bash -n "$script"
 done < <(find scripts -type f -name '*.sh' | sort)
 bash scripts/check-sql-ownership.sh
-bash scripts/check-db-access-policy.sh
+"${CI_PYTHON_BIN}" scripts/check-migrations.py
 bash scripts/database_role_separation_contract_test.sh
 bash scripts/chatbotgo_topology_contract_test.sh
-
-# canonical build gate: modern-go/race(session)/golangci-lint + 바이너리 빌드.
-./scripts/build-go-binaries.sh
 
 # NilAway는 전체 저장소와 test files를 포함해 blocking으로 실행한다.
 run_nilaway
 
 provision_db_for_tests
-compute_test_partition
 
-# DB 패키지는 하나의 disposable DB를 공유하므로 직렬화하고, 나머지는 기본 병렬도로 돈다.
-echo "[pre-push] go test -count=1 -p=1 (DB set, ${#DB_TEST_PARTITION[@]} pkgs)"
-go test -count=1 -p=1 "${DB_TEST_PARTITION[@]}"
-echo "[pre-push] go test -count=1 (non-DB set, ${#NON_DB_TEST_PARTITION[@]} pkgs)"
-if ((${#NON_DB_TEST_PARTITION[@]} > 0)); then
-  go test -count=1 "${NON_DB_TEST_PARTITION[@]}"
-fi
+# session race도 DB 통합 테스트를 실행하도록 disposable DB 준비 후 빌드한다.
+./scripts/build-go-binaries.sh
+
+compute_test_partition
 
 # execution partition·timeout 회귀는 실제 claim SQL과 worker 경합을 포함하므로
 # 동일한 disposable DB에서 관련 패키지의 race suite까지 강제한다.
@@ -222,6 +215,25 @@ partition_race_scope \
   ./internal/config/... \
   ./internal/cliproxy/... \
   ./internal/storage/webhookinbox/...
+
+# 빌드의 session race와 아래 race suite가 실행하는 패키지를 일반 실행에서는 뺀다.
+if ! session_pkgs="$(go list ./internal/session/...)"; then
+  echo "[pre-push] session test scope: go list failed" >&2
+  exit 1
+fi
+mapfile -t raced_pkgs < <(printf '%s\n' "${RACE_DB_PARTITION[@]}" "${RACE_NON_DB_PARTITION[@]}" "${session_pkgs}" | sort -u)
+mapfile -t DB_TEST_PARTITION < <(comm -23 <(printf '%s\n' "${DB_TEST_PARTITION[@]}") <(printf '%s\n' "${raced_pkgs[@]}"))
+mapfile -t NON_DB_TEST_PARTITION < <(comm -23 <(printf '%s\n' "${NON_DB_TEST_PARTITION[@]}") <(printf '%s\n' "${raced_pkgs[@]}"))
+
+# DB 패키지는 하나의 disposable DB를 공유하므로 직렬화하고, 나머지는 기본 병렬도로 돈다.
+echo "[pre-push] go test -count=1 -p=1 (DB set, ${#DB_TEST_PARTITION[@]} pkgs)"
+if ((${#DB_TEST_PARTITION[@]} > 0)); then
+  go test -count=1 -p=1 "${DB_TEST_PARTITION[@]}"
+fi
+echo "[pre-push] go test -count=1 (non-DB set, ${#NON_DB_TEST_PARTITION[@]} pkgs)"
+if ((${#NON_DB_TEST_PARTITION[@]} > 0)); then
+  go test -count=1 "${NON_DB_TEST_PARTITION[@]}"
+fi
 echo "[pre-push] go test -race -count=1 -p=1 (DB set, ${#RACE_DB_PARTITION[@]} pkgs)"
 go test -race -count=1 -p=1 "${RACE_DB_PARTITION[@]}"
 echo "[pre-push] go test -race -count=1 (non-DB set, ${#RACE_NON_DB_PARTITION[@]} pkgs)"

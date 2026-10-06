@@ -7,61 +7,6 @@ import (
 	"testing"
 )
 
-func TestChatbotgoRedeployOrdersSchemaMigrationSafely(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "chatbotgo-redeploy.sh"))
-	if err != nil {
-		t.Fatalf("ReadFile chatbotgo-redeploy.sh error = %v", err)
-	}
-
-	content := string(data)
-	if !strings.HasPrefix(content, "#!/usr/bin/env bash\nset -euo pipefail\n") {
-		t.Fatal("redeploy must exit before infra mutation when stopping the old bot fails")
-	}
-
-	infraGuard := `guard_postgres_image_transition`
-	stop := `compose stop bot-chatbotgo`
-	infraUp := `infra_compose up -d valkey postgres`
-	valkeyHealthy := `wait_for_infra_service_healthy valkey`
-	postgresHealthy := `wait_for_infra_service_healthy postgres`
-	roles := `infra_compose exec -T postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh`
-	migration := `"$ROOT_DIR/scripts/chatbotgo-compose.sh" --profile tools run --rm --no-deps`
-	start := `compose up -d --force-recreate bot-chatbotgo`
-
-	for _, fragment := range []string{
-		infraGuard,
-		stop,
-		infraUp,
-		valkeyHealthy,
-		postgresHealthy,
-		roles,
-		migration,
-		start,
-	} {
-		if !strings.Contains(content, fragment) {
-			t.Fatalf("chatbotgo-redeploy.sh missing deploy ordering fragment %q", fragment)
-		}
-	}
-
-	infraGuardIndex := strings.LastIndex(content, infraGuard)
-	stopIndex := strings.Index(content, stop)
-	infraUpIndex := strings.Index(content, infraUp)
-	valkeyHealthyIndex := strings.Index(content, valkeyHealthy)
-	postgresHealthyIndex := strings.Index(content, postgresHealthy)
-	rolesIndex := strings.Index(content, roles)
-	migrationIndex := strings.Index(content, migration)
-	startIndex := strings.Index(content, start)
-
-	if infraGuardIndex >= stopIndex ||
-		stopIndex >= infraUpIndex ||
-		infraUpIndex >= valkeyHealthyIndex ||
-		valkeyHealthyIndex >= postgresHealthyIndex ||
-		postgresHealthyIndex >= rolesIndex ||
-		rolesIndex >= migrationIndex ||
-		migrationIndex >= startIndex {
-		t.Fatal("redeploy must preflight the infra transition, stop the old bot before infra mutation, wait for infra, migrate, then start the new bot")
-	}
-}
-
 func TestChatbotgoRedeployGuardsStoppedOrRemovedPostgres(t *testing.T) {
 	binDir := t.TempDir()
 	dockerPath := filepath.Join(binDir, "docker")

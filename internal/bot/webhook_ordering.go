@@ -7,8 +7,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// ResolveWebhookExecutionPartition maps an admitted webhook onto the canonical
-// execution partition shared with the paid-work limiter.
+// ResolveWebhookExecutionPartition은 수락한 웹훅을 유료 작업 제한기와 같은 실행 파티션에 배정한다.
 func ResolveWebhookExecutionPartition(message *webhook.Message) (types.ExecutionPartition, bool) {
 	if message == nil || message.JSON == nil {
 		return types.ExecutionPartition{}, false
@@ -36,8 +35,7 @@ func executionLaneForMessage(text string) types.ExecutionLane {
 	return types.ExecutionLaneStandard
 }
 
-// WebhookOrderingPartitionKey returns the canonical raw partition key that the
-// durable inbox hashes before persistence.
+// WebhookOrderingPartitionKey는 durable inbox가 저장 전에 해시할 원본 파티션 키를 반환한다.
 func WebhookOrderingPartitionKey(message *webhook.Message) string {
 	partition, ok := ResolveWebhookExecutionPartition(message)
 	if !ok {

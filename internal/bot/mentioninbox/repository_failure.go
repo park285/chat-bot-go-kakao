@@ -10,9 +10,8 @@ import (
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 )
 
-// FailClaim atomically releases an active claim after a permanent validation or
-// delivery failure. Claimed items become terminal ignored rows and lose their
-// claim reference, so a later user activity can create a new active claim.
+// FailClaim은 영구 검증·전송 실패 후 활성 claim을 원자적으로 해제한다.
+// 항목을 ignored 종단 상태로 바꾸고 claim 참조를 지워 다음 사용자 활동이 새 claim을 만들 수 있게 한다.
 func (repository *PostgresRepository) FailClaim(ctx context.Context, claimID string, failedAt time.Time) (err error) {
 	tx, canonicalClaimID, err := repository.beginClaimTransition(ctx, claimID, "failure")
 	if err != nil {

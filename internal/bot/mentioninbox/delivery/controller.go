@@ -342,8 +342,7 @@ func (delivery *Controller) failDigest(
 
 		delivery.observeFailure(event, claim, mentioninbox.SendResultPermanent)
 
-		// The optional digest is now terminally resolved. Continue the original
-		// user message pipeline so a malformed claim cannot block later commands.
+		// 요약 처리를 종료한 뒤 원래 메시지 처리를 이어가 잘못된 claim이 후속 명령을 막지 않게 한다.
 		return true
 	}
 

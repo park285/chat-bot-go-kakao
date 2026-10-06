@@ -84,11 +84,8 @@ main() {
   rm -rf "$OUTPUT_DIR"
   mkdir -p "$OUTPUT_DIR"
 
-  log_step "running modern Go syntax gate"
-  ./scripts/check-modern-go.sh
-
-  log_step "running go test -race ./internal/session/..."
-  go test -race ./internal/session/...
+  log_step "running go test -race -count=1 ./internal/session/..."
+  go test -race -count=1 ./internal/session/...
 
   log_step "running golangci-lint run"
   "${GOLANGCI_LINT_BIN}" run

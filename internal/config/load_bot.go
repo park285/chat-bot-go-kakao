@@ -25,10 +25,6 @@ const (
 )
 
 func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
-	if err := rejectRetiredEnvSettings(); err != nil {
-		return fmt.Errorf("reject retired env settings: %w", err)
-	}
-
 	if err := applyBotHTTPTransportEnvConfig(cfg); err != nil {
 		return fmt.Errorf("apply bot http transport env config: %w", err)
 	}

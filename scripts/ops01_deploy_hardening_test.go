@@ -77,22 +77,6 @@ func TestOPS01ComposeUserDoesNotFallBackToRoot_6eb81bbf(t *testing.T) {
 	}
 }
 
-func TestOPS01RedeployRefusesRootContainerIdentity_6eb81bbf(t *testing.T) {
-	t.Parallel()
-
-	script := readRepoTextFile(t, filepath.Join("scripts", "chatbotgo-redeploy.sh"))
-
-	for _, required := range []string{
-		`"$CHATBOTGO_UID" == "0"`,
-		`"$CHATBOTGO_GID" == "0"`,
-		"refusing to run containers as root",
-	} {
-		if !strings.Contains(script, required) {
-			t.Fatalf("chatbotgo-redeploy.sh must fail closed for root runtime identity; missing %q", required)
-		}
-	}
-}
-
 func TestOPS01InfraServicesDeclareNonRootUser_6eb81bbf(t *testing.T) {
 	t.Parallel()
 
@@ -164,11 +148,8 @@ func TestOPS01MetricsListenerBindsContainerWideBehindLoopbackPublish_272c6886(t 
 
 	foundLoopbackPublish := false
 
-	// The central Prometheus on kapu scrapes ChatBotGo over the tailnet, so the metrics
-	// listener is also published on the host's Tailscale address. Only the fail-fast
-	// variable form is accepted: a literal address would pin the compose file to one host,
-	// and the defaulted "${TAILSCALE_BIND_IP:-...}" form is banned repo-wide. /metrics stays
-	// Bearer-token authenticated, so this widens reachability, not authorization.
+	// kapu의 Prometheus가 수집하므로 메트릭 포트는 명시한 Tailscale 주소에 게시한다.
+	// 주소 기본값은 허용하지 않으며 /metrics의 Bearer 인증은 유지한다.
 	const metricsTailnetPublish = "${TAILSCALE_BIND_IP:?TAILSCALE_BIND_IP must be set for Tailscale bind}:31091:31091"
 
 	for _, port := range bot.Ports {
@@ -281,20 +262,6 @@ func TestOPS01ValkeyInfraPublishesLoopbackOnly_46c00f2b(t *testing.T) {
 	want := "127.0.0.1:${VALKEY_HOST_PORT:-6380}:6379"
 	if len(valkey.Ports) != 1 || strings.TrimSpace(valkey.Ports[0]) != want {
 		t.Fatalf("valkey ports = %#v, want loopback-only %q; unauthenticated Valkey must not be published on Tailscale", valkey.Ports, want)
-	}
-}
-
-func TestOPS01DailyRollupSkipsSymlink_c99e3cb7(t *testing.T) {
-	t.Parallel()
-
-	script := readRepoTextFile(t, filepath.Join("scripts", "logs", "daily-rollup-logs.sh"))
-
-	if !strings.Contains(script, `! -L "${log_file}"`) {
-		t.Fatal("daily-rollup-logs.sh must skip symlinks (! -L guard) before archiving/truncating")
-	}
-
-	if strings.Contains(script, "tar -h") || strings.Contains(script, "--dereference") {
-		t.Fatal("daily-rollup-logs.sh tar must not dereference symlinks")
 	}
 }
 

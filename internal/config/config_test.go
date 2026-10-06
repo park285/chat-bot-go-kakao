@@ -3,7 +3,6 @@ package config
 import (
 	"log/slog"
 	"maps"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -623,38 +622,6 @@ func assertErrorContainsAll(t *testing.T, err error, wants ...string) {
 			t.Fatalf("error = %q, want substring %q", err.Error(), want)
 		}
 	}
-}
-
-func loadExampleEnvKeys(t *testing.T) map[string]struct{} {
-	t.Helper()
-
-	data, err := os.ReadFile(filepath.Join("..", "..", ".env.example"))
-	if err != nil {
-		t.Fatalf("read .env.example: %v", err)
-	}
-
-	keys := make(map[string]struct{})
-
-	for line := range strings.SplitSeq(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-
-		key, _, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
-		}
-
-		key = strings.TrimSpace(key)
-		if key == "" {
-			continue
-		}
-
-		keys[key] = struct{}{}
-	}
-
-	return keys
 }
 
 func invalidConfigForValidation(valid *Config) *Config {

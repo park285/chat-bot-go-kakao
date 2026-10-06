@@ -2,7 +2,6 @@ package config
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/park285/shared-go/v2/pkg/workercontract"
@@ -29,34 +28,6 @@ func TestLoadHangangAPIURLDefaults(t *testing.T) {
 
 	if cfg.HangangAPIURL != "https://api.hangang.life/" {
 		t.Fatalf("HangangAPIURL = %q, want %q", cfg.HangangAPIURL, "https://api.hangang.life/")
-	}
-}
-
-func TestLoadHangangAPIURLOverride(t *testing.T) {
-	setLoadTestEnv(t)
-	t.Setenv("HANGANG_API_URL", "https://primary.example/temp")
-	t.Setenv("HANGANG_FALLBACK_URL", "https://fallback.example/temp")
-
-	_, err := Load()
-	if err == nil || !strings.Contains(err.Error(), "HANGANG_FALLBACK_URL is retired by "+secondarySourceRemovalRevision) {
-		t.Fatalf("Load() error = %v, want HANGANG_FALLBACK_URL rejection", err)
-	}
-}
-
-func TestEnvExampleIncludesStructuredOutputFields(t *testing.T) {
-	t.Parallel()
-
-	keys := loadExampleEnvKeys(t)
-
-	for _, key := range []string{
-		"RESPONSE_SCHEMA_DIR",
-		"UI_LABELS_PATH",
-		"RESPONSE_RENDERER_PATH",
-		"USER_TEMPLATES_DIR",
-	} {
-		if _, ok := keys[key]; !ok {
-			t.Fatalf(".env.example missing structured-output key %q", key)
-		}
 	}
 }
 

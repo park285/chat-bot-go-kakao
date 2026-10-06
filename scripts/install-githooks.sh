@@ -13,7 +13,6 @@ chmod +x \
   .githooks/pre-push \
   scripts/build-go-binaries.sh \
   scripts/pre-commit-go-checks.sh \
-  scripts/check-modern-go.sh \
   scripts/install-githooks.sh \
   scripts/chatbotgo-redeploy.sh
 

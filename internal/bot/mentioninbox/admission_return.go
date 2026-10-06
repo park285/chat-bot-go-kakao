@@ -160,8 +160,7 @@ func createClaim(
 	returnedAt time.Time,
 	itemIDs []int64,
 ) error {
-	// Count after the selected rows are locked. A concurrent bounded pruner can no
-	// longer remove those rows, so remaining_count reflects the same claim snapshot.
+	// 행을 잠근 뒤 집계해 동시 정리 작업과 같은 claim 스냅샷을 유지한다.
 	var dueCount int
 
 	countErr := tx.QueryRow(ctx, queryCountDue, input.roomID, input.senderUserID, cutoff).Scan(&dueCount)

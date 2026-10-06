@@ -155,8 +155,7 @@ func (repository *PostgresRepository) PrepareClaim(
 		return Claim{}, errors.Join(ErrPermanentValidation, errors.New("stored mention digest body integrity check failed"))
 	}
 
-	// Another consumer may have won the compare-and-set with a body rendered from a
-	// slightly different profile snapshot. The stored body is the immutable source of truth.
+	// 다른 소비자가 먼저 저장한 본문은 프로필 스냅샷이 달라도 변경하지 않는다.
 	return claim, nil
 }
 

@@ -7,6 +7,17 @@
 
 ## 미출시
 
+## v6.0.2 - 2026-10-06
+
+- CI Python 런타임을 uv 0.12.23과 CPython 3.14.8로 고정했습니다.
+- **CI 중복 제거:** pre-push에서 race suite 대상 패키지를 일반 테스트에서 빼 한 번만 실행합니다. staticcheck·modernize와
+  겹치던 `moderncheck` 검사기와 자체 테스트, 호출부를 삭제해 `golang.org/x/tools` 직접 의존성이 사라졌습니다.
+- **테스트 정리:** runbook·`.env.example` 문구 단언, 퇴역 키 재등장 가드, 어떤 게이트에도 연결되지 않은 테스트 3개를
+  삭제했습니다.
+- **퇴역 가드 삭제:** 2026-10-06 chatbotgo 운영 원천(stack-secrets master, kt032 `bot.env`·`common.env`, 운영 컨테이너
+  env, worker profile)에서 키 0건을 확인하고 퇴역 env 32개·worker profile 설정 2개의 존재 기준 거절을 지웠습니다.
+  이 키들은 읽지 않는 이름입니다.
+
 - 답변 수식 변환이 지원하지 않는 명령 하나 때문에 식 전체를 원문으로 남기던 범위를 줄였습니다. `\longrightarrow`·
   `\ne`·`\equiv`·`\pmod`·`\sim`·`\mid`·`\circ`·`\max`·`\gcd`·`\lfloor`·`\big(`·`\textbf`·`\overset`·
   `\substack`·`\ce` 등 LLM 답변에 흔한 명령과 환경 밖 `\\` 줄바꿈·`&`를 지원합니다.

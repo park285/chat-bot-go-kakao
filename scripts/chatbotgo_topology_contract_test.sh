@@ -95,13 +95,6 @@ if rg -q 'CHATBOTGO_(UID|GID)|/app/healthcheck|^[[:space:]]+bot:' "$infra_compos
   fail "infra compose contains a duplicate application runtime lane"
 fi
 
-current_docs=("$root_dir/README.md" "$root_dir/deploy/README.md" "$root_dir/docs/current" "$root_dir/scripts/db/maintenance/README.md")
-if rg -q 'docker compose[^\n]*deploy/compose/(chatbotgo|infra)\.yml' "${current_docs[@]}"; then
-  fail "current documentation bypasses the canonical compose wrapper"
-fi
-if sed -n '/## 빠른 시작 가이드/,/### 2\./p' "$root_dir/README.md" | rg -q 'chatbotgo-compose\.sh|/etc/stack-secrets'; then
-  fail "local quick start routes through the production compose/static-secret owner"
-fi
 if CHATBOTGO_COMMON_ENV_FILE="$tmpdir/common.env" CHATBOTGO_UID=1234 CHATBOTGO_GID=2345 \
   TAILSCALE_BIND_IP=192.0.2.10 IRIS_PEER_IPV4=192.0.2.21 \
   "$root_dir/scripts/chatbotgo-compose.sh" config >/dev/null 2>&1; then

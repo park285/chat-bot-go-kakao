@@ -58,14 +58,13 @@ func BeginManagedChild(ctx context.Context) func(workerpool.JobOutcome) {
 	}
 }
 
-// ReportProcessingFailure marks a synchronous downstream failure without prematurely
-// completing the parent participant. The durable inbox finalizer will retry the row.
+// ReportProcessingFailure는 부모 처리를 끝내지 않고 동기 하위 처리 실패를 기록한다.
+// 영속 inbox 종료 처리기가 해당 행의 재시도를 맡는다.
 func ReportProcessingFailure(ctx context.Context) {
 	reportProcessingOutcome(ctx, JobOutcomeFailed)
 }
 
-// ReportProcessingPermanentFailure marks a synchronous validation failure that must
-// not be retried for the same durable inbox row.
+// ReportProcessingPermanentFailure는 같은 durable inbox 행을 재시도하면 안 되는 검증 실패를 기록한다.
 func ReportProcessingPermanentFailure(ctx context.Context) {
 	reportProcessingOutcome(ctx, JobOutcomePermanentFailure)
 }

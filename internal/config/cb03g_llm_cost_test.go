@@ -1,10 +1,7 @@
 package config
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -31,20 +28,6 @@ func TestSharedRuntimeDoesNotLoadBotWebSearchMode(t *testing.T) {
 
 	if cfg.WebSearchMode != "memory-sentinel" {
 		t.Fatalf("shared WebSearchMode = %q, want untouched memory-sentinel", cfg.WebSearchMode)
-	}
-}
-
-func TestWebSearchExampleContainsOnlyActiveRuntimeSetting(t *testing.T) {
-	t.Parallel()
-
-	raw, err := os.ReadFile(filepath.Join("..", "..", ".env.example"))
-	if err != nil {
-		t.Fatalf("read .env.example: %v", err)
-	}
-
-	content := string(raw)
-	if !strings.Contains(content, "WEB_SEARCH_MODE=native") {
-		t.Fatal(".env.example missing WEB_SEARCH_MODE=native")
 	}
 }
 

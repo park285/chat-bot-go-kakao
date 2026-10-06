@@ -286,7 +286,6 @@ func sanitizeProviderError(err error) error {
 		return fmt.Errorf("HTTP %d: %w", apiErr.Code, ErrProviderRequest)
 	}
 
-	// SDK stream framing errors can include a provider-controlled response chunk.
-	// Preserve only the operation and stable sentinel so response bodies cannot reach logs.
+	// SDK 프레임 오류에 응답 본문이 포함될 수 있으므로 작업명과 오류 식별자만 남긴다.
 	return ErrProviderRequest
 }

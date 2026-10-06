@@ -215,9 +215,7 @@ func closeWebhookInboxRuntimeForTest(t *testing.T, runtime *webhookinbox.Runtime
 }
 
 func readyMentionInboxClaim(attempts int) mentioninbox.Claim {
-	// Keep the reusable fixture inside the retry window. A fixed calendar date
-	// eventually turns this test helper into an expired claim and makes unrelated
-	// attempt-cap tests fail as wall-clock time advances.
+	// 고정 날짜가 지나 claim이 만료되지 않도록 현재 재시도 기간 안에 둔다.
 	returnedAt := time.Now().UTC().Add(-time.Hour)
 	body := "stable body"
 

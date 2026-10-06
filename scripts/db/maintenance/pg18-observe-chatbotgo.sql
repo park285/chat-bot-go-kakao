@@ -1,4 +1,4 @@
--- Top query latency / block / temp usage
+-- 주요 쿼리 지연·블록·임시 공간 사용량
 SELECT
   calls,
   round(mean_exec_time::numeric, 3) AS mean_ms,
@@ -13,7 +13,7 @@ FROM pg_stat_statements
 ORDER BY total_exec_time DESC
 LIMIT 30;
 
--- Cluster I/O by object/context
+-- 객체·컨텍스트별 클러스터 I/O
 SELECT
   backend_type,
   object,
@@ -29,14 +29,14 @@ SELECT
 FROM pg_stat_io
 ORDER BY object, backend_type, context;
 
--- Connection budget
+-- 연결 한도
 SELECT usename, application_name, state, count(pid)
 FROM pg_stat_activity
 WHERE datname = current_database()
 GROUP BY usename, application_name, state
 ORDER BY count(pid) DESC;
 
--- Index usage for chatbotgo tables
+-- ChatBotGo 테이블의 인덱스 사용량
 SELECT
   relname,
   indexrelname,
@@ -52,7 +52,7 @@ WHERE relname IN (
 )
 ORDER BY relname, idx_scan DESC;
 
--- Table vacuum/analyze state
+-- 테이블의 vacuum·analyze 상태
 SELECT
   relname,
   n_live_tup,

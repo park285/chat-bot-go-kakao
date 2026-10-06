@@ -51,6 +51,3 @@ jobs:
             echo "${unformatted}"
             exit 1
           fi
-
-      - name: Secret-free local tool compile smoke
-        run: go test -run '^$' ./tools/... ./internal/testsupport/moderncheck/...

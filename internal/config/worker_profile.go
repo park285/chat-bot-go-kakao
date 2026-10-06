@@ -75,10 +75,6 @@ func loadBotWorkerProfile() (*BotWorkerProfile, error) {
 		return nil, fmt.Errorf("load stack worker profile: %w", err)
 	}
 
-	if err := rejectRetiredWorkerProfileSettings(loaded); err != nil {
-		return nil, fmt.Errorf("load stack worker profile: %w", err)
-	}
-
 	profile := &BotWorkerProfile{Loaded: loaded}
 	decoders := []struct {
 		workerID    string

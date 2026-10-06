@@ -56,7 +56,7 @@ func TestLoadBotRejectsUnknownWorkerSettings(t *testing.T) {
 	mutated := strings.Replace(string(raw), `"cleanup_timeout_ms": 5000`, `"cleanup_timeout_ms": 5000, "fallback_timeout_ms": 1`, 1)
 	path := filepath.Join(t.TempDir(), "worker-profile.json")
 
-	// #nosec G703 -- path is rooted in the test-owned temporary directory.
+	// #nosec G703 -- 테스트가 소유한 임시 디렉터리 내부 경로다.
 	if err := os.WriteFile(path, []byte(mutated), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestLoadBotRejectsStockTimeoutBelowRequestBudget(t *testing.T) {
 	mutated := strings.Replace(string(raw), `"stock_timeout_ms": 240000`, `"stock_timeout_ms": 239999`, 1)
 	path := filepath.Join(t.TempDir(), "worker-profile.json")
 
-	// #nosec G703 -- path is rooted in the test-owned temporary directory.
+	// #nosec G703 -- 테스트가 소유한 임시 디렉터리 내부 경로다.
 	if err := os.WriteFile(path, []byte(mutated), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestLoadBotRequiresProcessingLeaseStrictlyAboveCompleteEnvelope(t *testing.
 			mutated := strings.Replace(string(raw), `"processing_lease_ms": 1920000`, `"processing_lease_ms": `+test.leaseMS, 1)
 			path := filepath.Join(t.TempDir(), "worker-profile.json")
 
-			// #nosec G703 -- path is rooted in the test-owned temporary directory.
+			// #nosec G703 -- 테스트가 소유한 임시 디렉터리 내부 경로다.
 			if writeErr := os.WriteFile(path, []byte(mutated), 0o600); writeErr != nil {
 				t.Fatal(writeErr)
 			}

@@ -1,4 +1,4 @@
-// Package vertexai implements ChatBotGo's first-class Google Vertex AI chat provider.
+// Package vertexai는 ChatBotGo의 Google Vertex AI 대화 제공자를 구현한다.
 package vertexai
 
 import (

@@ -1,6 +1,6 @@
 name: security
 
-# Non-PR security scan. Heavy full verification stays in scripts/ci/pre-push-gate.sh.
+# PR 외 이벤트의 보안 검사다. 전체 검증은 scripts/ci/pre-push-gate.sh가 맡는다.
 on:
   workflow_dispatch:
 
