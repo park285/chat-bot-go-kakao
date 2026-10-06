@@ -87,8 +87,10 @@ func TestCB02DockerfileBuildsBinariesFromSource_1caa4570(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"FROM --platform=$BUILDPLATFORM golang:1.27.1-trixie@sha256:433790e515d27dc6003e847e644cc0af956985cf315c1c58a3b73ee2dd305183",
-		"FROM gcr.io/distroless/static-debian13@sha256:58133991db06659feaabe0f4e97a35cebf15ef4ea08f8a4c6d2ee5f75e4aa6a0 AS runtime-base",
+		// digest 값은 Dockerfile이 소유한다. 여기서는 digest 고정 여부만 확인해 base image 갱신과 분리한다.
+		"FROM --platform=$BUILDPLATFORM golang:1.27.1-trixie@sha256:",
+		"FROM gcr.io/distroless/static-debian13@sha256:",
+		"AS runtime-base",
 		"AS production-build",
 		"go mod download",
 		"go build -tags timetzdata -trimpath",
