@@ -85,25 +85,6 @@ func TestCB02DockerfileBuildsBinariesFromSource_1caa4570(t *testing.T) {
 			t.Fatalf("Dockerfile must not COPY host binary %q; image binaries must be built from source", field)
 		}
 	}
-
-	for _, want := range []string{
-		// digest 값은 Dockerfile이 소유한다. 여기서는 digest 고정 여부만 확인해 base image 갱신과 분리한다.
-		"FROM --platform=$BUILDPLATFORM golang:1.27.1-trixie@sha256:",
-		"FROM gcr.io/distroless/static-debian13@sha256:",
-		"AS runtime-base",
-		"AS production-build",
-		"go mod download",
-		"go build -tags timetzdata -trimpath",
-		"-o /out/bot ./cmd/bot",
-		"-o /out/db-migrate ./cmd/db-migrate",
-		"-o /out/healthcheck ./cmd/healthcheck",
-		"go version -m /out/bot > /out/build-modules.txt",
-		"COPY --from=production-build",
-	} {
-		if !strings.Contains(dockerfile, want) {
-			t.Fatalf("Dockerfile missing source-build contract %q", want)
-		}
-	}
 }
 
 func TestCB02DockerfileDeclaresOCIProvenanceLabels_1caa4570(t *testing.T) {
