@@ -195,7 +195,7 @@ func assertDrawSettlementLockReleased(t *testing.T, locker userlock.Locker, meta
 	}
 
 	handle, ok, err := locker.Acquire(t.Context(), key, time.Second)
-	if err != nil || !ok {
+	if err != nil || !ok || handle == nil {
 		t.Fatalf("draw lock retained after finalizer returned: acquired=%v err=%v", ok, err)
 	}
 

@@ -35,6 +35,17 @@ func (r *ownerTargetMetadata) ResolveThread(_ context.Context, room, user, threa
 	return session.ThreadResolution{}, session.ErrMetadataNotFound
 }
 
+func mustSessionTargets(t *testing.T, service *Service) admin.SessionManager {
+	t.Helper()
+
+	targets := service.SessionTargets()
+	if targets == nil {
+		t.Fatal("session target fixture requires a service")
+	}
+
+	return targets
+}
+
 func TestSessionTargetsKeepOwnersAndDoNotCreateOnReadsOrReset(t *testing.T) {
 	store := &stubSessionStore{session: session.Session{Turns: []session.Turn{{Role: testRoleUser, Content: "private", CreatedAt: time.Now()}}}}
 	repo := &ownerTargetMetadata{metas: []session.SessionMetadata{
@@ -43,7 +54,7 @@ func TestSessionTargetsKeepOwnersAndDoNotCreateOnReadsOrReset(t *testing.T) {
 	}}
 	catalog := &stubCatalogForResolve{activeSessionID: "unrelated"}
 	svc := newTestService(t, store, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{Catalog: catalog, MetadataRepo: repo})
-	targets := svc.SessionTargets()
+	targets := mustSessionTargets(t, svc)
 
 	assertTargetOwnersIsolated(t, targets, store)
 
@@ -113,11 +124,11 @@ func TestSessionTargetResetCannotRaceAppendOrPointerMutation(t *testing.T) {
 		}
 
 		handle, ok, err := locker.Acquire(t.Context(), key, 0)
-		if err != nil || !ok {
+		if err != nil || !ok || handle == nil {
 			t.Fatalf("lock=%v err=%v", ok, err)
 		}
 
-		if err := svc.SessionTargets().Reset(t.Context(), testRoomID, "thread", "alice"); err == nil {
+		if err := mustSessionTargets(t, svc).Reset(t.Context(), testRoomID, "thread", "alice"); err == nil {
 			t.Fatal("reset crossed live mutation lock")
 		}
 
@@ -130,7 +141,7 @@ func TestSessionTargetResetCannotRaceAppendOrPointerMutation(t *testing.T) {
 		t.Fatal("admin contention mutated session or sent target-user reply")
 	}
 
-	if err := svc.SessionTargets().Reset(t.Context(), testRoomID, "thread", "alice"); err != nil {
+	if err := mustSessionTargets(t, svc).Reset(t.Context(), testRoomID, "thread", "alice"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -143,7 +154,7 @@ func TestHTTPSessionTargetsRequireOwnerAndPreserveRoles(t *testing.T) {
 	store := &stubSessionStore{session: session.Session{Turns: []session.Turn{{Role: testRoleUser, Content: "owner-text"}}}}
 	svc := newTestService(t, store, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, managedResetOptions(testRoomID, "alice", "thread"))
 	auth := admin.NewAuthorizer("token", []string{testOperatorID, testViewerID}, map[string]string{testOperatorID: admin.RoleOperator.String(), testViewerID: admin.RoleViewer.String()}, nil)
-	handler := admin.NewHandlerWithAuthorizer(auth, time.Now(), nil, svc.SessionTargets(), &stubAdminAudit{}, nil)
+	handler := admin.NewHandlerWithAuthorizer(auth, time.Now(), nil, mustSessionTargets(t, svc), &stubAdminAudit{}, nil)
 
 	for _, tc := range []struct {
 		method, path, body, actor string
@@ -406,7 +417,7 @@ func assertSessionTargetDrawBudgets(jobCtx context.Context, t *testing.T, operat
 func (f *sessionTargetDrawFixture) assertResetRejected(t *testing.T, message string) {
 	t.Helper()
 
-	if err := f.service.SessionTargets().Reset(t.Context(), testRoomID, sessionTargetDrawThread, sessionTargetDrawOwner); err == nil {
+	if err := mustSessionTargets(t, f.service).Reset(t.Context(), testRoomID, sessionTargetDrawThread, sessionTargetDrawOwner); err == nil {
 		t.Error(message)
 	}
 }
@@ -414,7 +425,7 @@ func (f *sessionTargetDrawFixture) assertResetRejected(t *testing.T, message str
 func (f *sessionTargetDrawFixture) assertResetSucceeds(t *testing.T, message string) {
 	t.Helper()
 
-	if err := f.service.SessionTargets().Reset(t.Context(), testRoomID, sessionTargetDrawThread, sessionTargetDrawOwner); err != nil {
+	if err := mustSessionTargets(t, f.service).Reset(t.Context(), testRoomID, sessionTargetDrawThread, sessionTargetDrawOwner); err != nil {
 		t.Fatalf("%s: %v", message, err)
 	}
 }
