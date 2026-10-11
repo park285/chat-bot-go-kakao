@@ -1,5 +1,5 @@
 -- 이미지 원본이나 프롬프트 없이 실행/예약 증거만 보존한다.
-CREATE TABLE draw_operations (
+CREATE TABLE IF NOT EXISTS draw_operations (
     message_id text PRIMARY KEY CHECK (message_id <> ''),
     room_id text NOT NULL CHECK (room_id <> ''),
     user_id text NOT NULL CHECK (user_id <> ''),
@@ -18,6 +18,6 @@ CREATE TABLE draw_operations (
     terminal_at timestamptz,
     CHECK ((state IN ('reserved', 'provider_started')) = (terminal_at IS NULL))
 );
-CREATE INDEX draw_operations_expired ON draw_operations (claim_expires_at) WHERE state IN ('reserved', 'provider_started');
-CREATE INDEX draw_operations_unresolved_quota ON draw_operations (user_id, quota_date) WHERE charged AND state IN ('reserved', 'provider_started', 'outcome_unknown');
-CREATE INDEX draw_operations_terminal ON draw_operations (terminal_at) WHERE state IN ('handoff_completed', 'failed', 'released');
+CREATE INDEX IF NOT EXISTS draw_operations_expired ON draw_operations (claim_expires_at) WHERE state IN ('reserved', 'provider_started');
+CREATE INDEX IF NOT EXISTS draw_operations_unresolved_quota ON draw_operations (user_id, quota_date) WHERE charged AND state IN ('reserved', 'provider_started', 'outcome_unknown');
+CREATE INDEX IF NOT EXISTS draw_operations_terminal ON draw_operations (terminal_at) WHERE state IN ('handoff_completed', 'failed', 'released');
