@@ -6,9 +6,12 @@ Execution lane, persisted partition encoding, paid-work admission, timeout, draw
 
 `POST /webhook/iris` returns `200 OK` only after the decoded message is committed to PostgreSQL `iris_webhook_inbox`. A commit failure returns `503`, so Iris keeps its existing outbox retry contract. `X-Iris-Message-Id` is promoted into the canonical message payload and used as the unique idempotency key.
 
-The runtime uses shared-go `pgstore` for admission, claims, ordinary transitions, and terminal pruning.
-Bot-owned bounded recovery and stale transitions reconcile `draw_operations` in the same transaction
-before deciding whether an old inbox can complete.
+The runtime uses shared-go `pgstore` for all common inbox writes: admission, claims, transitions,
+recovery, and terminal pruning. Bot-owned bounded recovery keeps the inbox candidate locks and
+reconciles `draw_operations` and grouped quota refunds in the same transaction. It returns decisions
+with the exact inbox identity, attempt, claim-token, and lease snapshot to transaction-bound
+`ApplyInboxRecovery`, then updates bot metadata in at most five outcome groups. Any lost snapshot
+fence or missing metadata rolls back the inbox, draw, quota, and metadata changes together.
 The common table has four states:
 
 - `pending`: waiting for the first attempt or a scheduled retry

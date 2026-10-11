@@ -2,10 +2,10 @@ package webhookinbox
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
 )
 
@@ -14,7 +14,7 @@ import (
 func (r *Repository) reconcileInbox(ctx context.Context, stale bool, maxAttempts int, query string, args ...any) (RecoveryResult, error) {
 	var result RecoveryResult
 
-	err := r.inTransaction(ctx, func(tx pgx.Tx, _ *pgstore.Store) error {
+	err := r.inTransaction(ctx, func(tx pgx.Tx, core *pgstore.Store) error {
 		rows, err := tx.Query(ctx, query, args...)
 		if err != nil {
 			return fmt.Errorf("lock inbox reconciliation candidates: %w", err)
@@ -29,16 +29,35 @@ func (r *Repository) reconcileInbox(ctx context.Context, stale bool, maxAttempts
 			return nil
 		}
 
-		var metadataCount int64
-
-		if err := tx.QueryRow(ctx, queryReconcileLockedInbox, r.coreOptions.Scope, ids, stale, maxAttempts).Scan(
-			&result.Retried, &result.Dead, &result.Unknown, &result.Completed, &result.Stale, &metadataCount,
-		); err != nil {
+		rows, err = tx.Query(ctx, queryReconcileLockedInbox, r.coreOptions.Scope, ids, stale, maxAttempts)
+		if err != nil {
 			return fmt.Errorf("reconcile inbox draw evidence: %w", err)
 		}
 
-		if metadataCount != result.count() {
-			return errors.New("webhook inbox metadata missing for reconciliation")
+		decisions, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (pgstore.InboxRecoveryDecision, error) {
+			var (
+				decision pgstore.InboxRecoveryDecision
+				lease    pgtype.Timestamptz
+			)
+
+			scanErr := row.Scan(&decision.ID, &decision.MessageID, &decision.ClaimToken, &decision.Attempts,
+				&lease, &decision.Status, &decision.Reason)
+
+			decision.LeaseUntil = lease.Time
+
+			return decision, scanErr
+		})
+		if err != nil {
+			return fmt.Errorf("read inbox recovery decisions: %w", err)
+		}
+
+		if applyErr := core.ApplyInboxRecovery(ctx, decisions); applyErr != nil {
+			return fmt.Errorf("apply inbox recovery decisions: %w", applyErr)
+		}
+
+		result, err = updateRecoveryMetadata(ctx, tx, decisions)
+		if err != nil {
+			return err
 		}
 
 		return nil
@@ -48,4 +67,54 @@ func (r *Repository) reconcileInbox(ctx context.Context, stale bool, maxAttempts
 	}
 
 	return result, nil
+}
+
+func updateRecoveryMetadata(ctx context.Context, tx pgx.Tx, decisions []pgstore.InboxRecoveryDecision) (RecoveryResult, error) {
+	// SQL의 다섯 결과별로 묶어 batch 크기와 무관하게 metadata 쓰기를 제한한다.
+	groups := [...]struct {
+		ids    []int64
+		detail string
+		retry  bool
+	}{
+		{detail: "processing lease expired", retry: true},
+		{detail: "processing lease expired; max attempts exhausted"},
+		{detail: "outcome_unknown"},
+		{detail: ""},
+		{detail: "inbox age exceeded"},
+	}
+
+	for i := range decisions {
+		decision := &decisions[i]
+
+		var index int
+
+		switch {
+		case decision.Status == "pending":
+			index = 0
+		case decision.Reason == "outcome_unknown":
+			index = 2
+		case decision.Status == "manual_review":
+			index = 1
+		case decision.Reason == "inbox age exceeded":
+			index = 4
+		default:
+			index = 3
+		}
+
+		groups[index].ids = append(groups[index].ids, decision.ID)
+	}
+
+	for _, group := range groups {
+		if err := updateInboxMetadata(ctx, tx, group.ids, &group.detail, group.retry); err != nil {
+			return RecoveryResult{}, fmt.Errorf("reconcile inbox metadata: %w", err)
+		}
+	}
+
+	return RecoveryResult{
+		Retried:   int64(len(groups[0].ids)),
+		Dead:      int64(len(groups[1].ids) + len(groups[2].ids)),
+		Unknown:   int64(len(groups[2].ids)),
+		Completed: int64(len(groups[3].ids)),
+		Stale:     int64(len(groups[4].ids)),
+	}, nil
 }

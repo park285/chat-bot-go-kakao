@@ -15,7 +15,8 @@
 - **SDK 소비:** canonical reply 상태 분류를 사용하고 `sent`·`delivered`·`completed` 같은 구형 완료 별칭을 제거했습니다. SDK가 완전한 응답에서 보존한 오류 code만 안전 재발급의 증거로 사용합니다.
 - **복구·경합 수정:** 실제 inbox lease 회수·stale sweep·stale claim이 draw 영수증을 같은 transaction에서 해석합니다. provider 시작 이후 불명은 manual review로 남기고, 미진입 예약은 한 번 환불하되 기존 inbox age 정책을 유지합니다. terminal payload 비식별화와 7일 inbox 보존은 바꾸지 않습니다.
 - **잠금·정산:** draw 준비부터 실제 정산 종료까지 release-owned 잠금을 유지합니다. 만료 operation 수를 prune 진행량으로 사용해 1,001건 이상도 기존 pass 예산 안에서 처리하며, unknown outcome을 정산 성공·실패 모두 worker 총계에 반영합니다.
-- **독립 게시 의존성:** provenance 검증을 통과한 `iris-client-go/v3 v3.1.0`·`shared-go/v2 v2.10.0`을 사용합니다. 관리자 alias/활성 포인터의 실제 PostgreSQL·session store 통합과 draw 잠금/복구의 실패 전·수정 후 회귀를 확인했습니다.
+- **독립 게시 의존성:** `iris-client-go/v3 v3.1.0`·`shared-go/v2 v2.11.0`을 사용합니다. 관리자 alias/활성 포인터의 실제 PostgreSQL·session store 통합과 draw 잠금/복구의 실패 전·수정 후 회귀를 확인했습니다.
+- **저장소 소유권:** draw 정산·환불·metadata는 앱이, inbox 상태 전이는 transaction-bound 공용 API가 소유합니다. scope·message·attempt·token·정확한 lease를 대조하며 일부 행 불일치나 metadata 누락은 환불까지 전체 rollback합니다. 앱의 공용 inbox 직접 UPDATE와 검사 예외는 두지 않습니다.
 - **검증:** 실제 PostgreSQL·Valkey의 App 관리 API smoke, 전체 영향 패키지 race와 schema snapshot을 확인했습니다. 별도 실행 파일이 provider 진입 전후·Iris 접수·handoff 전후 등 여섯 지점에서 프로세스를 종료한 뒤 새 프로세스로 복구해 quota 1회·부수 효과 무반복·불명 결과 보존을 검증했습니다. 운영 DB migration·배포·유료 provider 호출은 수행하지 않았습니다.
 
 - **의존성:** Go 1.27.2와 digest 고정 빌더, `golang.org/x/net` v0.60.0, OpenAI v3.74.0,

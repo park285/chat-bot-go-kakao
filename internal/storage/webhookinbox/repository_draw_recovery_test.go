@@ -3,6 +3,7 @@ package webhookinbox
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -200,6 +201,66 @@ func TestDrawRecoveryRollsBackWithoutMetadata(t *testing.T) {
 	}
 
 	assertDrawRecoveryState(t, db, "processing", "provider_started")
+}
+
+func TestDrawRecoveryBatchRollsBackRefundAndEarlierMetadataGroup(t *testing.T) {
+	repo, db, unknown := newDrawRecoveryFixture(t)
+	if err := repo.Admit(t.Context(), &webhook.Message{
+		Msg: "reserved draw", Room: testInboxRoom + "-retry",
+		JSON: &webhook.MessageJSON{MessageID: "draw-recovery-reserved"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	claims, claimErr := repo.Claim(t.Context(), 1)
+	if claimErr != nil || len(claims.Items) != 1 {
+		t.Fatalf("claim=%+v error=%v", claims, claimErr)
+	}
+
+	if _, err := db.Exec(t.Context(), `INSERT INTO draw_operations
+		(message_id,room_id,user_id,session_id,thread_id,thread_scope,quota_date,charged,remaining,state,claim_token,claim_expires_at)
+		VALUES ($1,'room','user','session','',0,current_date,true,0,'reserved','reserved-token',now()-interval '1 second')`,
+		claims.Items[0].MessageID); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.Exec(t.Context(), `
+		INSERT INTO image_quota_usage(user_id,used_date,usage_count) VALUES ('user',current_date,1);
+		UPDATE iris_webhook_inbox SET lease_until=now()-interval '1 second';
+		UPDATE chatbot_webhook_inbox_metadata SET last_error='before recovery',retry_scheduled=false`); err != nil {
+		t.Fatal(err)
+	}
+
+	// pending metadata가 먼저 갱신된 뒤 unknown metadata 누락으로 전체 batch를 되돌려야 한다.
+	if _, err := db.Exec(t.Context(), `DELETE FROM chatbot_webhook_inbox_metadata WHERE inbox_id=$1`, unknown.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	snapshot := func() string {
+		t.Helper()
+
+		var state string
+
+		if err := db.QueryRow(t.Context(), `SELECT jsonb_agg(jsonb_build_object(
+			'inbox',to_jsonb(i),'draw',to_jsonb(d),'metadata',to_jsonb(m),'quota',to_jsonb(q)) ORDER BY i.id)::text
+			FROM iris_webhook_inbox i JOIN draw_operations d USING(message_id)
+			LEFT JOIN chatbot_webhook_inbox_metadata m ON m.inbox_id=i.id
+			JOIN image_quota_usage q ON q.user_id=d.user_id AND q.used_date=d.quota_date`).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+
+		return state
+	}
+	before := snapshot()
+
+	result, err := repo.RecoverExpiredClaims(t.Context(), time.Now(), 6, 10)
+	if err == nil || !strings.Contains(err.Error(), "metadata missing") || result != (RecoveryResult{}) {
+		t.Fatalf("missing metadata recovery=%+v error=%v, want empty result and metadata rollback error", result, err)
+	}
+
+	if after := snapshot(); after != before {
+		t.Fatal("failed batch changed inbox snapshots, draw receipts, quota, or earlier metadata group")
+	}
 }
 
 func assertDrawRecoveryState(t *testing.T, db *pgxpool.Pool, inboxState, drawState string) {
