@@ -73,8 +73,8 @@ func (d *userLockDeps) acquire(ctx context.Context, meta *types.MessageContext, 
 
 	lockTTL := positiveDuration(ttl, time.Minute)
 
-	if scope == types.LockScopeSession {
-		// 세션 생성·재게시와 삭제는 release 전까지 같은 room/user 소유권을 유지한다.
+	if scope == types.LockScopeSession || scope == types.LockScopeDraw {
+		// 세션 변경과 draw는 준비/자식 작업의 실제 종료 후 release까지 소유권을 유지한다.
 		lockTTL = 0
 	}
 

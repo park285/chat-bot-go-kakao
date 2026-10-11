@@ -48,17 +48,23 @@ func (h ThreadReferenceHandler) handleIncomingDraw(
 		return
 	}
 
+	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, 0)
+	if !locked {
+		return
+	}
+
+	defer func() { releaseDrawLock(release) }()
+
 	request, ok := h.requestForThreadReference(ctx, meta, promptText, loadImage)
 	if !ok {
 		return
 	}
 
-	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, s.Deps.DrawLockTimeout)
-	if !locked {
-		return
-	}
+	jobRelease := release
 
-	if !s.enqueueDrawEdit(ctx, meta, promptText, request, release, true) {
+	release = nil
+
+	if !s.enqueueDrawEdit(ctx, meta, promptText, request, jobRelease, true) {
 		s.Deps.Runtime.NotifyDrawQueueFull(ctx, meta, "send_draw_queue_full_message_failed")
 	}
 }

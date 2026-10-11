@@ -10,9 +10,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
+
+type drawOperationContextKey struct{}
 
 func cloneMessageContext(meta *types.MessageContext) *types.MessageContext {
 	if meta == nil {
@@ -60,16 +63,21 @@ func (s Controller) sendDrawResult(ctx context.Context, meta *types.MessageConte
 }
 
 func (s Controller) sendDrawImage(ctx context.Context, meta *types.MessageContext, imageData []byte) bool {
+	op, ok := ctx.Value(drawOperationContextKey{}).(quota.DrawOperation)
+	if !ok || s.Deps.Operations == nil {
+		return false
+	}
+
+	if err := s.Deps.Operations.CheckDraw(ctx, op); err != nil {
+		return false
+	}
+
 	s.Deps.Runtime.SendResponseMention(ctx, meta, "send_draw_mention_failed")
 
 	if err := s.Deps.ImageReplier.SendImageReply(ctx, imageReplyCommand(meta, imageData)); err != nil {
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Error("draw_image_send_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 		}
-
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.image_send_failed"), types.ReplyPolicy{
-			FailureLog: "send_draw_image_failure_message_failed",
-		})
 
 		return false
 	}
@@ -179,15 +187,10 @@ func imageReplyCommand(meta *types.MessageContext, imageData []byte) types.Image
 	return types.ImageReplyCommand{
 		RoomID:          meta.RoomID,
 		ImageData:       append([]byte(nil), imageData...),
-		ClientRequestID: imageReplyClientRequestID(meta, imageData),
+		ClientRequestID: imageReplyRequestID(meta, "draw-result"),
 		ThreadID:        threadID,
 		ThreadScope:     threadScope,
 	}
-}
-
-func imageReplyClientRequestID(meta *types.MessageContext, imageData []byte) string {
-	sum := sha256.Sum256(imageData)
-	return imageReplyRequestID(meta, hex.EncodeToString(sum[:]))
 }
 
 // BatchClientRequestID는 모든 command가 식별자를 가질 때만 batch 식별자를 만든다. 하나라도 비면 빈 값을

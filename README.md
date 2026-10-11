@@ -29,6 +29,8 @@ Kakao가 type=1 장문을 미리보기로 전달한 경우, 봇은 기존 Iris �
 
 새 세션은 PostgreSQL metadata가 먼저 확정된 뒤 같은 session ID를 Valkey 인덱스와 활성 포인터에 공개합니다. 공개 결과가 불명확하면 확인된 metadata를 삭제하거나 새 ID로 자동 재시도하지 않습니다. 같은 owner의 명시적 thread·세션 재접근은 metadata ID를 보존하는 cap 보정과 활성 포인터 전환을 하나의 Valkey 명령으로 확정하며, Valkey가 계속 실패하면 요청을 실패로 유지합니다. 단일 writer에서 세션 공개·재활성화와 삭제는 같은 room/user의 해제 전까지 유지되는 세션 잠금 아래에서 직렬화하며, 삭제 tombstone이 있는 ID는 활성화하지 않습니다.
 
+HTTP 관리자·adminchat·사용자 reset은 같은 관리형 session target resolver와 owner/mutation 잠금을 사용합니다. 관리자 요청은 `roomId`와 `userId`가 필수이며, 선택 `threadId`가 있으면 그 owner의 기존 스레드를, 없으면 기존 활성 세션을 대상으로 합니다. 조회/reset 때문에 세션을 만들거나 활성 포인터를 바꾸지 않으며, raw composite key를 해석하는 호환 경로는 없습니다. 다른 owner의 동일 thread는 별도 세션으로 남습니다.
+
 세션 고정·해제는 같은 owner 잠금 안에서 Valkey와 PostgreSQL을 모두 갱신한 뒤에만 성공을 알립니다. 둘 중 하나가 실패하면 실패로 남기며 같은 명령의 재시도는 두 저장소를 다시 갱신해 수렴합니다. PG에 이미 고정된 세션도 Valkey의 TTL을 다시 없애는 멱등 고정을 수행합니다.
 
 사용자가 `!세션 <번호>`로 명시적으로 불러온 `session_thread_bindings.binding_kind = 'explicit_load'` alias와 exact metadata는 같은 thread에서 `implicit_reply`보다 우선합니다. `!질문`과 이미지 질문은 Iris가 제공한 canonical `srcLogId`가 현재 `threadId`와 정확히 일치할 때만 `src_message`를 `[답장한 원문]`으로 인용합니다. 원문은 작성자와 무관하게 해당 질문의 참고 자료로 사용하며, 작성자의 세션이나 다른 대화 이력을 조회하지 않습니다. 인용은 기존 16,000자 제한과 생략 표시를 유지합니다. 스레드 이미지 선택은 기존 media 검증 경로를 따르며 type 27·71의 복합 이미지는 텍스트 인용만으로 활성화하지 않습니다. 사용 가능한 참조 이미지도 없고 원문이 누락되거나 ID가 불일치하면 모델을 호출하지 않고 원문 확인 실패 안내를 outbox에 저장·전송합니다. 안내에는 세션 turn이나 질문 사용량을 기록하지 않습니다. 일반톡에서 사용자가 실제 reply로 지정한 explicit reference grounding은 그대로 유지합니다.
@@ -37,9 +39,20 @@ Kakao가 type=1 장문을 미리보기로 전달한 경우, 봇은 기존 Iris �
 
 일반 채팅의 `!세션 <번호>`는 그 명령에 연결된 스레드에서만 선택한 세션을 이어갑니다. 이후 일반 채팅의 새 질문은 선택과 무관하게 독립 세션으로 시작합니다. `!세션 새로`도 해당 명령에 연결된 스레드에서 이어서 질문할 수 있습니다.
 
-사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application, 지난 KST 날짜의 `image_quota_usage` 행의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 보존 기간은 `receive.dedup_ttl_ms`보다 짧게 설정할 수 없습니다.
+사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application, 지난 KST 날짜의 `image_quota_usage` 행의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 보존 기간은 `receive.dedup_ttl_ms`보다 짧게 설정할 수 없습니다. 미해결 draw operation이 참조하는 quota 날짜의 집계는 자동 삭제하지 않습니다.
 
 배포 순서는 기존 서비스 중지, 데이터베이스 백업, `cmd/db-migrate` 실행, 새 `cmd/bot` 바이너리 기동입니다. `0029_drop_long_term_memory.sql`은 장기기억 테이블·열과 `pg_trgm` extension을 제거하는 destructive forward-only migration입니다. 적용 후 이전 바이너리로 되돌리려면 migration 적용 전 백업을 복원해야 합니다. `0030_session_thread_bindings.sql`은 thread binding 기반을 추가하고, `0032_session_binding_provenance.sql`은 자동 reply alias와 명시적 session-load alias를 분리하는 additive migration입니다. rollout·rollback·roll-forward 절차는 아래 `session thread binding 운영` 항목을 따릅니다.
+
+### 이미지 생성의 durable 실행 경계 (migration 0045)
+
+`draw_operations`는 canonical message별 실행 identity·owner·session·outbound target·quota 예약·claim token을 보존합니다. quota 예약과 operation 생성은 같은 PostgreSQL transaction이며, 같은 메시지의 재처리로 추가 차감하지 않습니다. quota 비활성·면제 사용자도 무과금 실행 영수증은 남깁니다. 새 prompt·이미지 원본 저장은 추가하지 않습니다.
+
+provider 진입 전에 `provider_started`를 확정합니다. 그 이후 timeout·shutdown·crash 또는 claim 회수로 결과가 불명확하면 `outcome_unknown`과 inbox `manual_review`로 보존하며, 자동 재생성·재전송·환불하지 않습니다. provider가 확정적으로 이미지를 만들지 못한 결과는 `failed`이지만 기존 provider 시도 과금은 유지합니다. provider 미진입을 영속 상태로 증명한 예약만 한 번 해제하고, 기존 inbox retry가 같은 canonical operation을 새 fence로 재예약할 수 있습니다.
+
+미해결 `outcome_unknown`은 자동 만료하지 않습니다. 확정 terminal operation도 `AI_USAGE_RETENTION_DAYS`가 지나고 같은 canonical inbox 행이 없어야 정리합니다. 결과 불명 상태를 임의로 삭제하거나 새 메시지로 재시도하면 별도 실행·과금이 될 수 있으므로 운영자가 증거를 확인해야 합니다.
+
+새 binary는 `0045_draw_operations.sql` 적용을 요구합니다. 운영 migration·배포는 별도 승인 절차이며, 구 binary 혼합 실행이나 구형 in-memory 실행 경로로의 fallback을 제공하지 않습니다. Iris 결과는 canonical `handoff_completed`만 완료로 취급하고 `queued`와 구분합니다. 진단 오류 본문이나 과거 `sent`·`delivered` 같은 별칭은 완료·안전 재발급의 증거가 아닙니다.
+
 
 Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 

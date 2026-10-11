@@ -53,7 +53,7 @@ var requiredBotMessageKeys = []string{
 	"bot.draw.unavailable",
 	"bot.draw.failed",
 	"bot.draw.no_image",
-	"bot.draw.image_send_failed",
+	"bot.draw.outcome_unknown",
 	"bot.draw.quota_unavailable",
 	"bot.draw.quota_exceeded",
 	"bot.draw.quota_remaining",

@@ -231,8 +231,8 @@ func TestRepositoryBacklogAndStaleTransitions(t *testing.T) {
 	}
 
 	marked, err := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Minute), 1000)
-	if err != nil || marked != 1 {
-		t.Fatalf("MarkStaleBefore() = %d, %v, want 1, nil", marked, err)
+	if err != nil || marked != (RecoveryResult{Stale: 1}) {
+		t.Fatalf("MarkStaleBefore() = %+v, %v, want one stale row", marked, err)
 	}
 
 	assertInboxStatusCount(t, db, "stale", 1)
@@ -303,6 +303,8 @@ func TestRepositoryStaleSweepIsBoundedSkipsLocksAndConverges(t *testing.T) {
 		t.Fatalf("insert stale rows: %v", insertErr)
 	}
 
+	seedInboxTestMetadata(t, db)
+
 	staleLock, err := db.Begin(t.Context())
 	if err != nil {
 		t.Fatalf("begin stale lock: %v", err)
@@ -319,8 +321,8 @@ func TestRepositoryStaleSweepIsBoundedSkipsLocksAndConverges(t *testing.T) {
 	}
 
 	marked, err := repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 2)
-	if err != nil || marked != 0 {
-		t.Fatalf("locked MarkStaleBefore() = %d, %v, want bounded preselection underfill", marked, err)
+	if err != nil || marked != (RecoveryResult{}) {
+		t.Fatalf("locked MarkStaleBefore() = %+v, %v, want bounded preselection underfill", marked, err)
 	}
 
 	if commitErr := staleLock.Commit(t.Context()); commitErr != nil {
@@ -331,11 +333,11 @@ func TestRepositoryStaleSweepIsBoundedSkipsLocksAndConverges(t *testing.T) {
 
 	for range 6 {
 		marked, err = repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 2)
-		if err != nil || marked < 1 || marked > 2 {
-			t.Fatalf("repeat MarkStaleBefore() = %d, %v, want bounded progress", marked, err)
+		if err != nil || marked.Stale < 1 || marked.Stale > 2 || marked.count() != marked.Stale {
+			t.Fatalf("repeat MarkStaleBefore() = %+v, %v, want bounded progress", marked, err)
 		}
 
-		swept += marked
+		swept += marked.Stale
 	}
 
 	if swept != 12 {
@@ -343,8 +345,8 @@ func TestRepositoryStaleSweepIsBoundedSkipsLocksAndConverges(t *testing.T) {
 	}
 
 	marked, err = repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 2)
-	if err != nil || marked != 0 {
-		t.Fatalf("converged MarkStaleBefore() = %d, %v, want empty", marked, err)
+	if err != nil || marked != (RecoveryResult{}) {
+		t.Fatalf("converged MarkStaleBefore() = %+v, %v, want empty", marked, err)
 	}
 }
 
@@ -360,6 +362,8 @@ func TestRepositoryStaleSweepRechecksConcurrentStatusTransition(t *testing.T) {
 		t.Fatalf("insert transitioning row: %v", err)
 	}
 
+	seedInboxTestMetadata(t, db)
+
 	transition, err := db.Begin(t.Context())
 	if err != nil {
 		t.Fatalf("begin concurrent transition: %v", err)
@@ -374,8 +378,8 @@ func TestRepositoryStaleSweepRechecksConcurrentStatusTransition(t *testing.T) {
 	}
 
 	marked, err := repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 1)
-	if err != nil || marked != 0 {
-		t.Fatalf("MarkStaleBefore() during concurrent transition = %d, %v, want no overwrite", marked, err)
+	if err != nil || marked != (RecoveryResult{}) {
+		t.Fatalf("MarkStaleBefore() during concurrent transition = %+v, %v, want no overwrite", marked, err)
 	}
 
 	if commitErr := transition.Commit(t.Context()); commitErr != nil {
@@ -406,9 +410,11 @@ func TestRepositoryStaleSweepSelectsGlobalOldestAcrossStatuses(t *testing.T) {
 		t.Fatalf("insert cross-status stale rows: %v", err)
 	}
 
+	seedInboxTestMetadata(t, db)
+
 	marked, err := repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 1)
-	if err != nil || marked != 1 {
-		t.Fatalf("MarkStaleBefore() = %d, %v, want global oldest row", marked, err)
+	if err != nil || marked != (RecoveryResult{Stale: 1}) {
+		t.Fatalf("MarkStaleBefore() = %+v, %v, want global oldest row", marked, err)
 	}
 
 	var retryStatus, pendingStatus string

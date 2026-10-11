@@ -28,4 +28,6 @@ var (
 	queryPruneSessionTurnsBefore     = sqlutil.MustQuery(queryFS, "queries/prune_session_turn_applications_before.sql")
 	queryPruneSessionDeletionsBefore = sqlutil.MustQuery(queryFS, "queries/prune_session_deletions_before.sql")
 	queryPruneImageQuotaBefore       = sqlutil.MustQuery(queryFS, "queries/prune_image_quota_before.sql")
+	queryReconcileExpiredDraws       = sqlutil.MustQuery(queryFS, "queries/reconcile_expired_draws.sql")
+	queryPruneDrawOperations         = sqlutil.MustQuery(queryFS, "queries/prune_draw_operations.sql")
 )

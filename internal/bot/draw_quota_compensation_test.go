@@ -36,21 +36,21 @@ type quotaDrawQueue struct {
 	wg sync.WaitGroup
 }
 
-type recordingQuotaDrawRuntime struct {
-	draw.Runtime
+type recordingQuotaDrawOperations struct {
+	quota.DrawOperations
 
-	reservations chan draw.QuotaReservation
+	reservations chan quota.DrawOperation
 }
 
-func (r recordingQuotaDrawRuntime) ReserveQuota(ctx context.Context, userID string) (draw.QuotaReservation, *draw.QuotaExceeded, bool, error) {
-	reservation, exceeded, unavailable, err := r.Runtime.ReserveQuota(ctx, userID)
+func (r recordingQuotaDrawOperations) ReserveDraw(ctx context.Context, meta *types.MessageContext, exempt bool, lease time.Duration) (quota.DrawOperation, error) {
+	reservation, err := r.DrawOperations.ReserveDraw(ctx, meta, exempt, lease)
 	r.reservations <- reservation
 
 	if err != nil {
-		return draw.QuotaReservation{}, nil, false, fmt.Errorf("record quota reservation: %w", err)
+		return reservation, fmt.Errorf("record draw reservation: %w", err)
 	}
 
-	return reservation, exceeded, unavailable, nil
+	return reservation, nil
 }
 
 func (q *quotaDrawQueue) TrySubmitResult(task workerpool.JobSpec) workerpool.ManagedSubmitResult {
@@ -110,19 +110,20 @@ func TestDrawGenerationFailureConsumesReservedQuotaAfterProviderAttemptThroughPr
 
 	userID := "quota-compensation-user"
 	controller := newDrawPackageController(svc)
-	reservationCh := make(chan draw.QuotaReservation, 1)
+	reservationCh := make(chan quota.DrawOperation, 1)
 
-	controller.Deps.Runtime = recordingQuotaDrawRuntime{
-		Runtime:      controller.Deps.Runtime,
-		reservations: reservationCh,
+	controller.Deps.Operations = recordingQuotaDrawOperations{
+		DrawOperations: controller.Deps.Operations,
+		reservations:   reservationCh,
 	}
 	controller.HandleDrawImageCommand(t.Context(), &types.MessageContext{
-		RoomID: "quota-compensation-room",
-		UserID: userID,
+		RoomID:             "quota-compensation-room",
+		UserID:             userID,
+		CanonicalMessageID: "quota-compensation-message",
 	}, parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "cat"})
 	queue.StopAndWait()
 
-	var reservation draw.QuotaReservation
+	var reservation quota.DrawOperation
 
 	select {
 	case reservation = <-reservationCh:
@@ -130,9 +131,13 @@ func TestDrawGenerationFailureConsumesReservedQuotaAfterProviderAttemptThroughPr
 		t.Fatal("quota reservation was not captured")
 	}
 
-	usage, err := repo.GetUsage(t.Context(), userID, reservation.UsedDate)
+	usage, err := repo.GetUsage(t.Context(), userID, time.Now().In(time.FixedZone("KST", 9*60*60)))
 	if err != nil {
 		t.Fatalf("GetUsage() error = %v", err)
+	}
+
+	if reservation.Remaining != 4 {
+		t.Fatalf("reservation = %+v", reservation)
 	}
 
 	if usage != 1 {

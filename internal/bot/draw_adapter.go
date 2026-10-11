@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -12,7 +11,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -58,32 +56,6 @@ func imageReplyClientRequestID(meta *types.MessageContext, imageData []byte) str
 	return strings.Join([]string{"chatbotgo", stringutil.TruncatedLogHash(seed), "image", stringutil.TruncatedLogHash(hex.EncodeToString(sum[:]))}, ":")
 }
 
-func drawReserveQuotaAdapter(s *Service) func(context.Context, string) (draw.QuotaReservation, *draw.QuotaExceeded, bool, error) {
-	return func(ctx context.Context, userID string) (draw.QuotaReservation, *draw.QuotaExceeded, bool, error) {
-		if s.quotaEnforcer == nil {
-			return draw.QuotaReservation{Remaining: -1}, nil, false, nil
-		}
-
-		reservation, err := s.quotaEnforcer.Reserve(ctx, userID)
-		drawReservation := draw.QuotaReservation{
-			Remaining: reservation.Remaining,
-			UsedDate:  reservation.UsedDate,
-		}
-
-		if err == nil {
-			return drawReservation, nil, false, nil
-		}
-
-		wrappedErr := fmt.Errorf("reserve draw quota: %w", err)
-
-		if qe, ok := errors.AsType[*quota.ExceededError](err); ok {
-			return drawReservation, &draw.QuotaExceeded{Used: qe.Used, Limit: qe.Limit}, false, wrappedErr
-		}
-
-		return drawReservation, nil, errors.Is(err, quota.ErrUnavailable), wrappedErr
-	}
-}
-
 func (r serviceRuntime) DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	result, err := r.downloadImageFn(ctx, imageURL)
 	if err != nil {
@@ -91,18 +63,6 @@ func (r serviceRuntime) DownloadDrawImage(ctx context.Context, imageURL string) 
 	}
 
 	return result, nil
-}
-
-func (r serviceRuntime) ReserveQuota(ctx context.Context, userID string) (draw.QuotaReservation, *draw.QuotaExceeded, bool, error) {
-	return drawReserveQuotaAdapter(r.Service)(ctx, userID)
-}
-
-func (r serviceRuntime) ReleaseQuota(ctx context.Context, userID string, reservation draw.QuotaReservation) bool {
-	if r.quotaEnforcer == nil {
-		return false
-	}
-
-	return r.quotaEnforcer.Release(ctx, userID, reservation.UsedDate)
 }
 
 func (r serviceRuntime) NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
@@ -137,14 +97,15 @@ func drawDepsVal(s *Service) draw.Deps {
 		Logger:       s.logger,
 		DrawPool:     s.drawPool,
 		DrawStates:   s.drawStates,
+		Operations:   s.quotaEnforcer,
 		AcquirePaidWork: func(ctx context.Context, meta *types.MessageContext) (func(), bool) {
 			return acquirePaidWork(ctx, s, meta, types.ExecutionLaneDraw)
 		},
-		JobTimeout:      s.workerPolicy.drawJobTimeout,
-		MaxQueueAge:     s.workerPolicy.drawMaxQueueAge,
-		QuotaLimit:      quotaLimit,
-		AskLockTimeout:  askLockTimeout(s),
-		DrawLockTimeout: s.workerPolicy.drawMaxQueueAge + s.workerPolicy.drawJobTimeout + s.workerPolicy.drawCleanupTimeout + userLockSlack,
+		JobTimeout:     s.workerPolicy.drawJobTimeout,
+		MaxQueueAge:    s.workerPolicy.drawMaxQueueAge,
+		CleanupTimeout: s.workerPolicy.drawCleanupTimeout,
+		QuotaLimit:     quotaLimit,
+		AskLockTimeout: askLockTimeout(s),
 	}
 }
 

@@ -32,7 +32,7 @@ type processingStore interface {
 
 type maintenanceStore interface {
 	RecoverExpiredClaims(context.Context, time.Time, int, int) (RecoveryResult, error)
-	MarkStaleBefore(context.Context, time.Time, int) (int64, error)
+	MarkStaleBefore(context.Context, time.Time, int) (RecoveryResult, error)
 	PruneTerminalBefore(context.Context, time.Time, int) (int64, error)
 }
 

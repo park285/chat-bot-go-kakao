@@ -11,6 +11,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
+const testManagedResetSessionID = "managed-reset"
+
 func TestServiceBlocksUnsafeFinalPromptBundle(t *testing.T) {
 	t.Parallel()
 
@@ -50,12 +52,12 @@ func TestServiceResetClearsScopedSessionWithoutGenerator(t *testing.T) {
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
+	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, managedResetOptions(captureTestRoomID, captureTestUserID, captureTestThreadID))
 
 	threadID := " " + captureTestThreadID + " "
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &threadID}})
 
-	if sessions.resetCalls != 1 || sessions.resetRoom != captureTestRoomID || sessions.resetThread != captureTestThreadID || sessions.resetUser != captureTestUserID || generator.calls != 0 {
+	if sessions.resetCalls != 1 || sessions.resetRoom != testManagedResetSessionID || sessions.resetThread != "" || sessions.resetUser != "" || generator.calls != 0 {
 		t.Fatalf("sessions=%#v generator=%d", sessions, generator.calls)
 	}
 
@@ -69,7 +71,7 @@ func TestServiceResetFailureUsesFailureTemplate(t *testing.T) {
 
 	sessions := &stubSessionStore{resetErr: errors.New("boom")}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{})
+	svc := newTestService(t, sessions, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, managedResetOptions(captureTestRoomID, captureTestUserID, ""))
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
@@ -126,7 +128,7 @@ func TestServiceAdminSessionResetAppendsAudit(t *testing.T) {
 	sessions := &stubSessionStore{}
 	replier := &stubReplier{}
 	auditStub := &stubAdminAudit{}
-	opts := withAdminOptions(Options{})
+	opts := withAdminOptions(managedResetOptions("room-1", "user-1", ""))
 
 	opts.Admin.Audit = auditStub
 
@@ -158,5 +160,14 @@ func TestServiceAdminAuditListsEntries(t *testing.T) {
 
 	if len(replier.messages) != 1 || !strings.Contains(replier.messages[0], "관리자 감사") || !strings.Contains(replier.messages[0], "session_reset") {
 		t.Fatalf("messages = %#v", replier.messages)
+	}
+}
+
+func managedResetOptions(roomID, userID, threadID string) Options {
+	return Options{
+		Catalog: &stubCatalogForResolve{activeSessionID: testManagedResetSessionID},
+		MetadataRepo: &stubMetadataRepoForResolve{metas: []session.SessionMetadata{{
+			SessionID: testManagedResetSessionID, RoomID: roomID, UserID: userID, ThreadID: threadID,
+		}}},
 	}
 }

@@ -100,6 +100,7 @@ func TestThreadResolvedReferenceWithoutDrawStateUsesRootURL(t *testing.T) {
 			DrawStateStore:     drawStates,
 		},
 	)
+	installRoutingDrawOperations(svc)
 
 	svc.downloadImageFn = func(_ context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 		downloadCalls++
@@ -110,13 +111,14 @@ func TestThreadResolvedReferenceWithoutDrawStateUsesRootURL(t *testing.T) {
 	}
 
 	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
-		Text:        "!그림 처음 수정해줘",
-		RoomID:      roomID,
-		UserID:      userID,
-		ThreadID:    threadID,
-		ThreadScope: 3,
-		Type:        "1",
-		Attachment:  `{"src_type":"27","src_images":[{"url":"https://dn-m.talk.kakao.com/thread-root.jpg"}]}`,
+		Text:               "!그림 처음 수정해줘",
+		RoomID:             roomID,
+		UserID:             userID,
+		ThreadID:           threadID,
+		ThreadScope:        3,
+		Type:               "1",
+		Attachment:         `{"src_type":"27","src_images":[{"url":"https://dn-m.talk.kakao.com/thread-root.jpg"}]}`,
+		CanonicalMessageID: "message:thread-root-draw",
 	})
 	creator.waitForCall(t)
 

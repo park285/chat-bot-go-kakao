@@ -422,8 +422,8 @@ func TestResetSession_NoMetadataWhenInactive(t *testing.T) {
 	svc := newPartialServiceForTest(partialServiceForTest{sessions: sessions, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resetSession(t.Context(), meta); err != nil {
-		t.Fatalf("resetSession() error = %v", err)
+	if err := (Controller{Deps: svc.Deps()}).resetSession(t.Context(), meta); err == nil {
+		t.Fatal("unresolved reset must fail closed")
 	}
 
 	if repo.resetTurnCountCalled {

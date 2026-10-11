@@ -52,8 +52,22 @@ func (r *Repository) MarkUnattempted(ctx context.Context, item Item, availableAt
 }
 
 func (r *Repository) MarkStaleClaim(ctx context.Context, item Item) (Transition, error) {
-	if err := r.transition(ctx, item, new("inbox age exceeded"), false, func(core *pgstore.Store) error { return core.Complete(ctx, item.claim(), "inbox age exceeded") }); err != nil {
+	result, err := r.reconcileInbox(ctx, true, 0, queryLockStaleClaim,
+		r.coreOptions.Scope, item.ID, item.MessageID, item.ClaimToken)
+	if err != nil {
 		return failedTransition(err), fmt.Errorf("mark webhook inbox item stale: %w", err)
+	}
+
+	if result.count() == 0 {
+		return failedTransition(ErrClaimLost), ErrClaimLost
+	}
+
+	if result.Unknown > 0 {
+		return Transition{Kind: TransitionDead, DeadReason: DeadReasonUnknown}, nil
+	}
+
+	if result.Completed > 0 {
+		return Transition{Kind: TransitionSucceeded}, nil
 	}
 
 	return Transition{Kind: TransitionStale}, nil

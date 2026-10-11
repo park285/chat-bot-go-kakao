@@ -158,7 +158,7 @@ func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 
 	h.ctrl.Deps.Sessions = sessions
 
-	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2, ActiveSessionID: "resolved-draw-session"}
 
 	request, err := h.ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "그 캐릭터를 전신 일러스트로 그려줘")
 	require.NoError(t, err)
@@ -169,8 +169,9 @@ func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 	assert.Contains(t, request.Prompt(), "작은 별 모양 브로치를 단 탐정")
 	assert.Contains(t, request.Prompt(), "Latest image request")
 	assert.Contains(t, request.Prompt(), "그 캐릭터를 전신 일러스트로 그려줘")
-	assert.Equal(t, testThreadID, sessions.lastThread)
-	assert.Equal(t, testUserID, sessions.lastUser)
+	assert.Equal(t, "resolved-draw-session", sessions.lastRoom)
+	assert.Empty(t, sessions.lastThread)
+	assert.Empty(t, sessions.lastUser)
 }
 
 func TestBuildDrawGenerationRequest_IncludesActiveSessionContext(t *testing.T) {

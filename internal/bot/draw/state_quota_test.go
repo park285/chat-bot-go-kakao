@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -32,12 +33,14 @@ func TestControllerSendDrawResultAndQuotaPaths(t *testing.T) {
 	}
 	ctrl := Controller{Deps: Deps{
 		Runtime:      rt,
+		Operations:   &testDrawOperations{runtime: rt},
 		ImageReplier: replier,
 		Metrics:      metrics,
 		QuotaLimit:   5,
 	}}
 
-	if !ctrl.sendDrawResult(t.Context(), meta, &DrawImageResult{ImageData: []byte("png")}) {
+	drawCtx := context.WithValue(t.Context(), drawOperationContextKey{}, quota.DrawOperation{})
+	if !ctrl.sendDrawResult(drawCtx, meta, &DrawImageResult{ImageData: []byte("png")}) {
 		t.Fatal("sendDrawResult() = false, want true for image")
 	}
 

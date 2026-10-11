@@ -11,7 +11,7 @@ import (
 func adminchatDepsVal(s *Service) adminchat.Dependencies {
 	return adminchat.Dependencies{
 		Chat:     s.admin,
-		Sessions: s.sessions,
+		Sessions: s.SessionTargets(),
 		Messages: s.messages,
 		Logger:   s.logger,
 		SendReplyWithPolicy: func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {

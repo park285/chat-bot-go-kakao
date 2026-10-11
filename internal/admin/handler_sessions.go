@@ -15,7 +15,7 @@ import (
 type resetRequest struct {
 	RoomID   string `json:"roomId" validate:"required,max=256"`
 	ThreadID string `json:"threadId" validate:"max=256"`
-	UserID   string `json:"userId" validate:"max=256"`
+	UserID   string `json:"userId" validate:"required,max=256"`
 }
 
 type sessionTurnPreview struct {
@@ -49,8 +49,8 @@ func (h *Handler) handleSessions(w http.ResponseWriter, r *http.Request) {
 	threadID := strings.TrimSpace(r.URL.Query().Get("threadId"))
 	userID := strings.TrimSpace(r.URL.Query().Get("userId"))
 
-	if roomID == "" {
-		writeError(w, http.StatusBadRequest, "roomId is required")
+	if !validResetRequest(&resetRequest{RoomID: roomID, ThreadID: threadID, UserID: userID}) {
+		writeError(w, http.StatusBadRequest, "roomId and userId are required (max 256 characters)")
 
 		return
 	}
@@ -58,6 +58,12 @@ func (h *Handler) handleSessions(w http.ResponseWriter, r *http.Request) {
 	options, err := parseSessionListOptions(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+
+		return
+	}
+
+	if h.sessions == nil {
+		writeError(w, http.StatusServiceUnavailable, "managed session targets unavailable")
 
 		return
 	}
@@ -165,7 +171,13 @@ func (h *Handler) handleSessionReset(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !validResetRequest(&req) {
-		writeError(w, http.StatusBadRequest, "roomId is required")
+		writeError(w, http.StatusBadRequest, "roomId and userId are required (max 256 characters)")
+
+		return
+	}
+
+	if h.sessions == nil {
+		writeError(w, http.StatusServiceUnavailable, "managed session targets unavailable")
 
 		return
 	}
@@ -203,7 +215,7 @@ func validResetRequest(req *resetRequest) bool {
 
 	return validAdminRequiredMax(req.RoomID, 256) &&
 		validAdminOptionalMax(req.ThreadID, 256) &&
-		validAdminOptionalMax(req.UserID, 256)
+		validAdminRequiredMax(req.UserID, 256)
 }
 
 func validAdminRequiredMax(value string, limit int) bool {

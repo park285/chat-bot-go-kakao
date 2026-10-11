@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	testImageDeliverySent  = "sent"
+	testImageDeliverySent  = "handoff_completed"
 	testImageReplyBase     = "chatbotgo:image:test-1"
 	testImageMultipartForm = "image"
 )

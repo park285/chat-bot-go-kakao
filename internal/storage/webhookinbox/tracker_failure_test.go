@@ -101,3 +101,22 @@ func TestProcessingTrackerChildCompletionRunsExactlyOnce(t *testing.T) {
 		t.Fatalf("durable completion outcome = %q, want %q", got, JobOutcomePermanentFailure)
 	}
 }
+
+func TestProcessingTrackerUnknownWaitsForJoinAndDominatesFailure(t *testing.T) {
+	var got workerpool.JobOutcome
+
+	ctx, tracker := withProcessingTracker(t.Context(), func(outcome workerpool.JobOutcome) { got = outcome })
+	finish := BeginManagedChild(ctx)
+	ReportProcessingUnknown(ctx)
+	tracker.finishParent(workerpool.JobOutcomeCanceled)
+
+	if got != "" {
+		t.Fatal("unknown outcome finalized before child joined")
+	}
+
+	finish(JobOutcomePermanentFailure)
+
+	if got != JobOutcomeUnknown {
+		t.Fatalf("outcome=%s, want outcome_unknown", got)
+	}
+}

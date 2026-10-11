@@ -146,6 +146,7 @@ func TestSendWithClientRequestIDReissueStopsOnCanceledContext(t *testing.T) {
 	defer cancel()
 
 	attempts := 0
+	conflict := sdkCodedHTTPError(t, http.StatusConflict, iris.HTTPErrorCodeClientRequestIDFailed)
 	accepted, err := SendWithClientRequestIDReissue(
 		ctx,
 		NewReplySendOptions("confirmed-reply-1", nil),
@@ -154,10 +155,7 @@ func TestSendWithClientRequestIDReissueStopsOnCanceledContext(t *testing.T) {
 
 			cancel()
 
-			return nil, &iris.HTTPError{
-				StatusCode: http.StatusConflict,
-				Body:       `{"code":"` + iris.HTTPErrorCodeClientRequestIDFailed + `"}`,
-			}
+			return nil, conflict
 		},
 	)
 
@@ -174,7 +172,7 @@ func TestSendWithClientRequestIDReissueKeepsOptionsWhenBaseIsUnusable(t *testing
 			t.Parallel()
 
 			attempts := 0
-			conflict := &iris.HTTPError{StatusCode: http.StatusConflict, Body: `{"code":"` + iris.HTTPErrorCodeClientRequestIDFailed + `"}`}
+			conflict := sdkCodedHTTPError(t, http.StatusConflict, iris.HTTPErrorCodeClientRequestIDFailed)
 			options := []iris.SendOption{iris.WithClientRequestID("existing-option")}
 			accepted, err := SendWithClientRequestIDReissue(t.Context(), NewReplySendOptions(base, options),
 				func(_ context.Context, actual []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {

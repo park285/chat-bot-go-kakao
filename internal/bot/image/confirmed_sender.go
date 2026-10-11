@@ -22,10 +22,6 @@ import (
 const (
 	DefaultImageReplyPollInterval = 300 * time.Millisecond
 	DefaultImageReplyPollTimeout  = 12 * time.Second
-	replyDeliveryAccepted         = "accepted"
-	replyDeliveryAsync            = "async"
-	replyDeliveryPending          = "pending"
-	replyDeliveryQueued           = "queued"
 )
 
 type ConfirmedIrisImageReplySender struct {
@@ -163,8 +159,6 @@ func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, co
 
 //nolint:wsl_v5 // each terminal admission branch records its matching confirmation immediately.
 func (s *ConfirmedIrisImageReplySender) confirmAccepted(ctx context.Context, accepted *iris.ReplyAcceptedResponse) error {
-	NormalizeReplyAcceptedResponse(accepted)
-
 	if accepted == nil {
 		ObserveImmediateIrisReplyConfirmation(ctx, ImmediateReplyConfirmationInvalid, true)
 		return fmt.Errorf("%w: missing accepted response", iris.ErrRetryable)
@@ -175,9 +169,15 @@ func (s *ConfirmedIrisImageReplySender) confirmAccepted(ctx context.Context, acc
 		return fmt.Errorf("send iris image reply not accepted: delivery=%s request_id=%s", accepted.Delivery, accepted.RequestID)
 	}
 
-	if !ShouldPollReplyStatus(accepted.Delivery) {
+	switch iris.ClassifyReplyStatus(accepted.Delivery) {
+	case iris.ReplyStatusHandoffCompleted:
 		ObserveImmediateIrisReplyConfirmation(ctx, ImmediateReplyConfirmationDelivered, false)
 		return nil
+	case iris.ReplyStatusPending:
+	case iris.ReplyStatusFailed:
+		return fmt.Errorf("iris image delivery failed: %s", accepted.Delivery)
+	case iris.ReplyStatusUnknown:
+		return fmt.Errorf("iris image delivery outcome_unknown: %s", accepted.Delivery)
 	}
 
 	requestID := strings.TrimSpace(accepted.RequestID)
@@ -244,14 +244,17 @@ func WaitForIrisReplyDelivery(
 			return fmt.Errorf("get iris reply status: empty response for %s", requestID)
 		}
 
-		if IsDeliveredReplyState(status.State) {
+		switch iris.ClassifyReplyStatus(status.State) {
+		case iris.ReplyStatusHandoffCompleted:
 			outcome = "delivered"
 			return nil
-		}
-
-		if !IsPendingReplyState(status.State) {
+		case iris.ReplyStatusPending:
+		case iris.ReplyStatusFailed:
 			outcome = "failed"
-			return fmt.Errorf("iris %s delivery failed: state=%s detail=%s", replyKind, strings.TrimSpace(status.State), ReplyStatusDetail(status))
+			return fmt.Errorf("iris %s delivery failed: state=%s detail=%s", replyKind, status.State, ReplyStatusDetail(status))
+		case iris.ReplyStatusUnknown:
+			outcome = "outcome_unknown"
+			return fmt.Errorf("iris %s delivery outcome_unknown: state=%s detail=%s", replyKind, status.State, ReplyStatusDetail(status))
 		}
 
 		select {
@@ -275,60 +278,12 @@ func WithOptionalTimeout(ctx context.Context, timeout time.Duration) (context.Co
 	return context.WithTimeout(ctx, timeout)
 }
 
-func IsDeliveredReplyState(state string) bool {
-	switch strings.ToLower(strings.TrimSpace(state)) {
-	case "delivered", "sent", "success", "succeeded", "completed", "handoff_completed":
-		return true
-	default:
-		return false
-	}
-}
-
-func IsPendingReplyState(state string) bool {
-	switch strings.ToLower(strings.TrimSpace(state)) {
-	case "", replyDeliveryPending, replyDeliveryAccepted, replyDeliveryQueued, "processing", "dispatching", "inflight", "sending", "preparing", "prepared":
-		return true
-	default:
-		return false
-	}
-}
-
 func ReplyStatusDetail(status *iris.ReplyStatusSnapshot) string {
 	if status == nil || status.Detail == nil {
 		return ""
 	}
 
 	return strings.TrimSpace(*status.Detail)
-}
-
-func ShouldPollReplyStatus(delivery string) bool {
-	switch strings.ToLower(strings.TrimSpace(delivery)) {
-	case replyDeliveryAsync, replyDeliveryQueued, replyDeliveryPending, replyDeliveryAccepted:
-		return true
-	default:
-		return false
-	}
-}
-
-func NormalizeReplyAcceptedResponse(accepted *iris.ReplyAcceptedResponse) {
-	if accepted == nil {
-		return
-	}
-
-	requestID := strings.TrimSpace(accepted.RequestID)
-	if requestID == "" {
-		return
-	}
-
-	if strings.TrimSpace(accepted.Delivery) != "" {
-		return
-	}
-
-	accepted.Delivery = replyDeliveryQueued
-
-	if !accepted.Success {
-		accepted.Success = true
-	}
 }
 
 func BuildIrisSendOptions(threadID string, threadScope int, clientRequestID string) []iris.SendOption {

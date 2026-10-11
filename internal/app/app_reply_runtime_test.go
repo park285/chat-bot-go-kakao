@@ -43,7 +43,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 		case iris.PathReplyStatus + "/reply-1":
 			if err := jsonv2.MarshalWrite(w, iris.ReplyStatusSnapshot{
 				RequestID: "reply-1",
-				State:     "handoff_completed",
+				State:     string(iris.ReplyStatusHandoffCompleted),
 			}); err != nil {
 				t.Fatalf("Encode(reply status) error = %v", err)
 			}
@@ -172,7 +172,7 @@ func TestBuildReplyRuntimeRetriesConfirmedImageAsOneOperation(t *testing.T) {
 
 			if err := jsonv2.MarshalWrite(w, iris.ReplyStatusSnapshot{
 				RequestID: "image-reply-1",
-				State:     "handoff_completed",
+				State:     string(iris.ReplyStatusHandoffCompleted),
 			}); err != nil {
 				t.Errorf("encode image reply status: %v", err)
 			}
@@ -215,36 +215,24 @@ func TestBuildReplyRuntimeRetriesConfirmedImageAsOneOperation(t *testing.T) {
 func TestBuildReplyRuntimeRetriesUnconfirmableImageAdmission(t *testing.T) {
 	t.Parallel()
 
-	for _, delivery := range []string{testIrisQueuedDelivery, "async", "pending", "accepted"} {
-		t.Run(delivery, func(t *testing.T) {
+	for _, tc := range []struct {
+		delivery string
+		retry    bool
+	}{
+		{testIrisQueuedDelivery, true},
+		{"preparing", true},
+		{"prepared", true},
+		{"sending", true},
+		{"async", false},
+		{"pending", false},
+		{"accepted", false},
+		{"sent", false},
+		{"", false},
+	} {
+		t.Run(tc.delivery, func(t *testing.T) {
 			t.Parallel()
 
-			var sendAttempts atomic.Int32
-
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != iris.PathReply {
-					t.Errorf("unexpected path %q", r.URL.Path)
-					http.Error(w, "unexpected path", http.StatusNotFound)
-
-					return
-				}
-
-				accepted := iris.ReplyAcceptedResponse{
-					Success:  true,
-					Delivery: delivery,
-					Room:     testRoomID,
-					Type:     "image",
-				}
-
-				if sendAttempts.Add(1) > 1 {
-					accepted.Delivery = "sent"
-					accepted.RequestID = "image-reply-confirmed"
-				}
-
-				if err := jsonv2.MarshalWrite(w, accepted); err != nil {
-					t.Errorf("encode image reply acceptance: %v", err)
-				}
-			}))
+			server, sendAttempts := unconfirmableImageAdmissionPeer(t, tc.delivery)
 			defer server.Close()
 
 			cfg := newBotHTTPTransportConfig(repoFilePaths{})
@@ -272,8 +260,44 @@ func TestBuildReplyRuntimeRetriesUnconfirmableImageAdmission(t *testing.T) {
 				ClientRequestID: "chatbotgo:image:runtime-missing-request-id",
 			})
 
-			require.NoError(t, err)
-			require.Equal(t, int32(2), sendAttempts.Load())
+			if tc.retry {
+				require.NoError(t, err)
+				require.Equal(t, int32(2), sendAttempts.Load())
+			} else {
+				require.Error(t, err)
+				require.NotErrorIs(t, err, iris.ErrRetryable)
+				require.Equal(t, int32(1), sendAttempts.Load())
+			}
 		})
 	}
+}
+
+func unconfirmableImageAdmissionPeer(t *testing.T, delivery string) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+
+	var sendAttempts atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != iris.PathReply {
+			t.Errorf("unexpected path %q", r.URL.Path)
+			http.Error(w, "unexpected path", http.StatusNotFound)
+
+			return
+		}
+
+		accepted := iris.ReplyAcceptedResponse{
+			Success: true, Delivery: delivery, Room: testRoomID, Type: "image",
+		}
+
+		if sendAttempts.Add(1) > 1 {
+			accepted.Delivery = string(iris.ReplyStatusHandoffCompleted)
+			accepted.RequestID = "image-reply-confirmed"
+		}
+
+		if err := jsonv2.MarshalWrite(w, accepted); err != nil {
+			t.Errorf("encode image reply acceptance: %v", err)
+		}
+	}))
+
+	return server, &sendAttempts
 }

@@ -14,10 +14,21 @@ type recordingPruneExecutor struct {
 	queries []string
 }
 
-type unexpectedPruneQueryRow struct{}
+type pruneCountRow struct{}
 
-func (unexpectedPruneQueryRow) Scan(...any) error {
-	return errors.New("prune rotation fake does not query rows")
+func (pruneCountRow) Scan(dest ...any) error {
+	if len(dest) != 1 {
+		return errors.New("prune count requires one destination")
+	}
+
+	count, ok := dest[0].(*int64)
+	if !ok || count == nil {
+		return errors.New("prune count requires a non-nil int64 destination")
+	}
+
+	*count = 0
+
+	return nil
 }
 
 func (e *recordingPruneExecutor) Exec(_ context.Context, sql string, _ ...any) (pgconn.CommandTag, error) {
@@ -29,8 +40,9 @@ func (e *recordingPruneExecutor) Begin(context.Context) (pgx.Tx, error) {
 	return nil, errors.New("prune rotation fake does not open transactions")
 }
 
-func (e *recordingPruneExecutor) QueryRow(context.Context, string, ...any) pgx.Row {
-	return unexpectedPruneQueryRow{}
+func (e *recordingPruneExecutor) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
+	e.queries = append(e.queries, sql)
+	return pruneCountRow{}
 }
 
 func TestPruneTargetsCoverEveryRetentionTable(t *testing.T) {

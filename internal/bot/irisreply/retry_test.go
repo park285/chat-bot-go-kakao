@@ -206,10 +206,7 @@ func TestIsRetryableReplyError_UnrecoverableConflictCodesDoNotRetry(t *testing.T
 		iris.HTTPErrorCodeClientRequestIDOutcomeUnknown,
 		iris.HTTPErrorCodeClientRequestIDAlreadyExists,
 	} {
-		err := fmt.Errorf("wrap: %w", &iris.HTTPError{
-			StatusCode: http.StatusConflict,
-			Body:       fmt.Sprintf(`{"code":%q}`, code),
-		})
+		err := fmt.Errorf("wrap: %w", sdkCodedHTTPError(t, http.StatusConflict, code))
 		require.False(t, isRetryableReplyError(err), "coded 409 %s must fail fast", code)
 	}
 }
@@ -243,4 +240,19 @@ func TestConfirmAcceptedDelivery_AuthFailureDoesNotRetry(t *testing.T) {
 	require.Len(t, fake.sentMessages, 1, "auth failure while polling must not retry send")
 	require.Equal(t, []string{"req-auth"}, fake.statusRequests)
 	require.NotContains(t, err.Error(), "confirm iris message delivery")
+}
+
+func TestRetryPreservesAttemptErrorWhenCanceledDuringDelay(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	attemptErr := &iris.HTTPError{StatusCode: http.StatusServiceUnavailable}
+	err := retryTransient(ctx, retryPolicy{
+		maxAttempts: 2, baseDelay: time.Millisecond, maxDelay: time.Millisecond,
+		sleep: func(context.Context, time.Duration) bool {
+			cancel()
+
+			return false
+		},
+	}, func(context.Context) error { return attemptErr })
+	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, err, attemptErr)
 }

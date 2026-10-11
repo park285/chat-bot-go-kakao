@@ -34,16 +34,6 @@ type botInitBundle struct {
 	quotaPool      *pgxpool.Pool
 }
 
-func (b *botInitBundle) closeOnInitFailure() {
-	if b.metadataPool != nil {
-		b.metadataPool.Close()
-	}
-
-	if b.quotaPool != nil {
-		b.quotaPool.Close()
-	}
-}
-
 func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger, valkeyClient valkey.Client) (botInitBundle, error) {
 	msgProvider, promptStore, userTemplates, err := loadBotStores(cfg)
 	if err != nil {

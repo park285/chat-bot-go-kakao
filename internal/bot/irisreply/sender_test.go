@@ -68,7 +68,7 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 		assert.NoError(t, jsonv2.UnmarshalRead(r.Body, &got))
 		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success:   true,
-			Delivery:  "sent",
+			Delivery:  string(iris.ReplyStatusHandoffCompleted),
 			RequestID: "req-1",
 			Room:      captureTestRoomID,
 			Type:      testReplyTypeText,
@@ -186,7 +186,7 @@ func TestIrisReplySender_PollsMessageReplyUntilDelivered(t *testing.T) {
 		},
 		statuses: []*iris.ReplyStatusSnapshot{
 			{RequestID: testReqText, State: "sending"},
-			{RequestID: testReqText, State: "handoff_completed"},
+			{RequestID: testReqText, State: string(iris.ReplyStatusHandoffCompleted)},
 		},
 	}
 	sender := NewSender(fake)

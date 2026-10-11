@@ -174,7 +174,7 @@ func newDeliveryOutcomeServer(
 
 		if err := jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success:   true,
-			Delivery:  "sent",
+			Delivery:  string(iris.ReplyStatusHandoffCompleted),
 			RequestID: "reply-request-1",
 			Room:      captureTestRoomID,
 			Type:      testReplyTypeText,

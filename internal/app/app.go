@@ -13,6 +13,7 @@ import (
 	"github.com/quic-go/quic-go/http3"
 	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
@@ -36,6 +37,7 @@ type App struct {
 	traceShutdown     func(context.Context) error
 	startedAt         time.Time
 	sessionStore      *session.Store
+	sessionTargets    admin.SessionManager
 	readyCache        *runtimekit.ReadyStatusCache
 	irisClient        appIrisClient
 	valkeyClient      valkey.Client

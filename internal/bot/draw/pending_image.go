@@ -10,6 +10,7 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
@@ -77,6 +78,13 @@ func (s Controller) handleIncomingDrawImageEditWithLoader(
 		return
 	}
 
+	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, 0)
+	if !locked {
+		return
+	}
+
+	defer func() { releaseDrawLock(release) }()
+
 	snapshot, ok := s.buildDrawEditPromptSnapshot(ctx, meta, promptText)
 	if !ok {
 		return
@@ -89,12 +97,11 @@ func (s Controller) handleIncomingDrawImageEditWithLoader(
 
 	request := s.buildUploadedDrawEditRequest(snapshot.prompt, snapshot.systemInstruction, baseImage)
 
-	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, s.Deps.DrawLockTimeout)
-	if !locked {
-		return
-	}
+	jobRelease := release
 
-	if !s.enqueueDrawEdit(ctx, meta, promptText, request, release, observeAccepted) {
+	release = nil
+
+	if !s.enqueueDrawEdit(ctx, meta, promptText, request, jobRelease, observeAccepted) {
 		s.Deps.Runtime.NotifyDrawQueueFull(ctx, meta, "send_draw_queue_full_message_failed")
 
 		return
@@ -203,17 +210,25 @@ func (s Controller) handleDrawInputError(ctx context.Context, meta *types.Messag
 	})
 }
 
-func (s Controller) reserveDrawQuota(ctx context.Context, meta *types.MessageContext) (QuotaReservation, bool) {
-	if s.Deps.Runtime.IsImageQuotaExemptRoom(meta) || s.Deps.Runtime.IsImageQuotaExemptUser(meta) {
-		return QuotaReservation{Remaining: -1}, true
+func (s Controller) reserveDrawQuota(ctx context.Context, meta *types.MessageContext) (quota.DrawOperation, bool) {
+	exempt := s.Deps.Runtime.IsImageQuotaExemptRoom(meta) || s.Deps.Runtime.IsImageQuotaExemptUser(meta)
+
+	var reservation quota.DrawOperation
+
+	err := quota.ErrUnavailable
+
+	if s.Deps.Operations != nil {
+		// 영속 claim lease는 worker 예산을 유지하고 release 소유 draw 잠금과 분리한다.
+		lease := s.drawMaxQueueAge() + s.drawJobTimeout() + max(s.Deps.CleanupTimeout, 0) + lockSlack
+
+		reservation, err = s.Deps.Operations.ReserveDraw(ctx, meta, exempt, lease)
 	}
 
-	reservation, qe, unavailable, err := s.Deps.Runtime.ReserveQuota(ctx, meta.UserID)
 	if err == nil {
 		return reservation, true
 	}
 
-	if qe != nil {
+	if qe, ok := errors.AsType[*quota.ExceededError](err); ok {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.quota_exceeded",
 			messageprovider.P("Used", qe.Used),
 			messageprovider.P("Limit", qe.Limit),
@@ -221,18 +236,18 @@ func (s Controller) reserveDrawQuota(ctx context.Context, meta *types.MessageCon
 			FailureLog: "send_draw_quota_exceeded_message_failed",
 		})
 
-		return QuotaReservation{Remaining: -1}, false
+		return quota.DrawOperation{}, false
 	}
 
-	if unavailable {
+	if errors.Is(err, quota.ErrUnavailable) {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.quota_unavailable"), types.ReplyPolicy{
 			FailureLog: "send_draw_quota_unavailable_message_failed",
 		})
 
-		return QuotaReservation{Remaining: -1}, false
+		return quota.DrawOperation{}, false
 	}
 
 	s.handleDrawGenerationError(ctx, meta, err)
 
-	return QuotaReservation{Remaining: -1}, false
+	return quota.DrawOperation{}, false
 }

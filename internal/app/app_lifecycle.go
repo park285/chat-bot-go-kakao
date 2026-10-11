@@ -15,14 +15,14 @@ func (a *App) Run(ctx context.Context) error {
 	if a.cfg.HTTPTransportEnabled("h3") {
 		h3Server, err := newBotHTTP3Server(a.cfg, a.routes(), a.logger)
 		if err != nil {
-			return fmt.Errorf("create h3 server: %w", err)
+			return errors.Join(fmt.Errorf("create h3 server: %w", err), a.Close(context.WithoutCancel(ctx)))
 		}
 
 		a.h3Server = h3Server
 	}
 
 	if a.h3Server == nil {
-		return errors.New("no inbound HTTP transport configured; CHATBOTGO_HTTP_TRANSPORTS must include h3")
+		return errors.Join(errors.New("no inbound HTTP transport configured; CHATBOTGO_HTTP_TRANSPORTS must include h3"), a.Close(context.WithoutCancel(ctx)))
 	}
 
 	if a.metricsListenerEnabled() {
@@ -281,7 +281,7 @@ func (a *App) webhookAdmissionCloseSteps() []lifecycle.CloseStep {
 }
 
 func (a *App) workerCloseSteps() []lifecycle.CloseStep {
-	steps := make([]lifecycle.CloseStep, 0, 3)
+	steps := make([]lifecycle.CloseStep, 0, 4)
 
 	if a.webhookInbox != nil {
 		steps = append(steps, lifecycle.CloseStep{
@@ -304,15 +304,15 @@ func (a *App) workerCloseSteps() []lifecycle.CloseStep {
 		})
 	}
 
+	if a.analytics != nil {
+		steps = append(steps, lifecycle.CloseStep{Name: "analytics writer", Close: a.analytics.CloseContext})
+	}
+
 	return steps
 }
 
 func (a *App) resourceCloseSteps() []lifecycle.CloseStep {
 	steps := make([]lifecycle.CloseStep, 0, 8)
-
-	if a.analytics != nil {
-		steps = append(steps, lifecycle.CloseStep{Name: "analytics writer", Close: a.analytics.CloseContext})
-	}
 
 	if a.irisClient != nil {
 		steps = append(steps, lifecycle.CloseStep{

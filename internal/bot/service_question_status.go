@@ -156,7 +156,7 @@ func threadStatus(ctx context.Context, s *Service, meta *types.MessageContext) s
 }
 
 func imageStatus(ctx context.Context, s *Service, meta *types.MessageContext) string {
-	if s.quotaEnforcer == nil {
+	if s.quotaEnforcer == nil || s.quotaEnforcer.Limit() <= 0 {
 		return "비활성"
 	}
 

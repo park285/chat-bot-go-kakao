@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -183,13 +184,18 @@ func TestHandleDrawImage_GuardBlocked(t *testing.T) {
 
 func TestHandleDrawImage_GenerationFailed(t *testing.T) {
 	h := newDrawHandlerHarness(t)
+	operations := &recordingFinalDrawOperations{DrawOperations: h.ctrl.Deps.Operations}
+
+	h.ctrl.Deps.Operations = operations
 
 	h.creator.err = errors.New("gen failed")
 
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
-	assert.Equal(t, []string{testDrawAccepted, "draw_failed"}, h.replySnapshot())
+	assert.Equal(t, quota.DrawUnknown, operations.state)
+	assert.Equal(t, 1, h.creator.calls)
+	assert.Len(t, h.replySnapshot(), 2, "one admission and one terminal notice")
 	assert.Empty(t, h.replier.snapshot())
 }
 
@@ -241,50 +247,52 @@ func TestHandleDrawImage_ImageReplierNil(t *testing.T) {
 
 func TestHandleDrawImage_ImageSendFails(t *testing.T) {
 	h := newDrawHandlerHarness(t)
+	operations := &recordingFinalDrawOperations{DrawOperations: h.ctrl.Deps.Operations}
+
+	h.ctrl.Deps.Operations = operations
 
 	h.replier.err = errors.New("send failed")
 
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
-	assert.Equal(t, []string{testDrawAccepted, "image_send_failed"}, h.replySnapshot())
+	assert.Equal(t, quota.DrawUnknown, operations.state)
+	assert.Equal(t, 1, h.creator.calls)
+	assert.Len(t, h.replySnapshot(), 2, "one admission and one terminal notice")
 }
 
 func TestHandleDrawImage_NoImageData(t *testing.T) {
 	h := newDrawHandlerHarness(t)
+	operations := &recordingFinalDrawOperations{DrawOperations: h.ctrl.Deps.Operations}
+
+	h.ctrl.Deps.Operations = operations
 
 	h.creator.result = &DrawImageResult{Text: "text only"}
 
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
-	assert.Equal(t, []string{testDrawAccepted, "draw_no_image"}, h.replySnapshot())
+	assert.Equal(t, quota.DrawFailed, operations.state)
+	assert.Len(t, h.replySnapshot(), 2, "one admission and one terminal notice")
 	assert.Empty(t, h.replier.snapshot())
 	assert.Equal(t, 1, h.metrics.drawAccepted)
 }
 
-func TestHandleDrawImage_NoImagePartLogsWarning(t *testing.T) {
-	var buf bytes.Buffer
-
+func TestHandleDrawImage_NoImagePartIsDefinitiveFailure(t *testing.T) {
 	h := newDrawHandlerHarness(t)
+	operations := &recordingFinalDrawOperations{DrawOperations: h.ctrl.Deps.Operations}
 
+	h.ctrl.Deps.Operations = operations
 	h.creator.err = fmt.Errorf("generate image: %w", ErrNoImageGenerated)
-	h.ctrl.Deps.Logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
-	assert.Equal(t, []string{testDrawAccepted, "draw_no_image"}, h.replySnapshot())
+	assert.Equal(t, quota.DrawFailed, operations.state)
+	assert.Equal(t, 1, h.creator.calls)
+	assert.Equal(t, 1, h.metrics.generationFailures)
 	assert.Empty(t, h.replier.snapshot())
-
-	entries := drawLogEntries(t, &buf)
-	require.NotEmpty(t, entries)
-
-	entry := entries[len(entries)-1]
-	assert.Equal(t, "draw_generation_no_image", entry["msg"])
-	assert.Equal(t, "no_image_part", entry["reason"])
-	assert.Equal(t, testRoomID, entry["room"])
-	assert.NotContains(t, entry, "error")
+	assert.Len(t, h.replySnapshot(), 2, "one admission and one terminal notice")
 }
 
 func TestHandleIncomingImageDrawEdit_DownloadFailed(t *testing.T) {
@@ -633,8 +641,7 @@ func TestHandleDrawImage_BannedUser(t *testing.T) {
 	assert.Equal(t, 1, h.ignored)
 }
 
-// TestHandleDrawImage_ThreadPropagation은 thread 이미지가 flag 없이 항상 Iris graft 경로로 thread를 보존해 가는지 고정한다.
-// IMAGE_THREAD_GRAFT_READY는 DEC-20260926-chatbotgo-rollout-flags-retirement로 삭제됐다.
+// thread 이미지는 Iris graft 경로로 thread를 보존한다.
 func TestHandleDrawImage_ThreadPropagation(t *testing.T) {
 	h := newDrawHandlerHarness(t)
 

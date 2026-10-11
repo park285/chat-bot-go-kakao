@@ -10,6 +10,7 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -87,21 +88,9 @@ type Metrics interface {
 	ObserveDrawQueueFull()
 }
 
-type QuotaExceeded struct {
-	Used  int
-	Limit int
-}
-
-type QuotaReservation struct {
-	Remaining int
-	UsedDate  time.Time
-}
-
 //nolint:interfacebloat // 그림 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
 	DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
-	ReserveQuota(ctx context.Context, userID string) (QuotaReservation, *QuotaExceeded, bool, error)
-	ReleaseQuota(ctx context.Context, userID string, reservation QuotaReservation) bool
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
@@ -132,12 +121,13 @@ type Deps struct {
 	Logger          *slog.Logger
 	DrawPool        TaskQueue
 	DrawStates      StateRepository
+	Operations      quota.DrawOperations
 	AcquirePaidWork func(ctx context.Context, meta *types.MessageContext) (func(), bool)
 	JobTimeout      time.Duration
 	MaxQueueAge     time.Duration
+	CleanupTimeout  time.Duration
 	QuotaLimit      int
 	AskLockTimeout  time.Duration
-	DrawLockTimeout time.Duration
 }
 
 type Controller struct {

@@ -47,8 +47,8 @@ func (s *transitionStore) RecoverExpiredClaims(context.Context, time.Time, int, 
 	return s.recovery, nil
 }
 
-func (s *transitionStore) MarkStaleBefore(context.Context, time.Time, int) (int64, error) {
-	return s.staleSwept.Swap(0), nil
+func (s *transitionStore) MarkStaleBefore(context.Context, time.Time, int) (RecoveryResult, error) {
+	return RecoveryResult{Stale: s.staleSwept.Swap(0)}, nil
 }
 
 func (s *transitionStore) MarkSucceeded(ctx context.Context, item Item) (Transition, error) {

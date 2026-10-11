@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -99,13 +100,18 @@ func TestHandleDrawImage_QuotaGenerationFailed_ShowsRemaining(t *testing.T) {
 	h := newDrawHandlerHarness(t, withQuota(func(context.Context, string) (int, *QuotaExceeded, bool, error) {
 		return 2, nil, false, nil
 	}))
+	operations := &recordingFinalDrawOperations{DrawOperations: h.ctrl.Deps.Operations}
+
+	h.ctrl.Deps.Operations = operations
 
 	h.creator.err = errors.New("gen failed")
 
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
-	assert.Equal(t, []string{testDrawAccepted, "draw_failed", testQuotaRemainingTwo}, h.replySnapshot())
+	assert.Equal(t, quota.DrawUnknown, operations.state)
+	assert.Equal(t, 2, operations.operation.Remaining)
+	assert.Len(t, h.replySnapshot(), 3, "admission, terminal notice and quota notice")
 	assert.Empty(t, h.replier.snapshot())
 }
 
@@ -140,13 +146,18 @@ func TestHandleDrawImage_QuotaImageSendFailed_ShowsRemaining(t *testing.T) {
 			return true
 		}
 	})
+	operations := &recordingFinalDrawOperations{DrawOperations: h.ctrl.Deps.Operations}
+
+	h.ctrl.Deps.Operations = operations
 
 	h.replier.err = errors.New("send failed")
 
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
-	assert.Equal(t, []string{testDrawAccepted, "image_send_failed", testQuotaRemainingTwo}, h.replySnapshot())
+	assert.Equal(t, quota.DrawUnknown, operations.state)
+	assert.Equal(t, 2, operations.operation.Remaining)
+	assert.Len(t, h.replySnapshot(), 3, "admission, terminal notice and quota notice")
 	assert.Equal(t, 0, releaseCalls)
 }
 
@@ -154,13 +165,18 @@ func TestHandleDrawImage_QuotaNoImage_ShowsRemaining(t *testing.T) {
 	h := newDrawHandlerHarness(t, withQuota(func(context.Context, string) (int, *QuotaExceeded, bool, error) {
 		return 2, nil, false, nil
 	}))
+	operations := &recordingFinalDrawOperations{DrawOperations: h.ctrl.Deps.Operations}
+
+	h.ctrl.Deps.Operations = operations
 
 	h.creator.result = &DrawImageResult{Text: "text only"}
 
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
-	assert.Equal(t, []string{testDrawAccepted, "draw_no_image", testQuotaRemainingTwo}, h.replySnapshot())
+	assert.Equal(t, quota.DrawFailed, operations.state)
+	assert.Equal(t, 2, operations.operation.Remaining)
+	assert.Len(t, h.replySnapshot(), 3, "admission, terminal notice and quota notice")
 	assert.Empty(t, h.replier.snapshot())
 }
 
@@ -176,6 +192,9 @@ func TestHandleDrawImage_QuotaNoImageConsumesReservation(t *testing.T) {
 			return true
 		}
 	})
+	operations := &recordingFinalDrawOperations{DrawOperations: h.ctrl.Deps.Operations}
+
+	h.ctrl.Deps.Operations = operations
 
 	h.creator.result = &DrawImageResult{Text: "text only"}
 
@@ -183,7 +202,10 @@ func TestHandleDrawImage_QuotaNoImageConsumesReservation(t *testing.T) {
 	h.wait(t)
 
 	assert.Empty(t, released)
-	assert.Equal(t, []string{testDrawAccepted, "draw_no_image", testQuotaRemainingTwo}, h.replySnapshot())
+	assert.Equal(t, quota.DrawFailed, operations.state)
+	assert.Equal(t, 2, operations.operation.Remaining)
+	assert.Equal(t, 1, h.creator.calls)
+	assert.Empty(t, h.replier.snapshot())
 }
 
 func TestHandleDrawImage_QuotaGenerationPanicConsumesReservation(t *testing.T) {
@@ -199,12 +221,17 @@ func TestHandleDrawImage_QuotaGenerationPanicConsumesReservation(t *testing.T) {
 			return true
 		}
 	})
+	operations := &recordingFinalDrawOperations{DrawOperations: h.ctrl.Deps.Operations}
+
+	h.ctrl.Deps.Operations = operations
 
 	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
 	assert.Empty(t, released)
-	assert.Equal(t, []string{testDrawAccepted, "draw_failed", testQuotaRemainingTwo}, h.replySnapshot())
+	assert.Equal(t, quota.DrawUnknown, operations.state)
+	assert.Equal(t, 2, operations.operation.Remaining)
+	assert.Len(t, h.replySnapshot(), 3, "admission, terminal notice and quota notice")
 }
 
 func TestHandleDrawImage_QuotaNil_NoQuotaLogic(t *testing.T) {

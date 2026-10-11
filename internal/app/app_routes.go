@@ -46,7 +46,7 @@ func (a *App) routes() http.Handler {
 		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
 			status := a.dependencyStatus(ctx)
 			return admin.BuildStatusResponse(a.cfg, a.metrics, status.Deps, status.Problems)
-		}, a.sessionStore, audit.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention), a.logger))
+		}, a.sessionTargets, audit.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention), a.logger))
 	}
 
 	runtimekit.RegisterHealthRoutes(mux, runtimekit.HealthRoutesOptions{

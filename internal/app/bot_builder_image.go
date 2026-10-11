@@ -79,11 +79,8 @@ func buildCLIProxyImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Clien
 
 func buildQuotaEnforcer(_ context.Context, in *botBuildInput) (*quota.Enforcer, error) {
 	limit := in.Cfg.ImageQuotaDaily
-	if limit <= 0 {
-		return nil, nil //nolint:nilnil // 쿼터 미설정 시 enforcer가 불필요하다.
-	}
 
-	if in.QuotaPool == nil {
+	if in.QuotaPool == nil && limit > 0 {
 		in.Logger.Warn(
 			"image_quota_database_missing",
 			slog.Int("image_quota_daily", limit),

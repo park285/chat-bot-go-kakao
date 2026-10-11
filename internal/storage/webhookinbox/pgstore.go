@@ -165,48 +165,20 @@ func (r *Repository) RecoverExpiredClaims(ctx context.Context, before time.Time,
 		return RecoveryResult{}, nil
 	}
 
-	var result RecoveryResult
-
-	err := r.inTransaction(ctx, func(tx pgx.Tx, core *pgstore.Store) error {
-		recovered, err := core.RecoverInboxBefore(ctx, before.Add(core.Options().Lease), maxAttempts, limit)
-		if err != nil {
-			return fmt.Errorf("recover inbox core: %w", err)
-		}
-
-		result = RecoveryResult{Retried: recovered.Retried, Dead: recovered.ManualReview}
-		if err := updateInboxMetadata(ctx, tx, recovered.RetriedIDs, new("processing lease expired"), true); err != nil {
-			return err
-		}
-
-		return updateInboxMetadata(ctx, tx, recovered.ManualReviewIDs, new("processing lease expired; max attempts exhausted"), false)
-	})
-	if err != nil {
-		return RecoveryResult{}, err
-	}
-
-	return result, nil
+	return r.reconcileInbox(ctx, false, maxAttempts, queryLockExpiredInbox,
+		r.coreOptions.Scope, before.Add(r.coreOptions.Lease), limit)
 }
 
-func (r *Repository) MarkStaleBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
+func (r *Repository) MarkStaleBefore(ctx context.Context, before time.Time, limit int) (RecoveryResult, error) {
 	if r == nil || r.pool == nil {
-		return 0, errors.New("webhook inbox repository unavailable")
+		return RecoveryResult{}, errors.New("webhook inbox repository unavailable")
 	}
 
 	if limit < 1 {
-		return 0, nil
+		return RecoveryResult{}, nil
 	}
 
-	core, err := r.core(r.pool)
-	if err != nil {
-		return 0, err
-	}
-
-	n, err := core.CompletePendingInboxBefore(ctx, before, limit, "inbox age exceeded")
-	if err != nil {
-		return 0, fmt.Errorf("mark stale webhook inbox: %w", err)
-	}
-
-	return n, nil
+	return r.reconcileInbox(ctx, true, 0, queryLockStaleInbox, r.coreOptions.Scope, before, limit)
 }
 
 func (r *Repository) PruneTerminalBefore(ctx context.Context, before time.Time, limit int) (int64, error) {

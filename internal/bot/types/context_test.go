@@ -126,7 +126,7 @@ func TestSessionKeyArgsPrefersActiveSession(t *testing.T) {
 	}
 }
 
-func TestSessionKeyArgsFallsBackToComposite(t *testing.T) {
+func TestSessionKeyArgsRequiresResolvedSession(t *testing.T) {
 	m := MessageContext{
 		ActiveSessionID: "",
 		RoomID:          testRoomID,
@@ -135,10 +135,10 @@ func TestSessionKeyArgsFallsBackToComposite(t *testing.T) {
 	}
 
 	got := m.SessionKeyArgs()
-	want := SessionStoreKeys{RoomID: testRoomID, ThreadID: "thread", UserID: testUserID}
+	want := SessionStoreKeys{}
 
 	if got != want {
-		t.Fatalf("SessionKeyArgs composite = %+v, want %+v", got, want)
+		t.Fatalf("unresolved SessionKeyArgs = %+v, want %+v", got, want)
 	}
 }
 

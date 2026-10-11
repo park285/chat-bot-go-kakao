@@ -13,6 +13,7 @@ func TestThreadRepliesOffChangesOnlyOutboundReplyFields(t *testing.T) {
 		ThreadScope:           2,
 		ObservedThreadID:      captureTestThreadID,
 		SessionOriginThreadID: "active-thread",
+		ActiveSessionID:       "active-session",
 		UserID:                "123",
 		SenderName:            "sender",
 		RoomType:              "OM",
@@ -53,7 +54,7 @@ func TestThreadRepliesOffChangesOnlyOutboundReplyFields(t *testing.T) {
 	}
 
 	keys := meta.SessionKeyArgs()
-	if keys.ThreadID != captureTestThreadID || meta.ObservedThreadID != captureTestThreadID {
+	if keys.RoomID != "active-session" || keys.ThreadID != "" || meta.ObservedThreadID != captureTestThreadID {
 		t.Fatalf("inbound identities changed: keys=%#v observed=%q", keys, meta.ObservedThreadID)
 	}
 }

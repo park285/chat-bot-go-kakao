@@ -201,6 +201,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	}
 	defer func() { _ = app.Close(context.Background()) }()
 
+	app.sessionTargets = routeSessionTargets{store: app.sessionStore, room: "room-other", thread: "thread-other", user: "user-other"}
 	server := httptest.NewServer(app.routes())
 	defer server.Close()
 
@@ -234,7 +235,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	}
 
 	store := app.sessionStore
-	if err := store.AppendTurnPairIdempotent(context.Background(), "room-other", "thread-other", "user-other", "p", "a", cliproxy.TokenUsage{}, "", "message:live-reset"); err != nil {
+	if err := store.AppendTurnPairIdempotent(context.Background(), "route-managed-session", "", "", "p", "a", cliproxy.TokenUsage{}, "", "message:live-reset"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
 	}
 
@@ -244,6 +245,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	}
 	resetReq.Header.Set(admin.HeaderAdminToken, "admin-secret")
 	resetReq.Header.Set(admin.HeaderAdminUserID, "admin-user")
+	resetReq.Header.Set("Content-Type", "application/json")
 	resetResp, err := http.DefaultClient.Do(resetReq)
 	if err != nil {
 		t.Fatalf("Do(admin reset) error = %v", err)
@@ -253,7 +255,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		t.Fatalf("admin reset status = %d, want %d", resetResp.StatusCode, http.StatusOK)
 	}
 
-	loaded, err := store.Load(context.Background(), "room-other", "thread-other", "user-other")
+	loaded, err := store.Load(context.Background(), "route-managed-session", "", "")
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}

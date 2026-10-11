@@ -43,8 +43,6 @@ func retryTransient(ctx context.Context, configured retryPolicy, send func(conte
 
 	attempts := 0
 
-	var lastErr error
-
 	err := retry.WithRetry(ctx, retry.RetryOptions{
 		MaxAttempts:   policy.maxAttempts,
 		BaseDelay:     policy.baseDelay,
@@ -55,22 +53,13 @@ func retryTransient(ctx context.Context, configured retryPolicy, send func(conte
 	}, func(attemptCtx context.Context) error {
 		attempts++
 
-		sendErr := send(attemptCtx)
-		if sendErr != nil {
-			lastErr = sendErr
-		}
-
-		return sendErr
+		return send(attemptCtx)
 	})
 	if err == nil {
 		return nil
 	}
 
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return fmt.Errorf("wait iris reply retry delay: %w", ctxErr)
-	}
-
-	return fmt.Errorf("send iris reply attempt %d: %w", attempts, lastErr)
+	return fmt.Errorf("send iris reply attempt %d: %w", attempts, err)
 }
 
 func isRetryableReplyError(err error) bool {

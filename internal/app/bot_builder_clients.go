@@ -46,17 +46,17 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		return boundaryClients{}, fmt.Errorf("build web search: %w", err)
 	}
 
+	stockCards, err := buildStockCardGenerator(in.Cfg)
+	if err != nil {
+		return boundaryClients{}, fmt.Errorf("build stock cards: %w", err)
+	}
+
 	irisClient, err := buildIrisClient(ctx, in)
 	if err != nil {
 		return boundaryClients{}, fmt.Errorf("build iris client: %w", err)
 	}
 
 	contextClient := botMemoryContextContract(userprefs.NewStore(in.MetadataPool))
-
-	stockCards, err := buildStockCardGenerator(in.Cfg)
-	if err != nil {
-		return boundaryClients{}, fmt.Errorf("build stock cards: %w", err)
-	}
 
 	return boundaryClients{
 		Guard:             guard,

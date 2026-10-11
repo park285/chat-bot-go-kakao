@@ -28,12 +28,22 @@ func (r *Repository) PruneBefore(ctx context.Context, before time.Time, limit in
 	for offset := range targets {
 		target := targets[(start+offset)%len(targets)]
 
-		result, err := r.db.Exec(ctx, target.query, target.boundary, limit)
-		if err != nil {
-			return deleted, fmt.Errorf("prune %s: %w", target.name, err)
+		var matched int64
+
+		if target.query == queryReconcileExpiredDraws {
+			if err := r.db.QueryRow(ctx, target.query, target.boundary, limit).Scan(&matched); err != nil {
+				return deleted, fmt.Errorf("prune %s: %w", target.name, err)
+			}
+		} else {
+			result, err := r.db.Exec(ctx, target.query, target.boundary, limit)
+			if err != nil {
+				return deleted, fmt.Errorf("prune %s: %w", target.name, err)
+			}
+
+			matched = result.RowsAffected()
 		}
 
-		deleted = max(deleted, result.RowsAffected())
+		deleted = max(deleted, matched)
 	}
 
 	return deleted, nil
@@ -47,12 +57,13 @@ type pruneTarget struct {
 
 func pruneTargets(before time.Time) []pruneTarget {
 	return []pruneTarget{
+		{name: "expired draw claims", query: queryReconcileExpiredDraws, boundary: time.Now().UTC()},
+		{name: "terminal draw operations", query: queryPruneDrawOperations, boundary: before.UTC()},
 		{name: "staged question replies", query: queryPruneRepliesBefore, boundary: before.UTC()},
 		{name: "session turn applications", query: queryPruneSessionTurnsBefore, boundary: before.UTC()},
 		{name: "session deletion tombstones", query: queryPruneSessionDeletionsBefore, boundary: before.UTC()},
 		{name: "AI usage", query: queryPruneBefore, boundary: kstDate(before)},
-		// image_quota_usage는 quota 패키지가 소유하지만 같은 QuotaPool을 쓰고, 당일·예약일 행만
-		// 읽으므로 과거 날짜 행은 다시 쓰이지 않는다. used_date가 KST 날짜라 같은 KST 경계를 쓴다.
+		// 미확정 draw 예약이 참조하는 날짜의 집계는 수동 정산까지 보존한다.
 		{name: "image quota usage", query: queryPruneImageQuotaBefore, boundary: kstDate(before)},
 	}
 }

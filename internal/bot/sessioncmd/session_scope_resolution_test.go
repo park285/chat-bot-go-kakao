@@ -36,14 +36,14 @@ func TestSessionKeyArgs_WithActiveSession(t *testing.T) {
 	assertSessionKeyArgs(t, meta, types.SessionStoreKeys{RoomID: "01JAXYZ123456789ABCDEFGHIJ"})
 }
 
-func TestSessionKeyArgs_Legacy(t *testing.T) {
+func TestSessionKeyArgs_Unresolved(t *testing.T) {
 	meta := &types.MessageContext{
 		RoomID:   testRoomID,
 		ThreadID: testThreadID,
 		UserID:   testUserID,
 	}
 
-	assertSessionKeyArgs(t, meta, types.SessionStoreKeys{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID})
+	assertSessionKeyArgs(t, meta, types.SessionStoreKeys{})
 }
 
 func TestUserLockKey_SessionScope(t *testing.T) {

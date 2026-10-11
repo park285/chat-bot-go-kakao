@@ -17,17 +17,6 @@ func (s Controller) ResolveActiveSession(ctx context.Context, meta *types.Messag
 }
 
 func (s Controller) HandleResetCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	if !s.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
-		return
-	}
-
-	releaseAsk := s.Deps.Runtime.AcquireAskLockForMutation(ctx, meta)
-	if releaseAsk == nil {
-		return
-	}
-
-	defer releaseAsk()
-
 	s.handleReset(ctx, meta)
 }
 

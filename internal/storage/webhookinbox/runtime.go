@@ -289,9 +289,9 @@ func (r *Runtime) recoverExpiredClaims(ctx context.Context, now time.Time) {
 			return
 		}
 
-		r.recordRecovery(recovery)
+		r.recordRecovery(recovery, "lease_recovery")
 
-		batchCount := recovery.Retried + recovery.Dead
+		batchCount := recovery.count()
 
 		recovered += batchCount
 
@@ -316,11 +316,11 @@ func (r *Runtime) sweepStaleRows(ctx context.Context, now time.Time) {
 			return
 		}
 
-		r.recordStaleSweep(swept)
+		r.recordRecovery(swept, "stale_sweep")
 
-		total += swept
+		total += swept.count()
 
-		if swept < int64(r.config.PruneBatchSize) {
+		if swept.count() < int64(r.config.PruneBatchSize) {
 			return
 		}
 	}

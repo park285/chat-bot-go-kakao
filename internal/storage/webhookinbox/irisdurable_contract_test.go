@@ -4,6 +4,7 @@ import (
 	"context"
 	jsonv2 "encoding/json/v2"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
@@ -20,6 +21,8 @@ import (
 // auth nonce는 Valkey가 소유한다. Question reply/usage는 회계·세션 tombstone을 함께 저장하는
 // 도메인 transaction이므로 generic ReplyOutbox 절 대신 usage 회귀 스위트로 검증한다.
 func TestIrisDurableContract(t *testing.T) {
+	preHandoff := newClientRequestIDConflict(t, iris.HTTPErrorCodeClientRequestIDFailed)
+	terminal := newClientRequestIDConflict(t, iris.HTTPErrorCodeClientRequestIDOutcomeUnknown)
 	contracttest.Run(t, contracttest.Suite{
 		Admitter: func(t *testing.T) irisdurable.Admitter {
 			t.Helper()
@@ -34,8 +37,8 @@ func TestIrisDurableContract(t *testing.T) {
 				Derive:         iris.ReissuedClientRequestID,
 			},
 			PreHandoffConflict:    iris.IsPreHandoffClientRequestIDConflict,
-			NewPreHandoffConflict: func() error { return newClientRequestIDConflict(iris.HTTPErrorCodeClientRequestIDFailed) },
-			NewTerminalConflict:   func() error { return newClientRequestIDConflict(iris.HTTPErrorCodeClientRequestIDOutcomeUnknown) },
+			NewPreHandoffConflict: func() error { return preHandoff },
+			NewTerminalConflict:   func() error { return terminal },
 		},
 		Retention: &contracttest.RetentionFixture{
 			InboxTerminalRetention: loadInboxTerminalRetention(t),
@@ -59,11 +62,34 @@ func (a inboxAdmitter) Admit(ctx context.Context, input irisdurable.AdmissionInp
 	return a.repository.AdmitResult(ctx, message)
 }
 
-func newClientRequestIDConflict(code string) error {
-	return &iris.HTTPError{
-		StatusCode: http.StatusConflict,
-		Body:       `{"code":"` + code + `"}`,
+func newClientRequestIDConflict(t *testing.T, code string) error {
+	t.Helper()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+
+		if err := jsonv2.MarshalWrite(w, map[string]string{"code": code}); err != nil {
+			t.Errorf("encode conflict response: %v", err)
+		}
+	}))
+
+	defer server.Close()
+
+	client := iris.NewAPIClient(server.URL, "test-token", iris.WithHTTPClient(server.Client()), iris.WithTransport("http1"))
+
+	defer func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close SDK conflict fixture: %v", err)
+		}
+	}()
+
+	err := client.SendMessage(t.Context(), "test-room", "test-message", iris.WithClientRequestID("contract-fixture"))
+	if err == nil {
+		t.Fatal("expected genuine SDK conflict error")
 	}
+
+	return err
 }
 
 func loadInboxTerminalRetention(t *testing.T) time.Duration {

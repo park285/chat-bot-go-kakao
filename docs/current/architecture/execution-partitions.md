@@ -91,6 +91,12 @@ managed command job이 timeout되면 generation context는 이미 취소되어 �
 
 command/draw finalizer는 `sync.Once` 또는 동등한 보장으로 lock release, quota cleanup, durable child completion, outcome 기록을 한 번만 수행해야 합니다. `BeginManagedChild`의 completion callback도 자체 exactly-once guard를 유지합니다.
 
+Draw mutation 잠금은 동기 준비·durable 예약부터 `finalizeDrawJob`의 실제 정산·응답 종료까지
+release-owned로 유지합니다. 준비 시간이 끝난 뒤 새 child timeout이 시작되므로 queue/job budget을
+잠금 TTL로 대신 사용하지 않습니다. 취소나 cleanup deadline 경과도 잠금을 조기 해제하지 않습니다.
+Durable operation lease는 queue + job + cleanup + slack 예산으로 별도 계산하며, 잠금 해제 뒤의
+inbox completion callback까지 세션 변경 잠금으로 보호한다는 뜻은 아닙니다.
+
 ## Draw edit state selection
 
 이미지 생성/수정 여부는 prompt keyword로 판정하지 않습니다. `변경`, `삭제`, `this image`, `previous image`, `change`, `remove` 같은 문자열은 edit evidence가 아닙니다.

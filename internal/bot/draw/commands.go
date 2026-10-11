@@ -11,6 +11,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
@@ -45,6 +46,14 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *types.Mess
 		return
 	}
 
+	// 준비부터 자식 finalizer 반환까지 소유하며 시간 만료로 다른 쓰기와 겹치지 않는다.
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, 0)
+	if !ok {
+		return
+	}
+
+	defer func() { releaseDrawLock(release) }()
+
 	releaseAsk, ok := s.acquireDrawSnapshotLock(ctx, meta)
 	if !ok {
 		return
@@ -61,13 +70,13 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *types.Mess
 		return
 	}
 
-	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, s.Deps.DrawLockTimeout)
-	if !ok {
-		return
-	}
-
 	acceptedMessageKey := drawAcceptedMessageKey(request)
-	if !s.enqueueDraw(ctx, meta, parsed.Prompt, request, acceptedMessageKey, release) {
+	// enqueue는 거절/예약 실패를 포함해 해제 책임을 인수한다.
+	jobRelease := release
+
+	release = nil
+
+	if !s.enqueueDraw(ctx, meta, parsed.Prompt, request, acceptedMessageKey, jobRelease) {
 		s.Deps.Runtime.NotifyDrawQueueFull(ctx, meta, "send_draw_queue_full_message_failed")
 
 		return
@@ -98,6 +107,8 @@ type drawJobState struct {
 	started           bool
 	admissionDenied   bool
 	providerAttempted bool
+	operation         quota.DrawOperation
+	result            quota.DrawState
 }
 
 func (s Controller) enqueueDrawJob(
@@ -125,15 +136,25 @@ func (s Controller) enqueueDrawJob(
 		return true
 	}
 
-	state := &drawJobState{}
+	if !reservation.New {
+		releaseDrawLock(release)
+
+		if reservation.State == quota.DrawReserved || reservation.State == quota.DrawProviderStarted || reservation.State == quota.DrawUnknown {
+			webhookinbox.ReportProcessingUnknown(ctx)
+		}
+
+		return true
+	}
+
+	state := &drawJobState{operation: reservation}
 	finishInbox := webhookinbox.BeginManagedChild(ctx)
 
 	var finalizeOnce sync.Once
 
 	finalize := func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
 		finalizeOnce.Do(func() {
-			s.finalizeDrawJob(cleanupCtx, jobMeta, reservation, state, release, outcome)
-			finishInbox(outcome)
+			durableOutcome := s.finalizeDrawJob(cleanupCtx, jobMeta, reservation, state, release, outcome)
+			finishInbox(durableOutcome)
 		})
 	}
 	job := workerpool.JobSpec{
@@ -189,24 +210,61 @@ func (s Controller) executeDrawJob(
 		RequestPhase: "draw-accepted",
 	})
 
-	state.providerAttempted = true
+	if err := s.Deps.Operations.StartDraw(ctx, state.operation); err != nil {
+		state.result = quota.DrawUnknown
+		return
+	}
 
-	s.handleDrawRequest(ctx, meta, promptText, request)
+	state.providerAttempted = true
+	ctx = context.WithValue(ctx, drawOperationContextKey{}, state.operation)
+	state.result = s.handleDrawRequest(ctx, meta, promptText, request)
 }
 
 func (s Controller) finalizeDrawJob(
 	ctx context.Context,
 	meta *types.MessageContext,
-	reservation QuotaReservation,
+	reservation quota.DrawOperation,
 	state *drawJobState,
 	release func(),
 	outcome workerpool.JobOutcome,
-) {
-	releaseDrawLock(release)
+) workerpool.JobOutcome {
+	defer releaseDrawLock(release)
 
 	remaining := reservation.Remaining
-	if reservation.Remaining >= 0 && !state.providerAttempted && s.Deps.Runtime.ReleaseQuota(ctx, meta.UserID, reservation) {
+	result := state.result
+
+	if result == "" {
+		if state.providerAttempted {
+			result = quota.DrawUnknown
+		} else {
+			result = quota.DrawReleased
+		}
+	}
+
+	if err := s.Deps.Operations.FinishDraw(ctx, reservation, result); err != nil {
+		result = quota.DrawUnknown
+
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Error("draw_operation_finalize_failed", slog.Any("error", err))
+		}
+	}
+
+	if result == quota.DrawReleased && remaining >= 0 {
 		remaining++
+	}
+
+	if result == quota.DrawUnknown {
+		if outcome == workerpool.JobOutcomePanic {
+			s.Deps.Metrics.ObserveBotGenerationFailure()
+		}
+
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.outcome_unknown"), types.ReplyPolicy{FailureLog: "send_draw_unknown_message_failed", RequestPhase: "draw-outcome-unknown"})
+
+		if state.started {
+			s.sendDrawQuotaRemainingIfKnown(ctx, meta, remaining)
+		}
+
+		return webhookinbox.JobOutcomeUnknown
 	}
 
 	switch outcome {
@@ -227,6 +285,8 @@ func (s Controller) finalizeDrawJob(
 	if state.started {
 		s.sendDrawQuotaRemainingIfKnown(ctx, meta, remaining)
 	}
+
+	return outcome
 }
 
 func releaseDrawLock(release func()) {

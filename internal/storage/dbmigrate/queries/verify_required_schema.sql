@@ -119,6 +119,17 @@ required(name, present) AS (
     FROM (VALUES
         ('table chat_summary_cursors', to_regclass('public.chat_summary_cursors') IS NOT NULL),
         ('table image_quota_usage', to_regclass('public.image_quota_usage') IS NOT NULL),
+        ('table draw_operations contract', to_regclass('public.draw_operations') IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM (VALUES
+                ('message_id','text'), ('room_id','text'), ('user_id','text'), ('session_id','text'),
+                ('thread_id','text'), ('thread_scope','int4'), ('quota_date','date'), ('charged','bool'),
+                ('remaining','int4'), ('state','text'), ('claim_token','text'), ('claim_expires_at','timestamptz'),
+                ('created_at','timestamptz'), ('updated_at','timestamptz'), ('terminal_reason','text'), ('terminal_at','timestamptz')
+            ) AS expected(name,type)
+            LEFT JOIN information_schema.columns actual ON actual.table_schema='public'
+                AND actual.table_name='draw_operations' AND actual.column_name=expected.name
+                AND actual.udt_name=expected.type
+            WHERE actual.column_name IS NULL)),
         ('table nickname_projection_events', to_regclass('public.nickname_projection_events') IS NOT NULL),
         ('table nickname_projection_negative_queries', to_regclass('public.nickname_projection_negative_queries') IS NOT NULL),
         ('table nickname_projection_sync_state', to_regclass('public.nickname_projection_sync_state') IS NOT NULL),

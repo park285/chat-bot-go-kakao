@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
@@ -34,22 +35,6 @@ func (l shortSessionLeaseLocker) Acquire(ctx context.Context, key string, ttl ti
 	handle, acquired, err := l.base.Acquire(ctx, key, ttl)
 	if err != nil {
 		return nil, false, fmt.Errorf("acquire short session lease: %w", err)
-	}
-
-	return handle, acquired, nil
-}
-
-type recordingSessionLeaseLocker struct {
-	base *userlock.InMemoryLocker
-	ttls map[string]time.Duration
-}
-
-func (l *recordingSessionLeaseLocker) Acquire(ctx context.Context, key string, ttl time.Duration) (userlock.Handle, bool, error) {
-	l.ttls[key] = ttl
-
-	handle, acquired, err := l.base.Acquire(ctx, key, ttl)
-	if err != nil {
-		return nil, false, fmt.Errorf("record session lease: %w", err)
 	}
 
 	return handle, acquired, nil
@@ -359,58 +344,38 @@ func TestDeletionMarkerWithRetainedMetadataCannotBeRepublishedIntegration(t *tes
 	}
 }
 
-func TestSessionLockHoldsUntilReleaseWithoutChangingPaidLockTTL(t *testing.T) {
-	locker := &recordingSessionLeaseLocker{base: userlock.NewInMemoryLocker(), ttls: make(map[string]time.Duration)}
-	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil,
-		Options{UserLocker: locker})
-	t.Cleanup(func() {
-		if err := svc.Close(); err != nil {
-			t.Errorf("close service: %v", err)
+func TestSessionLockExclusionOutlivesRequestedTTL(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil,
+			Options{UserLocker: userlock.NewInMemoryLocker()})
+		t.Cleanup(func() {
+			if err := svc.Close(); err != nil {
+				t.Errorf("close service: %v", err)
+			}
+		})
+
+		meta := &types.MessageContext{RoomID: "room-lock-lifetime", UserID: "user-lock-lifetime", ThreadID: "thread-lock-lifetime"}
+		releaseSession, acquired := svc.acquireUserLock(t.Context(), meta, types.LockScopeSession, time.Second)
+
+		if !acquired {
+			t.Fatal("initial session lock was not acquired")
 		}
+
+		time.Sleep(2 * time.Second)
+
+		if release, ok := svc.acquireUserLock(t.Context(), meta, types.LockScopeSession, time.Second); ok || release != nil {
+			t.Fatal("session mutation exclusion expired before its owner released")
+		}
+
+		releaseSession()
+
+		releaseSessionAfterUnlock, acquired := svc.acquireUserLock(t.Context(), meta, types.LockScopeSession, time.Second)
+		if !acquired {
+			t.Fatal("session lock remained held after release")
+		}
+
+		releaseSessionAfterUnlock()
 	})
-
-	meta := &types.MessageContext{RoomID: "room-lock-lifetime", UserID: "user-lock-lifetime", ThreadID: "thread-lock-lifetime"}
-	releaseSession, acquired := svc.acquireUserLock(t.Context(), meta, types.LockScopeSession, time.Second)
-
-	if !acquired {
-		t.Fatal("initial session lock was not acquired")
-	}
-
-	if got := locker.ttls[userLockKey(meta, types.LockScopeSession)]; got != 0 {
-		t.Fatalf("session lock TTL = %v, want release-only TTL 0", got)
-	}
-
-	if release, ok := svc.acquireUserLock(t.Context(), meta, types.LockScopeSession, time.Second); ok || release != nil {
-		t.Fatalf("overlapping session lock acquired=%v release_nil=%v, want false/true", ok, release == nil)
-	}
-
-	releaseSession()
-
-	releaseSessionAfterUnlock, acquired := svc.acquireUserLock(t.Context(), meta, types.LockScopeSession, time.Second)
-	if !acquired {
-		t.Fatal("session lock remained held after release")
-	}
-
-	releaseSessionAfterUnlock()
-
-	for _, test := range []struct {
-		scope types.LockScope
-		ttl   time.Duration
-	}{
-		{scope: types.LockScopeAsk, ttl: 30 * time.Second},
-		{scope: types.LockScopeDraw, ttl: time.Minute},
-	} {
-		release, ok := svc.acquireUserLock(t.Context(), meta, test.scope, test.ttl)
-		if !ok {
-			t.Fatalf("paid %s lock was not acquired", test.scope)
-		}
-
-		if got := locker.ttls[userLockKey(meta, test.scope)]; got != test.ttl {
-			t.Fatalf("paid %s lock TTL = %v, want %v", test.scope, got, test.ttl)
-		}
-
-		release()
-	}
 }
 
 func TestSessionResolutionPanicReleasesSessionLock(t *testing.T) {

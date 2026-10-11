@@ -72,7 +72,7 @@ bot:
     unavailable: "draw_unavailable"
     failed: "draw_failed"
     no_image: "draw_no_image"
-    image_send_failed: "draw_image_send_failed"
+    outcome_unknown: "draw_outcome_unknown"
     quota_unavailable: "draw_quota_unavailable"
     quota_exceeded: "draw_quota_exceeded"
     quota_remaining: "draw_quota_remaining"

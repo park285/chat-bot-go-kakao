@@ -292,7 +292,7 @@ func TestHandleAdminCommand_Session_Success(t *testing.T) {
 	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
 		Action:      parse.AdminActionSession,
 		Positionals: []string{"target-room"},
-		Options:     map[string]string{},
+		Options:     map[string]string{optionKeyUserID: "u1"},
 	})
 
 	require.Len(t, reply.messages, 1)
@@ -419,12 +419,12 @@ var adminDispatchCases = []adminDispatchCase{
 	},
 	{
 		action:  parse.AdminActionSession,
-		command: &parse.AdminCommand{Action: parse.AdminActionSession, Options: map[string]string{optionKeyRoomID: "r1"}},
+		command: &parse.AdminCommand{Action: parse.AdminActionSession, Options: map[string]string{optionKeyRoomID: "r1", optionKeyUserID: "u1"}},
 		contain: "세션 조회",
 	},
 	{
 		action:  parse.AdminActionSessionReset,
-		command: &parse.AdminCommand{Action: parse.AdminActionSessionReset, Positionals: []string{"r1"}, Options: map[string]string{}},
+		command: &parse.AdminCommand{Action: parse.AdminActionSessionReset, Positionals: []string{"r1"}, Options: map[string]string{optionKeyUserID: "u1"}},
 		contain: "세션 리셋 완료",
 	},
 }
@@ -482,7 +482,7 @@ var adminErrorPropagationCases = []adminErrorPropagationCase{
 	{
 		name:    "session load error",
 		action:  parse.AdminActionSession,
-		opts:    map[string]string{optionKeyRoomID: "r1"},
+		opts:    map[string]string{optionKeyRoomID: "r1", optionKeyUserID: "u1"},
 		sess:    &stubSessionStore{loadErr: errors.New("valkey timeout")},
 		contain: "세션 조회 실패",
 	},
@@ -490,7 +490,7 @@ var adminErrorPropagationCases = []adminErrorPropagationCase{
 		name:    "session reset error",
 		action:  parse.AdminActionSessionReset,
 		pos:     []string{"r1"},
-		opts:    map[string]string{},
+		opts:    map[string]string{optionKeyUserID: "u1"},
 		sess:    &stubSessionStore{resetErr: errors.New("write failed")},
 		contain: "세션 리셋 실패",
 	},

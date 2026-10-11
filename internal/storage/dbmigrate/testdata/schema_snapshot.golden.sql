@@ -4,6 +4,7 @@ ai_usage_ledger kind=r persistence=p options= toast_options=
 chat_summary_cursors kind=r persistence=p options= toast_options=
 chatbot_webhook_inbox_metadata kind=r persistence=p options= toast_options=
 chatbotgo_observed_rooms kind=r persistence=p options= toast_options=
+draw_operations kind=r persistence=p options= toast_options=
 image_quota_usage kind=r persistence=p options=autovacuum_analyze_scale_factor=0.05,autovacuum_analyze_threshold=50,autovacuum_vacuum_scale_factor=0.05,autovacuum_vacuum_threshold=50 toast_options=
 iris_webhook_inbox kind=r persistence=p options= toast_options=
 iris_webhook_inbox_id_seq kind=S persistence=p options= toast_options=
@@ -60,6 +61,22 @@ chatbot_webhook_inbox_metadata.resolved_by text
 chatbot_webhook_inbox_metadata.resolution_disposition text
 chatbotgo_observed_rooms.room_id text NOT NULL
 chatbotgo_observed_rooms.first_seen_at timestamp with time zone NOT NULL DEFAULT now()
+draw_operations.message_id text NOT NULL
+draw_operations.room_id text NOT NULL
+draw_operations.user_id text NOT NULL
+draw_operations.session_id text NOT NULL
+draw_operations.thread_id text NOT NULL
+draw_operations.thread_scope integer NOT NULL
+draw_operations.quota_date date NOT NULL
+draw_operations.charged boolean NOT NULL
+draw_operations.remaining integer NOT NULL
+draw_operations.state text NOT NULL
+draw_operations.claim_token text NOT NULL
+draw_operations.claim_expires_at timestamp with time zone NOT NULL
+draw_operations.created_at timestamp with time zone NOT NULL DEFAULT now()
+draw_operations.updated_at timestamp with time zone NOT NULL DEFAULT now()
+draw_operations.terminal_reason text NOT NULL DEFAULT ''::text
+draw_operations.terminal_at timestamp with time zone
 image_quota_usage.user_id text NOT NULL
 image_quota_usage.used_date date NOT NULL
 image_quota_usage.usage_count integer NOT NULL DEFAULT 0
@@ -215,6 +232,13 @@ chatbot_webhook_inbox_metadata.chatbot_inbox_resolution_consistent CHECK ((((res
 chatbot_webhook_inbox_metadata.chatbot_webhook_inbox_metadata_inbox_id_fkey FOREIGN KEY (inbox_id) REFERENCES iris_webhook_inbox(id) ON DELETE CASCADE
 chatbot_webhook_inbox_metadata.chatbot_webhook_inbox_metadata_pkey PRIMARY KEY (inbox_id)
 chatbotgo_observed_rooms.chatbotgo_observed_rooms_pkey PRIMARY KEY (room_id)
+draw_operations.draw_operations_check CHECK (((state = ANY (ARRAY['reserved'::text, 'provider_started'::text])) = (terminal_at IS NULL)))
+draw_operations.draw_operations_claim_token_check CHECK ((claim_token <> ''::text))
+draw_operations.draw_operations_message_id_check CHECK ((message_id <> ''::text))
+draw_operations.draw_operations_pkey PRIMARY KEY (message_id)
+draw_operations.draw_operations_room_id_check CHECK ((room_id <> ''::text))
+draw_operations.draw_operations_state_check CHECK ((state = ANY (ARRAY['reserved'::text, 'provider_started'::text, 'handoff_completed'::text, 'failed'::text, 'outcome_unknown'::text, 'released'::text])))
+draw_operations.draw_operations_user_id_check CHECK ((user_id <> ''::text))
 image_quota_usage.image_quota_usage_pkey PRIMARY KEY (user_id, used_date)
 iris_webhook_inbox.chatbot_inbox_scope CHECK ((scope = 'chatbotgo'::text))
 iris_webhook_inbox.chatbot_inbox_terminal_payload CHECK (((status <> ALL (ARRAY['completed'::text, 'manual_review'::text])) OR (payload = '{}'::jsonb)))
@@ -301,6 +325,10 @@ chat_summary_cursors.chat_summary_cursors_pkey :: CREATE UNIQUE INDEX chat_summa
 chatbot_webhook_inbox_metadata.chatbot_webhook_inbox_metadata_pkey :: CREATE UNIQUE INDEX chatbot_webhook_inbox_metadata_pkey ON public.chatbot_webhook_inbox_metadata USING btree (inbox_id)
 chatbot_webhook_inbox_metadata.idx_chatbot_inbox_retry :: CREATE INDEX idx_chatbot_inbox_retry ON public.chatbot_webhook_inbox_metadata USING btree (inbox_id) WHERE retry_scheduled
 chatbotgo_observed_rooms.chatbotgo_observed_rooms_pkey :: CREATE UNIQUE INDEX chatbotgo_observed_rooms_pkey ON public.chatbotgo_observed_rooms USING btree (room_id)
+draw_operations.draw_operations_expired :: CREATE INDEX draw_operations_expired ON public.draw_operations USING btree (claim_expires_at) WHERE (state = ANY (ARRAY['reserved'::text, 'provider_started'::text]))
+draw_operations.draw_operations_pkey :: CREATE UNIQUE INDEX draw_operations_pkey ON public.draw_operations USING btree (message_id)
+draw_operations.draw_operations_terminal :: CREATE INDEX draw_operations_terminal ON public.draw_operations USING btree (terminal_at) WHERE (state = ANY (ARRAY['handoff_completed'::text, 'failed'::text, 'released'::text]))
+draw_operations.draw_operations_unresolved_quota :: CREATE INDEX draw_operations_unresolved_quota ON public.draw_operations USING btree (user_id, quota_date) WHERE (charged AND (state = ANY (ARRAY['reserved'::text, 'provider_started'::text, 'outcome_unknown'::text])))
 image_quota_usage.image_quota_usage_pkey :: CREATE UNIQUE INDEX image_quota_usage_pkey ON public.image_quota_usage USING btree (user_id, used_date)
 iris_webhook_inbox.idx_chatbot_inbox_backlog :: CREATE INDEX idx_chatbot_inbox_backlog ON public.iris_webhook_inbox USING btree (scope, status, created_at) INCLUDE (terminal_at, attempts, id) WHERE (status = ANY (ARRAY['pending'::text, 'processing'::text, 'manual_review'::text]))
 iris_webhook_inbox.idx_iris_webhook_inbox_claim :: CREATE INDEX idx_iris_webhook_inbox_claim ON public.iris_webhook_inbox USING btree (scope, available_at, created_at, id) WHERE (status = ANY (ARRAY['pending'::text, 'processing'::text]))

@@ -6,10 +6,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// TestMessageMeta_SessionKeyArgs_Characterization는 types.MessageContext(= types.MessageContext)의
-// SessionKeyArgs 동작을 고정한다.
-// "ThreadID가 iris_handler.go에서 이미 TrimSpace되어 들어온다"는 불변식이 미래에 깨질 때
-// 이 테스트가 회귀를 잡는다.
+// 미확정 scope는 복합 키로 저장소에 전달하지 않는다.
 func TestMessageMeta_SessionKeyArgs_Characterization(t *testing.T) {
 	t.Parallel()
 
@@ -37,9 +34,9 @@ func TestMessageMeta_SessionKeyArgs_Characterization(t *testing.T) {
 		{
 			name:       "normal_room_thread_user",
 			meta:       &types.MessageContext{RoomID: roomID, ThreadID: threadID, UserID: userID},
-			wantRoom:   roomID,
-			wantThread: threadID,
-			wantUser:   userID,
+			wantRoom:   "",
+			wantThread: "",
+			wantUser:   "",
 		},
 		{
 			// ActiveSessionID가 있으면 RoomID로 대체되고 ThreadID·UserID는 무시된다.
@@ -50,21 +47,18 @@ func TestMessageMeta_SessionKeyArgs_Characterization(t *testing.T) {
 			wantUser:   "",
 		},
 		{
-			// 실제 경로에서 ThreadID는 iris_handler.go 진입 시 TrimSpace되어 있다.
-			// 만약 그 불변식이 깨져 공백 포함 값이 들어오더라도 SessionKeyArgs는
-			// TrimSpace된 값을 반환해야 한다.
-			name:       "thread_id_trimmed",
+			name:       "unresolved_thread_whitespace",
 			meta:       &types.MessageContext{RoomID: roomID, ThreadID: "  " + threadID + "  ", UserID: userID},
-			wantRoom:   roomID,
-			wantThread: threadID,
-			wantUser:   userID,
+			wantRoom:   "",
+			wantThread: "",
+			wantUser:   "",
 		},
 		{
 			name:       "empty_thread_id",
 			meta:       &types.MessageContext{RoomID: roomID, UserID: userID},
-			wantRoom:   roomID,
+			wantRoom:   "",
 			wantThread: "",
-			wantUser:   userID,
+			wantUser:   "",
 		},
 	}
 

@@ -187,7 +187,7 @@ func newConfirmedImageReplyTestServer(t *testing.T, requestID string, statusFn f
 
 			writeConfirmedImageReplyJSON(t, w, iris.ReplyAcceptedResponse{
 				Success:   true,
-				Delivery:  "async",
+				Delivery:  "queued",
 				RequestID: requestID,
 				Room:      captureTestRoomID,
 				Type:      testReplyTypeImage,

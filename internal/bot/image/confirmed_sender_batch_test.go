@@ -75,13 +75,13 @@ func (f *fakeConfirmedIrisSender) SendMarkdown(_ context.Context, room, _ string
 func (f *fakeConfirmedIrisSender) GetReplyStatus(_ context.Context, requestID string) (*iris.ReplyStatusSnapshot, error) {
 	f.statusRequests = append(f.statusRequests, requestID)
 
-	return &iris.ReplyStatusSnapshot{RequestID: requestID, State: "sent"}, nil
+	return &iris.ReplyStatusSnapshot{RequestID: requestID, State: "handoff_completed"}, nil
 }
 
 func fakeConfirmedAccepted(room, replyType string) *iris.ReplyAcceptedResponse {
 	return &iris.ReplyAcceptedResponse{
 		Success:   true,
-		Delivery:  "sync",
+		Delivery:  "handoff_completed",
 		RequestID: "req-confirmed",
 		Room:      room,
 		Type:      replyType,
@@ -128,10 +128,10 @@ func TestConfirmedIrisImageReplySenderRejectsUnconfirmableAdmissionAsRetryable(t
 		accepted *iris.ReplyAcceptedResponse
 	}{
 		{name: "missing accepted response"},
-		{name: "queued without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: replyDeliveryQueued}},
-		{name: "async without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: replyDeliveryAsync}},
-		{name: "pending without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: replyDeliveryPending}},
-		{name: "accepted without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: replyDeliveryAccepted}},
+		{name: "queued without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: "queued"}},
+		{name: "preparing without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: "preparing"}},
+		{name: "prepared without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: "prepared"}},
+		{name: "sending without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: "sending"}},
 	}
 
 	for _, testCase := range tests {

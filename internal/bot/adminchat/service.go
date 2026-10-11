@@ -2,6 +2,7 @@ package adminchat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 const (
 	optionKeyRoomID = "roomId"
+	optionKeyUserID = "userId"
 	optionKeySince  = "since"
 )
 
@@ -143,7 +145,11 @@ func (c Controller) handleAdminSession(ctx context.Context, _ admin.Principal, c
 	}
 
 	threadID := strings.TrimSpace(command.Options["threadId"])
-	userID := strings.TrimSpace(command.Options["userId"])
+	userID := strings.TrimSpace(command.Options[optionKeyUserID])
+
+	if userID == "" {
+		return "", errors.New("userId is required")
+	}
 
 	sess, err := c.sessions.Load(ctx, roomID, threadID, userID)
 	if err != nil {
@@ -165,7 +171,11 @@ func (c Controller) handleAdminSessionReset(ctx context.Context, principal admin
 
 	threadID := lookupOption(command.Options, command.Positionals, "threadId", 1)
 
-	userID := lookupOption(command.Options, command.Positionals, "userId", 2)
+	userID := lookupOption(command.Options, command.Positionals, optionKeyUserID, 2)
+	if userID == "" {
+		return "", errors.New("userId is required")
+	}
+
 	if err := c.sessions.Reset(ctx, roomID, threadID, userID); err != nil {
 		return "", fmt.Errorf("세션 리셋 실패: %w", err)
 	}

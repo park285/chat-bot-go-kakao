@@ -60,3 +60,37 @@ func TestPermanentFailureRowCannotBeClaimedAgain(t *testing.T) {
 		t.Fatalf("Claim(after permanent failure) returned %#v, want no provider re-execution", reclaimed)
 	}
 }
+
+func TestOutcomeUnknownRequiresManualReviewWithoutRetry(t *testing.T) {
+	pool := newWebhookInboxTestPool(t)
+
+	repository, err := webhookinbox.NewRepository(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if admitErr := repository.Admit(t.Context(), durableWebhook("draw-unknown")); admitErr != nil {
+		t.Fatal(admitErr)
+	}
+
+	items, err := repository.Claim(t.Context(), 1)
+	if err != nil || len(items.Items) != 1 {
+		t.Fatalf("claims=%+v err=%v", items, err)
+	}
+
+	transition, err := repository.MarkRetry(t.Context(), items.Items[0], string(webhookinbox.JobOutcomeUnknown), time.Now(), 6)
+	if err != nil || transition.DeadReason != webhookinbox.DeadReasonUnknown {
+		t.Fatalf("transition=%+v err=%v", transition, err)
+	}
+
+	var status string
+
+	if lookupErr := pool.QueryRow(t.Context(), "SELECT status FROM iris_webhook_inbox WHERE message_id='message:draw-unknown'").Scan(&status); lookupErr != nil || status != "manual_review" {
+		t.Fatalf("status=%s err=%v", status, lookupErr)
+	}
+
+	reclaimed, err := repository.Claim(t.Context(), 1)
+	if err != nil || len(reclaimed.Items) != 0 {
+		t.Fatalf("unexpected replay=%+v err=%v", reclaimed, err)
+	}
+}

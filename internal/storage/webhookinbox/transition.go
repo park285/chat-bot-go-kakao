@@ -24,6 +24,7 @@ const (
 	DeadReasonPermanent     DeadReason = "permanent"
 	DeadReasonMaxAttempts   DeadReason = "max_attempts"
 	DeadReasonDecodeFailure DeadReason = "decode_failure"
+	DeadReasonUnknown       DeadReason = "outcome_unknown"
 )
 
 type Transition struct {
@@ -37,8 +38,15 @@ type ClaimResult struct {
 }
 
 type RecoveryResult struct {
-	Retried int64
-	Dead    int64
+	Retried   int64
+	Dead      int64
+	Unknown   int64 // Dead 중 결과 불명인 행
+	Completed int64
+	Stale     int64
+}
+
+func (r RecoveryResult) count() int64 {
+	return r.Retried + r.Dead + r.Completed + r.Stale
 }
 
 func failedTransition(err error) Transition {
@@ -50,6 +58,10 @@ func failedTransition(err error) Transition {
 }
 
 func deadReasonForRetry(detail string, attempts, maxAttempts int) (DeadReason, bool) {
+	if strings.TrimSpace(detail) == string(JobOutcomeUnknown) {
+		return DeadReasonUnknown, true
+	}
+
 	if strings.TrimSpace(detail) == string(JobOutcomePermanentFailure) {
 		return DeadReasonPermanent, true
 	}

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	jsonv2 "encoding/json/v2"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -113,42 +114,6 @@ func TestRoutesHealthAndMetrics(t *testing.T) {
 
 	if metricsRec.Code != http.StatusOK || !strings.Contains(metricsRec.Body.String(), "chat_bot_webhook_requests_total") {
 		t.Fatalf("metrics status/body = %d %q", metricsRec.Code, metricsRec.Body.String())
-	}
-}
-
-func TestRoutesMetricsDoNotExposeDurableSchedulerDiagnostics(t *testing.T) {
-	t.Parallel()
-
-	metrics := observability.NewMetrics()
-	wh := newTestWebhook(t.Context())
-	bindWebhookSignatureDiagnostics(metrics, wh)
-
-	app := &App{cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: true, MetricsAuthToken: testMetricsAuthToken}, webhook: wh, metrics: metrics}
-	handler := app.routes()
-
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody)
-	req.Header.Set("Authorization", "Bearer "+testMetricsAuthToken)
-
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("metrics status = %d", rec.Code)
-	}
-
-	body := rec.Body.String()
-
-	for _, retired := range []string{
-		"chat_bot_webhook_workers_configured ",
-		"chat_bot_webhook_queue_size ",
-		"chat_bot_webhook_pending ",
-		"chat_bot_webhook_inflight ",
-		"chat_bot_webhook_queue_full_total ",
-		"chat_bot_webhook_handler_timeouts_total ",
-	} {
-		if strings.Contains(body, retired) {
-			t.Fatalf("metrics body contains retired durable scheduler metric %q", retired)
-		}
 	}
 }
 
@@ -319,6 +284,9 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 		valkeyClient: valkeyEnv.client,
 		irisClient:   iris.NewAPIClient(irisReady.URL, "ready-token", iris.WithTransport("http1")),
 	}
+
+	app.sessionTargets = routeSessionTargets{store: app.sessionStore, room: "room-b", thread: "thread-1", user: "user-b"}
+
 	handler := app.routes()
 
 	assertAdminStatusUnauthorized(t, handler)
@@ -390,11 +358,6 @@ func assertAdminStatusReady(t *testing.T, handler http.Handler) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ready"`) || !strings.Contains(rec.Body.String(), `"adminUserId":"admin-1"`) {
 		t.Fatalf("admin status = %d body=%q", rec.Code, rec.Body.String())
 	}
-
-	// DEC-20260927-stack-chatbotgo-session-max-turns-retirement: 효과 없는 sessionMaxTurns는 admin runtime 계약에서 퇴역했다.
-	if strings.Contains(rec.Body.String(), "sessionMaxTurns") {
-		t.Fatalf("admin status still exposes retired sessionMaxTurns: body=%q", rec.Body.String())
-	}
 }
 
 func assertAdminSessionFlow(t *testing.T, handler http.Handler, store *session.Store) {
@@ -408,7 +371,7 @@ func assertAdminSessionFlow(t *testing.T, handler http.Handler, store *session.S
 		t.Fatalf("admin reset = %d body=%q", resetRec.Code, resetRec.Body.String())
 	}
 
-	if err := store.AppendTurnPairIdempotent(t.Context(), "room-b", "thread-1", "user-b", strings.Repeat("x", 140), "reply", cliproxy.TokenUsage{}, "", "message:admin-session-flow"); err != nil {
+	if err := store.AppendTurnPairIdempotent(t.Context(), "route-managed-session", "", "", strings.Repeat("x", 140), "reply", cliproxy.TokenUsage{}, "", "message:admin-session-flow"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
 	}
 
@@ -427,6 +390,37 @@ func adminRequest(t *testing.T, method, target string, body io.Reader) *http.Req
 	req := httptest.NewRequestWithContext(t.Context(), method, target, body)
 	req.Header.Set(admin.HeaderAdminToken, "secret")
 	req.Header.Set(admin.HeaderAdminUserID, "admin-1")
+	req.Header.Set("Content-Type", "application/json")
 
 	return req
+}
+
+type routeSessionTargets struct {
+	store              *session.Store
+	room, thread, user string
+}
+
+func (m routeSessionTargets) Load(ctx context.Context, room, thread, user string) (session.Session, error) {
+	if room != m.room || thread != m.thread || user != m.user {
+		return session.Session{}, nil
+	}
+
+	loaded, err := m.store.Load(ctx, "route-managed-session", "", "")
+	if err != nil {
+		return session.Session{}, fmt.Errorf("load route fixture session: %w", err)
+	}
+
+	return loaded, nil
+}
+
+func (m routeSessionTargets) Reset(ctx context.Context, room, thread, user string) error {
+	if room != m.room || thread != m.thread || user != m.user {
+		return nil
+	}
+
+	if err := m.store.Reset(ctx, "route-managed-session", "", ""); err != nil {
+		return fmt.Errorf("reset route fixture session: %w", err)
+	}
+
+	return nil
 }

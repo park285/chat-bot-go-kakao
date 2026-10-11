@@ -41,7 +41,7 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 
 		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success:   true,
-			Delivery:  "sent",
+			Delivery:  string(iris.ReplyStatusHandoffCompleted),
 			RequestID: "runtime-file-1",
 			Room:      testRoomID,
 			Type:      "file",
@@ -110,7 +110,7 @@ func TestBuildReplyRuntimeRetriesFileAdmissionAfterSDKSingleAttempt(t *testing.T
 
 		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success:   true,
-			Delivery:  "sent",
+			Delivery:  string(iris.ReplyStatusHandoffCompleted),
 			RequestID: "runtime-file-retry-1",
 			Room:      testRoomID,
 			Type:      "file",
@@ -176,7 +176,7 @@ func TestBuildReplyRuntimeRetriesWholeFileOperationAfterReplyStatusFailure(t *te
 
 			assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyStatusSnapshot{
 				RequestID: "runtime-file-status-retry-1",
-				State:     "handoff_completed",
+				State:     string(iris.ReplyStatusHandoffCompleted),
 			}))
 		default:
 			t.Errorf("unexpected path %q", r.URL.Path)

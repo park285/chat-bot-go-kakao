@@ -144,6 +144,8 @@ func newResolvedReplyFixture(t *testing.T) *resolvedReplyFixture {
 			DrawStateStore:     fixture.drawStates,
 		},
 	)
+	installRoutingDrawOperations(fixture.svc)
+
 	fixture.svc.downloadImageFn = func(_ context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 		fixture.downloadCalls++
 
@@ -159,13 +161,14 @@ func (f *resolvedReplyFixture) run(t *testing.T) {
 	t.Helper()
 
 	f.svc.HandleIncoming(t.Context(), &types.IncomingMessage{
-		Text:        "!그림 더 선명하게 해줘",
-		RoomID:      "resolved-reply-room",
-		UserID:      "resolved-reply-user",
-		ThreadID:    "resolved-reply-thread",
-		ThreadScope: 3,
-		Type:        image.ReplyMessageType,
-		Attachment:  `{"src_type":"71","src_images":[{"url":"https://dn-m.talk.kakao.com/replied-source.jpg"}]}`,
+		Text:               "!그림 더 선명하게 해줘",
+		RoomID:             "resolved-reply-room",
+		UserID:             "resolved-reply-user",
+		ThreadID:           "resolved-reply-thread",
+		ThreadScope:        3,
+		Type:               image.ReplyMessageType,
+		Attachment:         `{"src_type":"71","src_images":[{"url":"https://dn-m.talk.kakao.com/replied-source.jpg"}]}`,
+		CanonicalMessageID: "message:resolved-reply-draw",
 	})
 	f.creator.waitForCall(t)
 	closeRoutingService(t, f.svc)
@@ -235,6 +238,8 @@ func newThreadStateFixture(t *testing.T) *threadStateFixture {
 			DrawStateStore:     fixture.drawStates,
 		},
 	)
+	installRoutingDrawOperations(fixture.svc)
+
 	fixture.svc.downloadImageFn = func(context.Context, string) (*types.ImageDownloadResult, error) {
 		fixture.downloads++
 
@@ -248,13 +253,14 @@ func (f *threadStateFixture) run(t *testing.T) {
 	t.Helper()
 
 	f.svc.HandleIncoming(t.Context(), &types.IncomingMessage{
-		Text:        "!그림 배경을 밤하늘로 바꿔줘",
-		RoomID:      "thread-chain-room",
-		UserID:      "thread-chain-user",
-		ThreadID:    "thread-chain-thread",
-		ThreadScope: 3,
-		Type:        "1",
-		Attachment:  `{"src_type":"27","src_images":[{"url":"https://dn-m.talk.kakao.com/thread-root.jpg"}]}`,
+		Text:               "!그림 배경을 밤하늘로 바꿔줘",
+		RoomID:             "thread-chain-room",
+		UserID:             "thread-chain-user",
+		ThreadID:           "thread-chain-thread",
+		ThreadScope:        3,
+		Type:               "1",
+		Attachment:         `{"src_type":"27","src_images":[{"url":"https://dn-m.talk.kakao.com/thread-root.jpg"}]}`,
+		CanonicalMessageID: "message:thread-chain-draw",
 	})
 	f.creator.waitForCall(t)
 	closeRoutingService(t, f.svc)

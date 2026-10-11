@@ -86,8 +86,7 @@ func appendMentionSendOption(opts []iris.SendOption, mention *bottypes.MentionTa
 	return opts
 }
 
-// sendConfirmedTextReply는 Iris 일반 텍스트 전송과 전달 확인을 수행한다. Markdown 답변도 호출자가 평문으로
-// 렌더링한 뒤 이 경로로만 보낸다(DEC-20260926-chatbotgo-rollout-flags-retirement).
+// sendConfirmedTextReply는 Iris 일반 텍스트 전송과 전달 확인을 수행한다. Markdown은 호출자가 평문으로 렌더링한다.
 func (a *Sender) sendConfirmedTextReply(
 	ctx context.Context,
 	room string,
@@ -163,8 +162,6 @@ func mergeDeliveryOutcome(current, next DeliveryOutcome) DeliveryOutcome {
 
 //nolint:wsl_v5 // each terminal admission branch records its matching confirmation immediately.
 func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.ReplyAcceptedResponse, replyKind string) error {
-	image.NormalizeReplyAcceptedResponse(accepted)
-
 	if accepted == nil {
 		image.ObserveImmediateIrisReplyConfirmation(ctx, image.ImmediateReplyConfirmationNotRequired, false)
 		return nil
@@ -175,9 +172,15 @@ func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.Rep
 		return fmt.Errorf("send iris %s reply not accepted: delivery=%s request_id=%s", replyKind, accepted.Delivery, accepted.RequestID)
 	}
 
-	if !image.ShouldPollReplyStatus(accepted.Delivery) {
+	switch iris.ClassifyReplyStatus(accepted.Delivery) {
+	case iris.ReplyStatusHandoffCompleted:
 		image.ObserveImmediateIrisReplyConfirmation(ctx, image.ImmediateReplyConfirmationDelivered, false)
 		return nil
+	case iris.ReplyStatusPending:
+	case iris.ReplyStatusFailed:
+		return fmt.Errorf("iris %s delivery failed: %s", replyKind, accepted.Delivery)
+	case iris.ReplyStatusUnknown:
+		return fmt.Errorf("iris %s delivery outcome_unknown: %s", replyKind, accepted.Delivery)
 	}
 
 	requestID := strings.TrimSpace(accepted.RequestID)

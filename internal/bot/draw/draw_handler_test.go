@@ -82,10 +82,10 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 	}
 
 	h.ctrl = Controller{Deps: Deps{
-		Runtime:         drawRuntimeStub{h},
-		QuotaLimit:      5,
-		AskLockTimeout:  drawImageTimeout,
-		DrawLockTimeout: drawMaxQueueAge + drawImageTimeout + lockSlack,
+		Runtime:        drawRuntimeStub{h},
+		Operations:     &testDrawOperations{runtime: drawRuntimeStub{h}},
+		QuotaLimit:     5,
+		AskLockTimeout: drawImageTimeout,
 
 		Sessions:     &drawTestSessionStore{},
 		ImageCreator: h.imageCreator,
@@ -113,7 +113,7 @@ bot:
     accepted: "draw_accepted"
     edit_accepted: "draw_edit_accepted"
     failed: "draw_failed"
-    image_send_failed: "image_send_failed"
+    outcome_unknown: "draw_outcome_unknown"
     no_image: "draw_no_image"
     queue_full: "draw_queue_full"
     quota_exceeded: "quota_exceeded"

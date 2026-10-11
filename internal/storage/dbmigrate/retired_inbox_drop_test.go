@@ -63,6 +63,10 @@ func TestRetiredInboxDropRemovesOnlyOldTableAndGuard(t *testing.T) {
 			oldTable, guardFunction, dropReceipt, receipts)
 	}
 
+	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+		t.Fatalf("apply subsequent migrations before current schema validation: %v", err)
+	}
+
 	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err != nil {
 		t.Fatalf("schema after old table drop: %v", err)
 	}

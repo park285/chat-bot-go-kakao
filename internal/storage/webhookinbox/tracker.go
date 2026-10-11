@@ -10,6 +10,7 @@ import (
 const (
 	JobOutcomeFailed           workerpool.JobOutcome = "failed"
 	JobOutcomePermanentFailure workerpool.JobOutcome = "permanent"
+	JobOutcomeUnknown          workerpool.JobOutcome = "outcome_unknown"
 )
 
 type processingTrackerContextKey struct{}
@@ -67,6 +68,11 @@ func ReportProcessingFailure(ctx context.Context) {
 // ReportProcessingPermanentFailure는 같은 durable inbox 행을 재시도하면 안 되는 검증 실패를 기록한다.
 func ReportProcessingPermanentFailure(ctx context.Context) {
 	reportProcessingOutcome(ctx, JobOutcomePermanentFailure)
+}
+
+// ReportProcessingUnknown은 재시도로 부작용을 반복할 수 있는 처리를 수동 검토로 남긴다.
+func ReportProcessingUnknown(ctx context.Context) {
+	reportProcessingOutcome(ctx, JobOutcomeUnknown)
 }
 
 func reportProcessingOutcome(ctx context.Context, outcome workerpool.JobOutcome) {
@@ -156,6 +162,10 @@ func (t *processingTracker) completionLocked() (func(workerpool.JobOutcome), wor
 }
 
 func combineProcessingOutcome(current, next workerpool.JobOutcome) workerpool.JobOutcome {
+	if current == JobOutcomeUnknown || next == JobOutcomeUnknown {
+		return JobOutcomeUnknown
+	}
+
 	if next == "" || next == workerpool.JobOutcomeSuccess {
 		return current
 	}

@@ -2,6 +2,7 @@ package draw
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -38,29 +40,39 @@ func (r drawGenerationRequest) Prompt() string {
 	return r.prompt
 }
 
-func (s Controller) handleDrawRequest(ctx context.Context, meta *types.MessageContext, promptText string, request drawGenerationRequest) {
+func (s Controller) handleDrawRequest(ctx context.Context, meta *types.MessageContext, promptText string, request drawGenerationRequest) quota.DrawState {
 	result, err := s.generateDrawImage(ctx, request)
 	if err != nil {
-		s.handleDrawGenerationError(ctx, meta, err)
+		if errors.Is(err, ErrImageGenerationRefused) || errors.Is(err, ErrImageEditUnsupported) || errors.Is(err, ErrNoImageGenerated) {
+			s.handleDrawGenerationError(ctx, meta, err)
 
-		return
+			return quota.DrawFailed
+		}
+
+		s.logDrawGenerationError(meta, err)
+
+		return quota.DrawUnknown
 	}
 
-	if result == nil {
+	if result == nil || len(result.ImageData) == 0 {
 		s.sendDrawResult(ctx, meta, nil)
 
-		return
+		return quota.DrawFailed
 	}
 
 	if err := validateGeneratedDrawImage(result, defaultDrawStateLimits()); err != nil {
 		s.handleDrawGenerationError(ctx, meta, err)
 
-		return
+		return quota.DrawFailed
 	}
 
 	if s.sendDrawResult(ctx, meta, result) {
 		s.finalizeDraw(ctx, meta, promptText, result, request)
+
+		return quota.DrawHandoffCompleted
 	}
+
+	return quota.DrawUnknown
 }
 
 func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *types.MessageContext, promptText, systemInstruction string) (drawGenerationRequest, error) {

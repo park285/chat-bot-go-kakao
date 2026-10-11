@@ -16,7 +16,7 @@ import (
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-const testFileDeliverySent = "sent"
+const testFileDeliverySent = "handoff_completed"
 
 type fakeFileCapableClient struct {
 	*fakeIrisClient
@@ -187,22 +187,14 @@ func TestSendFileReplyConfirmedReportsAdmissionOutcome(t *testing.T) {
 			wantCalls: 1,
 		},
 		{
-			name: "conflict",
-			sendErr: &iris.HTTPError{
-				StatusCode: http.StatusConflict,
-				URL:        iris.PathReply,
-				Body:       `{"code":"CLIENT_REQUEST_ID_PAYLOAD_MISMATCH"}`,
-			},
+			name:      "conflict",
+			sendErr:   sdkCodedHTTPError(t, http.StatusConflict, iris.HTTPErrorCodeClientRequestIDPayloadMismatch),
 			want:      DeliveryConflict,
 			wantCalls: 1,
 		},
 		{
-			name: "known conflict code under service unavailable",
-			sendErr: &iris.HTTPError{
-				StatusCode: http.StatusServiceUnavailable,
-				URL:        iris.PathReply,
-				Body:       `{"code":"CLIENT_REQUEST_ID_PAYLOAD_MISMATCH"}`,
-			},
+			name:      "known conflict code under service unavailable",
+			sendErr:   sdkCodedHTTPError(t, http.StatusServiceUnavailable, iris.HTTPErrorCodeClientRequestIDPayloadMismatch),
 			want:      DeliveryUnknown,
 			wantError: true,
 			wantCalls: 2,

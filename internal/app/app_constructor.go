@@ -2,10 +2,10 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,13 +28,12 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	logger, logCloser, metrics := runtime.Logger, runtime.LogCloser, runtime.Metrics
 	traceShutdown, valkeyClient, writerGuard := runtime.TraceShutdown, runtime.ValkeyClient, runtime.WriterGuard
 
-	cleanups := []func(){func() { runtimekit.CloseRuntimeOnInitError(ctx, runtime, logger) }}
+	owned := &App{
+		cfg: cfg, logger: logger, logCloser: logCloser, metrics: metrics,
+		traceShutdown: traceShutdown, valkeyClient: valkeyClient, writerGuard: writerGuard,
+	}
 	fail := func(step string, err error) error {
-		for _, cleanup := range slices.Backward(cleanups) {
-			cleanup()
-		}
-
-		return fmt.Errorf("%s: %w", step, err)
+		return errors.Join(fmt.Errorf("%s: %w", step, err), owned.Close(context.WithoutCancel(ctx)))
 	}
 
 	bundle, err := prepareBotInit(ctx, cfg, logger, valkeyClient)
@@ -42,34 +41,37 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fail("prepare bot init", err)
 	}
 
-	cleanups = append(cleanups, bundle.closeOnInitFailure)
+	owned.sessionStore = bundle.sessionStore
+	owned.metadataPool = bundle.metadataPool
+	owned.quotaPool = bundle.quotaPool
 
 	botRuntime, err := buildBotRuntimeForApp(ctx, bundle.toBotBuildInput(cfg, logger, metrics, valkeyClient))
+
+	owned.botCloser = botRuntime.Service
+
+	if botRuntime.IrisClient != nil {
+		owned.irisClient = botRuntime.IrisClient
+	}
+
+	owned.analytics = botRuntime.Analytics
+
 	if err != nil {
 		return nil, fail("build bot service", err)
 	}
-
-	cleanups = append(cleanups, func() { closeBuiltBotOnInitError(ctx, logger, botRuntime) })
 
 	inboxRuntime, err := buildWebhookInboxRuntime(ctx, bundle.metadataPool, botRuntime.Handler, cfg, logger, botRuntime.Analytics, metrics)
 	if err != nil {
 		return nil, fail("build durable webhook inbox", err)
 	}
 
-	cleanups = append(cleanups, func() { //nolint:contextcheck // 기동 실패 unwind는 호출 ctx 취소와 무관하게 Close해야 한다.
-		if inboxRuntime != nil {
-			warnInitUnwindClose(logger, "webhook_inbox", inboxRuntime.CloseContext(context.Background()))
-		}
-	})
+	owned.webhookInbox = inboxRuntime
 
 	wh, err := buildIrisDurableWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, inboxRuntime)
 	if err != nil {
 		return nil, fail("create iris webhook handler", err)
 	}
 
-	cleanups = append(cleanups, func() { //nolint:contextcheck // 기동 실패 unwind는 호출 ctx 취소와 무관하게 Close해야 한다.
-		warnInitUnwindClose(logger, "iris_webhook_handler", wh.CloseContext(context.Background()))
-	})
+	owned.webhook = wh
 
 	bindWebhookSignatureDiagnostics(metrics, wh)
 
@@ -110,42 +112,26 @@ func newApp(
 	metadataPool *pgxpool.Pool,
 ) *App {
 	app := &App{
-		cfg:           cfg,
-		logger:        logger,
-		logCloser:     logCloser,
-		webhook:       wh,
-		webhookInbox:  webhookInbox,
-		botCloser:     botRuntime.Service,
-		analytics:     botRuntime.Analytics,
-		metrics:       metrics,
-		traceShutdown: traceShutdown,
-		startedAt:     time.Now().UTC(),
-		sessionStore:  sessionStore,
-		readyCache:    runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL),
-		irisClient:    botRuntime.IrisClient,
-		valkeyClient:  valkeyClient,
-		writerGuard:   writerGuard,
-		quotaPool:     quotaPool,
-		metadataPool:  metadataPool,
+		cfg:            cfg,
+		logger:         logger,
+		logCloser:      logCloser,
+		webhook:        wh,
+		webhookInbox:   webhookInbox,
+		botCloser:      botRuntime.Service,
+		analytics:      botRuntime.Analytics,
+		metrics:        metrics,
+		traceShutdown:  traceShutdown,
+		startedAt:      time.Now().UTC(),
+		sessionStore:   sessionStore,
+		sessionTargets: botRuntime.Service.SessionTargets(),
+		readyCache:     runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL),
+		irisClient:     botRuntime.IrisClient,
+		valkeyClient:   valkeyClient,
+		writerGuard:    writerGuard,
+		quotaPool:      quotaPool,
+		metadataPool:   metadataPool,
 	}
 	bindInboxDiagnostics(metrics, webhookInbox.Diagnostics)
 
 	return app
-}
-
-func warnInitUnwindClose(logger *slog.Logger, component string, err error) {
-	if err == nil || logger == nil {
-		return
-	}
-
-	logger.Warn("init_unwind_close_failed", slog.String("component", component), slog.Any("error", err))
-}
-
-func closeBuiltBotOnInitError(ctx context.Context, logger *slog.Logger, runtime builtBotRuntime) {
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-	defer cancel()
-
-	warnInitUnwindClose(logger, "bot_service", runtime.Service.CloseContext(cleanupCtx))
-	warnInitUnwindClose(logger, "iris_client", runtime.IrisClient.Close())
-	warnInitUnwindClose(logger, "analytics", runtime.Analytics.CloseContext(cleanupCtx))
 }

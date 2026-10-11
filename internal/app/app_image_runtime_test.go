@@ -62,8 +62,8 @@ func TestBuildQuotaEnforcer_DisabledLimitNeedsNoDatabase(t *testing.T) {
 		t.Fatalf("buildQuotaEnforcer() error = %v", err)
 	}
 
-	if enforcer != nil {
-		t.Fatalf("buildQuotaEnforcer() = %T, want nil for disabled quota", enforcer)
+	if enforcer == nil || enforcer.Limit() != 0 {
+		t.Fatalf("buildQuotaEnforcer() = %T, want durable operations with disabled quota", enforcer)
 	}
 }
 

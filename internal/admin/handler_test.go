@@ -224,7 +224,7 @@ func TestHandlerSessionResetFailsClosedWhenAuditAppendFails(t *testing.T) {
 	auditLog := &fakeAuditLog{appendErr: errors.New("sensitive backend detail")}
 	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, auditLog)
 
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1"}`))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1","userId":"user-1"}`))
 	req.Header.Set(HeaderAdminToken, "secret")
 	req.Header.Set(HeaderAdminUserID, testAdminID)
 	req.Header.Set("Content-Type", "application/json")

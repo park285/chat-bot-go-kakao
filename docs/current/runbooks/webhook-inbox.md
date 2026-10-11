@@ -6,13 +6,15 @@ Execution lane, persisted partition encoding, paid-work admission, timeout, draw
 
 `POST /webhook/iris` returns `200 OK` only after the decoded message is committed to PostgreSQL `iris_webhook_inbox`. A commit failure returns `503`, so Iris keeps its existing outbox retry contract. `X-Iris-Message-Id` is promoted into the canonical message payload and used as the unique idempotency key.
 
-The runtime uses shared-go `pgstore` for admission, claims, transitions, and bounded maintenance.
+The runtime uses shared-go `pgstore` for admission, claims, ordinary transitions, and terminal pruning.
+Bot-owned bounded recovery and stale transitions reconcile `draw_operations` in the same transaction
+before deciding whether an old inbox can complete.
 The common table has four states:
 
 - `pending`: waiting for the first attempt or a scheduled retry
 - `processing`: owned by a claim token and `lease_until`
 - `completed`: handling completed or the inbox age expired (`terminal_reason = 'inbox age exceeded'`)
-- `manual_review`: permanent failure, decode failure, or exhausted attempts; no automatic replay
+- `manual_review`: permanent failure, decode failure, exhausted attempts, or a durable draw with an unknown provider outcome; no automatic replay
 
 Public transition labels remain `succeeded`, `retry`, `dead`, and `stale`. The metadata side table
 `chatbot_webhook_inbox_metadata` stores trace context, failure detail, retry observation, and operational
@@ -22,6 +24,17 @@ it does not own claim eligibility. The core row owns status, identity, attempts,
 Claim 수는 managed inbox queue의 실제 빈 slot로 제한하므로 local pool 포화가 실행 attempt를 소비하지 않습니다. `ordering_key`는 `<room/thread digest>:<user/lane partition digest>`입니다. 기존 두 digest의 입력과 encoding은 보존합니다. user identity가 없으면 기존 canonical builder의 room/thread partition을 사용합니다. 구 schema의 NULL partition 활성 행은 전환 전에 drain하며 새 runtime은 구 테이블을 읽지 않습니다. Queue rejection remains retryable so a durably admitted command is not lost. The overload notice says the command will be retried automatically; `queueFullNoticeSuppressWindow` suppresses repeated notices while the same durable row is retried. Command timeout은 cancellation-independent cleanup context로 실패 안내 전송에 성공하면 terminal 처리하고, 안내 전송도 실패한 경우에만 retry합니다. `command.ask_timeout_ms`는 항상 `CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms` 이상이어야 합니다. `command.image_timeout_ms`는 `30s cumulative referenced image download + IMAGE_VISION_TIMEOUT + 15s execution margin` 이상이어야 하며 cancellation-independent cleanup은 별도 processing lease 예산으로 계산합니다. Shutdown/panic/cancellation은 retryable입니다. A processing lease must be strictly greater than the full lifetime after claim: inbox queue age and handler execution, followed by the longest child command/draw/summary queue and execution path, its reserved finalizer queue and cleanup, and inbox database settlement. Finalizer wait uses the configured capacity and concurrency; parent cancellation does not end managed child work. The committed test profile has a 1875000ms upper bound and a 1920000ms processing lease. These are fixture values, not evidence of the active production profile. Prepare the operating profile explicitly and validate it with `--check-worker-profile` before deployment; invalid values are rejected without substitution. Draw cleanup must also cover the cancellation-independent 3000ms quota release. Expired claims are changed to `retry` on the next consumer maintenance pass, including after restart.
 
 이 계약은 message loss를 막는 at-least-once 처리입니다. 외부 reply나 상태 변경이 성공한 뒤 core `completed` 기록 전에 process가 종료되면 lease recovery 후 같은 message가 다시 실행될 수 있습니다. 따라서 `message_id`와 downstream `ClientRequestID` idempotency를 유지해야 하며, 모든 side effect가 원자적으로 묶였다는 별도 증거 없이 end-to-end exactly-once로 표현하지 않습니다.
+
+Draw recovery does not depend on dispatching an over-age message back to its handler. Expired claim
+recovery, pending stale sweeps, and token-fenced stale submissions classify its durable receipt:
+`provider_started` becomes `outcome_unknown`/`manual_review`; existing unknown remains manual review;
+known handoff/failure completes; an expired unattempted reservation is released/refunded once.
+The existing age and attempt policy still applies to safe unattempted work. Live or contended draw
+claims are not overwritten. Reconciliation progress counts matched operations, not grouped quota
+refund rows, so a full batch continues within the existing maintenance budget.
+
+Resolving an inbox manually does not authorize replaying or deleting its unknown draw receipt.
+The receipt has its own retention contract; the inbox payload and identity retain the policy below.
 
 Terminal transitions (`completed`, `manual_review`) immediately replace `payload` with an empty JSON object. The row keeps only the idempotency identity and operational state needed to reject duplicate delivery and diagnose lifecycle state; retryable rows retain the payload until they reach a terminal state.
 
@@ -172,4 +185,4 @@ COMMIT;
 
 Shutdown order is ingress, admission, maintenance loops, inbox consumer, command/draw/summary/capture pools, compaction, then Iris/DB/Valkey/telemetry resources. `HTTP_SHUTDOWN_TIMEOUT` is HTTP-owned; the worker shutdown budget is owned only by `webhook_inbox.settings.shutdown_timeout_ms` in `STACK_WORKER_PROFILE_FILE`. Queued jobs are finalized and in-flight jobs are canceled before PostgreSQL closes. Signal cancellation뿐 아니라 listener failure와 writer-guard loss도 동일한 staged shutdown을 실행합니다.
 
-Do not manually change `processing` rows during an ordinary restart. The lease recovery pass requeues abandoned claims. Manual row mutation, deployment, restart, and static-secret changes require their normal separate approval and owning ops-skill route.
+Do not manually change `processing` rows during an ordinary restart. Lease recovery applies the draw-aware classification above before requeueing safe abandoned claims. Manual row mutation, deployment, restart, and static-secret changes require their normal separate approval and owning ops-skill route.

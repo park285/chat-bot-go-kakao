@@ -20,10 +20,10 @@ func TestConfirmedImageReplySender_PollsUntilDelivered(t *testing.T) {
 	t.Parallel()
 
 	runConfirmedImageReplySenderTest(t, "req-1", func(call int) iris.ReplyStatusSnapshot {
-		replyState := "pending"
+		replyState := "queued"
 
 		if call > 1 {
-			replyState = "delivered"
+			replyState = "handoff_completed"
 		}
 
 		return iris.ReplyStatusSnapshot{
@@ -99,7 +99,7 @@ func TestConfirmedImageReplySenderPreservesMIMEType(t *testing.T) {
 
 		writeConfirmedImageReplyJSON(t, w, iris.ReplyAcceptedResponse{
 			Success:   true,
-			Delivery:  "sent",
+			Delivery:  "handoff_completed",
 			RequestID: "req-mp4",
 			Room:      captureTestRoomID,
 			Type:      testReplyTypeImage,
@@ -125,7 +125,7 @@ func TestConfirmedImageReplySenderPreservesMIMEType(t *testing.T) {
 	assert.Equal(t, "video/mp4", gotPartContentType)
 }
 
-func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *testing.T) {
+func TestConfirmedImageReplySenderRejectsOmittedAcceptedDefaults(t *testing.T) {
 	t.Parallel()
 
 	state := &confirmedImageReplyServerState{}
@@ -172,9 +172,9 @@ func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *test
 		ImageData:       []byte("base64data"),
 	})
 
-	require.NoError(t, err)
+	require.Error(t, err)
 	assert.Equal(t, 1, state.postCount)
-	assert.Equal(t, 1, state.statusCount)
+	assert.Equal(t, 0, state.statusCount)
 }
 
 func TestConfirmedImageReplySender_TreatsPreparingStateAsPending(t *testing.T) {

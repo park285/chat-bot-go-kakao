@@ -45,3 +45,24 @@ func TestRunClosesWorkersAfterListenerFailure(t *testing.T) {
 		t.Fatal("worker closer was not called after listener failure")
 	}
 }
+
+func TestRunEarlyFailureDrainsBeforeClosingDependencies(t *testing.T) {
+	for _, transport := range []string{"", "h3"} {
+		t.Run(transport, func(t *testing.T) {
+			worker := &trackingBotCloser{}
+			client := &trackingAppIrisClient{}
+			app := &App{
+				cfg:    &config.Config{HTTPTransports: []string{transport}, HTTPShutdownTimeout: time.Second, WorkerShutdownTimeout: time.Second},
+				logger: slog.New(slog.DiscardHandler), botCloser: worker, irisClient: client,
+			}
+
+			if err := app.Run(t.Context()); err == nil {
+				t.Fatal("expected early configuration failure")
+			}
+
+			if !worker.closed.Load() || !client.closed.Load() {
+				t.Fatal("early failure did not close workers and dependencies")
+			}
+		})
+	}
+}

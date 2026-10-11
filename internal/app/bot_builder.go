@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
@@ -17,33 +16,28 @@ import (
 func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRuntime, resultErr error) {
 	if in.QuotaPool != nil {
 		in.Analytics = analytics.NewRepository(in.QuotaPool, in.Logger)
+		result.Analytics = in.Analytics
+
 		if err := in.Analytics.Start(); err != nil {
-			return builtBotRuntime{}, fmt.Errorf("start analytics: %w", err)
+			return result, fmt.Errorf("start analytics: %w", err)
 		}
-
-		defer func() {
-			if resultErr != nil {
-				cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-				defer cancel()
-
-				warnInitUnwindClose(in.Logger, "analytics", in.Analytics.CloseContext(cleanupCtx))
-			}
-		}()
 	}
 
 	clients, err := buildBoundaryClients(ctx, in)
 	if err != nil {
-		return builtBotRuntime{}, fmt.Errorf("build boundary clients: %w", err)
+		return result, fmt.Errorf("build boundary clients: %w", err)
 	}
+
+	result.IrisClient = clients.IrisClient
 
 	replies, err := buildReplyRuntime(in, clients.IrisClient)
 	if err != nil {
-		return builtBotRuntime{}, fmt.Errorf("build reply runtime: %w", err)
+		return result, fmt.Errorf("build reply runtime: %w", err)
 	}
 
 	images, err := buildImageRuntime(ctx, in, clients.CLIProxyClient)
 	if err != nil {
-		return builtBotRuntime{}, fmt.Errorf("build image runtime: %w", err)
+		return result, fmt.Errorf("build image runtime: %w", err)
 	}
 
 	adminRuntime := buildAdminRuntime(in, clients.IrisClient)
@@ -55,7 +49,7 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRun
 		Admin:    adminRuntime,
 	})
 	if err != nil {
-		return builtBotRuntime{}, fmt.Errorf("build bot core: %w", err)
+		return result, fmt.Errorf("build bot core: %w", err)
 	}
 
 	return builtBotRuntime{
@@ -67,8 +61,7 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRun
 }
 
 func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
-	// 질문 답변과 memoryv2 patch는 structured output 한 경로만 쓴다. 이를 지원하지 않는 provider는 structured output을
-	// 끄고 계속하지 않고 기동을 거절한다(DEC-20260926-chatbotgo-rollout-flags-retirement).
+	// 질문 답변과 memoryv2 patch에 필요한 structured output을 지원하지 않으면 기동을 거절한다.
 	if err := requireStructuredOutputProvider(deps.Boundary.Generator); err != nil {
 		return nil, fmt.Errorf("chat provider %q model %q: %w", in.Cfg.ChatProvider, in.Cfg.CLIProxyModel, err)
 	}

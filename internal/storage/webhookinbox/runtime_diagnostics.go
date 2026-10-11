@@ -118,7 +118,7 @@ func (r *Runtime) recordFinalize(outcome workerpool.JobOutcome, transition Trans
 
 	if err != nil {
 		switch outcome {
-		case workerpool.JobOutcomeSuccess, workerpool.JobOutcomeTimeout, workerpool.JobOutcomeCanceled, workerpool.JobOutcomePanic:
+		case workerpool.JobOutcomeSuccess, workerpool.JobOutcomeTimeout, workerpool.JobOutcomeCanceled, workerpool.JobOutcomePanic, JobOutcomeUnknown:
 			r.workerTotals.RecordAttempt(workercontract.AttemptOutcomeUnknown)
 		case workerpool.JobOutcomeRejected, workerpool.JobOutcomeStale, workerpool.JobOutcomeShutdown:
 		}
@@ -135,6 +135,8 @@ func (r *Runtime) recordFinalize(outcome workerpool.JobOutcome, transition Trans
 		r.workerTotals.RecordAttempt(workercontract.AttemptCanceled)
 	case workerpool.JobOutcomePanic:
 		r.workerTotals.RecordAttempt(workercontract.AttemptPanic)
+	case JobOutcomeUnknown:
+		r.workerTotals.RecordAttempt(workercontract.AttemptOutcomeUnknown)
 	case workerpool.JobOutcomeStale:
 		r.workerTotals.RecordDiscard(workercontract.DiscardStale)
 	case workerpool.JobOutcomeShutdown:
@@ -187,17 +189,27 @@ func (r *Runtime) recordDecodeFailures(rowIDs []int64) {
 	r.deadReasons[DeadReasonDecodeFailure] += uint64(len(rowIDs))
 }
 
-func (r *Runtime) recordRecovery(recovery RecoveryResult) {
-	if recovery.Dead > 0 {
-		r.logger.Warn(
-			"webhook_inbox_dead_letter",
-			slog.String("reason", string(DeadReasonMaxAttempts)),
-			slog.String("source", "lease_recovery"),
-			slog.Int64("rows", recovery.Dead),
-		)
+func (r *Runtime) recordRecovery(recovery RecoveryResult, source string) {
+	maxAttempts := recovery.Dead - recovery.Unknown
+
+	for _, entry := range [...]struct {
+		reason DeadReason
+		count  int64
+	}{
+		{DeadReasonMaxAttempts, maxAttempts},
+		{DeadReasonUnknown, recovery.Unknown},
+	} {
+		if entry.count > 0 {
+			r.logger.Warn(
+				"webhook_inbox_dead_letter",
+				slog.String("reason", string(entry.reason)),
+				slog.String("source", source),
+				slog.Int64("rows", entry.count),
+			)
+		}
 	}
 
-	if recovery.Retried <= 0 && recovery.Dead <= 0 {
+	if recovery.count() <= 0 {
 		return
 	}
 
@@ -210,19 +222,23 @@ func (r *Runtime) recordRecovery(recovery RecoveryResult) {
 
 	if recovery.Dead > 0 {
 		r.transitions[TransitionDead] += uint64(recovery.Dead)
-		r.deadReasons[DeadReasonMaxAttempts] += uint64(recovery.Dead)
+
+		if maxAttempts > 0 {
+			r.deadReasons[DeadReasonMaxAttempts] += uint64(maxAttempts)
+		}
+
+		if recovery.Unknown > 0 {
+			r.deadReasons[DeadReasonUnknown] += uint64(recovery.Unknown)
+		}
 	}
-}
 
-func (r *Runtime) recordStaleSweep(swept int64) {
-	if swept <= 0 {
-		return
+	if recovery.Completed > 0 {
+		r.transitions[TransitionSucceeded] += uint64(recovery.Completed)
 	}
 
-	r.snapshotMu.Lock()
-	defer r.snapshotMu.Unlock()
-
-	r.transitions[TransitionStale] += uint64(swept)
+	if recovery.Stale > 0 {
+		r.transitions[TransitionStale] += uint64(recovery.Stale)
+	}
 }
 
 func classifyTransitionFailure(err error) TransitionKind {

@@ -157,8 +157,8 @@ func (s *fakeStore) RecoverExpiredClaims(context.Context, time.Time, int, int) (
 	return RecoveryResult{}, nil
 }
 
-func (s *fakeStore) MarkStaleBefore(context.Context, time.Time, int) (int64, error) {
-	return 0, nil
+func (s *fakeStore) MarkStaleBefore(context.Context, time.Time, int) (RecoveryResult, error) {
+	return RecoveryResult{}, nil
 }
 
 func (s *fakeStore) PruneTerminalBefore(context.Context, time.Time, int) (int64, error) {
@@ -226,8 +226,8 @@ func (s *deadlineMaintenanceStore) RecoverExpiredClaims(ctx context.Context, _ t
 	return RecoveryResult{}, fmt.Errorf("recover expired claims: %w", s.wait(ctx))
 }
 
-func (s *deadlineMaintenanceStore) MarkStaleBefore(ctx context.Context, _ time.Time, _ int) (int64, error) {
-	return 0, fmt.Errorf("mark stale rows: %w", s.wait(ctx))
+func (s *deadlineMaintenanceStore) MarkStaleBefore(ctx context.Context, _ time.Time, _ int) (RecoveryResult, error) {
+	return RecoveryResult{}, fmt.Errorf("mark stale rows: %w", s.wait(ctx))
 }
 
 func (s *deadlineMaintenanceStore) PruneTerminalBefore(ctx context.Context, _ time.Time, _ int) (int64, error) {
@@ -267,12 +267,12 @@ func (s *saturatedMaintenanceStore) RecoverExpiredClaims(
 	return RecoveryResult{Retried: int64(limit)}, nil
 }
 
-func (s *saturatedMaintenanceStore) MarkStaleBefore(_ context.Context, _ time.Time, limit int) (int64, error) {
+func (s *saturatedMaintenanceStore) MarkStaleBefore(_ context.Context, _ time.Time, limit int) (RecoveryResult, error) {
 	s.staleCalls++
 
 	s.staleLimits = append(s.staleLimits, limit)
 
-	return int64(limit), nil
+	return RecoveryResult{Stale: int64(limit)}, nil
 }
 
 func TestRuntimeMaintenancePassIsBoundedAndAccountsEveryBatch(t *testing.T) {
