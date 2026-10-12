@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 . "${SCRIPT_DIR}/python-runtime.sh"
 repo_python_init
-GOVULNCHECK_VERSION="v1.8.0"
+GOVULNCHECK_VERSION="v1.9.0"
 DEFAULT_DB_TEST_IMAGE="postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873"
 source "${ROOT_DIR}/scripts/ci/lib/nilaway.sh"
 

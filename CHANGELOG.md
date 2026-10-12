@@ -7,6 +7,8 @@
 
 ## 미출시
 
+- CI Python을 CPython 3.15.0과 uv 0.13.0(runner 최소 버전·GitHub bootstrap)으로, govulncheck를 v1.9.0으로 갱신했습니다.
+
 ## v7.0.0 - 2026-10-11
 
 - **관리 세션:** HTTP 관리자·adminchat·사용자 reset을 기존 관리형 session resolver와 owner/mutation 잠금으로 통일했습니다. `roomId`·`userId`는 필수이며 조회로 세션을 생성하지 않습니다. raw composite key와 owner 없는 구형 요청 경로는 제거했습니다.
