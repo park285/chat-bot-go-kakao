@@ -123,10 +123,6 @@ def normalize_table(name: str) -> str:
     return name.split(".")[-1].strip('"').lower()
 
 
-def should_skip_dir(path: Path, root: Path) -> bool:
-    return any(part in EXCLUDED_DIRS for part in path.relative_to(root).parts)
-
-
 def migration_files(root: Path) -> list[Path]:
     migrations_dir = root / "scripts" / "migrations"
     if not migrations_dir.is_dir():
@@ -136,10 +132,15 @@ def migration_files(root: Path) -> list[Path]:
 
 def query_asset_files(root: Path) -> list[Path]:
     result: list[Path] = []
-    for path in root.glob("**/queries/*.sql"):
-        if not path.is_file() or should_skip_dir(path.parent, root):
+    for directory, dirs, files in root.walk():
+        dirs[:] = [name for name in dirs if name not in EXCLUDED_DIRS]
+        if directory.name != "queries":
             continue
-        result.append(path)
+        result.extend(
+            directory / name
+            for name in files
+            if name.endswith(".sql") and (directory / name).is_file()
+        )
     return sorted(result)
 
 

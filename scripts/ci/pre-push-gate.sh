@@ -77,117 +77,85 @@ RACE_DB_PARTITION=()
 RACE_NON_DB_PARTITION=()
 
 compute_test_partition() {
-  local module dbtest_pkg all_list testdep_list envfile_list pkg files grep_status
-  local -a all_pkgs dbdep_pkgs envdep_pkgs union_pkgs missing_pkgs
+  local partitions kind package
+  # 한 번의 test graph에서 DB 의존과 테스트 파일을 함께 읽는다. 목록/분류 실패는 전파한다.
+  if ! partitions="$(go list -test -json=ImportPath,ForTest,Module,Dir,TestGoFiles,XTestGoFiles,Deps ./... | "${CI_PYTHON_BIN}" -c '
+import json
+import sys
+from pathlib import Path
 
-  module="$(go list -m)"
-  if [[ -z "${module}" ]]; then
-    echo "[pre-push] test partition: cannot resolve module path" >&2
-    exit 1
-  fi
-  dbtest_pkg="${module}/internal/testsupport/dbtest"
+source = sys.stdin.read()
+decoder = json.JSONDecoder()
+packages = []
+position = 0
+while position < len(source):
+    if source[position].isspace():
+        position += 1
+        continue
+    package, position = decoder.raw_decode(source, position)
+    packages.append(package)
 
-  # go list 실패는 process substitution 안에서는 전파되지 않아 부분 출력이 오분류를 만든다.
-  # 목록화는 먼저 실패를 확정한 뒤에만 진행한다.
-  if ! all_list="$(go list ./...)"; then
-    echo "[pre-push] test partition: go list ./... failed" >&2
-    exit 1
-  fi
-  mapfile -t all_pkgs < <(printf '%s\n' "${all_list}" | sort -u)
-  if ((${#all_pkgs[@]} == 0)); then
-    echo "[pre-push] test partition: go list ./... produced no packages" >&2
-    exit 1
-  fi
-
-  # (a) 테스트 바이너리의 전이 의존에 dbtest 하니스가 들어간 패키지.
-  if ! testdep_list="$(go list -test -f '{{.ImportPath}}|{{join .Deps " "}}' ./...)"; then
-    echo "[pre-push] test partition: go list -test failed; the DB set cannot be derived" >&2
-    exit 1
-  fi
-  mapfile -t dbdep_pkgs < <(
-    printf '%s\n' "${testdep_list}" |
-      awk -F'|' -v harness="${dbtest_pkg}" '
-        $1 ~ /\.test$/ {
-          n = split($2, deps, " ")
-          for (i = 1; i <= n; i++) {
-            if (deps[i] == harness) { sub(/\.test$/, "", $1); print $1; break }
-          }
-        }' | sort -u
-  )
-
-  # (b) 하니스를 거치지 않고 TEST_DATABASE_URL을 직접 읽는 테스트 패키지.
-  if ! envfile_list="$(go list -f '{{$d := .Dir}}{{.ImportPath}}{{range .TestGoFiles}} {{$d}}/{{.}}{{end}}{{range .XTestGoFiles}} {{$d}}/{{.}}{{end}}' ./...)"; then
-    echo "[pre-push] test partition: go list test-file enumeration failed" >&2
-    exit 1
-  fi
-  envdep_pkgs=()
-  while read -r pkg files; do
-    [[ -n "${files}" ]] || continue
-    grep_status=0
-    # shellcheck disable=SC2086 # go list가 만든 공백 구분 목록을 인자로 펼친다.
-    grep -q -- 'TEST_DATABASE_URL' ${files} || grep_status=$?
-    if (( grep_status == 0 )); then
-      envdep_pkgs+=("${pkg}")
-    elif (( grep_status > 1 )); then
-      echo "[pre-push] test partition: grep failed scanning ${pkg} test files (exit ${grep_status})" >&2
-      exit 1
-    fi
-  done <<<"${envfile_list}"
-
-  mapfile -t union_pkgs < <(printf '%s\n' "${dbdep_pkgs[@]}" "${envdep_pkgs[@]}" | sed '/^$/d' | sort -u)
-  if ((${#union_pkgs[@]} == 0)); then
-    echo "[pre-push] test partition: DB set is empty; the derivation is broken" >&2
-    exit 1
-  fi
-
-  mapfile -t missing_pkgs < <(comm -23 <(printf '%s\n' "${union_pkgs[@]}") <(printf '%s\n' "${all_pkgs[@]}"))
-  if ((${#missing_pkgs[@]} > 0)); then
-    printf '[pre-push] test partition: DB set has packages absent from go list ./...: %s\n' "${missing_pkgs[*]}" >&2
-    exit 1
-  fi
-
-  DB_TEST_PARTITION=("${union_pkgs[@]}")
-  mapfile -t NON_DB_TEST_PARTITION < <(comm -23 <(printf '%s\n' "${all_pkgs[@]}") <(printf '%s\n' "${union_pkgs[@]}"))
-
-  if ((${#DB_TEST_PARTITION[@]} + ${#NON_DB_TEST_PARTITION[@]} != ${#all_pkgs[@]})); then
-    echo "[pre-push] test partition: ${#DB_TEST_PARTITION[@]} + ${#NON_DB_TEST_PARTITION[@]} != ${#all_pkgs[@]}" >&2
-    exit 1
-  fi
-
-  printf '[pre-push] test partition: %d DB-serialized, %d parallel, %d total\n' \
-    "${#DB_TEST_PARTITION[@]}" "${#NON_DB_TEST_PARTITION[@]}" "${#all_pkgs[@]}"
+regular = {
+    package["ImportPath"]: package
+    for package in packages
+    if not package.get("ForTest") and not package["ImportPath"].endswith(".test")
 }
+modules = {package["Module"]["Path"] for package in regular.values()}
+if not regular or len(modules) != 1:
+    raise SystemExit("test partition: expected packages from one module")
+module = modules.pop()
+harness = module + "/internal/testsupport/dbtest"
+database = {
+    package["ImportPath"].removesuffix(".test")
+    for package in packages
+    if package["ImportPath"].endswith(".test")
+    and any(dependency.split(" [", 1)[0] == harness for dependency in package.get("Deps", []))
+}
+for name, package in regular.items():
+    test_files = package.get("TestGoFiles", []) + package.get("XTestGoFiles", [])
+    if any(b"TEST_DATABASE_URL" in (Path(package["Dir"]) / filename).read_bytes() for filename in test_files):
+        database.add(name)
+if not database or database - regular.keys():
+    raise SystemExit("test partition: DB packages are empty or outside the module inventory")
 
-partition_race_scope() {
-  local scope_list
-  local -a scope_pkgs
+def within(name, relative):
+    prefix = module + "/" + relative
+    return name == prefix or name.startswith(prefix + "/")
 
-  if ((${#DB_TEST_PARTITION[@]} == 0)); then
-    echo "[pre-push] race partition: compute_test_partition must run first" >&2
-    exit 1
+session = {name for name in regular if within(name, "internal/session")}
+race = {
+    name for name in regular
+    if any(within(name, root) for root in (
+        "internal/bot", "internal/config", "internal/cliproxy", "internal/storage/webhookinbox"
+    ))
+}
+if not session or not database & race:
+    raise SystemExit("test partition: session or DB-backed race scope is empty")
+for name in sorted(regular):
+    if name in session:
+        continue
+    if name in race:
+        kind = "RACE_DB_PARTITION" if name in database else "RACE_NON_DB_PARTITION"
+    else:
+        kind = "DB_TEST_PARTITION" if name in database else "NON_DB_TEST_PARTITION"
+    print(kind, name)
+print(f"[pre-push] test partition: {len(database)} DB-serialized, "
+      f"{len(regular) - len(database)} parallel, {len(regular)} total; "
+      f"{len(session)} session packages run by build-go-binaries.sh", file=sys.stderr)
+')"; then
+    echo "[pre-push] test package enumeration or partition failed" >&2
+    return 1
   fi
 
-  if ! scope_list="$(go list "$@")"; then
-    printf '[pre-push] race partition: go list failed for scope %s\n' "$*" >&2
-    exit 1
-  fi
-  mapfile -t scope_pkgs < <(printf '%s\n' "${scope_list}" | sort -u)
-  if ((${#scope_pkgs[@]} == 0)); then
-    printf '[pre-push] race partition: no packages matched %s\n' "$*" >&2
-    exit 1
-  fi
-
-  mapfile -t RACE_DB_PARTITION < <(comm -12 <(printf '%s\n' "${scope_pkgs[@]}") <(printf '%s\n' "${DB_TEST_PARTITION[@]}"))
-  mapfile -t RACE_NON_DB_PARTITION < <(comm -23 <(printf '%s\n' "${scope_pkgs[@]}") <(printf '%s\n' "${DB_TEST_PARTITION[@]}"))
-
-  if ((${#RACE_DB_PARTITION[@]} + ${#RACE_NON_DB_PARTITION[@]} != ${#scope_pkgs[@]})); then
-    echo "[pre-push] race partition: ${#RACE_DB_PARTITION[@]} + ${#RACE_NON_DB_PARTITION[@]} != ${#scope_pkgs[@]}" >&2
-    exit 1
-  fi
-  if ((${#RACE_DB_PARTITION[@]} == 0)); then
-    echo "[pre-push] race partition: DB-backed race packages disappeared from the scope" >&2
-    exit 1
-  fi
+  while read -r kind package; do
+    case "$kind" in
+      DB_TEST_PARTITION) DB_TEST_PARTITION+=("$package") ;;
+      NON_DB_TEST_PARTITION) NON_DB_TEST_PARTITION+=("$package") ;;
+      RACE_DB_PARTITION) RACE_DB_PARTITION+=("$package") ;;
+      RACE_NON_DB_PARTITION) RACE_NON_DB_PARTITION+=("$package") ;;
+      *) echo "[pre-push] unknown test partition: $kind" >&2; return 1 ;;
+    esac
+  done <<<"${partitions}"
 }
 
 while IFS= read -r script; do
@@ -207,23 +175,6 @@ provision_db_for_tests
 ./scripts/build-go-binaries.sh
 
 compute_test_partition
-
-# execution partition·timeout 회귀는 실제 claim SQL과 worker 경합을 포함하므로
-# 동일한 disposable DB에서 관련 패키지의 race suite까지 강제한다.
-partition_race_scope \
-  ./internal/bot/... \
-  ./internal/config/... \
-  ./internal/cliproxy/... \
-  ./internal/storage/webhookinbox/...
-
-# 빌드의 session race와 아래 race suite가 실행하는 패키지를 일반 실행에서는 뺀다.
-if ! session_pkgs="$(go list ./internal/session/...)"; then
-  echo "[pre-push] session test scope: go list failed" >&2
-  exit 1
-fi
-mapfile -t raced_pkgs < <(printf '%s\n' "${RACE_DB_PARTITION[@]}" "${RACE_NON_DB_PARTITION[@]}" "${session_pkgs}" | sort -u)
-mapfile -t DB_TEST_PARTITION < <(comm -23 <(printf '%s\n' "${DB_TEST_PARTITION[@]}") <(printf '%s\n' "${raced_pkgs[@]}"))
-mapfile -t NON_DB_TEST_PARTITION < <(comm -23 <(printf '%s\n' "${NON_DB_TEST_PARTITION[@]}") <(printf '%s\n' "${raced_pkgs[@]}"))
 
 # DB 패키지는 하나의 disposable DB를 공유하므로 직렬화하고, 나머지는 기본 병렬도로 돈다.
 echo "[pre-push] go test -count=1 -p=1 (DB set, ${#DB_TEST_PARTITION[@]} pkgs)"

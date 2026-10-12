@@ -11,9 +11,8 @@ import (
 	"github.com/park285/shared-go/v2/pkg/irisdurable"
 )
 
-// ErrReplyClientRequestIDRequired는 canonical message identity가 없어 clientRequestId를 만들 수 없는 reply를
-// 전송 전에 거절한 결과다. Iris admission dedup 없이 보내면 lease 재처리에서 중복 발화가 되므로
-// 식별자 합성 폴백 대신 거절로 드러낸다(stack-audit 2026-09-26 T17).
+// ErrReplyClientRequestIDRequired는 canonical identity가 없는 reply의 전송 거절 결과다.
+// Iris admission dedup 없이 보내면 lease 재처리에서 중복 발화가 생긴다.
 var ErrReplyClientRequestIDRequired = errors.New("iris reply clientRequestId is required; canonical message identity is missing")
 
 type ReplySendOptions struct {

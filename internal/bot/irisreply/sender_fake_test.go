@@ -45,8 +45,7 @@ func (f *fakeIrisClient) SendMultipleImages(context.Context, string, [][]byte, .
 	return nil, errFakeIrisImageSend
 }
 
-// irisreply는 Iris 네이티브 Markdown을 보내지 않는다. Markdown 답변은 평문으로 렌더링해 일반 텍스트로 보낸다
-// (DEC-20260926-chatbotgo-rollout-flags-retirement). 이 메서드는 Client 계약을 채우기 위해서만 있다.
+// 네이티브 Markdown은 사용하지 않지만 Client 인터페이스를 구현해야 한다.
 func (f *fakeIrisClient) SendMarkdown(context.Context, string, string, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
 	return nil, errFakeIrisMarkdownSend
 }

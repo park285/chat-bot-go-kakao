@@ -50,8 +50,7 @@ func prepareQuestionAnswerOutput(
 	commandKind parse.CommandKind,
 	completion cliproxy.CompletionResult,
 ) (answerOutput, error) {
-	// 질문 답변은 structured output 한 경로만 쓴다. 원문 답변 경로와 PROMPTS_STRUCTURED_OUTPUTS는
-	// DEC-20260926-chatbotgo-rollout-flags-retirement로 삭제했다.
+	// 질문 답변은 structured output으로 생성한다.
 	parsed, err := botresponse.Parse(completion.Text)
 	if err != nil {
 		logStructuredOutputFallback(ctx, s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputParseFailed, err)

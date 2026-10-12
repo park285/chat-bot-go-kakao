@@ -37,9 +37,7 @@ func imageReplyRequestID(meta *types.MessageContext, payload string) string {
 	return strings.Join(parts, ":")
 }
 
-// replyDedupSeed는 draw 이미지 reply의 dedup seed로 canonical message ID만 쓴다. 값이 없으면 빈 seed이고,
-// 빈 clientRequestId는 전송 경계(image.SendWithClientRequestIDReissue)에서 거절된다. 이전의 chatLogID와
-// room·user·thread 합성("fb") 폴백은 stack-audit 2026-09-26(T17)에서 삭제했다.
+// replyDedupSeed는 canonical message ID만 쓴다. 값이 없으면 빈 seed를 반환하고 전송 경계가 거절한다.
 func replyDedupSeed(meta *types.MessageContext) string {
 	return strings.TrimSpace(meta.CanonicalMessageID)
 }

@@ -126,8 +126,7 @@ func TestValidateServiceOptionsRejectsTypedNilMediaClient(t *testing.T) {
 	}
 }
 
-// TestValidateServiceOptionsRequiresStructuredOutputAssets는 질문 답변의 유일한 경로인 structured output의 schema와
-// renderer가 flag 없이 항상 필수인지 고정한다(DEC-20260926-chatbotgo-rollout-flags-retirement).
+// 질문 답변에는 structured output schema와 renderer가 항상 필요하다.
 func TestValidateServiceOptionsRequiresStructuredOutputAssets(t *testing.T) {
 	t.Parallel()
 

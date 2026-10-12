@@ -80,9 +80,7 @@ type ArtifactItem struct {
 	Value string `json:"value"`
 }
 
-// StateMeta는 CommitCompaction이 meta hash에 쓰는 필드만 담는다. 쓰는 곳 없이 읽기만 하던
-// schema_version·merge_version·renderer_version·migration_state는 stack-audit T11에서 삭제했고,
-// 이전 버전이 남긴 hash 필드는 세션 TTL(기본 24h)이 지나면 사라진다.
+// StateMeta는 CommitCompaction이 meta hash에 쓰는 필드만 담는다.
 type StateMeta struct {
 	SummaryVersion          int64     `json:"summary_version"`
 	SegmentSeq              int64     `json:"segment_seq"`

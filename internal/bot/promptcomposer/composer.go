@@ -39,8 +39,7 @@ const (
 	promptTimeContextLayout = "2006-01-02 15:04"
 )
 
-// NewStructuredComposer는 질문 답변의 유일한 경로인 structured output 프롬프트를 조립한다. 비구조 프롬프트 경로는
-// DEC-20260926-chatbotgo-rollout-flags-retirement로 삭제했다.
+// NewStructuredComposer는 질문 답변용 structured output 프롬프트를 조립한다.
 func NewStructuredComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard Guard, logger *slog.Logger) *Composer {
 	return &Composer{prompts: prompts, userTemplates: userTemplates, guard: guard, logger: logger}
 }

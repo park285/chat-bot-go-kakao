@@ -14,9 +14,6 @@ import (
 	"testing"
 )
 
-// 이 게이트가 잡지 못하는 형태(리뷰에서 재확인되면 여기에 추가하라):
-//   - 런타임에 조합되는 key(fmt.Sprintf, 변수 연결). 정적으로 값이 없어 unresolved로 남는다.
-//   - 금지 key가 아닌 이름으로 나가는 식별자. bannedLogAttrKeys에 이름을 추가해야 잡힌다.
 const (
 	bannedNicknameReason = "Kakao 닉네임은 어떤 key로도 로그에 실을 수 없다"
 
@@ -97,8 +94,7 @@ func moduleRoot(t *testing.T) string {
 	}
 }
 
-// rel은 io/fs 경로라 항상 "/" 구분자다. 구분자를 요구하지 않으면 장차 internal/sessionstore
-// 같은 형제 디렉터리가 internal/session 스코프에 딸려 들어간다.
+// 경로 구분자까지 비교하여 이름이 비슷한 형제 디렉터리를 제외한다.
 func matchesPathScope(rel, prefix string) bool {
 	return rel == prefix || strings.HasPrefix(rel, prefix+"/")
 }
@@ -159,6 +155,15 @@ func scanSource(t *testing.T, rel, source string) scannedSource {
 
 		scanned.kinds = append(scanned.kinds, attrKeyKindSite{path: rel, line: line, key: key.key, kind: key.kind})
 
+		if strings.HasSuffix(key.key, "_ref") && !key.hashed && !preHashedRefAttrValueAllowList[rel][key.key] {
+			scanned.violations = append(scanned.violations, logAttrViolation{
+				path: rel,
+				line: line,
+				key:  key.key,
+				why:  "*_ref attr의 값은 privacylog.Ref로 해시해야 한다; 이미 해시된 값은 preHashedRefAttrValueAllowList에 파일과 key를 명시하라",
+			})
+		}
+
 		why, banned := bannedLogAttrReason(rel, key.key)
 		if !banned {
 			continue
@@ -178,63 +183,8 @@ func scanSource(t *testing.T, rel, source string) scannedSource {
 	return scanned
 }
 
-// 호출자가 이미 해시한 값을 파라미터·구조체 필드·지역 헬퍼로 받는 자리는 값 표현식만으로
-// 판정할 수 없다. 파일과 key를 못박아 그 예외가 조용히 늘어나지 않게 한다.
+// 호출자가 이미 해시한 값은 파일과 key를 명시한 경우에만 허용한다.
 var preHashedRefAttrValueAllowList = map[string]map[string]bool{}
-
-// key 이름만 보는 게이트는 sid_ref의 값이 privacylog.Ref(sid)에서 raw sid로 바뀌어도
-// 통과한다. *_ref는 "해시된 값"이라는 계약이므로 값 표현식까지 확인해야 회귀가 잡힌다.
-func scanSourceForUnhashedRefAttrs(t *testing.T, rel, source string) []logAttrViolation {
-	t.Helper()
-
-	fset := token.NewFileSet()
-
-	parsed, err := parser.ParseFile(fset, rel, source, parser.SkipObjectResolution)
-	if err != nil {
-		t.Fatalf("ParseFile(%s) error = %v", rel, err)
-	}
-
-	violations := make([]logAttrViolation, 0)
-
-	for _, key := range collectAttrKeys(rel, parsed).keys {
-		if !strings.HasSuffix(key.key, "_ref") || key.hashed || preHashedRefAttrValueAllowList[rel][key.key] {
-			continue
-		}
-
-		violations = append(violations, logAttrViolation{
-			path: rel,
-			line: fset.Position(key.pos).Line,
-			key:  key.key,
-			why:  "*_ref attr의 값은 privacylog.Ref로 해시해야 한다",
-		})
-	}
-
-	return violations
-}
-
-func TestProductionSourcesHashEveryRefSuffixedAttrValue(t *testing.T) {
-	t.Parallel()
-
-	root := moduleRoot(t)
-	fsys := os.DirFS(root)
-
-	for _, path := range collectScannableGoFiles(t, fsys) {
-		source, err := fs.ReadFile(fsys, path)
-		if err != nil {
-			t.Fatalf("ReadFile(%s) error = %v", path, err)
-		}
-
-		for _, violation := range scanSourceForUnhashedRefAttrs(t, path, string(source)) {
-			t.Errorf("%s:%d: %q value is not privacylog.Ref(...): %s; when the caller already hashed it, record the file and key in preHashedRefAttrValueAllowList", violation.path, violation.line, violation.key, violation.why)
-		}
-	}
-}
-
-func scanSourceForBannedLogAttrKeys(t *testing.T, rel, source string) []logAttrViolation {
-	t.Helper()
-
-	return scanSource(t, rel, source).violations
-}
 
 func collectScannableGoFiles(t *testing.T, fsys fs.FS) []string {
 	t.Helper()
@@ -291,24 +241,19 @@ func scanProductionSources(t *testing.T, visit func(scannedSource)) {
 	}
 }
 
-func TestProductionSourcesUseNoBannedLogAttrKeys(t *testing.T) {
-	t.Parallel()
-
-	scanProductionSources(t, func(scanned scannedSource) {
-		for _, violation := range scanned.violations {
-			t.Errorf("%s:%d: banned log attr key %q: %s", violation.path, violation.line, violation.key, violation.why)
-		}
-	})
-}
-
-// JSON 로그 수집기는 한 key를 한 타입으로 매핑하고 어긋난 document를 버린다. 같은 key가
-// 두 slog 생성자로 나가면 그 key를 실은 레코드 일부가 조용히 사라진다.
-func TestProductionSourcesEmitOneValueTypePerLogAttrKey(t *testing.T) {
+// 로그 속성의 금지 key, 해시, 정적 key와 JSON 타입 일관성을 함께 검사한다.
+func TestProductionLogAttributes(t *testing.T) {
 	t.Parallel()
 
 	sites := make(map[string]map[string][]string)
 
 	scanProductionSources(t, func(scanned scannedSource) {
+		for _, violation := range scanned.violations {
+			t.Errorf("%s:%d: log attr key %q: %s", violation.path, violation.line, violation.key, violation.why)
+		}
+
+		checkStaticLogAttrKeys(t, scanned)
+
 		for _, site := range scanned.kinds {
 			if site.kind == "" || site.kind == "Any" {
 				continue

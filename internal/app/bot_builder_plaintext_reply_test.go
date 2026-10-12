@@ -63,9 +63,7 @@ func TestAnswerEmphasisBeforeRoomTransport(t *testing.T) {
 
 type plaintextReplyContextKey struct{}
 
-// TestBuildReplyRuntimeAlwaysUsesPlaintextMarkdownTransport는 Markdown 답변이 설정과 무관하게 평문 렌더 어댑터로만
-// 전송되는지 고정한다. PLAINTEXT_RENDER_ENABLED와 네이티브 Markdown 전송 분기는
-// DEC-20260926-chatbotgo-rollout-flags-retirement로 삭제됐다.
+// Markdown 답변은 설정과 무관하게 평문 렌더 어댑터로 전송한다.
 func TestBuildReplyRuntimeAlwaysUsesPlaintextMarkdownTransport(t *testing.T) {
 	t.Parallel()
 

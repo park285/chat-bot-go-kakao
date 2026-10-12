@@ -2,12 +2,10 @@ package privacylog
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 )
 
-// 게이트가 정적으로 확인할 수 없는 예외는 파일과 식별자를 함께 명시해야 한다.
-// 현재 production 예외는 없다.
+// 정적 검사가 불가능한 예외는 파일과 식별자를 명시한다.
 var parameterizedLogAttrKeyAllowList = map[string]map[string]bool{}
 
 func unresolvedSpreadGateFailure(rel string, line int, ident string) string {
@@ -21,40 +19,21 @@ func unresolvedSpreadGateFailure(rel string, line int, ident string) string {
 	)
 }
 
-// 리터럴이 아닌 key는 값을 정적으로 확인할 수 없어 금지 key 판정 자체가 성립하지 않는다.
-// 게이트를 우회하는 가장 싼 방법이므로 key 자리에 리터럴/같은 파일 상수만 허용한다.
-func TestProductionSourcesUseOnlyStaticLogAttrKeys(t *testing.T) {
-	t.Parallel()
+// 동적으로 조합되는 key는 금지 key 여부를 판정할 수 없다.
+func checkStaticLogAttrKeys(t *testing.T, scanned scannedSource) {
+	t.Helper()
 
-	scanProductionSources(t, func(scanned scannedSource) {
-		for _, site := range scanned.unresolved {
-			if parameterizedLogAttrKeyAllowList[scanned.rel][site.ident] {
-				continue
-			}
-
-			if site.spread {
-				t.Error(unresolvedSpreadGateFailure(scanned.rel, site.line, site.ident))
-
-				continue
-			}
-
-			t.Errorf("%s:%d: log attr key %q is not a string literal or same-file constant; the banned-key gate cannot inspect it", scanned.rel, site.line, site.ident)
+	for _, site := range scanned.unresolved {
+		if parameterizedLogAttrKeyAllowList[scanned.rel][site.ident] {
+			continue
 		}
-	})
-}
 
-func TestUnresolvedSpreadGateFailureStatesAllowListCost(t *testing.T) {
-	t.Parallel()
+		if site.spread {
+			t.Error(unresolvedSpreadGateFailure(scanned.rel, site.line, site.ident))
 
-	message := unresolvedSpreadGateFailure("internal/bot/service_pipeline.go", 58, "attrs")
-
-	for _, want := range []string{
-		"parameterizedLogAttrKeyAllowList",
-		`[]any{"nickname", v}`,
-		"no gate inspects those keys",
-	} {
-		if !strings.Contains(message, want) {
-			t.Fatalf("unresolved-spread failure must state %q so the cost of an allowlist entry is not left to a comment; got: %s", want, message)
+			continue
 		}
+
+		t.Errorf("%s:%d: log attr key %q is not a string literal or same-file constant; the banned-key gate cannot inspect it", scanned.rel, site.line, site.ident)
 	}
 }

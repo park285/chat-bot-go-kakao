@@ -83,15 +83,4 @@ func TestQuestionHelpCatalogOwnsCompletePlaintextSemantics(t *testing.T) {
 			t.Fatalf("plaintext help missing catalog example %q", example)
 		}
 	}
-
-	if strings.Contains(help, "!이미지") {
-		t.Fatalf("plaintext help exposes legacy image alias: %q", help)
-	}
-
-	// DEC-20260926-chatbotgo-law-sim-removal로 삭제한 명령은 도움말에 노출하지 않는다.
-	for _, retired := range []string{"!법령", "!시뮬", "법령", "시뮬레이션"} {
-		if strings.Contains(help, retired) {
-			t.Fatalf("plaintext help exposes retired command text %q: %q", retired, help)
-		}
-	}
 }

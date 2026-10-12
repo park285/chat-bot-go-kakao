@@ -76,8 +76,7 @@ func groundingResult(completion cliproxy.CompletionResult, metadata *genai.Groun
 		return result
 	}
 
-	// DEC-20260824-chatbotgo-native-vertex-grounding에 따라 SearchEntryPoint.RenderedContent와
-	// query 문자열은 저장하거나 reply DTO에 전달하지 않고 개수만 보존한다.
+	// SearchEntryPoint.RenderedContent와 query 원문은 저장·전달하지 않고 개수만 보존한다.
 	result.SearchRequests = len(metadata.WebSearchQueries)
 	result.Sources = make([]cliproxy.Citation, 0, len(metadata.GroundingChunks))
 

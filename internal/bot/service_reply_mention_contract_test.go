@@ -21,9 +21,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
-// plaintextMarkdownTestReplier는 운영 MarkdownReplier(app 패키지의 plaintextMarkdownAdapter)와 같은 경로, 즉 평문
-// 렌더 뒤 Iris 일반 텍스트 전송을 bot 패키지 테스트에서 재현한다. App 패키지가 bot을 import하므로 직접 쓸 수 없다.
-// 네이티브 Markdown 전송은 DEC-20260926-chatbotgo-rollout-flags-retirement로 삭제됐다.
+// plaintextMarkdownTestReplier는 평문 렌더 뒤 Iris 텍스트로 보내는 운영 경로를 재현한다.
+// 운영 app 패키지가 bot을 import하므로 어댑터를 직접 쓸 수 없다.
 type plaintextMarkdownTestReplier struct {
 	sender *irisreply.Sender
 }

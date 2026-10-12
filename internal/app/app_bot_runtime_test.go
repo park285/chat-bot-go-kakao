@@ -98,9 +98,7 @@ func TestIrisTransportH3PassesTransportToSDK(t *testing.T) {
 	}
 }
 
-// TestBuildBotRuntime_StructuredOutputsByChatCompletionsProvider는 structured output을 지원하지 않는 provider가
-// structured output을 끄고 기동하지 않고 기동 거절되는지, 지원하는 provider는 질문 답변과 memoryv2 patch에 같은
-// generator를 쓰는지 고정한다(DEC-20260926-chatbotgo-rollout-flags-retirement).
+// 구조화 출력 미지원 provider는 기동을 거절한다. 지원 provider는 질문 답변과 memoryv2 patch에 같은 generator를 쓴다.
 func TestBuildBotRuntime_StructuredOutputsByChatCompletionsProvider(t *testing.T) {
 	cases := []struct {
 		name     string

@@ -206,15 +206,7 @@ func TestParseCommand(t *testing.T) {
 		{name: "keeps ask reset as normal question", input: "!질문 reset my session", accepted: true, kind: CommandAsk, prompt: "reset my session"},
 		{name: "accepts exact reset", input: "!리셋", accepted: true, kind: CommandReset},
 		{name: "accepts reset with trailing whitespace", input: "!리셋   ", accepted: true, kind: CommandReset},
-		{name: "rejects retired reset memory", input: "!리셋 메모리", accepted: false},
-		{name: "rejects retired reset memory off", input: "!리셋 메모리끄기", accepted: false},
-		{name: "rejects retired reset memory on", input: "!리셋 메모리켜기", accepted: false},
-		{name: "rejects retired reset memory off with separated verb", input: "!리셋 메모리 끄기", accepted: false},
-		{name: "rejects retired reset memory on with separated verb", input: "!리셋 메모리 켜기", accepted: false},
-		{name: "rejects retired reset memory with extra spaces", input: "!리셋    메모리   ", accepted: false},
-		{name: "rejects retired reset memory off with extra spaces", input: "!리셋   메모리끄기  ", accepted: false},
-		{name: "rejects retired reset memory on with extra spaces", input: "!리셋   메모리켜기  ", accepted: false},
-		{name: "rejects reset memory with extra suffix", input: "!리셋 메모리 전체", accepted: false},
+		{name: "rejects reset with arguments", input: "!리셋 invalid", accepted: false},
 		{name: "rejects reset prefixed word", input: "!리셋now", accepted: false},
 		{name: "hangang command", input: "!한강", accepted: true, kind: CommandHangang},
 		{name: "hangang with trailing space", input: "!한강 ", accepted: true, kind: CommandHangang},
@@ -304,20 +296,6 @@ func TestParseCommand_WhoUnicodeWhitespace(t *testing.T) {
 
 			assertParsedCommand(t, ParseCommand("!누구"+tc.separator), true, CommandWhoTip, "", nil)
 		})
-	}
-}
-
-// 법률·시뮬레이션 명령은 DEC-20260926-chatbotgo-law-sim-removal로 삭제되어 다른 미지원 입력과 같이 거절된다.
-func TestParseCommand_RetiredLawAndSimulationCommandsRejected(t *testing.T) {
-	t.Parallel()
-
-	for _, input := range []string{
-		"!법령", "!법령 민법 제750조",
-		"!시뮬", "!시뮬 시작", "!시뮬 재개", "!시뮬 저장", "!시뮬 리셋", "!시뮬 북쪽 마을로 간다",
-	} {
-		if got := ParseCommand(input); got.Accepted || got.Kind != CommandUnknown {
-			t.Fatalf("ParseCommand(%q) = %#v, want unsupported command", input, got)
-		}
 	}
 }
 

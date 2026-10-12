@@ -7,12 +7,9 @@ fi
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-. "${ROOT_DIR}/scripts/ci/python-runtime.sh"
-repo_python_init
 LINT_MODE="${CHATBOTGO_HOOK_LINT_MODE:-patch}"
-# shellcheck disable=SC2034 # 불러온 go-fix-drift.sh와 go-tooling.sh가 읽는다.
+# shellcheck disable=SC2034 # go-tooling.sh가 읽는 로그 접두사.
 GO_FIX_LOG_PREFIX="pre-commit"
-source "$ROOT_DIR/scripts/lib/go-fix-drift.sh"
 source "$ROOT_DIR/scripts/lib/go-tooling.sh"
 
 require_command() {
@@ -27,17 +24,8 @@ log_step() {
   printf '\n[pre-commit] %s\n' "$1"
 }
 
-has_staged_go_changes() {
-  git diff --cached --name-only --diff-filter=ACMR -- '*.go' 'go.mod' 'go.sum' '.golangci.yml' | grep -q .
-}
-
 run_patch_lint() {
   local patch_file=""
-
-  if ! has_staged_go_changes; then
-    log_step "no staged Go-related changes; skipping golangci-lint patch gate"
-    return 0
-  fi
 
   patch_file="$(mktemp)"
   trap '[[ -n "${patch_file:-}" ]] && rm -f "$patch_file"' RETURN
@@ -66,39 +54,35 @@ validate_root_dir() {
 
 main() {
   require_command git
-  require_command go
-  ensure_golangci_lint
-
   validate_root_dir
   cd "$ROOT_DIR"
 
-  log_step "running golangci-lint fmt --diff"
-  "${GOLANGCI_LINT_BIN}" fmt --diff
+  case "$LINT_MODE" in
+    patch)
+      local staged_go_files
+      staged_go_files="$(git diff --cached --name-only --diff-filter=ACMR -- '*.go' 'go.mod' 'go.sum' '.golangci.yml')"
+      if [[ -z "$staged_go_files" ]]; then
+        log_step "no staged Go-related changes; skipping Go checks"
+        return 0
+      fi
+      ;;
+    full) ;;
+    *)
+      echo "[pre-commit] unsupported CHATBOTGO_HOOK_LINT_MODE: $LINT_MODE (expected patch or full)" >&2
+      return 1
+      ;;
+  esac
 
-  log_step "running go fix drift gate"
-  check_go_fix_drift
-
-  log_step "running go vet ./..."
-  go vet ./...
+  require_command go
+  ensure_golangci_lint
 
   log_step "running log attr privacy gate"
   go test -count=1 ./internal/platform/privacylog/
 
-  # go test ./... · race(internal/bot, internal/session) · full golangci-lint 풀검증은
-  # pre-push 게이트(scripts/ci/pre-push-gate.sh → build-go-binaries.sh + go test ./...)로 이관했다.
-  # pre-commit 은 매 커밋 빠른 정적 검사(fmt/go-fix-drift/vet/변경분 lint)만 수행한다.
+  # Formatter·govet·modernize는 golangci가 담당하며, 전체 검증은 pre-push에서 실행한다.
   case "$LINT_MODE" in
-    patch)
-      run_patch_lint
-      ;;
-    full)
-      run_full_lint
-      ;;
-    *)
-      echo "[pre-commit] unsupported CHATBOTGO_HOOK_LINT_MODE: $LINT_MODE" >&2
-      echo "[pre-commit] supported values: patch, full" >&2
-      exit 1
-      ;;
+    patch) run_patch_lint ;;
+    full) run_full_lint ;;
   esac
 
   log_step "all pre-commit Go checks passed"

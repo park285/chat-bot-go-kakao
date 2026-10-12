@@ -149,10 +149,8 @@ func (c *Client) buildChatCompletionParams(req *CompletionRequest, stream bool) 
 	return params, nil
 }
 
-// chatCompletionResponseFormat은 provider가 지원하는 구조화 출력 형식 하나로 응답 형식을 만든다. Strict provider는
-// json_schema를 쓰고, prompt-schema provider(DeepSeek)는 promptSchemaMessages가 스키마를 프롬프트에 실은 뒤
-// json_object를 쓴다. 둘 다 아니면 형식을 낮춰 보내지 않고 전송 전에 ErrStructuredOutputsUnsupported로 거절한다
-// (DEC-20260926-chatbotgo-rollout-flags-retirement).
+// chatCompletionResponseFormat은 strict provider에 json_schema를, prompt-schema provider에
+// 스키마를 담은 메시지와 json_object를 사용한다. 둘 다 아니면 전송 전에 ErrStructuredOutputsUnsupported를 반환한다.
 func (c *Client) chatCompletionResponseFormat(format *ResponseFormat) (openai.ChatCompletionNewParamsResponseFormatUnion, error) {
 	switch {
 	case c.provider.supportsStrictStructuredOutputs():

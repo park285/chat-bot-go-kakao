@@ -107,9 +107,7 @@ func TestCompleteMoonshotChatCompletions(t *testing.T) {
 	}
 }
 
-// TestCompleteMoonshotRejectsStructuredResponseFormat는 strict·prompt-schema 구조화 출력을 모두 지원하지 않는
-// provider가 응답 형식을 json_object로 조용히 낮추지 않고 전송 전에 거절하는지 고정한다
-// (DEC-20260926-chatbotgo-rollout-flags-retirement: 구조화 출력이 질문 답변의 유일한 경로다).
+// 구조화 출력을 지원하지 않는 provider는 응답 형식을 낮추지 않고 전송 전에 거절한다.
 func TestCompleteMoonshotRejectsStructuredResponseFormat(t *testing.T) {
 	t.Parallel()
 

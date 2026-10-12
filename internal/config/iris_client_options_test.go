@@ -36,10 +36,7 @@ func TestIrisClientOptionsRetainsHTTPSBoundaryForH3DialGuard(t *testing.T) {
 	}
 }
 
-// TestIrisClientOptionsDoNotGrantBotTokenToInboundRole는 bot token이 bot-control 역할에만 쓰이는지 고정한다.
-// 공유 비밀(WithHMACSecret)로도 넘기면 서버 Inbound 역할인 /config* 호출까지 bot token으로 서명된다
-// (DEC-20260926-stack-iris-client-go-role-secrets). ChatBotGo는 /config*를 호출하지 않으므로 이 호출은
-// 전송 전에 inbound secret 부재로 거절되어야 한다.
+// ChatBotGo의 bot token으로 /config*를 서명할 수 없어야 한다. Inbound secret이 없어 전송 전에 거절한다.
 func TestIrisClientOptionsDoNotGrantBotTokenToInboundRole(t *testing.T) {
 	t.Parallel()
 

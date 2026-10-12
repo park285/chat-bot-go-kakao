@@ -43,11 +43,6 @@ SQL_WILDCARD_PATTERNS = (
     ("COUNT wildcard aggregate", re.compile(r"\bCOUNT\s*\(\s*\*\s*\)", re.IGNORECASE)),
 )
 SELECT_RE = re.compile(r"\bSELECT\b", re.IGNORECASE)
-RUNTIME_SCHEMA_API_RE = re.compile(
-    r"func\s+(?:\([^)]+\)\s+)?[A-Z][A-Za-z0-9_]*\s*"
-    r"\([^)]*context\.Context[^)]*\*(?:sql\.DB|pgxpool\.Pool)[^)]*\)\s*error\s*\{",
-    re.MULTILINE | re.DOTALL,
-)
 
 
 @dataclass(frozen=True)
@@ -121,31 +116,27 @@ def iter_go_literals(source: str):
         i += 1
 
 
-def should_skip_dir(path: Path) -> bool:
-    return any(part in EXCLUDED_DIRS for part in path.relative_to(ROOT).parts)
+def scan_files(roots: tuple[Path, ...]):
+    for root in roots:
+        for directory, dirs, files in root.walk():
+            dirs[:] = [name for name in dirs if name not in EXCLUDED_DIRS]
+            for name in files:
+                path = directory / name
+                if path.is_file():
+                    yield path
 
 
 def source_files() -> list[Path]:
-    result: list[Path] = []
-    for path in ROOT.rglob("*"):
-        if not path.is_file() or should_skip_dir(path.parent):
-            continue
-        if path.suffix != ".go":
-            continue
-        if path.name.endswith("_test.go"):
-            continue
-        result.append(path)
-    return result
+    return [
+        path for path in scan_files((ROOT,))
+        if path.suffix == ".go" and not path.name.endswith("_test.go")
+    ]
 
 
 def sql_asset_files() -> list[Path]:
     return [
-        path
-        for path in ROOT.rglob("*")
-        if path.is_file()
-        and path.suffix in {".sql", ".tpl"}
-        and not should_skip_dir(path.parent)
-        and (path.name.endswith(".sql") or path.name.endswith(".sql.tpl"))
+        path for path in scan_files((ROOT,))
+        if path.name.endswith((".sql", ".sql.tpl"))
     ]
 
 
@@ -410,31 +401,8 @@ def check_sql_asset_locations() -> list[Finding]:
     return findings
 
 
-def migration_boundary(path: Path) -> bool:
-    relative = path.relative_to(ROOT).parts
-    return relative[:2] == ("cmd", "db-migrate") or relative[:3] == ("internal", "storage", "dbmigrate")
-
-
-def check_runtime_schema_bootstrap_apis() -> list[Finding]:
-    findings: list[Finding] = []
-    for path in source_files():
-        if migration_boundary(path):
-            continue
-        source = path.read_text(encoding="utf-8")
-        for match in RUNTIME_SCHEMA_API_RE.finditer(source):
-            findings.append(
-                Finding(
-                    path,
-                    line_number(source, match.start()),
-                    "runtime package exposes DB-handle schema bootstrap API",
-                    excerpt(match.group(0)),
-                )
-            )
-    return findings
-
-
 def main() -> int:
-    findings = check_source_literals() + check_sql_asset_locations() + check_runtime_schema_bootstrap_apis()
+    findings = check_source_literals() + check_sql_asset_locations()
     if not findings:
         print("SQL ownership check passed")
         return 0

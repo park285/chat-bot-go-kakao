@@ -101,8 +101,7 @@ func buildReplyRuntime(in *botBuildInput, irisClient *iris.APIClient) (replyRunt
 		ImageReplier: retryingImageReplier{
 			delegate: botimage.NewConfirmedIrisImageReplySender(irisClient, in.Logger),
 		},
-		// Markdown 답변은 방 유형과 무관하게 평문 렌더러를 거쳐 Iris 일반 텍스트로만 보낸다. Iris 네이티브
-		// Markdown 전송 분기는 DEC-20260926-chatbotgo-rollout-flags-retirement로 삭제했다.
+		// Markdown 답변은 평문으로 렌더링해 Iris 일반 텍스트로 보낸다.
 		MarkdownReplier: plaintextMarkdownAdapter{textSender: textSender},
 	}, nil
 }
