@@ -31,6 +31,21 @@ func TestParseIgnoresModelSearchStatus(t *testing.T) {
 	}
 }
 
+func TestParseCannotClaimNativeVideoEvidence(t *testing.T) {
+	t.Parallel()
+
+	for _, key := range []string{"input_video_urls", "InputVideoURLs"} {
+		got, err := Parse(`{"response_mode":"answer","answer_body":"Video claim.","sources":[],"` + key + `":["https://www.youtube.com/watch?v=J-uSa6gguww"]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(got.InputVideoURLs) != 0 {
+			t.Fatalf("model field %q injected native input evidence: %+v", key, got)
+		}
+	}
+}
+
 func TestParseIgnoresLegacyRelatedConceptsKey(t *testing.T) {
 	t.Parallel()
 

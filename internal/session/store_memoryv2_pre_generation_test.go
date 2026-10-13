@@ -28,7 +28,7 @@ func TestCompactBeforeGenerationRunsWhenCurrentInputExceedsBudget(t *testing.T) 
 	seedMemoryV2Exchange(t, store, sid, 1000)
 	seedMemoryV2Exchange(t, store, sid, 1000)
 
-	compacted, err := store.CompactBeforeGeneration(t.Context(), sid, "", "", unknownMemoryV2TestModel, 13000)
+	compacted, err := store.CompactBeforeGeneration(t.Context(), sid, "", "", unknownMemoryV2TestModel, 13000, false)
 	if err != nil {
 		t.Fatalf("CompactBeforeGeneration() error = %v", err)
 	}
@@ -52,7 +52,7 @@ func TestCompactBeforeGenerationFailsWhenEmergencyInputCannotCompact(t *testing.
 		patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
 	}
 
-	_, err := store.CompactBeforeGeneration(t.Context(), "sid-no-prefix", "", "", unknownMemoryV2TestModel, 15000)
+	_, err := store.CompactBeforeGeneration(t.Context(), "sid-no-prefix", "", "", unknownMemoryV2TestModel, 15000, false)
 	if err == nil {
 		t.Fatal("CompactBeforeGeneration() error = nil, want emergency input failure when no compactable prefix exists")
 	}
@@ -76,7 +76,7 @@ func TestCompactBeforeGenerationTimesOutWaitingForInFlightCompaction(t *testing.
 	store.memoryV2.compactInFlight[sid] = struct{}{}
 	store.memoryV2.compactMu.Unlock()
 
-	_, err := store.CompactBeforeGeneration(t.Context(), "room-pre-generation-busy", "", "", unknownMemoryV2TestModel, 13000)
+	_, err := store.CompactBeforeGeneration(t.Context(), "room-pre-generation-busy", "", "", unknownMemoryV2TestModel, 13000, false)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("CompactBeforeGeneration() error = %v, want context deadline exceeded", err)
 	}

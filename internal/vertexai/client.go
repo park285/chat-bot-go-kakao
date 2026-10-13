@@ -114,3 +114,8 @@ func parseThinkingLevel(value string) (genai.ThinkingLevel, error) {
 func (*Client) SupportsStructuredOutputs() bool {
 	return true
 }
+
+// SupportsVideoInput reports support for full native YouTube video input.
+func (*Client) SupportsVideoInput() bool {
+	return true
+}

@@ -68,7 +68,7 @@ func (e Engine) CorrectPromiseOnly(
 		return answer, nil
 	}
 
-	if req != nil && req.AllowWebSearch {
+	if req != nil && (req.AllowWebSearch || len(req.InputVideoURLs) > 0) {
 		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
 
 		return cliproxy.CompletionResult{}, ErrPromiseOnlyAnswer

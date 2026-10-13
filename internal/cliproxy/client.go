@@ -120,6 +120,10 @@ func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (observed
 
 	defer func() { finish(observedResult, observedErr) }()
 
+	if req != nil && len(req.InputVideoURLs) > 0 {
+		return CompletionResult{}, ErrVideoInputUnsupported
+	}
+
 	if c != nil && c.usesChatCompletions() {
 		output, err := c.completeChatCompletions(ctx, req)
 		if err != nil {
@@ -210,6 +214,10 @@ func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onF
 	finish := c.observeCompletion(ctx, req, "generation_stream")
 
 	defer func() { finish(observedResult, observedErr) }()
+
+	if req != nil && len(req.InputVideoURLs) > 0 {
+		return CompletionResult{}, ErrVideoInputUnsupported
+	}
 
 	if c != nil && c.usesChatCompletions() {
 		output, err := c.completeStreamChatCompletions(ctx, req, onFirstToken)

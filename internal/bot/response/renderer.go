@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
 type RenderContext struct {
@@ -107,6 +108,19 @@ func (r *Renderer) Render(resp *AssistantResponse, ctx RenderContext) (string, e
 		return "", errors.New("render response: unavailable search status must have a visible localized label")
 	}
 
+	if len(resp.InputVideoURLs) > 0 {
+		if !slices.Contains(r.config.SectionOrder, "sources") || strings.TrimSpace(labels.InputVideosTitle) == "" {
+			return "", errors.New("render response: input videos must have a visible localized section")
+		}
+
+		videos, videoErr := canonicalInputVideoURLs(resp.InputVideoURLs)
+		if videoErr != nil {
+			return "", fmt.Errorf("render response: %w", videoErr)
+		}
+
+		resp.InputVideoURLs = videos
+	}
+
 	headerLines := r.headerLines(ctx)
 	bodySections := r.bodySections(resp, labels)
 
@@ -152,6 +166,10 @@ func (r *Renderer) bodySections(resp *AssistantResponse, labels Labels) []string
 			if sectionText := renderSourcesSection(labels.SourcesTitle, resp.Sources); sectionText != "" {
 				sections = append(sections, sectionText)
 			}
+
+			if len(resp.InputVideoURLs) > 0 {
+				sections = append(sections, renderInputVideosSection(labels.InputVideosTitle, resp.InputVideoURLs))
+			}
 		case "search_status":
 			if line := r.renderSearchStatus(resp.SearchStatus, len(resp.Sources), labels); line != "" {
 				sections = append(sections, line)
@@ -192,6 +210,40 @@ func (r *Renderer) omitSearchStatus(status SearchStatus) bool {
 	}
 
 	return false
+}
+
+func canonicalInputVideoURLs(rawURLs []string) ([]string, error) {
+	videos := make([]string, 0, min(len(rawURLs), youtube.MaxVideos))
+	for _, rawURL := range rawURLs {
+		canonical, err := youtube.CanonicalURL(strings.TrimSpace(rawURL))
+		if err != nil {
+			return nil, fmt.Errorf("invalid input video: %w", err)
+		}
+
+		if slices.Contains(videos, canonical) {
+			continue
+		}
+
+		if len(videos) == youtube.MaxVideos {
+			return nil, youtube.ErrTooManyVideos
+		}
+
+		videos = append(videos, canonical)
+	}
+
+	return videos, nil
+}
+
+func renderInputVideosSection(title string, videos []string) string {
+	lines := make([]string, 0, len(videos)+1)
+
+	lines = append(lines, strings.TrimSpace(title))
+
+	for i, video := range videos {
+		lines = append(lines, fmt.Sprintf("%d. <%s>", i+1, video))
+	}
+
+	return strings.Join(lines, "\n")
 }
 
 func renderSourcesSection(title string, sources []Source) string {

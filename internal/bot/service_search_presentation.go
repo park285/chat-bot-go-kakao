@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"slices"
 	"strings"
 
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
@@ -14,6 +15,9 @@ func applySearchMetadata(resp *botresponse.AssistantResponse, completion cliprox
 	if resp == nil {
 		return
 	}
+
+	// Native input evidence is independent of web retrieval, including its failures.
+	resp.InputVideoURLs = slices.Clone(completion.InputVideoURLs)
 
 	if completion.WebSearchGroundingFailed {
 		resp.SearchStatus = botresponse.SearchStatusUnavailable
@@ -30,20 +34,21 @@ func applySearchMetadata(resp *botresponse.AssistantResponse, completion cliprox
 	}
 
 	if len(completion.Citations) > 0 {
-		resp.SearchStatus = botresponse.SearchStatusWebSearchUsed
 		resp.Sources = sourcesFromCitations(completion.Citations)
-
-		return
+	} else if len(resp.InputVideoURLs) > 0 {
+		// Video analysis is not evidence that model-proposed web links were retrieved.
+		resp.Sources = []botresponse.Source{}
+	} else {
+		resp.Sources = validatedSourceCandidates(resp.Sources)
 	}
 
-	resp.Sources = validatedSourceCandidates(resp.Sources)
-	if len(resp.Sources) == 0 {
+	if len(resp.Sources) > 0 || (len(completion.Citations) > 0 && len(resp.InputVideoURLs) == 0) {
+		resp.SearchStatus = botresponse.SearchStatusWebSearchUsed
+	} else if len(resp.InputVideoURLs) > 0 {
+		resp.SearchStatus = botresponse.SearchStatusNotApplicable
+	} else {
 		resp.SearchStatus = botresponse.SearchStatusWebSearchNoResults
-
-		return
 	}
-
-	resp.SearchStatus = botresponse.SearchStatusWebSearchUsed
 }
 
 func validatedSourceCandidates(candidates []botresponse.Source) []botresponse.Source {

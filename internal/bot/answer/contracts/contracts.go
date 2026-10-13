@@ -150,7 +150,7 @@ type InputTokenCounter interface {
 }
 
 type GenerationBudgetCompactor interface {
-	CompactBeforeGeneration(ctx context.Context, roomID, threadID, userID, model string, inputTokens int) (bool, error)
+	CompactBeforeGeneration(ctx context.Context, roomID, threadID, userID, model string, inputTokens int, requireBudget bool) (bool, error)
 }
 
 type PromptGuard interface {

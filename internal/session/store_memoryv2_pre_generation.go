@@ -2,20 +2,32 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
-func (s *Store) CompactBeforeGeneration(ctx context.Context, roomID, threadID, userID, model string, inputTokens int) (bool, error) {
+func (s *Store) CompactBeforeGeneration(ctx context.Context, roomID, threadID, userID, model string, inputTokens int, requireBudget bool) (bool, error) {
 	client, err := s.clientOrError()
 	if err != nil {
 		return false, fmt.Errorf("compact before generation client: %w", err)
 	}
 
 	if client == nil || !s.canScheduleMemoryV2Compaction() || inputTokens <= 0 {
+		if requireBudget {
+			return false, errors.New("native video requires an available counted-input budget")
+		}
+
 		return false, nil
+	}
+
+	if requireBudget {
+		window, _ := s.memoryV2.contextWindows.Lookup(firstNonEmptyString(model, s.memoryV2.defaultModel))
+		if window <= 0 {
+			return false, errors.New("native video model has no configured context window")
+		}
 	}
 
 	compactCtx, cancel := context.WithTimeout(ctx, s.memoryV2.compactTimeout)
@@ -139,7 +151,7 @@ func (s *Store) maybeCompactMemoryV2ForCurrentInput(ctx context.Context, sid, mo
 		return false, fmt.Errorf("compact current input memoryv2 snapshot: %w", err)
 	}
 
-	if decision.Reason == "current_input_emergency_budget" && !compacted {
+	if !compacted && decision.Emergency > 0 && inputTokens >= decision.Emergency {
 		return false, fmt.Errorf("pre-generation compaction unavailable: input_tokens=%d emergency=%d", inputTokens, decision.Emergency)
 	}
 

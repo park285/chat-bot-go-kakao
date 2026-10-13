@@ -16,10 +16,11 @@ import (
 
 const MaxPreGenerationCompactionPasses = 3
 
-func (e Engine) prepareAskMessagesForGenerationWithPinnedContext(
+func (e Engine) prepareQuestionMessagesForGeneration(
 	ctx context.Context,
 	meta *types.MessageContext,
 	promptText string,
+	commandKind parse.CommandKind,
 	req *cliproxy.CompletionRequest,
 	pinnedContext []cliproxy.Message,
 ) ([]cliproxy.Message, error) {
@@ -32,7 +33,7 @@ func (e Engine) prepareAskMessagesForGenerationWithPinnedContext(
 	for range MaxPreGenerationCompactionPasses {
 		req.Messages = messages
 
-		compacted, err := e.compactBeforeGenerationIfNeeded(ctx, meta, parse.CommandAsk, req)
+		compacted, err := e.compactBeforeGenerationIfNeeded(ctx, meta, commandKind, req)
 		if err != nil {
 			return nil, fmt.Errorf("compact before generation if needed: %w", err)
 		}
@@ -43,7 +44,7 @@ func (e Engine) prepareAskMessagesForGenerationWithPinnedContext(
 
 		composer := e.Deps.Runtime.NewStructuredPromptComposer(meta, e.Deps.Prompts, e.Deps.UserTemplates, e.Deps.Guard, e.Deps.Logger)
 
-		recomposed, err := e.ComposeMessages(ctx, meta, promptText, parse.CommandAsk, composer)
+		recomposed, err := e.ComposeMessages(ctx, meta, promptText, commandKind, composer)
 		if err != nil {
 			return nil, fmt.Errorf("recompose answer messages after pre-generation compaction: %w", err)
 		}
@@ -78,7 +79,7 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 
 	inputTokens, err := counter.CountInputTokens(ctx, req)
 	if err != nil {
-		return e.finishInputTokenPreflightError(ctx, meta, commandKind, startedAt, err)
+		return e.finishInputTokenPreflightError(ctx, meta, commandKind, startedAt, err, len(req.InputVideoURLs) > 0)
 	}
 
 	e.observeInputTokenPreflight(nil)
@@ -91,7 +92,7 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 	keys := meta.SessionKeyArgs()
 	compactStartedAt := time.Now()
 
-	compacted, err := compactor.CompactBeforeGeneration(ctx, keys.RoomID, keys.ThreadID, keys.UserID, req.Model, inputTokens)
+	compacted, err := compactor.CompactBeforeGeneration(ctx, keys.RoomID, keys.ThreadID, keys.UserID, req.Model, inputTokens, len(req.InputVideoURLs) > 0)
 	if err != nil {
 		e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "pre_generation_compaction_failed", []slog.Attr{
 			slog.Duration("elapsed", time.Since(compactStartedAt)),
@@ -118,10 +119,11 @@ func (e Engine) finishInputTokenPreflightError(
 	commandKind parse.CommandKind,
 	startedAt time.Time,
 	err error,
+	requireCount bool,
 ) (bool, error) {
 	e.observeInputTokenPreflight(err)
 
-	if errors.Is(err, cliproxy.ErrInputTokenCountUnsupported) {
+	if !requireCount && errors.Is(err, cliproxy.ErrInputTokenCountUnsupported) {
 		e.logInputTokenCountOutcome(ctx, meta, commandKind, "input_tokens_preflight_skipped", startedAt, err)
 
 		return false, nil

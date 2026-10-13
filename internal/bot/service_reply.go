@@ -41,7 +41,7 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 	}
 
 	if staged.Artifact != nil {
-		return sendStagedArtifactConfirmed(ctx, s, staged)
+		return sendStagedArtifactConfirmed(ctx, s, meta, staged)
 	}
 
 	cmd := types.MarkdownReplyCommand{

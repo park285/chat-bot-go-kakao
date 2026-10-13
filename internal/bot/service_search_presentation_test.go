@@ -149,3 +149,55 @@ func TestSearchMetadataRendersCanonicalCitationURL(t *testing.T) {
 		t.Fatalf("rendered = %q, want exact canonical URL, not prompt-sanitized bytes", rendered)
 	}
 }
+
+func TestNativeVideoMetadataDoesNotInventWebEvidence(t *testing.T) {
+	t.Parallel()
+
+	const video = "https://www.youtube.com/watch?v=J-uSa6gguww"
+
+	for _, tc := range []struct {
+		name       string
+		calls      int
+		citations  cliproxy.CitationMetadata
+		failed     bool
+		wantStatus botresponse.SearchStatus
+		wantWeb    int
+	}{
+		{name: "video only", wantStatus: botresponse.SearchStatusNotApplicable},
+		{name: "missing citations", calls: 2, wantStatus: botresponse.SearchStatusNotApplicable},
+		{name: "unusable citations", calls: 1, citations: cliproxy.CitationMetadata{{Title: "unsafe", URL: "https://127.0.0.1/admin"}}, wantStatus: botresponse.SearchStatusNotApplicable},
+		{name: "web and video", calls: 2, citations: cliproxy.CitationMetadata{{Title: "Article", URL: "https://example.com/article"}}, wantStatus: botresponse.SearchStatusWebSearchUsed, wantWeb: 1},
+		{name: "failed web", failed: true, wantStatus: botresponse.SearchStatusUnavailable},
+		{name: "failed partial web", calls: 1, failed: true, citations: cliproxy.CitationMetadata{{Title: "Partial", URL: "https://example.com/partial"}}, wantStatus: botresponse.SearchStatusUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			resp := botresponse.AssistantResponse{
+				ResponseMode: botresponse.ModeAnswer,
+				AnswerBody:   "Video answer.",
+				Sources:      []botresponse.Source{{Title: "Invented", URL: "https://fabricated.example/article"}},
+			}
+			completion := cliproxy.CompletionResult{
+				InputVideoURLs:           []string{video},
+				WebSearchCalls:           tc.calls,
+				Citations:                tc.citations,
+				WebSearchGroundingFailed: tc.failed,
+			}
+			applySearchMetadata(&resp, completion)
+
+			if resp.SearchStatus != tc.wantStatus || len(resp.Sources) != tc.wantWeb {
+				t.Fatalf("metadata = %+v, want status %s and %d web sources", resp, tc.wantStatus, tc.wantWeb)
+			}
+
+			if len(resp.InputVideoURLs) != 1 || resp.InputVideoURLs[0] != video || completion.WebSearchCalls != tc.calls {
+				t.Fatalf("native input changed web accounting or lost evidence: %+v, %+v", resp, completion)
+			}
+
+			completion.InputVideoURLs[0] = "changed"
+			if resp.InputVideoURLs[0] != video {
+				t.Fatal("presentation aliases provider-owned input metadata")
+			}
+		})
+	}
+}

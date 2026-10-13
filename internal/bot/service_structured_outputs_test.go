@@ -37,6 +37,8 @@ func TestBotStructuredSchemaOmitsApplicationOwnedSearchStatus(t *testing.T) {
 	require.True(t, ok)
 	require.NotContains(t, properties, "search_status")
 	require.NotContains(t, schema["required"], "search_status")
+	require.NotContains(t, properties, "input_video_urls")
+	require.NotContains(t, schema["required"], "input_video_urls")
 
 	sources, ok := properties["sources"].(map[string]any)
 	require.True(t, ok)
@@ -443,5 +445,99 @@ func TestPrepareQuestionAnswerOutputDoesNotHideUnavailableOnRenderError(t *testi
 				}
 			})
 		}
+	}
+}
+
+func TestPrepareQuestionAnswerOutputPreservesNativeVideoAcrossPresentationModes(t *testing.T) {
+	t.Parallel()
+
+	const canonical = "https://www.youtube.com/watch?v=J-uSa6gguww"
+
+	for _, mode := range []struct {
+		name     string
+		prompt   string
+		text     string
+		artifact bool
+	}{
+		{
+			name: "ordinary", prompt: "영상을 설명해줘",
+			text: `{"response_mode":"answer","answer_body":"영상 답변입니다.","sources":[{"title":"Invented","url":"https://fabricated.example/"}]}`,
+		},
+		{
+			name: "compact casual", prompt: "안녕",
+			text: `{"response_mode":"answer","answer_body":"영상 답변입니다.","sources":[{"title":"Invented","url":"https://fabricated.example/"}]}`,
+		},
+		{
+			name: "generated file", prompt: "영상 설명을 코드 파일로 만들어줘", artifact: true,
+			text: `{"response_mode":"artifact","answer_body":"영상 답변입니다.","artifact":{"format":"code","file_name":"answer.go","language":"go","content":"package main"},"sources":[{"title":"Invented","url":"https://fabricated.example/"}]}`,
+		},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			t.Parallel()
+
+			opts := Options{}
+			applyStructuredOutputTestOptions(t, &opts)
+
+			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+			output, err := prepareQuestionAnswerOutput(t.Context(), svc,
+				&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+				mode.prompt, parse.CommandAsk,
+				cliproxy.CompletionResult{
+					Text: mode.text, InputVideoURLs: []string{"https://youtu.be/J-uSa6gguww?t=30&si=tracking"},
+				},
+			)
+			require.NoError(t, err)
+			require.Contains(t, output.ReplyText, canonical)
+			require.NotContains(t, output.ReplyText, "fabricated.example")
+			require.NotContains(t, output.StorageText, canonical)
+
+			if mode.artifact {
+				require.NotNil(t, output.Artifact)
+				require.Equal(t, "answer.go", output.Artifact.FileName)
+				require.Contains(t, string(output.Artifact.Content), "package main")
+				require.NotContains(t, string(output.Artifact.Content), canonical)
+			} else {
+				require.Nil(t, output.Artifact)
+			}
+		})
+	}
+}
+
+func TestPrepareQuestionAnswerOutputDoesNotHideNativeVideoOnRenderError(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name   string
+		prompt string
+		text   string
+	}{
+		{name: "ordinary", prompt: "영상 설명", text: `{"response_mode":"answer","answer_body":"영상 답변입니다.","sources":[]}`},
+		{name: "compact", prompt: "안녕", text: `{"response_mode":"answer","answer_body":"영상 답변입니다.","sources":[]}`},
+		{name: "generated file", prompt: "파일로 만들어줘", text: `{"response_mode":"artifact","answer_body":"영상 답변입니다.","artifact":{"format":"code","file_name":"answer.go","language":"go","content":"package main"},"sources":[]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			opts := Options{}
+			applyStructuredOutputTestOptions(t, &opts)
+
+			renderErr := errors.New("video rendering unavailable")
+			renderer := &unavailableStatusErrorRenderer{err: renderErr}
+
+			opts.StructuredOutputRenderer = renderer
+
+			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+
+			output, err := prepareQuestionAnswerOutput(t.Context(), svc,
+				&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+				tc.prompt, parse.CommandAsk,
+				cliproxy.CompletionResult{Text: tc.text, InputVideoURLs: []string{"https://youtu.be/J-uSa6gguww"}},
+			)
+			require.ErrorIs(t, err, renderErr)
+			require.Empty(t, output.ReplyText)
+			require.Empty(t, output.StorageText)
+			require.Nil(t, output.Artifact)
+			require.Equal(t, 1, renderer.calls)
+		})
 	}
 }

@@ -28,7 +28,7 @@ type structuredOutputFallbackReason string
 const (
 	// Strict 해석 실패다. 답변은 오류로 끝나며 원문 전송으로 되돌리지 않는다.
 	structuredOutputParseFailed structuredOutputFallbackReason = "parse_failed"
-	// 해석한 답변의 렌더링 실패다. 검색 실패 상태가 없을 때만 answer_body로 되돌린다.
+	// 해석한 답변의 렌더링 실패다. 보호할 검색 실패·입력 영상 근거가 없을 때만 answer_body로 되돌린다.
 	structuredOutputRenderFailed structuredOutputFallbackReason = "render_failed"
 )
 
@@ -74,7 +74,7 @@ func prepareQuestionAnswerOutput(
 		return answerOutput{}, fmt.Errorf("prepare generated artifact: %w", err)
 	}
 
-	if parsed.SearchStatus == botresponse.SearchStatusUnavailable {
+	if parsed.SearchStatus == botresponse.SearchStatusUnavailable || len(parsed.InputVideoURLs) > 0 {
 		output, renderErr := prepareParsedAnswerOutput(ctx, s, meta, promptText, commandKind, parsed)
 		if renderErr != nil {
 			return answerOutput{}, renderErr
@@ -107,7 +107,7 @@ func prepareParsedAnswerOutput(
 		answerpresentation.ShouldUseCompactCasualAnswer(promptText, commandKind)
 
 	if compactCasual {
-		if parsed.SearchStatus != botresponse.SearchStatusUnavailable {
+		if parsed.SearchStatus != botresponse.SearchStatusUnavailable && len(parsed.InputVideoURLs) == 0 {
 			return compactCasualAnswerOutput(storageText, s.renderAnswerOutput), nil
 		}
 
@@ -124,9 +124,13 @@ func prepareParsedAnswerOutput(
 	if err != nil {
 		logStructuredOutputFallback(ctx, s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputRenderFailed, err)
 
-		// A body-only fallback would erase an observed retrieval failure.
+		// A body-only fallback would erase observed retrieval failure or native video evidence.
 		if parsed.SearchStatus == botresponse.SearchStatusUnavailable {
 			return answerOutput{}, fmt.Errorf("render unavailable search status: %w", err)
+		}
+
+		if len(parsed.InputVideoURLs) > 0 {
+			return answerOutput{}, fmt.Errorf("render input video evidence: %w", err)
 		}
 
 		return answerOutput{ReplyText: fallbackReply, StorageText: storageText}, nil

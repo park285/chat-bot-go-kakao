@@ -3,18 +3,21 @@ package vertexai
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 	"google.golang.org/genai"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
 type generationRequest struct {
-	model    string
-	contents []*genai.Content
-	config   *genai.GenerateContentConfig
+	model          string
+	contents       []*genai.Content
+	config         *genai.GenerateContentConfig
+	inputVideoURLs []string
 }
 
 func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (generationRequest, error) {
@@ -29,6 +32,11 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 	systemInstruction, contents, err := buildContents(req.Messages, req.InputImages)
 	if err != nil {
 		return generationRequest{}, fmt.Errorf("build vertex ai contents: %w", err)
+	}
+
+	videoURLs, err := appendVideoInputs(contents, req.InputVideoURLs)
+	if err != nil {
+		return generationRequest{}, fmt.Errorf("build vertex ai video inputs: %w", err)
 	}
 
 	model := strings.TrimSpace(req.Model)
@@ -74,7 +82,51 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 		config.ResponseJsonSchema = req.ResponseFormat.Schema
 	}
 
-	return generationRequest{model: model, contents: contents, config: config}, nil
+	return generationRequest{model: model, contents: contents, config: config, inputVideoURLs: videoURLs}, nil
+}
+
+func appendVideoInputs(contents []*genai.Content, rawURLs []string) ([]string, error) {
+	videoURLs, err := canonicalVideoURLs(rawURLs)
+	if err != nil {
+		return nil, err
+	}
+
+	last := contents[len(contents)-1]
+
+	for _, videoURL := range videoURLs {
+		last.Parts = append(last.Parts, &genai.Part{
+			FileData: &genai.FileData{FileURI: videoURL, MIMEType: "video/mp4"},
+		})
+	}
+
+	return videoURLs, nil
+}
+
+func canonicalVideoURLs(rawURLs []string) ([]string, error) {
+	if len(rawURLs) == 0 {
+		return nil, nil
+	}
+
+	urls := make([]string, 0, min(len(rawURLs), youtube.MaxVideos))
+
+	for i, raw := range rawURLs {
+		canonical, err := youtube.CanonicalURL(raw)
+		if err != nil {
+			return nil, fmt.Errorf("video input %d: %w", i, err)
+		}
+
+		if slices.Contains(urls, canonical) {
+			continue
+		}
+
+		if len(urls) == youtube.MaxVideos {
+			return nil, youtube.ErrTooManyVideos
+		}
+
+		urls = append(urls, canonical)
+	}
+
+	return urls, nil
 }
 
 func buildContents(messages []cliproxy.Message, images []cliproxy.ImageGenerationInputImage) (*genai.Content, []*genai.Content, error) {

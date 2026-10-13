@@ -43,6 +43,8 @@ type AssistantResponse struct {
 	// SearchStatus는 모델 출력이 아니다. provider 검색 metadata로 applySearchMetadata만 채운다.
 	SearchStatus SearchStatus `json:"-"`
 	Sources      []Source     `json:"sources"`
+	// InputVideoURLs is application-owned evidence of successfully processed native inputs.
+	InputVideoURLs []string `json:"-"`
 }
 
 func (r *AssistantResponse) Normalize() {

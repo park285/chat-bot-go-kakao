@@ -17,7 +17,15 @@ CLIProxy chat mode에서 `native`를 사용하려면 upstream이 OpenAI Response
 3. 정상 `STOP`으로 완료된 답변만 기존 parser·출력 guard·artifact·outbox·delivery 경로에 보냅니다. 공급자 `GroundingMetadata`의 검색 쿼리 수와 웹 출처를 읽고, 출처는 기존 HTTPS 검증·중복 제거·최대 4개 제한을 적용합니다. 실패한 응답의 관측 사용량은 보존하되 출처나 부분 답변을 성공으로 사용하지 않습니다. Google query 문자열과 `SearchEntryPoint.RenderedContent`는 저장·로그·Kakao reply에 보존하지 않습니다.
 4. 일반 `CLIPROXY_STREAM_TIMEOUT`과 worker의 stream·cleanup 예산을 사용합니다. `WEB_SEARCH_GROUNDING_TIMEOUT`은 `anthropic_messages` 전용이며 Vertex native에는 더하지 않습니다. Provider 오류·`MAX_TOKENS`·timeout은 답변 요청 실패이며, 검색 없는 추가 생성이나 다른 provider/model로 전환하지 않습니다. HIGH도 같은 경로를 사용하지만 추론·검색량에 따라 지연이 늘어날 수 있습니다.
 
-현재 어댑터의 입력은 텍스트와 인라인 이미지입니다. YouTube URL을 텍스트로 넣는 것과 `FileData` 영상 입력으로 전달하는 것은 다르며, 링크를 자동으로 영상 입력으로 변환하지 않습니다. 웹 검색이나 출처 부재만으로 영상 전체를 읽었다거나 영상이 비공개·미색인 상태라고 판단할 수 없습니다.
+### YouTube 영상 입력
+
+현재 질문에 명시한 HTTP(S) YouTube 영상 링크(`youtu.be`, `watch`, `shorts`, `embed`, `live`)는 정규화된 `FileData` 영상 입력으로 전달합니다. 인라인 이미지와 함께 사용할 수 있습니다. 이전 대화·시스템 지시·검색 결과에 들어 있는 URL은 자동으로 첨부하지 않습니다. 애플리케이션에서 영상을 내려받거나 별도 자막 추출기를 실행하지 않습니다.
+
+- 공급자 한도인 서로 다른 영상 최대 10개를 처리하며, 중복 ID는 한 번만 첨부합니다. 초과 입력이나 잘못된 영상 URL은 거절하고 일부만 선택하지 않습니다. 추적·재생 위치·playlist 매개변수는 제거하며 영상의 시작·끝 offset이나 FPS를 임의로 지정하지 않습니다.
+- 전체 영상 입력을 같은 Vertex `CountTokens` 요청에 포함하고, 압축 후에도 영상과 untrusted 입력 지시를 유지합니다. 영상은 양수로 해석되는 모델 context window와 토큰 예산 검사가 필수입니다. 미등록 모델/수식된 모델 이름은 일치하는 `CLIPROXY_MODEL_CONTEXT_WINDOWS` 또는 양수 fallback을 설정해야 합니다. 예산·토큰 계산이 불가능하거나 허용 예산까지 압축하지 못하면 생성하지 않습니다.
+- 정상 `STOP`과 공급자의 양수 prompt `VIDEO` 사용량이 확인된 입력만 애플리케이션 소유의 **입력 영상**으로 표시합니다. 이는 웹 검색 호출/출처와 별개이며 웹 검색 횟수를 늘리지 않습니다. 모델 JSON은 이 표시를 만들 수 없습니다.
+- 일반·짧은 답변·파일 답변 모두 영상 출처를 유지합니다. 파일 답변은 파일 확인 후 저장된 요약·출처 문구도 별도 고정 요청 ID로 전송하며 두 결과가 확인돼야 완료됩니다. 부분 전송 복구에서도 동일 파일·문구·ID를 재사용하고 파일 내용은 바꾸지 않습니다.
+- 비공개·삭제·제한 영상, 불완전 응답, 영상 처리 증거 누락은 실패로 남깁니다. 검색 요약이나 다른 provider로 대체하지 않으며, 영상 요청의 SDK 재시도와 약속형 답변 추가 생성도 금지합니다. 웹 검색을 꺼도 지원 provider의 명시적 영상 입력은 처리할 수 있습니다.
 
 Gemini 3.x와 `gemini-4-argon`의 ChatBotGo session compaction은 실제 대화 유지 품질을 위해 272,000 tokens을 의도적인 운영 기준으로 사용합니다. 이 값은 Argon의 공급자 최대 입력 한도가 아닙니다. Argon의 Vertex 모델 조회는 2026-10-13 검증에서 입력·출력 한도를 반환하지 않았습니다. 같은 날 기존 네이티브 client의 토큰 계산, HIGH·LOW thinking의 JSON schema 스트리밍과 Google Search grounding을 직접 검증했습니다. Argon 비용은 확인된 Vertex 가격표를 등록하기 전까지 analytics에서 `unpriced`로 남기며, 다른 Gemini 모델의 단가를 적용하지 않습니다.
 

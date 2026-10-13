@@ -11,8 +11,9 @@ import (
 )
 
 type Labels struct {
-	SourcesTitle string            `yaml:"sources_title"`
-	SearchStatus map[string]string `yaml:"search_status"`
+	SourcesTitle     string            `yaml:"sources_title"`
+	InputVideosTitle string            `yaml:"input_videos_title"`
+	SearchStatus     map[string]string `yaml:"search_status"`
 }
 
 type LabelCatalog struct {

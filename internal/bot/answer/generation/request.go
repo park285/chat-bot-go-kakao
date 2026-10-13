@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contextmessages"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/progress"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -63,7 +64,7 @@ func (e Engine) generateAsk(
 		grounding.applyTo(&req)
 	}
 
-	if err := e.prepareAskRequest(ctx, meta, promptText, &req, grounding.contextMessages); err != nil {
+	if err := e.PrepareQuestionRequest(ctx, meta, promptText, parse.CommandAsk, &req, grounding.contextMessages); err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask request: %w", err)
 	}
 
@@ -93,14 +94,35 @@ func (e Engine) generateAsk(
 	return answer, nil
 }
 
-func (e Engine) prepareAskRequest(
+// PrepareQuestionRequest preserves explicit media across token preflight and
+// session recomposition. Image-only requests retain their existing preparation.
+func (e Engine) PrepareQuestionRequest(
 	ctx context.Context,
 	meta *types.MessageContext,
 	promptText string,
+	commandKind parse.CommandKind,
 	req *cliproxy.CompletionRequest,
 	pinnedContext []cliproxy.Message,
 ) error {
-	preparedMessages, err := e.prepareAskMessagesForGenerationWithPinnedContext(ctx, meta, promptText, req, pinnedContext)
+	if req == nil {
+		return errors.New("completion request is nil")
+	}
+
+	videoContext, err := e.prepareVideoInputs(req, promptText, commandKind)
+	if err != nil {
+		return err
+	}
+
+	if len(videoContext) == 0 && commandKind == parse.CommandAskImage {
+		return nil
+	}
+
+	if len(videoContext) > 0 {
+		req.Messages = contextmessages.Insert(req.Messages, videoContext...)
+		pinnedContext = append(pinnedContext, videoContext...)
+	}
+
+	preparedMessages, err := e.prepareQuestionMessagesForGeneration(ctx, meta, promptText, commandKind, req, pinnedContext)
 	if err != nil {
 		return fmt.Errorf("prepare ask messages for generation: %w", err)
 	}

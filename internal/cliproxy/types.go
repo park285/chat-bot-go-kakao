@@ -65,8 +65,10 @@ type ResponseFormat struct {
 }
 
 type CompletionRequest struct {
-	Messages              []Message
-	InputImages           []ImageGenerationInputImage
+	Messages    []Message
+	InputImages []ImageGenerationInputImage
+	// InputVideoURLs are explicit current-turn media, not links recovered from history.
+	InputVideoURLs        []string
 	CacheKey              string
 	AllowWebSearch        bool
 	RequireWebSearch      bool
@@ -97,6 +99,8 @@ type CompletionResult struct {
 	Model                 string
 	WebSearchCalls        int
 	Citations             CitationMetadata
+	// InputVideoURLs contain only successfully processed native video inputs.
+	InputVideoURLs []string
 	// WebSearchGroundingFailed means retrieval failed or produced no usable evidence,
 	// not that a completed search verified an absence of results.
 	WebSearchGroundingFailed bool
@@ -163,6 +167,8 @@ var ErrResponseOutputTooLarge = errors.New("cliproxy response output exceeds con
 var ErrMalformedModelOutput = errors.New("cliproxy model output is malformed")
 
 var ErrInputTokenCountUnsupported = errors.New("cliproxy input token count unavailable")
+
+var ErrVideoInputUnsupported = errors.New("provider does not support native video input")
 
 // ErrStructuredOutputsUnsupported는 strict·prompt-schema 구조화 출력을 모두 지원하지 않는 provider에 응답 형식을
 // 요청했을 때 전송 전에 반환한다. 응답 형식을 낮춰 보내는 경로는 없다.

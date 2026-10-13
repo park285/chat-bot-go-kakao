@@ -1,6 +1,7 @@
 package response
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -360,6 +361,121 @@ func TestRenderUnavailableCannotSilentlyLoseStatus(t *testing.T) {
 			resp.SearchStatus = SearchStatusNotApplicable
 			if _, err := renderer.Render(&resp, RenderContext{Locale: "ko"}); err != nil {
 				t.Fatalf("unrelated no-search rendering changed: %v", err)
+			}
+		})
+	}
+}
+
+func TestRenderNativeVideosCanonicalizesAllTenWithoutWebAttribution(t *testing.T) {
+	t.Parallel()
+
+	for locale, heading := range map[string]string{
+		"ko": "입력 영상",
+		"en": "Input videos",
+		"ja": "入力動画",
+		"zh": "输入视频",
+	} {
+		t.Run(locale, func(t *testing.T) {
+			t.Parallel()
+
+			resp := AssistantResponse{ResponseMode: ModeAnswer, AnswerBody: "Video answer.", SearchStatus: SearchStatusNotApplicable}
+
+			for i := range 10 {
+				resp.InputVideoURLs = append(resp.InputVideoURLs, fmt.Sprintf("https://youtu.be/video%06d?t=30&si=tracking", i))
+			}
+
+			resp.InputVideoURLs = append(resp.InputVideoURLs, " https://www.youtube.com/watch?v=video000000&list=playlist ")
+
+			rendered, err := testRenderer(t).Render(&resp, RenderContext{Locale: locale})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !strings.Contains(rendered, "\n\n"+heading+"\n") || len(resp.Sources) != 0 || len(resp.InputVideoURLs) != 10 {
+				t.Fatalf("missing separate native video section: %q; %+v", rendered, resp)
+			}
+
+			for i := range 10 {
+				link := fmt.Sprintf("https://www.youtube.com/watch?v=video%06d", i)
+				if strings.Count(rendered, link) != 1 {
+					t.Fatalf("video %d not rendered exactly once: %q", i, rendered)
+				}
+			}
+
+			if strings.Contains(rendered, "tracking") || strings.Contains(rendered, "playlist") || strings.Contains(rendered, "t=30") {
+				t.Fatalf("noncanonical video parameters leaked: %q", rendered)
+			}
+		})
+	}
+}
+
+func TestRenderInputVideosCannotSilentlyLoseEvidence(t *testing.T) {
+	t.Parallel()
+
+	for _, failure := range []string{"missing heading", "omitted sources", "invalid URL", "overflow"} {
+		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
+
+			renderer := testRenderer(t)
+			resp := AssistantResponse{
+				ResponseMode:   ModeAnswer,
+				AnswerBody:     "Video answer.",
+				InputVideoURLs: []string{"https://youtu.be/J-uSa6gguww"},
+			}
+
+			switch failure {
+			case "missing heading":
+				labels := renderer.labels.locales["en"]
+
+				labels.InputVideosTitle = " "
+				renderer.labels.locales["en"] = labels
+			case "omitted sources":
+				renderer.config.SectionOrder = []string{"answer_body", "search_status"}
+			case "invalid URL":
+				resp.InputVideoURLs = append(resp.InputVideoURLs, "https://youtube.com@evil.example/watch?v=J-uSa6gguww")
+			case "overflow":
+				for i := range 10 {
+					resp.InputVideoURLs = append(resp.InputVideoURLs, fmt.Sprintf("https://youtu.be/video%06d", i))
+				}
+			}
+
+			rendered, err := renderer.Render(&resp, RenderContext{Locale: "en"})
+			if err == nil || rendered != "" {
+				t.Fatalf("rendered = %q, error = %v; want explicit failure without partial evidence", rendered, err)
+			}
+
+			resp.InputVideoURLs = nil
+			if _, err := renderer.Render(&resp, RenderContext{Locale: "en"}); err != nil {
+				t.Fatalf("video-only protection changed ordinary responses: %v", err)
+			}
+		})
+	}
+}
+
+func TestRenderRejectsUntrustedNativeVideoDestinations(t *testing.T) {
+	t.Parallel()
+
+	for _, rawURL := range []string{
+		"javascript:alert(1)",
+		"https://evil.example/watch?v=J-uSa6gguww",
+		"https://youtube.com:8443/watch?v=J-uSa6gguww",
+		"https://user:password@youtube.com/watch?v=J-uSa6gguww",
+		"https://www.youtube.com/watch?v=short",
+		"https://www.youtube.com/watch?v=J-uSa6gguww&v=video000000",
+		"https://youtu.be/J-uSa6gguww\nInjected heading",
+	} {
+		t.Run(rawURL, func(t *testing.T) {
+			t.Parallel()
+
+			resp := AssistantResponse{
+				ResponseMode:   ModeAnswer,
+				AnswerBody:     "Video answer.",
+				InputVideoURLs: []string{"https://youtu.be/J-uSa6gguww", rawURL},
+			}
+			rendered, err := testRenderer(t).Render(&resp, RenderContext{Locale: "en"})
+
+			if err == nil || rendered != "" {
+				t.Fatalf("rendered = %q, error = %v; untrusted destination must reject the entire receipt", rendered, err)
 			}
 		})
 	}

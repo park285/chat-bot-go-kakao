@@ -22,6 +22,7 @@ type streamedResponse struct {
 	completion    cliproxy.CompletionResult
 	grounding     *genai.GroundingMetadata
 	usageReported bool
+	videoObserved bool
 }
 
 func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) (result cliproxy.CompletionResult, resultErr error) {
@@ -46,19 +47,23 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 
 	observation.Model = built.model
 
-	response, err := c.models.GenerateContent(ctx, built.model, built.contents, built.config)
-	if err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("generate vertex ai content: %w", sanitizeProviderError(err))
+	response, providerErr := c.models.GenerateContent(ctx, built.model, built.contents, built.config)
+	if providerErr != nil {
+		return result, fmt.Errorf("generate vertex ai content: %w", sanitizeProviderError(providerErr))
 	}
 
 	usageReported = response != nil && response.UsageMetadata != nil
 
-	result, finishReason, grounding, parseErr := parseResponseChunk(response, built.model)
-	if parseErr != nil {
-		return result, fmt.Errorf("parse vertex ai response: %w", parseErr)
+	result, finishReason, grounding, completionErr := parseResponseChunk(response, built.model)
+	if completionErr != nil {
+		return result, fmt.Errorf("parse vertex ai response: %w", completionErr)
 	}
 
-	completionErr := validateCompletedResponse(result, finishReason)
+	completionErr = validateCompletedResponse(result, finishReason)
+	if completionErr == nil {
+		completionErr = validateVideoInput(built.inputVideoURLs, hasVideoUsage(response))
+	}
+
 	if completionErr != nil {
 		completionErr = fmt.Errorf("validate vertex ai response: %w", completionErr)
 	}
@@ -66,6 +71,8 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 	if err := applyNativeGrounding(req, &result, grounding, completionErr); err != nil {
 		return result, err
 	}
+
+	result.InputVideoURLs = built.inputVideoURLs
 
 	return result, nil
 }
@@ -105,6 +112,10 @@ func (c *Client) CompleteStream(
 	usageReported = streamed.usageReported
 	result = streamed.completion
 
+	if err == nil {
+		err = validateVideoInput(built.inputVideoURLs, streamed.videoObserved)
+	}
+
 	if err != nil {
 		err = fmt.Errorf("consume vertex ai stream: %w", err)
 	}
@@ -112,6 +123,8 @@ func (c *Client) CompleteStream(
 	if groundingErr := applyNativeGrounding(req, &result, streamed.grounding, err); groundingErr != nil {
 		return result, groundingErr
 	}
+
+	result.InputVideoURLs = built.inputVideoURLs
 
 	return result, nil
 }
@@ -152,20 +165,11 @@ func consumeStream(
 			streamed.usageReported = true
 		}
 
-		if streamErr != nil {
-			streamed.completion.Text = strings.TrimSpace(textBuilder.String())
+		streamed.videoObserved = streamed.videoObserved || hasVideoUsage(response)
 
-			return streamed, fmt.Errorf("stream vertex ai content: %w", sanitizeProviderError(streamErr))
-		}
+		chunk, chunkFinish, chunkGrounding, parseErr := parseResponseChunk(response, fallbackModel)
 
-		chunk, chunkFinish, chunkGrounding, err := parseResponseChunk(response, fallbackModel)
-		if err != nil {
-			streamed.completion.Text = strings.TrimSpace(textBuilder.String())
-
-			return streamed, fmt.Errorf("parse vertex ai stream chunk: %w", err)
-		}
-
-		if response.ModelVersion != "" {
+		if response != nil && response.ModelVersion != "" {
 			streamed.completion.Model = chunk.Model
 		}
 
@@ -179,6 +183,18 @@ func consumeStream(
 
 		if chunkGrounding != nil {
 			streamed.grounding = chunkGrounding
+		}
+
+		if streamErr != nil {
+			streamed.completion.Text = strings.TrimSpace(textBuilder.String())
+
+			return streamed, fmt.Errorf("stream vertex ai content: %w", sanitizeProviderError(streamErr))
+		}
+
+		if parseErr != nil {
+			streamed.completion.Text = strings.TrimSpace(textBuilder.String())
+
+			return streamed, fmt.Errorf("parse vertex ai stream chunk: %w", parseErr)
 		}
 
 		textBuilder.WriteString(chunk.Text)
@@ -260,6 +276,28 @@ func validateCompletedResponse(result cliproxy.CompletionResult, finishReason ge
 
 	if strings.TrimSpace(result.Text) == "" {
 		return fmt.Errorf("empty visible text: %w", ErrInvalidResponse)
+	}
+
+	return nil
+}
+
+func hasVideoUsage(response *genai.GenerateContentResponse) bool {
+	if response == nil || response.UsageMetadata == nil {
+		return false
+	}
+
+	for _, detail := range response.UsageMetadata.PromptTokensDetails {
+		if detail != nil && detail.Modality == genai.MediaModalityVideo && detail.TokenCount > 0 {
+			return true
+		}
+	}
+
+	return false
+}
+
+func validateVideoInput(videoURLs []string, observed bool) error {
+	if len(videoURLs) > 0 && !observed {
+		return fmt.Errorf("native video input has no positive VIDEO prompt usage: %w", ErrInvalidResponse)
 	}
 
 	return nil

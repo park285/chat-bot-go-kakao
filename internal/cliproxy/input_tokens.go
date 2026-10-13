@@ -23,26 +23,12 @@ func (c *Client) CountInputTokens(ctx context.Context, req *CompletionRequest) (
 		return 0, errors.New("cliproxy client is nil")
 	}
 
+	if req != nil && len(req.InputVideoURLs) > 0 {
+		return 0, ErrVideoInputUnsupported
+	}
+
 	if c.usesChatCompletions() {
-		if req == nil {
-			return estimateChatCompletionInputTokens(nil), nil
-		}
-
-		adaptedMessages, err := adaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
-		if err != nil {
-			return 0, fmt.Errorf("adapt chat completion instruction messages: %w", err)
-		}
-
-		schemaMessages, err := promptSchemaMessages(c.provider, adaptedMessages, req)
-		if err != nil {
-			return 0, fmt.Errorf("build chat completion prompt schema messages: %w", err)
-		}
-
-		adaptedReq := *req
-
-		adaptedReq.Messages = schemaMessages
-
-		return estimateChatCompletionInputTokens(&adaptedReq), nil
+		return c.countChatCompletionInputTokens(req)
 	}
 
 	payload, err := c.buildInputTokenRequestBody(req)
@@ -86,6 +72,28 @@ func (c *Client) CountInputTokens(ctx context.Context, req *CompletionRequest) (
 	}
 
 	return count, nil
+}
+
+func (c *Client) countChatCompletionInputTokens(req *CompletionRequest) (int, error) {
+	if req == nil {
+		return estimateChatCompletionInputTokens(nil), nil
+	}
+
+	adaptedMessages, err := adaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
+	if err != nil {
+		return 0, fmt.Errorf("adapt chat completion instruction messages: %w", err)
+	}
+
+	schemaMessages, err := promptSchemaMessages(c.provider, adaptedMessages, req)
+	if err != nil {
+		return 0, fmt.Errorf("build chat completion prompt schema messages: %w", err)
+	}
+
+	adaptedReq := *req
+
+	adaptedReq.Messages = schemaMessages
+
+	return estimateChatCompletionInputTokens(&adaptedReq), nil
 }
 
 func decodeInputTokenCount(body io.Reader) (int, error) {
