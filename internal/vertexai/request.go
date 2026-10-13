@@ -57,7 +57,7 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 		Temperature:       &resolvedTemperature,
 		ThinkingConfig: &genai.ThinkingConfig{
 			IncludeThoughts: false,
-			ThinkingLevel:   genai.ThinkingLevelHigh,
+			ThinkingLevel:   genai.ThinkingLevelLow,
 		},
 	}
 

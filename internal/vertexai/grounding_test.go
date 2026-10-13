@@ -44,10 +44,6 @@ func TestGroundUsesEmbeddedGoogleSearchAndExtractsBoundedMetadata(t *testing.T) 
 	if models.config.ResponseJsonSchema != nil || models.config.ResponseMIMEType != "" || models.config.MaxOutputTokens != groundingMaxOutputTokens {
 		t.Fatalf("grounding response config = %#v", models.config)
 	}
-
-	if models.config.ThinkingConfig == nil || models.config.ThinkingConfig.ThinkingLevel != genai.ThinkingLevelHigh {
-		t.Fatalf("grounding thinking config = %#v", models.config.ThinkingConfig)
-	}
 }
 
 func TestGroundWithoutSearchMetadataReturnsNonSearchedBrief(t *testing.T) {

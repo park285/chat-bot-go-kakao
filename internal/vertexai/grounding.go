@@ -49,7 +49,7 @@ func (c *Client) Ground(ctx context.Context, query string) (result websearch.Res
 		MaxOutputTokens:   groundingMaxOutputTokens,
 		ThinkingConfig: &genai.ThinkingConfig{
 			IncludeThoughts: false,
-			ThinkingLevel:   genai.ThinkingLevelHigh,
+			ThinkingLevel:   genai.ThinkingLevelLow,
 		},
 		Tools: []*genai.Tool{{GoogleSearch: &genai.GoogleSearch{}}},
 	}

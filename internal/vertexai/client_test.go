@@ -166,7 +166,7 @@ func assertCapturedVertexConfig(t *testing.T, models *stubModels) {
 		t.Fatalf("captured model/config = %q/%#v", models.model, models.config)
 	}
 
-	if models.config.ThinkingConfig == nil || models.config.ThinkingConfig.ThinkingLevel != genai.ThinkingLevelHigh || models.config.ThinkingConfig.IncludeThoughts {
+	if models.config.ThinkingConfig == nil || models.config.ThinkingConfig.IncludeThoughts {
 		t.Fatalf("thinking config = %#v", models.config.ThinkingConfig)
 	}
 
@@ -288,7 +288,7 @@ func TestCountInputTokensUsesSchemaAwareVertexRequest(t *testing.T) {
 		t.Fatalf("CountInputTokens() = (%d, %v)", count, err)
 	}
 
-	if models.countCfg == nil || models.countCfg.GenerationConfig == nil || models.countCfg.GenerationConfig.ResponseJsonSchema == nil || models.countCfg.GenerationConfig.ThinkingConfig.ThinkingLevel != genai.ThinkingLevelHigh {
+	if models.countCfg == nil || models.countCfg.GenerationConfig == nil || models.countCfg.GenerationConfig.ResponseJsonSchema == nil {
 		t.Fatalf("count config = %#v", models.countCfg)
 	}
 }

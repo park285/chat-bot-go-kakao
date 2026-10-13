@@ -130,7 +130,7 @@ services:
       # 두 값은 한 쌍이다. cliproxy로 바꾸면 CHATBOTGO_CHAT_MODEL도 CLIPROXY_BASE_URL이 가리키는 backend의
       # 모델명이어야 한다. 한쪽만 바꾸면 기동은 성공하고 매 요청이 provider에서 거부된다.
       CHAT_PROVIDER: ${CHATBOTGO_CHAT_PROVIDER:-vertex}
-      CHAT_MODEL: ${CHATBOTGO_CHAT_MODEL:-gemini-3.8-flash}
+      CHAT_MODEL: ${CHATBOTGO_CHAT_MODEL:-gemini-4-argon}
       WEB_SEARCH_MODE: native
       GOOGLE_APPLICATION_CREDENTIALS: /run/chatbotgo/vertex/adc.json
       GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:?GOOGLE_CLOUD_PROJECT must be set}

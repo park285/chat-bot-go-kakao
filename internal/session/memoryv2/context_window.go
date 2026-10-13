@@ -21,6 +21,8 @@ const (
 )
 
 var knownContextWindows = map[string]int{
+	// Argon은 공급자 최대 한도가 아니라 장기 대화 품질을 위한 압축 기준을 쓴다.
+	"gemini-4-argon":      272000,
 	"gpt-5.1-codex-max":   272000,
 	"gpt-5.1-codex-mini":  272000,
 	"gpt-5.2":             272000,

@@ -7,6 +7,11 @@
 
 ## 미출시
 
+## v7.0.2 - 2026-10-13
+
+- **Vertex Argon:** Vertex 기본 대화 모델과 Compose·예시 설정을 `gemini-4-argon`으로 갱신했습니다. 기존 ADC 네이티브 경로의 토큰 계산·HIGH thinking·JSON schema 스트리밍·Google Search grounding을 직접 검증했습니다. Argon session은 공급자 최대 한도와 별개로 272,000 tokens에서 압축하며, 다른 provider/model로 자동 전환하지 않습니다.
+- **Vertex 추론 지연:** 일반 답변·세션 생성 요청과 Google Search grounding의 thinking level을 HIGH에서 LOW로 낮췄습니다. 생각 본문 비노출, 구조화 출력, 검색 결과의 untrusted 처리와 timeout·fallback 정책은 유지합니다.
+
 ## v7.0.1 - 2026-10-13
 
 - CI Python을 CPython 3.15.0과 uv 0.13.0(runner 최소 버전·GitHub bootstrap)으로, govulncheck를 v1.9.0으로 갱신했습니다.
