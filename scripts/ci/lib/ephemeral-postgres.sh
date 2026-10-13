@@ -112,6 +112,7 @@ launch_ephemeral_postgres() {
       'PGDATA=/var/lib/postgresql/data/pgdata' >"${DB_TEST_ENV_FILE}"
     printf '%s\n' \
       'com.park285.ci.ephemeral-postgres-owned=true' \
+      'io.iris.observability.logs=exclude' \
       "com.park285.ci.ephemeral-postgres-owner-token=${DB_TEST_OWNER_TOKEN}" >"${DB_TEST_LABEL_FILE}"
     if [[ "${EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP}" == true ]]; then
       printf '%s\n' \

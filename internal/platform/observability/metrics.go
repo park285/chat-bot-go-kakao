@@ -333,6 +333,10 @@ func (m *Metrics) Handler() http.Handler {
 			}
 		}
 
+		if !obsmetrics.WriteLoggingMetrics(w) {
+			return
+		}
+
 		obsmetrics.WriteRuntimeMetrics(w)
 	})
 }
