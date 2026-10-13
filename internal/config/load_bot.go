@@ -81,6 +81,7 @@ func applyBotChatProviderEnvConfig(cfg *Config) {
 	cfg.ChatProvider = strings.ToLower(strings.TrimSpace(envutil.String("CHAT_PROVIDER", ChatProviderCLIProxy)))
 	cfg.VertexProject = strings.TrimSpace(envutil.String("GOOGLE_CLOUD_PROJECT", ""))
 	cfg.VertexLocation = strings.ToLower(strings.TrimSpace(envutil.String("GOOGLE_CLOUD_LOCATION", "")))
+	cfg.VertexThinkingLevel = strings.ToLower(strings.TrimSpace(envutil.String("VERTEX_THINKING_LEVEL", "low")))
 }
 
 func applyBotWebSearchEnvConfig(cfg *Config) error {

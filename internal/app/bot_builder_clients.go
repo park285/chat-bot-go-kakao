@@ -141,11 +141,12 @@ func buildChatGeneratorWithVertexFactory(
 		}
 
 		generator, err := vertexFactory(ctx, vertexai.Config{
-			Project:     in.Cfg.VertexProject,
-			Location:    in.Cfg.VertexLocation,
-			Model:       in.Cfg.CLIProxyModel,
-			Temperature: in.Cfg.CLIProxyTemperature,
-			Recorder:    in.Analytics,
+			Project:       in.Cfg.VertexProject,
+			Location:      in.Cfg.VertexLocation,
+			Model:         in.Cfg.CLIProxyModel,
+			Temperature:   in.Cfg.CLIProxyTemperature,
+			ThinkingLevel: in.Cfg.VertexThinkingLevel,
+			Recorder:      in.Analytics,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("create native vertex ai generator: %w", err)

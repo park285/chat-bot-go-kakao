@@ -87,6 +87,7 @@ func (c *Client) CompleteStream(
 		c.models.GenerateContentStream(ctx, built.model, built.contents, built.config),
 		built.model,
 		onFirstToken,
+		0,
 	)
 
 	usageReported = streamed.usageReported
@@ -120,57 +121,40 @@ func consumeStream(
 	sequence iter.Seq2[*genai.GenerateContentResponse, error],
 	fallbackModel string,
 	onFirstToken cliproxy.FirstTokenFunc,
+	maxVisibleBytes int,
 ) (streamedResponse, error) {
 	var (
 		textBuilder   strings.Builder
-		result        cliproxy.CompletionResult
 		finishReason  genai.FinishReason
-		grounding     *genai.GroundingMetadata
 		firstObserved bool
-		usageReported bool
 	)
 
-	result.Model = fallbackModel
+	streamed := streamedResponse{completion: cliproxy.CompletionResult{Model: fallbackModel}}
 
 	for response, streamErr := range sequence {
 		if response != nil && response.UsageMetadata != nil {
-			usageReported = true
+			streamed.usageReported = true
 		}
 
 		if streamErr != nil {
-			result.Text = strings.TrimSpace(textBuilder.String())
+			streamed.completion.Text = strings.TrimSpace(textBuilder.String())
 
-			return streamedResponse{completion: result, grounding: grounding, usageReported: usageReported}, fmt.Errorf(
-				"stream vertex ai content: %w",
-				sanitizeProviderError(streamErr),
-			)
+			return streamed, fmt.Errorf("stream vertex ai content: %w", sanitizeProviderError(streamErr))
 		}
 
 		chunk, chunkFinish, chunkGrounding, err := parseResponseChunk(response, fallbackModel)
 		if err != nil {
-			result.Text = strings.TrimSpace(textBuilder.String())
+			streamed.completion.Text = strings.TrimSpace(textBuilder.String())
 
-			return streamedResponse{completion: result, grounding: grounding, usageReported: usageReported}, fmt.Errorf("parse vertex ai stream chunk: %w", err)
-		}
-
-		if chunk.Text != "" {
-			textBuilder.WriteString(chunk.Text)
-
-			if !firstObserved {
-				firstObserved = true
-
-				if onFirstToken != nil {
-					onFirstToken()
-				}
-			}
+			return streamed, fmt.Errorf("parse vertex ai stream chunk: %w", err)
 		}
 
 		if response.ModelVersion != "" {
-			result.Model = chunk.Model
+			streamed.completion.Model = chunk.Model
 		}
 
 		if chunk.Usage != (cliproxy.TokenUsage{}) {
-			result.Usage = chunk.Usage
+			streamed.completion.Usage = chunk.Usage
 		}
 
 		if chunkFinish != genai.FinishReasonUnspecified && chunkFinish != "" {
@@ -178,16 +162,38 @@ func consumeStream(
 		}
 
 		if chunkGrounding != nil {
-			grounding = chunkGrounding
+			streamed.grounding = chunkGrounding
+		}
+
+		if err := appendVisibleChunk(&textBuilder, chunk.Text, maxVisibleBytes); err != nil {
+			return streamed, err
+		}
+
+		if chunk.Text != "" && !firstObserved {
+			firstObserved = true
+
+			if onFirstToken != nil {
+				onFirstToken()
+			}
 		}
 	}
 
-	result.Text = strings.TrimSpace(textBuilder.String())
-	if err := validateCompletedResponse(result, finishReason); err != nil {
-		return streamedResponse{completion: result, grounding: grounding, usageReported: usageReported}, fmt.Errorf("validate vertex ai stream: %w", err)
+	streamed.completion.Text = strings.TrimSpace(textBuilder.String())
+	if err := validateCompletedResponse(streamed.completion, finishReason); err != nil {
+		return streamed, fmt.Errorf("validate vertex ai stream: %w", err)
 	}
 
-	return streamedResponse{completion: result, grounding: grounding, usageReported: usageReported}, nil
+	return streamed, nil
+}
+
+func appendVisibleChunk(builder *strings.Builder, text string, limit int) error {
+	if limit > 0 && len(text) > limit-builder.Len() {
+		return fmt.Errorf("visible response exceeds encoded size limit: %w", ErrInvalidResponse)
+	}
+
+	builder.WriteString(text)
+
+	return nil
 }
 
 func parseResponseChunk(

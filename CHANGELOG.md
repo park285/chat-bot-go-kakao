@@ -7,6 +7,12 @@
 
 ## 미출시
 
+## v7.0.3 - 2026-10-14
+
+- **검색 근거 계약:** Vertex 검색 출력을 사실 최대 4개·항목당 200 codepoint의 구조화 데이터로 바꾸고, 추론 포함 생성 예산과 근거 크기를 분리했습니다. 정상 종료하지 않은 스트림이나 잘못된·초과된 근거를 재사용하지 않습니다.
+- **검색 실패 구분:** 검색 실패·미실행 상태와 실제 출처를 최종 답변 입력에 전달하고, 실패 시 검증 불가 표시가 누락되지 않도록 합니다. 토큰 preflight와 세션 압축도 근거 문맥을 포함합니다.
+- **추론 설정:** `VERTEX_THINKING_LEVEL=low|medium|high`로 네이티브 답변·검색의 추론 수준을 선택합니다. 기본 LOW와 기존 timeout·동일 provider 경로는 유지합니다.
+
 ## v7.0.2 - 2026-10-13
 
 - **Vertex Argon:** Vertex 기본 대화 모델과 Compose·예시 설정을 `gemini-4-argon`으로 갱신했습니다. 기존 ADC 네이티브 경로의 토큰 계산·HIGH thinking·JSON schema 스트리밍·Google Search grounding을 직접 검증했습니다. Argon session은 공급자 최대 한도와 별개로 272,000 tokens에서 압축하며, 다른 provider/model로 자동 전환하지 않습니다.

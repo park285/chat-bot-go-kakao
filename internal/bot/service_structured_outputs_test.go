@@ -1,6 +1,8 @@
 package bot
 
 import (
+	"errors"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -8,6 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
@@ -303,4 +306,142 @@ func TestPrepareQuestionAnswerOutputRemovesUnobservedSourceCandidates(t *testing
 	)
 	require.NoError(t, err)
 	require.Equal(t, "검색 없는 답변입니다.", output.ReplyText)
+}
+
+func TestPrepareQuestionAnswerOutputPreservesUnavailableAcrossPresentationModes(t *testing.T) {
+	t.Parallel()
+
+	labels, err := botresponse.LoadLabelCatalogFromPath(filepath.Join("..", "..", "configs", "ui_labels.yml"))
+	require.NoError(t, err)
+
+	resolved, err := labels.Resolve("ko", "ko")
+	require.NoError(t, err)
+
+	unavailable := resolved.SearchStatus[string(botresponse.SearchStatusUnavailable)]
+	require.NotEmpty(t, unavailable)
+
+	for _, tc := range []struct {
+		name     string
+		prompt   string
+		text     string
+		artifact bool
+	}{
+		{
+			name: "ordinary reply", prompt: "검색해서 알려줘",
+			text: `{"response_mode":"answer","answer_body":"답변입니다.","sources":[{"title":"fabricated","url":"https://fabricated.example/"}]}`,
+		},
+		{
+			name: "compact casual", prompt: "안녕",
+			text: `{"response_mode":"answer","answer_body":"답변입니다.","sources":[{"title":"fabricated","url":"https://fabricated.example/"}]}`,
+		},
+		{
+			name: "artifact", prompt: "검색해서 코드 파일로 만들어줘",
+			text:     `{"response_mode":"artifact","answer_body":"답변입니다.","artifact":{"format":"code","file_name":"answer.go","language":"go","content":"package main"},"sources":[{"title":"fabricated","url":"https://fabricated.example/"}]}`,
+			artifact: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			opts := Options{}
+			applyStructuredOutputTestOptions(t, &opts)
+
+			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+			output, err := prepareQuestionAnswerOutput(t.Context(), svc,
+				&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+				tc.prompt, parse.CommandAsk,
+				cliproxy.CompletionResult{
+					Text: tc.text, WebSearchGroundingFailed: true, WebSearchCalls: 1,
+					Citations: cliproxy.CitationMetadata{{Title: "partial", URL: "https://partial.example/"}},
+				},
+			)
+			require.NoError(t, err)
+			require.Contains(t, output.ReplyText, unavailable)
+			require.NotContains(t, output.ReplyText, "https://")
+			require.NotContains(t, output.ReplyText, resolved.SearchStatus[string(botresponse.SearchStatusWebSearchNoResults)])
+			require.Equal(t, "답변입니다.", output.StorageText)
+
+			if tc.artifact {
+				require.NotNil(t, output.Artifact)
+				require.Equal(t, "answer.go", output.Artifact.FileName)
+				require.Contains(t, string(output.Artifact.Content), "package main")
+				require.NotContains(t, string(output.Artifact.Content), unavailable)
+			} else {
+				require.Nil(t, output.Artifact)
+			}
+		})
+	}
+}
+
+type unavailableStatusErrorRenderer struct {
+	err   error
+	calls int
+}
+
+func (r *unavailableStatusErrorRenderer) Render(*botresponse.AssistantResponse, botresponse.RenderContext) (string, error) {
+	r.calls++
+
+	return "", r.err
+}
+
+func TestPrepareQuestionAnswerOutputDoesNotHideUnavailableOnRenderError(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name   string
+		prompt string
+		text   string
+	}{
+		{
+			name: "ordinary reply", prompt: "검색해서 알려줘",
+			text: `{"response_mode":"answer","answer_body":"답변입니다.","sources":[]}`,
+		},
+		{
+			name: "compact casual", prompt: "안녕",
+			text: `{"response_mode":"answer","answer_body":"답변입니다.","sources":[]}`,
+		},
+		{
+			name: "artifact", prompt: "검색해서 코드 파일로 만들어줘",
+			text: `{"response_mode":"artifact","answer_body":"답변입니다.","artifact":{"format":"code","file_name":"answer.go","language":"go","content":"package main"},"sources":[]}`,
+		},
+	} {
+		for _, unavailable := range []bool{true, false} {
+			name := tc.name
+
+			if unavailable {
+				name += "/unavailable"
+			}
+
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+
+				opts := Options{}
+				applyStructuredOutputTestOptions(t, &opts)
+
+				renderErr := errors.New("render unavailable")
+				renderer := &unavailableStatusErrorRenderer{err: renderErr}
+
+				opts.StructuredOutputRenderer = renderer
+
+				svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+				output, err := prepareQuestionAnswerOutput(t.Context(), svc,
+					&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+					tc.prompt, parse.CommandAsk,
+					cliproxy.CompletionResult{Text: tc.text, WebSearchGroundingFailed: unavailable},
+				)
+
+				if unavailable {
+					require.ErrorIs(t, err, renderErr)
+					require.Empty(t, output.ReplyText)
+					require.Empty(t, output.StorageText)
+					require.Nil(t, output.Artifact)
+					require.Equal(t, 1, renderer.calls)
+				} else {
+					require.NoError(t, err)
+					require.Equal(t, "답변입니다.", output.ReplyText)
+					require.Equal(t, "답변입니다.", output.StorageText)
+				}
+			})
+		}
+	}
 }

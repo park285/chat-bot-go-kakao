@@ -327,3 +327,40 @@ func loadGolden(t *testing.T, path string) string {
 
 	return strings.TrimRight(string(raw), "\n")
 }
+
+func TestRenderUnavailableCannotSilentlyLoseStatus(t *testing.T) {
+	t.Parallel()
+
+	for _, failure := range []string{"missing label", "omitted status", "omitted section"} {
+		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
+
+			renderer := testRenderer(t)
+
+			switch failure {
+			case "missing label":
+				delete(renderer.labels.locales["ko"].SearchStatus, string(SearchStatusUnavailable))
+			case "omitted status":
+				renderer.config.SearchStatus.OmitWhen = []string{string(SearchStatusUnavailable)}
+			case "omitted section":
+				renderer.config.SectionOrder = []string{"answer_body", "sources"}
+			}
+
+			resp := AssistantResponse{
+				ResponseMode: ModeAnswer,
+				AnswerBody:   "Answer without web verification.",
+				SearchStatus: SearchStatusUnavailable,
+			}
+			rendered, err := renderer.Render(&resp, RenderContext{Locale: "ko"})
+
+			if err == nil || rendered != "" {
+				t.Fatalf("rendered = %q error = %v, want failure rather than silently missing unavailable status", rendered, err)
+			}
+
+			resp.SearchStatus = SearchStatusNotApplicable
+			if _, err := renderer.Render(&resp, RenderContext{Locale: "ko"}); err != nil {
+				t.Fatalf("unrelated no-search rendering changed: %v", err)
+			}
+		})
+	}
+}

@@ -24,19 +24,21 @@ type modelService interface {
 }
 
 type Config struct {
-	Recorder    analytics.Recorder
-	Project     string
-	Location    string
-	Model       string
-	Temperature float64
+	Recorder      analytics.Recorder
+	Project       string
+	Location      string
+	Model         string
+	Temperature   float64
+	ThinkingLevel string // Empty defaults to LOW; low, medium, and high are case-insensitive.
 }
 
 type Client struct {
-	recorder    analytics.Recorder
-	region      string
-	models      modelService
-	model       string
-	temperature float64
+	recorder      analytics.Recorder
+	region        string
+	models        modelService
+	model         string
+	temperature   float64
+	thinkingLevel genai.ThinkingLevel
 }
 
 var (
@@ -65,6 +67,11 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, errors.New("vertex ai model is required")
 	}
 
+	thinkingLevel, err := parseThinkingLevel(cfg.ThinkingLevel)
+	if err != nil {
+		return nil, err
+	}
+
 	sdkClient, err := genai.NewClient(ctx, &genai.ClientConfig{
 		Backend:  genai.BackendVertexAI,
 		Project:  project,
@@ -81,15 +88,30 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 
 	client.recorder = cfg.Recorder
 	client.region = location
+	client.thinkingLevel = thinkingLevel
 
 	return client, nil
 }
 
 func newClient(models modelService, model string, temperature float64) *Client {
 	return &Client{
-		models:      models,
-		model:       strings.TrimSpace(model),
-		temperature: temperature,
+		models:        models,
+		model:         strings.TrimSpace(model),
+		temperature:   temperature,
+		thinkingLevel: genai.ThinkingLevelLow,
+	}
+}
+
+func parseThinkingLevel(value string) (genai.ThinkingLevel, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "", "low":
+		return genai.ThinkingLevelLow, nil
+	case "medium":
+		return genai.ThinkingLevelMedium, nil
+	case "high":
+		return genai.ThinkingLevelHigh, nil
+	default:
+		return "", errors.New("vertex ai thinking level must be low, medium, or high")
 	}
 }
 

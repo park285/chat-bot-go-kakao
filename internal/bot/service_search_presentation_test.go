@@ -1,9 +1,12 @@
 package bot
 
 import (
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
+	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
@@ -33,5 +36,116 @@ func TestCitationTitleDropsBidiFormatting(t *testing.T) {
 
 	if got := citationTitle("trusted\u202eevil", "https://example.com"); got != "trusted evil" {
 		t.Fatalf("citationTitle() = %q", got)
+	}
+}
+
+func TestUnavailableGroundingRendersFailureInsteadOfInventedSearchResults(t *testing.T) {
+	t.Parallel()
+
+	labels, err := botresponse.LoadLabelCatalogFromPath(filepath.Join("..", "..", "configs", "ui_labels.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	renderer, err := botresponse.NewRendererFromPath(filepath.Join("..", "..", "configs", "response_renderer.yml"), labels)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, locale := range []string{"ko", "en", "ja", "zh"} {
+		for _, calls := range []int{0, 2} {
+			t.Run(locale+strconv.Itoa(calls), func(t *testing.T) {
+				t.Parallel()
+
+				resp := botresponse.AssistantResponse{
+					ResponseMode: botresponse.ModeAnswer,
+					AnswerBody:   "Answer without web verification.",
+					Sources:      []botresponse.Source{{Title: "fabricated", URL: "https://fabricated.example/"}},
+				}
+				applySearchMetadata(&resp, cliproxy.CompletionResult{
+					WebSearchGroundingFailed: true,
+					WebSearchCalls:           calls,
+					Citations:                cliproxy.CitationMetadata{{Title: "partial", URL: "https://partial.example/"}},
+				})
+
+				if resp.SearchStatus != botresponse.SearchStatusUnavailable || len(resp.Sources) != 0 {
+					t.Fatalf("response = %+v, want unavailable status without any claimed sources", resp)
+				}
+
+				rendered, renderErr := renderer.Render(&resp, botresponse.RenderContext{Locale: locale})
+				if renderErr != nil {
+					t.Fatal(renderErr)
+				}
+
+				resolved, resolveErr := labels.Resolve(locale, "ko")
+				if resolveErr != nil {
+					t.Fatal(resolveErr)
+				}
+
+				unavailable := resolved.SearchStatus[string(botresponse.SearchStatusUnavailable)]
+				if unavailable == "" || !strings.Contains(rendered, unavailable) {
+					t.Fatalf("rendered = %q, want localized deterministic unavailable status", rendered)
+				}
+
+				if strings.Contains(rendered, "https://") ||
+					strings.Contains(rendered, resolved.SearchStatus[string(botresponse.SearchStatusWebSearchNoResults)]) {
+					t.Fatalf("rendered = %q, must not fabricate sources or claim a verified no-match", rendered)
+				}
+			})
+		}
+	}
+}
+
+func TestSearchMetadataNoSearchDoesNotBecomeUnavailable(t *testing.T) {
+	t.Parallel()
+
+	resp := botresponse.AssistantResponse{
+		ResponseMode: botresponse.ModeAnswer,
+		AnswerBody:   "Answer.",
+		Sources:      []botresponse.Source{{Title: "fabricated", URL: "https://fabricated.example/"}},
+	}
+	applySearchMetadata(&resp, cliproxy.CompletionResult{})
+
+	if resp.SearchStatus != botresponse.SearchStatusNotApplicable || len(resp.Sources) != 0 {
+		t.Fatalf("response = %+v, want no search without unavailable or invented citations", resp)
+	}
+}
+
+func TestSearchMetadataRendersCanonicalCitationURL(t *testing.T) {
+	t.Parallel()
+
+	const canonicalURL = "https://example.com/CaseSensitive?Token=AbC&other=XyZ"
+
+	resp := botresponse.AssistantResponse{
+		ResponseMode: botresponse.ModeAnswer,
+		AnswerBody:   "Answer.",
+		Sources:      []botresponse.Source{{Title: "rewritten", URL: "https://example.com/casesensitive?token=abc"}},
+	}
+	applySearchMetadata(&resp, cliproxy.CompletionResult{
+		WebSearchCalls: 1,
+		Citations:      cliproxy.CitationMetadata{{Title: "Canonical", URL: canonicalURL}},
+	})
+
+	if resp.SearchStatus != botresponse.SearchStatusWebSearchUsed || len(resp.Sources) != 1 || resp.Sources[0].URL != canonicalURL {
+		t.Fatalf("response = %+v, want canonical provider citation", resp)
+	}
+
+	labels, err := botresponse.LoadLabelCatalogFromPath(filepath.Join("..", "..", "configs", "ui_labels.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	renderer, err := botresponse.NewRendererFromPath(filepath.Join("..", "..", "configs", "response_renderer.yml"), labels)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rendered, err := renderer.Render(&resp, botresponse.RenderContext{Locale: "en"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(rendered, canonicalURL) || strings.Contains(rendered, "＆") {
+		t.Fatalf("rendered = %q, want exact canonical URL, not prompt-sanitized bytes", rendered)
 	}
 }

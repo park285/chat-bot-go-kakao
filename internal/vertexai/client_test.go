@@ -166,7 +166,7 @@ func assertCapturedVertexConfig(t *testing.T, models *stubModels) {
 		t.Fatalf("captured model/config = %q/%#v", models.model, models.config)
 	}
 
-	if models.config.ThinkingConfig == nil || models.config.ThinkingConfig.IncludeThoughts {
+	if models.config.ThinkingConfig == nil || models.config.ThinkingConfig.IncludeThoughts || models.config.ThinkingConfig.ThinkingLevel != genai.ThinkingLevelLow {
 		t.Fatalf("thinking config = %#v", models.config.ThinkingConfig)
 	}
 
@@ -324,4 +324,95 @@ func TestBuildGenerationRequestRejectsInlineSearchAndUnsupportedImageReference(t
 
 func textRequest() *cliproxy.CompletionRequest {
 	return &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "hello"}}}
+}
+
+func TestThinkingLevelAppliesToGroundingAndFinalGeneration(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		input string
+		want  genai.ThinkingLevel
+	}{
+		{input: "", want: genai.ThinkingLevelLow},
+		{input: "low", want: genai.ThinkingLevelLow},
+		{input: "LOW", want: genai.ThinkingLevelLow},
+		{input: "medium", want: genai.ThinkingLevelMedium},
+		{input: " MeDiUm ", want: genai.ThinkingLevelMedium},
+		{input: "high", want: genai.ThinkingLevelHigh},
+		{input: "HIGH", want: genai.ThinkingLevelHigh},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			t.Parallel()
+
+			level, err := parseThinkingLevel(tc.input)
+			if err != nil || level != tc.want {
+				t.Fatalf("parseThinkingLevel(%q) = (%q, %v)", tc.input, level, err)
+			}
+
+			models := &stubModels{
+				streamResponses:  []streamItem{{response: responseChunk(`{"facts":["evidence"]}`, genai.FinishReasonStop)}},
+				generateResponse: responseChunk("final answer", genai.FinishReasonStop),
+				countResponse:    &genai.CountTokensResponse{TotalTokens: 12},
+			}
+			client := newClient(models, testVertexModel, 1)
+
+			client.thinkingLevel = level
+
+			if _, err := client.Ground(t.Context(), "query"); err != nil {
+				t.Fatalf("Ground() error = %v", err)
+			}
+
+			assertThinkingLevel(t, models.config.ThinkingConfig, tc.want)
+
+			if _, err := client.Complete(t.Context(), textRequest()); err != nil {
+				t.Fatalf("Complete() error = %v", err)
+			}
+
+			assertThinkingLevel(t, models.config.ThinkingConfig, tc.want)
+
+			if _, err := client.CompleteStream(t.Context(), textRequest(), nil); err != nil {
+				t.Fatalf("CompleteStream() error = %v", err)
+			}
+
+			assertThinkingLevel(t, models.config.ThinkingConfig, tc.want)
+
+			if _, err := client.CountInputTokens(t.Context(), textRequest()); err != nil {
+				t.Fatalf("CountInputTokens() error = %v", err)
+			}
+
+			assertThinkingLevel(t, models.countCfg.GenerationConfig.ThinkingConfig, tc.want)
+		})
+	}
+}
+
+func TestNewClientRejectsInvalidThinkingLevelBeforeAuthentication(t *testing.T) {
+	t.Parallel()
+
+	for _, value := range []string{"minimal", "auto", "0", "low high", "private invalid configuration"} {
+		t.Run(value, func(t *testing.T) {
+			t.Parallel()
+
+			client, err := NewClient(t.Context(), Config{
+				Project:       "test-project",
+				Location:      "global",
+				Model:         testVertexModel,
+				ThinkingLevel: value,
+			})
+			if client != nil || err == nil || !strings.Contains(err.Error(), "thinking level") || strings.Contains(err.Error(), "ADC") {
+				t.Fatalf("NewClient(invalid thinking level) = (%v, %v)", client, err)
+			}
+
+			if strings.Contains(err.Error(), "private") {
+				t.Fatalf("invalid configuration leaked: %v", err)
+			}
+		})
+	}
+}
+
+func assertThinkingLevel(t *testing.T, config *genai.ThinkingConfig, want genai.ThinkingLevel) {
+	t.Helper()
+
+	if config == nil || config.ThinkingLevel != want || config.IncludeThoughts || config.ThinkingBudget != nil {
+		t.Fatalf("thinking config = %#v, want level %q without exposed thoughts or numeric budget", config, want)
+	}
 }

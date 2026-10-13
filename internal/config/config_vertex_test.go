@@ -82,3 +82,19 @@ func TestValidateBotRejectsUnknownChatProvider(t *testing.T) {
 
 	assertErrorContainsAll(t, cfg.ValidateBot(), "CHAT_PROVIDER must be cliproxy or vertex")
 }
+
+func TestVertexThinkingLevelRejectsUnsupportedConfiguration(t *testing.T) {
+	for _, level := range []string{"minimal", "off", "unbounded"} {
+		t.Run(level, func(t *testing.T) {
+			cfg := newValidSplitBotConfig()
+
+			t.Setenv("CHAT_PROVIDER", ChatProviderVertex)
+			t.Setenv("GOOGLE_CLOUD_PROJECT", "project-123")
+			t.Setenv("GOOGLE_CLOUD_LOCATION", "global")
+			t.Setenv("VERTEX_THINKING_LEVEL", level)
+			applyBotChatProviderEnvConfig(cfg)
+
+			assertErrorContainsAll(t, cfg.ValidateBot(), "VERTEX_THINKING_LEVEL must be low, medium, or high")
+		})
+	}
+}

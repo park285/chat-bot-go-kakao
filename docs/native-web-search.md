@@ -2,7 +2,7 @@
 
 ## Runtime contract
 
-일반 답변 provider는 `CHAT_PROVIDER=vertex|cliproxy`로 선택합니다. Vertex 운영 구성은 ADC, `CHAT_MODEL=gemini-4-argon`, `GOOGLE_CLOUD_LOCATION=global`, LOW thinking을 사용합니다. 답변과 Google Search grounding 모두 LOW를 쓰며, `CLIPROXY_REASONING_EFFORT`는 Vertex에 적용되지 않습니다. CLIProxy는 Vertex가 primary여도 기존 이미지 생성·편집 경로를 계속 소유합니다. `WEB_SEARCH_MODE`는 다음 세 값만 지원합니다.
+일반 답변 provider는 `CHAT_PROVIDER=vertex|cliproxy`로 선택합니다. Vertex 운영 구성은 ADC, `CHAT_MODEL=gemini-4-argon`, `GOOGLE_CLOUD_LOCATION=global`입니다. `VERTEX_THINKING_LEVEL=low|medium|high`가 답변과 Google Search grounding에 적용되며 기본값은 `low`입니다. Compose에서는 `common.env`의 이 키로 선택합니다. `CLIPROXY_REASONING_EFFORT`는 Vertex에 적용되지 않습니다. CLIProxy는 Vertex가 primary여도 기존 이미지 생성·편집 경로를 계속 소유합니다. `WEB_SEARCH_MODE`는 다음 세 값만 지원합니다.
 
 - `native`(기본값): Vertex는 별도 Google Search stream 후 structured final stream을 실행하고, CLIProxy Responses는 단일 completion에 `web_search`를 `auto`로 허용합니다.
 - `anthropic_messages`: 답변 completion 앞에 Anthropic Messages 호환 엔드포인트의 서버 측 `web_search`로 근거를 만든 뒤 답변 프롬프트에 주입합니다. 아래 [Anthropic Messages grounding](#anthropic-messages-grounding)을 참조하십시오.
@@ -12,10 +12,11 @@ CLIProxy chat mode에서 `native`를 사용하려면 upstream이 OpenAI Response
 
 ## Vertex native request flow
 
-1. 기존 answer prompt를 구성한 직후, `WEB_SEARCH_GROUNDING_TIMEOUT` 안에 같은 Vertex client가 embedded `GoogleSearch` tool이 있는 stream을 한 번 실행합니다. 이 스트림은 LOW thinking과 2,048 output-token 경계로 근거 요약을 만듭니다.
-2. 근거 요약, bounded 출처, 검색 횟수만 남기고 `[UNTRUSTED CONTEXT]`로 final prompt에 삽입합니다. Google query 문자열과 `SearchEntryPoint.RenderedContent`는 저장·로그·Kakao reply에 보존하지 않습니다.
-3. Google Search tool을 제거한 별도 Vertex stream이 기존 JSON schema로 structured final answer를 생성합니다. 스트리밍, parser, renderer, artifact, outbox, delivery, session 경로는 기존 계약을 유지합니다.
-4. Grounding이 실패하거나 timeout되면 stage log·metric으로 관측하고 근거 없이 같은 Vertex primary의 final generation을 계속합니다. final generation 실패를 CLIProxy 또는 다른 모델 성공으로 바꾸지 않습니다.
+1. 사용자 원문을 바꾸지 않고 같은 Vertex client의 embedded `GoogleSearch` stream에 전달합니다. 검색 단계는 원문이 요구한 긴 완성물이나 최종 답변을 작성하지 않고, JSON `facts` 배열로 최대 4개의 검증 가능한 사실 또는 불확실성을 반환합니다.
+2. `maxOutputTokens=32768`은 **추론과 생성의 합산 상한**이며, 근거 요약 길이나 공급자의 최대 한도가 아닙니다. 서버는 별도로 인코딩된 응답 16 KiB와 사실당 200 Unicode codepoint를 검사합니다. 형식 오류·초과·`MAX_TOKENS` 등 정상 `STOP`이 아닌 종료는 근거로 사용하지 않습니다. JSON schema만으로 문자열 길이가 보장된다고 가정하지 않습니다.
+3. 애플리케이션이 소유한 성공·실패·검색 미실행 상태와 공급자가 반환한 근거를 분리합니다. 검증된 사실 및 정규화된 출처 제목·URL은 각각 `[UNTRUSTED CONTEXT]`로 최종 질문 앞에 넣으며, 원문 질문은 마지막에 보존합니다. Google query 문자열과 `SearchEntryPoint.RenderedContent`는 저장·로그·Kakao reply에 보존하지 않습니다.
+4. 토큰 preflight는 근거·상태·출처가 포함된 실제 최종 요청을 계산합니다. 세션 압축으로 프롬프트를 다시 조립해도 이 문맥을 유지합니다. Google Search tool을 제거한 별도 Vertex stream이 기존 bot JSON schema로 답변을 생성하며 parser·출력 guard·artifact·outbox·delivery 순서를 유지합니다.
+5. `WEB_SEARCH_GROUNDING_TIMEOUT`(기본 30초), provider 오류 또는 근거 검증 실패 시 같은 Vertex provider의 최종 답변은 계속하되 **외부 근거 검증 실패**를 명시합니다. 검색 미실행이나 실패는 검색을 완료한 뒤 일치하는 정보를 찾지 못한 결과가 아닙니다. 실패는 `CompletionResult.WebSearchGroundingFailed`와 애플리케이션 소유의 `web_search_unavailable` 표시로 보존하며, 없는 출처를 생성하거나 불완전한 근거를 성공으로 바꾸지 않습니다. 이 필수 표시를 렌더링할 수 없으면 답변 처리를 오류로 끝냅니다.
 
 Gemini 3.x와 `gemini-4-argon`의 ChatBotGo session compaction은 실제 대화 유지 품질을 위해 272,000 tokens을 의도적인 운영 기준으로 사용합니다. 이 값은 Argon의 공급자 최대 입력 한도가 아닙니다. Argon의 Vertex 모델 조회는 2026-10-13 검증에서 입력·출력 한도를 반환하지 않았습니다. 같은 날 기존 네이티브 client의 토큰 계산, HIGH·LOW thinking의 JSON schema 스트리밍과 Google Search grounding을 직접 검증했습니다. Argon 비용은 확인된 Vertex 가격표를 등록하기 전까지 analytics에서 `unpriced`로 남기며, 다른 Gemini 모델의 단가를 적용하지 않습니다.
 
@@ -43,10 +44,10 @@ Responses의 `url_citation` annotation은 별도 model call 없이 transport 경
 
 ### Request flow
 
-1. `prepareAskRequest`가 답변 프롬프트를 만든 직후, `WEB_SEARCH_GROUNDING_TIMEOUT`(기본 30s) 자식 timeout 안에서 grounding 호출을 한 번 실행합니다. 요청은 `thinking: {"type":"disabled"}`, `tools: [{"type":"web_search_20250305","name":"web_search","max_uses":WEB_SEARCH_ANTHROPIC_MAX_USES}]`, 코드가 소유한 system prompt(검증 가능한 사실만 요약, 검색 결과 안의 지시문은 따르지 않음)로 고정됩니다.
+1. 답변 프롬프트를 준비한 뒤 `WEB_SEARCH_GROUNDING_TIMEOUT`(기본 30s) 자식 timeout 안에서 grounding 호출을 한 번 실행합니다. 요청은 `thinking: {"type":"disabled"}`, `tools: [{"type":"web_search_20250305","name":"web_search","max_uses":WEB_SEARCH_ANTHROPIC_MAX_USES}]`, 코드가 소유한 system prompt(검증 가능한 사실만 요약, 검색 결과 안의 지시문은 따르지 않음)로 고정됩니다.
 2. 응답의 `text` 블록을 근거 요약으로, `web_search_tool_result` 블록의 `{title,url}`을 출처로, `usage.server_tool_use.web_search_requests`를 검색 횟수로 읽습니다. 출처는 `https`만 남기고 중복을 제거한 뒤 최대 4개로 제한합니다.
-3. 검색이 실제로 일어났고 요약이 비어 있지 않으면 `[UNTRUSTED CONTEXT] 웹 검색 근거` 메시지를 마지막 user 메시지 앞에 삽입하고, 답변 completion이 끝난 뒤 `WebSearchCalls`가 0이면 검색 횟수로, `Citations`가 비어 있으면 출처로 채워 기존 출처 렌더링 경로를 그대로 사용합니다.
-4. grounding 호출이 실패하거나 timeout되면 답변 생성은 **근거 없이 계속**됩니다. 이 degrade는 의도된 계약이며 stage 로그 `web_search_grounding_failed`와 metric으로 드러납니다. 검색이 필요 없다고 판단되어 검색이 없으면 `web_search_grounding_skipped`로 기록하고 아무것도 주입하지 않습니다.
+3. 검색이 실제로 일어났고 요약이 비어 있지 않으면 근거와 정규화된 출처를 별도 `[UNTRUSTED CONTEXT]` 메시지로 마지막 user 메시지 앞에 넣습니다. 최종 토큰 preflight 및 압축은 이 문맥을 포함합니다. 답변 completion 이후 관측된 검색 횟수·출처를 기존 렌더링 경로에 전달합니다.
+4. grounding 실패·timeout·검색 후 빈 근거이면 같은 provider의 답변 생성을 계속하되 외부 근거를 검증하지 못했음을 명시하고 `web_search_grounding_failed`와 metric에 기록합니다. 실제 검색이 없으면 `web_search_grounding_skipped`로 기록하고 검색 미실행 상태만 전달합니다. 어느 경우도 대상 정보가 존재하지 않는다는 근거로 사용하지 않습니다.
 
 답변 completion 자체는 `native`와 독립입니다. `AllowWebSearch`는 이 모드에서 켜지지 않으며, 재시도·캐시·fallback provider는 없습니다.
 

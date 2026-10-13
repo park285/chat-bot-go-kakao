@@ -21,6 +21,7 @@ const (
 	SearchStatusNotApplicable      SearchStatus = "not_applicable"
 	SearchStatusWebSearchUsed      SearchStatus = "web_search_used"
 	SearchStatusWebSearchNoResults SearchStatus = "web_search_no_results"
+	SearchStatusUnavailable        SearchStatus = "web_search_unavailable"
 )
 
 type Source struct {

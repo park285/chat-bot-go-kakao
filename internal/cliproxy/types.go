@@ -97,6 +97,9 @@ type CompletionResult struct {
 	Model                 string
 	WebSearchCalls        int
 	Citations             CitationMetadata
+	// WebSearchGroundingFailed means retrieval failed or produced no usable evidence,
+	// not that a completed search verified an absence of results.
+	WebSearchGroundingFailed bool
 }
 
 type Citation struct {

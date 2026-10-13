@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -98,6 +99,12 @@ func (r *Renderer) Render(resp *AssistantResponse, ctx RenderContext) (string, e
 	labels, err := r.labels.Resolve(ctx.Locale, r.config.FallbackLocale)
 	if err != nil {
 		return "", fmt.Errorf("resolve labels: %w", err)
+	}
+
+	if resp.SearchStatus == SearchStatusUnavailable &&
+		(!slices.Contains(r.config.SectionOrder, "search_status") ||
+			r.renderSearchStatus(resp.SearchStatus, len(resp.Sources), labels) == "") {
+		return "", errors.New("render response: unavailable search status must have a visible localized label")
 	}
 
 	headerLines := r.headerLines(ctx)

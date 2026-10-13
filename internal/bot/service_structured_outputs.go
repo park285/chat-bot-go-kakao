@@ -28,7 +28,7 @@ type structuredOutputFallbackReason string
 const (
 	// Strict 해석 실패다. 답변은 오류로 끝나며 원문 전송으로 되돌리지 않는다.
 	structuredOutputParseFailed structuredOutputFallbackReason = "parse_failed"
-	// 해석한 답변의 렌더링 실패다. 이때는 answer_body만 렌더링해 보낸다.
+	// 해석한 답변의 렌더링 실패다. 검색 실패 상태가 없을 때만 answer_body로 되돌린다.
 	structuredOutputRenderFailed structuredOutputFallbackReason = "render_failed"
 )
 
@@ -61,7 +61,7 @@ func prepareQuestionAnswerOutput(
 	applySearchMetadata(&parsed, completion)
 
 	if parsed.ResponseMode != botresponse.ModeArtifact {
-		return prepareParsedAnswerOutput(ctx, s, meta, promptText, commandKind, parsed), nil
+		return prepareParsedAnswerOutput(ctx, s, meta, promptText, commandKind, parsed)
 	}
 
 	prepared, err := artifact.Prepare(artifact.Request{
@@ -72,6 +72,17 @@ func prepareQuestionAnswerOutput(
 	})
 	if err != nil {
 		return answerOutput{}, fmt.Errorf("prepare generated artifact: %w", err)
+	}
+
+	if parsed.SearchStatus == botresponse.SearchStatusUnavailable {
+		output, renderErr := prepareParsedAnswerOutput(ctx, s, meta, promptText, commandKind, parsed)
+		if renderErr != nil {
+			return answerOutput{}, renderErr
+		}
+
+		output.Artifact = prepared
+
+		return output, nil
 	}
 
 	storageText := strings.TrimSpace(parsed.AnswerBody)
@@ -90,12 +101,18 @@ func prepareParsedAnswerOutput(
 	promptText string,
 	commandKind parse.CommandKind,
 	parsed botresponse.AssistantResponse,
-) answerOutput {
+) (answerOutput, error) {
 	storageText := strings.TrimSpace(parsed.AnswerBody)
-	compactCasual := answerpresentation.ShouldUseCompactCasualAnswer(promptText, commandKind)
+	compactCasual := parsed.ResponseMode != botresponse.ModeArtifact &&
+		answerpresentation.ShouldUseCompactCasualAnswer(promptText, commandKind)
 
 	if compactCasual {
-		return compactCasualAnswerOutput(storageText, s.renderAnswerOutput)
+		if parsed.SearchStatus != botresponse.SearchStatusUnavailable {
+			return compactCasualAnswerOutput(storageText, s.renderAnswerOutput), nil
+		}
+
+		storageText = answerpresentation.CompactCasualAnswerText(storageText)
+		parsed.AnswerBody = storageText
 	}
 
 	fallbackReply := s.renderAnswerOutput(storageText)
@@ -107,13 +124,18 @@ func prepareParsedAnswerOutput(
 	if err != nil {
 		logStructuredOutputFallback(ctx, s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputRenderFailed, err)
 
-		return answerOutput{ReplyText: fallbackReply, StorageText: storageText}
+		// A body-only fallback would erase an observed retrieval failure.
+		if parsed.SearchStatus == botresponse.SearchStatusUnavailable {
+			return answerOutput{}, fmt.Errorf("render unavailable search status: %w", err)
+		}
+
+		return answerOutput{ReplyText: fallbackReply, StorageText: storageText}, nil
 	}
 
 	return answerOutput{
 		ReplyText:   s.renderAnswerOutput(rendered),
 		StorageText: storageText,
-	}
+	}, nil
 }
 
 func compactCasualAnswerOutput(storageText string, renderAnswerOutput func(string) string) answerOutput {

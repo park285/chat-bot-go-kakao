@@ -53,21 +53,17 @@ func (e Engine) generateAsk(
 		ResponseFormat:   e.Deps.Runtime.StructuredResponseFormat(parse.CommandAsk),
 	}
 
-	// grounding은 promptText만 입력으로 쓰므로 prompt 준비·compaction과 겹쳐 돌려 왕복을 숨긴다.
+	// Grounding status, facts and sources must be present for the final token preflight.
 	groundingCtx, cancelGrounding := context.WithCancel(ctx)
 	defer cancelGrounding()
 
 	awaitGrounding := e.startAskGrounding(groundingCtx, meta, promptText)
-
-	if err := e.prepareAskRequest(ctx, meta, promptText, &req); err != nil {
-		cancelGrounding()
-		awaitGrounding()
-
-		return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask request: %w", err)
-	}
-
 	grounding := awaitGrounding()
 	grounding.applyTo(&req)
+
+	if err := e.prepareAskRequest(ctx, meta, promptText, &req, grounding.contextMessages); err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask request: %w", err)
+	}
 
 	requestProtection, err := types.NewGenerationProtection(req.Messages)
 	if err != nil {
@@ -100,8 +96,9 @@ func (e Engine) prepareAskRequest(
 	meta *types.MessageContext,
 	promptText string,
 	req *cliproxy.CompletionRequest,
+	pinnedContext []cliproxy.Message,
 ) error {
-	preparedMessages, err := e.prepareAskMessagesForGenerationWithPinnedContext(ctx, meta, promptText, req, nil)
+	preparedMessages, err := e.prepareAskMessagesForGenerationWithPinnedContext(ctx, meta, promptText, req, pinnedContext)
 	if err != nil {
 		return fmt.Errorf("prepare ask messages for generation: %w", err)
 	}

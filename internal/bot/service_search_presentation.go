@@ -15,6 +15,13 @@ func applySearchMetadata(resp *botresponse.AssistantResponse, completion cliprox
 		return
 	}
 
+	if completion.WebSearchGroundingFailed {
+		resp.SearchStatus = botresponse.SearchStatusUnavailable
+		resp.Sources = []botresponse.Source{}
+
+		return
+	}
+
 	if completion.WebSearchCalls < 1 {
 		resp.SearchStatus = botresponse.SearchStatusNotApplicable
 		resp.Sources = []botresponse.Source{}

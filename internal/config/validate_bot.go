@@ -57,6 +57,12 @@ func (c *Config) validateBotChatProvider() []string {
 			problems = append(problems, "GOOGLE_CLOUD_LOCATION must be global when CHAT_PROVIDER=vertex")
 		}
 
+		switch strings.ToLower(strings.TrimSpace(c.VertexThinkingLevel)) {
+		case "", "low", "medium", "high":
+		default:
+			problems = append(problems, "VERTEX_THINKING_LEVEL must be low, medium, or high")
+		}
+
 		return problems
 	default:
 		return []string{"CHAT_PROVIDER must be cliproxy or vertex"}

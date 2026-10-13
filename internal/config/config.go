@@ -25,9 +25,10 @@ const (
 )
 
 type ChatProviderConfig struct {
-	ChatProvider   string
-	VertexProject  string
-	VertexLocation string
+	ChatProvider        string
+	VertexProject       string
+	VertexLocation      string
+	VertexThinkingLevel string
 }
 
 type IrisConfig struct {
