@@ -33,7 +33,11 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 
 	var usageReported bool
 
-	defer func() { observation.Finish(ctx, c.recorder, observedUsage(result.Usage, usageReported), resultErr) }()
+	defer func() {
+		observation.SearchRequests = int64(result.WebSearchCalls)
+		observation.AdditionalCostUnknown = result.AdditionalCostUnknown
+		observation.Finish(ctx, c.recorder, observedUsage(result.Usage, usageReported), resultErr)
+	}()
 
 	built, err := c.buildGenerationRequest(req)
 	if err != nil {
@@ -49,13 +53,18 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 
 	usageReported = response != nil && response.UsageMetadata != nil
 
-	result, finishReason, _, parseErr := parseResponseChunk(response, built.model)
+	result, finishReason, grounding, parseErr := parseResponseChunk(response, built.model)
 	if parseErr != nil {
 		return result, fmt.Errorf("parse vertex ai response: %w", parseErr)
 	}
 
-	if err := validateCompletedResponse(result, finishReason); err != nil {
-		return result, fmt.Errorf("validate vertex ai response: %w", err)
+	completionErr := validateCompletedResponse(result, finishReason)
+	if completionErr != nil {
+		completionErr = fmt.Errorf("validate vertex ai response: %w", completionErr)
+	}
+
+	if err := applyNativeGrounding(req, &result, grounding, completionErr); err != nil {
+		return result, err
 	}
 
 	return result, nil
@@ -74,7 +83,11 @@ func (c *Client) CompleteStream(
 
 	var usageReported bool
 
-	defer func() { observation.Finish(ctx, c.recorder, observedUsage(result.Usage, usageReported), resultErr) }()
+	defer func() {
+		observation.SearchRequests = int64(result.WebSearchCalls)
+		observation.AdditionalCostUnknown = result.AdditionalCostUnknown
+		observation.Finish(ctx, c.recorder, observedUsage(result.Usage, usageReported), resultErr)
+	}()
 
 	built, err := c.buildGenerationRequest(req)
 	if err != nil {
@@ -87,16 +100,20 @@ func (c *Client) CompleteStream(
 		c.models.GenerateContentStream(ctx, built.model, built.contents, built.config),
 		built.model,
 		onFirstToken,
-		0,
 	)
 
 	usageReported = streamed.usageReported
+	result = streamed.completion
 
 	if err != nil {
-		return streamed.completion, fmt.Errorf("consume vertex ai stream: %w", err)
+		err = fmt.Errorf("consume vertex ai stream: %w", err)
 	}
 
-	return streamed.completion, nil
+	if groundingErr := applyNativeGrounding(req, &result, streamed.grounding, err); groundingErr != nil {
+		return result, groundingErr
+	}
+
+	return result, nil
 }
 
 func (c *Client) CountInputTokens(ctx context.Context, req *cliproxy.CompletionRequest) (int, error) {
@@ -121,7 +138,6 @@ func consumeStream(
 	sequence iter.Seq2[*genai.GenerateContentResponse, error],
 	fallbackModel string,
 	onFirstToken cliproxy.FirstTokenFunc,
-	maxVisibleBytes int,
 ) (streamedResponse, error) {
 	var (
 		textBuilder   strings.Builder
@@ -165,9 +181,7 @@ func consumeStream(
 			streamed.grounding = chunkGrounding
 		}
 
-		if err := appendVisibleChunk(&textBuilder, chunk.Text, maxVisibleBytes); err != nil {
-			return streamed, err
-		}
+		textBuilder.WriteString(chunk.Text)
 
 		if chunk.Text != "" && !firstObserved {
 			firstObserved = true
@@ -184,16 +198,6 @@ func consumeStream(
 	}
 
 	return streamed, nil
-}
-
-func appendVisibleChunk(builder *strings.Builder, text string, limit int) error {
-	if limit > 0 && len(text) > limit-builder.Len() {
-		return fmt.Errorf("visible response exceeds encoded size limit: %w", ErrInvalidResponse)
-	}
-
-	builder.WriteString(text)
-
-	return nil
 }
 
 func parseResponseChunk(

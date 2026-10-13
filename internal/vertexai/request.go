@@ -26,10 +26,6 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 		return generationRequest{}, errors.New("vertex ai completion request is nil")
 	}
 
-	if req.AllowWebSearch || req.RequireWebSearch {
-		return generationRequest{}, errors.New("vertex ai final generation does not accept inline Google Search")
-	}
-
 	systemInstruction, contents, err := buildContents(req.Messages, req.InputImages)
 	if err != nil {
 		return generationRequest{}, fmt.Errorf("build vertex ai contents: %w", err)
@@ -59,6 +55,14 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 			IncludeThoughts: false,
 			ThinkingLevel:   c.thinkingLevel,
 		},
+	}
+
+	if req.AllowWebSearch || req.RequireWebSearch {
+		config.Tools = []*genai.Tool{{GoogleSearch: &genai.GoogleSearch{}}}
+	}
+
+	if req.DisableRetries {
+		config.HTTPOptions = &genai.HTTPOptions{RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(1))}}
 	}
 
 	if req.ResponseFormat != nil {
@@ -179,5 +183,7 @@ func countTokensConfig(config *genai.GenerateContentConfig) *genai.CountTokensCo
 	return &genai.CountTokensConfig{
 		SystemInstruction: config.SystemInstruction,
 		GenerationConfig:  generationConfig,
+		Tools:             config.Tools,
+		HTTPOptions:       config.HTTPOptions,
 	}
 }

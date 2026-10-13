@@ -41,7 +41,7 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		return boundaryClients{}, fmt.Errorf("build chat generator: %w", err)
 	}
 
-	webSearch, err := buildWebSearch(in, cliProxyClient, generator)
+	webSearch, err := buildWebSearch(in, cliProxyClient)
 	if err != nil {
 		return boundaryClients{}, fmt.Errorf("build web search: %w", err)
 	}

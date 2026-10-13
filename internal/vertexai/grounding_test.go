@@ -1,292 +1,134 @@
 package vertexai
 
 import (
-	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strconv"
-	"strings"
+	"sync/atomic"
 	"testing"
 
 	"google.golang.org/genai"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
-func TestGroundUsesEmbeddedGoogleSearchAndExtractsBoundedMetadata(t *testing.T) {
-	t.Parallel()
+func nativeSearchResponse(finish genai.FinishReason) *genai.GenerateContentResponse {
+	response := responseChunk(`{"answer":"verified answer"}`, finish)
 
-	terminal := responseChunk(`{"facts":[" 검색 근거 ","두 번째 근거"]}`, genai.FinishReasonStop)
-
-	terminal.Candidates[0].GroundingMetadata = &genai.GroundingMetadata{
-		WebSearchQueries: []string{"query one", "query two"},
-		SearchEntryPoint: &genai.SearchEntryPoint{RenderedContent: "<style>secret presentation</style>"},
+	response.Candidates[0].GroundingMetadata = &genai.GroundingMetadata{
+		WebSearchQueries: []string{"first query", "second query"},
 		GroundingChunks: []*genai.GroundingChunk{
-			{Web: &genai.GroundingChunkWeb{Title: "Source A", URI: "https://a.example/"}},
-			{Web: &genai.GroundingChunkWeb{Title: "Source B", URI: "https://b.example/"}},
-			{Web: &genai.GroundingChunkWeb{Title: "Unsafe", URI: "http://unsafe.example/"}},
-			{Web: &genai.GroundingChunkWeb{Title: "Source C", URI: "https://c.example/"}},
-			{Web: &genai.GroundingChunkWeb{Title: "Source D", URI: "https://d.example/"}},
-			{Web: &genai.GroundingChunkWeb{Title: "Source E", URI: "https://e.example/"}},
+			{Web: &genai.GroundingChunkWeb{Title: "Official", URI: "https://example.com/official"}},
+			{Web: &genai.GroundingChunkWeb{Title: "Unsafe", URI: "http://example.com/unsafe"}},
+			{Web: &genai.GroundingChunkWeb{Title: "duplicate", URI: "https://example.com/official"}},
 		},
 	}
 
-	models := &stubModels{streamResponses: []streamItem{{response: terminal}}}
-	client := newClient(models, testVertexModel, 1)
-
-	const query = "ABM 의 ヤラララ라는 노래에 대해 찾아서 가사를 알려줄래?"
-
-	result, err := client.Ground(t.Context(), query)
-	if err != nil {
-		t.Fatalf("Ground() error = %v", err)
-	}
-
-	if result.Brief != "검색 근거\n두 번째 근거" || result.SearchRequests != 2 || len(result.Sources) != 4 {
-		t.Fatalf("Ground() = %#v", result)
-	}
-
-	if models.config == nil || len(models.config.Tools) != 1 || models.config.Tools[0].GoogleSearch == nil {
-		t.Fatalf("grounding tools = %#v", models.config)
-	}
-
-	if models.config.ResponseJsonSchema == nil || models.config.ResponseMIMEType != "application/json" || models.config.MaxOutputTokens != groundingMaxOutputTokens {
-		t.Fatalf("grounding response config = %#v", models.config)
-	}
-
-	if len(models.contents) != 1 || models.contents[0].Role != genai.RoleUser || len(models.contents[0].Parts) != 1 || models.contents[0].Parts[0].Text != query {
-		t.Fatalf("original research query changed: %#v", models.contents)
-	}
+	return response
 }
 
-func TestGroundEmptyFactsPreserveObservedSearch(t *testing.T) {
+func TestNativeSearchNormalizesObservedCitations(t *testing.T) {
 	t.Parallel()
 
-	for _, searches := range []int{0, 1} {
-		t.Run(strconv.Itoa(searches), func(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		t.Run(strconv.FormatBool(stream), func(t *testing.T) {
 			t.Parallel()
 
-			terminal := responseChunk(`{"facts":[]}`, genai.FinishReasonStop)
-
-			terminal.Candidates[0].GroundingMetadata = &genai.GroundingMetadata{WebSearchQueries: make([]string, searches)}
-
-			models := &stubModels{streamResponses: []streamItem{{response: terminal}}}
+			terminal := nativeSearchResponse(genai.FinishReasonStop)
+			models := &stubModels{generateResponse: terminal, streamResponses: []streamItem{{response: terminal}}}
 			client := newClient(models, testVertexModel, 1)
+			req := textRequest()
 
-			result, err := client.Ground(t.Context(), " query \n")
-			if err != nil || result.SearchRequests != searches || result.Searched() || result.Brief != "" {
-				t.Fatalf("Ground() = (%#v, %v)", result, err)
+			req.AllowWebSearch = true
+
+			var (
+				result cliproxy.CompletionResult
+				err    error
+			)
+
+			if stream {
+				result, err = client.CompleteStream(t.Context(), req, nil)
+			} else {
+				result, err = client.Complete(t.Context(), req)
 			}
 
-			if models.contents[0].Parts[0].Text != " query \n" {
-				t.Fatal("grounding rewrote original request whitespace")
+			want := cliproxy.CitationMetadata{{Title: "Official", URL: "https://example.com/official"}}
+			if err != nil || result.WebSearchCalls != 2 || !slices.Equal(result.Citations, want) || !result.AdditionalCostUnknown {
+				t.Fatalf("native completion = %+v, %v", result, err)
 			}
 		})
 	}
 }
 
-func TestGroundRejectsInvalidEvidenceWithoutPartialSalvage(t *testing.T) {
-	t.Parallel()
-
-	cases := map[string]string{
-		"not JSON":           "private evidence text",
-		"missing facts":      `{}`,
-		"null object":        `null`,
-		"null facts":         `{"facts":null}`,
-		"null fact":          `{"facts":["valid",null]}`,
-		"empty fact":         `{"facts":[""]}`,
-		"blank fact":         `{"facts":[" \n\t "]}`,
-		"too many facts":     `{"facts":["a","b","c","d","e"]}`,
-		"oversized fact":     `{"facts":["valid","` + strings.Repeat("한", 201) + `"]}`,
-		"unknown member":     `{"facts":["valid"],"private":"secret evidence"}`,
-		"wrong case":         `{"Facts":["valid"]}`,
-		"duplicate member":   `{"facts":[],"facts":["private"]}`,
-		"wrong facts type":   `{"facts":"private"}`,
-		"wrong fact type":    `{"facts":[7]}`,
-		"trailing document":  `{"facts":[]} {"facts":["private"]}`,
-		"truncated JSON":     `{"facts":["private"`,
-		"invalid UTF8":       "{\"facts\":[\"" + string([]byte{0xff}) + "\"]}",
-		"unpaired surrogate": `{"facts":["\ud800"]}`,
-	}
-
-	for name, text := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			terminal := responseChunk(text, genai.FinishReasonStop)
-
-			terminal.Candidates[0].GroundingMetadata = groundingTestMetadata()
-
-			models := &stubModels{streamResponses: []streamItem{{response: terminal}}}
-			client := newClient(models, testVertexModel, 1)
-
-			result, err := client.Ground(t.Context(), "query")
-			if !errors.Is(err, ErrInvalidResponse) || result.Brief != "" || len(result.Sources) != 0 || result.SearchRequests != 1 {
-				t.Fatalf("Ground() = (%#v, %v)", result, err)
-			}
-
-			if strings.Contains(err.Error(), "private") || strings.Contains(err.Error(), "secret") {
-				t.Fatalf("provider evidence leaked in error: %v", err)
-			}
-		})
-	}
-}
-
-func TestGroundAcceptsUnicodeFactBoundaries(t *testing.T) {
-	t.Parallel()
-
-	for _, escaped := range []bool{false, true} {
-		name, encodedRune := "UTF8", "😀"
-
-		if escaped {
-			name, encodedRune = "UTF16 escapes", `\ud83d\ude00`
-		}
-
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			fact := `"  ` + strings.Repeat(encodedRune, 200) + `  "`
-			text := `{"facts":[` + strings.Join([]string{fact, fact, fact, fact}, ",") + `]}`
-			models := &stubModels{streamResponses: []streamItem{{response: responseChunk(text, genai.FinishReasonStop)}}}
-			client := newClient(models, testVertexModel, 1)
-
-			result, err := client.Ground(t.Context(), "query")
-			wantFact := strings.Repeat("😀", 200)
-			want := strings.Join([]string{wantFact, wantFact, wantFact, wantFact}, "\n")
-
-			if err != nil || result.Brief != want {
-				t.Fatalf("Ground() = (%#v, %v)", result, err)
-			}
-		})
-	}
-}
-
-func TestGroundBoundsEncodedStreamBeforeParsing(t *testing.T) {
-	t.Parallel()
-
-	const document = `{"facts":["valid"]}`
-
-	for _, over := range []bool{false, true} {
-		name, padding := "at limit", groundingMaxResponseBytes-len(document)
-
-		if over {
-			name, padding = "over limit", padding+1
-		}
-
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			terminal := responseChunk(strings.Repeat(" ", padding), genai.FinishReasonStop)
-
-			terminal.Candidates[0].GroundingMetadata = groundingTestMetadata()
-
-			models := &stubModels{streamResponses: []streamItem{
-				{response: responseChunk(document, genai.FinishReasonUnspecified)},
-				{response: terminal},
-			}}
-			client := newClient(models, testVertexModel, 1)
-
-			result, err := client.Ground(t.Context(), "query")
-			if over {
-				if !errors.Is(err, ErrInvalidResponse) || result.Brief != "" || len(result.Sources) != 0 || result.SearchRequests != 1 {
-					t.Fatalf("oversized Ground() = (%#v, %v)", result, err)
-				}
-			} else if err != nil || result.Brief != "valid" {
-				t.Fatalf("bounded Ground() = (%#v, %v)", result, err)
-			}
-		})
-	}
-}
-
-func TestGroundRejectsCutoffRegardlessOfVisibleTextOrReasoningUsage(t *testing.T) {
+func TestNativeSearchRequirementAndCutoffAreNotSilentSuccess(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		name     string
-		text     string
-		finish   genai.FinishReason
-		thoughts int32
+		name        string
+		response    *genai.GenerateContentResponse
+		require     bool
+		wantError   bool
+		wantQueries int
 	}{
-		{name: "visible cutoff without thinking", text: `{"facts":["valid"]}`, finish: genai.FinishReasonMaxTokens},
-		{name: "hidden thinking cutoff", finish: genai.FinishReasonMaxTokens, thoughts: 32768},
-		{name: "visible cutoff with thinking", text: `{"facts":["valid"]}`, finish: genai.FinishReasonMaxTokens, thoughts: 30000},
-		{name: "safety", text: `{"facts":["valid"]}`, finish: genai.FinishReasonSafety},
-		{name: "missing terminal", text: `{"facts":["valid"]}`},
-		{name: "empty STOP", finish: genai.FinishReasonStop},
+		{name: "optional search not used", response: responseChunk("stable answer", genai.FinishReasonStop)},
+		{name: "required search not used", response: responseChunk("unverified answer", genai.FinishReasonStop), require: true, wantError: true},
+		{name: "cutoff with search metadata", response: nativeSearchResponse(genai.FinishReasonMaxTokens), require: true, wantError: true, wantQueries: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			terminal := responseChunk(tc.text, tc.finish)
+			client := newClient(&stubModels{streamResponses: []streamItem{{response: tc.response}}}, testVertexModel, 1)
+			req := textRequest()
 
-			terminal.Candidates[0].GroundingMetadata = groundingTestMetadata()
-			terminal.UsageMetadata = &genai.GenerateContentResponseUsageMetadata{PromptTokenCount: 11, CandidatesTokenCount: 7, ThoughtsTokenCount: tc.thoughts}
+			req.AllowWebSearch = true
+			req.RequireWebSearch = tc.require
 
-			models := &stubModels{streamResponses: []streamItem{{response: terminal}}}
-			client := newClient(models, testVertexModel, 1)
-			recorder := &analyticsRecorder{}
-
-			client.recorder = recorder
-
-			result, err := client.Ground(t.Context(), "query")
-			if !errors.Is(err, ErrInvalidResponse) || result.Brief != "" || len(result.Sources) != 0 || result.SearchRequests != 1 {
-				t.Fatalf("Ground() = (%#v, %v)", result, err)
+			result, err := client.CompleteStream(t.Context(), req, nil)
+			if (err != nil) != tc.wantError || tc.wantError && !errors.Is(err, ErrInvalidResponse) {
+				t.Fatalf("CompleteStream() error = %v, want invalid=%t", err, tc.wantError)
 			}
 
-			if len(recorder.values) != 1 {
-				t.Fatalf("observations = %d", len(recorder.values))
-			}
-
-			observation := recorder.values[0]
-			if !observation.Usage.Reported || observation.Usage.ReasoningOutput != int64(tc.thoughts) || observation.Usage.Output != int64(7+tc.thoughts) || observation.SearchRequests != 1 {
-				t.Fatalf("lost observed cutoff usage: %+v", observation)
+			if len(result.Citations) != 0 || result.WebSearchCalls != tc.wantQueries {
+				t.Fatalf("incomplete evidence or observed usage was not preserved: %+v", result)
 			}
 		})
 	}
 }
 
-func TestGroundIgnoresHiddenThoughtsAndPreservesReportedUsage(t *testing.T) {
+func TestNativeSearchDisableRetriesHonorsSingleHTTPAttempt(t *testing.T) {
 	t.Parallel()
 
-	thought := responseChunk(strings.Repeat("private thought", groundingMaxResponseBytes), genai.FinishReasonUnspecified)
+	var calls atomic.Int32
 
-	thought.Candidates[0].Content.Parts[0].Thought = true
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
 
-	terminal := responseChunk(`{"facts":["visible evidence"]}`, genai.FinishReasonStop)
+		if _, err := w.Write([]byte(`{"error":{"code":503,"status":"UNAVAILABLE","message":"temporary failure"}}`)); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(server.Close)
 
-	terminal.UsageMetadata = &genai.GenerateContentResponseUsageMetadata{PromptTokenCount: 11, CandidatesTokenCount: 7, ThoughtsTokenCount: 915}
-
-	models := &stubModels{streamResponses: []streamItem{{response: thought}, {response: terminal}}}
-	client := newClient(models, testVertexModel, 1)
-	recorder := &analyticsRecorder{}
-
-	client.recorder = recorder
-
-	result, err := client.Ground(t.Context(), "query")
-	if err != nil || result.Brief != "visible evidence" {
-		t.Fatalf("Ground() = (%#v, %v)", result, err)
+	sdk, err := genai.NewClient(t.Context(), &genai.ClientConfig{
+		Backend: genai.BackendVertexAI, APIKey: "test-key", HTTPClient: server.Client(),
+		HTTPOptions: genai.HTTPOptions{BaseURL: server.URL, APIVersion: "v1", RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(2)), InitialDelay: new(0.001)}},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if len(recorder.values) != 1 || recorder.values[0].Usage.ReasoningOutput != 915 || recorder.values[0].Usage.Output != 922 {
-		t.Fatalf("observations = %+v", recorder.values)
-	}
-}
+	client := newClient(sdk.Models, testVertexModel, 1)
+	req := textRequest()
 
-func TestGroundPreservesCancellationAndSearchCountWithoutEvidence(t *testing.T) {
-	t.Parallel()
+	req.AllowWebSearch = true
+	req.DisableRetries = true
 
-	partial := responseChunk(`{"facts":["private`, genai.FinishReasonUnspecified)
-
-	partial.Candidates[0].GroundingMetadata = groundingTestMetadata()
-
-	models := &stubModels{streamResponses: []streamItem{{response: partial}, {err: context.Canceled}}}
-	client := newClient(models, testVertexModel, 1)
-
-	result, err := client.Ground(t.Context(), "query")
-	if !errors.Is(err, context.Canceled) || result.Brief != "" || len(result.Sources) != 0 || result.SearchRequests != 1 {
-		t.Fatalf("Ground() = (%#v, %v)", result, err)
-	}
-}
-
-func groundingTestMetadata() *genai.GroundingMetadata {
-	return &genai.GroundingMetadata{
-		WebSearchQueries: []string{"private query"},
-		GroundingChunks:  []*genai.GroundingChunk{{Web: &genai.GroundingChunkWeb{Title: "Source", URI: "https://example.com/"}}},
+	_, err = client.CompleteStream(t.Context(), req, nil)
+	if !errors.Is(err, ErrProviderRequest) || calls.Load() != 1 {
+		t.Fatalf("error=%v HTTP attempts=%d, want provider failure after one attempt", err, calls.Load())
 	}
 }

@@ -12,7 +12,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
-	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
 const apiVersion = "v1"
@@ -41,14 +40,11 @@ type Client struct {
 	thinkingLevel genai.ThinkingLevel
 }
 
-var (
-	_ interface {
-		Complete(context.Context, *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
-		CompleteStream(context.Context, *cliproxy.CompletionRequest, cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
-		CountInputTokens(context.Context, *cliproxy.CompletionRequest) (int, error)
-	} = (*Client)(nil)
-	_ websearch.Grounder = (*Client)(nil)
-)
+var _ interface {
+	Complete(context.Context, *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
+	CompleteStream(context.Context, *cliproxy.CompletionRequest, cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
+	CountInputTokens(context.Context, *cliproxy.CompletionRequest) (int, error)
+} = (*Client)(nil)
 
 func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 	project := strings.TrimSpace(cfg.Project)

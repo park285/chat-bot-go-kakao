@@ -7,7 +7,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
 type stubVertexChatGenerator struct{}
@@ -20,16 +19,12 @@ func (*stubVertexChatGenerator) CompleteStream(context.Context, *cliproxy.Comple
 	return cliproxy.CompletionResult{}, nil
 }
 
-func (*stubVertexChatGenerator) Ground(context.Context, string) (websearch.Result, error) {
-	return websearch.Result{}, nil
-}
-
 func TestBuildWebSearchDisabledDoesNotRequireProviderOrAssets(t *testing.T) {
 	t.Parallel()
 
 	result, err := buildWebSearch(&botBuildInput{Cfg: &config.Config{
 		WebSearchMode: config.WebSearchModeDisabled,
-	}}, nil, nil)
+	}}, nil)
 	if err != nil || result.native || result.grounder != nil {
 		t.Fatalf("buildWebSearch() = (%#v, %v), want disabled", result, err)
 	}
@@ -46,7 +41,7 @@ func TestBuildWebSearchNativeRequiresResponsesProviderWithoutAssets(t *testing.T
 		&cliproxy.ClientOptions{Provider: "google_chat_completions"},
 	)
 
-	if _, err := buildWebSearch(in, unsupported, nil); err == nil {
+	if _, err := buildWebSearch(in, unsupported); err == nil {
 		t.Fatal("buildWebSearch(chat-completions) error = nil")
 	}
 
@@ -54,24 +49,10 @@ func TestBuildWebSearchNativeRequiresResponsesProviderWithoutAssets(t *testing.T
 		"http://127.0.0.1:1", "key", "model", "", 1,
 		&cliproxy.ClientOptions{Provider: "openai_responses"},
 	)
-	result, err := buildWebSearch(in, supported, nil)
+	result, err := buildWebSearch(in, supported)
 
 	if err != nil || !result.native || result.grounder != nil {
 		t.Fatalf("buildWebSearch(responses) = (%#v, %v)", result, err)
-	}
-}
-
-func TestBuildWebSearchVertexNativeUsesSeparateGrounder(t *testing.T) {
-	t.Parallel()
-
-	generator := &stubVertexChatGenerator{}
-	result, err := buildWebSearch(&botBuildInput{Cfg: &config.Config{
-		ChatProvider:  config.ChatProviderVertex,
-		WebSearchMode: config.WebSearchModeNative,
-	}}, nil, generator)
-
-	if err != nil || result.native || result.grounder != generator {
-		t.Fatalf("buildWebSearch(vertex) = (%#v, %v)", result, err)
 	}
 }
 
@@ -80,7 +61,7 @@ func TestBuildWebSearchAnthropicMessagesReturnsGrounderWithoutNativeProvider(t *
 
 	result, err := buildWebSearch(&botBuildInput{Cfg: &config.Config{
 		WebSearchConfig: anthropicWebSearchConfig("https://127.0.0.1:1"),
-	}}, nil, nil)
+	}}, nil)
 	if err != nil || result.native || result.grounder == nil {
 		t.Fatalf("buildWebSearch(anthropic_messages) = (%#v, %v), want grounder", result, err)
 	}
@@ -91,7 +72,7 @@ func TestBuildWebSearchAnthropicMessagesRejectsInvalidBaseURL(t *testing.T) {
 
 	result, err := buildWebSearch(&botBuildInput{Cfg: &config.Config{
 		WebSearchConfig: anthropicWebSearchConfig("not-a-url"),
-	}}, nil, nil)
+	}}, nil)
 	if err == nil || result.grounder != nil {
 		t.Fatalf("buildWebSearch(invalid base url) = (%#v, %v), want error", result, err)
 	}

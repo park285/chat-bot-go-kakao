@@ -16,7 +16,7 @@ type webSearchBuildResult struct {
 	grounder websearch.Grounder
 }
 
-func buildWebSearch(in *botBuildInput, client *cliproxy.Client, generator chatGenerator) (webSearchBuildResult, error) {
+func buildWebSearch(in *botBuildInput, client *cliproxy.Client) (webSearchBuildResult, error) {
 	mode := strings.TrimSpace(in.Cfg.WebSearchMode)
 	if mode == "" {
 		mode = config.WebSearchModeNative
@@ -27,12 +27,7 @@ func buildWebSearch(in *botBuildInput, client *cliproxy.Client, generator chatGe
 		return webSearchBuildResult{}, nil
 	case config.WebSearchModeNative:
 		if strings.EqualFold(strings.TrimSpace(in.Cfg.ChatProvider), config.ChatProviderVertex) {
-			grounder, ok := generator.(websearch.Grounder)
-			if !ok || grounder == nil {
-				return webSearchBuildResult{}, errors.New("vertex provider lacks native Google Search grounding")
-			}
-
-			return webSearchBuildResult{grounder: grounder}, nil
+			return webSearchBuildResult{native: true}, nil
 		}
 
 		if client == nil || !client.SupportsNativeWebSearch() {

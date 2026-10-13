@@ -293,17 +293,10 @@ func TestCountInputTokensUsesSchemaAwareVertexRequest(t *testing.T) {
 	}
 }
 
-func TestBuildGenerationRequestRejectsInlineSearchAndUnsupportedImageReference(t *testing.T) {
+func TestBuildGenerationRequestRejectsUnsupportedInput(t *testing.T) {
 	t.Parallel()
 
 	client := newClient(&stubModels{}, testVertexModel, 1)
-	searchReq := textRequest()
-
-	searchReq.AllowWebSearch = true
-
-	if _, err := client.buildGenerationRequest(searchReq); err == nil {
-		t.Fatal("buildGenerationRequest(search) error = nil")
-	}
 
 	imageReq := textRequest()
 
@@ -326,7 +319,7 @@ func textRequest() *cliproxy.CompletionRequest {
 	return &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "hello"}}}
 }
 
-func TestThinkingLevelAppliesToGroundingAndFinalGeneration(t *testing.T) {
+func TestThinkingLevelAppliesToGeneration(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -350,19 +343,13 @@ func TestThinkingLevelAppliesToGroundingAndFinalGeneration(t *testing.T) {
 			}
 
 			models := &stubModels{
-				streamResponses:  []streamItem{{response: responseChunk(`{"facts":["evidence"]}`, genai.FinishReasonStop)}},
+				streamResponses:  []streamItem{{response: responseChunk("streamed answer", genai.FinishReasonStop)}},
 				generateResponse: responseChunk("final answer", genai.FinishReasonStop),
 				countResponse:    &genai.CountTokensResponse{TotalTokens: 12},
 			}
 			client := newClient(models, testVertexModel, 1)
 
 			client.thinkingLevel = level
-
-			if _, err := client.Ground(t.Context(), "query"); err != nil {
-				t.Fatalf("Ground() error = %v", err)
-			}
-
-			assertThinkingLevel(t, models.config.ThinkingConfig, tc.want)
 
 			if _, err := client.Complete(t.Context(), textRequest()); err != nil {
 				t.Fatalf("Complete() error = %v", err)

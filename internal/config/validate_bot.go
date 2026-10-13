@@ -101,9 +101,8 @@ func (c *Config) validateBotWebSearchAnthropic() []string {
 // webSearchGroundingBudget은 final generation 앞에 별도 grounding 호출이 있는 모드의 ask worker 예산이다.
 func (c *Config) webSearchGroundingBudget() time.Duration {
 	mode := strings.ToLower(strings.TrimSpace(c.WebSearchMode))
-	provider := strings.ToLower(strings.TrimSpace(c.ChatProvider))
 
-	if mode == WebSearchModeAnthropicMessages || mode == WebSearchModeNative && provider == ChatProviderVertex {
+	if mode == WebSearchModeAnthropicMessages {
 		return c.WebSearchGroundingTimeout
 	}
 

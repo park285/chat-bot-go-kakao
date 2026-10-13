@@ -53,13 +53,15 @@ func (e Engine) generateAsk(
 		ResponseFormat:   e.Deps.Runtime.StructuredResponseFormat(parse.CommandAsk),
 	}
 
-	// Grounding status, facts and sources must be present for the final token preflight.
-	groundingCtx, cancelGrounding := context.WithCancel(ctx)
-	defer cancelGrounding()
+	var grounding askGrounding
 
-	awaitGrounding := e.startAskGrounding(groundingCtx, meta, promptText)
-	grounding := awaitGrounding()
-	grounding.applyTo(&req)
+	if e.Deps.WebSearchGrounder != nil {
+		groundingCtx, cancelGrounding := context.WithCancel(ctx)
+		defer cancelGrounding()
+
+		grounding = e.startAskGrounding(groundingCtx, meta, promptText)()
+		grounding.applyTo(&req)
+	}
 
 	if err := e.prepareAskRequest(ctx, meta, promptText, &req, grounding.contextMessages); err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask request: %w", err)

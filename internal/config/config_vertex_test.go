@@ -2,7 +2,6 @@ package config
 
 import (
 	"testing"
-	"time"
 )
 
 func TestApplyBotChatProviderEnvConfigLoadsVertexDefaults(t *testing.T) {
@@ -56,20 +55,6 @@ func TestValidateBotVertexAcceptsCompleteConfig(t *testing.T) {
 
 	if err := cfg.ValidateBot(); err != nil {
 		t.Fatalf("ValidateBot() error = %v", err)
-	}
-}
-
-func TestVertexNativeSearchAddsGroundingBudget(t *testing.T) {
-	t.Parallel()
-
-	cfg := &Config{
-		ChatProvider:              ChatProviderVertex,
-		WebSearchMode:             WebSearchModeNative,
-		WebSearchGroundingTimeout: 45 * time.Second,
-	}
-
-	if got := cfg.webSearchGroundingBudget(); got != 45*time.Second {
-		t.Fatalf("webSearchGroundingBudget() = %s, want 45s", got)
 	}
 }
 
