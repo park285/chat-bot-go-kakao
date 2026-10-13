@@ -7,7 +7,10 @@
 
 ## 미출시
 
+## v7.0.1 - 2026-10-13
+
 - CI Python을 CPython 3.15.0과 uv 0.13.0(runner 최소 버전·GitHub bootstrap)으로, govulncheck를 v1.9.0으로 갱신했습니다.
+- **관측:** 게시된 `shared-go/v2 v2.12.0`을 사용해 metrics endpoint에서 공용 stdout drop/truncate counter를 노출합니다. 일회용 CI PostgreSQL은 명시적 라벨로 중앙 로그 수집에서 제외합니다.
 
 ## v7.0.0 - 2026-10-11
 
