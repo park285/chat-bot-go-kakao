@@ -118,7 +118,7 @@ func TestSearchMetadataRendersCanonicalCitationURL(t *testing.T) {
 
 	resp := botresponse.AssistantResponse{
 		ResponseMode: botresponse.ModeAnswer,
-		AnswerBody:   "Answer.",
+		AnswerBody:   "Answer (" + canonicalURL + ").",
 		Sources:      []botresponse.Source{{Title: "rewritten", URL: "https://example.com/casesensitive?token=abc"}},
 	}
 	applySearchMetadata(&resp, cliproxy.CompletionResult{
@@ -145,8 +145,9 @@ func TestSearchMetadataRendersCanonicalCitationURL(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !strings.Contains(rendered, canonicalURL) || strings.Contains(rendered, "＆") {
-		t.Fatalf("rendered = %q, want exact canonical URL, not prompt-sanitized bytes", rendered)
+	want := "Answer ([1]).\n\nSources: Canonical"
+	if rendered != want || strings.Contains(rendered, canonicalURL) || strings.Contains(rendered, "＆") {
+		t.Fatalf("rendered = %q, want %q with inline canonical URL compacted and omitted from footer", rendered, want)
 	}
 }
 

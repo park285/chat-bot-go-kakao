@@ -242,7 +242,7 @@ func TestPrepareQuestionAnswerOutputUsesObservedSearchMetadata(t *testing.T) {
 		completion,
 	)
 	require.NoError(t, err)
-	require.Equal(t, "보호대가 도움이 될 수 있습니다. ([1])\n\n출처\n1. [MedlinePlus Wrist guidance](https://example.com/wrist)\n\n웹에서 확인함 · 출처 1개", output.ReplyText)
+	require.Equal(t, "보호대가 도움이 될 수 있습니다. ([1])\n\n출처: MedlinePlus Wrist guidance", output.ReplyText)
 	require.NotContains(t, output.ReplyText, "unverified.example")
 }
 
@@ -287,7 +287,7 @@ func TestPrepareQuestionAnswerOutputUsesBoundedSourceFallback(t *testing.T) {
 		completion,
 	)
 	require.NoError(t, err)
-	require.Equal(t, "RFC 원문을 확인했습니다. ([1])\n\n출처\n1. [RFC 9114](https://www.rfc-editor.org/rfc/rfc9114)\n\n웹에서 확인함 · 출처 1개", output.ReplyText)
+	require.Equal(t, "RFC 원문을 확인했습니다. ([1])\n\n출처: RFC 9114", output.ReplyText)
 	require.NotContains(t, output.ReplyText, "http://example.com")
 }
 

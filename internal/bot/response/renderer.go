@@ -155,6 +155,7 @@ func (r *Renderer) headerLines(ctx RenderContext) []string {
 
 func (r *Renderer) bodySections(resp *AssistantResponse, labels Labels) []string {
 	sections := make([]string, 0, 3)
+	sourcesSection := renderSourcesSection(labels.SourcesTitle, resp.Sources)
 
 	for _, section := range r.config.SectionOrder {
 		switch section {
@@ -163,14 +164,18 @@ func (r *Renderer) bodySections(resp *AssistantResponse, labels Labels) []string
 				sections = append(sections, body)
 			}
 		case "sources":
-			if sectionText := renderSourcesSection(labels.SourcesTitle, resp.Sources); sectionText != "" {
-				sections = append(sections, sectionText)
+			if sourcesSection != "" {
+				sections = append(sections, sourcesSection)
 			}
 
 			if len(resp.InputVideoURLs) > 0 {
 				sections = append(sections, renderInputVideosSection(labels.InputVideosTitle, resp.InputVideoURLs))
 			}
 		case "search_status":
+			if sourcesSection != "" && resp.SearchStatus == SearchStatusWebSearchUsed {
+				continue
+			}
+
 			if line := r.renderSearchStatus(resp.SearchStatus, len(resp.Sources), labels); line != "" {
 				sections = append(sections, line)
 			}
@@ -247,31 +252,17 @@ func renderInputVideosSection(title string, videos []string) string {
 }
 
 func renderSourcesSection(title string, sources []Source) string {
-	filtered := make([]Source, 0, len(sources))
-	for _, source := range sources {
-		if source.Title != "" && source.URL != "" {
-			filtered = append(filtered, source)
-		}
-	}
-
-	if len(filtered) == 0 {
+	labels, _ := compactSources(sources)
+	if len(labels) == 0 {
 		return ""
 	}
 
-	lines := make([]string, 0, len(filtered)+1)
-
-	lines = append(lines, strings.TrimSpace(title))
-
-	for i, source := range filtered {
-		lines = append(lines, fmt.Sprintf(
-			"%d. [%s](%s)",
-			i+1,
-			markdownLinkText(source.Title),
-			markdownLinkDestination(source.URL),
-		))
+	header := strings.TrimSpace(title)
+	if header == "" {
+		return strings.Join(labels, " · ")
 	}
 
-	return strings.Join(lines, "\n")
+	return header + ": " + strings.Join(labels, " · ")
 }
 
 func markdownLinkText(value string) string {
@@ -282,16 +273,6 @@ func markdownLinkText(value string) string {
 		`[`, `\[`,
 		`]`, `\]`,
 	).Replace(value)
-}
-
-func markdownLinkDestination(value string) string {
-	return strings.NewReplacer(
-		`\`, `%5C`,
-		`(`, `%28`,
-		`)`, `%29`,
-		`<`, `%3C`,
-		`>`, `%3E`,
-	).Replace(strings.TrimSpace(value))
 }
 
 func localeCandidates(locale, fallback string) []string {

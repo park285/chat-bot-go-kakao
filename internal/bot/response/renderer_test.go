@@ -115,10 +115,26 @@ func TestRenderUsesChineseLabelsForChineseLocale(t *testing.T) {
 		t.Fatalf("Render() error = %v", err)
 	}
 
-	for _, want := range []string{"已通过网页核实", "来源"} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("Render() = %q, want substring %q", got, want)
-		}
+	if got != "这是正文。\n\n来源: 示例来源" {
+		t.Fatalf("Render() = %q, want compact Chinese source line", got)
+	}
+
+	noSourceResp := AssistantResponse{
+		ResponseMode: ModeAnswer,
+		AnswerBody:   "这是正文。",
+		SearchStatus: SearchStatusWebSearchNoResults,
+	}
+
+	noSourceGot, err := renderer.Render(&noSourceResp, RenderContext{
+		Locale:      "zh",
+		CurrentTime: renderTime,
+	})
+	if err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	if !strings.Contains(noSourceGot, "没有可验证的网页来源") {
+		t.Fatalf("Render() = %q, want Chinese search status label", noSourceGot)
 	}
 }
 
@@ -138,16 +154,13 @@ func TestRenderCompactsVerifiedInlineCitationLinks(t *testing.T) {
 		t.Fatalf("Render() error = %v", err)
 	}
 
-	if !strings.Contains(got, "도움이 될 수 있습니다. ([1])") {
-		t.Fatalf("Render() = %q, want compact citation marker", got)
+	want := "보호대가 도움이 될 수 있습니다. ([1])\n\n출처: MedlinePlus"
+	if got != want {
+		t.Fatalf("Render() = %q, want %q", got, want)
 	}
 
-	if gotCount := strings.Count(got, "https://example.com/wrist"); gotCount != 1 {
-		t.Fatalf("Render() URL count = %d, want 1; output=%q", gotCount, got)
-	}
-
-	if strings.Index(got, "웹에서 확인함") < strings.Index(got, "출처") {
-		t.Fatalf("Render() = %q, want search status after sources", got)
+	if strings.Contains(got, "https://example.com/wrist") {
+		t.Fatalf("Render() leaked raw source URL: %q", got)
 	}
 }
 
@@ -167,23 +180,37 @@ func TestRenderCompactsObservedPlainCitationFormat(t *testing.T) {
 		t.Fatalf("Render() error = %v", err)
 	}
 
-	if !strings.Contains(got, "도움이 될 수 있습니다. ([1])") || strings.Count(got, "https://example.com/wrist") != 1 {
-		t.Fatalf("Render() = %q, want one compact marker and one footer URL", got)
+	if !strings.Contains(got, "도움이 될 수 있습니다. ([1])") || !strings.Contains(got, "출처: MedlinePlus") || strings.Contains(got, "https://example.com/wrist") {
+		t.Fatalf("Render() = %q, want one compact marker and single-line source summary without URL", got)
 	}
 }
 
-func TestRenderSourcesAsEscapedMarkdownLinks(t *testing.T) {
+func TestRenderSourcesSummarizesSingleLineWithoutURLs(t *testing.T) {
 	t.Parallel()
 
 	renderer := testRenderer(t)
 	resp := AssistantResponse{
 		ResponseMode: ModeAnswer,
-		AnswerBody:   "본문",
+		AnswerBody:   "본문 (https://example.com/dup/subpath) (https://example.com/dup) (https://www.docs.example.com/spec)",
 		SearchStatus: SearchStatusWebSearchUsed,
-		Sources: []Source{{
-			Title: "Vertex [source]",
-			URL:   "https://example.com/a_(b)",
-		}},
+		Sources: []Source{
+			{
+				Title: "Vertex [source]",
+				URL:   "https://example.com/dup",
+			},
+			{
+				Title: "vertex [source] (https://example.com/dup/subpath)",
+				URL:   "https://example.com/dup/subpath",
+			},
+			{
+				Title: "https://www.docs.example.com/spec/very/long/path",
+				URL:   "https://vertexaisearch.cloud.google.com/grounding-api-redirect/opaque",
+			},
+			{
+				Title: strings.Repeat("가", 45),
+				URL:   "https://example.com/long",
+			},
+		},
 	}
 
 	got, err := renderer.Render(&resp, RenderContext{Locale: "ko"})
@@ -191,9 +218,9 @@ func TestRenderSourcesAsEscapedMarkdownLinks(t *testing.T) {
 		t.Fatalf("Render() error = %v", err)
 	}
 
-	want := `1. [Vertex \[source\]](https://example.com/a_%28b%29)`
-	if !strings.Contains(got, want) {
-		t.Fatalf("Render() = %q, want escaped Markdown source link %q", got, want)
+	want := "본문 ([1]) ([1]) ([2])\n\n출처: Vertex \\[source\\] · docs.example.com · " + strings.Repeat("가", 40) + "…"
+	if got != want {
+		t.Fatalf("Render() = %q, want %q", got, want)
 	}
 }
 
@@ -276,7 +303,7 @@ func TestRenderResolvesUnknownLocaleToConfiguredFallback(t *testing.T) {
 		t.Fatalf("Render() error = %v", err)
 	}
 
-	if !strings.Contains(got, "출처\n1. ") {
+	if !strings.Contains(got, "출처: 출처 문서") {
 		t.Fatalf("Render() = %q, want configured ko fallback labels", got)
 	}
 }

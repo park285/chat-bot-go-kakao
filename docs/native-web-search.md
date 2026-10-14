@@ -43,7 +43,7 @@ Gemini 3.x와 `gemini-4-argon`의 ChatBotGo session compaction은 실제 대화 
 
 `CompletionResult.WebSearchCalls`는 CLIProxy Responses에서 실제 관측한 `web_search` tool call 수이며, Vertex에서는 공급자가 반환한 `GroundingMetadata.WebSearchQueries` 개수입니다. Vertex의 값은 공급자 과금 요청 수로 추정하지 않습니다. 일반 답변 pipeline은 이를 `chat_bot_web_search_tool_calls_total`에 더하고, Vertex analytics도 관측 검색량과 미확정 검색 비용을 보존합니다. 질문 문자열, URL, 검색 결과, API key 같은 unbounded 또는 민감한 값을 metric label에 넣지 않습니다.
 
-Responses의 `url_citation` annotation은 별도 model call 없이 transport 경계에서 추출합니다. 최종 답변으로 선택된 completed message의 annotation만 사용하며, `https` URL, 정상 host, userinfo 없음, public IP literal, 최대 8개·URL당 2,048 bytes 조건을 통과한 citation만 `CompletionResult.Citations`에 보존합니다. 일반 질문의 사용자 답변은 이 provider metadata에서 최대 4개의 출처를 우선 렌더링하고, 동일한 본문 citation URL은 번호 표기로 축약합니다. provider가 annotation을 생략하면 실제 web search 호출이 관측된 경우에만 structured output의 `sources` 중 제한된 HTTPS candidate를 fallback으로 사용하며, session에는 출처 footer를 저장하지 않습니다.
+Responses의 `url_citation` annotation은 별도 model call 없이 transport 경계에서 추출합니다. 최종 답변으로 선택된 completed message의 annotation만 사용하며, `https` URL, 정상 host, userinfo 없음, public IP literal, 최대 8개·URL당 2,048 bytes 조건을 통과한 citation만 `CompletionResult.Citations`에 보존합니다. 일반 질문의 사용자 답변은 이 provider metadata에서 최대 4개의 출처를 우선 선택해 URL 없이 한 줄 요약(`출처: 제목1 · 제목2`)으로 렌더링하며, 출처가 표시될 때는 중복 검색 상태 문구를 생략합니다. 동일한 본문 citation URL은 번호 표기로 축약합니다. provider가 annotation을 생략하면 실제 web search 호출이 관측된 경우에만 structured output의 `sources` 중 제한된 HTTPS candidate를 fallback으로 사용하며, session에는 출처 footer를 저장하지 않습니다.
 
 실제 CLIProxy 품질 smoke는 [`current/MANUAL_INTEGRATION_SMOKES.md`](current/MANUAL_INTEGRATION_SMOKES.md)의 `web-search-quality` 절차를 따릅니다. 이 smoke는 answer completion 횟수와 실제 `web_search` 횟수를 분리해 기록합니다.
 
