@@ -91,8 +91,8 @@ func formatSourceLabel(source Source) string {
 		}
 	} else if inlineHTTPURLPattern.MatchString(title) {
 		stripped := strings.Join(strings.Fields(inlineHTTPURLPattern.ReplaceAllString(title, " ")), " ")
-		title = strings.Trim(stripped, " -–—·:()[]")
 
+		title = strings.Trim(stripped, " -–—·:()[]")
 		if title == "" {
 			title = cmp.Or(sourceHostname(source.Title), sourceHostname(source.URL))
 		}
