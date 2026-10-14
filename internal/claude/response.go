@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -35,6 +36,11 @@ func (c *Client) CompleteStream(
 	return c.generate(ctx, req, "generation_stream", onFirstToken)
 }
 
+// maxPauseContinuations는 pause_turn 이어 받기 상한이다. 서버 측 검색 반복은 요청당 기본 10회에서 멈추고
+// pause_turn을 반환하며, 같은 대화에 그 응답을 붙여 다시 보내면 서버가 이어서 진행한다(Messages API 계약).
+// 상한을 넘으면 pause_turn이 종료 사유로 남아 요청 실패가 된다.
+const maxPauseContinuations = 5
+
 func (c *Client) generate(
 	ctx context.Context,
 	req *cliproxy.CompletionRequest,
@@ -60,7 +66,42 @@ func (c *Client) generate(
 
 	observation.Model = built.params.Model
 
-	stream := c.messages.NewStreaming(ctx, built.params)
+	params := built.params
+	firstToken := onFirstToken
+
+	var turn anthropic.Message
+
+	for continuation := 0; ; continuation++ {
+		message, streamErr := c.streamMessage(ctx, params, &firstToken)
+		mergeTurn(&turn, &message, continuation == 0)
+
+		if streamErr != nil {
+			return partialResult(&turn, params.Model), streamErr
+		}
+
+		if message.StopReason != anthropic.StopReasonPauseTurn || continuation == maxPauseContinuations {
+			break
+		}
+
+		// 멈춘 assistant 응답을 그대로 붙인다. 별도 "계속" user 메시지는 넣지 않는다.
+		params.Messages = append(slices.Clone(params.Messages), message.ToParam())
+	}
+
+	result, err = completionResult(req, &turn, params.Model)
+	if err != nil {
+		return result, fmt.Errorf("validate claude response: %w", err)
+	}
+
+	return result, nil
+}
+
+// streamMessage는 요청 하나의 스트림을 끝까지 누적한다. 첫 text token 알림은 전체 turn에서 한 번만 보낸다.
+func (c *Client) streamMessage(
+	ctx context.Context,
+	params anthropic.MessageNewParams,
+	onFirstToken *cliproxy.FirstTokenFunc,
+) (anthropic.Message, error) {
+	stream := c.messages.NewStreaming(ctx, params)
 
 	// 결과는 stream.Err와 종료 사유로 판정한다. 응답 body 정리 실패는 결과를 바꾸지 않고 기록만 한다.
 	defer func() {
@@ -69,36 +110,50 @@ func (c *Client) generate(
 		}
 	}()
 
-	var (
-		message       anthropic.Message
-		firstObserved bool
-	)
+	var message anthropic.Message
 
 	for stream.Next() {
 		event := stream.Current()
 		if accumulateErr := message.Accumulate(event); accumulateErr != nil {
-			return partialResult(&message, built.params.Model), fmt.Errorf("accumulate claude stream: %w", ErrInvalidResponse)
+			return message, fmt.Errorf("accumulate claude stream: %w", ErrInvalidResponse)
 		}
 
-		if !firstObserved && event.Type == "content_block_delta" && event.Delta.Type == "text_delta" && event.Delta.Text != "" {
-			firstObserved = true
+		if *onFirstToken != nil && event.Type == "content_block_delta" && event.Delta.Type == "text_delta" && event.Delta.Text != "" {
+			(*onFirstToken)()
 
-			if onFirstToken != nil {
-				onFirstToken()
-			}
+			*onFirstToken = nil
 		}
 	}
 
 	if streamErr := stream.Err(); streamErr != nil {
-		return partialResult(&message, built.params.Model), fmt.Errorf("stream claude message: %w", sanitizeProviderError(streamErr))
+		return message, fmt.Errorf("stream claude message: %w", sanitizeProviderError(streamErr))
 	}
 
-	result, err = completionResult(req, &message, built.params.Model)
-	if err != nil {
-		return result, fmt.Errorf("validate claude response: %w", err)
+	return message, nil
+}
+
+// mergeTurn은 pause_turn으로 나뉜 응답을 하나의 turn으로 합친다. 본문·검색 block은 순서대로 잇고,
+// 사용량은 요청별 과금 수치이므로 더하며, 종료 사유는 마지막 응답 것을 쓴다.
+func mergeTurn(turn, message *anthropic.Message, first bool) {
+	if first {
+		*turn = *message
+
+		return
 	}
 
-	return result, nil
+	turn.Content = append(turn.Content, message.Content...)
+	turn.StopReason = message.StopReason
+	turn.StopDetails = message.StopDetails
+
+	turn.Usage.InputTokens += message.Usage.InputTokens
+	turn.Usage.OutputTokens += message.Usage.OutputTokens
+	turn.Usage.CacheReadInputTokens += message.Usage.CacheReadInputTokens
+	turn.Usage.CacheCreationInputTokens += message.Usage.CacheCreationInputTokens
+	turn.Usage.ServerToolUse.WebSearchRequests += message.Usage.ServerToolUse.WebSearchRequests
+
+	if message.Model != "" {
+		turn.Model = message.Model
+	}
 }
 
 func (c *Client) CountInputTokens(ctx context.Context, req *cliproxy.CompletionRequest) (int, error) {

@@ -18,6 +18,10 @@ const (
 	testModel = "claude-test-model"
 	// 테스트 스키마·이벤트 map에서 쓰는 JSON "type" 키다.
 	typeKey = "type"
+	// Text block과 테스트 스키마의 JSON "text" 키다.
+	textKey = "text"
+	// Assistant 대화 역할 값이다.
+	roleAssistant = "assistant"
 )
 
 type capturedRequest struct {
@@ -73,7 +77,7 @@ func structuredRequest() *cliproxy.CompletionRequest {
 			{Role: cliproxy.MessageRoleSystem, Content: "system rules", CacheBreakpoint: true},
 			{Role: cliproxy.MessageRoleDeveloper, Content: "developer rules"},
 			{Role: cliproxy.MessageRoleUser, Content: "earlier question", CacheBreakpoint: true},
-			{Role: "assistant", Content: "earlier answer"},
+			{Role: roleAssistant, Content: "earlier answer"},
 			{Role: cliproxy.MessageRoleUser, Content: "current question"},
 		},
 		InputImages:    []cliproxy.ImageGenerationInputImage{{Data: []byte("png-bytes"), MIMEType: "image/png"}},
@@ -334,16 +338,16 @@ func TestBuildRequestRejectsUnsupportedInputs(t *testing.T) {
 			wantErr: "claude effort must be",
 		},
 		"assistant last": {
-			req:     &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "q"}, {Role: "assistant", Content: "a"}}},
+			req:     &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "q"}, {Role: roleAssistant, Content: "a"}}},
 			wantErr: "must end with a user message",
 		},
 		"too many cache breakpoints": {
 			req: &cliproxy.CompletionRequest{Messages: []cliproxy.Message{
 				{Role: cliproxy.MessageRoleSystem, Content: "s", CacheBreakpoint: true},
 				{Role: cliproxy.MessageRoleUser, Content: "1", CacheBreakpoint: true},
-				{Role: "assistant", Content: "2", CacheBreakpoint: true},
+				{Role: roleAssistant, Content: "2", CacheBreakpoint: true},
 				{Role: cliproxy.MessageRoleUser, Content: "3", CacheBreakpoint: true},
-				{Role: "assistant", Content: "4", CacheBreakpoint: true},
+				{Role: roleAssistant, Content: "4", CacheBreakpoint: true},
 				{Role: cliproxy.MessageRoleUser, Content: "5"},
 			}},
 			wantErr: "5 cache breakpoints",
@@ -382,11 +386,12 @@ func TestCompleteMovesUnsupportedSchemaConstraintsOffTheWire(t *testing.T) {
 	}
 }
 
-// messageSSE는 완성된 Message JSON을 Messages API 스트림 이벤트(message_start → message_delta → message_stop)로 바꾼다.
+// messageSSE는 완성된 Message JSON을 실제 Messages API 스트림 순서로 바꾼다: message_start(빈 content),
+// block마다 content_block_start·(text는 text_delta)·content_block_stop, 이후 message_delta와 message_stop.
 func messageSSE(t *testing.T, messageJSON string) string {
 	t.Helper()
 
-	var message map[string]any
+	message := map[string]any{}
 
 	if err := jsonv2.Unmarshal([]byte(messageJSON), &message); err != nil {
 		t.Fatalf("decode message fixture: %v", err)
@@ -399,11 +404,36 @@ func messageSSE(t *testing.T, messageJSON string) string {
 
 	var builder strings.Builder
 
-	for _, event := range []map[string]any{
-		{typeKey: "message_start", "message": message},
-		{typeKey: "message_delta", "delta": delta, "usage": usage},
-		{typeKey: "message_stop"},
-	} {
+	blocks, ok := message["content"].([]any)
+	if !ok {
+		t.Fatal("message fixture content is not an array")
+	}
+
+	message["content"] = []any{}
+
+	events := []map[string]any{{typeKey: "message_start", "message": message}}
+
+	for i, raw := range blocks {
+		block, ok := raw.(map[string]any)
+		if !ok {
+			t.Fatalf("message fixture block %d is not an object", i)
+		}
+
+		if block[typeKey] == textKey {
+			events = append(events,
+				map[string]any{typeKey: "content_block_start", "index": i, "content_block": map[string]any{typeKey: textKey, textKey: ""}},
+				map[string]any{typeKey: "content_block_delta", "index": i, "delta": map[string]any{typeKey: "text_delta", textKey: block[textKey]}},
+			)
+		} else {
+			events = append(events, map[string]any{typeKey: "content_block_start", "index": i, "content_block": block})
+		}
+
+		events = append(events, map[string]any{typeKey: "content_block_stop", "index": i})
+	}
+
+	events = append(events, map[string]any{typeKey: "message_delta", "delta": delta, "usage": usage}, map[string]any{typeKey: "message_stop"})
+
+	for _, event := range events {
 		encoded, err := jsonv2.Marshal(event)
 		if err != nil {
 			t.Fatalf("encode stream event: %v", err)
@@ -413,4 +443,104 @@ func messageSSE(t *testing.T, messageJSON string) string {
 	}
 
 	return builder.String()
+}
+
+func TestCompleteStreamResumesPauseTurnAsOneTurn(t *testing.T) {
+	t.Parallel()
+
+	paused := `{"id":"m1","type":"message","role":"assistant","model":"m","content":[` +
+		`{"type":"text","text":"검색 중 "},` +
+		`{"type":"server_tool_use","id":"srv_1","name":"web_search","input":{"query":"q"}}` +
+		`],"stop_reason":"pause_turn","usage":{"input_tokens":10,"output_tokens":2,"server_tool_use":{"web_search_requests":10,"web_fetch_requests":0}}}`
+	resumed := `{"id":"m2","type":"message","role":"assistant","model":"m","content":[` +
+		`{"type":"web_search_tool_result","tool_use_id":"srv_1","content":[{"type":"web_search_result","title":"A","url":"https://example.com/a","encrypted_content":"x","page_age":""}]},` +
+		`{"type":"text","text":"완료"}` +
+		`],"stop_reason":"end_turn","usage":{"input_tokens":20,"output_tokens":3,"server_tool_use":{"web_search_requests":1,"web_fetch_requests":0}}}`
+
+	client, hits, lastRole := newSequenceServer(t, messageSSE(t, paused), messageSSE(t, resumed))
+
+	firstTokens := 0
+	req := &cliproxy.CompletionRequest{
+		Messages:       []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "최신 소식"}},
+		AllowWebSearch: true,
+	}
+
+	result, err := client.CompleteStream(t.Context(), req, func() { firstTokens++ })
+	if err != nil {
+		t.Fatalf("CompleteStream() error = %v", err)
+	}
+
+	if hits.Load() != 2 || lastRole.Load() != roleAssistant {
+		t.Fatalf("hits = %d last role = %v, want a second request ending with the paused assistant turn", hits.Load(), lastRole.Load())
+	}
+
+	if result.Text != "검색 중 완료" || result.WebSearchCalls != 11 || len(result.Citations) != 1 || firstTokens != 1 {
+		t.Fatalf("result = text %q searches %d citations %d first tokens %d", result.Text, result.WebSearchCalls, len(result.Citations), firstTokens)
+	}
+
+	if result.Usage.InputTokens != 30 || result.Usage.OutputTokens != 5 {
+		t.Fatalf("usage = %+v, want summed per-request usage", result.Usage)
+	}
+}
+
+func TestCompleteStreamFailsWhenPauseTurnExceedsContinuationLimit(t *testing.T) {
+	t.Parallel()
+
+	paused := `{"id":"m1","type":"message","role":"assistant","model":"m","content":[` +
+		`{"type":"server_tool_use","id":"srv_1","name":"web_search","input":{"query":"q"}}` +
+		`],"stop_reason":"pause_turn","usage":{"input_tokens":1,"output_tokens":1}}`
+
+	client, _, hits := newTestServer(t, http.StatusOK, "text/event-stream", messageSSE(t, paused))
+
+	_, err := client.CompleteStream(t.Context(), &cliproxy.CompletionRequest{
+		Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "최신 소식"}}, AllowWebSearch: true,
+	}, nil)
+	if !errors.Is(err, ErrInvalidResponse) || !strings.Contains(err.Error(), "pause_turn") {
+		t.Fatalf("CompleteStream() error = %v, want terminal pause_turn failure", err)
+	}
+
+	if got := hits.Load(); got != maxPauseContinuations+1 {
+		t.Fatalf("hits = %d, want %d", got, maxPauseContinuations+1)
+	}
+}
+
+// newSequenceServer는 요청마다 다음 SSE 본문을 돌려주고(마지막 본문은 반복) 요청의 마지막 메시지 역할을 기록한다.
+func newSequenceServer(t *testing.T, bodies ...string) (*Client, *atomic.Int32, *atomic.Value) {
+	t.Helper()
+
+	hits := &atomic.Int32{}
+	lastRole := &atomic.Value{}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hit := int(hits.Add(1)) - 1
+
+		var body struct {
+			Messages []struct {
+				Role string `json:"role"`
+			} `json:"messages"`
+		}
+
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read request body: %v", err)
+		}
+
+		if err := jsonv2.Unmarshal(raw, &body); err == nil && len(body.Messages) > 0 {
+			lastRole.Store(body.Messages[len(body.Messages)-1].Role)
+		}
+
+		w.Header().Set("Content-Type", "text/event-stream")
+
+		if _, err := io.WriteString(w, bodies[min(hit, len(bodies)-1)]); err != nil {
+			t.Errorf("write response body: %v", err)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := NewClient(Config{APIKey: "test-key", Model: testModel, BaseURL: server.URL})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+
+	return client, hits, lastRole
 }

@@ -55,8 +55,8 @@ func TestTypeUnionsToAnyOfSplitsNullableObject(t *testing.T) {
 	original := map[string]any{
 		"description": "goal",
 		typeKey:       []any{"object", "null"},
-		"required":    []any{"text"},
-		"properties":  map[string]any{"text": map[string]any{typeKey: []any{"string", "null"}}},
+		"required":    []any{textKey},
+		"properties":  map[string]any{textKey: map[string]any{typeKey: []any{"string", "null"}}},
 	}
 
 	got := fmt.Sprint(typeUnionsToAnyOf(original))

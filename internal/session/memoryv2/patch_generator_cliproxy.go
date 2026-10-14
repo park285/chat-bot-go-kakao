@@ -5,7 +5,6 @@ import (
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"fmt"
-	"strings"
 	"time"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -96,7 +95,7 @@ func (g *StructuredPatchGenerator) GeneratePatch(ctx context.Context, input Patc
 
 	effort := "none"
 
-	if g.model == "gpt-6.1-sol" || strings.HasPrefix(g.model, "claude-") {
+	if g.model == "gpt-6.1-sol" || IsClaudeFamily(g.model) {
 		// Sol 6.1과 Claude effort는 none을 지원하지 않아 최소 지원 추론 레벨을 사용합니다.
 		effort = "low"
 	}
