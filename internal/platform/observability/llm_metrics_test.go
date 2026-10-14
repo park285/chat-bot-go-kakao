@@ -1,6 +1,7 @@
 package observability
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,42 @@ func TestObserveLLMGenerationExposesDurationAndTokenCounters(t *testing.T) {
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("metrics body missing %q:\n%s", want, body)
+		}
+	}
+}
+
+// TestObserveLLMGenerationResolvesTailUpToStreamBudget는 120s를 넘는 성공 생성이
+// stream 예산(600s)까지 bucket으로 구분되고, 그 위만 +Inf에 남는지 누적값으로 확인한다.
+func TestObserveLLMGenerationResolvesTailUpToStreamBudget(t *testing.T) {
+	t.Parallel()
+
+	const metric = "chat_bot_llm_generation_duration_seconds"
+
+	m := NewMetrics()
+
+	total, wantSum := observeDurations(m, func(m *Metrics, d time.Duration) {
+		m.ObserveLLMGeneration(d, 0, 0, 0)
+	}, []time.Duration{150 * time.Second, 250 * time.Second, 590 * time.Second, 700 * time.Second})
+
+	exp := parseHistogramExposition(t, renderMetrics(t, m), metric)
+	assertHistogramInvariants(t, exp, total, wantSum)
+
+	for _, want := range []struct {
+		le    float64
+		count uint64
+	}{
+		{le: 120, count: 0},
+		{le: 180, count: 1},
+		{le: 300, count: 2},
+		{le: 600, count: 3},
+	} {
+		i := slices.Index(exp.buckets.le, want.le)
+		if i < 0 {
+			t.Fatalf("%s missing bucket le=%g; got %v", metric, want.le, exp.buckets.le)
+		}
+
+		if got := exp.buckets.count[i]; got != want.count {
+			t.Fatalf("%s bucket le=%g = %d, want %d", metric, want.le, got, want.count)
 		}
 	}
 }

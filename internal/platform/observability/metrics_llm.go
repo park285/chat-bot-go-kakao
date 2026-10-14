@@ -51,7 +51,12 @@ func (m *Metrics) writeLLMMetrics(w io.Writer) bool {
 	return m.llmGenerationDuration == nil || obsmetrics.WriteHistogram(
 		w,
 		"chat_bot_llm_generation_duration_seconds",
-		"Latency of the LLM answer generation call on the !질문 path.",
+		"Latency of successful question answer generation (text and image), from generation start until the answer returns to the pipeline. "+
+			"Text questions include separate web search grounding (anthropic_messages mode), input-token preflight and pre-generation compaction, "+
+			"the provider stream or completion, promise-only correction, missing input-token fill and waiting for an in-flight progress notice; "+
+			"image questions include the provider completion and waiting for an in-flight progress notice, "+
+			"plus input-token preflight and pre-generation compaction when YouTube video inputs are attached. "+
+			"Failed, canceled and timed-out generations are not observed (see chat_bot_llm_generation_failures_total); blocked output is not observed either.",
 		m.llmGenerationDuration.Snapshot(),
 	)
 }

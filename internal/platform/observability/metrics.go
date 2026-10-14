@@ -94,7 +94,10 @@ type questionHelpMetrics struct {
 	cardsThrottled atomic.Uint64
 }
 
-var llmGenerationDurationBuckets = []float64{0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 60, 120}
+// 최상위 유한 bucket은 text 질문 생성 deadline인 CLIPROXY_STREAM_TIMEOUT 운영 기준 600s
+// (docs/current/architecture/execution-partitions.md)에 맞춘다. Vertex provider도 이 deadline을 쓰며,
+// 600s를 넘는 성공 표본은 grounding 예산을 더하는 anthropic_messages 모드나 설정 확대에서만 생겨 +Inf에 둔다.
+var llmGenerationDurationBuckets = []float64{0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 60, 120, 180, 300, 600}
 
 func NewMetrics() *Metrics {
 	webhookMetrics := obsmetrics.NewWebhookMetrics("chat_bot")
