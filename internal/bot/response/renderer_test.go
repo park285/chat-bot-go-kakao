@@ -191,7 +191,7 @@ func TestRenderSourcesSummarizesSingleLineWithoutURLs(t *testing.T) {
 	renderer := testRenderer(t)
 	resp := AssistantResponse{
 		ResponseMode: ModeAnswer,
-		AnswerBody:   "본문 (https://example.com/dup/subpath) (https://example.com/dup) (https://www.docs.example.com/spec)",
+		AnswerBody:   "본문 (https://example.com/dup/subpath) (https://example.com/dup) (https://vertexaisearch.cloud.google.com/grounding-api-redirect/opaque)",
 		SearchStatus: SearchStatusWebSearchUsed,
 		Sources: []Source{
 			{
