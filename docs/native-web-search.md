@@ -2,7 +2,7 @@
 
 ## Runtime contract
 
-일반 답변 provider는 `CHAT_PROVIDER=vertex|cliproxy`로 선택합니다. Vertex 운영 구성은 ADC, `CHAT_MODEL=gemini-4-argon`, `GOOGLE_CLOUD_LOCATION=global`입니다. `VERTEX_THINKING_LEVEL=low|medium|high`가 답변과 Google Search grounding에 적용되며 기본값은 `low`입니다. Compose에서는 `common.env`의 이 키로 선택합니다. `CLIPROXY_REASONING_EFFORT`는 Vertex에 적용되지 않습니다. CLIProxy는 Vertex가 primary여도 기존 이미지 생성·편집 경로를 계속 소유합니다. `WEB_SEARCH_MODE`는 다음 세 값만 지원합니다.
+일반 답변 provider는 `CHAT_PROVIDER=vertex|gemini|cliproxy|anthropic`으로 선택합니다. `gemini`는 Vertex native 흐름과 같은 genai 요청을 Gemini API 키로 보내며 `GEMINI_THINKING_LEVEL`을 씁니다. `anthropic`의 `native`는 같은 Messages 요청에 서버 측 `web_search_20260209`를 `auto`로 허용하고, `RequireWebSearch`는 응답의 `server_tool_use.web_search_requests`로 검증합니다. Vertex 운영 구성은 ADC, `CHAT_MODEL=gemini-4-argon`, `GOOGLE_CLOUD_LOCATION=global`입니다. `VERTEX_THINKING_LEVEL=low|medium|high`가 답변과 Google Search grounding에 적용되며 기본값은 `low`입니다. Compose에서는 `common.env`의 이 키로 선택합니다. `CLIPROXY_REASONING_EFFORT`는 Vertex에 적용되지 않습니다. CLIProxy는 Vertex가 primary여도 기존 이미지 생성·편집 경로를 계속 소유합니다. `WEB_SEARCH_MODE`는 다음 세 값만 지원합니다.
 
 - `native`(기본값): Vertex는 같은 요청의 `GoogleSearch`와 bot JSON schema로 검색·답변을 한 stream에서 처리하고, CLIProxy Responses도 단일 completion에 `web_search`를 `auto`로 허용합니다.
 - `anthropic_messages`: 답변 completion 앞에 Anthropic Messages 호환 엔드포인트의 서버 측 `web_search`로 근거를 만든 뒤 답변 프롬프트에 주입합니다. 아래 [Anthropic Messages grounding](#anthropic-messages-grounding)을 참조하십시오.
@@ -13,7 +13,7 @@ CLIProxy chat mode에서 `native`를 사용하려면 upstream이 OpenAI Response
 ## Vertex native request flow
 
 1. 기존 프롬프트·사용자 원문·bot JSON schema를 유지하고 같은 `GenerateContentStream` 요청에 `GoogleSearch` tool을 켭니다. 검색 필요 여부는 모델이 판단하며, 별도 근거 요약·tool-free 최종 생성·검증 모델 단계는 없습니다.
-2. `AllowWebSearch=true`, `RequireWebSearch=false`, `DisableRetries=true`를 사용합니다. SDK는 최초 생성 요청 한 번만 시도합니다. 세션 압축을 위한 Vertex `CountTokens` preflight는 별도 HTTP 요청이며 동일한 tool·schema를 포함합니다.
+2. `AllowWebSearch=true`, `RequireWebSearch=false`, `DisableRetries=true`를 사용합니다. SDK는 최초 생성 요청 한 번만 시도합니다. 세션 압축을 위한 Vertex `CountTokens` preflight는 별도 HTTP 요청이며 동일한 tool·schema를 포함하지만, google_search 지시문과 schema 대부분이 계산되지 않아 운영 요청에서 약 620 tokens 적게 셉니다(2026-10-15 실측). Gemini API `countTokens`는 SDK가 systemInstruction·tools·generationConfig를 거절하므로 system 지시문을 맨 앞 user content로 세고 tool·schema를 빼며 약 840 tokens 적게 셉니다. 두 오차 모두 요청당 고정 크기라 compaction 기준에는 영향이 미미합니다.
 3. 정상 `STOP`으로 완료된 답변만 기존 parser·출력 guard·artifact·outbox·delivery 경로에 보냅니다. 공급자 `GroundingMetadata`의 검색 쿼리 수와 웹 출처를 읽고, 출처는 기존 HTTPS 검증·중복 제거·최대 4개 제한을 적용합니다. 실패한 응답의 관측 사용량은 보존하되 출처나 부분 답변을 성공으로 사용하지 않습니다. Google query 문자열과 `SearchEntryPoint.RenderedContent`는 저장·로그·Kakao reply에 보존하지 않습니다.
 4. 일반 `CLIPROXY_STREAM_TIMEOUT`과 worker의 stream·cleanup 예산을 사용합니다. `WEB_SEARCH_GROUNDING_TIMEOUT`은 `anthropic_messages` 전용이며 Vertex native에는 더하지 않습니다. Provider 오류·`MAX_TOKENS`·timeout은 답변 요청 실패이며, 검색 없는 추가 생성이나 다른 provider/model로 전환하지 않습니다. HIGH도 같은 경로를 사용하지만 추론·검색량에 따라 지연이 늘어날 수 있습니다.
 

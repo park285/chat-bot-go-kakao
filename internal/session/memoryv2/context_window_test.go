@@ -15,8 +15,9 @@ func TestLookupContextWindowKnownModelFamilies(t *testing.T) {
 		model string
 		want  int
 	}{
-		{name: "claude opus prefix", model: "claude-opus-4-1-20260514", want: 200000},
-		{name: "claude sonnet prefix", model: "claude-sonnet-4-5-20260601", want: 200000},
+		{name: "claude opus fixed family", model: "claude-opus-5-5", want: 300000},
+		{name: "claude sonnet fixed family", model: "claude-sonnet-5-5", want: 300000},
+		{name: "claude haiku fixed family", model: " CLAUDE-HAIKU-5-5 ", want: 300000},
 		{name: "gemini claude sonnet prefix", model: "gemini-claude-sonnet-4-5", want: 200000},
 		{name: "gpt codex spark exact", model: "gpt-5.3-codex-spark", want: 272000},
 		{name: "gpt codex spark trimmed case", model: " GPT-5.3-CODEX-SPARK ", want: 272000},
@@ -45,7 +46,7 @@ func TestContextWindowResolverUsesOverride(t *testing.T) {
 
 	resolver := NewContextWindowResolver(map[string]int{
 		"gpt-5.3-codex-spark": 123456,
-		"claude-opus-4-1":     654321,
+		"custom-model":        654321,
 	}, 0)
 
 	tests := []struct {
@@ -54,7 +55,7 @@ func TestContextWindowResolverUsesOverride(t *testing.T) {
 		want  int
 	}{
 		{name: "exact override beats known model", model: "gpt-5.3-codex-spark", want: 123456},
-		{name: "case insensitive override", model: " CLAUDE-OPUS-4-1 ", want: 654321},
+		{name: "case insensitive override", model: " CUSTOM-MODEL ", want: 654321},
 	}
 
 	for _, tt := range tests {

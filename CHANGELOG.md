@@ -7,6 +7,12 @@
 
 ## 미출시
 
+- **Claude provider:** `CHAT_PROVIDER=anthropic`으로 일반 답변·이미지 질문·memoryv2 patch를 공식 `anthropic-sdk-go`의 Claude Messages API에 직접 연결해 생성합니다. `ANTHROPIC_API_KEY`(또는 `_FILE`)와 `CHAT_MODEL`이 필수이고 기본 모델은 없으며, workspace에 묶이지 않은 키는 `ANTHROPIC_WORKSPACE_ID`를 설정합니다. `ANTHROPIC_EFFORT=low|medium|high|xhigh|max`(빈 값은 모델 기본값), JSON schema 구조화 출력, `native` 검색(`web_search_20260209`), token preflight(`count_tokens`)를 지원하고 모든 요청을 64,000 tokens 상한 스트리밍으로 받습니다. SDK 재시도와 refusal 시 다른 모델 fallback은 쓰지 않으며 YouTube 영상 입력은 지원하지 않습니다. `claude-*` context window는 300,000 tokens로 고정하고 override를 거절합니다. 이미지 생성·편집은 CLIProxy가 계속 소유합니다.
+- **memoryv2 patch 스키마:** `upsert_*` 배열 항목을 Go 타입·검증기와 같은 형태(필수 필드, status·priority·owner enum, 비지 않은 `evidence_turn_ids`)로 정의했습니다. 항목 정의가 없어 Claude가 항목 형태를 틀리게 내던 문제를 고치고, decision·artifact 프롬프트 예시에 검증기가 요구하는 `text`를 추가했습니다.
+- **품질 E2E:** `web-search-quality` E2E가 운영 프롬프트·스키마를 잘못된 상대 경로로 찾던 문제를 고치고 `CHAT_PROVIDER=anthropic`으로 Claude에서도 실행할 수 있게 했습니다. Claude 실호출 smoke는 `manual-smokes.sh claude-live`입니다.
+- **Gemini API provider:** `CHAT_PROVIDER=gemini`으로 Vertex와 같은 `google.golang.org/genai` 요청·응답 경로를 Gemini API 키(`GEMINI_API_KEY[_FILE]`)로 직접 호출합니다. `CHAT_MODEL`은 필수이고 `GEMINI_THINKING_LEVEL`을 쓰며, endpoint를 공식 주소로 고정합니다. token preflight는 SDK 제약으로 system 지시문과 contents만 셉니다.
+- **provider 실호출 smoke:** `manual-smokes.sh`에 `openai-live`(OpenAI 직결 또는 CLIProxy), `vertex-live`, `gemini-live`를 추가해 Claude와 같은 항목(스트리밍, token count, 필수 검색+구조화 출력, 이미지, memoryv2 patch, Google은 YouTube 영상 포함)으로 비교합니다. `web-search-quality`가 테스트 없는 패키지를 가리켜 아무 것도 실행하지 않던 경로를 고치고 `CHAT_PROVIDER=vertex|gemini`를 지원합니다.
+
 ## v7.1.2 - 2026-10-14
 
 - **출처 표시 간소화:** `!질문` 답변 하단의 번호별 URL 나열과 중복 검색 상태 줄을 제거하고, 검증된 웹 출처 제목·도메인만 `출처: 제목1 · 제목2` 한 줄 요약으로 표시합니다. 본문 인라인 출처 URL 축약과 검색 실패·출처리스트 부재·입력 영상 표시는 유지합니다.

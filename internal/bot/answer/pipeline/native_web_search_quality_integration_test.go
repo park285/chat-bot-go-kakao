@@ -21,9 +21,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/guard"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
+	"github.com/kapu/chat-bot-go-kakao/internal/claude"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/vertexai"
 )
 
 const (
@@ -31,8 +34,14 @@ const (
 	nativeWebSearchQualityModel     = "gpt-5.6-terra"
 )
 
+// nativeQualityProvider는 답변과 외부 judge에 같은 provider를 쓰도록 CHAT_PROVIDER로 고른 client다.
+type nativeQualityProvider interface {
+	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
+	CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
+}
+
 type nativeQualityGenerator struct {
-	client   *cliproxy.Client
+	client   nativeQualityProvider
 	apiKey   string
 	calls    int
 	requests []cliproxy.CompletionRequest
@@ -71,7 +80,7 @@ func (g *nativeQualityGenerator) CompleteStream(
 }
 
 type nativeQualityFixture struct {
-	client    *cliproxy.Client
+	client    nativeQualityProvider
 	generator *nativeQualityGenerator
 	apiKey    string
 	model     string
@@ -297,6 +306,13 @@ func nativeQualityJudgeSchema() map[string]any {
 func newNativeQualityFixture(t *testing.T) nativeQualityFixture {
 	t.Helper()
 
+	switch provider := strings.ToLower(strings.TrimSpace(envutil.String("CHAT_PROVIDER", ""))); provider {
+	case config.ChatProviderAnthropic:
+		return newClaudeNativeQualityFixture(t)
+	case config.ChatProviderVertex, config.ChatProviderGemini:
+		return newGoogleNativeQualityFixture(t, provider)
+	}
+
 	apiKey, err := envutil.StringOrSecretFile("CLIPROXY_API_KEY", "")
 	if err != nil {
 		t.Fatalf("load CLIProxy API key: %v", err)
@@ -328,10 +344,44 @@ func newNativeQualityFixture(t *testing.T) nativeQualityFixture {
 	}
 }
 
+// newClaudeNativeQualityFixture는 운영 설정과 같은 키·모델·effort 환경변수로 Claude provider를 만든다.
+func newClaudeNativeQualityFixture(t *testing.T) nativeQualityFixture {
+	t.Helper()
+
+	apiKey, err := envutil.StringOrSecretFile("ANTHROPIC_API_KEY", "")
+	if err != nil {
+		t.Fatalf("load Anthropic API key: %v", err)
+	}
+
+	model := strings.TrimSpace(envutil.String("CHAT_MODEL", ""))
+	if strings.TrimSpace(apiKey) == "" || model == "" {
+		t.Fatal("ANTHROPIC_API_KEY (or ANTHROPIC_API_KEY_FILE) and CHAT_MODEL are required when CHAT_PROVIDER=anthropic")
+	}
+
+	timeout, err := envutil.DurationE("WEB_SEARCH_QUALITY_CASE_TIMEOUT", 3*time.Minute)
+	if err != nil {
+		t.Fatalf("load WEB_SEARCH_QUALITY_CASE_TIMEOUT: %v", err)
+	}
+
+	client, err := claude.NewClient(claude.Config{
+		APIKey: apiKey, WorkspaceID: envutil.String("ANTHROPIC_WORKSPACE_ID", ""), Model: model, Effort: envutil.String("ANTHROPIC_EFFORT", ""),
+	})
+	if err != nil {
+		t.Fatalf("create Claude client: %v", err)
+	}
+
+	composer, guard := newNativeQualityProductionComposer(t)
+
+	return nativeQualityFixture{
+		client: client, generator: &nativeQualityGenerator{client: client, apiKey: apiKey},
+		apiKey: apiKey, model: model, timeout: timeout, composer: composer, guard: guard, format: newNativeQualityResponseFormat(t),
+	}
+}
+
 func newNativeQualityProductionComposer(t *testing.T) (*promptcomposer.Composer, *promptguard.Guard) {
 	t.Helper()
 
-	root := filepath.Join("..", "..", "..")
+	root := filepath.Join("..", "..", "..", "..")
 	promptStore, err := prompt.NewStoreFromPath(filepath.Join(root, "configs", "prompts.ko.yml"))
 	if err != nil {
 		t.Fatalf("load production prompts: %v", err)
@@ -366,5 +416,52 @@ func TestRedactNativeQualityErrorRemovesExactAPIKey(t *testing.T) {
 	err := redactNativeQualityError(fmt.Errorf("request failed with %s", key), key)
 	if err == nil || strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), "[REDACTED]") {
 		t.Fatalf("redacted error = %v", err)
+	}
+}
+
+// newGoogleNativeQualityFixture는 운영 설정과 같은 env로 Vertex AI(ADC) 또는 Gemini API(API 키) provider를 만든다.
+func newGoogleNativeQualityFixture(t *testing.T, provider string) nativeQualityFixture {
+	t.Helper()
+
+	model := strings.TrimSpace(envutil.String("CHAT_MODEL", ""))
+	if model == "" {
+		t.Fatalf("CHAT_MODEL is required when CHAT_PROVIDER=%s", provider)
+	}
+
+	timeout, err := envutil.DurationE("WEB_SEARCH_QUALITY_CASE_TIMEOUT", 3*time.Minute)
+	if err != nil {
+		t.Fatalf("load WEB_SEARCH_QUALITY_CASE_TIMEOUT: %v", err)
+	}
+
+	var (
+		client *vertexai.Client
+		apiKey string
+	)
+
+	if provider == config.ChatProviderGemini {
+		apiKey, err = envutil.StringOrSecretFile("GEMINI_API_KEY", "")
+		if err != nil || strings.TrimSpace(apiKey) == "" {
+			t.Fatalf("GEMINI_API_KEY or GEMINI_API_KEY_FILE is required when CHAT_PROVIDER=gemini (load error %v)", err)
+		}
+
+		client, err = vertexai.NewGeminiAPIClient(t.Context(), vertexai.GeminiAPIConfig{
+			APIKey: apiKey, Model: model, Temperature: 1, ThinkingLevel: envutil.String("GEMINI_THINKING_LEVEL", ""),
+		})
+	} else {
+		client, err = vertexai.NewClient(t.Context(), vertexai.Config{
+			Project: envutil.String("GOOGLE_CLOUD_PROJECT", ""), Location: envutil.String("GOOGLE_CLOUD_LOCATION", "global"),
+			Model: model, Temperature: 1, ThinkingLevel: envutil.String("VERTEX_THINKING_LEVEL", ""),
+		})
+	}
+
+	if err != nil {
+		t.Fatalf("create %s client: %v", provider, err)
+	}
+
+	composer, guard := newNativeQualityProductionComposer(t)
+
+	return nativeQualityFixture{
+		client: client, generator: &nativeQualityGenerator{client: client, apiKey: apiKey},
+		apiKey: apiKey, model: model, timeout: timeout, composer: composer, guard: guard, format: newNativeQualityResponseFormat(t),
 	}
 }

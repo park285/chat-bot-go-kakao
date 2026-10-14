@@ -39,6 +39,7 @@ Return JSON schema:
   "upsert_decisions": [
     {
       "target_id": "decision_001|null",
+      "text": "string",
       "topic": "string",
       "decision": "string",
       "status": "active|superseded",
@@ -59,6 +60,7 @@ Return JSON schema:
   "upsert_artifacts": [
     {
       "target_id": "artifact_001|null",
+      "text": "string",
       "name": "string",
       "kind": "config|api|class|file|key|metric|other",
       "value": "string",

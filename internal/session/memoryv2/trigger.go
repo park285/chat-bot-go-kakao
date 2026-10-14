@@ -142,7 +142,8 @@ func modelUsesReasoningBudget(model string) bool {
 		return false
 	}
 
-	if IsGPT56Family(normalized) {
+	// Claude 5.x는 thinking을 끌 수 없어 출력 예약을 reasoning 기준으로 잡는다.
+	if IsGPT56Family(normalized) || IsClaudeFamily(normalized) {
 		return true
 	}
 

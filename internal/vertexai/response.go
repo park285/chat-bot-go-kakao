@@ -30,7 +30,7 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 		return result, errors.New("vertex client is nil")
 	}
 
-	observation := analytics.Start("vertex", c.model, c.region, analytics.Operation(ctx, "generation"))
+	observation := analytics.Start(c.provider, c.model, c.region, analytics.Operation(ctx, "generation"))
 
 	var usageReported bool
 
@@ -86,7 +86,7 @@ func (c *Client) CompleteStream(
 		return result, errors.New("vertex client is nil")
 	}
 
-	observation := analytics.Start("vertex", c.model, c.region, analytics.Operation(ctx, "generation_stream"))
+	observation := analytics.Start(c.provider, c.model, c.region, analytics.Operation(ctx, "generation_stream"))
 
 	var usageReported bool
 
@@ -135,7 +135,13 @@ func (c *Client) CountInputTokens(ctx context.Context, req *cliproxy.CompletionR
 		return 0, fmt.Errorf("build vertex ai token count request: %w", err)
 	}
 
-	response, err := c.models.CountTokens(ctx, built.model, built.contents, countTokensConfig(built.config))
+	contents, config := built.contents, countTokensConfig(built.config)
+
+	if c.countContentsOnly {
+		contents, config = contentsOnlyCountRequest(built.config, built.contents)
+	}
+
+	response, err := c.models.CountTokens(ctx, built.model, contents, config)
 	if err != nil {
 		return 0, fmt.Errorf("count vertex ai input tokens: %w", sanitizeProviderError(err))
 	}

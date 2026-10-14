@@ -64,8 +64,34 @@ func (c *Config) validateBotChatProvider() []string {
 		}
 
 		return problems
+	case ChatProviderAnthropic:
+		var problems []string
+
+		problems = appendRequiredString(problems, c.AnthropicAPIKey, "ANTHROPIC_API_KEY or ANTHROPIC_API_KEY_FILE is required when CHAT_PROVIDER=anthropic")
+		problems = appendRequiredString(problems, c.CLIProxyModel, "CHAT_MODEL is required when CHAT_PROVIDER=anthropic")
+
+		switch strings.ToLower(strings.TrimSpace(c.AnthropicEffort)) {
+		case "", "low", "medium", "high", "xhigh", "max":
+		default:
+			problems = append(problems, "ANTHROPIC_EFFORT must be low, medium, high, xhigh, or max")
+		}
+
+		return problems
+	case ChatProviderGemini:
+		var problems []string
+
+		problems = appendRequiredString(problems, c.GeminiAPIKey, "GEMINI_API_KEY or GEMINI_API_KEY_FILE is required when CHAT_PROVIDER=gemini")
+		problems = appendRequiredString(problems, c.CLIProxyModel, "CHAT_MODEL is required when CHAT_PROVIDER=gemini")
+
+		switch strings.ToLower(strings.TrimSpace(c.GeminiThinkingLevel)) {
+		case "", "low", "medium", "high":
+		default:
+			problems = append(problems, "GEMINI_THINKING_LEVEL must be low, medium, or high")
+		}
+
+		return problems
 	default:
-		return []string{"CHAT_PROVIDER must be cliproxy or vertex"}
+		return []string{"CHAT_PROVIDER must be cliproxy, vertex, anthropic, or gemini"}
 	}
 }
 

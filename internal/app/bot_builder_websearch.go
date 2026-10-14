@@ -26,7 +26,9 @@ func buildWebSearch(in *botBuildInput, client *cliproxy.Client) (webSearchBuildR
 	case config.WebSearchModeDisabled:
 		return webSearchBuildResult{}, nil
 	case config.WebSearchModeNative:
-		if strings.EqualFold(strings.TrimSpace(in.Cfg.ChatProvider), config.ChatProviderVertex) {
+		// Vertex·Gemini API·Claude는 생성 요청 안의 공급자 검색 tool로 native 검색을 처리한다.
+		switch strings.ToLower(strings.TrimSpace(in.Cfg.ChatProvider)) {
+		case config.ChatProviderVertex, config.ChatProviderGemini, config.ChatProviderAnthropic:
 			return webSearchBuildResult{native: true}, nil
 		}
 

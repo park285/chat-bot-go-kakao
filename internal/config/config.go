@@ -10,6 +10,8 @@ const (
 	DefaultVertexChatModel             = "gemini-4-argon"
 	ChatProviderCLIProxy               = "cliproxy"
 	ChatProviderVertex                 = "vertex"
+	ChatProviderAnthropic              = "anthropic"
+	ChatProviderGemini                 = "gemini"
 	DefaultImageGenerationModel        = DefaultChatModel
 	DefaultImageEditModel              = "gpt-image-2"
 	DefaultImageGenerationSize         = "1024x1536"
@@ -25,10 +27,15 @@ const (
 )
 
 type ChatProviderConfig struct {
-	ChatProvider        string
-	VertexProject       string
-	VertexLocation      string
-	VertexThinkingLevel string
+	ChatProvider         string
+	VertexProject        string
+	VertexLocation       string
+	VertexThinkingLevel  string
+	AnthropicAPIKey      string
+	AnthropicWorkspaceID string
+	AnthropicEffort      string
+	GeminiAPIKey         string
+	GeminiThinkingLevel  string
 }
 
 type IrisConfig struct {

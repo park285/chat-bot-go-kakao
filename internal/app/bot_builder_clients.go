@@ -12,6 +12,7 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/stock"
+	"github.com/kapu/chat-bot-go-kakao/internal/claude"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/hangang"
@@ -150,6 +151,33 @@ func buildChatGeneratorWithVertexFactory(
 		})
 		if err != nil {
 			return nil, fmt.Errorf("create native vertex ai generator: %w", err)
+		}
+
+		return generator, nil
+	case config.ChatProviderAnthropic:
+		generator, err := claude.NewClient(claude.Config{
+			Recorder:    in.Analytics,
+			Logger:      in.Logger,
+			APIKey:      in.Cfg.AnthropicAPIKey,
+			WorkspaceID: in.Cfg.AnthropicWorkspaceID,
+			Model:       in.Cfg.CLIProxyModel,
+			Effort:      in.Cfg.AnthropicEffort,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("create claude generator: %w", err)
+		}
+
+		return generator, nil
+	case config.ChatProviderGemini:
+		generator, err := vertexai.NewGeminiAPIClient(ctx, vertexai.GeminiAPIConfig{
+			Recorder:      in.Analytics,
+			APIKey:        in.Cfg.GeminiAPIKey,
+			Model:         in.Cfg.CLIProxyModel,
+			Temperature:   in.Cfg.CLIProxyTemperature,
+			ThinkingLevel: in.Cfg.GeminiThinkingLevel,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("create gemini api generator: %w", err)
 		}
 
 		return generator, nil

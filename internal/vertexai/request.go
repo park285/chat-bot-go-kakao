@@ -239,3 +239,22 @@ func countTokensConfig(config *genai.GenerateContentConfig) *genai.CountTokensCo
 		HTTPOptions:       config.HTTPOptions,
 	}
 }
+
+// contentsOnlyCountRequest는 Gemini API용 count 요청이다. SDK가 systemInstruction·tools·generationConfig를 거절하므로
+// system 지시문은 맨 앞 user content로 세고 google_search tool·응답 스키마는 세지 않는다.
+// 대화·이미지·영상 contents는 같은 모델 tokenizer로 계산되고, 빠지는 부분은 요청당 고정 크기(운영 요청 실측 약 840 tokens)다.
+func contentsOnlyCountRequest(config *genai.GenerateContentConfig, contents []*genai.Content) ([]*genai.Content, *genai.CountTokensConfig) {
+	if config == nil {
+		return contents, nil
+	}
+
+	counted := contents
+
+	if config.SystemInstruction != nil {
+		counted = make([]*genai.Content, 0, len(contents)+1)
+		counted = append(counted, &genai.Content{Role: genai.RoleUser, Parts: config.SystemInstruction.Parts})
+		counted = append(counted, contents...)
+	}
+
+	return counted, &genai.CountTokensConfig{HTTPOptions: config.HTTPOptions}
+}

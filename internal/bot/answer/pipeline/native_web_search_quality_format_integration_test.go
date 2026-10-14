@@ -14,7 +14,7 @@ import (
 func newNativeQualityResponseFormat(t *testing.T) *cliproxy.ResponseFormat {
 	t.Helper()
 
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "configs", "schemas", "bot.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "configs", "schemas", "bot.json"))
 	if err != nil {
 		t.Fatalf("read production bot response schema: %v", err)
 	}

@@ -5,8 +5,12 @@ import "strings"
 const (
 	// GPT-5.6 계열(gpt-5.6*)은 257,000 tokens로 고정한다. 아래 prefix 항목 하나가 이 계열의 유일한 판정이고,
 	// CLIPROXY_MODEL_CONTEXT_WINDOWS의 이 계열 override는 config 로드가 IsGPT56Family로 거절한다.
-	contextWindowGPT56   = 257000
-	gpt56ModelPrefix     = "gpt-5.6"
+	contextWindowGPT56 = 257000
+	gpt56ModelPrefix   = "gpt-5.6"
+	// Claude 계열(claude-*)은 공급자가 1M을 지원해도 장기 대화 품질과 비용을 위해 300,000 tokens로 고정한다.
+	// GPT-5.6과 같이 override 거절과 계열 판정은 IsClaudeFamily가 소유한다.
+	contextWindowClaude  = 300000
+	claudeModelPrefix    = "claude-"
 	contextWindowGemini3 = 272000
 	modelGPT54           = "gpt-5.4"
 	modelGPT55           = "gpt-5.5"
@@ -50,8 +54,7 @@ var knownContextWindowPrefixes = []struct {
 	{prefix: "gemini-claude-sonnet-", window: 200000},
 	// 제공자의 입력 한도보다 일찍 압축해 장기 대화 품질을 유지한다.
 	{prefix: "gemini-3.", window: contextWindowGemini3},
-	{prefix: "claude-opus", window: 200000},
-	{prefix: "claude-sonnet", window: 200000},
+	{prefix: claudeModelPrefix, window: contextWindowClaude},
 	{prefix: "deepseek-v4", window: 1000000},
 }
 
@@ -106,4 +109,9 @@ func (r ContextWindowResolver) fallbackWindow() int {
 // IsGPT56Family는 context window가 고정된 gpt-5.6 계열 모델인지 알려 준다.
 func IsGPT56Family(model string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), gpt56ModelPrefix)
+}
+
+// IsClaudeFamily는 context window가 고정된 Claude 계열 모델인지 알려 준다.
+func IsClaudeFamily(model string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), claudeModelPrefix)
 }

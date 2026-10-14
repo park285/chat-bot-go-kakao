@@ -83,3 +83,15 @@ func TestParseModelContextWindowsRejectsGPT56Override(t *testing.T) {
 		}
 	}
 }
+
+// Claude 계열은 공급자 1M 지원과 무관하게 300k로 고정하므로 override를 기동 단계에서 거절한다.
+func TestParseModelContextWindowsRejectsClaudeOverride(t *testing.T) {
+	t.Parallel()
+
+	for _, raw := range []string{"claude-opus-5-5=1000000", " CLAUDE-SONNET-5-5=200000 ", "custom-model=128000,claude-haiku-5-5=500000"} {
+		_, err := parseModelContextWindows(raw)
+		if err == nil || !strings.Contains(err.Error(), "claude context window is fixed") {
+			t.Fatalf("parseModelContextWindows(%q) error = %v, want claude override rejection", raw, err)
+		}
+	}
+}

@@ -157,18 +157,24 @@ func TestStructuredPatchGeneratorKeepsSnapshotsAndTurnsInUserLayer(t *testing.T)
 	}
 }
 
-func TestStructuredPatchGeneratorUsesSupportedSolReasoningEffort(t *testing.T) {
+func TestStructuredPatchGeneratorUsesSupportedLowReasoningEffort(t *testing.T) {
 	t.Parallel()
 
-	client := &stubCompletionClient{}
-	generator := NewStructuredPatchGenerator(client, EmbeddedPromptRenderer{}, "gpt-6.1-sol", time.Second, PatchSchemaJSON)
+	for _, model := range []string{"gpt-6.1-sol", "claude-opus-5-5"} {
+		t.Run(model, func(t *testing.T) {
+			t.Parallel()
 
-	if _, err := generator.GeneratePatch(t.Context(), PatchGenInput{}); err != nil {
-		t.Fatalf("GeneratePatch() error = %v", err)
-	}
+			client := &stubCompletionClient{}
+			generator := NewStructuredPatchGenerator(client, EmbeddedPromptRenderer{}, model, time.Second, PatchSchemaJSON)
 
-	if client.req.Model != "gpt-6.1-sol" || client.req.ReasoningEffort != "low" {
-		t.Fatalf("CompletionRequest = %#v, want Sol 6.1 with low reasoning", client.req)
+			if _, err := generator.GeneratePatch(t.Context(), PatchGenInput{}); err != nil {
+				t.Fatalf("GeneratePatch() error = %v", err)
+			}
+
+			if client.req.Model != model || client.req.ReasoningEffort != "low" {
+				t.Fatalf("CompletionRequest = %#v, want %s with low reasoning", client.req, model)
+			}
+		})
 	}
 }
 

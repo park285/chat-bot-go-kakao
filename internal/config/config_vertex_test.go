@@ -13,7 +13,9 @@ func TestApplyBotChatProviderEnvConfigLoadsVertexDefaults(t *testing.T) {
 	t.Setenv("CHAT_MODEL", "")
 	t.Setenv("CLIPROXY_API_KEY", "key")
 
-	applyBotChatProviderEnvConfig(cfg)
+	if err := applyBotChatProviderEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotChatProviderEnvConfig() error = %v", err)
+	}
 
 	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
 		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
@@ -65,7 +67,7 @@ func TestValidateBotRejectsUnknownChatProvider(t *testing.T) {
 
 	cfg.ChatProvider = "unknown"
 
-	assertErrorContainsAll(t, cfg.ValidateBot(), "CHAT_PROVIDER must be cliproxy or vertex")
+	assertErrorContainsAll(t, cfg.ValidateBot(), "CHAT_PROVIDER must be cliproxy, vertex, anthropic, or gemini")
 }
 
 func TestVertexThinkingLevelRejectsUnsupportedConfiguration(t *testing.T) {
@@ -77,7 +79,10 @@ func TestVertexThinkingLevelRejectsUnsupportedConfiguration(t *testing.T) {
 			t.Setenv("GOOGLE_CLOUD_PROJECT", "project-123")
 			t.Setenv("GOOGLE_CLOUD_LOCATION", "global")
 			t.Setenv("VERTEX_THINKING_LEVEL", level)
-			applyBotChatProviderEnvConfig(cfg)
+
+			if err := applyBotChatProviderEnvConfig(cfg); err != nil {
+				t.Fatalf("applyBotChatProviderEnvConfig() error = %v", err)
+			}
 
 			assertErrorContainsAll(t, cfg.ValidateBot(), "VERTEX_THINKING_LEVEL must be low, medium, or high")
 		})

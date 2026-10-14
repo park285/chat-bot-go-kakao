@@ -132,6 +132,15 @@ services:
       CHAT_PROVIDER: ${CHATBOTGO_CHAT_PROVIDER:-vertex}
       CHAT_MODEL: ${CHATBOTGO_CHAT_MODEL:-gemini-4-argon}
       VERTEX_THINKING_LEVEL: ${VERTEX_THINKING_LEVEL:-low}
+      # CHATBOTGO_CHAT_PROVIDER=gemini이면 Gemini API 키 파일이 필요하다. 키는 이미 마운트된
+      # /run/chatbotgo/secrets 아래 파일로 두고, vertex 운영에서는 빈 값으로 두어 읽지 않는다.
+      GEMINI_API_KEY_FILE: ${GEMINI_API_KEY_FILE:-}
+      GEMINI_THINKING_LEVEL: ${GEMINI_THINKING_LEVEL:-low}
+      # CHATBOTGO_CHAT_PROVIDER=anthropic이면 Claude 키 파일(같은 secrets 마운트)과, workspace에 묶이지 않은
+      # 키의 workspace ID가 필요하다. 빈 effort는 모델 기본값이다.
+      ANTHROPIC_API_KEY_FILE: ${ANTHROPIC_API_KEY_FILE:-}
+      ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
+      ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-}
       WEB_SEARCH_MODE: native
       GOOGLE_APPLICATION_CREDENTIALS: /run/chatbotgo/vertex/adc.json
       GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:?GOOGLE_CLOUD_PROJECT must be set}

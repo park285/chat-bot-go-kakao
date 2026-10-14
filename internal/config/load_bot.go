@@ -41,7 +41,9 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 		return fmt.Errorf("apply bot AI usage env config: %w", err)
 	}
 
-	applyBotChatProviderEnvConfig(cfg)
+	if err := applyBotChatProviderEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply bot chat provider env config: %w", err)
+	}
 
 	if err := applyBotWebSearchEnvConfig(cfg); err != nil {
 		return fmt.Errorf("apply bot web search env config: %w", err)
@@ -77,11 +79,31 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 	return nil
 }
 
-func applyBotChatProviderEnvConfig(cfg *Config) {
+func applyBotChatProviderEnvConfig(cfg *Config) error {
 	cfg.ChatProvider = strings.ToLower(strings.TrimSpace(envutil.String("CHAT_PROVIDER", ChatProviderCLIProxy)))
 	cfg.VertexProject = strings.TrimSpace(envutil.String("GOOGLE_CLOUD_PROJECT", ""))
 	cfg.VertexLocation = strings.ToLower(strings.TrimSpace(envutil.String("GOOGLE_CLOUD_LOCATION", "")))
 	cfg.VertexThinkingLevel = strings.ToLower(strings.TrimSpace(envutil.String("VERTEX_THINKING_LEVEL", "low")))
+	cfg.AnthropicEffort = strings.ToLower(strings.TrimSpace(envutil.String("ANTHROPIC_EFFORT", "")))
+	cfg.AnthropicWorkspaceID = strings.TrimSpace(envutil.String("ANTHROPIC_WORKSPACE_ID", ""))
+
+	apiKey, err := envutil.StringOrSecretFile("ANTHROPIC_API_KEY", "")
+	if err != nil {
+		return fmt.Errorf("load ANTHROPIC_API_KEY: %w", err)
+	}
+
+	cfg.AnthropicAPIKey = apiKey
+
+	cfg.GeminiThinkingLevel = strings.ToLower(strings.TrimSpace(envutil.String("GEMINI_THINKING_LEVEL", "low")))
+
+	geminiAPIKey, err := envutil.StringOrSecretFile("GEMINI_API_KEY", "")
+	if err != nil {
+		return fmt.Errorf("load GEMINI_API_KEY: %w", err)
+	}
+
+	cfg.GeminiAPIKey = geminiAPIKey
+
+	return nil
 }
 
 func applyBotWebSearchEnvConfig(cfg *Config) error {
@@ -242,8 +264,12 @@ func applyBotCLIProxyEnvConfig(cfg *Config) error {
 
 	defaultModel := defaultChatModel
 
-	if cfg.ChatProvider == ChatProviderVertex {
+	switch cfg.ChatProvider {
+	case ChatProviderVertex:
 		defaultModel = DefaultVertexChatModel
+	case ChatProviderAnthropic, ChatProviderGemini:
+		// Claude·Gemini API는 기본 모델을 두지 않고 CHAT_MODEL을 필수로 검증한다.
+		defaultModel = ""
 	}
 
 	cfg.CLIProxyModel = envutil.String("CHAT_MODEL", defaultModel)
@@ -290,6 +316,10 @@ func parseModelContextWindows(raw string) (map[string]int, error) {
 		// gpt-5.6 계열 window는 memoryv2가 고정한다. override를 받아 두고 조회에서 무시하지 않고 기동을 거절한다.
 		if memoryv2.IsGPT56Family(model) {
 			return nil, fmt.Errorf("entry %q: gpt-5.6 context window is fixed and cannot be overridden", trimmed)
+		}
+
+		if memoryv2.IsClaudeFamily(model) {
+			return nil, fmt.Errorf("entry %q: claude context window is fixed and cannot be overridden", trimmed)
 		}
 
 		window, err := strconv.Atoi(strings.TrimSpace(value))

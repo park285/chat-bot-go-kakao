@@ -1,4 +1,4 @@
-// Package vertexai는 ChatBotGo의 Google Vertex AI 대화 제공자를 구현한다.
+// Package vertexai는 ChatBotGo의 Google Gen AI SDK 대화 제공자(Vertex AI·Gemini API 백엔드)를 구현한다.
 package vertexai
 
 import (
@@ -14,7 +14,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
-const apiVersion = "v1"
+const (
+	apiVersion = "v1"
+	// Gemini API 키가 SDK env(GOOGLE_GEMINI_BASE_URL)로 다른 호스트에 전송되지 않도록 공식 endpoint를 고정한다.
+	geminiAPIBaseURL = "https://generativelanguage.googleapis.com/"
+	providerVertex   = "vertex"
+	providerGemini   = "gemini"
+)
 
 type modelService interface {
 	GenerateContent(context.Context, string, []*genai.Content, *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error)
@@ -31,13 +37,25 @@ type Config struct {
 	ThinkingLevel string // Empty defaults to LOW; low, medium, and high are case-insensitive.
 }
 
+// GeminiAPIConfig는 API 키로 Gemini API(generativelanguage.googleapis.com)를 직접 호출하는 설정이다.
+type GeminiAPIConfig struct {
+	Recorder      analytics.Recorder
+	APIKey        string
+	Model         string
+	Temperature   float64
+	ThinkingLevel string
+}
+
 type Client struct {
 	recorder      analytics.Recorder
+	provider      string
 	region        string
 	models        modelService
 	model         string
 	temperature   float64
 	thinkingLevel genai.ThinkingLevel
+	// Gemini API countTokens는 systemInstruction·tools·generationConfig를 받지 않는다.
+	countContentsOnly bool
 }
 
 var _ interface {
@@ -91,6 +109,7 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 
 func newClient(models modelService, model string, temperature float64) *Client {
 	return &Client{
+		provider:      providerVertex,
 		models:        models,
 		model:         strings.TrimSpace(model),
 		temperature:   temperature,
@@ -118,4 +137,44 @@ func (*Client) SupportsStructuredOutputs() bool {
 // SupportsVideoInput reports support for full native YouTube video input.
 func (*Client) SupportsVideoInput() bool {
 	return true
+}
+
+// NewGeminiAPIClient는 Vertex AI와 같은 요청·응답 경로를 쓰되 ADC 대신 API 키로 Gemini API를 호출한다.
+func NewGeminiAPIClient(ctx context.Context, cfg GeminiAPIConfig) (*Client, error) {
+	apiKey := strings.TrimSpace(cfg.APIKey)
+	model := strings.TrimSpace(cfg.Model)
+
+	if apiKey == "" {
+		return nil, errors.New("gemini api key is required")
+	}
+
+	if model == "" {
+		return nil, errors.New("gemini api model is required")
+	}
+
+	thinkingLevel, err := parseThinkingLevel(cfg.ThinkingLevel)
+	if err != nil {
+		return nil, err
+	}
+
+	sdkClient, err := genai.NewClient(ctx, &genai.ClientConfig{
+		Backend: genai.BackendGeminiAPI,
+		APIKey:  apiKey,
+		HTTPOptions: genai.HTTPOptions{
+			BaseURL:    geminiAPIBaseURL,
+			APIVersion: apiVersion,
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create gemini api client: %w", err)
+	}
+
+	client := newClient(sdkClient.Models, model, cfg.Temperature)
+
+	client.provider = providerGemini
+	client.recorder = cfg.Recorder
+	client.thinkingLevel = thinkingLevel
+	client.countContentsOnly = true
+
+	return client, nil
 }
