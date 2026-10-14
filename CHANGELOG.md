@@ -7,6 +7,11 @@
 
 ## 미출시
 
+## v7.1.1 - 2026-10-14
+
+- **관측:** `chat_bot_llm_generation_duration_seconds` bucket에 180·300·600s를 추가해 120s를 넘는 성공 생성 지연을 `CLIPROXY_STREAM_TIMEOUT` 운영 기준 600s까지 구분합니다. HELP는 실제 범위인 text·이미지 질문의 성공한 생성 구간(provider 호출과 진행 안내 대기, text와 영상이 붙은 이미지 질문의 token preflight·compaction, text의 grounding·promise 교정 포함)으로 고치고, 실패·차단·취소·시간 초과는 관측하지 않음을 명시했습니다.
+- **의존성:** `shared-go/v2`를 v2.13.0으로 올려 파일 로그 쓰기 실패 counter `iris_stack_logging_file_write_failed_total`을 `/metrics`에 노출합니다.
+
 ## v7.1.0 - 2026-10-14
 
 - **네이티브 영상 질문:** 현재 질문의 YouTube 링크를 전체 영상 입력으로 전달하고 이미지·영상 혼합 요청도 같은 토큰 사전 계산과 압축 경로를 사용합니다. 영상 10개 한도, URL 정규화, 미확정 예산 거절, 영상 처리 증거와 정상 종료 검증을 적용하며 자동 대체·추가 생성은 하지 않습니다.

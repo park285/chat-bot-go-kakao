@@ -122,6 +122,7 @@ func (e Engine) Generate(
 		slog.Int("answer_length", utf8.RuneCountInString(strings.TrimSpace(answer.Text))),
 	})
 
+	// 성공 경로만 관측한다. 실패·취소·시간 초과는 HandleGenerationError의 실패 counter, 차단은 HandleAnswerBlocked가 맡는다.
 	if metrics := llmMetrics(e.Deps); metrics != nil {
 		metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput, answer.Usage.CacheWrite)
 	}
