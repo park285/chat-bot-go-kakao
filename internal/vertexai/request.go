@@ -67,6 +67,10 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 
 	if req.AllowWebSearch || req.RequireWebSearch {
 		config.Tools = []*genai.Tool{{GoogleSearch: &genai.GoogleSearch{}}}
+
+		if c.observeSearchToolCalls {
+			config.ToolConfig = &genai.ToolConfig{IncludeServerSideToolInvocations: new(true)}
+		}
 	}
 
 	if req.DisableRetries {

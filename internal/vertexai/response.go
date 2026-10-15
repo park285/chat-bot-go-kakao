@@ -20,7 +20,7 @@ var (
 
 type streamedResponse struct {
 	completion    cliproxy.CompletionResult
-	grounding     *genai.GroundingMetadata
+	search        nativeSearch
 	usageReported bool
 	videoObserved bool
 }
@@ -54,7 +54,7 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 
 	usageReported = response != nil && response.UsageMetadata != nil
 
-	result, finishReason, grounding, completionErr := parseResponseChunk(response, built.model)
+	result, finishReason, search, completionErr := parseResponseChunk(response, built.model)
 	if completionErr != nil {
 		return result, fmt.Errorf("parse vertex ai response: %w", completionErr)
 	}
@@ -68,7 +68,7 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 		completionErr = fmt.Errorf("validate vertex ai response: %w", completionErr)
 	}
 
-	if err := applyNativeGrounding(req, &result, grounding, completionErr); err != nil {
+	if err := applyNativeGrounding(req, &result, search, completionErr); err != nil {
 		return result, err
 	}
 
@@ -120,7 +120,7 @@ func (c *Client) CompleteStream(
 		err = fmt.Errorf("consume vertex ai stream: %w", err)
 	}
 
-	if groundingErr := applyNativeGrounding(req, &result, streamed.grounding, err); groundingErr != nil {
+	if groundingErr := applyNativeGrounding(req, &result, streamed.search, err); groundingErr != nil {
 		return result, groundingErr
 	}
 
@@ -173,7 +173,7 @@ func consumeStream(
 
 		streamed.videoObserved = streamed.videoObserved || hasVideoUsage(response)
 
-		chunk, chunkFinish, chunkGrounding, parseErr := parseResponseChunk(response, fallbackModel)
+		chunk, chunkFinish, chunkSearch, parseErr := parseResponseChunk(response, fallbackModel)
 
 		if response != nil && response.ModelVersion != "" {
 			streamed.completion.Model = chunk.Model
@@ -187,9 +187,7 @@ func consumeStream(
 			finishReason = chunkFinish
 		}
 
-		if chunkGrounding != nil {
-			streamed.grounding = chunkGrounding
-		}
+		streamed.search.merge(chunkSearch)
 
 		if streamErr != nil {
 			streamed.completion.Text = strings.TrimSpace(textBuilder.String())
@@ -225,11 +223,11 @@ func consumeStream(
 func parseResponseChunk(
 	response *genai.GenerateContentResponse,
 	fallbackModel string,
-) (cliproxy.CompletionResult, genai.FinishReason, *genai.GroundingMetadata, error) {
+) (cliproxy.CompletionResult, genai.FinishReason, nativeSearch, error) {
 	result := cliproxy.CompletionResult{Model: fallbackModel}
 
 	if response == nil {
-		return result, genai.FinishReasonUnspecified, nil, fmt.Errorf("nil response chunk: %w", ErrInvalidResponse)
+		return result, genai.FinishReasonUnspecified, nativeSearch{}, fmt.Errorf("nil response chunk: %w", ErrInvalidResponse)
 	}
 
 	if response.ModelVersion != "" {
@@ -240,21 +238,22 @@ func parseResponseChunk(
 
 	if len(response.Candidates) == 0 || response.Candidates[0] == nil {
 		if response.PromptFeedback != nil && response.PromptFeedback.BlockReason != "" {
-			return result, genai.FinishReasonUnspecified, nil, fmt.Errorf(
+			return result, genai.FinishReasonUnspecified, nativeSearch{}, fmt.Errorf(
 				"prompt blocked (%s): %w",
 				response.PromptFeedback.BlockReason,
 				ErrInvalidResponse,
 			)
 		}
 
-		return result, genai.FinishReasonUnspecified, nil, nil //nolint:nilnil // Usage-only chunks are valid before the terminal candidate.
+		// Usage-only chunk는 마지막 candidate 전에 올 수 있는 정상 chunk다.
+		return result, genai.FinishReasonUnspecified, nativeSearch{}, nil
 	}
 
 	candidate := response.Candidates[0]
 
 	result.Text = visibleCandidateText(candidate)
 
-	return result, candidate.FinishReason, candidate.GroundingMetadata, nil
+	return result, candidate.FinishReason, candidateSearch(candidate), nil
 }
 
 func visibleCandidateText(candidate *genai.Candidate) string {

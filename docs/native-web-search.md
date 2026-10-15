@@ -14,7 +14,7 @@ CLIProxy chat mode에서 `native`를 사용하려면 upstream이 OpenAI Response
 
 1. 기존 프롬프트·사용자 원문·bot JSON schema를 유지하고 같은 `GenerateContentStream` 요청에 `GoogleSearch` tool을 켭니다. 검색 필요 여부는 모델이 판단하며, 별도 근거 요약·tool-free 최종 생성·검증 모델 단계는 없습니다.
 2. `AllowWebSearch=true`, `RequireWebSearch=false`, `DisableRetries=true`를 사용합니다. SDK는 최초 생성 요청 한 번만 시도합니다. 세션 압축을 위한 Vertex `CountTokens` preflight는 별도 HTTP 요청이며 동일한 tool·schema를 포함하지만, google_search 지시문과 schema 대부분이 계산되지 않아 운영 요청에서 약 620 tokens 적게 셉니다(2026-10-15 실측). Gemini API `countTokens`는 SDK가 systemInstruction·tools·generationConfig를 거절하므로 system 지시문을 맨 앞 user content로 세고 tool·schema를 빼며 약 840 tokens 적게 셉니다. 두 오차 모두 요청당 고정 크기라 compaction 기준에는 영향이 미미합니다.
-3. 정상 `STOP`으로 완료된 답변만 기존 parser·출력 guard·artifact·outbox·delivery 경로에 보냅니다. 공급자 `GroundingMetadata`의 검색 쿼리 수와 웹 출처를 읽고, 출처는 기존 HTTPS 검증·중복 제거·최대 4개 제한을 적용합니다. 실패한 응답의 관측 사용량은 보존하되 출처나 부분 답변을 성공으로 사용하지 않습니다. Google query 문자열과 `SearchEntryPoint.RenderedContent`는 저장·로그·Kakao reply에 보존하지 않습니다.
+3. 정상 `STOP`으로 완료된 답변만 기존 parser·출력 guard·artifact·outbox·delivery 경로에 보냅니다. 공급자 `GroundingMetadata`의 검색 쿼리 수와 웹 출처를 읽고(Gemini API는 grounding을 생략할 수 있어 `GOOGLE_SEARCH_WEB` toolCall 검색어 수도 함께 봅니다), 출처는 기존 HTTPS 검증·중복 제거·최대 4개 제한을 적용합니다. 실패한 응답의 관측 사용량은 보존하되 출처나 부분 답변을 성공으로 사용하지 않습니다. Google query 문자열과 `SearchEntryPoint.RenderedContent`는 저장·로그·Kakao reply에 보존하지 않습니다.
 4. 일반 `CLIPROXY_STREAM_TIMEOUT`과 worker의 stream·cleanup 예산을 사용합니다. `WEB_SEARCH_GROUNDING_TIMEOUT`은 `anthropic_messages` 전용이며 Vertex native에는 더하지 않습니다. Provider 오류·`MAX_TOKENS`·timeout은 답변 요청 실패이며, 검색 없는 추가 생성이나 다른 provider/model로 전환하지 않습니다. HIGH도 같은 경로를 사용하지만 추론·검색량에 따라 지연이 늘어날 수 있습니다.
 
 ### YouTube 영상 입력
@@ -41,7 +41,7 @@ Gemini 3.x와 `gemini-4-argon`의 ChatBotGo session compaction은 실제 대화 
 
 ## Observability
 
-`CompletionResult.WebSearchCalls`는 CLIProxy Responses에서 실제 관측한 `web_search` tool call 수이며, Vertex에서는 공급자가 반환한 `GroundingMetadata.WebSearchQueries` 개수입니다. Vertex의 값은 공급자 과금 요청 수로 추정하지 않습니다. 일반 답변 pipeline은 이를 `chat_bot_web_search_tool_calls_total`에 더하고, Vertex analytics도 관측 검색량과 미확정 검색 비용을 보존합니다. 질문 문자열, URL, 검색 결과, API key 같은 unbounded 또는 민감한 값을 metric label에 넣지 않습니다.
+`CompletionResult.WebSearchCalls`는 CLIProxy Responses에서 실제 관측한 `web_search` tool call 수이며, Vertex에서는 공급자가 반환한 `GroundingMetadata.WebSearchQueries` 개수입니다. Gemini API는 grounding 근거가 없는 답에서 `GroundingMetadata`를 생략하므로 응답에 포함한 `GOOGLE_SEARCH_WEB` toolCall 검색어 수와 비교해 큰 값을 씁니다. Vertex의 값은 공급자 과금 요청 수로 추정하지 않습니다. 일반 답변 pipeline은 이를 `chat_bot_web_search_tool_calls_total`에 더하고, Vertex analytics도 관측 검색량과 미확정 검색 비용을 보존합니다. 질문 문자열, URL, 검색 결과, API key 같은 unbounded 또는 민감한 값을 metric label에 넣지 않습니다.
 
 Responses의 `url_citation` annotation은 별도 model call 없이 transport 경계에서 추출합니다. 최종 답변으로 선택된 completed message의 annotation만 사용하며, `https` URL, 정상 host, userinfo 없음, public IP literal, 최대 8개·URL당 2,048 bytes 조건을 통과한 citation만 `CompletionResult.Citations`에 보존합니다. 일반 질문의 사용자 답변은 이 provider metadata에서 최대 4개의 출처를 우선 선택해 URL 없이 한 줄 요약(`출처: 제목1 · 제목2`)으로 렌더링하며, 출처가 표시될 때는 중복 검색 상태 문구를 생략합니다. 동일한 본문 citation URL은 번호 표기로 축약합니다. provider가 annotation을 생략하면 실제 web search 호출이 관측된 경우에만 structured output의 `sources` 중 제한된 HTTPS candidate를 fallback으로 사용하며, session에는 출처 footer를 저장하지 않습니다.
 

@@ -56,6 +56,9 @@ type Client struct {
 	thinkingLevel genai.ThinkingLevel
 	// Gemini API countTokens는 systemInstruction·tools·generationConfig를 받지 않는다.
 	countContentsOnly bool
+	// Gemini API는 최종 답에 grounding 근거가 붙지 않으면 groundingMetadata를 통째로 생략해 검색 실행이 보이지 않는다.
+	// server-side tool 호출을 응답 part로 받아 검색 실행을 관측한다. Vertex는 이 옵션을 지원하지 않는다.
+	observeSearchToolCalls bool
 }
 
 var _ interface {
@@ -175,6 +178,7 @@ func NewGeminiAPIClient(ctx context.Context, cfg GeminiAPIConfig) (*Client, erro
 	client.recorder = cfg.Recorder
 	client.thinkingLevel = thinkingLevel
 	client.countContentsOnly = true
+	client.observeSearchToolCalls = true
 
 	return client, nil
 }
