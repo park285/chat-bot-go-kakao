@@ -239,6 +239,25 @@ func TestCompleteStreamRejectsNonStopAndPreservesPartialText(t *testing.T) {
 	}
 }
 
+func TestCompleteStreamPropagatesFirstTokenCallbackPanic(t *testing.T) {
+	t.Parallel()
+
+	const callbackPanic = "first token callback panic"
+
+	models := &stubModels{streamResponses: []streamItem{{response: responseChunk("hello", genai.FinishReasonStop)}}}
+	client := newClient(models, testVertexModel, 1)
+
+	defer func() {
+		if recovered := recover(); recovered != callbackPanic {
+			t.Fatalf("recovered = %v, want the caller callback panic to propagate", recovered)
+		}
+	}()
+
+	result, err := client.CompleteStream(t.Context(), textRequest(), func() { panic(callbackPanic) })
+
+	t.Fatalf("CompleteStream() = (%+v, %v) after its first-token callback panicked", result, err)
+}
+
 func TestCompleteRedactsVertexAPIErrorMessage(t *testing.T) {
 	t.Parallel()
 

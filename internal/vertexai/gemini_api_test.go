@@ -1,8 +1,14 @@
 package vertexai
 
 import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"google.golang.org/genai"
@@ -118,6 +124,140 @@ func TestGeminiAPISearchRequestsServerSideToolCalls(t *testing.T) {
 			}
 		})
 	}
+}
+
+// SDK의 Gemini API 응답 변환기는 candidates:[null]에서 panic한다. 실제 SDK 소비 경로에서 이 응답이
+// 단일 요청의 정상 오류로 끝나고, stream이면 앞서 관측한 text·model·usage를 보존하는지 확인한다.
+func TestGeminiAPINullCandidateEndsAsInvalidResponse(t *testing.T) {
+	t.Parallel()
+
+	const (
+		metadata = `{"modelVersion":"observed-model","usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":2,"totalTokenCount":7}}`
+		prefix   = `{"candidates":[{"content":{"role":"model","parts":[{"text":"partial"}]}}]}`
+		stop     = `{"candidates":[{"content":{"role":"model","parts":[{"text":" answer"}]},"finishReason":"STOP"}]}`
+		null     = `{"candidates":[null]}`
+	)
+
+	for _, tc := range []struct {
+		name   string
+		stream bool
+		chunks []string
+		want   error
+		text   string
+	}{
+		{name: "unary_null_candidate", chunks: []string{null}, want: ErrInvalidResponse},
+		{name: "unary_stop", chunks: []string{strings.Replace(stop, " answer", "answer", 1)}, text: "answer"},
+		{name: "stream_null_candidate", stream: true, chunks: []string{metadata, null}, want: ErrInvalidResponse},
+		{name: "stream_prefix_then_null_candidate", stream: true, chunks: []string{metadata, prefix, null}, want: ErrInvalidResponse, text: "partial"},
+		{name: "stream_prefix_then_stop", stream: true, chunks: []string{metadata, prefix, stop}, text: "partial answer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			client, calls := newGeminiAPISDKFixture(t, tc.stream, tc.chunks)
+			req := textRequest()
+
+			req.DisableRetries = true
+
+			var (
+				result      cliproxy.CompletionResult
+				err         error
+				firstTokens int
+			)
+
+			if tc.stream {
+				result, err = client.CompleteStream(t.Context(), req, func() { firstTokens++ })
+			} else {
+				result, err = client.Complete(t.Context(), req)
+			}
+
+			if !errors.Is(err, tc.want) || calls.Load() != 1 {
+				t.Fatalf("error=%v, HTTP attempts=%d; want %v after one attempt", err, calls.Load(), tc.want)
+			}
+
+			if result.Text != tc.text {
+				t.Fatalf("text=%q, want %q", result.Text, tc.text)
+			}
+
+			if !tc.stream {
+				return
+			}
+
+			wantFirstTokens := min(len(tc.text), 1)
+
+			if result.Model != "observed-model" || result.Usage != (cliproxy.TokenUsage{InputTokens: 5, OutputTokens: 2, TotalTokens: 7}) || firstTokens != wantFirstTokens {
+				t.Fatalf("result=%+v, first tokens=%d; want observed model/usage and %d first token", result, firstTokens, wantFirstTokens)
+			}
+		})
+	}
+}
+
+// newGeminiAPISDKFixture는 NewGeminiAPIClient와 같은 옵션의 실제 SDK Gemini API 백엔드를 loopback 서버에 연결한다.
+// 숨은 재요청은 같은 응답을 다시 받아 요청 수 단언으로 드러난다.
+func newGeminiAPISDKFixture(t *testing.T, stream bool, chunks []string) (*Client, *atomic.Int32) {
+	t.Helper()
+
+	var calls atomic.Int32
+
+	operation := map[bool]string{false: ":generateContent", true: ":streamGenerateContent"}[stream]
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+
+		if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, operation) || r.Header.Get("x-goog-api-key") != testGeminiAPIKey {
+			t.Errorf("unexpected Gemini API request: %s %s", r.Method, r.URL.RequestURI())
+		}
+
+		if err := writeGeminiAPIChunks(w, stream, chunks); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	sdk, err := genai.NewClient(t.Context(), &genai.ClientConfig{
+		Backend: genai.BackendGeminiAPI, APIKey: testGeminiAPIKey, HTTPClient: server.Client(),
+		HTTPOptions: genai.HTTPOptions{
+			BaseURL: server.URL, APIVersion: apiVersion,
+			RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(2)), InitialDelay: new(0.001)},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client := newClient(sdk.Models, testVertexModel, 1)
+
+	client.provider = providerGemini
+	client.countContentsOnly = true
+	client.observeSearchToolCalls = true
+
+	return client, &calls
+}
+
+func writeGeminiAPIChunks(w http.ResponseWriter, stream bool, chunks []string) error {
+	if !stream {
+		w.Header().Set("Content-Type", "application/json")
+
+		if _, err := io.WriteString(w, chunks[0]); err != nil {
+			return fmt.Errorf("write Gemini API response: %w", err)
+		}
+
+		return nil
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+
+	for _, chunk := range chunks {
+		if _, err := fmt.Fprintf(w, "data: %s\n\n", chunk); err != nil {
+			return fmt.Errorf("write Gemini API stream chunk: %w", err)
+		}
+
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			return fmt.Errorf("flush Gemini API stream chunk: %w", err)
+		}
+	}
+
+	return nil
 }
 
 // searchToolCallChunk는 Gemini API가 groundingMetadata 없이 server-side 검색 호출만 돌려준 응답이다.

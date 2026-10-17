@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"runtime"
 	"strings"
 
 	"google.golang.org/genai"
@@ -47,9 +48,9 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 
 	observation.Model = built.model
 
-	response, providerErr := c.models.GenerateContent(ctx, built.model, built.contents, built.config)
+	response, providerErr := c.generateContent(ctx, built)
 	if providerErr != nil {
-		return result, fmt.Errorf("generate vertex ai content: %w", sanitizeProviderError(providerErr))
+		return result, fmt.Errorf("generate vertex ai content: %w", providerErr)
 	}
 
 	usageReported = response != nil && response.UsageMetadata != nil
@@ -104,7 +105,7 @@ func (c *Client) CompleteStream(
 	observation.Model = built.model
 
 	streamed, err := consumeStream(
-		c.models.GenerateContentStream(ctx, built.model, built.contents, built.config),
+		sdkStream(c.models.GenerateContentStream(ctx, built.model, built.contents, built.config)),
 		built.model,
 		onFirstToken,
 	)
@@ -151,6 +152,62 @@ func (c *Client) CountInputTokens(ctx context.Context, req *cliproxy.CompletionR
 	}
 
 	return int(response.TotalTokens), nil
+}
+
+// generateContent는 단일 SDK 호출의 오류를 정제하고 SDK panic을 재요청 없는 ErrInvalidResponse로 끝낸다.
+func (c *Client) generateContent(ctx context.Context, built generationRequest) (response *genai.GenerateContentResponse, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			response, err = nil, sdkPanicError(recovered)
+		}
+	}()
+
+	response, err = c.models.GenerateContent(ctx, built.model, built.contents, built.config)
+	if err != nil {
+		return nil, sanitizeProviderError(err)
+	}
+
+	return response, nil
+}
+
+// sdkStream은 SDK 반복자가 chunk를 받아 변환하다 일으킨 panic을 마지막 ErrInvalidResponse chunk로 바꾼다.
+// 소비자는 기존 stream 오류 경로로 앞선 text·model·usage를 보존한다.
+func sdkStream(sequence iter.Seq2[*genai.GenerateContentResponse, error]) iter.Seq2[*genai.GenerateContentResponse, error] {
+	return func(yield func(*genai.GenerateContentResponse, error) bool) {
+		if panicErr := iterateSDKStream(sequence, yield); panicErr != nil {
+			yield(nil, panicErr)
+		}
+	}
+}
+
+// iterateSDKStream은 yield 안(호출자 loop 본문·onFirstToken callback)의 panic을 호출자 결함으로 보고 그대로 전파한다.
+func iterateSDKStream(
+	sequence iter.Seq2[*genai.GenerateContentResponse, error],
+	yield func(*genai.GenerateContentResponse, error) bool,
+) (panicErr error) {
+	inYield := false
+
+	defer func() {
+		if inYield {
+			return
+		}
+
+		if recovered := recover(); recovered != nil {
+			panicErr = sdkPanicError(recovered)
+		}
+	}()
+
+	for response, err := range sequence {
+		inYield = true
+
+		if !yield(response, err) {
+			return nil
+		}
+
+		inYield = false
+	}
+
+	return nil
 }
 
 func consumeStream(
@@ -322,9 +379,26 @@ func tokenUsage(usage *genai.GenerateContentResponseUsageMetadata) cliproxy.Toke
 	}
 }
 
+// sdkPanicError는 SDK panic을 ErrInvalidResponse로 끝낸다.
+// Gemini API 응답의 candidates 원소를 google.golang.org/genai(v1.73.0~v1.75.0)가 무검사 type assertion으로 변환해
+// candidates:[null]에서 오류 대신 panic한다. 고정한 SDK가 원소를 검사하면 이 경계를 제거한다.
+// 응답 본문이 섞일 수 있는 임의 panic 값 대신 runtime 오류 문구나 타입만 남긴다.
+func sdkPanicError(recovered any) error {
+	if runtimeErr, ok := recovered.(runtime.Error); ok {
+		return fmt.Errorf("genai sdk panic (%s): %w", runtimeErr.Error(), ErrInvalidResponse)
+	}
+
+	return fmt.Errorf("genai sdk panic (%T): %w", recovered, ErrInvalidResponse)
+}
+
 func sanitizeProviderError(err error) error {
 	if err == nil {
 		return nil
+	}
+
+	// SDK stream panic에서 만든 오류는 본문 없이 이미 정제됐으므로 분류를 유지한다.
+	if errors.Is(err, ErrInvalidResponse) {
+		return err
 	}
 
 	if errors.Is(err, context.Canceled) {
