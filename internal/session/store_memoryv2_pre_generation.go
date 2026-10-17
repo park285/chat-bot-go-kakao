@@ -151,8 +151,8 @@ func (s *Store) maybeCompactMemoryV2ForCurrentInput(ctx context.Context, sid, mo
 		return false, fmt.Errorf("compact current input memoryv2 snapshot: %w", err)
 	}
 
-	if !compacted && decision.Emergency > 0 && inputTokens >= decision.Emergency {
-		return false, fmt.Errorf("pre-generation compaction unavailable: input_tokens=%d emergency=%d", inputTokens, decision.Emergency)
+	if !compacted && decision.AdmissionLimit > 0 && inputTokens >= decision.AdmissionLimit {
+		return false, fmt.Errorf("pre-generation input budget exceeded: input_tokens=%d limit=%d", inputTokens, decision.AdmissionLimit)
 	}
 
 	return compacted, nil

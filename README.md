@@ -155,6 +155,7 @@ CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
 * **Persistent enforcement:** session patch처럼 저장 또는 재사용되는 데이터는 `EnforcementPersistent`로 검사합니다. `Review`, `Block`, oversize 또는 guard unavailable이면 해당 쓰기/재사용을 fail closed로 중단합니다.
 * **web search:** `WEB_SEARCH_MODE`는 `native`(기본값), `anthropic_messages`, `disabled`를 지원합니다. Vertex의 `native`는 같은 요청에 `GoogleSearch` tool과 기존 bot JSON schema를 전달해 검색·답변을 한 stream에서 처리합니다. CLIProxy Responses의 `native`도 단일 completion 내 `web_search` 경로를 사용합니다. Native 요청은 SDK 재시도나 검색 없는 두 번째 답변을 만들지 않으며, provider 오류·불완전한 종료·timeout은 해당 답변 요청의 실패입니다. `anthropic_messages`만 별도 검색 근거를 최종 답변 앞에 주입하는 2단계 모드이며, grounding 실패 시 같은 primary provider로 답변하되 외부 근거 검증 실패를 명시합니다. 검색 결과와 사용자 입력은 untrusted data로 취급합니다. 상세 계약은 [`docs/native-web-search.md`](docs/native-web-search.md)를 참조하십시오.
 * **YouTube 영상 질문:** 현재 `!질문`에 포함된 지원 YouTube 링크는 Vertex에 실제 영상 입력으로 전달합니다. 전체 입력을 토큰 사전 계산에 포함하며 영상 처리가 확인된 URL은 웹 출처와 별도의 `입력 영상`으로 표시합니다. 임의 시간 구간 자르기·검색 결과로 영상 대체·자동 재호출은 없습니다. 파일 답변도 파일과 함께 요약·출처 문구를 전달하고 두 전송을 확인한 뒤 완료합니다.
+* **Argon 입력 예산:** `gemini-4-argon`의 대화 압축 기준 272,000 tokens와 공급자 입력 한도 1,048,576 tokens를 분리합니다. 압축할 과거 대화가 없는 큰 영상·텍스트도 기본 안전 여유를 뺀 1,030,480 tokens 미만이면 처리합니다. 과거 대화 압축은 기존 기준을 유지하며 `CLIPROXY_MODEL_CONTEXT_WINDOWS`로 명시한 제한은 우선합니다. 큰 입력 처리에는 그만큼의 API 비용이 발생합니다.
 
 ### CLIProxy 인증 세션 갱신 절차
 

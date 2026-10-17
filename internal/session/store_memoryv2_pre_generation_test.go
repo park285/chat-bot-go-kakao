@@ -42,6 +42,31 @@ func TestCompactBeforeGenerationRunsWhenCurrentInputExceedsBudget(t *testing.T) 
 	}
 }
 
+func TestArgonStillCompactsHistoryBelowProviderInputLimit(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+
+	store.memoryV2.budget.TargetTailExchanges = 1
+	store.memoryV2.budget.TargetTailTokens = 1000
+
+	generator := &stubMemoryV2PatchGenerator{
+		patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
+	}
+
+	store.memoryV2.generator = generator
+
+	const sid = "argon-history-compaction"
+
+	seedMemoryV2Exchange(t, store, sid, 1000)
+	seedMemoryV2Exchange(t, store, sid, 1000)
+
+	compacted, err := store.CompactBeforeGeneration(t.Context(), sid, "", "", "gemini-4-argon", 200000, true)
+	if err != nil || !compacted || generator.calls == 0 {
+		t.Fatalf("history compaction = %t, error %v, patch calls %d; want compaction below provider limit", compacted, err, generator.calls)
+	}
+}
+
 func TestCompactBeforeGenerationFailsWhenEmergencyInputCannotCompact(t *testing.T) {
 	t.Parallel()
 

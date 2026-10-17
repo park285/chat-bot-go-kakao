@@ -14,6 +14,8 @@ const (
 	contextWindowGemini3 = 272000
 	modelGPT54           = "gpt-5.4"
 	modelGPT55           = "gpt-5.5"
+	// Gemini models.get의 inputTokenLimit. 대화 압축 기준과 별개인 공급자 입력 한도다.
+	argonInputTokenLimit = 1048576
 )
 
 type ContextWindowSource string

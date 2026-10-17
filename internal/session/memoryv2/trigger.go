@@ -9,12 +9,14 @@ import (
 const reasonCurrentInputEmergencyBudget = "current_input_emergency_budget"
 
 type TriggerDecision struct {
-	ShouldCompact      bool
-	Reason             string
-	Model              string
-	ContextWindow      int
-	SoftBudget         int
-	Emergency          int
+	ShouldCompact bool
+	Reason        string
+	Model         string
+	ContextWindow int
+	SoftBudget    int
+	Emergency     int
+	// AdmissionLimit는 압축할 대화가 없을 때도 지켜야 하는 전체 입력 상한이다.
+	AdmissionLimit     int
 	LastInput          int
 	ProjectedNextInput int
 	UsedFallbackWindow bool
@@ -103,6 +105,13 @@ func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.Rec
 
 	if window > 0 {
 		_, decision.SoftBudget, decision.Emergency = policy.Thresholds(window, modelUsesReasoningBudget(model))
+		decision.AdmissionLimit = decision.Emergency
+
+		// Argon의 작은 window는 대화 압축 정책이지 영상 등 현재 입력의 최대 크기가 아니다.
+		// 운영자가 지정한 override와 다른 모델의 기존 제한은 그대로 유지한다.
+		if source == ContextWindowSourceKnown && strings.EqualFold(model, "gemini-4-argon") {
+			_, _, decision.AdmissionLimit = policy.Thresholds(argonInputTokenLimit, modelUsesReasoningBudget(model))
+		}
 	}
 
 	// provider가 보고한 overflow는 window를 몰라도 압축한다. window가 필요한 것은 아래 예산 판정뿐이다.

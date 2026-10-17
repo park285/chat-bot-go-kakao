@@ -42,6 +42,43 @@ func TestRequiredVideoBudgetRejectsUnresolvedProviderModel(t *testing.T) {
 	}
 }
 
+func TestArgonInputAdmissionSeparatesCompactionBudget(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name          string
+		inputTokens   int
+		requireBudget bool
+		override      int
+		wantError     bool
+	}{
+		{name: "incident video input", inputTokens: 634830, requireBudget: true},
+		{name: "large text input", inputTokens: 634830},
+		{name: "below reserved limit", inputTokens: 1030479, requireBudget: true},
+		{name: "reserved limit reached", inputTokens: 1030480, requireBudget: true, wantError: true},
+		{name: "provider limit exceeded", inputTokens: 1048577, requireBudget: true, wantError: true},
+		{name: "explicit operator budget", inputTokens: 634830, requireBudget: true, override: 272000, wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			store := newTestStore(t)
+			generator := &stubMemoryV2PatchGenerator{patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}}
+
+			store.memoryV2.generator = generator
+
+			if tc.override > 0 {
+				store.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(map[string]int{"gemini-4-argon": tc.override}, 0)
+			}
+
+			compacted, err := store.CompactBeforeGeneration(t.Context(), "argon-admission", "", "", "gemini-4-argon", tc.inputTokens, tc.requireBudget)
+			if (err != nil) != tc.wantError || compacted || generator.calls != 0 {
+				t.Fatalf("admission = compacted %t, error %v, patch calls %d; want error %t without history compaction", compacted, err, generator.calls, tc.wantError)
+			}
+		})
+	}
+}
+
 func TestRequiredVideoBudgetRejectsUncompactableOverflowHistory(t *testing.T) {
 	t.Parallel()
 
@@ -76,7 +113,7 @@ func TestRequiredVideoBudgetRejectsUncompactableOverflowHistory(t *testing.T) {
 		t.Fatal("append did not establish overflow state")
 	}
 
-	compacted, err := store.CompactBeforeGeneration(t.Context(), sid, "", "", "gemini-4-argon", 300000, true)
+	compacted, err := store.CompactBeforeGeneration(t.Context(), sid, "", "", "gemini-4-argon", 1048577, true)
 	if err == nil || compacted || generator.calls != 0 {
 		t.Fatalf("overflow bypassed emergency admission: compacted=%t err=%v model_calls=%d", compacted, err, generator.calls)
 	}
