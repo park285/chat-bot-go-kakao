@@ -82,7 +82,7 @@ func TestNewGeminiAPIClientUsesGeminiProviderAndContentsOnlyCount(t *testing.T) 
 		t.Fatalf("NewGeminiAPIClient() error = %v", err)
 	}
 
-	if client.provider != providerGemini || client.region != "" || !client.countContentsOnly || !client.observeSearchToolCalls || client.thinkingLevel != genai.ThinkingLevelHigh {
+	if client.provider != "gemini_api" || client.region != "" || !client.countContentsOnly || !client.observeSearchToolCalls || client.thinkingLevel != genai.ThinkingLevelHigh {
 		t.Fatalf("client = provider:%q region:%q contentsOnly:%t observeSearch:%t thinking:%q",
 			client.provider, client.region, client.countContentsOnly, client.observeSearchToolCalls, client.thinkingLevel)
 	}

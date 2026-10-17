@@ -19,7 +19,9 @@ const (
 	// Gemini API 키가 SDK env(GOOGLE_GEMINI_BASE_URL)로 다른 호스트에 전송되지 않도록 공식 endpoint를 고정한다.
 	geminiAPIBaseURL = "https://generativelanguage.googleapis.com/"
 	providerVertex   = "vertex"
-	providerGemini   = "gemini"
+	// Gemini API 직접 호출의 분석 공급자 이름은 같은 API를 쓰는 CLIProxy 경로와 같은 gemini_api다.
+	// Iris Console gateway는 허용 목록에 없는 이름이 섞인 집계 응답 전체를 거부한다.
+	providerGemini = "gemini_api"
 )
 
 type modelService interface {

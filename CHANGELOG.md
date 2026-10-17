@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **Gemini API 분석 공급자 이름:** Gemini API 직접 호출을 `gemini` 대신 CLIProxy 경로와 같은 `gemini_api`로 기록합니다. Iris Console gateway는 허용 목록에 없는 공급자가 섞인 집계 응답 전체를 거부하므로, 2026-10-16 Gemini API 전환 뒤 Console의 ChatBotGo 통계가 세 기간 모두 표시되지 않았습니다.
 - **Argon Gemini API 운영 전환(2026-10-16):** kt032의 일반 답변을 `gemini`·`gemini-4-argon`·`low`로 전환했습니다. 기존 배포 리비전 `e6f049633`과 이미지를 유지하고 API 키 파일·Compose override만 적용했습니다. provider 실호출 5항목과 스트리밍 검색 품질 4사례가 통과했으며, grounding citation이 없는 사례에서도 검색 4건·구조화 출처 2개를 관측했습니다. 운영 호스트에서 필수 검색 3건·출처 2개와 구조화 응답, 전환 후 health·ready를 확인했습니다. 자동 fallback·재시도 정책과 DB·인프라는 변경하지 않았습니다.
 - **의존성·빌드:** OpenAI SDK v3.78.0, Anthropic SDK v1.82.0, quic-go v0.64.0, valkey-go v1.0.79 및 호환 전이 의존성을 갱신했습니다. Google GenAI는 승인된 호환성 예외로 v1.73.0을 유지합니다. uv 0.13.1·Dockerfile frontend 1.28.0·Go 1.27.2 builder digest를 적용하며 provider·HMAC·durable admission 계약은 유지합니다.
 - **PostgreSQL 이미지:** Go 1.27.2로 재빌드한 gosu와 zlib 1.3.2-r1을 포함하는 검증된 Hololive image-source commit을 고정합니다. 로컬 이미지·source SHA·플랫폼 검증과 명시적 전환 승인은 유지하며 운영 DB 버전·데이터·서비스는 변경하지 않았습니다.
