@@ -505,10 +505,40 @@ chatbotgo_h3_probe_url() {
   printf 'https://127.0.0.1:31001%s\n' "$path"
 }
 
+bind_verified_valkey_candidate() {
+  local -a image_refs=()
+  local image_id platform
+
+  mapfile -t image_refs < <(infra_compose config --images valkey | awk 'NF && !seen[$0]++')
+  if [[ "${#image_refs[@]}" -ne 1 ]]; then
+    echo "[chatbotgo-redeploy] Valkey must resolve to one image" >&2
+    return 1
+  fi
+
+  image_id="$(docker image inspect --format '{{.Id}}' "${image_refs[0]}" 2>/dev/null || true)"
+  if [[ ! "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    echo "[chatbotgo-redeploy] Valkey candidate image is unavailable locally; refusing redeploy" >&2
+    return 1
+  fi
+  platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image_id" 2>/dev/null || true)"
+  if [[ "$platform" != linux/amd64 ]]; then
+    echo "[chatbotgo-redeploy] Valkey candidate image must use linux/amd64; refusing redeploy" >&2
+    return 1
+  fi
+
+  VALKEY_IMAGE="$image_id"
+  export VALKEY_IMAGE
+  mapfile -t image_refs < <(infra_compose config --images valkey | awk 'NF && !seen[$0]++')
+  if [[ "${#image_refs[@]}" -ne 1 || "${image_refs[0]}" != "$image_id" ]]; then
+    echo "[chatbotgo-redeploy] Valkey image ID binding failed" >&2
+    return 1
+  fi
+}
+
 bind_verified_postgres_candidate() {
   local -a image_refs=()
   local image_id platform revision toolchain source
-  local owned_ref='iris-stack-postgres:18.6-gosu-6e8ac4133fbffec72abc8ad547af0dec677bc560'
+  local owned_ref='iris-stack-postgres:18.6-gosu-abfbf36aa6e8db5967697d0a8bca82d3c2c9c2b8'
 
   mapfile -t image_refs < <(infra_compose config --images postgres | awk 'NF && !seen[$0]++')
   if [[ "${#image_refs[@]}" -ne 1 ]]; then
@@ -522,8 +552,8 @@ bind_verified_postgres_candidate() {
     toolchain="$(docker image inspect --format '{{index .Config.Labels "io.hololive.gosu.toolchain"}}' "$owned_ref" 2>/dev/null || true)"
     source="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$owned_ref" 2>/dev/null || true)"
     if [[ ! "$image_id" =~ ^sha256:[0-9a-f]{64}$ || "$platform" != linux/amd64 ||
-          "$revision" != 6e8ac4133fbffec72abc8ad547af0dec677bc560 ||
-          "$toolchain" != go1.27.1 || "$source" != https://github.com/park285/hololive-bot ]]; then
+          "$revision" != abfbf36aa6e8db5967697d0a8bca82d3c2c9c2b8 ||
+          "$toolchain" != go1.27.2 || "$source" != https://github.com/park285/hololive-bot ]]; then
       echo "[chatbotgo-redeploy] source-built PostgreSQL image provenance mismatch" >&2
       return 1
     fi

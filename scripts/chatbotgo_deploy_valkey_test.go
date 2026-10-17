@@ -1,0 +1,280 @@
+package scripts
+
+import (
+	"cmp"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	valkeyRedeployDefaultImage  = "iris-stack-valkey:9.1.2-zlib1.3.2-r1"
+	valkeyRedeployOverrideImage = "fixture-valkey:env-override"
+	valkeyRedeployShellImage    = "fixture-valkey:shell-override"
+	valkeyRedeployImageID       = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+)
+
+type valkeyRedeployCase struct {
+	name        string
+	envImage    string
+	shellImage  string
+	missing     bool
+	platform    string
+	pgSwap      bool
+	allowPGSwap bool
+	wantError   string
+}
+
+// Compose rendering is real and daemon-free. All image/container operations are
+// recorded fixtures; the copied redeploy script cannot contact a Docker daemon.
+func TestChatbotgoRedeployValkeyAvailability(t *testing.T) {
+	realDocker, err := exec.LookPath("docker")
+	if err != nil {
+		t.Skipf("Docker Compose CLI unavailable: %v", err)
+	}
+
+	if output, err := exec.CommandContext(t.Context(), "docker", "compose", "version").CombinedOutput(); err != nil {
+		t.Fatalf("Docker Compose CLI required for rendering: %v\n%s", err, output)
+	}
+
+	for _, tc := range []valkeyRedeployCase{
+		{name: "missing default", missing: true, wantError: "Valkey candidate image is unavailable locally"},
+		{name: "missing env override", envImage: valkeyRedeployOverrideImage, missing: true, wantError: "Valkey candidate image is unavailable locally"},
+		{name: "wrong platform default", platform: "linux/arm64", wantError: "Valkey candidate image must use linux/amd64"},
+		{name: "wrong platform env override", envImage: valkeyRedeployOverrideImage, platform: "linux/arm64", wantError: "Valkey candidate image must use linux/amd64"},
+		{name: "valid default"},
+		{name: "valid env override", envImage: valkeyRedeployOverrideImage},
+		{name: "shell overrides env file", envImage: valkeyRedeployOverrideImage, shellImage: valkeyRedeployShellImage},
+		{name: "postgres transition still requires authority", pgSwap: true, wantError: "postgres image transition pending"},
+		{name: "approved postgres transition", pgSwap: true, allowPGSwap: true},
+		{name: "postgres authority cannot bypass missing valkey", pgSwap: true, allowPGSwap: true, missing: true, wantError: "Valkey candidate image is unavailable locally"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runValkeyRedeployCase(t, tc, realDocker)
+		})
+	}
+}
+
+func runValkeyRedeployCase(t *testing.T, tc valkeyRedeployCase, realDocker string) {
+	t.Helper()
+
+	root := prepareValkeyRedeployFixture(t, tc)
+	candidate := cmp.Or(tc.shellImage, tc.envImage, valkeyRedeployDefaultImage)
+	cmd := valkeyRedeployCommand(t, root, tc, realDocker, candidate)
+	output, err := cmd.CombinedOutput()
+	events := readTempTextFile(t, filepath.Join(root, "events"))
+
+	if tc.wantError != "" {
+		assertValkeyRedeployRejected(t, tc, candidate, events, output, err)
+
+		return
+	}
+
+	if err != nil {
+		t.Fatalf("redeploy error = %v\n%s\nevents:\n%s", err, output, events)
+	}
+
+	// 후보 검사가 정지보다 먼저 끝나고, 실제 인프라 시작에는 검사한 불변 ID를 씁니다.
+	beforeStop, afterStop, stopped := strings.Cut(events, "stop\n")
+	if !stopped ||
+		!strings.Contains(beforeStop, "valkey-id "+candidate+"\n") ||
+		!strings.Contains(beforeStop, "valkey-platform "+valkeyRedeployImageID+"\n") {
+		t.Fatalf("Valkey candidate was not verified before stopping the bot:\n%s", events)
+	}
+
+	if !strings.Contains(afterStop, "infra-up "+valkeyRedeployImageID+"\n") {
+		t.Fatalf("infra startup did not consume the inspected immutable image:\n%s", events)
+	}
+}
+
+func prepareValkeyRedeployFixture(t *testing.T, tc valkeyRedeployCase) string {
+	t.Helper()
+
+	root := t.TempDir()
+
+	for _, rel := range []string{
+		"scripts/chatbotgo-redeploy.sh",
+		"scripts/chatbotgo-compose.sh",
+		"scripts/lib/chatbotgo-image-candidate.sh",
+		"scripts/db/maintenance/pg18-runtime-contract.sql",
+		"deploy/compose/chatbotgo.yml",
+		"deploy/compose/infra.yml",
+	} {
+		writeValkeyRedeployFixture(t, root, rel, readRepoTextFile(t, rel), 0o700)
+	}
+
+	// 외부 readiness·secret·빌드 메타데이터만 격리하고 env와 DB 전환 검사는 실제 코드를 씁니다.
+	writeValkeyRedeployFixture(t, root, "scripts/lib/chatbotgo-runtime-env.sh",
+		readRepoTextFile(t, "scripts/lib/chatbotgo-runtime-env.sh")+`
+require_cliproxy_ready() { :; }
+require_runtime_secret_files() { :; }
+`, 0o600)
+	writeValkeyRedeployFixture(t, root, "scripts/lib/chatbotgo-build-metadata.sh", `
+configure_chatbotgo_build_metadata() { VERSION=1.2.3; REVISION=cccccccccccccccccccccccccccccccccccccccc; CREATED=2026-10-16T00:00:00Z; }
+require_matching_revision() { [[ "$2" == "$3" ]]; }
+verify_go_build_metadata_entries() { :; }
+verify_production_module_metadata() { :; }
+`, 0o600)
+
+	common := "TAILSCALE_BIND_IP=192.0.2.10\nIRIS_PEER_IPV4=192.0.2.20\n" +
+		"IMAGE_QUOTA_DAILY=10\nCLIPROXY_BASE_URL=http://example.invalid/v1\nGOOGLE_CLOUD_PROJECT=fixture\n" +
+		"POSTGRES_PASSWORD=fixture\nCHATBOT_DB_PASSWORD=fixture\nCHATBOT_DB_MIGRATOR_PASSWORD=fixture\nPOSTGRES_EXPORTER_PASSWORD=fixture\n"
+
+	if tc.envImage != "" {
+		common += "VALKEY_IMAGE=" + tc.envImage + "\n"
+	}
+
+	writeValkeyRedeployFixture(t, root, "common.env", common, 0o600)
+	writeValkeyRedeployFixture(t, root, "bot.env", "DATABASE_URL=postgres://fixture@postgres:5432/chatbotgo\nIRIS_BASE_URL=https://example.invalid\nIRIS_BOT_TOKEN=fixture\nIRIS_WEBHOOK_TOKEN=fixture\nSERVER_PORT=31001\nVALKEY_URL=redis://valkey:6379/0\n", 0o600)
+	writeValkeyRedeployFixture(t, root, "migrator.env", "DATABASE_MIGRATION_URL=postgres://fixture@postgres:5432/chatbotgo\n", 0o600)
+	writeValkeyRedeployFixture(t, root, "bin/docker", valkeyRedeployDockerFixture, 0o700)
+	writeValkeyRedeployFixture(t, root, "bin/go", "#!/usr/bin/env bash\nexit 0\n", 0o700)
+	writeValkeyRedeployFixture(t, root, "events", "", 0o600)
+
+	return root
+}
+
+func writeValkeyRedeployFixture(t *testing.T, root, rel, content string, mode os.FileMode) {
+	t.Helper()
+
+	path := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(path, []byte(content), mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func valkeyRedeployCommand(t *testing.T, root string, tc valkeyRedeployCase, realDocker, candidate string) *exec.Cmd {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), "bash", "scripts/chatbotgo-redeploy.sh", "--no-build", "--skip-health", "--timeout", "1")
+
+	cmd.Dir = root
+	// 운영자 이미지 override·credential·Compose 플래그를 상속하지 않습니다.
+	cmd.Env = []string{
+		"PATH=" + filepath.Join(root, "bin") + ":" + os.Getenv("PATH"),
+		"HOME=" + root,
+		"REAL_DOCKER=" + realDocker,
+		"EVENTS=" + filepath.Join(root, "events"),
+		"CHATBOTGO_COMMON_ENV_FILE=" + filepath.Join(root, "common.env"),
+		"CHATBOTGO_BOT_ENV_FILE=" + filepath.Join(root, "bot.env"),
+		"CHATBOTGO_MIGRATOR_ENV_FILE=" + filepath.Join(root, "migrator.env"),
+		"CHATBOTGO_UID=1234", "CHATBOTGO_GID=2345",
+		"FIXTURE_VALKEY_REF=" + candidate,
+		"FIXTURE_VALKEY_ID=" + valkeyRedeployImageID,
+		"FIXTURE_PLATFORM=" + cmp.Or(tc.platform, "linux/amd64"),
+	}
+	if tc.shellImage != "" {
+		cmd.Env = append(cmd.Env, "VALKEY_IMAGE="+tc.shellImage)
+	}
+
+	if tc.missing {
+		cmd.Env = append(cmd.Env, "FIXTURE_MISSING=1")
+	}
+
+	if tc.pgSwap {
+		cmd.Env = append(cmd.Env, "FIXTURE_PG_SWAP=1")
+	}
+
+	if tc.allowPGSwap {
+		cmd.Env = append(cmd.Env, "ALLOW_PG_IMAGE_SWAP=1")
+	}
+
+	return cmd
+}
+
+func assertValkeyRedeployRejected(t *testing.T, tc valkeyRedeployCase, candidate, events string, output []byte, err error) {
+	t.Helper()
+
+	if err == nil || !strings.Contains(string(output), tc.wantError) {
+		t.Fatalf("error = %v, want %q\n%s\nevents:\n%s", err, tc.wantError, output, events)
+	}
+
+	for _, mutation := range []string{"stop\n", "infra-up ", "roles\n", "pg-contract\n", "migration\n", "bot-up\n"} {
+		if strings.Contains(events, mutation) {
+			t.Fatalf("rejected candidate caused mutation %q:\n%s", mutation, events)
+		}
+	}
+
+	if strings.HasPrefix(tc.wantError, "Valkey") && !strings.Contains(events, "valkey-id "+candidate+"\n") {
+		t.Fatalf("rejection did not inspect the rendered candidate %q:\n%s", candidate, events)
+	}
+}
+
+const valkeyRedeployDockerFixture = `#!/usr/bin/env bash
+set -euo pipefail
+pg_id=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bot_id=sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+pg_ref=iris-stack-postgres:18.6-gosu-abfbf36aa6e8db5967697d0a8bca82d3c2c9c2b8
+event() { printf '%s\n' "$*" >> "$EVENTS"; }
+if [[ "$1" == compose ]]; then
+  args=("$@")
+  shift
+  [[ "$1" == --env-file && "$3" == -f ]] || exit 91
+  compose_file="$4"
+  shift 4
+  if [[ "$1" == config ]]; then exec "$REAL_DOCKER" "${args[@]}"; fi
+  case "$*" in
+    'ps --all -q postgres') printf '%s\n' postgres-container ;;
+    'ps -q valkey'|'ps -q postgres') printf '%s-container\n' "$3" ;;
+    'ps -q bot-chatbotgo') printf '%s\n' bot-container ;;
+    'ps') : ;;
+    'run --rm --no-deps --entrypoint /app/chat-bot bot-chatbotgo --check-worker-profile') event worker-profile ;;
+    'stop bot-chatbotgo') event stop ;;
+    'up -d valkey postgres')
+      rendered="$("$REAL_DOCKER" compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$compose_file" config --images valkey)"
+      event "infra-up $rendered"
+      if [[ "${FIXTURE_MISSING:-0}" == 1 ]]; then
+        echo "fixture local-only image is unavailable" >&2
+        exit 1
+      fi ;;
+    'exec -T postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh') event roles ;;
+    'exec -T postgres sh -c '*) cat >/dev/null; event pg-contract ;;
+    '--profile tools run --rm --no-deps -e DATABASE_MIGRATION_URL -e DATABASE_MIGRATION_URL_FILE db-migrate-chatbotgo') event migration ;;
+    'up -d --force-recreate bot-chatbotgo') event bot-up ;;
+    *) echo "unexpected compose command: $*" >&2; exit 92 ;;
+  esac
+elif [[ "$1" == image && "$2" == inspect ]]; then
+  format="$4"; ref="$5"
+  if [[ "$ref" == "$FIXTURE_VALKEY_REF" && "$format" == '{{.Id}}' ]]; then
+    event "valkey-id $ref"
+    [[ "${FIXTURE_MISSING:-0}" != 1 ]] || exit 1
+    printf '%s\n' "$FIXTURE_VALKEY_ID"
+  elif [[ "$ref" == "$FIXTURE_VALKEY_ID" && "$format" == '{{.Os}}/{{.Architecture}}' ]]; then
+    event "valkey-platform $ref"
+    printf '%s\n' "$FIXTURE_PLATFORM"
+  elif [[ "$ref" == chat-bot-go-kakao-chatbotgo-bot:local && "$format" == '{{.Id}}' ]]; then
+    printf '%s\n' "$bot_id"
+  elif [[ "$ref" == "$pg_ref" || "$ref" == "$pg_id" ]]; then
+    case "$format" in
+      '{{.Id}}') printf '%s\n' "$pg_id" ;;
+      '{{.Os}}/{{.Architecture}}') printf '%s\n' linux/amd64 ;;
+      *org.opencontainers.image.revision*) printf '%s\n' abfbf36aa6e8db5967697d0a8bca82d3c2c9c2b8 ;;
+      *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.2 ;;
+      *org.opencontainers.image.source*) printf '%s\n' https://github.com/park285/hololive-bot ;;
+      *) exit 93 ;;
+    esac
+  else echo "unexpected image inspection: $*" >&2; exit 94; fi
+elif [[ "$1" == inspect ]]; then
+  case "$3" in
+    '{{.Config.Image}}') printf '%s\n' "$pg_ref" ;;
+    '{{.Image}}')
+      if [[ "$4" == bot-container ]]; then printf '%s\n' "$bot_id"
+      elif [[ "${FIXTURE_PG_SWAP:-0}" == 1 ]]; then printf '%s\n' old-pg-id
+      else printf '%s\n' "$pg_id"; fi ;;
+    *State.Health*) event "healthy ${4%-container}"; printf '%s\n' healthy ;;
+    *org.opencontainers.image.version*) printf '%s\n' 1.2.3 ;;
+    *org.opencontainers.image.revision*) printf '%s\n' cccccccccccccccccccccccccccccccccccccccc ;;
+    *org.opencontainers.image.created*) printf '%s\n' 2026-10-16T00:00:00Z ;;
+    *) exit 95 ;;
+  esac
+elif [[ "$1" == cp ]]; then
+  :
+else echo "unexpected docker command: $*" >&2; exit 96
+fi
+`

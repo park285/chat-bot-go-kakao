@@ -327,6 +327,7 @@ resolve_and_bind_chatbotgo_candidate_image
 log_step "checking shared infra transition"
 bind_verified_postgres_candidate
 guard_postgres_image_transition
+bind_verified_valkey_candidate
 
 log_step "validating stack worker profile"
 compose run --rm --no-deps --entrypoint /app/chat-bot bot-chatbotgo --check-worker-profile

@@ -7,6 +7,13 @@
 
 ## 미출시
 
+- **Argon Gemini API 운영 전환(2026-10-16):** kt032의 일반 답변을 `gemini`·`gemini-4-argon`·`low`로 전환했습니다. 기존 배포 리비전 `e6f049633`과 이미지를 유지하고 API 키 파일·Compose override만 적용했습니다. provider 실호출 5항목과 스트리밍 검색 품질 4사례가 통과했으며, grounding citation이 없는 사례에서도 검색 4건·구조화 출처 2개를 관측했습니다. 운영 호스트에서 필수 검색 3건·출처 2개와 구조화 응답, 전환 후 health·ready를 확인했습니다. 자동 fallback·재시도 정책과 DB·인프라는 변경하지 않았습니다.
+- **의존성·빌드:** OpenAI SDK v3.78.0, Anthropic SDK v1.82.0, quic-go v0.64.0, valkey-go v1.0.79 및 호환 전이 의존성을 갱신했습니다. Google GenAI는 승인된 호환성 예외로 v1.73.0을 유지합니다. uv 0.13.1·Dockerfile frontend 1.28.0·Go 1.27.2 builder digest를 적용하며 provider·HMAC·durable admission 계약은 유지합니다.
+- **PostgreSQL 이미지:** Go 1.27.2로 재빌드한 gosu와 zlib 1.3.2-r1을 포함하는 검증된 Hololive image-source commit을 고정합니다. 로컬 이미지·source SHA·플랫폼 검증과 명시적 전환 승인은 유지하며 운영 DB 버전·데이터·서비스는 변경하지 않았습니다.
+- **Valkey 이미지:** 공식 9.1.2 기반의 `iris-stack-valkey:9.1.2-zlib1.3.2-r1` 로컬 이미지를 사용합니다. 빌드 정본은 Hololive `deploy/images/valkey`이며 `pull_policy: never`로 취약한 공식 이미지에 자동 복귀하지 않습니다. 캐시 명령·UID 999:1000 계약은 유지합니다.
+- **Vertex 단일 요청 계약:** GenAI v1.75.0에서 checkpoint 뒤 실패·CONTINUATION 응답이 추가 유료 요청을 만들고 `candidates:[null]`이 SDK 내부 panic으로 바뀌는 것을 실제 SDK/HTTP fixture로 재현했습니다. v1.73.0에서 native search·video의 단일 요청, 정상 오류, metadata·STOP·grounding 처리를 회귀 검증합니다. 임의 응답 필터나 panic 억제는 추가하지 않습니다.
+- **Valkey 전환 사전 검사:** 재배포는 실제 Compose가 선택한 로컬 Valkey 이미지의 존재·linux/amd64를 봇 정지 전에 확인하고 불변 image ID로 묶습니다. 누락·다른 아키텍처·env override와 PostgreSQL 전환 승인 조합을 격리된 실행 fixture로 검증하며, 실패 시 봇 정지·인프라 변경·마이그레이션을 시작하지 않습니다.
+- **재배포 회귀 검사 정밀화:** Valkey 성공 경로의 무관한 health·role·migration 전체 순서 고정을 제거하고, 봇 정지 전 후보 검사와 검사한 불변 ID의 실제 인프라 시작 사용을 검증합니다. 누락 후보의 과거 경로가 봇 정지 뒤 실패함을 격리된 명령 fixture로 재현했으며, 수정 후 10개 전환 사례와 전체 로컬 게이트를 통과했습니다.
 - **Claude provider:** `CHAT_PROVIDER=anthropic`으로 일반 답변·이미지 질문·memoryv2 patch를 공식 `anthropic-sdk-go`의 Claude Messages API에 직접 연결해 생성합니다. `ANTHROPIC_API_KEY`(또는 `_FILE`)와 `CHAT_MODEL`이 필수이고 기본 모델은 없으며, workspace에 묶이지 않은 키는 `ANTHROPIC_WORKSPACE_ID`를 설정합니다. `ANTHROPIC_EFFORT=low|medium|high|xhigh|max`(빈 값은 모델 기본값), JSON schema 구조화 출력, `native` 검색(`web_search_20260209`), token preflight(`count_tokens`)를 지원하고 모든 요청을 64,000 tokens 상한 스트리밍으로 받습니다. 서버 측 검색의 `pause_turn`은 최대 5회 이어 받고, SDK 재시도와 refusal 시 다른 모델 fallback은 쓰지 않으며 YouTube 영상 입력은 지원하지 않습니다. `claude-*` context window는 300,000 tokens로 고정하고 override를 거절합니다. 이미지 생성·편집은 CLIProxy가 계속 소유합니다.
 - **memoryv2 patch 스키마:** `upsert_*` 배열 항목을 Go 타입·검증기와 같은 형태(필수 필드, status·priority·owner enum, 비지 않은 `evidence_turn_ids`)로 정의했습니다. 항목 정의가 없어 Claude가 항목 형태를 틀리게 내던 문제를 고치고, decision·artifact 프롬프트 예시에 검증기가 요구하는 `text`를 추가했습니다.
 - **품질 E2E:** `web-search-quality` E2E가 운영 프롬프트·스키마를 잘못된 상대 경로로 찾던 문제를 고치고 `CHAT_PROVIDER=anthropic`으로 Claude에서도 실행할 수 있게 했습니다. Claude 실호출 smoke는 `manual-smokes.sh claude-live`입니다.

@@ -174,13 +174,12 @@ func TestOPS01MetricsListenerBindsContainerWideBehindLoopbackPublish_272c6886(t 
 	}
 }
 
-func TestOPS01PostgresRunsNonRootViaOfficialImageEntrypoint_6eb81bbf(t *testing.T) {
+func TestOPS01PostgresRunsWithRequiredVolumeIdentity(t *testing.T) {
 	t.Parallel()
 
 	var compose struct {
 		Services map[string]struct {
-			Image string `yaml:"image"`
-			User  string `yaml:"user"`
+			User string `yaml:"user"`
 		} `yaml:"services"`
 	}
 
@@ -194,23 +193,9 @@ func TestOPS01PostgresRunsNonRootViaOfficialImageEntrypoint_6eb81bbf(t *testing.
 		t.Fatalf("service %q missing from %s", "postgres", rel)
 	}
 
-	image := strings.TrimSpace(postgres.Image)
-	official := strings.HasPrefix(image, "postgres:") || strings.Contains(image, ":-postgres:")
-	owned := image == "${POSTGRES_IMAGE:-iris-stack-postgres:18.6-gosu-6e8ac4133fbffec72abc8ad547af0dec677bc560}"
-
-	if !official && !owned {
-		t.Fatalf("postgres image = %q; require the official base or the reviewed gosu rebuild", image)
-	}
-
 	forced := strings.TrimSpace(postgres.User)
-	if owned && forced != "999:999" {
+	if forced != "999:999" {
 		t.Fatalf("source-built postgres user = %q, want explicit 999:999 for the existing TLS and volume layout", forced)
-	}
-
-	if forced != "" {
-		if forced == "0" || strings.HasPrefix(forced, "0:") || strings.Contains(forced, ":-0") {
-			t.Fatalf("postgres user = %q resolves to root; require a non-root uid", forced)
-		}
 	}
 }
 

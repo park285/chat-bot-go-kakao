@@ -55,7 +55,8 @@ x-deploy-postgres: &deploy-postgres
 services:
   valkey:
     <<: [*restart-logging, *security-hardening]
-    image: ${VALKEY_IMAGE:-valkey/valkey:9.1.2-alpine3.24@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11}
+    image: ${VALKEY_IMAGE:-iris-stack-valkey:9.1.2-zlib1.3.2-r1}
+    pull_policy: never
     user: "999:1000"
     command:
       - valkey-server
@@ -88,8 +89,8 @@ services:
     # user 지정 시 entrypoint의 root 준비 단계가 빠지므로 소켓 tmpfs에 uid/gid를 직접 준다.
     user: "999:999"
     # PG17 구 볼륨(pgdata)은 분리 보존 — 라이브 데이터는 pgdata18로 이전 완료(2026-06 PG18 전환).
-    # Hololive 6e8ac413 source의 gosu Go 1.27 재빌드. 로컬 검증 이미지만 사용한다.
-    image: ${POSTGRES_IMAGE:-iris-stack-postgres:18.6-gosu-6e8ac4133fbffec72abc8ad547af0dec677bc560}
+    # Hololive abfbf36a source의 gosu Go 1.27.2·zlib 보안 수정 이미지. 로컬 검증본만 사용한다.
+    image: ${POSTGRES_IMAGE:-iris-stack-postgres:18.6-gosu-abfbf36aa6e8db5967697d0a8bca82d3c2c9c2b8}
     pull_policy: never
     shm_size: 1gb
     command:

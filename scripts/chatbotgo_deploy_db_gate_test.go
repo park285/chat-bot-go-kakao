@@ -60,7 +60,7 @@ func TestChatbotgoRedeployComparesPostgresImageIdentity(t *testing.T) {
 }
 
 func TestChatbotgoBindsReviewedPostgresImageBeforeMutation(t *testing.T) {
-	script := `owned='iris-stack-postgres:18.6-gosu-6e8ac4133fbffec72abc8ad547af0dec677bc560'
+	script := `owned='iris-stack-postgres:18.6-gosu-abfbf36aa6e8db5967697d0a8bca82d3c2c9c2b8'
 	candidate='sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 	infra_compose() { printf '%s\n' "${POSTGRES_IMAGE:-$owned}"; }
 	docker() {
@@ -69,8 +69,8 @@ func TestChatbotgoBindsReviewedPostgresImageBeforeMutation(t *testing.T) {
 			'{{.Id}}') printf '%s\n' "$candidate" ;;
 			'{{.Os}}/{{.Architecture}}') printf '%s\n' 'linux/amd64' ;;
 			'{{index .Config.Labels "org.opencontainers.image.revision"}}')
-				printf '%s\n' "${PG_TEST_REVISION:-6e8ac4133fbffec72abc8ad547af0dec677bc560}" ;;
-			'{{index .Config.Labels "io.hololive.gosu.toolchain"}}') printf '%s\n' 'go1.27.1' ;;
+				printf '%s\n' "${PG_TEST_REVISION:-abfbf36aa6e8db5967697d0a8bca82d3c2c9c2b8}" ;;
+			'{{index .Config.Labels "io.hololive.gosu.toolchain"}}') printf '%s\n' 'go1.27.2' ;;
 			'{{index .Config.Labels "org.opencontainers.image.source"}}')
 				printf '%s\n' 'https://github.com/park285/hololive-bot' ;;
 			*) return 99 ;;
