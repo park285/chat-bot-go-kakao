@@ -2,79 +2,12 @@ package dbmigrate_test
 
 import (
 	"io/fs"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
-
-func TestManifestOrder(t *testing.T) {
-	got, err := dbmigrate.Manifest()
-	if err != nil {
-		t.Fatalf("Manifest() error = %v", err)
-	}
-
-	want := []string{
-		"0002_user_preferences.sql",
-		"0003_session_metadata.sql",
-		"0004_chat_summary_cursors.sql",
-		"0005_image_quota_usage.sql",
-		"0007_agent_memory.sql",
-		"0008_chatbotgo_observed_rooms.sql",
-		"0009_pg18_autovacuum_policy.sql",
-		"0010_nickname_projection.sql",
-		"0011_final_query_optimization.sql",
-		"0012_agent_memory_retention_index.sql",
-		"0013_recall_projection_indexes.sql",
-		"0014_projection_autovacuum.sql",
-		"0015_drop_nickname_history.sql",
-		"0016_drop_unused_memories_indexes.sql",
-		"0017_memories_prune_updated_at_id.sql",
-		"0018_nickname_projection_events_pk_user.sql",
-		"0019_memories_id_not_empty.sql",
-		"0020_memories_integrity_constraints.sql",
-		"0021_memories_integrity_constraints_validate.sql",
-		"0022_webhook_inbox.sql",
-		"0023_webhook_inbox_terminal_retention_index.sql",
-		"0024_mention_inbox.sql",
-		"0025_mention_digest_first_attempt.sql",
-		"0026_question_status_dashboard.sql",
-		"0027_webhook_inbox_ordering_partition.sql",
-		"0028_question_reply_artifacts.sql",
-		"0029_drop_long_term_memory.sql",
-		"0030_session_thread_bindings.sql",
-		"0031_session_metadata_thread_index.sql",
-		"0032_session_binding_provenance.sql",
-		"0033_persona_preference.sql",
-		"0034_webhook_inbox_backlog_snapshot_index.sql",
-		"0035_webhook_inbox_traceparent.sql",
-		"0036_mention_inbox_terminal_failure.sql",
-		"0037_mention_inbox_source_context.sql",
-		"0038_webhook_inbox_dead_resolution.sql",
-		"0039_question_reply_notice_kind.sql",
-		"0040_admin_ai_observations.sql",
-		"0041_irisdurable_inbox.sql",
-		"0042_revoke_public_session_binding_execute.sql",
-		"0043_drop_retired_webhook_inbox.sql",
-		"0044_admin_ai_billing.sql",
-		"0045_draw_operations.sql",
-		"0046_database_idle_transaction_timeout.sql",
-		"0047_drop_mention_digest_active_return.sql",
-	}
-
-	if len(got) != len(want) {
-		t.Fatalf("Manifest() = %v, want %v", got, want)
-	}
-
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("Manifest()[%d] = %q, want %q", i, got[i], want[i])
-		}
-	}
-}
 
 func TestManifestCoversAllEmbeddedSQL(t *testing.T) {
 	entries, err := dbmigrate.Manifest()
@@ -130,40 +63,5 @@ func TestApplyIdempotent(t *testing.T) {
 
 	if first != second {
 		t.Errorf("schema changed after re-apply:\n--- first ---\n%s\n--- second ---\n%s", first, second)
-	}
-}
-
-func TestRequiredSchemaVerifiersCoverDurableRuntime(t *testing.T) {
-	runtimeRaw, err := os.ReadFile("queries/verify_required_schema.sql")
-	if err != nil {
-		t.Fatalf("read runtime verifier SQL: %v", err)
-	}
-
-	runtimeQuery := string(runtimeRaw)
-
-	for _, fragment := range []string{
-		"chat_summary_cursors",
-		"image_quota_usage",
-		"nickname_projection_events",
-		"session_metadata",
-		"user_preferences",
-		"ai_usage_ledger",
-		"question_reply_outbox",
-		"session_thread_bindings",
-		"bind_session_thread",
-		"bind_explicit_session_thread",
-		"session_metadata_thread_guard",
-		"question_reply_outbox_thread_binding",
-		"webhook_inbox",
-		"idx_iris_webhook_inbox_claim",
-		"idx_iris_webhook_inbox_head",
-		"information_schema.columns",
-		"pg_get_constraintdef",
-		"pg_get_indexdef",
-		"exact payload contract",
-	} {
-		if !strings.Contains(runtimeQuery, fragment) {
-			t.Errorf("verify_required_schema.sql missing %q", fragment)
-		}
 	}
 }

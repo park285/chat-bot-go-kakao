@@ -10,6 +10,7 @@
 ## v8.0.0 - 2026-10-18
 
 - **독립 릴리스:** provenance를 검증한 `shared-go/v2 v2.14.0`을 사용합니다. 새 워커 settings·nullable 진단 계약과 draw 프로필 활성화는 이전 프로필과 함께 되돌리는 coordinated cutover 대상이며 구형 설정을 자동 변환하지 않습니다.
+- **마이그레이션 검증:** 무관한 `IF EXISTS` 하나로도 통과하던 토큰 존재 휴리스틱과 migration 목록·SQL 본문 복사 테스트를 제거합니다. 실제 DB의 재적용·schema 검증을 유지하며, 위험한 `SET NOT NULL`과 runtime query의 DDL 검사는 계속 수행합니다.
 
 - **실패 attempt 계상:** durable inbox가 보고한 재시도 가능 실패와 영구 실패를 정산 성공 시 `failed`, 정산 실패·claim 상실 시 `outcome_unknown`으로 각각 한 번 계상합니다. 기존 재시도·수동 검토 전이는 바꾸지 않았습니다. 실제 Runtime과 격리 PostgreSQL에서 네 admission의 실패 2·결과 불명 2 및 영속 상태를 확인하고 해당 패키지 race를 통과했습니다.
 - **DB 정산 용량:** metadata/quota 양쪽 runtime pool에 일반 획득 max−1 gate와 control reserve 1·획득 제한 5초를 적용합니다. quota의 reply outbox·draw 정산과 metadata의 inbox·mention·답변 metadata 정산만 기존 bounded context에서 예약을 사용하며 admission·조회·batch는 일반 경로입니다. max 1 설정은 거부하고 기본 8/4·min 0·기존 SQL/정리 예산과 outcome_unknown 처리는 유지합니다. 격리 PostgreSQL 경합·전체 race 및 실제 HTTP pool acquired/released 전이와 세션 attribution을 검증했습니다. 운영 적용은 별도입니다.
