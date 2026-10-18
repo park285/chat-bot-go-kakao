@@ -202,11 +202,11 @@ func normalizeHTTPTransport(raw string) (string, bool) {
 }
 
 func (c *Config) validateBotImageGeneration() []string {
-	var problems []string
-
-	if !c.ImageGenerationEnabled {
-		return problems
+	if !c.DrawEnabled {
+		return nil
 	}
+
+	var problems []string
 
 	problems = appendRequiredString(problems, strings.TrimSpace(c.ImageGenerationModel), "IMAGE_GENERATION_MODEL is required when image generation is enabled")
 
@@ -224,7 +224,7 @@ func (c *Config) validateBotImageGeneration() []string {
 	}
 
 	if c.DrawJobTimeout > 0 && c.ImageGroundingTimeout > c.DrawJobTimeout {
-		problems = append(problems, "IMAGE_GENERATION_GROUNDING_TIMEOUT must be <= draw_pool.job_timeout_ms")
+		problems = append(problems, "IMAGE_GENERATION_GROUNDING_TIMEOUT must be <= draw.executor.attempt_timeout")
 	}
 
 	return problems

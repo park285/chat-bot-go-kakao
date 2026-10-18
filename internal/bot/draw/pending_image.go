@@ -219,7 +219,7 @@ func (s Controller) reserveDrawQuota(ctx context.Context, meta *types.MessageCon
 
 	if s.Deps.Operations != nil {
 		// 영속 claim lease는 worker 예산을 유지하고 release 소유 draw 잠금과 분리한다.
-		lease := s.drawMaxQueueAge() + s.drawJobTimeout() + max(s.Deps.CleanupTimeout, 0) + lockSlack
+		lease := s.Deps.MaxQueueAge + s.Deps.JobTimeout + max(s.Deps.CleanupTimeout, 0) + lockSlack
 
 		reservation, err = s.Deps.Operations.ReserveDraw(ctx, meta, exempt, lease)
 	}

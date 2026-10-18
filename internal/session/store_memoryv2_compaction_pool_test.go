@@ -16,6 +16,36 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
+func TestConfigureMemoryV2RequiresExplicitTimeouts(t *testing.T) {
+	t.Parallel()
+
+	for _, opts := range []MemoryV2Options{
+		{PatchTimeout: time.Second},
+		{CompactTimeout: time.Second},
+		{PatchTimeout: -time.Second, CompactTimeout: time.Second},
+		{PatchTimeout: time.Second, CompactTimeout: -time.Second},
+	} {
+		store := &Store{memoryV2: &MemoryV2Runtime{}}
+		if err := store.ConfigureMemoryV2(opts); err == nil {
+			t.Fatal("nonpositive memoryv2 timeout accepted")
+		}
+	}
+
+	store := newTestStore(t)
+	if err := store.ConfigureMemoryV2(MemoryV2Options{
+		PatchTimeout: time.Second, CompactTimeout: 2 * time.Second,
+		CompactionWorkers: 1, CompactionQueueSize: 1,
+		CompactionMaxQueueAge: time.Second, CompactionCleanupTimeout: time.Second,
+		CompactionFinalizeConcurrency: 1, CompactionFinalizeCapacity: 2,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if store.memoryV2.compactTimeout != 2*time.Second {
+		t.Fatalf("compaction timeout silently changed: %v", store.memoryV2.compactTimeout)
+	}
+}
+
 type boundedMemoryV2PatchGenerator struct {
 	active    atomic.Int32
 	maxActive atomic.Int32

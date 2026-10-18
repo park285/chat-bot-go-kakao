@@ -329,6 +329,14 @@ bind_verified_postgres_candidate
 guard_postgres_image_transition
 bind_verified_valkey_candidate
 
+log_step "validating database TLS in runtime and migrator mounts"
+compose run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo --check-database-transport runtime
+DATABASE_MIGRATION_URL="$CHATBOTGO_VALIDATED_MIGRATION_URL" \
+DATABASE_MIGRATION_URL_FILE='' \
+  "$ROOT_DIR/scripts/chatbotgo-compose.sh" --profile tools run --rm --no-deps \
+    -e DATABASE_MIGRATION_URL -e DATABASE_MIGRATION_URL_FILE \
+    db-migrate-chatbotgo --check-database-transport migration
+
 log_step "validating stack worker profile"
 compose run --rm --no-deps --entrypoint /app/chat-bot bot-chatbotgo --check-worker-profile
 

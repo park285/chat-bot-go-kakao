@@ -68,7 +68,7 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 			chatSummaryCleanupTimeout: opts.ChatSummaryCleanupTimeout,
 		},
 		streamGen:                    resolveStreamGenerator(generator),
-		streamGenerationTimeout:      positiveDuration(opts.StreamGenerationTimeout, 3*time.Minute),
+		streamGenerationTimeout:      opts.StreamGenerationTimeout,
 		streamNotifyFirstDelay:       positiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),
 		streamNotifySecondDelay:      positiveDuration(opts.StreamNotifySecondDelay, 40*time.Second),
 		sessionAppendTimeout:         opts.SessionAppendTimeout,

@@ -339,7 +339,6 @@ iris_webhook_inbox.idx_iris_webhook_inbox_prune :: CREATE INDEX idx_iris_webhook
 iris_webhook_inbox.idx_iris_webhook_inbox_prune_manual_review :: CREATE INDEX idx_iris_webhook_inbox_prune_manual_review ON public.iris_webhook_inbox USING btree (scope, terminal_at, id) WHERE (status = 'manual_review'::text)
 iris_webhook_inbox.iris_webhook_inbox_pkey :: CREATE UNIQUE INDEX iris_webhook_inbox_pkey ON public.iris_webhook_inbox USING btree (id)
 iris_webhook_inbox.uq_iris_webhook_inbox_identity :: CREATE UNIQUE INDEX uq_iris_webhook_inbox_identity ON public.iris_webhook_inbox USING btree (scope, message_id)
-mention_digest_claims.idx_mention_digest_claims_active_return :: CREATE INDEX idx_mention_digest_claims_active_return ON public.mention_digest_claims USING btree (return_message_id, state)
 mention_digest_claims.idx_mention_digest_claims_completed :: CREATE INDEX idx_mention_digest_claims_completed ON public.mention_digest_claims USING btree (completed_at, id) WHERE (completed_at IS NOT NULL)
 mention_digest_claims.idx_mention_digest_claims_one_active :: CREATE UNIQUE INDEX idx_mention_digest_claims_one_active ON public.mention_digest_claims USING btree (room_id, target_user_id) WHERE (state = ANY (ARRAY['preparing'::text, 'ready'::text]))
 mention_digest_claims.mention_digest_claims_pkey :: CREATE UNIQUE INDEX mention_digest_claims_pkey ON public.mention_digest_claims USING btree (id)

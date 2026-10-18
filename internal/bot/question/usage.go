@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
@@ -169,7 +171,7 @@ func (d *State) MarkReplyDelivered(ctx context.Context, logger *slog.Logger, met
 
 	defer cancel()
 
-	if err := d.Usage.MarkReplyDelivered(writeCtx, meta.CanonicalMessageID); err != nil {
+	if err := d.Usage.MarkReplyDelivered(pgxdb.WithControlAcquire(writeCtx), meta.CanonicalMessageID); err != nil {
 		logUsageFailure(logger, meta, err)
 
 		return false
@@ -188,7 +190,7 @@ func (d *State) ClearReply(ctx context.Context, logger *slog.Logger, meta *types
 
 	defer cancel()
 
-	if err := d.Usage.ClearReply(writeCtx, meta.CanonicalMessageID); err != nil {
+	if err := d.Usage.ClearReply(pgxdb.WithControlAcquire(writeCtx), meta.CanonicalMessageID); err != nil {
 		logUsageFailure(logger, meta, err)
 
 		return false
@@ -207,7 +209,7 @@ func (d *State) BlockReply(ctx context.Context, logger *slog.Logger, meta *types
 
 	defer cancel()
 
-	if err := d.Usage.BlockReply(writeCtx, meta.CanonicalMessageID); err != nil {
+	if err := d.Usage.BlockReply(pgxdb.WithControlAcquire(writeCtx), meta.CanonicalMessageID); err != nil {
 		logUsageFailure(logger, meta, err)
 
 		return false

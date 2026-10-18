@@ -88,6 +88,7 @@ func buildAsyncOptions(cfg *config.Config) bot.AsyncOptions {
 		CommandAskJobTimeout:           cfg.CommandAskJobTimeout,
 		CommandImageJobTimeout:         cfg.CommandImageJobTimeout,
 		CommandStockJobTimeout:         cfg.CommandStockJobTimeout,
+		DrawEnabled:                    cfg.DrawEnabled,
 		DrawWorkers:                    cfg.DrawWorkers,
 		DrawQueueSize:                  cfg.DrawQueueSize,
 		DrawJobTimeout:                 cfg.DrawJobTimeout,

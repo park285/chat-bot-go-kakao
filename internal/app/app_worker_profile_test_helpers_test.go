@@ -27,8 +27,20 @@ func applyTestWorkerProfile(cfg *config.Config) {
 	workers := loaded.Profile.Workers
 
 	cfg.WorkerProfile = &config.BotWorkerProfile{Loaded: loaded}
+	if err := workercontract.DecodeWorkerSettingsSet(loaded, map[string]any{
+		config.WorkerWebhookInbox: &cfg.WorkerProfile.WebhookInbox,
+		config.WorkerCommand:      &cfg.WorkerProfile.Command,
+		config.WorkerDraw:         &cfg.WorkerProfile.Draw,
+		config.WorkerSummary:      &cfg.WorkerProfile.Summary,
+		config.WorkerCompaction:   &cfg.WorkerProfile.Compaction,
+	}); err != nil {
+		panic(err)
+	}
+
 	applyTestInboxWorkerProfile(cfg, workers["webhook_inbox"].Executor.ConfiguredWorkers)
 	applyTestMemoryWorkerProfile(cfg, workers)
+
+	cfg.InboxProcessingLease = workercontract.Milliseconds(cfg.WorkerProfile.WebhookInbox.ProcessingLeaseMS)
 
 	cfg.WorkerShutdownTimeout = 30 * time.Second
 }
@@ -47,7 +59,6 @@ func applyTestInboxWorkerProfile(cfg *config.Config, configuredWorkers int) {
 	cfg.InboxFinalizeCapacity = 144
 	cfg.InboxPollInterval = 500 * time.Millisecond
 	cfg.InboxClaimBatchSize = 16
-	cfg.InboxProcessingLease = 24 * time.Minute
 	cfg.InboxRetryBaseDelay = time.Second
 	cfg.InboxMaxAttempts = 6
 	cfg.InboxTerminalRetention = 7 * 24 * time.Hour
@@ -66,6 +77,7 @@ func applyTestMemoryWorkerProfile(cfg *config.Config, workers map[string]workerc
 	cfg.CommandCleanupTimeout = 15 * time.Second
 	cfg.CommandFinalizeConcurrency = 10
 	cfg.CommandFinalizeCapacity = 110
+	cfg.DrawEnabled = workers["draw"].Executor.Enabled
 	cfg.DrawWorkers = workers["draw"].Executor.ConfiguredWorkers
 	cfg.DrawQueueSize = 32
 	cfg.DrawJobTimeout = 10 * time.Minute

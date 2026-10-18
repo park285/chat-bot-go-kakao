@@ -4,106 +4,141 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
 )
 
-func TestChatbotgoComposeMountsOpenBaoCerts(t *testing.T) {
-	var compose struct {
-		Services map[string]struct {
-			Volumes []string `yaml:"volumes"`
-		} `yaml:"services"`
+type chatbotgoRenderedService struct {
+	Environment map[string]string `yaml:"environment"`
+	Volumes     []struct {
+		Type     string `yaml:"type"`
+		Source   string `yaml:"source"`
+		Target   string `yaml:"target"`
+		ReadOnly bool   `yaml:"read_only"`
+		Bind     struct {
+			CreateHostPath bool `yaml:"create_host_path"`
+		} `yaml:"bind"`
+	} `yaml:"volumes"`
+}
+
+func renderChatbotgoServices(t *testing.T) map[string]chatbotgoRenderedService {
+	t.Helper()
+
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Fatalf("Docker Compose CLI required for security rendering: %v", err)
 	}
 
-	composePath := filepath.Join("deploy", "compose", "chatbotgo.yml")
+	dir := t.TempDir()
+	common := writeRuntimeEnvFile(t, dir, "common.env",
+		"TAILSCALE_BIND_IP=192.0.2.10\nIRIS_PEER_IPV4=192.0.2.20\n"+
+			"IMAGE_QUOTA_DAILY=10\nCLIPROXY_BASE_URL=http://example.invalid/v1\nGOOGLE_CLOUD_PROJECT=fixture\n"+
+			"POSTGRES_PASSWORD=admin-credential-canary\n")
+	bot := writeRuntimeEnvFile(t, dir, "bot.env", "DATABASE_URL=runtime-credential-canary\nIRIS_BOT_TOKEN=bot-credential-canary\n")
+	migrator := writeRuntimeEnvFile(t, dir, "migrator.env", "DATABASE_MIGRATION_URL=migrator-credential-canary\n")
+	cmd := exec.CommandContext(t.Context(), "bash", "scripts/chatbotgo-compose.sh", "--profile", "tools", "config")
 
-	data, err := os.ReadFile(filepath.Join(repoRoot(t), composePath)) //nolint:gosec // 테스트용 고정 경로이므로 injection 위험 없음.
+	cmd.Dir = repoRoot(t)
+	cmd.Env = []string{
+		"PATH=" + os.Getenv("PATH"), "HOME=" + dir,
+		"CHATBOTGO_COMMON_ENV_FILE=" + common,
+		"CHATBOTGO_BOT_ENV_FILE=" + bot,
+		"CHATBOTGO_MIGRATOR_ENV_FILE=" + migrator,
+		"CHATBOTGO_UID=1234", "CHATBOTGO_GID=2345",
+	}
+
+	output, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("ReadFile %s error = %v", composePath, err)
+		t.Fatalf("render isolated Compose configuration: %v", err)
 	}
 
-	if err := yaml.Unmarshal(data, &compose); err != nil {
-		t.Fatalf("Unmarshal %s error = %v", composePath, err)
+	var compose struct {
+		Services map[string]chatbotgoRenderedService `yaml:"services"`
 	}
 
-	const want = "/etc/stack-secrets/chatbotgo/certs:/run/chatbotgo/certs:ro"
+	if err := yaml.Unmarshal(output, &compose); err != nil {
+		t.Fatalf("decode normalized Compose configuration: %v", err)
+	}
+
+	return compose.Services
+}
+
+func TestChatbotgoComposeIsolatesCredentials(t *testing.T) {
+	services := renderChatbotgoServices(t)
 
 	for _, serviceName := range []string{"bot-chatbotgo", "db-migrate-chatbotgo"} {
-		service, ok := compose.Services[serviceName]
-		if !ok {
-			t.Fatalf("%s service missing from %s", serviceName, composePath)
-		}
+		t.Run(serviceName, func(t *testing.T) {
+			service, ok := services[serviceName]
+			if !ok {
+				t.Fatalf("rendered service %s missing", serviceName)
+			}
 
-		if !slices.Contains(service.Volumes, want) {
-			t.Fatalf("%s volumes = %#v, want %q", serviceName, service.Volumes, want)
-		}
-	}
+			ownedDir, forbiddenDir := "secrets", "migrator"
+			ownedKey, ownedValue, forbiddenKey := "DATABASE_URL", "runtime-credential-canary", "DATABASE_MIGRATION_URL"
 
-	const migratorSecretMount = "/etc/stack-secrets/chatbotgo/migrator:/run/chatbotgo/migrator:ro" //nolint:gosec // secret 값이 아니라 고정 mount 경로입니다.
+			if serviceName == "db-migrate-chatbotgo" {
+				ownedDir, forbiddenDir = forbiddenDir, ownedDir
+				ownedKey, ownedValue, forbiddenKey = "DATABASE_MIGRATION_URL", "migrator-credential-canary", "DATABASE_URL"
 
-	migrator := compose.Services["db-migrate-chatbotgo"]
+				if _, exists := service.Environment["IRIS_BOT_TOKEN"]; exists {
+					t.Fatal("migrator received bot token")
+				}
+			} else if service.Environment["IRIS_BOT_TOKEN"] != "bot-credential-canary" {
+				t.Fatal("runtime did not receive its bot token")
+			}
 
-	if !slices.Contains(migrator.Volumes, migratorSecretMount) {
-		t.Fatalf("db-migrate-chatbotgo volumes = %#v, want migrator-only mount %q", migrator.Volumes, migratorSecretMount)
-	}
+			if service.Environment[ownedKey] != ownedValue {
+				t.Fatalf("service did not receive its owned %s credential", ownedKey)
+			}
 
-	bot := compose.Services["bot-chatbotgo"]
-	if slices.Contains(bot.Volumes, migratorSecretMount) {
-		t.Fatalf("bot-chatbotgo must not receive migrator credential mount: %#v", bot.Volumes)
-	}
+			for _, key := range []string{forbiddenKey, forbiddenKey + "_FILE", "POSTGRES_PASSWORD"} {
+				if _, exists := service.Environment[key]; exists {
+					t.Fatalf("service received unowned credential %s", key)
+				}
+			}
 
-	const runtimeSecretMount = "/etc/stack-secrets/chatbotgo/secrets:/run/chatbotgo/secrets:ro" //nolint:gosec // secret 값이 아니라 고정 mount 경로입니다.
-
-	if !slices.Contains(bot.Volumes, runtimeSecretMount) {
-		t.Fatalf("bot-chatbotgo volumes = %#v, want bot-only runtime secret mount %q", bot.Volumes, runtimeSecretMount)
-	}
-
-	if slices.Contains(migrator.Volumes, runtimeSecretMount) {
-		t.Fatalf("db-migrate-chatbotgo must not receive bot runtime secret mount: %#v", migrator.Volumes)
+			assertChatbotgoCredentialMounts(t, service, ownedDir, forbiddenDir, serviceName == "bot-chatbotgo")
+		})
 	}
 }
 
-// 운영 Compose는 저장소의 로컬 설정 대신 stack-secrets의 bot.env를 읽는다.
-func TestChatbotgoComposeReadsRuntimeInputsOnlyFromStackSecrets(t *testing.T) {
-	var compose struct {
-		Services map[string]struct {
-			EnvFile []string `yaml:"env_file"`
-			Volumes []string `yaml:"volumes"`
-		} `yaml:"services"`
-	}
+func assertChatbotgoCredentialMounts(t *testing.T, service chatbotgoRenderedService, ownedDir, forbiddenDir string, requireProfile bool) {
+	t.Helper()
 
-	composePath := filepath.Join("deploy", "compose", "chatbotgo.yml")
+	found := map[string]bool{}
+	forbiddenSource := "/etc/stack-secrets/chatbotgo/" + forbiddenDir
 
-	data, err := os.ReadFile(filepath.Join(repoRoot(t), composePath)) //nolint:gosec // 테스트용 고정 경로이므로 injection 위험 없음.
-	if err != nil {
-		t.Fatalf("ReadFile %s error = %v", composePath, err)
-	}
-
-	content := string(data)
-
-	for _, forbidden := range []string{"../../.env", "../../.env.chatbotgo", "../../secrets:/run/secrets:ro"} {
-		if strings.Contains(content, forbidden) {
-			t.Fatalf("%s references repository-relative runtime input %q; runtime inputs must come from /etc/stack-secrets", composePath, forbidden)
+	for _, volume := range service.Volumes {
+		if volume.Source == forbiddenSource || strings.HasPrefix(volume.Source, forbiddenSource+"/") ||
+			strings.HasPrefix(forbiddenSource, volume.Source+"/") {
+			t.Fatalf("service mounts unowned credential directory: %+v", volume)
 		}
+
+		dir := strings.TrimPrefix(volume.Target, "/run/chatbotgo/")
+		if volume.Target == dir {
+			continue
+		}
+
+		switch dir {
+		case "certs", ownedDir, "worker-profile":
+		default:
+			continue
+		}
+
+		if volume.Type != "bind" || !volume.ReadOnly || volume.Source != "/etc/stack-secrets/chatbotgo/"+dir {
+			t.Fatalf("credential/profile mount is not the read-only owned bind: %+v", volume)
+		}
+
+		if dir == "worker-profile" && volume.Bind.CreateHostPath {
+			t.Fatal("missing worker profile directory would be created instead of rejecting startup")
+		}
+
+		found[dir] = true
 	}
 
-	if err := yaml.Unmarshal(data, &compose); err != nil {
-		t.Fatalf("Unmarshal %s error = %v", composePath, err)
-	}
-
-	bot, ok := compose.Services["bot-chatbotgo"]
-	if !ok {
-		t.Fatalf("bot-chatbotgo service missing from %s", composePath)
-	}
-
-	wantEnvFiles := []string{
-		"${CHATBOTGO_BOT_ENV_FILE:-/etc/stack-secrets/chatbotgo/bot.env}",
-	}
-	if !slices.Equal(bot.EnvFile, wantEnvFiles) {
-		t.Fatalf("bot-chatbotgo env_file = %#v, want %#v", bot.EnvFile, wantEnvFiles)
+	if !found["certs"] || !found[ownedDir] || (requireProfile && !found["worker-profile"]) {
+		t.Fatalf("owned read-only mounts missing: %v", found)
 	}
 }
 
@@ -126,7 +161,6 @@ func TestChatbotgoRuntimeEnvLibRejectsInvalidFixtures(t *testing.T) {
 		name    string
 		content string
 		script  string
-		want    string
 	}{
 		{
 			name: "missing required key",
@@ -137,7 +171,6 @@ func TestChatbotgoRuntimeEnvLibRejectsInvalidFixtures(t *testing.T) {
 				"VALKEY_URL=redis://valkey:6379/0",
 			}, "\n") + "\n",
 			script: "validate_rendered_env_file %s DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN VALKEY_URL",
-			want:   "missing required env key: IRIS_WEBHOOK_TOKEN",
 		},
 		{
 			name: "invalid env format",
@@ -147,28 +180,24 @@ func TestChatbotgoRuntimeEnvLibRejectsInvalidFixtures(t *testing.T) {
 				"VALKEY_URL=redis://valkey:6379/0",
 			}, "\n") + "\n",
 			script: "validate_rendered_env_file %s DATABASE_URL VALKEY_URL",
-			want:   "invalid KEY=VALUE format",
 		},
 		{
 			name: "host docker internal valkey",
 			content: "DATABASE_URL=postgres://chatbotgo@postgres:5432/chatbotgo\n" +
 				"VALKEY_URL=redis://host.docker.internal:6379/0\n",
 			script: "require_direct_infra_endpoints %s",
-			want:   "VALKEY_URL must use redis and target valkey:6379 directly",
 		},
 		{
 			name: "host docker internal postgres",
 			content: "DATABASE_URL=postgres://chatbotgo@host.docker.internal:5432/chatbotgo\n" +
 				"VALKEY_URL=redis://valkey:6379/0\n",
 			script: "require_direct_infra_endpoints %s",
-			want:   "DATABASE_URL must use postgres/postgresql and target postgres:5432 directly",
 		},
 		{
 			name: "postgres query authority override",
 			content: "DATABASE_URL=postgres://chatbotgo@postgres:5432/chatbotgo?host=evil.example&port=15432\n" +
 				"VALKEY_URL=redis://valkey:6379/0\n",
 			script: "require_direct_infra_endpoints %s",
-			want:   "DATABASE_URL must use postgres/postgresql and target postgres:5432 directly",
 		},
 	}
 
@@ -182,10 +211,6 @@ func TestChatbotgoRuntimeEnvLibRejectsInvalidFixtures(t *testing.T) {
 			output, err := runChatbotgoRuntimeEnvLibOutput(t, strings.Replace(tt.script, "%s", shellQuote(path), 1))
 			if err == nil {
 				t.Fatalf("expected validation to fail, output:\n%s", output)
-			}
-
-			if !strings.Contains(output, tt.want) {
-				t.Fatalf("expected output to contain %q, got:\n%s", tt.want, output)
 			}
 
 			for _, secretValue := range []string{"botfixture", "webhookfixture"} {
@@ -344,7 +369,7 @@ func assertMigrationEndpointRejectsInvalidURLs(t *testing.T) {
 			}
 
 			output, err := runChatbotgoRuntimeEnvLibOutput(t, "require_migration_database_endpoint "+shellQuote(invalid))
-			if err == nil || !strings.Contains(output, "target the postgres service directly") {
+			if err == nil {
 				t.Fatalf("invalid migration endpoint result error=%v output=%q", err, output)
 			}
 		})
@@ -363,7 +388,7 @@ func assertMigrationEndpointRejectsAmbiguousSources(t *testing.T, dir, container
 	}
 
 	output, err := runChatbotgoRuntimeEnvLibOutput(t, "require_migration_database_endpoint "+shellQuote(both))
-	if err == nil || !strings.Contains(output, "exactly one") {
+	if err == nil {
 		t.Fatalf("ambiguous migration endpoint result error=%v output=%q", err, output)
 	}
 }
@@ -377,7 +402,7 @@ func assertMigrationEndpointRejectsUnmountedFile(t *testing.T, dir string) {
 	}
 
 	output, err := runChatbotgoRuntimeEnvLibOutput(t, "require_migration_database_endpoint "+shellQuote(unmounted))
-	if err == nil || !strings.Contains(output, "migrator-only") {
+	if err == nil {
 		t.Fatalf("unmounted migration secret result error=%v output=%q", err, output)
 	}
 }

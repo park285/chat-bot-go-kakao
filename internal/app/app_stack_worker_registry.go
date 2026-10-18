@@ -40,16 +40,20 @@ func buildStackWorkerRegistry(
 
 	// 검증이 끝나기 전에는 goroutine을 시작하지 않는다. App이 성공 경로의 수명을 소유한다.
 
-	for _, workerID := range []string{"command", "draw", "summary"} {
+	for _, workerID := range []string{config.WorkerCommand, config.WorkerDraw, config.WorkerSummary} {
 		_, present := botSource.WorkerPoolSnapshots()[workerID]
-		if !present {
+		if cfg.WorkerProfile.Loaded.Profile.Workers[workerID].Executor.Enabled && !present {
 			return nil, nil, fmt.Errorf("worker %s has no managed pool", workerID)
+		}
+
+		if !cfg.WorkerProfile.Loaded.Profile.Workers[workerID].Executor.Enabled && present {
+			return nil, nil, fmt.Errorf("disabled worker %s has a managed pool", workerID)
 		}
 
 		if err := registry.Register(memoryPoolRegistration(workerID, func() (workerpool.ManagedSnapshot, bool) {
 			snapshot, found := botSource.WorkerPoolSnapshots()[workerID]
 			return snapshot, found
-		}, workerID == "command")); err != nil {
+		}, workerID == config.WorkerCommand)); err != nil {
 			return nil, nil, fmt.Errorf("register %s worker: %w", workerID, err)
 		}
 	}
@@ -58,12 +62,12 @@ func buildStackWorkerRegistry(
 		return nil, nil, errors.New("worker compaction has no managed pool")
 	}
 
-	if err := registry.Register(memoryPoolRegistration("compaction", sessionSource.CompactionPoolSnapshot, false)); err != nil {
+	if err := registry.Register(memoryPoolRegistration(config.WorkerCompaction, sessionSource.CompactionPoolSnapshot, false)); err != nil {
 		return nil, nil, fmt.Errorf("register compaction worker: %w", err)
 	}
 
 	if err := registry.Register(workercontract.Registration{
-		WorkerID:          "webhook_inbox",
+		WorkerID:          config.WorkerWebhookInbox,
 		Runtime:           workercontract.RuntimeGo,
 		QueueBackend:      workercontract.QueuePostgres,
 		QueueScope:        workercontract.QueueScopeShared,

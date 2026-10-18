@@ -256,7 +256,7 @@ func positiveIntMap(entries []envMapEntry) (map[string]int, error) {
 // inline 수용은 deploy/compose/infra.yml의 valkey가 --requirepass 없이 뜨는 것에 의존한다.
 // 그 옵션을 켜면 VALKEY_URL이 크리덴셜을 싣게 되므로 그 시점에 secretFileOnly로 옮겨야 한다.
 func applySharedStorageEnvConfig(cfg *Config) error {
-	valkeyURL, err := envutil.StringOrSecretFile("VALKEY_URL", "redis://127.0.0.1:6379/0")
+	valkeyURL, err := envutil.StringOrSecretFile("VALKEY_URL", "")
 	if err != nil {
 		return fmt.Errorf("load VALKEY_URL: %w", err)
 	}

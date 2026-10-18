@@ -11,7 +11,7 @@
 
 The production metrics listener binds inside the container and requires a bearer token of at least 32 bytes. By default, Compose reads it through `CHATBOTGO_METRICS_AUTH_TOKEN_FILE=/run/chatbotgo/certs/metrics-auth-token`; health and readiness endpoints remain on their existing listeners and do not use this token.
 
-`cmd/bot` also requires the read-only `/run/chatbotgo/stack-worker-profile.json` mount. The redeploy script runs `--check-worker-profile` against that exact mount before stopping the running bot.
+`cmd/bot` requires `/run/chatbotgo/worker-profile/stack-worker-profile.json`. Compose binds only the dedicated host directory `/etc/stack-secrets/chatbotgo/worker-profile`, read-only with missing-source creation disabled. Atomic replacement of the file is visible through this directory mount; the running process still loads it only at startup. The redeploy script validates the exact candidate image/profile before stopping the bot. Credentials retain their separate certs/secrets/vertex mounts; the bot never receives the migrator directory or the whole secret root.
 
 Use repository scripts for operational restarts:
 
@@ -26,3 +26,56 @@ and runtime identity are derived and validated consistently:
 ./scripts/chatbotgo-compose.sh --infra ps
 ./scripts/chatbotgo-compose.sh ps bot-chatbotgo
 ```
+
+## Prepared database and cache policy (not deployed)
+
+These source changes do **not** authorize production migration, sync, recreation, HBA reload or policy activation. The normal redeploy command will activate the prepared infrastructure flags and run new migrations; do not run it against production until the prerequisites below are approved. Keep the previous image, Compose files and compatible profile as one rollback unit.
+
+### Worker-profile path migration (W-17)
+
+Before using this Compose layout, the secrets owner must prepare the following approved move, not copy credentials into a new tree:
+
+- Master: `/home/kapu/work/stack-secrets/hosts/kt032/chatbotgo/stack-worker-profile.json` → `chatbotgo/worker-profile/stack-worker-profile.json` under the same host master.
+- Host: `/etc/stack-secrets/chatbotgo/worker-profile/stack-worker-profile.json`; container: `/run/chatbotgo/worker-profile/stack-worker-profile.json`.
+- In `/home/kapu/work/stack-secrets/hosts/kt032/manifest`, replace the old file row with the new relative file path and add the `chatbotgo/worker-profile` directory row. Prepared metadata is directory `0750 root:chatbotgo-runtime`, file `0640 root:chatbotgo-runtime`; encode the verified numeric runtime group GID in the manifest's `<mode> <uid> <gid> <relative-path>` format. Do not guess a GID or change existing credential rows. The wrapper already resolves this runtime group.
+- This directory contains only the profile, not env files, credentials, symlinks to credentials, or private keys. Preserve the directory inode when atomically replacing its profile file. Separately approve master/manifest edits and scoped sync; none were performed here.
+- Validate the selected image with the new path and a compatible profile, and rehearse atomic file replacement in a disposable bind mount. Rollback must select the prior compatible image/profile/layout together; an old image alone is insufficient. Remove the obsolete source/manifest path only as part of the approved paired cutover.
+
+### PostgreSQL transport and session policy (D-03/D-06/D-07/D-14)
+
+- Redeploy invokes `/app/db-migrate --check-database-transport runtime` in the bot service and `--check-database-transport migration` in the migrator service, before stopping anything. Both image targets already contain this binary. This path reads only the selected database credential with existing inline/file conflict semantics, uses `pgxdb.ParseConfig`, and checks the actual TLS config and loaded CA. It does not connect, run migrations or load the bot profile. Parser/CA failures omit DSNs and paths. Existing shell endpoint checks still require a single direct `postgres:5432` URI and reject routing overrides; quoted env values and migrator-only secret-file handling are unchanged. No multi-host or keyword-DSN deployment policy expansion is implied by the shared parser accepting those forms.
+- Both credentials must explicitly select `sslmode=verify-full` and a readable, approved `sslrootcert` under the existing certs mount. Parsing rejects plaintext fallback, CA-less TLS and hostname-unverified TLS. Activation additionally needs real TLS authentication/SAN validation for `postgres` and any exporter network identity; config validation alone does not prove the server certificate or credentials work.
+- `compose/pg_hba.conf` retains local socket `postgres` administration/bootstrap and `iris_db_nightly`, allows TLS/SCRAM TCP for `chatbot_runtime`, `chatbot_migrator` and `postgres_exporter`, and rejects other TCP access including physical replication. The health probe retains loopback runtime access with explicit TLS and `chatbotgo-postgres-health` identity. Preserve an authorized admin socket recovery session during a later HBA cutover. Existing database ownership, runtime CREATE rejection and migrator SET ROLE rejection remain in `01-init-chatbot-roles.sh`; no credentials were merged.
+- Migration **0046_database_idle_transaction_timeout.sql** sets the dynamically quoted current database's `idle_in_transaction_session_timeout=5min` as owner. This is a backstop for **new sessions**; refresh pools after approved migration. Runtime statement timeout and migrator command/advisory/session budgets remain independent; no new global lock timeout is introduced.
+- Server command flags prepare TCP keepalive **60s/10s/6**. No `tcp_user_timeout`, WAL, logging or work_mem change is included. Recreation affects all clients and requires separate approval.
+- Compose provides `PGAPPNAME=chatbotgo-bot` and `chatbotgo-migrator`. DSN application-name overrides must not erase those identities; per-pool metadata/quota attribution belongs to the runtime pool configuration. Exporter/nightly identities remain with their existing external owners. `application_name` does not split pg_stat_statements query identities.
+
+### Connection budget (D-08)
+
+`max_connections=100` makes the existing intended ceiling explicit, not larger. With default `superuser_reserved_connections=3` and `reserved_connections=0`, ordinary slots are 97. Confirm those reserve values during authorized rollout. Source defaults are metadata pool **8** + quota pool **4** (one bot process), migrator **1**, exporter planned **1**, nightly maximum **2**, and transient health probe **1** = **17** ordinary slots, leaving **80** before bounded maintenance/operator connections. This is a planning inventory, not a production measurement or enforced role-limit claim. Budget ordinary maintenance/admin sessions from that remainder and retain the three emergency superuser slots; do not double count the two runtime pools as one.
+
+Reconcile actual pool overrides, exporter concurrency, nightly limits, deployment overlap, and maintenance concurrency before activation. Keep the single-writer bot topology. Capture representative connection peaks, pool acquire wait/cancellation and settlement latency before changing pool or role limits; worker count is not a valid pool-size equation. Preserve 4GiB container memory, 1GiB shared buffers and current work_mem: 100 connections do not imply 100 simultaneous memory-heavy queries are safe. Review per-operation sort/hash/parallel-worker memory plus backend and maintenance overhead rather than treating work_mem as a per-connection cap.
+
+### Valkey noeviction candidate (D-11)
+
+Source prepares `noeviction`, retaining **448MiB maxmemory / 512MiB container limit**, persistence settings and the single existing instance. This is **not yet a validated production memory policy**. The nominal 64MiB gap is not evidence of sufficient RSS/allocator/client-buffer headroom. Writer guard, nonce/dedup and session/usage state share the instance; a different database number does not isolate eviction or memory.
+
+Before rollout, retain dated evidence covering representative peaks and TTL/retry cycles: used_memory/peak/dataset/overhead, used_memory_rss and fragmentation, client/output buffers, key count and expiration rates, evicted_keys, rejected/OOM commands, container memory peak/OOM/restarts, workload/concurrency and collection coverage. Demonstrate that these fit both caps with a reviewed reserve; do not blindly raise either cap. Prove existing-stack alert coverage for memory-to-maxmemory **and** container/RSS headroom, absent/stale exporter data and OOM/write errors, with owner, labels, thresholds, pending duration, delivery route and a delivered test alert recorded. Alert deployment/coverage evidence is a rollout prerequisite, not claimed by this repository.
+
+**Activation blocked — 2026-10-18 supplied parent inspection:** Prometheus queries for `redis_memory_used_bytes`, max-memory and RSS metrics, and the 30-day `evicted_keys` window returned empty vectors. A bounded existing-rule search found `HostOOMKilled` but no Redis/Valkey memory/noeviction alert owner. Empty vectors do not prove low memory usage or zero eviction; a host OOM alert does not prove advance warning or write-failure coverage. Establish actual target coverage and the memory/alert evidence above before activation. This evidence was supplied by the coordinating inspection; no production probe was run by this source change.
+
+Local preparation now includes the bounded in-process numeric sampler and existing-stack Prometheus/Grafana rules. A real 4MiB Valkey smoke verified OOM write rejection without losing the existing coordination lease, RESP3 INFO handling, HTTP metric omission on a 2s query timeout, recovery, and sampler-before-client shutdown. The 17 source and generated-query PromQL timelines cover thresholds, initial positive counters, resets, observation outages and recovery; generated healthy samples are explicit zeroes. This is not production peak/RSS headroom evidence, a live Grafana evaluation, or a delivered alert. Those activation prerequisites remain.
+
+At the cap, **new writes can fail** rather than evict coordination state. Exercise a disposable small real Valkey instance: fill to OOM, confirm existing guard/nonce keys are not evicted, guard acquisition/renewal remains fail-closed, and session/usage writes return failures rather than success. Health PING alone does not prove write availability. No fallback to eviction, second instance dependency, DB-number isolation claim or automatic retry is added. Obtain separate approval to activate this policy after memory and alert evidence is accepted.
+
+### Historical pricing and index retirement (D-24)
+
+Analytics SQL bounds each model's price at the next `since` (inclusive start, exclusive end); the Go estimator selects the latest effective price without sorting/copying the table per observation. Persisted cost/version remain immutable; only eligible unpriced historical rows are estimated. Tests cover version boundaries, reversed price order, other models, unchanged saved receipts, overflow/search-partial cases and equal observation counts across summary/series/groups.
+
+Migration **0047_drop_mention_digest_active_return.sql** is a standalone `DROP INDEX CONCURRENTLY IF EXISTS public.idx_mention_digest_claims_active_return`; applied migration history remains unchanged. Guarded audit evidence supplied to this work identifies it as nonunique, valid and zero-scan over a long statistics window. The new migration is local preparation only, not a live drop authorization. Reconfirm dependencies/workload window and retain a reviewed recreation definition before any later approved operational drop.
+
+Historical spill evidence uses `$1::jsonb`; current owner SQL uses `$4::jsonb`. Their source/build attribution remains unresolved. Measure corrected current SQL with synthetic representative binds using EXPLAIN (ANALYZE, BUFFERS, SETTINGS) before considering transaction-local work_mem; no speculative memory setting is included.
+
+### Verification handoff
+
+Local integration exercised the affected and full Go race suites with owned PostgreSQL, real runtime/migrator/exporter verify-full authentication, rejected plaintext/other-role/replication connections, admin/nightly socket access, and owner-applied migration 0046 with a fresh runtime session reporting 5min. Actual runtime pools exposed distinct application names and acquired/released transitions over HTTP. Synthetic Compose/deploy fixtures, current profile CLI, capped Valkey recovery and alert-expression timelines also passed. These results do not authorize production cutover or replace the production memory, alert-delivery and release/pin prerequisites above.

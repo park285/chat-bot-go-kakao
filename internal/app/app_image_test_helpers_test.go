@@ -71,7 +71,7 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 		CLIProxyMaxIdleConns:          10,
 		CLIProxyMaxIdleConnsPerHost:   10,
 		CLIProxyBreakerEnabled:        false,
-		ImageGenerationEnabled:        true,
+		DrawEnabled:                   true,
 		ImageGenerationModel:          appTestImageModel,
 		ImageEditModel:                config.DefaultImageEditModel,
 		ImageGenerationSize:           appTestImageSize,

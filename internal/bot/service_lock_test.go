@@ -10,26 +10,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func TestWithDefaultOptions(t *testing.T) {
+func TestDefaultOptionsPreserveProfileOwnedCapacity(t *testing.T) {
 	t.Parallel()
 
 	got := withDefaultOptions(&Options{})
-
-	if got.GenerationTimeout != 45*time.Second {
-		t.Fatalf("GenerationTimeout = %v, want %v", got.GenerationTimeout, 45*time.Second)
-	}
-
-	if got.ImageVisionTimeout != 90*time.Second {
-		t.Fatalf("ImageVisionTimeout = %v, want %v", got.ImageVisionTimeout, 90*time.Second)
-	}
-
-	if got.ImageVisionMinBudget != 30*time.Second {
-		t.Fatalf("ImageVisionMinBudget = %v, want %v", got.ImageVisionMinBudget, 30*time.Second)
-	}
-
-	if got.SessionAppendTimeout != 3*time.Second {
-		t.Fatalf("SessionAppendTimeout = %v, want %v", got.SessionAppendTimeout, 3*time.Second)
-	}
 
 	if got.CommandWorkers != 0 {
 		t.Fatalf("CommandWorkers = %d, want profile-owned zero preserved", got.CommandWorkers)
@@ -281,7 +265,7 @@ func TestCommandLockTimeoutsUseKindSpecificJobBudgets(t *testing.T) {
 		got  time.Duration
 		job  time.Duration
 	}{
-		{name: "ask", got: askLockTimeout(svc), job: 3 * time.Minute},
+		{name: string(parse.CommandAsk), got: askLockTimeout(svc), job: 3 * time.Minute},
 		{name: "image", got: imageLockTimeout(svc), job: 2 * time.Minute},
 	}
 

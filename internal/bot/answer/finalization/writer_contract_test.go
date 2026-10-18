@@ -60,7 +60,6 @@ func TestWriterUsesOnlyAppendCapabilitiesAndStoredTarget(t *testing.T) {
 			if managed {
 				require.Equal(t, []string{"append", "metadata"}, events)
 				require.Equal(t, [][3]string{{writerSession, writerKey, writerPrompt}}, metadata.calls)
-				require.Same(t, appender.contexts[0], metadata.contexts[0])
 			} else {
 				require.Equal(t, []string{"append"}, events)
 				require.Empty(t, metadata.calls)

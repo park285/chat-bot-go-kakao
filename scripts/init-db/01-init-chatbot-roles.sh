@@ -1,5 +1,18 @@
 #!/bin/sh
 set -eu
+set +x
+
+# Role reconciliation can run with server slow/error logging enabled. Keep
+# credential SQL out of both server logs and psql startup/echo customization.
+PGOPTIONS="${PGOPTIONS:+$PGOPTIONS }-c log_statement=none -c log_min_duration_statement=-1 \
+-c log_min_duration_sample=-1 -c log_transaction_sample_rate=0 \
+-c log_min_error_statement=panic -c log_min_messages=panic \
+-c log_parameter_max_length=0 -c log_parameter_max_length_on_error=0 \
+-c debug_print_parse=off -c debug_print_rewritten=off -c debug_print_plan=off \
+-c auto_explain.log_min_duration=-1 -c pg_stat_statements.track=none \
+-c track_activities=off -c password_encryption=scram-sha-256 -c client_encoding=UTF8"
+export PGOPTIONS
+export PGAPPNAME=chatbotgo-role-bootstrap
 
 CHATBOT_DB_NAME="${POSTGRES_DB:-chatbot}"
 CHATBOT_DB_USER="${CHATBOT_DB_USER:-chatbot_runtime}"
@@ -20,7 +33,7 @@ if [ -z "${POSTGRES_EXPORTER_PASSWORD:-}" ]; then
 fi
 export CHATBOT_DB_PASSWORD CHATBOT_DB_MIGRATOR_PASSWORD POSTGRES_EXPORTER_PASSWORD
 
-psql -v ON_ERROR_STOP=1 \
+psql -X -v ON_ERROR_STOP=1 -v ECHO=none -v ECHO_HIDDEN=off -v VERBOSITY=sqlstate \
   --username "${POSTGRES_USER}" \
   --dbname "postgres" \
   --set=chatbot_db="${CHATBOT_DB_NAME}" \
@@ -61,7 +74,7 @@ SELECT format('GRANT pg_monitor TO %I', :'exporter_user') \gexec
 SELECT format('ALTER DATABASE %I OWNER TO %I', :'chatbot_db', :'chatbot_migrator_user') \gexec
 EOSQL
 
-psql -v ON_ERROR_STOP=1 \
+psql -X -v ON_ERROR_STOP=1 -v ECHO=none -v ECHO_HIDDEN=off -v VERBOSITY=sqlstate \
   --username "${POSTGRES_USER}" \
   --dbname "${CHATBOT_DB_NAME}" \
   --set=chatbot_user="${CHATBOT_DB_USER}" \

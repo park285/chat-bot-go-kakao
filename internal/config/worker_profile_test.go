@@ -1,6 +1,7 @@
 package config
 
 import (
+	jsonv2 "encoding/json/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,12 +41,16 @@ func TestLoadBotAppliesExactWorkerProfile(t *testing.T) {
 		t.Fatalf("command = %d/%d/%v/%v", cfg.CommandWorkers, cfg.CommandQueueSize, cfg.CommandAskJobTimeout, cfg.CommandStockJobTimeout)
 	}
 
+	if !cfg.DrawEnabled {
+		t.Fatal("enabled draw profile did not enable draw execution")
+	}
+
 	if cfg.DrawFinalizeConcurrency != 2 || cfg.DrawFinalizeCapacity != 34 || cfg.WorkerShutdownTimeout != 30*time.Second {
 		t.Fatalf("draw finalizer/shutdown = %d/%d/%v", cfg.DrawFinalizeConcurrency, cfg.DrawFinalizeCapacity, cfg.WorkerShutdownTimeout)
 	}
 }
 
-func TestLoadBotRejectsUnknownWorkerSettings(t *testing.T) {
+func TestLoadBotRejectsRemovedFinalizerCapacity(t *testing.T) {
 	setLoadTestEnv(t)
 
 	raw, err := os.ReadFile(filepath.Join("testdata", "stack-worker-profile.json"))
@@ -53,7 +58,7 @@ func TestLoadBotRejectsUnknownWorkerSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	mutated := strings.Replace(string(raw), `"cleanup_timeout_ms": 5000`, `"cleanup_timeout_ms": 5000, "fallback_timeout_ms": 1`, 1)
+	mutated := strings.Replace(string(raw), `"cleanup_timeout_ms": 5000`, `"cleanup_timeout_ms": 5000, "finalize_capacity": 66`, 1)
 	path := filepath.Join(t.TempDir(), "worker-profile.json")
 
 	// #nosec G703 -- 테스트가 소유한 임시 디렉터리 내부 경로다.
@@ -63,7 +68,7 @@ func TestLoadBotRejectsUnknownWorkerSettings(t *testing.T) {
 
 	t.Setenv(workercontract.ProfileFileEnv, path)
 
-	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "fallback_timeout_ms") {
+	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "finalize_capacity") {
 		t.Fatalf("LoadBot() error = %v", err)
 	}
 }
@@ -161,5 +166,140 @@ func TestWorkerProfileRejectsDrawCleanupBelowDetachedQuotaRelease(t *testing.T) 
 	profile.Draw.CleanupTimeoutMS = 1
 	if err := validateBotWorkerProfile(profile); err == nil || !strings.Contains(err.Error(), "must cover the quota release timeout") {
 		t.Fatalf("unsafe quota cleanup accepted: %v", err)
+	}
+}
+
+func TestLoadBotRejectsUnsupportedDisabledWorkers(t *testing.T) {
+	for _, workerID := range []string{"webhook_inbox", "command", "summary", "compaction"} {
+		t.Run(workerID, func(t *testing.T) {
+			setLoadTestEnv(t)
+			setWorkerEnabledForTest(t, workerID, false)
+
+			if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), workerID+".executor.enabled must be true") {
+				t.Fatalf("LoadBot() error=%v, want disabled worker rejection", err)
+			}
+		})
+	}
+}
+
+func TestLoadBotAllowsDisabledDrawWithDeepSeek(t *testing.T) {
+	setLoadTestEnv(t)
+	setWorkerEnabledForTest(t, "draw", false)
+	t.Setenv("CHAT_PROVIDER", ChatProviderCLIProxy)
+	t.Setenv("CLIPROXY_BASE_URL", "https://api.deepseek.com")
+	t.Setenv("CLIPROXY_PROVIDER", "deepseek_chat_completions")
+	t.Setenv("CHAT_MODEL", "deepseek-v4-flash")
+	t.Setenv("WEB_SEARCH_MODE", "disabled")
+	t.Setenv("IMAGE_QUOTA_DAILY", "0")
+	t.Setenv("IMAGE_GENERATION_SIZE", "not-an-image-size")
+	t.Setenv("IMAGE_GENERATION_GROUNDING_TIMEOUT", "0s")
+	t.Setenv("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", "0s")
+
+	cfg, err := LoadBot()
+	if err != nil {
+		t.Fatalf("LoadBot() error=%v", err)
+	}
+
+	if cfg.DrawEnabled || cfg.WorkerProfile.Loaded.Profile.Workers["draw"].Executor.Enabled {
+		t.Fatal("disabled draw was enabled during profile application")
+	}
+
+	if cfg.DrawWorkers != 2 || cfg.DrawQueueSize != 32 {
+		t.Fatalf("disabled profile bounds changed: workers=%d capacity=%d", cfg.DrawWorkers, cfg.DrawQueueSize)
+	}
+}
+
+func setWorkerEnabledForTest(t *testing.T, workerID string, enabled bool) {
+	t.Helper()
+
+	profile, err := loadBotWorkerProfile()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	worker := profile.Loaded.Profile.Workers[workerID]
+
+	worker.Executor.Enabled = enabled
+	profile.Loaded.Profile.Workers[workerID] = worker
+
+	raw, err := jsonv2.Marshal(profile.Loaded.Profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	path := filepath.Join(t.TempDir(), "worker-profile.json")
+	// #nosec G703 -- 테스트가 소유한 임시 디렉터리 내부 경로다.
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv(workercontract.ProfileFileEnv, path)
+}
+
+func TestCompactionTimeoutMinimumIsValidatedWithoutClamping(t *testing.T) {
+	setLoadTestEnv(t)
+
+	profile, err := loadBotWorkerProfile()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, milliseconds := range []int64{14999, 15000, 15001} {
+		worker := profile.Loaded.Profile.Workers[WorkerCompaction]
+
+		worker.Executor.AttemptTimeout.Milliseconds = new(milliseconds)
+		profile.Loaded.Profile.Workers[WorkerCompaction] = worker
+
+		err := validateBotWorkerProfile(profile)
+
+		if milliseconds < 15000 {
+			if err == nil {
+				t.Fatal("compaction below minimum accepted")
+			}
+
+			continue
+		}
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var cfg Config
+
+		applyBotWorkerProfile(&cfg, profile)
+
+		if cfg.CompactionJobTimeout != workercontract.Milliseconds(milliseconds) {
+			t.Fatalf("timeout changed: %v", cfg.CompactionJobTimeout)
+		}
+	}
+}
+
+func TestFinalizerCapacityCoversQueueAndRunningWorkers(t *testing.T) {
+	setLoadTestEnv(t)
+
+	profile, err := loadBotWorkerProfile()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for id, worker := range profile.Loaded.Profile.Workers {
+		queueCapacity := profile.WebhookInbox.PrefetchCapacity
+
+		if id != WorkerWebhookInbox {
+			queueCapacity = *worker.Queue.Capacity.Items
+		}
+
+		if got := finalizerCapacity(profile, id); got != int(queueCapacity)+worker.Executor.ConfiguredWorkers {
+			t.Fatalf("%s finalizer capacity = %d", id, got)
+		}
+
+		if _, fixed := worker.Queue.MaxAge.FixedDuration(); !fixed {
+			t.Fatalf("%s lost enforced max age", id)
+		}
+	}
+
+	profile.Compaction.FinalizeConcurrency = finalizerCapacity(profile, WorkerCompaction) + 1
+	if err := validateBotWorkerProfile(profile); err == nil {
+		t.Fatal("finalizer concurrency exceeding derived capacity accepted")
 	}
 }

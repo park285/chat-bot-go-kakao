@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
@@ -23,9 +23,14 @@ func TestVerifyRequiredSchemaToleratesRetiredObjects(t *testing.T) {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
+	var retiredIndex *string
+
+	if err := db.QueryRow(t.Context(), "SELECT to_regclass('public.idx_mention_digest_claims_active_return')::text").Scan(&retiredIndex); err != nil || retiredIndex != nil {
+		t.Fatalf("retired index remains after migrations: %v, %v", retiredIndex, err)
+	}
+
 	for _, ddl := range []string{
 		"DROP INDEX idx_question_reply_outbox_retention",
-		"DROP INDEX idx_mention_digest_claims_active_return",
 		"DROP TABLE chatbotgo_observed_rooms",
 	} {
 		if _, err := db.Exec(t.Context(), ddl); err != nil {
@@ -117,7 +122,7 @@ func verifyAfterRolledBackDDL(ctx context.Context, pool *pgxpool.Pool, ddl []str
 	}
 
 	defer func() {
-		if rollbackErr := tx.Rollback(context.WithoutCancel(ctx)); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+		if rollbackErr := pgxdb.Rollback(ctx, tx); rollbackErr != nil {
 			verifyErr = errors.Join(verifyErr, fmt.Errorf("rollback schema mutation: %w", rollbackErr))
 		}
 	}()

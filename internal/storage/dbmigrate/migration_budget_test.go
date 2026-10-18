@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
@@ -75,8 +75,7 @@ func TestMentionConstraintMigrationFailsWithinLockBudgetWhenBlocked(t *testing.T
 	}
 
 	t.Cleanup(func() {
-		if rollbackErr := holder.Rollback(context.WithoutCancel(t.Context())); rollbackErr != nil &&
-			!errors.Is(rollbackErr, pgx.ErrTxClosed) {
+		if rollbackErr := pgxdb.Rollback(t.Context(), holder); rollbackErr != nil {
 			t.Errorf("rollback blocker transaction: %v", rollbackErr)
 		}
 	})

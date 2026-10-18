@@ -1,26 +1,30 @@
 package app
 
-import "testing"
+import (
+	"log/slog"
+	"strconv"
+	"strings"
+	"testing"
 
-func TestResolveQuotaMaxOpenConns(t *testing.T) {
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
+)
+
+func TestRuntimePoolsRejectInvalidExplicitBoundsBeforeConnecting(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name       string
-		configured int
-		want       int
-	}{
-		{"zero clamps to default", 0, defaultQuotaMaxOpenConns},
-		{"negative clamps to default", -1, defaultQuotaMaxOpenConns},
-		{"positive preserved", 6, 6},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, maximum := range []int{-1, 0, 1, 2147483648} {
+		t.Run(strconv.Itoa(maximum), func(t *testing.T) {
 			t.Parallel()
 
-			if got := resolveQuotaMaxOpenConns(tc.configured); got != tc.want {
-				t.Fatalf("resolveQuotaMaxOpenConns(%d) = %d, want %d", tc.configured, got, tc.want)
+			cfg := &config.Config{DatabaseMaxOpenConns: maximum, DatabaseQuotaMaxOpenConns: maximum}
+			logger := slog.New(slog.DiscardHandler)
+
+			if pool, err := openQuotaPool(t.Context(), "not-a-dsn", cfg, logger); pool != nil || err == nil || !strings.Contains(err.Error(), "max connections") {
+				t.Fatalf("quota pool = %v, error = %v", pool, err)
+			}
+
+			if pool, _, err := openMetadataRepo(t.Context(), "not-a-dsn", cfg, logger); pool != nil || err == nil || !strings.Contains(err.Error(), "max connections") {
+				t.Fatalf("metadata pool = %v, error = %v", pool, err)
 			}
 		})
 	}

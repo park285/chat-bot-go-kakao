@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/runtime/lifecycle"
@@ -15,35 +15,28 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-// 검증을 건너뛴 경로에서 quota 풀이 무제한 연결로 떨어지지 않도록 하는 방어용 하한값.
-const defaultQuotaMaxOpenConns = 4
-
 // webhook handler 예산(운영 worker profile 35s)보다 짧게 잡아 지연된 statement가 예산 소진 전에 실패하게 한다.
 const runtimeStatementTimeout = "10s"
 
-func resolveQuotaMaxOpenConns(configured int) int {
-	if configured <= 0 {
-		return defaultQuotaMaxOpenConns
+func openRuntimePool(ctx context.Context, databaseURL string, maxConns int, poolName string, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, error) {
+	if maxConns < 2 || int64(maxConns) > 2147483647 {
+		return nil, errors.New("runtime database max connections must be in 2..2147483647 for one reserved control connection")
 	}
 
-	return configured
-}
-
-func openRuntimePool(ctx context.Context, databaseURL string, maxConns int, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, error) {
 	pool, err := pgxdb.OpenPoolDSN(ctx, databaseURL, pgxdb.Options{
 		Logger: logger,
 		Pool: pgxdb.PoolConfig{
 			MaxConns:        maxConns,
 			ConnMaxLifetime: cfg.DatabaseConnMaxLifetime,
 			ConnMaxIdleTime: cfg.DatabaseConnMaxIdleTime,
+			PingTimeout:     time.Second,
 		},
-		AfterConnect: func(ctx context.Context, conn *pgx.Conn) error {
-			if _, execErr := conn.Exec(ctx, "SET statement_timeout = '"+runtimeStatementTimeout+"'"); execErr != nil {
-				return fmt.Errorf("set statement_timeout: %w", execErr)
-			}
-
-			return nil
+		RuntimeParams: map[string]string{
+			"statement_timeout": runtimeStatementTimeout,
+			"application_name":  poolName,
 		},
+		CancelRequest: &pgxdb.CancelRequestConfig{CancelRequestDelay: 0, DeadlineDelay: time.Second},
+		AcquirePolicy: &pgxdb.AcquirePolicy{ReservedConns: 1, Timeout: 5 * time.Second},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("open runtime database pool: %w", err)
@@ -57,7 +50,7 @@ func openQuotaPool(ctx context.Context, databaseURL string, cfg *config.Config, 
 		return nil, errors.New("DATABASE_URL is required for usage and reply outbox storage")
 	}
 
-	pool, err := openRuntimePool(ctx, databaseURL, resolveQuotaMaxOpenConns(cfg.DatabaseQuotaMaxOpenConns), cfg, logger)
+	pool, err := openRuntimePool(ctx, databaseURL, cfg.DatabaseQuotaMaxOpenConns, "chatbotgo-quota", cfg, logger)
 	if err != nil {
 		return nil, fmt.Errorf("open quota database pool: %w", err)
 	}
@@ -93,7 +86,7 @@ func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Confi
 		return nil, nil, errors.New("DATABASE_URL is required for bot session metadata")
 	}
 
-	pool, err := openRuntimePool(ctx, databaseURL, cfg.DatabaseMaxOpenConns, cfg, logger)
+	pool, err := openRuntimePool(ctx, databaseURL, cfg.DatabaseMaxOpenConns, "chatbotgo-metadata", cfg, logger)
 	if err != nil {
 		return nil, nil, fmt.Errorf("open metadata database pool: %w", err)
 	}

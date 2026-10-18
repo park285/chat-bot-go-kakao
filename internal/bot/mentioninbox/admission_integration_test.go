@@ -2,14 +2,13 @@ package mentioninbox_test
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 )
@@ -333,7 +332,7 @@ func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *
 			}
 
 			defer func() {
-				if rollbackErr := tx.Rollback(context.WithoutCancel(ctx)); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+				if rollbackErr := pgxdb.Rollback(ctx, tx); rollbackErr != nil {
 					errorsCh <- rollbackErr
 				}
 			}()

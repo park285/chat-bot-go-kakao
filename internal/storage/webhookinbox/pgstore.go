@@ -47,7 +47,7 @@ func (r *Repository) inTransaction(ctx context.Context, run func(pgx.Tx, *pgstor
 	if err != nil {
 		return fmt.Errorf("begin webhook inbox transition: %w", err)
 	}
-	defer pgxdb.RollbackDeferred(context.WithoutCancel(ctx), tx, &err)
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
 	core, err := r.core(tx)
 	if err != nil {
@@ -89,8 +89,8 @@ func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) 
 	}
 
 	ids := make([]int64, 0, len(claims))
-	for _, claim := range claims {
-		ids = append(ids, claim.ID)
+	for i := range claims {
+		ids = append(ids, claims[i].ID)
 	}
 
 	parents, err := r.traceparents(ctx, ids)
@@ -99,10 +99,13 @@ func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) 
 	}
 
 	result := ClaimResult{Items: make([]Item, 0, len(claims))}
-	for _, claim := range claims {
+	for i := range claims {
+		claim := &claims[i]
+
 		item := Item{
 			ID: claim.ID, MessageID: claim.MessageID, Attempts: claim.Attempts,
 			CreatedAt: claim.CreatedAt, ClaimToken: claim.ClaimToken, Traceparent: parents[claim.ID],
+			EligibleAt: claim.EligibleAt,
 		}
 		if err := jsonv2.Unmarshal(claim.Payload, &item.Message); err != nil {
 			if err := r.markDead(ctx, item, decodeFailureDetail); err != nil {

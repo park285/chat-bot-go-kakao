@@ -1,11 +1,13 @@
 package observability
 
 import (
+	"io"
 	"net/http"
 	"strconv"
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v3/webhook"
 	"github.com/park285/shared-go/v2/pkg/obsmetrics"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
@@ -60,6 +62,8 @@ type Metrics struct {
 	webSearch                    webSearchMetrics
 	answer                       answerMetrics
 	stackWorkerRegistry          *workercontract.Registry
+	databasePools                [2]*pgxpool.Pool
+	valkey                       valkeyMetrics
 }
 
 func (m *Metrics) SetStackWorkerRegistry(registry *workercontract.Registry) {
@@ -325,15 +329,12 @@ func (m *Metrics) Handler() http.Handler {
 			return
 		}
 
-		if !m.writeInboxDiagnostics(w) {
+		if !m.writeDatabasePoolMetrics(w) || !m.writeInboxDiagnostics(w) || !m.writeValkeyMetrics(w, time.Now()) {
 			return
 		}
 
-		if m.stackWorkerRegistry != nil {
-			families, err := m.stackWorkerRegistry.Metrics(time.Now())
-			if err != nil || workercontract.WritePrometheus(w, families) != nil {
-				return
-			}
+		if !m.writeStackWorkerMetrics(w) {
+			return
 		}
 
 		if !obsmetrics.WriteLoggingMetrics(w) {
@@ -342,4 +343,14 @@ func (m *Metrics) Handler() http.Handler {
 
 		obsmetrics.WriteRuntimeMetrics(w)
 	})
+}
+
+func (m *Metrics) writeStackWorkerMetrics(w io.Writer) bool {
+	if m.stackWorkerRegistry == nil {
+		return true
+	}
+
+	families, err := m.stackWorkerRegistry.Metrics(time.Now())
+
+	return err == nil && workercontract.WritePrometheus(w, families) == nil
 }

@@ -142,6 +142,10 @@ func (a *App) Close(ctx context.Context) error {
 		closeErrs = append(closeErrs, err)
 	}
 
+	if err := a.stopValkeySampler(maintenanceCtx); err != nil {
+		closeErrs = append(closeErrs, err)
+	}
+
 	maintenanceCancel()
 
 	workersDrained := true
@@ -211,6 +215,11 @@ func (a *App) runtimeTailCloseStep() lifecycle.CloseStep {
 	return lifecycle.CloseStep{
 		Name: "runtime tail",
 		Close: func(ctx context.Context) error {
+			// 관측 goroutine이 끝나기 전에는 공유 Valkey와 logger를 닫지 않는다.
+			if err := a.stopValkeySampler(ctx); err != nil {
+				return err
+			}
+
 			return lifecycle.RunCloseSteps(ctx, a.logger, []lifecycle.CloseStep{
 				{Name: "trace shutdown", Close: func(ctx context.Context) error {
 					if a.traceShutdown == nil {

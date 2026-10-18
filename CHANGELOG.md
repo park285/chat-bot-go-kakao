@@ -7,6 +7,19 @@
 
 ## 미출시
 
+## v8.0.0 - 2026-10-18
+
+- **독립 릴리스:** provenance를 검증한 `shared-go/v2 v2.14.0`을 사용합니다. 새 워커 settings·nullable 진단 계약과 draw 프로필 활성화는 이전 프로필과 함께 되돌리는 coordinated cutover 대상이며 구형 설정을 자동 변환하지 않습니다.
+
+- **실패 attempt 계상:** durable inbox가 보고한 재시도 가능 실패와 영구 실패를 정산 성공 시 `failed`, 정산 실패·claim 상실 시 `outcome_unknown`으로 각각 한 번 계상합니다. 기존 재시도·수동 검토 전이는 바꾸지 않았습니다. 실제 Runtime과 격리 PostgreSQL에서 네 admission의 실패 2·결과 불명 2 및 영속 상태를 확인하고 해당 패키지 race를 통과했습니다.
+- **DB 정산 용량:** metadata/quota 양쪽 runtime pool에 일반 획득 max−1 gate와 control reserve 1·획득 제한 5초를 적용합니다. quota의 reply outbox·draw 정산과 metadata의 inbox·mention·답변 metadata 정산만 기존 bounded context에서 예약을 사용하며 admission·조회·batch는 일반 경로입니다. max 1 설정은 거부하고 기본 8/4·min 0·기존 SQL/정리 예산과 outcome_unknown 처리는 유지합니다. 격리 PostgreSQL 경합·전체 race 및 실제 HTTP pool acquired/released 전이와 세션 attribution을 검증했습니다. 운영 적용은 별도입니다.
+- **DB·배포 정책 준비:** runtime/migrator의 실제 DSN·CA를 각각의 컨테이너 mount에서 비밀 비노출 parser로 검사한 뒤에만 정지를 진행합니다. TLS 전용 HBA, keepalive 60/10/6, 명시적 max_connections=100, 서비스 PGAPPNAME 및 migration `0046`의 신규 세션 idle-in-transaction 5분 정책을 준비했습니다. 기존 bot/migrator 권한 분리를 유지하며 운영 적용은 별도 승인입니다.
+- **프로필·Valkey 준비:** 프로필만 담은 디렉터리를 `/run/chatbotgo/worker-profile`에 읽기 전용 마운트합니다. master/manifest 경로 전환은 아직 수행하지 않았습니다. Valkey noeviction은 메모리·RSS 여유, 알림 전달 및 cap 도달 시 쓰기 실패 근거를 전제로 한 소스 후보이며, 두 번째 인스턴스나 DB 번호 격리를 도입하지 않습니다. 전환·롤백 조건은 `deploy/README.md`에 있습니다.
+- **Valkey 숫자 관측(D11):** 기존 client의 `INFO memory stats errorstats`를 즉시·15초 주기·2초 조회 제한으로 수집해 인증된 `/metrics`에 memory/RSS/limit·evicted/OOM counter·실제 noeviction·성공/마지막 성공 시각을 노출합니다. RESP2 본문과 valkey-go가 보존하는 RESP3 `txt:` 형식을 처리합니다. scrape는 조회하지 않으며 실패·32초 초과 정체는 현재 값 생략과 success=0입니다. 실제 4MiB Valkey에서 OOM 쓰기 거절·조정 키 무퇴거·HTTP 표본의 조회 timeout/복구·sampler join 후 client 종료를 확인했습니다. 새 의존성·exporter·포트나 운영 활성화는 없습니다.
+- **분석 가격·인덱스:** SQL 가격 구간에 다음 since 상한을 적용해 다중 가격 버전이 관측 행을 중복시키지 않도록 하고 Go도 최신 유효 가격을 선택합니다. 저장된 가격 영수증은 변경하지 않습니다. migration `0047`은 퇴역한 비고유 `idx_mention_digest_claims_active_return`의 단독 concurrent DROP을 준비하며 운영에서는 실행하지 않았습니다. 과거 spill SQL의 소스 귀속은 미확정이고 work_mem은 변경하지 않습니다.
+- **워커 정본:** max_age·attempt 예산과 필요한 하한을 프로필 검증에서 소유하고 finalize 용량을 파생합니다. 준비 큐 age는 admission이 아닌 eligible 시각을 사용하며, 로컬 prefetch 대기량은 실행 attempt와 분리하여 진단합니다. 누락·음수 executor 동적 값은 0으로 위장하지 않고 공통 nullable 진단 계약을 따릅니다.
+- **워커 활성화·계상:** draw 실행·admission·진단을 프로필의 `executor.enabled`로 통일합니다. 비활성 draw는 pool을 만들지 않으며 DeepSeek-only 구성을 유지합니다. `IMAGE_GENERATION_ENABLED`를 사용하던 구성은 draw 프로필로 전환해야 합니다. 나머지 네 워커의 비활성 설정은 기동 전에 거부합니다. claim·pool·sweep stale 폐기는 DB에서 확인된 전이만 한 번 계상하고 이미 확정된 draw 근거를 보존합니다.
+- **DB 연결·정리:** migrator도 shared-go의 명시적 sslmode·비밀 보호 파싱을 사용합니다. 트랜잭션 rollback은 취소와 분리된 공통 5초 예산을 사용하며 원래 오류와 commit 결과 불명을 유지합니다. 로컬 workspace에서 검증했으며 shared-go 릴리스·소비자 pin 승급과 운영 배포는 별도입니다.
 - **Argon 큰 입력 오차단:** 대화 압축 기준을 공급자 입력 한도로 잘못 적용해 새 질문의 634,830-token 입력을 생성 전에 거절하던 문제를 수정했습니다. 압축 기준 272,000 tokens는 유지하고 전체 입력은 Gemini `models.get`으로 확인한 1,048,576-token 한도에서 기존 안전 여유를 뺀 값으로 판단합니다. 명시적 운영 override·다른 모델 제한·자동 재시도 금지 계약은 유지합니다.
 - **Gemini API 분석 공급자 이름:** Gemini API 직접 호출을 `gemini` 대신 CLIProxy 경로와 같은 `gemini_api`로 기록합니다. Iris Console gateway는 허용 목록에 없는 공급자가 섞인 집계 응답 전체를 거부하므로, 2026-10-16 Gemini API 전환 뒤 Console의 ChatBotGo 통계가 세 기간 모두 표시되지 않았습니다.
 - **Argon Gemini API 운영 전환(2026-10-16):** kt032의 일반 답변을 `gemini`·`gemini-4-argon`·`low`로 전환했습니다. 기존 배포 리비전 `e6f049633`과 이미지를 유지하고 API 키 파일·Compose override만 적용했습니다. provider 실호출 5항목과 스트리밍 검색 품질 4사례가 통과했으며, grounding citation이 없는 사례에서도 검색 4건·구조화 출처 2개를 관측했습니다. 운영 호스트에서 필수 검색 3건·출처 2개와 구조화 응답, 전환 후 health·ready를 확인했습니다. 자동 fallback·재시도 정책과 DB·인프라는 변경하지 않았습니다.

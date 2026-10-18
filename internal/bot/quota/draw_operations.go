@@ -182,7 +182,7 @@ func (e *Enforcer) FinishDraw(ctx context.Context, op DrawOperation, state DrawS
 
 	defer cancel()
 
-	return e.transitionDraw(settleCtx, op, state)
+	return e.transitionDraw(pgxdb.WithControlAcquire(settleCtx), op, state)
 }
 
 func (e *Enforcer) transitionDraw(ctx context.Context, op DrawOperation, state DrawState) error {

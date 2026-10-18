@@ -5,7 +5,7 @@ import "testing"
 func TestCB02ImageGenerationRequiresQuotaInProduction_563abb39(t *testing.T) {
 	cfg := &Config{}
 
-	cfg.ImageGenerationEnabled = true
+	cfg.DrawEnabled = true
 	cfg.ImageQuotaDaily = 0
 
 	problems := cfg.validateBotImageQuota()
@@ -24,16 +24,5 @@ func TestCB02ImageGenerationRequiresQuotaInProduction_563abb39(t *testing.T) {
 
 	if problems := cfg.validateBotImageQuota(); containsSubstring(problems, "IMAGE_QUOTA_DAILY must be > 0 when image generation is enabled") {
 		t.Fatalf("positive quota should clear the requirement, got %#v", problems)
-	}
-}
-
-func TestCB02DisabledImageGenerationDoesNotRequireQuota_563abb39(t *testing.T) {
-	cfg := &Config{}
-
-	cfg.ImageGenerationEnabled = false
-	cfg.ImageQuotaDaily = 0
-
-	if problems := cfg.validateBotImageQuota(); containsSubstring(problems, "IMAGE_QUOTA_DAILY must be > 0") {
-		t.Fatalf("no backends should not require quota, got %#v", problems)
 	}
 }

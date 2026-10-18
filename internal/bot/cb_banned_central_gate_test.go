@@ -14,7 +14,7 @@ func TestBannedRoom_AllCommands_4ad2f768(t *testing.T) {
 		name   string
 		parsed parse.ParsedCommand
 	}{
-		{name: "ask", parsed: parse.ParsedCommand{Accepted: true, Kind: parse.CommandAsk, Prompt: "hi"}},
+		{name: string(parse.CommandAsk), parsed: parse.ParsedCommand{Accepted: true, Kind: parse.CommandAsk, Prompt: "hi"}},
 		{name: "profile", parsed: parse.ParsedCommand{Accepted: true, Kind: parse.CommandProfile, Prompt: "1234"}},
 		{name: "reset", parsed: parse.ParsedCommand{Accepted: true, Kind: parse.CommandReset}},
 		{name: "hangang", parsed: parse.ParsedCommand{Accepted: true, Kind: parse.CommandHangang}},

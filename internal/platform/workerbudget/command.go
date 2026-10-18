@@ -180,36 +180,6 @@ func ValidateImageTimeout(imageTimeout time.Duration, imageCount int, downloadTi
 	)
 }
 
-// DurationFromMilliseconds는 profile 정수값을 overflow 없이 time.Duration으로 변환한다.
-func DurationFromMilliseconds(name string, value int) (time.Duration, error) {
-	if value <= 0 {
-		return 0, fmt.Errorf("%s must be positive; actual=%d", name, value)
-	}
-
-	maximum := int64(maxDuration / time.Millisecond)
-	if int64(value) > maximum {
-		return 0, fmt.Errorf("%s overflows time.Duration; actual=%d maximum=%d", name, value, maximum)
-	}
-
-	return time.Duration(value) * time.Millisecond, nil
-}
-
-// MillisecondsCeil은 duration을 하한 손실 없이 profile millisecond 정수로 변환한다.
-func MillisecondsCeil(name string, value time.Duration) (int, error) {
-	if value <= 0 {
-		return 0, fmt.Errorf("%s must be positive: %s", name, value)
-	}
-
-	milliseconds := millisecondsCeil64(value)
-	maximum := int64(^uint(0) >> 1)
-
-	if milliseconds > maximum {
-		return 0, fmt.Errorf("%s overflows int milliseconds; actual=%d maximum=%d", name, milliseconds, maximum)
-	}
-
-	return int(milliseconds), nil
-}
-
 func millisecondsCeil64(value time.Duration) int64 {
 	if value <= 0 {
 		return 0

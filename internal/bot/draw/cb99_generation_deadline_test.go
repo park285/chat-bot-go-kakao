@@ -35,8 +35,8 @@ func TestDrawJobBudgetStartsAtDequeueAndIgnoresInboundDeadline(t *testing.T) {
 	}
 
 	remaining := time.Until(creator.deadline)
-	if remaining < drawImageTimeout-time.Minute || remaining > drawImageTimeout {
-		t.Fatalf("draw generation deadline remaining = %v, want dequeue-time draw budget %v without webhook deadline leakage", remaining, drawImageTimeout)
+	if remaining < h.ctrl.Deps.JobTimeout-time.Minute || remaining > h.ctrl.Deps.JobTimeout {
+		t.Fatalf("draw generation deadline remaining = %v, want configured draw budget %v", remaining, h.ctrl.Deps.JobTimeout)
 	}
 }
 
@@ -59,11 +59,11 @@ func TestCB99DrawDetachedJobUsesTimeoutWhenRequestDeadlineLonger_e26dd55a(t *tes
 	h.wait(t)
 
 	if !creator.hasDeadline {
-		t.Fatal("draw generation ctx has no deadline; expected drawImageTimeout upper bound")
+		t.Fatal("draw generation ctx has no configured deadline")
 	}
 
 	remaining := time.Until(creator.deadline)
-	if remaining <= drawImageTimeout-time.Minute || remaining > drawImageTimeout {
-		t.Fatalf("draw generation deadline remaining = %v, want bounded by drawImageTimeout %v when request deadline is longer", remaining, drawImageTimeout)
+	if remaining <= h.ctrl.Deps.JobTimeout-time.Minute || remaining > h.ctrl.Deps.JobTimeout {
+		t.Fatalf("draw generation deadline remaining = %v, want configured draw budget %v", remaining, h.ctrl.Deps.JobTimeout)
 	}
 }

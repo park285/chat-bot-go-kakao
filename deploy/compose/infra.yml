@@ -63,7 +63,8 @@ services:
       - --maxmemory
       - 448mb
       - --maxmemory-policy
-      - allkeys-lfu
+      # 운영 전환 전 메모리·알림·OOM 쓰기 실패 근거가 필요하다(deploy/README.md).
+      - noeviction
       - --appendonly
       - "no"
       - --save
@@ -131,6 +132,16 @@ services:
       - "ssl_cert_file=/run/chatbotgo/postgres-tls/server.crt"
       - "-c"
       - "ssl_key_file=/run/chatbotgo/postgres-tls/server.key"
+      - "-c"
+      - "hba_file=/etc/postgresql/pg_hba.conf"
+      - "-c"
+      - "max_connections=100"
+      - "-c"
+      - "tcp_keepalives_idle=60"
+      - "-c"
+      - "tcp_keepalives_interval=10"
+      - "-c"
+      - "tcp_keepalives_count=6"
     environment:
       POSTGRES_DB: chatbot
       POSTGRES_USER: postgres
@@ -152,6 +163,7 @@ services:
       test:
         - CMD-SHELL
         - >-
+          export PGSSLMODE=require PGAPPNAME=chatbotgo-postgres-health;
           pg_isready -h 127.0.0.1 -U chatbot_runtime -d chatbot &&
           test "$(PGPASSWORD="$$CHATBOT_DB_PASSWORD" psql
           -v ON_ERROR_STOP=1 --no-psqlrc
@@ -161,6 +173,7 @@ services:
       - "pgdata18:/var/lib/postgresql"
       - "../../scripts/init-db:/docker-entrypoint-initdb.d:ro"
       - "/etc/stack-secrets/chatbotgo/postgres-tls:/run/chatbotgo/postgres-tls:ro"
+      - "./pg_hba.conf:/etc/postgresql/pg_hba.conf:ro"
     deploy: *deploy-postgres
     oom_score_adj: -300
 

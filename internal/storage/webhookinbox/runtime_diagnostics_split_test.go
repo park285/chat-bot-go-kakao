@@ -76,17 +76,13 @@ func TestRuntimeRefreshesActiveAndTerminalSnapshotsAtIndependentCadence(t *testi
 		t.Fatalf("snapshot reads active=%d terminal=%d, want 3/2", activeReads, terminalReads)
 	}
 
-	runtime.snapshotMu.RLock()
-
-	backlog := runtime.backlog
-	runtime.snapshotMu.RUnlock()
-
-	if backlog.Pending != 3 || backlog.Processing != 2 || backlog.Dead != 7 || backlog.UnresolvedDead != 3 {
-		t.Fatalf("backlog counts = %#v, want active and terminal snapshots merged", backlog)
+	diagnostics := runtime.Diagnostics()
+	if diagnostics.DeadRows != 7 || diagnostics.UnresolvedDeadRows != 3 {
+		t.Fatalf("diagnostic counts = %#v, want retained terminal rows", diagnostics)
 	}
 
-	if backlog.OldestAge != 4*time.Minute || backlog.OldestRetryAge != 2*time.Minute || backlog.OldestDeadAge != 3*time.Hour {
-		t.Fatalf("backlog ages = %#v, want active and terminal ages preserved", backlog)
+	if diagnostics.OldestRetryAge != 2*time.Minute || diagnostics.OldestDeadAge != 3*time.Hour {
+		t.Fatalf("diagnostic ages = %#v, want active retry and terminal ages preserved", diagnostics)
 	}
 }
 

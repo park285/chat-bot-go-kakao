@@ -216,17 +216,19 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 		return false
 	}
 
-	jobMeta := cloneMessageContext(meta)
 	ceiling := commandJobTimeout(s, commandKind)
 	releaseOnce := sync.OnceFunc(func() { releaseCommandLock(release) })
 
-	if s.inlineCommandJobs || inlineCommandJobs(ctx) {
-		jobCtx := context.WithoutCancel(ctx)
-		cancel := func() {}
+	if ceiling <= 0 {
+		releaseOnce()
 
-		if ceiling > 0 {
-			jobCtx, cancel = context.WithTimeoutCause(jobCtx, ceiling, workerpool.ErrJobTimeout)
-		}
+		return false
+	}
+
+	jobMeta := cloneMessageContext(meta)
+
+	if s.inlineCommandJobs || inlineCommandJobs(ctx) {
+		jobCtx, cancel := context.WithTimeoutCause(context.WithoutCancel(ctx), ceiling, workerpool.ErrJobTimeout)
 
 		defer cancel()
 		defer releaseOnce()
@@ -328,35 +330,19 @@ func commandJobTimeout(s *Service, commandKind string) time.Duration {
 
 	switch commandKind {
 	case string(parse.CommandAsk):
-		if s.workerPolicy.commandAskJobTimeout > 0 {
-			return s.workerPolicy.commandAskJobTimeout
-		}
-
-		if s.streamGen != nil {
-			return s.streamGenerationTimeout
-		}
-
-		return s.generationTimeout
+		return s.workerPolicy.commandAskJobTimeout
 	case string(types.LockScopeImage):
-		if s.workerPolicy.commandImageJobTimeout > 0 {
-			return s.workerPolicy.commandImageJobTimeout
-		}
-
-		return s.imageVisionTimeout + s.generationTimeout
+		return s.workerPolicy.commandImageJobTimeout
 	case string(parse.CommandStock):
 		return s.workerPolicy.commandStockJobTimeout
 	default:
-		return s.generationTimeout
+		return 0
 	}
 }
 
 func commandLockTimeout(s *Service, jobTimeout time.Duration) time.Duration {
 	if s == nil {
 		return 0
-	}
-
-	if jobTimeout <= 0 {
-		jobTimeout = s.generationTimeout
 	}
 
 	return s.workerPolicy.commandMaxQueueAge + jobTimeout + s.workerPolicy.commandCleanupTimeout + userLockSlack

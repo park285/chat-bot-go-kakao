@@ -15,6 +15,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
@@ -46,12 +47,14 @@ type Runtime struct {
 	outcomes    map[workerpool.JobOutcome]uint64
 	transitions map[TransitionKind]uint64
 	deadReasons map[DeadReason]uint64
+	// DB의 공유 eligible snapshot과 별개인, claim 후 handler 시작 전의 로컬 소유 항목이다.
+	buffered map[int64]time.Time
 }
 
 var _ webhook.MessageAdmitter = (*Runtime)(nil)
 
 // NewRuntime은 durable inbox consumer를 시작한다.
-func NewRuntime(parent context.Context, store Store, downstream webhook.MessageHandler, config RuntimeConfig) (*Runtime, error) {
+func NewRuntime(parent context.Context, store Store, downstream webhook.MessageHandler, cfg RuntimeConfig) (*Runtime, error) {
 	if store == nil {
 		return nil, errors.New("webhook inbox store is required")
 	}
@@ -60,21 +63,21 @@ func NewRuntime(parent context.Context, store Store, downstream webhook.MessageH
 		return nil, errors.New("webhook inbox downstream handler is required")
 	}
 
-	if err := validateRuntimeConfig(config); err != nil {
+	if err := validateRuntimeConfig(cfg); err != nil {
 		return nil, fmt.Errorf("validate webhook inbox runtime config: %w", err)
 	}
 
-	if config.Logger == nil {
-		config.Logger = slog.Default()
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
 	}
 
 	managedPool, err := workerpool.NewManagedPool(workerpool.ManagedConfig{
-		Workers:             config.Workers,
-		QueueSize:           config.QueueSize,
-		FinalizeTimeout:     config.CleanupTimeout,
-		FinalizeConcurrency: config.FinalizeConcurrency,
-		FinalizeQueueSize:   config.FinalizeCapacity,
-		Logger:              config.Logger,
+		Workers:             cfg.Workers,
+		QueueSize:           cfg.QueueSize,
+		FinalizeTimeout:     cfg.CleanupTimeout,
+		FinalizeConcurrency: cfg.FinalizeConcurrency,
+		FinalizeQueueSize:   cfg.FinalizeCapacity,
+		Logger:              cfg.Logger,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create webhook inbox managed pool: %w", err)
@@ -84,14 +87,15 @@ func NewRuntime(parent context.Context, store Store, downstream webhook.MessageH
 	runtime := &Runtime{
 		store:       store,
 		downstream:  downstream,
-		config:      config,
-		logger:      config.Logger,
+		config:      cfg,
+		logger:      cfg.Logger,
 		cancel:      cancel,
 		done:        make(chan struct{}),
 		wake:        make(chan struct{}, 1),
 		outcomes:    make(map[workerpool.JobOutcome]uint64),
 		transitions: make(map[TransitionKind]uint64),
 		deadReasons: make(map[DeadReason]uint64),
+		buffered:    make(map[int64]time.Time, cfg.QueueSize),
 		pool:        managedPool,
 	}
 
@@ -106,7 +110,7 @@ func NewRuntime(parent context.Context, store Store, downstream webhook.MessageH
 
 	go runtime.workerSampler.Run(runCtx)
 
-	go panicguard.Run(config.Logger, panicguard.Goroutine, "webhook_inbox_consumer", func() {
+	go panicguard.Run(cfg.Logger, panicguard.Goroutine, "webhook_inbox_consumer", func() {
 		runtime.consume(runCtx)
 	})
 
@@ -216,6 +220,16 @@ func (r *Runtime) poll(ctx context.Context) {
 	if err != nil && !isContextDone(err) {
 		r.logger.Warn("webhook_inbox_claim_failed", slog.Any("error", err))
 	}
+
+	r.snapshotMu.Lock()
+
+	for i := range claim.Items {
+		item := &claim.Items[i]
+
+		r.buffered[item.ID] = item.EligibleAt
+	}
+
+	r.snapshotMu.Unlock()
 
 	// Claim이 오류를 반환해도 함께 돌아온 항목은 claim.sql의 UPDATE ... RETURNING으로
 	// 이미 processing이 확정된 상태다. 여기서 버리면 lease 만료까지 정지한다.
@@ -343,6 +357,8 @@ func (r *Runtime) availableClaimSlots() int {
 func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 	remainingQueueAge := r.config.MaxQueueAge - now.Sub(item.CreatedAt)
 	if remainingQueueAge <= 0 {
+		r.removeBuffered(item.ID)
+
 		transition, err := r.store.MarkStaleClaim(runCtx, item)
 		if err != nil && !isContextDone(err) {
 			r.logger.Warn("webhook_inbox_mark_stale_failed", slog.Int64("inbox_id", item.ID), slog.Any("error", err))
@@ -364,10 +380,11 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 
 	result := r.pool.TrySubmitResult(workerpool.JobSpec{
 		Context:     runCtx,
-		Kind:        "webhook_inbox",
+		Kind:        config.WorkerWebhookInbox,
 		Timeout:     r.config.JobTimeout,
 		MaxQueueAge: remainingQueueAge,
 		Run: func(jobCtx context.Context) {
+			r.removeBuffered(item.ID)
 			handlerRan.Store(true)
 
 			jobCtx = bottypes.WithCanonicalMessageID(jobCtx, item.MessageID)
@@ -389,6 +406,8 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 			createdTracker.seal()
 		},
 		Finalize: func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
+			r.removeBuffered(item.ID)
+
 			if tracker != nil {
 				tracker.finishParent(outcome)
 
@@ -398,6 +417,10 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 			r.finalize(cleanupCtx, item, outcome, handlerRan.Load())
 		},
 	})
+	if !result.Accepted {
+		r.removeBuffered(item.ID)
+	}
+
 	if !result.Accepted && !result.FinalizerClaimed {
 		r.finalizeTracked(runCtx, item, workerpool.JobOutcomeRejected, false)
 	}

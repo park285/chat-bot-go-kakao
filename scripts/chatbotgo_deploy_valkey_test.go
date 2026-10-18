@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -24,6 +25,7 @@ type valkeyRedeployCase struct {
 	platform    string
 	pgSwap      bool
 	allowPGSwap bool
+	tlsFailure  string
 	wantError   string
 }
 
@@ -50,6 +52,8 @@ func TestChatbotgoRedeployValkeyAvailability(t *testing.T) {
 		{name: "postgres transition still requires authority", pgSwap: true, wantError: "postgres image transition pending"},
 		{name: "approved postgres transition", pgSwap: true, allowPGSwap: true},
 		{name: "postgres authority cannot bypass missing valkey", pgSwap: true, allowPGSwap: true, missing: true, wantError: "Valkey candidate image is unavailable locally"},
+		{name: "runtime TLS rejected before stop", tlsFailure: "runtime", wantError: "runtime TLS rejected"},
+		{name: "migration TLS rejected before stop", tlsFailure: "migration", wantError: "migration TLS rejected"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			runValkeyRedeployCase(t, tc, realDocker)
@@ -77,15 +81,29 @@ func runValkeyRedeployCase(t *testing.T, tc valkeyRedeployCase, realDocker strin
 	}
 
 	// 후보 검사가 정지보다 먼저 끝나고, 실제 인프라 시작에는 검사한 불변 ID를 씁니다.
-	beforeStop, afterStop, stopped := strings.Cut(events, "stop\n")
-	if !stopped ||
-		!strings.Contains(beforeStop, "valkey-id "+candidate+"\n") ||
-		!strings.Contains(beforeStop, "valkey-platform "+valkeyRedeployImageID+"\n") {
-		t.Fatalf("Valkey candidate was not verified before stopping the bot:\n%s", events)
+	records := strings.Split(strings.TrimSpace(events), "\n")
+	stop := slices.Index(records, "stop")
+
+	if stop < 0 {
+		t.Fatalf("successful deploy did not stop the previous writer:\n%s", events)
 	}
 
-	if !strings.Contains(afterStop, "infra-up "+valkeyRedeployImageID+"\n") {
-		t.Fatalf("infra startup did not consume the inspected immutable image:\n%s", events)
+	beforeStop, afterStop := records[:stop], records[stop+1:]
+
+	for _, preflight := range []string{
+		"valkey-id " + candidate,
+		"valkey-platform " + valkeyRedeployImageID,
+		"tls-runtime", "tls-migration", "worker-profile",
+	} {
+		if !slices.Contains(beforeStop, preflight) {
+			t.Fatalf("preflight %q did not finish before stopping the bot:\n%s", preflight, events)
+		}
+	}
+
+	for _, mutation := range []string{"infra-up " + valkeyRedeployImageID, "roles", "pg-contract", "migration", "bot-up"} {
+		if slices.Contains(beforeStop, mutation) || !slices.Contains(afterStop, mutation) {
+			t.Fatalf("mutation %q must occur only after preflight and writer stop:\n%s", mutation, events)
+		}
 	}
 }
 
@@ -168,6 +186,7 @@ func valkeyRedeployCommand(t *testing.T, root string, tc valkeyRedeployCase, rea
 		"FIXTURE_VALKEY_REF=" + candidate,
 		"FIXTURE_VALKEY_ID=" + valkeyRedeployImageID,
 		"FIXTURE_PLATFORM=" + cmp.Or(tc.platform, "linux/amd64"),
+		"FIXTURE_TLS_FAILURE=" + tc.tlsFailure,
 	}
 	if tc.shellImage != "" {
 		cmd.Env = append(cmd.Env, "VALKEY_IMAGE="+tc.shellImage)
@@ -195,9 +214,9 @@ func assertValkeyRedeployRejected(t *testing.T, tc valkeyRedeployCase, candidate
 		t.Fatalf("error = %v, want %q\n%s\nevents:\n%s", err, tc.wantError, output, events)
 	}
 
-	for _, mutation := range []string{"stop\n", "infra-up ", "roles\n", "pg-contract\n", "migration\n", "bot-up\n"} {
-		if strings.Contains(events, mutation) {
-			t.Fatalf("rejected candidate caused mutation %q:\n%s", mutation, events)
+	for event := range strings.SplitSeq(strings.TrimSpace(events), "\n") {
+		if slices.Contains([]string{"stop", "roles", "pg-contract", "migration", "bot-up"}, event) || strings.HasPrefix(event, "infra-up ") {
+			t.Fatalf("rejected candidate caused mutation %q:\n%s", event, events)
 		}
 	}
 
@@ -225,6 +244,12 @@ if [[ "$1" == compose ]]; then
     'ps -q bot-chatbotgo') printf '%s\n' bot-container ;;
     'ps') : ;;
     'run --rm --no-deps --entrypoint /app/chat-bot bot-chatbotgo --check-worker-profile') event worker-profile ;;
+	'run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo --check-database-transport runtime')
+	  event tls-runtime
+	  if [[ "${FIXTURE_TLS_FAILURE:-}" == runtime ]]; then echo 'runtime TLS rejected' >&2; exit 1; fi ;;
+	'--profile tools run --rm --no-deps -e DATABASE_MIGRATION_URL -e DATABASE_MIGRATION_URL_FILE db-migrate-chatbotgo --check-database-transport migration')
+	  event tls-migration
+	  if [[ "${FIXTURE_TLS_FAILURE:-}" == migration ]]; then echo 'migration TLS rejected' >&2; exit 1; fi ;;
     'stop bot-chatbotgo') event stop ;;
     'up -d valkey postgres')
       rendered="$("$REAL_DOCKER" compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$compose_file" config --images valkey)"

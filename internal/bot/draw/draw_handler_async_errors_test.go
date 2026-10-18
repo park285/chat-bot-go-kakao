@@ -576,7 +576,7 @@ func TestHandleDrawImage_UsesTenMinuteGenerationTimeout(t *testing.T) {
 func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	h := newDrawHandlerHarness(t)
-	releaseDraw, ok := h.acquireUserLock(t.Context(), meta, types.LockScopeDraw, drawImageTimeout+lockSlack)
+	releaseDraw, ok := h.acquireUserLock(t.Context(), meta, types.LockScopeDraw, h.ctrl.Deps.JobTimeout+lockSlack)
 	require.True(t, ok)
 
 	defer releaseDraw()

@@ -24,6 +24,10 @@ func newCommandPool(opts *Options) (managedTaskQueue, error) {
 }
 
 func newDrawPool(opts *Options) (managedTaskQueue, error) {
+	if !opts.DrawEnabled {
+		return nil, nil //nolint:nilnil // 비활성 draw는 executor와 admission 큐를 만들지 않는다.
+	}
+
 	pool, err := workerpool.NewManagedPool(workerpool.ManagedConfig{
 		Workers:             opts.DrawWorkers,
 		QueueSize:           opts.DrawQueueSize,

@@ -20,7 +20,7 @@ func TestOpenQuotaPoolRejectsMissingDatabaseURL(t *testing.T) {
 func TestOpenQuotaPoolRejectsInvalidDatabaseURL(t *testing.T) {
 	t.Parallel()
 
-	pool, err := openQuotaPool(t.Context(), "://invalid", &config.Config{}, slog.New(slog.DiscardHandler))
+	pool, err := openQuotaPool(t.Context(), "://invalid", &config.Config{DatabaseQuotaMaxOpenConns: 2}, slog.New(slog.DiscardHandler))
 	if pool != nil || err == nil {
 		t.Fatalf("openQuotaPool() = (%v, %v), want nil parse error", pool, err)
 	}

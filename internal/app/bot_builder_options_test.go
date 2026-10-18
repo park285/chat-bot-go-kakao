@@ -28,6 +28,7 @@ func TestBuildAsyncOptions_MapsConfig(t *testing.T) {
 	cfg := &config.Config{
 		CommandWorkers:   9,
 		CommandQueueSize: 13,
+		DrawEnabled:      true,
 		DrawWorkers:      4,
 		DrawQueueSize:    17,
 	}
@@ -40,6 +41,10 @@ func TestBuildAsyncOptions_MapsConfig(t *testing.T) {
 
 	if got.CommandQueueSize != cfg.CommandQueueSize {
 		t.Errorf("CommandQueueSize = %d, want %d", got.CommandQueueSize, cfg.CommandQueueSize)
+	}
+
+	if !got.DrawEnabled {
+		t.Fatal("enabled draw profile was disabled by option mapping")
 	}
 
 	if got.DrawWorkers != cfg.DrawWorkers {

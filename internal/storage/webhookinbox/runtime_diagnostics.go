@@ -52,11 +52,14 @@ type Diagnostics struct {
 	DeadReasons map[DeadReason]uint64
 	DeadRows    int
 	// UnresolvedDeadRows는 종결 메타데이터가 없는 dead 잔량이며 DeadRows에서 제외하지 않는다.
-	UnresolvedDeadRows int
-	OldestRetryAge     time.Duration
-	OldestDeadAge      time.Duration
+	UnresolvedDeadRows     int
+	OldestRetryAge         time.Duration
+	OldestDeadAge          time.Duration
+	LocalBufferedDepth     int
+	OldestLocalBufferedAge time.Duration
 }
 
+// Snapshot의 queue와 in-flight는 로컬 executor만 표현한다. 공유 DB 표본과 합산하지 않는다.
 func (r *Runtime) Snapshot() workerpool.ManagedSnapshot {
 	if r == nil || r.pool == nil {
 		return workerpool.ManagedSnapshot{Outcomes: map[workerpool.JobOutcome]uint64{}}
@@ -65,20 +68,11 @@ func (r *Runtime) Snapshot() workerpool.ManagedSnapshot {
 	snapshot := r.pool.Snapshot()
 	r.snapshotMu.RLock()
 
-	backlog := r.backlog
 	outcomes := maps.Clone(r.outcomes)
 
 	r.snapshotMu.RUnlock()
 
-	snapshot.QueueDepth += backlog.Pending
-
-	snapshot.InFlight = max(snapshot.InFlight, backlog.Processing)
-
 	snapshot.Outcomes = outcomes
-
-	if backlog.OldestAge > snapshot.OldestQueueAge {
-		snapshot.OldestQueueAge = backlog.OldestAge
-	}
 
 	return snapshot
 }
@@ -91,14 +85,36 @@ func (r *Runtime) Diagnostics() Diagnostics {
 	r.snapshotMu.RLock()
 	defer r.snapshotMu.RUnlock()
 
-	return Diagnostics{
-		Transitions:        maps.Clone(r.transitions),
-		DeadReasons:        maps.Clone(r.deadReasons),
-		DeadRows:           r.backlog.Dead,
-		UnresolvedDeadRows: r.backlog.UnresolvedDead,
-		OldestRetryAge:     r.backlog.OldestRetryAge,
-		OldestDeadAge:      r.backlog.OldestDeadAge,
+	var oldest time.Time
+
+	for _, eligibleAt := range r.buffered {
+		if oldest.IsZero() || eligibleAt.Before(oldest) {
+			oldest = eligibleAt
+		}
 	}
+
+	var age time.Duration
+
+	if !oldest.IsZero() {
+		age = max(time.Since(oldest), 0)
+	}
+
+	return Diagnostics{
+		Transitions:            maps.Clone(r.transitions),
+		DeadReasons:            maps.Clone(r.deadReasons),
+		DeadRows:               r.backlog.Dead,
+		UnresolvedDeadRows:     r.backlog.UnresolvedDead,
+		OldestRetryAge:         r.backlog.OldestRetryAge,
+		OldestDeadAge:          r.backlog.OldestDeadAge,
+		LocalBufferedDepth:     len(r.buffered),
+		OldestLocalBufferedAge: age,
+	}
+}
+
+func (r *Runtime) removeBuffered(id int64) {
+	r.snapshotMu.Lock()
+	delete(r.buffered, id)
+	r.snapshotMu.Unlock()
 }
 
 func (r *Runtime) recordFinalize(outcome workerpool.JobOutcome, transition Transition, err error) {
@@ -118,7 +134,7 @@ func (r *Runtime) recordFinalize(outcome workerpool.JobOutcome, transition Trans
 
 	if err != nil {
 		switch outcome {
-		case workerpool.JobOutcomeSuccess, workerpool.JobOutcomeTimeout, workerpool.JobOutcomeCanceled, workerpool.JobOutcomePanic, JobOutcomeUnknown:
+		case workerpool.JobOutcomeSuccess, workerpool.JobOutcomeTimeout, workerpool.JobOutcomeCanceled, workerpool.JobOutcomePanic, JobOutcomeFailed, JobOutcomePermanentFailure, JobOutcomeUnknown:
 			r.workerTotals.RecordAttempt(workercontract.AttemptOutcomeUnknown)
 		case workerpool.JobOutcomeRejected, workerpool.JobOutcomeStale, workerpool.JobOutcomeShutdown:
 		}
@@ -129,6 +145,8 @@ func (r *Runtime) recordFinalize(outcome workerpool.JobOutcome, transition Trans
 	switch outcome {
 	case workerpool.JobOutcomeSuccess:
 		r.workerTotals.RecordAttempt(workercontract.AttemptSuccess)
+	case JobOutcomeFailed, JobOutcomePermanentFailure:
+		r.workerTotals.RecordAttempt(workercontract.AttemptFailed)
 	case workerpool.JobOutcomeTimeout:
 		r.workerTotals.RecordAttempt(workercontract.AttemptTimeout)
 	case workerpool.JobOutcomeCanceled:
@@ -138,7 +156,9 @@ func (r *Runtime) recordFinalize(outcome workerpool.JobOutcome, transition Trans
 	case JobOutcomeUnknown:
 		r.workerTotals.RecordAttempt(workercontract.AttemptOutcomeUnknown)
 	case workerpool.JobOutcomeStale:
-		r.workerTotals.RecordDiscard(workercontract.DiscardStale)
+		if transition.Kind == TransitionStale {
+			r.workerTotals.RecordDiscard(workercontract.DiscardStale)
+		}
 	case workerpool.JobOutcomeShutdown:
 		r.workerTotals.RecordDiscard(workercontract.DiscardShutdown)
 	case workerpool.JobOutcomeRejected:
@@ -155,6 +175,10 @@ func (r *Runtime) recordTransition(transition Transition, err error) {
 	defer r.snapshotMu.Unlock()
 
 	r.recordTransitionLocked(kind, transition.DeadReason)
+
+	if err == nil && transition.Kind == TransitionStale {
+		r.workerTotals.RecordDiscard(workercontract.DiscardStale)
+	}
 }
 
 func (r *Runtime) recordTransitionLocked(kind TransitionKind, reason DeadReason) {
@@ -238,6 +262,9 @@ func (r *Runtime) recordRecovery(recovery RecoveryResult, source string) {
 
 	if recovery.Stale > 0 {
 		r.transitions[TransitionStale] += uint64(recovery.Stale)
+		for range recovery.Stale {
+			r.workerTotals.RecordDiscard(workercontract.DiscardStale)
+		}
 	}
 }
 
@@ -275,9 +302,6 @@ func (r *Runtime) refreshActiveBacklogIfDue(ctx context.Context, now time.Time) 
 
 	r.snapshotMu.Lock()
 
-	r.backlog.Pending = snapshot.Pending
-	r.backlog.Processing = snapshot.Processing
-	r.backlog.OldestAge = snapshot.OldestAge
 	r.backlog.OldestRetryAge = snapshot.OldestRetryAge
 	r.snapshotMu.Unlock()
 }

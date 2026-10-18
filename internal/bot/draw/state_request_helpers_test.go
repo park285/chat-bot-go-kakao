@@ -62,7 +62,7 @@ func (r *drawTestRuntime) AcquireUserLock(context.Context, *types.MessageContext
 }
 
 func (r *drawTestRuntime) ImageLockTimeout() time.Duration {
-	return drawImageTimeout
+	return time.Minute
 }
 
 func (r *drawTestRuntime) RejectIfBanned(*types.MessageContext) bool {

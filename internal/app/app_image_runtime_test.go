@@ -21,7 +21,7 @@ import (
 func TestBuildImageRuntime_FailsWhenQuotaDBMissing(t *testing.T) {
 	t.Parallel()
 
-	cfg := newBotHTTPTransportConfig(repoFilePaths{})
+	cfg, client := newCLIProxyImageRuntimeTestSetup("http://proxy.example/v1")
 
 	cfg.ImageQuotaDaily = 5
 
@@ -30,7 +30,7 @@ func TestBuildImageRuntime_FailsWhenQuotaDBMissing(t *testing.T) {
 	_, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
-	}, nil)
+	}, client)
 	if err == nil {
 		t.Fatal("buildImageRuntime() error = nil, want error for missing quota database")
 	}
@@ -73,13 +73,13 @@ func TestBuildImageRuntime_UsesInMemoryCoordinationStores(t *testing.T) {
 	valkeyEnv := newTestValkeyClient(t)
 	t.Cleanup(valkeyEnv.cleanup)
 
-	cfg := newBotHTTPTransportConfig(repoFilePaths{})
+	cfg, client := newCLIProxyImageRuntimeTestSetup("http://proxy.example/v1")
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:          cfg,
 		Logger:       slog.New(slog.DiscardHandler),
 		ValkeyClient: valkeyEnv.client,
-	}, nil)
+	}, client)
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
 	}
@@ -134,23 +134,44 @@ func TestBuildImageRuntime_UsesConfiguredCLIProxyImageCreator(t *testing.T) {
 	}
 }
 
-func TestBuildImageRuntime_DisablesImageCreator(t *testing.T) {
+func TestBuildImageRuntime_RequiresImageCreator(t *testing.T) {
 	t.Parallel()
 
-	cfg, client := newCLIProxyImageRuntimeTestSetup("http://proxy.example/v1")
+	cfg, _ := newCLIProxyImageRuntimeTestSetup("http://proxy.example/v1")
 
-	cfg.ImageGenerationEnabled = false
-
-	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
+	_, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.DiscardHandler),
+	}, nil)
+	if err == nil || !strings.Contains(err.Error(), "CLIProxy Responses provider") {
+		t.Fatalf("buildImageRuntime() error = %v, want missing image provider rejection", err)
+	}
+}
+
+func TestBuildImageRuntime_DisabledDrawAllowsDeepSeekWithoutImageBackend(t *testing.T) {
+	t.Parallel()
+
+	cfg, _ := newCLIProxyImageRuntimeTestSetup("http://proxy.example/v1")
+
+	cfg.DrawEnabled = false
+	cfg.CLIProxyProvider = "deepseek_chat_completions"
+	cfg.ImageQuotaDaily = 50
+
+	client := newCLIProxyImageRuntimeTestClient(cfg)
+
+	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
+		Cfg: cfg, Logger: slog.New(slog.DiscardHandler),
 	}, client)
 	if err != nil {
-		t.Fatalf("buildImageRuntime() error = %v", err)
+		t.Fatalf("disabled draw requires image backend or quota storage: %v", err)
 	}
 
-	if runtime.ImageCreator != nil {
-		t.Fatalf("ImageCreator = %T, want nil when image generation is disabled", runtime.ImageCreator)
+	if runtime.ImageCreator != nil || runtime.QuotaEnforcer != nil {
+		t.Fatal("disabled draw constructed image generation or quota admission")
+	}
+
+	if runtime.ObservedStore == nil || runtime.UserLocker == nil {
+		t.Fatal("disabling draw removed shared image context or user coordination")
 	}
 }
 

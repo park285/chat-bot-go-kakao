@@ -79,7 +79,7 @@ func runWorkerProfileCheck() int {
 		return 1
 	}
 
-	encoded, err := jsonv2.Marshal(cfg.WorkerProfile.IdentitySummary(), jsontext.WithIndent("  "))
+	encoded, err := jsonv2.Marshal(cfg.WorkerProfile.Loaded.IdentitySummary(), jsontext.WithIndent("  "))
 	if err != nil {
 		slog.Error("worker_profile_check_encode_failed", slog.Any("error", err))
 

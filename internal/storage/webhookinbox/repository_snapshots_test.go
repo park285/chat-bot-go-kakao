@@ -83,8 +83,17 @@ func TestRepositoryReadySnapshotUsesClaimDueAndOrderingPredicate(t *testing.T) {
 		t.Fatalf("ReadReadySnapshot() error = %v", err)
 	}
 
-	if snapshot.Depth != 3 || snapshot.OldestAge < 2*time.Minute {
-		t.Fatalf("ReadReadySnapshot() = %#v, want three claimable rows and oldest age >= 2m", snapshot)
+	if snapshot.Depth != 3 || snapshot.OldestAge < 0 || snapshot.OldestAge > 5*time.Second {
+		t.Fatalf("ReadReadySnapshot() = %#v, want three newly eligible rows without historical admission age", snapshot)
+	}
+
+	active, err := repo.ReadActiveBacklogSnapshot(t.Context())
+	if err != nil {
+		t.Fatalf("ReadActiveBacklogSnapshot() error = %v", err)
+	}
+
+	if active.Pending != 5 || active.Processing != 0 || active.OldestAge < time.Hour {
+		t.Fatalf("active backlog = %#v, want all five pending rows including blocked and future work", active)
 	}
 }
 

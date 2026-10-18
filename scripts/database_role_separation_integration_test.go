@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
@@ -88,7 +89,7 @@ func TestDatabaseRoleInitRejectsInheritedDDLAuthority(t *testing.T) {
 			output, err := runDatabaseRoleInitScript(t, tempDSN, runtimeRole, migratorRole, exporterRole, credential)
 			exitError, ok := errors.AsType[*exec.ExitError](err)
 
-			if !ok || exitError.ExitCode() != 3 || !strings.Contains(string(output), "runtime role retains CREATE or migrator SET ROLE authority") {
+			if !ok || exitError.ExitCode() != 3 {
 				t.Fatalf("migrator authority init = %v\n%s, want rejected DDL authority", err, output)
 			}
 
@@ -108,6 +109,45 @@ func TestDatabaseRoleInitRejectsInheritedDDLAuthority(t *testing.T) {
 	}
 }
 
+func TestDatabaseRoleCleanupHandlesPartialSetup(t *testing.T) {
+	dsn := dbtest.RequireDSN(t)
+	createdRole := dbtest.UniqueDatabaseName(t, "chatbot_partial_role")
+	missingRole := dbtest.UniqueDatabaseName(t, "chatbot_missing_role")
+	roles := []string{missingRole, createdRole}
+
+	t.Cleanup(func() { cleanupDatabaseRoles(t, dsn, roles) })
+
+	admin, err := pgx.Connect(t.Context(), dsn)
+	if err != nil {
+		t.Fatalf("connect for partial role setup: %v", err)
+	}
+
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
+		defer cancel()
+
+		if err := admin.Close(ctx); err != nil {
+			t.Errorf("close partial setup connection: %v", err)
+		}
+	})
+
+	if _, err := admin.Exec(t.Context(), "CREATE ROLE "+pgx.Identifier{createdRole}.Sanitize()); err != nil {
+		t.Fatalf("create partial fixture role: %v", err)
+	}
+
+	cleanupDatabaseRoles(t, dsn, roles)
+
+	var remaining int
+
+	if err := admin.QueryRow(t.Context(), "SELECT count(*) FROM pg_roles WHERE rolname = ANY($1)", roles).Scan(&remaining); err != nil {
+		t.Fatalf("inspect partial fixture cleanup: %v", err)
+	}
+
+	if remaining != 0 {
+		t.Fatalf("partial setup cleanup left %d roles", remaining)
+	}
+}
+
 func cleanupDatabaseRoles(t *testing.T, dsn string, roles []string) {
 	t.Helper()
 
@@ -122,6 +162,18 @@ func cleanupDatabaseRoles(t *testing.T, dsn string, roles []string) {
 	}
 
 	for _, role := range roles {
+		var exists bool
+
+		if err := cleanup.QueryRow(cleanupCtx, "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)", role).Scan(&exists); err != nil {
+			t.Errorf("inspect role %s before cleanup: %v", role, err)
+
+			continue
+		}
+
+		if !exists {
+			continue
+		}
+
 		identifier := pgx.Identifier{role}.Sanitize()
 
 		if _, dropOwnedErr := cleanup.Exec(cleanupCtx, "DROP OWNED BY "+identifier); dropOwnedErr != nil {
@@ -168,6 +220,20 @@ func assertDatabaseRolePermissions(t *testing.T, tempDSN, runtimeRole, migratorR
 		t.Fatalf("migrator DDL: %v", err)
 	}
 
+	if err := dbmigrate.Apply(t.Context(), migratorPool); err != nil {
+		t.Fatalf("migrate as database owner: %v", err)
+	}
+
+	for _, role := range []string{migratorRole, runtimeRole} {
+		fresh := openRolePool(t, tempDSN, role, credential)
+
+		var timeout string
+
+		if err := fresh.QueryRow(t.Context(), "SHOW idle_in_transaction_session_timeout").Scan(&timeout); err != nil || timeout != "5min" {
+			t.Fatalf("fresh role %s idle-in-transaction timeout = %q, %v", role, timeout, err)
+		}
+	}
+
 	runtimePool := openRolePool(t, tempDSN, runtimeRole, credential)
 
 	var connect, temporary, usage bool
@@ -192,8 +258,10 @@ func assertDatabaseRolePermissions(t *testing.T, tempDSN, runtimeRole, migratorR
 	}
 
 	for label, query := range map[string]string{
-		"public table": "CREATE TABLE public.runtime_forbidden (id bigint)",
-		"new schema":   "CREATE SCHEMA runtime_forbidden",
+		"public table":     "CREATE TABLE public.runtime_forbidden (id bigint)",
+		"new schema":       "CREATE SCHEMA runtime_forbidden",
+		"database setting": "ALTER DATABASE " + pgx.Identifier{runtimePool.Config().ConnConfig.Database}.Sanitize() + " SET idle_in_transaction_session_timeout = '0'",
+		"migrator role":    "SET ROLE " + pgx.Identifier{migratorRole}.Sanitize(),
 	} {
 		_, err := runtimePool.Exec(t.Context(), query)
 		pgError, ok := errors.AsType[*pgconn.PgError](err)

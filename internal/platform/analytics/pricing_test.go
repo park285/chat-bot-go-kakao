@@ -197,3 +197,37 @@ func TestWindowBounds(t *testing.T) {
 		t.Fatal("unbounded period accepted")
 	}
 }
+
+func TestLatestTokenPriceUsesEffectiveWindowRegardlessOfOrder(t *testing.T) {
+	first := time.Date(2026, time.September, 1, 0, 0, 0, 0, time.UTC)
+	next := first.Add(24 * time.Hour)
+	prices := []tokenPrice{
+		{Model: testLunaModel, Since: next, Version: "new"},
+		{Model: testSolModel, Since: next, Version: "other"},
+		{Model: testLunaModel, Since: first, Version: "old"},
+	}
+
+	for _, tc := range []struct {
+		at   time.Time
+		want string
+	}{
+		{first.Add(-time.Nanosecond), ""},
+		{first, "old"},
+		{next.Add(-time.Nanosecond), "old"},
+		{next, "new"},
+		{next.Add(time.Hour), "new"},
+	} {
+		price := latestTokenPrice(prices, testLunaModel, tc.at)
+		if tc.want == "" {
+			if price != nil {
+				t.Fatal("price applied before first effective date")
+			}
+		} else if price == nil || price.Version != tc.want {
+			t.Fatalf("price at %s = %+v, want %s", tc.at, price, tc.want)
+		}
+	}
+
+	if price := latestTokenPrice(prices, "unknown", next); price != nil {
+		t.Fatal("another model's price selected")
+	}
+}

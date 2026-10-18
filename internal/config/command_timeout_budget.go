@@ -1,72 +1,6 @@
 package config
 
-import (
-	"fmt"
-	"time"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
-)
-
-func calculateCommandAskTimeoutBudget(streamTimeout, cleanupTimeout, groundingTimeout time.Duration) (workerbudget.AskTimeoutBudget, error) {
-	budget, err := workerbudget.CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout, groundingTimeout)
-	if err != nil {
-		return workerbudget.AskTimeoutBudget{}, fmt.Errorf("calculate command ask timeout budget: %w", err)
-	}
-
-	return budget, nil
-}
-
-func minimumCommandAskJobTimeout(streamTimeout, cleanupTimeout, groundingTimeout time.Duration) time.Duration {
-	budget, err := workerbudget.CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout, groundingTimeout)
-	if err != nil {
-		return 0
-	}
-
-	return budget.Minimum
-}
-
-func validateCommandAskTimeout(askTimeout, streamTimeout, cleanupTimeout, groundingTimeout time.Duration) error {
-	if err := workerbudget.ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout, groundingTimeout); err != nil {
-		return fmt.Errorf("validate command ask timeout: %w", err)
-	}
-
-	return nil
-}
-
-func calculateCommandImageTimeoutBudget(visionTimeout time.Duration) (workerbudget.ImageTimeoutBudget, error) {
-	budget, err := workerbudget.CalculateImageTimeoutBudget(
-		workerbudget.MaxReferencedImageCount,
-		workerbudget.ReferencedImageDownloadTimeout,
-		visionTimeout,
-	)
-	if err != nil {
-		return workerbudget.ImageTimeoutBudget{}, fmt.Errorf("calculate command image timeout budget: %w", err)
-	}
-
-	return budget, nil
-}
-
-func minimumCommandImageJobTimeout(visionTimeout time.Duration) time.Duration {
-	budget, err := calculateCommandImageTimeoutBudget(visionTimeout)
-	if err != nil {
-		return 0
-	}
-
-	return budget.Minimum
-}
-
-func validateCommandImageTimeout(imageTimeout, visionTimeout time.Duration) error {
-	if err := workerbudget.ValidateImageTimeout(
-		imageTimeout,
-		workerbudget.MaxReferencedImageCount,
-		workerbudget.ReferencedImageDownloadTimeout,
-		visionTimeout,
-	); err != nil {
-		return fmt.Errorf("validate command image timeout: %w", err)
-	}
-
-	return nil
-}
+import "github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 
 func (c *Config) validateCommandTimeoutBudget() []string {
 	if c == nil {
@@ -93,19 +27,10 @@ func (c *Config) validateCommandTimeoutBudget() []string {
 	}
 
 	if c.CommandImageJobTimeout != 0 {
-		if err := validateCommandImageTimeout(c.CommandImageJobTimeout, c.ImageVisionTimeout); err != nil {
+		if err := workerbudget.ValidateImageTimeout(c.CommandImageJobTimeout, workerbudget.MaxReferencedImageCount, workerbudget.ReferencedImageDownloadTimeout, c.ImageVisionTimeout); err != nil {
 			problems = append(problems, err.Error())
 		}
 	}
 
 	return problems
-}
-
-func durationMillisecondsCeil(value time.Duration) int {
-	milliseconds, err := workerbudget.MillisecondsCeil("duration", value)
-	if err != nil {
-		return 0
-	}
-
-	return milliseconds
 }

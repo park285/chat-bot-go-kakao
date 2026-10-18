@@ -221,12 +221,18 @@ func newServiceImageDeps(opts *Options) (serviceImageDeps, error) {
 		}
 	}
 
+	var creator draw.ImageCreator
+
+	if opts.DrawEnabled {
+		creator = opts.ImageCreator
+	}
+
 	return serviceImageDeps{
 		imageGen:       opts.ImageGen,
 		observedImages: opts.ObservedImageStore,
 		mediaAssembler: mediaAssembler,
 		drawStates:     opts.DrawStateStore,
-		imageCreator:   opts.ImageCreator,
+		imageCreator:   creator,
 		imageReplier:   opts.ImageReplier,
 		quotaEnforcer:  opts.QuotaEnforcer,
 	}, nil

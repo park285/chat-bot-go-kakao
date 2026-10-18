@@ -11,7 +11,7 @@ require (
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/openai/openai-go/v3 v3.78.0
 	github.com/park285/iris-client-go/v3 v3.1.0
-	github.com/park285/shared-go/v2 v2.13.0
+	github.com/park285/shared-go/v2 v2.14.0
 	github.com/quic-go/quic-go v0.64.0
 	github.com/stretchr/testify v1.12.1
 	github.com/valkey-io/valkey-go v1.0.79
@@ -56,6 +56,7 @@ require (
 	github.com/tidwall/match v1.2.0 // indirect
 	github.com/tidwall/pretty v1.2.2 // indirect
 	github.com/tidwall/sjson v1.2.5 // indirect
+	github.com/xdg-go/stringprep v1.0.4 // indirect
 	github.com/ymw0407/jamo v1.0.0 // indirect
 	github.com/yuin/goldmark/v2 v2.1.6 // indirect
 	github.com/yuin/gopher-lua v1.1.2 // indirect

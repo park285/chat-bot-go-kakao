@@ -9,12 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
@@ -81,11 +83,26 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 		opt(h)
 	}
 
+	identity, err := workercontract.KnownIdentity("chatbotgo", "bot")
+	require.NoError(t, err)
+
+	profile, err := workercontract.LoadProfileFile("../../config/testdata/stack-worker-profile.json", identity)
+	require.NoError(t, err)
+
+	policy := profile.Profile.Workers[config.WorkerDraw]
+	jobTimeout, fixed := policy.Executor.AttemptTimeout.FixedDuration()
+	require.True(t, fixed)
+
+	maxQueueAge, fixed := policy.Queue.MaxAge.FixedDuration()
+	require.True(t, fixed)
+
 	h.ctrl = Controller{Deps: Deps{
 		Runtime:        drawRuntimeStub{h},
 		Operations:     &testDrawOperations{runtime: drawRuntimeStub{h}},
 		QuotaLimit:     5,
-		AskLockTimeout: drawImageTimeout,
+		AskLockTimeout: jobTimeout,
+		JobTimeout:     jobTimeout,
+		MaxQueueAge:    maxQueueAge,
 
 		Sessions:     &drawTestSessionStore{},
 		ImageCreator: h.imageCreator,

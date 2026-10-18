@@ -2,7 +2,6 @@ package analytics
 
 import (
 	"context"
-	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
@@ -105,7 +105,7 @@ func TestPruneDeletesOneOldestBatchIntegration(t *testing.T) {
 			}
 
 			defer func() {
-				if rollbackErr := locker.Rollback(context.WithoutCancel(t.Context())); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+				if rollbackErr := pgxdb.Rollback(t.Context(), locker); rollbackErr != nil {
 					t.Errorf("rollback locking transaction: %v", rollbackErr)
 				}
 			}()
@@ -122,7 +122,7 @@ func TestPruneDeletesOneOldestBatchIntegration(t *testing.T) {
 			want := append([]string{old[0]}, old[1001:]...)
 			assertPruneRemaining(t, pool, want)
 
-			if err = locker.Rollback(t.Context()); err != nil {
+			if err = pgxdb.Rollback(t.Context(), locker); err != nil {
 				t.Fatal(err)
 			}
 

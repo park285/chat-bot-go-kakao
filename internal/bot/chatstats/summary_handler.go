@@ -12,6 +12,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
@@ -90,7 +91,7 @@ func (c Controller) enqueueChatSummary(ctx context.Context, meta *types.MessageC
 	}
 	job := workerpool.JobSpec{
 		Context:     ctx,
-		Kind:        "summary",
+		Kind:        config.WorkerSummary,
 		Timeout:     c.summaryJobTimeout(),
 		MaxQueueAge: c.Deps.MaxQueueAge,
 		Run: func(jobCtx context.Context) {

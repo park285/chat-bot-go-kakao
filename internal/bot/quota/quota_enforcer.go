@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
+
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
@@ -126,7 +128,7 @@ func (e *Enforcer) Release(ctx context.Context, userID string, usedDate time.Tim
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), workerbudget.QuotaReleaseTimeout)
 	defer cancel()
 
-	if err := e.repo.Release(releaseCtx, userID, usedDate); err != nil {
+	if err := e.repo.Release(pgxdb.WithControlAcquire(releaseCtx), userID, usedDate); err != nil {
 		if e.logger != nil {
 			e.logger.LogAttrs(releaseCtx, slog.LevelWarn, "quota_release_failed",
 				slog.String("user_id", userID),

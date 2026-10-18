@@ -96,6 +96,7 @@ type AsyncOptions struct {
 	ChatSummaryCleanupTimeout      time.Duration
 	ChatSummaryFinalizeConcurrency int
 	ChatSummaryFinalizeCapacity    int
+	DrawEnabled                    bool
 	DrawWorkers                    int
 	DrawQueueSize                  int
 	DrawJobTimeout                 time.Duration
@@ -146,19 +147,12 @@ func withDefaultOptions(opts *Options) *Options {
 	opts.AIUsageWriteTimeout = positiveDuration(opts.AIUsageWriteTimeout, 2*time.Second)
 	opts.AIUsagePruneTimeout = positiveDuration(opts.AIUsagePruneTimeout, 5*time.Second)
 	opts.AIUsageRetentionDays = positiveInt(opts.AIUsageRetentionDays, 30)
-	applyCommandTimeoutDefaults(opts)
 
 	if opts.AnswerRenderer == nil {
 		opts.AnswerRenderer = func(input string) string { return input }
 	}
 
 	return opts
-}
-
-func applyCommandTimeoutDefaults(opts *Options) {
-	if opts.StreamGenerationTimeout == 0 {
-		opts.StreamGenerationTimeout = 3 * time.Minute
-	}
 }
 
 func validateServiceOptions(opts *Options) error {
@@ -216,13 +210,16 @@ func validateWorkerOptions(opts *Options) error {
 		"command max queue age":   opts.CommandMaxQueueAge,
 		"command cleanup timeout": opts.CommandCleanupTimeout,
 		"command stock timeout":   opts.CommandStockJobTimeout,
-		"draw job timeout":        opts.DrawJobTimeout,
-		"draw max queue age":      opts.DrawMaxQueueAge,
-		"draw cleanup timeout":    opts.DrawCleanupTimeout,
 		"summary job timeout":     opts.ChatSummaryJobTimeout,
 		"summary max queue age":   opts.ChatSummaryMaxQueueAge,
 		"summary cleanup timeout": opts.ChatSummaryCleanupTimeout,
 	}
+	if opts.DrawEnabled {
+		positiveDurations["draw job timeout"] = opts.DrawJobTimeout
+		positiveDurations["draw max queue age"] = opts.DrawMaxQueueAge
+		positiveDurations["draw cleanup timeout"] = opts.DrawCleanupTimeout
+	}
+
 	for name, value := range positiveDurations {
 		if value <= 0 {
 			return fmt.Errorf("%s must be positive", name)

@@ -1,0 +1,139 @@
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
+	"math/big"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestValidateDatabaseTransport(t *testing.T) {
+	ca := transportTestCA(t)
+	root := url.PathEscape(ca)
+	base := "postgres://chatbot_runtime@postgres:5432/chatbot?"
+
+	for _, tc := range []struct {
+		name string
+		dsn  string
+		want bool
+	}{
+		{"verified URI", base + "sslmode=verify-full&sslrootcert=" + root, true},
+		{"normalized mode", base + "sslmode=%20VERIFY-FULL%20&sslrootcert=" + root, true},
+		{"quoted keyword", "host=postgres port=5432 user=chatbot_migrator password='credential-canary \\' quoted' sslmode='verify-full' sslrootcert='" + ca + "'", true},
+		{"raw semicolon password", "postgres://chatbot_runtime:credential;canary@postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + root, true},
+		{"disabled", base + "sslmode=disable", false},
+		{"prefer fallback", base + "sslmode=prefer&sslrootcert=" + root, false},
+		{"allow fallback", base + "sslmode=allow&sslrootcert=" + root, false},
+		{"encryption only", base + "sslmode=require&sslrootcert=" + root, false},
+		{"CA without hostname", base + "sslmode=verify-ca&sslrootcert=" + root, false},
+		{"missing CA", base + "sslmode=verify-full", false},
+		{"unreadable CA", base + "sslmode=verify-full&sslrootcert=/missing/credential-canary", false},
+		{"missing mode", base + "application_name=sslmode%3Dverify-full&sslrootcert=" + root, false},
+		{"duplicate mode", base + "sslmode=verify-full&sslmode=disable&sslrootcert=" + root, false},
+		{"multi host", "postgres://chatbot_runtime@postgres:5432,other:5432/chatbot?sslmode=verify-full&sslrootcert=" + root, false},
+		{"duplicate host fallback", "postgres://chatbot_runtime@postgres:5432,postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + root, false},
+		{"wrong endpoint", "host=other port=5432 sslmode=verify-full sslrootcert='" + ca + "'", false},
+		{"wrong port", "host=postgres port=5433 sslmode=verify-full sslrootcert='" + ca + "'", false},
+		{"malformed credential", "postgres://credential-canary%zz@postgres:5432/chatbot?sslmode=verify-full", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("PGSSLROOTCERT", "")
+			t.Setenv("PGSSLMODE", "")
+
+			err := validateDatabaseTransport(tc.dsn)
+			if (err == nil) != tc.want {
+				t.Fatalf("accepted=%t, want %t; error=%v", err == nil, tc.want, err)
+			}
+
+			if err != nil && (strings.Contains(err.Error(), "credential-canary") || strings.Contains(err.Error(), ca)) {
+				t.Fatal("transport error disclosed credential or CA path")
+			}
+		})
+	}
+}
+
+func TestCheckDatabaseTransportSelectsOnlyOwnedCredential(t *testing.T) {
+	ca := transportTestCA(t)
+	dsn := "host=postgres port=5432 user=chatbot_migrator sslmode=verify-full sslrootcert='" + ca + "'"
+	t.Setenv("DATABASE_URL", dsn)
+	t.Setenv("DATABASE_URL_FILE", "")
+	t.Setenv("DATABASE_MIGRATION_URL", "")
+	t.Setenv("DATABASE_MIGRATION_URL_FILE", filepath.Join(t.TempDir(), "missing"))
+
+	if err := checkDatabaseTransport("runtime"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := checkDatabaseTransport("migration"); err == nil {
+		t.Fatal("missing migrator credential accepted")
+	}
+
+	secret := filepath.Join(t.TempDir(), "migration-dsn")
+	if err := os.WriteFile(secret, []byte(dsn), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("DATABASE_MIGRATION_URL_FILE", secret)
+
+	if err := checkDatabaseTransport("migration"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 런타임과 migrator 설정 로더 모두 inline 값을 파일보다 우선합니다.
+	t.Setenv("DATABASE_MIGRATION_URL", "host=postgres port=5432 sslmode=disable")
+
+	if err := checkDatabaseTransport("migration"); err == nil {
+		t.Fatal("insecure selected inline credential accepted despite valid file")
+	}
+
+	t.Setenv("DATABASE_MIGRATION_URL", dsn)
+	t.Setenv("DATABASE_MIGRATION_URL_FILE", filepath.Join(t.TempDir(), "missing"))
+
+	if err := checkDatabaseTransport("migration"); err != nil {
+		t.Fatalf("valid selected inline credential rejected: %v", err)
+	}
+
+	t.Setenv("DATABASE_URL", "host=postgres port=5432 sslmode=disable")
+
+	if err := checkDatabaseTransport("runtime"); err == nil {
+		t.Fatal("runtime selector used valid migrator credential instead of insecure runtime credential")
+	}
+
+	if err := checkDatabaseTransport("other"); err == nil {
+		t.Fatal("unknown selector accepted")
+	}
+}
+
+func transportTestCA(t *testing.T) string {
+	t.Helper()
+
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	certificate := &x509.Certificate{
+		SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
+	}
+
+	der, err := x509.CreateCertificate(rand.Reader, certificate, certificate, public, private)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	path := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	return path
+}

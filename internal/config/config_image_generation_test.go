@@ -7,7 +7,6 @@ import (
 
 func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 	setLoadTestEnv(t)
-	t.Setenv("IMAGE_GENERATION_ENABLED", "")
 	t.Setenv("IMAGE_GENERATION_MODEL", "")
 	t.Setenv("IMAGE_EDIT_MODEL", "")
 	t.Setenv("IMAGE_GENERATION_SIZE", "")
@@ -20,10 +19,6 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
-	}
-
-	if !cfg.ImageGenerationEnabled {
-		t.Fatal("ImageGenerationEnabled = false, want true")
 	}
 
 	if cfg.ImageGenerationModel != "gpt-5.6-terra" {
@@ -57,7 +52,6 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 
 func TestLoadCustomImageGenerationSettings(t *testing.T) {
 	setLoadTestEnv(t)
-	t.Setenv("IMAGE_GENERATION_ENABLED", "false")
 	t.Setenv("IMAGE_GENERATION_MODEL", "gpt-image-orchestrator")
 	t.Setenv("IMAGE_EDIT_MODEL", "gpt-image-custom")
 	t.Setenv("IMAGE_GENERATION_SIZE", "1536x1024")
@@ -70,10 +64,6 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
-	}
-
-	if cfg.ImageGenerationEnabled {
-		t.Fatal("ImageGenerationEnabled = true, want false")
 	}
 
 	if cfg.ImageGenerationModel != "gpt-image-orchestrator" {
@@ -105,31 +95,39 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 	}
 }
 
-func TestValidateBotRejectsInvalidImageGroundingTimeouts(t *testing.T) {
+func TestValidateBotImageGroundingTimeoutBoundaries(t *testing.T) {
 	t.Parallel()
 
-	cfg := newValidSplitBotConfig()
+	for _, tc := range []struct {
+		name      string
+		grounding time.Duration
+		header    time.Duration
+		wantError bool
+	}{
+		{name: "within draw budget", grounding: 5 * time.Minute, header: 4 * time.Minute},
+		{name: "equal header and grounding budgets", grounding: 5 * time.Minute, header: 5 * time.Minute},
+		{name: "equal grounding and draw budgets", grounding: 10 * time.Minute, header: 5 * time.Minute},
+		{name: "header exceeds grounding", grounding: 5 * time.Minute, header: 5*time.Minute + time.Nanosecond, wantError: true},
+		{name: "grounding exceeds draw", grounding: 10*time.Minute + time.Nanosecond, header: 5 * time.Minute, wantError: true},
+		{name: "zero grounding", header: time.Minute, wantError: true},
+		{name: "negative grounding", grounding: -time.Second, header: time.Minute, wantError: true},
+		{name: "zero header", grounding: 5 * time.Minute, wantError: true},
+		{name: "negative header", grounding: 5 * time.Minute, header: -time.Second, wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	cfg.ImageGenerationEnabled = true
-	cfg.ImageGenerationModel = DefaultImageGenerationModel
-	cfg.ImageEditModel = DefaultImageEditModel
-	cfg.ImageGenerationSize = DefaultImageGenerationSize
-	cfg.ImageGenerationQuality = DefaultImageGenerationQuality
-	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
-	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
-	cfg.ImageGroundingTimeout = 5 * time.Minute
-	cfg.ImageGroundingHeaderTimeout = 6 * time.Minute
+			cfg := newValidSplitBotConfig()
 
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT must be <= IMAGE_GENERATION_GROUNDING_TIMEOUT",
-	)
+			cfg.DrawJobTimeout = 10 * time.Minute
+			cfg.ImageGroundingTimeout = tc.grounding
+			cfg.ImageGroundingHeaderTimeout = tc.header
 
-	cfg.ImageGroundingHeaderTimeout = 4 * time.Minute
-	cfg.DrawJobTimeout = 4 * time.Minute
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IMAGE_GENERATION_GROUNDING_TIMEOUT must be <= draw_pool.job_timeout_ms",
-	)
+			if err := cfg.ValidateBot(); (err != nil) != tc.wantError {
+				t.Fatalf("ValidateBot() = %v, want error %t", err, tc.wantError)
+			}
+		})
+	}
 }
 
 func TestValidateBotRequiresImageGenerationModelWhenEnabled(t *testing.T) {
@@ -137,7 +135,6 @@ func TestValidateBotRequiresImageGenerationModelWhenEnabled(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageGenerationEnabled = true
 	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = ""
 	cfg.ImageGenerationSize = DefaultImageGenerationSize
@@ -153,7 +150,6 @@ func TestValidateBotRequiresImageEditModelWhenEnabled(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageGenerationEnabled = true
 	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageEditModel = ""
@@ -170,7 +166,6 @@ func TestValidateBotRejectsInvalidImageGenerationSize(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageGenerationEnabled = true
 	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageGenerationSize = "1025x1536"
@@ -187,7 +182,6 @@ func TestValidateBotRequiresImageGenerationSizeWhenEnabled(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageGenerationEnabled = true
 	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageGenerationSize = ""
@@ -204,7 +198,6 @@ func TestValidateBotRejectsInvalidImageGenerationModeration(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageGenerationEnabled = true
 	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageGenerationSize = DefaultImageGenerationSize
@@ -223,7 +216,6 @@ func TestValidateBotAllowsImageGenerationSizeAuto(t *testing.T) {
 
 	cfg.DatabaseURL = testPostgresURL
 	cfg.ImageQuotaDaily = 50
-	cfg.ImageGenerationEnabled = true
 	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageEditModel = DefaultImageEditModel
@@ -236,29 +228,11 @@ func TestValidateBotAllowsImageGenerationSizeAuto(t *testing.T) {
 	}
 }
 
-func TestValidateBotSkipsImageSettingsWhenGenerationDisabled(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.DatabaseURL = testPostgresURL
-	cfg.ImageGenerationEnabled = false
-	cfg.ImageGenerationModel = ""
-	cfg.ImageGenerationSize = "invalid"
-	cfg.ImageGenerationQuality = "invalid"
-	cfg.ImageGenerationModeration = "invalid"
-
-	if err := cfg.ValidateBot(); err != nil {
-		t.Fatalf("ValidateBot() error = %v", err)
-	}
-}
-
 func TestValidateBotRejectsInvalidImageGenerationQuality(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageGenerationEnabled = true
 	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageEditModel = DefaultImageEditModel
@@ -274,7 +248,6 @@ func TestValidateBotRequiresForcedImageGrounding(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageGenerationEnabled = true
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageEditModel = DefaultImageEditModel
 	cfg.ImageGenerationSize = DefaultImageGenerationSize

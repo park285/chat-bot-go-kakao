@@ -1,8 +1,6 @@
 package webhookinbox
 
 import (
-	"context"
-	"errors"
 	"log/slog"
 	"os"
 	"testing"
@@ -10,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
@@ -182,7 +181,7 @@ func beginDeadResolution(t *testing.T, db *pgxpool.Pool) pgx.Tx {
 func rollbackDeadResolution(t *testing.T, tx pgx.Tx) {
 	t.Helper()
 
-	if err := tx.Rollback(context.WithoutCancel(t.Context())); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+	if err := pgxdb.Rollback(t.Context(), tx); err != nil {
 		t.Errorf("rollback resolution transaction: %v", err)
 	}
 }

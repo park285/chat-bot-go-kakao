@@ -588,6 +588,14 @@ func applyValidCLIProxyRuntimeConfig(cfg *Config) {
 	cfg.ImageVisionMinBudget = 30 * time.Second
 	cfg.ImageGroundingTimeout = DefaultImageGroundingTimeout
 	cfg.ImageGroundingHeaderTimeout = DefaultImageGroundingHeaderTimeout
+	cfg.DrawEnabled = true
+	cfg.ImageGenerationModel = DefaultImageGenerationModel
+	cfg.ImageEditModel = DefaultImageEditModel
+	cfg.ImageGenerationSize = DefaultImageGenerationSize
+	cfg.ImageGenerationQuality = DefaultImageGenerationQuality
+	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
+	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
+	cfg.ImageQuotaDaily = 50
 	cfg.CLIProxyDialTimeout = 3 * time.Second
 	cfg.CLIProxyResponseHeaderTimeout = 5 * time.Second
 	cfg.CLIProxyIdleConnTimeout = 90 * time.Second

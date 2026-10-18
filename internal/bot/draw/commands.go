@@ -17,9 +17,7 @@ import (
 )
 
 const (
-	drawImageTimeout           = 10 * time.Minute
 	drawImageRefreshAfterEdits = 4
-	drawMaxQueueAge            = 30 * time.Second
 	lockSlack                  = 15 * time.Second
 )
 
@@ -160,8 +158,8 @@ func (s Controller) enqueueDrawJob(
 	job := workerpool.JobSpec{
 		Context:     ctx,
 		Kind:        drawJobKind(jobRequest),
-		Timeout:     s.drawJobTimeout(),
-		MaxQueueAge: s.drawMaxQueueAge(),
+		Timeout:     s.Deps.JobTimeout,
+		MaxQueueAge: s.Deps.MaxQueueAge,
 		Run: func(jobCtx context.Context) {
 			s.executeDrawJob(jobCtx, jobMeta, promptText, jobRequest, acceptedMessageKey, observeAccepted, state)
 		},
@@ -301,22 +299,6 @@ func drawJobKind(request drawGenerationRequest) string {
 	}
 
 	return "draw.generate"
-}
-
-func (s Controller) drawJobTimeout() time.Duration {
-	if s.Deps.JobTimeout > 0 {
-		return s.Deps.JobTimeout
-	}
-
-	return drawImageTimeout
-}
-
-func (s Controller) drawMaxQueueAge() time.Duration {
-	if s.Deps.MaxQueueAge > 0 {
-		return s.Deps.MaxQueueAge
-	}
-
-	return drawMaxQueueAge
 }
 
 func logDrawQueueFull(logger *slog.Logger, meta *types.MessageContext) {

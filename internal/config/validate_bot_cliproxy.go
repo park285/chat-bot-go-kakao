@@ -38,11 +38,6 @@ func (c *Config) validateBotCLIProxy() []string {
 	problems = appendPositiveDuration(problems, int64(c.StreamNotifyFirstDelay), "STREAM_NOTIFY_FIRST_DELAY must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.StreamNotifySecondDelay), "STREAM_NOTIFY_SECOND_DELAY must be > 0")
 
-	minimumAskTimeout := minimumCommandAskJobTimeout(c.CLIProxyStreamTimeout, c.CommandCleanupTimeout, c.webSearchGroundingBudget())
-	if c.CommandAskJobTimeout > 0 && minimumAskTimeout > 0 && c.CommandAskJobTimeout < minimumAskTimeout {
-		problems = append(problems, "command.ask_timeout_ms must be >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms (+ WEB_SEARCH_GROUNDING_TIMEOUT when search uses a separate grounding request)")
-	}
-
 	if c.StreamNotifySecondDelay > 0 && c.StreamNotifyFirstDelay > 0 && c.StreamNotifySecondDelay <= c.StreamNotifyFirstDelay {
 		problems = append(problems, "STREAM_NOTIFY_SECOND_DELAY must be greater than STREAM_NOTIFY_FIRST_DELAY")
 	}

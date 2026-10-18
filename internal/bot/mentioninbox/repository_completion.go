@@ -16,7 +16,7 @@ func (repository *PostgresRepository) CompleteClaim(ctx context.Context, claimID
 		return fmt.Errorf("initialize mention digest completion: %w", err)
 	}
 
-	defer pgxdb.RollbackDeferred(context.WithoutCancel(ctx), tx, &err)
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
 	itemCount, changed, err := completeClaimTransaction(ctx, tx, canonicalClaimID, completedAt.UTC())
 	if err != nil {

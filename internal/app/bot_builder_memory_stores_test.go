@@ -3,21 +3,20 @@ package app
 import (
 	"reflect"
 	"testing"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
 func TestAppOwnsIndependentMemoryBackends(t *testing.T) {
 	t.Parallel()
 
-	input := &botBuildInput{Cfg: &config.Config{}}
+	cfg, client := newCLIProxyImageRuntimeTestSetup("http://proxy.example/v1")
+	input := &botBuildInput{Cfg: cfg}
 
-	first, err := buildImageRuntime(t.Context(), input, nil)
+	first, err := buildImageRuntime(t.Context(), input, client)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	second, err := buildImageRuntime(t.Context(), input, nil)
+	second, err := buildImageRuntime(t.Context(), input, client)
 	if err != nil {
 		t.Fatal(err)
 	}

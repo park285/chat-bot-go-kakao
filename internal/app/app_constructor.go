@@ -94,6 +94,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 func startAppBackgroundLoops(ctx context.Context, app *App, cfg *config.Config, bundle botInitBundle, valkeyClient valkey.Client, logger *slog.Logger, metrics *observability.Metrics) {
 	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, valkeyClient, logger, metrics)
 	app.startReadyCacheWarmer(ctx)
+	app.startValkeySampler(ctx)
 }
 
 func newApp(
@@ -132,6 +133,7 @@ func newApp(
 		metadataPool:   metadataPool,
 	}
 	bindInboxDiagnostics(metrics, webhookInbox.Diagnostics)
+	metrics.SetDatabasePools(metadataPool, quotaPool)
 
 	return app
 }

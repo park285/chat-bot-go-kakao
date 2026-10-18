@@ -77,7 +77,6 @@ type CLIProxyConfig struct {
 }
 
 type ImageConfig struct {
-	ImageGenerationEnabled      bool
 	ImageGenerationModel        string
 	ImageEditModel              string
 	ImageGenerationSize         string
@@ -95,6 +94,7 @@ type ImageConfig struct {
 	ImageVisionModel            string
 	CommandWorkers              int
 	CommandQueueSize            int
+	DrawEnabled                 bool // worker profile의 draw.executor.enabled에서만 적용한다.
 	DrawWorkers                 int
 	DrawQueueSize               int
 }

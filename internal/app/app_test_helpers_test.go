@@ -243,6 +243,7 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 		CLIProxyAPIKey:            "proxy-key",
 		CLIProxyModel:             "gpt-test",
 		CLIProxyTimeout:           5 * time.Second,
+		CLIProxyStreamTimeout:     3 * time.Minute,
 
 		CLIProxyDialTimeout:           time.Second,
 		CLIProxyResponseHeaderTimeout: 2 * time.Second,

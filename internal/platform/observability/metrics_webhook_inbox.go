@@ -15,9 +15,11 @@ type InboxDiagnostics struct {
 	DeadReasons map[string]uint64
 	DeadRows    int
 	// UnresolvedDeadRows는 보존된 dead 행 중 운영상 종결되지 않은 행 수다.
-	UnresolvedDeadRows int
-	OldestRetryAge     time.Duration
-	OldestDeadAge      time.Duration
+	UnresolvedDeadRows     int
+	OldestRetryAge         time.Duration
+	OldestDeadAge          time.Duration
+	LocalBufferedDepth     int
+	OldestLocalBufferedAge time.Duration
 }
 
 const permanentLabel = "permanent"
@@ -109,6 +111,16 @@ func writeInboxTransitionCounters(w io.Writer, diagnostics InboxDiagnostics) boo
 
 func writeInboxBacklogGauges(w io.Writer, diagnostics InboxDiagnostics) bool {
 	return obsmetrics.WriteGauge(
+		w,
+		"chat_bot_worker_inbox_local_buffer_depth",
+		"Locally claimed webhook inbox items waiting for handler start, excluding running attempts. Not additive with the independently sampled shared eligible depth.",
+		strconv.Itoa(diagnostics.LocalBufferedDepth),
+	) && obsmetrics.WriteGauge(
+		w,
+		"chat_bot_worker_inbox_local_buffer_oldest_age_seconds",
+		"Seconds since claim eligibility of the oldest locally buffered webhook inbox item, excluding running attempts.",
+		strconv.FormatFloat(diagnostics.OldestLocalBufferedAge.Seconds(), 'g', -1, 64),
+	) && obsmetrics.WriteGauge(
 		w,
 		"chat_bot_worker_inbox_dead_rows",
 		"Current durable webhook inbox rows retained in the dead state.",

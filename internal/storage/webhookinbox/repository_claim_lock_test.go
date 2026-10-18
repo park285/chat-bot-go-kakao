@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
+	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
 )
 
 func TestRepositoryClaimSkipsLockedHeadWithoutOvertaking(t *testing.T) {
@@ -42,7 +44,7 @@ func TestRepositoryClaimSkipsLockedHeadWithoutOvertaking(t *testing.T) {
 		t.Fatalf("claim while locked: %#v, %v; want only independent partition", claimed, err)
 	}
 
-	if err := tx.Rollback(t.Context()); err != nil {
+	if err := pgxdb.Rollback(t.Context(), tx); err != nil {
 		t.Fatalf("release head lock: %v", err)
 	}
 
@@ -81,10 +83,71 @@ func TestRepositoryCanceledClaimDoesNotSpendAttempt(t *testing.T) {
 func rollbackClaimSQLTest(t *testing.T, tx pgx.Tx) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
+	if err := pgxdb.Rollback(t.Context(), tx); err != nil {
+		t.Errorf("rollback claim SQL test: %v", err)
+	}
+}
+
+func TestRepositoryCanceledTransitionRollsBackAndReusesConnection(t *testing.T) {
+	_, db := newTestRepository(t)
+
+	pool, err := pgxdb.OpenPoolDSN(t.Context(), db.Config().ConnString(), pgxdb.Options{
+		Pool: pgxdb.PoolConfig{MaxConns: 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(pool.Close)
+
+	repo, err := NewRepository(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	if err := tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
-		t.Errorf("rollback claim SQL test: %v", err)
+	var originalPID uint32
+
+	wantErr := errors.New("transition failed after cancellation")
+
+	err = repo.inTransaction(ctx, func(tx pgx.Tx, _ *pgstore.Store) error {
+		originalPID = tx.Conn().PgConn().PID()
+		if _, execErr := tx.Exec(ctx, `CREATE TEMP TABLE rollback_probe (id integer) ON COMMIT PRESERVE ROWS`); execErr != nil {
+			return execErr
+		}
+
+		cancel()
+
+		return wantErr
+	})
+
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("transition error=%v, want original failure", err)
+	}
+
+	conn, err := pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+
+	if got := conn.Conn().PgConn().PID(); got != originalPID {
+		t.Fatalf("backend=%d, want original backend %d", got, originalPID)
+	}
+
+	if got := conn.Conn().PgConn().TxStatus(); got != 'I' {
+		t.Fatalf("transaction status=%q, want idle", got)
+	}
+
+	var rolledBack bool
+
+	if err := conn.QueryRow(t.Context(), `SELECT to_regclass('pg_temp.rollback_probe') IS NULL`).Scan(&rolledBack); err != nil {
+		t.Fatal(err)
+	}
+
+	if !rolledBack {
+		t.Fatal("canceled transition left its table behind")
 	}
 }

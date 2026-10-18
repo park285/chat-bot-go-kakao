@@ -40,7 +40,7 @@ func TestValidateBotRejectsZeroQuotaMaxOpenConns(t *testing.T) {
 	cfg.DatabaseQuotaMaxOpenConns = 0
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 1",
+		"DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 2",
 	)
 }
 
@@ -65,6 +65,26 @@ func TestValidateBotRejectsZeroQuotaConnsWhenDatabaseConfigured(t *testing.T) {
 	cfg.DatabaseQuotaMaxOpenConns = 0
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 1",
+		"DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 2",
 	)
+}
+
+func TestValidateBotRequiresControlReserveInBothPools(t *testing.T) {
+	t.Parallel()
+
+	for _, maximum := range []int{1, 2, 4, 8} {
+		cfg := newValidConfig()
+
+		cfg.DatabaseMaxOpenConns = maximum
+		cfg.DatabaseQuotaMaxOpenConns = maximum
+
+		if maximum == 1 {
+			assertErrorContainsAll(t, cfg.ValidateBot(),
+				"DATABASE_MAX_OPEN_CONNS must be >= 2",
+				"DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 2",
+			)
+		} else if err := cfg.ValidateBot(); err != nil {
+			t.Fatalf("ValidateBot() with max=%d: %v", maximum, err)
+		}
+	}
 }

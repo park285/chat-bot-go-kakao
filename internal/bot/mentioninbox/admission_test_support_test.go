@@ -1,16 +1,14 @@
 package mentioninbox_test
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
@@ -46,7 +44,7 @@ func applyAdmission(t *testing.T, pool *pgxpool.Pool, recorder *mentioninbox.Adm
 	}
 
 	defer func() {
-		if rollbackErr := tx.Rollback(context.WithoutCancel(t.Context())); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+		if rollbackErr := pgxdb.Rollback(t.Context(), tx); rollbackErr != nil {
 			t.Errorf("Rollback() error = %v", rollbackErr)
 		}
 	}()
@@ -208,7 +206,7 @@ func admitConcurrentReturns(
 			}
 
 			defer func() {
-				if rollbackErr := tx.Rollback(context.WithoutCancel(t.Context())); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+				if rollbackErr := pgxdb.Rollback(t.Context(), tx); rollbackErr != nil {
 					errorsCh <- rollbackErr
 				}
 			}()

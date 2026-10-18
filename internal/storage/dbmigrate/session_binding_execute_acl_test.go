@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 	sharedmigrate "github.com/park285/shared-go/v2/pkg/dbmigrate"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
@@ -258,7 +259,7 @@ func runAsRole(t *testing.T, pool *pgxpool.Pool, role string, fn func(pgx.Tx) er
 	}
 
 	defer func() {
-		if rollbackErr := tx.Rollback(context.WithoutCancel(ctx)); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+		if rollbackErr := pgxdb.Rollback(ctx, tx); rollbackErr != nil {
 			t.Errorf("rollback transaction as %s: %v", role, rollbackErr)
 		}
 	}()

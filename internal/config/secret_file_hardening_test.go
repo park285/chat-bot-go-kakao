@@ -293,7 +293,7 @@ func TestSharedSecretInlineEnvWinsOverRejectedFileWhenAccepted(t *testing.T) {
 	}
 }
 
-func TestSharedStorageKeepsValkeyDefaultWithoutSecretFile(t *testing.T) {
+func TestSharedStorageRequiresExplicitValkeyEndpoint(t *testing.T) {
 	t.Setenv("VALKEY_URL", "")
 	t.Setenv("VALKEY_URL_FILE", "")
 
@@ -302,8 +302,8 @@ func TestSharedStorageKeepsValkeyDefaultWithoutSecretFile(t *testing.T) {
 		t.Fatalf("applySharedStorageEnvConfig() error = %v", err)
 	}
 
-	if cfg.ValkeyURL != "redis://127.0.0.1:6379/0" {
-		t.Fatalf("ValkeyURL = %q, want preserved default", cfg.ValkeyURL)
+	if cfg.ValkeyURL != "" {
+		t.Fatalf("ValkeyURL = %q, want no implicit endpoint", cfg.ValkeyURL)
 	}
 }
 

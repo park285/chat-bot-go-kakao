@@ -161,7 +161,7 @@ func TestRuntimeClaimsOnlyAvailableManagedQueueCapacity(t *testing.T) {
 	}
 }
 
-func TestRuntimeSnapshotIncludesDurableProcessingClaims(t *testing.T) {
+func TestRuntimeSnapshotDoesNotCountDurableProcessingAsLocalAttempts(t *testing.T) {
 	store := newFakeStore()
 
 	store.backlog = BacklogSnapshot{Pending: 4, Processing: 3, OldestAge: time.Minute}
@@ -176,13 +176,19 @@ func TestRuntimeSnapshotIncludesDurableProcessingClaims(t *testing.T) {
 	deadline := time.Now().Add(time.Second)
 
 	for {
+		shared := runtime.WorkerQueueSnapshot()
 		snapshot := runtime.Snapshot()
-		if snapshot.QueueDepth == 4 && snapshot.InFlight == 3 && snapshot.OldestQueueAge >= time.Minute {
+
+		if shared.Depth != nil && *shared.Depth == 4 {
+			if snapshot.QueueDepth != 0 || snapshot.InFlight != 0 || snapshot.OldestQueueAge != 0 {
+				t.Fatalf("durable backlog was merged into local executor: %#v", snapshot)
+			}
+
 			return
 		}
 
 		if time.Now().After(deadline) {
-			t.Fatalf("Snapshot() = %#v, want durable pending=4 processing=3", snapshot)
+			t.Fatalf("shared snapshot = %#v, want independently sampled pending=4", shared)
 		}
 
 		time.Sleep(time.Millisecond)

@@ -36,6 +36,33 @@ func TestWriterPreservesParentDeadlineValuesAndReleasesChild(t *testing.T) {
 	require.NoError(t, parent.Err())
 }
 
+func TestWriterManagedMetadataSharesRemainingAppendBudget(t *testing.T) {
+	t.Parallel()
+
+	parent := context.WithValue(t.Context(), writerContextKey{}, writerKey)
+	appender := &recordingAppender{}
+	metadata := &recordingMetadata{}
+	staged := writerStagedReply()
+
+	staged.ActiveSessionID = writerSession
+
+	writer := New(appender, metadata, nil, nil, time.Second)
+
+	require.True(t, writer.FinalizeStaged(parent, staged, writerPrompt))
+	require.Len(t, appender.contexts, 1)
+	require.Len(t, metadata.contexts, 1)
+
+	appendDeadline, appendBounded := appender.contexts[0].Deadline()
+	metadataDeadline, metadataBounded := metadata.contexts[0].Deadline()
+
+	require.True(t, appendBounded)
+	require.True(t, metadataBounded)
+	require.Equal(t, appendDeadline, metadataDeadline)
+	require.Equal(t, writerKey, metadata.contexts[0].Value(writerContextKey{}))
+	require.ErrorIs(t, metadata.contexts[0].Err(), context.Canceled)
+	require.NoError(t, parent.Err())
+}
+
 func TestWriterNonpositiveTimeoutDoesNotCancelParent(t *testing.T) {
 	t.Parallel()
 

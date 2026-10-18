@@ -10,6 +10,7 @@ import (
 	"github.com/park285/iris-client-go/v3/webhook"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -43,7 +44,7 @@ func TestEnqueueCommandJobQueueFullLogsWarnAndCountsMetric(t *testing.T) {
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
-	ok := enqueueCommandJob(t.Context(), svc, "ask", meta, nil, func(context.Context, *types.MessageContext) {})
+	ok := enqueueCommandJob(t.Context(), svc, string(parse.CommandAsk), meta, nil, func(context.Context, *types.MessageContext) {})
 	if ok {
 		t.Fatal("enqueueCommandJob() = true, want false")
 	}
@@ -62,7 +63,7 @@ func TestEnqueueCommandJobQueueFullLogsWarnAndCountsMetric(t *testing.T) {
 		t.Fatalf("level = %#v, want WARN", entry["level"])
 	}
 
-	if entry["command_kind"] != "ask" {
+	if entry["command_kind"] != string(parse.CommandAsk) {
 		t.Fatalf("command_kind = %#v, want ask", entry["command_kind"])
 	}
 

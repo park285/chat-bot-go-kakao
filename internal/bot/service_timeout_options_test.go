@@ -10,8 +10,8 @@ func TestWithDefaultOptionsDoesNotDeriveWorkerBudgets(t *testing.T) {
 	t.Parallel()
 
 	got := withDefaultOptions(&Options{})
-	if got.StreamGenerationTimeout != 3*time.Minute {
-		t.Fatalf("StreamGenerationTimeout = %v, want 3m", got.StreamGenerationTimeout)
+	if got.StreamGenerationTimeout != 0 {
+		t.Fatalf("StreamGenerationTimeout = %v, want explicit configuration required", got.StreamGenerationTimeout)
 	}
 
 	if got.CommandCleanupTimeout != 0 {

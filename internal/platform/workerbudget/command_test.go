@@ -137,30 +137,6 @@ func TestCalculateImageTimeoutBudgetRejectsInvalidAndOverflowInputs(t *testing.T
 	}
 }
 
-func TestDurationMillisecondConversions(t *testing.T) {
-	t.Parallel()
-
-	duration, err := DurationFromMilliseconds("timeout", 615000)
-	if err != nil || duration != 615*time.Second {
-		t.Fatalf("DurationFromMilliseconds() = %v, %v, want 615s, nil", duration, err)
-	}
-
-	milliseconds, err := MillisecondsCeil("timeout", time.Second+time.Nanosecond)
-	if err != nil || milliseconds != 1001 {
-		t.Fatalf("MillisecondsCeil() = %d, %v, want 1001, nil", milliseconds, err)
-	}
-
-	for _, value := range []int{0, -1} {
-		if _, err := DurationFromMilliseconds("timeout", value); err == nil {
-			t.Fatalf("DurationFromMilliseconds(%d) error = nil", value)
-		}
-	}
-
-	if _, err := MillisecondsCeil("timeout", 0); err == nil {
-		t.Fatal("MillisecondsCeil(0) error = nil")
-	}
-}
-
 func TestCalculateAskTimeoutBudgetAllocationBudget(t *testing.T) {
 	allocations := testing.AllocsPerRun(1000, func() {
 		budget, err := CalculateAskTimeoutBudget(600*time.Second, 15*time.Second, 0)

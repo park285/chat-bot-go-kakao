@@ -1,7 +1,6 @@
 package webhookinbox
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -10,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
 
@@ -53,6 +53,10 @@ func TestRuntimeDrawStaleClaimUsesDurableEvidence(t *testing.T) {
 	if got := runtime.Diagnostics().DeadReasons[DeadReasonUnknown]; got != 1 {
 		t.Fatalf("unknown transition count=%d, want 1", got)
 	}
+
+	if got := runtime.WorkerTotalsSnapshot().Discarded.Stale; got != 0 {
+		t.Fatalf("unknown recovery credited %d stale discards", got)
+	}
 }
 
 func TestDrawPendingStaleSweepUsesDurableEvidence(t *testing.T) {
@@ -72,6 +76,10 @@ func TestDrawPendingStaleSweepUsesDurableEvidence(t *testing.T) {
 	diagnostics := runtime.Diagnostics()
 	if diagnostics.DeadReasons[DeadReasonUnknown] != 1 || diagnostics.Transitions[TransitionStale] != 0 {
 		t.Fatalf("sweep diagnostics=%+v, want unknown rather than stale", diagnostics)
+	}
+
+	if got := runtime.WorkerTotalsSnapshot().Discarded.Stale; got != 0 {
+		t.Fatalf("unknown sweep credited %d stale discards", got)
 	}
 
 	assertDrawRecoveryState(t, db, "manual_review", "outcome_unknown")
@@ -138,10 +146,7 @@ func beginDrawRecoveryTransaction(t *testing.T, db *pgxpool.Pool) pgx.Tx {
 	}
 
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
-		defer cancel()
-
-		if rollbackErr := tx.Rollback(ctx); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+		if rollbackErr := pgxdb.Rollback(t.Context(), tx); rollbackErr != nil {
 			t.Errorf("rollback draw recovery transaction: %v", rollbackErr)
 		}
 	})

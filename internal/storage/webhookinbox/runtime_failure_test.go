@@ -1,11 +1,14 @@
 package webhookinbox
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/shared-go/v2/pkg/workercontract"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRuntimePanickedJobIsRetried(t *testing.T) {
@@ -85,5 +88,85 @@ func TestRuntimeRejectsMissingDependencies(t *testing.T) {
 
 	if err := runtime.AdmitMessage(t.Context(), &webhook.Message{}); !errors.Is(err, store.admitErr) {
 		t.Fatalf("AdmitMessage() error = %v, want wrapped store error", err)
+	}
+}
+
+type processingFailureHandler func(context.Context)
+
+func (h processingFailureHandler) HandleMessage(ctx context.Context, _ *webhook.Message) {
+	h(ctx)
+}
+
+func TestRuntimeReportedFailuresCountAfterSettlement(t *testing.T) {
+	cases := []struct {
+		name       string
+		report     func(context.Context)
+		transition TransitionKind
+		status     string
+	}{
+		{name: "retryable", report: ReportProcessingFailure, transition: TransitionRetry, status: "retry"},
+		{name: "permanent", report: ReportProcessingPermanentFailure, transition: TransitionDead, status: "dead"},
+	}
+
+	for _, tc := range cases {
+		for _, settlement := range []string{"settled", "claim-lost"} {
+			t.Run(tc.name+"/"+settlement, func(t *testing.T) {
+				repo, db := newTestRepository(t)
+				admitTransitionRows(t, repo, "reported-failure")
+
+				handled := make(chan error, 1)
+				handler := processingFailureHandler(func(ctx context.Context) {
+					tc.report(ctx)
+
+					var err error
+
+					if settlement == "claim-lost" {
+						_, err = db.Exec(ctx, `UPDATE iris_webhook_inbox
+							SET claim_token='ffffffff-ffff-ffff-ffff-ffffffffffff'
+							WHERE message_id='message:reported-failure'`)
+					}
+
+					handled <- err
+				})
+				cfg := testRuntimeConfig()
+
+				cfg.JobTimeout = 2 * time.Second
+				cfg.MaxQueueAge = time.Minute
+				cfg.ProcessingLease = 2 * time.Minute
+				cfg.CleanupTimeout = time.Second
+				cfg.RetryBaseDelay = time.Hour
+
+				runtime, err := NewRuntime(t.Context(), repo, handler, cfg)
+				require.NoError(t, err)
+				t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
+
+				select {
+				case err := <-handled:
+					require.NoError(t, err)
+				case <-time.After(5 * time.Second):
+					t.Fatal("reported failure handler did not run")
+				}
+
+				wantTransition := tc.transition
+				wantStatus := tc.status
+				want := workercontract.WorkerTotals{}
+
+				want.Attempts.Failed = 1
+
+				if settlement == "claim-lost" {
+					wantTransition = TransitionClaimLost
+					wantStatus = "processing"
+					want.Attempts.Failed = 0
+					want.Attempts.OutcomeUnknown = 1
+				}
+
+				require.Eventually(t, func() bool {
+					return runtime.Diagnostics().Transitions[wantTransition] == 1
+				}, 5*time.Second, time.Millisecond)
+				closeRuntimeForTest(t, runtime)
+				assertInboxStatusCount(t, db, wantStatus, 1)
+				require.Equal(t, want, runtime.WorkerTotalsSnapshot())
+			})
+		}
 	}
 }

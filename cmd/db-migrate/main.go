@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 	sharedmigrate "github.com/park285/shared-go/v2/pkg/dbmigrate"
 	"github.com/park285/shared-go/v2/pkg/envutil"
 
@@ -37,6 +38,20 @@ type dbMigrateRuntimeConfig struct {
 }
 
 func main() {
+	if len(os.Args) > 1 {
+		if len(os.Args) != 3 || os.Args[1] != "--check-database-transport" {
+			log.Print("usage: db-migrate [--check-database-transport runtime|migration]")
+			os.Exit(1)
+		}
+
+		if err := checkDatabaseTransport(os.Args[2]); err != nil {
+			log.Print(err)
+			os.Exit(1)
+		}
+
+		return
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	if err := run(ctx); err != nil {
 		log.Print(err)
@@ -65,7 +80,12 @@ func run(ctx context.Context) (err error) {
 		return errors.New("DATABASE_MIGRATION_URL is required for schema migration")
 	}
 
-	conn, err := pgx.Connect(ctx, cfg.DatabaseURL)
+	connConfig, err := pgxdb.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("configure migration session: %w", err)
+	}
+
+	conn, err := pgx.ConnectConfig(ctx, connConfig)
 	if err != nil {
 		return fmt.Errorf("open migration session: %w", err)
 	}

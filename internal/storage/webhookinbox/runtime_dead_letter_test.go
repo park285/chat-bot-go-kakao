@@ -172,6 +172,10 @@ func TestRuntimeCountsBulkStaleSweep(t *testing.T) {
 	runtime := newDeadLetterRuntime(t, store, &recordingHandler{})
 
 	awaitTransition(t, runtime, TransitionStale, 4)
+
+	if got := runtime.WorkerTotalsSnapshot().Discarded.Stale; got != 4 {
+		t.Fatalf("stale discard total=%d, want four swept rows", got)
+	}
 }
 
 func TestRuntimeExposesDeadBacklogWithoutInflatingQueueDepth(t *testing.T) {
@@ -194,8 +198,8 @@ func TestRuntimeExposesDeadBacklogWithoutInflatingQueueDepth(t *testing.T) {
 		diagnostics := runtime.Diagnostics()
 		if diagnostics.DeadRows == 5 && diagnostics.UnresolvedDeadRows == 2 &&
 			diagnostics.OldestDeadAge == 2*time.Hour && diagnostics.OldestRetryAge == 30*time.Second {
-			if depth := runtime.Snapshot().QueueDepth; depth != 2 {
-				t.Fatalf("QueueDepth = %d, want durable pending only", depth)
+			if depth := runtime.Snapshot().QueueDepth; depth != 0 {
+				t.Fatalf("QueueDepth = %d, want only locally buffered work", depth)
 			}
 
 			return

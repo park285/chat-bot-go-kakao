@@ -27,6 +27,7 @@ type Item struct {
 	Message     webhook.Message
 	Attempts    int
 	CreatedAt   time.Time
+	EligibleAt  time.Time
 	Traceparent string
 	ClaimToken  string
 }
@@ -114,7 +115,7 @@ func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message) 
 		return workercontract.AdmissionFailed, fmt.Errorf("begin webhook inbox admission: %w", beginErr)
 	}
 
-	defer pgxdb.RollbackDeferred(context.WithoutCancel(ctx), tx, &err)
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
 	core, coreErr := r.core(tx)
 	if coreErr != nil {

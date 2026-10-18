@@ -10,6 +10,7 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -173,9 +174,9 @@ func TestCommandJobTimeoutUsesPerKindBudget(t *testing.T) {
 		kind string
 		want time.Duration
 	}{
-		{kind: "ask", want: 10*time.Minute + 15*time.Second},
+		{kind: string(parse.CommandAsk), want: 10*time.Minute + 15*time.Second},
 		{kind: string(types.LockScopeImage), want: 135 * time.Second},
-		{kind: "other", want: 45 * time.Second},
+		{kind: "other", want: 0},
 	}
 	for _, test := range tests {
 		if got := commandJobTimeout(svc, test.kind); got != test.want {
@@ -266,7 +267,7 @@ func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 
 	svc.commandPool = pool
 
-	wantCeiling := commandJobTimeout(svc, "ask")
+	wantCeiling := commandJobTimeout(svc, string(parse.CommandAsk))
 
 	type observed struct {
 		deadline time.Time
@@ -279,7 +280,7 @@ func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 
 	enqueuedAt := time.Now()
 
-	ok := enqueueCommandJob(t.Context(), svc, "ask", meta, func() {}, func(jobCtx context.Context, _ *types.MessageContext) {
+	ok := enqueueCommandJob(t.Context(), svc, string(parse.CommandAsk), meta, func() {}, func(jobCtx context.Context, _ *types.MessageContext) {
 		dl, has := jobCtx.Deadline()
 		result <- observed{deadline: dl, ok: has}
 	})
@@ -331,14 +332,14 @@ func TestEnqueueCommandJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
-	if ok := enqueueCommandJob(expired, svc, "ask", meta, func() {}, func(jobCtx context.Context, _ *types.MessageContext) {
+	if ok := enqueueCommandJob(expired, svc, string(parse.CommandAsk), meta, func() {}, func(jobCtx context.Context, _ *types.MessageContext) {
 		dl, has := jobCtx.Deadline()
 		result <- observed{err: jobCtx.Err(), remaining: time.Until(dl), ok: has}
 	}); !ok {
 		t.Fatal("enqueueCommandJob() = false, want true")
 	}
 
-	want := commandJobTimeout(svc, "ask")
+	want := commandJobTimeout(svc, string(parse.CommandAsk))
 
 	select {
 	case got := <-result:

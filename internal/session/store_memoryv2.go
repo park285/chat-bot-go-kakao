@@ -73,7 +73,6 @@ func NewMemoryV2Runtime(client valkey.Client, ttl time.Duration) *MemoryV2Runtim
 		budget:          memoryv2.DefaultBudgetPolicy(),
 		prune:           memoryv2.DefaultPrunePolicy(),
 		ttlSeconds:      int(ttl.Seconds()),
-		compactTimeout:  20 * time.Second,
 		compactInFlight: map[string]struct{}{},
 		compactPending:  map[string]struct{}{},
 	}
@@ -82,6 +81,10 @@ func NewMemoryV2Runtime(client valkey.Client, ttl time.Duration) *MemoryV2Runtim
 func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) error {
 	if s == nil || s.memoryV2 == nil {
 		return nil
+	}
+
+	if opts.PatchTimeout <= 0 || opts.CompactTimeout <= 0 {
+		return errors.New("memoryv2 patch and compaction timeouts must be positive")
 	}
 
 	s.memoryV2.logger = opts.Logger
@@ -93,9 +96,7 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) error {
 
 	s.memoryV2.defaultModel = defaultModel
 
-	timeout := resolveMemoryV2PatchTimeout(opts)
-
-	s.memoryV2.compactTimeout = resolveMemoryV2CompactTimeout(opts, timeout)
+	s.memoryV2.compactTimeout = opts.CompactTimeout
 	if err := s.memoryV2.configureCompactionPool(opts); err != nil {
 		return fmt.Errorf("configure compaction worker pool: %w", err)
 	}
@@ -114,7 +115,7 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) error {
 		memoryv2.NewCompletionAdapter(opts.PatchClient),
 		memoryv2.EmbeddedPromptRenderer{},
 		model,
-		timeout,
+		opts.PatchTimeout,
 		memoryv2.PatchSchemaJSON,
 	)
 

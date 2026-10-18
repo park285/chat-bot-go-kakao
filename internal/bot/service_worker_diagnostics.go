@@ -1,6 +1,10 @@
 package bot
 
-import "github.com/park285/shared-go/v2/pkg/workerpool"
+import (
+	"github.com/park285/shared-go/v2/pkg/workerpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
+)
 
 func (s *serviceAsyncDeps) WorkerPoolSnapshots() map[string]workerpool.ManagedSnapshot {
 	snapshots := make(map[string]workerpool.ManagedSnapshot, 3)
@@ -10,9 +14,9 @@ func (s *serviceAsyncDeps) WorkerPoolSnapshots() map[string]workerpool.ManagedSn
 	}
 
 	for lane, pool := range map[string]managedTaskQueue{
-		"command": s.commandPool,
-		"draw":    s.drawPool,
-		"summary": s.chatSummaryPool,
+		config.WorkerCommand: s.commandPool,
+		config.WorkerDraw:    s.drawPool,
+		config.WorkerSummary: s.chatSummaryPool,
 	} {
 		managed, ok := pool.(*workerpool.ManagedPool)
 		if ok && managed != nil {

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 )
 
 func TestLegacyMetadataThreadUpdateDoesNotWaitOnBindingOwnerLock(t *testing.T) {
@@ -33,7 +33,7 @@ func TestLegacyMetadataThreadUpdateDoesNotWaitOnBindingOwnerLock(t *testing.T) {
 	}
 
 	t.Cleanup(func() {
-		if err := lockTx.Rollback(context.WithoutCancel(t.Context())); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+		if err := pgxdb.Rollback(t.Context(), lockTx); err != nil {
 			t.Errorf("Rollback() error = %v", err)
 		}
 	})

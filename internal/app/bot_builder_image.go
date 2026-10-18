@@ -18,7 +18,7 @@ import (
 func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *cliproxy.Client) (imageRuntime, error) {
 	var runtime imageRuntime
 
-	if in.Cfg.ImageGenerationEnabled {
+	if in.Cfg.DrawEnabled {
 		creator, buildErr := buildImageCreator(in, cliProxyClient)
 		if buildErr != nil {
 			return imageRuntime{}, fmt.Errorf("build image creator: %w", buildErr)
@@ -29,14 +29,15 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 			in.Cfg.DrawPrimaryTimeout,
 			in.Cfg.DrawCleanupReserve,
 		)
+
+		enforcer, err := buildQuotaEnforcer(ctx, in)
+		if err != nil {
+			return imageRuntime{}, fmt.Errorf("build quota enforcer: %w", err)
+		}
+
+		runtime.QuotaEnforcer = enforcer
 	}
 
-	enforcer, err := buildQuotaEnforcer(ctx, in)
-	if err != nil {
-		return imageRuntime{}, fmt.Errorf("build quota enforcer: %w", err)
-	}
-
-	runtime.QuotaEnforcer = enforcer
 	runtime.UserLocker = userlock.NewInMemoryLocker()
 
 	if in.ValkeyClient != nil {

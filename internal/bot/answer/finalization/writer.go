@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -69,7 +71,7 @@ func (w Writer) finalizeForTarget(ctx context.Context, target answerSideEffectTa
 		return false
 	}
 
-	if metadataErr := w.updateSessionMetadata(appendCtx, target, promptText); metadataErr != nil {
+	if metadataErr := w.updateSessionMetadata(pgxdb.WithControlAcquire(appendCtx), target, promptText); metadataErr != nil {
 		if w.logger != nil {
 			w.logger.Warn("session_metadata_incr_failed", slog.Any("error", metadataErr), slog.String("session_id", target.ActiveSessionID))
 		}

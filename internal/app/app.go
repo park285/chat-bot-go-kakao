@@ -51,6 +51,8 @@ type App struct {
 	workerRegistry    *workercontract.Registry
 	stopWorkerProfile context.CancelFunc
 	workerProfileDone chan struct{}
+	stopValkeySample  context.CancelFunc
+	valkeySampleDone  chan struct{}
 }
 
 type appIrisClient interface {

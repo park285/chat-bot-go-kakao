@@ -120,6 +120,10 @@ func applyTestWorkerOptions(opts *Options) {
 }
 
 func applyTestCommandWorkerOptions(opts *Options) {
+	if opts.StreamGenerationTimeout == 0 {
+		opts.StreamGenerationTimeout = 3 * time.Minute
+	}
+
 	if opts.CommandWorkers == 0 {
 		opts.CommandWorkers = 4
 	}
@@ -158,6 +162,8 @@ func applyTestCommandWorkerOptions(opts *Options) {
 }
 
 func applyTestDrawWorkerOptions(opts *Options) {
+	opts.DrawEnabled = true
+
 	if opts.DrawWorkers == 0 {
 		opts.DrawWorkers = 2
 	}

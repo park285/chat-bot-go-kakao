@@ -5,13 +5,7 @@ import (
 	"time"
 )
 
-// openAIPrices는 조회 시 기존 unpriced 관측에도 사용하는 Standard 토큰 단가입니다.
-// https://developers.openai.com/api/docs/models/gpt-6-luna
-// https://developers.openai.com/api/docs/models/gpt-6.1-sol (2026-09-30 확인).
-// Terra는 2026-07-30 단가 인하 이후 가격을 적용합니다.
-// https://developers.openai.com/api/docs/models/gpt-5.6-terra
-// https://developers.openai.com/api/docs/changelog
-var openAIPrices = []struct {
+type tokenPrice struct {
 	Model            string    `json:"model"`
 	Since            time.Time `json:"since"`
 	Input            int64     `json:"input"`
@@ -20,7 +14,15 @@ var openAIPrices = []struct {
 	Output           int64     `json:"output"`
 	LongContextAbove int64     `json:"long_context_above"`
 	Version          string    `json:"version"`
-}{
+}
+
+// openAIPrices는 조회 시 기존 unpriced 관측에도 사용하는 Standard 토큰 단가입니다.
+// https://developers.openai.com/api/docs/models/gpt-6-luna
+// https://developers.openai.com/api/docs/models/gpt-6.1-sol (2026-09-30 확인).
+// Terra는 2026-07-30 단가 인하 이후 가격을 적용합니다.
+// https://developers.openai.com/api/docs/models/gpt-5.6-terra
+// https://developers.openai.com/api/docs/changelog
+var openAIPrices = []tokenPrice{
 	{Model: "gpt-5.6-terra", Since: time.Date(2026, time.July, 30, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 200, CacheWrite: 2500, Output: 12000, LongContextAbove: 272000, Version: "openai-standard-2026-07-30"},
 	{Model: "gpt-6-luna", Since: time.Date(2026, time.September, 22, 0, 0, 0, 0, time.UTC), Input: 100, CachedInput: 10, CacheWrite: 125, Output: 500, LongContextAbove: 272000, Version: "openai-standard-2026-09-22"},
 	{Model: "gpt-6.1-sol", Since: time.Date(2026, time.September, 30, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 100, CacheWrite: 2500, Output: 10000, LongContextAbove: 272000, Version: "openai-standard-2026-09-30"},
@@ -116,11 +118,7 @@ func (observation Observation) estimateOpenAIBilling(cost int64, version string)
 
 func tokenRates(observation Observation) (input, cached, write, output int64, version string) {
 	if observation.Provider == "openai" && observation.Region == "" {
-		for _, price := range openAIPrices {
-			if observation.Model != price.Model || observation.StartedAt.Before(price.Since) {
-				continue
-			}
-
+		if price := latestTokenPrice(openAIPrices, observation.Model, observation.StartedAt); price != nil {
 			input, cached, write, output = price.Input, price.CachedInput, price.CacheWrite, price.Output
 			if observation.Usage.Input > price.LongContextAbove {
 				input *= 2
@@ -143,4 +141,18 @@ func tokenRates(observation Observation) (input, cached, write, output int64, ve
 	}
 
 	return 750, 75, 0, 3750, "vertex-global-2026-09-13"
+}
+
+// latestTokenPrice는 표의 순서와 무관하게 관측 시각의 마지막 가격을 선택합니다.
+func latestTokenPrice(prices []tokenPrice, model string, startedAt time.Time) *tokenPrice {
+	var latest *tokenPrice
+
+	for i := range prices {
+		price := &prices[i]
+		if price.Model == model && !startedAt.Before(price.Since) && (latest == nil || price.Since.After(latest.Since)) {
+			latest = price
+		}
+	}
+
+	return latest
 }

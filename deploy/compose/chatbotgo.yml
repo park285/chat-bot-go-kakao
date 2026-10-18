@@ -56,6 +56,7 @@ services:
       - ${CHATBOTGO_MIGRATOR_ENV_FILE:-/etc/stack-secrets/chatbotgo/migrator.env}
     environment:
       TZ: Asia/Seoul
+      PGAPPNAME: chatbotgo-migrator
     volumes:
       - /etc/stack-secrets/chatbotgo/certs:/run/chatbotgo/certs:ro
       - /etc/stack-secrets/chatbotgo/migrator:/run/chatbotgo/migrator:ro
@@ -72,6 +73,7 @@ services:
       - ${CHATBOTGO_BOT_ENV_FILE:-/etc/stack-secrets/chatbotgo/bot.env}
     environment:
       TZ: Asia/Seoul
+      PGAPPNAME: chatbotgo-bot
       GOMEMLIMIT: 450MiB
       GOMAXPROCS: 1
       LOG_DIR: /app/logs
@@ -100,7 +102,7 @@ services:
       CHATBOTGO_H3_KEY_FILE: /run/chatbotgo/certs/chatbotgo-h3.key
       CHATBOTGO_H3_REQUIRE_WEBHOOK: "true"
       CHATBOTGO_H3_QLOG_DIR: ${CHATBOTGO_H3_QLOG_DIR:-}
-      STACK_WORKER_PROFILE_FILE: /run/chatbotgo/stack-worker-profile.json
+      STACK_WORKER_PROFILE_FILE: /run/chatbotgo/worker-profile/stack-worker-profile.json
       SESSION_TTL: ${SESSION_TTL:-}
       VALKEY_DISABLE_CACHE: ${VALKEY_DISABLE_CACHE:-}
       GUARD_ENABLED: ${GUARD_ENABLED:-}
@@ -165,7 +167,12 @@ services:
     volumes:
       - /etc/stack-secrets/chatbotgo/certs:/run/chatbotgo/certs:ro
       - /etc/stack-secrets/chatbotgo/secrets:/run/chatbotgo/secrets:ro
-      - /etc/stack-secrets/chatbotgo/stack-worker-profile.json:/run/chatbotgo/stack-worker-profile.json:ro
+      - type: bind
+        source: /etc/stack-secrets/chatbotgo/worker-profile
+        target: /run/chatbotgo/worker-profile
+        read_only: true
+        bind:
+          create_host_path: false
       - /etc/stack-secrets/chatbotgo/vertex/adc.json:/run/chatbotgo/vertex/adc.json:ro
       - ../../logs:/app/logs
     networks:

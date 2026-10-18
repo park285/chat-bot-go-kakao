@@ -41,6 +41,22 @@ HTTP 관리자·adminchat·사용자 reset은 같은 관리형 session target re
 
 사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application, 지난 KST 날짜의 `image_quota_usage` 행의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 보존 기간은 `receive.dedup_ttl_ms`보다 짧게 설정할 수 없습니다. 미해결 draw operation이 참조하는 quota 날짜의 집계는 자동 삭제하지 않습니다.
 
+### Runtime PostgreSQL 획득 용량
+
+metadata(`chatbotgo-metadata`, 기본 max 8)와 quota(`chatbotgo-quota`, 기본 max 4)는 각각 기존 단일 pool 안에 control 연결 1개를 예약합니다. 따라서 두 환경 설정 `DATABASE_MAX_OPEN_CONNS`·`DATABASE_QUOTA_MAX_OPEN_CONNS`는 모두 2 이상이어야 하며 min 0은 유지합니다. worker 수와 연결 수의 비율로 제한하거나 pool 크기를 자동으로 올리지 않습니다. LLM 실행 중에는 DB 연결을 계속 점유하지 않습니다.
+
+일반 획득은 shared-go `pgxdb.AcquirePolicy`가 실제 pool acquire 전에 max−1개로 제한합니다. semaphore 대기와 물리 연결 획득을 합친 제한은 5초이며 더 이른 호출자 deadline을 지킵니다. SQL 실행 제한 10초와 기존 개별 정리 예산·분리된 rollback 5초는 별개입니다. transaction은 commit/rollback까지, rows는 close/소진까지 일반 permit을 보유합니다. 기존 pgx pool wait 통계는 native pool 대기만 재며 이 외부 gate 대기는 포함하지 않지만, worker deadline에는 gate 대기도 포함됩니다.
+
+| Pool | 예약 용량을 사용하는 짧은 기존 정산 호출 | 일반 용량을 사용하는 작업 |
+| --- | --- | --- |
+| metadata | inbox finalizer의 성공·재시도/수동 검토·미시도 반환·단일 stale claim 정산; mention digest 완료·영구 실패·전송 실패 정산; 답변 finalization의 멱등 metadata turn 반영 | webhook admission/claim, claim 시 decode/stale 처리, ready/backlog/terminal 조회, lease 만료 복구·stale sweep·보존 정리 batch, session 생성/조회/변경/삭제·thread binding, 사용자 설정, mention admission/조회/prepare/delivery-start, schema/readiness |
+| quota | 확인된 reply delivery와 usage 확정, reply clear/block 종단 전이, draw FinishDraw(released/handoff_completed/failed/outcome_unknown), 기존 quota Release | reply 조회/staging·usage 예약, session 삭제 transaction, draw reserve/start/check·quota 조회/예약, nickname projection, summary cursor, analytics 기록/조회·모든 보존 정리, readiness |
+
+표의 control 표식은 해당 DB 작업의 context에만 적용합니다. inbox cleanup, reply write, draw/quota release, session append의 기존 예산과 mention handler의 기존 deadline을 유지하며 provider·전송·전체 worker에는 전파하지 않습니다. Inbox는 기존 고정 processing lease와 자식 작업/finalizer 소유권을 유지하며 별도 DB heartbeat를 추가하지 않습니다. `outcome_unknown`은 여전히 수동 검토 대상이고 자동 재시도·재생성·환불 근거가 아닙니다. 예약은 서버/네트워크 장애나 control 작업끼리의 포화를 해결하지 않습니다. runtime에는 `AcquireAllIdle`/`Conn.Hijack` 우회 호출이 없으며 이 API들은 정책 적용 범위가 아닙니다. 별도 migrator는 정책 미지정 상태와 독립 예산을 유지합니다.
+
+### 데이터베이스 배포
+
+
 배포 순서는 기존 서비스 중지, 데이터베이스 백업, `cmd/db-migrate` 실행, 새 `cmd/bot` 바이너리 기동입니다. `0029_drop_long_term_memory.sql`은 장기기억 테이블·열과 `pg_trgm` extension을 제거하는 destructive forward-only migration입니다. 적용 후 이전 바이너리로 되돌리려면 migration 적용 전 백업을 복원해야 합니다. `0030_session_thread_bindings.sql`은 thread binding 기반을 추가하고, `0032_session_binding_provenance.sql`은 자동 reply alias와 명시적 session-load alias를 분리하는 additive migration입니다. rollout·rollback·roll-forward 절차는 아래 `session thread binding 운영` 항목을 따릅니다.
 
 ### 이미지 생성의 durable 실행 경계 (migration 0045)
@@ -130,12 +146,12 @@ CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
 
 ## 상세 설정 가이드 (Configuration)
 
-모든 동작 설정은 환경 변수로 통제됩니다. 세부 스펙은 `.env.example` 파일을 참조하시기 바랍니다.
+워커 정책은 `STACK_WORKER_PROFILE_FILE`의 strict 프로필이 소유하며, 그 밖의 동작 설정은 환경 변수로 통제합니다. 세부 스펙은 `.env.example` 파일을 참조하시기 바랍니다.
 
 * **민감 키 관리:** `*_FILE` 접미사를 지원하여 파일 경로에서 직접 키를 주입할 수 있습니다 (예: `CLIPROXY_API_KEY_FILE`).
 * **숫자·불리언·duration 값:** 정수, 실수, 불리언, duration 환경 변수는 strict하게 읽습니다. 비어 있으면 기본값을 쓰고, 파싱할 수 없는 값(예: `SESSION_TTL=30sec`, `METRICS_ENABLED=maybe`)은 기본값으로 대체하지 않고 키 이름을 담은 설정 오류로 기동을 거절합니다. CLIProxy breaker 계수의 음수·uint32 초과 값과 `cmd/db-migrate`의 `DB_MIGRATE_*_TIMEOUT` 0 이하 값도 같은 방식으로 거절합니다. `cmd/db-migrate`는 공통 설정 키도 같은 방식으로 읽으므로 migrator env(`CHATBOTGO_MIGRATOR_ENV_FILE`)의 값이 잘못되면 DB에 연결하기 전에 실패합니다.
 * **모델·이미지 backend:** `CHAT_PROVIDER=vertex`는 ADC로 `google.golang.org/genai` `BackendVertexAI`를 직접 사용하며 Vertex 구성은 `CHAT_MODEL=gemini-4-argon`, `GOOGLE_CLOUD_LOCATION=global`입니다. Google Search와 구조화 답변은 단일 생성 요청에서 처리합니다. `VERTEX_THINKING_LEVEL=low|medium|high`로 추론 수준을 설정하며 기본값은 `low`입니다. 생각 본문은 노출하지 않습니다. 일반 답변의 provider·model 자동 fallback은 없습니다. Gemini 3.x와 `gemini-4-argon` session은 실제 유지 품질을 위해 272,000 tokens을 의도적인 compaction 기준으로 사용합니다. 이 값은 Argon의 공급자 최대 context를 뜻하지 않습니다. CLIProxy는 이미지 경로를 계속 소유합니다. 새 이미지 생성은 `IMAGE_GENERATION_MODEL`(기본 `gpt-5.6-terra`)의 Responses `image_generation` tool만 사용합니다. 유효 값이 `responses` 하나뿐이던 `IMAGE_GENERATION_BACKEND`는 퇴역해 읽지 않습니다. 편집은 `IMAGE_EDIT_MODEL`의 `/v1/images/edits`가 단 한 번 수행하며 moderation 거부를 다른 endpoint로 재시도하지 않습니다. `IMAGE_GENERATION_GROUNDING=force`는 필수이고 web search는 호출당 한 번으로 제한되며, 검색이 실제로 실행되지 않으면 생성 전에 실패합니다. grounding timeout은 일반 채팅 timeout과 독립적입니다. `CHAT_PROVIDER=cliproxy`의 기본 모델은 `gpt-5.6-terra`이며 `gpt-5.6*` session context window는 257,000 tokens입니다.
-* **DeepSeek 직접 연동:** `CLIPROXY_BASE_URL=https://api.deepseek.com`이면 provider가 `deepseek_chat_completions`로 자동 판별되며(`CLIPROXY_PROVIDER`로 명시할 수도 있습니다) OpenAI 호환 Chat Completions를 CLIProxyAPI 없이 직접 호출합니다. 이미지가 첨부된 `!질문`은 같은 client가 user content part(`image_url` data URL + `detail`)로 보내며, 모델은 `IMAGE_VISION_MODEL`(빈 값이면 `CHAT_MODEL`)을 사용합니다. DeepSeek에서 이미지를 받는 모델은 `deepseek-v4-flash-vision-exp`뿐입니다. DeepSeek는 `json_schema` response_format을 거부하므로 client가 `response_format`을 `json_object`로 내리고 요청 스키마를 system 메시지 끝에 실어 보냅니다(strict structured outputs·memoryv2 patch 생성 모두 유지, 출력은 기존 parser가 검증). OpenAI 호환 경로에는 내장 web_search 도구가 없으므로 `WEB_SEARCH_MODE=disabled`로 끄거나 `WEB_SEARCH_MODE=anthropic_messages`로 Anthropic Messages 호환 엔드포인트(`https://api.deepseek.com/anthropic`)의 서버 측 `web_search`를 답변 전 그라운딩에 사용합니다. Responses provider가 아니므로 `IMAGE_GENERATION_ENABLED=true`이면 기동에 실패합니다. 기본 thinking mode가 켜져 있으므로 지연시간 우선이면 `CLIPROXY_REASONING_EFFORT=low`를 검증하십시오.
+* **DeepSeek 직접 연동:** `CLIPROXY_BASE_URL=https://api.deepseek.com`이면 provider가 `deepseek_chat_completions`로 자동 판별되며(`CLIPROXY_PROVIDER`로 명시할 수도 있습니다) OpenAI 호환 Chat Completions를 CLIProxyAPI 없이 직접 호출합니다. 이미지가 첨부된 `!질문`은 같은 client가 user content part(`image_url` data URL + `detail`)로 보내며, 모델은 `IMAGE_VISION_MODEL`(빈 값이면 `CHAT_MODEL`)을 사용합니다. DeepSeek에서 이미지를 받는 모델은 `deepseek-v4-flash-vision-exp`뿐입니다. DeepSeek는 `json_schema` response_format을 거부하므로 client가 `response_format`을 `json_object`로 내리고 요청 스키마를 system 메시지 끝에 실어 보냅니다(strict structured outputs·memoryv2 patch 생성 모두 유지, 출력은 기존 parser가 검증). OpenAI 호환 경로에는 내장 web_search 도구가 없으므로 `WEB_SEARCH_MODE=disabled`로 끄거나 `WEB_SEARCH_MODE=anthropic_messages`로 Anthropic Messages 호환 엔드포인트(`https://api.deepseek.com/anthropic`)의 서버 측 `web_search`를 답변 전 그라운딩에 사용합니다. Responses provider가 아니므로 프로필의 `workers.draw.executor.enabled=false`가 필요합니다. 기본 thinking mode가 켜져 있으므로 지연시간 우선이면 `CLIPROXY_REASONING_EFFORT=low`를 검증하십시오.
 * **Claude 직접 연동:** `CHAT_PROVIDER=anthropic`은 OpenAI 호환 계층 없이 공식 `github.com/anthropics/anthropic-sdk-go`로 `api.anthropic.com` Messages API를 직접 호출합니다. `ANTHROPIC_API_KEY` 또는 `ANTHROPIC_API_KEY_FILE`과 `CHAT_MODEL`이 필수이며 기본 모델은 없습니다. workspace에 묶이지 않은 키는 `ANTHROPIC_WORKSPACE_ID`(`anthropic-workspace-id` 헤더)가 필요합니다. SDK의 `ANTHROPIC_*` env·로컬 profile 자동 인식은 끄고 이 설정 키만 씁니다. `ANTHROPIC_EFFORT=low|medium|high|xhigh|max`가 답변 effort이고 빈 값은 모델 기본값이며, 요청별 effort(memoryv2 patch의 `low` 등)가 우선합니다. thinking·temperature는 보내지 않고 생각 본문은 버립니다. `Complete`·`CompleteStream` 모두 스트리밍으로 받아 thinking 포함 64,000 tokens 상한과 호출자 deadline을 적용하므로 128KiB artifact 답변도 잘리지 않습니다. 구조화 답변은 `output_config.format` JSON schema이며, Claude가 거절하는 `maxItems`·`maxLength`·`minimum` 등은 SDK 변환기가 description으로 옮기고 응답 `Validate`·artifact·memoryv2 patch 검증이 계속 강제합니다. `WEB_SEARCH_MODE=native`는 같은 요청의 서버 측 `web_search_20260209`, token preflight는 `count_tokens`를 씁니다. 이미지 질문은 base64 image block으로 보내고 YouTube 영상 입력은 지원하지 않습니다. SDK 재시도는 끄며 `refusal`·`max_tokens` 등 `end_turn`이 아닌 종료는 해당 요청의 실패이고 다른 모델로 fallback하지 않습니다. 서버 측 검색 반복이 상한에 닿아 오는 `pause_turn`은 실패가 아니라 Messages API 계약대로 멈춘 응답을 붙여 같은 turn을 이어 받으며(최대 5회, 본문·검색·사용량은 합산), 상한을 넘으면 실패입니다. 공급자 오류는 HTTP status·오류 type·request_id만 남깁니다. `claude-*` session은 공급자가 1M을 지원해도 300,000 tokens로 고정해 압축하며 `CLIPROXY_MODEL_CONTEXT_WINDOWS`의 Claude override는 기동 시 거절합니다. 실호출 검증은 `bash scripts/ci/manual-smokes.sh claude-live`와 `CHAT_PROVIDER=anthropic bash scripts/ci/manual-smokes.sh web-search-quality`입니다. 이미지 생성·편집은 CLIProxy가 계속 소유합니다.
 * **Gemini API 직접 연동:** `CHAT_PROVIDER=gemini`는 OpenAI 호환 endpoint 없이 Vertex와 같은 `google.golang.org/genai` 요청·응답 경로를 `BackendGeminiAPI`(`generativelanguage.googleapis.com`, `v1`)로 호출합니다. `GEMINI_API_KEY` 또는 `GEMINI_API_KEY_FILE`과 `CHAT_MODEL`이 필수이고 기본 모델은 없으며, `GEMINI_THINKING_LEVEL=low|medium|high`(기본 `low`)를 씁니다. SDK의 `GOOGLE_GEMINI_BASE_URL` env로 키가 다른 호스트에 가지 않도록 공식 endpoint를 고정합니다. Vertex와 차이는 인증(API 키 대 ADC·service account), region·데이터 위치 지정과 Vertex 요금표·quota가 없다는 점, 그리고 token preflight입니다. SDK의 Gemini API `countTokens`는 systemInstruction·tools·generationConfig를 받지 않아 system 지시문을 맨 앞 user content로 세고 google_search tool·응답 스키마는 세지 않습니다. 운영 요청 기준 실측 오차는 약 840 tokens(Vertex `CountTokens`도 같은 이유로 약 620 tokens 적게 셈)이며 300k 이상 압축 기준에는 영향이 미미합니다. Google Search grounding, JSON schema, 이미지, 전체 YouTube 영상 입력은 Vertex와 같습니다. analytics provider는 `gemini`이며 Vertex 요금표를 적용하지 않습니다. **검색 관측:** Gemini API는 최종 답에 grounding 근거가 붙지 않으면 검색을 실행했어도 `groundingMetadata`를 통째로 생략합니다. 그래서 검색 tool을 붙일 때 `toolConfig.includeServerSideToolInvocations=true`를 보내 응답 part의 `GOOGLE_SEARCH_WEB` toolCall 검색어로 검색 실행을 세고(grounding 검색어 수와 큰 쪽), 출처는 grounding이 있을 때만 씁니다. 이 옵션은 Vertex가 지원하지 않아 Gemini API에만 보냅니다(2026-10-15 품질 E2E 10문항 계약 실패: 수정 전 5~9건, 수정 후 0건). 실호출 검증은 `bash scripts/ci/manual-smokes.sh gemini-live`와 `vertex-live`입니다.
 * **Structured output 단일 경로:** 질문 답변(`!질문`, 이미지 질문)과 memoryv2 patch는 JSON schema structured output 한 경로만 씁니다. chat generator가 strict(`json_schema`)나 prompt-schema(DeepSeek) 구조화 출력을 지원하지 않으면(예: `moonshot_chat_completions`) 기동을 거절하며, 구조화 출력을 끄고 계속하는 경로는 없습니다. `RESPONSE_SCHEMA_DIR`·`UI_LABELS_PATH`·`RESPONSE_RENDERER_PATH`는 항상 필수이고, 이를 끄던 `PROMPTS_STRUCTURED_OUTPUTS`는 퇴역했습니다.
@@ -148,6 +164,8 @@ CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
 * **퇴역 rollout 설정:** `IMAGE_GENERATION_BACKEND`, `IMAGE_THREAD_GRAFT_READY`, `PLAINTEXT_RENDER_ENABLED`, `PROMPTS_STRUCTURED_OUTPUTS`와 장기기억 `LONG_TERM_MEMORY_ENABLED`·`MEMORY_*`는 읽지 않는 퇴역 키입니다(`DEC-20260926-chatbotgo-rollout-flags-retirement`). thread 이미지는 항상 Iris graft 경로로 thread를 보존해 보내고, 답변은 항상 평문 렌더러를 거치며, 질문 답변은 structured output만 씁니다.
 * **Durable webhook admission:** 정상 운영 경로의 `POST /webhook/iris`는 `X-Iris-Message-Id` 기반 row를 PostgreSQL `iris_webhook_inbox`에 commit한 뒤에만 `200 OK`를 반환합니다. commit 실패 시 `503`을 반환하여 Iris outbox retry를 유지하고, 미완료 row는 재기동 후 다시 claim합니다. 동일한 room/thread 안에서 user·execution lane별 durable ordering key로 순차 처리합니다. 전환은 [inbox runbook](docs/current/runbooks/webhook-inbox.md)의 `0041` drain·종단 receipt 이관 절차를 따릅니다.
 * **Worker profile 계약:** `cmd/bot`은 `STACK_WORKER_PROFILE_FILE`의 service-local Stack Worker Contract v1 파일을 strict하게 검증한 뒤 실제 PostgreSQL/memory worker를 생성합니다. 파일이 없거나 identity/settings가 맞지 않으면 listener와 worker를 시작하기 전에 실패하며, `/diagnostics/workers`와 `iris_stack_worker_*`가 실제 runtime 상태를 노출합니다.
+
+  draw의 활성화 정본은 `workers.draw.executor.enabled`입니다. 비활성 draw는 executor·admission·memory queue를 만들지 않고 진단에 disabled·depth 0을 보고합니다. 나머지 네 워커의 `enabled=false`는 기동 전에 거부합니다. 비활성이어도 프로필의 필수 settings·shape 검증은 유지합니다. 기존 `IMAGE_GENERATION_ENABLED`는 읽지 않으므로 이 값으로 이미지를 껐던 구성은 배포 전에 draw 프로필을 명시적으로 바꿔야 합니다.
 
   처리 lease는 inbox 대기·handler 이후 자식 command/draw/summary 대기·실행과 예약된 finalizer 정산까지 포함한 상한보다 길어야 합니다. 각 finalizer는 뒤따르는 inbox DB 정산도 포함합니다. 기존 24분 fixture는 이 전체 상한을 만족하지 않아 32분으로 변경했습니다. 운영 profile도 `--check-worker-profile`로 검증한 값으로 명시적으로 준비해야 하며, 검증 실패 시 기존 값으로 자동 대체하지 않습니다.
 
@@ -234,3 +252,25 @@ bash scripts/ci/manual-smokes.sh --help
 | GET | `/ready` | 연결된 외부 인프라스트럭처의 상태 진단 (Readiness) |
 | GET | `/ready/runtime` | 챗봇 백엔드의 전반적인 기동 및 자원 상태 진단 |
 | GET | `/metrics` | Prometheus 포맷 기반의 서비스 성능 카운터 메트릭 |
+
+### Valkey 메모리 관측 (D11)
+
+기존 인증된 `/metrics`에 Valkey 숫자 관측을 함께 노출합니다. App이 소유한 sampler가 기존 `valkey.Client`로 시작 직후 비동기 1회, 이후 15초마다 `INFO memory stats errorstats`만 읽으며 각 조회 제한은 2초입니다. scrape는 숫자 캐시만 읽고 Valkey 조회·인증 변경·추가 exporter·포트·의존성을 만들지 않습니다. pinned `valkey-go v1.0.79`의 [`B().Info().Section(...).Build()`](https://github.com/valkey-io/valkey-go/blob/v1.0.79/internal/cmds/gen_server.go)와 `Do(...).ToString()`을 사용합니다.
+
+| 메트릭 | 의미 |
+|---|---|
+| `chat_bot_valkey_memory_used_bytes` | 실제 `used_memory` |
+| `chat_bot_valkey_memory_rss_bytes` | 실제 프로세스 `used_memory_rss` |
+| `chat_bot_valkey_memory_limit_bytes` | 실제 `maxmemory`; 0이면 제한 없음 |
+| `chat_bot_valkey_evicted_keys_total` | 서버 통계의 `evicted_keys` counter |
+| `chat_bot_valkey_oom_errors_total` | 서버 `errorstat_OOM`의 count counter |
+| `chat_bot_valkey_noeviction` | 실제 `maxmemory_policy`가 `noeviction`이면 1, 그 외 0 |
+| `chat_bot_valkey_observation_success` | 최신 조회가 성공했고 마지막 성공 후 32초 이내이면 1, 그 외 0 |
+| `chat_bot_valkey_observation_last_success_timestamp_seconds` | 마지막 성공의 Unix 초; 성공 이력이 없으면 0 |
+
+별도 동적 label은 없으며 기존 scrape의 `job`/`instance`를 사용합니다. 최신 조회 실패, 필수 섹션·필드 누락, 잘못된 숫자 또는 32초 초과 정체 시 success는 즉시 0이고 현재 메모리·eviction·OOM·정책 여섯 값은 **생략**합니다. 마지막 성공 시각만 보존하며 새 정상 조회가 오면 현재 값을 복원합니다. 원문 INFO와 서버 오류 문자열은 로그에 남기지 않습니다. [Valkey 9.1.2의 지원되는 Errorstats 응답](https://github.com/valkey-io/valkey/blob/9.1.2/src/server.c)이 확인된 경우에만 OOM 행 부재를 0건으로 해석합니다. 섹션 누락·비활성 통계는 정상 0으로 바꾸지 않습니다.
+
+sampler는 기동 성공 조건·readiness 의미·worker attempt/outcome 계상과 독립적입니다. 종료 시 취소 후 join하고 공유 Valkey client를 닫습니다. join이 종료 예산 안에 끝나지 않으면 오류를 반환하고 해당 client를 보존합니다. 종료된 sampler는 현재 관측을 unavailable로 전환합니다.
+
+사용량 비율은 양수인 memory limit에 대해서만 계산하고, RSS는 allocator·프로세스 여유 판단에 따로 사용합니다. 두 counter는 서버 재시작·통계 reset으로 감소할 수 있으므로 증가량을 평가해야 합니다. 기존 모니터링 경로에서 high-memory, OOM 쓰기 거절, 예상 밖 eviction, missing/stale 관측을 구분해야 하며 unavailable을 정상으로 해석하면 안 됩니다. 이 소스 준비는 noeviction 정책 활성화나 운영 메모리 이력의 증명이 아닙니다. 정책 전환·알림 전달·RSS 여유와 실제 cap 도달 쓰기 거절/무퇴거/회복 확인은 별도 승인·격리 검증 대상이며 [`deploy/README.md`](deploy/README.md)의 전환 경계를 유지합니다.
+

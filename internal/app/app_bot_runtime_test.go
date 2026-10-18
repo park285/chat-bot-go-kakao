@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
-	"reflect"
 	"testing"
 	"time"
 
@@ -25,38 +24,6 @@ func TestBuildBotRuntime_ReturnsServiceAndClients(t *testing.T) {
 
 	if runtime.Handler == nil || runtime.Service == nil || runtime.IrisClient == nil {
 		t.Fatalf("runtime = %#v", runtime)
-	}
-}
-
-func TestBuildBotRuntime_UsesDedicatedImageVisionTimeout(t *testing.T) {
-	setup := newBuildBotRuntimeTestSetup(t)
-
-	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
-		Cfg:               setup.cfg,
-		Logger:            slog.New(slog.DiscardHandler),
-		Metrics:           observability.NewMetrics(),
-		ValkeyClient:      setup.valkeyClient,
-		SessionStore:      setup.sessionStore,
-		MsgProvider:       setup.msgProvider,
-		PromptStore:       setup.promptStore,
-		UserTemplateStore: setup.userTemplates,
-	})
-	if err != nil {
-		t.Fatalf("buildBotRuntime() error = %v", err)
-	}
-
-	value := reflect.ValueOf(runtime.Service).Elem()
-
-	if got := time.Duration(value.FieldByName("generationTimeout").Int()); got != setup.cfg.CLIProxyTimeout {
-		t.Fatalf("generationTimeout = %v, want %v", got, setup.cfg.CLIProxyTimeout)
-	}
-
-	if got := time.Duration(value.FieldByName("imageVisionTimeout").Int()); got != setup.cfg.ImageVisionTimeout {
-		t.Fatalf("imageVisionTimeout = %v, want %v", got, setup.cfg.ImageVisionTimeout)
-	}
-
-	if got := time.Duration(value.FieldByName("imageVisionMinBudget").Int()); got != setup.cfg.ImageVisionMinBudget {
-		t.Fatalf("imageVisionMinBudget = %v, want %v", got, setup.cfg.ImageVisionMinBudget)
 	}
 }
 
@@ -116,6 +83,13 @@ func TestBuildBotRuntime_StructuredOutputsByChatCompletionsProvider(t *testing.T
 		t.Run(tc.name, func(t *testing.T) {
 			setup := newBuildBotRuntimeTestSetup(t)
 
+			setup.cfg.DrawEnabled = false
+
+			draw := setup.cfg.WorkerProfile.Loaded.Profile.Workers["draw"]
+
+			draw.Executor.Enabled = false
+			setup.cfg.WorkerProfile.Loaded.Profile.Workers["draw"] = draw
+
 			setup.cfg.CLIProxyBaseURL = tc.baseURL
 			setup.cfg.CLIProxyAPIKey = tc.apiKey
 			setup.cfg.CLIProxyProvider = tc.provider
@@ -150,17 +124,6 @@ func TestBuildBotRuntime_StructuredOutputsByChatCompletionsProvider(t *testing.T
 
 			if runtime.Service == nil {
 				t.Fatal("buildBotRuntime() service = nil")
-			}
-
-			storeValue := reflect.ValueOf(setup.sessionStore).Elem()
-
-			memoryV2Value := storeValue.FieldByName("memoryV2")
-			if memoryV2Value.IsNil() {
-				t.Fatal("memoryV2 = nil, want initialized runtime")
-			}
-
-			if memoryV2Value.Elem().FieldByName("generator").IsNil() {
-				t.Fatalf("memoryV2.generator = nil, want the structured-output generator for %s provider", tc.name)
 			}
 		})
 	}

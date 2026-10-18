@@ -52,16 +52,16 @@ func (c *Config) validateBotMetricsExposure() []string {
 func (c *Config) validateBotImageQuota() []string {
 	var problems []string
 
-	if c.ImageGenerationEnabled && c.ImageQuotaDaily <= 0 && !c.ImageQuotaDisabled {
+	if c.DrawEnabled && c.ImageQuotaDaily <= 0 && !c.ImageQuotaDisabled {
 		problems = append(problems, "IMAGE_QUOTA_DAILY must be > 0 when image generation is enabled (set IMAGE_QUOTA_DISABLED=true to opt out for dev)")
 	}
 
-	if c.ImageQuotaDaily > 0 && strings.TrimSpace(c.DatabaseURL) == "" {
+	if c.DrawEnabled && c.ImageQuotaDaily > 0 && strings.TrimSpace(c.DatabaseURL) == "" {
 		problems = append(problems, "DATABASE_URL is required when IMAGE_QUOTA_DAILY > 0")
 	}
 
 	if strings.TrimSpace(c.DatabaseURL) != "" {
-		problems = appendMinInt(problems, c.DatabaseQuotaMaxOpenConns, 1, "DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 1")
+		problems = appendMinInt(problems, c.DatabaseQuotaMaxOpenConns, 2, "DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 2 for one reserved control connection")
 	}
 
 	return problems

@@ -55,7 +55,7 @@ func (r drawRuntimeStub) AcquireUserLock(ctx context.Context, meta *types.Messag
 }
 
 func (r drawRuntimeStub) ImageLockTimeout() time.Duration {
-	return drawImageTimeout
+	return r.h.ctrl.Deps.JobTimeout
 }
 
 func (r drawRuntimeStub) RejectIfBanned(meta *types.MessageContext) bool {

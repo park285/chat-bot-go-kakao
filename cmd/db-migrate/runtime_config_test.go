@@ -34,3 +34,29 @@ func TestRunRejectsInvalidMigrationTimeoutEnv(t *testing.T) {
 		}
 	}
 }
+
+func TestRunRejectsInvalidMigrationSSLModeBeforeConnecting(t *testing.T) {
+	for _, dsn := range []string{
+		"postgres://migrator:sentinel-password@127.0.0.1:1/db",
+		"postgres://migrator:sentinel-password@127.0.0.1:1/db?sslmode=",
+		"postgres://migrator:sentinel-password@127.0.0.1:1/db?sslmode=invalid",
+		"postgres://migrator:sentinel%zz-password@127.0.0.1:1/db?sslmode=verify-full",
+	} {
+		_, name, _ := strings.CutLast(dsn, "/")
+		t.Run(name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			t.Setenv("CHATBOTGO_LOAD_DOTENV", "false")
+			t.Setenv("DATABASE_MIGRATION_URL", dsn)
+			t.Setenv("PGSSLMODE", "disable")
+
+			err := run(t.Context())
+			if err == nil || !strings.Contains(err.Error(), "configure migration session:") {
+				t.Fatalf("run() error=%v, want pre-connection configuration rejection", err)
+			}
+
+			if strings.Contains(err.Error(), "sentinel") {
+				t.Fatalf("run() leaked migration credentials: %v", err)
+			}
+		})
+	}
+}

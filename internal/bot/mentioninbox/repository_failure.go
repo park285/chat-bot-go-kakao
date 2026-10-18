@@ -18,7 +18,7 @@ func (repository *PostgresRepository) FailClaim(ctx context.Context, claimID str
 		return fmt.Errorf("initialize mention digest failure: %w", err)
 	}
 
-	defer pgxdb.RollbackDeferred(context.WithoutCancel(ctx), tx, &err)
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
 	itemCount, changed, err := failClaimTransaction(ctx, tx, canonicalClaimID, failedAt.UTC())
 	if err != nil {
@@ -107,7 +107,7 @@ func (repository *PostgresRepository) RecordSendFailure(
 		return SendFailureResult{}, fmt.Errorf("initialize mention digest send failure: %w", err)
 	}
 
-	defer pgxdb.RollbackDeferred(context.WithoutCancel(ctx), tx, &err)
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
 	var itemCount int
 
