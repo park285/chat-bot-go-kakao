@@ -193,7 +193,7 @@ func newGeminiAPISDKFixture(t *testing.T, chunks []string) (*Client, *atomic.Int
 	sdk, err := genai.NewClient(t.Context(), &genai.ClientConfig{
 		Backend: genai.BackendGeminiAPI, APIKey: testGeminiAPIKey, HTTPClient: server.Client(),
 		HTTPOptions: genai.HTTPOptions{
-			BaseURL: server.URL, APIVersion: apiVersion,
+			BaseURL: server.URL, APIVersion: geminiAPIVersion,
 			RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(2)), InitialDelay: new(0.001)},
 		},
 	})
