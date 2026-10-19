@@ -31,6 +31,40 @@ func TestEstimatePreservesCacheAndReasoningSubsets(t *testing.T) {
 	}
 }
 
+func TestEstimateArgonStandardTokens(t *testing.T) {
+	for _, tc := range []struct {
+		name, provider, region string
+		startedAt              time.Time
+		want                   int64
+		version                string
+	}{
+		{"gemini api introductory", "gemini_api", "", time.Date(2026, time.November, 30, 23, 59, 59, 0, time.UTC), 2620000, "gemini-standard-2026-10-20"},
+		{"gemini api standard", "gemini_api", "", time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), 5240000, "gemini-standard-2026-12-01"},
+		{"vertex global standard", "vertex", "global", time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), 5240000, "gemini-standard-2026-12-01"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// 입력 1,000 중 캐시 200, 출력 100(thinking 70 포함): 800×입력 + 200×캐시 + 100×출력.
+			observation := Observation{Provider: tc.provider, Model: "gemini-4-argon", Region: tc.region, Operation: testGenerationOperation, StartedAt: tc.startedAt, Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}}
+			cost, complete, version := Estimate(observation)
+
+			if cost == nil || *cost != tc.want || !complete || version != tc.version {
+				t.Fatalf("estimate = %v, %v, %s; want %d, true, %s", cost, complete, version, tc.want, tc.version)
+			}
+		})
+	}
+
+	for _, observation := range []Observation{
+		{Provider: "gemini_api", Model: "gemini-4-argon", StartedAt: time.Date(2026, time.October, 19, 0, 0, 0, 0, time.UTC)},
+		{Provider: "vertex", Model: "gemini-4-argon", Region: "us-central1", StartedAt: time.Date(2026, time.October, 21, 0, 0, 0, 0, time.UTC)},
+	} {
+		observation.Operation, observation.Outcome, observation.Usage = testGenerationOperation, testSucceededOutcome, Usage{Reported: true, Input: 100}
+
+		if cost, complete, version := Estimate(observation); cost != nil || complete || version != "unpriced" {
+			t.Fatalf("unconfirmed argon price = %v, %v, %s", cost, complete, version)
+		}
+	}
+}
+
 func TestEstimateDoesNotInventMissingOrAdditionalCosts(t *testing.T) {
 	base := Observation{Provider: "vertex", Model: "gemini-3.8-flash", Region: "global", Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 14, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 100}}
 

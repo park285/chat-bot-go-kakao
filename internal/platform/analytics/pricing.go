@@ -28,6 +28,15 @@ var openAIPrices = []tokenPrice{
 	{Model: "gpt-6.1-sol", Since: time.Date(2026, time.September, 30, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 100, CacheWrite: 2500, Output: 10000, LongContextAbove: 272000, Version: "openai-standard-2026-09-30"},
 }
 
+// argonPrices는 Gemini API와 Vertex global Standard의 gemini-4-argon 단가입니다. 두 경로의 단가가 같고
+// prompt 크기별 구간이 없으며, 2026-12-01부터 입력·캐시·출력이 두 배가 됩니다. 출력에는 thinking이 포함됩니다.
+// https://ai.google.dev/gemini-api/docs/pricing
+// https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing (2026-10-20 확인).
+var argonPrices = []tokenPrice{
+	{Model: "gemini-4-argon", Since: time.Date(2026, time.October, 20, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 100, Output: 10000, Version: "gemini-standard-2026-10-20"},
+	{Model: "gemini-4-argon", Since: time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), Input: 4000, CachedInput: 200, Output: 20000, Version: "gemini-standard-2026-12-01"},
+}
+
 // Estimate는 확인된 공식 가격표의 토큰·검색 비용을 nanodollar로 계산합니다.
 // Vertex: https://cloud.google.com/vertex-ai/generative-ai/pricing (2026-09-13 확인).
 // 검색·이미지 추가 요금과 공급자 미확인은 비용 0으로 취급하지 않습니다.
@@ -129,6 +138,12 @@ func tokenRates(observation Observation) (input, cached, write, output int64, ve
 			}
 
 			return input, cached, write, output, price.Version
+		}
+	}
+
+	if (observation.Provider == "gemini_api" && observation.Region == "") || (observation.Provider == "vertex" && observation.Region == "global") {
+		if price := latestTokenPrice(argonPrices, observation.Model, observation.StartedAt); price != nil {
+			return price.Input, price.CachedInput, price.CacheWrite, price.Output, price.Version
 		}
 	}
 
