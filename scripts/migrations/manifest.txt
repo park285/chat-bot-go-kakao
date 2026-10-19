@@ -1,4 +1,4 @@
-# chat-bot-go-kakao schema migration manifest
+# chat-bot-go-kakao 스키마 마이그레이션 목록
 # 형식: "NNN filename.sql" (적용 순서). 빈 줄과 '#' 주석 무시.
 0002 0002_user_preferences.sql
 0003 0003_session_metadata.sql

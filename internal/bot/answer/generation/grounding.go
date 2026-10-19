@@ -155,7 +155,7 @@ func successfulAskGrounding(result websearch.Result, facts cliproxy.Message) ask
 
 func unavailableAskGrounding(searchRequests int) askGrounding {
 	return askGrounding{
-		// Partial evidence from failed retrieval is never injected or cited.
+		// 실패한 검색의 부분 근거는 주입·인용하지 않는다.
 		result: websearch.Result{SearchRequests: max(searchRequests, 0)},
 		status: websearch.GroundingStatusFailed,
 		contextMessages: []cliproxy.Message{{

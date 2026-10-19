@@ -80,8 +80,7 @@ func TestRuntimePoolStaleFinalizationPreservesDurableEvidence(t *testing.T) {
 	for _, state := range []string{"provider_started", "handoff_completed"} {
 		t.Run(state, func(t *testing.T) {
 			repo, db, item := seedDrawRestartScenario(t, state)
-			// Pool finalization still owns a live inbox lease; only draw evidence
-			// has reached the recovery boundary in this fixture.
+			// 풀 종결은 유효한 inbox 임대를 유지하고 그리기 근거만 복구 경계에 도달한 상태다.
 			_, err := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET lease_until=now()+interval '1 minute' WHERE id=$1`, item.ID)
 			require.NoError(t, err)
 

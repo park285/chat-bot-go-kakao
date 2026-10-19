@@ -36,7 +36,7 @@ type Config struct {
 	Location      string
 	Model         string
 	Temperature   float64
-	ThinkingLevel string // Empty defaults to LOW; low, medium, and high are case-insensitive.
+	ThinkingLevel string // 빈 값은 LOW이며 low·medium·high는 대소문자를 구분하지 않는다.
 }
 
 // GeminiAPIConfig는 API 키로 Gemini API(generativelanguage.googleapis.com)를 직접 호출하는 설정이다.
@@ -139,7 +139,7 @@ func (*Client) SupportsStructuredOutputs() bool {
 	return true
 }
 
-// SupportsVideoInput reports support for full native YouTube video input.
+// SupportsVideoInput은 네이티브 YouTube 영상 전체 입력의 지원 여부를 반환한다.
 func (*Client) SupportsVideoInput() bool {
 	return true
 }

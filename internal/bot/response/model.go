@@ -43,7 +43,7 @@ type AssistantResponse struct {
 	// SearchStatus는 모델 출력이 아니다. provider 검색 metadata로 applySearchMetadata만 채운다.
 	SearchStatus SearchStatus `json:"-"`
 	Sources      []Source     `json:"sources"`
-	// InputVideoURLs is application-owned evidence of successfully processed native inputs.
+	// InputVideoURLs는 처리에 성공한 네이티브 입력의 애플리케이션 소유 근거다.
 	InputVideoURLs []string `json:"-"`
 }
 

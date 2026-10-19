@@ -61,7 +61,7 @@ func (m *Metrics) ObserveValkeyUnavailable() {
 }
 
 func parseValkeyInfo(info string) (valkeyObservation, error) {
-	// valkey-go preserves the RESP3 verbatim-string format tag; RESP2 has no tag.
+	// valkey-go는 RESP3 원문 문자열의 형식 태그를 보존하며 RESP2에는 태그가 없다.
 	info = strings.TrimPrefix(info, "txt:")
 
 	var (

@@ -2,8 +2,7 @@
 set -eu
 set +x
 
-# Role reconciliation can run with server slow/error logging enabled. Keep
-# credential SQL out of both server logs and psql startup/echo customization.
+# 서버의 느린 쿼리·오류 로깅과 psql 시작·출력 설정에 자격 증명 SQL이 노출되지 않도록 한다.
 PGOPTIONS="${PGOPTIONS:+$PGOPTIONS }-c log_statement=none -c log_min_duration_statement=-1 \
 -c log_min_duration_sample=-1 -c log_transaction_sample_rate=0 \
 -c log_min_error_statement=panic -c log_min_messages=panic \

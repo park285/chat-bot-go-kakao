@@ -67,7 +67,7 @@ type ResponseFormat struct {
 type CompletionRequest struct {
 	Messages    []Message
 	InputImages []ImageGenerationInputImage
-	// InputVideoURLs are explicit current-turn media, not links recovered from history.
+	// InputVideoURLs는 이력에서 복원한 링크가 아닌 현재 차례에 명시된 미디어다.
 	InputVideoURLs        []string
 	CacheKey              string
 	AllowWebSearch        bool
@@ -99,10 +99,10 @@ type CompletionResult struct {
 	Model                 string
 	WebSearchCalls        int
 	Citations             CitationMetadata
-	// InputVideoURLs contain only successfully processed native video inputs.
+	// InputVideoURLs는 처리에 성공한 네이티브 영상 입력만 담는다.
 	InputVideoURLs []string
-	// WebSearchGroundingFailed means retrieval failed or produced no usable evidence,
-	// not that a completed search verified an absence of results.
+	// WebSearchGroundingFailed는 검색 실패·사용 가능한 근거 부재를 뜻하며,
+	// 검색 완료 후 결과가 없음을 확인한 상태와 다르다.
 	WebSearchGroundingFailed bool
 }
 

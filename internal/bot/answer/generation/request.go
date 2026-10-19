@@ -94,8 +94,8 @@ func (e Engine) generateAsk(
 	return answer, nil
 }
 
-// PrepareQuestionRequest preserves explicit media across token preflight and
-// session recomposition. Image-only requests retain their existing preparation.
+// PrepareQuestionRequest는 토큰 사전 검사·세션 재구성에서도 명시적 미디어를 보존한다.
+// 이미지만 있는 요청은 기존 준비 경로를 유지한다.
 func (e Engine) PrepareQuestionRequest(
 	ctx context.Context,
 	meta *types.MessageContext,

@@ -1,4 +1,4 @@
-// Package youtube recognizes explicit public YouTube video URLs without fetching them.
+// Package youtube는 네트워크 조회 없이 명시된 공개 YouTube 영상 URL을 식별한다.
 package youtube
 
 import (
@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// MaxVideos is the native Gemini limit per request.
+// MaxVideos는 Gemini 네이티브 입력의 요청당 영상 한도다.
 const MaxVideos = 10
 
 var (
@@ -19,7 +19,7 @@ var (
 	urlPattern         = regexp.MustCompile(`(?i)https?://[^\s<>"'()\[\]{}]+`)
 )
 
-// Extract returns distinct canonical video URLs from the current user's input.
+// Extract는 현재 사용자 입력에서 중복 없는 정규 영상 URL을 반환한다.
 func Extract(text string) ([]string, error) {
 	var videos []string
 
@@ -47,8 +47,8 @@ func Extract(text string) ([]string, error) {
 	return videos, nil
 }
 
-// CanonicalURL drops tracking, playlist and playback-position parameters; it does
-// not clip the video. Only known YouTube hosts and an ASCII video ID are accepted.
+// CanonicalURL은 추적·재생목록·재생 위치 매개변수를 제거하며 영상 자체는 자르지 않는다.
+// 알려진 YouTube 호스트와 ASCII 영상 ID만 허용한다.
 func CanonicalURL(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil {

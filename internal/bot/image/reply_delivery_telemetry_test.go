@@ -18,7 +18,7 @@ func (deliveredStatusGetter) GetReplyStatus(_ context.Context, requestID string)
 	return &iris.ReplyStatusSnapshot{RequestID: requestID, State: "handoff_completed"}, nil
 }
 
-//nolint:wsl_v5 // sequential assertions describe one exported span contract.
+//nolint:wsl_v5 // 연속된 검증이 하나의 공개 스팬 계약을 설명한다.
 func TestReplyConfirmationSpanUsesOnlyBoundedTelemetry(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(

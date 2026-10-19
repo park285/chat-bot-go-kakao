@@ -50,7 +50,7 @@ func (a *Sender) SendFileReply(ctx context.Context, command bottypes.FileReplyCo
 
 // SendFileReplyConfirmed는 file reply의 확인된 admission 결과를 반환한다.
 //
-//nolint:wsl_v5 // span status and bounded outcome stay adjacent to their matching terminal branch.
+//nolint:wsl_v5 // 스팬 상태·제한된 결과를 대응하는 최종 분기 옆에 둔다.
 func (a *Sender) SendFileReplyConfirmed(
 	ctx context.Context,
 	command bottypes.FileReplyCommand,

@@ -29,8 +29,8 @@ type valkeyRedeployCase struct {
 	wantError   string
 }
 
-// Compose rendering is real and daemon-free. All image/container operations are
-// recorded fixtures; the copied redeploy script cannot contact a Docker daemon.
+// Compose는 데몬 없이 실제 렌더링한다. 이미지·컨테이너 작업은 기록용 대역이므로
+// 복사한 재배포 스크립트는 Docker 데몬에 접근하지 못한다.
 func TestChatbotgoRedeployValkeyAvailability(t *testing.T) {
 	realDocker, err := exec.LookPath("docker")
 	if err != nil {

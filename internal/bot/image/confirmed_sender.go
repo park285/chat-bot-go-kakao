@@ -50,7 +50,7 @@ func NewConfirmedIrisImageReplySender(sender iris.Sender, logger *slog.Logger) *
 	}
 }
 
-//nolint:wsl_v5 // span lifecycle and its bounded outcome state stay adjacent to the guarded send.
+//nolint:wsl_v5 // 스팬 수명·제한된 결과 상태를 대응하는 전송 바로 옆에 둔다.
 func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, command bottypes.ImageReplyCommand) (returnErr error) {
 	if s == nil {
 		return nil
@@ -95,7 +95,7 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 	return nil
 }
 
-//nolint:wsl_v5 // span lifecycle and its bounded outcome state stay adjacent to the guarded send.
+//nolint:wsl_v5 // 스팬 수명·제한된 결과 상태를 대응하는 전송 바로 옆에 둔다.
 func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, commands []bottypes.ImageReplyCommand) (returnErr error) {
 	if s == nil || len(commands) == 0 {
 		return nil
@@ -157,7 +157,7 @@ func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, co
 	return nil
 }
 
-//nolint:wsl_v5 // each terminal admission branch records its matching confirmation immediately.
+//nolint:wsl_v5 // 각 최종 입장 분기에서 대응하는 확인 결과를 즉시 기록한다.
 func (s *ConfirmedIrisImageReplySender) confirmAccepted(ctx context.Context, accepted *iris.ReplyAcceptedResponse) error {
 	if accepted == nil {
 		ObserveImmediateIrisReplyConfirmation(ctx, ImmediateReplyConfirmationInvalid, true)
@@ -195,7 +195,7 @@ func (s *ConfirmedIrisImageReplySender) confirmAccepted(ctx context.Context, acc
 	return nil
 }
 
-//nolint:wsl_v5 // polling state and bounded telemetry updates intentionally stay next to each transition.
+//nolint:wsl_v5 // 폴링 상태·제한된 관측값 갱신을 각 전환 옆에 둔다.
 func WaitForIrisReplyDelivery(
 	ctx context.Context,
 	statusGetter irisReplyStatusGetter,

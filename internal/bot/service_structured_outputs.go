@@ -124,7 +124,7 @@ func prepareParsedAnswerOutput(
 	if err != nil {
 		logStructuredOutputFallback(ctx, s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputRenderFailed, err)
 
-		// A body-only fallback would erase observed retrieval failure or native video evidence.
+		// 본문만 반환하면 관측된 검색 실패나 네이티브 영상 근거가 사라진다.
 		if parsed.SearchStatus == botresponse.SearchStatusUnavailable {
 			return answerOutput{}, fmt.Errorf("render unavailable search status: %w", err)
 		}

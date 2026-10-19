@@ -160,7 +160,7 @@ func mergeDeliveryOutcome(current, next DeliveryOutcome) DeliveryOutcome {
 	return current
 }
 
-//nolint:wsl_v5 // each terminal admission branch records its matching confirmation immediately.
+//nolint:wsl_v5 // 각 최종 입장 분기에서 대응하는 확인 결과를 즉시 기록한다.
 func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.ReplyAcceptedResponse, replyKind string) error {
 	if accepted == nil {
 		image.ObserveImmediateIrisReplyConfirmation(ctx, image.ImmediateReplyConfirmationNotRequired, false)

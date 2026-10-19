@@ -22,7 +22,7 @@ const (
 	ImmediateReplyConfirmationNotRequired ImmediateReplyConfirmationOutcome = "not_required"
 )
 
-//nolint:wsl_v5 // span lifecycle and bounded admission outcome stay adjacent to the send result.
+//nolint:wsl_v5 // 스팬 수명·제한된 입장 결과를 전송 결과 옆에 둔다.
 func ObserveIrisReplyAdmission(
 	ctx context.Context,
 	send func(context.Context) (*iris.ReplyAcceptedResponse, error),
@@ -45,10 +45,10 @@ func ObserveIrisReplyAdmission(
 	span.SetAttributes(attribute.String("iris.reply.outcome", outcome))
 	span.End()
 
-	return accepted, err //nolint:nilnil // preserve the wrapped sender's exact response/error tuple.
+	return accepted, err //nolint:nilnil // 감싼 전송자의 응답·오류 쌍을 그대로 보존한다.
 }
 
-//nolint:wsl_v5 // this short helper keeps the phase and span observation as one atomic-looking block.
+//nolint:wsl_v5 // 단계·스팬 관측을 하나의 연속된 블록으로 유지한다.
 func ObserveImmediateIrisReplyConfirmation(
 	ctx context.Context,
 	outcome ImmediateReplyConfirmationOutcome,
