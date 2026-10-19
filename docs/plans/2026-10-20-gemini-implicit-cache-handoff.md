@@ -44,13 +44,25 @@
   `CHAT_PROVIDER=gemini`·`CHAT_MODEL=gemini-4-argon`·`GEMINI_THINKING_LEVEL=low`·`WEB_SEARCH_MODE=native` 유지,
   배포 뒤 10분 로그의 ERROR·WARN 0건.
 
+- 2026-10-20 01:49 KST(16:49 UTC) `f6c848127`(Argon 단가)을 같은 절차로 배포했다. 이미지
+  `release-f6c8481271f8-r1`, 롤백 이미지 `release-be6635291de1-r1`. helper 성공, `/health`·`/ready` 정상,
+  재시작 0, provider·model 유지, 배포 뒤 5분 로그 ERROR·WARN 0건.
+
 ## 남은 작업
 
 1. **배포 뒤 확인**: `stack-platform-ops` PostgreSQL 읽기 전용 절차로 조사 기록의 "운영 확인 쿼리"를 실행한다.
    2026-10-19 16:15 UTC 이후 `provider='gemini_api'`, `model='gemini-4-argon'`, 입력 6,144 이상인 같은
    thread의 후속 요청에서 `cached_input_tokens > 0`이 보이면 성공이다. 대부분의 요청은 2.6k tokens 안팎이라
    캐시 대상이 아니므로, 적중 건수가 아니라 대형 요청의 적중 여부로 판단한다. 자연 트래픽이 필요하므로
-   대형 요청이 쌓인 뒤 확인한다.
+   대형 요청이 쌓인 뒤 확인한다. 2026-10-20 01:50 KST 기준 배포 이후 운영 Argon 요청은 0건이었다.
+2. **비용 확인**: 같은 시점 이후 `gemini_api` Argon 행의 `price_version`이 `gemini-standard-2026-10-20`이고
+   `estimated_cost_nanousd`가 채워지는지 본다. 2026-12-01 00:00 UTC 이후 행은 `gemini-standard-2026-12-01`이어야 한다.
+
+## 완료한 후속
+
+- **Argon 단가**(`f6c848127`): 조사 기록 최적화 6.
+- **영상 입력 캐시**: YouTube 영상은 반복 요청도 캐시되지 않았다(조사 기록 "영상 입력"). 코드 변경 없음.
+- **운영형 대화 확인**: 7턴 대화의 6·7번째 요청이 입력의 56~58%를 캐시에서 읽었다(조사 기록 최적화 3).
 
 ## 후속 후보 (이번 범위 밖)
 
@@ -58,8 +70,6 @@
   `DecodeIncomplete`(`DecodeLimits=[candidates]`)로 `EnforcementPersistent`에서 차단되어
   대화 기록에서 빠진다(조사 기록 최적화 5). 운영 빈도는 `session_context_excluded` 경고 로그로 먼저 확인한다.
   소유자는 `internal/bot/promptcomposer`의 세션 필터와 shared-go `promptguard`다.
-- **Argon 단가:** analytics에 `gemini-4-argon` 단가가 없어 `unpriced`다. 출력 단가를 공식 가격표에서 확인한 뒤 추가한다.
-- **영상 입력 캐시:** YouTube `fileData`가 캐시되는지는 측정하지 않았다.
 - **thread 두 번째 요청:** 첫 요청의 contents가 시각 메시지로 시작해 두 번째 요청이 빗나갈 수 있다(조사 기록 해석).
   순서 변경은 thread당 한 요청만 영향을 받고 답변 품질 확인이 필요해 보류했다.
 
