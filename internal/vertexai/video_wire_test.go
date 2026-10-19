@@ -19,45 +19,29 @@ import (
 func TestNativeVideoAndWebEvidenceRemainSeparate(t *testing.T) {
 	t.Parallel()
 
-	for _, stream := range []bool{false, true} {
-		t.Run(fmt.Sprint(stream), func(t *testing.T) {
-			t.Parallel()
+	terminal := nativeSearchResponse(genai.FinishReasonStop)
 
-			terminal := nativeSearchResponse(genai.FinishReasonStop)
+	terminal.UsageMetadata = videoUsage(3037)
 
-			terminal.UsageMetadata = videoUsage(3037)
+	client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel, 1)
+	req := videoRequest()
 
-			client := newClient(&stubModels{generateResponse: terminal, streamResponses: []streamItem{{response: terminal}}}, testVertexModel, 1)
-			req := videoRequest()
+	req.RequireWebSearch = true
 
-			req.RequireWebSearch = true
+	result, err := client.Complete(t.Context(), req)
+	if err != nil || !slices.Equal(result.InputVideoURLs, []string{testVideoURL}) || result.WebSearchCalls != 2 || !result.AdditionalCostUnknown {
+		t.Fatalf("combined completion = %+v, %v", result, err)
+	}
 
-			var (
-				result cliproxy.CompletionResult
-				err    error
-			)
-
-			if stream {
-				result, err = client.CompleteStream(t.Context(), req, nil)
-			} else {
-				result, err = client.Complete(t.Context(), req)
-			}
-
-			if err != nil || !slices.Equal(result.InputVideoURLs, []string{testVideoURL}) || result.WebSearchCalls != 2 || !result.AdditionalCostUnknown {
-				t.Fatalf("combined completion = %+v, %v", result, err)
-			}
-
-			if len(result.Citations) != 1 || result.Citations[0].URL != "https://example.com/official" {
-				t.Fatalf("web sources contain video receipt: %+v", result.Citations)
-			}
-		})
+	if len(result.Citations) != 1 || result.Citations[0].URL != "https://example.com/official" {
+		t.Fatalf("web sources contain video receipt: %+v", result.Citations)
 	}
 }
 
 func TestNativeVideoDisableRetriesForEveryProviderOperation(t *testing.T) {
 	t.Parallel()
 
-	for _, operation := range []string{"complete", "stream", "count"} {
+	for _, operation := range []string{"complete", "count"} {
 		t.Run(operation, func(t *testing.T) {
 			t.Parallel()
 
@@ -93,8 +77,6 @@ func TestNativeVideoDisableRetriesForEveryProviderOperation(t *testing.T) {
 			switch operation {
 			case "complete":
 				_, err = client.Complete(t.Context(), req)
-			case "stream":
-				_, err = client.CompleteStream(t.Context(), req, nil)
 			case "count":
 				_, err = client.CountInputTokens(t.Context(), req)
 			}
@@ -106,7 +88,7 @@ func TestNativeVideoDisableRetriesForEveryProviderOperation(t *testing.T) {
 	}
 }
 
-func TestCompleteStreamSDKSingleAttemptContracts(t *testing.T) {
+func TestCompleteSDKSingleAttemptContracts(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -165,18 +147,16 @@ func TestCompleteStreamSDKSingleAttemptContracts(t *testing.T) {
 					req.RequireWebSearch = true
 					req.DisableRetries = true
 
-					firstTokens := 0
-					result, err := client.CompleteStream(t.Context(), req, func() { firstTokens++ })
-
+					result, err := client.Complete(t.Context(), req)
 					if !errors.Is(err, tc.want) || calls.Load() != 1 {
-						t.Fatalf("CompleteStream() error=%v, HTTP attempts=%d; want %v after one attempt", err, calls.Load(), tc.want)
+						t.Fatalf("Complete() error=%v, HTTP attempts=%d; want %v after one attempt", err, calls.Load(), tc.want)
 					}
 
 					if err != nil && strings.Contains(err.Error(), "private-response-body") {
 						t.Fatalf("provider body escaped error sanitization: %v", err)
 					}
 
-					assertStreamSDKResult(t, result, req, tc.text, tc.want == nil, firstTokens)
+					assertStreamSDKResult(t, result, req, tc.text, tc.want == nil)
 				})
 			}
 		})
@@ -236,17 +216,17 @@ func newStreamSDKFixture(t *testing.T, chunks []string) (*Client, *atomic.Int32)
 	return newClient(sdk.Models, testVertexModel, 1), &calls
 }
 
-func assertStreamSDKResult(t *testing.T, result cliproxy.CompletionResult, req *cliproxy.CompletionRequest, text string, success bool, firstTokens int) {
+func assertStreamSDKResult(t *testing.T, result cliproxy.CompletionResult, req *cliproxy.CompletionRequest, text string, success bool) {
 	t.Helper()
 
-	wantFirstTokens, wantQueries := 0, 0
+	wantQueries := 0
 
 	if text != "" {
-		wantFirstTokens, wantQueries = 1, 2
+		wantQueries = 2
 	}
 
-	if result.Text != text || result.Model != "observed-model" || firstTokens != wantFirstTokens {
-		t.Fatalf("result=%+v, first tokens=%d; want original response identity/text %q and %d first token", result, firstTokens, text, wantFirstTokens)
+	if result.Text != text || result.Model != "observed-model" {
+		t.Fatalf("result=%+v; want original response identity/text %q", result, text)
 	}
 
 	if result.Usage != (cliproxy.TokenUsage{InputTokens: 3100, OutputTokens: 2, TotalTokens: 3102}) || result.WebSearchCalls != wantQueries || result.AdditionalCostUnknown != (wantQueries > 0) {

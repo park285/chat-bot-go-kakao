@@ -1,7 +1,7 @@
 //go:build integration
 
 // Package llmlive는 과금되는 대화 provider 실호출 smoke를 provider와 무관한 같은 항목으로 실행한다.
-// 운영 프롬프트·응답 스키마로 스트리밍, token count, 필수 검색+구조화 출력, 이미지·영상 입력, memoryv2 patch를 확인하고
+// 운영 프롬프트·응답 스키마로 생성, token count, 필수 검색+구조화 출력, 이미지·영상 입력, memoryv2 patch를 확인하고
 // 지연·사용량을 같은 형식으로 기록해 provider끼리 비교할 수 있게 한다.
 package llmlive
 
@@ -31,7 +31,6 @@ import (
 
 type Provider interface {
 	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
-	CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
 	CountInputTokens(ctx context.Context, req *cliproxy.CompletionRequest) (int, error)
 }
 
@@ -79,8 +78,8 @@ func countTokensAndCache(t *testing.T, client Provider, opts Options) {
 		t.Fatalf("CountInputTokens() error = %v", err)
 	}
 
-	first := stream(t, client, request, opts.Label)
-	second := stream(t, client, request, opts.Label)
+	first := generate(t, client, request, opts.Label)
+	second := generate(t, client, request, opts.Label)
 
 	t.Logf("%s count_tokens=%d first_usage=%+v second_usage=%+v", opts.Label, counted, first.Usage, second.Usage)
 
@@ -238,19 +237,17 @@ func ProductionRequest(t *testing.T, repoRoot, question string) *cliproxy.Comple
 	}
 }
 
-func stream(t *testing.T, client Provider, request *cliproxy.CompletionRequest, label string) cliproxy.CompletionResult {
+func generate(t *testing.T, client Provider, request *cliproxy.CompletionRequest, label string) cliproxy.CompletionResult {
 	t.Helper()
 
 	started := time.Now()
 
-	var firstToken time.Duration
-
-	result, err := client.CompleteStream(t.Context(), request, func() { firstToken = time.Since(started) })
+	result, err := client.Complete(t.Context(), request)
 	if err != nil {
-		t.Fatalf("CompleteStream() error = %v", err)
+		t.Fatalf("Complete() error = %v", err)
 	}
 
-	t.Logf("%s stream ttft=%s total=%s searches=%d answer_bytes=%d", label, firstToken, time.Since(started), result.WebSearchCalls, len(result.Text))
+	t.Logf("%s generation total=%s searches=%d answer_bytes=%d", label, time.Since(started), result.WebSearchCalls, len(result.Text))
 	requireJSONObject(t, result.Text)
 
 	return result

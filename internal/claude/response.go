@@ -22,36 +22,19 @@ var (
 	ErrRefused = errors.New("claude declined the request")
 )
 
-// Complete도 스트리밍으로 받는다. SDK는 비스트리밍 요청의 max_tokens를 10분 timeout 기준(약 21k)으로 막으므로,
-// 하나의 스트림 경로로 긴 artifact 답변까지 같은 출력 상한과 호출자 context deadline을 적용한다.
-func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
-	return c.generate(ctx, req, "generation", nil)
-}
-
-func (c *Client) CompleteStream(
-	ctx context.Context,
-	req *cliproxy.CompletionRequest,
-	onFirstToken cliproxy.FirstTokenFunc,
-) (cliproxy.CompletionResult, error) {
-	return c.generate(ctx, req, "generation_stream", onFirstToken)
-}
-
 // maxPauseContinuations는 pause_turn 이어 받기 상한이다. 서버 측 검색 반복은 요청당 기본 10회에서 멈추고
 // pause_turn을 반환하며, 같은 대화에 그 응답을 붙여 다시 보내면 서버가 이어서 진행한다(Messages API 계약).
 // 상한을 넘으면 pause_turn이 종료 사유로 남아 요청 실패가 된다.
 const maxPauseContinuations = 5
 
-func (c *Client) generate(
-	ctx context.Context,
-	req *cliproxy.CompletionRequest,
-	operation string,
-	onFirstToken cliproxy.FirstTokenFunc,
-) (result cliproxy.CompletionResult, resultErr error) {
+// Complete는 스트리밍으로 받는다. SDK는 비스트리밍 요청의 max_tokens를 10분 timeout 기준(약 21k)으로 막으므로,
+// 하나의 스트림 경로로 긴 artifact 답변까지 같은 출력 상한과 호출자 context deadline을 적용한다.
+func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) (result cliproxy.CompletionResult, resultErr error) {
 	if c == nil {
 		return result, errors.New("claude client is nil")
 	}
 
-	observation := analytics.Start(analyticsProvider, c.model, "", analytics.Operation(ctx, operation))
+	observation := analytics.Start(analyticsProvider, c.model, "", analytics.Operation(ctx, "generation"))
 
 	defer func() {
 		observation.SearchRequests = int64(result.WebSearchCalls)
@@ -67,12 +50,11 @@ func (c *Client) generate(
 	observation.Model = built.params.Model
 
 	params := built.params
-	firstToken := onFirstToken
 
 	var turn anthropic.Message
 
 	for continuation := 0; ; continuation++ {
-		message, streamErr := c.streamMessage(ctx, params, &firstToken)
+		message, streamErr := c.streamMessage(ctx, params)
 		mergeTurn(&turn, &message, continuation == 0)
 
 		if streamErr != nil {
@@ -95,12 +77,8 @@ func (c *Client) generate(
 	return result, nil
 }
 
-// streamMessage는 요청 하나의 스트림을 끝까지 누적한다. 첫 text token 알림은 전체 turn에서 한 번만 보낸다.
-func (c *Client) streamMessage(
-	ctx context.Context,
-	params anthropic.MessageNewParams,
-	onFirstToken *cliproxy.FirstTokenFunc,
-) (anthropic.Message, error) {
+// streamMessage는 요청 하나의 스트림을 끝까지 누적한다.
+func (c *Client) streamMessage(ctx context.Context, params anthropic.MessageNewParams) (anthropic.Message, error) {
 	stream := c.messages.NewStreaming(ctx, params)
 
 	// 결과는 stream.Err와 종료 사유로 판정한다. 응답 body 정리 실패는 결과를 바꾸지 않고 기록만 한다.
@@ -113,15 +91,8 @@ func (c *Client) streamMessage(
 	var message anthropic.Message
 
 	for stream.Next() {
-		event := stream.Current()
-		if accumulateErr := message.Accumulate(event); accumulateErr != nil {
+		if accumulateErr := message.Accumulate(stream.Current()); accumulateErr != nil {
 			return message, fmt.Errorf("accumulate claude stream: %w", ErrInvalidResponse)
-		}
-
-		if *onFirstToken != nil && event.Type == "content_block_delta" && event.Delta.Type == "text_delta" && event.Delta.Text != "" {
-			(*onFirstToken)()
-
-			*onFirstToken = nil
 		}
 	}
 

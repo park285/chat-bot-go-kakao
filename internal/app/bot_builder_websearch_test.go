@@ -15,10 +15,6 @@ func (*stubVertexChatGenerator) Complete(context.Context, *cliproxy.CompletionRe
 	return cliproxy.CompletionResult{}, nil
 }
 
-func (*stubVertexChatGenerator) CompleteStream(context.Context, *cliproxy.CompletionRequest, cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error) {
-	return cliproxy.CompletionResult{}, nil
-}
-
 func TestBuildWebSearchDisabledDoesNotRequireProviderOrAssets(t *testing.T) {
 	t.Parallel()
 

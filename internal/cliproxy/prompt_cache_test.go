@@ -1,7 +1,6 @@
 package cliproxy
 
 import (
-	jsonv2 "encoding/json/v2"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
@@ -57,12 +56,12 @@ func TestPresetMessagesOmitUnsupportedAssistantBreakpoint(t *testing.T) {
 	}
 }
 
-func TestBuildResponseParamsEmitsOnlySupportedInstructionBreakpoint(t *testing.T) {
+func TestBuildStreamRequestBodyEmitsOnlySupportedInstructionBreakpoint(t *testing.T) {
 	t.Parallel()
 
 	client := NewClient("https://cliproxy.example", "api-key", "gpt-5.6-terra", "", 0, nil)
 
-	params, err := client.buildResponseParams(&CompletionRequest{
+	raw, err := client.buildStreamRequestBody(&CompletionRequest{
 		Messages: []Message{
 			{Role: messageRoleSystem, Content: "고정 지침", CacheBreakpoint: true},
 			{Role: messageRoleAssistant, Content: promptCacheTestPreviousAnswer, CacheBreakpoint: true},
@@ -71,12 +70,7 @@ func TestBuildResponseParamsEmitsOnlySupportedInstructionBreakpoint(t *testing.T
 		CacheKey: promptCacheTestCacheKey,
 	})
 	if err != nil {
-		t.Fatalf("buildResponseParams error = %v", err)
-	}
-
-	raw, err := jsonv2.Marshal(params)
-	if err != nil {
-		t.Fatalf("Marshal(params) error = %v", err)
+		t.Fatalf("buildStreamRequestBody error = %v", err)
 	}
 
 	payload := marshalToStructure(t, raw)
@@ -120,12 +114,12 @@ func TestBuildResponseParamsEmitsOnlySupportedInstructionBreakpoint(t *testing.T
 	}
 }
 
-func TestBuildResponseParamsPreservesMultipleDeveloperBreakpoints(t *testing.T) {
+func TestBuildStreamRequestBodyPreservesMultipleDeveloperBreakpoints(t *testing.T) {
 	t.Parallel()
 
 	client := NewClient("https://cliproxy.example", "api-key", goldenPromptCacheModel, "", 0, nil)
 
-	params, err := client.buildResponseParams(&CompletionRequest{
+	raw, err := client.buildStreamRequestBody(&CompletionRequest{
 		Messages: []Message{
 			{Role: messageRoleDeveloper, Content: "persona-independent", CacheBreakpoint: true},
 			{Role: messageRoleDeveloper, Content: "persona-specific", CacheBreakpoint: true},
@@ -136,12 +130,7 @@ func TestBuildResponseParamsPreservesMultipleDeveloperBreakpoints(t *testing.T) 
 		CacheKey: promptCacheTestCacheKey,
 	})
 	if err != nil {
-		t.Fatalf("buildResponseParams error = %v", err)
-	}
-
-	raw, err := jsonv2.Marshal(params)
-	if err != nil {
-		t.Fatalf("Marshal(params) error = %v", err)
+		t.Fatalf("buildStreamRequestBody error = %v", err)
 	}
 
 	payload := marshalToStructure(t, raw)

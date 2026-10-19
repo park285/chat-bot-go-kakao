@@ -251,7 +251,6 @@ func TestCommandLockTimeoutsUseKindSpecificJobBudgets(t *testing.T) {
 	svc := &Service{serviceRuntimeConfig: &serviceRuntimeConfig{
 		generationTimeout:       45 * time.Second,
 		streamGenerationTimeout: 10 * time.Minute,
-		streamGen:               &stubStreamGenerator{},
 		workerPolicy: managedWorkerPolicy{
 			commandMaxQueueAge:     20 * time.Second,
 			commandCleanupTimeout:  15 * time.Second,

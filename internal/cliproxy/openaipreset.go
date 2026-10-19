@@ -1,14 +1,11 @@
 package cliproxy
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 
-	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/responses"
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
@@ -27,76 +24,6 @@ func newResponsesPreset(baseURL, apiKey, defaultModel string, httpClient *http.C
 	}
 
 	return client, nil
-}
-
-func (c *Client) completeOpenAIResponsesDirect(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
-	if c == nil || c.openai == nil {
-		return CompletionResult{}, errors.New("cliproxy client unavailable")
-	}
-
-	if c.responsesPresetErr != nil {
-		return CompletionResult{}, fmt.Errorf("cliproxy responses preset unavailable: %w", c.responsesPresetErr)
-	}
-
-	resolvedModel := c.resolvedModel(req)
-
-	params, buildErr := c.buildResponseParams(req)
-	if buildErr != nil {
-		return CompletionResult{}, fmt.Errorf("build local completion params: %w", buildErr)
-	}
-
-	run := func() (CompletionResult, error) {
-		response, err := c.openai.Responses.New(ctx, params, completionRequestOptions(req)...)
-		if err != nil {
-			if apiErr, ok := errors.AsType[*openai.Error](err); ok && apiErr != nil {
-				providerErr := contentFreeProviderStatusError("completion response", apiErr.StatusCode)
-				applyProviderErrorMeta(providerErr, providerErrorMeta{
-					Code:  sanitizeProviderErrorToken(apiErr.Code),
-					Type:  sanitizeProviderErrorToken(apiErr.Type),
-					Param: sanitizeProviderErrorToken(apiErr.Param),
-				})
-
-				if apiErr.Response != nil {
-					providerErr.requestID = sanitizeProviderErrorToken(apiErr.Response.Header.Get("X-Request-Id"))
-				}
-
-				err = providerErr
-			}
-
-			return CompletionResult{}, fmt.Errorf("create completion response: %w", err)
-		}
-
-		completion := completionResultFromPreset(openaipreset.CompletionFromResponse(response, resolvedModel))
-
-		completion.WebSearchCalls = countCompletedWebSearchCalls(response.Output)
-		completion.UsageReported = responseUsageReported(&response.Usage)
-		completion.Billing, completion.AdditionalCostUnknown = responseBilling(string(response.ServiceTier), response.Output)
-		completion.Citations = extractResponseCitations(response.Output, completion.Text)
-
-		output, err := validateCompletion(completion)
-		if err != nil {
-			return completion, fmt.Errorf("validate local completion response: %w", err)
-		}
-
-		return output, nil
-	}
-
-	breaker := c.breakerForRequest(req)
-	if breaker == nil {
-		output, err := run()
-		if err != nil {
-			return output, fmt.Errorf("run local completion response: %w", err)
-		}
-
-		return output, nil
-	}
-
-	output, err := breaker.execute(ctx, run)
-	if err != nil {
-		return output, fmt.Errorf("execute completion breaker: %w", err)
-	}
-
-	return output, nil
 }
 
 func countCompletedWebSearchCalls(items []responses.ResponseOutputItemUnion) int {
@@ -195,14 +122,6 @@ func modelSupportsExplicitPromptCache(model string) bool {
 	}
 
 	return major > 5 || (major == 5 && minor >= 6)
-}
-
-func completionResultFromPreset(response openaipreset.CompletionResponse) CompletionResult {
-	return CompletionResult{
-		Text:  response.Text,
-		Usage: tokenUsageFromPreset(response.Usage),
-		Model: response.Model,
-	}
 }
 
 func tokenUsageFromPreset(usage sharedllm.Usage) TokenUsage {

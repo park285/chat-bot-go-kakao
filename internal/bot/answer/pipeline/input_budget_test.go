@@ -44,13 +44,13 @@ func TestHandleAsk_PreflightCountsOncePerRequestWithoutSearch(t *testing.T) {
 	}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:           runtime,
-		Sessions:          sessions,
-		Generator:         generator,
-		Guard:             &stubGuard{},
-		Metrics:           metrics,
-		Logger:            testLogger(),
-		GenerationTimeout: 5 * time.Second,
+		Runtime:                 runtime,
+		Sessions:                sessions,
+		Generator:               generator,
+		Guard:                   &stubGuard{},
+		Metrics:                 metrics,
+		Logger:                  testLogger(),
+		StreamGenerationTimeout: 5 * time.Second,
 	}}
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
@@ -84,13 +84,13 @@ func TestHandleAsk_SkipsInputTokenFallbackWhenGenerationUsagePresent(t *testing.
 	}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:           runtime,
-		Sessions:          sessions,
-		Generator:         generator,
-		Guard:             &stubGuard{},
-		Metrics:           metrics,
-		Logger:            testLogger(),
-		GenerationTimeout: 5 * time.Second,
+		Runtime:                 runtime,
+		Sessions:                sessions,
+		Generator:               generator,
+		Guard:                   &stubGuard{},
+		Metrics:                 metrics,
+		Logger:                  testLogger(),
+		StreamGenerationTimeout: 5 * time.Second,
 	}}
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
@@ -124,13 +124,13 @@ func TestHandleAsk_InputTokenFallbackFillsMissingGenerationUsage(t *testing.T) {
 	}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:           runtime,
-		Sessions:          sessions,
-		Generator:         generator,
-		Guard:             &stubGuard{},
-		Metrics:           metrics,
-		Logger:            testLogger(),
-		GenerationTimeout: 5 * time.Second,
+		Runtime:                 runtime,
+		Sessions:                sessions,
+		Generator:               generator,
+		Guard:                   &stubGuard{},
+		Metrics:                 metrics,
+		Logger:                  testLogger(),
+		StreamGenerationTimeout: 5 * time.Second,
 	}}
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
@@ -162,13 +162,13 @@ func TestHandleAsk_InputTokenFallbackFailureKeepsGenerationResult(t *testing.T) 
 	}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:           runtime,
-		Sessions:          sessions,
-		Generator:         generator,
-		Guard:             &stubGuard{},
-		Metrics:           metrics,
-		Logger:            testLogger(),
-		GenerationTimeout: 5 * time.Second,
+		Runtime:                 runtime,
+		Sessions:                sessions,
+		Generator:               generator,
+		Guard:                   &stubGuard{},
+		Metrics:                 metrics,
+		Logger:                  testLogger(),
+		StreamGenerationTimeout: 5 * time.Second,
 	}}
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
@@ -196,13 +196,13 @@ func TestHandleAsk_PreGenerationCompactionRecomposesBeforeGeneration(t *testing.
 	}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:           runtime,
-		Sessions:          sessions,
-		Generator:         generator,
-		Guard:             &stubGuard{},
-		Metrics:           &stubMetrics{},
-		Logger:            testLogger(),
-		GenerationTimeout: 5 * time.Second,
+		Runtime:                 runtime,
+		Sessions:                sessions,
+		Generator:               generator,
+		Guard:                   &stubGuard{},
+		Metrics:                 &stubMetrics{},
+		Logger:                  testLogger(),
+		StreamGenerationTimeout: 5 * time.Second,
 	}}
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
@@ -232,13 +232,13 @@ func TestHandleAsk_PreGenerationUnsupportedCountSkipsCompactionAndGenerates(t *t
 	}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:           runtime,
-		Sessions:          sessions,
-		Generator:         generator,
-		Guard:             &stubGuard{},
-		Metrics:           metrics,
-		Logger:            testLogger(),
-		GenerationTimeout: 5 * time.Second,
+		Runtime:                 runtime,
+		Sessions:                sessions,
+		Generator:               generator,
+		Guard:                   &stubGuard{},
+		Metrics:                 metrics,
+		Logger:                  testLogger(),
+		StreamGenerationTimeout: 5 * time.Second,
 	}}
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
@@ -265,13 +265,13 @@ func TestHandleAsk_PreGenerationCountFailureStopsGeneration(t *testing.T) {
 	}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:           runtime,
-		Sessions:          sessions,
-		Generator:         generator,
-		Guard:             &stubGuard{},
-		Metrics:           metrics,
-		Logger:            testLogger(),
-		GenerationTimeout: 5 * time.Second,
+		Runtime:                 runtime,
+		Sessions:                sessions,
+		Generator:               generator,
+		Guard:                   &stubGuard{},
+		Metrics:                 metrics,
+		Logger:                  testLogger(),
+		StreamGenerationTimeout: 5 * time.Second,
 	}}
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
@@ -294,13 +294,13 @@ func TestHandleAsk_PreGenerationCompactionNonConvergenceStopsGeneration(t *testi
 	}
 
 	ctrl := Controller{Deps: contracts.Deps{
-		Runtime:           runtime,
-		Sessions:          sessions,
-		Generator:         generator,
-		Guard:             &stubGuard{},
-		Metrics:           &stubMetrics{},
-		Logger:            testLogger(),
-		GenerationTimeout: 5 * time.Second,
+		Runtime:                 runtime,
+		Sessions:                sessions,
+		Generator:               generator,
+		Guard:                   &stubGuard{},
+		Metrics:                 &stubMetrics{},
+		Logger:                  testLogger(),
+		StreamGenerationTimeout: 5 * time.Second,
 	}}
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "test question")

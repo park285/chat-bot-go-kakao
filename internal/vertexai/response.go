@@ -48,66 +48,9 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 
 	observation.Model = built.model
 
-	response, providerErr := c.generateContent(ctx, built)
-	if providerErr != nil {
-		return result, fmt.Errorf("generate vertex ai content: %w", providerErr)
-	}
-
-	usageReported = response != nil && response.UsageMetadata != nil
-
-	result, finishReason, search, completionErr := parseResponseChunk(response, built.model)
-	if completionErr != nil {
-		return result, fmt.Errorf("parse vertex ai response: %w", completionErr)
-	}
-
-	completionErr = validateCompletedResponse(result, finishReason)
-	if completionErr == nil {
-		completionErr = validateVideoInput(built.inputVideoURLs, hasVideoUsage(response))
-	}
-
-	if completionErr != nil {
-		completionErr = fmt.Errorf("validate vertex ai response: %w", completionErr)
-	}
-
-	if err := applyNativeGrounding(req, &result, search, completionErr); err != nil {
-		return result, err
-	}
-
-	result.InputVideoURLs = built.inputVideoURLs
-
-	return result, nil
-}
-
-func (c *Client) CompleteStream(
-	ctx context.Context,
-	req *cliproxy.CompletionRequest,
-	onFirstToken cliproxy.FirstTokenFunc,
-) (result cliproxy.CompletionResult, resultErr error) {
-	if c == nil {
-		return result, errors.New("vertex client is nil")
-	}
-
-	observation := analytics.Start(c.provider, c.model, c.region, analytics.Operation(ctx, "generation_stream"))
-
-	var usageReported bool
-
-	defer func() {
-		observation.SearchRequests = int64(result.WebSearchCalls)
-		observation.AdditionalCostUnknown = result.AdditionalCostUnknown
-		observation.Finish(ctx, c.recorder, observedUsage(result.Usage, usageReported), resultErr)
-	}()
-
-	built, err := c.buildGenerationRequest(req)
-	if err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("build vertex ai streaming request: %w", err)
-	}
-
-	observation.Model = built.model
-
 	streamed, err := consumeStream(
 		sdkStream(c.models.GenerateContentStream(ctx, built.model, built.contents, built.config)),
 		built.model,
-		onFirstToken,
 	)
 
 	usageReported = streamed.usageReported
@@ -154,22 +97,6 @@ func (c *Client) CountInputTokens(ctx context.Context, req *cliproxy.CompletionR
 	return int(response.TotalTokens), nil
 }
 
-// generateContent는 단일 SDK 호출의 오류를 정제하고 SDK panic을 재요청 없는 ErrInvalidResponse로 끝낸다.
-func (c *Client) generateContent(ctx context.Context, built generationRequest) (response *genai.GenerateContentResponse, err error) {
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			response, err = nil, sdkPanicError(recovered)
-		}
-	}()
-
-	response, err = c.models.GenerateContent(ctx, built.model, built.contents, built.config)
-	if err != nil {
-		return nil, sanitizeProviderError(err)
-	}
-
-	return response, nil
-}
-
 // sdkStream은 SDK 반복자가 chunk를 받아 변환하다 일으킨 panic을 마지막 ErrInvalidResponse chunk로 바꾼다.
 // 소비자는 기존 stream 오류 경로로 앞선 text·model·usage를 보존한다.
 func sdkStream(sequence iter.Seq2[*genai.GenerateContentResponse, error]) iter.Seq2[*genai.GenerateContentResponse, error] {
@@ -180,7 +107,7 @@ func sdkStream(sequence iter.Seq2[*genai.GenerateContentResponse, error]) iter.S
 	}
 }
 
-// iterateSDKStream은 yield 안(호출자 loop 본문·onFirstToken callback)의 panic을 호출자 결함으로 보고 그대로 전파한다.
+// iterateSDKStream은 yield 안(호출자 loop 본문)의 panic을 호출자 결함으로 보고 그대로 전파한다.
 func iterateSDKStream(
 	sequence iter.Seq2[*genai.GenerateContentResponse, error],
 	yield func(*genai.GenerateContentResponse, error) bool,
@@ -213,12 +140,10 @@ func iterateSDKStream(
 func consumeStream(
 	sequence iter.Seq2[*genai.GenerateContentResponse, error],
 	fallbackModel string,
-	onFirstToken cliproxy.FirstTokenFunc,
 ) (streamedResponse, error) {
 	var (
-		textBuilder   strings.Builder
-		finishReason  genai.FinishReason
-		firstObserved bool
+		textBuilder  strings.Builder
+		finishReason genai.FinishReason
 	)
 
 	streamed := streamedResponse{completion: cliproxy.CompletionResult{Model: fallbackModel}}
@@ -259,14 +184,6 @@ func consumeStream(
 		}
 
 		textBuilder.WriteString(chunk.Text)
-
-		if chunk.Text != "" && !firstObserved {
-			firstObserved = true
-
-			if onFirstToken != nil {
-				onFirstToken()
-			}
-		}
 	}
 
 	streamed.completion.Text = strings.TrimSpace(textBuilder.String())

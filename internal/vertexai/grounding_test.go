@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"sync/atomic"
 	"testing"
 
@@ -32,33 +31,17 @@ func nativeSearchResponse(finish genai.FinishReason) *genai.GenerateContentRespo
 func TestNativeSearchNormalizesObservedCitations(t *testing.T) {
 	t.Parallel()
 
-	for _, stream := range []bool{false, true} {
-		t.Run(strconv.FormatBool(stream), func(t *testing.T) {
-			t.Parallel()
+	terminal := nativeSearchResponse(genai.FinishReasonStop)
+	client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel, 1)
+	req := textRequest()
 
-			terminal := nativeSearchResponse(genai.FinishReasonStop)
-			models := &stubModels{generateResponse: terminal, streamResponses: []streamItem{{response: terminal}}}
-			client := newClient(models, testVertexModel, 1)
-			req := textRequest()
+	req.AllowWebSearch = true
 
-			req.AllowWebSearch = true
+	result, err := client.Complete(t.Context(), req)
 
-			var (
-				result cliproxy.CompletionResult
-				err    error
-			)
-
-			if stream {
-				result, err = client.CompleteStream(t.Context(), req, nil)
-			} else {
-				result, err = client.Complete(t.Context(), req)
-			}
-
-			want := cliproxy.CitationMetadata{{Title: "Official", URL: "https://example.com/official"}}
-			if err != nil || result.WebSearchCalls != 2 || !slices.Equal(result.Citations, want) || !result.AdditionalCostUnknown {
-				t.Fatalf("native completion = %+v, %v", result, err)
-			}
-		})
+	want := cliproxy.CitationMetadata{{Title: "Official", URL: "https://example.com/official"}}
+	if err != nil || result.WebSearchCalls != 2 || !slices.Equal(result.Citations, want) || !result.AdditionalCostUnknown {
+		t.Fatalf("native completion = %+v, %v", result, err)
 	}
 }
 
@@ -85,9 +68,9 @@ func TestNativeSearchRequirementAndCutoffAreNotSilentSuccess(t *testing.T) {
 			req.AllowWebSearch = true
 			req.RequireWebSearch = tc.require
 
-			result, err := client.CompleteStream(t.Context(), req, nil)
+			result, err := client.Complete(t.Context(), req)
 			if (err != nil) != tc.wantError || tc.wantError && !errors.Is(err, ErrInvalidResponse) {
-				t.Fatalf("CompleteStream() error = %v, want invalid=%t", err, tc.wantError)
+				t.Fatalf("Complete() error = %v, want invalid=%t", err, tc.wantError)
 			}
 
 			if len(result.Citations) != 0 || result.WebSearchCalls != tc.wantQueries {
@@ -127,7 +110,7 @@ func TestNativeSearchDisableRetriesHonorsSingleHTTPAttempt(t *testing.T) {
 	req.AllowWebSearch = true
 	req.DisableRetries = true
 
-	_, err = client.CompleteStream(t.Context(), req, nil)
+	_, err = client.Complete(t.Context(), req)
 	if !errors.Is(err, ErrProviderRequest) || calls.Load() != 1 {
 		t.Fatalf("error=%v HTTP attempts=%d, want provider failure after one attempt", err, calls.Load())
 	}

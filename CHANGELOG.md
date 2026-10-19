@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **생성 호출 스트림 통일:** 대화 provider의 `CompleteStream`과 첫 token callback을 제거하고 `Complete` 하나가 항상 스트림으로 받습니다. CLIProxy Responses·Chat Completions 생성은 요청 전송 전 dial 실패와 공급자가 보낸 408·409·429·5xx만 최대 2회 재전송하고(`cliproxy_completion_retry` 로그), 헤더 대기 timeout·전송 뒤 연결 끊김·본문 수신 뒤 실패는 결과 불명이라 재전송하지 않습니다. 이전 Responses 스트림 경로는 재시도가 없었고, Chat Completions 스트림은 SDK 재시도로 결과 불명 실패까지 재전송하면서 `DisableRetries`는 무시했습니다. CLIProxy client timeout은 SSE 본문까지 포함한 전체 상한이 되어 주 client에 `CLIPROXY_STREAM_TIMEOUT`도 반영합니다. CLIProxy 텍스트 생성 오류는 64KiB까지 읽은 오류 본문에서 정제된 code·type·param·request ID만 남깁니다. Moonshot의 최상위 `cached_tokens`를 스트림에서도 집계합니다. 분석 operation은 `generation` 하나이며 기존 `generation_stream` 행은 보존 기간 동안 계속 집계합니다. Vertex·Gemini API·Claude의 재시도와 운영 답변 경로는 바뀌지 않았습니다.
 - **주석 정리:** 영상 입력·검색 근거·전송 관측 및 배포 테스트의 영어 설명을 한국어로 바꿨습니다. NilAway 정본의 주석·체크섬 사본을 동기화했으며 실행 동작은 유지합니다.
 
 ## v8.0.0 - 2026-10-18

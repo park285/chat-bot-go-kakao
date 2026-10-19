@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -73,7 +72,7 @@ func TestNativeVideoDistinctLimitAndValidationBeforeProvider(t *testing.T) {
 
 			req.InputVideoURLs = tc.urls
 
-			result, err := client.CompleteStream(t.Context(), req, nil)
+			result, err := client.Complete(t.Context(), req)
 
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("error = %v, want %v", err, tc.want)
@@ -128,17 +127,15 @@ func TestNativeVideoReceiptRequiresPromptVideoAndSuccessfulCompletion(t *testing
 		{name: "unrequested video is not a receipt", usage: videoUsage(3037), finish: genai.FinishReasonStop, noVideo: true},
 		{name: "required search absent", usage: videoUsage(3037), finish: genai.FinishReasonStop, require: true, wantError: true},
 	} {
-		for _, stream := range []bool{false, true} {
-			t.Run(tc.name+"/"+strconv.FormatBool(stream), func(t *testing.T) {
-				t.Parallel()
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-				checkVideoReceipt(t, tc, stream)
-			})
-		}
+			checkVideoReceipt(t, tc)
+		})
 	}
 }
 
-func checkVideoReceipt(t *testing.T, tc videoReceiptCase, stream bool) {
+func checkVideoReceipt(t *testing.T, tc videoReceiptCase) {
 	t.Helper()
 
 	terminal := responseChunk("visible answer", tc.finish)
@@ -146,8 +143,7 @@ func checkVideoReceipt(t *testing.T, tc videoReceiptCase, stream bool) {
 	terminal.UsageMetadata = tc.usage
 	terminal.Candidates[0].Content.Parts[0].Thought = tc.thought
 
-	models := &stubModels{generateResponse: terminal, streamResponses: []streamItem{{response: terminal}}}
-	client := newClient(models, testVertexModel, 1)
+	client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel, 1)
 	req := videoRequest()
 
 	req.RequireWebSearch = tc.require
@@ -156,17 +152,7 @@ func checkVideoReceipt(t *testing.T, tc videoReceiptCase, stream bool) {
 		req.InputVideoURLs = nil
 	}
 
-	var (
-		result cliproxy.CompletionResult
-		err    error
-	)
-
-	if stream {
-		result, err = client.CompleteStream(t.Context(), req, nil)
-	} else {
-		result, err = client.Complete(t.Context(), req)
-	}
-
+	result, err := client.Complete(t.Context(), req)
 	if (err != nil) != tc.wantError || tc.wantError && !errors.Is(err, ErrInvalidResponse) {
 		t.Fatalf("completion error = %v, want invalid=%t", err, tc.wantError)
 	}
@@ -191,44 +177,31 @@ func checkVideoReceipt(t *testing.T, tc videoReceiptCase, stream bool) {
 func TestNativeVideoFailureKeepsSearchUsageWithoutReceipts(t *testing.T) {
 	t.Parallel()
 
-	for _, stream := range []bool{false, true} {
-		for _, videoObserved := range []bool{false, true} {
-			t.Run(fmt.Sprintf("stream=%t/video=%t", stream, videoObserved), func(t *testing.T) {
-				t.Parallel()
+	for _, videoObserved := range []bool{false, true} {
+		t.Run(fmt.Sprintf("video=%t", videoObserved), func(t *testing.T) {
+			t.Parallel()
 
-				terminal := nativeSearchResponse(genai.FinishReasonStop)
+			terminal := nativeSearchResponse(genai.FinishReasonStop)
 
-				if videoObserved {
-					terminal.UsageMetadata = videoUsage(3037)
-					terminal.Candidates[0].FinishReason = genai.FinishReasonMaxTokens
-				}
+			if videoObserved {
+				terminal.UsageMetadata = videoUsage(3037)
+				terminal.Candidates[0].FinishReason = genai.FinishReasonMaxTokens
+			}
 
-				models := &stubModels{generateResponse: terminal, streamResponses: []streamItem{{response: terminal}}}
-				client := newClient(models, testVertexModel, 1)
-				req := videoRequest()
+			client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel, 1)
+			req := videoRequest()
 
-				req.AllowWebSearch = true
+			req.AllowWebSearch = true
 
-				var (
-					result cliproxy.CompletionResult
-					err    error
-				)
+			result, err := client.Complete(t.Context(), req)
+			if !errors.Is(err, ErrInvalidResponse) || result.WebSearchCalls != 2 || !result.AdditionalCostUnknown {
+				t.Fatalf("failure lost observed usage: %+v, %v", result, err)
+			}
 
-				if stream {
-					result, err = client.CompleteStream(t.Context(), req, nil)
-				} else {
-					result, err = client.Complete(t.Context(), req)
-				}
-
-				if !errors.Is(err, ErrInvalidResponse) || result.WebSearchCalls != 2 || !result.AdditionalCostUnknown {
-					t.Fatalf("failure lost observed usage: %+v, %v", result, err)
-				}
-
-				if len(result.InputVideoURLs) != 0 || len(result.Citations) != 0 {
-					t.Fatalf("failure exposed evidence: %+v", result)
-				}
-			})
-		}
+			if len(result.InputVideoURLs) != 0 || len(result.Citations) != 0 {
+				t.Fatalf("failure exposed evidence: %+v", result)
+			}
+		})
 	}
 }
 
@@ -264,11 +237,9 @@ func TestNativeVideoStreamReceiptsWaitForEndAndRetainUsageOnlyEvidence(t *testin
 
 			req.AllowWebSearch = true
 
-			firstTokens := 0
-			result, err := client.CompleteStream(t.Context(), req, func() { firstTokens++ })
-
-			if !errors.Is(err, tc.want) || firstTokens != 1 || result.Usage.InputTokens != 3100 {
-				t.Fatalf("stream = %+v, %v; first tokens = %d", result, err, firstTokens)
+			result, err := client.Complete(t.Context(), req)
+			if !errors.Is(err, tc.want) || result.Text == "" || result.Usage.InputTokens != 3100 {
+				t.Fatalf("stream = %+v, %v", result, err)
 			}
 
 			if tc.want != nil {

@@ -23,7 +23,6 @@ import (
 
 type chatGenerator interface {
 	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
-	CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
 }
 
 func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClients, error) {
@@ -252,7 +251,7 @@ func cliProxyClientOptions(in *botBuildInput, provider string) *cliproxy.ClientO
 	return &cliproxy.ClientOptions{
 		Recorder:              in.Analytics,
 		Logger:                in.Logger,
-		Timeout:               cliProxyRequestTimeout(in.Cfg.CLIProxyTimeout, in.Cfg.ImageVisionTimeout),
+		Timeout:               cliProxyRequestTimeout(in.Cfg.CLIProxyTimeout, in.Cfg.ImageVisionTimeout, in.Cfg.CLIProxyStreamTimeout),
 		DialTimeout:           in.Cfg.CLIProxyDialTimeout,
 		ResponseHeaderTimeout: in.Cfg.CLIProxyResponseHeaderTimeout,
 		IdleConnTimeout:       in.Cfg.CLIProxyIdleConnTimeout,
@@ -294,12 +293,10 @@ func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.APIClient, e
 	return irisClient, nil
 }
 
-func cliProxyRequestTimeout(textTimeout, imageTimeout time.Duration) time.Duration {
-	if imageTimeout > textTimeout {
-		return imageTimeout
-	}
-
-	return textTimeout
+// cliProxyRequestTimeout은 SSE 본문 수신까지 포함한 요청 전체 상한이다. !질문 생성도 같은 클라이언트를 쓰므로
+// CLIPROXY_STREAM_TIMEOUT보다 짧으면 호출자 deadline보다 먼저 답변이 끊긴다.
+func cliProxyRequestTimeout(textTimeout, imageTimeout, streamTimeout time.Duration) time.Duration {
+	return max(textTimeout, imageTimeout, streamTimeout)
 }
 
 func buildHangangReporter(in *botBuildInput) *hangang.Reporter {

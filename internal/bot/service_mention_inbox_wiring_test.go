@@ -12,7 +12,7 @@ func TestNewMentionInboxDeliverySharesRuntimeBannedSets(t *testing.T) {
 		BannedUserIDs:          []string{"user-1"},
 		BannedRoomIDs:          []string{captureTestRoomID},
 	}
-	runtime := newServiceRuntimeConfig(opts, nil)
+	runtime := newServiceRuntimeConfig(opts)
 	delivery := newMentionInboxDelivery(opts, runtime, slog.New(slog.DiscardHandler))
 
 	if delivery == nil {

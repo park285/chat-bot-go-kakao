@@ -35,8 +35,6 @@ type Deps struct {
 
 	MetadataRepo SessionMetadataRepo
 
-	StreamGen               StreamGenerator
-	GenerationTimeout       time.Duration
 	StreamGenerationTimeout time.Duration
 	StreamNotifyFirstDelay  time.Duration
 	StreamNotifySecondDelay time.Duration
@@ -139,10 +137,6 @@ type GenerateFunc func(ctx context.Context, messages []cliproxy.Message) (clipro
 
 type Generator interface {
 	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
-}
-
-type StreamGenerator interface {
-	CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
 }
 
 type InputTokenCounter interface {

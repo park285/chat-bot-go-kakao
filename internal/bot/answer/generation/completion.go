@@ -51,30 +51,3 @@ func (e Engine) Complete(
 
 	return answer, nil
 }
-
-func (e Engine) CompleteStream(
-	ctx context.Context,
-	meta *types.MessageContext,
-	req *cliproxy.CompletionRequest,
-	protection types.GenerationProtection,
-) (cliproxy.CompletionResult, error) {
-	answer, err := e.Deps.StreamGen.CompleteStream(ctx, req, nil)
-	if err != nil {
-		return answer, fmt.Errorf("complete stream answer: %w", err)
-	}
-
-	if validationErr := ValidateLateOutput(protection, answer.Text, req.ResponseFormat); validationErr != nil {
-		return answer, fmt.Errorf("validate raw streamed answer: %w", validationErr)
-	}
-
-	corrected, err := e.CorrectPromiseOnly(ctx, req, answer)
-	if err != nil {
-		return answer, fmt.Errorf("ensure complete streamed answer: %w", err)
-	}
-
-	answer = corrected
-
-	e.fillMissingInputTokens(ctx, meta, parse.CommandAsk, req, &answer)
-
-	return answer, nil
-}

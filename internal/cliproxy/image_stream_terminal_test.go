@@ -194,7 +194,9 @@ func TestStreamingStatusErrorsExcludeProviderBody(t *testing.T) {
 	}
 
 	t.Run("text", func(t *testing.T) {
-		_, err := client.runStream(t.Context(), nil, "gpt-test", nil)
+		textClient := NewClient(server.URL, "test-key", "gpt-test", "", 0, &ClientOptions{Timeout: time.Second})
+
+		_, err := textClient.runStream(t.Context(), &CompletionRequest{DisableRetries: true}, nil, "gpt-test")
 		assertContentFreeStatusError(t, err, providerSecret)
 	})
 
@@ -210,18 +212,6 @@ func TestStreamingStatusErrorsReturnWithoutReadingProviderBody(t *testing.T) {
 		operation string
 		run       func(*Client) error
 	}{
-		{
-			name:      "text",
-			operation: "streaming",
-			run: func(client *Client) error {
-				_, err := client.runStream(t.Context(), nil, "gpt-test", nil)
-				if err != nil {
-					return fmt.Errorf("run text status stream: %w", err)
-				}
-
-				return nil
-			},
-		},
 		{
 			name:      "image",
 			operation: "image generation streaming",

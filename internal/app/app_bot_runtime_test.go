@@ -27,15 +27,20 @@ func TestBuildBotRuntime_ReturnsServiceAndClients(t *testing.T) {
 	}
 }
 
-func TestCLIProxyRequestTimeoutUsesLongerImageBudgetWithoutChangingTextGenerationTimeout(t *testing.T) {
+func TestCLIProxyRequestTimeoutCoversLongestGenerationBudget(t *testing.T) {
 	t.Parallel()
 
-	if got := cliProxyRequestTimeout(60*time.Second, 90*time.Second); got != 90*time.Second {
-		t.Fatalf("cliProxyRequestTimeout() = %v, want 90s", got)
-	}
-
-	if got := cliProxyRequestTimeout(120*time.Second, 90*time.Second); got != 120*time.Second {
-		t.Fatalf("cliProxyRequestTimeout() = %v, want 120s", got)
+	for _, tc := range []struct {
+		text, image, stream, want time.Duration
+	}{
+		{text: 60 * time.Second, image: 90 * time.Second, stream: 30 * time.Second, want: 90 * time.Second},
+		{text: 120 * time.Second, image: 90 * time.Second, stream: 30 * time.Second, want: 120 * time.Second},
+		// 운영 CLIPROXY_STREAM_TIMEOUT(600s)이 가장 길면 !질문 스트림이 클라이언트 상한에 먼저 끊기지 않아야 한다.
+		{text: 180 * time.Second, image: 90 * time.Second, stream: 600 * time.Second, want: 600 * time.Second},
+	} {
+		if got := cliProxyRequestTimeout(tc.text, tc.image, tc.stream); got != tc.want {
+			t.Fatalf("cliProxyRequestTimeout(%v, %v, %v) = %v, want %v", tc.text, tc.image, tc.stream, got, tc.want)
+		}
 	}
 }
 

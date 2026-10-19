@@ -274,7 +274,7 @@ func TestDeveloperOwnedResponsesPathsHavePayloadParity(t *testing.T) {
 	}
 }
 
-func TestDeveloperChatCompletionStreamingPayloadParity(t *testing.T) {
+func TestDeveloperChatCompletionPayloadOrdersInstructions(t *testing.T) {
 	tests := []struct {
 		name     string
 		provider provider
@@ -290,28 +290,18 @@ func TestDeveloperChatCompletionStreamingPayloadParity(t *testing.T) {
 			client := NewClient(tt.baseURL, "api-key", tt.model, "", 0, &ClientOptions{Provider: string(tt.provider)})
 			req := &CompletionRequest{Messages: testLayeredMessages()}
 
-			nonStream, err := client.buildChatCompletionParams(req, false)
+			params, err := client.buildChatCompletionParams(req)
 			if err != nil {
-				t.Fatalf("buildChatCompletionParams(non-stream) error = %v", err)
+				t.Fatalf("buildChatCompletionParams error = %v", err)
 			}
 
-			stream, err := client.buildChatCompletionParams(req, true)
-			if err != nil {
-				t.Fatalf("buildChatCompletionParams(stream) error = %v", err)
+			sequence := chatInstructionWireSequence(t, params)
+
+			if len(sequence) != 2 || sequence[0].Role != messageRoleSystem || sequence[1].Role != messageRoleUser {
+				t.Fatalf("sequence = %#v, want system then user", sequence)
 			}
 
-			nonStreamSequence := chatInstructionWireSequence(t, nonStream)
-			streamSequence := chatInstructionWireSequence(t, stream)
-
-			if !reflect.DeepEqual(streamSequence, nonStreamSequence) {
-				t.Fatalf("stream sequence mismatch:\n got = %#v\nwant = %#v", streamSequence, nonStreamSequence)
-			}
-
-			if len(nonStreamSequence) != 2 || nonStreamSequence[0].Role != messageRoleSystem || nonStreamSequence[1].Role != messageRoleUser {
-				t.Fatalf("sequence = %#v, want system then user", nonStreamSequence)
-			}
-
-			assertInstructionWireLabelsOnce(t, nonStreamSequence)
+			assertInstructionWireLabelsOnce(t, sequence)
 		})
 	}
 }

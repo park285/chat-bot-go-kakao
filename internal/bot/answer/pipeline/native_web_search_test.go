@@ -87,14 +87,13 @@ func TestHandleAskNativeStreamingObservesWebSearchCalls(t *testing.T) {
 	}}
 	ctrl := nativeSearchTestController(t, generator, nativeSearchTestRuntime(), metrics)
 
-	ctrl.Deps.StreamGen = generator
 	ctrl.Deps.StreamNotifyFirstDelay = time.Hour
 	ctrl.Deps.StreamNotifySecondDelay = 2 * time.Hour
 
 	ctrl.HandleAsk(t.Context(), testMeta(), testCurrentQuestion)
 
-	if generator.streamCalls != 1 || len(generator.inputs) != 1 {
-		t.Fatalf("stream/completion requests = %d/%d, want 1/1", generator.streamCalls, len(generator.inputs))
+	if len(generator.inputs) != 1 {
+		t.Fatalf("completion requests = %d, want 1", len(generator.inputs))
 	}
 
 	if metrics.webSearchCalls != 1 {

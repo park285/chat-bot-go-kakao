@@ -10,10 +10,7 @@ import (
 )
 
 func (s Controller) HandleAsk(ctx context.Context, meta *types.MessageContext, promptText string) {
-	timeout := s.Deps.GenerationTimeout
-	if s.Deps.StreamGen != nil {
-		timeout = s.Deps.StreamGenerationTimeout
-	}
+	timeout := s.Deps.StreamGenerationTimeout
 
 	if s.Deps.WebSearchGrounder != nil && s.Deps.WebSearchGroundingTimeout > 0 {
 		timeout += s.Deps.WebSearchGroundingTimeout

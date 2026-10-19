@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestNativeWebSearchStreamingPayloadAndCallCount(t *testing.T) {
@@ -44,11 +46,11 @@ func TestNativeWebSearchStreamingPayloadAndCallCount(t *testing.T) {
 
 	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
 
-	result, err := client.CompleteStream(t.Context(), &CompletionRequest{
+	result, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{{Role: testRoleUser, Content: testResearchPrompt}}, AllowWebSearch: true, DisableRetries: true,
-	}, nil)
+	})
 	if err != nil {
-		t.Fatalf("CompleteStream() error = %v", err)
+		t.Fatalf("Complete() error = %v", err)
 	}
 
 	if result.WebSearchCalls != 1 || calls.Load() != 1 {
@@ -71,15 +73,15 @@ func TestNativeWebSearchStreamingRejectsMissingCanonicalCompletedOutput(t *testi
 
 	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
 
-	result, err := client.CompleteStream(t.Context(), &CompletionRequest{
+	result, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{{Role: testRoleUser, Content: testResearchPrompt}}, AllowWebSearch: true, DisableRetries: true,
-	}, nil)
+	})
 	if err == nil {
-		t.Fatal("CompleteStream() error = nil, want missing canonical output failure")
+		t.Fatal("Complete() error = nil, want missing canonical output failure")
 	}
 
 	if result.Text != "" || result.WebSearchCalls != 1 {
-		t.Fatalf("CompleteStream() partial result = %#v, want no text and one observed web search call", result)
+		t.Fatalf("Complete() partial result = %#v, want no text and one observed web search call", result)
 	}
 }
 
@@ -97,15 +99,15 @@ func TestNativeWebSearchStreamingMalformedTrailingEventPreservesObservedMetadata
 
 	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
 
-	result, err := client.CompleteStream(t.Context(), &CompletionRequest{
+	result, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{{Role: testRoleUser, Content: testResearchPrompt}}, AllowWebSearch: true, DisableRetries: true,
-	}, nil)
+	})
 	if err == nil {
-		t.Fatal("CompleteStream() error = nil, want malformed trailing event failure")
+		t.Fatal("Complete() error = nil, want malformed trailing event failure")
 	}
 
 	if result.WebSearchCalls != 1 || len(result.Citations) != 1 {
-		t.Fatalf("CompleteStream() partial metadata = %#v, want one web call and citation", result)
+		t.Fatalf("Complete() partial metadata = %#v, want one web call and citation", result)
 	}
 }
 
@@ -123,17 +125,16 @@ func TestNativeWebSearchStreamingUsesCanonicalCompletedOutputAndPreservesCitatio
 	defer server.Close()
 
 	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
-	firstTokens := 0
 
-	result, err := client.CompleteStream(t.Context(), &CompletionRequest{
+	result, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{{Role: testRoleUser, Content: testResearchPrompt}}, AllowWebSearch: true, DisableRetries: true,
-	}, func() { firstTokens++ })
+	})
 	if err != nil {
-		t.Fatalf("CompleteStream() error = %v", err)
+		t.Fatalf("Complete() error = %v", err)
 	}
 
-	if result.Text != "canonical final" || result.WebSearchCalls != 1 || firstTokens != 1 {
-		t.Fatalf("CompleteStream() = text %q, web calls %d, first tokens %d", result.Text, result.WebSearchCalls, firstTokens)
+	if result.Text != "canonical final" || result.WebSearchCalls != 1 {
+		t.Fatalf("Complete() = text %q, web calls %d", result.Text, result.WebSearchCalls)
 	}
 
 	if len(result.Citations) != 1 || result.Citations[0].URL != "https://example.com/source" {
@@ -178,7 +179,7 @@ func TestIsolatedResearchPayloadCombinesWebSearchAndStrictSchema(t *testing.T) {
 
 		assertStructuredResponseFormat(t, body["text"])
 
-		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{}","annotations":[]}]}]}`)
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{}","annotations":[]}]}]}`)
 	}))
 	defer server.Close()
 
@@ -215,7 +216,7 @@ func TestDirectResponseCountsWebSearchCalls(t *testing.T) {
 			t.Fatalf("tool_choice = %#v, want auto", body["tool_choice"])
 		}
 
-		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-0","type":"message","status":"completed","phase":"commentary","role":"assistant","content":[{"type":"output_text","text":"commentary","annotations":[{"type":"url_citation","start_index":0,"end_index":5,"title":"Commentary","url":"https://example.com/commentary"}]}]},{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"one"}},{"id":"ws-2","type":"web_search_call","status":"completed","action":{"type":"search","query":"two"}},{"id":"msg-1","type":"message","status":"completed","phase":"final_answer","role":"assistant","content":[{"type":"output_text","text":"result","annotations":[{"type":"url_citation","start_index":0,"end_index":5,"title":"Official","url":"https://example.com/source"},{"type":"url_citation","start_index":0,"end_index":5,"title":"Duplicate","url":"https://EXAMPLE.com/source"},{"type":"url_citation","start_index":0,"end_index":5,"title":"Local","url":"https://localhost/private"},{"type":"url_citation","start_index":0,"end_index":5,"title":"HTTP","url":"http://example.com/insecure"}]}]}]}`)
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-0","type":"message","status":"completed","phase":"commentary","role":"assistant","content":[{"type":"output_text","text":"commentary","annotations":[{"type":"url_citation","start_index":0,"end_index":5,"title":"Commentary","url":"https://example.com/commentary"}]}]},{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"one"}},{"id":"ws-2","type":"web_search_call","status":"completed","action":{"type":"search","query":"two"}},{"id":"msg-1","type":"message","status":"completed","phase":"final_answer","role":"assistant","content":[{"type":"output_text","text":"result","annotations":[{"type":"url_citation","start_index":0,"end_index":5,"title":"Official","url":"https://example.com/source"},{"type":"url_citation","start_index":0,"end_index":5,"title":"Duplicate","url":"https://EXAMPLE.com/source"},{"type":"url_citation","start_index":0,"end_index":5,"title":"Local","url":"https://localhost/private"},{"type":"url_citation","start_index":0,"end_index":5,"title":"HTTP","url":"http://example.com/insecure"}]}]}]}`)
 	}))
 
 	defer server.Close()
@@ -243,7 +244,7 @@ func TestDirectResponseValidationFailurePreservesObservedWebSearchCalls(t *testi
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"one"}},{"id":"msg-1","type":"message","status":"completed","phase":"final_answer","role":"assistant","content":[{"type":"output_text","text":"{\"tool_calls\":[]}","annotations":[]}]}]}`)
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"one"}},{"id":"msg-1","type":"message","status":"completed","phase":"final_answer","role":"assistant","content":[{"type":"output_text","text":"{\"tool_calls\":[]}","annotations":[]}]}]}`)
 	}))
 	defer server.Close()
 

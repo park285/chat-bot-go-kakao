@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/packages/ssestream"
 	"github.com/openai/openai-go/v3/shared"
 )
 
@@ -17,7 +18,7 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionReq
 		return CompletionResult{}, errors.New("cliproxy image completion requires responses or deepseek provider")
 	}
 
-	params, buildErr := c.buildChatCompletionParams(req, false)
+	params, buildErr := c.buildChatCompletionParams(req)
 	if buildErr != nil {
 		return CompletionResult{}, fmt.Errorf("build chat completion params: %w", buildErr)
 	}
@@ -26,54 +27,7 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionReq
 
 	breaker := c.breakerForRequest(req)
 	if breaker == nil {
-		completion, err := c.openai.Chat.Completions.New(ctx, params, completionRequestOptions(req)...)
-		if err != nil {
-			return CompletionResult{}, fmt.Errorf("create chat completion: %w", err)
-		}
-
-		output, err := validateCompletion(completionResultFromChatCompletion(completion, resolvedModel))
-		if err != nil {
-			return CompletionResult{}, fmt.Errorf("validate chat completion: %w", err)
-		}
-
-		return output, nil
-	}
-
-	output, err := breaker.execute(ctx, func() (CompletionResult, error) {
-		completion, err := c.openai.Chat.Completions.New(ctx, params, completionRequestOptions(req)...)
-		if err != nil {
-			return CompletionResult{}, fmt.Errorf("create chat completion: %w", err)
-		}
-
-		output, err := validateCompletion(completionResultFromChatCompletion(completion, resolvedModel))
-		if err != nil {
-			return CompletionResult{}, fmt.Errorf("validate chat completion: %w", err)
-		}
-
-		return output, nil
-	})
-	if err != nil {
-		return CompletionResult{}, fmt.Errorf("execute chat completion breaker: %w", err)
-	}
-
-	return output, nil
-}
-
-func (c *Client) completeStreamChatCompletions(ctx context.Context, req *CompletionRequest, onFirstToken FirstTokenFunc) (CompletionResult, error) {
-	if hasCompletionInputImages(req) && !c.provider.supportsChatCompletionImages() {
-		return CompletionResult{}, errors.New("cliproxy image completion requires responses or deepseek provider")
-	}
-
-	params, buildErr := c.buildChatCompletionParams(req, true)
-	if buildErr != nil {
-		return CompletionResult{}, fmt.Errorf("build chat completion params: %w", buildErr)
-	}
-
-	resolvedModel := c.resolvedModel(req)
-
-	breaker := c.breakerForRequest(req)
-	if breaker == nil {
-		output, err := c.runChatCompletionStream(ctx, &params, resolvedModel, onFirstToken)
+		output, err := c.runChatCompletionStream(ctx, req, &params, resolvedModel)
 		if err != nil {
 			return CompletionResult{}, fmt.Errorf("stream chat completion: %w", err)
 		}
@@ -82,7 +36,7 @@ func (c *Client) completeStreamChatCompletions(ctx context.Context, req *Complet
 	}
 
 	output, err := breaker.execute(ctx, func() (CompletionResult, error) {
-		return c.runChatCompletionStream(ctx, &params, resolvedModel, onFirstToken)
+		return c.runChatCompletionStream(ctx, req, &params, resolvedModel)
 	})
 	if err != nil {
 		return CompletionResult{}, fmt.Errorf("execute chat completion stream breaker: %w", err)
@@ -91,7 +45,7 @@ func (c *Client) completeStreamChatCompletions(ctx context.Context, req *Complet
 	return output, nil
 }
 
-func (c *Client) buildChatCompletionParams(req *CompletionRequest, stream bool) (openai.ChatCompletionNewParams, error) {
+func (c *Client) buildChatCompletionParams(req *CompletionRequest) (openai.ChatCompletionNewParams, error) {
 	if c == nil {
 		return openai.ChatCompletionNewParams{}, errors.New("cliproxy client is nil")
 	}
@@ -138,10 +92,8 @@ func (c *Client) buildChatCompletionParams(req *CompletionRequest, stream bool) 
 		params.ResponseFormat = responseFormat
 	}
 
-	if stream {
-		params.StreamOptions = openai.ChatCompletionStreamOptionsParam{
-			IncludeUsage: openai.Bool(true),
-		}
+	params.StreamOptions = openai.ChatCompletionStreamOptionsParam{
+		IncludeUsage: openai.Bool(true),
 	}
 
 	c.logChatCompletionsUnsupportedFields(req)
@@ -205,21 +157,31 @@ func hasCompletionInputImages(req *CompletionRequest) bool {
 	return req != nil && len(req.InputImages) > 0
 }
 
-func (c *Client) runChatCompletionStream(ctx context.Context, params *openai.ChatCompletionNewParams, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
-	if c == nil || c.streamOpenai == nil {
+func (c *Client) runChatCompletionStream(ctx context.Context, req *CompletionRequest, params *openai.ChatCompletionNewParams, requestedModel string) (CompletionResult, error) {
+	if c == nil || c.openai == nil {
 		return CompletionResult{}, errors.New("chat completion streaming client unavailable")
 	}
 
-	stream := c.streamOpenai.Chat.Completions.NewStreaming(ctx, *params)
+	stream := c.openai.Chat.Completions.NewStreaming(ctx, *params)
 
-	defer func() {
-		if closeErr := stream.Close(); closeErr != nil && c.logger != nil {
-			c.logger.Warn("chat_completion_stream_close_failed", slog.Any("error", closeErr))
+	// SDK는 첫 요청 실패를 Next 전에 Err로 드러내므로 본문 수신 전에만 재전송한다.
+	for retry := 0; stream.Err() != nil; retry++ {
+		startErr := stream.Err()
+		c.closeChatCompletionStream(stream)
+
+		if err := c.awaitCompletionRetry(ctx, req, retry, startErr); err != nil {
+			return CompletionResult{}, fmt.Errorf("start chat completion stream: %w", sanitizeCompletionError("chat completion streaming", err))
 		}
-	}()
+
+		stream = c.openai.Chat.Completions.NewStreaming(ctx, *params)
+	}
+
+	defer c.closeChatCompletionStream(stream)
 
 	acc := openai.ChatCompletionAccumulator{}
-	notified := false
+
+	// accumulator는 표준 usage 필드만 합산하므로 Moonshot의 최상위 cached_tokens를 읽을 usage chunk 원문을 따로 둔다.
+	var rawUsage openai.CompletionUsage
 
 	for stream.Next() {
 		chunk := stream.Current()
@@ -227,18 +189,19 @@ func (c *Client) runChatCompletionStream(ctx context.Context, params *openai.Cha
 			return CompletionResult{}, errors.New("accumulate chat completion chunk")
 		}
 
-		if !notified && chatCompletionChunkHasVisibleDelta(&chunk) && onFirstToken != nil {
-			onFirstToken()
-
-			notified = true
+		if chunk.JSON.Usage.Valid() {
+			rawUsage = chunk.Usage
 		}
 	}
 
 	if err := stream.Err(); err != nil {
-		return CompletionResult{}, fmt.Errorf("stream chat completion: %w", err)
+		return CompletionResult{}, fmt.Errorf("stream chat completion: %w", sanitizeCompletionError("chat completion streaming", err))
 	}
 
-	output, err := validateCompletion(completionResultFromChatCompletion(&acc.ChatCompletion, requestedModel))
+	completion := completionResultFromChatCompletion(&acc.ChatCompletion, requestedModel)
+	applyCompatChatCompletionUsage(&completion.Usage, &rawUsage)
+
+	output, err := validateCompletion(completion)
 	if err != nil {
 		return CompletionResult{}, fmt.Errorf("validate chat completion stream: %w", err)
 	}
@@ -246,18 +209,10 @@ func (c *Client) runChatCompletionStream(ctx context.Context, params *openai.Cha
 	return output, nil
 }
 
-func chatCompletionChunkHasVisibleDelta(chunk *openai.ChatCompletionChunk) bool {
-	if chunk == nil {
-		return false
+func (c *Client) closeChatCompletionStream(stream *ssestream.Stream[openai.ChatCompletionChunk]) {
+	if closeErr := stream.Close(); closeErr != nil && c.logger != nil {
+		c.logger.Warn("chat_completion_stream_close_failed", slog.Any("error", closeErr))
 	}
-
-	for i := range chunk.Choices {
-		if chunk.Choices[i].Delta.Content != "" || chunk.Choices[i].Delta.Refusal != "" {
-			return true
-		}
-	}
-
-	return false
 }
 
 func (c *Client) resolveReasoningEffort(req *CompletionRequest) shared.ReasoningEffort {

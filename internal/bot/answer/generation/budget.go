@@ -194,16 +194,8 @@ func (e Engine) fillMissingInputTokens(
 }
 
 func (e Engine) inputTokenCounter() contracts.InputTokenCounter {
-	if e.Deps.StreamGen != nil {
-		if counter, ok := e.Deps.StreamGen.(contracts.InputTokenCounter); ok {
-			return counter
-		}
-	}
-
-	if e.Deps.Generator != nil {
-		if counter, ok := e.Deps.Generator.(contracts.InputTokenCounter); ok {
-			return counter
-		}
+	if counter, ok := e.Deps.Generator.(contracts.InputTokenCounter); ok {
+		return counter
 	}
 
 	return nil

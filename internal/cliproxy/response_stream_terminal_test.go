@@ -24,7 +24,7 @@ func TestConsumeSSEStreamRejectsDeltaAfterCompleted(t *testing.T) {
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrMalformedProviderEnvelope) {
 		t.Fatalf("error = %v, want %v for delta after response.completed", err, ErrMalformedProviderEnvelope)
 	}
@@ -56,7 +56,7 @@ func TestConsumeSSEStreamRejectsOtherSemanticEventsAfterCompleted(t *testing.T) 
 		}, "\n"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := runGoldenSSE(t, client, completed+"\n"+late, nil)
+			_, err := runGoldenSSE(t, client, completed+"\n"+late)
 			if !errors.Is(err, ErrMalformedProviderEnvelope) {
 				t.Fatalf("error = %v, want %v", err, ErrMalformedProviderEnvelope)
 			}
@@ -89,7 +89,7 @@ func TestConsumeSSEStreamRejectsOversizedMultilineEvent(t *testing.T) {
 	raw.WriteString(`data: "end":"x"}}`)
 	raw.WriteString("\n\n")
 
-	_, err := runGoldenSSE(t, client, raw.String(), nil)
+	_, err := runGoldenSSE(t, client, raw.String())
 	if !errors.Is(err, ErrMalformedProviderEnvelope) {
 		t.Fatalf("error = %v, want %v for oversized multiline event", err, ErrMalformedProviderEnvelope)
 	}
@@ -136,7 +136,7 @@ func TestConsumeSSEStreamDoesNotExposePostTerminalEventName(t *testing.T) {
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrMalformedProviderEnvelope) {
 		t.Fatalf("error = %v, want %v", err, ErrMalformedProviderEnvelope)
 	}
@@ -161,7 +161,7 @@ func TestConsumeSSEStreamRejectsSemanticHeadersOnDone(t *testing.T) {
 		t.Run(eventType, func(t *testing.T) {
 			raw := completed + "\nevent: " + eventType + "\ndata: [DONE]\n\n"
 
-			_, err := runGoldenSSE(t, client, raw, nil)
+			_, err := runGoldenSSE(t, client, raw)
 			if !errors.Is(err, ErrMalformedProviderEnvelope) {
 				t.Fatalf("error = %v, want %v", err, ErrMalformedProviderEnvelope)
 			}
@@ -176,7 +176,7 @@ func TestConsumeSSEStreamRejectsSemanticHeadersOnDone(t *testing.T) {
 func TestConsumeSSEStreamRejectsDoneBeforeTerminal(t *testing.T) {
 	client := newGoldenStreamClient(t)
 
-	_, err := runGoldenSSE(t, client, "data: [DONE]\n\n", nil)
+	_, err := runGoldenSSE(t, client, "data: [DONE]\n\n")
 	if !errors.Is(err, ErrMalformedProviderEnvelope) {
 		t.Fatalf("error = %v, want %v for [DONE] before a terminal event", err, ErrMalformedProviderEnvelope)
 	}
@@ -191,7 +191,7 @@ func TestConsumeSSEStreamRejectsDeltaPayloadTypeMismatch(t *testing.T) {
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrMalformedProviderEnvelope) {
 		t.Fatalf("error = %v, want %v for mismatched delta payload type", err, ErrMalformedProviderEnvelope)
 	}
@@ -206,7 +206,7 @@ func TestConsumeSSEStreamRejectsFailurePayloadTypeMismatch(t *testing.T) {
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrMalformedProviderEnvelope) {
 		t.Fatalf("error = %v, want %v for mismatched failure payload type", err, ErrMalformedProviderEnvelope)
 	}
@@ -227,24 +227,9 @@ func TestConsumeSSEStreamRejectsOpaqueHeaderFailurePayloadAfterDelta(t *testing.
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrMalformedProviderEnvelope) {
 		t.Fatalf("error = %v, want %v for mismatched opaque event type", err, ErrMalformedProviderEnvelope)
-	}
-}
-
-func TestConsumeSSEStreamDoesNotNotifyForEmptyDelta(t *testing.T) {
-	client := newGoldenStreamClient(t)
-
-	callbackCalls := 0
-	state := &sseStreamState{}
-
-	if err := client.processSSEEvent(state, "response.output_text.delta", []string{`{"type":"response.output_text.delta","delta":""}`}, func() { callbackCalls++ }); err != nil {
-		t.Fatalf("processSSEEvent error = %v", err)
-	}
-
-	if callbackCalls != 0 {
-		t.Fatalf("onFirstToken calls = %d, want 0 for an empty delta", callbackCalls)
 	}
 }
 
@@ -260,7 +245,7 @@ func TestConsumeSSEStreamRejectsTextPastByteLimit(t *testing.T) {
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrResponseOutputTooLarge) {
 		t.Fatalf("error = %v, want %v when streamed text exceeds %d bytes", err, ErrResponseOutputTooLarge, maxTextStreamBytes)
 	}
@@ -282,7 +267,7 @@ func TestConsumeSSEStreamRejectsDuplicateDoneAfterCompleted(t *testing.T) {
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrMalformedProviderEnvelope) {
 		t.Fatalf("error = %v, want %v for duplicate [DONE]", err, ErrMalformedProviderEnvelope)
 	}
@@ -301,7 +286,7 @@ func TestConsumeSSEStreamFailureWithDoneReturnsSanitizedStreamError(t *testing.T
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrStreamFailed) {
 		t.Fatalf("error = %v, want %v for failed stream terminated by [DONE]", err, ErrStreamFailed)
 	}
@@ -323,7 +308,7 @@ func TestConsumeSSEStreamRejectsDeltaAfterFailure(t *testing.T) {
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrMalformedProviderEnvelope) {
 		t.Fatalf("error = %v, want %v for delta after response.failed", err, ErrMalformedProviderEnvelope)
 	}

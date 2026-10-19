@@ -18,10 +18,10 @@ func TestCompleteGoogleChatCompletions(t *testing.T) {
 		assertGoogleChatRequest(t, r, false)
 
 		body := decodeRequestBody(t, r)
-		assertGoogleChatRequestBody(t, body, false)
+		assertGoogleChatRequestBody(t, body)
 		assertGoogleStructuredResponseFormat(t, body["response_format"])
 
-		writeTestJSONResponse(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"gemini-test","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"  hello google  "}}],"usage":{"prompt_tokens":12,"prompt_tokens_details":{"cached_tokens":2},"completion_tokens":5,"completion_tokens_details":{"reasoning_tokens":1},"total_tokens":17}}`)
+		writeTestChatCompletionStream(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"gemini-test","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"  hello google  "}}],"usage":{"prompt_tokens":12,"prompt_tokens_details":{"cached_tokens":2},"completion_tokens":5,"completion_tokens_details":{"reasoning_tokens":1},"total_tokens":17}}`)
 	}))
 	defer server.Close()
 
@@ -71,7 +71,7 @@ func TestCompleteMoonshotChatCompletions(t *testing.T) {
 		body := decodeRequestBody(t, r)
 		assertMoonshotChatRequestBody(t, body)
 
-		writeTestJSONResponse(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"kimi-k2.6","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"  hello kimi  "}}],"usage":{"prompt_tokens":12,"cached_tokens":2,"completion_tokens":5,"completion_tokens_details":{"reasoning_tokens":1},"total_tokens":17}}`)
+		writeTestChatCompletionStream(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"kimi-k2.6","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"  hello kimi  "}}],"usage":{"prompt_tokens":12,"cached_tokens":2,"completion_tokens":5,"completion_tokens_details":{"reasoning_tokens":1},"total_tokens":17}}`)
 	}))
 	defer server.Close()
 
@@ -115,7 +115,7 @@ func TestCompleteMoonshotRejectsStructuredResponseFormat(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
-		writeTestJSONResponse(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"kimi-k2.6","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{}"}}]}`)
+		writeTestChatCompletionStream(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"kimi-k2.6","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{}"}}]}`)
 	}))
 	defer server.Close()
 
@@ -145,7 +145,7 @@ func TestCompleteRejectsEmptyChatCompletion(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeTestJSONResponse(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"gemini-test","choices":[]}`)
+		writeTestChatCompletionStream(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"gemini-test","choices":[]}`)
 	}))
 	defer server.Close()
 
@@ -160,7 +160,7 @@ func TestCompleteRejectsEmptyChatCompletion(t *testing.T) {
 	}
 }
 
-func TestCompleteStreamGoogleChatCompletions(t *testing.T) {
+func TestCompleteGoogleChatCompletionsAccumulatesChunks(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -181,28 +181,24 @@ func TestCompleteStreamGoogleChatCompletions(t *testing.T) {
 		Provider: string(providerGoogleChatCompletions),
 	})
 
-	firstTokenCalls := 0
-
-	got, err := client.CompleteStream(t.Context(), &CompletionRequest{
+	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{
 			{Role: testRoleSystem, Content: testInstructions},
 			{Role: testRoleUser, Content: "hi"},
 		},
 		AllowWebSearch: true,
 		CacheKey:       testCacheKey,
-	}, func() {
-		firstTokenCalls++
 	})
 	if err != nil {
-		t.Fatalf("CompleteStream() error = %v", err)
+		t.Fatalf("Complete() error = %v", err)
 	}
 
 	if got.Text != "hello google" {
-		t.Fatalf("CompleteStream().Text = %q, want %q", got.Text, "hello google")
+		t.Fatalf("Complete().Text = %q, want %q", got.Text, "hello google")
 	}
 
 	if got.Model != "gemini-test" {
-		t.Fatalf("CompleteStream().Model = %q, want %q", got.Model, "gemini-test")
+		t.Fatalf("Complete().Model = %q, want %q", got.Model, "gemini-test")
 	}
 
 	if got.Usage != (TokenUsage{
@@ -212,15 +208,11 @@ func TestCompleteStreamGoogleChatCompletions(t *testing.T) {
 		CachedInput:     2,
 		ReasoningOutput: 1,
 	}) {
-		t.Fatalf("CompleteStream().Usage = %#v", got.Usage)
-	}
-
-	if firstTokenCalls != 1 {
-		t.Fatalf("onFirstToken calls = %d, want 1", firstTokenCalls)
+		t.Fatalf("Complete().Usage = %#v", got.Usage)
 	}
 }
 
-func TestCompleteStreamRejectsEmptyChatCompletion(t *testing.T) {
+func TestCompleteRejectsEmptyChatCompletionStream(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -236,8 +228,8 @@ func TestCompleteStreamRejectsEmptyChatCompletion(t *testing.T) {
 		Provider: string(providerGoogleChatCompletions),
 	})
 
-	_, err := client.CompleteStream(t.Context(), &CompletionRequest{Messages: []Message{{Role: testRoleUser, Content: "hi"}}}, nil)
+	_, err := client.Complete(t.Context(), &CompletionRequest{Messages: []Message{{Role: testRoleUser, Content: "hi"}}})
 	if !errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) {
-		t.Fatalf("CompleteStream() error = %v, want %v", err, sharedllm.ErrOpenAIEmptyOutput)
+		t.Fatalf("Complete() error = %v, want %v", err, sharedllm.ErrOpenAIEmptyOutput)
 	}
 }

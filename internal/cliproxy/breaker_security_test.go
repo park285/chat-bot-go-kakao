@@ -10,6 +10,8 @@ import (
 	"time"
 
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type breakerResultTestCase struct {
@@ -103,13 +105,13 @@ func TestMalformedProviderEnvelopeOpensBreaker(t *testing.T) {
 	req := &CompletionRequest{Messages: []Message{{Role: MessageRoleUser, Content: testGeneratedImagePayload}}}
 
 	for attempt := 1; attempt <= 2; attempt++ {
-		_, err := client.CompleteStream(t.Context(), req, nil)
+		_, err := client.Complete(t.Context(), req)
 		if !errors.Is(err, ErrMalformedProviderEnvelope) {
 			t.Fatalf("attempt %d error = %v, want %v", attempt, err, ErrMalformedProviderEnvelope)
 		}
 	}
 
-	if _, err := client.CompleteStream(t.Context(), req, nil); !errors.Is(err, errResponseBreakerOpen) {
+	if _, err := client.Complete(t.Context(), req); !errors.Is(err, errResponseBreakerOpen) {
 		t.Fatalf("post-threshold error = %v, want %v", err, errResponseBreakerOpen)
 	}
 
@@ -142,12 +144,12 @@ func TestPostTerminalProviderCorruptionOpensBreaker(t *testing.T) {
 	req := &CompletionRequest{Messages: []Message{{Role: MessageRoleUser, Content: testGeneratedImagePayload}}}
 
 	for attempt := 1; attempt <= 2; attempt++ {
-		if _, err := client.CompleteStream(t.Context(), req, nil); !errors.Is(err, ErrMalformedProviderEnvelope) {
+		if _, err := client.Complete(t.Context(), req); !errors.Is(err, ErrMalformedProviderEnvelope) {
 			t.Fatalf("attempt %d error = %v, want %v", attempt, err, ErrMalformedProviderEnvelope)
 		}
 	}
 
-	if _, err := client.CompleteStream(t.Context(), req, nil); !errors.Is(err, errResponseBreakerOpen) {
+	if _, err := client.Complete(t.Context(), req); !errors.Is(err, errResponseBreakerOpen) {
 		t.Fatalf("post-threshold error = %v, want %v", err, errResponseBreakerOpen)
 	}
 
@@ -218,12 +220,12 @@ func assertTextProviderEnvelopeOpensBreaker(t *testing.T, completedData string, 
 	req := &CompletionRequest{Messages: []Message{{Role: MessageRoleUser, Content: testGeneratedImagePayload}}}
 
 	for attempt := 1; attempt <= 2; attempt++ {
-		if _, err := client.CompleteStream(t.Context(), req, nil); !errors.Is(err, ErrMalformedProviderEnvelope) {
+		if _, err := client.Complete(t.Context(), req); !errors.Is(err, ErrMalformedProviderEnvelope) {
 			t.Fatalf("attempt %d error = %v, want %v", attempt, err, ErrMalformedProviderEnvelope)
 		}
 	}
 
-	if _, err := client.CompleteStream(t.Context(), req, nil); !errors.Is(err, errResponseBreakerOpen) {
+	if _, err := client.Complete(t.Context(), req); !errors.Is(err, errResponseBreakerOpen) {
 		t.Fatalf("post-threshold error = %v, want %v", err, errResponseBreakerOpen)
 	}
 
@@ -245,7 +247,7 @@ func TestNoGeneratedImageDoesNotOpenSharedBreaker(t *testing.T) {
 			return
 		}
 
-		writeTestJSONResponse(t, w, `{"id":"resp-2","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"unrelated completion","annotations":[]}]}]}`)
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-2","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"unrelated completion","annotations":[]}]}]}`)
 	}))
 
 	defer server.Close()

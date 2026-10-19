@@ -24,7 +24,7 @@ func roleOfTypedItem(t *testing.T, raw []byte) string {
 func TestConvertMessagesMapsDeveloperAndDowngradesUnknownRole(t *testing.T) {
 	t.Parallel()
 
-	converted := convertMessages([]Message{
+	converted := convertRawMessages([]Message{
 		{Role: messageRoleDeveloper, Content: "a"},
 		{Role: "tool", Content: "b"},
 		{Role: messageRoleAssistant, Content: "c"},

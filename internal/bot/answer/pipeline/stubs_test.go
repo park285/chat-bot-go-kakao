@@ -2,7 +2,6 @@ package pipeline
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -136,12 +135,11 @@ func (s *stubRuntime) NewStructuredPromptComposer(meta *types.MessageContext, _ 
 var _ contracts.Runtime = (*stubRuntime)(nil)
 
 type stubGenerator struct {
-	mu          sync.Mutex
-	result      cliproxy.CompletionResult
-	err         error
-	input       *cliproxy.CompletionRequest
-	inputs      []*cliproxy.CompletionRequest
-	streamCalls int
+	mu     sync.Mutex
+	result cliproxy.CompletionResult
+	err    error
+	input  *cliproxy.CompletionRequest
+	inputs []*cliproxy.CompletionRequest
 }
 
 func (s *stubGenerator) Complete(_ context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
@@ -157,20 +155,6 @@ func (s *stubGenerator) Complete(_ context.Context, req *cliproxy.CompletionRequ
 	}
 
 	return s.result, s.err
-}
-
-func (s *stubGenerator) CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, _ cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error) {
-	s.mu.Lock()
-
-	s.streamCalls++
-	s.mu.Unlock()
-
-	result, err := s.Complete(ctx, req)
-	if err != nil {
-		return result, fmt.Errorf("complete stub stream: %w", err)
-	}
-
-	return result, nil
 }
 
 var _ contracts.Generator = (*stubGenerator)(nil)

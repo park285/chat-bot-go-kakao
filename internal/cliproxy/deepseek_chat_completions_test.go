@@ -208,7 +208,7 @@ func TestCompleteDeepSeekChatCompletionsWithImages(t *testing.T) {
 		assertDeepSeekChatRequest(t, r)
 		assertDeepSeekChatRequestBody(t, decodeRequestBody(t, r))
 
-		writeTestJSONResponse(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"deepseek-v4-flash-vision-exp","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"  빨간 사각형  ","reasoning_content":"단색 이미지"}}],"usage":{"prompt_tokens":139,"prompt_tokens_details":{"cached_tokens":64},"completion_tokens":20,"completion_tokens_details":{"reasoning_tokens":12},"total_tokens":159,"prompt_cache_hit_tokens":64,"prompt_cache_miss_tokens":75}}`)
+		writeTestChatCompletionStream(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"deepseek-v4-flash-vision-exp","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"  빨간 사각형  ","reasoning_content":"단색 이미지"}}],"usage":{"prompt_tokens":139,"prompt_tokens_details":{"cached_tokens":64},"completion_tokens":20,"completion_tokens_details":{"reasoning_tokens":12},"total_tokens":159,"prompt_cache_hit_tokens":64,"prompt_cache_miss_tokens":75}}`)
 	}))
 	defer server.Close()
 
@@ -237,7 +237,7 @@ func TestCompleteDeepSeekChatCompletionsWithImages(t *testing.T) {
 	}
 }
 
-func TestCompleteStreamDeepSeekChatCompletionsWithImages(t *testing.T) {
+func TestCompleteDeepSeekChatCompletionsExcludesReasoningContent(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -265,25 +265,17 @@ func TestCompleteStreamDeepSeekChatCompletionsWithImages(t *testing.T) {
 		Provider: "deepseek_chat_completions",
 	})
 
-	firstTokenCalls := 0
-
-	got, err := client.CompleteStream(t.Context(), deepSeekImageRequest(), func() {
-		firstTokenCalls++
-	})
+	got, err := client.Complete(t.Context(), deepSeekImageRequest())
 	if err != nil {
-		t.Fatalf("CompleteStream() error = %v", err)
+		t.Fatalf("Complete() error = %v", err)
 	}
 
 	if got.Text != "빨간 사각형" {
-		t.Fatalf("CompleteStream().Text = %q, want %q", got.Text, "빨간 사각형")
+		t.Fatalf("Complete().Text = %q, want %q", got.Text, "빨간 사각형")
 	}
 
 	if got.Model != testDeepSeekVisionModel {
-		t.Fatalf("CompleteStream().Model = %q, want %q", got.Model, testDeepSeekVisionModel)
-	}
-
-	if firstTokenCalls != 1 {
-		t.Fatalf("onFirstToken calls = %d, want 1 (reasoning_content must not count as visible output)", firstTokenCalls)
+		t.Fatalf("Complete().Model = %q, want %q", got.Model, testDeepSeekVisionModel)
 	}
 }
 
@@ -344,13 +336,13 @@ func TestCompleteGoogleChatCompletionsStillRejectsImages(t *testing.T) {
 		t.Fatalf("Complete() error = %v, want image rejection", err)
 	}
 
-	_, err = client.CompleteStream(t.Context(), deepSeekImageRequest(), nil)
+	_, err = client.Complete(t.Context(), deepSeekImageRequest())
 	if err == nil || !strings.Contains(err.Error(), "requires responses or deepseek provider") {
-		t.Fatalf("CompleteStream() error = %v, want image rejection", err)
+		t.Fatalf("Complete() error = %v, want image rejection", err)
 	}
 
 	if errors.Is(err, ErrMalformedModelOutput) {
-		t.Fatalf("CompleteStream() error = %v, must not be classified as malformed output", err)
+		t.Fatalf("Complete() error = %v, must not be classified as malformed output", err)
 	}
 }
 

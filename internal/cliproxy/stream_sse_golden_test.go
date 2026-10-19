@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-func runGoldenSSE(t *testing.T, client *Client, raw string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
+func runGoldenSSE(t *testing.T, client *Client, raw string) (CompletionResult, error) {
 	t.Helper()
 
-	result, err := client.consumeSSEStream(strings.NewReader(raw), "requested-model", onFirstToken)
+	result, err := client.consumeSSEStream(strings.NewReader(raw), "requested-model")
 	if err != nil {
 		return CompletionResult{}, fmt.Errorf("consume golden sse: %w", err)
 	}
@@ -32,9 +32,7 @@ func TestConsumeSSEStreamAggregatesDeltasAndUsage(t *testing.T) {
 		"",
 	}, "\n")
 
-	tokenCalls := 0
-
-	result, err := runGoldenSSE(t, client, raw, func() { tokenCalls++ })
+	result, err := runGoldenSSE(t, client, raw)
 	if err != nil {
 		t.Fatalf("consumeSSEStream error = %v", err)
 	}
@@ -50,10 +48,6 @@ func TestConsumeSSEStreamAggregatesDeltasAndUsage(t *testing.T) {
 	if result.Usage.InputTokens != 12 || result.Usage.OutputTokens != 5 || result.Usage.TotalTokens != 17 {
 		t.Fatalf("Usage = %#v, want input=12 output=5 total=17", result.Usage)
 	}
-
-	if tokenCalls != 1 {
-		t.Fatalf("onFirstToken called %d times, want exactly 1", tokenCalls)
-	}
 }
 
 func TestConsumeSSEStreamTrimsTextAndFallsBackToRequestedModel(t *testing.T) {
@@ -68,7 +62,7 @@ func TestConsumeSSEStreamTrimsTextAndFallsBackToRequestedModel(t *testing.T) {
 		"",
 	}, "\n")
 
-	result, err := runGoldenSSE(t, client, raw, nil)
+	result, err := runGoldenSSE(t, client, raw)
 	if err != nil {
 		t.Fatalf("consumeSSEStream error = %v", err)
 	}
@@ -99,7 +93,7 @@ func TestConsumeSSEStreamHandlesDoneSentinelAndOpaqueEvents(t *testing.T) {
 		"",
 	}, "\n")
 
-	result, err := runGoldenSSE(t, client, raw, nil)
+	result, err := runGoldenSSE(t, client, raw)
 	if err != nil {
 		t.Fatalf("consumeSSEStream error = %v", err)
 	}
@@ -122,7 +116,7 @@ func TestConsumeSSEStreamMultiLineDataJoined(t *testing.T) {
 		"",
 	}, "\n")
 
-	result, err := runGoldenSSE(t, client, raw, nil)
+	result, err := runGoldenSSE(t, client, raw)
 	if err != nil {
 		t.Fatalf("consumeSSEStream error = %v", err)
 	}
@@ -137,7 +131,7 @@ func TestProcessSSEEventInvalidDeltaJSON(t *testing.T) {
 
 	state := &sseStreamState{}
 
-	err := client.processSSEEvent(state, "response.output_text.delta", []string{"{not json"}, nil)
+	err := client.processSSEEvent(state, "response.output_text.delta", []string{"{not json"})
 	if err == nil {
 		t.Fatal("processSSEEvent(invalid delta) error = nil, want error")
 	}
@@ -148,7 +142,7 @@ func TestProcessSSEEventEmptyDataIsNoop(t *testing.T) {
 
 	state := &sseStreamState{}
 
-	if err := client.processSSEEvent(state, "response.output_text.delta", nil, nil); err != nil {
+	if err := client.processSSEEvent(state, "response.output_text.delta", nil); err != nil {
 		t.Fatalf("processSSEEvent(no data) error = %v, want nil", err)
 	}
 

@@ -89,8 +89,8 @@ func TestPromptCacheIntegrationReusesPrefixAcrossConversations(t *testing.T) {
 func completePromptCacheSmoke(t *testing.T, client *cliproxy.Client, messages []cliproxy.Message, cacheKey string, responseFormat *cliproxy.ResponseFormat) cliproxy.CompletionResult {
 	t.Helper()
 
-	// 운영 스트리밍과 실제 출력 스키마를 함께 검증해 SDK 단독 smoke의 직렬화 사각지대를 막는다.
-	result, err := client.CompleteStream(t.Context(), &cliproxy.CompletionRequest{
+	// 운영 생성 경로와 실제 출력 스키마를 함께 검증해 SDK 단독 smoke의 직렬화 사각지대를 막는다.
+	result, err := client.Complete(t.Context(), &cliproxy.CompletionRequest{
 		Messages:              messages,
 		CacheKey:              cacheKey,
 		ResponseFormat:        responseFormat,
@@ -98,7 +98,7 @@ func completePromptCacheSmoke(t *testing.T, client *cliproxy.Client, messages []
 		MaxToolCalls:          1,
 		DisableRetries:        true,
 		DisableCircuitBreaker: true,
-	}, nil)
+	})
 	require.NoError(t, err)
 	require.JSONEq(t, structuredAnswerPayload(t, "OK"), result.Text)
 

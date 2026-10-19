@@ -46,7 +46,6 @@ type Client struct {
 
 var _ interface {
 	Complete(context.Context, *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
-	CompleteStream(context.Context, *cliproxy.CompletionRequest, cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
 	CountInputTokens(context.Context, *cliproxy.CompletionRequest) (int, error)
 } = (*Client)(nil)
 

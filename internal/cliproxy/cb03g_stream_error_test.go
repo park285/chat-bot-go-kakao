@@ -18,7 +18,7 @@ func TestCB03gStreamErrorEventTreatedAsFailure_77d00ed6(t *testing.T) {
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrStreamFailed) {
 		t.Fatalf("error = %v, want ErrStreamFailed for response.error event", err)
 	}
@@ -35,7 +35,7 @@ func TestCB03gDoneBeforeTerminalIsMalformed_77d00ed6(t *testing.T) {
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrMalformedProviderEnvelope) {
 		t.Fatalf("error = %v, want ErrMalformedProviderEnvelope when [DONE] precedes a terminal event", err)
 	}
@@ -53,7 +53,7 @@ func TestCB03gCompletedStreamSucceeds_77d00ed6(t *testing.T) {
 		"",
 	}, "\n")
 
-	result, err := runGoldenSSE(t, client, raw, nil)
+	result, err := runGoldenSSE(t, client, raw)
 	if err != nil {
 		t.Fatalf("completed stream error = %v", err)
 	}
@@ -75,7 +75,7 @@ func TestCB03gBareErrorEventTreatedAsFailure_77d00ed6(t *testing.T) {
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrStreamFailed) {
 		t.Fatalf("error = %v, want ErrStreamFailed for bare error event", err)
 	}
@@ -98,7 +98,7 @@ func TestCB03gNestedErrorEventSurfacesReason_77d00ed6(t *testing.T) {
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrStreamFailed) {
 		t.Fatalf("error = %v, want ErrStreamFailed", err)
 	}
@@ -121,7 +121,7 @@ func TestCB03gFreeTextErrorCodeIsDropped_77d00ed6(t *testing.T) {
 		"",
 	}, "\n")
 
-	_, err := runGoldenSSE(t, client, raw, nil)
+	_, err := runGoldenSSE(t, client, raw)
 	if !errors.Is(err, ErrStreamFailed) {
 		t.Fatalf("error = %v, want ErrStreamFailed", err)
 	}

@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-func (c *Client) consumeSSEStream(body io.Reader, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
+func (c *Client) consumeSSEStream(body io.Reader, requestedModel string) (CompletionResult, error) {
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 0, 64*1024), maxSSEScannerLineSize)
 
@@ -17,7 +17,7 @@ func (c *Client) consumeSSEStream(body io.Reader, requestedModel string, onFirst
 	for scanner.Scan() {
 		line := scanner.Text()
 		if line == "" {
-			if err := c.processSSEEvent(state, event.eventType, event.dataLines, onFirstToken); err != nil {
+			if err := c.processSSEEvent(state, event.eventType, event.dataLines); err != nil {
 				return streamPartialResult(state), fmt.Errorf("process sse event: %w", err)
 			}
 
@@ -35,7 +35,7 @@ func (c *Client) consumeSSEStream(body io.Reader, requestedModel string, onFirst
 		return streamPartialResult(state), fmt.Errorf("scan streaming response: %w", err)
 	}
 
-	if err := c.processSSEEvent(state, event.eventType, event.dataLines, onFirstToken); err != nil {
+	if err := c.processSSEEvent(state, event.eventType, event.dataLines); err != nil {
 		return streamPartialResult(state), fmt.Errorf("process trailing sse event: %w", err)
 	}
 

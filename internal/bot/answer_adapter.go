@@ -58,8 +58,6 @@ func answerDepsVal(s *Service) contracts.Deps {
 
 		MetadataRepo: s.metadataRepo,
 
-		StreamGen:               s.streamGen,
-		GenerationTimeout:       s.generationTimeout,
 		StreamGenerationTimeout: s.streamGenerationTimeout,
 		StreamNotifyFirstDelay:  s.streamNotifyFirstDelay,
 		StreamNotifySecondDelay: s.streamNotifySecondDelay,

@@ -43,29 +43,6 @@ func (s *stubStreamGenerator) Complete(ctx context.Context, req *cliproxy.Comple
 	return cliproxy.CompletionResult{Text: s.answer}, s.err
 }
 
-func (s *stubStreamGenerator) CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error) {
-	s.mu.Lock()
-
-	s.calls++
-
-	s.input = cloneStreamRequest(req)
-	s.mu.Unlock()
-
-	if onFirstToken != nil {
-		onFirstToken()
-	}
-
-	if s.delay > 0 {
-		select {
-		case <-time.After(s.delay):
-		case <-ctx.Done():
-			return cliproxy.CompletionResult{}, fmt.Errorf("stub stream generator stream: %w", ctx.Err())
-		}
-	}
-
-	return cliproxy.CompletionResult{Text: s.answer}, s.err
-}
-
 func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
 	t.Parallel()
 

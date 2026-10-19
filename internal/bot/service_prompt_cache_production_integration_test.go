@@ -416,14 +416,14 @@ func completeProductionPromptCacheCall(
 	requestContext, cancel := context.WithTimeout(parent, 90*time.Second)
 	defer cancel()
 
-	result, err := client.CompleteStream(requestContext, &cliproxy.CompletionRequest{
+	result, err := client.Complete(requestContext, &cliproxy.CompletionRequest{
 		Messages:              messages,
 		CacheKey:              cacheKey,
 		AllowWebSearch:        true,
 		DisableRetries:        true,
 		DisableCircuitBreaker: true,
 		ResponseFormat:        responseFormat,
-	}, nil)
+	})
 	if err != nil {
 		t.Fatalf("complete production prompt cache request: %v", err)
 	}

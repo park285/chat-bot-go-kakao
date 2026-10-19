@@ -39,10 +39,6 @@ type generator interface {
 	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
 }
 
-type streamGenerator interface {
-	CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
-}
-
 type ImageGenerator interface {
 	CompleteWithImage(ctx context.Context, req cliproxy.ImageCompletionRequest) (string, error)
 }

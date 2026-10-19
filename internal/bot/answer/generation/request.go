@@ -16,18 +16,14 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-// GenerateAsk는 !질문 답변을 생성하며, streaming 경로에서는 prompt 준비와 web search grounding까지
-// 진행 알림 타이머 안에 넣어 사용자가 첫 반응을 받기까지 grounding 소요 시간만큼 더 기다리지 않게 한다.
+// GenerateAsk는 !질문 답변을 생성하며, prompt 준비와 web search grounding까지 진행 알림 타이머 안에 넣어
+// 사용자가 첫 반응을 받기까지 grounding 소요 시간만큼 더 기다리지 않게 한다.
 func (e Engine) GenerateAsk(
 	ctx context.Context,
 	meta *types.MessageContext,
 	promptText string,
 	messages []cliproxy.Message,
 ) (cliproxy.CompletionResult, error) {
-	if e.Deps.StreamGen == nil {
-		return e.generateAsk(ctx, meta, promptText, messages)
-	}
-
 	answer, err := (progress.Notifier{Deps: e.Deps}).Run(ctx, meta, func() (cliproxy.CompletionResult, error) {
 		return e.generateAsk(ctx, meta, promptText, messages)
 	})
@@ -73,20 +69,9 @@ func (e Engine) generateAsk(
 		return cliproxy.CompletionResult{}, fmt.Errorf("protect prepared ask request: %w", err)
 	}
 
-	if e.Deps.StreamGen == nil {
-		answer, completionErr := e.Complete(ctx, meta, &req, requestProtection)
-		if completionErr != nil {
-			return answer, fmt.Errorf("complete ask request: %w", completionErr)
-		}
-
-		grounding.overlay(&answer)
-
-		return answer, nil
-	}
-
-	answer, err := e.CompleteStream(ctx, meta, &req, requestProtection)
+	answer, err := e.Complete(ctx, meta, &req, requestProtection)
 	if err != nil {
-		return answer, fmt.Errorf("complete streaming ask request: %w", err)
+		return answer, fmt.Errorf("complete ask request: %w", err)
 	}
 
 	grounding.overlay(&answer)
@@ -108,7 +93,7 @@ func (e Engine) PrepareQuestionRequest(
 		return errors.New("completion request is nil")
 	}
 
-	videoContext, err := e.prepareVideoInputs(req, promptText, commandKind)
+	videoContext, err := e.prepareVideoInputs(req, promptText)
 	if err != nil {
 		return err
 	}

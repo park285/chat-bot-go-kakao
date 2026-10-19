@@ -14,7 +14,6 @@ type serviceRuntimeConfig struct {
 	imageVisionMinBudget         time.Duration
 	imageVisionModel             string
 	workerPolicy                 managedWorkerPolicy
-	streamGen                    streamGenerator
 	streamGenerationTimeout      time.Duration
 	streamNotifyFirstDelay       time.Duration
 	streamNotifySecondDelay      time.Duration
@@ -45,7 +44,7 @@ type managedWorkerPolicy struct {
 	chatSummaryCleanupTimeout time.Duration
 }
 
-func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntimeConfig {
+func newServiceRuntimeConfig(opts *Options) *serviceRuntimeConfig {
 	designatedUserNames := normalizeRoomScopedUserNames(opts.DesignatedUserNames)
 	designatedNameIndex, _ := designated.Build(designatedUserNames)
 
@@ -67,7 +66,6 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 			chatSummaryMaxQueueAge:    opts.ChatSummaryMaxQueueAge,
 			chatSummaryCleanupTimeout: opts.ChatSummaryCleanupTimeout,
 		},
-		streamGen:                    resolveStreamGenerator(generator),
 		streamGenerationTimeout:      opts.StreamGenerationTimeout,
 		streamNotifyFirstDelay:       positiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),
 		streamNotifySecondDelay:      positiveDuration(opts.StreamNotifySecondDelay, 40*time.Second),

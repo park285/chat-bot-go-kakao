@@ -72,6 +72,31 @@ func contentFreeProviderStatusError(operation string, statusCode int) *providerS
 	return &providerStatusError{operation: operation, statusCode: statusCode}
 }
 
+// providerStatusErrorFromAPI는 SDK 오류에서 본문 없이 상태·정제된 code/type/param·request ID만 남긴다.
+func providerStatusErrorFromAPI(operation string, apiErr *openai.Error) *providerStatusError {
+	providerErr := contentFreeProviderStatusError(operation, apiErr.StatusCode)
+	applyProviderErrorMeta(providerErr, providerErrorMeta{
+		Code:  sanitizeProviderErrorToken(apiErr.Code),
+		Type:  sanitizeProviderErrorToken(apiErr.Type),
+		Param: sanitizeProviderErrorToken(apiErr.Param),
+	})
+
+	if apiErr.Response != nil {
+		providerErr.requestID = sanitizeProviderErrorToken(apiErr.Response.Header.Get("X-Request-Id"))
+	}
+
+	return providerErr
+}
+
+// sanitizeCompletionError는 SDK 상태 오류를 정제된 provider 상태 오류로 바꾸고 그 밖의 오류는 그대로 둔다.
+func sanitizeCompletionError(operation string, err error) error {
+	if apiErr, ok := errors.AsType[*openai.Error](err); ok && apiErr != nil {
+		return providerStatusErrorFromAPI(operation, apiErr)
+	}
+
+	return err
+}
+
 func applyProviderErrorMeta(err *providerStatusError, meta providerErrorMeta) {
 	if err == nil {
 		return

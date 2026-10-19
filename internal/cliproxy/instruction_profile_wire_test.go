@@ -54,7 +54,7 @@ func (tt invalidSequenceCase) run(t *testing.T, client *Client, messages []Messa
 	case invalidSequenceComplete:
 		_, err = client.Complete(t.Context(), req)
 	case invalidSequenceStream:
-		_, err = client.CompleteStream(t.Context(), req, nil)
+		_, err = client.Complete(t.Context(), req)
 	case invalidSequenceTokenCount:
 		_, err = client.CountInputTokens(t.Context(), req)
 	case invalidSequenceImageComplete:
@@ -386,10 +386,10 @@ func instructionInput(t *testing.T, raw any, wantLen int) []any {
 
 func writeInstructionProfileResponse(t *testing.T, w http.ResponseWriter, model string) {
 	t.Helper()
-	writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"`+model+`","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"safe","annotations":[]}]}]}`)
+	testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"`+model+`","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"safe","annotations":[]}]}]}`)
 }
 
 func writeChatInstructionProfileResponse(t *testing.T, w http.ResponseWriter, model string) {
 	t.Helper()
-	writeTestJSONResponse(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"`+model+`","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"safe"}}]}`)
+	writeTestChatCompletionStream(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"`+model+`","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"safe"}}]}`)
 }

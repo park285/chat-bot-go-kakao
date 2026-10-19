@@ -29,7 +29,6 @@ func breakerExcludedDomainErrors() []error {
 type Client struct {
 	recorder           analytics.Recorder
 	openai             *openai.Client
-	streamOpenai       *openai.Client // 스트리밍 전용 클라이언트
 	streamHTTP         *http.Client
 	imagesHTTP         *http.Client
 	responsesPresetErr error
@@ -72,27 +71,28 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64,
 		commonOpts = append(commonOpts, option.WithHeader("x-goog-api-client", "chat-bot-go-kakao-openai/1.0"))
 	}
 
-	nonStreamHTTP := &http.Client{
+	// 생성은 모두 스트림으로 받으며, http.Client.Timeout은 본문 수신까지 포함한 요청 전체 상한이다.
+	completionHTTP := &http.Client{
 		Timeout:   normalizedOpt.Timeout,
 		Transport: transport,
 	}
-	client := openai.NewClient(append(commonOpts, option.WithHTTPClient(nonStreamHTTP))...)
+	// 재전송은 awaitCompletionRetry 계약만 따른다.
+	client := openai.NewClient(append(commonOpts,
+		option.WithHTTPClient(completionHTTP),
+		option.WithMaxRetries(0),
+		option.WithMiddleware(boundProviderErrorBody),
+	)...)
 
-	streamClient := openai.NewClient(append(commonOpts, option.WithHTTPClient(&http.Client{
-		Timeout:   0,
-		Transport: transport,
-	}))...)
 	streamHTTP := &http.Client{
 		Timeout:   0,
 		Transport: transport,
 	}
 	imagesHTTP := newImagesHTTPClient(transport, normalizedOpt.Timeout)
-	_, responsesPresetErr := newResponsesPreset(normalizedBaseURL, strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), nonStreamHTTP, resolvedProvider)
+	_, responsesPresetErr := newResponsesPreset(normalizedBaseURL, strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), completionHTTP, resolvedProvider)
 
 	return &Client{
 		recorder:           normalizedOpt.Recorder,
 		openai:             &client,
-		streamOpenai:       &streamClient,
 		streamHTTP:         streamHTTP,
 		imagesHTTP:         imagesHTTP,
 		responsesPresetErr: responsesPresetErr,
@@ -124,7 +124,11 @@ func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (observed
 		return CompletionResult{}, ErrVideoInputUnsupported
 	}
 
-	if c != nil && c.usesChatCompletions() {
+	if c == nil {
+		return CompletionResult{}, errors.New("cliproxy client is nil")
+	}
+
+	if c.usesChatCompletions() {
 		output, err := c.completeChatCompletions(ctx, req)
 		if err != nil {
 			return CompletionResult{}, fmt.Errorf("complete chat completions: %w", err)
@@ -133,9 +137,32 @@ func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (observed
 		return output, nil
 	}
 
-	output, err := c.completeOpenAIResponsesDirect(ctx, req)
+	if c.responsesPresetErr != nil {
+		return CompletionResult{}, fmt.Errorf("cliproxy responses preset unavailable: %w", c.responsesPresetErr)
+	}
+
+	resolvedModel := c.resolvedModel(req)
+
+	payload, err := c.buildStreamRequestBody(req)
 	if err != nil {
-		return output, fmt.Errorf("complete responses directly: %w", err)
+		return CompletionResult{}, fmt.Errorf("build streaming request body: %w", err)
+	}
+
+	breaker := c.breakerForRequest(req)
+	if breaker == nil {
+		output, streamErr := c.runStream(ctx, req, payload, resolvedModel)
+		if streamErr != nil {
+			return output, fmt.Errorf("streaming completion: %w", streamErr)
+		}
+
+		return output, nil
+	}
+
+	output, err := breaker.execute(ctx, func() (CompletionResult, error) {
+		return c.runStream(ctx, req, payload, resolvedModel)
+	})
+	if err != nil {
+		return output, fmt.Errorf("execute streaming breaker: %w", err)
 	}
 
 	return output, nil
@@ -208,50 +235,6 @@ func (c *Client) resolvedModel(req *CompletionRequest) string {
 	}
 
 	return strings.TrimSpace(c.defaultModel)
-}
-
-func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onFirstToken FirstTokenFunc) (observedResult CompletionResult, observedErr error) {
-	finish := c.observeCompletion(ctx, req, "generation_stream")
-
-	defer func() { finish(observedResult, observedErr) }()
-
-	if req != nil && len(req.InputVideoURLs) > 0 {
-		return CompletionResult{}, ErrVideoInputUnsupported
-	}
-
-	if c != nil && c.usesChatCompletions() {
-		output, err := c.completeStreamChatCompletions(ctx, req, onFirstToken)
-		if err != nil {
-			return CompletionResult{}, fmt.Errorf("complete chat completions stream: %w", err)
-		}
-
-		return output, nil
-	}
-
-	resolvedModel := c.resolvedModel(req)
-
-	payload, err := c.buildStreamRequestBody(req)
-	if err != nil {
-		return CompletionResult{}, fmt.Errorf("build streaming request body: %w", err)
-	}
-
-	if c.breakerForRequest(req) == nil {
-		output, streamErr := c.runStream(ctx, payload, resolvedModel, onFirstToken)
-		if streamErr != nil {
-			return output, fmt.Errorf("streaming completion: %w", streamErr)
-		}
-
-		return output, nil
-	}
-
-	output, err := c.breakerForRequest(req).execute(ctx, func() (CompletionResult, error) {
-		return c.runStream(ctx, payload, resolvedModel, onFirstToken)
-	})
-	if err != nil {
-		return output, fmt.Errorf("execute streaming breaker: %w", err)
-	}
-
-	return output, nil
 }
 
 func (c *Client) breakerForRequest(req *CompletionRequest) *responseBreaker {

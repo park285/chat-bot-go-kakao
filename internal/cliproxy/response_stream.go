@@ -1,7 +1,6 @@
 package cliproxy
 
 import (
-	"bytes"
 	"context"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
@@ -48,22 +47,27 @@ func (a *boundedTextAccumulator) String() string {
 	return a.buf.String()
 }
 
-func (c *Client) runStream(ctx context.Context, payload []byte, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
-	if c == nil || c.streamHTTP == nil {
-		return CompletionResult{}, errors.New("streaming http client unavailable")
+// runStream은 응답 본문을 받기 전에만 awaitCompletionRetry 계약으로 재전송하고, 수신 시작 뒤 실패는 그대로 반환한다.
+func (c *Client) runStream(ctx context.Context, req *CompletionRequest, payload []byte, requestedModel string) (CompletionResult, error) {
+	if c == nil || c.openai == nil {
+		return CompletionResult{}, errors.New("streaming client unavailable")
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/responses", bytes.NewReader(payload))
-	if err != nil {
-		return CompletionResult{}, fmt.Errorf("build streaming request: %w", err)
+	var resp *http.Response
+
+	for retry := 0; ; retry++ {
+		err := c.openai.Post(ctx, "responses", payload, &resp)
+		if err == nil {
+			break
+		}
+
+		if err = c.awaitCompletionRetry(ctx, req, retry, err); err != nil {
+			return CompletionResult{}, fmt.Errorf("do streaming request: %w", sanitizeCompletionError("streaming", err))
+		}
 	}
 
-	req.Header.Set("Authorization", "Bearer "+c.apiKey)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := doHTTP(c.streamHTTP, req)
-	if err != nil {
-		return CompletionResult{}, fmt.Errorf("do streaming request: %w", err)
+	if resp == nil {
+		return CompletionResult{}, errors.New("streaming request returned nil response")
 	}
 
 	defer func() {
@@ -76,7 +80,7 @@ func (c *Client) runStream(ctx context.Context, payload []byte, requestedModel s
 		return CompletionResult{}, contentFreeProviderStatusError("streaming", resp.StatusCode)
 	}
 
-	result, err := c.consumeSSEStream(resp.Body, requestedModel, onFirstToken)
+	result, err := c.consumeSSEStream(resp.Body, requestedModel)
 	if err != nil {
 		return result, fmt.Errorf("consume sse stream: %w", err)
 	}
@@ -120,7 +124,6 @@ type sseStreamState struct {
 	webSearchCalls        int
 	citations             CitationMetadata
 	terminalText          string
-	notified              bool
 	phase                 sseStreamPhase
 	done                  bool
 	failure               error
@@ -176,7 +179,7 @@ func (event *sseEventBuffer) addLine(line string) error {
 	return nil
 }
 
-func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLines []string, onFirstToken FirstTokenFunc) error {
+func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLines []string) error {
 	if len(dataLines) == 0 {
 		return nil
 	}
@@ -209,7 +212,7 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 
 	switch effectiveType {
 	case "response.output_text.delta":
-		if err := decodeOutputTextDelta(state, payload, onFirstToken); err != nil {
+		if err := decodeOutputTextDelta(state, payload); err != nil {
 			return fmt.Errorf("output_text.delta event: %w", err)
 		}
 
@@ -264,7 +267,7 @@ func resolveResponseStreamEventType(eventType, payload string) (string, error) {
 	return payloadType, nil
 }
 
-func decodeOutputTextDelta(state *sseStreamState, payload string, onFirstToken FirstTokenFunc) error {
+func decodeOutputTextDelta(state *sseStreamState, payload string) error {
 	var event responseDeltaEvent
 
 	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil {
@@ -277,12 +280,6 @@ func decodeOutputTextDelta(state *sseStreamState, payload string, onFirstToken F
 
 	if err := state.buf.writeDelta(event.Delta); err != nil {
 		return fmt.Errorf("append output_text.delta: %w", err)
-	}
-
-	if event.Delta != "" && !state.notified && onFirstToken != nil {
-		onFirstToken()
-
-		state.notified = true
 	}
 
 	return nil

@@ -15,11 +15,9 @@ import (
 const testVertexModel = "gemini-3.8-flash"
 
 type stubModels struct {
-	generateResponse *genai.GenerateContentResponse
-	generateErr      error
-	streamResponses  []streamItem
-	countResponse    *genai.CountTokensResponse
-	countErr         error
+	streamResponses []streamItem
+	countResponse   *genai.CountTokensResponse
+	countErr        error
 
 	model    string
 	contents []*genai.Content
@@ -30,21 +28,6 @@ type stubModels struct {
 type streamItem struct {
 	response *genai.GenerateContentResponse
 	err      error
-}
-
-func (s *stubModels) GenerateContent(
-	_ context.Context,
-	model string,
-	contents []*genai.Content,
-	config *genai.GenerateContentConfig,
-) (*genai.GenerateContentResponse, error) {
-	s.capture(model, contents, config)
-
-	if s.generateErr != nil {
-		return nil, s.generateErr
-	}
-
-	return s.generateResponse, nil
 }
 
 func (s *stubModels) GenerateContentStream(
@@ -99,7 +82,7 @@ func responseChunk(text string, finish genai.FinishReason) *genai.GenerateConten
 func TestCompleteBuildsNativeVertexRequestAndMapsResponse(t *testing.T) {
 	t.Parallel()
 
-	models := &stubModels{generateResponse: &genai.GenerateContentResponse{
+	models := &stubModels{streamResponses: []streamItem{{response: &genai.GenerateContentResponse{
 		ModelVersion: testVertexModel,
 		Candidates: []*genai.Candidate{{
 			FinishReason: genai.FinishReasonStop,
@@ -115,7 +98,7 @@ func TestCompleteBuildsNativeVertexRequestAndMapsResponse(t *testing.T) {
 			CachedContentTokenCount: 3,
 			TotalTokenCount:         31,
 		},
-	}}
+	}}}}
 	client := newClient(models, testVertexModel, 1)
 	schema := map[string]any{"type": "object", "required": []any{"answer"}}
 
@@ -192,7 +175,7 @@ func assertCapturedVertexContents(t *testing.T, models *stubModels) {
 	}
 }
 
-func TestCompleteStreamAccumulatesVisibleTextAndRequiresStop(t *testing.T) {
+func TestCompleteAccumulatesVisibleTextAndRequiresStop(t *testing.T) {
 	t.Parallel()
 
 	thought := responseChunk("hidden", genai.FinishReasonUnspecified)
@@ -213,19 +196,18 @@ func TestCompleteStreamAccumulatesVisibleTextAndRequiresStop(t *testing.T) {
 		{response: terminal},
 	}}
 	client := newClient(models, testVertexModel, 1)
-	firstTokens := 0
 
-	result, err := client.CompleteStream(t.Context(), textRequest(), func() { firstTokens++ })
+	result, err := client.Complete(t.Context(), textRequest())
 	if err != nil {
-		t.Fatalf("CompleteStream() error = %v", err)
+		t.Fatalf("Complete() error = %v", err)
 	}
 
-	if result.Text != "hello" || result.Model != testVertexModel || firstTokens != 1 || result.Usage.ReasoningOutput != 4 {
-		t.Fatalf("result/first tokens = %#v/%d", result, firstTokens)
+	if result.Text != "hello" || result.Model != testVertexModel || result.Usage.ReasoningOutput != 4 {
+		t.Fatalf("result = %#v", result)
 	}
 }
 
-func TestCompleteStreamRejectsNonStopAndPreservesPartialText(t *testing.T) {
+func TestCompleteRejectsNonStopAndPreservesPartialText(t *testing.T) {
 	t.Parallel()
 
 	models := &stubModels{streamResponses: []streamItem{{
@@ -233,37 +215,18 @@ func TestCompleteStreamRejectsNonStopAndPreservesPartialText(t *testing.T) {
 	}}}
 	client := newClient(models, testVertexModel, 1)
 
-	result, err := client.CompleteStream(t.Context(), textRequest(), nil)
+	result, err := client.Complete(t.Context(), textRequest())
 	if !errors.Is(err, ErrInvalidResponse) || result.Text != "partial" {
-		t.Fatalf("CompleteStream() = (%#v, %v)", result, err)
+		t.Fatalf("Complete() = (%#v, %v)", result, err)
 	}
-}
-
-func TestCompleteStreamPropagatesFirstTokenCallbackPanic(t *testing.T) {
-	t.Parallel()
-
-	const callbackPanic = "first token callback panic"
-
-	models := &stubModels{streamResponses: []streamItem{{response: responseChunk("hello", genai.FinishReasonStop)}}}
-	client := newClient(models, testVertexModel, 1)
-
-	defer func() {
-		if recovered := recover(); recovered != callbackPanic {
-			t.Fatalf("recovered = %v, want the caller callback panic to propagate", recovered)
-		}
-	}()
-
-	result, err := client.CompleteStream(t.Context(), textRequest(), func() { panic(callbackPanic) })
-
-	t.Fatalf("CompleteStream() = (%+v, %v) after its first-token callback panicked", result, err)
 }
 
 func TestCompleteRedactsVertexAPIErrorMessage(t *testing.T) {
 	t.Parallel()
 
-	models := &stubModels{generateErr: genai.APIError{
+	models := &stubModels{streamResponses: []streamItem{{err: genai.APIError{
 		Code: 400, Status: "INVALID_ARGUMENT", Message: "secret prompt and credential body",
-	}}
+	}}}}
 	client := newClient(models, testVertexModel, 1)
 
 	_, err := client.Complete(t.Context(), textRequest())
@@ -272,7 +235,7 @@ func TestCompleteRedactsVertexAPIErrorMessage(t *testing.T) {
 	}
 }
 
-func TestCompleteStreamRedactsNonAPIProviderErrorAndPreservesCancellation(t *testing.T) {
+func TestCompleteRedactsNonAPIProviderErrorAndPreservesCancellation(t *testing.T) {
 	t.Parallel()
 
 	models := &stubModels{streamResponses: []streamItem{{
@@ -280,16 +243,16 @@ func TestCompleteStreamRedactsNonAPIProviderErrorAndPreservesCancellation(t *tes
 	}}}
 	client := newClient(models, testVertexModel, 1)
 
-	_, err := client.CompleteStream(t.Context(), textRequest(), nil)
+	_, err := client.Complete(t.Context(), textRequest())
 	if !errors.Is(err, ErrProviderRequest) || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "response body") {
-		t.Fatalf("CompleteStream() error = %q", err)
+		t.Fatalf("Complete() error = %q", err)
 	}
 
 	models.streamResponses = []streamItem{{err: context.Canceled}}
-	_, err = client.CompleteStream(t.Context(), textRequest(), nil)
+	_, err = client.Complete(t.Context(), textRequest())
 
 	if !errors.Is(err, context.Canceled) || errors.Is(err, ErrProviderRequest) {
-		t.Fatalf("CompleteStream(canceled) error = %q", err)
+		t.Fatalf("Complete(canceled) error = %q", err)
 	}
 }
 
@@ -362,9 +325,8 @@ func TestThinkingLevelAppliesToGeneration(t *testing.T) {
 			}
 
 			models := &stubModels{
-				streamResponses:  []streamItem{{response: responseChunk("streamed answer", genai.FinishReasonStop)}},
-				generateResponse: responseChunk("final answer", genai.FinishReasonStop),
-				countResponse:    &genai.CountTokensResponse{TotalTokens: 12},
+				streamResponses: []streamItem{{response: responseChunk("streamed answer", genai.FinishReasonStop)}},
+				countResponse:   &genai.CountTokensResponse{TotalTokens: 12},
 			}
 			client := newClient(models, testVertexModel, 1)
 
@@ -372,12 +334,6 @@ func TestThinkingLevelAppliesToGeneration(t *testing.T) {
 
 			if _, err := client.Complete(t.Context(), textRequest()); err != nil {
 				t.Fatalf("Complete() error = %v", err)
-			}
-
-			assertThinkingLevel(t, models.config.ThinkingConfig, tc.want)
-
-			if _, err := client.CompleteStream(t.Context(), textRequest(), nil); err != nil {
-				t.Fatalf("CompleteStream() error = %v", err)
 			}
 
 			assertThinkingLevel(t, models.config.ThinkingConfig, tc.want)

@@ -104,7 +104,7 @@ func NewService(
 	coreDeps := newServiceCoreDeps(sessions, preferences, generator, irisClient, guard, messages, prompts, metricSet, logger)
 	asyncDeps := newServiceAsyncDeps(commandPool, drawPool, chatSummaryPool)
 	sessionDeps := newServiceSessionDeps(opts)
-	runtimeConfig := newServiceRuntimeConfig(opts, generator)
+	runtimeConfig := newServiceRuntimeConfig(opts)
 	mentionDelivery := newMentionInboxDelivery(opts, runtimeConfig, logger)
 	logDesignatedNameIndexBuilt(logger, runtimeConfig.designatedUserNames, runtimeConfig.designatedNameIndex)
 

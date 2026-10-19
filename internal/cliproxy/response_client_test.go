@@ -15,12 +15,14 @@ import (
 	"time"
 
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestConvertMessages(t *testing.T) {
 	t.Parallel()
 
-	converted := convertMessages([]Message{
+	converted := convertRawMessages([]Message{
 		{Role: testRoleSystem, Content: "system-content"},
 		{Role: "assistant", Content: "assistant-content"},
 		{Role: " user ", Content: "user-content"},
@@ -55,7 +57,7 @@ func TestComplete(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertCompleteRequest(t, r, false)
-		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"  hello world  ","annotations":[]}]}],"usage":{"input_tokens":123,"input_tokens_details":{"cached_tokens":7},"output_tokens":45,"output_tokens_details":{"reasoning_tokens":11},"total_tokens":168}}`)
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"  hello world  ","annotations":[]}]}],"usage":{"input_tokens":123,"input_tokens_details":{"cached_tokens":7},"output_tokens":45,"output_tokens_details":{"reasoning_tokens":11},"total_tokens":168}}`)
 	}))
 	defer server.Close()
 
@@ -229,7 +231,7 @@ func TestCompleteAttachesInputImagesToLastUserMessage(t *testing.T) {
 		body := decodeRequestBody(t, r)
 		assertCompleteRequestCommonBody(t, body)
 		assertCompletionImageInput(t, body["input"])
-		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"image answer","annotations":[]}]}]}`)
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"image answer","annotations":[]}]}]}`)
 	}))
 	defer server.Close()
 
@@ -260,7 +262,7 @@ func TestCompleteRejectsEmptyInputImageResponse(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[]}`)
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[]}`)
 	}))
 	defer server.Close()
 
@@ -319,7 +321,7 @@ func TestCompleteAttachesWebSearchToolWhenEnabled(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertCompleteRequest(t, r, true)
-		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"web result","annotations":[]}]}]}`)
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"web result","annotations":[]}]}]}`)
 	}))
 	defer server.Close()
 
@@ -350,7 +352,7 @@ func TestCompleteAttachesStructuredJSONSchemaFormatWhenRequested(t *testing.T) {
 		assertCompleteRequestCommonBody(t, body)
 		assertStructuredResponseFormat(t, body["text"])
 
-		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{}","annotations":[]}]}]}`)
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{}","annotations":[]}]}]}`)
 	}))
 	defer server.Close()
 
@@ -418,7 +420,7 @@ func TestCompletePerRequestModelOverride(t *testing.T) {
 					t.Fatalf("model = %#v, want %q", got, tc.wantModel)
 				}
 
-				writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"`+tc.wantModel+`","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+				testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"`+tc.wantModel+`","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
 			}))
 			defer server.Close()
 
@@ -467,7 +469,7 @@ func TestCompleteUsesFixedTemperatureOne(t *testing.T) {
 					t.Fatalf("temperature = %#v, want %v", got, tc.want)
 				}
 
-				writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+				testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
 			}))
 			defer server.Close()
 
@@ -503,7 +505,7 @@ func TestCompleteKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 			t.Fatalf("temperature = %#v, want %#v", got, float64(1))
 		}
 
-		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"kimi-k2.6","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"kimi-k2.6","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
 	}))
 	defer server.Close()
 
@@ -553,7 +555,7 @@ func TestCompleteRejectsEmptyChoices(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[]}`)
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[]}`)
 	}))
 	defer server.Close()
 
@@ -647,7 +649,7 @@ func TestCompleteCircuitBreakerIgnoresIsolatedResearchFailures(t *testing.T) {
 	}
 }
 
-func TestCompleteStreamParsesSSEResponses(t *testing.T) {
+func TestCompleteParsesSSEResponses(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -667,29 +669,29 @@ func TestCompleteStreamParsesSSEResponses(t *testing.T) {
 
 	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
-	got, err := client.CompleteStream(t.Context(), &CompletionRequest{
+	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages:       []Message{{Role: testRoleSystem, Content: testInstructions}, {Role: testRoleUser, Content: "hi"}},
 		CacheKey:       testCacheKey,
 		AllowWebSearch: true,
-	}, nil)
+	})
 	if err != nil {
-		t.Fatalf("CompleteStream() error = %v", err)
+		t.Fatalf("Complete() error = %v", err)
 	}
 
 	if got.Text != "hello world" {
-		t.Fatalf("CompleteStream().Text = %q, want %q", got.Text, "hello world")
+		t.Fatalf("Complete().Text = %q, want %q", got.Text, "hello world")
 	}
 
 	if got.Model != testModelName {
-		t.Fatalf("CompleteStream().Model = %q, want %q", got.Model, testModelName)
+		t.Fatalf("Complete().Model = %q, want %q", got.Model, testModelName)
 	}
 
 	if got.Usage.TotalTokens != 17 || got.Usage.CachedInput != 3 || got.Usage.ReasoningOutput != 2 {
-		t.Fatalf("CompleteStream().Usage = %#v", got.Usage)
+		t.Fatalf("Complete().Usage = %#v", got.Usage)
 	}
 }
 
-func TestCompleteStreamRejectsEmptyOutput(t *testing.T) {
+func TestCompleteRejectsEmptyCompletedOutput(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -702,15 +704,15 @@ func TestCompleteStreamRejectsEmptyOutput(t *testing.T) {
 
 	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
-	_, err := client.CompleteStream(t.Context(), &CompletionRequest{
+	_, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{{Role: testRoleUser, Content: "hi"}},
-	}, nil)
+	})
 	if !errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) {
-		t.Fatalf("CompleteStream() error = %v, want %v", err, sharedllm.ErrOpenAIEmptyOutput)
+		t.Fatalf("Complete() error = %v, want %v", err, sharedllm.ErrOpenAIEmptyOutput)
 	}
 }
 
-func TestCompleteStreamFailsOnBrokenCompletedEventAfterDelta(t *testing.T) {
+func TestCompleteFailsOnBrokenCompletedEventAfterDelta(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -725,10 +727,10 @@ func TestCompleteStreamFailsOnBrokenCompletedEventAfterDelta(t *testing.T) {
 
 	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
-	_, err := client.CompleteStream(t.Context(), &CompletionRequest{
+	_, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{{Role: testRoleUser, Content: "hi"}},
-	}, nil)
+	})
 	if err == nil || !strings.Contains(err.Error(), "decode response.completed") {
-		t.Fatalf("CompleteStream() error = %v, want broken completed event failure", err)
+		t.Fatalf("Complete() error = %v, want broken completed event failure", err)
 	}
 }

@@ -38,7 +38,6 @@ const (
 // nativeQualityProvider는 답변과 외부 judge에 같은 provider를 쓰도록 CHAT_PROVIDER로 고른 client다.
 type nativeQualityProvider interface {
 	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
-	CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
 }
 
 type nativeQualityGenerator struct {
@@ -57,24 +56,6 @@ func (g *nativeQualityGenerator) Complete(ctx context.Context, req *cliproxy.Com
 	result, err := g.client.Complete(ctx, req)
 	if err != nil {
 		return cliproxy.CompletionResult{}, redactNativeQualityError(err, g.apiKey)
-	}
-
-	return result, nil
-}
-
-func (g *nativeQualityGenerator) CompleteStream(
-	ctx context.Context,
-	req *cliproxy.CompletionRequest,
-	onFirstToken cliproxy.FirstTokenFunc,
-) (cliproxy.CompletionResult, error) {
-	g.calls++
-	if req != nil {
-		g.requests = append(g.requests, *req)
-	}
-
-	result, err := g.client.CompleteStream(ctx, req, onFirstToken)
-	if err != nil {
-		return result, redactNativeQualityError(err, g.apiKey)
 	}
 
 	return result, nil
@@ -208,7 +189,7 @@ func runNativeQualityCase(parent context.Context, fixture nativeQualityFixture, 
 	started := time.Now()
 	controller := Controller{Deps: contracts.Deps{
 		Runtime: &stubRuntime{responseFormat: fixture.format}, Sessions: &stubSessionStore{}, Generator: fixture.generator,
-		StreamGen: fixture.generator, Guard: fixture.guard, Metrics: &stubMetrics{}, Logger: slog.Default(),
+		Guard: fixture.guard, Metrics: &stubMetrics{}, Logger: slog.Default(),
 		ChatModel: fixture.model, NativeWebSearchEnabled: true,
 		StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,
 	}}

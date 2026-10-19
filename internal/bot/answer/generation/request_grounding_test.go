@@ -71,7 +71,6 @@ type groundingRequestGenerator struct {
 	counted       [][]cliproxy.Message
 	completed     cliproxy.CompletionRequest
 	completeCalls int
-	streamCalls   int
 }
 
 func (g *groundingRequestGenerator) CountInputTokens(_ context.Context, req *cliproxy.CompletionRequest) (int, error) {
@@ -83,16 +82,6 @@ func (g *groundingRequestGenerator) CountInputTokens(_ context.Context, req *cli
 func (g *groundingRequestGenerator) Complete(_ context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
 	g.completeCalls++
 
-	return g.captureCompletion(req), nil
-}
-
-func (g *groundingRequestGenerator) CompleteStream(_ context.Context, req *cliproxy.CompletionRequest, _ cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error) {
-	g.streamCalls++
-
-	return g.captureCompletion(req), nil
-}
-
-func (g *groundingRequestGenerator) captureCompletion(req *cliproxy.CompletionRequest) cliproxy.CompletionResult {
 	g.completed = *req
 	g.completed.Messages = slices.Clone(req.Messages)
 
@@ -100,7 +89,7 @@ func (g *groundingRequestGenerator) captureCompletion(req *cliproxy.CompletionRe
 		Text:  `{"response_mode":"answer","answer_body":"Grounding boundary answer.","sources":[]}`,
 		Model: req.Model,
 		Usage: cliproxy.TokenUsage{InputTokens: 123},
-	}
+	}, nil
 }
 
 func groundingMessageRunes(messages []cliproxy.Message) int {
@@ -151,17 +140,15 @@ func TestGenerateAskCountsAndPinsActualGroundingContext(t *testing.T) {
 		{name: "searched without evidence", result: websearch.Result{SearchRequests: 1}, wantFailed: true},
 	} {
 		for _, compact := range []bool{false, true} {
-			for _, stream := range []bool{false, true} {
-				t.Run(fmt.Sprintf("%s/compact=%t/stream=%t", state.name, compact, stream), func(t *testing.T) {
-					t.Parallel()
-					checkGroundingRequest(t, state, compact, stream)
-				})
-			}
+			t.Run(fmt.Sprintf("%s/compact=%t", state.name, compact), func(t *testing.T) {
+				t.Parallel()
+				checkGroundingRequest(t, state, compact)
+			})
 		}
 	}
 }
 
-func checkGroundingRequest(t *testing.T, state groundingRequestState, compact, stream bool) {
+func checkGroundingRequest(t *testing.T, state groundingRequestState, compact bool) {
 	t.Helper()
 
 	groundCalls := 0
@@ -184,10 +171,6 @@ func checkGroundingRequest(t *testing.T, state groundingRequestState, compact, s
 		StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,
 	}}
 
-	if stream {
-		engine.Deps.StreamGen = generator
-	}
-
 	messages := groundingTestMessages()
 
 	messages[0].Content = "Trusted instructions for generation boundaries."
@@ -198,9 +181,8 @@ func checkGroundingRequest(t *testing.T, state groundingRequestState, compact, s
 		t.Fatal(err)
 	}
 
-	if groundCalls != 1 || generator.completeCalls+generator.streamCalls != 1 || (generator.streamCalls == 1) != stream {
-		t.Fatalf("ground=%d complete=%d stream=%d, want one grounding/final call with stream=%t",
-			groundCalls, generator.completeCalls, generator.streamCalls, stream)
+	if groundCalls != 1 || generator.completeCalls != 1 {
+		t.Fatalf("ground=%d complete=%d, want one grounding/final call", groundCalls, generator.completeCalls)
 	}
 
 	if !generator.completed.DisableRetries || generator.completed.Model != "same-provider-model" {

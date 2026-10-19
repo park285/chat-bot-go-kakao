@@ -8,8 +8,6 @@ import (
 
 const responseToolTypeWebSearch = "web_search"
 
-type FirstTokenFunc func()
-
 const fixedCompletionTemperature = 1.0
 
 const (

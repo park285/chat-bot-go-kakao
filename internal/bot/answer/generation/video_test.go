@@ -51,8 +51,8 @@ func TestVideoCannotSkipFailedOrOverBudgetPreflight(t *testing.T) {
 				want = countErr
 			}
 
-			if !errors.Is(err, want) || generator.completeCalls != 0 || generator.streamCalls != 0 {
-				t.Fatalf("video generated without budget: error=%v complete=%d stream=%d", err, generator.completeCalls, generator.streamCalls)
+			if !errors.Is(err, want) || generator.completeCalls != 0 {
+				t.Fatalf("video generated without budget: error=%v complete=%d", err, generator.completeCalls)
 			}
 		})
 	}

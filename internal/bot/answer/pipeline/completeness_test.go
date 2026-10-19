@@ -23,16 +23,15 @@ type completionSequenceGenerator struct {
 	requests []*cliproxy.CompletionRequest
 }
 
-type promiseStreamCounter struct {
+// countingSequenceGenerator는 usage에 입력 token이 없는 순차 응답에 사전 계산 값을 제공한다.
+type countingSequenceGenerator struct {
+	*completionSequenceGenerator
+
 	count int
 }
 
-func (s promiseStreamCounter) CompleteStream(context.Context, *cliproxy.CompletionRequest, cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error) {
-	return cliproxy.CompletionResult{Text: "찾아볼게요.", Model: testModel, Usage: cliproxy.TokenUsage{OutputTokens: 3}}, nil
-}
-
-func (s promiseStreamCounter) CountInputTokens(context.Context, *cliproxy.CompletionRequest) (int, error) {
-	return s.count, nil
+func (g countingSequenceGenerator) CountInputTokens(context.Context, *cliproxy.CompletionRequest) (int, error) {
+	return g.count, nil
 }
 
 func (g *completionSequenceGenerator) Complete(_ context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
@@ -165,19 +164,20 @@ func TestCorrectPromiseOnlyAnswerDoesNotRetryCompleteAnswer(t *testing.T) {
 	}
 }
 
-func TestHandleAskFillsUsageForCorrectedStreamingAnswer(t *testing.T) {
+func TestHandleAskFillsUsageForCorrectedAnswer(t *testing.T) {
 	t.Parallel()
 
 	const inputTokens = 4321
 
 	sessions := &stubSessionStore{}
-	correction := &completionSequenceGenerator{results: []cliproxy.CompletionResult{{
-		Text: "완결된 답변입니다.", Model: testModel, Usage: cliproxy.TokenUsage{OutputTokens: 7},
-	}}}
+	generator := countingSequenceGenerator{completionSequenceGenerator: &completionSequenceGenerator{results: []cliproxy.CompletionResult{
+		{Text: "찾아볼게요.", Model: testModel, Usage: cliproxy.TokenUsage{OutputTokens: 3}},
+		{Text: "완결된 답변입니다.", Model: testModel, Usage: cliproxy.TokenUsage{OutputTokens: 7}},
+	}}, count: inputTokens}
 	ctrl := Controller{Deps: contracts.Deps{
 		Runtime: &stubRuntime{}, Sessions: sessions,
-		Generator: correction, StreamGen: promiseStreamCounter{count: inputTokens},
-		Guard: &stubGuard{}, Messages: testMessages(t), Metrics: &stubMetrics{}, Logger: testLogger(),
+		Generator: generator,
+		Guard:     &stubGuard{}, Messages: testMessages(t), Metrics: &stubMetrics{}, Logger: testLogger(),
 		ChatModel: testModel, StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,
 	}}
 

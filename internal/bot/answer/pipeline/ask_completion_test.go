@@ -1,12 +1,10 @@
 package pipeline
 
 import (
-	"context"
 	"encoding/base64"
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -39,32 +37,12 @@ func TestAskCompletionDefersStrictStructuredEnvelopeForStreamingAndNonStreaming(
 	output := strictAnswerEnvelope(nestedEncodedSafeText())
 	req := &cliproxy.CompletionRequest{ResponseFormat: &cliproxy.ResponseFormat{Strict: true}}
 
-	for name, complete := range map[string]func(context.Context, *types.MessageContext, *cliproxy.CompletionRequest, types.GenerationProtection) (cliproxy.CompletionResult, error){
-		"non_streaming": func(ctx context.Context, meta *types.MessageContext, request *cliproxy.CompletionRequest, bound types.GenerationProtection) (cliproxy.CompletionResult, error) {
-			generator := &stubGenerator{result: cliproxy.CompletionResult{Text: output, Usage: cliproxy.TokenUsage{InputTokens: 1}}}
-			controller := Controller{Deps: contracts.Deps{Generator: generator, Metrics: &stubMetrics{}}}
+	generator := &stubGenerator{result: cliproxy.CompletionResult{Text: output, Usage: cliproxy.TokenUsage{InputTokens: 1}}}
+	controller := Controller{Deps: contracts.Deps{Generator: generator, Metrics: &stubMetrics{}}}
 
-			return (generation.Engine{Deps: controller.Deps}).Complete(ctx, meta, request, bound)
-		},
-		"streaming": func(ctx context.Context, meta *types.MessageContext, request *cliproxy.CompletionRequest, bound types.GenerationProtection) (cliproxy.CompletionResult, error) {
-			generator := &stubGenerator{result: cliproxy.CompletionResult{Text: output, Usage: cliproxy.TokenUsage{InputTokens: 1}}}
-			controller := Controller{Deps: contracts.Deps{
-				Runtime: &stubRuntime{}, StreamGen: generator,
-				Messages: testMessages(t), Metrics: &stubMetrics{}, Logger: testLogger(),
-				StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,
-			}}
-
-			return (generation.Engine{Deps: controller.Deps}).CompleteStream(ctx, meta, request, bound)
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			result, completeErr := complete(t.Context(), testMeta(), req, protection)
-			require.NoError(t, completeErr)
-			require.Equal(t, output, result.Text)
-		})
-	}
+	result, completeErr := (generation.Engine{Deps: controller.Deps}).Complete(t.Context(), testMeta(), req, protection)
+	require.NoError(t, completeErr)
+	require.Equal(t, output, result.Text)
 }
 
 func nestedEncodedSafeText() string {

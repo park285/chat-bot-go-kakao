@@ -270,26 +270,23 @@ const streamBody = "event: message_start\n" +
 	"event: message_stop\n" +
 	`data: {"type":"message_stop"}` + "\n\n"
 
-func TestCompleteStreamAccumulatesTextAndSignalsFirstTokenOnce(t *testing.T) {
+func TestCompleteAccumulatesStreamedText(t *testing.T) {
 	t.Parallel()
 
 	client, captured, _ := newTestServer(t, http.StatusOK, "text/event-stream", streamBody)
 
-	var firstTokens int
-
-	result, err := client.CompleteStream(t.Context(),
-		&cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "q"}}, ReasoningEffort: "LOW"},
-		func() { firstTokens++ })
+	result, err := client.Complete(t.Context(),
+		&cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "q"}}, ReasoningEffort: "LOW"})
 	if err != nil {
-		t.Fatalf("CompleteStream() error = %v", err)
+		t.Fatalf("Complete() error = %v", err)
 	}
 
 	if captured.body["stream"] != true || fmt.Sprint(captured.body["output_config"]) != "map[effort:low]" {
 		t.Fatalf("stream/output_config = %v/%v", captured.body["stream"], captured.body["output_config"])
 	}
 
-	if result.Text != "hello" || firstTokens != 1 {
-		t.Fatalf("text/firstTokens = %q/%d", result.Text, firstTokens)
+	if result.Text != "hello" {
+		t.Fatalf("text = %q", result.Text)
 	}
 
 	if result.Usage.InputTokens != 10 || result.Usage.OutputTokens != 5 {
@@ -445,7 +442,7 @@ func messageSSE(t *testing.T, messageJSON string) string {
 	return builder.String()
 }
 
-func TestCompleteStreamResumesPauseTurnAsOneTurn(t *testing.T) {
+func TestCompleteResumesPauseTurnAsOneTurn(t *testing.T) {
 	t.Parallel()
 
 	paused := `{"id":"m1","type":"message","role":"assistant","model":"m","content":[` +
@@ -459,23 +456,22 @@ func TestCompleteStreamResumesPauseTurnAsOneTurn(t *testing.T) {
 
 	client, hits, lastRole := newSequenceServer(t, messageSSE(t, paused), messageSSE(t, resumed))
 
-	firstTokens := 0
 	req := &cliproxy.CompletionRequest{
 		Messages:       []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "최신 소식"}},
 		AllowWebSearch: true,
 	}
 
-	result, err := client.CompleteStream(t.Context(), req, func() { firstTokens++ })
+	result, err := client.Complete(t.Context(), req)
 	if err != nil {
-		t.Fatalf("CompleteStream() error = %v", err)
+		t.Fatalf("Complete() error = %v", err)
 	}
 
 	if hits.Load() != 2 || lastRole.Load() != roleAssistant {
 		t.Fatalf("hits = %d last role = %v, want a second request ending with the paused assistant turn", hits.Load(), lastRole.Load())
 	}
 
-	if result.Text != "검색 중 완료" || result.WebSearchCalls != 11 || len(result.Citations) != 1 || firstTokens != 1 {
-		t.Fatalf("result = text %q searches %d citations %d first tokens %d", result.Text, result.WebSearchCalls, len(result.Citations), firstTokens)
+	if result.Text != "검색 중 완료" || result.WebSearchCalls != 11 || len(result.Citations) != 1 {
+		t.Fatalf("result = text %q searches %d citations %d", result.Text, result.WebSearchCalls, len(result.Citations))
 	}
 
 	if result.Usage.InputTokens != 30 || result.Usage.OutputTokens != 5 {
@@ -483,7 +479,7 @@ func TestCompleteStreamResumesPauseTurnAsOneTurn(t *testing.T) {
 	}
 }
 
-func TestCompleteStreamFailsWhenPauseTurnExceedsContinuationLimit(t *testing.T) {
+func TestCompleteFailsWhenPauseTurnExceedsContinuationLimit(t *testing.T) {
 	t.Parallel()
 
 	paused := `{"id":"m1","type":"message","role":"assistant","model":"m","content":[` +
@@ -492,11 +488,11 @@ func TestCompleteStreamFailsWhenPauseTurnExceedsContinuationLimit(t *testing.T) 
 
 	client, _, hits := newTestServer(t, http.StatusOK, "text/event-stream", messageSSE(t, paused))
 
-	_, err := client.CompleteStream(t.Context(), &cliproxy.CompletionRequest{
+	_, err := client.Complete(t.Context(), &cliproxy.CompletionRequest{
 		Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "최신 소식"}}, AllowWebSearch: true,
-	}, nil)
+	})
 	if !errors.Is(err, ErrInvalidResponse) || !strings.Contains(err.Error(), "pause_turn") {
-		t.Fatalf("CompleteStream() error = %v, want terminal pause_turn failure", err)
+		t.Fatalf("Complete() error = %v, want terminal pause_turn failure", err)
 	}
 
 	if got := hits.Load(); got != maxPauseContinuations+1 {

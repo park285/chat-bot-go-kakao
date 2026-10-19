@@ -25,7 +25,6 @@ const (
 )
 
 type modelService interface {
-	GenerateContent(context.Context, string, []*genai.Content, *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error)
 	GenerateContentStream(context.Context, string, []*genai.Content, *genai.GenerateContentConfig) iter.Seq2[*genai.GenerateContentResponse, error]
 	CountTokens(context.Context, string, []*genai.Content, *genai.CountTokensConfig) (*genai.CountTokensResponse, error)
 }
@@ -65,7 +64,6 @@ type Client struct {
 
 var _ interface {
 	Complete(context.Context, *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
-	CompleteStream(context.Context, *cliproxy.CompletionRequest, cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
 	CountInputTokens(context.Context, *cliproxy.CompletionRequest) (int, error)
 } = (*Client)(nil)
 

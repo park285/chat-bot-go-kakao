@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const cliproxyStructuredOutputResponse = `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{}","annotations":[]}]}],"usage":{"input_tokens":123,"input_tokens_details":{"cached_tokens":7},"output_tokens":45,"output_tokens_details":{"reasoning_tokens":11},"total_tokens":168}}`
@@ -18,11 +19,7 @@ func TestCompletionAdapterPassesStructuredOutput(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertStructuredOutputRequest(t, r)
 
-		w.Header().Set("Content-Type", "application/json")
-
-		if _, err := w.Write([]byte(cliproxyStructuredOutputResponse)); err != nil {
-			t.Fatalf("Write(response body) error = %v", err)
-		}
+		testutil.WriteResponsesCompleted(t, w, cliproxyStructuredOutputResponse)
 	}))
 	defer server.Close()
 

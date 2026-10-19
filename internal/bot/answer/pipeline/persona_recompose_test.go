@@ -39,13 +39,13 @@ func TestHandleAsk_PreGenerationCompactionKeepsTheSamePersonaMeta(t *testing.T) 
 			}
 
 			ctrl := Controller{Deps: contracts.Deps{
-				Runtime:           runtime,
-				Sessions:          sessions,
-				Generator:         generator,
-				Guard:             &stubGuard{},
-				Metrics:           &stubMetrics{},
-				Logger:            testLogger(),
-				GenerationTimeout: 5 * time.Second,
+				Runtime:                 runtime,
+				Sessions:                sessions,
+				Generator:               generator,
+				Guard:                   &stubGuard{},
+				Metrics:                 &stubMetrics{},
+				Logger:                  testLogger(),
+				StreamGenerationTimeout: 5 * time.Second,
 			}}
 
 			meta := testMeta()

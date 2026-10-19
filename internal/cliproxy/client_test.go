@@ -1,6 +1,7 @@
 package cliproxy
 
 import (
+	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"fmt"
 	"net/http"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const (
@@ -36,6 +39,72 @@ func writeTestJSONResponse(t *testing.T, w http.ResponseWriter, body string) {
 	if _, err := w.Write([]byte(body)); err != nil {
 		t.Fatalf("Write(response body) error = %v", err)
 	}
+}
+
+// writeTestChatCompletionStream은 chat.completion 본문을 같은 내용의 chunk 스트림으로 보낸다.
+func writeTestChatCompletionStream(t *testing.T, w http.ResponseWriter, completion string) {
+	t.Helper()
+
+	type chunkChoice struct {
+		Index        int               `json:"index"`
+		Delta        map[string]string `json:"delta"`
+		FinishReason string            `json:"finish_reason,omitempty"`
+	}
+
+	type chunk struct {
+		ID      string         `json:"id"`
+		Object  string         `json:"object"`
+		Created int64          `json:"created"`
+		Model   string         `json:"model"`
+		Choices []chunkChoice  `json:"choices"`
+		Usage   jsontext.Value `json:"usage,omitempty"`
+	}
+
+	var decoded struct {
+		ID      string `json:"id"`
+		Created int64  `json:"created"`
+		Model   string `json:"model"`
+		Choices []struct {
+			Index        int    `json:"index"`
+			FinishReason string `json:"finish_reason"`
+			Message      struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+		Usage jsontext.Value `json:"usage"`
+	}
+
+	if err := jsonv2.Unmarshal([]byte(completion), &decoded); err != nil {
+		t.Fatalf("Unmarshal(chat completion) error = %v", err)
+	}
+
+	event := func(choices []chunkChoice, usage jsontext.Value) string {
+		raw, err := jsonv2.Marshal(chunk{
+			ID: decoded.ID, Object: "chat.completion.chunk", Created: decoded.Created, Model: decoded.Model,
+			Choices: choices, Usage: usage,
+		})
+		if err != nil {
+			t.Fatalf("Marshal(chat completion chunk) error = %v", err)
+		}
+
+		return "data: " + string(raw) + "\n\n"
+	}
+
+	events := make([]string, 0, len(decoded.Choices)*2+2)
+
+	for _, choice := range decoded.Choices {
+		events = append(events,
+			event([]chunkChoice{{Index: choice.Index, Delta: map[string]string{"role": choice.Message.Role, "content": choice.Message.Content}}}, nil),
+			event([]chunkChoice{{Index: choice.Index, Delta: map[string]string{}, FinishReason: choice.FinishReason}}, nil),
+		)
+	}
+
+	if len(decoded.Usage) > 0 {
+		events = append(events, event([]chunkChoice{}, decoded.Usage))
+	}
+
+	writeTestSSE(t, w, append(events, "data: [DONE]\n\n")...)
 }
 
 func writeTestSSE(t *testing.T, w http.ResponseWriter, chunks ...string) {
@@ -156,7 +225,7 @@ func assertMoonshotChatRequest(t *testing.T, r *http.Request, _ bool) {
 	}
 }
 
-func assertGoogleChatRequestBody(t *testing.T, body map[string]any, wantStream bool) {
+func assertGoogleChatRequestBody(t *testing.T, body map[string]any) {
 	t.Helper()
 
 	if got := body["model"]; got != "gemini-test" {
@@ -183,8 +252,8 @@ func assertGoogleChatRequestBody(t *testing.T, body map[string]any, wantStream b
 		t.Fatalf("tools = %#v, want omitted for google backend", body["tools"])
 	}
 
-	if got, ok := body["stream"].(bool); ok != wantStream || got != wantStream {
-		t.Fatalf("stream = %#v, want %v", body["stream"], wantStream)
+	if got, ok := body["stream"].(bool); !ok || !got {
+		t.Fatalf("stream = %#v, want true", body["stream"])
 	}
 
 	messages, ok := body["messages"].([]any)
@@ -629,7 +698,7 @@ func reasoningEffortHandler(t *testing.T, wantEffort string) http.Handler {
 			t.Fatalf("reasoning.effort = %#v, want %q", got, wantEffort)
 		}
 
-		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
 	})
 }
 
@@ -649,7 +718,7 @@ func completeWithRawResponseResult(t *testing.T, raw string) (CompletionResult, 
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertCompleteRequest(t, r, true)
-		writeTestJSONResponse(t, w, raw)
+		testutil.WriteResponsesCompleted(t, w, raw)
 	}))
 	defer server.Close()
 

@@ -67,14 +67,6 @@ func closeManagedTaskQueue(pool managedTaskQueue, name string, logger *slog.Logg
 	}
 }
 
-func resolveStreamGenerator(g generator) streamGenerator {
-	if impl, ok := g.(streamGenerator); ok {
-		return impl
-	}
-
-	return nil
-}
-
 func defaultSessionMaxListSize(n int) int {
 	if n <= 0 {
 		return 20

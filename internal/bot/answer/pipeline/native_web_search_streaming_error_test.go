@@ -23,15 +23,15 @@ func TestHandleAskNativeStreamingErrorStillObservesWebSearchCalls(t *testing.T) 
 	}}}
 	ctrl := Controller{Deps: contracts.Deps{
 		Runtime: runtime, Sessions: &stubSessionStore{}, Generator: generator,
-		StreamGen: generator, Guard: &stubGuard{}, Messages: testMessages(t), Metrics: metrics, WebSearchMetrics: metrics, Logger: testLogger(),
+		Guard: &stubGuard{}, Messages: testMessages(t), Metrics: metrics, WebSearchMetrics: metrics, Logger: testLogger(),
 		ChatModel: nativeWebSearchTestModel, NativeWebSearchEnabled: true,
 		StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,
 	}}
 
 	ctrl.HandleAsk(t.Context(), testMeta(), testCurrentQuestion)
 
-	if generator.streamCalls != 1 || len(generator.inputs) != 1 {
-		t.Fatalf("stream/completion requests = %d/%d, want 1/1", generator.streamCalls, len(generator.inputs))
+	if len(generator.inputs) != 1 {
+		t.Fatalf("completion requests = %d, want 1", len(generator.inputs))
 	}
 
 	if metrics.webSearchCalls != 2 {
