@@ -33,15 +33,24 @@
   - `v1`: 모두 0
 - `git diff --check` 통과
 
+## 배포 기록
+
+- 2026-10-20 01:15 KST(16:15 UTC) kt032에 `be6635291`(VERSION 8.0.0, 미출시 구간)을 `chatbotgo-ops`
+  deployment 절차로 배포했다. 직전 운영 revision은 `4676606be`였고 그 사이 다른 커밋은 없었다.
+- 이미지 `chat-bot-go-kakao-chatbotgo-bot:release-be6635291de1-r1`(revision·version·created 라벨,
+  `genai v1.73.0`, `-pgo=default.pgo` 확인). 롤백 이미지는 `release-4676606be971-r1`이다.
+- redeploy helper: schema migration 완료(변경 없음), container healthy, H3 `/health` ok,
+  build metadata·provenance 확인. 별도 확인: `/health`·`/ready` 정상, 재시작 0,
+  `CHAT_PROVIDER=gemini`·`CHAT_MODEL=gemini-4-argon`·`GEMINI_THINKING_LEVEL=low`·`WEB_SEARCH_MODE=native` 유지,
+  배포 뒤 10분 로그의 ERROR·WARN 0건.
+
 ## 남은 작업
 
-1. **배포**: 이 커밋을 push한 뒤 `chatbotgo-ops` deployment 절차로 배포한다. 결과는 후속 문서 커밋의
-   "배포 기록"에 남긴다.
-2. **배포 뒤 확인**: `stack-platform-ops` PostgreSQL 읽기 전용 절차로 조사 기록의 "운영 확인 쿼리"를 실행한다.
-   배포 시각 이후 `provider='gemini_api'`, `model='gemini-4-argon'`, 입력 6,144 이상인 같은 thread의
-   후속 요청에서 `cached_input_tokens > 0`이 보이면 성공이다. 대부분의 요청은 2.6k tokens 안팎이라
+1. **배포 뒤 확인**: `stack-platform-ops` PostgreSQL 읽기 전용 절차로 조사 기록의 "운영 확인 쿼리"를 실행한다.
+   2026-10-19 16:15 UTC 이후 `provider='gemini_api'`, `model='gemini-4-argon'`, 입력 6,144 이상인 같은
+   thread의 후속 요청에서 `cached_input_tokens > 0`이 보이면 성공이다. 대부분의 요청은 2.6k tokens 안팎이라
    캐시 대상이 아니므로, 적중 건수가 아니라 대형 요청의 적중 여부로 판단한다. 자연 트래픽이 필요하므로
-   배포 직후가 아니라 대형 요청이 쌓인 뒤 확인한다.
+   대형 요청이 쌓인 뒤 확인한다.
 
 ## 후속 후보 (이번 범위 밖)
 
