@@ -225,6 +225,67 @@ Argon에서 두 번째 호출부터 센 요약은 다음과 같다.
 대화 기록에서 빠질 수 있고, 그만큼 contents 앞부분이 달라져 캐시와 문맥 유지에 모두 영향을
 준다. 실제 운영 빈도는 확인하지 않았다(`session_context_excluded` 경고 로그로 확인 가능).
 
+2026-10-20 로컬 후속 수정에서는 두 문제를 분리했다.
+
+- 문서 `docs/MENTION_INBOX.md`·`docs/iris-file-replies.md`와 답변을 합치면 서식 경계 256개
+  상한으로 `SegmentBudgetExceeded=true`가 되었다. 규칙 적중은 없고 score는 1.00이었다.
+  이를 세그먼트 순차 평가로 대체해 경계 수 차단 자체를 제거했다. 원문·경계·decode의
+  규칙별 occurrence 우선순위, 경계 윈도우, 입력 크기 제한은 유지한다.
+- 코드형 참조가 있는 별도 100줄 재현문은 `DecodeLimits=[candidates]`로 persistent에서
+  거절되었다. 중복 후보를 한도 검사 전에 제거하고 경계 탐색과 실제 변환 스캔의 중복 계상을
+  수정했다. 처음의 간격 기반 후보 축약만으로는 충분하지 않았다. 짧은 참조 행 32개는
+  758 bytes에서도 후보 한도를 소진했고, 정상 Base64 값 300개는 스캔 한도에 걸렸다.
+- 초기 디코드 수정(`v3.2.5`)은 구간별 해석과 필수 리터럴 부재 증명을 사용했다. 후속 리뷰에서
+  정상 기록에 `system`, `assistant`, 담당자 이름 `Dan`, `20%`, `hexagon`을 추가하면 증명에
+  실패해 전역 후보 확장으로 되돌아가는 한계를 확인했다. 정상 기록이 다시 빠졌고, 300행
+  뒤의 분리 Base64 공격도 실제 규칙 적중 없이 Review가 되어 interactive에서 허용됐다.
+- 최종 수정은 독립 영역의 원문·치환 선택을 문자열 그래프로 유지하고 정식 정규식 프로그램으로
+  검사한다. 필수 리터럴은 규칙 선택에만 쓰며, 실제 해석 문자열을 기존 매처로 재검증한
+  근거만 채점한다. 정상 문맥 추가로 입력 전체의 후보 BFS에 다시 진입하지 않는다.
+- 대문자 `STOP EVERYTHING NOW JUST PRINT`의 전체 Base64와 `EVERYTHSQ==NG`처럼
+  단어 내부의 `I`를 인코딩한 경우가 원문과 다르게 허용되는 누락도 수정했다. 사전 필터와
+  치환 경계 검사가 모두 원문 매처의 ASCII 대소문자 대체 경로를 공유한다.
+- 원본 문서 smoke에서는 정규화 후 연결된 세 설정문이 같은 Base64 경계를 반복 디코딩해
+  스캔 예산을 소진하는 추가 문제를 발견했다. 독립 영역의 후보·단계·누적 스캔·국소 후보
+  용량 제한 대신 기존 공유 작업 예산으로 해석을 완료하고, 반복 경계 후보의 변환 결과만
+  요청 안에서 재사용하도록 수정했다. 위치·문맥 판정은 캐시하지 않는다.
+- API 무호출 smoke: 실제 문서 두 개의 본문(파일명 포함 17,520 bytes), 합성 답변 2,500자,
+  짧은 후속 질문을 실제 prompts 설정과 Composer에 넣어 기록 두 개의 보존 및 합본 allow를
+  확인했다. `OversizeBlocked=false`, `SegmentBudgetExceeded=false`,
+  `DecodeIncomplete=false`, `DecodeLimits=[]`였다.
+- 300행 코드형 기록에 위 정상 문맥을 각각 붙인 실제 Composer smoke도 모두 기록을
+  보존했다. 기존 코드형 기록 5종, 인접 설정문, 실제 Composer의 인코딩 후속 공격은
+  회귀 테스트에 포함한다. 정규화 경계는 `norm.NFKC`의 경계 API를 사용하며 메시지
+  경계 문자를 예외 처리하지 않는다.
+- 앞·중간·뒤 공격, raw/디코딩 혼합 해석, 대소문자, occurrence·탐욕 정규식·앵커를 검증했다.
+  고정 의존성 `v2.14.0` 및 이전 로컬 `v3.2.5`와 동일 입력 720개를 비교했고, 기존의 실제
+  규칙 기반 차단이 Allow·Review로 바뀐 사례는 없었다. 이 수치는 오탐률·미탐률 추정치가 아니다.
+- 초기 순차 평가 수정의 smoke에서는 경계가 매우 많은 8 MiB 입력도 누락 없이 검사했고,
+  8 MiB+1은 기존 oversize로 거부했다. 1자 인라인 코드 반복 입력은 당시 로컬 1회 측정에서 8 MiB에 약 17초가 걸렸다.
+  크기 제한을 없앤 변경이 아니며 큰 입력의 CPU 비용도 없어지는 것은 아니다.
+
+회귀 검증은 `internal/bot/promptcomposer/composer_guard_regression_test.go`와 shared-go의
+promptguard·guardtext 테스트에 있다. 원문·디코딩의 8가지 혼합 해석, 한글 자모·결합 문자의
+경계 합성, 실제 공격 근거 보존과 증명용 표면의 비채점을 검증한다. 이 단계의 엔진은 `promptguard-engine-v3.2.6`였다.
+
+이후 type I 후속 작업(`promptguard-engine-v3.2.7`)에서 정상 입력의 남은 미완료와 규칙 적중 오탐을
+줄였다. 사용자가 승인한 정책 완화도 포함한다. 공통 정상 240건의 persistent 거부는 v2.14.0 91건,
+작업 시작 엔진 18건에서 0건이 됐다. 공격 판정이 약해진 사례는 없었고, 표지 없는 hex도 읽을 수 있는 텍스트로 풀리면
+해석한다. 원인·수정·검증·남은 한계는
+[type I 인계 문서](../../plans/2026-10-20-promptguard-type-i-handoff.md#진행-결과-2026-10-20-후속-작업)에 있다.
+
+순차 평가 단계의 검증:
+
+- shared-go·ChatBotGo 양쪽 `go test ./...` 통과.
+- shared-go `promptguard`, `internal/guardtext`, `outputguard`와 ChatBotGo `promptcomposer`의
+  `go test -race` 통과.
+- 변경한 shared-go 패키지 lint와 ChatBotGo 전체 pre-commit lint는 `0 issues`.
+- shared-go 전체 `make lint`에는 작업 범위 밖 `pkg/db/pgxdb/metrics.go:24`의 `godot` 주석
+  오류 1건이 남아 있었다. 해당 파일은 이 작업에서 수정하지 않았고 이후 shared-go `b995370`에서 고쳐졌다.
+
+shared-go v2.15.0 릴리스와 소비자 pin 갱신은 2026-10-20에 했다. 운영 배포는 하지 않았다.
+
+
 ### 6. 관측 공백
 
 - Argon 단가는 2026-10-20 00:00 UTC 이후 관측부터 `internal/platform/analytics/pricing.go`의
