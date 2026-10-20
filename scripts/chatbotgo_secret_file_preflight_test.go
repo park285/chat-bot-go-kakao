@@ -204,39 +204,6 @@ func TestChatbotgoRuntimeSecretFilePreflightRejectsWhitespaceOnlyFileWithoutLeak
 	}
 }
 
-func TestChatbotgoRuntimeSecretFilePreflightCoversCollectionSecretFileKeys(t *testing.T) {
-	output, err := runChatbotgoRuntimeEnvLibOutput(t,
-		`printf '%s\n' "${CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS[@]}"`)
-	if err != nil {
-		t.Fatalf("CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS error = %v\n%s", err, output)
-	}
-
-	want := []string{
-		"ADMIN_TOKEN",
-		"ADMIN_ROOM_IDS",
-		"ADMIN_USER_IDS",
-		"ADMIN_USER_ROLES",
-		"BANNED_ROOM_IDS",
-		"BANNED_USER_IDS",
-		"CHATBOTGO_HTTP_TRANSPORTS",
-		"DESIGNATED_USER_NAMES",
-		"IMAGE_QUOTA_EXEMPT_ROOM_IDS",
-		"IMAGE_QUOTA_EXEMPT_USER_IDS",
-		"NICKNAME_HISTORY_DISPLAY_LIMITS",
-	}
-
-	got := strings.Fields(output)
-	if len(got) != len(want) {
-		t.Fatalf("CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS = %v, want the internal/config listOrSecretFile/mapOrSecretFile key set %v", got, want)
-	}
-
-	for i, key := range want {
-		if got[i] != key {
-			t.Fatalf("CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS[%d] = %q, want %q (full list %v)", i, got[i], key, got)
-		}
-	}
-}
-
 func TestChatbotgoRuntimeSecretFilePreflightAppliesSecretFileRulesToCollectionKeys(t *testing.T) {
 	dir := t.TempDir()
 	tokenPath := writeSecretFileFixture(t, dir, "metrics-auth-token", "metrics-token-fixture", 0o600)

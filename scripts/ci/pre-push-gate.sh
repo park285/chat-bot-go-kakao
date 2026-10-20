@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# pre-push-gate: push 전 로컬 전용 풀 품질 게이트.
-# 위임 체인: .githooks/pre-push → ~/.git-hooks/pre-push → (이 스크립트).
+# pre-push-gate: 변경 범위에 따라 릴리즈 메타데이터 또는 전체 품질을 검증한다.
+# 활성 Git hook이 BASE_SHA와 HEAD_SHA를 전달하며, 범위가 없으면 전체를 실행한다.
 # GitHub Actions의 ci/security workflow는 수동 dispatch 전용 검증이다.
 set -euo pipefail
 
@@ -59,15 +59,16 @@ if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
   exit 0
 fi
 
-# 정확한 push 범위에서 문서만 바뀌었으면 Go 검증을 건너뛴다. docs/ 아래 코드(.go/.sh/.sql)는 문서로 보지 않는다.
-# 범위를 모르거나 full이면 전부 실행한다.
+# 문서·버전만 바뀐 범위에서는 위의 릴리즈·문서 검사로 충분하다.
+# docs/ 안의 실행 파일·설정도 전체 검증 대상이며, 의존성 버전 변경은 제외하지 않는다.
 if [[ "${FULL_PRE_PUSH:-false}" != "true" && -n "${BASE_SHA:-}" && -n "${HEAD_SHA:-}" ]]; then
-  changed_files="$(git diff --name-only "${BASE_SHA}..${HEAD_SHA}")"
-  non_doc_files="$(grep -vE '^docs/|\.md$' <<<"${changed_files}" || true)"
-  docs_code_files="$(grep -E '^docs/.*\.(go|sh|sql)$' <<<"${changed_files}" || true)"
-  if [[ -n "${changed_files}" && -z "${non_doc_files}" && -z "${docs_code_files}" ]]; then
-    echo "[pre-push] docs-only change detected; skipping Go gate"
+  if git diff --quiet --no-ext-diff "${BASE_SHA}" "${HEAD_SHA}" -- . \
+    ':(exclude)VERSION' ':(exclude)*.md'; then
+    echo "[pre-push] documentation/version-only change; skipping full gate"
     exit 0
+  else
+    diff_status=$?
+    [[ "${diff_status}" == 1 ]] || exit "${diff_status}"
   fi
 fi
 
@@ -158,12 +159,11 @@ print(f"[pre-push] test partition: {len(database)} DB-serialized, "
   done <<<"${partitions}"
 }
 
-while IFS= read -r script; do
-  bash -n "$script"
-done < <(find scripts -type f -name '*.sh' | sort)
-bash scripts/check-sql-ownership.sh
-"${CI_PYTHON_BIN}" scripts/check-migrations.py
-bash scripts/database_role_separation_contract_test.sh
+find scripts -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
+echo "[pre-push] go mod tidy -diff"
+go mod tidy -diff
+
+go run ./scripts/check-sql.go
 bash scripts/chatbotgo_topology_contract_test.sh
 
 # NilAway는 전체 저장소와 test files를 포함해 blocking으로 실행한다.
@@ -193,10 +193,7 @@ if ((${#RACE_NON_DB_PARTITION[@]} > 0)); then
 fi
 cleanup_ephemeral_postgres
 
-echo "[pre-push] go mod tidy -diff"
-go mod tidy -diff
-
-# 의존성 취약점 스캔. dispatch-only GitHub workflow에는 두지 않고 로컬 풀게이트가 책임진다.
+# 의존성 취약점 스캔은 로컬 전체 게이트와 수동 security workflow에서 실행한다.
 source scripts/lib/go-tooling.sh
 govulncheck_bin="$(go_bin_tool govulncheck "${GOVULNCHECK_VERSION}")"
 if [[ -z "${govulncheck_bin}" ]]; then

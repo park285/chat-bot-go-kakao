@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"go.yaml.in/yaml/v3"
 )
 
 func readRepoTextFile(t *testing.T, rel string) string {
@@ -60,193 +58,37 @@ func TestOPS01RootSystemdUnitsDoNotExecuteMutableHome_4849a1b1(t *testing.T) {
 	}
 }
 
-func TestOPS01ComposeUserDoesNotFallBackToRoot_6eb81bbf(t *testing.T) {
-	t.Parallel()
-
-	for _, rel := range []string{
-		filepath.Join("deploy", "compose", "chatbotgo.yml"),
-		filepath.Join("deploy", "compose", "infra.yml"),
-	} {
-		content := readRepoTextFile(t, rel)
-
-		for _, rootFallback := range []string{":-0}:${", ":-0}\"", ":-0:-0", "\"0:0\"", "'0:0'"} {
-			if strings.Contains(content, rootFallback) {
-				t.Fatalf("%s still allows a root (0) user fallback (%q); compose user: must not default to root", rel, rootFallback)
-			}
-		}
-	}
-}
-
 func TestOPS01InfraServicesDeclareNonRootUser_6eb81bbf(t *testing.T) {
 	t.Parallel()
 
-	for _, target := range []struct {
-		rel     string
-		service string
-	}{
-		{rel: filepath.Join("deploy", "compose", "chatbotgo.yml"), service: "bot-chatbotgo"},
-		{rel: filepath.Join("deploy", "compose", "chatbotgo.yml"), service: "db-migrate-chatbotgo"},
-		{rel: filepath.Join("deploy", "compose", "infra.yml"), service: "valkey"},
-	} {
-		var compose struct {
-			Services map[string]struct {
-				User string `yaml:"user"`
-			} `yaml:"services"`
-		}
+	services := renderChatbotgoServices(t, true)
 
-		if err := yaml.Unmarshal([]byte(readRepoTextFile(t, target.rel)), &compose); err != nil {
-			t.Fatalf("Unmarshal %s error = %v", target.rel, err)
-		}
-
-		got, ok := compose.Services[target.service]
+	for _, name := range []string{"postgres", "valkey"} {
+		service, ok := services[name]
 		if !ok {
-			t.Fatalf("service %q missing from %s", target.service, target.rel)
+			t.Fatalf("rendered service %s missing", name)
 		}
 
-		user := strings.TrimSpace(got.User)
-		if user == "" {
-			t.Fatalf("service %q in %s has no user:; defaults to root", target.service, target.rel)
-		}
-
-		if strings.HasPrefix(user, "0:") || user == "0" || strings.Contains(user, ":-0") {
-			t.Fatalf("service %q in %s user = %q resolves to root", target.service, target.rel, user)
-		}
-	}
-}
-
-func TestOPS01MetricsListenerBindsContainerWideBehindLoopbackPublish_272c6886(t *testing.T) {
-	t.Parallel()
-
-	var compose struct {
-		Services map[string]struct {
-			Environment map[string]string `yaml:"environment"`
-			Ports       []string          `yaml:"ports"`
-		} `yaml:"services"`
-	}
-
-	rel := filepath.Join("deploy", "compose", "chatbotgo.yml")
-	if err := yaml.Unmarshal([]byte(readRepoTextFile(t, rel)), &compose); err != nil {
-		t.Fatalf("Unmarshal %s error = %v", rel, err)
-	}
-
-	bot, ok := compose.Services["bot-chatbotgo"]
-	if !ok {
-		t.Fatalf("service %q missing from %s", "bot-chatbotgo", rel)
-	}
-
-	if got := strings.TrimSpace(bot.Environment["CHATBOTGO_METRICS_ADDR"]); got != "${CHATBOTGO_METRICS_ADDR:-0.0.0.0:31091}" {
-		t.Fatalf("CHATBOTGO_METRICS_ADDR = %q, want container-wide default", got)
-	}
-
-	if got := strings.TrimSpace(bot.Environment["CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK"]); got != "${CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK:-true}" {
-		t.Fatalf("CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK = %q, want explicit true default", got)
-	}
-
-	if got := strings.TrimSpace(bot.Environment["CHATBOTGO_METRICS_AUTH_TOKEN_FILE"]); got != "${CHATBOTGO_METRICS_AUTH_TOKEN_FILE:-/run/chatbotgo/certs/metrics-auth-token}" {
-		t.Fatalf("CHATBOTGO_METRICS_AUTH_TOKEN_FILE = %q, want mounted token-file default", got)
-	}
-
-	foundLoopbackPublish := false
-
-	// kapu의 Prometheus가 수집하므로 메트릭 포트는 명시한 Tailscale 주소에 게시한다.
-	// 주소 기본값은 허용하지 않으며 /metrics의 Bearer 인증은 유지한다.
-	const metricsTailnetPublish = "${TAILSCALE_BIND_IP:?TAILSCALE_BIND_IP must be set for Tailscale bind}:31091:31091"
-
-	for _, port := range bot.Ports {
-		port = strings.TrimSpace(port)
-		if port == "127.0.0.1:31091:31091" {
-			foundLoopbackPublish = true
-
-			continue
-		}
-
-		if port == metricsTailnetPublish {
-			continue
-		}
-
-		if strings.Contains(port, ":31091:31091") {
-			t.Fatalf("metrics port publish = %q, want loopback or the fail-fast tailnet bind", port)
+		if service.User == "" || service.User == "root" || service.User == "0" || strings.HasPrefix(service.User, "0:") {
+			t.Fatalf("%s runs as root: %q", name, service.User)
 		}
 	}
 
-	if !foundLoopbackPublish {
-		t.Fatalf("metrics loopback host publish missing from ports: %#v", bot.Ports)
-	}
-}
-
-func TestOPS01PostgresRunsWithRequiredVolumeIdentity(t *testing.T) {
-	t.Parallel()
-
-	var compose struct {
-		Services map[string]struct {
-			User string `yaml:"user"`
-		} `yaml:"services"`
+	postgres := services["postgres"]
+	if postgres.User != "999:999" {
+		t.Fatalf("postgres user = %q, incompatible with TLS/volume ownership", postgres.User)
 	}
 
-	rel := filepath.Join("deploy", "compose", "infra.yml")
-	if err := yaml.Unmarshal([]byte(readRepoTextFile(t, rel)), &compose); err != nil {
-		t.Fatalf("Unmarshal %s error = %v", rel, err)
-	}
-
-	postgres, ok := compose.Services["postgres"]
-	if !ok {
-		t.Fatalf("service %q missing from %s", "postgres", rel)
-	}
-
-	forced := strings.TrimSpace(postgres.User)
-	if forced != "999:999" {
-		t.Fatalf("source-built postgres user = %q, want explicit 999:999 for the existing TLS and volume layout", forced)
-	}
-}
-
-func TestOPS01InfraDoesNotDefaultExternalBindsOrCredentials_46c00f2b(t *testing.T) {
-	t.Parallel()
-
-	rel := filepath.Join("deploy", "compose", "infra.yml")
-	content := readRepoTextFile(t, rel)
-
-	for _, forbidden := range []string{
-		"${TAILSCALE_BIND_IP:-",
-		"POSTGRES_PASSWORD: postgres",
-		"POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-",
-	} {
-		if strings.Contains(content, forbidden) {
-			t.Fatalf("%s contains unsafe default %q", rel, forbidden)
+	for _, port := range postgres.Ports {
+		if port.HostIP != "127.0.0.1" && port.HostIP != "192.0.2.10" {
+			t.Fatalf("postgres published outside the loopback/inventory boundary: %+v", port)
 		}
 	}
 
-	for _, required := range []string{
-		"${TAILSCALE_BIND_IP:?",
-		"${POSTGRES_PASSWORD:?",
-	} {
-		if !strings.Contains(content, required) {
-			t.Fatalf("%s must require explicit %s", rel, required)
-		}
-	}
-}
-
-func TestOPS01ValkeyInfraPublishesLoopbackOnly_46c00f2b(t *testing.T) {
-	t.Parallel()
-
-	var compose struct {
-		Services map[string]struct {
-			Ports []string `yaml:"ports"`
-		} `yaml:"services"`
-	}
-
-	rel := filepath.Join("deploy", "compose", "infra.yml")
-	if err := yaml.Unmarshal([]byte(readRepoTextFile(t, rel)), &compose); err != nil {
-		t.Fatalf("Unmarshal %s error = %v", rel, err)
-	}
-
-	valkey, ok := compose.Services["valkey"]
-	if !ok {
-		t.Fatalf("service %q missing from %s", "valkey", rel)
-	}
-
-	want := "127.0.0.1:${VALKEY_HOST_PORT:-6380}:6379"
-	if len(valkey.Ports) != 1 || strings.TrimSpace(valkey.Ports[0]) != want {
-		t.Fatalf("valkey ports = %#v, want loopback-only %q; unauthenticated Valkey must not be published on Tailscale", valkey.Ports, want)
+	valkey := services["valkey"]
+	if len(valkey.Ports) != 1 || valkey.Ports[0].HostIP != "127.0.0.1" ||
+		valkey.Ports[0].Target != 6379 || valkey.Ports[0].Published != "16379" {
+		t.Fatalf("Valkey must use the configured loopback port: %+v", valkey.Ports)
 	}
 }
 

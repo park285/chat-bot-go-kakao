@@ -7,8 +7,6 @@ fi
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-. "${ROOT_DIR}/scripts/ci/python-runtime.sh"
-repo_python_init
 OUTPUT_DIR="${BUILD_OUTPUT_DIR:-$ROOT_DIR/bin}"
 # GOAMD64/UPX opt-in: 기본은 현 동작(v1, 압축 없음). 배포 호스트 CPU가 AVX2(Haswell
 # 2013+)면 GOAMD64=v3, 이미지 축소가 필요하면 UPX_ENABLE=1 환경변수로 켠다. 빼면 즉시 비활성.
@@ -84,11 +82,11 @@ main() {
   rm -rf "$OUTPUT_DIR"
   mkdir -p "$OUTPUT_DIR"
 
-  log_step "running go test -race -count=1 ./internal/session/..."
-  go test -race -count=1 ./internal/session/...
-
   log_step "running golangci-lint run"
   "${GOLANGCI_LINT_BIN}" run
+
+  log_step "running go test -race -count=1 ./internal/session/..."
+  go test -race -count=1 ./internal/session/...
 
   build_binary "bot" "./cmd/bot" "require-pgo"
   build_binary "db-migrate" "./cmd/db-migrate"

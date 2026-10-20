@@ -12,7 +12,13 @@ import (
 
 type chatbotgoRenderedService struct {
 	Environment map[string]string `yaml:"environment"`
-	Volumes     []struct {
+	User        string            `yaml:"user"`
+	Ports       []struct {
+		HostIP    string `yaml:"host_ip"`
+		Target    int    `yaml:"target"`
+		Published string `yaml:"published"`
+	} `yaml:"ports"`
+	Volumes []struct {
 		Type     string `yaml:"type"`
 		Source   string `yaml:"source"`
 		Target   string `yaml:"target"`
@@ -23,7 +29,7 @@ type chatbotgoRenderedService struct {
 	} `yaml:"volumes"`
 }
 
-func renderChatbotgoServices(t *testing.T) map[string]chatbotgoRenderedService {
+func renderChatbotgoServices(t *testing.T, infra bool) map[string]chatbotgoRenderedService {
 	t.Helper()
 
 	if _, err := exec.LookPath("docker"); err != nil {
@@ -34,10 +40,16 @@ func renderChatbotgoServices(t *testing.T) map[string]chatbotgoRenderedService {
 	common := writeRuntimeEnvFile(t, dir, "common.env",
 		"TAILSCALE_BIND_IP=192.0.2.10\nIRIS_PEER_IPV4=192.0.2.20\n"+
 			"IMAGE_QUOTA_DAILY=10\nCLIPROXY_BASE_URL=http://example.invalid/v1\nGOOGLE_CLOUD_PROJECT=fixture\n"+
-			"POSTGRES_PASSWORD=admin-credential-canary\n")
+			"POSTGRES_PASSWORD=admin-credential-canary\nCHATBOT_DB_PASSWORD=runtime-credential-canary\n"+
+			"CHATBOT_DB_MIGRATOR_PASSWORD=migrator-credential-canary\nPOSTGRES_EXPORTER_PASSWORD=exporter-credential-canary\n"+
+			"POSTGRES_HOST_PORT=15432\nVALKEY_HOST_PORT=16379\n")
 	bot := writeRuntimeEnvFile(t, dir, "bot.env", "DATABASE_URL=runtime-credential-canary\nIRIS_BOT_TOKEN=bot-credential-canary\n")
 	migrator := writeRuntimeEnvFile(t, dir, "migrator.env", "DATABASE_MIGRATION_URL=migrator-credential-canary\n")
 	cmd := exec.CommandContext(t.Context(), "bash", "scripts/chatbotgo-compose.sh", "--profile", "tools", "config")
+
+	if infra {
+		cmd = exec.CommandContext(t.Context(), "bash", "scripts/chatbotgo-compose.sh", "--infra", "config")
+	}
 
 	cmd.Dir = repoRoot(t)
 	cmd.Env = []string{
@@ -65,13 +77,17 @@ func renderChatbotgoServices(t *testing.T) map[string]chatbotgoRenderedService {
 }
 
 func TestChatbotgoComposeIsolatesCredentials(t *testing.T) {
-	services := renderChatbotgoServices(t)
+	services := renderChatbotgoServices(t, false)
 
 	for _, serviceName := range []string{"bot-chatbotgo", "db-migrate-chatbotgo"} {
 		t.Run(serviceName, func(t *testing.T) {
 			service, ok := services[serviceName]
 			if !ok {
 				t.Fatalf("rendered service %s missing", serviceName)
+			}
+
+			if service.User != "1234:2345" {
+				t.Fatalf("runtime identity = %q, want the non-root fixture identity", service.User)
 			}
 
 			ownedDir, forbiddenDir := "secrets", "migrator"
@@ -92,14 +108,47 @@ func TestChatbotgoComposeIsolatesCredentials(t *testing.T) {
 				t.Fatalf("service did not receive its owned %s credential", ownedKey)
 			}
 
-			for _, key := range []string{forbiddenKey, forbiddenKey + "_FILE", "POSTGRES_PASSWORD"} {
-				if _, exists := service.Environment[key]; exists {
+			for key := range service.Environment {
+				switch strings.TrimSuffix(key, "_FILE") {
+				case forbiddenKey, "POSTGRES_PASSWORD", "CHATBOT_DB_PASSWORD",
+					"CHATBOT_DB_MIGRATOR_PASSWORD", "POSTGRES_EXPORTER_PASSWORD":
 					t.Fatalf("service received unowned credential %s", key)
 				}
 			}
 
 			assertChatbotgoCredentialMounts(t, service, ownedDir, forbiddenDir, serviceName == "bot-chatbotgo")
 		})
+	}
+
+	assertChatbotgoMetricsBindings(t, services["bot-chatbotgo"])
+}
+
+func assertChatbotgoMetricsBindings(t *testing.T, bot chatbotgoRenderedService) {
+	t.Helper()
+
+	// 컨테이너 내부 listener와 호스트 게시 주소를 구분해 인증 없는 외부 노출을 막는다.
+	if bot.Environment["CHATBOTGO_METRICS_ADDR"] != "0.0.0.0:31091" ||
+		bot.Environment["CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK"] != "true" ||
+		bot.Environment["CHATBOTGO_METRICS_AUTH_TOKEN_FILE"] != "/run/chatbotgo/certs/metrics-auth-token" {
+		t.Fatal("metrics listener or token-file configuration is invalid")
+	}
+
+	metricsHosts := map[string]bool{}
+
+	for _, port := range bot.Ports {
+		if port.Target != 31091 {
+			continue
+		}
+
+		if port.Published != "31091" || (port.HostIP != "127.0.0.1" && port.HostIP != "192.0.2.10") {
+			t.Fatalf("metrics published outside the loopback/inventory boundary: %+v", port)
+		}
+
+		metricsHosts[port.HostIP] = true
+	}
+
+	if !metricsHosts["127.0.0.1"] || !metricsHosts["192.0.2.10"] {
+		t.Fatalf("metrics loopback/inventory binding missing: %v", metricsHosts)
 	}
 }
 

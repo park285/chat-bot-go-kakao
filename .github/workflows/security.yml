@@ -1,6 +1,6 @@
 name: security
 
-# PR 외 이벤트의 보안 검사다. 전체 검증은 scripts/ci/pre-push-gate.sh가 맡는다.
+# 의존성 취약점 수동 검사다. push 검증은 scripts/ci/pre-push-gate.sh가 맡는다.
 on:
   workflow_dispatch:
 
@@ -27,9 +27,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Python runtime
-        uses: ./.github/actions/python-runtime
 
       - name: Setup Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
