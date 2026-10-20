@@ -69,12 +69,12 @@ command ask worker의 바깥 deadline은 provider stream과 cleanup을 모두 �
 command.ask_timeout_ms >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms
 ```
 
-기준 운영값은 다음과 같습니다.
+기준 운영값(kt032 worker profile과 `bot.env`)은 다음과 같습니다. 운영 ask timeout은 계산한 최소값 915000ms보다 30000ms 크게 둡니다.
 
 ```text
-CLIPROXY_STREAM_TIMEOUT     = 600000ms
+CLIPROXY_STREAM_TIMEOUT     = 900000ms
 command.cleanup_timeout_ms  =  15000ms
-command.ask_timeout_ms      = 615000ms
+command.ask_timeout_ms      = 945000ms
 ```
 
 계산, validation, legacy env 보정은 `internal/config/command_timeout_budget.go`의 동일한 budget 함수를 사용합니다. 명시적 worker profile이 계약을 위반하면 startup에서 실제 값과 필요한 최소값을 포함한 오류로 실패하며, 명시적 값을 자동 수정하지 않습니다. 명시적 profile이 없는 legacy env 경로만 호환성을 위해 안전한 최소 ask timeout을 계산합니다. 적용된 profile 값은 그대로 bot `AsyncOptions`와 runtime `JobSpec.Timeout`으로 전달됩니다.

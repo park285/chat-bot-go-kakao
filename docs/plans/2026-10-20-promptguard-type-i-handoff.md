@@ -236,12 +236,14 @@ ChatBotGo의 실제 검사 단위에 맞춰 탐침 8묶음(정상 267건)을 더
 
 6만~20만 자의 비용은 영역 경로의 설계에서 온다. 해석 하나마다 영역 전체를 그 해석으로 바꾼 사본을 만들어 모든 규칙으로 검사하고, 다시 확장한다. 이 비용의 상한은 문맥 작업 예산(16 MiB)이다.
 
-게시: 2026-10-20 사용자 요청과 태그 승인으로 진행했다. 운영 배포는 하지 않았다.
+게시: 2026-10-20 사용자 요청과 태그 승인으로 진행했다.
 
 - shared-go `b68e7ee`를 main에 push했고, 원격 ci·security가 통과했다.
 - 로컬 `scripts/ci/release-gate.sh`를 통과한 뒤 `v2.15.0` 태그를 게시했다. release 워크플로가 GitHub Release와 SBOM을 만들었다.
 - ChatBotGo는 이 문서와 함께 v2.15.0 pin으로 게시했다.
-- twentyq-bot·hololive-bot은 각 저장소 PR로 pin을 올린다.
+- twentyq-bot·hololive-bot은 각 저장소 PR로 pin을 올렸다.
+
+운영 반영: 같은 날 사용자 승인으로 v2.15.0 pin을 kt032의 ChatBotGo(`d068fef1d`)와 TwentyQ(`da57e71`)에 배포했다. 이어서 일본어 규칙 2종(`instruction_override_ja`, `direct_prompt_exfil_ja`)을 더한 shared-go v2.16.0(`fe7802b`)을 게시하고 ChatBotGo `25d9b6cd4`, TwentyQ `2182823`, hololive-api `8655ce964`에 배포했다. 배포 뒤 약 6시간 동안 세 서비스는 health·ready 정상, 재시작 0회, WARN·ERROR 로그 0건이었다. 새벽 시간대라 수신 메시지가 적었고, 운영 오탐 빈도는 여전히 확인하지 않았다.
 
 ### 마지막 수정 뒤 검증
 
