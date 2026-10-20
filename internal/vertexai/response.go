@@ -48,6 +48,10 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 
 	observation.Model = built.model
 
+	// SDK 기본값은 CONTINUATION·checkpoint 응답에서 같은 요청(영상 포함)을 다시 보내 요청마다 과금된다.
+	// 생성 호출은 한 번만 보내고 CONTINUATION 종료는 ErrInvalidResponse로 끝낸다.
+	built.config.AutomaticContinuation = new(false)
+
 	streamed, err := consumeStream(
 		sdkStream(c.models.GenerateContentStream(ctx, built.model, built.contents, built.config)),
 		built.model,
@@ -327,9 +331,23 @@ func sanitizeProviderError(err error) error {
 	}
 
 	if apiErr, ok := errors.AsType[genai.APIError](err); ok {
+		if status := canonicalStatus(apiErr.Status); status != "" {
+			return fmt.Errorf("HTTP %d %s: %w", apiErr.Code, status, ErrProviderRequest)
+		}
+
 		return fmt.Errorf("HTTP %d: %w", apiErr.Code, ErrProviderRequest)
 	}
 
 	// SDK 프레임 오류에 응답 본문이 포함될 수 있으므로 작업명과 오류 식별자만 남긴다.
 	return ErrProviderRequest
+}
+
+// canonicalStatus는 오류 본문의 status가 google.rpc.Code 이름(INTERNAL·RESOURCE_EXHAUSTED 등) 형식일 때만 돌려준다.
+// 이 값도 응답 본문에서 오므로 형식이 다르면 본문 유출을 막기 위해 버린다.
+func canonicalStatus(status string) string {
+	if len(status) > 32 || strings.Trim(status, "ABCDEFGHIJKLMNOPQRSTUVWXYZ_") != "" {
+		return ""
+	}
+
+	return status
 }

@@ -224,14 +224,36 @@ func TestCompleteRejectsNonStopAndPreservesPartialText(t *testing.T) {
 func TestCompleteRedactsVertexAPIErrorMessage(t *testing.T) {
 	t.Parallel()
 
-	models := &stubModels{streamResponses: []streamItem{{err: genai.APIError{
-		Code: 400, Status: "INVALID_ARGUMENT", Message: "secret prompt and credential body",
-	}}}}
-	client := newClient(models, testVertexModel, 1)
+	tests := []struct {
+		name   string
+		apiErr genai.APIError
+		want   string
+	}{
+		{
+			name:   "canonical status",
+			apiErr: genai.APIError{Code: 500, Status: "INTERNAL", Message: "secret prompt and credential body"},
+			want:   "HTTP 500 INTERNAL: ",
+		},
+		{
+			name:   "non-canonical status",
+			apiErr: genai.APIError{Code: 400, Status: "secret status credential", Message: "secret prompt"},
+			want:   "HTTP 400: ",
+		},
+	}
 
-	_, err := client.Complete(t.Context(), textRequest())
-	if !errors.Is(err, ErrProviderRequest) || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "credential") {
-		t.Fatalf("Complete() error = %q", err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			models := &stubModels{streamResponses: []streamItem{{err: tt.apiErr}}}
+			client := newClient(models, testVertexModel, 1)
+
+			_, err := client.Complete(t.Context(), textRequest())
+			if !errors.Is(err, ErrProviderRequest) || !strings.Contains(err.Error(), tt.want) ||
+				strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "credential") {
+				t.Fatalf("Complete() error = %q", err)
+			}
+		})
 	}
 }
 
