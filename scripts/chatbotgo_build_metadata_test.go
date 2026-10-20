@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestChatbotgoBuildMetadataAcceptsGoVersionIndentedEntries(t *testing.T) {
@@ -167,6 +168,49 @@ printf '%s\n' "$VERSION" "$REVISION" "$CREATED"
 
 	if lines[2] == "" || lines[2] == "unknown" {
 		t.Fatalf("CREATED = %q, want timestamp", lines[2])
+	}
+}
+
+func TestConfigureChatbotgoBuildMetadataDoesNotRewriteIndex(t *testing.T) {
+	root := initBuildMetadataGitRepo(t, "chatbotgo")
+
+	// 내용은 같고 stat만 다른 추적 파일이 있으면 git status는 index를 다시 써서 갱신하려 한다.
+	stale := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(root, "tracked.txt"), stale, stale); err != nil {
+		t.Fatalf("Chtimes tracked.txt: %v", err)
+	}
+
+	indexPath := filepath.Join(root, ".git", "index")
+
+	before, err := os.Stat(indexPath)
+	if err != nil {
+		t.Fatalf("Stat index before: %v", err)
+	}
+
+	script := `
+set -euo pipefail
+. "$LIB"
+configure_chatbotgo_build_metadata "$ROOT"
+`
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", script)
+
+	cmd.Env = append(os.Environ(),
+		"LIB="+filepath.Join(repoRoot(t), "scripts", "lib", "chatbotgo-build-metadata.sh"),
+		"ROOT="+root,
+	)
+
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("configure_chatbotgo_build_metadata failed: %v\n%s", err, out)
+	}
+
+	after, err := os.Stat(indexPath)
+	if err != nil {
+		t.Fatalf("Stat index after: %v", err)
+	}
+
+	if !os.SameFile(before, after) {
+		t.Fatal("build metadata rewrote .git/index; a root redeploy would take ownership of the runtime checkout index")
 	}
 }
 

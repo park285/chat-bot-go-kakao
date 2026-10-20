@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 
+# 재배포는 root로 돌고 runtime checkout은 ubuntu 소유다. 여기 호출은 모두 읽기이므로 선택적 lock을 꺼서
+# git status가 index를 다시 쓰며 root 소유로 바꾸지 않게 한다.
 chatbotgo_source_git() {
   local repo_path="$1"
   shift
-  git -c "safe.directory=${repo_path}" -C "$repo_path" "$@"
+  GIT_OPTIONAL_LOCKS=0 git -c "safe.directory=${repo_path}" -C "$repo_path" "$@"
 }
 
 clean_git_source_revision() {
