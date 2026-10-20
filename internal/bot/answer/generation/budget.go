@@ -89,6 +89,11 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 		slog.Int("input_tokens", inputTokens),
 	})
 
+	inputTokens, err = e.fitVideoFramesToAdmission(ctx, meta, commandKind, counter, req, inputTokens)
+	if err != nil {
+		return false, fmt.Errorf("fit video frames to input admission: %w", err)
+	}
+
 	keys := meta.SessionKeyArgs()
 	compactStartedAt := time.Now()
 

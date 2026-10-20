@@ -34,7 +34,7 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 		return generationRequest{}, fmt.Errorf("build vertex ai contents: %w", err)
 	}
 
-	videoURLs, err := appendVideoInputs(contents, req.InputVideoURLs)
+	videoURLs, err := appendVideoInputs(contents, req.InputVideoURLs, req.InputVideoFPS)
 	if err != nil {
 		return generationRequest{}, fmt.Errorf("build vertex ai video inputs: %w", err)
 	}
@@ -63,6 +63,7 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 			IncludeThoughts: false,
 			ThinkingLevel:   c.thinkingLevel,
 		},
+		MediaResolution: c.videoMediaResolution(videoURLs),
 	}
 
 	if req.AllowWebSearch || req.RequireWebSearch {
@@ -89,17 +90,38 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 	return generationRequest{model: model, contents: contents, config: config, inputVideoURLs: videoURLs}, nil
 }
 
-func appendVideoInputs(contents []*genai.Content, rawURLs []string) ([]string, error) {
+// videoMediaResolution은 Vertex 영상 요청에만 요청 단위 LOW를 지정한다.
+// Vertex 기본 해상도는 같은 YouTube 영상에 Gemini API 기본값의 약 2.7배 토큰을 써 약 1시간을 넘는 영상은 입력 한도를 넘긴다.
+// LOW는 Gemini API 기본값 수준이며 같은 요청의 이미지에도 적용된다. Vertex countTokens는 part 단위 해상도를 반영하지 않아
+// 요청 단위로 지정하고, countTokensConfig도 같은 값을 보내야 사전 예산 검사가 실제 생성과 같은 크기를 센다.
+func (c *Client) videoMediaResolution(videoURLs []string) genai.MediaResolution {
+	if len(videoURLs) == 0 || c.provider != providerVertex {
+		return ""
+	}
+
+	return genai.MediaResolutionLow
+}
+
+// appendVideoInputs는 fps가 양수일 때만 part 단위 videoMetadata로 보낸다. Vertex와 Gemini API 모두 생성과 countTokens에
+// 이 값을 반영한다.
+func appendVideoInputs(contents []*genai.Content, rawURLs []string, fps float64) ([]string, error) {
 	videoURLs, err := canonicalVideoURLs(rawURLs)
 	if err != nil {
 		return nil, err
+	}
+
+	var metadata *genai.VideoMetadata
+
+	if fps > 0 {
+		metadata = &genai.VideoMetadata{FPS: &fps}
 	}
 
 	last := contents[len(contents)-1]
 
 	for _, videoURL := range videoURLs {
 		last.Parts = append(last.Parts, &genai.Part{
-			FileData: &genai.FileData{FileURI: videoURL, MIMEType: "video/mp4"},
+			FileData:      &genai.FileData{FileURI: videoURL, MIMEType: "video/mp4"},
+			VideoMetadata: metadata,
 		})
 	}
 
@@ -234,6 +256,7 @@ func countTokensConfig(config *genai.GenerateContentConfig) *genai.CountTokensCo
 		ResponseMIMEType:   config.ResponseMIMEType,
 		ThinkingConfig:     config.ThinkingConfig,
 		Temperature:        config.Temperature,
+		MediaResolution:    config.MediaResolution,
 	}
 
 	return &genai.CountTokensConfig{

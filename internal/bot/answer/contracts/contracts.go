@@ -147,6 +147,11 @@ type GenerationBudgetCompactor interface {
 	CompactBeforeGeneration(ctx context.Context, roomID, threadID, userID, model string, inputTokens int, requireBudget bool) (bool, error)
 }
 
+// GenerationInputAdmission은 GenerationBudgetCompactor가 압축 후에도 거절하는 입력 상한을 알려 준다. 0은 상한을 모른다는 뜻이다.
+type GenerationInputAdmission interface {
+	InputAdmissionLimit(model string) int
+}
+
 type PromptGuard interface {
 	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
 }

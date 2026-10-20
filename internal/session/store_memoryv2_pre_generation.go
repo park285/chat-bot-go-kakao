@@ -47,6 +47,15 @@ func (s *Store) CompactBeforeGeneration(ctx context.Context, roomID, threadID, u
 	return compacted, nil
 }
 
+// InputAdmissionLimit는 CompactBeforeGeneration이 압축 후에도 거절하는 현재 입력 상한이다. 0은 상한을 모른다는 뜻이다.
+func (s *Store) InputAdmissionLimit(model string) int {
+	if s == nil || s.memoryV2 == nil {
+		return 0
+	}
+
+	return memoryv2.InputAdmissionLimit(&s.memoryV2.budget, firstNonEmptyString(model, s.memoryV2.defaultModel), s.memoryV2.contextWindows)
+}
+
 func (r *MemoryV2Runtime) tryStartCompaction(sid string) bool {
 	r.compactMu.Lock()
 	defer r.compactMu.Unlock()

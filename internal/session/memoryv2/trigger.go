@@ -105,13 +105,7 @@ func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.Rec
 
 	if window > 0 {
 		_, decision.SoftBudget, decision.Emergency = policy.Thresholds(window, modelUsesReasoningBudget(model))
-		decision.AdmissionLimit = decision.Emergency
-
-		// Argon의 작은 window는 대화 압축 정책이지 영상 등 현재 입력의 최대 크기가 아니다.
-		// 운영자가 지정한 override와 다른 모델의 기존 제한은 그대로 유지한다.
-		if source == ContextWindowSourceKnown && strings.EqualFold(model, "gemini-4-argon") {
-			_, _, decision.AdmissionLimit = policy.Thresholds(argonInputTokenLimit, modelUsesReasoningBudget(model))
-		}
+		decision.AdmissionLimit = admissionLimit(policy, model, window, source)
 	}
 
 	// provider가 보고한 overflow는 window를 몰라도 압축한다. window가 필요한 것은 아래 예산 판정뿐이다.
@@ -143,6 +137,33 @@ func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.Rec
 	}
 
 	return decision
+}
+
+// InputAdmissionLimit는 압축할 대화가 없어도 지켜야 하는 현재 입력 상한이며 context window를 모르면 0이다.
+func InputAdmissionLimit(policy *memtypes.BudgetPolicy, model string, windows ContextWindowResolver) int {
+	if policy == nil {
+		return 0
+	}
+
+	window, source := windows.Lookup(model)
+
+	return admissionLimit(policy, model, window, source)
+}
+
+func admissionLimit(policy *memtypes.BudgetPolicy, model string, window int, source ContextWindowSource) int {
+	if window <= 0 {
+		return 0
+	}
+
+	// Argon의 작은 window는 대화 압축 정책이지 영상 등 현재 입력의 최대 크기가 아니다.
+	// 운영자가 지정한 override와 다른 모델의 기존 제한은 그대로 유지한다.
+	if source == ContextWindowSourceKnown && strings.EqualFold(model, "gemini-4-argon") {
+		window = argonInputTokenLimit
+	}
+
+	_, _, emergency := policy.Thresholds(window, modelUsesReasoningBudget(model))
+
+	return emergency
 }
 
 func modelUsesReasoningBudget(model string) bool {

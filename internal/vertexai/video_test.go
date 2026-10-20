@@ -284,3 +284,95 @@ func TestNativeVideoTokenCountRejectsUnusableProviderResults(t *testing.T) {
 		})
 	}
 }
+
+// 생성과 사전 집계의 해상도가 다르면 집계가 기본 해상도로 세어 예산 검사에서 영상이 거절된다.
+func TestNativeVideoRequestsLowMediaResolutionOnVertexOnly(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name     string
+		provider string
+		video    bool
+		want     genai.MediaResolution
+	}{
+		{name: "vertex video", provider: providerVertex, video: true, want: genai.MediaResolutionLow},
+		{name: "vertex text", provider: providerVertex},
+		{name: "gemini api video", provider: providerGemini, video: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			models := &stubModels{countResponse: &genai.CountTokensResponse{TotalTokens: 1}}
+			client := newClient(models, testVertexModel, 1)
+
+			client.provider = tc.provider
+			client.countContentsOnly = tc.provider == providerGemini
+
+			req := textRequest()
+
+			if tc.video {
+				req = videoRequest()
+			}
+
+			built, err := client.buildGenerationRequest(req)
+			if err != nil {
+				t.Fatalf("buildGenerationRequest() error = %v", err)
+			}
+
+			if built.config.MediaResolution != tc.want {
+				t.Fatalf("generation media resolution = %q, want %q", built.config.MediaResolution, tc.want)
+			}
+
+			if _, err := client.CountInputTokens(t.Context(), req); err != nil {
+				t.Fatalf("CountInputTokens() error = %v", err)
+			}
+
+			var counted genai.MediaResolution
+
+			if cfg := models.countCfg; cfg != nil && cfg.GenerationConfig != nil {
+				counted = cfg.GenerationConfig.MediaResolution
+			}
+
+			if counted != tc.want {
+				t.Fatalf("count media resolution = %q, want %q", counted, tc.want)
+			}
+		})
+	}
+}
+
+// 엔진이 사전 집계로 고른 fps가 생성과 countTokens의 모든 영상 part에 같이 실려야 집계와 실제 입력이 같다.
+func TestNativeVideoFPSReachesEveryVideoPart(t *testing.T) {
+	t.Parallel()
+
+	client := newClient(&stubModels{}, testVertexModel, 1)
+	req := videoRequest()
+
+	req.InputVideoURLs = append(req.InputVideoURLs, "https://youtu.be/00000000001")
+
+	for _, fps := range []float64{0, 0.37} {
+		req.InputVideoFPS = fps
+
+		built, err := client.buildGenerationRequest(req)
+		if err != nil {
+			t.Fatalf("buildGenerationRequest(fps=%v) error = %v", fps, err)
+		}
+
+		videos := 0
+
+		for _, part := range built.contents[len(built.contents)-1].Parts {
+			if part.FileData == nil {
+				continue
+			}
+
+			videos++
+
+			if metadata := part.VideoMetadata; fps == 0 && metadata != nil || fps > 0 && (metadata == nil || metadata.FPS == nil || *metadata.FPS != fps) {
+				t.Fatalf("fps=%v video part metadata = %#v", fps, metadata)
+			}
+		}
+
+		if videos != 2 {
+			t.Fatalf("fps=%v video parts = %d, want 2", fps, videos)
+		}
+	}
+}

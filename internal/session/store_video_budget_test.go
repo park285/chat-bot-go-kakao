@@ -118,3 +118,41 @@ func TestRequiredVideoBudgetRejectsUncompactableOverflowHistory(t *testing.T) {
 		t.Fatalf("overflow bypassed emergency admission: compacted=%t err=%v model_calls=%d", compacted, err, generator.calls)
 	}
 }
+
+// 엔진은 이 상한에 맞춰 영상 fps를 낮추므로 CompactBeforeGeneration의 거절 경계와 같아야 한다.
+func TestInputAdmissionLimitMatchesPreGenerationRejection(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name     string
+		override int
+	}{
+		{name: "known argon"},
+		{name: "operator override", override: 272000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			store := newTestStore(t)
+
+			store.memoryV2.generator = &stubMemoryV2PatchGenerator{patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}}
+
+			if tc.override > 0 {
+				store.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(map[string]int{"gemini-4-argon": tc.override}, 0)
+			}
+
+			limit := store.InputAdmissionLimit("gemini-4-argon")
+			if limit <= 0 {
+				t.Fatalf("InputAdmissionLimit() = %d, want a known limit", limit)
+			}
+
+			if _, err := store.CompactBeforeGeneration(t.Context(), "admission-below", "", "", "gemini-4-argon", limit-1, true); err != nil {
+				t.Fatalf("input below limit %d rejected: %v", limit, err)
+			}
+
+			if _, err := store.CompactBeforeGeneration(t.Context(), "admission-at", "", "", "gemini-4-argon", limit, true); err == nil {
+				t.Fatalf("input at limit %d admitted", limit)
+			}
+		})
+	}
+}

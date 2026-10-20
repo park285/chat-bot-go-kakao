@@ -3,6 +3,7 @@ package generation
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
@@ -79,5 +80,99 @@ func TestUnsupportedGeneratorDoesNotDowngradeVideoToText(t *testing.T) {
 
 	if !errors.Is(err, cliproxy.ErrVideoInputUnsupported) || generator.completeCalls != 0 || len(generator.counted) != 0 {
 		t.Fatalf("unsupported native video was processed as text: %v calls=%d", err, generator.completeCalls)
+	}
+}
+
+// linearVideoGenerator는 영상 입력을 고정 몫(오디오·텍스트)과 fps에 비례하는 프레임 몫으로 센다. 요청 fps 0은 공급자 기본 1fps다.
+type linearVideoGenerator struct {
+	groundingRequestGenerator
+
+	fixed      int
+	perFPS     int
+	countedFPS []float64
+}
+
+func (*linearVideoGenerator) SupportsVideoInput() bool { return true }
+
+func (g *linearVideoGenerator) CountInputTokens(_ context.Context, req *cliproxy.CompletionRequest) (int, error) {
+	g.countedFPS = append(g.countedFPS, req.InputVideoFPS)
+
+	fps := req.InputVideoFPS
+	if fps == 0 {
+		fps = 1
+	}
+
+	return g.fixed + int(float64(g.perFPS)*fps), nil
+}
+
+type admissionSessions struct {
+	groundingRequestSessions
+
+	limit int
+}
+
+func (s *admissionSessions) InputAdmissionLimit(string) int { return s.limit }
+
+func (s *admissionSessions) CompactBeforeGeneration(_ context.Context, _, _, _, _ string, tokens int, _ bool) (bool, error) {
+	s.inputs = append(s.inputs, tokens)
+
+	if tokens >= s.limit {
+		return false, errVideoBudget
+	}
+
+	return false, nil
+}
+
+func TestLongVideoFramesFitInputAdmission(t *testing.T) {
+	t.Parallel()
+
+	// Vertex LOW 실측 비율(초당 오디오·고정 약 31, 1fps 프레임 약 65 tokens)과 Argon 허용 한도다.
+	const limit = 1030480
+
+	for _, tc := range []struct {
+		name       string
+		seconds    int
+		wantCounts []float64
+		wantFPS    float64
+		wantErr    error
+	}{
+		{name: "fits at default fps", seconds: 3600, wantCounts: []float64{0}},
+		{name: "four hours lowers fps", seconds: 4 * 3600, wantCounts: []float64{0, minVideoFPS, 0.58}, wantFPS: 0.58},
+		{name: "ten hours exceeds even minimum fps", seconds: 10 * 3600, wantCounts: []float64{0, minVideoFPS}, wantFPS: minVideoFPS, wantErr: errVideoBudget},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			generator := &linearVideoGenerator{fixed: 3000 + 31*tc.seconds, perFPS: 65 * tc.seconds}
+			sessions := &admissionSessions{limit: limit}
+			engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: sessions, Generator: generator, NativeWebSearchEnabled: true}}
+			question := "https://youtu.be/J-uSa6gguww 이 영상 전체를 요약해줘"
+			messages := []cliproxy.Message{{Role: cliproxy.MessageRoleSystem, Content: "Trusted generation instructions."}, {Role: cliproxy.MessageRoleUser, Content: question}}
+
+			_, err := engine.GenerateAsk(t.Context(), &types.MessageContext{}, question, messages)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("GenerateAsk() error = %v, want %v", err, tc.wantErr)
+			}
+
+			if !slices.Equal(generator.countedFPS, tc.wantCounts) {
+				t.Fatalf("counted fps = %v, want %v", generator.countedFPS, tc.wantCounts)
+			}
+
+			if tc.wantErr != nil {
+				if generator.completeCalls != 0 {
+					t.Fatalf("over-budget video reached generation %d times", generator.completeCalls)
+				}
+
+				return
+			}
+
+			if generator.completeCalls != 1 || generator.completed.InputVideoFPS != tc.wantFPS {
+				t.Fatalf("generation calls=%d fps=%v, want 1 call at %v", generator.completeCalls, generator.completed.InputVideoFPS, tc.wantFPS)
+			}
+
+			if admitted := sessions.inputs[len(sessions.inputs)-1]; admitted >= limit {
+				t.Fatalf("admitted input = %d, want below %d", admitted, limit)
+			}
+		})
 	}
 }

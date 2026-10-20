@@ -66,7 +66,9 @@ type CompletionRequest struct {
 	Messages    []Message
 	InputImages []ImageGenerationInputImage
 	// InputVideoURLs는 이력에서 복원한 링크가 아닌 현재 차례에 명시된 미디어다.
-	InputVideoURLs        []string
+	InputVideoURLs []string
+	// InputVideoFPS는 모든 영상 입력의 프레임 추출 빈도다. 0이면 공급자 기본값(1fps)을 쓴다.
+	InputVideoFPS         float64
 	CacheKey              string
 	AllowWebSearch        bool
 	RequireWebSearch      bool
