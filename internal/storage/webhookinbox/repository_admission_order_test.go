@@ -120,6 +120,8 @@ func checkAdmissionCommitOrder(t *testing.T, rollback bool) {
 }
 
 func TestRepositoryAdmissionLockCancellation(t *testing.T) {
+	t.Parallel()
+
 	barrier := &admissionCommitBarrier{entered: make(chan struct{}), release: make(chan struct{})}
 	repo, db := newTestRepository(t, WithAdmissionRecorder(barrier))
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)

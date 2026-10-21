@@ -11,6 +11,8 @@ import (
 )
 
 func TestSessionThreadBindingMigrationRepairsOwnedSchemaObjects(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()
@@ -44,6 +46,8 @@ func TestSessionThreadBindingMigrationRepairsOwnedSchemaObjects(t *testing.T) {
 }
 
 func TestSessionThreadBindingMigrationBackfillsRetainedOutbox(t *testing.T) {
+	t.Parallel()
+
 	db := setupThreadBindingBackfillDatabase(t)
 
 	if _, err := db.Exec(t.Context(), readMigrationSQL(t, "0030_session_thread_bindings.sql")); err != nil {
@@ -75,6 +79,8 @@ func TestSessionThreadBindingMigrationBackfillsRetainedOutbox(t *testing.T) {
 }
 
 func TestSessionThreadBindingMigrationReapplyPreservesLiveBindings(t *testing.T) {
+	t.Parallel()
+
 	db := setupThreadBindingBackfillDatabase(t)
 	ctx := t.Context()
 
@@ -99,6 +105,8 @@ func TestSessionThreadBindingMigrationReapplyPreservesLiveBindings(t *testing.T)
 }
 
 func TestSessionThreadBindingMigrationBackfillKeepsNewestPerOwnerCap(t *testing.T) {
+	t.Parallel()
+
 	db := setupThreadBindingBackfillDatabase(t)
 	ctx := t.Context()
 

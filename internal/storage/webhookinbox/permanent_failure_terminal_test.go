@@ -8,6 +8,8 @@ import (
 )
 
 func TestPermanentFailureRowCannotBeClaimedAgain(t *testing.T) {
+	t.Parallel()
+
 	pool := newWebhookInboxTestPool(t)
 
 	repository, repositoryErr := webhookinbox.NewRepository(pool)
@@ -62,6 +64,8 @@ func TestPermanentFailureRowCannotBeClaimedAgain(t *testing.T) {
 }
 
 func TestOutcomeUnknownRequiresManualReviewWithoutRetry(t *testing.T) {
+	t.Parallel()
+
 	pool := newWebhookInboxTestPool(t)
 
 	repository, err := webhookinbox.NewRepository(pool)

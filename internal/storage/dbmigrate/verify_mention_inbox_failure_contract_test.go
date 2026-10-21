@@ -9,6 +9,8 @@ import (
 )
 
 func TestVerifyRequiredSchemaDetectsMissingMentionInboxFailedState(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 
@@ -36,6 +38,8 @@ func TestVerifyRequiredSchemaDetectsMissingMentionInboxFailedState(t *testing.T)
 }
 
 func TestVerifyRequiredSchemaDetectsMissingPermanentFailureResolution(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 
@@ -63,6 +67,8 @@ func TestVerifyRequiredSchemaDetectsMissingPermanentFailureResolution(t *testing
 }
 
 func TestVerifyRequiredSchemaDetectsMissingFailedClaimConsistency(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 
@@ -93,6 +99,8 @@ func TestVerifyRequiredSchemaDetectsMissingFailedClaimConsistency(t *testing.T) 
 }
 
 func TestVerifyRequiredSchemaDetectsMissingPermanentFailureItemConsistency(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 

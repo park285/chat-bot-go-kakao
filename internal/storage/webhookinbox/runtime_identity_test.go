@@ -8,6 +8,8 @@ import (
 )
 
 func TestRuntimePropagatesExactClaimedCanonicalMessageID(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 
 	store.claims = [][]Item{{{

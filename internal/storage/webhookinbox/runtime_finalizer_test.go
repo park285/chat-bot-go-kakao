@@ -11,6 +11,8 @@ import (
 )
 
 func TestRuntimeWaitsForManagedChildFinalizerBeforeSuccess(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 
 	store.claims = [][]Item{{{
@@ -50,6 +52,8 @@ func TestRuntimeWaitsForManagedChildFinalizerBeforeSuccess(t *testing.T) {
 }
 
 func TestRuntimeTrackedChildTimeoutIsRetried(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 
 	store.claims = [][]Item{{{
@@ -77,6 +81,8 @@ func TestRuntimeTrackedChildTimeoutIsRetried(t *testing.T) {
 }
 
 func TestRuntimeTrackedChildRejectionIsRetried(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 
 	store.claims = [][]Item{{{
@@ -231,6 +237,8 @@ func assertDetachedRetryContext(t *testing.T, retry retryContextState, cleanupTi
 }
 
 func TestRuntimeAvailableClaimSlotsReservesFinalizerCapacity(t *testing.T) {
+	t.Parallel()
+
 	finalizationBlocked := make(chan struct{})
 
 	runtime, err := NewRuntime(t.Context(), newFakeStore(), &recordingHandler{}, testRuntimeConfig())

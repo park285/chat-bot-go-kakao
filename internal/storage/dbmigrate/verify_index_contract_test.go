@@ -16,6 +16,8 @@ import (
 
 // Release B의 DROP이 기동 검증을 깨지 않도록, verifier가 퇴역 예정 객체를 요구하지 않는지 확인한다.
 func TestVerifyRequiredSchemaToleratesRetiredObjects(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 

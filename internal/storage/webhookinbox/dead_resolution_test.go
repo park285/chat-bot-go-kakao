@@ -17,6 +17,8 @@ import (
 const resolutionBatchIDs = "{1,2,3,4,5,6,7,8}"
 
 func TestResolveWebhookInboxDeadPreservesEvidenceAndIsIdempotent(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	seedDeadResolutionRows(t, db)
 
@@ -74,6 +76,8 @@ func TestResolveWebhookInboxDeadPreservesEvidenceAndIsIdempotent(t *testing.T) {
 }
 
 func TestResolveWebhookInboxDeadPreservesCompletedAtRetention(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	seedDeadResolutionRows(t, db)
 	execDeadResolutionSetup(t, db, `UPDATE iris_webhook_inbox SET terminal_at = now() - interval '8 days' WHERE id IN (1,2)`)

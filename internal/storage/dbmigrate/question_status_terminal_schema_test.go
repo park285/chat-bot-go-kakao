@@ -85,6 +85,8 @@ func TestQuestionStatusTerminalSchemaIsRepairedByRawMigrationReapply(t *testing.
 
 //nolint:wsl_v5 // legacy persisted state 철자를 포함한 파손/복구 단계를 검증한다.
 func TestQuestionReplyOutboxLegacyStateConstraintIsRepairedByRawMigrationReapply(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 	if err := dbmigrate.Apply(t.Context(), pool); err != nil {

@@ -7,6 +7,8 @@ import (
 )
 
 func TestProcessingTrackerReportsSynchronousFailure(t *testing.T) {
+	t.Parallel()
+
 	var got workerpool.JobOutcome
 
 	ctx, tracker := withProcessingTracker(t.Context(), func(outcome workerpool.JobOutcome) {
@@ -23,6 +25,8 @@ func TestProcessingTrackerReportsSynchronousFailure(t *testing.T) {
 }
 
 func TestProcessingTrackerChildRejectionOverridesParentSuccess(t *testing.T) {
+	t.Parallel()
+
 	var got workerpool.JobOutcome
 
 	ctx, tracker := withProcessingTracker(t.Context(), func(outcome workerpool.JobOutcome) {
@@ -40,6 +44,8 @@ func TestProcessingTrackerChildRejectionOverridesParentSuccess(t *testing.T) {
 }
 
 func TestProcessingTrackerFailureWinsOverChildRejection(t *testing.T) {
+	t.Parallel()
+
 	var got workerpool.JobOutcome
 
 	ctx, tracker := withProcessingTracker(t.Context(), func(outcome workerpool.JobOutcome) {
@@ -58,6 +64,8 @@ func TestProcessingTrackerFailureWinsOverChildRejection(t *testing.T) {
 }
 
 func TestProcessingTrackerPermanentFailureWinsOverRetryableFailure(t *testing.T) {
+	t.Parallel()
+
 	var got workerpool.JobOutcome
 
 	ctx, tracker := withProcessingTracker(t.Context(), func(outcome workerpool.JobOutcome) {
@@ -103,6 +111,8 @@ func TestProcessingTrackerChildCompletionRunsExactlyOnce(t *testing.T) {
 }
 
 func TestProcessingTrackerUnknownWaitsForJoinAndDominatesFailure(t *testing.T) {
+	t.Parallel()
+
 	var got workerpool.JobOutcome
 
 	ctx, tracker := withProcessingTracker(t.Context(), func(outcome workerpool.JobOutcome) { got = outcome })

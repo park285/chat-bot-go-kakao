@@ -10,6 +10,8 @@ import (
 )
 
 func TestRepositoryMarkRetryReturnsTypedTransitions(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	admitTransitionRows(t, repo, "permanent", "exhausted", "retryable")
 
@@ -40,6 +42,8 @@ func TestRepositoryMarkRetryReturnsTypedTransitions(t *testing.T) {
 }
 
 func TestRepositoryMarkTransitionsReportLostClaim(t *testing.T) {
+	t.Parallel()
+
 	repo, _ := newTestRepository(t)
 	admitTransitionRows(t, repo, "lost")
 
@@ -65,6 +69,8 @@ func TestRepositoryMarkTransitionsReportLostClaim(t *testing.T) {
 }
 
 func TestRepositoryClaimReportsDecodeFailuresAsDeadLetters(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	admitTransitionRows(t, repo, "corrupt", "healthy")
 

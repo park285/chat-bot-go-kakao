@@ -19,6 +19,8 @@ func newTempDBAndPool(t *testing.T, dsn string) (*pgxpool.Pool, *pgxpool.Pool) {
 }
 
 func TestVerifyRequiredSchemaFailsBeforeApply(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	_, pool := newTempDBAndPool(t, dsn)
 
@@ -33,6 +35,8 @@ func TestVerifyRequiredSchemaFailsBeforeApply(t *testing.T) {
 }
 
 func TestVerifyRequiredSchemaPassesAfterApply(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	_, pool := newTempDBAndPool(t, dsn)
 

@@ -124,10 +124,11 @@ launch_ephemeral_postgres() {
 
   docker rm -f -v "${DB_TEST_CONTAINER}" >/dev/null 2>&1 || true
   echo "[pre-push] starting ephemeral postgres image=${image} container=${DB_TEST_CONTAINER}"
+  # PostgreSQL 18 이미지의 PGDATA는 /var/lib/postgresql/18/docker이므로 상위 디렉터리를 tmpfs로 둔다.
   docker run -d --name "${DB_TEST_CONTAINER}" \
     --env-file "${DB_TEST_ENV_FILE}" \
     --label-file "${DB_TEST_LABEL_FILE}" \
-    --tmpfs /var/lib/postgresql/data \
+    --tmpfs /var/lib/postgresql \
     -p 127.0.0.1::5432 \
     "${image}" >/dev/null
 

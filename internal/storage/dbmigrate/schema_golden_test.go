@@ -19,6 +19,8 @@ const (
 // 스키마를 바꾸는 변경은 golden 재생성 diff로 드러나야 하며, 인덱스·제약·트리거 제거 같은 회귀도
 // 여기서 기계적으로 잡힌다. 운영 catalog와의 대조 절차는 docs/current/runbooks/schema-snapshot.md에 있다.
 func TestSchemaSnapshotGolden(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
 	pool := dbtest.NewTempDB(t, dsn, t.Name())

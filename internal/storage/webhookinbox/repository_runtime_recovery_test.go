@@ -9,6 +9,8 @@ import (
 )
 
 func TestRuntimeRedactsCrashedClaimPastQueueAge(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	message := &webhook.Message{
 		Msg:  "recover after crash",

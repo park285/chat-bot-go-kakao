@@ -43,7 +43,6 @@ tools/
 .tasklists/
 .runlogs/
 .github/
-.githooks/
 .editorconfig
 .vscode/
 .idea/

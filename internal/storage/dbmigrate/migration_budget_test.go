@@ -18,6 +18,8 @@ import (
 const firstBudgetedMentionMigration = "0036_mention_inbox_terminal_failure.sql"
 
 func TestMentionConstraintMigrationsValidateRepresentativeDatasetWithinStatementBudget(t *testing.T) {
+	t.Parallel()
+
 	db := setupBeforeMentionConstraintMigrations(t)
 	seedRepresentativeMentionRows(t, db, 20_000)
 
@@ -62,6 +64,8 @@ func TestMentionConstraintMigrationsValidateRepresentativeDatasetWithinStatement
 }
 
 func TestMentionConstraintMigrationFailsWithinLockBudgetWhenBlocked(t *testing.T) {
+	t.Parallel()
+
 	db := setupBeforeMentionConstraintMigrations(t)
 
 	raw, err := migrations.FS.ReadFile(firstBudgetedMentionMigration)

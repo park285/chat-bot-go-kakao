@@ -11,6 +11,8 @@ import (
 )
 
 func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()
@@ -81,6 +83,8 @@ func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t 
 }
 
 func TestExactThreadMetadataReplacesLegacyImplicitAlias(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()
@@ -117,6 +121,8 @@ func TestExactThreadMetadataReplacesLegacyImplicitAlias(t *testing.T) {
 }
 
 func TestExplicitBindingReplacesImplicitAliasForAnotherSession(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()

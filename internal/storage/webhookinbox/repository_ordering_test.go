@@ -87,6 +87,8 @@ func TestRepositoryClaimSerializesSameExecutionPartition(t *testing.T) {
 }
 
 func TestRepositoryRetryBlocksOnlySameExecutionPartition(t *testing.T) {
+	t.Parallel()
+
 	repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 	admitPartitionMessage(t, repo, "retry-blocker", partitionTestUserA, partitionTestStandardLane)
 
@@ -113,6 +115,8 @@ func TestRepositoryRetryBlocksOnlySameExecutionPartition(t *testing.T) {
 }
 
 func TestRepositoryIdentityLessRowsUseCanonicalRoomThreadOrdering(t *testing.T) {
+	t.Parallel()
+
 	repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 	admitPartitionMessage(t, repo, "fallback-standard", "", partitionTestStandardLane)
 	admitPartitionMessage(t, repo, "fallback-draw", "", partitionTestDrawLane)
@@ -137,6 +141,8 @@ func TestRepositoryIdentityLessRowsUseCanonicalRoomThreadOrdering(t *testing.T) 
 }
 
 func TestRepositoryFallbackPartitionDoesNotBlockIdentifiedPartition(t *testing.T) {
+	t.Parallel()
+
 	repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 	admitPartitionMessage(t, repo, "fallback", "", partitionTestStandardLane)
 	admitPartitionMessage(t, repo, "identified", partitionTestUserA, partitionTestStandardLane)
@@ -152,6 +158,8 @@ func TestRepositoryFallbackPartitionDoesNotBlockIdentifiedPartition(t *testing.T
 }
 
 func TestRepositoryOrderingPartitionCanonicalDigest(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 	admitPartitionMessage(t, repo, "digest", "user-1", partitionTestStandardLane)
 
@@ -173,6 +181,8 @@ func TestRepositoryOrderingPartitionCanonicalDigest(t *testing.T) {
 }
 
 func TestRepositoryConcurrentClaimDoesNotDuplicateRow(t *testing.T) {
+	t.Parallel()
+
 	repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 	admitPartitionMessage(t, repo, "contended", partitionTestUserA, partitionTestStandardLane)
 
@@ -259,6 +269,8 @@ func admitPartitionMessage(t *testing.T, repo *Repository, id, userID, lane stri
 }
 
 func TestLeaseRecoveryIsRequiredToUnblockCrashedPartitionHead(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 	admitPartitionMessage(t, repo, "first", partitionTestUserA, partitionTestStandardLane)
 	admitPartitionMessage(t, repo, "second", partitionTestUserA, partitionTestStandardLane)

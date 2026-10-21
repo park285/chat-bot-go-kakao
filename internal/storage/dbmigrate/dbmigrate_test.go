@@ -10,6 +10,8 @@ import (
 )
 
 func TestManifestCoversAllEmbeddedSQL(t *testing.T) {
+	t.Parallel()
+
 	entries, err := dbmigrate.Manifest()
 	if err != nil {
 		t.Fatalf("Manifest() error = %v", err)
@@ -39,6 +41,8 @@ func TestManifestCoversAllEmbeddedSQL(t *testing.T) {
 }
 
 func TestApplyIdempotent(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
 	db, pool := newTempDBAndPool(t, dsn)

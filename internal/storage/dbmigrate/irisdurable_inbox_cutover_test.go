@@ -66,6 +66,8 @@ func setupBeforeInboxCutover(t *testing.T) *pgxpool.Pool {
 }
 
 func TestInboxCutoverRetainsTerminalReceiptsAndIsAtomicWithLedger(t *testing.T) {
+	t.Parallel()
+
 	db := setupBeforeInboxCutover(t)
 
 	_, err := db.Exec(t.Context(), `INSERT INTO webhook_inbox
@@ -170,6 +172,8 @@ func baselineBeforeInboxCutover(t *testing.T, db *pgxpool.Pool) {
 }
 
 func TestInboxCutoverPreservesDuplicateAdmission(t *testing.T) {
+	t.Parallel()
+
 	db := setupBeforeInboxCutover(t)
 
 	_, err := db.Exec(t.Context(), `INSERT INTO webhook_inbox
@@ -197,6 +201,8 @@ func TestInboxCutoverPreservesDuplicateAdmission(t *testing.T) {
 }
 
 func TestInboxCutoverRollsBackDestinationAfterMetadataFailure(t *testing.T) {
+	t.Parallel()
+
 	db := setupBeforeInboxCutover(t)
 
 	_, err := db.Exec(t.Context(), `ALTER TABLE webhook_inbox DROP CONSTRAINT webhook_inbox_resolution_consistent;

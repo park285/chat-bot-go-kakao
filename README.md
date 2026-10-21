@@ -234,9 +234,6 @@ cd /path/to/cliproxyapi
 # 전체 단위 테스트 실행
 go test ./...
 
-# Git Pre-commit 훅 구성
-./scripts/install-githooks.sh
-
 # 격리형 수동 E2E 실행 계약
 bash scripts/ci/manual-smokes.sh --help
 # 세부 준비: docs/current/MANUAL_INTEGRATION_SMOKES.md

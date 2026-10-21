@@ -7,6 +7,8 @@ import (
 )
 
 func TestRepositoryBacklogSnapshotsSeparateDeadFromBacklog(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	admitTransitionRows(t, repo, "dead-row", "retry-row", "pending-row")
 
@@ -66,6 +68,8 @@ func TestRepositoryBacklogSnapshotsSeparateDeadFromBacklog(t *testing.T) {
 }
 
 func TestRepositoryReadySnapshotUsesClaimDueAndOrderingPredicate(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	if _, err := db.Exec(t.Context(), `
 		INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, status, available_at, created_at)

@@ -9,6 +9,8 @@ import (
 )
 
 func TestNicknameProjectionEventsPKIncludesUserID(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
 	db, pool := newTempDBAndPool(t, dsn)

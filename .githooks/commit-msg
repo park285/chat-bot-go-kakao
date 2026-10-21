@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-
-GLOBAL_HOOK="$HOME/.git-hooks/commit-msg"
-if [[ -x "$GLOBAL_HOOK" ]]; then
-  exec "$GLOBAL_HOOK" "$@"
-fi

@@ -11,6 +11,8 @@ import (
 )
 
 func TestMentionDigestFirstAttemptMigrationUsesConservativeBackfill(t *testing.T) {
+	t.Parallel()
+
 	db := newMentionDigestMigrationDB(t)
 	createdAt := time.Date(2026, time.July, 1, 0, 0, 0, 0, time.UTC)
 	lastAttemptAt := createdAt.Add(143 * time.Hour)
@@ -25,6 +27,8 @@ func TestMentionDigestFirstAttemptMigrationUsesConservativeBackfill(t *testing.T
 }
 
 func TestMentionDigestFirstAttemptMigrationSupportsLegacyWriter(t *testing.T) {
+	t.Parallel()
+
 	db := newMentionDigestMigrationDB(t)
 	createdAt := time.Date(2026, time.July, 1, 0, 0, 0, 0, time.UTC)
 	claimID := strings.Repeat("c", 64)

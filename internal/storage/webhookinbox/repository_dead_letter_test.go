@@ -9,6 +9,8 @@ import (
 )
 
 func TestRepositoryRecoverExpiredClaimsDeadLettersExhaustedAttempts(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 
 	for _, id := range []string{"exhausted", "fresh"} {
@@ -55,6 +57,8 @@ func TestRepositoryRecoverExpiredClaimsDeadLettersExhaustedAttempts(t *testing.T
 }
 
 func TestRepositoryClaimIsolatesUndecodableRow(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	badThread := "thread-bad"
 	goodThread := "thread-good"

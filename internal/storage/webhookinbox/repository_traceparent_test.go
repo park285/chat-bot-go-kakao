@@ -9,6 +9,8 @@ import (
 )
 
 func TestRepositoryClaimReturnsAdmissionTraceparent(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	tracedThread := "traced-thread"
 	untracedThread := "untraced-thread"

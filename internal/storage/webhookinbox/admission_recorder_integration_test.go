@@ -28,6 +28,8 @@ func (fn admissionRecorderFunc) RecordAdmission(ctx context.Context, tx pgx.Tx, 
 }
 
 func TestRepositoryAdmissionRecorderRollsBackWithWebhookRow(t *testing.T) {
+	t.Parallel()
+
 	pool := newWebhookInboxTestPool(t)
 	if _, err := pool.Exec(t.Context(), "CREATE TABLE mention_side_effects (message_id TEXT PRIMARY KEY, admitted_at TIMESTAMPTZ NOT NULL)"); err != nil {
 		t.Fatalf("create side effect table: %v", err)
@@ -65,6 +67,8 @@ func TestRepositoryAdmissionRecorderRollsBackWithWebhookRow(t *testing.T) {
 }
 
 func TestRepositoryAdmissionRecorderRunsOnceAndReceivesDurableTimestamp(t *testing.T) {
+	t.Parallel()
+
 	pool := newWebhookInboxTestPool(t)
 	if _, err := pool.Exec(t.Context(), "CREATE TABLE mention_side_effects (message_id TEXT PRIMARY KEY, admitted_at TIMESTAMPTZ NOT NULL)"); err != nil {
 		t.Fatalf("create side effect table: %v", err)
@@ -155,6 +159,8 @@ func durableWebhook(messageID string) *webhook.Message {
 }
 
 func TestRepositoryPermanentFailureDeadLettersImmediately(t *testing.T) {
+	t.Parallel()
+
 	pool := newWebhookInboxTestPool(t)
 
 	repository, repositoryErr := webhookinbox.NewRepository(pool)

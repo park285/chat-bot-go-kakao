@@ -44,6 +44,8 @@ func (store *splitSnapshotFakeStore) ReadTerminalBacklogSnapshot(context.Context
 }
 
 func TestRuntimeRefreshesActiveAndTerminalSnapshotsAtIndependentCadence(t *testing.T) {
+	t.Parallel()
+
 	store := &splitSnapshotFakeStore{
 		fakeStore: newFakeStore(),
 		active: ActiveBacklogSnapshot{
@@ -87,6 +89,8 @@ func TestRuntimeRefreshesActiveAndTerminalSnapshotsAtIndependentCadence(t *testi
 }
 
 func TestRuntimeRetriesFailedTerminalSnapshotWithoutRefreshingSuccessTooEarly(t *testing.T) {
+	t.Parallel()
+
 	store := &splitSnapshotFakeStore{
 		fakeStore: newFakeStore(),
 		terminal: TerminalBacklogSnapshot{
@@ -138,6 +142,8 @@ func assertTerminalSnapshotReads(t *testing.T, store *splitSnapshotFakeStore, wa
 }
 
 func TestRuntimeRefreshesResolvedDeadAtExistingTerminalCadence(t *testing.T) {
+	t.Parallel()
+
 	store := &splitSnapshotFakeStore{
 		fakeStore: newFakeStore(),
 		terminal:  TerminalBacklogSnapshot{Dead: 8, UnresolvedDead: 8, OldestDeadAge: time.Hour},

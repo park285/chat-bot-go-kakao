@@ -7,6 +7,8 @@
 
 ## 미출시
 
+- **pre-push 테스트 시간 단축:** DB 테스트는 테스트마다 임시 데이터베이스를 만들어 격리하므로 패키지 직렬 실행(`-p=1`)을 없애고 일반·race 테스트를 각각 한 번에 병렬로 실행합니다. 전체 게이트가 173초에서 79초로 줄었습니다. DB 의존 여부를 고르던 Python 분류는 경로 기준 bash 분류로 바꾸고, `webhookinbox`·`dbmigrate`의 격리된 테스트는 패키지 안에서도 병렬로 실행합니다. 일회용 PostgreSQL은 PostgreSQL 18의 실제 데이터 경로(`/var/lib/postgresql`)를 tmpfs로 둡니다.
+- **저장소 hook 설치 스크립트 제거:** `scripts/install-githooks.sh`와 `.githooks/`를 지웁니다. 이 스크립트는 `core.hooksPath`를 저장소 안으로 바꿔 스택 hook의 writer guard·신원·ref 정책·pre-push 게이트를 꺼 버렸습니다. 개발자 검사 `scripts/pre-commit-go-checks.sh`는 그대로 둡니다.
 - **영상 길이별 agentic 처리:** agentic 영상 처리를 지원한다고 문서화된 모델(`gemini-4-argon`, `gemini-3.8-flash` 등)에서 영상마다 길이를 추정해 5분 이상은 `mediaProcessing=AGENTIC`(모델이 자막·프레임·오디오 중 필요한 구간만 불러옴), 5분 미만은 기본 static으로 보냅니다. 길이는 영상 part 하나만 담은 static `countTokens`를 서로 다른 영상마다 한 번씩 동시에 보내 공식 비율 약 100 tokens/s로 환산하며, 세지 못하면 생성하지 않습니다(사전 집계 앞에 동시 집계 한 단계 추가, `video_processing_selected` 로그). Vertex `v1`에는 이 필드가 없어 agentic 영상이 있는 요청만 `v1beta1`로 보내고 static 요청은 그대로 `v1`입니다. Vertex `countTokens`는 agentic 영상도 static 전체 크기로 세므로, 입력 허용 한도를 넘는 요청은 agentic 영상을 static으로 바꾼 뒤 기존처럼 fps를 낮춥니다(`video_agentic_switched_to_static` 로그). agentic 영상의 처리 증거는 탐색으로 불러온 `VIDEO`·`AUDIO` 도구 입력 사용량이나 `MEDIA_PROCESSING` 도구 결과이며 없으면 실패합니다. 비용 집계는 Vertex·Gemini API의 `toolUsePromptTokenCount`를 입력에 더합니다. live smoke(`vertex-live`·`gemini-live`)에 20분 공개 강연의 길이 추정·agentic 생성 항목을 추가했고, 두 공급자 모두 통과했습니다(Vertex 23.6초, Gemini API 84.0초, 입력 약 6천 tokens로 static 대비 약 95% 감소).
 - **Go 빌더 이미지 digest 갱신:** Docker Hub에 다시 게시된 `golang:1.27.3-trixie` index digest로 이미지 빌더 고정값을 맞춥니다. Go 버전은 그대로이며 실행 중인 운영 이미지는 다음 배포부터 반영됩니다.
 - **golangci-lint 2.15.0:** 로컬 게이트의 최소 버전을 v2.15.0으로 올립니다. H3 강제 종료 테스트는 막힌 요청이 오류로 끝나는지 확인하고, provider 상태 테스트는 실패 시 늦게 도착한 결과를 보고합니다. 실행 코드는 바뀌지 않습니다.

@@ -55,6 +55,8 @@ type sessionBindingACLRoles struct {
 // TestSessionBindingExecuteMigrationRevokesOnlyPublic는 0042가 운영 catalog와 같은 소유·grant 상태에서
 // PUBLIC EXECUTE만 회수해 비앱 role 호출을 막고, 소유자와 runtime의 명시 EXECUTE로 앱 쓰기 경로를 유지하는지 고정한다.
 func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()

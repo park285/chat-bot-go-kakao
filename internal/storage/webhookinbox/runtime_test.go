@@ -276,6 +276,8 @@ func (s *saturatedMaintenanceStore) MarkStaleBefore(_ context.Context, _ time.Ti
 }
 
 func TestRuntimeMaintenancePassIsBoundedAndAccountsEveryBatch(t *testing.T) {
+	t.Parallel()
+
 	store := &saturatedMaintenanceStore{fakeStore: newFakeStore()}
 	runtime := &Runtime{
 		store: store,
@@ -315,6 +317,8 @@ func TestRuntimeMaintenancePassIsBoundedAndAccountsEveryBatch(t *testing.T) {
 }
 
 func TestRuntimeMaintenanceCleanersHaveIndependentDeadlines(t *testing.T) {
+	t.Parallel()
+
 	store := &deadlineMaintenanceStore{fakeStore: newFakeStore(), causes: make(chan error, 3)}
 
 	var logs bytes.Buffer
@@ -354,6 +358,8 @@ func TestRuntimeMaintenanceCleanersHaveIndependentDeadlines(t *testing.T) {
 }
 
 func TestRuntimeMaintenanceParentCancellationIsNotReportedAsCleanerDeadline(t *testing.T) {
+	t.Parallel()
+
 	store := &deadlineMaintenanceStore{fakeStore: newFakeStore(), causes: make(chan error, 3)}
 
 	var logs bytes.Buffer
@@ -390,6 +396,8 @@ func TestRuntimeMaintenanceParentCancellationIsNotReportedAsCleanerDeadline(t *t
 }
 
 func TestRuntimeMaintenancePreservesCommittedBatchAccountingOnNextError(t *testing.T) {
+	t.Parallel()
+
 	store := &partialFailureMaintenanceStore{fakeStore: newFakeStore()}
 
 	var logs bytes.Buffer
@@ -420,6 +428,8 @@ func TestRuntimeMaintenancePreservesCommittedBatchAccountingOnNextError(t *testi
 }
 
 func TestRuntimeRefreshesBacklogAtBoundedCadence(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 	runtime := &Runtime{store: store, logger: slog.Default()}
 	started := time.Unix(1_700_000_000, 0)
@@ -480,6 +490,8 @@ func (h *recordingHandler) HandleMessage(ctx context.Context, message *webhook.M
 }
 
 func TestRuntimeAdmitCommitsToStore(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 
 	runtime, err := NewRuntime(t.Context(), store, &recordingHandler{}, testRuntimeConfig())
@@ -503,6 +515,8 @@ func TestRuntimeAdmitCommitsToStore(t *testing.T) {
 }
 
 func TestRuntimeClaimsRunsAndMarksSuccess(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 	admittedAt := time.Now()
 

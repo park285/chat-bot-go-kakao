@@ -22,6 +22,8 @@ const (
 )
 
 func TestStableMessageIDUsesRequiredProducerIdentity(t *testing.T) {
+	t.Parallel()
+
 	message := &webhook.Message{Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: " mid-1 ", ChatLogID: "chat-1"}}
 
 	got, err := StableMessageID(message)
@@ -35,6 +37,8 @@ func TestStableMessageIDUsesRequiredProducerIdentity(t *testing.T) {
 }
 
 func TestStableMessageIDRejectsFallbackIdentities(t *testing.T) {
+	t.Parallel()
+
 	sourceLogID := int64(42)
 	for _, message := range []*webhook.Message{
 		{Msg: "same", Room: testInboxRoom},
@@ -49,6 +53,8 @@ func TestStableMessageIDRejectsFallbackIdentities(t *testing.T) {
 }
 
 func TestStableOrderingKeyIsBoundedAndThreadScoped(t *testing.T) {
+	t.Parallel()
+
 	threadA := "thread-a"
 	threadB := "thread-b"
 	first := StableOrderingKey(&webhook.Message{Room: testInboxRoom, JSON: &webhook.MessageJSON{ThreadID: &threadA}})
@@ -65,6 +71,8 @@ func TestStableOrderingKeyIsBoundedAndThreadScoped(t *testing.T) {
 }
 
 func TestRepositoryAdmissionClaimAndSuccess(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	message := &webhook.Message{Msg: testInboxMessage, Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "mid-1"}}
 
@@ -100,6 +108,8 @@ func TestRepositoryAdmissionClaimAndSuccess(t *testing.T) {
 }
 
 func TestRepositoryAdmitResultDistinguishesAcceptedAndDuplicate(t *testing.T) {
+	t.Parallel()
+
 	repo, _ := newTestRepository(t)
 	message := &webhook.Message{Msg: "hello", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "admission-result"}}
 
@@ -115,6 +125,8 @@ func TestRepositoryAdmitResultDistinguishesAcceptedAndDuplicate(t *testing.T) {
 }
 
 func TestRepositoryRetryDeadAndLeaseRecovery(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 
 	for _, id := range []string{"retry", "lease"} {
@@ -152,6 +164,8 @@ func TestRepositoryRetryDeadAndLeaseRecovery(t *testing.T) {
 }
 
 func TestRepositoryClaimPreservesRoomThreadOrdering(t *testing.T) {
+	t.Parallel()
+
 	repo, _ := newTestRepository(t)
 	thread := "thread-1"
 
@@ -190,6 +204,8 @@ func TestRepositoryClaimPreservesRoomThreadOrdering(t *testing.T) {
 }
 
 func TestRepositoryClaimAllowsDifferentThreadsInParallel(t *testing.T) {
+	t.Parallel()
+
 	repo, _ := newTestRepository(t)
 
 	for index, thread := range []string{"thread-a", "thread-b"} {
@@ -216,6 +232,8 @@ func TestRepositoryClaimAllowsDifferentThreadsInParallel(t *testing.T) {
 }
 
 func TestRepositoryBacklogAndStaleTransitions(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	if err := repo.Admit(t.Context(), &webhook.Message{Msg: "old", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "old"}}); err != nil {
 		t.Fatalf("Admit() error = %v", err)
@@ -240,6 +258,8 @@ func TestRepositoryBacklogAndStaleTransitions(t *testing.T) {
 }
 
 func TestRepositoryRecoveryIsBoundedSkipsLocksAndConverges(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	now := time.Now().UTC()
 
@@ -287,6 +307,8 @@ func TestRepositoryRecoveryIsBoundedSkipsLocksAndConverges(t *testing.T) {
 }
 
 func TestRepositoryStaleSweepIsBoundedSkipsLocksAndConverges(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	now := time.Now().UTC()
 
@@ -351,6 +373,8 @@ func TestRepositoryStaleSweepIsBoundedSkipsLocksAndConverges(t *testing.T) {
 }
 
 func TestRepositoryStaleSweepRechecksConcurrentStatusTransition(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	now := time.Now().UTC()
 
@@ -398,6 +422,8 @@ func TestRepositoryStaleSweepRechecksConcurrentStatusTransition(t *testing.T) {
 }
 
 func TestRepositoryStaleSweepSelectsGlobalOldestAcrossStatuses(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 	now := time.Now().UTC()
 

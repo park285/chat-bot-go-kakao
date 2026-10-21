@@ -16,6 +16,8 @@ import (
 )
 
 func TestRuntimeFinalizerUsesReserveWithoutReplayingUnknownOutcome(t *testing.T) {
+	t.Parallel()
+
 	db, pool := newReservedInboxPool(t)
 
 	cfg := testRuntimeConfig()

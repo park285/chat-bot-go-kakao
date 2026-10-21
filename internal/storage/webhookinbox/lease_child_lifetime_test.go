@@ -10,6 +10,8 @@ import (
 )
 
 func TestTrackedChildCompletesWithinSequentialLease(t *testing.T) {
+	t.Parallel()
+
 	synctest.Test(t, func(t *testing.T) {
 		parent, child := newLeaseTestPool(t, 16), newLeaseTestPool(t, 2)
 

@@ -37,6 +37,8 @@ func newDrawRecoveryFixture(t *testing.T) (*Repository, *pgxpool.Pool, Item) {
 }
 
 func TestRuntimeDrawStaleClaimUsesDurableEvidence(t *testing.T) {
+	t.Parallel()
+
 	repo, db, item := newDrawRecoveryFixture(t)
 
 	item.CreatedAt = time.Now().Add(-time.Hour)
@@ -60,6 +62,8 @@ func TestRuntimeDrawStaleClaimUsesDurableEvidence(t *testing.T) {
 }
 
 func TestDrawPendingStaleSweepUsesDurableEvidence(t *testing.T) {
+	t.Parallel()
+
 	repo, db, item := newDrawRecoveryFixture(t)
 	if _, err := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET status='pending',claim_token=NULL,lease_until=NULL,
 		created_at=now()-interval '1 hour' WHERE id=$1`, item.ID); err != nil {
@@ -155,6 +159,8 @@ func beginDrawRecoveryTransaction(t *testing.T, db *pgxpool.Pool) pgx.Tx {
 }
 
 func TestDrawStaleClaimRejectsFormerOwner(t *testing.T) {
+	t.Parallel()
+
 	repo, db, item := newDrawRecoveryFixture(t)
 	if _, err := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET claim_token='replacement' WHERE id=$1`, item.ID); err != nil {
 		t.Fatal(err)
@@ -168,6 +174,8 @@ func TestDrawStaleClaimRejectsFormerOwner(t *testing.T) {
 }
 
 func TestDrawRecoveryPreservesConcurrentTerminalSettlement(t *testing.T) {
+	t.Parallel()
+
 	repo, db, item := newDrawRecoveryFixture(t)
 	if _, err := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET lease_until=now()-interval '1 second' WHERE id=$1`, item.ID); err != nil {
 		t.Fatal(err)
@@ -196,6 +204,8 @@ func TestDrawRecoveryPreservesConcurrentTerminalSettlement(t *testing.T) {
 }
 
 func TestDrawRecoveryRollsBackWithoutMetadata(t *testing.T) {
+	t.Parallel()
+
 	repo, db, item := newDrawRecoveryFixture(t)
 	if _, err := db.Exec(t.Context(), `DELETE FROM chatbot_webhook_inbox_metadata WHERE inbox_id=$1`, item.ID); err != nil {
 		t.Fatal(err)
@@ -209,6 +219,8 @@ func TestDrawRecoveryRollsBackWithoutMetadata(t *testing.T) {
 }
 
 func TestDrawRecoveryBatchRollsBackRefundAndEarlierMetadataGroup(t *testing.T) {
+	t.Parallel()
+
 	repo, db, unknown := newDrawRecoveryFixture(t)
 	if err := repo.Admit(t.Context(), &webhook.Message{
 		Msg: "reserved draw", Room: testInboxRoom + "-retry",
@@ -283,6 +295,8 @@ func assertDrawRecoveryState(t *testing.T, db *pgxpool.Pool, inboxState, drawSta
 }
 
 func TestDrawRecoveryDoesNotRaceManualResolutionOrPrune(t *testing.T) {
+	t.Parallel()
+
 	repo, db, item := newDrawRecoveryFixture(t)
 	if _, err := repo.MarkRetry(t.Context(), item, string(JobOutcomeUnknown), time.Now(), 6); err != nil {
 		t.Fatal(err)

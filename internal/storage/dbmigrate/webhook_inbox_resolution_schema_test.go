@@ -23,6 +23,8 @@ const (
 )
 
 func TestWebhookInboxDeadResolutionMigrationPreservesRowsAndReapplies(t *testing.T) {
+	t.Parallel()
+
 	db := setupBeforeDeadResolutionMigration(t)
 	if _, err := db.Exec(t.Context(), `
 		INSERT INTO webhook_inbox (message_id, ordering_key, payload, status, attempts, completed_at, last_error)

@@ -16,6 +16,8 @@ func (auditDuplicateStore) AdmitResult(context.Context, *webhook.Message) (worke
 }
 
 func TestAuditDuplicateReachesSDK(t *testing.T) {
+	t.Parallel()
+
 	runtime := &Runtime{store: auditDuplicateStore{}, wake: make(chan struct{}, 1)}
 	err := runtime.AdmitMessage(t.Context(), &webhook.Message{})
 

@@ -9,6 +9,8 @@ import (
 )
 
 func TestVerifyRequiredSchemaDetectsMissingMentionInboxIndex(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 
@@ -31,6 +33,8 @@ func TestVerifyRequiredSchemaDetectsMissingMentionInboxIndex(t *testing.T) {
 }
 
 func TestVerifyRequiredSchemaDetectsAlteredMentionInboxIndexContract(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 
@@ -57,6 +61,8 @@ func TestVerifyRequiredSchemaDetectsAlteredMentionInboxIndexContract(t *testing.
 }
 
 func TestVerifyRequiredSchemaDetectsMissingMentionDigestFirstAttemptTrigger(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 

@@ -170,6 +170,8 @@ func TestResolveWebhookInboxDeadLocksEveryInboxAndOutboxRow(t *testing.T) {
 }
 
 func TestResolveWebhookInboxDeadExplicitRollbackPreservesRows(t *testing.T) {
+	t.Parallel()
+
 	_, db := newTestRepository(t)
 	seedDeadResolutionRows(t, db)
 

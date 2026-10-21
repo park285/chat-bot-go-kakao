@@ -12,6 +12,8 @@ import (
 )
 
 func TestRuntimePanickedJobIsRetried(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 
 	store.claims = [][]Item{{{
@@ -34,6 +36,8 @@ func TestRuntimePanickedJobIsRetried(t *testing.T) {
 }
 
 func TestRuntimeOldClaimIsMarkedStaleWithoutExecution(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 
 	store.claims = [][]Item{{{

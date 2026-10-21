@@ -71,6 +71,8 @@ func serveAdmissionContractRequest(t *testing.T, handler http.Handler, invalidSi
 }
 
 func TestAdmissionHTTPPreservesOutcomesAndAuthenticatesBeforeStore(t *testing.T) {
+	t.Parallel()
+
 	store := &contractAdmissionStore{}
 	runtime := &Runtime{store: store, wake: make(chan struct{}, 1)}
 	metrics := &contractAdmissionMetrics{}

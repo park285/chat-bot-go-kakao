@@ -23,6 +23,8 @@ var sha256HexPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // 반영되지 않고 fresh DB와 운영 스키마만 갈라진다(0024 수정 뒤 0036이 같은 제약을 재생성한 선례).
 // 공유 ledger 계약(shared-go)은 바꾸지 않고 repo 안에서 파일 내용을 고정한다.
 func TestAppliedMigrationChecksumsPinned(t *testing.T) {
+	t.Parallel()
+
 	pinned := readMigrationPins(t)
 
 	names, err := dbmigrate.Manifest()

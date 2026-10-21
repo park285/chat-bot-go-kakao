@@ -67,6 +67,8 @@ func (h *blockingInboxHandler) HandleMessage(context.Context, *webhook.Message) 
 }
 
 func TestRuntimeParentTimeoutCannotCommitPrematureSuccess(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 
 	store.claims = [][]Item{{{
@@ -94,6 +96,8 @@ func TestRuntimeParentTimeoutCannotCommitPrematureSuccess(t *testing.T) {
 }
 
 func TestRuntimeClaimsOnlyAvailableManagedQueueCapacity(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 
 	store.claims = [][]Item{{
@@ -162,6 +166,8 @@ func TestRuntimeClaimsOnlyAvailableManagedQueueCapacity(t *testing.T) {
 }
 
 func TestRuntimeSnapshotDoesNotCountDurableProcessingAsLocalAttempts(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 
 	store.backlog = BacklogSnapshot{Pending: 4, Processing: 3, OldestAge: time.Minute}
@@ -196,6 +202,8 @@ func TestRuntimeSnapshotDoesNotCountDurableProcessingAsLocalAttempts(t *testing.
 }
 
 func TestRuntimeCloseDeadlineStillCancelsManagedJobs(t *testing.T) {
+	t.Parallel()
+
 	baseStore := newFakeStore()
 
 	baseStore.claims = [][]Item{{{

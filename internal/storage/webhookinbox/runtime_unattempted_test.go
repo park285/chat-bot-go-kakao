@@ -46,6 +46,8 @@ func TestRuntimeReleasesUnattemptedOutcomesWithoutConsumingAttempt(t *testing.T)
 }
 
 func TestRuntimeTrackedChildShutdownConsumesAttempt(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 
 	store.claims = [][]Item{{{
@@ -78,6 +80,8 @@ func TestRuntimeTrackedChildShutdownConsumesAttempt(t *testing.T) {
 }
 
 func TestRepositoryMarkUnattemptedRejectsStaleClaim(t *testing.T) {
+	t.Parallel()
+
 	repo, _ := newTestRepository(t)
 
 	messageID := "staleunattempted"
@@ -105,6 +109,8 @@ func TestRepositoryMarkUnattemptedRejectsStaleClaim(t *testing.T) {
 }
 
 func TestRepositoryMarkUnattemptedRestoresAttemptAndKeepsPayload(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t)
 
 	messageID := "unattempted"

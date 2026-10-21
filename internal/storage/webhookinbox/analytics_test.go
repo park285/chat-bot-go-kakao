@@ -17,6 +17,8 @@ func (r analyticsRecorder) Record(_ context.Context, o analytics.Observation) { 
 func (analyticsRecorder) Prune(context.Context) error                         { return nil }
 
 func TestAnalyticsWaitsForChildAndKeepsFailedProcessing(t *testing.T) {
+	t.Parallel()
+
 	store := newFakeStore()
 
 	store.claims = [][]Item{{{ID: 4, MessageID: "private-message", Message: webhook.Message{Msg: "private body", Room: testInboxRoom}, Attempts: 1, CreatedAt: time.Now()}}}

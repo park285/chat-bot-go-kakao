@@ -76,6 +76,8 @@ func TestRuntimeStartsIndependentExecutionPartitionsBeforeBlockedJobCompletes(t 
 }
 
 func TestRuntimeDoesNotStartLaterSameLaneJobBeforeFirstCompletes(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 	admitPartitionMessage(t, repo, "first", partitionTestUserA, partitionTestStandardLane)
 	admitPartitionMessage(t, repo, "second", partitionTestUserA, partitionTestStandardLane)

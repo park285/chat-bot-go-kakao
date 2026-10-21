@@ -12,6 +12,8 @@ import (
 )
 
 func TestRepositoryClaimSkipsLockedHeadWithoutOvertaking(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 	admitPartitionMessage(t, repo, "locked-head", partitionTestUserA, partitionTestStandardLane)
 	admitPartitionMessage(t, repo, "blocked-tail", partitionTestUserA, partitionTestStandardLane)
@@ -52,6 +54,8 @@ func TestRepositoryClaimSkipsLockedHeadWithoutOvertaking(t *testing.T) {
 }
 
 func TestRepositoryCanceledClaimDoesNotSpendAttempt(t *testing.T) {
+	t.Parallel()
+
 	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 	admitPartitionMessage(t, repo, "canceled", partitionTestUserA, partitionTestStandardLane)
 
@@ -89,6 +93,8 @@ func rollbackClaimSQLTest(t *testing.T, tx pgx.Tx) {
 }
 
 func TestRepositoryCanceledTransitionRollsBackAndReusesConnection(t *testing.T) {
+	t.Parallel()
+
 	_, db := newTestRepository(t)
 
 	pool, err := pgxdb.OpenPoolDSN(t.Context(), db.Config().ConnString(), pgxdb.Options{

@@ -9,6 +9,8 @@ import (
 )
 
 func TestWebhookInboxBacklogSnapshotIndexContract(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 

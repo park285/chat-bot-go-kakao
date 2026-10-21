@@ -87,6 +87,8 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxContract(t *testing.T) 
 }
 
 func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxOrderingKeyConstraint(t *testing.T) {
+	t.Parallel()
+
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
 	db, pool := newTempDBAndPool(t, dsn)

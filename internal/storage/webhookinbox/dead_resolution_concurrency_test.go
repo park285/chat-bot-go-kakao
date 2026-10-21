@@ -10,6 +10,8 @@ import (
 )
 
 func TestResolveWebhookInboxDeadConcurrentSameOperatorIsNoOpAfterLock(t *testing.T) {
+	t.Parallel()
+
 	_, db := newTestRepository(t)
 	seedDeadResolutionRows(t, db)
 

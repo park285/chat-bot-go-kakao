@@ -91,6 +91,8 @@ func (retryableFailureHandler) HandleMessage(ctx context.Context, _ *webhook.Mes
 }
 
 func TestRuntimeCountsPermanentFailureAsDeadLetter(t *testing.T) {
+	t.Parallel()
+
 	store := newTransitionStore(Transition{Kind: TransitionDead, DeadReason: DeadReasonPermanent})
 
 	store.claims = [][]Item{{deadLetterItem(1)}}
@@ -105,6 +107,8 @@ func TestRuntimeCountsPermanentFailureAsDeadLetter(t *testing.T) {
 }
 
 func TestRuntimeCountsMaxAttemptExhaustionAsDeadLetter(t *testing.T) {
+	t.Parallel()
+
 	store := newTransitionStore(Transition{Kind: TransitionDead, DeadReason: DeadReasonMaxAttempts})
 	exhausted := deadLetterItem(2)
 
@@ -121,6 +125,8 @@ func TestRuntimeCountsMaxAttemptExhaustionAsDeadLetter(t *testing.T) {
 }
 
 func TestRuntimeCountsPayloadDecodeFailureAsDeadLetter(t *testing.T) {
+	t.Parallel()
+
 	store := newTransitionStore(Transition{Kind: TransitionRetry})
 
 	store.decodeRowID.Store(77)
@@ -131,6 +137,8 @@ func TestRuntimeCountsPayloadDecodeFailureAsDeadLetter(t *testing.T) {
 }
 
 func TestRuntimeRecordsLostClaimWithoutCreditingOutcome(t *testing.T) {
+	t.Parallel()
+
 	store := newTransitionStore(Transition{Kind: TransitionRetry})
 
 	store.succeedErr = ErrClaimLost
@@ -151,6 +159,8 @@ func TestRuntimeRecordsLostClaimWithoutCreditingOutcome(t *testing.T) {
 }
 
 func TestRuntimeCountsLeaseRecoveryDeadLetters(t *testing.T) {
+	t.Parallel()
+
 	store := newTransitionStore(Transition{Kind: TransitionRetry})
 
 	store.recovery = RecoveryResult{Retried: 2, Dead: 1}
@@ -165,6 +175,8 @@ func TestRuntimeCountsLeaseRecoveryDeadLetters(t *testing.T) {
 }
 
 func TestRuntimeCountsBulkStaleSweep(t *testing.T) {
+	t.Parallel()
+
 	store := newTransitionStore(Transition{Kind: TransitionRetry})
 
 	store.staleSwept.Store(4)
@@ -179,6 +191,8 @@ func TestRuntimeCountsBulkStaleSweep(t *testing.T) {
 }
 
 func TestRuntimeExposesDeadBacklogWithoutInflatingQueueDepth(t *testing.T) {
+	t.Parallel()
+
 	store := newTransitionStore(Transition{Kind: TransitionRetry})
 
 	store.backlog = BacklogSnapshot{
