@@ -83,8 +83,19 @@ func TestShutdownHTTP3ServerForcesCloseAfterGraceDeadline(t *testing.T) {
 		t.Fatalf("shutdownHTTP3Server() error = %v, want forced close success", err)
 	}
 
+	waitForAbortedHTTP3Request(t, requestDone)
+}
+
+// waitForAbortedHTTP3Request는 강제 종료가 막힌 요청을 오류로 끝냈는지 확인합니다.
+// 막힌 handler는 응답을 쓰지 않으므로 성공 응답은 강제 종료가 요청을 끊지 못했다는 뜻입니다.
+func waitForAbortedHTTP3Request(t *testing.T, requestDone <-chan error) {
+	t.Helper()
+
 	select {
-	case <-requestDone:
+	case requestErr := <-requestDone:
+		if requestErr == nil {
+			t.Fatal("HTTP/3 request succeeded, want forced close to abort it")
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("HTTP/3 request remained blocked after forced close")
 	}

@@ -260,8 +260,7 @@ func TestStreamingStatusErrorsReturnWithoutReadingProviderBody(t *testing.T) {
 					t.Errorf("Close() error = %v", err)
 				}
 
-				<-result
-				t.Fatal("non-success status did not return without reading provider body")
+				t.Fatalf("non-success status did not return without reading provider body; result after Close = %v", <-result)
 			}
 		})
 	}
