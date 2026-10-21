@@ -70,6 +70,7 @@ func Run(t *testing.T, client Provider, opts Options) {
 
 	if opts.LongVideoURL != "" {
 		t.Run("agentic long video input", func(t *testing.T) { agenticVideoInput(t, client, opts) })
+		t.Run("clipped long video input", func(t *testing.T) { clippedVideoInput(t, client, opts) })
 	}
 
 	t.Run("memoryv2 patch generation", func(t *testing.T) { memoryPatch(t, client, opts) })
@@ -228,6 +229,60 @@ func agenticVideoInput(t *testing.T, client Provider, opts Options) {
 
 	t.Logf("%s agentic video estimate=%v duration=%s count_tokens=%d answer=%s usage=%+v",
 		opts.Label, durations, time.Since(started), counted, result.Text, result.Usage)
+	requireJSONObject(t, result.Text)
+}
+
+// clippedVideoInput은 질문에 구간을 지정한 긴 영상 요청을 확인한다. 길이 추정·사전 집계·생성이 모두 같은 구간만
+// 세야 하므로, 추정 길이가 구간 길이와 맞고 생성 입력이 구간 집계를 크게 넘지 않아야 공급자가 구간을 적용한 것이다.
+func clippedVideoInput(t *testing.T, client Provider, opts Options) {
+	t.Helper()
+
+	estimator, ok := client.(interface {
+		EstimateVideoDurations(ctx context.Context, req *cliproxy.CompletionRequest) ([]time.Duration, error)
+	})
+	if !ok {
+		t.Fatal("provider does not estimate video durations")
+	}
+
+	clip := cliproxy.VideoClip{Start: opts.LongVideoDuration / 2, End: opts.LongVideoDuration/2 + time.Minute}
+	request := &cliproxy.CompletionRequest{
+		Messages:       []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "이 영상 구간에서 발표자가 하는 말을 한국어 한 문장으로 요약하라."}},
+		InputVideoURLs: []string{opts.LongVideoURL},
+		InputVideoClip: clip,
+		DisableRetries: true,
+		ResponseFormat: &cliproxy.ResponseFormat{Name: "summary", Strict: true, Schema: singleStringSchema("summary")},
+	}
+
+	durations, err := estimator.EstimateVideoDurations(t.Context(), request)
+	if err != nil {
+		t.Fatalf("EstimateVideoDurations(clip) error = %v", err)
+	}
+
+	if span := clip.End - clip.Start; len(durations) != 1 || durations[0] < span*8/10 || durations[0] > span*12/10 {
+		t.Errorf("estimated clip durations = %v, want within 20%% of %s", durations, span)
+	}
+
+	counted, err := client.CountInputTokens(t.Context(), request)
+	if err != nil {
+		t.Fatalf("CountInputTokens(clip) error = %v", err)
+	}
+
+	started := time.Now()
+
+	result, err := client.Complete(t.Context(), request)
+	if err != nil {
+		t.Fatalf("Complete(clip) error = %v", err)
+	}
+
+	t.Logf("%s clipped video clip=%s-%s estimate=%v duration=%s count_tokens=%d answer=%s usage=%+v",
+		opts.Label, clip.Start, clip.End, durations, time.Since(started), counted, result.Text, result.Usage)
+
+	// 구간을 무시하면 전체 영상(구간의 약 20배)이 입력되므로 videoInput과 같은 과소 집계 기준으로 잡힌다.
+	allowed := max(result.Usage.InputTokens/10, opts.CountOverheadTokens)
+	if result.Usage.InputTokens-counted > allowed {
+		t.Errorf("clip count_tokens=%d undercounts usage input=%d by more than %d tokens", counted, result.Usage.InputTokens, allowed)
+	}
+
 	requireJSONObject(t, result.Text)
 }
 

@@ -41,6 +41,8 @@ func (c *Client) SupportsAgenticVideo(model string) bool {
 
 // EstimateVideoDurations는 req.InputVideoURLs와 같은 순서로 각 영상의 길이를 추정한다.
 // 영상마다 영상 part 하나만 담은 static countTokens를 동시에 보내고 토큰 수를 staticVideoTokensPerSecond로 나눈다.
+// 재생 구간이 있으면 그 구간만 세므로 구간 길이가 된다. 공급자는 영상 끝을 넘는 끝 시각을 영상 끝으로 자르고,
+// 영상 길이를 넘는 시작 시각은 0 tokens로 세어 ErrInvalidResponse가 된다(2026-10-21 Vertex 실측).
 // 같은 영상은 한 번만 센다. 하나라도 실패하면 오류를 돌려주며 일부 추정값으로 대체하지 않는다.
 func (c *Client) EstimateVideoDurations(ctx context.Context, req *cliproxy.CompletionRequest) ([]time.Duration, error) {
 	if c == nil || c.models == nil {
@@ -65,6 +67,10 @@ func (c *Client) EstimateVideoDurations(ctx context.Context, req *cliproxy.Compl
 		return nil, err
 	}
 
+	if !req.InputVideoClip.IsZero() && len(unique) != 1 {
+		return nil, errors.New("video clip requires exactly one video input")
+	}
+
 	tokens := make([]int, len(unique))
 	errs := make([]error, len(unique))
 
@@ -72,7 +78,7 @@ func (c *Client) EstimateVideoDurations(ctx context.Context, req *cliproxy.Compl
 
 	for i, url := range unique {
 		wg.Go(func() {
-			tokens[i], errs[i] = c.countStaticVideoTokens(ctx, model, url, req.DisableRetries)
+			tokens[i], errs[i] = c.countStaticVideoTokens(ctx, model, url, req.InputVideoClip, req.DisableRetries)
 		})
 	}
 
@@ -119,14 +125,17 @@ func distinctVideoURLs(rawURLs []string) (canonical, unique []string, err error)
 	return canonical, unique, nil
 }
 
-// countStaticVideoTokens는 생성 요청과 같은 영상 해상도로 영상 part 하나의 static 토큰 수를 센다.
+// countStaticVideoTokens는 생성 요청과 같은 영상 해상도·재생 구간으로 영상 part 하나의 static 토큰 수를 센다.
 // 처리 방식 필드는 생략해 Vertex v1에서도 받는 기본(static) 처리로 센다.
 // SDK CountTokens가 HTTPOptions.Headers를 채워 넣으므로 동시 호출마다 옵션 객체를 새로 만든다.
-func (c *Client) countStaticVideoTokens(ctx context.Context, model, url string, disableRetries bool) (int, error) {
-	contents := []*genai.Content{{
-		Role:  genai.RoleUser,
-		Parts: []*genai.Part{{FileData: &genai.FileData{FileURI: url, MIMEType: "video/mp4"}}},
-	}}
+func (c *Client) countStaticVideoTokens(ctx context.Context, model, url string, clip cliproxy.VideoClip, disableRetries bool) (int, error) {
+	part := &genai.Part{FileData: &genai.FileData{FileURI: url, MIMEType: "video/mp4"}}
+
+	if !clip.IsZero() {
+		part.VideoMetadata = &genai.VideoMetadata{StartOffset: clip.Start, EndOffset: clip.End}
+	}
+
+	contents := []*genai.Content{{Role: genai.RoleUser, Parts: []*genai.Part{part}}}
 	config := &genai.CountTokensConfig{HTTPOptions: c.requestHTTPOptions(disableRetries, false)}
 
 	// Gemini API countTokens는 generationConfig를 받지 않으며 영상 기본 해상도가 이미 저해상도다.

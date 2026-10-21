@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -189,6 +190,7 @@ type agenticVideoGenerator struct {
 	fixed             int
 	perFPS            int
 	estimates         int
+	estimatedClip     cliproxy.VideoClip
 	countedProcessing [][]cliproxy.VideoProcessing
 	countedFPS        []float64
 }
@@ -196,8 +198,10 @@ type agenticVideoGenerator struct {
 func (*agenticVideoGenerator) SupportsVideoInput() bool           { return true }
 func (g *agenticVideoGenerator) SupportsAgenticVideo(string) bool { return g.supported }
 
-func (g *agenticVideoGenerator) EstimateVideoDurations(context.Context, *cliproxy.CompletionRequest) ([]time.Duration, error) {
+func (g *agenticVideoGenerator) EstimateVideoDurations(_ context.Context, req *cliproxy.CompletionRequest) ([]time.Duration, error) {
 	g.estimates++
+
+	g.estimatedClip = req.InputVideoClip
 
 	return g.durations, g.estimateErr
 }
@@ -245,7 +249,7 @@ func TestVideoProcessingFollowsEstimatedDuration(t *testing.T) {
 		{name: "just under five minutes stays static", question: oneVideo, durations: []time.Duration{5*time.Minute - time.Second}, want: []cliproxy.VideoProcessing{static}, wantEstimates: 1},
 		{name: "five minutes uses agentic", question: oneVideo, durations: []time.Duration{5 * time.Minute}, want: []cliproxy.VideoProcessing{agentic}, wantEstimates: 1},
 		{name: "each video uses its own length", question: twoVideos, durations: []time.Duration{30 * time.Second, 2 * time.Hour}, want: []cliproxy.VideoProcessing{static, agentic}, wantEstimates: 1},
-		{name: "unsupported model keeps provider default without estimating", question: oneVideo, unsupported: true, durations: []time.Duration{2 * time.Hour}},
+		{name: "unsupported model keeps every video static", question: oneVideo, unsupported: true, durations: []time.Duration{2 * time.Hour}, want: []cliproxy.VideoProcessing{static}, wantEstimates: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -303,13 +307,16 @@ func TestOverLimitAgenticVideoSwitchesToStaticFrameFitting(t *testing.T) {
 		wantErr        error
 	}{
 		{name: "one hour stays agentic", seconds: 3600, wantProcessing: [][]cliproxy.VideoProcessing{{agentic}}, wantFPS: []float64{0}},
+		// 4시간은 프레임 상한(5,400장, 0.37fps)만으로 한도 안에 든다.
+		{name: "four hours caps static frames", seconds: 4 * 3600, wantProcessing: [][]cliproxy.VideoProcessing{{agentic}, {static}}, wantFPS: []float64{0, 0.37}},
+		// 7시간은 상한 fps(0.21)로도 넘어 그 fps에서 시작해 한도에 맞춘다.
 		{
-			name: "four hours lowers static fps", seconds: 4 * 3600,
-			wantProcessing: [][]cliproxy.VideoProcessing{{agentic}, {static}, {static}, {static}}, wantFPS: []float64{0, 0, minVideoFPS, 0.58},
+			name: "seven hours fits below frame cap fps", seconds: 7 * 3600,
+			wantProcessing: [][]cliproxy.VideoProcessing{{agentic}, {static}, {static}, {static}}, wantFPS: []float64{0, 0.21, minVideoFPS, 0.13},
 		},
 		{
 			name: "ten hours exceeds even minimum fps", seconds: 10 * 3600,
-			wantProcessing: [][]cliproxy.VideoProcessing{{agentic}, {static}, {static}}, wantFPS: []float64{0, 0, minVideoFPS}, wantErr: errVideoBudget,
+			wantProcessing: [][]cliproxy.VideoProcessing{{agentic}, {static}, {static}}, wantFPS: []float64{0, 0.15, minVideoFPS}, wantErr: errVideoBudget,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -341,6 +348,110 @@ func TestOverLimitAgenticVideoSwitchesToStaticFrameFitting(t *testing.T) {
 			if generator.completeCalls != 1 || !slices.Equal(generator.completed.InputVideoProcessing, tc.wantProcessing[last]) || generator.completed.InputVideoFPS != tc.wantFPS[last] {
 				t.Fatalf("generation calls=%d processing=%v fps=%v, want one call with the last counted request",
 					generator.completeCalls, generator.completed.InputVideoProcessing, generator.completed.InputVideoFPS)
+			}
+		})
+	}
+}
+
+func TestVideoClipFromText(t *testing.T) {
+	t.Parallel()
+
+	clip := func(start, end time.Duration) cliproxy.VideoClip { return cliproxy.VideoClip{Start: start, End: end} }
+
+	for _, tc := range []struct {
+		text string
+		want cliproxy.VideoClip
+	}{
+		{text: "https://youtu.be/J-uSa6gguww 1:20:00~1:35:00 번역해줘", want: clip(80*time.Minute, 95*time.Minute)},
+		{text: "2:20:00부터 2:35:00까지 요약", want: clip(140*time.Minute, 155*time.Minute)},
+		{text: "12:30 - 15:00 구간", want: clip(12*time.Minute+30*time.Second, 15*time.Minute)},
+		{text: "140:00～154:20 내용", want: clip(140*time.Minute, 154*time.Minute+20*time.Second)},
+		{text: "1:20~1:35만 봐줘", want: clip(80*time.Second, 95*time.Second)},
+		{text: "0:10~0:20, 0:30~0:40 비교해줘"},
+		{text: "1:35:00~1:20:00 요약"},
+		{text: "1:00~2:00:00:00 요약"},
+		{text: "이 영상 전체를 요약해줘"},
+	} {
+		got, ok := videoClipFromText(tc.text)
+		if got != tc.want || ok == tc.want.IsZero() {
+			t.Errorf("videoClipFromText(%q) = %v, %v; want %v", tc.text, got, ok, tc.want)
+		}
+	}
+}
+
+// 공급자는 구간을 static에서만 받으므로 구간이 있는 영상은 길이와 무관하게 static이고, 길이 추정·생성이 같은 구간을 써야 한다.
+func TestClippedVideoIsSentStaticWithRangeInstruction(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name     string
+		question string
+		videos   int
+		want     cliproxy.VideoClip
+	}{
+		{name: "one video with one range", videos: 1, question: "https://youtu.be/J-uSa6gguww 2:20:00~2:35:00 대화 번역해줘", want: cliproxy.VideoClip{Start: 140 * time.Minute, End: 155 * time.Minute}},
+		{name: "two videos are not clipped", videos: 2, question: "https://youtu.be/J-uSa6gguww https://youtu.be/jNQXAC9IVRw 2:20:00~2:35:00 비교해줘"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			generator := &agenticVideoGenerator{supported: true, durations: slices.Repeat([]time.Duration{15 * time.Minute}, tc.videos), fixed: 10000}
+
+			if err := askVideoQuestion(t, generator, &admissionSessions{limit: 1030480}, tc.question); err != nil {
+				t.Fatalf("GenerateAsk() error = %v", err)
+			}
+
+			completed := generator.completed
+			if completed.InputVideoClip != tc.want || generator.estimatedClip != tc.want {
+				t.Fatalf("generation clip=%v estimate clip=%v, want %v", completed.InputVideoClip, generator.estimatedClip, tc.want)
+			}
+
+			wantProcessing := slices.Repeat([]cliproxy.VideoProcessing{cliproxy.VideoProcessingAgentic}, tc.videos)
+			wantInstruction := "No playback clipping has been applied"
+
+			if !tc.want.IsZero() {
+				wantProcessing, wantInstruction = []cliproxy.VideoProcessing{cliproxy.VideoProcessingStatic}, "range 2:20:00-2:35:00"
+			}
+
+			if !slices.Equal(completed.InputVideoProcessing, wantProcessing) {
+				t.Fatalf("processing = %v, want %v", completed.InputVideoProcessing, wantProcessing)
+			}
+
+			if !slices.ContainsFunc(completed.Messages, func(message cliproxy.Message) bool {
+				return message.Role == cliproxy.MessageRoleDeveloper && strings.Contains(message.Content, wantInstruction)
+			}) {
+				t.Fatalf("video instruction missing %q", wantInstruction)
+			}
+		})
+	}
+}
+
+// Vertex는 1fps 9,579장 영상을 입력에서 빼고 답했으므로 모든 영상이 static이면 처음 집계부터 프레임 상한 fps를 쓴다.
+func TestStaticVideoFramesCappedByTotalDuration(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name        string
+		question    string
+		unsupported bool
+		durations   []time.Duration
+		wantFPS     float64
+	}{
+		{name: "unsupported model long video", question: "https://youtu.be/J-uSa6gguww 요약해줘", unsupported: true, durations: []time.Duration{3 * time.Hour}, wantFPS: 0.5},
+		{name: "two hour clip", question: "https://youtu.be/J-uSa6gguww 0:00:00~2:00:00 요약해줘", durations: []time.Duration{2 * time.Hour}, wantFPS: 0.75},
+		{name: "short static video keeps provider default", question: "https://youtu.be/J-uSa6gguww 요약해줘", durations: []time.Duration{3 * time.Minute}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			generator := &agenticVideoGenerator{supported: !tc.unsupported, durations: tc.durations, fixed: 10000}
+
+			if err := askVideoQuestion(t, generator, &admissionSessions{limit: 1030480}, tc.question); err != nil {
+				t.Fatalf("GenerateAsk() error = %v", err)
+			}
+
+			if !slices.Equal(generator.countedFPS, []float64{tc.wantFPS}) || generator.completed.InputVideoFPS != tc.wantFPS {
+				t.Fatalf("counted fps=%v generation fps=%v, want %v for both", generator.countedFPS, generator.completed.InputVideoFPS, tc.wantFPS)
 			}
 		})
 	}

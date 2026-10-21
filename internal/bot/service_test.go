@@ -209,6 +209,7 @@ bot:
     progress_extended: "notify_progress_extended"
   errors:
     generation_failed: "generation_failed"
+    video_generation_failed: "video_generation_failed"
     long_text_unavailable: "long_text_unavailable"
     thread_reference_unavailable: "thread_reference_unavailable"
     queue_full: "queue_full"

@@ -15,6 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
+	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
 func (s *Service) newDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -102,7 +103,21 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *types.Message
 		s.logger.LogAttrs(context.WithoutCancel(ctx), slog.LevelError, "generation_failed", attrs...)
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), types.ReplyPolicy{FailureLog: "send_failure_message_failed"})
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(generationFailureMessageKey(promptText, err)), types.ReplyPolicy{FailureLog: "send_failure_message_failed"})
+}
+
+// generationFailureMessageKey는 영상 질문의 실패에 재시도와 구간 지정 안내를 함께 담은 문구를 고른다.
+// 일시 오류와 긴 영상 전체 요청을 오류만으로 가를 수 없어 원인을 단정하지 않는다. 영상 입력을 지원하지 않는 공급자의 실패는 일반 문구다.
+func generationFailureMessageKey(promptText string, err error) string {
+	if errors.Is(err, cliproxy.ErrVideoInputUnsupported) {
+		return "bot.errors.generation_failed"
+	}
+
+	if videos, extractErr := youtube.Extract(promptText); extractErr == nil && len(videos) > 0 {
+		return "bot.errors.video_generation_failed"
+	}
+
+	return "bot.errors.generation_failed"
 }
 
 func classifyGenerationError(err error) llmmetrics.FailureReason {

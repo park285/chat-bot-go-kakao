@@ -128,6 +128,7 @@ bot:
       deleted_active: "session_deleted_active"
   errors:
     generation_failed: "generation_failed"
+    video_generation_failed: "video_generation_failed"
     queue_full: "queue_full"
     safety_blocked: "safety_blocked"
     template_failed: "template_failed"

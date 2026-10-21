@@ -135,18 +135,28 @@ func (c *Client) videoMediaResolution(videoURLs []string) genai.MediaResolution 
 
 // appendVideoInputs는 agentic 영상에만 part 단위 mediaProcessing=AGENTIC을 보낸다. 정적 처리는 두 공급자 모두
 // 기본값이라 필드를 생략하며, Vertex v1 Part에는 이 필드가 없어 static 요청은 기존 v1 요청과 같게 유지된다.
-// 양수 fps는 static 영상의 part 단위 videoMetadata로만 보낸다. 공급자는 fps 지정을 static 처리에서만 지원한다.
-// Vertex와 Gemini API 모두 생성과 countTokens에 이 값을 반영한다.
+// 양수 fps와 재생 구간은 static 영상의 part 단위 videoMetadata로만 보낸다. 공급자는 둘 다 static 처리에서만 지원한다.
+// Vertex와 Gemini API 모두 생성과 countTokens에 이 값을 반영한다(YouTube URL 구간은 2026-10-21 두 공급자 countTokens와
+// Vertex 생성에서 확인).
 func appendVideoInputs(contents []*genai.Content, req *cliproxy.CompletionRequest) (videoInputs, error) {
 	inputs, err := canonicalVideoInputs(req.InputVideoURLs, req.InputVideoProcessing)
 	if err != nil || len(inputs) == 0 {
 		return videoInputs{}, err
 	}
 
+	clip := req.InputVideoClip
+	if err := validateVideoClip(clip, inputs); err != nil {
+		return videoInputs{}, err
+	}
+
 	var metadata *genai.VideoMetadata
 
-	if fps := req.InputVideoFPS; fps > 0 {
-		metadata = &genai.VideoMetadata{FPS: &fps}
+	if fps := req.InputVideoFPS; fps > 0 || !clip.IsZero() {
+		metadata = &genai.VideoMetadata{StartOffset: clip.Start, EndOffset: clip.End}
+
+		if fps > 0 {
+			metadata.FPS = &fps
+		}
 	}
 
 	last := contents[len(contents)-1]
@@ -168,6 +178,23 @@ func appendVideoInputs(contents []*genai.Content, req *cliproxy.CompletionReques
 	}
 
 	return videos, nil
+}
+
+// validateVideoClip은 구간이 영상 하나의 static 처리에만 붙고 시작이 끝보다 앞서는지 확인한다.
+func validateVideoClip(clip cliproxy.VideoClip, inputs []videoInput) error {
+	if clip.IsZero() {
+		return nil
+	}
+
+	if clip.Start < 0 || clip.Start >= clip.End {
+		return fmt.Errorf("video clip %s-%s is not a forward range", clip.Start, clip.End)
+	}
+
+	if len(inputs) != 1 || inputs[0].processing == cliproxy.VideoProcessingAgentic {
+		return errors.New("video clip requires exactly one static video input")
+	}
+
+	return nil
 }
 
 // canonicalVideoInputs는 URL을 정규화하고 같은 영상은 처음 지정한 처리 방식으로 한 번만 남긴다.

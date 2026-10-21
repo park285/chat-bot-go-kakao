@@ -14,7 +14,7 @@ usage: bash scripts/ci/manual-smokes.sh <live-e2e|llm-role|web-search-quality|cl
   llm-role  Run the opt-in live CLIProxy role-layer contract smoke.
   web-search-quality  Run the billed native one-completion 10-case web-search quality E2E.
                       CHAT_PROVIDER=cliproxy|anthropic|vertex|gemini selects the provider with its runtime env.
-  Billed provider smokes (stream, count, required search, image, memoryv2; Google adds YouTube video and a 20-minute agentic video):
+  Billed provider smokes (stream, count, required search, image, memoryv2; Google adds YouTube video, a 20-minute agentic video and a one-minute clip of it):
   claude-live  ANTHROPIC_API_KEY[_FILE], ANTHROPIC_WORKSPACE_ID, CHAT_MODEL.
   openai-live  CLIPROXY_BASE_URL (https://api.openai.com/v1 for direct OpenAI), CLIPROXY_API_KEY[_FILE], CHAT_MODEL.
   vertex-live  GOOGLE_APPLICATION_CREDENTIALS, GOOGLE_CLOUD_PROJECT, CHAT_MODEL.

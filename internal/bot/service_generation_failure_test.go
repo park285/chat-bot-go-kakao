@@ -7,10 +7,13 @@ import (
 	"net"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/openai/openai-go/v3"
 
 	answergeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 )
 
@@ -70,6 +73,39 @@ func TestClassifyGenerationError(t *testing.T) {
 
 			if got := classifyGenerationError(tt.err); got != tt.want {
 				t.Fatalf("classifyGenerationError() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// 영상 질문 실패는 일시 오류와 긴 영상 전체 요청을 오류만으로 가를 수 없으므로 재시도와 구간 지정을 함께 안내한다.
+func TestVideoQuestionFailureSuggestsClip(t *testing.T) {
+	t.Parallel()
+
+	const videoQuestion = "https://youtu.be/J-uSa6gguww 대화 전체 번역해줘"
+
+	for _, tc := range []struct {
+		name     string
+		question string
+		err      error
+		want     string
+	}{
+		{name: "video provider failure", question: videoQuestion, err: errors.New("HTTP 500 INTERNAL"), want: "video_generation_failed"},
+		{name: "video timeout", question: videoQuestion, err: context.DeadlineExceeded, want: "video_generation_failed"},
+		{name: "provider without video input", question: videoQuestion, err: cliproxy.ErrVideoInputUnsupported, want: testGenerationFailedMessage},
+		{name: "text question", question: "오늘 날씨 알려줘", err: errors.New("HTTP 500 INTERNAL"), want: testGenerationFailedMessage},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			replier := &stubReplier{}
+			svc := newMinimalServiceWithStreamGen(t, replier, &stubStreamGenerator{})
+			meta := &types.MessageContext{CanonicalMessageID: "message:video-failure", RoomID: captureTestRoomID, UserID: captureTestUserID}
+
+			svc.handleGenerationError(t.Context(), meta, tc.question, time.Minute, tc.err)
+
+			if len(replier.messages) != 1 || replier.messages[0] != tc.want {
+				t.Fatalf("replies = %#v, want [%s]", replier.messages, tc.want)
 			}
 		})
 	}

@@ -2,6 +2,7 @@ package cliproxy
 
 import (
 	"errors"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
@@ -72,6 +73,15 @@ const (
 	VideoProcessingAgentic VideoProcessing = "agentic"
 )
 
+// VideoClip은 영상 하나에서 보낼 원본 기준 재생 구간이다. End가 0이면 자르지 않는다.
+type VideoClip struct {
+	Start time.Duration
+	End   time.Duration
+}
+
+// IsZero는 구간을 지정하지 않았는지 반환한다.
+func (c VideoClip) IsZero() bool { return c.End == 0 }
+
 type CompletionRequest struct {
 	Messages    []Message
 	InputImages []ImageGenerationInputImage
@@ -80,7 +90,12 @@ type CompletionRequest struct {
 	// InputVideoProcessing은 InputVideoURLs와 같은 순서의 영상별 처리 방식이다. 비어 있으면 공급자 기본값(static)을 쓴다.
 	InputVideoProcessing []VideoProcessing
 	// InputVideoFPS는 static 영상 입력의 프레임 추출 빈도다. 0이면 공급자 기본값(1fps)을 쓴다.
-	InputVideoFPS         float64
+	InputVideoFPS float64
+	// InputVideoClip은 영상이 하나인 요청에서 사용자가 지정한 재생 구간이다. 공급자는 static 처리에서만 구간을 받는다.
+	InputVideoClip VideoClip
+	// InputVideoDurations는 엔진이 사전 집계로 추정한 InputVideoURLs 순서의 영상별 길이(구간이 있으면 구간 길이)다.
+	// static 프레임 상한 계산에만 쓰며 공급자 요청에는 넣지 않는다.
+	InputVideoDurations   []time.Duration
 	CacheKey              string
 	AllowWebSearch        bool
 	RequireWebSearch      bool
