@@ -62,12 +62,24 @@ type ResponseFormat struct {
 	Strict bool
 }
 
+// VideoProcessing은 영상 입력 하나의 공급자 처리 방식이다.
+type VideoProcessing string
+
+const (
+	// VideoProcessingStatic은 고정 빈도로 추출한 전체 프레임을 한 번에 입력한다.
+	VideoProcessingStatic VideoProcessing = "static"
+	// VideoProcessingAgentic은 모델이 자막·프레임·오디오 중 필요한 구간만 골라 불러온다.
+	VideoProcessingAgentic VideoProcessing = "agentic"
+)
+
 type CompletionRequest struct {
 	Messages    []Message
 	InputImages []ImageGenerationInputImage
 	// InputVideoURLs는 이력에서 복원한 링크가 아닌 현재 차례에 명시된 미디어다.
 	InputVideoURLs []string
-	// InputVideoFPS는 모든 영상 입력의 프레임 추출 빈도다. 0이면 공급자 기본값(1fps)을 쓴다.
+	// InputVideoProcessing은 InputVideoURLs와 같은 순서의 영상별 처리 방식이다. 비어 있으면 공급자 기본값(static)을 쓴다.
+	InputVideoProcessing []VideoProcessing
+	// InputVideoFPS는 static 영상 입력의 프레임 추출 빈도다. 0이면 공급자 기본값(1fps)을 쓴다.
 	InputVideoFPS         float64
 	CacheKey              string
 	AllowWebSearch        bool
@@ -88,6 +100,9 @@ type TokenUsage struct {
 	CachedInput     int
 	CacheWrite      int
 	ReasoningOutput int
+	// ToolUseInput은 InputTokens 밖에서 서버 측 도구 결과로 모델에 다시 입력된 토큰이다(Gemini의 영상 탐색 구간 등).
+	// 입력 단가로 과금되지만 대화 기록에는 남지 않는다.
+	ToolUseInput int
 }
 
 type CompletionResult struct {

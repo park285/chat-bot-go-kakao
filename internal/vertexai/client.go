@@ -16,6 +16,8 @@ import (
 
 const (
 	vertexAPIVersion = "v1"
+	// Vertex Part.mediaProcessing은 v1beta1에만 있어 agentic 영상 요청만 이 버전으로 보낸다.
+	vertexAgenticVideoAPIVersion = "v1beta1"
 	// Gemini API는 v1에서 암묵적 캐시가 적중하지 않아 v1beta를 쓴다. Vertex는 v1에서도 적중한다.
 	// 근거는 docs/current/reviews/2026-10-20-gemini-implicit-cache.md에 있다.
 	geminiAPIVersion = "v1beta"

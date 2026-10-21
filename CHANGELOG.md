@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **영상 길이별 agentic 처리:** agentic 영상 처리를 지원한다고 문서화된 모델(`gemini-4-argon`, `gemini-3.8-flash` 등)에서 영상마다 길이를 추정해 5분 이상은 `mediaProcessing=AGENTIC`(모델이 자막·프레임·오디오 중 필요한 구간만 불러옴), 5분 미만은 기본 static으로 보냅니다. 길이는 영상 part 하나만 담은 static `countTokens`를 서로 다른 영상마다 한 번씩 동시에 보내 공식 비율 약 100 tokens/s로 환산하며, 세지 못하면 생성하지 않습니다(사전 집계 앞에 동시 집계 한 단계 추가, `video_processing_selected` 로그). Vertex `v1`에는 이 필드가 없어 agentic 영상이 있는 요청만 `v1beta1`로 보내고 static 요청은 그대로 `v1`입니다. fps 하향은 static 영상에만 적용합니다. agentic 영상의 처리 증거는 탐색으로 불러온 `VIDEO`·`AUDIO` 도구 입력 사용량이나 `MEDIA_PROCESSING` 도구 결과이며 없으면 실패합니다. 비용 집계는 Vertex·Gemini API의 `toolUsePromptTokenCount`를 입력에 더합니다. live smoke(`vertex-live`·`gemini-live`)에 20분 공개 강연의 길이 추정·agentic 생성 항목을 추가했으며, 실제 공급자에서 agentic 요청의 집계·증거·지연은 아직 확인하지 않았습니다.
 - **Go 빌더 이미지 digest 갱신:** Docker Hub에 다시 게시된 `golang:1.27.3-trixie` index digest로 이미지 빌더 고정값을 맞춥니다. Go 버전은 그대로이며 실행 중인 운영 이미지는 다음 배포부터 반영됩니다.
 - **golangci-lint 2.15.0:** 로컬 게이트의 최소 버전을 v2.15.0으로 올립니다. H3 강제 종료 테스트는 막힌 요청이 오류로 끝나는지 확인하고, provider 상태 테스트는 실패 시 늦게 도착한 결과를 보고합니다. 실행 코드는 바뀌지 않습니다.
 - **Go 1.27.3 보안 갱신:** 모듈, 이미지 빌더(`golang:1.27.3-trixie`)와 NilAway 모델 프로필의 Go 버전을 1.27.3으로 올려 `crypto/x509` 취약점 GO-2026-6809를 해소합니다. 실행 중인 운영 이미지는 다음 배포부터 반영됩니다.

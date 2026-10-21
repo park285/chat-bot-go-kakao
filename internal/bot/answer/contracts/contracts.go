@@ -143,6 +143,14 @@ type InputTokenCounter interface {
 	CountInputTokens(ctx context.Context, req *cliproxy.CompletionRequest) (int, error)
 }
 
+// AgenticVideoEstimator는 영상별 처리 방식을 고르는 데 필요한 공급자 정보를 제공한다.
+// SupportsAgenticVideo의 빈 model은 공급자 기본 모델이다. EstimateVideoDurations는 req.InputVideoURLs와
+// 같은 순서·길이로 static 처리 토큰 수에서 환산한 영상 길이를 돌려준다.
+type AgenticVideoEstimator interface {
+	SupportsAgenticVideo(model string) bool
+	EstimateVideoDurations(ctx context.Context, req *cliproxy.CompletionRequest) ([]time.Duration, error)
+}
+
 type GenerationBudgetCompactor interface {
 	CompactBeforeGeneration(ctx context.Context, roomID, threadID, userID, model string, inputTokens int, requireBudget bool) (bool, error)
 }

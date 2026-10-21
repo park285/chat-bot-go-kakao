@@ -47,6 +47,9 @@ type Options struct {
 	CountOverheadTokens int
 	// VideoURL이 있으면 전체 YouTube 영상 입력도 확인한다.
 	VideoURL string
+	// LongVideoURL이 있으면 길이 추정과 agentic 영상 입력을 확인한다. LongVideoDuration은 그 영상의 실제 길이다.
+	LongVideoURL      string
+	LongVideoDuration time.Duration
 }
 
 // Enabled는 과금 smoke opt-in env가 true인지 확인한다.
@@ -63,6 +66,10 @@ func Run(t *testing.T, client Provider, opts Options) {
 
 	if opts.VideoURL != "" {
 		t.Run("video input", func(t *testing.T) { videoInput(t, client, opts) })
+	}
+
+	if opts.LongVideoURL != "" {
+		t.Run("agentic long video input", func(t *testing.T) { agenticVideoInput(t, client, opts) })
 	}
 
 	t.Run("memoryv2 patch generation", func(t *testing.T) { memoryPatch(t, client, opts) })
@@ -169,6 +176,58 @@ func videoInput(t *testing.T, client Provider, opts Options) {
 		t.Errorf("video count_tokens=%d undercounts usage input=%d by more than %d tokens", counted, result.Usage.InputTokens, allowed)
 	}
 
+	requireJSONObject(t, result.Text)
+}
+
+// agenticVideoInput은 운영 엔진이 긴 영상에 쓰는 두 공급자 경로를 확인한다. 영상 하나씩의 static 집계로 환산한 길이가
+// 실제와 맞아야 5분 기준 선택이 의미 있고, 탐색형 요청은 사전 집계와 처리 증거가 있는 정상 완료가 모두 되어야 한다.
+func agenticVideoInput(t *testing.T, client Provider, opts Options) {
+	t.Helper()
+
+	estimator, ok := client.(interface {
+		SupportsAgenticVideo(model string) bool
+		EstimateVideoDurations(ctx context.Context, req *cliproxy.CompletionRequest) ([]time.Duration, error)
+	})
+	if !ok {
+		t.Fatal("provider does not estimate video durations")
+	}
+
+	if !estimator.SupportsAgenticVideo(opts.Model) {
+		t.Skipf("%s does not support agentic video", opts.Model)
+	}
+
+	request := &cliproxy.CompletionRequest{
+		Messages:       []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "이 영상에서 발표자가 주장하는 핵심을 한국어 한 문장으로 답하라."}},
+		InputVideoURLs: []string{opts.LongVideoURL},
+		DisableRetries: true,
+		ResponseFormat: &cliproxy.ResponseFormat{Name: "claim", Strict: true, Schema: singleStringSchema("claim")},
+	}
+
+	durations, err := estimator.EstimateVideoDurations(t.Context(), request)
+	if err != nil {
+		t.Fatalf("EstimateVideoDurations() error = %v", err)
+	}
+
+	if len(durations) != 1 || durations[0] < opts.LongVideoDuration*8/10 || durations[0] > opts.LongVideoDuration*12/10 {
+		t.Errorf("estimated durations = %v, want within 20%% of %s", durations, opts.LongVideoDuration)
+	}
+
+	request.InputVideoProcessing = []cliproxy.VideoProcessing{cliproxy.VideoProcessingAgentic}
+
+	counted, err := client.CountInputTokens(t.Context(), request)
+	if err != nil {
+		t.Fatalf("CountInputTokens(agentic video) error = %v", err)
+	}
+
+	started := time.Now()
+
+	result, err := client.Complete(t.Context(), request)
+	if err != nil {
+		t.Fatalf("Complete(agentic video) error = %v", err)
+	}
+
+	t.Logf("%s agentic video estimate=%v duration=%s count_tokens=%d answer=%s usage=%+v",
+		opts.Label, durations, time.Since(started), counted, result.Text, result.Usage)
 	requireJSONObject(t, result.Text)
 }
 

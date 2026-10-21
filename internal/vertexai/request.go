@@ -14,10 +14,23 @@ import (
 )
 
 type generationRequest struct {
-	model          string
-	contents       []*genai.Content
-	config         *genai.GenerateContentConfig
-	inputVideoURLs []string
+	model    string
+	contents []*genai.Content
+	config   *genai.GenerateContentConfig
+	videos   videoInputs
+}
+
+// videoInputs는 요청에 붙인 영상의 정규 URL과 처리 방식 구성이다. 처리 증거는 방식마다 다르게 확인한다.
+type videoInputs struct {
+	urls []string
+	// static은 static(공급자 기본값 포함) 영상이 있다는 뜻이다.
+	static  bool
+	agentic bool
+}
+
+type videoInput struct {
+	url        string
+	processing cliproxy.VideoProcessing
 }
 
 func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (generationRequest, error) {
@@ -34,7 +47,7 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 		return generationRequest{}, fmt.Errorf("build vertex ai contents: %w", err)
 	}
 
-	videoURLs, err := appendVideoInputs(contents, req.InputVideoURLs, req.InputVideoFPS)
+	videos, err := appendVideoInputs(contents, req)
 	if err != nil {
 		return generationRequest{}, fmt.Errorf("build vertex ai video inputs: %w", err)
 	}
@@ -63,7 +76,8 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 			IncludeThoughts: false,
 			ThinkingLevel:   c.thinkingLevel,
 		},
-		MediaResolution: c.videoMediaResolution(videoURLs),
+		MediaResolution: c.videoMediaResolution(videos.urls),
+		HTTPOptions:     c.requestHTTPOptions(req.DisableRetries, videos.agentic),
 	}
 
 	if req.AllowWebSearch || req.RequireWebSearch {
@@ -72,10 +86,6 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 		if c.observeSearchToolCalls {
 			config.ToolConfig = &genai.ToolConfig{IncludeServerSideToolInvocations: new(true)}
 		}
-	}
-
-	if req.DisableRetries {
-		config.HTTPOptions = &genai.HTTPOptions{RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(1))}}
 	}
 
 	if req.ResponseFormat != nil {
@@ -87,7 +97,28 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 		config.ResponseJsonSchema = req.ResponseFormat.Schema
 	}
 
-	return generationRequest{model: model, contents: contents, config: config, inputVideoURLs: videoURLs}, nil
+	return generationRequest{model: model, contents: contents, config: config, videos: videos}, nil
+}
+
+// requestHTTPOptions는 요청 단위 SDK 옵션이다. 재시도를 끄면 SDK 시도를 한 번으로 묶는다.
+// Vertex v1 Part에는 mediaProcessing이 없어(v1beta1에만 있음) agentic 영상 요청만 v1beta1로 보낸다.
+// 사전 집계도 같은 API로 세도록 countTokensConfig와 contentsOnlyCountRequest가 같은 옵션을 넘긴다.
+func (c *Client) requestHTTPOptions(disableRetries, agenticVideo bool) *genai.HTTPOptions {
+	var options *genai.HTTPOptions
+
+	if disableRetries {
+		options = &genai.HTTPOptions{RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(1))}}
+	}
+
+	if agenticVideo && c.provider == providerVertex {
+		if options == nil {
+			options = &genai.HTTPOptions{}
+		}
+
+		options.APIVersion = vertexAgenticVideoAPIVersion
+	}
+
+	return options
 }
 
 // videoMediaResolution은 Vertex 영상 요청에만 요청 단위 LOW를 지정한다.
@@ -102,38 +133,55 @@ func (c *Client) videoMediaResolution(videoURLs []string) genai.MediaResolution 
 	return genai.MediaResolutionLow
 }
 
-// appendVideoInputs는 fps가 양수일 때만 part 단위 videoMetadata로 보낸다. Vertex와 Gemini API 모두 생성과 countTokens에
-// 이 값을 반영한다.
-func appendVideoInputs(contents []*genai.Content, rawURLs []string, fps float64) ([]string, error) {
-	videoURLs, err := canonicalVideoURLs(rawURLs)
-	if err != nil {
-		return nil, err
+// appendVideoInputs는 agentic 영상에만 part 단위 mediaProcessing=AGENTIC을 보낸다. 정적 처리는 두 공급자 모두
+// 기본값이라 필드를 생략하며, Vertex v1 Part에는 이 필드가 없어 static 요청은 기존 v1 요청과 같게 유지된다.
+// 양수 fps는 static 영상의 part 단위 videoMetadata로만 보낸다. 공급자는 fps 지정을 static 처리에서만 지원한다.
+// Vertex와 Gemini API 모두 생성과 countTokens에 이 값을 반영한다.
+func appendVideoInputs(contents []*genai.Content, req *cliproxy.CompletionRequest) (videoInputs, error) {
+	inputs, err := canonicalVideoInputs(req.InputVideoURLs, req.InputVideoProcessing)
+	if err != nil || len(inputs) == 0 {
+		return videoInputs{}, err
 	}
 
 	var metadata *genai.VideoMetadata
 
-	if fps > 0 {
+	if fps := req.InputVideoFPS; fps > 0 {
 		metadata = &genai.VideoMetadata{FPS: &fps}
 	}
 
 	last := contents[len(contents)-1]
+	videos := videoInputs{urls: make([]string, 0, len(inputs))}
 
-	for _, videoURL := range videoURLs {
-		last.Parts = append(last.Parts, &genai.Part{
-			FileData:      &genai.FileData{FileURI: videoURL, MIMEType: "video/mp4"},
-			VideoMetadata: metadata,
-		})
+	for _, input := range inputs {
+		part := &genai.Part{FileData: &genai.FileData{FileURI: input.url, MIMEType: "video/mp4"}}
+
+		if input.processing == cliproxy.VideoProcessingAgentic {
+			part.MediaProcessing = genai.MediaProcessingAgentic
+			videos.agentic = true
+		} else {
+			part.VideoMetadata = metadata
+			videos.static = true
+		}
+
+		last.Parts = append(last.Parts, part)
+		videos.urls = append(videos.urls, input.url)
 	}
 
-	return videoURLs, nil
+	return videos, nil
 }
 
-func canonicalVideoURLs(rawURLs []string) ([]string, error) {
+// canonicalVideoInputs는 URL을 정규화하고 같은 영상은 처음 지정한 처리 방식으로 한 번만 남긴다.
+// 처리 방식 목록은 비어 있거나 rawURLs와 같은 길이여야 한다.
+func canonicalVideoInputs(rawURLs []string, processing []cliproxy.VideoProcessing) ([]videoInput, error) {
+	if len(processing) != 0 && len(processing) != len(rawURLs) {
+		return nil, fmt.Errorf("video processing modes = %d, want %d", len(processing), len(rawURLs))
+	}
+
 	if len(rawURLs) == 0 {
 		return nil, nil
 	}
 
-	urls := make([]string, 0, min(len(rawURLs), youtube.MaxVideos))
+	inputs := make([]videoInput, 0, min(len(rawURLs), youtube.MaxVideos))
 
 	for i, raw := range rawURLs {
 		canonical, err := youtube.CanonicalURL(raw)
@@ -141,18 +189,27 @@ func canonicalVideoURLs(rawURLs []string) ([]string, error) {
 			return nil, fmt.Errorf("video input %d: %w", i, err)
 		}
 
-		if slices.Contains(urls, canonical) {
+		var mode cliproxy.VideoProcessing
+
+		if len(processing) > 0 {
+			mode = processing[i]
+			if mode != cliproxy.VideoProcessingStatic && mode != cliproxy.VideoProcessingAgentic {
+				return nil, fmt.Errorf("video input %d has unsupported processing %q", i, mode)
+			}
+		}
+
+		if slices.ContainsFunc(inputs, func(input videoInput) bool { return input.url == canonical }) {
 			continue
 		}
 
-		if len(urls) == youtube.MaxVideos {
+		if len(inputs) == youtube.MaxVideos {
 			return nil, youtube.ErrTooManyVideos
 		}
 
-		urls = append(urls, canonical)
+		inputs = append(inputs, videoInput{url: canonical, processing: mode})
 	}
 
-	return urls, nil
+	return inputs, nil
 }
 
 func buildContents(messages []cliproxy.Message, images []cliproxy.ImageGenerationInputImage) (*genai.Content, []*genai.Content, error) {

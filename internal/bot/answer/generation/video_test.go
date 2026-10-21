@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -174,5 +175,119 @@ func TestLongVideoFramesFitInputAdmission(t *testing.T) {
 				t.Fatalf("admitted input = %d, want below %d", admitted, limit)
 			}
 		})
+	}
+}
+
+// agenticVideoGenerator는 영상 길이를 고정값으로 추정하고 사전 집계가 받은 처리 방식과 fps를 기록한다.
+type agenticVideoGenerator struct {
+	groundingRequestGenerator
+
+	supported         bool
+	durations         []time.Duration
+	estimateErr       error
+	tokens            int
+	estimates         int
+	countedProcessing [][]cliproxy.VideoProcessing
+	countedFPS        []float64
+}
+
+func (*agenticVideoGenerator) SupportsVideoInput() bool           { return true }
+func (g *agenticVideoGenerator) SupportsAgenticVideo(string) bool { return g.supported }
+
+func (g *agenticVideoGenerator) EstimateVideoDurations(context.Context, *cliproxy.CompletionRequest) ([]time.Duration, error) {
+	g.estimates++
+
+	return g.durations, g.estimateErr
+}
+
+func (g *agenticVideoGenerator) CountInputTokens(_ context.Context, req *cliproxy.CompletionRequest) (int, error) {
+	g.countedProcessing = append(g.countedProcessing, slices.Clone(req.InputVideoProcessing))
+	g.countedFPS = append(g.countedFPS, req.InputVideoFPS)
+
+	return g.tokens, nil
+}
+
+func askVideoQuestion(t *testing.T, generator *agenticVideoGenerator, sessions contracts.SessionStore, question string) error {
+	t.Helper()
+
+	engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: sessions, Generator: generator, NativeWebSearchEnabled: true}}
+	messages := []cliproxy.Message{{Role: cliproxy.MessageRoleSystem, Content: "Trusted generation instructions."}, {Role: cliproxy.MessageRoleUser, Content: question}}
+	_, err := engine.GenerateAsk(t.Context(), &types.MessageContext{}, question, messages)
+
+	return err
+}
+
+func TestVideoProcessingFollowsEstimatedDuration(t *testing.T) {
+	t.Parallel()
+
+	const (
+		oneVideo  = "https://youtu.be/J-uSa6gguww 이 영상 전체를 요약해줘"
+		twoVideos = "https://youtu.be/J-uSa6gguww https://youtu.be/jNQXAC9IVRw 두 영상을 비교해줘"
+	)
+
+	static, agentic := cliproxy.VideoProcessingStatic, cliproxy.VideoProcessingAgentic
+
+	for _, tc := range []struct {
+		name          string
+		question      string
+		unsupported   bool
+		durations     []time.Duration
+		want          []cliproxy.VideoProcessing
+		wantEstimates int
+	}{
+		{name: "just under five minutes stays static", question: oneVideo, durations: []time.Duration{5*time.Minute - time.Second}, want: []cliproxy.VideoProcessing{static}, wantEstimates: 1},
+		{name: "five minutes uses agentic", question: oneVideo, durations: []time.Duration{5 * time.Minute}, want: []cliproxy.VideoProcessing{agentic}, wantEstimates: 1},
+		{name: "each video uses its own length", question: twoVideos, durations: []time.Duration{30 * time.Second, 2 * time.Hour}, want: []cliproxy.VideoProcessing{static, agentic}, wantEstimates: 1},
+		{name: "unsupported model keeps provider default without estimating", question: oneVideo, unsupported: true, durations: []time.Duration{2 * time.Hour}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			generator := &agenticVideoGenerator{supported: !tc.unsupported, durations: tc.durations, tokens: 10000}
+
+			if err := askVideoQuestion(t, generator, &admissionSessions{limit: 1030480}, tc.question); err != nil {
+				t.Fatalf("GenerateAsk() error = %v", err)
+			}
+
+			if generator.estimates != tc.wantEstimates || generator.completeCalls != 1 {
+				t.Fatalf("estimates=%d completions=%d, want %d estimates and one completion", generator.estimates, generator.completeCalls, tc.wantEstimates)
+			}
+
+			if !slices.Equal(generator.completed.InputVideoProcessing, tc.want) {
+				t.Fatalf("generation processing = %v, want %v", generator.completed.InputVideoProcessing, tc.want)
+			}
+
+			for _, counted := range generator.countedProcessing {
+				if !slices.Equal(counted, tc.want) {
+					t.Fatalf("preflight counted processing %v, generation used %v", counted, tc.want)
+				}
+			}
+		})
+	}
+}
+
+func TestVideoDurationEstimateFailureStopsBeforeGeneration(t *testing.T) {
+	t.Parallel()
+
+	estimateErr := errors.New("video unavailable")
+	generator := &agenticVideoGenerator{supported: true, estimateErr: estimateErr, tokens: 10000}
+	err := askVideoQuestion(t, generator, &admissionSessions{limit: 1030480}, "https://youtu.be/J-uSa6gguww 요약해줘")
+
+	if !errors.Is(err, estimateErr) || generator.completeCalls != 0 || len(generator.countedProcessing) != 0 {
+		t.Fatalf("error=%v completions=%d counts=%d; want failure before preflight and generation", err, generator.completeCalls, len(generator.countedProcessing))
+	}
+}
+
+// agentic 영상에는 fps를 지정할 수 없으므로 한도를 넘어도 fps 맞춤 집계를 하지 않고 기존 예산 거절로 끝나야 한다.
+func TestAgenticOnlyVideoIsNotFrameFitted(t *testing.T) {
+	t.Parallel()
+
+	const limit = 1030480
+
+	generator := &agenticVideoGenerator{supported: true, durations: []time.Duration{10 * time.Hour}, tokens: limit}
+	err := askVideoQuestion(t, generator, &admissionSessions{limit: limit}, "https://youtu.be/J-uSa6gguww 요약해줘")
+
+	if !errors.Is(err, errVideoBudget) || !slices.Equal(generator.countedFPS, []float64{0}) || generator.completeCalls != 0 {
+		t.Fatalf("error=%v counted fps=%v completions=%d; want one count and budget rejection", err, generator.countedFPS, generator.completeCalls)
 	}
 }

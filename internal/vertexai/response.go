@@ -23,7 +23,15 @@ type streamedResponse struct {
 	completion    cliproxy.CompletionResult
 	search        nativeSearch
 	usageReported bool
-	videoObserved bool
+	video         videoEvidence
+}
+
+// videoEvidence는 영상 처리 방식별 처리 근거다. 정적(static) 영상은 prompt의 VIDEO 사용량으로, 탐색형(agentic) 영상은
+// 탐색으로 불러온 영상·오디오 도구 입력 사용량이나 MEDIA_PROCESSING 도구 결과 part로 확인한다. 탐색형 영상의 첫 prompt는
+// 영상 참조뿐이라 prompt 사용량으로는 내용을 봤는지 알 수 없다.
+type videoEvidence struct {
+	prompt    bool
+	navigated bool
 }
 
 func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) (result cliproxy.CompletionResult, resultErr error) {
@@ -61,7 +69,7 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 	result = streamed.completion
 
 	if err == nil {
-		err = validateVideoInput(built.inputVideoURLs, streamed.videoObserved)
+		err = validateVideoInput(built.videos, streamed.video)
 	}
 
 	if err != nil {
@@ -72,7 +80,7 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 		return result, groundingErr
 	}
 
-	result.InputVideoURLs = built.inputVideoURLs
+	result.InputVideoURLs = built.videos.urls
 
 	return result, nil
 }
@@ -157,7 +165,7 @@ func consumeStream(
 			streamed.usageReported = true
 		}
 
-		streamed.videoObserved = streamed.videoObserved || hasVideoUsage(response)
+		streamed.video.observe(response)
 
 		chunk, chunkFinish, chunkSearch, parseErr := parseResponseChunk(response, fallbackModel)
 
@@ -264,13 +272,35 @@ func validateCompletedResponse(result cliproxy.CompletionResult, finishReason ge
 	return nil
 }
 
-func hasVideoUsage(response *genai.GenerateContentResponse) bool {
-	if response == nil || response.UsageMetadata == nil {
-		return false
+func (e *videoEvidence) observe(response *genai.GenerateContentResponse) {
+	if response == nil {
+		return
 	}
 
-	for _, detail := range response.UsageMetadata.PromptTokensDetails {
-		if detail != nil && detail.Modality == genai.MediaModalityVideo && detail.TokenCount > 0 {
+	if usage := response.UsageMetadata; usage != nil {
+		e.prompt = e.prompt || hasModalityTokens(usage.PromptTokensDetails, genai.MediaModalityVideo)
+		e.navigated = e.navigated ||
+			hasModalityTokens(usage.ToolUsePromptTokensDetails, genai.MediaModalityVideo) ||
+			hasModalityTokens(usage.ToolUsePromptTokensDetails, genai.MediaModalityAudio)
+	}
+
+	// Gemini API는 agentic 탐색의 도구 호출·결과를 응답 part로 보낸다. Vertex v1beta1 응답 part에는 이 필드가 없다.
+	for _, candidate := range response.Candidates {
+		if candidate == nil || candidate.Content == nil {
+			continue
+		}
+
+		for _, part := range candidate.Content.Parts {
+			if part != nil && part.ToolResponse != nil && part.ToolResponse.ToolType == genai.ToolTypeMediaProcessing {
+				e.navigated = true
+			}
+		}
+	}
+}
+
+func hasModalityTokens(details []*genai.ModalityTokenCount, modality genai.MediaModality) bool {
+	for _, detail := range details {
+		if detail != nil && detail.Modality == modality && detail.TokenCount > 0 {
 			return true
 		}
 	}
@@ -278,9 +308,13 @@ func hasVideoUsage(response *genai.GenerateContentResponse) bool {
 	return false
 }
 
-func validateVideoInput(videoURLs []string, observed bool) error {
-	if len(videoURLs) > 0 && !observed {
-		return fmt.Errorf("native video input has no positive VIDEO prompt usage: %w", ErrInvalidResponse)
+func validateVideoInput(videos videoInputs, observed videoEvidence) error {
+	if videos.static && !observed.prompt {
+		return fmt.Errorf("native static video input has no positive VIDEO prompt usage: %w", ErrInvalidResponse)
+	}
+
+	if videos.agentic && !observed.navigated {
+		return fmt.Errorf("native agentic video input has no media navigation evidence: %w", ErrInvalidResponse)
 	}
 
 	return nil
@@ -297,6 +331,7 @@ func tokenUsage(usage *genai.GenerateContentResponseUsageMetadata) cliproxy.Toke
 		TotalTokens:     int(usage.TotalTokenCount),
 		CachedInput:     int(usage.CachedContentTokenCount),
 		ReasoningOutput: int(usage.ThoughtsTokenCount),
+		ToolUseInput:    int(usage.ToolUsePromptTokenCount),
 	}
 }
 

@@ -105,6 +105,10 @@ func (e Engine) PrepareQuestionRequest(
 	if len(videoContext) > 0 {
 		req.Messages = contextmessages.Insert(req.Messages, videoContext...)
 		pinnedContext = append(pinnedContext, videoContext...)
+
+		if selectErr := e.selectVideoProcessing(ctx, meta, commandKind, req); selectErr != nil {
+			return selectErr
+		}
 	}
 
 	preparedMessages, err := e.prepareQuestionMessagesForGeneration(ctx, meta, promptText, commandKind, req, pinnedContext)
