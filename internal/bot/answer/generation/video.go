@@ -114,21 +114,47 @@ func (e Engine) selectVideoProcessing(
 	return nil
 }
 
-// hasStaticVideo는 fps 지정이 적용되는 static(공급자 기본값 포함) 영상이 있는지 본다.
-func hasStaticVideo(req *cliproxy.CompletionRequest) bool {
-	if len(req.InputVideoProcessing) == 0 {
-		return len(req.InputVideoURLs) > 0
-	}
-
-	return slices.ContainsFunc(req.InputVideoProcessing, func(processing cliproxy.VideoProcessing) bool {
-		return processing != cliproxy.VideoProcessingAgentic
-	})
+// hasAgenticVideo는 agentic으로 처리할 영상이 있는지 본다.
+func hasAgenticVideo(req *cliproxy.CompletionRequest) bool {
+	return slices.Contains(req.InputVideoProcessing, cliproxy.VideoProcessingAgentic)
 }
 
-// fitVideoFramesToAdmission은 영상 입력의 사전 집계가 세션 입력 허용 한도를 넘으면 static 영상의 프레임 추출 빈도를 낮춰 한도 안에 맞춘다.
-// 오디오·텍스트·agentic 영상 토큰은 fps와 무관하므로 공급자 기본(1fps) 집계와 최저 fps 집계로 프레임 몫을 나눠 fps를 계산한다.
+// switchAgenticVideosToStatic은 요청의 모든 영상을 static으로 바꾸고 다시 센 집계를 돌려준다.
+func (e Engine) switchAgenticVideosToStatic(
+	ctx context.Context,
+	meta *types.MessageContext,
+	commandKind parse.CommandKind,
+	counter contracts.InputTokenCounter,
+	req *cliproxy.CompletionRequest,
+	agenticTokens, limit int,
+) (int, error) {
+	processing := make([]cliproxy.VideoProcessing, len(req.InputVideoProcessing))
+	for i := range processing {
+		processing[i] = cliproxy.VideoProcessingStatic
+	}
+
+	req.InputVideoProcessing = processing
+
+	staticTokens, err := counter.CountInputTokens(ctx, req)
+	if err != nil {
+		return 0, fmt.Errorf("count input tokens with static video processing: %w", err)
+	}
+
+	e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "video_agentic_switched_to_static", []slog.Attr{
+		slog.Int("agentic_input_tokens", agenticTokens),
+		slog.Int("input_tokens", staticTokens),
+		slog.Int("admission_limit", limit),
+	})
+
+	return staticTokens, nil
+}
+
+// fitVideoFramesToAdmission은 영상 입력의 사전 집계가 세션 입력 허용 한도를 넘으면 영상의 프레임 추출 빈도를 낮춰 한도 안에 맞춘다.
+// 오디오·텍스트 토큰은 fps와 무관하므로 공급자 기본(1fps) 집계와 최저 fps 집계로 프레임 몫을 나눠 fps를 계산한다.
 // 최저 fps로도 넘으면 그 집계를 돌려줘 CompactBeforeGeneration의 기존 거절로 끝나며 생성은 호출하지 않는다.
-// 프레임 빈도는 static 처리에만 적용되므로 static 영상이 없으면 맞추지 않는다.
+// Vertex countTokens는 agentic 영상도 static 1fps 전체 크기로 센다(2026-10-21 실측: 20분 3초 영상 121,532 tokens, 실제 생성
+// 입력은 prompt 580·도구 입력 5,593). 한도를 넘는 요청은 agentic으로는 허용 검사를 통과할 수 없고 fps 지정은 static에서만
+// 되므로, agentic 영상을 static으로 바꿔 다시 센 뒤 fps를 맞춘다. Gemini API는 영상 참조만 세므로(같은 영상 48 tokens) 영상 크기 때문에 전환되지는 않는다.
 func (e Engine) fitVideoFramesToAdmission(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -137,7 +163,7 @@ func (e Engine) fitVideoFramesToAdmission(
 	req *cliproxy.CompletionRequest,
 	defaultTokens int,
 ) (int, error) {
-	if !hasStaticVideo(req) || req.InputVideoFPS > 0 {
+	if len(req.InputVideoURLs) == 0 || req.InputVideoFPS > 0 {
 		return defaultTokens, nil
 	}
 
@@ -149,6 +175,15 @@ func (e Engine) fitVideoFramesToAdmission(
 	limit := admission.InputAdmissionLimit(req.Model)
 	if limit <= 0 || defaultTokens < limit {
 		return defaultTokens, nil
+	}
+
+	if hasAgenticVideo(req) {
+		staticTokens, err := e.switchAgenticVideosToStatic(ctx, meta, commandKind, counter, req, defaultTokens, limit)
+		if err != nil || staticTokens < limit {
+			return staticTokens, err
+		}
+
+		defaultTokens = staticTokens
 	}
 
 	req.InputVideoFPS = minVideoFPS
