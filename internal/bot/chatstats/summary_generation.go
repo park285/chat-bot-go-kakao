@@ -10,8 +10,8 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func summaryPromptThreadID(threadID string) string {
@@ -55,7 +55,7 @@ func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messag
 	generationCtx, cancel := c.Deps.NewGenerationContext(ctx, c.Deps.GenerationTimeout)
 	defer cancel()
 
-	messagesForGeneration := []cliproxy.Message{
+	messagesForGeneration := []ai.Message{
 		{Role: "system", Content: systemPrompt},
 		{Role: "developer", Content: developerPrompt},
 		{Role: "user", Content: userPrompt},
@@ -66,7 +66,7 @@ func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messag
 		return "", fmt.Errorf("create chat summary generation protection: %w", err)
 	}
 
-	result, err := c.Deps.Generator.Complete(generationCtx, &cliproxy.CompletionRequest{
+	result, err := c.Deps.Generator.Complete(generationCtx, &ai.CompletionRequest{
 		Messages: messagesForGeneration,
 		CacheKey: chatSummaryCacheKey(scope),
 		Model:    strings.TrimSpace(model),

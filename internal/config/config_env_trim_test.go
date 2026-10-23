@@ -45,22 +45,17 @@ func TestApplyBotIrisEnvConfigTrimsWhitespace(t *testing.T) {
 	}
 }
 
-func TestApplyBotCLIProxyEnvConfigTrimsWhitespace(t *testing.T) {
+func TestApplyBotOpenAIEnvConfigTrimsWhitespace(t *testing.T) {
 	cfg := &Config{}
 
-	t.Setenv("CLIPROXY_PROVIDER", "  google_chat_completions  ")
-	t.Setenv("CLIPROXY_REASONING_EFFORT", "  high  ")
+	t.Setenv("CHAT_REASONING_EFFORT", "  high  ")
 
-	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	if err := applyBotAIEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotAIEnvConfig() error = %v", err)
 	}
 
-	if cfg.CLIProxyProvider != "google_chat_completions" {
-		t.Fatalf("CLIProxyProvider = %q", cfg.CLIProxyProvider)
-	}
-
-	if cfg.CLIProxyReasoningEffort != "high" {
-		t.Fatalf("CLIProxyReasoningEffort = %q", cfg.CLIProxyReasoningEffort)
+	if cfg.ChatReasoningEffort != "high" {
+		t.Fatalf("ChatReasoningEffort = %q", cfg.ChatReasoningEffort)
 	}
 }
 

@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	answercontracts "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	answerpresentation "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/presentation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
@@ -34,7 +34,7 @@ const (
 
 type answerOutput = answercontracts.AnswerOutput
 
-func (s *Service) structuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat {
+func (s *Service) structuredResponseFormat(commandKind parse.CommandKind) *ai.ResponseFormat {
 	if commandKind.IsQuestion() {
 		return structuredResponseFormatForSchema(structuredBotResponseFormatName, s.structuredOutput.schema)
 	}
@@ -48,7 +48,7 @@ func prepareQuestionAnswerOutput(
 	meta *types.MessageContext,
 	promptText string,
 	commandKind parse.CommandKind,
-	completion cliproxy.CompletionResult,
+	completion ai.CompletionResult,
 ) (answerOutput, error) {
 	// 질문 답변은 structured output으로 생성한다.
 	parsed, err := botresponse.Parse(completion.Text)
@@ -182,12 +182,12 @@ func logStructuredOutputFallback(
 	logger.LogAttrs(ctx, slog.LevelWarn, structuredOutputFallbackEvent, logAttrs...)
 }
 
-func structuredResponseFormatForSchema(name string, schema map[string]any) *cliproxy.ResponseFormat {
+func structuredResponseFormatForSchema(name string, schema map[string]any) *ai.ResponseFormat {
 	if strings.TrimSpace(name) == "" || len(schema) == 0 {
 		return nil
 	}
 
-	return &cliproxy.ResponseFormat{
+	return &ai.ResponseFormat{
 		Name:   name,
 		Schema: schema,
 		Strict: true,

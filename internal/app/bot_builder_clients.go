@@ -11,18 +11,19 @@ import (
 	iris "github.com/park285/iris-client-go/v3/iris"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/stock"
 	"github.com/kapu/chat-bot-go-kakao/internal/claude"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/tossinvest"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/userprefs"
 	"github.com/kapu/chat-bot-go-kakao/internal/vertexai"
 )
 
 type chatGenerator interface {
-	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
+	Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error)
 }
 
 func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClients, error) {
@@ -31,17 +32,21 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		return boundaryClients{}, fmt.Errorf("build prompt guard: %w", err)
 	}
 
-	cliProxyClient := buildCLIProxyClient(in)
-	if presetErr := cliProxyClient.ResponsesPresetErr(); presetErr != nil {
-		return boundaryClients{}, fmt.Errorf("build cliproxy client: %w", presetErr)
+	var openAIClient *openaicompat.Client
+
+	if in.Cfg.ChatProvider == config.ChatProviderOpenAI || in.Cfg.ChatProvider == "" || in.Cfg.DrawEnabled {
+		openAIClient = buildOpenAIClient(in)
+		if presetErr := openAIClient.ResponsesPresetErr(); presetErr != nil {
+			return boundaryClients{}, fmt.Errorf("build OpenAI client: %w", presetErr)
+		}
 	}
 
-	generator, err := buildChatGenerator(ctx, in, cliProxyClient)
+	generator, err := buildChatGenerator(ctx, in, openAIClient)
 	if err != nil {
 		return boundaryClients{}, fmt.Errorf("build chat generator: %w", err)
 	}
 
-	webSearch, err := buildWebSearch(in, cliProxyClient)
+	webSearch, err := buildWebSearch(in, openAIClient)
 	if err != nil {
 		return boundaryClients{}, fmt.Errorf("build web search: %w", err)
 	}
@@ -60,7 +65,7 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 
 	return boundaryClients{
 		Guard:             guard,
-		CLIProxyClient:    cliProxyClient,
+		OpenAIClient:      openAIClient,
 		Generator:         generator,
 		NativeWebSearch:   webSearch.native,
 		WebSearchGrounder: webSearch.grounder,
@@ -106,8 +111,8 @@ func buildStockCardGenerator(cfg *config.Config) (*stock.CardGenerator, error) {
 
 type vertexGeneratorFactory func(context.Context, vertexai.Config) (chatGenerator, error)
 
-func buildChatGenerator(ctx context.Context, in *botBuildInput, cliProxyClient *cliproxy.Client) (chatGenerator, error) {
-	generator, err := buildChatGeneratorWithVertexFactory(ctx, in, cliProxyClient, func(ctx context.Context, cfg vertexai.Config) (chatGenerator, error) {
+func buildChatGenerator(ctx context.Context, in *botBuildInput, openAIClient *openaicompat.Client) (chatGenerator, error) {
+	generator, err := buildChatGeneratorWithVertexFactory(ctx, in, openAIClient, func(ctx context.Context, cfg vertexai.Config) (chatGenerator, error) {
 		return vertexai.NewClient(ctx, cfg)
 	})
 	if err != nil {
@@ -120,21 +125,30 @@ func buildChatGenerator(ctx context.Context, in *botBuildInput, cliProxyClient *
 func buildChatGeneratorWithVertexFactory(
 	ctx context.Context,
 	in *botBuildInput,
-	cliProxyClient *cliproxy.Client,
+	openAIClient *openaicompat.Client,
 	vertexFactory vertexGeneratorFactory,
 ) (chatGenerator, error) {
 	provider := strings.ToLower(strings.TrimSpace(in.Cfg.ChatProvider))
 	if provider == "" {
-		provider = config.ChatProviderCLIProxy
+		provider = config.ChatProviderOpenAI
 	}
 
 	switch provider {
-	case config.ChatProviderCLIProxy:
-		if cliProxyClient == nil {
-			return nil, errors.New("cliproxy chat client is required")
+	case config.ChatProviderOpenAI:
+		if openAIClient == nil {
+			return nil, errors.New("OpenAI chat client is required")
 		}
 
-		return cliProxyClient, nil
+		return openAIClient, nil
+	case config.ChatProviderDeepSeek:
+		return openaicompat.NewClient(
+			openaicompat.DeepSeekBaseURL,
+			in.Cfg.DeepSeekAPIKey,
+			in.Cfg.ChatModel,
+			in.Cfg.ChatReasoningEffort,
+			in.Cfg.ChatTemperature,
+			directAIClientOptions(in, "deepseek_chat_completions"),
+		), nil
 	case config.ChatProviderVertex:
 		if vertexFactory == nil {
 			return nil, errors.New("vertex ai client factory is required")
@@ -143,8 +157,8 @@ func buildChatGeneratorWithVertexFactory(
 		generator, err := vertexFactory(ctx, vertexai.Config{
 			Project:       in.Cfg.VertexProject,
 			Location:      in.Cfg.VertexLocation,
-			Model:         in.Cfg.CLIProxyModel,
-			Temperature:   in.Cfg.CLIProxyTemperature,
+			Model:         in.Cfg.ChatModel,
+			Temperature:   in.Cfg.ChatTemperature,
 			ThinkingLevel: in.Cfg.VertexThinkingLevel,
 			Recorder:      in.Analytics,
 		})
@@ -154,35 +168,43 @@ func buildChatGeneratorWithVertexFactory(
 
 		return generator, nil
 	case config.ChatProviderAnthropic:
-		generator, err := claude.NewClient(claude.Config{
-			Recorder:    in.Analytics,
-			Logger:      in.Logger,
-			APIKey:      in.Cfg.AnthropicAPIKey,
-			WorkspaceID: in.Cfg.AnthropicWorkspaceID,
-			Model:       in.Cfg.CLIProxyModel,
-			Effort:      in.Cfg.AnthropicEffort,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("create claude generator: %w", err)
-		}
-
-		return generator, nil
+		return buildClaudeGenerator(in)
 	case config.ChatProviderGemini:
-		generator, err := vertexai.NewGeminiAPIClient(ctx, vertexai.GeminiAPIConfig{
-			Recorder:      in.Analytics,
-			APIKey:        in.Cfg.GeminiAPIKey,
-			Model:         in.Cfg.CLIProxyModel,
-			Temperature:   in.Cfg.CLIProxyTemperature,
-			ThinkingLevel: in.Cfg.GeminiThinkingLevel,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("create gemini api generator: %w", err)
-		}
-
-		return generator, nil
+		return buildGeminiGenerator(ctx, in)
 	default:
 		return nil, fmt.Errorf("unsupported chat provider %q", provider)
 	}
+}
+
+func buildClaudeGenerator(in *botBuildInput) (chatGenerator, error) {
+	generator, err := claude.NewClient(claude.Config{
+		Recorder:    in.Analytics,
+		Logger:      in.Logger,
+		APIKey:      in.Cfg.AnthropicAPIKey,
+		WorkspaceID: in.Cfg.AnthropicWorkspaceID,
+		Model:       in.Cfg.ChatModel,
+		Effort:      in.Cfg.AnthropicEffort,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create claude generator: %w", err)
+	}
+
+	return generator, nil
+}
+
+func buildGeminiGenerator(ctx context.Context, in *botBuildInput) (chatGenerator, error) {
+	generator, err := vertexai.NewGeminiAPIClient(ctx, vertexai.GeminiAPIConfig{
+		Recorder:      in.Analytics,
+		APIKey:        in.Cfg.GeminiAPIKey,
+		Model:         in.Cfg.ChatModel,
+		Temperature:   in.Cfg.ChatTemperature,
+		ThinkingLevel: in.Cfg.GeminiThinkingLevel,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create gemini api generator: %w", err)
+	}
+
+	return generator, nil
 }
 
 func buildPromptGuard(in *botBuildInput) (*promptguard.Guard, error) {
@@ -220,48 +242,53 @@ func buildPromptGuard(in *botBuildInput) (*promptguard.Guard, error) {
 	return guard, nil
 }
 
-func buildCLIProxyClient(in *botBuildInput) *cliproxy.Client {
-	return cliproxy.NewClient(
-		in.Cfg.CLIProxyBaseURL,
-		in.Cfg.CLIProxyAPIKey,
-		in.Cfg.CLIProxyModel,
-		in.Cfg.CLIProxyReasoningEffort,
-		in.Cfg.CLIProxyTemperature,
-		cliProxyClientOptions(in, in.Cfg.CLIProxyProvider),
+func buildOpenAIClient(in *botBuildInput) *openaicompat.Client {
+	model := in.Cfg.ImageGenerationModel
+	if in.Cfg.ChatProvider == config.ChatProviderOpenAI || in.Cfg.ChatProvider == "" {
+		model = in.Cfg.ChatModel
+	}
+
+	return openaicompat.NewClient(
+		openaicompat.OpenAIBaseURL,
+		in.Cfg.OpenAIAPIKey,
+		model,
+		in.Cfg.ChatReasoningEffort,
+		in.Cfg.ChatTemperature,
+		directAIClientOptions(in, "openai_responses"),
 	)
 }
 
-func buildCLIProxyImageGroundingClient(in *botBuildInput) *cliproxy.Client {
-	options := cliProxyClientOptions(in, in.Cfg.CLIProxyProvider)
+func buildOpenAIImageGroundingClient(in *botBuildInput) *openaicompat.Client {
+	options := directAIClientOptions(in, "openai_responses")
 
 	options.Timeout = in.Cfg.ImageGroundingTimeout
 	options.ResponseHeaderTimeout = in.Cfg.ImageGroundingHeaderTimeout
 
-	return cliproxy.NewClient(
-		in.Cfg.CLIProxyBaseURL,
-		in.Cfg.CLIProxyAPIKey,
+	return openaicompat.NewClient(
+		openaicompat.OpenAIBaseURL,
+		in.Cfg.OpenAIAPIKey,
 		in.Cfg.ImageGenerationModel,
-		in.Cfg.CLIProxyReasoningEffort,
-		in.Cfg.CLIProxyTemperature,
+		in.Cfg.ChatReasoningEffort,
+		in.Cfg.ChatTemperature,
 		options,
 	)
 }
 
-func cliProxyClientOptions(in *botBuildInput, provider string) *cliproxy.ClientOptions {
-	return &cliproxy.ClientOptions{
+func directAIClientOptions(in *botBuildInput, provider string) *openaicompat.ClientOptions {
+	return &openaicompat.ClientOptions{
 		Recorder:              in.Analytics,
 		Logger:                in.Logger,
-		Timeout:               cliProxyRequestTimeout(in.Cfg.CLIProxyTimeout, in.Cfg.ImageVisionTimeout, in.Cfg.CLIProxyStreamTimeout),
-		DialTimeout:           in.Cfg.CLIProxyDialTimeout,
-		ResponseHeaderTimeout: in.Cfg.CLIProxyResponseHeaderTimeout,
-		IdleConnTimeout:       in.Cfg.CLIProxyIdleConnTimeout,
-		MaxIdleConns:          in.Cfg.CLIProxyMaxIdleConns,
-		MaxIdleConnsPerHost:   in.Cfg.CLIProxyMaxIdleConnsPerHost,
-		BreakerEnabled:        in.Cfg.CLIProxyBreakerEnabled,
-		BreakerInterval:       in.Cfg.CLIProxyBreakerInterval,
-		BreakerOpenTimeout:    in.Cfg.CLIProxyBreakerOpenTimeout,
-		BreakerFailureCount:   in.Cfg.CLIProxyBreakerFailureCount,
-		BreakerHalfOpenMax:    in.Cfg.CLIProxyBreakerHalfOpenMax,
+		Timeout:               aiRequestTimeout(in.Cfg.AITimeout, in.Cfg.ImageVisionTimeout, in.Cfg.AIStreamTimeout),
+		DialTimeout:           in.Cfg.AIDialTimeout,
+		ResponseHeaderTimeout: in.Cfg.AIResponseHeaderTimeout,
+		IdleConnTimeout:       in.Cfg.AIIdleConnTimeout,
+		MaxIdleConns:          in.Cfg.AIMaxIdleConns,
+		MaxIdleConnsPerHost:   in.Cfg.AIMaxIdleConnsPerHost,
+		BreakerEnabled:        in.Cfg.AIBreakerEnabled,
+		BreakerInterval:       in.Cfg.AIBreakerInterval,
+		BreakerOpenTimeout:    in.Cfg.AIBreakerOpenTimeout,
+		BreakerFailureCount:   in.Cfg.AIBreakerFailureCount,
+		BreakerHalfOpenMax:    in.Cfg.AIBreakerHalfOpenMax,
 		Provider:              provider,
 	}
 }
@@ -293,9 +320,9 @@ func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.APIClient, e
 	return irisClient, nil
 }
 
-// cliProxyRequestTimeout은 SSE 본문 수신까지 포함한 요청 전체 상한이다. !질문 생성도 같은 클라이언트를 쓰므로
-// CLIPROXY_STREAM_TIMEOUT보다 짧으면 호출자 deadline보다 먼저 답변이 끊긴다.
-func cliProxyRequestTimeout(textTimeout, imageTimeout, streamTimeout time.Duration) time.Duration {
+// aiRequestTimeout은 SSE 본문 수신까지 포함한 요청 전체 상한이다. !질문 생성도 같은 클라이언트를 쓰므로
+// AI_STREAM_TIMEOUT보다 짧으면 호출자 deadline보다 먼저 답변이 끊긴다.
+func aiRequestTimeout(textTimeout, imageTimeout, streamTimeout time.Duration) time.Duration {
 	return max(textTimeout, imageTimeout, streamTimeout)
 }
 

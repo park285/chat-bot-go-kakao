@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch/anthropicmessages"
 )
@@ -16,7 +16,7 @@ type webSearchBuildResult struct {
 	grounder websearch.Grounder
 }
 
-func buildWebSearch(in *botBuildInput, client *cliproxy.Client) (webSearchBuildResult, error) {
+func buildWebSearch(in *botBuildInput, client *openaicompat.Client) (webSearchBuildResult, error) {
 	mode := strings.TrimSpace(in.Cfg.WebSearchMode)
 	if mode == "" {
 		mode = config.WebSearchModeNative
@@ -30,6 +30,8 @@ func buildWebSearch(in *botBuildInput, client *cliproxy.Client) (webSearchBuildR
 		switch strings.ToLower(strings.TrimSpace(in.Cfg.ChatProvider)) {
 		case config.ChatProviderVertex, config.ChatProviderGemini, config.ChatProviderAnthropic:
 			return webSearchBuildResult{native: true}, nil
+		case config.ChatProviderDeepSeek:
+			return webSearchBuildResult{}, errors.New("DeepSeek requires disabled or anthropic_messages web search")
 		}
 
 		if client == nil || !client.SupportsNativeWebSearch() {

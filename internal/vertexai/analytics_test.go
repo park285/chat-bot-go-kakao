@@ -6,7 +6,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
@@ -25,7 +25,7 @@ func TestAnalyticsPreservesPartialCanceledUsageAndActualModel(t *testing.T) {
 	client.recorder = recorder
 	client.region = "global"
 
-	_, err := client.Complete(analytics.WithOperation(t.Context(), "context_memory"), &cliproxy.CompletionRequest{Model: "gemini-other", Messages: []cliproxy.Message{{Role: "user", Content: "private prompt"}}})
+	_, err := client.Complete(analytics.WithOperation(t.Context(), "context_memory"), &ai.CompletionRequest{Model: "gemini-other", Messages: []ai.Message{{Role: "user", Content: "private prompt"}}})
 
 	if err == nil || len(recorder.values) != 1 {
 		t.Fatalf("observations=%d err=%v", len(recorder.values), err)

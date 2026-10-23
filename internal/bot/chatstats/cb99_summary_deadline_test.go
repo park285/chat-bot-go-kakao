@@ -9,8 +9,8 @@ import (
 	iris "github.com/park285/iris-client-go/v3/iris"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
@@ -23,7 +23,7 @@ type deadlineRecordingGenerator struct {
 	done        chan struct{}
 }
 
-func (g *deadlineRecordingGenerator) Complete(ctx context.Context, _ *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+func (g *deadlineRecordingGenerator) Complete(ctx context.Context, _ *ai.CompletionRequest) (ai.CompletionResult, error) {
 	g.mu.Lock()
 
 	g.calls++
@@ -36,7 +36,7 @@ func (g *deadlineRecordingGenerator) Complete(ctx context.Context, _ *cliproxy.C
 		close(g.done)
 	}
 
-	return cliproxy.CompletionResult{Text: "summary"}, nil
+	return ai.CompletionResult{Text: "summary"}, nil
 }
 
 func (g *deadlineRecordingGenerator) snapshot() (int, time.Time, bool) {

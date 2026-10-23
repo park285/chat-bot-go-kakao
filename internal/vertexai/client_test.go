@@ -9,7 +9,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 const testVertexModel = "gemini-3.8-flash"
@@ -102,16 +102,16 @@ func TestCompleteBuildsNativeVertexRequestAndMapsResponse(t *testing.T) {
 	client := newClient(models, testVertexModel, 1)
 	schema := map[string]any{"type": "object", "required": []any{"answer"}}
 
-	result, err := client.Complete(t.Context(), &cliproxy.CompletionRequest{
-		Messages: []cliproxy.Message{
-			{Role: cliproxy.MessageRoleSystem, Content: "invariant"},
-			{Role: cliproxy.MessageRoleDeveloper, Content: "developer"},
-			{Role: cliproxy.MessageRoleUser, Content: "first"},
+	result, err := client.Complete(t.Context(), &ai.CompletionRequest{
+		Messages: []ai.Message{
+			{Role: ai.MessageRoleSystem, Content: "invariant"},
+			{Role: ai.MessageRoleDeveloper, Content: "developer"},
+			{Role: ai.MessageRoleUser, Content: "first"},
 			{Role: "assistant", Content: "prior"},
-			{Role: cliproxy.MessageRoleUser, Content: "question"},
+			{Role: ai.MessageRoleUser, Content: "question"},
 		},
-		InputImages: []cliproxy.ImageGenerationInputImage{{Data: []byte("image"), MIMEType: "image/png"}},
-		ResponseFormat: &cliproxy.ResponseFormat{
+		InputImages: []ai.ImageGenerationInputImage{{Data: []byte("image"), MIMEType: "image/png"}},
+		ResponseFormat: &ai.ResponseFormat{
 			Name: "answer", Schema: schema, Strict: true,
 		},
 	})
@@ -123,14 +123,14 @@ func TestCompleteBuildsNativeVertexRequestAndMapsResponse(t *testing.T) {
 	assertCapturedVertexRequest(t, models)
 }
 
-func assertMappedCompletion(t *testing.T, result cliproxy.CompletionResult) {
+func assertMappedCompletion(t *testing.T, result ai.CompletionResult) {
 	t.Helper()
 
 	if result.Text != `{"answer":"ok"}` || result.Model != testVertexModel {
 		t.Fatalf("Complete() = %#v", result)
 	}
 
-	if result.Usage != (cliproxy.TokenUsage{InputTokens: 11, OutputTokens: 7, TotalTokens: 31, CachedInput: 3, ReasoningOutput: 13}) {
+	if result.Usage != (ai.TokenUsage{InputTokens: 11, OutputTokens: 7, TotalTokens: 31, CachedInput: 3, ReasoningOutput: 13}) {
 		t.Fatalf("usage = %#v", result.Usage)
 	}
 }
@@ -285,7 +285,7 @@ func TestCountInputTokensUsesSchemaAwareVertexRequest(t *testing.T) {
 	client := newClient(models, testVertexModel, 1)
 	req := textRequest()
 
-	req.ResponseFormat = &cliproxy.ResponseFormat{Schema: map[string]any{"type": "object"}, Strict: true}
+	req.ResponseFormat = &ai.ResponseFormat{Schema: map[string]any{"type": "object"}, Strict: true}
 
 	count, err := client.CountInputTokens(t.Context(), req)
 	if err != nil || count != 321 {
@@ -304,7 +304,7 @@ func TestBuildGenerationRequestRejectsUnsupportedInput(t *testing.T) {
 
 	imageReq := textRequest()
 
-	imageReq.InputImages = []cliproxy.ImageGenerationInputImage{{URL: "https://example.test/image.png", MIMEType: "image/png"}}
+	imageReq.InputImages = []ai.ImageGenerationInputImage{{URL: "https://example.test/image.png", MIMEType: "image/png"}}
 
 	if _, err := client.buildGenerationRequest(imageReq); err == nil {
 		t.Fatal("buildGenerationRequest(URL image) error = nil")
@@ -312,15 +312,15 @@ func TestBuildGenerationRequestRejectsUnsupportedInput(t *testing.T) {
 
 	modelLastReq := textRequest()
 
-	modelLastReq.Messages = append(modelLastReq.Messages, cliproxy.Message{Role: "assistant", Content: "prefill"})
+	modelLastReq.Messages = append(modelLastReq.Messages, ai.Message{Role: "assistant", Content: "prefill"})
 
 	if _, err := client.buildGenerationRequest(modelLastReq); err == nil {
 		t.Fatal("buildGenerationRequest(model last) error = nil")
 	}
 }
 
-func textRequest() *cliproxy.CompletionRequest {
-	return &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "hello"}}}
+func textRequest() *ai.CompletionRequest {
+	return &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "hello"}}}
 }
 
 func TestThinkingLevelAppliesToGeneration(t *testing.T) {

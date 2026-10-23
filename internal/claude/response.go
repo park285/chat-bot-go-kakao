@@ -10,7 +10,7 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
@@ -29,7 +29,7 @@ const maxPauseContinuations = 5
 
 // Complete는 스트리밍으로 받는다. SDK는 비스트리밍 요청의 max_tokens를 10분 timeout 기준(약 21k)으로 막으므로,
 // 하나의 스트림 경로로 긴 artifact 답변까지 같은 출력 상한과 호출자 context deadline을 적용한다.
-func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) (result cliproxy.CompletionResult, resultErr error) {
+func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (result ai.CompletionResult, resultErr error) {
 	if c == nil {
 		return result, errors.New("claude client is nil")
 	}
@@ -44,7 +44,7 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 
 	built, err := c.buildGenerationRequest(req)
 	if err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("build claude request: %w", err)
+		return ai.CompletionResult{}, fmt.Errorf("build claude request: %w", err)
 	}
 
 	observation.Model = built.params.Model
@@ -127,7 +127,7 @@ func mergeTurn(turn, message *anthropic.Message, first bool) {
 	}
 }
 
-func (c *Client) CountInputTokens(ctx context.Context, req *cliproxy.CompletionRequest) (int, error) {
+func (c *Client) CountInputTokens(ctx context.Context, req *ai.CompletionRequest) (int, error) {
 	built, err := c.buildGenerationRequest(req)
 	if err != nil {
 		return 0, fmt.Errorf("build claude token count request: %w", err)
@@ -146,9 +146,9 @@ func (c *Client) CountInputTokens(ctx context.Context, req *cliproxy.CompletionR
 }
 
 // completionResult는 종료 사유·본문·필수 검색을 검증한다. 실패해도 관측용 사용량은 채워 반환한다.
-func completionResult(req *cliproxy.CompletionRequest, message *anthropic.Message, fallbackModel string) (cliproxy.CompletionResult, error) {
+func completionResult(req *ai.CompletionRequest, message *anthropic.Message, fallbackModel string) (ai.CompletionResult, error) {
 	if message == nil {
-		return cliproxy.CompletionResult{Model: fallbackModel}, fmt.Errorf("nil message: %w", ErrInvalidResponse)
+		return ai.CompletionResult{Model: fallbackModel}, fmt.Errorf("nil message: %w", ErrInvalidResponse)
 	}
 
 	result := partialResult(message, fallbackModel)
@@ -180,8 +180,8 @@ func completionResult(req *cliproxy.CompletionRequest, message *anthropic.Messag
 	return result, nil
 }
 
-func partialResult(message *anthropic.Message, fallbackModel string) cliproxy.CompletionResult {
-	result := cliproxy.CompletionResult{Model: fallbackModel}
+func partialResult(message *anthropic.Message, fallbackModel string) ai.CompletionResult {
+	result := ai.CompletionResult{Model: fallbackModel}
 
 	if message.Model != "" {
 		result.Model = message.Model
@@ -210,8 +210,8 @@ func visibleText(content []anthropic.ContentBlockUnion) string {
 	return builder.String()
 }
 
-func searchCitations(content []anthropic.ContentBlockUnion) cliproxy.CitationMetadata {
-	var sources []cliproxy.Citation
+func searchCitations(content []anthropic.ContentBlockUnion) ai.CitationMetadata {
+	var sources []ai.Citation
 
 	for i := range content {
 		searchResult, ok := content[i].AsAny().(anthropic.WebSearchToolResultBlock)
@@ -221,22 +221,22 @@ func searchCitations(content []anthropic.ContentBlockUnion) cliproxy.CitationMet
 
 		items := searchResult.Content.OfWebSearchResultBlockArray
 		for j := range items {
-			sources = append(sources, cliproxy.Citation{Title: strings.TrimSpace(items[j].Title), URL: strings.TrimSpace(items[j].URL)})
+			sources = append(sources, ai.Citation{Title: strings.TrimSpace(items[j].Title), URL: strings.TrimSpace(items[j].URL)})
 		}
 	}
 
 	// 검색 결과 본문(encrypted_content)은 전달하지 않고 기존 HTTPS 출처 정규화 계약만 재사용한다.
 	normalized := (websearch.Result{Sources: sources}).Normalized()
 
-	return cliproxy.CitationMetadata(normalized.Sources)
+	return ai.CitationMetadata(normalized.Sources)
 }
 
 // tokenUsage는 Claude의 분리된 캐시 수치를 합쳐 공통 계약(InputTokens가 캐시 포함 전체 입력)에 맞춘다.
-func tokenUsage(usage anthropic.Usage) cliproxy.TokenUsage {
+func tokenUsage(usage anthropic.Usage) ai.TokenUsage {
 	input := int(usage.InputTokens + usage.CacheReadInputTokens + usage.CacheCreationInputTokens)
 	output := int(usage.OutputTokens)
 
-	return cliproxy.TokenUsage{
+	return ai.TokenUsage{
 		InputTokens:  input,
 		OutputTokens: output,
 		TotalTokens:  input + output,
@@ -245,7 +245,7 @@ func tokenUsage(usage anthropic.Usage) cliproxy.TokenUsage {
 	}
 }
 
-func observedUsage(result cliproxy.CompletionResult) analytics.Usage {
+func observedUsage(result ai.CompletionResult) analytics.Usage {
 	usage := result.Usage
 
 	// Claude의 output_tokens는 thinking을 포함한 과금 출력이라 별도 reasoning 수치가 없다.

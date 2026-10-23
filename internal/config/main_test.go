@@ -20,7 +20,7 @@ func failClosedEnvKeys() []struct {
 		{key: "VALKEY_URL"},
 		{key: "DATABASE_URL"},
 		{key: "DATABASE_MIGRATION_URL"},
-		{key: "CLIPROXY_API_KEY"},
+		{key: testOpenAIKeySetting},
 		{key: "WEB_SEARCH_ANTHROPIC_API_KEY"},
 		{key: "TOSSINVEST_CLIENT_ID"},
 		{key: "TOSSINVEST_CLIENT_SECRET"},

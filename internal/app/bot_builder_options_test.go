@@ -158,15 +158,15 @@ func TestBuildBotStreamOptions_MapsConfig(t *testing.T) {
 	t.Parallel()
 
 	cfg := &config.Config{
-		CLIProxyStreamTimeout:   90 * time.Second,
+		AIStreamTimeout:         90 * time.Second,
 		StreamNotifyFirstDelay:  11 * time.Second,
 		StreamNotifySecondDelay: 41 * time.Second,
 	}
 
 	got := buildBotStreamOptions(cfg)
 
-	if got.StreamGenerationTimeout != cfg.CLIProxyStreamTimeout {
-		t.Errorf("StreamGenerationTimeout = %v, want %v", got.StreamGenerationTimeout, cfg.CLIProxyStreamTimeout)
+	if got.StreamGenerationTimeout != cfg.AIStreamTimeout {
+		t.Errorf("StreamGenerationTimeout = %v, want %v", got.StreamGenerationTimeout, cfg.AIStreamTimeout)
 	}
 
 	if got.StreamNotifyFirstDelay != cfg.StreamNotifyFirstDelay {
@@ -184,7 +184,7 @@ func TestBuildSessionManagementOptions_MapsInput(t *testing.T) {
 	const wantModel = "gpt-session-test"
 
 	cfg := &config.Config{
-		CLIProxyModel: wantModel,
+		ChatModel: wantModel,
 	}
 
 	cfg.Session.MaxListSize = 21

@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 )
 
@@ -35,10 +35,10 @@ func TestHandleAsk_PreflightCountsOncePerRequestWithoutSearch(t *testing.T) {
 	metrics := &stubMetrics{}
 	sessions := &stubCompactingSessionStore{}
 	generator := &stubCountingGenerator{
-		result: cliproxy.CompletionResult{
+		result: ai.CompletionResult{
 			Text:  testAnswerText,
 			Model: testModel,
-			Usage: cliproxy.TokenUsage{InputTokens: 5000, OutputTokens: 5},
+			Usage: ai.TokenUsage{InputTokens: 5000, OutputTokens: 5},
 		},
 		count: 5000,
 	}
@@ -71,10 +71,10 @@ func TestHandleAsk_SkipsInputTokenFallbackWhenGenerationUsagePresent(t *testing.
 	sessions := &stubSessionStore{}
 	metrics := &stubMetrics{}
 	generator := &stubCountingGenerator{
-		result: cliproxy.CompletionResult{
+		result: ai.CompletionResult{
 			Text:  testAnswerText,
 			Model: testModel,
-			Usage: cliproxy.TokenUsage{
+			Usage: ai.TokenUsage{
 				InputTokens:  77,
 				OutputTokens: 5,
 				CachedInput:  2,
@@ -112,10 +112,10 @@ func TestHandleAsk_InputTokenFallbackFillsMissingGenerationUsage(t *testing.T) {
 	sessions := &stubSessionStore{}
 	metrics := &stubMetrics{}
 	generator := &stubCountingGenerator{
-		result: cliproxy.CompletionResult{
+		result: ai.CompletionResult{
 			Text:  testAnswerText,
 			Model: testModel,
-			Usage: cliproxy.TokenUsage{
+			Usage: ai.TokenUsage{
 				OutputTokens: 5,
 				CachedInput:  2,
 			},
@@ -153,10 +153,10 @@ func TestHandleAsk_InputTokenFallbackFailureKeepsGenerationResult(t *testing.T) 
 	metrics := &stubMetrics{}
 	sessions := &stubSessionStore{}
 	generator := &stubCountingGenerator{
-		result: cliproxy.CompletionResult{
+		result: ai.CompletionResult{
 			Text:  testAnswerText,
 			Model: testModel,
-			Usage: cliproxy.TokenUsage{OutputTokens: 5},
+			Usage: ai.TokenUsage{OutputTokens: 5},
 		},
 		countErr: countErr,
 	}
@@ -187,10 +187,10 @@ func TestHandleAsk_PreGenerationCompactionRecomposesBeforeGeneration(t *testing.
 	runtime := &stubRuntime{}
 	sessions := &stubCompactingSessionStore{results: []bool{true, false}}
 	generator := &stubCountingGenerator{
-		result: cliproxy.CompletionResult{
+		result: ai.CompletionResult{
 			Text:  testAnswerText,
 			Model: testModel,
-			Usage: cliproxy.TokenUsage{InputTokens: 5000, OutputTokens: 5},
+			Usage: ai.TokenUsage{InputTokens: 5000, OutputTokens: 5},
 		},
 		counts: []int{13000, 5000},
 	}
@@ -223,12 +223,12 @@ func TestHandleAsk_PreGenerationUnsupportedCountSkipsCompactionAndGenerates(t *t
 	metrics := &stubMetrics{}
 	sessions := &stubCompactingSessionStore{}
 	generator := &stubCountingGenerator{
-		result: cliproxy.CompletionResult{
+		result: ai.CompletionResult{
 			Text:  testAnswerText,
 			Model: testModel,
-			Usage: cliproxy.TokenUsage{InputTokens: 5000, OutputTokens: 5},
+			Usage: ai.TokenUsage{InputTokens: 5000, OutputTokens: 5},
 		},
-		countErr: cliproxy.ErrInputTokenCountUnsupported,
+		countErr: ai.ErrInputTokenCountUnsupported,
 	}
 
 	ctrl := Controller{Deps: contracts.Deps{

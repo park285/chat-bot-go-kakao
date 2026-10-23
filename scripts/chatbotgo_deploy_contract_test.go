@@ -39,7 +39,7 @@ func renderChatbotgoServices(t *testing.T, infra bool) map[string]chatbotgoRende
 	dir := t.TempDir()
 	common := writeRuntimeEnvFile(t, dir, "common.env",
 		"TAILSCALE_BIND_IP=192.0.2.10\nIRIS_PEER_IPV4=192.0.2.20\n"+
-			"IMAGE_QUOTA_DAILY=10\nCLIPROXY_BASE_URL=http://example.invalid/v1\nGOOGLE_CLOUD_PROJECT=fixture\n"+
+			"IMAGE_QUOTA_DAILY=10\nGOOGLE_CLOUD_PROJECT=fixture\n"+
 			"POSTGRES_PASSWORD=admin-credential-canary\nCHATBOT_DB_PASSWORD=runtime-credential-canary\n"+
 			"CHATBOT_DB_MIGRATOR_PASSWORD=migrator-credential-canary\nPOSTGRES_EXPORTER_PASSWORD=exporter-credential-canary\n"+
 			"POSTGRES_HOST_PORT=15432\nVALKEY_HOST_PORT=16379\n")

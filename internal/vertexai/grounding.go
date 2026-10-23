@@ -6,7 +6,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
@@ -63,7 +63,7 @@ func (s *nativeSearch) calls() int {
 	return calls
 }
 
-func applyNativeGrounding(req *cliproxy.CompletionRequest, result *cliproxy.CompletionResult, search nativeSearch, completionErr error) error {
+func applyNativeGrounding(req *ai.CompletionRequest, result *ai.CompletionResult, search nativeSearch, completionErr error) error {
 	if !req.AllowWebSearch && !req.RequireWebSearch {
 		return completionErr
 	}
@@ -86,15 +86,15 @@ func applyNativeGrounding(req *cliproxy.CompletionRequest, result *cliproxy.Comp
 	return nil
 }
 
-func nativeCitations(metadata *genai.GroundingMetadata) cliproxy.CitationMetadata {
-	sources := make([]cliproxy.Citation, 0, len(metadata.GroundingChunks))
+func nativeCitations(metadata *genai.GroundingMetadata) ai.CitationMetadata {
+	sources := make([]ai.Citation, 0, len(metadata.GroundingChunks))
 
 	for _, chunk := range metadata.GroundingChunks {
 		if chunk == nil || chunk.Web == nil {
 			continue
 		}
 
-		sources = append(sources, cliproxy.Citation{
+		sources = append(sources, ai.Citation{
 			Title: strings.TrimSpace(chunk.Web.Title),
 			URL:   strings.TrimSpace(chunk.Web.URI),
 		})
@@ -103,5 +103,5 @@ func nativeCitations(metadata *genai.GroundingMetadata) cliproxy.CitationMetadat
 	// 공급자 HTML·검색어 본문은 전달하지 않고 기존 HTTPS 출처 정규화 계약만 재사용한다.
 	result := (websearch.Result{Sources: sources}).Normalized()
 
-	return cliproxy.CitationMetadata(result.Sources)
+	return ai.CitationMetadata(result.Sources)
 }

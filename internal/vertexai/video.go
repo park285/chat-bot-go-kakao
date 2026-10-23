@@ -12,7 +12,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
@@ -44,7 +44,7 @@ func (c *Client) SupportsAgenticVideo(model string) bool {
 // 재생 구간이 있으면 그 구간만 세므로 구간 길이가 된다. 공급자는 영상 끝을 넘는 끝 시각을 영상 끝으로 자르고,
 // 영상 길이를 넘는 시작 시각은 0 tokens로 세어 ErrInvalidResponse가 된다(2026-10-21 Vertex 실측).
 // 같은 영상은 한 번만 센다. 하나라도 실패하면 오류를 돌려주며 일부 추정값으로 대체하지 않는다.
-func (c *Client) EstimateVideoDurations(ctx context.Context, req *cliproxy.CompletionRequest) ([]time.Duration, error) {
+func (c *Client) EstimateVideoDurations(ctx context.Context, req *ai.CompletionRequest) ([]time.Duration, error) {
 	if c == nil || c.models == nil {
 		return nil, errors.New("vertex ai client is not configured")
 	}
@@ -128,7 +128,7 @@ func distinctVideoURLs(rawURLs []string) (canonical, unique []string, err error)
 // countStaticVideoTokens는 생성 요청과 같은 영상 해상도·재생 구간으로 영상 part 하나의 static 토큰 수를 센다.
 // 처리 방식 필드는 생략해 Vertex v1에서도 받는 기본(static) 처리로 센다.
 // SDK CountTokens가 HTTPOptions.Headers를 채워 넣으므로 동시 호출마다 옵션 객체를 새로 만든다.
-func (c *Client) countStaticVideoTokens(ctx context.Context, model, url string, clip cliproxy.VideoClip, disableRetries bool) (int, error) {
+func (c *Client) countStaticVideoTokens(ctx context.Context, model, url string, clip ai.VideoClip, disableRetries bool) (int, error) {
 	part := &genai.Part{FileData: &genai.FileData{FileURI: url, MIMEType: "video/mp4"}}
 
 	if !clip.IsZero() {

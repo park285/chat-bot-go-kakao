@@ -7,11 +7,11 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contextmessages"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 const MaxPreGenerationCompactionPasses = 3
@@ -21,9 +21,9 @@ func (e Engine) prepareQuestionMessagesForGeneration(
 	meta *types.MessageContext,
 	promptText string,
 	commandKind parse.CommandKind,
-	req *cliproxy.CompletionRequest,
-	pinnedContext []cliproxy.Message,
-) ([]cliproxy.Message, error) {
+	req *ai.CompletionRequest,
+	pinnedContext []ai.Message,
+) ([]ai.Message, error) {
 	if req == nil {
 		return nil, errors.New("completion request is nil")
 	}
@@ -63,7 +63,7 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 	ctx context.Context,
 	meta *types.MessageContext,
 	commandKind parse.CommandKind,
-	req *cliproxy.CompletionRequest,
+	req *ai.CompletionRequest,
 ) (bool, error) {
 	counter := e.inputTokenCounter()
 	if counter == nil {
@@ -128,7 +128,7 @@ func (e Engine) finishInputTokenPreflightError(
 ) (bool, error) {
 	e.observeInputTokenPreflight(err)
 
-	if !requireCount && errors.Is(err, cliproxy.ErrInputTokenCountUnsupported) {
+	if !requireCount && errors.Is(err, ai.ErrInputTokenCountUnsupported) {
 		e.logInputTokenCountOutcome(ctx, meta, commandKind, "input_tokens_preflight_skipped", startedAt, err)
 
 		return false, nil
@@ -163,8 +163,8 @@ func (e Engine) fillMissingInputTokens(
 	ctx context.Context,
 	meta *types.MessageContext,
 	commandKind parse.CommandKind,
-	req *cliproxy.CompletionRequest,
-	answer *cliproxy.CompletionResult,
+	req *ai.CompletionRequest,
+	answer *ai.CompletionResult,
 ) {
 	if answer == nil || answer.Usage.InputTokens > 0 {
 		return
@@ -181,7 +181,7 @@ func (e Engine) fillMissingInputTokens(
 	if err != nil {
 		stage := "input_tokens_fallback_count_failed"
 
-		if errors.Is(err, cliproxy.ErrInputTokenCountUnsupported) {
+		if errors.Is(err, ai.ErrInputTokenCountUnsupported) {
 			stage = "input_tokens_fallback_count_skipped"
 		}
 

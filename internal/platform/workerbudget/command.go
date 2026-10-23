@@ -39,7 +39,7 @@ type ImageTimeoutBudget struct {
 // 덧셈이 time.Duration으로 표현되지 않으면 포화시키지 않고 오류를 반환한다.
 func CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout, groundingTimeout time.Duration) (AskTimeoutBudget, error) {
 	if streamTimeout <= 0 {
-		return AskTimeoutBudget{}, fmt.Errorf("CLIPROXY_STREAM_TIMEOUT must be positive: %s", streamTimeout)
+		return AskTimeoutBudget{}, fmt.Errorf("AI_STREAM_TIMEOUT must be positive: %s", streamTimeout)
 	}
 
 	if cleanupTimeout <= 0 {
@@ -52,7 +52,7 @@ func CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout, groundingTimeout t
 
 	if streamTimeout > maxDuration-cleanupTimeout || groundingTimeout > maxDuration-cleanupTimeout-streamTimeout {
 		return AskTimeoutBudget{}, fmt.Errorf(
-			"command ask timeout budget overflows time.Duration: CLIPROXY_STREAM_TIMEOUT=%s command.cleanup_timeout_ms=%s WEB_SEARCH_GROUNDING_TIMEOUT=%s",
+			"command ask timeout budget overflows time.Duration: AI_STREAM_TIMEOUT=%s command.cleanup_timeout_ms=%s WEB_SEARCH_GROUNDING_TIMEOUT=%s",
 			streamTimeout,
 			cleanupTimeout,
 			groundingTimeout,
@@ -87,7 +87,7 @@ func ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout, groundingTime
 
 	if budget.GroundingTimeout > 0 {
 		return fmt.Errorf(
-			"command.ask_timeout_ms must be >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms + WEB_SEARCH_GROUNDING_TIMEOUT; actual=%d required=%d (CLIPROXY_STREAM_TIMEOUT=%d + command.cleanup_timeout_ms=%d + WEB_SEARCH_GROUNDING_TIMEOUT=%d)",
+			"command.ask_timeout_ms must be >= AI_STREAM_TIMEOUT + command.cleanup_timeout_ms + WEB_SEARCH_GROUNDING_TIMEOUT; actual=%d required=%d (AI_STREAM_TIMEOUT=%d + command.cleanup_timeout_ms=%d + WEB_SEARCH_GROUNDING_TIMEOUT=%d)",
 			millisecondsCeil64(askTimeout),
 			millisecondsCeil64(budget.Minimum),
 			millisecondsCeil64(budget.StreamTimeout),
@@ -97,7 +97,7 @@ func ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout, groundingTime
 	}
 
 	return fmt.Errorf(
-		"command.ask_timeout_ms must be >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms; actual=%d required=%d (CLIPROXY_STREAM_TIMEOUT=%d + command.cleanup_timeout_ms=%d)",
+		"command.ask_timeout_ms must be >= AI_STREAM_TIMEOUT + command.cleanup_timeout_ms; actual=%d required=%d (AI_STREAM_TIMEOUT=%d + command.cleanup_timeout_ms=%d)",
 		millisecondsCeil64(askTimeout),
 		millisecondsCeil64(budget.Minimum),
 		millisecondsCeil64(budget.StreamTimeout),

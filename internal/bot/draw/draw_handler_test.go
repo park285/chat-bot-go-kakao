@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -275,7 +275,7 @@ func (h *drawHandlerHarness) handleGuardFailure(ctx context.Context, _ *types.Me
 	h.sendReplyWithPolicy(ctx, nil, "safety_blocked", types.ReplyPolicy{})
 }
 
-func (h *drawHandlerHarness) finalizeAnswer(_ context.Context, _ *types.MessageContext, promptText, answer string, _ cliproxy.TokenUsage, _ string) bool {
+func (h *drawHandlerHarness) finalizeAnswer(_ context.Context, _ *types.MessageContext, promptText, answer string, _ ai.TokenUsage, _ string) bool {
 	h.mu.Lock()
 
 	h.finalized = append(h.finalized, drawFinalizedAnswer{prompt: promptText, answer: answer})

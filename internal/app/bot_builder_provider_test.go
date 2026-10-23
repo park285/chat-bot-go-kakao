@@ -16,7 +16,7 @@ func TestBuildChatGeneratorSelectsClaudeWithStructuredOutputs(t *testing.T) {
 		ChatProvider:    config.ChatProviderAnthropic,
 		AnthropicAPIKey: "test-key",
 		AnthropicEffort: "high",
-		CLIProxyModel:   "claude-opus-5-5",
+		ChatModel:       "claude-opus-5-5",
 	}}
 
 	got, err := buildChatGeneratorWithVertexFactory(t.Context(), in, nil, nil)
@@ -37,8 +37,8 @@ func TestBuildChatGeneratorRejectsClaudeWithoutKey(t *testing.T) {
 	t.Parallel()
 
 	in := &botBuildInput{Cfg: &config.Config{
-		ChatProvider:  config.ChatProviderAnthropic,
-		CLIProxyModel: "claude-opus-5-5",
+		ChatProvider: config.ChatProviderAnthropic,
+		ChatModel:    "claude-opus-5-5",
 	}}
 
 	if _, err := buildChatGeneratorWithVertexFactory(t.Context(), in, nil, nil); err == nil || !strings.Contains(err.Error(), "claude api key is required") {
@@ -53,7 +53,7 @@ func TestBuildChatGeneratorSelectsGeminiAPIWithStructuredOutputs(t *testing.T) {
 		ChatProvider:        config.ChatProviderGemini,
 		GeminiAPIKey:        "test-key",
 		GeminiThinkingLevel: "low",
-		CLIProxyModel:       "gemini-4-argon",
+		ChatModel:           "gemini-4-argon",
 	}}
 
 	got, err := buildChatGeneratorWithVertexFactory(t.Context(), in, nil, nil)

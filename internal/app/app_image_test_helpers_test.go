@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw/imagecreator"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-func newCLIProxyImageGenerationServerWithCheck(t *testing.T, check func(*testing.T, map[string]any)) *httptest.Server {
+func newOpenAIImageGenerationServerWithCheck(t *testing.T, check func(*testing.T, map[string]any)) *httptest.Server {
 	t.Helper()
 
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +42,7 @@ func newCLIProxyImageGenerationServerWithCheck(t *testing.T, check func(*testing
 			check(t, body)
 		}
 
-		writeCLIProxyImageSSE(t, w, appTestImageModel, "aGVsbG8=")
+		writeOpenAIImageSSE(t, w, appTestImageModel, "aGVsbG8=")
 	}))
 }
 
@@ -57,33 +57,32 @@ func isImageGroundingRequest(body map[string]any) bool {
 	return ok && tool["type"] == "web_search"
 }
 
-func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *cliproxy.Client) {
+func newOpenAIImageRuntimeTestSetup(serverURL string) (*config.Config, *openaicompat.Client) {
 	cfg := &config.Config{
-		CLIProxyBaseURL:               serverURL,
-		CLIProxyAPIKey:                "proxy-key",
-		CLIProxyModel:                 appTestImageModel,
-		CLIProxyTimeout:               time.Second,
-		CLIProxyDialTimeout:           time.Second,
-		CLIProxyResponseHeaderTimeout: time.Second,
-		CLIProxyIdleConnTimeout:       90 * time.Second,
-		CLIProxyMaxIdleConns:          10,
-		CLIProxyMaxIdleConnsPerHost:   10,
-		CLIProxyBreakerEnabled:        false,
-		DrawEnabled:                   true,
-		ImageGenerationModel:          appTestImageModel,
-		ImageEditModel:                config.DefaultImageEditModel,
-		ImageGenerationSize:           appTestImageSize,
-		ImageGenerationQuality:        appTestImageQuality,
-		ImageGenerationModeration:     appTestImageModeration,
-		ImageGenerationGrounding:      config.DefaultImageGenerationGrounding,
-		ImageGroundingTimeout:         time.Second,
-		ImageGroundingHeaderTimeout:   time.Second,
+		OpenAIAPIKey:                "proxy-key",
+		ChatModel:                   appTestImageModel,
+		AITimeout:                   time.Second,
+		AIDialTimeout:               time.Second,
+		AIResponseHeaderTimeout:     time.Second,
+		AIIdleConnTimeout:           90 * time.Second,
+		AIMaxIdleConns:              10,
+		AIMaxIdleConnsPerHost:       10,
+		AIBreakerEnabled:            false,
+		DrawEnabled:                 true,
+		ImageGenerationModel:        appTestImageModel,
+		ImageEditModel:              config.DefaultImageEditModel,
+		ImageGenerationSize:         appTestImageSize,
+		ImageGenerationQuality:      appTestImageQuality,
+		ImageGenerationModeration:   appTestImageModeration,
+		ImageGenerationGrounding:    config.DefaultImageGenerationGrounding,
+		ImageGroundingTimeout:       time.Second,
+		ImageGroundingHeaderTimeout: time.Second,
 	}
 
-	return cfg, newCLIProxyImageRuntimeTestClient(cfg)
+	return cfg, newOpenAIImageRuntimeTestClient(cfg, serverURL)
 }
 
-func newTestCLIProxyImageCreator(client *cliproxy.Client) *imagecreator.Creator {
+func newTestOpenAIImageCreator(client *openaicompat.Client) *imagecreator.Creator {
 	return imagecreator.New(imagecreator.Config{
 		Client:          client,
 		GroundingClient: client,
@@ -96,27 +95,27 @@ func newTestCLIProxyImageCreator(client *cliproxy.Client) *imagecreator.Creator 
 	})
 }
 
-func newCLIProxyImageRuntimeTestClient(cfg *config.Config) *cliproxy.Client {
-	return cliproxy.NewClient(
-		cfg.CLIProxyBaseURL,
-		cfg.CLIProxyAPIKey,
-		cfg.CLIProxyModel,
-		cfg.CLIProxyReasoningEffort,
-		cfg.CLIProxyTemperature,
-		&cliproxy.ClientOptions{
-			Timeout:               cfg.CLIProxyTimeout,
-			DialTimeout:           cfg.CLIProxyDialTimeout,
-			ResponseHeaderTimeout: cfg.CLIProxyResponseHeaderTimeout,
-			IdleConnTimeout:       cfg.CLIProxyIdleConnTimeout,
-			MaxIdleConns:          cfg.CLIProxyMaxIdleConns,
-			MaxIdleConnsPerHost:   cfg.CLIProxyMaxIdleConnsPerHost,
-			BreakerEnabled:        cfg.CLIProxyBreakerEnabled,
-			Provider:              cfg.CLIProxyProvider,
+func newOpenAIImageRuntimeTestClient(cfg *config.Config, serverURL string) *openaicompat.Client {
+	return openaicompat.NewClient(
+		serverURL,
+		cfg.OpenAIAPIKey,
+		cfg.ChatModel,
+		cfg.ChatReasoningEffort,
+		cfg.ChatTemperature,
+		&openaicompat.ClientOptions{
+			Timeout:               cfg.AITimeout,
+			DialTimeout:           cfg.AIDialTimeout,
+			ResponseHeaderTimeout: cfg.AIResponseHeaderTimeout,
+			IdleConnTimeout:       cfg.AIIdleConnTimeout,
+			MaxIdleConns:          cfg.AIMaxIdleConns,
+			MaxIdleConnsPerHost:   cfg.AIMaxIdleConnsPerHost,
+			BreakerEnabled:        cfg.AIBreakerEnabled,
+			Provider:              "openai_responses",
 		},
 	)
 }
 
-func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, action, quality string) {
+func assertOpenAIImageRequestSettings(t *testing.T, body map[string]any, action, quality string) {
 	t.Helper()
 
 	if got := body["model"]; got != appTestImageModel {
@@ -163,7 +162,7 @@ func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, actio
 	}
 }
 
-func newCLIProxyImageEditServer(t *testing.T, expectedEdit string) *httptest.Server {
+func newOpenAIImageEditServer(t *testing.T, expectedEdit string) *httptest.Server {
 	t.Helper()
 
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -253,12 +252,12 @@ func singleObjectFromArray(t *testing.T, raw any, field, want string) map[string
 const testDrawSafely = "draw safely"
 
 const (
-	appTestCLIProxyImageData = "hello"
-	appTestPNGMediaType      = "image/png"
-	appTestImageModel        = "gpt-test"
-	appTestImageSize         = "1024x1536"
-	appTestImageQuality      = "high"
-	appTestImageModeration   = "low"
+	appTestOpenAIImageData = "hello"
+	appTestPNGMediaType    = "image/png"
+	appTestImageModel      = "gpt-test"
+	appTestImageSize       = "1024x1536"
+	appTestImageQuality    = "high"
+	appTestImageModeration = "low"
 )
 
 func decodeJSONRequestBody(t *testing.T, r *http.Request) map[string]any {
@@ -279,7 +278,7 @@ func decodeJSONRequestBody(t *testing.T, r *http.Request) map[string]any {
 	return body
 }
 
-func writeCLIProxyImageSSE(t *testing.T, w http.ResponseWriter, model, imageB64 string) {
+func writeOpenAIImageSSE(t *testing.T, w http.ResponseWriter, model, imageB64 string) {
 	t.Helper()
 
 	w.Header().Set("Content-Type", "text/event-stream")

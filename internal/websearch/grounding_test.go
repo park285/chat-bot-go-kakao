@@ -3,7 +3,7 @@ package websearch
 import (
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 func TestResultNormalizedKeepsHTTPSUniqueBounded(t *testing.T) {
@@ -12,7 +12,7 @@ func TestResultNormalizedKeepsHTTPSUniqueBounded(t *testing.T) {
 	result := Result{
 		Brief:          "  근거  ",
 		SearchRequests: 2,
-		Sources: []cliproxy.Citation{
+		Sources: []ai.Citation{
 			{Title: "a", URL: "https://a.example/1"},
 			{Title: "dup", URL: "HTTPS://a.example/1"},
 			{Title: "http", URL: "http://insecure.example"},

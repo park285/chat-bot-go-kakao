@@ -10,7 +10,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 	"github.com/valkey-io/valkey-go"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 var (
@@ -67,7 +67,7 @@ func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (Sess
 }
 
 // AppendTurnPairIdempotent는 durable message identity로 일반 세션 append를 멱등 처리한다.
-func (s *Store) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+func (s *Store) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	idempotencyKey = strings.TrimSpace(idempotencyKey)
 	if idempotencyKey == "" {
 		return errIdempotencyKeyRequired
@@ -80,7 +80,7 @@ func (s *Store) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, 
 	return nil
 }
 
-func (s *Store) appendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+func (s *Store) appendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	if s == nil {
 		return fmt.Errorf("append turn pair client: %w", errStoreUnavailable)
 	}
@@ -102,7 +102,7 @@ func (s *Store) appendTurnPair(ctx context.Context, roomID, threadID, userID, pr
 }
 
 // AppendTurnPairManagedIdempotent는 durable message identity로 관리형 세션 append를 멱등 처리한다.
-func (s *Store) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+func (s *Store) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	idempotencyKey = strings.TrimSpace(idempotencyKey)
 	if idempotencyKey == "" {
 		return errIdempotencyKeyRequired
@@ -115,7 +115,7 @@ func (s *Store) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, 
 	return nil
 }
 
-func (s *Store) appendTurnPairManaged(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+func (s *Store) appendTurnPairManaged(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	if s == nil {
 		return fmt.Errorf("append managed turn pair client: %w", errStoreUnavailable)
 	}

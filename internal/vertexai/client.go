@@ -10,7 +10,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
@@ -24,7 +24,7 @@ const (
 	// Gemini API 키가 SDK env(GOOGLE_GEMINI_BASE_URL)로 다른 호스트에 전송되지 않도록 공식 endpoint를 고정한다.
 	geminiAPIBaseURL = "https://generativelanguage.googleapis.com/"
 	providerVertex   = "vertex"
-	// Gemini API 직접 호출의 분석 공급자 이름은 같은 API를 쓰는 CLIProxy 경로와 같은 gemini_api다.
+	// Gemini API 직접 호출의 분석 공급자 이름은 기존 집계 계약인 gemini_api를 유지한다.
 	// Iris Console gateway는 허용 목록에 없는 이름이 섞인 집계 응답 전체를 거부한다.
 	providerGemini = "gemini_api"
 )
@@ -68,8 +68,8 @@ type Client struct {
 }
 
 var _ interface {
-	Complete(context.Context, *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
-	CountInputTokens(context.Context, *cliproxy.CompletionRequest) (int, error)
+	Complete(context.Context, *ai.CompletionRequest) (ai.CompletionResult, error)
+	CountInputTokens(context.Context, *ai.CompletionRequest) (int, error)
 } = (*Client)(nil)
 
 func NewClient(ctx context.Context, cfg Config) (*Client, error) {

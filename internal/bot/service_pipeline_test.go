@@ -11,9 +11,9 @@ import (
 	"github.com/park285/iris-client-go/v3/webhook"
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -34,11 +34,11 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 		t.Fatalf("generator calls/input = %d/%d", generator.calls, len(generator.input.Messages))
 	}
 
-	wantPrefix := []cliproxy.Message{
-		{Role: cliproxy.MessageRoleSystem, Content: "test system instruction\nstructured system"},
-		{Role: cliproxy.MessageRoleDeveloper, Content: testBaseDeveloperPrompt},
-		{Role: cliproxy.MessageRoleDeveloper, Content: "final output rules", CacheBreakpoint: true},
-		{Role: cliproxy.MessageRoleDeveloper, Content: "역할: structured test bot identity", CacheBreakpoint: true},
+	wantPrefix := []ai.Message{
+		{Role: ai.MessageRoleSystem, Content: "test system instruction\nstructured system"},
+		{Role: ai.MessageRoleDeveloper, Content: testBaseDeveloperPrompt},
+		{Role: ai.MessageRoleDeveloper, Content: "final output rules", CacheBreakpoint: true},
+		{Role: ai.MessageRoleDeveloper, Content: "역할: structured test bot identity", CacheBreakpoint: true},
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
 	assertNativeWebSearchContextPlacement(t, generator.input.Messages)
@@ -57,26 +57,26 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 	assertSingleReply(t, replier.messages, testActionAnswer)
 }
 
-func assertNativeWebSearchContextPlacement(t *testing.T, msgs []cliproxy.Message) {
+func assertNativeWebSearchContextPlacement(t *testing.T, msgs []ai.Message) {
 	t.Helper()
 
 	for _, msg := range msgs {
-		if msg.Role == cliproxy.MessageRoleDeveloper && strings.HasPrefix(msg.Content, "TRUSTED_WEB_SEARCH_STATUS\n") {
+		if msg.Role == ai.MessageRoleDeveloper && strings.HasPrefix(msg.Content, "TRUSTED_WEB_SEARCH_STATUS\n") {
 			t.Fatal("legacy trusted web search status developer message present")
 		}
 	}
 
-	if timeContext := msgs[len(msgs)-2]; timeContext.Role != cliproxy.MessageRoleUser ||
+	if timeContext := msgs[len(msgs)-2]; timeContext.Role != ai.MessageRoleUser ||
 		timeContext.Content != "structured current time 2026-03-14 18:11" {
 		t.Fatalf("time-context message = %#v, want user message %q", timeContext, "structured current time 2026-03-14 18:11")
 	}
 
-	if finalPrompt := msgs[len(msgs)-1]; finalPrompt.Role != cliproxy.MessageRoleUser {
+	if finalPrompt := msgs[len(msgs)-1]; finalPrompt.Role != ai.MessageRoleUser {
 		t.Fatalf("final message = %#v, want user prompt", finalPrompt)
 	}
 }
 
-func assertInstructionOrderingValid(t *testing.T, msgs []cliproxy.Message) {
+func assertInstructionOrderingValid(t *testing.T, msgs []ai.Message) {
 	t.Helper()
 
 	canonical := make([]sharedllm.Message, len(msgs))
@@ -108,7 +108,7 @@ func TestServiceGeneratorUsesDetachedContext(t *testing.T) {
 func TestServiceFinalizeAnswerPassesUsageToSessionStore(t *testing.T) {
 	t.Parallel()
 
-	usage := cliproxy.TokenUsage{
+	usage := ai.TokenUsage{
 		InputTokens:     321,
 		OutputTokens:    45,
 		TotalTokens:     366,

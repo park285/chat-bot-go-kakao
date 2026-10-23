@@ -218,51 +218,13 @@ require_migration_database_endpoint() {
   CHATBOTGO_VALIDATED_MIGRATION_URL="$migration_url"
 }
 
-require_cliproxy_ready() {
-  local api_key base_url models_url provider
-
-  base_url="$(read_env_assignment_from_files CLIPROXY_BASE_URL "$@" || true)"
-  base_url="$(trim_env_whitespace "$base_url")"
-  [[ -n "$base_url" ]] || { echo "[chatbotgo-redeploy] effective env CLIPROXY_BASE_URL is required" >&2; exit 1; }
-  api_key="$(read_effective_secret_from_files CLIPROXY_API_KEY "$@" || true)"
-  [[ -n "$api_key" ]] || { echo "[chatbotgo-redeploy] effective env CLIPROXY_API_KEY or CLIPROXY_API_KEY_FILE is required" >&2; exit 1; }
-  provider="$(read_env_assignment_from_files CLIPROXY_PROVIDER "$@" || true)"
-  provider="$(trim_env_whitespace "$provider")"
-  provider="${provider,,}"
-
-  case "$base_url" in
-    http://*|https://*) ;;
-    *) echo "[chatbotgo-redeploy] effective env CLIPROXY_BASE_URL must use http or https" >&2; exit 1 ;;
-  esac
-
-  models_url="${base_url%/}"
-  case "$provider" in
-    google_chat_completions)
-      models_url="${models_url}/models"
-      ;;
-    ""|auto|openai_responses|moonshot_chat_completions|deepseek_chat_completions)
-      [[ "$models_url" == */v1 ]] || models_url="${models_url}/v1"
-      models_url="${models_url}/models"
-      ;;
-    *)
-      echo "[chatbotgo-redeploy] effective env CLIPROXY_PROVIDER is unsupported: ${provider}" >&2
-      exit 1
-      ;;
-  esac
-
-  if ! printf 'Authorization: Bearer %s\n' "$api_key" | curl --proto '=http,https' --header @- --fail --silent --connect-timeout 2 --max-time 5 --output /dev/null "$models_url"; then
-    echo "[chatbotgo-redeploy] CLIProxy authenticated readiness probe failed; refusing to mutate the running stack" >&2
-    exit 1
-  fi
-
-  echo "[chatbotgo-redeploy] CLIProxy authenticated readiness preflight ok"
-}
-
 # 호스트에서 파일 존재를 검사하는 preflight 경로다. 컨테이너 안에서 같은 파일을 가리키는
 # deploy/compose/chatbotgo.yml의 CHATBOTGO_METRICS_AUTH_TOKEN_FILE 기본값(/run/chatbotgo/...)과 값이 다르다.
 CHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT="/etc/stack-secrets/chatbotgo/certs/metrics-auth-token"
 CHATBOTGO_CONTAINER_CERTS_DIR="/run/chatbotgo/certs"
 CHATBOTGO_HOST_CERTS_DIR="/etc/stack-secrets/chatbotgo/certs"
+CHATBOTGO_CONTAINER_SECRETS_DIR="/run/chatbotgo/secrets"
+CHATBOTGO_HOST_SECRETS_DIR="/etc/stack-secrets/chatbotgo/secrets"
 CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR="/run/chatbotgo/migrator"
 CHATBOTGO_HOST_MIGRATOR_SECRETS_DIR="/etc/stack-secrets/chatbotgo/migrator"
 # 이 값은 source 이후 chatbotgo-redeploy.sh가 마이그레이션 컨테이너에 명시적으로 전달한다.
@@ -378,6 +340,12 @@ resolve_host_secret_file_path() {
     "$CHATBOTGO_CONTAINER_CERTS_DIR"/*)
       printf '%s/%s\n' "$CHATBOTGO_HOST_CERTS_DIR" "${path#"$CHATBOTGO_CONTAINER_CERTS_DIR"/}"
       ;;
+    "$CHATBOTGO_CONTAINER_SECRETS_DIR")
+      printf '%s\n' "$CHATBOTGO_HOST_SECRETS_DIR"
+      ;;
+    "$CHATBOTGO_CONTAINER_SECRETS_DIR"/*)
+      printf '%s/%s\n' "$CHATBOTGO_HOST_SECRETS_DIR" "${path#"$CHATBOTGO_CONTAINER_SECRETS_DIR"/}"
+      ;;
     *)
       printf '%s\n' "$path"
       ;;
@@ -403,24 +371,6 @@ trim_env_whitespace() {
   value="${value#"${value%%[![:space:]]*}"}"
   value="${value%"${value##*[![:space:]]}"}"
   printf '%s\n' "$value"
-}
-
-read_effective_secret_from_files() {
-  local key="$1" path
-  shift
-
-  local value
-  value="$(read_env_assignment_from_files "$key" "$@" || true)"
-  value="$(trim_env_whitespace "$value")"
-  if [[ -n "$value" ]]; then
-    printf '%s\n' "$value"
-    return
-  fi
-
-  path="$(read_env_assignment_from_files "${key}_FILE" "$@" || true)"
-  [[ -n "$path" ]] || return 1
-  path="$(resolve_host_secret_file_path "$path")"
-  read_validated_secret_file "$key" "$path"
 }
 
 read_validated_secret_file() {

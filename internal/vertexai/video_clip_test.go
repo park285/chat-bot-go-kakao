@@ -6,7 +6,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 // 구간은 길이 추정·사전 집계·생성의 영상 part에 같은 offset으로 실려야 집계와 실제 입력이 같다.
@@ -14,7 +14,7 @@ import (
 func TestVideoClipReachesEveryProviderOperation(t *testing.T) {
 	t.Parallel()
 
-	clip := cliproxy.VideoClip{Start: 140 * time.Minute, End: 155 * time.Minute}
+	clip := ai.VideoClip{Start: 140 * time.Minute, End: 155 * time.Minute}
 
 	for _, tc := range []struct {
 		name     string
@@ -33,7 +33,7 @@ func TestVideoClipReachesEveryProviderOperation(t *testing.T) {
 
 			client.provider, client.countContentsOnly = tc.provider, tc.provider == providerGemini
 
-			req := mixedVideoRequest(cliproxy.VideoProcessingStatic)
+			req := mixedVideoRequest(ai.VideoProcessingStatic)
 
 			req.InputVideoClip = clip
 			req.DisableRetries = true
@@ -90,17 +90,17 @@ func wireVideoMetadata(request wireCapture) *genai.VideoMetadata {
 func TestVideoClipRejectsAmbiguousRequestsBeforeProvider(t *testing.T) {
 	t.Parallel()
 
-	static, agentic := cliproxy.VideoProcessingStatic, cliproxy.VideoProcessingAgentic
-	forward := cliproxy.VideoClip{Start: time.Minute, End: 2 * time.Minute}
+	static, agentic := ai.VideoProcessingStatic, ai.VideoProcessingAgentic
+	forward := ai.VideoClip{Start: time.Minute, End: 2 * time.Minute}
 
 	for _, tc := range []struct {
 		name       string
-		processing []cliproxy.VideoProcessing
-		clip       cliproxy.VideoClip
+		processing []ai.VideoProcessing
+		clip       ai.VideoClip
 	}{
-		{name: "two videos", processing: []cliproxy.VideoProcessing{static, static}, clip: forward},
-		{name: "agentic video", processing: []cliproxy.VideoProcessing{agentic}, clip: forward},
-		{name: "reversed range", processing: []cliproxy.VideoProcessing{static}, clip: cliproxy.VideoClip{Start: 2 * time.Minute, End: time.Minute}},
+		{name: "two videos", processing: []ai.VideoProcessing{static, static}, clip: forward},
+		{name: "agentic video", processing: []ai.VideoProcessing{agentic}, clip: forward},
+		{name: "reversed range", processing: []ai.VideoProcessing{static}, clip: ai.VideoClip{Start: 2 * time.Minute, End: time.Minute}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

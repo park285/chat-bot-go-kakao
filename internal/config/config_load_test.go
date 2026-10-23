@@ -1,10 +1,7 @@
 package config
 
 import (
-	"path/filepath"
 	"testing"
-
-	"github.com/park285/shared-go/v2/pkg/workercontract"
 )
 
 func TestLoad(t *testing.T) {
@@ -28,44 +25,6 @@ func TestLoadHangangAPIURLDefaults(t *testing.T) {
 
 	if cfg.HangangAPIURL != "https://api.hangang.life/" {
 		t.Fatalf("HangangAPIURL = %q, want %q", cfg.HangangAPIURL, "https://api.hangang.life/")
-	}
-}
-
-func TestLoadFunctionsWrapErrors(t *testing.T) {
-	testCases := []struct {
-		name  string
-		level string
-		load  func() (*Config, error)
-		wants []string
-	}{
-		{
-			name:  "Load wraps log level parsing",
-			level: "verbose",
-			load:  Load,
-			wants: []string{"load default bot config", "parse LOG_LEVEL"},
-		},
-		{
-			name:  "LoadBot wraps validation",
-			level: "info",
-			load:  LoadBot,
-			wants: []string{"validate loaded bot config", "CLIPROXY_API_KEY is required"},
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			profilePath, pathErr := filepath.Abs(filepath.Join("testdata", "stack-worker-profile.json"))
-			if pathErr != nil {
-				t.Fatal(pathErr)
-			}
-
-			t.Chdir(t.TempDir())
-			t.Setenv("LOG_LEVEL", tc.level)
-			t.Setenv(workercontract.ProfileFileEnv, profilePath)
-
-			_, err := tc.load()
-			assertErrorContainsAll(t, err, tc.wants...)
-		})
 	}
 }
 

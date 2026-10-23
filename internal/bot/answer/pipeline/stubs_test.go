@@ -8,10 +8,10 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -32,8 +32,8 @@ type stubRuntime struct {
 	logStages           []string
 	prepareOutput       contracts.AnswerOutput
 	prepareOutputErr    error
-	preparedCompletion  cliproxy.CompletionResult
-	responseFormat      *cliproxy.ResponseFormat
+	preparedCompletion  ai.CompletionResult
+	responseFormat      *ai.ResponseFormat
 	cacheKey            string
 	promptComposer      contracts.PromptComposer
 	composerMetas       []*types.MessageContext
@@ -100,11 +100,11 @@ func (s *stubRuntime) NewDependencyContext(ctx context.Context) (context.Context
 	return ctx, func() {}
 }
 
-func (s *stubRuntime) StructuredResponseFormat(_ parse.CommandKind) *cliproxy.ResponseFormat {
+func (s *stubRuntime) StructuredResponseFormat(_ parse.CommandKind) *ai.ResponseFormat {
 	return s.responseFormat
 }
 
-func (s *stubRuntime) PrepareAnswerOutput(_ context.Context, _ *types.MessageContext, _ string, _ parse.CommandKind, completion cliproxy.CompletionResult) (contracts.AnswerOutput, error) {
+func (s *stubRuntime) PrepareAnswerOutput(_ context.Context, _ *types.MessageContext, _ string, _ parse.CommandKind, completion ai.CompletionResult) (contracts.AnswerOutput, error) {
 	s.preparedCompletion = completion
 
 	if s.prepareOutputErr != nil {
@@ -136,20 +136,20 @@ var _ contracts.Runtime = (*stubRuntime)(nil)
 
 type stubGenerator struct {
 	mu     sync.Mutex
-	result cliproxy.CompletionResult
+	result ai.CompletionResult
 	err    error
-	input  *cliproxy.CompletionRequest
-	inputs []*cliproxy.CompletionRequest
+	input  *ai.CompletionRequest
+	inputs []*ai.CompletionRequest
 }
 
-func (s *stubGenerator) Complete(_ context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+func (s *stubGenerator) Complete(_ context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if req != nil {
 		copied := *req
 
-		copied.Messages = append([]cliproxy.Message(nil), req.Messages...)
+		copied.Messages = append([]ai.Message(nil), req.Messages...)
 		s.input = &copied
 		s.inputs = append(s.inputs, &copied)
 	}
@@ -161,19 +161,19 @@ var _ contracts.Generator = (*stubGenerator)(nil)
 
 type stubCountingGenerator struct {
 	mu            sync.Mutex
-	result        cliproxy.CompletionResult
+	result        ai.CompletionResult
 	err           error
 	count         int
 	counts        []int
 	countErr      error
 	countCalls    int
 	completeCalls int
-	countRequests [][]cliproxy.Message
-	input         *cliproxy.CompletionRequest
-	inputs        []*cliproxy.CompletionRequest
+	countRequests [][]ai.Message
+	input         *ai.CompletionRequest
+	inputs        []*ai.CompletionRequest
 }
 
-func (s *stubCountingGenerator) Complete(_ context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+func (s *stubCountingGenerator) Complete(_ context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -182,7 +182,7 @@ func (s *stubCountingGenerator) Complete(_ context.Context, req *cliproxy.Comple
 	if req != nil {
 		copyReq := *req
 
-		copyReq.Messages = append([]cliproxy.Message(nil), req.Messages...)
+		copyReq.Messages = append([]ai.Message(nil), req.Messages...)
 		s.input = &copyReq
 		s.inputs = append(s.inputs, &copyReq)
 	}
@@ -190,14 +190,14 @@ func (s *stubCountingGenerator) Complete(_ context.Context, req *cliproxy.Comple
 	return s.result, s.err
 }
 
-func (s *stubCountingGenerator) CountInputTokens(_ context.Context, req *cliproxy.CompletionRequest) (int, error) {
+func (s *stubCountingGenerator) CountInputTokens(_ context.Context, req *ai.CompletionRequest) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.countCalls++
 
 	if req != nil {
-		s.countRequests = append(s.countRequests, append([]cliproxy.Message(nil), req.Messages...))
+		s.countRequests = append(s.countRequests, append([]ai.Message(nil), req.Messages...))
 	}
 
 	if len(s.counts) > 0 {
@@ -307,12 +307,12 @@ func (s *stubMetrics) ObserveWebSearchCalls(calls int) {
 var _ contracts.BotMetrics = (*stubMetrics)(nil)
 
 type stubComposer struct {
-	messages []cliproxy.Message
+	messages []ai.Message
 	err      error
 	causeErr error
 }
 
-func (s *stubComposer) Compose(_ session.Session, _ string) ([]cliproxy.Message, error) {
+func (s *stubComposer) Compose(_ session.Session, _ string) ([]ai.Message, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
@@ -321,10 +321,10 @@ func (s *stubComposer) Compose(_ session.Session, _ string) ([]cliproxy.Message,
 		return s.messages, nil
 	}
 
-	return []cliproxy.Message{
-		{Role: cliproxy.MessageRoleSystem, Content: "test invariant"},
-		{Role: cliproxy.MessageRoleDeveloper, Content: "test developer instruction"},
-		{Role: cliproxy.MessageRoleUser, Content: "test"},
+	return []ai.Message{
+		{Role: ai.MessageRoleSystem, Content: "test invariant"},
+		{Role: ai.MessageRoleDeveloper, Content: "test developer instruction"},
+		{Role: ai.MessageRoleUser, Content: "test"},
 	}, nil
 }
 

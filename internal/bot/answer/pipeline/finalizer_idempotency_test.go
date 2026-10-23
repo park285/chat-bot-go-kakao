@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 const (
@@ -104,7 +104,7 @@ type recordingIdempotentSessionStore struct {
 	lastIdempotencyKey string
 }
 
-func (s *recordingIdempotentSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+func (s *recordingIdempotentSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	s.lastIdempotencyKey = idempotencyKey
 
 	if err := s.AppendTurnPair(ctx, roomID, threadID, userID, prompt, answer, usage, model); err != nil {
@@ -114,7 +114,7 @@ func (s *recordingIdempotentSessionStore) AppendTurnPairIdempotent(ctx context.C
 	return nil
 }
 
-func (s *recordingIdempotentSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+func (s *recordingIdempotentSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	s.lastIdempotencyKey = idempotencyKey
 
 	if err := s.AppendTurnPairManaged(ctx, sessionID, roomID, userID, prompt, answer, usage, model); err != nil {

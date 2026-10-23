@@ -10,7 +10,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go"
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 const (
@@ -25,7 +25,7 @@ type generationRequest struct {
 	params anthropic.MessageNewParams
 }
 
-func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (generationRequest, error) {
+func (c *Client) buildGenerationRequest(req *ai.CompletionRequest) (generationRequest, error) {
 	if c == nil || c.messages == nil {
 		return generationRequest{}, errors.New("claude client is unavailable")
 	}
@@ -35,7 +35,7 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 	}
 
 	if len(req.InputVideoURLs) > 0 {
-		return generationRequest{}, cliproxy.ErrVideoInputUnsupported
+		return generationRequest{}, ai.ErrVideoInputUnsupported
 	}
 
 	system, messages, err := buildMessages(req.Messages, req.InputImages)
@@ -93,8 +93,8 @@ func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (genera
 }
 
 func buildMessages(
-	messages []cliproxy.Message,
-	images []cliproxy.ImageGenerationInputImage,
+	messages []ai.Message,
+	images []ai.ImageGenerationInputImage,
 ) ([]anthropic.TextBlockParam, []anthropic.MessageParam, error) {
 	canonical := make([]sharedllm.Message, len(messages))
 	for i, message := range messages {
@@ -130,13 +130,13 @@ func buildMessages(
 		}
 
 		switch strings.ToLower(strings.TrimSpace(message.Role)) {
-		case cliproxy.MessageRoleSystem:
+		case ai.MessageRoleSystem:
 			if system != nil {
 				return nil, nil, errors.New("multiple claude system prompts are not supported")
 			}
 
 			system = []anthropic.TextBlockParam{block}
-		case cliproxy.MessageRoleUser:
+		case ai.MessageRoleUser:
 			out = append(out, anthropic.NewUserMessage(anthropic.ContentBlockParamUnion{OfText: &block}))
 		case "assistant":
 			out = append(out, anthropic.NewAssistantMessage(anthropic.ContentBlockParamUnion{OfText: &block}))
@@ -164,7 +164,7 @@ func buildMessages(
 	return system, out, nil
 }
 
-func appendImages(messages []anthropic.MessageParam, images []cliproxy.ImageGenerationInputImage) error {
+func appendImages(messages []anthropic.MessageParam, images []ai.ImageGenerationInputImage) error {
 	if len(images) == 0 {
 		return nil
 	}

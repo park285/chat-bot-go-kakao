@@ -10,8 +10,8 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -48,7 +48,7 @@ type TaskQueue interface {
 }
 
 type Generator interface {
-	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
+	Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error)
 }
 
 type PromptGuard interface {

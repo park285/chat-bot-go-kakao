@@ -13,7 +13,7 @@ write_common_env_fixture() {
   local target="$1" tailscale_bind_ip="$2"
 
   printf 'TAILSCALE_BIND_IP=%s\n' "$tailscale_bind_ip" >"$target"
-  printf 'IRIS_PEER_IPV4=192.0.2.20\nIMAGE_QUOTA_DAILY=10\nCLIPROXY_BASE_URL=http://example.invalid/v1\nGOOGLE_CLOUD_PROJECT=test-project\n' >>"$target"
+  printf 'IRIS_PEER_IPV4=192.0.2.20\nIMAGE_QUOTA_DAILY=10\nGOOGLE_CLOUD_PROJECT=test-project\n' >>"$target"
   for key in POSTGRES_PASSWORD CHATBOT_DB_PASSWORD CHATBOT_DB_MIGRATOR_PASSWORD POSTGRES_EXPORTER_PASSWORD; do
     printf '%s=%s\n' "$key" 'contract-fixture-not-a-secret' >>"$target"
   done
@@ -46,7 +46,7 @@ rendered="$(CHATBOTGO_COMMON_ENV_FILE="$tmpdir/common.env" CHATBOTGO_UID=1234 CH
   fail "FQDN Iris alias did not render from the inventory override"
 
 if env -u CHATBOTGO_RUNTIME_IDENTITY CHATBOTGO_UID=0 CHATBOTGO_GID=0 TAILSCALE_BIND_IP=192.0.2.10 IRIS_PEER_IPV4=192.0.2.20 \
-  IMAGE_QUOTA_DAILY=10 CLIPROXY_BASE_URL=http://example.invalid/v1 GOOGLE_CLOUD_PROJECT=test-project \
+  IMAGE_QUOTA_DAILY=10 GOOGLE_CLOUD_PROJECT=test-project \
   docker compose --env-file "$tmpdir/common.env" -f "$compose" config >/dev/null 2>&1; then
   fail "legacy UID/GID variables bypassed the wrapper and rendered a root identity"
 fi

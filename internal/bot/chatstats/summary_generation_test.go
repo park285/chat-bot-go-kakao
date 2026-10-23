@@ -12,12 +12,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 type summaryRequestRecorder struct {
-	req    *cliproxy.CompletionRequest
+	req    *ai.CompletionRequest
 	result string
 }
 
@@ -40,7 +40,7 @@ func (g *summaryTestGuard) Check(req promptguard.CheckRequest) (promptguard.Eval
 	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
 }
 
-func (r *summaryRequestRecorder) Complete(_ context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+func (r *summaryRequestRecorder) Complete(_ context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error) {
 	r.req = req
 
 	result := r.result
@@ -48,7 +48,7 @@ func (r *summaryRequestRecorder) Complete(_ context.Context, req *cliproxy.Compl
 		result = "summary"
 	}
 
-	return cliproxy.CompletionResult{Text: result}, nil
+	return ai.CompletionResult{Text: result}, nil
 }
 
 func TestGenerateChatSummaryKeepsMessagesJSONInUserLayer(t *testing.T) {
@@ -92,7 +92,7 @@ chat_summary:
 	assert.Contains(t, recorder.req.Messages[2].Content, sentinel)
 }
 
-func countSummaryCacheBreakpoints(messages []cliproxy.Message) int {
+func countSummaryCacheBreakpoints(messages []ai.Message) int {
 	count := 0
 
 	for _, message := range messages {

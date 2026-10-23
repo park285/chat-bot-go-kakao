@@ -9,12 +9,12 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
-func (w Writer) Finalize(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) bool {
+func (w Writer) Finalize(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage ai.TokenUsage, model string) bool {
 	target := answerSideEffectTarget{
 		RoomID: meta.RoomID, UserID: meta.UserID, ActiveSessionID: meta.ActiveSessionID,
 		SessionThreadID: meta.SessionThreadKey(),
@@ -42,7 +42,7 @@ type answerSideEffectTarget struct {
 	IdempotencyKey  string
 }
 
-func (w Writer) finalizeForTarget(ctx context.Context, target answerSideEffectTarget, promptText, answer string, usage cliproxy.TokenUsage, model string) bool {
+func (w Writer) finalizeForTarget(ctx context.Context, target answerSideEffectTarget, promptText, answer string, usage ai.TokenUsage, model string) bool {
 	if target.IdempotencyKey == "" {
 		if w.metrics != nil {
 			w.metrics.ObserveBotSessionAppendFailure()
@@ -128,7 +128,7 @@ func (w Writer) CleanupStagedMarker(ctx context.Context, staged contracts.Staged
 	return nil
 }
 
-func (w Writer) appendSession(ctx context.Context, target answerSideEffectTarget, promptText, answer string, usage cliproxy.TokenUsage, model string) error {
+func (w Writer) appendSession(ctx context.Context, target answerSideEffectTarget, promptText, answer string, usage ai.TokenUsage, model string) error {
 	if target.IdempotencyKey == "" {
 		return errors.New("answer session idempotency key is required")
 	}

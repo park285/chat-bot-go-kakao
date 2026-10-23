@@ -3,13 +3,13 @@ package session
 import (
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
-func NormalizeTurnMessages(turns []Turn) []cliproxy.Message {
-	messages := make([]cliproxy.Message, 0, len(turns))
+func NormalizeTurnMessages(turns []Turn) []ai.Message {
+	messages := make([]ai.Message, 0, len(turns))
 	for _, turn := range turns {
 		if strings.TrimSpace(turn.Content) == "" {
 			continue
@@ -20,14 +20,14 @@ func NormalizeTurnMessages(turns []Turn) []cliproxy.Message {
 			role = string(memtypes.RoleUser)
 		}
 
-		messages = append(messages, cliproxy.Message{Role: role, Content: turn.Content})
+		messages = append(messages, ai.Message{Role: role, Content: turn.Content})
 	}
 
 	return messages
 }
 
-func ContextMessages(sess Session, label string) []cliproxy.Message {
-	var messages []cliproxy.Message
+func ContextMessages(sess Session, label string) []ai.Message {
+	var messages []ai.Message
 
 	if trimmed := strings.TrimSpace(sess.Summary); trimmed != "" {
 		msg := prompt.BuildUntrustedContextMessage(label, trimmed)

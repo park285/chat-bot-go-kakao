@@ -23,22 +23,22 @@ func TestApplyBotChatProviderEnvConfigLoadsAnthropicKeyFileWithoutDefaultModel(t
 	t.Setenv("ANTHROPIC_EFFORT", " HIGH ")
 	t.Setenv("ANTHROPIC_WORKSPACE_ID", " wrkspc_test ")
 	t.Setenv("CHAT_MODEL", "")
-	t.Setenv("CLIPROXY_API_KEY", "key")
+	t.Setenv(testOpenAIKeySetting, "key")
 
 	if err := applyBotChatProviderEnvConfig(cfg); err != nil {
 		t.Fatalf("applyBotChatProviderEnvConfig() error = %v", err)
 	}
 
-	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	if err := applyBotAIEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotAIEnvConfig() error = %v", err)
 	}
 
 	if cfg.ChatProvider != ChatProviderAnthropic || cfg.AnthropicAPIKey != testProviderAPIKey || cfg.AnthropicEffort != "high" || cfg.AnthropicWorkspaceID != "wrkspc_test" {
 		t.Fatalf("anthropic config = provider:%q key loaded:%t effort:%q workspace:%q", cfg.ChatProvider, cfg.AnthropicAPIKey == testProviderAPIKey, cfg.AnthropicEffort, cfg.AnthropicWorkspaceID)
 	}
 
-	if cfg.CLIProxyModel != "" {
-		t.Fatalf("CHAT_MODEL default = %q, want empty for anthropic", cfg.CLIProxyModel)
+	if cfg.ChatModel != "" {
+		t.Fatalf("CHAT_MODEL default = %q, want empty for anthropic", cfg.ChatModel)
 	}
 }
 
@@ -49,7 +49,7 @@ func TestValidateBotAnthropicRequiresKeyModelAndKnownEffort(t *testing.T) {
 
 	cfg.ChatProvider = ChatProviderAnthropic
 	cfg.AnthropicAPIKey = ""
-	cfg.CLIProxyModel = ""
+	cfg.ChatModel = ""
 	cfg.AnthropicEffort = "minimal"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
@@ -66,7 +66,7 @@ func TestValidateBotAnthropicAcceptsCompleteConfig(t *testing.T) {
 
 	cfg.ChatProvider = ChatProviderAnthropic
 	cfg.AnthropicAPIKey = testProviderAPIKey
-	cfg.CLIProxyModel = "claude-opus-5-5"
+	cfg.ChatModel = "claude-opus-5-5"
 	cfg.AnthropicEffort = "xhigh"
 	cfg.WebSearchMode = WebSearchModeNative
 
@@ -88,22 +88,22 @@ func TestApplyBotChatProviderEnvConfigLoadsGeminiKeyFileWithoutDefaultModel(t *t
 	t.Setenv("GEMINI_API_KEY_FILE", keyFile)
 	t.Setenv("GEMINI_THINKING_LEVEL", " HIGH ")
 	t.Setenv("CHAT_MODEL", "")
-	t.Setenv("CLIPROXY_API_KEY", "key")
+	t.Setenv(testOpenAIKeySetting, "key")
 
 	if err := applyBotChatProviderEnvConfig(cfg); err != nil {
 		t.Fatalf("applyBotChatProviderEnvConfig() error = %v", err)
 	}
 
-	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	if err := applyBotAIEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotAIEnvConfig() error = %v", err)
 	}
 
 	if cfg.ChatProvider != ChatProviderGemini || cfg.GeminiAPIKey != testProviderAPIKey || cfg.GeminiThinkingLevel != "high" {
 		t.Fatalf("gemini config = provider:%q key loaded:%t thinking:%q", cfg.ChatProvider, cfg.GeminiAPIKey == testProviderAPIKey, cfg.GeminiThinkingLevel)
 	}
 
-	if cfg.CLIProxyModel != "" {
-		t.Fatalf("CHAT_MODEL default = %q, want empty for gemini", cfg.CLIProxyModel)
+	if cfg.ChatModel != "" {
+		t.Fatalf("CHAT_MODEL default = %q, want empty for gemini", cfg.ChatModel)
 	}
 }
 
@@ -114,7 +114,7 @@ func TestValidateBotGeminiRequiresKeyModelAndKnownThinkingLevel(t *testing.T) {
 
 	cfg.ChatProvider = ChatProviderGemini
 	cfg.GeminiAPIKey = ""
-	cfg.CLIProxyModel = ""
+	cfg.ChatModel = ""
 	cfg.GeminiThinkingLevel = "max"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
@@ -124,7 +124,7 @@ func TestValidateBotGeminiRequiresKeyModelAndKnownThinkingLevel(t *testing.T) {
 	)
 
 	cfg.GeminiAPIKey = testProviderAPIKey
-	cfg.CLIProxyModel = "gemini-4-argon"
+	cfg.ChatModel = "gemini-4-argon"
 	cfg.GeminiThinkingLevel = "low"
 	cfg.WebSearchMode = WebSearchModeNative
 

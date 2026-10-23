@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
@@ -35,7 +36,13 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRun
 		return result, fmt.Errorf("build reply runtime: %w", err)
 	}
 
-	images, err := buildImageRuntime(ctx, in, clients.CLIProxyClient)
+	var creator draw.ImageCreator
+
+	if in.Cfg.DrawEnabled {
+		creator = buildOpenAIImageCreator(in, clients.OpenAIClient)
+	}
+
+	images, err := buildImageRuntime(ctx, in, creator)
 	if err != nil {
 		return result, fmt.Errorf("build image runtime: %w", err)
 	}
@@ -63,7 +70,7 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRun
 func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 	// 질문 답변과 memoryv2 patch에 필요한 structured output을 지원하지 않으면 기동을 거절한다.
 	if err := requireStructuredOutputProvider(deps.Boundary.Generator); err != nil {
-		return nil, fmt.Errorf("chat provider %q model %q: %w", in.Cfg.ChatProvider, in.Cfg.CLIProxyModel, err)
+		return nil, fmt.Errorf("chat provider %q model %q: %w", in.Cfg.ChatProvider, in.Cfg.ChatModel, err)
 	}
 
 	soRuntime, err := buildStructuredOutputRuntime(in.Cfg)
@@ -74,9 +81,9 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 	if in.SessionStore != nil {
 		if configureErr := in.SessionStore.ConfigureMemoryV2(session.MemoryV2Options{
 			PatchClient:                   deps.Boundary.Generator,
-			PatchModel:                    in.Cfg.CLIProxyModel,
-			DefaultModel:                  in.Cfg.CLIProxyModel,
-			PatchTimeout:                  in.Cfg.CLIProxyTimeout,
+			PatchModel:                    in.Cfg.ChatModel,
+			DefaultModel:                  in.Cfg.ChatModel,
+			PatchTimeout:                  in.Cfg.AITimeout,
 			CompactTimeout:                in.Cfg.CompactionJobTimeout,
 			CompactionWorkers:             in.Cfg.CompactionWorkers,
 			CompactionQueueSize:           in.Cfg.CompactionQueueSize,
@@ -86,8 +93,8 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 			CompactionFinalizeCapacity:    in.Cfg.CompactionFinalizeCapacity,
 			Logger:                        in.Logger,
 			Guard:                         deps.Boundary.Guard,
-			ModelContextWindows:           in.Cfg.CLIProxyModelContextWindows,
-			ModelContextWindowFallback:    in.Cfg.CLIProxyModelContextWindowFallback,
+			ModelContextWindows:           in.Cfg.AIModelContextWindows,
+			ModelContextWindowFallback:    in.Cfg.AIModelContextWindowFallback,
 		}); configureErr != nil {
 			return nil, fmt.Errorf("configure session compaction worker: %w", configureErr)
 		}

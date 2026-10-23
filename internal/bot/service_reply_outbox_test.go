@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
@@ -19,7 +20,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -213,7 +213,7 @@ func TestSessionDeletionGuardTerminatesQuestionBeforeGeneration(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			outbox := &deletingSessionOutbox{guardErr: test.guardErr}
-			generator := &stubGenerator{reply: "must not generate", usage: cliproxy.TokenUsage{TotalTokens: 99}}
+			generator := &stubGenerator{reply: "must not generate", usage: ai.TokenUsage{TotalTokens: 99}}
 			replier := &stubReplier{}
 			retryReports, permanentReports := 0, 0
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})

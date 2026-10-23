@@ -13,7 +13,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 func TestNativeVideoAndWebEvidenceRemainSeparate(t *testing.T) {
@@ -99,7 +99,7 @@ func TestCompleteSDKSingleAttemptContracts(t *testing.T) {
 
 	for _, input := range []struct {
 		name    string
-		request func() *cliproxy.CompletionRequest
+		request func() *ai.CompletionRequest
 	}{
 		{name: "native_search", request: textRequest},
 		{name: "native_video", request: videoRequest},
@@ -216,7 +216,7 @@ func newStreamSDKFixture(t *testing.T, chunks []string) (*Client, *atomic.Int32)
 	return newClient(sdk.Models, testVertexModel, 1), &calls
 }
 
-func assertStreamSDKResult(t *testing.T, result cliproxy.CompletionResult, req *cliproxy.CompletionRequest, text string, success bool) {
+func assertStreamSDKResult(t *testing.T, result ai.CompletionResult, req *ai.CompletionRequest, text string, success bool) {
 	t.Helper()
 
 	wantQueries := 0
@@ -229,7 +229,7 @@ func assertStreamSDKResult(t *testing.T, result cliproxy.CompletionResult, req *
 		t.Fatalf("result=%+v; want original response identity/text %q", result, text)
 	}
 
-	if result.Usage != (cliproxy.TokenUsage{InputTokens: 3100, OutputTokens: 2, TotalTokens: 3102}) || result.WebSearchCalls != wantQueries || result.AdditionalCostUnknown != (wantQueries > 0) {
+	if result.Usage != (ai.TokenUsage{InputTokens: 3100, OutputTokens: 2, TotalTokens: 3102}) || result.WebSearchCalls != wantQueries || result.AdditionalCostUnknown != (wantQueries > 0) {
 		t.Fatalf("observed usage/search metadata lost: %+v", result)
 	}
 
@@ -241,7 +241,7 @@ func assertStreamSDKResult(t *testing.T, result cliproxy.CompletionResult, req *
 		return
 	}
 
-	wantCitations := cliproxy.CitationMetadata{{Title: "Official", URL: "https://example.com/stream-fixture"}}
+	wantCitations := ai.CitationMetadata{{Title: "Official", URL: "https://example.com/stream-fixture"}}
 	if !slices.Equal(result.Citations, wantCitations) {
 		t.Fatalf("grounded STOP citations = %+v, want %+v", result.Citations, wantCitations)
 	}

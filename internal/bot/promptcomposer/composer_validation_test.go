@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -185,12 +185,12 @@ func TestValidatePromptBundleRejectsNonCanonicalInstructionOrder(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		messages []cliproxy.Message
+		messages []ai.Message
 		want     string
 	}{
 		{
 			name: "developer before invariant",
-			messages: []cliproxy.Message{
+			messages: []ai.Message{
 				{Role: messageRoleDeveloper, Content: "developer"},
 				{Role: messageRoleUser, Content: "user"},
 			},
@@ -198,7 +198,7 @@ func TestValidatePromptBundleRejectsNonCanonicalInstructionOrder(t *testing.T) {
 		},
 		{
 			name: "invariant after developer",
-			messages: []cliproxy.Message{
+			messages: []ai.Message{
 				{Role: messageRoleSystem, Content: "invariant"},
 				{Role: messageRoleDeveloper, Content: "developer"},
 				{Role: messageRoleSystem, Content: "late invariant"},
@@ -207,7 +207,7 @@ func TestValidatePromptBundleRejectsNonCanonicalInstructionOrder(t *testing.T) {
 		},
 		{
 			name: "developer after user",
-			messages: []cliproxy.Message{
+			messages: []ai.Message{
 				{Role: messageRoleSystem, Content: "invariant"},
 				{Role: messageRoleDeveloper, Content: "developer"},
 				{Role: messageRoleUser, Content: "user"},
@@ -217,7 +217,7 @@ func TestValidatePromptBundleRejectsNonCanonicalInstructionOrder(t *testing.T) {
 		},
 		{
 			name: "missing developer",
-			messages: []cliproxy.Message{
+			messages: []ai.Message{
 				{Role: messageRoleSystem, Content: "invariant"},
 				{Role: messageRoleUser, Content: "user"},
 			},
@@ -243,7 +243,7 @@ func TestValidatePromptBundleAcceptsEmptyBundle(t *testing.T) {
 
 	composer := &Composer{}
 
-	assert.NoError(t, composer.validatePromptBundle([]cliproxy.Message{}))
+	assert.NoError(t, composer.validatePromptBundle([]ai.Message{}))
 }
 
 func newPromptComposerTestPrompts(t *testing.T) *prompt.Store {

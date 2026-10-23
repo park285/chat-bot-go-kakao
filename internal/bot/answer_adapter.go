@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
@@ -17,7 +17,7 @@ func (r serviceRuntime) LogAnswerPipelineStage(ctx context.Context, meta *types.
 	r.logAnswerPipelineStage(ctx, meta, commandKind, stage, extra)
 }
 
-func (r serviceRuntime) PrepareAnswerOutput(ctx context.Context, meta *types.MessageContext, promptText string, commandKind parse.CommandKind, completion cliproxy.CompletionResult) (contracts.AnswerOutput, error) {
+func (r serviceRuntime) PrepareAnswerOutput(ctx context.Context, meta *types.MessageContext, promptText string, commandKind parse.CommandKind, completion ai.CompletionResult) (contracts.AnswerOutput, error) {
 	out, err := prepareQuestionAnswerOutput(ctx, r.Service, meta, promptText, commandKind, completion)
 	if err != nil {
 		return contracts.AnswerOutput{}, fmt.Errorf("prepare service answer output: %w", err)

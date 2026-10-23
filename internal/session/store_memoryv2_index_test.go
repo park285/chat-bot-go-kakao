@@ -3,7 +3,7 @@ package session
 import (
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
@@ -22,7 +22,7 @@ func TestAppendIndexesManagedSessionsOnly(t *testing.T) {
 			appendPair: func(t *testing.T, store *Store) error {
 				t.Helper()
 
-				return store.AppendTurnPairIdempotent(t.Context(), "room-1", "thread-1", "user-1", "질문", "답변", cliproxy.TokenUsage{}, "", "idem-scope")
+				return store.AppendTurnPairIdempotent(t.Context(), "room-1", "thread-1", "user-1", "질문", "답변", ai.TokenUsage{}, "", "idem-scope")
 			},
 			wantIndex: nil,
 		},
@@ -31,7 +31,7 @@ func TestAppendIndexesManagedSessionsOnly(t *testing.T) {
 			appendPair: func(t *testing.T, store *Store) error {
 				t.Helper()
 
-				return store.AppendTurnPairManagedIdempotent(t.Context(), managedSID, "room-1", "user-1", "질문", "답변", cliproxy.TokenUsage{}, "", "idem-managed")
+				return store.AppendTurnPairManagedIdempotent(t.Context(), managedSID, "room-1", "user-1", "질문", "답변", ai.TokenUsage{}, "", "idem-managed")
 			},
 			wantIndex: []string{managedSID},
 		},

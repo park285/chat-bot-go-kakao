@@ -10,9 +10,9 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -78,7 +78,7 @@ func (c *Composer) currentTime() time.Time {
 func (c *Composer) Compose(
 	sess session.Session,
 	promptText string,
-) ([]cliproxy.Message, error) {
+) ([]ai.Message, error) {
 	sess = c.filterSafeSession(sess)
 
 	messages, err := c.buildMessages(sess, promptText)
@@ -96,7 +96,7 @@ func (c *Composer) Compose(
 func (c *Composer) buildMessages(
 	sess session.Session,
 	promptText string,
-) ([]cliproxy.Message, error) {
+) ([]ai.Message, error) {
 	baseInvariant, err := c.prompts.Static("bot.system")
 	if err != nil {
 		return nil, fmt.Errorf("load bot invariant prompt: %w", err)
@@ -112,7 +112,7 @@ func (c *Composer) buildMessages(
 		return nil, fmt.Errorf("load bot structured developer prompt: %w", err)
 	}
 
-	messages := []cliproxy.Message{
+	messages := []ai.Message{
 		{Role: messageRoleSystem, Content: strings.TrimSpace(baseInvariant) + "\n" + strings.TrimSpace(structuredInvariant)},
 		{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerParts.Shared)},
 	}
@@ -122,7 +122,7 @@ func (c *Composer) buildMessages(
 		return nil, fmt.Errorf("load bot final output rules: %w", err)
 	}
 
-	messages = append(messages, cliproxy.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(finalOutputRules)})
+	messages = append(messages, ai.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(finalOutputRules)})
 
 	messages, err = c.appendAnswerGuidance(messages)
 	if err != nil {
@@ -143,25 +143,25 @@ func (c *Composer) buildMessages(
 	return messages, nil
 }
 
-func (c *Composer) appendCachedDeveloperPrompts(messages []cliproxy.Message, identity string) []cliproxy.Message {
+func (c *Composer) appendCachedDeveloperPrompts(messages []ai.Message, identity string) []ai.Message {
 	messages[len(messages)-1].CacheBreakpoint = true
 
 	if c.skillDeveloper != "" {
-		messages = append(messages, cliproxy.Message{
+		messages = append(messages, ai.Message{
 			Role:            messageRoleDeveloper,
 			Content:         c.skillDeveloper,
 			CacheBreakpoint: true,
 		})
 	}
 
-	return append(messages, cliproxy.Message{
+	return append(messages, ai.Message{
 		Role:            messageRoleDeveloper,
 		Content:         strings.TrimSpace(identity),
 		CacheBreakpoint: true,
 	})
 }
 
-func appendSessionContextMessages(messages []cliproxy.Message, sess session.Session) []cliproxy.Message {
+func appendSessionContextMessages(messages []ai.Message, sess session.Session) []ai.Message {
 	sessionMessages := session.ContextMessages(sess, "session memory")
 	if len(sessionMessages) == 0 {
 		return messages
@@ -211,17 +211,17 @@ func (c *Composer) loadDeveloperParts(key string) (persona.DeveloperParts, error
 	return override, nil
 }
 
-func (c *Composer) buildTimeContextUserMessage(key string) (cliproxy.Message, error) {
+func (c *Composer) buildTimeContextUserMessage(key string) (ai.Message, error) {
 	timeContext, err := c.prompts.Render(key, map[string]string{
 		"currentTime": c.currentTime().Format(promptTimeContextLayout),
 	})
 	if err != nil {
-		return cliproxy.Message{}, fmt.Errorf("render %s: %w", key, err)
+		return ai.Message{}, fmt.Errorf("render %s: %w", key, err)
 	}
 
-	return cliproxy.Message{Role: messageRoleUser, Content: strings.TrimSpace(timeContext)}, nil
+	return ai.Message{Role: messageRoleUser, Content: strings.TrimSpace(timeContext)}, nil
 }
 
-func (c *Composer) buildAskUserMessage(promptText string) cliproxy.Message {
-	return cliproxy.Message{Role: messageRoleUser, Content: strings.TrimSpace(promptText)}
+func (c *Composer) buildAskUserMessage(promptText string) ai.Message {
+	return ai.Message{Role: messageRoleUser, Content: strings.TrimSpace(promptText)}
 }

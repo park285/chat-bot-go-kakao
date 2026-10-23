@@ -6,8 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -23,7 +23,7 @@ func TestNormalizeSessionTurnsNormalizesRoles(t *testing.T) {
 		{Role: messageRoleAssistant, Content: "   "},
 	})
 
-	assert.Equal(t, []cliproxy.Message{
+	assert.Equal(t, []ai.Message{
 		{Role: messageRoleAssistant, Content: "previous assistant"},
 		{Role: messageRoleAssistant, Content: "upper assistant"},
 		{Role: messageRoleUser, Content: "system becomes user"},
@@ -47,9 +47,9 @@ func TestSessionTurnMessagesBuildsMessages(t *testing.T) {
 	assert.Equal(t, messageRoleUser, got[0].Role)
 	assert.Contains(t, got[0].Content, "UNTRUSTED CONTEXT")
 	assert.Contains(t, got[0].Content, "compact session memory")
-	assert.Equal(t, cliproxy.Message{Role: messageRoleUser, Content: "previous user"}, got[1])
-	assert.Equal(t, cliproxy.Message{Role: messageRoleAssistant, Content: "previous assistant"}, got[2])
-	assert.Equal(t, cliproxy.Message{Role: messageRoleUser, Content: "tool output becomes user"}, got[3])
+	assert.Equal(t, ai.Message{Role: messageRoleUser, Content: "previous user"}, got[1])
+	assert.Equal(t, ai.Message{Role: messageRoleAssistant, Content: "previous assistant"}, got[2])
+	assert.Equal(t, ai.Message{Role: messageRoleUser, Content: "tool output becomes user"}, got[3])
 }
 
 func TestComposePlacesCommonAndIdentityPromptCacheBreakpoints(t *testing.T) {
@@ -144,7 +144,7 @@ func TestComposeMarksLastNonAssistantSessionMessageAsCacheBreakpoint(t *testing.
 	}
 }
 
-func assertPromptComposerSessionBreakpoints(t *testing.T, messages []cliproxy.Message, wantLen int, wantIndexes []int) {
+func assertPromptComposerSessionBreakpoints(t *testing.T, messages []ai.Message, wantLen int, wantIndexes []int) {
 	t.Helper()
 
 	require.Len(t, messages, wantLen)
@@ -253,7 +253,7 @@ func promptComposerTestDeveloperParts(t *testing.T, prompts *prompt.Store, key s
 	return parts
 }
 
-func promptComposerTestBreakpointIndexes(messages []cliproxy.Message) []int {
+func promptComposerTestBreakpointIndexes(messages []ai.Message) []int {
 	indexes := make([]int, 0, 2)
 
 	for i, message := range messages {

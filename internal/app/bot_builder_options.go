@@ -20,7 +20,7 @@ func buildBotOptions(
 	mentionInboxRepository := buildMentionInboxRepository(in)
 
 	options := &bot.Options{
-		GenerationTimeout:             in.Cfg.CLIProxyTimeout,
+		GenerationTimeout:             in.Cfg.AITimeout,
 		ImageVisionTimeout:            in.Cfg.ImageVisionTimeout,
 		ImageVisionMinBudget:          in.Cfg.ImageVisionMinBudget,
 		ImageVisionModel:              in.Cfg.ImageVisionModel,
@@ -125,7 +125,7 @@ func buildBotStructuredOutputOptions(rt structuredOutputRuntime) bot.StructuredO
 
 func buildBotStreamOptions(cfg *config.Config) bot.StreamOptions {
 	return bot.StreamOptions{
-		StreamGenerationTimeout: cfg.CLIProxyStreamTimeout,
+		StreamGenerationTimeout: cfg.AIStreamTimeout,
 		StreamNotifyFirstDelay:  cfg.StreamNotifyFirstDelay,
 		StreamNotifySecondDelay: cfg.StreamNotifySecondDelay,
 	}
@@ -138,6 +138,6 @@ func buildSessionManagementOptions(in *botBuildInput) bot.SessionManagementOptio
 		SessionMaxCount:    in.Cfg.Session.MaxCount,
 		SessionMaxListSize: in.Cfg.Session.MaxListSize,
 		SessionMaxPinned:   in.Cfg.Session.MaxPinned,
-		DefaultChatModel:   in.Cfg.CLIProxyModel,
+		DefaultChatModel:   in.Cfg.ChatModel,
 	}
 }

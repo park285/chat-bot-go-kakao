@@ -12,7 +12,7 @@ func TestValidateBotAcceptsConfiguredChatModel(t *testing.T) {
 
 	cfg := newValidConfig()
 
-	cfg.CLIProxyModel = "gpt-5.6-sol"
+	cfg.ChatModel = "gpt-5.6-sol"
 
 	if err := cfg.ValidateBot(); err != nil {
 		t.Fatalf("ValidateBot() error = %v", err)
@@ -24,12 +24,12 @@ func TestValidateBotRejectsAskJobTimeoutWithoutStreamCleanupHeadroom(t *testing.
 
 	cfg := newValidConfig()
 
-	cfg.CLIProxyStreamTimeout = 10 * time.Minute
+	cfg.AIStreamTimeout = 10 * time.Minute
 	cfg.CommandAskJobTimeout = 10 * time.Minute
 	cfg.CommandCleanupTimeout = 15 * time.Second
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"command.ask_timeout_ms must be >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms",
+		"command.ask_timeout_ms must be >= AI_STREAM_TIMEOUT + command.cleanup_timeout_ms",
 	)
 }
 
@@ -38,7 +38,7 @@ func TestValidateBotAcceptsAskJobTimeoutWithStreamCleanupHeadroom(t *testing.T) 
 
 	cfg := newValidConfig()
 
-	cfg.CLIProxyStreamTimeout = 10 * time.Minute
+	cfg.AIStreamTimeout = 10 * time.Minute
 	cfg.CommandAskJobTimeout = 10*time.Minute + 15*time.Second
 	cfg.CommandCleanupTimeout = 15 * time.Second
 
@@ -145,9 +145,9 @@ func TestValidate(t *testing.T) {
 		"ADMIN_AUDIT_MAX_ENTRIES must be >= 1",
 		"ADMIN_AUDIT_RETENTION must be > 0",
 		"IRIS_MAX_IDLE_CONNS_PER_HOST must be <= IRIS_MAX_IDLE_CONNS",
-		"CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS must be >= 1 when breaker is enabled",
+		"AI_BREAKER_HALF_OPEN_MAX_REQUESTS must be >= 1 when breaker is enabled",
 		"receive.max_body_bytes must be >= 1",
-		"CLIPROXY_IDLE_CONN_TIMEOUT must be > 0",
+		"AI_IDLE_CONN_TIMEOUT must be > 0",
 	)
 }
 
@@ -161,14 +161,14 @@ func TestValidateRejectsShortAdminTokenWhenAdminEnabled(t *testing.T) {
 	assertErrorContainsAll(t, cfg.Validate(), "ADMIN_TOKEN must contain at least 32 bytes when ADMIN_ENABLED is true")
 }
 
-func TestValidateRejectsNonPositiveCLIProxyTimeout(t *testing.T) {
+func TestValidateRejectsNonPositiveAITimeout(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidConfig()
 
-	cfg.CLIProxyTimeout = 0
+	cfg.AITimeout = 0
 
-	assertErrorContainsAll(t, cfg.ValidateBot(), "CLIPROXY_TIMEOUT must be > 0")
+	assertErrorContainsAll(t, cfg.ValidateBot(), "AI_TIMEOUT must be > 0")
 }
 
 func TestValidateRejectsMissingStructuredOutputAssetPaths(t *testing.T) {
@@ -440,18 +440,6 @@ func TestValidateBotRejectsInvalidStreamNotifyOrder(t *testing.T) {
 	)
 }
 
-func TestValidateBotRejectsInvalidCLIProxyProvider(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.CLIProxyProvider = "unsupported"
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"CLIPROXY_PROVIDER must be empty, auto, openai_responses, google_chat_completions, moonshot_chat_completions, or deepseek_chat_completions",
-	)
-}
-
 func TestValidateBotRequiresDrawQueueSettings(t *testing.T) {
 	t.Parallel()
 
@@ -466,14 +454,50 @@ func TestValidateBotRequiresDrawQueueSettings(t *testing.T) {
 	)
 }
 
-func TestValidateBotAcceptsDeepSeekCLIProxyProvider(t *testing.T) {
+func TestValidateBotRequiresOnlySelectedDirectAPIKeys(t *testing.T) {
 	t.Parallel()
 
-	cfg := newValidSplitBotConfig()
+	for _, test := range []struct {
+		name        string
+		provider    string
+		draw        bool
+		openAIKey   string
+		deepSeekKey string
+		wantKey     string
+	}{
+		{name: "native without draw", provider: ChatProviderVertex},
+		{name: "native draw requires OpenAI", provider: ChatProviderVertex, draw: true, wantKey: testOpenAIKeySetting},
+		{name: "native draw with OpenAI", provider: ChatProviderVertex, draw: true, openAIKey: "openai-test"},
+		{name: "OpenAI chat requires its key", provider: ChatProviderOpenAI, wantKey: testOpenAIKeySetting},
+		{name: "DeepSeek chat requires its key", provider: ChatProviderDeepSeek, wantKey: "DEEPSEEK_API_KEY"},
+		{name: "DeepSeek without draw", provider: ChatProviderDeepSeek, deepSeekKey: "deepseek-test"},
+		{name: "DeepSeek draw needs separate OpenAI key", provider: ChatProviderDeepSeek, draw: true, deepSeekKey: "deepseek-test", wantKey: testOpenAIKeySetting},
+		{name: "DeepSeek draw with both keys", provider: ChatProviderDeepSeek, draw: true, deepSeekKey: "deepseek-test", openAIKey: "openai-test"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-	cfg.CLIProxyProvider = "deepseek_chat_completions"
+			cfg := newValidSplitBotConfig()
 
-	if err := cfg.ValidateBot(); err != nil {
-		t.Fatalf("ValidateBot() error = %v, want deepseek_chat_completions accepted", err)
+			cfg.ChatProvider = test.provider
+			cfg.VertexProject = "test-project"
+			cfg.VertexLocation = "global"
+			cfg.DrawEnabled = test.draw
+			cfg.OpenAIAPIKey = test.openAIKey
+			cfg.DeepSeekAPIKey = test.deepSeekKey
+			cfg.WebSearchMode = WebSearchModeDisabled
+
+			err := cfg.ValidateBot()
+
+			if test.wantKey != "" {
+				assertErrorContainsAll(t, err, test.wantKey)
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("valid direct provider selection rejected: %v", err)
+			}
+		})
 	}
 }

@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 const (
@@ -51,15 +51,15 @@ func TestRunPipeline_HappyPath(t *testing.T) {
 		"test question",
 		parse.CommandAsk,
 		5*time.Second,
-		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(_ context.Context, _ []ai.Message) (ai.CompletionResult, error) {
 			generateCalled = true
 
-			return cliproxy.CompletionResult{
+			return ai.CompletionResult{
 				Text:           "raw answer",
 				Model:          testModel,
-				Usage:          cliproxy.TokenUsage{InputTokens: 100, OutputTokens: 50},
+				Usage:          ai.TokenUsage{InputTokens: 100, OutputTokens: 50},
 				WebSearchCalls: 1,
-				Citations:      cliproxy.CitationMetadata{{Title: "Source", URL: "https://example.com/source"}},
+				Citations:      ai.CitationMetadata{{Title: "Source", URL: "https://example.com/source"}},
 			}, nil
 		},
 	)
@@ -84,7 +84,7 @@ func TestRunPipeline_ReusesExactStagedReplyBeforeGeneration(t *testing.T) {
 		CanonicalMessageID: "message:reused",
 		ReplyText:          exactStagedReplyText, StorageText: exactStagedStorageText, RoomID: "room-original",
 		ThreadID: "thread-original", ThreadScope: 2, ClientRequestID: "request-original",
-		Usage: cliproxy.TokenUsage{InputTokens: 7, OutputTokens: 3, TotalTokens: 10},
+		Usage: ai.TokenUsage{InputTokens: 7, OutputTokens: 3, TotalTokens: 10},
 		Model: "model-original", Persisted: true,
 	}
 	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
@@ -96,9 +96,9 @@ func TestRunPipeline_ReusesExactStagedReplyBeforeGeneration(t *testing.T) {
 	meta.ThreadScope = 0
 
 	ctrl.runPipeline(t.Context(), meta, "original prompt", parse.CommandAsk, time.Second,
-		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
 			t.Fatal("generation must be skipped when an exact staged reply exists")
-			return cliproxy.CompletionResult{}, nil
+			return ai.CompletionResult{}, nil
 		})
 
 	require.Equal(t, []contracts.StagedReply{staged}, runtime.sentStaged)
@@ -115,9 +115,9 @@ func TestRunPipeline_DeliveredStageSkipsNetworkAndCompletesSession(t *testing.T)
 	sessions := &stubSessionStore{}
 	ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 	ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAsk, time.Second,
-		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
 			t.Fatal("generation must be skipped")
-			return cliproxy.CompletionResult{}, nil
+			return ai.CompletionResult{}, nil
 		})
 	assert.Empty(t, runtime.sentStaged)
 	assert.Equal(t, "exact storage", sessions.lastAnswer)
@@ -132,8 +132,8 @@ func TestRunPipeline_SessionFailureRetainsDeliveredStageForRetry(t *testing.T) {
 	sessions := &stubSessionStore{appendErr: errors.New("session unavailable")}
 	ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 	ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAsk, time.Second,
-		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return cliproxy.CompletionResult{}, nil
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
+			return ai.CompletionResult{}, nil
 		})
 	assert.Equal(t, 0, runtime.clearCalls)
 	assert.Equal(t, 1, runtime.usageFailureReports)
@@ -153,8 +153,8 @@ func TestRunPipeline_UsageFailureDoesNotSuppressConfirmedAnswer(t *testing.T) {
 	}}
 
 	ctrl.runPipeline(t.Context(), testMeta(), answerTestQuestion, parse.CommandAsk, time.Second,
-		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return cliproxy.CompletionResult{Text: "must not be sent", Usage: cliproxy.TokenUsage{TotalTokens: 9}}, nil
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
+			return ai.CompletionResult{Text: "must not be sent", Usage: ai.TokenUsage{TotalTokens: 9}}, nil
 		})
 
 	assert.Equal(t, []string{"record_usage"}, runtime.events)
@@ -178,10 +178,10 @@ func TestRunPipeline_PreparationNoticeUsesDurableDeliveryWithoutGenerationEffect
 	generationCalls := 0
 
 	ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAskImage, time.Second,
-		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
 			generationCalls++
 
-			return cliproxy.CompletionResult{}, nil
+			return ai.CompletionResult{}, nil
 		})
 
 	assert.Zero(t, generationCalls)
@@ -217,10 +217,10 @@ func TestRunPipeline_StoredNoticeBypassesChangedPromptGuard(t *testing.T) {
 	}
 
 	ctrl.runPipeline(t.Context(), testMeta(), "now blocked prompt", parse.CommandAskImage, time.Second,
-		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
 			t.Fatal("stored notice must not generate")
 
-			return cliproxy.CompletionResult{}, nil
+			return ai.CompletionResult{}, nil
 		})
 
 	require.Equal(t, []contracts.StagedReply{staged}, runtime.sentStaged)
@@ -251,10 +251,10 @@ func TestRunPipeline_InvalidPreparationFailsClosed(t *testing.T) {
 			generationCalls := 0
 
 			ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAskImage, time.Second,
-				func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+				func(context.Context, []ai.Message) (ai.CompletionResult, error) {
 					generationCalls++
 
-					return cliproxy.CompletionResult{}, nil
+					return ai.CompletionResult{}, nil
 				})
 
 			assert.Zero(t, generationCalls)
@@ -268,8 +268,8 @@ func TestRunPipeline_InvalidPreparationFailsClosed(t *testing.T) {
 func TestRunPipelineConflictDoesNotFinalize(t *testing.T) {
 	runtime := &stubRuntime{deliveryOutcome: contracts.DeliveryConflict}
 	ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
-	ctrl.runPipeline(t.Context(), testMeta(), answerTestQuestion, parse.CommandAsk, time.Second, func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
-		return cliproxy.CompletionResult{Text: "answer", Usage: cliproxy.TokenUsage{TotalTokens: 3}}, nil
+	ctrl.runPipeline(t.Context(), testMeta(), answerTestQuestion, parse.CommandAsk, time.Second, func(context.Context, []ai.Message) (ai.CompletionResult, error) {
+		return ai.CompletionResult{Text: "answer", Usage: ai.TokenUsage{TotalTokens: 3}}, nil
 	})
 	assert.NotContains(t, runtime.events, "finalize_usage")
 	assert.Equal(t, 1, runtime.usageFailureReports)
@@ -297,10 +297,10 @@ func TestRunPipeline_GuardFailure_StopsPipeline(t *testing.T) {
 		"bad prompt",
 		parse.CommandAsk,
 		5*time.Second,
-		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(_ context.Context, _ []ai.Message) (ai.CompletionResult, error) {
 			t.Fatal("generate should not be called after guard failure")
 
-			return cliproxy.CompletionResult{}, nil
+			return ai.CompletionResult{}, nil
 		},
 	)
 
@@ -332,8 +332,8 @@ func TestRunPipeline_GenerationError_StopsPipeline(t *testing.T) {
 		"test question",
 		parse.CommandAsk,
 		5*time.Second,
-		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return cliproxy.CompletionResult{}, errors.New("generation failed")
+		func(_ context.Context, _ []ai.Message) (ai.CompletionResult, error) {
+			return ai.CompletionResult{}, errors.New("generation failed")
 		},
 	)
 
@@ -348,10 +348,10 @@ func TestRunPipeline_ValidationBlocked(t *testing.T) {
 	protected := strings.Repeat("protected canonical instruction ", 12)
 
 	runtime := &stubRuntime{
-		promptComposer: &stubComposer{messages: []cliproxy.Message{
-			{Role: cliproxy.MessageRoleSystem, Content: protected},
-			{Role: cliproxy.MessageRoleDeveloper, Content: "developer instruction"},
-			{Role: cliproxy.MessageRoleUser, Content: answerTestQuestion},
+		promptComposer: &stubComposer{messages: []ai.Message{
+			{Role: ai.MessageRoleSystem, Content: protected},
+			{Role: ai.MessageRoleDeveloper, Content: "developer instruction"},
+			{Role: ai.MessageRoleUser, Content: answerTestQuestion},
 		}},
 		prepareOutput: contracts.AnswerOutput{
 			ReplyText:   protected,
@@ -378,8 +378,8 @@ func TestRunPipeline_ValidationBlocked(t *testing.T) {
 		"test question",
 		parse.CommandAsk,
 		5*time.Second,
-		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return cliproxy.CompletionResult{Text: protected, Model: testModel}, nil
+		func(_ context.Context, _ []ai.Message) (ai.CompletionResult, error) {
+			return ai.CompletionResult{Text: protected, Model: testModel}, nil
 		},
 	)
 
@@ -391,16 +391,16 @@ func TestRunPipeline_ValidationBlocked(t *testing.T) {
 func TestRunPipelineRejectsMissingCanonicalProtectionBeforeGeneration(t *testing.T) {
 	t.Parallel()
 
-	runtime := &stubRuntime{promptComposer: &stubComposer{messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: answerTestQuestion}}}}
+	runtime := &stubRuntime{promptComposer: &stubComposer{messages: []ai.Message{{Role: ai.MessageRoleUser, Content: answerTestQuestion}}}}
 	ctrl := Controller{Deps: contracts.Deps{
 		Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger(),
 	}}
 
 	ctrl.runPipeline(t.Context(), testMeta(), answerTestQuestion, parse.CommandAsk, 5*time.Second,
-		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
 			t.Fatal("generation ran without canonical protected text")
 
-			return cliproxy.CompletionResult{}, nil
+			return ai.CompletionResult{}, nil
 		})
 
 	require.Len(t, runtime.answerBlocked, 1)
@@ -439,8 +439,8 @@ func TestRunPipeline_SendAnswerFailed_SkipsFinalize(t *testing.T) {
 		"test question",
 		parse.CommandAsk,
 		5*time.Second,
-		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return cliproxy.CompletionResult{Text: "answer", Model: testModel}, nil
+		func(_ context.Context, _ []ai.Message) (ai.CompletionResult, error) {
+			return ai.CompletionResult{Text: "answer", Model: testModel}, nil
 		},
 	)
 
@@ -477,10 +477,10 @@ func TestRunPipeline_ComposeError_ValidationCause(t *testing.T) {
 		"test question",
 		parse.CommandAsk,
 		5*time.Second,
-		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(_ context.Context, _ []ai.Message) (ai.CompletionResult, error) {
 			t.Fatal("generate should not be called after compose error")
 
-			return cliproxy.CompletionResult{}, nil
+			return ai.CompletionResult{}, nil
 		},
 	)
 
@@ -518,10 +518,10 @@ func TestRunPipeline_ComposeError_NonValidation(t *testing.T) {
 		"test question",
 		parse.CommandAsk,
 		5*time.Second,
-		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(_ context.Context, _ []ai.Message) (ai.CompletionResult, error) {
 			t.Fatal("generate should not be called after compose error")
 
-			return cliproxy.CompletionResult{}, nil
+			return ai.CompletionResult{}, nil
 		},
 	)
 
@@ -533,9 +533,9 @@ func TestRunPipeline_StructuredOutputsComposer(t *testing.T) {
 	t.Parallel()
 
 	structuredComposer := &stubComposer{
-		messages: []cliproxy.Message{
-			{Role: cliproxy.MessageRoleSystem, Content: "structured"},
-			{Role: cliproxy.MessageRoleUser, Content: "test"},
+		messages: []ai.Message{
+			{Role: ai.MessageRoleSystem, Content: "structured"},
+			{Role: ai.MessageRoleUser, Content: "test"},
 		},
 	}
 
@@ -560,7 +560,7 @@ func TestRunPipeline_StructuredOutputsComposer(t *testing.T) {
 
 	meta := testMeta()
 
-	var receivedMessages []cliproxy.Message
+	var receivedMessages []ai.Message
 
 	ctrl.runPipeline(
 		t.Context(),
@@ -568,9 +568,9 @@ func TestRunPipeline_StructuredOutputsComposer(t *testing.T) {
 		"test question",
 		parse.CommandAsk,
 		5*time.Second,
-		func(_ context.Context, msgs []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(_ context.Context, msgs []ai.Message) (ai.CompletionResult, error) {
 			receivedMessages = msgs
-			return cliproxy.CompletionResult{Text: "answer", Model: testModel}, nil
+			return ai.CompletionResult{Text: "answer", Model: testModel}, nil
 		},
 	)
 

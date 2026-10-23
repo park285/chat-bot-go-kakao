@@ -2,20 +2,20 @@
 
 ## Runtime contract
 
-일반 답변 provider는 `CHAT_PROVIDER=vertex|gemini|cliproxy|anthropic`으로 선택합니다. 현재 kt032는 `CHAT_PROVIDER=gemini`, `CHAT_MODEL=gemini-4-argon`, `GEMINI_THINKING_LEVEL=low`, `WEB_SEARCH_MODE=native`로 운영합니다(2026-10-16 적용). `gemini`는 Vertex native 흐름과 같은 genai 요청을 Gemini API 키로 보내며 `GEMINI_THINKING_LEVEL`을 씁니다. `anthropic`의 `native`는 같은 Messages 요청에 서버 측 `web_search_20260209`를 `auto`로 허용하고, `RequireWebSearch`는 응답의 `server_tool_use.web_search_requests`로 검증합니다. Vertex 사용 시에는 ADC, `CHAT_MODEL=gemini-4-argon`, `GOOGLE_CLOUD_LOCATION=global`을 설정합니다. `VERTEX_THINKING_LEVEL=low|medium|high`가 Vertex 답변과 Google Search grounding에 적용되며 기본값은 `low`입니다. Compose에서는 `common.env`의 `CHATBOTGO_CHAT_PROVIDER`·`CHATBOTGO_CHAT_MODEL` 쌍과 해당 provider의 thinking 설정으로 선택합니다. `CLIPROXY_REASONING_EFFORT`는 Vertex·Gemini API에 적용되지 않습니다. CLIProxy는 일반 답변 provider와 별개로 기존 이미지 생성·편집 경로를 계속 소유합니다. `WEB_SEARCH_MODE`는 다음 세 값만 지원합니다.
+일반 답변 provider는 `CHAT_PROVIDER=openai|deepseek|vertex|gemini|anthropic`으로 선택합니다. `gemini`는 Vertex native 흐름과 같은 genai 요청을 Gemini API 키로 보내며 `GEMINI_THINKING_LEVEL`을 씁니다. `anthropic`의 `native`는 같은 Messages 요청에 서버 측 `web_search_20260209`를 `auto`로 허용하고, `RequireWebSearch`는 응답의 `server_tool_use.web_search_requests`로 검증합니다. Vertex 사용 시에는 ADC, `CHAT_MODEL=gemini-4-argon`, `GOOGLE_CLOUD_LOCATION=global`을 설정합니다. `VERTEX_THINKING_LEVEL=low|medium|high`가 Vertex 답변과 Google Search grounding에 적용되며 기본값은 `low`입니다. Compose에서는 `common.env`의 `CHATBOTGO_CHAT_PROVIDER`·`CHATBOTGO_CHAT_MODEL` 쌍과 해당 provider의 thinking 설정으로 선택합니다. `CHAT_REASONING_EFFORT`는 Vertex·Gemini API에 적용되지 않습니다. 일반 답변 provider와 별개로 이미지 생성·편집·필수 검색은 OpenAI 직접 API가 소유합니다. `WEB_SEARCH_MODE`는 다음 세 값만 지원합니다.
 
-- `native`(기본값): Vertex는 같은 요청의 `GoogleSearch`와 bot JSON schema로 검색·답변을 한 stream에서 처리하고, CLIProxy Responses도 단일 completion에 `web_search`를 `auto`로 허용합니다.
+- `native`(기본값): Vertex는 같은 요청의 `GoogleSearch`와 bot JSON schema로 검색·답변을 한 stream에서 처리하고, OpenAI Responses도 단일 completion에 `web_search`를 `auto`로 허용합니다.
 - `anthropic_messages`: 답변 completion 앞에 Anthropic Messages 호환 엔드포인트의 서버 측 `web_search`로 근거를 만든 뒤 답변 프롬프트에 주입합니다. 아래 [Anthropic Messages grounding](#anthropic-messages-grounding)을 참조하십시오.
 - `disabled`: 일반 답변에서 provider web search tool을 허용하지 않습니다.
 
-CLIProxy chat mode에서 `native`를 사용하려면 upstream이 OpenAI Responses 호환 요청과 native `web_search` capability를 지원해야 합니다. Chat Completions 전용 provider나 `web_search`를 전달하지 않는 proxy는 이 계약을 충족하지 않습니다.
+`CHAT_PROVIDER=openai`는 공식 `https://api.openai.com/v1`의 Responses와 native `web_search`를 사용합니다. DeepSeek 직접 Chat Completions는 native 검색을 지원하지 않으므로 `disabled` 또는 `anthropic_messages`를 지정해야 합니다. OpenAI 그림 기능을 함께 켜도 DeepSeek 일반 답변의 검색 capability가 바뀌지는 않습니다.
 
 ## Vertex native request flow
 
 1. 기존 프롬프트·사용자 원문·bot JSON schema를 유지하고 같은 `GenerateContentStream` 요청에 `GoogleSearch` tool을 켭니다. 검색 필요 여부는 모델이 판단하며, 별도 근거 요약·tool-free 최종 생성·검증 모델 단계는 없습니다.
 2. `AllowWebSearch=true`, `RequireWebSearch=false`, `DisableRetries=true`를 사용합니다. SDK는 최초 생성 요청 한 번만 시도합니다. 세션 압축을 위한 Vertex `CountTokens` preflight는 별도 HTTP 요청이며 동일한 tool·schema를 포함하지만, google_search 지시문과 schema 대부분이 계산되지 않아 운영 요청에서 약 620 tokens 적게 셉니다(2026-10-15 실측). Gemini API `countTokens`는 SDK가 systemInstruction·tools·generationConfig를 거절하므로 system 지시문을 맨 앞 user content로 세고 tool·schema를 빼며 약 840 tokens 적게 셉니다. 두 오차 모두 요청당 고정 크기라 compaction 기준에는 영향이 미미합니다.
 3. 정상 `STOP`으로 완료된 답변만 기존 parser·출력 guard·artifact·outbox·delivery 경로에 보냅니다. 공급자 `GroundingMetadata`의 검색 쿼리 수와 웹 출처를 읽고(Gemini API는 grounding을 생략할 수 있어 `GOOGLE_SEARCH_WEB` toolCall 검색어 수도 함께 봅니다), 출처는 기존 HTTPS 검증·중복 제거·최대 4개 제한을 적용합니다. 실패한 응답의 관측 사용량은 보존하되 출처나 부분 답변을 성공으로 사용하지 않습니다. Google query 문자열과 `SearchEntryPoint.RenderedContent`는 저장·로그·Kakao reply에 보존하지 않습니다.
-4. 일반 `CLIPROXY_STREAM_TIMEOUT`과 worker의 stream·cleanup 예산을 사용합니다. `WEB_SEARCH_GROUNDING_TIMEOUT`은 `anthropic_messages` 전용이며 Vertex native에는 더하지 않습니다. Provider 오류·`MAX_TOKENS`·timeout은 답변 요청 실패이며, 검색 없는 추가 생성이나 다른 provider/model로 전환하지 않습니다. HIGH도 같은 경로를 사용하지만 추론·검색량에 따라 지연이 늘어날 수 있습니다.
+4. 일반 `AI_STREAM_TIMEOUT`과 worker의 stream·cleanup 예산을 사용합니다. `WEB_SEARCH_GROUNDING_TIMEOUT`은 `anthropic_messages` 전용이며 Vertex native에는 더하지 않습니다. Provider 오류·`MAX_TOKENS`·timeout은 답변 요청 실패이며, 검색 없는 추가 생성이나 다른 provider/model로 전환하지 않습니다. HIGH도 같은 경로를 사용하지만 추론·검색량에 따라 지연이 늘어날 수 있습니다.
 
 ### YouTube 영상 입력
 
@@ -29,7 +29,7 @@ CLIProxy chat mode에서 `native`를 사용하려면 upstream이 OpenAI Response
 - Vertex는 영상이 있는 요청에 요청 단위 `mediaResolution=LOW`를 생성·`CountTokens`·길이 추정 양쪽에 지정합니다. Vertex 기본 해상도는 같은 YouTube 영상에 Gemini API 기본값의 약 2.7배 토큰을 쓰고(19초 공개 영상 5,279 대 1,925, LOW 1,823), part 단위 해상도는 Vertex 집계에 반영되지 않았습니다(2026-10-21 실측). 같은 요청의 이미지도 LOW로 처리됩니다. Gemini API는 기본값이 이미 같은 수준이고 `countTokens`가 generationConfig를 거절하므로 지정하지 않습니다.
 - 사전 집계가 세션 입력 허용 한도(`InputAdmissionLimit`, Argon 1,030,480)를 넘으면 생성 엔진이 영상의 FPS를 낮춥니다. Vertex `CountTokens`는 agentic 영상도 static 1fps 전체 크기로 세고, Gemini API는 영상 참조만 셉니다(2026-10-21 실측, 20분 3초 공개 강연: Vertex 121,532, Gemini API 48 tokens). 그래서 agentic 영상이 있는 요청이 한도를 넘으면(사실상 Vertex의 약 3시간 이상 영상) agentic 영상을 static으로 바꾸고 프레임 상한 fps로 다시 집계하며, `answer_pipeline_stage`의 `video_agentic_switched_to_static`이 전환 전후 집계, fps와 한도를 기록합니다. 그래도 넘으면 현재 fps(프레임 상한 fps 또는 공급자 기본 1fps)와 최저 0.1fps 집계의 차이로 프레임 몫과 오디오·텍스트의 고정 몫을 나누고, 한도의 97% 안에 드는 최대 fps(0.01 단위 내림)로 다시 집계합니다. 추가 `CountTokens`는 최대 3회(static 전환 1회 포함)이며 생성 재시도는 없습니다. 최저 fps로도 넘으면 기존 예산 거절로 끝나 생성하지 않습니다. `video_fps_fitted`가 fps, 기본·맞춘 집계와 한도를 기록합니다. Vertex LOW 실측에서 약 5시간 공개 영상 두 개가 0.31·0.29fps, 994,555·995,635 tokens로 들어왔습니다(2026-10-21, agentic 도입 전 static 측정). 프레임 상한 전에는 약 2시간 51분~4시간 영상이 토큰 맞춤만으로 0.56~0.95fps(약 8,000~9,800장)가 되어 위 실패 규모에 들어갔습니다. 모델 지시문은 프레임이 띄엄띄엄 추출되고 긴 영상은 일부만 확인될 수 있으므로 확인하지 않은 장면을 본 것처럼 말하지 않도록 요구합니다.
 - 같은 20분 강연의 agentic 생성 실측(2026-10-21, `thinkingLevel=low`): 길이 추정은 Vertex 20분 15초·Gemini API 21분 3초였고, 사용량은 Vertex prompt 580·도구 입력 5,593·추론 7,387·출력 134 tokens(23.6초), Gemini API prompt 580·도구 입력 5,773·추론 7,332·출력 117 tokens(84.0초)였습니다. 두 공급자 모두 처리 증거를 통과했습니다. argon 단가(입력 $2·출력 $10 per 1M, 추론은 출력)로 Vertex agentic 요청은 약 $0.088이고, 같은 영상의 static 입력만 약 $0.243(121,532 tokens, static 출력 제외)입니다. 입력은 약 95% 줄지만 추론 토큰이 늘어 절감 폭은 입력 감소보다 작습니다.
-- 전체 영상 입력을 같은 Vertex `CountTokens` 요청에 포함하고, 압축 후에도 영상과 untrusted 입력 지시를 유지합니다. 영상은 양수로 해석되는 모델 context window와 토큰 예산 검사가 필수입니다. 미등록 모델/수식된 모델 이름은 일치하는 `CLIPROXY_MODEL_CONTEXT_WINDOWS` 또는 양수 fallback을 설정해야 합니다. 예산·토큰 계산이 불가능하거나 허용 예산까지 압축하지 못하면 생성하지 않습니다.
+- 전체 영상 입력을 같은 Vertex `CountTokens` 요청에 포함하고, 압축 후에도 영상과 untrusted 입력 지시를 유지합니다. 영상은 양수로 해석되는 모델 context window와 토큰 예산 검사가 필수입니다. 미등록 모델/수식된 모델 이름은 일치하는 `AI_MODEL_CONTEXT_WINDOWS` 또는 양수 fallback을 설정해야 합니다. 예산·토큰 계산이 불가능하거나 허용 예산까지 압축하지 못하면 생성하지 않습니다.
 - 정상 `STOP`과 처리 방식별 처리 증거가 모두 확인된 요청의 입력만 애플리케이션 소유의 **입력 영상**으로 표시합니다. static 영상은 양수 prompt `VIDEO` 사용량, agentic 영상은 탐색으로 불러온 양수 도구 입력(`toolUsePromptTokensDetails`) `VIDEO`·`AUDIO` 사용량이나 `MEDIA_PROCESSING` 도구 결과 part(Gemini API만 응답 part로 보냄)가 증거입니다. agentic의 prompt 사용량은 영상 참조뿐이라 증거가 아니고, 자막만 읽은 `TEXT` 도구 입력은 검색 결과와 구분되지 않아 증거로 쓰지 않습니다. 섞인 요청은 두 증거가 모두 필요합니다. 이는 웹 검색 호출/출처와 별개이며 웹 검색 횟수를 늘리지 않습니다. 모델 JSON은 이 표시를 만들 수 없습니다.
 - agentic 탐색으로 불러온 구간은 `toolUsePromptTokenCount`로 보고되며 입력 단가로 과금되므로 Vertex·Gemini API 비용 집계의 입력에 더합니다. 대화 기록·세션 사용량의 입력 토큰에는 더하지 않습니다. 영상 탐색 맥락(도구 호출·결과)은 저장하지 않으며, 이전 질문의 영상을 후속 질문에 다시 첨부하지 않는 기존 계약도 그대로입니다.
 - 일반·짧은 답변·파일 답변 모두 영상 출처를 유지합니다. 파일 답변은 파일 확인 후 저장된 요약·출처 문구도 별도 고정 요청 ID로 전송하며 두 결과가 확인돼야 완료됩니다. 부분 전송 복구에서도 동일 파일·문구·ID를 재사용하고 파일 내용은 바꾸지 않습니다.
@@ -37,7 +37,7 @@ CLIProxy chat mode에서 `native`를 사용하려면 upstream이 OpenAI Response
 
 Gemini 3.x와 `gemini-4-argon`의 ChatBotGo session compaction은 실제 대화 유지 품질을 위해 272,000 tokens을 의도적인 운영 기준으로 사용합니다. 이 값은 Argon의 공급자 최대 입력 한도가 아닙니다. Argon의 Vertex 모델 조회는 2026-10-13 검증에서 입력·출력 한도를 반환하지 않았습니다. 같은 날 기존 네이티브 client의 토큰 계산, HIGH·LOW thinking의 JSON schema 스트리밍과 Google Search grounding을 직접 검증했습니다. Argon 비용은 확인된 Vertex 가격표를 등록하기 전까지 analytics에서 `unpriced`로 남기며, 다른 Gemini 모델의 단가를 적용하지 않습니다.
 
-## CLIProxy Responses native request flow
+## OpenAI Responses native request flow
 
 일반 answer prompt를 구성한 뒤 production 요청 한 번을 실행합니다. `native` 요청의 핵심 필드는 `AllowWebSearch=true`, `RequireWebSearch=false`, `DisableRetries=true`입니다. provider가 질문에 검색이 필요하다고 판단하면 같은 completion 안에서 `web_search`를 호출하고 답변을 완성합니다. 검색 필요 여부를 정하는 decision, 별도 research, tool-free synthesis, verification 또는 audit model stage는 없습니다.
 
@@ -45,15 +45,15 @@ Gemini 3.x와 `gemini-4-argon`의 ChatBotGo session compaction은 실제 대화 
 
 `DisableRetries=true`이므로 native 검색 답변은 provider SDK retry와 application fallback을 포함해 completion을 한 번만 시도합니다. compaction budget 계산을 위한 `/responses/input_tokens` preflight가 필요하면 completion 전에 별도 HTTP 요청이 발생할 수 있으므로, 이 계약은 전체 HTTP 요청 수가 아니라 답변 completion 횟수를 제한합니다. request deadline이 끝난 뒤 재시도하거나 검색 없는 두 번째 답변을 만들지 않습니다. timeout이나 provider 오류는 현재 답변 요청의 실패로 처리합니다.
 
-`gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`와 이후 `gpt-5.6*` 변형의 session context window는 257,000 tokens입니다. 이 family는 stale `CLIPROXY_MODEL_CONTEXT_WINDOWS` override보다 known-model 계약을 우선하며, compaction/input budget은 reasoning reserve를 제외한 경계에서 계산합니다.
+`gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`와 이후 `gpt-5.6*` 변형의 session context window는 257,000 tokens입니다. 이 family는 stale `AI_MODEL_CONTEXT_WINDOWS` override보다 known-model 계약을 우선하며, compaction/input budget은 reasoning reserve를 제외한 경계에서 계산합니다.
 
 ## Observability
 
-`CompletionResult.WebSearchCalls`는 CLIProxy Responses에서 실제 관측한 `web_search` tool call 수이며, Vertex에서는 공급자가 반환한 `GroundingMetadata.WebSearchQueries` 개수입니다. Gemini API는 grounding 근거가 없는 답에서 `GroundingMetadata`를 생략하므로 응답에 포함한 `GOOGLE_SEARCH_WEB` toolCall 검색어 수와 비교해 큰 값을 씁니다. Vertex의 값은 공급자 과금 요청 수로 추정하지 않습니다. 일반 답변 pipeline은 이를 `chat_bot_web_search_tool_calls_total`에 더하고, Vertex analytics도 관측 검색량과 미확정 검색 비용을 보존합니다. 질문 문자열, URL, 검색 결과, API key 같은 unbounded 또는 민감한 값을 metric label에 넣지 않습니다.
+`CompletionResult.WebSearchCalls`는 OpenAI Responses에서 실제 관측한 `web_search` tool call 수이며, Vertex에서는 공급자가 반환한 `GroundingMetadata.WebSearchQueries` 개수입니다. Gemini API는 grounding 근거가 없는 답에서 `GroundingMetadata`를 생략하므로 응답에 포함한 `GOOGLE_SEARCH_WEB` toolCall 검색어 수와 비교해 큰 값을 씁니다. Vertex의 값은 공급자 과금 요청 수로 추정하지 않습니다. 일반 답변 pipeline은 이를 `chat_bot_web_search_tool_calls_total`에 더하고, Vertex analytics도 관측 검색량과 미확정 검색 비용을 보존합니다. 질문 문자열, URL, 검색 결과, API key 같은 unbounded 또는 민감한 값을 metric label에 넣지 않습니다.
 
 Responses의 `url_citation` annotation은 별도 model call 없이 transport 경계에서 추출합니다. 최종 답변으로 선택된 completed message의 annotation만 사용하며, `https` URL, 정상 host, userinfo 없음, public IP literal, 최대 8개·URL당 2,048 bytes 조건을 통과한 citation만 `CompletionResult.Citations`에 보존합니다. 일반 질문의 사용자 답변은 이 provider metadata에서 최대 4개의 출처를 우선 선택해 URL 없이 한 줄 요약(`출처: 제목1 · 제목2`)으로 렌더링하며, 출처가 표시될 때는 중복 검색 상태 문구를 생략합니다. 동일한 본문 citation URL은 번호 표기로 축약합니다. provider가 annotation을 생략하면 실제 web search 호출이 관측된 경우에만 structured output의 `sources` 중 제한된 HTTPS candidate를 fallback으로 사용하며, session에는 출처 footer를 저장하지 않습니다.
 
-실제 CLIProxy 품질 smoke는 [`current/MANUAL_INTEGRATION_SMOKES.md`](current/MANUAL_INTEGRATION_SMOKES.md)의 `web-search-quality` 절차를 따릅니다. 이 smoke는 answer completion 횟수와 실제 `web_search` 횟수를 분리해 기록합니다.
+실제 공급자 품질 smoke는 [`current/MANUAL_INTEGRATION_SMOKES.md`](current/MANUAL_INTEGRATION_SMOKES.md)의 `web-search-quality` 절차를 따릅니다. 이 smoke는 answer completion 횟수와 실제 `web_search` 횟수를 분리해 기록합니다.
 
 ## Anthropic Messages grounding
 
@@ -70,7 +70,7 @@ Responses의 `url_citation` annotation은 별도 model call 없이 transport 경
 
 ### Timeout budget
 
-ask worker profile의 `command.ask_timeout_ms`는 `CLIPROXY_STREAM_TIMEOUT + CLEANUP + WEB_SEARCH_GROUNDING_TIMEOUT` 이상이어야 하며, 기동 시 `workerbudget.ValidateAskTimeout`이 이를 검증합니다. grounding이 있으면 generation timeout도 그만큼 늘어납니다.
+ask worker profile의 `command.ask_timeout_ms`는 `AI_STREAM_TIMEOUT + CLEANUP + WEB_SEARCH_GROUNDING_TIMEOUT` 이상이어야 하며, 기동 시 `workerbudget.ValidateAskTimeout`이 이를 검증합니다. grounding이 있으면 generation timeout도 그만큼 늘어납니다.
 
 ### Observability
 

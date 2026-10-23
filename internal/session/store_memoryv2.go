@@ -12,7 +12,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 	"github.com/valkey-io/valkey-go"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
@@ -147,7 +147,7 @@ func mapRecentTurns(turns []memtypes.Turn) []Turn {
 	return mapped
 }
 
-func (s *Store) appendMemoryV2(ctx context.Context, sid string, managed bool, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error {
+func (s *Store) appendMemoryV2(ctx context.Context, sid string, managed bool, roomID, userID, prompt, answer string, usage ai.TokenUsage, model string) error {
 	if err := s.appendMemoryV2WithKey(ctx, sid, managed, roomID, userID, prompt, answer, usage, model, ""); err != nil {
 		return fmt.Errorf("append memoryv2: %w", err)
 	}
@@ -155,7 +155,7 @@ func (s *Store) appendMemoryV2(ctx context.Context, sid string, managed bool, ro
 	return nil
 }
 
-func (s *Store) appendMemoryV2WithKey(ctx context.Context, sid string, managed bool, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+func (s *Store) appendMemoryV2WithKey(ctx context.Context, sid string, managed bool, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	model = firstNonEmptyString(strings.TrimSpace(model), s.memoryV2.defaultModel)
 
 	_, err := s.memoryV2.repo.AppendExchange(ctx, memoryv2.AppendParams{

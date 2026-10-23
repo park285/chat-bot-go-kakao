@@ -16,11 +16,11 @@ func TestBuildChatGeneratorSelectsNativeVertexWithExplicitConfig(t *testing.T) {
 	var captured vertexai.Config
 
 	in := &botBuildInput{Cfg: &config.Config{
-		ChatProvider:        config.ChatProviderVertex,
-		VertexProject:       "project-123",
-		VertexLocation:      "global",
-		CLIProxyModel:       config.DefaultVertexChatModel,
-		CLIProxyTemperature: 1,
+		ChatProvider:    config.ChatProviderVertex,
+		VertexProject:   "project-123",
+		VertexLocation:  "global",
+		ChatModel:       config.DefaultVertexChatModel,
+		ChatTemperature: 1,
 	}}
 
 	got, err := buildChatGeneratorWithVertexFactory(

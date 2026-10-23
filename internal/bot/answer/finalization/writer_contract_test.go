@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func writerStagedReply() contracts.StagedReply {
@@ -21,7 +21,7 @@ func writerStagedReply() contracts.StagedReply {
 		StorageText:        writerAnswer,
 		Model:              writerModel,
 		ReplyText:          "wire-payload-is-not-session-storage",
-		Usage: cliproxy.TokenUsage{
+		Usage: ai.TokenUsage{
 			InputTokens: 101, OutputTokens: 23, TotalTokens: 124,
 			CachedInput: 17, CacheWrite: 7, ReasoningOutput: 5,
 		},

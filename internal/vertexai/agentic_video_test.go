@@ -16,12 +16,12 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 const testSecondVideoURL = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
 
-func mixedVideoRequest(processing ...cliproxy.VideoProcessing) *cliproxy.CompletionRequest {
+func mixedVideoRequest(processing ...ai.VideoProcessing) *ai.CompletionRequest {
 	req := textRequest()
 
 	req.InputVideoURLs = []string{testVideoURL, testSecondVideoURL}[:len(processing)]
@@ -33,7 +33,7 @@ func mixedVideoRequest(processing ...cliproxy.VideoProcessing) *cliproxy.Complet
 func TestAgenticVideoReceiptMatchesProcessingMode(t *testing.T) {
 	t.Parallel()
 
-	static, agentic := cliproxy.VideoProcessingStatic, cliproxy.VideoProcessingAgentic
+	static, agentic := ai.VideoProcessingStatic, ai.VideoProcessingAgentic
 	prompt := videoUsage(3037).PromptTokensDetails
 	toolDetails := func(modality genai.MediaModality) []*genai.ModalityTokenCount {
 		return []*genai.ModalityTokenCount{{Modality: modality, TokenCount: 900}}
@@ -43,20 +43,20 @@ func TestAgenticVideoReceiptMatchesProcessingMode(t *testing.T) {
 
 	for _, tc := range []struct {
 		name       string
-		processing []cliproxy.VideoProcessing
+		processing []ai.VideoProcessing
 		usage      *genai.GenerateContentResponseUsageMetadata
 		part       *genai.Part
 		wantError  bool
 	}{
-		{name: "agentic tool video", processing: []cliproxy.VideoProcessing{agentic}, usage: &genai.GenerateContentResponseUsageMetadata{ToolUsePromptTokensDetails: toolDetails(genai.MediaModalityVideo)}},
-		{name: "agentic tool audio", processing: []cliproxy.VideoProcessing{agentic}, usage: &genai.GenerateContentResponseUsageMetadata{ToolUsePromptTokensDetails: toolDetails(genai.MediaModalityAudio)}},
-		{name: "agentic media tool result", processing: []cliproxy.VideoProcessing{agentic}, part: mediaResult},
-		{name: "agentic reference only", processing: []cliproxy.VideoProcessing{agentic}, usage: &genai.GenerateContentResponseUsageMetadata{PromptTokensDetails: prompt}, wantError: true},
-		{name: "agentic tool text only", processing: []cliproxy.VideoProcessing{agentic}, usage: &genai.GenerateContentResponseUsageMetadata{ToolUsePromptTokensDetails: toolDetails(genai.MediaModalityText)}, wantError: true},
-		{name: "agentic search result", processing: []cliproxy.VideoProcessing{agentic}, part: searchResult, wantError: true},
-		{name: "mixed without navigation", processing: []cliproxy.VideoProcessing{static, agentic}, usage: &genai.GenerateContentResponseUsageMetadata{PromptTokensDetails: prompt}, wantError: true},
-		{name: "mixed without prompt video", processing: []cliproxy.VideoProcessing{static, agentic}, part: mediaResult, wantError: true},
-		{name: "mixed with both", processing: []cliproxy.VideoProcessing{static, agentic}, usage: &genai.GenerateContentResponseUsageMetadata{PromptTokensDetails: prompt}, part: mediaResult},
+		{name: "agentic tool video", processing: []ai.VideoProcessing{agentic}, usage: &genai.GenerateContentResponseUsageMetadata{ToolUsePromptTokensDetails: toolDetails(genai.MediaModalityVideo)}},
+		{name: "agentic tool audio", processing: []ai.VideoProcessing{agentic}, usage: &genai.GenerateContentResponseUsageMetadata{ToolUsePromptTokensDetails: toolDetails(genai.MediaModalityAudio)}},
+		{name: "agentic media tool result", processing: []ai.VideoProcessing{agentic}, part: mediaResult},
+		{name: "agentic reference only", processing: []ai.VideoProcessing{agentic}, usage: &genai.GenerateContentResponseUsageMetadata{PromptTokensDetails: prompt}, wantError: true},
+		{name: "agentic tool text only", processing: []ai.VideoProcessing{agentic}, usage: &genai.GenerateContentResponseUsageMetadata{ToolUsePromptTokensDetails: toolDetails(genai.MediaModalityText)}, wantError: true},
+		{name: "agentic search result", processing: []ai.VideoProcessing{agentic}, part: searchResult, wantError: true},
+		{name: "mixed without navigation", processing: []ai.VideoProcessing{static, agentic}, usage: &genai.GenerateContentResponseUsageMetadata{PromptTokensDetails: prompt}, wantError: true},
+		{name: "mixed without prompt video", processing: []ai.VideoProcessing{static, agentic}, part: mediaResult, wantError: true},
+		{name: "mixed with both", processing: []ai.VideoProcessing{static, agentic}, usage: &genai.GenerateContentResponseUsageMetadata{PromptTokensDetails: prompt}, part: mediaResult},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -169,17 +169,17 @@ func newWireFixture(t *testing.T, backend genai.Backend, apiVersion string) (*ge
 func TestAgenticVideoRequestWire(t *testing.T) {
 	t.Parallel()
 
-	static, agentic := cliproxy.VideoProcessingStatic, cliproxy.VideoProcessingAgentic
+	static, agentic := ai.VideoProcessingStatic, ai.VideoProcessingAgentic
 
 	for _, tc := range []struct {
 		name       string
 		backend    genai.Backend
-		processing []cliproxy.VideoProcessing
+		processing []ai.VideoProcessing
 		wantPath   string
 	}{
-		{name: "vertex mixed uses v1beta1", backend: genai.BackendVertexAI, processing: []cliproxy.VideoProcessing{static, agentic}, wantPath: "/v1beta1/"},
-		{name: "vertex static stays v1", backend: genai.BackendVertexAI, processing: []cliproxy.VideoProcessing{static, static}, wantPath: "/v1/"},
-		{name: "gemini api keeps v1beta", backend: genai.BackendGeminiAPI, processing: []cliproxy.VideoProcessing{static, agentic}, wantPath: "/v1beta/"},
+		{name: "vertex mixed uses v1beta1", backend: genai.BackendVertexAI, processing: []ai.VideoProcessing{static, agentic}, wantPath: "/v1beta1/"},
+		{name: "vertex static stays v1", backend: genai.BackendVertexAI, processing: []ai.VideoProcessing{static, static}, wantPath: "/v1/"},
+		{name: "gemini api keeps v1beta", backend: genai.BackendGeminiAPI, processing: []ai.VideoProcessing{static, agentic}, wantPath: "/v1beta/"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -223,7 +223,7 @@ func TestAgenticVideoRequestWire(t *testing.T) {
 	}
 }
 
-func assertWireVideoParts(t *testing.T, request wireCapture, processing []cliproxy.VideoProcessing) {
+func assertWireVideoParts(t *testing.T, request wireCapture, processing []ai.VideoProcessing) {
 	t.Helper()
 
 	var videos []wirePart
@@ -241,7 +241,7 @@ func assertWireVideoParts(t *testing.T, request wireCapture, processing []clipro
 	}
 
 	for i, part := range videos {
-		if processing[i] == cliproxy.VideoProcessingAgentic {
+		if processing[i] == ai.VideoProcessingAgentic {
 			if part.MediaProcessing != "AGENTIC" || part.VideoMetadata != nil {
 				t.Fatalf("agentic part %d = %+v, want AGENTIC without fps", i, part)
 			}
@@ -297,7 +297,7 @@ func TestEstimateVideoDurationsCountsEachVideoAlone(t *testing.T) {
 
 			client.provider, client.countContentsOnly = provider, provider == providerGemini
 
-			req := &cliproxy.CompletionRequest{
+			req := &ai.CompletionRequest{
 				Model:          "gemini-4-argon",
 				InputVideoURLs: []string{"https://youtu.be/J-uSa6gguww?t=30", testSecondVideoURL, testVideoURL},
 				DisableRetries: true,
@@ -330,7 +330,7 @@ func TestEstimateVideoDurationsConcurrentSDKCounts(t *testing.T) {
 
 	sdk, captured := newWireFixture(t, genai.BackendVertexAI, vertexAPIVersion)
 	client := newClient(sdk.Models, testVertexModel, 1)
-	req := &cliproxy.CompletionRequest{
+	req := &ai.CompletionRequest{
 		InputVideoURLs: []string{testVideoURL, testSecondVideoURL, "https://youtu.be/00000000000"},
 		DisableRetries: true,
 	}
@@ -396,7 +396,7 @@ func TestEstimateVideoDurationsFailsWithoutPartialEstimates(t *testing.T) {
 			t.Parallel()
 
 			client := newClient(tc.models, testVertexModel, 1)
-			durations, err := client.EstimateVideoDurations(t.Context(), &cliproxy.CompletionRequest{InputVideoURLs: []string{testVideoURL, testSecondVideoURL}})
+			durations, err := client.EstimateVideoDurations(t.Context(), &ai.CompletionRequest{InputVideoURLs: []string{testVideoURL, testSecondVideoURL}})
 
 			if !errors.Is(err, tc.wantErr) || durations != nil || strings.Contains(fmt.Sprint(err), "private") {
 				t.Fatalf("durations=%v error=%v; want %v without partial estimates or provider details", durations, err, tc.wantErr)
@@ -453,7 +453,7 @@ func TestAnalyticsChargesToolUseInput(t *testing.T) {
 
 	client.recorder = recorder
 
-	result, err := client.Complete(t.Context(), mixedVideoRequest(cliproxy.VideoProcessingAgentic))
+	result, err := client.Complete(t.Context(), mixedVideoRequest(ai.VideoProcessingAgentic))
 	if err != nil || len(recorder.values) != 1 {
 		t.Fatalf("observations=%d err=%v", len(recorder.values), err)
 	}

@@ -7,8 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -56,8 +57,8 @@ func TestInputTokenPreflightHTTPFailuresKeepPolicyAndExposeBoundedReasons(t *tes
 			}))
 			defer server.Close()
 
-			client := cliproxy.NewClient(server.URL, "test-key", "test-model", "low", 0, &cliproxy.ClientOptions{Timeout: time.Second})
-			_, err := client.CountInputTokens(t.Context(), &cliproxy.CompletionRequest{})
+			client := openaicompat.NewClient(server.URL, "test-key", "test-model", "low", 0, &openaicompat.ClientOptions{Timeout: time.Second})
+			_, err := client.CountInputTokens(t.Context(), &ai.CompletionRequest{})
 			metrics := &preflightMetrics{}
 			engine := Engine{Deps: contracts.Deps{LLMMetrics: metrics}}
 			engine.observeInputTokenPreflight(err)
@@ -66,7 +67,7 @@ func TestInputTokenPreflightHTTPFailuresKeepPolicyAndExposeBoundedReasons(t *tes
 				t.Fatalf("preflight = %#v, want one %s/%s", metrics, tc.outcome, tc.reason)
 			}
 
-			if errors.Is(err, cliproxy.ErrInputTokenCountUnsupported) != (tc.outcome == llmmetrics.InputTokenPreflightSkipped) {
+			if errors.Is(err, ai.ErrInputTokenCountUnsupported) != (tc.outcome == llmmetrics.InputTokenPreflightSkipped) {
 				t.Fatalf("skip policy changed: %v", err)
 			}
 		})

@@ -8,11 +8,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -127,7 +127,7 @@ func TestPrepareQuestionAnswerOutputBuildsAskImageArtifact(t *testing.T) {
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"이 이미지 풀이를 코드 파일로 만들어줘",
 		parse.CommandAskImage,
-		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"요청하신 코드 파일입니다.","artifact":{"format":"code","file_name":"solution.go","language":"go","content":"package main"},"sources":[]}`},
+		ai.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"요청하신 코드 파일입니다.","artifact":{"format":"code","file_name":"solution.go","language":"go","content":"package main"},"sources":[]}`},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, output.Artifact)
@@ -148,7 +148,7 @@ func TestPrepareQuestionAnswerOutputKeepsAskImageAnswerAsText(t *testing.T) {
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"이 이미지가 무엇인지 설명해줘",
 		parse.CommandAskImage,
-		cliproxy.CompletionResult{Text: `{"response_mode":"answer","answer_body":"이미지 설명입니다.","artifact":null,"sources":[]}`},
+		ai.CompletionResult{Text: `{"response_mode":"answer","answer_body":"이미지 설명입니다.","artifact":null,"sources":[]}`},
 	)
 	require.NoError(t, err)
 	assert.Nil(t, output.Artifact)
@@ -168,7 +168,7 @@ func TestPrepareQuestionAnswerOutputBuildsSanitizedArtifact(t *testing.T) {
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"HTML 파일로 만들어줘",
 		parse.CommandAsk,
-		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"요청하신 HTML 파일입니다.","artifact":{"format":"html","file_name":"report.html","language":"","content":"<h1>보고서</h1><script>alert(1)</script>"},"sources":[]}`},
+		ai.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"요청하신 HTML 파일입니다.","artifact":{"format":"html","file_name":"report.html","language":"","content":"<h1>보고서</h1><script>alert(1)</script>"},"sources":[]}`},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, output.Artifact)
@@ -190,7 +190,7 @@ func TestPrepareQuestionAnswerOutputCanonicalizesMarkdownFileName(t *testing.T) 
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"Markdown 파일로 만들어줘",
 		parse.CommandAsk,
-		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"요청하신 Markdown 파일입니다.","artifact":{"format":"code","file_name":"guide.markdown","language":"markdown","content":"# Guide"},"sources":[]}`},
+		ai.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"요청하신 Markdown 파일입니다.","artifact":{"format":"code","file_name":"guide.markdown","language":"markdown","content":"# Guide"},"sources":[]}`},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, output.Artifact)
@@ -210,7 +210,7 @@ func TestPrepareQuestionAnswerOutputCanonicalizesMismatchedCodeExtension(t *test
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"파일로 만들어줘",
 		parse.CommandAsk,
-		cliproxy.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"파일입니다.","artifact":{"format":"code","file_name":"malware.exe","language":"go","content":"package main"},"sources":[]}`},
+		ai.CompletionResult{Text: `{"response_mode":"artifact","answer_body":"파일입니다.","artifact":{"format":"code","file_name":"malware.exe","language":"go","content":"package main"},"sources":[]}`},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, output.Artifact)
@@ -226,10 +226,10 @@ func TestPrepareQuestionAnswerOutputUsesObservedSearchMetadata(t *testing.T) {
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
-	completion := cliproxy.CompletionResult{
+	completion := ai.CompletionResult{
 		Text:           `{"response_mode":"answer","answer_body":"보호대가 도움이 될 수 있습니다. ([MedlinePlus](https://example.com/wrist))","artifact":null,"sources":[{"title":"모델 출처","url":"https://unverified.example/source"}]}`,
 		WebSearchCalls: 1,
-		Citations: cliproxy.CitationMetadata{{
+		Citations: ai.CitationMetadata{{
 			Title: "MedlinePlus Wrist guidance",
 			URL:   "https://example.com/wrist",
 		}},
@@ -253,7 +253,7 @@ func TestPrepareQuestionAnswerOutputReportsMissingObservedCitations(t *testing.T
 	applyStructuredOutputTestOptions(t, &opts)
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
-	completion := cliproxy.CompletionResult{
+	completion := ai.CompletionResult{
 		Text:           `{"response_mode":"answer","answer_body":"검색했지만 확인 가능한 출처가 없습니다.","artifact":null,"sources":[]}`,
 		WebSearchCalls: 1,
 	}
@@ -275,7 +275,7 @@ func TestPrepareQuestionAnswerOutputUsesBoundedSourceFallback(t *testing.T) {
 	applyStructuredOutputTestOptions(t, &opts)
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
-	completion := cliproxy.CompletionResult{
+	completion := ai.CompletionResult{
 		Text:           `{"response_mode":"answer","answer_body":"RFC 원문을 확인했습니다. (rfc-editor.org( https://www.rfc-editor.org/rfc/rfc9114 ))","artifact":null,"sources":[{"title":"RFC 9114","url":"https://www.rfc-editor.org/rfc/rfc9114"},{"title":"안전하지 않은 후보","url":"http://example.com/source"}]}`,
 		WebSearchCalls: 1,
 	}
@@ -299,7 +299,7 @@ func TestPrepareQuestionAnswerOutputRemovesUnobservedSourceCandidates(t *testing
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 
-	completion := cliproxy.CompletionResult{Text: `{"response_mode":"answer","answer_body":"검색 없는 답변입니다.","artifact":null,"sources":[{"title":"임의 출처","url":"https://unverified.example/source"}]}`}
+	completion := ai.CompletionResult{Text: `{"response_mode":"answer","answer_body":"검색 없는 답변입니다.","artifact":null,"sources":[{"title":"임의 출처","url":"https://unverified.example/source"}]}`}
 	output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 		"안정된 사실 질문",
@@ -352,9 +352,9 @@ func TestPrepareQuestionAnswerOutputPreservesUnavailableAcrossPresentationModes(
 			output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 				&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 				tc.prompt, parse.CommandAsk,
-				cliproxy.CompletionResult{
+				ai.CompletionResult{
 					Text: tc.text, WebSearchGroundingFailed: true, WebSearchCalls: 1,
-					Citations: cliproxy.CitationMetadata{{Title: "partial", URL: "https://partial.example/"}},
+					Citations: ai.CitationMetadata{{Title: "partial", URL: "https://partial.example/"}},
 				},
 			)
 			require.NoError(t, err)
@@ -429,7 +429,7 @@ func TestPrepareQuestionAnswerOutputDoesNotHideUnavailableOnRenderError(t *testi
 				output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 					&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 					tc.prompt, parse.CommandAsk,
-					cliproxy.CompletionResult{Text: tc.text, WebSearchGroundingFailed: unavailable},
+					ai.CompletionResult{Text: tc.text, WebSearchGroundingFailed: unavailable},
 				)
 
 				if unavailable {
@@ -482,7 +482,7 @@ func TestPrepareQuestionAnswerOutputPreservesNativeVideoAcrossPresentationModes(
 			output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 				&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 				mode.prompt, parse.CommandAsk,
-				cliproxy.CompletionResult{
+				ai.CompletionResult{
 					Text: mode.text, InputVideoURLs: []string{"https://youtu.be/J-uSa6gguww?t=30&si=tracking"},
 				},
 			)
@@ -531,7 +531,7 @@ func TestPrepareQuestionAnswerOutputDoesNotHideNativeVideoOnRenderError(t *testi
 			output, err := prepareQuestionAnswerOutput(t.Context(), svc,
 				&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
 				tc.prompt, parse.CommandAsk,
-				cliproxy.CompletionResult{Text: tc.text, InputVideoURLs: []string{"https://youtu.be/J-uSa6gguww"}},
+				ai.CompletionResult{Text: tc.text, InputVideoURLs: []string{"https://youtu.be/J-uSa6gguww"}},
 			)
 			require.ErrorIs(t, err, renderErr)
 			require.Empty(t, output.ReplyText)

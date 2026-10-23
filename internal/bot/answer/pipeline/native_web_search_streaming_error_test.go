@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func TestHandleAskNativeStreamingErrorStillObservesWebSearchCalls(t *testing.T) {
@@ -14,12 +14,12 @@ func TestHandleAskNativeStreamingErrorStillObservesWebSearchCalls(t *testing.T) 
 
 	metrics := &stubMetrics{}
 	generator := &stubGenerator{
-		result: cliproxy.CompletionResult{Model: nativeWebSearchTestModel, WebSearchCalls: 2},
+		result: ai.CompletionResult{Model: nativeWebSearchTestModel, WebSearchCalls: 2},
 		err:    errors.New("stream ended without a canonical final answer"),
 	}
-	runtime := &stubRuntime{promptComposer: &stubComposer{messages: []cliproxy.Message{
-		{Role: cliproxy.MessageRoleSystem, Content: nativeWebSearchTestInvariant},
-		{Role: cliproxy.MessageRoleUser, Content: testCurrentQuestion},
+	runtime := &stubRuntime{promptComposer: &stubComposer{messages: []ai.Message{
+		{Role: ai.MessageRoleSystem, Content: nativeWebSearchTestInvariant},
+		{Role: ai.MessageRoleUser, Content: testCurrentQuestion},
 	}}}
 	ctrl := Controller{Deps: contracts.Deps{
 		Runtime: runtime, Sessions: &stubSessionStore{}, Generator: generator,

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
@@ -107,7 +107,7 @@ func TestAppendMemoryV2StoresCompletionModel(t *testing.T) {
 
 	sid := sessionScopeID("room", "thread", "user")
 
-	err := store.appendMemoryV2(t.Context(), sid, true, "room", "user", "질문", "답변", cliproxy.TokenUsage{
+	err := store.appendMemoryV2(t.Context(), sid, true, "room", "user", "질문", "답변", ai.TokenUsage{
 		InputTokens:  1234,
 		OutputTokens: 56,
 	}, "gpt-5.4")
@@ -217,7 +217,7 @@ func TestAppendMemoryV2SchedulesCompactionAsynchronously(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		done <- store.appendMemoryV2(t.Context(), sid, true, "room", "user", "질문", "답변", cliproxy.TokenUsage{
+		done <- store.appendMemoryV2(t.Context(), sid, true, "room", "user", "질문", "답변", ai.TokenUsage{
 			InputTokens:  13000,
 			OutputTokens: 300,
 		}, unknownMemoryV2TestModel)
@@ -417,7 +417,7 @@ func seedMemoryV2ExchangeWithContent(t *testing.T, store *Store, sid, prompt, an
 func appendMemoryV2ForCompactionTest(t *testing.T, store *Store, sid, prompt, answer string) {
 	t.Helper()
 
-	if err := store.appendMemoryV2(t.Context(), sid, true, "room", "user", prompt, answer, cliproxy.TokenUsage{
+	if err := store.appendMemoryV2(t.Context(), sid, true, "room", "user", prompt, answer, ai.TokenUsage{
 		InputTokens:  13000,
 		OutputTokens: 300,
 	}, unknownMemoryV2TestModel); err != nil {

@@ -15,7 +15,7 @@ Before changing webhook admission, worker dispatch, paid-work admission, timeout
 
 ## Timeout and finalization
 
-- Preserve `command.ask_timeout_ms >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms`.
+- Preserve `command.ask_timeout_ms >= AI_STREAM_TIMEOUT + command.cleanup_timeout_ms`.
 - Use the shared timeout-budget calculator for defaults, normalization, startup validation, and runtime wiring.
 - Reject an explicit worker profile that violates the budget. Do not silently overwrite explicit profile values.
 - A timeout failure notice must use a cancellation-independent, bounded cleanup context, not the canceled generation context.

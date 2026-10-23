@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func TestHandleAsk_PreGenerationCompactionKeepsTheSamePersonaMeta(t *testing.T) {
@@ -30,10 +30,10 @@ func TestHandleAsk_PreGenerationCompactionKeepsTheSamePersonaMeta(t *testing.T) 
 			runtime := &stubRuntime{}
 			sessions := &stubCompactingSessionStore{results: []bool{true, false}}
 			generator := &stubCountingGenerator{
-				result: cliproxy.CompletionResult{
+				result: ai.CompletionResult{
 					Text:  testAnswerText,
 					Model: testModel,
-					Usage: cliproxy.TokenUsage{InputTokens: 5000, OutputTokens: 5},
+					Usage: ai.TokenUsage{InputTokens: 5000, OutputTokens: 5},
 				},
 				count: 5000,
 			}

@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 type artifactCompanionReplier struct {
@@ -44,7 +44,7 @@ func TestNativeVideoArtifactDeliversReceiptBeforeMarkingAnswerComplete(t *testin
 
 	const videoURL = "https://www.youtube.com/watch?v=J-uSa6gguww"
 
-	output, err := prepareQuestionAnswerOutput(t.Context(), svc, meta, "영상 요약을 파일로 만들어줘", parse.CommandAsk, cliproxy.CompletionResult{
+	output, err := prepareQuestionAnswerOutput(t.Context(), svc, meta, "영상 요약을 파일로 만들어줘", parse.CommandAsk, ai.CompletionResult{
 		Text:           `{"response_mode":"artifact","answer_body":"요약 파일입니다.","artifact":{"format":"txt","file_name":"summary.txt","content":"video summary"},"sources":[]}`,
 		InputVideoURLs: []string{videoURL},
 	})

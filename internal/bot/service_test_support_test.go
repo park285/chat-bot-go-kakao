@@ -14,13 +14,13 @@ import (
 	"github.com/park285/shared-go/v2/pkg/httputil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	answerpresentation "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/presentation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -291,7 +291,7 @@ type blockingGenerator struct {
 	once    sync.Once
 }
 
-func (g *blockingGenerator) Complete(_ context.Context, _ *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+func (g *blockingGenerator) Complete(_ context.Context, _ *ai.CompletionRequest) (ai.CompletionResult, error) {
 	g.calls++
 	// 첫 번째 호출만 blocking, 이후 호출은 즉시 반환
 	var shouldBlock bool
@@ -304,5 +304,5 @@ func (g *blockingGenerator) Complete(_ context.Context, _ *cliproxy.CompletionRe
 		<-g.unblock
 	}
 
-	return cliproxy.CompletionResult{Text: g.reply}, nil
+	return ai.CompletionResult{Text: g.reply}, nil
 }

@@ -8,15 +8,15 @@ import (
 func TestAppOwnsIndependentMemoryBackends(t *testing.T) {
 	t.Parallel()
 
-	cfg, client := newCLIProxyImageRuntimeTestSetup("http://proxy.example/v1")
+	cfg, client := newOpenAIImageRuntimeTestSetup("http://proxy.example/v1")
 	input := &botBuildInput{Cfg: cfg}
 
-	first, err := buildImageRuntime(t.Context(), input, client)
+	first, err := buildImageRuntime(t.Context(), input, newTestOpenAIImageCreator(client))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	second, err := buildImageRuntime(t.Context(), input, client)
+	second, err := buildImageRuntime(t.Context(), input, newTestOpenAIImageCreator(client))
 	if err != nil {
 		t.Fatal(err)
 	}

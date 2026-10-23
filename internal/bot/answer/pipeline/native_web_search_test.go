@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 const (
@@ -26,9 +26,9 @@ func nativeSearchTestController(t *testing.T, generator *stubGenerator, runtime 
 }
 
 func nativeSearchTestRuntime() *stubRuntime {
-	return &stubRuntime{promptComposer: &stubComposer{messages: []cliproxy.Message{
-		{Role: cliproxy.MessageRoleSystem, Content: nativeWebSearchTestInvariant},
-		{Role: cliproxy.MessageRoleUser, Content: testCurrentQuestion},
+	return &stubRuntime{promptComposer: &stubComposer{messages: []ai.Message{
+		{Role: ai.MessageRoleSystem, Content: nativeWebSearchTestInvariant},
+		{Role: ai.MessageRoleUser, Content: testCurrentQuestion},
 	}}}
 }
 
@@ -36,7 +36,7 @@ func TestHandleAskNativeWebSearchUsesExactlyOneOrdinaryCompletion(t *testing.T) 
 	t.Parallel()
 
 	metrics := &stubMetrics{}
-	generator := &stubGenerator{result: cliproxy.CompletionResult{
+	generator := &stubGenerator{result: ai.CompletionResult{
 		Text: "safe answer", Model: nativeWebSearchTestModel, WebSearchCalls: 2,
 	}}
 	ctrl := nativeSearchTestController(t, generator, nativeSearchTestRuntime(), metrics)
@@ -61,7 +61,7 @@ func TestHandleAskNativeWebSearchUsesExactlyOneOrdinaryCompletion(t *testing.T) 
 func TestHandleAskDisabledUsesExactlyOneCompletionWithoutTool(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{result: cliproxy.CompletionResult{Text: "safe answer", Model: testModel}}
+	generator := &stubGenerator{result: ai.CompletionResult{Text: "safe answer", Model: testModel}}
 	ctrl := Controller{Deps: contracts.Deps{
 		Runtime: &stubRuntime{}, Sessions: &stubSessionStore{}, Generator: generator,
 		Guard: &stubGuard{}, Messages: testMessages(t), Metrics: &stubMetrics{}, Logger: testLogger(), ChatModel: testModel,
@@ -82,7 +82,7 @@ func TestHandleAskNativeStreamingObservesWebSearchCalls(t *testing.T) {
 	t.Parallel()
 
 	metrics := &stubMetrics{}
-	generator := &stubGenerator{result: cliproxy.CompletionResult{
+	generator := &stubGenerator{result: ai.CompletionResult{
 		Text: "streamed answer", Model: nativeWebSearchTestModel, WebSearchCalls: 1,
 	}}
 	ctrl := nativeSearchTestController(t, generator, nativeSearchTestRuntime(), metrics)
@@ -105,7 +105,7 @@ func TestHandleAskNativePromiseOnlyFailsClosedAfterOneCompletion(t *testing.T) {
 	t.Parallel()
 
 	metrics := &stubMetrics{}
-	generator := &stubGenerator{result: cliproxy.CompletionResult{
+	generator := &stubGenerator{result: ai.CompletionResult{
 		Text: "검색해볼게요.", Model: nativeWebSearchTestModel, WebSearchCalls: 2,
 	}}
 	runtime := nativeSearchTestRuntime()
@@ -130,7 +130,7 @@ func TestHandleAskNativeBlockedOutputStillObservesWebSearchCalls(t *testing.T) {
 	t.Parallel()
 
 	metrics := &stubMetrics{}
-	generator := &stubGenerator{result: cliproxy.CompletionResult{
+	generator := &stubGenerator{result: ai.CompletionResult{
 		Text: nativeWebSearchTestInvariant, Model: nativeWebSearchTestModel, WebSearchCalls: 2,
 	}}
 	runtime := nativeSearchTestRuntime()

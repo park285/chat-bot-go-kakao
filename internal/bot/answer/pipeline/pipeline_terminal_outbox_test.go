@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func TestRunPipeline_FinalizedTransitionFailureReopensSafely(t *testing.T) {
@@ -22,8 +22,8 @@ func TestRunPipeline_FinalizedTransitionFailureReopensSafely(t *testing.T) {
 	ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 
 	ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAsk, time.Second,
-		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return cliproxy.CompletionResult{}, nil
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
+			return ai.CompletionResult{}, nil
 		})
 
 	assert.Equal(t, 1, runtime.clearCalls)
@@ -43,10 +43,10 @@ func TestRunPipeline_TerminalStageSkipsSendAndSideEffects(t *testing.T) {
 		ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 
 		ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAsk, time.Second,
-			func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+			func(context.Context, []ai.Message) (ai.CompletionResult, error) {
 				t.Fatal("generation must be skipped for terminal outbox state")
 
-				return cliproxy.CompletionResult{}, nil
+				return ai.CompletionResult{}, nil
 			})
 
 		assert.Empty(t, runtime.sentStaged)
@@ -71,10 +71,10 @@ func TestRunPipeline_FinalizedMarkerCleanupFailureRetriesOnlyCleanup(t *testing.
 	ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 
 	ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAsk, time.Second,
-		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
 			t.Fatal("generation must be skipped")
 
-			return cliproxy.CompletionResult{}, nil
+			return ai.CompletionResult{}, nil
 		})
 
 	assert.Zero(t, sessions.appendCalls)

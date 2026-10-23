@@ -10,7 +10,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 func nativeSearchResponse(finish genai.FinishReason) *genai.GenerateContentResponse {
@@ -39,7 +39,7 @@ func TestNativeSearchNormalizesObservedCitations(t *testing.T) {
 
 	result, err := client.Complete(t.Context(), req)
 
-	want := cliproxy.CitationMetadata{{Title: "Official", URL: "https://example.com/official"}}
+	want := ai.CitationMetadata{{Title: "Official", URL: "https://example.com/official"}}
 	if err != nil || result.WebSearchCalls != 2 || !slices.Equal(result.Citations, want) || !result.AdditionalCostUnknown {
 		t.Fatalf("native completion = %+v, %v", result, err)
 	}

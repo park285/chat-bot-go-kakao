@@ -10,10 +10,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contextmessages"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
 
@@ -61,9 +61,9 @@ func extractAnswerBody(raw string) string {
 
 func (e Engine) CorrectPromiseOnly(
 	ctx context.Context,
-	req *cliproxy.CompletionRequest,
-	answer cliproxy.CompletionResult,
-) (cliproxy.CompletionResult, error) {
+	req *ai.CompletionRequest,
+	answer ai.CompletionResult,
+) (ai.CompletionResult, error) {
 	if !PromiseOnly(answer.Text) {
 		return answer, nil
 	}
@@ -71,17 +71,17 @@ func (e Engine) CorrectPromiseOnly(
 	if req != nil && (req.AllowWebSearch || len(req.InputVideoURLs) > 0) {
 		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
 
-		return cliproxy.CompletionResult{}, ErrPromiseOnlyAnswer
+		return ai.CompletionResult{}, ErrPromiseOnlyAnswer
 	}
 
 	if req == nil || e.Deps.Generator == nil {
 		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
 
-		return cliproxy.CompletionResult{}, ErrPromiseOnlyAnswer
+		return ai.CompletionResult{}, ErrPromiseOnlyAnswer
 	}
 
-	corrective := cliproxy.Message{
-		Role:    cliproxy.MessageRoleDeveloper,
+	corrective := ai.Message{
+		Role:    ai.MessageRoleDeveloper,
 		Content: promiseCorrectionInstruction,
 	}
 	correctedReq := *req
@@ -93,7 +93,7 @@ func (e Engine) CorrectPromiseOnly(
 	if err != nil {
 		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
 
-		return cliproxy.CompletionResult{}, fmt.Errorf("protect corrective answer request: %w", err)
+		return ai.CompletionResult{}, fmt.Errorf("protect corrective answer request: %w", err)
 	}
 
 	startedAt := time.Now()
@@ -105,7 +105,7 @@ func (e Engine) CorrectPromiseOnly(
 			Status: answermetrics.PromiseCorrectionStatusCallError, Called: true, Duration: duration,
 		})
 
-		return cliproxy.CompletionResult{}, fmt.Errorf("correct promise-only answer: %w", err)
+		return ai.CompletionResult{}, fmt.Errorf("correct promise-only answer: %w", err)
 	}
 
 	if validationErr := correctedProtection.Validate(corrected.Text); validationErr != nil {
@@ -113,7 +113,7 @@ func (e Engine) CorrectPromiseOnly(
 			Status: answermetrics.PromiseCorrectionStatusStillPromise, Called: true, Duration: duration,
 		})
 
-		return cliproxy.CompletionResult{}, fmt.Errorf("validate corrective answer: %w", validationErr)
+		return ai.CompletionResult{}, fmt.Errorf("validate corrective answer: %w", validationErr)
 	}
 
 	if PromiseOnly(corrected.Text) {
@@ -121,7 +121,7 @@ func (e Engine) CorrectPromiseOnly(
 			Status: answermetrics.PromiseCorrectionStatusStillPromise, Called: true, Duration: duration,
 		})
 
-		return cliproxy.CompletionResult{}, ErrPromiseOnlyAnswer
+		return ai.CompletionResult{}, ErrPromiseOnlyAnswer
 	}
 
 	e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{

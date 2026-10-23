@@ -19,7 +19,7 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotImageQuota()...)
 	problems = append(problems, c.validateBotAIUsage()...)
 	problems = append(problems, c.validateBotChatProvider()...)
-	problems = append(problems, c.validateBotCLIProxy()...)
+	problems = append(problems, c.validateBotAI()...)
 	problems = append(problems, c.validateBotWebSearch()...)
 	problems = append(problems, c.validateBotTossInvest()...)
 	problems = append(problems, c.validateBotStructuredOutputs()...)
@@ -45,8 +45,10 @@ func (c *Config) validateBotTossInvest() []string {
 
 func (c *Config) validateBotChatProvider() []string {
 	switch strings.ToLower(strings.TrimSpace(c.ChatProvider)) {
-	case "", ChatProviderCLIProxy:
+	case "", ChatProviderOpenAI:
 		return nil
+	case ChatProviderDeepSeek:
+		return appendRequiredString(nil, c.DeepSeekAPIKey, "DEEPSEEK_API_KEY or DEEPSEEK_API_KEY_FILE is required when CHAT_PROVIDER=deepseek")
 	case ChatProviderVertex:
 		var problems []string
 
@@ -68,7 +70,7 @@ func (c *Config) validateBotChatProvider() []string {
 		var problems []string
 
 		problems = appendRequiredString(problems, c.AnthropicAPIKey, "ANTHROPIC_API_KEY or ANTHROPIC_API_KEY_FILE is required when CHAT_PROVIDER=anthropic")
-		problems = appendRequiredString(problems, c.CLIProxyModel, "CHAT_MODEL is required when CHAT_PROVIDER=anthropic")
+		problems = appendRequiredString(problems, c.ChatModel, "CHAT_MODEL is required when CHAT_PROVIDER=anthropic")
 
 		switch strings.ToLower(strings.TrimSpace(c.AnthropicEffort)) {
 		case "", "low", "medium", "high", "xhigh", "max":
@@ -81,7 +83,7 @@ func (c *Config) validateBotChatProvider() []string {
 		var problems []string
 
 		problems = appendRequiredString(problems, c.GeminiAPIKey, "GEMINI_API_KEY or GEMINI_API_KEY_FILE is required when CHAT_PROVIDER=gemini")
-		problems = appendRequiredString(problems, c.CLIProxyModel, "CHAT_MODEL is required when CHAT_PROVIDER=gemini")
+		problems = appendRequiredString(problems, c.ChatModel, "CHAT_MODEL is required when CHAT_PROVIDER=gemini")
 
 		switch strings.ToLower(strings.TrimSpace(c.GeminiThinkingLevel)) {
 		case "", "low", "medium", "high":
@@ -91,7 +93,7 @@ func (c *Config) validateBotChatProvider() []string {
 
 		return problems
 	default:
-		return []string{"CHAT_PROVIDER must be cliproxy, vertex, anthropic, or gemini"}
+		return []string{"CHAT_PROVIDER must be openai, deepseek, vertex, anthropic, or gemini"}
 	}
 }
 
@@ -102,7 +104,13 @@ func (c *Config) validateBotWebSearch() []string {
 	}
 
 	switch mode {
-	case WebSearchModeDisabled, WebSearchModeNative:
+	case WebSearchModeDisabled:
+		return nil
+	case WebSearchModeNative:
+		if strings.EqualFold(strings.TrimSpace(c.ChatProvider), ChatProviderDeepSeek) {
+			return []string{"CHAT_PROVIDER=deepseek requires WEB_SEARCH_MODE=disabled or anthropic_messages"}
+		}
+
 		return nil
 	case WebSearchModeAnthropicMessages:
 		return c.validateBotWebSearchAnthropic()

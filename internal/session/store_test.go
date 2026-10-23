@@ -8,7 +8,7 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -27,7 +27,7 @@ func TestNilReceiverBehavior(t *testing.T) {
 		t.Fatalf("Load() turns = %#v, want empty session", loaded.Turns)
 	}
 
-	err = store.AppendTurnPairIdempotent(t.Context(), "room", "thread", "user", "hi", "hello", cliproxy.TokenUsage{}, "", "message:nil-receiver")
+	err = store.AppendTurnPairIdempotent(t.Context(), "room", "thread", "user", "hi", "hello", ai.TokenUsage{}, "", "message:nil-receiver")
 	if !errors.Is(err, errStoreUnavailable) {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v, want %v", err, errStoreUnavailable)
 	}
@@ -51,7 +51,7 @@ func TestNilClientBehavior(t *testing.T) {
 		t.Fatalf("Load() turns = %#v, want empty session", loaded.Turns)
 	}
 
-	err = store.AppendTurnPairIdempotent(t.Context(), "room", "thread", "user", "hi", "hello", cliproxy.TokenUsage{}, "", "message:nil-client")
+	err = store.AppendTurnPairIdempotent(t.Context(), "room", "thread", "user", "hi", "hello", ai.TokenUsage{}, "", "message:nil-client")
 	if !errors.Is(err, errStoreUnavailable) {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v, want %v", err, errStoreUnavailable)
 	}
@@ -67,11 +67,11 @@ func TestAppendTurnPairIdempotentAndLoad(t *testing.T) {
 	store := newTestStore(t)
 	ctx := t.Context()
 
-	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p1", "a1", cliproxy.TokenUsage{}, "", "message:1"); appendErr != nil {
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p1", "a1", ai.TokenUsage{}, "", "message:1"); appendErr != nil {
 		t.Fatalf("AppendTurnPairIdempotent(first) error = %v", appendErr)
 	}
 
-	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p2", "a2", cliproxy.TokenUsage{}, "", "message:2"); appendErr != nil {
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p2", "a2", ai.TokenUsage{}, "", "message:2"); appendErr != nil {
 		t.Fatalf("AppendTurnPairIdempotent(second) error = %v", appendErr)
 	}
 
@@ -91,7 +91,7 @@ func TestAppendTurnPairIdempotentAndLoad(t *testing.T) {
 		{role: "assistant", content: "a2"},
 	})
 
-	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p3", "a3", cliproxy.TokenUsage{}, "", "message:3"); appendErr != nil {
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p3", "a3", ai.TokenUsage{}, "", "message:3"); appendErr != nil {
 		t.Fatalf("AppendTurnPairIdempotent(third) error = %v", appendErr)
 	}
 
@@ -115,11 +115,11 @@ func TestAppendTurnPairIdempotentUsesCanonicalKey(t *testing.T) {
 	store := newTestStore(t)
 	ctx := t.Context()
 
-	if err := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p1", "a1", cliproxy.TokenUsage{}, "", "message:1"); err != nil {
+	if err := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p1", "a1", ai.TokenUsage{}, "", "message:1"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent(first) error = %v", err)
 	}
 
-	if err := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "changed", "changed", cliproxy.TokenUsage{}, "", "message:1"); err != nil {
+	if err := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "changed", "changed", ai.TokenUsage{}, "", "message:1"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent(retry) error = %v", err)
 	}
 
@@ -140,10 +140,10 @@ func TestIdempotentAppendRejectsEmptyKey(t *testing.T) {
 
 	for name, appendTurn := range map[string]func() error{
 		"scoped": func() error {
-			return store.AppendTurnPairIdempotent(t.Context(), "room", "thread", "user", "prompt", "answer", cliproxy.TokenUsage{}, "model", "  ")
+			return store.AppendTurnPairIdempotent(t.Context(), "room", "thread", "user", "prompt", "answer", ai.TokenUsage{}, "model", "  ")
 		},
 		"managed": func() error {
-			return store.AppendTurnPairManagedIdempotent(t.Context(), "session", "room", "user", "prompt", "answer", cliproxy.TokenUsage{}, "model", "")
+			return store.AppendTurnPairManagedIdempotent(t.Context(), "session", "room", "user", "prompt", "answer", ai.TokenUsage{}, "model", "")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -162,11 +162,11 @@ func TestRemoveAppliedExchangeWrappersUseMatchingSessionScope(t *testing.T) {
 	store := newTestStore(t)
 	ctx := t.Context()
 
-	if err := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p1", "a1", cliproxy.TokenUsage{}, "", "message:scoped"); err != nil {
+	if err := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p1", "a1", ai.TokenUsage{}, "", "message:scoped"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
 	}
 
-	if err := store.AppendTurnPairManagedIdempotent(ctx, "managed-session", "room", "user", "p2", "a2", cliproxy.TokenUsage{}, "", "message:managed"); err != nil {
+	if err := store.AppendTurnPairManagedIdempotent(ctx, "managed-session", "room", "user", "p2", "a2", ai.TokenUsage{}, "", "message:managed"); err != nil {
 		t.Fatalf("AppendTurnPairManagedIdempotent() error = %v", err)
 	}
 
@@ -203,11 +203,11 @@ func TestResetClearsOnlyMatchingScopedSession(t *testing.T) {
 	store := newTestStore(t)
 	ctx := t.Context()
 
-	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread-a", "user-1", "p1", "a1", cliproxy.TokenUsage{}, "", "message:thread-a"); appendErr != nil {
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread-a", "user-1", "p1", "a1", ai.TokenUsage{}, "", "message:thread-a"); appendErr != nil {
 		t.Fatalf("AppendTurnPairIdempotent(thread-a) error = %v", appendErr)
 	}
 
-	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread-b", "user-1", "p2", "a2", cliproxy.TokenUsage{}, "", "message:thread-b"); appendErr != nil {
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread-b", "user-1", "p2", "a2", ai.TokenUsage{}, "", "message:thread-b"); appendErr != nil {
 		t.Fatalf("AppendTurnPairIdempotent(thread-b) error = %v", appendErr)
 	}
 

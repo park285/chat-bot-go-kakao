@@ -8,7 +8,7 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -58,7 +58,7 @@ func (s *promptOrderState) accept(role string, index int) (bool, error) {
 	}
 }
 
-func (c *Composer) validatePromptBundle(messages []cliproxy.Message) error {
+func (c *Composer) validatePromptBundle(messages []ai.Message) error {
 	if len(messages) == 0 {
 		return nil
 	}

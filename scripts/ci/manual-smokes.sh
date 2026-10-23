@@ -11,12 +11,12 @@ usage() {
 usage: bash scripts/ci/manual-smokes.sh <live-e2e|llm-role|web-search-quality|claude-live|openai-live|vertex-live|gemini-live>
 
   live-e2e  Run the integration-tag webhook/admin flow against disposable Valkey and PostgreSQL.
-  llm-role  Run the opt-in live CLIProxy role-layer contract smoke.
+  llm-role  Run the opt-in live OpenAI role-layer contract smoke.
   web-search-quality  Run the billed native one-completion 10-case web-search quality E2E.
-                      CHAT_PROVIDER=cliproxy|anthropic|vertex|gemini selects the provider with its runtime env.
+                      CHAT_PROVIDER=openai|anthropic|vertex|gemini selects the provider with its runtime env.
   Billed provider smokes (stream, count, required search, image, memoryv2; Google adds YouTube video, a 20-minute agentic video and a one-minute clip of it):
   claude-live  ANTHROPIC_API_KEY[_FILE], ANTHROPIC_WORKSPACE_ID, CHAT_MODEL.
-  openai-live  CLIPROXY_BASE_URL (https://api.openai.com/v1 for direct OpenAI), CLIPROXY_API_KEY[_FILE], CHAT_MODEL.
+  openai-live  OPENAI_API_KEY[_FILE], CHAT_MODEL (official OpenAI API only).
   vertex-live  GOOGLE_APPLICATION_CREDENTIALS, GOOGLE_CLOUD_PROJECT, CHAT_MODEL.
   gemini-live  GEMINI_API_KEY[_FILE], CHAT_MODEL.
 EOF
@@ -44,7 +44,7 @@ case "$1" in
   llm-role)
     export RUN_LLM_ROLE_SMOKE=true
     exec go test -count=1 \
-      -run '^TestInstructionProfileIntegration$' ./internal/cliproxy
+      -run '^TestInstructionProfileIntegration$' ./internal/openaicompat
     ;;
   web-search-quality)
     export RUN_NATIVE_WEB_SEARCH_QUALITY_E2E=true
@@ -59,7 +59,7 @@ case "$1" in
   openai-live)
     export RUN_OPENAI_LIVE_SMOKE=true
     exec go test -timeout 20m -count=1 -tags=integration -v \
-      -run '^TestOpenAIResponsesLiveSmoke$' ./internal/cliproxy
+      -run '^TestOpenAIResponsesLiveSmoke$' ./internal/openaicompat
     ;;
   vertex-live)
     export RUN_VERTEX_LIVE_SMOKE=true

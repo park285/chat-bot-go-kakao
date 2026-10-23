@@ -13,9 +13,9 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -41,7 +41,7 @@ type stubSessionStore struct {
 	appendedAnswer string
 	appendedThread string
 	appendedUser   string
-	appendedUsage  cliproxy.TokenUsage
+	appendedUsage  ai.TokenUsage
 	appendedModel  string
 }
 
@@ -53,7 +53,7 @@ func (s *stubSessionStore) Load(_ context.Context, roomID, threadID, userID stri
 	return s.session, s.loadErr
 }
 
-func (s *stubSessionStore) AppendTurnPair(_ context.Context, _, threadID, userID, promptText, answer string, usage cliproxy.TokenUsage, model string) error {
+func (s *stubSessionStore) AppendTurnPair(_ context.Context, _, threadID, userID, promptText, answer string, usage ai.TokenUsage, model string) error {
 	s.appendCalls++
 
 	s.appendManaged = false
@@ -67,7 +67,7 @@ func (s *stubSessionStore) AppendTurnPair(_ context.Context, _, threadID, userID
 	return s.appendErr
 }
 
-func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, roomID, userID, promptText, answer string, usage cliproxy.TokenUsage, model string) error {
+func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, roomID, userID, promptText, answer string, usage ai.TokenUsage, model string) error {
 	s.appendCalls++
 
 	s.appendManaged = true
@@ -82,7 +82,7 @@ func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, r
 	return s.appendErr
 }
 
-func (s *stubSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, promptText, answer string, usage cliproxy.TokenUsage, model, _ string) error {
+func (s *stubSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, promptText, answer string, usage ai.TokenUsage, model, _ string) error {
 	if err := s.AppendTurnPair(ctx, roomID, threadID, userID, promptText, answer, usage, model); err != nil {
 		return fmt.Errorf("append idempotent turn pair: %w", err)
 	}
@@ -90,7 +90,7 @@ func (s *stubSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID,
 	return nil
 }
 
-func (s *stubSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, promptText, answer string, usage cliproxy.TokenUsage, model, _ string) error {
+func (s *stubSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, promptText, answer string, usage ai.TokenUsage, model, _ string) error {
 	if err := s.AppendTurnPairManaged(ctx, sessionID, roomID, userID, promptText, answer, usage, model); err != nil {
 		return fmt.Errorf("append managed idempotent turn pair: %w", err)
 	}
@@ -129,15 +129,15 @@ type stubUserPreferences struct {
 type stubGenerator struct {
 	calls   int
 	reply   string
-	usage   cliproxy.TokenUsage
+	usage   ai.TokenUsage
 	model   string
 	err     error
-	input   cliproxy.CompletionRequest
+	input   ai.CompletionRequest
 	replies []string
-	usages  []cliproxy.TokenUsage
+	usages  []ai.TokenUsage
 	models  []string
 	errs    []error
-	inputs  []cliproxy.CompletionRequest
+	inputs  []ai.CompletionRequest
 }
 
 const testMessagesYAML = `
@@ -220,11 +220,11 @@ bot:
     already_processing: "already_processing"
 `
 
-func (s *stubGenerator) Complete(_ context.Context, input *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+func (s *stubGenerator) Complete(_ context.Context, input *ai.CompletionRequest) (ai.CompletionResult, error) {
 	s.calls++
 
-	copied := cliproxy.CompletionRequest{
-		Messages:        append([]cliproxy.Message(nil), input.Messages...),
+	copied := ai.CompletionRequest{
+		Messages:        append([]ai.Message(nil), input.Messages...),
 		InputImages:     cloneInputImages(input.InputImages),
 		CacheKey:        input.CacheKey,
 		AllowWebSearch:  input.AllowWebSearch,
@@ -238,11 +238,11 @@ func (s *stubGenerator) Complete(_ context.Context, input *cliproxy.CompletionRe
 	s.inputs = append(s.inputs, copied)
 
 	if len(s.errs) >= s.calls && s.errs[s.calls-1] != nil {
-		return cliproxy.CompletionResult{}, s.errs[s.calls-1]
+		return ai.CompletionResult{}, s.errs[s.calls-1]
 	}
 
 	if len(s.replies) >= s.calls {
-		result := cliproxy.CompletionResult{Text: s.replies[s.calls-1]}
+		result := ai.CompletionResult{Text: s.replies[s.calls-1]}
 		if len(s.usages) >= s.calls {
 			result.Usage = s.usages[s.calls-1]
 		}
@@ -254,21 +254,21 @@ func (s *stubGenerator) Complete(_ context.Context, input *cliproxy.CompletionRe
 		return result, nil
 	}
 
-	return cliproxy.CompletionResult{
+	return ai.CompletionResult{
 		Text:  s.reply,
 		Usage: s.usage,
 		Model: s.model,
 	}, s.err
 }
 
-func cloneInputImages(input []cliproxy.ImageGenerationInputImage) []cliproxy.ImageGenerationInputImage {
+func cloneInputImages(input []ai.ImageGenerationInputImage) []ai.ImageGenerationInputImage {
 	if len(input) == 0 {
 		return nil
 	}
 
-	cloned := make([]cliproxy.ImageGenerationInputImage, 0, len(input))
+	cloned := make([]ai.ImageGenerationInputImage, 0, len(input))
 	for i := range input {
-		copied := cliproxy.ImageGenerationInputImage{
+		copied := ai.ImageGenerationInputImage{
 			Data:     append([]byte(nil), input[i].Data...),
 			MIMEType: input[i].MIMEType,
 			URL:      input[i].URL,
@@ -282,12 +282,12 @@ func cloneInputImages(input []cliproxy.ImageGenerationInputImage) []cliproxy.Ima
 	return cloned
 }
 
-func cloneResponseFormat(input *cliproxy.ResponseFormat) *cliproxy.ResponseFormat {
+func cloneResponseFormat(input *ai.ResponseFormat) *ai.ResponseFormat {
 	if input == nil {
 		return nil
 	}
 
-	cloned := &cliproxy.ResponseFormat{
+	cloned := &ai.ResponseFormat{
 		Name:   input.Name,
 		Strict: input.Strict,
 	}
@@ -314,13 +314,13 @@ type ctxAwareGenerator struct {
 	deadline    time.Time
 }
 
-func (g *ctxAwareGenerator) Complete(ctx context.Context, _ *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+func (g *ctxAwareGenerator) Complete(ctx context.Context, _ *ai.CompletionRequest) (ai.CompletionResult, error) {
 	g.calls++
 
 	g.ctxErr = ctx.Err()
 	g.deadline, g.hasDeadline = ctx.Deadline()
 
-	return cliproxy.CompletionResult{Text: g.reply}, nil
+	return ai.CompletionResult{Text: g.reply}, nil
 }
 
 type stubReplier struct {
@@ -377,7 +377,7 @@ type ctxAwareSessionStore struct {
 	appendCtxErr error
 }
 
-func (s *ctxAwareSessionStore) AppendTurnPair(ctx context.Context, _, threadID, userID, promptText, answer string, usage cliproxy.TokenUsage, model string) error {
+func (s *ctxAwareSessionStore) AppendTurnPair(ctx context.Context, _, threadID, userID, promptText, answer string, usage ai.TokenUsage, model string) error {
 	s.appendCtxErr = ctx.Err()
 
 	s.appendCalls++
@@ -392,7 +392,7 @@ func (s *ctxAwareSessionStore) AppendTurnPair(ctx context.Context, _, threadID, 
 	return s.appendErr
 }
 
-func (s *ctxAwareSessionStore) AppendTurnPairManaged(ctx context.Context, _, _, _, promptText, answer string, usage cliproxy.TokenUsage, model string) error {
+func (s *ctxAwareSessionStore) AppendTurnPairManaged(ctx context.Context, _, _, _, promptText, answer string, usage ai.TokenUsage, model string) error {
 	s.appendCtxErr = ctx.Err()
 
 	s.appendCalls++
@@ -405,7 +405,7 @@ func (s *ctxAwareSessionStore) AppendTurnPairManaged(ctx context.Context, _, _, 
 	return s.appendErr
 }
 
-func (s *ctxAwareSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, promptText, answer string, usage cliproxy.TokenUsage, model, _ string) error {
+func (s *ctxAwareSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, promptText, answer string, usage ai.TokenUsage, model, _ string) error {
 	if err := s.AppendTurnPair(ctx, roomID, threadID, userID, promptText, answer, usage, model); err != nil {
 		return fmt.Errorf("append idempotent turn pair: %w", err)
 	}
@@ -413,7 +413,7 @@ func (s *ctxAwareSessionStore) AppendTurnPairIdempotent(ctx context.Context, roo
 	return nil
 }
 
-func (s *ctxAwareSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, promptText, answer string, usage cliproxy.TokenUsage, model, _ string) error {
+func (s *ctxAwareSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, promptText, answer string, usage ai.TokenUsage, model, _ string) error {
 	if err := s.AppendTurnPairManaged(ctx, sessionID, roomID, userID, promptText, answer, usage, model); err != nil {
 		return fmt.Errorf("append managed idempotent turn pair: %w", err)
 	}

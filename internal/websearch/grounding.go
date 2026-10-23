@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 const MaxSources = 4
@@ -27,7 +27,7 @@ const (
 // Result는 한 번의 grounding 호출이 만든 근거 요약과 출처다. Brief는 untrusted 데이터로 취급한다.
 type Result struct {
 	Brief          string
-	Sources        []cliproxy.Citation
+	Sources        []ai.Citation
 	SearchRequests int
 }
 
@@ -61,7 +61,7 @@ func (r Result) Normalized() Result {
 
 		seen[key] = struct{}{}
 
-		out.Sources = append(out.Sources, cliproxy.Citation{Title: NormalizeSourceTitle(source.Title, sourceURL), URL: sourceURL})
+		out.Sources = append(out.Sources, ai.Citation{Title: NormalizeSourceTitle(source.Title, sourceURL), URL: sourceURL})
 
 		if len(out.Sources) == MaxSources {
 			break

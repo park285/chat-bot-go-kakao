@@ -7,11 +7,11 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/panicguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contextmessages"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
@@ -31,7 +31,7 @@ const (
 type askGrounding struct {
 	result          websearch.Result
 	status          string
-	contextMessages []cliproxy.Message
+	contextMessages []ai.Message
 	applied         bool
 }
 
@@ -107,8 +107,8 @@ func (e Engine) runAskGrounding(
 
 		return askGrounding{
 			status: websearch.GroundingStatusNoSearch,
-			contextMessages: []cliproxy.Message{{
-				Role: cliproxy.MessageRoleDeveloper, Content: groundingNoSearchInstruction,
+			contextMessages: []ai.Message{{
+				Role: ai.MessageRoleDeveloper, Content: groundingNoSearchInstruction,
 			}},
 		}
 	}
@@ -132,11 +132,11 @@ func (e Engine) runAskGrounding(
 	return successfulAskGrounding(result, facts)
 }
 
-func successfulAskGrounding(result websearch.Result, facts cliproxy.Message) askGrounding {
-	contextMessages := make([]cliproxy.Message, 0, 2+len(result.Sources))
+func successfulAskGrounding(result websearch.Result, facts ai.Message) askGrounding {
+	contextMessages := make([]ai.Message, 0, 2+len(result.Sources))
 
 	contextMessages = append(contextMessages,
-		cliproxy.Message{Role: cliproxy.MessageRoleDeveloper, Content: groundingSucceededInstruction},
+		ai.Message{Role: ai.MessageRoleDeveloper, Content: groundingSucceededInstruction},
 		facts,
 	)
 
@@ -158,14 +158,14 @@ func unavailableAskGrounding(searchRequests int) askGrounding {
 		// 실패한 검색의 부분 근거는 주입·인용하지 않는다.
 		result: websearch.Result{SearchRequests: max(searchRequests, 0)},
 		status: websearch.GroundingStatusFailed,
-		contextMessages: []cliproxy.Message{{
-			Role: cliproxy.MessageRoleDeveloper, Content: groundingFailedInstruction,
+		contextMessages: []ai.Message{{
+			Role: ai.MessageRoleDeveloper, Content: groundingFailedInstruction,
 		}},
 	}
 }
 
 // applyTo는 수집한 근거를 준비가 끝난 요청에 주입한다.
-func (g askGrounding) applyTo(req *cliproxy.CompletionRequest) {
+func (g askGrounding) applyTo(req *ai.CompletionRequest) {
 	if req == nil {
 		return
 	}
@@ -181,7 +181,7 @@ func (e Engine) finishGrounding(ctx context.Context, meta *types.MessageContext,
 	}
 }
 
-func (g askGrounding) overlay(answer *cliproxy.CompletionResult) {
+func (g askGrounding) overlay(answer *ai.CompletionResult) {
 	if g.status == "" || answer == nil {
 		return
 	}
@@ -193,6 +193,6 @@ func (g askGrounding) overlay(answer *cliproxy.CompletionResult) {
 	}
 
 	if g.applied && len(answer.Citations) == 0 {
-		answer.Citations = cliproxy.CitationMetadata(g.result.Sources)
+		answer.Citations = ai.CitationMetadata(g.result.Sources)
 	}
 }

@@ -10,10 +10,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
@@ -27,8 +27,8 @@ func (*groundingRequestRuntime) PromptCacheKey(*types.MessageContext) string {
 	return "grounding-test"
 }
 
-func (*groundingRequestRuntime) StructuredResponseFormat(parse.CommandKind) *cliproxy.ResponseFormat {
-	return &cliproxy.ResponseFormat{Name: "test-answer", Strict: true}
+func (*groundingRequestRuntime) StructuredResponseFormat(parse.CommandKind) *ai.ResponseFormat {
+	return &ai.ResponseFormat{Name: "test-answer", Strict: true}
 }
 
 func (*groundingRequestRuntime) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -43,10 +43,10 @@ type groundingRequestComposer struct {
 	contracts.PromptComposer
 }
 
-func (groundingRequestComposer) Compose(_ session.Session, promptText string) ([]cliproxy.Message, error) {
-	return []cliproxy.Message{
-		{Role: cliproxy.MessageRoleSystem, Content: "Compacted trusted instructions."},
-		{Role: cliproxy.MessageRoleUser, Content: promptText},
+func (groundingRequestComposer) Compose(_ session.Session, promptText string) ([]ai.Message, error) {
+	return []ai.Message{
+		{Role: ai.MessageRoleSystem, Content: "Compacted trusted instructions."},
+		{Role: ai.MessageRoleUser, Content: promptText},
 	}, nil
 }
 
@@ -68,31 +68,31 @@ func (s *groundingRequestSessions) CompactBeforeGeneration(_ context.Context, _,
 }
 
 type groundingRequestGenerator struct {
-	counted       [][]cliproxy.Message
-	completed     cliproxy.CompletionRequest
+	counted       [][]ai.Message
+	completed     ai.CompletionRequest
 	completeCalls int
 }
 
-func (g *groundingRequestGenerator) CountInputTokens(_ context.Context, req *cliproxy.CompletionRequest) (int, error) {
+func (g *groundingRequestGenerator) CountInputTokens(_ context.Context, req *ai.CompletionRequest) (int, error) {
 	g.counted = append(g.counted, slices.Clone(req.Messages))
 
 	return groundingMessageRunes(req.Messages), nil
 }
 
-func (g *groundingRequestGenerator) Complete(_ context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+func (g *groundingRequestGenerator) Complete(_ context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error) {
 	g.completeCalls++
 
 	g.completed = *req
 	g.completed.Messages = slices.Clone(req.Messages)
 
-	return cliproxy.CompletionResult{
+	return ai.CompletionResult{
 		Text:  `{"response_mode":"answer","answer_body":"Grounding boundary answer.","sources":[]}`,
 		Model: req.Model,
-		Usage: cliproxy.TokenUsage{InputTokens: 123},
+		Usage: ai.TokenUsage{InputTokens: 123},
 	}, nil
 }
 
-func groundingMessageRunes(messages []cliproxy.Message) int {
+func groundingMessageRunes(messages []ai.Message) int {
 	count := 0
 
 	for _, message := range messages {
@@ -124,7 +124,7 @@ func TestGenerateAskCountsAndPinsActualGroundingContext(t *testing.T) {
 			name: "evidence",
 			result: websearch.Result{
 				Brief: groundingVerifiedFact, SearchRequests: 2,
-				Sources: []cliproxy.Citation{{Title: "ABM profile", URL: groundingSourceURL}},
+				Sources: []ai.Citation{{Title: "ABM profile", URL: groundingSourceURL}},
 			},
 			wantSource: true,
 		},
@@ -132,7 +132,7 @@ func TestGenerateAskCountsAndPinsActualGroundingContext(t *testing.T) {
 			name: "failed partial evidence",
 			result: websearch.Result{
 				Brief: groundingVerifiedFact, SearchRequests: 2,
-				Sources: []cliproxy.Citation{{Title: "ABM profile", URL: groundingSourceURL}},
+				Sources: []ai.Citation{{Title: "ABM profile", URL: groundingSourceURL}},
 			},
 			err: errGroundingStub, wantFailed: true,
 		},
@@ -201,7 +201,7 @@ func assertGroundingPreflights(
 	t *testing.T,
 	generator *groundingRequestGenerator,
 	sessions *groundingRequestSessions,
-	original []cliproxy.Message,
+	original []ai.Message,
 	wantSource, compact bool,
 ) {
 	t.Helper()
@@ -233,24 +233,24 @@ func assertGroundingPreflights(
 		t.Fatal("preflight omitted grounding context from its budget")
 	}
 
-	if compact && slices.ContainsFunc(generator.completed.Messages, func(message cliproxy.Message) bool {
+	if compact && slices.ContainsFunc(generator.completed.Messages, func(message ai.Message) bool {
 		return message.Content == "earlier question" || message.Content == "earlier answer"
 	}) {
 		t.Fatal("compaction did not replace prior history")
 	}
 }
 
-func assertCountedGroundingEvidence(t *testing.T, messages []cliproxy.Message, user cliproxy.Message, wantSource bool) {
+func assertCountedGroundingEvidence(t *testing.T, messages []ai.Message, user ai.Message, wantSource bool) {
 	t.Helper()
 
-	if messages[len(messages)-1] != user || messages[1].Role != cliproxy.MessageRoleDeveloper {
+	if messages[len(messages)-1] != user || messages[1].Role != ai.MessageRoleDeveloper {
 		t.Fatalf("counted = %+v, want host status and original user kept last", messages)
 	}
 
 	var evidence strings.Builder
 
 	for _, message := range messages {
-		if message.Role == cliproxy.MessageRoleUser && message.Content != groundingOriginalPrompt {
+		if message.Role == ai.MessageRoleUser && message.Content != groundingOriginalPrompt {
 			evidence.WriteString(message.Content)
 		}
 	}

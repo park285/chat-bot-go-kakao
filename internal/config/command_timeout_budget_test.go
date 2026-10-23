@@ -11,7 +11,7 @@ func TestConfigValidationAllowsAbsentCommandWorkerProfile(t *testing.T) {
 
 	cfg := &Config{}
 
-	cfg.CLIProxyStreamTimeout = 10 * time.Minute
+	cfg.AIStreamTimeout = 10 * time.Minute
 
 	if problems := cfg.validateCommandTimeoutBudget(); len(problems) != 0 {
 		t.Fatalf("validateCommandTimeoutBudget() = %q, want absent profile accepted", problems)
@@ -35,7 +35,7 @@ func TestConfigValidationRejectsPartialCommandWorkerProfile(t *testing.T) {
 
 			cfg := &Config{}
 
-			cfg.CLIProxyStreamTimeout = 10 * time.Minute
+			cfg.AIStreamTimeout = 10 * time.Minute
 			cfg.CommandAskJobTimeout = test.ask
 			cfg.CommandCleanupTimeout = test.cleanup
 

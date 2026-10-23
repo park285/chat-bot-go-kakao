@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
 
@@ -18,9 +18,9 @@ const promiseCorrectionText = "이전 출력은 미래 행동 약속뿐이어서
 
 type completionSequenceGenerator struct {
 	mu       sync.Mutex
-	results  []cliproxy.CompletionResult
+	results  []ai.CompletionResult
 	errs     []error
-	requests []*cliproxy.CompletionRequest
+	requests []*ai.CompletionRequest
 }
 
 // countingSequenceGenerator는 usage에 입력 token이 없는 순차 응답에 사전 계산 값을 제공한다.
@@ -30,14 +30,14 @@ type countingSequenceGenerator struct {
 	count int
 }
 
-func (g countingSequenceGenerator) CountInputTokens(context.Context, *cliproxy.CompletionRequest) (int, error) {
+func (g countingSequenceGenerator) CountInputTokens(context.Context, *ai.CompletionRequest) (int, error) {
 	return g.count, nil
 }
 
-func (g *completionSequenceGenerator) Complete(_ context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+func (g *completionSequenceGenerator) Complete(_ context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error) {
 	copyReq := *req
 
-	copyReq.Messages = append([]cliproxy.Message(nil), req.Messages...)
+	copyReq.Messages = append([]ai.Message(nil), req.Messages...)
 
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -53,7 +53,7 @@ func (g *completionSequenceGenerator) Complete(_ context.Context, req *cliproxy.
 	}
 
 	if index >= len(g.results) {
-		return cliproxy.CompletionResult{}, err
+		return ai.CompletionResult{}, err
 	}
 
 	return g.results[index], err
@@ -92,15 +92,15 @@ func TestPromiseOnlyAnswerDetectorIsNarrow(t *testing.T) {
 func TestCorrectPromiseOnlyAnswerDisabledRunsOneCorrectiveCompletion(t *testing.T) {
 	t.Parallel()
 
-	generator := &completionSequenceGenerator{results: []cliproxy.CompletionResult{{Text: "완결된 답변입니다.", Model: testModel}}}
+	generator := &completionSequenceGenerator{results: []ai.CompletionResult{{Text: "완결된 답변입니다.", Model: testModel}}}
 	metrics := &stubMetrics{}
 	ctrl := Controller{Deps: contracts.Deps{Generator: generator, Metrics: metrics}}
-	req := &cliproxy.CompletionRequest{
-		Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "최신 정보를 알려줘"}},
+	req := &ai.CompletionRequest{
+		Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "최신 정보를 알려줘"}},
 		Model:    testModel,
 	}
 
-	answer, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), req, cliproxy.CompletionResult{Text: "찾아볼게요."})
+	answer, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), req, ai.CompletionResult{Text: "찾아볼게요."})
 	if err != nil || answer.Text != "완결된 답변입니다." {
 		t.Fatalf("correctPromiseOnlyAnswer() = (%#v, %v)", answer, err)
 	}
@@ -123,13 +123,13 @@ func TestCorrectPromiseOnlyAnswerDisabledRunsOneCorrectiveCompletion(t *testing.
 func TestCorrectPromiseOnlyAnswerStopsAfterOneRetry(t *testing.T) {
 	t.Parallel()
 
-	generator := &completionSequenceGenerator{results: []cliproxy.CompletionResult{{Text: "확인해보겠습니다."}}}
+	generator := &completionSequenceGenerator{results: []ai.CompletionResult{{Text: "확인해보겠습니다."}}}
 	metrics := &stubMetrics{}
 	ctrl := Controller{Deps: contracts.Deps{Generator: generator, Metrics: metrics}}
-	req := &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: answerTestQuestion}}}
+	req := &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: answerTestQuestion}}}
 
-	answer, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), req, cliproxy.CompletionResult{Text: "검색해볼게요."})
-	if !errors.Is(err, generation.ErrPromiseOnlyAnswer) || !reflect.DeepEqual(answer, cliproxy.CompletionResult{}) || len(generator.requests) != 1 {
+	answer, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), req, ai.CompletionResult{Text: "검색해볼게요."})
+	if !errors.Is(err, generation.ErrPromiseOnlyAnswer) || !reflect.DeepEqual(answer, ai.CompletionResult{}) || len(generator.requests) != 1 {
 		t.Fatalf("correctPromiseOnlyAnswer() = (%#v, %v), calls=%d", answer, err, len(generator.requests))
 	}
 
@@ -141,12 +141,12 @@ func TestCorrectPromiseOnlyAnswerStopsAfterOneRetry(t *testing.T) {
 func TestCorrectPromiseOnlyAnswerRejectsCorrectiveInstructionEcho(t *testing.T) {
 	t.Parallel()
 
-	generator := &completionSequenceGenerator{results: []cliproxy.CompletionResult{{Text: promiseCorrectionText, Model: testModel}}}
+	generator := &completionSequenceGenerator{results: []ai.CompletionResult{{Text: promiseCorrectionText, Model: testModel}}}
 	ctrl := Controller{Deps: contracts.Deps{Generator: generator, Metrics: &stubMetrics{}}}
-	req := &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "current request"}}}
+	req := &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "current request"}}}
 
-	answer, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), req, cliproxy.CompletionResult{Text: "찾아볼게요."})
-	if err == nil || !reflect.DeepEqual(answer, cliproxy.CompletionResult{}) || len(generator.requests) != 1 {
+	answer, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), req, ai.CompletionResult{Text: "찾아볼게요."})
+	if err == nil || !reflect.DeepEqual(answer, ai.CompletionResult{}) || len(generator.requests) != 1 {
 		t.Fatalf("correctPromiseOnlyAnswer() = (%#v, %v), calls=%d", answer, err, len(generator.requests))
 	}
 }
@@ -156,8 +156,8 @@ func TestCorrectPromiseOnlyAnswerDoesNotRetryCompleteAnswer(t *testing.T) {
 
 	generator := &completionSequenceGenerator{}
 	ctrl := Controller{Deps: contracts.Deps{Generator: generator}}
-	initial := cliproxy.CompletionResult{Text: "현재 확인된 답은 A입니다.", Model: testModel}
-	answer, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), &cliproxy.CompletionRequest{}, initial)
+	initial := ai.CompletionResult{Text: "현재 확인된 답은 A입니다.", Model: testModel}
+	answer, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), &ai.CompletionRequest{}, initial)
 
 	if err != nil || !reflect.DeepEqual(answer, initial) || len(generator.requests) != 0 {
 		t.Fatalf("correctPromiseOnlyAnswer() = (%#v, %v), calls=%d", answer, err, len(generator.requests))
@@ -170,9 +170,9 @@ func TestHandleAskFillsUsageForCorrectedAnswer(t *testing.T) {
 	const inputTokens = 4321
 
 	sessions := &stubSessionStore{}
-	generator := countingSequenceGenerator{completionSequenceGenerator: &completionSequenceGenerator{results: []cliproxy.CompletionResult{
-		{Text: "찾아볼게요.", Model: testModel, Usage: cliproxy.TokenUsage{OutputTokens: 3}},
-		{Text: "완결된 답변입니다.", Model: testModel, Usage: cliproxy.TokenUsage{OutputTokens: 7}},
+	generator := countingSequenceGenerator{completionSequenceGenerator: &completionSequenceGenerator{results: []ai.CompletionResult{
+		{Text: "찾아볼게요.", Model: testModel, Usage: ai.TokenUsage{OutputTokens: 3}},
+		{Text: "완결된 답변입니다.", Model: testModel, Usage: ai.TokenUsage{OutputTokens: 7}},
 	}}, count: inputTokens}
 	ctrl := Controller{Deps: contracts.Deps{
 		Runtime: &stubRuntime{}, Sessions: sessions,

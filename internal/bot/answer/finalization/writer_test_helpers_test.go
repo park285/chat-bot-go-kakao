@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -28,7 +28,7 @@ type appendRecord struct {
 	answer    string
 	model     string
 	key       string
-	usage     cliproxy.TokenUsage
+	usage     ai.TokenUsage
 }
 
 type recordingAppender struct {
@@ -60,11 +60,11 @@ func (s *recordingAppender) record(ctx context.Context, entry appendRecord) erro
 	return s.err
 }
 
-func (s *recordingAppender) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+func (s *recordingAppender) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	return s.record(ctx, appendRecord{roomID: roomID, threadID: threadID, userID: userID, prompt: prompt, answer: answer, usage: usage, model: model, key: idempotencyKey})
 }
 
-func (s *recordingAppender) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+func (s *recordingAppender) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	return s.record(ctx, appendRecord{sessionID: sessionID, roomID: roomID, userID: userID, prompt: prompt, answer: answer, usage: usage, model: model, key: idempotencyKey})
 }
 

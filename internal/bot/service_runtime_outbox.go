@@ -5,10 +5,10 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
@@ -123,7 +123,7 @@ func stagedReplyToAnswer(staged usage.StagedReply) contracts.StagedReply {
 		UserID: staged.UserID, RoomID: staged.RoomID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope, ClientRequestID: staged.ClientRequestID,
 		ActiveSessionID: staged.ActiveSessionID, SessionThreadID: staged.SessionThreadID,
 		Kind:  contracts.StagedReplyKind(staged.Kind),
-		Usage: cliproxy.TokenUsage{InputTokens: staged.InputTokens, OutputTokens: staged.OutputTokens, TotalTokens: staged.TotalTokens, CachedInput: staged.CachedInput, ReasoningOutput: staged.ReasoningOutput},
+		Usage: ai.TokenUsage{InputTokens: staged.InputTokens, OutputTokens: staged.OutputTokens, TotalTokens: staged.TotalTokens, CachedInput: staged.CachedInput, ReasoningOutput: staged.ReasoningOutput},
 		Model: staged.Model, Delivered: staged.Delivered, Blocked: staged.Blocked,
 		Finalized: staged.Finalized, Canceled: staged.Canceled, Persisted: staged.Persisted,
 	}

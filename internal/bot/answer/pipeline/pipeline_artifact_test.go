@@ -8,11 +8,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/delivery"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func TestRunPipeline_StagesGeneratedArtifact(t *testing.T) {
@@ -30,8 +30,8 @@ func TestRunPipeline_StagesGeneratedArtifact(t *testing.T) {
 	}}
 
 	ctrl.runPipeline(t.Context(), testMeta(), "파일로 만들어줘", parse.CommandAsk, time.Second,
-		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return cliproxy.CompletionResult{Text: "raw", Model: testModel}, nil
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
+			return ai.CompletionResult{Text: "raw", Model: testModel}, nil
 		})
 
 	require.Len(t, runtime.sentStaged, 1)
@@ -54,10 +54,10 @@ func TestRunPipeline_RefusesNonDurableArtifactDelivery(t *testing.T) {
 	ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Logger: testLogger()}}
 
 	ctrl.runPipeline(t.Context(), testMeta(), "파일", parse.CommandAsk, time.Second,
-		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
 			t.Fatal("generation must not run when a staged artifact exists")
 
-			return cliproxy.CompletionResult{}, nil
+			return ai.CompletionResult{}, nil
 		})
 
 	require.Len(t, runtime.questionReplyErrors, 1)

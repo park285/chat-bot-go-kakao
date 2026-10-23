@@ -9,7 +9,7 @@ import (
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
@@ -30,10 +30,10 @@ type videoInputs struct {
 
 type videoInput struct {
 	url        string
-	processing cliproxy.VideoProcessing
+	processing ai.VideoProcessing
 }
 
-func (c *Client) buildGenerationRequest(req *cliproxy.CompletionRequest) (generationRequest, error) {
+func (c *Client) buildGenerationRequest(req *ai.CompletionRequest) (generationRequest, error) {
 	if c == nil || c.models == nil {
 		return generationRequest{}, errors.New("vertex ai client is unavailable")
 	}
@@ -138,7 +138,7 @@ func (c *Client) videoMediaResolution(videoURLs []string) genai.MediaResolution 
 // 양수 fps와 재생 구간은 static 영상의 part 단위 videoMetadata로만 보낸다. 공급자는 둘 다 static 처리에서만 지원한다.
 // Vertex와 Gemini API 모두 생성과 countTokens에 이 값을 반영한다(YouTube URL 구간은 2026-10-21 두 공급자 countTokens와
 // Vertex 생성에서 확인).
-func appendVideoInputs(contents []*genai.Content, req *cliproxy.CompletionRequest) (videoInputs, error) {
+func appendVideoInputs(contents []*genai.Content, req *ai.CompletionRequest) (videoInputs, error) {
 	inputs, err := canonicalVideoInputs(req.InputVideoURLs, req.InputVideoProcessing)
 	if err != nil || len(inputs) == 0 {
 		return videoInputs{}, err
@@ -165,7 +165,7 @@ func appendVideoInputs(contents []*genai.Content, req *cliproxy.CompletionReques
 	for _, input := range inputs {
 		part := &genai.Part{FileData: &genai.FileData{FileURI: input.url, MIMEType: "video/mp4"}}
 
-		if input.processing == cliproxy.VideoProcessingAgentic {
+		if input.processing == ai.VideoProcessingAgentic {
 			part.MediaProcessing = genai.MediaProcessingAgentic
 			videos.agentic = true
 		} else {
@@ -181,7 +181,7 @@ func appendVideoInputs(contents []*genai.Content, req *cliproxy.CompletionReques
 }
 
 // validateVideoClip은 구간이 영상 하나의 static 처리에만 붙고 시작이 끝보다 앞서는지 확인한다.
-func validateVideoClip(clip cliproxy.VideoClip, inputs []videoInput) error {
+func validateVideoClip(clip ai.VideoClip, inputs []videoInput) error {
 	if clip.IsZero() {
 		return nil
 	}
@@ -190,7 +190,7 @@ func validateVideoClip(clip cliproxy.VideoClip, inputs []videoInput) error {
 		return fmt.Errorf("video clip %s-%s is not a forward range", clip.Start, clip.End)
 	}
 
-	if len(inputs) != 1 || inputs[0].processing == cliproxy.VideoProcessingAgentic {
+	if len(inputs) != 1 || inputs[0].processing == ai.VideoProcessingAgentic {
 		return errors.New("video clip requires exactly one static video input")
 	}
 
@@ -199,7 +199,7 @@ func validateVideoClip(clip cliproxy.VideoClip, inputs []videoInput) error {
 
 // canonicalVideoInputs는 URL을 정규화하고 같은 영상은 처음 지정한 처리 방식으로 한 번만 남긴다.
 // 처리 방식 목록은 비어 있거나 rawURLs와 같은 길이여야 한다.
-func canonicalVideoInputs(rawURLs []string, processing []cliproxy.VideoProcessing) ([]videoInput, error) {
+func canonicalVideoInputs(rawURLs []string, processing []ai.VideoProcessing) ([]videoInput, error) {
 	if len(processing) != 0 && len(processing) != len(rawURLs) {
 		return nil, fmt.Errorf("video processing modes = %d, want %d", len(processing), len(rawURLs))
 	}
@@ -216,11 +216,11 @@ func canonicalVideoInputs(rawURLs []string, processing []cliproxy.VideoProcessin
 			return nil, fmt.Errorf("video input %d: %w", i, err)
 		}
 
-		var mode cliproxy.VideoProcessing
+		var mode ai.VideoProcessing
 
 		if len(processing) > 0 {
 			mode = processing[i]
-			if mode != cliproxy.VideoProcessingStatic && mode != cliproxy.VideoProcessingAgentic {
+			if mode != ai.VideoProcessingStatic && mode != ai.VideoProcessingAgentic {
 				return nil, fmt.Errorf("video input %d has unsupported processing %q", i, mode)
 			}
 		}
@@ -239,7 +239,7 @@ func canonicalVideoInputs(rawURLs []string, processing []cliproxy.VideoProcessin
 	return inputs, nil
 }
 
-func buildContents(messages []cliproxy.Message, images []cliproxy.ImageGenerationInputImage) (*genai.Content, []*genai.Content, error) {
+func buildContents(messages []ai.Message, images []ai.ImageGenerationInputImage) (*genai.Content, []*genai.Content, error) {
 	canonical := make([]sharedllm.Message, len(messages))
 	for i, message := range messages {
 		canonical[i] = sharedllm.Message{
@@ -265,13 +265,13 @@ func buildContents(messages []cliproxy.Message, images []cliproxy.ImageGeneratio
 		}
 
 		switch strings.ToLower(strings.TrimSpace(message.Role)) {
-		case cliproxy.MessageRoleSystem:
+		case ai.MessageRoleSystem:
 			if systemInstruction != nil {
 				return nil, nil, errors.New("multiple vertex ai system instructions are not supported")
 			}
 
 			systemInstruction = &genai.Content{Parts: []*genai.Part{{Text: text}}}
-		case cliproxy.MessageRoleUser:
+		case ai.MessageRoleUser:
 			contents = append(contents, &genai.Content{Role: genai.RoleUser, Parts: []*genai.Part{{Text: text}}})
 		case "assistant":
 			contents = append(contents, &genai.Content{Role: genai.RoleModel, Parts: []*genai.Part{{Text: text}}})
@@ -295,7 +295,7 @@ func buildContents(messages []cliproxy.Message, images []cliproxy.ImageGeneratio
 	return systemInstruction, contents, nil
 }
 
-func appendInlineImages(contents []*genai.Content, images []cliproxy.ImageGenerationInputImage) error {
+func appendInlineImages(contents []*genai.Content, images []ai.ImageGenerationInputImage) error {
 	if len(images) == 0 {
 		return nil
 	}

@@ -7,9 +7,9 @@ import (
 
 	"github.com/park285/iris-client-go/v3/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -74,21 +74,21 @@ func serviceDeveloperParts(t *testing.T, svc *Service, key string) persona.Devel
 	return parts
 }
 
-func assertComposedDeveloperParts(t *testing.T, messages []cliproxy.Message, want persona.DeveloperParts) {
+func assertComposedDeveloperParts(t *testing.T, messages []ai.Message, want persona.DeveloperParts) {
 	t.Helper()
 
 	if len(messages) < 2 {
 		t.Fatalf("messages = %d, want system and developer messages", len(messages))
 	}
 
-	if messages[1].Role != cliproxy.MessageRoleDeveloper || messages[1].Content != want.Shared {
+	if messages[1].Role != ai.MessageRoleDeveloper || messages[1].Content != want.Shared {
 		t.Fatalf("shared developer message = %#v, want %q", messages[1], want.Shared)
 	}
 
 	identityIndex := -1
 
 	for i := 2; i < len(messages); i++ {
-		if messages[i].Role == cliproxy.MessageRoleDeveloper && messages[i].Content == want.Identity {
+		if messages[i].Role == ai.MessageRoleDeveloper && messages[i].Content == want.Identity {
 			identityIndex = i
 			break
 		}
@@ -101,7 +101,7 @@ func assertComposedDeveloperParts(t *testing.T, messages []cliproxy.Message, wan
 	merged := strings.TrimSpace(want.Identity) + "\n\n" + strings.TrimSpace(want.Shared)
 
 	for _, message := range messages[1:] {
-		if message.Role == cliproxy.MessageRoleDeveloper && message.Content == merged {
+		if message.Role == ai.MessageRoleDeveloper && message.Content == merged {
 			t.Fatal("persona identity and shared instructions were reconstructed into one prompt")
 		}
 	}

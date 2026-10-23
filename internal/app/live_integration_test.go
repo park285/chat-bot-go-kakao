@@ -19,7 +19,7 @@ import (
 	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
@@ -158,18 +158,17 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			IrisIdleConnTimeout:       90 * time.Second,
 			IrisMaxIdleConns:          10,
 			IrisMaxIdleConnsPerHost:   10,
-		}, CLIProxyConfig: config.CLIProxyConfig{
-			CLIProxyBaseURL: "http://example.com/v1",
-			CLIProxyAPIKey:  "dummy",
-			CLIProxyModel:   "dummy",
+		}, AIConfig: config.AIConfig{
+			OpenAIAPIKey: "dummy",
+			ChatModel:    "dummy",
 
-			CLIProxyTimeout:               5 * time.Second,
-			CLIProxyDialTimeout:           time.Second,
-			CLIProxyResponseHeaderTimeout: 2 * time.Second,
-			CLIProxyIdleConnTimeout:       90 * time.Second,
-			CLIProxyMaxIdleConns:          10,
-			CLIProxyMaxIdleConnsPerHost:   10,
-			CLIProxyBreakerEnabled:        false,
+			AITimeout:               5 * time.Second,
+			AIDialTimeout:           time.Second,
+			AIResponseHeaderTimeout: 2 * time.Second,
+			AIIdleConnTimeout:       90 * time.Second,
+			AIMaxIdleConns:          10,
+			AIMaxIdleConnsPerHost:   10,
+			AIBreakerEnabled:        false,
 		}, DatabaseConfig: config.DatabaseConfig{
 			DatabaseURL:          databaseURL,
 			DatabaseMaxOpenConns: 4,
@@ -235,7 +234,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	}
 
 	store := app.sessionStore
-	if err := store.AppendTurnPairIdempotent(context.Background(), "route-managed-session", "", "", "p", "a", cliproxy.TokenUsage{}, "", "message:live-reset"); err != nil {
+	if err := store.AppendTurnPairIdempotent(context.Background(), "route-managed-session", "", "", "p", "a", ai.TokenUsage{}, "", "message:live-reset"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
 	}
 

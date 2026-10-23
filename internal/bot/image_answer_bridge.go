@@ -4,18 +4,18 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	answergeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerRequest, prepare botimage.PrepareAnswerImages) {
 	meta := &pending.meta
 
-	var inputImages []cliproxy.ImageGenerationInputImage
+	var inputImages []ai.ImageGenerationInputImage
 
 	ac := answerpipeline.Controller{
 		Deps: answerDepsVal(s),
@@ -25,9 +25,9 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 				return contracts.GenerationPreparation{ReplyText: prepared.ReplyText}
 			}
 
-			inputImages = make([]cliproxy.ImageGenerationInputImage, 0, len(prepared.Images))
+			inputImages = make([]ai.ImageGenerationInputImage, 0, len(prepared.Images))
 			for _, image := range prepared.Images {
-				inputImages = append(inputImages, cliproxy.ImageGenerationInputImage{
+				inputImages = append(inputImages, ai.ImageGenerationInputImage{
 					Data: image.Data, MIMEType: image.MIMEType, Detail: "auto",
 				})
 			}
@@ -36,8 +36,8 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 		},
 	}
 
-	ac.RunAnswerPipeline(ctx, meta, pending.prompt, parse.CommandAskImage, s.imageVisionTimeout, func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
-		req := cliproxy.CompletionRequest{
+	ac.RunAnswerPipeline(ctx, meta, pending.prompt, parse.CommandAskImage, s.imageVisionTimeout, func(ctx context.Context, messages []ai.Message) (ai.CompletionResult, error) {
+		req := ai.CompletionRequest{
 			Messages:       messages,
 			InputImages:    inputImages,
 			CacheKey:       promptCacheKey(meta),
@@ -46,10 +46,10 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 			ResponseFormat: s.structuredResponseFormat(parse.CommandAskImage),
 		}
 
-		return ac.RunWithProgressNotifiers(ctx, meta, func() (cliproxy.CompletionResult, error) {
+		return ac.RunWithProgressNotifiers(ctx, meta, func() (ai.CompletionResult, error) {
 			engine := answergeneration.Engine{Deps: ac.Deps}
 			if err := engine.PrepareQuestionRequest(ctx, meta, pending.prompt, parse.CommandAskImage, &req, nil); err != nil {
-				return cliproxy.CompletionResult{}, fmt.Errorf("prepare image and video question: %w", err)
+				return ai.CompletionResult{}, fmt.Errorf("prepare image and video question: %w", err)
 			}
 
 			return s.generator.Complete(ctx, &req)

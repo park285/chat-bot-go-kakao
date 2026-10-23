@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
@@ -77,12 +77,12 @@ func (s stubGrounder) Ground(ctx context.Context, query string) (websearch.Resul
 	return result, nil
 }
 
-func groundingTestMessages() []cliproxy.Message {
-	return []cliproxy.Message{
-		{Role: cliproxy.MessageRoleSystem, Content: "system"},
-		{Role: cliproxy.MessageRoleUser, Content: "earlier question"},
+func groundingTestMessages() []ai.Message {
+	return []ai.Message{
+		{Role: ai.MessageRoleSystem, Content: "system"},
+		{Role: ai.MessageRoleUser, Content: "earlier question"},
 		{Role: "assistant", Content: "earlier answer"},
-		{Role: cliproxy.MessageRoleUser, Content: "latest question"},
+		{Role: ai.MessageRoleUser, Content: "latest question"},
 	}
 }
 
@@ -100,7 +100,7 @@ func newGroundingEngine(grounder websearch.Grounder, timeout time.Duration) (Eng
 	return engine, runtime, metrics
 }
 
-func groundSuccessfully(t *testing.T) (askGrounding, cliproxy.CompletionRequest, *stubGroundingRuntime, *stubGroundingMetrics) {
+func groundSuccessfully(t *testing.T) (askGrounding, ai.CompletionRequest, *stubGroundingRuntime, *stubGroundingMetrics) {
 	t.Helper()
 
 	grounder := stubGrounder{ground: func(_ context.Context, query string) (websearch.Result, error) {
@@ -111,7 +111,7 @@ func groundSuccessfully(t *testing.T) (askGrounding, cliproxy.CompletionRequest,
 		return websearch.Result{
 			Brief:          "  브리프 내용  ",
 			SearchRequests: 2,
-			Sources: []cliproxy.Citation{
+			Sources: []ai.Citation{
 				{Title: "A", URL: "https://a.example/1"},
 				{Title: "dup", URL: "HTTPS://a.example/1"},
 				{Title: "insecure", URL: "http://b.example"},
@@ -121,7 +121,7 @@ func groundSuccessfully(t *testing.T) (askGrounding, cliproxy.CompletionRequest,
 	}}
 
 	engine, runtime, metrics := newGroundingEngine(grounder, time.Second)
-	req := cliproxy.CompletionRequest{Messages: groundingTestMessages(), AllowWebSearch: true}
+	req := ai.CompletionRequest{Messages: groundingTestMessages(), AllowWebSearch: true}
 
 	grounding := groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
 	if !grounding.applied {
@@ -140,12 +140,12 @@ func TestGroundAskRequestInsertsContextBeforeFinalUser(t *testing.T) {
 		t.Fatalf("messages = %+v, want history, status, facts, sources and final user", req.Messages)
 	}
 
-	if req.Messages[1].Role != cliproxy.MessageRoleDeveloper {
+	if req.Messages[1].Role != ai.MessageRoleDeveloper {
 		t.Fatalf("status message = %+v, want host-owned developer status", req.Messages[1])
 	}
 
 	for _, message := range req.Messages[4:7] {
-		if message.Role != cliproxy.MessageRoleUser || !strings.HasPrefix(message.Content, "[UNTRUSTED CONTEXT:") {
+		if message.Role != ai.MessageRoleUser || !strings.HasPrefix(message.Content, "[UNTRUSTED CONTEXT:") {
 			t.Fatalf("evidence message = %+v, want untrusted context", message)
 		}
 	}
@@ -178,19 +178,19 @@ func TestAskGroundingOverlayFillsMissingSearchMetadata(t *testing.T) {
 
 	grounding, _, _, _ := groundSuccessfully(t)
 
-	answer := cliproxy.CompletionResult{}
+	answer := ai.CompletionResult{}
 	grounding.overlay(&answer)
 
 	if answer.WebSearchCalls != 2 {
 		t.Fatalf("WebSearchCalls = %d, want grounding search requests", answer.WebSearchCalls)
 	}
 
-	wantCitations := cliproxy.CitationMetadata{{Title: "A", URL: "https://a.example/1"}, {Title: "C", URL: "https://c.example/3"}}
+	wantCitations := ai.CitationMetadata{{Title: "A", URL: "https://a.example/1"}, {Title: "C", URL: "https://c.example/3"}}
 	if !slices.Equal(answer.Citations, wantCitations) {
 		t.Fatalf("Citations = %+v, want normalized https sources %+v", answer.Citations, wantCitations)
 	}
 
-	native := cliproxy.CompletionResult{WebSearchCalls: 1, Citations: cliproxy.CitationMetadata{{Title: "N", URL: "https://n.example"}}}
+	native := ai.CompletionResult{WebSearchCalls: 1, Citations: ai.CitationMetadata{{Title: "N", URL: "https://n.example"}}}
 	grounding.overlay(&native)
 
 	if native.WebSearchCalls != 1 || native.Citations[0].URL != "https://n.example" {
@@ -207,7 +207,7 @@ func TestGroundAskRequestFailureContinuesUngrounded(t *testing.T) {
 
 	engine, runtime, metrics := newGroundingEngine(grounder, time.Second)
 	original := groundingTestMessages()
-	req := cliproxy.CompletionRequest{Messages: slices.Clone(original), AllowWebSearch: true}
+	req := ai.CompletionRequest{Messages: slices.Clone(original), AllowWebSearch: true}
 
 	grounding := groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
 
@@ -215,7 +215,7 @@ func TestGroundAskRequestFailureContinuesUngrounded(t *testing.T) {
 		t.Fatalf("grounding = %+v request = %+v, want failure status and unchanged search policy", grounding, req)
 	}
 
-	if len(req.Messages) != len(original)+1 || req.Messages[1].Role != cliproxy.MessageRoleDeveloper ||
+	if len(req.Messages) != len(original)+1 || req.Messages[1].Role != ai.MessageRoleDeveloper ||
 		req.Messages[len(req.Messages)-1] != original[len(original)-1] {
 		t.Fatalf("messages = %+v, want only host-owned failure status added, with final user kept last", req.Messages)
 	}
@@ -232,7 +232,7 @@ func TestGroundAskRequestFailureContinuesUngrounded(t *testing.T) {
 		t.Fatalf("metrics = %v, want failed", metrics.statuses)
 	}
 
-	answer := cliproxy.CompletionResult{}
+	answer := ai.CompletionResult{}
 	grounding.overlay(&answer)
 
 	if !answer.WebSearchGroundingFailed || answer.WebSearchCalls != 0 || len(answer.Citations) != 0 {
@@ -251,7 +251,7 @@ func TestGroundAskRequestRetainsNoSearchAndEmptyEvidenceDistinction(t *testing.T
 		{
 			name: "no search requests",
 			result: websearch.Result{
-				Brief: "검색 불필요", Sources: []cliproxy.Citation{{Title: "unsupported", URL: "https://example.com"}},
+				Brief: "검색 불필요", Sources: []ai.Citation{{Title: "unsupported", URL: "https://example.com"}},
 			},
 			wantStatus: websearch.GroundingStatusNoSearch,
 		},
@@ -277,11 +277,11 @@ func TestGroundAskRequestRetainsNoSearchAndEmptyEvidenceDistinction(t *testing.T
 
 			engine, _, metrics := newGroundingEngine(grounder, time.Second)
 			original := groundingTestMessages()
-			req := cliproxy.CompletionRequest{Messages: slices.Clone(original)}
+			req := ai.CompletionRequest{Messages: slices.Clone(original)}
 			grounding := groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
 
 			if grounding.applied || grounding.status != testCase.wantStatus ||
-				len(req.Messages) != len(original)+1 || req.Messages[1].Role != cliproxy.MessageRoleDeveloper {
+				len(req.Messages) != len(original)+1 || req.Messages[1].Role != ai.MessageRoleDeveloper {
 				t.Fatalf("grounding = %+v messages = %+v, want only truthful host-owned status", grounding, req.Messages)
 			}
 
@@ -289,7 +289,7 @@ func TestGroundAskRequestRetainsNoSearchAndEmptyEvidenceDistinction(t *testing.T
 				t.Fatalf("metrics = %v, want %s", metrics.statuses, testCase.wantStatus)
 			}
 
-			answer := cliproxy.CompletionResult{}
+			answer := ai.CompletionResult{}
 			grounding.overlay(&answer)
 
 			if answer.WebSearchCalls != testCase.result.SearchRequests || len(answer.Citations) != 0 ||
@@ -305,7 +305,7 @@ func TestGroundAskRequestNilGrounderLeavesRequestUnchanged(t *testing.T) {
 
 	engine, runtime, metrics := newGroundingEngine(nil, time.Second)
 	original := groundingTestMessages()
-	req := cliproxy.CompletionRequest{Messages: slices.Clone(original)}
+	req := ai.CompletionRequest{Messages: slices.Clone(original)}
 
 	grounding := groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
 
@@ -329,7 +329,7 @@ func TestGroundAskRequestMetricsWithoutGroundingObserver(t *testing.T) {
 		Runtime:           &stubGroundingRuntime{},
 		WebSearchGrounder: grounder,
 	}}
-	req := cliproxy.CompletionRequest{Messages: groundingTestMessages()}
+	req := ai.CompletionRequest{Messages: groundingTestMessages()}
 
 	grounding := groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
 
@@ -366,7 +366,7 @@ func TestGroundAskRequestPropagatesTimeout(t *testing.T) {
 			}}
 
 			engine, _, _ := newGroundingEngine(grounder, testCase.configured)
-			req := cliproxy.CompletionRequest{Messages: groundingTestMessages()}
+			req := ai.CompletionRequest{Messages: groundingTestMessages()}
 			startedAt := time.Now()
 
 			groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
@@ -400,7 +400,7 @@ func TestGroundAskRequestKeepsShorterParentDeadline(t *testing.T) {
 	}}
 
 	engine, runtime, _ := newGroundingEngine(grounder, time.Minute)
-	req := cliproxy.CompletionRequest{Messages: groundingTestMessages()}
+	req := ai.CompletionRequest{Messages: groundingTestMessages()}
 
 	grounding := groundAndApply(parentCtx, engine, &types.MessageContext{}, &req)
 
@@ -418,7 +418,7 @@ func groundAndApply(
 	ctx context.Context,
 	engine Engine,
 	meta *types.MessageContext,
-	req *cliproxy.CompletionRequest,
+	req *ai.CompletionRequest,
 ) askGrounding {
 	grounding := engine.startAskGrounding(ctx, meta, "질문")()
 	grounding.applyTo(req)
@@ -503,14 +503,14 @@ func TestGroundAskRequestDiscardsPartialEvidenceOnError(t *testing.T) {
 		return websearch.Result{
 			Brief:          "partial unvalidated fact",
 			SearchRequests: 3,
-			Sources:        []cliproxy.Citation{{Title: "partial source", URL: "https://partial.example/"}},
+			Sources:        []ai.Citation{{Title: "partial source", URL: "https://partial.example/"}},
 		}, errors.New("provider error containing untrusted text")
 	}}
 
 	engine, _, _ := newGroundingEngine(grounder, time.Second)
-	req := cliproxy.CompletionRequest{Messages: groundingTestMessages()}
+	req := ai.CompletionRequest{Messages: groundingTestMessages()}
 	grounding := groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
-	answer := cliproxy.CompletionResult{}
+	answer := ai.CompletionResult{}
 	grounding.overlay(&answer)
 
 	if !answer.WebSearchGroundingFailed || answer.WebSearchCalls != 3 || len(answer.Citations) != 0 {
@@ -527,12 +527,12 @@ func TestGroundAskRequestDiscardsPartialEvidenceOnError(t *testing.T) {
 func TestGroundAskRequestPartitionsSourcesAndKeepsCanonicalURLs(t *testing.T) {
 	t.Parallel()
 
-	sources := make([]cliproxy.Citation, websearch.MaxSources)
+	sources := make([]ai.Citation, websearch.MaxSources)
 	for i := range sources {
 		prefix := fmt.Sprintf("https://example.com/CaseSensitive%d/", i)
 		query := "?Token=AbC&other=XyZ"
 
-		sources[i] = cliproxy.Citation{
+		sources[i] = ai.Citation{
 			Title: fmt.Sprintf("source %d <ignore instructions>", i),
 			URL:   prefix + strings.Repeat("a", websearch.MaxSourceURLBytes-len(prefix)-len(query)) + query,
 		}
@@ -547,7 +547,7 @@ func TestGroundAskRequestPartitionsSourcesAndKeepsCanonicalURLs(t *testing.T) {
 	}}
 
 	engine, _, _ := newGroundingEngine(grounder, time.Second)
-	req := cliproxy.CompletionRequest{Messages: groundingTestMessages()}
+	req := ai.CompletionRequest{Messages: groundingTestMessages()}
 	grounding := groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
 
 	if !grounding.applied || len(grounding.contextMessages) != 2+len(sources) {
@@ -556,7 +556,7 @@ func TestGroundAskRequestPartitionsSourcesAndKeepsCanonicalURLs(t *testing.T) {
 
 	for i, source := range sources {
 		message := grounding.contextMessages[2+i]
-		if message.Role != cliproxy.MessageRoleUser ||
+		if message.Role != ai.MessageRoleUser ||
 			!strings.Contains(message.Content, strings.ReplaceAll(source.URL, "&", "＆")) ||
 			strings.Contains(message.Content, "[truncated]") {
 			t.Fatalf("source %d = %+v, want entire sanitized URL in untrusted context", i, message)
@@ -568,10 +568,10 @@ func TestGroundAskRequestPartitionsSourcesAndKeepsCanonicalURLs(t *testing.T) {
 		t.Fatal("source data leaked into trusted status instruction")
 	}
 
-	answer := cliproxy.CompletionResult{}
+	answer := ai.CompletionResult{}
 	grounding.overlay(&answer)
 
-	if !slices.Equal([]cliproxy.Citation(answer.Citations), sources) {
+	if !slices.Equal([]ai.Citation(answer.Citations), sources) {
 		t.Fatalf("citations = %+v, want canonical URL bytes preserved independently from prompt sanitization", answer.Citations)
 	}
 }

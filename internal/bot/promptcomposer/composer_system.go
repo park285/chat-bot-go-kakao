@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-func (c *Composer) appendAnswerGuidance(messages []cliproxy.Message) ([]cliproxy.Message, error) {
+func (c *Composer) appendAnswerGuidance(messages []ai.Message) ([]ai.Message, error) {
 	if c == nil || c.userTemplates == nil || c.prompts == nil {
 		return messages, nil
 	}
@@ -31,7 +31,7 @@ func (c *Composer) appendAnswerGuidance(messages []cliproxy.Message) ([]cliproxy
 		values["desired_output"],
 	}, "\n\n")
 
-	return append(messages, cliproxy.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(guidance)}), nil
+	return append(messages, ai.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(guidance)}), nil
 }
 
 func (*Composer) answerGuidancePromptKey(suffix string) string {

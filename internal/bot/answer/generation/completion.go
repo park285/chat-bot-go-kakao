@@ -4,15 +4,15 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func ValidateLateOutput(
 	protection types.GenerationProtection,
 	text string,
-	responseFormat *cliproxy.ResponseFormat,
+	responseFormat *ai.ResponseFormat,
 ) error {
 	if responseFormat != nil && responseFormat.Strict {
 		return nil
@@ -28,9 +28,9 @@ func ValidateLateOutput(
 func (e Engine) Complete(
 	ctx context.Context,
 	meta *types.MessageContext,
-	req *cliproxy.CompletionRequest,
+	req *ai.CompletionRequest,
 	protection types.GenerationProtection,
-) (cliproxy.CompletionResult, error) {
+) (ai.CompletionResult, error) {
 	answer, err := e.Deps.Generator.Complete(ctx, req)
 	if err != nil {
 		return answer, fmt.Errorf("complete answer: %w", err)

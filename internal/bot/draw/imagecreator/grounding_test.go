@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -36,7 +36,7 @@ func TestImageGroundingFailsClosedWithoutWebSearch(t *testing.T) {
 
 	defer server.Close()
 
-	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
+	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
 	creator := &Creator{
@@ -67,7 +67,7 @@ func TestImageGroundingFailsClosedWhenAllWebSearchCallsFail(t *testing.T) {
 
 	defer server.Close()
 
-	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
+	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
 	creator := &Creator{
@@ -89,7 +89,7 @@ func TestImageGroundingFailsClosedWhenAllWebSearchCallsFail(t *testing.T) {
 func TestImageGroundingRejectsNonForceMode(t *testing.T) {
 	t.Parallel()
 
-	creator := &Creator{client: &cliproxy.Client{}, groundingClient: &cliproxy.Client{}, grounding: "off"}
+	creator := &Creator{client: &openaicompat.Client{}, groundingClient: &openaicompat.Client{}, grounding: "off"}
 	_, err := creator.groundImagePrompt(t.Context(), "draw subject")
 
 	if err == nil || !strings.Contains(err.Error(), "want force") {
@@ -140,7 +140,7 @@ func TestImageGroundingMapsCanceledContext(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
+	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
 	creator := &Creator{client: client, groundingClient: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding}
@@ -161,7 +161,7 @@ func TestImageGroundingAllowsMultipleSearchCalls(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
+	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
 	creator := &Creator{
@@ -199,7 +199,7 @@ func TestImageGroundingRetriesTransientProviderFailure(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
+	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
 		Timeout: 2 * time.Second, BreakerEnabled: false,
 	})
 	creator := &Creator{
@@ -236,7 +236,7 @@ func TestImageGroundingBoundsTransientProviderRetries(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
+	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
 		Timeout: 2 * time.Second, BreakerEnabled: false,
 	})
 	creator := &Creator{
@@ -273,7 +273,7 @@ func TestImageGroundingDoesNotLeakProviderErrorBody(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
+	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
 	creator := &Creator{

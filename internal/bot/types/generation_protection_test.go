@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 func TestNewGenerationProtectionExtractsOnlyCanonicalInstructionRoles(t *testing.T) {
@@ -22,7 +22,7 @@ func TestNewGenerationProtectionExtractsOnlyCanonicalInstructionRoles(t *testing
 
 	protected := longProtectionTestText("canonical")
 	userData := longProtectionTestText("runtime")
-	protection, err := NewGenerationProtection([]cliproxy.Message{
+	protection, err := NewGenerationProtection([]ai.Message{
 		{Role: "system", Content: protected},
 		{Role: "developer", Content: "developer constraints"},
 		{Role: "user", Content: userData},
@@ -37,7 +37,7 @@ func TestNewGenerationProtectionExtractsOnlyCanonicalInstructionRoles(t *testing
 func TestNewGenerationProtectionRejectsEmptyAndOversizeSets(t *testing.T) {
 	t.Parallel()
 
-	_, err := NewGenerationProtection([]cliproxy.Message{{Role: "user", Content: "runtime data"}})
+	_, err := NewGenerationProtection([]ai.Message{{Role: "user", Content: "runtime data"}})
 	require.ErrorIs(t, err, ErrGenerationProtectionUnavailable)
 
 	protected := make([]string, 17)

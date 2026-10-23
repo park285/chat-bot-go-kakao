@@ -8,13 +8,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/delivery"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/finalization"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/validation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func TestFinalizeAnswer_ThreadBased_AppendTurnPair(t *testing.T) {
@@ -29,7 +29,7 @@ func TestFinalizeAnswer_ThreadBased_AppendTurnPair(t *testing.T) {
 
 	meta := testMeta()
 
-	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", ai.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, sessions.appendCalls)
 	assert.Equal(t, 0, sessions.managedCalls)
@@ -47,7 +47,7 @@ func TestFinalizeAnswer_ManagedSession_AppendTurnPairManaged(t *testing.T) {
 
 	meta := testMetaManaged("session-123")
 
-	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", ai.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, sessions.appendCalls)
 	assert.Equal(t, 1, sessions.managedCalls)
@@ -66,7 +66,7 @@ func TestFinalizeAnswer_AppendError_Logged(t *testing.T) {
 
 	meta := testMeta()
 
-	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", ai.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, sessions.appendCalls)
 }
@@ -83,7 +83,7 @@ func TestFinalizeAnswer_AppendError_IncrementsCounter(t *testing.T) {
 		Logger:   testLogger(),
 	}}
 
-	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), testMeta(), "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), testMeta(), "prompt", "answer", ai.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, metrics.sessionAppendFailed)
 }
@@ -100,7 +100,7 @@ func TestFinalizeAnswer_AppendSuccess_NoCounter(t *testing.T) {
 		Logger:   testLogger(),
 	}}
 
-	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), testMeta(), "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), testMeta(), "prompt", "answer", ai.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, metrics.sessionAppendFailed)
 }
@@ -119,7 +119,7 @@ func TestFinalizeAnswer_MetadataIncrement_OnManagedSuccess(t *testing.T) {
 
 	meta := testMetaManaged("session-456")
 
-	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", ai.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, metadataRepo.calls)
 }
@@ -138,7 +138,7 @@ func TestFinalizeAnswer_MetadataIncrement_SkippedOnAppendError(t *testing.T) {
 
 	meta := testMetaManaged("session-789")
 
-	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", ai.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, metadataRepo.calls)
 }
@@ -157,7 +157,7 @@ func TestFinalizeAnswer_MetadataIncrement_SkippedForThreadBased(t *testing.T) {
 
 	meta := testMeta()
 
-	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", ai.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, metadataRepo.calls)
 }
@@ -305,7 +305,7 @@ func TestControllerFinalizeAnswerReturnsSessionFinalizeResult(t *testing.T) {
 			sessions := &stubSessionStore{appendErr: appendErr}
 			ctrl := Controller{Deps: contracts.Deps{Sessions: sessions, Logger: testLogger()}}
 
-			finalized := ctrl.FinalizeAnswer(t.Context(), testMeta(), "prompt", "answer", cliproxy.TokenUsage{}, testModel)
+			finalized := ctrl.FinalizeAnswer(t.Context(), testMeta(), "prompt", "answer", ai.TokenUsage{}, testModel)
 
 			assert.Equal(t, appendErr == nil, finalized)
 			assert.Equal(t, 1, sessions.appendCalls)

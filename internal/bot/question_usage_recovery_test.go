@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func TestQuestionUsageFailOnceRecoveryRecordsOnlyActuallySentAttempt(t *testing.T) {
@@ -26,8 +26,8 @@ func TestQuestionUsageFailOnceRecoveryRecordsOnlyActuallySentAttempt(t *testing.
 
 	runAttempt := func(text string, tokens int) {
 		controller.RunAnswerPipeline(t.Context(), meta, "question", parse.CommandAsk, time.Second,
-			func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
-				return cliproxy.CompletionResult{Text: structuredAnswerPayload(t, text), Usage: cliproxy.TokenUsage{TotalTokens: tokens}}, nil
+			func(context.Context, []ai.Message) (ai.CompletionResult, error) {
+				return ai.CompletionResult{Text: structuredAnswerPayload(t, text), Usage: ai.TokenUsage{TotalTokens: tokens}}, nil
 			})
 	}
 

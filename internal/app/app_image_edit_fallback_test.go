@@ -11,11 +11,11 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-func TestCLIProxyImageCreatorEditRefusalIsTerminal(t *testing.T) {
+func TestOpenAIImageCreatorEditRefusalIsTerminal(t *testing.T) {
 	t.Parallel()
 
 	var (
@@ -39,11 +39,11 @@ func TestCLIProxyImageCreatorEditRefusalIsTerminal(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := cliproxy.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &cliproxy.ClientOptions{
+	client := openaicompat.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &openaicompat.ClientOptions{
 		Timeout:        time.Second,
 		BreakerEnabled: false,
 	})
-	adapter := newTestCLIProxyImageCreator(client)
+	adapter := newTestOpenAIImageCreator(client)
 
 	_, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 		Prompt:            "이 캐릭을 고슴도치 버전으로 만들어줘",

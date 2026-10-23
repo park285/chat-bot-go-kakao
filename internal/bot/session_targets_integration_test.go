@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
@@ -120,7 +120,7 @@ func seedManagedTarget(t *testing.T, metadata *session.PGMetadataRepo, catalog *
 		t.Fatal(err)
 	}
 
-	if err := store.AppendTurnPairManagedIdempotent(t.Context(), id, "room-alias", user, content, "answer", cliproxy.TokenUsage{}, "fixture", "seed:"+id); err != nil {
+	if err := store.AppendTurnPairManagedIdempotent(t.Context(), id, "room-alias", user, content, "answer", ai.TokenUsage{}, "fixture", "seed:"+id); err != nil {
 		t.Fatal(err)
 	}
 

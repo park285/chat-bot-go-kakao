@@ -10,9 +10,9 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -102,7 +102,7 @@ type Runtime interface {
 	NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
 	SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string)
 	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
-	FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) bool
+	FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage ai.TokenUsage, model string) bool
 	LogImageDownloadFailure(userID string, err error, imageURL string)
 	IsImageQuotaExemptRoom(meta *types.MessageContext) bool
 	IsImageQuotaExemptUser(meta *types.MessageContext) bool

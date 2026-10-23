@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
@@ -82,7 +82,7 @@ type webSearchToolError struct {
 func parseResponse(resp *messagesResponse) (websearch.Result, error) {
 	var (
 		texts      []string
-		sources    []cliproxy.Citation
+		sources    []ai.Citation
 		toolUses   int
 		errorCodes []string
 	)
@@ -128,7 +128,7 @@ func parseResponse(resp *messagesResponse) (websearch.Result, error) {
 	}, nil
 }
 
-func parseToolResultContent(raw jsontext.Value) ([]cliproxy.Citation, string, error) {
+func parseToolResultContent(raw jsontext.Value) ([]ai.Citation, string, error) {
 	trimmed := bytes.TrimLeft(raw, " \t\r\n")
 	if len(trimmed) == 0 {
 		return nil, "", nil
@@ -158,14 +158,14 @@ func parseToolResultContent(raw jsontext.Value) ([]cliproxy.Citation, string, er
 		return nil, "", fmt.Errorf("decode web_search_tool_result content: %w", err)
 	}
 
-	citations := make([]cliproxy.Citation, 0, len(results))
+	citations := make([]ai.Citation, 0, len(results))
 
 	for _, result := range results {
 		if result.Type != blockTypeWebSearchResult {
 			continue
 		}
 
-		citations = append(citations, cliproxy.Citation{Title: result.Title, URL: result.URL})
+		citations = append(citations, ai.Citation{Title: result.Title, URL: result.URL})
 	}
 
 	return citations, "", nil

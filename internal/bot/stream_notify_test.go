@@ -10,9 +10,9 @@ import (
 
 	"github.com/park285/iris-client-go/v3/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 type stubStreamGenerator struct {
@@ -21,10 +21,10 @@ type stubStreamGenerator struct {
 	err    error
 	delay  time.Duration
 	calls  int
-	input  cliproxy.CompletionRequest
+	input  ai.CompletionRequest
 }
 
-func (s *stubStreamGenerator) Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+func (s *stubStreamGenerator) Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error) {
 	s.mu.Lock()
 
 	s.calls++
@@ -36,11 +36,11 @@ func (s *stubStreamGenerator) Complete(ctx context.Context, req *cliproxy.Comple
 		select {
 		case <-time.After(s.delay):
 		case <-ctx.Done():
-			return cliproxy.CompletionResult{}, fmt.Errorf("stub stream generator complete: %w", ctx.Err())
+			return ai.CompletionResult{}, fmt.Errorf("stub stream generator complete: %w", ctx.Err())
 		}
 	}
 
-	return cliproxy.CompletionResult{Text: s.answer}, s.err
+	return ai.CompletionResult{Text: s.answer}, s.err
 }
 
 func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
@@ -139,14 +139,14 @@ func TestRunWithProgressNotifiersJoinsInFlightReply(t *testing.T) {
 		_, err := (answerpipeline.Controller{Deps: answerDepsVal(svc)}).RunWithProgressNotifiers(
 			t.Context(),
 			&types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID},
-			func() (cliproxy.CompletionResult, error) {
+			func() (ai.CompletionResult, error) {
 				select {
 				case <-replier.started:
 				case <-time.After(time.Second):
-					return cliproxy.CompletionResult{}, errors.New("notifier did not start")
+					return ai.CompletionResult{}, errors.New("notifier did not start")
 				}
 
-				return cliproxy.CompletionResult{Text: "ok"}, nil
+				return ai.CompletionResult{Text: "ok"}, nil
 			},
 		)
 		result <- err
@@ -210,13 +210,13 @@ func newMinimalServiceWithStreamGenOptions(t *testing.T, replier *stubReplier, g
 	return svc
 }
 
-func cloneStreamRequest(req *cliproxy.CompletionRequest) cliproxy.CompletionRequest {
+func cloneStreamRequest(req *ai.CompletionRequest) ai.CompletionRequest {
 	if req == nil {
-		return cliproxy.CompletionRequest{}
+		return ai.CompletionRequest{}
 	}
 
-	cloned := cliproxy.CompletionRequest{
-		Messages:        append([]cliproxy.Message(nil), req.Messages...),
+	cloned := ai.CompletionRequest{
+		Messages:        append([]ai.Message(nil), req.Messages...),
 		InputImages:     cloneInputImages(req.InputImages),
 		CacheKey:        req.CacheKey,
 		AllowWebSearch:  req.AllowWebSearch,

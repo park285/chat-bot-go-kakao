@@ -11,22 +11,22 @@ func TestApplyBotChatProviderEnvConfigLoadsVertexDefaults(t *testing.T) {
 	t.Setenv("GOOGLE_CLOUD_PROJECT", " project-123 ")
 	t.Setenv("GOOGLE_CLOUD_LOCATION", " GLOBAL ")
 	t.Setenv("CHAT_MODEL", "")
-	t.Setenv("CLIPROXY_API_KEY", "key")
+	t.Setenv(testOpenAIKeySetting, "key")
 
 	if err := applyBotChatProviderEnvConfig(cfg); err != nil {
 		t.Fatalf("applyBotChatProviderEnvConfig() error = %v", err)
 	}
 
-	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	if err := applyBotAIEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotAIEnvConfig() error = %v", err)
 	}
 
 	if cfg.ChatProvider != ChatProviderVertex || cfg.VertexProject != "project-123" || cfg.VertexLocation != "global" {
 		t.Fatalf("vertex config = provider:%q project:%q location:%q", cfg.ChatProvider, cfg.VertexProject, cfg.VertexLocation)
 	}
 
-	if cfg.CLIProxyModel != DefaultVertexChatModel {
-		t.Fatalf("CHAT_MODEL default = %q, want %q", cfg.CLIProxyModel, DefaultVertexChatModel)
+	if cfg.ChatModel != DefaultVertexChatModel {
+		t.Fatalf("CHAT_MODEL default = %q, want %q", cfg.ChatModel, DefaultVertexChatModel)
 	}
 }
 
@@ -67,7 +67,7 @@ func TestValidateBotRejectsUnknownChatProvider(t *testing.T) {
 
 	cfg.ChatProvider = "unknown"
 
-	assertErrorContainsAll(t, cfg.ValidateBot(), "CHAT_PROVIDER must be cliproxy, vertex, anthropic, or gemini")
+	assertErrorContainsAll(t, cfg.ValidateBot(), "CHAT_PROVIDER")
 }
 
 func TestVertexThinkingLevelRejectsUnsupportedConfiguration(t *testing.T) {

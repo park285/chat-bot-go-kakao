@@ -10,7 +10,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
@@ -20,7 +20,7 @@ var (
 )
 
 type streamedResponse struct {
-	completion    cliproxy.CompletionResult
+	completion    ai.CompletionResult
 	search        nativeSearch
 	usageReported bool
 	video         videoEvidence
@@ -34,7 +34,7 @@ type videoEvidence struct {
 	navigated bool
 }
 
-func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) (result cliproxy.CompletionResult, resultErr error) {
+func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (result ai.CompletionResult, resultErr error) {
 	if c == nil {
 		return result, errors.New("vertex client is nil")
 	}
@@ -51,7 +51,7 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 
 	built, err := c.buildGenerationRequest(req)
 	if err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("build vertex ai completion request: %w", err)
+		return ai.CompletionResult{}, fmt.Errorf("build vertex ai completion request: %w", err)
 	}
 
 	observation.Model = built.model
@@ -85,7 +85,7 @@ func (c *Client) Complete(ctx context.Context, req *cliproxy.CompletionRequest) 
 	return result, nil
 }
 
-func (c *Client) CountInputTokens(ctx context.Context, req *cliproxy.CompletionRequest) (int, error) {
+func (c *Client) CountInputTokens(ctx context.Context, req *ai.CompletionRequest) (int, error) {
 	built, err := c.buildGenerationRequest(req)
 	if err != nil {
 		return 0, fmt.Errorf("build vertex ai token count request: %w", err)
@@ -158,7 +158,7 @@ func consumeStream(
 		finishReason genai.FinishReason
 	)
 
-	streamed := streamedResponse{completion: cliproxy.CompletionResult{Model: fallbackModel}}
+	streamed := streamedResponse{completion: ai.CompletionResult{Model: fallbackModel}}
 
 	for response, streamErr := range sequence {
 		if response != nil && response.UsageMetadata != nil {
@@ -173,7 +173,7 @@ func consumeStream(
 			streamed.completion.Model = chunk.Model
 		}
 
-		if chunk.Usage != (cliproxy.TokenUsage{}) {
+		if chunk.Usage != (ai.TokenUsage{}) {
 			streamed.completion.Usage = chunk.Usage
 		}
 
@@ -209,8 +209,8 @@ func consumeStream(
 func parseResponseChunk(
 	response *genai.GenerateContentResponse,
 	fallbackModel string,
-) (cliproxy.CompletionResult, genai.FinishReason, nativeSearch, error) {
-	result := cliproxy.CompletionResult{Model: fallbackModel}
+) (ai.CompletionResult, genai.FinishReason, nativeSearch, error) {
+	result := ai.CompletionResult{Model: fallbackModel}
 
 	if response == nil {
 		return result, genai.FinishReasonUnspecified, nativeSearch{}, fmt.Errorf("nil response chunk: %w", ErrInvalidResponse)
@@ -260,7 +260,7 @@ func visibleCandidateText(candidate *genai.Candidate) string {
 	return builder.String()
 }
 
-func validateCompletedResponse(result cliproxy.CompletionResult, finishReason genai.FinishReason) error {
+func validateCompletedResponse(result ai.CompletionResult, finishReason genai.FinishReason) error {
 	if finishReason != genai.FinishReasonStop {
 		return fmt.Errorf("terminal finish reason %q: %w", finishReason, ErrInvalidResponse)
 	}
@@ -320,12 +320,12 @@ func validateVideoInput(videos videoInputs, observed videoEvidence) error {
 	return nil
 }
 
-func tokenUsage(usage *genai.GenerateContentResponseUsageMetadata) cliproxy.TokenUsage {
+func tokenUsage(usage *genai.GenerateContentResponseUsageMetadata) ai.TokenUsage {
 	if usage == nil {
-		return cliproxy.TokenUsage{}
+		return ai.TokenUsage{}
 	}
 
-	return cliproxy.TokenUsage{
+	return ai.TokenUsage{
 		InputTokens:     int(usage.PromptTokenCount),
 		OutputTokens:    int(usage.CandidatesTokenCount),
 		TotalTokens:     int(usage.TotalTokenCount),

@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-func newNativeQualityResponseFormat(t *testing.T) *cliproxy.ResponseFormat {
+func newNativeQualityResponseFormat(t *testing.T) *ai.ResponseFormat {
 	t.Helper()
 
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "configs", "schemas", "bot.json"))
@@ -24,5 +24,5 @@ func newNativeQualityResponseFormat(t *testing.T) *cliproxy.ResponseFormat {
 		t.Fatalf("decode production bot response schema: %v", err)
 	}
 
-	return &cliproxy.ResponseFormat{Name: "bot_response", Strict: true, Schema: schema}
+	return &ai.ResponseFormat{Name: "bot_response", Strict: true, Schema: schema}
 }

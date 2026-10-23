@@ -13,12 +13,13 @@ import (
 	"github.com/park285/shared-go/v2/pkg/envutil"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/skill"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -77,13 +78,13 @@ func TestPromptCacheIntegrationReusesProductionPrefix(t *testing.T) {
 		t.Fatal("prompt cache key must not contain conversation identifiers")
 	}
 
-	client := cliproxy.NewClient(smokeConfig.baseURL, strings.TrimSpace(smokeConfig.apiKey), smokeConfig.model, "medium", 1, &cliproxy.ClientOptions{
+	client := openaicompat.NewClient(smokeConfig.baseURL, strings.TrimSpace(smokeConfig.apiKey), smokeConfig.model, "medium", 1, &openaicompat.ClientOptions{
 		Provider:              "openai_responses",
 		Timeout:               90 * time.Second,
 		ResponseHeaderTimeout: 90 * time.Second,
 		BreakerEnabled:        false,
 	})
-	responseFormat := &cliproxy.ResponseFormat{
+	responseFormat := &ai.ResponseFormat{
 		Name:   structuredBotResponseFormatName,
 		Schema: assets.botSchema,
 		Strict: true,
@@ -101,19 +102,19 @@ func TestPromptCacheIntegrationReusesProductionPrefix(t *testing.T) {
 func loadProductionPromptCacheSmokeConfig(t *testing.T) productionPromptCacheSmokeConfig {
 	t.Helper()
 
-	apiKey, err := envutil.StringOrSecretFile("CLIPROXY_API_KEY", "")
+	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY", "")
 	if err != nil {
-		t.Fatalf("load CLIProxy API key: %v", err)
+		t.Fatalf("load OpenAI API key: %v", err)
 	}
 
 	config := productionPromptCacheSmokeConfig{
-		baseURL: strings.TrimSpace(envutil.String("CLIPROXY_BASE_URL", "")),
+		baseURL: openaicompat.OpenAIBaseURL,
 		apiKey:  strings.TrimSpace(apiKey),
 		model:   strings.TrimSpace(envutil.String(promptCacheSmokeModelEnv, "")),
 	}
 
 	if config.baseURL == "" || config.apiKey == "" || config.model == "" {
-		t.Fatal("CLIPROXY_BASE_URL, CLIPROXY_API_KEY (or CLIPROXY_API_KEY_FILE), and LLM_PROMPT_CACHE_SMOKE_MODEL are required")
+		t.Fatal("OPENAI_API_KEY (or OPENAI_API_KEY_FILE), and LLM_PROMPT_CACHE_SMOKE_MODEL are required")
 	}
 
 	if !strings.HasPrefix(strings.ToLower(config.model), "gpt-5.6") {
@@ -265,7 +266,7 @@ func productionPromptCacheRepoRoot(t *testing.T) string {
 	return filepath.Clean(filepath.Join(filepath.Dir(filename), "..", ".."))
 }
 
-func productionPromptCacheMessages(t *testing.T, assets productionPromptCacheAssets) ([]cliproxy.Message, []cliproxy.Message) {
+func productionPromptCacheMessages(t *testing.T, assets productionPromptCacheAssets) ([]ai.Message, []ai.Message) {
 	t.Helper()
 
 	first, err := newProductionPromptCacheComposer(assets, assets.firstPersona, time.Date(2026, time.September, 7, 12, 1, 0, 0, types.KSTZone)).Compose(
@@ -298,18 +299,18 @@ func newProductionPromptCacheComposer(
 		WithPersonaDeveloper(personaDeveloper)
 }
 
-func assertProductionPromptCacheMessages(t *testing.T, assets productionPromptCacheAssets, first, second []cliproxy.Message) {
+func assertProductionPromptCacheMessages(t *testing.T, assets productionPromptCacheAssets, first, second []ai.Message) {
 	t.Helper()
 
 	assertProductionPromptCachePrefixes(t, assets, first, second)
 	assertProductionPromptCacheVariations(t, assets, first, second)
 }
 
-func assertProductionPromptCachePrefixes(t *testing.T, assets productionPromptCacheAssets, first, second []cliproxy.Message) {
+func assertProductionPromptCachePrefixes(t *testing.T, assets productionPromptCacheAssets, first, second []ai.Message) {
 	t.Helper()
 
-	firstBreakpoint := slices.IndexFunc(first, func(message cliproxy.Message) bool { return message.CacheBreakpoint })
-	secondBreakpoint := slices.IndexFunc(second, func(message cliproxy.Message) bool { return message.CacheBreakpoint })
+	firstBreakpoint := slices.IndexFunc(first, func(message ai.Message) bool { return message.CacheBreakpoint })
+	secondBreakpoint := slices.IndexFunc(second, func(message ai.Message) bool { return message.CacheBreakpoint })
 
 	if firstBreakpoint < 0 || secondBreakpoint < 0 || firstBreakpoint != secondBreakpoint {
 		t.Fatal("production prompts must expose the same first cache breakpoint")
@@ -331,7 +332,7 @@ func assertProductionPromptCachePrefixes(t *testing.T, assets productionPromptCa
 	}
 }
 
-func assertProductionPromptCacheVariations(t *testing.T, assets productionPromptCacheAssets, first, second []cliproxy.Message) {
+func assertProductionPromptCacheVariations(t *testing.T, assets productionPromptCacheAssets, first, second []ai.Message) {
 	t.Helper()
 
 	if strings.TrimSpace(assets.skillDeveloper) != "" {
@@ -361,13 +362,13 @@ func assertProductionPromptCacheVariations(t *testing.T, assets productionPrompt
 	}
 }
 
-func hasProductionPromptCacheMessage(messages []cliproxy.Message, content string) bool {
+func hasProductionPromptCacheMessage(messages []ai.Message, content string) bool {
 	_, ok := productionPromptCacheMessageContaining(messages, content)
 
 	return ok
 }
 
-func productionPromptCacheMessageIndex(messages []cliproxy.Message, content string) int {
+func productionPromptCacheMessageIndex(messages []ai.Message, content string) int {
 	for index, message := range messages {
 		if message.Content == content {
 			return index
@@ -377,7 +378,7 @@ func productionPromptCacheMessageIndex(messages []cliproxy.Message, content stri
 	return -1
 }
 
-func productionPromptCacheMessageContaining(messages []cliproxy.Message, marker string) (string, bool) {
+func productionPromptCacheMessageContaining(messages []ai.Message, marker string) (string, bool) {
 	for _, message := range messages {
 		if strings.Contains(message.Content, marker) {
 			return message.Content, true
@@ -390,11 +391,11 @@ func productionPromptCacheMessageContaining(messages []cliproxy.Message, marker 
 func runProductionPromptCacheCalls(
 	parent context.Context,
 	t *testing.T,
-	client *cliproxy.Client,
-	firstMessages, secondMessages []cliproxy.Message,
+	client *openaicompat.Client,
+	firstMessages, secondMessages []ai.Message,
 	cacheKey string,
-	responseFormat *cliproxy.ResponseFormat,
-) (cliproxy.CompletionResult, cliproxy.CompletionResult) {
+	responseFormat *ai.ResponseFormat,
+) (ai.CompletionResult, ai.CompletionResult) {
 	t.Helper()
 
 	first := completeProductionPromptCacheCall(parent, t, client, firstMessages, cacheKey, responseFormat)
@@ -406,17 +407,17 @@ func runProductionPromptCacheCalls(
 func completeProductionPromptCacheCall(
 	parent context.Context,
 	t *testing.T,
-	client *cliproxy.Client,
-	messages []cliproxy.Message,
+	client *openaicompat.Client,
+	messages []ai.Message,
 	cacheKey string,
-	responseFormat *cliproxy.ResponseFormat,
-) cliproxy.CompletionResult {
+	responseFormat *ai.ResponseFormat,
+) ai.CompletionResult {
 	t.Helper()
 
 	requestContext, cancel := context.WithTimeout(parent, 90*time.Second)
 	defer cancel()
 
-	result, err := client.Complete(requestContext, &cliproxy.CompletionRequest{
+	result, err := client.Complete(requestContext, &ai.CompletionRequest{
 		Messages:              messages,
 		CacheKey:              cacheKey,
 		AllowWebSearch:        true,
@@ -431,7 +432,7 @@ func completeProductionPromptCacheCall(
 	return result
 }
 
-func assertProductionPromptCacheUsage(t *testing.T, first, second cliproxy.CompletionResult) {
+func assertProductionPromptCacheUsage(t *testing.T, first, second ai.CompletionResult) {
 	t.Helper()
 
 	// 실행별 첫 요청 상태는 보장되지 않으므로 cold-start 가정은 두지 않는다.
@@ -450,7 +451,7 @@ func assertProductionPromptCacheUsage(t *testing.T, first, second cliproxy.Compl
 	}
 }
 
-func assertProductionPromptCacheOK(t *testing.T, result cliproxy.CompletionResult) {
+func assertProductionPromptCacheOK(t *testing.T, result ai.CompletionResult) {
 	t.Helper()
 
 	parsed, err := botresponse.Parse(result.Text)

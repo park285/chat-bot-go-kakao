@@ -12,16 +12,15 @@ import (
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 )
 
-func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *cliproxy.Client) (imageRuntime, error) {
+func buildImageRuntime(ctx context.Context, in *botBuildInput, creator draw.ImageCreator) (imageRuntime, error) {
 	var runtime imageRuntime
 
 	if in.Cfg.DrawEnabled {
-		creator, buildErr := buildImageCreator(in, cliProxyClient)
-		if buildErr != nil {
-			return imageRuntime{}, fmt.Errorf("build image creator: %w", buildErr)
+		if creator == nil {
+			return imageRuntime{}, errors.New("image generation requires an OpenAI Responses provider")
 		}
 
 		runtime.ImageCreator = drawgeneration.NewChainedImageCreatorWithReserves(
@@ -51,23 +50,14 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	return runtime, nil
 }
 
-func buildImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Client) (draw.ImageCreator, error) {
-	creator := buildCLIProxyImageCreator(in, cliProxyClient)
-	if creator == nil {
-		return nil, errors.New("image generation requires a CLIProxy Responses provider")
-	}
-
-	return creator, nil
-}
-
-func buildCLIProxyImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Client) draw.ImageCreator {
-	if cliProxyClient == nil || !cliProxyClient.SupportsImageGeneration() {
+func buildOpenAIImageCreator(in *botBuildInput, openAIClient *openaicompat.Client) draw.ImageCreator {
+	if openAIClient == nil || !openAIClient.SupportsImageGeneration() {
 		return nil
 	}
 
 	return imagecreator.New(imagecreator.Config{
-		Client:          cliProxyClient,
-		GroundingClient: buildCLIProxyImageGroundingClient(in),
+		Client:          openAIClient,
+		GroundingClient: buildOpenAIImageGroundingClient(in),
 		Model:           in.Cfg.ImageGenerationModel,
 		EditModel:       in.Cfg.ImageEditModel,
 		Size:            in.Cfg.ImageGenerationSize,

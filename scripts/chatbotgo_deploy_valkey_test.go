@@ -2,6 +2,7 @@ package scripts
 
 import (
 	"cmp"
+	jsonv2 "encoding/json/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,6 +27,10 @@ type valkeyRedeployCase struct {
 	pgSwap      bool
 	allowPGSwap bool
 	tlsFailure  string
+	aiFailure   bool
+	commonAIEnv string
+	shellAIEnv  []string
+	wantAIEnv   map[string]string
 	wantError   string
 }
 
@@ -70,6 +75,20 @@ func runValkeyRedeployCase(t *testing.T, tc valkeyRedeployCase, realDocker strin
 	output, err := cmd.CombinedOutput()
 	events := readTempTextFile(t, filepath.Join(root, "events"))
 
+	if strings.Contains(events, "host-go-compile") {
+		t.Fatalf("--no-build attempted host Go compilation:\n%s", events)
+	}
+
+	if tc.wantAIEnv != nil {
+		assertRedeployAIEnvironment(t, root, tc.wantAIEnv)
+	}
+
+	for _, secret := range []string{redeployOpenAIValue, "deepseek-compose-canary", "shell-key-canary"} {
+		if strings.Contains(string(output), secret) || strings.Contains(events, secret) {
+			t.Fatal("redeploy output or command events disclosed an AI credential")
+		}
+	}
+
 	if tc.wantError != "" {
 		assertValkeyRedeployRejected(t, tc, candidate, events, output, err)
 
@@ -93,7 +112,7 @@ func runValkeyRedeployCase(t *testing.T, tc valkeyRedeployCase, realDocker strin
 	for _, preflight := range []string{
 		"valkey-id " + candidate,
 		"valkey-platform " + valkeyRedeployImageID,
-		"tls-runtime", "tls-migration", "worker-profile",
+		"tls-runtime", "tls-migration", "ai-providers",
 	} {
 		if !slices.Contains(beforeStop, preflight) {
 			t.Fatalf("preflight %q did not finish before stopping the bot:\n%s", preflight, events)
@@ -123,10 +142,9 @@ func prepareValkeyRedeployFixture(t *testing.T, tc valkeyRedeployCase) string {
 		writeValkeyRedeployFixture(t, root, rel, readRepoTextFile(t, rel), 0o700)
 	}
 
-	// 외부 readiness·secret·빌드 메타데이터만 격리하고 env와 DB 전환 검사는 실제 코드를 씁니다.
+	// secret·빌드 메타데이터만 격리하고 env와 DB 전환 검사는 실제 코드를 씁니다.
 	writeValkeyRedeployFixture(t, root, "scripts/lib/chatbotgo-runtime-env.sh",
 		readRepoTextFile(t, "scripts/lib/chatbotgo-runtime-env.sh")+`
-require_cliproxy_ready() { :; }
 require_runtime_secret_files() { :; }
 `, 0o600)
 	writeValkeyRedeployFixture(t, root, "scripts/lib/chatbotgo-build-metadata.sh", `
@@ -137,18 +155,24 @@ verify_production_module_metadata() { :; }
 `, 0o600)
 
 	common := "TAILSCALE_BIND_IP=192.0.2.10\nIRIS_PEER_IPV4=192.0.2.20\n" +
-		"IMAGE_QUOTA_DAILY=10\nCLIPROXY_BASE_URL=http://example.invalid/v1\nGOOGLE_CLOUD_PROJECT=fixture\n" +
+		"IMAGE_QUOTA_DAILY=10\nGOOGLE_CLOUD_PROJECT=fixture\n" +
 		"POSTGRES_PASSWORD=fixture\nCHATBOT_DB_PASSWORD=fixture\nCHATBOT_DB_MIGRATOR_PASSWORD=fixture\nPOSTGRES_EXPORTER_PASSWORD=fixture\n"
 
 	if tc.envImage != "" {
 		common += "VALKEY_IMAGE=" + tc.envImage + "\n"
 	}
 
-	writeValkeyRedeployFixture(t, root, "common.env", common, 0o600)
+	writeValkeyRedeployFixture(t, root, "common.env", common+tc.commonAIEnv, 0o600)
 	writeValkeyRedeployFixture(t, root, "bot.env", "DATABASE_URL=postgres://fixture@postgres:5432/chatbotgo\nIRIS_BASE_URL=https://example.invalid\nIRIS_BOT_TOKEN=fixture\nIRIS_WEBHOOK_TOKEN=fixture\nSERVER_PORT=31001\nVALKEY_URL=redis://valkey:6379/0\n", 0o600)
 	writeValkeyRedeployFixture(t, root, "migrator.env", "DATABASE_MIGRATION_URL=postgres://fixture@postgres:5432/chatbotgo\n", 0o600)
 	writeValkeyRedeployFixture(t, root, "bin/docker", valkeyRedeployDockerFixture, 0o700)
-	writeValkeyRedeployFixture(t, root, "bin/go", "#!/usr/bin/env bash\nexit 0\n", 0o700)
+	writeValkeyRedeployFixture(t, root, "bin/go", `#!/usr/bin/env bash
+set -euo pipefail
+case "$*" in
+  'version -m '*) exit 0 ;;
+  *) printf '%s\n' host-go-compile >> "$EVENTS"; exit 97 ;;
+esac
+`, 0o700)
 	writeValkeyRedeployFixture(t, root, "events", "", 0o600)
 
 	return root
@@ -187,7 +211,14 @@ func valkeyRedeployCommand(t *testing.T, root string, tc valkeyRedeployCase, rea
 		"FIXTURE_VALKEY_ID=" + valkeyRedeployImageID,
 		"FIXTURE_PLATFORM=" + cmp.Or(tc.platform, "linux/amd64"),
 		"FIXTURE_TLS_FAILURE=" + tc.tlsFailure,
+		"FIXTURE_AI_RENDER=" + filepath.Join(root, "ai-compose.json"),
 	}
+	cmd.Env = append(cmd.Env, tc.shellAIEnv...)
+
+	if tc.aiFailure {
+		cmd.Env = append(cmd.Env, "FIXTURE_AI_FAILURE=1")
+	}
+
 	if tc.shellImage != "" {
 		cmd.Env = append(cmd.Env, "VALKEY_IMAGE="+tc.shellImage)
 	}
@@ -223,6 +254,10 @@ func assertValkeyRedeployRejected(t *testing.T, tc valkeyRedeployCase, candidate
 	if strings.HasPrefix(tc.wantError, "Valkey") && !strings.Contains(events, "valkey-id "+candidate+"\n") {
 		t.Fatalf("rejection did not inspect the rendered candidate %q:\n%s", candidate, events)
 	}
+
+	if tc.aiFailure && !strings.Contains(events, "ai-providers\n") {
+		t.Fatalf("candidate AI CLI was not executed:\n%s", events)
+	}
 }
 
 const valkeyRedeployDockerFixture = `#!/usr/bin/env bash
@@ -243,7 +278,10 @@ if [[ "$1" == compose ]]; then
     'ps -q valkey'|'ps -q postgres') printf '%s-container\n' "$3" ;;
     'ps -q bot-chatbotgo') printf '%s\n' bot-container ;;
     'ps') : ;;
-    'run --rm --no-deps --entrypoint /app/chat-bot bot-chatbotgo --check-worker-profile') event worker-profile ;;
+    'run --rm --no-deps --entrypoint /app/chat-bot bot-chatbotgo --check-ai-providers')
+      "$REAL_DOCKER" compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$compose_file" config --format json > "$FIXTURE_AI_RENDER"
+      event ai-providers
+      if [[ "${FIXTURE_AI_FAILURE:-0}" == 1 ]]; then echo 'candidate AI readiness rejected' >&2; exit 1; fi ;;
 	'run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo --check-database-transport runtime')
 	  event tls-runtime
 	  if [[ "${FIXTURE_TLS_FAILURE:-}" == runtime ]]; then echo 'runtime TLS rejected' >&2; exit 1; fi ;;
@@ -303,3 +341,29 @@ elif [[ "$1" == cp ]]; then
 else echo "unexpected docker command: $*" >&2; exit 96
 fi
 `
+
+func assertRedeployAIEnvironment(t *testing.T, root string, want map[string]string) {
+	t.Helper()
+
+	var rendered struct {
+		Services map[string]struct {
+			Image       string            `json:"image"`
+			Environment map[string]string `json:"environment"`
+		} `json:"services"`
+	}
+
+	if err := jsonv2.Unmarshal([]byte(readTempTextFile(t, filepath.Join(root, "ai-compose.json"))), &rendered); err != nil {
+		t.Fatalf("decode candidate Compose environment: %v", err)
+	}
+
+	bot := rendered.Services["bot-chatbotgo"]
+	if bot.Image != "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" {
+		t.Fatalf("AI readiness did not use immutable bot candidate: %q", bot.Image)
+	}
+
+	for name, value := range want {
+		if bot.Environment[name] != value {
+			t.Errorf("candidate Compose environment %s does not match the effective value", name)
+		}
+	}
+}

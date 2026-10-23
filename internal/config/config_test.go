@@ -11,7 +11,8 @@ import (
 
 const (
 	testPostgresURL                            = "postgres://localhost/chatbot"
-	testCLIProxyAPIKey                         = "proxy-key"
+	testOpenAIAPIKey                           = "proxy-key"
+	testOpenAIKeySetting                       = "OPENAI_API_KEY"
 	testAdminTokenFixture                      = "0123456789abcdef0123456789abcdef"
 	testIrisWebhookFixture, testIrisBotFixture = "test-webhook-token", "test-bot-token"
 	testBoolTrue                               = "true"
@@ -71,51 +72,49 @@ func loadAdminEnvValues() map[string]string {
 
 func loadRuntimeEnvValues() map[string]string {
 	return map[string]string{
-		"IRIS_BASE_URL":                           "https://iris.example",
-		"IRIS_TRANSPORT":                          "h3",
-		"CHATBOTGO_H3_CERT_FILE":                  "/run/chatbotgo/certs/chatbotgo-h3.crt",
-		"CHATBOTGO_H3_KEY_FILE":                   "/run/chatbotgo/certs/chatbotgo-h3.key",
-		"IRIS_WEBHOOK_TOKEN":                      testIrisWebhookFixture,
-		"IRIS_BOT_TOKEN":                          testIrisBotFixture,
-		"IRIS_MAX_IDLE_CONNS":                     "30",
-		"IRIS_MAX_IDLE_CONNS_PER_HOST":            "12",
-		"IRIS_HTTP_TIMEOUT_SECONDS":               "11",
-		"IRIS_HTTP_DIAL_TIMEOUT_SECONDS":          "4",
-		"IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS":   "6",
-		"IRIS_IDLE_CONN_TIMEOUT":                  "75s",
-		"IMAGE_QUOTA_DAILY":                       "9",
-		"IMAGE_QUOTA_EXEMPT_ROOM_IDS":             "room-1,room-2",
-		"IMAGE_QUOTA_EXEMPT_USER_IDS":             "user-1,user-2",
-		"STACK_WORKER_PROFILE_FILE":               filepath.Join("testdata", "stack-worker-profile.json"),
-		"CLIPROXY_BASE_URL":                       "http://proxy.example/v1",
-		"CLIPROXY_API_KEY":                        testCLIProxyAPIKey,
-		"CHAT_MODEL":                              DefaultChatModel,
-		"CLIPROXY_TEMPERATURE":                    "0.75",
-		"CLIPROXY_MAX_IDLE_CONNS":                 "40",
-		"CLIPROXY_MAX_IDLE_CONNS_PER_HOST":        "18",
-		"CLIPROXY_STREAM_TIMEOUT":                 "4m",
-		"IMAGE_VISION_TIMEOUT":                    "35s",
-		"IMAGE_VISION_MIN_BUDGET":                 "25s",
-		"CLIPROXY_DIAL_TIMEOUT":                   "4s",
-		"CLIPROXY_RESPONSE_HEADER_TIMEOUT":        "6s",
-		"CLIPROXY_IDLE_CONN_TIMEOUT":              "95s",
-		"STREAM_NOTIFY_FIRST_DELAY":               "12s",
-		"STREAM_NOTIFY_SECOND_DELAY":              "45s",
-		"CLIPROXY_BREAKER_ENABLED":                testBoolTrue,
-		"CLIPROXY_BREAKER_INTERVAL":               "45s",
-		"CLIPROXY_BREAKER_OPEN_TIMEOUT":           "25s",
-		"CLIPROXY_BREAKER_FAILURE_COUNT":          "7",
-		"CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS": "2",
-		"VALKEY_URL":                              "redis://127.0.0.1:6379/1",
-		"VALKEY_DISABLE_CACHE":                    "false",
-		"SESSION_TTL":                             "2h",
-		"SESSION_MAX_COUNT":                       "40",
-		"SESSION_MAX_PINNED":                      "8",
-		"SESSION_MAX_LIST_SIZE":                   "15",
-		"SESSION_INDEX_PRUNE_INTERVAL":            "30m",
-		"SESSION_TEMPERATURE_MIN":                 "0.1",
-		"SESSION_TEMPERATURE_MAX":                 "1.2",
-		"DATABASE_URL":                            testPostgresURL,
+		"IRIS_BASE_URL":                         "https://iris.example",
+		"IRIS_TRANSPORT":                        "h3",
+		"CHATBOTGO_H3_CERT_FILE":                "/run/chatbotgo/certs/chatbotgo-h3.crt",
+		"CHATBOTGO_H3_KEY_FILE":                 "/run/chatbotgo/certs/chatbotgo-h3.key",
+		"IRIS_WEBHOOK_TOKEN":                    testIrisWebhookFixture,
+		"IRIS_BOT_TOKEN":                        testIrisBotFixture,
+		"IRIS_MAX_IDLE_CONNS":                   "30",
+		"IRIS_MAX_IDLE_CONNS_PER_HOST":          "12",
+		"IRIS_HTTP_TIMEOUT_SECONDS":             "11",
+		"IRIS_HTTP_DIAL_TIMEOUT_SECONDS":        "4",
+		"IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS": "6",
+		"IRIS_IDLE_CONN_TIMEOUT":                "75s",
+		"IMAGE_QUOTA_DAILY":                     "9",
+		"IMAGE_QUOTA_EXEMPT_ROOM_IDS":           "room-1,room-2",
+		"IMAGE_QUOTA_EXEMPT_USER_IDS":           "user-1,user-2",
+		"STACK_WORKER_PROFILE_FILE":             filepath.Join("testdata", "stack-worker-profile.json"),
+		testOpenAIKeySetting:                    testOpenAIAPIKey,
+		"CHAT_MODEL":                            DefaultChatModel,
+		"AI_MAX_IDLE_CONNS":                     "40",
+		"AI_MAX_IDLE_CONNS_PER_HOST":            "18",
+		"AI_STREAM_TIMEOUT":                     "4m",
+		"IMAGE_VISION_TIMEOUT":                  "35s",
+		"IMAGE_VISION_MIN_BUDGET":               "25s",
+		"AI_DIAL_TIMEOUT":                       "4s",
+		"AI_RESPONSE_HEADER_TIMEOUT":            "6s",
+		"AI_IDLE_CONN_TIMEOUT":                  "95s",
+		"STREAM_NOTIFY_FIRST_DELAY":             "12s",
+		"STREAM_NOTIFY_SECOND_DELAY":            "45s",
+		"AI_BREAKER_ENABLED":                    testBoolTrue,
+		"AI_BREAKER_INTERVAL":                   "45s",
+		"AI_BREAKER_OPEN_TIMEOUT":               "25s",
+		"AI_BREAKER_FAILURE_COUNT":              "7",
+		"AI_BREAKER_HALF_OPEN_MAX_REQUESTS":     "2",
+		"VALKEY_URL":                            "redis://127.0.0.1:6379/1",
+		"VALKEY_DISABLE_CACHE":                  "false",
+		"SESSION_TTL":                           "2h",
+		"SESSION_MAX_COUNT":                     "40",
+		"SESSION_MAX_PINNED":                    "8",
+		"SESSION_MAX_LIST_SIZE":                 "15",
+		"SESSION_INDEX_PRUNE_INTERVAL":          "30m",
+		"SESSION_TEMPERATURE_MIN":               "0.1",
+		"SESSION_TEMPERATURE_MAX":               "1.2",
+		"DATABASE_URL":                          testPostgresURL,
 	}
 }
 
@@ -333,7 +332,7 @@ func assertLoadedRuntimeConfig(t *testing.T, cfg *Config) {
 	for _, check := range []func(*testing.T, *Config){
 		assertLoadedIrisConfig,
 		assertLoadedDrawConfig,
-		assertLoadedCLIProxyConfig,
+		assertLoadedAIConfig,
 		assertLoadedSessionAndDatabaseConfig,
 	} {
 		check(t, cfg)
@@ -396,29 +395,29 @@ func assertLoadedDrawConfig(t *testing.T, cfg *Config) {
 	}
 }
 
-func assertLoadedCLIProxyConfig(t *testing.T, cfg *Config) {
+func assertLoadedAIConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	assertLoadedCLIProxyTimeoutConfig(t, cfg)
+	assertLoadedAITimeoutConfig(t, cfg)
 
-	if cfg.CLIProxyTemperature != 1.0 {
-		t.Fatalf("CLIProxyTemperature = %v, want %v", cfg.CLIProxyTemperature, 1.0)
+	if cfg.ChatTemperature != 1.0 {
+		t.Fatalf("ChatTemperature = %v, want %v", cfg.ChatTemperature, 1.0)
 	}
 
-	if cfg.CLIProxyMaxIdleConns != 40 || cfg.CLIProxyMaxIdleConnsPerHost != 18 {
-		t.Fatalf("cliproxy pool = (%d,%d), want (40,18)", cfg.CLIProxyMaxIdleConns, cfg.CLIProxyMaxIdleConnsPerHost)
+	if cfg.AIMaxIdleConns != 40 || cfg.AIMaxIdleConnsPerHost != 18 {
+		t.Fatalf("openaicompat pool = (%d,%d), want (40,18)", cfg.AIMaxIdleConns, cfg.AIMaxIdleConnsPerHost)
 	}
 
-	if !cfg.CLIProxyBreakerEnabled || cfg.CLIProxyBreakerInterval != 45*time.Second || cfg.CLIProxyBreakerOpenTimeout != 25*time.Second || cfg.CLIProxyBreakerFailureCount != 7 || cfg.CLIProxyBreakerHalfOpenMax != 2 {
-		t.Fatalf("cliproxy breaker = enabled:%t interval:%v timeout:%v failures:%d half-open:%d", cfg.CLIProxyBreakerEnabled, cfg.CLIProxyBreakerInterval, cfg.CLIProxyBreakerOpenTimeout, cfg.CLIProxyBreakerFailureCount, cfg.CLIProxyBreakerHalfOpenMax)
+	if !cfg.AIBreakerEnabled || cfg.AIBreakerInterval != 45*time.Second || cfg.AIBreakerOpenTimeout != 25*time.Second || cfg.AIBreakerFailureCount != 7 || cfg.AIBreakerHalfOpenMax != 2 {
+		t.Fatalf("openaicompat breaker = enabled:%t interval:%v timeout:%v failures:%d half-open:%d", cfg.AIBreakerEnabled, cfg.AIBreakerInterval, cfg.AIBreakerOpenTimeout, cfg.AIBreakerFailureCount, cfg.AIBreakerHalfOpenMax)
 	}
 }
 
-func assertLoadedCLIProxyTimeoutConfig(t *testing.T, cfg *Config) {
+func assertLoadedAITimeoutConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	if cfg.CLIProxyStreamTimeout != 4*time.Minute {
-		t.Fatalf("CLIProxyStreamTimeout = %v, want %v", cfg.CLIProxyStreamTimeout, 4*time.Minute)
+	if cfg.AIStreamTimeout != 4*time.Minute {
+		t.Fatalf("AIStreamTimeout = %v, want %v", cfg.AIStreamTimeout, 4*time.Minute)
 	}
 
 	if cfg.ImageVisionTimeout != 35*time.Second {
@@ -437,8 +436,8 @@ func assertLoadedCLIProxyTimeoutConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("StreamNotifySecondDelay = %v, want %v", cfg.StreamNotifySecondDelay, 45*time.Second)
 	}
 
-	if cfg.CLIProxyDialTimeout != 4*time.Second || cfg.CLIProxyResponseHeaderTimeout != 6*time.Second || cfg.CLIProxyIdleConnTimeout != 95*time.Second {
-		t.Fatalf("cliproxy timeout trio = (%v,%v,%v)", cfg.CLIProxyDialTimeout, cfg.CLIProxyResponseHeaderTimeout, cfg.CLIProxyIdleConnTimeout)
+	if cfg.AIDialTimeout != 4*time.Second || cfg.AIResponseHeaderTimeout != 6*time.Second || cfg.AIIdleConnTimeout != 95*time.Second {
+		t.Fatalf("openaicompat timeout trio = (%v,%v,%v)", cfg.AIDialTimeout, cfg.AIResponseHeaderTimeout, cfg.AIIdleConnTimeout)
 	}
 }
 
@@ -574,14 +573,13 @@ func newValidSharedConfig() *Config {
 	}
 }
 
-func applyValidCLIProxyRuntimeConfig(cfg *Config) {
-	cfg.CLIProxyBaseURL = "http://proxy.example/v1"
-	cfg.CLIProxyAPIKey = testCLIProxyAPIKey
-	cfg.CLIProxyModel = DefaultChatModel
-	cfg.CLIProxyTimeout = DefaultCLIProxyTimeout
-	cfg.CLIProxyMaxIdleConns = 20
-	cfg.CLIProxyMaxIdleConnsPerHost = 20
-	cfg.CLIProxyStreamTimeout = 3 * time.Minute
+func applyValidOpenAIRuntimeConfig(cfg *Config) {
+	cfg.OpenAIAPIKey = testOpenAIAPIKey
+	cfg.ChatModel = DefaultChatModel
+	cfg.AITimeout = DefaultAITimeout
+	cfg.AIMaxIdleConns = 20
+	cfg.AIMaxIdleConnsPerHost = 20
+	cfg.AIStreamTimeout = 3 * time.Minute
 	cfg.StreamNotifyFirstDelay = 10 * time.Second
 	cfg.StreamNotifySecondDelay = 40 * time.Second
 	cfg.ImageVisionTimeout = 90 * time.Second
@@ -596,14 +594,14 @@ func applyValidCLIProxyRuntimeConfig(cfg *Config) {
 	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
 	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageQuotaDaily = 50
-	cfg.CLIProxyDialTimeout = 3 * time.Second
-	cfg.CLIProxyResponseHeaderTimeout = 5 * time.Second
-	cfg.CLIProxyIdleConnTimeout = 90 * time.Second
-	cfg.CLIProxyBreakerEnabled = true
-	cfg.CLIProxyBreakerInterval = time.Minute
-	cfg.CLIProxyBreakerOpenTimeout = 30 * time.Second
-	cfg.CLIProxyBreakerFailureCount = 5
-	cfg.CLIProxyBreakerHalfOpenMax = 1
+	cfg.AIDialTimeout = 3 * time.Second
+	cfg.AIResponseHeaderTimeout = 5 * time.Second
+	cfg.AIIdleConnTimeout = 90 * time.Second
+	cfg.AIBreakerEnabled = true
+	cfg.AIBreakerInterval = time.Minute
+	cfg.AIBreakerOpenTimeout = 30 * time.Second
+	cfg.AIBreakerFailureCount = 5
+	cfg.AIBreakerHalfOpenMax = 1
 }
 
 func applyValidDatabaseRuntimeConfig(cfg *Config) {
@@ -670,15 +668,15 @@ func applyInvalidSharedValidationFields(cfg *Config) {
 
 func applyInvalidBotValidationFields(cfg *Config) {
 	cfg.IrisMaxIdleConnsPerHost = 11
-	cfg.CLIProxyBreakerHalfOpenMax = 0
+	cfg.AIBreakerHalfOpenMax = 0
 	cfg.WebhookMaxBodyBytes = 0
-	cfg.CLIProxyIdleConnTimeout = 0
+	cfg.AIIdleConnTimeout = 0
 }
 
 func applyValidRuntimeConfig(cfg *Config) {
 	applyValidObservabilityRuntimeConfig(cfg)
 	applyValidIrisRuntimeConfig(cfg)
-	applyValidCLIProxyRuntimeConfig(cfg)
+	applyValidOpenAIRuntimeConfig(cfg)
 	applyValidDatabaseRuntimeConfig(cfg)
 }
 

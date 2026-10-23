@@ -7,7 +7,7 @@ import (
 
 	outputguard "github.com/park285/shared-go/v2/pkg/outputguard"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 // ErrGenerationProtectionUnavailable은 검증할 지시문이 없거나 보호 규칙을 구성하지 못한 상태다.
@@ -20,7 +20,7 @@ type GenerationProtection struct {
 }
 
 // NewGenerationProtection은 system/developer 메시지만 보호 대상으로 삼으며 원본 메시지를 변경하지 않는다.
-func NewGenerationProtection(messages []cliproxy.Message) (GenerationProtection, error) {
+func NewGenerationProtection(messages []ai.Message) (GenerationProtection, error) {
 	protected := make([]string, 0, len(messages))
 	for _, message := range messages {
 		role := strings.ToLower(strings.TrimSpace(message.Role))

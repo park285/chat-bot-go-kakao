@@ -7,10 +7,10 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
@@ -90,7 +90,7 @@ type StagedReply struct {
 	ActiveSessionID    string
 	SessionThreadID    string
 	Kind               StagedReplyKind
-	Usage              cliproxy.TokenUsage
+	Usage              ai.TokenUsage
 	Model              string
 	Delivered          bool
 	Blocked            bool
@@ -120,8 +120,8 @@ type Runtime interface {
 	LogAnswerPipelineStage(ctx context.Context, meta *bottypes.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr)
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
-	StructuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat
-	PrepareAnswerOutput(ctx context.Context, meta *bottypes.MessageContext, promptText string, commandKind parse.CommandKind, completion cliproxy.CompletionResult) (AnswerOutput, error)
+	StructuredResponseFormat(commandKind parse.CommandKind) *ai.ResponseFormat
+	PrepareAnswerOutput(ctx context.Context, meta *bottypes.MessageContext, promptText string, commandKind parse.CommandKind, completion ai.CompletionResult) (AnswerOutput, error)
 	PromptCacheKey(meta *bottypes.MessageContext) string
 	NewStructuredPromptComposer(meta *bottypes.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
 }
@@ -133,14 +133,14 @@ type AnswerOutput struct {
 	Artifact    *artifact.Prepared
 }
 
-type GenerateFunc func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error)
+type GenerateFunc func(ctx context.Context, messages []ai.Message) (ai.CompletionResult, error)
 
 type Generator interface {
-	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
+	Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error)
 }
 
 type InputTokenCounter interface {
-	CountInputTokens(ctx context.Context, req *cliproxy.CompletionRequest) (int, error)
+	CountInputTokens(ctx context.Context, req *ai.CompletionRequest) (int, error)
 }
 
 // AgenticVideoEstimator는 영상별 처리 방식과 static 프레임 상한을 정하는 데 필요한 공급자 정보를 제공한다.
@@ -148,7 +148,7 @@ type InputTokenCounter interface {
 // 같은 순서·길이로 static 처리 토큰 수에서 환산한 영상 길이(req.InputVideoClip이 있으면 구간 길이)를 돌려준다.
 type AgenticVideoEstimator interface {
 	SupportsAgenticVideo(model string) bool
-	EstimateVideoDurations(ctx context.Context, req *cliproxy.CompletionRequest) ([]time.Duration, error)
+	EstimateVideoDurations(ctx context.Context, req *ai.CompletionRequest) ([]time.Duration, error)
 }
 
 type GenerationBudgetCompactor interface {
@@ -191,8 +191,8 @@ type WebSearchCallMetrics interface {
 
 type SessionStore interface {
 	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
-	AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error
-	AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error
+	AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
+	AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
 	Reset(ctx context.Context, roomID, threadID, userID string) error
 }
 
@@ -206,6 +206,6 @@ type SessionMetadataRepo interface {
 }
 
 type PromptComposer interface {
-	Compose(sess session.Session, promptText string) ([]cliproxy.Message, error)
+	Compose(sess session.Session, promptText string) ([]ai.Message, error)
 	ValidationCause(err error) error
 }

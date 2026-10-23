@@ -303,7 +303,6 @@ validate_effective_env_keys "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FIL
 validate_rendered_env_file "$CHATBOTGO_MIGRATOR_ENV_FILE"
 require_migration_database_endpoint "$CHATBOTGO_MIGRATOR_ENV_FILE"
 require_direct_infra_endpoints "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"
-require_cliproxy_ready "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"
 require_runtime_secret_files "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"
 BOT_INTERNAL_HEALTH_URL="$(chatbotgo_h3_probe_url /health)"
 configure_chatbotgo_build_metadata "$ROOT_DIR"
@@ -337,8 +336,8 @@ DATABASE_MIGRATION_URL_FILE='' \
     -e DATABASE_MIGRATION_URL -e DATABASE_MIGRATION_URL_FILE \
     db-migrate-chatbotgo --check-database-transport migration
 
-log_step "validating stack worker profile"
-compose run --rm --no-deps --entrypoint /app/chat-bot bot-chatbotgo --check-worker-profile
+log_step "validating runtime configuration and AI provider readiness"
+compose run --rm --no-deps --entrypoint /app/chat-bot bot-chatbotgo --check-ai-providers
 
 log_step "stopping chatbotgo before shared infra mutation"
 compose stop bot-chatbotgo

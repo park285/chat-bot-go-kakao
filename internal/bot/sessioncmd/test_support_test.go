@@ -9,9 +9,9 @@ import (
 
 	stringutil "github.com/park285/shared-go/v2/pkg/stringutil"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -144,11 +144,11 @@ func (s *stubSessionStore) Load(context.Context, string, string, string) (sessio
 	return s.session, s.loadErr
 }
 
-func (s *stubSessionStore) AppendTurnPair(context.Context, string, string, string, string, string, cliproxy.TokenUsage, string) error {
+func (s *stubSessionStore) AppendTurnPair(context.Context, string, string, string, string, string, ai.TokenUsage, string) error {
 	return nil
 }
 
-func (s *stubSessionStore) AppendTurnPairManaged(context.Context, string, string, string, string, string, cliproxy.TokenUsage, string) error {
+func (s *stubSessionStore) AppendTurnPairManaged(context.Context, string, string, string, string, string, ai.TokenUsage, string) error {
 	return nil
 }
 

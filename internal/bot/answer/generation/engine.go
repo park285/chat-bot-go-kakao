@@ -12,10 +12,10 @@ import (
 	outputguard "github.com/park285/shared-go/v2/pkg/outputguard"
 	"go.opentelemetry.io/otel"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 type Engine struct {
@@ -26,9 +26,9 @@ var ErrInsufficientImageVisionBudget = errors.New("insufficient image vision bud
 
 func (e Engine) Execute(
 	ctx context.Context,
-	messages []cliproxy.Message,
+	messages []ai.Message,
 	generate contracts.GenerateFunc,
-) (cliproxy.CompletionResult, error) {
+) (ai.CompletionResult, error) {
 	answer, err := generate(ctx, messages)
 	if err != nil {
 		return answer, fmt.Errorf("execute generation: %w", err)
@@ -71,13 +71,13 @@ func (e Engine) Generate(
 	commandKind parse.CommandKind,
 	generationTimeout time.Duration,
 	elapsedBeforeGeneration time.Duration,
-	messages []cliproxy.Message,
+	messages []ai.Message,
 	generate contracts.GenerateFunc,
-) (cliproxy.CompletionResult, error) {
+) (ai.CompletionResult, error) {
 	if err := e.EnsureRequestBudget(ctx, commandKind); err != nil {
 		e.logSkippedGeneration(ctx, meta, promptText, commandKind, generationTimeout, elapsedBeforeGeneration, err)
 
-		return cliproxy.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
+		return ai.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
 	}
 
 	generationCtx, cancel := e.Deps.Runtime.NewGenerationContext(ctx, generationTimeout)
@@ -103,7 +103,7 @@ func (e Engine) Generate(
 
 	if err != nil {
 		if e.handleBlockedGenerationOutput(ctx, meta, commandKind, generateStartedAt, err) {
-			return cliproxy.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
+			return ai.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
 		}
 
 		e.Deps.Runtime.LogAnswerPipelineStage(generationCtx, meta, commandKind, "generation_failed", append([]slog.Attr{
@@ -114,7 +114,7 @@ func (e Engine) Generate(
 
 		e.Deps.Runtime.HandleGenerationError(ctx, meta, promptText, generationTimeout, err)
 
-		return cliproxy.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
+		return ai.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
 	}
 
 	e.Deps.Runtime.LogAnswerPipelineStage(generationCtx, meta, commandKind, "generation_succeeded", append([]slog.Attr{
@@ -132,7 +132,7 @@ func (e Engine) Generate(
 
 // usageAttrs는 공급자가 보고한 사용량이다. 실패 시에는 stream이 끊기기 전까지 받은 값이며 받지 못했으면 0이다.
 // 영상 처리 기준값(프레임 상한·agentic 선택 길이)을 운영 데이터로 조정하려고 남긴다.
-func usageAttrs(usage cliproxy.TokenUsage) []slog.Attr {
+func usageAttrs(usage ai.TokenUsage) []slog.Attr {
 	return []slog.Attr{
 		slog.Int("input_tokens", usage.InputTokens),
 		slog.Int("tool_use_input_tokens", usage.ToolUseInput),

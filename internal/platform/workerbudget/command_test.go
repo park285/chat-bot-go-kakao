@@ -32,10 +32,10 @@ func TestValidateAskTimeoutBoundary(t *testing.T) {
 	}
 
 	for _, fragment := range []string{
-		"command.ask_timeout_ms must be >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms",
+		"command.ask_timeout_ms must be >= AI_STREAM_TIMEOUT + command.cleanup_timeout_ms",
 		"actual=614999",
 		"required=615000",
-		"CLIPROXY_STREAM_TIMEOUT=600000",
+		"AI_STREAM_TIMEOUT=600000",
 		"command.cleanup_timeout_ms=15000",
 	} {
 		if !strings.Contains(err.Error(), fragment) {

@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 type ProviderCompletionClient interface {
-	Complete(context.Context, *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
+	Complete(context.Context, *ai.CompletionRequest) (ai.CompletionResult, error)
 }
 
 type CompletionAdapter struct {
@@ -28,15 +28,15 @@ func (client *CompletionAdapter) Complete(ctx context.Context, req CompletionReq
 		return CompletionResult{}, errors.New("provider completion client unavailable")
 	}
 
-	messages := make([]cliproxy.Message, 0, len(req.Messages))
+	messages := make([]ai.Message, 0, len(req.Messages))
 	for i := range req.Messages {
-		messages = append(messages, cliproxy.Message{
+		messages = append(messages, ai.Message{
 			Role:    req.Messages[i].Role,
 			Content: req.Messages[i].Content,
 		})
 	}
 
-	outReq := &cliproxy.CompletionRequest{
+	outReq := &ai.CompletionRequest{
 		Messages:        messages,
 		Model:           req.Model,
 		ReasoningEffort: req.ReasoningEffort,
@@ -48,7 +48,7 @@ func (client *CompletionAdapter) Complete(ctx context.Context, req CompletionReq
 			return CompletionResult{}, fmt.Errorf("decode structured schema: %w", err)
 		}
 
-		outReq.ResponseFormat = &cliproxy.ResponseFormat{
+		outReq.ResponseFormat = &ai.ResponseFormat{
 			Name:   req.StructuredOutput.Name,
 			Schema: schema,
 			Strict: req.StructuredOutput.Strict,

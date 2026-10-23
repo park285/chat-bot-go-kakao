@@ -4,16 +4,16 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-func Insert(messages []cliproxy.Message, extra ...cliproxy.Message) []cliproxy.Message {
+func Insert(messages []ai.Message, extra ...ai.Message) []ai.Message {
 	if len(extra) == 0 {
 		return messages
 	}
 
-	instructions := make([]cliproxy.Message, 0, len(extra))
-	data := make([]cliproxy.Message, 0, len(extra))
+	instructions := make([]ai.Message, 0, len(extra))
+	data := make([]ai.Message, 0, len(extra))
 
 	for _, message := range extra {
 		if isInstructionRole(message.Role) {
@@ -28,7 +28,7 @@ func Insert(messages []cliproxy.Message, extra ...cliproxy.Message) []cliproxy.M
 	return insertBeforeFinalUser(messages, data...)
 }
 
-func insertAfterInstructionBlock(messages []cliproxy.Message, instructions ...cliproxy.Message) []cliproxy.Message {
+func insertAfterInstructionBlock(messages []ai.Message, instructions ...ai.Message) []ai.Message {
 	if len(instructions) == 0 {
 		return messages
 	}
@@ -42,7 +42,7 @@ func insertAfterInstructionBlock(messages []cliproxy.Message, instructions ...cl
 		}
 	}
 
-	out := make([]cliproxy.Message, 0, len(messages)+len(instructions))
+	out := make([]ai.Message, 0, len(messages)+len(instructions))
 
 	out = append(out, messages[:insertAt]...)
 	out = append(out, instructions...)
@@ -52,28 +52,28 @@ func insertAfterInstructionBlock(messages []cliproxy.Message, instructions ...cl
 
 func isInstructionRole(role string) bool {
 	switch strings.ToLower(strings.TrimSpace(role)) {
-	case cliproxy.MessageRoleSystem, cliproxy.MessageRoleDeveloper:
+	case ai.MessageRoleSystem, ai.MessageRoleDeveloper:
 		return true
 	default:
 		return false
 	}
 }
 
-func insertBeforeFinalUser(messages []cliproxy.Message, contextMessages ...cliproxy.Message) []cliproxy.Message {
+func insertBeforeFinalUser(messages []ai.Message, contextMessages ...ai.Message) []ai.Message {
 	if len(contextMessages) == 0 {
 		return messages
 	}
 
 	insertAt := len(messages)
 	for i, message := range slices.Backward(messages) {
-		if message.Role == cliproxy.MessageRoleUser {
+		if message.Role == ai.MessageRoleUser {
 			insertAt = i
 
 			break
 		}
 	}
 
-	out := make([]cliproxy.Message, 0, len(messages)+len(contextMessages))
+	out := make([]ai.Message, 0, len(messages)+len(contextMessages))
 
 	out = append(out, messages[:insertAt]...)
 	out = append(out, contextMessages...)

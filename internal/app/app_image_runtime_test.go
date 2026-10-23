@@ -11,17 +11,16 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw/imagecreator"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestBuildImageRuntime_FailsWhenQuotaDBMissing(t *testing.T) {
 	t.Parallel()
 
-	cfg, client := newCLIProxyImageRuntimeTestSetup("http://proxy.example/v1")
+	cfg, client := newOpenAIImageRuntimeTestSetup("http://proxy.example/v1")
 
 	cfg.ImageQuotaDaily = 5
 
@@ -30,7 +29,7 @@ func TestBuildImageRuntime_FailsWhenQuotaDBMissing(t *testing.T) {
 	_, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
-	}, client)
+	}, newTestOpenAIImageCreator(client))
 	if err == nil {
 		t.Fatal("buildImageRuntime() error = nil, want error for missing quota database")
 	}
@@ -73,13 +72,13 @@ func TestBuildImageRuntime_UsesInMemoryCoordinationStores(t *testing.T) {
 	valkeyEnv := newTestValkeyClient(t)
 	t.Cleanup(valkeyEnv.cleanup)
 
-	cfg, client := newCLIProxyImageRuntimeTestSetup("http://proxy.example/v1")
+	cfg, client := newOpenAIImageRuntimeTestSetup("http://proxy.example/v1")
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:          cfg,
 		Logger:       slog.New(slog.DiscardHandler),
 		ValkeyClient: valkeyEnv.client,
-	}, client)
+	}, newTestOpenAIImageCreator(client))
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
 	}
@@ -89,29 +88,27 @@ func TestBuildImageRuntime_UsesInMemoryCoordinationStores(t *testing.T) {
 	}
 }
 
-func TestBuildImageRuntime_UsesConfiguredCLIProxyImageCreator(t *testing.T) {
+func TestBuildImageRuntime_UsesConfiguredOpenAIImageCreator(t *testing.T) {
 	t.Parallel()
 
-	server := newCLIProxyImageGenerationServerWithCheck(t, func(t *testing.T, body map[string]any) {
+	server := newOpenAIImageGenerationServerWithCheck(t, func(t *testing.T, body map[string]any) {
 		t.Helper()
-		assertCLIProxyImageRequestSettings(t, body, "generate", "medium")
+		assertOpenAIImageRequestSettings(t, body, "generate", appTestImageQuality)
 	})
 	defer server.Close()
 
-	cfg, client := newCLIProxyImageRuntimeTestSetup(server.URL)
-
-	cfg.ImageGenerationQuality = "medium"
+	cfg, client := newOpenAIImageRuntimeTestSetup(server.URL)
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.DiscardHandler),
-	}, client)
+	}, newTestOpenAIImageCreator(client))
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
 	}
 
 	if runtime.ImageCreator == nil {
-		t.Fatal("ImageCreator = nil, want CLIProxy-backed creator")
+		t.Fatal("ImageCreator = nil, want OpenAI-backed creator")
 	}
 
 	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", "draw safely")
@@ -129,21 +126,21 @@ func TestBuildImageRuntime_UsesConfiguredCLIProxyImageCreator(t *testing.T) {
 		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, appTestPNGMediaType)
 	}
 
-	if string(result.ImageData) != appTestCLIProxyImageData {
-		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want %q", string(result.ImageData), appTestCLIProxyImageData)
+	if string(result.ImageData) != appTestOpenAIImageData {
+		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want %q", string(result.ImageData), appTestOpenAIImageData)
 	}
 }
 
 func TestBuildImageRuntime_RequiresImageCreator(t *testing.T) {
 	t.Parallel()
 
-	cfg, _ := newCLIProxyImageRuntimeTestSetup("http://proxy.example/v1")
+	cfg, _ := newOpenAIImageRuntimeTestSetup("http://proxy.example/v1")
 
 	_, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.DiscardHandler),
 	}, nil)
-	if err == nil || !strings.Contains(err.Error(), "CLIProxy Responses provider") {
+	if err == nil || !strings.Contains(err.Error(), "OpenAI Responses provider") {
 		t.Fatalf("buildImageRuntime() error = %v, want missing image provider rejection", err)
 	}
 }
@@ -151,17 +148,15 @@ func TestBuildImageRuntime_RequiresImageCreator(t *testing.T) {
 func TestBuildImageRuntime_DisabledDrawAllowsDeepSeekWithoutImageBackend(t *testing.T) {
 	t.Parallel()
 
-	cfg, _ := newCLIProxyImageRuntimeTestSetup("http://proxy.example/v1")
+	cfg, _ := newOpenAIImageRuntimeTestSetup("http://proxy.example/v1")
 
 	cfg.DrawEnabled = false
-	cfg.CLIProxyProvider = "deepseek_chat_completions"
+	cfg.OpenAIAPIKey = ""
 	cfg.ImageQuotaDaily = 50
-
-	client := newCLIProxyImageRuntimeTestClient(cfg)
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg: cfg, Logger: slog.New(slog.DiscardHandler),
-	}, client)
+	}, nil)
 	if err != nil {
 		t.Fatalf("disabled draw requires image backend or quota storage: %v", err)
 	}
@@ -175,46 +170,6 @@ func TestBuildImageRuntime_DisabledDrawAllowsDeepSeekWithoutImageBackend(t *test
 	}
 }
 
-func TestBuildImageRuntime_RejectsIncompatibleCLIProxyProvider(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name     string
-		baseURL  string
-		provider string
-	}{
-		{
-			name:     "explicit Google chat completions",
-			baseURL:  "https://proxy.example/v1",
-			provider: "google_chat_completions",
-		},
-		{
-			name:    "auto-detected Google chat completions",
-			baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			cfg, _ := newCLIProxyImageRuntimeTestSetup(test.baseURL)
-
-			cfg.CLIProxyProvider = test.provider
-
-			client := newCLIProxyImageRuntimeTestClient(cfg)
-
-			_, err := buildImageRuntime(t.Context(), &botBuildInput{
-				Cfg:    cfg,
-				Logger: slog.New(slog.DiscardHandler),
-			}, client)
-			if err == nil || !strings.Contains(err.Error(), "CLIProxy Responses provider") {
-				t.Fatalf("buildImageRuntime() error = %v, want incompatible provider rejection", err)
-			}
-		})
-	}
-}
-
 func TestBuildImageRuntime_AppliesConfiguredPrimaryTimeout(t *testing.T) {
 	t.Parallel()
 
@@ -224,14 +179,14 @@ func TestBuildImageRuntime_AppliesConfiguredPrimaryTimeout(t *testing.T) {
 	}))
 	defer server.Close()
 
-	cfg, client := newCLIProxyImageRuntimeTestSetup(server.URL)
+	cfg, client := newOpenAIImageRuntimeTestSetup(server.URL)
 
 	cfg.DrawPrimaryTimeout = 50 * time.Millisecond
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.DiscardHandler),
-	}, client)
+	}, newTestOpenAIImageCreator(client))
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
 	}
@@ -248,53 +203,17 @@ func TestBuildImageRuntime_AppliesConfiguredPrimaryTimeout(t *testing.T) {
 	}
 }
 
-func TestCLIProxyImageGroundingUsesDedicatedTimeout(t *testing.T) {
+func TestOpenAIImageCreatorEditUsesMultipartImagesEndpoint(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body := decodeJSONRequestBody(t, r)
-		if !isImageGroundingRequest(body) {
-			t.Fatalf("request is not image grounding: %#v", body)
-		}
-
-		time.Sleep(75 * time.Millisecond)
-		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-ground","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"visual reference"}},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{\"visual_facts\":[\"grounded violet face\"],\"uncertainties\":[]}","annotations":[]}]}]}`)
-	}))
+	server := newOpenAIImageEditServer(t, "인형을 더 많이 추가해줘")
 	defer server.Close()
 
-	cfg, primaryClient := newCLIProxyImageRuntimeTestSetup(server.URL)
-
-	cfg.CLIProxyTimeout = 20 * time.Millisecond
-	cfg.CLIProxyResponseHeaderTimeout = 20 * time.Millisecond
-	cfg.ImageGroundingTimeout = 500 * time.Millisecond
-	cfg.ImageGroundingHeaderTimeout = 500 * time.Millisecond
-
-	creator, ok := buildCLIProxyImageCreator(&botBuildInput{Cfg: cfg, Logger: slog.New(slog.DiscardHandler)}, primaryClient).(*imagecreator.Creator)
-	if !ok {
-		t.Fatal("buildCLIProxyImageCreator() did not return cliproxy adapter")
-	}
-
-	prompt, err := creator.GroundPrompt(t.Context(), "draw subject")
-	if err != nil {
-		t.Fatalf("groundImagePrompt() error = %v", err)
-	}
-
-	if !strings.Contains(prompt, "grounded violet face") {
-		t.Fatalf("groundImagePrompt() = %q, want dedicated-timeout response", prompt)
-	}
-}
-
-func TestCLIProxyImageCreatorEditUsesMultipartImagesEndpoint(t *testing.T) {
-	t.Parallel()
-
-	server := newCLIProxyImageEditServer(t, "인형을 더 많이 추가해줘")
-	defer server.Close()
-
-	client := cliproxy.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &cliproxy.ClientOptions{
+	client := openaicompat.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &openaicompat.ClientOptions{
 		Timeout:        time.Second,
 		BreakerEnabled: false,
 	})
-	adapter := newTestCLIProxyImageCreator(client)
+	adapter := newTestOpenAIImageCreator(client)
 
 	result, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 		Prompt:            "인형을 더 많이 추가해줘",
@@ -305,22 +224,22 @@ func TestCLIProxyImageCreatorEditUsesMultipartImagesEndpoint(t *testing.T) {
 		t.Fatalf("GenerateImageEdit() error = %v", err)
 	}
 
-	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
+	if result == nil || string(result.ImageData) != appTestOpenAIImageData {
 		t.Fatalf("GenerateImageEdit() result = %#v, want edited image data", result)
 	}
 }
 
-func TestCLIProxyImageCreatorRefreshStillEditsReferenceImage(t *testing.T) {
+func TestOpenAIImageCreatorRefreshStillEditsReferenceImage(t *testing.T) {
 	t.Parallel()
 
-	server := newCLIProxyImageEditServer(t, "반복 편집 노이즈를 줄이고 배경을 밤하늘로 바꿔줘")
+	server := newOpenAIImageEditServer(t, "반복 편집 노이즈를 줄이고 배경을 밤하늘로 바꿔줘")
 	defer server.Close()
 
-	client := cliproxy.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &cliproxy.ClientOptions{
+	client := openaicompat.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &openaicompat.ClientOptions{
 		Timeout:        time.Second,
 		BreakerEnabled: false,
 	})
-	adapter := newTestCLIProxyImageCreator(client)
+	adapter := newTestOpenAIImageCreator(client)
 
 	result, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 		Prompt:            "반복 편집 노이즈를 줄이고 배경을 밤하늘로 바꿔줘",
@@ -332,12 +251,12 @@ func TestCLIProxyImageCreatorRefreshStillEditsReferenceImage(t *testing.T) {
 		t.Fatalf("GenerateImageEdit() error = %v", err)
 	}
 
-	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
+	if result == nil || string(result.ImageData) != appTestOpenAIImageData {
 		t.Fatalf("GenerateImageEdit() result = %#v, want edited image data", result)
 	}
 }
 
-func TestCLIProxyImageCreatorEditMapsModerationRefusal(t *testing.T) {
+func TestOpenAIImageCreatorEditMapsModerationRefusal(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -348,11 +267,11 @@ func TestCLIProxyImageCreatorEditMapsModerationRefusal(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := cliproxy.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &cliproxy.ClientOptions{
+	client := openaicompat.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &openaicompat.ClientOptions{
 		Timeout:        time.Second,
 		BreakerEnabled: false,
 	})
-	adapter := newTestCLIProxyImageCreator(client)
+	adapter := newTestOpenAIImageCreator(client)
 
 	_, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
 		Prompt:            "피부를 깔끔하게 정리해줘",

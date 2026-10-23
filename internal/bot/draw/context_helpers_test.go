@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -21,7 +21,7 @@ func TestNormalizeSessionTurns(t *testing.T) {
 		{Role: "developer", Content: ""},
 	})
 
-	assert.Equal(t, []cliproxy.Message{
+	assert.Equal(t, []ai.Message{
 		{Role: messageRoleUser, Content: "  hi  "},
 		{Role: messageRoleAssistant, Content: "ok"},
 		{Role: messageRoleUser, Content: "sys"},

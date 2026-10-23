@@ -167,57 +167,43 @@ func TestApplySharedPromptAndGuardEnvConfigLoadsStructuredOutputAssetPaths(t *te
 	}
 }
 
-func TestApplyBotCLIProxyEnvConfig_DefaultTemperature(t *testing.T) {
+func TestApplyBotOpenAIEnvConfig_DefaultTemperature(t *testing.T) {
 	cfg := &Config{}
 
-	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	if err := applyBotAIEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotAIEnvConfig() error = %v", err)
 	}
 
-	if cfg.CLIProxyTemperature != 1.0 {
-		t.Fatalf("CLIProxyTemperature = %v, want %v", cfg.CLIProxyTemperature, 1.0)
+	if cfg.ChatTemperature != 1.0 {
+		t.Fatalf("ChatTemperature = %v, want %v", cfg.ChatTemperature, 1.0)
 	}
 }
 
-func TestApplyBotCLIProxyEnvConfig_DefaultModel(t *testing.T) {
+func TestApplyBotOpenAIEnvConfig_DefaultModel(t *testing.T) {
 	t.Setenv("CHAT_MODEL", "")
 
 	cfg := &Config{}
 
-	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	if err := applyBotAIEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotAIEnvConfig() error = %v", err)
 	}
 
-	if cfg.CLIProxyModel != "gpt-5.6-terra" {
-		t.Fatalf("CLIProxyModel = %q, want gpt-5.6-terra", cfg.CLIProxyModel)
+	if cfg.ChatModel != "gpt-5.6-terra" {
+		t.Fatalf("ChatModel = %q, want gpt-5.6-terra", cfg.ChatModel)
 	}
 }
 
-func TestApplyBotCLIProxyEnvConfig_ConfiguredModel(t *testing.T) {
+func TestApplyBotOpenAIEnvConfig_ConfiguredModel(t *testing.T) {
 	t.Setenv("CHAT_MODEL", "gpt-5.6-sol")
 
 	cfg := &Config{}
 
-	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	if err := applyBotAIEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotAIEnvConfig() error = %v", err)
 	}
 
-	if cfg.CLIProxyModel != "gpt-5.6-sol" {
-		t.Fatalf("CLIProxyModel = %q, want gpt-5.6-sol", cfg.CLIProxyModel)
-	}
-}
-
-func TestApplyBotCLIProxyEnvConfig_LoadsProvider(t *testing.T) {
-	cfg := &Config{}
-
-	t.Setenv("CLIPROXY_PROVIDER", "google_chat_completions")
-
-	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
-	}
-
-	if cfg.CLIProxyProvider != "google_chat_completions" {
-		t.Fatalf("CLIProxyProvider = %q, want %q", cfg.CLIProxyProvider, "google_chat_completions")
+	if cfg.ChatModel != "gpt-5.6-sol" {
+		t.Fatalf("ChatModel = %q, want gpt-5.6-sol", cfg.ChatModel)
 	}
 }
 
@@ -252,20 +238,6 @@ func TestApplyBotImageEnvConfig_LoadsVisionModel(t *testing.T) {
 
 	if cfg.ImageVisionModel != "deepseek-v4-flash-vision-exp" {
 		t.Fatalf("ImageVisionModel = %q, want trimmed deepseek-v4-flash-vision-exp", cfg.ImageVisionModel)
-	}
-}
-
-func TestApplyBotCLIProxyEnvConfig_LoadsDeepSeekProvider(t *testing.T) {
-	cfg := &Config{}
-
-	t.Setenv("CLIPROXY_PROVIDER", "deepseek_chat_completions")
-
-	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
-	}
-
-	if cfg.CLIProxyProvider != "deepseek_chat_completions" {
-		t.Fatalf("CLIProxyProvider = %q, want %q", cfg.CLIProxyProvider, "deepseek_chat_completions")
 	}
 }
 
@@ -414,27 +386,27 @@ func TestApplyBotClientTimeoutEnvConfigUnsetSecondsUseDefaults(t *testing.T) {
 	}
 }
 
-func TestApplyBotClientTimeoutEnvConfig_LoadsCLIProxyTimeout(t *testing.T) {
+func TestApplyBotClientTimeoutEnvConfig_LoadsAITimeout(t *testing.T) {
 	cfg := &Config{}
 
-	t.Setenv("CLIPROXY_TIMEOUT", "17s")
+	t.Setenv("AI_TIMEOUT", "17s")
 
 	if err := applyBotClientTimeoutEnvConfig(cfg); err != nil {
 		t.Fatalf("applyBotClientTimeoutEnvConfig() error = %v", err)
 	}
 
-	if cfg.CLIProxyTimeout != 17*time.Second {
-		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, 17*time.Second)
+	if cfg.AITimeout != 17*time.Second {
+		t.Fatalf("AITimeout = %v, want %v", cfg.AITimeout, 17*time.Second)
 	}
 }
 
-func TestApplyBotClientTimeoutEnvConfigRejectsInvalidCLIProxyTimeout(t *testing.T) {
+func TestApplyBotClientTimeoutEnvConfigRejectsInvalidAITimeout(t *testing.T) {
 	for _, value := range []string{"not-a-duration", "0s", "-1s"} {
 		t.Run(value, func(t *testing.T) {
-			t.Setenv("CLIPROXY_TIMEOUT", value)
+			t.Setenv("AI_TIMEOUT", value)
 
 			err := applyBotClientTimeoutEnvConfig(&Config{})
-			if err == nil || !strings.Contains(err.Error(), "CLIPROXY_TIMEOUT") {
+			if err == nil || !strings.Contains(err.Error(), "AI_TIMEOUT") {
 				t.Fatalf("applyBotClientTimeoutEnvConfig() error = %v, want strict positive timeout failure", err)
 			}
 		})
@@ -448,8 +420,8 @@ func TestApplyBotClientTimeoutEnvConfig_DefaultTimeoutIsThreeMinutes(t *testing.
 		t.Fatalf("applyBotClientTimeoutEnvConfig() error = %v", err)
 	}
 
-	if cfg.CLIProxyTimeout != DefaultCLIProxyTimeout {
-		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, DefaultCLIProxyTimeout)
+	if cfg.AITimeout != DefaultAITimeout {
+		t.Fatalf("AITimeout = %v, want %v", cfg.AITimeout, DefaultAITimeout)
 	}
 
 	if cfg.ImageVisionTimeout != 90*time.Second {
@@ -487,8 +459,8 @@ func TestApplyBotClientTimeoutEnvConfig_StreamTimeoutDefaults(t *testing.T) {
 		t.Fatalf("applyBotClientTimeoutEnvConfig() error = %v", err)
 	}
 
-	if cfg.CLIProxyStreamTimeout != 3*time.Minute {
-		t.Fatalf("CLIProxyStreamTimeout = %v, want %v", cfg.CLIProxyStreamTimeout, 3*time.Minute)
+	if cfg.AIStreamTimeout != 3*time.Minute {
+		t.Fatalf("AIStreamTimeout = %v, want %v", cfg.AIStreamTimeout, 3*time.Minute)
 	}
 
 	if cfg.StreamNotifyFirstDelay != 10*time.Second {

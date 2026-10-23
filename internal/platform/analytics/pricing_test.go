@@ -69,7 +69,7 @@ func TestEstimateDoesNotInventMissingOrAdditionalCosts(t *testing.T) {
 	base := Observation{Provider: "vertex", Model: "gemini-3.8-flash", Region: "global", Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 14, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 100}}
 
 	for _, mutate := range []func(*Observation){
-		func(o *Observation) { o.Provider = "cliproxy" },
+		func(o *Observation) { o.Provider = "openaicompat" },
 		func(o *Observation) { o.Model = "unpriced-model" },
 		func(o *Observation) { o.Usage.Reported = false },
 		func(o *Observation) { o.Usage.CachedInput = 101 },

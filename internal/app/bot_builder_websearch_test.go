@@ -5,14 +5,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 )
 
 type stubVertexChatGenerator struct{}
 
-func (*stubVertexChatGenerator) Complete(context.Context, *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
-	return cliproxy.CompletionResult{}, nil
+func (*stubVertexChatGenerator) Complete(context.Context, *ai.CompletionRequest) (ai.CompletionResult, error) {
+	return ai.CompletionResult{}, nil
 }
 
 func TestBuildWebSearchDisabledDoesNotRequireProviderOrAssets(t *testing.T) {
@@ -32,23 +33,28 @@ func TestBuildWebSearchNativeRequiresResponsesProviderWithoutAssets(t *testing.T
 	in := &botBuildInput{Cfg: &config.Config{
 		WebSearchMode: config.WebSearchModeNative,
 	}}
-	unsupported := cliproxy.NewClient(
+	unsupported := openaicompat.NewClient(
 		"http://127.0.0.1:1", "key", "model", "", 1,
-		&cliproxy.ClientOptions{Provider: "google_chat_completions"},
+		&openaicompat.ClientOptions{Provider: "deepseek_chat_completions"},
 	)
 
 	if _, err := buildWebSearch(in, unsupported); err == nil {
 		t.Fatal("buildWebSearch(chat-completions) error = nil")
 	}
 
-	supported := cliproxy.NewClient(
+	supported := openaicompat.NewClient(
 		"http://127.0.0.1:1", "key", "model", "", 1,
-		&cliproxy.ClientOptions{Provider: "openai_responses"},
+		&openaicompat.ClientOptions{Provider: "openai_responses"},
 	)
 	result, err := buildWebSearch(in, supported)
 
 	if err != nil || !result.native || result.grounder != nil {
 		t.Fatalf("buildWebSearch(responses) = (%#v, %v)", result, err)
+	}
+
+	in.Cfg.ChatProvider = config.ChatProviderDeepSeek
+	if _, err := buildWebSearch(in, supported); err == nil {
+		t.Fatal("DeepSeek chat borrowed the OpenAI draw client's native search capability")
 	}
 }
 

@@ -9,13 +9,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
@@ -251,7 +251,7 @@ func assertImageRecoveryPayload(t *testing.T, staged usage.StagedReply, replier 
 		assert.Equal(t, staged.StorageText, sessions.appendedAnswer)
 		assert.Equal(t, staged.SessionThreadID, sessions.appendedThread)
 		assert.Equal(t, staged.Model, sessions.appendedModel)
-		assert.Equal(t, cliproxy.TokenUsage{InputTokens: 11, OutputTokens: 7, TotalTokens: 18}, sessions.appendedUsage)
+		assert.Equal(t, ai.TokenUsage{InputTokens: 11, OutputTokens: 7, TotalTokens: 18}, sessions.appendedUsage)
 	}
 }
 

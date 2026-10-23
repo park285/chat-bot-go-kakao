@@ -10,13 +10,13 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
 const testVideoURL = "https://www.youtube.com/watch?v=J-uSa6gguww"
 
-func videoRequest() *cliproxy.CompletionRequest {
+func videoRequest() *ai.CompletionRequest {
 	req := textRequest()
 
 	req.InputVideoURLs = []string{"https://youtu.be/J-uSa6gguww?si=tracking&t=30"}

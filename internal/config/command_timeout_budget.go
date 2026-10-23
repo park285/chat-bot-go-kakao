@@ -18,7 +18,7 @@ func (c *Config) validateCommandTimeoutBudget() []string {
 	if c.CommandAskJobTimeout != 0 || c.CommandCleanupTimeout != 0 {
 		if err := workerbudget.ValidateAskTimeout(
 			c.CommandAskJobTimeout,
-			c.CLIProxyStreamTimeout,
+			c.AIStreamTimeout,
 			c.CommandCleanupTimeout,
 			c.webSearchGroundingBudget(),
 		); err != nil {

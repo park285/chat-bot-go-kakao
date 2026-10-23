@@ -19,8 +19,8 @@ func TestLoadRejectsUnparsableTypedEnvValues(t *testing.T) {
 			"ADMIN_RATE_LIMIT", "ADMIN_AUDIT_MAX_ENTRIES", "GUARD_CACHE_SIZE", "GUARD_ESCALATION_THRESHOLD",
 			"WEB_SEARCH_ANTHROPIC_MAX_USES", "AI_USAGE_RETENTION_DAYS",
 			"IRIS_MAX_IDLE_CONNS", "IRIS_MAX_IDLE_CONNS_PER_HOST", "IMAGE_QUOTA_DAILY",
-			"CLIPROXY_MAX_IDLE_CONNS", "CLIPROXY_MAX_IDLE_CONNS_PER_HOST",
-			"CLIPROXY_BREAKER_FAILURE_COUNT", "CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS",
+			"AI_MAX_IDLE_CONNS", "AI_MAX_IDLE_CONNS_PER_HOST",
+			"AI_BREAKER_FAILURE_COUNT", "AI_BREAKER_HALF_OPEN_MAX_REQUESTS",
 			"SESSION_MAX_COUNT", "SESSION_MAX_PINNED", "SESSION_MAX_LIST_SIZE",
 			"DATABASE_MAX_OPEN_CONNS", "DATABASE_QUOTA_MAX_OPEN_CONNS",
 		}},
@@ -29,7 +29,7 @@ func TestLoadRejectsUnparsableTypedEnvValues(t *testing.T) {
 			"CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK", "CHATBOTGO_PPROF_ALLOW_NON_LOOPBACK", "READY_RUNTIME_PUBLIC",
 			"ADMIN_ENABLED", "VALKEY_DISABLE_CACHE", "GUARD_ENABLED", "GUARD_ESCALATION_ENABLED", "TOSSINVEST_ENABLED",
 			"CHATBOTGO_H3_REQUIRE_WEBHOOK",
-			"IMAGE_QUOTA_DISABLED", "CLIPROXY_BREAKER_ENABLED",
+			"IMAGE_QUOTA_DISABLED", "AI_BREAKER_ENABLED",
 		}},
 		{kind: "float", value: "ten-percent", keys: []string{"OTEL_TRACE_SAMPLE_RATIO"}},
 		// Go duration 단위가 아닌 접미사는 time.ParseDuration이 거부하는 흔한 설정 실수다.
@@ -39,10 +39,10 @@ func TestLoadRejectsUnparsableTypedEnvValues(t *testing.T) {
 			"HTTP_READ_HEADER_TIMEOUT", "HTTP_READ_TIMEOUT", "HTTP_WRITE_TIMEOUT", "HTTP_IDLE_TIMEOUT",
 			"HTTP_SHUTDOWN_TIMEOUT", "WEB_SEARCH_GROUNDING_TIMEOUT", "QUESTION_STATUS_LOOKUP_TIMEOUT",
 			"AI_USAGE_WRITE_TIMEOUT", "AI_USAGE_PRUNE_TIMEOUT", "IMAGE_GENERATION_GROUNDING_TIMEOUT",
-			"IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", "CLIPROXY_BREAKER_INTERVAL",
-			"CLIPROXY_BREAKER_OPEN_TIMEOUT", "SESSION_TTL", "SESSION_INDEX_PRUNE_INTERVAL", "HANGANG_API_TIMEOUT",
-			"IRIS_IDLE_CONN_TIMEOUT", "IMAGE_VISION_TIMEOUT", "IMAGE_VISION_MIN_BUDGET", "CLIPROXY_DIAL_TIMEOUT",
-			"CLIPROXY_RESPONSE_HEADER_TIMEOUT", "CLIPROXY_IDLE_CONN_TIMEOUT", "CLIPROXY_STREAM_TIMEOUT",
+			"IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", "AI_BREAKER_INTERVAL",
+			"AI_BREAKER_OPEN_TIMEOUT", "SESSION_TTL", "SESSION_INDEX_PRUNE_INTERVAL", "HANGANG_API_TIMEOUT",
+			"IRIS_IDLE_CONN_TIMEOUT", "IMAGE_VISION_TIMEOUT", "IMAGE_VISION_MIN_BUDGET", "AI_DIAL_TIMEOUT",
+			"AI_RESPONSE_HEADER_TIMEOUT", "AI_IDLE_CONN_TIMEOUT", "AI_STREAM_TIMEOUT",
 			"STREAM_NOTIFY_FIRST_DELAY", "STREAM_NOTIFY_SECOND_DELAY",
 			"DATABASE_CONN_MAX_LIFETIME", "DATABASE_CONN_MAX_IDLE_TIME",
 		}},
@@ -115,12 +115,12 @@ func TestLoadDatabaseMigrateRejectsUnparsableSharedTypedEnvValues(t *testing.T) 
 }
 
 // breaker 계수는 uint32 범위를 벗어나면 조용히 0이나 최댓값으로 자르지 않고 기동을 거절해야 한다.
-func TestLoadRejectsOutOfRangeCLIProxyBreakerCounts(t *testing.T) {
-	for _, key := range []string{"CLIPROXY_BREAKER_FAILURE_COUNT", "CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS"} {
+func TestLoadRejectsOutOfRangeOpenAIBreakerCounts(t *testing.T) {
+	for _, key := range []string{"AI_BREAKER_FAILURE_COUNT", "AI_BREAKER_HALF_OPEN_MAX_REQUESTS"} {
 		for _, value := range []string{"-1", "4294967296"} {
 			t.Run(key+"="+value, func(t *testing.T) {
 				setLoadTestEnv(t)
-				t.Setenv("CLIPROXY_BREAKER_ENABLED", "false")
+				t.Setenv("AI_BREAKER_ENABLED", "false")
 				t.Setenv(key, value)
 
 				_, err := Load()
@@ -131,16 +131,16 @@ func TestLoadRejectsOutOfRangeCLIProxyBreakerCounts(t *testing.T) {
 
 	t.Run("uint32 max accepted", func(t *testing.T) {
 		setLoadTestEnv(t)
-		t.Setenv("CLIPROXY_BREAKER_FAILURE_COUNT", "4294967295")
-		t.Setenv("CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS", "4294967295")
+		t.Setenv("AI_BREAKER_FAILURE_COUNT", "4294967295")
+		t.Setenv("AI_BREAKER_HALF_OPEN_MAX_REQUESTS", "4294967295")
 
 		cfg, err := Load()
 		if err != nil {
 			t.Fatalf("Load() error = %v", err)
 		}
 
-		if cfg.CLIProxyBreakerFailureCount != math.MaxUint32 || cfg.CLIProxyBreakerHalfOpenMax != math.MaxUint32 {
-			t.Fatalf("breaker counts = (%d, %d), want uint32 max", cfg.CLIProxyBreakerFailureCount, cfg.CLIProxyBreakerHalfOpenMax)
+		if cfg.AIBreakerFailureCount != math.MaxUint32 || cfg.AIBreakerHalfOpenMax != math.MaxUint32 {
+			t.Fatalf("breaker counts = (%d, %d), want uint32 max", cfg.AIBreakerFailureCount, cfg.AIBreakerHalfOpenMax)
 		}
 	})
 }

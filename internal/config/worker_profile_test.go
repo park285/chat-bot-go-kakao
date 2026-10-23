@@ -185,9 +185,9 @@ func TestLoadBotRejectsUnsupportedDisabledWorkers(t *testing.T) {
 func TestLoadBotAllowsDisabledDrawWithDeepSeek(t *testing.T) {
 	setLoadTestEnv(t)
 	setWorkerEnabledForTest(t, "draw", false)
-	t.Setenv("CHAT_PROVIDER", ChatProviderCLIProxy)
-	t.Setenv("CLIPROXY_BASE_URL", "https://api.deepseek.com")
-	t.Setenv("CLIPROXY_PROVIDER", "deepseek_chat_completions")
+	t.Setenv("CHAT_PROVIDER", ChatProviderDeepSeek)
+	t.Setenv("DEEPSEEK_API_KEY", "deepseek-test-key")
+	t.Setenv(testOpenAIKeySetting, "")
 	t.Setenv("CHAT_MODEL", "deepseek-v4-flash")
 	t.Setenv("WEB_SEARCH_MODE", "disabled")
 	t.Setenv("IMAGE_QUOTA_DAILY", "0")

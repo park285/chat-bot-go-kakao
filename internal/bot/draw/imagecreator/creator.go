@@ -7,8 +7,9 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 )
 
 const (
@@ -17,8 +18,8 @@ const (
 )
 
 type Creator struct {
-	client          *cliproxy.Client
-	groundingClient *cliproxy.Client
+	client          *openaicompat.Client
+	groundingClient *openaicompat.Client
 	model           string
 	editModel       string
 	size            string
@@ -29,8 +30,8 @@ type Creator struct {
 }
 
 type Config struct {
-	Client          *cliproxy.Client
-	GroundingClient *cliproxy.Client
+	Client          *openaicompat.Client
+	GroundingClient *openaicompat.Client
 	Model           string
 	EditModel       string
 	Size            string
@@ -68,7 +69,7 @@ func (a *Creator) GenerateImage(ctx context.Context, userPrompt, systemInstructi
 	instructions += VisibleTextContract() + "\n\n"
 	instructions += imageGroundingTrustBoundaryInstruction()
 
-	request := &cliproxy.ImageGenerationRequest{
+	request := &ai.ImageGenerationRequest{
 		Prompt:       groundedPrompt,
 		Instructions: instructions,
 		Size:         a.size,
@@ -78,7 +79,7 @@ func (a *Creator) GenerateImage(ctx context.Context, userPrompt, systemInstructi
 		OutputFormat: imageOutputFormatPNG,
 	}
 
-	var result *cliproxy.ImageGenerationResult
+	var result *ai.ImageGenerationResult
 
 	request.Instructions += "\n\nUse the image_generation tool to create the requested image. Return the image generation result."
 
@@ -86,7 +87,7 @@ func (a *Creator) GenerateImage(ctx context.Context, userPrompt, systemInstructi
 
 	result, err = a.client.GenerateImage(ctx, request)
 	if err != nil {
-		if mapped := MapCliproxyImageError(err); mapped != nil {
+		if mapped := MapProviderImageError(err); mapped != nil {
 			return nil, fmt.Errorf("generate image: %w", mapped)
 		}
 
@@ -100,12 +101,12 @@ func (a *Creator) GenerateImage(ctx context.Context, userPrompt, systemInstructi
 	}, nil
 }
 
-func MapCliproxyImageError(err error) error {
-	if errors.Is(err, cliproxy.ErrImageGenerationRefused) {
+func MapProviderImageError(err error) error {
+	if errors.Is(err, ai.ErrImageGenerationRefused) {
 		return draw.ErrImageGenerationRefused
 	}
 
-	if errors.Is(err, cliproxy.ErrNoGeneratedImage) || errors.Is(err, cliproxy.ErrIncompleteImageStream) {
+	if errors.Is(err, ai.ErrNoGeneratedImage) || errors.Is(err, ai.ErrIncompleteImageStream) {
 		return draw.ErrNoImageGenerated
 	}
 
@@ -119,7 +120,7 @@ func (a *Creator) GenerateImageEdit(ctx context.Context, req *draw.DrawImageEdit
 
 	result, err := a.generateImageEdit(ctx, req)
 	if err != nil {
-		if mapped := MapCliproxyImageError(err); mapped != nil {
+		if mapped := MapProviderImageError(err); mapped != nil {
 			return nil, fmt.Errorf("generate image edit: %w", mapped)
 		}
 
@@ -133,10 +134,10 @@ func (a *Creator) GenerateImageEdit(ctx context.Context, req *draw.DrawImageEdit
 	}, nil
 }
 
-func (a *Creator) generateImageEdit(ctx context.Context, req *draw.DrawImageEditRequest) (*cliproxy.ImageGenerationResult, error) {
+func (a *Creator) generateImageEdit(ctx context.Context, req *draw.DrawImageEditRequest) (*ai.ImageGenerationResult, error) {
 	prompt := VisibleTextContract() + "\n\n" + imageEditApplyInstruction + strings.TrimSpace(req.Prompt)
 
-	result, err := a.client.GenerateImageEdit(ctx, &cliproxy.ImageGenerationRequest{
+	result, err := a.client.GenerateImageEdit(ctx, &ai.ImageGenerationRequest{
 		Prompt:       prompt,
 		Model:        a.editModel,
 		Size:         a.size,
@@ -147,14 +148,14 @@ func (a *Creator) generateImageEdit(ctx context.Context, req *draw.DrawImageEdit
 		InputImages:  imageEditInputImages(req),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("generate cliproxy image edit: %w", err)
+		return nil, fmt.Errorf("generate openaicompat image edit: %w", err)
 	}
 
 	return result, nil
 }
 
-func imageEditInputImages(req *draw.DrawImageEditRequest) []cliproxy.ImageGenerationInputImage {
-	return []cliproxy.ImageGenerationInputImage{
+func imageEditInputImages(req *draw.DrawImageEditRequest) []ai.ImageGenerationInputImage {
+	return []ai.ImageGenerationInputImage{
 		{
 			Data:     append([]byte(nil), req.BaseImage.Data...),
 			MIMEType: req.BaseImage.MIMEType,

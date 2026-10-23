@@ -8,10 +8,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func TestValidateLateAskOutputDefersOnlyStrictStructuredEnvelope(t *testing.T) {
@@ -23,8 +23,8 @@ func TestValidateLateAskOutputDefersOnlyStrictStructuredEnvelope(t *testing.T) {
 	field := nestedEncodedSafeText()
 	envelope := strictAnswerEnvelope(field)
 	require.Error(t, generation.ValidateLateOutput(protection, envelope, nil))
-	require.Error(t, generation.ValidateLateOutput(protection, envelope, &cliproxy.ResponseFormat{}))
-	require.NoError(t, generation.ValidateLateOutput(protection, envelope, &cliproxy.ResponseFormat{Strict: true}))
+	require.Error(t, generation.ValidateLateOutput(protection, envelope, &ai.ResponseFormat{}))
+	require.NoError(t, generation.ValidateLateOutput(protection, envelope, &ai.ResponseFormat{Strict: true}))
 	require.NoError(t, protection.ValidateDecodedStructuredText(field))
 }
 
@@ -35,9 +35,9 @@ func TestAskCompletionDefersStrictStructuredEnvelopeForStreamingAndNonStreaming(
 	require.NoError(t, err)
 
 	output := strictAnswerEnvelope(nestedEncodedSafeText())
-	req := &cliproxy.CompletionRequest{ResponseFormat: &cliproxy.ResponseFormat{Strict: true}}
+	req := &ai.CompletionRequest{ResponseFormat: &ai.ResponseFormat{Strict: true}}
 
-	generator := &stubGenerator{result: cliproxy.CompletionResult{Text: output, Usage: cliproxy.TokenUsage{InputTokens: 1}}}
+	generator := &stubGenerator{result: ai.CompletionResult{Text: output, Usage: ai.TokenUsage{InputTokens: 1}}}
 	controller := Controller{Deps: contracts.Deps{Generator: generator, Metrics: &stubMetrics{}}}
 
 	result, completeErr := (generation.Engine{Deps: controller.Deps}).Complete(t.Context(), testMeta(), req, protection)

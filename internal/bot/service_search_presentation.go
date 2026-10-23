@@ -4,14 +4,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
 const maxAnswerSources = 4
 
-func applySearchMetadata(resp *botresponse.AssistantResponse, completion cliproxy.CompletionResult) {
+func applySearchMetadata(resp *botresponse.AssistantResponse, completion ai.CompletionResult) {
 	if resp == nil {
 		return
 	}
@@ -82,7 +82,7 @@ func validatedSourceCandidates(candidates []botresponse.Source) []botresponse.So
 	return sources
 }
 
-func sourcesFromCitations(citations cliproxy.CitationMetadata) []botresponse.Source {
+func sourcesFromCitations(citations ai.CitationMetadata) []botresponse.Source {
 	candidates := make([]botresponse.Source, 0, len(citations))
 	for _, citation := range citations {
 		candidates = append(candidates, botresponse.Source{Title: citation.Title, URL: citation.URL})

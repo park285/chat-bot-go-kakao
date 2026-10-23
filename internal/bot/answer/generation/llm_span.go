@@ -5,10 +5,10 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-func endLLMSpan(span trace.Span, answer cliproxy.CompletionResult, err error) {
+func endLLMSpan(span trace.Span, answer ai.CompletionResult, err error) {
 	defer span.End()
 
 	if err != nil {

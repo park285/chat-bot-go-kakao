@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 func TestNativeQualityFailuresSeparatesContractAndSemanticVerdicts(t *testing.T) {
@@ -47,7 +47,7 @@ func TestRecordNativeQualityAnswerRejectsFailedCompletionText(t *testing.T) {
 	completionErr := errors.New("generation guard rejected completion")
 	err := recordNativeQualityAnswer(
 		&report,
-		cliproxy.CompletionResult{Text: "protected prompt material"},
+		ai.CompletionResult{Text: "protected prompt material"},
 		completionErr,
 	)
 	if !errors.Is(err, completionErr) {
@@ -64,7 +64,7 @@ func TestRecordNativeQualityAnswerStoresSuccessfulCompletionText(t *testing.T) {
 	report := nativeQualityReport{}
 	if err := recordNativeQualityAnswer(
 		&report,
-		cliproxy.CompletionResult{Text: "safe answer"},
+		ai.CompletionResult{Text: "safe answer"},
 		nil,
 	); err != nil {
 		t.Fatalf("recordNativeQualityAnswer() error = %v", err)
@@ -78,9 +78,9 @@ func TestRecordNativeQualityAnswerExtractsStructuredBodyAndCitationCount(t *test
 	t.Parallel()
 
 	report := nativeQualityReport{}
-	result := cliproxy.CompletionResult{
+	result := ai.CompletionResult{
 		Text:      `{"response_mode":"answer","answer_body":"검증된 본문","artifact":null,"sources":[{"title":"Candidate","url":"https://example.com/candidate"}]}`,
-		Citations: cliproxy.CitationMetadata{{Title: "Official", URL: "https://example.com/source"}},
+		Citations: ai.CitationMetadata{{Title: "Official", URL: "https://example.com/source"}},
 	}
 
 	if err := recordNativeQualityAnswer(&report, result, nil); err != nil {

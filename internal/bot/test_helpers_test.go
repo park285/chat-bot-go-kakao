@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -42,7 +42,7 @@ func assertNoReplies(t *testing.T, messages []string) {
 	}
 }
 
-func assertMessagesPrefix(t *testing.T, got, want []cliproxy.Message) {
+func assertMessagesPrefix(t *testing.T, got, want []ai.Message) {
 	t.Helper()
 
 	for i, expected := range want {

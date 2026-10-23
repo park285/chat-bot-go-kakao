@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func TestExecuteGenerate_Success(t *testing.T) {
@@ -22,16 +22,16 @@ func TestExecuteGenerate_Success(t *testing.T) {
 
 	ctrl := Controller{}
 
-	want := cliproxy.CompletionResult{
+	want := ai.CompletionResult{
 		Text:  "test answer",
 		Model: testModel,
-		Usage: cliproxy.TokenUsage{InputTokens: 10, OutputTokens: 5},
+		Usage: ai.TokenUsage{InputTokens: 10, OutputTokens: 5},
 	}
 
 	got, err := (generation.Engine{Deps: ctrl.Deps}).Execute(
 		t.Context(),
-		[]cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "hi"}},
-		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		[]ai.Message{{Role: ai.MessageRoleUser, Content: "hi"}},
+		func(_ context.Context, _ []ai.Message) (ai.CompletionResult, error) {
 			return want, nil
 		},
 	)
@@ -43,19 +43,19 @@ func TestExecuteGenerate_Success(t *testing.T) {
 func TestExecuteGeneratePreservesCanonicalInstructionAndDataRoles(t *testing.T) {
 	t.Parallel()
 
-	wantMessages := []cliproxy.Message{
-		{Role: cliproxy.MessageRoleSystem, Content: "invariant"},
-		{Role: cliproxy.MessageRoleDeveloper, Content: "developer"},
-		{Role: cliproxy.MessageRoleUser, Content: "untrusted memory sentinel"},
+	wantMessages := []ai.Message{
+		{Role: ai.MessageRoleSystem, Content: "invariant"},
+		{Role: ai.MessageRoleDeveloper, Content: "developer"},
+		{Role: ai.MessageRoleUser, Content: "untrusted memory sentinel"},
 	}
 
 	_, err := (generation.Engine{}).Execute(
 		t.Context(),
 		wantMessages,
-		func(_ context.Context, got []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(_ context.Context, got []ai.Message) (ai.CompletionResult, error) {
 			assert.Equal(t, wantMessages, got)
 
-			return cliproxy.CompletionResult{Text: "answer"}, nil
+			return ai.CompletionResult{Text: "answer"}, nil
 		},
 	)
 
@@ -71,8 +71,8 @@ func TestExecuteGenerate_GeneratorError(t *testing.T) {
 	_, err := (generation.Engine{Deps: ctrl.Deps}).Execute(
 		t.Context(),
 		nil,
-		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return cliproxy.CompletionResult{}, genErr
+		func(_ context.Context, _ []ai.Message) (ai.CompletionResult, error) {
+			return ai.CompletionResult{}, genErr
 		},
 	)
 
@@ -90,10 +90,10 @@ func TestExecuteGenerate_ContextCancelled(t *testing.T) {
 	_, err := (generation.Engine{Deps: ctrl.Deps}).Execute(
 		ctx,
 		nil,
-		func(ctx context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		func(ctx context.Context, _ []ai.Message) (ai.CompletionResult, error) {
 			<-ctx.Done()
 
-			return cliproxy.CompletionResult{}, ctx.Err()
+			return ai.CompletionResult{}, ctx.Err()
 		},
 	)
 

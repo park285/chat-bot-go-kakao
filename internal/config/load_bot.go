@@ -12,7 +12,6 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/envutil"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
@@ -53,8 +52,8 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 		return fmt.Errorf("apply bot Toss Invest env config: %w", err)
 	}
 
-	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
-		return fmt.Errorf("apply bot cliproxy env config: %w", err)
+	if err := applyBotAIEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply bot AI env config: %w", err)
 	}
 
 	if err := applyBotSessionAndMessageEnvConfig(cfg); err != nil {
@@ -80,7 +79,7 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 }
 
 func applyBotChatProviderEnvConfig(cfg *Config) error {
-	cfg.ChatProvider = strings.ToLower(strings.TrimSpace(envutil.String("CHAT_PROVIDER", ChatProviderCLIProxy)))
+	cfg.ChatProvider = strings.ToLower(strings.TrimSpace(envutil.String("CHAT_PROVIDER", ChatProviderOpenAI)))
 	cfg.VertexProject = strings.TrimSpace(envutil.String("GOOGLE_CLOUD_PROJECT", ""))
 	cfg.VertexLocation = strings.ToLower(strings.TrimSpace(envutil.String("GOOGLE_CLOUD_LOCATION", "")))
 	cfg.VertexThinkingLevel = strings.ToLower(strings.TrimSpace(envutil.String("VERTEX_THINKING_LEVEL", "low")))
@@ -239,56 +238,60 @@ func applyBotImageEnvConfig(cfg *Config) error {
 	)
 }
 
-func applyBotCLIProxyEnvConfig(cfg *Config) error {
-	cfg.CLIProxyBaseURL = envutil.String("CLIPROXY_BASE_URL", "")
-
+func applyBotAIEnvConfig(cfg *Config) error {
 	if err := errors.Join(
-		loadEnvInto(envutil.IntE, "CLIPROXY_MAX_IDLE_CONNS", 20, &cfg.CLIProxyMaxIdleConns),
-		loadEnvInto(envutil.IntE, "CLIPROXY_MAX_IDLE_CONNS_PER_HOST", 20, &cfg.CLIProxyMaxIdleConnsPerHost),
-		loadEnvInto(envutil.BoolE, "CLIPROXY_BREAKER_ENABLED", true, &cfg.CLIProxyBreakerEnabled),
-		loadEnvInto(envutil.DurationE, "CLIPROXY_BREAKER_INTERVAL", time.Minute, &cfg.CLIProxyBreakerInterval),
-		loadEnvInto(envutil.DurationE, "CLIPROXY_BREAKER_OPEN_TIMEOUT", 30*time.Second, &cfg.CLIProxyBreakerOpenTimeout),
-		loadEnvInto(uint32Env, "CLIPROXY_BREAKER_FAILURE_COUNT", 5, &cfg.CLIProxyBreakerFailureCount),
-		loadEnvInto(uint32Env, "CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS", 1, &cfg.CLIProxyBreakerHalfOpenMax),
+		loadEnvInto(envutil.IntE, "AI_MAX_IDLE_CONNS", 20, &cfg.AIMaxIdleConns),
+		loadEnvInto(envutil.IntE, "AI_MAX_IDLE_CONNS_PER_HOST", 20, &cfg.AIMaxIdleConnsPerHost),
+		loadEnvInto(envutil.BoolE, "AI_BREAKER_ENABLED", true, &cfg.AIBreakerEnabled),
+		loadEnvInto(envutil.DurationE, "AI_BREAKER_INTERVAL", time.Minute, &cfg.AIBreakerInterval),
+		loadEnvInto(envutil.DurationE, "AI_BREAKER_OPEN_TIMEOUT", 30*time.Second, &cfg.AIBreakerOpenTimeout),
+		loadEnvInto(uint32Env, "AI_BREAKER_FAILURE_COUNT", 5, &cfg.AIBreakerFailureCount),
+		loadEnvInto(uint32Env, "AI_BREAKER_HALF_OPEN_MAX_REQUESTS", 1, &cfg.AIBreakerHalfOpenMax),
 	); err != nil {
 		return err
 	}
 
-	cliProxyAPIKey, err := envutil.StringOrSecretFile("CLIPROXY_API_KEY", "")
+	openAIAPIKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY", "")
 	if err != nil {
-		return fmt.Errorf("load CLIPROXY_API_KEY: %w", err)
+		return fmt.Errorf("load OPENAI_API_KEY: %w", err)
 	}
 
-	cfg.CLIProxyAPIKey = cliProxyAPIKey
+	cfg.OpenAIAPIKey = openAIAPIKey
+
+	deepSeekAPIKey, err := envutil.StringOrSecretFile("DEEPSEEK_API_KEY", "")
+	if err != nil {
+		return fmt.Errorf("load DEEPSEEK_API_KEY: %w", err)
+	}
+
+	cfg.DeepSeekAPIKey = deepSeekAPIKey
 
 	defaultModel := defaultChatModel
 
 	switch cfg.ChatProvider {
 	case ChatProviderVertex:
 		defaultModel = DefaultVertexChatModel
-	case ChatProviderAnthropic, ChatProviderGemini:
-		// Claude·Gemini API는 기본 모델을 두지 않고 CHAT_MODEL을 필수로 검증한다.
+	case ChatProviderAnthropic, ChatProviderGemini, ChatProviderDeepSeek:
+		// 공급자별 별칭을 추정하지 않고 명시한 CHAT_MODEL을 사용한다.
 		defaultModel = ""
 	}
 
-	cfg.CLIProxyModel = envutil.String("CHAT_MODEL", defaultModel)
-	cfg.CLIProxyProvider = envutil.String("CLIPROXY_PROVIDER", "")
-	cfg.CLIProxyReasoningEffort = envutil.String("CLIPROXY_REASONING_EFFORT", "")
-	cfg.CLIProxyTemperature = 1.0
+	cfg.ChatModel = envutil.String("CHAT_MODEL", defaultModel)
+	cfg.ChatReasoningEffort = envutil.String("CHAT_REASONING_EFFORT", "")
+	cfg.ChatTemperature = 1.0
 
-	windows, err := parseModelContextWindows(os.Getenv("CLIPROXY_MODEL_CONTEXT_WINDOWS"))
+	windows, err := parseModelContextWindows(os.Getenv("AI_MODEL_CONTEXT_WINDOWS"))
 	if err != nil {
-		return fmt.Errorf("load CLIPROXY_MODEL_CONTEXT_WINDOWS: %w", err)
+		return fmt.Errorf("load AI_MODEL_CONTEXT_WINDOWS: %w", err)
 	}
 
-	cfg.CLIProxyModelContextWindows = windows
+	cfg.AIModelContextWindows = windows
 
-	fallback, err := parseModelContextWindowFallback(os.Getenv("CLIPROXY_MODEL_CONTEXT_WINDOW_FALLBACK"))
+	fallback, err := parseModelContextWindowFallback(os.Getenv("AI_MODEL_CONTEXT_WINDOW_FALLBACK"))
 	if err != nil {
-		return fmt.Errorf("load CLIPROXY_MODEL_CONTEXT_WINDOW_FALLBACK: %w", err)
+		return fmt.Errorf("load AI_MODEL_CONTEXT_WINDOW_FALLBACK: %w", err)
 	}
 
-	cfg.CLIProxyModelContextWindowFallback = fallback
+	cfg.AIModelContextWindowFallback = fallback
 
 	return nil
 }
@@ -384,7 +387,7 @@ func uint32Env(key string, def uint32) (uint32, error) {
 	return uint32(value), nil
 }
 
-const defaultCLIProxyStreamTimeout = 3 * time.Minute
+const defaultAIStreamTimeout = 3 * time.Minute
 
 func applyBotClientTimeoutEnvConfig(cfg *Config) error {
 	irisClientTimeout, err := durationSecondsEnv(irisHTTPTimeoutSecondsEnv, 10*time.Second)
@@ -402,33 +405,33 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) error {
 		return fmt.Errorf("load %s: %w", irisHTTPRespHeaderEnv, err)
 	}
 
-	cliProxyTimeout, err := envutil.DurationE("CLIPROXY_TIMEOUT", DefaultCLIProxyTimeout)
+	openAITimeout, err := envutil.DurationE("AI_TIMEOUT", DefaultAITimeout)
 	if err != nil {
-		return fmt.Errorf("load CLIPROXY_TIMEOUT: %w", err)
+		return fmt.Errorf("load AI_TIMEOUT: %w", err)
 	}
 
-	if cliProxyTimeout <= 0 {
-		return errors.New("load CLIPROXY_TIMEOUT: CLIPROXY_TIMEOUT must be > 0")
+	if openAITimeout <= 0 {
+		return errors.New("load AI_TIMEOUT: AI_TIMEOUT must be > 0")
 	}
 
 	cfg.IrisClientTimeout = irisClientTimeout
 	cfg.IrisDialTimeout = irisDialTimeout
 	cfg.IrisResponseHeaderTimeout = irisResponseHeaderTimeout
-	cfg.CLIProxyTimeout = cliProxyTimeout
+	cfg.AITimeout = openAITimeout
 
 	return errors.Join(
 		loadEnvInto(envutil.DurationE, "IRIS_IDLE_CONN_TIMEOUT", 90*time.Second, &cfg.IrisIdleConnTimeout),
 		loadEnvInto(envutil.DurationE, "IMAGE_VISION_TIMEOUT", 90*time.Second, &cfg.ImageVisionTimeout),
 		loadEnvInto(envutil.DurationE, "IMAGE_VISION_MIN_BUDGET", 30*time.Second, &cfg.ImageVisionMinBudget),
-		loadEnvInto(envutil.DurationE, "CLIPROXY_DIAL_TIMEOUT", 3*time.Second, &cfg.CLIProxyDialTimeout),
+		loadEnvInto(envutil.DurationE, "AI_DIAL_TIMEOUT", 3*time.Second, &cfg.AIDialTimeout),
 		loadEnvInto(
 			envutil.DurationE,
-			"CLIPROXY_RESPONSE_HEADER_TIMEOUT",
-			cliproxy.DefaultResponseHeaderTimeout,
-			&cfg.CLIProxyResponseHeaderTimeout,
+			"AI_RESPONSE_HEADER_TIMEOUT",
+			DefaultAIResponseHeaderTimeout,
+			&cfg.AIResponseHeaderTimeout,
 		),
-		loadEnvInto(envutil.DurationE, "CLIPROXY_IDLE_CONN_TIMEOUT", 90*time.Second, &cfg.CLIProxyIdleConnTimeout),
-		loadEnvInto(envutil.DurationE, "CLIPROXY_STREAM_TIMEOUT", defaultCLIProxyStreamTimeout, &cfg.CLIProxyStreamTimeout),
+		loadEnvInto(envutil.DurationE, "AI_IDLE_CONN_TIMEOUT", 90*time.Second, &cfg.AIIdleConnTimeout),
+		loadEnvInto(envutil.DurationE, "AI_STREAM_TIMEOUT", defaultAIStreamTimeout, &cfg.AIStreamTimeout),
 		loadEnvInto(envutil.DurationE, "STREAM_NOTIFY_FIRST_DELAY", 10*time.Second, &cfg.StreamNotifyFirstDelay),
 		loadEnvInto(envutil.DurationE, "STREAM_NOTIFY_SECOND_DELAY", 40*time.Second, &cfg.StreamNotifySecondDelay),
 	)

@@ -9,10 +9,11 @@ import (
 	"github.com/park285/shared-go/v2/pkg/envutil"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -27,10 +28,10 @@ func TestPromptCacheIntegrationReusesPrefixAcrossConversations(t *testing.T) {
 		t.Skip(promptCacheSmokeRunEnv + " is not true")
 	}
 
-	apiKey, err := envutil.StringOrSecretFile("CLIPROXY_API_KEY", "")
+	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY", "")
 	require.NoError(t, err)
 
-	baseURL := strings.TrimSpace(envutil.String("CLIPROXY_BASE_URL", ""))
+	baseURL := openaicompat.OpenAIBaseURL
 	model := strings.TrimSpace(envutil.String(promptCacheSmokeModelEnv, ""))
 
 	require.NotEmpty(t, baseURL)
@@ -38,7 +39,7 @@ func TestPromptCacheIntegrationReusesPrefixAcrossConversations(t *testing.T) {
 	require.True(t, strings.HasPrefix(strings.ToLower(model), "gpt-5.6"), "model = %q, want GPT-5.6", model)
 
 	firstMessages, secondMessages := composePromptCacheSmokeMessages(t)
-	responseFormat := &cliproxy.ResponseFormat{
+	responseFormat := &ai.ResponseFormat{
 		Name:   structuredBotResponseFormatName,
 		Schema: testBotStructuredOutputSchema(t),
 		Strict: true,
@@ -60,7 +61,7 @@ func TestPromptCacheIntegrationReusesPrefixAcrossConversations(t *testing.T) {
 	require.NotEqual(t, firstMeta.RoomID, secondMeta.RoomID)
 	require.Equal(t, cacheKey, promptCacheKey(secondMeta))
 
-	client := cliproxy.NewClient(baseURL, strings.TrimSpace(apiKey), model, "medium", 1, &cliproxy.ClientOptions{
+	client := openaicompat.NewClient(baseURL, strings.TrimSpace(apiKey), model, "medium", 1, &openaicompat.ClientOptions{
 		Provider:              "openai_responses",
 		Timeout:               90 * time.Second,
 		ResponseHeaderTimeout: 60 * time.Second,
@@ -86,11 +87,11 @@ func TestPromptCacheIntegrationReusesPrefixAcrossConversations(t *testing.T) {
 	require.Positive(t, second.Usage.CachedInput)
 }
 
-func completePromptCacheSmoke(t *testing.T, client *cliproxy.Client, messages []cliproxy.Message, cacheKey string, responseFormat *cliproxy.ResponseFormat) cliproxy.CompletionResult {
+func completePromptCacheSmoke(t *testing.T, client *openaicompat.Client, messages []ai.Message, cacheKey string, responseFormat *ai.ResponseFormat) ai.CompletionResult {
 	t.Helper()
 
 	// 운영 생성 경로와 실제 출력 스키마를 함께 검증해 SDK 단독 smoke의 직렬화 사각지대를 막는다.
-	result, err := client.Complete(t.Context(), &cliproxy.CompletionRequest{
+	result, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages:              messages,
 		CacheKey:              cacheKey,
 		ResponseFormat:        responseFormat,
@@ -105,7 +106,7 @@ func completePromptCacheSmoke(t *testing.T, client *cliproxy.Client, messages []
 	return result
 }
 
-func composePromptCacheSmokeMessages(t *testing.T) ([]cliproxy.Message, []cliproxy.Message) {
+func composePromptCacheSmokeMessages(t *testing.T) ([]ai.Message, []ai.Message) {
 	t.Helper()
 
 	// 웹 검색 도구가 있는 요청은 짧은 공통 지침도 캐시될 수 있어 run 식별자를 첫 경계 앞에 둔다.

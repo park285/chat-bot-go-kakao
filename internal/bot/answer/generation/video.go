@@ -10,10 +10,10 @@ import (
 	"slices"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
@@ -41,7 +41,7 @@ const (
 	agenticVideoMinDuration = 5 * time.Minute
 )
 
-func (e Engine) prepareVideoInputs(req *cliproxy.CompletionRequest, promptText string) ([]cliproxy.Message, error) {
+func (e Engine) prepareVideoInputs(req *ai.CompletionRequest, promptText string) ([]ai.Message, error) {
 	videos, err := youtube.Extract(promptText)
 	if err != nil {
 		return nil, fmt.Errorf("parse current question videos: %w", err)
@@ -53,7 +53,7 @@ func (e Engine) prepareVideoInputs(req *cliproxy.CompletionRequest, promptText s
 
 	capability, ok := e.Deps.Generator.(interface{ SupportsVideoInput() bool })
 	if !ok || !capability.SupportsVideoInput() {
-		return nil, cliproxy.ErrVideoInputUnsupported
+		return nil, ai.ErrVideoInputUnsupported
 	}
 
 	if e.inputTokenCounter() == nil {
@@ -76,27 +76,27 @@ func (e Engine) prepareVideoInputs(req *cliproxy.CompletionRequest, promptText s
 		}
 	}
 
-	return []cliproxy.Message{{Role: cliproxy.MessageRoleDeveloper, Content: instruction}}, nil
+	return []ai.Message{{Role: ai.MessageRoleDeveloper, Content: instruction}}, nil
 }
 
 // videoClipFromText는 질문에 재생 구간이 정확히 하나 있을 때만 그 구간을 돌려준다. 두 칸 시각은 YouTube 표기처럼 M:SS다.
 // 여러 구간이나 시작이 끝보다 늦은 구간은 어느 쪽을 원하는지 알 수 없으므로 자르지 않는다.
-func videoClipFromText(text string) (cliproxy.VideoClip, bool) {
-	var clips []cliproxy.VideoClip
+func videoClipFromText(text string) (ai.VideoClip, bool) {
+	var clips []ai.VideoClip
 
 	for _, match := range videoClipPattern.FindAllStringSubmatchIndex(text, -1) {
 		if end := match[1]; end < len(text) && (text[end] == ':' || '0' <= text[end] && text[end] <= '9') {
 			continue
 		}
 
-		clips = append(clips, cliproxy.VideoClip{
+		clips = append(clips, ai.VideoClip{
 			Start: parseVideoTimestamp(text[match[2]:match[3]]),
 			End:   parseVideoTimestamp(text[match[4]:match[5]]),
 		})
 	}
 
 	if len(clips) != 1 || clips[0].Start >= clips[0].End {
-		return cliproxy.VideoClip{}, false
+		return ai.VideoClip{}, false
 	}
 
 	return clips[0], true
@@ -133,7 +133,7 @@ func (e Engine) selectVideoProcessing(
 	ctx context.Context,
 	meta *types.MessageContext,
 	commandKind parse.CommandKind,
-	req *cliproxy.CompletionRequest,
+	req *ai.CompletionRequest,
 ) error {
 	if len(req.InputVideoURLs) == 0 {
 		return nil
@@ -157,17 +157,17 @@ func (e Engine) selectVideoProcessing(
 		return fmt.Errorf("estimate video durations: %w", err)
 	}
 
-	processing := make([]cliproxy.VideoProcessing, len(durations))
+	processing := make([]ai.VideoProcessing, len(durations))
 	seconds := make([]int64, len(durations))
 	agentic := 0
 	agenticAllowed := req.InputVideoClip.IsZero() && estimator.SupportsAgenticVideo(req.Model)
 
 	for i, duration := range durations {
-		processing[i] = cliproxy.VideoProcessingStatic
+		processing[i] = ai.VideoProcessingStatic
 		seconds[i] = int64(duration / time.Second)
 
 		if agenticAllowed && duration >= agenticVideoMinDuration {
-			processing[i] = cliproxy.VideoProcessingAgentic
+			processing[i] = ai.VideoProcessingAgentic
 			agentic++
 		}
 	}
@@ -213,8 +213,8 @@ func staticFrameCapFPS(durations []time.Duration) float64 {
 }
 
 // hasAgenticVideo는 agentic으로 처리할 영상이 있는지 본다.
-func hasAgenticVideo(req *cliproxy.CompletionRequest) bool {
-	return slices.Contains(req.InputVideoProcessing, cliproxy.VideoProcessingAgentic)
+func hasAgenticVideo(req *ai.CompletionRequest) bool {
+	return slices.Contains(req.InputVideoProcessing, ai.VideoProcessingAgentic)
 }
 
 // switchAgenticVideosToStatic은 요청의 모든 영상을 static으로 바꾸고 총 길이의 프레임 상한을 적용해 다시 센 집계를 돌려준다.
@@ -223,12 +223,12 @@ func (e Engine) switchAgenticVideosToStatic(
 	meta *types.MessageContext,
 	commandKind parse.CommandKind,
 	counter contracts.InputTokenCounter,
-	req *cliproxy.CompletionRequest,
+	req *ai.CompletionRequest,
 	agenticTokens, limit int,
 ) (int, error) {
-	processing := make([]cliproxy.VideoProcessing, len(req.InputVideoProcessing))
+	processing := make([]ai.VideoProcessing, len(req.InputVideoProcessing))
 	for i := range processing {
-		processing[i] = cliproxy.VideoProcessingStatic
+		processing[i] = ai.VideoProcessingStatic
 	}
 
 	req.InputVideoProcessing = processing
@@ -261,7 +261,7 @@ func (e Engine) fitVideoFramesToAdmission(
 	meta *types.MessageContext,
 	commandKind parse.CommandKind,
 	counter contracts.InputTokenCounter,
-	req *cliproxy.CompletionRequest,
+	req *ai.CompletionRequest,
 	defaultTokens int,
 ) (int, error) {
 	if len(req.InputVideoURLs) == 0 {

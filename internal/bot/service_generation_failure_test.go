@@ -9,13 +9,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openai/openai-go/v3"
-
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	answergeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 )
+
+// 테스트 공급자도 실제 전송 경계와 같은 본문 없는 상태 계약을 제공한다.
+type generationStatusError int
+
+func (e generationStatusError) Error() string       { return http.StatusText(int(e)) }
+func (e generationStatusError) HTTPStatusCode() int { return int(e) }
 
 func TestClassifyGenerationError(t *testing.T) {
 	t.Parallel()
@@ -42,17 +46,17 @@ func TestClassifyGenerationError(t *testing.T) {
 		},
 		{
 			name: "rate limited",
-			err:  fmt.Errorf("wrapped: %w", &openai.Error{StatusCode: http.StatusTooManyRequests}),
+			err:  fmt.Errorf("wrapped: %w", generationStatusError(http.StatusTooManyRequests)),
 			want: llmmetrics.FailureReasonRateLimited,
 		},
 		{
 			name: "provider 4xx",
-			err:  fmt.Errorf("wrapped: %w", &openai.Error{StatusCode: http.StatusBadRequest}),
+			err:  fmt.Errorf("wrapped: %w", generationStatusError(http.StatusBadRequest)),
 			want: llmmetrics.FailureReasonProvider4xx,
 		},
 		{
 			name: "provider 5xx",
-			err:  fmt.Errorf("wrapped: %w", &openai.Error{StatusCode: http.StatusServiceUnavailable}),
+			err:  fmt.Errorf("wrapped: %w", generationStatusError(http.StatusServiceUnavailable)),
 			want: llmmetrics.FailureReasonProvider5xx,
 		},
 		{
@@ -92,7 +96,7 @@ func TestVideoQuestionFailureSuggestsClip(t *testing.T) {
 	}{
 		{name: "video provider failure", question: videoQuestion, err: errors.New("HTTP 500 INTERNAL"), want: "video_generation_failed"},
 		{name: "video timeout", question: videoQuestion, err: context.DeadlineExceeded, want: "video_generation_failed"},
-		{name: "provider without video input", question: videoQuestion, err: cliproxy.ErrVideoInputUnsupported, want: testGenerationFailedMessage},
+		{name: "provider without video input", question: videoQuestion, err: ai.ErrVideoInputUnsupported, want: testGenerationFailedMessage},
 		{name: "text question", question: "오늘 날씨 알려줘", err: errors.New("HTTP 500 INTERNAL"), want: testGenerationFailedMessage},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

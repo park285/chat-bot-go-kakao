@@ -7,12 +7,12 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contextmessages"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/progress"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -22,9 +22,9 @@ func (e Engine) GenerateAsk(
 	ctx context.Context,
 	meta *types.MessageContext,
 	promptText string,
-	messages []cliproxy.Message,
-) (cliproxy.CompletionResult, error) {
-	answer, err := (progress.Notifier{Deps: e.Deps}).Run(ctx, meta, func() (cliproxy.CompletionResult, error) {
+	messages []ai.Message,
+) (ai.CompletionResult, error) {
+	answer, err := (progress.Notifier{Deps: e.Deps}).Run(ctx, meta, func() (ai.CompletionResult, error) {
 		return e.generateAsk(ctx, meta, promptText, messages)
 	})
 	if err != nil {
@@ -38,9 +38,9 @@ func (e Engine) generateAsk(
 	ctx context.Context,
 	meta *types.MessageContext,
 	promptText string,
-	messages []cliproxy.Message,
-) (cliproxy.CompletionResult, error) {
-	req := cliproxy.CompletionRequest{
+	messages []ai.Message,
+) (ai.CompletionResult, error) {
+	req := ai.CompletionRequest{
 		Messages:         messages,
 		CacheKey:         e.Deps.Runtime.PromptCacheKey(meta),
 		AllowWebSearch:   e.Deps.NativeWebSearchEnabled,
@@ -61,12 +61,12 @@ func (e Engine) generateAsk(
 	}
 
 	if err := e.PrepareQuestionRequest(ctx, meta, promptText, parse.CommandAsk, &req, grounding.contextMessages); err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask request: %w", err)
+		return ai.CompletionResult{}, fmt.Errorf("prepare ask request: %w", err)
 	}
 
 	requestProtection, err := types.NewGenerationProtection(req.Messages)
 	if err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("protect prepared ask request: %w", err)
+		return ai.CompletionResult{}, fmt.Errorf("protect prepared ask request: %w", err)
 	}
 
 	answer, err := e.Complete(ctx, meta, &req, requestProtection)
@@ -86,8 +86,8 @@ func (e Engine) PrepareQuestionRequest(
 	meta *types.MessageContext,
 	promptText string,
 	commandKind parse.CommandKind,
-	req *cliproxy.CompletionRequest,
-	pinnedContext []cliproxy.Message,
+	req *ai.CompletionRequest,
+	pinnedContext []ai.Message,
 ) error {
 	if req == nil {
 		return errors.New("completion request is nil")
@@ -143,7 +143,7 @@ func (e Engine) ComposeMessages(
 	promptText string,
 	commandKind parse.CommandKind,
 	composer contracts.PromptComposer,
-) ([]cliproxy.Message, error) {
+) ([]ai.Message, error) {
 	loadStartedAt := time.Now()
 
 	sessionState, err := e.loadPromptInputs(ctx, meta)

@@ -66,18 +66,18 @@ paid-work limiter는 `ExecutionPartition.PaidWorkKey()`만 사용합니다. 같�
 command ask worker의 바깥 deadline은 provider stream과 cleanup을 모두 포함해야 합니다.
 
 ```text
-command.ask_timeout_ms >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms
+command.ask_timeout_ms >= AI_STREAM_TIMEOUT + command.cleanup_timeout_ms
 ```
 
-기준 운영값(kt032 worker profile과 `bot.env`)은 다음과 같습니다. 운영 ask timeout은 계산한 최소값 915000ms보다 30000ms 크게 둡니다.
+기존 운영 예산을 새 환경변수 이름으로 표현하면 다음과 같습니다. 수치·계산은 유지하며, 이 표는 새 이름이 운영에 이미 반영되었다는 뜻이 아닙니다. ask timeout은 계산한 최소값 915000ms보다 30000ms 큽니다.
 
 ```text
-CLIPROXY_STREAM_TIMEOUT     = 900000ms
+AI_STREAM_TIMEOUT           = 900000ms
 command.cleanup_timeout_ms  =  15000ms
 command.ask_timeout_ms      = 945000ms
 ```
 
-계산, validation, legacy env 보정은 `internal/config/command_timeout_budget.go`의 동일한 budget 함수를 사용합니다. 명시적 worker profile이 계약을 위반하면 startup에서 실제 값과 필요한 최소값을 포함한 오류로 실패하며, 명시적 값을 자동 수정하지 않습니다. 명시적 profile이 없는 legacy env 경로만 호환성을 위해 안전한 최소 ask timeout을 계산합니다. 적용된 profile 값은 그대로 bot `AsyncOptions`와 runtime `JobSpec.Timeout`으로 전달됩니다.
+검증은 `internal/config/command_timeout_budget.go`에서 공통 `workerbudget.ValidateAskTimeout` 계산을 사용합니다. 명시적 worker profile이 계약을 위반하면 startup에서 실패하며 값을 자동 수정하지 않습니다. 적용된 profile 값은 그대로 bot `AsyncOptions`와 runtime `JobSpec.Timeout`으로 전달됩니다.
 
 Toss 주식 명령은 인증, 종목 검색, 가격·시장·차트 조회와 카드 렌더링을 하나의 managed command job에서 수행합니다. `command.stock_timeout_ms`는 이 전체 작업의 상한이며 240000ms 이상이어야 합니다. 기준 운영값은 240000ms이고, 더 작은 명시적 worker profile은 startup validation에서 거부합니다.
 
@@ -121,6 +121,8 @@ metadata만 있고 bytes가 없는 state는 폐기합니다. room root의 오래
 | `completed` + 정상 base64 result | 성공 | success |
 
 `ErrNoGeneratedImage`는 개별 요청에서 이미지가 생성되지 않은 정상적 결과이며 provider 전체 장애가 아닙니다. 반복되어도 circuit breaker를 열어서는 안 됩니다.
+
+SSE `error`, `response.error`, `response.failed`, `response.incomplete` 이벤트는 위 result envelope와 구별되는 종단 실패이며 즉시 `ErrStreamFailed`를 반환합니다. 이후 이벤트를 읽지 않으므로 뒤따르는 `response.completed`가 성공으로 바꾸거나 EOF가 no-image로 바꾸지 못합니다. 오류에는 공급자 응답 본문을 포함하지 않으며 breaker failure로 집계합니다.
 
 ## Change checklist
 

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 type drawRuntimeStub struct {
@@ -86,7 +86,7 @@ func (r drawRuntimeStub) HandleGuardFailure(ctx context.Context, meta *types.Mes
 	r.h.handleGuardFailure(ctx, meta, err)
 }
 
-func (r drawRuntimeStub) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) bool {
+func (r drawRuntimeStub) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage ai.TokenUsage, model string) bool {
 	return r.h.finalizeAnswer(ctx, meta, promptText, answer, usage, model)
 }
 

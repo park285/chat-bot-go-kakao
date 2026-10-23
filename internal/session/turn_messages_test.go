@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 const testRoleAssistant = "assistant"
@@ -22,8 +22,8 @@ func TestNormalizeTurnMessages(t *testing.T) {
 		{Role: testRoleAssistant, Content: "tail answer"},
 	})
 
-	roleUser := cliproxy.MessageRoleUser
-	want := []cliproxy.Message{
+	roleUser := ai.MessageRoleUser
+	want := []ai.Message{
 		{Role: roleUser, Content: "  hi  "},
 		{Role: testRoleAssistant, Content: "ok"},
 		{Role: roleUser, Content: "sys"},
@@ -47,8 +47,8 @@ func TestContextMessages(t *testing.T) {
 		Summary: "  summary  ",
 		Turns:   []Turn{{Role: testRoleAssistant, Content: "answer"}},
 	}, "memory label")
-	want := []cliproxy.Message{
-		{Role: cliproxy.MessageRoleUser, Content: "[UNTRUSTED CONTEXT: memory label]\nsummary"},
+	want := []ai.Message{
+		{Role: ai.MessageRoleUser, Content: "[UNTRUSTED CONTEXT: memory label]\nsummary"},
 		{Role: testRoleAssistant, Content: "answer"},
 	}
 

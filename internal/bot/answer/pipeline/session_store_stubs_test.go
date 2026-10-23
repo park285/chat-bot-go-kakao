@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -26,7 +26,7 @@ type stubSessionStore struct {
 	lastRoomID          string
 	lastThreadID        string
 	lastUserID          string
-	lastUsage           cliproxy.TokenUsage
+	lastUsage           ai.TokenUsage
 	lastPrompt          string
 	lastAnswer          string
 }
@@ -35,7 +35,7 @@ func (s *stubSessionStore) Load(_ context.Context, _, _, _ string) (session.Sess
 	return s.loadSession, s.loadErr
 }
 
-func (s *stubSessionStore) AppendTurnPair(_ context.Context, roomID, threadID, userID, promptText, answer string, usage cliproxy.TokenUsage, _ string) error {
+func (s *stubSessionStore) AppendTurnPair(_ context.Context, roomID, threadID, userID, promptText, answer string, usage ai.TokenUsage, _ string) error {
 	s.appendCalls++
 
 	s.lastRoomID = roomID
@@ -48,7 +48,7 @@ func (s *stubSessionStore) AppendTurnPair(_ context.Context, roomID, threadID, u
 	return s.appendErr
 }
 
-func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, roomID, userID, promptText, answer string, usage cliproxy.TokenUsage, _ string) error {
+func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, roomID, userID, promptText, answer string, usage ai.TokenUsage, _ string) error {
 	s.managedCalls++
 
 	s.lastManagedID = sessionID
@@ -61,7 +61,7 @@ func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, r
 	return s.appendErr
 }
 
-func (s *stubSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, promptText, answer string, usage cliproxy.TokenUsage, model, _ string) error {
+func (s *stubSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, promptText, answer string, usage ai.TokenUsage, model, _ string) error {
 	if err := s.AppendTurnPair(ctx, roomID, threadID, userID, promptText, answer, usage, model); err != nil {
 		return fmt.Errorf("append idempotent turn pair: %w", err)
 	}
@@ -69,7 +69,7 @@ func (s *stubSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID,
 	return nil
 }
 
-func (s *stubSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, promptText, answer string, usage cliproxy.TokenUsage, model, _ string) error {
+func (s *stubSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, promptText, answer string, usage ai.TokenUsage, model, _ string) error {
 	if err := s.AppendTurnPairManaged(ctx, sessionID, roomID, userID, promptText, answer, usage, model); err != nil {
 		return fmt.Errorf("append managed idempotent turn pair: %w", err)
 	}

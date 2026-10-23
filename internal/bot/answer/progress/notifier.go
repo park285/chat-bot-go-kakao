@@ -9,9 +9,9 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/panicguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
 
@@ -22,8 +22,8 @@ type Notifier struct {
 func (n Notifier) Run(
 	ctx context.Context,
 	meta *types.MessageContext,
-	generate func() (cliproxy.CompletionResult, error),
-) (cliproxy.CompletionResult, error) {
+	generate func() (ai.CompletionResult, error),
+) (ai.CompletionResult, error) {
 	doneCh := make(chan struct{})
 
 	var notifierWG sync.WaitGroup

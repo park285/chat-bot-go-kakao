@@ -10,15 +10,15 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 type drawTestRuntime struct {
 	reserveQuota           func(context.Context, string) (int, *QuotaExceeded, bool, error)
 	releaseQuota           func(context.Context, string, QuotaReservation) bool
-	finalizeAnswer         func(context.Context, *types.MessageContext, string, string, cliproxy.TokenUsage, string) bool
+	finalizeAnswer         func(context.Context, *types.MessageContext, string, string, ai.TokenUsage, string) bool
 	sendResponseMention    func(context.Context, *types.MessageContext, string)
 	sendReplyWithPolicy    func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool
 	isImageQuotaExemptRoom func(*types.MessageContext) bool
@@ -95,7 +95,7 @@ func (r *drawTestRuntime) SendResponseMention(ctx context.Context, meta *types.M
 
 func (r *drawTestRuntime) HandleGuardFailure(context.Context, *types.MessageContext, error) {}
 
-func (r *drawTestRuntime) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) bool {
+func (r *drawTestRuntime) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage ai.TokenUsage, model string) bool {
 	if r.finalizeAnswer == nil {
 		return true
 	}
@@ -211,7 +211,7 @@ func TestFinalizeDrawStoresStateAndAppendsSessionAnswer(t *testing.T) {
 
 	ctrl := Controller{Deps: Deps{
 		Runtime: &drawTestRuntime{
-			finalizeAnswer: func(_ context.Context, _ *types.MessageContext, promptText, answer string, _ cliproxy.TokenUsage, _ string) bool {
+			finalizeAnswer: func(_ context.Context, _ *types.MessageContext, promptText, answer string, _ ai.TokenUsage, _ string) bool {
 				finalizedPrompt = promptText
 				finalizedAnswer = answer
 
@@ -247,7 +247,7 @@ func TestFinalizeDrawLogsSessionFinalizeFailure(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	ctrl := Controller{Deps: Deps{
 		Runtime: &drawTestRuntime{
-			finalizeAnswer: func(context.Context, *types.MessageContext, string, string, cliproxy.TokenUsage, string) bool {
+			finalizeAnswer: func(context.Context, *types.MessageContext, string, string, ai.TokenUsage, string) bool {
 				return false
 			},
 		},

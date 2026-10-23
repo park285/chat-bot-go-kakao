@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 const (
@@ -71,19 +71,19 @@ func newTestServer(t *testing.T, status int, contentType, body string) (*Client,
 	return client, captured, hits
 }
 
-func structuredRequest() *cliproxy.CompletionRequest {
-	return &cliproxy.CompletionRequest{
-		Messages: []cliproxy.Message{
-			{Role: cliproxy.MessageRoleSystem, Content: "system rules", CacheBreakpoint: true},
-			{Role: cliproxy.MessageRoleDeveloper, Content: "developer rules"},
-			{Role: cliproxy.MessageRoleUser, Content: "earlier question", CacheBreakpoint: true},
+func structuredRequest() *ai.CompletionRequest {
+	return &ai.CompletionRequest{
+		Messages: []ai.Message{
+			{Role: ai.MessageRoleSystem, Content: "system rules", CacheBreakpoint: true},
+			{Role: ai.MessageRoleDeveloper, Content: "developer rules"},
+			{Role: ai.MessageRoleUser, Content: "earlier question", CacheBreakpoint: true},
 			{Role: roleAssistant, Content: "earlier answer"},
-			{Role: cliproxy.MessageRoleUser, Content: "current question"},
+			{Role: ai.MessageRoleUser, Content: "current question"},
 		},
-		InputImages:    []cliproxy.ImageGenerationInputImage{{Data: []byte("png-bytes"), MIMEType: "image/png"}},
+		InputImages:    []ai.ImageGenerationInputImage{{Data: []byte("png-bytes"), MIMEType: "image/png"}},
 		AllowWebSearch: true,
 		MaxToolCalls:   2,
-		ResponseFormat: &cliproxy.ResponseFormat{Name: "answer", Schema: map[string]any{
+		ResponseFormat: &ai.ResponseFormat{Name: "answer", Schema: map[string]any{
 			typeKey: "object", "required": []any{"items"},
 			"properties": map[string]any{"items": map[string]any{typeKey: "array", "items": map[string]any{typeKey: "string"}, "maxItems": 4}},
 		}},
@@ -182,7 +182,7 @@ func TestCompleteParsesSearchUsageAndCitations(t *testing.T) {
 		t.Fatalf("result text/model = %q/%q", result.Text, result.Model)
 	}
 
-	wantUsage := cliproxy.TokenUsage{InputTokens: 150, OutputTokens: 40, TotalTokens: 190, CachedInput: 30, CacheWrite: 20}
+	wantUsage := ai.TokenUsage{InputTokens: 150, OutputTokens: 40, TotalTokens: 190, CachedInput: 30, CacheWrite: 20}
 	if result.Usage != wantUsage || !result.UsageReported {
 		t.Fatalf("usage = %#v reported:%t", result.Usage, result.UsageReported)
 	}
@@ -202,22 +202,22 @@ func TestCompleteRejectsUnsuccessfulTerminalStates(t *testing.T) {
 
 	tests := map[string]struct {
 		body    string
-		req     *cliproxy.CompletionRequest
+		req     *ai.CompletionRequest
 		wantErr error
 	}{
 		"refusal": {
 			body:    `{"id":"m","type":"message","role":"assistant","model":"m","content":[],"stop_reason":"refusal","stop_details":{"type":"refusal","category":"cyber","explanation":"x"},"usage":{"input_tokens":1,"output_tokens":0}}`,
-			req:     &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "q"}}},
+			req:     &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "q"}}},
 			wantErr: ErrRefused,
 		},
 		"max tokens": {
 			body:    `{"id":"m","type":"message","role":"assistant","model":"m","content":[{"type":"text","text":"cut"}],"stop_reason":"max_tokens","usage":{"input_tokens":1,"output_tokens":1}}`,
-			req:     &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "q"}}},
+			req:     &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "q"}}},
 			wantErr: ErrInvalidResponse,
 		},
 		"required search missing": {
 			body:    `{"id":"m","type":"message","role":"assistant","model":"m","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`,
-			req:     &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "q"}}, RequireWebSearch: true},
+			req:     &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "q"}}, RequireWebSearch: true},
 			wantErr: ErrInvalidResponse,
 		},
 	}
@@ -241,7 +241,7 @@ func TestCompleteDoesNotRetryOrExposeProviderErrorBody(t *testing.T) {
 	client, _, hits := newTestServer(t, http.StatusTooManyRequests, "application/json",
 		`{"type":"error","error":{"type":"rate_limit_error","message":"echo user prompt secret"}}`)
 
-	_, err := client.Complete(t.Context(), &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "q"}}})
+	_, err := client.Complete(t.Context(), &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "q"}}})
 	if !errors.Is(err, ErrProviderRequest) || !strings.Contains(err.Error(), "HTTP 429") {
 		t.Fatalf("Complete() error = %v", err)
 	}
@@ -276,7 +276,7 @@ func TestCompleteAccumulatesStreamedText(t *testing.T) {
 	client, captured, _ := newTestServer(t, http.StatusOK, "text/event-stream", streamBody)
 
 	result, err := client.Complete(t.Context(),
-		&cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "q"}}, ReasoningEffort: "LOW"})
+		&ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "q"}}, ReasoningEffort: "LOW"})
 	if err != nil {
 		t.Fatalf("Complete() error = %v", err)
 	}
@@ -323,29 +323,29 @@ func TestBuildRequestRejectsUnsupportedInputs(t *testing.T) {
 	client, _, hits := newTestServer(t, http.StatusOK, "text/event-stream", messageSSE(t, searchedMessage))
 
 	tests := map[string]struct {
-		req     *cliproxy.CompletionRequest
+		req     *ai.CompletionRequest
 		wantErr string
 	}{
 		"video": {
-			req:     &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "q"}}, InputVideoURLs: []string{"https://youtu.be/x"}},
-			wantErr: cliproxy.ErrVideoInputUnsupported.Error(),
+			req:     &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "q"}}, InputVideoURLs: []string{"https://youtu.be/x"}},
+			wantErr: ai.ErrVideoInputUnsupported.Error(),
 		},
 		"unknown effort": {
-			req:     &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "q"}}, ReasoningEffort: "minimal"},
+			req:     &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "q"}}, ReasoningEffort: "minimal"},
 			wantErr: "claude effort must be",
 		},
 		"assistant last": {
-			req:     &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "q"}, {Role: roleAssistant, Content: "a"}}},
+			req:     &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "q"}, {Role: roleAssistant, Content: "a"}}},
 			wantErr: "must end with a user message",
 		},
 		"too many cache breakpoints": {
-			req: &cliproxy.CompletionRequest{Messages: []cliproxy.Message{
-				{Role: cliproxy.MessageRoleSystem, Content: "s", CacheBreakpoint: true},
-				{Role: cliproxy.MessageRoleUser, Content: "1", CacheBreakpoint: true},
+			req: &ai.CompletionRequest{Messages: []ai.Message{
+				{Role: ai.MessageRoleSystem, Content: "s", CacheBreakpoint: true},
+				{Role: ai.MessageRoleUser, Content: "1", CacheBreakpoint: true},
 				{Role: roleAssistant, Content: "2", CacheBreakpoint: true},
-				{Role: cliproxy.MessageRoleUser, Content: "3", CacheBreakpoint: true},
+				{Role: ai.MessageRoleUser, Content: "3", CacheBreakpoint: true},
 				{Role: roleAssistant, Content: "4", CacheBreakpoint: true},
-				{Role: cliproxy.MessageRoleUser, Content: "5"},
+				{Role: ai.MessageRoleUser, Content: "5"},
 			}},
 			wantErr: "5 cache breakpoints",
 		},
@@ -456,8 +456,8 @@ func TestCompleteResumesPauseTurnAsOneTurn(t *testing.T) {
 
 	client, hits, lastRole := newSequenceServer(t, messageSSE(t, paused), messageSSE(t, resumed))
 
-	req := &cliproxy.CompletionRequest{
-		Messages:       []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "최신 소식"}},
+	req := &ai.CompletionRequest{
+		Messages:       []ai.Message{{Role: ai.MessageRoleUser, Content: "최신 소식"}},
 		AllowWebSearch: true,
 	}
 
@@ -488,8 +488,8 @@ func TestCompleteFailsWhenPauseTurnExceedsContinuationLimit(t *testing.T) {
 
 	client, _, hits := newTestServer(t, http.StatusOK, "text/event-stream", messageSSE(t, paused))
 
-	_, err := client.Complete(t.Context(), &cliproxy.CompletionRequest{
-		Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "최신 소식"}}, AllowWebSearch: true,
+	_, err := client.Complete(t.Context(), &ai.CompletionRequest{
+		Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "최신 소식"}}, AllowWebSearch: true,
 	})
 	if !errors.Is(err, ErrInvalidResponse) || !strings.Contains(err.Error(), "pause_turn") {
 		t.Fatalf("Complete() error = %v, want terminal pause_turn failure", err)

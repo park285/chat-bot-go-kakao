@@ -84,7 +84,8 @@ compute_test_partition() {
   while IFS= read -r package; do
     case "${package#"${module}"/}" in
       internal/session | internal/session/*) ;;
-      internal/bot | internal/bot/* | internal/config | internal/config/* | internal/cliproxy | internal/cliproxy/* \
+      internal/bot | internal/bot/* | internal/config | internal/config/* | internal/openaicompat | internal/openaicompat/* \
+        | internal/ai | internal/ai/* \
         | internal/storage/webhookinbox | internal/storage/webhookinbox/*)
         RACE_TEST_PARTITION+=("${package}")
         ;;

@@ -66,19 +66,6 @@ func appendOptionalURL(problems []string, raw, message string) []string {
 	return problems
 }
 
-func appendCLIProxyProvider(problems []string, raw string) []string {
-	return appendChatProvider(problems, raw, "CLIPROXY_PROVIDER")
-}
-
-func appendChatProvider(problems []string, raw, label string) []string {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "", "auto", "openai_responses", "google_chat_completions", "moonshot_chat_completions", "deepseek_chat_completions":
-		return problems
-	default:
-		return append(problems, label+" must be empty, auto, openai_responses, google_chat_completions, moonshot_chat_completions, or deepseek_chat_completions")
-	}
-}
-
 func appendImageGenerationSize(problems []string, raw string) []string {
 	trimmed := strings.TrimSpace(raw)
 	if isValidImageGenerationSize(trimmed) {

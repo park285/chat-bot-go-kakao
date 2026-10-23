@@ -21,10 +21,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/stock"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -66,7 +66,7 @@ type botBuildInput struct {
 
 type boundaryClients struct {
 	Guard             *promptguard.Guard
-	CLIProxyClient    *cliproxy.Client
+	OpenAIClient      *openaicompat.Client
 	Generator         chatGenerator
 	NativeWebSearch   bool
 	WebSearchGrounder websearch.Grounder

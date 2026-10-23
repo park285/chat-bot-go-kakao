@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 )
 
@@ -15,7 +15,7 @@ func (e Engine) observeInputTokenPreflight(err error) {
 	if err != nil {
 		outcome = llmmetrics.InputTokenPreflightFailed
 
-		if errors.Is(err, cliproxy.ErrInputTokenCountUnsupported) {
+		if errors.Is(err, ai.ErrInputTokenCountUnsupported) {
 			outcome = llmmetrics.InputTokenPreflightSkipped
 		}
 	}
@@ -37,11 +37,11 @@ func inputTokenPreflightReason(err error) llmmetrics.InputTokenPreflightReason {
 		return llmmetrics.InputTokenReasonDeadlineExceeded
 	}
 
-	if status, ok := cliproxy.ProviderStatusCode(err); ok {
-		return inputTokenPreflightStatusReason(status, cliproxy.ProviderErrorCode(err))
+	if status, ok := ai.ProviderStatusCode(err); ok {
+		return inputTokenPreflightStatusReason(status, ai.ProviderErrorCode(err))
 	}
 
-	if errors.Is(err, cliproxy.ErrInputTokenCountUnsupported) {
+	if errors.Is(err, ai.ErrInputTokenCountUnsupported) {
 		return llmmetrics.InputTokenReasonUnsupported
 	}
 

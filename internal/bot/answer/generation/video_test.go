@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 var errVideoBudget = errors.New("media exceeds available context")
@@ -22,7 +22,7 @@ type videoBudgetGenerator struct {
 }
 
 func (*videoBudgetGenerator) SupportsVideoInput() bool { return true }
-func (g *videoBudgetGenerator) CountInputTokens(context.Context, *cliproxy.CompletionRequest) (int, error) {
+func (g *videoBudgetGenerator) CountInputTokens(context.Context, *ai.CompletionRequest) (int, error) {
 	return 10000, g.countErr
 }
 
@@ -39,14 +39,14 @@ func (*videoBudgetSessions) CompactBeforeGeneration(_ context.Context, _, _, _, 
 func TestVideoCannotSkipFailedOrOverBudgetPreflight(t *testing.T) {
 	t.Parallel()
 
-	for _, countErr := range []error{nil, cliproxy.ErrInputTokenCountUnsupported} {
+	for _, countErr := range []error{nil, ai.ErrInputTokenCountUnsupported} {
 		t.Run(map[bool]string{true: "counter unsupported", false: "media over budget"}[countErr != nil], func(t *testing.T) {
 			t.Parallel()
 
 			generator := &videoBudgetGenerator{countErr: countErr}
 			engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: &videoBudgetSessions{}, Generator: generator, NativeWebSearchEnabled: true}}
 			question := "https://youtu.be/J-uSa6gguww 이 영상 전체를 요약해줘"
-			messages := []cliproxy.Message{{Role: cliproxy.MessageRoleSystem, Content: "Trusted generation instructions."}, {Role: cliproxy.MessageRoleUser, Content: question}}
+			messages := []ai.Message{{Role: ai.MessageRoleSystem, Content: "Trusted generation instructions."}, {Role: ai.MessageRoleUser, Content: question}}
 			_, err := engine.GenerateAsk(t.Context(), &types.MessageContext{}, question, messages)
 			want := errVideoBudget
 
@@ -66,7 +66,7 @@ func TestVideoPromiseCannotTriggerAnotherPaidGeneration(t *testing.T) {
 
 	generator := &groundingRequestGenerator{}
 	engine := Engine{Deps: contracts.Deps{Generator: generator}}
-	_, err := engine.CorrectPromiseOnly(t.Context(), &cliproxy.CompletionRequest{InputVideoURLs: []string{"https://www.youtube.com/watch?v=J-uSa6gguww"}}, cliproxy.CompletionResult{Text: "확인해 볼게요."})
+	_, err := engine.CorrectPromiseOnly(t.Context(), &ai.CompletionRequest{InputVideoURLs: []string{"https://www.youtube.com/watch?v=J-uSa6gguww"}}, ai.CompletionResult{Text: "확인해 볼게요."})
 
 	if !errors.Is(err, ErrPromiseOnlyAnswer) || generator.completeCalls != 0 {
 		t.Fatalf("video promise correction: %v calls=%d", err, generator.completeCalls)
@@ -80,7 +80,7 @@ func TestUnsupportedGeneratorDoesNotDowngradeVideoToText(t *testing.T) {
 	engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: &groundingRequestSessions{}, Generator: generator}}
 	_, err := engine.GenerateAsk(t.Context(), &types.MessageContext{}, "https://youtu.be/J-uSa6gguww 요약", groundingTestMessages())
 
-	if !errors.Is(err, cliproxy.ErrVideoInputUnsupported) || generator.completeCalls != 0 || len(generator.counted) != 0 {
+	if !errors.Is(err, ai.ErrVideoInputUnsupported) || generator.completeCalls != 0 || len(generator.counted) != 0 {
 		t.Fatalf("unsupported native video was processed as text: %v calls=%d", err, generator.completeCalls)
 	}
 }
@@ -96,7 +96,7 @@ type linearVideoGenerator struct {
 
 func (*linearVideoGenerator) SupportsVideoInput() bool { return true }
 
-func (g *linearVideoGenerator) CountInputTokens(_ context.Context, req *cliproxy.CompletionRequest) (int, error) {
+func (g *linearVideoGenerator) CountInputTokens(_ context.Context, req *ai.CompletionRequest) (int, error) {
 	g.countedFPS = append(g.countedFPS, req.InputVideoFPS)
 
 	fps := req.InputVideoFPS
@@ -149,7 +149,7 @@ func TestLongVideoFramesFitInputAdmission(t *testing.T) {
 			sessions := &admissionSessions{limit: limit}
 			engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: sessions, Generator: generator, NativeWebSearchEnabled: true}}
 			question := "https://youtu.be/J-uSa6gguww 이 영상 전체를 요약해줘"
-			messages := []cliproxy.Message{{Role: cliproxy.MessageRoleSystem, Content: "Trusted generation instructions."}, {Role: cliproxy.MessageRoleUser, Content: question}}
+			messages := []ai.Message{{Role: ai.MessageRoleSystem, Content: "Trusted generation instructions."}, {Role: ai.MessageRoleUser, Content: question}}
 
 			_, err := engine.GenerateAsk(t.Context(), &types.MessageContext{}, question, messages)
 			if !errors.Is(err, tc.wantErr) {
@@ -190,15 +190,15 @@ type agenticVideoGenerator struct {
 	fixed             int
 	perFPS            int
 	estimates         int
-	estimatedClip     cliproxy.VideoClip
-	countedProcessing [][]cliproxy.VideoProcessing
+	estimatedClip     ai.VideoClip
+	countedProcessing [][]ai.VideoProcessing
 	countedFPS        []float64
 }
 
 func (*agenticVideoGenerator) SupportsVideoInput() bool           { return true }
 func (g *agenticVideoGenerator) SupportsAgenticVideo(string) bool { return g.supported }
 
-func (g *agenticVideoGenerator) EstimateVideoDurations(_ context.Context, req *cliproxy.CompletionRequest) ([]time.Duration, error) {
+func (g *agenticVideoGenerator) EstimateVideoDurations(_ context.Context, req *ai.CompletionRequest) ([]time.Duration, error) {
 	g.estimates++
 
 	g.estimatedClip = req.InputVideoClip
@@ -206,7 +206,7 @@ func (g *agenticVideoGenerator) EstimateVideoDurations(_ context.Context, req *c
 	return g.durations, g.estimateErr
 }
 
-func (g *agenticVideoGenerator) CountInputTokens(_ context.Context, req *cliproxy.CompletionRequest) (int, error) {
+func (g *agenticVideoGenerator) CountInputTokens(_ context.Context, req *ai.CompletionRequest) (int, error) {
 	g.countedProcessing = append(g.countedProcessing, slices.Clone(req.InputVideoProcessing))
 	g.countedFPS = append(g.countedFPS, req.InputVideoFPS)
 
@@ -222,7 +222,7 @@ func askVideoQuestion(t *testing.T, generator *agenticVideoGenerator, sessions c
 	t.Helper()
 
 	engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: sessions, Generator: generator, NativeWebSearchEnabled: true}}
-	messages := []cliproxy.Message{{Role: cliproxy.MessageRoleSystem, Content: "Trusted generation instructions."}, {Role: cliproxy.MessageRoleUser, Content: question}}
+	messages := []ai.Message{{Role: ai.MessageRoleSystem, Content: "Trusted generation instructions."}, {Role: ai.MessageRoleUser, Content: question}}
 	_, err := engine.GenerateAsk(t.Context(), &types.MessageContext{}, question, messages)
 
 	return err
@@ -236,20 +236,20 @@ func TestVideoProcessingFollowsEstimatedDuration(t *testing.T) {
 		twoVideos = "https://youtu.be/J-uSa6gguww https://youtu.be/jNQXAC9IVRw 두 영상을 비교해줘"
 	)
 
-	static, agentic := cliproxy.VideoProcessingStatic, cliproxy.VideoProcessingAgentic
+	static, agentic := ai.VideoProcessingStatic, ai.VideoProcessingAgentic
 
 	for _, tc := range []struct {
 		name          string
 		question      string
 		unsupported   bool
 		durations     []time.Duration
-		want          []cliproxy.VideoProcessing
+		want          []ai.VideoProcessing
 		wantEstimates int
 	}{
-		{name: "just under five minutes stays static", question: oneVideo, durations: []time.Duration{5*time.Minute - time.Second}, want: []cliproxy.VideoProcessing{static}, wantEstimates: 1},
-		{name: "five minutes uses agentic", question: oneVideo, durations: []time.Duration{5 * time.Minute}, want: []cliproxy.VideoProcessing{agentic}, wantEstimates: 1},
-		{name: "each video uses its own length", question: twoVideos, durations: []time.Duration{30 * time.Second, 2 * time.Hour}, want: []cliproxy.VideoProcessing{static, agentic}, wantEstimates: 1},
-		{name: "unsupported model keeps every video static", question: oneVideo, unsupported: true, durations: []time.Duration{2 * time.Hour}, want: []cliproxy.VideoProcessing{static}, wantEstimates: 1},
+		{name: "just under five minutes stays static", question: oneVideo, durations: []time.Duration{5*time.Minute - time.Second}, want: []ai.VideoProcessing{static}, wantEstimates: 1},
+		{name: "five minutes uses agentic", question: oneVideo, durations: []time.Duration{5 * time.Minute}, want: []ai.VideoProcessing{agentic}, wantEstimates: 1},
+		{name: "each video uses its own length", question: twoVideos, durations: []time.Duration{30 * time.Second, 2 * time.Hour}, want: []ai.VideoProcessing{static, agentic}, wantEstimates: 1},
+		{name: "unsupported model keeps every video static", question: oneVideo, unsupported: true, durations: []time.Duration{2 * time.Hour}, want: []ai.VideoProcessing{static}, wantEstimates: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -297,26 +297,26 @@ func TestOverLimitAgenticVideoSwitchesToStaticFrameFitting(t *testing.T) {
 	// TestLongVideoFramesFitInputAdmission과 같은 Vertex LOW 실측 비율과 Argon 허용 한도다.
 	const limit = 1030480
 
-	static, agentic := cliproxy.VideoProcessingStatic, cliproxy.VideoProcessingAgentic
+	static, agentic := ai.VideoProcessingStatic, ai.VideoProcessingAgentic
 
 	for _, tc := range []struct {
 		name           string
 		seconds        int
-		wantProcessing [][]cliproxy.VideoProcessing
+		wantProcessing [][]ai.VideoProcessing
 		wantFPS        []float64
 		wantErr        error
 	}{
-		{name: "one hour stays agentic", seconds: 3600, wantProcessing: [][]cliproxy.VideoProcessing{{agentic}}, wantFPS: []float64{0}},
+		{name: "one hour stays agentic", seconds: 3600, wantProcessing: [][]ai.VideoProcessing{{agentic}}, wantFPS: []float64{0}},
 		// 4시간은 프레임 상한(5,400장, 0.37fps)만으로 한도 안에 든다.
-		{name: "four hours caps static frames", seconds: 4 * 3600, wantProcessing: [][]cliproxy.VideoProcessing{{agentic}, {static}}, wantFPS: []float64{0, 0.37}},
+		{name: "four hours caps static frames", seconds: 4 * 3600, wantProcessing: [][]ai.VideoProcessing{{agentic}, {static}}, wantFPS: []float64{0, 0.37}},
 		// 7시간은 상한 fps(0.21)로도 넘어 그 fps에서 시작해 한도에 맞춘다.
 		{
 			name: "seven hours fits below frame cap fps", seconds: 7 * 3600,
-			wantProcessing: [][]cliproxy.VideoProcessing{{agentic}, {static}, {static}, {static}}, wantFPS: []float64{0, 0.21, minVideoFPS, 0.13},
+			wantProcessing: [][]ai.VideoProcessing{{agentic}, {static}, {static}, {static}}, wantFPS: []float64{0, 0.21, minVideoFPS, 0.13},
 		},
 		{
 			name: "ten hours exceeds even minimum fps", seconds: 10 * 3600,
-			wantProcessing: [][]cliproxy.VideoProcessing{{agentic}, {static}, {static}}, wantFPS: []float64{0, 0.15, minVideoFPS}, wantErr: errVideoBudget,
+			wantProcessing: [][]ai.VideoProcessing{{agentic}, {static}, {static}}, wantFPS: []float64{0, 0.15, minVideoFPS}, wantErr: errVideoBudget,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -356,11 +356,11 @@ func TestOverLimitAgenticVideoSwitchesToStaticFrameFitting(t *testing.T) {
 func TestVideoClipFromText(t *testing.T) {
 	t.Parallel()
 
-	clip := func(start, end time.Duration) cliproxy.VideoClip { return cliproxy.VideoClip{Start: start, End: end} }
+	clip := func(start, end time.Duration) ai.VideoClip { return ai.VideoClip{Start: start, End: end} }
 
 	for _, tc := range []struct {
 		text string
-		want cliproxy.VideoClip
+		want ai.VideoClip
 	}{
 		{text: "https://youtu.be/J-uSa6gguww 1:20:00~1:35:00 번역해줘", want: clip(80*time.Minute, 95*time.Minute)},
 		{text: "2:20:00부터 2:35:00까지 요약", want: clip(140*time.Minute, 155*time.Minute)},
@@ -387,9 +387,9 @@ func TestClippedVideoIsSentStaticWithRangeInstruction(t *testing.T) {
 		name     string
 		question string
 		videos   int
-		want     cliproxy.VideoClip
+		want     ai.VideoClip
 	}{
-		{name: "one video with one range", videos: 1, question: "https://youtu.be/J-uSa6gguww 2:20:00~2:35:00 대화 번역해줘", want: cliproxy.VideoClip{Start: 140 * time.Minute, End: 155 * time.Minute}},
+		{name: "one video with one range", videos: 1, question: "https://youtu.be/J-uSa6gguww 2:20:00~2:35:00 대화 번역해줘", want: ai.VideoClip{Start: 140 * time.Minute, End: 155 * time.Minute}},
 		{name: "two videos are not clipped", videos: 2, question: "https://youtu.be/J-uSa6gguww https://youtu.be/jNQXAC9IVRw 2:20:00~2:35:00 비교해줘"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -406,19 +406,19 @@ func TestClippedVideoIsSentStaticWithRangeInstruction(t *testing.T) {
 				t.Fatalf("generation clip=%v estimate clip=%v, want %v", completed.InputVideoClip, generator.estimatedClip, tc.want)
 			}
 
-			wantProcessing := slices.Repeat([]cliproxy.VideoProcessing{cliproxy.VideoProcessingAgentic}, tc.videos)
+			wantProcessing := slices.Repeat([]ai.VideoProcessing{ai.VideoProcessingAgentic}, tc.videos)
 			wantInstruction := "No playback clipping has been applied"
 
 			if !tc.want.IsZero() {
-				wantProcessing, wantInstruction = []cliproxy.VideoProcessing{cliproxy.VideoProcessingStatic}, "range 2:20:00-2:35:00"
+				wantProcessing, wantInstruction = []ai.VideoProcessing{ai.VideoProcessingStatic}, "range 2:20:00-2:35:00"
 			}
 
 			if !slices.Equal(completed.InputVideoProcessing, wantProcessing) {
 				t.Fatalf("processing = %v, want %v", completed.InputVideoProcessing, wantProcessing)
 			}
 
-			if !slices.ContainsFunc(completed.Messages, func(message cliproxy.Message) bool {
-				return message.Role == cliproxy.MessageRoleDeveloper && strings.Contains(message.Content, wantInstruction)
+			if !slices.ContainsFunc(completed.Messages, func(message ai.Message) bool {
+				return message.Role == ai.MessageRoleDeveloper && strings.Contains(message.Content, wantInstruction)
 			}) {
 				t.Fatalf("video instruction missing %q", wantInstruction)
 			}

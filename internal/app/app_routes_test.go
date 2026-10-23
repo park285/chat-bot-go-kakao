@@ -16,7 +16,7 @@ import (
 	iris "github.com/park285/iris-client-go/v3/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -371,7 +371,7 @@ func assertAdminSessionFlow(t *testing.T, handler http.Handler, store *session.S
 		t.Fatalf("admin reset = %d body=%q", resetRec.Code, resetRec.Body.String())
 	}
 
-	if err := store.AppendTurnPairIdempotent(t.Context(), "route-managed-session", "", "", strings.Repeat("x", 140), "reply", cliproxy.TokenUsage{}, "", "message:admin-session-flow"); err != nil {
+	if err := store.AppendTurnPairIdempotent(t.Context(), "route-managed-session", "", "", strings.Repeat("x", 140), "reply", ai.TokenUsage{}, "", "message:admin-session-flow"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
 	}
 

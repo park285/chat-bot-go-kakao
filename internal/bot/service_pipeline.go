@@ -10,10 +10,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	answergeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
@@ -109,7 +109,7 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *types.Message
 // generationFailureMessageKey는 영상 질문의 실패에 재시도와 구간 지정 안내를 함께 담은 문구를 고른다.
 // 일시 오류와 긴 영상 전체 요청을 오류만으로 가를 수 없어 원인을 단정하지 않는다. 영상 입력을 지원하지 않는 공급자의 실패는 일반 문구다.
 func generationFailureMessageKey(promptText string, err error) string {
-	if errors.Is(err, cliproxy.ErrVideoInputUnsupported) {
+	if errors.Is(err, ai.ErrVideoInputUnsupported) {
 		return "bot.errors.generation_failed"
 	}
 
@@ -130,7 +130,7 @@ func classifyGenerationError(err error) llmmetrics.FailureReason {
 		return llmmetrics.FailureReasonCanceled
 	}
 
-	if statusCode, ok := cliproxy.ProviderStatusCode(err); ok {
+	if statusCode, ok := ai.ProviderStatusCode(err); ok {
 		switch {
 		case statusCode == http.StatusTooManyRequests:
 			return llmmetrics.FailureReasonRateLimited

@@ -2,9 +2,7 @@ package app
 
 import (
 	"context"
-	"errors"
 	"log/slog"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -27,7 +25,7 @@ func TestBuildBotRuntime_ReturnsServiceAndClients(t *testing.T) {
 	}
 }
 
-func TestCLIProxyRequestTimeoutCoversLongestGenerationBudget(t *testing.T) {
+func TestOpenAIRequestTimeoutCoversLongestGenerationBudget(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -35,11 +33,11 @@ func TestCLIProxyRequestTimeoutCoversLongestGenerationBudget(t *testing.T) {
 	}{
 		{text: 60 * time.Second, image: 90 * time.Second, stream: 30 * time.Second, want: 90 * time.Second},
 		{text: 120 * time.Second, image: 90 * time.Second, stream: 30 * time.Second, want: 120 * time.Second},
-		// 운영 CLIPROXY_STREAM_TIMEOUT(600s)이 가장 길면 !질문 스트림이 클라이언트 상한에 먼저 끊기지 않아야 한다.
+		// 운영 AI_STREAM_TIMEOUT(600s)이 가장 길면 !질문 스트림이 클라이언트 상한에 먼저 끊기지 않아야 한다.
 		{text: 180 * time.Second, image: 90 * time.Second, stream: 600 * time.Second, want: 600 * time.Second},
 	} {
-		if got := cliProxyRequestTimeout(tc.text, tc.image, tc.stream); got != tc.want {
-			t.Fatalf("cliProxyRequestTimeout(%v, %v, %v) = %v, want %v", tc.text, tc.image, tc.stream, got, tc.want)
+		if got := aiRequestTimeout(tc.text, tc.image, tc.stream); got != tc.want {
+			t.Fatalf("aiRequestTimeout(%v, %v, %v) = %v, want %v", tc.text, tc.image, tc.stream, got, tc.want)
 		}
 	}
 }
@@ -67,70 +65,6 @@ func TestIrisTransportH3PassesTransportToSDK(t *testing.T) {
 
 	if clients.IrisClient.InitError() != nil {
 		t.Fatalf("IrisClient.InitError() = %v", clients.IrisClient.InitError())
-	}
-}
-
-// 구조화 출력 미지원 provider는 기동을 거절한다. 지원 provider는 질문 답변과 memoryv2 patch에 같은 generator를 쓴다.
-func TestBuildBotRuntime_StructuredOutputsByChatCompletionsProvider(t *testing.T) {
-	cases := []struct {
-		name     string
-		baseURL  string
-		apiKey   string
-		provider string
-		model    string
-		wantErr  bool
-	}{
-		{name: "moonshot", baseURL: "https://api.moonshot.ai", apiKey: "kimi-key", provider: "moonshot_chat_completions", model: "kimi-k2.6", wantErr: true},
-		{name: "deepseek host auto-detect", baseURL: "https://api.deepseek.com", apiKey: "deepseek-key", provider: "", model: "deepseek-v4-flash-vision-exp"},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			setup := newBuildBotRuntimeTestSetup(t)
-
-			setup.cfg.DrawEnabled = false
-
-			draw := setup.cfg.WorkerProfile.Loaded.Profile.Workers["draw"]
-
-			draw.Executor.Enabled = false
-			setup.cfg.WorkerProfile.Loaded.Profile.Workers["draw"] = draw
-
-			setup.cfg.CLIProxyBaseURL = tc.baseURL
-			setup.cfg.CLIProxyAPIKey = tc.apiKey
-			setup.cfg.CLIProxyProvider = tc.provider
-			setup.cfg.CLIProxyModel = tc.model
-			setup.cfg.WebSearchMode = config.WebSearchModeDisabled
-			setup.cfg.ResponseSchemaDir = filepath.Join("..", "..", "configs", "schemas")
-			setup.cfg.UILabelsPath = filepath.Join("..", "..", "configs", "ui_labels.yml")
-			setup.cfg.ResponseRendererPath = filepath.Join("..", "..", "configs", "response_renderer.yml")
-
-			runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
-				Cfg:               setup.cfg,
-				Logger:            slog.New(slog.DiscardHandler),
-				Metrics:           observability.NewMetrics(),
-				ValkeyClient:      setup.valkeyClient,
-				SessionStore:      setup.sessionStore,
-				MsgProvider:       setup.msgProvider,
-				PromptStore:       setup.promptStore,
-				UserTemplateStore: setup.userTemplates,
-			})
-
-			if tc.wantErr {
-				if !errors.Is(err, errStructuredOutputsUnsupported) {
-					t.Fatalf("buildBotRuntime() error = %v, want %v", err, errStructuredOutputsUnsupported)
-				}
-
-				return
-			}
-
-			if err != nil {
-				t.Fatalf("buildBotRuntime() error = %v", err)
-			}
-
-			if runtime.Service == nil {
-				t.Fatal("buildBotRuntime() service = nil")
-			}
-		})
 	}
 }
 

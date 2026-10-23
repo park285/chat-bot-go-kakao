@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 // serviceRuntime은 모든 feature가 사용하는 단일 Service 연결부다. 소비자는 필요한
@@ -18,7 +18,7 @@ func (r serviceRuntime) AcquireUserLock(ctx context.Context, meta *types.Message
 	return r.acquireUserLock(ctx, meta, scope, ttl)
 }
 
-func (r serviceRuntime) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) bool {
+func (r serviceRuntime) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage ai.TokenUsage, model string) bool {
 	return (answerpipeline.Controller{Deps: answerDepsVal(r.Service)}).FinalizeAnswer(ctx, meta, promptText, answer, usage, model)
 }
 
@@ -82,6 +82,6 @@ func (r serviceRuntime) SendResponseMention(ctx context.Context, meta *types.Mes
 	r.sendResponseMention(ctx, meta, failureLog)
 }
 
-func (r serviceRuntime) StructuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat {
+func (r serviceRuntime) StructuredResponseFormat(commandKind parse.CommandKind) *ai.ResponseFormat {
 	return r.structuredResponseFormat(commandKind)
 }

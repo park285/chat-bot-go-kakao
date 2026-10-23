@@ -4,7 +4,7 @@ import "strings"
 
 const (
 	// GPT-5.6 계열(gpt-5.6*)은 257,000 tokens로 고정한다. 아래 prefix 항목 하나가 이 계열의 유일한 판정이고,
-	// CLIPROXY_MODEL_CONTEXT_WINDOWS의 이 계열 override는 config 로드가 IsGPT56Family로 거절한다.
+	// AI_MODEL_CONTEXT_WINDOWS의 이 계열 override는 config 로드가 IsGPT56Family로 거절한다.
 	contextWindowGPT56 = 257000
 	gpt56ModelPrefix   = "gpt-5.6"
 	// Claude 계열(claude-*)은 공급자가 1M을 지원해도 장기 대화 품질과 비용을 위해 300,000 tokens로 고정한다.

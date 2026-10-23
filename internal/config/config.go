@@ -8,7 +8,8 @@ import (
 const (
 	DefaultChatModel                   = "gpt-5.6-terra"
 	DefaultVertexChatModel             = "gemini-4-argon"
-	ChatProviderCLIProxy               = "cliproxy"
+	ChatProviderOpenAI                 = "openai"
+	ChatProviderDeepSeek               = "deepseek"
 	ChatProviderVertex                 = "vertex"
 	ChatProviderAnthropic              = "anthropic"
 	ChatProviderGemini                 = "gemini"
@@ -20,7 +21,8 @@ const (
 	DefaultImageGenerationGrounding    = "force"
 	DefaultImageGroundingTimeout       = 10 * time.Minute
 	DefaultImageGroundingHeaderTimeout = 10 * time.Minute
-	DefaultCLIProxyTimeout             = 3 * time.Minute
+	DefaultAITimeout                   = 3 * time.Minute
+	DefaultAIResponseHeaderTimeout     = 2 * time.Minute
 	WebSearchModeDisabled              = "disabled"
 	WebSearchModeNative                = "native"
 	WebSearchModeAnthropicMessages     = "anthropic_messages"
@@ -53,27 +55,26 @@ type IrisConfig struct {
 	IrisIdleConnTimeout       time.Duration
 }
 
-type CLIProxyConfig struct {
-	CLIProxyBaseURL                    string
-	CLIProxyAPIKey                     string
-	CLIProxyModel                      string
-	CLIProxyProvider                   string
-	CLIProxyReasoningEffort            string
-	CLIProxyTemperature                float64
-	CLIProxyMaxIdleConns               int
-	CLIProxyMaxIdleConnsPerHost        int
-	CLIProxyBreakerEnabled             bool
-	CLIProxyBreakerInterval            time.Duration
-	CLIProxyBreakerOpenTimeout         time.Duration
-	CLIProxyBreakerFailureCount        uint32
-	CLIProxyBreakerHalfOpenMax         uint32
-	CLIProxyTimeout                    time.Duration
-	CLIProxyStreamTimeout              time.Duration
-	CLIProxyDialTimeout                time.Duration
-	CLIProxyResponseHeaderTimeout      time.Duration
-	CLIProxyIdleConnTimeout            time.Duration
-	CLIProxyModelContextWindows        map[string]int
-	CLIProxyModelContextWindowFallback int
+type AIConfig struct {
+	OpenAIAPIKey                 string
+	DeepSeekAPIKey               string
+	ChatModel                    string
+	ChatReasoningEffort          string
+	ChatTemperature              float64
+	AIMaxIdleConns               int
+	AIMaxIdleConnsPerHost        int
+	AIBreakerEnabled             bool
+	AIBreakerInterval            time.Duration
+	AIBreakerOpenTimeout         time.Duration
+	AIBreakerFailureCount        uint32
+	AIBreakerHalfOpenMax         uint32
+	AITimeout                    time.Duration
+	AIStreamTimeout              time.Duration
+	AIDialTimeout                time.Duration
+	AIResponseHeaderTimeout      time.Duration
+	AIIdleConnTimeout            time.Duration
+	AIModelContextWindows        map[string]int
+	AIModelContextWindowFallback int
 }
 
 type ImageConfig struct {
@@ -288,7 +289,7 @@ type Config struct {
 	AdminConfig
 	IrisConfig
 	ChatProviderConfig
-	CLIProxyConfig
+	AIConfig
 	ImageConfig
 	AIUsageConfig
 

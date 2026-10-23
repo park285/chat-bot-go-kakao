@@ -78,7 +78,7 @@ func TestValidateServiceOptionsRejectsUnderBudgetAndNegativeValues(t *testing.T)
 					CommandAskJobTimeout:  time.Minute,
 				},
 			},
-			want: "CLIPROXY_STREAM_TIMEOUT must be positive",
+			want: "AI_STREAM_TIMEOUT must be positive",
 		},
 		{
 			name: "image under budget",

@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -164,7 +164,7 @@ func TestQuestionPromptSeparatesRootsAndKeepsThreadContinuation(t *testing.T) {
 	assertQuestionInputMarkers(t, generator.inputs[4], false)
 }
 
-func assertQuestionInputMarkers(t *testing.T, input cliproxy.CompletionRequest, present bool) {
+func assertQuestionInputMarkers(t *testing.T, input ai.CompletionRequest, present bool) {
 	t.Helper()
 
 	for _, marker := range []string{"question-a-marker", "answer-a-marker", "summary-a-marker"} {
@@ -192,7 +192,7 @@ func (s *questionContextStore) Load(_ context.Context, id, _, _ string) (session
 	return s.sessions[id], nil
 }
 
-func (s *questionContextStore) AppendTurnPairManagedIdempotent(_ context.Context, id, _, _, prompt, answer string, _ cliproxy.TokenUsage, _, _ string) error {
+func (s *questionContextStore) AppendTurnPairManagedIdempotent(_ context.Context, id, _, _, prompt, answer string, _ ai.TokenUsage, _, _ string) error {
 	state := s.sessions[id]
 
 	state.Turns = append(state.Turns, session.Turn{Role: testRoleUser, Content: prompt}, session.Turn{Role: "assistant", Content: answer})

@@ -11,7 +11,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 // testGeminiAPIKey는 네트워크 전 검증·생성만 확인하는 가짜 키다.
@@ -25,14 +25,14 @@ func TestCountInputTokensGeminiAPICountsSystemAsLeadingContent(t *testing.T) {
 
 	client.countContentsOnly = true
 
-	req := &cliproxy.CompletionRequest{
-		Messages: []cliproxy.Message{
-			{Role: cliproxy.MessageRoleSystem, Content: "system rules"},
-			{Role: cliproxy.MessageRoleUser, Content: "user question"},
+	req := &ai.CompletionRequest{
+		Messages: []ai.Message{
+			{Role: ai.MessageRoleSystem, Content: "system rules"},
+			{Role: ai.MessageRoleUser, Content: "user question"},
 		},
 		AllowWebSearch: true,
 		DisableRetries: true,
-		ResponseFormat: &cliproxy.ResponseFormat{Schema: map[string]any{"type": "object"}, Strict: true},
+		ResponseFormat: &ai.ResponseFormat{Schema: map[string]any{"type": "object"}, Strict: true},
 	}
 
 	count, err := client.CountInputTokens(t.Context(), req)
@@ -163,7 +163,7 @@ func TestGeminiAPINullCandidateEndsAsInvalidResponse(t *testing.T) {
 				t.Fatalf("text=%q, want %q", result.Text, tc.text)
 			}
 
-			if result.Model != "observed-model" || result.Usage != (cliproxy.TokenUsage{InputTokens: 5, OutputTokens: 2, TotalTokens: 7}) {
+			if result.Model != "observed-model" || result.Usage != (ai.TokenUsage{InputTokens: 5, OutputTokens: 2, TotalTokens: 7}) {
 				t.Fatalf("result=%+v; want observed model/usage", result)
 			}
 		})

@@ -21,8 +21,8 @@ import (
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
@@ -30,8 +30,8 @@ import (
 )
 
 type Provider interface {
-	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
-	CountInputTokens(ctx context.Context, req *cliproxy.CompletionRequest) (int, error)
+	Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error)
+	CountInputTokens(ctx context.Context, req *ai.CompletionRequest) (int, error)
 }
 
 type Options struct {
@@ -128,10 +128,10 @@ func requiredSearch(t *testing.T, client Provider, opts Options) {
 func imageInput(t *testing.T, client Provider) {
 	t.Helper()
 
-	result, err := client.Complete(t.Context(), &cliproxy.CompletionRequest{
-		Messages:       []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "이 이미지의 단색 배경은 무슨 색인가? 영어 소문자 색 이름 하나로 답하라."}},
-		InputImages:    []cliproxy.ImageGenerationInputImage{{Data: solidPNG(t, color.RGBA{R: 220, A: 255}), MIMEType: "image/png"}},
-		ResponseFormat: &cliproxy.ResponseFormat{Name: "color", Strict: true, Schema: singleStringSchema("color")},
+	result, err := client.Complete(t.Context(), &ai.CompletionRequest{
+		Messages:       []ai.Message{{Role: ai.MessageRoleUser, Content: "이 이미지의 단색 배경은 무슨 색인가? 영어 소문자 색 이름 하나로 답하라."}},
+		InputImages:    []ai.ImageGenerationInputImage{{Data: solidPNG(t, color.RGBA{R: 220, A: 255}), MIMEType: "image/png"}},
+		ResponseFormat: &ai.ResponseFormat{Name: "color", Strict: true, Schema: singleStringSchema("color")},
 	})
 	if err != nil {
 		t.Fatalf("Complete() error = %v", err)
@@ -149,10 +149,10 @@ func imageInput(t *testing.T, client Provider) {
 func videoInput(t *testing.T, client Provider, opts Options) {
 	t.Helper()
 
-	request := &cliproxy.CompletionRequest{
-		Messages:       []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "이 영상에 등장하는 동물을 영어 소문자 한 단어로 답하라."}},
+	request := &ai.CompletionRequest{
+		Messages:       []ai.Message{{Role: ai.MessageRoleUser, Content: "이 영상에 등장하는 동물을 영어 소문자 한 단어로 답하라."}},
 		InputVideoURLs: []string{opts.VideoURL},
-		ResponseFormat: &cliproxy.ResponseFormat{Name: "animal", Strict: true, Schema: singleStringSchema("animal")},
+		ResponseFormat: &ai.ResponseFormat{Name: "animal", Strict: true, Schema: singleStringSchema("animal")},
 	}
 
 	// 운영은 영상 질문의 token count를 필수로 요구하므로 영상 입력이 count에 포함되는지도 확인한다.
@@ -187,7 +187,7 @@ func agenticVideoInput(t *testing.T, client Provider, opts Options) {
 
 	estimator, ok := client.(interface {
 		SupportsAgenticVideo(model string) bool
-		EstimateVideoDurations(ctx context.Context, req *cliproxy.CompletionRequest) ([]time.Duration, error)
+		EstimateVideoDurations(ctx context.Context, req *ai.CompletionRequest) ([]time.Duration, error)
 	})
 	if !ok {
 		t.Fatal("provider does not estimate video durations")
@@ -197,11 +197,11 @@ func agenticVideoInput(t *testing.T, client Provider, opts Options) {
 		t.Skipf("%s does not support agentic video", opts.Model)
 	}
 
-	request := &cliproxy.CompletionRequest{
-		Messages:       []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "이 영상에서 발표자가 주장하는 핵심을 한국어 한 문장으로 답하라."}},
+	request := &ai.CompletionRequest{
+		Messages:       []ai.Message{{Role: ai.MessageRoleUser, Content: "이 영상에서 발표자가 주장하는 핵심을 한국어 한 문장으로 답하라."}},
 		InputVideoURLs: []string{opts.LongVideoURL},
 		DisableRetries: true,
-		ResponseFormat: &cliproxy.ResponseFormat{Name: "claim", Strict: true, Schema: singleStringSchema("claim")},
+		ResponseFormat: &ai.ResponseFormat{Name: "claim", Strict: true, Schema: singleStringSchema("claim")},
 	}
 
 	durations, err := estimator.EstimateVideoDurations(t.Context(), request)
@@ -213,7 +213,7 @@ func agenticVideoInput(t *testing.T, client Provider, opts Options) {
 		t.Errorf("estimated durations = %v, want within 20%% of %s", durations, opts.LongVideoDuration)
 	}
 
-	request.InputVideoProcessing = []cliproxy.VideoProcessing{cliproxy.VideoProcessingAgentic}
+	request.InputVideoProcessing = []ai.VideoProcessing{ai.VideoProcessingAgentic}
 
 	counted, err := client.CountInputTokens(t.Context(), request)
 	if err != nil {
@@ -238,19 +238,19 @@ func clippedVideoInput(t *testing.T, client Provider, opts Options) {
 	t.Helper()
 
 	estimator, ok := client.(interface {
-		EstimateVideoDurations(ctx context.Context, req *cliproxy.CompletionRequest) ([]time.Duration, error)
+		EstimateVideoDurations(ctx context.Context, req *ai.CompletionRequest) ([]time.Duration, error)
 	})
 	if !ok {
 		t.Fatal("provider does not estimate video durations")
 	}
 
-	clip := cliproxy.VideoClip{Start: opts.LongVideoDuration / 2, End: opts.LongVideoDuration/2 + time.Minute}
-	request := &cliproxy.CompletionRequest{
-		Messages:       []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "이 영상 구간에서 발표자가 하는 말을 한국어 한 문장으로 요약하라."}},
+	clip := ai.VideoClip{Start: opts.LongVideoDuration / 2, End: opts.LongVideoDuration/2 + time.Minute}
+	request := &ai.CompletionRequest{
+		Messages:       []ai.Message{{Role: ai.MessageRoleUser, Content: "이 영상 구간에서 발표자가 하는 말을 한국어 한 문장으로 요약하라."}},
 		InputVideoURLs: []string{opts.LongVideoURL},
 		InputVideoClip: clip,
 		DisableRetries: true,
-		ResponseFormat: &cliproxy.ResponseFormat{Name: "summary", Strict: true, Schema: singleStringSchema("summary")},
+		ResponseFormat: &ai.ResponseFormat{Name: "summary", Strict: true, Schema: singleStringSchema("summary")},
 	}
 
 	durations, err := estimator.EstimateVideoDurations(t.Context(), request)
@@ -309,7 +309,7 @@ func memoryPatch(t *testing.T, client Provider, opts Options) {
 }
 
 // ProductionRequest는 운영 composer·guard·응답 스키마로 실제 질문 요청을 만든다.
-func ProductionRequest(t *testing.T, repoRoot, question string) *cliproxy.CompletionRequest {
+func ProductionRequest(t *testing.T, repoRoot, question string) *ai.CompletionRequest {
 	t.Helper()
 
 	prompts, err := prompt.NewStoreFromPath(filepath.Join(repoRoot, "configs", "prompts.ko.yml"))
@@ -343,15 +343,15 @@ func ProductionRequest(t *testing.T, repoRoot, question string) *cliproxy.Comple
 		t.Fatalf("decode production bot schema: %v", err)
 	}
 
-	return &cliproxy.CompletionRequest{
+	return &ai.CompletionRequest{
 		Messages:       messages,
 		AllowWebSearch: true,
 		DisableRetries: true,
-		ResponseFormat: &cliproxy.ResponseFormat{Name: "bot_response", Strict: true, Schema: schema},
+		ResponseFormat: &ai.ResponseFormat{Name: "bot_response", Strict: true, Schema: schema},
 	}
 }
 
-func generate(t *testing.T, client Provider, request *cliproxy.CompletionRequest, label string) cliproxy.CompletionResult {
+func generate(t *testing.T, client Provider, request *ai.CompletionRequest, label string) ai.CompletionResult {
 	t.Helper()
 
 	started := time.Now()

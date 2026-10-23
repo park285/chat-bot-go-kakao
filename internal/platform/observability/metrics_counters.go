@@ -34,7 +34,7 @@ func scalarCounters(m *Metrics) []scalarCounter {
 		{"chat_bot_guard_blocks_total", "Total number of inputs blocked by the injection guard.", m.guardBlocks.Load()},
 		{"chat_bot_bot_safety_blocked_total", "Total number of prompts blocked by the guard.", m.botSafetyBlocked.Load()},
 		{"chat_bot_bot_template_failures_total", "Total number of template rendering or guard failure fallbacks.", m.botTemplateFailures.Load()},
-		{"chat_bot_bot_generation_failures_total", "Total number of generation failures returned by CLIProxy.", m.botGenerationFailed.Load()},
+		{"chat_bot_bot_generation_failures_total", "Total number of generation failures returned by OpenAI.", m.botGenerationFailed.Load()},
 		{"chat_bot_bot_reply_failures_total", "Total number of reply delivery failures to Iris.", m.botReplyFailed.Load()},
 		{"chat_bot_bot_answer_replies_total", "Total number of successful answer replies sent back to Iris.", m.botAnswerReplies.Load()},
 		{"chat_bot_bot_already_processing_total", "Total number of ask requests rejected because the user already has an active question.", m.botAlreadyProcessing.Load()},

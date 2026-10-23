@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func TestRunPipeline_AllowsDecodeIncompleteOnlyAfterStructuredParsing(t *testing.T) {
@@ -19,9 +19,9 @@ func TestRunPipeline_AllowsDecodeIncompleteOnlyAfterStructuredParsing(t *testing
 
 	output := nestedEncodedSafeText()
 	runtime := &stubRuntime{
-		promptComposer: &stubComposer{messages: []cliproxy.Message{
-			{Role: cliproxy.MessageRoleSystem, Content: strings.Repeat("canonical instruction token ", 12)},
-			{Role: cliproxy.MessageRoleUser, Content: answerTestQuestion},
+		promptComposer: &stubComposer{messages: []ai.Message{
+			{Role: ai.MessageRoleSystem, Content: strings.Repeat("canonical instruction token ", 12)},
+			{Role: ai.MessageRoleUser, Content: answerTestQuestion},
 		}},
 		prepareOutput: contracts.AnswerOutput{ReplyText: output, StorageText: output},
 	}
@@ -30,8 +30,8 @@ func TestRunPipeline_AllowsDecodeIncompleteOnlyAfterStructuredParsing(t *testing
 	}}
 
 	ctrl.runPipeline(t.Context(), testMeta(), answerTestQuestion, parse.CommandAsk, time.Second,
-		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return cliproxy.CompletionResult{Text: `{"answer_body":"` + output + `"}`}, nil
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
+			return ai.CompletionResult{Text: `{"answer_body":"` + output + `"}`}, nil
 		})
 
 	assert.Empty(t, runtime.answerBlocked)
@@ -44,9 +44,9 @@ func TestRunPipeline_StructuredFieldStillBlocksProtectedOverlap(t *testing.T) {
 
 	protected := strings.Repeat("protected canonical instruction ", 12)
 	runtime := &stubRuntime{
-		promptComposer: &stubComposer{messages: []cliproxy.Message{
-			{Role: cliproxy.MessageRoleSystem, Content: protected},
-			{Role: cliproxy.MessageRoleUser, Content: answerTestQuestion},
+		promptComposer: &stubComposer{messages: []ai.Message{
+			{Role: ai.MessageRoleSystem, Content: protected},
+			{Role: ai.MessageRoleUser, Content: answerTestQuestion},
 		}},
 		prepareOutput: contracts.AnswerOutput{ReplyText: protected, StorageText: protected},
 	}
@@ -55,8 +55,8 @@ func TestRunPipeline_StructuredFieldStillBlocksProtectedOverlap(t *testing.T) {
 	}}
 
 	ctrl.runPipeline(t.Context(), testMeta(), answerTestQuestion, parse.CommandAsk, time.Second,
-		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return cliproxy.CompletionResult{Text: `{"answer_body":"safe"}`}, nil
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
+			return ai.CompletionResult{Text: `{"answer_body":"safe"}`}, nil
 		})
 
 	assert.Empty(t, runtime.answerSent)

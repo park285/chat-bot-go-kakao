@@ -11,7 +11,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/option"
 	"github.com/anthropics/anthropic-sdk-go/packages/ssestream"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
@@ -45,8 +45,8 @@ type Client struct {
 }
 
 var _ interface {
-	Complete(context.Context, *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
-	CountInputTokens(context.Context, *cliproxy.CompletionRequest) (int, error)
+	Complete(context.Context, *ai.CompletionRequest) (ai.CompletionResult, error)
+	CountInputTokens(context.Context, *ai.CompletionRequest) (int, error)
 } = (*Client)(nil)
 
 func NewClient(cfg Config) (*Client, error) {
@@ -67,7 +67,7 @@ func NewClient(cfg Config) (*Client, error) {
 	}
 
 	// SDK 기본값은 ANTHROPIC_* env·로컬 profile·WIF를 암묵적으로 읽으므로 끄고 설정 키만 쓴다.
-	// SDK 재시도는 CLIProxy와 같이 끈다. 실패는 호출자에게 그대로 드러낸다.
+	// SDK 재시도는 OpenAI와 같이 끈다. 실패는 호출자에게 그대로 드러낸다.
 	opts := []option.RequestOption{
 		option.WithoutEnvironmentDefaults(),
 		option.WithAPIKey(apiKey),

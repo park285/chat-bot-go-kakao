@@ -6,15 +6,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
 func TestSourcesFromCitationsAppliesCanonicalURLValidation(t *testing.T) {
 	t.Parallel()
 
-	sources := sourcesFromCitations(cliproxy.CitationMetadata{
+	sources := sourcesFromCitations(ai.CitationMetadata{
 		{Title: "good\nsource", URL: "https://example.com/article"},
 		{Title: "userinfo", URL: "https://trusted.example@evil.example/path"},
 		{Title: "loopback", URL: "https://127.0.0.1/admin"},
@@ -62,10 +62,10 @@ func TestUnavailableGroundingRendersFailureInsteadOfInventedSearchResults(t *tes
 					AnswerBody:   "Answer without web verification.",
 					Sources:      []botresponse.Source{{Title: "fabricated", URL: "https://fabricated.example/"}},
 				}
-				applySearchMetadata(&resp, cliproxy.CompletionResult{
+				applySearchMetadata(&resp, ai.CompletionResult{
 					WebSearchGroundingFailed: true,
 					WebSearchCalls:           calls,
-					Citations:                cliproxy.CitationMetadata{{Title: "partial", URL: "https://partial.example/"}},
+					Citations:                ai.CitationMetadata{{Title: "partial", URL: "https://partial.example/"}},
 				})
 
 				if resp.SearchStatus != botresponse.SearchStatusUnavailable || len(resp.Sources) != 0 {
@@ -104,7 +104,7 @@ func TestSearchMetadataNoSearchDoesNotBecomeUnavailable(t *testing.T) {
 		AnswerBody:   "Answer.",
 		Sources:      []botresponse.Source{{Title: "fabricated", URL: "https://fabricated.example/"}},
 	}
-	applySearchMetadata(&resp, cliproxy.CompletionResult{})
+	applySearchMetadata(&resp, ai.CompletionResult{})
 
 	if resp.SearchStatus != botresponse.SearchStatusNotApplicable || len(resp.Sources) != 0 {
 		t.Fatalf("response = %+v, want no search without unavailable or invented citations", resp)
@@ -121,9 +121,9 @@ func TestSearchMetadataRendersCanonicalCitationURL(t *testing.T) {
 		AnswerBody:   "Answer (" + canonicalURL + ").",
 		Sources:      []botresponse.Source{{Title: "rewritten", URL: "https://example.com/casesensitive?token=abc"}},
 	}
-	applySearchMetadata(&resp, cliproxy.CompletionResult{
+	applySearchMetadata(&resp, ai.CompletionResult{
 		WebSearchCalls: 1,
-		Citations:      cliproxy.CitationMetadata{{Title: "Canonical", URL: canonicalURL}},
+		Citations:      ai.CitationMetadata{{Title: "Canonical", URL: canonicalURL}},
 	})
 
 	if resp.SearchStatus != botresponse.SearchStatusWebSearchUsed || len(resp.Sources) != 1 || resp.Sources[0].URL != canonicalURL {
@@ -159,17 +159,17 @@ func TestNativeVideoMetadataDoesNotInventWebEvidence(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		calls      int
-		citations  cliproxy.CitationMetadata
+		citations  ai.CitationMetadata
 		failed     bool
 		wantStatus botresponse.SearchStatus
 		wantWeb    int
 	}{
 		{name: "video only", wantStatus: botresponse.SearchStatusNotApplicable},
 		{name: "missing citations", calls: 2, wantStatus: botresponse.SearchStatusNotApplicable},
-		{name: "unusable citations", calls: 1, citations: cliproxy.CitationMetadata{{Title: "unsafe", URL: "https://127.0.0.1/admin"}}, wantStatus: botresponse.SearchStatusNotApplicable},
-		{name: "web and video", calls: 2, citations: cliproxy.CitationMetadata{{Title: "Article", URL: "https://example.com/article"}}, wantStatus: botresponse.SearchStatusWebSearchUsed, wantWeb: 1},
+		{name: "unusable citations", calls: 1, citations: ai.CitationMetadata{{Title: "unsafe", URL: "https://127.0.0.1/admin"}}, wantStatus: botresponse.SearchStatusNotApplicable},
+		{name: "web and video", calls: 2, citations: ai.CitationMetadata{{Title: "Article", URL: "https://example.com/article"}}, wantStatus: botresponse.SearchStatusWebSearchUsed, wantWeb: 1},
 		{name: "failed web", failed: true, wantStatus: botresponse.SearchStatusUnavailable},
-		{name: "failed partial web", calls: 1, failed: true, citations: cliproxy.CitationMetadata{{Title: "Partial", URL: "https://example.com/partial"}}, wantStatus: botresponse.SearchStatusUnavailable},
+		{name: "failed partial web", calls: 1, failed: true, citations: ai.CitationMetadata{{Title: "Partial", URL: "https://example.com/partial"}}, wantStatus: botresponse.SearchStatusUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -179,7 +179,7 @@ func TestNativeVideoMetadataDoesNotInventWebEvidence(t *testing.T) {
 				AnswerBody:   "Video answer.",
 				Sources:      []botresponse.Source{{Title: "Invented", URL: "https://fabricated.example/article"}},
 			}
-			completion := cliproxy.CompletionResult{
+			completion := ai.CompletionResult{
 				InputVideoURLs:           []string{video},
 				WebSearchCalls:           tc.calls,
 				Citations:                tc.citations,
