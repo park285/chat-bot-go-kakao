@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **logger 닫기 오류 보고:** shared-go를 v2.16.1로 올려, 종료 단계의 log closer가 처음 실패한 lane 오류만 돌려주고 로그 파일 닫기 오류를 잃던 문제를 고칩니다. 실패한 lane 오류를 모두 종료 오류에 포함합니다.
 - **의존성:** `anthropic-sdk-go` v1.84.0·`openai-go/v3` v3.86.0·`genai` v1.76.0·`quic-go` v0.64.1과 전이 의존성을 갱신합니다. genai 자동 continuation 비활성화와 null candidate panic 복구 경로는 그대로 유지합니다.
 - **직접 API 전환 적대적 리뷰 후속 수정:** 재배포의 AI 사전 검사를 immutable 후보 이미지의 `--check-ai-providers`로 옮겨 실제 Compose 환경·secret mount·정본 worker profile을 사용합니다. 수동 dotenv 해석과 호스트 Go helper를 제거하여 유효한 주석·변수 보간 설정의 오탐 및 `--no-build`의 소스 컴파일·모듈 캐시 의존을 해소했습니다. 이미지 SSE의 기존 bare `error` 누락도 수정하여 즉시 `ErrStreamFailed`로 종료하고 이후 완료 이벤트나 EOF가 성공·no-image로 바꾸지 못하게 했습니다. 실제 CLI의 주석·보간·빈 모듈 캐시 스모크, 로컬 이미지 스트림의 정상·오류·후속 완료 대조, 전체 테스트·race와 일회용 PostgreSQL 검증을 통과했습니다.
 - **AI 직접 호출 big-bang 전환:** 공통 요청·응답·사용량·출처·오류 계약을 `internal/ai`로 분리하고 `internal/cliproxy`를 제거했습니다. OpenAI·DeepSeek는 `internal/openaicompat`에서 공식 endpoint로 직접 호출하고 Vertex·Gemini·Claude의 native 경로는 유지합니다. `CHAT_PROVIDER=openai|deepseek|vertex|gemini|anthropic`, 공급자별 `OPENAI_API_KEY[_FILE]`·`DEEPSEEK_API_KEY[_FILE]`, 공통 `AI_*`와 `CHAT_REASONING_EFFORT`로 설정을 일괄 이관하며 구형 provider·환경변수 alias/fallback은 없습니다. 그림 생성·편집·필수 사전 검색은 일반 답변 공급자와 독립된 OpenAI 경로이며, native-only·draw 비활성은 OpenAI 키나 해당 readiness를 요구하지 않습니다. 로컬 HTTP 스모크에서 Responses·DeepSeek 스트림·이미지 생성·편집과 키 분리를 확인했습니다. 2026-10-23 kt032에 `f07ca6c7d54e`를 반영하고 기존 모델·timeout·worker profile·CA 차단을 유지하며 운영 `CLIPROXY_*` 설정을 제거했습니다. 공식 models 인증, 실제 후보 preflight, H3 health/readiness, 인증된 runtime readiness와 적재 profile 일치를 확인했습니다. 유료 생성·카카오 메시지 발송 스모크는 실행하지 않았습니다.
