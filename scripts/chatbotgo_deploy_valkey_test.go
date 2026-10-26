@@ -264,7 +264,7 @@ const valkeyRedeployDockerFixture = `#!/usr/bin/env bash
 set -euo pipefail
 pg_id=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 bot_id=sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
-pg_ref=iris-stack-postgres:18.6-gosu-abfbf36aa6e8db5967697d0a8bca82d3c2c9c2b8
+pg_ref=iris-stack-postgres:18.6-gosu-58fc86436df42957524cc21e5aa7cab9336e86a1
 event() { printf '%s\n' "$*" >> "$EVENTS"; }
 if [[ "$1" == compose ]]; then
   args=("$@")
@@ -317,8 +317,8 @@ elif [[ "$1" == image && "$2" == inspect ]]; then
     case "$format" in
       '{{.Id}}') printf '%s\n' "$pg_id" ;;
       '{{.Os}}/{{.Architecture}}') printf '%s\n' linux/amd64 ;;
-      *org.opencontainers.image.revision*) printf '%s\n' abfbf36aa6e8db5967697d0a8bca82d3c2c9c2b8 ;;
-      *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.2 ;;
+      *org.opencontainers.image.revision*) printf '%s\n' 58fc86436df42957524cc21e5aa7cab9336e86a1 ;;
+      *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.3 ;;
       *org.opencontainers.image.source*) printf '%s\n' https://github.com/park285/hololive-bot ;;
       *) exit 93 ;;
     esac

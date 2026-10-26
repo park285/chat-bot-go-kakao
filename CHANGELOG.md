@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **PostgreSQL 이미지 musl 1.2.6-r3·CA 차단 bundle:** 정본 PostgreSQL 이미지를 Hololive v12.2.2 recipe 빌드(`iris-stack-postgres:18.6-gosu-58fc86436…`)로 바꿉니다. musl `1.2.6-r3`(CVE-2026-107891), gosu Go 1.27.3, 2026-10-22 eMudhra 차단 루트가 빠진 `ca-certificates-bundle 20261020-r0`을 담습니다. 이전 정본(`abfbf36…`)은 musl `1.2.6-r2`였고, 운영은 그 위에 CA 차단 bundle을 덧입힌 파생 이미지를 이미지 ID로 고정해 쓰고 있었습니다. 재배포 helper의 provenance 검사도 새 revision·toolchain 라벨을 요구합니다. PostgreSQL 18.6과 데이터 디렉터리·UID는 그대로입니다.
 - **distroless ca-certificates 갱신과 CA 차단 복구:** runtime base `gcr.io/distroless/static-debian13`을 `ca-certificates 20250419+deb13u1`(Debian DSA-6572-1)이 든 다이제스트로 올립니다. 2026-10-25에 배포한 `6701b8ccf` 이미지는 이전 base의 bundle을 그대로 써서, 2026-10-22 eMudhra 대응으로 차단한 두 루트(emSign ECC Root CA - G3, AAA Certificate Services)가 다시 들어 있었습니다. 새 패키지가 두 루트를 직접 제거하므로 별도 파생 단계 없이 차단이 유지됩니다.
 - **logger 닫기 오류 보고:** shared-go를 v2.16.1로 올려, 종료 단계의 log closer가 처음 실패한 lane 오류만 돌려주고 로그 파일 닫기 오류를 잃던 문제를 고칩니다. 실패한 lane 오류를 모두 종료 오류에 포함합니다.
 - **의존성:** `anthropic-sdk-go` v1.84.0·`openai-go/v3` v3.86.0·`genai` v1.76.0·`quic-go` v0.64.1과 전이 의존성을 갱신합니다. genai 자동 continuation 비활성화와 null candidate panic 복구 경로는 그대로 유지합니다.

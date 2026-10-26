@@ -90,8 +90,8 @@ services:
     # user 지정 시 entrypoint의 root 준비 단계가 빠지므로 소켓 tmpfs에 uid/gid를 직접 준다.
     user: "999:999"
     # PG17 구 볼륨(pgdata)은 분리 보존 — 라이브 데이터는 pgdata18로 이전 완료(2026-06 PG18 전환).
-    # Hololive abfbf36a source의 gosu Go 1.27.2·zlib 보안 수정 이미지. 로컬 검증본만 사용한다.
-    image: ${POSTGRES_IMAGE:-iris-stack-postgres:18.6-gosu-abfbf36aa6e8db5967697d0a8bca82d3c2c9c2b8}
+    # Hololive v12.2.2(58fc8643) recipe의 gosu Go 1.27.3·musl 1.2.6-r3·CA 차단 bundle 이미지. 로컬 검증본만 사용한다.
+    image: ${POSTGRES_IMAGE:-iris-stack-postgres:18.6-gosu-58fc86436df42957524cc21e5aa7cab9336e86a1}
     pull_policy: never
     shm_size: 1gb
     command:

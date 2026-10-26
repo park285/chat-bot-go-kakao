@@ -488,7 +488,7 @@ bind_verified_valkey_candidate() {
 bind_verified_postgres_candidate() {
   local -a image_refs=()
   local image_id platform revision toolchain source
-  local owned_ref='iris-stack-postgres:18.6-gosu-abfbf36aa6e8db5967697d0a8bca82d3c2c9c2b8'
+  local owned_ref='iris-stack-postgres:18.6-gosu-58fc86436df42957524cc21e5aa7cab9336e86a1'
 
   mapfile -t image_refs < <(infra_compose config --images postgres | awk 'NF && !seen[$0]++')
   if [[ "${#image_refs[@]}" -ne 1 ]]; then
@@ -502,8 +502,8 @@ bind_verified_postgres_candidate() {
     toolchain="$(docker image inspect --format '{{index .Config.Labels "io.hololive.gosu.toolchain"}}' "$owned_ref" 2>/dev/null || true)"
     source="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$owned_ref" 2>/dev/null || true)"
     if [[ ! "$image_id" =~ ^sha256:[0-9a-f]{64}$ || "$platform" != linux/amd64 ||
-          "$revision" != abfbf36aa6e8db5967697d0a8bca82d3c2c9c2b8 ||
-          "$toolchain" != go1.27.2 || "$source" != https://github.com/park285/hololive-bot ]]; then
+          "$revision" != 58fc86436df42957524cc21e5aa7cab9336e86a1 ||
+          "$toolchain" != go1.27.3 || "$source" != https://github.com/park285/hololive-bot ]]; then
       echo "[chatbotgo-redeploy] source-built PostgreSQL image provenance mismatch" >&2
       return 1
     fi
