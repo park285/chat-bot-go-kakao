@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **distroless ca-certificates 갱신과 CA 차단 복구:** runtime base `gcr.io/distroless/static-debian13`을 `ca-certificates 20250419+deb13u1`(Debian DSA-6572-1)이 든 다이제스트로 올립니다. 2026-10-25에 배포한 `6701b8ccf` 이미지는 이전 base의 bundle을 그대로 써서, 2026-10-22 eMudhra 대응으로 차단한 두 루트(emSign ECC Root CA - G3, AAA Certificate Services)가 다시 들어 있었습니다. 새 패키지가 두 루트를 직접 제거하므로 별도 파생 단계 없이 차단이 유지됩니다.
 - **logger 닫기 오류 보고:** shared-go를 v2.16.1로 올려, 종료 단계의 log closer가 처음 실패한 lane 오류만 돌려주고 로그 파일 닫기 오류를 잃던 문제를 고칩니다. 실패한 lane 오류를 모두 종료 오류에 포함합니다.
 - **의존성:** `anthropic-sdk-go` v1.84.0·`openai-go/v3` v3.86.0·`genai` v1.76.0·`quic-go` v0.64.1과 전이 의존성을 갱신합니다. genai 자동 continuation 비활성화와 null candidate panic 복구 경로는 그대로 유지합니다.
 - **직접 API 전환 적대적 리뷰 후속 수정:** 재배포의 AI 사전 검사를 immutable 후보 이미지의 `--check-ai-providers`로 옮겨 실제 Compose 환경·secret mount·정본 worker profile을 사용합니다. 수동 dotenv 해석과 호스트 Go helper를 제거하여 유효한 주석·변수 보간 설정의 오탐 및 `--no-build`의 소스 컴파일·모듈 캐시 의존을 해소했습니다. 이미지 SSE의 기존 bare `error` 누락도 수정하여 즉시 `ErrStreamFailed`로 종료하고 이후 완료 이벤트나 EOF가 성공·no-image로 바꾸지 못하게 했습니다. 실제 CLI의 주석·보간·빈 모듈 캐시 스모크, 로컬 이미지 스트림의 정상·오류·후속 완료 대조, 전체 테스트·race와 일회용 PostgreSQL 검증을 통과했습니다.
