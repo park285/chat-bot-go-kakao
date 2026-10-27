@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -54,12 +55,12 @@ func TestAppWriterGuardMonitorReportsLoss(t *testing.T) {
 
 	key := "chatbot:writer-guard:test"
 
-	guard, err := runtimekit.AcquireValkeyWriterGuard(t.Context(), valkeyEnv.client, key, "owner-1", time.Minute)
+	guard, err := runtimekit.AcquireValkeyWriterGuard(t.Context(), valkeyEnv.client, key, "owner-1", writerGuardLossTestTTL)
 	if err != nil {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
-	defer testutil.CloseNow(t, "guard.Close", guard.Close)
+	defer testutil.CloseNow(t, "guard.Close", func() error { return guard.CloseContext(context.Background()) })
 
 	app := &App{writerGuard: guard}
 	errCh := make(chan error, 1)
@@ -69,9 +70,7 @@ func TestAppWriterGuardMonitorReportsLoss(t *testing.T) {
 		t.Fatalf("Set(%q) error = %v", key, err)
 	}
 
-	if err := guard.Renew(t.Context()); !errors.Is(err, runtimekit.ErrWriterGuardLost) {
-		t.Fatalf("Renew() error = %v, want %v", err, runtimekit.ErrWriterGuardLost)
-	}
+	awaitWriterGuardLoss(t, guard)
 
 	select {
 	case err := <-errCh:
@@ -91,20 +90,18 @@ func TestAppDependencyStatusReportsWriterGuardLoss(t *testing.T) {
 
 	key := "chatbot:writer-guard:test"
 
-	guard, err := runtimekit.AcquireValkeyWriterGuard(t.Context(), valkeyEnv.client, key, "owner-1", time.Minute)
+	guard, err := runtimekit.AcquireValkeyWriterGuard(t.Context(), valkeyEnv.client, key, "owner-1", writerGuardLossTestTTL)
 	if err != nil {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
-	defer testutil.CloseNow(t, "guard.Close", guard.Close)
+	defer testutil.CloseNow(t, "guard.Close", func() error { return guard.CloseContext(context.Background()) })
 
 	if err := valkeyEnv.client.Do(t.Context(), valkeyEnv.client.B().Set().Key(key).Value("owner-2").Build()).Error(); err != nil {
 		t.Fatalf("Set(%q) error = %v", key, err)
 	}
 
-	if err := guard.Renew(t.Context()); !errors.Is(err, runtimekit.ErrWriterGuardLost) {
-		t.Fatalf("Renew() error = %v, want %v", err, runtimekit.ErrWriterGuardLost)
-	}
+	awaitWriterGuardLoss(t, guard)
 
 	app := &App{
 		cfg:          testBootstrapConfig(t, false),
@@ -121,4 +118,21 @@ func TestAppDependencyStatusReportsWriterGuardLoss(t *testing.T) {
 
 func containsString(values []string, want string) bool {
 	return slices.Contains(values, want)
+}
+
+// writerGuardLossTestTTL은 renew loop(TTL/3 주기)가 다른 owner로 바뀐 key를 곧바로 감지하게 하는 짧은 TTL이다.
+const writerGuardLossTestTTL = 300 * time.Millisecond
+
+func awaitWriterGuardLoss(t *testing.T, guard *runtimekit.ValkeyWriterGuard) {
+	t.Helper()
+
+	select {
+	case <-guard.Lost():
+	case <-time.After(5 * time.Second):
+		t.Fatal("writer guard renew loop did not report loss")
+	}
+
+	if err := guard.Err(); !errors.Is(err, runtimekit.ErrWriterGuardLost) {
+		t.Fatalf("guard.Err() = %v, want %v", err, runtimekit.ErrWriterGuardLost)
+	}
 }

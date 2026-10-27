@@ -13,7 +13,7 @@ import (
 
 const openaicompatStructuredOutputResponse = `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{}","annotations":[]}]}],"usage":{"input_tokens":123,"input_tokens_details":{"cached_tokens":7},"output_tokens":45,"output_tokens_details":{"reasoning_tokens":11},"total_tokens":168}}`
 
-func TestCompletionAdapterPassesStructuredOutput(t *testing.T) {
+func TestStructuredPatchGeneratorSendsStrictSchemaThroughOpenAIClient(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -24,31 +24,10 @@ func TestCompletionAdapterPassesStructuredOutput(t *testing.T) {
 	defer server.Close()
 
 	client := openaicompat.NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &openaicompat.ClientOptions{Timeout: time.Second})
-	adapter := NewCompletionAdapter(client)
+	generator := newTestPatchGenerator(t, client, EmbeddedPromptRenderer{}, "gpt-test", PatchSchemaJSON)
 
-	result, err := adapter.Complete(t.Context(), CompletionRequest{
-		Model: "gpt-test",
-		Messages: []Message{
-			{Role: "system", Content: "invariants"},
-			{Role: "developer", Content: "instructions"},
-			{Role: OwnerUser, Content: "hi"},
-		},
-		StructuredOutput: &StructuredOutput{
-			Name:   "session_memory_patch",
-			Schema: []byte(`{"type":"object"}`),
-			Strict: true,
-		},
-	})
-	if err != nil {
-		t.Fatalf("Complete() error = %v", err)
-	}
-
-	if result.Text != "{}" {
-		t.Fatalf("Complete().Text = %q, want %q", result.Text, "{}")
-	}
-
-	if result.Usage.InputTokens != 123 || result.Usage.OutputTokens != 45 || result.Usage.CachedInput != 7 {
-		t.Fatalf("Complete().Usage = %#v", result.Usage)
+	if _, err := generator.GeneratePatch(t.Context(), PatchGenInput{}); err != nil {
+		t.Fatalf("GeneratePatch() error = %v", err)
 	}
 }
 

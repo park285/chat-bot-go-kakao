@@ -11,23 +11,16 @@ import (
 )
 
 type auditEntryPreview struct {
-	Action      string               `json:"action"`
-	AdminUserID string               `json:"adminUserId"`
-	CreatedAt   string               `json:"createdAt"`
-	Target      *auditTargetPreview  `json:"target,omitempty"`
-	Details     *auditDetailsPreview `json:"details,omitempty"`
+	Action      string              `json:"action"`
+	AdminUserID string              `json:"adminUserId"`
+	CreatedAt   string              `json:"createdAt"`
+	Target      *auditTargetPreview `json:"target,omitempty"`
 }
 
 type auditTargetPreview struct {
 	RoomID   string `json:"roomId,omitempty"`
 	ThreadID string `json:"threadId,omitempty"`
 	UserID   string `json:"userId,omitempty"`
-	MemoryID string `json:"memoryId,omitempty"`
-}
-
-type auditDetailsPreview struct {
-	FromScope string `json:"fromScope,omitempty"`
-	ToScope   string `json:"toScope,omitempty"`
 }
 
 func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
@@ -149,21 +142,11 @@ func sanitizeAuditEntries(entries []audit.AuditEntry) []auditEntryPreview {
 
 		var target *auditTargetPreview
 
-		if entry.RoomID != "" || entry.ThreadID != "" || entry.UserID != "" || entry.MemoryID != "" {
+		if entry.RoomID != "" || entry.ThreadID != "" || entry.UserID != "" {
 			target = &auditTargetPreview{
 				RoomID:   entry.RoomID,
 				ThreadID: entry.ThreadID,
 				UserID:   entry.UserID,
-				MemoryID: entry.MemoryID,
-			}
-		}
-
-		var details *auditDetailsPreview
-
-		if entry.FromScope != "" || entry.ToScope != "" {
-			details = &auditDetailsPreview{
-				FromScope: entry.FromScope,
-				ToScope:   entry.ToScope,
 			}
 		}
 
@@ -172,7 +155,6 @@ func sanitizeAuditEntries(entries []audit.AuditEntry) []auditEntryPreview {
 			AdminUserID: entry.AdminUserID,
 			CreatedAt:   entry.CreatedAt,
 			Target:      target,
-			Details:     details,
 		})
 	}
 

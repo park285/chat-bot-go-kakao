@@ -17,7 +17,7 @@ func RenderAuditChat(page AuditListPage) string {
 	for i := range page.Items {
 		item := &page.Items[i]
 
-		lines = append(lines, fmt.Sprintf("%d. %s %s admin=%s room=%s thread=%s user=%s memory=%s", i+1, item.CreatedAt, item.Action, item.AdminUserID, item.RoomID, item.ThreadID, item.UserID, item.MemoryID))
+		lines = append(lines, fmt.Sprintf("%d. %s %s admin=%s room=%s thread=%s user=%s", i+1, item.CreatedAt, item.Action, item.AdminUserID, item.RoomID, item.ThreadID, item.UserID))
 	}
 
 	if page.NextCursor != "" {

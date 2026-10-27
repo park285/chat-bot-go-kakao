@@ -14,7 +14,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
-// Release B의 DROP이 기동 검증을 깨지 않도록, verifier가 퇴역 예정 객체를 요구하지 않는지 확인한다.
+// migration이 퇴역 객체를 지운 뒤에도 기동 스키마 검증이 통과하는지 확인한다.
 func TestVerifyRequiredSchemaToleratesRetiredObjects(t *testing.T) {
 	t.Parallel()
 
@@ -25,18 +25,15 @@ func TestVerifyRequiredSchemaToleratesRetiredObjects(t *testing.T) {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	var retiredIndex *string
-
-	if err := db.QueryRow(t.Context(), "SELECT to_regclass('public.idx_mention_digest_claims_active_return')::text").Scan(&retiredIndex); err != nil || retiredIndex != nil {
-		t.Fatalf("retired index remains after migrations: %v, %v", retiredIndex, err)
-	}
-
-	for _, ddl := range []string{
-		"DROP INDEX idx_question_reply_outbox_retention",
-		"DROP TABLE chatbotgo_observed_rooms",
+	for _, retired := range []string{
+		"public.idx_mention_digest_claims_active_return",
+		"public.idx_question_reply_outbox_retention",
+		"public.chatbotgo_observed_rooms",
 	} {
-		if _, err := db.Exec(t.Context(), ddl); err != nil {
-			t.Fatalf("%s: %v", ddl, err)
+		var remaining *string
+
+		if err := db.QueryRow(t.Context(), "SELECT to_regclass($1)::text", retired).Scan(&remaining); err != nil || remaining != nil {
+			t.Fatalf("retired object %s remains after migrations: %v, %v", retired, remaining, err)
 		}
 	}
 

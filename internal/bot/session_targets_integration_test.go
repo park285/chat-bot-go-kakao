@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -36,7 +37,9 @@ func TestHTTPResetManagedAliasesAndActivePointerIntegration(t *testing.T) {
 			client := testutil.NewValkeyClient(t)
 			store := session.NewStore(client, time.Hour)
 
-			t.Cleanup(func() { testutil.CloseNow(t, "session store", store.Close) })
+			t.Cleanup(func() {
+				testutil.CloseNow(t, "session store", func() error { return store.CloseContext(context.Background()) })
+			})
 
 			catalog := session.NewValkeySessionCatalog(client, time.Hour)
 			metadata := session.NewPGMetadataRepo(pool)

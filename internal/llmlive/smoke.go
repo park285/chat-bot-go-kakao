@@ -289,9 +289,13 @@ func clippedVideoInput(t *testing.T, client Provider, opts Options) {
 func memoryPatch(t *testing.T, client Provider, opts Options) {
 	t.Helper()
 
-	generator := memoryv2.NewStructuredPatchGenerator(
-		memoryv2.NewCompletionAdapter(client), memoryv2.EmbeddedPromptRenderer{}, opts.Model, 2*time.Minute, memoryv2.PatchSchemaJSON,
+	generator, err := memoryv2.NewStructuredPatchGenerator(
+		client, memoryv2.EmbeddedPromptRenderer{}, opts.Model, 2*time.Minute, memoryv2.PatchSchemaJSON,
 	)
+	if err != nil {
+		t.Fatalf("NewStructuredPatchGenerator() error = %v", err)
+	}
+
 	turns := []memtypes.Turn{
 		{TurnID: 1, ExchangeID: 1, Role: memtypes.RoleUser, Content: "앞으로 답변은 항상 존댓말로 짧게 해줘. 나는 Go 백엔드 개발자야."},
 		{TurnID: 2, ExchangeID: 1, Role: memtypes.RoleAssistant, Content: "알겠습니다. 앞으로 존댓말로 짧게 답변드리겠습니다."},

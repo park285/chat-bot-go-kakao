@@ -111,13 +111,18 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) error {
 		model = defaultModel
 	}
 
-	s.memoryV2.generator = memoryv2.NewStructuredPatchGenerator(
-		memoryv2.NewCompletionAdapter(opts.PatchClient),
+	generator, err := memoryv2.NewStructuredPatchGenerator(
+		opts.PatchClient,
 		memoryv2.EmbeddedPromptRenderer{},
 		model,
 		opts.PatchTimeout,
 		memoryv2.PatchSchemaJSON,
 	)
+	if err != nil {
+		return fmt.Errorf("create memory patch generator: %w", err)
+	}
+
+	s.memoryV2.generator = generator
 
 	return nil
 }
@@ -145,14 +150,6 @@ func mapRecentTurns(turns []memtypes.Turn) []Turn {
 	}
 
 	return mapped
-}
-
-func (s *Store) appendMemoryV2(ctx context.Context, sid string, managed bool, roomID, userID, prompt, answer string, usage ai.TokenUsage, model string) error {
-	if err := s.appendMemoryV2WithKey(ctx, sid, managed, roomID, userID, prompt, answer, usage, model, ""); err != nil {
-		return fmt.Errorf("append memoryv2: %w", err)
-	}
-
-	return nil
 }
 
 func (s *Store) appendMemoryV2WithKey(ctx context.Context, sid string, managed bool, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {

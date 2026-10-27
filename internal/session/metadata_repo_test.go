@@ -71,58 +71,6 @@ func TestPGMetadataRepoResolveThreadUsesExactConversationScope(t *testing.T) {
 	}
 }
 
-// summary 열은 더 이상 읽지 않지만 DROP 전까지 직전 binary가 NULL을 string으로 scan하지 않도록
-// 새 행은 빈 문자열로 기록하고, 충돌 갱신은 기존 값을 그대로 둔다.
-func TestPGMetadataRepoUpsertKeepsLegacySummaryNonNull(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
-	ctx := t.Context()
-
-	stamp := time.Now().UTC().Format("20060102150405.000000000")
-	roomID := "room-summary-" + stamp
-	userID := "user-summary"
-	cleanupCtx := context.WithoutCancel(ctx)
-
-	t.Cleanup(func() {
-		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, roomID, userID)
-	})
-
-	meta := SessionMetadata{SessionID: "sid-summary-" + stamp, RoomID: roomID, UserID: userID, Seq: 1}
-	if err := repo.Upsert(ctx, &meta); err != nil {
-		t.Fatalf("Upsert(insert) error = %v", err)
-	}
-
-	if got := readLegacySummary(t, pool, meta.SessionID); got == nil || *got != "" {
-		t.Fatalf("inserted summary = %v, want non-null empty string", got)
-	}
-
-	if _, err := pool.Exec(ctx, `UPDATE session_metadata SET summary = 'legacy' WHERE session_id = $1`, meta.SessionID); err != nil {
-		t.Fatalf("seed legacy summary: %v", err)
-	}
-
-	meta.TurnCount = 2
-	meta.UpdatedAt = time.Now().UTC()
-
-	if err := repo.Upsert(ctx, &meta); err != nil {
-		t.Fatalf("Upsert(conflict) error = %v", err)
-	}
-
-	if got := readLegacySummary(t, pool, meta.SessionID); got == nil || *got != "legacy" {
-		t.Fatalf("summary after conflict upsert = %v, want preserved legacy value", got)
-	}
-}
-
-func readLegacySummary(t *testing.T, pool *pgxpool.Pool, sessionID string) *string {
-	t.Helper()
-
-	var summary *string
-
-	if err := pool.QueryRow(t.Context(), `SELECT summary FROM session_metadata WHERE session_id = $1`, sessionID).Scan(&summary); err != nil {
-		t.Fatalf("read legacy summary: %v", err)
-	}
-
-	return summary
-}
-
 func TestPGMetadataRepo_GetBySessionIDs_EmptySlice(t *testing.T) {
 	t.Parallel()
 

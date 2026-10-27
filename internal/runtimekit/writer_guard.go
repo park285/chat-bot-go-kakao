@@ -99,21 +99,6 @@ func AcquireValkeyWriterGuard(ctx context.Context, client valkey.Client, key, to
 	return guard, nil
 }
 
-func (g *ValkeyWriterGuard) Renew(ctx context.Context) error {
-	if g == nil || g.client == nil {
-		return nil
-	}
-
-	err := g.renew(ctx)
-	if err != nil {
-		g.recordLoss(err)
-
-		return fmt.Errorf("renew valkey writer guard: %w", err)
-	}
-
-	return nil
-}
-
 func (g *ValkeyWriterGuard) Err() error {
 	if g == nil {
 		return nil
@@ -139,14 +124,6 @@ func (g *ValkeyWriterGuard) Done() <-chan struct{} {
 	}
 
 	return g.done
-}
-
-func (g *ValkeyWriterGuard) Close() error {
-	if err := g.CloseContext(context.Background()); err != nil {
-		return fmt.Errorf("close valkey writer guard: %w", err)
-	}
-
-	return nil
 }
 
 func (g *ValkeyWriterGuard) CloseContext(ctx context.Context) error {

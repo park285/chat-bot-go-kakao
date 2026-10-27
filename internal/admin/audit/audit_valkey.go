@@ -42,10 +42,7 @@ func (l *ValkeyAuditLog) Append(ctx context.Context, entry *AuditEntry) error {
 	entry.RoomID = strings.TrimSpace(entry.RoomID)
 	entry.ThreadID = strings.TrimSpace(entry.ThreadID)
 	entry.UserID = strings.TrimSpace(entry.UserID)
-	entry.MemoryID = strings.TrimSpace(entry.MemoryID)
-	entry.FromScope = strings.TrimSpace(entry.FromScope)
 
-	entry.ToScope = strings.TrimSpace(entry.ToScope)
 	if entry.CreatedAt == "" {
 		entry.CreatedAt = time.Now().UTC().Format(time.RFC3339)
 	}

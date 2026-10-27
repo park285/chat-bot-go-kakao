@@ -3,6 +3,7 @@ package runtimekit
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,7 +25,7 @@ func TestValkeyWriterGuardAcquireFailsWhenHeld(t *testing.T) {
 		t.Fatalf("AcquireValkeyWriterGuard(first) error = %v", err)
 	}
 
-	defer testutil.CloseNow(t, "guard.Close", guard.Close)
+	defer testutil.CloseNow(t, "guard.Close", func() error { return guard.CloseContext(context.Background()) })
 
 	if _, err := AcquireValkeyWriterGuard(t.Context(), client, "chatbot:writer-guard:test", "owner-2", time.Minute); !errors.Is(err, ErrWriterGuardHeld) {
 		t.Fatalf("AcquireValkeyWriterGuard(second) error = %v, want %v", err, ErrWriterGuardHeld)
@@ -44,7 +45,7 @@ func TestValkeyWriterGuardCloseReleasesOwnedKey(t *testing.T) {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
-	if err := guard.Close(); err != nil {
+	if err := guard.CloseContext(context.Background()); err != nil {
 		t.Fatalf("Close() error = %v", err)
 	}
 
@@ -68,9 +69,9 @@ func TestValkeyWriterGuardRenewExtendsTTL(t *testing.T) {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
-	defer testutil.CloseNow(t, "guard.Close", guard.Close)
+	defer testutil.CloseNow(t, "guard.Close", func() error { return guard.CloseContext(context.Background()) })
 
-	if renewErr := guard.Renew(t.Context()); renewErr != nil {
+	if renewErr := guard.renewNow(t.Context()); renewErr != nil {
 		t.Fatalf("Renew() error = %v", renewErr)
 	}
 
@@ -97,13 +98,13 @@ func TestValkeyWriterGuardRecordsRenewLoss(t *testing.T) {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
-	defer testutil.CloseNow(t, "guard.Close", guard.Close)
+	defer testutil.CloseNow(t, "guard.Close", func() error { return guard.CloseContext(context.Background()) })
 
 	if err := client.Do(t.Context(), client.B().Set().Key(key).Value("owner-2").Build()).Error(); err != nil {
 		t.Fatalf("Set(%q) error = %v", key, err)
 	}
 
-	if err := guard.Renew(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
+	if err := guard.renewNow(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
 		t.Fatalf("Renew() error = %v, want %v", err, ErrWriterGuardLost)
 	}
 
@@ -134,7 +135,7 @@ func TestValkeyWriterGuardRenewRetriesTransientFailure(t *testing.T) {
 		return nil
 	}
 
-	if err := guard.Renew(t.Context()); err != nil {
+	if err := guard.renewNow(t.Context()); err != nil {
 		t.Fatalf("Renew() error = %v", err)
 	}
 
@@ -183,7 +184,7 @@ func TestValkeyWriterGuardRenewPersistentFailureLosesWithinLeaseTTL(t *testing.T
 		return persistentErr
 	}
 
-	if err := guard.Renew(t.Context()); !errors.Is(err, persistentErr) {
+	if err := guard.renewNow(t.Context()); !errors.Is(err, persistentErr) {
 		t.Fatalf("Renew() error = %v, want %v", err, persistentErr)
 	}
 
@@ -216,7 +217,7 @@ func TestValkeyWriterGuardRenewOwnerMismatchLosesWithoutRetry(t *testing.T) {
 		return ErrWriterGuardLost
 	}
 
-	if err := guard.Renew(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
+	if err := guard.renewNow(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
 		t.Fatalf("Renew() error = %v, want %v", err, ErrWriterGuardLost)
 	}
 
@@ -250,7 +251,7 @@ func TestValkeyWriterGuardRenewExpiredLeaseDoesNotAttemptCAS(t *testing.T) {
 		return nil
 	}
 
-	if err := guard.Renew(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
+	if err := guard.renewNow(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
 		t.Fatalf("Renew() error = %v, want %v", err, ErrWriterGuardLost)
 	}
 
@@ -279,7 +280,7 @@ func TestValkeyWriterGuardRenewSuccessAfterLeaseExpiryIsLost(t *testing.T) {
 		return nil
 	}
 
-	if err := guard.Renew(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
+	if err := guard.renewNow(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
 		t.Fatalf("Renew() error = %v, want %v", err, ErrWriterGuardLost)
 	}
 
@@ -317,7 +318,7 @@ func TestValkeyWriterGuardRenewDoesNotRetryWithoutDelayBudget(t *testing.T) {
 		return persistentErr
 	}
 
-	if err := guard.Renew(t.Context()); !errors.Is(err, persistentErr) {
+	if err := guard.renewNow(t.Context()); !errors.Is(err, persistentErr) {
 		t.Fatalf("Renew() error = %v, want %v", err, persistentErr)
 	}
 
@@ -397,4 +398,15 @@ func newWriterGuardTestClient(t *testing.T) (valkey.Client, func()) {
 		client.Close()
 		server.Close()
 	}
+}
+
+// renewNow는 renew loop의 한 회차를 즉시 실행해 갱신·상실 의미를 테스트에서 직접 구동한다.
+func (g *ValkeyWriterGuard) renewNow(ctx context.Context) error {
+	if err := g.renew(ctx); err != nil {
+		g.recordLoss(err)
+
+		return fmt.Errorf("renew valkey writer guard: %w", err)
+	}
+
+	return nil
 }

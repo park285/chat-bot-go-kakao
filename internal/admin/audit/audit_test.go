@@ -320,7 +320,7 @@ func TestValkeyAuditLogListUsesCursorForNextPage(t *testing.T) {
 		if appendErr := log.Append(ctx, &AuditEntry{
 			Action:      auditActionMemoryDelete,
 			AdminUserID: testAdminID,
-			MemoryID:    fmt.Sprintf("m%d", i),
+			UserID:      fmt.Sprintf("user-%d", i),
 			CreatedAt:   now.Add(time.Duration(i) * time.Minute).Format(time.RFC3339),
 		}); appendErr != nil {
 			t.Fatalf("Append(%d) error = %v", i, appendErr)
@@ -345,8 +345,8 @@ func TestValkeyAuditLogListUsesCursorForNextPage(t *testing.T) {
 		t.Fatalf("len(secondPage.Items) = %d, want %d", got, want)
 	}
 
-	if got, want := secondPage.Items[0].MemoryID, "m1"; got != want {
-		t.Fatalf("secondPage.Items[0].MemoryID = %q, want %q", got, want)
+	if got, want := secondPage.Items[0].UserID, "user-1"; got != want {
+		t.Fatalf("secondPage.Items[0].UserID = %q, want %q", got, want)
 	}
 
 	if got, want := secondPage.TotalCount, 3; got != want {

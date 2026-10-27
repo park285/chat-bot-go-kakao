@@ -49,13 +49,8 @@ func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (Sess
 		return Session{}, fmt.Errorf("load session client: %w", errStoreUnavailable)
 	}
 
-	client, err := s.clientOrError()
-	if err != nil {
+	if _, err := s.clientOrError(); err != nil {
 		return Session{}, fmt.Errorf("load session client: %w", err)
-	}
-
-	if client == nil {
-		return Session{}, nil
 	}
 
 	session, err := s.loadMemoryV2(ctx, sessionScopeID(roomID, threadID, userID))
@@ -85,13 +80,8 @@ func (s *Store) appendTurnPair(ctx context.Context, roomID, threadID, userID, pr
 		return fmt.Errorf("append turn pair client: %w", errStoreUnavailable)
 	}
 
-	client, err := s.clientOrError()
-	if err != nil {
+	if _, err := s.clientOrError(); err != nil {
 		return fmt.Errorf("append turn pair client: %w", err)
-	}
-
-	if client == nil {
-		return nil
 	}
 
 	if err := s.appendMemoryV2WithKey(ctx, sessionScopeID(roomID, threadID, userID), false, roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
@@ -120,13 +110,8 @@ func (s *Store) appendTurnPairManaged(ctx context.Context, sessionID, roomID, us
 		return fmt.Errorf("append managed turn pair client: %w", errStoreUnavailable)
 	}
 
-	client, err := s.clientOrError()
-	if err != nil {
+	if _, err := s.clientOrError(); err != nil {
 		return fmt.Errorf("append managed turn pair client: %w", err)
-	}
-
-	if client == nil {
-		return nil
 	}
 
 	if err := s.appendMemoryV2WithKey(ctx, sessionScopeID(sessionID, "", ""), true, roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
@@ -141,13 +126,8 @@ func (s *Store) Reset(ctx context.Context, roomID, threadID, userID string) erro
 		return fmt.Errorf("reset session client: %w", errStoreUnavailable)
 	}
 
-	client, err := s.clientOrError()
-	if err != nil {
+	if _, err := s.clientOrError(); err != nil {
 		return fmt.Errorf("reset session client: %w", err)
-	}
-
-	if client == nil {
-		return nil
 	}
 
 	if err := s.memoryV2.repo.DeleteSessionBundle(ctx, sessionScopeID(roomID, threadID, userID)); err != nil {
@@ -176,14 +156,6 @@ func (s *Store) CloseContext(ctx context.Context) error {
 
 	if err := pool.CloseContext(ctx); err != nil {
 		return fmt.Errorf("close memoryv2 compaction pool: %w", err)
-	}
-
-	return nil
-}
-
-func (s *Store) Close() error {
-	if err := s.CloseContext(context.Background()); err != nil {
-		return fmt.Errorf("close session store: %w", err)
 	}
 
 	return nil

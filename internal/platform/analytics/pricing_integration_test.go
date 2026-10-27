@@ -111,9 +111,9 @@ func seedOpenAIPricingObservations(t *testing.T, repo *Repository, now time.Time
 		historical                 bool
 	}{
 		{testLunaModel, testOpenAIProvider, testGenerationOperation, Usage{Reported: true, Input: 1000, CachedInput: 200, CacheWrite: 300, Output: 100, ReasoningOutput: 70}, 0, true},
-		{testLunaModel, testOpenAIProvider, "generation_stream", Usage{Reported: true, Input: 272001, CachedInput: 200, Output: 100}, 2, true},
+		{testLunaModel, testOpenAIProvider, testGenerationOperation, Usage{Reported: true, Input: 272001, CachedInput: 200, Output: 100}, 2, true},
 		{testSolModel, testOpenAIProvider, testGenerationOperation, Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100}, 0, false},
-		{testSolModel, testOpenAIProvider, "generation_stream", Usage{Reported: true, Input: 272001, CachedInput: 200, Output: 100}, 1, true},
+		{testSolModel, testOpenAIProvider, testGenerationOperation, Usage{Reported: true, Input: 272001, CachedInput: 200, Output: 100}, 1, true},
 		{testLunaModel, testOpenAIProvider, testGenerationOperation, Usage{}, 0, true},
 		{testLunaModel, "openai_compatible", testGenerationOperation, Usage{Reported: true, Input: 1000}, 0, true},
 		{testLunaModel, testOpenAIProvider, "image_generation", Usage{Reported: true, Input: 1000}, 0, true},

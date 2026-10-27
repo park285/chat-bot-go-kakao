@@ -21,8 +21,7 @@ WITH prices AS (
         AND (p.until IS NULL OR o.started_at < p.until)
         AND o.estimated_cost_nanousd IS NULL AND o.price_version = 'unpriced'
         AND o.usage_reported AND o.cache_write_tokens <= o.input_tokens - o.cached_input_tokens
-        -- generation_stream은 생성 경로 통일 전 행이며 30일 보존 동안 계속 집계합니다.
-        AND o.operation IN ('generation', 'generation_stream', 'grounding', 'context_memory')
+        AND o.operation IN ('generation', 'grounding', 'context_memory')
     LEFT JOIN LATERAL (
         SELECT ((o.input_tokens - o.cached_input_tokens - o.cache_write_tokens)::numeric * p.input
                 + o.cached_input_tokens::numeric * p.cached_input

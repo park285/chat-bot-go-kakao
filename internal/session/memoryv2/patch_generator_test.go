@@ -2,12 +2,16 @@ package memoryv2
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
@@ -22,12 +26,14 @@ func (stubPromptRenderer) Render(_ string, data map[string]string) (string, erro
 }
 
 type stubCompletionClient struct {
-	req    CompletionRequest
-	result *CompletionResult
+	req    *ai.CompletionRequest
+	ctx    context.Context
+	result *ai.CompletionResult
 }
 
-func (c *stubCompletionClient) Complete(_ context.Context, req CompletionRequest) (CompletionResult, error) {
+func (c *stubCompletionClient) Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error) {
 	c.req = req
+	c.ctx = ctx
 	if c.result != nil {
 		return *c.result, nil
 	}
@@ -38,10 +44,10 @@ func (c *stubCompletionClient) Complete(_ context.Context, req CompletionRequest
 		SegmentSummary:     "segment summary",
 	})
 	if err != nil {
-		return CompletionResult{}, fmt.Errorf("marshal patch stub: %w", err)
+		return ai.CompletionResult{}, fmt.Errorf("marshal patch stub: %w", err)
 	}
 
-	return CompletionResult{Text: string(raw)}, nil
+	return ai.CompletionResult{Text: string(raw)}, nil
 }
 
 type protectedPromptRenderer struct {
@@ -64,13 +70,7 @@ func TestStructuredPatchGeneratorGeneratePatchBuildsStructuredOutputRequest(t *t
 	t.Parallel()
 
 	client := &stubCompletionClient{}
-	generator := &StructuredPatchGenerator{
-		client:  client,
-		prompts: stubPromptRenderer{},
-		model:   "gpt-5.4-nano",
-		timeout: time.Second,
-		schema:  PatchSchemaJSON,
-	}
+	generator := newTestPatchGenerator(t, client, stubPromptRenderer{}, "gpt-5.4-nano", PatchSchemaJSON)
 
 	input := PatchGenInput{
 		ExistingState: memtypes.CanonicalState{
@@ -95,12 +95,15 @@ func TestStructuredPatchGeneratorGeneratePatchBuildsStructuredOutputRequest(t *t
 		t.Fatalf("CompletionRequest = %#v", client.req)
 	}
 
-	if client.req.StructuredOutput == nil || !client.req.StructuredOutput.Strict {
-		t.Fatalf("StructuredOutput = %#v, want strict structured output", client.req.StructuredOutput)
+	format := client.req.ResponseFormat
+	if format == nil || !format.Strict || format.Name != "session_memory_patch" {
+		t.Fatalf("ResponseFormat = %#v, want strict session_memory_patch format", format)
 	}
 
-	if string(client.req.StructuredOutput.Schema) != string(PatchSchemaJSON) {
-		t.Fatalf("StructuredOutput.Schema = %q, want embedded schema", string(client.req.StructuredOutput.Schema))
+	assertPatchSchema(t, format.Schema)
+
+	if got := analytics.Operation(client.ctx, ""); got != "context_memory" {
+		t.Fatalf("analytics operation = %q, want context_memory", got)
 	}
 
 	if len(client.req.Messages) != 3 || client.req.Messages[0].Role != "system" || client.req.Messages[1].Role != "developer" || client.req.Messages[2].Role != OwnerUser {
@@ -121,7 +124,7 @@ func TestStructuredPatchGeneratorKeepsSnapshotsAndTurnsInUserLayer(t *testing.T)
 	)
 
 	client := &stubCompletionClient{}
-	generator := NewStructuredPatchGenerator(client, EmbeddedPromptRenderer{}, "gpt-5.4-nano", time.Second, PatchSchemaJSON)
+	generator := newTestPatchGenerator(t, client, EmbeddedPromptRenderer{}, "gpt-5.4-nano", PatchSchemaJSON)
 	state := memtypes.CanonicalState{Facts: []memtypes.Item{{ID: testFactID, Text: snapshotSentinel}}}
 
 	_, err := generator.GeneratePatch(t.Context(), PatchGenInput{
@@ -165,7 +168,7 @@ func TestStructuredPatchGeneratorUsesSupportedLowReasoningEffort(t *testing.T) {
 			t.Parallel()
 
 			client := &stubCompletionClient{}
-			generator := NewStructuredPatchGenerator(client, EmbeddedPromptRenderer{}, model, time.Second, PatchSchemaJSON)
+			generator := newTestPatchGenerator(t, client, EmbeddedPromptRenderer{}, model, PatchSchemaJSON)
 
 			if _, err := generator.GeneratePatch(t.Context(), PatchGenInput{}); err != nil {
 				t.Fatalf("GeneratePatch() error = %v", err)
@@ -184,7 +187,7 @@ func TestStructuredPatchGeneratorGeneratePatchDefensivelyCopiesSchema(t *testing
 	client := &stubCompletionClient{}
 
 	schema := append([]byte(nil), PatchSchemaJSON...)
-	generator := NewStructuredPatchGenerator(client, stubPromptRenderer{}, "gpt-5.4-nano", time.Second, schema)
+	generator := newTestPatchGenerator(t, client, stubPromptRenderer{}, "gpt-5.4-nano", schema)
 
 	copy(schema, `{"type":"broken"}`)
 
@@ -193,17 +196,15 @@ func TestStructuredPatchGeneratorGeneratePatchDefensivelyCopiesSchema(t *testing
 		t.Fatalf("GeneratePatch() error = %v", err)
 	}
 
-	if string(client.req.StructuredOutput.Schema) != string(PatchSchemaJSON) {
-		t.Fatalf("StructuredOutput.Schema = %q, want defensive copy of embedded schema", string(client.req.StructuredOutput.Schema))
-	}
+	assertPatchSchema(t, client.req.ResponseFormat.Schema)
 }
 
 func TestStructuredPatchGeneratorRejectsProtectedInstructionOutput(t *testing.T) {
 	t.Parallel()
 
 	protected := strings.Repeat("canonical compaction instruction token ", 12)
-	client := &stubCompletionClient{result: &CompletionResult{Text: protected}}
-	generator := NewStructuredPatchGenerator(client, protectedPromptRenderer{protected: protected}, "gpt-5.4-nano", time.Second, PatchSchemaJSON)
+	client := &stubCompletionClient{result: &ai.CompletionResult{Text: protected}}
+	generator := newTestPatchGenerator(t, client, protectedPromptRenderer{protected: protected}, "gpt-5.4-nano", PatchSchemaJSON)
 
 	_, err := generator.GeneratePatch(t.Context(), PatchGenInput{})
 	if err == nil {
@@ -237,5 +238,38 @@ func TestBuildExistingIndexUsesNormalizedKeys(t *testing.T) {
 
 	if len(index.OpenItems) != 1 || index.OpenItems[0].Key != "assistant|smoke test 추가" {
 		t.Fatalf("OpenItems index = %#v", index.OpenItems)
+	}
+}
+
+func newTestPatchGenerator(t *testing.T, client ProviderCompletionClient, prompts PromptRenderer, model string, schema jsontext.Value) *StructuredPatchGenerator {
+	t.Helper()
+
+	generator, err := NewStructuredPatchGenerator(client, prompts, model, time.Second, schema)
+	if err != nil {
+		t.Fatalf("NewStructuredPatchGenerator() error = %v", err)
+	}
+
+	return generator
+}
+
+// assertPatchSchema는 요청 schema가 내장 patch schema를 decode한 값과 같은지 확인한다.
+func assertPatchSchema(t *testing.T, got map[string]any) {
+	t.Helper()
+
+	want := map[string]any{}
+	if err := jsonv2.Unmarshal(PatchSchemaJSON, &want); err != nil {
+		t.Fatalf("decode embedded schema: %v", err)
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("request schema differs from embedded patch schema")
+	}
+}
+
+func TestNewStructuredPatchGeneratorRejectsInvalidSchema(t *testing.T) {
+	t.Parallel()
+
+	if _, err := NewStructuredPatchGenerator(&stubCompletionClient{}, stubPromptRenderer{}, "gpt-5.4-nano", time.Second, jsontext.Value(`[]`)); err == nil {
+		t.Fatal("NewStructuredPatchGenerator() error = nil, want schema decode failure")
 	}
 }

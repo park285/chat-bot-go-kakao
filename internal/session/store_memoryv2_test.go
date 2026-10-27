@@ -107,12 +107,12 @@ func TestAppendMemoryV2StoresCompletionModel(t *testing.T) {
 
 	sid := sessionScopeID("room", "thread", "user")
 
-	err := store.appendMemoryV2(t.Context(), sid, true, "room", "user", "질문", "답변", ai.TokenUsage{
+	err := store.appendMemoryV2WithKey(t.Context(), sid, true, "room", "user", "질문", "답변", ai.TokenUsage{
 		InputTokens:  1234,
 		OutputTokens: 56,
-	}, "gpt-5.4")
+	}, "gpt-5.4", "append-usage")
 	if err != nil {
-		t.Fatalf("appendMemoryV2() error = %v", err)
+		t.Fatalf("appendMemoryV2WithKey() error = %v", err)
 	}
 
 	snapshot, err := store.memoryV2.repo.Load(t.Context(), sid)
@@ -217,19 +217,19 @@ func TestAppendMemoryV2SchedulesCompactionAsynchronously(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		done <- store.appendMemoryV2(t.Context(), sid, true, "room", "user", "질문", "답변", ai.TokenUsage{
+		done <- store.appendMemoryV2WithKey(t.Context(), sid, true, "room", "user", "질문", "답변", ai.TokenUsage{
 			InputTokens:  13000,
 			OutputTokens: 300,
-		}, unknownMemoryV2TestModel)
+		}, unknownMemoryV2TestModel, "append-async")
 	}()
 
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Fatalf("appendMemoryV2() error = %v", err)
+			t.Fatalf("appendMemoryV2WithKey() error = %v", err)
 		}
 	case <-time.After(150 * time.Millisecond):
-		t.Fatal("appendMemoryV2() did not return before compaction finished")
+		t.Fatal("appendMemoryV2WithKey() did not return before compaction finished")
 	}
 
 	select {
@@ -417,11 +417,11 @@ func seedMemoryV2ExchangeWithContent(t *testing.T, store *Store, sid, prompt, an
 func appendMemoryV2ForCompactionTest(t *testing.T, store *Store, sid, prompt, answer string) {
 	t.Helper()
 
-	if err := store.appendMemoryV2(t.Context(), sid, true, "room", "user", prompt, answer, ai.TokenUsage{
+	if err := store.appendMemoryV2WithKey(t.Context(), sid, true, "room", "user", prompt, answer, ai.TokenUsage{
 		InputTokens:  13000,
 		OutputTokens: 300,
-	}, unknownMemoryV2TestModel); err != nil {
-		t.Fatalf("appendMemoryV2(%s) error = %v", prompt, err)
+	}, unknownMemoryV2TestModel, "compaction:"+sid+":"+prompt); err != nil {
+		t.Fatalf("appendMemoryV2WithKey(%s) error = %v", prompt, err)
 	}
 }
 

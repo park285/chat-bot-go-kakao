@@ -3,7 +3,6 @@ admin_ai_observations kind=r persistence=p options= toast_options=
 ai_usage_ledger kind=r persistence=p options= toast_options=
 chat_summary_cursors kind=r persistence=p options= toast_options=
 chatbot_webhook_inbox_metadata kind=r persistence=p options= toast_options=
-chatbotgo_observed_rooms kind=r persistence=p options= toast_options=
 draw_operations kind=r persistence=p options= toast_options=
 image_quota_usage kind=r persistence=p options=autovacuum_analyze_scale_factor=0.05,autovacuum_analyze_threshold=50,autovacuum_vacuum_scale_factor=0.05,autovacuum_vacuum_threshold=50 toast_options=
 iris_webhook_inbox kind=r persistence=p options= toast_options=
@@ -59,8 +58,6 @@ chatbot_webhook_inbox_metadata.retry_scheduled boolean NOT NULL DEFAULT false
 chatbot_webhook_inbox_metadata.resolved_at timestamp with time zone
 chatbot_webhook_inbox_metadata.resolved_by text
 chatbot_webhook_inbox_metadata.resolution_disposition text
-chatbotgo_observed_rooms.room_id text NOT NULL
-chatbotgo_observed_rooms.first_seen_at timestamp with time zone NOT NULL DEFAULT now()
 draw_operations.message_id text NOT NULL
 draw_operations.room_id text NOT NULL
 draw_operations.user_id text NOT NULL
@@ -180,7 +177,6 @@ session_metadata.user_id text NOT NULL
 session_metadata.thread_id text NOT NULL DEFAULT ''::text
 session_metadata.seq integer NOT NULL
 session_metadata.preview text
-session_metadata.summary text
 session_metadata.turn_count integer NOT NULL DEFAULT 0
 session_metadata.pinned boolean NOT NULL DEFAULT false
 session_metadata.model text NOT NULL DEFAULT ''::text
@@ -231,7 +227,6 @@ chat_summary_cursors.chat_summary_cursors_pkey PRIMARY KEY (room_id, user_id, th
 chatbot_webhook_inbox_metadata.chatbot_inbox_resolution_consistent CHECK ((((resolved_at IS NULL) AND (resolved_by IS NULL) AND (resolution_disposition IS NULL)) OR ((resolved_at IS NOT NULL) AND (resolved_by IS NOT NULL) AND (resolution_disposition IS NOT NULL) AND (resolved_by = btrim(resolved_by, ' \t\n\r\f\v'::text)) AND ((length(resolved_by) >= 1) AND (length(resolved_by) <= 128)) AND (resolution_disposition = 'closed_without_replay'::text))))
 chatbot_webhook_inbox_metadata.chatbot_webhook_inbox_metadata_inbox_id_fkey FOREIGN KEY (inbox_id) REFERENCES iris_webhook_inbox(id) ON DELETE CASCADE
 chatbot_webhook_inbox_metadata.chatbot_webhook_inbox_metadata_pkey PRIMARY KEY (inbox_id)
-chatbotgo_observed_rooms.chatbotgo_observed_rooms_pkey PRIMARY KEY (room_id)
 draw_operations.draw_operations_check CHECK (((state = ANY (ARRAY['reserved'::text, 'provider_started'::text])) = (terminal_at IS NULL)))
 draw_operations.draw_operations_claim_token_check CHECK ((claim_token <> ''::text))
 draw_operations.draw_operations_message_id_check CHECK ((message_id <> ''::text))
@@ -324,7 +319,6 @@ ai_usage_ledger.idx_ai_usage_ledger_user_date :: CREATE INDEX idx_ai_usage_ledge
 chat_summary_cursors.chat_summary_cursors_pkey :: CREATE UNIQUE INDEX chat_summary_cursors_pkey ON public.chat_summary_cursors USING btree (room_id, user_id, thread_id)
 chatbot_webhook_inbox_metadata.chatbot_webhook_inbox_metadata_pkey :: CREATE UNIQUE INDEX chatbot_webhook_inbox_metadata_pkey ON public.chatbot_webhook_inbox_metadata USING btree (inbox_id)
 chatbot_webhook_inbox_metadata.idx_chatbot_inbox_retry :: CREATE INDEX idx_chatbot_inbox_retry ON public.chatbot_webhook_inbox_metadata USING btree (inbox_id) WHERE retry_scheduled
-chatbotgo_observed_rooms.chatbotgo_observed_rooms_pkey :: CREATE UNIQUE INDEX chatbotgo_observed_rooms_pkey ON public.chatbotgo_observed_rooms USING btree (room_id)
 draw_operations.draw_operations_expired :: CREATE INDEX draw_operations_expired ON public.draw_operations USING btree (claim_expires_at) WHERE (state = ANY (ARRAY['reserved'::text, 'provider_started'::text]))
 draw_operations.draw_operations_pkey :: CREATE UNIQUE INDEX draw_operations_pkey ON public.draw_operations USING btree (message_id)
 draw_operations.draw_operations_terminal :: CREATE INDEX draw_operations_terminal ON public.draw_operations USING btree (terminal_at) WHERE (state = ANY (ARRAY['handoff_completed'::text, 'failed'::text, 'released'::text]))
@@ -355,7 +349,6 @@ nickname_projection_events.nickname_projection_events_pkey :: CREATE UNIQUE INDE
 nickname_projection_negative_queries.nickname_projection_negative_queries_pkey :: CREATE UNIQUE INDEX nickname_projection_negative_queries_pkey ON public.nickname_projection_negative_queries USING btree (room_id, query)
 nickname_projection_sync_state.nickname_projection_sync_state_pkey :: CREATE UNIQUE INDEX nickname_projection_sync_state_pkey ON public.nickname_projection_sync_state USING btree (room_id)
 question_reply_outbox.idx_question_reply_outbox_active_retention :: CREATE INDEX idx_question_reply_outbox_active_retention ON public.question_reply_outbox USING btree (created_at, canonical_message_id) WHERE (state = ANY (ARRAY['staged'::text, 'delivered'::text]))
-question_reply_outbox.idx_question_reply_outbox_retention :: CREATE INDEX idx_question_reply_outbox_retention ON public.question_reply_outbox USING btree (created_at, canonical_message_id)
 question_reply_outbox.idx_question_reply_outbox_terminal_retention :: CREATE INDEX idx_question_reply_outbox_terminal_retention ON public.question_reply_outbox USING btree (terminal_at, canonical_message_id) WHERE (terminal_at IS NOT NULL)
 question_reply_outbox.question_reply_outbox_pkey :: CREATE UNIQUE INDEX question_reply_outbox_pkey ON public.question_reply_outbox USING btree (canonical_message_id)
 schema_migrations.schema_migrations_pkey :: CREATE UNIQUE INDEX schema_migrations_pkey ON public.schema_migrations USING btree (filename)

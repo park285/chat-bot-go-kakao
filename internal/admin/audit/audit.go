@@ -26,9 +26,6 @@ type AuditEntry struct {
 	RoomID      string `json:"roomId,omitempty"`
 	ThreadID    string `json:"threadId,omitempty"`
 	UserID      string `json:"userId,omitempty"`
-	MemoryID    string `json:"memoryId,omitempty"`
-	FromScope   string `json:"fromScope,omitempty"`
-	ToScope     string `json:"toScope,omitempty"`
 	CreatedAt   string `json:"createdAt"`
 }
 

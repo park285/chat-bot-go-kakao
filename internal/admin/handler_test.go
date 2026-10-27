@@ -320,10 +320,7 @@ func TestHandlerSessionResetRejectsTooLargeRequest(t *testing.T) {
 	}
 }
 
-const (
-	testRoomID    = "room-1"
-	testUserScope = "user::user-1"
-)
+const testRoomID = "room-1"
 
 func TestHandlerAuditList(t *testing.T) {
 	t.Parallel()
@@ -331,8 +328,8 @@ func TestHandlerAuditList(t *testing.T) {
 	auditLog := &fakeAuditLog{
 		entries: []audit.AuditEntry{
 			{Action: "session_reset", AdminUserID: testAdminID, CreatedAt: "2026-03-13T01:00:00Z"},
-			{Action: "memory_migrate_scope", AdminUserID: testAdminID, RoomID: testRoomID, UserID: "user-1", FromScope: "room-1::user-1", ToScope: testUserScope, CreatedAt: "2026-03-13T01:01:00Z"},
-			{Action: "memory_delete", AdminUserID: testAdminID, MemoryID: "m1", CreatedAt: "2026-03-13T01:02:00Z"},
+			{Action: "session_reset", AdminUserID: testAdminID, RoomID: testRoomID, ThreadID: "thread-1", UserID: "user-1", CreatedAt: "2026-03-13T01:01:00Z"},
+			{Action: "session_reset", AdminUserID: testAdminID, UserID: "user-2", CreatedAt: "2026-03-13T01:02:00Z"},
 		},
 	}
 	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, auditLog)
@@ -360,9 +357,8 @@ func TestHandlerAuditList(t *testing.T) {
 		`"since":"2026-03-13T01:01:00Z"`,
 		`"adminUserId":"admin-1"`,
 		`"adminRole":"admin"`,
-		`"action":"memory_migrate_scope"`,
-		`"target":{"roomId":"room-1","userId":"user-1"}`,
-		`"details":{"fromScope":"room-1::user-1","toScope":"user::user-1"}`,
+		`"action":"session_reset"`,
+		`"target":{"roomId":"room-1","threadId":"thread-1","userId":"user-1"}`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %q:\n%s", want, body)
@@ -376,8 +372,8 @@ func TestHandlerAuditListWithCursor(t *testing.T) {
 	auditLog := &fakeAuditLog{
 		entries: []audit.AuditEntry{
 			{Action: "session_reset", AdminUserID: testAdminID, CreatedAt: "2026-03-13T01:00:00Z"},
-			{Action: "memory_migrate_scope", AdminUserID: testAdminID, RoomID: testRoomID, UserID: "user-1", FromScope: "room-1::user-1", ToScope: testUserScope, CreatedAt: "2026-03-13T01:01:00Z"},
-			{Action: "memory_delete", AdminUserID: testAdminID, MemoryID: "m1", CreatedAt: "2026-03-13T01:02:00Z"},
+			{Action: "session_reset", AdminUserID: testAdminID, RoomID: testRoomID, ThreadID: "thread-1", UserID: "user-1", CreatedAt: "2026-03-13T01:01:00Z"},
+			{Action: "session_reset", AdminUserID: testAdminID, UserID: "user-2", CreatedAt: "2026-03-13T01:02:00Z"},
 		},
 	}
 	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, auditLog)
@@ -399,7 +395,7 @@ func TestHandlerAuditListWithCursor(t *testing.T) {
 		`"totalCount":3`,
 		`"returnedCount":1`,
 		`"offset":1`,
-		`"action":"memory_migrate_scope"`,
+		`"action":"session_reset"`,
 		`"nextCursor":"`,
 	} {
 		if !strings.Contains(body, want) {
