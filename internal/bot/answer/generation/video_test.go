@@ -66,7 +66,7 @@ func TestVideoPromiseCannotTriggerAnotherPaidGeneration(t *testing.T) {
 
 	generator := &groundingRequestGenerator{}
 	engine := Engine{Deps: contracts.Deps{Generator: generator}}
-	_, err := engine.CorrectPromiseOnly(t.Context(), &ai.CompletionRequest{InputVideoURLs: []string{"https://www.youtube.com/watch?v=J-uSa6gguww"}}, ai.CompletionResult{Text: "확인해 볼게요."})
+	_, _, err := engine.CorrectPromiseOnly(t.Context(), &ai.CompletionRequest{InputVideoURLs: []string{"https://www.youtube.com/watch?v=J-uSa6gguww"}}, ai.CompletionResult{Text: "확인해 볼게요."})
 
 	if !errors.Is(err, ErrPromiseOnlyAnswer) || generator.completeCalls != 0 {
 		t.Fatalf("video promise correction: %v calls=%d", err, generator.completeCalls)

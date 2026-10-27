@@ -40,14 +40,15 @@ func (e Engine) Complete(
 		return answer, fmt.Errorf("validate raw answer: %w", validationErr)
 	}
 
-	corrected, err := e.CorrectPromiseOnly(ctx, req, answer)
+	corrected, sentReq, err := e.CorrectPromiseOnly(ctx, req, answer)
 	if err != nil {
 		return answer, fmt.Errorf("ensure complete answer: %w", err)
 	}
 
 	answer = corrected
 
-	e.fillMissingInputTokens(ctx, meta, parse.CommandAsk, req, &answer)
+	// 교정 호출이 있었으면 실제로 마지막에 보낸 교정 요청으로 입력 토큰을 센다.
+	e.fillMissingInputTokens(ctx, meta, parse.CommandAsk, sentReq, &answer)
 
 	return answer, nil
 }

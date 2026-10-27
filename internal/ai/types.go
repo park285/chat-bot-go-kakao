@@ -82,6 +82,20 @@ type TokenUsage struct {
 	ToolUseInput int
 }
 
+// Plus는 두 호출의 사용량을 필드별로 더한다. 같은 답변을 위해 생성을 두 번 호출했을 때 과금된 사용량 전체를
+// 한 답변에 기록하려고 쓴다.
+func (u TokenUsage) Plus(other TokenUsage) TokenUsage {
+	return TokenUsage{
+		InputTokens:     u.InputTokens + other.InputTokens,
+		OutputTokens:    u.OutputTokens + other.OutputTokens,
+		TotalTokens:     u.TotalTokens + other.TotalTokens,
+		CachedInput:     u.CachedInput + other.CachedInput,
+		CacheWrite:      u.CacheWrite + other.CacheWrite,
+		ReasoningOutput: u.ReasoningOutput + other.ReasoningOutput,
+		ToolUseInput:    u.ToolUseInput + other.ToolUseInput,
+	}
+}
+
 type CompletionResult struct {
 	Text                  string
 	Usage                 TokenUsage

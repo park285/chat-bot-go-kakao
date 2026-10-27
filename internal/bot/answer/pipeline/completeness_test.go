@@ -27,10 +27,15 @@ type completionSequenceGenerator struct {
 type countingSequenceGenerator struct {
 	*completionSequenceGenerator
 
-	count int
+	count   int
+	counted *[]*ai.CompletionRequest
 }
 
-func (g countingSequenceGenerator) CountInputTokens(context.Context, *ai.CompletionRequest) (int, error) {
+func (g countingSequenceGenerator) CountInputTokens(_ context.Context, req *ai.CompletionRequest) (int, error) {
+	if g.counted != nil {
+		*g.counted = append(*g.counted, req)
+	}
+
 	return g.count, nil
 }
 
@@ -100,7 +105,7 @@ func TestCorrectPromiseOnlyAnswerDisabledRunsOneCorrectiveCompletion(t *testing.
 		Model:    testModel,
 	}
 
-	answer, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), req, ai.CompletionResult{Text: "찾아볼게요."})
+	answer, _, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), req, ai.CompletionResult{Text: "찾아볼게요."})
 	if err != nil || answer.Text != "완결된 답변입니다." {
 		t.Fatalf("correctPromiseOnlyAnswer() = (%#v, %v)", answer, err)
 	}
@@ -128,7 +133,7 @@ func TestCorrectPromiseOnlyAnswerStopsAfterOneRetry(t *testing.T) {
 	ctrl := Controller{Deps: contracts.Deps{Generator: generator, Metrics: metrics}}
 	req := &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: answerTestQuestion}}}
 
-	answer, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), req, ai.CompletionResult{Text: "검색해볼게요."})
+	answer, _, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), req, ai.CompletionResult{Text: "검색해볼게요."})
 	if !errors.Is(err, generation.ErrPromiseOnlyAnswer) || !reflect.DeepEqual(answer, ai.CompletionResult{}) || len(generator.requests) != 1 {
 		t.Fatalf("correctPromiseOnlyAnswer() = (%#v, %v), calls=%d", answer, err, len(generator.requests))
 	}
@@ -145,7 +150,7 @@ func TestCorrectPromiseOnlyAnswerRejectsCorrectiveInstructionEcho(t *testing.T) 
 	ctrl := Controller{Deps: contracts.Deps{Generator: generator, Metrics: &stubMetrics{}}}
 	req := &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "current request"}}}
 
-	answer, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), req, ai.CompletionResult{Text: "찾아볼게요."})
+	answer, _, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), req, ai.CompletionResult{Text: "찾아볼게요."})
 	if err == nil || !reflect.DeepEqual(answer, ai.CompletionResult{}) || len(generator.requests) != 1 {
 		t.Fatalf("correctPromiseOnlyAnswer() = (%#v, %v), calls=%d", answer, err, len(generator.requests))
 	}
@@ -157,7 +162,7 @@ func TestCorrectPromiseOnlyAnswerDoesNotRetryCompleteAnswer(t *testing.T) {
 	generator := &completionSequenceGenerator{}
 	ctrl := Controller{Deps: contracts.Deps{Generator: generator}}
 	initial := ai.CompletionResult{Text: "현재 확인된 답은 A입니다.", Model: testModel}
-	answer, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), &ai.CompletionRequest{}, initial)
+	answer, _, err := (generation.Engine{Deps: ctrl.Deps}).CorrectPromiseOnly(t.Context(), &ai.CompletionRequest{}, initial)
 
 	if err != nil || !reflect.DeepEqual(answer, initial) || len(generator.requests) != 0 {
 		t.Fatalf("correctPromiseOnlyAnswer() = (%#v, %v), calls=%d", answer, err, len(generator.requests))
@@ -170,10 +175,13 @@ func TestHandleAskFillsUsageForCorrectedAnswer(t *testing.T) {
 	const inputTokens = 4321
 
 	sessions := &stubSessionStore{}
+
+	var counted []*ai.CompletionRequest
+
 	generator := countingSequenceGenerator{completionSequenceGenerator: &completionSequenceGenerator{results: []ai.CompletionResult{
-		{Text: "찾아볼게요.", Model: testModel, Usage: ai.TokenUsage{OutputTokens: 3}},
-		{Text: "완결된 답변입니다.", Model: testModel, Usage: ai.TokenUsage{OutputTokens: 7}},
-	}}, count: inputTokens}
+		{Text: "찾아볼게요.", Model: testModel, Usage: ai.TokenUsage{OutputTokens: 3, CachedInput: 2, ReasoningOutput: 1}},
+		{Text: "완결된 답변입니다.", Model: testModel, Usage: ai.TokenUsage{OutputTokens: 7, CachedInput: 5, ReasoningOutput: 4}},
+	}}, count: inputTokens, counted: &counted}
 	ctrl := Controller{Deps: contracts.Deps{
 		Runtime: &stubRuntime{}, Sessions: sessions,
 		Generator: generator,
@@ -183,7 +191,14 @@ func TestHandleAskFillsUsageForCorrectedAnswer(t *testing.T) {
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "최신 정보를 알려줘")
 
-	if sessions.appendCalls != 1 || sessions.lastUsage.InputTokens != inputTokens || sessions.lastUsage.OutputTokens != 7 {
-		t.Fatalf("stored usage = %#v, append calls=%d", sessions.lastUsage, sessions.appendCalls)
+	// 첫 호출도 과금됐으므로 두 호출의 사용량을 필드별로 합산해 기록한다.
+	want := ai.TokenUsage{InputTokens: inputTokens, OutputTokens: 10, CachedInput: 7, ReasoningOutput: 5}
+	if sessions.appendCalls != 1 || sessions.lastUsage != want {
+		t.Fatalf("stored usage = %#v, want %#v, append calls=%d", sessions.lastUsage, want, sessions.appendCalls)
+	}
+
+	// 입력 토큰은 실제로 마지막에 보낸 교정 요청으로 센다.
+	if len(counted) != 1 || !messagesContain(counted[0].Messages, "이전 출력은 미래 행동 약속뿐") {
+		t.Fatalf("counted requests = %#v, want the corrective request", counted)
 	}
 }

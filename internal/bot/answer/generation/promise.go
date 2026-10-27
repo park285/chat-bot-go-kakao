@@ -59,25 +59,27 @@ func extractAnswerBody(raw string) string {
 	return trimmed
 }
 
+// CorrectPromiseOnly는 미래 약속뿐인 답변에 교정 지시를 덧붙여 생성을 한 번 더 호출한다. web search·영상 요청은
+// 교정하지 않는다. 교정에 성공하면 두 호출의 사용량을 합산한 결과와 마지막으로 보낸 요청을 돌려준다.
 func (e Engine) CorrectPromiseOnly(
 	ctx context.Context,
 	req *ai.CompletionRequest,
 	answer ai.CompletionResult,
-) (ai.CompletionResult, error) {
+) (ai.CompletionResult, *ai.CompletionRequest, error) {
 	if !PromiseOnly(answer.Text) {
-		return answer, nil
+		return answer, req, nil
 	}
 
 	if req != nil && (req.AllowWebSearch || len(req.InputVideoURLs) > 0) {
 		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
 
-		return ai.CompletionResult{}, ErrPromiseOnlyAnswer
+		return ai.CompletionResult{}, nil, ErrPromiseOnlyAnswer
 	}
 
 	if req == nil || e.Deps.Generator == nil {
 		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
 
-		return ai.CompletionResult{}, ErrPromiseOnlyAnswer
+		return ai.CompletionResult{}, nil, ErrPromiseOnlyAnswer
 	}
 
 	corrective := ai.Message{
@@ -93,7 +95,7 @@ func (e Engine) CorrectPromiseOnly(
 	if err != nil {
 		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
 
-		return ai.CompletionResult{}, fmt.Errorf("protect corrective answer request: %w", err)
+		return ai.CompletionResult{}, nil, fmt.Errorf("protect corrective answer request: %w", err)
 	}
 
 	startedAt := time.Now()
@@ -105,7 +107,7 @@ func (e Engine) CorrectPromiseOnly(
 			Status: answermetrics.PromiseCorrectionStatusCallError, Called: true, Duration: duration,
 		})
 
-		return ai.CompletionResult{}, fmt.Errorf("correct promise-only answer: %w", err)
+		return ai.CompletionResult{}, nil, fmt.Errorf("correct promise-only answer: %w", err)
 	}
 
 	if validationErr := correctedProtection.Validate(corrected.Text); validationErr != nil {
@@ -113,7 +115,7 @@ func (e Engine) CorrectPromiseOnly(
 			Status: answermetrics.PromiseCorrectionStatusStillPromise, Called: true, Duration: duration,
 		})
 
-		return ai.CompletionResult{}, fmt.Errorf("validate corrective answer: %w", validationErr)
+		return ai.CompletionResult{}, nil, fmt.Errorf("validate corrective answer: %w", validationErr)
 	}
 
 	if PromiseOnly(corrected.Text) {
@@ -121,14 +123,17 @@ func (e Engine) CorrectPromiseOnly(
 			Status: answermetrics.PromiseCorrectionStatusStillPromise, Called: true, Duration: duration,
 		})
 
-		return ai.CompletionResult{}, ErrPromiseOnlyAnswer
+		return ai.CompletionResult{}, nil, ErrPromiseOnlyAnswer
 	}
 
 	e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{
 		Status: answermetrics.PromiseCorrectionStatusSuccess, Called: true, Duration: duration,
 	})
 
-	return corrected, nil
+	// 첫 호출도 과금됐으므로 staged usage와 일일 사용량에 두 호출을 함께 남긴다.
+	corrected.Usage = answer.Usage.Plus(corrected.Usage)
+
+	return corrected, &correctedReq, nil
 }
 
 func (e Engine) observePromiseCorrection(observation answermetrics.PromiseCorrectionObservation) {
