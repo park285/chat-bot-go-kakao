@@ -33,7 +33,7 @@ type StructuredPatchGenerator struct {
 	schema map[string]any
 }
 
-// NewStructuredPatchGenerator는 patch schema를 한 번 decode해 보관한다. Schema가 JSON object가 아니면 오류다.
+// NewStructuredPatchGenerator는 patch schema를 한 번 decode해 보관한다. 그 schema가 JSON object가 아니면 오류다.
 func NewStructuredPatchGenerator(
 	client ProviderCompletionClient,
 	prompts PromptRenderer,
