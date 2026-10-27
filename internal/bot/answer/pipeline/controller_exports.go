@@ -30,7 +30,3 @@ func (s Controller) RunWithProgressNotifiers(
 
 	return result, nil
 }
-
-func (s Controller) RunStreamNotifiers(ctx context.Context, meta *types.MessageContext, doneCh <-chan struct{}) {
-	(progress.Notifier{Deps: s.Deps}).RunStream(ctx, meta, doneCh)
-}

@@ -63,7 +63,6 @@ func buildOpenAIImageCreator(in *botBuildInput, openAIClient *openaicompat.Clien
 		Size:            in.Cfg.ImageGenerationSize,
 		Quality:         in.Cfg.ImageGenerationQuality,
 		Moderation:      in.Cfg.ImageGenerationModeration,
-		Grounding:       in.Cfg.ImageGenerationGrounding,
 		Logger:          in.Logger,
 	})
 }

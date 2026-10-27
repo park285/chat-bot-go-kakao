@@ -20,10 +20,6 @@ type SchemaStore struct {
 	dir string
 }
 
-type UserTemplateStore struct {
-	dir string
-}
-
 func NewStoreFromPath(path string) (*Store, error) {
 	provider, err := messageprovider.NewFromPath(path)
 	if err != nil {
@@ -49,15 +45,6 @@ func NewSchemaStoreFromDir(dir string) (*SchemaStore, error) {
 	}
 
 	return &SchemaStore{dir: cleanedDir}, nil
-}
-
-func NewUserTemplateStore(dir string) (*UserTemplateStore, error) {
-	cleanedDir, err := requireDir(dir, "user template store dir")
-	if err != nil {
-		return nil, fmt.Errorf("load user template store from dir: %w", err)
-	}
-
-	return &UserTemplateStore{dir: cleanedDir}, nil
 }
 
 func (s *Store) Static(key string) (string, error) {
@@ -165,52 +152,6 @@ func (s *SchemaStore) Load(name string) (map[string]any, error) {
 	}
 
 	return schema, nil
-}
-
-func (s *UserTemplateStore) Load(name string) (string, error) {
-	if s == nil {
-		return "", errors.New("user template store is nil")
-	}
-
-	path, err := assetPath(s.dir, name, ".tmpl", "user template")
-	if err != nil {
-		return "", fmt.Errorf("resolve user template %q path: %w", name, err)
-	}
-
-	//nolint:gosec // path는 검증된 store dir와 asset name만 조합해 생성한다.
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return "", fmt.Errorf("read user template %q: %w", name, err)
-	}
-
-	return string(raw), nil
-}
-
-func (s *UserTemplateStore) Render(name string, values map[string]string) (string, error) {
-	template, err := s.Load(name)
-	if err != nil {
-		return "", fmt.Errorf("load user template %q: %w", name, err)
-	}
-
-	rendered, err := FormatTemplate(template, values)
-	if err != nil {
-		return "", fmt.Errorf("render user template %q: %w", name, err)
-	}
-
-	return rendered, nil
-}
-
-func (s *UserTemplateStore) RequireVariables(name string, requiredKeys ...string) error {
-	template, err := s.Load(name)
-	if err != nil {
-		return fmt.Errorf("load user template %q: %w", name, err)
-	}
-
-	if err := requireTemplateVariables("user template", name, template, requiredKeys); err != nil {
-		return fmt.Errorf("require user template variables: %w", err)
-	}
-
-	return nil
 }
 
 func requireTemplateVariables(label, name, template string, requiredKeys []string) error {

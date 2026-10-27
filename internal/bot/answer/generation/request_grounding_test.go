@@ -40,7 +40,7 @@ func (*groundingRequestRuntime) NewDependencyContext(ctx context.Context) (conte
 	return context.WithCancel(ctx)
 }
 
-func (*groundingRequestRuntime) NewStructuredPromptComposer(*types.MessageContext, *prompt.Store, *prompt.UserTemplateStore, contracts.PromptGuard, *slog.Logger) contracts.PromptComposer {
+func (*groundingRequestRuntime) NewStructuredPromptComposer(*types.MessageContext, *prompt.Store, contracts.PromptGuard, *slog.Logger) contracts.PromptComposer {
 	return groundingRequestComposer{}
 }
 

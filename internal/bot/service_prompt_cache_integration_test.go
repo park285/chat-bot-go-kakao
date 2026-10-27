@@ -128,12 +128,12 @@ bot:
 	require.NoError(t, err)
 
 	stableSkill := "Installed skills\n\n" + strings.Repeat("Use the stable cache skill instruction. ", 800)
-	firstMessages, err := promptcomposer.NewStructuredComposer(prompts, nil, allowGuard{}, nil).
+	firstMessages, err := promptcomposer.NewStructuredComposer(prompts, allowGuard{}, nil).
 		WithSkillDeveloper(stableSkill).
 		Compose(session.Session{}, "Return OK.")
 	require.NoError(t, err)
 
-	secondMessages, err := promptcomposer.NewStructuredComposer(prompts, nil, allowGuard{}, nil).
+	secondMessages, err := promptcomposer.NewStructuredComposer(prompts, allowGuard{}, nil).
 		WithSkillDeveloper(stableSkill).
 		WithPersonaDeveloper(persona.DeveloperParts{
 			Identity: "역할: 다른 테스트 봇이다.",

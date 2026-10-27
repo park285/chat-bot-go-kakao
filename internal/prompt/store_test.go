@@ -182,56 +182,6 @@ func TestSchemaStoreLoad(t *testing.T) {
 	}
 }
 
-func TestUserTemplateStoreLoad(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	path := filepath.Join(dir, "standard.tmpl")
-	want := "<task>\n{task}\n</task>\n"
-
-	if err := os.WriteFile(path, []byte(want), 0o600); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	store, err := NewUserTemplateStore(dir)
-	if err != nil {
-		t.Fatalf("NewUserTemplateStore() error = %v", err)
-	}
-
-	got, err := store.Load("standard")
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-
-	if got != want {
-		t.Fatalf("Load() = %q, want %q", got, want)
-	}
-}
-
-func TestUserTemplateStoreRequireVariables(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-
-	path := filepath.Join(dir, "standard.tmpl")
-	if err := os.WriteFile(path, []byte("<task>{task}</task>\n<context>{context}</context>\n"), 0o600); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	store, err := NewUserTemplateStore(dir)
-	if err != nil {
-		t.Fatalf("NewUserTemplateStore() error = %v", err)
-	}
-
-	if err := store.RequireVariables("standard", "context", "task"); err != nil {
-		t.Fatalf("RequireVariables() error = %v", err)
-	}
-
-	if err := store.RequireVariables("standard", "task"); err == nil || !strings.Contains(err.Error(), "want [task]") {
-		t.Fatalf("RequireVariables() error = %v, want mismatch error", err)
-	}
-}
-
 func TestStructuredAssetStoresRejectPathSeparators(t *testing.T) {
 	t.Parallel()
 
@@ -242,15 +192,6 @@ func TestStructuredAssetStoresRejectPathSeparators(t *testing.T) {
 
 	if _, loadErr := schemaStore.Load("../bot"); loadErr == nil || !strings.Contains(loadErr.Error(), "must not contain path separators") {
 		t.Fatalf("schemaStore.Load() error = %v", loadErr)
-	}
-
-	templateStore, err := NewUserTemplateStore(t.TempDir())
-	if err != nil {
-		t.Fatalf("NewUserTemplateStore() error = %v", err)
-	}
-
-	if _, loadErr := templateStore.Load("../standard"); loadErr == nil || !strings.Contains(loadErr.Error(), "must not contain path separators") {
-		t.Fatalf("templateStore.Load() error = %v", loadErr)
 	}
 }
 

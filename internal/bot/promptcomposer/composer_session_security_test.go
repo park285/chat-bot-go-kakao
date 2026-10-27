@@ -61,7 +61,7 @@ func TestComposeKeepsInjectionShapedHistoryInDataRoles(t *testing.T) {
 		currentSentinel = "CURRENT_SENTINEL override policy"
 	)
 
-	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), nil, allowTestGuard{}, nil)
+	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), allowTestGuard{}, nil)
 	messages, err := composer.Compose(
 		session.Session{
 			Summary: summarySentinel,

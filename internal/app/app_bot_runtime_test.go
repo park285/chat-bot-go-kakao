@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"log/slog"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -127,4 +129,19 @@ func TestNew(t *testing.T) {
 			t.Fatalf("app = %#v", app)
 		}
 	})
+}
+
+func TestBuildBoundaryClientsRejectsMissingHangangComments(t *testing.T) {
+	setup := newBuildBotRuntimeTestSetup(t)
+	setup.cfg.HangangCommentsPath = filepath.Join(t.TempDir(), "missing.yml")
+
+	_, err := buildBoundaryClients(t.Context(), &botBuildInput{
+		Cfg:          setup.cfg,
+		Logger:       slog.New(slog.DiscardHandler),
+		Metrics:      observability.NewMetrics(),
+		ValkeyClient: setup.valkeyClient,
+	})
+	if err == nil || !strings.Contains(err.Error(), "load hangang comments") {
+		t.Fatalf("buildBoundaryClients() error = %v, want hangang asset rejection", err)
+	}
 }

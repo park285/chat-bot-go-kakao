@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
 const (
@@ -26,10 +25,6 @@ type imageGroundingBrief struct {
 func (a *Creator) groundImagePrompt(ctx context.Context, userPrompt string) (string, error) {
 	if a == nil || a.groundingClient == nil {
 		return "", errors.New("image grounding client is unavailable")
-	}
-
-	if a.grounding != config.DefaultImageGenerationGrounding {
-		return "", fmt.Errorf("image grounding mode is %q, want force", a.grounding)
 	}
 
 	result, err := a.groundingClient.Complete(ctx, &ai.CompletionRequest{

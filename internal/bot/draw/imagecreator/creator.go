@@ -25,7 +25,6 @@ type Creator struct {
 	size            string
 	quality         string
 	moderation      string
-	grounding       string
 	logger          *slog.Logger
 }
 
@@ -37,7 +36,6 @@ type Config struct {
 	Size            string
 	Quality         string
 	Moderation      string
-	Grounding       string
 	Logger          *slog.Logger
 }
 
@@ -50,7 +48,6 @@ func New(cfg Config) *Creator {
 		size:            cfg.Size,
 		quality:         cfg.Quality,
 		moderation:      cfg.Moderation,
-		grounding:       cfg.Grounding,
 		logger:          cfg.Logger,
 	}
 }

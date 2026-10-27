@@ -32,7 +32,6 @@ const (
 
 type productionPromptCacheAssets struct {
 	prompts        *prompt.Store
-	userTemplates  *prompt.UserTemplateStore
 	guard          *promptguard.Guard
 	skillDeveloper string
 	firstPersona   persona.DeveloperParts
@@ -140,7 +139,6 @@ func loadProductionPromptCacheAssets(t *testing.T) productionPromptCacheAssets {
 
 	return productionPromptCacheAssets{
 		prompts:        promptStore,
-		userTemplates:  loadProductionUserTemplates(t, root),
 		guard:          loadProductionPromptGuard(t),
 		skillDeveloper: loadProductionSkillDeveloper(t, root),
 		firstPersona:   firstPersona,
@@ -155,23 +153,6 @@ func loadProductionPromptStore(t *testing.T, root string) *prompt.Store {
 	store, err := prompt.NewStoreFromPath(filepath.Join(root, "configs", "prompts.ko.yml"))
 	if err != nil {
 		t.Fatalf("load production prompts: %v", err)
-	}
-
-	return store
-}
-
-func loadProductionUserTemplates(t *testing.T, root string) *prompt.UserTemplateStore {
-	t.Helper()
-
-	store, err := prompt.NewUserTemplateStore(filepath.Join(root, "configs", "user_templates"))
-	if err != nil {
-		t.Fatalf("load production user templates: %v", err)
-	}
-
-	for _, name := range []string{"standard", "long_context"} {
-		if _, loadErr := store.Load(name); loadErr != nil {
-			t.Fatalf("load production user template: %v", loadErr)
-		}
 	}
 
 	return store
@@ -293,7 +274,7 @@ func newProductionPromptCacheComposer(
 	personaDeveloper persona.DeveloperParts,
 	currentTime time.Time,
 ) *promptcomposer.Composer {
-	return promptcomposer.NewStructuredComposer(assets.prompts, assets.userTemplates, assets.guard, slog.New(slog.DiscardHandler)).
+	return promptcomposer.NewStructuredComposer(assets.prompts, assets.guard, slog.New(slog.DiscardHandler)).
 		WithClock(func() time.Time { return currentTime }).
 		WithSkillDeveloper(assets.skillDeveloper).
 		WithPersonaDeveloper(personaDeveloper)

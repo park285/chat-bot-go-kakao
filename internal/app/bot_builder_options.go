@@ -50,7 +50,6 @@ func buildBotOptions(
 		AnswerRenderer:                plaintext.RenderMathMarkdown,
 		PersonaPrompts:                in.PersonaRegistry,
 		SkillPrompts:                  in.SkillRegistry,
-		UserTemplateStore:             in.UserTemplateStore,
 		StructuredOutputOptions:       buildBotStructuredOutputOptions(soRuntime),
 		MarkdownReplier:               deps.Reply.MarkdownReplier,
 		MentionInboxEnabled:           in.Cfg.MentionInboxEnabled,

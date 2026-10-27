@@ -53,10 +53,7 @@ func (e Engine) generateAsk(
 	var grounding askGrounding
 
 	if e.Deps.WebSearchGrounder != nil {
-		groundingCtx, cancelGrounding := context.WithCancel(ctx)
-		defer cancelGrounding()
-
-		grounding = e.startAskGrounding(groundingCtx, meta, promptText)()
+		grounding = e.runAskGrounding(ctx, meta, promptText)
 		grounding.applyTo(&req)
 	}
 

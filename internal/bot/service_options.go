@@ -22,7 +22,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
@@ -63,7 +62,6 @@ type Options struct {
 	AnswerRenderer                func(string) string
 	PersonaPrompts                personaPromptCatalog
 	SkillPrompts                  skillPromptCatalog
-	UserTemplateStore             *prompt.UserTemplateStore
 	MarkdownReplier               markdownReplier
 	MentionInboxEnabled           bool
 	MentionInboxRepository        mentioninbox.DeliveryRepository

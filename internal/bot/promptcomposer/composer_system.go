@@ -8,7 +8,7 @@ import (
 )
 
 func (c *Composer) appendAnswerGuidance(messages []ai.Message) ([]ai.Message, error) {
-	if c == nil || c.userTemplates == nil || c.prompts == nil {
+	if c == nil || c.prompts == nil {
 		return messages, nil
 	}
 

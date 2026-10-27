@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -43,7 +44,7 @@ func (s Controller) ResolveQuestionSession(ctx context.Context, meta *types.Mess
 	return nil
 }
 
-func (s Controller) resolveActiveSession(ctx context.Context, meta *types.MessageContext) error {
+func (s Controller) ResolveActiveSession(ctx context.Context, meta *types.MessageContext) error {
 	return s.resolveSession(ctx, meta, true)
 }
 
@@ -184,7 +185,7 @@ func (s Controller) createRootSession(ctx context.Context, meta *types.MessageCo
 	return nil
 }
 
-func (s Controller) handleReset(ctx context.Context, meta *types.MessageContext) {
+func (s Controller) HandleResetCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if err := s.ResetTarget(ctx, meta); err != nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send_session_reset_failure_message_failed")
 

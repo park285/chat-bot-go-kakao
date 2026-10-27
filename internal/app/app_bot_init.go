@@ -23,7 +23,6 @@ var openQuotaPoolForBotInit = openQuotaPool
 type botInitBundle struct {
 	msgProvider     *messageprovider.Provider
 	promptStore     *prompt.Store
-	userTemplates   *prompt.UserTemplateStore
 	personaRegistry *persona.Registry
 	skillRegistry   *skill.Registry
 
@@ -35,7 +34,7 @@ type botInitBundle struct {
 }
 
 func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger, valkeyClient valkey.Client) (botInitBundle, error) {
-	msgProvider, promptStore, userTemplates, err := loadBotStores(cfg)
+	msgProvider, promptStore, err := loadBotStores(cfg)
 	if err != nil {
 		return botInitBundle{}, fmt.Errorf("load bot stores: %w", err)
 	}
@@ -69,7 +68,6 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	return botInitBundle{
 		msgProvider:     msgProvider,
 		promptStore:     promptStore,
-		userTemplates:   userTemplates,
 		personaRegistry: personaRegistry,
 		skillRegistry:   skillRegistry,
 
@@ -91,19 +89,18 @@ func validateRequiredQuotaPool(quotaPool *pgxpool.Pool) error {
 
 func (b *botInitBundle) toBotBuildInput(cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client) *botBuildInput {
 	return &botBuildInput{
-		Cfg:               cfg,
-		Logger:            logger,
-		Metrics:           metrics,
-		ValkeyClient:      valkeyClient,
-		SessionStore:      b.sessionStore,
-		Catalog:           b.sessionCatalog,
-		MetadataRepo:      b.metadataRepo,
-		MetadataPool:      b.metadataPool,
-		MsgProvider:       b.msgProvider,
-		PromptStore:       b.promptStore,
-		UserTemplateStore: b.userTemplates,
-		PersonaRegistry:   b.personaRegistry,
-		SkillRegistry:     b.skillRegistry,
-		QuotaPool:         b.quotaPool,
+		Cfg:             cfg,
+		Logger:          logger,
+		Metrics:         metrics,
+		ValkeyClient:    valkeyClient,
+		SessionStore:    b.sessionStore,
+		Catalog:         b.sessionCatalog,
+		MetadataRepo:    b.metadataRepo,
+		MetadataPool:    b.metadataPool,
+		MsgProvider:     b.msgProvider,
+		PromptStore:     b.promptStore,
+		PersonaRegistry: b.personaRegistry,
+		SkillRegistry:   b.skillRegistry,
+		QuotaPool:       b.quotaPool,
 	}
 }

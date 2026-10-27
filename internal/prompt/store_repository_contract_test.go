@@ -348,7 +348,6 @@ func TestRepositoryStructuredOutputBaseAssetsLoad(t *testing.T) {
 	t.Parallel()
 
 	assertRepositoryStructuredOutputSchemasLoad(t)
-	assertRepositoryUserTemplatesLoad(t)
 	assertRepositoryStructuredOutputConfigFilesExist(t)
 }
 
@@ -367,47 +366,6 @@ func assertRepositoryStructuredOutputSchemasLoad(t *testing.T) {
 
 	if got := schema["type"]; got != "object" {
 		t.Fatalf("bot schema type = %#v, want %#v", got, "object")
-	}
-}
-
-func assertRepositoryUserTemplatesLoad(t *testing.T) {
-	t.Helper()
-
-	templateStore, err := NewUserTemplateStore(filepath.Join("..", "..", "configs", "user_templates"))
-	if err != nil {
-		t.Fatalf("NewUserTemplateStore() error = %v", err)
-	}
-
-	standard, err := templateStore.Load("standard")
-	if err != nil {
-		t.Fatalf("Load(standard) error = %v", err)
-	}
-
-	assertTemplateOmitsMarkers(t, "standard", standard, []string{"<task>", "<context>", "<constraints>", "<desired_output>"})
-
-	if strings.TrimSpace(standard) != "{task}" {
-		t.Fatalf("standard template = %q, want raw task placeholder only", standard)
-	}
-
-	longContext, err := templateStore.Load("long_context")
-	if err != nil {
-		t.Fatalf("Load(long_context) error = %v", err)
-	}
-
-	assertTemplateOmitsMarkers(t, "long_context", longContext, []string{"<documents>", "<task>", "<constraints>", "<desired_output>"})
-
-	if !strings.Contains(longContext, "{documents}") || !strings.Contains(longContext, "{task}") {
-		t.Fatalf("long_context template = %q, want documents and task placeholders", longContext)
-	}
-}
-
-func assertTemplateOmitsMarkers(t *testing.T, name, template string, markers []string) {
-	t.Helper()
-
-	for _, marker := range markers {
-		if strings.Contains(template, marker) {
-			t.Fatalf("%s template contains marker %q: %q", name, marker, template)
-		}
 	}
 }
 

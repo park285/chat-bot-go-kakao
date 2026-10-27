@@ -25,7 +25,7 @@ func TestLoadBotStoresRequiresSessionErrorMessageAssets(t *testing.T) {
 			paths := writeRepoFiles(t, t.TempDir())
 			writeTestFile(t, paths.messagesPath, requiredMessagesYAMLExcept(t, sessionErrorKeys, missingKey))
 
-			_, _, _, err := loadBotStores(newBotHTTPTransportConfig(paths))
+			_, _, err := loadBotStores(newBotHTTPTransportConfig(paths))
 			if err == nil {
 				t.Fatalf("loadBotStores() error = nil, want missing %s error", missingKey)
 			}
@@ -67,7 +67,7 @@ func TestLoadBotStoresRequiresImageGenerationPrompts(t *testing.T) {
 			prompts := strings.Replace(testPromptsYAML, tt.old, tt.replacement, 1)
 			writeTestFile(t, paths.promptsPath, prompts)
 
-			_, _, _, err := loadBotStores(newBotHTTPTransportConfig(paths))
+			_, _, err := loadBotStores(newBotHTTPTransportConfig(paths))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("loadBotStores() error = %v, want %s", err, tt.want)
 			}
@@ -118,7 +118,7 @@ func TestLoadBotStoresAcceptsRepoFixture(t *testing.T) {
 	paths := writeRepoFiles(t, dir)
 	cfg := newBotHTTPTransportConfig(paths)
 
-	if _, _, _, err := loadBotStores(cfg); err != nil {
+	if _, _, err := loadBotStores(cfg); err != nil {
 		t.Fatalf("loadBotStores() error = %v", err)
 	}
 }
@@ -165,25 +165,6 @@ func TestRepoChatSummaryPromptsSeparateInvariantAndDeveloperInstructions(t *test
 	}
 }
 
-func TestLoadBotStoresRejectsStandardTemplatePlaceholderDrift(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	paths := writeRepoFiles(t, dir)
-	cfg := newBotHTTPTransportConfig(paths)
-
-	writeTestFile(t, filepath.Join(paths.userTemplatesDir, "standard.tmpl"), "{examples}\n<task>\n{task}\n</task>\n")
-
-	_, _, _, err := loadBotStores(cfg)
-	if err == nil {
-		t.Fatal("loadBotStores() error = nil, want template drift error")
-	}
-
-	if !strings.Contains(err.Error(), `validate standard user template`) {
-		t.Fatalf("loadBotStores() error = %v, want standard template validation error", err)
-	}
-}
-
 // TestLoadBotStoresRequiresStructuredPromptKeys는 structured output 프롬프트가 flag 없이 항상 필수인지 고정한다.
 func TestLoadBotStoresRequiresStructuredPromptKeys(t *testing.T) {
 	t.Parallel()
@@ -212,31 +193,12 @@ bot:
 
 	cfg := newBotHTTPTransportConfig(repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath})
 
-	_, _, _, err := loadBotStores(cfg)
+	_, _, err := loadBotStores(cfg)
 	if err == nil {
 		t.Fatal("loadBotStores() error = nil, want missing structured prompt key error")
 	}
 
 	if !strings.Contains(err.Error(), "bot.structured.system") {
 		t.Fatalf("loadBotStores() error = %v, want bot.structured.system", err)
-	}
-}
-
-func TestLoadBotStoresRejectsUnexpectedStandardUserTemplateVariable(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	paths := writeRepoFiles(t, dir)
-	writeTestFile(t, filepath.Join(paths.userTemplatesDir, "standard.tmpl"), "{examples}\n<task>\n{task}\n</task>\n\n<context>\n{context}\n</context>\n\n<constraints>\n{constraints}\n</constraints>\n\n<desired_output>\n{desired_output}\n</desired_output>\n")
-
-	cfg := newBotHTTPTransportConfig(paths)
-
-	_, _, _, err := loadBotStores(cfg)
-	if err == nil {
-		t.Fatal("loadBotStores() error = nil, want unexpected template variable error")
-	}
-
-	if !strings.Contains(err.Error(), `validate standard user template`) || !strings.Contains(err.Error(), "examples") {
-		t.Fatalf("loadBotStores() error = %v, want standard template validation error mentioning examples", err)
 	}
 }

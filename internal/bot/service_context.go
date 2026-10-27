@@ -62,18 +62,6 @@ func normalizeMessageThreadContext(meta *types.MessageContext) {
 	}
 }
 
-func normalizeUserIDSet(userIDs []string) map[string]struct{} {
-	return normalizeStringSet(userIDs)
-}
-
-func normalizeStringSet(values []string) map[string]struct{} {
-	return types.NormalizeStringSet(values)
-}
-
-func normalizeRoomIDSet(roomIDs []string) map[string]struct{} {
-	return normalizeStringSet(roomIDs)
-}
-
 func normalizeRoomScopedUserNames(flat map[string]string) map[string]map[string]string {
 	if len(flat) == 0 {
 		return nil

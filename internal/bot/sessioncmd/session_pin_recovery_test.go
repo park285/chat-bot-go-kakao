@@ -75,7 +75,7 @@ func testPinFailureRecovery(t *testing.T, staleMetadata bool) {
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo, userLocker: &fakeLocker{}, irisClient: reply, messages: phase5TestMessages(t), sessionMaxPinned: 10})
 	controller := Controller{Deps: svc.Deps()}
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
-	controller.handleSessionUnpinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionUnpin, Prompt: "1"})
+	controller.HandleSessionUnpinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionUnpin, Prompt: "1"})
 	assertSingleReply(t, reply.messages, "session_unavailable")
 
 	if !repo.bySeq.Pinned || redis.TTL(key) != 0 {
@@ -97,7 +97,7 @@ func testPinFailureRecovery(t *testing.T, staleMetadata bool) {
 	repo.fail = false
 	reply.messages = nil
 
-	controller.handleSessionPinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "1"})
+	controller.HandleSessionPinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "1"})
 	assertSingleReply(t, reply.messages, "pinned 1")
 	redis.FastForward(2 * time.Minute)
 
@@ -120,7 +120,7 @@ func TestPinMetadataFailureReportsFailureAndConvergesOnRetry(t *testing.T) {
 	controller := Controller{Deps: svc.Deps()}
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	command := parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "1"}
-	controller.handleSessionPinCommand(t.Context(), meta, command)
+	controller.HandleSessionPinCommand(t.Context(), meta, command)
 	assertSingleReply(t, reply.messages, "session_unavailable")
 
 	if !catalog.pinCalled || repo.bySeq.Pinned {
@@ -130,7 +130,7 @@ func TestPinMetadataFailureReportsFailureAndConvergesOnRetry(t *testing.T) {
 	repo.fail = false
 	reply.messages = nil
 
-	controller.handleSessionPinCommand(t.Context(), meta, command)
+	controller.HandleSessionPinCommand(t.Context(), meta, command)
 	assertSingleReply(t, reply.messages, "pinned 1")
 
 	if !repo.bySeq.Pinned {

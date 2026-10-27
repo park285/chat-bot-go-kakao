@@ -29,14 +29,15 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 	threadID := " thread-1 "
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 current prompt", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &threadID}})
 
-	if generator.calls != 1 || len(generator.input.Messages) != 9 {
+	if generator.calls != 1 || len(generator.input.Messages) != 10 {
 		t.Fatalf("generator calls/input = %d/%d", generator.calls, len(generator.input.Messages))
 	}
 
 	wantPrefix := []ai.Message{
 		{Role: ai.MessageRoleSystem, Content: "test system instruction\nstructured system"},
 		{Role: ai.MessageRoleDeveloper, Content: testBaseDeveloperPrompt},
-		{Role: ai.MessageRoleDeveloper, Content: "final output rules", CacheBreakpoint: true},
+		{Role: ai.MessageRoleDeveloper, Content: "final output rules"},
+		{Role: ai.MessageRoleDeveloper, Content: "Answering guidance:\n\nstructured developer context\n\nstructured developer constraints\n\nstructured developer desired output", CacheBreakpoint: true},
 		{Role: ai.MessageRoleDeveloper, Content: "역할: structured test bot identity", CacheBreakpoint: true},
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)

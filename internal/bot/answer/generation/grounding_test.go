@@ -420,73 +420,18 @@ func groundAndApply(
 	meta *types.MessageContext,
 	req *ai.CompletionRequest,
 ) askGrounding {
-	grounding := engine.startAskGrounding(ctx, meta, "질문")()
+	grounding := engine.runAskGrounding(ctx, meta, "질문")
 	grounding.applyTo(req)
 
 	return grounding
 }
 
-func TestStartAskGroundingRunsWhileCallerPreparesRequest(t *testing.T) {
-	t.Parallel()
-
-	entered := make(chan struct{})
-	release := make(chan struct{})
-
-	grounder := stubGrounder{ground: func(context.Context, string) (websearch.Result, error) {
-		close(entered)
-		<-release
-
-		return websearch.Result{}, nil
-	}}
-
-	engine, _, _ := newGroundingEngine(grounder, time.Minute)
-	await := engine.startAskGrounding(t.Context(), &types.MessageContext{}, "질문")
-
-	select {
-	case <-entered:
-	case <-time.After(5 * time.Second):
-		t.Fatal("grounder did not start while the caller was still running")
-	}
-
-	close(release)
-	await()
-}
-
-func TestStartAskGroundingAwaitReturnsAfterCancel(t *testing.T) {
-	t.Parallel()
-
-	grounder := stubGrounder{ground: func(ctx context.Context, _ string) (websearch.Result, error) {
-		<-ctx.Done()
-
-		return websearch.Result{}, ctx.Err()
-	}}
-
-	engine, _, _ := newGroundingEngine(grounder, time.Minute)
-	ctx, cancel := context.WithCancel(t.Context())
-	await := engine.startAskGrounding(ctx, &types.MessageContext{}, "질문")
-
-	cancel()
-
-	awaited := make(chan askGrounding, 1)
-
-	go func() { awaited <- await() }()
-
-	select {
-	case grounding := <-awaited:
-		if grounding.applied {
-			t.Fatalf("grounding = %+v, want unapplied grounding after cancel", grounding)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("await did not return after the grounding context was canceled")
-	}
-}
-
-func TestStartAskGroundingWithoutGrounderAwaitsImmediately(t *testing.T) {
+func TestRunAskGroundingWithoutGrounderSkipsSearch(t *testing.T) {
 	t.Parallel()
 
 	engine, runtime, metrics := newGroundingEngine(nil, time.Minute)
 
-	grounding := engine.startAskGrounding(t.Context(), &types.MessageContext{}, "질문")()
+	grounding := engine.runAskGrounding(t.Context(), &types.MessageContext{}, "질문")
 	if grounding.applied {
 		t.Fatalf("grounding = %+v, want unapplied grounding without a grounder", grounding)
 	}

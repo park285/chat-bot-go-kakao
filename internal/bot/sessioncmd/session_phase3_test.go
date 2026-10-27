@@ -76,7 +76,7 @@ func assertResolveActiveSessionCreatesFreshSession(t *testing.T, meta *types.Mes
 		metadataRepo: repo,
 	})
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 

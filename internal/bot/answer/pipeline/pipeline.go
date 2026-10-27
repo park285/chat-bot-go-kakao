@@ -74,7 +74,7 @@ func (s Controller) runPipeline(
 	}
 
 	// 질문 답변은 structured output 한 경로만 쓴다(DEC-20260926-chatbotgo-rollout-flags-retirement).
-	composer := s.Deps.Runtime.NewStructuredPromptComposer(meta, s.Deps.Prompts, s.Deps.UserTemplates, s.Deps.Guard, s.Deps.Logger)
+	composer := s.Deps.Runtime.NewStructuredPromptComposer(meta, s.Deps.Prompts, s.Deps.Guard, s.Deps.Logger)
 
 	generator := generation.Engine{Deps: s.Deps}
 	messages, err := generator.ComposeMessages(ctx, meta, promptText, commandKind, composer)

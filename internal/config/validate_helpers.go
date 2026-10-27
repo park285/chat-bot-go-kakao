@@ -154,14 +154,6 @@ func appendImageGenerationQuality(problems []string, raw string) []string {
 	}
 }
 
-func appendImageGenerationGrounding(problems []string, raw string) []string {
-	if strings.EqualFold(strings.TrimSpace(raw), DefaultImageGenerationGrounding) {
-		return problems
-	}
-
-	return append(problems, "IMAGE_GENERATION_GROUNDING must be force")
-}
-
 func appendExistingFileIfSet(problems []string, raw, message string) []string {
 	if !hasExistingRegularFile(raw) {
 		if strings.TrimSpace(raw) == "" {

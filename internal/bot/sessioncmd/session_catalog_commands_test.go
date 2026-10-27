@@ -33,7 +33,7 @@ func TestHandleSessionLoadCommand_Success(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"}
 
-	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
+	(Controller{Deps: svc.Deps()}).HandleSessionLoadCommand(t.Context(), meta, parsed)
 
 	if !catalog.setActiveCalled {
 		t.Fatal("SetActiveSession was not called")
@@ -80,7 +80,7 @@ func TestHandleSessionLoadCommand_AlreadyCurrent(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testNewThread, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "1"}
 
-	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
+	(Controller{Deps: svc.Deps()}).HandleSessionLoadCommand(t.Context(), meta, parsed)
 
 	if !catalog.setActiveCalled || catalog.setActiveID != "SAME-SID" {
 		t.Fatalf("SetActiveSession state = called:%v id:%q", catalog.setActiveCalled, catalog.setActiveID)
@@ -113,7 +113,7 @@ func TestHandleSessionLoadCommand_InvalidNumber(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "abc"}
 
-	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
+	(Controller{Deps: svc.Deps()}).HandleSessionLoadCommand(t.Context(), meta, parsed)
 
 	if len(replier.messages) != 1 || replier.messages[0] != "invalid_number" {
 		t.Fatalf("reply = %v, want [\"invalid_number\"]", replier.messages)
@@ -138,7 +138,7 @@ func TestHandleSessionLoadCommand_NotFound(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "99"}
 
-	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
+	(Controller{Deps: svc.Deps()}).HandleSessionLoadCommand(t.Context(), meta, parsed)
 
 	if len(replier.messages) != 1 || replier.messages[0] != "session_not_found" {
 		t.Fatalf("reply = %v, want [\"session_not_found\"]", replier.messages)
@@ -156,7 +156,7 @@ func TestHandleSessionLoadCommand_CatalogNil(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "1"}
 
-	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
+	(Controller{Deps: svc.Deps()}).HandleSessionLoadCommand(t.Context(), meta, parsed)
 
 	if len(replier.messages) != 1 || replier.messages[0] != "session_unavailable" {
 		t.Fatalf("reply = %v, want [\"session_unavailable\"]", replier.messages)
@@ -182,7 +182,7 @@ func TestHandleSessionNewCommand_Success(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionNew}
 
-	(Controller{Deps: svc.Deps()}).handleSessionNewCommand(t.Context(), meta, parsed)
+	(Controller{Deps: svc.Deps()}).HandleSessionNewCommand(t.Context(), meta, parsed)
 
 	if !repo.upsertCalled {
 		t.Fatal("Upsert was not called")
@@ -207,7 +207,7 @@ func TestHandleSessionNewCommand_CatalogNil(t *testing.T) {
 	svc := newPartialServiceForTest(partialServiceForTest{irisClient: replier, messages: phase4TestMessages(t)})
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
-	(Controller{Deps: svc.Deps()}).handleSessionNewCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionNew})
+	(Controller{Deps: svc.Deps()}).HandleSessionNewCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionNew})
 
 	assertSingleReply(t, replier.messages, "session_unavailable")
 }
@@ -233,7 +233,7 @@ func TestHandleSessionDeleteCommand_Single(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"}
 
-	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(), meta, parsed)
+	(Controller{Deps: svc.Deps()}).HandleSessionDeleteCommand(t.Context(), meta, parsed)
 
 	if len(catalog.deletedIDs) != 1 || catalog.deletedIDs[0] != "SID-1" {
 		t.Fatalf("deletedIDs = %v, want [SID-1]", catalog.deletedIDs)
@@ -263,7 +263,7 @@ func TestHandleSessionDeleteCommand_HidesPinnedIndicator(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "2"}
 
-	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(), meta, parsed)
+	(Controller{Deps: svc.Deps()}).HandleSessionDeleteCommand(t.Context(), meta, parsed)
 
 	if len(replier.messages) != 1 || replier.messages[0] != "deleted 2" {
 		t.Fatalf("reply = %v, want [\"deleted 2\"]", replier.messages)
@@ -289,7 +289,7 @@ func TestHandleSessionDeleteCommand_NotFound(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "99"}
 
-	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(), meta, parsed)
+	(Controller{Deps: svc.Deps()}).HandleSessionDeleteCommand(t.Context(), meta, parsed)
 
 	if len(replier.messages) != 1 || replier.messages[0] != "session_not_found" {
 		t.Fatalf("reply = %v, want [\"session_not_found\"]", replier.messages)
@@ -309,7 +309,7 @@ func TestHandleSessionDeleteCommand_InvalidInput(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "abc"}
 
-	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(), meta, parsed)
+	(Controller{Deps: svc.Deps()}).HandleSessionDeleteCommand(t.Context(), meta, parsed)
 
 	assertSingleReply(t, replier.messages, "invalid_number")
 }
@@ -341,7 +341,7 @@ func TestHandleSessionListCommand_ShowsAllSessionsWithoutPinnedIndicator(t *test
 
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
-	(Controller{Deps: svc.Deps()}).handleSessionListCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionList})
+	(Controller{Deps: svc.Deps()}).HandleSessionListCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionList})
 
 	if len(replier.messages) != 1 {
 		t.Fatalf("replies = %d, want 1", len(replier.messages))
@@ -453,7 +453,7 @@ func TestHandleSessionPinCommand_Success(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "3"}
 
-	(Controller{Deps: svc.Deps()}).handleSessionPinCommand(t.Context(), meta, parsed)
+	(Controller{Deps: svc.Deps()}).HandleSessionPinCommand(t.Context(), meta, parsed)
 
 	if !catalog.pinCalled {
 		t.Fatal("PinSession was not called")
@@ -489,7 +489,7 @@ func TestHandleSessionPinCommand_AlreadyPinned(t *testing.T) {
 
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
-	(Controller{Deps: svc.Deps()}).handleSessionPinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "1"})
+	(Controller{Deps: svc.Deps()}).HandleSessionPinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "1"})
 
 	if !catalog.pinCalled || !repo.setPinnedCalled {
 		t.Fatal("already-pinned session must reconcile both stores")
@@ -518,7 +518,7 @@ func TestHandleSessionPinCommand_CapReached(t *testing.T) {
 
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
-	(Controller{Deps: svc.Deps()}).handleSessionPinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "5"})
+	(Controller{Deps: svc.Deps()}).HandleSessionPinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "5"})
 
 	assertSingleReply(t, replier.messages, "pinned_limit 10")
 }
@@ -541,7 +541,7 @@ func TestHandleSessionUnpinCommand_Success(t *testing.T) {
 
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
-	(Controller{Deps: svc.Deps()}).handleSessionUnpinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionUnpin, Prompt: "2"})
+	(Controller{Deps: svc.Deps()}).HandleSessionUnpinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionUnpin, Prompt: "2"})
 
 	if !catalog.unpinCalled {
 		t.Fatal("UnpinSession was not called")

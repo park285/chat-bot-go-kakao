@@ -10,10 +10,9 @@ import (
 )
 
 type buildBotRuntimeTestSetup struct {
-	cfg           *config.Config
-	msgProvider   *messageprovider.Provider
-	promptStore   *prompt.Store
-	userTemplates *prompt.UserTemplateStore
-	sessionStore  *session.Store
-	valkeyClient  valkey.Client
+	cfg          *config.Config
+	msgProvider  *messageprovider.Provider
+	promptStore  *prompt.Store
+	sessionStore *session.Store
+	valkeyClient valkey.Client
 }

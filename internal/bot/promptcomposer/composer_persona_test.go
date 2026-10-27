@@ -26,7 +26,7 @@ func TestWithPersonaDeveloperKeepsCommonPrefixAndGraftsIdentity(t *testing.T) {
 			newComposer: func(t *testing.T, prompts *prompt.Store) *Composer {
 				t.Helper()
 
-				return NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock)
+				return NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock)
 			},
 			developerKey: "bot.structured.developer",
 		},
@@ -46,20 +46,20 @@ func TestWithPersonaDeveloperKeepsCommonPrefixAndGraftsIdentity(t *testing.T) {
 			require.GreaterOrEqual(t, len(baseline), 2)
 			require.Equal(t, messageRoleDeveloper, baseline[1].Role)
 			require.Equal(t, defaultParts.Shared, baseline[1].Content)
-			require.Equal(t, defaultParts.Identity, baseline[3].Content)
-			require.Equal(t, []int{2, 3, 4}, promptComposerTestBreakpointIndexes(baseline))
+			require.Equal(t, defaultParts.Identity, baseline[4].Content)
+			require.Equal(t, []int{3, 4, 5}, promptComposerTestBreakpointIndexes(baseline))
 
 			grafted, err := tc.newComposer(t, prompts).WithPersonaDeveloper(override).Compose(sess, "question")
 			require.NoError(t, err)
 
 			require.Len(t, grafted, len(baseline))
 			assert.Equal(t, defaultParts.Shared, grafted[1].Content)
-			assert.Equal(t, personaTestIdentity, grafted[3].Content)
-			assert.Equal(t, messageRoleDeveloper, grafted[3].Role)
-			assert.Equal(t, []int{2, 3, 4}, promptComposerTestBreakpointIndexes(grafted))
+			assert.Equal(t, personaTestIdentity, grafted[4].Content)
+			assert.Equal(t, messageRoleDeveloper, grafted[4].Role)
+			assert.Equal(t, []int{3, 4, 5}, promptComposerTestBreakpointIndexes(grafted))
 
 			for i := range baseline {
-				if i == 3 {
+				if i == 4 {
 					continue
 				}
 
@@ -108,7 +108,7 @@ func TestWithPersonaDeveloperRejectsInvalidParts(t *testing.T) {
 				t.Fatalf("unknown invalid parts case %q", tc.name)
 			}
 
-			_, err := NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
+			_, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
 				WithPersonaDeveloper(override).
 				Compose(session.Session{}, "question")
 
@@ -123,7 +123,7 @@ func TestWithPersonaDeveloperTrimsIdentityMessageOnly(t *testing.T) {
 
 	prompts := newPromptComposerTestPrompts(t)
 	defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.structured.developer")
-	composer := NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
+	composer := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
 		WithPersonaDeveloper(persona.DeveloperParts{
 			Identity: "\n\n" + personaTestIdentity + "\n\n",
 			Shared:   defaultParts.Shared,
@@ -131,7 +131,7 @@ func TestWithPersonaDeveloperTrimsIdentityMessageOnly(t *testing.T) {
 
 	messages, err := composer.Compose(session.Session{}, "question")
 	require.NoError(t, err)
-	require.GreaterOrEqual(t, len(messages), 4)
+	require.GreaterOrEqual(t, len(messages), 5)
 
-	assert.Equal(t, personaTestIdentity, messages[3].Content)
+	assert.Equal(t, personaTestIdentity, messages[4].Content)
 }

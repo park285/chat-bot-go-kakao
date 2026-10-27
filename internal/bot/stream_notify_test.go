@@ -12,6 +12,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/progress"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -55,7 +56,7 @@ func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
 	doneCh := make(chan struct{})
 	close(doneCh) // 즉시 완료
 
-	(answerpipeline.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(t.Context(), &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
+	(progress.Notifier{Deps: answerDepsVal(svc)}).RunStream(t.Context(), &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 	assertNoReplies(t, replier.messages)
 }
 
@@ -84,7 +85,7 @@ func assertStreamNotifierCount(t *testing.T, firstDelay, secondDelay time.Durati
 	finished := make(chan struct{})
 
 	go func() {
-		(answerpipeline.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(t.Context(), &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
+		(progress.Notifier{Deps: answerDepsVal(svc)}).RunStream(t.Context(), &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 		close(finished)
 	}()
 
@@ -122,7 +123,7 @@ func TestRunStreamNotifiers_ContextCancelStops(t *testing.T) {
 	cancel() // 즉시 취소
 
 	doneCh := make(chan struct{})
-	(answerpipeline.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(ctx, &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
+	(progress.Notifier{Deps: answerDepsVal(svc)}).RunStream(ctx, &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 	assertNoReplies(t, replier.messages)
 }
 

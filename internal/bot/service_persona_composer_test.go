@@ -141,7 +141,7 @@ func TestAnswerRuntimeComposersGraftPersonaDeveloperPrompt(t *testing.T) {
 			runtime := serviceRuntime{svc}
 			meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, PersonaID: tc.personaID, PersonaKnown: true}
 
-			composer := runtime.NewStructuredPromptComposer(meta, svc.prompts, svc.userTemplates, svc.guard, svc.logger)
+			composer := runtime.NewStructuredPromptComposer(meta, svc.prompts, svc.guard, svc.logger)
 
 			messages, err := composer.Compose(session.Session{}, "question")
 			if err != nil {
@@ -166,7 +166,7 @@ func TestAnswerRuntimeComposerIgnoresPersonaWithoutCatalog(t *testing.T) {
 	runtime := serviceRuntime{svc}
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, PersonaID: testPersonaMikuID, PersonaKnown: true}
 
-	messages, err := runtime.NewStructuredPromptComposer(meta, svc.prompts, svc.userTemplates, svc.guard, svc.logger).
+	messages, err := runtime.NewStructuredPromptComposer(meta, svc.prompts, svc.guard, svc.logger).
 		Compose(session.Session{}, "question")
 	if err != nil {
 		t.Fatalf("Compose() error = %v", err)

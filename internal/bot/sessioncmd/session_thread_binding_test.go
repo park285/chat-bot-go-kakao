@@ -37,7 +37,7 @@ func TestHandleSessionLoadCommand_BindingConflictFailsBeforePointerChange(t *tes
 	})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID, ActiveSessionID: testOldSessionID}
 
-	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(
+	(Controller{Deps: svc.Deps()}).HandleSessionLoadCommand(
 		t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"},
 	)
 
@@ -61,7 +61,7 @@ func TestHandleSessionLoadCommand_AskLockFailureRestoresRequestSession(t *testin
 		RoomID: testRoomID, UserID: testUserID, ActiveSessionID: testOldSessionID,
 	}
 
-	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(
+	(Controller{Deps: svc.Deps()}).HandleSessionLoadCommand(
 		t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"},
 	)
 
@@ -86,7 +86,7 @@ func TestHandleSessionLoadCommand_PointerFailureCompensatesNewBinding(t *testing
 	})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID, ActiveSessionID: testOldSessionID}
 
-	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(
+	(Controller{Deps: svc.Deps()}).HandleSessionLoadCommand(
 		t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"},
 	)
 
@@ -118,7 +118,7 @@ func TestHandleSessionLoadCommand_CompensationSurvivesCanceledParentContext(t *t
 	canceledCtx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(
+	(Controller{Deps: svc.Deps()}).HandleSessionLoadCommand(
 		canceledCtx, meta, parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"},
 	)
 
@@ -141,7 +141,7 @@ func TestHandleSessionNewCommand_ThreadBindingConflictDoesNotPublishCatalogSessi
 	})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
-	(Controller{Deps: svc.Deps()}).handleSessionNewCommand(
+	(Controller{Deps: svc.Deps()}).HandleSessionNewCommand(
 		t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionNew},
 	)
 

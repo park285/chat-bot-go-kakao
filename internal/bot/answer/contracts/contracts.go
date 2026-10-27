@@ -27,7 +27,6 @@ type Deps struct {
 	Guard            PromptGuard
 	Messages         *messageprovider.Provider
 	Prompts          *prompt.Store
-	UserTemplates    *prompt.UserTemplateStore
 	Metrics          BotMetrics
 	LLMMetrics       BotLLMMetrics
 	WebSearchMetrics WebSearchCallMetrics
@@ -122,7 +121,7 @@ type Runtime interface {
 	StructuredResponseFormat(commandKind parse.CommandKind) *ai.ResponseFormat
 	PrepareAnswerOutput(ctx context.Context, meta *bottypes.MessageContext, promptText string, commandKind parse.CommandKind, completion ai.CompletionResult) (AnswerOutput, error)
 	PromptCacheKey(meta *bottypes.MessageContext) string
-	NewStructuredPromptComposer(meta *bottypes.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
+	NewStructuredPromptComposer(meta *bottypes.MessageContext, prompts *prompt.Store, guard PromptGuard, logger *slog.Logger) PromptComposer
 }
 
 // AnswerOutput은 표시·저장 텍스트와 선택적 파일 artifact를 함께 보존하는 공용 결과다.

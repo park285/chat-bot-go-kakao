@@ -5,14 +5,11 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/park285/shared-go/v2/pkg/panicguard"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contextmessages"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
@@ -36,38 +33,8 @@ type askGrounding struct {
 	applied         bool
 }
 
-// startAskGrounding은 grounding을 별도 goroutine에서 시작하고 결과를 기다리는 함수를 돌려준다.
-// 결과는 token preflight 전에 주입한다. 반환된 함수는 실패 경로에서도 반드시 호출해
-// goroutine을 회수한다.
-func (e Engine) startAskGrounding(
-	ctx context.Context,
-	meta *types.MessageContext,
-	promptText string,
-) func() askGrounding {
-	if e.Deps.WebSearchGrounder == nil {
-		return func() askGrounding { return askGrounding{} }
-	}
-
-	var (
-		done      = make(chan struct{})
-		grounding = unavailableAskGrounding(0)
-	)
-
-	go func() {
-		defer close(done)
-
-		panicguard.Run(e.Deps.Logger, goroutinelog.Contract, "ask_web_search_grounding", func() {
-			grounding = e.runAskGrounding(ctx, meta, promptText)
-		})
-	}()
-
-	return func() askGrounding {
-		<-done
-
-		return grounding
-	}
-}
-
+// runAskGrounding은 grounding을 호출 goroutine에서 실행한다. 결과를 token preflight 전에 요청에 주입해야 하므로
+// 순차 실행이 계약이며, panic은 상위 worker pool의 panic outcome이 맡는다.
 func (e Engine) runAskGrounding(
 	ctx context.Context,
 	meta *types.MessageContext,

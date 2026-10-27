@@ -20,8 +20,8 @@ func TestResolveActiveSession_RootUsesExplicitRoomUserSelection(t *testing.T) {
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
-		t.Fatalf("resolveActiveSession() error = %v", err)
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err != nil {
+		t.Fatalf("ResolveActiveSession() error = %v", err)
 	}
 
 	if meta.ActiveSessionID != "SID-SELECTED" || meta.SessionOriginThreadID != testOriginThread {
@@ -40,8 +40,8 @@ func TestResolveActiveSession_RootActiveMetadataFailureFailsClosed(t *testing.T)
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
-		t.Fatal("resolveActiveSession() error = nil, want metadata failure")
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err == nil {
+		t.Fatal("ResolveActiveSession() error = nil, want metadata failure")
 	}
 
 	if meta.ActiveSessionID != "" {
@@ -56,8 +56,8 @@ func TestResolveActiveSession_RootWithoutSelectionCreatesRootSession(t *testing.
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
-		t.Fatalf("resolveActiveSession() error = %v", err)
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err != nil {
+		t.Fatalf("ResolveActiveSession() error = %v", err)
 	}
 
 	if repo.upsertMeta == nil || !session.ValidateSessionID(meta.ActiveSessionID) || meta.ActiveSessionID != repo.upsertMeta.SessionID || repo.upsertMeta.ThreadID != "" {
@@ -74,8 +74,8 @@ func TestResolveActiveSession_RootStaleSelectionCreatesRootSession(t *testing.T)
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
-		t.Fatalf("resolveActiveSession() error = %v", err)
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err != nil {
+		t.Fatalf("ResolveActiveSession() error = %v", err)
 	}
 
 	if repo.upsertMeta == nil || !session.ValidateSessionID(meta.ActiveSessionID) || meta.ActiveSessionID != repo.upsertMeta.SessionID || meta.ActiveSessionID == "SID-STALE" {

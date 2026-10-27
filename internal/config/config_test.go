@@ -118,7 +118,6 @@ func loadPromptAssetEnvValues() map[string]string {
 		"RESPONSE_SCHEMA_DIR":    testResponseSchemaDir(),
 		"UI_LABELS_PATH":         testUILabelsPath(),
 		"RESPONSE_RENDERER_PATH": testResponseRendererPath(),
-		"USER_TEMPLATES_DIR":     testUserTemplatesDir(),
 	}
 }
 
@@ -132,10 +131,6 @@ func testUILabelsPath() string {
 
 func testResponseRendererPath() string {
 	return filepath.Join("..", "..", "configs", "response_renderer.yml")
-}
-
-func testUserTemplatesDir() string {
-	return filepath.Join("..", "..", "configs", "user_templates")
 }
 
 func loadDatabaseEnvValues() map[string]string {
@@ -248,10 +243,6 @@ func assertLoadedPromptAssetConfig(t *testing.T, cfg *Config) {
 
 	if cfg.ResponseRendererPath != testResponseRendererPath() {
 		t.Fatalf("ResponseRendererPath = %q, want %q", cfg.ResponseRendererPath, testResponseRendererPath())
-	}
-
-	if cfg.UserTemplatesDir != testUserTemplatesDir() {
-		t.Fatalf("UserTemplatesDir = %q, want %q", cfg.UserTemplatesDir, testUserTemplatesDir())
 	}
 }
 
@@ -557,7 +548,6 @@ func newValidSharedConfig() *Config {
 		ResponseSchemaDir:    testResponseSchemaDir(),
 		UILabelsPath:         testUILabelsPath(),
 		ResponseRendererPath: testResponseRendererPath(),
-		UserTemplatesDir:     testUserTemplatesDir(),
 		GuardEnabled:         true,
 		GuardRulepacksDir:    "rulepacks",
 	}
@@ -582,7 +572,6 @@ func applyValidOpenAIRuntimeConfig(cfg *Config) {
 	cfg.ImageGenerationSize = DefaultImageGenerationSize
 	cfg.ImageGenerationQuality = DefaultImageGenerationQuality
 	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
-	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageQuotaDaily = 50
 	cfg.AIDialTimeout = 3 * time.Second
 	cfg.AIResponseHeaderTimeout = 5 * time.Second
@@ -643,7 +632,6 @@ func applyInvalidSharedValidationFields(cfg *Config) {
 	cfg.ResponseSchemaDir = ""
 	cfg.UILabelsPath = ""
 	cfg.ResponseRendererPath = ""
-	cfg.UserTemplatesDir = ""
 	cfg.OTelTraceSampleRatio = 2
 	cfg.ReadyCacheTTL = -time.Second
 	cfg.ReadyTimeout = -time.Second

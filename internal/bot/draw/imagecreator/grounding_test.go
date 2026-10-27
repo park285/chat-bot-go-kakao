@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -41,8 +40,7 @@ func TestImageGroundingFailsClosedWithoutWebSearch(t *testing.T) {
 	})
 	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel, size: appTestImageSize,
-		quality: appTestImageQuality, moderation: appTestImageModeration,
-		grounding: config.DefaultImageGenerationGrounding, logger: slog.New(slog.DiscardHandler),
+		quality: appTestImageQuality, moderation: appTestImageModeration, logger: slog.New(slog.DiscardHandler),
 	}
 
 	_, err := creator.GenerateImage(t.Context(), "draw subject", testDrawSafely)
@@ -72,8 +70,7 @@ func TestImageGroundingFailsClosedWhenAllWebSearchCallsFail(t *testing.T) {
 	})
 	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel, size: appTestImageSize,
-		quality: appTestImageQuality, moderation: appTestImageModeration,
-		grounding: config.DefaultImageGenerationGrounding, logger: slog.New(slog.DiscardHandler),
+		quality: appTestImageQuality, moderation: appTestImageModeration, logger: slog.New(slog.DiscardHandler),
 	}
 
 	_, err := creator.GenerateImage(t.Context(), "draw subject", testDrawSafely)
@@ -83,17 +80,6 @@ func TestImageGroundingFailsClosedWhenAllWebSearchCallsFail(t *testing.T) {
 
 	if calls.Load() != 1 {
 		t.Fatalf("HTTP calls = %d, want grounding request only", calls.Load())
-	}
-}
-
-func TestImageGroundingRejectsNonForceMode(t *testing.T) {
-	t.Parallel()
-
-	creator := &Creator{client: &openaicompat.Client{}, groundingClient: &openaicompat.Client{}, grounding: "off"}
-	_, err := creator.groundImagePrompt(t.Context(), "draw subject")
-
-	if err == nil || !strings.Contains(err.Error(), "want force") {
-		t.Fatalf("groundImagePrompt() error = %v, want force-mode rejection", err)
 	}
 }
 
@@ -143,7 +129,7 @@ func TestImageGroundingMapsCanceledContext(t *testing.T) {
 	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
-	creator := &Creator{client: client, groundingClient: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding}
+	creator := &Creator{client: client, groundingClient: client, model: appTestImageModel}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -165,7 +151,7 @@ func TestImageGroundingAllowsMultipleSearchCalls(t *testing.T) {
 		Timeout: time.Second, BreakerEnabled: false,
 	})
 	creator := &Creator{
-		client: client, groundingClient: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding,
+		client: client, groundingClient: client, model: appTestImageModel,
 		logger: slog.New(slog.DiscardHandler),
 	}
 
@@ -203,8 +189,7 @@ func TestImageGroundingRetriesTransientProviderFailure(t *testing.T) {
 		Timeout: 2 * time.Second, BreakerEnabled: false,
 	})
 	creator := &Creator{
-		client: client, groundingClient: client, model: appTestImageModel,
-		grounding: config.DefaultImageGenerationGrounding, logger: slog.New(slog.DiscardHandler),
+		client: client, groundingClient: client, model: appTestImageModel, logger: slog.New(slog.DiscardHandler),
 	}
 
 	prompt, err := creator.groundImagePrompt(t.Context(), "draw subject")
@@ -241,7 +226,6 @@ func TestImageGroundingBoundsTransientProviderRetries(t *testing.T) {
 	})
 	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel,
-		grounding: config.DefaultImageGenerationGrounding,
 	}
 
 	_, err := creator.groundImagePrompt(t.Context(), "draw subject")
@@ -277,7 +261,7 @@ func TestImageGroundingDoesNotLeakProviderErrorBody(t *testing.T) {
 		Timeout: time.Second, BreakerEnabled: false,
 	})
 	creator := &Creator{
-		client: client, groundingClient: client, model: appTestImageModel, grounding: config.DefaultImageGenerationGrounding,
+		client: client, groundingClient: client, model: appTestImageModel,
 	}
 
 	_, err := creator.groundImagePrompt(t.Context(), "draw subject")

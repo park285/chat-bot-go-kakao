@@ -18,10 +18,9 @@ import (
 )
 
 type repoFilePaths struct {
-	messagesPath     string
-	promptsPath      string
-	personasPath     string
-	userTemplatesDir string
+	messagesPath string
+	promptsPath  string
+	personasPath string
 }
 
 func newReadyStatusCache() *runtimekit.ReadyStatusCache {
@@ -207,30 +206,18 @@ func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
 	messagesPath := filepath.Join(dir, "messages.yml")
 	promptsPath := filepath.Join(dir, "prompts.yml")
 	personasPath := filepath.Join(dir, "personas.yml")
-	userTemplatesDir := filepath.Join(dir, "user_templates")
 
 	writeTestFile(t, messagesPath, testMessagesYAML)
 	writeTestFile(t, promptsPath, testPromptsYAML)
 	writeTestFile(t, personasPath, testPersonasYAML)
 
-	if err := os.MkdirAll(userTemplatesDir, 0o750); err != nil {
-		t.Fatalf("MkdirAll(user_templates) error = %v", err)
-	}
-
-	writeTestFile(t, filepath.Join(userTemplatesDir, "standard.tmpl"), "{task}\n")
-	writeTestFile(t, filepath.Join(userTemplatesDir, "long_context.tmpl"), "{documents}\n\n{task}\n")
-
-	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath, personasPath: personasPath, userTemplatesDir: userTemplatesDir}
+	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath, personasPath: personasPath}
 }
 
 func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
-	userTemplatesDir := paths.userTemplatesDir
-	if userTemplatesDir == "" {
-		userTemplatesDir = "configs/user_templates"
-	}
-
 	cfg := &config.Config{
 		AdminAuditMaxEntries: 100,
+		HangangCommentsPath:  filepath.Join("..", "..", "configs", "hangang_comments.ko.yml"),
 		AdminAuditRetention:  24 * time.Hour,
 		IrisTransport:        "http1",
 		IrisClientTimeout:    3 * time.Second,
@@ -250,7 +237,7 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 		MessagesPath:            paths.messagesPath,
 		PromptsPath:             paths.promptsPath,
 		PersonasPath:            paths.personasPath,
-		UserTemplatesDir:        userTemplatesDir, GuardEnabled: false,
+		GuardEnabled:            false,
 		// 질문 답변은 structured output 한 경로만 쓰므로 bot 조립에는 저장소 schema·label·renderer 자산이 필수다.
 		ResponseSchemaDir:    filepath.Join("..", "..", "configs", "schemas"),
 		UILabelsPath:         filepath.Join("..", "..", "configs", "ui_labels.yml"),
@@ -294,18 +281,17 @@ func newBuildBotRuntimeTestSetup(t *testing.T) buildBotRuntimeTestSetup {
 	cfg.IrisBotToken = testIrisBotToken
 	cfg.IrisWebhookToken = "webhook-token"
 
-	msgProvider, promptStore, userTemplates, err := loadBotStores(cfg)
+	msgProvider, promptStore, err := loadBotStores(cfg)
 	if err != nil {
 		t.Fatalf("loadBotStores() error = %v", err)
 	}
 
 	return buildBotRuntimeTestSetup{
-		cfg:           cfg,
-		msgProvider:   msgProvider,
-		promptStore:   promptStore,
-		userTemplates: userTemplates,
-		sessionStore:  session.NewStore(valkeyEnv.client, time.Hour),
-		valkeyClient:  valkeyEnv.client,
+		cfg:          cfg,
+		msgProvider:  msgProvider,
+		promptStore:  promptStore,
+		sessionStore: session.NewStore(valkeyEnv.client, time.Hour),
+		valkeyClient: valkeyEnv.client,
 	}
 }
 
@@ -315,14 +301,13 @@ func buildBotRuntimeForTest(t *testing.T) builtBotRuntime {
 	setup := newBuildBotRuntimeTestSetup(t)
 
 	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
-		Cfg:               setup.cfg,
-		Logger:            slog.New(slog.DiscardHandler),
-		Metrics:           observability.NewMetrics(),
-		ValkeyClient:      setup.valkeyClient,
-		SessionStore:      setup.sessionStore,
-		MsgProvider:       setup.msgProvider,
-		PromptStore:       setup.promptStore,
-		UserTemplateStore: setup.userTemplates,
+		Cfg:          setup.cfg,
+		Logger:       slog.New(slog.DiscardHandler),
+		Metrics:      observability.NewMetrics(),
+		ValkeyClient: setup.valkeyClient,
+		SessionStore: setup.sessionStore,
+		MsgProvider:  setup.msgProvider,
+		PromptStore:  setup.promptStore,
 	})
 	if err != nil {
 		t.Fatalf("buildBotRuntime() error = %v", err)

@@ -8,7 +8,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 	"github.com/stretchr/testify/require"
 
-	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/progress"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
@@ -62,11 +62,11 @@ func TestProgressNoticesDoNotSuppressTerminalFailure(t *testing.T) {
 				CanonicalMessageID: "message:progress-timeout", RoomID: captureTestRoomID,
 				UserID: captureTestUserID, ThreadID: "123", ThreadScope: 1,
 			}
-			controller := answerpipeline.Controller{Deps: answerDepsVal(svc)}
+			notifier := progress.Notifier{Deps: answerDepsVal(svc)}
 
 			// 같은 canonical message의 재진입에도 각 단계의 안내는 한 번만 전달되어야 한다.
 			for range 2 {
-				controller.RunStreamNotifiers(t.Context(), meta, make(chan struct{}))
+				notifier.RunStream(t.Context(), meta, make(chan struct{}))
 
 				if finalizer {
 					outcome := commandInboxOutcome(t.Context(), svc, "ask", meta, workerpool.JobOutcomeTimeout)

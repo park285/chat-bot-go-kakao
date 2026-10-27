@@ -55,7 +55,7 @@ func TestSessionTurnMessagesBuildsMessages(t *testing.T) {
 func TestComposePlacesCommonAndIdentityPromptCacheBreakpoints(t *testing.T) {
 	t.Parallel()
 
-	for _, tt := range promptComposerTestComposers(&prompt.UserTemplateStore{}) {
+	for _, tt := range promptComposerTestComposers() {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -130,7 +130,7 @@ func TestComposeMarksLastNonAssistantSessionMessageAsCacheBreakpoint(t *testing.
 		},
 	}
 
-	for _, cc := range promptComposerTestComposers(&prompt.UserTemplateStore{}) {
+	for _, cc := range promptComposerTestComposers() {
 		for _, tc := range cases {
 			t.Run(cc.name+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -167,7 +167,7 @@ func assertPromptComposerSessionBreakpoints(t *testing.T, messages []ai.Message,
 func TestComposeLongestPathStaysWithinFourCacheBreakpoints(t *testing.T) {
 	t.Parallel()
 
-	for _, tt := range promptComposerTestComposers(&prompt.UserTemplateStore{}) {
+	for _, tt := range promptComposerTestComposers() {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -200,41 +200,18 @@ func TestComposeLongestPathStaysWithinFourCacheBreakpoints(t *testing.T) {
 	}
 }
 
-func TestComposeUsesFinalRulesAsCommonBreakpointWithoutGuidance(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range promptComposerTestComposers(nil) {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			composer := tc.composer(newPromptComposerTestPrompts(t))
-			defaultParts := promptComposerTestDeveloperParts(t, composer.prompts, tc.developerKey)
-			messages, err := composer.Compose(session.Session{Summary: "session summary"}, "current question")
-			require.NoError(t, err)
-
-			require.Len(t, messages, 7)
-			assert.Equal(t, defaultParts.Shared, messages[1].Content)
-			assert.Equal(t, "final output rules", messages[2].Content)
-			assert.Equal(t, defaultParts.Identity, messages[3].Content)
-			assert.Equal(t, []int{2, 3, 4}, promptComposerTestBreakpointIndexes(messages))
-			assert.Contains(t, messages[4].Content, "session summary")
-			assert.Equal(t, "current question", messages[len(messages)-1].Content)
-		})
-	}
-}
-
 type promptComposerTestComposer struct {
 	name         string
 	composer     func(*prompt.Store) *Composer
 	developerKey string
 }
 
-func promptComposerTestComposers(userTemplates *prompt.UserTemplateStore) []promptComposerTestComposer {
+func promptComposerTestComposers() []promptComposerTestComposer {
 	return []promptComposerTestComposer{
 		{
 			name: "structured",
 			composer: func(prompts *prompt.Store) *Composer {
-				return NewStructuredComposer(prompts, userTemplates, allowTestGuard{}, nil).WithClock(fixedTestClock)
+				return NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock)
 			},
 			developerKey: "bot.structured.developer",
 		},

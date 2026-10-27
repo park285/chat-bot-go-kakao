@@ -61,6 +61,11 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		return boundaryClients{}, fmt.Errorf("build iris client: %w", err)
 	}
 
+	hangangReporter, err := buildHangangReporter(in)
+	if err != nil {
+		return boundaryClients{}, fmt.Errorf("build hangang reporter: %w", err)
+	}
+
 	contextClient := botMemoryContextContract(userprefs.NewStore(in.MetadataPool))
 
 	return boundaryClients{
@@ -71,7 +76,7 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		WebSearchGrounder: webSearch.grounder,
 		IrisClient:        irisClient,
 		ContextClient:     contextClient,
-		HangangReporter:   buildHangangReporter(in),
+		HangangReporter:   hangangReporter,
 		StockCards:        stockCards,
 	}, nil
 }
@@ -329,12 +334,11 @@ func aiRequestTimeout(textTimeout, imageTimeout, streamTimeout time.Duration) ti
 	return max(textTimeout, imageTimeout, streamTimeout)
 }
 
-func buildHangangReporter(in *botBuildInput) *hangang.Reporter {
+// buildHangangReporter는 이미지에 포함된 필수 코멘트 자산을 읽는다. 읽지 못하면 기능을 끄지 않고 기동을 거절한다.
+func buildHangangReporter(in *botBuildInput) (*hangang.Reporter, error) {
 	commentPicker, err := hangang.NewCommentPickerFromPath(in.Cfg.HangangCommentsPath)
 	if err != nil {
-		in.Logger.Warn("hangang_comments_load_failed_feature_disabled", slog.Any("error", err))
-
-		return nil
+		return nil, fmt.Errorf("load hangang comments: %w", err)
 	}
 
 	hangangClient := hangang.NewClient(
@@ -342,5 +346,5 @@ func buildHangangReporter(in *botBuildInput) *hangang.Reporter {
 		&hangang.ClientOptions{Timeout: in.Cfg.HangangAPITimeout},
 	)
 
-	return hangang.NewReporter(hangangClient, commentPicker)
+	return hangang.NewReporter(hangangClient, commentPicker), nil
 }

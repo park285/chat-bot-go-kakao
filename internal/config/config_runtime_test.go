@@ -115,7 +115,6 @@ func TestApplySharedPromptAndGuardEnvConfigLoadsStructuredOutputAssetPaths(t *te
 	t.Setenv("RESPONSE_SCHEMA_DIR", "configs/structured/schemas")
 	t.Setenv("UI_LABELS_PATH", "configs/ui.labels.yml")
 	t.Setenv("RESPONSE_RENDERER_PATH", "configs/renderer.yml")
-	t.Setenv("USER_TEMPLATES_DIR", "configs/user-templates")
 	t.Setenv("GUARD_RULEPACKS_DIR", "configs/guard-overlay")
 
 	if err := applySharedPromptAndGuardEnvConfig(cfg); err != nil {
@@ -136,10 +135,6 @@ func TestApplySharedPromptAndGuardEnvConfigLoadsStructuredOutputAssetPaths(t *te
 
 	if cfg.ResponseRendererPath != "configs/renderer.yml" {
 		t.Fatalf("ResponseRendererPath = %q, want %q", cfg.ResponseRendererPath, "configs/renderer.yml")
-	}
-
-	if cfg.UserTemplatesDir != "configs/user-templates" {
-		t.Fatalf("UserTemplatesDir = %q, want %q", cfg.UserTemplatesDir, "configs/user-templates")
 	}
 }
 

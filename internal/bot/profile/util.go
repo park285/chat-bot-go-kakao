@@ -34,7 +34,3 @@ func nicknameHistoryDisplayValue(value, placeholder string) string {
 func displayNickname(value string) string {
 	return strings.TrimSpace(plaintext.StripBidiControls(value))
 }
-
-func normalizeStringSet(values []string) map[string]struct{} {
-	return types.NormalizeStringSet(values)
-}

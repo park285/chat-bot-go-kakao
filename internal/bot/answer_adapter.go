@@ -34,8 +34,8 @@ func (r serviceRuntime) ValidateGeneratedAnswer(answerText string) error {
 	return nil
 }
 
-func (r serviceRuntime) NewStructuredPromptComposer(meta *types.MessageContext, prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
-	return promptcomposer.NewStructuredComposer(prompts, userTemplates, guard, logger).
+func (r serviceRuntime) NewStructuredPromptComposer(meta *types.MessageContext, prompts *prompt.Store, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
+	return promptcomposer.NewStructuredComposer(prompts, guard, logger).
 		WithClock(r.currentTime).
 		WithPersonaDeveloper(personaDeveloperParts(r.Service, meta)).
 		WithSkillDeveloper(skillDeveloperPrompt(r.Service))
@@ -50,7 +50,6 @@ func answerDepsVal(s *Service) contracts.Deps {
 		Guard:            s.guard,
 		Messages:         s.messages,
 		Prompts:          s.prompts,
-		UserTemplates:    s.userTemplates,
 		Metrics:          s.metrics,
 		LLMMetrics:       s.metrics,
 		WebSearchMetrics: s.metrics,

@@ -23,7 +23,6 @@ type Guard interface {
 
 type Composer struct {
 	prompts          *prompt.Store
-	userTemplates    *prompt.UserTemplateStore
 	guard            Guard
 	logger           *slog.Logger
 	personaDeveloper *persona.DeveloperParts
@@ -40,8 +39,8 @@ const (
 )
 
 // NewStructuredComposer는 질문 답변용 structured output 프롬프트를 조립한다.
-func NewStructuredComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard Guard, logger *slog.Logger) *Composer {
-	return &Composer{prompts: prompts, userTemplates: userTemplates, guard: guard, logger: logger}
+func NewStructuredComposer(prompts *prompt.Store, guard Guard, logger *slog.Logger) *Composer {
+	return &Composer{prompts: prompts, guard: guard, logger: logger}
 }
 
 func (c *Composer) WithPersonaDeveloper(parts persona.DeveloperParts) *Composer {

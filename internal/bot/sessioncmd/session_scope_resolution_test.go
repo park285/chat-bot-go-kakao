@@ -127,13 +127,13 @@ func TestPromptCacheKey_Legacy(t *testing.T) {
 	}
 }
 
-// --- resolveActiveSession 테스트 ---
+// --- ResolveActiveSession 테스트 ---
 
 func TestResolveActiveSession_CatalogNil(t *testing.T) {
 	svc := newPartialServiceForTest(partialServiceForTest{})
 	meta := &types.MessageContext{ThreadID: "t1"}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 
@@ -156,7 +156,7 @@ func TestResolveActiveSession_ExistingActive(t *testing.T) {
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 
@@ -186,8 +186,8 @@ func TestResolveActiveSession_ExactThreadBindingOverridesRoomUserActivePointer(t
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, ThreadScope: 1, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
-		t.Fatalf("resolveActiveSession() error = %v", err)
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err != nil {
+		t.Fatalf("ResolveActiveSession() error = %v", err)
 	}
 
 	if meta.ActiveSessionID != "SID-EXACT-THREAD" {
@@ -210,8 +210,8 @@ func TestResolveActiveSession_DurableBindingRestoresSessionDespiteChangedActiveP
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: "reply-thread", ThreadScope: 2, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
-		t.Fatalf("resolveActiveSession() error = %v", err)
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err != nil {
+		t.Fatalf("ResolveActiveSession() error = %v", err)
 	}
 
 	if meta.ActiveSessionID != testRootSessionID || meta.SessionOriginThreadID != testOriginThread {
@@ -237,8 +237,8 @@ func TestResolveActiveSession_ImplicitReplyBindingRestoresRootOpenedThread(t *te
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: "reply-thread", ThreadScope: 3, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
-		t.Fatalf("resolveActiveSession() error = %v", err)
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err != nil {
+		t.Fatalf("ResolveActiveSession() error = %v", err)
 	}
 
 	if meta.ActiveSessionID != testRootSessionID || meta.SessionOriginThreadID != testOriginThread {
@@ -257,8 +257,8 @@ func TestResolveActiveSession_ThreadMetadataFailureDoesNotReuseRoomUserActivePoi
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, ThreadScope: 1, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
-		t.Fatal("resolveActiveSession() error = nil, want metadata failure")
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err == nil {
+		t.Fatal("ResolveActiveSession() error = nil, want metadata failure")
 	}
 
 	if meta.ActiveSessionID != "" {
@@ -278,8 +278,8 @@ func TestResolveActiveSession_RejectsMetadataScopeMismatch(t *testing.T) {
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
-		t.Fatal("resolveActiveSession() error = nil, want metadata scope mismatch")
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err == nil {
+		t.Fatal("ResolveActiveSession() error = nil, want metadata scope mismatch")
 	}
 
 	if meta.ActiveSessionID != "" || catalog.setActiveID != "" {
@@ -299,8 +299,8 @@ func TestResolveActiveSession_ActivePointerRestoreFailureFailsClosed(t *testing.
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
-		t.Fatal("resolveActiveSession() error = nil, want active pointer restore failure")
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err == nil {
+		t.Fatal("ResolveActiveSession() error = nil, want active pointer restore failure")
 	}
 
 	if meta.ActiveSessionID != "" {
@@ -312,8 +312,8 @@ func TestResolveActiveSession_RequiresMetadataRepositoryForManagedSessions(t *te
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: &stubCatalogForResolve{}})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
-		t.Fatal("resolveActiveSession() error = nil, want missing metadata repository failure")
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err == nil {
+		t.Fatal("ResolveActiveSession() error = nil, want missing metadata repository failure")
 	}
 }
 
@@ -326,7 +326,7 @@ func TestResolveActiveSession_CreatesWhenConversationScopeIsMissing(t *testing.T
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: "fresh-thread", UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 
@@ -348,7 +348,7 @@ func TestResolveActiveSession_CreatePersistsConversationScopeMetadata(t *testing
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: "fresh-thread", UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 
@@ -370,7 +370,7 @@ func TestResolveActiveSession_CreateError(t *testing.T) {
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: &stubMetadataRepoForResolve{}})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: "t1", UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err == nil {
 		t.Fatal("expected error, got nil")
 	}
 }
@@ -382,8 +382,8 @@ func TestResolveActiveSession_MetadataWriteFailureDoesNotPublishCatalogSession(t
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
-	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
-		t.Fatal("resolveActiveSession() error = nil, want metadata write failure")
+	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err == nil {
+		t.Fatal("ResolveActiveSession() error = nil, want metadata write failure")
 	}
 
 	if catalog.deletedID != "" || catalog.setActiveID != "" {
@@ -413,4 +413,4 @@ func TestResolveActiveSession_NewThreadCreatesFreshSessionWithoutThreadScope(t *
 	})
 }
 
-// --- handleSessionLoadCommand 테스트 ---
+// --- HandleSessionLoadCommand 테스트 ---

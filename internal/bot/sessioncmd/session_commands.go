@@ -17,8 +17,8 @@ import (
 
 const SessionLockTimeout = 30 * time.Second
 
-// handleSessionLoadCommand는 !세션 [번호] 명령을 처리하여 지정 세션을 활성화한다.
-func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
+// HandleSessionLoadCommand는 !세션 [번호] 명령을 처리하여 지정 세션을 활성화한다.
+func (s Controller) HandleSessionLoadCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
@@ -130,7 +130,7 @@ func (s Controller) loadSessionMetadataBySeq(ctx context.Context, meta *types.Me
 	return md, true
 }
 
-func (s Controller) handleSessionPinCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
+func (s Controller) HandleSessionPinCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
@@ -231,8 +231,8 @@ func (s Controller) persistSessionPin(ctx context.Context, meta *types.MessageCo
 	return true
 }
 
-// handleSessionUnpinCommand는 !세션 핀해제 [번호] 명령을 처리한다.
-func (s Controller) handleSessionUnpinCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
+// HandleSessionUnpinCommand는 !세션 핀해제 [번호] 명령을 처리한다.
+func (s Controller) HandleSessionUnpinCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
@@ -289,7 +289,7 @@ func (s Controller) handleSessionUnpinCommand(ctx context.Context, meta *types.M
 	)
 }
 
-func (s Controller) handleSessionNewCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
+func (s Controller) HandleSessionNewCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 

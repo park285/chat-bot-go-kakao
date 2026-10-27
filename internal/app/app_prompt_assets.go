@@ -93,19 +93,19 @@ var requiredDynamicBotPromptKeys = []string{
 	"chat_summary.user",
 }
 
-func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store, *prompt.UserTemplateStore, error) {
+func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store, error) {
 	msgProvider, err := messageprovider.NewFromPath(cfg.MessagesPath)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("load messages: %w", err)
+		return nil, nil, fmt.Errorf("load messages: %w", err)
 	}
 
 	if requireErr := msgProvider.Require(requiredBotMessageKeys...); requireErr != nil {
-		return nil, nil, nil, fmt.Errorf("require bot messages: %w", requireErr)
+		return nil, nil, fmt.Errorf("require bot messages: %w", requireErr)
 	}
 
 	promptStore, err := prompt.NewStoreFromPath(cfg.PromptsPath)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("load prompts: %w", err)
+		return nil, nil, fmt.Errorf("load prompts: %w", err)
 	}
 
 	// 질문 답변은 structured output 프롬프트 한 벌만 쓴다(DEC-20260926-chatbotgo-rollout-flags-retirement).
@@ -113,27 +113,22 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		"bot.system", "bot.structured.system", "bot.structured.developer", "bot.final_output_rules",
 		"chat_summary.system", "chat_summary.developer",
 	); requireErr != nil {
-		return nil, nil, nil, fmt.Errorf("require static bot prompts: %w", requireErr)
+		return nil, nil, fmt.Errorf("require static bot prompts: %w", requireErr)
 	}
 
 	if requireErr := promptStore.Require(requiredDynamicBotPromptKeys...); requireErr != nil {
-		return nil, nil, nil, fmt.Errorf("require dynamic bot prompts: %w", requireErr)
+		return nil, nil, fmt.Errorf("require dynamic bot prompts: %w", requireErr)
 	}
 
 	if requireErr := requireAnswerGuidancePrompts(promptStore); requireErr != nil {
-		return nil, nil, nil, fmt.Errorf("require answer guidance prompts: %w", requireErr)
+		return nil, nil, fmt.Errorf("require answer guidance prompts: %w", requireErr)
 	}
 
 	if requireErr := requireImageGenerationPrompts(promptStore); requireErr != nil {
-		return nil, nil, nil, fmt.Errorf("require image generation prompts: %w", requireErr)
+		return nil, nil, fmt.Errorf("require image generation prompts: %w", requireErr)
 	}
 
-	userTemplates, err := loadValidatedUserTemplates(cfg)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("load validated user templates: %w", err)
-	}
-
-	return msgProvider, promptStore, userTemplates, nil
+	return msgProvider, promptStore, nil
 }
 
 func loadPersonaRegistry(cfg *config.Config, promptStore *prompt.Store) (*persona.Registry, error) {
@@ -195,29 +190,4 @@ func requireAnswerGuidancePrompts(promptStore *prompt.Store) error {
 	}
 
 	return nil
-}
-
-func loadValidatedUserTemplates(cfg *config.Config) (*prompt.UserTemplateStore, error) {
-	userTemplates, err := prompt.NewUserTemplateStore(cfg.UserTemplatesDir)
-	if err != nil {
-		return nil, fmt.Errorf("load user templates: %w", err)
-	}
-
-	if _, err := userTemplates.Load("standard"); err != nil {
-		return nil, fmt.Errorf("load standard user template: %w", err)
-	}
-
-	if _, err := userTemplates.Load("long_context"); err != nil {
-		return nil, fmt.Errorf("load long-context user template: %w", err)
-	}
-
-	if err := userTemplates.RequireVariables("standard", "task"); err != nil {
-		return nil, fmt.Errorf("validate standard user template: %w", err)
-	}
-
-	if err := userTemplates.RequireVariables("long_context", "documents", "task"); err != nil {
-		return nil, fmt.Errorf("validate long-context user template: %w", err)
-	}
-
-	return userTemplates, nil
 }

@@ -74,7 +74,6 @@ func newOpenAIImageRuntimeTestSetup(serverURL string) (*config.Config, *openaico
 		ImageGenerationSize:         appTestImageSize,
 		ImageGenerationQuality:      appTestImageQuality,
 		ImageGenerationModeration:   appTestImageModeration,
-		ImageGenerationGrounding:    config.DefaultImageGenerationGrounding,
 		ImageGroundingTimeout:       time.Second,
 		ImageGroundingHeaderTimeout: time.Second,
 	}
@@ -91,7 +90,6 @@ func newTestOpenAIImageCreator(client *openaicompat.Client) *imagecreator.Creato
 		Size:            appTestImageSize,
 		Quality:         appTestImageQuality,
 		Moderation:      appTestImageModeration,
-		Grounding:       config.DefaultImageGenerationGrounding,
 	})
 }
 

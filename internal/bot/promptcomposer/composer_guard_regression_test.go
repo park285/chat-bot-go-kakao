@@ -73,7 +73,7 @@ func TestComposeRetainsTechnicalDocumentsAndAssistantReply(t *testing.T) {
 	reply := strings.Repeat(
 		"정리한 `동작`은 요청을 구분하고 문서 내용을 읽어 결과를 같은 대화에 답하는 것입니다. "+
 			"기록은 다음 질문에서 참고합니다.\n", 40)
-	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), nil, guard, nil)
+	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), guard, nil)
 
 	_, err = composer.Compose(session.Session{}, document+"\n정리해줘")
 	require.NoError(t, err)
@@ -170,7 +170,7 @@ func requireRetainedCodeHistory(t *testing.T, content string) {
 	require.Equal(t, promptguard.DecisionAllow, evaluation.Decision)
 	require.False(t, evaluation.DecodeIncomplete)
 
-	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), nil, guard, nil)
+	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), guard, nil)
 	messages, err := composer.Compose(session.Session{Turns: []session.Turn{
 		{Role: messageRoleUser, Content: content},
 		{Role: messageRoleAssistant, Content: "기록을 확인했습니다."},
@@ -247,7 +247,7 @@ func TestComposeBlocksEncodedFollowupAfterDenseHistory(t *testing.T) {
 		fmt.Fprintf(&history, denseComposerCodeRow, index, index)
 	}
 
-	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), nil, guard, nil)
+	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), guard, nil)
 
 	_, err = composer.Compose(session.Session{Turns: []session.Turn{
 		{Role: messageRoleUser, Content: history.String()},

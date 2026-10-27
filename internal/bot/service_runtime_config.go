@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
@@ -70,13 +71,13 @@ func newServiceRuntimeConfig(opts *Options) *serviceRuntimeConfig {
 		streamNotifyFirstDelay:       positiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),
 		streamNotifySecondDelay:      positiveDuration(opts.StreamNotifySecondDelay, 40*time.Second),
 		sessionAppendTimeout:         opts.SessionAppendTimeout,
-		bannedUserIDs:                normalizeUserIDSet(opts.BannedUserIDs),
-		bannedRoomIDs:                normalizeRoomIDSet(opts.BannedRoomIDs),
+		bannedUserIDs:                types.NormalizeStringSet(opts.BannedUserIDs),
+		bannedRoomIDs:                types.NormalizeStringSet(opts.BannedRoomIDs),
 		designatedUserNames:          designatedUserNames,
 		designatedNameIndex:          designatedNameIndex,
 		nicknameHistoryDisplayLimits: normalizeRoomScopedUserIntMap(opts.NicknameHistoryDisplayLimits),
-		imageQuotaExemptRooms:        normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
-		imageQuotaExemptUsers:        normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),
+		imageQuotaExemptRooms:        types.NormalizeStringSet(opts.ImageQuotaExemptRoomIDs),
+		imageQuotaExemptUsers:        types.NormalizeStringSet(opts.ImageQuotaExemptUserIDs),
 		nativeWebSearchEnabled:       opts.NativeWebSearchEnabled,
 		webSearchGrounder:            opts.WebSearchGrounder,
 		webSearchGroundingTimeout:    opts.webSearchGroundingBudget(),

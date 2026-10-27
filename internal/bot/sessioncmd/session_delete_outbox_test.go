@@ -24,7 +24,7 @@ func TestHandleSessionDeletePreparesThenCommitsOutboxAroundCatalogDeletion(t *te
 		irisClient: replier, messages: phase4TestMessages(t),
 	})
 
-	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
+	(Controller{Deps: svc.Deps()}).HandleSessionDeleteCommand(t.Context(),
 		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
@@ -53,7 +53,7 @@ func TestHandleSessionDeleteStopsWhenOutboxPreparationFails(t *testing.T) {
 		irisClient: replier, messages: phase4TestMessages(t),
 	})
 
-	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
+	(Controller{Deps: svc.Deps()}).HandleSessionDeleteCommand(t.Context(),
 		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
@@ -77,7 +77,7 @@ func TestHandleSessionDeleteRetriesIdempotentStoreDeletes(t *testing.T) {
 		irisClient: replier, messages: phase4TestMessages(t),
 	})
 
-	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
+	(Controller{Deps: svc.Deps()}).HandleSessionDeleteCommand(t.Context(),
 		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
@@ -101,7 +101,7 @@ func TestHandleSessionDeleteReportsFailureAfterPermanentMetadataDeleteError(t *t
 		irisClient: replier, messages: phase4TestMessages(t),
 	})
 
-	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
+	(Controller{Deps: svc.Deps()}).HandleSessionDeleteCommand(t.Context(),
 		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
@@ -125,7 +125,7 @@ func TestHandleSessionDeleteKeepsMetadataWhenDeletionCommitFails(t *testing.T) {
 		irisClient: replier, messages: phase4TestMessages(t),
 	})
 
-	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
+	(Controller{Deps: svc.Deps()}).HandleSessionDeleteCommand(t.Context(),
 		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
@@ -152,7 +152,7 @@ func TestHandleSessionDeleteCompensatesExplicitPermanentCatalogError(t *testing.
 		irisClient: replier, messages: phase4TestMessages(t),
 	})
 
-	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
+	(Controller{Deps: svc.Deps()}).HandleSessionDeleteCommand(t.Context(),
 		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
@@ -183,7 +183,7 @@ func TestHandleSessionDeleteReportsCompensationFailureWithoutContinuing(t *testi
 		irisClient: replier, messages: phase4TestMessages(t),
 	})
 
-	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
+	(Controller{Deps: svc.Deps()}).HandleSessionDeleteCommand(t.Context(),
 		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)
@@ -209,7 +209,7 @@ func TestHandleSessionDeleteKeepsPendingTombstoneWhenCatalogFailureIsAmbiguous(t
 		irisClient: replier, messages: phase4TestMessages(t),
 	})
 
-	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(),
+	(Controller{Deps: svc.Deps()}).HandleSessionDeleteCommand(t.Context(),
 		&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
 		parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"},
 	)

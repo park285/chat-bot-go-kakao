@@ -85,7 +85,7 @@ func TestComposeFiltersPersistentSessionFieldsBeforePromptAssembly(t *testing.T)
 	const rejected = "review-me session injection"
 
 	requests := make([]promptguard.CheckRequest, 0)
-	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), nil, keywordTestGuard{
+	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), keywordTestGuard{
 		keyword: rejected, decision: promptguard.DecisionReview, requests: &requests,
 	}, nil)
 
@@ -121,7 +121,7 @@ func TestComposeWrapsGuardFailureInValidationError(t *testing.T) {
 	t.Parallel()
 
 	guardErr := errors.New("unsafe prompt")
-	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), nil, keywordTestGuard{
+	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), keywordTestGuard{
 		keyword: testGuardResultUnsafe,
 		err:     guardErr,
 	}, nil)
@@ -146,11 +146,11 @@ func TestComposeWrapsGuardFailureInValidationError(t *testing.T) {
 func TestStructuredComposerIncludesFinalOutputRules(t *testing.T) {
 	t.Parallel()
 
-	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), nil, allowTestGuard{}, nil)
+	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), allowTestGuard{}, nil)
 	messages, err := composer.Compose(session.Session{}, "hello")
 
 	require.NoError(t, err)
-	require.Len(t, messages, 6)
+	require.Len(t, messages, 7)
 	assert.Equal(t, messageRoleSystem, messages[0].Role)
 	assert.Equal(t, "system\nstructured system", messages[0].Content)
 	assert.Equal(t, messageRoleDeveloper, messages[1].Role)
@@ -158,13 +158,15 @@ func TestStructuredComposerIncludesFinalOutputRules(t *testing.T) {
 	assert.Equal(t, messageRoleDeveloper, messages[2].Role)
 	assert.Equal(t, "final output rules", messages[2].Content)
 	assert.Equal(t, messageRoleDeveloper, messages[3].Role)
-	assert.Equal(t, "역할: structured developer identity", messages[3].Content)
+	assert.True(t, strings.HasPrefix(messages[3].Content, "Answering guidance:"))
+	assert.Equal(t, messageRoleDeveloper, messages[4].Role)
+	assert.Equal(t, "역할: structured developer identity", messages[4].Content)
 }
 
 func TestComposerEmitsAnswerGuidanceAsDeveloperInstructions(t *testing.T) {
 	t.Parallel()
 
-	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), &prompt.UserTemplateStore{}, allowTestGuard{}, nil)
+	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), allowTestGuard{}, nil)
 	messages, err := composer.Compose(session.Session{}, "hello")
 
 	require.NoError(t, err)

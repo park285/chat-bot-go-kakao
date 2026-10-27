@@ -455,10 +455,6 @@ func newNativeQualityProductionComposer(t *testing.T) (*promptcomposer.Composer,
 	if err != nil {
 		t.Fatalf("load production prompts: %v", err)
 	}
-	userTemplates, err := prompt.NewUserTemplateStore(filepath.Join(root, "configs", "user_templates"))
-	if err != nil {
-		t.Fatalf("load production user templates: %v", err)
-	}
 	guard, err := promptguard.NewGuard(promptguard.Config{
 		Enabled: true, UseEmbeddedDefaults: true, CacheMaxSize: 1000, CacheTTL: time.Hour,
 	}, slog.New(slog.DiscardHandler))
@@ -466,7 +462,7 @@ func newNativeQualityProductionComposer(t *testing.T) (*promptcomposer.Composer,
 		t.Fatalf("create production prompt guard: %v", err)
 	}
 
-	return promptcomposer.NewStructuredComposer(promptStore, userTemplates, guard, slog.New(slog.DiscardHandler)), guard
+	return promptcomposer.NewStructuredComposer(promptStore, guard, slog.New(slog.DiscardHandler)), guard
 }
 
 // redactNativeQualityError는 오류 문자열에서 전달된 API 키를 모두 가린다. 빈 키는 건너뛴다.

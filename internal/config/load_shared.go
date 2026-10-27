@@ -273,7 +273,6 @@ func applySharedPromptAndGuardEnvConfig(cfg *Config) error {
 	cfg.ResponseSchemaDir = envutil.String("RESPONSE_SCHEMA_DIR", "configs/schemas")
 	cfg.UILabelsPath = envutil.String("UI_LABELS_PATH", "configs/ui_labels.yml")
 	cfg.ResponseRendererPath = envutil.String("RESPONSE_RENDERER_PATH", "configs/response_renderer.yml")
-	cfg.UserTemplatesDir = envutil.String("USER_TEMPLATES_DIR", "configs/user_templates")
 	cfg.GuardRulepacksDir = cleanOptionalPath(envutil.String("GUARD_RULEPACKS_DIR", ""))
 
 	return errors.Join(

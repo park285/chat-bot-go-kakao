@@ -25,9 +25,9 @@ func TestHandleSessionDeleteRetryConvergesAfterCommitFailure(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	command := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"}
 
-	controller.handleSessionDeleteCommand(t.Context(), meta, command)
+	controller.HandleSessionDeleteCommand(t.Context(), meta, command)
 	coordinator.commitErr = nil
-	controller.handleSessionDeleteCommand(t.Context(), meta, command)
+	controller.HandleSessionDeleteCommand(t.Context(), meta, command)
 
 	if coordinator.prepareCalls != 2 || coordinator.commitCalls != 2 || coordinator.abortCalls != 0 || catalog.calls != 2 || repo.calls != 1 {
 		t.Fatalf("retry convergence calls prepare=%d commit=%d abort=%d catalog=%d metadata=%d", coordinator.prepareCalls, coordinator.commitCalls, coordinator.abortCalls, catalog.calls, repo.calls)
@@ -52,8 +52,8 @@ func TestHandleSessionDeleteRetryConvergesAfterMetadataFailure(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	command := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"}
 
-	controller.handleSessionDeleteCommand(t.Context(), meta, command)
-	controller.handleSessionDeleteCommand(t.Context(), meta, command)
+	controller.HandleSessionDeleteCommand(t.Context(), meta, command)
+	controller.HandleSessionDeleteCommand(t.Context(), meta, command)
 
 	if coordinator.prepareCalls != 2 || coordinator.commitCalls != 2 || coordinator.abortCalls != 0 || catalog.calls != 2 || repo.calls != 3 {
 		t.Fatalf("metadata retry convergence calls prepare=%d commit=%d abort=%d catalog=%d metadata=%d", coordinator.prepareCalls, coordinator.commitCalls, coordinator.abortCalls, catalog.calls, repo.calls)

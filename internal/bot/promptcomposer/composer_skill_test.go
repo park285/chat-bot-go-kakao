@@ -25,7 +25,7 @@ func TestWithSkillDeveloperAddsCachedSkillBeforePersonaAndSessionData(t *testing
 			name:         "structured",
 			developerKey: "bot.structured.developer",
 			newComposer: func(prompts *prompt.Store) *Composer {
-				return NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock)
+				return NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock)
 			},
 		},
 	}
@@ -41,15 +41,15 @@ func TestWithSkillDeveloperAddsCachedSkillBeforePersonaAndSessionData(t *testing
 				Compose(session.Session{Summary: "session summary"}, "current question")
 			require.NoError(t, err)
 
-			require.Len(t, messages, 8)
-			assert.Equal(t, messageRoleDeveloper, messages[3].Role)
-			assert.Equal(t, skillTestDeveloperPrompt, messages[3].Content)
-			assert.True(t, messages[3].CacheBreakpoint)
+			require.Len(t, messages, 9)
 			assert.Equal(t, messageRoleDeveloper, messages[4].Role)
-			assert.Equal(t, defaultParts.Identity, messages[4].Content)
+			assert.Equal(t, skillTestDeveloperPrompt, messages[4].Content)
 			assert.True(t, messages[4].CacheBreakpoint)
-			assert.Contains(t, messages[5].Content, "session summary")
-			assert.Equal(t, []int{2, 3, 4, 5}, promptComposerTestBreakpointIndexes(messages))
+			assert.Equal(t, messageRoleDeveloper, messages[5].Role)
+			assert.Equal(t, defaultParts.Identity, messages[5].Content)
+			assert.True(t, messages[5].CacheBreakpoint)
+			assert.Contains(t, messages[6].Content, "session summary")
+			assert.Equal(t, []int{3, 4, 5, 6}, promptComposerTestBreakpointIndexes(messages))
 		})
 	}
 }
@@ -61,12 +61,12 @@ func TestWithSkillDeveloperKeepsSkillPrefixReusableAcrossPersonas(t *testing.T) 
 	defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.structured.developer")
 	sess := session.Session{Summary: "persona session context"}
 
-	baseline, err := NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
+	baseline, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
 		WithSkillDeveloper(skillTestDeveloperPrompt).
 		Compose(sess, "question")
 	require.NoError(t, err)
 
-	grafted, err := NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
+	grafted, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
 		WithSkillDeveloper(skillTestDeveloperPrompt).
 		WithPersonaDeveloper(persona.DeveloperParts{
 			Identity: personaTestIdentity,
@@ -76,21 +76,21 @@ func TestWithSkillDeveloperKeepsSkillPrefixReusableAcrossPersonas(t *testing.T) 
 	require.NoError(t, err)
 
 	require.Len(t, baseline, len(grafted))
-	require.Equal(t, []int{2, 3, 4, 5}, promptComposerTestBreakpointIndexes(baseline))
-	require.Equal(t, []int{2, 3, 4, 5}, promptComposerTestBreakpointIndexes(grafted))
-	assert.Equal(t, baseline[:4], grafted[:4])
-	assert.Equal(t, defaultParts.Identity, baseline[4].Content)
-	assert.Equal(t, personaTestIdentity, grafted[4].Content)
+	require.Equal(t, []int{3, 4, 5, 6}, promptComposerTestBreakpointIndexes(baseline))
+	require.Equal(t, []int{3, 4, 5, 6}, promptComposerTestBreakpointIndexes(grafted))
+	assert.Equal(t, baseline[:5], grafted[:5])
+	assert.Equal(t, defaultParts.Identity, baseline[5].Content)
+	assert.Equal(t, personaTestIdentity, grafted[5].Content)
 }
 
 func TestWithSkillDeveloperIgnoresBlankPrompt(t *testing.T) {
 	t.Parallel()
 
 	prompts := newPromptComposerTestPrompts(t)
-	baseline, err := NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).Compose(session.Session{}, "question")
+	baseline, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).Compose(session.Session{}, "question")
 	require.NoError(t, err)
 
-	withBlank, err := NewStructuredComposer(prompts, nil, allowTestGuard{}, nil).WithClock(fixedTestClock).
+	withBlank, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
 		WithSkillDeveloper("   ").
 		Compose(session.Session{}, "question")
 	require.NoError(t, err)

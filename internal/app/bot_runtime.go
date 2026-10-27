@@ -47,21 +47,20 @@ type botMemoryContextContract interface {
 }
 
 type botBuildInput struct {
-	Analytics         *analytics.Repository
-	Cfg               *config.Config
-	Logger            *slog.Logger
-	Metrics           *observability.Metrics
-	ValkeyClient      valkey.Client
-	SessionStore      *session.Store
-	Catalog           *session.ValkeySessionCatalog // nil이면 세션 관리 비활성화
-	MetadataRepo      *session.PGMetadataRepo       // nil이면 메타데이터 비활성화
-	MetadataPool      *pgxpool.Pool
-	MsgProvider       *messageprovider.Provider
-	PromptStore       *prompt.Store
-	UserTemplateStore *prompt.UserTemplateStore
-	PersonaRegistry   *persona.Registry
-	SkillRegistry     *skill.Registry
-	QuotaPool         *pgxpool.Pool
+	Analytics       *analytics.Repository
+	Cfg             *config.Config
+	Logger          *slog.Logger
+	Metrics         *observability.Metrics
+	ValkeyClient    valkey.Client
+	SessionStore    *session.Store
+	Catalog         *session.ValkeySessionCatalog // nil이면 세션 관리 비활성화
+	MetadataRepo    *session.PGMetadataRepo       // nil이면 메타데이터 비활성화
+	MetadataPool    *pgxpool.Pool
+	MsgProvider     *messageprovider.Provider
+	PromptStore     *prompt.Store
+	PersonaRegistry *persona.Registry
+	SkillRegistry   *skill.Registry
+	QuotaPool       *pgxpool.Pool
 }
 
 type boundaryClients struct {

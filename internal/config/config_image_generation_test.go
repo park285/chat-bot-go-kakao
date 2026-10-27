@@ -12,7 +12,6 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 	t.Setenv("IMAGE_GENERATION_SIZE", "")
 	t.Setenv("IMAGE_GENERATION_QUALITY", "")
 	t.Setenv("IMAGE_GENERATION_MODERATION", "")
-	t.Setenv("IMAGE_GENERATION_GROUNDING", "")
 	t.Setenv("IMAGE_GENERATION_GROUNDING_TIMEOUT", "")
 	t.Setenv("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", "")
 
@@ -41,10 +40,6 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 		t.Fatalf("ImageGenerationModeration = %q, want %q", cfg.ImageGenerationModeration, DefaultImageGenerationModeration)
 	}
 
-	if cfg.ImageGenerationGrounding != DefaultImageGenerationGrounding {
-		t.Fatalf("ImageGenerationGrounding = %q, want %q", cfg.ImageGenerationGrounding, DefaultImageGenerationGrounding)
-	}
-
 	if cfg.ImageGroundingTimeout != DefaultImageGroundingTimeout || cfg.ImageGroundingHeaderTimeout != DefaultImageGroundingHeaderTimeout {
 		t.Fatalf("image grounding timeouts = (%v,%v), want (%v,%v)", cfg.ImageGroundingTimeout, cfg.ImageGroundingHeaderTimeout, DefaultImageGroundingTimeout, DefaultImageGroundingHeaderTimeout)
 	}
@@ -57,7 +52,6 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 	t.Setenv("IMAGE_GENERATION_SIZE", "1536x1024")
 	t.Setenv("IMAGE_GENERATION_QUALITY", "medium")
 	t.Setenv("IMAGE_GENERATION_MODERATION", imageGenerationValueAuto)
-	t.Setenv("IMAGE_GENERATION_GROUNDING", "force")
 	t.Setenv("IMAGE_GENERATION_GROUNDING_TIMEOUT", "7m")
 	t.Setenv("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", "4m")
 
@@ -84,10 +78,6 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 
 	if cfg.ImageGenerationModeration != imageGenerationValueAuto {
 		t.Fatalf("ImageGenerationModeration = %q, want auto", cfg.ImageGenerationModeration)
-	}
-
-	if cfg.ImageGenerationGrounding != "force" {
-		t.Fatalf("ImageGenerationGrounding = %q, want force", cfg.ImageGenerationGrounding)
 	}
 
 	if cfg.ImageGroundingTimeout != 7*time.Minute || cfg.ImageGroundingHeaderTimeout != 4*time.Minute {
@@ -135,7 +125,6 @@ func TestValidateBotRequiresImageGenerationModelWhenEnabled(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = ""
 	cfg.ImageGenerationSize = DefaultImageGenerationSize
 	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
@@ -150,7 +139,6 @@ func TestValidateBotRequiresImageEditModelWhenEnabled(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageEditModel = ""
 	cfg.ImageGenerationSize = DefaultImageGenerationSize
@@ -166,7 +154,6 @@ func TestValidateBotRejectsInvalidImageGenerationSize(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageGenerationSize = "1025x1536"
 	cfg.ImageGenerationQuality = DefaultImageGenerationQuality
@@ -182,7 +169,6 @@ func TestValidateBotRequiresImageGenerationSizeWhenEnabled(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageGenerationSize = ""
 	cfg.ImageGenerationQuality = DefaultImageGenerationQuality
@@ -198,7 +184,6 @@ func TestValidateBotRejectsInvalidImageGenerationModeration(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageGenerationSize = DefaultImageGenerationSize
 	cfg.ImageGenerationQuality = DefaultImageGenerationQuality
@@ -216,7 +201,6 @@ func TestValidateBotAllowsImageGenerationSizeAuto(t *testing.T) {
 
 	cfg.DatabaseURL = testPostgresURL
 	cfg.ImageQuotaDaily = 50
-	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageEditModel = DefaultImageEditModel
 	cfg.ImageGenerationSize = imageGenerationValueAuto
@@ -233,7 +217,6 @@ func TestValidateBotRejectsInvalidImageGenerationQuality(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageGenerationGrounding = DefaultImageGenerationGrounding
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageEditModel = DefaultImageEditModel
 	cfg.ImageGenerationSize = DefaultImageGenerationSize
@@ -241,19 +224,4 @@ func TestValidateBotRejectsInvalidImageGenerationQuality(t *testing.T) {
 	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
 
 	assertErrorContainsAll(t, cfg.ValidateBot(), "IMAGE_GENERATION_QUALITY must be low, medium, high, or auto")
-}
-
-func TestValidateBotRequiresForcedImageGrounding(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.ImageGenerationModel = DefaultImageGenerationModel
-	cfg.ImageEditModel = DefaultImageEditModel
-	cfg.ImageGenerationSize = DefaultImageGenerationSize
-	cfg.ImageGenerationQuality = DefaultImageGenerationQuality
-	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
-	cfg.ImageGenerationGrounding = "off"
-
-	assertErrorContainsAll(t, cfg.ValidateBot(), "IMAGE_GENERATION_GROUNDING must be force")
 }

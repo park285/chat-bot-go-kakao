@@ -15,7 +15,6 @@ import (
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 const structuredBotResponseFormatName = "bot_response"
@@ -205,7 +204,6 @@ func (s *Service) currentTime() time.Time {
 }
 
 type servicePromptDeps struct {
-	userTemplates    *prompt.UserTemplateStore
 	answerRenderer   func(string) string
 	structuredOutput serviceStructuredOutputDeps
 	markdownReplier  markdownReplier
@@ -221,7 +219,6 @@ type serviceStructuredOutputDeps struct {
 
 func newServicePromptDeps(opts *Options) servicePromptDeps {
 	return servicePromptDeps{
-		userTemplates:  opts.UserTemplateStore,
 		answerRenderer: opts.AnswerRenderer,
 		structuredOutput: serviceStructuredOutputDeps{
 			schema:   opts.StructuredOutputSchema,

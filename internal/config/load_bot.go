@@ -204,7 +204,6 @@ func applyBotImageEnvConfig(cfg *Config) error {
 	cfg.ImageGenerationSize = envutil.String("IMAGE_GENERATION_SIZE", DefaultImageGenerationSize)
 	cfg.ImageGenerationQuality = strings.ToLower(strings.TrimSpace(envutil.String("IMAGE_GENERATION_QUALITY", DefaultImageGenerationQuality)))
 	cfg.ImageGenerationModeration = envutil.String("IMAGE_GENERATION_MODERATION", DefaultImageGenerationModeration)
-	cfg.ImageGenerationGrounding = strings.ToLower(strings.TrimSpace(envutil.String("IMAGE_GENERATION_GROUNDING", DefaultImageGenerationGrounding)))
 
 	return errors.Join(
 		loadEnvInto(envutil.DurationE, "IMAGE_GENERATION_GROUNDING_TIMEOUT", DefaultImageGroundingTimeout, &cfg.ImageGroundingTimeout),

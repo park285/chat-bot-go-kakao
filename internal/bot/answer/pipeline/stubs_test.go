@@ -122,7 +122,7 @@ func (s *stubRuntime) PromptCacheKey(_ *types.MessageContext) string {
 	return s.cacheKey
 }
 
-func (s *stubRuntime) NewStructuredPromptComposer(meta *types.MessageContext, _ *prompt.Store, _ *prompt.UserTemplateStore, _ contracts.PromptGuard, _ *slog.Logger) contracts.PromptComposer {
+func (s *stubRuntime) NewStructuredPromptComposer(meta *types.MessageContext, _ *prompt.Store, _ contracts.PromptGuard, _ *slog.Logger) contracts.PromptComposer {
 	s.recordComposerMeta(meta)
 
 	if s.promptComposer != nil {

@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	iris "github.com/park285/iris-client-go/v4/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 var (
@@ -178,7 +180,7 @@ func (l *irisProfileLookup) ListMembersByUserID(ctx context.Context, roomID stri
 		return nil, fmt.Errorf("resolve chat id for user member lookup: %w", err)
 	}
 
-	targets := normalizeStringSet(userIDs)
+	targets := types.NormalizeStringSet(userIDs)
 	if len(targets) == 0 {
 		return nil, nil
 	}

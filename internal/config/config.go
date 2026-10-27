@@ -18,7 +18,6 @@ const (
 	DefaultImageGenerationSize         = "1024x1536"
 	DefaultImageGenerationQuality      = "high"
 	DefaultImageGenerationModeration   = "low"
-	DefaultImageGenerationGrounding    = "force"
 	DefaultImageGroundingTimeout       = 10 * time.Minute
 	DefaultImageGroundingHeaderTimeout = 10 * time.Minute
 	DefaultAITimeout                   = 3 * time.Minute
@@ -78,7 +77,6 @@ type ImageConfig struct {
 	ImageGenerationSize         string
 	ImageGenerationQuality      string
 	ImageGenerationModeration   string
-	ImageGenerationGrounding    string
 	ImageGroundingTimeout       time.Duration
 	ImageGroundingHeaderTimeout time.Duration
 	ImageQuotaDaily             int
@@ -265,7 +263,6 @@ type AssetPathsConfig struct {
 	ResponseSchemaDir    string
 	UILabelsPath         string
 	ResponseRendererPath string
-	UserTemplatesDir     string
 	HangangCommentsPath  string
 	HangangAPIURL        string
 	HangangAPITimeout    time.Duration

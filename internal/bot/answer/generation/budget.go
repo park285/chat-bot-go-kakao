@@ -42,7 +42,7 @@ func (e Engine) prepareQuestionMessagesForGeneration(
 			return messages, nil
 		}
 
-		composer := e.Deps.Runtime.NewStructuredPromptComposer(meta, e.Deps.Prompts, e.Deps.UserTemplates, e.Deps.Guard, e.Deps.Logger)
+		composer := e.Deps.Runtime.NewStructuredPromptComposer(meta, e.Deps.Prompts, e.Deps.Guard, e.Deps.Logger)
 
 		recomposed, err := e.ComposeMessages(ctx, meta, promptText, commandKind, composer)
 		if err != nil {

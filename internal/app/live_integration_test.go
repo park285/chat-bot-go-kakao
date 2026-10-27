@@ -180,10 +180,9 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			HTTPIdleTimeout:       30 * time.Second,
 			HTTPShutdownTimeout:   5 * time.Second,
 		}, AssetPathsConfig: config.AssetPathsConfig{
-			MessagesPath:     filepath.Join(configDir, "messages.ko.yml"),
-			PromptsPath:      filepath.Join(configDir, "prompts.ko.yml"),
-			PersonasPath:     filepath.Join(configDir, "personas.yml"),
-			UserTemplatesDir: filepath.Join(configDir, "user_templates"),
+			MessagesPath: filepath.Join(configDir, "messages.ko.yml"),
+			PromptsPath:  filepath.Join(configDir, "prompts.ko.yml"),
+			PersonasPath: filepath.Join(configDir, "personas.yml"),
 		}, GuardConfig: config.GuardConfig{
 			GuardEnabled:   false,
 			GuardCacheSize: 1000,

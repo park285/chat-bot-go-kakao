@@ -317,17 +317,12 @@ func ProductionRequest(t *testing.T, repoRoot, question string) *ai.CompletionRe
 		t.Fatalf("load production prompts: %v", err)
 	}
 
-	templates, err := prompt.NewUserTemplateStore(filepath.Join(repoRoot, "configs", "user_templates"))
-	if err != nil {
-		t.Fatalf("load production user templates: %v", err)
-	}
-
 	guard, err := promptguard.NewGuard(promptguard.Config{Enabled: true, UseEmbeddedDefaults: true, CacheMaxSize: 100, CacheTTL: time.Hour}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("create prompt guard: %v", err)
 	}
 
-	messages, err := promptcomposer.NewStructuredComposer(prompts, templates, guard, slog.New(slog.DiscardHandler)).Compose(session.Session{}, question)
+	messages, err := promptcomposer.NewStructuredComposer(prompts, guard, slog.New(slog.DiscardHandler)).Compose(session.Session{}, question)
 	if err != nil {
 		t.Fatalf("compose production prompt: %v", err)
 	}
