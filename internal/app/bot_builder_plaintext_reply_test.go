@@ -91,7 +91,6 @@ func TestPlaintextMarkdownAdapterRendersNormalChat(t *testing.T) {
 		Markdown:        "# heading\n**hello** and `code`",
 		ClientRequestID: "request-1",
 		ThreadID:        "thread-1",
-		ThreadScope:     7,
 		Mention:         mention,
 	}
 	ctx := context.WithValue(t.Context(), plaintextReplyContextKey{}, "reply-context")
@@ -109,7 +108,6 @@ func TestPlaintextMarkdownAdapterRendersNormalChat(t *testing.T) {
 		Message:         "【heading】\n\n𝗵𝗲𝗹𝗹𝗼 and ⦗ code ⦘",
 		ClientRequestID: command.ClientRequestID,
 		ThreadID:        command.ThreadID,
-		ThreadScope:     command.ThreadScope,
 		Mention:         command.Mention,
 	}, textRecorder.command)
 	require.Same(t, mention, textRecorder.command.Mention)
@@ -123,7 +121,6 @@ func TestPlaintextMarkdownAdapterRendersOpenChat(t *testing.T) {
 		Markdown:        "# heading\n**hello** and `code`",
 		ClientRequestID: "request-1",
 		ThreadID:        "thread-1",
-		ThreadScope:     7,
 		OpenChat:        true,
 		Mention:         &types.MentionTarget{UserID: 42, Nickname: "alice"},
 	}
@@ -142,7 +139,6 @@ func TestPlaintextMarkdownAdapterRendersOpenChat(t *testing.T) {
 		Message:         "【heading】\n\n𝗵𝗲𝗹𝗹𝗼 and ⦗ code ⦘",
 		ClientRequestID: command.ClientRequestID,
 		ThreadID:        command.ThreadID,
-		ThreadScope:     command.ThreadScope,
 		Mention:         command.Mention,
 	}, textRecorder.command)
 	require.Same(t, command.Mention, textRecorder.command.Mention)

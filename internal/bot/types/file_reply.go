@@ -10,7 +10,6 @@ type FileReplyCommand struct {
 	ReaderAt        io.ReaderAt
 	ClientRequestID string
 	ThreadID        string
-	ThreadScope     int
 }
 
 type FilePathReplyCommand struct {
@@ -19,5 +18,4 @@ type FilePathReplyCommand struct {
 	ContentType     string
 	ClientRequestID string
 	ThreadID        string
-	ThreadScope     int
 }

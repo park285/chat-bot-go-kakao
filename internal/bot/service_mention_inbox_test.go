@@ -288,7 +288,7 @@ func assertStableMentionInboxRetryCommand(
 		t.Fatalf("retry command changed:\nfirst=%#v\nsecond=%#v", first, second)
 	}
 
-	if first.ThreadID != "200" || first.ThreadScope != 2 || first.RoomID != "1" {
+	if first.ThreadID != "200" || first.RoomID != "1" {
 		t.Fatalf("thread command = %#v, want room 1 thread 200 scope 2", first)
 	}
 

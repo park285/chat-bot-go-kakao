@@ -243,8 +243,8 @@ func TestAskUsageLoadsOffPreferenceAndRoutesToRoot(t *testing.T) {
 		t.Fatalf("reply commands = %d, want 1", len(replier.commands))
 	}
 
-	if command := replier.commands[0]; command.ThreadID != "" || command.ThreadScope != 0 {
-		t.Fatalf("reply route = (%q,%d), want room root", command.ThreadID, command.ThreadScope)
+	if command := replier.commands[0]; command.ThreadID != "" {
+		t.Fatalf("reply route = %q, want room root", command.ThreadID)
 	}
 }
 
@@ -293,7 +293,7 @@ bot:
 		t.Fatalf("persisted preference = calls %d, set %v, known %v, enabled %v", preferences.setThreadCalls, preferences.setThreadReplies, meta.ThreadRepliesKnown, meta.ThreadRepliesEnabled)
 	}
 
-	if len(replier.commands) != 1 || replier.commands[0].ThreadID != "" || replier.commands[0].ThreadScope != 0 {
+	if len(replier.commands) != 1 || replier.commands[0].ThreadID != "" {
 		t.Fatalf("confirmation route = %#v, want room root", replier.commands)
 	}
 }

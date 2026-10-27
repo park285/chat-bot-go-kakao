@@ -83,7 +83,7 @@ func TestRunPipeline_ReusesExactStagedReplyBeforeGeneration(t *testing.T) {
 	staged := contracts.StagedReply{
 		CanonicalMessageID: "message:reused",
 		ReplyText:          exactStagedReplyText, StorageText: exactStagedStorageText, RoomID: "room-original",
-		ThreadID: "thread-original", ThreadScope: 2, ClientRequestID: "request-original",
+		ThreadID: "thread-original", ClientRequestID: "request-original",
 		Usage: ai.TokenUsage{InputTokens: 7, OutputTokens: 3, TotalTokens: 10},
 		Model: "model-original", Persisted: true,
 	}

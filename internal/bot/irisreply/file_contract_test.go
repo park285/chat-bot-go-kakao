@@ -87,7 +87,6 @@ func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
 		ReaderAt:        bytes.NewReader(payload),
 		ClientRequestID: "chatbotgo:file:log-42:v1",
 		ThreadID:        "12345",
-		ThreadScope:     2,
 	})
 
 	require.NoError(t, err)
@@ -120,7 +119,7 @@ func TestSendFileReplyDowngradesInvalidThreadToRoomRoot(t *testing.T) {
 	err := sender.SendFileReply(t.Context(), bottypes.FileReplyCommand{
 		RoomID: captureTestRoomID, FileName: "artifact.html", ContentType: "text/html",
 		ByteLength: int64(len(payload)), ReaderAt: bytes.NewReader(payload),
-		ClientRequestID: "chatbotgo:file:invalid-thread", ThreadID: "thread-alpha", ThreadScope: 2,
+		ClientRequestID: "chatbotgo:file:invalid-thread", ThreadID: "thread-alpha",
 	})
 
 	require.NoError(t, err)

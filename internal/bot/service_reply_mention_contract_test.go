@@ -39,7 +39,6 @@ func (r plaintextMarkdownTestReplier) SendMarkdownReplyConfirmed(ctx context.Con
 		Message:         message,
 		ClientRequestID: command.ClientRequestID,
 		ThreadID:        command.ThreadID,
-		ThreadScope:     command.ThreadScope,
 		Mention:         command.Mention,
 	})
 	if err != nil {
@@ -92,7 +91,7 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 
 			meta := &types.MessageContext{UserID: "12345", RoomID: "100", RoomType: "OM"}
 			staged := contracts.StagedReply{
-				RoomID: "100", ThreadID: "42", ThreadScope: 2, ClientRequestID: "mention-contract:answer",
+				RoomID: "100", ThreadID: "42", ClientRequestID: "mention-contract:answer",
 				ReplyText: prepareMentionedAnswer(t.Context(), svc, meta, "**답변 본문**"),
 			}
 

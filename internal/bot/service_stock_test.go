@@ -37,7 +37,6 @@ func TestStockCommandSendsSingleSummaryImageToRoot(t *testing.T) {
 	assert.Equal(t, "image/png", command.MIMEType)
 	assert.Equal(t, captureTestRoomID, command.RoomID)
 	assert.Empty(t, command.ThreadID)
-	assert.Zero(t, command.ThreadScope)
 	assert.NotEmpty(t, command.ClientRequestID)
 }
 
@@ -95,7 +94,6 @@ func TestStockCommandBuildFailureSendsNoImages(t *testing.T) {
 	require.Len(t, textReplies.commands, 1)
 	assert.Equal(t, "일치하는 종목명이나 심볼을 찾지 못했습니다.", textReplies.commands[0].Message)
 	assert.Empty(t, textReplies.commands[0].ThreadID)
-	assert.Zero(t, textReplies.commands[0].ThreadScope)
 }
 
 func TestStockCommandDoesNotFallBackToSeparateImageSends(t *testing.T) {
@@ -134,7 +132,6 @@ func TestStockCommandUsageAndDisabledMessages(t *testing.T) {
 			require.Len(t, textReplies.commands, 1)
 			assert.Contains(t, textReplies.commands[0].Message, test.message)
 			assert.Empty(t, textReplies.commands[0].ThreadID)
-			assert.Zero(t, textReplies.commands[0].ThreadScope)
 		})
 	}
 }

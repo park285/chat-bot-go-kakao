@@ -121,7 +121,7 @@ func stagedReplyToAnswer(staged usage.StagedReply) contracts.StagedReply {
 	return contracts.StagedReply{
 		CanonicalMessageID: staged.CanonicalMessageID,
 		ReplyText:          staged.ReplyText, StorageText: staged.StorageText, Artifact: staged.Artifact.Clone(),
-		UserID: staged.UserID, RoomID: staged.RoomID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope, ClientRequestID: staged.ClientRequestID,
+		UserID: staged.UserID, RoomID: staged.RoomID, ThreadID: staged.ThreadID, ClientRequestID: staged.ClientRequestID,
 		ActiveSessionID: staged.ActiveSessionID, SessionThreadID: staged.SessionThreadID,
 		Kind:  contracts.StagedReplyKind(staged.Kind),
 		Usage: ai.TokenUsage{InputTokens: staged.InputTokens, OutputTokens: staged.OutputTokens, TotalTokens: staged.TotalTokens, CachedInput: staged.CachedInput, ReasoningOutput: staged.ReasoningOutput},

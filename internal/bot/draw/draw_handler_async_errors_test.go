@@ -431,7 +431,6 @@ func TestHandleDrawImage_ReturnsBeforeGenerationCompletes(t *testing.T) {
 	require.Len(t, h.replier.snapshot(), 1)
 	assert.Equal(t, testRoomID, h.replier.snapshot()[0].RoomID)
 	assert.Equal(t, "thread-99", h.replier.snapshot()[0].ThreadID)
-	assert.Equal(t, 2, h.replier.snapshot()[0].ThreadScope)
 	assert.Equal(t, imageData, h.replier.snapshot()[0].ImageData)
 }
 
@@ -651,7 +650,6 @@ func TestHandleDrawImage_ThreadPropagation(t *testing.T) {
 
 	require.Len(t, h.replier.snapshot(), 1)
 	assert.Equal(t, "thread-99", h.replier.snapshot()[0].ThreadID)
-	assert.Equal(t, 2, h.replier.snapshot()[0].ThreadScope)
 }
 
 func TestHandleDrawImage_Success_ImageOnly(t *testing.T) {

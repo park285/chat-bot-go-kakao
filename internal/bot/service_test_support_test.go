@@ -236,7 +236,6 @@ func (adapter testMarkdownReplierAdapter) SendMarkdownReplyConfirmed(
 		Message:         command.Markdown,
 		ClientRequestID: command.ClientRequestID,
 		ThreadID:        command.ThreadID,
-		ThreadScope:     command.ThreadScope,
 		Mention:         command.Mention,
 	})
 	if err != nil {

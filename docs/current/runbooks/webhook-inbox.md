@@ -4,7 +4,7 @@
 
 Execution lane, persisted partition encoding, paid-work admission, timeout, draw-state, and provider breaker invariants are defined in [`../architecture/execution-partitions.md`](../architecture/execution-partitions.md). Treat that document as a correctness contract, not a tuning guide.
 
-`POST /webhook/iris` returns `200 OK` only after the decoded message is committed to PostgreSQL `iris_webhook_inbox`. A commit failure returns `503`, so Iris keeps its existing outbox retry contract. `X-Iris-Message-Id` is promoted into the canonical message payload and used as the unique idempotency key.
+`POST /webhook/iris` returns `200 OK` only after the HMAC-verified original Iris webhook body is committed to PostgreSQL `iris_webhook_inbox`. A commit failure returns `503`, so Iris keeps its existing outbox retry contract. `X-Iris-Message-Id` is the unique idempotency key. The stored payload is the Iris body itself, not an SDK struct encoding; a claim restores it with iris-client-go `webhook.DecodeMessage`, and a row that cannot be restored goes to `manual_review` without retry.
 
 The runtime uses shared-go `pgstore` for all common inbox writes: admission, claims, transitions,
 recovery, and terminal pruning. Bot-owned bounded recovery keeps the inbox candidate locks and
@@ -41,7 +41,7 @@ The receipt has its own retention contract; the inbox payload and identity retai
 
 Terminal transitions (`completed`, `manual_review`) immediately replace `payload` with an empty JSON object. The row keeps only the idempotency identity and operational state needed to reject duplicate delivery and diagnose lifecycle state; retryable rows retain the payload until they reach a terminal state.
 
-Terminal identity rows are retained for 7 days, then pruned automatically in bounded batches. Each maintenance pass deletes at most 10 batches of 1,000 `completed` or `manual_review` rows whose `terminal_at` is older than the retention cutoff. Non-terminal rows are never selected. This bounds long-term table/index growth while preserving a seven-day duplicate-delivery window; changing the retention requires an explicit review against the Iris redelivery SLA.
+Terminal identity rows are retained for the worker profile `webhook_inbox.terminal_retention_ms`, which must be longer than the Iris admission retention of 168 hours (`iris.ReplyAdmissionRetention`, so at least 604800001ms) and at most 30 days; both `--check-worker-profile` and repository construction reject other values. Rows are then pruned automatically in bounded batches. Each maintenance pass deletes at most 10 batches of 1,000 `completed` or `manual_review` rows whose `terminal_at` is older than the retention cutoff. Non-terminal rows are never selected. This bounds long-term table/index growth while keeping the duplicate-delivery window longer than the Iris admission window; changing the retention requires an explicit review against the Iris redelivery SLA.
 
 ## Startup prerequisite
 
@@ -60,7 +60,7 @@ Terminal identity rows are retained for 7 days, then pruned automatically in bou
 
 Schema verification rejects missing or divergent common inbox/metadata objects before startup.
 The repository constructor also rejects retention shorter than the shared replay horizon. The committed
-worker profile retains terminal identities for seven days; configuration validation is not evidence that
+worker profile retains terminal identities for eight days (691200000ms); configuration validation is not evidence that
 an operating database has already been migrated.
 
 ## SDK v3 and referenced media cutover
@@ -113,6 +113,33 @@ drop·활성 행 초기화는 이 절차의 자동 rollback 경로가 아닙니�
   보존 기간을 재검사합니다. 새 설치의 빈 구 테이블은 행 수 0을 확인하고 같은 migration을 적용합니다.
   삭제 뒤 복구에는 삭제 전 백업에서 구 테이블과 guard를 복원하고 이후 생성된 데이터와 충돌이 없는지
   검증해야 합니다. 단순 바이너리 rollback으로 구 테이블은 돌아오지 않습니다.
+
+## SDK v4 raw-body inbox cutover
+
+iris-client-go v4로 옮긴 릴리스부터 `iris_webhook_inbox.payload`는 HMAC 검증을 통과한 Iris 원본
+webhook 본문이며 claim 때 `webhook.DecodeMessage`로 복원합니다. 이전 릴리스가 저장한 SDK 구조체
+형식 행은 복원에 실패해 재시도 없이 `manual_review`로 갑니다. 이때 수동 검토 전이가 본문을 `{}`로
+지우므로(`DiscardInboxManualReviewPayload`) 되살릴 수 없습니다. 활성 행을 남긴 채 전환하지 않습니다.
+같은 릴리스부터 Iris 송신 요청에 `threadScope`를 넣지 않습니다. Iris의 `clientRequestId` semantic
+hash가 `thread_scope` 원값을 입력으로 쓰는 동안에는, 전환 전에 `threadScope=2`로 admission된 답장을
+전환 뒤 같은 `clientRequestId`로 재발송하면 `CLIENT_REQUEST_ID_PAYLOAD_MISMATCH`가 나고 ChatBotGo는
+이를 종단 실패로 확정합니다.
+
+1. Iris semantic hash가 `thread_scope`를 정규화(`thread_id`가 있으면 2, 없으면 없음)하는 Iris
+   revision이 먼저 배포됐는지 Iris 소유 절차로 확인합니다. 배포되지 않았다면 이 절차의 2단계에서
+   재발송 대상(`question_reply_outbox.state = 'staged'`, `mention_digest_claims.state IN
+   ('preparing', 'ready')`)도 0건이 될 때까지 drain합니다.
+2. 승인된 점검 창에서 상위 webhook 전달을 중지하고 이전 worker가 남은 행을 끝내게 둡니다. 본문 없이
+   `SELECT status, count(*) FROM iris_webhook_inbox WHERE status IN ('pending', 'processing') GROUP BY status;`
+   가 0건인지 확인한 뒤 이전 binary를 정상 종료합니다. 0건이 아니면 전환하지 않습니다.
+3. 운영 worker profile의 `webhook_inbox.terminal_retention_ms`가 604800000보다 큰지(예: 691200000)
+   새 이미지의 `--check-worker-profile`로 확인합니다. 168시간 이하이면 검증과 기동이 모두 실패합니다.
+4. 승인된 새 이미지를 배포하고 schema 검증·readiness와 새 수신의 정상 claim을 확인한 다음 상위 전달을
+   재개합니다. 전환 뒤 `webhook_inbox_dead_letter`의 `reason=decode_failure`가 늘면 전달을 다시
+   중지하고 원인을 확인합니다.
+
+이 전환 뒤 이전 binary로 되돌릴 때도 같은 방식으로 새 형식 활성 행을 먼저 0건으로 drain합니다.
+이전 binary는 원본 본문 형식을 복원하지 못합니다.
 
 ## Observation
 

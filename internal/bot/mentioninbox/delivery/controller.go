@@ -142,7 +142,6 @@ func (delivery *Controller) deliverClaim(ctx context.Context, claim mentioninbox
 		Markdown:        claim.MarkdownBody,
 		ClientRequestID: mentioninbox.ClientRequestID(claim.ID),
 		ThreadID:        claim.ReplyThreadID,
-		ThreadScope:     claim.ReplyThreadScope,
 		OpenChat:        openChat,
 	})
 	if sendErr == nil {

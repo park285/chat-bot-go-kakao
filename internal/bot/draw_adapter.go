@@ -29,7 +29,7 @@ func imageReplyCommandWithMIME(meta *types.MessageContext, imageData []byte, mim
 		return types.ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
 	}
 
-	threadID, threadScope := meta.OutboundThread()
+	threadID, _ := meta.OutboundThread()
 
 	return types.ImageReplyCommand{
 		RoomID:          meta.RoomID,
@@ -37,7 +37,6 @@ func imageReplyCommandWithMIME(meta *types.MessageContext, imageData []byte, mim
 		MIMEType:        mimeType,
 		ClientRequestID: imageReplyClientRequestID(meta, imageData),
 		ThreadID:        threadID,
-		ThreadScope:     threadScope,
 	}
 }
 

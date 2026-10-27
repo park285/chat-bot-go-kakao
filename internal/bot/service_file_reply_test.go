@@ -53,7 +53,6 @@ func TestSendFileReplyForwardsToOptionalCapability(t *testing.T) {
 		ReaderAt:        bytes.NewReader(payload),
 		ClientRequestID: "chatbotgo:file:service-1",
 		ThreadID:        "42",
-		ThreadScope:     2,
 	}
 
 	require.NoError(t, SendFileReply(t.Context(), service, command))

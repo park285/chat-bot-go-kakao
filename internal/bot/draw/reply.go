@@ -182,14 +182,13 @@ func imageReplyCommand(meta *types.MessageContext, imageData []byte) types.Image
 		return types.ImageReplyCommand{ImageData: append([]byte(nil), imageData...)}
 	}
 
-	threadID, threadScope := meta.OutboundThread()
+	threadID, _ := meta.OutboundThread()
 
 	return types.ImageReplyCommand{
 		RoomID:          meta.RoomID,
 		ImageData:       append([]byte(nil), imageData...),
 		ClientRequestID: imageReplyRequestID(meta, "draw-result"),
 		ThreadID:        threadID,
-		ThreadScope:     threadScope,
 	}
 }
 

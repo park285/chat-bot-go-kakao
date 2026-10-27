@@ -70,8 +70,8 @@ func TestSendProfileImagePreservesThreadReplyContext(t *testing.T) {
 	}
 
 	cmd := rt.sentImageCommands[0]
-	if cmd.RoomID != profileTestRoomID || cmd.ThreadID != "thread-1" || cmd.ThreadScope != 2 {
-		t.Fatalf("sent image reply context = (%q, %q, %d), want room/thread/scope", cmd.RoomID, cmd.ThreadID, cmd.ThreadScope)
+	if cmd.RoomID != profileTestRoomID || cmd.ThreadID != "thread-1" {
+		t.Fatalf("sent image reply context = (%q, %q), want room/thread", cmd.RoomID, cmd.ThreadID)
 	}
 }
 

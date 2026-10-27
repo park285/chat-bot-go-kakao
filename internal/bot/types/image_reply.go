@@ -9,7 +9,6 @@ type ImageReplyCommand struct {
 	MIMEType        string
 	ClientRequestID string
 	ThreadID        string
-	ThreadScope     int
 }
 
 // ReplySender는 단일 이미지 명령을 발송한다. 구현이 durable handoff와 오류 의미를 보존한다.

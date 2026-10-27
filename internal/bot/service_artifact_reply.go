@@ -47,7 +47,7 @@ func sendStagedArtifactConfirmed(
 	command := types.FileReplyCommand{
 		RoomID: staged.RoomID, FileName: staged.Artifact.FileName, ContentType: staged.Artifact.ContentType,
 		ByteLength: int64(len(staged.Artifact.Content)), ReaderAt: bytes.NewReader(staged.Artifact.Content),
-		ClientRequestID: staged.ClientRequestID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
+		ClientRequestID: staged.ClientRequestID, ThreadID: staged.ThreadID,
 	}
 	outcome, err := sender.SendFileReplyConfirmed(ctx, command)
 	confirmed := outcome == irisreply.DeliveryFresh || outcome == irisreply.DeliveryDuplicate

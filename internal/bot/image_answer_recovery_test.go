@@ -243,7 +243,6 @@ func assertImageRecoveryPayload(t *testing.T, staged usage.StagedReply, replier 
 		assert.Equal(t, staged.ReplyText, command.Markdown)
 		assert.Equal(t, staged.RoomID, command.RoomID)
 		assert.Equal(t, staged.ThreadID, command.ThreadID)
-		assert.Equal(t, staged.ThreadScope, command.ThreadScope)
 		assert.Equal(t, staged.ClientRequestID, command.ClientRequestID)
 	}
 

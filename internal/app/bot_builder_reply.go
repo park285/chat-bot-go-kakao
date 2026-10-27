@@ -44,7 +44,6 @@ func (r plaintextMarkdownAdapter) SendMarkdownReplyConfirmed(
 		Message:         message,
 		ClientRequestID: command.ClientRequestID,
 		ThreadID:        command.ThreadID,
-		ThreadScope:     command.ThreadScope,
 		Mention:         command.Mention,
 	})
 	if err != nil {

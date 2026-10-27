@@ -227,7 +227,6 @@ func runtimeFileReplyCommand(payload []byte, requestSuffix string) types.FileRep
 		ReaderAt:        bytes.NewReader(payload),
 		ClientRequestID: "chatbotgo:file:runtime:" + requestSuffix,
 		ThreadID:        "12345",
-		ThreadScope:     2,
 	}
 }
 

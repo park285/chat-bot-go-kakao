@@ -254,7 +254,6 @@ func TestHandleIncomingReferencedImage_WithDrawCommandUsesReferenceImage(t *test
 	assert.Equal(t, "image/jpeg", h.creator.editRequests[0].BaseImage.MIMEType)
 	require.Len(t, h.replier.snapshot(), 1)
 	assert.Equal(t, testThreadID, h.replier.snapshot()[0].ThreadID)
-	assert.Equal(t, 2, h.replier.snapshot()[0].ThreadScope)
 }
 
 func TestHandleIncomingReferencedImage_WithOpenChatDrawCommandReplyUsesReferenceImage(t *testing.T) {
@@ -281,7 +280,6 @@ func TestHandleIncomingReferencedImage_WithOpenChatDrawCommandReplyUsesReference
 	assert.Equal(t, "referenced-openchat-image", string(h.creator.editRequests[0].BaseImage.Data))
 	require.Len(t, h.replier.snapshot(), 1)
 	assert.Equal(t, "reply-chat-log-1", h.replier.snapshot()[0].ThreadID)
-	assert.Equal(t, 2, h.replier.snapshot()[0].ThreadScope)
 }
 
 func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
@@ -302,7 +300,6 @@ func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
 	assert.Equal(t, "observed-problem", string(h.creator.editRequests[0].BaseImage.Data))
 	require.Len(t, h.replier.snapshot(), 1)
 	assert.Equal(t, testImageChatLogID, h.replier.snapshot()[0].ThreadID)
-	assert.Equal(t, 3, h.replier.snapshot()[0].ThreadScope)
 }
 
 func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T) {
@@ -324,7 +321,6 @@ func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T)
 	assert.Equal(t, "thread-source-image", string(h.creator.editRequests[0].BaseImage.Data))
 	require.Len(t, h.replier.snapshot(), 1)
 	assert.Equal(t, testImageChatLogID, h.replier.snapshot()[0].ThreadID)
-	assert.Equal(t, 3, h.replier.snapshot()[0].ThreadScope)
 }
 
 func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoot(t *testing.T) {

@@ -101,7 +101,7 @@ func runContextIDCommandCase(t *testing.T, test contextIDCommandCase) {
 		t.Fatalf("reply room = %q, want %q", reply.RoomID, captureTestRoomID)
 	}
 
-	if reply.ThreadID != captureTestThreadID || reply.ThreadScope != 2 {
-		t.Fatalf("reply thread = (%q, %d), want (%q, 2)", reply.ThreadID, reply.ThreadScope, captureTestThreadID)
+	if reply.ThreadID != captureTestThreadID {
+		t.Fatalf("reply thread = %q, want %q", reply.ThreadID, captureTestThreadID)
 	}
 }

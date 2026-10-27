@@ -10,8 +10,8 @@ func TestDrawImageReplyUsesOutboundThreadPolicy(t *testing.T) {
 	meta := &types.MessageContext{ThreadID: testThreadID, ThreadScope: 2, ThreadRepliesKnown: true, ThreadRepliesEnabled: false}
 	command := imageReplyCommand(meta, []byte("image"))
 
-	if command.ThreadID != "" || command.ThreadScope != 0 {
-		t.Fatalf("image reply route = (%q,%d), want root", command.ThreadID, command.ThreadScope)
+	if command.ThreadID != "" {
+		t.Fatalf("image reply route = %q, want root", command.ThreadID)
 	}
 
 	if meta.ThreadID != testThreadID {

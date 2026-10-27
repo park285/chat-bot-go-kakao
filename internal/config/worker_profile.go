@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/park285/iris-client-go/v4/iris"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
@@ -163,8 +164,11 @@ func validateWorkerShapes(workers map[string]workercontract.WorkerProfile) []str
 func validateProfileValueBounds(profile *BotWorkerProfile) []string {
 	problems := validatePositiveDurations(profile)
 
-	if profile.WebhookInbox.TerminalRetentionMS < 1 || profile.WebhookInbox.TerminalRetentionMS > int64((30*24*time.Hour)/time.Millisecond) {
-		problems = append(problems, "webhook_inbox.terminal_retention_ms must be in 1..2592000000")
+	// pgstore 생성 검증과 같은 기준이다: 종단 보존은 Iris admission 보존보다 길어야 한다.
+	minTerminalRetentionMS := iris.ReplyAdmissionRetention.Milliseconds() + 1
+	maxTerminalRetentionMS := (30 * 24 * time.Hour).Milliseconds()
+	if profile.WebhookInbox.TerminalRetentionMS < minTerminalRetentionMS || profile.WebhookInbox.TerminalRetentionMS > maxTerminalRetentionMS {
+		problems = append(problems, fmt.Sprintf("webhook_inbox.terminal_retention_ms must be in %d..%d", minTerminalRetentionMS, maxTerminalRetentionMS))
 	}
 
 	positiveInts := map[string]int64{

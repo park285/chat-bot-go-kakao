@@ -358,7 +358,7 @@ func TestDrawRequestAndReplyHelpers(t *testing.T) {
 
 	image[0] = 'X'
 
-	if command.RoomID != testRoomID || command.ThreadID != stateTestThreadID || command.ThreadScope != 7 || len(command.ClientRequestID) == 0 {
+	if command.RoomID != testRoomID || command.ThreadID != stateTestThreadID || len(command.ClientRequestID) == 0 {
 		t.Fatalf("imageReplyCommand() = %#v, want routed command with request id", command)
 	}
 

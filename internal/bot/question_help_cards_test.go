@@ -291,9 +291,8 @@ func TestQuestionHelpCardsPreserveStoredThreadRoute(t *testing.T) {
 		name       string
 		enabled    bool
 		wantThread string
-		wantScope  int
 	}{
-		{name: "thread on", enabled: true, wantThread: captureTestThreadID, wantScope: 2},
+		{name: "thread on", enabled: true, wantThread: captureTestThreadID},
 		{name: "thread off", enabled: false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -313,13 +312,13 @@ func TestQuestionHelpCardsPreserveStoredThreadRoute(t *testing.T) {
 			commands := append([]types.ImageReplyCommand(nil), imageReplies.commands...)
 
 			for i, command := range commands {
-				if command.ThreadID != test.wantThread || command.ThreadScope != test.wantScope {
-					t.Fatalf("image %d route = (%q,%d), want (%q,%d)", i, command.ThreadID, command.ThreadScope, test.wantThread, test.wantScope)
+				if command.ThreadID != test.wantThread {
+					t.Fatalf("image %d route = %q, want %q", i, command.ThreadID, test.wantThread)
 				}
 			}
 
-			if textReplies.commands[0].ThreadID != test.wantThread || textReplies.commands[0].ThreadScope != test.wantScope {
-				t.Fatalf("text route = (%q,%d), want (%q,%d)", textReplies.commands[0].ThreadID, textReplies.commands[0].ThreadScope, test.wantThread, test.wantScope)
+			if textReplies.commands[0].ThreadID != test.wantThread {
+				t.Fatalf("text route = %q, want %q", textReplies.commands[0].ThreadID, test.wantThread)
 			}
 		})
 	}

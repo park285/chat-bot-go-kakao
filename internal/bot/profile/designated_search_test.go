@@ -81,7 +81,6 @@ func (s *stubReplyRuntime) ImageReplyCommand(meta *types.MessageContext, imageDa
 	if meta != nil {
 		cmd.RoomID = meta.RoomID
 		cmd.ThreadID = meta.ThreadID
-		cmd.ThreadScope = meta.ThreadScope
 	}
 
 	return cmd

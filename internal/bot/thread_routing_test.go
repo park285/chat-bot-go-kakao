@@ -39,17 +39,14 @@ func TestThreadRepliesOffChangesOnlyOutboundReplyFields(t *testing.T) {
 		t.Fatal("markdown command OpenChat = false, want true for open chat context")
 	}
 
-	for name, route := range map[string]struct {
-		thread string
-		scope  int
-	}{
-		"text":     {text.ThreadID, text.ThreadScope},
-		"mention":  {mention.ThreadID, mention.ThreadScope},
-		"image":    {image.ThreadID, image.ThreadScope},
-		"markdown": {markdown.commands[0].ThreadID, markdown.commands[0].ThreadScope},
+	for name, thread := range map[string]string{
+		"text":     text.ThreadID,
+		"mention":  mention.ThreadID,
+		"image":    image.ThreadID,
+		"markdown": markdown.commands[0].ThreadID,
 	} {
-		if route.thread != "" || route.scope != 0 {
-			t.Fatalf("%s outbound route = (%q,%d), want root", name, route.thread, route.scope)
+		if thread != "" {
+			t.Fatalf("%s outbound route = %q, want root", name, thread)
 		}
 	}
 
@@ -63,7 +60,7 @@ func TestThreadRepliesOnPreservesOutboundThread(t *testing.T) {
 	meta := &types.MessageContext{ThreadID: captureTestThreadID, ThreadScope: 2, ThreadRepliesKnown: true, ThreadRepliesEnabled: true}
 	command := replyCommand(meta, "text")
 
-	if command.ThreadID != captureTestThreadID || command.ThreadScope != 2 {
-		t.Fatalf("reply route = (%q,%d), want inbound thread", command.ThreadID, command.ThreadScope)
+	if command.ThreadID != captureTestThreadID {
+		t.Fatalf("reply route = %q, want inbound thread", command.ThreadID)
 	}
 }

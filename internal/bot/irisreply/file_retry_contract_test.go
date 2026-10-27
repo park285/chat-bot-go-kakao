@@ -85,7 +85,6 @@ func TestSendFileReplyRetriesAdmissionInApplicationWithStableSemanticPayload(t *
 		ReaderAt:        source,
 		ClientRequestID: "chatbotgo:file:retry-1",
 		ThreadID:        "12345",
-		ThreadScope:     2,
 	})
 
 	require.NoError(t, err)

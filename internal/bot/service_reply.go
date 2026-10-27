@@ -21,14 +21,13 @@ func replyCommand(meta *types.MessageContext, message string) types.ReplyCommand
 		return types.ReplyCommand{Message: message}
 	}
 
-	threadID, threadScope := meta.OutboundThread()
+	threadID, _ := meta.OutboundThread()
 
 	return types.ReplyCommand{
 		RoomID:          meta.RoomID,
 		Message:         message,
 		ClientRequestID: irisreply.ClientRequestID(meta, "reply", 0),
 		ThreadID:        threadID,
-		ThreadScope:     threadScope,
 	}
 }
 
@@ -47,7 +46,7 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 
 	cmd := types.MarkdownReplyCommand{
 		Markdown: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
-		RoomID: staged.RoomID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
+		RoomID: staged.RoomID, ThreadID: staged.ThreadID,
 		OpenChat: types.IsOpenChatContext(meta),
 	}
 	if mention {
@@ -81,7 +80,7 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 func sendStagedNoticeConfirmed(ctx context.Context, s *Service, staged contracts.StagedReply) (contracts.DeliveryOutcome, bool) {
 	command := types.ReplyCommand{
 		RoomID: staged.RoomID, Message: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
-		ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
+		ThreadID: staged.ThreadID,
 	}
 	outcome, err := s.irisClient.SendReplyConfirmed(ctx, command)
 	confirmed := outcome == irisreply.DeliveryFresh || outcome == irisreply.DeliveryDuplicate
@@ -131,7 +130,7 @@ func sendAnswerConfirmedWithMention(ctx context.Context, s *Service, meta *types
 	staged := contracts.StagedReply{ReplyText: answer, ClientRequestID: irisreply.AnswerClientRequestID(meta)}
 	if meta != nil {
 		staged.RoomID = meta.RoomID
-		staged.ThreadID, staged.ThreadScope = meta.OutboundThread()
+		staged.ThreadID, _ = meta.OutboundThread()
 	}
 
 	return sendStagedAnswerConfirmed(ctx, s, meta, staged, mention)
@@ -254,7 +253,7 @@ func (s *Service) sendMarkdownReply(ctx context.Context, meta *types.MessageCont
 	if meta != nil {
 		cmd.RoomID = meta.RoomID
 		cmd.ClientRequestID = irisreply.ClientRequestID(meta, "markdown", 0)
-		cmd.ThreadID, cmd.ThreadScope = meta.OutboundThread()
+		cmd.ThreadID, _ = meta.OutboundThread()
 		cmd.OpenChat = types.IsOpenChatContext(meta)
 	}
 

@@ -99,10 +99,6 @@ func TestServiceDirectChatUsesChatLogThreadReply(t *testing.T) {
 	if got := replier.commands[0].ThreadID; got != logicalThreadKey {
 		t.Fatalf("reply ThreadID = %q, want DirectChat chatLogID thread", got)
 	}
-
-	if got := replier.commands[0].ThreadScope; got != 2 {
-		t.Fatalf("reply ThreadScope = %d, want 2 for DirectChat thread reply", got)
-	}
 }
 
 func TestServiceDirectChatAskUsageOpensChatLogThread(t *testing.T) {
@@ -135,8 +131,8 @@ func TestServiceDirectChatAskUsageOpensChatLogThread(t *testing.T) {
 		t.Fatalf("reply message = %q, want catalog help", cmd.Message)
 	}
 
-	if cmd.ThreadID != "3796822474849894401" || cmd.ThreadScope != 2 {
-		t.Fatalf("reply thread = (%q, %d), want chatLogID thread scope 2", cmd.ThreadID, cmd.ThreadScope)
+	if cmd.ThreadID != "3796822474849894401" {
+		t.Fatalf("reply thread = %q, want chatLogID thread", cmd.ThreadID)
 	}
 }
 
@@ -214,8 +210,8 @@ func TestMessageContextLeavesNonOpenChatWithoutThreadWhenNoThreadSignal(t *testi
 	}
 
 	cmd := replyCommand(meta, testActionAnswer)
-	if cmd.ThreadID != "" || cmd.ThreadScope != 0 {
-		t.Fatalf("reply command thread = (%q, %d), want no reply thread", cmd.ThreadID, cmd.ThreadScope)
+	if cmd.ThreadID != "" {
+		t.Fatalf("reply command thread = %q, want no reply thread", cmd.ThreadID)
 	}
 }
 

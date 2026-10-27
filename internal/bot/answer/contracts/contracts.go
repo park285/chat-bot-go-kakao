@@ -85,7 +85,6 @@ type StagedReply struct {
 	UserID             string
 	RoomID             string
 	ThreadID           string
-	ThreadScope        int
 	ClientRequestID    string
 	ActiveSessionID    string
 	SessionThreadID    string

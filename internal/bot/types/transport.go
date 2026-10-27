@@ -50,7 +50,6 @@ type ReplyCommand struct {
 	Message         string
 	ClientRequestID string
 	ThreadID        string
-	ThreadScope     int
 	Mention         *MentionTarget
 }
 
@@ -59,7 +58,6 @@ type MarkdownReplyCommand struct {
 	Markdown        string
 	ClientRequestID string
 	ThreadID        string
-	ThreadScope     int
 	Mention         *MentionTarget
 	OpenChat        bool
 }

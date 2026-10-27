@@ -144,7 +144,7 @@ func TestSendStagedAnswerConfirmedSendsArtifactThroughConfirmedFileCapability(t 
 		Format: artifact.FormatTXT, FileName: "notes.txt", ContentType: "text/plain", Content: []byte("hello"),
 	}
 	staged := contracts.StagedReply{
-		RoomID: captureTestRoomID, ThreadID: captureTestThreadID, ThreadScope: 2,
+		RoomID: captureTestRoomID, ThreadID: captureTestThreadID,
 		ClientRequestID: "artifact-request-1", Artifact: prepared,
 	}
 
@@ -343,7 +343,7 @@ func TestStageQuestionReplySnapshotsSessionDestination(t *testing.T) {
 	svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 	meta := &types.MessageContext{
 		CanonicalMessageID: "message:snapshot", UserID: "user-original", RoomID: "room-original",
-		ThreadID: "delivery-thread", ThreadScope: 2, ActiveSessionID: "session-original",
+		ThreadID: "delivery-thread", ActiveSessionID: "session-original",
 	}
 
 	result, err := stageQuestionReply(t.Context(), svc, meta, usage.StagedReply{ReplyText: testActionAnswer, StorageText: "stored"})
@@ -369,7 +369,7 @@ func TestStageQuestionReplyNoticeClearsGenerationEffectsAndPreservesKind(t *test
 	svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 	meta := &types.MessageContext{
 		CanonicalMessageID: "message:notice-snapshot", UserID: noticeTestUserID, RoomID: "notice-room",
-		ThreadID: "notice-thread", ThreadScope: 2, ActiveSessionID: "session-must-not-be-used",
+		ThreadID: "notice-thread", ActiveSessionID: "session-must-not-be-used",
 	}
 	const notice = "preparation failed"
 
