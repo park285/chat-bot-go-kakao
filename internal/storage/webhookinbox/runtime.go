@@ -32,12 +32,12 @@ type Runtime struct {
 	config        RuntimeConfig
 	logger        *slog.Logger
 
-	cancel    context.CancelFunc
-	done      chan struct{}
-	wake      chan struct{}
-	closeOnce sync.Once
+	cancel          context.CancelFunc
+	done            chan struct{}
+	maintenanceDone chan struct{}
+	wake            chan struct{}
+	closeOnce       sync.Once
 
-	lastMaintenance             time.Time
 	lastSnapshot                time.Time
 	lastTerminalSnapshot        time.Time
 	lastTerminalSnapshotAttempt time.Time
@@ -86,18 +86,21 @@ func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg 
 
 	runCtx, cancel := context.WithCancel(parent)
 	runtime := &Runtime{
-		store:       store,
-		downstream:  downstream,
-		config:      cfg,
-		logger:      cfg.Logger,
-		cancel:      cancel,
-		done:        make(chan struct{}),
-		wake:        make(chan struct{}, 1),
-		outcomes:    make(map[workerpool.JobOutcome]uint64),
-		transitions: make(map[TransitionKind]uint64),
-		deadReasons: make(map[DeadReason]uint64),
-		buffered:    make(map[int64]time.Time, cfg.QueueSize),
-		pool:        managedPool,
+		store:      store,
+		downstream: downstream,
+		config:     cfg,
+		logger:     cfg.Logger,
+		cancel:     cancel,
+		done:       make(chan struct{}),
+		// maintenance는 claim loop와 별도 goroutine에서 돈다. 회수·sweep SQL은 SKIP LOCKED와 claim token
+		// fencing으로 claim과 동시에 실행해도 같은 행을 두 번 소유하지 않는다.
+		maintenanceDone: make(chan struct{}),
+		wake:            make(chan struct{}, 1),
+		outcomes:        make(map[workerpool.JobOutcome]uint64),
+		transitions:     make(map[TransitionKind]uint64),
+		deadReasons:     make(map[DeadReason]uint64),
+		buffered:        make(map[int64]time.Time, cfg.QueueSize),
+		pool:            managedPool,
 	}
 
 	runtime.workerSampler = workercontract.NewQueueSampler(func(sampleCtx context.Context) (workercontract.QueueValues, error) {
@@ -113,6 +116,10 @@ func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg 
 
 	go panicguard.Run(cfg.Logger, goroutinelog.Contract, "webhook_inbox_consumer", func() {
 		runtime.consume(runCtx)
+	})
+
+	go panicguard.Run(cfg.Logger, goroutinelog.Contract, "webhook_inbox_maintenance", func() {
+		runtime.maintain(runCtx)
 	})
 
 	return runtime, nil
@@ -176,6 +183,12 @@ func (r *Runtime) CloseContext(ctx context.Context) error {
 		closeErr = fmt.Errorf("wait for webhook inbox consumer: %w", ctx.Err())
 	}
 
+	select {
+	case <-r.maintenanceDone:
+	case <-ctx.Done():
+		closeErr = errors.Join(closeErr, fmt.Errorf("wait for webhook inbox maintenance: %w", ctx.Err()))
+	}
+
 	if err := r.pool.CloseContext(ctx); err != nil {
 		closeErr = errors.Join(closeErr, fmt.Errorf("close webhook inbox managed pool: %w", err))
 	}
@@ -204,8 +217,6 @@ func (r *Runtime) consume(ctx context.Context) {
 
 func (r *Runtime) poll(ctx context.Context) {
 	now := time.Now()
-
-	r.runMaintenanceIfDue(ctx, now)
 
 	claimLimit := r.availableClaimSlots()
 	if claimLimit == 0 {
@@ -241,15 +252,32 @@ func (r *Runtime) poll(ctx context.Context) {
 	r.refreshBacklogIfDue(ctx, now)
 }
 
-func (r *Runtime) runMaintenanceIfDue(ctx context.Context, now time.Time) {
-	maintenanceInterval := min(30*time.Second, r.config.ProcessingLease/3)
-	if !r.lastMaintenance.IsZero() && now.Sub(r.lastMaintenance) < maintenanceInterval {
-		return
+func (r *Runtime) maintenanceInterval() time.Duration {
+	return min(30*time.Second, r.config.ProcessingLease/3)
+}
+
+// maintain은 lease 회수·stale sweep·analytics prune·terminal prune을 claim loop와 분리해 주기 실행한다.
+// DB가 느려 cleaner가 예산을 다 써도 claim과 wake 처리는 멈추지 않는다.
+func (r *Runtime) maintain(ctx context.Context) {
+	defer close(r.maintenanceDone)
+
+	ticker := time.NewTicker(r.maintenanceInterval())
+
+	defer ticker.Stop()
+
+	for {
+		r.runMaintenance(ctx, time.Now())
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
+}
 
-	r.lastMaintenance = now
-
-	cleanerBudget := maintenanceInterval / 3
+func (r *Runtime) runMaintenance(ctx context.Context, now time.Time) {
+	cleanerBudget := r.maintenanceInterval() / 3
 	r.runMaintenanceCleaner(ctx, cleanerBudget, "lease_recovery", func(cleanerCtx context.Context) {
 		r.recoverExpiredClaims(cleanerCtx, now)
 	})
@@ -259,7 +287,7 @@ func (r *Runtime) runMaintenanceIfDue(ctx context.Context, now time.Time) {
 	r.runMaintenanceCleaner(ctx, cleanerBudget, "analytics_prune", func(cleanerCtx context.Context) {
 		if r.config.Analytics != nil {
 			if err := r.config.Analytics.Prune(cleanerCtx); err != nil && !isContextDone(err) {
-				r.logger.Warn("admin_analytics_prune_failed")
+				r.logger.Warn("admin_analytics_prune_failed", slog.Any("error", err))
 			}
 		}
 	})

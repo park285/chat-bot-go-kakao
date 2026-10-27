@@ -340,7 +340,7 @@ func TestRuntimeMaintenanceCleanersHaveIndependentDeadlines(t *testing.T) {
 	}
 
 	started := time.Now()
-	runtime.runMaintenanceIfDue(t.Context(), started)
+	runtime.runMaintenance(t.Context(), started)
 
 	if elapsed := time.Since(started); elapsed > 100*time.Millisecond {
 		t.Fatalf("maintenance elapsed = %v, want bounded by one 30ms interval", elapsed)
@@ -382,7 +382,7 @@ func TestRuntimeMaintenanceParentCancellationIsNotReportedAsCleanerDeadline(t *t
 
 	parent, cancel := context.WithCancel(t.Context())
 	cancel()
-	runtime.runMaintenanceIfDue(parent, time.Now())
+	runtime.runMaintenance(parent, time.Now())
 
 	for cleaner := range 3 {
 		if cause := <-store.causes; !errors.Is(cause, context.Canceled) {

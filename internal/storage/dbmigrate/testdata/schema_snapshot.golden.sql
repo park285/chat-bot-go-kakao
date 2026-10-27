@@ -368,7 +368,7 @@ session_turn_applications.session_turn_applications_pkey :: CREATE UNIQUE INDEX 
 user_preferences.user_preferences_pkey :: CREATE UNIQUE INDEX user_preferences_pkey ON public.user_preferences USING btree (user_id)
 == triggers ==
 chatbot_webhook_inbox_metadata.chatbot_inbox_resolution_guard enabled=O :: CREATE TRIGGER chatbot_inbox_resolution_guard BEFORE INSERT OR UPDATE ON public.chatbot_webhook_inbox_metadata FOR EACH ROW EXECUTE FUNCTION check_chatbot_inbox_resolution()
-iris_webhook_inbox.chatbot_inbox_resolved_state_guard enabled=O :: CREATE TRIGGER chatbot_inbox_resolved_state_guard BEFORE UPDATE ON public.iris_webhook_inbox FOR EACH ROW EXECUTE FUNCTION check_chatbot_inbox_resolved_state()
+iris_webhook_inbox.chatbot_inbox_resolved_state_guard enabled=O :: CREATE TRIGGER chatbot_inbox_resolved_state_guard BEFORE UPDATE OF status ON public.iris_webhook_inbox FOR EACH ROW WHEN (((old.status = 'manual_review'::text) AND (new.status IS DISTINCT FROM 'manual_review'::text))) EXECUTE FUNCTION check_chatbot_inbox_resolved_state()
 mention_digest_claims.trg_mention_digest_first_attempt_at enabled=O :: CREATE TRIGGER trg_mention_digest_first_attempt_at BEFORE INSERT OR UPDATE ON public.mention_digest_claims FOR EACH ROW EXECUTE FUNCTION set_mention_digest_first_attempt_at()
 question_reply_outbox.question_reply_outbox_thread_binding enabled=O :: CREATE TRIGGER question_reply_outbox_thread_binding AFTER INSERT ON public.question_reply_outbox FOR EACH ROW EXECUTE FUNCTION bind_question_reply_thread()
 session_metadata.session_metadata_thread_guard enabled=O :: CREATE TRIGGER session_metadata_thread_guard BEFORE INSERT OR UPDATE OF thread_id ON public.session_metadata FOR EACH ROW EXECUTE FUNCTION guard_session_metadata_thread()
