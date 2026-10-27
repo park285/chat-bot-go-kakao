@@ -1,6 +1,6 @@
 # 장기기억 제거 계약
 
-ChatBotGo의 사용자 장기기억 저장·검색·추출 기능은 제거되었습니다. Valkey의 세션 단위 대화 맥락과 `user_preferences`의 쓰레드 답장 설정은 별도 계약으로 계속 유지합니다.
+ChatBotGo의 사용자 장기기억 저장·검색·추출 기능은 제거되었습니다. Valkey의 세션 단위 대화 맥락과 `user_preferences`의 쓰레드 답장 설정·persona 선택은 별도 계약으로 계속 유지합니다.
 
 ## 제거 범위
 
@@ -11,11 +11,11 @@ ChatBotGo의 사용자 장기기억 저장·검색·추출 기능은 제거되�
 - `question_reply_outbox.capture_thread_id`, `question_reply_outbox.memory_enabled`
 - 장기기억 전용 `pg_trgm` extension
 
-ChatBotGo worker profile은 이 계약 변경과 함께 `version: 2`를 사용합니다. 이전 profile은 시작 검증에서 거부되어 제거된 capture lane이 조용히 복원되지 않습니다.
+ChatBotGo worker profile은 stack worker contract v1(`contract_version: 1`)과 `config.BotWorkerIdentity()`가 정한 worker 집합(command·compaction·draw·summary·webhook_inbox)으로 검증합니다. 집합 밖 lane인 제거된 `capture_pool`은 시작 검증에서 거부되어 조용히 복원되지 않습니다.
 
 ## 보존하는 invariant
 
-- Iris HMAC v2 검증과 `X-Iris-Message-Id` canonical identity
+- Iris HMAC v3 검증과 `X-Iris-Message-Id` canonical identity
 - PostgreSQL `iris_webhook_inbox` durable commit 후 성공 응답, 실패 시 `503`
 - pending/processing/retry 복구와 room/thread ordering
 - exact-reply 및 session append idempotency
