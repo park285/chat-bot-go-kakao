@@ -59,7 +59,7 @@ func TestGeminiAPILiveSmoke(t *testing.T) {
 
 	model := liveModel(t)
 
-	apiKey, err := envutil.StringOrSecretFile("GEMINI_API_KEY", "")
+	apiKey, err := envutil.StringOrSecretFile("GEMINI_API_KEY")
 	if err != nil || apiKey == "" {
 		t.Fatalf("GEMINI_API_KEY or GEMINI_API_KEY_FILE is required (load error %v)", err)
 	}

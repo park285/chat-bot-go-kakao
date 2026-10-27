@@ -5,6 +5,8 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"testing"
+
+	"github.com/park285/iris-client-go/v4/webhook"
 )
 
 func TestParseDirectSourcesBindsCanonicalMarkerToOuterIdentity(t *testing.T) {
@@ -20,7 +22,7 @@ func TestParseDirectSourcesBindsCanonicalMarkerToOuterIdentity(t *testing.T) {
 		ChatLogID:          "9223372036854775805",
 	}
 
-	sources, declared, err := ParseDirectSources(MessageTypeMultiImage,
+	sources, declared, err := ParseDirectSources(webhook.MessageTypeMultiPhoto,
 		`{"width":1,"media":{"version":1,"type":"27","count":2,"items":[{"index":0},{"index":1}]}}`, identity)
 	if err != nil {
 		t.Fatalf("ParseDirectSources() error = %v", err)
@@ -35,7 +37,7 @@ func TestParseDirectSourcesBindsCanonicalMarkerToOuterIdentity(t *testing.T) {
 		if ref == nil || ref.MessageID != identity.MessageID || ref.SourceGenerationID != 0 ||
 			ref.RawSourceLogID != rawSourceLogID || ref.SourceLogID != sourceLogID ||
 			ref.ChatID != identity.ChatID || ref.ChatLogID != identity.ChatLogID ||
-			ref.Type != MessageTypeMultiImage || ref.MediaIndex != index || ref.MediaCount != 2 {
+			ref.Type != webhook.MessageTypeMultiPhoto || ref.MediaIndex != index || ref.MediaCount != 2 {
 			t.Fatalf("source[%d] ref = %+v, want lossless outer identity", index, ref)
 		}
 	}
@@ -73,13 +75,13 @@ func TestParseReferencedSourcesKeepsSelectorOutOfAuthorizationIdentity(t *testin
 }
 
 func TestParseDirectSourcesRepresentsType18ForDedicatedFileConsumer(t *testing.T) {
-	sources, declared, err := ParseDirectSources(MessageTypeFile,
+	sources, declared, err := ParseDirectSources(webhook.MessageTypeFile,
 		`{"media":{"version":1,"type":"18","count":1,"items":[{"index":0}]}}`, testCapabilityIdentity())
 	if err != nil || !declared || len(sources) != 1 || sources[0].MediaRef == nil {
 		t.Fatalf("ParseDirectSources(type18) = (%#v, %t, %v)", sources, declared, err)
 	}
 
-	if sources[0].MediaRef.Type != MessageTypeFile {
+	if sources[0].MediaRef.Type != webhook.MessageTypeFile {
 		t.Fatalf("type18 source type = %q", sources[0].MediaRef.Type)
 	}
 }
@@ -99,7 +101,7 @@ func TestMediaMarkerRejectsNonCanonicalOrAmbiguousForms(t *testing.T) {
 	}
 
 	for _, attachment := range directInvalid {
-		_, declared, err := ParseDirectSources(MessageTypeImage, attachment, identity)
+		_, declared, err := ParseDirectSources(webhook.MessageTypePhoto, attachment, identity)
 		if !declared || !errors.Is(err, ErrInvalidMediaMarker) {
 			t.Fatalf("ParseDirectSources(%s) = (declared=%t, err=%v), want declared invalid", attachment, declared, err)
 		}
@@ -128,7 +130,7 @@ func TestParseMediaMarkerRequiresEveryOuterIdentityField(t *testing.T) {
 
 	identity.SourceGenerationID = nil
 
-	_, declared, err := ParseDirectSources(MessageTypeImage,
+	_, declared, err := ParseDirectSources(webhook.MessageTypePhoto,
 		`{"media":{"version":1,"type":"2","count":1,"items":[{"index":0}]}}`, identity)
 
 	if !declared || !errors.Is(err, ErrInvalidMediaMarker) {
@@ -137,7 +139,7 @@ func TestParseMediaMarkerRequiresEveryOuterIdentityField(t *testing.T) {
 }
 
 func TestImageSourceJSONRequiresExactlyOneVariant(t *testing.T) {
-	ref := testMediaRef(MessageTypeImage, 1)
+	ref := testMediaRef(webhook.MessageTypePhoto, 1)
 	for _, raw := range []string{
 		`{}`,
 		`{"url":"https://example.test/image.jpg","mediaRef":` + mustJSON(t, ref) + `}`,

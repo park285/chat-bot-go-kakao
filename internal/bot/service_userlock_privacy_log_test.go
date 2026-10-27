@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 const (
@@ -45,7 +46,7 @@ func assertLockKeyNotLogged(t *testing.T, logs, event, key string) {
 		t.Fatalf("composite lock key %q leaked into logs: %s", key, logs)
 	}
 
-	for _, part := range []string{userLockCanaryRoom, userLockCanaryThread, userLockCanaryUser} {
+	for _, part := range []string{userLockCanaryRoom, userLockCanaryThread, privacylog.Ref(userLockCanaryUser)} {
 		if !strings.Contains(logs, part) {
 			t.Fatalf("canonical identifier %q dropped; central masking has nothing to mask. logs=%s", part, logs)
 		}

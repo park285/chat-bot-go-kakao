@@ -28,7 +28,7 @@ func TestPromptCacheIntegrationReusesPrefixAcrossConversations(t *testing.T) {
 		t.Skip(promptCacheSmokeRunEnv + " is not true")
 	}
 
-	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY", "")
+	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY")
 	require.NoError(t, err)
 
 	baseURL := openaicompat.OpenAIBaseURL

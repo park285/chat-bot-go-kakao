@@ -9,9 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -149,7 +148,7 @@ func assertObserverImageRetryState(t *testing.T, state observerImageRetryState) 
 		t.Fatalf("observedImages.GetSources() error = %v", err)
 	}
 
-	if !found || len(sources) != 1 || sources[0].MediaRef == nil || sources[0].MediaRef.Type != image.ImageMessageType ||
+	if !found || len(sources) != 1 || sources[0].MediaRef == nil || sources[0].MediaRef.Type != webhook.MessageTypePhoto ||
 		sources[0].MediaRef.ChatLogID != state.message.JSON.ChatLogID {
 		t.Fatalf("observed image after retry = (%#v, %t), want one type 2 capability", sources, found)
 	}

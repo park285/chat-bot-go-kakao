@@ -3,7 +3,7 @@ package bot
 import (
 	"testing"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 )
 

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
 
@@ -85,7 +85,7 @@ func TestRepositoryMarkUnattemptedRejectsStaleClaim(t *testing.T) {
 	repo, _ := newTestRepository(t)
 
 	messageID := "staleunattempted"
-	if err := repo.Admit(t.Context(), &webhook.Message{
+	if err := admitTestMessage(t.Context(), t, repo, &webhook.Message{
 		Msg:  messageID,
 		Room: testInboxRoom,
 		JSON: &webhook.MessageJSON{MessageID: messageID, ThreadID: &messageID},
@@ -114,7 +114,7 @@ func TestRepositoryMarkUnattemptedRestoresAttemptAndKeepsPayload(t *testing.T) {
 	repo, db := newTestRepository(t)
 
 	messageID := "unattempted"
-	if err := repo.Admit(t.Context(), &webhook.Message{
+	if err := admitTestMessage(t.Context(), t, repo, &webhook.Message{
 		Msg:  messageID,
 		Room: testInboxRoom,
 		JSON: &webhook.MessageJSON{MessageID: messageID, ThreadID: &messageID},

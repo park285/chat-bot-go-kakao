@@ -15,6 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
@@ -44,7 +45,7 @@ func (s *Service) logAnswerPipelineStage(ctx context.Context, meta *types.Messag
 		slog.String("room", meta.RoomID),
 		slog.String("thread_id", meta.ThreadID),
 		slog.String("session_thread_id", meta.SessionThreadKey()),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 		slog.String("command_kind", string(commandKind)),
 		slog.String("stage", stage),
 	}
@@ -92,7 +93,7 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *types.Message
 			slog.String("room", meta.RoomID),
 			slog.String("thread_id", meta.ThreadID),
 			slog.String("session_thread_id", meta.SessionThreadKey()),
-			slog.String("user_id", meta.UserID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
 			slog.String("failure_class", string(failureReason)),
 			slog.Duration("generation_timeout", generationTimeout),
 			slog.Int("question_length", utf8.RuneCountInString(strings.TrimSpace(promptText))),

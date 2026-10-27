@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 )
 
 func TestRuntimeRedactsCrashedClaimPastQueueAge(t *testing.T) {
@@ -18,11 +18,11 @@ func TestRuntimeRedactsCrashedClaimPastQueueAge(t *testing.T) {
 		JSON: &webhook.MessageJSON{MessageID: "crash-recovery", ChatLogID: "crash-recovery"},
 	}
 
-	if err := repo.Admit(t.Context(), message); err != nil {
+	if err := admitTestMessage(t.Context(), t, repo, message); err != nil {
 		t.Fatalf("Admit() error = %v", err)
 	}
 
-	if err := repo.Admit(t.Context(), message); err != nil {
+	if err := admitTestMessage(t.Context(), t, repo, message); err != nil {
 		t.Fatalf("duplicate Admit() error = %v", err)
 	}
 

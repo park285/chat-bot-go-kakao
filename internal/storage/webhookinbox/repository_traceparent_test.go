@@ -5,7 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 )
 
 func TestRepositoryClaimReturnsAdmissionTraceparent(t *testing.T) {
@@ -22,7 +22,7 @@ func TestRepositoryClaimReturnsAdmissionTraceparent(t *testing.T) {
 		t.Fatal("traceparentFromContext() = \"\", want a W3C carrier for a recording span")
 	}
 
-	if err := repo.Admit(ctx, &webhook.Message{
+	if err := admitTestMessage(ctx, t, repo, &webhook.Message{
 		Msg:  testInboxMessage,
 		Room: testInboxRoom,
 		JSON: &webhook.MessageJSON{MessageID: "traced", ThreadID: &tracedThread},
@@ -32,7 +32,7 @@ func TestRepositoryClaimReturnsAdmissionTraceparent(t *testing.T) {
 
 	admitSpan.End()
 
-	if err := repo.Admit(t.Context(), &webhook.Message{
+	if err := admitTestMessage(t.Context(), t, repo, &webhook.Message{
 		Msg:  testInboxMessage,
 		Room: testInboxRoom,
 		JSON: &webhook.MessageJSON{MessageID: "untraced", ThreadID: &untracedThread},

@@ -31,7 +31,6 @@ func TestThreadReferenceUnavailableStopsGeneration(t *testing.T) {
 		`{"src_type":"1","srcLogId":"source","src_message":" "}`,
 		`{"src_type":"1","srcLogId":123,"src_message":"원문"}`,
 		`{"src_type":"1","srcLogId":"source","src_message":42}`,
-		`{"src_type":"1","srcLogId":"source","src_message":"원문","srcMessage":null}`,
 	} {
 		t.Run(attachment, func(t *testing.T) {
 			t.Parallel()

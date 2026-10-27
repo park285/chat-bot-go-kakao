@@ -13,6 +13,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
@@ -308,7 +309,7 @@ func logDrawQueueFull(logger *slog.Logger, meta *types.MessageContext) {
 
 	logger.Warn("draw_queue_full",
 		slog.String("room", meta.RoomID),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 	)
 }
 

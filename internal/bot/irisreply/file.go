@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -85,7 +85,7 @@ func (a *Sender) sendFileReplyResult(
 	file := iris.NewReplyFile(command.FileName, command.ContentType, command.ByteLength, command.ReaderAt)
 	opts := image.NewReplySendOptions(
 		command.ClientRequestID,
-		buildFileSendOptions(command.ThreadID, command.ClientRequestID),
+		buildSendOptions(command.ThreadID, command.ClientRequestID),
 	)
 	outcome := DeliveryUnknown
 
@@ -148,7 +148,7 @@ func (a *Sender) SendFilePathReply(ctx context.Context, command bottypes.FilePat
 
 	opts := image.NewReplySendOptions(
 		command.ClientRequestID,
-		buildFileSendOptions(command.ThreadID, command.ClientRequestID),
+		buildSendOptions(command.ThreadID, command.ClientRequestID),
 	)
 
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {

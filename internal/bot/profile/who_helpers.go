@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 func truncateWhoNicknameHistoryReply(message string) string {
@@ -31,7 +32,7 @@ func (c Controller) logWhoLookupFailure(meta *types.MessageContext, stage string
 
 	c.Deps.Logger.Warn("who_nickname_history_lookup_failed",
 		slog.String("room", meta.RoomID),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 		slog.String("chat_log_id", meta.ChatLogID),
 		slog.String("stage", stage),
 		slog.Any("error", err),

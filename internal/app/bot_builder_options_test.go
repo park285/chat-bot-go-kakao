@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
@@ -115,7 +115,11 @@ func TestBuildBotImageOptions_MapsDeps(t *testing.T) {
 	t.Parallel()
 
 	creator := stubOptionsImageCreator{}
-	mediaClient := iris.NewAPIClient("http://127.0.0.1:1", "test-token", iris.WithTransport("http1"))
+
+	mediaClient, err := iris.NewClient(iris.WithBaseURL("http://127.0.0.1:1"), iris.WithBotToken("test-token"), iris.WithTransport(iris.TransportHTTP1))
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	testutil.CloseOnCleanup(t, "mediaClient.Close", mediaClient.Close)
 

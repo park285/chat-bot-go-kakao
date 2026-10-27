@@ -13,13 +13,14 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestRunReturnsNilOnCanceledContext(t *testing.T) {
@@ -31,32 +32,15 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 	certFile, keyFile := writeH3ServerCertificate(t)
 	app := &App{
 		cfg: &config.Config{
-			ServerPort:     0,
-			HTTPTransports: []string{"h3"}, HTTPShutdownTimeout: 20 * time.Millisecond,
-			H3Addr: testLocalhostAddr, H3CertFile: certFile, H3KeyFile: keyFile,
+			ServerPort:          0,
+			HTTPShutdownTimeout: 20 * time.Millisecond,
+			H3Addr:              testLocalhostAddr, H3CertFile: certFile, H3KeyFile: keyFile,
 		},
 		logger: slog.New(slog.DiscardHandler),
 	}
 
 	if err := app.Run(ctx); err != nil {
 		t.Fatalf("Run() error = %v", err)
-	}
-}
-
-func TestRunReturnsErrorWhenNoInboundTransportConfigured(t *testing.T) {
-	t.Parallel()
-
-	app := &App{
-		cfg: &config.Config{
-			HTTPTransports:      []string{""},
-			HTTPShutdownTimeout: 20 * time.Millisecond,
-		},
-		logger: slog.New(slog.DiscardHandler),
-	}
-
-	err := app.Run(t.Context())
-	if err == nil || !strings.Contains(err.Error(), "no inbound HTTP transport configured") {
-		t.Fatalf("Run() error = %v, want no inbound transport", err)
 	}
 }
 
@@ -83,8 +67,8 @@ type trackingAppIrisClient struct {
 	closed atomic.Bool
 }
 
-func (c *trackingAppIrisClient) Ping(context.Context) bool {
-	return true
+func (c *trackingAppIrisClient) Ping(context.Context) error {
+	return nil
 }
 
 func (c *trackingAppIrisClient) Close() error {
@@ -184,7 +168,7 @@ func TestRoutesReadyAndCache(t *testing.T) {
 		metrics:      observability.NewMetrics(),
 		readyCache:   newReadyStatusCache(),
 		valkeyClient: valkeyEnv.client,
-		irisClient:   iris.NewAPIClient(irisReady.URL, "ready-token", iris.WithTransport("http1")),
+		irisClient:   testutil.NewIrisClient(t, irisReady, "ready-token"),
 	}
 	app.readyCache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
 
@@ -282,7 +266,7 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 		startedAt:    time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC),
 		sessionStore: session.NewStore(valkeyEnv.client, 24*time.Hour),
 		valkeyClient: valkeyEnv.client,
-		irisClient:   iris.NewAPIClient(irisReady.URL, "ready-token", iris.WithTransport("http1")),
+		irisClient:   testutil.NewIrisClient(t, irisReady, "ready-token"),
 	}
 
 	app.sessionTargets = routeSessionTargets{store: app.sessionStore, room: "room-b", thread: "thread-1", user: "user-b"}

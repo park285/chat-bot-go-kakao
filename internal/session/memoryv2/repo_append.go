@@ -250,7 +250,7 @@ func (r *ValkeyRepository) logAppendPostCommitError(event string, params AppendP
 		slog.Any("error", err),
 		slog.String("session_id_ref", privacylog.Ref(params.SID)),
 		slog.String("room_id", params.RoomID),
-		slog.String("user_id", params.UserID),
+		slog.String("user_id", privacylog.Ref(params.UserID)),
 	)
 }
 

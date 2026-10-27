@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
@@ -55,7 +56,7 @@ func (e Engine) startAskGrounding(
 	go func() {
 		defer close(done)
 
-		panicguard.Run(e.Deps.Logger, panicguard.Goroutine, "ask_web_search_grounding", func() {
+		panicguard.Run(e.Deps.Logger, goroutinelog.Contract, "ask_web_search_grounding", func() {
 			grounding = e.runAskGrounding(ctx, meta, promptText)
 		})
 	}()

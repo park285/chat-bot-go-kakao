@@ -9,11 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
+	"github.com/park285/iris-client-go/v4/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 func TestHandleAskImageCommand_WithoutAttachedImageShowsUsage(t *testing.T) {
@@ -155,7 +157,7 @@ func TestHandleUnavailableReferencedImageCommand(t *testing.T) {
 	handled := h.controller().HandleUnavailableReferencedImageCommand(
 		t.Context(),
 		meta,
-		ReplyMessageType,
+		webhook.MessageTypeReply,
 		false,
 		parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "upscale"},
 	)
@@ -177,8 +179,8 @@ func TestHandleUnavailableReferencedImageCommand(t *testing.T) {
 	entry := entries[0]
 	if entry["msg"] != "referenced_image_unavailable" ||
 		entry["room"] != meta.RoomID ||
-		entry["user_id"] != meta.UserID ||
-		entry["type"] != ReplyMessageType ||
+		entry["user_id"] != privacylog.Ref(meta.UserID) ||
+		entry["type"] != webhook.MessageTypeReply ||
 		entry["thread_scope"] != float64(3) ||
 		entry["attachment_present"] != false {
 		t.Fatal("referenced_image_unavailable log did not contain the expected redacted metadata")
@@ -203,7 +205,7 @@ func TestHandleUnavailableReferencedImageCommandPreservesUserGates(t *testing.T)
 		meta.UserID = testBannedUser
 
 		if !h.controller().HandleUnavailableReferencedImageCommand(
-			t.Context(), meta, ReplyMessageType, false,
+			t.Context(), meta, webhook.MessageTypeReply, false,
 			parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "upscale"},
 		) {
 			t.Fatal("banned unavailable reference command was not consumed")
@@ -223,7 +225,7 @@ func TestHandleUnavailableReferencedImageCommandPreservesUserGates(t *testing.T)
 		meta.UserID = ""
 
 		if !h.controller().HandleUnavailableReferencedImageCommand(
-			t.Context(), meta, ReplyMessageType, true,
+			t.Context(), meta, webhook.MessageTypeReply, true,
 			parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "upscale"},
 		) {
 			t.Fatal("missing-user unavailable reference command was not consumed")
@@ -253,7 +255,7 @@ func TestLogImageDownloadFailureRedactsURLAndErrorDetails(t *testing.T) {
 	}
 
 	entries := logEntries(t, &h.logs)
-	if len(entries) != 1 || entries[0]["msg"] != "image_download_failed" || entries[0]["user_id"] != captureTestUserID ||
+	if len(entries) != 1 || entries[0]["msg"] != "image_download_failed" || entries[0]["user_id"] != privacylog.Ref(captureTestUserID) ||
 		entries[0]["source_kind"] != imageDownloadSourceURL || entries[0]["reason"] != imageDownloadFailureUnknown {
 		t.Fatal("image download failure log did not retain its redacted event metadata")
 	}

@@ -41,18 +41,13 @@ type ChatProviderConfig struct {
 }
 
 type IrisConfig struct {
-	IrisBaseURL               string
-	IrisTransport             string
-	IrisH3CACertFile          string
-	IrisH3ServerName          string
-	IrisMaxIdleConns          int
-	IrisMaxIdleConnsPerHost   int
-	IrisWebhookToken          string
-	IrisBotToken              string
-	IrisClientTimeout         time.Duration
-	IrisDialTimeout           time.Duration
-	IrisResponseHeaderTimeout time.Duration
-	IrisIdleConnTimeout       time.Duration
+	IrisBaseURL       string
+	IrisTransport     string
+	IrisH3CACertFile  string
+	IrisH3ServerName  string
+	IrisWebhookToken  string
+	IrisBotToken      string
+	IrisClientTimeout time.Duration
 }
 
 type AIConfig struct {
@@ -180,7 +175,6 @@ type MentionInboxConfig struct {
 }
 
 type HTTPServerConfig struct {
-	HTTPTransports        []string
 	HTTPReadHeaderTimeout time.Duration
 	HTTPReadTimeout       time.Duration
 	HTTPWriteTimeout      time.Duration
@@ -189,11 +183,10 @@ type HTTPServerConfig struct {
 }
 
 type H3Config struct {
-	H3Addr           string
-	H3CertFile       string
-	H3KeyFile        string
-	H3RequireWebhook bool
-	H3QlogDir        string
+	H3Addr     string
+	H3CertFile string
+	H3KeyFile  string
+	H3QlogDir  string
 }
 
 type ObservabilityConfig struct {

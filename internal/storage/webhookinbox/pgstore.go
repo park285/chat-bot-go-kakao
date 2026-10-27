@@ -2,24 +2,15 @@ package webhookinbox
 
 import (
 	"context"
-	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
 )
-
-// WithInboxPolicy는 runtime이 검증한 lease와 종단 보존을 공용 저장소에 전달한다.
-func WithInboxPolicy(lease, retention time.Duration) RepositoryOption {
-	return func(r *Repository) {
-		r.coreOptions.Lease = lease
-		r.coreOptions.InboxTerminalRetention = retention
-		r.coreOptions.InboxManualReviewRetention = retention
-	}
-}
 
 func (r *Repository) core(db pgstore.Querier) (*pgstore.Store, error) {
 	if r == nil || r.pool == nil {
@@ -69,6 +60,12 @@ func (r *Repository) inTransaction(ctx context.Context, run func(pgx.Tx, *pgstor
 	return nil
 }
 
+// claimReleaseTimeout은 runtime에 넘기지 못한 claim을 반납하는 상한이다. 호출 context가 취소된 뒤에도
+// 반납해야 같은 ordering key가 lease 만료까지 막히지 않으므로 별도 기한을 둔다.
+const claimReleaseTimeout = 5 * time.Second
+
+// Claim은 준비된 inbox 행을 claim하고 Iris 원본 본문을 Message로 복원한다. ClaimBatch 문 뒤의 오류나 후속 단계
+// 실패에서도 Items로 돌려주는 항목은 processing으로 남기고, 나머지 claim만 같은 token으로 반납한다.
 func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) {
 	if r == nil || r.pool == nil {
 		return ClaimResult{}, errors.New("webhook inbox repository unavailable")
@@ -83,11 +80,30 @@ func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) 
 		return ClaimResult{}, err
 	}
 
-	claims, err := core.ClaimBatch(ctx, limit)
-	if err != nil {
-		return ClaimResult{}, fmt.Errorf("claim webhook inbox: %w", err)
+	claims, claimErr := core.ClaimBatch(ctx, limit)
+
+	token := ""
+
+	if batchErr, ok := errors.AsType[*pgstore.ClaimBatchError](claimErr); ok {
+		token = batchErr.Token
+		claimErr = fmt.Errorf("claim webhook inbox: %w", claimErr)
+	} else if claimErr != nil {
+		return ClaimResult{}, fmt.Errorf("claim webhook inbox: %w", claimErr)
 	}
 
+	if token == "" && len(claims) > 0 {
+		token = claims[0].ClaimToken
+	}
+
+	result, stepErr := r.decodeClaims(ctx, claims)
+	if claimErr == nil && stepErr == nil {
+		return result, nil
+	}
+
+	return result, errors.Join(claimErr, stepErr, r.releaseUnreturnedClaims(ctx, core, token, result.Items))
+}
+
+func (r *Repository) decodeClaims(ctx context.Context, claims []pgstore.InboxClaim) (ClaimResult, error) {
 	ids := make([]int64, 0, len(claims))
 	for i := range claims {
 		ids = append(ids, claims[i].ID)
@@ -107,7 +123,9 @@ func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) 
 			CreatedAt: claim.CreatedAt, ClaimToken: claim.ClaimToken, Traceparent: parents[claim.ID],
 			EligibleAt: claim.EligibleAt,
 		}
-		if err := jsonv2.Unmarshal(claim.Payload, &item.Message); err != nil {
+
+		message, decodeErr := webhook.DecodeMessage(claim.Payload)
+		if decodeErr != nil {
 			if err := r.markDead(ctx, item, decodeFailureDetail); err != nil {
 				return result, err
 			}
@@ -117,10 +135,37 @@ func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) 
 			continue
 		}
 
+		item.Message = *message
 		result.Items = append(result.Items, item)
 	}
 
 	return result, nil
+}
+
+// releaseUnreturnedClaims는 이번 claim token이 소유한 행 가운데 runtime에 넘길 항목을 제외하고 반납한다.
+// 넘길 항목을 keep에서 빠뜨리면 다른 poll이 같은 메시지를 다시 처리해 답장이 두 번 나가므로 Items 전체를 넘긴다.
+func (r *Repository) releaseUnreturnedClaims(ctx context.Context, core *pgstore.Store, token string, kept []Item) error {
+	if token == "" {
+		return nil
+	}
+
+	var keep []int64
+
+	if len(kept) > 0 {
+		keep = make([]int64, 0, len(kept))
+		for i := range kept {
+			keep = append(keep, kept[i].ID)
+		}
+	}
+
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), claimReleaseTimeout)
+	defer cancel()
+
+	if _, err := core.ReleaseClaimToken(releaseCtx, token, keep); err != nil {
+		return fmt.Errorf("release unreturned webhook inbox claims: %w", err)
+	}
+
+	return nil
 }
 
 func (r *Repository) traceparents(ctx context.Context, ids []int64) (map[int64]string, error) {

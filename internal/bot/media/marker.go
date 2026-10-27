@@ -9,6 +9,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/park285/iris-client-go/v4/webhook"
 )
 
 var ErrInvalidMediaMarker = errors.New("invalid media marker")
@@ -213,11 +215,11 @@ func parseMarker(raw jsontext.Value) (parsedMarker, error) {
 		return parsedMarker{}, ErrInvalidMediaMarker
 	}
 
-	if (messageType == MessageTypeImage || messageType == MessageTypeFile) && count != 1 {
+	if (messageType == webhook.MessageTypePhoto || messageType == webhook.MessageTypeFile) && count != 1 {
 		return parsedMarker{}, ErrInvalidMediaMarker
 	}
 
-	if messageType != MessageTypeImage && messageType != MessageTypeMultiImage && messageType != MessageTypeFile {
+	if messageType != webhook.MessageTypePhoto && messageType != webhook.MessageTypeMultiPhoto && messageType != webhook.MessageTypeFile {
 		return parsedMarker{}, ErrInvalidMediaMarker
 	}
 
@@ -372,7 +374,7 @@ func decodeCanonicalMessageType(raw jsontext.Value) (string, bool) {
 		return "", false
 	}
 
-	return value, value == MessageTypeImage || value == MessageTypeMultiImage || value == MessageTypeFile
+	return value, value == webhook.MessageTypePhoto || value == webhook.MessageTypeMultiPhoto || value == webhook.MessageTypeFile
 }
 
 func positiveDecimalIdentity(value string) bool {

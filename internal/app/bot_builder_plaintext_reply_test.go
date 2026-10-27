@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestAnswerMathLiteralBeforeRoomTransport(t *testing.T) {
@@ -70,7 +70,7 @@ func TestBuildReplyRuntimeAlwaysUsesPlaintextMarkdownTransport(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(server.Close)
 
-	client := iris.NewAPIClient(server.URL, "", iris.WithTransport("http1"))
+	client := testutil.NewIrisClient(t, server, "")
 
 	t.Cleanup(func() { require.NoError(t, client.Close()) })
 

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/require"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"

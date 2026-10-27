@@ -13,11 +13,12 @@ import (
 	"sync/atomic"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 //nolint:maintidx // 한 HTTP 회귀 테스트에서 retry ownership과 multipart semantic identity를 함께 검증한다.
@@ -66,9 +67,7 @@ func TestSendFileReplyRetriesAdmissionInApplicationWithStableSemanticPayload(t *
 	}))
 	defer server.Close()
 
-	client := iris.NewAPIClient(
-		server.URL,
-		"bot-token",
+	client := testutil.NewIrisClient(t, server, "bot-token",
 		iris.WithTransport("http1"),
 		iris.WithReplyRetry(1),
 	)
@@ -167,9 +166,7 @@ func TestSendFilePathReplyReplaysSnapshotAfterPathReplacement(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := iris.NewAPIClient(
-		server.URL,
-		"bot-token",
+	client := testutil.NewIrisClient(t, server, "bot-token",
 		iris.WithTransport("http1"),
 		iris.WithReplyRetry(1),
 	)
@@ -214,9 +211,7 @@ func TestSendFilePathReplyClosesDescriptorAfterRetryFailure(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := iris.NewAPIClient(
-		server.URL,
-		"bot-token",
+	client := testutil.NewIrisClient(t, server, "bot-token",
 		iris.WithTransport("http1"),
 		iris.WithReplyRetry(1),
 	)

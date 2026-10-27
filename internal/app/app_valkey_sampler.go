@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/park285/shared-go/v2/pkg/panicguard"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
 
 const (
@@ -27,7 +29,7 @@ func (a *App) startValkeySampler(ctx context.Context) {
 		defer close(a.valkeySampleDone)
 		defer a.metrics.ObserveValkeyUnavailable()
 
-		panicguard.Run(a.logger, panicguard.Goroutine, "valkey_observation_sampler", func() {
+		panicguard.Run(a.logger, goroutinelog.Contract, "valkey_observation_sampler", func() {
 			ticker := time.NewTicker(valkeySampleInterval)
 			defer ticker.Stop()
 

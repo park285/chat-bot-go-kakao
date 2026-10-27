@@ -22,7 +22,6 @@ func requireNoPartiallyAppliedCollections(t *testing.T, rejectedKey string, cfg 
 		"NicknameHistoryDisplayLimits": len(cfg.NicknameHistoryDisplayLimits),
 		"ImageQuotaExemptRoomIDs":      len(cfg.ImageQuotaExemptRoomIDs),
 		"ImageQuotaExemptUserIDs":      len(cfg.ImageQuotaExemptUserIDs),
-		"HTTPTransports":               len(cfg.HTTPTransports),
 	} {
 		if length > 0 {
 			populated = append(populated, field)

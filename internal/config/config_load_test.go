@@ -35,7 +35,6 @@ func TestLoadRejectsInvalidOptionalEnvValues(t *testing.T) {
 		wants []string
 	}{
 		{key: "IRIS_HTTP_TIMEOUT_SECONDS", value: "abc", wants: []string{"load default bot config", "apply bot client timeout env config", "load IRIS_HTTP_TIMEOUT_SECONDS"}},
-		{key: "IRIS_HTTP_DIAL_TIMEOUT_SECONDS", value: "0", wants: []string{"load default bot config", "load IRIS_HTTP_DIAL_TIMEOUT_SECONDS", "must be > 0 seconds"}},
 		{key: "NICKNAME_HISTORY_DISPLAY_LIMITS", value: "room/user:zero", wants: []string{"load default bot config", "load NICKNAME_HISTORY_DISPLAY_LIMITS", "entry #1 of 1: value is not a positive integer"}},
 	}
 

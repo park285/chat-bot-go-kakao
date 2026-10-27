@@ -6,8 +6,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func sdkCodedHTTPError(t *testing.T, status int, code string) error {
@@ -24,11 +26,11 @@ func sdkCodedHTTPError(t *testing.T, status int, code string) error {
 
 	defer server.Close()
 
-	client := iris.NewAPIClient(server.URL, "test-token", iris.WithHTTPClient(server.Client()), iris.WithTransport("http1"))
+	client := testutil.NewIrisClient(t, server, "test-token")
 
 	defer func() { require.NoError(t, client.Close()) }()
 
-	err := client.SendMessage(t.Context(), "test-room", "test-message", iris.WithClientRequestID("coded-error-fixture"))
+	_, err := client.SendMessageAccepted(t.Context(), "test-room", "test-message", iris.WithClientRequestID("coded-error-fixture"))
 	require.Error(t, err)
 
 	return err

@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
@@ -537,7 +537,7 @@ func TestHandleIncomingRestoresNoticeBeforeMutableImageRouting(t *testing.T) {
 			},
 			message: types.IncomingMessage{
 				Text: "!질문 저장된 이미지", RoomID: "current-room", UserID: noticeTestUserID,
-				CanonicalMessageID: "image:early-session", Type: image.ImageMessageType,
+				CanonicalMessageID: "image:early-session", Type: webhook.MessageTypePhoto,
 				Attachment: `{"url":"https://example.test/image.jpg"}`,
 			},
 		},

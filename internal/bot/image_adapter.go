@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/park285/iris-client-go/v4/webhook"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
@@ -161,7 +162,7 @@ func assembleDrawImageSource(ctx context.Context, assembler *media.Assembler, so
 }
 
 func assembleDrawMediaRef(ctx context.Context, assembler *media.Assembler, ref media.MediaRef) (media.Media, error) {
-	if ref.Type == media.MessageTypeFile {
+	if ref.Type == webhook.MessageTypeFile {
 		assembled, err := assembler.AssembleWithByteLimit(ctx, ref, nil, media.MaxImageBytes)
 		if err != nil {
 			return media.Media{}, fmt.Errorf("assemble draw file source: %w", err)
@@ -176,7 +177,7 @@ func assembleDrawMediaRef(ctx context.Context, assembler *media.Assembler, ref m
 
 	var budget *media.BatchBudget
 
-	if ref.Type == media.MessageTypeMultiImage {
+	if ref.Type == webhook.MessageTypeMultiPhoto {
 		var err error
 
 		budget, err = media.NewBatchBudget(ref)

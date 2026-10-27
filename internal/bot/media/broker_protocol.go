@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
+	"github.com/park285/iris-client-go/v4/webhook"
 )
 
 // MediaRef는 webhook에서 받은 인증 대상 identity 전체를 보존하는 media capability다.
@@ -90,11 +91,11 @@ func (ref *MediaRef) Validate() error {
 	}
 
 	switch ref.Type {
-	case MessageTypeImage, MessageTypeFile:
+	case webhook.MessageTypePhoto, webhook.MessageTypeFile:
 		if ref.MediaIndex != 0 || ref.MediaCount != 1 {
 			return fmt.Errorf("%w: single media type requires index 0 and count 1", ErrInvalidMediaRef)
 		}
-	case MessageTypeMultiImage:
+	case webhook.MessageTypeMultiPhoto:
 	default:
 		return fmt.Errorf("%w: unsupported message type", ErrInvalidMediaRef)
 	}

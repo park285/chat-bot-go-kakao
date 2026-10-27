@@ -7,10 +7,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/require"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func newReissueFileServer(
@@ -53,7 +54,7 @@ func TestFileReplyPreHandoffConflictReissuesClientRequestID(t *testing.T) {
 
 	defer server.Close()
 
-	sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
+	sender := NewSender(testutil.NewIrisClient(t, server, ""))
 
 	sender.retry.maxAttempts = 1
 
@@ -86,7 +87,7 @@ func TestFilePathReplyPreHandoffConflictReissuesClientRequestID(t *testing.T) {
 
 	defer server.Close()
 
-	sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
+	sender := NewSender(testutil.NewIrisClient(t, server, ""))
 
 	sender.retry.maxAttempts = 1
 
@@ -118,7 +119,7 @@ func TestFilePathReplyKeepsNonPreHandoffConflictsTerminal(t *testing.T) {
 
 	defer server.Close()
 
-	sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
+	sender := NewSender(testutil.NewIrisClient(t, server, ""))
 
 	sender.retry.maxAttempts = 1
 

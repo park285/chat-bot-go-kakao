@@ -37,12 +37,12 @@ func applyBotMentionInboxEnvConfig(cfg *Config) error {
 		return fmt.Errorf("load MENTION_INBOX_PRUNE_BATCH_SIZE: %w", err)
 	}
 
-	disabledRoomIDsRaw, err := envutil.StringOrSecretFile("MENTION_INBOX_DISABLED_ROOM_IDS", "")
+	disabledRoomIDsRaw, err := envutil.StringOrSecretFile("MENTION_INBOX_DISABLED_ROOM_IDS")
 	if err != nil {
 		return fmt.Errorf("load MENTION_INBOX_DISABLED_ROOM_IDS: %w", err)
 	}
 
-	disabledUserIDsRaw, err := envutil.StringOrSecretFile("MENTION_INBOX_DISABLED_USER_IDS", "")
+	disabledUserIDsRaw, err := envutil.StringOrSecretFile("MENTION_INBOX_DISABLED_USER_IDS")
 	if err != nil {
 		return fmt.Errorf("load MENTION_INBOX_DISABLED_USER_IDS: %w", err)
 	}

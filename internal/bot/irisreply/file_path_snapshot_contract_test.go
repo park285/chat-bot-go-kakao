@@ -11,11 +11,12 @@ import (
 	"sync"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type inPlaceSnapshotRetryServer struct {
@@ -101,7 +102,7 @@ func TestSendFilePathReplyReplaysSnapshotAfterInPlaceMutation(t *testing.T) {
 
 	defer server.Close()
 
-	client := iris.NewAPIClient(server.URL, "bot-token", iris.WithTransport("http1"), iris.WithReplyRetry(1))
+	client := testutil.NewIrisClient(t, server, "bot-token", iris.WithReplyRetry(1))
 	sender := NewSender(client)
 
 	sender.retry = retryPolicy{maxAttempts: 2}

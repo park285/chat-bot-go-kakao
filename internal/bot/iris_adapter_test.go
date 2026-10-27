@@ -8,12 +8,13 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestConfirmedImageReplySender_PollsUntilDelivered(t *testing.T) {
@@ -107,7 +108,7 @@ func TestConfirmedImageReplySenderPreservesMIMEType(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := iris.NewAPIClient(server.URL, "bot-token",
+	client := testutil.NewIrisClient(t, server, "bot-token",
 		iris.WithHTTPClient(server.Client()),
 	)
 	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
@@ -115,7 +116,7 @@ func TestConfirmedImageReplySenderPreservesMIMEType(t *testing.T) {
 	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		ClientRequestID: testConfirmedImageClientRequestID,
 		RoomID:          captureTestRoomID,
-		ImageData:       []byte("profile-media-without-mp4-signature"),
+		ImageData:       []byte("\x00\x00\x00\x18ftypmp42profile-media"),
 		MIMEType:        "video/mp4",
 	})
 
@@ -158,7 +159,7 @@ func TestConfirmedImageReplySenderRejectsOmittedAcceptedDefaults(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := iris.NewAPIClient(server.URL, "bot-token",
+	client := testutil.NewIrisClient(t, server, "bot-token",
 		iris.WithHTTPClient(server.Client()),
 	)
 	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
@@ -169,7 +170,7 @@ func TestConfirmedImageReplySenderRejectsOmittedAcceptedDefaults(t *testing.T) {
 	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		ClientRequestID: testConfirmedImageClientRequestID,
 		RoomID:          captureTestRoomID,
-		ImageData:       []byte("base64data"),
+		ImageData:       []byte(testConfirmedImagePNG),
 	})
 
 	require.Error(t, err)
@@ -210,7 +211,7 @@ func TestConfirmedImageReplySender_ReturnsFailureStatus(t *testing.T) {
 	})
 	defer server.Close()
 
-	client := iris.NewAPIClient(server.URL, "bot-token",
+	client := testutil.NewIrisClient(t, server, "bot-token",
 		iris.WithHTTPClient(server.Client()),
 	)
 	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
@@ -221,7 +222,7 @@ func TestConfirmedImageReplySender_ReturnsFailureStatus(t *testing.T) {
 	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		ClientRequestID: testConfirmedImageClientRequestID,
 		RoomID:          captureTestRoomID,
-		ImageData:       []byte("base64data"),
+		ImageData:       []byte(testConfirmedImagePNG),
 	})
 
 	require.Error(t, err)
@@ -246,7 +247,7 @@ func TestConfirmedImageReplySender_SurfacesExplicitRejection(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := iris.NewAPIClient(server.URL, "bot-token",
+	client := testutil.NewIrisClient(t, server, "bot-token",
 		iris.WithHTTPClient(server.Client()),
 	)
 	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
@@ -254,7 +255,7 @@ func TestConfirmedImageReplySender_SurfacesExplicitRejection(t *testing.T) {
 	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		ClientRequestID: testConfirmedImageClientRequestID,
 		RoomID:          captureTestRoomID,
-		ImageData:       []byte("base64data"),
+		ImageData:       []byte(testConfirmedImagePNG),
 	})
 
 	require.Error(t, err)

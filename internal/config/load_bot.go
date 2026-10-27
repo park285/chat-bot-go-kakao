@@ -19,14 +19,10 @@ const (
 	defaultChatModel          = DefaultChatModel
 	irisH3CAFileEnv           = "IRIS_H3_CA_FILE"
 	irisHTTPTimeoutSecondsEnv = "IRIS_HTTP_TIMEOUT_SECONDS"
-	irisHTTPDialTimeoutEnv    = "IRIS_HTTP_DIAL_TIMEOUT_SECONDS"
-	irisHTTPRespHeaderEnv     = "IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS"
 )
 
 func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
-	if err := applyBotHTTPTransportEnvConfig(cfg); err != nil {
-		return fmt.Errorf("apply bot http transport env config: %w", err)
-	}
+	applyBotH3ServerEnvConfig(cfg)
 
 	if err := applyBotIrisEnvConfig(cfg); err != nil {
 		return fmt.Errorf("apply bot iris env config: %w", err)
@@ -86,7 +82,7 @@ func applyBotChatProviderEnvConfig(cfg *Config) error {
 	cfg.AnthropicEffort = strings.ToLower(strings.TrimSpace(envutil.String("ANTHROPIC_EFFORT", "")))
 	cfg.AnthropicWorkspaceID = strings.TrimSpace(envutil.String("ANTHROPIC_WORKSPACE_ID", ""))
 
-	apiKey, err := envutil.StringOrSecretFile("ANTHROPIC_API_KEY", "")
+	apiKey, err := envutil.StringOrSecretFile("ANTHROPIC_API_KEY")
 	if err != nil {
 		return fmt.Errorf("load ANTHROPIC_API_KEY: %w", err)
 	}
@@ -95,7 +91,7 @@ func applyBotChatProviderEnvConfig(cfg *Config) error {
 
 	cfg.GeminiThinkingLevel = strings.ToLower(strings.TrimSpace(envutil.String("GEMINI_THINKING_LEVEL", "low")))
 
-	geminiAPIKey, err := envutil.StringOrSecretFile("GEMINI_API_KEY", "")
+	geminiAPIKey, err := envutil.StringOrSecretFile("GEMINI_API_KEY")
 	if err != nil {
 		return fmt.Errorf("load GEMINI_API_KEY: %w", err)
 	}
@@ -109,7 +105,7 @@ func applyBotWebSearchEnvConfig(cfg *Config) error {
 	cfg.WebSearchMode = strings.ToLower(strings.TrimSpace(envutil.String("WEB_SEARCH_MODE", WebSearchModeNative)))
 	cfg.WebSearchAnthropicBaseURL = strings.TrimSpace(envutil.String("WEB_SEARCH_ANTHROPIC_BASE_URL", ""))
 
-	apiKey, err := envutil.StringOrSecretFile("WEB_SEARCH_ANTHROPIC_API_KEY", "")
+	apiKey, err := envutil.StringOrSecretFile("WEB_SEARCH_ANTHROPIC_API_KEY")
 	if err != nil {
 		return fmt.Errorf("load WEB_SEARCH_ANTHROPIC_API_KEY: %w", err)
 	}
@@ -128,12 +124,12 @@ func applyBotTossInvestEnvConfig(cfg *Config) error {
 		return err
 	}
 
-	clientID, err := envutil.StringOrSecretFile("TOSSINVEST_CLIENT_ID", "")
+	clientID, err := envutil.StringOrSecretFile("TOSSINVEST_CLIENT_ID")
 	if err != nil {
 		return fmt.Errorf("load TOSSINVEST_CLIENT_ID: %w", err)
 	}
 
-	clientSecret, err := envutil.StringOrSecretFile("TOSSINVEST_CLIENT_SECRET", "")
+	clientSecret, err := envutil.StringOrSecretFile("TOSSINVEST_CLIENT_SECRET")
 	if err != nil {
 		return fmt.Errorf("load TOSSINVEST_CLIENT_SECRET: %w", err)
 	}
@@ -159,19 +155,11 @@ func applyBotAIUsageEnvConfig(cfg *Config) error {
 	return nil
 }
 
-func applyBotHTTPTransportEnvConfig(cfg *Config) error {
-	httpTransports, err := listOrSecretFile("CHATBOTGO_HTTP_TRANSPORTS", "h3")
-	if err != nil {
-		return fmt.Errorf("load CHATBOTGO_HTTP_TRANSPORTS: %w", err)
-	}
-
-	cfg.HTTPTransports = httpTransports
+func applyBotH3ServerEnvConfig(cfg *Config) {
 	cfg.H3Addr = envutil.String("CHATBOTGO_H3_ADDR", ":31001")
 	cfg.H3CertFile = envutil.String("CHATBOTGO_H3_CERT_FILE", "")
 	cfg.H3KeyFile = envutil.String("CHATBOTGO_H3_KEY_FILE", "")
 	cfg.H3QlogDir = envutil.String("CHATBOTGO_H3_QLOG_DIR", "")
-
-	return loadEnvInto(envutil.BoolE, "CHATBOTGO_H3_REQUIRE_WEBHOOK", false, &cfg.H3RequireWebhook)
 }
 
 func applyBotIrisEnvConfig(cfg *Config) error {
@@ -180,21 +168,14 @@ func applyBotIrisEnvConfig(cfg *Config) error {
 	cfg.IrisH3CACertFile = envutil.String(irisH3CAFileEnv, "")
 	cfg.IrisH3ServerName = envutil.String("IRIS_H3_SERVER_NAME", "")
 
-	if err := errors.Join(
-		loadEnvInto(envutil.IntE, "IRIS_MAX_IDLE_CONNS", 10, &cfg.IrisMaxIdleConns),
-		loadEnvInto(envutil.IntE, "IRIS_MAX_IDLE_CONNS_PER_HOST", 10, &cfg.IrisMaxIdleConnsPerHost),
-	); err != nil {
-		return err
-	}
-
-	webhookToken, err := envutil.StringOrSecretFile("IRIS_WEBHOOK_TOKEN", "")
+	webhookToken, err := envutil.StringOrSecretFile("IRIS_WEBHOOK_TOKEN")
 	if err != nil {
 		return fmt.Errorf("load IRIS_WEBHOOK_TOKEN: %w", err)
 	}
 
 	cfg.IrisWebhookToken = webhookToken
 
-	botToken, err := envutil.StringOrSecretFile("IRIS_BOT_TOKEN", "")
+	botToken, err := envutil.StringOrSecretFile("IRIS_BOT_TOKEN")
 	if err != nil {
 		return fmt.Errorf("load IRIS_BOT_TOKEN: %w", err)
 	}
@@ -205,12 +186,12 @@ func applyBotIrisEnvConfig(cfg *Config) error {
 }
 
 func applyBotImageEnvConfig(cfg *Config) error {
-	exemptRoomIDs, err := listOrSecretFile("IMAGE_QUOTA_EXEMPT_ROOM_IDS", "")
+	exemptRoomIDs, err := listOrSecretFile("IMAGE_QUOTA_EXEMPT_ROOM_IDS")
 	if err != nil {
 		return fmt.Errorf("load IMAGE_QUOTA_EXEMPT_ROOM_IDS: %w", err)
 	}
 
-	exemptUserIDs, err := listOrSecretFile("IMAGE_QUOTA_EXEMPT_USER_IDS", "")
+	exemptUserIDs, err := listOrSecretFile("IMAGE_QUOTA_EXEMPT_USER_IDS")
 	if err != nil {
 		return fmt.Errorf("load IMAGE_QUOTA_EXEMPT_USER_IDS: %w", err)
 	}
@@ -251,14 +232,14 @@ func applyBotAIEnvConfig(cfg *Config) error {
 		return err
 	}
 
-	openAIAPIKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY", "")
+	openAIAPIKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY")
 	if err != nil {
 		return fmt.Errorf("load OPENAI_API_KEY: %w", err)
 	}
 
 	cfg.OpenAIAPIKey = openAIAPIKey
 
-	deepSeekAPIKey, err := envutil.StringOrSecretFile("DEEPSEEK_API_KEY", "")
+	deepSeekAPIKey, err := envutil.StringOrSecretFile("DEEPSEEK_API_KEY")
 	if err != nil {
 		return fmt.Errorf("load DEEPSEEK_API_KEY: %w", err)
 	}
@@ -395,16 +376,6 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) error {
 		return fmt.Errorf("load %s: %w", irisHTTPTimeoutSecondsEnv, err)
 	}
 
-	irisDialTimeout, err := durationSecondsEnv(irisHTTPDialTimeoutEnv, 3*time.Second)
-	if err != nil {
-		return fmt.Errorf("load %s: %w", irisHTTPDialTimeoutEnv, err)
-	}
-
-	irisResponseHeaderTimeout, err := durationSecondsEnv(irisHTTPRespHeaderEnv, 10*time.Second)
-	if err != nil {
-		return fmt.Errorf("load %s: %w", irisHTTPRespHeaderEnv, err)
-	}
-
 	openAITimeout, err := envutil.DurationE("AI_TIMEOUT", DefaultAITimeout)
 	if err != nil {
 		return fmt.Errorf("load AI_TIMEOUT: %w", err)
@@ -415,12 +386,9 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) error {
 	}
 
 	cfg.IrisClientTimeout = irisClientTimeout
-	cfg.IrisDialTimeout = irisDialTimeout
-	cfg.IrisResponseHeaderTimeout = irisResponseHeaderTimeout
 	cfg.AITimeout = openAITimeout
 
 	return errors.Join(
-		loadEnvInto(envutil.DurationE, "IRIS_IDLE_CONN_TIMEOUT", 90*time.Second, &cfg.IrisIdleConnTimeout),
 		loadEnvInto(envutil.DurationE, "IMAGE_VISION_TIMEOUT", 90*time.Second, &cfg.ImageVisionTimeout),
 		loadEnvInto(envutil.DurationE, "IMAGE_VISION_MIN_BUDGET", 30*time.Second, &cfg.ImageVisionMinBudget),
 		loadEnvInto(envutil.DurationE, "AI_DIAL_TIMEOUT", 3*time.Second, &cfg.AIDialTimeout),

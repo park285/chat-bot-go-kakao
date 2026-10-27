@@ -10,7 +10,8 @@ import (
 	"sync"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
+	"github.com/park285/iris-client-go/v4/webhook"
 )
 
 const (
@@ -22,10 +23,6 @@ const (
 	MaxMediaCount = 10
 
 	BrokerTimeout = 30 * time.Second
-
-	MessageTypeImage      = "2"
-	MessageTypeFile       = "18"
-	MessageTypeMultiImage = "27"
 )
 
 var (
@@ -122,7 +119,7 @@ func NewBatchBudget(ref MediaRef) (*BatchBudget, error) {
 		return nil, fmt.Errorf("validate batch budget media ref: %w", err)
 	}
 
-	if ref.Type != MessageTypeMultiImage {
+	if ref.Type != webhook.MessageTypeMultiPhoto {
 		return nil, fmt.Errorf("%w: batch budget requires type 27", ErrMediaBudgetMismatch)
 	}
 
@@ -241,7 +238,7 @@ func (assembler *Assembler) assemble(
 		return Media{}, fmt.Errorf("validate media ref: %w", err)
 	}
 
-	if ref.Type == MessageTypeMultiImage && budget == nil {
+	if ref.Type == webhook.MessageTypeMultiPhoto && budget == nil {
 		return Media{}, ErrMediaBudgetNil
 	}
 
@@ -377,7 +374,7 @@ func (state *mediaAssemblyState) initializeMetadata(
 	state.declaredMIME = metadata.MIMEType
 	state.declaredSHA = metadata.SHA256
 
-	if ref.Type == MessageTypeMultiImage {
+	if ref.Type == webhook.MessageTypeMultiPhoto {
 		finish, err := budget.reserve(ref, state.declaredTotal)
 		if err != nil {
 			return fmt.Errorf("reserve media batch bytes: %w", err)

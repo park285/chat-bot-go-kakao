@@ -22,8 +22,8 @@ func TestIrisH3DialGuardOptionSkipsEmptyBaseURL(t *testing.T) {
 		t.Fatalf("irisClientOptionsFromConfig() error = %v", err)
 	}
 
-	if len(options) != 10 {
-		t.Fatalf("irisClientOptionsFromConfig() option count = %d, want 10", len(options))
+	if len(options) != 4 {
+		t.Fatalf("irisClientOptionsFromConfig() option count = %d, want 4", len(options))
 	}
 }
 
@@ -53,23 +53,20 @@ func TestIrisH3DialGuardOptionRejectsHostlessBaseURL(t *testing.T) {
 	}
 }
 
-func TestIrisClientOptionsUseLenientH3DialGuardInitialization(t *testing.T) {
+func TestIrisClientOptionsRejectUnresolvableH3Host(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
+	// 초기 DNS 해석 실패를 deny-all로 넘기지 않고 기동 오류로 드러낸다.
 	options, err := irisClientOptionsFromConfig(
 		ctx,
 		&config.Config{IrisBaseURL: "https://iris-h3-guard.invalid:31001"},
 		slog.New(slog.DiscardHandler),
 	)
-	if err != nil {
-		t.Fatalf("irisClientOptionsFromConfig() error = %v", err)
-	}
-
-	if len(options) != 11 {
-		t.Fatalf("irisClientOptionsFromConfig() option count = %d, want 11", len(options))
+	if err == nil {
+		t.Fatalf("irisClientOptionsFromConfig() error = nil, options = %d", len(options))
 	}
 }
 
@@ -86,7 +83,7 @@ func TestIrisClientOptionsKeepNilLoggerSilent(t *testing.T) {
 
 	_, err := irisClientOptionsFromConfig(
 		ctx,
-		&config.Config{IrisBaseURL: "https://iris-h3-guard.invalid:31001"},
+		&config.Config{IrisBaseURL: "https://127.0.0.1:31001"},
 		nil,
 	)
 	if err != nil {

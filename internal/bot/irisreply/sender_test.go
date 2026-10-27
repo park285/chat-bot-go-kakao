@@ -7,12 +7,13 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const (
@@ -77,7 +78,7 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 
 	defer server.Close()
 
-	client := iris.NewAPIClient(server.URL, "", iris.WithTransport("http1"))
+	client := testutil.NewIrisClient(t, server, "")
 	sender := NewSender(client)
 
 	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{
@@ -93,7 +94,7 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 func TestIrisReplySenderSendsMention(t *testing.T) {
 	t.Parallel()
 
-	var got iris.ReplyRequest
+	var got testutil.IrisReplyWire
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, iris.PathReply, r.URL.Path)
@@ -106,7 +107,7 @@ func TestIrisReplySenderSendsMention(t *testing.T) {
 
 	defer server.Close()
 
-	client := iris.NewAPIClient(server.URL, "", iris.WithTransport("http1"))
+	client := testutil.NewIrisClient(t, server, "")
 	sender := NewSender(client)
 	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{
 		RoomID: captureTestRoomID, Message: "@홍길동\n\nhello", ClientRequestID: testReplyClientRequestID,

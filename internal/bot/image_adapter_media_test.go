@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/park285/iris-client-go/v4/webhook"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 )
 
@@ -24,7 +26,7 @@ func TestCapabilityDrawImageSourceReturnsBlobWithoutURL(t *testing.T) {
 		SourceLogID:        12,
 		ChatID:             "13",
 		ChatLogID:          "14",
-		Type:               media.MessageTypeFile,
+		Type:               webhook.MessageTypeFile,
 		MediaIndex:         0,
 		MediaCount:         1,
 	})
@@ -62,7 +64,7 @@ func TestCapabilityDrawImageSourceRejectsNonImageBeforeDraw(t *testing.T) {
 		SourceLogID:        12,
 		ChatID:             "13",
 		ChatLogID:          "14",
-		Type:               media.MessageTypeFile,
+		Type:               webhook.MessageTypeFile,
 		MediaIndex:         0,
 		MediaCount:         1,
 	})

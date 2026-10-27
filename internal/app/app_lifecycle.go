@@ -12,18 +12,12 @@ import (
 )
 
 func (a *App) Run(ctx context.Context) error {
-	if a.cfg.HTTPTransportEnabled("h3") {
-		h3Server, err := newBotHTTP3Server(a.cfg, a.routes(), a.logger)
-		if err != nil {
-			return errors.Join(fmt.Errorf("create h3 server: %w", err), a.Close(context.WithoutCancel(ctx)))
-		}
-
-		a.h3Server = h3Server
+	h3Server, err := newBotHTTP3Server(a.cfg, a.routes(), a.logger)
+	if err != nil {
+		return errors.Join(fmt.Errorf("create h3 server: %w", err), a.Close(context.WithoutCancel(ctx)))
 	}
 
-	if a.h3Server == nil {
-		return errors.Join(errors.New("no inbound HTTP transport configured; CHATBOTGO_HTTP_TRANSPORTS must include h3"), a.Close(context.WithoutCancel(ctx)))
-	}
+	a.h3Server = h3Server
 
 	if a.metricsListenerEnabled() {
 		a.metricsServer = newMetricsListener(a.cfg, a.metrics, a.workerRegistry)

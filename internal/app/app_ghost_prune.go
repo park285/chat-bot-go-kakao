@@ -8,6 +8,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/ghostprune"
@@ -44,7 +45,7 @@ func startGhostPruneLoopIfEnabled(
 	go func() {
 		defer close(app.ghostPruneDone)
 
-		panicguard.Run(logger, panicguard.Goroutine, "ghost_prune_loop", func() {
+		panicguard.Run(logger, goroutinelog.Contract, "ghost_prune_loop", func() {
 			loop.Run(pruneCtx)
 		})
 	}()

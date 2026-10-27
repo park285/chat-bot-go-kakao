@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
@@ -293,6 +293,9 @@ func directAIClientOptions(in *botBuildInput, provider string) *openaicompat.Cli
 	}
 }
 
+// irisReplyRetryAttempts는 SDK의 /reply 시도 수다. 재시도는 reply outbox와 irisreply sender가 소유하므로 SDK는 한 번만 보낸다.
+const irisReplyRetryAttempts = 1
+
 func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.APIClient, error) {
 	baseURL := strings.TrimSpace(in.Cfg.IrisBaseURL)
 	botToken := strings.TrimSpace(in.Cfg.IrisBotToken)
@@ -301,7 +304,7 @@ func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.APIClient, e
 		ctx,
 		in.Cfg,
 		in.Logger,
-		iris.WithReplyRetry(1),
+		iris.WithReplyRetry(irisReplyRetryAttempts),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("build iris client options: %w", err)

@@ -13,12 +13,13 @@ import (
 	"sync/atomic"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type runtimeFileReplier interface {
@@ -59,7 +60,7 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 	replies, err := buildReplyRuntime(&botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.DiscardHandler),
-	}, iris.NewAPIClient(server.URL, testIrisBotToken, iris.WithTransport("http1")))
+	}, testutil.NewIrisClient(t, server, testIrisBotToken))
 	require.NoError(t, err)
 
 	fileReplier, ok := replies.ReplySender.(runtimeFileReplier)
@@ -118,7 +119,7 @@ func TestBuildReplyRuntimeRetriesFileAdmissionAfterSDKSingleAttempt(t *testing.T
 	}))
 	defer server.Close()
 
-	fileReplier := buildProductionRuntimeFileReplier(t, server.URL)
+	fileReplier := buildProductionRuntimeFileReplier(t, server)
 	outcome, err := fileReplier.SendFileReplyConfirmed(t.Context(), runtimeFileReplyCommand(payload, "admission-retry-1"))
 
 	require.NoError(t, err)
@@ -185,7 +186,7 @@ func TestBuildReplyRuntimeRetriesWholeFileOperationAfterReplyStatusFailure(t *te
 	}))
 	defer server.Close()
 
-	fileReplier := buildProductionRuntimeFileReplier(t, server.URL)
+	fileReplier := buildProductionRuntimeFileReplier(t, server)
 	outcome, err := fileReplier.SendFileReplyConfirmed(t.Context(), runtimeFileReplyCommand(payload, "status-retry-1"))
 
 	require.NoError(t, err)
@@ -195,20 +196,15 @@ func TestBuildReplyRuntimeRetriesWholeFileOperationAfterReplyStatusFailure(t *te
 	assertRuntimeFileRequestsSemanticallyEqual(t, requests, payload)
 }
 
-func buildProductionRuntimeFileReplier(t *testing.T, baseURL string) runtimeFileReplier {
+func buildProductionRuntimeFileReplier(t *testing.T, server *httptest.Server) runtimeFileReplier {
 	t.Helper()
 
 	cfg := newBotHTTPTransportConfig(repoFilePaths{})
 
-	cfg.IrisBaseURL = baseURL
+	cfg.IrisBaseURL = server.URL
 	cfg.IrisBotToken = testIrisBotToken
 
-	client, err := buildIrisClient(t.Context(), &botBuildInput{
-		Cfg:    cfg,
-		Logger: slog.New(slog.DiscardHandler),
-	})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, client.Close()) })
+	client := newProductionIrisTestClient(t, server)
 
 	replies, err := buildReplyRuntime(&botBuildInput{
 		Cfg:    cfg,
@@ -252,7 +248,6 @@ func assertRuntimeFileRequestsSemanticallyEqual(
 	assert.Equal(t, "file", requests[0].Metadata.Type)
 	assert.Equal(t, testRoomID, requests[0].Metadata.Room)
 	assert.Equal(t, "12345", requests[0].Metadata.ThreadID)
-	assert.Equal(t, 2, requests[0].Metadata.ThreadScope)
 	require.Len(t, requests[0].Metadata.Files, 1)
 	assert.Equal(t, "runtime.bin", requests[0].Metadata.Files[0].FileName)
 	assert.Equal(t, "application/octet-stream", requests[0].Metadata.Files[0].ContentType)
@@ -271,7 +266,6 @@ type runtimeFileMetadata struct {
 	Type            string `json:"type"`
 	Room            string `json:"room"`
 	ThreadID        string `json:"threadId"`
-	ThreadScope     int    `json:"threadScope"`
 	Files           []struct {
 		Index       int    `json:"index"`
 		SHA256Hex   string `json:"sha256Hex"`

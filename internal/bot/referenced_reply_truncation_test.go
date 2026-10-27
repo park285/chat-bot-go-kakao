@@ -3,7 +3,8 @@ package bot
 import (
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/park285/iris-client-go/v4/webhook"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -13,7 +14,7 @@ func TestTruncatedCanonicalImageListRejectsPartialEntries(t *testing.T) {
 	const attachment = `{"src_type":"71","src_message":"일부 검색 결과","src_images":[{"url":"https://search1.kakaocdn.net/usable-thumbnail.jpg"}],"src_images_truncated":true}`
 
 	got := parseReferencedReplyContext(&types.IncomingMessage{
-		Type:       image.ReplyMessageType,
+		Type:       webhook.MessageTypeReply,
 		Attachment: attachment,
 	})
 

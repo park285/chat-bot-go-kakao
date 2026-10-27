@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
@@ -19,7 +19,7 @@ const (
 )
 
 type admissionStore interface {
-	AdmitResult(context.Context, *webhook.Message) (workercontract.AdmissionResult, error)
+	AdmitResult(context.Context, *webhook.Message, []byte) (workercontract.AdmissionResult, error)
 }
 
 type processingStore interface {

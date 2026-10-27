@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 )
@@ -21,11 +21,11 @@ func newTracingAdmitter(inner webhook.MessageAdmitter) webhook.MessageAdmitter {
 	return &tracingAdmitter{inner: inner}
 }
 
-func (a *tracingAdmitter) AdmitMessage(ctx context.Context, message *webhook.Message) error {
+func (a *tracingAdmitter) AdmitMessage(ctx context.Context, message *webhook.Message, body []byte) error {
 	ctx, span := otel.Tracer("chatbotgo/webhook").Start(ctx, "webhook.admit")
 	defer span.End()
 
-	if err := a.inner.AdmitMessage(ctx, message); err != nil {
+	if err := a.inner.AdmitMessage(ctx, message, body); err != nil {
 		span.SetStatus(codes.Error, "admission failed")
 
 		return fmt.Errorf("admit webhook message: %w", err)

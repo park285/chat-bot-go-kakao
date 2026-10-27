@@ -9,11 +9,10 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
+	"github.com/park285/iris-client-go/v4/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
@@ -122,7 +121,7 @@ func TestServiceDoesNotPersistPlainType18AsObservedImage(t *testing.T) {
 	observation := observeIncomingAttachedImage(t.Context(), svc, message, meta)
 
 	if len(observation.ImageSources) != 1 || observation.ImageSources[0].MediaRef == nil ||
-		observation.ImageSources[0].MediaRef.Type != media.MessageTypeFile {
+		observation.ImageSources[0].MediaRef.Type != webhook.MessageTypeFile {
 		t.Fatalf("type18 observation = %#v, want one file capability", observation)
 	}
 
@@ -141,10 +140,10 @@ func type18ServiceMessage(referenced bool) *types.IncomingMessage {
 	sourceLogID := int64(202)
 	dataMarker := `{"version":1,"type":"18","count":1,"items":[{"index":0}]}`
 	attachment := `{"media":` + dataMarker + `}`
-	messageType := media.MessageTypeFile
+	messageType := webhook.MessageTypeFile
 
 	if referenced {
-		messageType = image.ReplyMessageType
+		messageType = webhook.MessageTypeReply
 		attachment = `{"src_type":"18","srcLogId":"303","src_media":` + dataMarker + `}`
 	}
 

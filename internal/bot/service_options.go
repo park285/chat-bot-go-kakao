@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"

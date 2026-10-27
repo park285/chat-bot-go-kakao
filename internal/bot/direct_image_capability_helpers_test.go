@@ -1,9 +1,8 @@
 package bot
 
 import (
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -21,7 +20,7 @@ func withDirectImageCapabilityJSON(message *webhook.MessageJSON, messageID strin
 	message.SourceGenerationID = &generation
 	message.RawSourceLogID = &rawSourceLogID
 	message.SourceLogID = &sourceLogID
-	message.Type = image.ImageMessageType
+	message.Type = webhook.MessageTypePhoto
 	message.Attachment = directImageMarkerAttachment
 }
 
@@ -34,7 +33,7 @@ func withDirectImageCapability(message *types.IncomingMessage, messageID string)
 	message.SourceGenerationID = &generation
 	message.RawSourceLogID = &rawSourceLogID
 	message.SourceLogID = &sourceLogID
-	message.Type = image.ImageMessageType
+	message.Type = webhook.MessageTypePhoto
 	message.Attachment = directImageMarkerAttachment
 
 	return message

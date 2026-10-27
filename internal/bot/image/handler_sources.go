@@ -8,11 +8,13 @@ import (
 	"net"
 	"strings"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
+	"github.com/park285/iris-client-go/v4/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
@@ -89,7 +91,7 @@ func (c Controller) downloadImageSource(ctx context.Context, source media.ImageS
 		return result, nil
 	}
 
-	if source.MediaRef.Type == media.MessageTypeFile {
+	if source.MediaRef.Type == webhook.MessageTypeFile {
 		result, err := c.downloadFileImageSource(ctx, *source.MediaRef, budget)
 		if err != nil {
 			return nil, fmt.Errorf("download file image source: %w", err)
@@ -154,7 +156,7 @@ func mediaBatchBudget(sources []media.ImageSource) (*media.BatchBudget, error) {
 			return nil, fmt.Errorf("validate media batch source: %w", err)
 		}
 
-		if source.MediaRef != nil && source.MediaRef.Type == media.MessageTypeMultiImage {
+		if source.MediaRef != nil && source.MediaRef.Type == webhook.MessageTypeMultiPhoto {
 			budget, err := media.NewBatchBudget(*source.MediaRef)
 			if err != nil {
 				return nil, fmt.Errorf("create media batch budget: %w", err)
@@ -232,7 +234,7 @@ func (c Controller) LogImageDownloadFailure(userID string, err error, imageURL s
 	}
 
 	c.Deps.Logger.Error("image_download_failed",
-		slog.String("user_id", userID),
+		slog.String("user_id", privacylog.Ref(userID)),
 		slog.String("source_kind", imageDownloadSourceKind(imageURL)),
 		slog.String("reason", imageDownloadFailureReason(err)),
 	)

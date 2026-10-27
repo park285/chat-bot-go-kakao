@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 const bannedCanaryChatLogID = "9223372036854775806"
@@ -29,7 +30,7 @@ func assertBannedRejectionCorrelates(t *testing.T, logs, event string) {
 		t.Fatalf("chat_log_id correlation attr missing from %q; the record carries no thread_id to correlate on. logs=%s", event, logs)
 	}
 
-	if !strings.Contains(logs, `"user_id":"`+userLockCanaryUser+`"`) {
+	if !strings.Contains(logs, `"user_id":"`+privacylog.Ref(userLockCanaryUser)+`"`) {
 		t.Fatalf("canonical user_id dropped from %q; central masking has nothing to mask. logs=%s", event, logs)
 	}
 

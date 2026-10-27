@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
@@ -24,10 +24,10 @@ func TestRuntimeFinalizerUsesReserveWithoutReplayingUnknownOutcome(t *testing.T)
 
 	cfg.CleanupTimeout = time.Second
 	cfg.ProcessingLease = time.Minute
-	cfg.TerminalRetention = 168 * time.Hour
+	cfg.TerminalRetention = 8 * 24 * time.Hour
 	cfg.MaxQueueAge = 5 * time.Second
 
-	repo, err := NewRepository(pool, WithInboxPolicy(cfg.ProcessingLease, cfg.TerminalRetention))
+	repo, err := NewRepository(pool, InboxPolicy{Lease: cfg.ProcessingLease, TerminalRetention: cfg.TerminalRetention})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestRuntimeFinalizerUsesReserveWithoutReplayingUnknownOutcome(t *testing.T)
 	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
 
 	message := &webhook.Message{Msg: "control", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "control-reserve"}}
-	if admitErr := runtime.AdmitMessage(t.Context(), message); admitErr != nil {
+	if admitErr := runtime.AdmitMessage(t.Context(), message, testIrisBody(t, message)); admitErr != nil {
 		t.Fatal(admitErr)
 	}
 
@@ -90,6 +90,7 @@ func newReservedInboxPool(t *testing.T) (*pgxpool.Pool, *pgxpool.Pool) {
 
 	pool, err := pgxdb.OpenPoolDSN(t.Context(), dsn, pgxdb.Options{
 		Pool:          pgxdb.PoolConfig{MaxConns: 2},
+		Ping:          pgxdb.PingConfig{PingTimeout: 5 * time.Second},
 		AcquirePolicy: &pgxdb.AcquirePolicy{ReservedConns: 1, Timeout: 5 * time.Second},
 	})
 	if err != nil {

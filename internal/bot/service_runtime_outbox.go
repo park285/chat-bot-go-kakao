@@ -9,6 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
@@ -80,7 +81,7 @@ func (r serviceRuntime) reportThreadBindingPermanentFailure(meta *types.MessageC
 		r.logger.Warn("question_thread_binding_permanent_failure",
 			slog.Any("error", err),
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", meta.UserID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
 			slog.String("sqlstate", sqlState),
 		)
 	}

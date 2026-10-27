@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/stretchr/testify/require"
 )
@@ -66,7 +66,7 @@ func checkAdmissionCommitOrder(t *testing.T, rollback bool) {
 	second := admissionMessage("second", "room")
 	firstDone := make(chan error, 1)
 
-	go func() { firstDone <- repo.Admit(ctx, first) }()
+	go func() { firstDone <- admitTestMessage(ctx, t, repo, first) }()
 
 	select {
 	case <-barrier.entered:
@@ -76,12 +76,12 @@ func checkAdmissionCommitOrder(t *testing.T, rollback bool) {
 
 	secondDone := make(chan error, 1)
 
-	go func() { secondDone <- repo.Admit(ctx, second) }()
+	go func() { secondDone <- admitTestMessage(ctx, t, repo, second) }()
 
 	// 느린 goroutine을 잠금 성공으로 오인하지 않고 실제 PostgreSQL waiter를 관측한다.
 	waitAdmissionLock(ctx, t, db, secondDone)
 
-	require.NoError(t, repo.Admit(ctx, admissionMessage("other", "other-room")))
+	require.NoError(t, admitTestMessage(ctx, t, repo, admissionMessage("other", "other-room")))
 
 	claimed, err := repo.Claim(ctx, 3)
 	require.NoError(t, err)
@@ -130,7 +130,7 @@ func TestRepositoryAdmissionLockCancellation(t *testing.T) {
 
 	firstDone := make(chan error, 1)
 
-	go func() { firstDone <- repo.Admit(ctx, admissionMessage("first", "room")) }()
+	go func() { firstDone <- admitTestMessage(ctx, t, repo, admissionMessage("first", "room")) }()
 
 	select {
 	case <-barrier.entered:
@@ -149,7 +149,9 @@ func TestRepositoryAdmissionLockCancellation(t *testing.T) {
 	go func() {
 		var err error
 
-		result, err = repo.AdmitResult(waitCtx, admissionMessage("second", "room"))
+		second := admissionMessage("second", "room")
+
+		result, err = repo.AdmitResult(waitCtx, second, testIrisBody(t, second))
 
 		secondDone <- err
 	}()

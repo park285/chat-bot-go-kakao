@@ -121,7 +121,7 @@ func logUserLockFailure(logger *slog.Logger, meta *types.MessageContext, scope t
 
 	attrs := []any{
 		slog.String("room", meta.RoomID),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 		slog.String("thread_id", meta.ThreadID),
 		slog.String("session_thread_id", meta.SessionThreadKey()),
 		slog.String("scope", string(scope)),
@@ -149,7 +149,7 @@ func rejectAlreadyProcessing(
 	if logger != nil {
 		logger.Info("bot_ask_rejected_already_processing",
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", meta.UserID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
 			slog.String("thread_id", meta.ThreadID),
 			slog.String("session_thread_id", meta.SessionThreadKey()),
 			slog.String("scope", string(scope)),
@@ -178,7 +178,7 @@ func (d *userLockDeps) newReleaseFunc(
 		if releaseErr := handle.Release(releaseCtx); releaseErr != nil && d.logger != nil {
 			d.logger.Warn("bot_user_lock_release_failed",
 				slog.String("room", meta.RoomID),
-				slog.String("user_id", meta.UserID),
+				slog.String("user_id", privacylog.Ref(meta.UserID)),
 				slog.String("thread_id", meta.ThreadID),
 				slog.String("session_thread_id", meta.SessionThreadKey()),
 				slog.String("lock_key_ref", privacylog.Ref(key)),

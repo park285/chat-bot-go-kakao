@@ -7,6 +7,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 func messageContextFromIncoming(msg *types.IncomingMessage) *types.MessageContext {
@@ -249,7 +250,7 @@ func logBannedUser(logger *slog.Logger, meta *types.MessageContext) {
 	logger.Info(
 		"bot_ask_rejected_banned_user",
 		slog.String("room", meta.RoomID),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 		slog.String("room_type", meta.RoomType),
 		slog.String("chat_log_id", meta.ChatLogID),
 	)
@@ -263,7 +264,7 @@ func logBannedRoom(logger *slog.Logger, meta *types.MessageContext) {
 	logger.Info(
 		"bot_ask_rejected_banned_room",
 		slog.String("room", meta.RoomID),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 		slog.String("room_type", meta.RoomType),
 		slog.String("chat_log_id", meta.ChatLogID),
 	)

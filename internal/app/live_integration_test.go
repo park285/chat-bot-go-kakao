@@ -15,13 +15,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	iris "github.com/park285/iris-client-go/v3/iris"
-	"github.com/park285/iris-client-go/v3/webhook"
+	iris "github.com/park285/iris-client-go/v4/iris"
+	"github.com/park285/iris-client-go/v4/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type liveHandler struct {
@@ -66,14 +67,14 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 
 	configDir := filepath.Join("..", "..", "configs")
 
-	replyCh := make(chan iris.ReplyRequest, 1)
+	replyCh := make(chan testutil.IrisReplyWire, 1)
 	replyErrCh := make(chan error, 1)
 	irisStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case iris.PathReady:
 			w.WriteHeader(http.StatusOK)
 		case iris.PathReply:
-			var req iris.ReplyRequest
+			var req testutil.IrisReplyWire
 			if err := jsonv2.UnmarshalRead(r.Body, &req); err != nil {
 				t.Fatalf("Decode reply: %v", err)
 			}
@@ -152,12 +153,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			IrisBotToken:     "bot-secret",
 			IrisTransport:    "http1",
 
-			IrisClientTimeout:         3 * time.Second,
-			IrisDialTimeout:           time.Second,
-			IrisResponseHeaderTimeout: 2 * time.Second,
-			IrisIdleConnTimeout:       90 * time.Second,
-			IrisMaxIdleConns:          10,
-			IrisMaxIdleConnsPerHost:   10,
+			IrisClientTimeout: 3 * time.Second,
 		}, AIConfig: config.AIConfig{
 			OpenAIAPIKey: "dummy",
 			ChatModel:    "dummy",

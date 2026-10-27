@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 )
 
 var (
@@ -20,7 +20,6 @@ var (
 
 type IrisRoomClient interface {
 	GetMembers(ctx context.Context, chatID int64) (*iris.MemberListResponse, error)
-	GetRoomEvents(ctx context.Context, chatID int64, limit int, after int64) ([]iris.RoomEventRecord, error)
 	GetRoomEventsByType(ctx context.Context, chatID int64, eventType string, limit int, after int64) ([]iris.RoomEventRecord, error)
 }
 

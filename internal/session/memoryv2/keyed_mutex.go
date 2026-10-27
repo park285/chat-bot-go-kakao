@@ -1,6 +1,6 @@
 package memoryv2
 
-import "github.com/park285/shared-go/v2/pkg/lockutil"
+import "github.com/kapu/chat-bot-go-kakao/internal/platform/lockutil"
 
 type SessionLocker struct {
 	locks lockutil.KeyedMutex

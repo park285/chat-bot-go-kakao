@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/quic-go/quic-go/http3"
 	"github.com/valkey-io/valkey-go"
@@ -56,6 +56,6 @@ type App struct {
 }
 
 type appIrisClient interface {
-	Ping(context.Context) bool
+	Ping(context.Context) error
 	Close() error
 }

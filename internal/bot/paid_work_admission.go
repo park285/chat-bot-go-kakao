@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 func paidWorkPartition(meta *types.MessageContext, lane types.ExecutionLane) (types.ExecutionPartition, error) {
@@ -71,7 +72,7 @@ func acquirePaidWork(ctx context.Context, service *Service, meta *types.MessageC
 func reportPaidWorkContention(ctx context.Context, service *Service, meta *types.MessageContext, lane types.ExecutionLane, err error) {
 	if service.logger != nil {
 		service.logger.Info("bot_paid_work_admission_rejected",
-			slog.String("user_id", paidWorkUserID(meta)),
+			slog.String("user_id", privacylog.Ref(paidWorkUserID(meta))),
 			slog.String("lane", string(lane)),
 			slog.Any("error", err),
 		)
@@ -89,7 +90,7 @@ func reportPaidWorkContention(ctx context.Context, service *Service, meta *types
 func reportPaidWorkInvariantFailure(ctx context.Context, service *Service, meta *types.MessageContext, lane types.ExecutionLane, err error) {
 	if service.logger != nil {
 		service.logger.Error("bot_paid_work_partition_failed",
-			slog.String("user_id", paidWorkUserID(meta)),
+			slog.String("user_id", privacylog.Ref(paidWorkUserID(meta))),
 			slog.String("lane", string(lane)),
 			slog.Any("error", err),
 		)

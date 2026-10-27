@@ -24,11 +24,10 @@ const (
 )
 
 type collectionEnvCase struct {
-	envKey   string
-	fallback string
-	apply    func(*Config) error
-	list     func(*Config) []string
-	pairs    func(*Config) map[string]string
+	envKey string
+	apply  func(*Config) error
+	list   func(*Config) []string
+	pairs  func(*Config) map[string]string
 }
 
 func collectionEnvCases() map[string]collectionEnvCase {
@@ -62,12 +61,6 @@ func collectionEnvCases() map[string]collectionEnvCase {
 			envKey: "IMAGE_QUOTA_EXEMPT_USER_IDS",
 			apply:  applyBotImageEnvConfig,
 			list:   func(cfg *Config) []string { return cfg.ImageQuotaExemptUserIDs },
-		},
-		"CHATBOTGO_HTTP_TRANSPORTS": {
-			envKey:   "CHATBOTGO_HTTP_TRANSPORTS",
-			fallback: "h3",
-			apply:    applyBotHTTPTransportEnvConfig,
-			list:     func(cfg *Config) []string { return cfg.HTTPTransports },
 		},
 		envAdminUserRoles: {
 			envKey: envAdminUserRoles,
@@ -199,7 +192,8 @@ func TestCollectionEnvFileLoadsSecureFile(t *testing.T) {
 	}
 }
 
-func TestCollectionInlineValueTakesPrecedenceOverFile(t *testing.T) {
+// 같은 키의 inline 값과 _FILE을 함께 설정하면 어느 쪽도 고르지 않고 기동을 거절한다.
+func TestCollectionRejectsInlineValueWithFile(t *testing.T) {
 	for name, testCase := range collectionEnvCases() {
 		t.Run(name, func(t *testing.T) {
 			path := writeSecretFile(t, t.TempDir(), "values", "r/file:2", 0o600)
@@ -207,30 +201,15 @@ func TestCollectionInlineValueTakesPrecedenceOverFile(t *testing.T) {
 			t.Setenv(testCase.envKey, "r/inline:1")
 			t.Setenv(testCase.envKey+"_FILE", path)
 
-			cfg := &Config{}
-			if err := testCase.apply(cfg); err != nil {
-				t.Fatalf("%s inline load error = %v", testCase.envKey, err)
-			}
-
-			switch {
-			case testCase.list != nil:
-				if !slices.Equal(testCase.list(cfg), []string{"r/inline:1"}) {
-					t.Fatalf("%s = %#v, want inline value", testCase.envKey, testCase.list(cfg))
-				}
-			case testCase.pairs != nil:
-				if !maps.Equal(testCase.pairs(cfg), map[string]string{"r/inline": "1"}) {
-					t.Fatalf("%s = %#v, want inline map", testCase.envKey, testCase.pairs(cfg))
-				}
-			default:
-				if !maps.Equal(cfg.NicknameHistoryDisplayLimits, map[string]int{"r/inline": 1}) {
-					t.Fatalf("%s = %#v, want inline typed map", testCase.envKey, cfg.NicknameHistoryDisplayLimits)
-				}
+			err := testCase.apply(&Config{})
+			if err == nil || !strings.Contains(err.Error(), "are both set") {
+				t.Fatalf("%s inline+file load error = %v, want both-set rejection", testCase.envKey, err)
 			}
 		})
 	}
 }
 
-func TestCollectionEnvUnsetKeepsFallbackOnly(t *testing.T) {
+func TestCollectionEnvUnsetStaysEmpty(t *testing.T) {
 	for name, testCase := range collectionEnvCases() {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(testCase.envKey, "")
@@ -241,12 +220,8 @@ func TestCollectionEnvUnsetKeepsFallbackOnly(t *testing.T) {
 				t.Fatalf("%s unset load error = %v", testCase.envKey, err)
 			}
 
-			if testCase.fallback == "" && !testCase.isEmpty(cfg) {
+			if !testCase.isEmpty(cfg) {
 				t.Fatalf("%s populated while unset, want empty", testCase.envKey)
-			}
-
-			if testCase.fallback != "" && !slices.Equal(testCase.list(cfg), []string{testCase.fallback}) {
-				t.Fatalf("%s = %#v, want fallback %q", testCase.envKey, testCase.list(cfg), testCase.fallback)
 			}
 		})
 	}
@@ -289,7 +264,7 @@ func TestListOrSecretFileMatchesEnvutilListSemantics(t *testing.T) {
 			t.Fatalf("envutil.List(%q) error = %v", sample, wantErr)
 		}
 
-		got, err := listOrSecretFile(key, "")
+		got, err := listOrSecretFile(key)
 		if err != nil {
 			t.Fatalf("listOrSecretFile(%q) error = %v", sample, err)
 		}

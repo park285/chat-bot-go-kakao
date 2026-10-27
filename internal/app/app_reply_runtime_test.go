@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const (
@@ -62,7 +63,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 	replys, err := buildReplyRuntime(&botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.DiscardHandler),
-	}, iris.NewAPIClient(server.URL, testIrisBotToken, iris.WithTransport("http1")))
+	}, testutil.NewIrisClient(t, server, testIrisBotToken))
 	if err != nil {
 		t.Fatalf("buildReplyRuntime() error = %v", err)
 	}
@@ -97,12 +98,7 @@ func TestBuildIrisClientLeavesReplyRetryToApplicationSender(t *testing.T) {
 	cfg.IrisBaseURL = server.URL
 	cfg.IrisBotToken = testIrisBotToken
 
-	client, err := buildIrisClient(t.Context(), &botBuildInput{
-		Cfg:    cfg,
-		Logger: slog.New(slog.DiscardHandler),
-	})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, client.Close()) })
+	client := newProductionIrisTestClient(t, server)
 
 	replies, err := buildReplyRuntime(&botBuildInput{
 		Cfg:    cfg,
@@ -188,12 +184,7 @@ func TestBuildReplyRuntimeRetriesConfirmedImageAsOneOperation(t *testing.T) {
 	cfg.IrisBaseURL = server.URL
 	cfg.IrisBotToken = testIrisBotToken
 
-	client, err := buildIrisClient(t.Context(), &botBuildInput{
-		Cfg:    cfg,
-		Logger: slog.New(slog.DiscardHandler),
-	})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, client.Close()) })
+	client := newProductionIrisTestClient(t, server)
 
 	replies, err := buildReplyRuntime(&botBuildInput{
 		Cfg:    cfg,
@@ -240,12 +231,7 @@ func TestBuildReplyRuntimeRetriesUnconfirmableImageAdmission(t *testing.T) {
 			cfg.IrisBaseURL = server.URL
 			cfg.IrisBotToken = testIrisBotToken
 
-			client, err := buildIrisClient(t.Context(), &botBuildInput{
-				Cfg:    cfg,
-				Logger: slog.New(slog.DiscardHandler),
-			})
-			require.NoError(t, err)
-			t.Cleanup(func() { require.NoError(t, client.Close()) })
+			client := newProductionIrisTestClient(t, server)
 
 			replies, err := buildReplyRuntime(&botBuildInput{
 				Cfg:    cfg,
@@ -300,4 +286,12 @@ func unconfirmableImageAdmissionPeer(t *testing.T, delivery string) (*httptest.S
 	}))
 
 	return server, &sendAttempts
+}
+
+// newProductionIrisTestClient는 운영 buildIrisClient와 같은 SDK 재시도 설정으로 httptest 서버를 친다.
+// SDK 소유 http1 transport는 loopback probe 전용이라 보호 route 테스트는 server.Client()를 넘긴다.
+func newProductionIrisTestClient(t *testing.T, server *httptest.Server) *iris.APIClient {
+	t.Helper()
+
+	return testutil.NewIrisClient(t, server, testIrisBotToken, iris.WithReplyRetry(irisReplyRetryAttempts))
 }

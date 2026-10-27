@@ -6,14 +6,15 @@ import (
 	jsonv2 "encoding/json/v2"
 	"strings"
 
+	"github.com/park285/iris-client-go/v4/webhook"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
-	maxReferencedImages        = image.MaxReferencedImageCount
-	maxReferencedImageURLBytes = 2_048
+	maxReferencedImages = image.MaxReferencedImageCount
 )
 
 type referencedReplyContext struct {
@@ -40,16 +41,6 @@ type referencedReplyWire struct {
 		URL string `json:"url"`
 	} `json:"src_images"`
 	SourceImagesTruncated bool `json:"src_images_truncated"`
-
-	// 퇴역한 대체 이름(srcType·src_logId·srcMessage)은 키가 있으면(null 포함) 조용히 버리지 않고 wire 전체를
-	// 디코드 거절한다. Iris 생산자는 canonical 이름만 내보낸다.
-	RetiredSourceType    jsontext.Value `json:"srcType"`
-	RetiredSourceLogID   jsontext.Value `json:"src_logId"`
-	RetiredSourceMessage jsontext.Value `json:"srcMessage"`
-}
-
-func (w referencedReplyWire) declaresRetiredAlias() bool {
-	return len(w.RetiredSourceType) > 0 || len(w.RetiredSourceLogID) > 0 || len(w.RetiredSourceMessage) > 0
 }
 
 func parseReferencedReplyContext(msg *types.IncomingMessage) referencedReplyContext {
@@ -90,7 +81,7 @@ func newReferencedReplyContext(msg *types.IncomingMessage) (referencedReplyConte
 		return referencedReplyContext{}, false
 	}
 
-	explicit := strings.TrimSpace(msg.Type) == image.ReplyMessageType
+	explicit := strings.TrimSpace(msg.Type) == webhook.MessageTypeReply
 	thread := msg.ThreadScope > 1 && strings.TrimSpace(msg.ThreadID) != ""
 
 	if !explicit && !thread {
@@ -108,10 +99,6 @@ func decodeReferencedReplyWire(attachment string) (referencedReplyWire, bool) {
 	var wire referencedReplyWire
 
 	if err := jsonv2.Unmarshal([]byte(strings.TrimSpace(attachment)), &wire); err != nil {
-		return referencedReplyWire{}, false
-	}
-
-	if wire.declaresRetiredAlias() {
 		return referencedReplyWire{}, false
 	}
 
@@ -150,16 +137,16 @@ func applyReferencedImageContext(context referencedReplyContext, wire referenced
 
 	context.SourceText = strings.TrimSpace(wire.SourceMessage)
 
-	context.VisualDeclared = context.SourceType == "2" || context.SourceType == "27" || context.SourceType == "71"
+	context.VisualDeclared = context.SourceType == webhook.MessageTypePhoto || context.SourceType == webhook.MessageTypeMultiPhoto || context.SourceType == "71"
 	context.Truncated = wire.SourceImagesTruncated
 
-	if context.SourceType == "2" {
+	if context.SourceType == webhook.MessageTypePhoto {
 		context.Truncated = true
 
 		return context
 	}
 
-	if context.SourceType == "27" || context.SourceType == "71" {
+	if context.SourceType == webhook.MessageTypeMultiPhoto || context.SourceType == "71" {
 		context.ImageURLs, context.Truncated = boundedReferencedImageURLs(
 			wire.SourceImages,
 			context.Truncated,
@@ -221,7 +208,7 @@ func referencedSourceLogIDValue(raw jsontext.Value) string {
 func referencedSourceType(value jsontext.Value) string {
 	raw := bytes.TrimSpace(value)
 
-	for _, sourceType := range []string{"1", "2", "18", "27", "71"} {
+	for _, sourceType := range []string{webhook.MessageTypeText, webhook.MessageTypePhoto, webhook.MessageTypeFile, webhook.MessageTypeMultiPhoto, "71"} {
 		if bytes.Equal(raw, []byte(sourceType)) || bytes.Equal(raw, []byte(`"`+sourceType+`"`)) {
 			return sourceType
 		}
@@ -241,7 +228,7 @@ func boundedReferencedImageURLs(
 
 	for _, candidate := range images {
 		url := strings.TrimSpace(candidate.URL)
-		if url == "" || len(url) > maxReferencedImageURLBytes || len(urls) >= maxReferencedImages {
+		if url == "" || len(url) > webhook.MaxReferencedImageURLBytes || len(urls) >= maxReferencedImages {
 			truncated = true
 			continue
 		}

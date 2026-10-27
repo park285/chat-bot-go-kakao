@@ -12,12 +12,12 @@ func TestPermanentFailureRowCannotBeClaimedAgain(t *testing.T) {
 
 	pool := newWebhookInboxTestPool(t)
 
-	repository, repositoryErr := webhookinbox.NewRepository(pool)
+	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy)
 	if repositoryErr != nil {
 		t.Fatal(repositoryErr)
 	}
 
-	if err := repository.Admit(t.Context(), durableWebhook("terminal-timeout-test")); err != nil {
+	if err := webhookinbox.AdmitTestMessage(t.Context(), t, repository, durableWebhook("terminal-timeout-test")); err != nil {
 		t.Fatalf("Admit() error = %v", err)
 	}
 
@@ -68,12 +68,12 @@ func TestOutcomeUnknownRequiresManualReviewWithoutRetry(t *testing.T) {
 
 	pool := newWebhookInboxTestPool(t)
 
-	repository, err := webhookinbox.NewRepository(pool)
+	repository, err := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if admitErr := repository.Admit(t.Context(), durableWebhook("draw-unknown")); admitErr != nil {
+	if admitErr := webhookinbox.AdmitTestMessage(t.Context(), t, repository, durableWebhook("draw-unknown")); admitErr != nil {
 		t.Fatal(admitErr)
 	}
 

@@ -8,11 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -282,7 +281,7 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 	infoSvc.logger = infoLogger
 
 	infoSvc.HandleIncoming(t.Context(), &types.IncomingMessage{
-		Type:   image.ImageMessageType,
+		Type:   webhook.MessageTypePhoto,
 		RoomID: captureTestRoomID,
 		UserID: captureTestUserID,
 	})
@@ -299,7 +298,7 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 	debugSvc.logger = debugLogger
 
 	debugSvc.HandleIncoming(t.Context(), &types.IncomingMessage{
-		Type:   image.ImageMessageType,
+		Type:   webhook.MessageTypePhoto,
 		RoomID: captureTestRoomID,
 		UserID: captureTestUserID,
 	})

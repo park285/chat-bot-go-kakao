@@ -44,23 +44,15 @@ func TestApplySharedServerTimeoutEnvConfig(t *testing.T) {
 	}
 }
 
-func TestApplyBotHTTPTransportEnvConfigLoadsH3Settings(t *testing.T) {
+func TestApplyBotH3ServerEnvConfigLoadsH3Settings(t *testing.T) {
 	cfg := &Config{ServerPort: 30001}
 
-	t.Setenv("CHATBOTGO_HTTP_TRANSPORTS", "h3")
 	t.Setenv("CHATBOTGO_H3_ADDR", ":31001")
 	t.Setenv("CHATBOTGO_H3_CERT_FILE", "/run/chatbotgo/certs/chatbotgo-h3.crt")
 	t.Setenv("CHATBOTGO_H3_KEY_FILE", "/run/chatbotgo/certs/chatbotgo-h3.key")
-	t.Setenv("CHATBOTGO_H3_REQUIRE_WEBHOOK", "1")
 	t.Setenv("CHATBOTGO_H3_QLOG_DIR", "/var/log/chatbotgo/qlog")
 
-	if err := applyBotHTTPTransportEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotHTTPTransportEnvConfig() error = %v", err)
-	}
-
-	if got, want := cfg.HTTPTransports, []string{"h3"}; len(got) != len(want) || got[0] != want[0] {
-		t.Fatalf("HTTPTransports = %#v, want %#v", got, want)
-	}
+	applyBotH3ServerEnvConfig(cfg)
 
 	if cfg.H3Addr != ":31001" {
 		t.Fatalf("H3Addr = %q, want %q", cfg.H3Addr, ":31001")
@@ -74,24 +66,8 @@ func TestApplyBotHTTPTransportEnvConfigLoadsH3Settings(t *testing.T) {
 		t.Fatalf("H3KeyFile = %q", cfg.H3KeyFile)
 	}
 
-	if !cfg.H3RequireWebhook {
-		t.Fatal("H3RequireWebhook = false, want true")
-	}
-
 	if cfg.H3QlogDir != "/var/log/chatbotgo/qlog" {
 		t.Fatalf("H3QlogDir = %q", cfg.H3QlogDir)
-	}
-}
-
-func TestApplyBotHTTPTransportEnvConfigDefaultsToH3(t *testing.T) {
-	cfg := &Config{ServerPort: 30001}
-
-	if err := applyBotHTTPTransportEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotHTTPTransportEnvConfig() error = %v", err)
-	}
-
-	if got, want := cfg.HTTPTransports, []string{"h3"}; len(got) != len(want) || got[0] != want[0] {
-		t.Fatalf("HTTPTransports = %#v, want %#v", got, want)
 	}
 }
 
@@ -291,15 +267,13 @@ func TestApplyBotClientTimeoutEnvConfigUsesNewSecondVars(t *testing.T) {
 	cfg := &Config{}
 
 	t.Setenv("IRIS_HTTP_TIMEOUT_SECONDS", "12")
-	t.Setenv("IRIS_HTTP_DIAL_TIMEOUT_SECONDS", "4")
-	t.Setenv("IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS", "8")
 
 	if err := applyBotClientTimeoutEnvConfig(cfg); err != nil {
 		t.Fatalf("applyBotClientTimeoutEnvConfig() error = %v", err)
 	}
 
-	if cfg.IrisClientTimeout != 12*time.Second || cfg.IrisDialTimeout != 4*time.Second || cfg.IrisResponseHeaderTimeout != 8*time.Second {
-		t.Fatalf("iris timeouts = (%v,%v,%v), want (12s,4s,8s)", cfg.IrisClientTimeout, cfg.IrisDialTimeout, cfg.IrisResponseHeaderTimeout)
+	if cfg.IrisClientTimeout != 12*time.Second {
+		t.Fatalf("iris timeout = %v, want 12s", cfg.IrisClientTimeout)
 	}
 }
 
@@ -358,8 +332,7 @@ func TestApplyBotClientTimeoutEnvConfigRejectsInvalidSeconds(t *testing.T) {
 		want  string
 	}{
 		{key: "IRIS_HTTP_TIMEOUT_SECONDS", value: "0", want: "must be > 0 seconds"},
-		{key: "IRIS_HTTP_DIAL_TIMEOUT_SECONDS", value: "-3", want: "must be > 0 seconds"},
-		{key: "IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS", value: "five", want: "invalid int env"},
+		{key: "IRIS_HTTP_TIMEOUT_SECONDS", value: "five", want: "invalid int env"},
 	}
 
 	for _, tc := range tests {
@@ -375,14 +348,14 @@ func TestApplyBotClientTimeoutEnvConfigRejectsInvalidSeconds(t *testing.T) {
 func TestApplyBotClientTimeoutEnvConfigUnsetSecondsUseDefaults(t *testing.T) {
 	cfg := &Config{}
 
-	t.Setenv("IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS", "")
+	t.Setenv("IRIS_HTTP_TIMEOUT_SECONDS", "")
 
 	if err := applyBotClientTimeoutEnvConfig(cfg); err != nil {
 		t.Fatalf("applyBotClientTimeoutEnvConfig() error = %v", err)
 	}
 
-	if cfg.IrisClientTimeout != 10*time.Second || cfg.IrisDialTimeout != 3*time.Second || cfg.IrisResponseHeaderTimeout != 10*time.Second {
-		t.Fatalf("unset timeouts = (%v,%v,%v), want defaults (10s,3s,10s)", cfg.IrisClientTimeout, cfg.IrisDialTimeout, cfg.IrisResponseHeaderTimeout)
+	if cfg.IrisClientTimeout != 10*time.Second {
+		t.Fatalf("unset timeout = %v, want default 10s", cfg.IrisClientTimeout)
 	}
 }
 

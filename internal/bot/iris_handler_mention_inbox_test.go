@@ -3,9 +3,8 @@ package bot
 import (
 	"testing"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
@@ -134,7 +133,7 @@ func TestIrisMessageHandlerObserverRouteStoresDirectImageWithoutPipeline(t *test
 		t.Fatalf("observed.GetSources() error = %v", err)
 	}
 
-	if !found || len(sources) != 1 || sources[0].MediaRef == nil || sources[0].MediaRef.Type != image.ImageMessageType ||
+	if !found || len(sources) != 1 || sources[0].MediaRef == nil || sources[0].MediaRef.Type != webhook.MessageTypePhoto ||
 		sources[0].MediaRef.ChatLogID != rootID {
 		t.Fatalf("observed image = (%#v, %t), want one type 2 capability for chat log %s", sources, found, rootID)
 	}
@@ -160,10 +159,10 @@ func TestIrisMessageHandlerObserverRouteIgnoresInvalidDirectImage(t *testing.T) 
 		attachment string
 	}{
 		{name: "non-image type", msgType: "1", attachment: `{"url":"https://dn.kakaocdn.net/not-image.jpg"}`},
-		{name: "malformed attachment", msgType: image.ImageMessageType, attachment: `{not-json`},
-		{name: "missing media marker", msgType: image.ImageMessageType, attachment: `{"caption":"no image url"}`},
+		{name: "malformed attachment", msgType: webhook.MessageTypePhoto, attachment: `{not-json`},
+		{name: "missing media marker", msgType: webhook.MessageTypePhoto, attachment: `{"caption":"no image url"}`},
 		// Iris는 직접 이미지에 url을 싣지 않는다. marker 없는 url attachment는 관찰하지 않는다.
-		{name: "url without media marker", msgType: image.ImageMessageType, attachment: `{"url":"https://dn.kakaocdn.net/no-marker.jpg"}`},
+		{name: "url without media marker", msgType: webhook.MessageTypePhoto, attachment: `{"url":"https://dn.kakaocdn.net/no-marker.jpg"}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			observed := imageobserved.NewInMemoryStore()

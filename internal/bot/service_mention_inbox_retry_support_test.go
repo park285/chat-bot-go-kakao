@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
@@ -101,7 +101,7 @@ func newWebhookInboxStoreStub(items ...webhookinbox.Item) *webhookInboxStoreStub
 
 func (stub *webhookInboxStoreStub) Admit(context.Context, *webhook.Message) error { return nil }
 
-func (stub *webhookInboxStoreStub) AdmitResult(context.Context, *webhook.Message) (workercontract.AdmissionResult, error) {
+func (stub *webhookInboxStoreStub) AdmitResult(context.Context, *webhook.Message, []byte) (workercontract.AdmissionResult, error) {
 	return workercontract.AdmissionAccepted, nil
 }
 

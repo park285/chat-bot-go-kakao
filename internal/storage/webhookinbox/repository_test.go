@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
@@ -76,11 +76,11 @@ func TestRepositoryAdmissionClaimAndSuccess(t *testing.T) {
 	repo, db := newTestRepository(t)
 	message := &webhook.Message{Msg: testInboxMessage, Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "mid-1"}}
 
-	if err := repo.Admit(t.Context(), message); err != nil {
+	if err := admitTestMessage(t.Context(), t, repo, message); err != nil {
 		t.Fatalf("Admit() error = %v", err)
 	}
 
-	if err := repo.Admit(t.Context(), message); err != nil {
+	if err := admitTestMessage(t.Context(), t, repo, message); err != nil {
 		t.Fatalf("duplicate Admit() error = %v", err)
 	}
 
@@ -113,12 +113,12 @@ func TestRepositoryAdmitResultDistinguishesAcceptedAndDuplicate(t *testing.T) {
 	repo, _ := newTestRepository(t)
 	message := &webhook.Message{Msg: "hello", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "admission-result"}}
 
-	first, err := repo.AdmitResult(t.Context(), message)
+	first, err := repo.AdmitResult(t.Context(), message, testIrisBody(t, message))
 	if err != nil || first != workercontract.AdmissionAccepted {
 		t.Fatalf("first AdmitResult() = %q, %v", first, err)
 	}
 
-	second, err := repo.AdmitResult(t.Context(), message)
+	second, err := repo.AdmitResult(t.Context(), message, testIrisBody(t, message))
 	if err != nil || second != workercontract.AdmissionDuplicate {
 		t.Fatalf("second AdmitResult() = %q, %v", second, err)
 	}
@@ -130,7 +130,7 @@ func TestRepositoryRetryDeadAndLeaseRecovery(t *testing.T) {
 	repo, db := newTestRepository(t)
 
 	for _, id := range []string{"retry", "lease"} {
-		if err := repo.Admit(t.Context(), &webhook.Message{
+		if err := admitTestMessage(t.Context(), t, repo, &webhook.Message{
 			Msg:  id,
 			Room: testInboxRoom,
 			JSON: &webhook.MessageJSON{MessageID: id, ThreadID: &id},
@@ -175,7 +175,7 @@ func TestRepositoryClaimPreservesRoomThreadOrdering(t *testing.T) {
 			Room: testInboxRoom,
 			JSON: &webhook.MessageJSON{MessageID: id, ThreadID: &thread},
 		}
-		if err := repo.Admit(t.Context(), message); err != nil {
+		if err := admitTestMessage(t.Context(), t, repo, message); err != nil {
 			t.Fatalf("Admit(%s) error = %v", id, err)
 		}
 	}
@@ -216,7 +216,7 @@ func TestRepositoryClaimAllowsDifferentThreadsInParallel(t *testing.T) {
 			JSON: &webhook.MessageJSON{MessageID: id, ThreadID: &thread},
 		}
 
-		if err := repo.Admit(t.Context(), message); err != nil {
+		if err := admitTestMessage(t.Context(), t, repo, message); err != nil {
 			t.Fatalf("Admit(%s) error = %v", id, err)
 		}
 	}
@@ -235,7 +235,7 @@ func TestRepositoryBacklogAndStaleTransitions(t *testing.T) {
 	t.Parallel()
 
 	repo, db := newTestRepository(t)
-	if err := repo.Admit(t.Context(), &webhook.Message{Msg: "old", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "old"}}); err != nil {
+	if err := admitTestMessage(t.Context(), t, repo, &webhook.Message{Msg: "old", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "old"}}); err != nil {
 		t.Fatalf("Admit() error = %v", err)
 	}
 
@@ -462,6 +462,12 @@ func TestRepositoryStaleSweepSelectsGlobalOldestAcrossStatuses(t *testing.T) {
 func newTestRepository(t *testing.T, options ...RepositoryOption) (*Repository, *pgxpool.Pool) {
 	t.Helper()
 
+	return newTestRepositoryWithPolicy(t, testInboxPolicy, options...)
+}
+
+func newTestRepositoryWithPolicy(t *testing.T, policy InboxPolicy, options ...RepositoryOption) (*Repository, *pgxpool.Pool) {
+	t.Helper()
+
 	dsn := dbtest.RequireDSN(t)
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
 
@@ -476,7 +482,7 @@ func newTestRepository(t *testing.T, options ...RepositoryOption) (*Repository, 
 
 	t.Cleanup(pool.Close)
 
-	repository, err := NewRepository(pool, options...)
+	repository, err := NewRepository(pool, policy, options...)
 	if err != nil {
 		t.Fatal(err)
 	}

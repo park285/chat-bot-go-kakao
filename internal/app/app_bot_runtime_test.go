@@ -46,7 +46,7 @@ func TestIrisTransportH3PassesTransportToSDK(t *testing.T) {
 	setup := newBuildBotRuntimeTestSetup(t)
 	certFile, _, _ := writeLocalhostTestCert(t)
 
-	setup.cfg.IrisBaseURL = "https://iris.example:31001"
+	setup.cfg.IrisBaseURL = "https://127.0.0.1:31001"
 	setup.cfg.IrisTransport = "h3"
 	setup.cfg.IrisH3CACertFile = certFile
 	setup.cfg.IrisH3ServerName = "iris.example"
@@ -62,10 +62,6 @@ func TestIrisTransportH3PassesTransportToSDK(t *testing.T) {
 	}
 
 	testutil.CloseOnCleanup(t, "clients.IrisClient.Close", clients.IrisClient.Close)
-
-	if clients.IrisClient.InitError() != nil {
-		t.Fatalf("IrisClient.InitError() = %v", clients.IrisClient.InitError())
-	}
 }
 
 func TestNew(t *testing.T) {
@@ -113,7 +109,6 @@ func TestNew(t *testing.T) {
 		cfg.IrisBaseURL = "http://127.0.0.1:1"
 		cfg.IrisBotToken = "stub-token"
 		cfg.IrisWebhookToken = "webhook-token"
-		cfg.HTTPTransports = []string{"h3"}
 		cfg.HTTPReadHeaderTimeout = time.Second
 		cfg.HTTPIdleTimeout = time.Second
 

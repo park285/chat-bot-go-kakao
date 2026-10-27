@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
@@ -218,7 +219,7 @@ func (d *State) BlockReply(ctx context.Context, logger *slog.Logger, meta *types
 	if logger != nil {
 		logger.Error("question_reply_delivery_conflict",
 			slog.String("canonical_message_id", meta.CanonicalMessageID),
-			slog.String("user_id", meta.UserID))
+			slog.String("user_id", privacylog.Ref(meta.UserID)))
 	}
 
 	return true
@@ -237,7 +238,7 @@ func logUsageFailure(logger *slog.Logger, meta *types.MessageContext, err error)
 	if logger != nil {
 		logger.Error("question_usage_record_failed",
 			slog.Any("error", err),
-			slog.String("user_id", meta.UserID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
 			slog.String("canonical_message_id", meta.CanonicalMessageID),
 		)
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 const (
@@ -33,7 +34,7 @@ func assertTargetUserIDRenamedToCanonicalKey(t *testing.T, logs, event string) {
 		t.Fatalf("non-canonical target_user_id key survives in %q; central masking cannot reach it. logs=%s", event, logs)
 	}
 
-	if !strings.Contains(logs, `"user_id":"8691114094424718810"`) {
+	if !strings.Contains(logs, `"user_id":"`+privacylog.Ref("8691114094424718810")+`"`) {
 		t.Fatalf("canonical string user_id attr missing in %q; a JSON number would lose precision above 2^53 and collide with the repo-wide string mapping. logs=%s", event, logs)
 	}
 

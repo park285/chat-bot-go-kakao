@@ -10,6 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 func (c Controller) HandleDesignatedListCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
@@ -125,7 +126,7 @@ func (c Controller) logDesignatedListFailure(meta *types.MessageContext, err err
 
 	c.Deps.Logger.Warn("designated_list_lookup_failed",
 		slog.String("room", meta.RoomID),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 		slog.Any("error", err),
 	)
 }

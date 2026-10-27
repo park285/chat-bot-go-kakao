@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"time"
 
-	lockutil "github.com/park285/shared-go/v2/pkg/lockutil"
 	"github.com/valkey-io/valkey-go"
 
+	lockutil "github.com/kapu/chat-bot-go-kakao/internal/platform/lockutil"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/park285/shared-go/v2/pkg/panicguard"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
 
 func TestWriterGuard_RenewPanic_bb0c9786(t *testing.T) {
@@ -27,7 +29,7 @@ func TestWriterGuard_RenewPanic_bb0c9786(t *testing.T) {
 		panic("renew panic")
 	}
 
-	go panicguard.Run(nil, panicguard.Goroutine, "valkey_writer_guard_renew", func() {
+	go panicguard.Run(nil, goroutinelog.Contract, "valkey_writer_guard_renew", func() {
 		guard.renewLoop(t.Context())
 	})
 

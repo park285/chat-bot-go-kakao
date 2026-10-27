@@ -3,7 +3,7 @@ package irisreply
 import (
 	"fmt"
 
-	"github.com/park285/iris-client-go/v3/iris"
+	"github.com/park285/iris-client-go/v4/iris"
 )
 
 // RequireConfirmation은 확인된 fresh/duplicate만 성공으로 인정한다.

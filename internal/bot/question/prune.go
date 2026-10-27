@@ -11,6 +11,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/panicguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
 
 const (
@@ -40,7 +41,7 @@ func (d *State) StartPruner(logger *slog.Logger, observer PruneSaturationObserve
 	ctx, cancel := context.WithCancel(context.Background()) //nolint:gosec // cancel은 lifecycle.Stop이 소유한다.
 	lifecycle := &Pruner{cancel: cancel, done: make(chan struct{})}
 
-	go panicguard.Run(logger, panicguard.Goroutine, "question_usage_pruner", func() {
+	go panicguard.Run(logger, goroutinelog.Contract, "question_usage_pruner", func() {
 		defer close(lifecycle.done)
 
 		d.runPruneLoop(ctx, interval, logger, observer)

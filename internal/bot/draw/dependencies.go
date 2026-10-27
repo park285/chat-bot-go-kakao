@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/park285/iris-client-go/v4/webhook"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
@@ -41,7 +42,7 @@ func isOpenChat(meta *types.MessageContext) bool {
 	}
 
 	roomType := strings.TrimSpace(meta.RoomType)
-	if roomType != "" && strings.HasPrefix(strings.ToUpper(roomType), "O") {
+	if roomType != "" && strings.HasPrefix(strings.ToUpper(roomType), webhook.OpenChatRoomTypePrefix) {
 		return true
 	}
 

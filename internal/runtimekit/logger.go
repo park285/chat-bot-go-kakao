@@ -16,6 +16,10 @@ type LogRotation struct {
 	Compress   bool
 }
 
+// privacyLogKeys는 shared-go logging이 값을 가리는 ChatBotGo 업무 식별자 키다. 방·스레드 원문은 가리고,
+// user_id는 호출부가 privacylog.Ref 해시로 남겨 상관관계를 유지하므로 여기에 넣지 않는다.
+var privacyLogKeys = []string{"room", "thread_id", "session_thread_id"}
+
 func NewLogger(level slog.Level, format, dir, fileName string, rotation LogRotation) (*slog.Logger, io.Closer, error) {
 	if strings.TrimSpace(dir) == "" {
 		dir = "logs"
@@ -33,7 +37,7 @@ func NewLogger(level slog.Level, format, dir, fileName string, rotation LogRotat
 		MaxBackups: rotation.MaxBackups,
 		MaxAgeDays: rotation.MaxAgeDays,
 		Compress:   rotation.Compress,
-	}, fileName, logging.Options{OTel: true, AsyncStdout: true})
+	}, fileName, logging.Options{OTel: true, AsyncStdout: true, PrivacyKeys: privacyLogKeys})
 	if err != nil {
 		return nil, nil, fmt.Errorf("create logger: %w", err)
 	}

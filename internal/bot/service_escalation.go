@@ -7,6 +7,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 const (
@@ -82,7 +83,7 @@ func (e escalationController) rejectIfMuted(ctx context.Context, meta *types.Mes
 		e.observeFailOpen(escalationStageMutedCheck)
 
 		if e.logger != nil {
-			e.logger.Warn("guard_escalation_check_failed", slog.String("room", meta.RoomID), slog.String("user_id", meta.UserID), slog.Any("error", err))
+			e.logger.Warn("guard_escalation_check_failed", slog.String("room", meta.RoomID), slog.String("user_id", privacylog.Ref(meta.UserID)), slog.Any("error", err))
 		}
 
 		return false
@@ -97,7 +98,7 @@ func (e escalationController) rejectIfMuted(ctx context.Context, meta *types.Mes
 	}
 
 	if e.logger != nil {
-		e.logger.Info("guard_escalation_muted_ignored", slog.String("room", meta.RoomID), slog.String("user_id", meta.UserID))
+		e.logger.Info("guard_escalation_muted_ignored", slog.String("room", meta.RoomID), slog.String("user_id", privacylog.Ref(meta.UserID)))
 	}
 
 	return true
@@ -120,7 +121,7 @@ func (e escalationController) recordViolation(ctx context.Context, meta *types.M
 		e.observeFailOpen(escalationStageRecord)
 
 		if e.logger != nil {
-			e.logger.Warn("guard_escalation_record_failed", slog.String("room", meta.RoomID), slog.String("user_id", meta.UserID), slog.Any("error", err))
+			e.logger.Warn("guard_escalation_record_failed", slog.String("room", meta.RoomID), slog.String("user_id", privacylog.Ref(meta.UserID)), slog.Any("error", err))
 		}
 
 		return
@@ -129,7 +130,7 @@ func (e escalationController) recordViolation(ctx context.Context, meta *types.M
 	if result.Muted && e.logger != nil {
 		e.logger.Warn("guard_escalation_muted",
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", meta.UserID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
 			slog.Duration("mute_duration", result.Duration),
 		)
 	}

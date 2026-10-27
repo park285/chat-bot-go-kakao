@@ -12,9 +12,10 @@ import (
 	"sync"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const (
@@ -71,7 +72,6 @@ type imageReplyMetadata struct {
 	Type            string `json:"type"`
 	Room            string `json:"room"`
 	ThreadID        string `json:"threadId"`
-	ThreadScope     int    `json:"threadScope"`
 	Images          []struct {
 		Index       int    `json:"index"`
 		SHA256Hex   string `json:"sha256Hex"`
@@ -225,11 +225,11 @@ func reissueImageCommand() bottypes.ImageReplyCommand {
 	}
 }
 
-func newReissueImageSender(t *testing.T, serverURL string) *ConfirmedIrisImageReplySender {
+func newReissueImageSender(t *testing.T, server *httptest.Server) *ConfirmedIrisImageReplySender {
 	t.Helper()
 
 	return NewConfirmedIrisImageReplySender(
-		iris.NewAPIClient(serverURL, "", iris.WithTransport("http1")),
+		testutil.NewIrisClient(t, server, ""),
 		slog.New(slog.DiscardHandler),
 	)
 }

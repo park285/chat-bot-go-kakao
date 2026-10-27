@@ -12,7 +12,9 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 type Notifier struct {
@@ -29,7 +31,7 @@ func (n Notifier) Run(
 	var notifierWG sync.WaitGroup
 
 	notifierWG.Go(func() {
-		panicguard.Run(n.Deps.Logger, panicguard.Goroutine, "stream_notifiers", func() {
+		panicguard.Run(n.Deps.Logger, goroutinelog.Contract, "stream_notifiers", func() {
 			n.RunStream(ctx, meta, doneCh)
 		})
 	})
@@ -136,7 +138,7 @@ func (n Notifier) log(meta *types.MessageContext, msgKey, event string) {
 
 	n.Deps.Logger.Debug("stream_notify",
 		slog.String("room", meta.RoomID),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 		slog.String("msg_key", msgKey),
 		slog.String("event", event))
 }

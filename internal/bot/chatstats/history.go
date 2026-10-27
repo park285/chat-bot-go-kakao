@@ -7,9 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 const (
@@ -78,7 +79,7 @@ func (c Controller) logChatStatsTruncationCheckFailure(roomID, targetUserID int6
 	c.Deps.Logger.Warn(
 		"chat_stats_truncation_check_failed",
 		slog.String("room_id", strconv.FormatInt(roomID, 10)),
-		slog.String("user_id", strconv.FormatInt(targetUserID, 10)),
+		slog.String("user_id", privacylog.Ref(strconv.FormatInt(targetUserID, 10))),
 		slog.String("user_id_role", chatStatsUserIDRoleTarget),
 		slog.Any("error", err),
 	)
@@ -147,7 +148,7 @@ func (c Controller) logChatStatsNicknameHistoryFailure(meta *types.MessageContex
 	c.Deps.Logger.Warn(
 		"chat_stats_nickname_history_lookup_failed",
 		slog.String("room", meta.RoomID),
-		slog.String("user_id", userID),
+		slog.String("user_id", privacylog.Ref(userID)),
 		slog.Any("error", err),
 	)
 }
@@ -166,7 +167,7 @@ func (c Controller) logChatStatsMemberLookupFailure(meta *types.MessageContext, 
 	c.Deps.Logger.Warn(
 		"chat_stats_member_lookup_failed",
 		slog.String("room", roomID),
-		slog.String("user_id", strconv.FormatInt(targetUserID, 10)),
+		slog.String("user_id", privacylog.Ref(strconv.FormatInt(targetUserID, 10))),
 		slog.String("user_id_role", chatStatsUserIDRoleTarget),
 		slog.Any("error", err),
 	)

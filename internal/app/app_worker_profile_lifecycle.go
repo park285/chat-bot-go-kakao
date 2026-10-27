@@ -6,6 +6,8 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/panicguard"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
 
 func (a *App) startWorkerProfileChecker(ctx context.Context, checker *workercontract.ProfileFileChecker) {
@@ -17,7 +19,7 @@ func (a *App) startWorkerProfileChecker(ctx context.Context, checker *workercont
 	go func() {
 		defer close(a.workerProfileDone)
 
-		panicguard.Run(a.logger, panicguard.Goroutine, "worker_profile_checker", func() {
+		panicguard.Run(a.logger, goroutinelog.Contract, "worker_profile_checker", func() {
 			checker.Run(checkerCtx)
 		})
 	}()

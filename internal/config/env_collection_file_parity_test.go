@@ -32,7 +32,7 @@ func TestListOrSecretFileMatchesEnvutilListSemanticsFromFile(t *testing.T) {
 		t.Setenv(key, "")
 		t.Setenv(key+"_FILE", path)
 
-		got, err := listOrSecretFile(key, "")
+		got, err := listOrSecretFile(key)
 		if err != nil {
 			t.Fatalf("listOrSecretFile(file %q) error = %v", sample, err)
 		}

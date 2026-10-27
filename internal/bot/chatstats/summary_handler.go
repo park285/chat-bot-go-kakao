@@ -7,12 +7,13 @@ import (
 	"sync"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
@@ -223,7 +224,7 @@ func (c Controller) runChatSummary(ctx context.Context, meta *types.MessageConte
 				slog.Any("error", err),
 				slog.String("operation", operation),
 				slog.String("room", meta.RoomID),
-				slog.String("user_id", scope.UserID),
+				slog.String("user_id", privacylog.Ref(scope.UserID)),
 				slog.String("thread_id", scope.ThreadID),
 			)
 		}

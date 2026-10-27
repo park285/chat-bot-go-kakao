@@ -10,6 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
@@ -113,17 +114,17 @@ func renderQuestionStatusDashboard(ctx context.Context, s *Service, meta *types.
 	var wg sync.WaitGroup
 
 	wg.Go(func() {
-		panicguard.Run(s.logger, panicguard.Goroutine, "question_status_thread", func() {
+		panicguard.Run(s.logger, goroutinelog.Contract, "question_status_thread", func() {
 			status.Thread = threadStatus(lookupCtx, s, meta)
 		})
 	})
 	wg.Go(func() {
-		panicguard.Run(s.logger, panicguard.Goroutine, "question_status_image", func() {
+		panicguard.Run(s.logger, goroutinelog.Contract, "question_status_image", func() {
 			status.Image = imageStatus(lookupCtx, s, meta)
 		})
 	})
 	wg.Go(func() {
-		panicguard.Run(s.logger, panicguard.Goroutine, "question_status_usage", func() {
+		panicguard.Run(s.logger, goroutinelog.Contract, "question_status_usage", func() {
 			status.Usage = s.questionStatus.UsageStatus(lookupCtx, meta)
 		})
 	})

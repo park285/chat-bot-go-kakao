@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 )
 
 type fakeProjectionStore struct {

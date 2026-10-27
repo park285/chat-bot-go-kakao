@@ -60,7 +60,7 @@ func applyTestInboxWorkerProfile(cfg *config.Config, configuredWorkers int) {
 	cfg.InboxClaimBatchSize = 16
 	cfg.InboxRetryBaseDelay = time.Second
 	cfg.InboxMaxAttempts = 6
-	cfg.InboxTerminalRetention = 7 * 24 * time.Hour
+	cfg.InboxTerminalRetention = 8 * 24 * time.Hour
 	cfg.InboxPruneInterval = 5 * time.Minute
 	cfg.InboxPruneBatchSize = 1000
 	cfg.InboxPruneMaxBatches = 10

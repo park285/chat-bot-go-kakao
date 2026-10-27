@@ -14,8 +14,6 @@ import (
 )
 
 const (
-	ImageMessageType        = "2"
-	ReplyMessageType        = "26"
 	MaxImageDownloadSize    = 20 << 20 // 20 MB (Gemini InlineData 상한)
 	MaxReferencedImageCount = workerbudget.MaxReferencedImageCount
 )

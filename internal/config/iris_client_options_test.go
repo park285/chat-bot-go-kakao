@@ -6,7 +6,7 @@ func TestIrisClientOptionsSkipsH3DialGuardForHTTP1LoopbackDiagnostics(t *testing
 	t.Parallel()
 
 	cfg := &Config{
-		IrisTransport: protocolHTTP1,
+		IrisTransport: "http1",
 		IrisBaseURL:   "http://127.0.0.1:3000",
 	}
 

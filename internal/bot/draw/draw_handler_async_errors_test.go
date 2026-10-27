@@ -17,6 +17,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -625,7 +626,7 @@ func TestHandleDrawImage_QueueFullLogsWarn(t *testing.T) {
 	assert.Equal(t, "draw_queue_full", entries[0]["msg"])
 	assert.Equal(t, "WARN", entries[0]["level"])
 	assert.Equal(t, testRoomID, entries[0]["room"])
-	assert.Equal(t, testUserID, entries[0]["user_id"])
+	assert.Equal(t, privacylog.Ref(testUserID), entries[0]["user_id"])
 }
 
 func TestHandleDrawImage_BannedUser(t *testing.T) {

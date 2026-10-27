@@ -263,31 +263,21 @@ func TestSharedSecretInlineEnvRejectedEvenWithValidSecretFile(t *testing.T) {
 	}
 }
 
-func TestSharedSecretInlineEnvWinsOverRejectedFileWhenAccepted(t *testing.T) {
+func TestSharedSecretRejectsInlineEnvWithFile(t *testing.T) {
 	for name, testCase := range sharedSecretEnvCases() {
 		if !testCase.inlineAccepted {
 			continue
 		}
 
 		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
-			target := writeSecretFile(t, dir, "target", "file-value", 0o600)
-			link := filepath.Join(dir, "link")
-
-			if err := os.Symlink(target, link); err != nil {
-				t.Fatalf("symlink: %v", err)
-			}
+			target := writeSecretFile(t, t.TempDir(), "target", "file-value", 0o600)
 
 			t.Setenv(testCase.envKey, "inline-value")
-			t.Setenv(testCase.envKey+"_FILE", link)
+			t.Setenv(testCase.envKey+"_FILE", target)
 
-			cfg := &Config{}
-			if err := testCase.apply(cfg); err != nil {
-				t.Fatalf("%s inline load error = %v", testCase.envKey, err)
-			}
-
-			if got := testCase.valueOf(cfg); got != "inline-value" {
-				t.Fatalf("%s value = %q, want inline env value", testCase.envKey, got)
+			err := testCase.apply(&Config{})
+			if err == nil || !strings.Contains(err.Error(), "are both set") {
+				t.Fatalf("%s inline+file load error = %v, want both-set rejection", testCase.envKey, err)
 			}
 		})
 	}

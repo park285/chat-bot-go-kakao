@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 )
 
 const (
@@ -263,7 +263,7 @@ func admitPartitionMessage(t *testing.T, repo *Repository, id, userID, lane stri
 		},
 	}
 
-	if err := repo.Admit(t.Context(), message); err != nil {
+	if err := admitTestMessage(t.Context(), t, repo, message); err != nil {
 		t.Fatalf("Admit(%s) error = %v", id, err)
 	}
 }

@@ -7,11 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 type rejectingTaskQueue struct {
@@ -71,8 +72,8 @@ func TestEnqueueCommandJobQueueFullLogsWarnAndCountsMetric(t *testing.T) {
 		t.Fatalf("room = %#v, want %q", entry["room"], captureTestRoomID)
 	}
 
-	if entry["user_id"] != captureTestUserID {
-		t.Fatalf("user_id = %#v, want %q", entry["user_id"], captureTestUserID)
+	if entry["user_id"] != privacylog.Ref(captureTestUserID) {
+		t.Fatalf("user_id = %#v, want hashed %q", entry["user_id"], captureTestUserID)
 	}
 
 	if metrics.commandQueueFull != 1 {

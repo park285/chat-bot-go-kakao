@@ -65,7 +65,7 @@ func TestInstructionProfileIntegration(t *testing.T) {
 }
 
 func loadInstructionProfileSmokeConfig() (instructionProfileSmokeConfig, error) {
-	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY", "")
+	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY")
 	if err != nil {
 		return instructionProfileSmokeConfig{}, fmt.Errorf("load OpenAI API key: %w", err)
 	}

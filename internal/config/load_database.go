@@ -9,7 +9,7 @@ import (
 )
 
 func applyDatabaseRuntimeEnvConfig(cfg *Config) error {
-	databaseURL, err := envutil.StringOrSecretFile("DATABASE_URL", "")
+	databaseURL, err := envutil.StringOrSecretFile("DATABASE_URL")
 	if err != nil {
 		return fmt.Errorf("load DATABASE_URL: %w", err)
 	}
@@ -25,7 +25,7 @@ func applyDatabaseRuntimeEnvConfig(cfg *Config) error {
 }
 
 func applyDatabaseMigrationEnvConfig(cfg *Config) error {
-	databaseURL, err := envutil.StringOrSecretFile("DATABASE_MIGRATION_URL", "")
+	databaseURL, err := envutil.StringOrSecretFile("DATABASE_MIGRATION_URL")
 	if err != nil {
 		return fmt.Errorf("load DATABASE_MIGRATION_URL: %w", err)
 	}

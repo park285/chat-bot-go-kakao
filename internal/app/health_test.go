@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
@@ -10,8 +11,12 @@ import (
 
 type boolCloserStub bool
 
-func (s boolCloserStub) Ping(context.Context) bool {
-	return bool(s)
+func (s boolCloserStub) Ping(context.Context) error {
+	if s {
+		return nil
+	}
+
+	return errors.New("iris not ready")
 }
 
 func (s boolCloserStub) Close() error {

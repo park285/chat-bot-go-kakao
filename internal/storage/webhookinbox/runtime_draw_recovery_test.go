@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
@@ -50,10 +50,10 @@ func TestRuntimeDrawRestartPastQueueAge(t *testing.T) {
 func seedDrawRestartScenario(t *testing.T, state string) (*Repository, *pgxpool.Pool, Item) {
 	t.Helper()
 
-	repo, db := newTestRepository(t, WithInboxPolicy(1920*time.Second, 168*time.Hour))
+	repo, db := newTestRepositoryWithPolicy(t, InboxPolicy{Lease: 1920 * time.Second, TerminalRetention: 8 * 24 * time.Hour})
 	message := &webhook.Message{Msg: "draw crash evidence", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "draw-crash"}}
 
-	if err := repo.Admit(t.Context(), message); err != nil {
+	if err := admitTestMessage(t.Context(), t, repo, message); err != nil {
 		t.Fatal(err)
 	}
 
@@ -166,7 +166,7 @@ func TestRuntimeUnknownCanonicalAttemptTotals(t *testing.T) {
 
 		t.Run(name, func(t *testing.T) {
 			repo, db := newTestRepository(t)
-			if err := repo.Admit(t.Context(), &webhook.Message{Msg: "draw", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: name}}); err != nil {
+			if err := admitTestMessage(t.Context(), t, repo, &webhook.Message{Msg: "draw", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: name}}); err != nil {
 				t.Fatal(err)
 			}
 

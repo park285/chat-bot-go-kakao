@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
@@ -52,7 +52,7 @@ func TestConfirmedImageReplyPreHandoffConflictReissuesClientRequestID(t *testing
 
 			command := reissueImageCommand()
 
-			require.NoError(t, newReissueImageSender(t, server.URL).SendImageReply(t.Context(), command))
+			require.NoError(t, newReissueImageSender(t, server).SendImageReply(t.Context(), command))
 			require.Equal(t, testCase.wantIDs, recorder.clientRequestIDs())
 
 			for _, request := range recorder.snapshot() {
@@ -79,7 +79,7 @@ func TestConfirmedImageReplyExhaustedLadderStaysTerminal(t *testing.T) {
 
 	defer server.Close()
 
-	err := newReissueImageSender(t, server.URL).SendImageReply(t.Context(), reissueImageCommand())
+	err := newReissueImageSender(t, server).SendImageReply(t.Context(), reissueImageCommand())
 
 	require.Error(t, err)
 	require.Equal(t, []string{base, base + ":r1", base + ":r2"}, recorder.clientRequestIDs())
@@ -104,7 +104,7 @@ func TestConfirmedImageReplyKeepsNonPreHandoffConflictsTerminal(t *testing.T) {
 			}, nil))
 			defer server.Close()
 
-			err := newReissueImageSender(t, server.URL).SendImageReply(t.Context(), reissueImageCommand())
+			err := newReissueImageSender(t, server).SendImageReply(t.Context(), reissueImageCommand())
 
 			require.Error(t, err)
 			require.Equal(t, []string{base, base + ":r1"}, recorder.clientRequestIDs())
@@ -130,7 +130,7 @@ func TestConfirmedMultipleImagesReplyReissuesBatchClientRequestID(t *testing.T) 
 
 	defer server.Close()
 
-	require.NoError(t, newReissueImageSender(t, server.URL).SendImageReplies(t.Context(), commands))
+	require.NoError(t, newReissueImageSender(t, server).SendImageReplies(t.Context(), commands))
 	require.Equal(t, []string{base, base + ":r1"}, recorder.clientRequestIDs())
 
 	for _, request := range recorder.snapshot() {

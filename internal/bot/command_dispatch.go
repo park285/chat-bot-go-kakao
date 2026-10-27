@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
@@ -19,6 +20,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
@@ -198,7 +200,7 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 const contextIDDirectChatOnlyReply = "이 명령은 1:1 대화에서만 사용할 수 있습니다."
 
 func contextIDCommandReply(meta *types.MessageContext, value string) string {
-	if meta != nil && strings.EqualFold(strings.TrimSpace(meta.RoomType), "DirectChat") {
+	if meta != nil && strings.EqualFold(strings.TrimSpace(meta.RoomType), webhook.RoomTypeDirectChat) {
 		return value
 	}
 
@@ -291,7 +293,7 @@ func (s *Service) observeCommandQueueFull(commandKind string, meta *types.Messag
 	s.logger.Warn("command_queue_full",
 		slog.String("command_kind", commandKind),
 		slog.String("room", meta.RoomID),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 	)
 }
 

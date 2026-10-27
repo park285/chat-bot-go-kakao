@@ -13,6 +13,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 type drawEditPromptSnapshot struct {
@@ -155,7 +156,7 @@ func (s Controller) loadDrawEditBaseImage(ctx context.Context, meta *types.Messa
 	if s.Deps.Logger != nil {
 		s.Deps.Logger.Debug("image_download_attempt",
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", meta.UserID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
 		)
 	}
 
@@ -181,7 +182,7 @@ func (s Controller) loadDrawEditBaseImage(ctx context.Context, meta *types.Messa
 	if s.Deps.Logger != nil {
 		s.Deps.Logger.Debug("image_download_success",
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", meta.UserID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
 			slog.Int("size_bytes", len(result.Data)),
 			slog.String("mime_type", result.MIMEType),
 		)

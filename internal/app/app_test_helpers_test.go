@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
@@ -30,7 +30,7 @@ func newReadyStatusCache() *runtimekit.ReadyStatusCache {
 
 type noopMessageAdmitter struct{}
 
-func (noopMessageAdmitter) AdmitMessage(context.Context, *webhook.Message) error { return nil }
+func (noopMessageAdmitter) AdmitMessage(context.Context, *webhook.Message, []byte) error { return nil }
 
 const (
 	testRoomID                 = "room-1"
@@ -230,19 +230,14 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 	}
 
 	cfg := &config.Config{
-		AdminAuditMaxEntries:      100,
-		AdminAuditRetention:       24 * time.Hour,
-		IrisTransport:             "http1",
-		IrisClientTimeout:         3 * time.Second,
-		IrisDialTimeout:           time.Second,
-		IrisResponseHeaderTimeout: 2 * time.Second,
-		IrisIdleConnTimeout:       90 * time.Second,
-		IrisMaxIdleConns:          10,
-		IrisMaxIdleConnsPerHost:   10,
-		OpenAIAPIKey:              "proxy-key",
-		ChatModel:                 "gpt-test",
-		AITimeout:                 5 * time.Second,
-		AIStreamTimeout:           3 * time.Minute,
+		AdminAuditMaxEntries: 100,
+		AdminAuditRetention:  24 * time.Hour,
+		IrisTransport:        "http1",
+		IrisClientTimeout:    3 * time.Second,
+		OpenAIAPIKey:         "proxy-key",
+		ChatModel:            "gpt-test",
+		AITimeout:            5 * time.Second,
+		AIStreamTimeout:      3 * time.Minute,
 
 		AIDialTimeout:           time.Second,
 		AIResponseHeaderTimeout: 2 * time.Second,
@@ -295,7 +290,7 @@ func newBuildBotRuntimeTestSetup(t *testing.T) buildBotRuntimeTestSetup {
 
 	cfg := newBotHTTPTransportConfig(paths)
 
-	cfg.IrisBaseURL = "http://iris.example"
+	cfg.IrisBaseURL = "http://127.0.0.1:1"
 	cfg.IrisBotToken = testIrisBotToken
 	cfg.IrisWebhookToken = "webhook-token"
 

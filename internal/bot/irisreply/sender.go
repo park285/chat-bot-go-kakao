@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -70,7 +70,7 @@ func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyC
 
 func buildReplyCommandSendOptions(command bottypes.ReplyCommand) image.ReplySendOptions {
 	return image.NewReplySendOptions(command.ClientRequestID, appendMentionSendOption(
-		buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID),
+		buildSendOptions(command.ThreadID, command.ClientRequestID),
 		command.Mention,
 	))
 }

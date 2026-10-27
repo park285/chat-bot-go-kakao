@@ -10,12 +10,13 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type confirmedImageReplyServerState struct {
@@ -97,7 +98,7 @@ func assertConfirmedImageReplyMultipart(t *testing.T, w http.ResponseWriter, r *
 	return assertConfirmedImageReplyImage(t, w, r)
 }
 
-func assertConfirmedImageReplyMetadata(t *testing.T, w http.ResponseWriter, r *http.Request) (iris.ReplyRequest, bool) {
+func assertConfirmedImageReplyMetadata(t *testing.T, w http.ResponseWriter, r *http.Request) (testutil.IrisReplyWire, bool) {
 	t.Helper()
 
 	metadata := r.MultipartForm.Value["metadata"]
@@ -105,23 +106,23 @@ func assertConfirmedImageReplyMetadata(t *testing.T, w http.ResponseWriter, r *h
 		t.Error("missing metadata field")
 		http.Error(w, "missing metadata", http.StatusBadRequest)
 
-		return iris.ReplyRequest{}, false
+		return testutil.IrisReplyWire{}, false
 	}
 
-	var req iris.ReplyRequest
+	var req testutil.IrisReplyWire
 
 	if err := jsonv2.Unmarshal([]byte(metadata[0]), &req); err != nil {
 		t.Errorf("decode metadata: %v", err)
 		http.Error(w, "bad metadata", http.StatusBadRequest)
 
-		return iris.ReplyRequest{}, false
+		return testutil.IrisReplyWire{}, false
 	}
 
 	if req.Type != testReplyTypeImage || req.Room != captureTestRoomID {
 		t.Errorf("unexpected metadata: %+v", req)
 		http.Error(w, "bad metadata", http.StatusBadRequest)
 
-		return iris.ReplyRequest{}, false
+		return testutil.IrisReplyWire{}, false
 	}
 
 	return req, true
@@ -153,8 +154,8 @@ func assertConfirmedImageReplyImage(t *testing.T, w http.ResponseWriter, r *http
 		return false
 	}
 
-	if string(body) != "base64data" {
-		t.Errorf("image body = %q, want %q", string(body), "base64data")
+	if string(body) != testConfirmedImagePNG {
+		t.Errorf("image body = %q, want %q", string(body), testConfirmedImagePNG)
 		http.Error(w, "bad image", http.StatusBadRequest)
 
 		return false
@@ -224,7 +225,7 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 	server, state := newConfirmedImageReplyTestServer(t, requestID, statusFn)
 	defer server.Close()
 
-	client := iris.NewAPIClient(server.URL, "bot-token",
+	client := testutil.NewIrisClient(t, server, "bot-token",
 		iris.WithHTTPClient(server.Client()),
 	)
 	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
@@ -235,7 +236,7 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 	err := sender.SendImageReply(t.Context(), bottypes.ImageReplyCommand{
 		ClientRequestID: testConfirmedImageClientRequestID,
 		RoomID:          captureTestRoomID,
-		ImageData:       []byte("base64data"),
+		ImageData:       []byte(testConfirmedImagePNG),
 	})
 
 	require.NoError(t, err)
@@ -252,3 +253,6 @@ func assertConfirmedImageReplyRequest(t *testing.T, w http.ResponseWriter, r *ht
 
 	return assertConfirmedImageReplyHeaders(t, w, r) && assertConfirmedImageReplyMultipart(t, w, r)
 }
+
+// testConfirmedImagePNG는 SDK가 형식을 판별할 수 있는 PNG magic으로 시작하는 이미지 본문이다.
+const testConfirmedImagePNG = "\x89PNG\r\n\x1a\nconfirmed-image"

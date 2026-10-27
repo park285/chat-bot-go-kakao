@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -72,7 +72,7 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 
 	opts := NewReplySendOptions(
 		command.ClientRequestID,
-		BuildIrisImageSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID, command.MIMEType),
+		BuildIrisImageSendOptions(command.ThreadID, command.ClientRequestID, command.MIMEType),
 	)
 
 	accepted, err := ObserveIrisReplyAdmission(ctx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
@@ -134,7 +134,7 @@ func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, co
 	// SendMultipleImages는 per-image content type override를 거부한다.
 	opts := NewReplySendOptions(
 		batchClientRequestID,
-		BuildIrisSendOptions(first.ThreadID, first.ThreadScope, batchClientRequestID),
+		BuildIrisSendOptions(first.ThreadID, batchClientRequestID),
 	)
 
 	accepted, err := ObserveIrisReplyAdmission(ctx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
@@ -286,15 +286,13 @@ func ReplyStatusDetail(status *iris.ReplyStatusSnapshot) string {
 	return strings.TrimSpace(*status.Detail)
 }
 
-func BuildIrisSendOptions(threadID string, threadScope int, clientRequestID string) []iris.SendOption {
+// BuildIrisSendOptions는 이미지 전송 옵션을 만든다. Iris는 threadId가 있으면 항상 thread 범위로 전달하므로
+// threadScope는 보내지 않는다.
+func BuildIrisSendOptions(threadID, clientRequestID string) []iris.SendOption {
 	var opts []iris.SendOption
 
 	if t := strings.TrimSpace(threadID); t != "" {
 		opts = append(opts, iris.WithThreadID(t))
-
-		if threadScope > 0 {
-			opts = append(opts, iris.WithThreadScope(threadScope))
-		}
 	}
 
 	if c := strings.TrimSpace(clientRequestID); c != "" {
@@ -304,8 +302,8 @@ func BuildIrisSendOptions(threadID string, threadScope int, clientRequestID stri
 	return opts
 }
 
-func BuildIrisImageSendOptions(threadID string, threadScope int, clientRequestID, mimeType string) []iris.SendOption {
-	opts := BuildIrisSendOptions(threadID, threadScope, clientRequestID)
+func BuildIrisImageSendOptions(threadID, clientRequestID, mimeType string) []iris.SendOption {
+	opts := BuildIrisSendOptions(threadID, clientRequestID)
 
 	if normalizedMIMEType := strings.TrimSpace(mimeType); normalizedMIMEType != "" {
 		opts = append(opts, iris.WithImageContentType(normalizedMIMEType))

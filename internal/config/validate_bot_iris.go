@@ -1,9 +1,10 @@
 package config
 
 import (
+	"fmt"
 	"strings"
 
-	"github.com/park285/iris-client-go/v3/iris"
+	"github.com/park285/iris-client-go/v4/iris"
 )
 
 func (c *Config) validateBotIris() []string {
@@ -13,16 +14,7 @@ func (c *Config) validateBotIris() []string {
 	problems = appendRequiredString(problems, c.IrisBotToken, "IRIS_BOT_TOKEN is required")
 
 	problems = appendRequiredIrisBaseEndpoint(problems, c.IrisBaseURL)
-	problems = append(problems, validateIrisTransport(c.IrisTransport, c.IrisBaseURL)...)
-
-	problems = appendMinInt(problems, c.IrisMaxIdleConns, 1, "IRIS_MAX_IDLE_CONNS must be >= 1")
-
-	problems = appendMinInt(problems, c.IrisMaxIdleConnsPerHost, 1, "IRIS_MAX_IDLE_CONNS_PER_HOST must be >= 1")
-	if c.IrisMaxIdleConnsPerHost > c.IrisMaxIdleConns {
-		problems = append(problems, "IRIS_MAX_IDLE_CONNS_PER_HOST must be <= IRIS_MAX_IDLE_CONNS")
-	}
-
-	problems = appendPositiveDuration(problems, int64(c.IrisIdleConnTimeout), "IRIS_IDLE_CONN_TIMEOUT must be > 0")
+	problems = append(problems, validateIrisTransport(c.IrisTransport)...)
 
 	return problems
 }
@@ -40,4 +32,14 @@ func appendRequiredIrisBaseEndpoint(problems []string, raw string) []string {
 	}
 
 	return problems
+}
+
+// validateIrisTransport는 IRIS_TRANSPORT를 SDK 정본 어휘(h3·http1)로만 받는다. URL scheme과 http1 loopback 제한은
+// iris.NewClient가 생성 시 거절하므로 config가 다시 구현하지 않는다.
+func validateIrisTransport(rawTransport string) []string {
+	if _, err := iris.ParseTransport(rawTransport); err != nil {
+		return []string{fmt.Sprintf("unsupported IRIS_TRANSPORT: %s", rawTransport)}
+	}
+
+	return nil
 }

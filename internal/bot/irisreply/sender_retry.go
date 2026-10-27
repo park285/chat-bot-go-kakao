@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/park285/shared-go/v2/pkg/retry"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"

@@ -14,6 +14,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
@@ -176,7 +177,7 @@ func logStructuredOutputFallback(
 
 	logAttrs := append([]slog.Attr{
 		slog.String("room", meta.RoomID),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 	}, attrs...)
 
 	logger.LogAttrs(ctx, slog.LevelWarn, structuredOutputFallbackEvent, logAttrs...)

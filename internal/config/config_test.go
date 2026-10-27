@@ -72,49 +72,44 @@ func loadAdminEnvValues() map[string]string {
 
 func loadRuntimeEnvValues() map[string]string {
 	return map[string]string{
-		"IRIS_BASE_URL":                         "https://iris.example",
-		"IRIS_TRANSPORT":                        "h3",
-		"CHATBOTGO_H3_CERT_FILE":                "/run/chatbotgo/certs/chatbotgo-h3.crt",
-		"CHATBOTGO_H3_KEY_FILE":                 "/run/chatbotgo/certs/chatbotgo-h3.key",
-		"IRIS_WEBHOOK_TOKEN":                    testIrisWebhookFixture,
-		"IRIS_BOT_TOKEN":                        testIrisBotFixture,
-		"IRIS_MAX_IDLE_CONNS":                   "30",
-		"IRIS_MAX_IDLE_CONNS_PER_HOST":          "12",
-		"IRIS_HTTP_TIMEOUT_SECONDS":             "11",
-		"IRIS_HTTP_DIAL_TIMEOUT_SECONDS":        "4",
-		"IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS": "6",
-		"IRIS_IDLE_CONN_TIMEOUT":                "75s",
-		"IMAGE_QUOTA_DAILY":                     "9",
-		"IMAGE_QUOTA_EXEMPT_ROOM_IDS":           "room-1,room-2",
-		"IMAGE_QUOTA_EXEMPT_USER_IDS":           "user-1,user-2",
-		"STACK_WORKER_PROFILE_FILE":             filepath.Join("testdata", "stack-worker-profile.json"),
-		testOpenAIKeySetting:                    testOpenAIAPIKey,
-		"CHAT_MODEL":                            DefaultChatModel,
-		"AI_MAX_IDLE_CONNS":                     "40",
-		"AI_MAX_IDLE_CONNS_PER_HOST":            "18",
-		"AI_STREAM_TIMEOUT":                     "4m",
-		"IMAGE_VISION_TIMEOUT":                  "35s",
-		"IMAGE_VISION_MIN_BUDGET":               "25s",
-		"AI_DIAL_TIMEOUT":                       "4s",
-		"AI_RESPONSE_HEADER_TIMEOUT":            "6s",
-		"AI_IDLE_CONN_TIMEOUT":                  "95s",
-		"STREAM_NOTIFY_FIRST_DELAY":             "12s",
-		"STREAM_NOTIFY_SECOND_DELAY":            "45s",
-		"AI_BREAKER_ENABLED":                    testBoolTrue,
-		"AI_BREAKER_INTERVAL":                   "45s",
-		"AI_BREAKER_OPEN_TIMEOUT":               "25s",
-		"AI_BREAKER_FAILURE_COUNT":              "7",
-		"AI_BREAKER_HALF_OPEN_MAX_REQUESTS":     "2",
-		"VALKEY_URL":                            "redis://127.0.0.1:6379/1",
-		"VALKEY_DISABLE_CACHE":                  "false",
-		"SESSION_TTL":                           "2h",
-		"SESSION_MAX_COUNT":                     "40",
-		"SESSION_MAX_PINNED":                    "8",
-		"SESSION_MAX_LIST_SIZE":                 "15",
-		"SESSION_INDEX_PRUNE_INTERVAL":          "30m",
-		"SESSION_TEMPERATURE_MIN":               "0.1",
-		"SESSION_TEMPERATURE_MAX":               "1.2",
-		"DATABASE_URL":                          testPostgresURL,
+		"IRIS_BASE_URL":                     "https://iris.example",
+		"IRIS_TRANSPORT":                    "h3",
+		"CHATBOTGO_H3_CERT_FILE":            "/run/chatbotgo/certs/chatbotgo-h3.crt",
+		"CHATBOTGO_H3_KEY_FILE":             "/run/chatbotgo/certs/chatbotgo-h3.key",
+		"IRIS_WEBHOOK_TOKEN":                testIrisWebhookFixture,
+		"IRIS_BOT_TOKEN":                    testIrisBotFixture,
+		"IRIS_HTTP_TIMEOUT_SECONDS":         "11",
+		"IMAGE_QUOTA_DAILY":                 "9",
+		"IMAGE_QUOTA_EXEMPT_ROOM_IDS":       "room-1,room-2",
+		"IMAGE_QUOTA_EXEMPT_USER_IDS":       "user-1,user-2",
+		"STACK_WORKER_PROFILE_FILE":         filepath.Join("testdata", "stack-worker-profile.json"),
+		testOpenAIKeySetting:                testOpenAIAPIKey,
+		"CHAT_MODEL":                        DefaultChatModel,
+		"AI_MAX_IDLE_CONNS":                 "40",
+		"AI_MAX_IDLE_CONNS_PER_HOST":        "18",
+		"AI_STREAM_TIMEOUT":                 "4m",
+		"IMAGE_VISION_TIMEOUT":              "35s",
+		"IMAGE_VISION_MIN_BUDGET":           "25s",
+		"AI_DIAL_TIMEOUT":                   "4s",
+		"AI_RESPONSE_HEADER_TIMEOUT":        "6s",
+		"AI_IDLE_CONN_TIMEOUT":              "95s",
+		"STREAM_NOTIFY_FIRST_DELAY":         "12s",
+		"STREAM_NOTIFY_SECOND_DELAY":        "45s",
+		"AI_BREAKER_ENABLED":                testBoolTrue,
+		"AI_BREAKER_INTERVAL":               "45s",
+		"AI_BREAKER_OPEN_TIMEOUT":           "25s",
+		"AI_BREAKER_FAILURE_COUNT":          "7",
+		"AI_BREAKER_HALF_OPEN_MAX_REQUESTS": "2",
+		"VALKEY_URL":                        "redis://127.0.0.1:6379/1",
+		"VALKEY_DISABLE_CACHE":              "false",
+		"SESSION_TTL":                       "2h",
+		"SESSION_MAX_COUNT":                 "40",
+		"SESSION_MAX_PINNED":                "8",
+		"SESSION_MAX_LIST_SIZE":             "15",
+		"SESSION_INDEX_PRUNE_INTERVAL":      "30m",
+		"SESSION_TEMPERATURE_MIN":           "0.1",
+		"SESSION_TEMPERATURE_MAX":           "1.2",
+		"DATABASE_URL":                      testPostgresURL,
 	}
 }
 
@@ -362,12 +357,8 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("IrisBaseURL = %q", cfg.IrisBaseURL)
 	}
 
-	if cfg.IrisMaxIdleConns != 30 || cfg.IrisMaxIdleConnsPerHost != 12 || cfg.IrisIdleConnTimeout != 75*time.Second {
-		t.Fatalf("iris pool = (%d,%d,%v), want (30,12,75s)", cfg.IrisMaxIdleConns, cfg.IrisMaxIdleConnsPerHost, cfg.IrisIdleConnTimeout)
-	}
-
-	if cfg.IrisClientTimeout != 11*time.Second || cfg.IrisDialTimeout != 4*time.Second || cfg.IrisResponseHeaderTimeout != 6*time.Second {
-		t.Fatalf("iris timeouts = (%v,%v,%v), want (11s,4s,6s)", cfg.IrisClientTimeout, cfg.IrisDialTimeout, cfg.IrisResponseHeaderTimeout)
+	if cfg.IrisClientTimeout != 11*time.Second {
+		t.Fatalf("iris timeout = %v, want 11s", cfg.IrisClientTimeout)
 	}
 
 	if cfg.ImageQuotaDaily != 9 {
@@ -666,7 +657,6 @@ func applyInvalidSharedValidationFields(cfg *Config) {
 }
 
 func applyInvalidBotValidationFields(cfg *Config) {
-	cfg.IrisMaxIdleConnsPerHost = 11
 	cfg.AIBreakerHalfOpenMax = 0
 	cfg.WebhookMaxBodyBytes = 0
 	cfg.AIIdleConnTimeout = 0
@@ -689,15 +679,11 @@ func applyValidObservabilityRuntimeConfig(cfg *Config) {
 func applyValidIrisRuntimeConfig(cfg *Config) {
 	cfg.IrisBaseURL = "https://iris.example"
 	cfg.IrisTransport = "h3"
-	cfg.HTTPTransports = []string{"h3"}
 	cfg.H3Addr = ":31001"
 	cfg.H3CertFile = "/run/chatbotgo/certs/chatbotgo-h3.crt"
 	cfg.H3KeyFile = "/run/chatbotgo/certs/chatbotgo-h3.key"
 	cfg.IrisWebhookToken = testIrisWebhookFixture
 	cfg.IrisBotToken = testIrisBotFixture
-	cfg.IrisMaxIdleConns = 10
-	cfg.IrisMaxIdleConnsPerHost = 10
-	cfg.IrisIdleConnTimeout = 90 * time.Second
 	cfg.WorkerProfile = &BotWorkerProfile{}
 	cfg.ImageQuotaDaily = 0
 	cfg.ImageQuotaExemptRoomIDs = []string{"room-1"}

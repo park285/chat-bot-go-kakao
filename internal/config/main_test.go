@@ -35,7 +35,6 @@ func failClosedEnvKeys() []struct {
 		{key: envNicknameHistoryDisplayLimits},
 		{key: "IMAGE_QUOTA_EXEMPT_ROOM_IDS"},
 		{key: "IMAGE_QUOTA_EXEMPT_USER_IDS"},
-		{key: "CHATBOTGO_HTTP_TRANSPORTS"},
 		{key: "MENTION_INBOX_DISABLED_ROOM_IDS"},
 		{key: "MENTION_INBOX_DISABLED_USER_IDS"},
 	}

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 )
 
 func TestRepositoryRecoverExpiredClaimsDeadLettersExhaustedAttempts(t *testing.T) {
@@ -14,7 +14,7 @@ func TestRepositoryRecoverExpiredClaimsDeadLettersExhaustedAttempts(t *testing.T
 	repo, db := newTestRepository(t)
 
 	for _, id := range []string{"exhausted", "fresh"} {
-		if err := repo.Admit(t.Context(), &webhook.Message{
+		if err := admitTestMessage(t.Context(), t, repo, &webhook.Message{
 			Msg:  id,
 			Room: testInboxRoom,
 			JSON: &webhook.MessageJSON{MessageID: id, ThreadID: &id},
@@ -71,7 +71,7 @@ func TestRepositoryClaimIsolatesUndecodableRow(t *testing.T) {
 		{id: "bad-2", thread: &badThread},
 		{id: "good-1", thread: &goodThread},
 	} {
-		if err := repo.Admit(t.Context(), &webhook.Message{
+		if err := admitTestMessage(t.Context(), t, repo, &webhook.Message{
 			Msg:  admit.id,
 			Room: testInboxRoom,
 			JSON: &webhook.MessageJSON{MessageID: admit.id, ThreadID: admit.thread},

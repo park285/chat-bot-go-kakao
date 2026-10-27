@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
@@ -29,10 +29,13 @@ func buildAdminRuntime(in *botBuildInput, irisClient *iris.APIClient) *adminchat
 		Authorizer: adminAuthorizer,
 		Runtime:    admin.BuildRuntimeSummary(in.Cfg, in.Metrics),
 		DependencyStatus: func(checkCtx context.Context) (admin.DependencyStatus, []string) {
-			irisReady := func(ctx context.Context) bool {
-				return irisClient != nil && irisClient.Ping(ctx)
+			var pinger irisPinger
+
+			if irisClient != nil {
+				pinger = irisClient
 			}
-			status := evaluateBotDependencyStatusWithIrisReady(checkCtx, in.ValkeyClient, in.MetadataPool, irisReady, in.QuotaPool)
+
+			status := evaluateBotDependencyStatusWithIrisReady(checkCtx, in.ValkeyClient, in.MetadataPool, irisReadyProbe(pinger, in.Logger), in.QuotaPool)
 
 			return status.Deps, status.Problems
 		},

@@ -4,8 +4,9 @@ import (
 	"context"
 	"testing"
 
+	"github.com/park285/iris-client-go/v4/webhook"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -84,7 +85,7 @@ func (f *unresolvedReplyFixture) run(t *testing.T) {
 		UserID:      "reply-routing-user",
 		ThreadID:    "reply-routing-thread",
 		ThreadScope: 3,
-		Type:        image.ReplyMessageType,
+		Type:        webhook.MessageTypeReply,
 	})
 
 	closeRoutingService(t, f.svc)
@@ -166,7 +167,7 @@ func (f *resolvedReplyFixture) run(t *testing.T) {
 		UserID:             "resolved-reply-user",
 		ThreadID:           "resolved-reply-thread",
 		ThreadScope:        3,
-		Type:               image.ReplyMessageType,
+		Type:               webhook.MessageTypeReply,
 		Attachment:         `{"src_type":"71","src_images":[{"url":"https://dn-m.talk.kakao.com/replied-source.jpg"}]}`,
 		CanonicalMessageID: "message:resolved-reply-draw",
 	})

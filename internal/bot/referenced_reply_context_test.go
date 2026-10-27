@@ -5,7 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/park285/iris-client-go/v4/webhook"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -55,23 +56,7 @@ func TestReferencedSourceLogIDValue(t *testing.T) {
 
 // TestParseReferencedReplyContextRejectsRetiredAliases는 Iris가 내보내지 않는 대체 이름(srcType·src_logId·srcMessage)이
 // 조용히 무시되거나 canonical 값 대신 선택되지 않고, 참조 wire 전체가 디코드 거절되는지 고정한다.
-func TestParseReferencedReplyContextRejectsRetiredAliases(t *testing.T) {
-	t.Parallel()
-
-	for _, attachment := range []string{
-		`{"srcType":"1","srcLogId":"source-2","srcMessage":" quoted text "}`,
-		`{"src_type":"1","src_logId":"source-1","src_message":"quoted"}`,
-		`{"src_type":"1","srcLogId":"source-1","src_message":"quoted","srcMessage":null}`,
-		`{"src_type":"2","srcType":"2","src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
-	} {
-		got := parseReferencedReplyContext(&types.IncomingMessage{Type: image.ReplyMessageType, Attachment: attachment})
-		if !got.Applicable || got.SourceType != "" || got.SourceLogID != "" || got.SourceText != "" || len(got.ImageURLs) != 0 || got.VisualDeclared {
-			t.Fatalf("parseReferencedReplyContext(%s) = %#v, want rejected wire without source fields", attachment, got)
-		}
-	}
-}
-
-// srcLogId가 없는 type 2는 원문만 남기고 이미지 사용 불가로 처리한다.
+// Type 2에 srcLogId가 없으면 원문만 남기고 이미지 사용 불가로 처리한다.
 func TestParseReferencedReplyContextType2UnavailableWithoutMarker(t *testing.T) {
 	t.Parallel()
 
@@ -83,7 +68,7 @@ func TestParseReferencedReplyContextType2UnavailableWithoutMarker(t *testing.T) 
 		t.Run(attachment, func(t *testing.T) {
 			t.Parallel()
 
-			got := parseReferencedReplyContext(&types.IncomingMessage{Type: image.ReplyMessageType, Attachment: attachment})
+			got := parseReferencedReplyContext(&types.IncomingMessage{Type: webhook.MessageTypeReply, Attachment: attachment})
 			if got.SourceType != "2" || got.SourceText != "답장 원문" || !got.VisualDeclared || !got.Truncated ||
 				len(got.ImageURLs) != 0 || len(got.ImageSources) != 0 {
 				t.Fatalf("type 2 unavailable context = %#v", got)
@@ -105,7 +90,7 @@ func TestParseReferencedReplyContextType2CanonicalMedia(t *testing.T) {
 		SourceGenerationID: &generation,
 		RawSourceLogID:     &rawSourceLogID,
 		SourceLogID:        &sourceLogID,
-		Type:               image.ReplyMessageType,
+		Type:               webhook.MessageTypeReply,
 		Attachment:         `{"src_type":"2","srcLogId":"303","src_message":"답장 원문","src_media":{"version":1,"type":"2","count":1,"items":[{"index":0}]}}`,
 	}
 
@@ -146,7 +131,7 @@ func TestParseReferencedReplyContextType71CanonicalImages(t *testing.T) {
 			t.Parallel()
 
 			got := parseReferencedReplyContext(&types.IncomingMessage{
-				Type:       image.ReplyMessageType,
+				Type:       webhook.MessageTypeReply,
 				Attachment: tt.attachment,
 			})
 
@@ -174,7 +159,7 @@ func TestParseReferencedReplyContextType27GeneralAndOpen(t *testing.T) {
 		{
 			name: "general explicit reply",
 			message: &types.IncomingMessage{
-				Type: image.ReplyMessageType, Attachment: canonicalType27Attachment,
+				Type: webhook.MessageTypeReply, Attachment: canonicalType27Attachment,
 			},
 			explicit: true,
 		},
@@ -217,7 +202,7 @@ func TestParseReferencedReplyContextBoundsAndDeduplicatesImages(t *testing.T) {
 
 	for _, sourceType := range []string{"27", "71"} {
 		attachment := `{"src_type":"` + sourceType + `","src_images":[` + strings.Join(append(images, images[0]), ",") + `]}`
-		got := parseReferencedReplyContext(&types.IncomingMessage{Type: image.ReplyMessageType, Attachment: attachment})
+		got := parseReferencedReplyContext(&types.IncomingMessage{Type: webhook.MessageTypeReply, Attachment: attachment})
 
 		if len(got.ImageURLs) != 0 || !got.Truncated {
 			t.Fatalf("source type %s partial context = %#v, want fail-closed empty images", sourceType, got)
@@ -271,7 +256,7 @@ func assertCanonicalReferenceGrounding(
 		Text:       "!질문 동일조건으로 비교",
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
-		Type:       image.ReplyMessageType,
+		Type:       webhook.MessageTypeReply,
 		Attachment: attachment,
 	}
 
@@ -358,7 +343,7 @@ func TestServiceGroundsType71ThumbnailOnly(t *testing.T) {
 		Text:       askCompareCommand,
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
-		Type:       image.ReplyMessageType,
+		Type:       webhook.MessageTypeReply,
 		Attachment: canonicalType71ThumbnailOnlyAttachment,
 	})
 
@@ -379,7 +364,7 @@ func TestServiceFailsClosedWhenType27HasNoUsableImages(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
-		Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID, Type: image.ReplyMessageType,
+		Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID, Type: webhook.MessageTypeReply,
 		Attachment: `{"src_type":"27","src_message":"비교 대상","src_images":[],"src_images_truncated":false}`,
 	})
 
@@ -398,7 +383,7 @@ func TestServiceFailsClosedWhenType2SourceIDUnavailable(t *testing.T) {
 		Text:       askCompareCommand,
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
-		Type:       image.ReplyMessageType,
+		Type:       webhook.MessageTypeReply,
 		Attachment: `{"src_type":"2","src_message":"비교 대상","src_images":[],"src_images_truncated":true}`,
 	})
 
@@ -417,7 +402,7 @@ func TestServiceFailsClosedWhenType71CanonicalImagesUnavailable(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
 		Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
-		Type: image.ReplyMessageType, Attachment: attachment,
+		Type: webhook.MessageTypeReply, Attachment: attachment,
 	})
 
 	if generator.calls != 0 {
@@ -449,7 +434,7 @@ func TestServiceFailsClosedWhenMalformedReferencedMediaAttachment(t *testing.T) 
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
 			svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
 				Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
-				Type: image.ReplyMessageType, Attachment: tt.attachment,
+				Type: webhook.MessageTypeReply, Attachment: tt.attachment,
 			})
 
 			if generator.calls != 0 {

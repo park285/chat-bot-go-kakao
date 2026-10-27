@@ -8,14 +8,16 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/panicguard"
 
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 var errWorkerPoolClosePanic = errors.New("worker pool close panicked")
@@ -66,7 +68,7 @@ func (s *Service) CloseContext(ctx context.Context) error {
 	}
 
 	for _, target := range targets {
-		go panicguard.Run(logger, panicguard.Goroutine, "worker_pool_close", func() {
+		go panicguard.Run(logger, goroutinelog.Contract, "worker_pool_close", func() {
 			closeErr := errWorkerPoolClosePanic
 
 			defer func() { result <- closeErr }()
@@ -203,7 +205,7 @@ func isPlainImageMessage(msg *types.IncomingMessage, parsed parse.ParsedCommand)
 		return false
 	}
 
-	return strings.TrimSpace(msg.Type) == image.ImageMessageType
+	return strings.TrimSpace(msg.Type) == webhook.MessageTypePhoto
 }
 
 func logIncomingMessage(logger *slog.Logger, msg *types.IncomingMessage, meta *types.MessageContext, parsed parse.ParsedCommand) {
@@ -216,7 +218,7 @@ func logIncomingMessage(logger *slog.Logger, msg *types.IncomingMessage, meta *t
 		slog.String("thread_id", meta.ThreadID),
 		slog.String("session_thread_id", meta.SessionThreadKey()),
 		slog.Int("thread_scope", meta.ThreadScope),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 		slog.Bool("command_accepted", parsed.Accepted),
 		slog.String("command_kind", string(parsed.Kind)),
 		slog.Bool("question_received", parsed.Kind == parse.CommandAsk),
@@ -350,7 +352,7 @@ func reportSessionResolution(ctx context.Context, s *Service, meta *types.Messag
 			s.logger.Warn("resolve_active_session_failed",
 				slog.Any("error", err),
 				slog.String("room", meta.RoomID),
-				slog.String("user_id", meta.UserID),
+				slog.String("user_id", privacylog.Ref(meta.UserID)),
 			)
 		}
 

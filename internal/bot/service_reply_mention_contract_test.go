@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
@@ -19,6 +19,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 // plaintextMarkdownTestReplier는 평문 렌더 뒤 Iris 텍스트로 보내는 운영 경로를 재현한다.
@@ -55,7 +56,7 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 		t.Run(nickname, func(t *testing.T) {
 			t.Parallel()
 
-			var got iris.ReplyRequest
+			var got testutil.IrisReplyWire
 
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if err := jsonv2.UnmarshalRead(r.Body, &got); err != nil {
@@ -80,7 +81,7 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 			}))
 			t.Cleanup(server.Close)
 
-			sender := irisreply.NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
+			sender := irisreply.NewSender(testutil.NewIrisClient(t, server, ""))
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
 				MarkdownReplier: plaintextMarkdownTestReplier{sender: sender},
 			})
@@ -102,7 +103,6 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 			require.Equal(t, "@"+nickname+"\n\n"+plaintext.RenderPlain("**답변 본문**"), got.Data)
 			require.Equal(t, new(staged.ClientRequestID), got.ClientRequestID)
 			require.Equal(t, new(staged.ThreadID), got.ThreadID)
-			require.Equal(t, new(staged.ThreadScope), got.ThreadScope)
 			require.Equal(t, int64(12345), got.Mentions[0].UserID)
 			require.Equal(t, nickname, got.Mentions[0].Nickname)
 		})
@@ -122,7 +122,7 @@ func TestStagedAnswerFailureLogsHTTPMetadataWithoutResponseBody(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	sender := irisreply.NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
+	sender := irisreply.NewSender(testutil.NewIrisClient(t, server, ""))
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
 		MarkdownReplier: plaintextMarkdownTestReplier{sender: sender},
 	})

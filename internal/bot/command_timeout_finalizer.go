@@ -7,6 +7,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
@@ -49,7 +50,7 @@ func commandInboxOutcome(
 		service.logger.Warn("command_timeout_finalized",
 			slog.String("command_kind", commandKind),
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", meta.UserID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
 		)
 	}
 

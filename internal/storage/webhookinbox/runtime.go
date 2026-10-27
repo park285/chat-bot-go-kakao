@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/panicguard"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
@@ -17,6 +17,7 @@ import (
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
 
 var errMaintenanceDeadline = errors.New("webhook inbox maintenance deadline exceeded")
@@ -110,7 +111,7 @@ func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg 
 
 	go runtime.workerSampler.Run(runCtx)
 
-	go panicguard.Run(cfg.Logger, panicguard.Goroutine, "webhook_inbox_consumer", func() {
+	go panicguard.Run(cfg.Logger, goroutinelog.Contract, "webhook_inbox_consumer", func() {
 		runtime.consume(runCtx)
 	})
 
@@ -118,12 +119,12 @@ func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg 
 }
 
 // AdmitMessage는 inbox commit 성공 여부를 Iris HTTP 응답에 직접 연결한다.
-func (r *Runtime) AdmitMessage(ctx context.Context, message *webhook.Message) error {
+func (r *Runtime) AdmitMessage(ctx context.Context, message *webhook.Message, body []byte) error {
 	if r == nil || r.store == nil {
 		return errors.New("webhook inbox runtime unavailable")
 	}
 
-	result, err := r.store.AdmitResult(ctx, message)
+	result, err := r.store.AdmitResult(ctx, message, body)
 	switch result {
 	case workercontract.AdmissionAccepted, workercontract.AdmissionDuplicate:
 		if err != nil {

@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 const (
@@ -43,7 +44,7 @@ func (c Controller) HandleAdminCommand(ctx context.Context, meta *types.MessageC
 	message, err := c.executeAdminCommand(ctx, principal, command)
 	if err != nil {
 		if c.logger != nil {
-			c.logger.Warn("admin_chat_command_failed", slog.Any("error", err), slog.String("action", string(command.Action)), slog.String("room", meta.RoomID), slog.String("user_id", meta.UserID))
+			c.logger.Warn("admin_chat_command_failed", slog.Any("error", err), slog.String("action", string(command.Action)), slog.String("room", meta.RoomID), slog.String("user_id", privacylog.Ref(meta.UserID)))
 		}
 
 		c.sendReplyWithPolicy(ctx, meta, err.Error(), types.ReplyPolicy{FailureLog: "send_admin_failure_message_failed"})

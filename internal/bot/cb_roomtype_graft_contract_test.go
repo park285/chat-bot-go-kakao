@@ -3,7 +3,7 @@ package bot
 import (
 	"testing"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 )
 
 const graftContractChatLogID = "3796822474849894401"

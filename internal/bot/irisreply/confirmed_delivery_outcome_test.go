@@ -8,10 +8,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/require"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestConfirmedReplyMethodsReportIrisAdmissionOutcome(t *testing.T) {
@@ -51,7 +52,7 @@ func TestConfirmedReplyMethodsReportIrisAdmissionOutcome(t *testing.T) {
 			server, requests := newDeliveryOutcomeServer(t, testCase.statusCode, testCase.duplicate, testCase.errorCode)
 			defer server.Close()
 
-			sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
+			sender := NewSender(testutil.NewIrisClient(t, server, ""))
 			outcome, err := sendConfirmedReply(t, sender)
 
 			require.NoError(t, err)
@@ -110,7 +111,7 @@ func TestConfirmedReplyRecognizesOnlyValidatedClientRequestIDConflictCodes(t *te
 			server, requests := newDeliveryOutcomeServer(t, testCase.statusCode, nil, testCase.code)
 			defer server.Close()
 
-			sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
+			sender := NewSender(testutil.NewIrisClient(t, server, ""))
 
 			sender.retry.maxAttempts = testCase.retryAttempts
 			sender.retry.baseDelay = 0

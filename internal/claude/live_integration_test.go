@@ -26,7 +26,7 @@ func TestClaudeLiveSmoke(t *testing.T) {
 func newLiveClient(t *testing.T) (*Client, string) {
 	t.Helper()
 
-	apiKey, err := envutil.StringOrSecretFile("ANTHROPIC_API_KEY", "")
+	apiKey, err := envutil.StringOrSecretFile("ANTHROPIC_API_KEY")
 	if err != nil {
 		t.Fatalf("load ANTHROPIC_API_KEY: %v", err)
 	}

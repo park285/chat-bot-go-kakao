@@ -99,6 +99,7 @@ func TestRepositoryCanceledTransitionRollsBackAndReusesConnection(t *testing.T) 
 
 	pool, err := pgxdb.OpenPoolDSN(t.Context(), db.Config().ConnString(), pgxdb.Options{
 		Pool: pgxdb.PoolConfig{MaxConns: 1},
+		Ping: pgxdb.PingConfig{PingTimeout: 5 * time.Second},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +107,7 @@ func TestRepositoryCanceledTransitionRollsBackAndReusesConnection(t *testing.T) 
 
 	t.Cleanup(pool.Close)
 
-	repo, err := NewRepository(pool)
+	repo, err := NewRepository(pool, testInboxPolicy)
 	if err != nil {
 		t.Fatal(err)
 	}

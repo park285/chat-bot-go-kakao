@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/iris"
+	"github.com/park285/iris-client-go/v4/iris"
+	"github.com/park285/iris-client-go/v4/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
@@ -304,7 +304,7 @@ func TestIgnoredAndObservationOnlyMessagesSkipThreadPreferenceRead(t *testing.T)
 		msg  *types.IncomingMessage
 	}{
 		{name: "ordinary ignored text", msg: &types.IncomingMessage{Text: "ordinary text", RoomID: captureTestRoomID, UserID: captureTestUserID}},
-		{name: "plain observed image", msg: &types.IncomingMessage{Text: "plain image", RoomID: captureTestRoomID, UserID: captureTestUserID, Type: image.ImageMessageType, Attachment: `{"url":"https://example.test/image.jpg"}`}},
+		{name: "plain observed image", msg: &types.IncomingMessage{Text: "plain image", RoomID: captureTestRoomID, UserID: captureTestUserID, Type: webhook.MessageTypePhoto, Attachment: `{"url":"https://example.test/image.jpg"}`}},
 		{name: "member identity event", msg: &types.IncomingMessage{Text: "!질문 command-looking event", RoomID: captureTestRoomID, UserID: captureTestUserID, Type: iris.EventTypeMemberNicknameUpdated}},
 	} {
 		t.Run(test.name, func(t *testing.T) {

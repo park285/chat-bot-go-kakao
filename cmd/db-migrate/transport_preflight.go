@@ -20,7 +20,7 @@ func checkDatabaseTransport(selector string) error {
 		return errors.New("database transport preflight: invalid selector")
 	}
 
-	dsn, err := envutil.StringOrSecretFile(key, "")
+	dsn, err := envutil.StringOrSecretFile(key)
 	if err != nil {
 		return errors.New("database transport preflight: credential input unavailable")
 	}

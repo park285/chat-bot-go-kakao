@@ -10,6 +10,8 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/panicguard"
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
 
 var (
@@ -90,7 +92,7 @@ func AcquireValkeyWriterGuard(ctx context.Context, client valkey.Client, key, to
 		renewRetryWait: waitWriterGuardRenewRetry,
 	}
 
-	go panicguard.Run(nil, panicguard.Goroutine, "valkey_writer_guard_renew", func() {
+	go panicguard.Run(nil, goroutinelog.Contract, "valkey_writer_guard_renew", func() {
 		guard.renewLoop(loopCtx)
 	})
 

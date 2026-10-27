@@ -8,6 +8,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 func (c Controller) HandleProfileTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
@@ -118,7 +119,7 @@ func (c Controller) logProfileImageDownloadAttempt(
 	if c.Deps.Logger != nil {
 		c.Deps.Logger.Info("profile_image_download_attempt",
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", meta.UserID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
 			slog.String("chat_log_id", meta.ChatLogID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
@@ -138,7 +139,7 @@ func (c Controller) handleProfileImageDownloadFailure(
 	if c.Deps.Logger != nil {
 		c.Deps.Logger.Warn("profile_image_download_failed",
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", meta.UserID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
 			slog.String("chat_log_id", meta.ChatLogID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
@@ -158,7 +159,7 @@ func (c Controller) logProfileImageDownloadSuccess(
 	if c.Deps.Logger != nil {
 		c.Deps.Logger.Info("profile_image_download_success",
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", meta.UserID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
 			slog.String("chat_log_id", meta.ChatLogID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
@@ -178,7 +179,7 @@ func (c Controller) handleProfileImageSendFailure(
 	if c.Deps.Logger != nil {
 		c.Deps.Logger.Error("profile_image_send_failed",
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", meta.UserID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
 			slog.String("chat_log_id", meta.ChatLogID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
@@ -193,7 +194,7 @@ func (c Controller) handleProfileLookupFailure(ctx context.Context, meta *types.
 	if c.Deps.Logger != nil {
 		c.Deps.Logger.Warn("profile_lookup_failed",
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", meta.UserID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
 			slog.String("chat_log_id", meta.ChatLogID),
 			slog.Any("error", err),
 		)

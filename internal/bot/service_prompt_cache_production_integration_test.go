@@ -102,7 +102,7 @@ func TestPromptCacheIntegrationReusesProductionPrefix(t *testing.T) {
 func loadProductionPromptCacheSmokeConfig(t *testing.T) productionPromptCacheSmokeConfig {
 	t.Helper()
 
-	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY", "")
+	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY")
 	if err != nil {
 		t.Fatalf("load OpenAI API key: %v", err)
 	}

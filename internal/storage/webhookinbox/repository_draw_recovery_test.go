@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
@@ -17,7 +17,7 @@ func newDrawRecoveryFixture(t *testing.T) (*Repository, *pgxpool.Pool, Item) {
 	t.Helper()
 
 	repo, db := newTestRepository(t)
-	if err := repo.Admit(t.Context(), &webhook.Message{Msg: "draw", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "draw-recovery"}}); err != nil {
+	if err := admitTestMessage(t.Context(), t, repo, &webhook.Message{Msg: "draw", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "draw-recovery"}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -222,7 +222,7 @@ func TestDrawRecoveryBatchRollsBackRefundAndEarlierMetadataGroup(t *testing.T) {
 	t.Parallel()
 
 	repo, db, unknown := newDrawRecoveryFixture(t)
-	if err := repo.Admit(t.Context(), &webhook.Message{
+	if err := admitTestMessage(t.Context(), t, repo, &webhook.Message{
 		Msg: "reserved draw", Room: testInboxRoom + "-retry",
 		JSON: &webhook.MessageJSON{MessageID: "draw-recovery-reserved"},
 	}); err != nil {

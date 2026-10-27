@@ -3,7 +3,7 @@ package bot
 import (
 	"testing"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -21,7 +21,7 @@ func TestIncomingMessagePreservesOuterMediaIdentityDistinctFromCanonicalID(t *te
 			RawSourceLogID:     &rawSourceLogID,
 			SourceLogID:        &sourceLogID,
 			ChatLogID:          "9223372036854775805",
-			Type:               media.MessageTypeImage,
+			Type:               webhook.MessageTypePhoto,
 			Attachment:         `{"media":{"version":1,"type":"2","count":1,"items":[{"index":0}]}}`,
 		},
 	})

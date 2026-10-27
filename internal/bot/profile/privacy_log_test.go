@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 const (
@@ -78,7 +79,7 @@ func TestNickSearchLookupFailureLogsNoSearchQuery(t *testing.T) {
 
 	requireLoggedEvent(t, logs, "nick_search_lookup_failed")
 	requireNotLogged(t, logs, privacyCanaryNickname, "nick search query")
-	requireLoggedAttr(t, logs, "user_id", privacyCanaryUserID)
+	requireLoggedAttr(t, logs, "user_id", privacylog.Ref(privacyCanaryUserID))
 }
 
 type historyErrProfileLookup struct {
@@ -160,7 +161,7 @@ func TestProfileLookupFailureLogsNoTargetUserID(t *testing.T) {
 	requireLoggedEvent(t, logs, "profile_lookup_failed")
 	requireNotLogged(t, logs, privacyCanaryUserID, "profile target user id")
 	requireNotLogged(t, logs, privacyCanaryNickname, "profile target nickname")
-	requireLoggedAttr(t, logs, "user_id", "requester-1")
+	requireLoggedAttr(t, logs, "user_id", privacylog.Ref("requester-1"))
 	requireLoggedAttr(t, logs, "chat_log_id", privacyCanaryChatLogID)
 
 	if len(runtime.messages) != 1 || runtime.messages[0] != messages.Get("bot.profile.not_found") {

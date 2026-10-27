@@ -2,13 +2,14 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	iris "github.com/park285/iris-client-go/v3/iris"
-	"github.com/park285/iris-client-go/v3/webhook"
+	iris "github.com/park285/iris-client-go/v4/iris"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/telemetry"
 	"github.com/valkey-io/valkey-go"
 
@@ -23,9 +24,9 @@ const (
 )
 
 func (a *App) routes() http.Handler {
-	// crosscutting:allow webhook 경로는 requireH3Webhook으로, admin 경로는 admin.Authorizer로 보호되며, telemetry는 tracing만 감싼다
+	// crosscutting:allow webhook 경로는 webhook handler의 HMAC 검증으로, admin 경로는 admin.Authorizer로 보호되며, telemetry는 tracing만 감싼다
 	mux := http.NewServeMux()
-	mux.Handle(webhook.PathWebhook, a.requireH3Webhook(a.webhook))
+	mux.Handle(webhook.PathWebhook, a.webhook)
 
 	if a.metrics != nil && a.metricsRouteEnabled() {
 		mux.Handle("/metrics", authenticatedMetricsHandler(a.metrics.Handler(), a.cfg.MetricsAuthToken))
@@ -127,24 +128,8 @@ func (a *App) readyRuntimePublic(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, statusCode, map[string]string{"status": statusText})
 }
 
-func (a *App) requireH3Webhook(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if a.cfg != nil && a.cfg.H3RequireWebhook && r.ProtoMajor != 3 {
-			http.Error(w, "HTTP/3 webhook is required", http.StatusUpgradeRequired)
-
-			return
-		}
-
-		next.ServeHTTP(w, r)
-	})
-}
-
 func (a *App) dependencyStatus(ctx context.Context) runtimekit.DependencyStatusSnapshot {
-	irisReady := func(checkCtx context.Context) bool {
-		return a.irisClient != nil && a.irisClient.Ping(checkCtx)
-	}
-
-	status := evaluateBotDependencyStatusWithIrisReady(ctx, a.valkeyClient, a.metadataPool, irisReady, a.quotaPool)
+	status := evaluateBotDependencyStatusWithIrisReady(ctx, a.valkeyClient, a.metadataPool, irisReadyProbe(a.irisClient, a.logger), a.quotaPool)
 
 	if a.writerGuard != nil && a.writerGuard.Err() != nil {
 		status.Problems = append(status.Problems, "writer-guard")
@@ -195,4 +180,28 @@ func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, valkeyClient 
 	}
 
 	return runtimekit.EvaluateDependencyStatus(ctx, checks...)
+}
+
+type irisPinger interface {
+	Ping(context.Context) error
+}
+
+// irisReadyProbe는 Iris /ready를 한 번만 확인한다. SDK Ping은 재시도·로그를 하지 않으므로 실패 원인은 여기서
+// 남기고, 재시도 없이 다음 readiness 갱신 주기가 다시 확인한다.
+func irisReadyProbe(client irisPinger, logger *slog.Logger) func(context.Context) bool {
+	return func(ctx context.Context) bool {
+		if client == nil {
+			return false
+		}
+
+		if err := client.Ping(ctx); err != nil {
+			if logger != nil {
+				logger.Warn("iris_ready_probe_failed", slog.Any("error", err))
+			}
+
+			return false
+		}
+
+		return true
+	}
 }

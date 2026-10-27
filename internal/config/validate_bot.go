@@ -1,19 +1,14 @@
 package config
 
 import (
-	"fmt"
-	"net"
-	"net/url"
 	"strings"
 	"time"
 )
 
-const protocolHTTP1 = "http1"
-
 func (c *Config) validateBotSpecific() []string {
 	problems := make([]string, 0, 24)
 
-	problems = append(problems, c.validateBotHTTPTransports()...)
+	problems = append(problems, c.validateBotH3Server()...)
 	problems = append(problems, c.validateBotIris()...)
 	problems = append(problems, c.validateBotImageGeneration()...)
 	problems = append(problems, c.validateBotImageQuota()...)
@@ -143,70 +138,14 @@ func (c *Config) webSearchGroundingBudget() time.Duration {
 	return 0
 }
 
-func (c *Config) validateBotHTTPTransports() []string {
+func (c *Config) validateBotH3Server() []string {
 	var problems []string
 
-	for _, rawTransport := range c.HTTPTransports {
-		if _, ok := normalizeServerHTTPTransport(rawTransport); !ok {
-			problems = append(problems, fmt.Sprintf("unsupported CHATBOTGO_HTTP_TRANSPORTS value: %s", rawTransport))
-		}
-	}
-
-	if !c.HTTPTransportEnabled("h3") {
-		problems = append(problems, "CHATBOTGO_HTTP_TRANSPORTS must include h3")
-
-		return problems
-	}
-
-	problems = appendRequiredString(problems, strings.TrimSpace(c.H3Addr), "CHATBOTGO_H3_ADDR is required when h3 transport is enabled")
-	problems = appendRequiredString(problems, strings.TrimSpace(c.H3CertFile), "CHATBOTGO_H3_CERT_FILE is required when h3 transport is enabled")
-	problems = appendRequiredString(problems, strings.TrimSpace(c.H3KeyFile), "CHATBOTGO_H3_KEY_FILE is required when h3 transport is enabled")
+	problems = appendRequiredString(problems, strings.TrimSpace(c.H3Addr), "CHATBOTGO_H3_ADDR is required")
+	problems = appendRequiredString(problems, strings.TrimSpace(c.H3CertFile), "CHATBOTGO_H3_CERT_FILE is required")
+	problems = appendRequiredString(problems, strings.TrimSpace(c.H3KeyFile), "CHATBOTGO_H3_KEY_FILE is required")
 
 	return problems
-}
-
-func (c *Config) HTTPTransportEnabled(name string) bool {
-	target, ok := normalizeServerHTTPTransport(name)
-	if !ok || target == "" {
-		return false
-	}
-
-	if len(c.HTTPTransports) == 0 {
-		return target == "h3"
-	}
-
-	for _, transport := range c.HTTPTransports {
-		candidate, ok := normalizeServerHTTPTransport(transport)
-		if ok && candidate == target {
-			return true
-		}
-	}
-
-	return false
-}
-
-func normalizeServerHTTPTransport(raw string) (string, bool) {
-	switch transport := strings.TrimSpace(strings.ToLower(raw)); transport {
-	case "":
-		return "", true
-	case "h3", "http3", "http/3", "quic":
-		return "h3", true
-	default:
-		return transport, false
-	}
-}
-
-func normalizeHTTPTransport(raw string) (string, bool) {
-	switch transport := strings.TrimSpace(strings.ToLower(raw)); transport {
-	case "":
-		return "", true
-	case "h3", "http3", "http/3", "quic":
-		return "h3", true
-	case protocolHTTP1, "http", "http/1.1":
-		return protocolHTTP1, true
-	default:
-		return transport, false
-	}
 }
 
 func (c *Config) validateBotImageGeneration() []string {
@@ -250,49 +189,6 @@ func (c *Config) validateBotStructuredOutputs() []string {
 	problems = appendExistingFileIfSet(problems, c.ResponseRendererPath, "RESPONSE_RENDERER_PATH must point to an existing file")
 
 	return problems
-}
-
-func validateIrisTransport(rawTransport, rawBaseURL string) []string {
-	transport, ok := normalizeHTTPTransport(rawTransport)
-	if !ok {
-		return []string{fmt.Sprintf("unsupported IRIS_TRANSPORT: %s", rawTransport)}
-	}
-
-	baseURL := strings.TrimSpace(rawBaseURL)
-	if baseURL == "" {
-		return nil
-	}
-
-	parsed, err := url.Parse(baseURL)
-	if err != nil {
-		return nil
-	}
-
-	switch transport {
-	case "h3":
-		if parsed.Scheme != "https" {
-			return []string{"IRIS_TRANSPORT=h3 requires IRIS_BASE_URL=https://..."}
-		}
-	case "", protocolHTTP1:
-		if transport == protocolHTTP1 && !isLoopbackIrisBaseURL(parsed) {
-			return []string{"IRIS_TRANSPORT=http1 is supported only for loopback diagnostics; production Iris egress requires h3"}
-		}
-
-		return nil
-	}
-
-	return nil
-}
-
-func isLoopbackIrisBaseURL(parsed *url.URL) bool {
-	host := parsed.Hostname()
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-
-	ip := net.ParseIP(host)
-
-	return ip != nil && ip.IsLoopback()
 }
 
 func (c *Config) validateBotMessagesAndSession() []string {

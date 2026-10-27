@@ -28,7 +28,6 @@ func TestRunClosesWorkersAfterListenerFailure(t *testing.T) {
 	closer := &trackingBotCloser{}
 	app := &App{
 		cfg: &config.Config{
-			HTTPTransports:        []string{""},
 			HTTPShutdownTimeout:   100 * time.Millisecond,
 			WorkerShutdownTimeout: 100 * time.Millisecond,
 		},
@@ -47,22 +46,18 @@ func TestRunClosesWorkersAfterListenerFailure(t *testing.T) {
 }
 
 func TestRunEarlyFailureDrainsBeforeClosingDependencies(t *testing.T) {
-	for _, transport := range []string{"", "h3"} {
-		t.Run(transport, func(t *testing.T) {
-			worker := &trackingBotCloser{}
-			client := &trackingAppIrisClient{}
-			app := &App{
-				cfg:    &config.Config{HTTPTransports: []string{transport}, HTTPShutdownTimeout: time.Second, WorkerShutdownTimeout: time.Second},
-				logger: slog.New(slog.DiscardHandler), botCloser: worker, irisClient: client,
-			}
+	worker := &trackingBotCloser{}
+	client := &trackingAppIrisClient{}
+	app := &App{
+		cfg:    &config.Config{HTTPShutdownTimeout: time.Second, WorkerShutdownTimeout: time.Second},
+		logger: slog.New(slog.DiscardHandler), botCloser: worker, irisClient: client,
+	}
 
-			if err := app.Run(t.Context()); err == nil {
-				t.Fatal("expected early configuration failure")
-			}
+	if err := app.Run(t.Context()); err == nil {
+		t.Fatal("expected early configuration failure")
+	}
 
-			if !worker.closed.Load() || !client.closed.Load() {
-				t.Fatal("early failure did not close workers and dependencies")
-			}
-		})
+	if !worker.closed.Load() || !client.closed.Load() {
+		t.Fatal("early failure did not close workers and dependencies")
 	}
 }

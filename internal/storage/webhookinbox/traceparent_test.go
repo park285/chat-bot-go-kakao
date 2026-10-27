@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -181,7 +181,7 @@ func TestAdmissionRowSetsTrimmedMessageIDOnActiveSpan(t *testing.T) {
 	ctx, span := otel.Tracer("test").Start(t.Context(), "webhook.admission")
 	message := &webhook.Message{Room: "room-1", JSON: &webhook.MessageJSON{MessageID: " mid-9 "}}
 
-	if _, err := (&Repository{}).admissionRow(ctx, message); err != nil {
+	if _, err := (&Repository{}).admissionRow(ctx, message, []byte("{}")); err != nil {
 		t.Fatalf("admissionRow() error = %v", err)
 	}
 
@@ -190,7 +190,7 @@ func TestAdmissionRowSetsTrimmedMessageIDOnActiveSpan(t *testing.T) {
 	fallbackCtx, fallbackSpan := otel.Tracer("test").Start(t.Context(), "webhook.admission.fallback")
 	fallback := &webhook.Message{Room: "room-1", JSON: &webhook.MessageJSON{ChatLogID: "77"}}
 
-	if _, err := (&Repository{}).admissionRow(fallbackCtx, fallback); !errors.Is(err, ErrMissingMessageIdentity) {
+	if _, err := (&Repository{}).admissionRow(fallbackCtx, fallback, []byte("{}")); !errors.Is(err, ErrMissingMessageIdentity) {
 		t.Fatalf("admissionRow(fallback) error = %v, want ErrMissingMessageIdentity", err)
 	}
 

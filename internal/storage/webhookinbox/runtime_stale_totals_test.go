@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 	"github.com/stretchr/testify/require"
@@ -15,7 +15,7 @@ func TestRuntimeStaleDiscardCountsCommittedRowsOnce(t *testing.T) {
 	for _, path := range []string{"claim", "pool", "sweep"} {
 		t.Run(path, func(t *testing.T) {
 			repo, db := newTestRepository(t)
-			if err := repo.Admit(t.Context(), &webhook.Message{
+			if err := admitTestMessage(t.Context(), t, repo, &webhook.Message{
 				Msg: "expired", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "expired"},
 			}); err != nil {
 				t.Fatal(err)

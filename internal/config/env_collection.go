@@ -8,14 +8,10 @@ import (
 	"github.com/park285/shared-go/v2/pkg/envutil"
 )
 
-func listOrSecretFile(key, fallback string) ([]string, error) {
+func listOrSecretFile(key string) ([]string, error) {
 	values, err := envutil.List(key)
 	if err != nil {
 		return nil, fmt.Errorf("load %s list: %w", key, err)
-	}
-
-	if values == nil && fallback != "" {
-		return []string{fallback}, nil
 	}
 
 	return values, nil
@@ -27,7 +23,7 @@ type envMapEntry struct {
 }
 
 func orderedMapEntriesOrSecretFile(key string) ([]envMapEntry, error) {
-	raw, err := envutil.StringOrSecretFile(key, "")
+	raw, err := envutil.StringOrSecretFile(key)
 	if err != nil {
 		return nil, fmt.Errorf("resolve %s_FILE: %w", key, err)
 	}

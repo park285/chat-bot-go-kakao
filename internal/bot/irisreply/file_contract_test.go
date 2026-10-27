@@ -13,11 +13,12 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
@@ -39,7 +40,6 @@ func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
 			assert.Equal(t, "file", metadata.Type)
 			assert.Equal(t, captureTestRoomID, metadata.Room)
 			assert.Equal(t, "12345", metadata.ThreadID)
-			assert.Equal(t, 2, metadata.ThreadScope)
 
 			if !assert.Len(t, metadata.Files, 1) {
 				return
@@ -73,7 +73,7 @@ func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := iris.NewAPIClient(server.URL, "bot-token", iris.WithTransport("http1"))
+	client := testutil.NewIrisClient(t, server, "bot-token")
 	sender := NewSender(client)
 
 	sender.pollInterval = time.Millisecond
@@ -105,7 +105,6 @@ func TestSendFileReplyDowngradesInvalidThreadToRoomRoot(t *testing.T) {
 		}
 
 		assert.Empty(t, metadata.ThreadID)
-		assert.Zero(t, metadata.ThreadScope)
 		assert.Equal(t, payload, gotPayload)
 		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success: true, Delivery: testFileDeliverySent, RequestID: "file-root-1",
@@ -115,7 +114,7 @@ func TestSendFileReplyDowngradesInvalidThreadToRoomRoot(t *testing.T) {
 
 	defer server.Close()
 
-	client := iris.NewAPIClient(server.URL, "bot-token", iris.WithTransport("http1"))
+	client := testutil.NewIrisClient(t, server, "bot-token")
 	sender := NewSender(client)
 
 	err := sender.SendFileReply(t.Context(), bottypes.FileReplyCommand{
@@ -186,7 +185,7 @@ func assertFileReplyRejectedBeforeNetwork(
 	}))
 	defer server.Close()
 
-	client := iris.NewAPIClient(server.URL, "bot-token", iris.WithTransport("http1"))
+	client := testutil.NewIrisClient(t, server, "bot-token")
 	sender := NewSender(client)
 
 	err := sender.SendFileReply(ctx, command)
@@ -200,7 +199,6 @@ type fileReplyMetadata struct {
 	Type            string `json:"type"`
 	Room            string `json:"room"`
 	ThreadID        string `json:"threadId"`
-	ThreadScope     int    `json:"threadScope"`
 	Files           []struct {
 		Index       int    `json:"index"`
 		SHA256Hex   string `json:"sha256Hex"`

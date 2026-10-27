@@ -4,9 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -164,7 +163,7 @@ func TestHandleIncomingReferencedImageAskPathCharacterization(t *testing.T) {
 		Text:        "!질문 원본 이미지 분석",
 		RoomID:      captureTestRoomID,
 		UserID:      captureTestUserID,
-		Type:        image.ReplyMessageType,
+		Type:        webhook.MessageTypeReply,
 		Attachment:  `{"src_type":"71","src_images":[{"url":"https://dn.kakaocdn.net/ref.jpg"}]}`,
 		ThreadID:    captureTestThreadID,
 		ThreadScope: 2,
@@ -242,7 +241,7 @@ func TestHandleIncomingReferencedImageNonCommandFallsThroughCharacterization(t *
 		Text:        "그냥 답글",
 		RoomID:      captureTestRoomID,
 		UserID:      captureTestUserID,
-		Type:        image.ReplyMessageType,
+		Type:        webhook.MessageTypeReply,
 		Attachment:  `{"src_type":"71","src_images":[{"url":"https://dn.kakaocdn.net/ref.jpg"}]}`,
 		ThreadID:    captureTestThreadID,
 		ThreadScope: 2,

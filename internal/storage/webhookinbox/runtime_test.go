@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
@@ -47,7 +47,7 @@ func newFakeStore() *fakeStore {
 	return &fakeStore{resultReady: make(chan struct{}, 8)}
 }
 
-func (s *fakeStore) AdmitResult(_ context.Context, message *webhook.Message) (workercontract.AdmissionResult, error) {
+func (s *fakeStore) AdmitResult(_ context.Context, message *webhook.Message, _ []byte) (workercontract.AdmissionResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -502,7 +502,7 @@ func TestRuntimeAdmitCommitsToStore(t *testing.T) {
 	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
 
 	want := &webhook.Message{Msg: testInboxMessage, Room: testInboxRoom}
-	if err := runtime.AdmitMessage(t.Context(), want); err != nil {
+	if err := runtime.AdmitMessage(t.Context(), want, testIrisBody(t, want)); err != nil {
 		t.Fatalf("AdmitMessage() error = %v", err)
 	}
 

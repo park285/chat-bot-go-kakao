@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
-	"github.com/park285/iris-client-go/v3/webhooksign"
+	"github.com/park285/iris-client-go/v4/webhook"
+	"github.com/park285/iris-client-go/v4/webhooksign"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 )
 
@@ -24,7 +24,7 @@ type contractAdmissionStore struct {
 	calls  int
 }
 
-func (s *contractAdmissionStore) AdmitResult(context.Context, *webhook.Message) (workercontract.AdmissionResult, error) {
+func (s *contractAdmissionStore) AdmitResult(context.Context, *webhook.Message, []byte) (workercontract.AdmissionResult, error) {
 	s.calls++
 	return s.result, s.err
 }

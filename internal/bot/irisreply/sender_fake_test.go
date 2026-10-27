@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"syscall"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -102,6 +102,8 @@ func transientReplyConnectionRefusedErr() error {
 		Op:  "dial",
 		URL: "/reply",
 		Err: syscall.ECONNREFUSED,
+		// 운영 sender는 항상 clientRequestId를 붙이므로 SDK가 같은 오류를 재시도 가능으로 표시한다.
+		Idempotent: true,
 	})
 }
 

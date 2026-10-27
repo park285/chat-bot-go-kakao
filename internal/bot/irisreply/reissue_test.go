@@ -8,10 +8,11 @@ import (
 	"sync"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/stretchr/testify/require"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type reissueResponse struct {
@@ -73,7 +74,7 @@ func newReissueTextServer(
 			return
 		}
 
-		var request iris.ReplyRequest
+		var request testutil.IrisReplyWire
 
 		if decodeErr := jsonv2.Unmarshal(body, &request); decodeErr != nil {
 			t.Errorf("decode reply request body: %v", decodeErr)
@@ -203,7 +204,7 @@ func TestPreHandoffConflictReissuesClientRequestIDWithSamePayload(t *testing.T) 
 			server, recorder := newReissueTextServer(t, respondConflict(testCase.failed, testCase.duplicate))
 			defer server.Close()
 
-			sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
+			sender := NewSender(testutil.NewIrisClient(t, server, ""))
 
 			sender.retry.maxAttempts = 1
 
@@ -248,7 +249,7 @@ func TestReissuedClientRequestIDKeepsNonPreHandoffConflictsTerminal(t *testing.T
 			}, nil))
 			defer server.Close()
 
-			sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
+			sender := NewSender(testutil.NewIrisClient(t, server, ""))
 
 			sender.retry.maxAttempts = 1
 

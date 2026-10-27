@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
@@ -32,14 +32,11 @@ func TestRoutesPublicReadyDoesNotProbeDependenciesOnCacheMiss_84d30029(t *testin
 
 	app := &App{
 		cfg: &config.Config{
-			ReadyCacheTTL:             time.Second,
-			IrisBaseURL:               irisReady.URL,
-			IrisTransport:             "http1",
-			IrisBotToken:              "ready-token",
-			IrisClientTimeout:         time.Second,
-			IrisDialTimeout:           time.Second,
-			IrisResponseHeaderTimeout: time.Second,
-			IrisIdleConnTimeout:       time.Second,
+			ReadyCacheTTL:     time.Second,
+			IrisBaseURL:       irisReady.URL,
+			IrisTransport:     "http1",
+			IrisBotToken:      "ready-token",
+			IrisClientTimeout: time.Second,
 		},
 		webhook: newTestWebhook(t.Context()),
 	}

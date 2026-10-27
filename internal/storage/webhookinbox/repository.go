@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,7 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/iris"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/irisdurable"
 	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
@@ -63,12 +63,25 @@ func WithOrderingPartitionKeyResolver(resolve OrderingPartitionKeyResolver) Repo
 	}
 }
 
+// InboxPolicy는 runtime이 검증한 claim lease와 종단 보존이다. 공용 pgstore가 숨은 기본값을 두지 않으므로 생성 시 필수다.
+// 종단 보존은 Iris admission 보존(iris.ReplyAdmissionRetention)보다 길어야 한다.
+type InboxPolicy struct {
+	Lease             time.Duration
+	TerminalRetention time.Duration
+}
+
 // NewRepository는 저장소와 보존·lease 계약을 검증한다. DB 변경이나 worker 기동은 하지 않는다.
-func NewRepository(pool *pgxpool.Pool, options ...RepositoryOption) (*Repository, error) {
+func NewRepository(pool *pgxpool.Pool, policy InboxPolicy, options ...RepositoryOption) (*Repository, error) {
+	if policy.Lease <= 0 || policy.TerminalRetention <= 0 {
+		return nil, errors.New("webhook inbox policy requires positive lease and terminal retention")
+	}
+
 	repository := &Repository{pool: pool, coreOptions: pgstore.Options{
 		Scope: "chatbotgo", InboxExplicitRecovery: true, DiscardInboxManualReviewPayload: true,
-		InboxTerminalRetention:     irisdurable.IrisReplyAdmissionRetention,
-		InboxManualReviewRetention: irisdurable.IrisReplyAdmissionRetention,
+		Lease:                      policy.Lease,
+		IrisAdmissionRetention:     iris.ReplyAdmissionRetention,
+		InboxTerminalRetention:     policy.TerminalRetention,
+		InboxManualReviewRetention: policy.TerminalRetention,
 	}}
 
 	for _, option := range options {
@@ -87,16 +100,9 @@ func NewRepository(pool *pgxpool.Pool, options ...RepositoryOption) (*Repository
 	return repository, nil
 }
 
-func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error {
-	_, err := r.AdmitResult(ctx, message)
-	if err != nil {
-		return fmt.Errorf("admit webhook inbox message: %w", err)
-	}
-
-	return nil
-}
-
-func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message) (_ workercontract.AdmissionResult, err error) {
+// AdmitResult는 HMAC 검증을 통과한 Iris 원본 본문을 inbox payload로 저장한다. Claim은 같은 본문을
+// webhook.DecodeMessage로 복원하므로 SDK 구조체가 저장 형식을 소유하지 않는다.
+func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message, body []byte) (_ workercontract.AdmissionResult, err error) {
 	if r == nil || r.pool == nil {
 		return workercontract.AdmissionFailed, errors.New("webhook inbox repository unavailable")
 	}
@@ -105,7 +111,11 @@ func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message) 
 		return workercontract.AdmissionFailed, errors.New("webhook inbox message is nil")
 	}
 
-	row, err := r.admissionRow(ctx, message)
+	if len(body) == 0 {
+		return workercontract.AdmissionFailed, errors.New("webhook inbox message body is empty")
+	}
+
+	row, err := r.admissionRow(ctx, message, body)
 	if err != nil {
 		return workercontract.AdmissionFailed, fmt.Errorf("build webhook inbox admission row: %w", err)
 	}
@@ -123,7 +133,7 @@ func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message) 
 	}
 
 	admission, admitErr := core.Admit(ctx, irisdurable.AdmissionInput{
-		MessageID: row.messageID, OrderingKey: row.orderingKey + ":" + row.orderingPartition, Payload: []byte(row.payload),
+		MessageID: row.messageID, OrderingKey: row.orderingKey + ":" + row.orderingPartition, Payload: row.payload,
 	})
 	if admitErr != nil {
 		return workercontract.AdmissionFailed, fmt.Errorf("insert webhook inbox admission: %w", admitErr)
@@ -163,19 +173,14 @@ type admissionRow struct {
 	messageID         string
 	orderingKey       string
 	orderingPartition string
-	payload           string
+	payload           []byte
 	traceparent       *string
 }
 
-func (r *Repository) admissionRow(ctx context.Context, message *webhook.Message) (admissionRow, error) {
+func (r *Repository) admissionRow(ctx context.Context, message *webhook.Message, body []byte) (admissionRow, error) {
 	messageID, err := StableMessageID(message)
 	if err != nil {
 		return admissionRow{}, fmt.Errorf("resolve webhook inbox message identity: %w", err)
-	}
-
-	payload, err := jsonv2.Marshal(message)
-	if err != nil {
-		return admissionRow{}, fmt.Errorf("marshal webhook inbox message: %w", err)
 	}
 
 	orderingKey := StableOrderingKey(message)
@@ -183,7 +188,7 @@ func (r *Repository) admissionRow(ctx context.Context, message *webhook.Message)
 		messageID:         messageID,
 		orderingKey:       orderingKey,
 		orderingPartition: orderingKey,
-		payload:           string(payload),
+		payload:           body,
 	}
 
 	if r.resolveOrderingPartitionKey != nil {

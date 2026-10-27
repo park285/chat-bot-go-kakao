@@ -8,7 +8,8 @@ import (
 	"errors"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
+	"github.com/park285/iris-client-go/v4/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -103,7 +104,7 @@ func TestCapabilityDrawPathsUseSourceBridgeWithoutURL(t *testing.T) {
 			h := newImageControllerHarness(t)
 			meta := testImageMeta()
 
-			source, err := media.NewCapabilitySource(testCapabilityRef(media.MessageTypeImage, 0, 1))
+			source, err := media.NewCapabilitySource(testCapabilityRef(webhook.MessageTypePhoto, 0, 1))
 			if err != nil {
 				t.Fatalf("NewCapabilitySource() error = %v", err)
 			}
@@ -184,7 +185,7 @@ func TestType27CapabilitySourcesShareAggregateBatchBudget(t *testing.T) {
 
 func TestType18CapabilityFailsClosedBeforeVision(t *testing.T) {
 	h := newImageControllerHarness(t)
-	ref := testCapabilityRef(media.MessageTypeFile, 0, 1)
+	ref := testCapabilityRef(webhook.MessageTypeFile, 0, 1)
 
 	source, err := media.NewCapabilitySource(ref)
 	if err != nil {
@@ -228,7 +229,7 @@ func TestType18CapabilityImageIsAcceptedByDirectAndReferencedPaths(t *testing.T)
 
 			controller.Deps.MediaAssembler = assembler
 
-			source, err := media.NewCapabilitySource(testCapabilityRef(media.MessageTypeFile, 0, 1))
+			source, err := media.NewCapabilitySource(testCapabilityRef(webhook.MessageTypeFile, 0, 1))
 			if err != nil {
 				t.Fatalf("NewCapabilitySource() error = %v", err)
 			}
@@ -289,7 +290,7 @@ func TestType18CapabilityRejectsNonImageOrMismatchedImageWithoutVision(t *testin
 
 			controller.Deps.MediaAssembler = assembler
 
-			source, err := media.NewCapabilitySource(testCapabilityRef(media.MessageTypeFile, 0, 1))
+			source, err := media.NewCapabilitySource(testCapabilityRef(webhook.MessageTypeFile, 0, 1))
 			if err != nil {
 				t.Fatalf("NewCapabilitySource() error = %v", err)
 			}
@@ -365,7 +366,7 @@ func testCapabilitySources(t *testing.T, count int) []media.ImageSource {
 
 	sources := make([]media.ImageSource, 0, count)
 	for index := range count {
-		source, err := media.NewCapabilitySource(testCapabilityRef(media.MessageTypeMultiImage, index, count))
+		source, err := media.NewCapabilitySource(testCapabilityRef(webhook.MessageTypeMultiPhoto, index, count))
 		if err != nil {
 			t.Fatalf("NewCapabilitySource(%d) error = %v", index, err)
 		}

@@ -7,12 +7,13 @@ import (
 	"fmt"
 	"log/slog"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 func replyCommand(meta *types.MessageContext, message string) types.ReplyCommand {
@@ -186,7 +187,7 @@ func logGuardBlock(logger *slog.Logger, meta *types.MessageContext, blocked *pro
 
 	logger.Warn("guard_block_detected",
 		slog.String("room", meta.RoomID),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 		slog.String("source", source),
 		slog.Float64("score", blocked.Score),
 		slog.Float64("threshold", blocked.Threshold),

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/park285/iris-client-go/v4/webhook"
 )
 
 func TestChunkResponseAcceptsOnlyCanonicalLiteralJSON(t *testing.T) {
@@ -38,7 +40,7 @@ func TestChunkResponseAcceptsOnlyCanonicalLiteralJSON(t *testing.T) {
 }
 
 func TestMediaRefRequiresEveryIdentity(t *testing.T) {
-	valid := testMediaRef(MessageTypeImage, 1)
+	valid := testMediaRef(webhook.MessageTypePhoto, 1)
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid ref rejected: %v", err)
 	}
@@ -107,7 +109,7 @@ func TestMediaRefRejectsNonCanonicalChatIdentity(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run("chat ID/"+test.name, func(t *testing.T) {
-			ref := testMediaRef(MessageTypeImage, 1)
+			ref := testMediaRef(webhook.MessageTypePhoto, 1)
 
 			ref.ChatID = test.value
 
@@ -116,7 +118,7 @@ func TestMediaRefRejectsNonCanonicalChatIdentity(t *testing.T) {
 			}
 		})
 		t.Run("chat log ID/"+test.name, func(t *testing.T) {
-			ref := testMediaRef(MessageTypeImage, 1)
+			ref := testMediaRef(webhook.MessageTypePhoto, 1)
 
 			ref.ChatLogID = test.value
 

@@ -364,7 +364,7 @@ func newNativeQualityClient(t *testing.T, spec nativeQualityClientSpec) nativeQu
 		return newGoogleNativeQualityClient(t, provider, model)
 	}
 
-	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY", "")
+	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY")
 	if err != nil {
 		t.Fatalf("load OpenAI API key: %v", err)
 	}
@@ -391,7 +391,7 @@ func newNativeQualityClient(t *testing.T, spec nativeQualityClientSpec) nativeQu
 func newClaudeNativeQualityClient(t *testing.T, model string) nativeQualityClient {
 	t.Helper()
 
-	apiKey, err := envutil.StringOrSecretFile("ANTHROPIC_API_KEY", "")
+	apiKey, err := envutil.StringOrSecretFile("ANTHROPIC_API_KEY")
 	if err != nil {
 		t.Fatalf("load Anthropic API key: %v", err)
 	}
@@ -425,7 +425,7 @@ func newGoogleNativeQualityClient(t *testing.T, provider, model string) nativeQu
 	)
 
 	if provider == config.ChatProviderGemini {
-		apiKey, err = envutil.StringOrSecretFile("GEMINI_API_KEY", "")
+		apiKey, err = envutil.StringOrSecretFile("GEMINI_API_KEY")
 		if err != nil || strings.TrimSpace(apiKey) == "" {
 			t.Fatalf("GEMINI_API_KEY or GEMINI_API_KEY_FILE is required for the gemini provider (load error %v)", err)
 		}

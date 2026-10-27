@@ -87,15 +87,14 @@ func TestCheckDatabaseTransportSelectsOnlyOwnedCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 런타임과 migrator 설정 로더 모두 inline 값을 파일보다 우선합니다.
-	t.Setenv("DATABASE_MIGRATION_URL", "host=postgres port=5432 sslmode=disable")
+	// 같은 키의 inline 값과 _FILE을 함께 설정하면 어느 쪽도 고르지 않고 거절한다.
+	t.Setenv("DATABASE_MIGRATION_URL", dsn)
 
 	if err := checkDatabaseTransport("migration"); err == nil {
-		t.Fatal("insecure selected inline credential accepted despite valid file")
+		t.Fatal("inline credential accepted while DATABASE_MIGRATION_URL_FILE is also set")
 	}
 
-	t.Setenv("DATABASE_MIGRATION_URL", dsn)
-	t.Setenv("DATABASE_MIGRATION_URL_FILE", filepath.Join(t.TempDir(), "missing"))
+	t.Setenv("DATABASE_MIGRATION_URL_FILE", "")
 
 	if err := checkDatabaseTransport("migration"); err != nil {
 		t.Fatalf("valid selected inline credential rejected: %v", err)

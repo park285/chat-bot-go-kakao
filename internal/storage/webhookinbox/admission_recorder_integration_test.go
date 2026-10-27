@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
@@ -43,12 +43,12 @@ func TestRepositoryAdmissionRecorderRollsBackWithWebhookRow(t *testing.T) {
 		return nil, errors.New("forced recorder failure")
 	})
 
-	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.WithAdmissionRecorder(recorder))
+	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, webhookinbox.WithAdmissionRecorder(recorder))
 	if repositoryErr != nil {
 		t.Fatal(repositoryErr)
 	}
 
-	err := repository.Admit(t.Context(), durableWebhook("rollback-test"))
+	err := webhookinbox.AdmitTestMessage(t.Context(), t, repository, durableWebhook("rollback-test"))
 	if err == nil {
 		t.Fatal("Admit() error = nil, want recorder failure")
 	}
@@ -84,18 +84,18 @@ func TestRepositoryAdmissionRecorderRunsOnceAndReceivesDurableTimestamp(t *testi
 		return func() { afterCommitCalls++ }, nil
 	})
 
-	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.WithAdmissionRecorder(recorder))
+	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, webhookinbox.WithAdmissionRecorder(recorder))
 	if repositoryErr != nil {
 		t.Fatal(repositoryErr)
 	}
 
 	message := durableWebhook("dedup-test")
 
-	if err := repository.Admit(t.Context(), message); err != nil {
+	if err := webhookinbox.AdmitTestMessage(t.Context(), t, repository, message); err != nil {
 		t.Fatalf("first Admit() error = %v", err)
 	}
 
-	if err := repository.Admit(t.Context(), message); err != nil {
+	if err := webhookinbox.AdmitTestMessage(t.Context(), t, repository, message); err != nil {
 		t.Fatalf("duplicate Admit() error = %v", err)
 	}
 
@@ -163,12 +163,12 @@ func TestRepositoryPermanentFailureDeadLettersImmediately(t *testing.T) {
 
 	pool := newWebhookInboxTestPool(t)
 
-	repository, repositoryErr := webhookinbox.NewRepository(pool)
+	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy)
 	if repositoryErr != nil {
 		t.Fatal(repositoryErr)
 	}
 
-	if err := repository.Admit(t.Context(), durableWebhook("permanent-test")); err != nil {
+	if err := webhookinbox.AdmitTestMessage(t.Context(), t, repository, durableWebhook("permanent-test")); err != nil {
 		t.Fatalf("Admit() error = %v", err)
 	}
 

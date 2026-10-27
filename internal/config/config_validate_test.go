@@ -52,56 +52,14 @@ func TestConfigH3EnabledRequiresCertAndKey(t *testing.T) {
 
 	cfg := newValidConfig()
 
-	cfg.HTTPTransports = []string{"h3"}
 	cfg.H3Addr = ":31001"
 	cfg.H3CertFile = ""
 	cfg.H3KeyFile = ""
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"CHATBOTGO_H3_CERT_FILE is required when h3 transport is enabled",
-		"CHATBOTGO_H3_KEY_FILE is required when h3 transport is enabled",
+		"CHATBOTGO_H3_CERT_FILE is required",
+		"CHATBOTGO_H3_KEY_FILE is required",
 	)
-}
-
-func TestConfigH3AliasesRequireCertAndKey(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.HTTPTransports = []string{"http/3", "quic"}
-	cfg.H3Addr = ":31001"
-	cfg.H3CertFile = ""
-	cfg.H3KeyFile = ""
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"CHATBOTGO_H3_CERT_FILE is required when h3 transport is enabled",
-		"CHATBOTGO_H3_KEY_FILE is required when h3 transport is enabled",
-	)
-}
-
-func TestConfigHTTPTransportsRejectUnsupportedValue(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.HTTPTransports = []string{"htp3"}
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"unsupported CHATBOTGO_HTTP_TRANSPORTS value: htp3",
-	)
-}
-
-func TestConfigRequiresH3ServerTransport(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.HTTPTransports = []string{""}
-
-	err := cfg.ValidateBot()
-	if err == nil || !strings.Contains(err.Error(), "CHATBOTGO_HTTP_TRANSPORTS must include h3") {
-		t.Fatalf("ValidateBot() error = %v, want h3 required", err)
-	}
 }
 
 func TestValidateRejectsTextLogFormat(t *testing.T) {
@@ -144,7 +102,6 @@ func TestValidate(t *testing.T) {
 		"ADMIN_RATE_WINDOW must be > 0",
 		"ADMIN_AUDIT_MAX_ENTRIES must be >= 1",
 		"ADMIN_AUDIT_RETENTION must be > 0",
-		"IRIS_MAX_IDLE_CONNS_PER_HOST must be <= IRIS_MAX_IDLE_CONNS",
 		"AI_BREAKER_HALF_OPEN_MAX_REQUESTS must be >= 1 when breaker is enabled",
 		"receive.max_body_bytes must be >= 1",
 		"AI_IDLE_CONN_TIMEOUT must be > 0",
@@ -281,38 +238,6 @@ func TestValidateBotRejectsInvalidIrisBaseURL(t *testing.T) {
 	)
 }
 
-func TestIrisTransportH3RequiresHTTPSBaseURL(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.IrisTransport = "h3"
-	cfg.IrisBaseURL = "http://iris.example:31001"
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IRIS_TRANSPORT=h3 requires IRIS_BASE_URL=https://...",
-	)
-}
-
-func TestIrisTransportH3AliasesRequireHTTPSBaseURL(t *testing.T) {
-	t.Parallel()
-
-	for _, transport := range []string{"http3", "http/3", "quic"} {
-		t.Run(transport, func(t *testing.T) {
-			t.Parallel()
-
-			cfg := newValidSplitBotConfig()
-
-			cfg.IrisTransport = transport
-			cfg.IrisBaseURL = "http://iris.example:31001"
-
-			assertErrorContainsAll(t, cfg.ValidateBot(),
-				"IRIS_TRANSPORT=h3 requires IRIS_BASE_URL=https://...",
-			)
-		})
-	}
-}
-
 // EXPIRE는 초 단위 절삭이라 1초 미만 TTL은 EXPIRE 0이 되고, Valkey는 그것을 즉시 삭제로
 // 처리한다. 실패 모드가 기동 에러가 아니라 세션 데이터 파괴이므로 기동에서 막아야 한다.
 func TestValidateBotRejectsSubSecondSessionTTL(t *testing.T) {
@@ -333,24 +258,20 @@ func TestValidateBotRejectsSubSecondSessionTTL(t *testing.T) {
 
 const testUnsupportedIrisTransport = "ftp"
 
-func TestIrisTransportAllowsLoopbackDiagnosticsCarveout(t *testing.T) {
+func TestValidateIrisTransportAcceptsOnlySDKVocabulary(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name      string
-		transport string
-		baseURL   string
-	}{
-		{name: "http1 http", transport: protocolHTTP1, baseURL: "http://127.0.0.1:3000"},
+	for _, transport := range []string{"h3", "http1", " H3 "} {
+		if problems := validateIrisTransport(transport); len(problems) != 0 {
+			t.Fatalf("validateIrisTransport(%q) problems = %#v, want none", transport, problems)
+		}
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
 
-			if problems := validateIrisTransport(tc.transport, tc.baseURL); len(problems) != 0 {
-				t.Fatalf("validateIrisTransport() problems = %#v, want none", problems)
-			}
-		})
+	// 퇴역 별칭은 SDK 생성에서 거절되므로 기동 검증에서 먼저 거절해야 한다.
+	for _, transport := range []string{"", testUnsupportedIrisTransport, "quic", "http3", "http/3", "http", "http/1.1"} {
+		if problems := validateIrisTransport(transport); len(problems) != 1 {
+			t.Fatalf("validateIrisTransport(%q) problems = %#v, want one", transport, problems)
+		}
 	}
 }
 
@@ -367,42 +288,6 @@ func TestIrisTransportRejectsUnsupportedValue(t *testing.T) {
 	)
 }
 
-func TestIrisTransportUnsupportedValueIsReportedIndependentOfBaseURL(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name      string
-		transport string
-		baseURL   string
-		want      []string
-	}{
-		{name: "unsupported with empty base url", transport: testUnsupportedIrisTransport, baseURL: "", want: []string{"unsupported IRIS_TRANSPORT: ftp"}},
-		{name: "unsupported with unparsable base url", transport: testUnsupportedIrisTransport, baseURL: "http://[::1", want: []string{"unsupported IRIS_TRANSPORT: ftp"}},
-		{name: "supported with empty base url", transport: "h3", baseURL: ""},
-		{name: "empty transport with empty base url", transport: "", baseURL: ""},
-		{name: "supported with unparsable base url defers to url check", transport: "h3", baseURL: "http://[::1"},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := validateIrisTransport(tc.transport, tc.baseURL)
-			if len(tc.want) == 0 {
-				if len(got) != 0 {
-					t.Fatalf("validateIrisTransport() problems = %#v, want none", got)
-				}
-
-				return
-			}
-
-			if len(got) != len(tc.want) || got[0] != tc.want[0] {
-				t.Fatalf("validateIrisTransport() problems = %#v, want %#v", got, tc.want)
-			}
-		})
-	}
-}
-
 func TestValidateBotRejectsUnsupportedIrisTransportWithoutBaseURL(t *testing.T) {
 	t.Parallel()
 
@@ -412,19 +297,6 @@ func TestValidateBotRejectsUnsupportedIrisTransportWithoutBaseURL(t *testing.T) 
 	cfg.IrisBaseURL = ""
 
 	assertErrorContainsAll(t, cfg.ValidateBot(), "unsupported IRIS_TRANSPORT: ftp")
-}
-
-func TestIrisTransportHTTP1RequiresLoopbackDiagnostics(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.IrisTransport = protocolHTTP1
-	cfg.IrisBaseURL = "https://iris.example"
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IRIS_TRANSPORT=http1 is supported only for loopback diagnostics; production Iris egress requires h3",
-	)
 }
 
 func TestValidateBotRejectsInvalidStreamNotifyOrder(t *testing.T) {

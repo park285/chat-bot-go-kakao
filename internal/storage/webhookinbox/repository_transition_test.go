@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 )
 
 func TestRepositoryMarkRetryReturnsTypedTransitions(t *testing.T) {
@@ -117,7 +117,7 @@ func admitTransitionRows(t *testing.T, repo *Repository, ids ...string) {
 	t.Helper()
 
 	for _, id := range ids {
-		if err := repo.Admit(t.Context(), &webhook.Message{
+		if err := admitTestMessage(t.Context(), t, repo, &webhook.Message{
 			Msg:  id,
 			Room: testInboxRoom,
 			JSON: &webhook.MessageJSON{MessageID: id, ThreadID: &id},

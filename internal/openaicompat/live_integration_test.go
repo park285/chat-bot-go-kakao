@@ -20,7 +20,7 @@ func TestOpenAIResponsesLiveSmoke(t *testing.T) {
 		t.Skip("set RUN_OPENAI_LIVE_SMOKE=true to run billed OpenAI Responses live smoke")
 	}
 
-	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY", "")
+	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY")
 	if err != nil {
 		t.Fatalf("load OPENAI_API_KEY: %v", err)
 	}

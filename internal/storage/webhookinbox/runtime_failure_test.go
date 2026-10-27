@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/stretchr/testify/require"
 )
@@ -90,7 +90,7 @@ func TestRuntimeRejectsMissingDependencies(t *testing.T) {
 
 	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
 
-	if err := runtime.AdmitMessage(t.Context(), &webhook.Message{}); !errors.Is(err, store.admitErr) {
+	if err := runtime.AdmitMessage(t.Context(), &webhook.Message{}, []byte("{}")); !errors.Is(err, store.admitErr) {
 		t.Fatalf("AdmitMessage() error = %v, want wrapped store error", err)
 	}
 }

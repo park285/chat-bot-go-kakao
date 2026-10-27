@@ -9,13 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/iris"
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/iris"
+	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/irisdurable"
 	"github.com/park285/shared-go/v2/pkg/irisdurable/contracttest"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 // TestIrisDurableContract는 PostgreSQL webhook inbox가 irisdurable 계약을 지키는지 스택 공통
@@ -31,7 +32,7 @@ func TestIrisDurableContract(t *testing.T) {
 
 			repository, _ := newTestRepository(t)
 
-			return inboxAdmitter{repository: repository}
+			return inboxAdmitter{repository: repository, tb: t}
 		},
 		Reissue: &contracttest.ReissueFixture{
 			Ladder: irisdurable.ReissueLadder{
@@ -43,6 +44,7 @@ func TestIrisDurableContract(t *testing.T) {
 			NewTerminalConflict:   func() error { return terminal },
 		},
 		Retention: &contracttest.RetentionFixture{
+			IrisAdmissionRetention: iris.ReplyAdmissionRetention,
 			InboxTerminalRetention: loadInboxTerminalRetention(t),
 		},
 	})
@@ -50,18 +52,19 @@ func TestIrisDurableContract(t *testing.T) {
 
 type inboxAdmitter struct {
 	repository *Repository
+	tb         testing.TB
 }
 
 // Admit은 AdmissionInput을 webhook.Message로 옮긴다. MessageID는 StableMessageID가 우선하는
-// JSON.MessageID로, OrderingKey는 StableOrderingKey의 입력인 Room으로 매핑한다. 저장소가
-// 메시지를 직접 직렬화하므로 input.Payload는 쓰지 않는다.
+// JSON.MessageID로, OrderingKey는 StableOrderingKey의 입력인 Room으로 매핑한다. 저장소는
+// Iris 원본 본문을 저장하므로 input.Payload 대신 같은 메시지의 Iris 본문을 만든다.
 func (a inboxAdmitter) Admit(ctx context.Context, input irisdurable.AdmissionInput) (workercontract.AdmissionResult, error) {
 	message := &webhook.Message{
 		Room: input.OrderingKey,
 		JSON: &webhook.MessageJSON{MessageID: input.MessageID},
 	}
 
-	return a.repository.AdmitResult(ctx, message)
+	return a.repository.AdmitResult(ctx, message, testIrisBody(a.tb, message))
 }
 
 func newClientRequestIDConflict(t *testing.T, code string) error {
@@ -78,7 +81,7 @@ func newClientRequestIDConflict(t *testing.T, code string) error {
 
 	defer server.Close()
 
-	client := iris.NewAPIClient(server.URL, "test-token", iris.WithHTTPClient(server.Client()), iris.WithTransport("http1"))
+	client := testutil.NewIrisClient(t, server, "test-token")
 
 	defer func() {
 		if err := client.Close(); err != nil {
@@ -86,7 +89,7 @@ func newClientRequestIDConflict(t *testing.T, code string) error {
 		}
 	}()
 
-	err := client.SendMessage(t.Context(), "test-room", "test-message", iris.WithClientRequestID("contract-fixture"))
+	_, err := client.SendMessageAccepted(t.Context(), "test-room", "test-message", iris.WithClientRequestID("contract-fixture"))
 	if err == nil {
 		t.Fatal("expected genuine SDK conflict error")
 	}

@@ -8,12 +8,13 @@ import (
 	"strings"
 	"sync"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 type Runtime interface {
@@ -152,7 +153,7 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 		c.Deps.Logger.Info(
 			"member_nickname_updated_received",
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", targetUserID),
+			slog.String("user_id", privacylog.Ref(targetUserID)),
 			slog.Int64("source_log_id", event.SourceLogID),
 		)
 	}
@@ -230,7 +231,7 @@ func (c Controller) logMemberIdentityDecodeFailure(meta *types.MessageContext, e
 	c.Deps.Logger.Warn(
 		"member_identity_event_decode_failed",
 		slog.String("room", meta.RoomID),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 		slog.String("event_type", eventType),
 		slog.Int("payload_bytes", len(raw)),
 	)

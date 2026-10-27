@@ -9,7 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
+	"github.com/park285/iris-client-go/v4/webhook"
 )
 
 const (
@@ -109,7 +110,7 @@ func decodeChunkPayload(response ChunkResponse, request iris.MediaChunkRequest) 
 }
 
 func mediaLimits(messageType string) (int64, bool) {
-	if messageType == MessageTypeFile {
+	if messageType == webhook.MessageTypeFile {
 		return MaxFileBytes, false
 	}
 

@@ -22,7 +22,7 @@ const (
 )
 
 var bannedLogAttrKeys = map[string]string{
-	"target_user_id":        "canonical user_id로 rename해 shared-go 중앙 마스킹에 위임하라",
+	"target_user_id":        "canonical user_id key에 privacylog.Ref 해시로 남겨라",
 	"target_nickname":       bannedNicknameReason,
 	bannedKeyNickname:       bannedNicknameReason,
 	"display_name":          bannedNicknameReason,

@@ -11,6 +11,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 var (
@@ -273,7 +274,7 @@ func (c Controller) HandleUnavailableReferencedImageCommand(
 	if c.Deps.Logger != nil {
 		c.Deps.Logger.Info("referenced_image_unavailable",
 			slog.String("room", roomID),
-			slog.String("user_id", userID),
+			slog.String("user_id", privacylog.Ref(userID)),
 			slog.String("type", strings.TrimSpace(msgType)),
 			slog.Int("thread_scope", threadScope),
 			slog.Bool("attachment_present", attachmentPresent),
@@ -349,7 +350,7 @@ func (c Controller) prepareAnswerImages(ctx context.Context, meta *types.Message
 	if c.Deps.Logger != nil {
 		c.Deps.Logger.Debug("image_download_attempt",
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", userID),
+			slog.String("user_id", privacylog.Ref(userID)),
 		)
 	}
 
@@ -367,7 +368,7 @@ func (c Controller) prepareAnswerImages(ctx context.Context, meta *types.Message
 	if c.Deps.Logger != nil {
 		c.Deps.Logger.Debug("image_download_success",
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", userID),
+			slog.String("user_id", privacylog.Ref(userID)),
 			slog.Int("image_count", len(results)),
 			slog.Int("size_bytes", totalBytes),
 		)
@@ -380,7 +381,7 @@ func (c Controller) visionUnavailableReply(meta *types.MessageContext) string {
 	if c.Deps.Logger != nil {
 		c.Deps.Logger.Info("image_question_vision_unsupported",
 			slog.String("room", meta.RoomID),
-			slog.String("user_id", strings.TrimSpace(meta.UserID)),
+			slog.String("user_id", privacylog.Ref(strings.TrimSpace(meta.UserID))),
 		)
 	}
 

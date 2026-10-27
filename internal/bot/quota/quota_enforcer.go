@@ -10,6 +10,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
@@ -106,7 +107,7 @@ func (e *Enforcer) Reserve(ctx context.Context, userID string) (Reservation, err
 	if err != nil {
 		if e.logger != nil {
 			e.logger.LogAttrs(ctx, slog.LevelWarn, "quota_reserve_failed",
-				slog.String("user_id", userID),
+				slog.String("user_id", privacylog.Ref(userID)),
 				slog.String("error", err.Error()))
 		}
 
@@ -131,7 +132,7 @@ func (e *Enforcer) Release(ctx context.Context, userID string, usedDate time.Tim
 	if err := e.repo.Release(pgxdb.WithControlAcquire(releaseCtx), userID, usedDate); err != nil {
 		if e.logger != nil {
 			e.logger.LogAttrs(releaseCtx, slog.LevelWarn, "quota_release_failed",
-				slog.String("user_id", userID),
+				slog.String("user_id", privacylog.Ref(userID)),
 				slog.String("error", err.Error()))
 		}
 

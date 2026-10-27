@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/park285/iris-client-go/v4/webhook"
+
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -74,7 +76,7 @@ func imageSourcesOnly(sources []media.ImageSource) bool {
 	}
 
 	for _, source := range sources {
-		if source.MediaRef.Type == media.MessageTypeFile {
+		if source.MediaRef.Type == webhook.MessageTypeFile {
 			return false
 		}
 	}
@@ -93,7 +95,7 @@ func imageCapabilitySourcesUsable(sources []media.ImageSource) bool {
 		}
 
 		switch source.MediaRef.Type {
-		case media.MessageTypeImage, media.MessageTypeFile, media.MessageTypeMultiImage:
+		case webhook.MessageTypePhoto, webhook.MessageTypeFile, webhook.MessageTypeMultiPhoto:
 		default:
 			return false
 		}

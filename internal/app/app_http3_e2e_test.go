@@ -30,10 +30,9 @@ func newH3TestEnv(t *testing.T) h3TestEnv {
 
 	certFile, keyFile, caPool := writeLocalhostTestCert(t)
 	cfg := &config.Config{
-		HTTPTransports: []string{"h3"},
-		H3Addr:         testLocalhostAddr,
-		H3CertFile:     certFile,
-		H3KeyFile:      keyFile,
+		H3Addr:     testLocalhostAddr,
+		H3CertFile: certFile,
+		H3KeyFile:  keyFile,
 	}
 
 	received := make(chan *http.Request, 1)

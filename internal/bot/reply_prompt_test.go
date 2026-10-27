@@ -7,9 +7,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -26,26 +25,26 @@ func TestReferencedReplyText(t *testing.T) {
 	}{
 		{
 			name:        "numeric text type",
-			messageType: image.ReplyMessageType,
+			messageType: webhook.MessageTypeReply,
 			attachment:  `{"src_type":1,"srcLogId":"source-1","src_message":"[workspace]\nmembers = [\"iris-runtime\"]"}`,
 			want:        "[workspace]\nmembers = [\"iris-runtime\"]",
 		},
 		{
 			name:        "string text type",
-			messageType: " " + image.ReplyMessageType + " ",
+			messageType: " " + webhook.MessageTypeReply + " ",
 			attachment:  `{"src_type":"1","srcLogId":"source-2","src_message":" quoted text "}`,
 			want:        "quoted text",
 		},
 		{
 			name:        "retired camel case aliases are rejected",
-			messageType: image.ReplyMessageType,
+			messageType: webhook.MessageTypeReply,
 			attachment:  `{"srcType":"1","srcLogId":"source-2","srcMessage":" quoted text "}`,
 		},
-		{name: "ordinary text message", messageType: image.ImageMessageType, attachment: `{"src_type":1,"src_message":"quoted"}`},
-		{name: "image reply text", messageType: image.ReplyMessageType, attachment: `{"src_type":2,"src_message":"photo"}`, want: "photo"},
-		{name: "blank source", messageType: image.ReplyMessageType, attachment: `{"src_type":1,"src_message":"  "}`},
-		{name: "malformed attachment", messageType: image.ReplyMessageType, attachment: `{`},
-		{name: "missing source type", messageType: image.ReplyMessageType, attachment: `{"src_message":"quoted"}`},
+		{name: "ordinary text message", messageType: webhook.MessageTypePhoto, attachment: `{"src_type":1,"src_message":"quoted"}`},
+		{name: "image reply text", messageType: webhook.MessageTypeReply, attachment: `{"src_type":2,"src_message":"photo"}`, want: "photo"},
+		{name: "blank source", messageType: webhook.MessageTypeReply, attachment: `{"src_type":1,"src_message":"  "}`},
+		{name: "malformed attachment", messageType: webhook.MessageTypeReply, attachment: `{`},
+		{name: "missing source type", messageType: webhook.MessageTypeReply, attachment: `{"src_message":"quoted"}`},
 	}
 
 	for _, tt := range tests {
@@ -180,7 +179,7 @@ func TestServiceAskImageIncludesReferencedReplyText(t *testing.T) {
 		Text:       "!질문 이미지 동일조건으로 비교",
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
-		Type:       image.ReplyMessageType,
+		Type:       webhook.MessageTypeReply,
 		Attachment: `{"src_type":"27","src_message":"비교 대상","src_images":[{"url":"https://dn-m.talk.kakao.com/source.jpg"}]}`,
 	})
 
@@ -201,7 +200,7 @@ func TestApplyQuotedReplyMarksTruncatedContext(t *testing.T) {
 
 	parsed := parse.ParseCommand("!질문 설명해줘")
 	replyContext := parseReferencedReplyContext(&types.IncomingMessage{
-		Type:       image.ReplyMessageType,
+		Type:       webhook.MessageTypeReply,
 		Attachment: quotedTextAttachment(strings.Repeat("가", maxQuotedReplyRunes+1)),
 	})
 	applyReferencedReplyContext(&parsed, replyContext)

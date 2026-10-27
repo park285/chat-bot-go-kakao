@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 const nickSearchMaxMatches = 50
@@ -302,7 +303,7 @@ func (c Controller) logNickSearchFailure(meta *types.MessageContext, err error) 
 
 	c.Deps.Logger.Warn("nick_search_lookup_failed",
 		slog.String("room", meta.RoomID),
-		slog.String("user_id", meta.UserID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
 		slog.String("chat_log_id", meta.ChatLogID),
 		slog.Any("error", err),
 	)

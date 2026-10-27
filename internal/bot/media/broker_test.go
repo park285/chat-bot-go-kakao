@@ -9,12 +9,13 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
+	iris "github.com/park285/iris-client-go/v4/iris"
+	"github.com/park285/iris-client-go/v4/webhook"
 )
 
 func TestAssemblerUsesTypedIrisClientAndLosslessIdentityOnEveryChunk(t *testing.T) {
 	data := testGIFData(2*MaxChunkBytes + 6)
-	ref := testMediaRef(MessageTypeImage, 1)
+	ref := testMediaRef(webhook.MessageTypePhoto, 1)
 
 	ref.ChatID = "9223372036854775806"
 	ref.ChatLogID = "9223372036854775805"
@@ -64,7 +65,7 @@ func assertMediaChunkRequests(t *testing.T, requests []iris.MediaChunkRequest, r
 }
 
 func TestMultiImageRequiresAndEnforcesSharedAggregateBudget(t *testing.T) {
-	first := testMediaRef(MessageTypeMultiImage, 2)
+	first := testMediaRef(webhook.MessageTypeMultiPhoto, 2)
 	second := first
 
 	second.MediaIndex = 1
@@ -101,7 +102,7 @@ func TestMultiImageRequiresAndEnforcesSharedAggregateBudget(t *testing.T) {
 
 func TestAssemblerRequiresStableMatchingMediaCount(t *testing.T) {
 	data := []byte("GIF89a payload")
-	ref := testMediaRef(MessageTypeMultiImage, 2)
+	ref := testMediaRef(webhook.MessageTypeMultiPhoto, 2)
 
 	tests := []struct {
 		name      string
@@ -138,7 +139,7 @@ func TestAssemblerDoesNotReplayStaleChunk(t *testing.T) {
 	fetcher := &scriptedFetcher{responses: []ChunkResponse{first, first, first}}
 	assembler := &Assembler{fetcher: fetcher}
 
-	_, err := assembler.Assemble(t.Context(), testMediaRef(MessageTypeImage, 1), nil)
+	_, err := assembler.Assemble(t.Context(), testMediaRef(webhook.MessageTypePhoto, 1), nil)
 	if !errors.Is(err, ErrMediaIncomplete) {
 		t.Fatalf("Assemble() error = %v, want ErrMediaIncomplete", err)
 	}
@@ -157,7 +158,7 @@ func TestAssemblerAcceptsShortFinalChunkForMaxLengthRequest(t *testing.T) {
 		t.Fatalf("NewAssembler() error = %v", err)
 	}
 
-	if _, err := assembler.Assemble(t.Context(), testMediaRef(MessageTypeImage, 1), nil); err != nil {
+	if _, err := assembler.Assemble(t.Context(), testMediaRef(webhook.MessageTypePhoto, 1), nil); err != nil {
 		t.Fatalf("Assemble() error = %v", err)
 	}
 
@@ -223,7 +224,7 @@ func TestAssemblerRejectsCustomMediaClientContractViolations(t *testing.T) {
 				t.Fatalf("NewAssembler() error = %v", err)
 			}
 
-			_, err = assembler.Assemble(t.Context(), testMediaRef(MessageTypeImage, 1), nil)
+			_, err = assembler.Assemble(t.Context(), testMediaRef(webhook.MessageTypePhoto, 1), nil)
 			if !errors.Is(err, test.want) {
 				t.Fatalf("Assemble() error = %v, want %v", err, test.want)
 			}
@@ -268,7 +269,7 @@ func TestAssemblerRejectsUnstableMetadataIntegrityAndMagic(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			assembler := &Assembler{fetcher: &scriptedFetcher{responses: test.responses}}
-			_, err := assembler.Assemble(t.Context(), testMediaRef(MessageTypeImage, 1), nil)
+			_, err := assembler.Assemble(t.Context(), testMediaRef(webhook.MessageTypePhoto, 1), nil)
 
 			if !errors.Is(err, test.want) {
 				t.Fatalf("Assemble() error = %v, want %v", err, test.want)
@@ -281,7 +282,7 @@ func TestAssemblerFileLimitAndContext(t *testing.T) {
 	data := []byte("file bytes")
 	assembler := &Assembler{fetcher: &scriptedFetcher{responses: internalChunkResponses(data, len(data), "application/octet-stream", 1)}}
 
-	got, err := assembler.Assemble(t.Context(), testMediaRef(MessageTypeFile, 1), nil)
+	got, err := assembler.Assemble(t.Context(), testMediaRef(webhook.MessageTypeFile, 1), nil)
 	if err != nil {
 		t.Fatalf("Assemble(file) error = %v", err)
 	}
@@ -295,7 +296,7 @@ func TestAssemblerFileLimitAndContext(t *testing.T) {
 
 	defer cancel()
 
-	if _, err := blocking.Assemble(ctx, testMediaRef(MessageTypeImage, 1), nil); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := blocking.Assemble(ctx, testMediaRef(webhook.MessageTypePhoto, 1), nil); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Assemble(timeout) error = %v, want context.DeadlineExceeded", err)
 	}
 }
@@ -307,7 +308,7 @@ func TestAssemblerWithByteLimitRejectsOversizedFileFromFirstChunk(t *testing.T) 
 	}}
 	assembler := &Assembler{fetcher: fetcher}
 
-	_, err := assembler.AssembleWithByteLimit(t.Context(), testMediaRef(MessageTypeFile, 1), nil, MaxImageBytes)
+	_, err := assembler.AssembleWithByteLimit(t.Context(), testMediaRef(webhook.MessageTypeFile, 1), nil, MaxImageBytes)
 	if !errors.Is(err, ErrMediaTooLarge) {
 		t.Fatalf("AssembleWithByteLimit() error = %v, want ErrMediaTooLarge", err)
 	}

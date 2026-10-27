@@ -2,16 +2,14 @@ package config
 
 import "testing"
 
-func TestApplyBotHTTPTransportEnvConfigTrimsWhitespace(t *testing.T) {
+func TestApplyBotH3ServerEnvConfigTrimsWhitespace(t *testing.T) {
 	cfg := &Config{ServerPort: 30001}
 
 	t.Setenv("CHATBOTGO_H3_CERT_FILE", "  /run/chatbotgo/certs/chatbotgo-h3.crt  ")
 	t.Setenv("CHATBOTGO_H3_KEY_FILE", "  /run/chatbotgo/certs/chatbotgo-h3.key  ")
 	t.Setenv("CHATBOTGO_H3_QLOG_DIR", "  /var/log/chatbotgo/qlog  ")
 
-	if err := applyBotHTTPTransportEnvConfig(cfg); err != nil {
-		t.Fatalf("applyBotHTTPTransportEnvConfig() error = %v", err)
-	}
+	applyBotH3ServerEnvConfig(cfg)
 
 	if cfg.H3CertFile != "/run/chatbotgo/certs/chatbotgo-h3.crt" {
 		t.Fatalf("H3CertFile = %q", cfg.H3CertFile)

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v3/webhook"
+	"github.com/park285/iris-client-go/v4/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
@@ -25,7 +25,7 @@ type durableTestHandler struct {
 	err      error
 }
 
-func (h *durableTestHandler) AdmitMessage(_ context.Context, message *webhook.Message) error {
+func (h *durableTestHandler) AdmitMessage(_ context.Context, message *webhook.Message, _ []byte) error {
 	if h.admitted != nil {
 		h.admitted <- message
 	}
