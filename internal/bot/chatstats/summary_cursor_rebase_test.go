@@ -52,7 +52,7 @@ func TestRunChatSummaryRebasesRegressedSourceCursorAfterFinalReply(t *testing.T)
 
 	ctx := t.Context()
 	scope := Scope{RoomID: "1", UserID: "user"}
-	cursors := NewInMemoryCursorStore()
+	cursors := newFakeCursorStore()
 
 	if err := cursors.Store(ctx, scope, 100); err != nil {
 		t.Fatalf("store initial cursor: %v", err)

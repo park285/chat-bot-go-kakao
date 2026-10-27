@@ -45,7 +45,6 @@ func scalarCounters(m *Metrics) []scalarCounter {
 		{"chat_bot_question_usage_prune_saturated_total", "Total number of question usage prune passes that exhausted the bounded batch allowance.", m.questionUsagePruneSaturations.Load()},
 		{"chat_bot_session_ghost_pruned_total", "Total number of ghost session-index entries removed by the prune loop.", m.sessionGhostPruned.Load()},
 		{"chat_bot_session_ghost_prune_partial_failures_total", "Total number of session-index keys or scans that failed during ghost prune cycles.", m.sessionGhostPrunePartialFailures.Load()},
-		{"chat_bot_chatstats_cursor_evictions_total", "Total number of chat-summary cursor entries evicted from the in-memory store due to capacity.", m.chatStatsCursorEvictions.Load()},
 		{"chat_bot_llm_input_tokens_total", "Total input tokens sent to the LLM for answer generation.", m.llmInputTokens.Load()},
 		{"chat_bot_llm_cached_input_tokens_total", "Input tokens served from the LLM prompt cache (subset of llm_input_tokens_total).", m.llmCachedInputTokens.Load()},
 		{"chat_bot_llm_cache_write_tokens_total", "Input tokens written to the LLM prompt cache (billed at the cache-write rate on GPT-5.6+).", m.llmCacheWriteTokens.Load()},

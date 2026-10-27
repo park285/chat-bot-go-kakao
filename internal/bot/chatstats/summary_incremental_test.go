@@ -39,7 +39,7 @@ func TestIncrementalSummaryKeepsFirstFullPageAndContinuesWithoutGaps(t *testing.
 
 	meta := &types.MessageContext{RoomID: "1", UserID: "7"}
 	scope := ScopeFromMeta(meta)
-	cursors := NewInMemoryCursorStore()
+	cursors := newFakeCursorStore()
 	require.NoError(t, cursors.Store(t.Context(), scope, 10))
 
 	analytics := &incrementalSummaryAnalytics{}

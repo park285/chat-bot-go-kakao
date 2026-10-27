@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -17,63 +16,6 @@ const (
 	stateTestChatLogID = "chat"
 	stateTestOldPrompt = "old prompt"
 )
-
-func TestInMemoryDrawStateStoreScopesCopiesAndExpires(t *testing.T) {
-	store := newInMemoryDrawStateStore()
-	now := time.Date(2026, time.May, 24, 12, 0, 0, 0, time.UTC)
-
-	store.now = func() time.Time { return now }
-
-	meta := &types.MessageContext{
-		RoomID:           "room/1",
-		UserID:           "user 1",
-		ObservedThreadID: "thread/1",
-		RoomType:         "OpenChat",
-	}
-	state := &ImageState{
-		Prompt:    "first image",
-		Image:     types.ImageDownloadResult{Data: []byte("image-bytes"), MIMEType: " image/png "},
-		EditCount: 2,
-	}
-
-	if err := store.Store(t.Context(), state, meta); err != nil {
-		t.Fatalf("Store() error = %v", err)
-	}
-
-	state.Image.Data[0] = 'X'
-
-	got, ok, err := store.Get(t.Context(), meta)
-
-	got = requireStoredImageState(t, got, ok, err, "Get()")
-
-	if got.Prompt != "first image" || got.Image.MIMEType != testImageMimePng || got.EditCount != 2 {
-		t.Fatalf("Get() state = %#v, want stored prompt, mime, edit count", got)
-	}
-
-	if !bytes.Equal(got.Image.Data, []byte("image-bytes")) {
-		t.Fatalf("Get() image data = %q, want copied original", got.Image.Data)
-	}
-
-	got.Image.Data[0] = 'Y'
-
-	gotAgain, ok, err := store.Get(t.Context(), meta)
-
-	gotAgain = requireStoredImageState(t, gotAgain, ok, err, "second Get()")
-
-	if !bytes.Equal(gotAgain.Image.Data, []byte("image-bytes")) {
-		t.Fatalf("second Get() image data = %q, want store copy unaffected", gotAgain.Image.Data)
-	}
-
-	now = now.Add(drawStateTTL + time.Nanosecond)
-
-	if got, ok, err := store.Get(t.Context(), meta); err != nil || ok || got != nil {
-		t.Fatalf("expired Get() = (%#v, %v, %v), want missing", got, ok, err)
-	}
-
-	if err := store.Store(t.Context(), state, nil); !errors.Is(err, ErrDrawStateCoordinationKey) {
-		t.Fatalf("Store(nil meta) error = %v, want ErrDrawStateCoordinationKey", err)
-	}
-}
 
 func requireStoredImageState(
 	t *testing.T,
@@ -183,7 +125,7 @@ func TestReusableDrawStateScopesRequireImageContinuity(t *testing.T) {
 }
 
 func TestBuildDrawGenerationRequestRootPromptDoesNotReuseStoredImage(t *testing.T) {
-	store := newInMemoryDrawStateStore()
+	store := newTestDrawStateStore(t)
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: store}}
 
@@ -206,7 +148,7 @@ func TestBuildDrawGenerationRequestRootPromptDoesNotReuseStoredImage(t *testing.
 
 //nolint:gocyclo // 통합 테스트 함수로 단일 시나리오의 순차 검증이 복잡도를 높인다.
 func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
-	store := newInMemoryDrawStateStore()
+	store := newTestDrawStateStore(t)
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: store, Prompts: testDrawPrompts(t)}}
 

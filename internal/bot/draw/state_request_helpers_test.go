@@ -201,7 +201,7 @@ func (m *drawTestMetrics) ObserveDrawQueueFull() {
 }
 
 func TestFinalizeDrawStoresStateAndAppendsSessionAnswer(t *testing.T) {
-	store := newInMemoryDrawStateStore()
+	store := newTestDrawStateStore(t)
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	var (

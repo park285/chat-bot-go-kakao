@@ -281,3 +281,12 @@ func openChatObservedThreadMeta() *types.MessageContext {
 func transactionTestImageState() *ImageState {
 	return &ImageState{Image: types.ImageDownloadResult{Data: []byte("image"), MIMEType: testImageMimePng}}
 }
+
+// newTestDrawStateStore는 테스트마다 독립된 miniredis 위의 Valkey 그림 상태 저장소를 만든다.
+func newTestDrawStateStore(t *testing.T) *ValkeyDrawStateStore {
+	t.Helper()
+
+	store, _ := newTransactionTestStore(t, miniredis.RunT(t))
+
+	return store
+}

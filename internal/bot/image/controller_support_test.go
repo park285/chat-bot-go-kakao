@@ -15,6 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const (
@@ -46,7 +47,7 @@ bot:
 `
 
 type imageControllerHarness struct {
-	observed *observed.InMemoryStore
+	observed *observed.ValkeyStore
 	metrics  *stubImageMetrics
 	draw     *stubImageDrawBridge
 	answer   *stubImageAnswerBridge
@@ -84,7 +85,7 @@ func newImageControllerHarness(t *testing.T) *imageControllerHarness {
 	}
 
 	h := &imageControllerHarness{
-		observed:       observed.NewInMemoryStore(),
+		observed:       observed.NewValkeyStore(testutil.NewValkeyClient(t), 0, nil),
 		metrics:        &stubImageMetrics{},
 		draw:           &stubImageDrawBridge{},
 		answer:         &stubImageAnswerBridge{},

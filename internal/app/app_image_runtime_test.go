@@ -101,8 +101,9 @@ func TestBuildImageRuntime_UsesConfiguredOpenAIImageCreator(t *testing.T) {
 	cfg, client := newOpenAIImageRuntimeTestSetup(t, server.URL+"/v1")
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:    cfg,
-		Logger: slog.New(slog.DiscardHandler),
+		Cfg:          cfg,
+		Logger:       slog.New(slog.DiscardHandler),
+		ValkeyClient: testutil.NewValkeyClient(t),
 	}, newTestOpenAIImageCreator(client))
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
@@ -156,7 +157,7 @@ func TestBuildImageRuntime_DisabledDrawAllowsDeepSeekWithoutImageBackend(t *test
 	cfg.ImageQuotaDaily = 50
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg: cfg, Logger: slog.New(slog.DiscardHandler),
+		Cfg: cfg, Logger: slog.New(slog.DiscardHandler), ValkeyClient: testutil.NewValkeyClient(t),
 	}, nil)
 	if err != nil {
 		t.Fatalf("disabled draw requires image backend or quota storage: %v", err)
@@ -185,8 +186,9 @@ func TestBuildImageRuntime_AppliesConfiguredPrimaryTimeout(t *testing.T) {
 	cfg.DrawPrimaryTimeout = 50 * time.Millisecond
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:    cfg,
-		Logger: slog.New(slog.DiscardHandler),
+		Cfg:          cfg,
+		Logger:       slog.New(slog.DiscardHandler),
+		ValkeyClient: testutil.NewValkeyClient(t),
 	}, newTestOpenAIImageCreator(client))
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)

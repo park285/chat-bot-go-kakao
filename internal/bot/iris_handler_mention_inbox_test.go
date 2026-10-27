@@ -5,7 +5,6 @@ import (
 
 	"github.com/park285/iris-client-go/v4/webhook"
 
-	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -91,7 +90,7 @@ func TestIrisMessageHandlerObserverRouteStoresDirectImageWithoutPipeline(t *test
 		rootID = "611"
 	)
 
-	observed := imageobserved.NewInMemoryStore()
+	observed := newTestObservedStore(t)
 	replier := &stubReplier{}
 	generator := &stubGenerator{reply: testGeneratorMustNotRun}
 	service := newTestService(
@@ -165,7 +164,7 @@ func TestIrisMessageHandlerObserverRouteIgnoresInvalidDirectImage(t *testing.T) 
 		{name: "url without media marker", msgType: webhook.MessageTypePhoto, attachment: `{"url":"https://dn.kakaocdn.net/no-marker.jpg"}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			observed := imageobserved.NewInMemoryStore()
+			observed := newTestObservedStore(t)
 			service := newTestService(
 				t,
 				&stubSessionStore{},

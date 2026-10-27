@@ -81,7 +81,7 @@ func TestSummaryProgressDoesNotConsumeTerminalReplyIdentity(t *testing.T) {
 				analytics.messages = []iris.RecentMessage{{SequenceID: 10, UserID: 7, Message: "대화 원문", CreatedAt: time.Now().Unix()}}
 			}
 
-			cursors := chatstats.NewInMemoryCursorStore()
+			cursors := newFakeCursorStore()
 			service := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{
 				ChatAnalytics: analytics, ChatSummaryCursorStore: cursors,
 			})

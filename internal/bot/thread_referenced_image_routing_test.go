@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -39,7 +38,7 @@ func TestThreadResolvedReferenceBlockedByGateSkipsDrawState(t *testing.T) {
 			BannedUserIDs:      []string{userID},
 			ImageCreator:       creator,
 			ImageReplier:       &referencedImageRoutingImageReplier{},
-			ObservedImageStore: imageobserved.NewInMemoryStore(),
+			ObservedImageStore: newTestObservedStore(t),
 			DrawStateStore:     drawStates,
 		},
 	)
@@ -80,7 +79,7 @@ func TestThreadResolvedReferenceWithoutDrawStateUsesRootURL(t *testing.T) {
 		userID   = "thread-root-user"
 	)
 
-	observed := &referencedImageRoutingObservedStore{store: imageobserved.NewInMemoryStore()}
+	observed := &referencedImageRoutingObservedStore{store: newTestObservedStore(t)}
 	drawStates := &referencedImageRoutingDrawStateStore{}
 	creator := &referencedImageRoutingCreator{called: make(chan struct{}, 1)}
 	imageReplier := &referencedImageRoutingImageReplier{}

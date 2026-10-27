@@ -51,42 +51,10 @@ type observedStoreHarness struct {
 	setCapacity func(int)
 }
 
-func newInMemoryObservedHarness(t *testing.T) observedStoreHarness {
-	t.Helper()
-
-	store := NewInMemoryStore()
-	now := time.Date(2026, time.April, 29, 0, 0, 0, 0, time.UTC)
-
-	store.SetNow(func() time.Time { return now })
-
-	return observedStoreHarness{
-		store: store,
-		setNow: func(next time.Time) {
-			now = next
-
-			store.SetNow(func() time.Time { return now })
-		},
-		setCapacity: func(capacity int) { store.maxRecords = capacity },
-	}
-}
-
 func newValkeyObservedHarness(t *testing.T) observedStoreHarness {
 	t.Helper()
 
-	server := miniredis.RunT(t)
-
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-
-	t.Cleanup(func() {
-		client.Close()
-		server.Close()
-	})
+	client := newMiniValkeyClient(t, miniredis.RunT(t))
 
 	store := NewValkeyStore(client, TTL, nil)
 	now := time.Date(2026, time.April, 29, 0, 0, 0, 0, time.UTC)
@@ -270,12 +238,24 @@ func assertObservedDelayedReplyWindow(t *testing.T, newStore func(t *testing.T) 
 	}
 }
 
-func TestInMemoryObservedStoreContract(t *testing.T) {
-	t.Parallel()
-	runObservedStoreContract(t, newInMemoryObservedHarness)
-}
-
 func TestValkeyObservedStoreContract(t *testing.T) {
 	t.Parallel()
 	runObservedStoreContract(t, newValkeyObservedHarness)
+}
+
+// newMiniValkeyClient는 주어진 miniredis에 연결한 Valkey client를 만들고 테스트 종료 때 닫는다.
+func newMiniValkeyClient(t *testing.T, server *miniredis.Miniredis) valkey.Client {
+	t.Helper()
+
+	client, err := valkey.NewClient(valkey.ClientOption{
+		InitAddress:  []string{server.Addr()},
+		DisableCache: true,
+	})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+
+	t.Cleanup(client.Close)
+
+	return client
 }

@@ -36,7 +36,7 @@ bot:
 	metrics := &stubMetrics{}
 	opts := &Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}}
 	applyTestWorkerOptions(opts)
-	applyTestMemoryStores(opts)
+	applyTestStateStores(t, opts)
 	applyStructuredOutputTestOptions(t, opts)
 
 	svc, err := NewService(

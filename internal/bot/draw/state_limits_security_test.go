@@ -166,10 +166,6 @@ type drawStateLimitBackend struct {
 func newDrawStateLimitBackends(t *testing.T, limits drawStateLimits) []drawStateLimitBackend {
 	t.Helper()
 
-	memory := newInMemoryDrawStateStore()
-
-	memory.limits = limits
-
 	server := miniredis.RunT(t)
 
 	client, err := valkey.NewClient(valkey.ClientOption{
@@ -188,7 +184,6 @@ func newDrawStateLimitBackends(t *testing.T, limits drawStateLimits) []drawState
 	valkeyStore.limits = limits
 
 	return []drawStateLimitBackend{
-		{name: "memory", store: memory},
 		{name: "valkey", store: valkeyStore},
 	}
 }

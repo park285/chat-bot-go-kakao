@@ -87,7 +87,7 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 func newTestService(t *testing.T, sessions sessionStore, preferences userPreferencesStore, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
 	t.Helper()
 	applyTestWorkerOptions(&opts)
-	applyTestMemoryStores(&opts)
+	applyTestStateStores(t, &opts)
 
 	// 질문 답변은 structured output 한 경로만 쓰므로 Service는 schema와 renderer를 항상 요구한다.
 	if opts.StructuredOutputSchema == nil && opts.StructuredOutputRenderer == nil {

@@ -36,7 +36,7 @@ func buildBotOptions(
 		ImageQuotaExemptUserIDs:       append([]string(nil), in.Cfg.ImageQuotaExemptUserIDs...),
 		ImageOptions:                  buildBotImageOptions(deps),
 		ChatAnalytics:                 deps.Boundary.IrisClient,
-		ChatSummaryCursorStore:        resolveChatSummaryCursorStore(ctx, in),
+		ChatSummaryCursorStore:        buildChatSummaryCursorStore(ctx, in),
 		ProfileLookup:                 buildProfileLookup(in, deps, nicknameProjection),
 		NicknameProjection:            nicknameProjection,
 		UserLocker:                    deps.Image.UserLocker,

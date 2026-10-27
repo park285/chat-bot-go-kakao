@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/park285/iris-client-go/v4/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
@@ -13,7 +14,8 @@ import (
 )
 
 func TestObservedStoreWritesCapabilitySource(t *testing.T) {
-	store := NewInMemoryStore()
+	server := miniredis.RunT(t)
+	store := NewValkeyStore(newMiniValkeyClient(t, server), TTL, nil)
 	now := time.Date(2026, time.August, 13, 0, 0, 0, 0, time.UTC)
 
 	store.SetNow(func() time.Time { return now })
@@ -42,7 +44,7 @@ func TestObservedStoreWritesCapabilitySource(t *testing.T) {
 		t.Fatalf("StoreSources() error = %v", storeErr)
 	}
 
-	assertCapabilitySourceRecord(t, store, meta)
+	assertCapabilitySourceRecord(t, server, meta)
 }
 
 func TestObservedStoreKeyUsesV2Namespace(t *testing.T) {
@@ -60,7 +62,7 @@ func TestObservedStoreKeyUsesV2Namespace(t *testing.T) {
 	}
 }
 
-func assertCapabilitySourceRecord(t *testing.T, store *InMemoryStore, meta *types.MessageContext) {
+func assertCapabilitySourceRecord(t *testing.T, server *miniredis.Miniredis, meta *types.MessageContext) {
 	t.Helper()
 
 	key, err := StoreKey(meta)
@@ -68,14 +70,18 @@ func assertCapabilitySourceRecord(t *testing.T, store *InMemoryStore, meta *type
 		t.Fatalf("StoreKey() error = %v", err)
 	}
 
-	record := store.items[key]
-	if record == nil || len(record.Sources) != 1 || record.Sources[0].MediaRef == nil {
-		t.Fatalf("stored record = %#v, want capability-only source", record)
+	raw, err := server.Get(key)
+	if err != nil {
+		t.Fatalf("Get(%q) error = %v", key, err)
 	}
 
-	raw, err := jsonv2.Marshal(record)
-	if err != nil {
-		t.Fatalf("Marshal(record) error = %v", err)
+	var record Record
+	if err := jsonv2.Unmarshal([]byte(raw), &record); err != nil {
+		t.Fatalf("Unmarshal(record) error = %v", err)
+	}
+
+	if len(record.Sources) != 1 || record.Sources[0].MediaRef == nil {
+		t.Fatalf("stored record = %#v, want capability-only source", record)
 	}
 
 	if strings.Contains(string(raw), `"imageUrl"`) {

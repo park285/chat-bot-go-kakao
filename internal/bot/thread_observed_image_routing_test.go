@@ -32,7 +32,7 @@ func TestThreadQuestionUsesObservedImageBeforeMissingTextNotice(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			observed := imageobserved.NewInMemoryStore()
+			observed := newTestObservedStore(t)
 			source, err := media.NewURLSource("https://dn-m.talk.kakao.com/thread-root.jpg")
 			require.NoError(t, err)
 			require.NoError(t, observed.StoreSources(t.Context(), &types.MessageContext{

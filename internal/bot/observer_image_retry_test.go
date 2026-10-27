@@ -33,8 +33,8 @@ type observerImageRetryState struct {
 	message        *webhook.Message
 }
 
-func newFailOnceObservedImageStore() *failOnceObservedImageStore {
-	return &failOnceObservedImageStore{delegate: imageobserved.NewInMemoryStore()}
+func newFailOnceObservedImageStore(t *testing.T) *failOnceObservedImageStore {
+	return &failOnceObservedImageStore{delegate: newTestObservedStore(t)}
 }
 
 func (store *failOnceObservedImageStore) StoreSources(
@@ -178,7 +178,7 @@ func TestWebhookInboxRetriesObserverImageStoreFailureWithoutDuplicatingMentionDi
 	repository := &mentionInboxRepositoryStub{claim: readyMentionInboxClaim(0)}
 	digestReplier := &markdownReplierStub{}
 	digestMetrics := &mentionInboxMetricsStub{}
-	observedImages := newFailOnceObservedImageStore()
+	observedImages := newFailOnceObservedImageStore(t)
 	botReplier := &stubReplier{}
 	generator := &stubGenerator{reply: testGeneratorMustNotRun}
 	service := newTestService(

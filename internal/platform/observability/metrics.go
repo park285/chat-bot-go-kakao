@@ -3,7 +3,6 @@ package observability
 import (
 	"io"
 	"net/http"
-	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -49,9 +48,6 @@ type Metrics struct {
 	llmInputTokens       atomic.Uint64
 	llmCachedInputTokens atomic.Uint64
 	llmCacheWriteTokens  atomic.Uint64
-
-	chatStatsCursorEvictions atomic.Uint64
-	chatStatsCursorEntries   atomic.Int64
 
 	llmGenerationDuration        *obsmetrics.Histogram
 	inputTokenPreflight          *obsmetrics.CounterVec
@@ -160,18 +156,6 @@ func (m *Metrics) ObserveSessionGhostPruned(count int) {
 func (m *Metrics) ObserveSessionGhostPrunePartialFailures(count int) {
 	if m != nil && count > 0 {
 		m.sessionGhostPrunePartialFailures.Add(uint64(count))
-	}
-}
-
-func (m *Metrics) ObserveChatStatsCursorEviction() {
-	if m != nil {
-		m.chatStatsCursorEvictions.Add(1)
-	}
-}
-
-func (m *Metrics) SetChatStatsCursorEntries(n int) {
-	if m != nil {
-		m.chatStatsCursorEntries.Store(int64(n))
 	}
 }
 
@@ -322,10 +306,6 @@ func (m *Metrics) Handler() http.Handler {
 		}
 
 		if !m.writeLLMMetrics(w) {
-			return
-		}
-
-		if !obsmetrics.WriteGauge(w, "chat_bot_chatstats_cursor_entries", "Current number of entries held in the in-memory chat-summary cursor store.", strconv.FormatInt(m.chatStatsCursorEntries.Load(), 10)) {
 			return
 		}
 

@@ -301,10 +301,19 @@ func buildBotRuntimeForTest(t *testing.T) builtBotRuntime {
 
 	setup := newBuildBotRuntimeTestSetup(t)
 
+	// 요약 cursor는 PostgreSQL 저장소만 쓰므로 연결하지 않는 lazy pool로 조립만 검증한다.
+	quotaPool, err := pgxpool.New(t.Context(), testUnavailablePostgresURL)
+	if err != nil {
+		t.Fatalf("pgxpool.New() error = %v", err)
+	}
+
+	t.Cleanup(quotaPool.Close)
+
 	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
 		Cfg:          setup.cfg,
 		Logger:       slog.New(slog.DiscardHandler),
 		Metrics:      observability.NewMetrics(),
+		QuotaPool:    quotaPool,
 		ValkeyClient: setup.valkeyClient,
 		SessionStore: setup.sessionStore,
 		MsgProvider:  setup.msgProvider,

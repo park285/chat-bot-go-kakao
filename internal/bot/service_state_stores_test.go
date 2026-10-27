@@ -1,6 +1,8 @@
 package bot
 
 import (
+	"context"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -8,25 +10,78 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-func applyTestMemoryStores(opts *Options) {
+// applyTestStateStores는 테스트마다 독립된 miniredis 위의 Valkey 관찰 이미지·그림 상태 저장소와
+// 요약 cursor fake를 채운다. 운영 기동은 Valkey와 PostgreSQL 저장소만 쓴다.
+func applyTestStateStores(t *testing.T, opts *Options) {
+	t.Helper()
+
 	if opts.ObservedImageStore == nil {
-		opts.ObservedImageStore = imageobserved.NewInMemoryStore()
+		opts.ObservedImageStore = newTestObservedStore(t)
 	}
 
 	if opts.DrawStateStore == nil {
-		opts.DrawStateStore = draw.NewInMemoryStateStore()
+		opts.DrawStateStore = draw.NewValkeyDrawStateStore(testutil.NewValkeyClient(t), 0, nil)
 	}
 
 	if opts.ChatSummaryCursorStore == nil {
-		opts.ChatSummaryCursorStore = chatstats.NewInMemoryCursorStore()
+		opts.ChatSummaryCursorStore = newFakeCursorStore()
 	}
 
 	if opts.UserLocker == nil {
 		opts.UserLocker = userlock.NewInMemoryLocker()
 	}
+}
+
+func newTestObservedStore(t *testing.T) *imageobserved.ValkeyStore {
+	t.Helper()
+
+	return imageobserved.NewValkeyStore(testutil.NewValkeyClient(t), 0, nil)
+}
+
+// fakeCursorStore는 요약 흐름 테스트용 map 저장소다.
+type fakeCursorStore struct {
+	mu      sync.Mutex
+	cursors map[chatstats.Scope]int64
+}
+
+func newFakeCursorStore() *fakeCursorStore {
+	return &fakeCursorStore{cursors: map[chatstats.Scope]int64{}}
+}
+
+func (s *fakeCursorStore) Load(_ context.Context, scope chatstats.Scope) (int64, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	value, ok := s.cursors[chatstats.NormalizeScope(scope)]
+
+	return value, ok, nil
+}
+
+func (s *fakeCursorStore) Store(_ context.Context, scope chatstats.Scope, cursor int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	scope = chatstats.NormalizeScope(scope)
+	if current, ok := s.cursors[scope]; !ok || cursor > current {
+		s.cursors[scope] = cursor
+	}
+
+	return nil
+}
+
+func (s *fakeCursorStore) Rebase(_ context.Context, scope chatstats.Scope, cursor int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.cursors[chatstats.NormalizeScope(scope)] = cursor
+
+	return nil
 }
 
 func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
@@ -40,7 +95,7 @@ func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
 		{"draw state store", func(o *Options) { o.DrawStateStore = nil }},
 		{"chat summary cursor store", func(o *Options) { o.ChatSummaryCursorStore = nil }},
 		{"user locker", func(o *Options) { o.UserLocker = nil }},
-		{"observed image store typed nil", func(o *Options) { o.ObservedImageStore = (*imageobserved.InMemoryStore)(nil) }},
+		{"observed image store typed nil", func(o *Options) { o.ObservedImageStore = (*imageobserved.ValkeyStore)(nil) }},
 	} {
 		t.Run(entry.name, func(t *testing.T) {
 			t.Parallel()
@@ -48,7 +103,7 @@ func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
 			replier := &stubReplier{}
 			opts := &Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}}
 			applyTestWorkerOptions(opts)
-			applyTestMemoryStores(opts)
+			applyTestStateStores(t, opts)
 			entry.removeStore(opts)
 
 			service, err := NewService(&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier,
@@ -57,4 +112,31 @@ func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
 			require.ErrorContains(t, err, "is required")
 		})
 	}
+}
+
+// bubbleObservedStore와 bubbleDrawStateStore는 synctest bubble 안의 잠금 수명 테스트용 빈 저장소다.
+// miniredis의 네트워크 goroutine은 durable block이 아니어서 bubble 안에서 synctest.Wait를 끝내지 못한다.
+type bubbleObservedStore struct{}
+
+func (bubbleObservedStore) StoreSources(context.Context, *types.MessageContext, []media.ImageSource) error {
+	return nil
+}
+
+func (bubbleObservedStore) GetSources(context.Context, *types.MessageContext) ([]media.ImageSource, bool, error) {
+	return nil, false, nil
+}
+
+type bubbleDrawStateStore struct{}
+
+func (bubbleDrawStateStore) Store(context.Context, *draw.ImageState, *types.MessageContext) error {
+	return nil
+}
+
+func (bubbleDrawStateStore) Get(context.Context, *types.MessageContext) (*draw.ImageState, bool, error) {
+	return nil, false, nil
+}
+
+func applyBubbleStateStores(opts *Options) {
+	opts.ObservedImageStore = bubbleObservedStore{}
+	opts.DrawStateStore = bubbleDrawStateStore{}
 }

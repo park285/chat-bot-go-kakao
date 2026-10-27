@@ -103,7 +103,7 @@ func TestIrisMessageHandlerDirectChatAttachedImageAskContinuesWhenObservationSto
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	observedImages := newFailOnceObservedImageStore()
+	observedImages := newFailOnceObservedImageStore(t)
 	svc := newHotPathTestService(t, replier, metrics, Options{ObservedImageStore: observedImages})
 
 	message := &webhook.Message{

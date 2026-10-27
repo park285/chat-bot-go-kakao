@@ -19,7 +19,7 @@ func TestServiceDisabledDrawHasNoExecutorOrAdmission(t *testing.T) {
 		ImageReplier:    quotaDrawImageReplier{},
 	}
 	applyTestWorkerOptions(&opts)
-	applyTestMemoryStores(&opts)
+	applyTestStateStores(t, &opts)
 	applyStructuredOutputTestOptions(t, &opts)
 
 	opts.DrawEnabled = false

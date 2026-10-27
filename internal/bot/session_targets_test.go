@@ -281,6 +281,8 @@ func newSessionTargetDrawFixture(t *testing.T, messageID string, exempt bool) *s
 		opts.ImageQuotaExemptUserIDs = []string{sessionTargetDrawOwner}
 	}
 
+	applyBubbleStateStores(&opts)
+
 	svc := newTestService(t, store, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 	t.Cleanup(func() {
 		if err := svc.Close(); err != nil {

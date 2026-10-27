@@ -180,7 +180,7 @@ func newMinimalServiceWithStreamGen(t *testing.T, replier *stubReplier, gen *stu
 func newMinimalServiceWithStreamGenOptions(t *testing.T, replier *stubReplier, gen *stubStreamGenerator, opts *Options) *Service {
 	t.Helper()
 	applyTestWorkerOptions(opts)
-	applyTestMemoryStores(opts)
+	applyTestStateStores(t, opts)
 
 	if opts.StructuredOutputSchema == nil && opts.StructuredOutputRenderer == nil {
 		applyStructuredOutputTestOptions(t, opts)

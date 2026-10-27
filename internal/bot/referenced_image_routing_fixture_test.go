@@ -7,7 +7,6 @@ import (
 	"github.com/park285/iris-client-go/v4/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -31,7 +30,7 @@ func newUnresolvedReplyFixture(t *testing.T) *unresolvedReplyFixture {
 		userID   = "reply-routing-user"
 	)
 
-	baseObservedStore := imageobserved.NewInMemoryStore()
+	baseObservedStore := newTestObservedStore(t)
 	meta := &types.MessageContext{
 		RoomID:           roomID,
 		ThreadID:         threadID,
@@ -129,7 +128,7 @@ func newResolvedReplyFixture(t *testing.T) *resolvedReplyFixture {
 	t.Helper()
 
 	fixture := &resolvedReplyFixture{
-		observed:     &referencedImageRoutingObservedStore{store: imageobserved.NewInMemoryStore()},
+		observed:     &referencedImageRoutingObservedStore{store: newTestObservedStore(t)},
 		drawStates:   &referencedImageRoutingDrawStateStore{state: &draw.ImageState{Prompt: "unrelated previous state", Image: types.ImageDownloadResult{Data: []byte("previous-state"), MIMEType: testMIMEImagePNG}}},
 		creator:      &referencedImageRoutingCreator{called: make(chan struct{}, 1)},
 		imageReplier: &referencedImageRoutingImageReplier{},
@@ -220,7 +219,7 @@ func newThreadStateFixture(t *testing.T) *threadStateFixture {
 	t.Helper()
 
 	fixture := &threadStateFixture{
-		observed: &referencedImageRoutingObservedStore{store: imageobserved.NewInMemoryStore()},
+		observed: &referencedImageRoutingObservedStore{store: newTestObservedStore(t)},
 		drawStates: &referencedImageRoutingDrawStateStore{states: []*draw.ImageState{
 			{Prompt: "latest generated hedgehog", Image: types.ImageDownloadResult{Data: []byte("latest-generated-state"), MIMEType: testMIMEImagePNG}},
 			{Prompt: "unexpected second lookup", Image: types.ImageDownloadResult{Data: []byte("unexpected-second-state"), MIMEType: testMIMEImagePNG}},

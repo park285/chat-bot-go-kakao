@@ -346,8 +346,10 @@ func TestDeletionMarkerWithRetainedMetadataCannotBeRepublishedIntegration(t *tes
 
 func TestSessionLockExclusionOutlivesRequestedTTL(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil,
-			Options{UserLocker: userlock.NewInMemoryLocker()})
+		opts := Options{UserLocker: userlock.NewInMemoryLocker()}
+		applyBubbleStateStores(&opts)
+
+		svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
 		t.Cleanup(func() {
 			if err := svc.Close(); err != nil {
 				t.Errorf("close service: %v", err)

@@ -12,7 +12,6 @@ import (
 	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/park285/iris-client-go/v4/webhook"
 
-	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
@@ -107,7 +106,7 @@ func TestServiceRejectsType18NonImageWithoutLLMForDirectAndReferencedPaths(t *te
 }
 
 func TestServiceDoesNotPersistPlainType18AsObservedImage(t *testing.T) {
-	observedImages := imageobserved.NewInMemoryStore()
+	observedImages := newTestObservedStore(t)
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
 		ObservedImageStore: observedImages,
 	})

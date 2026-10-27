@@ -39,13 +39,13 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, creator draw.Imag
 
 	runtime.UserLocker = userlock.NewInMemoryLocker()
 
-	if in.ValkeyClient != nil {
-		runtime.ObservedStore = imageobserved.NewValkeyStore(in.ValkeyClient, 0, in.Logger)
-		runtime.DrawStateStore = draw.NewValkeyDrawStateStore(in.ValkeyClient, 0, in.Logger)
-	} else {
-		runtime.ObservedStore = imageobserved.NewInMemoryStore()
-		runtime.DrawStateStore = draw.NewInMemoryStateStore()
+	// 관찰 이미지와 그림 상태는 재기동 뒤에도 남아야 하므로 Valkey 없이 기동하지 않는다.
+	if in.ValkeyClient == nil {
+		return imageRuntime{}, errors.New("image runtime requires a Valkey client")
 	}
+
+	runtime.ObservedStore = imageobserved.NewValkeyStore(in.ValkeyClient, 0, in.Logger)
+	runtime.DrawStateStore = draw.NewValkeyDrawStateStore(in.ValkeyClient, 0, in.Logger)
 
 	return runtime, nil
 }

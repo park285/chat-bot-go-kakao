@@ -39,19 +39,6 @@ func TestDrawStateStoresFailClosedWhenCanonicalCandidateIsInvalid(t *testing.T) 
 			t.Fatalf("Get() = (%#v, %t, %v), want nil, false, ErrNoValidDrawStateCandidate", got, found, err)
 		}
 	})
-
-	t.Run("memory", func(t *testing.T) {
-		t.Parallel()
-
-		store := newInMemoryDrawStateStore()
-
-		store.items[taggedKeys[0]] = &drawStateRecord{StoredAt: time.Now().Add(3 * time.Minute)}
-
-		got, found, err := store.Get(t.Context(), meta)
-		if got != nil || found || !errors.Is(err, ErrNoValidDrawStateCandidate) {
-			t.Fatalf("Get() = (%#v, %t, %v), want nil, false, ErrNoValidDrawStateCandidate", got, found, err)
-		}
-	})
 }
 
 func TestDrawStateStoreAndLookupUseTaggedKeysOnly(t *testing.T) {
@@ -108,19 +95,6 @@ func TestDrawStateLookupIgnoresUntaggedKey(t *testing.T) {
 		if err := client.Do(t.Context(), client.B().Set().Key(oldKey).Value(string(prepared.raw)).Px(time.Hour).Build()).Error(); err != nil {
 			t.Fatalf("seed untagged state: %v", err)
 		}
-
-		got, found, err := store.Get(t.Context(), meta)
-		if err != nil || found || got != nil {
-			t.Fatalf("Get() = (%#v, %t, %v), want nil, false, nil", got, found, err)
-		}
-	})
-
-	t.Run("memory", func(t *testing.T) {
-		t.Parallel()
-
-		store := newInMemoryDrawStateStore()
-
-		store.items[oldKey] = &prepared.record
 
 		got, found, err := store.Get(t.Context(), meta)
 		if err != nil || found || got != nil {

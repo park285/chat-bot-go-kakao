@@ -32,7 +32,7 @@ func (s *recordingDrawSessionStore) Load(_ context.Context, roomID, threadID, us
 }
 
 func TestHandleDrawImage_EditRequestUsesPreviousGeneratedImage(t *testing.T) {
-	stateStore := NewInMemoryStateStore()
+	stateStore := newTestDrawStateStore(t)
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
 		h.drawStates = stateStore
 	})
@@ -58,7 +58,7 @@ func TestHandleDrawImage_EditRequestUsesPreviousGeneratedImage(t *testing.T) {
 }
 
 func TestHandleDrawImage_EditRequestRefreshesAfterRepeatedEdits(t *testing.T) {
-	stateStore := NewInMemoryStateStore()
+	stateStore := newTestDrawStateStore(t)
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 	require.NoError(t, stateStore.Store(t.Context(), &ImageState{
 		Prompt:    "previous consolidated prompt",
@@ -324,7 +324,7 @@ func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T)
 }
 
 func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoot(t *testing.T) {
-	stateStore := NewInMemoryStateStore()
+	stateStore := newTestDrawStateStore(t)
 	h := newDrawHandlerHarness(t, withDownload("observed-root"), func(h *drawHandlerHarness) {
 		h.drawStates = stateStore
 	})
