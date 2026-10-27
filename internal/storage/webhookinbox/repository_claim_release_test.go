@@ -115,8 +115,8 @@ func assertClaimReleaseRows(t *testing.T, db *pgxpool.Pool, kept []Item, wantRow
 	t.Helper()
 
 	keptByID := make(map[int64]Item, len(kept))
-	for _, item := range kept {
-		keptByID[item.ID] = item
+	for i := range kept {
+		keptByID[kept[i].ID] = kept[i]
 	}
 
 	rows, err := db.Query(t.Context(), `SELECT id, status, attempts, coalesce(claim_token, '') FROM iris_webhook_inbox ORDER BY id`)
@@ -149,7 +149,7 @@ func assertClaimReleaseRows(t *testing.T, db *pgxpool.Pool, kept []Item, wantRow
 			continue
 		}
 
-		if status != "pending" || attempts != 0 || claimToken != "" {
+		if status != testInboxStatusPending || attempts != 0 || claimToken != "" {
 			t.Fatalf("released row %d = (%s, attempts %d, token %q), want pending attempts 0 without token", id, status, attempts, claimToken)
 		}
 	}

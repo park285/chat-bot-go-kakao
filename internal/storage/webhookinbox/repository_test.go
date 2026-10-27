@@ -20,6 +20,8 @@ import (
 const (
 	testInboxMessage = "hello"
 	testInboxRoom    = "room"
+	// 대기 상태를 뜻하는 iris_webhook_inbox.status 값이다.
+	testInboxStatusPending = "pending"
 )
 
 func TestStableMessageIDUsesRequiredProducerIdentity(t *testing.T) {
@@ -85,7 +87,7 @@ func TestRepositoryAdmissionClaimAndSuccess(t *testing.T) {
 		t.Fatalf("duplicate Admit() error = %v", err)
 	}
 
-	assertInboxStatusCount(t, db, "pending", 1)
+	assertInboxStatusCount(t, db, testInboxStatusPending, 1)
 
 	items, err := repo.Claim(t.Context(), 10)
 	if err != nil {
@@ -455,7 +457,7 @@ func TestRepositoryStaleSweepSelectsGlobalOldestAcrossStatuses(t *testing.T) {
 		t.Fatalf("read cross-status results: %v", err)
 	}
 
-	if retryStatus != "completed" || pendingStatus != "pending" {
+	if retryStatus != "completed" || pendingStatus != testInboxStatusPending {
 		t.Fatalf("cross-status results = retry %q, pending %q; want global oldest retry only", retryStatus, pendingStatus)
 	}
 }

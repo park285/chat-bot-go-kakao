@@ -79,7 +79,7 @@ func TestRepositoryCanceledClaimDoesNotSpendAttempt(t *testing.T) {
 		t.Fatalf("read canceled admission: %v", queryErr)
 	}
 
-	if status != "pending" || attempts != 0 {
+	if status != testInboxStatusPending || attempts != 0 {
 		t.Fatalf("canceled admission status=%s attempts=%d, want pending/0", status, attempts)
 	}
 

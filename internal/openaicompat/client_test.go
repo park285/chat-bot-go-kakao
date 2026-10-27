@@ -680,11 +680,12 @@ func assertStructuredResponseFormat(t *testing.T, rawText any) {
 	}
 }
 
-// newTestClient는 테스트 client를 만든다. provider를 비운 option은 테스트 편의로 Responses provider를 명시한다.
+// newTestClient는 테스트 client를 만든다. Provider를 비운 option은 테스트 편의로 Responses provider를 명시한다.
 func newTestClient(tb testing.TB, baseURL, apiKey, model, reasoningEffort string, opt *ClientOptions) *Client {
 	tb.Helper()
 
 	options := ClientOptions{}
+
 	if opt != nil {
 		options = *opt
 	}

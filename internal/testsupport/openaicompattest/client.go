@@ -7,11 +7,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 )
 
-// NewClient는 테스트 client를 만들고 생성 오류에서 테스트를 멈춘다. provider를 비운 option은 Responses provider로 명시한다.
+// NewClient는 테스트 client를 만들고 생성 오류에서 테스트를 멈춘다. Provider를 비운 option은 Responses provider로 명시한다.
 func NewClient(tb testing.TB, baseURL, apiKey, model, reasoningEffort string, opt *openaicompat.ClientOptions) *openaicompat.Client {
 	tb.Helper()
 
 	options := openaicompat.ClientOptions{}
+
 	if opt != nil {
 		options = *opt
 	}

@@ -107,7 +107,7 @@ func TestRuntimeDoesNotStartLaterSameLaneJobBeforeFirstCompletes(t *testing.T) {
 		t.Fatalf("query second row status: %v", err)
 	}
 
-	if secondStatus != "pending" {
+	if secondStatus != testInboxStatusPending {
 		t.Fatalf("second row status = %q while first blocked, want pending", secondStatus)
 	}
 

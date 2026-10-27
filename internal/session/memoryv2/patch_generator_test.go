@@ -26,14 +26,15 @@ func (stubPromptRenderer) Render(_ string, data map[string]string) (string, erro
 }
 
 type stubCompletionClient struct {
-	req    *ai.CompletionRequest
-	ctx    context.Context
-	result *ai.CompletionResult
+	req       *ai.CompletionRequest
+	operation string
+	result    *ai.CompletionResult
 }
 
 func (c *stubCompletionClient) Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error) {
 	c.req = req
-	c.ctx = ctx
+	c.operation = analytics.Operation(ctx, "")
+
 	if c.result != nil {
 		return *c.result, nil
 	}
@@ -102,7 +103,7 @@ func TestStructuredPatchGeneratorGeneratePatchBuildsStructuredOutputRequest(t *t
 
 	assertPatchSchema(t, format.Schema)
 
-	if got := analytics.Operation(client.ctx, ""); got != "context_memory" {
+	if got := client.operation; got != "context_memory" {
 		t.Fatalf("analytics operation = %q, want context_memory", got)
 	}
 
@@ -262,7 +263,7 @@ func assertPatchSchema(t *testing.T, got map[string]any) {
 	}
 
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("request schema differs from embedded patch schema")
+		t.Fatal("request schema differs from embedded patch schema")
 	}
 }
 

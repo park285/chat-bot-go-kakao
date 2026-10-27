@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -60,7 +59,7 @@ func TestAppWriterGuardMonitorReportsLoss(t *testing.T) {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
-	defer testutil.CloseNow(t, "guard.Close", func() error { return guard.CloseContext(context.Background()) })
+	defer testutil.CloseNow(t, "guard.Close", func() error { return guard.CloseContext(t.Context()) })
 
 	app := &App{writerGuard: guard}
 	errCh := make(chan error, 1)
@@ -95,7 +94,7 @@ func TestAppDependencyStatusReportsWriterGuardLoss(t *testing.T) {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
-	defer testutil.CloseNow(t, "guard.Close", func() error { return guard.CloseContext(context.Background()) })
+	defer testutil.CloseNow(t, "guard.Close", func() error { return guard.CloseContext(t.Context()) })
 
 	if err := valkeyEnv.client.Do(t.Context(), valkeyEnv.client.B().Set().Key(key).Value("owner-2").Build()).Error(); err != nil {
 		t.Fatalf("Set(%q) error = %v", key, err)

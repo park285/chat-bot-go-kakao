@@ -504,6 +504,7 @@ func TestCompleteKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 
 func TestStreamKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 	t.Parallel()
+
 	client := newTestClient(t, "http://proxy.example/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
 
 	raw, err := client.buildStreamRequestBody(&ai.CompletionRequest{

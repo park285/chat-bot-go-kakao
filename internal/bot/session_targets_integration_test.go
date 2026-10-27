@@ -38,7 +38,7 @@ func TestHTTPResetManagedAliasesAndActivePointerIntegration(t *testing.T) {
 			store := session.NewStore(client, time.Hour)
 
 			t.Cleanup(func() {
-				testutil.CloseNow(t, "session store", func() error { return store.CloseContext(context.Background()) })
+				testutil.CloseNow(t, "session store", func() error { return store.CloseContext(context.WithoutCancel(t.Context())) })
 			})
 
 			catalog := session.NewValkeySessionCatalog(client, time.Hour)

@@ -169,7 +169,7 @@ func TestRepositoryAdmissionLockCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	assertInboxStatusCount(t, db, "pending", 1)
+	assertInboxStatusCount(t, db, testInboxStatusPending, 1)
 }
 
 func admissionMessage(id, room string) *webhook.Message {

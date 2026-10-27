@@ -54,7 +54,7 @@ func doHTTP(client *http.Client, req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-// NewClient는 provider와 Responses 기동 조건을 생성 시 검증한다. baseURL은 /v1까지 포함한 API root다.
+// NewClient는 provider와 Responses 기동 조건을 생성 시 검증한다. BaseURL은 /v1까지 포함한 API root다.
 func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, opt *ClientOptions) (*Client, error) {
 	normalizedOpt := withDefaultClientOptions(opt)
 	normalizedOptPtr := &normalizedOpt

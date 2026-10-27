@@ -133,6 +133,7 @@ func TestNew(t *testing.T) {
 
 func TestBuildBoundaryClientsRejectsMissingHangangComments(t *testing.T) {
 	setup := newBuildBotRuntimeTestSetup(t)
+
 	setup.cfg.HangangCommentsPath = filepath.Join(t.TempDir(), "missing.yml")
 
 	_, err := buildBoundaryClients(t.Context(), &botBuildInput{

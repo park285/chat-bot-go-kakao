@@ -149,7 +149,7 @@ func TestRepositoryMarkUnattemptedRestoresAttemptAndKeepsPayload(t *testing.T) {
 		t.Fatalf("read inbox row: %v", err)
 	}
 
-	if status != "pending" || attempts != 0 {
+	if status != testInboxStatusPending || attempts != 0 {
 		t.Fatalf("status=%q attempts=%d, want pending with 0 attempts", status, attempts)
 	}
 

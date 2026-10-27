@@ -35,9 +35,9 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 	var openAIClient *openaicompat.Client
 
 	if in.Cfg.RequiresOpenAIClient() {
-		client, err := buildOpenAIClient(in)
-		if err != nil {
-			return boundaryClients{}, fmt.Errorf("build OpenAI client: %w", err)
+		client, clientErr := buildOpenAIClient(in)
+		if clientErr != nil {
+			return boundaryClients{}, fmt.Errorf("build OpenAI client: %w", clientErr)
 		}
 
 		openAIClient = client
