@@ -8,6 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/park285/iris-client-go/v4/webhook"
+	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,6 +20,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/tossinvest"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 func TestStockCommandSendsSingleSummaryImageToRoot(t *testing.T) {
@@ -223,5 +228,48 @@ func stockTestMessage(text string) *types.IncomingMessage {
 	return &types.IncomingMessage{
 		Text: text, RoomID: captureTestRoomID, UserID: captureTestUserID,
 		ThreadID: captureTestThreadID, ThreadScope: 2, ChatLogID: "stock-log-1", CanonicalMessageID: "stock-message-1",
+	}
+}
+
+func TestStockCommandInboxOutcomeAfterImageSendStarts(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		replier    *statusImageReplier
+		jobOutcome workerpool.JobOutcome
+	}{
+		// 이미지 전송 오류는 카드 도착 여부를 확정하지 못한다.
+		{name: "delivery error", replier: &statusImageReplier{failAt: 1, err: errors.New("send failed")}, jobOutcome: workerpool.JobOutcomeSuccess},
+		// 전송을 시작한 뒤 timeout되면 생성 실패 안내 없이 결과 불명으로 끝난다.
+		{name: "timeout after send", replier: &statusImageReplier{}, jobOutcome: workerpool.JobOutcomeTimeout},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			textReplies := &stubReplier{}
+			service := newStockTestService(t, textReplies, tt.replier, &stockCardGeneratorStub{images: [][]byte{[]byte("summary")}})
+			t.Cleanup(func() {
+				if err := service.Close(); err != nil {
+					t.Errorf("close service: %v", err)
+				}
+			})
+
+			service.inlineCommandJobs = false
+			queue := &timeoutContractQueue{jobs: make(chan workerpool.JobSpec, 1)}
+			service.commandPool = queue
+
+			item := webhookinbox.Item{
+				ID: 1, MessageID: "message:stock-" + tt.name, Attempts: 1, CreatedAt: time.Now(),
+				Message: webhook.Message{Msg: "!주식 삼성전자", Room: "1", JSON: &webhook.MessageJSON{UserID: "123"}},
+			}
+			store := newWebhookInboxStoreStub(item)
+			runtime := newIrisIdentityTestRuntime(t, service, store)
+			t.Cleanup(func() { closeWebhookInboxRuntimeForTest(t, runtime) })
+
+			job := queue.nextJob(t)
+			job.Run(context.WithoutCancel(job.Context))
+			job.Finalize(t.Context(), tt.jobOutcome)
+
+			require.Equal(t, "retry:"+string(webhookinbox.JobOutcomeUnknown), store.awaitOutcome(t))
+			require.Equal(t, 1, tt.replier.batchCalls)
+			require.Empty(t, textReplies.commands, "result-unknown stock delivery must not send a failure notice")
+		})
 	}
 }

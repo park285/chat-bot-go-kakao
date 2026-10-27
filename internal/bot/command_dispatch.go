@@ -244,6 +244,8 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	replyStageStarted := new(atomic.Bool)
 
 	ctx = question.WithReplyStageObserver(ctx, replyStageStarted)
+	sideEffectStarted := new(atomic.Bool)
+	ctx = withCommandSideEffectObserver(ctx, sideEffectStarted)
 
 	var finalizeOnce sync.Once
 
@@ -258,6 +260,14 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 			if outcome == workerpool.JobOutcomeTimeout && replyStageStarted.Load() {
 				// COMMIT 결과 불명 뒤의 일시적인 SELECT 부재는 stage 실패를 확정하지 않는다.
 				finishInbox(outcome)
+
+				return
+			}
+
+			if outcome == workerpool.JobOutcomeTimeout && sideEffectStarted.Load() {
+				// outbox 없는 명령이 전송을 시작한 뒤 timeout되면 사용자가 결과를 받았는지 알 수 없다.
+				// 실패 안내를 보내거나 permanent로 닫지 않고 manual_review로 넘긴다.
+				finishInbox(webhookinbox.JobOutcomeUnknown)
 
 				return
 			}

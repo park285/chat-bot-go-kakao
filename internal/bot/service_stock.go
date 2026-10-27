@@ -59,7 +59,8 @@ func (s *Service) handleStockCommand(ctx context.Context, meta *types.MessageCon
 			}
 
 			if errors.Is(err, errStockImageDeliveryUnknown) {
-				webhookinbox.ReportProcessingPermanentFailure(jobCtx)
+				// 이미지 전송 오류는 사용자가 카드를 받았는지 확정하지 못하므로 draw와 같이 manual_review로 보낸다.
+				webhookinbox.ReportProcessingUnknown(jobCtx)
 			} else {
 				webhookinbox.ReportProcessingFailure(jobCtx)
 			}
@@ -98,6 +99,8 @@ func (s *Service) runStockCommand(ctx context.Context, meta *types.MessageContex
 	for index, image := range images {
 		commands[index] = imageReplyCommandWithMIME(meta, image, "image/png")
 	}
+
+	markCommandSideEffectStarted(ctx)
 
 	if err := ordered.SendImageReplies(ctx, commands); err != nil {
 		return errors.Join(errStockImageDeliveryUnknown, fmt.Errorf("send ordered stock cards: %w", err))
