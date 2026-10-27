@@ -122,7 +122,7 @@ func TestSendFileReplyPreservesCallerOwnedReader(t *testing.T) {
 func TestSendFileReplyRetriesTransientAdmissionErrors(t *testing.T) {
 	t.Parallel()
 
-	for _, statusCode := range []int{http.StatusConflict, http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+	for _, statusCode := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
 		t.Run(http.StatusText(statusCode), func(t *testing.T) {
 			t.Parallel()
 

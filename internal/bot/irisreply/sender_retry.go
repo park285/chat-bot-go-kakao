@@ -4,13 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"time"
 
 	iris "github.com/park285/iris-client-go/v4/iris"
 	"github.com/park285/shared-go/v2/pkg/retry"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 )
 
 func defaultRetryPolicy() retryPolicy {
@@ -62,20 +59,11 @@ func retryTransient(ctx context.Context, configured retryPolicy, send func(conte
 	return fmt.Errorf("send iris reply attempt %d: %w", attempts, err)
 }
 
+// isRetryableReplyError는 SDK가 재시도 가능으로 분류한 오류만 같은 clientRequestId로 다시 보낸다.
+// Iris reply의 409는 모두 CLIENT_REQUEST_ID_* code를 가지므로, code 없는 409는 SDK가 본문 64KiB 초과·절단·
+// 읽기 오류로 code를 잃은 경우뿐이다. iris-client-go 계약대로 재전송 없이 종결해 결과 불명(DeliveryUnknown)으로 넘긴다.
 func isRetryableReplyError(err error) bool {
-	if errors.Is(err, iris.ErrRetryable) {
-		return true
-	}
-
-	// terminal CLIENT_REQUEST_ID_FAILED conflict는 재전송해도 영구히 같은 409를 받는다 —
-	// reissue ladder가 이미 세대를 소진한 뒤이므로 재시도 없이 즉시 반환한다.
-	if image.IsUnrecoverableClientRequestIDConflict(err) {
-		return false
-	}
-
-	httpErr, ok := errors.AsType[*iris.HTTPError](err)
-
-	return ok && httpErr != nil && httpErr.StatusCode == http.StatusConflict
+	return errors.Is(err, iris.ErrRetryable)
 }
 
 func replyRetryAfterDelay(err error, computed time.Duration) (time.Duration, bool) {

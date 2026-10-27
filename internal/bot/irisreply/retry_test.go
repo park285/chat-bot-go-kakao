@@ -67,7 +67,7 @@ func TestWithTransientReplyRetry_DoesNotRetryOnIrisErrPermanent(t *testing.T) {
 	require.Equal(t, int32(1), attempts.Load(), "400 must not retry")
 }
 
-func TestWithTransientReplyRetry_RetriesOnIrisConflict(t *testing.T) {
+func TestWithTransientReplyRetry_DoesNotRetryCodelessConflict(t *testing.T) {
 	t.Parallel()
 
 	var attempts atomic.Int32
@@ -82,8 +82,8 @@ func TestWithTransientReplyRetry_RetriesOnIrisConflict(t *testing.T) {
 		return nil
 	})
 
-	require.NoError(t, err)
-	require.Equal(t, int32(2), attempts.Load(), "409 must retry the same clientRequestId")
+	require.Error(t, err)
+	require.Equal(t, int32(1), attempts.Load(), "code-less 409 must end without resending")
 }
 
 func TestWithTransientReplyRetry_UsesHTTPRetryAfterDelayWhenLonger(t *testing.T) {
@@ -211,11 +211,11 @@ func TestIsRetryableReplyError_UnrecoverableConflictCodesDoNotRetry(t *testing.T
 	}
 }
 
-func TestIsRetryableReplyError_CodelessConflictStaysRetryable(t *testing.T) {
+func TestIsRetryableReplyError_CodelessConflictDoesNotRetry(t *testing.T) {
 	t.Parallel()
 
 	err := fmt.Errorf("wrap: %w", &iris.HTTPError{StatusCode: http.StatusConflict})
-	require.True(t, isRetryableReplyError(err), "code-less 409 is absorbed by admission dedup on resend")
+	require.False(t, isRetryableReplyError(err), "code-less 409 lost its code and must end as outcome unknown")
 }
 
 func TestConfirmAcceptedDelivery_AuthFailureDoesNotRetry(t *testing.T) {
