@@ -326,4 +326,5 @@ type SessionConfig struct {
 	MaxPinned          int           // SESSION_MAX_PINNED (기본 10)
 	MaxListSize        int           // SESSION_MAX_LIST_SIZE (기본 20)
 	IndexPruneInterval time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
+	AppendTimeout      time.Duration // SESSION_APPEND_TIMEOUT (기본 3s): 답변 뒤 session turn append의 Valkey 시간 예산
 }

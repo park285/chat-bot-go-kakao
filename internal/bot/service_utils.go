@@ -18,14 +18,6 @@ func positiveDuration(value, fallback time.Duration) time.Duration {
 	return fallback
 }
 
-func positiveInt(value, fallback int) int {
-	if value > 0 {
-		return value
-	}
-
-	return fallback
-}
-
 func withChildTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	if timeout <= 0 {
 		return ctx, func() {}

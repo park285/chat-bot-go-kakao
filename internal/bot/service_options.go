@@ -137,15 +137,6 @@ type StreamOptions struct {
 func withDefaultOptions(opts *Options) *Options {
 	opts = cloneServiceOptions(opts)
 
-	opts.GenerationTimeout = positiveDuration(opts.GenerationTimeout, 45*time.Second)
-	opts.ImageVisionTimeout = positiveDuration(opts.ImageVisionTimeout, 90*time.Second)
-	opts.ImageVisionMinBudget = positiveDuration(opts.ImageVisionMinBudget, 30*time.Second)
-	opts.SessionAppendTimeout = positiveDuration(opts.SessionAppendTimeout, 3*time.Second)
-	opts.QuestionStatusLookupTimeout = positiveDuration(opts.QuestionStatusLookupTimeout, 2*time.Second)
-	opts.AIUsageWriteTimeout = positiveDuration(opts.AIUsageWriteTimeout, 2*time.Second)
-	opts.AIUsagePruneTimeout = positiveDuration(opts.AIUsagePruneTimeout, 5*time.Second)
-	opts.AIUsageRetentionDays = positiveInt(opts.AIUsageRetentionDays, 30)
-
 	if opts.AnswerRenderer == nil {
 		opts.AnswerRenderer = func(input string) string { return input }
 	}
@@ -204,14 +195,30 @@ func validateServiceOptions(opts *Options) error {
 }
 
 func validateWorkerOptions(opts *Options) error {
-	positiveDurations := map[string]time.Duration{
-		"command max queue age":   opts.CommandMaxQueueAge,
-		"command cleanup timeout": opts.CommandCleanupTimeout,
-		"command stock timeout":   opts.CommandStockJobTimeout,
-		"summary job timeout":     opts.ChatSummaryJobTimeout,
-		"summary max queue age":   opts.ChatSummaryMaxQueueAge,
-		"summary cleanup timeout": opts.ChatSummaryCleanupTimeout,
+	// 시간 예산과 보존 기간은 config가 기본값과 검증을 소유한다. 0 이하를 여기서 조용히 바꾸지 않고 거절한다.
+	if opts.AIUsageRetentionDays <= 0 {
+		return errors.New("ai usage retention days must be positive")
 	}
+
+	positiveDurations := map[string]time.Duration{
+		"generation timeout":             opts.GenerationTimeout,
+		"image vision timeout":           opts.ImageVisionTimeout,
+		"image vision min budget":        opts.ImageVisionMinBudget,
+		"session append timeout":         opts.SessionAppendTimeout,
+		"question status lookup timeout": opts.QuestionStatusLookupTimeout,
+		"ai usage write timeout":         opts.AIUsageWriteTimeout,
+		"ai usage prune timeout":         opts.AIUsagePruneTimeout,
+		"command max queue age":          opts.CommandMaxQueueAge,
+		"command cleanup timeout":        opts.CommandCleanupTimeout,
+		"command stock timeout":          opts.CommandStockJobTimeout,
+		"summary job timeout":            opts.ChatSummaryJobTimeout,
+		"summary max queue age":          opts.ChatSummaryMaxQueueAge,
+		"summary cleanup timeout":        opts.ChatSummaryCleanupTimeout,
+	}
+	if opts.WebSearchGrounder != nil {
+		positiveDurations["web search grounding timeout"] = opts.WebSearchGroundingTimeout
+	}
+
 	if opts.DrawEnabled {
 		positiveDurations["draw job timeout"] = opts.DrawJobTimeout
 		positiveDurations["draw max queue age"] = opts.DrawMaxQueueAge

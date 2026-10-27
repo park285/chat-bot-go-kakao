@@ -13,16 +13,8 @@ func TestWithDefaultOptionsDoesNotMutateCaller(t *testing.T) {
 	input := &Options{}
 	got := withDefaultOptions(input)
 
-	if input.GenerationTimeout != 0 {
-		t.Fatalf("input GenerationTimeout = %v, want unchanged zero value", input.GenerationTimeout)
-	}
-
 	if input.ObservedImageStore != nil || input.DrawStateStore != nil || input.ChatSummaryCursorStore != nil || input.UserLocker != nil {
 		t.Fatal("withDefaultOptions() wrote service-owned defaults into caller options")
-	}
-
-	if got.GenerationTimeout == 0 {
-		t.Fatal("normalized GenerationTimeout was not defaulted")
 	}
 
 	if got.ObservedImageStore != nil || got.DrawStateStore != nil || got.ChatSummaryCursorStore != nil || got.UserLocker != nil {

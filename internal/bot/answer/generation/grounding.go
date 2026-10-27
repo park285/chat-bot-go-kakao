@@ -15,9 +15,8 @@ import (
 )
 
 const (
-	defaultWebSearchGroundingTimeout = 30 * time.Second
-	webSearchGroundingContextTitle   = "웹 검색 근거"
-	webSearchGroundingSourcesTitle   = "웹 검색 출처"
+	webSearchGroundingContextTitle = "웹 검색 근거"
+	webSearchGroundingSourcesTitle = "웹 검색 출처"
 )
 
 const (
@@ -45,12 +44,8 @@ func (e Engine) runAskGrounding(
 		return askGrounding{}
 	}
 
-	timeout := e.Deps.WebSearchGroundingTimeout
-	if timeout <= 0 {
-		timeout = defaultWebSearchGroundingTimeout
-	}
-
-	groundCtx, cancel := context.WithTimeout(ctx, timeout)
+	// grounder가 있으면 Service 검증이 양수 timeout을 보장한다.
+	groundCtx, cancel := context.WithTimeout(ctx, e.Deps.WebSearchGroundingTimeout)
 	defer cancel()
 
 	startedAt := time.Now()

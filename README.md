@@ -39,7 +39,7 @@ HTTP 관리자·adminchat·사용자 reset은 같은 관리형 session target re
 
 일반 채팅의 `!세션 <번호>`는 그 명령에 연결된 스레드에서만 선택한 세션을 이어갑니다. 이후 일반 채팅의 새 질문은 선택과 무관하게 독립 세션으로 시작합니다. `!세션 새로`도 해당 명령에 연결된 스레드에서 이어서 질문할 수 있습니다.
 
-사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application, 지난 KST 날짜의 `image_quota_usage` 행의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 보존 기간은 durable inbox의 재시도·idempotency 범위를 덮도록 7일 이상이어야 합니다. 미해결 draw operation이 참조하는 quota 날짜의 집계는 자동 삭제하지 않습니다.
+사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application, 지난 KST 날짜의 `image_quota_usage` 행의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 답변 전송 뒤 session turn append의 Valkey 시간 예산은 `SESSION_APPEND_TIMEOUT`(기본 3s)이 소유합니다. 이 시간 예산들과 보존 기간의 기본값·양수 검증은 config가 소유하며, bot Service는 0 이하 값을 자체 기본값으로 바꾸지 않고 생성 시 거절합니다. 보존 기간은 durable inbox의 재시도·idempotency 범위를 덮도록 7일 이상이어야 합니다. 미해결 draw operation이 참조하는 quota 날짜의 집계는 자동 삭제하지 않습니다.
 
 ### Runtime PostgreSQL 획득 용량
 

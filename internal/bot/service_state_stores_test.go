@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -139,4 +140,29 @@ func (bubbleDrawStateStore) Get(context.Context, *types.MessageContext) (*draw.I
 func applyBubbleStateStores(opts *Options) {
 	opts.ObservedImageStore = bubbleObservedStore{}
 	opts.DrawStateStore = bubbleDrawStateStore{}
+}
+
+func TestNewServiceRejectsNonPositiveBudgets(t *testing.T) {
+	t.Parallel()
+
+	for name, mutate := range map[string]func(*Options){
+		"generation timeout":     func(o *Options) { o.GenerationTimeout = -time.Second },
+		"session append timeout": func(o *Options) { o.SessionAppendTimeout = -time.Second },
+		"usage retention days":   func(o *Options) { o.AIUsageRetentionDays = -1 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			replier := &stubReplier{}
+			opts := &Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}}
+			applyTestWorkerOptions(opts)
+			applyTestStateStores(t, opts)
+			mutate(opts)
+
+			service, err := NewService(&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier,
+				allowGuard{}, testMessages(t), testPrompts(t), nil, opts, nil)
+			require.Nil(t, service)
+			require.ErrorContains(t, err, "must be positive")
+		})
+	}
 }

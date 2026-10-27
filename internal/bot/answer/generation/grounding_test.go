@@ -347,7 +347,6 @@ func TestGroundAskRequestPropagatesTimeout(t *testing.T) {
 		wantTimeout time.Duration
 	}{
 		{name: "configured timeout", configured: 5 * time.Second, wantTimeout: 5 * time.Second},
-		{name: "default timeout", configured: 0, wantTimeout: defaultWebSearchGroundingTimeout},
 	}
 
 	for _, testCase := range testCases {

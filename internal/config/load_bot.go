@@ -347,6 +347,7 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) error {
 		loadEnvInto(envutil.IntE, "SESSION_MAX_PINNED", 10, &cfg.Session.MaxPinned),
 		loadEnvInto(envutil.IntE, "SESSION_MAX_LIST_SIZE", 20, &cfg.Session.MaxListSize),
 		loadEnvInto(envutil.DurationE, "SESSION_INDEX_PRUNE_INTERVAL", time.Hour, &cfg.Session.IndexPruneInterval),
+		loadEnvInto(envutil.DurationE, "SESSION_APPEND_TIMEOUT", 3*time.Second, &cfg.Session.AppendTimeout),
 		loadEnvInto(envutil.DurationE, "HANGANG_API_TIMEOUT", 5*time.Second, &cfg.HangangAPITimeout),
 	)
 }

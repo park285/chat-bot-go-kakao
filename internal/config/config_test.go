@@ -512,6 +512,7 @@ func newValidSharedConfig() *Config {
 			MaxPinned:          10,
 			MaxListSize:        20,
 			IndexPruneInterval: time.Hour,
+			AppendTimeout:      3 * time.Second,
 		},
 		OTelServiceName:      "chat-bot-go-kakao",
 		OTelTraceSampleRatio: 0.1,

@@ -114,9 +114,39 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 }
 
 func applyTestWorkerOptions(opts *Options) {
+	applyTestServiceBudgets(opts)
 	applyTestCommandWorkerOptions(opts)
 	applyTestDrawWorkerOptions(opts)
 	applyTestSummaryWorkerOptions(opts)
+}
+
+// applyTestServiceBudgets는 운영 config 기본값과 같은 시간 예산을 비어 있는 테스트 Options에 채운다.
+// Service는 0 이하 예산을 거절하므로 테스트가 명시하지 않은 값만 채운다.
+func applyTestServiceBudgets(opts *Options) {
+	for _, budget := range []struct {
+		value *time.Duration
+		def   time.Duration
+	}{
+		{&opts.GenerationTimeout, 45 * time.Second},
+		{&opts.ImageVisionTimeout, 90 * time.Second},
+		{&opts.ImageVisionMinBudget, 30 * time.Second},
+		{&opts.SessionAppendTimeout, 3 * time.Second},
+		{&opts.QuestionStatusLookupTimeout, 2 * time.Second},
+		{&opts.AIUsageWriteTimeout, 2 * time.Second},
+		{&opts.AIUsagePruneTimeout, 5 * time.Second},
+	} {
+		if *budget.value == 0 {
+			*budget.value = budget.def
+		}
+	}
+
+	if opts.AIUsageRetentionDays == 0 {
+		opts.AIUsageRetentionDays = 30
+	}
+
+	if opts.WebSearchGrounder != nil && opts.WebSearchGroundingTimeout == 0 {
+		opts.WebSearchGroundingTimeout = 30 * time.Second
+	}
 }
 
 func applyTestCommandWorkerOptions(opts *Options) {
