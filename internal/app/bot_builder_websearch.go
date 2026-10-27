@@ -3,7 +3,6 @@ package app
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
@@ -17,21 +16,19 @@ type webSearchBuildResult struct {
 }
 
 func buildWebSearch(in *botBuildInput, client *openaicompat.Client) (webSearchBuildResult, error) {
-	mode := strings.TrimSpace(in.Cfg.WebSearchMode)
-	if mode == "" {
-		mode = config.WebSearchModeNative
-	}
+	mode := in.Cfg.WebSearchMode
 
 	switch mode {
 	case config.WebSearchModeDisabled:
 		return webSearchBuildResult{}, nil
 	case config.WebSearchModeNative:
 		// Vertex·Gemini API·Claude는 생성 요청 안의 공급자 검색 tool로 native 검색을 처리한다.
-		switch strings.ToLower(strings.TrimSpace(in.Cfg.ChatProvider)) {
-		case config.ChatProviderVertex, config.ChatProviderGemini, config.ChatProviderAnthropic:
+		if in.Cfg.ChatProvider.HasBuiltinSearchTool() {
 			return webSearchBuildResult{native: true}, nil
-		case config.ChatProviderDeepSeek:
-			return webSearchBuildResult{}, errors.New("DeepSeek requires disabled or anthropic_messages web search")
+		}
+
+		if in.Cfg.ChatProvider.RejectsNativeWebSearch() {
+			return webSearchBuildResult{}, fmt.Errorf("%s requires disabled or anthropic_messages web search", in.Cfg.ChatProvider)
 		}
 
 		if client == nil || !client.SupportsNativeWebSearch() {

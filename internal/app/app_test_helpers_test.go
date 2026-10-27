@@ -224,6 +224,8 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 		IrisTransport:        "http1",
 		IrisClientTimeout:    3 * time.Second,
 		OpenAIAPIKey:         "proxy-key",
+		ChatProvider:         config.ChatProviderOpenAI,
+		WebSearchMode:        config.WebSearchModeNative,
 		ChatModel:            "gpt-test",
 		AITimeout:            5 * time.Second,
 		AIStreamTimeout:      3 * time.Minute,

@@ -552,6 +552,8 @@ func newValidSharedConfig() *Config {
 
 func applyValidOpenAIRuntimeConfig(cfg *Config) {
 	cfg.OpenAIAPIKey = testOpenAIAPIKey
+	cfg.ChatProvider = ChatProviderOpenAI
+	cfg.WebSearchMode = WebSearchModeNative
 	cfg.ChatModel = DefaultChatModel
 	cfg.AITimeout = DefaultAITimeout
 	cfg.AIMaxIdleConns = 20

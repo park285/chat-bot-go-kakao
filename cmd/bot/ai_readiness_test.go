@@ -24,7 +24,7 @@ const (
 func TestAIProviderReadinessSelectsAuthenticatedTargets(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		provider string
+		provider config.ChatProvider
 		draw     bool
 		want     []string
 	}{
@@ -32,7 +32,6 @@ func TestAIProviderReadinessSelectsAuthenticatedTargets(t *testing.T) {
 		{name: "gemini without draw", provider: config.ChatProviderGemini},
 		{name: "anthropic without draw", provider: config.ChatProviderAnthropic},
 		{name: "native draw", provider: config.ChatProviderVertex, draw: true, want: []string{readinessOpenAIHost}},
-		{name: "default openai chat", want: []string{readinessOpenAIHost}},
 		{name: "openai chat", provider: config.ChatProviderOpenAI, want: []string{readinessOpenAIHost}},
 		{name: "openai chat and draw share one probe", provider: config.ChatProviderOpenAI, draw: true, want: []string{readinessOpenAIHost}},
 		{name: "deepseek chat", provider: config.ChatProviderDeepSeek, want: []string{readinessDeepSeekHost}},

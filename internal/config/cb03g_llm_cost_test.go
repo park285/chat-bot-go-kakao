@@ -19,7 +19,7 @@ func TestWebSearchNativeByDefault(t *testing.T) {
 }
 
 func TestSharedRuntimeDoesNotLoadBotWebSearchMode(t *testing.T) {
-	t.Setenv("WEB_SEARCH_MODE", WebSearchModeDisabled)
+	t.Setenv("WEB_SEARCH_MODE", string(WebSearchModeDisabled))
 
 	cfg := &Config{WebSearchMode: "memory-sentinel"}
 	if err := applySharedRuntimeEnvConfig(cfg); err != nil {
@@ -46,7 +46,7 @@ func TestBotWebSearchModeValidationRejectsUnknownMode(t *testing.T) {
 func TestWebSearchNativeAndDisabledAreAccepted(t *testing.T) {
 	t.Parallel()
 
-	for _, mode := range []string{WebSearchModeNative, WebSearchModeDisabled} {
+	for _, mode := range []WebSearchMode{WebSearchModeNative, WebSearchModeDisabled} {
 		cfg := &Config{WebSearchMode: mode}
 		if problems := cfg.validateBotWebSearch(); len(problems) != 0 {
 			t.Fatalf("validateBotWebSearch(%q) = %v", mode, problems)

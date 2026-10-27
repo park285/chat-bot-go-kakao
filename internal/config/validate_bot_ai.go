@@ -1,12 +1,14 @@
 package config
 
-import "strings"
+// RequiresOpenAIClient는 OpenAI chat이나 켜진 draw 때문에 OpenAI client가 필요한지 알린다.
+func (c *Config) RequiresOpenAIClient() bool {
+	return c.ChatProvider.UsesOpenAIChat() || c.DrawEnabled
+}
 
 func (c *Config) validateBotAI() []string {
 	var problems []string
 
-	provider := strings.ToLower(strings.TrimSpace(c.ChatProvider))
-	if provider == "" || provider == ChatProviderOpenAI || c.DrawEnabled {
+	if c.RequiresOpenAIClient() {
 		problems = appendRequiredString(problems, c.OpenAIAPIKey, "OPENAI_API_KEY or OPENAI_API_KEY_FILE is required for openai chat or enabled draw")
 	}
 

@@ -39,8 +39,8 @@ func (c *Config) validateBotTossInvest() []string {
 }
 
 func (c *Config) validateBotChatProvider() []string {
-	switch strings.ToLower(strings.TrimSpace(c.ChatProvider)) {
-	case "", ChatProviderOpenAI:
+	switch c.ChatProvider {
+	case ChatProviderOpenAI:
 		return nil
 	case ChatProviderDeepSeek:
 		return appendRequiredString(nil, c.DeepSeekAPIKey, "DEEPSEEK_API_KEY or DEEPSEEK_API_KEY_FILE is required when CHAT_PROVIDER=deepseek")
@@ -93,16 +93,11 @@ func (c *Config) validateBotChatProvider() []string {
 }
 
 func (c *Config) validateBotWebSearch() []string {
-	mode := strings.TrimSpace(c.WebSearchMode)
-	if mode == "" {
-		mode = WebSearchModeNative
-	}
-
-	switch mode {
+	switch c.WebSearchMode {
 	case WebSearchModeDisabled:
 		return nil
 	case WebSearchModeNative:
-		if strings.EqualFold(strings.TrimSpace(c.ChatProvider), ChatProviderDeepSeek) {
+		if c.ChatProvider.RejectsNativeWebSearch() {
 			return []string{"CHAT_PROVIDER=deepseek requires WEB_SEARCH_MODE=disabled or anthropic_messages"}
 		}
 
@@ -129,9 +124,7 @@ func (c *Config) validateBotWebSearchAnthropic() []string {
 
 // webSearchGroundingBudget은 final generation 앞에 별도 grounding 호출이 있는 모드의 ask worker 예산이다.
 func (c *Config) webSearchGroundingBudget() time.Duration {
-	mode := strings.ToLower(strings.TrimSpace(c.WebSearchMode))
-
-	if mode == WebSearchModeAnthropicMessages {
+	if c.WebSearchMode.UsesSeparateGrounding() {
 		return c.WebSearchGroundingTimeout
 	}
 

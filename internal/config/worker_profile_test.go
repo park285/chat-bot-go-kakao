@@ -205,7 +205,7 @@ func TestLoadBotRejectsUnsupportedDisabledWorkers(t *testing.T) {
 func TestLoadBotAllowsDisabledDrawWithDeepSeek(t *testing.T) {
 	setLoadTestEnv(t)
 	setWorkerEnabledForTest(t, "draw", false)
-	t.Setenv("CHAT_PROVIDER", ChatProviderDeepSeek)
+	t.Setenv("CHAT_PROVIDER", string(ChatProviderDeepSeek))
 	t.Setenv("DEEPSEEK_API_KEY", "deepseek-test-key")
 	t.Setenv(testOpenAIKeySetting, "")
 	t.Setenv("CHAT_MODEL", "deepseek-v4-flash")

@@ -331,7 +331,7 @@ func TestValidateBotRequiresOnlySelectedDirectAPIKeys(t *testing.T) {
 
 	for _, test := range []struct {
 		name        string
-		provider    string
+		provider    ChatProvider
 		draw        bool
 		openAIKey   string
 		deepSeekKey string

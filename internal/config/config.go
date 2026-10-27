@@ -8,11 +8,6 @@ import (
 const (
 	DefaultChatModel                   = "gpt-5.6-terra"
 	DefaultVertexChatModel             = "gemini-4-argon"
-	ChatProviderOpenAI                 = "openai"
-	ChatProviderDeepSeek               = "deepseek"
-	ChatProviderVertex                 = "vertex"
-	ChatProviderAnthropic              = "anthropic"
-	ChatProviderGemini                 = "gemini"
 	DefaultImageGenerationModel        = DefaultChatModel
 	DefaultImageEditModel              = "gpt-image-2"
 	DefaultImageGenerationSize         = "1024x1536"
@@ -22,13 +17,52 @@ const (
 	DefaultImageGroundingHeaderTimeout = 10 * time.Minute
 	DefaultAITimeout                   = 3 * time.Minute
 	DefaultAIResponseHeaderTimeout     = 2 * time.Minute
-	WebSearchModeDisabled              = "disabled"
-	WebSearchModeNative                = "native"
-	WebSearchModeAnthropicMessages     = "anthropic_messages"
 )
 
+// ChatProvider는 CHAT_PROVIDER의 닫힌 집합이다. LoadBot이 trim·소문자 정규화와 기본값을 한 번만 적용하고,
+// 소비자는 다시 정규화하지 않고 아래 술어로 배선을 정한다.
+type ChatProvider string
+
+const (
+	ChatProviderOpenAI    ChatProvider = "openai"
+	ChatProviderDeepSeek  ChatProvider = "deepseek"
+	ChatProviderVertex    ChatProvider = "vertex"
+	ChatProviderAnthropic ChatProvider = "anthropic"
+	ChatProviderGemini    ChatProvider = "gemini"
+)
+
+// UsesOpenAIChat은 질문 생성이 OpenAI client를 쓰는지 알린다.
+func (p ChatProvider) UsesOpenAIChat() bool { return p == ChatProviderOpenAI }
+
+// HasBuiltinSearchTool은 생성 요청 안의 공급자 검색 tool로 native web search를 처리하는 공급자인지 알린다.
+func (p ChatProvider) HasBuiltinSearchTool() bool {
+	switch p {
+	case ChatProviderVertex, ChatProviderGemini, ChatProviderAnthropic:
+		return true
+	case ChatProviderOpenAI, ChatProviderDeepSeek:
+		return false
+	default:
+		return false
+	}
+}
+
+// RejectsNativeWebSearch는 native web search를 지원하지 않아 disabled나 anthropic_messages가 필요한 공급자인지 알린다.
+func (p ChatProvider) RejectsNativeWebSearch() bool { return p == ChatProviderDeepSeek }
+
+// WebSearchMode는 WEB_SEARCH_MODE의 닫힌 집합이다. LoadBot이 한 번만 정규화한다.
+type WebSearchMode string
+
+const (
+	WebSearchModeDisabled          WebSearchMode = "disabled"
+	WebSearchModeNative            WebSearchMode = "native"
+	WebSearchModeAnthropicMessages WebSearchMode = "anthropic_messages"
+)
+
+// UsesSeparateGrounding은 final generation 앞에 별도 grounding 호출이 있는 모드인지 알린다.
+func (m WebSearchMode) UsesSeparateGrounding() bool { return m == WebSearchModeAnthropicMessages }
+
 type ChatProviderConfig struct {
-	ChatProvider         string
+	ChatProvider         ChatProvider
 	VertexProject        string
 	VertexLocation       string
 	VertexThinkingLevel  string
@@ -240,7 +274,7 @@ type GuardConfig struct {
 }
 
 type WebSearchConfig struct {
-	WebSearchMode             string
+	WebSearchMode             WebSearchMode
 	WebSearchAnthropicBaseURL string
 	WebSearchAnthropicAPIKey  string
 	WebSearchAnthropicModel   string

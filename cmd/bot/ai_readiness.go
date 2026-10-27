@@ -39,7 +39,7 @@ func checkAIProviderReadiness(ctx context.Context, cfg *config.Config, client *h
 			name:    "OpenAI",
 			url:     "https://api.openai.com/v1/models",
 			key:     cfg.OpenAIAPIKey,
-			enabled: cfg.ChatProvider == "" || cfg.ChatProvider == config.ChatProviderOpenAI || cfg.DrawEnabled,
+			enabled: cfg.RequiresOpenAIClient(),
 		},
 		{
 			name:    "DeepSeek",

@@ -34,7 +34,7 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 
 	var openAIClient *openaicompat.Client
 
-	if in.Cfg.ChatProvider == config.ChatProviderOpenAI || in.Cfg.ChatProvider == "" || in.Cfg.DrawEnabled {
+	if in.Cfg.RequiresOpenAIClient() {
 		client, err := buildOpenAIClient(in)
 		if err != nil {
 			return boundaryClients{}, fmt.Errorf("build OpenAI client: %w", err)
@@ -135,10 +135,7 @@ func buildChatGeneratorWithVertexFactory(
 	openAIClient *openaicompat.Client,
 	vertexFactory vertexGeneratorFactory,
 ) (chatGenerator, error) {
-	provider := strings.ToLower(strings.TrimSpace(in.Cfg.ChatProvider))
-	if provider == "" {
-		provider = config.ChatProviderOpenAI
-	}
+	provider := in.Cfg.ChatProvider
 
 	switch provider {
 	case config.ChatProviderOpenAI:
@@ -253,7 +250,7 @@ func buildPromptGuard(in *botBuildInput) (*promptguard.Guard, error) {
 
 func buildOpenAIClient(in *botBuildInput) (*openaicompat.Client, error) {
 	model := in.Cfg.ImageGenerationModel
-	if in.Cfg.ChatProvider == config.ChatProviderOpenAI || in.Cfg.ChatProvider == "" {
+	if in.Cfg.ChatProvider.UsesOpenAIChat() {
 		model = in.Cfg.ChatModel
 	}
 

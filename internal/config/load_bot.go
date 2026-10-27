@@ -75,7 +75,7 @@ func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
 }
 
 func applyBotChatProviderEnvConfig(cfg *Config) error {
-	cfg.ChatProvider = strings.ToLower(strings.TrimSpace(envutil.String("CHAT_PROVIDER", ChatProviderOpenAI)))
+	cfg.ChatProvider = ChatProvider(strings.ToLower(strings.TrimSpace(envutil.String("CHAT_PROVIDER", string(ChatProviderOpenAI)))))
 	cfg.VertexProject = strings.TrimSpace(envutil.String("GOOGLE_CLOUD_PROJECT", ""))
 	cfg.VertexLocation = strings.ToLower(strings.TrimSpace(envutil.String("GOOGLE_CLOUD_LOCATION", "")))
 	cfg.VertexThinkingLevel = strings.ToLower(strings.TrimSpace(envutil.String("VERTEX_THINKING_LEVEL", "low")))
@@ -102,7 +102,7 @@ func applyBotChatProviderEnvConfig(cfg *Config) error {
 }
 
 func applyBotWebSearchEnvConfig(cfg *Config) error {
-	cfg.WebSearchMode = strings.ToLower(strings.TrimSpace(envutil.String("WEB_SEARCH_MODE", WebSearchModeNative)))
+	cfg.WebSearchMode = WebSearchMode(strings.ToLower(strings.TrimSpace(envutil.String("WEB_SEARCH_MODE", string(WebSearchModeNative)))))
 	cfg.WebSearchAnthropicBaseURL = strings.TrimSpace(envutil.String("WEB_SEARCH_ANTHROPIC_BASE_URL", ""))
 
 	apiKey, err := envutil.StringOrSecretFile("WEB_SEARCH_ANTHROPIC_API_KEY")

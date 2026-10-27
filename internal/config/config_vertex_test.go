@@ -75,7 +75,7 @@ func TestVertexThinkingLevelRejectsUnsupportedConfiguration(t *testing.T) {
 		t.Run(level, func(t *testing.T) {
 			cfg := newValidSplitBotConfig()
 
-			t.Setenv("CHAT_PROVIDER", ChatProviderVertex)
+			t.Setenv("CHAT_PROVIDER", string(ChatProviderVertex))
 			t.Setenv("GOOGLE_CLOUD_PROJECT", "project-123")
 			t.Setenv("GOOGLE_CLOUD_LOCATION", "global")
 			t.Setenv("VERTEX_THINKING_LEVEL", level)
