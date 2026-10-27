@@ -248,7 +248,7 @@ func (adapter testMarkdownReplierAdapter) SendMarkdownReplyConfirmed(
 func withAdminOptions(opts Options) Options {
 	opts.Admin = &adminchat.Options{
 		RoomIDs:    []string{testAdminRoom},
-		Authorizer: admin.NewAuthorizer("secret", []string{"admin-1", testViewerID, testOperatorID}, map[string]string{testViewerID: "viewer", testOperatorID: "operator"}, httputil.NewFixedWindowRateLimiter(10, time.Minute, httputil.FixedWindowOptions{})),
+		Authorizer: admin.NewAuthorizer("secret", []string{"admin-1", testViewerID, testOperatorID}, map[string]string{testViewerID: "viewer", testOperatorID: "operator"}, admin.NewRateLimiter(10, time.Minute, httputil.FixedWindowOptions{})),
 		Runtime: admin.RuntimeSummary{
 			MetricsEnabled: true,
 			GuardEnabled:   true,

@@ -4,12 +4,14 @@ import (
 	"time"
 
 	"github.com/park285/shared-go/v2/pkg/httputil"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 )
 
 const adminRateLimiterDefaultEntryTTL = 2 * time.Minute
 
-func newAdminRateLimiter(limit int, window time.Duration) *httputil.FixedWindowRateLimiter {
-	return httputil.NewFixedWindowRateLimiter(limit, window, adminRateLimiterOptions(window))
+func newAdminRateLimiter(limit int, window time.Duration) *admin.RateLimiter {
+	return admin.NewRateLimiter(limit, window, adminRateLimiterOptions(window))
 }
 
 func adminRateLimiterOptions(window time.Duration) httputil.FixedWindowOptions {

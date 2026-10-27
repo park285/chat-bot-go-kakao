@@ -29,7 +29,7 @@ Kakao가 type=1 장문을 미리보기로 전달한 경우, 봇은 기존 Iris �
 
 새 세션은 PostgreSQL metadata가 먼저 확정된 뒤 같은 session ID를 Valkey 인덱스와 활성 포인터에 공개합니다. 공개 결과가 불명확하면 확인된 metadata를 삭제하거나 새 ID로 자동 재시도하지 않습니다. 같은 owner의 명시적 thread·세션 재접근은 metadata ID를 보존하는 cap 보정과 활성 포인터 전환을 하나의 Valkey 명령으로 확정하며, Valkey가 계속 실패하면 요청을 실패로 유지합니다. 단일 writer에서 세션 공개·재활성화와 삭제는 같은 room/user의 해제 전까지 유지되는 세션 잠금 아래에서 직렬화하며, 삭제 tombstone이 있는 ID는 활성화하지 않습니다.
 
-HTTP 관리자·adminchat·사용자 reset은 같은 관리형 session target resolver와 owner/mutation 잠금을 사용합니다. 관리자 요청은 `roomId`와 `userId`가 필수이며, 선택 `threadId`가 있으면 그 owner의 기존 스레드를, 없으면 기존 활성 세션을 대상으로 합니다. 조회/reset 때문에 세션을 만들거나 활성 포인터를 바꾸지 않으며, raw composite key를 해석하는 호환 경로는 없습니다. 다른 owner의 동일 thread는 별도 세션으로 남습니다.
+HTTP 관리자·adminchat·사용자 reset은 같은 관리형 session target resolver를 사용합니다. reset은 owner·ask·draw·image 잠금을 잡고, 잠금이 이미 점유돼 있으면 세션을 바꾸지 않고 `POST /admin/sessions/reset`이 409 `{"status":"error","error":"session target busy"}`로 거절합니다(실행하지 않았다고 확정된 거절). 관리 조회(`GET /admin/sessions`)는 잠금 없이 owner 포인터를 해석해 순간 snapshot을 읽으므로 대상 사용자의 질문과 경쟁하지 않습니다. 관리자 요청은 `roomId`와 `userId`가 필수이며, 선택 `threadId`가 있으면 그 owner의 기존 스레드를, 없으면 기존 활성 세션을 대상으로 합니다. 조회/reset 때문에 세션을 만들거나 활성 포인터를 바꾸지 않으며, raw composite key를 해석하는 호환 경로는 없습니다. 다른 owner의 동일 thread는 별도 세션으로 남습니다.
 
 세션 고정·해제는 같은 owner 잠금 안에서 Valkey와 PostgreSQL을 모두 갱신한 뒤에만 성공을 알립니다. 둘 중 하나가 실패하면 실패로 남기며 같은 명령의 재시도는 두 저장소를 다시 갱신해 수렴합니다. PG에 이미 고정된 세션도 Valkey의 TTL을 다시 없애는 멱등 고정을 수행합니다.
 
@@ -255,6 +255,8 @@ bash scripts/ci/manual-smokes.sh --help
 | GET | `/ready` | 연결된 외부 인프라스트럭처의 상태 진단 (Readiness) |
 | GET | `/ready/runtime` | 챗봇 백엔드의 전반적인 기동 및 자원 상태 진단 |
 | GET | `/metrics` | Prometheus 포맷 기반의 서비스 성능 카운터 메트릭 |
+
+관리 API(`/admin/*`, `/ready/runtime`, `/admin/metrics`)는 인증·권한·한도 거절에 `{"status":"error","error":"<HTTP status text>"}` JSON 본문을 씁니다. `X-Admin-User-Id`별 한도(`ADMIN_RATE_LIMIT`/`ADMIN_RATE_WINDOW`, 기본 분당 60회)를 넘으면 429와 `Retry-After`(초, window 길이 올림)를 냅니다. `GET /admin/status`는 `/ready/runtime`과 같은 ready cache(`READY_CACHE_TTL`)와 `READY_TIMEOUT` 시간 예산을 써서, 의존성 하나가 멈춰도 예산 안에 degraded snapshot으로 응답합니다. `GET /admin/audit`는 쓰기 명령을 보내지 않고 보존 기간 밖 항목을 목록에서 거를 뿐이며, 만료 항목 정리는 감사 기록(`Append`) 뒤에만 하고 그 정리 실패는 기록 성공을 바꾸지 않습니다(`admin_audit_prune_failed` 경고).
 
 ### Valkey 메모리 관측 (D11)
 

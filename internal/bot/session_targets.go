@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -23,23 +24,21 @@ type sessionTargets struct {
 	service *Service
 }
 
+// Load는 잠금 없이 해석한 활성 세션 snapshot을 읽는다. 관리 조회가 대상 사용자의 질문 잠금을 잡지 않아야
+// 조회 중 도착한 질문이 already_processing으로 거절되지 않는다.
 func (m sessionTargets) Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error) {
-	var loaded session.Session
-
-	controller := m.controller()
-
-	err := controller.WithSessionTarget(ctx, &types.MessageContext{RoomID: roomID, ThreadID: threadID, UserID: userID}, func(ctx context.Context, target *types.MessageContext) error {
-		var err error
-
-		loaded, err = m.service.sessions.Load(ctx, target.ActiveSessionID, "", "")
-		if err != nil {
-			return fmt.Errorf("load resolved session: %w", err)
-		}
-
-		return nil
-	})
+	target, err := m.controller().SnapshotTarget(ctx, &types.MessageContext{RoomID: roomID, ThreadID: threadID, UserID: userID})
 	if err != nil {
-		return session.Session{}, fmt.Errorf("load session target: %w", err)
+		return session.Session{}, fmt.Errorf("resolve session target: %w", err)
+	}
+
+	if target.ActiveSessionID == "" {
+		return session.Session{}, nil
+	}
+
+	loaded, err := m.service.sessions.Load(ctx, target.ActiveSessionID, "", "")
+	if err != nil {
+		return session.Session{}, fmt.Errorf("load resolved session: %w", err)
 	}
 
 	return loaded, nil
@@ -48,6 +47,10 @@ func (m sessionTargets) Load(ctx context.Context, roomID, threadID, userID strin
 func (m sessionTargets) Reset(ctx context.Context, roomID, threadID, userID string) error {
 	controller := m.controller()
 	if err := controller.ResetTarget(ctx, &types.MessageContext{RoomID: roomID, ThreadID: threadID, UserID: userID}); err != nil {
+		if errors.Is(err, sessioncmd.ErrSessionTargetBusy) {
+			return fmt.Errorf("reset session target: %w: %w", admin.ErrSessionTargetBusy, err)
+		}
+
 		return fmt.Errorf("reset session target: %w", err)
 	}
 

@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -183,6 +184,12 @@ func (h *Handler) handleSessionReset(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.sessions.Reset(r.Context(), req.RoomID, req.ThreadID, req.UserID); err != nil {
+		if errors.Is(err, ErrSessionTargetBusy) {
+			writeError(w, http.StatusConflict, "session target busy")
+
+			return
+		}
+
 		writeError(w, http.StatusInternalServerError, "admin session reset failed")
 
 		return

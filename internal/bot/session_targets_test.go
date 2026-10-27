@@ -128,8 +128,8 @@ func TestSessionTargetResetCannotRaceAppendOrPointerMutation(t *testing.T) {
 			t.Fatalf("lock=%v err=%v", ok, err)
 		}
 
-		if err := mustSessionTargets(t, svc).Reset(t.Context(), testRoomID, "thread", "alice"); err == nil {
-			t.Fatal("reset crossed live mutation lock")
+		if err := mustSessionTargets(t, svc).Reset(t.Context(), testRoomID, "thread", "alice"); !errors.Is(err, admin.ErrSessionTargetBusy) {
+			t.Fatalf("Reset() error = %v, want ErrSessionTargetBusy while %s lock is held", err, scope)
 		}
 
 		if err := handle.Release(t.Context()); err != nil {
@@ -182,6 +182,72 @@ func TestHTTPSessionTargetsRequireOwnerAndPreserveRoles(t *testing.T) {
 	if store.loadRoom != testManagedResetSessionID || store.resetRoom != testManagedResetSessionID || store.resetCalls != 1 {
 		t.Fatalf("managed HTTP target=%+v", store)
 	}
+}
+
+func TestHTTPSessionTargetsReadWithoutLocksAndRejectBusyResetWithConflict(t *testing.T) {
+	locker := userlock.NewInMemoryLocker()
+	store := &stubSessionStore{session: session.Session{Turns: []session.Turn{{Role: testRoleUser, Content: "owner-text"}}}}
+	opts := managedResetOptions(testRoomID, "alice", "thread")
+
+	opts.UserLocker = locker
+
+	svc := newTestService(t, store, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+	auth := admin.NewAuthorizer("token", []string{testOperatorID}, map[string]string{testOperatorID: admin.RoleOperator.String()}, nil)
+	handler := admin.NewHandlerWithAuthorizer(auth, time.Now(), nil, mustSessionTargets(t, svc), &stubAdminAudit{}, nil)
+
+	// 대상 사용자의 질문이 처리 중인 상태를 흉내 낸다.
+	key, err := resolveUserLockKey(&types.MessageContext{RoomID: testRoomID, UserID: "alice", ThreadID: "thread", ActiveSessionID: testManagedResetSessionID}, types.LockScopeAsk)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handle, ok, err := locker.Acquire(t.Context(), key, 0)
+	if err != nil || !ok {
+		t.Fatalf("acquire ask lock: ok=%v err=%v", ok, err)
+	}
+
+	t.Cleanup(func() { _ = handle.Release(context.Background()) })
+
+	serve := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
+		req.Header.Set(admin.HeaderAdminToken, "token")
+		req.Header.Set(admin.HeaderAdminUserID, testOperatorID)
+		req.Header.Set("Content-Type", "application/json")
+
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		return rec
+	}
+
+	if rec := serve(http.MethodGet, "/admin/sessions?roomId=room&threadId=thread&userId=alice", ""); rec.Code != http.StatusOK {
+		t.Fatalf("GET while ask lock held: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec := serve(http.MethodPost, "/admin/sessions/reset", `{"roomId":"room","threadId":"thread","userId":"alice"}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"session target busy"`) {
+		t.Fatalf("reset while ask lock held: status=%d body=%s, want 409 session target busy", rec.Code, rec.Body.String())
+	}
+
+	if store.resetCalls != 0 {
+		t.Fatalf("busy reset mutated session: resetCalls=%d", store.resetCalls)
+	}
+
+	// 관리 조회가 잠금을 잡지 않으므로 조회 직후에도 같은 사용자의 ask 잠금을 다시 얻을 수 있다.
+	if err := handle.Release(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if rec := serve(http.MethodGet, "/admin/sessions?roomId=room&threadId=thread&userId=alice", ""); rec.Code != http.StatusOK {
+		t.Fatalf("GET status=%d", rec.Code)
+	}
+
+	again, ok, err := locker.Acquire(t.Context(), key, 0)
+	if err != nil || !ok {
+		t.Fatalf("ask lock after admin read: ok=%v err=%v", ok, err)
+	}
+
+	_ = again.Release(t.Context())
 }
 
 type sessionTargetDrawOperations struct {

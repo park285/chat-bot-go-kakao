@@ -22,7 +22,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			slog.String("method", r.Method),
 			slog.Int("http_status", status),
 		)
-		w.WriteHeader(status)
+		h.auth.writeDenied(w, status)
 
 		return
 	}

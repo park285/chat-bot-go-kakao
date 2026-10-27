@@ -2,10 +2,9 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
-
-	"github.com/park285/shared-go/v2/pkg/httputil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -62,6 +61,10 @@ type StatusResponse struct {
 	Runtime       RuntimeSummary   `json:"runtime"`
 }
 
+// ErrSessionTargetBusy는 SessionManager.Reset이 대상 잠금 점유로 아무것도 바꾸지 않고 거절했음을 뜻한다.
+// handler는 이를 409로 내며, 소비자는 실행하지 않았다고 확정된 거절로 다룬다.
+var ErrSessionTargetBusy = errors.New("session target busy")
+
 type SessionManager interface {
 	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
 	Reset(ctx context.Context, roomID, threadID, userID string) error
@@ -81,7 +84,7 @@ type Handler struct {
 
 type adminPrincipalContextKey struct{}
 
-func NewHandler(token string, allowedUserIDs []string, limiter *httputil.FixedWindowRateLimiter, startedAt time.Time, build statusBuilder, sessions SessionManager, auditLogger audit.AuditLogger) *Handler {
+func NewHandler(token string, allowedUserIDs []string, limiter *RateLimiter, startedAt time.Time, build statusBuilder, sessions SessionManager, auditLogger audit.AuditLogger) *Handler {
 	return NewHandlerWithAuthorizer(NewAuthorizer(token, allowedUserIDs, nil, limiter), startedAt, build, sessions, auditLogger, nil)
 }
 

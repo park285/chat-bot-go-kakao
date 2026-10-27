@@ -21,7 +21,7 @@ func TestAuthorizerRoleOverrideAndWrap(t *testing.T) {
 	authorizer := NewAuthorizer("secret", []string{"viewer-1", "operator-1", testAdminID}, map[string]string{
 		"viewer-1":   testRoleViewer,
 		"operator-1": testRoleOperator,
-	}, httputil.NewFixedWindowRateLimiter(10, time.Minute, httputil.FixedWindowOptions{}))
+	}, NewRateLimiter(10, time.Minute, httputil.FixedWindowOptions{}))
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
@@ -76,7 +76,7 @@ func TestAuthorizerAuthorizeUser(t *testing.T) {
 	authorizer := NewAuthorizer("secret", []string{"viewer-1", "operator-1"}, map[string]string{
 		"viewer-1":   testRoleViewer,
 		"operator-1": testRoleOperator,
-	}, httputil.NewFixedWindowRateLimiter(10, time.Minute, httputil.FixedWindowOptions{}))
+	}, NewRateLimiter(10, time.Minute, httputil.FixedWindowOptions{}))
 
 	if principal, status, ok := authorizer.AuthorizeUser("viewer-1", RoleViewer); !ok || status != 0 || principal.Role != RoleViewer {
 		t.Fatalf("AuthorizeUser(viewer) = (%+v,%d,%t)", principal, status, ok)

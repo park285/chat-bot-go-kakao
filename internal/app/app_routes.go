@@ -45,7 +45,12 @@ func (a *App) routes() http.Handler {
 		}
 
 		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
-			status := a.dependencyStatus(ctx)
+			// /ready/runtime과 같은 cache·시간 예산을 써서 console 관측 주기마다 의존성을 직접 호출하지 않고,
+			// 멈춘 의존성 하나가 응답을 console GET 예산 밖으로 밀어내지 않게 한다.
+			checkCtx, cancel := context.WithTimeout(ctx, a.readyTimeout())
+			defer cancel()
+
+			status := a.cachedDependencyStatus(checkCtx)
 			return admin.BuildStatusResponse(a.cfg, a.metrics, status.Deps, status.Problems)
 		}, a.sessionTargets, audit.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention), a.logger))
 	}
