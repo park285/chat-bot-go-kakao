@@ -25,7 +25,7 @@ func TestCompleteDirectChatCompletions(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "deepseek-test", reasoningEffortLow, 0.4, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "deepseek-test", reasoningEffortLow, &ClientOptions{
 		Timeout:  time.Second,
 		Provider: string(providerDeepSeekChatCompletions),
 	})
@@ -65,7 +65,7 @@ func TestCompleteRejectsEmptyChatCompletion(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "deepseek-test", "", 0, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "deepseek-test", "", &ClientOptions{
 		Timeout:  time.Second,
 		Provider: string(providerDeepSeekChatCompletions),
 	})
@@ -92,7 +92,7 @@ func TestCompleteDirectChatCompletionsAccumulatesChunks(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "deepseek-test", reasoningEffortLow, 0.4, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "deepseek-test", reasoningEffortLow, &ClientOptions{
 		Timeout:  time.Second,
 		Provider: string(providerDeepSeekChatCompletions),
 	})
@@ -139,7 +139,7 @@ func TestCompleteRejectsEmptyChatCompletionStream(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "deepseek-test", "", 0, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "deepseek-test", "", &ClientOptions{
 		Timeout:  time.Second,
 		Provider: string(providerDeepSeekChatCompletions),
 	})

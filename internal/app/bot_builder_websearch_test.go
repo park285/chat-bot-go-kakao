@@ -8,6 +8,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/openaicompattest"
 )
 
 type stubVertexChatGenerator struct{}
@@ -33,8 +34,8 @@ func TestBuildWebSearchNativeRequiresResponsesProviderWithoutAssets(t *testing.T
 	in := &botBuildInput{Cfg: &config.Config{
 		WebSearchMode: config.WebSearchModeNative,
 	}}
-	unsupported := openaicompat.NewClient(
-		"http://127.0.0.1:1", "key", "model", "", 1,
+	unsupported := openaicompattest.NewClient(t,
+		"http://127.0.0.1:1/v1", "key", "model", "",
 		&openaicompat.ClientOptions{Provider: "deepseek_chat_completions"},
 	)
 
@@ -42,8 +43,8 @@ func TestBuildWebSearchNativeRequiresResponsesProviderWithoutAssets(t *testing.T
 		t.Fatal("buildWebSearch(chat-completions) error = nil")
 	}
 
-	supported := openaicompat.NewClient(
-		"http://127.0.0.1:1", "key", "model", "", 1,
+	supported := openaicompattest.NewClient(t,
+		"http://127.0.0.1:1/v1", "key", "model", "",
 		&openaicompat.ClientOptions{Provider: "openai_responses"},
 	)
 	result, err := buildWebSearch(in, supported)

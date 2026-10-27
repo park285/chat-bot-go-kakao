@@ -14,6 +14,9 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
+// fixedTemperature는 README가 정한 고정 생성 temperature다. 요청별 override 경로는 없다.
+const fixedTemperature = 1.0
+
 const (
 	vertexAPIVersion = "v1"
 	// Vertex Part.mediaProcessing은 v1beta1에만 있어 agentic 영상 요청만 이 버전으로 보낸다.
@@ -39,7 +42,6 @@ type Config struct {
 	Project       string
 	Location      string
 	Model         string
-	Temperature   float64
 	ThinkingLevel string // 빈 값은 LOW이며 low·medium·high는 대소문자를 구분하지 않는다.
 }
 
@@ -48,7 +50,6 @@ type GeminiAPIConfig struct {
 	Recorder      analytics.Recorder
 	APIKey        string
 	Model         string
-	Temperature   float64
 	ThinkingLevel string
 }
 
@@ -58,7 +59,6 @@ type Client struct {
 	region        string
 	models        modelService
 	model         string
-	temperature   float64
 	thinkingLevel genai.ThinkingLevel
 	// Gemini API countTokens는 systemInstruction·tools·generationConfig를 받지 않는다.
 	countContentsOnly bool
@@ -106,7 +106,7 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("create vertex ai client with ADC: %w", err)
 	}
 
-	client := newClient(sdkClient.Models, model, cfg.Temperature)
+	client := newClient(sdkClient.Models, model)
 
 	client.recorder = cfg.Recorder
 	client.region = location
@@ -115,12 +115,11 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 	return client, nil
 }
 
-func newClient(models modelService, model string, temperature float64) *Client {
+func newClient(models modelService, model string) *Client {
 	return &Client{
 		provider:      providerVertex,
 		models:        models,
 		model:         strings.TrimSpace(model),
-		temperature:   temperature,
 		thinkingLevel: genai.ThinkingLevelLow,
 	}
 }
@@ -177,7 +176,7 @@ func NewGeminiAPIClient(ctx context.Context, cfg GeminiAPIConfig) (*Client, erro
 		return nil, fmt.Errorf("create gemini api client: %w", err)
 	}
 
-	client := newClient(sdkClient.Models, model, cfg.Temperature)
+	client := newClient(sdkClient.Models, model)
 
 	client.provider = providerGemini
 	client.recorder = cfg.Recorder

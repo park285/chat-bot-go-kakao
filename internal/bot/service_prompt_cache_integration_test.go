@@ -16,6 +16,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/openaicompattest"
 )
 
 const (
@@ -61,7 +62,7 @@ func TestPromptCacheIntegrationReusesPrefixAcrossConversations(t *testing.T) {
 	require.NotEqual(t, firstMeta.RoomID, secondMeta.RoomID)
 	require.Equal(t, cacheKey, promptCacheKey(secondMeta))
 
-	client := openaicompat.NewClient(baseURL, strings.TrimSpace(apiKey), model, "medium", 1, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, baseURL, strings.TrimSpace(apiKey), model, "medium", &openaicompat.ClientOptions{
 		Provider:              "openai_responses",
 		Timeout:               90 * time.Second,
 		ResponseHeaderTimeout: 60 * time.Second,
@@ -92,13 +93,12 @@ func completePromptCacheSmoke(t *testing.T, client *openaicompat.Client, message
 
 	// 운영 생성 경로와 실제 출력 스키마를 함께 검증해 SDK 단독 smoke의 직렬화 사각지대를 막는다.
 	result, err := client.Complete(t.Context(), &ai.CompletionRequest{
-		Messages:              messages,
-		CacheKey:              cacheKey,
-		ResponseFormat:        responseFormat,
-		AllowWebSearch:        true,
-		MaxToolCalls:          1,
-		DisableRetries:        true,
-		DisableCircuitBreaker: true,
+		Messages:       messages,
+		CacheKey:       cacheKey,
+		ResponseFormat: responseFormat,
+		AllowWebSearch: true,
+		MaxToolCalls:   1,
+		DisableRetries: true,
 	})
 	require.NoError(t, err)
 	require.JSONEq(t, structuredAnswerPayload(t, "OK"), result.Text)

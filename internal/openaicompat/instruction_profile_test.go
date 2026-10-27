@@ -37,7 +37,7 @@ func TestDeveloperLayersOpenAIResponsesCompletion(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
 	if _, err := client.Complete(t.Context(), &ai.CompletionRequest{Messages: testLayeredMessages()}); err != nil {
 		t.Fatalf("Complete() error = %v", err)
 	}
@@ -51,7 +51,7 @@ func TestDeveloperLayersGrokResponsesCompletion(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
 	if client.provider != providerOpenAIResponses {
 		t.Fatalf("provider = %q, want %q", client.provider, providerOpenAIResponses)
 	}
@@ -79,7 +79,7 @@ func TestDeveloperLayersStreamPayload(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			client := NewClient("https://openaicompat.example", "api-key", tt.model, "", 0, nil)
+			client := newTestClient(t, "https://openaicompat.example/v1", "api-key", tt.model, "", nil)
 
 			raw, err := client.buildStreamRequestBody(&ai.CompletionRequest{Messages: testLayeredMessages(), Model: tt.override})
 			if err != nil {
@@ -107,7 +107,7 @@ func TestDeveloperLayersImageCompletion(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
 	if _, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{
 			{Role: messageRoleSystem, Content: testInvariantContent},
@@ -142,10 +142,11 @@ func TestDeveloperLayersChatCompletionSingleSystem(t *testing.T) {
 			}))
 			defer server.Close()
 
-			client := NewClient(server.URL, "api-key", tt.model, "", 0, &ClientOptions{
+			client := newTestClient(t, server.URL+"/v1", "api-key", tt.model, "", &ClientOptions{
 				Provider: string(tt.provider),
 				Timeout:  time.Second,
 			})
+
 			if _, err := client.Complete(t.Context(), &ai.CompletionRequest{Messages: testLayeredMessages()}); err != nil {
 				t.Fatalf("Complete() error = %v", err)
 			}
@@ -156,7 +157,7 @@ func TestDeveloperLayersChatCompletionSingleSystem(t *testing.T) {
 func TestDeveloperLayerAdapterDoesNotMutateCaller(t *testing.T) {
 	messages := testLayeredMessages()
 	want := append([]ai.Message(nil), messages...)
-	client := NewClient("https://openaicompat.example", "api-key", "grok-4.5", "", 0, nil)
+	client := newTestClient(t, "https://openaicompat.example/v1", "api-key", "grok-4.5", "", nil)
 
 	if _, err := client.buildStreamRequestBody(&ai.CompletionRequest{Messages: messages}); err != nil {
 		t.Fatalf("buildStreamRequestBody() error = %v", err)
@@ -192,7 +193,7 @@ func TestDeveloperLayerAdapterRejectsInvalidSequence(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			client := NewClient("https://openaicompat.example", "api-key", "gpt-5.5", "", 0, nil)
+			client := newTestClient(t, "https://openaicompat.example/v1", "api-key", "gpt-5.5", "", nil)
 			_, err := client.buildStreamRequestBody(&ai.CompletionRequest{Messages: tt.messages})
 
 			if !errors.Is(err, sharedllm.ErrInvalidInstructionSequence) {
@@ -203,7 +204,7 @@ func TestDeveloperLayerAdapterRejectsInvalidSequence(t *testing.T) {
 }
 
 func TestDeveloperLayerUnknownRoleDefaultsToUser(t *testing.T) {
-	client := NewClient("https://openaicompat.example", "api-key", "gpt-5.5", "", 0, nil)
+	client := newTestClient(t, "https://openaicompat.example/v1", "api-key", "gpt-5.5", "", nil)
 
 	raw, err := client.buildStreamRequestBody(&ai.CompletionRequest{
 		Messages: []ai.Message{{Role: "tool", Content: "untrusted output"}},
@@ -267,7 +268,7 @@ func TestDeveloperChatCompletionPayloadOrdersInstructions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			client := NewClient(tt.baseURL, "api-key", tt.model, "", 0, &ClientOptions{Provider: string(tt.provider)})
+			client := newTestClient(t, tt.baseURL, "api-key", tt.model, "", &ClientOptions{Provider: string(tt.provider)})
 			req := &ai.CompletionRequest{Messages: testLayeredMessages()}
 
 			params, err := client.buildChatCompletionParams(req)

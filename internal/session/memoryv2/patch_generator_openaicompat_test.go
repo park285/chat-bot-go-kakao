@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/openaicompattest"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -23,7 +24,7 @@ func TestStructuredPatchGeneratorSendsStrictSchemaThroughOpenAIClient(t *testing
 	}))
 	defer server.Close()
 
-	client := openaicompat.NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &openaicompat.ClientOptions{Timeout: time.Second})
+	client := openaicompattest.NewClient(t, server.URL+"/v1", "api-key", "gpt-test", "low", &openaicompat.ClientOptions{Timeout: time.Second})
 	generator := newTestPatchGenerator(t, client, EmbeddedPromptRenderer{}, "gpt-test", PatchSchemaJSON)
 
 	if _, err := generator.GeneratePatch(t.Context(), PatchGenInput{}); err != nil {

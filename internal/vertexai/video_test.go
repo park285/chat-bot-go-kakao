@@ -67,7 +67,7 @@ func TestNativeVideoDistinctLimitAndValidationBeforeProvider(t *testing.T) {
 			terminal.UsageMetadata = videoUsage(3037)
 
 			models := &stubModels{streamResponses: []streamItem{{response: terminal}}}
-			client := newClient(models, testVertexModel, 1)
+			client := newClient(models, testVertexModel)
 			req := textRequest()
 
 			req.InputVideoURLs = tc.urls
@@ -143,7 +143,7 @@ func checkVideoReceipt(t *testing.T, tc videoReceiptCase) {
 	terminal.UsageMetadata = tc.usage
 	terminal.Candidates[0].Content.Parts[0].Thought = tc.thought
 
-	client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel, 1)
+	client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel)
 	req := videoRequest()
 
 	req.RequireWebSearch = tc.require
@@ -188,7 +188,7 @@ func TestNativeVideoFailureKeepsSearchUsageWithoutReceipts(t *testing.T) {
 				terminal.Candidates[0].FinishReason = genai.FinishReasonMaxTokens
 			}
 
-			client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel, 1)
+			client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel)
 			req := videoRequest()
 
 			req.AllowWebSearch = true
@@ -232,7 +232,7 @@ func TestNativeVideoStreamReceiptsWaitForEndAndRetainUsageOnlyEvidence(t *testin
 				items = append([]streamItem{{response: terminal}}, items...)
 			}
 
-			client := newClient(&stubModels{streamResponses: items}, testVertexModel, 1)
+			client := newClient(&stubModels{streamResponses: items}, testVertexModel)
 			req := videoRequest()
 
 			req.AllowWebSearch = true
@@ -275,7 +275,7 @@ func TestNativeVideoTokenCountRejectsUnusableProviderResults(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			client := newClient(&stubModels{countResponse: tc.response, countErr: tc.err}, testVertexModel, 1)
+			client := newClient(&stubModels{countResponse: tc.response, countErr: tc.err}, testVertexModel)
 			count, err := client.CountInputTokens(t.Context(), videoRequest())
 
 			if count != 0 || !errors.Is(err, tc.want) || strings.Contains(err.Error(), "private") {
@@ -303,7 +303,7 @@ func TestNativeVideoRequestsLowMediaResolutionOnVertexOnly(t *testing.T) {
 			t.Parallel()
 
 			models := &stubModels{countResponse: &genai.CountTokensResponse{TotalTokens: 1}}
-			client := newClient(models, testVertexModel, 1)
+			client := newClient(models, testVertexModel)
 
 			client.provider = tc.provider
 			client.countContentsOnly = tc.provider == providerGemini
@@ -344,7 +344,7 @@ func TestNativeVideoRequestsLowMediaResolutionOnVertexOnly(t *testing.T) {
 func TestNativeVideoFPSReachesEveryVideoPart(t *testing.T) {
 	t.Parallel()
 
-	client := newClient(&stubModels{}, testVertexModel, 1)
+	client := newClient(&stubModels{}, testVertexModel)
 	req := videoRequest()
 
 	req.InputVideoURLs = append(req.InputVideoURLs, "https://youtu.be/00000000001")

@@ -32,7 +32,7 @@ func TestCountInputTokens(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.CountInputTokens(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{
@@ -121,7 +121,7 @@ func TestCountInputTokensEstimatesChatCompletionsProvider(t *testing.T) {
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "deepseek-test", reasoningEffortLow, 0.4, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "deepseek-test", reasoningEffortLow, &ClientOptions{
 		Timeout:  time.Second,
 		Provider: string(providerDeepSeekChatCompletions),
 	})
@@ -165,7 +165,7 @@ func TestCountInputTokensRejectsOversizedResponseBody(t *testing.T) {
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: 10 * time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: 10 * time.Second})
 
 	got, err := client.CountInputTokens(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}},
@@ -190,7 +190,7 @@ func TestCountInputTokensAcceptsResponseAtSizeLimit(t *testing.T) {
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: 10 * time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: 10 * time.Second})
 
 	got, err := client.CountInputTokens(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}},
@@ -252,7 +252,7 @@ func TestCountInputTokensServerErrorStaysProviderStatus(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	_, err := client.CountInputTokens(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}},

@@ -31,11 +31,14 @@ func TestOpenAIResponsesLiveSmoke(t *testing.T) {
 		t.Fatal("OPENAI_API_KEY (or OPENAI_API_KEY_FILE) and CHAT_MODEL are required")
 	}
 
-	client := openaicompat.NewClient(openaicompat.OpenAIBaseURL, apiKey, model, os.Getenv("CHAT_REASONING_EFFORT"), 1, &openaicompat.ClientOptions{
+	client, err := openaicompat.NewClient(openaicompat.OpenAIBaseURL, apiKey, model, os.Getenv("CHAT_REASONING_EFFORT"), &openaicompat.ClientOptions{
 		Provider: "openai_responses", Timeout: 5 * time.Minute, DialTimeout: 5 * time.Second,
 		ResponseHeaderTimeout: openaicompat.DefaultResponseHeaderTimeout, IdleConnTimeout: 90 * time.Second,
 		MaxIdleConns: 10, MaxIdleConnsPerHost: 10, BreakerEnabled: false,
 	})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
 
 	llmlive.Run(t, client, llmlive.Options{Label: "OPENAI_LIVE", Model: model, RepoRoot: "../.."})
 }

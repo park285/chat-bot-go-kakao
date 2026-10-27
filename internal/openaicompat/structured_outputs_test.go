@@ -47,7 +47,7 @@ func TestAppendPromptSchemaInstruction(t *testing.T) {
 func TestCountInputTokensDeepSeekIncludesPromptSchema(t *testing.T) {
 	t.Parallel()
 
-	client := NewClient(DeepSeekBaseURL, "api-key", testDeepSeekVisionModel, "", 0, &ClientOptions{Timeout: time.Second, Provider: string(providerDeepSeekChatCompletions)})
+	client := newTestClient(t, DeepSeekBaseURL, "api-key", testDeepSeekVisionModel, "", &ClientOptions{Timeout: time.Second, Provider: string(providerDeepSeekChatCompletions)})
 	messages := []ai.Message{{Role: testRoleSystem, Content: testInstructions}, {Role: testRoleUser, Content: "hi"}}
 
 	plain, err := client.CountInputTokens(t.Context(), &ai.CompletionRequest{Messages: messages})

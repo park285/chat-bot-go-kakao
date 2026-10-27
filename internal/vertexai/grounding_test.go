@@ -32,7 +32,7 @@ func TestNativeSearchNormalizesObservedCitations(t *testing.T) {
 	t.Parallel()
 
 	terminal := nativeSearchResponse(genai.FinishReasonStop)
-	client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel, 1)
+	client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel)
 	req := textRequest()
 
 	req.AllowWebSearch = true
@@ -62,7 +62,7 @@ func TestNativeSearchRequirementAndCutoffAreNotSilentSuccess(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			client := newClient(&stubModels{streamResponses: []streamItem{{response: tc.response}}}, testVertexModel, 1)
+			client := newClient(&stubModels{streamResponses: []streamItem{{response: tc.response}}}, testVertexModel)
 			req := textRequest()
 
 			req.AllowWebSearch = true
@@ -104,7 +104,7 @@ func TestNativeSearchDisableRetriesHonorsSingleHTTPAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client := newClient(sdk.Models, testVertexModel, 1)
+	client := newClient(sdk.Models, testVertexModel)
 	req := textRequest()
 
 	req.AllowWebSearch = true

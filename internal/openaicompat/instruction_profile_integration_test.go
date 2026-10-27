@@ -41,7 +41,7 @@ func TestInstructionProfileIntegration(t *testing.T) {
 
 	modelLabel = instructionProfileSmokeModelLabel(config.model)
 
-	client := NewClient(config.baseURL, config.apiKey, config.model, config.reasoningEffort, fixedCompletionTemperature, &ClientOptions{
+	client := newTestClient(t, config.baseURL, config.apiKey, config.model, config.reasoningEffort, &ClientOptions{
 		Provider: string(providerOpenAIResponses),
 		Timeout:  config.timeout,
 	})

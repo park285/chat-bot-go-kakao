@@ -69,7 +69,7 @@ func TestAgenticVideoReceiptMatchesProcessingMode(t *testing.T) {
 				terminal.Candidates[0].Content.Parts = append([]*genai.Part{tc.part}, terminal.Candidates[0].Content.Parts...)
 			}
 
-			client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel, 1)
+			client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel)
 			req := mixedVideoRequest(tc.processing...)
 
 			result, err := client.Complete(t.Context(), req)
@@ -191,7 +191,7 @@ func TestAgenticVideoRequestWire(t *testing.T) {
 			}
 
 			sdk, captured := newWireFixture(t, tc.backend, clientVersion)
-			client := newClient(sdk.Models, testVertexModel, 1)
+			client := newClient(sdk.Models, testVertexModel)
 
 			client.provider, client.countContentsOnly = provider, provider == providerGemini
 
@@ -293,7 +293,7 @@ func TestEstimateVideoDurationsCountsEachVideoAlone(t *testing.T) {
 			t.Parallel()
 
 			models := &countModels{tokens: map[string]int32{testVideoURL: 1900, testSecondVideoURL: 120000}}
-			client := newClient(models, testVertexModel, 1)
+			client := newClient(models, testVertexModel)
 
 			client.provider, client.countContentsOnly = provider, provider == providerGemini
 
@@ -329,7 +329,7 @@ func TestEstimateVideoDurationsConcurrentSDKCounts(t *testing.T) {
 	t.Parallel()
 
 	sdk, captured := newWireFixture(t, genai.BackendVertexAI, vertexAPIVersion)
-	client := newClient(sdk.Models, testVertexModel, 1)
+	client := newClient(sdk.Models, testVertexModel)
 	req := &ai.CompletionRequest{
 		InputVideoURLs: []string{testVideoURL, testSecondVideoURL, "https://youtu.be/00000000000"},
 		DisableRetries: true,
@@ -395,7 +395,7 @@ func TestEstimateVideoDurationsFailsWithoutPartialEstimates(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			client := newClient(tc.models, testVertexModel, 1)
+			client := newClient(tc.models, testVertexModel)
 			durations, err := client.EstimateVideoDurations(t.Context(), &ai.CompletionRequest{InputVideoURLs: []string{testVideoURL, testSecondVideoURL}})
 
 			if !errors.Is(err, tc.wantErr) || durations != nil || strings.Contains(fmt.Sprint(err), "private") {
@@ -425,7 +425,7 @@ func TestSupportsAgenticVideoFollowsProviderModelList(t *testing.T) {
 		t.Run(tc.provider+"/"+tc.model, func(t *testing.T) {
 			t.Parallel()
 
-			client := newClient(&stubModels{}, "gemini-3.8-flash", 1)
+			client := newClient(&stubModels{}, "gemini-3.8-flash")
 
 			client.provider = tc.provider
 
@@ -449,7 +449,7 @@ func TestAnalyticsChargesToolUseInput(t *testing.T) {
 	}
 
 	recorder := &analyticsRecorder{}
-	client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel, 1)
+	client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel)
 
 	client.recorder = recorder
 

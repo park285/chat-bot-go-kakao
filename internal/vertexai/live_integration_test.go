@@ -38,7 +38,6 @@ func TestVertexLiveSmoke(t *testing.T) {
 		Project:       os.Getenv("GOOGLE_CLOUD_PROJECT"),
 		Location:      envutil.String("GOOGLE_CLOUD_LOCATION", "global"),
 		Model:         model,
-		Temperature:   1,
 		ThinkingLevel: os.Getenv("VERTEX_THINKING_LEVEL"),
 	})
 	if err != nil {
@@ -65,7 +64,7 @@ func TestGeminiAPILiveSmoke(t *testing.T) {
 	}
 
 	client, err := NewGeminiAPIClient(t.Context(), GeminiAPIConfig{
-		APIKey: apiKey, Model: model, Temperature: 1, ThinkingLevel: os.Getenv("GEMINI_THINKING_LEVEL"),
+		APIKey: apiKey, Model: model, ThinkingLevel: os.Getenv("GEMINI_THINKING_LEVEL"),
 	})
 	if err != nil {
 		t.Fatalf("NewGeminiAPIClient() error = %v", err)

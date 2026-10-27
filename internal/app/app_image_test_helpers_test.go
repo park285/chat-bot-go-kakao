@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw/imagecreator"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/openaicompattest"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -57,7 +58,9 @@ func isImageGroundingRequest(body map[string]any) bool {
 	return ok && tool["type"] == "web_search"
 }
 
-func newOpenAIImageRuntimeTestSetup(serverURL string) (*config.Config, *openaicompat.Client) {
+func newOpenAIImageRuntimeTestSetup(t *testing.T, serverURL string) (*config.Config, *openaicompat.Client) {
+	t.Helper()
+
 	cfg := &config.Config{
 		OpenAIAPIKey:                "proxy-key",
 		ChatModel:                   appTestImageModel,
@@ -78,7 +81,7 @@ func newOpenAIImageRuntimeTestSetup(serverURL string) (*config.Config, *openaico
 		ImageGroundingHeaderTimeout: time.Second,
 	}
 
-	return cfg, newOpenAIImageRuntimeTestClient(cfg, serverURL)
+	return cfg, newOpenAIImageRuntimeTestClient(t, cfg, serverURL)
 }
 
 func newTestOpenAIImageCreator(client *openaicompat.Client) *imagecreator.Creator {
@@ -93,13 +96,14 @@ func newTestOpenAIImageCreator(client *openaicompat.Client) *imagecreator.Creato
 	})
 }
 
-func newOpenAIImageRuntimeTestClient(cfg *config.Config, serverURL string) *openaicompat.Client {
-	return openaicompat.NewClient(
+func newOpenAIImageRuntimeTestClient(t *testing.T, cfg *config.Config, serverURL string) *openaicompat.Client {
+	t.Helper()
+
+	return openaicompattest.NewClient(t,
 		serverURL,
 		cfg.OpenAIAPIKey,
 		cfg.ChatModel,
 		cfg.ChatReasoningEffort,
-		cfg.ChatTemperature,
 		&openaicompat.ClientOptions{
 			Timeout:               cfg.AITimeout,
 			DialTimeout:           cfg.AIDialTimeout,

@@ -16,11 +16,10 @@ func TestBuildChatGeneratorSelectsNativeVertexWithExplicitConfig(t *testing.T) {
 	var captured vertexai.Config
 
 	in := &botBuildInput{Cfg: &config.Config{
-		ChatProvider:    config.ChatProviderVertex,
-		VertexProject:   "project-123",
-		VertexLocation:  "global",
-		ChatModel:       config.DefaultVertexChatModel,
-		ChatTemperature: 1,
+		ChatProvider:   config.ChatProviderVertex,
+		VertexProject:  "project-123",
+		VertexLocation: "global",
+		ChatModel:      config.DefaultVertexChatModel,
 	}}
 
 	got, err := buildChatGeneratorWithVertexFactory(
@@ -41,7 +40,7 @@ func TestBuildChatGeneratorSelectsNativeVertexWithExplicitConfig(t *testing.T) {
 		t.Fatalf("generator = %#v, want %#v", got, wantGenerator)
 	}
 
-	if captured.Project != "project-123" || captured.Location != "global" || captured.Model != config.DefaultVertexChatModel || captured.Temperature != 1 {
+	if captured.Project != "project-123" || captured.Location != "global" || captured.Model != config.DefaultVertexChatModel {
 		t.Fatalf("vertex config = %#v", captured)
 	}
 }

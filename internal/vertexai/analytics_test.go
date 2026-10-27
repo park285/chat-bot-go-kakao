@@ -19,7 +19,7 @@ func (r *analyticsRecorder) Record(_ context.Context, o analytics.Observation) {
 func TestAnalyticsPreservesPartialCanceledUsageAndActualModel(t *testing.T) {
 	response := &genai.GenerateContentResponse{UsageMetadata: &genai.GenerateContentResponseUsageMetadata{PromptTokenCount: 11, CandidatesTokenCount: 7, ThoughtsTokenCount: 13, CachedContentTokenCount: 3}}
 	models := &stubModels{streamResponses: []streamItem{{response: response}, {err: context.Canceled}}}
-	client := newClient(models, testVertexModel, 1)
+	client := newClient(models, testVertexModel)
 	recorder := &analyticsRecorder{}
 
 	client.recorder = recorder

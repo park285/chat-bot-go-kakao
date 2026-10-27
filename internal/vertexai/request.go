@@ -61,13 +61,7 @@ func (c *Client) buildGenerationRequest(req *ai.CompletionRequest) (generationRe
 		return generationRequest{}, errors.New("vertex ai model is required")
 	}
 
-	temperature := c.temperature
-
-	if req.Temperature != nil {
-		temperature = *req.Temperature
-	}
-
-	resolvedTemperature := float32(temperature)
+	resolvedTemperature := float32(fixedTemperature)
 
 	config := &genai.GenerateContentConfig{
 		SystemInstruction: systemInstruction,

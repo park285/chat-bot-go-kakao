@@ -54,7 +54,6 @@ type AIConfig struct {
 	DeepSeekAPIKey               string
 	ChatModel                    string
 	ChatReasoningEffort          string
-	ChatTemperature              float64
 	AIMaxIdleConns               int
 	AIMaxIdleConnsPerHost        int
 	AIBreakerEnabled             bool

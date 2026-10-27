@@ -28,19 +28,17 @@ func breakerExcludedDomainErrors() []error {
 }
 
 type Client struct {
-	recorder           analytics.Recorder
-	openai             *openai.Client
-	streamHTTP         *http.Client
-	imagesHTTP         *http.Client
-	responsesPresetErr error
-	baseURL            string
-	apiKey             string
-	defaultModel       string
-	reasoningEffort    shared.ReasoningEffort
-	temperature        float64
-	breaker            *responseBreaker
-	logger             *slog.Logger
-	provider           provider
+	recorder        analytics.Recorder
+	openai          *openai.Client
+	streamHTTP      *http.Client
+	imagesHTTP      *http.Client
+	baseURL         string
+	apiKey          string
+	defaultModel    string
+	reasoningEffort shared.ReasoningEffort
+	breaker         *responseBreaker
+	logger          *slog.Logger
+	provider        provider
 }
 
 func doHTTP(client *http.Client, req *http.Request) (*http.Response, error) {
@@ -56,12 +54,22 @@ func doHTTP(client *http.Client, req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64, opt *ClientOptions) *Client {
+// NewClient는 provider와 Responses 기동 조건을 생성 시 검증한다. baseURL은 /v1까지 포함한 API root다.
+func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, opt *ClientOptions) (*Client, error) {
 	normalizedOpt := withDefaultClientOptions(opt)
 	normalizedOptPtr := &normalizedOpt
+	resolvedProvider := provider(strings.ToLower(strings.TrimSpace(normalizedOpt.Provider)))
+
+	if resolvedProvider != providerOpenAIResponses && resolvedProvider != providerDeepSeekChatCompletions {
+		return nil, fmt.Errorf("unsupported direct API provider %q", resolvedProvider)
+	}
+
+	if err := validateResponsesPreset(strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), resolvedProvider); err != nil {
+		return nil, err
+	}
+
 	transport := newTransport(normalizedOptPtr)
-	resolvedProvider := resolveProvider(normalizedOpt.Provider)
-	normalizedBaseURL := normalizeBaseURL(baseURL)
+	normalizedBaseURL := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 
 	// 생성은 모두 스트림으로 받으며, http.Client.Timeout은 본문 수신까지 포함한 요청 전체 상한이다.
 	completionHTTP := &http.Client{
@@ -82,35 +90,20 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64,
 		Transport: transport,
 	}
 	imagesHTTP := newImagesHTTPClient(transport, normalizedOpt.Timeout)
-	responsesPresetErr := validateResponsesPreset(strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), resolvedProvider)
-
-	if resolvedProvider != providerOpenAIResponses && resolvedProvider != providerDeepSeekChatCompletions {
-		responsesPresetErr = fmt.Errorf("unsupported direct API provider %q", resolvedProvider)
-	}
 
 	return &Client{
-		recorder:           normalizedOpt.Recorder,
-		openai:             &client,
-		streamHTTP:         streamHTTP,
-		imagesHTTP:         imagesHTTP,
-		responsesPresetErr: responsesPresetErr,
-		baseURL:            normalizedBaseURL,
-		apiKey:             strings.TrimSpace(apiKey),
-		defaultModel:       strings.TrimSpace(defaultModel),
-		reasoningEffort:    shared.ReasoningEffort(strings.TrimSpace(reasoningEffort)),
-		temperature:        fixedCompletionTemperature,
-		breaker:            newResponseBreaker("openaicompat."+string(resolvedProvider), normalizedOptPtr, breakerExcludedDomainErrors()...),
-		logger:             normalizedOpt.Logger,
-		provider:           resolvedProvider,
-	}
-}
-
-func (c *Client) ResponsesPresetErr() error {
-	if c == nil {
-		return nil
-	}
-
-	return c.responsesPresetErr
+		recorder:        normalizedOpt.Recorder,
+		openai:          &client,
+		streamHTTP:      streamHTTP,
+		imagesHTTP:      imagesHTTP,
+		baseURL:         normalizedBaseURL,
+		apiKey:          strings.TrimSpace(apiKey),
+		defaultModel:    strings.TrimSpace(defaultModel),
+		reasoningEffort: shared.ReasoningEffort(strings.TrimSpace(reasoningEffort)),
+		breaker:         newResponseBreaker("openaicompat."+string(resolvedProvider), normalizedOptPtr, breakerExcludedDomainErrors()...),
+		logger:          normalizedOpt.Logger,
+		provider:        resolvedProvider,
+	}, nil
 }
 
 func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (observedResult ai.CompletionResult, observedErr error) {
@@ -133,10 +126,6 @@ func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (obser
 		}
 
 		return output, nil
-	}
-
-	if c.responsesPresetErr != nil {
-		return ai.CompletionResult{}, fmt.Errorf("openaicompat responses preset unavailable: %w", c.responsesPresetErr)
 	}
 
 	resolvedModel := c.resolvedModel(req)
@@ -236,7 +225,7 @@ func (c *Client) resolvedModel(req *ai.CompletionRequest) string {
 }
 
 func (c *Client) breakerForRequest(req *ai.CompletionRequest) *responseBreaker {
-	if c == nil || (req != nil && req.DisableCircuitBreaker) {
+	if c == nil {
 		return nil
 	}
 

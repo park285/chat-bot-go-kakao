@@ -14,13 +14,14 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/openaicompattest"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestBuildImageRuntime_FailsWhenQuotaDBMissing(t *testing.T) {
 	t.Parallel()
 
-	cfg, client := newOpenAIImageRuntimeTestSetup("http://proxy.example/v1")
+	cfg, client := newOpenAIImageRuntimeTestSetup(t, "http://proxy.example/v1")
 
 	cfg.ImageQuotaDaily = 5
 
@@ -72,7 +73,7 @@ func TestBuildImageRuntime_UsesInMemoryCoordinationStores(t *testing.T) {
 	valkeyEnv := newTestValkeyClient(t)
 	t.Cleanup(valkeyEnv.cleanup)
 
-	cfg, client := newOpenAIImageRuntimeTestSetup("http://proxy.example/v1")
+	cfg, client := newOpenAIImageRuntimeTestSetup(t, "http://proxy.example/v1")
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:          cfg,
@@ -97,7 +98,7 @@ func TestBuildImageRuntime_UsesConfiguredOpenAIImageCreator(t *testing.T) {
 	})
 	defer server.Close()
 
-	cfg, client := newOpenAIImageRuntimeTestSetup(server.URL)
+	cfg, client := newOpenAIImageRuntimeTestSetup(t, server.URL+"/v1")
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
@@ -134,7 +135,7 @@ func TestBuildImageRuntime_UsesConfiguredOpenAIImageCreator(t *testing.T) {
 func TestBuildImageRuntime_RequiresImageCreator(t *testing.T) {
 	t.Parallel()
 
-	cfg, _ := newOpenAIImageRuntimeTestSetup("http://proxy.example/v1")
+	cfg, _ := newOpenAIImageRuntimeTestSetup(t, "http://proxy.example/v1")
 
 	_, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
@@ -148,7 +149,7 @@ func TestBuildImageRuntime_RequiresImageCreator(t *testing.T) {
 func TestBuildImageRuntime_DisabledDrawAllowsDeepSeekWithoutImageBackend(t *testing.T) {
 	t.Parallel()
 
-	cfg, _ := newOpenAIImageRuntimeTestSetup("http://proxy.example/v1")
+	cfg, _ := newOpenAIImageRuntimeTestSetup(t, "http://proxy.example/v1")
 
 	cfg.DrawEnabled = false
 	cfg.OpenAIAPIKey = ""
@@ -179,7 +180,7 @@ func TestBuildImageRuntime_AppliesConfiguredPrimaryTimeout(t *testing.T) {
 	}))
 	defer server.Close()
 
-	cfg, client := newOpenAIImageRuntimeTestSetup(server.URL)
+	cfg, client := newOpenAIImageRuntimeTestSetup(t, server.URL+"/v1")
 
 	cfg.DrawPrimaryTimeout = 50 * time.Millisecond
 
@@ -209,10 +210,11 @@ func TestOpenAIImageCreatorEditUsesMultipartImagesEndpoint(t *testing.T) {
 	server := newOpenAIImageEditServer(t, "인형을 더 많이 추가해줘")
 	defer server.Close()
 
-	client := openaicompat.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, server.URL+"/v1", "proxy-key", appTestImageModel, appTestImageModeration, &openaicompat.ClientOptions{
 		Timeout:        time.Second,
 		BreakerEnabled: false,
 	})
+
 	adapter := newTestOpenAIImageCreator(client)
 
 	result, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
@@ -235,10 +237,11 @@ func TestOpenAIImageCreatorRefreshStillEditsReferenceImage(t *testing.T) {
 	server := newOpenAIImageEditServer(t, "반복 편집 노이즈를 줄이고 배경을 밤하늘로 바꿔줘")
 	defer server.Close()
 
-	client := openaicompat.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, server.URL+"/v1", "proxy-key", appTestImageModel, appTestImageModeration, &openaicompat.ClientOptions{
 		Timeout:        time.Second,
 		BreakerEnabled: false,
 	})
+
 	adapter := newTestOpenAIImageCreator(client)
 
 	result, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{
@@ -267,10 +270,11 @@ func TestOpenAIImageCreatorEditMapsModerationRefusal(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := openaicompat.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, server.URL+"/v1", "proxy-key", appTestImageModel, appTestImageModeration, &openaicompat.ClientOptions{
 		Timeout:        time.Second,
 		BreakerEnabled: false,
 	})
+
 	adapter := newTestOpenAIImageCreator(client)
 
 	_, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{

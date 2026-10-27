@@ -230,7 +230,6 @@ func (s *stubGenerator) Complete(_ context.Context, input *ai.CompletionRequest)
 		AllowWebSearch:  input.AllowWebSearch,
 		ReasoningEffort: input.ReasoningEffort,
 		Model:           input.Model,
-		Temperature:     input.Temperature,
 		ResponseFormat:  cloneResponseFormat(input.ResponseFormat),
 	}
 

@@ -34,7 +34,7 @@ const (
 func newGoldenStreamClient(t *testing.T) *Client {
 	t.Helper()
 
-	client := NewClient(goldenBaseURL, goldenAPIKey, goldenDefaultModel, goldenReasoning, 0, nil)
+	client := newTestClient(t, goldenBaseURL, goldenAPIKey, goldenDefaultModel, goldenReasoning, nil)
 	if client == nil {
 		t.Fatal("NewClient returned nil")
 	}

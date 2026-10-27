@@ -59,17 +59,15 @@ type CompletionRequest struct {
 	InputVideoClip VideoClip
 	// InputVideoDurations는 엔진이 사전 집계로 추정한 InputVideoURLs 순서의 영상별 길이(구간이 있으면 구간 길이)다.
 	// static 프레임 상한 계산에만 쓰며 공급자 요청에는 넣지 않는다.
-	InputVideoDurations   []time.Duration
-	CacheKey              string
-	AllowWebSearch        bool
-	RequireWebSearch      bool
-	MaxToolCalls          int
-	DisableRetries        bool
-	DisableCircuitBreaker bool
-	ReasoningEffort       string
-	Model                 string
-	Temperature           *float64
-	ResponseFormat        *ResponseFormat
+	InputVideoDurations []time.Duration
+	CacheKey            string
+	AllowWebSearch      bool
+	RequireWebSearch    bool
+	MaxToolCalls        int
+	DisableRetries      bool
+	ReasoningEffort     string
+	Model               string
+	ResponseFormat      *ResponseFormat
 }
 
 type TokenUsage struct {

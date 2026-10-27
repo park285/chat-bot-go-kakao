@@ -2,28 +2,19 @@ package openaicompat
 
 import (
 	"context"
-	"net/url"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
-// 프로토콜 이름이나 내부 주소를 실제 청구 공급자로 표시하지 않습니다.
+// analyticsProvider는 고정 endpoint provider별 청구 공급자 이름이다. 생성자가 두 provider만 허용한다.
 func (c *Client) analyticsProvider() string {
-	u, err := url.Parse(c.baseURL)
-	if err != nil {
-		return "openai_compatible"
+	if c.provider == providerDeepSeekChatCompletions {
+		return "deepseek"
 	}
 
-	switch strings.ToLower(u.Hostname()) {
-	case "api.openai.com":
-		return "openai"
-	case "api.deepseek.com":
-		return "deepseek"
-	default:
-		return "openai_compatible"
-	}
+	return "openai"
 }
 
 func observedUsage(usage ai.TokenUsage, reported bool) analytics.Usage {

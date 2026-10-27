@@ -28,7 +28,7 @@ func TestCompleteHTTPCallStopsWhenContextCanceled(t *testing.T) {
 	defer server.Close()
 	defer close(release)
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Minute})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Minute})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 

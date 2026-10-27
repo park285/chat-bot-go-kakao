@@ -29,7 +29,7 @@ func TestVideoClipReachesEveryProviderOperation(t *testing.T) {
 			t.Parallel()
 
 			sdk, captured := newWireFixture(t, tc.backend, tc.version)
-			client := newClient(sdk.Models, testVertexModel, 1)
+			client := newClient(sdk.Models, testVertexModel)
 
 			client.provider, client.countContentsOnly = tc.provider, tc.provider == providerGemini
 
@@ -106,7 +106,7 @@ func TestVideoClipRejectsAmbiguousRequestsBeforeProvider(t *testing.T) {
 			t.Parallel()
 
 			models := &stubModels{}
-			client := newClient(models, testVertexModel, 1)
+			client := newClient(models, testVertexModel)
 			req := mixedVideoRequest(tc.processing...)
 
 			req.InputVideoClip = tc.clip
@@ -126,7 +126,7 @@ func TestVideoClipRejectsAmbiguousRequestsBeforeProvider(t *testing.T) {
 	}
 
 	counts := &countModels{}
-	client := newClient(counts, testVertexModel, 1)
+	client := newClient(counts, testVertexModel)
 	req := mixedVideoRequest(static, static)
 
 	req.InputVideoClip = forward

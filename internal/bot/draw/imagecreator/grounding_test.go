@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/openaicompattest"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -35,9 +36,10 @@ func TestImageGroundingFailsClosedWithoutWebSearch(t *testing.T) {
 
 	defer server.Close()
 
-	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, server.URL+"/v1", "key", appTestImageModel, "", &openaicompat.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
+
 	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel, size: appTestImageSize,
 		quality: appTestImageQuality, moderation: appTestImageModeration, logger: slog.New(slog.DiscardHandler),
@@ -65,9 +67,10 @@ func TestImageGroundingFailsClosedWhenAllWebSearchCallsFail(t *testing.T) {
 
 	defer server.Close()
 
-	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, server.URL+"/v1", "key", appTestImageModel, "", &openaicompat.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
+
 	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel, size: appTestImageSize,
 		quality: appTestImageQuality, moderation: appTestImageModeration, logger: slog.New(slog.DiscardHandler),
@@ -126,9 +129,10 @@ func TestImageGroundingMapsCanceledContext(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, server.URL+"/v1", "key", appTestImageModel, "", &openaicompat.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
+
 	creator := &Creator{client: client, groundingClient: client, model: appTestImageModel}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -147,9 +151,10 @@ func TestImageGroundingAllowsMultipleSearchCalls(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, server.URL+"/v1", "key", appTestImageModel, "", &openaicompat.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
+
 	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel,
 		logger: slog.New(slog.DiscardHandler),
@@ -185,9 +190,10 @@ func TestImageGroundingRetriesTransientProviderFailure(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, server.URL+"/v1", "key", appTestImageModel, "", &openaicompat.ClientOptions{
 		Timeout: 2 * time.Second, BreakerEnabled: false,
 	})
+
 	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel, logger: slog.New(slog.DiscardHandler),
 	}
@@ -221,9 +227,10 @@ func TestImageGroundingBoundsTransientProviderRetries(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, server.URL+"/v1", "key", appTestImageModel, "", &openaicompat.ClientOptions{
 		Timeout: 2 * time.Second, BreakerEnabled: false,
 	})
+
 	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel,
 	}
@@ -257,9 +264,10 @@ func TestImageGroundingDoesNotLeakProviderErrorBody(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := openaicompat.NewClient(server.URL, "key", appTestImageModel, "", 1, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, server.URL+"/v1", "key", appTestImageModel, "", &openaicompat.ClientOptions{
 		Timeout: time.Second, BreakerEnabled: false,
 	})
+
 	creator := &Creator{
 		client: client, groundingClient: client, model: appTestImageModel,
 	}

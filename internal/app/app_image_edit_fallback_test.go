@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/openaicompattest"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -39,10 +40,11 @@ func TestOpenAIImageCreatorEditRefusalIsTerminal(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := openaicompat.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, server.URL+"/v1", "proxy-key", appTestImageModel, appTestImageModeration, &openaicompat.ClientOptions{
 		Timeout:        time.Second,
 		BreakerEnabled: false,
 	})
+
 	adapter := newTestOpenAIImageCreator(client)
 
 	_, err := adapter.GenerateImageEdit(t.Context(), &draw.DrawImageEditRequest{

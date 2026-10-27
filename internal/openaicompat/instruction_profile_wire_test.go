@@ -84,7 +84,7 @@ func TestDeveloperInvalidSequenceRejectedBeforeNetwork(t *testing.T) {
 
 			defer server.Close()
 
-			client := NewClient(server.URL, "api-key", "gpt-5.5", "", 0, &ClientOptions{
+			client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-5.5", "", &ClientOptions{
 				Provider: string(tt.provider),
 				Timeout:  time.Second,
 			})
@@ -116,7 +116,7 @@ func assertResponsesPathPayloadParity(t *testing.T, model string) {
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", model, "", 0, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", model, "", &ClientOptions{Timeout: time.Second})
 	messages := testLayeredMessages()
 	wantCallerMessages := append([]ai.Message(nil), messages...)
 	req := &ai.CompletionRequest{Messages: messages}

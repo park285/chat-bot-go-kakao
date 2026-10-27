@@ -39,7 +39,10 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRun
 	var creator draw.ImageCreator
 
 	if in.Cfg.DrawEnabled {
-		creator = buildOpenAIImageCreator(in, clients.OpenAIClient)
+		creator, err = buildOpenAIImageCreator(in, clients.OpenAIClient)
+		if err != nil {
+			return result, fmt.Errorf("build image creator: %w", err)
+		}
 	}
 
 	images, err := buildImageRuntime(ctx, in, creator)

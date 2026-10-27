@@ -257,7 +257,6 @@ func applyBotAIEnvConfig(cfg *Config) error {
 
 	cfg.ChatModel = envutil.String("CHAT_MODEL", defaultModel)
 	cfg.ChatReasoningEffort = envutil.String("CHAT_REASONING_EFFORT", "")
-	cfg.ChatTemperature = 1.0
 
 	windows, err := parseModelContextWindows(os.Getenv("AI_MODEL_CONTEXT_WINDOWS"))
 	if err != nil {

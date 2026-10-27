@@ -628,7 +628,7 @@ func completeWithRawResponseResult(t *testing.T, raw string) (ai.CompletionResul
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{
@@ -678,4 +678,25 @@ func assertStructuredResponseFormat(t *testing.T, rawText any) {
 	if got := schema["type"]; got != testSchemaTypeObject {
 		t.Fatalf("text.format.schema.type = %#v, want %#v", got, "object")
 	}
+}
+
+// newTestClient는 테스트 client를 만든다. provider를 비운 option은 테스트 편의로 Responses provider를 명시한다.
+func newTestClient(tb testing.TB, baseURL, apiKey, model, reasoningEffort string, opt *ClientOptions) *Client {
+	tb.Helper()
+
+	options := ClientOptions{}
+	if opt != nil {
+		options = *opt
+	}
+
+	if options.Provider == "" {
+		options.Provider = string(providerOpenAIResponses)
+	}
+
+	client, err := NewClient(baseURL, apiKey, model, reasoningEffort, &options)
+	if err != nil {
+		tb.Fatalf("NewClient() error = %v", err)
+	}
+
+	return client
 }

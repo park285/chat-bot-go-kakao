@@ -144,10 +144,6 @@ func TestApplyBotOpenAIEnvConfig_DefaultTemperature(t *testing.T) {
 	if err := applyBotAIEnvConfig(cfg); err != nil {
 		t.Fatalf("applyBotAIEnvConfig() error = %v", err)
 	}
-
-	if cfg.ChatTemperature != 1.0 {
-		t.Fatalf("ChatTemperature = %v, want %v", cfg.ChatTemperature, 1.0)
-	}
 }
 
 func TestApplyBotOpenAIEnvConfig_DefaultModel(t *testing.T) {

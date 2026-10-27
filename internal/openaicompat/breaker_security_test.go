@@ -68,7 +68,7 @@ func TestClassifyBreakerResultTerminalErrors(t *testing.T) {
 func TestNewClientBreakerExcludesAllDomainErrors(t *testing.T) {
 	t.Parallel()
 
-	client := NewClient("https://openaicompat.invalid", "api-key", "gpt-test", "", 0, &ClientOptions{BreakerEnabled: true})
+	client := newTestClient(t, "https://openaicompat.invalid/v1", "api-key", "gpt-test", "", &ClientOptions{BreakerEnabled: true})
 	if client.breaker == nil {
 		t.Fatal("NewClient breaker is nil, want enabled breaker")
 	}
@@ -100,9 +100,10 @@ func TestMalformedProviderEnvelopeOpensBreaker(t *testing.T) {
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{
 		Timeout: time.Second, BreakerEnabled: true, BreakerFailureCount: 2, BreakerOpenTimeout: time.Minute,
 	})
+
 	req := &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: testGeneratedImagePayload}}}
 
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -136,12 +137,13 @@ func TestPostTerminalProviderCorruptionOpensBreaker(t *testing.T) {
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{
 		Timeout:             time.Second,
 		BreakerEnabled:      true,
 		BreakerFailureCount: 2,
 		BreakerOpenTimeout:  time.Minute,
 	})
+
 	req := &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: testGeneratedImagePayload}}}
 
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -215,9 +217,10 @@ func assertTextProviderEnvelopeOpensBreaker(t *testing.T, completedData string, 
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{
 		Timeout: time.Second, BreakerEnabled: true, BreakerFailureCount: 2, BreakerOpenTimeout: time.Minute,
 	})
+
 	req := &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: testGeneratedImagePayload}}}
 
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -253,9 +256,10 @@ func TestNoGeneratedImageDoesNotOpenSharedBreaker(t *testing.T) {
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{
 		Timeout: time.Second, BreakerEnabled: true, BreakerFailureCount: 5, BreakerOpenTimeout: time.Minute,
 	})
+
 	imageRequest := newTestImageGenerationRequest()
 
 	for attempt := 1; attempt <= 5; attempt++ {
@@ -332,9 +336,10 @@ func assertImageProviderEnvelopeOpensBreaker(t *testing.T, completedData string)
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{
 		Timeout: time.Second, BreakerEnabled: true, BreakerFailureCount: 2, BreakerOpenTimeout: time.Minute,
 	})
+
 	req := newTestImageGenerationRequest()
 
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -364,9 +369,10 @@ func TestMalformedImageProviderEnvelopeOpensBreaker(t *testing.T) {
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{
 		Timeout: time.Second, BreakerEnabled: true, BreakerFailureCount: 1, BreakerOpenTimeout: time.Minute,
 	})
+
 	req := newTestImageGenerationRequest()
 
 	if _, err := client.GenerateImage(t.Context(), req); !errors.Is(err, ai.ErrMalformedProviderEnvelope) {

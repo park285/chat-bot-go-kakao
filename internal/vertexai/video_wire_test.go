@@ -23,7 +23,7 @@ func TestNativeVideoAndWebEvidenceRemainSeparate(t *testing.T) {
 
 	terminal.UsageMetadata = videoUsage(3037)
 
-	client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel, 1)
+	client := newClient(&stubModels{streamResponses: []streamItem{{response: terminal}}}, testVertexModel)
 	req := videoRequest()
 
 	req.RequireWebSearch = true
@@ -69,7 +69,7 @@ func TestNativeVideoDisableRetriesForEveryProviderOperation(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			client := newClient(sdk.Models, testVertexModel, 1)
+			client := newClient(sdk.Models, testVertexModel)
 			req := videoRequest()
 
 			req.DisableRetries = true
@@ -213,7 +213,7 @@ func newStreamSDKFixture(t *testing.T, chunks []string) (*Client, *atomic.Int32)
 		t.Fatal(err)
 	}
 
-	return newClient(sdk.Models, testVertexModel, 1), &calls
+	return newClient(sdk.Models, testVertexModel), &calls
 }
 
 func assertStreamSDKResult(t *testing.T, result ai.CompletionResult, req *ai.CompletionRequest, text string, success bool) {

@@ -22,6 +22,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/openaicompattest"
 )
 
 const (
@@ -77,12 +78,13 @@ func TestPromptCacheIntegrationReusesProductionPrefix(t *testing.T) {
 		t.Fatal("prompt cache key must not contain conversation identifiers")
 	}
 
-	client := openaicompat.NewClient(smokeConfig.baseURL, strings.TrimSpace(smokeConfig.apiKey), smokeConfig.model, "medium", 1, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, smokeConfig.baseURL, strings.TrimSpace(smokeConfig.apiKey), smokeConfig.model, "medium", &openaicompat.ClientOptions{
 		Provider:              "openai_responses",
 		Timeout:               90 * time.Second,
 		ResponseHeaderTimeout: 90 * time.Second,
 		BreakerEnabled:        false,
 	})
+
 	responseFormat := &ai.ResponseFormat{
 		Name:   structuredBotResponseFormatName,
 		Schema: assets.botSchema,
@@ -399,12 +401,11 @@ func completeProductionPromptCacheCall(
 	defer cancel()
 
 	result, err := client.Complete(requestContext, &ai.CompletionRequest{
-		Messages:              messages,
-		CacheKey:              cacheKey,
-		AllowWebSearch:        true,
-		DisableRetries:        true,
-		DisableCircuitBreaker: true,
-		ResponseFormat:        responseFormat,
+		Messages:       messages,
+		CacheKey:       cacheKey,
+		AllowWebSearch: true,
+		DisableRetries: true,
+		ResponseFormat: responseFormat,
 	})
 	if err != nil {
 		t.Fatalf("complete production prompt cache request: %v", err)

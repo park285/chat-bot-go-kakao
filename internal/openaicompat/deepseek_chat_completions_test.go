@@ -23,7 +23,7 @@ var testDeepSeekSystemWithSchema = testLabeledInvariant + "\n\n" + promptSchemaI
 func newDeepSeekTestClient(t *testing.T, baseURL string) *Client {
 	t.Helper()
 
-	return NewClient(baseURL, "api-key", testDeepSeekVisionModel, reasoningEffortLow, 0.4, &ClientOptions{
+	return newTestClient(t, baseURL+"/v1", "api-key", testDeepSeekVisionModel, reasoningEffortLow, &ClientOptions{
 		Timeout: time.Second,
 	})
 }
@@ -140,33 +140,10 @@ func assertDeepSeekUserImageMessage(t *testing.T, raw any, wantText string) {
 	}
 }
 
-func TestResolveProviderDeepSeek(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name        string
-		rawProvider string
-		want        provider
-	}{
-		{name: "explicit provider", rawProvider: string(providerDeepSeekChatCompletions), want: providerDeepSeekChatCompletions},
-		{name: "explicit responses", rawProvider: "openai_responses", want: providerOpenAIResponses},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := resolveProvider(tc.rawProvider); got != tc.want {
-				t.Fatalf("resolveProvider(%q) = %q, want %q", tc.rawProvider, got, tc.want)
-			}
-		})
-	}
-}
-
 func TestDeepSeekClientCapabilities(t *testing.T) {
 	t.Parallel()
 
-	client := NewClient("https://api.deepseek.com", "api-key", testDeepSeekVisionModel, "", 0, &ClientOptions{Timeout: time.Second, Provider: string(providerDeepSeekChatCompletions)})
+	client := newTestClient(t, "https://api.deepseek.com/v1", "api-key", testDeepSeekVisionModel, "", &ClientOptions{Timeout: time.Second, Provider: string(providerDeepSeekChatCompletions)})
 
 	if !client.usesChatCompletions() {
 		t.Fatal("usesChatCompletions() = false, want true")
@@ -187,10 +164,6 @@ func TestDeepSeekClientCapabilities(t *testing.T) {
 	if client.SupportsNativeWebSearch() {
 		t.Fatal("SupportsNativeWebSearch() = true, want false")
 	}
-
-	if err := client.ResponsesPresetErr(); err != nil {
-		t.Fatalf("ResponsesPresetErr() = %v, want nil", err)
-	}
 }
 
 func TestCompleteDeepSeekChatCompletionsWithImages(t *testing.T) {
@@ -204,7 +177,7 @@ func TestCompleteDeepSeekChatCompletionsWithImages(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", testDeepSeekVisionModel, reasoningEffortLow, 0.4, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", testDeepSeekVisionModel, reasoningEffortLow, &ClientOptions{
 		Timeout:  time.Second,
 		Provider: string(providerDeepSeekChatCompletions),
 	})
@@ -252,7 +225,7 @@ func TestCompleteDeepSeekChatCompletionsExcludesReasoningContent(t *testing.T) {
 		t.Fatalf("provider = %q, want responses before explicit override", client.provider)
 	}
 
-	client = NewClient(server.URL, "api-key", testDeepSeekVisionModel, reasoningEffortLow, 0.4, &ClientOptions{
+	client = newTestClient(t, server.URL+"/v1", "api-key", testDeepSeekVisionModel, reasoningEffortLow, &ClientOptions{
 		Timeout:  time.Second,
 		Provider: string(providerDeepSeekChatCompletions),
 	})

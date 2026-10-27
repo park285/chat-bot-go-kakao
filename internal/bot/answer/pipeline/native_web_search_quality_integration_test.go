@@ -28,6 +28,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/openaicompattest"
 	"github.com/kapu/chat-bot-go-kakao/internal/vertexai"
 )
 
@@ -379,7 +380,7 @@ func newNativeQualityClient(t *testing.T, spec nativeQualityClientSpec) nativeQu
 		t.Fatalf("OpenAI model = %q, want %s", model, nativeWebSearchQualityModel)
 	}
 
-	client := openaicompat.NewClient(baseURL, apiKey, model, envutil.String("CHAT_REASONING_EFFORT", ""), 1, &openaicompat.ClientOptions{
+	client := openaicompattest.NewClient(t, baseURL, apiKey, model, envutil.String("CHAT_REASONING_EFFORT", ""), &openaicompat.ClientOptions{
 		Provider: "openai_responses", Timeout: spec.Timeout, DialTimeout: 5 * time.Second,
 		ResponseHeaderTimeout: openaicompat.DefaultResponseHeaderTimeout, IdleConnTimeout: 90 * time.Second,
 		MaxIdleConns: 10, MaxIdleConnsPerHost: 10, BreakerEnabled: false,
@@ -431,12 +432,12 @@ func newGoogleNativeQualityClient(t *testing.T, provider, model string) nativeQu
 		}
 
 		client, err = vertexai.NewGeminiAPIClient(t.Context(), vertexai.GeminiAPIConfig{
-			APIKey: apiKey, Model: model, Temperature: 1, ThinkingLevel: envutil.String("GEMINI_THINKING_LEVEL", ""),
+			APIKey: apiKey, Model: model, ThinkingLevel: envutil.String("GEMINI_THINKING_LEVEL", ""),
 		})
 	} else {
 		client, err = vertexai.NewClient(t.Context(), vertexai.Config{
 			Project: envutil.String("GOOGLE_CLOUD_PROJECT", ""), Location: envutil.String("GOOGLE_CLOUD_LOCATION", "global"),
-			Model: model, Temperature: 1, ThinkingLevel: envutil.String("VERTEX_THINKING_LEVEL", ""),
+			Model: model, ThinkingLevel: envutil.String("VERTEX_THINKING_LEVEL", ""),
 		})
 	}
 

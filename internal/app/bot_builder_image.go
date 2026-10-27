@@ -50,21 +50,26 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, creator draw.Imag
 	return runtime, nil
 }
 
-func buildOpenAIImageCreator(in *botBuildInput, openAIClient *openaicompat.Client) draw.ImageCreator {
+func buildOpenAIImageCreator(in *botBuildInput, openAIClient *openaicompat.Client) (draw.ImageCreator, error) {
 	if openAIClient == nil || !openAIClient.SupportsImageGeneration() {
-		return nil
+		return nil, nil //nolint:nilnil // Responses provider가 없으면 그림 생성기를 만들지 않으며 buildImageRuntime이 거절한다.
+	}
+
+	groundingClient, err := buildOpenAIImageGroundingClient(in)
+	if err != nil {
+		return nil, fmt.Errorf("build image grounding client: %w", err)
 	}
 
 	return imagecreator.New(imagecreator.Config{
 		Client:          openAIClient,
-		GroundingClient: buildOpenAIImageGroundingClient(in),
+		GroundingClient: groundingClient,
 		Model:           in.Cfg.ImageGenerationModel,
 		EditModel:       in.Cfg.ImageEditModel,
 		Size:            in.Cfg.ImageGenerationSize,
 		Quality:         in.Cfg.ImageGenerationQuality,
 		Moderation:      in.Cfg.ImageGenerationModeration,
 		Logger:          in.Logger,
-	})
+	}), nil
 }
 
 func buildQuotaEnforcer(_ context.Context, in *botBuildInput) (*quota.Enforcer, error) {

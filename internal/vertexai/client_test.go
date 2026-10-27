@@ -99,7 +99,7 @@ func TestCompleteBuildsNativeVertexRequestAndMapsResponse(t *testing.T) {
 			TotalTokenCount:         31,
 		},
 	}}}}
-	client := newClient(models, testVertexModel, 1)
+	client := newClient(models, testVertexModel)
 	schema := map[string]any{"type": "object", "required": []any{"answer"}}
 
 	result, err := client.Complete(t.Context(), &ai.CompletionRequest{
@@ -195,7 +195,7 @@ func TestCompleteAccumulatesVisibleTextAndRequiresStop(t *testing.T) {
 		{response: responseChunk("hel", genai.FinishReasonUnspecified)},
 		{response: terminal},
 	}}
-	client := newClient(models, testVertexModel, 1)
+	client := newClient(models, testVertexModel)
 
 	result, err := client.Complete(t.Context(), textRequest())
 	if err != nil {
@@ -213,7 +213,7 @@ func TestCompleteRejectsNonStopAndPreservesPartialText(t *testing.T) {
 	models := &stubModels{streamResponses: []streamItem{{
 		response: responseChunk("partial", genai.FinishReasonMaxTokens),
 	}}}
-	client := newClient(models, testVertexModel, 1)
+	client := newClient(models, testVertexModel)
 
 	result, err := client.Complete(t.Context(), textRequest())
 	if !errors.Is(err, ErrInvalidResponse) || result.Text != "partial" {
@@ -246,7 +246,7 @@ func TestCompleteRedactsVertexAPIErrorMessage(t *testing.T) {
 			t.Parallel()
 
 			models := &stubModels{streamResponses: []streamItem{{err: tt.apiErr}}}
-			client := newClient(models, testVertexModel, 1)
+			client := newClient(models, testVertexModel)
 
 			_, err := client.Complete(t.Context(), textRequest())
 			if !errors.Is(err, ErrProviderRequest) || !strings.Contains(err.Error(), tt.want) ||
@@ -263,7 +263,7 @@ func TestCompleteRedactsNonAPIProviderErrorAndPreservesCancellation(t *testing.T
 	models := &stubModels{streamResponses: []streamItem{{
 		err: errors.New("invalid stream chunk containing secret response body"),
 	}}}
-	client := newClient(models, testVertexModel, 1)
+	client := newClient(models, testVertexModel)
 
 	_, err := client.Complete(t.Context(), textRequest())
 	if !errors.Is(err, ErrProviderRequest) || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "response body") {
@@ -282,7 +282,7 @@ func TestCountInputTokensUsesSchemaAwareVertexRequest(t *testing.T) {
 	t.Parallel()
 
 	models := &stubModels{countResponse: &genai.CountTokensResponse{TotalTokens: 321}}
-	client := newClient(models, testVertexModel, 1)
+	client := newClient(models, testVertexModel)
 	req := textRequest()
 
 	req.ResponseFormat = &ai.ResponseFormat{Schema: map[string]any{"type": "object"}, Strict: true}
@@ -300,7 +300,7 @@ func TestCountInputTokensUsesSchemaAwareVertexRequest(t *testing.T) {
 func TestBuildGenerationRequestRejectsUnsupportedInput(t *testing.T) {
 	t.Parallel()
 
-	client := newClient(&stubModels{}, testVertexModel, 1)
+	client := newClient(&stubModels{}, testVertexModel)
 
 	imageReq := textRequest()
 
@@ -350,7 +350,7 @@ func TestThinkingLevelAppliesToGeneration(t *testing.T) {
 				streamResponses: []streamItem{{response: responseChunk("streamed answer", genai.FinishReasonStop)}},
 				countResponse:   &genai.CountTokensResponse{TotalTokens: 12},
 			}
-			client := newClient(models, testVertexModel, 1)
+			client := newClient(models, testVertexModel)
 
 			client.thinkingLevel = level
 

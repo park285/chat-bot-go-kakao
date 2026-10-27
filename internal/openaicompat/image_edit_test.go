@@ -27,7 +27,7 @@ func TestGenerateImageEditWaitsForBufferedResponseHeaders(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{
 		ResponseHeaderTimeout: 10 * time.Millisecond,
 		BreakerEnabled:        false,
 	})
@@ -51,7 +51,7 @@ func TestGenerateImageEditHonorsParentDeadline(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{
 		ResponseHeaderTimeout: 10 * time.Millisecond,
 		BreakerEnabled:        false,
 	})
@@ -74,7 +74,7 @@ func TestGenerateImageEditUsesMultipartImagesEndpoint(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{
 		Timeout:        time.Second,
 		BreakerEnabled: false,
 	})
@@ -133,7 +133,7 @@ func TestGenerateImageEditRejectsProviderStatusWithoutReadingErrorBody(t *testin
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{
 		Timeout:        time.Second,
 		BreakerEnabled: false,
 	})
@@ -166,7 +166,7 @@ func TestGenerateImageEditMapsModerationBlockWithoutLeakingProviderBody(t *testi
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{
 		Timeout:        time.Second,
 		BreakerEnabled: false,
 	})
@@ -196,7 +196,7 @@ func TestGenerateImageEditDoesNotClassifyOversizedProviderErrorBody(t *testing.T
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{
 		Timeout:        time.Second,
 		BreakerEnabled: false,
 	})
@@ -298,7 +298,7 @@ func TestGenerateImageEditLogsModerationDetails(t *testing.T) {
 
 	var logs bytes.Buffer
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{
 		Timeout:        time.Second,
 		BreakerEnabled: false,
 		Logger:         slog.New(slog.NewTextHandler(&logs, nil)),

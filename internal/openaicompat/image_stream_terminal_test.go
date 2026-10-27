@@ -94,7 +94,7 @@ func TestGenerateImageRejectsBareErrorBeforeEOFOrCompletion(t *testing.T) {
 			}))
 			defer server.Close()
 
-			client := NewClient(server.URL, "test-key", "gpt-test", "", 1, &ClientOptions{Timeout: time.Second})
+			client := newTestClient(t, server.URL+"/v1", "test-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
 			image, err := client.GenerateImage(t.Context(), &ai.ImageGenerationRequest{Prompt: "draw", Model: "gpt-test"})
 
 			if !errors.Is(err, ai.ErrStreamFailed) || image != nil {
@@ -272,7 +272,7 @@ func TestStreamingStatusErrorsExcludeProviderBody(t *testing.T) {
 	}
 
 	t.Run("text", func(t *testing.T) {
-		textClient := NewClient(server.URL, "test-key", "gpt-test", "", 0, &ClientOptions{Timeout: time.Second})
+		textClient := newTestClient(t, server.URL+"/v1", "test-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
 
 		_, err := textClient.runStream(t.Context(), &ai.CompletionRequest{DisableRetries: true}, nil, "gpt-test")
 		assertContentFreeStatusError(t, err, providerSecret)

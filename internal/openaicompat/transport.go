@@ -4,7 +4,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
@@ -26,7 +25,6 @@ type ClientOptions struct {
 	IdleConnTimeout       time.Duration
 	MaxIdleConns          int
 	MaxIdleConnsPerHost   int
-	DisableRequestTimeout bool
 	BreakerEnabled        bool
 	BreakerInterval       time.Duration
 	BreakerOpenTimeout    time.Duration
@@ -42,11 +40,7 @@ func withDefaultClientOptions(opt *ClientOptions) ClientOptions {
 		normalizedOpt = *opt
 	}
 
-	if normalizedOpt.DisableRequestTimeout {
-		normalizedOpt.Timeout = 0
-	} else {
-		normalizedOpt.Timeout = defaultPositiveDuration(normalizedOpt.Timeout, time.Minute)
-	}
+	normalizedOpt.Timeout = defaultPositiveDuration(normalizedOpt.Timeout, time.Minute)
 
 	normalizedOpt.DialTimeout = defaultPositiveDuration(normalizedOpt.DialTimeout, 3*time.Second)
 	normalizedOpt.ResponseHeaderTimeout = defaultPositiveDuration(
@@ -116,26 +110,4 @@ func newImagesHTTPClient(base *http.Transport, requestTimeout time.Duration) *ht
 		Transport: transport,
 		Timeout:   max(requestTimeout, minImagesRequestTimeout),
 	}
-}
-
-func normalizeBaseURL(baseURL string) string {
-	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	if baseURL == "" {
-		return ""
-	}
-
-	if strings.HasSuffix(baseURL, "/v1") {
-		return baseURL
-	}
-
-	return baseURL + "/v1"
-}
-
-func resolveProvider(rawProvider string) provider {
-	name := strings.ToLower(strings.TrimSpace(rawProvider))
-	if name == "" {
-		return providerOpenAIResponses
-	}
-
-	return provider(name)
 }

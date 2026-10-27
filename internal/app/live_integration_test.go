@@ -38,7 +38,7 @@ func (h liveHandler) HandleMessage(ctx context.Context, msg *webhook.Message) {
 	if msg.JSON != nil && msg.JSON.ThreadID != nil && *msg.JSON.ThreadID != "" {
 		opts = append(opts, iris.WithThreadID(*msg.JSON.ThreadID))
 	}
-	if err := h.replyClient.SendMessage(ctx, msg.Room, "e2e-answer", opts...); err != nil && h.replyErr != nil {
+	if _, err := h.replyClient.SendMessageAccepted(ctx, msg.Room, "e2e-answer", opts...); err != nil && h.replyErr != nil {
 		h.replyErr <- err
 	}
 }
@@ -91,15 +91,8 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		buildBotRuntimeForApp = oldBuildBotRuntimeForApp
 	}()
 
-	buildBotRuntimeForApp = func(_ context.Context, in *botBuildInput) (builtBotRuntime, error) {
-		logger := in.Logger
-		cfg := in.Cfg
-		irisClient, irisClientErr := iris.NewClient(
-			iris.WithBaseURL(cfg.IrisBaseURL),
-			iris.WithBotToken(cfg.IrisBotToken),
-			iris.WithTransport(cfg.IrisTransport),
-			iris.WithLogger(logger),
-		)
+	buildBotRuntimeForApp = func(ctx context.Context, in *botBuildInput) (builtBotRuntime, error) {
+		irisClient, irisClientErr := buildIrisClient(ctx, in)
 		if irisClientErr != nil {
 			return builtBotRuntime{}, irisClientErr
 		}

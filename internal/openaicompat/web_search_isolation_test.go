@@ -45,7 +45,7 @@ func TestNativeWebSearchStreamingPayloadAndCallCount(t *testing.T) {
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	result, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: testRoleUser, Content: testResearchPrompt}}, AllowWebSearch: true, DisableRetries: true,
@@ -72,7 +72,7 @@ func TestNativeWebSearchStreamingRejectsMissingCanonicalCompletedOutput(t *testi
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	result, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: testRoleUser, Content: testResearchPrompt}}, AllowWebSearch: true, DisableRetries: true,
@@ -98,7 +98,7 @@ func TestNativeWebSearchStreamingMalformedTrailingEventPreservesObservedMetadata
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	result, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: testRoleUser, Content: testResearchPrompt}}, AllowWebSearch: true, DisableRetries: true,
@@ -125,7 +125,7 @@ func TestNativeWebSearchStreamingUsesCanonicalCompletedOutputAndPreservesCitatio
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	result, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: testRoleUser, Content: testResearchPrompt}}, AllowWebSearch: true, DisableRetries: true,
@@ -184,7 +184,7 @@ func TestIsolatedResearchPayloadCombinesWebSearchAndStrictSchema(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	_, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{
@@ -222,7 +222,7 @@ func TestDirectResponseCountsWebSearchCalls(t *testing.T) {
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	result, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages:       []ai.Message{{Role: testRoleUser, Content: testResearchPrompt}},
@@ -249,7 +249,7 @@ func TestDirectResponseValidationFailurePreservesObservedWebSearchCalls(t *testi
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	result, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: testRoleUser, Content: testResearchPrompt}}, AllowWebSearch: true, DisableRetries: true,
@@ -275,7 +275,7 @@ func TestDisableRetriesMakesOneHTTPAttempt(t *testing.T) {
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	_, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages:       []ai.Message{{Role: testRoleUser, Content: testResearchPrompt}},
@@ -309,7 +309,7 @@ func TestExpiredDeadlineWithRetriesDisabledMakesNoAdditionalAttempt(t *testing.T
 	defer server.CloseClientConnections()
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 
 	defer cancel()
@@ -329,12 +329,12 @@ func TestExpiredDeadlineWithRetriesDisabledMakesNoAdditionalAttempt(t *testing.T
 func TestSupportsNativeWebSearchOnlyForResponsesProvider(t *testing.T) {
 	t.Parallel()
 
-	responses := NewClient("http://example.com", "key", "model", "", 1, &ClientOptions{Provider: "openai_responses"})
+	responses := newTestClient(t, "http://example.com/v1", "key", "model", "", &ClientOptions{Provider: "openai_responses"})
 	if !responses.SupportsNativeWebSearch() {
 		t.Fatal("responses provider does not report native web search support")
 	}
 
-	chat := NewClient("http://example.com", "key", "model", "", 1, &ClientOptions{Provider: string(providerDeepSeekChatCompletions)})
+	chat := newTestClient(t, "http://example.com/v1", "key", "model", "", &ClientOptions{Provider: string(providerDeepSeekChatCompletions)})
 	if chat.SupportsNativeWebSearch() {
 		t.Fatal("chat-completions provider reports native web search support")
 	}

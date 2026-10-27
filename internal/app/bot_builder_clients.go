@@ -35,10 +35,12 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 	var openAIClient *openaicompat.Client
 
 	if in.Cfg.ChatProvider == config.ChatProviderOpenAI || in.Cfg.ChatProvider == "" || in.Cfg.DrawEnabled {
-		openAIClient = buildOpenAIClient(in)
-		if presetErr := openAIClient.ResponsesPresetErr(); presetErr != nil {
-			return boundaryClients{}, fmt.Errorf("build OpenAI client: %w", presetErr)
+		client, err := buildOpenAIClient(in)
+		if err != nil {
+			return boundaryClients{}, fmt.Errorf("build OpenAI client: %w", err)
 		}
+
+		openAIClient = client
 	}
 
 	generator, err := buildChatGenerator(ctx, in, openAIClient)
@@ -146,14 +148,18 @@ func buildChatGeneratorWithVertexFactory(
 
 		return openAIClient, nil
 	case config.ChatProviderDeepSeek:
-		return openaicompat.NewClient(
+		client, err := openaicompat.NewClient(
 			openaicompat.DeepSeekBaseURL,
 			in.Cfg.DeepSeekAPIKey,
 			in.Cfg.ChatModel,
 			in.Cfg.ChatReasoningEffort,
-			in.Cfg.ChatTemperature,
 			directAIClientOptions(in, "deepseek_chat_completions"),
-		), nil
+		)
+		if err != nil {
+			return nil, fmt.Errorf("create DeepSeek chat client: %w", err)
+		}
+
+		return client, nil
 	case config.ChatProviderVertex:
 		if vertexFactory == nil {
 			return nil, errors.New("vertex ai client factory is required")
@@ -163,7 +169,6 @@ func buildChatGeneratorWithVertexFactory(
 			Project:       in.Cfg.VertexProject,
 			Location:      in.Cfg.VertexLocation,
 			Model:         in.Cfg.ChatModel,
-			Temperature:   in.Cfg.ChatTemperature,
 			ThinkingLevel: in.Cfg.VertexThinkingLevel,
 			Recorder:      in.Analytics,
 		})
@@ -202,7 +207,6 @@ func buildGeminiGenerator(ctx context.Context, in *botBuildInput) (chatGenerator
 		Recorder:      in.Analytics,
 		APIKey:        in.Cfg.GeminiAPIKey,
 		Model:         in.Cfg.ChatModel,
-		Temperature:   in.Cfg.ChatTemperature,
 		ThinkingLevel: in.Cfg.GeminiThinkingLevel,
 	})
 	if err != nil {
@@ -247,36 +251,44 @@ func buildPromptGuard(in *botBuildInput) (*promptguard.Guard, error) {
 	return guard, nil
 }
 
-func buildOpenAIClient(in *botBuildInput) *openaicompat.Client {
+func buildOpenAIClient(in *botBuildInput) (*openaicompat.Client, error) {
 	model := in.Cfg.ImageGenerationModel
 	if in.Cfg.ChatProvider == config.ChatProviderOpenAI || in.Cfg.ChatProvider == "" {
 		model = in.Cfg.ChatModel
 	}
 
-	return openaicompat.NewClient(
+	client, err := openaicompat.NewClient(
 		openaicompat.OpenAIBaseURL,
 		in.Cfg.OpenAIAPIKey,
 		model,
 		in.Cfg.ChatReasoningEffort,
-		in.Cfg.ChatTemperature,
 		directAIClientOptions(in, "openai_responses"),
 	)
+	if err != nil {
+		return nil, fmt.Errorf("create OpenAI client: %w", err)
+	}
+
+	return client, nil
 }
 
-func buildOpenAIImageGroundingClient(in *botBuildInput) *openaicompat.Client {
+func buildOpenAIImageGroundingClient(in *botBuildInput) (*openaicompat.Client, error) {
 	options := directAIClientOptions(in, "openai_responses")
 
 	options.Timeout = in.Cfg.ImageGroundingTimeout
 	options.ResponseHeaderTimeout = in.Cfg.ImageGroundingHeaderTimeout
 
-	return openaicompat.NewClient(
+	client, err := openaicompat.NewClient(
 		openaicompat.OpenAIBaseURL,
 		in.Cfg.OpenAIAPIKey,
 		in.Cfg.ImageGenerationModel,
 		in.Cfg.ChatReasoningEffort,
-		in.Cfg.ChatTemperature,
 		options,
 	)
+	if err != nil {
+		return nil, fmt.Errorf("create OpenAI image grounding client: %w", err)
+	}
+
+	return client, nil
 }
 
 func directAIClientOptions(in *botBuildInput, provider string) *openaicompat.ClientOptions {

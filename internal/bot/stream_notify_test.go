@@ -223,7 +223,6 @@ func cloneStreamRequest(req *ai.CompletionRequest) ai.CompletionRequest {
 		AllowWebSearch:  req.AllowWebSearch,
 		ReasoningEffort: req.ReasoningEffort,
 		Model:           req.Model,
-		Temperature:     req.Temperature,
 		ResponseFormat:  cloneResponseFormat(req.ResponseFormat),
 	}
 

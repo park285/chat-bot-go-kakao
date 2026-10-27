@@ -51,7 +51,7 @@ func TestCompleteRetriesTransientStatusBeforeStream(t *testing.T) {
 			}))
 			defer server.Close()
 
-			client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{Timeout: time.Second})
+			client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
 
 			got, err := client.Complete(t.Context(), &ai.CompletionRequest{
 				Messages:       []ai.Message{{Role: testRoleUser, Content: "hi"}},
@@ -90,7 +90,7 @@ func TestCompleteDoesNotRetryAfterStreamStarted(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
 
 	_, err := client.Complete(t.Context(), &ai.CompletionRequest{Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}}})
 	if !errors.Is(err, ai.ErrStreamIncomplete) {
@@ -114,7 +114,7 @@ func TestCompleteChatCompletionsHonorsDisableRetries(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "kimi-k2.6", "", 0, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "kimi-k2.6", "", &ClientOptions{
 		Timeout:  time.Second,
 		Provider: string(providerDeepSeekChatCompletions),
 	})
@@ -147,7 +147,7 @@ func TestCompleteTimeoutCoversStreamBody(t *testing.T) {
 	defer server.Close()
 	defer close(release)
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{Timeout: 100 * time.Millisecond})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: 100 * time.Millisecond})
 
 	started := time.Now()
 
@@ -176,7 +176,7 @@ func TestCompleteDoesNotRetryAmbiguousHeaderTimeout(t *testing.T) {
 	defer server.Close()
 	defer close(release)
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{
 		Timeout:               5 * time.Second,
 		ResponseHeaderTimeout: 50 * time.Millisecond,
 	})
@@ -208,7 +208,7 @@ func TestCompleteChatCompletionsRetriesTransientStatusBeforeStream(t *testing.T)
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "kimi-k2.6", "", 0, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "kimi-k2.6", "", &ClientOptions{
 		Timeout:  time.Second,
 		Provider: string(providerDeepSeekChatCompletions),
 	})
@@ -261,7 +261,7 @@ func TestCompleteDiscardsOversizedProviderErrorBody(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
 
 	_, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}}, DisableRetries: true,

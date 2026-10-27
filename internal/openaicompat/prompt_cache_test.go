@@ -17,7 +17,7 @@ const (
 func TestBuildStreamRequestBodyEmitsOnlySupportedInstructionBreakpoint(t *testing.T) {
 	t.Parallel()
 
-	client := NewClient("https://openaicompat.example", "api-key", "gpt-5.6-terra", "", 0, nil)
+	client := newTestClient(t, "https://openaicompat.example/v1", "api-key", "gpt-5.6-terra", "", nil)
 
 	raw, err := client.buildStreamRequestBody(&ai.CompletionRequest{
 		Messages: []ai.Message{
@@ -75,7 +75,7 @@ func TestBuildStreamRequestBodyEmitsOnlySupportedInstructionBreakpoint(t *testin
 func TestBuildStreamRequestBodyPreservesMultipleDeveloperBreakpoints(t *testing.T) {
 	t.Parallel()
 
-	client := NewClient("https://openaicompat.example", "api-key", goldenPromptCacheModel, "", 0, nil)
+	client := newTestClient(t, "https://openaicompat.example/v1", "api-key", goldenPromptCacheModel, "", nil)
 
 	raw, err := client.buildStreamRequestBody(&ai.CompletionRequest{
 		Messages: []ai.Message{
@@ -193,7 +193,7 @@ func TestModelSupportsExplicitPromptCacheAcrossGenerations(t *testing.T) {
 func TestBuildStreamRequestBodyModelOverrideControlsPromptCache(t *testing.T) {
 	t.Parallel()
 
-	client := NewClient("https://openaicompat.example", "api-key", goldenPromptCacheModel, "", 0, nil)
+	client := newTestClient(t, "https://openaicompat.example/v1", "api-key", goldenPromptCacheModel, "", nil)
 
 	raw, err := client.buildStreamRequestBody(&ai.CompletionRequest{
 		Messages: []ai.Message{

@@ -382,10 +382,6 @@ func assertLoadedAIConfig(t *testing.T, cfg *Config) {
 
 	assertLoadedAITimeoutConfig(t, cfg)
 
-	if cfg.ChatTemperature != 1.0 {
-		t.Fatalf("ChatTemperature = %v, want %v", cfg.ChatTemperature, 1.0)
-	}
-
 	if cfg.AIMaxIdleConns != 40 || cfg.AIMaxIdleConnsPerHost != 18 {
 		t.Fatalf("openaicompat pool = (%d,%d), want (40,18)", cfg.AIMaxIdleConns, cfg.AIMaxIdleConnsPerHost)
 	}

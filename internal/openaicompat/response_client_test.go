@@ -62,7 +62,7 @@ func TestComplete(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{
@@ -141,7 +141,7 @@ func TestCompleteProviderErrorsOmitResponseBody(t *testing.T) {
 
 			defer server.Close()
 
-			client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+			client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{
 				Timeout: time.Second, BreakerEnabled: tc.breaker,
 			})
 
@@ -205,9 +205,10 @@ func TestCompleteHTTPClientTimeoutPreservesBreakerFailure(t *testing.T) {
 	defer server.Close()
 	defer close(release)
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{
 		Timeout: time.Second, BreakerEnabled: true, BreakerFailureCount: 1,
 	})
+
 	req := &ai.CompletionRequest{Messages: []ai.Message{{Role: testRoleUser, Content: "timeout"}}, DisableRetries: true}
 	_, err := client.Complete(t.Context(), req)
 
@@ -236,7 +237,7 @@ func TestCompleteAttachesInputImagesToLastUserMessage(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{
@@ -267,7 +268,7 @@ func TestCompleteRejectsEmptyInputImageResponse(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
 	_, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: testRoleUser, Content: "describe"}},
 		InputImages: []ai.ImageGenerationInputImage{{
@@ -300,7 +301,7 @@ func TestCompletePerRequestReasoningEffort(t *testing.T) {
 			server := httptest.NewServer(reasoningEffortHandler(t, tc.wantEffort))
 			defer server.Close()
 
-			client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
+			client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 			got, err := client.Complete(t.Context(), &ai.CompletionRequest{
 				Messages:        []ai.Message{{Role: testRoleUser, Content: "hi"}},
@@ -326,7 +327,7 @@ func TestCompleteAttachesWebSearchToolWhenEnabled(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{
@@ -357,7 +358,7 @@ func TestCompleteAttachesStructuredJSONSchemaFormatWhenRequested(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{
@@ -425,7 +426,7 @@ func TestCompletePerRequestModelOverride(t *testing.T) {
 			}))
 			defer server.Close()
 
-			client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
+			client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
 
 			got, err := client.Complete(t.Context(), &ai.CompletionRequest{
 				Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}},
@@ -445,56 +446,32 @@ func TestCompletePerRequestModelOverride(t *testing.T) {
 func TestCompleteUsesFixedTemperatureOne(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name    string
-		reqTemp *float64
-		want    float64
-	}{
-		{name: "ignores request override", want: 1},
-		{name: "ignores client default", reqTemp: nil, want: 1},
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeRequestBody(t, r)
+		if got := body["temperature"]; got != float64(1) {
+			t.Fatalf("temperature = %#v, want 1", got)
+		}
+
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+	}))
+	defer server.Close()
+
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
+
+	got, err := client.Complete(t.Context(), &ai.CompletionRequest{
+		Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}},
+	})
+	if err != nil {
+		t.Fatalf("Complete() error = %v", err)
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			reqTemp := tc.reqTemp
-			if tc.name == "ignores request override" {
-				reqTemp = new(float64)
-				*reqTemp = 0.9
-			}
-
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				body := decodeRequestBody(t, r)
-				if got := body["temperature"]; got != tc.want {
-					t.Fatalf("temperature = %#v, want %v", got, tc.want)
-				}
-
-				testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
-			}))
-			defer server.Close()
-
-			client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
-
-			got, err := client.Complete(t.Context(), &ai.CompletionRequest{
-				Messages:    []ai.Message{{Role: testRoleUser, Content: "hi"}},
-				Temperature: reqTemp,
-			})
-			if err != nil {
-				t.Fatalf("Complete() error = %v", err)
-			}
-
-			if got.Text != "ok" {
-				t.Fatalf("Complete().Text = %q, want %q", got.Text, "ok")
-			}
-		})
+	if got.Text != "ok" {
+		t.Fatalf("Complete().Text = %q, want %q", got.Text, "ok")
 	}
 }
 
 func TestCompleteKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 	t.Parallel()
-
-	reqTemp := 0.2
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body := decodeRequestBody(t, r)
@@ -510,12 +487,11 @@ func TestCompleteKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
 
 	got, err := client.Complete(t.Context(), &ai.CompletionRequest{
-		Messages:    []ai.Message{{Role: testRoleUser, Content: "hi"}},
-		Model:       goldenModelOverride,
-		Temperature: &reqTemp,
+		Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}},
+		Model:    goldenModelOverride,
 	})
 	if err != nil {
 		t.Fatalf("Complete() error = %v", err)
@@ -528,14 +504,11 @@ func TestCompleteKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 
 func TestStreamKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 	t.Parallel()
-
-	reqTemp := 0.2
-	client := NewClient("http://proxy.example", "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, "http://proxy.example/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
 
 	raw, err := client.buildStreamRequestBody(&ai.CompletionRequest{
-		Messages:    []ai.Message{{Role: testRoleUser, Content: "hi"}},
-		Model:       "kimi-2.6",
-		Temperature: &reqTemp,
+		Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}},
+		Model:    "kimi-2.6",
 	})
 	if err != nil {
 		t.Fatalf("buildStreamRequestBody() error = %v", err)
@@ -560,7 +533,7 @@ func TestCompleteRejectsEmptyChoices(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{
 		Timeout:             time.Second,
 		BreakerEnabled:      true,
 		BreakerFailureCount: 5,
@@ -584,7 +557,7 @@ func TestCompleteCircuitBreakerOpensAfterRepeatedFailures(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{
 		Timeout:             time.Second,
 		BreakerEnabled:      true,
 		BreakerFailureCount: 5,
@@ -609,47 +582,6 @@ func TestCompleteCircuitBreakerOpensAfterRepeatedFailures(t *testing.T) {
 	}
 }
 
-func TestCompleteCircuitBreakerIgnoresIsolatedResearchFailures(t *testing.T) {
-	t.Parallel()
-
-	hits := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-
-		http.Error(w, "upstream failed", http.StatusBadGateway)
-	}))
-
-	defer server.Close()
-
-	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
-		Timeout:             time.Second,
-		BreakerEnabled:      true,
-		BreakerFailureCount: 2,
-	})
-	isolate := &ai.CompletionRequest{
-		Messages:              []ai.Message{{Role: testRoleUser, Content: testResearchPrompt}},
-		DisableRetries:        true,
-		DisableCircuitBreaker: true,
-	}
-
-	for range 3 {
-		if _, err := client.Complete(t.Context(), isolate); err == nil {
-			t.Fatal("isolated Complete() error = nil")
-		}
-	}
-
-	hitsAfterResearch := hits
-	ordinary := &ai.CompletionRequest{Messages: []ai.Message{{Role: testRoleUser, Content: "synthesis"}}}
-
-	if _, err := client.Complete(t.Context(), ordinary); err == nil || errors.Is(err, errResponseBreakerOpen) {
-		t.Fatalf("first synthesis Complete() error = %v, want upstream failure through closed breaker", err)
-	}
-
-	if hits <= hitsAfterResearch {
-		t.Fatalf("synthesis request did not reach upstream: hits=%d research_hits=%d", hits, hitsAfterResearch)
-	}
-}
-
 func TestCompleteParsesSSEResponses(t *testing.T) {
 	t.Parallel()
 
@@ -668,7 +600,7 @@ func TestCompleteParsesSSEResponses(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages:       []ai.Message{{Role: testRoleSystem, Content: testInstructions}, {Role: testRoleUser, Content: "hi"}},
@@ -703,7 +635,7 @@ func TestCompleteRejectsEmptyCompletedOutput(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	_, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}},
@@ -726,7 +658,7 @@ func TestCompleteFailsOnBrokenCompletedEventAfterDelta(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
 
 	_, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}},

@@ -15,7 +15,7 @@ func TestCompletionWithoutToolsPreservesActualTierAndZeroUsage(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL+"/v1", "fixture", "gpt-6.1-sol", reasoningEffortLow, 1, nil)
+	client := newTestClient(t, server.URL+"/v1", "fixture", "gpt-6.1-sol", reasoningEffortLow, nil)
 	result, err := client.Complete(t.Context(), &ai.CompletionRequest{})
 
 	if err != nil || !result.UsageReported || result.Billing.ServiceTier != "priority" || result.Billing.BillableSearchRequests == nil || *result.Billing.BillableSearchRequests != 0 {

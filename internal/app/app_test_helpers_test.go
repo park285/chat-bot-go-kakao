@@ -218,6 +218,7 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 	cfg := &config.Config{
 		AdminAuditMaxEntries: 100,
 		HangangCommentsPath:  filepath.Join("..", "..", "configs", "hangang_comments.ko.yml"),
+		ImageGenerationModel: config.DefaultImageGenerationModel,
 		AdminAuditRetention:  24 * time.Hour,
 		IrisTransport:        "http1",
 		IrisClientTimeout:    3 * time.Second,

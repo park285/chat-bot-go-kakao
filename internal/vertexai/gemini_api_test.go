@@ -21,7 +21,7 @@ func TestCountInputTokensGeminiAPICountsSystemAsLeadingContent(t *testing.T) {
 	t.Parallel()
 
 	models := &stubModels{countResponse: &genai.CountTokensResponse{TotalTokens: 77}}
-	client := newClient(models, testVertexModel, 1)
+	client := newClient(models, testVertexModel)
 
 	client.countContentsOnly = true
 
@@ -102,7 +102,7 @@ func TestGeminiAPISearchRequestsServerSideToolCalls(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			client := newClient(&stubModels{}, testVertexModel, 1)
+			client := newClient(&stubModels{}, testVertexModel)
 
 			client.observeSearchToolCalls = tc.observe
 
@@ -201,7 +201,7 @@ func newGeminiAPISDKFixture(t *testing.T, chunks []string) (*Client, *atomic.Int
 		t.Fatal(err)
 	}
 
-	client := newClient(sdk.Models, testVertexModel, 1)
+	client := newClient(sdk.Models, testVertexModel)
 
 	client.provider = providerGemini
 	client.countContentsOnly = true
@@ -245,7 +245,7 @@ func TestRequiredSearchAcceptsServerSideToolCallWithoutGrounding(t *testing.T) {
 		{response: searchToolCallChunk(genai.FinishReasonUnspecified, "", "first query", "second query")},
 		{response: responseChunk("verified answer", genai.FinishReasonStop)},
 	}}
-	client := newClient(models, testVertexModel, 1)
+	client := newClient(models, testVertexModel)
 	req := textRequest()
 
 	req.RequireWebSearch = true
@@ -264,7 +264,7 @@ func TestNativeSearchCallsDoNotDoubleCountGroundingAndToolCalls(t *testing.T) {
 	response.Candidates[0].Content.Parts = append(searchToolCallChunk(genai.FinishReasonStop, "", "first query").Candidates[0].Content.Parts[:2],
 		response.Candidates[0].Content.Parts...)
 
-	client := newClient(&stubModels{streamResponses: []streamItem{{response: response}}}, testVertexModel, 1)
+	client := newClient(&stubModels{streamResponses: []streamItem{{response: response}}}, testVertexModel)
 	req := textRequest()
 
 	req.AllowWebSearch = true
