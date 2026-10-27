@@ -214,6 +214,8 @@ OpenAI와 DeepSeek endpoint는 각각 `https://api.openai.com/v1`, `https://api.
 | `!주식 <종목명 또는 심볼>` | 토스증권 Open API로 국내·미국 주식의 화이트 테마 요약 이미지 한 장 조회. 쓰레드에서 요청해도 응답은 대화방 루트로 전송 |
 | `!관리자 상태` | 챗봇 런타임 진단 상태 조회 (관리자 전용 대화방에서만 작동) |
 
+**가드 위반 누적 mute:** `GUARD_ESCALATION_ENABLED=true`이면 promptguard가 차단한 요청을 `room/user`별 위반으로 Valkey `bot:guard:vio:{<room>/<user>}`에 기록합니다(세 키는 hash tag로 같은 slot). 기록은 `INCR`과 `PEXPIRE NX`(`GUARD_ESCALATION_WINDOW`)를 한 MULTI/EXEC로 보내므로 카운터는 항상 window TTL을 가집니다. 임계(`GUARD_ESCALATION_THRESHOLD`)에 닿으면 카운터 삭제, mute 단계(`bot:guard:mc:{…}`) 증가와 TTL, mute 키(`bot:guard:mute:{…}`, 기간은 단계마다 2배·`GUARD_ESCALATION_MAX_MUTE` 상한) 설정을 한 MULTI/EXEC로 적용합니다. mute된 사용자의 명령은 응답 없이 무시합니다. mute 확인·위반 기록의 Valkey 오류는 **fail-open**입니다: 정상 사용자를 막지 않도록 요청을 계속 처리하고 `chat_bot_guard_escalation_fail_open_total{stage}`와 경고 로그(`guard_escalation_check_failed`, `guard_escalation_record_failed`)로만 드러냅니다.
+
 `!주식`은 Toss의 인증 및 조회 전용 API만 사용합니다. 국내 KOSPI·KOSDAQ·KR_ETC와 미국 NYSE·NASDAQ·AMEX·US_ETC를 지원하며, 미국 종목은 USD로 표시하고 환율 변환은 하지 않습니다.
 
 검색은 심볼·공식명·내장 별칭을 함께 사용합니다. 내장 심볼과 한글 별칭은 바로 해석하고, 등록되지 않은 심볼 형태의 입력은 활성 종목 목록에서 실제 심볼을 먼저 확인한 뒤 이름·별칭으로 찾습니다. 따라서 `PKC` 같은 영문 회사명을 잘못된 심볼로 보내지 않고, `KT`·`HP`처럼 실제 심볼과 다른 회사의 별칭이 겹치면 심볼을 우선합니다. 한국 `GS`는 `지에스` 또는 `GS지주`로 조회합니다. `internal/bot/stock/assets/aliases.json`은 국내외 회사와 상장상품의 공식명 및 `하이닉스`, `삼전`, `마소`, `속슬`, `코루`, `타이거 미국S&P500` 같은 통용 별칭을 담는 단일 내장 룰팩입니다.

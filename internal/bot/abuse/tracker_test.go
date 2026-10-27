@@ -127,3 +127,64 @@ func mustEscalate(t *testing.T, tracker *ValkeyTracker, key string, want time.Du
 
 	return last
 }
+
+func TestValkeyTracker_RecordRestoresMissingViolationTTL(t *testing.T) {
+	t.Parallel()
+
+	policy := Policy{Window: time.Minute, Threshold: 10, BaseMute: 5 * time.Minute, MaxMute: time.Hour}
+	tracker, server := newTrackerHarness(t, policy)
+
+	// 앞선 PEXPIRE 실패로 TTL 없이 남은 카운터를 흉내 낸다.
+	if err := server.Set(guardKey(violationKeyPrefix, "room/user"), "4"); err != nil {
+		t.Fatalf("seed violation counter: %v", err)
+	}
+
+	if _, err := tracker.Record(t.Context(), "room/user"); err != nil {
+		t.Fatalf("Record() error = %v", err)
+	}
+
+	if ttl := server.TTL(guardKey(violationKeyPrefix, "room/user")); ttl <= 0 || ttl > time.Minute {
+		t.Fatalf("violation TTL = %v, want restored window TTL", ttl)
+	}
+
+	// 이미 TTL이 있는 카운터는 NX로 연장되지 않는다.
+	server.FastForward(30 * time.Second)
+
+	if _, err := tracker.Record(t.Context(), "room/user"); err != nil {
+		t.Fatalf("second Record() error = %v", err)
+	}
+
+	if ttl := server.TTL(guardKey(violationKeyPrefix, "room/user")); ttl > 30*time.Second {
+		t.Fatalf("violation TTL = %v, want unchanged window (<= 30s)", ttl)
+	}
+}
+
+func TestValkeyTracker_EscalationSetsBoundedMuteAndStageTTL(t *testing.T) {
+	t.Parallel()
+
+	policy := Policy{Window: time.Minute, Threshold: 1, BaseMute: 20 * time.Minute, MaxMute: 30 * time.Minute}
+	tracker, server := newTrackerHarness(t, policy)
+
+	for _, want := range []time.Duration{20 * time.Minute, 30 * time.Minute, 30 * time.Minute} {
+		res, err := tracker.Record(t.Context(), "room/user")
+		if err != nil {
+			t.Fatalf("Record() error = %v", err)
+		}
+
+		if !res.Muted || res.Duration != want {
+			t.Fatalf("Record() = %+v, want muted for %v", res, want)
+		}
+
+		if ttl := server.TTL(guardKey(muteKeyPrefix, "room/user")); ttl != want {
+			t.Fatalf("mute TTL = %v, want %v", ttl, want)
+		}
+
+		if server.Exists(guardKey(violationKeyPrefix, "room/user")) {
+			t.Fatal("violation counter survived escalation")
+		}
+
+		if ttl := server.TTL(guardKey(muteCountKeyPrefix, "room/user")); ttl <= 0 {
+			t.Fatalf("mute stage TTL = %v, want positive", ttl)
+		}
+	}
+}
