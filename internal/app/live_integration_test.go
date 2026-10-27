@@ -174,7 +174,6 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			DatabaseMaxOpenConns: 4,
 		}, WebhookConfig: config.WebhookConfig{
 			WebhookEnqueueTimeout: 100 * time.Millisecond,
-			WebhookDedupTTL:       time.Minute,
 			WebhookDedupTimeout:   100 * time.Millisecond,
 		}, WorkerJobConfig: config.WorkerJobConfig{
 			InboxWorkers:    1,

@@ -54,7 +54,6 @@ func TestQuestionStatusConfigRejectsInvalidValuesAndShortRetention(t *testing.T)
 		{name: "zero timeout", mutate: func(cfg *Config) { cfg.QuestionStatusLookupTimeout = 0 }},
 		{name: "zero write timeout", mutate: func(cfg *Config) { cfg.AIUsageWriteTimeout = 0 }},
 		{name: "zero prune timeout", mutate: func(cfg *Config) { cfg.AIUsagePruneTimeout = 0 }},
-		{name: "shorter than dedup", mutate: func(cfg *Config) { cfg.AIUsageRetentionDays = 7; cfg.WebhookDedupTTL = 8 * 24 * time.Hour }},
 	}
 
 	for _, test := range tests {
@@ -72,21 +71,5 @@ func TestQuestionStatusConfigRejectsInvalidValuesAndShortRetention(t *testing.T)
 				t.Fatal("validateBotAIUsage() returned no problems")
 			}
 		})
-	}
-}
-
-func TestQuestionStatusConfigAcceptsRetentionEqualToDedupHorizon(t *testing.T) {
-	cfg := &Config{
-		AIUsageRetentionDays:        8,
-		QuestionStatusLookupTimeout: 2 * time.Second,
-		AIUsageWriteTimeout:         2 * time.Second,
-		AIUsagePruneTimeout:         5 * time.Second,
-		aiUsageConfigLoaded:         true,
-	}
-
-	cfg.WebhookDedupTTL = 8 * 24 * time.Hour
-
-	if problems := cfg.validateBotAIUsage(); len(problems) != 0 {
-		t.Fatalf("validateBotAIUsage() problems = %v, want retention equal to dedup horizon accepted", problems)
 	}
 }

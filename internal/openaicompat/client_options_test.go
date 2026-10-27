@@ -134,3 +134,64 @@ func TestNewTransportHonorsEnvironmentProxy(t *testing.T) {
 		t.Fatal("transport.Proxy = nil, want http.ProxyFromEnvironment so HTTP(S)_PROXY env vars are honored")
 	}
 }
+
+// 기동 거부 조건과 오류 문구는 운영 로그 검색어이므로 검증 구현을 바꿔도 그대로 유지되어야 한다.
+func TestNewClientResponsesPresetValidation(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		provider string
+		apiKey   string
+		model    string
+		wantErr  string
+	}{
+		{name: "responses ready", apiKey: "api-key", model: testModelName},
+		{
+			name:    "responses blank model",
+			apiKey:  "api-key",
+			model:   "  ",
+			wantErr: "create responses preset client: openaipreset: model is empty",
+		},
+		{
+			name:    "responses blank api key",
+			apiKey:  "  ",
+			model:   testModelName,
+			wantErr: "create responses preset client: open AI compatible JSON generator: llm: openai-compatible api key is empty",
+		},
+		{
+			name:    "responses model checked before api key",
+			wantErr: "create responses preset client: openaipreset: model is empty",
+		},
+		{name: "chat completions provider skips responses checks", provider: string(providerDeepSeekChatCompletions)},
+		{
+			name:     "unsupported provider",
+			provider: "anthropic_messages",
+			apiKey:   "api-key",
+			model:    testModelName,
+			wantErr:  `unsupported direct API provider "anthropic_messages"`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			client := NewClient("http://proxy.example", tt.apiKey, tt.model, "", 0, &ClientOptions{Provider: tt.provider})
+
+			err := client.ResponsesPresetErr()
+
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("ResponsesPresetErr() = %v, want nil", err)
+				}
+
+				return
+			}
+
+			if err == nil || err.Error() != tt.wantErr {
+				t.Fatalf("ResponsesPresetErr() = %v, want %q", err, tt.wantErr)
+			}
+		})
+	}
+}

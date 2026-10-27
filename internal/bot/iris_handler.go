@@ -25,7 +25,7 @@ type irisWebhookRouteMetrics interface {
 	ObserveIrisWebhookRouteRejected()
 }
 
-func NewIrisMessageHandler(service *Service) webhook.MessageHandler {
+func NewIrisMessageHandler(service *Service) webhookinbox.Dispatcher {
 	return &irisMessageHandlerAdapter{service: service}
 }
 

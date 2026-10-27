@@ -143,10 +143,25 @@ func applyMigrationsWithSessionGuard(ctx context.Context, conn *pgx.Conn, cfg db
 	}, func(lockCtx context.Context) error {
 		migrationStarted = true
 
-		migrationErr = dbmigrate.Apply(lockCtx, conn, sharedmigrate.WithSession(sharedmigrate.SessionConfig{
+		// 세션 timeout은 이 명령이 소유한 마이그레이션 전용 conn에만 건다. dbmigrate.Apply는 pool로도
+		// 불리므로 세션 설정을 맡지 않는다.
+		session := sharedmigrate.SessionConfig{
 			LockTimeout:      cfg.LockTimeout,
 			StatementTimeout: cfg.StatementTimeout,
-		}))
+		}
+
+		migrationErr = session.Configure(lockCtx, func(ctx context.Context, query string, args ...any) error {
+			if _, err := conn.Exec(ctx, query, args...); err != nil {
+				return fmt.Errorf("exec session statement: %w", err)
+			}
+
+			return nil
+		})
+		if migrationErr != nil {
+			return fmt.Errorf("set migration session timeouts: %w", migrationErr)
+		}
+
+		migrationErr = dbmigrate.Apply(lockCtx, conn)
 		if migrationErr != nil {
 			return fmt.Errorf("apply migrations: %w", migrationErr)
 		}

@@ -50,6 +50,12 @@ type Store interface {
 	snapshotStore
 }
 
+// Dispatcher는 claim한 inbox 메시지를 업무 처리기로 넘기는 inbox 소유 계약이다. 처리 결과는
+// 반환값이 아니라 ctx에 실린 processing tracker(ReportProcessingFailure 등)로 보고한다.
+type Dispatcher interface {
+	HandleMessage(ctx context.Context, msg *webhook.Message)
+}
+
 // BacklogSnapshot은 아직 managed pool로 전달되지 않은 durable backlog 상태다.
 // Dead 계열 필드는 backlog에 포함되지 않는 영구 유실 잔량이므로 Pending/OldestAge에 합산하지 않는다.
 type BacklogSnapshot struct {

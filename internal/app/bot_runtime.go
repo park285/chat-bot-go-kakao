@@ -6,7 +6,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/v3/iris"
-	"github.com/park285/iris-client-go/v3/webhook"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 	"github.com/valkey-io/valkey-go"
 
@@ -29,12 +28,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
 type builtBotRuntime struct {
 	Analytics  *analytics.Repository
-	Handler    webhook.MessageHandler
+	Handler    webhookinbox.Dispatcher
 	Service    *bot.Service
 	IrisClient *iris.APIClient
 }

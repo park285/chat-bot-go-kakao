@@ -14,6 +14,8 @@ import (
 	"github.com/park285/shared-go/v2/pkg/irisdurable"
 	"github.com/park285/shared-go/v2/pkg/irisdurable/contracttest"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
 // TestIrisDurableContract는 PostgreSQL webhook inbox가 irisdurable 계약을 지키는지 스택 공통
@@ -95,14 +97,9 @@ func newClientRequestIDConflict(t *testing.T, code string) error {
 func loadInboxTerminalRetention(t *testing.T) time.Duration {
 	t.Helper()
 
-	identity, err := workercontract.KnownIdentity("chatbotgo", "bot")
-	if err != nil {
-		t.Fatalf("workercontract.KnownIdentity() error = %v", err)
-	}
-
 	path := filepath.Join("..", "..", "config", "testdata", "stack-worker-profile.json")
 
-	loaded, err := workercontract.LoadProfileFile(path, identity)
+	loaded, err := workercontract.LoadProfileFile(path, config.BotWorkerIdentity())
 	if err != nil {
 		t.Fatalf("workercontract.LoadProfileFile(%s) error = %v", path, err)
 	}

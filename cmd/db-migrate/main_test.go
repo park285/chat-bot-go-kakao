@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
@@ -118,5 +119,43 @@ func TestRunAppliesMigrationsAndReleasesAdvisoryLock(t *testing.T) {
 
 	if _, err := verifier.Exec(ctx, "SELECT pg_advisory_unlock($1)", dbMigrateAdvisoryLockKey); err != nil {
 		t.Fatalf("release re-acquired advisory lock: %v", err)
+	}
+}
+
+// 마이그레이션 DDL이 잠금을 무기한 기다리지 않도록, 명령이 소유한 conn에 세션 timeout이 실제로 걸려야 한다.
+func TestApplyMigrationsWithSessionGuardSetsSessionTimeouts(t *testing.T) {
+	dsn := dbtest.RequireDSN(t)
+	ctx := t.Context()
+	_, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
+
+	conn, err := pgx.Connect(ctx, tempDSN)
+	if err != nil {
+		t.Fatalf("pgx.Connect() error = %v", err)
+	}
+
+	t.Cleanup(func() {
+		if closeErr := conn.Close(context.WithoutCancel(ctx)); closeErr != nil {
+			t.Errorf("close migration conn: %v", closeErr)
+		}
+	})
+
+	cfg := dbMigrateRuntimeConfig{
+		AdvisoryLockTimeout: time.Second,
+		LockTimeout:         1500 * time.Millisecond,
+		StatementTimeout:    7 * time.Second,
+	}
+	if err := applyMigrationsWithSessionGuard(ctx, conn, cfg); err != nil {
+		t.Fatalf("applyMigrationsWithSessionGuard() error = %v", err)
+	}
+
+	var lockTimeout, statementTimeout string
+
+	if err := conn.QueryRow(ctx, "SELECT current_setting('lock_timeout'), current_setting('statement_timeout')").
+		Scan(&lockTimeout, &statementTimeout); err != nil {
+		t.Fatalf("read session timeouts: %v", err)
+	}
+
+	if lockTimeout != "1500ms" || statementTimeout != "7s" {
+		t.Fatalf("session timeouts = (lock %q, statement %q), want (1500ms, 7s)", lockTimeout, statementTimeout)
 	}
 }

@@ -21,6 +21,16 @@ const (
 	WorkerCompaction   = "compaction"
 )
 
+// BotWorkerIdentity는 bot binary가 소유한 worker profile identity를 반환한다.
+// 호출자가 WorkerIDs를 바꿔도 다른 호출에 번지지 않도록 매 호출 새 슬라이스를 만든다.
+func BotWorkerIdentity() workercontract.Identity {
+	return workercontract.Identity{
+		Service:   "chatbotgo",
+		Role:      "bot",
+		WorkerIDs: []string{WorkerCommand, WorkerCompaction, WorkerDraw, WorkerSummary, WorkerWebhookInbox},
+	}
+}
+
 type webhookInboxSettings struct {
 	PrefetchCapacity    int64 `json:"prefetch_capacity"`
 	CleanupTimeoutMS    int64 `json:"cleanup_timeout_ms"`
@@ -72,7 +82,7 @@ type BotWorkerProfile struct {
 }
 
 func loadBotWorkerProfile() (*BotWorkerProfile, error) {
-	loaded, err := workercontract.LoadProfileFromEnv("chatbotgo", "bot")
+	loaded, err := workercontract.LoadProfileFromEnv(BotWorkerIdentity())
 	if err != nil {
 		return nil, fmt.Errorf("load stack worker profile: %w", err)
 	}
@@ -327,7 +337,6 @@ func applyBotWorkerProfile(cfg *Config, profile *BotWorkerProfile) {
 
 func applyInboxWorkerProfile(cfg *Config, profile *BotWorkerProfile, inbox workercontract.WorkerProfile) {
 	cfg.WebhookEnqueueTimeout = workercontract.Milliseconds(profile.WebhookInbox.AdmitTimeoutMS)
-	cfg.WebhookDedupTTL = workercontract.Milliseconds(profile.WebhookInbox.DedupTTLMS)
 	cfg.WebhookDedupTimeout = workercontract.Milliseconds(profile.WebhookInbox.DedupTimeoutMS)
 	cfg.WebhookMaxBodyBytes = profile.WebhookInbox.MaxBodyBytes
 	cfg.InboxWorkers = inbox.Executor.ConfiguredWorkers

@@ -319,7 +319,6 @@ func (c *Config) validateBotWebhookAndStorage() []string {
 
 	problems = appendPositiveDuration(problems, int64(c.WebhookEnqueueTimeout), "receive.enqueue_timeout_ms must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.InboxJobTimeout), "receive.handler_timeout_ms must be > 0")
-	problems = appendPositiveDuration(problems, int64(c.WebhookDedupTTL), "receive.dedup_ttl_ms must be > 0")
 
 	problems = appendPositiveDuration(problems, int64(c.WebhookDedupTimeout), "receive.dedup_timeout_ms must be > 0")
 	if c.WebhookMaxBodyBytes < 1 {

@@ -46,6 +46,8 @@ expected_indexes(table_name, index_name, definition_tokens, predicate_tokens) AS
     VALUES
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_claim', ARRAY['(scope, available_at, created_at, id)'], ARRAY['pending', 'processing']),
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_head', ARRAY['(scope, ordering_key, created_at, id)'], ARRAY['pending', 'processing']),
+        -- lease와 pending_age는 pgstore 참조 스키마에 없는 chat 소유 인덱스다. lock_expired_inbox(만료 lease 회수)와
+        -- lock_stale_inbox(오래된 pending 정리)가 정렬 없이 LIMIT 후보를 고르는 데 쓴다.
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_lease', ARRAY['(scope, lease_until, id)'], ARRAY['processing']),
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_pending_age', ARRAY['(scope, created_at, id)'], ARRAY['pending']),
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_prune', ARRAY['(scope, terminal_at, id)'], ARRAY['completed']),

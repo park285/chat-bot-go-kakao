@@ -7,7 +7,6 @@ import (
 	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
@@ -19,7 +18,7 @@ import (
 func buildWebhookInboxRuntime(
 	ctx context.Context,
 	pool *pgxpool.Pool,
-	downstream webhook.MessageHandler,
+	downstream webhookinbox.Dispatcher,
 	cfg *config.Config,
 	logger *slog.Logger,
 	recorder analytics.Store,

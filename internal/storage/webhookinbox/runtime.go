@@ -24,7 +24,7 @@ var errMaintenanceDeadline = errors.New("webhook inbox maintenance deadline exce
 // Runtime은 HTTP admission과 durable inbox consumer를 하나의 수명으로 묶는다.
 type Runtime struct {
 	store         Store
-	downstream    webhook.MessageHandler
+	downstream    Dispatcher
 	pool          *workerpool.ManagedPool
 	workerSampler *workercontract.QueueSampler
 	workerTotals  workercontract.Counters
@@ -54,7 +54,7 @@ type Runtime struct {
 var _ webhook.MessageAdmitter = (*Runtime)(nil)
 
 // NewRuntime은 durable inbox consumer를 시작한다.
-func NewRuntime(parent context.Context, store Store, downstream webhook.MessageHandler, cfg RuntimeConfig) (*Runtime, error) {
+func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg RuntimeConfig) (*Runtime, error) {
 	if store == nil {
 		return nil, errors.New("webhook inbox store is required")
 	}

@@ -1,7 +1,5 @@
 package config
 
-import "time"
-
 func (c *Config) validateBotAIUsage() []string {
 	var problems []string
 
@@ -13,15 +11,6 @@ func (c *Config) validateBotAIUsage() []string {
 	problems = appendPositiveDuration(problems, int64(c.QuestionStatusLookupTimeout), "QUESTION_STATUS_LOOKUP_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.AIUsageWriteTimeout), "AI_USAGE_WRITE_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.AIUsagePruneTimeout), "AI_USAGE_PRUNE_TIMEOUT must be > 0")
-
-	requiredDays := int(c.WebhookDedupTTL / (24 * time.Hour))
-	if c.WebhookDedupTTL%(24*time.Hour) != 0 {
-		requiredDays++
-	}
-
-	if c.WebhookDedupTTL > 0 && c.AIUsageRetentionDays < requiredDays {
-		problems = append(problems, "AI_USAGE_RETENTION_DAYS must cover receive.dedup_ttl_ms")
-	}
 
 	return problems
 }

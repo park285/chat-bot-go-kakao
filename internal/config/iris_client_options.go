@@ -10,8 +10,7 @@ import (
 	iris "github.com/park285/iris-client-go/v3/iris"
 )
 
-// IrisClientOptions는 transport 옵션만 만든다. 호출자는 WithBotToken으로 bot-control 자격을 넘기며,
-// Inbound 역할(/config*)의 서명 비밀과 공유하지 않는다.
+// IrisClientOptions는 transport 옵션만 만든다. 호출자는 WithBotToken으로 bot-control 서명 자격을 넘긴다.
 func IrisClientOptions(
 	ctx context.Context,
 	cfg *Config,

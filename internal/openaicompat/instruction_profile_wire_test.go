@@ -22,7 +22,6 @@ type invalidSequenceOperation uint8
 
 const (
 	invalidSequenceComplete invalidSequenceOperation = iota
-	invalidSequenceStream
 	invalidSequenceTokenCount
 	invalidSequenceImageComplete
 )
@@ -30,14 +29,12 @@ const (
 type invalidSequenceCase struct {
 	name      string
 	provider  provider
-	path      string
 	operation invalidSequenceOperation
 }
 
 func invalidSequenceCases() []invalidSequenceCase {
 	return []invalidSequenceCase{
-		{name: "preset completion", operation: invalidSequenceComplete},
-		{name: "raw stream", operation: invalidSequenceStream},
+		{name: "responses completion", operation: invalidSequenceComplete},
 		{name: "input tokens", operation: invalidSequenceTokenCount},
 		{name: "image completion", operation: invalidSequenceImageComplete},
 		{name: "deepseek chat completion", provider: providerDeepSeekChatCompletions, operation: invalidSequenceComplete},
@@ -53,8 +50,6 @@ func (tt invalidSequenceCase) run(t *testing.T, client *Client, messages []ai.Me
 
 	switch tt.operation {
 	case invalidSequenceComplete:
-		_, err = client.Complete(t.Context(), req)
-	case invalidSequenceStream:
 		_, err = client.Complete(t.Context(), req)
 	case invalidSequenceTokenCount:
 		_, err = client.CountInputTokens(t.Context(), req)
@@ -89,7 +84,7 @@ func TestDeveloperInvalidSequenceRejectedBeforeNetwork(t *testing.T) {
 
 			defer server.Close()
 
-			client := NewClient(server.URL+tt.path, "api-key", "gpt-5.5", "", 0, &ClientOptions{
+			client := NewClient(server.URL, "api-key", "gpt-5.5", "", 0, &ClientOptions{
 				Provider: string(tt.provider),
 				Timeout:  time.Second,
 			})
@@ -126,7 +121,7 @@ func assertResponsesPathPayloadParity(t *testing.T, model string) {
 	wantCallerMessages := append([]ai.Message(nil), messages...)
 	req := &ai.CompletionRequest{Messages: messages}
 
-	presetSequence := completeInstructionSequence(t, client, req, captured, "Complete()")
+	completeSequence := completeInstructionSequence(t, client, req, captured, "Complete()")
 	streamSequence := streamInstructionSequence(t, client, req)
 	tokenSequence := inputTokenInstructionSequence(t, client, req)
 	imageSequence := completeInstructionSequence(t, client, &ai.CompletionRequest{
@@ -136,12 +131,12 @@ func assertResponsesPathPayloadParity(t *testing.T, model string) {
 		}},
 	}, captured, "Complete(image)")
 
-	assertInstructionSequenceParity(t, presetSequence, map[string][]instructionWireMessage{
+	assertInstructionSequenceParity(t, completeSequence, map[string][]instructionWireMessage{
 		"stream":       streamSequence,
 		"input_tokens": tokenSequence,
 		"image":        imageSequence,
 	})
-	assertInstructionWireLabelsOnce(t, presetSequence)
+	assertInstructionWireLabelsOnce(t, completeSequence)
 
 	if !reflect.DeepEqual(messages, wantCallerMessages) {
 		t.Fatalf("caller messages mutated:\n got = %#v\nwant = %#v", messages, wantCallerMessages)

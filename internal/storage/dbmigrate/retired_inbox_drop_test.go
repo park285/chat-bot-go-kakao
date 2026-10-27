@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	sharedmigrate "github.com/park285/shared-go/v2/pkg/dbmigrate"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
@@ -44,7 +43,7 @@ func TestRetiredInboxDropRemovesOnlyOldTableAndGuard(t *testing.T) {
 
 	db := readyRetiredInbox(t)
 
-	if err := dbmigrate.Apply(t.Context(), db, sharedmigrate.WithOnly(retiredInboxDropMigration)); err != nil {
+	if err := dbmigrate.Apply(t.Context(), db, retiredInboxDropMigration); err != nil {
 		t.Fatal(err)
 	}
 
@@ -101,7 +100,7 @@ func TestRetiredInboxDropRefusesRetentionWindow(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if err := dbmigrate.Apply(t.Context(), db, sharedmigrate.WithOnly(retiredInboxDropMigration)); err == nil || !strings.Contains(err.Error(), "7-day receipt retention") {
+			if err := dbmigrate.Apply(t.Context(), db, retiredInboxDropMigration); err == nil || !strings.Contains(err.Error(), "7-day receipt retention") {
 				t.Fatalf("drop error = %v, want retention refusal", err)
 			}
 
@@ -122,7 +121,7 @@ func TestRetiredInboxDropRefusesActiveRow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := dbmigrate.Apply(t.Context(), db, sharedmigrate.WithOnly(retiredInboxDropMigration)); err == nil || !strings.Contains(err.Error(), "all rows terminal and scrubbed") {
+	if err := dbmigrate.Apply(t.Context(), db, retiredInboxDropMigration); err == nil || !strings.Contains(err.Error(), "all rows terminal and scrubbed") {
 		t.Fatalf("drop error = %v, want active-row refusal", err)
 	}
 
@@ -141,7 +140,7 @@ func TestRetiredInboxDropRefusesUnscrubbedPayload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := dbmigrate.Apply(t.Context(), db, sharedmigrate.WithOnly(retiredInboxDropMigration)); err == nil || !strings.Contains(err.Error(), "all rows terminal and scrubbed") {
+	if err := dbmigrate.Apply(t.Context(), db, retiredInboxDropMigration); err == nil || !strings.Contains(err.Error(), "all rows terminal and scrubbed") {
 		t.Fatalf("drop error = %v, want unscrubbed-payload refusal", err)
 	}
 
@@ -159,7 +158,7 @@ func TestRetiredInboxDropRefusesDependentView(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := dbmigrate.Apply(t.Context(), db, sharedmigrate.WithOnly(retiredInboxDropMigration)); err == nil || !strings.Contains(err.Error(), "depend on it") {
+	if err := dbmigrate.Apply(t.Context(), db, retiredInboxDropMigration); err == nil || !strings.Contains(err.Error(), "depend on it") {
 		t.Fatalf("drop error = %v, want dependency refusal", err)
 	}
 
@@ -178,7 +177,7 @@ func TestRetiredInboxDropRollsBackOnGuardFunctionDependency(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := dbmigrate.Apply(t.Context(), db, sharedmigrate.WithOnly(retiredInboxDropMigration)); err == nil || !strings.Contains(err.Error(), "depend on it") {
+	if err := dbmigrate.Apply(t.Context(), db, retiredInboxDropMigration); err == nil || !strings.Contains(err.Error(), "depend on it") {
 		t.Fatalf("drop error = %v, want guard-function dependency refusal", err)
 	}
 
@@ -196,7 +195,7 @@ func TestRetiredInboxDropRefusesMissingTableWithoutReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := dbmigrate.Apply(t.Context(), db, sharedmigrate.WithOnly(retiredInboxDropMigration)); err == nil || !strings.Contains(err.Error(), "missing without the 0043 drop receipt") {
+	if err := dbmigrate.Apply(t.Context(), db, retiredInboxDropMigration); err == nil || !strings.Contains(err.Error(), "missing without the 0043 drop receipt") {
 		t.Fatalf("drop error = %v, want missing-receipt refusal", err)
 	}
 

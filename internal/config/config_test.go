@@ -549,7 +549,6 @@ func newValidSharedConfig() *Config {
 		AdminAuditMaxEntries: 100,
 		AdminAuditRetention:  24 * time.Hour, DatabaseConfig: DatabaseConfig{},
 		WebhookEnqueueTimeout: 50 * time.Millisecond,
-		WebhookDedupTTL:       60 * time.Second,
 		WebhookDedupTimeout:   200 * time.Millisecond,
 		WebhookMaxBodyBytes:   64 << 10,
 		InboxWorkers:          16,

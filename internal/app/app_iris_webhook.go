@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"strings"
 
-	iris "github.com/park285/iris-client-go/v3/iris"
 	"github.com/park285/iris-client-go/v3/valkeydedup"
 	"github.com/park285/iris-client-go/v3/webhook"
 	"github.com/valkey-io/valkey-go"
@@ -24,7 +23,7 @@ func buildIrisDurableWebhookHandler(ctx context.Context, logger *slog.Logger, me
 
 	webhookOptions = append(webhookOptions, webhook.WithAdmitTimeout(cfg.WebhookEnqueueTimeout))
 
-	wh, err := iris.NewDurableWebhookHandler(newTracingAdmitter(admitter), webhookOptions...)
+	wh, err := webhook.NewDurableHandler(newTracingAdmitter(admitter), webhookOptions...)
 	if err != nil {
 		return nil, fmt.Errorf("new iris durable webhook handler: %w", err)
 	}
@@ -44,8 +43,7 @@ func irisWebhookOptions(ctx context.Context, logger *slog.Logger, metrics *obser
 		webhook.WithWebhookLogger(logger),
 		webhook.WithContext(ctx),
 		webhook.WithMetrics(metrics),
-		webhook.WithDedupTTL(cfg.WebhookDedupTTL),
-		webhook.WithDedupTimeout(cfg.WebhookDedupTimeout),
+		webhook.WithNonceTimeout(cfg.WebhookDedupTimeout),
 		webhook.WithMaxBodyBytes(cfg.WebhookMaxBodyBytes),
 		webhook.WithNonceStore(valkeydedup.NewNonceStore(valkeyClient)),
 	)

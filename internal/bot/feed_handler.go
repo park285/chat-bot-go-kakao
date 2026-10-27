@@ -8,6 +8,7 @@ import (
 	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/irisroute"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 type kakaoFeedEventMetrics interface {
@@ -18,10 +19,10 @@ type kakaoFeedEventMetrics interface {
 type kakaoFeedEventHandler struct {
 	logger  *slog.Logger
 	metrics botMetrics
-	next    webhook.MessageHandler
+	next    webhookinbox.Dispatcher
 }
 
-func NewKakaoFeedEventHandler(logger *slog.Logger, metrics botMetrics, next webhook.MessageHandler) webhook.MessageHandler {
+func NewKakaoFeedEventHandler(logger *slog.Logger, metrics botMetrics, next webhookinbox.Dispatcher) webhookinbox.Dispatcher {
 	return &kakaoFeedEventHandler{logger: logger, metrics: metrics, next: next}
 }
 

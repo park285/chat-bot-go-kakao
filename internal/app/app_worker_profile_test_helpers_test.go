@@ -18,7 +18,7 @@ func applyTestWorkerProfile(cfg *config.Config) {
 
 	loaded, err := workercontract.LoadProfileFile(
 		filepath.Join(filepath.Dir(sourceFile), "..", "config", "testdata", "stack-worker-profile.json"),
-		workercontract.Identity{Service: "chatbotgo", Role: "bot", WorkerIDs: []string{"command", "compaction", "draw", "summary", "webhook_inbox"}},
+		config.BotWorkerIdentity(),
 	)
 	if err != nil {
 		panic(err)
@@ -47,7 +47,6 @@ func applyTestWorkerProfile(cfg *config.Config) {
 
 func applyTestInboxWorkerProfile(cfg *config.Config, configuredWorkers int) {
 	cfg.WebhookEnqueueTimeout = 30 * time.Second
-	cfg.WebhookDedupTTL = 16 * time.Minute
 	cfg.WebhookDedupTimeout = 200 * time.Millisecond
 	cfg.WebhookMaxBodyBytes = 1 << 20
 	cfg.InboxWorkers = configuredWorkers

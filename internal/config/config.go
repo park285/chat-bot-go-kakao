@@ -118,7 +118,6 @@ type DatabaseConfig struct {
 
 type WebhookConfig struct {
 	WebhookEnqueueTimeout time.Duration
-	WebhookDedupTTL       time.Duration
 	WebhookDedupTimeout   time.Duration
 	WebhookMaxBodyBytes   int64
 }

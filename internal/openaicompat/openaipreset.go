@@ -1,31 +1,33 @@
 package openaicompat
 
 import (
-	"fmt"
-	"net/http"
+	"errors"
 	"strconv"
 	"strings"
 
 	"github.com/openai/openai-go/v3/responses"
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
-	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-func newResponsesPreset(baseURL, apiKey, defaultModel string, httpClient *http.Client, p provider) (*openaipreset.Client, error) {
+// validateResponsesPreset은 Responses provider가 요청을 보낼 수 있는지 기동 시점에 검사한다.
+// 요청 경로는 openaipreset.Client를 쓰지 않으므로 client를 만들지 않고 openaipreset.New가 거부하던
+// 조건(model, api key 순서)만 확인한다. 오류 문구는 기동 실패 로그 검색어라 예전 문구를 그대로 쓴다.
+func validateResponsesPreset(apiKey, defaultModel string, p provider) error {
 	if p != providerOpenAIResponses {
-		return nil, nil //nolint:nilnil // 비-Responses provider는 preset 클라이언트가 없다.
+		return nil
 	}
 
-	client, err := openaipreset.New(baseURL, apiKey, defaultModel,
-		openaipreset.WithHTTPClient(httpClient),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("create responses preset client: %w", err)
+	if defaultModel == "" {
+		return errors.New("create responses preset client: openaipreset: model is empty")
 	}
 
-	return client, nil
+	if apiKey == "" {
+		return errors.New("create responses preset client: open AI compatible JSON generator: llm: openai-compatible api key is empty")
+	}
+
+	return nil
 }
 
 func countCompletedWebSearchCalls(items []responses.ResponseOutputItemUnion) int {
@@ -38,62 +40,6 @@ func countCompletedWebSearchCalls(items []responses.ResponseOutputItemUnion) int
 	}
 
 	return count
-}
-
-func (c *Client) presetCompletionRequest(req *ai.CompletionRequest) openaipreset.CompletionRequest {
-	temperature := fixedCompletionTemperature
-	profile := c.resolvedInstructionProfile(req)
-	out := openaipreset.CompletionRequest{
-		Model:              c.resolvedModel(req),
-		Temperature:        &temperature,
-		ReasoningEffort:    string(c.reasoningEffort),
-		InstructionProfile: &profile,
-	}
-
-	if req == nil {
-		return out
-	}
-
-	cacheable := modelSupportsExplicitPromptCache(out.Model)
-
-	out.Messages = presetMessages(req.Messages, cacheable)
-	out.CacheKey = strings.TrimSpace(req.CacheKey)
-
-	if cacheable {
-		// implicit mode는 GPT-5.6부터 최신 메시지(가변)에 breakpoint를 놓아
-		// 매 호출 전체 입력을 1.25배 요금으로 재기록만 하고 적중은 없다.
-		// explicit로 고정해 breakpoint 없는 요청은 캐시 미사용(무과금)으로 만든다.
-		out.CacheMode = "explicit"
-	}
-
-	out.WebSearch = req.AllowWebSearch
-
-	if effort := strings.TrimSpace(req.ReasoningEffort); effort != "" {
-		out.ReasoningEffort = effort
-	}
-
-	if req.ResponseFormat != nil {
-		out.ResponseFormat = &openaipreset.ResponseFormat{
-			Name:   req.ResponseFormat.Name,
-			Schema: req.ResponseFormat.Schema,
-			Strict: req.ResponseFormat.Strict,
-		}
-	}
-
-	return out
-}
-
-func presetMessages(messages []ai.Message, cacheable bool) []sharedllm.Message {
-	out := make([]sharedllm.Message, 0, len(messages))
-	for _, message := range messages {
-		out = append(out, sharedllm.Message{
-			Role:            message.Role,
-			Content:         message.Content,
-			CacheBreakpoint: cacheable && message.CacheBreakpoint && supportsInputTextPromptCacheBreakpoint(message.Role),
-		})
-	}
-
-	return out
 }
 
 // Explicit prompt cache는 GPT-5.6에서 도입되어 이후 세대에도 유지된다. 버전 prefix 고정

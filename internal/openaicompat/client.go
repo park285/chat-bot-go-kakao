@@ -82,7 +82,7 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64,
 		Transport: transport,
 	}
 	imagesHTTP := newImagesHTTPClient(transport, normalizedOpt.Timeout)
-	_, responsesPresetErr := newResponsesPreset(normalizedBaseURL, strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), completionHTTP, resolvedProvider)
+	responsesPresetErr := validateResponsesPreset(strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), resolvedProvider)
 
 	if resolvedProvider != providerOpenAIResponses && resolvedProvider != providerDeepSeekChatCompletions {
 		responsesPresetErr = fmt.Errorf("unsupported direct API provider %q", resolvedProvider)

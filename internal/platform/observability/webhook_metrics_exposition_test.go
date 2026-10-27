@@ -153,22 +153,10 @@ func TestHistogramExpositionCumulativeInvariants(t *testing.T) {
 			},
 		},
 		{
-			name:   "enqueue_wait",
-			metric: "chat_bot_webhook_enqueue_wait_seconds",
+			name:   "decode_latency",
+			metric: "chat_bot_webhook_decode_latency_seconds",
 			record: func(m *Metrics) (uint64, float64) {
-				return observeDurations(m, (*Metrics).ObserveEnqueueWait, []time.Duration{
-					1 * time.Millisecond,
-					8 * time.Millisecond,
-					500 * time.Millisecond,
-					7 * time.Second,
-				})
-			},
-		},
-		{
-			name:   "dedup_latency",
-			metric: "chat_bot_webhook_dedup_latency_seconds",
-			record: func(m *Metrics) (uint64, float64) {
-				return observeDurations(m, (*Metrics).ObserveDedupLatency, []time.Duration{
+				return observeDurations(m, (*Metrics).ObserveDecodeLatency, []time.Duration{
 					100 * time.Microsecond,
 					5 * time.Millisecond,
 					5 * time.Millisecond,
@@ -214,8 +202,7 @@ func TestExpositionSingleTypeLinePerFamily(t *testing.T) {
 
 	m.ObserveRequest()
 	m.ObserveHandlerDuration(40 * time.Millisecond)
-	m.ObserveEnqueueWait(8 * time.Millisecond)
-	m.ObserveDedupLatency(2 * time.Millisecond)
+	m.ObserveDecodeLatency(2 * time.Millisecond)
 	m.ObserveCommandQueueFull()
 
 	body := renderMetrics(t, m)

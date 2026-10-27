@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
-	sharedmigrate "github.com/park285/shared-go/v2/pkg/dbmigrate"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
@@ -61,7 +60,7 @@ func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()
 
-	if err := dbmigrate.Apply(ctx, pool, sharedmigrate.WithOnly(manifestWithout(t, sessionBindingExecuteMigration)...)); err != nil {
+	if err := dbmigrate.Apply(ctx, pool, manifestWithout(t, sessionBindingExecuteMigration)...); err != nil {
 		t.Fatalf("Apply() before %s error = %v", sessionBindingExecuteMigration, err)
 	}
 
@@ -76,7 +75,7 @@ func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 	// 운영처럼 superuser가 아닌 함수 소유 migrator가 정상 ledger 경로로 적용한다. 후속 migration은 앞에서
 	// superuser로 이미 적용했으므로 이 단계는 0042만 migrator 권한으로 검증한다.
 	if err := runAsRole(t, pool, roles.migrator, func(tx pgx.Tx) error {
-		return dbmigrate.Apply(ctx, tx, sharedmigrate.WithOnly(sessionBindingExecuteMigration))
+		return dbmigrate.Apply(ctx, tx, sessionBindingExecuteMigration)
 	}); err != nil {
 		t.Fatalf("Apply() %s as migrator error = %v", sessionBindingExecuteMigration, err)
 	}

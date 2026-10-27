@@ -18,8 +18,10 @@ type DB interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// Apply는 manifest 순서대로 임베드된 마이그레이션 SQL을 db에 적용한다.
-func Apply(ctx context.Context, db DB, opts ...shareddb.Option) error {
+// Apply는 manifest 순서대로 임베드된 마이그레이션 SQL 중 ledger에 없는 것만 db에 적용한다.
+// 인자 only를 주면 그 migration만 적용한다(shared dbmigrate.ApplyOptions.Only 계약). 세션 timeout은 걸지
+// 않는다: db가 pool일 수 있어 세션 설정은 마이그레이션 전용 conn을 소유한 호출자가 건다.
+func Apply(ctx context.Context, db DB, only ...string) error {
 	exec := func(ctx context.Context, query string, args ...any) error {
 		if _, err := db.Exec(ctx, query, args...); err != nil {
 			return fmt.Errorf("exec migration statement: %w", err)
@@ -28,11 +30,11 @@ func Apply(ctx context.Context, db DB, opts ...shareddb.Option) error {
 		return nil
 	}
 
-	options := append([]shareddb.Option{
-		shareddb.WithLedger(shareddb.Ledger{}, pgxRowQuerier{db: db}),
-	}, opts...)
-
-	if err := shareddb.Apply(ctx, migrations.FS, exec, options...); err != nil {
+	if err := shareddb.Apply(ctx, migrations.FS, exec, shareddb.ApplyOptions{
+		Only:          only,
+		Ledger:        &shareddb.Ledger{},
+		LedgerQuerier: pgxRowQuerier{db: db},
+	}); err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
 

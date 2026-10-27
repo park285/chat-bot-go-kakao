@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	iris "github.com/park285/iris-client-go/v3/iris"
 	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -188,7 +187,7 @@ func writeTestFile(t *testing.T, path, content string) {
 }
 
 func newTestWebhook(ctx context.Context) *webhook.Handler {
-	handler, err := iris.NewDurableWebhookHandler(
+	handler, err := webhook.NewDurableHandler(
 		noopMessageAdmitter{},
 		webhook.WithContext(ctx),
 		webhook.WithWebhookToken("test-token"),

@@ -77,7 +77,14 @@ func TestAdmissionHTTPPreservesOutcomesAndAuthenticatesBeforeStore(t *testing.T)
 	runtime := &Runtime{store: store, wake: make(chan struct{}, 1)}
 	metrics := &contractAdmissionMetrics{}
 
-	handler, err := webhook.NewDurableHandler(t.Context(), "contract-token", runtime, slog.New(slog.DiscardHandler), webhook.WithNonceStore(&contractNonceStore{}), webhook.WithMetrics(metrics))
+	handler, err := webhook.NewDurableHandler(
+		runtime,
+		webhook.WithContext(t.Context()),
+		webhook.WithWebhookToken("contract-token"),
+		webhook.WithWebhookLogger(slog.New(slog.DiscardHandler)),
+		webhook.WithNonceStore(&contractNonceStore{}),
+		webhook.WithMetrics(metrics),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

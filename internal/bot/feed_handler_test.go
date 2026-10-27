@@ -11,6 +11,7 @@ import (
 	"github.com/park285/iris-client-go/v3/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/irisroute"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 const kakaoFeedRecognizedUserJoinedPayload = `{"type":"kakao_feed","schemaVersion":1,"status":"recognized","kind":"user_joined","feedType":1,"members":[{"userId":"9990001","nickname":"멤버닉1"},{"userId":"9990002","nickname":"멤버닉2"}]}`
@@ -54,7 +55,7 @@ func newKakaoFeedTestMessage(route, payload string) *webhook.Message {
 	}
 }
 
-func newFeedHandlerFixture() (*feedStubMetrics, *recordingNextHandler, *bytes.Buffer, webhook.MessageHandler) {
+func newFeedHandlerFixture() (*feedStubMetrics, *recordingNextHandler, *bytes.Buffer, webhookinbox.Dispatcher) {
 	metrics := &feedStubMetrics{}
 	next := &recordingNextHandler{}
 	logBuf := &bytes.Buffer{}

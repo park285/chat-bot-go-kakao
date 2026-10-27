@@ -237,7 +237,7 @@ func deadLetterItem(id int64) Item {
 	}
 }
 
-func newDeadLetterRuntime(t *testing.T, store Store, handler webhook.MessageHandler) *Runtime {
+func newDeadLetterRuntime(t *testing.T, store Store, handler Dispatcher) *Runtime {
 	t.Helper()
 
 	runtime, err := NewRuntime(t.Context(), store, handler, testRuntimeConfig())

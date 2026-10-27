@@ -1,6 +1,7 @@
 package openaicompat
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
@@ -12,50 +13,6 @@ const (
 	promptCacheTestNewQuestion    = "새 질문"
 	promptCacheTestCacheKey       = "session-1"
 )
-
-func TestPresetCompletionRequestExplicitPromptCacheOnSupportedModel(t *testing.T) {
-	t.Parallel()
-
-	client := NewClient("https://openaicompat.example", "api-key", "gpt-5.6-terra", "", 0, nil)
-	got := client.presetCompletionRequest(&ai.CompletionRequest{
-		Messages: []ai.Message{
-			{Role: messageRoleDeveloper, Content: "고정 지침", CacheBreakpoint: true},
-			{Role: messageRoleAssistant, Content: promptCacheTestPreviousAnswer, CacheBreakpoint: true},
-			{Role: messageRoleUser, Content: promptCacheTestNewQuestion},
-		},
-		CacheKey: promptCacheTestCacheKey,
-	})
-
-	if got.CacheMode != "explicit" {
-		t.Fatalf("CacheMode = %q, want explicit", got.CacheMode)
-	}
-
-	if !got.Messages[0].CacheBreakpoint {
-		t.Fatal("stable instruction breakpoint dropped, want propagated")
-	}
-
-	if got.Messages[1].CacheBreakpoint || got.Messages[2].CacheBreakpoint {
-		t.Fatal("unexpected breakpoint on assistant or non-marked message")
-	}
-}
-
-func TestPresetMessagesOmitUnsupportedAssistantBreakpoint(t *testing.T) {
-	t.Parallel()
-
-	got := presetMessages([]ai.Message{{
-		Role:            messageRoleAssistant,
-		Content:         promptCacheTestPreviousAnswer,
-		CacheBreakpoint: true,
-	}}, true)
-
-	if len(got) != 1 {
-		t.Fatalf("len(Messages) = %d, want 1", len(got))
-	}
-
-	if got[0].CacheBreakpoint {
-		t.Fatal("assistant breakpoint propagated, want omitted for unsupported output_text")
-	}
-}
 
 func TestBuildStreamRequestBodyEmitsOnlySupportedInstructionBreakpoint(t *testing.T) {
 	t.Parallel()
@@ -205,29 +162,6 @@ func assertResponseParamsBreakpoint(t *testing.T, input []any, index int, wantTe
 	}
 }
 
-func TestPresetCompletionRequestStripsPromptCacheOnUnsupportedModel(t *testing.T) {
-	t.Parallel()
-
-	client := NewClient("https://openaicompat.example", "api-key", "gpt-5.5", "", 0, nil)
-	got := client.presetCompletionRequest(&ai.CompletionRequest{
-		Messages: []ai.Message{
-			{Role: messageRoleAssistant, Content: promptCacheTestPreviousAnswer, CacheBreakpoint: true},
-			{Role: messageRoleUser, Content: promptCacheTestNewQuestion},
-		},
-		CacheKey: promptCacheTestCacheKey,
-	})
-
-	if got.CacheMode != "" {
-		t.Fatalf("CacheMode = %q, want empty for pre-5.6 model", got.CacheMode)
-	}
-
-	for i, message := range got.Messages {
-		if message.CacheBreakpoint {
-			t.Fatalf("Messages[%d].CacheBreakpoint = true, want stripped for pre-5.6 model", i)
-		}
-	}
-}
-
 func TestModelSupportsExplicitPromptCacheAcrossGenerations(t *testing.T) {
 	t.Parallel()
 
@@ -256,16 +190,33 @@ func TestModelSupportsExplicitPromptCacheAcrossGenerations(t *testing.T) {
 	}
 }
 
-func TestPresetCompletionRequestModelOverrideControlsPromptCache(t *testing.T) {
+func TestBuildStreamRequestBodyModelOverrideControlsPromptCache(t *testing.T) {
 	t.Parallel()
 
-	client := NewClient("https://openaicompat.example", "api-key", "gpt-5.6-terra", "", 0, nil)
-	got := client.presetCompletionRequest(&ai.CompletionRequest{
-		Messages: []ai.Message{{Role: messageRoleAssistant, Content: promptCacheTestPreviousAnswer, CacheBreakpoint: true}},
-		Model:    " gpt-5.5 ",
-	})
+	client := NewClient("https://openaicompat.example", "api-key", goldenPromptCacheModel, "", 0, nil)
 
-	if got.CacheMode != "" || got.Messages[0].CacheBreakpoint {
-		t.Fatalf("request-model override must gate prompt cache: mode=%q breakpoint=%v", got.CacheMode, got.Messages[0].CacheBreakpoint)
+	raw, err := client.buildStreamRequestBody(&ai.CompletionRequest{
+		Messages: []ai.Message{
+			{Role: messageRoleSystem, Content: "고정 지침", CacheBreakpoint: true},
+			{Role: messageRoleUser, Content: promptCacheTestNewQuestion},
+		},
+		Model: " " + goldenDefaultModel + " ",
+	})
+	if err != nil {
+		t.Fatalf("buildStreamRequestBody error = %v", err)
+	}
+
+	payload := marshalToStructure(t, raw)
+
+	if payload[payloadFieldModel] != goldenDefaultModel {
+		t.Fatalf("model = %#v, want trimmed request override", payload[payloadFieldModel])
+	}
+
+	if _, exists := payload[payloadFieldPromptCacheOpts]; exists {
+		t.Fatalf("prompt_cache_options = %#v, want absent for pre-5.6 request override", payload[payloadFieldPromptCacheOpts])
+	}
+
+	if encoded := string(raw); strings.Contains(encoded, payloadFieldPromptCacheBreak) {
+		t.Fatalf("payload carries %q for pre-5.6 request override: %s", payloadFieldPromptCacheBreak, encoded)
 	}
 }

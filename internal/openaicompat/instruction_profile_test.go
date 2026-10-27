@@ -68,18 +68,20 @@ func TestDeveloperLayersStreamPayload(t *testing.T) {
 	tests := []struct {
 		name             string
 		model            string
+		override         string
 		wantSingleRole   string
 		wantOpenAILayers bool
 	}{
 		{name: "openai", model: "gpt-5.5", wantOpenAILayers: true},
 		{name: "grok model through responses provider", model: " GrOk-4.5 ", wantSingleRole: messageRoleDeveloper},
+		{name: "grok request override on openai default", model: goldenDefaultModel, override: " GrOk-4.5 ", wantSingleRole: messageRoleDeveloper},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			client := NewClient("https://openaicompat.example", "api-key", tt.model, "", 0, nil)
 
-			raw, err := client.buildStreamRequestBody(&ai.CompletionRequest{Messages: testLayeredMessages()})
+			raw, err := client.buildStreamRequestBody(&ai.CompletionRequest{Messages: testLayeredMessages(), Model: tt.override})
 			if err != nil {
 				t.Fatalf("buildStreamRequestBody() error = %v", err)
 			}
@@ -126,7 +128,6 @@ func TestDeveloperLayersChatCompletionSingleSystem(t *testing.T) {
 	tests := []struct {
 		name     string
 		provider provider
-		path     string
 		model    string
 	}{
 		{name: "deepseek", provider: providerDeepSeekChatCompletions, model: "deepseek-test"},
@@ -141,7 +142,7 @@ func TestDeveloperLayersChatCompletionSingleSystem(t *testing.T) {
 			}))
 			defer server.Close()
 
-			client := NewClient(server.URL+tt.path, "api-key", tt.model, "", 0, &ClientOptions{
+			client := NewClient(server.URL, "api-key", tt.model, "", 0, &ClientOptions{
 				Provider: string(tt.provider),
 				Timeout:  time.Second,
 			})
@@ -235,26 +236,6 @@ func TestDeveloperInstructionProfileResolver(t *testing.T) {
 				t.Fatalf("resolveInstructionProfile(%q, %q) = %v, want %v", tt.provider, tt.model, got, tt.want)
 			}
 		})
-	}
-}
-
-func TestDeveloperPresetCompletionRequestSetsResolvedProfile(t *testing.T) {
-	client := NewClient("https://openaicompat.example", "api-key", "gpt-5.5", "", 0, nil)
-	got := client.presetCompletionRequest(&ai.CompletionRequest{
-		Messages: testLayeredMessages(),
-		Model:    " GrOk-4.5 ",
-	})
-
-	if got.InstructionProfile == nil {
-		t.Fatal("InstructionProfile = nil, want resolved profile")
-	}
-
-	if *got.InstructionProfile != sharedllm.InstructionProfileSingleDeveloper {
-		t.Fatalf("InstructionProfile = %v, want %v", *got.InstructionProfile, sharedllm.InstructionProfileSingleDeveloper)
-	}
-
-	if len(got.Messages) != len(testLayeredMessages()) {
-		t.Fatalf("len(Messages) = %d, want canonical messages before preset adaptation", len(got.Messages))
 	}
 }
 

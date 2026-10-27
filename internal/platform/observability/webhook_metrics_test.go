@@ -52,46 +52,6 @@ func TestObserveHandlerDurationRecordsHistogram(t *testing.T) {
 	}
 }
 
-func TestObserveEnqueueWaitRecordsHistogram(t *testing.T) {
-	t.Parallel()
-
-	m := NewMetrics()
-	m.ObserveEnqueueWait(40 * time.Millisecond)
-
-	body := renderMetrics(t, m)
-
-	if !strings.Contains(body, "chat_bot_webhook_enqueue_wait_seconds_count 1") {
-		t.Fatalf("enqueue wait count not recorded:\n%s", body)
-	}
-}
-
-func TestObserveDedupLatencyRecordsHistogram(t *testing.T) {
-	t.Parallel()
-
-	m := NewMetrics()
-	m.ObserveDedupLatency(5 * time.Millisecond)
-
-	body := renderMetrics(t, m)
-
-	if !strings.Contains(body, "chat_bot_webhook_dedup_latency_seconds_count 1") {
-		t.Fatalf("dedup latency count not recorded:\n%s", body)
-	}
-}
-
-func TestWebhookWorkerQueueAliasIsNotExported(t *testing.T) {
-	t.Parallel()
-
-	m := NewMetrics()
-	m.ObserveQueueDepth(7)
-	m.ObserveQueueDepth(3)
-
-	body := renderMetrics(t, m)
-
-	if strings.Contains(body, "chat_bot_webhook_queue_depth") {
-		t.Fatalf("retired queue depth alias is still exported:\n%s", body)
-	}
-}
-
 func TestObserveSessionAppendFailureCounter(t *testing.T) {
 	t.Parallel()
 

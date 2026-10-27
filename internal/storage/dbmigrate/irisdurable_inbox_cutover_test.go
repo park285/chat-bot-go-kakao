@@ -3,6 +3,7 @@ package dbmigrate_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,7 +29,7 @@ const inboxCutoverMigration = "0041_irisdurable_inbox.sql"
 func applyInboxCutover(t *testing.T, db *pgxpool.Pool) error {
 	t.Helper()
 
-	if err := dbmigrate.Apply(t.Context(), db, sharedmigrate.WithOnly(inboxCutoverMigration)); err != nil {
+	if err := dbmigrate.Apply(t.Context(), db, inboxCutoverMigration); err != nil {
 		return fmt.Errorf("apply %s: %w", inboxCutoverMigration, err)
 	}
 
@@ -159,15 +160,34 @@ func TestInboxCutoverRejectsActiveAndMalformedTerminal(t *testing.T) {
 	}
 }
 
+// baselineBeforeInboxCutover는 0041 직전(0040)까지를 실행 없이 ledger에 적용 완료로 기록한다.
 func baselineBeforeInboxCutover(t *testing.T, db *pgxpool.Pool) {
 	t.Helper()
 
-	err := sharedmigrate.Baseline(t.Context(), migrations.FS, func(ctx context.Context, query string, args ...any) error {
-		_, execErr := db.Exec(ctx, query, args...)
-		return execErr
-	}, "0040_admin_ai_observations.sql", sharedmigrate.Ledger{})
+	names, err := dbmigrate.Manifest()
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	through := slices.Index(names, "0040_admin_ai_observations.sql")
+	if through < 0 {
+		t.Fatal("0040_admin_ai_observations.sql missing from manifest")
+	}
+
+	exec := func(ctx context.Context, query string, args ...any) error {
+		_, execErr := db.Exec(ctx, query, args...)
+		return execErr
+	}
+
+	ledger := sharedmigrate.Ledger{}
+	if err := ledger.Ensure(t.Context(), exec); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range names[:through+1] {
+		if err := ledger.Record(t.Context(), exec, name); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

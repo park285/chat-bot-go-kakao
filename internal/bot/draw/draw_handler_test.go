@@ -83,10 +83,7 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 		opt(h)
 	}
 
-	identity, err := workercontract.KnownIdentity("chatbotgo", "bot")
-	require.NoError(t, err)
-
-	profile, err := workercontract.LoadProfileFile("../../config/testdata/stack-worker-profile.json", identity)
+	profile, err := workercontract.LoadProfileFile("../../config/testdata/stack-worker-profile.json", config.BotWorkerIdentity())
 	require.NoError(t, err)
 
 	policy := profile.Profile.Workers[config.WorkerDraw]

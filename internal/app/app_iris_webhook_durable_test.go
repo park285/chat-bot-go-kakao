@@ -60,7 +60,6 @@ func TestBuildIrisDurableWebhookHandler_UsesAdmissionBeforeOK(t *testing.T) {
 		&config.Config{
 			IrisWebhookToken:      webhookToken,
 			WebhookEnqueueTimeout: time.Second,
-			WebhookDedupTTL:       time.Second,
 			WebhookDedupTimeout:   time.Second,
 			WebhookMaxBodyBytes:   1 << 20,
 		},
@@ -109,7 +108,6 @@ func TestBuildIrisDurableWebhookHandlerRejectsMissingOrMismatchedBodyMessageID(t
 		&config.Config{
 			IrisWebhookToken:      testConfiguredWebhookToken,
 			WebhookEnqueueTimeout: time.Second,
-			WebhookDedupTTL:       time.Second,
 			WebhookDedupTimeout:   time.Second,
 			WebhookMaxBodyBytes:   1 << 20,
 		},
@@ -159,7 +157,6 @@ func TestBuildIrisDurableWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(
 		&config.Config{
 			IrisWebhookToken:      testConfiguredWebhookToken,
 			WebhookEnqueueTimeout: time.Second,
-			WebhookDedupTTL:       time.Second,
 			WebhookDedupTimeout:   time.Second,
 			WebhookMaxBodyBytes:   1 << 20,
 		},
@@ -225,7 +222,6 @@ func TestBuildIrisDurableWebhookHandler_MalformedJSONDoesNotReachAdmission(t *te
 		&config.Config{
 			IrisWebhookToken:      testConfiguredWebhookToken,
 			WebhookEnqueueTimeout: time.Second,
-			WebhookDedupTTL:       time.Second,
 			WebhookDedupTimeout:   time.Second,
 			WebhookMaxBodyBytes:   1 << 20,
 		},
@@ -268,7 +264,6 @@ func TestBuildIrisDurableWebhookHandler_SkipsDeadHandlerWarning(t *testing.T) {
 		&config.Config{
 			IrisWebhookToken:      webhookToken,
 			WebhookEnqueueTimeout: time.Second,
-			WebhookDedupTTL:       time.Second,
 			WebhookDedupTimeout:   time.Second,
 			WebhookMaxBodyBytes:   1 << 20,
 		},
