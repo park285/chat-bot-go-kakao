@@ -315,7 +315,7 @@ func seedObservations(t *testing.T, repo *Repository, now time.Time) Observation
 	var first Observation
 
 	for i := range 20 {
-		o := Start("vertex", "gemini-3.8-flash", "global", testGenerationOperation)
+		o := Start(ProviderVertex, "gemini-3.8-flash", "global", testGenerationOperation)
 
 		o.StartedAt = now.Add(-time.Hour)
 		o.Duration = time.Duration(i+1) * time.Millisecond
@@ -335,14 +335,14 @@ func seedObservations(t *testing.T, repo *Repository, now time.Time) Observation
 	cancel()
 	repo.Record(ctx, first)
 
-	unknown := Start("openai_compatible", "gpt-image-2", "", "image_edit")
+	unknown := Start(ProviderAnthropicCompatible, "gpt-image-2", "", "image_edit")
 
 	unknown.StartedAt = now.Add(-2 * time.Hour)
 	unknown.Duration = time.Millisecond
 	unknown.Outcome = "canceled"
 	repo.Record(ctx, unknown)
 
-	request := Start("chatbot", "webhook", "", "request")
+	request := Start(ProviderChatbot, "webhook", "", "request")
 
 	request.StartedAt = now.Add(-time.Minute)
 	request.Duration = 2 * time.Second
