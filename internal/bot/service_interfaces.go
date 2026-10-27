@@ -11,6 +11,7 @@ import (
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/userprefs"
 )
 
 type sessionStore interface {
@@ -21,9 +22,8 @@ type sessionStore interface {
 }
 
 type userPreferencesStore interface {
-	ThreadRepliesEnabled(ctx context.Context, userID string) (bool, error)
+	Preferences(ctx context.Context, userID string) (userprefs.Preferences, error)
 	SetThreadRepliesEnabled(ctx context.Context, userID string, enabled bool) error
-	PersonaID(ctx context.Context, userID string) (string, error)
 	SetPersonaID(ctx context.Context, userID, personaID string) error
 }
 

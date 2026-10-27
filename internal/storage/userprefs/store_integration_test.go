@@ -26,7 +26,7 @@ func TestPreferencesPersistAfterLongTermMemoryRemovalIntegration(t *testing.T) {
 
 	store := NewStore(pool)
 
-	enabled, err := store.ThreadRepliesEnabled(t.Context(), "user-1")
+	enabled, err := threadRepliesOf(t.Context(), store, "user-1")
 	if err != nil || !enabled {
 		t.Fatalf("default thread preference = %v, %v; want true, nil", enabled, err)
 	}
@@ -35,7 +35,7 @@ func TestPreferencesPersistAfterLongTermMemoryRemovalIntegration(t *testing.T) {
 		t.Fatalf("SetThreadRepliesEnabled() error = %v", setErr)
 	}
 
-	enabled, err = store.ThreadRepliesEnabled(t.Context(), "user-1")
+	enabled, err = threadRepliesOf(t.Context(), store, "user-1")
 	if err != nil || enabled {
 		t.Fatalf("stored thread preference = %v, %v; want false, nil", enabled, err)
 	}

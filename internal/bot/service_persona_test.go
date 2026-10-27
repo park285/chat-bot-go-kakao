@@ -42,11 +42,6 @@ func TestHandlePersonaStatusReportsStoredPersona(t *testing.T) {
 			preferences: &stubUserPreferences{personaID: testPersonaMikuID},
 			wantCurrent: testPersonaMikuName,
 		},
-		{
-			name:        "lookup failure degrades to default",
-			preferences: &stubUserPreferences{personaErr: errors.New("db unavailable")},
-			wantCurrent: testPersonaDefaultName,
-		},
 	}
 
 	for _, tc := range tests {
@@ -92,17 +87,22 @@ func TestHandlePersonaStatusCachesLookupOnMeta(t *testing.T) {
 	}
 }
 
-func TestHandlePersonaStatusLookupFailureLeavesMetaUnknown(t *testing.T) {
+func TestHandlePersonaStatusLookupFailureSendsFailureWithoutDefault(t *testing.T) {
 	t.Parallel()
 
 	preferences := &stubUserPreferences{personaErr: errors.New("db unavailable")}
-	svc := newTestService(t, &stubSessionStore{}, preferences, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, preferences, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
 	meta := newPersonaTestMeta()
 
 	handlePersonaStatus(t.Context(), svc, meta)
 
 	if meta.PersonaID != "" || meta.PersonaKnown {
 		t.Fatalf("meta persona = %q/%t, want empty/false after a lookup failure", meta.PersonaID, meta.PersonaKnown)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "persona_status_failed" {
+		t.Fatalf("replies = %v, want only persona_status_failed (no default persona shown)", replier.messages)
 	}
 }
 
@@ -289,15 +289,29 @@ func TestLoadPersonaPreferenceFailsOpenWithoutBlockingTheRequest(t *testing.T) {
 			svc := newTestService(t, &stubSessionStore{}, tc.preferences, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
 			meta := newPersonaTestMeta()
 
-			loadPersonaPreference(t.Context(), svc, meta)
+			loadUserPreferences(t.Context(), svc, meta, false, true)
 
 			if meta.PersonaID != tc.wantID || meta.PersonaKnown != tc.wantKnown {
 				t.Fatalf("meta persona = %q/%t, want %q/%t", meta.PersonaID, meta.PersonaKnown, tc.wantID, tc.wantKnown)
 			}
 
-			if tc.preferences.personaReads != 1 {
-				t.Fatalf("personaReads = %d, want 1", tc.preferences.personaReads)
+			if tc.preferences.preferenceReads != 1 {
+				t.Fatalf("preferenceReads = %d, want 1", tc.preferences.preferenceReads)
 			}
 		})
+	}
+}
+
+func TestQuestionReadsUserPreferencesOnce(t *testing.T) {
+	preferences := &stubUserPreferences{personaID: testPersonaMikuID, threadRepliesSet: true, threadReplies: true}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, preferences, &stubGenerator{reply: structuredAnswerPayload(t, "ok")}, replier, allowGuard{}, nil, Options{})
+
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+		Text: testAskHello, RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:preference-once",
+	})
+
+	if preferences.preferenceReads != 1 {
+		t.Fatalf("preference reads = %d, want one SELECT for thread reply and persona", preferences.preferenceReads)
 	}
 }

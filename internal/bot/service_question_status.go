@@ -14,8 +14,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
-func loadThreadReplyPreference(ctx context.Context, s *Service, meta *types.MessageContext) {
-	if meta == nil {
+// loadUserPreferences는 user_preferences 행을 한 번 읽어 요청한 필드만 meta에 채운다. 조회가 실패하면 어느 필드도
+// known으로 표시하지 않아 이후 단계가 기본 정책을 쓴다.
+func loadUserPreferences(ctx context.Context, s *Service, meta *types.MessageContext, threadReplies, persona bool) {
+	if meta == nil || (!threadReplies && !persona) {
 		return
 	}
 
@@ -26,18 +28,25 @@ func loadThreadReplyPreference(ctx context.Context, s *Service, meta *types.Mess
 	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.LookupTimeout)
 	defer cancel()
 
-	enabled, err := s.userPreferences.ThreadRepliesEnabled(lookupCtx, meta.UserID)
+	prefs, err := s.userPreferences.Preferences(lookupCtx, meta.UserID)
 	if err != nil {
-		logThreadReplyPreferenceLookupFailure(s, meta, err)
+		logUserPreferenceLookupFailure(s, meta, err)
 
 		return
 	}
 
-	meta.ThreadRepliesEnabled = enabled
-	meta.ThreadRepliesKnown = true
+	if threadReplies {
+		meta.ThreadRepliesEnabled = prefs.ThreadRepliesEnabled
+		meta.ThreadRepliesKnown = true
+	}
+
+	if persona {
+		meta.PersonaID = prefs.PersonaID
+		meta.PersonaKnown = true
+	}
 }
 
-func logThreadReplyPreferenceLookupFailure(s *Service, meta *types.MessageContext, err error) {
+func logUserPreferenceLookupFailure(s *Service, meta *types.MessageContext, err error) {
 	if s == nil || s.logger == nil || err == nil {
 		return
 	}
@@ -48,7 +57,7 @@ func logThreadReplyPreferenceLookupFailure(s *Service, meta *types.MessageContex
 		roomID = meta.RoomID
 	}
 
-	s.logger.Warn("thread_reply_preference_lookup_failed", slog.String("room", roomID), slog.Any("error", err))
+	s.logger.Warn("user_preference_lookup_failed", slog.String("room", roomID), slog.Any("error", err))
 }
 
 func handleThreadReplyToggle(ctx context.Context, s *Service, meta *types.MessageContext, enabled bool) {
@@ -142,12 +151,14 @@ func threadStatus(ctx context.Context, s *Service, meta *types.MessageContext) s
 		return question.StatusUnavailable
 	}
 
-	enabled, err := s.userPreferences.ThreadRepliesEnabled(ctx, meta.UserID)
+	prefs, err := s.userPreferences.Preferences(ctx, meta.UserID)
 	if err != nil {
-		logThreadReplyPreferenceLookupFailure(s, meta, err)
+		logUserPreferenceLookupFailure(s, meta, err)
 
 		return question.StatusUnavailable
 	}
+
+	enabled := prefs.ThreadRepliesEnabled
 
 	// 상태 응답 자체도 저장된 outbound 정책을 따르도록 같은 조회 결과를 재사용한다.
 	meta.ThreadRepliesEnabled = enabled

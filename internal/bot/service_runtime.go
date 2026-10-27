@@ -126,13 +126,7 @@ func (s *Service) handleIncomingCommand(ctx context.Context, msg *types.Incoming
 		return
 	}
 
-	if shouldLoadThreadReplyPreference(parsed) {
-		loadThreadReplyPreference(ctx, s, meta)
-	}
-
-	if shouldLoadPersonaPreference(parsed) {
-		loadPersonaPreference(ctx, s, meta)
-	}
+	loadUserPreferences(ctx, s, meta, shouldLoadThreadReplyPreference(parsed), shouldLoadPersonaPreference(parsed))
 
 	if parsed.Accepted && parsed.Kind.IsQuestion() && strings.TrimSpace(parsed.Prompt) != "" &&
 		resumeQuestionPreparationNotice(ctx, s, meta, parsed.Prompt, parsed.Kind) {

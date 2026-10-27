@@ -112,7 +112,7 @@ type stubUserPreferences struct {
 	threadReplies    bool
 	threadRepliesSet bool
 	threadRepliesErr error
-	threadReplyReads int
+	preferenceReads  int
 	threadReadStart  chan struct{}
 	threadReadBlock  chan struct{}
 	setThreadCalls   int
@@ -120,7 +120,6 @@ type stubUserPreferences struct {
 	setThreadErr     error
 	personaID        string
 	personaErr       error
-	personaReads     int
 	setPersonaCalls  int
 	setPersonaArgs   []string
 	setPersonaErr    error
@@ -148,6 +147,7 @@ bot:
     changed: "persona_changed current={Current}"
     unknown: "persona_unknown choices={Choices}"
     change_failed: "persona_change_failed"
+    status_failed: "persona_status_failed"
   convert:
     usage: "convert_usage"
   hangang:

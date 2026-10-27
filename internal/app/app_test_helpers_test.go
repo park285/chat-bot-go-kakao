@@ -54,6 +54,7 @@ bot:
     changed: "persona_changed {Current}"
     unknown: "persona_unknown {Choices}"
     change_failed: "persona_change_failed"
+    status_failed: "persona_status_failed"
   convert:
     usage: "convert_usage"
   image:

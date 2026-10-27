@@ -21,6 +21,7 @@ var requiredBotMessageKeys = []string{
 	"bot.persona.changed",
 	"bot.persona.unknown",
 	"bot.persona.change_failed",
+	"bot.persona.status_failed",
 	"bot.admin.usage",
 	"bot.reset.done",
 	"bot.hangang.error",

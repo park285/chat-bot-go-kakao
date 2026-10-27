@@ -18,28 +18,37 @@ func NewStore(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool}
 }
 
-func (s *Store) ThreadRepliesEnabled(ctx context.Context, userID string) (bool, error) {
+// Preferences는 사용자의 쓰레드 답장 설정과 persona 선택을 한 번의 SELECT로 읽는다. 행이 없거나 사용자 ID가
+// 비었으면 기본값(쓰레드 답장 켜짐, 기본 persona)을 돌려준다.
+type Preferences struct {
+	ThreadRepliesEnabled bool
+	PersonaID            string
+}
+
+var defaultPreferences = Preferences{ThreadRepliesEnabled: true}
+
+func (s *Store) Preferences(ctx context.Context, userID string) (Preferences, error) {
 	if s == nil || s.pool == nil {
-		return true, nil
+		return defaultPreferences, nil
 	}
 
 	userID = strings.TrimSpace(userID)
 	if userID == "" {
-		return true, nil
+		return defaultPreferences, nil
 	}
 
-	var enabled bool
+	var prefs Preferences
 
-	err := s.pool.QueryRow(ctx, queryGetThreadReplies, userID).Scan(&enabled)
+	err := s.pool.QueryRow(ctx, queryGetPreferences, userID).Scan(&prefs.ThreadRepliesEnabled, &prefs.PersonaID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return true, nil
+		return defaultPreferences, nil
 	}
 
 	if err != nil {
-		return true, fmt.Errorf("query thread reply preference: %w", err)
+		return defaultPreferences, fmt.Errorf("query user preferences: %w", err)
 	}
 
-	return enabled, nil
+	return prefs, nil
 }
 
 func (s *Store) SetThreadRepliesEnabled(ctx context.Context, userID string, enabled bool) error {
@@ -57,30 +66,6 @@ func (s *Store) SetThreadRepliesEnabled(ctx context.Context, userID string, enab
 	}
 
 	return nil
-}
-
-func (s *Store) PersonaID(ctx context.Context, userID string) (string, error) {
-	if s == nil || s.pool == nil {
-		return "", nil
-	}
-
-	userID = strings.TrimSpace(userID)
-	if userID == "" {
-		return "", nil
-	}
-
-	var personaID string
-
-	err := s.pool.QueryRow(ctx, queryGetPersonaID, userID).Scan(&personaID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-
-	if err != nil {
-		return "", fmt.Errorf("query persona preference: %w", err)
-	}
-
-	return personaID, nil
 }
 
 func (s *Store) SetPersonaID(ctx context.Context, userID, personaID string) error {

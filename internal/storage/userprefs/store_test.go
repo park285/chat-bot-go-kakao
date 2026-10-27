@@ -1,13 +1,28 @@
 package userprefs
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
+
+func threadRepliesOf(ctx context.Context, store *Store, userID string) (bool, error) {
+	prefs, err := store.Preferences(ctx, userID)
+
+	return prefs.ThreadRepliesEnabled, err
+}
+
+func personaIDOf(ctx context.Context, store *Store, userID string) (string, error) {
+	prefs, err := store.Preferences(ctx, userID)
+
+	return prefs.PersonaID, err
+}
 
 func TestThreadRepliesEnabledDefaultsTrueWithoutStore(t *testing.T) {
 	t.Parallel()
 
 	var store *Store
 
-	enabled, err := store.ThreadRepliesEnabled(t.Context(), "user-1")
+	enabled, err := threadRepliesOf(t.Context(), store, "user-1")
 	if err != nil || !enabled {
 		t.Fatalf("ThreadRepliesEnabled() = %v, %v; want true, nil", enabled, err)
 	}
@@ -18,7 +33,7 @@ func TestReadMethodsReturnDefaultsForBlankUser(t *testing.T) {
 
 	store := NewStore(nil)
 
-	enabled, err := store.ThreadRepliesEnabled(t.Context(), " \t ")
+	enabled, err := threadRepliesOf(t.Context(), store, " \t ")
 	if err != nil || !enabled {
 		t.Fatalf("ThreadRepliesEnabled(blank) = %v, %v; want true, nil", enabled, err)
 	}
@@ -51,7 +66,7 @@ func TestPersonaIDFailsOpenWithoutUsableStore(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			personaID, err := tc.store.PersonaID(t.Context(), tc.userID)
+			personaID, err := personaIDOf(t.Context(), tc.store, tc.userID)
 			if err != nil {
 				t.Fatalf("PersonaID() error = %v, want nil", err)
 			}

@@ -57,9 +57,7 @@ func (s *Service) handleLongTextFailure(ctx context.Context, meta *types.Message
 		}
 	}
 
-	if shouldLoadThreadReplyPreference(parsed) {
-		loadThreadReplyPreference(ctx, s, meta)
-	}
+	loadUserPreferences(ctx, s, meta, shouldLoadThreadReplyPreference(parsed), false)
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.long_text_unavailable"), types.ReplyPolicy{
 		RequestPhase: "long-text-error", FailureLog: "send_long_text_error_failed",

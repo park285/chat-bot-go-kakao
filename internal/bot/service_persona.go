@@ -11,43 +11,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-func loadPersonaPreference(ctx context.Context, s *Service, meta *types.MessageContext) {
-	if meta == nil {
-		return
-	}
-
-	if s == nil || s.userPreferences == nil {
-		return
-	}
-
-	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.LookupTimeout)
-	defer cancel()
-
-	personaID, err := s.userPreferences.PersonaID(lookupCtx, meta.UserID)
-	if err != nil {
-		logPersonaPreferenceLookupFailure(s, meta, err)
-
-		return
-	}
-
-	meta.PersonaID = personaID
-	meta.PersonaKnown = true
-}
-
-func logPersonaPreferenceLookupFailure(s *Service, meta *types.MessageContext, err error) {
-	if s == nil || s.logger == nil || err == nil {
-		return
-	}
-
-	roomID := ""
-
-	if meta != nil {
-		roomID = meta.RoomID
-	}
-
-	s.logger.Warn("persona_preference_lookup_failed", slog.String("room", roomID), slog.Any("error", err))
-}
-
 func handlePersonaStatus(ctx context.Context, s *Service, meta *types.MessageContext) {
 	if s == nil {
 		return
@@ -60,18 +23,21 @@ func handlePersonaStatus(ctx context.Context, s *Service, meta *types.MessageCon
 	}
 
 	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.LookupTimeout)
-	personaID, err := s.userPreferences.PersonaID(lookupCtx, meta.UserID)
+	prefs, err := s.userPreferences.Preferences(lookupCtx, meta.UserID)
 
 	cancel()
 
 	if err != nil {
-		logPersonaPreferenceLookupFailure(s, meta, err)
+		// 조회 실패를 기본 persona로 표시하면 사용자에게 틀린 현재 상태를 보여 주므로 실패 안내만 보낸다.
+		logUserPreferenceLookupFailure(s, meta, err)
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.status_failed"), types.ReplyPolicy{FailureLog: "send_persona_status_failure_message_failed"})
 
-		personaID = persona.DefaultID
-	} else {
-		meta.PersonaID = personaID
-		meta.PersonaKnown = true
+		return
 	}
+
+	personaID := prefs.PersonaID
+	meta.PersonaID = personaID
+	meta.PersonaKnown = true
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.status",
 		messageprovider.P("Current", persona.DisplayName(personaID)),

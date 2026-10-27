@@ -36,7 +36,7 @@ func TestPersonaIDRoundTripIntegration(t *testing.T) {
 	store, _ := newPersonaTestStore(t)
 	ctx := t.Context()
 
-	initial, initialErr := store.PersonaID(ctx, "user-1")
+	initial, initialErr := personaIDOf(ctx, store, "user-1")
 	if initialErr != nil || initial != "" {
 		t.Fatalf("PersonaID(unset) = %q, %v; want %q, nil", initial, initialErr, "")
 	}
@@ -58,7 +58,7 @@ func TestPersonaIDRoundTripIntegration(t *testing.T) {
 				t.Fatalf("SetPersonaID(%q) error = %v", tc.write, setErr)
 			}
 
-			got, getErr := store.PersonaID(ctx, "user-1")
+			got, getErr := personaIDOf(ctx, store, "user-1")
 			if getErr != nil {
 				t.Fatalf("PersonaID() error = %v", getErr)
 			}
@@ -82,7 +82,7 @@ func TestPersonaAndThreadPreferencesDoNotOverwriteEachOtherIntegration(t *testin
 		t.Fatalf("SetPersonaID() error = %v", setErr)
 	}
 
-	enabled, enabledErr := store.ThreadRepliesEnabled(ctx, "user-1")
+	enabled, enabledErr := threadRepliesOf(ctx, store, "user-1")
 	if enabledErr != nil || enabled {
 		t.Fatalf("ThreadRepliesEnabled() = %v, %v; want false, nil", enabled, enabledErr)
 	}
@@ -91,7 +91,7 @@ func TestPersonaAndThreadPreferencesDoNotOverwriteEachOtherIntegration(t *testin
 		t.Fatalf("SetThreadRepliesEnabled() error = %v", setErr)
 	}
 
-	persona, personaErr := store.PersonaID(ctx, "user-1")
+	persona, personaErr := personaIDOf(ctx, store, "user-1")
 	if personaErr != nil || persona != "miku" {
 		t.Fatalf("PersonaID() = %q, %v; want %q, nil", persona, personaErr, "miku")
 	}
@@ -101,7 +101,7 @@ func TestPersonaAccessorsRejectBlankUserIntegration(t *testing.T) {
 	store, _ := newPersonaTestStore(t)
 	ctx := t.Context()
 
-	persona, personaErr := store.PersonaID(ctx, " \t ")
+	persona, personaErr := personaIDOf(ctx, store, " \t ")
 	if personaErr != nil || persona != "" {
 		t.Fatalf("PersonaID(blank) = %q, %v; want %q, nil", persona, personaErr, "")
 	}

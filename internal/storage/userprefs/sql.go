@@ -10,8 +10,7 @@ import (
 var queryFS embed.FS
 
 var (
-	queryGetThreadReplies = sqlutil.MustQuery(queryFS, "queries/get_thread_replies_enabled.sql")
+	queryGetPreferences   = sqlutil.MustQuery(queryFS, "queries/get_preferences.sql")
 	querySetThreadReplies = sqlutil.MustQuery(queryFS, "queries/set_thread_replies_enabled.sql")
-	queryGetPersonaID     = sqlutil.MustQuery(queryFS, "queries/get_persona_id.sql")
 	querySetPersonaID     = sqlutil.MustQuery(queryFS, "queries/set_persona_id.sql")
 )

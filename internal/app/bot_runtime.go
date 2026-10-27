@@ -28,6 +28,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/userprefs"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
@@ -40,9 +41,8 @@ type builtBotRuntime struct {
 }
 
 type botMemoryContextContract interface {
-	ThreadRepliesEnabled(ctx context.Context, userID string) (bool, error)
+	Preferences(ctx context.Context, userID string) (userprefs.Preferences, error)
 	SetThreadRepliesEnabled(ctx context.Context, userID string, enabled bool) error
-	PersonaID(ctx context.Context, userID string) (string, error)
 	SetPersonaID(ctx context.Context, userID, personaID string) error
 }
 

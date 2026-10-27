@@ -2,11 +2,15 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/userprefs"
 )
 
-func (s *stubUserPreferences) ThreadRepliesEnabled(ctx context.Context, _ string) (bool, error) {
-	s.threadReplyReads++
+// Preferences는 운영 저장소처럼 한 번의 조회로 두 설정을 함께 돌려준다. 어느 쪽 오류든 조회 전체 실패다.
+func (s *stubUserPreferences) Preferences(ctx context.Context, _ string) (userprefs.Preferences, error) {
+	s.preferenceReads++
 
 	if s.threadReadStart != nil {
 		select {
@@ -19,15 +23,20 @@ func (s *stubUserPreferences) ThreadRepliesEnabled(ctx context.Context, _ string
 		select {
 		case <-s.threadReadBlock:
 		case <-ctx.Done():
-			return true, fmt.Errorf("wait for thread preference release: %w", ctx.Err())
+			return userprefs.Preferences{ThreadRepliesEnabled: true}, fmt.Errorf("wait for preference release: %w", ctx.Err())
 		}
 	}
 
-	if !s.threadRepliesSet && s.threadRepliesErr == nil {
-		return true, nil
+	if err := errors.Join(s.threadRepliesErr, s.personaErr); err != nil {
+		return userprefs.Preferences{ThreadRepliesEnabled: true}, err
 	}
 
-	return s.threadReplies, s.threadRepliesErr
+	prefs := userprefs.Preferences{ThreadRepliesEnabled: true, PersonaID: s.personaID}
+	if s.threadRepliesSet {
+		prefs.ThreadRepliesEnabled = s.threadReplies
+	}
+
+	return prefs, nil
 }
 
 func (s *stubUserPreferences) SetThreadRepliesEnabled(_ context.Context, _ string, enabled bool) error {
@@ -36,12 +45,6 @@ func (s *stubUserPreferences) SetThreadRepliesEnabled(_ context.Context, _ strin
 	s.setThreadReplies = enabled
 
 	return s.setThreadErr
-}
-
-func (s *stubUserPreferences) PersonaID(_ context.Context, _ string) (string, error) {
-	s.personaReads++
-
-	return s.personaID, s.personaErr
 }
 
 func (s *stubUserPreferences) SetPersonaID(_ context.Context, _, personaID string) error {

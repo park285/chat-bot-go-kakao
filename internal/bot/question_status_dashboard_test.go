@@ -212,7 +212,7 @@ func TestThreadPreferenceFailurePreservesInboundRouteAndStatusIsUnavailable(t *t
 	}
 	meta := &types.MessageContext{ThreadID: captureTestThreadID, ThreadScope: 2, UserID: captureTestUserID}
 
-	loadThreadReplyPreference(t.Context(), svc, meta)
+	loadUserPreferences(t.Context(), svc, meta, true, true)
 
 	threadID, scope := meta.OutboundThread()
 
@@ -235,8 +235,8 @@ func TestAskUsageLoadsOffPreferenceAndRoutesToRoot(t *testing.T) {
 		ThreadID: captureTestThreadID, ThreadScope: 2,
 	})
 
-	if preferences.threadReplyReads != 1 {
-		t.Fatalf("thread preference reads = %d, want 1", preferences.threadReplyReads)
+	if preferences.preferenceReads != 1 {
+		t.Fatalf("thread preference reads = %d, want 1", preferences.preferenceReads)
 	}
 
 	if len(replier.commands) != 1 {
@@ -323,8 +323,8 @@ func TestIgnoredAndObservationOnlyMessagesSkipThreadPreferenceRead(t *testing.T)
 				t.Fatal("ignored input blocked on thread preference read")
 			}
 
-			if preferences.threadReplyReads != 0 {
-				t.Fatalf("thread preference reads = %d, want 0", preferences.threadReplyReads)
+			if preferences.preferenceReads != 0 {
+				t.Fatalf("thread preference reads = %d, want 0", preferences.preferenceReads)
 			}
 		})
 	}
@@ -362,8 +362,8 @@ func TestAcceptedOutboundCommandLoadsThreadPreference(t *testing.T) {
 		t.Fatal("accepted command did not resume after preference read")
 	}
 
-	if preferences.threadReplyReads != 1 {
-		t.Fatalf("thread preference reads = %d, want 1", preferences.threadReplyReads)
+	if preferences.preferenceReads != 1 {
+		t.Fatalf("thread preference reads = %d, want 1", preferences.preferenceReads)
 	}
 }
 
