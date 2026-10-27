@@ -244,7 +244,9 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	replyStageStarted := new(atomic.Bool)
 
 	ctx = question.WithReplyStageObserver(ctx, replyStageStarted)
+
 	sideEffectStarted := new(atomic.Bool)
+
 	ctx = withCommandSideEffectObserver(ctx, sideEffectStarted)
 
 	var finalizeOnce sync.Once

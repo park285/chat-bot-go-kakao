@@ -29,7 +29,7 @@ type RateLimiter struct {
 	window  time.Duration
 }
 
-// NewRateLimiter는 identity별 fixed-window 한도를 만든다. limit이나 window가 0 이하면 한도가 없다(nil).
+// NewRateLimiter는 identity별 fixed-window 한도를 만든다. 한도(limit)나 기간(window)이 0 이하면 한도가 없다(nil).
 func NewRateLimiter(limit int, window time.Duration, opts httputil.FixedWindowOptions) *RateLimiter {
 	limiter := httputil.NewFixedWindowRateLimiter(limit, window, opts)
 	if limiter == nil {
@@ -149,6 +149,7 @@ func (a *Authorizer) Wrap(minimum Role, next http.Handler) http.Handler {
 func (a *Authorizer) writeDenied(w http.ResponseWriter, status int) {
 	if status == http.StatusTooManyRequests {
 		var limiter *RateLimiter
+
 		if a != nil {
 			limiter = a.limiter
 		}

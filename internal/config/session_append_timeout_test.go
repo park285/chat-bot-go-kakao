@@ -19,6 +19,7 @@ func TestSessionAppendTimeoutDefaultsAndRejectsNonPositive(t *testing.T) {
 	}
 
 	invalid := newValidConfig()
+
 	invalid.Session.AppendTimeout = 0
 
 	if err := invalid.ValidateBot(); err == nil || !strings.Contains(err.Error(), "SESSION_APPEND_TIMEOUT must be > 0") {

@@ -206,18 +206,8 @@ func TestHTTPSessionTargetsReadWithoutLocksAndRejectBusyResetWithConflict(t *tes
 		t.Fatalf("acquire ask lock: ok=%v err=%v", ok, err)
 	}
 
-	t.Cleanup(func() { _ = handle.Release(context.Background()) })
-
 	serve := func(method, path, body string) *httptest.ResponseRecorder {
-		req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
-		req.Header.Set(admin.HeaderAdminToken, "token")
-		req.Header.Set(admin.HeaderAdminUserID, testOperatorID)
-		req.Header.Set("Content-Type", "application/json")
-
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
-
-		return rec
+		return serveOperatorAdminRequest(t, handler, method, path, body)
 	}
 
 	if rec := serve(http.MethodGet, "/admin/sessions?roomId=room&threadId=thread&userId=alice", ""); rec.Code != http.StatusOK {
@@ -234,7 +224,7 @@ func TestHTTPSessionTargetsReadWithoutLocksAndRejectBusyResetWithConflict(t *tes
 	}
 
 	// 관리 조회가 잠금을 잡지 않으므로 조회 직후에도 같은 사용자의 ask 잠금을 다시 얻을 수 있다.
-	if err := handle.Release(t.Context()); err != nil {
+	if err = handle.Release(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -247,7 +237,23 @@ func TestHTTPSessionTargetsReadWithoutLocksAndRejectBusyResetWithConflict(t *tes
 		t.Fatalf("ask lock after admin read: ok=%v err=%v", ok, err)
 	}
 
-	_ = again.Release(t.Context())
+	if err = again.Release(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func serveOperatorAdminRequest(t *testing.T, handler http.Handler, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
+	req.Header.Set(admin.HeaderAdminToken, "token")
+	req.Header.Set(admin.HeaderAdminUserID, testOperatorID)
+	req.Header.Set("Content-Type", "application/json")
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	return rec
 }
 
 type sessionTargetDrawOperations struct {

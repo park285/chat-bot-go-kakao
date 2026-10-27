@@ -12,7 +12,6 @@ import (
 
 	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -252,7 +251,9 @@ func TestStockCommandInboxOutcomeAfterImageSendStarts(t *testing.T) {
 			})
 
 			service.inlineCommandJobs = false
+
 			queue := &timeoutContractQueue{jobs: make(chan workerpool.JobSpec, 1)}
+
 			service.commandPool = queue
 
 			item := webhookinbox.Item{

@@ -36,6 +36,7 @@ func handlePersonaStatus(ctx context.Context, s *Service, meta *types.MessageCon
 	}
 
 	personaID := prefs.PersonaID
+
 	meta.PersonaID = personaID
 	meta.PersonaKnown = true
 

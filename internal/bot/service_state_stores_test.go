@@ -116,7 +116,7 @@ func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
 }
 
 // bubbleObservedStore와 bubbleDrawStateStore는 synctest bubble 안의 잠금 수명 테스트용 빈 저장소다.
-// miniredis의 네트워크 goroutine은 durable block이 아니어서 bubble 안에서 synctest.Wait를 끝내지 못한다.
+// 테스트용 miniredis의 네트워크 goroutine은 durable block이 아니어서 bubble 안에서 synctest.Wait를 끝내지 못한다.
 type bubbleObservedStore struct{}
 
 func (bubbleObservedStore) StoreSources(context.Context, *types.MessageContext, []media.ImageSource) error {
@@ -134,7 +134,7 @@ func (bubbleDrawStateStore) Store(context.Context, *draw.ImageState, *types.Mess
 }
 
 func (bubbleDrawStateStore) Get(context.Context, *types.MessageContext) (*draw.ImageState, bool, error) {
-	return nil, false, nil
+	return nil, false, nil //nolint:nilnil // DrawStateStore 계약: bool=false가 미존재를 뜻한다.
 }
 
 func applyBubbleStateStores(opts *Options) {

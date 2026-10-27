@@ -62,7 +62,7 @@ type StatusResponse struct {
 }
 
 // ErrSessionTargetBusy는 SessionManager.Reset이 대상 잠금 점유로 아무것도 바꾸지 않고 거절했음을 뜻한다.
-// handler는 이를 409로 내며, 소비자는 실행하지 않았다고 확정된 거절로 다룬다.
+// HTTP handler는 이를 409로 내며, 소비자는 실행하지 않았다고 확정된 거절로 다룬다.
 var ErrSessionTargetBusy = errors.New("session target busy")
 
 type SessionManager interface {

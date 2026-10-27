@@ -34,6 +34,8 @@ type observerImageRetryState struct {
 }
 
 func newFailOnceObservedImageStore(t *testing.T) *failOnceObservedImageStore {
+	t.Helper()
+
 	return &failOnceObservedImageStore{delegate: newTestObservedStore(t)}
 }
 

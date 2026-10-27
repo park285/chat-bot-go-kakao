@@ -22,6 +22,7 @@ func newAdminStatusTestApp(t *testing.T, irisReady *httptest.Server, readyTimeou
 	t.Cleanup(valkeyEnv.cleanup)
 
 	cfg := adminRoutesTestConfig()
+
 	cfg.ReadyTimeout = readyTimeout
 
 	app := &App{
@@ -82,6 +83,7 @@ func TestAdminStatusAnswersDegradedWithinReadyTimeout(t *testing.T) {
 
 		w.WriteHeader(http.StatusOK)
 	}))
+
 	defer irisReady.Close()
 	defer close(release)
 

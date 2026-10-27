@@ -124,6 +124,7 @@ func (t *ValkeyTracker) escalate(ctx context.Context, key, vioKey string) (Resul
 // execMulti는 commands를 MULTI/EXEC로 보내고 EXEC 결과 배열을 돌려준다.
 func (t *ValkeyTracker) execMulti(ctx context.Context, commands ...valkey.Completed) ([]valkey.ValkeyMessage, error) {
 	batch := make([]valkey.Completed, 0, len(commands)+2)
+
 	batch = append(batch, t.client.B().Multi().Build())
 	batch = append(batch, commands...)
 	batch = append(batch, t.client.B().Exec().Build())

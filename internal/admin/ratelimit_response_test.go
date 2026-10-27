@@ -24,7 +24,10 @@ func TestRateLimitedAdminRequestReturnsJSONWithRetryAfter(t *testing.T) {
 	first.Header.Set(HeaderAdminToken, "secret")
 	first.Header.Set(HeaderAdminUserID, testAdminID)
 
-	if rec := httptest.NewRecorder(); func() int { handler.ServeHTTP(rec, first); return rec.Code }() != http.StatusOK {
+	firstRec := httptest.NewRecorder()
+	handler.ServeHTTP(firstRec, first)
+
+	if firstRec.Code != http.StatusOK {
 		t.Fatal("first request was not allowed")
 	}
 
@@ -43,6 +46,8 @@ func TestRateLimitedAdminRequestReturnsJSONWithRetryAfter(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/status", http.NoBody)
 			req.Header.Set(HeaderAdminToken, "secret")
 			req.Header.Set(HeaderAdminUserID, testAdminID)
@@ -57,6 +62,7 @@ func TestRateLimitedAdminRequestReturnsJSONWithRetryAfter(t *testing.T) {
 			}
 
 			var body map[string]string
+
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 				t.Fatalf("429 body is not JSON: %v (%q)", err, rec.Body.String())
 			}

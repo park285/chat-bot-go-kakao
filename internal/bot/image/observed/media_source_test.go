@@ -76,6 +76,7 @@ func assertCapabilitySourceRecord(t *testing.T, server *miniredis.Miniredis, met
 	}
 
 	var record Record
+
 	if err := jsonv2.Unmarshal([]byte(raw), &record); err != nil {
 		t.Fatalf("Unmarshal(record) error = %v", err)
 	}

@@ -71,7 +71,7 @@ func TestRuntimeClaimsWhileMaintenanceCleanerBlocks(t *testing.T) {
 		t.Fatal("claim loop stalled behind blocked maintenance cleaner")
 	}
 
-	closeCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	closeCtx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 
 	if err := runtime.CloseContext(closeCtx); err != nil {

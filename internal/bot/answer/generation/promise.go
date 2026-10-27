@@ -59,7 +59,7 @@ func extractAnswerBody(raw string) string {
 	return trimmed
 }
 
-// CorrectPromiseOnly는 미래 약속뿐인 답변에 교정 지시를 덧붙여 생성을 한 번 더 호출한다. web search·영상 요청은
+// CorrectPromiseOnly는 미래 약속뿐인 답변에 교정 지시를 덧붙여 생성을 한 번 더 호출한다. 웹 검색·영상 요청은
 // 교정하지 않는다. 교정에 성공하면 두 호출의 사용량을 합산한 결과와 마지막으로 보낸 요청을 돌려준다.
 func (e Engine) CorrectPromiseOnly(
 	ctx context.Context,
