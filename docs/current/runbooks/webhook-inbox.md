@@ -8,7 +8,10 @@ Execution lane, persisted partition encoding, paid-work admission, timeout, draw
 
 The runtime uses shared-go `pgstore` for all common inbox writes: admission, claims, transitions,
 recovery, and terminal pruning. Bot-owned bounded recovery keeps the inbox candidate locks and
-reconciles `draw_operations` and grouped quota refunds in the same transaction. It returns decisions
+calls the required `RecoveryReconciler` (`quota.InboxDrawReconciler`) in the same transaction: it locks the
+candidates' `draw_operations`, expires lease-expired draws through `quota.ExpireDraws` (the single owner of the
+draw expiry transition and grouped quota refunds), and returns pre-transition draw states. Inbox SQL only
+classifies with that evidence and skips candidates whose draw is locked elsewhere or still leased. It returns decisions
 with the exact inbox identity, attempt, claim-token, and lease snapshot to transaction-bound
 `ApplyInboxRecovery`, then updates bot metadata in at most five outcome groups. Any lost snapshot
 fence or missing metadata rolls back the inbox, draw, quota, and metadata changes together.

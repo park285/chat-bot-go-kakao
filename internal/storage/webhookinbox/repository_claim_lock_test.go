@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 )
 
 func TestRepositoryClaimSkipsLockedHeadWithoutOvertaking(t *testing.T) {
@@ -107,7 +109,7 @@ func TestRepositoryCanceledTransitionRollsBackAndReusesConnection(t *testing.T) 
 
 	t.Cleanup(pool.Close)
 
-	repo, err := NewRepository(pool, testInboxPolicy)
+	repo, err := NewRepository(pool, testInboxPolicy, quota.InboxDrawReconciler{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -105,8 +105,8 @@ func (e *Enforcer) ReserveDraw(ctx context.Context, meta *types.MessageContext, 
 }
 
 func replayDrawReservation(ctx context.Context, tx pgx.Tx, meta *types.MessageContext, date time.Time, lease time.Duration, op *DrawOperation) (bool, error) {
-	if err := reconcileDraw(ctx, tx, op.MessageID); err != nil {
-		return false, err
+	if _, err := ExpireDraws(ctx, tx, []string{op.MessageID}); err != nil {
+		return false, fmt.Errorf("reconcile expired draw: %w", err)
 	}
 
 	var (
@@ -156,14 +156,6 @@ func (e *Enforcer) reserveDrawUsage(ctx context.Context, tx pgx.Tx, userID strin
 	op.Remaining = e.limit - reserved.Used
 	if _, err := tx.Exec(ctx, querySetDrawRemaining, op.MessageID, op.Remaining); err != nil {
 		return fmt.Errorf("save draw reservation: %w", err)
-	}
-
-	return nil
-}
-
-func reconcileDraw(ctx context.Context, tx pgx.Tx, messageID string) error {
-	if _, err := tx.Exec(ctx, queryReconcileDraw, messageID); err != nil {
-		return fmt.Errorf("reconcile expired draw: %w", err)
 	}
 
 	return nil

@@ -10,6 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
@@ -50,7 +51,7 @@ func buildWebhookInboxRuntime(
 
 	repository, err := webhookinbox.NewRepository(pool, webhookinbox.InboxPolicy{
 		Lease: runtimeConfig.ProcessingLease, TerminalRetention: runtimeConfig.TerminalRetention,
-	}, repositoryOptions...)
+	}, quota.InboxDrawReconciler{}, repositoryOptions...)
 	if err != nil {
 		return nil, fmt.Errorf("create durable webhook inbox repository: %w", err)
 	}

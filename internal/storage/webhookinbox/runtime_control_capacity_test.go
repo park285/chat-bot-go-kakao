@@ -11,6 +11,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
@@ -27,7 +28,7 @@ func TestRuntimeFinalizerUsesReserveWithoutReplayingUnknownOutcome(t *testing.T)
 	cfg.TerminalRetention = 8 * 24 * time.Hour
 	cfg.MaxQueueAge = 5 * time.Second
 
-	repo, err := NewRepository(pool, InboxPolicy{Lease: cfg.ProcessingLease, TerminalRetention: cfg.TerminalRetention})
+	repo, err := NewRepository(pool, InboxPolicy{Lease: cfg.ProcessingLease, TerminalRetention: cfg.TerminalRetention}, quota.InboxDrawReconciler{})
 	if err != nil {
 		t.Fatal(err)
 	}

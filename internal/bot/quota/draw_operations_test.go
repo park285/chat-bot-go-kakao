@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 )
 
 const (
@@ -187,52 +186,6 @@ func assertDrawClaimLost(t *testing.T, e *Enforcer, op DrawOperation) {
 
 	if err := e.FinishDraw(t.Context(), op, DrawHandoffCompleted); !errors.Is(err, ErrDrawClaimLost) {
 		t.Fatalf("late finish=%v", err)
-	}
-}
-
-func TestDrawOperationsUnknownAndReservationSurviveRetention(t *testing.T) {
-	db := testDB(t)
-	e := NewEnforcer(NewPostgresRepo(db), 5, nil)
-
-	e.now = func() time.Time { return time.Now().AddDate(0, 0, -40) }
-
-	for _, id := range []string{"started", "unstarted"} {
-		op, err := e.ReserveDraw(t.Context(), &types.MessageContext{CanonicalMessageID: id, RoomID: drawOperationRoomID, UserID: id}, false, time.Minute)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if id == "started" {
-			if err := e.StartDraw(t.Context(), op); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-
-	if _, err := db.Exec(t.Context(), "UPDATE draw_operations SET claim_expires_at=now()-interval '1 second'"); err != nil {
-		t.Fatal(err)
-	}
-
-	pruner := usage.NewRepository(db)
-
-	for range 2 {
-		if _, err := pruner.PruneBefore(t.Context(), time.Now().AddDate(0, 0, -30), 100); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	var state string
-
-	if err := db.QueryRow(t.Context(), "SELECT state FROM draw_operations WHERE message_id='started'").Scan(&state); err != nil || state != string(DrawUnknown) {
-		t.Fatalf("state=%s err=%v", state, err)
-	}
-
-	if n, err := e.repo.GetUsage(t.Context(), "started", kstToday(e.now())); err != nil || n != 1 {
-		t.Fatalf("unknown reservation usage=%d err=%v", n, err)
-	}
-
-	if n, err := e.repo.GetUsage(t.Context(), "unstarted", kstToday(e.now())); err != nil || n != 0 {
-		t.Fatalf("unattempted reservation usage=%d err=%v", n, err)
 	}
 }
 

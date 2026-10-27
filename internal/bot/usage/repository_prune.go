@@ -5,6 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 )
 
 func (r *Repository) PruneBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
@@ -30,10 +34,13 @@ func (r *Repository) PruneBefore(ctx context.Context, before time.Time, limit in
 
 		var matched int64
 
-		if target.query == queryReconcileExpiredDraws {
-			if err := r.db.QueryRow(ctx, target.query, target.boundary, limit).Scan(&matched); err != nil {
+		if target.expireDraws {
+			expired, err := r.expireDueDraws(ctx, limit)
+			if err != nil {
 				return deleted, fmt.Errorf("prune %s: %w", target.name, err)
 			}
+
+			matched = expired
 		} else {
 			result, err := r.db.Exec(ctx, target.query, target.boundary, limit)
 			if err != nil {
@@ -53,11 +60,14 @@ type pruneTarget struct {
 	name     string
 	query    string
 	boundary any
+	// expireDraws면 query 대신 quota.ExpireDueDraws 정본을 transaction으로 실행한다.
+	expireDraws bool
 }
 
 func pruneTargets(before time.Time) []pruneTarget {
 	return []pruneTarget{
-		{name: "expired draw claims", query: queryReconcileExpiredDraws, boundary: time.Now().UTC()},
+		// 만료 draw 전이와 환불은 quota.ExpireDueDraws 정본이 소유한다.
+		{name: "expired draw claims", expireDraws: true},
 		{name: "terminal draw operations", query: queryPruneDrawOperations, boundary: before.UTC()},
 		{name: "staged question replies", query: queryPruneRepliesBefore, boundary: before.UTC()},
 		{name: "session turn applications", query: queryPruneSessionTurnsBefore, boundary: before.UTC()},
@@ -83,4 +93,24 @@ func (r *Repository) nextPruneStart(count int) int {
 	r.pruneCursor = (start + 1) % count
 
 	return start
+}
+
+func (r *Repository) expireDueDraws(ctx context.Context, limit int) (_ int64, err error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("begin draw expiry: %w", err)
+	}
+
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
+
+	expired, err := quota.ExpireDueDraws(ctx, tx, limit)
+	if err != nil {
+		return 0, fmt.Errorf("expire due draws: %w", err)
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("commit draw expiry: %w", err)
+	}
+
+	return expired, nil
 }

@@ -36,9 +36,34 @@ func (e *recordingPruneExecutor) Exec(_ context.Context, sql string, _ ...any) (
 	return pgconn.NewCommandTag("DELETE 0"), nil
 }
 
+// Begin은 만료 draw 정리 transaction을 흉내 낸다. 잠근 draw가 없으므로 잠금 조회 하나만 기록된다.
 func (e *recordingPruneExecutor) Begin(context.Context) (pgx.Tx, error) {
-	return nil, errors.New("prune rotation fake does not open transactions")
+	return &recordingPruneTx{executor: e}, nil
 }
+
+type recordingPruneTx struct {
+	pgx.Tx
+
+	executor *recordingPruneExecutor
+}
+
+func (tx *recordingPruneTx) Query(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
+	tx.executor.queries = append(tx.executor.queries, sql)
+
+	return emptyPruneRows{}, nil
+}
+
+func (*recordingPruneTx) Commit(context.Context) error { return nil }
+
+func (*recordingPruneTx) Rollback(context.Context) error { return nil }
+
+type emptyPruneRows struct{ pgx.Rows }
+
+func (emptyPruneRows) Close()                                       {}
+func (emptyPruneRows) Err() error                                   { return nil }
+func (emptyPruneRows) Next() bool                                   { return false }
+func (emptyPruneRows) CommandTag() pgconn.CommandTag                { return pgconn.NewCommandTag("SELECT 0") }
+func (emptyPruneRows) FieldDescriptions() []pgconn.FieldDescription { return nil }
 
 func (e *recordingPruneExecutor) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
 	e.queries = append(e.queries, sql)
@@ -50,6 +75,10 @@ func TestPruneTargetsCoverEveryRetentionTable(t *testing.T) {
 	queries := make(map[string]struct{}, len(targets))
 
 	for _, target := range targets {
+		if target.expireDraws {
+			continue
+		}
+
 		if target.name == "" || target.query == "" || target.boundary == nil {
 			t.Fatalf("incomplete prune target: %+v", target)
 		}

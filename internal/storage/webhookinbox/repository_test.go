@@ -12,6 +12,7 @@ import (
 	"github.com/park285/iris-client-go/v4/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
@@ -482,7 +483,7 @@ func newTestRepositoryWithPolicy(t *testing.T, policy InboxPolicy, options ...Re
 
 	t.Cleanup(pool.Close)
 
-	repository, err := NewRepository(pool, policy, options...)
+	repository, err := NewRepository(pool, policy, quota.InboxDrawReconciler{}, options...)
 	if err != nil {
 		t.Fatal(err)
 	}

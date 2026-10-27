@@ -9,7 +9,21 @@ import (
 	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
 )
 
-// Inbox 잠금 뒤 draw 잠금을 얻은 후보만 같은 transaction에서 환불·종결한다.
+// RecoveryReconciler는 inbox 회수가 참조하는 draw 증거를 소유한다(internal/bot/quota.InboxDrawReconciler).
+// Inbox 저장소는 draw 상태 기계·환불 규칙을 모르고, 돌려받은 증거로만 manual_review/completed를 가른다.
+type RecoveryReconciler interface {
+	// ReconcileInboxDraws는 호출 transaction 안에서 messageIDs의 draw를 잠그고 lease가 지난 draw를 종결한다.
+	// states는 이번 회수에 쓸 draw의 만료 전이 전 상태이고, blocked는 다른 transaction이 잡았거나 lease가 살아 있어
+	// 이번 회수에서 그 inbox를 건드리지 않을 message_id다. 둘 다에 없는 message_id에는 draw가 없다.
+	ReconcileInboxDraws(ctx context.Context, tx pgx.Tx, messageIDs []string) (states map[string]string, blocked []string, err error)
+}
+
+type lockedInbox struct {
+	id        int64
+	messageID string
+}
+
+// Inbox 잠금 뒤 reconciler가 draw를 잠그고 만료 전이한 같은 transaction에서 inbox를 종결한다.
 // Draw가 잠겨 있거나 lease가 살아 있으면 다음 유지보수까지 원래 상태를 보존한다.
 func (r *Repository) reconcileInbox(ctx context.Context, stale bool, maxAttempts int, query string, args ...any) (RecoveryResult, error) {
 	var result RecoveryResult
@@ -20,18 +34,48 @@ func (r *Repository) reconcileInbox(ctx context.Context, stale bool, maxAttempts
 			return fmt.Errorf("lock inbox reconciliation candidates: %w", err)
 		}
 
-		ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		locked, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (lockedInbox, error) {
+			var item lockedInbox
+
+			return item, row.Scan(&item.id, &item.messageID)
+		})
 		if err != nil {
 			return fmt.Errorf("read inbox reconciliation candidates: %w", err)
 		}
 
-		if len(ids) == 0 {
+		if len(locked) == 0 {
 			return nil
 		}
 
-		rows, err = tx.Query(ctx, queryReconcileLockedInbox, r.coreOptions.Scope, ids, stale, maxAttempts)
+		ids := make([]int64, 0, len(locked))
+		messageIDs := make([]string, 0, len(locked))
+
+		for _, item := range locked {
+			ids = append(ids, item.id)
+			messageIDs = append(messageIDs, item.messageID)
+		}
+
+		states, blocked, err := r.reconciler.ReconcileInboxDraws(ctx, tx, messageIDs)
 		if err != nil {
 			return fmt.Errorf("reconcile inbox draw evidence: %w", err)
+		}
+
+		drawIDs := make([]string, 0, len(states))
+		drawStates := make([]string, 0, len(states))
+
+		for messageID, state := range states {
+			drawIDs = append(drawIDs, messageID)
+			drawStates = append(drawStates, state)
+		}
+
+		// nil slice는 SQL NULL이 되어 `<> ALL(NULL)`이 모든 후보를 거르므로 빈 배열로 보낸다.
+		if blocked == nil {
+			blocked = []string{}
+		}
+
+		rows, err = tx.Query(ctx, queryClassifyLockedInbox, r.coreOptions.Scope, ids, stale, maxAttempts, drawIDs, drawStates, blocked)
+		if err != nil {
+			return fmt.Errorf("classify locked inbox: %w", err)
 		}
 
 		decisions, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (pgstore.InboxRecoveryDecision, error) {

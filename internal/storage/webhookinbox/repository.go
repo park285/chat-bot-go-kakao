@@ -43,6 +43,7 @@ type OrderingPartitionKeyResolver func(*webhook.Message) string
 type Repository struct {
 	pool                        *pgxpool.Pool
 	coreOptions                 pgstore.Options
+	reconciler                  RecoveryReconciler
 	admissionRecorder           AdmissionRecorder
 	resolveOrderingPartitionKey OrderingPartitionKeyResolver
 }
@@ -71,12 +72,17 @@ type InboxPolicy struct {
 }
 
 // NewRepository는 저장소와 보존·lease 계약을 검증한다. DB 변경이나 worker 기동은 하지 않는다.
-func NewRepository(pool *pgxpool.Pool, policy InboxPolicy, options ...RepositoryOption) (*Repository, error) {
+// 회수 경로의 draw 증거 소유자인 reconciler는 필수다.
+func NewRepository(pool *pgxpool.Pool, policy InboxPolicy, reconciler RecoveryReconciler, options ...RepositoryOption) (*Repository, error) {
 	if policy.Lease <= 0 || policy.TerminalRetention <= 0 {
 		return nil, errors.New("webhook inbox policy requires positive lease and terminal retention")
 	}
 
-	repository := &Repository{pool: pool, coreOptions: pgstore.Options{
+	if reconciler == nil {
+		return nil, errors.New("webhook inbox recovery reconciler is required")
+	}
+
+	repository := &Repository{pool: pool, reconciler: reconciler, coreOptions: pgstore.Options{
 		Scope: "chatbotgo", InboxExplicitRecovery: true, DiscardInboxManualReviewPayload: true,
 		Lease:                      policy.Lease,
 		IrisAdmissionRetention:     iris.ReplyAdmissionRetention,

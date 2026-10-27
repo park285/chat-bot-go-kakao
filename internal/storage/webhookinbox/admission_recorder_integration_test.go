@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v4/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
@@ -43,7 +44,7 @@ func TestRepositoryAdmissionRecorderRollsBackWithWebhookRow(t *testing.T) {
 		return nil, errors.New("forced recorder failure")
 	})
 
-	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, webhookinbox.WithAdmissionRecorder(recorder))
+	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, quota.InboxDrawReconciler{}, webhookinbox.WithAdmissionRecorder(recorder))
 	if repositoryErr != nil {
 		t.Fatal(repositoryErr)
 	}
@@ -84,7 +85,7 @@ func TestRepositoryAdmissionRecorderRunsOnceAndReceivesDurableTimestamp(t *testi
 		return func() { afterCommitCalls++ }, nil
 	})
 
-	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, webhookinbox.WithAdmissionRecorder(recorder))
+	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, quota.InboxDrawReconciler{}, webhookinbox.WithAdmissionRecorder(recorder))
 	if repositoryErr != nil {
 		t.Fatal(repositoryErr)
 	}
@@ -163,7 +164,7 @@ func TestRepositoryPermanentFailureDeadLettersImmediately(t *testing.T) {
 
 	pool := newWebhookInboxTestPool(t)
 
-	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy)
+	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, quota.InboxDrawReconciler{})
 	if repositoryErr != nil {
 		t.Fatal(repositoryErr)
 	}

@@ -65,7 +65,7 @@ metadata(`chatbotgo-metadata`, 기본 max 8)와 quota(`chatbotgo-quota`, 기본 
 
 provider 진입 전에 `provider_started`를 확정합니다. 그 이후 timeout·shutdown·crash 또는 claim 회수로 결과가 불명확하면 `outcome_unknown`과 inbox `manual_review`로 보존하며, 자동 재생성·재전송·환불하지 않습니다. provider가 확정적으로 이미지를 만들지 못한 결과는 `failed`이지만 기존 provider 시도 과금은 유지합니다. provider 미진입을 영속 상태로 증명한 예약만 한 번 해제하고, 기존 inbox retry가 같은 canonical operation을 새 fence로 재예약할 수 있습니다.
 
-미해결 `outcome_unknown`은 자동 만료하지 않습니다. 확정 terminal operation도 `AI_USAGE_RETENTION_DAYS`가 지나고 같은 canonical inbox 행이 없어야 정리합니다. 결과 불명 상태를 임의로 삭제하거나 새 메시지로 재시도하면 별도 실행·과금이 될 수 있으므로 운영자가 증거를 확인해야 합니다.
+lease가 지난 `reserved`의 `released`(charged면 환불)와 `provider_started`의 `outcome_unknown` 전이는 `internal/bot/quota`의 `ExpireDraws` 하나가 소유하며, inbox 회수(`quota.InboxDrawReconciler` 주입), 주기 정리, 같은 메시지 재예약이 모두 이 정본을 같은 transaction에서 호출합니다. 미해결 `outcome_unknown`은 자동 만료하지 않습니다. 확정 terminal operation도 `AI_USAGE_RETENTION_DAYS`가 지나고 같은 canonical inbox 행이 없어야 정리합니다. 결과 불명 상태를 임의로 삭제하거나 새 메시지로 재시도하면 별도 실행·과금이 될 수 있으므로 운영자가 증거를 확인해야 합니다.
 
 새 binary는 `0045_draw_operations.sql` 적용을 요구합니다. 운영 migration·배포는 별도 승인 절차이며, 구 binary 혼합 실행이나 구형 in-memory 실행 경로로의 fallback을 제공하지 않습니다. Iris 결과는 canonical `handoff_completed`만 완료로 취급하고 `queued`와 구분합니다. 진단 오류 본문이나 과거 `sent`·`delivered` 같은 별칭은 완료·안전 재발급의 증거가 아닙니다.
 

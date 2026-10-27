@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
@@ -12,7 +13,7 @@ func TestPermanentFailureRowCannotBeClaimedAgain(t *testing.T) {
 
 	pool := newWebhookInboxTestPool(t)
 
-	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy)
+	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, quota.InboxDrawReconciler{})
 	if repositoryErr != nil {
 		t.Fatal(repositoryErr)
 	}
@@ -68,7 +69,7 @@ func TestOutcomeUnknownRequiresManualReviewWithoutRetry(t *testing.T) {
 
 	pool := newWebhookInboxTestPool(t)
 
-	repository, err := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy)
+	repository, err := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, quota.InboxDrawReconciler{})
 	if err != nil {
 		t.Fatal(err)
 	}
