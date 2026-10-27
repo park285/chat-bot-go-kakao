@@ -17,6 +17,7 @@ import (
 	"google.golang.org/genai"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
 const testSecondVideoURL = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
@@ -288,8 +289,8 @@ func (m *countModels) CountTokens(_ context.Context, model string, contents []*g
 func TestEstimateVideoDurationsCountsEachVideoAlone(t *testing.T) {
 	t.Parallel()
 
-	for _, provider := range []string{providerVertex, providerGemini} {
-		t.Run(provider, func(t *testing.T) {
+	for _, provider := range []analytics.Provider{providerVertex, providerGemini} {
+		t.Run(string(provider), func(t *testing.T) {
 			t.Parallel()
 
 			models := &countModels{tokens: map[string]int32{testVideoURL: 1900, testSecondVideoURL: 120000}}
@@ -409,7 +410,7 @@ func TestSupportsAgenticVideoFollowsProviderModelList(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		provider string
+		provider analytics.Provider
 		model    string
 		want     bool
 	}{
@@ -422,7 +423,7 @@ func TestSupportsAgenticVideoFollowsProviderModelList(t *testing.T) {
 		{provider: providerVertex, model: "gemini-4-argon-preview"},
 		{provider: providerVertex, want: true},
 	} {
-		t.Run(tc.provider+"/"+tc.model, func(t *testing.T) {
+		t.Run(string(tc.provider)+"/"+tc.model, func(t *testing.T) {
 			t.Parallel()
 
 			client := newClient(&stubModels{}, "gemini-3.8-flash")

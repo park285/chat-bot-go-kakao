@@ -11,6 +11,7 @@ import (
 	"google.golang.org/genai"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
@@ -291,7 +292,7 @@ func TestNativeVideoRequestsLowMediaResolutionOnVertexOnly(t *testing.T) {
 
 	for _, tc := range []struct {
 		name     string
-		provider string
+		provider analytics.Provider
 		video    bool
 		want     genai.MediaResolution
 	}{

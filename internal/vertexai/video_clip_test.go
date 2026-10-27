@@ -7,6 +7,7 @@ import (
 	"google.golang.org/genai"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
 // 구간은 길이 추정·사전 집계·생성의 영상 part에 같은 offset으로 실려야 집계와 실제 입력이 같다.
@@ -20,7 +21,7 @@ func TestVideoClipReachesEveryProviderOperation(t *testing.T) {
 		name     string
 		backend  genai.Backend
 		version  string
-		provider string
+		provider analytics.Provider
 	}{
 		{name: "vertex", backend: genai.BackendVertexAI, version: vertexAPIVersion, provider: providerVertex},
 		{name: "gemini api", backend: genai.BackendGeminiAPI, version: geminiAPIVersion, provider: providerGemini},

@@ -48,7 +48,7 @@ type Options struct {
 
 type Client struct {
 	recorder  analytics.Recorder
-	provider  string
+	provider  analytics.Provider
 	endpoint  string
 	apiKey    string
 	model     string
@@ -101,7 +101,7 @@ func NewClient(baseURL, apiKey, model string, opts *Options) (*Client, error) {
 		resolved.Logger = slog.New(slog.DiscardHandler)
 	}
 
-	provider := "anthropic_compatible"
+	provider := analytics.ProviderAnthropicCompatible
 
 	u, err := url.Parse(endpoint)
 	if err != nil {
@@ -110,9 +110,9 @@ func NewClient(baseURL, apiKey, model string, opts *Options) (*Client, error) {
 
 	switch u.Hostname() {
 	case "api.anthropic.com":
-		provider = "anthropic"
+		provider = analytics.ProviderAnthropic
 	case "api.deepseek.com":
-		provider = "deepseek"
+		provider = analytics.ProviderDeepSeek
 	}
 
 	return &Client{

@@ -13,6 +13,7 @@ import (
 	"google.golang.org/genai"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
@@ -23,7 +24,7 @@ const staticVideoTokensPerSecond = 100
 
 // agenticVideoModels는 공급자 문서가 agentic 영상 처리를 지원한다고 명시한 모델이다(2026-10-21 확인).
 // Gemini API 문서는 3.7 Flash를 목록에 넣지 않았다. 목록에 없는 모델은 static만 쓴다.
-var agenticVideoModels = map[string][]string{
+var agenticVideoModels = map[analytics.Provider][]string{
 	providerVertex: {"gemini-4-argon", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
 	providerGemini: {"gemini-4-argon", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
 }

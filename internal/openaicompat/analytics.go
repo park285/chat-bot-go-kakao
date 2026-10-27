@@ -9,12 +9,12 @@ import (
 )
 
 // analyticsProvider는 고정 endpoint provider별 청구 공급자 이름이다. 생성자가 두 provider만 허용한다.
-func (c *Client) analyticsProvider() string {
+func (c *Client) analyticsProvider() analytics.Provider {
 	if c.provider == providerDeepSeekChatCompletions {
-		return "deepseek"
+		return analytics.ProviderDeepSeek
 	}
 
-	return "openai"
+	return analytics.ProviderOpenAI
 }
 
 func observedUsage(usage ai.TokenUsage, reported bool) analytics.Usage {

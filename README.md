@@ -258,6 +258,8 @@ bash scripts/ci/manual-smokes.sh --help
 
 관리 API(`/admin/*`, `/ready/runtime`, `/admin/metrics`)는 인증·권한·한도 거절에 `{"status":"error","error":"<HTTP status text>"}` JSON 본문을 씁니다. `X-Admin-User-Id`별 한도(`ADMIN_RATE_LIMIT`/`ADMIN_RATE_WINDOW`, 기본 분당 60회)를 넘으면 429와 `Retry-After`(초, window 길이 올림)를 냅니다. `GET /admin/status`는 `/ready/runtime`과 같은 ready cache(`READY_CACHE_TTL`)와 `READY_TIMEOUT` 시간 예산을 써서, 의존성 하나가 멈춰도 예산 안에 degraded snapshot으로 응답합니다. `GET /admin/audit`는 쓰기 명령을 보내지 않고 보존 기간 밖 항목을 목록에서 거를 뿐이며, 만료 항목 정리는 감사 기록(`Append`) 뒤에만 하고 그 정리 실패는 기록 성공을 바꾸지 않습니다(`admin_audit_prune_failed` 경고).
 
+`GET /admin/analytics?window=24h|7d|30d`의 `groups[].provider`는 `internal/platform/analytics.Provider` 닫힌 집합 `openai`·`deepseek`·`vertex`·`gemini_api`·`anthropic`·`anthropic_compatible`이 정본입니다. webhook 요청 관측의 `chatbot`은 `operation=request`에만 쓰고 `requests`·`requestSeries`로만 집계하므로 `groups`에 나오지 않습니다. 집합 밖 이름이나 `chatbot`이 아닌 `request` 관측은 저장하지 않고 `recordingErrors`로 셉니다. 소비자(Iris Console)는 provider·model·operation의 형식(`[A-Za-z0-9._-]{1,128}`)만 검사합니다. 이름을 추가할 때는 이 집합·adapter·README를 함께 바꾸고, 제거할 때는 `admin_ai_observations` 30일 보존 범위에 그 이름의 행이 0건인지 먼저 확인합니다.
+
 ### Valkey 메모리 관측 (D11)
 
 기존 인증된 `/metrics`에 Valkey 숫자 관측을 함께 노출합니다. App이 소유한 sampler가 기존 `valkey.Client`로 시작 직후 비동기 1회, 이후 15초마다 `INFO memory stats errorstats`만 읽으며 각 조회 제한은 2초입니다. scrape는 숫자 캐시만 읽고 Valkey 조회·인증 변경·추가 exporter·포트·의존성을 만들지 않습니다. pinned `valkey-go v1.0.79`의 [`B().Info().Section(...).Build()`](https://github.com/valkey-io/valkey-go/blob/v1.0.79/internal/cmds/gen_server.go)와 `Do(...).ToString()`을 사용합니다.

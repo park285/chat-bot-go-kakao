@@ -398,7 +398,7 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 		return
 	}
 
-	runCtx = context.WithValue(runCtx, analyticsObservationKey{}, analytics.Start("chatbot", "webhook", "", "request"))
+	runCtx = context.WithValue(runCtx, analyticsObservationKey{}, analytics.Start(analytics.ProviderChatbot, "webhook", "", "request"))
 
 	message := item.Message
 

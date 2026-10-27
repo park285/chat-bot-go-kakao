@@ -33,10 +33,12 @@ func TestEstimatePreservesCacheAndReasoningSubsets(t *testing.T) {
 
 func TestEstimateArgonStandardTokens(t *testing.T) {
 	for _, tc := range []struct {
-		name, provider, region string
-		startedAt              time.Time
-		want                   int64
-		version                string
+		name      string
+		provider  Provider
+		region    string
+		startedAt time.Time
+		want      int64
+		version   string
 	}{
 		{"gemini api introductory", "gemini_api", "", time.Date(2026, time.November, 30, 23, 59, 59, 0, time.UTC), 2620000, "gemini-standard-2026-10-20"},
 		{"gemini api standard", "gemini_api", "", time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), 5240000, "gemini-standard-2026-12-01"},

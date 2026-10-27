@@ -9,7 +9,7 @@ import (
 // https://developers.openai.com/api/docs/models/gpt-image-2.5-flare
 // https://developers.openai.com/api/docs/guides/image-generation (2026-09-30 확인).
 func (observation Observation) estimateDirectImageCost() (*int64, bool, string) {
-	if observation.Provider != "openai" || observation.Region != "" || observation.StartedAt.Before(time.Date(2026, time.September, 30, 0, 0, 0, 0, time.UTC)) {
+	if observation.Provider != ProviderOpenAI || observation.Region != "" || observation.StartedAt.Before(time.Date(2026, time.September, 30, 0, 0, 0, 0, time.UTC)) {
 		return nil, false, "unpriced-image"
 	}
 

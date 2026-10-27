@@ -105,10 +105,12 @@ func seedOpenAIPricingObservations(t *testing.T, repo *Repository, now time.Time
 	t.Helper()
 
 	for _, tc := range []struct {
-		model, provider, operation string
-		usage                      Usage
-		search                     int64
-		historical                 bool
+		model      string
+		provider   Provider
+		operation  string
+		usage      Usage
+		search     int64
+		historical bool
 	}{
 		{testLunaModel, testOpenAIProvider, testGenerationOperation, Usage{Reported: true, Input: 1000, CachedInput: 200, CacheWrite: 300, Output: 100, ReasoningOutput: 70}, 0, true},
 		{testLunaModel, testOpenAIProvider, testGenerationOperation, Usage{Reported: true, Input: 272001, CachedInput: 200, Output: 100}, 2, true},

@@ -15,7 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
-const analyticsProvider = "anthropic"
+const analyticsProvider = analytics.ProviderAnthropic
 
 type messageService interface {
 	NewStreaming(context.Context, anthropic.MessageNewParams, ...option.RequestOption) *ssestream.Stream[anthropic.MessageStreamEventUnion]

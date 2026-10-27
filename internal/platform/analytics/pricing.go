@@ -71,7 +71,7 @@ func Estimate(observation Observation) (nanodollars *int64, complete bool, versi
 		cost += part.quantity * part.rate
 	}
 
-	if observation.Provider == "openai" {
+	if observation.Provider == ProviderOpenAI {
 		return observation.estimateOpenAIBilling(cost, version)
 	}
 
@@ -126,7 +126,7 @@ func (observation Observation) estimateOpenAIBilling(cost int64, version string)
 }
 
 func tokenRates(observation Observation) (input, cached, write, output int64, version string) {
-	if observation.Provider == "openai" && observation.Region == "" {
+	if observation.Provider == ProviderOpenAI && observation.Region == "" {
 		if price := latestTokenPrice(openAIPrices, observation.Model, observation.StartedAt); price != nil {
 			input, cached, write, output = price.Input, price.CachedInput, price.CacheWrite, price.Output
 			if observation.Usage.Input > price.LongContextAbove {
@@ -141,13 +141,13 @@ func tokenRates(observation Observation) (input, cached, write, output int64, ve
 		}
 	}
 
-	if (observation.Provider == "gemini_api" && observation.Region == "") || (observation.Provider == "vertex" && observation.Region == "global") {
+	if (observation.Provider == ProviderGeminiAPI && observation.Region == "") || (observation.Provider == ProviderVertex && observation.Region == "global") {
 		if price := latestTokenPrice(argonPrices, observation.Model, observation.StartedAt); price != nil {
 			return price.Input, price.CachedInput, price.CacheWrite, price.Output, price.Version
 		}
 	}
 
-	if observation.Provider != "vertex" || observation.Region != "global" || observation.Model != "gemini-3.8-flash" || observation.StartedAt.Before(time.Date(2026, time.September, 13, 0, 0, 0, 0, time.UTC)) {
+	if observation.Provider != ProviderVertex || observation.Region != "global" || observation.Model != "gemini-3.8-flash" || observation.StartedAt.Before(time.Date(2026, time.September, 13, 0, 0, 0, 0, time.UTC)) {
 		return 0, 0, 0, 0, "unpriced"
 	}
 

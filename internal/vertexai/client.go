@@ -26,10 +26,9 @@ const (
 	geminiAPIVersion = "v1beta"
 	// Gemini API 키가 SDK env(GOOGLE_GEMINI_BASE_URL)로 다른 호스트에 전송되지 않도록 공식 endpoint를 고정한다.
 	geminiAPIBaseURL = "https://generativelanguage.googleapis.com/"
-	providerVertex   = "vertex"
-	// Gemini API 직접 호출의 분석 공급자 이름은 기존 집계 계약인 gemini_api를 유지한다.
-	// Iris Console gateway는 허용 목록에 없는 이름이 섞인 집계 응답 전체를 거부한다.
-	providerGemini = "gemini_api"
+	providerVertex   = analytics.ProviderVertex
+	// Gemini API 직접 호출의 분석 공급자 이름은 analytics 닫힌 집합의 gemini_api다.
+	providerGemini = analytics.ProviderGeminiAPI
 )
 
 type modelService interface {
@@ -55,7 +54,7 @@ type GeminiAPIConfig struct {
 
 type Client struct {
 	recorder      analytics.Recorder
-	provider      string
+	provider      analytics.Provider
 	region        string
 	models        modelService
 	model         string

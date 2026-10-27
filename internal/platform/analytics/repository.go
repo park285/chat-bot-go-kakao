@@ -46,7 +46,7 @@ func (r *Repository) persist(ctx context.Context, observation Observation) {
 		return
 	}
 
-	_, err = r.pool.Exec(ctx, recordSQL, observation.ID, observation.Provider, observation.Model, observation.Operation,
+	_, err = r.pool.Exec(ctx, recordSQL, observation.ID, string(observation.Provider), observation.Model, observation.Operation,
 		observation.StartedAt.UTC(), observation.Duration.Milliseconds(), observation.Outcome, u.Reported,
 		u.Input, u.Output, u.CachedInput, u.CacheWrite, u.ReasoningOutput, cost, complete, version, observation.SearchRequests, string(billing))
 	if err != nil {

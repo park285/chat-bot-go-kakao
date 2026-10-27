@@ -35,10 +35,38 @@ type ImageUsage struct {
 	ImageInput int64 `json:"image_input"`
 }
 
+// Provider는 admin_ai_observations.provider와 /admin/analytics groups[].provider의 닫힌 집합이다.
+// 소비자(iris-console)는 형식만 검사하므로 이 집합과 README가 정본이다. 이름을 추가하면 adapter와 README를,
+// 제거하면 30일 보존 범위의 행이 0건인지 먼저 확인한다.
+type Provider string
+
+const (
+	ProviderOpenAI              Provider = "openai"
+	ProviderDeepSeek            Provider = "deepseek"
+	ProviderVertex              Provider = "vertex"
+	ProviderGeminiAPI           Provider = "gemini_api"
+	ProviderAnthropic           Provider = "anthropic"
+	ProviderAnthropicCompatible Provider = "anthropic_compatible"
+	// ProviderChatbot은 operation=request인 webhook 요청 관측 전용이다. 공급자 호출이 아니어서 groups에 나오지 않는다.
+	ProviderChatbot Provider = "chatbot"
+)
+
+// validFor는 집합 안의 이름인지와 chatbot이 request 관측에만 쓰이는지를 함께 확인한다.
+func (p Provider) validFor(operation string) bool {
+	switch p {
+	case ProviderChatbot:
+		return operation == "request"
+	case ProviderOpenAI, ProviderDeepSeek, ProviderVertex, ProviderGeminiAPI, ProviderAnthropic, ProviderAnthropicCompatible:
+		return operation != "request"
+	default:
+		return false
+	}
+}
+
 // Observation은 개인정보·본문·endpoint 없이 한 업무 또는 공급자 호출의 결과를 표현합니다.
 type Observation struct {
 	ID                    string
-	Provider              string
+	Provider              Provider
 	Model                 string
 	Region                string
 	Operation             string
@@ -52,7 +80,7 @@ type Observation struct {
 }
 
 // Start는 실제 호출 전에 한 번 생성하는 식별자와 시각을 반환합니다. I/O를 수행하지 않습니다.
-func Start(provider, model, region, operation string) Observation {
+func Start(provider Provider, model, region, operation string) Observation {
 	return Observation{ID: uuid.New().String(), Provider: provider, Model: model, Region: region, Operation: operation, StartedAt: time.Now()}
 }
 
@@ -154,7 +182,7 @@ func label(value string) bool {
 
 func valid(observation Observation) bool {
 	u := observation.Usage
-	if !label(observation.Provider) || !label(observation.Model) || !label(observation.Operation) || observation.StartedAt.IsZero() || observation.Duration < 0 || observation.Duration > 24*time.Hour || observation.SearchRequests < 0 {
+	if !observation.Provider.validFor(observation.Operation) || !label(observation.Model) || !label(observation.Operation) || observation.StartedAt.IsZero() || observation.Duration < 0 || observation.Duration > 24*time.Hour || observation.SearchRequests < 0 {
 		return false
 	}
 
