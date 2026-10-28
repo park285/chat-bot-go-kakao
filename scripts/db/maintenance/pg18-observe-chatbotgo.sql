@@ -47,8 +47,7 @@ FROM pg_stat_user_indexes
 WHERE relname IN (
   'session_metadata',
   'image_quota_usage',
-  'memories',
-  'chatbotgo_observed_rooms'
+  'memories'
 )
 ORDER BY relname, idx_scan DESC;
 
@@ -67,7 +66,6 @@ FROM pg_stat_user_tables
 WHERE relname IN (
   'session_metadata',
   'image_quota_usage',
-  'memories',
-  'chatbotgo_observed_rooms'
+  'memories'
 )
 ORDER BY relname;
