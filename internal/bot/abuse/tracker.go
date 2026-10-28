@@ -130,6 +130,11 @@ func (t *ValkeyTracker) execMulti(ctx context.Context, commands ...valkey.Comple
 	batch = append(batch, t.client.B().Exec().Build())
 
 	responses := t.client.DoMulti(ctx, batch...)
+	// 응답 수가 batch와 다르면 EXEC 결과 위치를 특정할 수 없다(valkey-go는 빈 batch에 nil을 돌려준다).
+	if len(responses) != len(batch) {
+		return nil, fmt.Errorf("transaction response count %d, want %d", len(responses), len(batch))
+	}
+
 	for index := range len(responses) - 1 {
 		if err := responses[index].Error(); err != nil {
 			return nil, fmt.Errorf("queue transaction command %d: %w", index, err)

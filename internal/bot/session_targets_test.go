@@ -202,7 +202,7 @@ func TestHTTPSessionTargetsReadWithoutLocksAndRejectBusyResetWithConflict(t *tes
 	}
 
 	handle, ok, err := locker.Acquire(t.Context(), key, 0)
-	if err != nil || !ok {
+	if err != nil || !ok || handle == nil {
 		t.Fatalf("acquire ask lock: ok=%v err=%v", ok, err)
 	}
 
@@ -233,7 +233,7 @@ func TestHTTPSessionTargetsReadWithoutLocksAndRejectBusyResetWithConflict(t *tes
 	}
 
 	again, ok, err := locker.Acquire(t.Context(), key, 0)
-	if err != nil || !ok {
+	if err != nil || !ok || again == nil {
 		t.Fatalf("ask lock after admin read: ok=%v err=%v", ok, err)
 	}
 
