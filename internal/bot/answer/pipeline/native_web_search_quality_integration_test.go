@@ -71,7 +71,7 @@ type nativeQualityFixture struct {
 	// judge는 외부 품질 판정 client다. judge env가 없으면 답변 client와 같다.
 	judge         nativeQualityProvider
 	judgeAPIKey   string
-	judgeProvider string
+	judgeProvider config.ChatProvider
 	judgeModel    string
 	timeout       time.Duration
 	composer      *promptcomposer.Composer
@@ -233,7 +233,7 @@ func runNativeQualityCase(parent context.Context, fixture nativeQualityFixture, 
 	}
 
 	judgeResult, judgeCalls, judgeSearchCalls, judgeErr := runNativeQualityExternalJudge(ctx, fixture, testCase.Question, nativeQualityAnswerText(result.Text))
-	report.ExternalJudgeProvider = fixture.judgeProvider
+	report.ExternalJudgeProvider = string(fixture.judgeProvider)
 	report.ExternalJudgeModel = fixture.judgeModel
 	report.ExternalJudgeModelCalls = judgeCalls
 	report.ExternalJudgeSearchCalls = judgeSearchCalls
@@ -346,7 +346,7 @@ type nativeQualityClientSpec struct {
 
 type nativeQualityClient struct {
 	client   nativeQualityProvider
-	provider string
+	provider config.ChatProvider
 	model    string
 	apiKey   string
 }
@@ -355,7 +355,7 @@ type nativeQualityClient struct {
 func newNativeQualityClient(t *testing.T, spec nativeQualityClientSpec) nativeQualityClient {
 	t.Helper()
 
-	provider := strings.ToLower(strings.TrimSpace(spec.Provider))
+	provider := config.ChatProvider(strings.ToLower(strings.TrimSpace(spec.Provider)))
 	model := strings.TrimSpace(spec.Model)
 
 	switch provider {
@@ -363,6 +363,8 @@ func newNativeQualityClient(t *testing.T, spec nativeQualityClientSpec) nativeQu
 		return newClaudeNativeQualityClient(t, model)
 	case config.ChatProviderVertex, config.ChatProviderGemini:
 		return newGoogleNativeQualityClient(t, provider, model)
+	case config.ChatProviderOpenAI, config.ChatProviderDeepSeek:
+		// OpenAI·DeepSeek와 빈 값은 switch 아래 OpenAI 경로로 내려가 OpenAI 품질 모델만 허용한다.
 	}
 
 	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY")
@@ -412,7 +414,7 @@ func newClaudeNativeQualityClient(t *testing.T, model string) nativeQualityClien
 }
 
 // newGoogleNativeQualityClient는 Vertex AI(ADC) 또는 Gemini API(API 키) client를 만든다.
-func newGoogleNativeQualityClient(t *testing.T, provider, model string) nativeQualityClient {
+func newGoogleNativeQualityClient(t *testing.T, provider config.ChatProvider, model string) nativeQualityClient {
 	t.Helper()
 
 	if model == "" {
