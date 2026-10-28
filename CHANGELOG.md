@@ -10,8 +10,7 @@
 ## v9.0.0 - 2026-10-28
 
 - **golang.org/x/net v0.62.0:** artifact HTML 정리(`html.ParseFragment`)가 호출하는 GO-2026-6860(text node 병합의 이차 복잡도)을 해소합니다.
-
-- **iris-client-go v4.0.0·shared-go v2.18.0 동시 이전(파괴적):** 두 의존성을 미발행 최종 버전으로 적고 import를 `/v4`로 옮깁니다. go.sum은 두 태그가 발행된 뒤 `go mod tidy`로 갱신해야 합니다. 바뀌는 동작은 다음과 같습니다.
+- **iris-client-go v4.0.0·shared-go v2.18.0 동시 이전(파괴적):** 두 의존성을 올리고 import를 `/v4`로 옮깁니다. 바뀌는 동작은 다음과 같습니다.
   - **inbox 저장 형식:** `iris_webhook_inbox.payload`는 Iris 원본 webhook 본문이며 claim 때 `webhook.DecodeMessage`로 복원합니다. 이전 형식 행은 복원에 실패해 수동 검토로 가고 본문이 지워지므로, 배포 전에 [inbox runbook](docs/current/runbooks/webhook-inbox.md)의 `SDK v4 raw-body inbox cutover` 절차로 비종결 행을 0건까지 drain해야 합니다. claim 문 뒤 오류나 trace 조회·수동 검토 전이 실패 시 넘기지 않는 항목은 같은 claim token으로 한 번(5초 시한) 즉시 반납하고, 반납 실패는 원래 오류와 함께 돌려주며 lease 만료가 회수합니다.
   - **inbox 보존:** `NewRepository`가 lease·종단 보존을 필수로 받고, 종단 보존은 Iris admission 보존 168시간보다 길어야 합니다. worker profile `webhook_inbox.terminal_retention_ms`가 604800000(168시간) 이하이면 `--check-worker-profile` 사전 검증과 기동이 모두 실패합니다(허용 범위 604800001..2592000000).
   - **Iris transport:** `IRIS_TRANSPORT`는 `h3`·`http1`만 받습니다. 별칭은 거절하고 scheme·loopback 검증은 SDK가 맡습니다. H3 dial guard의 lenient 초기화를 없애 기동 시 base URL host 해석 실패가 기동 실패가 됩니다. readiness의 Iris `/ready` 확인은 재시도 없이 한 번만 하고 실패를 `iris_ready_probe_failed`로 남깁니다.
