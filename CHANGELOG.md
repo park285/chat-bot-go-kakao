@@ -7,6 +7,8 @@
 
 ## 미출시
 
+- **PR required check:** `ci` workflow의 `fast-gate`(shell 구문·gofmt)를 `main` 대상 PR에서도 실행하고 `main` ruleset의 required check로 둡니다. 전체 검증은 계속 로컬 pre-push가 소유하며 배포 artifact는 바뀌지 않습니다.
+
 ## v9.0.0 - 2026-10-28
 
 - **golang.org/x/net v0.62.0:** artifact HTML 정리(`html.ParseFragment`)가 호출하는 GO-2026-6860(text node 병합의 이차 복잡도)을 해소합니다.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pre-push-gate: 변경 범위에 따라 릴리즈 메타데이터 또는 전체 품질을 검증한다.
 # 활성 Git hook이 BASE_SHA와 HEAD_SHA를 전달하며, 범위가 없으면 전체를 실행한다.
-# GitHub Actions의 ci/security workflow는 수동 dispatch 전용 검증이다.
+# GitHub Actions의 ci workflow는 main PR required check인 secret-free smoke이고, security workflow는 수동 dispatch 전용이다.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
