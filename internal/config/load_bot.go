@@ -248,6 +248,8 @@ func applyBotAIEnvConfig(cfg *Config) error {
 	defaultModel := defaultChatModel
 
 	switch cfg.ChatProvider {
+	case ChatProviderOpenAI:
+		// defaultChatModel이 OpenAI 기본 모델이다.
 	case ChatProviderVertex:
 		defaultModel = DefaultVertexChatModel
 	case ChatProviderAnthropic, ChatProviderGemini, ChatProviderDeepSeek:

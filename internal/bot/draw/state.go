@@ -335,33 +335,6 @@ func drawStateReplacementSet(keys []string) map[string]struct{} {
 	return replacements
 }
 
-func encodedDrawStateRecordSize(record *drawStateRecord, limits drawStateLimits) (int, error) {
-	if record == nil {
-		return 0, nil
-	}
-
-	if record.encodedBytes > 0 {
-		if record.encodedBytes > limits.maxEncodedRecordBytes {
-			return 0, fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("encoded record bytes", record.encodedBytes, limits.maxEncodedRecordBytes))
-		}
-
-		return record.encodedBytes, nil
-	}
-
-	raw, err := jsonv2.Marshal(record)
-	if err != nil {
-		return 0, fmt.Errorf("encode existing draw state record: %w", err)
-	}
-
-	if len(raw) > limits.maxEncodedRecordBytes {
-		return 0, fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("encoded record bytes", len(raw), limits.maxEncodedRecordBytes))
-	}
-
-	record.encodedBytes = len(raw)
-
-	return len(raw), nil
-}
-
 func newDrawStateRecord(state *ImageState, meta *types.MessageContext, now time.Time) drawStateRecord {
 	if state == nil {
 		state = &ImageState{}

@@ -85,7 +85,7 @@ func assertCapabilitySourceRecord(t *testing.T, server *miniredis.Miniredis, met
 		t.Fatalf("stored record = %#v, want capability-only source", record)
 	}
 
-	if strings.Contains(string(raw), `"imageUrl"`) {
+	if strings.Contains(raw, `"imageUrl"`) {
 		t.Fatalf("new record contains legacy imageUrl: %s", raw)
 	}
 }

@@ -70,13 +70,7 @@ func (e Engine) CorrectPromiseOnly(
 		return answer, req, nil
 	}
 
-	if req != nil && (req.AllowWebSearch || len(req.InputVideoURLs) > 0) {
-		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
-
-		return ai.CompletionResult{}, nil, ErrPromiseOnlyAnswer
-	}
-
-	if req == nil || e.Deps.Generator == nil {
+	if req == nil || e.Deps.Generator == nil || req.AllowWebSearch || len(req.InputVideoURLs) > 0 {
 		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
 
 		return ai.CompletionResult{}, nil, ErrPromiseOnlyAnswer
@@ -110,30 +104,30 @@ func (e Engine) CorrectPromiseOnly(
 		return ai.CompletionResult{}, nil, fmt.Errorf("correct promise-only answer: %w", err)
 	}
 
-	if validationErr := correctedProtection.Validate(corrected.Text); validationErr != nil {
-		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{
-			Status: answermetrics.PromiseCorrectionStatusStillPromise, Called: true, Duration: duration,
-		})
+	status, checkErr := checkCorrectedAnswer(correctedProtection, corrected.Text)
+	e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: status, Called: true, Duration: duration})
 
-		return ai.CompletionResult{}, nil, fmt.Errorf("validate corrective answer: %w", validationErr)
+	if checkErr != nil {
+		return ai.CompletionResult{}, nil, checkErr
 	}
-
-	if PromiseOnly(corrected.Text) {
-		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{
-			Status: answermetrics.PromiseCorrectionStatusStillPromise, Called: true, Duration: duration,
-		})
-
-		return ai.CompletionResult{}, nil, ErrPromiseOnlyAnswer
-	}
-
-	e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{
-		Status: answermetrics.PromiseCorrectionStatusSuccess, Called: true, Duration: duration,
-	})
 
 	// 첫 호출도 과금됐으므로 staged usage와 일일 사용량에 두 호출을 함께 남긴다.
 	corrected.Usage = answer.Usage.Plus(corrected.Usage)
 
 	return corrected, &correctedReq, nil
+}
+
+// checkCorrectedAnswer는 교정 답변이 보호 지시를 노출하지 않고 더는 약속뿐이 아닌지 판정한다.
+func checkCorrectedAnswer(protection bottypes.GenerationProtection, text string) (answermetrics.PromiseCorrectionStatus, error) {
+	if err := protection.Validate(text); err != nil {
+		return answermetrics.PromiseCorrectionStatusStillPromise, fmt.Errorf("validate corrective answer: %w", err)
+	}
+
+	if PromiseOnly(text) {
+		return answermetrics.PromiseCorrectionStatusStillPromise, ErrPromiseOnlyAnswer
+	}
+
+	return answermetrics.PromiseCorrectionStatusSuccess, nil
 }
 
 func (e Engine) observePromiseCorrection(observation answermetrics.PromiseCorrectionObservation) {

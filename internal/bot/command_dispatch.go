@@ -259,17 +259,8 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 				s.observeCommandQueueFull(commandKind, meta)
 			}
 
-			if outcome == workerpool.JobOutcomeTimeout && replyStageStarted.Load() {
-				// COMMIT 결과 불명 뒤의 일시적인 SELECT 부재는 stage 실패를 확정하지 않는다.
-				finishInbox(outcome)
-
-				return
-			}
-
-			if outcome == workerpool.JobOutcomeTimeout && sideEffectStarted.Load() {
-				// outbox 없는 명령이 전송을 시작한 뒤 timeout되면 사용자가 결과를 받았는지 알 수 없다.
-				// 실패 안내를 보내거나 permanent로 닫지 않고 manual_review로 넘긴다.
-				finishInbox(webhookinbox.JobOutcomeUnknown)
+			if settled, ok := startedCommandTimeoutOutcome(outcome, replyStageStarted.Load(), sideEffectStarted.Load()); ok {
+				finishInbox(settled)
 
 				return
 			}
@@ -293,6 +284,26 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	}
 
 	return result.Accepted
+}
+
+// startedCommandTimeoutOutcome은 reply stage나 부수 효과가 시작된 뒤의 timeout이면 inbox 결과를 정하고 true를 돌려준다.
+func startedCommandTimeoutOutcome(outcome workerpool.JobOutcome, replyStageStarted, sideEffectStarted bool) (workerpool.JobOutcome, bool) {
+	if outcome != workerpool.JobOutcomeTimeout {
+		return outcome, false
+	}
+
+	if replyStageStarted {
+		// COMMIT 결과 불명 뒤의 일시적인 SELECT 부재는 stage 실패를 확정하지 않는다.
+		return outcome, true
+	}
+
+	if sideEffectStarted {
+		// outbox 없는 명령이 전송을 시작한 뒤 timeout되면 사용자가 결과를 받았는지 알 수 없다.
+		// 실패 안내를 보내거나 permanent로 닫지 않고 manual_review로 넘긴다.
+		return webhookinbox.JobOutcomeUnknown, true
+	}
+
+	return outcome, false
 }
 
 func (s *Service) observeCommandQueueFull(commandKind string, meta *types.MessageContext) {

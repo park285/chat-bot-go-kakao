@@ -182,6 +182,8 @@ func TestHandlerStatus(t *testing.T) {
 	}
 }
 
+const testActionSessionReset = "session_reset"
+
 func TestHandlerSessionReset(t *testing.T) {
 	t.Parallel()
 
@@ -212,7 +214,7 @@ func TestHandlerSessionReset(t *testing.T) {
 		t.Fatalf("reset args = (%q,%q,%q)", sessions.resetRoom, sessions.resetThread, sessions.resetUser)
 	}
 
-	if len(auditLog.entries) != 1 || auditLog.entries[0].Action != "session_reset" || auditLog.entries[0].AdminUserID != testAdminID {
+	if len(auditLog.entries) != 1 || auditLog.entries[0].Action != testActionSessionReset || auditLog.entries[0].AdminUserID != testAdminID {
 		t.Fatalf("audit entries = %#v", auditLog.entries)
 	}
 }
@@ -327,9 +329,9 @@ func TestHandlerAuditList(t *testing.T) {
 
 	auditLog := &fakeAuditLog{
 		entries: []audit.AuditEntry{
-			{Action: "session_reset", AdminUserID: testAdminID, CreatedAt: "2026-03-13T01:00:00Z"},
-			{Action: "session_reset", AdminUserID: testAdminID, RoomID: testRoomID, ThreadID: "thread-1", UserID: "user-1", CreatedAt: "2026-03-13T01:01:00Z"},
-			{Action: "session_reset", AdminUserID: testAdminID, UserID: "user-2", CreatedAt: "2026-03-13T01:02:00Z"},
+			{Action: testActionSessionReset, AdminUserID: testAdminID, CreatedAt: "2026-03-13T01:00:00Z"},
+			{Action: testActionSessionReset, AdminUserID: testAdminID, RoomID: testRoomID, ThreadID: "thread-1", UserID: "user-1", CreatedAt: "2026-03-13T01:01:00Z"},
+			{Action: testActionSessionReset, AdminUserID: testAdminID, UserID: "user-2", CreatedAt: "2026-03-13T01:02:00Z"},
 		},
 	}
 	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, auditLog)
@@ -393,9 +395,9 @@ func TestHandlerAuditListWithCursor(t *testing.T) {
 
 	auditLog := &fakeAuditLog{
 		entries: []audit.AuditEntry{
-			{Action: "session_reset", AdminUserID: testAdminID, CreatedAt: "2026-03-13T01:00:00Z"},
-			{Action: "session_reset", AdminUserID: testAdminID, RoomID: testRoomID, ThreadID: "thread-1", UserID: "user-1", CreatedAt: "2026-03-13T01:01:00Z"},
-			{Action: "session_reset", AdminUserID: testAdminID, UserID: "user-2", CreatedAt: "2026-03-13T01:02:00Z"},
+			{Action: testActionSessionReset, AdminUserID: testAdminID, CreatedAt: "2026-03-13T01:00:00Z"},
+			{Action: testActionSessionReset, AdminUserID: testAdminID, RoomID: testRoomID, ThreadID: "thread-1", UserID: "user-1", CreatedAt: "2026-03-13T01:01:00Z"},
+			{Action: testActionSessionReset, AdminUserID: testAdminID, UserID: "user-2", CreatedAt: "2026-03-13T01:02:00Z"},
 		},
 	}
 	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, auditLog)

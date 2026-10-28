@@ -135,7 +135,7 @@ func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (obser
 		return ai.CompletionResult{}, fmt.Errorf("build streaming request body: %w", err)
 	}
 
-	breaker := c.breakerForRequest(req)
+	breaker := c.currentBreaker()
 	if breaker == nil {
 		output, streamErr := c.runStream(ctx, req, payload, resolvedModel)
 		if streamErr != nil {
@@ -224,7 +224,7 @@ func (c *Client) resolvedModel(req *ai.CompletionRequest) string {
 	return strings.TrimSpace(c.defaultModel)
 }
 
-func (c *Client) breakerForRequest(req *ai.CompletionRequest) *responseBreaker {
+func (c *Client) currentBreaker() *responseBreaker {
 	if c == nil {
 		return nil
 	}

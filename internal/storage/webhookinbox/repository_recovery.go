@@ -60,39 +60,9 @@ func (r *Repository) reconcileInbox(ctx context.Context, stale bool, maxAttempts
 			return fmt.Errorf("reconcile inbox draw evidence: %w", err)
 		}
 
-		drawIDs := make([]string, 0, len(states))
-		drawStates := make([]string, 0, len(states))
-
-		for messageID, state := range states {
-			drawIDs = append(drawIDs, messageID)
-			drawStates = append(drawStates, state)
-		}
-
-		// nil slice는 SQL NULL이 되어 `<> ALL(NULL)`이 모든 후보를 거르므로 빈 배열로 보낸다.
-		if blocked == nil {
-			blocked = []string{}
-		}
-
-		rows, err = tx.Query(ctx, queryClassifyLockedInbox, r.coreOptions.Scope, ids, stale, maxAttempts, drawIDs, drawStates, blocked)
+		decisions, err := r.classifyLockedInbox(ctx, tx, ids, stale, maxAttempts, states, blocked)
 		if err != nil {
-			return fmt.Errorf("classify locked inbox: %w", err)
-		}
-
-		decisions, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (pgstore.InboxRecoveryDecision, error) {
-			var (
-				decision pgstore.InboxRecoveryDecision
-				lease    pgtype.Timestamptz
-			)
-
-			scanErr := row.Scan(&decision.ID, &decision.MessageID, &decision.ClaimToken, &decision.Attempts,
-				&lease, &decision.Status, &decision.Reason)
-
-			decision.LeaseUntil = lease.Time
-
-			return decision, scanErr
-		})
-		if err != nil {
-			return fmt.Errorf("read inbox recovery decisions: %w", err)
+			return err
 		}
 
 		if applyErr := core.ApplyInboxRecovery(ctx, decisions); applyErr != nil {
@@ -111,6 +81,54 @@ func (r *Repository) reconcileInbox(ctx context.Context, stale bool, maxAttempts
 	}
 
 	return result, nil
+}
+
+// classifyLockedInbox는 잠근 inbox 행을 draw 증거와 함께 SQL로 분류해 복구 결정을 돌려준다.
+func (r *Repository) classifyLockedInbox(
+	ctx context.Context,
+	tx pgx.Tx,
+	ids []int64,
+	stale bool,
+	maxAttempts int,
+	states map[string]string,
+	blocked []string,
+) ([]pgstore.InboxRecoveryDecision, error) {
+	drawIDs := make([]string, 0, len(states))
+	drawStates := make([]string, 0, len(states))
+
+	for messageID, state := range states {
+		drawIDs = append(drawIDs, messageID)
+		drawStates = append(drawStates, state)
+	}
+
+	// nil slice는 SQL NULL이 되어 `<> ALL(NULL)`이 모든 후보를 거르므로 빈 배열로 보낸다.
+	if blocked == nil {
+		blocked = []string{}
+	}
+
+	rows, err := tx.Query(ctx, queryClassifyLockedInbox, r.coreOptions.Scope, ids, stale, maxAttempts, drawIDs, drawStates, blocked)
+	if err != nil {
+		return nil, fmt.Errorf("classify locked inbox: %w", err)
+	}
+
+	decisions, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (pgstore.InboxRecoveryDecision, error) {
+		var (
+			decision pgstore.InboxRecoveryDecision
+			lease    pgtype.Timestamptz
+		)
+
+		scanErr := row.Scan(&decision.ID, &decision.MessageID, &decision.ClaimToken, &decision.Attempts,
+			&lease, &decision.Status, &decision.Reason)
+
+		decision.LeaseUntil = lease.Time
+
+		return decision, scanErr
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read inbox recovery decisions: %w", err)
+	}
+
+	return decisions, nil
 }
 
 func updateRecoveryMetadata(ctx context.Context, tx pgx.Tx, decisions []pgstore.InboxRecoveryDecision) (RecoveryResult, error) {

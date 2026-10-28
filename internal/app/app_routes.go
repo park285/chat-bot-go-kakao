@@ -51,6 +51,7 @@ func (a *App) routes() http.Handler {
 			defer cancel()
 
 			status := a.cachedDependencyStatus(checkCtx)
+
 			return admin.BuildStatusResponse(a.cfg, a.metrics, status.Deps, status.Problems)
 		}, a.sessionTargets, audit.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention), a.logger))
 	}
