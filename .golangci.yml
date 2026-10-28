@@ -341,7 +341,6 @@ formatters:
       no-prefix-comments: true
 
     gofumpt:
-      module-path: github.com/kapu/chat-bot-go-kakao
       extra:
         group-params: true
 
