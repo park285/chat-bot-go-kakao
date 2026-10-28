@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
@@ -70,25 +69,26 @@ type sessionTargetRuntime struct {
 	serviceRuntime
 }
 
-func (r sessionTargetRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, _ time.Duration) (func(), bool) {
+// AcquireTargetLock은 점유(정상 경쟁)만 ErrSessionTargetBusy로 돌려준다. 키 해석·backend 오류는 409 점유로 보이면
+// 장애가 가려지므로 masked 경고를 남기고 원인을 감싸 5xx로 드러나게 한다.
+func (r sessionTargetRuntime) AcquireTargetLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope) (func(), error) {
 	key, err := resolveUserLockKey(meta, scope)
 	if err != nil {
-		return nil, false
+		logUserLockFailure(r.userLock.logger, meta, scope, "", "admin_session_target_lock_key_unavailable", err)
+
+		return nil, fmt.Errorf("resolve %s lock key: %w", scope, err)
 	}
 
 	handle, ok, err := r.userLock.locker.Acquire(ctx, key, 0)
-	if err != nil || !ok {
-		return nil, false
+	if err != nil {
+		logUserLockFailure(r.userLock.logger, meta, scope, key, "admin_session_target_lock_acquire_failed", err)
+
+		return nil, fmt.Errorf("acquire %s lock: %w", scope, err)
 	}
 
-	return r.userLock.newReleaseFunc(ctx, meta, scope, key, handle), true
-}
-
-func (r sessionTargetRuntime) AcquireAskLockForMutation(ctx context.Context, meta *types.MessageContext) func() {
-	release, ok := r.AcquireSessionUserLock(ctx, meta, types.LockScopeAsk, 0)
 	if !ok {
-		return nil
+		return nil, fmt.Errorf("%s lock: %w", scope, sessioncmd.ErrSessionTargetBusy)
 	}
 
-	return release
+	return r.userLock.newReleaseFunc(ctx, meta, scope, key, handle), nil
 }

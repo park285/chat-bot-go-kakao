@@ -361,19 +361,6 @@ func reportSessionResolution(ctx context.Context, s *Service, meta *types.Messag
 	return true
 }
 
-func (s *Service) acquireAskLockForMutation(ctx context.Context, meta *types.MessageContext) func() {
-	if meta.ActiveSessionID == "" {
-		return func() {}
-	}
-
-	release, ok := s.acquireUserLock(ctx, meta, types.LockScopeAsk, sessioncmd.SessionLockTimeout+userLockSlack)
-	if !ok {
-		return nil
-	}
-
-	return release
-}
-
 func (s *Service) observeIgnoredCommand() {
 	s.metrics.ObserveBotIgnored()
 }

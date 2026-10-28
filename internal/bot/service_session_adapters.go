@@ -2,6 +2,8 @@ package bot
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -18,8 +20,23 @@ func (r serviceRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.
 	return r.acquireUserLock(ctx, meta, scope, ttl)
 }
 
-func (r serviceRuntime) AcquireAskLockForMutation(ctx context.Context, meta *types.MessageContext) func() {
-	return r.acquireAskLockForMutation(ctx, meta)
+// 채팅 /reset 경로의 잠금 거절이다. 점유·키·backend 오류는 acquireUserLock이 이미 기록하고 사용자에게
+// 알렸으므로 원인을 다시 나누지 않고 거절만 전한다.
+var errChatTargetLockRejected = errors.New("chat session target lock rejected")
+
+func (r serviceRuntime) AcquireTargetLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope) (func(), error) {
+	ttl := sessioncmd.SessionLockTimeout
+
+	if scope == types.LockScopeAsk {
+		ttl += userLockSlack
+	}
+
+	release, ok := r.acquireUserLock(ctx, meta, scope, ttl)
+	if !ok {
+		return nil, fmt.Errorf("%s lock: %w", scope, errChatTargetLockRejected)
+	}
+
+	return release, nil
 }
 
 func sessionCmdDeps(s *Service) sessioncmd.Deps {

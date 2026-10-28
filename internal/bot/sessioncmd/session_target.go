@@ -57,14 +57,15 @@ func (s Controller) withSessionTarget(ctx context.Context, meta *types.MessageCo
 		return err
 	}
 
-	releaseOwner, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, &target, types.LockScopeSession, SessionLockTimeout)
-	if !ok {
-		return fmt.Errorf("session target owner: %w", ErrSessionTargetBusy)
+	releaseOwner, err := s.Deps.Runtime.AcquireTargetLock(ctx, &target, types.LockScopeSession)
+	if err != nil {
+		return fmt.Errorf("session target owner: %w", err)
 	}
 
 	defer releaseOwner()
 
-	if err := s.resolveSession(ctx, &target, false); err != nil {
+	err = s.resolveSession(ctx, &target, false)
+	if err != nil {
 		return err
 	}
 
@@ -73,9 +74,9 @@ func (s Controller) withSessionTarget(ctx context.Context, meta *types.MessageCo
 	}
 
 	// 질문 append가 끝나기 전에 reset하거나 owner 포인터 변경과 섞이지 않는다.
-	releaseAsk := s.Deps.Runtime.AcquireAskLockForMutation(ctx, &target)
-	if releaseAsk == nil {
-		return fmt.Errorf("session target ask: %w", ErrSessionTargetBusy)
+	releaseAsk, err := s.Deps.Runtime.AcquireTargetLock(ctx, &target, types.LockScopeAsk)
+	if err != nil {
+		return fmt.Errorf("session target ask: %w", err)
 	}
 
 	defer releaseAsk()
@@ -86,16 +87,16 @@ func (s Controller) withSessionTarget(ctx context.Context, meta *types.MessageCo
 func (s Controller) ResetTarget(ctx context.Context, meta *types.MessageContext) error {
 	return s.withSessionTarget(ctx, meta, func(ctx context.Context, target *types.MessageContext) error {
 		// draw/image는 작업 종료 시 세션을 append할 수 있어 reset과 함께 배제한다.
-		releaseDraw, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, target, types.LockScopeDraw, SessionLockTimeout)
-		if !ok {
-			return fmt.Errorf("session target draw: %w", ErrSessionTargetBusy)
+		releaseDraw, err := s.Deps.Runtime.AcquireTargetLock(ctx, target, types.LockScopeDraw)
+		if err != nil {
+			return fmt.Errorf("session target draw: %w", err)
 		}
 
 		defer releaseDraw()
 
-		releaseImage, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, target, types.LockScopeImage, SessionLockTimeout)
-		if !ok {
-			return fmt.Errorf("session target image: %w", ErrSessionTargetBusy)
+		releaseImage, err := s.Deps.Runtime.AcquireTargetLock(ctx, target, types.LockScopeImage)
+		if err != nil {
+			return fmt.Errorf("session target image: %w", err)
 		}
 
 		defer releaseImage()

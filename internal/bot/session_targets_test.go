@@ -605,3 +605,38 @@ func (f *sessionTargetDrawFixture) assertEarlyExitReceipt(t *testing.T, failure 
 		t.Fatalf("failed preparation/reservation created operation: %q", state)
 	}
 }
+
+// failingTargetLocker는 잠금 backend 장애를 흉내 낸다. 점유(정상 경쟁)와 달리 원인을 돌려준다.
+type failingTargetLocker struct{ err error }
+
+func (l failingTargetLocker) Acquire(context.Context, string, time.Duration) (userlock.Handle, bool, error) {
+	return nil, false, l.err
+}
+
+func TestHTTPSessionTargetResetReportsLockBackendFailureAsServerError(t *testing.T) {
+	backendErr := fmt.Errorf("valkey acquire: %w", userlock.ErrBackendUnavailable)
+	store := &stubSessionStore{}
+	replies := &stubReplier{}
+	opts := managedResetOptions(testRoomID, "alice", "thread")
+
+	opts.UserLocker = failingTargetLocker{err: backendErr}
+
+	svc := newTestService(t, store, &stubUserPreferences{}, &stubGenerator{}, replies, allowGuard{}, nil, opts)
+
+	err := mustSessionTargets(t, svc).Reset(t.Context(), testRoomID, "thread", "alice")
+	if errors.Is(err, admin.ErrSessionTargetBusy) || !errors.Is(err, userlock.ErrBackendUnavailable) {
+		t.Fatalf("Reset() error = %v, want backend cause without ErrSessionTargetBusy", err)
+	}
+
+	auth := admin.NewAuthorizer("token", []string{testOperatorID}, map[string]string{testOperatorID: admin.RoleOperator.String()}, nil)
+	handler := admin.NewHandlerWithAuthorizer(auth, time.Now(), nil, mustSessionTargets(t, svc), &stubAdminAudit{}, nil)
+
+	rec := serveOperatorAdminRequest(t, handler, http.MethodPost, "/admin/sessions/reset", `{"roomId":"room","threadId":"thread","userId":"alice"}`)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("reset with lock backend failure: status=%d body=%s, want 500", rec.Code, rec.Body.String())
+	}
+
+	if store.resetCalls != 0 || len(replies.messages) != 0 {
+		t.Fatal("lock backend failure mutated session or sent target-user reply")
+	}
+}

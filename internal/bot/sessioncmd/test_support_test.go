@@ -2,6 +2,7 @@ package sessioncmd
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -126,8 +127,13 @@ func (r testSessionRuntime) ResolveActiveSessionUnderLock(ctx context.Context, m
 	return (Controller{Deps: *r.deps}).ResolveActiveSession(ctx, meta) == nil
 }
 
-func (r testSessionRuntime) AcquireAskLockForMutation(context.Context, *types.MessageContext) func() {
-	return func() {}
+func (r testSessionRuntime) AcquireTargetLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope) (func(), error) {
+	release, ok := r.AcquireSessionUserLock(ctx, meta, scope, SessionLockTimeout)
+	if !ok {
+		return nil, fmt.Errorf("%s lock: %w", scope, ErrSessionTargetBusy)
+	}
+
+	return release, nil
 }
 
 type stubSessionStore struct {

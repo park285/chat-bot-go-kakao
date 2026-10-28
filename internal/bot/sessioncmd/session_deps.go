@@ -32,7 +32,9 @@ type Runtime interface {
 	SendSessionReply(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
 	AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
-	AcquireAskLockForMutation(ctx context.Context, meta *types.MessageContext) func()
+	// AcquireTargetLock은 관리 대상 변경 잠금을 얻는다. 점유는 ErrSessionTargetBusy를 감싸고, 키 해석·backend 오류는
+	// 그 원인을 감싸 돌려줘야 호출자가 정상 경쟁과 장애를 구분한다.
+	AcquireTargetLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope) (func(), error)
 }
 
 //nolint:interfacebloat // 세션 카탈로그의 CRUD + 고정 해제 기능은 모두 필수적이다.
