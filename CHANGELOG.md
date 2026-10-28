@@ -9,6 +9,7 @@
 
 ## v8.1.0 - 2026-10-28
 
+- **HTML 파서 보안 수정:** 배포 게이트에서 아티팩트 HTML 처리 경로까지 도달하는 `GO-2026-6860`(`CVE-2026-78661`)을 검출했습니다. `golang.org/x/net`만 `v0.62.0`으로 갱신하여 짧은 텍스트·무시되는 닫는 태그 반복 입력의 제곱 시간·복사 비용을 제거합니다. Go toolchain과 나머지 의존성은 유지합니다.
 - **리터럴 메타데이터 보호:** 검색 출처 제목의 `||`를 이스케이프하여 RichText 전환 후 제목이 스포일러로 가려지지 않게 합니다. 답변 본문에서 의도한 스포일러는 유지하며 실제 Iris 렌더러로 두 영역을 구분해 검증했습니다.
 - **카카오 네이티브 RichText 답변:** 새 Markdown 답변은 방 종류와 무관하게 `SendRichText`로 보내며, 수식 선변환·멘션·스레드·결과 확인과 재발급 계약은 유지합니다. 선두 멘션의 Markdown 구두점을 이스케이프하고 본문 서식·코드는 보존합니다. SDK는 provenance·SPDX·immutable release를 검증한 `iris-client-go v3.3.0`에 고정합니다.
 - **저장 답변 형식 보존:** migration `0048`은 question outbox·mention digest에 `rich_text`를 추가합니다. 기존 행은 평문, 새 저장 요청은 RichText로 고정하며 CAS·재시작 시 기존 본문·타입·ID를 덮어쓰지 않습니다. 구형 binary는 정확한 열 수를 요구하므로 `0048` 적용 직후부터 재시작·롤백이 불가능합니다. writer 정지→migration→새 writer 교체 순서와 forward-fix 경계를 지킵니다. 로컬 disposable PostgreSQL 통합 검사와 실제 SDK HTTP 요청→Iris 렌더러·UTF-16 멘션 검증을 통과했습니다.
