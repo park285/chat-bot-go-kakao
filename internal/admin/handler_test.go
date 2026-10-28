@@ -366,6 +366,28 @@ func TestHandlerAuditList(t *testing.T) {
 	}
 }
 
+// iris-console은 items가 null이거나 빠진 감사 응답을 upstream invalid로 거절하므로, 빈 목록도 배열이어야 한다.
+func TestHandlerAuditListEncodesEmptyItemsAsArray(t *testing.T) {
+	t.Parallel()
+
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeAuditLog{})
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?limit=10&offset=0", http.NoBody)
+	req.Header.Set(HeaderAdminToken, "secret")
+	req.Header.Set(HeaderAdminUserID, testAdminID)
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	if body := rec.Body.String(); !strings.Contains(body, `"items":[]`) || !strings.Contains(body, `"returnedCount":0`) {
+		t.Fatalf("empty audit page must encode items as []:\n%s", body)
+	}
+}
+
 func TestHandlerAuditListWithCursor(t *testing.T) {
 	t.Parallel()
 
