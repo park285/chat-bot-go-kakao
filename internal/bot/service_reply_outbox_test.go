@@ -346,7 +346,7 @@ func TestStageQuestionReplySnapshotsSessionDestination(t *testing.T) {
 		ThreadID: "delivery-thread", ThreadScope: 2, ActiveSessionID: "session-original",
 	}
 
-	result, err := stageQuestionReply(t.Context(), svc, meta, usage.StagedReply{ReplyText: testActionAnswer, StorageText: "stored"})
+	result, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, contracts.StagedReply{ReplyText: testActionAnswer, StorageText: "stored"})
 	if err != nil {
 		t.Fatalf("stageQuestionReply() error = %v", err)
 	}
@@ -357,8 +357,8 @@ func TestStageQuestionReplySnapshotsSessionDestination(t *testing.T) {
 	if outbox.staged.ActiveSessionID != "session-original" {
 		t.Fatalf("staged snapshot = %#v, want original session destination", outbox.staged)
 	}
-	converted := stagedReplyToAnswer(result)
-	if converted.CanonicalMessageID != "message:snapshot" || converted.ActiveSessionID != outbox.staged.ActiveSessionID || converted.SessionThreadID != outbox.staged.SessionThreadID {
+	converted := result
+	if !outbox.staged.RichText || !converted.RichText || converted.CanonicalMessageID != "message:snapshot" || converted.ActiveSessionID != outbox.staged.ActiveSessionID || converted.SessionThreadID != outbox.staged.SessionThreadID {
 		t.Fatalf("answer staged snapshot = %#v, want repository snapshot", converted)
 	}
 }

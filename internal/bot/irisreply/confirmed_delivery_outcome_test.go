@@ -44,20 +44,22 @@ func TestConfirmedReplyMethodsReportIrisAdmissionOutcome(t *testing.T) {
 		},
 	}
 
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
+	for _, richText := range []bool{false, true} {
+		for _, testCase := range cases {
+			t.Run(fmt.Sprintf("%s/richtext=%t", testCase.name, richText), func(t *testing.T) {
+				t.Parallel()
 
-			server, requests := newDeliveryOutcomeServer(t, testCase.statusCode, testCase.duplicate, testCase.errorCode)
-			defer server.Close()
+				server, requests := newDeliveryOutcomeServer(t, testCase.statusCode, testCase.duplicate, testCase.errorCode)
+				defer server.Close()
 
-			sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
-			outcome, err := sendConfirmedReply(t, sender)
+				sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
+				outcome, err := sendConfirmedReply(t, sender, richText)
 
-			require.NoError(t, err)
-			require.Equal(t, testCase.want, outcome)
-			require.Equal(t, int32(1), requests.Load(), "terminal admission outcome must not resend")
-		})
+				require.NoError(t, err)
+				require.Equal(t, testCase.want, outcome)
+				require.Equal(t, int32(1), requests.Load(), "terminal admission outcome must not resend")
+			})
+		}
 	}
 }
 
@@ -103,36 +105,46 @@ func TestConfirmedReplyRecognizesOnlyValidatedClientRequestIDConflictCodes(t *te
 		{name: "known code under service unavailable", statusCode: http.StatusServiceUnavailable, code: iris.HTTPErrorCodeClientRequestIDPayloadMismatch, retryAttempts: 2, wantRequests: 2},
 	}
 
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
+	for _, richText := range []bool{false, true} {
+		for _, testCase := range cases {
+			t.Run(fmt.Sprintf("%s/richtext=%t", testCase.name, richText), func(t *testing.T) {
+				t.Parallel()
 
-			server, requests := newDeliveryOutcomeServer(t, testCase.statusCode, nil, testCase.code)
-			defer server.Close()
+				server, requests := newDeliveryOutcomeServer(t, testCase.statusCode, nil, testCase.code)
+				defer server.Close()
 
-			sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
+				sender := NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
 
-			sender.retry.maxAttempts = testCase.retryAttempts
-			sender.retry.baseDelay = 0
-			sender.retry.maxDelay = 0
+				sender.retry.maxAttempts = testCase.retryAttempts
+				sender.retry.baseDelay = 0
+				sender.retry.maxDelay = 0
 
-			outcome, err := sender.SendReplyConfirmed(t.Context(), confirmedReplyCommand())
+				outcome, err := sendConfirmedReply(t, sender, richText)
 
-			if testCase.wantConflict {
-				require.NoError(t, err)
-				require.Equal(t, DeliveryConflict, outcome)
-			} else {
-				require.Error(t, err)
-				require.Equal(t, DeliveryUnknown, outcome)
-			}
+				if testCase.wantConflict {
+					require.NoError(t, err)
+					require.Equal(t, DeliveryConflict, outcome)
+				} else {
+					require.Error(t, err)
+					require.Equal(t, DeliveryUnknown, outcome)
+				}
 
-			require.Equal(t, testCase.wantRequests, requests.Load())
-		})
+				require.Equal(t, testCase.wantRequests, requests.Load())
+			})
+		}
 	}
 }
 
-func sendConfirmedReply(t *testing.T, sender *Sender) (DeliveryOutcome, error) {
+func sendConfirmedReply(t *testing.T, sender *Sender, richText bool) (DeliveryOutcome, error) {
 	t.Helper()
+
+	if richText {
+		command := confirmedReplyCommand()
+
+		return sender.SendMarkdownReplyConfirmed(t.Context(), bottypes.MarkdownReplyCommand{
+			RoomID: command.RoomID, Markdown: command.Message, ClientRequestID: command.ClientRequestID,
+		})
+	}
 
 	outcome, err := sender.SendReplyConfirmed(t.Context(), confirmedReplyCommand())
 	if err != nil {

@@ -2,13 +2,10 @@ package bot
 
 import (
 	"bytes"
-	"context"
 	jsonv2 "encoding/json/v2"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	iris "github.com/park285/iris-client-go/v3/iris"
@@ -18,40 +15,23 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
-
-// plaintextMarkdownTestReplier는 평문 렌더 뒤 Iris 텍스트로 보내는 운영 경로를 재현한다.
-// 운영 app 패키지가 bot을 import하므로 어댑터를 직접 쓸 수 없다.
-type plaintextMarkdownTestReplier struct {
-	sender *irisreply.Sender
-}
-
-func (r plaintextMarkdownTestReplier) SendMarkdownReplyConfirmed(ctx context.Context, command types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error) {
-	message := plaintext.RenderPlain(command.Markdown)
-	if command.Mention != nil {
-		message = plaintext.RenderPlainAfterMention(command.Markdown, command.Mention.Nickname)
-	}
-
-	outcome, err := r.sender.SendReplyConfirmed(ctx, types.ReplyCommand{
-		RoomID:          command.RoomID,
-		Message:         message,
-		ClientRequestID: command.ClientRequestID,
-		ThreadID:        command.ThreadID,
-		ThreadScope:     command.ThreadScope,
-		Mention:         command.Mention,
-	})
-	if err != nil {
-		return outcome, fmt.Errorf("send plaintext test reply: %w", err)
-	}
-
-	return outcome, nil
-}
 
 func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T) {
 	t.Parallel()
 
-	for _, nickname := range []string{"사용자(운영)", `경로\(원문\)`, "😀사용자_별칭"} {
+	for _, test := range []struct {
+		nickname string
+		literal  string
+	}{
+		{"사용자(운영)", `\@사용자\(운영\)`},
+		{`경로\(원문\)`, `\@경로\\\(원문\\\)`},
+		{"😀사용자_별칭", `\@😀사용자\_별칭`},
+		{`*별칭*_|<&amp;\`, `\@\*별칭\*\_\|\<\&amp\;\\`},
+	} {
+		nickname := test.nickname
 		t.Run(nickname, func(t *testing.T) {
 			t.Parallel()
 
@@ -65,15 +45,8 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 					return
 				}
 
-				// Iris의 admission/mention_ordinals.rs는 렌더링 전 data의 @nickname 원문을 찾는다.
-				if len(got.Mentions) != 1 || !strings.HasPrefix(got.Data, "@"+got.Mentions[0].Nickname+"\n\n") {
-					http.Error(w, "mention target must appear as @nickname in data", http.StatusBadRequest)
-
-					return
-				}
-
 				if err := jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
-					Success: true, Delivery: "handoff_completed", RequestID: "mention-contract",
+					Success: true, Delivery: string(iris.ReplyStatusHandoffCompleted), RequestID: "mention-contract",
 				}); err != nil {
 					t.Errorf("encode receipt: %v", err)
 				}
@@ -82,7 +55,7 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 
 			sender := irisreply.NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
-				MarkdownReplier: plaintextMarkdownTestReplier{sender: sender},
+				MarkdownReplier: sender,
 			})
 
 			svc.profileLookup = canonicalLookupStub{
@@ -90,19 +63,22 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 			}
 
 			meta := &types.MessageContext{UserID: "12345", RoomID: "100", RoomType: "OM"}
+			answer := "**답변 본문**\n\n`" + nickname + "`"
 			staged := contracts.StagedReply{
 				RoomID: "100", ThreadID: "42", ThreadScope: 2, ClientRequestID: "mention-contract:answer",
-				ReplyText: prepareMentionedAnswer(t.Context(), svc, meta, "**답변 본문**"),
+				ReplyText: prepareMentionedAnswer(t.Context(), svc, meta, answer),
+				RichText:  true,
 			}
 
 			outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, true)
 			require.True(t, sent)
 			require.Equal(t, contracts.DeliveryFresh, outcome)
-			require.Equal(t, "text", got.Type)
-			require.Equal(t, "@"+nickname+"\n\n"+plaintext.RenderPlain("**답변 본문**"), got.Data)
+			require.Equal(t, "richtext", got.Type)
+			require.Equal(t, test.literal+"\n\n"+answer, got.Data)
 			require.Equal(t, new(staged.ClientRequestID), got.ClientRequestID)
 			require.Equal(t, new(staged.ThreadID), got.ThreadID)
 			require.Equal(t, new(staged.ThreadScope), got.ThreadScope)
+			require.Len(t, got.Mentions, 1)
 			require.Equal(t, int64(12345), got.Mentions[0].UserID)
 			require.Equal(t, nickname, got.Mentions[0].Nickname)
 		})
@@ -124,7 +100,7 @@ func TestStagedAnswerFailureLogsHTTPMetadataWithoutResponseBody(t *testing.T) {
 
 	sender := irisreply.NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
-		MarkdownReplier: plaintextMarkdownTestReplier{sender: sender},
+		MarkdownReplier: sender,
 	})
 
 	var logs bytes.Buffer
@@ -133,6 +109,7 @@ func TestStagedAnswerFailureLogsHTTPMetadataWithoutResponseBody(t *testing.T) {
 
 	staged := contracts.StagedReply{
 		RoomID: "100", ClientRequestID: "mention-contract:failed", ReplyText: "private answer body",
+		RichText: true,
 	}
 	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, nil, staged, false)
 	require.False(t, sent)
@@ -146,4 +123,66 @@ func TestStagedAnswerFailureLogsHTTPMetadataWithoutResponseBody(t *testing.T) {
 	require.Equal(t, "unknown", entries[0]["delivery_outcome"])
 	require.Equal(t, staged.ClientRequestID, entries[0]["client_request_id"])
 	require.NotContains(t, logs.String(), "private")
+}
+
+// 구형 outbox는 원문 Markdown을 저장했으므로 재생 시 당시의 평문 변환까지 보존한다.
+func TestStoredAnswerReplayKeepsOriginalWireFormat(t *testing.T) {
+	t.Parallel()
+
+	for _, richText := range []bool{false, true} {
+		t.Run(map[bool]string{false: "legacy", true: "richtext"}[richText], func(t *testing.T) {
+			t.Parallel()
+
+			var requests []iris.ReplyRequest
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var request iris.ReplyRequest
+
+				if err := jsonv2.UnmarshalRead(r.Body, &request); err != nil {
+					t.Errorf("decode reply: %v", err)
+					http.Error(w, "invalid reply", http.StatusBadRequest)
+
+					return
+				}
+
+				requests = append(requests, request)
+
+				if err := jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
+					Success: true, Delivery: string(iris.ReplyStatusHandoffCompleted), RequestID: "replay",
+					Duplicate: new(len(requests) > 1),
+				}); err != nil {
+					t.Errorf("encode receipt: %v", err)
+				}
+			}))
+			t.Cleanup(server.Close)
+
+			sender := irisreply.NewSender(iris.NewAPIClient(server.URL, "", iris.WithTransport("http1")))
+			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{MarkdownReplier: sender})
+			stored := usage.StagedReply{
+				RoomID: "100", ThreadID: "42", ThreadScope: 2, ClientRequestID: "stored:answer",
+				ReplyText: "@*별칭*_<&\\\n\n**본문**", RichText: richText, Persisted: true,
+			}
+			meta := &types.MessageContext{RoomID: "100", UserID: "12345"}
+
+			for _, want := range []contracts.DeliveryOutcome{contracts.DeliveryFresh, contracts.DeliveryDuplicate} {
+				outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, stagedReplyToAnswer(stored), true)
+				require.True(t, sent)
+				require.Equal(t, want, outcome)
+			}
+
+			require.Len(t, requests, 2)
+			require.Equal(t, requests[0], requests[1])
+			require.Equal(t, new(stored.ClientRequestID), requests[0].ClientRequestID)
+			require.Len(t, requests[0].Mentions, 1)
+			require.Equal(t, "*별칭*_<&\\", requests[0].Mentions[0].Nickname)
+
+			if richText {
+				require.Equal(t, "richtext", requests[0].Type)
+				require.Equal(t, `\@\*별칭\*\_\<\&\\`+"\n\n**본문**", requests[0].Data)
+			} else {
+				require.Equal(t, "text", requests[0].Type)
+				require.Equal(t, plaintext.RenderPlainAfterMention(stored.ReplyText, "*별칭*_<&\\"), requests[0].Data)
+			}
+		})
+	}
 }

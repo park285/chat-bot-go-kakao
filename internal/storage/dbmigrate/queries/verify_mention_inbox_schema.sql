@@ -24,6 +24,7 @@ WITH expected_columns(table_name, column_name, udt_name, is_nullable, default_ex
         ('mention_digest_claims', 'returned_at', 'timestamptz', 'NO', 'none'),
         ('mention_digest_claims', 'state', 'text', 'NO', '''preparing''::text'),
         ('mention_digest_claims', 'markdown_body', 'text', 'YES', 'none'),
+        ('mention_digest_claims', 'rich_text', 'bool', 'NO', 'false'),
         ('mention_digest_claims', 'body_sha256', 'text', 'YES', 'none'),
         ('mention_digest_claims', 'remaining_count', 'int4', 'NO', '0'),
         ('mention_digest_claims', 'attempts', 'int4', 'NO', '0'),

@@ -272,6 +272,7 @@ func markdownLinkText(value string) string {
 		`\`, `\\`,
 		`[`, `\[`,
 		`]`, `\]`,
+		`|`, `\|`,
 	).Replace(value)
 }
 

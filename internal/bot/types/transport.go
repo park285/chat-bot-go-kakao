@@ -62,4 +62,6 @@ type MarkdownReplyCommand struct {
 	ThreadScope     int
 	Mention         *MentionTarget
 	OpenChat        bool
+	// LegacyPlaintext는 이미 저장된 구형 요청의 wire 형식만 보존한다.
+	LegacyPlaintext bool
 }

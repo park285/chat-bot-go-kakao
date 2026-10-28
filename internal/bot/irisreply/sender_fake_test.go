@@ -35,6 +35,10 @@ func (f *fakeIrisClient) SendMessageAccepted(_ context.Context, room, message st
 	return accepted, nil
 }
 
+func (f *fakeIrisClient) SendRichText(_ context.Context, room, markdown string, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+	return f.sendAcceptedMessage(room, markdown, f.nextSendMessageErr, "richtext", opts...)
+}
+
 // irisreply는 이미지를 보내지 않는다(이미지 답장은 image.ConfirmedIrisImageReplySender 소유). 두 메서드는
 // Client(iris.Sender) 계약을 채우기 위해서만 있고, 호출되면 오류로 드러낸다.
 func (f *fakeIrisClient) SendImage(context.Context, string, []byte, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {

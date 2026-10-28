@@ -79,6 +79,7 @@ func (stub *mentionInboxRepositoryStub) PrepareClaim(_ context.Context, _, body,
 	stub.claim.State = mentioninbox.ClaimStateReady
 	stub.claim.MarkdownBody = body
 	stub.claim.BodySHA256 = hash
+	stub.claim.RichText = true
 
 	return stub.claim, nil
 }
@@ -286,6 +287,10 @@ func assertStableMentionInboxRetryCommand(
 	first, second := replier.commands[0], replier.commands[1]
 	if first != second {
 		t.Fatalf("retry command changed:\nfirst=%#v\nsecond=%#v", first, second)
+	}
+
+	if first.LegacyPlaintext {
+		t.Fatal("new digest retry must retain richtext format")
 	}
 
 	if first.ThreadID != "200" || first.ThreadScope != 2 || first.RoomID != "1" {

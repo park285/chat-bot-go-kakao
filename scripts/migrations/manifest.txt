@@ -45,3 +45,4 @@
 0045 0045_draw_operations.sql
 0046 0046_database_idle_transaction_timeout.sql
 0047 0047_drop_mention_digest_active_return.sql
+0048 0048_reply_rich_text.sql

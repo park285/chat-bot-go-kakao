@@ -42,7 +42,7 @@ func prepareMentionedAnswer(ctx context.Context, s *Service, meta *types.Message
 		return answer
 	}
 
-	// Iris는 전송할 data의 @nickname 원문으로 멘션 위치를 검증하므로 닉네임을 이스케이프하지 않는다.
+	// 저장 원문에는 닉네임을 그대로 두고 richtext 전송 경계에서만 leading mention을 escape한다.
 	return "@" + visibleNickname + "\n\n" + answer
 }
 

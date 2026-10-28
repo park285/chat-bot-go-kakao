@@ -111,6 +111,7 @@ mention_digest_claims.completed_at timestamp with time zone
 mention_digest_claims.created_at timestamp with time zone NOT NULL DEFAULT now()
 mention_digest_claims.updated_at timestamp with time zone NOT NULL DEFAULT now()
 mention_digest_claims.first_attempt_at timestamp with time zone
+mention_digest_claims.rich_text boolean NOT NULL DEFAULT false
 mention_inbox_items.id bigint NOT NULL DEFAULT nextval('mention_inbox_items_id_seq'::regclass)
 mention_inbox_items.room_id text NOT NULL
 mention_inbox_items.target_user_id text NOT NULL
@@ -169,6 +170,7 @@ question_reply_outbox.artifact_file_name text NOT NULL DEFAULT ''::text
 question_reply_outbox.artifact_content_type text NOT NULL DEFAULT ''::text
 question_reply_outbox.artifact_content bytea NOT NULL DEFAULT '\\x'::bytea
 question_reply_outbox.reply_kind text NOT NULL DEFAULT 'answer'::text
+question_reply_outbox.rich_text boolean NOT NULL DEFAULT false
 schema_migrations.filename text NOT NULL
 schema_migrations.applied_at timestamp with time zone NOT NULL DEFAULT now()
 session_deletion_tombstones.session_id text NOT NULL

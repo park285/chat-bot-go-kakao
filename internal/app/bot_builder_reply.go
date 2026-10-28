@@ -10,7 +10,6 @@ import (
 	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
 type retryingImageReplier struct {
@@ -21,38 +20,6 @@ type retryingImageReplier struct {
 }
 
 var _ types.OrderedImageReplySender = retryingImageReplier{}
-
-type plaintextMarkdownAdapter struct {
-	textSender interface {
-		SendReplyConfirmed(context.Context, types.ReplyCommand) (irisreply.DeliveryOutcome, error)
-	}
-}
-
-// SendMarkdownReplyConfirmed는 방 유형과 무관하게 기존 평문 렌더러를 적용하며 전달 정보와 결과를 보존합니다.
-// 멘션 답변의 "@nickname" 줄은 Iris 멘션 검증이 원문을 요구하므로 렌더링하지 않습니다.
-func (r plaintextMarkdownAdapter) SendMarkdownReplyConfirmed(
-	ctx context.Context,
-	command types.MarkdownReplyCommand,
-) (irisreply.DeliveryOutcome, error) {
-	message := plaintext.RenderPlain(command.Markdown)
-	if command.Mention != nil {
-		message = plaintext.RenderPlainAfterMention(command.Markdown, command.Mention.Nickname)
-	}
-
-	outcome, err := r.textSender.SendReplyConfirmed(ctx, types.ReplyCommand{
-		RoomID:          command.RoomID,
-		Message:         message,
-		ClientRequestID: command.ClientRequestID,
-		ThreadID:        command.ThreadID,
-		ThreadScope:     command.ThreadScope,
-		Mention:         command.Mention,
-	})
-	if err != nil {
-		return 0, fmt.Errorf("send plaintext markdown reply: %w", err)
-	}
-
-	return outcome, nil
-}
 
 func (r retryingImageReplier) SendImageReply(ctx context.Context, command types.ImageReplyCommand) error {
 	err := irisreply.RetryTransient(ctx, func(attemptCtx context.Context) error {
@@ -101,7 +68,6 @@ func buildReplyRuntime(in *botBuildInput, irisClient *iris.APIClient) (replyRunt
 		ImageReplier: retryingImageReplier{
 			delegate: botimage.NewConfirmedIrisImageReplySender(irisClient, in.Logger),
 		},
-		// Markdown 답변은 평문으로 렌더링해 Iris 일반 텍스트로 보낸다.
-		MarkdownReplier: plaintextMarkdownAdapter{textSender: textSender},
+		MarkdownReplier: textSender,
 	}, nil
 }
