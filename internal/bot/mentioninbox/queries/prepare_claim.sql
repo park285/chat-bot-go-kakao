@@ -1,6 +1,7 @@
 UPDATE mention_digest_claims
 SET markdown_body = $2,
     body_sha256 = $3,
+    rich_text = true,
     state = 'ready',
     updated_at = $4
 WHERE id = $1
@@ -23,4 +24,5 @@ RETURNING id,
           last_attempt_at,
           completed_at,
           created_at,
-          updated_at;
+          updated_at,
+          rich_text;

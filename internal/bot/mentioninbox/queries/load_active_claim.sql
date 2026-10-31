@@ -14,7 +14,8 @@ SELECT id,
        last_attempt_at,
        completed_at,
        created_at,
-       updated_at
+       updated_at,
+       rich_text
 FROM mention_digest_claims
 WHERE room_id = $1
   AND target_user_id = $2

@@ -387,3 +387,39 @@ func TestDailyUsageQueryCanUseCoveringIndexIntegration(t *testing.T) {
 		t.Fatalf("daily usage plan = %q, want covering index", plan.String())
 	}
 }
+
+func TestRepositoryPreservesReplyFormatAcrossRestaging(t *testing.T) {
+	pool := newUsageTestPool(t)
+	repository := NewRepository(pool)
+
+	for _, richText := range []bool{false, true} {
+		t.Run(map[bool]string{false: "legacy", true: "richtext"}[richText], func(t *testing.T) {
+			first := validStagedReplyForTest()
+
+			first.CanonicalMessageID = "format:" + t.Name()
+			first.RichText = richText
+			first.ReplyText = "# 제목\n**원문**"
+
+			staged, err := repository.StageReply(t.Context(), first)
+			if err != nil || staged.RichText != richText {
+				t.Fatalf("stage format = %#v, %v", staged, err)
+			}
+
+			conflict := first
+
+			conflict.RichText = !richText
+			conflict.ReplyText = "changed"
+			conflict.ClientRequestID = "changed"
+
+			winner, err := repository.StageReply(t.Context(), conflict)
+			if err != nil || winner.RichText != richText || winner.ReplyText != first.ReplyText || winner.ClientRequestID != first.ClientRequestID {
+				t.Fatalf("restage changed original wire payload: %#v, %v", winner, err)
+			}
+
+			loaded, found, err := NewRepository(pool).LoadReply(t.Context(), first.CanonicalMessageID)
+			if err != nil || !found || loaded.RichText != richText || loaded.ReplyText != first.ReplyText || loaded.ClientRequestID != first.ClientRequestID {
+				t.Fatalf("reload changed original wire payload: %#v, %t, %v", loaded, found, err)
+			}
+		})
+	}
+}

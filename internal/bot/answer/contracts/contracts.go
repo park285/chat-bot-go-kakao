@@ -88,13 +88,15 @@ type StagedReply struct {
 	ActiveSessionID    string
 	SessionThreadID    string
 	Kind               StagedReplyKind
-	Usage              ai.TokenUsage
-	Model              string
-	Delivered          bool
-	Blocked            bool
-	Finalized          bool
-	Canceled           bool
-	Persisted          bool
+	// RichText가 false인 구형 저장 답변은 기존 평문 wire 형식을 유지한다.
+	RichText  bool
+	Usage     ai.TokenUsage
+	Model     string
+	Delivered bool
+	Blocked   bool
+	Finalized bool
+	Canceled  bool
+	Persisted bool
 }
 
 //nolint:interfacebloat // 답변 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.

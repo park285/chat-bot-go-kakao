@@ -2,6 +2,7 @@ package irisreply
 
 import (
 	jsonv2 "encoding/json/v2"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -197,24 +198,26 @@ func TestPreHandoffConflictReissuesClientRequestIDWithSamePayload(t *testing.T) 
 		},
 	}
 
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
+	for _, richText := range []bool{false, true} {
+		for _, testCase := range cases {
+			t.Run(fmt.Sprintf("%s/richtext=%t", testCase.name, richText), func(t *testing.T) {
+				t.Parallel()
 
-			server, recorder := newReissueTextServer(t, respondConflict(testCase.failed, testCase.duplicate))
-			defer server.Close()
+				server, recorder := newReissueTextServer(t, respondConflict(testCase.failed, testCase.duplicate))
+				defer server.Close()
 
-			sender := NewSender(testutil.NewIrisClient(t, server, ""))
+				sender := NewSender(testutil.NewIrisClient(t, server, ""))
 
-			sender.retry.maxAttempts = 1
+				sender.retry.maxAttempts = 1
 
-			outcome, err := sender.SendReplyConfirmed(t.Context(), confirmedReplyCommand())
+				outcome, err := sendConfirmedReply(t, sender, richText)
 
-			require.NoError(t, err)
-			require.Equal(t, testCase.wantOutcome, outcome)
-			require.Equal(t, testCase.wantIDs, recorder.clientRequestIDs())
-			requireStableReissuePayload(t, recorder.snapshot(), confirmedReplyCommand())
-		})
+				require.NoError(t, err)
+				require.Equal(t, testCase.wantOutcome, outcome)
+				require.Equal(t, testCase.wantIDs, recorder.clientRequestIDs())
+				requireStableReissuePayload(t, recorder.snapshot(), confirmedReplyCommand())
+			})
+		}
 	}
 }
 
@@ -235,29 +238,31 @@ func TestReissuedClientRequestIDKeepsNonPreHandoffConflictsTerminal(t *testing.T
 
 	base := confirmedReplyCommand().ClientRequestID
 
-	for _, code := range []string{
-		iris.HTTPErrorCodeClientRequestIDAlreadyExists,
-		iris.HTTPErrorCodeClientRequestIDOutcomeUnknown,
-		iris.HTTPErrorCodeClientRequestIDPayloadMismatch,
-	} {
-		t.Run(code, func(t *testing.T) {
-			t.Parallel()
+	for _, richText := range []bool{false, true} {
+		for _, code := range []string{
+			iris.HTTPErrorCodeClientRequestIDAlreadyExists,
+			iris.HTTPErrorCodeClientRequestIDOutcomeUnknown,
+			iris.HTTPErrorCodeClientRequestIDPayloadMismatch,
+		} {
+			t.Run(fmt.Sprintf("%s/richtext=%t", code, richText), func(t *testing.T) {
+				t.Parallel()
 
-			server, recorder := newReissueTextServer(t, respondConflict(map[string]string{
-				base:         iris.HTTPErrorCodeClientRequestIDFailed,
-				base + ":r1": code,
-			}, nil))
-			defer server.Close()
+				server, recorder := newReissueTextServer(t, respondConflict(map[string]string{
+					base:         iris.HTTPErrorCodeClientRequestIDFailed,
+					base + ":r1": code,
+				}, nil))
+				defer server.Close()
 
-			sender := NewSender(testutil.NewIrisClient(t, server, ""))
+				sender := NewSender(testutil.NewIrisClient(t, server, ""))
 
-			sender.retry.maxAttempts = 1
+				sender.retry.maxAttempts = 1
 
-			outcome, err := sender.SendReplyConfirmed(t.Context(), confirmedReplyCommand())
+				outcome, err := sendConfirmedReply(t, sender, richText)
 
-			require.NoError(t, err)
-			require.Equal(t, DeliveryConflict, outcome)
-			require.Equal(t, []string{base, base + ":r1"}, recorder.clientRequestIDs())
-		})
+				require.NoError(t, err)
+				require.Equal(t, DeliveryConflict, outcome)
+				require.Equal(t, []string{base, base + ":r1"}, recorder.clientRequestIDs())
+			})
+		}
 	}
 }

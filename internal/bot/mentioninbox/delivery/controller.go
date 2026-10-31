@@ -143,6 +143,7 @@ func (delivery *Controller) deliverClaim(ctx context.Context, claim mentioninbox
 		ClientRequestID: mentioninbox.ClientRequestID(claim.ID),
 		ThreadID:        claim.ReplyThreadID,
 		OpenChat:        openChat,
+		LegacyPlaintext: !claim.RichText,
 	})
 	if sendErr == nil {
 		sendErr = outcome.RequireConfirmation()

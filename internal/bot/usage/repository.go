@@ -76,6 +76,7 @@ type StagedReply struct {
 	ActiveSessionID    string
 	SessionThreadID    string
 	Kind               StagedReplyKind
+	RichText           bool
 	ReplyText          string
 	StorageText        string
 	Artifact           *artifact.Prepared
@@ -169,7 +170,7 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (_ Stag
 		staged.CanonicalMessageID, staged.UserID, staged.RoomID, staged.ThreadID, staged.ThreadScope, staged.ClientRequestID, staged.ReplyText, staged.StorageText,
 		artifactFormat, artifactFileName, artifactContentType, artifactContent,
 		staged.InputTokens, staged.OutputTokens, staged.TotalTokens, staged.CachedInput,
-		staged.ReasoningOutput, staged.Model, staged.ActiveSessionID, staged.SessionThreadID, replyKind,
+		staged.ReasoningOutput, staged.Model, staged.ActiveSessionID, staged.SessionThreadID, replyKind, staged.RichText,
 	); err != nil {
 		return StagedReply{}, fmt.Errorf("stage question reply: %w", err)
 	}
@@ -288,7 +289,7 @@ func scanStagedReply(row rowScanner) (StagedReply, error) {
 		&artifactFormat, &artifactFileName, &artifactContentType, &artifactContent,
 		&staged.InputTokens, &staged.OutputTokens, &staged.TotalTokens, &staged.CachedInput,
 		&staged.ReasoningOutput, &staged.Model, &staged.ActiveSessionID, &staged.SessionThreadID,
-		&replyKind, &state); err != nil {
+		&replyKind, &state, &staged.RichText); err != nil {
 		return StagedReply{}, fmt.Errorf("load staged question reply: %w", err)
 	}
 	parsedKind, err := parseStagedReplyKind(replyKind)

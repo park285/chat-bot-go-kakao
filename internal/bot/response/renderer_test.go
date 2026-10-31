@@ -9,6 +9,28 @@ import (
 	"time"
 )
 
+func TestRenderProtectsLiteralSourceSpoilerDelimiters(t *testing.T) {
+	t.Parallel()
+
+	rendered, err := testRenderer(t).Render(&AssistantResponse{
+		ResponseMode: ModeAnswer,
+		AnswerBody:   "답변의 ||스포일러||는 유지합니다.",
+		SearchStatus: SearchStatusWebSearchUsed,
+		Sources:      []Source{{Title: "공개 ||가격|| 안내", URL: "https://example.com/price"}},
+	}, RenderContext{Locale: "ko"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(rendered, `공개 \|\|가격\|\| 안내`) {
+		t.Fatalf("출처 제목의 리터럴 파이프가 보호되지 않음: %q", rendered)
+	}
+
+	if !strings.Contains(rendered, "답변의 ||스포일러||는 유지합니다.") {
+		t.Fatalf("의도한 답변 서식이 변경됨: %q", rendered)
+	}
+}
+
 func TestRenderMatchesGolden(t *testing.T) {
 	t.Parallel()
 

@@ -198,6 +198,7 @@ func scanClaim(row rowScanner) (Claim, error) {
 		&completedAt,
 		&claim.CreatedAt,
 		&claim.UpdatedAt,
+		&claim.RichText,
 	)
 	if err != nil {
 		return Claim{}, fmt.Errorf("scan claim: %w", err)
