@@ -82,6 +82,7 @@ type Claim struct {
 	ReturnedAt       time.Time
 	State            string
 	MarkdownBody     string
+	RichText         bool
 	BodySHA256       string
 	RemainingCount   int
 	Attempts         int

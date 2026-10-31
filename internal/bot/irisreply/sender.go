@@ -14,10 +14,12 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
 type Client interface {
 	iris.Sender
+	SendRichText(context.Context, string, string, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error)
 }
 
 type Sender struct {
@@ -56,7 +58,7 @@ func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyC
 	ctx, span := otel.Tracer("chatbotgo/reply").Start(ctx, "iris.reply.send")
 	defer span.End()
 
-	outcome, err := a.sendConfirmedTextReply(ctx, command.RoomID, command.Message, buildReplyCommandSendOptions(command))
+	outcome, err := a.sendConfirmedReply(ctx, command.RoomID, command.Message, buildReplyCommandSendOptions(command), false)
 	if err != nil {
 		span.SetStatus(codes.Error, "reply send failed")
 
@@ -66,6 +68,66 @@ func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyC
 	span.SetAttributes(attribute.String("iris.reply.outcome", outcome.String()))
 
 	return outcome, nil
+}
+
+// SendMarkdownReplyConfirmed는 새 Markdown을 Iris에서 서식 변환하고 구형 저장 요청만 평문으로 재생한다.
+func (a *Sender) SendMarkdownReplyConfirmed(ctx context.Context, command bottypes.MarkdownReplyCommand) (DeliveryOutcome, error) {
+	ctx, span := otel.Tracer("chatbotgo/reply").Start(ctx, "iris.reply.send")
+	defer span.End()
+
+	message := command.Markdown
+	if command.LegacyPlaintext {
+		if command.Mention != nil {
+			message = plaintext.RenderPlainAfterMention(command.Markdown, command.Mention.Nickname)
+		} else {
+			message = plaintext.RenderPlain(command.Markdown)
+		}
+	} else if command.Mention != nil {
+		message = literalLeadingMention(command.Markdown, command.Mention.Nickname)
+	}
+
+	opts := image.NewReplySendOptions(command.ClientRequestID, appendMentionSendOption(
+		buildSendOptions(command.ThreadID, command.ClientRequestID), command.Mention,
+	))
+
+	outcome, err := a.sendConfirmedReply(ctx, command.RoomID, message, opts, !command.LegacyPlaintext)
+	if err != nil {
+		span.SetStatus(codes.Error, "reply send failed")
+
+		return DeliveryUnknown, fmt.Errorf("send confirmed iris markdown reply command: %w", err)
+	}
+
+	span.SetAttributes(attribute.String("iris.reply.outcome", outcome.String()))
+
+	return outcome, nil
+}
+
+// CommonMark의 ASCII 구두점만 escape하여 최종 본문의 멘션 닉네임을 원문 그대로 유지한다.
+// 답변 본문과 멘션 줄이 아닌 문자열은 건드리지 않는다.
+func literalLeadingMention(markdown, nickname string) string {
+	prefix := "@" + strings.TrimSpace(nickname) + "\n\n"
+	body, found := strings.CutPrefix(markdown, prefix)
+
+	if !found {
+		return markdown
+	}
+
+	var literal strings.Builder
+
+	literal.Grow(len(markdown) + len(prefix))
+
+	for index := range len(prefix) {
+		char := prefix[index]
+		if char >= '!' && char <= '/' || char >= ':' && char <= '@' || char >= '[' && char <= '`' || char >= '{' && char <= '~' {
+			literal.WriteByte('\\')
+		}
+
+		literal.WriteByte(char)
+	}
+
+	literal.WriteString(body)
+
+	return literal.String()
 }
 
 func buildReplyCommandSendOptions(command bottypes.ReplyCommand) image.ReplySendOptions {
@@ -86,12 +148,13 @@ func appendMentionSendOption(opts []iris.SendOption, mention *bottypes.MentionTa
 	return opts
 }
 
-// sendConfirmedTextReply는 Iris 일반 텍스트 전송과 전달 확인을 수행한다. Markdown은 호출자가 평문으로 렌더링한다.
-func (a *Sender) sendConfirmedTextReply(
+// sendConfirmedReply는 텍스트와 richtext에 같은 admission·확인·재발급 계약을 적용한다.
+func (a *Sender) sendConfirmedReply(
 	ctx context.Context,
 	room string,
 	message string,
 	opts image.ReplySendOptions,
+	richText bool,
 ) (DeliveryOutcome, error) {
 	if a == nil || a.client == nil {
 		return DeliveryUnknown, nil
@@ -107,6 +170,10 @@ func (a *Sender) sendConfirmedTextReply(
 				admissionCtx,
 				opts,
 				func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+					if richText {
+						return a.client.SendRichText(sendCtx, room, message, sendOpts...)
+					}
+
 					return a.client.SendMessageAccepted(sendCtx, room, message, sendOpts...)
 				},
 			)

@@ -181,7 +181,7 @@ required(name, present) AS (
                   '(status = ANY (ARRAY[''pending''::text, ''processing''::text, ''manual_review''::text]))')),
         ('column question_reply_outbox exact payload contract',
 	            (SELECT count(column_name) FROM information_schema.columns
-	             WHERE table_schema = 'public' AND table_name = 'question_reply_outbox') = 25
+	             WHERE table_schema = 'public' AND table_name = 'question_reply_outbox') = 26
             AND NOT EXISTS (
             SELECT 1 FROM (VALUES
                 ('canonical_message_id', 'text', 'NO'), ('user_id', 'text', 'NO'),
@@ -194,7 +194,7 @@ required(name, present) AS (
                 ('input_tokens', 'int8', 'NO'), ('output_tokens', 'int8', 'NO'),
                 ('total_tokens', 'int8', 'NO'), ('cached_input_tokens', 'int8', 'NO'),
 	                ('reasoning_output_tokens', 'int8', 'NO'), ('model', 'text', 'NO'),
-	                ('reply_kind', 'text', 'NO'),
+	                ('reply_kind', 'text', 'NO'), ('rich_text', 'bool', 'NO'),
                 ('state', 'text', 'NO'), ('created_at', 'timestamptz', 'NO'),
                 ('delivered_at', 'timestamptz', 'YES'), ('terminal_at', 'timestamptz', 'YES')
             ) AS expected(column_name, udt_name, is_nullable)

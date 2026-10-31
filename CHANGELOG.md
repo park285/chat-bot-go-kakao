@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **v8.1.0 운영 배포본 합류와 migration 번호 정정:** 운영에 먼저 배포한 v8.1.0(`release/richtext-20261028`, `8a0f5df1d`)의 네이티브 RichText 답변·저장 답변 형식 보존·검색 출처 제목 이스케이프를 v4 SDK 기준 main에 합칩니다. 운영 `schema_migrations`에 `0048_reply_rich_text.sql`이 이미 기록돼 있으므로 이 번호를 고정하고, 어느 운영 DB에도 적용된 적 없는 v9.0.0의 `0048_drop_retired_schema_objects.sql`·`0049_inbox_resolved_state_guard_condition.sql`을 내용 변경 없이 `0049`·`0050`으로 옮깁니다. v9.0.0 태그는 운영 ledger와 migration 번호가 겹치므로 배포하지 않고 다음 릴리스가 대체합니다.
 - **PR required check:** `ci` workflow의 `fast-gate`(shell 구문·gofmt)를 `main` 대상 PR에서도 실행하고 `main` ruleset의 required check로 둡니다. 전체 검증은 계속 로컬 pre-push가 소유하며 배포 artifact는 바뀌지 않습니다.
 
 ## v9.0.0 - 2026-10-28
@@ -81,6 +82,14 @@
 - **생성 호출 스트림 통일:** 대화 provider의 `CompleteStream`과 첫 token callback을 제거하고 `Complete` 하나가 항상 스트림으로 받습니다. CLIProxy Responses·Chat Completions 생성은 요청 전송 전 dial 실패와 공급자가 보낸 408·409·429·5xx만 최대 2회 재전송하고(`cliproxy_completion_retry` 로그), 헤더 대기 timeout·전송 뒤 연결 끊김·본문 수신 뒤 실패는 결과 불명이라 재전송하지 않습니다. 이전 Responses 스트림 경로는 재시도가 없었고, Chat Completions 스트림은 SDK 재시도로 결과 불명 실패까지 재전송하면서 `DisableRetries`는 무시했습니다. CLIProxy client timeout은 SSE 본문까지 포함한 전체 상한이 되어 주 client에 `CLIPROXY_STREAM_TIMEOUT`도 반영합니다. CLIProxy 텍스트 생성 오류는 64KiB까지 읽은 오류 본문에서 정제된 code·type·param·request ID만 남깁니다. Moonshot의 최상위 `cached_tokens`를 스트림에서도 집계합니다. 분석 operation은 `generation` 하나이며 기존 `generation_stream` 행은 보존 기간 동안 계속 집계합니다. Vertex·Gemini API·Claude의 재시도와 운영 답변 경로는 바뀌지 않았습니다.
 - **주석 정리:** 영상 입력·검색 근거·전송 관측 및 배포 테스트의 영어 설명을 한국어로 바꿨습니다. NilAway 정본의 주석·체크섬 사본을 동기화했으며 실행 동작은 유지합니다.
 - **재배포 checkout 소유:** 재배포 helper의 build metadata 확인이 git 선택적 lock을 쓰지 않습니다. root로 도는 재배포가 `ubuntu` 소유 runtime checkout의 `.git/index`를 다시 써서 root 소유로 바꾸던 문제를 막습니다. 판정과 배포 순서는 바뀌지 않습니다.
+
+## v8.1.0 - 2026-10-28
+
+- **HTML 파서 보안 수정:** 배포 게이트에서 아티팩트 HTML 처리 경로까지 도달하는 `GO-2026-6860`(`CVE-2026-78661`)을 검출했습니다. `golang.org/x/net`만 `v0.62.0`으로 갱신하여 짧은 텍스트·무시되는 닫는 태그 반복 입력의 제곱 시간·복사 비용을 제거합니다. Go toolchain과 나머지 의존성은 유지합니다.
+- **리터럴 메타데이터 보호:** 검색 출처 제목의 `||`를 이스케이프하여 RichText 전환 후 제목이 스포일러로 가려지지 않게 합니다. 답변 본문에서 의도한 스포일러는 유지하며 실제 Iris 렌더러로 두 영역을 구분해 검증했습니다.
+- **카카오 네이티브 RichText 답변:** 새 Markdown 답변은 방 종류와 무관하게 `SendRichText`로 보내며, 수식 선변환·멘션·스레드·결과 확인과 재발급 계약은 유지합니다. 선두 멘션의 Markdown 구두점을 이스케이프하고 본문 서식·코드는 보존합니다. SDK는 provenance·SPDX·immutable release를 검증한 `iris-client-go v3.3.0`에 고정합니다.
+- **저장 답변 형식 보존:** migration `0048`은 question outbox·mention digest에 `rich_text`를 추가합니다. 기존 행은 평문, 새 저장 요청은 RichText로 고정하며 CAS·재시작 시 기존 본문·타입·ID를 덮어쓰지 않습니다. 구형 binary는 정확한 열 수를 요구하므로 `0048` 적용 직후부터 재시작·롤백이 불가능합니다. writer 정지→migration→새 writer 교체 순서와 forward-fix 경계를 지킵니다. 로컬 disposable PostgreSQL 통합 검사와 실제 SDK HTTP 요청→Iris 렌더러·UTF-16 멘션 검증을 통과했습니다.
+- 이 릴리스는 main `7731d5d55`까지의 미출시 항목(아래 v9.0.0 절의 `shared-go v2.17.0·iris-client-go v3.2.0 동시 이전`부터 이어지는 항목)도 함께 담았습니다. 태그 없이 `release/richtext-20261028` 브랜치 `8a0f5df1d`로 운영에 배포했습니다.
 
 ## v8.0.0 - 2026-10-18
 

@@ -14,6 +14,7 @@ SELECT id,
        last_attempt_at,
        completed_at,
        created_at,
-       updated_at
+       updated_at,
+       rich_text
 FROM mention_digest_claims
 WHERE id = $1;

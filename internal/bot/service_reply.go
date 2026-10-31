@@ -47,7 +47,7 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 	cmd := types.MarkdownReplyCommand{
 		Markdown: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
 		RoomID: staged.RoomID, ThreadID: staged.ThreadID,
-		OpenChat: types.IsOpenChatContext(meta),
+		OpenChat: types.IsOpenChatContext(meta), LegacyPlaintext: !staged.RichText,
 	}
 	if mention {
 		cmd.Mention, _ = mentionedAnswerTarget(meta, staged.ReplyText)
@@ -127,7 +127,7 @@ func (s *Service) sendAnswer(ctx context.Context, meta *types.MessageContext, an
 }
 
 func sendAnswerConfirmedWithMention(ctx context.Context, s *Service, meta *types.MessageContext, answer string, mention bool) (contracts.DeliveryOutcome, bool) {
-	staged := contracts.StagedReply{ReplyText: answer, ClientRequestID: irisreply.AnswerClientRequestID(meta)}
+	staged := contracts.StagedReply{ReplyText: answer, ClientRequestID: irisreply.AnswerClientRequestID(meta), RichText: true}
 	if meta != nil {
 		staged.RoomID = meta.RoomID
 		staged.ThreadID, _ = meta.OutboundThread()
