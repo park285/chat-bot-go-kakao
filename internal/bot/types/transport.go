@@ -60,6 +60,7 @@ type MarkdownReplyCommand struct {
 	ThreadID        string
 	Mention         *MentionTarget
 	OpenChat        bool
-	// LegacyPlaintext는 이미 저장된 구형 요청의 wire 형식만 보존한다.
-	LegacyPlaintext bool
+	// Plaintext는 일반채팅·방 유형 미확인 답변과 rich_text 이전 저장 요청을 평문으로 보낸다.
+	// 카카오 일반채팅은 RichText 서식을 표시하지 않으므로 저장 시점의 방 유형으로 고정한 값을 쓴다.
+	Plaintext bool
 }

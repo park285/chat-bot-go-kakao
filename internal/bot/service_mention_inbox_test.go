@@ -69,7 +69,7 @@ func (stub *mentionInboxRepositoryStub) ListClaimItems(context.Context, string) 
 	return append([]mentioninbox.Item(nil), stub.items...), nil
 }
 
-func (stub *mentionInboxRepositoryStub) PrepareClaim(_ context.Context, _, body, hash string) (mentioninbox.Claim, error) {
+func (stub *mentionInboxRepositoryStub) PrepareClaim(_ context.Context, _, body, hash string, richText bool) (mentioninbox.Claim, error) {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
 
@@ -79,7 +79,7 @@ func (stub *mentionInboxRepositoryStub) PrepareClaim(_ context.Context, _, body,
 	stub.claim.State = mentioninbox.ClaimStateReady
 	stub.claim.MarkdownBody = body
 	stub.claim.BodySHA256 = hash
-	stub.claim.RichText = true
+	stub.claim.RichText = richText
 
 	return stub.claim, nil
 }
@@ -289,7 +289,7 @@ func assertStableMentionInboxRetryCommand(
 		t.Fatalf("retry command changed:\nfirst=%#v\nsecond=%#v", first, second)
 	}
 
-	if first.LegacyPlaintext {
+	if first.Plaintext {
 		t.Fatal("new digest retry must retain richtext format")
 	}
 

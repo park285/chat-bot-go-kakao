@@ -85,7 +85,7 @@ func (delivery *Controller) handleClaim(
 	}
 
 	if claim.State == mentioninbox.ClaimStatePreparing {
-		prepared, prepareErr := delivery.prepareDigest(ctx, claim)
+		prepared, prepareErr := delivery.prepareDigest(ctx, claim, openChat)
 		if prepareErr != nil {
 			if mentionDigestPrepareExpired(claim, time.Now().UTC()) {
 				prepareErr = errors.Join(errMentionDigestRetryExpired, prepareErr)
@@ -143,7 +143,7 @@ func (delivery *Controller) deliverClaim(ctx context.Context, claim mentioninbox
 		ClientRequestID: mentioninbox.ClientRequestID(claim.ID),
 		ThreadID:        claim.ReplyThreadID,
 		OpenChat:        openChat,
-		LegacyPlaintext: !claim.RichText,
+		Plaintext:       !claim.RichText,
 	})
 	if sendErr == nil {
 		sendErr = outcome.RequireConfirmation()
@@ -212,7 +212,8 @@ func (delivery *Controller) handleSendFailure(
 	return true
 }
 
-func (delivery *Controller) prepareDigest(ctx context.Context, claim mentioninbox.Claim) (mentioninbox.Claim, error) {
+// prepareDigest는 본문과 함께 방 유형에 따른 전송 형식을 저장해 재시도가 같은 wire 요청을 보내게 한다.
+func (delivery *Controller) prepareDigest(ctx context.Context, claim mentioninbox.Claim, openChat bool) (mentioninbox.Claim, error) {
 	items, err := delivery.Deps.Repository.ListClaimItems(ctx, claim.ID)
 	if err != nil {
 		return claim, fmt.Errorf("list mention digest claim items: %w", err)
@@ -229,7 +230,7 @@ func (delivery *Controller) prepareDigest(ctx context.Context, claim mentioninbo
 		return claim, errors.Join(mentioninbox.ErrPermanentValidation, err)
 	}
 
-	prepared, err := delivery.Deps.Repository.PrepareClaim(ctx, claim.ID, body, mentioninbox.MarkdownSHA256(body))
+	prepared, err := delivery.Deps.Repository.PrepareClaim(ctx, claim.ID, body, mentioninbox.MarkdownSHA256(body), openChat)
 	if err != nil {
 		return claim, fmt.Errorf("prepare mention digest claim: %w", err)
 	}

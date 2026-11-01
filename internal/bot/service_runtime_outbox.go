@@ -108,7 +108,8 @@ func (r serviceRuntime) StageQuestionReply(ctx context.Context, meta *types.Mess
 		ReplyText: staged.ReplyText, StorageText: staged.StorageText, Artifact: staged.Artifact.Clone(),
 		InputTokens: staged.Usage.InputTokens, OutputTokens: staged.Usage.OutputTokens, TotalTokens: staged.Usage.TotalTokens,
 		CachedInput: staged.Usage.CachedInput, ReasoningOutput: staged.Usage.ReasoningOutput, Model: staged.Model,
-		Kind: usage.StagedReplyKind(staged.Kind), RichText: staged.Kind != contracts.StagedReplyNotice,
+		Kind:     usage.StagedReplyKind(staged.Kind),
+		RichText: staged.Kind != contracts.StagedReplyNotice && types.IsOpenChatContext(meta),
 	})
 	if err == nil && result.Canceled && result.ActiveSessionID != "" {
 		err = usage.ErrSessionDeleted

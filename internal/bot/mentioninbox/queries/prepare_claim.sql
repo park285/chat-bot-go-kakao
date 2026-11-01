@@ -1,7 +1,7 @@
 UPDATE mention_digest_claims
 SET markdown_body = $2,
     body_sha256 = $3,
-    rich_text = true,
+    rich_text = $5,
     state = 'ready',
     updated_at = $4
 WHERE id = $1

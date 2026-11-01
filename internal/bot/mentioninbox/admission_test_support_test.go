@@ -269,6 +269,12 @@ func assertBoundedClaimCounts(t *testing.T, pool *pgxpool.Pool) {
 func prepareStoredClaim(t *testing.T, repository *mentioninbox.PostgresRepository) (mentioninbox.Claim, string) {
 	t.Helper()
 
+	return prepareStoredClaimFormat(t, repository, true)
+}
+
+func prepareStoredClaimFormat(t *testing.T, repository *mentioninbox.PostgresRepository, richText bool) (mentioninbox.Claim, string) {
+	t.Helper()
+
 	claim, found, err := repository.LoadActiveClaim(t.Context(), "1", "9001")
 	if err != nil || !found {
 		t.Fatalf("LoadActiveClaim() = %#v, %v, %v", claim, found, err)
@@ -284,7 +290,7 @@ func prepareStoredClaim(t *testing.T, repository *mentioninbox.PostgresRepositor
 		t.Fatalf("RenderDigest() error = %v", err)
 	}
 
-	prepared, err := repository.PrepareClaim(t.Context(), claim.ID, body, mentioninbox.MarkdownSHA256(body))
+	prepared, err := repository.PrepareClaim(t.Context(), claim.ID, body, mentioninbox.MarkdownSHA256(body), richText)
 	if err != nil {
 		t.Fatalf("PrepareClaim() error = %v", err)
 	}
@@ -295,17 +301,17 @@ func prepareStoredClaim(t *testing.T, repository *mentioninbox.PostgresRepositor
 func assertPreparedClaimImmutable(t *testing.T, repository *mentioninbox.PostgresRepository, claimID, body string) {
 	t.Helper()
 
-	if _, err := repository.PrepareClaim(t.Context(), claimID, body, mentioninbox.MarkdownSHA256(body)); err != nil {
+	if _, err := repository.PrepareClaim(t.Context(), claimID, body, mentioninbox.MarkdownSHA256(body), true); err != nil {
 		t.Fatalf("idempotent PrepareClaim() error = %v", err)
 	}
 
-	raced, err := repository.PrepareClaim(t.Context(), claimID, body+"changed", "")
+	raced, err := repository.PrepareClaim(t.Context(), claimID, body+"changed", "", false)
 	if err != nil {
 		t.Fatalf("PrepareClaim() CAS loser error = %v", err)
 	}
 
-	if raced.MarkdownBody != body || raced.BodySHA256 != mentioninbox.MarkdownSHA256(body) {
-		t.Fatalf("PrepareClaim() CAS loser body/hash = %q/%q, want stored immutable content", raced.MarkdownBody, raced.BodySHA256)
+	if raced.MarkdownBody != body || raced.BodySHA256 != mentioninbox.MarkdownSHA256(body) || !raced.RichText {
+		t.Fatalf("PrepareClaim() CAS loser body/hash/richtext = %q/%q/%t, want stored immutable content", raced.MarkdownBody, raced.BodySHA256, raced.RichText)
 	}
 }
 
