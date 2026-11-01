@@ -70,13 +70,13 @@ func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyC
 	return outcome, nil
 }
 
-// SendMarkdownReplyConfirmed는 새 Markdown을 Iris에서 서식 변환하고 구형 저장 요청만 평문으로 재생한다.
+// SendMarkdownReplyConfirmed는 오픈채팅 Markdown을 Iris RichText로 보내고 Plaintext 요청은 평문으로 렌더링해 보낸다.
 func (a *Sender) SendMarkdownReplyConfirmed(ctx context.Context, command bottypes.MarkdownReplyCommand) (DeliveryOutcome, error) {
 	ctx, span := otel.Tracer("chatbotgo/reply").Start(ctx, "iris.reply.send")
 	defer span.End()
 
 	message := command.Markdown
-	if command.LegacyPlaintext {
+	if command.Plaintext {
 		if command.Mention != nil {
 			message = plaintext.RenderPlainAfterMention(command.Markdown, command.Mention.Nickname)
 		} else {
@@ -90,7 +90,7 @@ func (a *Sender) SendMarkdownReplyConfirmed(ctx context.Context, command bottype
 		buildSendOptions(command.ThreadID, command.ClientRequestID), command.Mention,
 	))
 
-	outcome, err := a.sendConfirmedReply(ctx, command.RoomID, message, opts, !command.LegacyPlaintext)
+	outcome, err := a.sendConfirmedReply(ctx, command.RoomID, message, opts, !command.Plaintext)
 	if err != nil {
 		span.SetStatus(codes.Error, "reply send failed")
 

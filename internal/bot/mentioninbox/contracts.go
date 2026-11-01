@@ -103,7 +103,7 @@ type PruneResult struct {
 type DeliveryRepository interface {
 	LoadActiveClaim(ctx context.Context, roomID, targetUserID string) (Claim, bool, error)
 	ListClaimItems(ctx context.Context, claimID string) ([]Item, error)
-	PrepareClaim(ctx context.Context, claimID, markdownBody, bodySHA256 string) (Claim, error)
+	PrepareClaim(ctx context.Context, claimID, markdownBody, bodySHA256 string, richText bool) (Claim, error)
 	RecordDeliveryStart(ctx context.Context, claimID string, startedAt time.Time) (bool, error)
 	CompleteClaim(ctx context.Context, claimID string, completedAt time.Time) error
 }

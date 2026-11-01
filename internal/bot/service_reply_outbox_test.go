@@ -342,7 +342,7 @@ func TestStageQuestionReplySnapshotsSessionDestination(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
 	svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 	meta := &types.MessageContext{
-		CanonicalMessageID: "message:snapshot", UserID: "user-original", RoomID: "room-original",
+		CanonicalMessageID: "message:snapshot", UserID: "user-original", RoomID: "room-original", RoomType: "OM",
 		ThreadID: "delivery-thread", ActiveSessionID: "session-original",
 	}
 

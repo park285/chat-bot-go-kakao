@@ -94,6 +94,7 @@ func (repository *PostgresRepository) PrepareClaim(
 	claimID,
 	markdownBody,
 	bodySHA256 string,
+	richText bool,
 ) (Claim, error) {
 	if repository == nil || repository.pool == nil {
 		return Claim{}, errors.New("mention inbox repository is unavailable")
@@ -133,6 +134,7 @@ func (repository *PostgresRepository) PrepareClaim(
 		markdownBody,
 		bodySHA256,
 		preparedAt,
+		richText,
 	))
 	if err == nil {
 		return claim, nil

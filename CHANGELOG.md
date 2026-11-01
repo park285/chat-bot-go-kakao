@@ -7,6 +7,9 @@
 
 ## 미출시
 
+## v9.0.1 - 2026-11-02
+
+- **일반채팅 RichText 분기:** 카카오 일반채팅은 RichText 서식을 표시하지 않는데, v8.1.0은 새 Markdown 답변을 방 종류와 무관하게 `SendRichText`로 보냈습니다. 이제 질문 답변 staging·직접 답변·멘션 요약 준비·`!변환` 응답은 오픈채팅만 RichText로 보내고, 일반채팅과 방 유형 미확인 방은 v8.1.0 이전처럼 `plaintext` 렌더러를 거친 일반 텍스트로 보냅니다. 형식은 기존 `rich_text` 열에 저장할 때 고정하므로 재시작·재시도가 같은 wire 요청을 보냅니다. 이미 `rich_text=true`로 저장된 일반채팅 행은 그대로 RichText로 재생합니다. migration은 없습니다.
 - **v8.1.0 운영 배포본 합류와 migration 번호 정정:** 운영에 먼저 배포한 v8.1.0(`release/richtext-20261028`, `8a0f5df1d`)의 네이티브 RichText 답변·저장 답변 형식 보존·검색 출처 제목 이스케이프를 v4 SDK 기준 main에 합칩니다. 운영 `schema_migrations`에 `0048_reply_rich_text.sql`이 이미 기록돼 있으므로 이 번호를 고정하고, 어느 운영 DB에도 적용된 적 없는 v9.0.0의 `0048_drop_retired_schema_objects.sql`·`0049_inbox_resolved_state_guard_condition.sql`을 내용 변경 없이 `0049`·`0050`으로 옮깁니다. v9.0.0 태그는 운영 ledger와 migration 번호가 겹치므로 배포하지 않고 다음 릴리스가 대체합니다.
 - **PR required check:** `ci` workflow의 `fast-gate`(shell 구문·gofmt)를 `main` 대상 PR에서도 실행하고 `main` ruleset의 required check로 둡니다. 전체 검증은 계속 로컬 pre-push가 소유하며 배포 artifact는 바뀌지 않습니다.
 

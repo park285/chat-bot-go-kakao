@@ -64,7 +64,8 @@ func TestPreparedDigestKeepsStoredFormatOnRetry(t *testing.T) {
 			t.Fatalf("set persisted format: %v", err)
 		}
 
-		prepared, err := repository.PrepareClaim(t.Context(), claim.ID, body+"changed", mentioninbox.MarkdownSHA256(body+"changed"))
+		// 다른 방 유형 형식으로 다시 준비해도 저장된 형식을 바꾸지 않는다.
+		prepared, err := repository.PrepareClaim(t.Context(), claim.ID, body+"changed", mentioninbox.MarkdownSHA256(body+"changed"), !richText)
 		if err != nil || prepared.RichText != richText || prepared.MarkdownBody != body {
 			t.Fatalf("retry preparation changed stored payload: %#v, %v", prepared, err)
 		}
@@ -73,5 +74,26 @@ func TestPreparedDigestKeepsStoredFormatOnRetry(t *testing.T) {
 		if err != nil || !found || loaded.RichText != richText || loaded.MarkdownBody != body || loaded.BodySHA256 != mentioninbox.MarkdownSHA256(body) {
 			t.Fatalf("reload changed stored digest: %#v, %t, %v", loaded, found, err)
 		}
+	}
+}
+
+// 일반채팅은 RichText 서식을 표시하지 않으므로 오픈채팅이 아닌 방의 digest는 평문 형식으로 저장한다.
+func TestPreparedDigestPersistsPlaintextForNonOpenChat(t *testing.T) {
+	pool := newMentionInboxTestPool(t)
+	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{Enabled: true}, nil)
+	repository := mentioninbox.NewPostgresRepository(pool, nil)
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
+
+	applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
+	applyAdmission(t, pool, recorder, returnWebhook("return", "200", "9001"), returnedAt)
+
+	claim, body := prepareStoredClaimFormat(t, repository, false)
+	if claim.RichText {
+		t.Fatal("non-open-chat digest persisted richtext")
+	}
+
+	loaded, found, err := repository.LoadActiveClaim(t.Context(), "1", "9001")
+	if err != nil || !found || loaded.RichText || loaded.MarkdownBody != body {
+		t.Fatalf("reload = %#v, %t, %v, want stored plaintext digest", loaded, found, err)
 	}
 }

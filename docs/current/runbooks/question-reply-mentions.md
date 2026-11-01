@@ -7,12 +7,15 @@
 닉네임의 bidi 제어 문자는 제거하고 줄바꿈이 있는 닉네임은 기존 정책에 따라
 멘션을 붙이지 않는다. 본문은 기존 답변 렌더러가 소유한다.
 
-새 답변은 `type="richtext"`이며 Iris가 Markdown을 변환한 **최종 본문**에서
+오픈채팅의 새 답변은 `type="richtext"`이며 Iris가 Markdown을 변환한 **최종 본문**에서
 `@nickname`을 찾는다. 전송 직전에 선두 멘션의 ASCII Markdown 구두점을
 이스케이프하고 metadata에는 원래 닉네임을 넣으므로, 변환 후에는 원문과 일치한다.
 `at`은 문자 offset이 아니라 `@`의 1부터 시작하는 순번이고 `len`은 닉네임의
 UTF-16 code unit 수다. 닉네임의 원래 역슬래시도 보존한다. API의 접수·handoff
 상태만으로 카카오톡 최종 화면 표시를 보장하지는 않는다.
+
+일반채팅과 방 유형 미확인 방은 RichText 서식을 표시하지 않으므로 `type="text"`로
+보낸다. 이때는 멘션 줄을 원문으로 두고 본문만 평문으로 렌더링한다.
 
 ## 2026-09-06에 확인한 원인
 
@@ -33,11 +36,12 @@ LLM 생성 성공 로그와 저장된 답변이 있어도 사용자에게 전달
 
 ## 현재 구현과 확인 지점
 
-- 멘션 접두사는 staging까지 닉네임 원문을 유지한다. 새 RichText 전송만 선두 멘션을
+- 멘션 접두사는 staging까지 닉네임 원문을 유지한다. 오픈채팅 RichText 전송만 선두 멘션을
   이스케이프하며 metadata와 최종 본문은 같은 닉네임을 쓴다.
 - exact-reply outbox와 mention digest는 본문·형식·thread·`ClientRequestID`를 함께 고정한다.
-  migration `0048` 이전 행은 `rich_text=false`로 기존 평문 렌더링을 사용하고 새 저장 요청만
-  `true`로 기록한다. 중복 staging이나 재시작은 이 값을 재해석하지 않는다.
+  migration `0048` 이전 행은 `rich_text=false`로 평문 렌더링을 사용한다. 새 저장 요청은
+  오픈채팅이면 `true`, 일반채팅·방 유형 미확인이면 `false`로 기록한다. 중복 staging이나
+  재시작은 이 값을 재해석하지 않는다.
 - `send_answer_failed`는 공통 전송 경로에서 한 번 기록하며 `client_request_id`,
   `delivery_outcome`, `http_status`, `iris_error_code`를 남긴다. HTTP 오류 본문과
   닉네임·질문·답변 본문은 기록하지 않는다. `http_status=0`은 HTTP 상태를 얻지
