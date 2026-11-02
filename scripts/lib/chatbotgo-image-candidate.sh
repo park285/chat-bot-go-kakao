@@ -43,8 +43,8 @@ verify_running_chatbotgo_candidate_image() {
 verify_chatbotgo_app_only_revision() {
   local current_revision="$1"
   if [[ ! "$current_revision" =~ ^[0-9a-f]{40}$ ]] ||
-    ! git cat-file -e "${current_revision}^{commit}" 2>/dev/null ||
-    ! git diff --quiet "$current_revision" "$REVISION" -- \
+    ! chatbotgo_source_git "$PWD" cat-file -e "${current_revision}^{commit}" 2>/dev/null ||
+    ! chatbotgo_source_git "$PWD" diff --quiet "$current_revision" "$REVISION" -- \
       scripts/migrations cmd/db-migrate internal/storage/dbmigrate; then
     echo "[chatbotgo-redeploy] app-only requires a known current revision and unchanged migration inputs" >&2
     return 1

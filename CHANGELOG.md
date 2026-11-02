@@ -12,7 +12,7 @@
 - **Valkey 영속성·독립 Sentinel 접속:** named `/data` 볼륨과 AOF everysec, TLS-only 계정 분리·최소 ACL을 사용하는 배포 구성을 추가합니다. 직접 TLS 접속과 Sentinel 설정은 상호 배타적이며, 불완전한 설정은 기동 재시도 없이 거절합니다. Sentinel은 같은 client에서 primary를 전환하고 5초마다 topology를 재조회하며, 이전 직접 endpoint로 되돌아가지 않습니다. 데이터 보존 전환·운영 활성화는 별도 배포 절차로 수행합니다.
 - **writer lease의 취소 후 연결 오염 수정:** `WATCH` 이후 취소·오류가 나면 전용 연결을 닫습니다. 취소된 context로 `UNWATCH`도 실패한 연결을 재사용하여 다른 key의 정상 소유자를 lease loss로 오판하던 결함을 수정했습니다. 원래 오류와 결과 불명은 유지하며, 권한 확대나 쓰기 재시도는 추가하지 않습니다.
 - **Valkey 노드별 메모리·영속성 관측:** 실제 조회한 `valkey_endpoint`를 노출하고 eviction/OOM counter를 노드별로 분리합니다. `INFO persistence`의 AOF 활성화·쓰기/rewrite 상태를 함께 관측하여 장애 전환 뒤 다른 노드의 메모리 한도를 차용하거나 영속성 오류를 정상으로 처리하지 않습니다.
-- **범위가 제한된 앱 교체:** `--no-build --app-only`는 실행 중 revision과 migration 입력이 같은 경우에만 기존 infra/schema를 유지하고 bot을 교체합니다. 후보·TLS·프로필/provider·health 검증을 유지하면서 HA 전환에 무관한 PostgreSQL 기동·role 정합·migration을 실행하지 않습니다.
+- **범위가 제한된 앱 교체:** `--no-build --app-only`는 실행 중 revision과 migration 입력이 같은 경우에만 기존 infra/schema를 유지하고 bot을 교체합니다. 후보·TLS·프로필/provider·health 검증을 유지하면서 HA 전환에 무관한 PostgreSQL 기동·role 정합·migration을 실행하지 않습니다. root가 다른 사용자 소유 checkout을 조회할 때도 기존 읽기 전용 Git 함수를 사용하며 전역 신뢰 예외나 index 소유권 변경을 만들지 않습니다.
 
 ## v9.0.2 - 2026-11-02
 

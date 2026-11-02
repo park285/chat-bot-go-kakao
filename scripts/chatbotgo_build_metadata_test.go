@@ -297,6 +297,7 @@ func TestChatbotgoAppOnlyRequiresUnchangedSchema(t *testing.T) {
 			root := initBuildMetadataGitRepo(t, "chatbotgo")
 			script := `
 set -euo pipefail
+. "$METADATA_LIB"
 . "$LIB"
 current="$(git rev-parse HEAD)"
 mkdir -p "$(dirname "$CHANGED_FILE")"
@@ -304,7 +305,7 @@ printf 'candidate\n' >>"$CHANGED_FILE"
 git add "$CHANGED_FILE"
 git -c core.hooksPath=/dev/null -c user.name='Test User' -c user.email=test@example.com commit -q -m candidate
 REVISION="$(git rev-parse HEAD)"
-verify_chatbotgo_app_only_revision "${CURRENT_REVISION:-$current}"
+GIT_TEST_ASSUME_DIFFERENT_OWNER=1 verify_chatbotgo_app_only_revision "${CURRENT_REVISION:-$current}"
 `
 			cmd := exec.CommandContext(t.Context(), "bash", "-c", script)
 
@@ -312,6 +313,7 @@ verify_chatbotgo_app_only_revision "${CURRENT_REVISION:-$current}"
 
 			cmd.Env = append(os.Environ(),
 				"LIB="+filepath.Join(repoRoot(t), "scripts", "lib", "chatbotgo-image-candidate.sh"),
+				"METADATA_LIB="+filepath.Join(repoRoot(t), "scripts", "lib", "chatbotgo-build-metadata.sh"),
 				"CHANGED_FILE="+tc.changedFile,
 				"CURRENT_REVISION="+tc.currentRevision,
 			)
