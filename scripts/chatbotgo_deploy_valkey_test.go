@@ -299,7 +299,9 @@ if [[ "$1" == compose ]]; then
     'exec -T postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh') event roles ;;
     'exec -T postgres sh -c '*) cat >/dev/null; event pg-contract ;;
     '--profile tools run --rm --no-deps -e DATABASE_MIGRATION_URL -e DATABASE_MIGRATION_URL_FILE db-migrate-chatbotgo') event migration ;;
-    'up -d --force-recreate bot-chatbotgo') event bot-up ;;
+    'up '*)
+      [[ "${!#}" == bot-chatbotgo ]] || { echo 'unexpected deployment service' >&2; exit 92; }
+      event bot-up ;;
     *) echo "unexpected compose command: $*" >&2; exit 92 ;;
   esac
 elif [[ "$1" == image && "$2" == inspect ]]; then
