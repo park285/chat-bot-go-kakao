@@ -9,6 +9,13 @@
 - `compose/infra.yml`: shared infrastructure only (`valkey`, `postgres`).
 - `compose/chatbotgo.yml`: production ChatBotGo lane (`bot-chatbotgo`) that joins the infra network.
 
+Valkey 기본 이미지는 Hololive의 공통 recipe로 빌드하는
+`iris-stack-valkey:9.1.3-zlib1.3.2-r1`입니다. `RESTORE` 서버 중단 결함 수정과
+기존 musl·zlib·CA bundle 고정값을 함께 유지합니다. Valkey만 업데이트할 때는
+현재 배포 설정에서 해당 서비스만 교체하며 PostgreSQL·앱·미적용 정책을
+함께 전환하지 않습니다. 지속성이 꺼진 현재 구성에는 세션 원본도 있으므로,
+재생성 전에 쓰기 중지와 승인된 메모리 상태 보존 절차가 필요합니다.
+
 The production metrics listener binds inside the container and requires a bearer token of at least 32 bytes. By default, Compose reads it through `CHATBOTGO_METRICS_AUTH_TOKEN_FILE=/run/chatbotgo/certs/metrics-auth-token`; health and readiness endpoints remain on their existing listeners and do not use this token.
 
 `cmd/bot` requires `/run/chatbotgo/worker-profile/stack-worker-profile.json`. Compose binds only the dedicated host directory `/etc/stack-secrets/chatbotgo/worker-profile`, read-only with missing-source creation disabled. Atomic replacement of the file is visible through this directory mount; the running process still loads it only at startup. The redeploy script validates the exact candidate image/profile before stopping the bot. Credentials retain their separate certs/secrets/vertex mounts; the bot never receives the migrator directory or the whole secret root.

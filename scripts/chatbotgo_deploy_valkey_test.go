@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	valkeyRedeployDefaultImage  = "iris-stack-valkey:9.1.2-zlib1.3.2-r1"
+	valkeyRedeployDefaultImage  = "iris-stack-valkey:9.1.3-zlib1.3.2-r1"
 	valkeyRedeployOverrideImage = "fixture-valkey:env-override"
 	valkeyRedeployShellImage    = "fixture-valkey:shell-override"
 	valkeyRedeployImageID       = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
