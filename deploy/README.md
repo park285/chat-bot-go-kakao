@@ -45,6 +45,11 @@ Valkey 변경만으로 PostgreSQL image·설정·미적용 migration을 함께 �
   donor 전환 전에는 실행하지 않습니다. 실행 중 앱 revision과 대상의 차이를 검토하여 다른 작업의
   migration·동작을 끼워 넣지 않고, clean/full revision·게시된 target·검증된 amd64 image 조건을 지킵니다.
   `unknown` fixture image나 guard 우회는 운영 배포 경로가 아닙니다.
+  HA 데이터 전환 후에는 `./scripts/chatbotgo-redeploy.sh --no-build --app-only --timeout 120`으로 bot만 교체합니다.
+  이 모드는 기존 컨테이너의 full revision과 후보 사이에서 migration SQL·실행 코드가 같은지 확인하고,
+  기존 infra health·후보 provenance·DB TLS·worker profile/provider·배포 후 health 검증을 유지합니다.
+  PostgreSQL/Valkey 기동·role 정합·migration은 실행하지 않습니다. 알 수 없는 revision이나 schema 변경은
+  writer를 정지하기 전에 거절하며, 최초 설치·schema 전환을 대신하는 우회 모드가 아닙니다.
 - 롤백은 쓰기를 멈춘 뒤 현재 replication lineage·offset·AOF 상태를 기준으로 최신 데이터를 보존하는 경로입니다.
   앱 재개 뒤 오래된 donor·빈 volume·이전 비영속 Compose로 되돌리지 않습니다.
   async 복제, AOF everysec, replica 수/lag gate는 acknowledged-write 무손실·외부 fencing을 보장하지 않습니다.

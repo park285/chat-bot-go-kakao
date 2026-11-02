@@ -8,6 +8,7 @@ BUILD_FLAG="--build"
 BUILD_NO_CACHE=0
 FOLLOW_LOGS=0
 SKIP_HEALTH=0
+APP_ONLY=0
 export CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}"
 export CHATBOTGO_BOT_ENV_FILE="${CHATBOTGO_BOT_ENV_FILE:-/etc/stack-secrets/chatbotgo/bot.env}"
 export CHATBOTGO_MIGRATOR_ENV_FILE="${CHATBOTGO_MIGRATOR_ENV_FILE:-/etc/stack-secrets/chatbotgo/migrator.env}"
@@ -24,6 +25,7 @@ Usage: scripts/chatbotgo-redeploy.sh [options]
 
 Options:
   --no-build       Reuse existing images and only restart the stack
+  --app-only       검증된 기존 infra/schema를 유지하고 bot만 교체(--no-build 필수)
   --no-cache       Rebuild chatbotgo images without Docker layer cache
   --follow-logs    Follow bot logs after a successful deploy
   --skip-health    Skip HTTP health/ready verification
@@ -256,6 +258,10 @@ while (($# > 0)); do
       BUILD_FLAG=""
       shift
       ;;
+    --app-only)
+      APP_ONLY=1
+      shift
+      ;;
     --no-cache)
       BUILD_NO_CACHE=1
       shift
@@ -292,6 +298,11 @@ while (($# > 0)); do
   esac
 done
 
+if (( APP_ONLY == 1 )) && { [[ -n "$BUILD_FLAG" ]] || (( BUILD_NO_CACHE == 1 || SKIP_HEALTH == 1 )); }; then
+  echo "[chatbotgo-redeploy] --app-only requires --no-build and full health verification" >&2
+  exit 1
+fi
+
 require_command docker
 require_command curl
 require_command go
@@ -323,10 +334,23 @@ fi
 
 resolve_and_bind_chatbotgo_candidate_image
 
-log_step "checking shared infra transition"
-bind_verified_postgres_candidate
-guard_postgres_image_transition
-bind_verified_valkey_candidate
+if (( APP_ONLY == 1 )); then
+  log_step "checking unchanged schema inputs and existing infra"
+  CURRENT_BOT_ID="$(compose ps -a -q bot-chatbotgo)"
+  if [[ ! "$CURRENT_BOT_ID" =~ ^[0-9a-f]{12,64}$ ]]; then
+    echo "[chatbotgo-redeploy] app-only requires exactly one existing bot container" >&2
+    exit 1
+  fi
+  CURRENT_BOT_REVISION="$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$CURRENT_BOT_ID")"
+  verify_chatbotgo_app_only_revision "$CURRENT_BOT_REVISION"
+  wait_for_infra_service_healthy valkey
+  wait_for_infra_service_healthy postgres
+else
+  log_step "checking shared infra transition"
+  bind_verified_postgres_candidate
+  guard_postgres_image_transition
+  bind_verified_valkey_candidate
+fi
 
 log_step "validating database TLS in runtime and migrator mounts"
 compose run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo --check-database-transport runtime
@@ -339,29 +363,31 @@ DATABASE_MIGRATION_URL_FILE='' \
 log_step "validating runtime configuration and AI provider readiness"
 compose run --rm --no-deps --entrypoint /app/chat-bot bot-chatbotgo --check-ai-providers
 
-log_step "stopping chatbotgo before shared infra mutation"
+log_step "stopping chatbotgo before application replacement"
 compose stop bot-chatbotgo
 
-log_step "starting shared infra services"
-infra_compose up -d valkey postgres
-wait_for_infra_service_healthy valkey
-wait_for_infra_service_healthy postgres
+if (( APP_ONLY == 0 )); then
+  log_step "starting shared infra services"
+  infra_compose up -d valkey postgres
+  wait_for_infra_service_healthy valkey
+  wait_for_infra_service_healthy postgres
 
-log_step "reconciling PostgreSQL runtime and migration roles"
-infra_compose exec -T postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh
+  log_step "reconciling PostgreSQL runtime and migration roles"
+  infra_compose exec -T postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh
 
-log_step "PostgreSQL 18 runtime contract preflight"
-run_postgres18_runtime_contract
+  log_step "PostgreSQL 18 runtime contract preflight"
+  run_postgres18_runtime_contract
 
-log_step "running schema migration"
-DATABASE_MIGRATION_URL="$CHATBOTGO_VALIDATED_MIGRATION_URL" \
-DATABASE_MIGRATION_URL_FILE='' \
-  timeout --foreground --signal=TERM --kill-after=10s "${MIGRATION_TIMEOUT_SECONDS}s" \
-    "$ROOT_DIR/scripts/chatbotgo-compose.sh" --profile tools run --rm --no-deps \
-      -e DATABASE_MIGRATION_URL -e DATABASE_MIGRATION_URL_FILE db-migrate-chatbotgo
+  log_step "running schema migration"
+  DATABASE_MIGRATION_URL="$CHATBOTGO_VALIDATED_MIGRATION_URL" \
+  DATABASE_MIGRATION_URL_FILE='' \
+    timeout --foreground --signal=TERM --kill-after=10s "${MIGRATION_TIMEOUT_SECONDS}s" \
+      "$ROOT_DIR/scripts/chatbotgo-compose.sh" --profile tools run --rm --no-deps \
+        -e DATABASE_MIGRATION_URL -e DATABASE_MIGRATION_URL_FILE db-migrate-chatbotgo
+fi
 
 log_step "starting chatbotgo services"
-compose up -d --force-recreate bot-chatbotgo
+compose up -d --no-build --no-deps --force-recreate bot-chatbotgo
 
 log_step "current compose status"
 compose ps

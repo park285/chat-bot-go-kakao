@@ -38,3 +38,15 @@ verify_running_chatbotgo_candidate_image() {
     return 1
   fi
 }
+
+# 앱만 교체할 때는 현재 실행본과 후보 사이의 schema 적용 경로가 같아야 한다.
+verify_chatbotgo_app_only_revision() {
+  local current_revision="$1"
+  if [[ ! "$current_revision" =~ ^[0-9a-f]{40}$ ]] ||
+    ! git cat-file -e "${current_revision}^{commit}" 2>/dev/null ||
+    ! git diff --quiet "$current_revision" "$REVISION" -- \
+      scripts/migrations cmd/db-migrate internal/storage/dbmigrate; then
+    echo "[chatbotgo-redeploy] app-only requires a known current revision and unchanged migration inputs" >&2
+    return 1
+  fi
+}
