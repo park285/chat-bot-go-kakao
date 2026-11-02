@@ -11,6 +11,12 @@
 - **writer lease의 취소 후 연결 오염 수정:** `WATCH` 이후 취소·오류가 나면 전용 연결을 닫습니다. 취소된 context로 `UNWATCH`도 실패한 연결을 재사용하여 다른 key의 정상 소유자를 lease loss로 오판하던 결함을 수정했습니다. 원래 오류와 결과 불명은 유지하며, 권한 확대나 쓰기 재시도는 추가하지 않습니다.
 - **Valkey 노드별 메모리·영속성 관측:** 실제 조회한 `valkey_endpoint`를 노출하고 eviction/OOM counter를 노드별로 분리합니다. `INFO persistence`의 AOF 활성화·쓰기/rewrite 상태를 함께 관측하여 장애 전환 뒤 다른 노드의 메모리 한도를 차용하거나 영속성 오류를 정상으로 처리하지 않습니다.
 
+## v9.0.2 - 2026-11-02
+
+- **readiness 확인 주기 완화:** `READY_CACHE_TTL` 기본값을 1초에서 10초로 바꿨습니다. warmer는 TTL/2마다 Valkey·Iris `/ready`·DB 두 풀을 확인하므로, 1초 기본값은 유휴 상태에서도 초당 약 4회의 DB ping과 2회의 Iris 호출을 만들었습니다. 또 실패 평가가 `READY_TIMEOUT`(4초)까지 걸리면 TTL보다 길어 다음 저장 전에 캐시가 만료됩니다. 환경변수로 지정한 값은 그대로 따릅니다.
+- **`iris_ready_probe_failed` 로그를 상태 전환 때만 남김:** Iris 재시작 구간에 warmer가 같은 실패를 시간당 최대 191건 남겼습니다. 이제 성공→실패로 바뀔 때 한 번 남기고, 회복하면 그동안 실패한 확인 횟수를 담은 `iris_ready_probe_recovered`를 남깁니다. 관리 채팅의 수동 상태 조회는 그대로 매 실패를 남깁니다.
+- **analytics 보존 정리 주기:** `admin_ai_observations` 정리가 maintenance 주기(최대 30초)마다 30일 경계를 스캔했습니다. 한 번에 1,000행까지 지우는 정리라 30초마다 경계를 다시 스캔할 이유가 없으므로 terminal prune과 같은 `prune_interval_ms` 간격으로만 실행합니다. 30일 보존 기간은 바뀌지 않습니다.
+
 ## v9.0.1 - 2026-11-02
 
 - **일반채팅 RichText 분기:** 카카오 일반채팅은 RichText 서식을 표시하지 않는데, v8.1.0은 새 Markdown 답변을 방 종류와 무관하게 `SendRichText`로 보냈습니다. 이제 질문 답변 staging·직접 답변·멘션 요약 준비·`!변환` 응답은 오픈채팅만 RichText로 보내고, 일반채팅과 방 유형 미확인 방은 v8.1.0 이전처럼 `plaintext` 렌더러를 거친 일반 텍스트로 보냅니다. 형식은 기존 `rich_text` 열에 저장할 때 고정하므로 재시작·재시도가 같은 wire 요청을 보냅니다. 이미 `rich_text=true`로 저장된 일반채팅 행은 그대로 RichText로 재생합니다. migration은 없습니다.

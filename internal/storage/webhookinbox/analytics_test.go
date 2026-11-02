@@ -2,6 +2,8 @@ package webhookinbox
 
 import (
 	"context"
+	"log/slog"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -54,5 +56,51 @@ func TestAnalyticsWaitsForChildAndKeepsFailedProcessing(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("no analytics after child completion")
+	}
+}
+
+type countingAnalyticsStore struct {
+	analyticsRecorder
+
+	prunes atomic.Int32
+}
+
+func (s *countingAnalyticsStore) Prune(context.Context) error {
+	s.prunes.Add(1)
+
+	return nil
+}
+
+// 보존 정리(analytics)는 30일 경계를 스캔해 한 번에 1000행까지 지우므로, lease 회수 주기(최대 30초)마다
+// 돌 필요가 없다. 그래서 terminal prune과 같은 PruneInterval 간격으로만 실행한다.
+func TestRuntimeMaintenancePrunesAnalyticsOnPruneInterval(t *testing.T) {
+	t.Parallel()
+
+	analyticsStore := &countingAnalyticsStore{}
+	runtime := &Runtime{
+		store: newFakeStore(),
+		config: RuntimeConfig{
+			ProcessingLease:   90 * time.Second,
+			MaxQueueAge:       time.Hour,
+			MaxAttempts:       3,
+			TerminalRetention: time.Hour,
+			PruneInterval:     5 * time.Minute,
+			PruneBatchSize:    2,
+			PruneMaxBatches:   3,
+			Analytics:         analyticsStore,
+		},
+		logger:      slog.New(slog.DiscardHandler),
+		transitions: make(map[TransitionKind]uint64),
+		deadReasons: make(map[DeadReason]uint64),
+	}
+
+	started := time.Now()
+
+	for _, offset := range []time.Duration{0, 30 * time.Second, 4 * time.Minute, 5 * time.Minute} {
+		runtime.runMaintenance(t.Context(), started.Add(offset))
+	}
+
+	if got := analyticsStore.prunes.Load(); got != 2 {
+		t.Fatalf("analytics prunes = %d, want 2 (start and after PruneInterval)", got)
 	}
 }

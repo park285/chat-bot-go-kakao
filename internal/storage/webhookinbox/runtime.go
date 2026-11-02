@@ -42,6 +42,7 @@ type Runtime struct {
 	lastTerminalSnapshot        time.Time
 	lastTerminalSnapshotAttempt time.Time
 	lastPrune                   time.Time
+	lastAnalyticsPrune          time.Time
 
 	snapshotMu  sync.RWMutex
 	backlog     BacklogSnapshot
@@ -285,11 +286,7 @@ func (r *Runtime) runMaintenance(ctx context.Context, now time.Time) {
 		r.sweepStaleRows(cleanerCtx, now)
 	})
 	r.runMaintenanceCleaner(ctx, cleanerBudget, "analytics_prune", func(cleanerCtx context.Context) {
-		if r.config.Analytics != nil {
-			if err := r.config.Analytics.Prune(cleanerCtx); err != nil && !isContextDone(err) {
-				r.logger.Warn("admin_analytics_prune_failed", slog.Any("error", err))
-			}
-		}
+		r.pruneAnalyticsIfDue(cleanerCtx, now)
 	})
 	r.runMaintenanceCleaner(ctx, cleanerBudget, "terminal_prune", func(cleanerCtx context.Context) {
 		r.pruneTerminalRowsIfDue(cleanerCtx, now)
@@ -452,6 +449,21 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 
 	if !result.Accepted && !result.FinalizerClaimed {
 		r.finalizeTracked(runCtx, item, workerpool.JobOutcomeRejected, false)
+	}
+}
+
+// pruneAnalyticsIfDue는 analytics 보존 정리를 terminal prune과 같은 PruneInterval 간격으로만 실행한다.
+// 30일 보존 정리는 lease 회수 주기(최대 30초)마다 경계를 다시 스캔할 만큼 급하지 않다. 한 번에 1000행이라
+// PruneInterval 5분이면 시간당 12,000행까지 지우며, 2026-11-02 기준 7일 중 가장 많은 시간의 요청 기록은 약 950건이다.
+func (r *Runtime) pruneAnalyticsIfDue(ctx context.Context, now time.Time) {
+	if r.config.Analytics == nil || (!r.lastAnalyticsPrune.IsZero() && now.Sub(r.lastAnalyticsPrune) < r.config.PruneInterval) {
+		return
+	}
+
+	r.lastAnalyticsPrune = now
+
+	if err := r.config.Analytics.Prune(ctx); err != nil && !isContextDone(err) {
+		r.logger.Warn("admin_analytics_prune_failed", slog.Any("error", err))
 	}
 }
 
