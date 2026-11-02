@@ -170,13 +170,36 @@ service_url_targets() {
 }
 
 require_direct_infra_endpoints() {
-  local valkey_url database_url
+  local valkey_url database_url master addresses username password_file ca_file address seen=""
+  local -a sentinel_endpoints
   valkey_url="$(read_env_assignment_from_files VALKEY_URL "$@" || true)"
   database_url="$(read_env_assignment_from_files DATABASE_URL "$@" || true)"
-  [[ -n "$valkey_url" ]] || { echo "[chatbotgo-redeploy] effective env VALKEY_URL is required" >&2; exit 1; }
+  master="$(read_env_assignment_from_files VALKEY_SENTINEL_MASTER_SET "$@" || true)"
+  addresses="$(read_env_assignment_from_files VALKEY_SENTINEL_ADDRS "$@" || true)"
+  username="$(read_env_assignment_from_files VALKEY_USERNAME "$@" || true)"
+  password_file="$(read_env_assignment_from_files VALKEY_PASSWORD_FILE "$@" || true)"
+  ca_file="$(read_env_assignment_from_files VALKEY_TLS_CA_FILE "$@" || true)"
   [[ -n "$database_url" ]] || { echo "[chatbotgo-redeploy] effective env DATABASE_URL is required" >&2; exit 1; }
-  service_url_targets "$valkey_url" valkey 6379 false redis || { echo "[chatbotgo-redeploy] effective env VALKEY_URL must use redis and target valkey:6379 directly" >&2; exit 1; }
   service_url_targets "$database_url" postgres 5432 true postgres postgresql || { echo "[chatbotgo-redeploy] effective env DATABASE_URL must use postgres/postgresql and target postgres:5432 directly" >&2; exit 1; }
+  [[ -n "$username" && -n "$password_file" && -n "$ca_file" ]] || { echo "[chatbotgo-redeploy] Valkey requires username, password file and trusted CA" >&2; exit 1; }
+  if [[ -n "$master" || -n "$addresses" ]]; then
+    [[ "$master" == chatbotgo && -z "$valkey_url" ]] || { echo "[chatbotgo-redeploy] select only the chatbotgo Sentinel group" >&2; exit 1; }
+    [[ -n "$(read_env_assignment_from_files VALKEY_SENTINEL_USERNAME "$@" || true)" && -n "$(read_env_assignment_from_files VALKEY_SENTINEL_PASSWORD_FILE "$@" || true)" ]] || { echo "[chatbotgo-redeploy] Sentinel discovery credentials are required" >&2; exit 1; }
+    IFS=',' read -r -a sentinel_endpoints <<<"$addresses"
+    [[ "${#sentinel_endpoints[@]}" == 3 ]] || { echo "[chatbotgo-redeploy] three Sentinel endpoints are required" >&2; exit 1; }
+    for address in "${sentinel_endpoints[@]}"; do
+      address="$(trim_env_whitespace "$address")"
+      case "$address" in
+        100.100.1.3:26379|100.100.1.8:26379|100.86.97.95:26379) ;;
+        *) echo "[chatbotgo-redeploy] Sentinel endpoint is outside the approved inventory" >&2; exit 1 ;;
+      esac
+      [[ "$seen" != *"|$address|"* ]] || { echo "[chatbotgo-redeploy] duplicate Sentinel endpoint" >&2; exit 1; }
+      seen+="|$address|"
+    done
+  else
+    service_url_targets "$valkey_url" 100.86.97.95 16380 false rediss || { echo "[chatbotgo-redeploy] direct Valkey endpoint must use rediss and target 100.86.97.95:16380" >&2; exit 1; }
+    [[ "${valkey_url#*://}" != *"@"* ]] || { echo "[chatbotgo-redeploy] Valkey URL must not contain credentials" >&2; exit 1; }
+  fi
 }
 
 require_migration_database_endpoint() {

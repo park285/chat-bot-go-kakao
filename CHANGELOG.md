@@ -7,6 +7,10 @@
 
 ## 미출시
 
+- **Valkey 영속성·독립 Sentinel 접속:** named `/data` 볼륨과 AOF everysec, TLS-only 계정 분리·최소 ACL을 사용하는 배포 구성을 추가합니다. 직접 TLS 접속과 Sentinel 설정은 상호 배타적이며, 불완전한 설정은 기동 재시도 없이 거절합니다. Sentinel은 같은 client에서 primary를 전환하고 5초마다 topology를 재조회하며, 이전 직접 endpoint로 되돌아가지 않습니다. 데이터 보존 전환·운영 활성화는 별도 배포 절차로 수행합니다.
+- **writer lease의 취소 후 연결 오염 수정:** `WATCH` 이후 취소·오류가 나면 전용 연결을 닫습니다. 취소된 context로 `UNWATCH`도 실패한 연결을 재사용하여 다른 key의 정상 소유자를 lease loss로 오판하던 결함을 수정했습니다. 원래 오류와 결과 불명은 유지하며, 권한 확대나 쓰기 재시도는 추가하지 않습니다.
+- **Valkey 노드별 메모리·영속성 관측:** 실제 조회한 `valkey_endpoint`를 노출하고 eviction/OOM counter를 노드별로 분리합니다. `INFO persistence`의 AOF 활성화·쓰기/rewrite 상태를 함께 관측하여 장애 전환 뒤 다른 노드의 메모리 한도를 차용하거나 영속성 오류를 정상으로 처리하지 않습니다.
+
 ## v9.0.1 - 2026-11-02
 
 - **일반채팅 RichText 분기:** 카카오 일반채팅은 RichText 서식을 표시하지 않는데, v8.1.0은 새 Markdown 답변을 방 종류와 무관하게 `SendRichText`로 보냈습니다. 이제 질문 답변 staging·직접 답변·멘션 요약 준비·`!변환` 응답은 오픈채팅만 RichText로 보내고, 일반채팅과 방 유형 미확인 방은 v8.1.0 이전처럼 `plaintext` 렌더러를 거친 일반 텍스트로 보냅니다. 형식은 기존 `rich_text` 열에 저장할 때 고정하므로 재시작·재시도가 같은 wire 요청을 보냅니다. 이미 `rich_text=true`로 저장된 일반채팅 행은 그대로 RichText로 재생합니다. migration은 없습니다.

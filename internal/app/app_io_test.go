@@ -4,7 +4,6 @@ import (
 	jsonv2 "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 )
 
@@ -30,14 +29,5 @@ func TestWriteJSON(t *testing.T) {
 
 	if got := payload["status"]; got != "ok" {
 		t.Fatalf("writeJSON() payload status = %#v, want %q", got, "ok")
-	}
-}
-
-func TestNewValkeyClientRejectsInvalidURL(t *testing.T) {
-	t.Parallel()
-
-	_, err := newValkeyClient("://bad", true)
-	if err == nil || !strings.Contains(err.Error(), "parse valkey url") {
-		t.Fatalf("newValkeyClient() error = %v", err)
 	}
 }

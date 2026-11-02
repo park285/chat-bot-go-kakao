@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	valkeyRedeployDefaultImage  = "iris-stack-valkey:9.1.3-zlib1.3.2-r1"
+	valkeyRedeployDefaultImage  = "iris-stack-valkey:9.1.3-zlib1.3.2-r2"
 	valkeyRedeployOverrideImage = "fixture-valkey:env-override"
 	valkeyRedeployShellImage    = "fixture-valkey:shell-override"
 	valkeyRedeployImageID       = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -163,7 +163,7 @@ verify_production_module_metadata() { :; }
 	}
 
 	writeValkeyRedeployFixture(t, root, "common.env", common+tc.commonAIEnv, 0o600)
-	writeValkeyRedeployFixture(t, root, "bot.env", "DATABASE_URL=postgres://fixture@postgres:5432/chatbotgo\nIRIS_BASE_URL=https://example.invalid\nIRIS_BOT_TOKEN=fixture\nIRIS_WEBHOOK_TOKEN=fixture\nSERVER_PORT=31001\nVALKEY_URL=redis://valkey:6379/0\n", 0o600)
+	writeValkeyRedeployFixture(t, root, "bot.env", "DATABASE_URL=postgres://fixture@postgres:5432/chatbotgo\nIRIS_BASE_URL=https://example.invalid\nIRIS_BOT_TOKEN=fixture\nIRIS_WEBHOOK_TOKEN=fixture\nSERVER_PORT=31001\nVALKEY_URL=rediss://100.86.97.95:16380/0\nVALKEY_USERNAME=chatbotgo\nVALKEY_PASSWORD_FILE=/run/chatbotgo/secrets/valkey-app-password\nVALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem\n", 0o600)
 	writeValkeyRedeployFixture(t, root, "migrator.env", "DATABASE_MIGRATION_URL=postgres://fixture@postgres:5432/chatbotgo\n", 0o600)
 	writeValkeyRedeployFixture(t, root, "bin/docker", valkeyRedeployDockerFixture, 0o700)
 	writeValkeyRedeployFixture(t, root, "bin/go", `#!/usr/bin/env bash

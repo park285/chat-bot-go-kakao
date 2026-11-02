@@ -88,7 +88,7 @@ func TestBuildRuntimeBootstrapMapsTelemetryConfigAndShutdown(t *testing.T) {
 			return nil
 		}}, nil
 	}
-	createValkeyClient = func(string, bool) (valkey.Client, error) { return client, nil }
+	createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) { return client, nil }
 	pingValkeyClient = func(context.Context, valkey.Client) error { return nil }
 	valkeyBootstrapMaxWait = 0
 
@@ -160,7 +160,7 @@ func TestBuildRuntimeBootstrapMetricsFactoryHook(t *testing.T) {
 	createTelemetryProvider = func(context.Context, telemetry.Config) (telemetryProvider, error) {
 		return &runtimekitTelemetryProvider{}, nil
 	}
-	createValkeyClient = func(string, bool) (valkey.Client, error) { return client, nil }
+	createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) { return client, nil }
 	pingValkeyClient = func(context.Context, valkey.Client) error { return nil }
 	valkeyBootstrapMaxWait = 0
 
@@ -207,7 +207,7 @@ func TestBuildRuntimeBootstrapDefaultMetricsGatedByConfig(t *testing.T) {
 	createTelemetryProvider = func(context.Context, telemetry.Config) (telemetryProvider, error) {
 		return &runtimekitTelemetryProvider{}, nil
 	}
-	createValkeyClient = func(string, bool) (valkey.Client, error) { return client, nil }
+	createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) { return client, nil }
 	pingValkeyClient = func(context.Context, valkey.Client) error { return nil }
 	valkeyBootstrapMaxWait = 0
 
@@ -229,52 +229,6 @@ func TestBuildRuntimeBootstrapDefaultMetricsGatedByConfig(t *testing.T) {
 
 	if enabled.Metrics == nil {
 		t.Fatal("default runtime.Metrics = nil, want metrics instance when MetricsEnabled is true")
-	}
-}
-
-func TestBuildRuntimeBootstrapValkeyClientFactoryHook(t *testing.T) {
-	oldCreateLogger := createLogger
-	oldCreateTelemetryProvider := createTelemetryProvider
-	oldCreateValkeyClient := createValkeyClient
-	oldPingValkeyClient := pingValkeyClient
-	oldMaxWait := valkeyBootstrapMaxWait
-
-	t.Cleanup(func() {
-		createLogger = oldCreateLogger
-		createTelemetryProvider = oldCreateTelemetryProvider
-		createValkeyClient = oldCreateValkeyClient
-		pingValkeyClient = oldPingValkeyClient
-		valkeyBootstrapMaxWait = oldMaxWait
-	})
-
-	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
-		return slog.New(slog.DiscardHandler), &runtimekitCloser{}, nil
-	}
-	createTelemetryProvider = func(context.Context, telemetry.Config) (telemetryProvider, error) {
-		return &runtimekitTelemetryProvider{}, nil
-	}
-	createValkeyClient = func(string, bool) (valkey.Client, error) {
-		t.Fatal("package createValkeyClient should not be called when factory is injected")
-
-		return nil, errors.New("unexpected package createValkeyClient call")
-	}
-	pingValkeyClient = func(context.Context, valkey.Client) error { return nil }
-	valkeyBootstrapMaxWait = 0
-
-	injectedCalls := 0
-	injectedClient := newRetryTestValkeyClient(t)
-
-	_, err := BuildRuntimeBootstrap(t.Context(), &config.Config{}, WithValkeyClientFactory(func(string, bool) (valkey.Client, error) {
-		injectedCalls++
-
-		return injectedClient, nil
-	}))
-	if err != nil {
-		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
-	}
-
-	if injectedCalls != 1 {
-		t.Fatalf("injected valkey factory calls = %d, want 1", injectedCalls)
 	}
 }
 

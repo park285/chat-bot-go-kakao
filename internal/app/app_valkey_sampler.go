@@ -51,16 +51,23 @@ func (a *App) sampleValkeyOnce(ctx context.Context) {
 	queryCtx, cancel := context.WithTimeout(ctx, valkeySampleTimeout)
 	defer cancel()
 
-	info, err := a.valkeyClient.Do(queryCtx, a.valkeyClient.B().Info().Section("memory", "stats", "errorstats").Build()).ToString()
-	if err == nil {
-		err = a.metrics.ObserveValkeyInfo(info, time.Now())
-	} else {
+	// 노드와 INFO를 같은 연결에서 얻어 전환 중에도 RSS를 다른 노드의 한도와 연결하지 않는다.
+	nodes := a.valkeyClient.Nodes()
+	if len(nodes) != 1 {
 		a.metrics.ObserveValkeyUnavailable()
+		return
 	}
-
-	// 서버 오류와 INFO 원문은 기록하지 않으며 worker 결과에도 반영하지 않는다.
-	if err != nil && ctx.Err() == nil && a.logger != nil {
-		a.logger.Warn("valkey_observation_unavailable")
+	for endpoint, node := range nodes {
+		info, err := node.Do(queryCtx, node.B().Info().Section("memory", "stats", "errorstats", "persistence").Build()).ToString()
+		if err == nil {
+			err = a.metrics.ObserveValkeyInfo(info, endpoint, time.Now())
+		} else {
+			a.metrics.ObserveValkeyUnavailable()
+		}
+		// 서버 오류와 INFO 원문은 기록하지 않으며 worker 결과에도 반영하지 않는다.
+		if err != nil && ctx.Err() == nil && a.logger != nil {
+			a.logger.Warn("valkey_observation_unavailable")
+		}
 	}
 }
 

@@ -51,7 +51,9 @@ func (c *Config) validateSharedBase() []string {
 	problems = appendPositiveDuration(problems, int64(c.HTTPIdleTimeout), "HTTP_IDLE_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.HTTPShutdownTimeout), "HTTP_SHUTDOWN_TIMEOUT must be > 0")
 
-	problems = appendRequiredString(problems, c.ValkeyURL, "VALKEY_URL is required")
+	if err := c.ValkeyConfig.Validate(); err != nil {
+		problems = append(problems, err.Error())
+	}
 
 	problems = appendRequiredString(problems, c.PromptsPath, "PROMPTS_PATH is required")
 	problems = appendRequiredString(problems, c.PersonasPath, "PERSONAS_PATH is required")

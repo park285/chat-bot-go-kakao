@@ -180,7 +180,13 @@ func (g *ValkeyWriterGuard) recordLoss(err error) {
 }
 
 func (g *ValkeyWriterGuard) casOwnedKey(ctx context.Context, build func(valkey.Builder) valkey.Completed) error {
-	if err := g.client.Dedicated(func(dedicated valkey.DedicatedClient) error {
+	if err := g.client.Dedicated(func(dedicated valkey.DedicatedClient) (operationErr error) {
+		// 취소·응답 유실 뒤에는 WATCH/MULTI 해제를 확정할 수 없으므로 오류 연결을 재사용하지 않는다.
+		defer func() {
+			if operationErr != nil {
+				dedicated.Close()
+			}
+		}()
 		builder := dedicated.B()
 		if err := dedicated.Do(ctx, builder.Watch().Key(g.key).Build()).Error(); err != nil {
 			return fmt.Errorf("watch writer guard: %w", err)

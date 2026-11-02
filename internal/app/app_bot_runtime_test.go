@@ -88,7 +88,7 @@ func TestNew(t *testing.T) {
 		}()
 
 		newMetrics = observability.NewMetrics
-		createValkeyClient = func(string, bool) (valkey.Client, error) { return valkeyEnv.client, nil }
+		createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) { return valkeyEnv.client, nil }
 		openQuotaPoolForBotInit = func(ctx context.Context, _ string, _ *config.Config, _ *slog.Logger) (*pgxpool.Pool, error) {
 			return pgxpool.New(ctx, testUnavailablePostgresURL)
 		}

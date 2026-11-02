@@ -142,6 +142,20 @@ type DatabaseConfig struct {
 	DatabaseConnMaxIdleTime   time.Duration
 }
 
+// ValkeyConfig는 직접 접속과 Sentinel 접속 중 하나만 선택한다.
+// Sentinel 장애 시 직접 주소로 돌아가면 옛 primary에 쓸 수 있으므로 대체 경로를 두지 않는다.
+type ValkeyConfig struct {
+	ValkeyURL               string
+	ValkeyDisableCache      bool
+	ValkeySentinelMasterSet string
+	ValkeySentinelAddrs     []string
+	ValkeyUsername          string
+	ValkeyPassword          string
+	ValkeySentinelUsername  string
+	ValkeySentinelPassword  string
+	ValkeyTLSCAFile         string
+}
+
 type WebhookConfig struct {
 	WebhookEnqueueTimeout time.Duration
 	WebhookDedupTimeout   time.Duration
@@ -343,9 +357,8 @@ type Config struct {
 	LogMaxAgeDays int
 	LogCompress   bool
 
-	ValkeyURL          string
-	ValkeyDisableCache bool
-	Session            SessionConfig
+	ValkeyConfig
+	Session SessionConfig
 
 	BannedUserIDs                []string
 	BannedRoomIDs                []string
