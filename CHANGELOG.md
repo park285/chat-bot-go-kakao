@@ -7,6 +7,8 @@
 
 ## 미출시
 
+## v9.1.0 - 2026-11-02
+
 - **Valkey 영속성·독립 Sentinel 접속:** named `/data` 볼륨과 AOF everysec, TLS-only 계정 분리·최소 ACL을 사용하는 배포 구성을 추가합니다. 직접 TLS 접속과 Sentinel 설정은 상호 배타적이며, 불완전한 설정은 기동 재시도 없이 거절합니다. Sentinel은 같은 client에서 primary를 전환하고 5초마다 topology를 재조회하며, 이전 직접 endpoint로 되돌아가지 않습니다. 데이터 보존 전환·운영 활성화는 별도 배포 절차로 수행합니다.
 - **writer lease의 취소 후 연결 오염 수정:** `WATCH` 이후 취소·오류가 나면 전용 연결을 닫습니다. 취소된 context로 `UNWATCH`도 실패한 연결을 재사용하여 다른 key의 정상 소유자를 lease loss로 오판하던 결함을 수정했습니다. 원래 오류와 결과 불명은 유지하며, 권한 확대나 쓰기 재시도는 추가하지 않습니다.
 - **Valkey 노드별 메모리·영속성 관측:** 실제 조회한 `valkey_endpoint`를 노출하고 eviction/OOM counter를 노드별로 분리합니다. `INFO persistence`의 AOF 활성화·쓰기/rewrite 상태를 함께 관측하여 장애 전환 뒤 다른 노드의 메모리 한도를 차용하거나 영속성 오류를 정상으로 처리하지 않습니다.
