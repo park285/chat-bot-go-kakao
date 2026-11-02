@@ -55,8 +55,10 @@ func (a *App) sampleValkeyOnce(ctx context.Context) {
 	nodes := a.valkeyClient.Nodes()
 	if len(nodes) != 1 {
 		a.metrics.ObserveValkeyUnavailable()
+
 		return
 	}
+
 	for endpoint, node := range nodes {
 		info, err := node.Do(queryCtx, node.B().Info().Section("memory", "stats", "errorstats", "persistence").Build()).ToString()
 		if err == nil {
@@ -64,6 +66,7 @@ func (a *App) sampleValkeyOnce(ctx context.Context) {
 		} else {
 			a.metrics.ObserveValkeyUnavailable()
 		}
+
 		// 서버 오류와 INFO 원문은 기록하지 않으며 worker 결과에도 반영하지 않는다.
 		if err != nil && ctx.Err() == nil && a.logger != nil {
 			a.logger.Warn("valkey_observation_unavailable")

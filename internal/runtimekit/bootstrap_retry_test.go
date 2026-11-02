@@ -309,25 +309,33 @@ func TestCreateBootstrapValkeyClientDoesNotAttemptAtDeadline(t *testing.T) {
 
 func TestCreateBootstrapValkeyClientRejectsInvalidConfigurationWithoutRetry(t *testing.T) {
 	oldWait, oldMaxWait := valkeyBootstrapWait, valkeyBootstrapMaxWait
+
 	t.Cleanup(func() {
 		valkeyBootstrapWait, valkeyBootstrapMaxWait = oldWait, oldMaxWait
 	})
+
 	valkeyBootstrapMaxWait = time.Minute
+
 	server := miniredis.RunT(t)
+
 	for _, cfg := range []config.ValkeyConfig{
 		{ValkeyURL: "redis://invalid%zz/0"},
 		{ValkeyURL: "redis://" + server.Addr(), ValkeySentinelMasterSet: "chatbotgo"},
 		{ValkeyURL: "rediss://" + server.Addr(), ValkeyTLSCAFile: t.TempDir() + "/missing-ca.pem"},
 	} {
 		waited := false
+
 		valkeyBootstrapWait = func(context.Context, time.Duration) error {
 			waited = true
 			return context.Canceled
 		}
+
 		client, err := createBootstrapValkeyClient(t.Context(), NewValkeyClient, nil, cfg)
+
 		if client != nil {
 			client.Close()
 		}
+
 		if err == nil || waited {
 			t.Fatalf("invalid connection configuration entered startup retry: waited=%v error=%v", waited, err)
 		}

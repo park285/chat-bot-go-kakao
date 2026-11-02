@@ -22,19 +22,24 @@ import (
 
 func TestValkeyClientAuthenticatesWithoutCredentialsInURL(t *testing.T) {
 	t.Parallel()
+
 	server, caFile := newTLSValkeyTestServer(t)
-	server.RequireAuth("fixture-valkey-password")
+	password := rand.Text()
+	server.RequireAuth(password)
+
 	client, err := NewValkeyClient(config.ValkeyConfig{
 		ValkeyURL: "rediss://" + server.Addr(), ValkeyDisableCache: true,
-		ValkeyUsername: "default", ValkeyPassword: "fixture-valkey-password", ValkeyTLSCAFile: caFile,
+		ValkeyUsername: "default", ValkeyPassword: password, ValkeyTLSCAFile: caFile,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
+
 	if err := client.Do(t.Context(), client.B().Set().Key("authenticated-write").Value("retained").Build()).Error(); err != nil {
 		t.Fatal(err)
 	}
+
 	if value, err := server.Get("authenticated-write"); err != nil || value != "retained" {
 		t.Fatalf("authenticated write was not stored: value=%q error=%v", value, err)
 	}
@@ -42,17 +47,21 @@ func TestValkeyClientAuthenticatesWithoutCredentialsInURL(t *testing.T) {
 
 func TestValkeyClientRejectsAuthenticationWithoutTrustedTLS(t *testing.T) {
 	t.Parallel()
+
 	server, _ := newTLSValkeyTestServer(t)
-	server.RequireAuth("fixture-password")
+	password := rand.Text()
+	server.RequireAuth(password)
+
 	for _, scheme := range []string{"redis", "rediss"} {
 		client, err := NewValkeyClient(config.ValkeyConfig{
 			ValkeyURL: scheme + "://" + server.Addr(), ValkeyDisableCache: true,
-			ValkeyUsername: "default", ValkeyPassword: "fixture-password",
+			ValkeyUsername: "default", ValkeyPassword: password,
 		})
 		if client != nil {
 			client.Close()
 			t.Fatal("unprotected or untrusted connection was accepted")
 		}
+
 		if err == nil || server.CommandCount() != 0 {
 			t.Fatalf("authentication reached an untrusted transport: %v", err)
 		}
@@ -61,7 +70,8 @@ func TestValkeyClientRejectsAuthenticationWithoutTrustedTLS(t *testing.T) {
 
 func TestValkeyClientRejectsInvalidEndpointWithoutLeakingCredentials(t *testing.T) {
 	t.Parallel()
-	const secret = "do-not-log-this-password"
+
+	secret := rand.Text()
 	for _, endpoint := range []string{
 		"redis://user:" + secret + "%zz@localhost:6379",
 		"redis://user:" + secret + "@localhost:6379",
@@ -74,6 +84,7 @@ func TestValkeyClientRejectsInvalidEndpointWithoutLeakingCredentials(t *testing.
 			client.Close()
 			t.Fatal("invalid connection configuration created a client")
 		}
+
 		if err == nil || strings.Contains(err.Error(), secret) {
 			t.Fatalf("invalid endpoint must fail without disclosing credentials: %v", err)
 		}
@@ -82,7 +93,9 @@ func TestValkeyClientRejectsInvalidEndpointWithoutLeakingCredentials(t *testing.
 
 func TestValkeyClientRejectsIncompleteSentinelWithoutDirectFallback(t *testing.T) {
 	t.Parallel()
+
 	server := miniredis.RunT(t)
+
 	_, err := NewValkeyClient(config.ValkeyConfig{
 		ValkeyURL: "redis://" + server.Addr(), ValkeyDisableCache: true,
 		ValkeySentinelMasterSet: "chatbotgo",
@@ -90,6 +103,7 @@ func TestValkeyClientRejectsIncompleteSentinelWithoutDirectFallback(t *testing.T
 	if err == nil {
 		t.Fatal("partial Sentinel settings silently selected the direct server")
 	}
+
 	if server.CommandCount() != 0 {
 		t.Fatal("invalid Sentinel configuration contacted the direct server")
 	}
@@ -97,6 +111,7 @@ func TestValkeyClientRejectsIncompleteSentinelWithoutDirectFallback(t *testing.T
 
 func TestValkeyAddressAndServerName(t *testing.T) {
 	t.Parallel()
+
 	for _, tc := range []struct{ host, address, name string }{
 		{"valkey", "valkey:6379", "valkey"},
 		{"valkey:6380", "valkey:6380", "valkey"},
@@ -113,10 +128,12 @@ func TestValkeyAddressAndServerName(t *testing.T) {
 
 func newTLSValkeyTestServer(t *testing.T) (*miniredis.Miniredis, string) {
 	t.Helper()
+
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	certificate := &x509.Certificate{
 		SerialNumber: big.NewInt(1), NotBefore: time.Unix(0, 0), NotAfter: time.Unix(4102444800, 0),
 		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
@@ -124,10 +141,12 @@ func newTLSValkeyTestServer(t *testing.T) (*miniredis.Miniredis, string) {
 		KeyUsage:    x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
+
 	der, err := x509.CreateCertificate(rand.Reader, certificate, certificate, &key.PublicKey, key)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	server := miniredis.NewMiniRedis()
 	if err := server.StartTLS(&tls.Config{
 		MinVersion:   tls.VersionTLS12,
@@ -135,10 +154,13 @@ func newTLSValkeyTestServer(t *testing.T) (*miniredis.Miniredis, string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(server.Close)
+
 	caFile := filepath.Join(t.TempDir(), "ca.pem")
-	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0600); err != nil {
+	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	return server, caFile
 }

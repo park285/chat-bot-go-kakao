@@ -46,11 +46,14 @@ func (m *Metrics) ObserveValkeyInfo(info, endpoint string, now time.Time) error 
 
 		return err
 	}
+
 	host, port, addressErr := net.SplitHostPort(endpoint)
 	if addressErr != nil || host == "" || port == "" {
 		m.ObserveValkeyUnavailable()
+
 		return errValkeyInfoUnavailable
 	}
+
 	observation.endpoint = endpoint
 
 	observation.lastSuccess = now
@@ -221,11 +224,17 @@ func (o *valkeyObservation) readPersistenceField(key, value string) (uint16, err
 		if value != "0" && value != "1" {
 			return 0, errValkeyInfoUnavailable
 		}
+
 		o.aofEnabled = value == "1"
+
 		return 64, nil
 	}
-	var target *bool
-	var bit uint16
+
+	var (
+		target *bool
+		bit    uint16
+	)
+
 	switch key {
 	case "aof_last_write_status":
 		target, bit = &o.aofWriteOK, 128
@@ -234,10 +243,13 @@ func (o *valkeyObservation) readPersistenceField(key, value string) (uint16, err
 	default:
 		return 0, nil
 	}
+
 	if value != "ok" && value != "err" {
 		return 0, errValkeyInfoUnavailable
 	}
+
 	*target = value == "ok"
+
 	return bit, nil
 }
 
@@ -272,17 +284,21 @@ func (m *Metrics) writeValkeyMetrics(w io.Writer, now time.Time) bool {
 	if observation.noeviction {
 		noeviction = "1"
 	}
+
 	aofEnabled, aofHealthy := "0", "0"
 	if observation.aofEnabled {
 		aofEnabled = "1"
+
 		if observation.aofWriteOK && observation.aofRewriteOK {
 			aofHealthy = "1"
 		}
 	}
+
 	// 노드가 바뀐 누적값을 같은 counter로 이어 붙이면 실제 없던 증가로 해석될 수 있다.
 	const nodeMetrics = "# HELP chat_bot_valkey_node_info Endpoint of the observed Valkey node.\n# TYPE chat_bot_valkey_node_info gauge\nchat_bot_valkey_node_info{valkey_endpoint=%q} 1\n" +
 		"# HELP chat_bot_valkey_evicted_keys_total Server evicted keys since Valkey statistics were reset.\n# TYPE chat_bot_valkey_evicted_keys_total counter\nchat_bot_valkey_evicted_keys_total{valkey_endpoint=%q} %d\n" +
 		"# HELP chat_bot_valkey_oom_errors_total Server OOM errors since Valkey error statistics were reset.\n# TYPE chat_bot_valkey_oom_errors_total counter\nchat_bot_valkey_oom_errors_total{valkey_endpoint=%q} %d\n"
+
 	if _, err := fmt.Fprintf(w, nodeMetrics, observation.endpoint, observation.endpoint, observation.evictedKeys, observation.endpoint, observation.oomErrors); err != nil {
 		return false
 	}

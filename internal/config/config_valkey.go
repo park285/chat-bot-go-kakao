@@ -49,6 +49,7 @@ func applySharedStorageEnvConfig(cfg *Config) error {
 	}
 
 	cfg.ValkeyConfig = connection
+
 	return nil
 }
 
@@ -60,35 +61,52 @@ func (c ValkeyConfig) Validate() error {
 		if c.ValkeyURL == "" {
 			return errors.New("VALKEY_URL or complete Sentinel settings are required")
 		}
+
 		if (c.ValkeyUsername == "") != (c.ValkeyPassword == "") {
 			return errors.New("VALKEY_USERNAME and VALKEY_PASSWORD_FILE must be configured together")
 		}
+
 		return nil
 	}
 
 	if c.ValkeyURL != "" {
 		return errors.New("VALKEY_URL and Sentinel settings are mutually exclusive")
 	}
+
 	if c.ValkeySentinelMasterSet == "" || strings.ContainsAny(c.ValkeySentinelMasterSet, " \t\r\n") {
 		return errors.New("VALKEY_SENTINEL_MASTER_SET must name one primary group")
 	}
+
 	if len(c.ValkeySentinelAddrs) == 0 {
 		return errors.New("VALKEY_SENTINEL_ADDRS is required")
 	}
-	for i, address := range c.ValkeySentinelAddrs {
-		host, port, err := net.SplitHostPort(address)
-		number, portErr := strconv.Atoi(port)
-		if err != nil || portErr != nil || host == "" || number < 1 || number > 65535 ||
-			strings.ContainsAny(address, " /?#@\t\r\n") || slices.Contains(c.ValkeySentinelAddrs[:i], address) {
-			return errors.New("VALKEY_SENTINEL_ADDRS must contain distinct host:port endpoints")
-		}
+
+	if err := validateValkeySentinelAddresses(c.ValkeySentinelAddrs); err != nil {
+		return err
 	}
+
 	if c.ValkeyUsername == "" || c.ValkeyPassword == "" ||
 		c.ValkeySentinelUsername == "" || c.ValkeySentinelPassword == "" {
-		return errors.New("Valkey and Sentinel each require an explicit username and password file")
+		return errors.New("valkey and Sentinel each require an explicit username and password file")
 	}
+
 	if c.ValkeyTLSCAFile == "" {
 		return errors.New("VALKEY_TLS_CA_FILE is required for Sentinel connections")
 	}
+
+	return nil
+}
+
+func validateValkeySentinelAddresses(addresses []string) error {
+	for i, address := range addresses {
+		host, port, err := net.SplitHostPort(address)
+		number, portErr := strconv.Atoi(port)
+
+		if err != nil || portErr != nil || host == "" || number < 1 || number > 65535 ||
+			strings.ContainsAny(address, " /?#@\t\r\n") || slices.Contains(addresses[:i], address) {
+			return errors.New("VALKEY_SENTINEL_ADDRS must contain distinct host:port endpoints")
+		}
+	}
+
 	return nil
 }

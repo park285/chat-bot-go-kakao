@@ -86,16 +86,25 @@ func TestOPS01InfraServicesDeclareNonRootUser_6eb81bbf(t *testing.T) {
 	}
 
 	valkey := services["valkey"]
+	assertValkeyPersistentTLSBoundary(t, &valkey)
+}
+
+func assertValkeyPersistentTLSBoundary(t *testing.T, valkey *chatbotgoRenderedService) {
+	t.Helper()
+
 	if len(valkey.Ports) != 1 || valkey.Ports[0].HostIP != "192.0.2.10" ||
 		valkey.Ports[0].Target != 16380 || valkey.Ports[0].Published != "16380" {
 		t.Fatalf("Valkey TLS must stay inside the inventory address boundary: %+v", valkey.Ports)
 	}
+
 	persistent := false
+
 	for _, volume := range valkey.Volumes {
 		if volume.Target == "/data" && volume.Type == "volume" && !volume.ReadOnly {
 			persistent = true
 		}
 	}
+
 	if !persistent {
 		t.Fatal("Valkey data must survive container recreation on a writable named volume")
 	}

@@ -330,6 +330,7 @@ type Config struct {
 	AIUsageConfig
 
 	DatabaseConfig
+	ValkeyConfig
 	WorkerJobConfig
 	MentionInboxConfig
 
@@ -357,7 +358,6 @@ type Config struct {
 	LogMaxAgeDays int
 	LogCompress   bool
 
-	ValkeyConfig
 	Session SessionConfig
 
 	BannedUserIDs                []string

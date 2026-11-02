@@ -44,6 +44,7 @@ func (c *valkeySamplerTestClient) Nodes() map[string]valkey.Client {
 	for endpoint := range nodes {
 		nodes[endpoint] = c
 	}
+
 	return nodes
 }
 
@@ -72,7 +73,6 @@ func TestValkeySamplerImmediateBoundedQueryAndScrapeIsolation(t *testing.T) {
 
 	select {
 	case call := <-client.calls:
-
 		if remaining := time.Until(call.deadline); remaining <= 0 || remaining > 2*time.Second {
 			t.Fatalf("sample timeout = %v, want positive and at most 2s", remaining)
 		}

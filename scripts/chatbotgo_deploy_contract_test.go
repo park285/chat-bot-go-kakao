@@ -1,6 +1,7 @@
 package scripts
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,6 +9,11 @@ import (
 	"testing"
 
 	"go.yaml.in/yaml/v3"
+)
+
+const (
+	valkeyDataFilePath      = "/run/chatbotgo/secrets/valkey-app-password"
+	valkeyDiscoveryFilePath = "/run/chatbotgo/secrets/valkey-discovery-password"
 )
 
 type chatbotgoRenderedService struct {
@@ -200,7 +206,7 @@ func TestChatbotgoRuntimeEnvLibAcceptsValidFixtures(t *testing.T) {
 		"SERVER_PORT":          "31001",
 		"VALKEY_URL":           "rediss://100.86.97.95:16380/0",
 		"VALKEY_USERNAME":      "chatbotgo",
-		"VALKEY_PASSWORD_FILE": "/run/chatbotgo/secrets/valkey-app-password",
+		"VALKEY_PASSWORD_FILE": valkeyDataFilePath,
 		"VALKEY_TLS_CA_FILE":   "/run/chatbotgo/certs/iris-ca.pem",
 	})
 
@@ -514,16 +520,15 @@ func TestChatbotgoRuntimeEnvLibRequiresCompleteSentinelSelection(t *testing.T) {
 			values := map[string]string{
 				"DATABASE_URL":                  "postgres://chatbotgo@postgres:5432/chatbotgo",
 				"VALKEY_USERNAME":               "chatbotgo",
-				"VALKEY_PASSWORD_FILE":          "/run/chatbotgo/secrets/valkey-app-password",
+				"VALKEY_PASSWORD_FILE":          valkeyDataFilePath,
 				"VALKEY_TLS_CA_FILE":            "/run/chatbotgo/certs/iris-ca.pem",
 				"VALKEY_SENTINEL_MASTER_SET":    "chatbotgo",
 				"VALKEY_SENTINEL_ADDRS":         "100.100.1.3:26379, 100.100.1.8:26379,100.86.97.95:26379",
 				"VALKEY_SENTINEL_USERNAME":      "chatbotgo-discovery",
-				"VALKEY_SENTINEL_PASSWORD_FILE": "/run/chatbotgo/secrets/valkey-discovery-password",
+				"VALKEY_SENTINEL_PASSWORD_FILE": valkeyDiscoveryFilePath,
 			}
-			for key, value := range tc.override {
-				values[key] = value
-			}
+			maps.Copy(values, tc.override)
+
 			output, err := runChatbotgoRuntimeEnvLibOutput(t, "require_direct_infra_endpoints "+shellQuote(writeChatbotgoEnvFixture(t, values)))
 			if (err != nil) != tc.wantError {
 				t.Fatalf("Sentinel deployment selection: err=%v output=%s", err, output)

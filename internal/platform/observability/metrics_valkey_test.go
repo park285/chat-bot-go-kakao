@@ -165,15 +165,17 @@ func assertValkeyMetrics(t *testing.T, metrics *Metrics, now time.Time, success 
 		}
 	}
 
+	const gaugeType = "gauge"
+
 	for _, sample := range []struct{ name, value, metricType string }{
-		{"memory_used_bytes", "101", "gauge"},
-		{"memory_rss_bytes", "202", "gauge"},
-		{"memory_limit_bytes", "303", "gauge"},
+		{"memory_used_bytes", "101", gaugeType},
+		{"memory_rss_bytes", "202", gaugeType},
+		{"memory_limit_bytes", "303", gaugeType},
 		{"evicted_keys_total", "4", "counter"},
 		{"oom_errors_total", "5", "counter"},
-		{"noeviction", "1", "gauge"},
-		{"aof_enabled", "1", "gauge"},
-		{"aof_healthy", "1", "gauge"},
+		{"noeviction", "1", gaugeType},
+		{"aof_enabled", "1", gaugeType},
+		{"aof_healthy", "1", gaugeType},
 	} {
 		name := "chat_bot_valkey_" + sample.name
 
@@ -186,9 +188,11 @@ func assertValkeyMetrics(t *testing.T, metrics *Metrics, now time.Time, success 
 		}
 
 		sampleName := name
+
 		if sample.metricType == "counter" {
 			sampleName += `{valkey_endpoint="127.0.0.1:16380"}`
 		}
+
 		if !hasExactMetricLine(body, sampleName+" "+sample.value) || !hasExactMetricLine(body, "# TYPE "+name+" "+sample.metricType) {
 			t.Fatalf("missing numeric metric/type %s: %s", name, body)
 		}
@@ -211,21 +215,28 @@ func TestMetricsHandlerIncludesValkeyObservation(t *testing.T) {
 
 func TestValkeyPersistenceFailuresRemainObservable(t *testing.T) {
 	t.Parallel()
+
 	for _, tc := range []struct{ name, old, replacement, enabled string }{
 		{"disabled", "aof_enabled:1", "aof_enabled:0", "0"},
 		{"write failure", "aof_last_write_status:ok", "aof_last_write_status:err", "1"},
 		{"rewrite failure", "aof_last_bgrewrite_status:ok", "aof_last_bgrewrite_status:err", "1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			metrics := NewMetrics()
 			now := time.Now()
+
 			if err := metrics.ObserveValkeyInfo(strings.Replace(validValkeyInfo, tc.old, tc.replacement, 1), "127.0.0.1:16380", now); err != nil {
 				t.Fatal(err)
 			}
+
 			var body strings.Builder
+
 			if !metrics.writeValkeyMetrics(&body, now) {
 				t.Fatal("metric write failed")
 			}
+
 			if !hasExactMetricLine(body.String(), "chat_bot_valkey_aof_enabled "+tc.enabled) ||
 				!hasExactMetricLine(body.String(), "chat_bot_valkey_aof_healthy 0") ||
 				!hasExactMetricLine(body.String(), "chat_bot_valkey_observation_success 1") {
@@ -237,18 +248,24 @@ func TestValkeyPersistenceFailuresRemainObservable(t *testing.T) {
 
 func TestValkeyNodeChangeReplacesCounterIdentity(t *testing.T) {
 	t.Parallel()
+
 	metrics := NewMetrics()
 	now := time.Now()
+
 	if err := metrics.ObserveValkeyInfo(validValkeyInfo, "127.0.0.1:16380", now); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := metrics.ObserveValkeyInfo(strings.Replace(validValkeyInfo, "count=5", "count=19", 1), "127.0.0.2:16380", now); err != nil {
 		t.Fatal(err)
 	}
+
 	var body strings.Builder
+
 	if !metrics.writeValkeyMetrics(&body, now) {
 		t.Fatal("metric write failed")
 	}
+
 	if strings.Contains(body.String(), "127.0.0.1:16380") ||
 		!hasExactMetricLine(body.String(), `chat_bot_valkey_oom_errors_total{valkey_endpoint="127.0.0.2:16380"} 19`) {
 		t.Fatalf("node change retained or merged a previous node counter: %s", body.String())

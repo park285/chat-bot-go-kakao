@@ -187,6 +187,7 @@ func createBootstrapValkeyClient(ctx context.Context, factory func(config.Valkey
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("valkey bootstrap canceled after %d attempt(s): %w", attempt, context.Cause(ctx))
 		}
+
 		if errors.Is(err, errValkeyConfiguration) {
 			return nil, err
 		}

@@ -187,6 +187,7 @@ func (g *ValkeyWriterGuard) casOwnedKey(ctx context.Context, build func(valkey.B
 				dedicated.Close()
 			}
 		}()
+
 		builder := dedicated.B()
 		if err := dedicated.Do(ctx, builder.Watch().Key(g.key).Build()).Error(); err != nil {
 			return fmt.Errorf("watch writer guard: %w", err)
