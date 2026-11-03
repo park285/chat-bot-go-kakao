@@ -9,7 +9,6 @@ import (
 
 	"github.com/valkey-io/valkey-go"
 
-	lockutil "github.com/kapu/chat-bot-go-kakao/internal/platform/lockutil"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
@@ -48,7 +47,6 @@ var (
 type ValkeySessionCatalog struct {
 	client       valkey.Client
 	sessionTTL   time.Duration
-	activeLocks  lockutil.KeyedMutex
 	sessionLocks *memoryv2.SessionLocker
 }
 
@@ -184,8 +182,6 @@ func (c *ValkeySessionCatalog) setActiveSessionAt(ctx context.Context, roomID, u
 	}
 
 	activeKey := memoryv2.ActiveSessionKey(roomID, userID)
-	c.activeLocks.Lock(activeKey)
-	defer c.activeLocks.Unlock(activeKey)
 
 	// 호출자는 PostgreSQL metadata로 owner와 ID를 확인한다. NX는 기존 score를 보존한다.
 	resp := publishSessionLua.Exec(ctx, client,
@@ -211,9 +207,6 @@ func (c *ValkeySessionCatalog) ClearActiveSession(ctx context.Context, roomID, u
 	}
 
 	key := memoryv2.ActiveSessionKey(roomID, userID)
-	c.activeLocks.Lock(key)
-	defer c.activeLocks.Unlock(key)
-
 	if respErr := client.Do(ctx, client.B().Del().Key(key).Build()).Error(); respErr != nil {
 		return fmt.Errorf("clear active session: %w", respErr)
 	}

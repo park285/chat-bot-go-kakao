@@ -7,9 +7,14 @@
 
 ## 미출시
 
+## v9.1.1 - 2026-11-03
+
 - **반복 경로의 불변 값 재생성 제거:** markdown 링크 escape Replacer, memoryv2 prompt, 이미지 grounding schema를 호출마다 만들지 않고 한 번만 만듭니다. 고정 SQL은 소유 패키지 `sql.go`에서 `sqlutil.MustQuery`로 한 번 읽습니다(analytics 포함). `privacylog.Ref` 해시를 쓰는 Debug attr은 Debug가 켜졌을 때만 계산합니다. 로그 출력 바이트·key·레벨과 SQL 본문은 같습니다. memoryv2 prompt 파일이 없으면 이제 실행 중 오류가 아니라 컴파일 오류가 납니다.
 - **Valkey Lua 스크립트 캐시 사용:** 활성 세션 공개와 관측 이미지 저장 스크립트를 매번 본문째 `EVAL`로 보내지 않고 `EVALSHA`를 먼저 보냅니다. 서버에 스크립트가 없을 때(`NOSCRIPT`)만 본문 `EVAL`로 다시 보내며, 결과를 알 수 없는 오류는 재전송하지 않습니다. 배포 전에 chatbotgo Valkey 계정 ACL에 `evalsha`가 있어야 합니다. 없으면 두 경로가 `NOPERM`으로 실패합니다.
 - **의존성:** shared-go v2.19.0(kakaoformat 렌더 할당 축소, 공통 runtime 지표에 `process_cpu_seconds_total` 추가)·iris-client-go v4.0.1(media chunk 응답 해석 할당 축소)로 올렸습니다. 공개 동작은 바뀌지 않고, `/metrics`에 process CPU counter가 하나 늘어납니다.
+- **writer lease·세션 포인터·안내 억제를 단일 Valkey 명령으로:** writer lease 갱신은 `SET <key> <token> IFEQ <token> PX <ttl>`, 해제는 `DELIFEQ`로 바꿔 전용 연결의 `WATCH`/`MULTI`/`EXEC` CAS와 연결 오염 처리를 없앴습니다. 갱신 응답이 Null(key 없음·다른 owner)이면 이전처럼 소유권 상실로 종료합니다. 세션 삭제의 active pointer 비교 후 삭제도 프로세스 mutex 아래 `GET`·`DEL` 대신 `DELIFEQ` 한 번으로 수행해, 다른 연결이 그 사이 공개한 새 포인터를 지우지 않습니다. 과부하 안내 1분 억제와 `!도움` 카드 1분 창은 프로세스 메모리 대신 Valkey `SET NX PX`(안내 해제는 `DELIFEQ`)로 옮겨 재시작 뒤에도 이어집니다. 안내 창 확인이 Valkey 오류로 실패하면 안내를 보내고 경고 로그를 남기며, 카드 창 확인이 실패하면 카드 대신 전체 plaintext 도움말을 보내고 throttled로 세지 않습니다. 카드 창은 이제 벽시계 1분 경계가 아니라 첫 허용 시각부터 1분입니다.
+- **배포 선행 조건:** `DELIFEQ`는 Valkey 9.0 이상이 필요하고, 세 노드의 `chatbotgo` ACL에 `+delifeq`를 먼저 추가해야 합니다. 빠지면 종료 시 writer lease 해제가 NOPERM으로 실패해 key가 최대 30초 남고, 그동안 재기동이 `ErrWriterGuardHeld`로 거절됩니다. 이전 바이너리 rollback에 필요한 `watch`/`unwatch`는 rollback 창이 끝날 때까지 ACL에 남깁니다.
+- **실제 Valkey 시험:** miniredis v2.40.0에는 `DELIFEQ`와 `SET IFEQ`가 없어, 그 서버 의미를 검증하는 시험은 `TEST_VALKEY_ADDR`의 실제 Valkey에서 실행합니다(`internal/testsupport/valkeytest`, 값이 없으면 skip). pre-push gate가 공식 `valkey/valkey` 9.1.2 일회용 컨테이너를 띄워 이 값을 채웁니다. miniredis를 쓰는 나머지 시험은 해제 경로를 지나가도록 `DELIFEQ` 호출 형태만 흉내 냅니다.
 
 ## v9.1.0 - 2026-11-02
 

@@ -268,7 +268,7 @@ bash scripts/ci/manual-smokes.sh --help
 
 직접 접속은 `VALKEY_URL=rediss://<host>:16380`, `VALKEY_USERNAME`, `VALKEY_PASSWORD_FILE`, `VALKEY_TLS_CA_FILE`을 사용합니다. 인증된 평문 TCP·URL userinfo는 거절합니다. Sentinel 접속에서는 `VALKEY_URL`을 비우고 `VALKEY_SENTINEL_MASTER_SET=chatbotgo`, 서로 다른 `VALKEY_SENTINEL_ADDRS`, `VALKEY_SENTINEL_USERNAME`, `VALKEY_SENTINEL_PASSWORD_FILE`을 추가합니다. 앱과 discovery 암호는 bot-only `/run/chatbotgo/secrets/` 파일로 분리하며, migrator와 공유하는 certs 디렉터리에 두지 않습니다.
 
-두 접속 방식을 혼합하거나 필수 값이 빠지면 기동을 거절합니다. Sentinel은 native client의 5초 topology 재조회와 알림을 함께 사용하며, 장애 때 이전 직접 endpoint로 우회하지 않습니다. writer lease 소유권 작업이 실패한 전용 연결은 닫아 남은 `WATCH` 상태가 다른 작업을 오염시키지 않게 합니다.
+두 접속 방식을 혼합하거나 필수 값이 빠지면 기동을 거절합니다. Sentinel은 native client의 5초 topology 재조회와 알림을 함께 사용하며, 장애 때 이전 직접 endpoint로 우회하지 않습니다. writer lease 갱신은 `SET <key> <token> IFEQ <token> PX <ttl>`, 해제는 `DELIFEQ <key> <token>` 단일 명령으로 수행하므로 공유 연결에 `WATCH` 상태를 남기지 않습니다. 갱신 응답이 Null이면(key 없음·다른 owner) 소유권 상실로 보고 종료합니다. 두 명령은 Valkey 9.0 이상과 `chatbotgo` ACL의 `+delifeq`가 필요합니다.
 
 배포 구성은 named `/data`, AOF `everysec`, `noeviction`을 사용합니다. 메모리-only 원본을 단순 재생성하면 데이터가 사라지므로 [`deploy/README.md`](deploy/README.md)의 쓰기 정지·복제본 보존 절차가 선행되어야 합니다. 비동기 복제·AOF everysec·replica 수/lag 제한은 acknowledged-write 무손실이나 외부 부수효과 fencing을 보장하지 않습니다. AOF 활성화는 중단된 정기 백업을 재개하는 작업이 아닙니다.
 

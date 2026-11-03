@@ -147,14 +147,8 @@ func (g *ValkeyWriterGuard) CloseContext(ctx context.Context) error {
 		}
 	}
 
-	err := g.casOwnedKey(ctx, func(builder valkey.Builder) valkey.Completed {
-		return builder.Del().Key(g.key).Build()
-	})
-	if errors.Is(err, ErrWriterGuardLost) {
-		return nil
-	}
-
-	if err != nil {
+	// DELIFEQ는 값이 token일 때만 지운다. 0(key 없음·다른 owner)은 이미 소유권이 없어 해제할 것이 없다는 뜻이다.
+	if err := g.client.Do(ctx, g.client.B().Delifeq().Key(g.key).Value(g.token).Build()).Error(); err != nil {
 		return fmt.Errorf("delete writer guard: %w", err)
 	}
 
@@ -177,72 +171,6 @@ func (g *ValkeyWriterGuard) recordLoss(err error) {
 	g.lostOnce.Do(func() {
 		close(g.lost)
 	})
-}
-
-func (g *ValkeyWriterGuard) casOwnedKey(ctx context.Context, build func(valkey.Builder) valkey.Completed) error {
-	if err := g.client.Dedicated(func(dedicated valkey.DedicatedClient) (operationErr error) {
-		// 취소·응답 유실 뒤에는 WATCH/MULTI 해제를 확정할 수 없으므로 오류 연결을 재사용하지 않는다.
-		defer func() {
-			if operationErr != nil {
-				dedicated.Close()
-			}
-		}()
-
-		builder := dedicated.B()
-		if err := dedicated.Do(ctx, builder.Watch().Key(g.key).Build()).Error(); err != nil {
-			return fmt.Errorf("watch writer guard: %w", err)
-		}
-
-		value, err := dedicated.Do(ctx, builder.Get().Key(g.key).Build()).ToString()
-		if err != nil {
-			if valkey.IsValkeyNil(err) {
-				return unwatchAfterFailure(ctx, dedicated, ErrWriterGuardLost)
-			}
-
-			return unwatchAfterFailure(ctx, dedicated, fmt.Errorf("read writer guard: %w", err))
-		}
-
-		if value != g.token {
-			return unwatchAfterFailure(ctx, dedicated, ErrWriterGuardLost)
-		}
-
-		results := dedicated.DoMulti(ctx,
-			builder.Multi().Build(),
-			build(builder),
-			builder.Exec().Build(),
-		)
-		if len(results) != 3 {
-			return fmt.Errorf("writer guard transaction result count = %d, want 3", len(results))
-		}
-
-		for index, result := range results {
-			if err := result.Error(); err != nil && !valkey.IsValkeyNil(err) {
-				return fmt.Errorf("writer guard transaction response %d: %w", index, err)
-			}
-		}
-
-		if _, err := results[2].ToArray(); err != nil {
-			if valkey.IsValkeyNil(err) {
-				return ErrWriterGuardLost
-			}
-
-			return fmt.Errorf("writer guard transaction exec: %w", err)
-		}
-
-		return nil
-	}); err != nil {
-		return fmt.Errorf("run writer guard transaction: %w", err)
-	}
-
-	return nil
-}
-
-func unwatchAfterFailure(ctx context.Context, dedicated valkey.DedicatedClient, cause error) error {
-	if unwatchErr := dedicated.Do(ctx, dedicated.B().Unwatch().Build()).Error(); unwatchErr != nil {
-		return errors.Join(cause, fmt.Errorf("unwatch writer guard: %w", unwatchErr))
-	}
-
-	return cause
 }
 
 func defaultWriterGuardToken() string {

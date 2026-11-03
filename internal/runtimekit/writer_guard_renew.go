@@ -156,9 +156,14 @@ func (g *ValkeyWriterGuard) renewOwned(ctx context.Context) error {
 		return nil
 	}
 
-	if err := g.casOwnedKey(ctx, func(builder valkey.Builder) valkey.Completed {
-		return builder.Pexpire().Key(g.key).Milliseconds(g.ttl.Milliseconds()).Build()
-	}); err != nil {
+	// SET IFEQ는 값이 token일 때만 같은 값을 다시 쓰고 PX로 TTL을 새로 정한다. Null은 key가 없거나 다른
+	// owner로 바뀐 것이라 소유권 상실이다. 단일 명령이라 공유 연결에 WATCH 상태를 남기지 않는다.
+	err := g.client.Do(ctx, g.client.B().Set().Key(g.key).Value(g.token).Ifeq(g.token).Px(g.ttl).Build()).Error()
+	if valkey.IsValkeyNil(err) {
+		return fmt.Errorf("extend writer guard ttl: %w", ErrWriterGuardLost)
+	}
+
+	if err != nil {
 		return fmt.Errorf("extend writer guard ttl: %w", err)
 	}
 

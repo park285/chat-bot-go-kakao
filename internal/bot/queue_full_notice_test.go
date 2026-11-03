@@ -1,89 +1,106 @@
 package bot
 
 import (
+	"bytes"
+	"context"
 	"errors"
-	"fmt"
+	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/park285/iris-client-go/v4/webhook"
+	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/ttlwindow"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-func TestQueueFullNoticeGateAllowsOncePerWindow(t *testing.T) {
+func TestQueueFullNoticeGateAllowsOncePerWindowAcrossGates(t *testing.T) {
 	t.Parallel()
 
-	gate := newQueueFullNoticeGate()
-	base := time.Now()
+	gate, mini := newQueueFullNoticeTestGate(t)
+	// 같은 Valkey를 쓰는 두 번째 gate는 재시작하거나 인계받은 writer를 뜻한다.
+	restarted := newQueueFullNoticeGate(gate.windows, nil)
 
-	if !gate.allow(testRoomA, "bot.errors.queue_full", base) {
+	if _, ok := gate.allow(t.Context(), testRoomA, "bot.errors.queue_full"); !ok {
 		t.Fatal("first notice should be allowed")
 	}
 
-	if gate.allow(testRoomA, "bot.errors.queue_full", base.Add(queueFullNoticeSuppressWindow-time.Second)) {
-		t.Fatal("notice within suppress window should be suppressed")
+	if ttl := mini.TTL(queueFullNoticeKey(testRoomA, "bot.errors.queue_full")); ttl != queueFullNoticeSuppressWindow {
+		t.Fatalf("notice key TTL = %s, want %s", ttl, queueFullNoticeSuppressWindow)
 	}
 
-	if !gate.allow(testRoomA, "bot.errors.queue_full", base.Add(queueFullNoticeSuppressWindow)) {
+	if _, ok := restarted.allow(t.Context(), testRoomA, "bot.errors.queue_full"); ok {
+		t.Fatal("notice within suppress window should be suppressed after restart")
+	}
+
+	mini.FastForward(queueFullNoticeSuppressWindow)
+
+	if _, ok := restarted.allow(t.Context(), testRoomA, "bot.errors.queue_full"); !ok {
 		t.Fatal("notice after suppress window should be allowed")
 	}
 
-	if !gate.allow("room-b", "bot.errors.queue_full", base) {
+	if _, ok := gate.allow(t.Context(), "room-b", "bot.errors.queue_full"); !ok {
 		t.Fatal("different room should be independent")
 	}
 
-	if !gate.allow(testRoomA, "bot.draw.queue_full", base) {
+	if _, ok := gate.allow(t.Context(), testRoomA, "bot.draw.queue_full"); !ok {
 		t.Fatal("different message key should be independent")
 	}
 }
 
-func TestQueueFullNoticeGateReleaseReopensWindow(t *testing.T) {
+func TestQueueFullNoticeGateStaleReleaseKeepsNewerWindow(t *testing.T) {
 	t.Parallel()
 
-	gate := newQueueFullNoticeGate()
-	base := time.Now()
+	gate, _ := newQueueFullNoticeTestGate(t)
 
-	if !gate.allow(testRoomA, "bot.errors.queue_full", base) {
-		t.Fatal("first notice should be allowed")
+	first, ok := gate.allow(t.Context(), testRoomA, "bot.errors.queue_full")
+	if !ok || first == "" {
+		t.Fatalf("first allow = %q, %v; want token and true", first, ok)
 	}
 
-	gate.release(testRoomA, "bot.errors.queue_full", base)
+	gate.release(t.Context(), testRoomA, "bot.errors.queue_full", first)
 
-	next := base.Add(time.Second)
-	if !gate.allow(testRoomA, "bot.errors.queue_full", next) {
+	if _, ok := gate.allow(t.Context(), testRoomA, "bot.errors.queue_full"); !ok {
 		t.Fatal("released window should reopen")
 	}
 
-	gate.release(testRoomA, "bot.errors.queue_full", base)
+	gate.release(t.Context(), testRoomA, "bot.errors.queue_full", first)
 
-	if gate.allow(testRoomA, "bot.errors.queue_full", base.Add(2*time.Second)) {
+	if _, ok := gate.allow(t.Context(), testRoomA, "bot.errors.queue_full"); ok {
 		t.Fatal("stale release must not reopen a newer window")
 	}
 }
 
-func TestQueueFullNoticeGateBoundsDistinctRooms(t *testing.T) {
+func TestQueueFullNoticeGateFailsOpenOnValkeyError(t *testing.T) {
 	t.Parallel()
 
-	gate := newQueueFullNoticeGate()
-	now := time.Now()
+	var logs bytes.Buffer
 
-	for index := range queueFullNoticeMaxEntries + 100 {
-		if !gate.allow(fmt.Sprintf("room-%d", index), "bot.errors.queue_full", now) {
-			t.Fatalf("distinct room %d was rejected", index)
-		}
+	gate, mini := newQueueFullNoticeTestGate(t)
+
+	gate.logger = slog.New(slog.NewJSONHandler(&logs, nil))
+
+	mini.SetError("valkey unavailable")
+
+	token, ok := gate.allow(t.Context(), testRoomA, "bot.errors.queue_full")
+	if !ok || token == "" {
+		t.Fatalf("allow during Valkey error = %q, %v; want release token and true", token, ok)
 	}
 
-	if got := len(gate.last); got != queueFullNoticeMaxEntries {
-		t.Fatalf("gate entries = %d, want %d", got, queueFullNoticeMaxEntries)
+	if !strings.Contains(logs.String(), "queue_full_notice_gate_failed") {
+		t.Fatalf("logs = %q, want queue_full_notice_gate_failed warning", logs.String())
 	}
 }
 
 func TestQueueFullNoticeGateConcurrentSingleWinner(t *testing.T) {
 	t.Parallel()
 
-	gate := newQueueFullNoticeGate()
-	now := time.Now()
+	gate, _ := newQueueFullNoticeTestGate(t)
 
 	var wg sync.WaitGroup
 
@@ -91,7 +108,7 @@ func TestQueueFullNoticeGateConcurrentSingleWinner(t *testing.T) {
 
 	for range 16 {
 		wg.Go(func() {
-			if gate.allow(testRoomA, "bot.errors.queue_full", now) {
+			if _, ok := gate.allow(t.Context(), testRoomA, "bot.errors.queue_full"); ok {
 				allowed.Add(1)
 			}
 		})
@@ -102,6 +119,21 @@ func TestQueueFullNoticeGateConcurrentSingleWinner(t *testing.T) {
 	if allowed.Load() != 1 {
 		t.Fatalf("allowed = %d, want 1", allowed.Load())
 	}
+}
+
+func newQueueFullNoticeTestGate(t *testing.T) (*queueFullNoticeGate, *miniredis.Miniredis) {
+	t.Helper()
+
+	mini := testutil.RunMiniredis(t)
+
+	client, err := valkey.NewClient(valkey.ClientOption{InitAddress: []string{mini.Addr()}, DisableCache: true, DisableRetry: true})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+
+	t.Cleanup(client.Close)
+
+	return newQueueFullNoticeGate(ttlwindow.NewValkeyStore(client), nil), mini
 }
 
 func TestHandleAskCommandQueueFullNoticeSuppressedWithinWindow(t *testing.T) {
@@ -176,5 +208,54 @@ func TestHandleAskCommandQueueFullNoticeRetriesAfterSendFailure(t *testing.T) {
 
 	if replier.calls != 2 {
 		t.Fatalf("calls = %d, want notice retried after send failure", replier.calls)
+	}
+}
+
+// appliedThenLostStore는 창을 서버에 연 뒤 응답을 잃은 Reserve(결과 불명)를 흉내 낸다.
+type appliedThenLostStore struct {
+	mu     sync.Mutex
+	owners map[string]string
+}
+
+func (s *appliedThenLostStore) Reserve(_ context.Context, key, token string, _ time.Duration) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, held := s.owners[key]; held {
+		return false, nil
+	}
+
+	s.owners[key] = token
+
+	return false, errors.New("reply lost after apply")
+}
+
+func (s *appliedThenLostStore) Release(_ context.Context, key, token string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.owners[key] == token {
+		delete(s.owners, key)
+	}
+
+	return nil
+}
+
+func TestQueueFullNoticeGateReleasesWindowOpenedByUnknownReserve(t *testing.T) {
+	t.Parallel()
+
+	store := &appliedThenLostStore{owners: map[string]string{}}
+	gate := newQueueFullNoticeGate(store, nil)
+
+	token, ok := gate.allow(t.Context(), testRoomA, "bot.errors.queue_full")
+	if !ok {
+		t.Fatal("allow during unknown Reserve = false; want fail-open true")
+	}
+
+	// 안내 전송이 실패하면 결과 불명 Reserve가 열었을 수 있는 자기 창을 닫아야 다음 재시도가 다시 알린다.
+	gate.release(t.Context(), testRoomA, "bot.errors.queue_full", token)
+
+	if owner, held := store.owners[queueFullNoticeKey(testRoomA, "bot.errors.queue_full")]; held {
+		t.Fatalf("window still held by %q after release; retry notice would be suppressed for the whole window", owner)
 	}
 }

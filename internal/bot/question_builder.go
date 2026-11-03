@@ -16,7 +16,7 @@ func newQuestionState(opts *Options) question.State {
 	}
 
 	return question.State{
-		HelpCards:       questionhelp.NewLimiter(questionhelp.DefaultWindow),
+		HelpCards:       questionhelp.NewLimiter(opts.TTLWindows, questionhelp.DefaultWindow),
 		Usage:           usageRepository,
 		RetentionDays:   opts.AIUsageRetentionDays,
 		LookupTimeout:   opts.QuestionStatusLookupTimeout,

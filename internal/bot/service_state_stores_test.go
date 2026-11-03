@@ -14,6 +14,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/ttlwindow"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -36,6 +37,10 @@ func applyTestStateStores(t *testing.T, opts *Options) {
 
 	if opts.UserLocker == nil {
 		opts.UserLocker = userlock.NewInMemoryLocker()
+	}
+
+	if opts.TTLWindows == nil {
+		opts.TTLWindows = ttlwindow.NewValkeyStore(testutil.NewValkeyClient(t))
 	}
 }
 
@@ -140,6 +145,47 @@ func (bubbleDrawStateStore) Get(context.Context, *types.MessageContext) (*draw.I
 func applyBubbleStateStores(opts *Options) {
 	opts.ObservedImageStore = bubbleObservedStore{}
 	opts.DrawStateStore = bubbleDrawStateStore{}
+	opts.TTLWindows = &bubbleTTLWindows{}
+}
+
+// bubbleTTLWindows는 synctest bubble 안에서 쓰는 메모리 TTL 창이다. 만료는 bubble의 가짜 시간을 따른다.
+type bubbleTTLWindows struct {
+	mu      sync.Mutex
+	windows map[string]bubbleTTLWindow
+}
+
+type bubbleTTLWindow struct {
+	token string
+	until time.Time
+}
+
+func (s *bubbleTTLWindows) Reserve(_ context.Context, key, token string, ttl time.Duration) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := time.Now()
+	if window, ok := s.windows[key]; ok && now.Before(window.until) {
+		return false, nil
+	}
+
+	if s.windows == nil {
+		s.windows = make(map[string]bubbleTTLWindow)
+	}
+
+	s.windows[key] = bubbleTTLWindow{token: token, until: now.Add(ttl)}
+
+	return true, nil
+}
+
+func (s *bubbleTTLWindows) Release(_ context.Context, key, token string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if window, ok := s.windows[key]; ok && window.token == token {
+		delete(s.windows, key)
+	}
+
+	return nil
 }
 
 func TestNewServiceRejectsNonPositiveBudgets(t *testing.T) {

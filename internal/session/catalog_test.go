@@ -9,6 +9,8 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/valkeytest"
 )
 
 func TestCreateSessionGeneratesULIDAndAddsToIndex(t *testing.T) {
@@ -190,6 +192,35 @@ func TestDeleteSessionClearsActivePointerWhenMatching(t *testing.T) {
 
 	if active != "" {
 		t.Fatalf("GetActiveSession() = %q, want empty", active)
+	}
+}
+
+// 실제 Valkey로 DELIFEQ가 다른 세션의 포인터를 지우지 않고 일치하는 포인터만 지우는지 확인한다.
+func TestDeleteSessionKeepsActivePointerOfOtherSession(t *testing.T) {
+	t.Parallel()
+
+	client := valkeytest.NewClient(t)
+	catalog := NewValkeySessionCatalog(client, time.Minute)
+	ctx := t.Context()
+	roomID := valkeytest.Key(t, "room")
+	deletedID, activeID := mustNewSessionID(t), mustNewSessionID(t)
+
+	seedStringKey(ctx, t, client, memoryv2.ActiveSessionKey(roomID, "user"), activeID)
+
+	if err := catalog.DeleteSession(ctx, roomID, "user", deletedID); err != nil {
+		t.Fatalf("DeleteSession(other) error = %v", err)
+	}
+
+	if active, err := catalog.GetActiveSession(ctx, roomID, "user"); err != nil || active != activeID {
+		t.Fatalf("GetActiveSession() after deleting other session = %q, %v; want %q", active, err, activeID)
+	}
+
+	if err := catalog.DeleteSession(ctx, roomID, "user", activeID); err != nil {
+		t.Fatalf("DeleteSession(active) error = %v", err)
+	}
+
+	if active, err := catalog.GetActiveSession(ctx, roomID, "user"); err != nil || active != "" {
+		t.Fatalf("GetActiveSession() after deleting active session = %q, %v; want empty", active, err)
 	}
 }
 
@@ -417,7 +448,7 @@ func TestGhostPruneRemovesOrphanedMembers(t *testing.T) {
 func newTestCatalog(t *testing.T) (*ValkeySessionCatalog, *miniredis.Miniredis, valkey.Client) {
 	t.Helper()
 
-	server := miniredis.RunT(t)
+	server := testutil.RunMiniredis(t)
 
 	client, err := valkey.NewClient(valkey.ClientOption{
 		InitAddress:  []string{server.Addr()},

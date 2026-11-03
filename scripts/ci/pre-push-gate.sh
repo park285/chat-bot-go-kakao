@@ -10,6 +10,8 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 repo_python_init
 GOVULNCHECK_VERSION="v1.9.0"
 DEFAULT_DB_TEST_IMAGE="postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873"
+# hololive-bot local-ci-integration.sh와 같은 공식 이미지다. DELIFEQ(9.0+)와 SET IFEQ(8.1+)를 지원한다.
+DEFAULT_VALKEY_TEST_IMAGE="valkey/valkey:9.1.2-alpine3.24@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11"
 source "${ROOT_DIR}/scripts/ci/lib/nilaway.sh"
 
 cd "${ROOT_DIR}"
@@ -19,10 +21,15 @@ export GOWORK=off
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
 
 source scripts/ci/lib/ephemeral-postgres.sh
+source scripts/ci/lib/ephemeral-valkey.sh
+# postgres 정리 trap이 Valkey 컨테이너도 함께 지운다.
+# shellcheck disable=SC2034 # ephemeral-postgres.sh의 cleanup_ephemeral_postgres가 읽는다.
+EPHEMERAL_POSTGRES_EXTRA_CLEANUP=cleanup_ephemeral_valkey
 
 RUN_DB_TESTS="${RUN_DB_TESTS:-true}"
 DB_TEST_IMAGE="${DB_TEST_IMAGE:-${DEFAULT_DB_TEST_IMAGE}}"
 DB_TEST_READY_TIMEOUT="${DB_TEST_READY_TIMEOUT:-60}"
+VALKEY_TEST_IMAGE="${VALKEY_TEST_IMAGE:-${DEFAULT_VALKEY_TEST_IMAGE}}"
 
 provision_db_for_tests() {
   if [[ "${RUN_DB_TESTS}" != "true" ]]; then
@@ -43,6 +50,18 @@ provision_db_for_tests() {
   fi
   start_ephemeral_postgres "${DB_TEST_IMAGE}" "chatbotgo-dbtest" "chatbot" "${DB_TEST_READY_TIMEOUT}"
   export CHATBOTGO_DB_TEST_CONTAINER="${DB_TEST_CONTAINER}"
+}
+
+provision_valkey_for_tests() {
+  if [[ -n "${TEST_VALKEY_ADDR:-}" ]]; then
+    echo "[pre-push] using inherited TEST_VALKEY_ADDR (no ephemeral valkey container)"
+    return 0
+  fi
+  # RUN_DB_TESTS=false이면 postgres trap이 없으므로 같은 정리 trap을 여기서도 건다.
+  trap ephemeral_postgres_trap_exit EXIT
+  trap ephemeral_postgres_trap_int INT
+  trap ephemeral_postgres_trap_term TERM
+  start_ephemeral_valkey "${VALKEY_TEST_IMAGE}" "chatbotgo-valkeytest" "${DB_TEST_READY_TIMEOUT}"
 }
 
 bash scripts/check-release-version.sh
@@ -109,8 +128,9 @@ bash scripts/chatbotgo_topology_contract_test.sh
 run_nilaway
 
 provision_db_for_tests
+provision_valkey_for_tests
 
-# session race도 DB 통합 테스트를 실행하도록 disposable DB 준비 후 빌드한다.
+# session race도 DB·Valkey 통합 테스트를 실행하도록 disposable DB·Valkey 준비 후 빌드한다.
 ./scripts/build-go-binaries.sh
 
 compute_test_partition

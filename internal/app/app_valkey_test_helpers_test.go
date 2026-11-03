@@ -3,8 +3,9 @@ package app
 import (
 	"testing"
 
-	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type testValkeyClientEnv struct {
@@ -16,7 +17,7 @@ type testValkeyClientEnv struct {
 func newTestValkeyClient(t *testing.T) testValkeyClientEnv {
 	t.Helper()
 
-	server := miniredis.RunT(t)
+	server := testutil.RunMiniredis(t)
 
 	vc, err := valkey.NewClient(valkey.ClientOption{InitAddress: []string{server.Addr()}, DisableCache: true})
 	if err != nil {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestRunOnceReturnsSummaryAndObservesSuccessfulPrune(t *testing.T) {
@@ -599,7 +600,7 @@ func (m *stubMetrics) ObserveSessionGhostPrunePartialFailures(count int) {
 func newTestValkeyClient(t *testing.T) (*miniredis.Miniredis, valkey.Client) {
 	t.Helper()
 
-	server := miniredis.RunT(t)
+	server := testutil.RunMiniredis(t)
 
 	client, err := valkey.NewClient(valkey.ClientOption{
 		InitAddress:  []string{server.Addr()},

@@ -1,29 +1,32 @@
 package questionhelp
 
 import (
+	"context"
+	"fmt"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/ttlwindow"
 )
 
 const DefaultWindow = time.Minute
 
+// Limiter는 방·사용자마다 window 안에서 도움말 카드 배치를 한 번만 허용한다. 창은 첫 허용 시각부터
+// window 동안 유지되며, 운영 창은 Valkey key TTL이므로 재시작과 writer 인계 뒤에도 이어진다.
 type Limiter struct {
-	mu          sync.Mutex
-	window      time.Duration
-	windowID    int64
-	initialized bool
-	seen        map[string]struct{}
-	now         func() time.Time
+	windows ttlwindow.Store
+	window  time.Duration
 }
 
-func NewLimiter(window time.Duration) *Limiter {
-	return &Limiter{window: window, seen: make(map[string]struct{})}
+func NewLimiter(windows ttlwindow.Store, window time.Duration) *Limiter {
+	return &Limiter{windows: windows, window: window}
 }
 
-func (l *Limiter) Allow(roomID, userID string) bool {
-	if l == nil {
-		return false
+// Allow는 이 창에서 처음 요청한 경우에만 true를 돌려준다. 저장소 오류는 false와 함께 돌려주므로 호출자는
+// 카드 대신 전체 plaintext 도움말을 보내 내용이 빠지지 않게 한다.
+func (l *Limiter) Allow(ctx context.Context, roomID, userID string) (bool, error) {
+	if l == nil || l.windows == nil {
+		return false, nil
 	}
 
 	window := l.window
@@ -31,34 +34,12 @@ func (l *Limiter) Allow(roomID, userID string) bool {
 		window = DefaultWindow
 	}
 
-	now := time.Now()
-	if l.now != nil {
-		now = l.now()
+	key := "chatbot:question-help-cards:{" + strings.TrimSpace(roomID) + "}:" + strings.TrimSpace(userID)
+
+	reserved, err := l.windows.Reserve(ctx, key, "1", window)
+	if err != nil {
+		return false, fmt.Errorf("reserve question help card window: %w", err)
 	}
 
-	windowID := now.UnixNano() / window.Nanoseconds()
-	key := strings.TrimSpace(roomID) + "\x1f" + strings.TrimSpace(userID)
-
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	if !l.initialized || l.windowID != windowID {
-		l.windowID = windowID
-		l.initialized = true
-		clear(l.seen)
-	}
-
-	if _, exists := l.seen[key]; exists {
-		return false
-	}
-
-	l.seen[key] = struct{}{}
-
-	return true
-}
-
-func (l *Limiter) SetClock(now func() time.Time) {
-	if l != nil {
-		l.now = now
-	}
+	return reserved, nil
 }
