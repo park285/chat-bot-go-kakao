@@ -35,6 +35,9 @@ redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[4])
 return added
 `
 
+// publishSessionLua는 EVALSHA를 먼저 보내고 NOSCRIPT일 때만 valkey-go가 본문 EVAL로 다시 보낸다.
+var publishSessionLua = valkey.NewLuaScript(publishSessionScript)
+
 var (
 	errCatalogUnavailable = errors.New("session catalog unavailable")
 	// 정상 경로는 NewSessionID() ULID만 들어오므로 운영 입력에서는 no-op 가드다.
@@ -185,10 +188,9 @@ func (c *ValkeySessionCatalog) setActiveSessionAt(ctx context.Context, roomID, u
 	defer c.activeLocks.Unlock(activeKey)
 
 	// 호출자는 PostgreSQL metadata로 owner와 ID를 확인한다. NX는 기존 score를 보존한다.
-	resp := client.Do(ctx, client.B().Eval().Script(publishSessionScript).Numkeys(2).
-		Key(memoryv2.SessionIndexKey(roomID, userID), activeKey).
-		Arg(strconv.FormatInt(at.Unix(), 10), sessionID, strconv.Itoa(sessionIndexMaxEntries), strconv.FormatInt(ttlMillis, 10)).
-		Build())
+	resp := publishSessionLua.Exec(ctx, client,
+		[]string{memoryv2.SessionIndexKey(roomID, userID), activeKey},
+		[]string{strconv.FormatInt(at.Unix(), 10), sessionID, strconv.Itoa(sessionIndexMaxEntries), strconv.FormatInt(ttlMillis, 10)})
 
 	added, err := resp.AsInt64()
 	if err != nil {

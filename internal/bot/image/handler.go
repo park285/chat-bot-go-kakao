@@ -347,7 +347,8 @@ func (c Controller) prepareAnswerImages(ctx context.Context, meta *types.Message
 
 	userID := strings.TrimSpace(meta.UserID)
 
-	if c.Deps.Logger != nil {
+	// Debug가 꺼져 있으면 privacylog.Ref의 해시 계산까지 건너뛴다.
+	if c.Deps.Logger != nil && c.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
 		c.Deps.Logger.Debug("image_download_attempt",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", privacylog.Ref(userID)),
@@ -365,7 +366,7 @@ func (c Controller) prepareAnswerImages(ctx context.Context, meta *types.Message
 		return AnswerImagesPreparation{ReplyText: c.Deps.Messages.Get("bot.image.download_failed")}
 	}
 
-	if c.Deps.Logger != nil {
+	if c.Deps.Logger != nil && c.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
 		c.Deps.Logger.Debug("image_download_success",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", privacylog.Ref(userID)),

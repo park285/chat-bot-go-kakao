@@ -113,7 +113,7 @@ func (n Notifier) RunStream(ctx context.Context, meta *types.MessageContext, don
 
 func (n Notifier) maybeSend(ctx context.Context, meta *types.MessageContext, msgKey, phase string) bool {
 	if ctx.Err() != nil {
-		n.log(meta, msgKey, "skipped_ctx_done")
+		n.log(ctx, meta, msgKey, "skipped_ctx_done")
 
 		return false
 	}
@@ -123,16 +123,17 @@ func (n Notifier) maybeSend(ctx context.Context, meta *types.MessageContext, msg
 		FailureLog: "send_stream_notify_failed", RequestPhase: phase,
 	})
 	if sent {
-		n.log(meta, msgKey, "sent")
+		n.log(ctx, meta, msgKey, "sent")
 	} else {
-		n.log(meta, msgKey, "send_failed")
+		n.log(ctx, meta, msgKey, "send_failed")
 	}
 
 	return sent
 }
 
-func (n Notifier) log(meta *types.MessageContext, msgKey, event string) {
-	if n.Deps.Logger == nil {
+func (n Notifier) log(ctx context.Context, meta *types.MessageContext, msgKey, event string) {
+	// Debug가 꺼져 있으면 privacylog.Ref의 해시 계산까지 건너뛴다.
+	if n.Deps.Logger == nil || !n.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
 		return
 	}
 

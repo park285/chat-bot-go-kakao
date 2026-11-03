@@ -68,13 +68,13 @@ func pruneTargets(before time.Time) []pruneTarget {
 	return []pruneTarget{
 		// 만료 draw 전이와 환불은 quota.ExpireDueDraws 정본이 소유한다.
 		{name: "expired draw claims", expireDraws: true},
-		{name: "terminal draw operations", query: queryPruneDrawOperations, boundary: before.UTC()},
-		{name: "staged question replies", query: queryPruneRepliesBefore, boundary: before.UTC()},
-		{name: "session turn applications", query: queryPruneSessionTurnsBefore, boundary: before.UTC()},
-		{name: "session deletion tombstones", query: queryPruneSessionDeletionsBefore, boundary: before.UTC()},
-		{name: "AI usage", query: queryPruneBefore, boundary: kstDate(before)},
+		{name: "terminal draw operations", query: pruneDrawOperationsSQL, boundary: before.UTC()},
+		{name: "staged question replies", query: pruneRepliesBeforeSQL, boundary: before.UTC()},
+		{name: "session turn applications", query: pruneSessionTurnApplicationsBeforeSQL, boundary: before.UTC()},
+		{name: "session deletion tombstones", query: pruneSessionDeletionsBeforeSQL, boundary: before.UTC()},
+		{name: "AI usage", query: pruneBeforeSQL, boundary: kstDate(before)},
 		// 미확정 draw 예약이 참조하는 날짜의 집계는 수동 정산까지 보존한다.
-		{name: "image quota usage", query: queryPruneImageQuotaBefore, boundary: kstDate(before)},
+		{name: "image quota usage", query: pruneImageQuotaBeforeSQL, boundary: kstDate(before)},
 	}
 }
 

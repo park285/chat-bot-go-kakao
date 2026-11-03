@@ -151,7 +151,7 @@ func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message, 
 
 	var admittedAt time.Time
 
-	if err = tx.QueryRow(ctx, queryInsertMetadata, r.coreOptions.Scope, row.messageID, row.traceparent).Scan(&admittedAt); err != nil {
+	if err = tx.QueryRow(ctx, insertMetadataSQL, r.coreOptions.Scope, row.messageID, row.traceparent).Scan(&admittedAt); err != nil {
 		return workercontract.AdmissionFailed, fmt.Errorf("insert webhook inbox metadata: %w", err)
 	}
 

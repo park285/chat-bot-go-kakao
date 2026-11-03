@@ -153,7 +153,8 @@ func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *types.M
 }
 
 func (s Controller) loadDrawEditBaseImage(ctx context.Context, meta *types.MessageContext, loader DrawImageLoader, failureURL string, validationAsGenerationFailure bool) (types.ImageDownloadResult, bool) {
-	if s.Deps.Logger != nil {
+	// Debug가 꺼져 있으면 privacylog.Ref의 해시 계산까지 건너뛴다.
+	if s.Deps.Logger != nil && s.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
 		s.Deps.Logger.Debug("image_download_attempt",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", privacylog.Ref(meta.UserID)),
@@ -179,7 +180,7 @@ func (s Controller) loadDrawEditBaseImage(ctx context.Context, meta *types.Messa
 		return types.ImageDownloadResult{}, false
 	}
 
-	if s.Deps.Logger != nil {
+	if s.Deps.Logger != nil && s.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
 		s.Deps.Logger.Debug("image_download_success",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", privacylog.Ref(meta.UserID)),

@@ -105,6 +105,8 @@ func (d *recordingCommandDispatcher) dispatch(_ context.Context, _ *types.Messag
 	return d.handled
 }
 
+var commandKindDeclPattern = regexp.MustCompile(`(?m)^\s*Command[A-Za-z0-9_]*\s+CommandKind\s*=\s*"([^"]*)"`)
+
 func declaredCommandKindsForTest(t *testing.T) []parse.CommandKind {
 	t.Helper()
 
@@ -120,7 +122,7 @@ func declaredCommandKindsForTest(t *testing.T) []parse.CommandKind {
 		t.Fatalf("read parse/types.go: %v", err)
 	}
 
-	matches := regexp.MustCompile(`(?m)^\s*Command[A-Za-z0-9_]*\s+CommandKind\s*=\s*"([^"]*)"`).FindAllSubmatch(data, -1)
+	matches := commandKindDeclPattern.FindAllSubmatch(data, -1)
 	if len(matches) == 0 {
 		t.Fatal("no CommandKind declarations found in parse/types.go")
 	}

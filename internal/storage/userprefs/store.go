@@ -39,7 +39,7 @@ func (s *Store) Preferences(ctx context.Context, userID string) (Preferences, er
 
 	var prefs Preferences
 
-	err := s.pool.QueryRow(ctx, queryGetPreferences, userID).Scan(&prefs.ThreadRepliesEnabled, &prefs.PersonaID)
+	err := s.pool.QueryRow(ctx, getPreferencesSQL, userID).Scan(&prefs.ThreadRepliesEnabled, &prefs.PersonaID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultPreferences, nil
 	}
@@ -61,7 +61,7 @@ func (s *Store) SetThreadRepliesEnabled(ctx context.Context, userID string, enab
 		return errors.New("user id is required")
 	}
 
-	if _, err := s.pool.Exec(ctx, querySetThreadReplies, userID, enabled); err != nil {
+	if _, err := s.pool.Exec(ctx, setThreadRepliesEnabledSQL, userID, enabled); err != nil {
 		return fmt.Errorf("upsert thread reply preference: %w", err)
 	}
 
@@ -78,7 +78,7 @@ func (s *Store) SetPersonaID(ctx context.Context, userID, personaID string) erro
 		return errors.New("user id is required")
 	}
 
-	if _, err := s.pool.Exec(ctx, querySetPersonaID, userID, strings.TrimSpace(personaID)); err != nil {
+	if _, err := s.pool.Exec(ctx, setPersonaIDSQL, userID, strings.TrimSpace(personaID)); err != nil {
 		return fmt.Errorf("upsert persona preference: %w", err)
 	}
 

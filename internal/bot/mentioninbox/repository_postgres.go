@@ -40,7 +40,7 @@ func (repository *PostgresRepository) LoadActiveClaim(
 
 	claim, err := scanClaim(repository.pool.QueryRow(
 		ctx,
-		queryLoadActiveClaim,
+		loadActiveClaimSQL,
 		strings.TrimSpace(roomID),
 		strings.TrimSpace(targetUserID),
 	))
@@ -65,7 +65,7 @@ func (repository *PostgresRepository) ListClaimItems(ctx context.Context, claimI
 		return nil, ErrClaimNotFound
 	}
 
-	rows, err := repository.pool.Query(ctx, queryLoadClaimItems, claimID)
+	rows, err := repository.pool.Query(ctx, loadClaimItemsSQL, claimID)
 	if err != nil {
 		return nil, fmt.Errorf("load mention digest claim items: %w", err)
 	}
@@ -129,7 +129,7 @@ func (repository *PostgresRepository) PrepareClaim(
 
 	claim, err := scanClaim(repository.pool.QueryRow(
 		ctx,
-		queryPrepareClaim,
+		prepareClaimSQL,
 		claimID,
 		markdownBody,
 		bodySHA256,
@@ -162,7 +162,7 @@ func (repository *PostgresRepository) PrepareClaim(
 }
 
 func (repository *PostgresRepository) loadClaim(ctx context.Context, claimID string) (Claim, error) {
-	claim, err := scanClaim(repository.pool.QueryRow(ctx, queryLoadClaim, claimID))
+	claim, err := scanClaim(repository.pool.QueryRow(ctx, loadClaimSQL, claimID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Claim{}, ErrClaimNotFound
 	}

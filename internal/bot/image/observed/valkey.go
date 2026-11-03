@@ -37,6 +37,9 @@ redis.call('PEXPIRE', KEYS[1], ARGV[2])
 return 1
 `
 
+// observedStoreLua는 EVALSHA를 먼저 보내고 NOSCRIPT일 때만 valkey-go가 본문 EVAL로 다시 보낸다.
+var observedStoreLua = valkey.NewLuaScript(observedStoreScript)
+
 const observedIndexKey = KeyPrefix + "index"
 
 type ValkeyStore struct {
@@ -81,15 +84,14 @@ func (s *ValkeyStore) StoreSources(ctx context.Context, meta *types.MessageConte
 		return fmt.Errorf("encode observed image record: %w", err)
 	}
 
-	resp := s.client.Do(ctx, s.client.B().Eval().Script(observedStoreScript).Numkeys(2).
-		Key(observedIndexKey, key).
-		Arg(
+	resp := observedStoreLua.Exec(ctx, s.client,
+		[]string{observedIndexKey, key},
+		[]string{
 			strconv.FormatInt(s.now().UnixMilli(), 10),
 			strconv.FormatInt(s.ttl.Milliseconds(), 10),
 			string(raw),
 			strconv.Itoa(s.maxRecords),
-		).
-		Build())
+		})
 	if respErr := resp.Error(); respErr != nil {
 		return fmt.Errorf("store observed image record: %w", respErr)
 	}

@@ -7,6 +7,9 @@
 
 ## 미출시
 
+- **반복 경로의 불변 값 재생성 제거:** markdown 링크 escape Replacer, memoryv2 prompt, 이미지 grounding schema를 호출마다 만들지 않고 한 번만 만듭니다. 고정 SQL은 소유 패키지 `sql.go`에서 `sqlutil.MustQuery`로 한 번 읽습니다(analytics 포함). `privacylog.Ref` 해시를 쓰는 Debug attr은 Debug가 켜졌을 때만 계산합니다. 로그 출력 바이트·key·레벨과 SQL 본문은 같습니다. memoryv2 prompt 파일이 없으면 이제 실행 중 오류가 아니라 컴파일 오류가 납니다.
+- **Valkey Lua 스크립트 캐시 사용:** 활성 세션 공개와 관측 이미지 저장 스크립트를 매번 본문째 `EVAL`로 보내지 않고 `EVALSHA`를 먼저 보냅니다. 서버에 스크립트가 없을 때(`NOSCRIPT`)만 본문 `EVAL`로 다시 보내며, 결과를 알 수 없는 오류는 재전송하지 않습니다. 배포 전에 chatbotgo Valkey 계정 ACL에 `evalsha`가 있어야 합니다. 없으면 두 경로가 `NOPERM`으로 실패합니다.
+
 ## v9.1.0 - 2026-11-02
 
 - **Valkey 영속성·독립 Sentinel 접속:** named `/data` 볼륨과 AOF everysec, TLS-only 계정 분리·최소 ACL을 사용하는 배포 구성을 추가합니다. 직접 TLS 접속과 Sentinel 설정은 상호 배타적이며, 불완전한 설정은 기동 재시도 없이 거절합니다. Sentinel은 같은 client에서 primary를 전환하고 5초마다 topology를 재조회하며, 이전 직접 endpoint로 되돌아가지 않습니다. 데이터 보존 전환·운영 활성화는 별도 배포 절차로 수행합니다.

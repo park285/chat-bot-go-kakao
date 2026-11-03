@@ -34,7 +34,7 @@ func (repository *PostgresRepository) beginClaimTransition(
 func lockClaimState(ctx context.Context, tx pgx.Tx, claimID string) (string, error) {
 	var state string
 
-	err := tx.QueryRow(ctx, queryLockClaimForCompletion, claimID).Scan(&state)
+	err := tx.QueryRow(ctx, lockClaimForCompletionSQL, claimID).Scan(&state)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrClaimNotFound
 	}
@@ -47,7 +47,7 @@ func lockClaimState(ctx context.Context, tx pgx.Tx, claimID string) (string, err
 }
 
 func lockClaimedItemCount(ctx context.Context, tx pgx.Tx, claimID string) (int, error) {
-	rows, err := tx.Query(ctx, queryLockClaimItemsForCompletion, claimID)
+	rows, err := tx.Query(ctx, lockClaimItemsForCompletionSQL, claimID)
 	if err != nil {
 		return 0, fmt.Errorf("lock claimed items: %w", err)
 	}

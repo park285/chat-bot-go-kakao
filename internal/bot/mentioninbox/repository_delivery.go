@@ -22,7 +22,7 @@ func (repository *PostgresRepository) RecordDeliveryStart(
 		return false, ErrClaimNotFound
 	}
 
-	commandTag, err := repository.pool.Exec(ctx, queryRecordDeliveryStart, claimID, startedAt.UTC())
+	commandTag, err := repository.pool.Exec(ctx, recordDeliveryStartSQL, claimID, startedAt.UTC())
 	if err != nil {
 		return false, fmt.Errorf("record mention digest delivery start: %w", err)
 	}

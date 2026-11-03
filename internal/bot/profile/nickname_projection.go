@@ -94,7 +94,7 @@ func (s *PostgresNicknameProjectionStore) NegativeLookup(ctx context.Context, ro
 
 	var hit bool
 
-	if err := s.db.QueryRow(ctx, queryNegativeLookup, roomID, target).Scan(&hit); err != nil {
+	if err := s.db.QueryRow(ctx, negativeLookupSQL, roomID, target).Scan(&hit); err != nil {
 		return false, fmt.Errorf("nickname projection negative lookup: %w", err)
 	}
 
@@ -102,7 +102,7 @@ func (s *PostgresNicknameProjectionStore) NegativeLookup(ctx context.Context, ro
 }
 
 func (s *PostgresNicknameProjectionStore) lookupProjectionRows(ctx context.Context, roomID, target string) ([]nicknameProjectionLookupRow, error) {
-	rows, err := s.db.Query(ctx, queryLookupProjection, roomID, target, nicknameProjectionStatusFresh, nicknameProjectionHistoryLimit)
+	rows, err := s.db.Query(ctx, lookupProjectionSQL, roomID, target, nicknameProjectionStatusFresh, nicknameProjectionHistoryLimit)
 	if err != nil {
 		return nil, fmt.Errorf("query projection lookup: %w", err)
 	}

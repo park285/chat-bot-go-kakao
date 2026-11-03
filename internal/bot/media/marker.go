@@ -15,6 +15,12 @@ import (
 
 var ErrInvalidMediaMarker = errors.New("invalid media marker")
 
+// decodeUniqueObject는 허용 key set을 조회만 하므로 호출마다 만들지 않고 공유한다.
+var (
+	mediaMarkerFields     = map[string]struct{}{"version": {}, "type": {}, "count": {}, "items": {}}
+	mediaMarkerItemFields = map[string]struct{}{"index": {}}
+)
+
 type CapabilityIdentity struct {
 	MessageID          string
 	SourceGenerationID *int64
@@ -193,10 +199,9 @@ func declaresTopLevelKey(raw, target string) bool {
 }
 
 func parseMarker(raw jsontext.Value) (parsedMarker, error) {
-	allowed := map[string]struct{}{"version": {}, "type": {}, "count": {}, "items": {}}
-	fields, err := decodeUniqueObject(raw, allowed)
+	fields, err := decodeUniqueObject(raw, mediaMarkerFields)
 
-	if err != nil || len(fields) != len(allowed) {
+	if err != nil || len(fields) != len(mediaMarkerFields) {
 		return parsedMarker{}, ErrInvalidMediaMarker
 	}
 
@@ -248,7 +253,7 @@ func parseMarkerItems(raw jsontext.Value, count int) ([]int, error) {
 			return nil, ErrInvalidMediaMarker
 		}
 
-		fields, err := decodeUniqueObject(item, map[string]struct{}{"index": {}})
+		fields, err := decodeUniqueObject(item, mediaMarkerItemFields)
 		if err != nil || len(fields) != 1 {
 			return nil, ErrInvalidMediaMarker
 		}

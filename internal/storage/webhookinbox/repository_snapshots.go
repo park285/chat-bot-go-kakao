@@ -4,13 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"github.com/park285/shared-go/v2/pkg/sqlutil"
-)
-
-var (
-	queryReadActiveBacklogSnapshot   = sqlutil.MustQuery(queryFS, "queries/read_active_backlog_snapshot.sql")
-	queryReadTerminalBacklogSnapshot = sqlutil.MustQuery(queryFS, "queries/read_terminal_backlog_snapshot.sql")
 )
 
 var _ Store = (*Repository)(nil)
@@ -26,7 +19,7 @@ func (r *Repository) ReadActiveBacklogSnapshot(ctx context.Context) (ActiveBackl
 		oldestRetrySeconds float64
 	)
 
-	if err := r.pool.QueryRow(ctx, queryReadActiveBacklogSnapshot).Scan(
+	if err := r.pool.QueryRow(ctx, readActiveBacklogSnapshotSQL).Scan(
 		&snapshot.Pending,
 		&snapshot.Processing,
 		&oldestSeconds,
@@ -51,7 +44,7 @@ func (r *Repository) ReadTerminalBacklogSnapshot(ctx context.Context) (TerminalB
 		oldestDeadSeconds float64
 	)
 
-	if err := r.pool.QueryRow(ctx, queryReadTerminalBacklogSnapshot).Scan(
+	if err := r.pool.QueryRow(ctx, readTerminalBacklogSnapshotSQL).Scan(
 		&snapshot.Dead,
 		&oldestDeadSeconds,
 		&snapshot.UnresolvedDead,

@@ -123,8 +123,8 @@ func TestRepositoryBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing.T) {
 		name  string
 		query string
 	}{
-		{name: "active", query: queryReadActiveBacklogSnapshot},
-		{name: "terminal", query: queryReadTerminalBacklogSnapshot},
+		{name: "active", query: readActiveBacklogSnapshotSQL},
+		{name: "terminal", query: readTerminalBacklogSnapshotSQL},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			rows, err := db.Query(t.Context(), `EXPLAIN (COSTS OFF) `+test.query)

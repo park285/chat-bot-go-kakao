@@ -192,7 +192,7 @@ var _ sharedmigrate.UnlockFailureEvicter = pgxLockSession{}
 func (s pgxLockSession) TryAdvisoryLock(ctx context.Context, key int64) (bool, error) {
 	var acquired bool
 
-	if err := s.conn.QueryRow(ctx, queryTryAdvisoryLock, key).Scan(&acquired); err != nil {
+	if err := s.conn.QueryRow(ctx, tryAdvisoryLockSQL, key).Scan(&acquired); err != nil {
 		return false, fmt.Errorf("try advisory lock: %w", err)
 	}
 
@@ -202,7 +202,7 @@ func (s pgxLockSession) TryAdvisoryLock(ctx context.Context, key int64) (bool, e
 func (s pgxLockSession) AdvisoryUnlock(ctx context.Context, key int64) (bool, error) {
 	var released bool
 
-	if err := s.conn.QueryRow(ctx, queryAdvisoryUnlock, key).Scan(&released); err != nil {
+	if err := s.conn.QueryRow(ctx, advisoryUnlockSQL, key).Scan(&released); err != nil {
 		return false, fmt.Errorf("advisory unlock: %w", err)
 	}
 

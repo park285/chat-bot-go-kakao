@@ -10,7 +10,7 @@ import (
 var queryFS embed.FS
 
 var (
-	queryVerifyRequiredSchema     = sqlutil.MustQuery(queryFS, "queries/verify_required_schema.sql")
-	queryVerifyMentionInboxSchema = sqlutil.MustQuery(queryFS, "queries/verify_mention_inbox_schema.sql")
-	queryVerifyInboxMetadata      = sqlutil.MustQuery(queryFS, "queries/verify_inbox_metadata.sql")
+	verifyRequiredSchemaSQL     = sqlutil.MustQuery(queryFS, "queries/verify_required_schema.sql")
+	verifyMentionInboxSchemaSQL = sqlutil.MustQuery(queryFS, "queries/verify_mention_inbox_schema.sql")
+	verifyInboxMetadataSQL      = sqlutil.MustQuery(queryFS, "queries/verify_inbox_metadata.sql")
 )
