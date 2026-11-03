@@ -264,24 +264,35 @@ bash scripts/ci/manual-smokes.sh --help
 
 `GET /admin/analytics?window=24h|7d|30d`의 `groups[].provider`는 `internal/platform/analytics.Provider` 닫힌 집합 `openai`·`deepseek`·`vertex`·`gemini_api`·`anthropic`·`anthropic_compatible`이 정본입니다. webhook 요청 관측의 `chatbot`은 `operation=request`에만 쓰고 `requests`·`requestSeries`로만 집계하므로 `groups`에 나오지 않습니다. 집합 밖 이름이나 `chatbot`이 아닌 `request` 관측은 저장하지 않고 `recordingErrors`로 셉니다. 소비자(Iris Console)는 provider·model·operation의 형식(`[A-Za-z0-9._-]{1,128}`)만 검사합니다. 이름을 추가할 때는 이 집합·adapter·README를 함께 바꾸고, 제거할 때는 `admin_ai_observations` 30일 보존 범위에 그 이름의 행이 0건인지 먼저 확인합니다.
 
-### Valkey 메모리 관측 (D11)
+### Valkey 접속·영속성
 
-기존 인증된 `/metrics`에 Valkey 숫자 관측을 함께 노출합니다. App이 소유한 sampler가 기존 `valkey.Client`로 시작 직후 비동기 1회, 이후 15초마다 `INFO memory stats errorstats`만 읽으며 각 조회 제한은 2초입니다. scrape는 숫자 캐시만 읽고 Valkey 조회·인증 변경·추가 exporter·포트·의존성을 만들지 않습니다. pinned `valkey-go v1.0.79`의 [`B().Info().Section(...).Build()`](https://github.com/valkey-io/valkey-go/blob/v1.0.79/internal/cmds/gen_server.go)와 `Do(...).ToString()`을 사용합니다.
+직접 접속은 `VALKEY_URL=rediss://<host>:16380`, `VALKEY_USERNAME`, `VALKEY_PASSWORD_FILE`, `VALKEY_TLS_CA_FILE`을 사용합니다. 인증된 평문 TCP·URL userinfo는 거절합니다. Sentinel 접속에서는 `VALKEY_URL`을 비우고 `VALKEY_SENTINEL_MASTER_SET=chatbotgo`, 서로 다른 `VALKEY_SENTINEL_ADDRS`, `VALKEY_SENTINEL_USERNAME`, `VALKEY_SENTINEL_PASSWORD_FILE`을 추가합니다. 앱과 discovery 암호는 bot-only `/run/chatbotgo/secrets/` 파일로 분리하며, migrator와 공유하는 certs 디렉터리에 두지 않습니다.
+
+두 접속 방식을 혼합하거나 필수 값이 빠지면 기동을 거절합니다. Sentinel은 native client의 5초 topology 재조회와 알림을 함께 사용하며, 장애 때 이전 직접 endpoint로 우회하지 않습니다. writer lease 소유권 작업이 실패한 전용 연결은 닫아 남은 `WATCH` 상태가 다른 작업을 오염시키지 않게 합니다.
+
+배포 구성은 named `/data`, AOF `everysec`, `noeviction`을 사용합니다. 메모리-only 원본을 단순 재생성하면 데이터가 사라지므로 [`deploy/README.md`](deploy/README.md)의 쓰기 정지·복제본 보존 절차가 선행되어야 합니다. 비동기 복제·AOF everysec·replica 수/lag 제한은 acknowledged-write 무손실이나 외부 부수효과 fencing을 보장하지 않습니다. AOF 활성화는 중단된 정기 백업을 재개하는 작업이 아닙니다.
+
+### Valkey 메모리·영속성 관측
+
+기존 인증된 `/metrics`에 Valkey 숫자 관측을 함께 노출합니다. App이 소유한 sampler는 시작 직후 비동기 1회, 이후 15초마다 `Nodes()`가 가리키는 단일 primary의 같은 node connection으로 `INFO memory stats errorstats persistence`를 읽습니다. 각 조회 제한은 2초이며 공유 node wrapper를 닫지 않습니다. scrape는 숫자 캐시만 읽고 별도 조회·인증 변경·exporter·포트·의존성을 만들지 않습니다.
 
 | 메트릭 | 의미 |
 |---|---|
 | `chat_bot_valkey_memory_used_bytes` | 실제 `used_memory` |
 | `chat_bot_valkey_memory_rss_bytes` | 실제 프로세스 `used_memory_rss` |
 | `chat_bot_valkey_memory_limit_bytes` | 실제 `maxmemory`; 0이면 제한 없음 |
-| `chat_bot_valkey_evicted_keys_total` | 서버 통계의 `evicted_keys` counter |
-| `chat_bot_valkey_oom_errors_total` | 서버 `errorstat_OOM`의 count counter |
+| `chat_bot_valkey_evicted_keys_total{valkey_endpoint}` | 해당 노드의 `evicted_keys` counter |
+| `chat_bot_valkey_oom_errors_total{valkey_endpoint}` | 해당 노드의 `errorstat_OOM` count counter |
 | `chat_bot_valkey_noeviction` | 실제 `maxmemory_policy`가 `noeviction`이면 1, 그 외 0 |
 | `chat_bot_valkey_observation_success` | 최신 조회가 성공했고 마지막 성공 후 32초 이내이면 1, 그 외 0 |
 | `chat_bot_valkey_observation_last_success_timestamp_seconds` | 마지막 성공의 Unix 초; 성공 이력이 없으면 0 |
+| `chat_bot_valkey_node_info{valkey_endpoint}` | 실제 INFO 조회 endpoint; 값 1 |
+| `chat_bot_valkey_aof_enabled` | AOF가 활성화되어 있으면 1 |
+| `chat_bot_valkey_aof_healthy` | AOF 활성화·마지막 쓰기·마지막 rewrite가 모두 정상이면 1 |
 
-별도 동적 label은 없으며 기존 scrape의 `job`/`instance`를 사용합니다. 최신 조회 실패, 필수 섹션·필드 누락, 잘못된 숫자 또는 32초 초과 정체 시 success는 즉시 0이고 현재 메모리·eviction·OOM·정책 여섯 값은 **생략**합니다. 마지막 성공 시각만 보존하며 새 정상 조회가 오면 현재 값을 복원합니다. 원문 INFO와 서버 오류 문자열은 로그에 남기지 않습니다. [Valkey 9.1.2의 지원되는 Errorstats 응답](https://github.com/valkey-io/valkey/blob/9.1.2/src/server.c)이 확인된 경우에만 OOM 행 부재를 0건으로 해석합니다. 섹션 누락·비활성 통계는 정상 0으로 바꾸지 않습니다.
+`job`/`instance`는 기존 scrape 라벨을 유지합니다. node identity와 두 counter의 `valkey_endpoint`는 장애 전환 전후 다른 노드의 누적값이 섞이지 않게 합니다. 최신 조회 실패, 필수 섹션·필드 누락, 잘못된 값 또는 32초 초과 정체 시 success는 즉시 0이고 현재 메모리·counter·정책·node·AOF 값은 **생략**합니다. 마지막 성공 시각만 보존하며 새 정상 조회가 오면 복원합니다. `aof_last_write_status=err` 또는 `aof_last_bgrewrite_status=err`는 관측 성공이지만 AOF healthy=0인 유효한 오류 상태입니다. 원문 INFO와 서버 오류 문자열은 로그에 남기지 않습니다. 지원되는 Errorstats 섹션이 확인된 경우에만 OOM 행 부재를 0건으로 해석하고, 섹션 누락·비활성 통계는 정상 0으로 바꾸지 않습니다.
 
 sampler는 기동 성공 조건·readiness 의미·worker attempt/outcome 계상과 독립적입니다. 종료 시 취소 후 join하고 공유 Valkey client를 닫습니다. join이 종료 예산 안에 끝나지 않으면 오류를 반환하고 해당 client를 보존합니다. 종료된 sampler는 현재 관측을 unavailable로 전환합니다.
 
-사용량 비율은 양수인 memory limit에 대해서만 계산하고, RSS는 allocator·프로세스 여유 판단에 따로 사용합니다. 두 counter는 서버 재시작·통계 reset으로 감소할 수 있으므로 증가량을 평가해야 합니다. 기존 모니터링 경로에서 high-memory, OOM 쓰기 거절, 예상 밖 eviction, missing/stale 관측을 구분해야 하며 unavailable을 정상으로 해석하면 안 됩니다. 이 소스 준비는 noeviction 정책 활성화나 운영 메모리 이력의 증명이 아닙니다. 정책 전환·알림 전달·RSS 여유와 실제 cap 도달 쓰기 거절/무퇴거/회복 확인은 별도 승인·격리 검증 대상이며 [`deploy/README.md`](deploy/README.md)의 전환 경계를 유지합니다.
+사용량 비율은 양수인 maxmemory에서만 계산합니다. RSS/컨테이너 한도는 `valkey_endpoint`가 같은 노드끼리만 결합하며, 다른 호스트나 봇 컨테이너의 한도를 차용하지 않습니다. counter는 노드별 reset과 증가량을 평가해야 합니다. high-memory, OOM 쓰기 거절, 예상 밖 eviction, AOF 비활성화·쓰기/rewrite 오류, missing/stale 관측을 구분하고 unavailable을 정상으로 해석하지 않습니다. 소스 준비·격리 검증은 운영 활성화·메모리 여유·실제 알림 전달의 증명이 아닙니다.
 

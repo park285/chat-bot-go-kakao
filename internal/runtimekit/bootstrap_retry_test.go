@@ -66,7 +66,7 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 	createTelemetryProvider = func(context.Context, telemetry.Config) (telemetryProvider, error) {
 		return &runtimekitTelemetryProvider{}, nil
 	}
-	createValkeyClient = func(string, bool) (valkey.Client, error) { return client, nil }
+	createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) { return client, nil }
 	pingValkeyClient = func(context.Context, valkey.Client) error {
 		pingAttempts++
 		if pingAttempts < 3 {
@@ -136,7 +136,7 @@ func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T)
 			return nil
 		}}, nil
 	}
-	createValkeyClient = func(string, bool) (valkey.Client, error) {
+	createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) {
 		createAttempts++
 
 		return nil, errors.New("dial tcp 172.17.0.1:6380: connect: connection refused")
@@ -216,22 +216,6 @@ func TestValkeyBootstrapRetryHelpers(t *testing.T) {
 	}
 }
 
-func TestCreateBootstrapValkeyClientInvalidURLStopsWithoutRetry(t *testing.T) {
-	oldMaxWait := valkeyBootstrapMaxWait
-
-	t.Cleanup(func() {
-		valkeyBootstrapMaxWait = oldMaxWait
-	})
-
-	valkeyBootstrapMaxWait = 0
-
-	_, err := createBootstrapValkeyClient(t.Context(), nil, nil, "://bad", true)
-
-	if err == nil || !strings.Contains(err.Error(), "create valkey client") {
-		t.Fatalf("createBootstrapValkeyClient() error = %v, want create valkey client error", err)
-	}
-}
-
 func TestCreateBootstrapValkeyClientBoundsBlockedPingByTotalBudget(t *testing.T) {
 	oldPing := pingValkeyClient
 	oldMaxWait := valkeyBootstrapMaxWait
@@ -251,9 +235,9 @@ func TestCreateBootstrapValkeyClientBoundsBlockedPingByTotalBudget(t *testing.T)
 	valkeyBootstrapMaxWait = 25 * time.Millisecond
 
 	started := time.Now()
-	_, err := createBootstrapValkeyClient(t.Context(), func(string, bool) (valkey.Client, error) {
+	_, err := createBootstrapValkeyClient(t.Context(), func(config.ValkeyConfig) (valkey.Client, error) {
 		return client, nil
-	}, nil, "redis://valkey:6379/0", true)
+	}, nil, config.ValkeyConfig{ValkeyURL: "redis://valkey:6379/0", ValkeyDisableCache: true})
 	require.Error(t, err)
 	require.Less(t, time.Since(started), 250*time.Millisecond)
 }
@@ -275,9 +259,9 @@ func TestCreateBootstrapValkeyClientCancelsRetryWaitPromptly(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		_, err := createBootstrapValkeyClient(ctx, func(string, bool) (valkey.Client, error) {
+		_, err := createBootstrapValkeyClient(ctx, func(config.ValkeyConfig) (valkey.Client, error) {
 			return nil, errors.New("unavailable")
-		}, nil, "redis://valkey:6379/0", true)
+		}, nil, config.ValkeyConfig{ValkeyURL: "redis://valkey:6379/0", ValkeyDisableCache: true})
 		done <- err
 	}()
 
@@ -314,11 +298,46 @@ func TestCreateBootstrapValkeyClientDoesNotAttemptAtDeadline(t *testing.T) {
 	}
 
 	factoryCalls := 0
-	_, err := createBootstrapValkeyClient(t.Context(), func(string, bool) (valkey.Client, error) {
+	_, err := createBootstrapValkeyClient(t.Context(), func(config.ValkeyConfig) (valkey.Client, error) {
 		factoryCalls++
 
 		return nil, errors.New("unexpected attempt")
-	}, nil, "redis://valkey:6379/0", true)
+	}, nil, config.ValkeyConfig{ValkeyURL: "redis://valkey:6379/0", ValkeyDisableCache: true})
 	require.ErrorIs(t, err, errValkeyBootstrapBudget)
 	require.Zero(t, factoryCalls)
+}
+
+func TestCreateBootstrapValkeyClientRejectsInvalidConfigurationWithoutRetry(t *testing.T) {
+	oldWait, oldMaxWait := valkeyBootstrapWait, valkeyBootstrapMaxWait
+
+	t.Cleanup(func() {
+		valkeyBootstrapWait, valkeyBootstrapMaxWait = oldWait, oldMaxWait
+	})
+
+	valkeyBootstrapMaxWait = time.Minute
+
+	server := miniredis.RunT(t)
+
+	for _, cfg := range []config.ValkeyConfig{
+		{ValkeyURL: "redis://invalid%zz/0"},
+		{ValkeyURL: "redis://" + server.Addr(), ValkeySentinelMasterSet: "chatbotgo"},
+		{ValkeyURL: "rediss://" + server.Addr(), ValkeyTLSCAFile: t.TempDir() + "/missing-ca.pem"},
+	} {
+		waited := false
+
+		valkeyBootstrapWait = func(context.Context, time.Duration) error {
+			waited = true
+			return context.Canceled
+		}
+
+		client, err := createBootstrapValkeyClient(t.Context(), NewValkeyClient, nil, cfg)
+
+		if client != nil {
+			client.Close()
+		}
+
+		if err == nil || waited {
+			t.Fatalf("invalid connection configuration entered startup retry: waited=%v error=%v", waited, err)
+		}
+	}
 }

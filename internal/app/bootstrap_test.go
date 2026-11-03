@@ -44,7 +44,7 @@ func stubBuildRuntimeBootstrapSeams(t *testing.T, env testValkeyClientEnv) {
 		newMetrics = oldNewMetrics
 	})
 
-	createValkeyClient = func(string, bool) (valkey.Client, error) { return env.client, nil }
+	createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) { return env.client, nil }
 	newMetrics = observability.NewMetrics
 }
 

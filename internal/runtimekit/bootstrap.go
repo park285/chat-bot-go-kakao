@@ -53,7 +53,7 @@ type RuntimeBootstrap struct {
 
 type buildConfig struct {
 	metricsFactory func(*config.Config) *observability.Metrics
-	valkeyFactory  func(rawURL string, disableCache bool) (valkey.Client, error)
+	valkeyFactory  func(config.ValkeyConfig) (valkey.Client, error)
 	writerGuard    bool
 }
 
@@ -65,7 +65,7 @@ func WithMetricsFactory(factory func(*config.Config) *observability.Metrics) Bui
 	}
 }
 
-func WithValkeyClientFactory(factory func(rawURL string, disableCache bool) (valkey.Client, error)) BuildOption {
+func WithValkeyClientFactory(factory func(config.ValkeyConfig) (valkey.Client, error)) BuildOption {
 	return func(c *buildConfig) {
 		c.valkeyFactory = factory
 	}
@@ -128,7 +128,7 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config, opts ...Buil
 		runtime.TraceShutdown = traceProvider.Shutdown
 	}
 
-	valkeyClient, err := createBootstrapValkeyClient(ctx, build.valkeyFactory, runtime.Logger, cfg.ValkeyURL, cfg.ValkeyDisableCache)
+	valkeyClient, err := createBootstrapValkeyClient(ctx, build.valkeyFactory, runtime.Logger, cfg.ValkeyConfig)
 	if err != nil {
 		CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
 
@@ -151,7 +151,7 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config, opts ...Buil
 	return runtime, nil
 }
 
-func createBootstrapValkeyClient(ctx context.Context, factory func(string, bool) (valkey.Client, error), logger *slog.Logger, rawURL string, disableCache bool) (valkey.Client, error) {
+func createBootstrapValkeyClient(ctx context.Context, factory func(config.ValkeyConfig) (valkey.Client, error), logger *slog.Logger, cfg config.ValkeyConfig) (valkey.Client, error) {
 	if factory == nil {
 		factory = createValkeyClient
 	}
@@ -177,7 +177,7 @@ func createBootstrapValkeyClient(ctx context.Context, factory func(string, bool)
 
 		attempt++
 
-		client, err := attemptBootstrapValkey(bootstrapCtx, factory, rawURL, disableCache)
+		client, err := attemptBootstrapValkey(bootstrapCtx, factory, cfg)
 		if err == nil {
 			return client, nil
 		}
@@ -186,6 +186,10 @@ func createBootstrapValkeyClient(ctx context.Context, factory func(string, bool)
 
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("valkey bootstrap canceled after %d attempt(s): %w", attempt, context.Cause(ctx))
+		}
+
+		if errors.Is(err, errValkeyConfiguration) {
+			return nil, err
 		}
 
 		if bootstrapCtx.Err() != nil {
@@ -216,11 +220,10 @@ func createBootstrapValkeyClient(ctx context.Context, factory func(string, bool)
 
 func attemptBootstrapValkey(
 	ctx context.Context,
-	factory func(string, bool) (valkey.Client, error),
-	rawURL string,
-	disableCache bool,
+	factory func(config.ValkeyConfig) (valkey.Client, error),
+	cfg config.ValkeyConfig,
 ) (valkey.Client, error) {
-	client, err := factory(rawURL, disableCache)
+	client, err := factory(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create valkey client: %w", err)
 	}

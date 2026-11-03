@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	valkeyRedeployDefaultImage  = "iris-stack-valkey:9.1.2-zlib1.3.2-r1"
+	valkeyRedeployDefaultImage  = "iris-stack-valkey:9.1.3-zlib1.3.2-r2"
 	valkeyRedeployOverrideImage = "fixture-valkey:env-override"
 	valkeyRedeployShellImage    = "fixture-valkey:shell-override"
 	valkeyRedeployImageID       = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -163,7 +163,7 @@ verify_production_module_metadata() { :; }
 	}
 
 	writeValkeyRedeployFixture(t, root, "common.env", common+tc.commonAIEnv, 0o600)
-	writeValkeyRedeployFixture(t, root, "bot.env", "DATABASE_URL=postgres://fixture@postgres:5432/chatbotgo\nIRIS_BASE_URL=https://example.invalid\nIRIS_BOT_TOKEN=fixture\nIRIS_WEBHOOK_TOKEN=fixture\nSERVER_PORT=31001\nVALKEY_URL=redis://valkey:6379/0\n", 0o600)
+	writeValkeyRedeployFixture(t, root, "bot.env", "DATABASE_URL=postgres://fixture@postgres:5432/chatbotgo\nIRIS_BASE_URL=https://example.invalid\nIRIS_BOT_TOKEN=fixture\nIRIS_WEBHOOK_TOKEN=fixture\nSERVER_PORT=31001\nVALKEY_URL=rediss://100.86.97.95:16380/0\nVALKEY_USERNAME=chatbotgo\nVALKEY_PASSWORD_FILE=/run/chatbotgo/secrets/valkey-app-password\nVALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem\n", 0o600)
 	writeValkeyRedeployFixture(t, root, "migrator.env", "DATABASE_MIGRATION_URL=postgres://fixture@postgres:5432/chatbotgo\n", 0o600)
 	writeValkeyRedeployFixture(t, root, "bin/docker", valkeyRedeployDockerFixture, 0o700)
 	writeValkeyRedeployFixture(t, root, "bin/go", `#!/usr/bin/env bash
@@ -299,7 +299,9 @@ if [[ "$1" == compose ]]; then
     'exec -T postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh') event roles ;;
     'exec -T postgres sh -c '*) cat >/dev/null; event pg-contract ;;
     '--profile tools run --rm --no-deps -e DATABASE_MIGRATION_URL -e DATABASE_MIGRATION_URL_FILE db-migrate-chatbotgo') event migration ;;
-    'up -d --force-recreate bot-chatbotgo') event bot-up ;;
+    'up '*)
+      [[ "${!#}" == bot-chatbotgo ]] || { echo 'unexpected deployment service' >&2; exit 92; }
+      event bot-up ;;
     *) echo "unexpected compose command: $*" >&2; exit 92 ;;
   esac
 elif [[ "$1" == image && "$2" == inspect ]]; then

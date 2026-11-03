@@ -256,19 +256,6 @@ func positiveIntMap(entries []envMapEntry) (map[string]int, error) {
 	return out, nil
 }
 
-// inline 수용은 deploy/compose/infra.yml의 valkey가 --requirepass 없이 뜨는 것에 의존한다.
-// 그 옵션을 켜면 VALKEY_URL이 크리덴셜을 싣게 되므로 그 시점에 secretFileOnly로 옮겨야 한다.
-func applySharedStorageEnvConfig(cfg *Config) error {
-	valkeyURL, err := envutil.StringOrSecretFile("VALKEY_URL")
-	if err != nil {
-		return fmt.Errorf("load VALKEY_URL: %w", err)
-	}
-
-	cfg.ValkeyURL = valkeyURL
-
-	return loadEnvInto(envutil.BoolE, "VALKEY_DISABLE_CACHE", true, &cfg.ValkeyDisableCache)
-}
-
 func applySharedPromptAndGuardEnvConfig(cfg *Config) error {
 	cfg.PromptsPath = envutil.String("PROMPTS_PATH", "configs/prompts.ko.yml")
 	cfg.PersonasPath = envutil.String("PERSONAS_PATH", "configs/personas.yml")

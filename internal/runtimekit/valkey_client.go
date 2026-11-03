@@ -2,62 +2,141 @@ package runtimekit
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
-func NewValkeyClient(rawURL string, disableCache bool) (valkey.Client, error) {
-	u, err := url.Parse(strings.TrimSpace(rawURL))
+var errValkeyConfiguration = errors.New("invalid valkey connection configuration")
+
+func NewValkeyClient(cfg config.ValkeyConfig) (valkey.Client, error) {
+	opts, err := valkeyClientOptions(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("parse valkey url: %w", err)
+		return nil, fmt.Errorf("%w: %w", errValkeyConfiguration, err)
 	}
 
-	if u.Host == "" {
-		return nil, errors.New("valkey url missing host")
-	}
-
-	addr, serverName, err := valkeyAddressAndServerName(u.Host)
-	if err != nil {
-		return nil, fmt.Errorf("resolve valkey address: %w", err)
-	}
-
-	db := 0
-
-	if trimmedPath := strings.TrimPrefix(u.Path, "/"); trimmedPath != "" {
-		db, err = strconv.Atoi(trimmedPath)
-		if err != nil {
-			return nil, fmt.Errorf("parse valkey db: %w", err)
-		}
-	}
-
-	var tlsConfig *tls.Config
-
-	if strings.EqualFold(u.Scheme, "rediss") {
-		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: serverName}
-	}
-
-	opts := valkey.ClientOption{InitAddress: []string{addr}, DisableCache: disableCache, SelectDB: db, TLSConfig: tlsConfig}
-
-	if u.User != nil {
-		opts.Username = u.User.Username()
-
-		password, _ := u.User.Password()
-
-		opts.Password = password
-	}
-
-	vc, err := valkey.NewClient(opts)
+	client, err := valkey.NewClient(opts)
 	if err != nil {
 		return nil, fmt.Errorf("create valkey client: %w", err)
 	}
 
-	return vc, nil
+	return client, nil
+}
+
+func valkeyClientOptions(cfg config.ValkeyConfig) (valkey.ClientOption, error) {
+	if err := cfg.Validate(); err != nil {
+		return valkey.ClientOption{}, fmt.Errorf("validate valkey configuration: %w", err)
+	}
+
+	if cfg.ValkeySentinelMasterSet != "" {
+		return valkeySentinelOptions(&cfg)
+	}
+
+	return valkeyDirectOptions(&cfg)
+}
+
+func valkeySentinelOptions(cfg *config.ValkeyConfig) (valkey.ClientOption, error) {
+	transport, err := valkeyTLSConfig(cfg.ValkeyTLSCAFile)
+	if err != nil {
+		return valkey.ClientOption{}, err
+	}
+
+	return valkey.ClientOption{
+		DisableCache: cfg.ValkeyDisableCache,
+		InitAddress:  cfg.ValkeySentinelAddrs,
+		Username:     cfg.ValkeyUsername,
+		Password:     cfg.ValkeyPassword,
+		TLSConfig:    transport,
+		Sentinel: valkey.SentinelOption{
+			MasterSet: cfg.ValkeySentinelMasterSet,
+			Username:  cfg.ValkeySentinelUsername,
+			Password:  cfg.ValkeySentinelPassword,
+			TLSConfig: transport,
+			// 전환 알림을 놓쳐도 옛 primary에 고정되지 않도록 라이브러리의 재조회를 사용한다.
+			TopologyRefreshInterval: 5 * time.Second,
+		},
+	}, nil
+}
+
+func valkeyDirectOptions(cfg *config.ValkeyConfig) (valkey.ClientOption, error) {
+	opts := valkey.ClientOption{DisableCache: cfg.ValkeyDisableCache}
+
+	u, err := url.Parse(strings.TrimSpace(cfg.ValkeyURL))
+	if err != nil {
+		// url.Error는 입력 URL의 암호를 포함할 수 있으므로 원문을 감싸지 않는다.
+		return valkey.ClientOption{}, errors.New("invalid valkey endpoint URL")
+	}
+
+	if u.Host == "" || (u.Scheme != "redis" && u.Scheme != "rediss") || u.Fragment != "" || u.RawQuery != "" {
+		return valkey.ClientOption{}, errors.New("valkey endpoint must be a redis or rediss URL without query or fragment")
+	}
+
+	addr, serverName, err := valkeyAddressAndServerName(u.Host)
+	if err != nil {
+		return valkey.ClientOption{}, errors.New("invalid valkey endpoint address")
+	}
+
+	opts.InitAddress = []string{addr}
+	opts.ForceSingleClient = true
+
+	if path := strings.TrimPrefix(u.Path, "/"); path != "" {
+		opts.SelectDB, err = strconv.Atoi(path)
+		if err != nil || opts.SelectDB < 0 {
+			return valkey.ClientOption{}, errors.New("invalid valkey database number")
+		}
+	}
+
+	if u.User != nil {
+		return valkey.ClientOption{}, errors.New("valkey URL must not contain credentials; use username and password-file settings")
+	}
+
+	opts.Username, opts.Password = cfg.ValkeyUsername, cfg.ValkeyPassword
+	if cfg.ValkeyPassword != "" && u.Scheme != "rediss" {
+		return valkey.ClientOption{}, errors.New("authenticated Valkey TCP connections require TLS")
+	}
+
+	if u.Scheme == "rediss" {
+		opts.TLSConfig, err = valkeyTLSConfig(cfg.ValkeyTLSCAFile)
+		if err != nil {
+			return valkey.ClientOption{}, err
+		}
+
+		opts.TLSConfig.ServerName = serverName
+	} else if cfg.ValkeyTLSCAFile != "" {
+		return valkey.ClientOption{}, errors.New("VALKEY_TLS_CA_FILE requires a rediss endpoint")
+	}
+
+	return opts, nil
+}
+
+func valkeyTLSConfig(caFile string) (*tls.Config, error) {
+	transport := &tls.Config{MinVersion: tls.VersionTLS12}
+
+	if caFile == "" {
+		return transport, nil
+	}
+
+	certificates, err := os.ReadFile(caFile) // #nosec G304 -- 요청 입력이 아닌 운영자 지정 CA 경로이며 읽기 전용 인증서 mount를 소비한다.
+	if err != nil {
+		return nil, fmt.Errorf("read valkey CA file: %w", err)
+	}
+
+	transport.RootCAs = x509.NewCertPool()
+	if !transport.RootCAs.AppendCertsFromPEM(certificates) {
+		return nil, errors.New("valkey CA file contains no certificates")
+	}
+
+	return transport, nil
 }
 
 func valkeyAddressAndServerName(host string) (string, string, error) {

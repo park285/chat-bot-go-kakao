@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,7 +15,6 @@ import (
 )
 
 type valkeySampleCall struct {
-	commands []string
 	deadline time.Time
 }
 
@@ -30,7 +28,7 @@ type valkeySamplerTestClient struct {
 
 func (c *valkeySamplerTestClient) Do(ctx context.Context, command valkey.Completed) valkey.ValkeyResult {
 	deadline, _ := ctx.Deadline()
-	c.calls <- valkeySampleCall{commands: slices.Clone(command.Commands()), deadline: deadline}
+	c.calls <- valkeySampleCall{deadline: deadline}
 
 	if c.release != nil {
 		<-c.release
@@ -39,6 +37,15 @@ func (c *valkeySamplerTestClient) Do(ctx context.Context, command valkey.Complet
 	}
 
 	return c.Client.Do(ctx, command)
+}
+
+func (c *valkeySamplerTestClient) Nodes() map[string]valkey.Client {
+	nodes := c.Client.Nodes()
+	for endpoint := range nodes {
+		nodes[endpoint] = c
+	}
+
+	return nodes
 }
 
 func (c *valkeySamplerTestClient) Close() {
@@ -66,10 +73,6 @@ func TestValkeySamplerImmediateBoundedQueryAndScrapeIsolation(t *testing.T) {
 
 	select {
 	case call := <-client.calls:
-		if !slices.Equal(call.commands, []string{"INFO", "memory", "stats", "errorstats"}) {
-			t.Fatalf("sample command = %v", call.commands)
-		}
-
 		if remaining := time.Until(call.deadline); remaining <= 0 || remaining > 2*time.Second {
 			t.Fatalf("sample timeout = %v, want positive and at most 2s", remaining)
 		}
@@ -87,8 +90,8 @@ func TestValkeySamplerImmediateBoundedQueryAndScrapeIsolation(t *testing.T) {
 	}
 
 	select {
-	case call := <-client.calls:
-		t.Fatalf("scrape unexpectedly issued query %v", call.commands)
+	case <-client.calls:
+		t.Fatal("scrape unexpectedly issued a Valkey query")
 	default:
 	}
 

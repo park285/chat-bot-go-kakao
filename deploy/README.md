@@ -9,6 +9,52 @@
 - `compose/infra.yml`: shared infrastructure only (`valkey`, `postgres`).
 - `compose/chatbotgo.yml`: production ChatBotGo lane (`bot-chatbotgo`) that joins the infra network.
 
+Valkey 기본 이미지는 Hololive 공통 recipe의 `iris-stack-valkey:9.1.3-zlib1.3.2-r2`입니다.
+9.1.3의 보안 수정·musl·zlib·CA 고정값에 최초 seed 보존, TLS health/AOF 관측 wrapper를 더합니다.
+이미지 recipe 준비와 운영 전환은 별개입니다. 기존 r1 standalone을 단순 재생성하면 메모리의 세션 원본이
+사라지므로 먼저 writer 정지와 승인된 임시 복제본 보존 절차를 수행해야 합니다.
+Valkey 변경만으로 PostgreSQL image·설정·미적용 migration을 함께 활성화하지 않습니다.
+
+### 영속 TLS에서 독립 Sentinel HA로 전환
+
+- 물리 `chat-bot-go-kakao` project의 `valkey` 서비스는 `valkey-data:/data`를 계속 소유합니다.
+  `/etc/stack-secrets/valkey/chatbotgo`와 `valkey/certs`를 읽기 전용으로 mount하고,
+  UID:GID `999:1000`, TLS-only `${TAILSCALE_BIND_IP}:16380`, AOF everysec를 사용합니다.
+  재시작은 기존 `/data/valkey.conf`를 보존합니다. failover 뒤에도 물리 슬롯이나 volume을 옮기지 않습니다.
+- 앱 직접 단계는 `VALKEY_URL=rediss://100.86.97.95:16380`, `VALKEY_USERNAME=chatbotgo`,
+  `VALKEY_PASSWORD_FILE=/run/chatbotgo/secrets/valkey-app-password`,
+  `VALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem`을 사용합니다.
+  Sentinel 단계에는 URL을 비우고 master `chatbotgo`, discovery 계정 `chatbotgo-discovery`,
+  세 endpoint `100.100.1.3:26379,100.100.1.8:26379,100.86.97.95:26379`와
+  `/run/chatbotgo/secrets/valkey-discovery-password`를 지정합니다. 암호를 migrator 공유 mount로 옮기지 않습니다.
+- 기존 plaintext standalone→임시 donor는 같은 호스트의 기존 container network 경로로 복제합니다.
+  원본 loopback 포트를 새로 외부에 공개하지 않습니다. donor→신규 영속 노드는 별도의 비충돌 TLS listener,
+  CA/SAN과 그룹 replication 계정을 사용합니다. 두 구간의 transport·upstream 인증은 별도 계약이며,
+  원본 writer 정지 뒤 동일 lineage/offset·expiry metadata를 확인하고 신규 AOF 노드로 동기화·승격합니다.
+  임시 upstream 설정은 영구 그룹 인증으로 복구하고 `CONFIG REWRITE`합니다.
+- `iris-stack/deploy/valkey-ha/compose.yml`은 나머지 두 data 슬롯과 Sentinel을 소유합니다.
+  `prepare-valkey-ha.py --stage standalone`은 Sentinel profile을 켜지 않습니다.
+  두 그룹의 primary·복제본 초기 동기화를 수용한 뒤 seed 정본과 native runtime에
+  `min-replicas-to-write=1`, `min-replicas-max-lag=5`를 적용하고 `CONFIG REWRITE`합니다.
+  이어 각 host의 `COMPOSE_PROFILES`에 `sentinel`을 추가하고 세 Sentinel/quorum 2를 확인한 뒤 앱을 전환합니다.
+  생성기는 최초 전용이므로 `--stage ha` 재실행으로 기존 자격증명을 덮어쓰지 않습니다.
+- `iris-valkey-ha.service`는 tailnet 주소 readiness만 확인합니다. PING/Compose `--wait`는 데이터 동기화 증거가 아닙니다.
+  최초 활성화·enable은 양 그룹 데이터 수용 뒤에 수행합니다. 기존 PostgreSQL 포함 infra unit과
+  kapu의 독립 보조 standalone은 유지합니다.
+- canonical redeploy helper는 bot 정지 외에 infra 기동·DB role 정합·migration도 수행합니다.
+  donor 전환 전에는 실행하지 않습니다. 실행 중 앱 revision과 대상의 차이를 검토하여 다른 작업의
+  migration·동작을 끼워 넣지 않고, clean/full revision·게시된 target·검증된 amd64 image 조건을 지킵니다.
+  `unknown` fixture image나 guard 우회는 운영 배포 경로가 아닙니다.
+  HA 데이터 전환 후에는 `./scripts/chatbotgo-redeploy.sh --no-build --app-only --timeout 120`으로 bot만 교체합니다.
+  이 모드는 기존 컨테이너의 full revision과 후보 사이에서 migration SQL·실행 코드가 같은지 확인하고,
+  기존 infra health·후보 provenance·DB TLS·worker profile/provider·배포 후 health 검증을 유지합니다.
+  PostgreSQL/Valkey 기동·role 정합·migration은 실행하지 않습니다. 알 수 없는 revision이나 schema 변경은
+  writer를 정지하기 전에 거절하며, 최초 설치·schema 전환을 대신하는 우회 모드가 아닙니다.
+- 롤백은 쓰기를 멈춘 뒤 현재 replication lineage·offset·AOF 상태를 기준으로 최신 데이터를 보존하는 경로입니다.
+  앱 재개 뒤 오래된 donor·빈 volume·이전 비영속 Compose로 되돌리지 않습니다.
+  async 복제, AOF everysec, replica 수/lag gate는 acknowledged-write 무손실·외부 fencing을 보장하지 않습니다.
+  AOF와 임시 전환 donor는 중단된 정기 백업의 재개가 아닙니다.
+
 The production metrics listener binds inside the container and requires a bearer token of at least 32 bytes. By default, Compose reads it through `CHATBOTGO_METRICS_AUTH_TOKEN_FILE=/run/chatbotgo/certs/metrics-auth-token`; health and readiness endpoints remain on their existing listeners and do not use this token.
 
 `cmd/bot` requires `/run/chatbotgo/worker-profile/stack-worker-profile.json`. Compose binds only the dedicated host directory `/etc/stack-secrets/chatbotgo/worker-profile`, read-only with missing-source creation disabled. Atomic replacement of the file is visible through this directory mount; the running process still loads it only at startup. The redeploy script validates the exact candidate image/profile before stopping the bot. Credentials retain their separate certs/secrets/vertex mounts; the bot never receives the migrator directory or the whole secret root.
@@ -78,9 +124,9 @@ Before using this Compose layout, the secrets owner must prepare the following a
 
 Reconcile actual pool overrides, exporter concurrency, nightly limits, deployment overlap, and maintenance concurrency before activation. Keep the single-writer bot topology. Capture representative connection peaks, pool acquire wait/cancellation and settlement latency before changing pool or role limits; worker count is not a valid pool-size equation. Preserve 4GiB container memory, 1GiB shared buffers and current work_mem: 100 connections do not imply 100 simultaneous memory-heavy queries are safe. Review per-operation sort/hash/parallel-worker memory plus backend and maintenance overhead rather than treating work_mem as a per-connection cap.
 
-### Valkey noeviction candidate (D-11)
+### Valkey 메모리 정책과 HA 관측
 
-Source prepares `noeviction`, retaining **448MiB maxmemory / 512MiB container limit**, persistence settings and the single existing instance. This is **not yet a validated production memory policy**. The nominal 64MiB gap is not evidence of sufficient RSS/allocator/client-buffer headroom. Writer guard, nonce/dedup and session/usage state share the instance; a different database number does not isolate eviction or memory.
+`noeviction`, **448MiB maxmemory / 512MiB container limit**를 유지하며 named volume·AOF·독립 복제 그룹으로 전환합니다. 64MiB 차이는 RSS/allocator/client-buffer 여유의 증명이 아닙니다. writer guard, nonce/dedup, 세션 상태가 같은 그룹을 사용하며 DB 번호는 메모리·eviction을 격리하지 않습니다.
 
 Before rollout, retain dated evidence covering representative peaks and TTL/retry cycles: used_memory/peak/dataset/overhead, used_memory_rss and fragmentation, client/output buffers, key count and expiration rates, evicted_keys, rejected/OOM commands, container memory peak/OOM/restarts, workload/concurrency and collection coverage. Demonstrate that these fit both caps with a reviewed reserve; do not blindly raise either cap. Prove existing-stack alert coverage for memory-to-maxmemory **and** container/RSS headroom, absent/stale exporter data and OOM/write errors, with owner, labels, thresholds, pending duration, delivery route and a delivered test alert recorded. Alert deployment/coverage evidence is a rollout prerequisite, not claimed by this repository.
 
@@ -88,7 +134,7 @@ Before rollout, retain dated evidence covering representative peaks and TTL/retr
 
 Local preparation now includes the bounded in-process numeric sampler and existing-stack Prometheus/Grafana rules. A real 4MiB Valkey smoke verified OOM write rejection without losing the existing coordination lease, RESP3 INFO handling, HTTP metric omission on a 2s query timeout, recovery, and sampler-before-client shutdown. The 17 source and generated-query PromQL timelines cover thresholds, initial positive counters, resets, observation outages and recovery; generated healthy samples are explicit zeroes. This is not production peak/RSS headroom evidence, a live Grafana evaluation, or a delivered alert. Those activation prerequisites remain.
 
-At the cap, **new writes can fail** rather than evict coordination state. Exercise a disposable small real Valkey instance: fill to OOM, confirm existing guard/nonce keys are not evicted, guard acquisition/renewal remains fail-closed, and session/usage writes return failures rather than success. Health PING alone does not prove write availability. No fallback to eviction, second instance dependency, DB-number isolation claim or automatic retry is added. Obtain separate approval to activate this policy after memory and alert evidence is accepted.
+한도에서는 조정 상태를 퇴거시키지 않고 새 쓰기가 실패할 수 있습니다. 격리 native Valkey에서 OOM과 기존 marker 보존, AOF rewrite 오류·공간 부족 쓰기 오류의 `1 0` 관측, 공간 회복 후 같은 프로세스의 `1 1`·쓰기 재개를 확인했습니다. HA fixture는 replica 부족의 `NOREPLICAS`, 실제 failover·알림 유실 후 재조회, AOF cold start의 값·TTL·역할 보존을 검증했습니다. 운영 peak/알림 전달 수용은 별개이며 PING만으로 쓰기 가능성을 판정하지 않습니다. eviction fallback이나 결과 불명 쓰기의 재시도는 추가하지 않습니다.
 
 ### Historical pricing and index retirement (D-24)
 

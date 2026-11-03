@@ -282,6 +282,54 @@ configure_chatbotgo_build_metadata "$ROOT"
 	}
 }
 
+func TestChatbotgoAppOnlyRequiresUnchangedSchema(t *testing.T) {
+	for _, tc := range []struct {
+		name, changedFile, currentRevision string
+		reject                             bool
+	}{
+		{name: "application", changedFile: "tracked.txt"},
+		{name: "migration", changedFile: "scripts/migrations/new.sql", reject: true},
+		{name: "migrator", changedFile: "cmd/db-migrate/main.go", reject: true},
+		{name: "schema loader", changedFile: "internal/storage/dbmigrate/schema.go", reject: true},
+		{name: "unknown source", changedFile: "tracked.txt", currentRevision: strings.Repeat("0", 40), reject: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := initBuildMetadataGitRepo(t, "chatbotgo")
+			script := `
+set -euo pipefail
+. "$METADATA_LIB"
+. "$LIB"
+current="$(git rev-parse HEAD)"
+mkdir -p "$(dirname "$CHANGED_FILE")"
+printf 'candidate\n' >>"$CHANGED_FILE"
+git add "$CHANGED_FILE"
+git -c core.hooksPath=/dev/null -c user.name='Test User' -c user.email=test@example.com commit -q -m candidate
+REVISION="$(git rev-parse HEAD)"
+GIT_TEST_ASSUME_DIFFERENT_OWNER=1 verify_chatbotgo_app_only_revision "${CURRENT_REVISION:-$current}"
+`
+			cmd := exec.CommandContext(t.Context(), "bash", "-c", script)
+
+			cmd.Dir = root
+
+			cmd.Env = append(os.Environ(),
+				"LIB="+filepath.Join(repoRoot(t), "scripts", "lib", "chatbotgo-image-candidate.sh"),
+				"METADATA_LIB="+filepath.Join(repoRoot(t), "scripts", "lib", "chatbotgo-build-metadata.sh"),
+				"CHANGED_FILE="+tc.changedFile,
+				"CURRENT_REVISION="+tc.currentRevision,
+			)
+
+			out, err := cmd.CombinedOutput()
+			if (err != nil) != tc.reject {
+				t.Fatalf("schema transition rejection = %v, want %v: %s", err, tc.reject, out)
+			}
+
+			if tc.reject && !strings.Contains(string(out), "unchanged migration inputs") {
+				t.Fatalf("transition failed outside the schema guard: %s", out)
+			}
+		})
+	}
+}
+
 func initBuildMetadataGitRepo(t *testing.T, name string) string {
 	t.Helper()
 
