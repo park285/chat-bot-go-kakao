@@ -9,7 +9,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/valkey-io/valkey-go"
 
@@ -21,6 +20,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type shortSessionLeaseLocker struct {
@@ -150,7 +150,7 @@ func newSessionDeletionFixture(t *testing.T, roomID, userID, threadID string, lo
 		t.Fatalf("seed session metadata: %v", seedErr)
 	}
 
-	server := miniredis.RunT(t)
+	server := testutil.RunMiniredis(t)
 
 	client, err := valkey.NewClient(valkey.ClientOption{InitAddress: []string{server.Addr()}, DisableCache: true, DisableRetry: true})
 	if err != nil {

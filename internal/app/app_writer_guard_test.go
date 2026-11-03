@@ -6,32 +6,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/valkey-io/valkey-go"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/valkeytest"
 )
 
 func TestAppCloseReleasesWriterGuard(t *testing.T) {
 	t.Parallel()
 
-	valkeyEnv := newTestValkeyClient(t)
-	defer valkeyEnv.cleanup()
+	client := valkeytest.NewClient(t)
+	observer := valkeytest.NewClient(t)
+	key := valkeytest.Key(t, "chatbot:writer-guard")
 
-	key := "chatbot:writer-guard:test"
-
-	guard, err := runtimekit.AcquireValkeyWriterGuard(t.Context(), valkeyEnv.client, key, "owner-1", time.Minute)
+	guard, err := runtimekit.AcquireValkeyWriterGuard(t.Context(), client, key, "owner-1", time.Minute)
 	if err != nil {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
-	observer, err := valkey.NewClient(valkey.ClientOption{InitAddress: []string{valkeyEnv.addr}, DisableCache: true})
-	if err != nil {
-		t.Fatalf("create observer Valkey client: %v", err)
-	}
-	defer observer.Close()
-
-	app := &App{writerGuard: guard, valkeyClient: valkeyEnv.client}
+	app := &App{writerGuard: guard, valkeyClient: client}
 	if closeErr := app.Close(t.Context()); closeErr != nil {
 		t.Fatalf("Close() error = %v", closeErr)
 	}
@@ -49,12 +41,10 @@ func TestAppCloseReleasesWriterGuard(t *testing.T) {
 func TestAppWriterGuardMonitorReportsLoss(t *testing.T) {
 	t.Parallel()
 
-	valkeyEnv := newTestValkeyClient(t)
-	defer valkeyEnv.cleanup()
+	client := valkeytest.NewClient(t)
+	key := valkeytest.Key(t, "chatbot:writer-guard")
 
-	key := "chatbot:writer-guard:test"
-
-	guard, err := runtimekit.AcquireValkeyWriterGuard(t.Context(), valkeyEnv.client, key, "owner-1", writerGuardLossTestTTL)
+	guard, err := runtimekit.AcquireValkeyWriterGuard(t.Context(), client, key, "owner-1", writerGuardLossTestTTL)
 	if err != nil {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
@@ -65,7 +55,7 @@ func TestAppWriterGuardMonitorReportsLoss(t *testing.T) {
 	errCh := make(chan error, 1)
 	app.startWriterGuardMonitor(errCh)
 
-	if err := valkeyEnv.client.Do(t.Context(), valkeyEnv.client.B().Set().Key(key).Value("owner-2").Build()).Error(); err != nil {
+	if err := client.Do(t.Context(), client.B().Set().Key(key).Value("owner-2").Build()).Error(); err != nil {
 		t.Fatalf("Set(%q) error = %v", key, err)
 	}
 
@@ -84,19 +74,17 @@ func TestAppWriterGuardMonitorReportsLoss(t *testing.T) {
 func TestAppDependencyStatusReportsWriterGuardLoss(t *testing.T) {
 	t.Parallel()
 
-	valkeyEnv := newTestValkeyClient(t)
-	defer valkeyEnv.cleanup()
+	client := valkeytest.NewClient(t)
+	key := valkeytest.Key(t, "chatbot:writer-guard")
 
-	key := "chatbot:writer-guard:test"
-
-	guard, err := runtimekit.AcquireValkeyWriterGuard(t.Context(), valkeyEnv.client, key, "owner-1", writerGuardLossTestTTL)
+	guard, err := runtimekit.AcquireValkeyWriterGuard(t.Context(), client, key, "owner-1", writerGuardLossTestTTL)
 	if err != nil {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
 	defer testutil.CloseNow(t, "guard.Close", func() error { return guard.CloseContext(t.Context()) })
 
-	if err := valkeyEnv.client.Do(t.Context(), valkeyEnv.client.B().Set().Key(key).Value("owner-2").Build()).Error(); err != nil {
+	if err := client.Do(t.Context(), client.B().Set().Key(key).Value("owner-2").Build()).Error(); err != nil {
 		t.Fatalf("Set(%q) error = %v", key, err)
 	}
 
@@ -104,7 +92,7 @@ func TestAppDependencyStatusReportsWriterGuardLoss(t *testing.T) {
 
 	app := &App{
 		cfg:          testBootstrapConfig(t, false),
-		valkeyClient: valkeyEnv.client,
+		valkeyClient: client,
 		irisClient:   &trackingAppIrisClient{},
 		writerGuard:  guard,
 	}

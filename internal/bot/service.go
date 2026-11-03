@@ -171,7 +171,7 @@ func buildService(
 		downloadImageFn:      image.DownloadImage,
 		nicknameEvents:       memberidentity.NewNicknameEventDeduper(),
 		paidWork:             newPaidWorkLimiter(defaultPaidWorkMaxWaiters, defaultPaidWorkWait),
-		queueFullNotices:     newQueueFullNoticeGate(),
+		queueFullNotices:     newQueueFullNoticeGate(opts.TTLWindows, core.logger),
 	}
 
 	service.controllers = buildCommandControllers(service)

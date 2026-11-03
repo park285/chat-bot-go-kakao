@@ -21,6 +21,7 @@ import (
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/ttlwindow"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
@@ -49,6 +50,7 @@ type Options struct {
 	ChatAnalytics                 chatstats.Analytics
 	ChatSummaryCursorStore        chatstats.CursorStore
 	UserLocker                    userlock.Locker
+	TTLWindows                    ttlwindow.Store
 	EscalationTracker             abuse.Tracker
 	ProfileLookup                 profile.LookupClient
 	NicknameProjection            profile.NicknameProjectionStore

@@ -17,9 +17,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/ttlwindow"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type rejectingUnclaimedDrawQueue struct{}
@@ -143,7 +145,7 @@ func newRejectedDrawController(t *testing.T, pool *pgxpool.Pool, locker userlock
 		irisClient: &stubReplier{}, messages: testMessages(t), metrics: newBotMetrics(nil), userLocker: locker,
 	})
 
-	svc.queueFullNotices = newQueueFullNoticeGate()
+	svc.queueFullNotices = newQueueFullNoticeGate(ttlwindow.NewValkeyStore(testutil.NewValkeyClient(t)), nil)
 	svc.guard = allowGuard{}
 	svc.prompts = testPrompts(t)
 	svc.logger = slog.New(slog.DiscardHandler)
