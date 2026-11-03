@@ -35,7 +35,7 @@ func (r *PGMetadataRepo) Upsert(ctx context.Context, meta *SessionMetadata) erro
 		meta.UpdatedAt = now
 	}
 
-	if _, err := r.pool.Exec(ctx, queryUpsertMetadata,
+	if _, err := r.pool.Exec(ctx, upsertMetadataSQL,
 		meta.SessionID, meta.RoomID, meta.UserID, meta.ThreadID,
 		meta.Seq, meta.Preview, meta.TurnCount,
 		meta.Pinned, meta.CreatedAt, meta.UpdatedAt,
@@ -52,7 +52,7 @@ func (r *PGMetadataRepo) GetBySessionIDs(ctx context.Context, sessionIDs []strin
 		return nil, nil
 	}
 
-	rows, err := r.pool.Query(ctx, queryGetMetadataByIDs, sessionIDs)
+	rows, err := r.pool.Query(ctx, getMetadataBySessionIDsSQL, sessionIDs)
 	if err != nil {
 		return nil, fmt.Errorf("get session metadata by IDs: %w", err)
 	}
@@ -68,7 +68,7 @@ func (r *PGMetadataRepo) GetBySessionIDs(ctx context.Context, sessionIDs []strin
 
 // GetBySeq는 특정 (room, user, seq) 조합의 메타데이터를 조회한다.
 func (r *PGMetadataRepo) GetBySeq(ctx context.Context, roomID, userID string, seq int) (*SessionMetadata, error) {
-	meta, err := scanSingleMetadata(r.pool.QueryRow(ctx, queryGetMetadataBySeq, roomID, userID, seq))
+	meta, err := scanSingleMetadata(r.pool.QueryRow(ctx, getMetadataBySeqSQL, roomID, userID, seq))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrMetadataNotFound
@@ -82,7 +82,7 @@ func (r *PGMetadataRepo) GetBySeq(ctx context.Context, roomID, userID string, se
 
 // Delete는 세션 메타데이터를 삭제한다.
 func (r *PGMetadataRepo) Delete(ctx context.Context, sessionID string) error {
-	if _, err := r.pool.Exec(ctx, queryDeleteMetadata, sessionID); err != nil {
+	if _, err := r.pool.Exec(ctx, deleteMetadataSQL, sessionID); err != nil {
 		return fmt.Errorf("delete session metadata: %w", err)
 	}
 
@@ -91,7 +91,7 @@ func (r *PGMetadataRepo) Delete(ctx context.Context, sessionID string) error {
 
 // SetPinned는 세션의 핀 상태를 변경한다.
 func (r *PGMetadataRepo) SetPinned(ctx context.Context, sessionID string, pinned bool) error {
-	if _, err := r.pool.Exec(ctx, querySetPinned, sessionID, pinned); err != nil {
+	if _, err := r.pool.Exec(ctx, setPinnedSQL, sessionID, pinned); err != nil {
 		return fmt.Errorf("set pinned session metadata: %w", err)
 	}
 
@@ -109,7 +109,7 @@ func (r *PGMetadataRepo) NextSeq(ctx context.Context, roomID, userID string) (in
 
 	var seq int
 
-	if err := r.pool.QueryRow(ctx, queryNextSeq, roomID, userID).Scan(&seq); err != nil {
+	if err := r.pool.QueryRow(ctx, nextSeqSQL, roomID, userID).Scan(&seq); err != nil {
 		return 0, fmt.Errorf("allocate next session seq: %w", err)
 	}
 
@@ -130,7 +130,7 @@ func (r *PGMetadataRepo) IncrementTurnCountOnce(
 
 	var result TurnCountApplyResult
 
-	if err := r.pool.QueryRow(ctx, queryIncrementTurnCountOnce,
+	if err := r.pool.QueryRow(ctx, incrementTurnCountOnceSQL,
 		sessionID, canonicalMessageID, truncatePreview(preview, 40),
 	).Scan(&result.SessionFound, &result.Applied); err != nil {
 		return TurnCountApplyResult{}, fmt.Errorf("increment turn count once session metadata: %w", err)
@@ -141,7 +141,7 @@ func (r *PGMetadataRepo) IncrementTurnCountOnce(
 
 // ResetTurnCount는 세션의 turn_count를 0으로 초기화한다.
 func (r *PGMetadataRepo) ResetTurnCount(ctx context.Context, sessionID string) error {
-	if _, err := r.pool.Exec(ctx, queryResetTurnCount, sessionID); err != nil {
+	if _, err := r.pool.Exec(ctx, resetTurnCountSQL, sessionID); err != nil {
 		return fmt.Errorf("reset turn count session metadata: %w", err)
 	}
 
@@ -152,7 +152,7 @@ func (r *PGMetadataRepo) ResetTurnCount(ctx context.Context, sessionID string) e
 func (r *PGMetadataRepo) CountPinned(ctx context.Context, roomID, userID string) (int, error) {
 	var count int
 
-	if err := r.pool.QueryRow(ctx, queryCountPinned, roomID, userID).Scan(&count); err != nil {
+	if err := r.pool.QueryRow(ctx, countPinnedSQL, roomID, userID).Scan(&count); err != nil {
 		return 0, fmt.Errorf("count pinned session metadata: %w", err)
 	}
 

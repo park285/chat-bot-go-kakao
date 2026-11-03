@@ -12,12 +12,12 @@ func TestReserveUsageDeniesWithoutWriting(t *testing.T) {
 		"NEW.usage_count AS used",
 		"WHERE NOT EXISTS (SELECT 1 FROM reservation)",
 	} {
-		if !strings.Contains(queryReserveUsage, want) {
+		if !strings.Contains(reserveUsageSQL, want) {
 			t.Fatalf("quota reserve query is missing %q", want)
 		}
 	}
 
-	if strings.Contains(queryReserveUsage, "ELSE quota.usage_count") {
+	if strings.Contains(reserveUsageSQL, "ELSE quota.usage_count") {
 		t.Fatal("quota reserve query rewrites the row on deny; the DO UPDATE must be qualified instead")
 	}
 }

@@ -110,10 +110,12 @@ func instructionProfileSmokeErrorStatus(err error) string {
 	}
 }
 
+var smokeModelLabelReplacer = strings.NewReplacer("\r", "_", "\n", "_", "\t", "_")
+
 func instructionProfileSmokeModelLabel(raw string) string {
 	label := strings.TrimSpace(raw)
 
-	label = strings.NewReplacer("\r", "_", "\n", "_", "\t", "_").Replace(label)
+	label = smokeModelLabelReplacer.Replace(label)
 
 	if label == "" {
 		return "unset"

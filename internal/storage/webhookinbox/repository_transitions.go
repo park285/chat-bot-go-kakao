@@ -52,7 +52,7 @@ func (r *Repository) MarkUnattempted(ctx context.Context, item Item, availableAt
 }
 
 func (r *Repository) MarkStaleClaim(ctx context.Context, item Item) (Transition, error) {
-	result, err := r.reconcileInbox(ctx, true, 0, queryLockStaleClaim,
+	result, err := r.reconcileInbox(ctx, true, 0, lockStaleClaimSQL,
 		r.coreOptions.Scope, item.ID, item.MessageID, item.ClaimToken)
 	if err != nil {
 		return failedTransition(err), fmt.Errorf("mark webhook inbox item stale: %w", err)
@@ -100,7 +100,7 @@ func updateInboxMetadata(ctx context.Context, tx pgx.Tx, ids []int64, detail *st
 		return nil
 	}
 
-	tag, err := tx.Exec(ctx, queryUpdateRetryErrors, ids, detail, retryScheduled)
+	tag, err := tx.Exec(ctx, updateRetryErrorsSQL, ids, detail, retryScheduled)
 	if err != nil {
 		return fmt.Errorf("update inbox metadata: %w", err)
 	}

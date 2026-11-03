@@ -20,7 +20,7 @@ func VerifyRequiredSchema(ctx context.Context, db Queryer) error {
 
 	var missing []string
 
-	for _, query := range []string{queryVerifyRequiredSchema, queryVerifyMentionInboxSchema, queryVerifyInboxMetadata} {
+	for _, query := range []string{verifyRequiredSchemaSQL, verifyMentionInboxSchemaSQL, verifyInboxMetadataSQL} {
 		queryMissing, err := collectMissing(ctx, db, query)
 		if err != nil {
 			return fmt.Errorf("collect missing schema objects: %w", err)

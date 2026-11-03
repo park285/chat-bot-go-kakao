@@ -10,11 +10,14 @@ import (
 var queryFS embed.FS
 
 var (
-	queryInsertMetadata      = sqlutil.MustQuery(queryFS, "queries/insert_metadata.sql")
-	queryReadTraceparents    = sqlutil.MustQuery(queryFS, "queries/read_traceparents.sql")
-	queryUpdateRetryErrors   = sqlutil.MustQuery(queryFS, "queries/update_retry_errors.sql")
-	queryLockExpiredInbox    = sqlutil.MustQuery(queryFS, "queries/lock_expired_inbox.sql")
-	queryLockStaleInbox      = sqlutil.MustQuery(queryFS, "queries/lock_stale_inbox.sql")
-	queryLockStaleClaim      = sqlutil.MustQuery(queryFS, "queries/lock_stale_claim.sql")
-	queryClassifyLockedInbox = sqlutil.MustQuery(queryFS, "queries/classify_locked_inbox.sql")
+	insertMetadataSQL      = sqlutil.MustQuery(queryFS, "queries/insert_metadata.sql")
+	readTraceparentsSQL    = sqlutil.MustQuery(queryFS, "queries/read_traceparents.sql")
+	updateRetryErrorsSQL   = sqlutil.MustQuery(queryFS, "queries/update_retry_errors.sql")
+	lockExpiredInboxSQL    = sqlutil.MustQuery(queryFS, "queries/lock_expired_inbox.sql")
+	lockStaleInboxSQL      = sqlutil.MustQuery(queryFS, "queries/lock_stale_inbox.sql")
+	lockStaleClaimSQL      = sqlutil.MustQuery(queryFS, "queries/lock_stale_claim.sql")
+	classifyLockedInboxSQL = sqlutil.MustQuery(queryFS, "queries/classify_locked_inbox.sql")
+
+	readActiveBacklogSnapshotSQL   = sqlutil.MustQuery(queryFS, "queries/read_active_backlog_snapshot.sql")
+	readTerminalBacklogSnapshotSQL = sqlutil.MustQuery(queryFS, "queries/read_terminal_backlog_snapshot.sql")
 )

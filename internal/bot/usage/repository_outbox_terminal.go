@@ -17,7 +17,7 @@ func (r *Repository) ClearReply(ctx context.Context, canonicalMessageID string) 
 	if canonicalMessageID == "" || r == nil || r.db == nil {
 		return errors.New("canonical identity and repository are required")
 	}
-	result, err := r.db.Exec(ctx, queryClearReply, canonicalMessageID)
+	result, err := r.db.Exec(ctx, clearReplySQL, canonicalMessageID)
 	if err != nil {
 		return fmt.Errorf("finalize delivered question reply: %w", err)
 	}
@@ -29,7 +29,7 @@ func (r *Repository) ClearReply(ctx context.Context, canonicalMessageID string) 
 
 // PrepareSessionDeletion은 outbox를 변경하지 않고 managed session의 삭제 차단 상태만 준비한다.
 func (r *Repository) PrepareSessionDeletion(ctx context.Context, sessionID string) error {
-	updated, err := r.mutateSessionDeletion(ctx, sessionID, queryPrepareSessionDeletion, "prepare session deletion")
+	updated, err := r.mutateSessionDeletion(ctx, sessionID, prepareSessionDeletionSQL, "prepare session deletion")
 	if err != nil {
 		return fmt.Errorf("prepare session deletion: %w", err)
 	}
@@ -59,13 +59,13 @@ func (r *Repository) CommitSessionDeletion(ctx context.Context, sessionID string
 	}
 	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
-	if _, err = tx.Exec(ctx, queryLockSession, sessionID); err != nil {
+	if _, err = tx.Exec(ctx, lockSessionSQL, sessionID); err != nil {
 		return fmt.Errorf("lock commit session deletion: %w", err)
 	}
 
 	var committed int
 
-	if err = tx.QueryRow(ctx, queryCommitSessionDeletion, sessionID).Scan(&committed); err != nil {
+	if err = tx.QueryRow(ctx, commitSessionDeletionSQL, sessionID).Scan(&committed); err != nil {
 		return fmt.Errorf("commit session replies: %w", err)
 	}
 	if committed != 1 {
@@ -80,7 +80,7 @@ func (r *Repository) CommitSessionDeletion(ctx context.Context, sessionID string
 
 // AbortSessionDeletion은 Catalog에 대상이 남아 있음이 확인된 삭제의 pending tombstone만 제거한다.
 func (r *Repository) AbortSessionDeletion(ctx context.Context, sessionID string) error {
-	_, err := r.mutateSessionDeletion(ctx, sessionID, queryAbortSessionDeletion, "abort session deletion")
+	_, err := r.mutateSessionDeletion(ctx, sessionID, abortSessionDeletionSQL, "abort session deletion")
 	if err != nil {
 		return fmt.Errorf("abort session deletion: %w", err)
 	}
@@ -102,7 +102,7 @@ func (r *Repository) mutateSessionDeletion(ctx context.Context, sessionID, query
 		return 0, fmt.Errorf("begin %s: %w", operation, err)
 	}
 	defer pgxdb.RollbackDeferred(ctx, tx, &err)
-	if _, err = tx.Exec(ctx, queryLockSession, sessionID); err != nil {
+	if _, err = tx.Exec(ctx, lockSessionSQL, sessionID); err != nil {
 		return 0, fmt.Errorf("lock %s: %w", operation, err)
 	}
 	result, err := tx.Exec(ctx, query, sessionID)

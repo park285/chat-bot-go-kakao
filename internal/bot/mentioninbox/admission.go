@@ -130,7 +130,7 @@ func (recorder *AdmissionRecorder) lockAdmissionScopes(ctx context.Context, tx p
 
 	for _, targetUserID := range ordered {
 		lockKey := input.roomID + "\x1f" + targetUserID
-		if _, err := tx.Exec(ctx, queryAdvisoryLock, lockKey); err != nil {
+		if _, err := tx.Exec(ctx, advisoryLockSQL, lockKey); err != nil {
 			return fmt.Errorf("lock mention inbox admission scope: %w", err)
 		}
 	}
@@ -167,7 +167,7 @@ func (recorder *AdmissionRecorder) captureMentions(
 
 		commandTag, err := tx.Exec(
 			ctx,
-			queryCaptureItem,
+			captureItemSQL,
 			input.roomID,
 			targetUserID,
 			input.sourceMessage,

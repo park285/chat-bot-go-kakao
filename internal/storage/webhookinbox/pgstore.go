@@ -174,7 +174,7 @@ func (r *Repository) traceparents(ctx context.Context, ids []int64) (map[int64]s
 		return parents, nil
 	}
 
-	rows, err := r.pool.Query(ctx, queryReadTraceparents, ids)
+	rows, err := r.pool.Query(ctx, readTraceparentsSQL, ids)
 	if err != nil {
 		return nil, fmt.Errorf("read inbox trace metadata: %w", err)
 	}
@@ -213,7 +213,7 @@ func (r *Repository) RecoverExpiredClaims(ctx context.Context, before time.Time,
 		return RecoveryResult{}, nil
 	}
 
-	return r.reconcileInbox(ctx, false, maxAttempts, queryLockExpiredInbox,
+	return r.reconcileInbox(ctx, false, maxAttempts, lockExpiredInboxSQL,
 		r.coreOptions.Scope, before.Add(r.coreOptions.Lease), limit)
 }
 
@@ -226,7 +226,7 @@ func (r *Repository) MarkStaleBefore(ctx context.Context, before time.Time, limi
 		return RecoveryResult{}, nil
 	}
 
-	return r.reconcileInbox(ctx, true, 0, queryLockStaleInbox, r.coreOptions.Scope, before, limit)
+	return r.reconcileInbox(ctx, true, 0, lockStaleInboxSQL, r.coreOptions.Scope, before, limit)
 }
 
 func (r *Repository) PruneTerminalBefore(ctx context.Context, before time.Time, limit int) (int64, error) {

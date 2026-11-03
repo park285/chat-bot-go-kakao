@@ -21,6 +21,11 @@ var (
 	sqlWord       = regexp.MustCompile(`--[^\n]*|/\*|'|"|\$(?:[A-Za-z_][A-Za-z_0-9]*)?\$|[A-Za-z_][A-Za-z_0-9$]*|[.;(),]`)
 	commentEdge   = regexp.MustCompile(`/\*|\*/`)
 	migrationName = regexp.MustCompile(`^(\d{4})_.+\.sql$`)
+
+	ddlOperatorKeywords = []string{"create", "alter", "drop", "truncate", "grant", "revoke", "comment", "do"}
+	skippedDirs         = []string{
+		"artifacts", "dist", "build", "node_modules", "target", "vendor", "docs", "fixtures", "testdata", "dbtest",
+	}
 )
 
 type sqlToken struct {
@@ -173,7 +178,7 @@ func (c *checker) sql(path, source string, line int, migration, inline bool) {
 			continue
 		}
 		if !inline && !tok.quoted && (i == 0 || matches(tokens, i-1, ";")) &&
-			slices.Contains([]string{"create", "alter", "drop", "truncate", "grant", "revoke", "comment", "do"}, tok.text) {
+			slices.Contains(ddlOperatorKeywords, tok.text) {
 			c.report(path, tok.line, "runtime query contains DDL/operator SQL")
 		}
 		target := ""
@@ -240,9 +245,7 @@ func (c *checker) scan(root string) error {
 		}
 		rel = filepath.ToSlash(rel)
 		if entry.IsDir() {
-			if rel != "." && (strings.HasPrefix(entry.Name(), ".") || slices.Contains([]string{
-				"artifacts", "dist", "build", "node_modules", "target", "vendor", "docs", "fixtures", "testdata", "dbtest",
-			}, entry.Name())) {
+			if rel != "." && (strings.HasPrefix(entry.Name(), ".") || slices.Contains(skippedDirs, entry.Name())) {
 				return filepath.SkipDir
 			}
 			return nil

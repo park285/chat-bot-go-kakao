@@ -31,7 +31,7 @@ func (r *PGMetadataRepo) ResolveThread(
 		return ThreadResolution{}, ErrMetadataNotFound
 	}
 
-	resolution, err := scanThreadResolution(r.pool.QueryRow(ctx, queryResolveThread, roomID, userID, threadID))
+	resolution, err := scanThreadResolution(r.pool.QueryRow(ctx, resolveThreadSQL, roomID, userID, threadID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ThreadResolution{}, ErrMetadataNotFound
@@ -52,7 +52,7 @@ func (r *PGMetadataRepo) BindThread(ctx context.Context, binding ThreadBinding) 
 
 	var created bool
 
-	if err := r.pool.QueryRow(ctx, queryBindThread,
+	if err := r.pool.QueryRow(ctx, bindThreadSQL,
 		binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID,
 	).Scan(&created); err != nil {
 		return false, fmt.Errorf("bind session thread: %w", classifyThreadBindingError(err))
@@ -68,7 +68,7 @@ func (r *PGMetadataRepo) DeleteThreadBinding(ctx context.Context, binding Thread
 		return fmt.Errorf("validate session thread binding deletion: %w", err)
 	}
 
-	if _, err := r.pool.Exec(ctx, queryDeleteThreadBinding,
+	if _, err := r.pool.Exec(ctx, deleteThreadBindingSQL,
 		binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID,
 	); err != nil {
 		return fmt.Errorf("delete session thread binding: %w", err)

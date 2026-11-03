@@ -34,7 +34,7 @@ func (s *PostgresCursorStore) Load(ctx context.Context, scope Scope) (int64, boo
 	var cursor int64
 
 	err := s.db.QueryRow(ctx,
-		queryLoadCursor,
+		loadCursorSQL,
 		scope.RoomID,
 		scope.UserID,
 		scope.ThreadID,
@@ -51,7 +51,7 @@ func (s *PostgresCursorStore) Load(ctx context.Context, scope Scope) (int64, boo
 }
 
 func (s *PostgresCursorStore) Store(ctx context.Context, scope Scope, cursor int64) error {
-	if err := s.store(ctx, scope, cursor, queryStoreCursor, "upsert"); err != nil {
+	if err := s.store(ctx, scope, cursor, storeCursorSQL, "upsert"); err != nil {
 		return fmt.Errorf("store cursor: %w", err)
 	}
 
@@ -60,7 +60,7 @@ func (s *PostgresCursorStore) Store(ctx context.Context, scope Scope, cursor int
 
 // Rebase는 Iris 메시지 시퀀스 회귀가 확인된 범위의 커서를 새 기준점으로 교체한다.
 func (s *PostgresCursorStore) Rebase(ctx context.Context, scope Scope, cursor int64) error {
-	if err := s.store(ctx, scope, cursor, queryRebaseCursor, "rebase"); err != nil {
+	if err := s.store(ctx, scope, cursor, rebaseCursorSQL, "rebase"); err != nil {
 		return fmt.Errorf("rebase cursor: %w", err)
 	}
 

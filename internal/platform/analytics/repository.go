@@ -2,23 +2,17 @@ package analytics
 
 import (
 	"context"
-	_ "embed"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
-
-//go:embed queries/record.sql
-var recordSQL string
-
-//go:embed queries/read.sql
-var readSQL string
 
 // Repository는 기존 봇 PostgreSQL pool을 빌리며 연결 수명은 호출자가 소유합니다.
 type Repository struct {
@@ -58,6 +52,13 @@ func (r *Repository) persist(ctx context.Context, observation Observation) {
 	}
 }
 
+// openAIPricesJSON은 바뀌지 않는 단가표를 첫 조회 때 한 번만 직렬화합니다.
+var openAIPricesJSON = sync.OnceValues(func() (string, error) {
+	prices, err := jsonv2.Marshal(openAIPrices)
+
+	return string(prices), err
+})
+
 // Read는 고정 기간의 수치만 반환하고 DB 장애·계약 위반을 빈 성공으로 바꾸지 않습니다.
 func (r *Repository) Read(ctx context.Context, window string) (Snapshot, error) {
 	if r == nil || r.pool == nil {
@@ -77,12 +78,12 @@ func (r *Repository) Read(ctx context.Context, window string) (Snapshot, error) 
 
 	var raw []byte
 
-	prices, err := jsonv2.Marshal(openAIPrices)
+	prices, err := openAIPricesJSON()
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("encode analytics prices: %w", err)
 	}
 
-	if err := r.pool.QueryRow(ctx, readSQL, from, now, int64(bucket.Seconds()), string(prices)).Scan(&raw); err != nil {
+	if err := r.pool.QueryRow(ctx, readSQL, from, now, int64(bucket.Seconds()), prices).Scan(&raw); err != nil {
 		return Snapshot{}, fmt.Errorf("read admin analytics: %w", err)
 	}
 

@@ -190,6 +190,8 @@ func TestSetActiveSessionWrongTypeKeepsPreviousPointer(t *testing.T) {
 	}
 }
 
+// unknownEvalClient는 스크립트가 실제로 실행된 호출(EVALSHA 또는 NOSCRIPT 뒤의 EVAL)의 응답만
+// 결과 불명으로 바꾼다. NOSCRIPT는 실행되지 않은 응답이라 그대로 돌려줘 valkey-go가 EVAL로 넘어가게 한다.
 type unknownEvalClient struct {
 	valkey.Client
 
@@ -197,15 +199,50 @@ type unknownEvalClient struct {
 }
 
 func (c *unknownEvalClient) Do(ctx context.Context, cmd valkey.Completed) valkey.ValkeyResult {
-	if cmd.Commands()[0] != "EVAL" {
+	if name := cmd.Commands()[0]; name != "EVALSHA" && name != "EVAL" {
 		return c.Client.Do(ctx, cmd)
+	}
+
+	resp := c.Client.Do(ctx, cmd)
+	if valkeyErr, ok := valkey.IsValkeyErr(resp.Error()); ok && valkeyErr.IsNoScript() {
+		return resp
 	}
 
 	c.calls++
 
-	_ = c.Client.Do(ctx, cmd)
-
 	return valkey.NewErrorResult(context.DeadlineExceeded)
+}
+
+// scriptCommandRecorder는 스크립트 명령 이름을 순서대로 기록한다.
+type scriptCommandRecorder struct {
+	valkey.Client
+
+	commands []string
+}
+
+func (c *scriptCommandRecorder) Do(ctx context.Context, cmd valkey.Completed) valkey.ValkeyResult {
+	if name := cmd.Commands()[0]; name == "EVALSHA" || name == "EVAL" {
+		c.commands = append(c.commands, name)
+	}
+
+	return c.Client.Do(ctx, cmd)
+}
+
+func TestSetActiveSessionReusesServerScriptCache(t *testing.T) {
+	_, _, client := newTestCatalog(t)
+	recorder := &scriptCommandRecorder{Client: client}
+	catalog := NewValkeySessionCatalog(recorder, time.Minute)
+
+	for range 2 {
+		if err := catalog.SetActiveSession(t.Context(), "room", "user", mustNewSessionID(t)); err != nil {
+			t.Fatalf("SetActiveSession() error = %v", err)
+		}
+	}
+
+	// 첫 호출은 서버에 스크립트가 없어 EVALSHA가 NOSCRIPT로 끝나고 EVAL로 등록한다. 두 번째 호출은 EVALSHA만 보낸다.
+	if want := []string{"EVALSHA", "EVAL", "EVALSHA"}; !slices.Equal(recorder.commands, want) {
+		t.Fatalf("script commands = %v, want %v", recorder.commands, want)
+	}
 }
 
 func TestSetActiveSessionKeepsUnknownCommandOutcome(t *testing.T) {

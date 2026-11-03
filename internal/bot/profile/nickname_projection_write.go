@@ -63,7 +63,7 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 func (s *PostgresNicknameProjectionStore) lockProjectionSyncState(ctx context.Context, tx pgx.Tx, roomID string) (int64, error) {
 	var asOf int64
 
-	if err := tx.QueryRow(ctx, queryLockProjectionSyncState, roomID).Scan(&asOf); err != nil {
+	if err := tx.QueryRow(ctx, lockProjectionSyncStateSQL, roomID).Scan(&asOf); err != nil {
 		return 0, fmt.Errorf("lock projection sync state: %w", err)
 	}
 
@@ -72,14 +72,14 @@ func (s *PostgresNicknameProjectionStore) lockProjectionSyncState(ctx context.Co
 
 func (s *PostgresNicknameProjectionStore) clearProjectionScope(ctx context.Context, tx pgx.Tx, roomID, query string, matches []NicknameLookupResult) error {
 	if target := strings.TrimSpace(query); target != "" {
-		if _, err := tx.Exec(ctx, queryClearProjectionQueryScope, roomID, target); err != nil {
+		if _, err := tx.Exec(ctx, clearProjectionQueryScopeSQL, roomID, target); err != nil {
 			return fmt.Errorf("clear projection query scope: %w", err)
 		}
 	}
 
 	userIDs := projectionMatchUserIDs(matches)
 	if len(userIDs) > 0 {
-		if _, err := tx.Exec(ctx, queryClearProjectionUserScope, roomID, userIDs); err != nil {
+		if _, err := tx.Exec(ctx, clearProjectionUserScopeSQL, roomID, userIDs); err != nil {
 			return fmt.Errorf("clear projection user scope: %w", err)
 		}
 	}
@@ -98,7 +98,7 @@ func (s *PostgresNicknameProjectionStore) rewriteProjectionEvents(ctx context.Co
 	}
 
 	if _, err := tx.Exec(ctx,
-		queryInsertProjectionEvents,
+		insertProjectionEventsSQL,
 		rows.roomIDs, rows.sourceLogIDs, rows.userIDs, rows.previousNames, rows.currentNames, rows.createdAtMS,
 	); err != nil {
 		return fmt.Errorf("insert projection events: %w", err)
@@ -201,7 +201,7 @@ func projectionMatchUserIDs(matches []NicknameLookupResult) []string {
 
 func (s *PostgresNicknameProjectionStore) upsertProjectionSyncState(ctx context.Context, tx pgx.Tx, roomID string, durableHeadSourceLogID int64) error {
 	if _, err := tx.Exec(ctx,
-		queryUpsertProjectionSyncState,
+		upsertProjectionSyncStateSQL,
 		roomID,
 		durableHeadSourceLogID,
 		nicknameProjectionTTL.String(),
@@ -220,7 +220,7 @@ func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.C
 	}
 
 	if matchCount > 0 {
-		if _, err := tx.Exec(ctx, queryDeleteNegativeQuery, roomID, target); err != nil {
+		if _, err := tx.Exec(ctx, deleteNegativeQuerySQL, roomID, target); err != nil {
 			return fmt.Errorf("clear negative query marker: %w", err)
 		}
 
@@ -231,7 +231,7 @@ func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.C
 		return nil
 	}
 
-	if _, err := tx.Exec(ctx, queryUpsertNegativeQuery, roomID, target, observedHead, nicknameProjectionTTL.String()); err != nil {
+	if _, err := tx.Exec(ctx, upsertNegativeQuerySQL, roomID, target, observedHead, nicknameProjectionTTL.String()); err != nil {
 		return fmt.Errorf("write negative query marker: %w", err)
 	}
 
@@ -243,11 +243,11 @@ func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.C
 }
 
 func (s *PostgresNicknameProjectionStore) boundNegativeQueries(ctx context.Context, tx pgx.Tx, roomID string) error {
-	if _, err := tx.Exec(ctx, queryPurgeExpiredNegative, roomID); err != nil {
+	if _, err := tx.Exec(ctx, purgeExpiredNegativeQueriesSQL, roomID); err != nil {
 		return fmt.Errorf("purge expired negative markers: %w", err)
 	}
 
-	if _, err := tx.Exec(ctx, queryCapNegativeQueries, roomID, nicknameNegativeQueryRoomCap); err != nil {
+	if _, err := tx.Exec(ctx, capNegativeQueriesSQL, roomID, nicknameNegativeQueryRoomCap); err != nil {
 		return fmt.Errorf("cap negative markers per room: %w", err)
 	}
 
@@ -271,11 +271,11 @@ func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomI
 
 	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
-	if _, err = tx.Exec(ctx, queryAdvanceProjectionHead, roomID, sourceLogID); err != nil {
+	if _, err = tx.Exec(ctx, advanceProjectionHeadSQL, roomID, sourceLogID); err != nil {
 		return fmt.Errorf("advance projection head: %w", err)
 	}
 
-	if _, err = tx.Exec(ctx, queryDeleteNegativeQueriesByRoom, roomID); err != nil {
+	if _, err = tx.Exec(ctx, deleteNegativeQueriesByRoomSQL, roomID); err != nil {
 		return fmt.Errorf("clear projection negatives on advance: %w", err)
 	}
 

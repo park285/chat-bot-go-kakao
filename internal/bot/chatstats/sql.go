@@ -10,7 +10,7 @@ import (
 var queryFS embed.FS
 
 var (
-	queryLoadCursor   = sqlutil.MustQuery(queryFS, "queries/load_cursor.sql")
-	queryRebaseCursor = sqlutil.MustQuery(queryFS, "queries/rebase_cursor.sql")
-	queryStoreCursor  = sqlutil.MustQuery(queryFS, "queries/store_cursor.sql")
+	loadCursorSQL   = sqlutil.MustQuery(queryFS, "queries/load_cursor.sql")
+	rebaseCursorSQL = sqlutil.MustQuery(queryFS, "queries/rebase_cursor.sql")
+	storeCursorSQL  = sqlutil.MustQuery(queryFS, "queries/store_cursor.sql")
 )

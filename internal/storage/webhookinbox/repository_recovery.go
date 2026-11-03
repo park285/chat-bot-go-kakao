@@ -106,7 +106,7 @@ func (r *Repository) classifyLockedInbox(
 		blocked = []string{}
 	}
 
-	rows, err := tx.Query(ctx, queryClassifyLockedInbox, r.coreOptions.Scope, ids, stale, maxAttempts, drawIDs, drawStates, blocked)
+	rows, err := tx.Query(ctx, classifyLockedInboxSQL, r.coreOptions.Scope, ids, stale, maxAttempts, drawIDs, drawStates, blocked)
 	if err != nil {
 		return nil, fmt.Errorf("classify locked inbox: %w", err)
 	}

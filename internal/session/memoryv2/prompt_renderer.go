@@ -1,36 +1,35 @@
 package memoryv2
 
 import (
-	"embed"
+	_ "embed"
 	"fmt"
 	"strings"
 )
 
-//go:embed prompts/session_memory_patch_*.txt
-var embeddedPatchPrompts embed.FS
+// 불변 prompt는 컴파일 때 문자열로 넣어 patch 생성마다 embed.FS를 다시 읽고 복사하지 않는다.
+//
+//go:embed prompts/session_memory_patch_system.txt
+var patchSystemPrompt string
+
+//go:embed prompts/session_memory_patch_developer.txt
+var patchDeveloperPrompt string
+
+//go:embed prompts/session_memory_patch_user.txt
+var patchUserPrompt string
 
 type EmbeddedPromptRenderer struct{}
 
 func (EmbeddedPromptRenderer) Static(key string) (string, error) {
-	var path string
-
 	switch key {
 	case "session.memory_v2.patch.system":
-		path = "prompts/session_memory_patch_system.txt"
+		return patchSystemPrompt, nil
 	case "session.memory_v2.patch.developer":
-		path = "prompts/session_memory_patch_developer.txt"
+		return patchDeveloperPrompt, nil
 	case "session.memory_v2.patch.user":
-		path = "prompts/session_memory_patch_user.txt"
+		return patchUserPrompt, nil
 	default:
 		return "", fmt.Errorf("unsupported embedded prompt key %q", key)
 	}
-
-	raw, err := embeddedPatchPrompts.ReadFile(path)
-	if err != nil {
-		return "", fmt.Errorf("read embedded prompt %q: %w", key, err)
-	}
-
-	return string(raw), nil
 }
 
 func (renderer EmbeddedPromptRenderer) Render(key string, data map[string]string) (string, error) {

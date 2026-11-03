@@ -75,7 +75,7 @@ func (recorder *AdmissionRecorder) resolveReturnWindow(
 
 	expiredTag, expiredErr := tx.Exec(
 		ctx,
-		queryIgnoreExpired,
+		ignoreExpiredSQL,
 		input.roomID,
 		input.senderUserID,
 		expiredBefore,
@@ -91,7 +91,7 @@ func (recorder *AdmissionRecorder) resolveReturnWindow(
 
 	recentTag, recentErr := tx.Exec(
 		ctx,
-		queryIgnoreRecent,
+		ignoreRecentSQL,
 		input.roomID,
 		input.senderUserID,
 		cutoff,
@@ -109,7 +109,7 @@ func (recorder *AdmissionRecorder) resolveReturnWindow(
 func hasActiveClaim(ctx context.Context, tx pgx.Tx, roomID, targetUserID string) (bool, error) {
 	var claimID string
 
-	err := tx.QueryRow(ctx, queryLoadActiveClaimID, roomID, targetUserID).Scan(&claimID)
+	err := tx.QueryRow(ctx, loadActiveClaimIDSQL, roomID, targetUserID).Scan(&claimID)
 	if err == nil {
 		return true, nil
 	}
@@ -127,7 +127,7 @@ func (recorder *AdmissionRecorder) selectDueItemIDs(
 	input normalizedAdmission,
 	cutoff time.Time,
 ) ([]int64, error) {
-	rows, err := tx.Query(ctx, querySelectDueItemIDs, input.roomID, input.senderUserID, cutoff, recorder.policy.claimLimit)
+	rows, err := tx.Query(ctx, selectDueItemIDsSQL, input.roomID, input.senderUserID, cutoff, recorder.policy.claimLimit)
 	if err != nil {
 		return nil, fmt.Errorf("query due item IDs: %w", err)
 	}
@@ -163,7 +163,7 @@ func createClaim(
 	// 행을 잠근 뒤 집계해 동시 정리 작업과 같은 claim 스냅샷을 유지한다.
 	var dueCount int
 
-	countErr := tx.QueryRow(ctx, queryCountDue, input.roomID, input.senderUserID, cutoff).Scan(&dueCount)
+	countErr := tx.QueryRow(ctx, countDueSQL, input.roomID, input.senderUserID, cutoff).Scan(&dueCount)
 	if countErr != nil {
 		return fmt.Errorf("count due items: %w", countErr)
 	}
@@ -172,7 +172,7 @@ func createClaim(
 
 	insertTag, insertErr := tx.Exec(
 		ctx,
-		queryInsertClaim,
+		insertClaimSQL,
 		claimID,
 		input.roomID,
 		input.senderUserID,
@@ -190,7 +190,7 @@ func createClaim(
 		return errClaimAlreadyRecorded
 	}
 
-	claimedTag, claimErr := tx.Exec(ctx, queryClaimItems, claimID, itemIDs, returnedAt)
+	claimedTag, claimErr := tx.Exec(ctx, claimItemsSQL, claimID, itemIDs, returnedAt)
 	if claimErr != nil {
 		return fmt.Errorf("claim items: %w", claimErr)
 	}

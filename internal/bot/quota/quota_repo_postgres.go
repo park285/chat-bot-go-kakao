@@ -21,7 +21,7 @@ func NewPostgresRepo(db *pgxpool.Pool) *PostgresRepo {
 func (r *PostgresRepo) GetUsage(ctx context.Context, userID string, date time.Time) (int, error) {
 	var count int
 
-	err := r.db.QueryRow(ctx, queryGetUsage, userID, date).Scan(&count)
+	err := r.db.QueryRow(ctx, getUsageSQL, userID, date).Scan(&count)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}
@@ -34,7 +34,7 @@ func (r *PostgresRepo) GetUsage(ctx context.Context, userID string, date time.Ti
 }
 
 func (r *PostgresRepo) Release(ctx context.Context, userID string, date time.Time) error {
-	if _, err := r.db.Exec(ctx, queryReleaseUsage, userID, date); err != nil {
+	if _, err := r.db.Exec(ctx, releaseUsageSQL, userID, date); err != nil {
 		return fmt.Errorf("release image quota: %w", err)
 	}
 
@@ -44,7 +44,7 @@ func (r *PostgresRepo) Release(ctx context.Context, userID string, date time.Tim
 func (r *PostgresRepo) Reserve(ctx context.Context, userID string, date time.Time, limit int) (ReserveResult, error) {
 	var result ReserveResult
 
-	if err := r.db.QueryRow(ctx, queryReserveUsage, userID, date, limit).Scan(&result.Allowed, &result.Used); err != nil {
+	if err := r.db.QueryRow(ctx, reserveUsageSQL, userID, date, limit).Scan(&result.Allowed, &result.Used); err != nil {
 		return ReserveResult{}, fmt.Errorf("reserve image quota: %w", err)
 	}
 

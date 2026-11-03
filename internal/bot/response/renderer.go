@@ -265,15 +265,18 @@ func renderSourcesSection(title string, sources []Source) string {
 	return header + ": " + strings.Join(labels, " · ")
 }
 
+// 출처마다 새로 만들면 256칸 치환 표를 매번 할당하므로 한 번만 만든다. Replacer는 동시 사용에 안전하다.
+var markdownLinkTextEscaper = strings.NewReplacer(
+	`\`, `\\`,
+	`[`, `\[`,
+	`]`, `\]`,
+	`|`, `\|`,
+)
+
 func markdownLinkText(value string) string {
 	value = strings.Join(strings.Fields(value), " ")
 
-	return strings.NewReplacer(
-		`\`, `\\`,
-		`[`, `\[`,
-		`]`, `\]`,
-		`|`, `\|`,
-	).Replace(value)
+	return markdownLinkTextEscaper.Replace(value)
 }
 
 func localeCandidates(locale, fallback string) []string {

@@ -22,7 +22,7 @@ func (repository *PostgresRepository) Prune(ctx context.Context, before time.Tim
 	result := PruneResult{}
 
 	expired, err := drainPruneBatches(ctx, batchSize, func() (int64, error) {
-		tag, execErr := repository.pool.Exec(ctx, queryExpirePending, before, batchSize, now)
+		tag, execErr := repository.pool.Exec(ctx, expirePendingSQL, before, batchSize, now)
 		if execErr != nil {
 			return 0, fmt.Errorf("expire pending mention inbox items: %w", execErr)
 		}
@@ -37,7 +37,7 @@ func (repository *PostgresRepository) Prune(ctx context.Context, before time.Tim
 	}
 
 	deletedItems, err := drainPruneBatches(ctx, batchSize, func() (int64, error) {
-		tag, execErr := repository.pool.Exec(ctx, queryDeleteTerminalItems, before, batchSize)
+		tag, execErr := repository.pool.Exec(ctx, deleteTerminalItemsSQL, before, batchSize)
 		if execErr != nil {
 			return 0, fmt.Errorf("delete terminal mention inbox items: %w", execErr)
 		}
@@ -52,7 +52,7 @@ func (repository *PostgresRepository) Prune(ctx context.Context, before time.Tim
 	}
 
 	deletedClaims, err := drainPruneBatches(ctx, batchSize, func() (int64, error) {
-		tag, execErr := repository.pool.Exec(ctx, queryDeleteDeliveredClaims, before, batchSize)
+		tag, execErr := repository.pool.Exec(ctx, deleteDeliveredClaimsSQL, before, batchSize)
 		if execErr != nil {
 			return 0, fmt.Errorf("delete delivered mention digest claims: %w", execErr)
 		}
@@ -116,7 +116,7 @@ func (repository *PostgresRepository) CountPending(ctx context.Context) (int, er
 
 	var count int
 
-	if err := repository.pool.QueryRow(ctx, queryCountPending).Scan(&count); err != nil {
+	if err := repository.pool.QueryRow(ctx, countPendingSQL).Scan(&count); err != nil {
 		return 0, fmt.Errorf("count pending mention inbox items: %w", err)
 	}
 

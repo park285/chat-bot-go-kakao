@@ -90,7 +90,7 @@ func TestPruneTargetsCoverEveryRetentionTable(t *testing.T) {
 		queries[target.query] = struct{}{}
 	}
 
-	for _, required := range []string{queryPruneRepliesBefore, queryPruneSessionTurnsBefore, queryPruneSessionDeletionsBefore, queryPruneBefore, queryPruneImageQuotaBefore} {
+	for _, required := range []string{pruneRepliesBeforeSQL, pruneSessionTurnApplicationsBeforeSQL, pruneSessionDeletionsBeforeSQL, pruneBeforeSQL, pruneImageQuotaBeforeSQL} {
 		if _, ok := queries[required]; !ok {
 			t.Fatal("a retention query dropped out of the prune rotation")
 		}

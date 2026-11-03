@@ -18,7 +18,7 @@ func ExpireDraws(ctx context.Context, tx pgx.Tx, messageIDs []string) (int64, er
 
 	var expired int64
 
-	if err := tx.QueryRow(ctx, queryExpireDraws, messageIDs).Scan(&expired); err != nil {
+	if err := tx.QueryRow(ctx, expireDrawsSQL, messageIDs).Scan(&expired); err != nil {
 		return 0, fmt.Errorf("expire draws: %w", err)
 	}
 
@@ -27,7 +27,7 @@ func ExpireDraws(ctx context.Context, tx pgx.Tx, messageIDs []string) (int64, er
 
 // ExpireDueDraws는 lease가 지난 미종결 draw를 최대 limit개 잠가 정본 전이로 종결한다.
 func ExpireDueDraws(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
-	rows, err := tx.Query(ctx, queryLockDueDraws, limit)
+	rows, err := tx.Query(ctx, lockDueDrawsSQL, limit)
 	if err != nil {
 		return 0, fmt.Errorf("lock expired draws: %w", err)
 	}
@@ -47,7 +47,7 @@ type InboxDrawReconciler struct{}
 // ReconcileInboxDraws는 잠근 inbox 행의 draw를 잠그고 lease가 지난 draw를 종결한다. 반환값 states는 회수에 쓸
 // draw의 전이 전 상태, blocked는 다른 transaction이 잡았거나 lease가 살아 있어 이번 회수에서 뺄 message_id다.
 func (InboxDrawReconciler) ReconcileInboxDraws(ctx context.Context, tx pgx.Tx, messageIDs []string) (map[string]string, []string, error) {
-	rows, err := tx.Query(ctx, queryLockInboxDraws, messageIDs)
+	rows, err := tx.Query(ctx, lockInboxDrawsSQL, messageIDs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("lock inbox draws: %w", err)
 	}

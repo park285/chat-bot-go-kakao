@@ -21,7 +21,7 @@ func (r *Repository) CheckSessionReplyAllowed(ctx context.Context, sessionID str
 
 	var deletionState string
 
-	err := r.db.QueryRow(ctx, queryLoadSessionDeletionState, sessionID).Scan(&deletionState)
+	err := r.db.QueryRow(ctx, loadSessionDeletionStateSQL, sessionID).Scan(&deletionState)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("read question reply session deletion: %w", err)
 	}
@@ -41,13 +41,13 @@ func guardSessionReplyStage(ctx context.Context, tx pgx.Tx, sessionID string) er
 		return nil
 	}
 
-	if _, err := tx.Exec(ctx, queryLockSession, sessionID); err != nil {
+	if _, err := tx.Exec(ctx, lockSessionSQL, sessionID); err != nil {
 		return fmt.Errorf("lock staged question reply session: %w", err)
 	}
 
 	var deletionState string
 
-	err := tx.QueryRow(ctx, queryLoadSessionDeletionState, sessionID).Scan(&deletionState)
+	err := tx.QueryRow(ctx, loadSessionDeletionStateSQL, sessionID).Scan(&deletionState)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("read staged question reply session deletion: %w", err)
 	}

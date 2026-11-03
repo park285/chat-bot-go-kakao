@@ -55,12 +55,13 @@ func TestValidateAdminOwnership(t *testing.T) {
 	})
 }
 
+var uniqueDatabaseNamePattern = regexp.MustCompile(`^migration_test_case_[0-9a-f]{8}$`)
+
 func TestUniqueDatabaseName(t *testing.T) {
 	first := UniqueDatabaseName(t, "Migration Test/Case")
 	second := UniqueDatabaseName(t, "Migration Test/Case")
 
-	pattern := regexp.MustCompile(`^migration_test_case_[0-9a-f]{8}$`)
-	if !pattern.MatchString(first) || !pattern.MatchString(second) {
+	if !uniqueDatabaseNamePattern.MatchString(first) || !uniqueDatabaseNamePattern.MatchString(second) {
 		t.Fatalf("UniqueDatabaseName() = %q, %q, want sanitized prefix and random suffix", first, second)
 	}
 
