@@ -9,6 +9,7 @@
 
 - **반복 경로의 불변 값 재생성 제거:** markdown 링크 escape Replacer, memoryv2 prompt, 이미지 grounding schema를 호출마다 만들지 않고 한 번만 만듭니다. 고정 SQL은 소유 패키지 `sql.go`에서 `sqlutil.MustQuery`로 한 번 읽습니다(analytics 포함). `privacylog.Ref` 해시를 쓰는 Debug attr은 Debug가 켜졌을 때만 계산합니다. 로그 출력 바이트·key·레벨과 SQL 본문은 같습니다. memoryv2 prompt 파일이 없으면 이제 실행 중 오류가 아니라 컴파일 오류가 납니다.
 - **Valkey Lua 스크립트 캐시 사용:** 활성 세션 공개와 관측 이미지 저장 스크립트를 매번 본문째 `EVAL`로 보내지 않고 `EVALSHA`를 먼저 보냅니다. 서버에 스크립트가 없을 때(`NOSCRIPT`)만 본문 `EVAL`로 다시 보내며, 결과를 알 수 없는 오류는 재전송하지 않습니다. 배포 전에 chatbotgo Valkey 계정 ACL에 `evalsha`가 있어야 합니다. 없으면 두 경로가 `NOPERM`으로 실패합니다.
+- **의존성:** shared-go v2.19.0(kakaoformat 렌더 할당 축소, 공통 runtime 지표에 `process_cpu_seconds_total` 추가)·iris-client-go v4.0.1(media chunk 응답 해석 할당 축소)로 올렸습니다. 공개 동작은 바뀌지 않고, `/metrics`에 process CPU counter가 하나 늘어납니다.
 
 ## v9.1.0 - 2026-11-02
 
