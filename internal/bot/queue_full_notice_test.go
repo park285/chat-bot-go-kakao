@@ -2,6 +2,7 @@ package bot
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"strings"
@@ -87,8 +88,8 @@ func TestQueueFullNoticeGateFailsOpenOnValkeyError(t *testing.T) {
 	mini.SetError("valkey unavailable")
 
 	token, ok := gate.allow(t.Context(), testRoomA, "bot.errors.queue_full")
-	if !ok || token != "" {
-		t.Fatalf("allow during Valkey error = %q, %v; want empty token and true", token, ok)
+	if !ok || token == "" {
+		t.Fatalf("allow during Valkey error = %q, %v; want release token and true", token, ok)
 	}
 
 	if !strings.Contains(logs.String(), "queue_full_notice_gate_failed") {
@@ -207,5 +208,54 @@ func TestHandleAskCommandQueueFullNoticeRetriesAfterSendFailure(t *testing.T) {
 
 	if replier.calls != 2 {
 		t.Fatalf("calls = %d, want notice retried after send failure", replier.calls)
+	}
+}
+
+// appliedThenLostStore는 창을 서버에 연 뒤 응답을 잃은 Reserve(결과 불명)를 흉내 낸다.
+type appliedThenLostStore struct {
+	mu     sync.Mutex
+	owners map[string]string
+}
+
+func (s *appliedThenLostStore) Reserve(_ context.Context, key, token string, _ time.Duration) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, held := s.owners[key]; held {
+		return false, nil
+	}
+
+	s.owners[key] = token
+
+	return false, errors.New("reply lost after apply")
+}
+
+func (s *appliedThenLostStore) Release(_ context.Context, key, token string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.owners[key] == token {
+		delete(s.owners, key)
+	}
+
+	return nil
+}
+
+func TestQueueFullNoticeGateReleasesWindowOpenedByUnknownReserve(t *testing.T) {
+	t.Parallel()
+
+	store := &appliedThenLostStore{owners: map[string]string{}}
+	gate := newQueueFullNoticeGate(store, nil)
+
+	token, ok := gate.allow(t.Context(), testRoomA, "bot.errors.queue_full")
+	if !ok {
+		t.Fatal("allow during unknown Reserve = false; want fail-open true")
+	}
+
+	// 안내 전송이 실패하면 결과 불명 Reserve가 열었을 수 있는 자기 창을 닫아야 다음 재시도가 다시 알린다.
+	gate.release(t.Context(), testRoomA, "bot.errors.queue_full", token)
+
+	if owner, held := store.owners[queueFullNoticeKey(testRoomA, "bot.errors.queue_full")]; held {
+		t.Fatalf("window still held by %q after release; retry notice would be suppressed for the whole window", owner)
 	}
 }

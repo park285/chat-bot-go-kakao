@@ -34,6 +34,7 @@ func queueFullNoticeKey(roomID, messageKey string) string {
 
 // allow는 창을 처음 연 호출에만 true와 해제용 token을 돌려준다. Valkey 오류는 안내를 보내는 쪽(fail-open)으로
 // 처리하고 경고 로그로 드러낸다. 장애 중 durable 재시도마다 안내가 중복되는 편이 안내가 사라지는 것보다 낫다.
+// 오류여도 SET NX가 서버에 적용됐을 수 있으므로 token을 함께 돌려줘, 전송 실패 시 release가 그 창을 닫게 한다.
 func (g *queueFullNoticeGate) allow(ctx context.Context, roomID, messageKey string) (string, bool) {
 	token := rand.Text()
 
@@ -41,7 +42,7 @@ func (g *queueFullNoticeGate) allow(ctx context.Context, roomID, messageKey stri
 	if err != nil {
 		g.warn("queue_full_notice_gate_failed", roomID, messageKey, err)
 
-		return "", true
+		return token, true
 	}
 
 	if !reserved {
