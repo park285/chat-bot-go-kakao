@@ -43,6 +43,21 @@ func TestParserDepthLimitPreservesOriginal(t *testing.T) {
 	}
 }
 
+// \not 피연산자도 한 단계 깊이를 쓴다. 그래야 \not 반복이 깊이 한도 없이 재귀하지 않는다.
+func TestNegatedOperandConsumesDepth(t *testing.T) {
+	t.Parallel()
+
+	shallow := mathParser{input: `\not=`}
+	if value, ok := shallow.atom(maxMathDepth - 1); !ok || strings.TrimSpace(value.text) != "≠" {
+		t.Fatalf("atom(maxMathDepth-1) = %q, %v; want ≠", value.text, ok)
+	}
+
+	atLimit := mathParser{input: `\not=`}
+	if value, ok := atLimit.atom(maxMathDepth); ok {
+		t.Fatalf("atom(maxMathDepth) = %q; want depth limit rejection", value.text)
+	}
+}
+
 func FuzzRenderLaTeX(f *testing.F) {
 	for _, input := range []string{
 		`$\frac12$`, `\left\{x\right\}`, `x^A`, `\begin{align}a&<b\end{align}`, `\unknown{x}`, `\text{a_b}`,

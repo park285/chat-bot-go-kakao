@@ -120,7 +120,13 @@ func (s *Service) handleIncomingCommand(ctx context.Context, msg *types.Incoming
 	meta.QuestionProgressEligible = parsed.Accepted && parsed.Kind == parse.CommandAsk
 
 	referencedContext := parseReferencedReplyContext(msg)
-	applyReferencedReplyContext(&parsed, referencedContext)
+	ownPrompt := parsed.Prompt
+
+	// 사용자가 직접 고른 답장 원문은 질문의 일부로 보고 귀속한다. 스레드 원문은 봇이 자동으로 붙이므로 따로 표시한다.
+	if applyReferencedReplyContext(&parsed, referencedContext) && referencedContext.ThreadReference {
+		meta.ThreadQuotePrompt = true
+		meta.OwnQuestionPrompt = ownPrompt
+	}
 
 	if (memberidentity.Controller{Deps: memberIdentityDepsVal(s)}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(meta)) {
 		return

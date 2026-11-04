@@ -68,7 +68,8 @@ func (p *mathParser) ignoredGroup(name string) (mathValue, bool) {
 func (p *mathParser) negated(depth int) (mathValue, bool) {
 	p.skipSpaces()
 
-	value, ok := p.atom(depth)
+	// 피연산자도 한 단계 깊이를 쓴다. 같은 depth로 넘기면 \not 반복이 maxMathDepth 검사를 우회한다.
+	value, ok := p.atom(depth + 1)
 	if !ok {
 		return mathValue{}, false
 	}
