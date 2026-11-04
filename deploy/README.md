@@ -1,67 +1,30 @@
 # Deploy Assets
 
-## Docker
+## Image
 
-- `docker/Dockerfile`: checksum-verified production target `bot` and explicit sibling-source development target `bot-workspace`. Production Compose always selects `bot`; `bot-workspace` requires manually supplied `shared_go_workspace` and `iris_client_go_workspace` contexts.
+- `docker/Dockerfile`: checksum-verified production target `bot` and explicit sibling-source development target `bot-workspace`. The redeploy helper always builds `bot` with `podman build --platform <target host platform> --target bot`; `bot-workspace` requires manually supplied `shared_go_workspace` and `iris_client_go_workspace` contexts.
 
-## Compose
+## Quadlet
 
-- `compose/infra.yml`: shared infrastructure only (`valkey`, `postgres`).
-- `compose/chatbotgo.yml`: production ChatBotGo lane (`bot-chatbotgo`) that joins the infra network.
+- `quadlet/chat-bot-go-kakao/`: rootful Podman Quadlet units installed to `/etc/containers/systemd/chat-bot-go-kakao/` by `scripts/chatbotgo-redeploy.sh` only. `chatbotgo-postgres` and `chatbotgo-bot` start at boot; the preflight and migration one-shots have no `[Install]` and run only from the helper.
+- `chatbotgo-runtime.conf` and `chatbotgo-migrator.conf` are shared drop-ins (symlinked per unit, dereferenced on install) so that preflights run with exactly the bot or migrator configuration.
+- `postgres/`: `pg_hba.conf`, the unauthenticated liveness script used by `HealthCmd`/`HealthStartupCmd`, and the runtime-role check the redeploy helper runs with `podman exec` after role reconciliation, mounted read-only into `chatbotgo-postgres`. `chatbotgo-postgres` and `chatbotgo-bot` use `HealthOnFailure=stop`, so an unhealthy container gets its stop signal and `StopTimeout` before `Restart=always` starts it again.
+- The bot joins only `chatbotgo.network` (`chat-bot-go-kakao_default`, `172.24.0.0/16`, interface `pm-cbgk`). OTLP traces go over the tailnet to the kapu Jaeger receiver, so the bot does not join hololive-bot's `observability-traces.network`.
+- Every read-only unit sets `ReadOnlyTmpfs=false`; the only writable paths are the explicit `Tmpfs=` mounts (`noexec,nosuid,nodev`) and bind mounts.
 
-Valkey 기본 이미지는 Hololive 공통 recipe의 `iris-stack-valkey:9.1.3-zlib1.3.2-r2`입니다.
-9.1.3의 보안 수정·musl·zlib·CA 고정값에 최초 seed 보존, TLS health/AOF 관측 wrapper를 더합니다.
-이미지 recipe 준비와 운영 전환은 별개입니다. 기존 r1 standalone을 단순 재생성하면 메모리의 세션 원본이
-사라지므로 먼저 writer 정지와 승인된 임시 복제본 보존 절차를 수행해야 합니다.
-Valkey 변경만으로 PostgreSQL image·설정·미적용 migration을 함께 활성화하지 않습니다.
+## Valkey
 
-### 영속 TLS에서 독립 Sentinel HA로 전환
+ChatBotGo는 자체 Valkey 컨테이너를 띄우지 않습니다. host의 Valkey HA(`iris-stack/deploy/valkey-ha`)가 소유한 `chatbotgo` 그룹을 Sentinel로만 찾습니다. 앱 env는 `VALKEY_URL`을 비우고 master `chatbotgo`, discovery 계정 `chatbotgo-discovery`, 세 endpoint `100.100.1.3:26379,100.100.1.8:26379,100.86.97.95:26379`, `VALKEY_USERNAME=chatbotgo`, `VALKEY_PASSWORD_FILE=/run/chatbotgo/secrets/valkey-app-password`, `VALKEY_SENTINEL_PASSWORD_FILE=/run/chatbotgo/secrets/valkey-discovery-password`, `VALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem`을 지정합니다. 재배포 helper는 직접 `VALKEY_URL`이나 목록 밖 endpoint를 변경 전에 거부합니다. 데이터 전환·failover·롤백은 Valkey HA 소유 절차를 따릅니다. async 복제, AOF everysec, replica 수/lag gate는 acknowledged-write 무손실·외부 fencing을 보장하지 않습니다.
 
-- 물리 `chat-bot-go-kakao` project의 `valkey` 서비스는 `valkey-data:/data`를 계속 소유합니다.
-  `/etc/stack-secrets/valkey/chatbotgo`와 `valkey/certs`를 읽기 전용으로 mount하고,
-  UID:GID `999:1000`, TLS-only `${TAILSCALE_BIND_IP}:16380`, AOF everysec를 사용합니다.
-  재시작은 기존 `/data/valkey.conf`를 보존합니다. failover 뒤에도 물리 슬롯이나 volume을 옮기지 않습니다.
-- 앱 직접 단계는 `VALKEY_URL=rediss://100.86.97.95:16380`, `VALKEY_USERNAME=chatbotgo`,
-  `VALKEY_PASSWORD_FILE=/run/chatbotgo/secrets/valkey-app-password`,
-  `VALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem`을 사용합니다.
-  Sentinel 단계에는 URL을 비우고 master `chatbotgo`, discovery 계정 `chatbotgo-discovery`,
-  세 endpoint `100.100.1.3:26379,100.100.1.8:26379,100.86.97.95:26379`와
-  `/run/chatbotgo/secrets/valkey-discovery-password`를 지정합니다. 암호를 migrator 공유 mount로 옮기지 않습니다.
-- 기존 plaintext standalone→임시 donor는 같은 호스트의 기존 container network 경로로 복제합니다.
-  원본 loopback 포트를 새로 외부에 공개하지 않습니다. donor→신규 영속 노드는 별도의 비충돌 TLS listener,
-  CA/SAN과 그룹 replication 계정을 사용합니다. 두 구간의 transport·upstream 인증은 별도 계약이며,
-  원본 writer 정지 뒤 동일 lineage/offset·expiry metadata를 확인하고 신규 AOF 노드로 동기화·승격합니다.
-  임시 upstream 설정은 영구 그룹 인증으로 복구하고 `CONFIG REWRITE`합니다.
-- `iris-stack/deploy/valkey-ha/compose.yml`은 나머지 두 data 슬롯과 Sentinel을 소유합니다.
-  `prepare-valkey-ha.py --stage standalone`은 Sentinel profile을 켜지 않습니다.
-  두 그룹의 primary·복제본 초기 동기화를 수용한 뒤 seed 정본과 native runtime에
-  `min-replicas-to-write=1`, `min-replicas-max-lag=5`를 적용하고 `CONFIG REWRITE`합니다.
-  이어 각 host의 `COMPOSE_PROFILES`에 `sentinel`을 추가하고 세 Sentinel/quorum 2를 확인한 뒤 앱을 전환합니다.
-  생성기는 최초 전용이므로 `--stage ha` 재실행으로 기존 자격증명을 덮어쓰지 않습니다.
-- `iris-valkey-ha.service`는 tailnet 주소 readiness만 확인합니다. PING/Compose `--wait`는 데이터 동기화 증거가 아닙니다.
-  최초 활성화·enable은 양 그룹 데이터 수용 뒤에 수행합니다. 기존 PostgreSQL 포함 infra unit과
-  kapu의 독립 보조 standalone은 유지합니다.
-- canonical redeploy helper는 bot 정지 외에 infra 기동·DB role 정합·migration도 수행합니다.
-  donor 전환 전에는 실행하지 않습니다. 실행 중 앱 revision과 대상의 차이를 검토하여 다른 작업의
-  migration·동작을 끼워 넣지 않고, clean/full revision·게시된 target·검증된 amd64 image 조건을 지킵니다.
-  `unknown` fixture image나 guard 우회는 운영 배포 경로가 아닙니다.
-  HA 데이터 전환 후에는 `./scripts/chatbotgo-redeploy.sh --no-build --app-only --timeout 120`으로 bot만 교체합니다.
-  이 모드는 기존 컨테이너의 full revision과 후보 사이에서 migration SQL·실행 코드가 같은지 확인하고,
-  기존 infra health·후보 provenance·DB TLS·worker profile/provider·배포 후 health 검증을 유지합니다.
-  PostgreSQL/Valkey 기동·role 정합·migration은 실행하지 않습니다. 알 수 없는 revision이나 schema 변경은
-  writer를 정지하기 전에 거절하며, 최초 설치·schema 전환을 대신하는 우회 모드가 아닙니다.
-- 롤백은 쓰기를 멈춘 뒤 현재 replication lineage·offset·AOF 상태를 기준으로 최신 데이터를 보존하는 경로입니다.
-  앱 재개 뒤 오래된 donor·빈 volume·이전 비영속 Compose로 되돌리지 않습니다.
-  async 복제, AOF everysec, replica 수/lag gate는 acknowledged-write 무손실·외부 fencing을 보장하지 않습니다.
-  AOF와 임시 전환 donor는 중단된 정기 백업의 재개가 아닙니다.
+`sudo ./scripts/chatbotgo-redeploy.sh --no-build --app-only`는 bot만 교체합니다. 기존 컨테이너의 full revision과 후보 사이에서 migration SQL·실행 코드가 같은지 확인하고, healthy PostgreSQL·후보 provenance·DB TLS·worker profile/provider·배포 후 health 검증을 유지합니다. PostgreSQL 기동·role 정합·migration은 실행하지 않습니다. PostgreSQL unit 원본이나 host 값이 실행 중 PostgreSQL의 설정 digest와 다르면 다음 PostgreSQL 재시작이 검증 없이 그 변경을 적용하므로 아무것도 바꾸기 전에 거절합니다. 알 수 없는 revision이나 schema 변경은 writer를 정지하기 전에 거절하며, 최초 설치·schema 전환을 대신하는 우회 모드가 아닙니다. 새 host에서 restore 전에 빈 DB만 준비할 때는 `--infra-only`로 PostgreSQL 기동·role 정합·PG18 계약 검사까지만 수행합니다.
 
-The production metrics listener binds inside the container and requires a bearer token of at least 32 bytes. By default, Compose reads it through `CHATBOTGO_METRICS_AUTH_TOKEN_FILE=/run/chatbotgo/certs/metrics-auth-token`; health and readiness endpoints remain on their existing listeners and do not use this token.
+The production metrics listener binds inside the container and requires a bearer token of at least 32 bytes. By default, the redeploy helper renders `CHATBOTGO_METRICS_AUTH_TOKEN_FILE=/run/chatbotgo/certs/metrics-auth-token` into the bot env; health and readiness endpoints remain on their existing listeners and do not use this token.
 
-`cmd/bot` requires `/run/chatbotgo/worker-profile/stack-worker-profile.json`. Compose binds only the dedicated host directory `/etc/stack-secrets/chatbotgo/worker-profile`, read-only with missing-source creation disabled. Atomic replacement of the file is visible through this directory mount; the running process still loads it only at startup. The redeploy script validates the exact candidate image/profile before stopping the bot. Credentials retain their separate certs/secrets/vertex mounts; the bot never receives the migrator directory or the whole secret root.
+`cmd/bot` requires `/run/chatbotgo/worker-profile/stack-worker-profile.json`. The runtime drop-in binds only the dedicated host directory `/etc/stack-secrets/chatbotgo/worker-profile`, read-only; podman refuses to create the container when the source is missing. Atomic replacement of the file is visible through this directory mount; the running process still loads it only at startup. The redeploy script validates the exact candidate image/profile before stopping the bot. Credentials retain their separate certs/secrets/vertex mounts; the bot never receives the migrator directory or the whole secret root.
 
 AI 설정은 [직접 API 일괄 전환](../README.md#직접-api-설정-일괄-전환) 계약을 따릅니다. `CLIPROXY_*`와 `CHAT_PROVIDER=cliproxy`를 새 바이너리와 함께 사용할 수 없으며 자동 변환·호환 경로는 없습니다. OpenAI 답변 또는 활성 draw에는 `OPENAI_API_KEY[_FILE]`, DeepSeek 답변에는 별도의 `DEEPSEEK_API_KEY[_FILE]`가 필요합니다. native-only·draw 비활성은 이 두 키를 요구하지 않습니다.
 
-재배포 preflight는 검증된 immutable 후보 이미지의 `/app/chat-bot --check-ai-providers`를 기존 bot 중지·인프라 변경 전에 실행합니다. 실제 Compose가 주석·변수 보간·환경변수 우선순위를 해석한 결과와 컨테이너의 secret mount를 `config.LoadBot()`으로 읽으며, canonical worker profile의 draw 활성 상태에 따라 필요한 공급자의 공식 HTTPS models endpoint만 인증 검사합니다. 호스트에서 Go 소스를 컴파일하거나 모듈을 내려받지 않으므로 `--no-build`는 이미지 내부 바이너리로 검증합니다. 기존 이미지 provenance 검사의 `go version -m`용 Go 도구는 계속 필요합니다.
+재배포 preflight는 검증된 immutable 후보 이미지의 `/app/chat-bot --check-ai-providers`를 기존 bot 중지·인프라 변경 전에 실행합니다. bot unit과 같은 순서의 env(`bot.env` → 이번 배포의 후보 `bot-interpolated.env.candidate` → 고정 `Environment=` 순으로 우선. bot의 `bot-interpolated.env`는 writer 정지 뒤 교체)와 컨테이너의 secret mount를 `config.LoadBot()`으로 읽으며, canonical worker profile의 draw 활성 상태에 따라 필요한 공급자의 공식 HTTPS models endpoint만 인증 검사합니다. 호스트에서 Go 소스를 컴파일하거나 모듈을 내려받지 않으므로 `--no-build`는 이미지 내부 바이너리로 검증합니다. 기존 이미지 provenance 검사의 `go version -m`용 Go 도구는 계속 필요합니다.
 
 공급자별 요청 제한은 전체 5초, 연결·TLS handshake 각각 2초이며 재시도나 redirect는 허용하지 않습니다. 인증 실패 시 응답 본문·키를 출력하지 않고 배포를 중단합니다. 이 검사는 생성·편집 모델의 가용성과 비용을 검증하지 않습니다. 운영 키·모델·환경변수 전환과 배포는 별도 승인 대상입니다.
 
@@ -84,24 +47,23 @@ AI 설정은 [직접 API 일괄 전환](../README.md#직접-api-설정-일괄-�
 Use repository scripts for operational restarts:
 
 ```bash
-./scripts/chatbotgo-redeploy.sh
+sudo ./scripts/chatbotgo-redeploy.sh
 ```
 
-For direct read-only/status or local Compose operations, use the canonical wrapper so non-secret topology
-and runtime identity are derived and validated consistently:
+For read-only status, use the unit and container names:
 
 ```bash
-./scripts/chatbotgo-compose.sh --infra ps
-./scripts/chatbotgo-compose.sh ps bot-chatbotgo
+systemctl status chatbotgo-postgres.service chatbotgo-bot.service
+sudo podman ps --filter name=chatbotgo
 ```
 
 ## Prepared database and cache policy (not deployed)
 
-These source changes do **not** authorize production migration, sync, recreation, HBA reload or policy activation. The normal redeploy command will activate the prepared infrastructure flags and run new migrations; do not run it against production until the prerequisites below are approved. Keep the previous image, Compose files and compatible profile as one rollback unit.
+These source changes do **not** authorize production migration, sync, recreation, HBA reload or policy activation. The normal redeploy command will activate the prepared infrastructure flags and run new migrations; do not run it against production until the prerequisites below are approved. Keep the previous image, Quadlet units and compatible profile as one rollback unit.
 
 ### Worker-profile path migration (W-17)
 
-Before using this Compose layout, the secrets owner must prepare the following approved move, not copy credentials into a new tree:
+Before using this unit layout, the secrets owner must prepare the following approved move, not copy credentials into a new tree:
 
 - Master: `/home/kapu/work/stack-secrets/hosts/kt032/chatbotgo/stack-worker-profile.json` → `chatbotgo/worker-profile/stack-worker-profile.json` under the same host master.
 - Host: `/etc/stack-secrets/chatbotgo/worker-profile/stack-worker-profile.json`; container: `/run/chatbotgo/worker-profile/stack-worker-profile.json`.
@@ -113,10 +75,10 @@ Before using this Compose layout, the secrets owner must prepare the following a
 
 - Redeploy invokes `/app/db-migrate --check-database-transport runtime` in the bot service and `--check-database-transport migration` in the migrator service, before stopping anything. Both image targets already contain this binary. This path reads only the selected database credential with existing inline/file conflict semantics, uses `pgxdb.ParseConfig`, and checks the actual TLS config and loaded CA. It does not connect, run migrations or load the bot profile. Parser/CA failures omit DSNs and paths. Existing shell endpoint checks still require a single direct `postgres:5432` URI and reject routing overrides; quoted env values and migrator-only secret-file handling are unchanged. No multi-host or keyword-DSN deployment policy expansion is implied by the shared parser accepting those forms.
 - Both credentials must explicitly select `sslmode=verify-full` and a readable, approved `sslrootcert` under the existing certs mount. Parsing rejects plaintext fallback, CA-less TLS and hostname-unverified TLS. Activation additionally needs real TLS authentication/SAN validation for `postgres` and any exporter network identity; config validation alone does not prove the server certificate or credentials work.
-- `compose/pg_hba.conf` retains local socket `postgres` administration/bootstrap and `iris_db_nightly`, allows TLS/SCRAM TCP for `chatbot_runtime`, `chatbot_migrator` and `postgres_exporter`, and rejects other TCP access including physical replication. The health probe retains loopback runtime access with explicit TLS and `chatbotgo-postgres-health` identity. Preserve an authorized admin socket recovery session during a later HBA cutover. Existing database ownership, runtime CREATE rejection and migrator SET ROLE rejection remain in `01-init-chatbot-roles.sh`; no credentials were merged.
+- `postgres/pg_hba.conf` retains local socket `postgres` administration/bootstrap and `iris_db_nightly`, allows TLS/SCRAM TCP for `chatbot_runtime`, `chatbot_migrator` and `postgres_exporter`, and rejects other TCP access including physical replication. The liveness probe is an unauthenticated loopback TLS `pg_isready`; runtime-role SCRAM authentication and `pg_stat_statements` are checked by the redeploy helper with the `chatbotgo-postgres-runtime-check` identity. Preserve an authorized admin socket recovery session during a later HBA cutover. Existing database ownership, runtime CREATE rejection and migrator SET ROLE rejection remain in `01-init-chatbot-roles.sh`; no credentials were merged.
 - Migration **0046_database_idle_transaction_timeout.sql** sets the dynamically quoted current database's `idle_in_transaction_session_timeout=5min` as owner. This is a backstop for **new sessions**; refresh pools after approved migration. Runtime statement timeout and migrator command/advisory/session budgets remain independent; no new global lock timeout is introduced.
 - Server command flags prepare TCP keepalive **60s/10s/6**. No `tcp_user_timeout`, WAL, logging or work_mem change is included. Recreation affects all clients and requires separate approval.
-- Compose provides `PGAPPNAME=chatbotgo-bot` and `chatbotgo-migrator`. DSN application-name overrides must not erase those identities; per-pool metadata/quota attribution belongs to the runtime pool configuration. Exporter/nightly identities remain with their existing external owners. `application_name` does not split pg_stat_statements query identities.
+- The Quadlet units provide `PGAPPNAME=chatbotgo-bot` and `chatbotgo-migrator`. DSN application-name overrides must not erase those identities; per-pool metadata/quota attribution belongs to the runtime pool configuration. Exporter/nightly identities remain with their existing external owners. `application_name` does not split pg_stat_statements query identities.
 
 ### Connection budget (D-08)
 

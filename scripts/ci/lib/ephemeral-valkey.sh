@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# miniredis에 없는 Valkey 명령(DELIFEQ, SET IFEQ)의 서버 의미를 검증하는 시험용 일회용 Valkey다.
+# miniredis에 없는 Valkey 명령(DELIFEQ, SET IFEQ)의 서버 의미를 검증하는 시험용 일회용 Valkey다(rootless podman).
 set -euo pipefail
 
 VALKEY_TEST_CONTAINER=""
 
 cleanup_ephemeral_valkey() {
   if [[ -n "${VALKEY_TEST_CONTAINER}" ]]; then
-    docker rm -f "${VALKEY_TEST_CONTAINER}" >/dev/null 2>&1 || true
+    podman rm -f "${VALKEY_TEST_CONTAINER}" >/dev/null 2>&1 || true
     VALKEY_TEST_CONTAINER=""
   fi
   unset TEST_VALKEY_ADDR
@@ -25,13 +25,14 @@ start_ephemeral_valkey() {
 
   VALKEY_TEST_CONTAINER="${container_prefix}-$$-${RANDOM}"
   echo "[pre-push] starting ephemeral valkey image=${image} container=${VALKEY_TEST_CONTAINER}"
-  docker run -d --rm --name "${VALKEY_TEST_CONTAINER}" \
+  podman run -d --rm --name "${VALKEY_TEST_CONTAINER}" \
+    --log-driver k8s-file \
     --label io.iris.observability.logs=exclude \
     -p 127.0.0.1::6379 \
     "${image}" >/dev/null
 
   local port_line port
-  port_line="$(docker port "${VALKEY_TEST_CONTAINER}" 6379/tcp 2>/dev/null | head -n1 || true)"
+  port_line="$(podman port "${VALKEY_TEST_CONTAINER}" 6379/tcp 2>/dev/null | head -n1 || true)"
   port="${port_line##*:}"
   if [[ ! "${port}" =~ ^[0-9]+$ ]]; then
     echo "[pre-push] failed to resolve mapped host port for ${VALKEY_TEST_CONTAINER}" >&2
@@ -39,11 +40,11 @@ start_ephemeral_valkey() {
   fi
 
   local deadline=$((SECONDS + ready_timeout))
-  until docker exec "${VALKEY_TEST_CONTAINER}" valkey-cli ping 2>/dev/null | grep -qx PONG \
+  until podman exec "${VALKEY_TEST_CONTAINER}" valkey-cli ping 2>/dev/null | grep -qx PONG \
     && bash -c 'exec 3<>"/dev/tcp/127.0.0.1/${1}"' _ "${port}" 2>/dev/null; do
     if (( SECONDS >= deadline )); then
       echo "[pre-push] valkey not ready after ${ready_timeout}s" >&2
-      docker logs --tail 30 "${VALKEY_TEST_CONTAINER}" >&2 2>&1 || true
+      podman logs --tail 30 "${VALKEY_TEST_CONTAINER}" >&2 2>&1 || true
       exit 1
     fi
     sleep 0.2

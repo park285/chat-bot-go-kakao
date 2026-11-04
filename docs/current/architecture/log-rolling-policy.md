@@ -11,7 +11,7 @@ hololive-bot의 로그 롤링 기준을 동일하게 반영한 ChatBotGo 로그 
 
 | 계층 | 메커니즘 | 기준값 | 오버라이드 |
 |---|---|---|---|
-| 1. 컨테이너 stdout | Docker `json-file` 드라이버 | `max-size: 5m`, `max-file: 3` (컨테이너당 상한 15MB) | compose 파일 수정 |
+| 1. 컨테이너 stdout | podman `journald` 드라이버(Quadlet `LogDriver=journald`) | host journald 보존 정책, unit `LogRateLimitIntervalSec=30s`·`LogRateLimitBurst=20000` | Quadlet unit 수정 |
 | 2. 앱 파일 로그 | `shared-go/pkg/logging` lumberjack — 일중 크기 안전판 | 활성 5MB 도달 시 회전, 백업 5개, 30일 보존, gzip 압축 | env: `LOG_MAX_SIZE_MB`(5) `LOG_MAX_BACKUPS`(5) `LOG_MAX_AGE_DAYS`(30) `LOG_COMPRESS`(true) |
 | 3. 일일 롤업 | systemd timer `chatbotgo-daily-log-rollup.timer` (00:05 KST, `Persistent=true`) | `logs/*.log` → `logs/archive/<service>-YYYY-MM-DD.log.tar.gz` 압축 후 활성 파일 truncate, 30일 경과 아카이브 삭제 | unit env: `LOG_ROLLUP_FILES`, `LOG_ARCHIVE_RETENTION_DAYS` |
 
@@ -29,8 +29,8 @@ hololive-bot의 로그 롤링 기준을 동일하게 반영한 ChatBotGo 로그 
   v0.2.0부터 기본값 json이 실제로 반영되므로 아카이브된 과거 로그와 신규 로그의 포맷이 다르다.
   허용 값은 `json`(기본)뿐이며 `text`를 포함한 그 외 값은 config validate에서 부팅을 거부한다
   (shared-go 로깅의 text 인코더 제거에 따른 JSON 단일 계약).
-- compose: application log rotation은 `deploy/compose/chatbotgo.yml`의 bot lane만 소유하며, `deploy/compose/infra.yml`은 PostgreSQL/Valkey container logging budget만 소유한다.
-- 타임스탬프 KST는 코드 변환이 아니라 `deploy/docker/Dockerfile`의 `ENV TZ=Asia/Seoul`(+운영 compose `TZ`)로 보장한다.
+- Quadlet: application log rotation env(`LOG_MAX_*`)는 `chatbotgo-bot` unit(helper가 렌더링한 `bot-interpolated.env`)만 소유하며, `chatbotgo-postgres` unit은 container stdout의 journald 설정만 소유한다.
+- 타임스탬프 KST는 코드 변환이 아니라 `deploy/docker/Dockerfile`의 `ENV TZ=Asia/Seoul`(+운영 Quadlet `TZ`)로 보장한다.
 
 ## 운영 절차
 

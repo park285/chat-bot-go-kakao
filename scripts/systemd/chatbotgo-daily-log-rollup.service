@@ -2,11 +2,13 @@
 Description=ChatBotGo daily log rollup into archive tar.gz
 
 [Service]
+# hololive-seoul checkout(/opt/chat-bot-go-kakao) 기준이다. User는 checkout과 logs 소유자여야 한다. 재배포 helper는
+# logs를 sudo로 실행한 계정(SUDO_UID) 소유로 만들고, hololive-seoul 운영 계정은 ubuntu(uid 1001)다.
 User=ubuntu
 Group=ubuntu
 Type=oneshot
-WorkingDirectory=/opt/iris-stack/cbgk/chat-bot-go-kakao
-Environment=LOG_ROOT=/opt/iris-stack/cbgk/chat-bot-go-kakao/logs
+WorkingDirectory=/opt/chat-bot-go-kakao
+Environment=LOG_ROOT=/opt/chat-bot-go-kakao/logs
 ExecStart=/usr/bin/env bash scripts/logs/daily-rollup-logs.sh once
 UMask=0027
 Nice=10

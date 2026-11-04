@@ -8,7 +8,7 @@ chatbotgo 운영 원천(stack-secrets master, kt032 `bot.env`·`common.env`, 운
 
 ## 진단
 
-1. `docker compose ps`와 PostgreSQL health를 확인합니다.
+1. `systemctl status chatbotgo-postgres.service chatbotgo-bot.service`와 `sudo podman inspect --format '{{.State.Health.Status}}' chatbotgo-postgres`로 PostgreSQL health를 확인합니다.
 2. bot log에서 `image_quota_database_missing`, `quota_reserve_failed`,
    `quota_release_failed`의 count와 최초·최종 시각만 확인합니다. 사용자 ID와 error 원문은
    evidence artifact로 복사하지 않습니다.

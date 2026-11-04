@@ -1,0 +1,18 @@
+# 후보 이미지로 runtime 설정과 AI provider 준비 상태를 writer 정지 전에 검사한다. 설정은 bot과 같은 drop-in을 쓴다.
+[Unit]
+Description=ChatBotGo 후보 runtime·AI provider 사전 검사
+
+[Container]
+ContainerName=chatbotgo-bot-preflight
+Image=${CHATBOTGO_CANDIDATE_IMAGE}
+# 뒤 파일이 앞 파일보다 우선한다. 렌더 파일은 compose environment 보간 값(common.env·기본값)을 helper가 만든 것이라
+# compose처럼 bot.env의 같은 키를 덮는다. common.env는 bot에 넘기지 않는다.
+EnvironmentFile=/etc/stack-secrets/chatbotgo/bot.env
+EnvironmentFile=/var/lib/chat-bot-go-kakao/bot-interpolated.env.candidate
+Entrypoint=/app/chat-bot
+Exec=--check-ai-providers
+
+[Service]
+Type=oneshot
+EnvironmentFile=/var/lib/chat-bot-go-kakao/quadlet.env
+TimeoutStartSec=120

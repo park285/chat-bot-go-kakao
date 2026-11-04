@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"go.yaml.in/yaml/v3"
 )
 
 const (
@@ -16,201 +14,23 @@ const (
 	valkeyDiscoveryFilePath = "/run/chatbotgo/secrets/valkey-discovery-password"
 )
 
-type chatbotgoRenderedService struct {
-	Environment map[string]string `yaml:"environment"`
-	User        string            `yaml:"user"`
-	Ports       []struct {
-		HostIP    string `yaml:"host_ip"`
-		Target    int    `yaml:"target"`
-		Published string `yaml:"published"`
-	} `yaml:"ports"`
-	Volumes []struct {
-		Type     string `yaml:"type"`
-		Source   string `yaml:"source"`
-		Target   string `yaml:"target"`
-		ReadOnly bool   `yaml:"read_only"`
-		Bind     struct {
-			CreateHostPath bool `yaml:"create_host_path"`
-		} `yaml:"bind"`
-	} `yaml:"volumes"`
-}
-
-func renderChatbotgoServices(t *testing.T, infra bool) map[string]chatbotgoRenderedService {
-	t.Helper()
-
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Fatalf("Docker Compose CLI required for security rendering: %v", err)
-	}
-
-	dir := t.TempDir()
-	common := writeRuntimeEnvFile(t, dir, "common.env",
-		"TAILSCALE_BIND_IP=192.0.2.10\nIRIS_PEER_IPV4=192.0.2.20\n"+
-			"IMAGE_QUOTA_DAILY=10\nGOOGLE_CLOUD_PROJECT=fixture\n"+
-			"POSTGRES_PASSWORD=admin-credential-canary\nCHATBOT_DB_PASSWORD=runtime-credential-canary\n"+
-			"CHATBOT_DB_MIGRATOR_PASSWORD=migrator-credential-canary\nPOSTGRES_EXPORTER_PASSWORD=exporter-credential-canary\n"+
-			"POSTGRES_HOST_PORT=15432\nVALKEY_HOST_PORT=16379\n")
-	bot := writeRuntimeEnvFile(t, dir, "bot.env", "DATABASE_URL=runtime-credential-canary\nIRIS_BOT_TOKEN=bot-credential-canary\n")
-	migrator := writeRuntimeEnvFile(t, dir, "migrator.env", "DATABASE_MIGRATION_URL=migrator-credential-canary\n")
-	cmd := exec.CommandContext(t.Context(), "bash", "scripts/chatbotgo-compose.sh", "--profile", "tools", "config")
-
-	if infra {
-		cmd = exec.CommandContext(t.Context(), "bash", "scripts/chatbotgo-compose.sh", "--infra", "config")
-	}
-
-	cmd.Dir = repoRoot(t)
-	cmd.Env = []string{
-		"PATH=" + os.Getenv("PATH"), "HOME=" + dir,
-		"CHATBOTGO_COMMON_ENV_FILE=" + common,
-		"CHATBOTGO_BOT_ENV_FILE=" + bot,
-		"CHATBOTGO_MIGRATOR_ENV_FILE=" + migrator,
-		"CHATBOTGO_UID=1234", "CHATBOTGO_GID=2345",
-	}
-
-	output, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("render isolated Compose configuration: %v", err)
-	}
-
-	var compose struct {
-		Services map[string]chatbotgoRenderedService `yaml:"services"`
-	}
-
-	if err := yaml.Unmarshal(output, &compose); err != nil {
-		t.Fatalf("decode normalized Compose configuration: %v", err)
-	}
-
-	return compose.Services
-}
-
-func TestChatbotgoComposeIsolatesCredentials(t *testing.T) {
-	services := renderChatbotgoServices(t, false)
-
-	for _, serviceName := range []string{"bot-chatbotgo", "db-migrate-chatbotgo"} {
-		t.Run(serviceName, func(t *testing.T) {
-			service, ok := services[serviceName]
-			if !ok {
-				t.Fatalf("rendered service %s missing", serviceName)
-			}
-
-			if service.User != "1234:2345" {
-				t.Fatalf("runtime identity = %q, want the non-root fixture identity", service.User)
-			}
-
-			ownedDir, forbiddenDir := "secrets", "migrator"
-			ownedKey, ownedValue, forbiddenKey := "DATABASE_URL", "runtime-credential-canary", "DATABASE_MIGRATION_URL"
-
-			if serviceName == "db-migrate-chatbotgo" {
-				ownedDir, forbiddenDir = forbiddenDir, ownedDir
-				ownedKey, ownedValue, forbiddenKey = "DATABASE_MIGRATION_URL", "migrator-credential-canary", "DATABASE_URL"
-
-				if _, exists := service.Environment["IRIS_BOT_TOKEN"]; exists {
-					t.Fatal("migrator received bot token")
-				}
-			} else if service.Environment["IRIS_BOT_TOKEN"] != "bot-credential-canary" {
-				t.Fatal("runtime did not receive its bot token")
-			}
-
-			if service.Environment[ownedKey] != ownedValue {
-				t.Fatalf("service did not receive its owned %s credential", ownedKey)
-			}
-
-			for key := range service.Environment {
-				switch strings.TrimSuffix(key, "_FILE") {
-				case forbiddenKey, "POSTGRES_PASSWORD", "CHATBOT_DB_PASSWORD",
-					"CHATBOT_DB_MIGRATOR_PASSWORD", "POSTGRES_EXPORTER_PASSWORD":
-					t.Fatalf("service received unowned credential %s", key)
-				}
-			}
-
-			assertChatbotgoCredentialMounts(t, service, ownedDir, forbiddenDir, serviceName == "bot-chatbotgo")
-		})
-	}
-
-	assertChatbotgoMetricsBindings(t, services["bot-chatbotgo"])
-}
-
-func assertChatbotgoMetricsBindings(t *testing.T, bot chatbotgoRenderedService) {
-	t.Helper()
-
-	// 컨테이너 내부 listener와 호스트 게시 주소를 구분해 인증 없는 외부 노출을 막는다.
-	if bot.Environment["CHATBOTGO_METRICS_ADDR"] != "0.0.0.0:31091" ||
-		bot.Environment["CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK"] != "true" ||
-		bot.Environment["CHATBOTGO_METRICS_AUTH_TOKEN_FILE"] != "/run/chatbotgo/certs/metrics-auth-token" {
-		t.Fatal("metrics listener or token-file configuration is invalid")
-	}
-
-	metricsHosts := map[string]bool{}
-
-	for _, port := range bot.Ports {
-		if port.Target != 31091 {
-			continue
-		}
-
-		if port.Published != "31091" || (port.HostIP != "127.0.0.1" && port.HostIP != "192.0.2.10") {
-			t.Fatalf("metrics published outside the loopback/inventory boundary: %+v", port)
-		}
-
-		metricsHosts[port.HostIP] = true
-	}
-
-	if !metricsHosts["127.0.0.1"] || !metricsHosts["192.0.2.10"] {
-		t.Fatalf("metrics loopback/inventory binding missing: %v", metricsHosts)
-	}
-}
-
-func assertChatbotgoCredentialMounts(t *testing.T, service chatbotgoRenderedService, ownedDir, forbiddenDir string, requireProfile bool) {
-	t.Helper()
-
-	found := map[string]bool{}
-	forbiddenSource := "/etc/stack-secrets/chatbotgo/" + forbiddenDir
-
-	for _, volume := range service.Volumes {
-		if volume.Source == forbiddenSource || strings.HasPrefix(volume.Source, forbiddenSource+"/") ||
-			strings.HasPrefix(forbiddenSource, volume.Source+"/") {
-			t.Fatalf("service mounts unowned credential directory: %+v", volume)
-		}
-
-		dir := strings.TrimPrefix(volume.Target, "/run/chatbotgo/")
-		if volume.Target == dir {
-			continue
-		}
-
-		switch dir {
-		case "certs", ownedDir, "worker-profile":
-		default:
-			continue
-		}
-
-		if volume.Type != "bind" || !volume.ReadOnly || volume.Source != "/etc/stack-secrets/chatbotgo/"+dir {
-			t.Fatalf("credential/profile mount is not the read-only owned bind: %+v", volume)
-		}
-
-		if dir == "worker-profile" && volume.Bind.CreateHostPath {
-			t.Fatal("missing worker profile directory would be created instead of rejecting startup")
-		}
-
-		found[dir] = true
-	}
-
-	if !found["certs"] || !found[ownedDir] || (requireProfile && !found["worker-profile"]) {
-		t.Fatalf("owned read-only mounts missing: %v", found)
-	}
-}
-
 func TestChatbotgoRuntimeEnvLibAcceptsValidFixtures(t *testing.T) {
 	valid := writeChatbotgoEnvFixture(t, map[string]string{
-		"DATABASE_URL":         "postgres://chatbotgo@postgres:5432/chatbotgo",
-		"IRIS_BASE_URL":        "https://iris.example.test",
-		"IRIS_BOT_TOKEN":       "botfixture",
-		"IRIS_WEBHOOK_TOKEN":   "webhookfixture",
-		"SERVER_PORT":          "31001",
-		"VALKEY_URL":           "rediss://100.86.97.95:16380/0",
-		"VALKEY_USERNAME":      "chatbotgo",
-		"VALKEY_PASSWORD_FILE": valkeyDataFilePath,
-		"VALKEY_TLS_CA_FILE":   "/run/chatbotgo/certs/iris-ca.pem",
+		"DATABASE_URL":                  "postgres://chatbotgo@postgres:5432/chatbotgo",
+		"IRIS_BASE_URL":                 "https://iris.example.test",
+		"IRIS_BOT_TOKEN":                "botfixture",
+		"IRIS_WEBHOOK_TOKEN":            "webhookfixture",
+		"SERVER_PORT":                   "31001",
+		"VALKEY_USERNAME":               "chatbotgo",
+		"VALKEY_PASSWORD_FILE":          valkeyDataFilePath,
+		"VALKEY_TLS_CA_FILE":            "/run/chatbotgo/certs/iris-ca.pem",
+		"VALKEY_SENTINEL_MASTER_SET":    "chatbotgo",
+		"VALKEY_SENTINEL_ADDRS":         "100.100.1.3:26379,100.100.1.8:26379,100.86.97.95:26379",
+		"VALKEY_SENTINEL_USERNAME":      "chatbotgo-discovery",
+		"VALKEY_SENTINEL_PASSWORD_FILE": valkeyDiscoveryFilePath,
 	})
 
-	runChatbotgoRuntimeEnvLib(t, "validate_rendered_env_file "+shellQuote(valid)+" DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_URL")
+	runChatbotgoRuntimeEnvLib(t, "validate_rendered_env_file "+shellQuote(valid)+" DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_SENTINEL_ADDRS")
 	runChatbotgoRuntimeEnvLib(t, "require_direct_infra_endpoints "+shellQuote(valid))
 }
 
@@ -342,17 +162,6 @@ func TestChatbotgoRuntimeEnvLibLaterFileOverridesEarlierValue(t *testing.T) {
 
 	if got := strings.TrimSpace(output); got != ":31001" {
 		t.Fatalf("effective CHATBOTGO_H3_ADDR = %q, want :31001 (later file with the key must win)", got)
-	}
-}
-
-func TestChatbotgoInternalProbeUsesComposeOwnedPort(t *testing.T) {
-	output, err := runChatbotgoRuntimeEnvLibOutput(t, "chatbotgo_h3_probe_url /health")
-	if err != nil {
-		t.Fatalf("chatbotgo_h3_probe_url error = %v\n%s", err, output)
-	}
-
-	if got := strings.TrimSpace(output); got != "https://127.0.0.1:31001/health" {
-		t.Fatalf("chatbotgo_h3_probe_url = %q, want compose-owned port", got)
 	}
 }
 

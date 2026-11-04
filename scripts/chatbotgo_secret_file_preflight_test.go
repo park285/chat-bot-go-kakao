@@ -323,7 +323,7 @@ func TestChatbotgoRuntimeSecretFilePreflightChecksHealthcheckCAFileWhenConfigure
 		t.Fatalf("expected preflight to fail for a configured missing CHATBOTGO_H3_CA_CERT_FILE, output:\n%s", output)
 	}
 
-	if !strings.Contains(output, "HEALTHCHECK_CA_CERT_FILE must use the Compose-owned") {
+	if !strings.Contains(output, "HEALTHCHECK_CA_CERT_FILE must use the unit-owned") {
 		t.Fatalf("expected fixed HEALTHCHECK_CA_CERT_FILE failure, got:\n%s", output)
 	}
 
@@ -336,7 +336,7 @@ func TestChatbotgoRuntimeSecretFilePreflightChecksHealthcheckCAFileWhenConfigure
 		t.Fatalf("expected preflight to read CHATBOTGO_H3_CA_CERT_FILE from the common env file, output:\n%s", output)
 	}
 
-	if !strings.Contains(output, "HEALTHCHECK_CA_CERT_FILE must use the Compose-owned") {
+	if !strings.Contains(output, "HEALTHCHECK_CA_CERT_FILE must use the unit-owned") {
 		t.Fatalf("expected common env CHATBOTGO_H3_CA_CERT_FILE failure, got:\n%s", output)
 	}
 
@@ -346,7 +346,7 @@ func TestChatbotgoRuntimeSecretFilePreflightChecksHealthcheckCAFileWhenConfigure
 		composeCertPreflightPrefix(t, dir)+"CHATBOTGO_METRICS_AUTH_TOKEN_FILE= CHATBOTGO_H3_CA_CERT_FILE="+shellQuote(hostOnlyCA)+
 			" require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
 
-	if err == nil || !strings.Contains(output, "must use the Compose-owned") {
+	if err == nil || !strings.Contains(output, "must use the unit-owned") {
 		t.Fatalf("host-only health CA result error=%v output=%q", err, output)
 	}
 }

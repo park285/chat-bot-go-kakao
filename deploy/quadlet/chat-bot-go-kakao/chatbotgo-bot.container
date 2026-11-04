@@ -1,0 +1,56 @@
+# ChatBotGo bot. 이미지·호스트 값은 scripts/chatbotgo-redeploy.sh가 쓰는 /var/lib/chat-bot-go-kakao/quadlet.env에서 온다.
+# 공통 runtime 설정은 chatbotgo-bot.container.d/10-runtime.conf(chatbotgo-runtime.conf)에 있다.
+# Valkey는 자체 컨테이너 없이 hololive-seoul Valkey HA의 chatbotgo Sentinel 그룹을 쓴다.
+[Unit]
+Description=ChatBotGo bot
+# postgres와는 After=로 순서만 맞춘다(두 unit 모두 multi-user.target이 끌어온다). Requires=면 postgres 자동 재시작·helper의
+# 설정 재시작이 bot restart로 번지고 postgres 재기동이 bot drain(최대 2h5min)을 기다리며, postgres start job이 한 번 실패하면
+# bot이 result=dependency로 다시 시도하지 않는다. Wants=면 bot 재시작이 정비·복원을 위해 멈춘 postgres를 다시 띄운다.
+After=chatbotgo-postgres.service tailscaled.service
+# 기본 StartLimit(10초 5회)은 즉시 실패(이미지 없음, bind 원본 부재 등)를 영구 failed로 굳힌다. 실패는 NRestarts·journal로 보인다.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=chatbotgo-bot
+Image=${CHATBOTGO_IMAGE}
+# 뒤 파일이 앞 파일보다 우선한다. 렌더 파일은 compose environment 보간 값(common.env·기본값)을 helper가 만든 것이라
+# compose처럼 bot.env의 같은 키를 덮는다. common.env는 bot에 넘기지 않는다.
+EnvironmentFile=/etc/stack-secrets/chatbotgo/bot.env
+EnvironmentFile=/var/lib/chat-bot-go-kakao/bot-interpolated.env
+PublishPort=${TAILSCALE_BIND_IP}:31001:31001
+PublishPort=${TAILSCALE_BIND_IP}:31001:31001/udp
+PublishPort=127.0.0.1:31001:31001
+PublishPort=127.0.0.1:31001:31001/udp
+PublishPort=127.0.0.1:31091:31091
+PublishPort=${TAILSCALE_BIND_IP}:31091:31091
+PublishPort=127.0.0.1:31061:31061
+# 진행 중 대화 응답을 끝까지 보내도록 compose stop_grace_period 2h를 유지한다.
+StopTimeout=7200
+# h3-only라 호스트 TCP로 검사할 수 없어 컨테이너 내부 H3 healthcheck를 쓴다.
+# /health는 H3 서버 응답만 보는 정적 생존 확인이라 DB·Valkey 장애로는 실패하지 않는다(DB 장애 중에도 bot은 계속 돈다).
+# /ready는 외부 Iris /ready까지 보므로 기동 판정(HealthStartupCmd)에 쓰지 않는다.
+HealthCmd=["/app/healthcheck","https://127.0.0.1:31001/health"]
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=30s
+HealthStartupCmd=["/app/healthcheck","https://127.0.0.1:31001/health"]
+HealthStartupInterval=2s
+# H3 서버가 응답하지 않으면 StopSignal과 StopTimeout(7200) 안의 graceful 정지 뒤 Restart=always가 다시 띄운다.
+# kill(SIGKILL)은 진행 중 응답 drain을 건너뛰므로 쓰지 않는다.
+HealthOnFailure=stop
+Notify=healthy
+
+[Service]
+EnvironmentFile=/var/lib/chat-bot-go-kakao/quadlet.env
+# podman은 게시 주소를 bind해 예약하므로 tailscale 주소가 붙기 전에 시작하면 실패한다.
+ExecStartPre=/bin/sh -c 'until /usr/sbin/ip -4 -o addr show dev tailscale0 | /usr/bin/grep -Fq " $${TAILSCALE_BIND_IP}/"; do sleep 1; done'
+Restart=always
+RestartSec=5s
+TimeoutStartSec=300
+TimeoutStopSec=2h5min
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=20000
+
+[Install]
+WantedBy=multi-user.target

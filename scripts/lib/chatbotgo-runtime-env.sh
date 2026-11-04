@@ -182,24 +182,20 @@ require_direct_infra_endpoints() {
   [[ -n "$database_url" ]] || { echo "[chatbotgo-redeploy] effective env DATABASE_URL is required" >&2; exit 1; }
   service_url_targets "$database_url" postgres 5432 true postgres postgresql || { echo "[chatbotgo-redeploy] effective env DATABASE_URL must use postgres/postgresql and target postgres:5432 directly" >&2; exit 1; }
   [[ -n "$username" && -n "$password_file" && -n "$ca_file" ]] || { echo "[chatbotgo-redeploy] Valkey requires username, password file and trusted CA" >&2; exit 1; }
-  if [[ -n "$master" || -n "$addresses" ]]; then
-    [[ "$master" == chatbotgo && -z "$valkey_url" ]] || { echo "[chatbotgo-redeploy] select only the chatbotgo Sentinel group" >&2; exit 1; }
-    [[ -n "$(read_env_assignment_from_files VALKEY_SENTINEL_USERNAME "$@" || true)" && -n "$(read_env_assignment_from_files VALKEY_SENTINEL_PASSWORD_FILE "$@" || true)" ]] || { echo "[chatbotgo-redeploy] Sentinel discovery credentials are required" >&2; exit 1; }
-    IFS=',' read -r -a sentinel_endpoints <<<"$addresses"
-    [[ "${#sentinel_endpoints[@]}" == 3 ]] || { echo "[chatbotgo-redeploy] three Sentinel endpoints are required" >&2; exit 1; }
-    for address in "${sentinel_endpoints[@]}"; do
-      address="$(trim_env_whitespace "$address")"
-      case "$address" in
-        100.100.1.3:26379|100.100.1.8:26379|100.86.97.95:26379) ;;
-        *) echo "[chatbotgo-redeploy] Sentinel endpoint is outside the approved inventory" >&2; exit 1 ;;
-      esac
-      [[ "$seen" != *"|$address|"* ]] || { echo "[chatbotgo-redeploy] duplicate Sentinel endpoint" >&2; exit 1; }
-      seen+="|$address|"
-    done
-  else
-    service_url_targets "$valkey_url" 100.86.97.95 16380 false rediss || { echo "[chatbotgo-redeploy] direct Valkey endpoint must use rediss and target 100.86.97.95:16380" >&2; exit 1; }
-    [[ "${valkey_url#*://}" != *"@"* ]] || { echo "[chatbotgo-redeploy] Valkey URL must not contain credentials" >&2; exit 1; }
-  fi
+  # hololive-seoul에서는 ChatBotGo 자체 Valkey를 띄우지 않고 기존 Valkey HA chatbotgo 그룹을 Sentinel로만 찾는다.
+  [[ "$master" == chatbotgo && -n "$addresses" && -z "$valkey_url" ]] || { echo "[chatbotgo-redeploy] select only the chatbotgo Sentinel group; direct VALKEY_URL is not supported" >&2; exit 1; }
+  [[ -n "$(read_env_assignment_from_files VALKEY_SENTINEL_USERNAME "$@" || true)" && -n "$(read_env_assignment_from_files VALKEY_SENTINEL_PASSWORD_FILE "$@" || true)" ]] || { echo "[chatbotgo-redeploy] Sentinel discovery credentials are required" >&2; exit 1; }
+  IFS=',' read -r -a sentinel_endpoints <<<"$addresses"
+  [[ "${#sentinel_endpoints[@]}" == 3 ]] || { echo "[chatbotgo-redeploy] three Sentinel endpoints are required" >&2; exit 1; }
+  for address in "${sentinel_endpoints[@]}"; do
+    address="$(trim_env_whitespace "$address")"
+    case "$address" in
+      100.100.1.3:26379|100.100.1.8:26379|100.86.97.95:26379) ;;
+      *) echo "[chatbotgo-redeploy] Sentinel endpoint is outside the approved inventory" >&2; exit 1 ;;
+    esac
+    [[ "$seen" != *"|$address|"* ]] || { echo "[chatbotgo-redeploy] duplicate Sentinel endpoint" >&2; exit 1; }
+    seen+="|$address|"
+  done
 }
 
 require_migration_database_endpoint() {
@@ -242,7 +238,7 @@ require_migration_database_endpoint() {
 }
 
 # 호스트에서 파일 존재를 검사하는 preflight 경로다. 컨테이너 안에서 같은 파일을 가리키는
-# deploy/compose/chatbotgo.yml의 CHATBOTGO_METRICS_AUTH_TOKEN_FILE 기본값(/run/chatbotgo/...)과 값이 다르다.
+# bot env 렌더링의 CHATBOTGO_METRICS_AUTH_TOKEN_FILE 기본값(/run/chatbotgo/...)과 값이 다르다.
 CHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT="/etc/stack-secrets/chatbotgo/certs/metrics-auth-token"
 CHATBOTGO_CONTAINER_CERTS_DIR="/run/chatbotgo/certs"
 CHATBOTGO_HOST_CERTS_DIR="/etc/stack-secrets/chatbotgo/certs"
@@ -250,7 +246,13 @@ CHATBOTGO_CONTAINER_SECRETS_DIR="/run/chatbotgo/secrets"
 CHATBOTGO_HOST_SECRETS_DIR="/etc/stack-secrets/chatbotgo/secrets"
 CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR="/run/chatbotgo/migrator"
 CHATBOTGO_HOST_MIGRATOR_SECRETS_DIR="/etc/stack-secrets/chatbotgo/migrator"
-# 이 값은 source 이후 chatbotgo-redeploy.sh가 마이그레이션 컨테이너에 명시적으로 전달한다.
+# chatbotgo-runtime.conf·chatbotgo-migrator.conf의 EnvironmentFile과 같은 고정 경로다. helper가 검증한 파일과
+# 컨테이너가 읽는 파일이 갈라지지 않도록 운영 override를 두지 않는다. source한 chatbotgo-redeploy.sh가 쓴다.
+# shellcheck disable=SC2034
+CHATBOTGO_BOT_ENV_FILE="/etc/stack-secrets/chatbotgo/bot.env"
+# shellcheck disable=SC2034
+CHATBOTGO_MIGRATOR_ENV_FILE="/etc/stack-secrets/chatbotgo/migrator.env"
+# 이 값은 source 이후 chatbotgo-redeploy.sh가 podman secret으로 마이그레이션 컨테이너에 명시적으로 전달한다.
 # shellcheck disable=SC2034
 CHATBOTGO_VALIDATED_MIGRATION_URL=""
 # ADMIN_TOKEN 뒤는 internal/config listOrSecretFile/mapOrSecretFile 경유 키: *_FILE 설정 시
@@ -269,7 +271,7 @@ CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS=(
 )
 # envutil.String 경로라 부팅(tls 로딩)은 권한 마스크를 검사하지 않는다.
 # 부팅과 동치 기준(존재·regular·판독 가능·비어있지 않음)만 검사한다.
-CHATBOTGO_COMPOSE_H3_BOOT_FILES=(
+CHATBOTGO_UNIT_H3_BOOT_FILES=(
   "CHATBOTGO_H3_CERT_FILE:chatbotgo-h3.crt"
   "CHATBOTGO_H3_KEY_FILE:chatbotgo-h3.key"
 )
@@ -340,7 +342,7 @@ require_boot_file_ready() {
   fi
 }
 
-# compose environment: 블록은 shell env -> --env-file(common) -> 기본값 순으로 보간한다.
+# bot env 렌더링과 같은 순서(shell env -> common.env -> 기본값)로 값을 정한다.
 resolve_metrics_auth_token_file() {
   local common_env_file="$1" value
 
@@ -443,7 +445,7 @@ require_runtime_secret_files() {
     require_secret_file_ready "$key" "$path" || failures=$((failures + 1))
   done
 
-  for spec in "${CHATBOTGO_COMPOSE_H3_BOOT_FILES[@]}"; do
+  for spec in "${CHATBOTGO_UNIT_H3_BOOT_FILES[@]}"; do
     key="${spec%%:*}"
     filename="${spec#*:}"
     path="${CHATBOTGO_HOST_CERTS_DIR}/${filename}"
@@ -456,7 +458,7 @@ require_runtime_secret_files() {
     path="$(read_env_assignment_from_files CHATBOTGO_H3_CA_CERT_FILE "$common_env_file" || true)"
   fi
   if [[ -n "$path" && "$path" != "$CHATBOTGO_CONTAINER_CERTS_DIR/iris-ca.pem" ]]; then
-    echo "[chatbotgo-redeploy] HEALTHCHECK_CA_CERT_FILE must use the Compose-owned ${CHATBOTGO_CONTAINER_CERTS_DIR}/iris-ca.pem" >&2
+    echo "[chatbotgo-redeploy] HEALTHCHECK_CA_CERT_FILE must use the unit-owned ${CHATBOTGO_CONTAINER_CERTS_DIR}/iris-ca.pem" >&2
     failures=$((failures + 1))
   fi
   path="$CHATBOTGO_CONTAINER_CERTS_DIR/iris-ca.pem"
@@ -469,125 +471,4 @@ require_runtime_secret_files() {
   fi
 
   echo "[chatbotgo-redeploy] runtime secret files preflight ok"
-}
-
-chatbotgo_h3_probe_url() {
-  local path="$1"
-  [[ "$path" == /* ]] || { echo "[chatbotgo-redeploy] internal H3 probe path must be absolute" >&2; exit 1; }
-  printf 'https://127.0.0.1:31001%s\n' "$path"
-}
-
-bind_verified_valkey_candidate() {
-  local -a image_refs=()
-  local image_id platform
-
-  mapfile -t image_refs < <(infra_compose config --images valkey | awk 'NF && !seen[$0]++')
-  if [[ "${#image_refs[@]}" -ne 1 ]]; then
-    echo "[chatbotgo-redeploy] Valkey must resolve to one image" >&2
-    return 1
-  fi
-
-  image_id="$(docker image inspect --format '{{.Id}}' "${image_refs[0]}" 2>/dev/null || true)"
-  if [[ ! "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-    echo "[chatbotgo-redeploy] Valkey candidate image is unavailable locally; refusing redeploy" >&2
-    return 1
-  fi
-  platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image_id" 2>/dev/null || true)"
-  if [[ "$platform" != linux/amd64 ]]; then
-    echo "[chatbotgo-redeploy] Valkey candidate image must use linux/amd64; refusing redeploy" >&2
-    return 1
-  fi
-
-  VALKEY_IMAGE="$image_id"
-  export VALKEY_IMAGE
-  mapfile -t image_refs < <(infra_compose config --images valkey | awk 'NF && !seen[$0]++')
-  if [[ "${#image_refs[@]}" -ne 1 || "${image_refs[0]}" != "$image_id" ]]; then
-    echo "[chatbotgo-redeploy] Valkey image ID binding failed" >&2
-    return 1
-  fi
-}
-
-bind_verified_postgres_candidate() {
-  local -a image_refs=()
-  local image_id platform revision toolchain source
-  local owned_ref='iris-stack-postgres:18.6-gosu-58fc86436df42957524cc21e5aa7cab9336e86a1'
-
-  mapfile -t image_refs < <(infra_compose config --images postgres | awk 'NF && !seen[$0]++')
-  if [[ "${#image_refs[@]}" -ne 1 ]]; then
-    echo "[chatbotgo-redeploy] PostgreSQL must resolve to one image" >&2
-    return 1
-  fi
-  if [[ "${image_refs[0]}" == "$owned_ref" ]]; then
-    image_id="$(docker image inspect --format '{{.Id}}' "$owned_ref" 2>/dev/null || true)"
-    platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$owned_ref" 2>/dev/null || true)"
-    revision="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$owned_ref" 2>/dev/null || true)"
-    toolchain="$(docker image inspect --format '{{index .Config.Labels "io.hololive.gosu.toolchain"}}' "$owned_ref" 2>/dev/null || true)"
-    source="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$owned_ref" 2>/dev/null || true)"
-    if [[ ! "$image_id" =~ ^sha256:[0-9a-f]{64}$ || "$platform" != linux/amd64 ||
-          "$revision" != 58fc86436df42957524cc21e5aa7cab9336e86a1 ||
-          "$toolchain" != go1.27.3 || "$source" != https://github.com/park285/hololive-bot ]]; then
-      echo "[chatbotgo-redeploy] source-built PostgreSQL image provenance mismatch" >&2
-      return 1
-    fi
-    POSTGRES_IMAGE="$image_id"
-    export POSTGRES_IMAGE
-    mapfile -t image_refs < <(infra_compose config --images postgres | awk 'NF && !seen[$0]++')
-    if [[ "${#image_refs[@]}" -ne 1 || "${image_refs[0]}" != "$image_id" ]]; then
-      echo "[chatbotgo-redeploy] PostgreSQL image ID binding failed" >&2
-      return 1
-    fi
-  elif [[ ! "${image_refs[0]}" =~ ^[^[:space:]@]+@sha256:[0-9a-f]{64}$ ]]; then
-    echo "[chatbotgo-redeploy] PostgreSQL image must be the reviewed local build or one name@sha256 digest" >&2
-    return 1
-  fi
-}
-
-guard_postgres_image_transition() {
-  local container_id current current_id data_volume desired desired_id volume_name
-
-  desired="$(infra_compose config --images postgres 2>/dev/null | head -n1)"
-  if [[ -z "$desired" ]]; then
-    echo "[chatbotgo-redeploy] postgres target image is unavailable; refusing redeploy" >&2
-    exit 1
-  fi
-
-  container_id="$(infra_compose ps --all -q postgres 2>/dev/null || true)"
-  if [[ -z "$container_id" ]]; then
-    for volume_name in pgdata18 pgdata; do
-      data_volume="$(docker volume ls -q \
-        --filter label=com.docker.compose.project=chat-bot-go-kakao \
-        --filter "label=com.docker.compose.volume=${volume_name}" 2>/dev/null | head -n1)"
-      if [[ -n "$data_volume" ]]; then
-        current="absent-container-with-${volume_name}"
-        break
-      fi
-    done
-    if [[ -z "${current:-}" ]]; then
-      return 0
-    fi
-  else
-    current="$(docker inspect --format '{{.Config.Image}}' "$container_id" 2>/dev/null || true)"
-    if [[ -z "$current" ]]; then
-      echo "[chatbotgo-redeploy] postgres container image is unavailable; refusing redeploy" >&2
-      exit 1
-    fi
-    current_id="$(docker inspect --format '{{.Image}}' "$container_id" 2>/dev/null || true)"
-    desired_id="$(docker image inspect --format '{{.Id}}' "$desired" 2>/dev/null || true)"
-    if [[ -n "$current_id" && "$current_id" == "$desired_id" ]]; then
-      return 0
-    fi
-  fi
-
-  if [[ "$current" == "$desired" ]]; then
-    return 0
-  fi
-
-  if [[ "${ALLOW_PG_IMAGE_SWAP:-0}" == "1" ]]; then
-    echo "[chatbotgo-redeploy] postgres image transition approved via ALLOW_PG_IMAGE_SWAP=1 (${current} -> ${desired})"
-    return 0
-  fi
-
-  echo "[chatbotgo-redeploy] postgres image transition pending: running=${current}, compose=${desired}" >&2
-  echo "[chatbotgo-redeploy] refusing to recreate postgres; verify the data volume matches the target version (major upgrades need dump->restore), then re-run with ALLOW_PG_IMAGE_SWAP=1" >&2
-  exit 1
 }

@@ -9,9 +9,9 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 . "${SCRIPT_DIR}/python-runtime.sh"
 repo_python_init
 GOVULNCHECK_VERSION="v1.9.0"
-DEFAULT_DB_TEST_IMAGE="postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873"
+DEFAULT_DB_TEST_IMAGE="docker.io/library/postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873"
 # hololive-bot local-ci-integration.sh와 같은 공식 이미지다. DELIFEQ(9.0+)와 SET IFEQ(8.1+)를 지원한다.
-DEFAULT_VALKEY_TEST_IMAGE="valkey/valkey:9.1.2-alpine3.24@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11"
+DEFAULT_VALKEY_TEST_IMAGE="docker.io/valkey/valkey:9.1.2-alpine3.24@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11"
 source "${ROOT_DIR}/scripts/ci/lib/nilaway.sh"
 
 cd "${ROOT_DIR}"
@@ -122,7 +122,6 @@ echo "[pre-push] go mod tidy -diff"
 go mod tidy -diff
 
 go run ./scripts/check-sql.go
-bash scripts/chatbotgo_topology_contract_test.sh
 
 # NilAway는 전체 저장소와 test files를 포함해 blocking으로 실행한다.
 run_nilaway

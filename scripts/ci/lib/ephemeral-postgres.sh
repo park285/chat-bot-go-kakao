@@ -13,7 +13,7 @@ EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP="${EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP:-fa
 
 cleanup_ephemeral_postgres() {
   if [[ -n "${DB_TEST_CONTAINER}" ]]; then
-    docker rm -f -v "${DB_TEST_CONTAINER}" >/dev/null 2>&1 || true
+    podman rm -f -v "${DB_TEST_CONTAINER}" >/dev/null 2>&1 || true
     DB_TEST_CONTAINER=""
     DB_TEST_HOST_PORT=""
     DB_TEST_PASSWORD=""
@@ -71,12 +71,12 @@ launch_ephemeral_postgres() {
     exit 1
   }
 
-  if ! command -v docker >/dev/null 2>&1; then
-    echo "[pre-push] docker not found; cannot provision ephemeral postgres" >&2
+  if ! command -v podman >/dev/null 2>&1; then
+    echo "[pre-push] podman not found; cannot provision ephemeral postgres" >&2
     exit 1
   fi
-  if ! docker info >/dev/null 2>&1; then
-    echo "[pre-push] docker daemon unreachable; cannot provision ephemeral postgres" >&2
+  if ! podman info >/dev/null 2>&1; then
+    echo "[pre-push] podman is unusable for this user; cannot provision ephemeral postgres" >&2
     exit 1
   fi
 
@@ -122,10 +122,12 @@ launch_ephemeral_postgres() {
   )
   chmod 600 "${DB_TEST_ENV_FILE}" "${DB_TEST_LABEL_FILE}"
 
-  docker rm -f -v "${DB_TEST_CONTAINER}" >/dev/null 2>&1 || true
+  podman rm -f -v "${DB_TEST_CONTAINER}" >/dev/null 2>&1 || true
   echo "[pre-push] starting ephemeral postgres image=${image} container=${DB_TEST_CONTAINER}"
   # PostgreSQL 18 이미지의 PGDATA는 /var/lib/postgresql/18/docker이므로 상위 디렉터리를 tmpfs로 둔다.
-  docker run -d --name "${DB_TEST_CONTAINER}" \
+  # rootless podman으로 띄우고, 로그는 journald 수집 대상이 아닌 k8s-file에 둔다(podman logs는 그대로 쓴다).
+  podman run -d --name "${DB_TEST_CONTAINER}" \
+    --log-driver k8s-file \
     --env-file "${DB_TEST_ENV_FILE}" \
     --label-file "${DB_TEST_LABEL_FILE}" \
     --tmpfs /var/lib/postgresql \
@@ -143,11 +145,11 @@ launch_ephemeral_postgres() {
   fi
 
   local port_line
-  port_line="$(docker port "${DB_TEST_CONTAINER}" 5432/tcp 2>/dev/null | head -n1 || true)"
+  port_line="$(podman port "${DB_TEST_CONTAINER}" 5432/tcp 2>/dev/null | head -n1 || true)"
   DB_TEST_HOST_PORT="${port_line##*:}"
   if [[ -z "${DB_TEST_HOST_PORT}" || "${DB_TEST_HOST_PORT}" == "${port_line}" ]]; then
     echo "[pre-push] failed to resolve mapped host port for ${DB_TEST_CONTAINER}" >&2
-    docker logs --tail 30 "${DB_TEST_CONTAINER}" >&2 2>&1 || true
+    podman logs --tail 30 "${DB_TEST_CONTAINER}" >&2 2>&1 || true
     exit 1
   fi
   echo "[pre-push] ephemeral postgres launched on 127.0.0.1:${DB_TEST_HOST_PORT}; initializing in background"
@@ -175,7 +177,7 @@ await_ephemeral_postgres_ready() {
     exit 1
   }
 
-  docker exec -i "${DB_TEST_CONTAINER}" psql -q -v ON_ERROR_STOP=1 -U postgres -d "${DB_TEST_DATABASE}" <<SQL
+  podman exec -i "${DB_TEST_CONTAINER}" psql -q -v ON_ERROR_STOP=1 -U postgres -d "${DB_TEST_DATABASE}" <<SQL
 BEGIN;
 CREATE TABLE ci_ephemeral_sentinel(token text NOT NULL);
 COPY ci_ephemeral_sentinel(token) FROM STDIN;
@@ -185,7 +187,7 @@ COMMIT;
 SQL
 
   if [[ "${EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP}" == true ]]; then
-    docker exec -i "${DB_TEST_CONTAINER}" psql -q -v ON_ERROR_STOP=1 -U postgres -d "${DB_TEST_DATABASE}" <<SQL
+    podman exec -i "${DB_TEST_CONTAINER}" psql -q -v ON_ERROR_STOP=1 -U postgres -d "${DB_TEST_DATABASE}" <<SQL
 BEGIN;
 CREATE TABLE twentyq_e2e_sentinel(name text PRIMARY KEY, identity text NOT NULL);
 COPY twentyq_e2e_sentinel(name, identity) FROM STDIN;
@@ -227,16 +229,16 @@ wait_for_ephemeral_postgres_ready() {
   local ready_timeout="$3"
   local deadline=$((SECONDS + ready_timeout))
 
-  until docker exec "${DB_TEST_CONTAINER}" pg_isready -q -h 127.0.0.1 -p 5432 -U postgres >/dev/null 2>&1 \
+  until podman exec "${DB_TEST_CONTAINER}" pg_isready -q -h 127.0.0.1 -p 5432 -U postgres >/dev/null 2>&1 \
     && ephemeral_postgres_host_port_ready "${host}" "${host_port}"; do
-    if [[ "$(docker inspect -f '{{.State.Running}}' "${DB_TEST_CONTAINER}" 2>/dev/null)" != "true" ]]; then
+    if [[ "$(podman inspect -f '{{.State.Running}}' "${DB_TEST_CONTAINER}" 2>/dev/null)" != "true" ]]; then
       echo "[pre-push] postgres container exited before becoming ready" >&2
-      docker logs --tail 30 "${DB_TEST_CONTAINER}" >&2 2>&1 || true
+      podman logs --tail 30 "${DB_TEST_CONTAINER}" >&2 2>&1 || true
       exit 1
     fi
     if (( SECONDS >= deadline )); then
       echo "[pre-push] postgres not ready after ${ready_timeout}s" >&2
-      docker logs --tail 30 "${DB_TEST_CONTAINER}" >&2 2>&1 || true
+      podman logs --tail 30 "${DB_TEST_CONTAINER}" >&2 2>&1 || true
       exit 1
     fi
     sleep 0.2

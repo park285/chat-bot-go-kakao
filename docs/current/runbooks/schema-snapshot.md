@@ -92,7 +92,7 @@ public에 추가되면 스냅샷이 실패하므로, 그때는 직렬화를 확�
    출력이 golden과 같은 모양이 됩니다. 출력은 스키마 정의만 담지만 저장소 밖의 작업 디렉터리에 둡니다.
 
    ```bash
-   ssh <host> 'docker exec -i -e PGOPTIONS="-c default_transaction_read_only=on -c search_path=public" <container> \
+   ssh <host> 'sudo podman exec -i -e PGOPTIONS="-c default_transaction_read_only=on -c search_path=public" <container> \
      psql -U <role> -d <database> --no-psqlrc -v ON_ERROR_STOP=1 -At -f -' \
      < internal/testsupport/dbtest/queries/schema_snapshot.sql > <workdir>/chatbotgo-schema-snapshot.txt
    diff -u internal/storage/dbmigrate/testdata/schema_snapshot.golden.sql <workdir>/chatbotgo-schema-snapshot.txt
