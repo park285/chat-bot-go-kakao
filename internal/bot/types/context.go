@@ -24,10 +24,14 @@ type MessageContext struct {
 	InboxAdmittedAt          time.Time
 	ProcessingStartedAt      time.Time
 	QuestionProgressEligible bool
-	ThreadRepliesEnabled     bool
-	ThreadRepliesKnown       bool
-	PersonaID                string
-	PersonaKnown             bool
+	// ThreadQuotePrompt는 봇이 스레드 원문을 질문 앞에 자동으로 합쳤음을 표시한다(직접 답장 인용은 제외).
+	// 이때 OwnQuestionPrompt는 합치기 전 질문자 본인의 질문이며, guard 차단을 질문자에게 귀속할지 판단할 때만 쓴다.
+	ThreadQuotePrompt    bool
+	OwnQuestionPrompt    string
+	ThreadRepliesEnabled bool
+	ThreadRepliesKnown   bool
+	PersonaID            string
+	PersonaKnown         bool
 
 	// ExecutionPartition은 webhook admission에서 확정된 불변 실행 경계다.
 	// handler 정규화 이후 room/thread 값으로 재계산하지 않는다.

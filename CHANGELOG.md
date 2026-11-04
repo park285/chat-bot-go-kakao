@@ -7,6 +7,8 @@
 
 ## 미출시
 
+- **스레드 원문 때문의 guard 차단 귀속:** 봇이 스레드 원문을 질문 앞에 자동으로 붙인 질문이 차단되면, 질문자 본인 질문만 다시 검사해 그것도 차단될 때만 위반으로 셉니다. 다른 사람이 쓴 스레드 root 때문에 질문자가 mute되지 않습니다. 직접 고른 답장 인용은 이전처럼 귀속합니다.
+- **LaTeX `\not` 재귀 깊이:** `\not` 뒤 피연산자 파싱이 깊이를 한 단계 올립니다. 중첩한 `\not`으로 깊이 상한을 우회하지 못합니다.
 - **healthcheck 실패 처리:** bot과 PostgreSQL 모두 `HealthOnFailure=stop`입니다. unhealthy가 되면 SIGKILL 대신 stop signal과 `StopTimeout`(bot 7200초 drain, PostgreSQL 60초)으로 정지한 뒤 `Restart=always`가 다시 띄웁니다. bot `/health`는 H3 서버 응답만 보므로 DB·Valkey 장애로는 재시작되지 않습니다. PostgreSQL healthcheck는 비밀번호 없는 루프백 TLS `pg_isready`만 보고, runtime role의 scram 인증과 `pg_stat_statements`는 재배포 helper가 롤 정합 뒤(`--app-only`는 교체 전) `chatbotgo-postgres-runtime-check.sh`로 확인합니다. 그래서 비밀번호 불일치나 연결 슬롯 고갈이 PostgreSQL 정지로 번지지 않고 배포 실패로 드러납니다.
 - **읽기 전용 rootfs의 쓰기 경로:** 모든 unit에 `ReadOnlyTmpfs=false`를 두어 `/run`·`/var/tmp`가 쓰기 가능한 tmpfs가 되지 않게 하고, 모든 tmpfs에 Docker 기본값과 같은 `noexec,nosuid,nodev`를 붙입니다. PostgreSQL은 `ShmSize=` 대신 `Tmpfs=/dev/shm:size=256m`을 쓰고, uid 999 프로세스에 effective·ambient 권한으로 들어가던 `AddCapability`를 지웠습니다(Docker 때도 실효 권한은 0이었습니다).
 - **재배포 실패 뒤 복구:** writer 정지 뒤 실패(migration 결과 미상 등)로 bot이 mask된 상태에서도 다음 재배포가 `LoadState=masked`를 생성 실패로 오인하지 않고 진행합니다. 이전 배포 이미지가 없는 첫 설치(`--infra-only` 포함)는 unit을 처음 읽기 전에 bot을 mask해, restore 창의 재부팅이 bot을 먼저 띄우지 않습니다. writer 정지 전 단계(사전 검사, 첫 배포의 PostgreSQL 준비 등)가 실패하면 이전 unit 디렉터리·`quadlet.env`로 되돌리고 daemon-reload합니다. 사전 검사는 후보 `bot-interpolated.env.candidate`를 읽고 bot의 `bot-interpolated.env`는 writer 정지 뒤에만 바꿔, 사전 검사 중 bot이 자동 재시작해도 검증 전 값으로 뜨지 않습니다(Podman은 재시작마다 env 파일을 다시 읽음).

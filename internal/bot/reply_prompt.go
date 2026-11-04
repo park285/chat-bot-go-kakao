@@ -16,13 +16,14 @@ const (
 	currentQuestionHeader      = "[현재 질문]"
 )
 
-func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referencedReplyContext) {
+// applyReferencedReplyContext는 원문을 질문 앞에 합쳤을 때 true를 반환한다.
+func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referencedReplyContext) bool {
 	if parsed == nil || !context.Applicable {
-		return
+		return false
 	}
 
 	if !parsed.Kind.IsQuestion() || (context.ThreadReference && !context.MatchesThread) {
-		return
+		return false
 	}
 
 	referencedText, textTruncated := boundedReferencedReplyText(context.SourceText)
@@ -34,7 +35,7 @@ func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referenced
 	}
 
 	if referencedText == "" && imageCount == 0 {
-		return
+		return false
 	}
 
 	sections := make([]string, 0, 3)
@@ -55,6 +56,8 @@ func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referenced
 
 	sections = append(sections, currentQuestionHeader+"\n"+parsed.Prompt)
 	parsed.Prompt = strings.Join(sections, "\n\n")
+
+	return true
 }
 
 func referencedImageCount(context referencedReplyContext) int {

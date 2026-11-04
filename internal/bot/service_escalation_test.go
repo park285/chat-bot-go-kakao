@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -201,6 +202,90 @@ func TestEscalationControllerIgnoresMetricsWithoutFailOpenSupport(t *testing.T) 
 	}
 
 	ctl.recordViolation(t.Context(), meta)
+}
+
+// familyMarkerGuard는 marker가 들어 있는 입력을 구체적인 family와 함께 차단한다.
+type familyMarkerGuard struct{ marker string }
+
+func (g familyMarkerGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	if !strings.Contains(req.Text, g.marker) {
+		return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
+	}
+
+	return promptguard.Evaluation{Decision: promptguard.DecisionBlock}, &promptguard.BlockedError{
+		Decision: promptguard.DecisionBlock,
+		Families: []string{"jailbreak"},
+		Source:   string(req.Source),
+	}
+}
+
+func handleThreadQuotedQuestion(t *testing.T, tracker *fakeTracker, question, threadRoot string) *stubReplier {
+	t.Helper()
+
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier,
+		familyMarkerGuard{marker: "blocked-marker"}, nil, Options{AsyncOptions: AsyncOptions{}, EscalationTracker: tracker})
+
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+		Text:               "!질문 " + question,
+		RoomID:             captureTestRoomID,
+		UserID:             captureTestUserID,
+		ThreadID:           captureTestThreadID,
+		ThreadScope:        2,
+		Type:               "1",
+		Attachment:         `{"src_type":"1","srcLogId":"` + captureTestThreadID + `","src_message":"` + threadRoot + `"}`,
+		CanonicalMessageID: "message:quoted-guard-attribution",
+	})
+
+	return replier
+}
+
+func TestServiceDoesNotAttributeQuotedThreadBlockToQuestioner(t *testing.T) {
+	t.Parallel()
+
+	tracker := &fakeTracker{}
+	replier := handleThreadQuotedQuestion(t, tracker, "요약해줘", "다른 사용자의 blocked-marker 원문")
+
+	if len(replier.messages) != 1 || !strings.Contains(replier.messages[0], "safety_blocked") {
+		t.Fatalf("replies = %#v, want safety block reply for the combined prompt", replier.messages)
+	}
+
+	if tracker.recordCalls != 0 {
+		t.Fatalf("recordCalls = %d, want 0 when only the quoted thread text is blocked", tracker.recordCalls)
+	}
+}
+
+// 직접 답장은 질문자가 원문을 골라 인용한 것이므로 원문 때문에 차단돼도 이전처럼 귀속한다.
+func TestServiceAttributesExplicitReplyQuoteBlock(t *testing.T) {
+	t.Parallel()
+
+	tracker := &fakeTracker{}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{},
+		familyMarkerGuard{marker: "blocked-marker"}, nil, Options{AsyncOptions: AsyncOptions{}, EscalationTracker: tracker})
+
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+		Text:               "!질문 요약해줘",
+		RoomID:             captureTestRoomID,
+		UserID:             captureTestUserID,
+		Type:               "26",
+		Attachment:         `{"src_type":"1","srcLogId":"source-log","src_message":"blocked-marker 원문"}`,
+		CanonicalMessageID: "message:explicit-reply-guard-attribution",
+	})
+
+	if tracker.recordCalls != 1 {
+		t.Fatalf("recordCalls = %d, want 1 for an explicitly quoted reply", tracker.recordCalls)
+	}
+}
+
+func TestServiceAttributesOwnQuestionBlockWithQuotedThread(t *testing.T) {
+	t.Parallel()
+
+	tracker := &fakeTracker{}
+	handleThreadQuotedQuestion(t, tracker, "blocked-marker 해줘", "평범한 원문")
+
+	if tracker.recordCalls != 1 {
+		t.Fatalf("recordCalls = %d, want 1 when the questioner's own prompt is blocked", tracker.recordCalls)
+	}
 }
 
 var (
