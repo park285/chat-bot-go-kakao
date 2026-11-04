@@ -178,7 +178,7 @@ func shouldAttributeGuardBlockToUser(blocked *promptguard.BlockedError) bool {
 
 // ownQuestionCausedGuardBlock은 스레드 원문을 자동으로 합친 질문이 차단됐을 때 질문자 본인 질문만 다시 검사한다.
 // 스레드 원문은 질문자가 고르지 않은 다른 사람의 글일 수 있으므로, 본인 질문만으로도 차단될 때에만 위반을
-// 질문자에게 귀속한다. payload에 원문 작성자가 없어 자기 글을 스레드 root로 둔 경우도 귀속하지 않지만, 합친 질문은
+// 질문자에게 귀속한다. 원문 작성자는 payload에 없어서 자기 글을 스레드 root로 둔 경우도 귀속하지 않지만, 합친 질문은
 // 그대로 차단된다.
 func (s *Service) ownQuestionCausedGuardBlock(meta *types.MessageContext) bool {
 	if meta == nil || !meta.ThreadQuotePrompt {
