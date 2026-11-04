@@ -1,0 +1,3 @@
+# compose 시절 이름을 유지해 restore·백업 절차가 같은 volume 이름을 쓴다.
+[Volume]
+VolumeName=chat-bot-go-kakao_pgdata18

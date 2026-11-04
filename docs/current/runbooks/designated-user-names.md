@@ -31,7 +31,7 @@ key rule. The error reports only entry counts or positions, never ids or names.
 - Static-secret master and manifest: resolved by `chatbotgo-ops`, which routes any
   separately approved distribution step through `stack-platform-ops`
 - Host runtime mirror: resolved and verified by the owning ops workflow
-- Compose input: `deploy/compose/chatbotgo.yml` reads the host runtime mirror
+- Unit input: the `chatbotgo-bot` Quadlet unit reads the host runtime mirror (`bot.env`)
 - Runtime effect: the bot container must be recreated after the rendered env changes
 
 Do not commit real user ids or the full map value. Treat the map as user identity data even though it is not a token.

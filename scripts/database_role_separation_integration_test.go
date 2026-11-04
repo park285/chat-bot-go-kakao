@@ -350,7 +350,7 @@ func containerDatabaseRoleInitCommand(t *testing.T, container, scriptPath string
 
 	args = append(args, container, "sh")
 
-	command := exec.CommandContext(t.Context(), "docker", args...) //nolint:gosec // disposable test container와 고정된 실행 파일만 사용합니다.
+	command := exec.CommandContext(t.Context(), "podman", args...) //nolint:gosec // pre-push gate가 띄운 rootless podman 일회용 컨테이너와 고정된 실행 파일만 사용합니다.
 
 	command.Stdin = script
 

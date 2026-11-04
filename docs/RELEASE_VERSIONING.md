@@ -48,8 +48,10 @@ ChatBotGo의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSI
   읽습니다. SQL 식별자·문자열·중첩 주석을 구분하며 migration의 dollar 본문만 내부를 검사합니다.
   동적으로 조립되는 SQL 전체를 증명하는 검사기는 아니며, 실제 DB 계약 테스트는 유지합니다.
   DB 초기화·운영 maintenance SQL과 테스트 fixture는 runtime 검사에서 제외합니다.
-- Compose의 실행 사용자·메트릭·DB·Valkey 게시 주소는 공통 fixture로 렌더링한 결과를 검사합니다.
-  root 사용자·누락된 bind 주소·빈 DB 비밀번호는 실제 wrapper 실행이 거절하는지 확인합니다.
+- Quadlet unit은 실제 생성기(`quadlet -dryrun`)로 설치 가능성과 bot·migrator·postgres의 자격 분리를 검사합니다.
+  렌더링한 bot env의 보간 의미, podman env-file 호환성, 이미지 ID·platform 바인딩은 helper 함수 실행으로 확인합니다.
+  재배포 순서(dry-run 뒤 설치, 사전 검사 → writer mask → migration → 이미지 교체 → unmask)와 비밀 비노출은
+  가짜 podman·systemctl·quadlet으로 `chatbotgo-redeploy.sh` 전체를 실행해 확인합니다.
   역할 외 DB 자격 증명은 값과 `_FILE` 형태 모두 거부합니다. 원문 문자열·내부 배열 복사·
   SQL 작성 위치·퇴역 이름 재등장 검사는 두지 않습니다.
 - 검사 추가는 기존 lint·테스트가 놓치는 제품 결함을 근거로 합니다. 문서·구현 형태 고정 검사,
