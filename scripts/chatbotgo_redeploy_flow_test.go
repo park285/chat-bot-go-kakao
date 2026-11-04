@@ -20,19 +20,32 @@ const (
 	chatbotgoFlowBotService    = "chatbotgo-bot.service"
 	chatbotgoFlowMigrateStart  = "systemctl start chatbotgo-db-migrate.service"
 	chatbotgoFlowNoBuild       = "--no-build"
-	chatbotgoFlowMigrationURL  = "postgres://chatbot_migrator:migration-url-canary-5d1e@postgres:5432/chatbot?sslmode=verify-full" //nolint:gosec // 노출 여부를 검사하는 테스트 canary다.
 )
 
 // 각 env 파일에 넣는 비밀 canary로, podman secret stdin이나 0600 env 파일로만 가야 한다.
-var chatbotgoFlowSecrets = map[string]string{ //nolint:gosec // 노출 여부를 검사하는 테스트 canary다.
-	"POSTGRES_PASSWORD":            "postgres-superuser-canary-a81b",
-	"CHATBOT_DB_PASSWORD":          "runtime-db-canary-27c4",
-	"CHATBOT_DB_MIGRATOR_PASSWORD": "migrator-db-canary-e90f",
-	"POSTGRES_EXPORTER_PASSWORD":   "exporter-db-canary-3b52",
-	"OPENAI_API_KEY":               "openai-key-canary-64d7",
-	"IRIS_BOT_TOKEN":               "iris-bot-token-canary-0c3a",
-	"IRIS_WEBHOOK_TOKEN":           "iris-webhook-canary-f218",
-	"DATABASE_MIGRATION_URL":       "migration-url-canary-5d1e",
+// 값은 실행 중에 만든다. 고정 리터럴이면 저장소 비밀 탐지기가 시험 canary를 실제 비밀로 보고한다.
+var chatbotgoFlowSecrets = chatbotgoFlowCanaries(
+	"POSTGRES_PASSWORD",
+	"CHATBOT_DB_PASSWORD",
+	"CHATBOT_DB_MIGRATOR_PASSWORD",
+	"POSTGRES_EXPORTER_PASSWORD",
+	"OPENAI_API_KEY",
+	"IRIS_BOT_TOKEN",
+	"IRIS_WEBHOOK_TOKEN",
+	"DATABASE_MIGRATION_URL",
+)
+
+// migration URL은 canary를 비밀번호 자리에 넣어 URL 전체가 비밀 경로로만 가는지 확인한다.
+var chatbotgoFlowMigrationURL = "postgres://chatbot_migrator:" + chatbotgoFlowSecrets["DATABASE_MIGRATION_URL"] +
+	"@postgres:5432/chatbot?sslmode=verify-full"
+
+func chatbotgoFlowCanaries(keys ...string) map[string]string {
+	values := make(map[string]string, len(keys))
+	for _, key := range keys {
+		values[key] = strings.ToLower(strings.ReplaceAll(key, "_", "-")) + "-canary-" + strconv.Itoa(len(key))
+	}
+
+	return values
 }
 
 const chatbotgoFlowFakeSystemctl = `#!/usr/bin/env bash
