@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/park285/iris-client-go/v4/valkeydedup"
-	"github.com/park285/iris-client-go/v4/webhook"
+	"github.com/park285/iris-client-go/v5/valkeydedup"
+	"github.com/park285/iris-client-go/v5/webhook"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"

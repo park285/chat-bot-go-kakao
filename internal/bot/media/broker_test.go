@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
-	"github.com/park285/iris-client-go/v4/webhook"
+	iris "github.com/park285/iris-client-go/v5/iris"
+	"github.com/park285/iris-client-go/v5/webhook"
 )
 
 func TestAssemblerUsesTypedIrisClientAndLosslessIdentityOnEveryChunk(t *testing.T) {

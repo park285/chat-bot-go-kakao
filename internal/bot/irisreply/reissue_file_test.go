@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/require"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -21,7 +21,7 @@ func newReissueFileServer(
 	t.Helper()
 
 	recorder := &reissueRecorder{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		metadata, _, _, payload, err := readFileReplyRequest(r)
 		if err != nil {
 			t.Errorf("read file reply request: %v", err)
@@ -36,7 +36,7 @@ func newReissueFileServer(
 			payload:         payload,
 		})
 		writeReissueResponse(t, w, respond(metadata.ClientRequestID))
-	}))
+	})))
 
 	return server, recorder
 }

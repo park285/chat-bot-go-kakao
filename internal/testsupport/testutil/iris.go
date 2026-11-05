@@ -1,14 +1,39 @@
 package testutil
 
 import (
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 )
 
 //nolint:gosec // 테스트 서버 서명용 고정 fixture이며 실제 자격 증명이 아니다.
 const defaultIrisTestBotToken = "test-bot-token"
+
+// WithIrisAuthEpoch는 보호 route의 기존 시험 의미를 유지하며 SDK 기동 epoch 조회에 응답한다.
+func WithIrisAuthEpoch(tb testing.TB, next http.Handler) http.Handler {
+	tb.Helper()
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/auth/epoch" {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		if r.Method != http.MethodGet || r.URL.RawQuery != "" {
+			tb.Errorf("invalid epoch request: method=%s query=%q", r.Method, r.URL.RawQuery)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		if _, err := io.WriteString(w, `{"epoch":"0123456789abcdef0123456789abcdef"}`); err != nil {
+			tb.Errorf("write Iris epoch: %v", err)
+		}
+	})
+}
 
 // NewIrisClient는 httptest 서버로 보호 route를 보내는 SDK client를 만든다. SDK가 만든 http1 transport는
 // loopback /health·/ready 전용이라 server.Client()를 함께 넘긴다. 빈 token은 테스트 기본 token으로 바꾼다.

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -48,7 +48,7 @@ func TestConfirmedImageReplySenderPreservesMIMEType(t *testing.T) {
 		gotPartContentType string
 	)
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !assertConfirmedImageReplyHeaders(t, w, r) {
 			return
 		}
@@ -105,7 +105,7 @@ func TestConfirmedImageReplySenderPreservesMIMEType(t *testing.T) {
 			Room:      captureTestRoomID,
 			Type:      testReplyTypeImage,
 		})
-	}))
+	})))
 	defer server.Close()
 
 	client := testutil.NewIrisClient(t, server, "bot-token",
@@ -131,7 +131,7 @@ func TestConfirmedImageReplySenderRejectsOmittedAcceptedDefaults(t *testing.T) {
 
 	state := &confirmedImageReplyServerState{}
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case iris.PathReply:
 			state.postCount++
@@ -156,7 +156,7 @@ func TestConfirmedImageReplySenderRejectsOmittedAcceptedDefaults(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
+	})))
 	defer server.Close()
 
 	client := testutil.NewIrisClient(t, server, "bot-token",
@@ -232,7 +232,7 @@ func TestConfirmedImageReplySender_ReturnsFailureStatus(t *testing.T) {
 func TestConfirmedImageReplySender_SurfacesExplicitRejection(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !assertConfirmedImageReplyHeaders(t, w, r) {
 			return
 		}
@@ -244,7 +244,7 @@ func TestConfirmedImageReplySender_SurfacesExplicitRejection(t *testing.T) {
 			Room:      captureTestRoomID,
 			Type:      testReplyTypeImage,
 		})
-	}))
+	})))
 	defer server.Close()
 
 	client := testutil.NewIrisClient(t, server, "bot-token",

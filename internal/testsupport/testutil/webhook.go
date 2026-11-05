@@ -4,7 +4,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"testing"
 
-	"github.com/park285/iris-client-go/v4/webhook"
+	"github.com/park285/iris-client-go/v5/webhook"
 )
 
 // IrisWebhookBody는 테스트 Message를 Iris가 보내는 원본 webhook 본문으로 되돌린다. Inbox는 이 본문을

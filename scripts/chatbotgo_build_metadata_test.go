@@ -63,7 +63,7 @@ set -euo pipefail
 . "$LIB"
 cd "$ROOT"
 metadata="fixture"
-for module in github.com/park285/shared-go/v2 github.com/park285/iris-client-go/v4; do
+for module in github.com/park285/shared-go/v2 github.com/park285/iris-client-go/v5; do
   expected="$(GOWORK=off GOFLAGS=-mod=readonly go list -mod=readonly -m -f '{{.Version}} {{.Sum}}' "$module")"
   metadata+=$'\n\tdep\t'"${module}"$'\t'"${expected/ /$'\t'}"
 done
@@ -88,7 +88,7 @@ set -euo pipefail
 . "$LIB"
 cd "$ROOT"
 metadata="fixture"
-for module in github.com/park285/shared-go/v2 github.com/park285/iris-client-go/v4; do
+for module in github.com/park285/shared-go/v2 github.com/park285/iris-client-go/v5; do
   version="$(awk -v module="$module" '$1 == module { print $2; exit }' go.mod)"
   sum="$(awk -v module="$module" -v version="$version" '$1 == module && $2 == version { print $3; exit }' go.sum)"
   metadata+=$'\n\tdep\t'"${module}"$'\t'"${version}"$'\t'"${sum}"
@@ -118,7 +118,7 @@ func TestVerifyProductionModuleMetadataRejectsWorkspaceReplacement(t *testing.T)
 set -euo pipefail
 . "$LIB"
 cd "$ROOT"
-metadata=$'fixture\n\tdep\tgithub.com/park285/shared-go/v2\t(devel)\n\tdep\tgithub.com/park285/iris-client-go/v4\t(devel)'
+metadata=$'fixture\n\tdep\tgithub.com/park285/shared-go/v2\t(devel)\n\tdep\tgithub.com/park285/iris-client-go/v5\t(devel)'
 verify_production_module_metadata "bot" "$metadata"
 `
 	cmd := exec.CommandContext(t.Context(), "bash", "-c", script)

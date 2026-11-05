@@ -37,7 +37,7 @@ FROM build-base AS workspace-build
 COPY --from=shared_go_workspace go.mod go.sum /workspace/shared-go/
 COPY --from=iris_client_go_workspace go.mod go.sum /workspace/iris-client-go/
 RUN go mod edit -replace github.com/park285/shared-go/v2=/workspace/shared-go && \
-    go mod edit -replace github.com/park285/iris-client-go/v4=/workspace/iris-client-go
+    go mod edit -replace github.com/park285/iris-client-go/v5=/workspace/iris-client-go
 RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 
@@ -45,6 +45,7 @@ COPY --from=shared_go_workspace pkg /workspace/shared-go/pkg
 COPY --from=iris_client_go_workspace iris /workspace/iris-client-go/iris
 COPY --from=iris_client_go_workspace internal /workspace/iris-client-go/internal
 COPY --from=iris_client_go_workspace webhook /workspace/iris-client-go/webhook
+COPY --from=iris_client_go_workspace webhooksign /workspace/iris-client-go/webhooksign
 COPY --from=iris_client_go_workspace valkeydedup /workspace/iris-client-go/valkeydedup
 COPY --link cmd ./cmd
 COPY --link internal ./internal

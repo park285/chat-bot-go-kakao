@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -35,7 +35,7 @@ func TestSendFileReplyRetriesAdmissionInApplicationWithStableSemanticPayload(t *
 		payloads     = make([][]byte, 0, 2)
 	)
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotMetadata, fileName, contentType, gotPayload, requestErr := readFileReplyRequest(r)
 		if !assert.NoError(t, requestErr) {
 			return
@@ -64,7 +64,7 @@ func TestSendFileReplyRetriesAdmissionInApplicationWithStableSemanticPayload(t *
 			Room:      captureTestRoomID,
 			Type:      replyKindFile,
 		}))
-	}))
+	})))
 	defer server.Close()
 
 	client := testutil.NewIrisClient(t, server, "bot-token",
@@ -125,7 +125,7 @@ func TestSendFilePathReplyReplaysSnapshotAfterPathReplacement(t *testing.T) {
 		payloads = make([][]byte, 0, 2)
 	)
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotMetadata, fileName, contentType, gotPayload, requestErr := readFileReplyRequest(r)
 		if !assert.NoError(t, requestErr) {
 			return
@@ -162,7 +162,7 @@ func TestSendFilePathReplyReplaysSnapshotAfterPathReplacement(t *testing.T) {
 			Room:      captureTestRoomID,
 			Type:      replyKindFile,
 		}))
-	}))
+	})))
 	defer server.Close()
 
 	client := testutil.NewIrisClient(t, server, "bot-token",
@@ -204,10 +204,10 @@ func TestSendFilePathReplyClosesDescriptorAfterRetryFailure(t *testing.T) {
 
 	var attempts atomic.Int32
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		attempts.Add(1)
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
-	}))
+	})))
 	defer server.Close()
 
 	client := testutil.NewIrisClient(t, server, "bot-token",

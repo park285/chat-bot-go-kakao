@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
@@ -27,7 +27,7 @@ func TestMentionDigestReplayPreservesStoredWireFormat(t *testing.T) {
 
 			var requests []testutil.IrisReplyWire
 
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var request testutil.IrisReplyWire
 
 				if err := jsonv2.UnmarshalRead(r.Body, &request); err != nil {
@@ -45,7 +45,7 @@ func TestMentionDigestReplayPreservesStoredWireFormat(t *testing.T) {
 				}); err != nil {
 					t.Errorf("encode receipt: %v", err)
 				}
-			}))
+			})))
 			t.Cleanup(server.Close)
 
 			claim := readyMentionInboxClaim(0)

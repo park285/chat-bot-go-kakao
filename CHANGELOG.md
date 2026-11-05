@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **Iris 기동 epoch 인증 동시 전환(파괴적):** SDK import와 pin을 `iris-client-go/v5 v5.0.0`으로 옮깁니다. 보호 호출은 같은 H3/TLS 대상의 `/auth/epoch`를 먼저 확인하고, `401 AUTH_EPOCH_MISMATCH`에서만 원래 deadline·본문·`ClientRequestID`를 유지해 논리 호출당 최대 한 번 새 epoch로 재서명합니다. bootstrap 실패는 보호 요청을 보내지 않으며 구형 인증으로 대체하지 않습니다. 일반 오류의 앱 재시도·결과 불명·파일 소유권·webhook v3·inbox 계약은 유지합니다. 새 Iris와 소비자를 같은 배포 창에서 교체해야 하며, SDK 정식 tag 게시와 공식 Go checksum 생성 전에는 운영 빌드·배포하지 않습니다.
 - **스레드 원문 때문의 guard 차단 귀속:** 봇이 스레드 원문을 질문 앞에 자동으로 붙인 질문이 차단되면, 질문자 본인 질문만 다시 검사해 그것도 차단될 때만 위반으로 셉니다. 다른 사람이 쓴 스레드 root 때문에 질문자가 mute되지 않습니다. 직접 고른 답장 인용은 이전처럼 귀속합니다.
 - **LaTeX `\not` 재귀 깊이:** `\not` 뒤 피연산자 파싱이 깊이를 한 단계 올립니다. 중첩한 `\not`으로 깊이 상한을 우회하지 못합니다.
 - **healthcheck 실패 처리:** bot과 PostgreSQL 모두 `HealthOnFailure=stop`입니다. unhealthy가 되면 SIGKILL 대신 stop signal과 `StopTimeout`(bot 7200초 drain, PostgreSQL 60초)으로 정지한 뒤 `Restart=always`가 다시 띄웁니다. bot `/health`는 H3 서버 응답만 보므로 DB·Valkey 장애로는 재시작되지 않습니다. PostgreSQL healthcheck는 비밀번호 없는 루프백 TLS `pg_isready`만 보고, runtime role의 scram 인증과 `pg_stat_statements`는 재배포 helper가 롤 정합 뒤(`--app-only`는 교체 전) `chatbotgo-postgres-runtime-check.sh`로 확인합니다. 그래서 비밀번호 불일치나 연결 슬롯 고갈이 PostgreSQL 정지로 번지지 않고 배포 실패로 드러납니다.

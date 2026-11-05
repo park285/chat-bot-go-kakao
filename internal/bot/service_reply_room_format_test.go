@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
@@ -43,7 +43,7 @@ func TestNewAnswerWireFormatFollowsRoomType(t *testing.T) {
 
 			var got testutil.IrisReplyWire
 
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if err := jsonv2.UnmarshalRead(r.Body, &got); err != nil {
 					t.Errorf("decode reply: %v", err)
 					http.Error(w, "invalid reply", http.StatusBadRequest)
@@ -56,7 +56,7 @@ func TestNewAnswerWireFormatFollowsRoomType(t *testing.T) {
 				}); err != nil {
 					t.Errorf("encode receipt: %v", err)
 				}
-			}))
+			})))
 			t.Cleanup(server.Close)
 
 			sender := irisreply.NewSender(testutil.NewIrisClient(t, server, ""))

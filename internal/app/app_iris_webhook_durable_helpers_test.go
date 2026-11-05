@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/park285/iris-client-go/v4/webhook"
-	"github.com/park285/iris-client-go/v4/webhooksign"
+	"github.com/park285/iris-client-go/v5/webhook"
+	"github.com/park285/iris-client-go/v5/webhooksign"
 )
 
 //nolint:gosec // 테스트용 webhook auth fixture다.
