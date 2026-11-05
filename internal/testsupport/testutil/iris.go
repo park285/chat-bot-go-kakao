@@ -19,16 +19,19 @@ func WithIrisAuthEpoch(tb testing.TB, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/auth/epoch" {
 			next.ServeHTTP(w, r)
+
 			return
 		}
 
 		if r.Method != http.MethodGet || r.URL.RawQuery != "" {
 			tb.Errorf("invalid epoch request: method=%s query=%q", r.Method, r.URL.RawQuery)
 			w.WriteHeader(http.StatusBadRequest)
+
 			return
 		}
 
 		w.Header().Set("Content-Type", "application/json")
+
 		if _, err := io.WriteString(w, `{"epoch":"0123456789abcdef0123456789abcdef"}`); err != nil {
 			tb.Errorf("write Iris epoch: %v", err)
 		}
