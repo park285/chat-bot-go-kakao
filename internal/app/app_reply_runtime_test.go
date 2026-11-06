@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -27,7 +27,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 
 	var called bool
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case iris.PathReply:
 			called = true
@@ -51,7 +51,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 		default:
 			t.Fatalf("path = %q, want %q or reply status", r.URL.Path, iris.PathReply)
 		}
-	}))
+	})))
 	defer server.Close()
 
 	cfg := newBotHTTPTransportConfig(repoFilePaths{})
@@ -84,13 +84,13 @@ func TestBuildIrisClientLeavesReplyRetryToApplicationSender(t *testing.T) {
 
 	firstAttempt := make(chan struct{})
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if attempts.Add(1) == 1 {
 			close(firstAttempt)
 		}
 
 		http.Error(w, "busy", http.StatusTooManyRequests)
-	}))
+	})))
 	defer server.Close()
 
 	cfg := newBotHTTPTransportConfig(repoFilePaths{})
@@ -145,7 +145,7 @@ func TestBuildReplyRuntimeRetriesConfirmedImageAsOneOperation(t *testing.T) {
 
 	var statusAttempts atomic.Int32
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case iris.PathReply:
 			sendAttempts.Add(1)
@@ -176,7 +176,7 @@ func TestBuildReplyRuntimeRetriesConfirmedImageAsOneOperation(t *testing.T) {
 			t.Errorf("unexpected path %q", r.URL.Path)
 			http.Error(w, "unexpected path", http.StatusNotFound)
 		}
-	}))
+	})))
 	defer server.Close()
 
 	cfg := newBotHTTPTransportConfig(repoFilePaths{})
@@ -263,7 +263,7 @@ func unconfirmableImageAdmissionPeer(t *testing.T, delivery string) (*httptest.S
 
 	var sendAttempts atomic.Int32
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != iris.PathReply {
 			t.Errorf("unexpected path %q", r.URL.Path)
 			http.Error(w, "unexpected path", http.StatusNotFound)
@@ -283,7 +283,7 @@ func unconfirmableImageAdmissionPeer(t *testing.T, delivery string) (*httptest.S
 		if err := jsonv2.MarshalWrite(w, accepted); err != nil {
 			t.Errorf("encode image reply acceptance: %v", err)
 		}
-	}))
+	})))
 
 	return server, &sendAttempts
 }

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/require"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -67,7 +67,7 @@ func newReissueTextServer(
 	t.Helper()
 
 	recorder := &reissueRecorder{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Errorf("read reply request body: %v", err)
@@ -96,7 +96,7 @@ func newReissueTextServer(
 			replyType:       request.Type,
 		})
 		writeReissueResponse(t, w, respond(clientRequestID))
-	}))
+	})))
 
 	return server, recorder
 }

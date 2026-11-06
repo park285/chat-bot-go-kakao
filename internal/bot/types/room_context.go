@@ -3,7 +3,7 @@ package types
 import (
 	"strings"
 
-	"github.com/park285/iris-client-go/v4/webhook"
+	"github.com/park285/iris-client-go/v5/webhook"
 )
 
 // IsOpenChatContext는 room type 또는 room link가 open chat을 나타내는지 판정한다. 인자가 nil이면 false다.

@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/park285/iris-client-go/v4/webhook"
+	"github.com/park285/iris-client-go/v5/webhook"
 )
 
 var ErrInvalidMediaMarker = errors.New("invalid media marker")

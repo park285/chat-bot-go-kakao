@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -177,7 +177,7 @@ func newConfirmedImageReplyTestServer(t *testing.T, requestID string, statusFn f
 
 	state := &confirmedImageReplyServerState{}
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case iris.PathReply:
 			state.postCount++
@@ -214,7 +214,7 @@ func newConfirmedImageReplyTestServer(t *testing.T, requestID string, statusFn f
 		default:
 			http.NotFound(w, r)
 		}
-	}))
+	})))
 
 	return server, state
 }
