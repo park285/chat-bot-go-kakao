@@ -190,7 +190,7 @@ require_direct_infra_endpoints() {
   for address in "${sentinel_endpoints[@]}"; do
     address="$(trim_env_whitespace "$address")"
     case "$address" in
-      100.100.1.3:26379|100.100.1.8:26379|100.86.97.95:26379) ;;
+      100.100.1.3:26379|100.100.1.8:26379|100.100.1.5:26379) ;;
       *) echo "[chatbotgo-redeploy] Sentinel endpoint is outside the approved inventory" >&2; exit 1 ;;
     esac
     [[ "$seen" != *"|$address|"* ]] || { echo "[chatbotgo-redeploy] duplicate Sentinel endpoint" >&2; exit 1; }
