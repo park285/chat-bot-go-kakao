@@ -25,7 +25,7 @@ func TestChatbotgoRuntimeEnvLibAcceptsValidFixtures(t *testing.T) {
 		"VALKEY_PASSWORD_FILE":          valkeyDataFilePath,
 		"VALKEY_TLS_CA_FILE":            "/run/chatbotgo/certs/iris-ca.pem",
 		"VALKEY_SENTINEL_MASTER_SET":    "chatbotgo",
-		"VALKEY_SENTINEL_ADDRS":         "100.100.1.3:26379,100.100.1.8:26379,100.86.97.95:26379",
+		"VALKEY_SENTINEL_ADDRS":         "100.100.1.3:26379,100.100.1.8:26379,100.100.1.5:26379",
 		"VALKEY_SENTINEL_USERNAME":      "chatbotgo-discovery",
 		"VALKEY_SENTINEL_PASSWORD_FILE": valkeyDiscoveryFilePath,
 	})
@@ -319,9 +319,9 @@ func TestChatbotgoRuntimeEnvLibRequiresCompleteSentinelSelection(t *testing.T) {
 	}{
 		{name: "three authenticated TLS endpoints"},
 		{name: "missing master", override: map[string]string{"VALKEY_SENTINEL_MASTER_SET": ""}, wantError: true},
-		{name: "direct fallback", override: map[string]string{"VALKEY_URL": "rediss://100.86.97.95:16380/0"}, wantError: true},
-		{name: "duplicate node", override: map[string]string{"VALKEY_SENTINEL_ADDRS": "100.100.1.3:26379,100.100.1.3:26379,100.86.97.95:26379"}, wantError: true},
-		{name: "foreign node", override: map[string]string{"VALKEY_SENTINEL_ADDRS": "100.100.1.3:26379,foreign.example:26379,100.86.97.95:26379"}, wantError: true},
+		{name: "direct fallback", override: map[string]string{"VALKEY_URL": "rediss://100.100.1.5:16380/0"}, wantError: true},
+		{name: "duplicate node", override: map[string]string{"VALKEY_SENTINEL_ADDRS": "100.100.1.3:26379,100.100.1.3:26379,100.100.1.5:26379"}, wantError: true},
+		{name: "foreign node", override: map[string]string{"VALKEY_SENTINEL_ADDRS": "100.100.1.3:26379,foreign.example:26379,100.100.1.5:26379"}, wantError: true},
 		{name: "missing discovery password", override: map[string]string{"VALKEY_SENTINEL_PASSWORD_FILE": ""}, wantError: true},
 		{name: "missing CA", override: map[string]string{"VALKEY_TLS_CA_FILE": ""}, wantError: true},
 	} {
@@ -332,7 +332,7 @@ func TestChatbotgoRuntimeEnvLibRequiresCompleteSentinelSelection(t *testing.T) {
 				"VALKEY_PASSWORD_FILE":          valkeyDataFilePath,
 				"VALKEY_TLS_CA_FILE":            "/run/chatbotgo/certs/iris-ca.pem",
 				"VALKEY_SENTINEL_MASTER_SET":    "chatbotgo",
-				"VALKEY_SENTINEL_ADDRS":         "100.100.1.3:26379, 100.100.1.8:26379,100.86.97.95:26379",
+				"VALKEY_SENTINEL_ADDRS":         "100.100.1.3:26379, 100.100.1.8:26379,100.100.1.5:26379",
 				"VALKEY_SENTINEL_USERNAME":      "chatbotgo-discovery",
 				"VALKEY_SENTINEL_PASSWORD_FILE": valkeyDiscoveryFilePath,
 			}

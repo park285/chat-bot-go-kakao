@@ -300,7 +300,7 @@ func writeChatbotgoFlowInputs(t *testing.T, root, secrets string) {
 		"VALKEY_PASSWORD_FILE=/run/chatbotgo/secrets/valkey-app-password",
 		"VALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem",
 		"VALKEY_SENTINEL_MASTER_SET=chatbotgo",
-		"VALKEY_SENTINEL_ADDRS=100.100.1.3:26379,100.100.1.8:26379,100.86.97.95:26379",
+		"VALKEY_SENTINEL_ADDRS=100.100.1.3:26379,100.100.1.8:26379,100.100.1.5:26379",
 		"VALKEY_SENTINEL_USERNAME=chatbotgo-discovery",
 		"VALKEY_SENTINEL_PASSWORD_FILE=/run/chatbotgo/secrets/valkey-discovery-password",
 	}, "\n")+"\n", 0o600)
