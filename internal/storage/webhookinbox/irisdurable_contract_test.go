@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/v4/iris"
-	"github.com/park285/iris-client-go/v4/webhook"
+	"github.com/park285/iris-client-go/v5/iris"
+	"github.com/park285/iris-client-go/v5/webhook"
 	"github.com/park285/shared-go/v2/pkg/irisdurable"
 	"github.com/park285/shared-go/v2/pkg/irisdurable/contracttest"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
@@ -70,14 +70,14 @@ func (a inboxAdmitter) Admit(ctx context.Context, input irisdurable.AdmissionInp
 func newClientRequestIDConflict(t *testing.T, code string) error {
 	t.Helper()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
 
 		if err := jsonv2.MarshalWrite(w, map[string]string{"code": code}); err != nil {
 			t.Errorf("encode conflict response: %v", err)
 		}
-	}))
+	})))
 
 	defer server.Close()
 

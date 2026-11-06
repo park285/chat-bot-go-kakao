@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"

@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -32,7 +32,7 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 	t.Parallel()
 
 	payload := []byte("runtime-file")
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPayload, requestErr := readRuntimeFilePayload(r)
 		if !assert.NoError(t, requestErr) {
 			return
@@ -47,7 +47,7 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 			Room:      testRoomID,
 			Type:      "file",
 		}))
-	}))
+	})))
 
 	defer server.Close()
 
@@ -88,7 +88,7 @@ func TestBuildReplyRuntimeRetriesFileAdmissionAfterSDKSingleAttempt(t *testing.T
 		requests []runtimeFileRequest
 	)
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		request, requestErr := readRuntimeFileRequest(r)
 		if requestErr != nil {
 			t.Errorf("read runtime file request: %v", requestErr)
@@ -116,7 +116,7 @@ func TestBuildReplyRuntimeRetriesFileAdmissionAfterSDKSingleAttempt(t *testing.T
 			Room:      testRoomID,
 			Type:      "file",
 		}))
-	}))
+	})))
 	defer server.Close()
 
 	fileReplier := buildProductionRuntimeFileReplier(t, server)
@@ -140,7 +140,7 @@ func TestBuildReplyRuntimeRetriesWholeFileOperationAfterReplyStatusFailure(t *te
 		requests       []runtimeFileRequest
 	)
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case iris.PathReply:
 			request, requestErr := readRuntimeFileRequest(r)
@@ -183,7 +183,7 @@ func TestBuildReplyRuntimeRetriesWholeFileOperationAfterReplyStatusFailure(t *te
 			t.Errorf("unexpected path %q", r.URL.Path)
 			http.Error(w, "unexpected path", http.StatusNotFound)
 		}
-	}))
+	})))
 	defer server.Close()
 
 	fileReplier := buildProductionRuntimeFileReplier(t, server)

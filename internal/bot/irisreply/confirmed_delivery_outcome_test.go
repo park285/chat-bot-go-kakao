@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/require"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -165,7 +165,7 @@ func newDeliveryOutcomeServer(
 	t.Helper()
 
 	requests := &atomic.Int32{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 
 		if statusCode >= http.StatusBadRequest {
@@ -196,7 +196,7 @@ func newDeliveryOutcomeServer(
 		}); err != nil {
 			t.Errorf("encode accepted response: %v", err)
 		}
-	}))
+	})))
 
 	return server, requests
 }

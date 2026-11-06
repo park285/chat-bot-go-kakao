@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
@@ -87,7 +87,7 @@ func newReissueImageServer(
 	t.Helper()
 
 	recorder := &reissueRecorder{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		metadata, payloads, err := readImageReplyRequest(r)
 		if err != nil {
 			t.Errorf("read image reply request: %v", err)
@@ -102,7 +102,7 @@ func newReissueImageServer(
 			payloads:        payloads,
 		})
 		writeReissueResponse(t, w, respond(metadata.ClientRequestID))
-	}))
+	})))
 
 	return server, recorder
 }

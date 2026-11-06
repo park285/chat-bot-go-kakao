@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/park285/iris-client-go/v4/webhook"
+	"github.com/park285/iris-client-go/v5/webhook"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 )

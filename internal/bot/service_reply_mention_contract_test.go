@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
@@ -38,7 +38,7 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 
 			var got testutil.IrisReplyWire
 
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if err := jsonv2.UnmarshalRead(r.Body, &got); err != nil {
 					t.Errorf("decode reply: %v", err)
 					http.Error(w, "invalid reply", http.StatusBadRequest)
@@ -51,7 +51,7 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 				}); err != nil {
 					t.Errorf("encode receipt: %v", err)
 				}
-			}))
+			})))
 			t.Cleanup(server.Close)
 
 			sender := irisreply.NewSender(testutil.NewIrisClient(t, server, ""))
@@ -88,14 +88,14 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 func TestStagedAnswerFailureLogsHTTPMetadataWithoutResponseBody(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 
 		if _, err := w.Write([]byte(`{"error":"private nickname and answer","code":"INVALID_REQUEST"}`)); err != nil {
 			t.Errorf("write error response: %v", err)
 		}
-	}))
+	})))
 	t.Cleanup(server.Close)
 
 	sender := irisreply.NewSender(testutil.NewIrisClient(t, server, ""))
@@ -135,7 +135,7 @@ func TestStoredAnswerReplayKeepsOriginalWireFormat(t *testing.T) {
 
 			var requests []testutil.IrisReplyWire
 
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var request testutil.IrisReplyWire
 
 				if err := jsonv2.UnmarshalRead(r.Body, &request); err != nil {
@@ -153,7 +153,7 @@ func TestStoredAnswerReplayKeepsOriginalWireFormat(t *testing.T) {
 				}); err != nil {
 					t.Errorf("encode receipt: %v", err)
 				}
-			}))
+			})))
 			t.Cleanup(server.Close)
 
 			sender := irisreply.NewSender(testutil.NewIrisClient(t, server, ""))

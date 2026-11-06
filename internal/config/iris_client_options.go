@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 )
 
 // IrisClientOptions는 transport 옵션만 만든다. 호출자는 WithBotToken으로 bot-control 서명 자격을 넘긴다.

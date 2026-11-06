@@ -57,11 +57,12 @@ explicit dependency and preserves that structural invariant.
 
 - `ClientRequestID` is mandatory in ChatBotGo's file reply adapter. It must be deterministic for the
   same semantic file reply and satisfy Iris's 8..160 byte ASCII contract.
-- ChatBotGo owns the bounded application retry around one complete file reply operation: Iris
-  admission followed by queued-delivery confirmation. The production `iris-client-go` client uses
-  one SDK attempt per application attempt. Re-admission is safe because every attempt preserves the
-  same `ClientRequestID`, file metadata, and file bytes; the multipart boundary remains an SDK
-  implementation detail and may differ.
+- ChatBotGo가 Iris admission과 queued-delivery 확인을 묶은 파일 답변의 유한 앱 재시도를 소유합니다.
+  `iris-client-go/v5 v5.0.0`의 일반 admission 시도는 앱 시도당 한 번이며,
+  `401 AUTH_EPOCH_MISMATCH`에 한해서만 같은 논리 호출 안에서 epoch를 다시 조회하고 최대 한 번 재서명합니다.
+  epoch 조회·재서명은 원래 context/deadline 안에서 수행하고, bootstrap 실패 시 보호 요청은 보내지 않습니다.
+  모든 재전송은 같은 `ClientRequestID`·파일 metadata·바이트를 유지하며 multipart boundary만 달라질 수 있습니다.
+  `ReaderAt`의 호출자 소유권·불변 수명과 경로 snapshot, 기존 결과 불명 처리는 바꾸지 않습니다.
 - A valid numeric `threadId` is preserved for file replies, but the outbound `threadScope` is always
   normalized to Kakao's file-reply scope `2`. Inbound scope `3` must never leak into the multipart
   metadata. Invalid or missing thread IDs continue to downgrade to the room root without a scope.

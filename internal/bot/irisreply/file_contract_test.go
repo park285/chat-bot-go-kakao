@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -28,7 +28,7 @@ func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
 
 	var statusCalls atomic.Int32
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case iris.PathReply:
 			metadata, fileName, contentType, gotPayload, requestErr := readFileReplyRequest(r)
@@ -70,7 +70,7 @@ func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
 		default:
 			http.Error(w, "unexpected path", http.StatusNotFound)
 		}
-	}))
+	})))
 	defer server.Close()
 
 	client := testutil.NewIrisClient(t, server, "bot-token")
@@ -97,7 +97,7 @@ func TestSendFileReplyDowngradesInvalidThreadToRoomRoot(t *testing.T) {
 	t.Parallel()
 
 	payload := []byte("html-artifact")
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		metadata, _, _, gotPayload, requestErr := readFileReplyRequest(r)
 		if !assert.NoError(t, requestErr) {
 			return
@@ -109,7 +109,7 @@ func TestSendFileReplyDowngradesInvalidThreadToRoomRoot(t *testing.T) {
 			Success: true, Delivery: testFileDeliverySent, RequestID: "file-root-1",
 			Room: captureTestRoomID, Type: replyKindFile,
 		}))
-	}))
+	})))
 
 	defer server.Close()
 
@@ -178,10 +178,10 @@ func assertFileReplyRejectedBeforeNetwork(
 
 	var networkCalls atomic.Int32
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		networkCalls.Add(1)
 		w.WriteHeader(http.StatusInternalServerError)
-	}))
+	})))
 	defer server.Close()
 
 	client := testutil.NewIrisClient(t, server, "bot-token")

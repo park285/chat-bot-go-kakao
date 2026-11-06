@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v4/iris"
+	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -64,7 +64,7 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 		ClientRequestID string `json:"clientRequestId"`
 	}
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, iris.PathReply, r.URL.Path)
 		assert.NoError(t, jsonv2.UnmarshalRead(r.Body, &got))
 		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
@@ -74,7 +74,7 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 			Room:      captureTestRoomID,
 			Type:      testReplyTypeText,
 		}))
-	}))
+	})))
 
 	defer server.Close()
 
@@ -96,14 +96,14 @@ func TestIrisReplySenderSendsMention(t *testing.T) {
 
 	var got testutil.IrisReplyWire
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, iris.PathReply, r.URL.Path)
 		assert.NoError(t, jsonv2.UnmarshalRead(r.Body, &got))
 		assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 			Success: true, Delivery: testFileDeliverySent, RequestID: "req-mention",
 			Room: captureTestRoomID, Type: testReplyTypeText,
 		}))
-	}))
+	})))
 
 	defer server.Close()
 
