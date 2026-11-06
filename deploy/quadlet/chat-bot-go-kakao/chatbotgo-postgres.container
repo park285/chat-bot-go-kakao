@@ -52,7 +52,7 @@ NoNewPrivileges=true
 # Docker cap_add는 uid 999 프로세스의 bounding set에만 남아 실효 권한이 0이었다(kt032 CapEff=0 실측).
 # Podman은 같은 값을 effective·ambient로 주므로 추가 권한을 두지 않는다.
 DropCapability=all
-Memory=1g
+Memory=512m
 PidsLimit=256
 StopTimeout=60
 PodmanArgs=--oom-score-adj=-300
@@ -72,7 +72,9 @@ HealthStartupInterval=2s
 # kill(SIGKILL)은 crash recovery를 강제하므로 쓰지 않는다.
 HealthOnFailure=stop
 Notify=healthy
-# 메모리는 hololive-seoul 공용 배치 기준 1g 제한·shared_buffers 256MB 초안이다(kt032 퇴역 계획 A단계).
+# 2026-11-06 hololive-seoul 실측으로 줄였다: DB 48MiB, 7일 최대 연결 12(활성 1), working set 최대 128MiB.
+# shared_buffers 128MB가 DB 전체를 담고, 512m 한도는 버퍼·백엔드·page cache를 함께 계상한다.
+# max_connections 40의 예산은 deploy/README.md "Connection budget"에 있다. 일반 슬롯 37 중 19를 할당했다.
 Exec=postgres \
   -c shared_preload_libraries=pg_stat_statements \
   -c pg_stat_statements.track=all \
@@ -81,8 +83,8 @@ Exec=postgres \
   -c compute_query_id=on \
   -c track_io_timing=on \
   -c track_wal_io_timing=on \
-  -c shared_buffers=256MB \
-  -c effective_cache_size=768MB \
+  -c shared_buffers=128MB \
+  -c effective_cache_size=384MB \
   -c maintenance_work_mem=64MB \
   -c work_mem=8MB \
   -c io_method=worker \
@@ -93,7 +95,7 @@ Exec=postgres \
   -c ssl_cert_file=/run/chatbotgo/postgres-tls/server.crt \
   -c ssl_key_file=/run/chatbotgo/postgres-tls/server.key \
   -c hba_file=/etc/postgresql/pg_hba.conf \
-  -c max_connections=100 \
+  -c max_connections=40 \
   -c tcp_keepalives_idle=60 \
   -c tcp_keepalives_interval=10 \
   -c tcp_keepalives_count=6
