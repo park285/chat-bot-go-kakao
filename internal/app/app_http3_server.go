@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/park285/shared-go/v2/pkg/h3"
+	runtimehttpserver "github.com/park285/shared-go/v2/pkg/runtime/httpserver"
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -28,6 +29,9 @@ func newBotHTTP3Server(cfg *config.Config, handler http.Handler, logger *slog.Lo
 		MinVersion:     tls.VersionTLS13,
 		GetCertificate: certReloader.GetCertificate,
 	}
+
+	// H3에는 http.Server.ReadTimeout이 없으므로 기존 읽기 예산을 본문에만 적용한다.
+	handler = runtimehttpserver.WithBodyReadTimeout(handler, cfg.HTTPReadTimeout)
 
 	server := h3.NewServerWithTLSConfig(cfg.H3Addr, handler, tlsCfg)
 

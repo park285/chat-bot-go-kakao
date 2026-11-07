@@ -11,7 +11,10 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 )
 
 type fakeTracker struct {
@@ -49,6 +52,134 @@ func TestServiceIgnoresMutedUser(t *testing.T) {
 
 	if len(replier.messages) != 0 {
 		t.Fatalf("messages = %#v, want none (muted users are silently ignored)", replier.messages)
+	}
+}
+
+func TestServiceMutedImageQuestionsHaveNoSideEffects(t *testing.T) {
+	t.Parallel()
+
+	for _, route := range []string{"direct", "reference", "observed", "preparation notice", "missing reference"} {
+		t.Run(route, func(t *testing.T) {
+			t.Parallel()
+
+			observed := newTestObservedStore(t)
+
+			source, err := media.NewURLSource("https://dn-m.talk.kakao.com/muted-image.jpg")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if err := observed.StoreSources(t.Context(), &types.MessageContext{
+				RoomID: "710", ChatLogID: threadReferenceSourceID,
+			}, []media.ImageSource{source}); err != nil {
+				t.Fatal(err)
+			}
+
+			generator := &stubGenerator{reply: testActionAnswer}
+			replier := &imageNoticeReplier{}
+			client := &type18ServiceMediaClient{data: []byte("GIF89a muted-image"), mimeType: "image/gif"}
+			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{
+				EscalationTracker: &fakeTracker{muted: true}, ObservedImageStore: observed, MediaClient: client,
+			})
+			t.Cleanup(func() { closeRoutingService(t, svc) })
+
+			downloads := 0
+
+			svc.downloadImageFn = func(context.Context, string) (*types.ImageDownloadResult, error) {
+				downloads++
+
+				return &types.ImageDownloadResult{Data: []byte("muted-image"), MIMEType: testMIMEImagePNG}, nil
+			}
+
+			message := &types.IncomingMessage{
+				Text: "!질문 이 이미지 설명", RoomID: "710", UserID: captureTestUserID,
+				ChatLogID: "711", CanonicalMessageID: "message:muted-image",
+			}
+			outbox := &imageNoticeOutbox{}
+
+			svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
+
+			configureMutedImageRoute(message, outbox, route)
+
+			svc.HandleIncoming(withInlineCommandJobs(t.Context()), message)
+
+			if generator.calls != 0 || downloads != 0 || client.calls != 0 || len(replier.messages) != 0 {
+				t.Errorf("muted side effects: vision=%d download=%d media=%d replies=%v", generator.calls, downloads, client.calls, replier.messages)
+			}
+
+			if outbox.stageCalls != 0 || outbox.markCalls != 0 || outbox.clearCalls != 0 {
+				t.Errorf("muted outbox changed: stage=%d mark=%d clear=%d", outbox.stageCalls, outbox.markCalls, outbox.clearCalls)
+			}
+		})
+	}
+}
+
+func configureMutedImageRoute(message *types.IncomingMessage, outbox *imageNoticeOutbox, route string) {
+	switch route {
+	case "direct":
+		withDirectImageCapability(message, "outer-muted-image")
+	case "reference":
+		message.Type = webhook.MessageTypeReply
+		message.Attachment = `{"src_type":"71","src_images":[{"url":"https://dn-m.talk.kakao.com/muted-image.jpg"}]}`
+	case "observed":
+		message.ThreadID = threadReferenceSourceID
+		message.ThreadScope = 3
+	case "preparation notice":
+		outbox.found = true
+		outbox.staged = usage.StagedReply{
+			CanonicalMessageID: message.CanonicalMessageID, RoomID: message.RoomID, UserID: message.UserID,
+			ClientRequestID: "muted-notice", Kind: usage.StagedReplyNotice,
+			ReplyText: "저장된 준비 안내", Persisted: true,
+		}
+	case "missing reference":
+		message.Type = webhook.MessageTypeReply
+	}
+}
+
+func TestServiceMutedUserStillObservesNoncommandImage(t *testing.T) {
+	t.Parallel()
+
+	observed := newTestObservedStore(t)
+	generator := &stubGenerator{reply: testActionAnswer}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{
+		EscalationTracker: &fakeTracker{muted: true}, ObservedImageStore: observed,
+	})
+	t.Cleanup(func() { closeRoutingService(t, svc) })
+
+	svc.HandleIncoming(t.Context(), withDirectImageCapability(&types.IncomingMessage{
+		Text: "그냥 사진", RoomID: "710", ChatLogID: "711", UserID: captureTestUserID,
+	}, "outer-muted-observation"))
+
+	sources, found, err := observed.GetSources(t.Context(), &types.MessageContext{
+		RoomID: "710", ThreadID: "711", ThreadScope: 3,
+	})
+	if err != nil || !found || len(sources) != 1 {
+		t.Fatalf("observed image = (%v, %t, %v), want one source", sources, found, err)
+	}
+
+	if generator.calls != 0 || len(replier.messages) != 0 {
+		t.Fatalf("noncommand side effects: vision=%d replies=%v", generator.calls, replier.messages)
+	}
+}
+
+func TestServiceMutedUserStillReceivesNicknameEvent(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{
+		EscalationTracker: &fakeTracker{muted: true},
+	})
+	t.Cleanup(func() { closeRoutingService(t, svc) })
+
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
+		Type: "member_nickname_updated", RoomID: "710", UserID: "123",
+		CanonicalMessageID: "message:muted-nickname",
+		Text:               `{"type":"member_nickname_updated","sourceLogId":711,"chatId":710,"userId":123,"previousDisplayName":"이전닉","currentDisplayName":"변경닉","createdAtMs":1711545600000}`,
+	})
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("nickname replies = %v, want one notification", replier.messages)
 	}
 }
 
@@ -219,7 +350,7 @@ func (g familyMarkerGuard) Check(req promptguard.CheckRequest) (promptguard.Eval
 	}
 }
 
-func handleThreadQuotedQuestion(t *testing.T, tracker *fakeTracker, question, threadRoot string) *stubReplier {
+func handleThreadQuotedQuestion(t *testing.T, tracker *fakeTracker, questionText, threadRoot string) *stubReplier {
 	t.Helper()
 
 	replier := &stubReplier{}
@@ -227,7 +358,7 @@ func handleThreadQuotedQuestion(t *testing.T, tracker *fakeTracker, question, th
 		familyMarkerGuard{marker: "blocked-marker"}, nil, Options{AsyncOptions: AsyncOptions{}, EscalationTracker: tracker})
 
 	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
-		Text:               "!질문 " + question,
+		Text:               "!질문 " + questionText,
 		RoomID:             captureTestRoomID,
 		UserID:             captureTestUserID,
 		ThreadID:           captureTestThreadID,

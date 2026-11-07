@@ -170,6 +170,7 @@ CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
 * **로그 식별자:** shared-go logging에는 `room`·`thread_id`·`session_thread_id`를 privacy 키로 넘겨 값을 가립니다. `user_id`는 상관관계를 위해 원문 대신 `privacylog.Ref` 해시(SHA-256 앞 8바이트 hex)로 남깁니다.
 * **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다. `IRIS_BOT_TOKEN`은 iris-client-go의 bot-control 서명(`WithBotToken`)에만 넘깁니다. iris-client-go는 Iris `/config*`(Inbound 역할) API를 제공하지 않으므로 이 토큰이 그 서명에 쓰이지 않습니다(`DEC-20260926-stack-iris-client-go-role-secrets`).
 * **Webhook HMAC 필수 계약:** Iris webhook은 항상 HMAC 서명을 요구합니다. `IRIS_WEBHOOK_REQUIRE_HMAC`은 읽지 않는 퇴역 키입니다. 퇴역 env 존재 기준 가드는 2026-10-06 chatbotgo 운영 원천(stack-secrets master, kt032 `bot.env`·`common.env`, 운영 컨테이너 env, worker profile)에서 키 0건을 확인한 뒤 삭제했습니다.
+* **H3 본문 수신 예산:** webhook은 기존 `HTTP_READ_TIMEOUT`을 총 본문 수신 제한으로도 사용합니다. FIN을 보류하거나 조금씩 보내도 예산은 연장되지 않으며, 본문 완료 뒤 응답 쓰기·요청 context의 수명은 제한하지 않습니다.
 * **퇴역 rollout 설정:** `IMAGE_GENERATION_BACKEND`, `IMAGE_THREAD_GRAFT_READY`, `PLAINTEXT_RENDER_ENABLED`, `PROMPTS_STRUCTURED_OUTPUTS`와 장기기억 `LONG_TERM_MEMORY_ENABLED`·`MEMORY_*`는 읽지 않는 퇴역 키입니다(`DEC-20260926-chatbotgo-rollout-flags-retirement`). thread 이미지는 항상 Iris graft 경로로 thread를 보존해 보내고, 새 Markdown 답변은 오픈채팅이면 RichText, 그 밖의 방이면 평문으로 발송하며, 질문 답변은 structured output만 씁니다. 구형 저장 답변은 기존 평문 형식을 유지합니다.
 * **Durable webhook admission:** 정상 운영 경로의 `POST /webhook/iris`는 `X-Iris-Message-Id` 기반 row를 PostgreSQL `iris_webhook_inbox`에 commit한 뒤에만 `200 OK`를 반환합니다. commit 실패 시 `503`을 반환하여 Iris outbox retry를 유지하고, 미완료 row는 재기동 후 다시 claim합니다. 동일한 room/thread 안에서 user·execution lane별 durable ordering key로 순차 처리합니다. 전환은 [inbox runbook](docs/current/runbooks/webhook-inbox.md)의 `0041` drain·종단 receipt 이관 절차를 따릅니다. inbox payload는 HMAC 검증을 통과한 Iris 원본 webhook 본문이며 claim 때 iris-client-go `webhook.DecodeMessage`로 복원합니다. 복원하지 못한 행은 재시도 없이 수동 검토로 보냅니다. claim 문 뒤의 오류나 후속 단계(trace 조회·수동 검토 전이) 실패 시 runtime에 넘기는 항목만 processing으로 남기고 나머지는 같은 claim token으로 즉시 pending에 반납합니다. 종단·수동 검토 보존(worker profile `webhook_inbox.terminal_retention_ms`)은 Iris admission 보존 168시간(`iris.ReplyAdmissionRetention`)보다 길어야 하며 같거나 짧으면 기동을 거절합니다.
 * **Worker profile 계약:** `cmd/bot`은 `STACK_WORKER_PROFILE_FILE`의 service-local Stack Worker Contract v1 파일을 strict하게 검증한 뒤 실제 PostgreSQL/memory worker를 생성합니다. 파일이 없거나 identity/settings가 맞지 않으면 listener와 worker를 시작하기 전에 실패하며, `/diagnostics/workers`와 `iris_stack_worker_*`가 실제 runtime 상태를 노출합니다.
@@ -220,6 +221,10 @@ OpenAI와 DeepSeek endpoint는 각각 `https://api.openai.com/v1`, `https://api.
 | `!관리자 상태` | 챗봇 런타임 진단 상태 조회 (관리자 전용 대화방에서만 작동) |
 
 **가드 위반 누적 mute:** `GUARD_ESCALATION_ENABLED=true`이면 promptguard가 차단한 요청을 `room/user`별 위반으로 Valkey `bot:guard:vio:{<room>/<user>}`에 기록합니다(세 키는 hash tag로 같은 slot). 기록은 `INCR`과 `PEXPIRE NX`(`GUARD_ESCALATION_WINDOW`)를 한 MULTI/EXEC로 보내므로 카운터는 항상 window TTL을 가집니다. 임계(`GUARD_ESCALATION_THRESHOLD`)에 닿으면 카운터 삭제, mute 단계(`bot:guard:mc:{…}`) 증가와 TTL, mute 키(`bot:guard:mute:{…}`, 기간은 단계마다 2배·`GUARD_ESCALATION_MAX_MUTE` 상한) 설정을 한 MULTI/EXEC로 적용합니다. mute된 사용자의 명령은 응답 없이 무시합니다. mute 확인·위반 기록의 Valkey 오류는 **fail-open**입니다: 정상 사용자를 막지 않도록 요청을 계속 처리하고 `chat_bot_guard_escalation_fail_open_total{stage}`와 경고 로그(`guard_escalation_check_failed`, `guard_escalation_record_failed`)로만 드러냅니다.
+
+mute 검사는 첨부·참조·관찰 이미지 질문과 저장된 이미지 준비 안내의 복원보다 먼저 적용합니다.
+mute 중 해당 명령은 다운로드·모델 호출·안내 전송·outbox 변경을 하지 않습니다.
+닉네임 이벤트와 비명령 이미지 관찰은 기존처럼 처리합니다.
 
 `!주식`은 Toss의 인증 및 조회 전용 API만 사용합니다. 국내 KOSPI·KOSDAQ·KR_ETC와 미국 NYSE·NASDAQ·AMEX·US_ETC를 지원하며, 미국 종목은 USD로 표시하고 환율 변환은 하지 않습니다.
 
