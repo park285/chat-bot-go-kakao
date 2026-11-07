@@ -276,6 +276,8 @@ bash scripts/ci/manual-smokes.sh --help
 
 두 접속 방식을 혼합하거나 필수 값이 빠지면 기동을 거절합니다. Sentinel은 native client의 5초 topology 재조회와 알림을 함께 사용하며, 장애 때 이전 직접 endpoint로 우회하지 않습니다. writer lease 갱신은 `SET <key> <token> IFEQ <token> PX <ttl>`, 해제는 `DELIFEQ <key> <token>` 단일 명령으로 수행하므로 공유 연결에 `WATCH` 상태를 남기지 않습니다. 갱신 응답이 Null이면(key 없음·다른 owner) 소유권 상실로 보고 종료합니다. 두 명령은 Valkey 9.0 이상과 `chatbotgo` ACL의 `+delifeq`가 필요합니다.
 
+Sentinel의 TCP 연결·TLS handshake에도 일반 Valkey 연결과 같은 5초 제한을 적용합니다. 첫 Sentinel이 응답하지 않으면 라이브러리가 다음 주소를 확인하므로, 한 노드의 재부팅 때문에 연결 대기가 45초 bootstrap 예산을 넘겨 정상 primary에 붙지 못하는 상태를 막습니다. 기존 topology 재조회·쓰기 재시도·writer lease 정책은 유지합니다.
+
 배포 구성은 named `/data`, AOF `everysec`, `noeviction`을 사용합니다. 메모리-only 원본을 단순 재생성하면 데이터가 사라지므로 [`deploy/README.md`](deploy/README.md)의 쓰기 정지·복제본 보존 절차가 선행되어야 합니다. 비동기 복제·AOF everysec·replica 수/lag 제한은 acknowledged-write 무손실이나 외부 부수효과 fencing을 보장하지 않습니다. AOF 활성화는 중단된 정기 백업을 재개하는 작업이 아닙니다.
 
 ### Valkey 메모리·영속성 관측

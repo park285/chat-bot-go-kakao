@@ -58,6 +58,11 @@ func valkeySentinelOptions(cfg *config.ValkeyConfig) (valkey.ClientOption, error
 		Password:     cfg.ValkeyPassword,
 		TLSConfig:    transport,
 		Sentinel: valkey.SentinelOption{
+			// Sentinel은 일반 Dialer 기본값을 상속하지 않으므로 무응답 노드의 연결 대기를 제한한다.
+			Dialer: net.Dialer{
+				Timeout:   valkey.DefaultDialTimeout,
+				KeepAlive: valkey.DefaultTCPKeepAlive,
+			},
 			MasterSet: cfg.ValkeySentinelMasterSet,
 			Username:  cfg.ValkeySentinelUsername,
 			Password:  cfg.ValkeySentinelPassword,
