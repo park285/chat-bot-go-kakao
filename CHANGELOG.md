@@ -12,6 +12,10 @@
 - **이미지 명령 mute 우회 차단:** 첨부·참조·관찰 이미지와 저장된 준비 안내의 조기 반환보다 먼저 명령 mute를 확인합니다. 닉네임 이벤트·비명령 이미지 관찰은 유지합니다.
 - **H3 webhook 본문 수신 상한:** 기존 `HTTP_READ_TIMEOUT`을 인증 전 본문 읽기에 적용합니다. FIN 보류 요청은 408로 종료하고 nonce·durable admission을 실행하지 않으며, 본문 완료 후 긴 응답은 제한하지 않습니다.
 
+## v10.0.1 - 2026-11-07
+
+- **Sentinel 무응답 연결 제한:** Sentinel 전용 Dialer에도 일반 Valkey와 같은 5초 연결 제한과 TCP keepalive를 설정했습니다. kapu 중단 시 첫 Sentinel에서 TCP/TLS 연결이 무기한 대기해 45초 bootstrap 예산을 소진하던 경로를 막습니다. 실제 무응답 TLS 연결의 제한을 회귀 검증했고, 첫 주소가 정체된 상태에서도 다음 운영 Sentinel을 통해 읽기 전용 `PING`에 성공했습니다. topology 재조회·쓰기 재시도·데이터·스키마 계약은 변경하지 않습니다.
+
 ## v10.0.0 - 2026-11-06
 
 - **Sentinel 허용 목록에서 kt032 제외:** 재배포 helper가 허용하는 Sentinel endpoint 세 개를 kapu(`100.100.1.3`), hololive-seoul(`100.100.1.8`), iris-seoul(`100.100.1.5`)로 바꿨습니다. kt032(`100.86.97.95`)는 2026-11-06 퇴역으로 Valkey HA에서 빠지고 iris-seoul이 세 번째 노드를 맡습니다.
