@@ -114,6 +114,18 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage
 	s.handleIncomingCommand(ctx, msg, meta)
 }
 
+// handleIdentityEventOrMutedCommand는 닉네임 이벤트를 처리하거나, 명령이면 모든 이미지 분기와
+// 저장된 준비 안내보다 먼저 mute를 확인한다. 닉네임 이벤트와 비명령 이미지 관찰은 명령 제한에 포함하지 않는다.
+func (s *Service) handleIdentityEventOrMutedCommand(
+	ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext, parsed parse.ParsedCommand,
+) bool {
+	if (memberidentity.Controller{Deps: memberIdentityDepsVal(s)}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(meta)) {
+		return true
+	}
+
+	return parsed.Accepted && s.escalationCtl.rejectIfMuted(ctx, meta)
+}
+
 func (s *Service) handleIncomingCommand(ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext) {
 	parsed := parse.ParseCommand(msg.Text)
 
@@ -128,7 +140,7 @@ func (s *Service) handleIncomingCommand(ctx context.Context, msg *types.Incoming
 		meta.OwnQuestionPrompt = ownPrompt
 	}
 
-	if (memberidentity.Controller{Deps: memberIdentityDepsVal(s)}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(meta)) {
+	if s.handleIdentityEventOrMutedCommand(ctx, msg, meta, parsed) {
 		return
 	}
 
@@ -163,10 +175,6 @@ func (s *Service) handleIncomingCommand(ctx context.Context, msg *types.Incoming
 	}
 
 	if s.handleUnavailableThreadReference(ctx, meta, parsed, referencedContext) {
-		return
-	}
-
-	if s.escalationCtl.rejectIfMuted(ctx, meta) {
 		return
 	}
 
