@@ -16,13 +16,20 @@ func TestValkeySentinelHandshakeHasDeadline(t *testing.T) {
 	t.Parallel()
 
 	_, caFile := newTLSValkeyTestServer(t)
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
+
+	defer func() {
+		if err := listener.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	accepted := make(chan net.Conn, 1)
+
 	go func() {
 		conn, err := listener.Accept()
 		if err == nil {
@@ -31,6 +38,7 @@ func TestValkeySentinelHandshakeHasDeadline(t *testing.T) {
 	}()
 
 	result := make(chan error, 1)
+
 	go func() {
 		client, err := NewValkeyClient(config.ValkeyConfig{
 			ValkeySentinelMasterSet: "chatbotgo",
@@ -45,13 +53,18 @@ func TestValkeySentinelHandshakeHasDeadline(t *testing.T) {
 		if client != nil {
 			client.Close()
 		}
+
 		result <- err
 	}()
 
 	// TCP 연결은 받되 TLS 응답을 보내지 않아 실제 연결 정체를 재현한다.
 	select {
 	case conn := <-accepted:
-		defer conn.Close()
+		defer func() {
+			if err := conn.Close(); err != nil {
+				t.Error(err)
+			}
+		}()
 	case <-time.After(3 * valkey.DefaultDialTimeout):
 		t.Fatal("Sentinel connection was not attempted")
 	}
