@@ -121,7 +121,7 @@ case "$1" in
     case "$4" in
       '{{.Id}}') printf '%s\n' "$id" ;;
       '{{.Os}}/{{.Architecture}}') printf '%s\n' "$FAKE_PLATFORM" ;;
-      *org.opencontainers.image.revision*) printf '%s\n' 58fc86436df42957524cc21e5aa7cab9336e86a1 ;;
+      *org.opencontainers.image.revision*) printf '%s\n' 4a64b7bc340e17e828288d2dcefb7f6dd0ffdc8b ;;
       *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.3 ;;
       *org.opencontainers.image.source*) printf '%s\n' https://github.com/park285/hololive-bot ;;
       *) exit 98 ;;
