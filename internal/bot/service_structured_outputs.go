@@ -32,8 +32,6 @@ const (
 	structuredOutputRenderFailed structuredOutputFallbackReason = "render_failed"
 )
 
-type answerOutput = answercontracts.AnswerOutput
-
 func (s *Service) structuredResponseFormat(commandKind parse.CommandKind) *ai.ResponseFormat {
 	if commandKind.IsQuestion() {
 		return structuredResponseFormatForSchema(structuredBotResponseFormatName, s.structuredOutput.schema)
@@ -49,13 +47,13 @@ func prepareQuestionAnswerOutput(
 	promptText string,
 	commandKind parse.CommandKind,
 	completion ai.CompletionResult,
-) (answerOutput, error) {
+) (answercontracts.AnswerOutput, error) {
 	// 질문 답변은 structured output으로 생성한다.
 	parsed, err := botresponse.Parse(completion.Text)
 	if err != nil {
 		logStructuredOutputFallback(ctx, s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputParseFailed, err)
 
-		return answerOutput{}, fmt.Errorf("parse strict question response: %w", err)
+		return answercontracts.AnswerOutput{}, fmt.Errorf("parse strict question response: %w", err)
 	}
 
 	applySearchMetadata(&parsed, completion)
@@ -71,13 +69,13 @@ func prepareQuestionAnswerOutput(
 		Content:  parsed.Artifact.Content,
 	})
 	if err != nil {
-		return answerOutput{}, fmt.Errorf("prepare generated artifact: %w", err)
+		return answercontracts.AnswerOutput{}, fmt.Errorf("prepare generated artifact: %w", err)
 	}
 
 	if parsed.SearchStatus == botresponse.SearchStatusUnavailable || len(parsed.InputVideoURLs) > 0 {
 		output, renderErr := prepareParsedAnswerOutput(ctx, s, meta, promptText, commandKind, parsed)
 		if renderErr != nil {
-			return answerOutput{}, renderErr
+			return answercontracts.AnswerOutput{}, renderErr
 		}
 
 		output.Artifact = prepared
@@ -87,7 +85,7 @@ func prepareQuestionAnswerOutput(
 
 	storageText := strings.TrimSpace(parsed.AnswerBody)
 
-	return answerOutput{
+	return answercontracts.AnswerOutput{
 		ReplyText:   s.renderAnswerOutput(storageText),
 		StorageText: storageText,
 		Artifact:    prepared,
@@ -101,7 +99,7 @@ func prepareParsedAnswerOutput(
 	promptText string,
 	commandKind parse.CommandKind,
 	parsed botresponse.AssistantResponse,
-) (answerOutput, error) {
+) (answercontracts.AnswerOutput, error) {
 	storageText := strings.TrimSpace(parsed.AnswerBody)
 	compactCasual := parsed.ResponseMode != botresponse.ModeArtifact &&
 		answerpresentation.ShouldUseCompactCasualAnswer(promptText, commandKind)
@@ -126,26 +124,26 @@ func prepareParsedAnswerOutput(
 
 		// 본문만 반환하면 관측된 검색 실패나 네이티브 영상 근거가 사라진다.
 		if parsed.SearchStatus == botresponse.SearchStatusUnavailable {
-			return answerOutput{}, fmt.Errorf("render unavailable search status: %w", err)
+			return answercontracts.AnswerOutput{}, fmt.Errorf("render unavailable search status: %w", err)
 		}
 
 		if len(parsed.InputVideoURLs) > 0 {
-			return answerOutput{}, fmt.Errorf("render input video evidence: %w", err)
+			return answercontracts.AnswerOutput{}, fmt.Errorf("render input video evidence: %w", err)
 		}
 
-		return answerOutput{ReplyText: fallbackReply, StorageText: storageText}, nil
+		return answercontracts.AnswerOutput{ReplyText: fallbackReply, StorageText: storageText}, nil
 	}
 
-	return answerOutput{
+	return answercontracts.AnswerOutput{
 		ReplyText:   s.renderAnswerOutput(rendered),
 		StorageText: storageText,
 	}, nil
 }
 
-func compactCasualAnswerOutput(storageText string, renderAnswerOutput func(string) string) answerOutput {
+func compactCasualAnswerOutput(storageText string, renderAnswerOutput func(string) string) answercontracts.AnswerOutput {
 	compactText := answerpresentation.CompactCasualAnswerText(storageText)
 
-	return answerOutput{
+	return answercontracts.AnswerOutput{
 		ReplyText:   renderAnswerOutput(compactText),
 		StorageText: compactText,
 	}

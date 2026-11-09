@@ -72,7 +72,7 @@ ensure_runtime_user_env() {
 
 # common.env inventory와 다른 주소를 shell에서 주면 거부한다(compose wrapper가 하던 검사).
 resolve_inventory_addresses() {
-  local canonical_bind canonical_peer port
+  local canonical_bind canonical_peer
 
   canonical_bind="$(read_env_assignment_from_files TAILSCALE_BIND_IP "$CHATBOTGO_COMMON_ENV_FILE" || true)"
   canonical_peer="$(read_env_assignment_from_files IRIS_PEER_IPV4 "$CHATBOTGO_COMMON_ENV_FILE" || true)"
@@ -82,13 +82,6 @@ resolve_inventory_addresses() {
   fi
   if ! IRIS_PEER_IPV4="$(chatbotgo_select_inventory_ipv4 "${IRIS_PEER_IPV4:-}" "$canonical_peer")"; then
     echo "[chatbotgo-redeploy] IRIS_PEER_IPV4 must equal the common.env inventory" >&2
-    exit 1
-  fi
-  # unit은 compose 기본값이던 5432를 고정으로 게시한다. 다른 포트를 요구하던 설정은 조용히 무시하지 않는다.
-  # TODO(kapu): D단계 수용 뒤 삭제한다. 전환 회귀 방지용(빅뱅 계획 F절)
-  port="${POSTGRES_HOST_PORT:-$(read_env_assignment_from_files POSTGRES_HOST_PORT "$CHATBOTGO_COMMON_ENV_FILE" || true)}"
-  if [[ -n "$port" && "$port" != 5432 ]]; then
-    echo "[chatbotgo-redeploy] POSTGRES_HOST_PORT=${port} is not supported; the Quadlet unit publishes 5432" >&2
     exit 1
   fi
 }
@@ -291,8 +284,6 @@ ensure_runtime_user_env
 resolve_inventory_addresses
 validate_effective_env_keys "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE" -- "${CHATBOTGO_EFFECTIVE_REQUIRED_KEYS[@]}"
 validate_rendered_env_file "$CHATBOTGO_MIGRATOR_ENV_FILE"
-require_podman_env_file_compatible "$CHATBOTGO_BOT_ENV_FILE"
-require_podman_env_file_compatible "$CHATBOTGO_MIGRATOR_ENV_FILE"
 require_migration_database_endpoint "$CHATBOTGO_MIGRATOR_ENV_FILE"
 require_direct_infra_endpoints "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"
 require_runtime_secret_files "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"

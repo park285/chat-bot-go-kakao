@@ -183,10 +183,6 @@ func TestChatbotgoBotInterpolatedEnvMatchesComposeSemantics(t *testing.T) {
 			want:   []string{"OPENAI_API_KEY=\n", "OPENAI_API_KEY_FILE=/run/chatbotgo/secrets/openai\n"},
 		},
 		{name: "required quota", common: "LOG_LEVEL=debug\n", wantError: "IMAGE_QUOTA_DAILY must be set"},
-		// compose는 큰따옴표 안의 escape를 해석하지만 이 경로는 따옴표만 벗긴다. 다른 값이 되므로 거부한다.
-		{name: "escape in double quotes", common: "IMAGE_QUOTA_DAILY=10\nOPENAI_API_KEY=\"secret-canary\\\\x\"\n", wantError: "backslash escape"},
-		{name: "interpolation", common: "IMAGE_QUOTA_DAILY=10\nOPENAI_API_KEY=${OTHER}secret-canary\n", wantError: "interpolation or an inline comment"},
-		{name: "inline comment", common: "IMAGE_QUOTA_DAILY=10\nOPENAI_API_KEY=secret-canary # draw\n", wantError: "interpolation or an inline comment"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -238,31 +234,6 @@ func assertRenderedBotEnv(t *testing.T, out string, want []string) {
 
 	if info, err := os.Stat(out); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("rendered env mode = %v, err = %v; want 0600", info, err)
-	}
-}
-
-func TestChatbotgoPodmanEnvFileCompatibility(t *testing.T) {
-	for _, tc := range []struct {
-		content   string
-		wantError bool
-	}{
-		{content: "# comment\nDATABASE_URL=postgres://chatbotgo@postgres:5432/chatbot?sslmode=verify-full\nEMPTY=\n"},
-		{content: "OPENAI_API_KEY=\"secret-canary\"\n", wantError: true},
-		{content: "OPENAI_API_KEY=secret-canary # chat credential\n", wantError: true},
-		{content: "OPENAI_API_KEY=${FIXTURE}secret-canary\n", wantError: true},
-		{content: "export OPENAI_API_KEY=secret-canary\n", wantError: true},
-		{content: "OPENAI_API_KEY=secret-canary\r\n", wantError: true},
-		{content: "DATABASE_URL=postgres://chatbotgo@host.docker.internal:5432/chatbot\n", wantError: true},
-	} {
-		path := filepath.Join(t.TempDir(), "bot.env")
-		if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-
-		output, err := runChatbotgoDeployLibsOutput(t, "require_podman_env_file_compatible "+shellQuote(path)+"\n")
-		if (err != nil) != tc.wantError || strings.Contains(output, "secret-canary") {
-			t.Fatalf("content %q: err = %v, wantError = %v, output = %s", tc.content, err, tc.wantError, output)
-		}
 	}
 }
 

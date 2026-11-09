@@ -3,6 +3,8 @@ package session
 import (
 	"errors"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestPGMetadataRepoThreadResolutionUsesImplicitReplyThenPrefersExplicit(t *testing.T) {
@@ -41,10 +43,10 @@ func TestPGMetadataRepoThreadResolutionUsesImplicitReplyThenPrefersExplicit(t *t
 	}
 }
 
-func TestSessionMetadataLegacyThreadUpdateKeepsOriginAndRestoresViaImplicitAlias(t *testing.T) {
+func TestSessionMetadataThreadUpdateIsRejected(t *testing.T) {
 	repo, pool := setupMetadataRepo(t)
 	ctx := t.Context()
-	owner := newThreadBindingOwner("legacy-update")
+	owner := newThreadBindingOwner("thread-update")
 	cleanupThreadBindingOwner(t, pool, owner)
 
 	metadata := owner.metadata("session", "origin-thread", 1)
@@ -52,8 +54,11 @@ func TestSessionMetadataLegacyThreadUpdateKeepsOriginAndRestoresViaImplicitAlias
 		t.Fatalf("Upsert(metadata) error = %v", err)
 	}
 
-	if _, err := pool.Exec(ctx, `UPDATE session_metadata SET thread_id = $1 WHERE session_id = $2`, "alias-thread", metadata.SessionID); err != nil {
-		t.Fatalf("legacy metadata update error = %v", err)
+	_, err := pool.Exec(ctx, `UPDATE session_metadata SET thread_id = $1 WHERE session_id = $2`, "alias-thread", metadata.SessionID)
+
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	if !ok || pgErr.Code != "55000" {
+		t.Fatalf("thread_id update error = %v, want object_not_in_prerequisite_state", err)
 	}
 
 	var origin string
@@ -66,14 +71,8 @@ func TestSessionMetadataLegacyThreadUpdateKeepsOriginAndRestoresViaImplicitAlias
 		t.Fatalf("metadata origin = %q, want immutable origin-thread", origin)
 	}
 
-	resolved, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, "alias-thread")
-	if err != nil || resolved.Metadata.SessionID != metadata.SessionID || resolved.Source != ThreadResolutionImplicitReply {
-		t.Fatalf("legacy implicit alias resolution = %#v, %v, want implicit session %q", resolved, err, metadata.SessionID)
-	}
-
-	exact, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, "origin-thread")
-	if err != nil || exact.Metadata.SessionID != metadata.SessionID || exact.Source != ThreadResolutionExactMetadata {
-		t.Fatalf("origin exact resolution = %#v, %v, want exact session %q", exact, err, metadata.SessionID)
+	if _, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, "alias-thread"); !errors.Is(err, ErrMetadataNotFound) {
+		t.Fatalf("ResolveThread(alias-thread) error = %v, want ErrMetadataNotFound after a rejected update", err)
 	}
 }
 

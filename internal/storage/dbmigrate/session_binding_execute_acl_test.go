@@ -60,7 +60,9 @@ func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()
 
-	if err := dbmigrate.Apply(ctx, pool, manifestWithout(t, sessionBindingExecuteMigration)...); err != nil {
+	before, after := splitManifestAt(t, sessionBindingExecuteMigration)
+
+	if err := dbmigrate.Apply(ctx, pool, before...); err != nil {
 		t.Fatalf("Apply() before %s error = %v", sessionBindingExecuteMigration, err)
 	}
 
@@ -72,8 +74,7 @@ func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 		assertExecuteGrantees(t, db, fn.signature, publicGrantee, roles.migrator, roles.runtime)
 	}
 
-	// 운영처럼 superuser가 아닌 함수 소유 migrator가 정상 ledger 경로로 적용한다. 후속 migration은 앞에서
-	// superuser로 이미 적용했으므로 이 단계는 0042만 migrator 권한으로 검증한다.
+	// 운영처럼 superuser가 아닌 함수 소유 migrator가 정상 ledger 경로로 0042를 적용한다.
 	if err := runAsRole(t, pool, roles.migrator, func(tx pgx.Tx) error {
 		return dbmigrate.Apply(ctx, tx, sessionBindingExecuteMigration)
 	}); err != nil {
@@ -104,6 +105,23 @@ func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 	}
 
 	assertRuntimeSessionBinding(t, db, pool, roles)
+
+	// 후속 migration이 bind_session_thread_internal을 다시 만들어도(0051) PUBLIC EXECUTE를 되살리지 않아야 한다.
+	if err := dbmigrate.Apply(ctx, pool, after...); err != nil {
+		t.Fatalf("Apply() after %s error = %v", sessionBindingExecuteMigration, err)
+	}
+
+	err := runAsRole(t, pool, roles.monitor, func(tx pgx.Tx) error {
+		_, execErr := tx.Exec(ctx, "SELECT public.bind_session_thread_internal($1, $2, $3, $4, now())",
+			"room-acl", "user-acl", "thread-monitor", "session-acl")
+
+		return execErr
+	})
+
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	if !ok || pgErr.Code != insufficientPrivilegeSQLState {
+		t.Fatalf("recreated bind_session_thread_internal as monitor error = %v, want SQLSTATE %s", err, insufficientPrivilegeSQLState)
+	}
 }
 
 func assertRuntimeSessionBinding(t *testing.T, db, pool *pgxpool.Pool, roles sessionBindingACLRoles) {
@@ -149,7 +167,7 @@ func assertRuntimeSessionBinding(t *testing.T, db, pool *pgxpool.Pool, roles ses
 	}
 }
 
-func manifestWithout(t *testing.T, excluded string) []string {
+func splitManifestAt(t *testing.T, name string) (before, after []string) {
 	t.Helper()
 
 	names, err := dbmigrate.Manifest()
@@ -157,12 +175,12 @@ func manifestWithout(t *testing.T, excluded string) []string {
 		t.Fatalf("Manifest() error = %v", err)
 	}
 
-	index := slices.Index(names, excluded)
+	index := slices.Index(names, name)
 	if index < 0 {
-		t.Fatalf("%s missing from manifest", excluded)
+		t.Fatalf("%s missing from manifest", name)
 	}
 
-	return slices.Delete(names, index, index+1)
+	return names[:index], names[index+1:]
 }
 
 // createSessionBindingACLRoles는 ephemeral 서버에만 실행별 NOLOGIN role을 만들고 테스트 종료 시 제거한다.

@@ -81,49 +81,7 @@ chatbotgo_host_platform() {
   podman info --format '{{.Host.OS}}/{{.Host.Arch}}'
 }
 
-# podman --env-file은 compose env_file과 달리 따옴표·인라인 주석·${VAR} 보간·export 접두를 해석하지 않고
-# 값을 그대로 넘긴다. 그런 문법을 쓰는 줄은 compose 때와 다른 값이 되므로 어떤 변경보다 먼저 거부한다.
-# host.docker.internal은 Podman 전환에서 별칭을 두지 않으므로 그 이름을 쓰는 값도 거부한다. 값은 출력하지 않는다.
-# TODO(kapu): D단계(hololive-seoul 이전) 수용 뒤 삭제한다. 전환 회귀 방지용(빅뱅 계획 F절)
-require_podman_env_file_compatible() {
-  local file="$1"
-
-  if ! awk -v name="${file##*/}" '
-    /^[[:space:]]*(#|$)/ { next }
-    {
-      eq = index($0, "=")
-      key = eq ? substr($0, 1, eq - 1) : $0
-      value = eq ? substr($0, eq + 1) : ""
-      reason = ""
-      if (eq == 0 || key !~ /^[A-Za-z_][A-Za-z0-9_]*$/) {
-        reason = "is not a plain KEY=VALUE line"
-        key = "line " NR
-      } else if (value ~ /^["\047]/) {
-        reason = "uses quotes that podman keeps literally"
-      } else if (index(value, "$") > 0) {
-        reason = "uses $ interpolation that podman does not expand"
-      } else if (value ~ /[[:space:]]#/) {
-        reason = "uses an inline comment that podman keeps in the value"
-      } else if (value ~ /[[:space:]\r]$/) {
-        reason = "ends with whitespace or CR that podman keeps"
-      } else if (index(value, "host.docker.internal") > 0) {
-        reason = "references host.docker.internal, which Podman units do not define"
-      }
-      if (reason != "") {
-        printf "[chatbotgo-redeploy] %s: %s %s\n", name, key, reason > "/dev/stderr"
-        bad = 1
-      }
-    }
-    END { exit bad }
-  ' "$file"; then
-    echo "[chatbotgo-redeploy] ${file} is not compatible with podman --env-file; fix it through the stack-secrets procedure" >&2
-    return 1
-  fi
-}
-
-# common.env는 compose 보간 입력이던 파일이다. helper가 compose처럼 읽되(따옴표 제거) 보간·인라인 주석처럼
-# 같은 값을 재현할 수 없는 문법은 거부한다. 값은 출력하지 않는다.
-# TODO(kapu): D단계 수용 뒤 보간·인라인 주석·escape 거부만 삭제한다(값 읽기는 유지). 전환 회귀 방지용(빅뱅 계획 F절)
+# common.env 값은 따옴표만 벗겨 읽는다. 값은 출력하지 않는다.
 chatbotgo_common_env_value() {
   local key="$1" raw
 
@@ -133,15 +91,6 @@ chatbotgo_common_env_value() {
     return 0
   fi
   raw="$(read_env_assignment "$CHATBOTGO_COMMON_ENV_FILE" "$key" 2>/dev/null)" || return 0
-  if [[ "$raw" == *'$'* || ( "$raw" != [\"\']* && "$raw" =~ [[:space:]]# ) ]]; then
-    echo "[chatbotgo-redeploy] common.env ${key} uses interpolation or an inline comment that the Podman path does not reproduce" >&2
-    return 1
-  fi
-  # compose는 큰따옴표 안의 \\·\n 같은 escape를 해석하지만 여기서는 따옴표만 벗긴다. 다른 값이 되므로 거부한다.
-  if [[ "$raw" == \"* && "$raw" == *\\* ]]; then
-    echo "[chatbotgo-redeploy] common.env ${key} uses a backslash escape inside double quotes that the Podman path does not reproduce" >&2
-    return 1
-  fi
   strip_env_value_quotes "$raw" | tr -d '\n'
 }
 
