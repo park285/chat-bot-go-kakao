@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **OpenTelemetry tracing 퇴역(Jaeger 퇴역):** OTLP trace export, HTTP·webhook 입장·답변 생성·Iris 전송/확인 span, 로그의 `trace_id`·`span_id` 상관을 제거했습니다. `OTEL_SERVICE_NAME`·`OTEL_SERVICE_VERSION`·`OTEL_ENVIRONMENT`·`OTEL_EXPORTER_OTLP_ENDPOINT`·`OTEL_EXPORTER_OTLP_INSECURE`·`OTEL_TRACE_SAMPLE_RATIO`는 더 읽지 않으며 남은 키는 무시합니다. 관리 API `/admin/status`의 `runtime.traceConfigured`를 뺐습니다(Console은 같은 배포 묶음에서 이 필드를 읽지 않게 바뀝니다). 답변 지연 단계·첫 진행 알림 지표는 그대로입니다. webhook inbox는 `traceparent`를 저장·조회하지 않고, migration `0052`가 `chatbot_webhook_inbox_metadata.traceparent` 열을 지웁니다. claim마다 metadata 행이 있는지 확인하는 검사는 유지합니다. 0052 적용 뒤에는 이 열을 요구하던 이전 binary로 되돌릴 수 없습니다.
 - **정본 PostgreSQL 이미지 zlib 1.4-r0 빌드로 교체:** helper가 고정하는 정본 PostgreSQL을 Hololive `4a64b7bc` recipe 빌드(`iris-stack-postgres:18.6-gosu-4a64b7bc3…`, zlib `1.4-r0`, CVE-2026-4738)로 바꿨습니다. provenance 검사는 새 revision을 요구하고 gosu `go1.27.3`은 같습니다. PostgreSQL 18.6·데이터 디렉터리·UID는 그대로라 dump 없이 `ALLOW_PG_IMAGE_SWAP=1`로 재생성합니다.
 - **검사 정책 정리:** 릴리즈 문서 동기화와 문서 식별자 재등장 검사·해시 목록·pre-push 연결을 지웠습니다. 소비자가 없어진 Python runner·runtime helper·버전 pin도 제거했습니다. SQL migration 안전성·runtime DDL·공유 inbox 쓰기 검사는 제품 결함 경계이므로 유지합니다.
 - **미사용 통계 인덱스 검토:** 관측 창이 약 3일인 사용량 0 인덱스 12개는 모두 현행 조회·보존 정리 또는 session 삭제의 FK cascade가 소비하므로 유지합니다. 운영 통계만으로 삭제하지 않습니다.

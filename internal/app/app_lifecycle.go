@@ -215,13 +215,6 @@ func (a *App) runtimeTailCloseStep() lifecycle.CloseStep {
 			}
 
 			return lifecycle.RunCloseSteps(ctx, a.logger, []lifecycle.CloseStep{
-				{Name: "trace shutdown", Close: func(ctx context.Context) error {
-					if a.traceShutdown == nil {
-						return nil
-					}
-
-					return a.traceShutdown(ctx)
-				}},
 				{Name: "log closer", Close: func(context.Context) error {
 					if a.logCloser == nil {
 						return nil

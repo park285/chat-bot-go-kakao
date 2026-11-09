@@ -49,3 +49,4 @@
 0049 0049_drop_retired_schema_objects.sql
 0050 0050_inbox_resolved_state_guard_condition.sql
 0051 0051_retire_legacy_thread_alias_update.sql
+0052 0052_drop_webhook_inbox_traceparent.sql

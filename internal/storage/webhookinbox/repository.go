@@ -17,19 +17,16 @@ import (
 	"github.com/park285/shared-go/v2/pkg/irisdurable"
 	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/trace"
 )
 
 type Item struct {
-	ID          int64
-	MessageID   string
-	Message     webhook.Message
-	Attempts    int
-	CreatedAt   time.Time
-	EligibleAt  time.Time
-	Traceparent string
-	ClaimToken  string
+	ID         int64
+	MessageID  string
+	Message    webhook.Message
+	Attempts   int
+	CreatedAt  time.Time
+	EligibleAt time.Time
+	ClaimToken string
 }
 
 type AdmissionRecorder interface {
@@ -121,7 +118,7 @@ func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message, 
 		return workercontract.AdmissionFailed, errors.New("webhook inbox message body is empty")
 	}
 
-	row, err := r.admissionRow(ctx, message, body)
+	row, err := r.admissionRow(message, body)
 	if err != nil {
 		return workercontract.AdmissionFailed, fmt.Errorf("build webhook inbox admission row: %w", err)
 	}
@@ -151,7 +148,7 @@ func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message, 
 
 	var admittedAt time.Time
 
-	if err = tx.QueryRow(ctx, insertMetadataSQL, r.coreOptions.Scope, row.messageID, row.traceparent).Scan(&admittedAt); err != nil {
+	if err = tx.QueryRow(ctx, insertMetadataSQL, r.coreOptions.Scope, row.messageID).Scan(&admittedAt); err != nil {
 		return workercontract.AdmissionFailed, fmt.Errorf("insert webhook inbox metadata: %w", err)
 	}
 
@@ -180,10 +177,9 @@ type admissionRow struct {
 	orderingKey       string
 	orderingPartition string
 	payload           []byte
-	traceparent       *string
 }
 
-func (r *Repository) admissionRow(ctx context.Context, message *webhook.Message, body []byte) (admissionRow, error) {
+func (r *Repository) admissionRow(message *webhook.Message, body []byte) (admissionRow, error) {
 	messageID, err := StableMessageID(message)
 	if err != nil {
 		return admissionRow{}, fmt.Errorf("resolve webhook inbox message identity: %w", err)
@@ -201,14 +197,6 @@ func (r *Repository) admissionRow(ctx context.Context, message *webhook.Message,
 		if partitionKey := strings.TrimSpace(r.resolveOrderingPartitionKey(message)); partitionKey != "" {
 			row.orderingPartition = orderingDigest(partitionKey)
 		}
-	}
-
-	if carrier := traceparentFromContext(ctx); carrier != "" {
-		row.traceparent = &carrier
-	}
-
-	if id := strings.TrimSpace(message.JSON.MessageID); id != "" {
-		trace.SpanFromContext(ctx).SetAttributes(attribute.String("iris.message_id", id))
 	}
 
 	return row, nil

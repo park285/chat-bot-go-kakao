@@ -92,7 +92,6 @@ func TestValidate(t *testing.T) {
 		"RESPONSE_SCHEMA_DIR is required",
 		"UI_LABELS_PATH is required",
 		"RESPONSE_RENDERER_PATH is required",
-		"OTEL_TRACE_SAMPLE_RATIO must be between 0 and 1",
 		"READY_CACHE_TTL must be >= 0",
 		"READY_TIMEOUT must be >= 0",
 		"ADMIN_TOKEN is required when ADMIN_ENABLED is true",

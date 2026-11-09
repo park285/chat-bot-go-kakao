@@ -9,27 +9,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/park285/shared-go/v2/pkg/telemetry"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
-type telemetryProvider interface {
-	Shutdown(context.Context) error
-}
-
-type telemetryProviderFactory func(context.Context, telemetry.Config) (telemetryProvider, error)
-
 var (
-	errValkeyBootstrapBudget                          = errors.New("valkey bootstrap time budget exhausted")
-	createLogger                                      = NewLogger
-	createValkeyClient                                = NewValkeyClient
-	createTelemetryProvider  telemetryProviderFactory = func(ctx context.Context, cfg telemetry.Config) (telemetryProvider, error) {
-		return telemetry.NewProvider(ctx, cfg)
-	}
-	pingValkeyClient = func(ctx context.Context, client valkey.Client) error {
+	errValkeyBootstrapBudget = errors.New("valkey bootstrap time budget exhausted")
+	createLogger             = NewLogger
+	createValkeyClient       = NewValkeyClient
+	pingValkeyClient         = func(ctx context.Context, client valkey.Client) error {
 		if client == nil {
 			return errors.New("valkey client unavailable")
 		}
@@ -43,12 +33,11 @@ var (
 )
 
 type RuntimeBootstrap struct {
-	Logger        *slog.Logger
-	LogCloser     io.Closer
-	Metrics       *observability.Metrics
-	TraceShutdown func(context.Context) error
-	ValkeyClient  valkey.Client
-	WriterGuard   *ValkeyWriterGuard
+	Logger       *slog.Logger
+	LogCloser    io.Closer
+	Metrics      *observability.Metrics
+	ValkeyClient valkey.Client
+	WriterGuard  *ValkeyWriterGuard
 }
 
 type buildConfig struct {
@@ -108,25 +97,6 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config, opts ...Buil
 	runtime.LogCloser = logCloser
 
 	runtime.Metrics = build.metricsFactory(cfg)
-
-	traceProvider, err := createTelemetryProvider(ctx, telemetry.Config{
-		Enabled:        strings.TrimSpace(cfg.OTelExporterEndpoint) != "",
-		ServiceName:    cfg.OTelServiceName,
-		ServiceVersion: cfg.OTelServiceVersion,
-		Environment:    cfg.OTelEnvironment,
-		OTLPEndpoint:   cfg.OTelExporterEndpoint,
-		OTLPInsecure:   cfg.OTelExporterInsecure,
-		SampleRate:     cfg.OTelTraceSampleRatio,
-	})
-	if err != nil {
-		CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
-
-		return nil, fmt.Errorf("setup tracing: %w", err)
-	}
-
-	if traceProvider != nil {
-		runtime.TraceShutdown = traceProvider.Shutdown
-	}
 
 	valkeyClient, err := createBootstrapValkeyClient(ctx, build.valkeyFactory, runtime.Logger, cfg.ValkeyConfig)
 	if err != nil {
@@ -297,14 +267,6 @@ func (r *RuntimeBootstrap) Close(ctx context.Context) error {
 		r.ValkeyClient.Close()
 
 		r.ValkeyClient = nil
-	}
-
-	if r.TraceShutdown != nil {
-		if err := r.TraceShutdown(context.WithoutCancel(ctx)); err != nil {
-			errs = append(errs, err.Error())
-		}
-
-		r.TraceShutdown = nil
 	}
 
 	if r.LogCloser != nil {

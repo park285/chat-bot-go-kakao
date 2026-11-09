@@ -37,20 +37,14 @@ func loadTestEnvValues() map[string]string {
 
 func loadCoreEnvValues() map[string]string {
 	return map[string]string{
-		"SERVER_PORT":                 "31000",
-		"LOG_LEVEL":                   "warn",
-		"LOG_FORMAT":                  "json",
-		"LOG_DIR":                     "test-logs",
-		"LOG_FILE":                    "test.log",
-		"OTEL_SERVICE_NAME":           "chat-bot",
-		"OTEL_SERVICE_VERSION":        "1.2.3",
-		"OTEL_ENVIRONMENT":            "staging",
-		"OTEL_EXPORTER_OTLP_ENDPOINT": "localhost:4317",
-		"OTEL_EXPORTER_OTLP_INSECURE": testBoolTrue,
-		"OTEL_TRACE_SAMPLE_RATIO":     "0.25",
-		"METRICS_ENABLED":             testBoolTrue,
-		"METRICS_PUBLIC_ENABLED":      testBoolTrue,
-		"READY_CACHE_TTL":             "1500ms",
+		"SERVER_PORT":            "31000",
+		"LOG_LEVEL":              "warn",
+		"LOG_FORMAT":             "json",
+		"LOG_DIR":                "test-logs",
+		"LOG_FILE":               "test.log",
+		"METRICS_ENABLED":        testBoolTrue,
+		"METRICS_PUBLIC_ENABLED": testBoolTrue,
+		"READY_CACHE_TTL":        "1500ms",
 	}
 }
 
@@ -182,7 +176,6 @@ func assertLoadedCoreConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
 	assertLoadedCoreLoggingConfig(t, cfg)
-	assertLoadedCoreObservabilityConfig(t, cfg)
 	assertLoadedCoreMetricsConfig(t, cfg)
 }
 
@@ -203,18 +196,6 @@ func assertLoadedCoreLoggingConfig(t *testing.T, cfg *Config) {
 
 	if cfg.LogDir != "test-logs" || cfg.LogFile != "test.log" {
 		t.Fatalf("log output = (%q,%q), want (%q,%q)", cfg.LogDir, cfg.LogFile, "test-logs", "test.log")
-	}
-}
-
-func assertLoadedCoreObservabilityConfig(t *testing.T, cfg *Config) {
-	t.Helper()
-
-	if cfg.OTelServiceName != "chat-bot" || cfg.OTelServiceVersion != "1.2.3" || cfg.OTelEnvironment != "staging" {
-		t.Fatalf("otel identity = (%q,%q,%q)", cfg.OTelServiceName, cfg.OTelServiceVersion, cfg.OTelEnvironment)
-	}
-
-	if cfg.OTelExporterEndpoint != "localhost:4317" || !cfg.OTelExporterInsecure || cfg.OTelTraceSampleRatio != 0.25 {
-		t.Fatalf("otel exporter = (%q,%t,%v)", cfg.OTelExporterEndpoint, cfg.OTelExporterInsecure, cfg.OTelTraceSampleRatio)
 	}
 }
 
@@ -514,8 +495,6 @@ func newValidSharedConfig() *Config {
 			IndexPruneInterval: time.Hour,
 			AppendTimeout:      3 * time.Second,
 		},
-		OTelServiceName:      "chat-bot-go-kakao",
-		OTelTraceSampleRatio: 0.1,
 		MetricsEnabled:       true,
 		ReadyCacheTTL:        time.Second,
 		AdminEnabled:         true,
@@ -631,7 +610,6 @@ func applyInvalidSharedValidationFields(cfg *Config) {
 	cfg.ResponseSchemaDir = ""
 	cfg.UILabelsPath = ""
 	cfg.ResponseRendererPath = ""
-	cfg.OTelTraceSampleRatio = 2
 	cfg.ReadyCacheTTL = -time.Second
 	cfg.ReadyTimeout = -time.Second
 	cfg.AdminToken = ""
@@ -657,8 +635,6 @@ func applyValidRuntimeConfig(cfg *Config) {
 }
 
 func applyValidObservabilityRuntimeConfig(cfg *Config) {
-	cfg.OTelServiceName = "chat-bot-go-kakao"
-	cfg.OTelTraceSampleRatio = 0.1
 	cfg.MetricsEnabled = true
 	cfg.ReadyCacheTTL = time.Second
 }

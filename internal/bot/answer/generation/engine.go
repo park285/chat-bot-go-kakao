@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	outputguard "github.com/park285/shared-go/v2/pkg/outputguard"
-	"go.opentelemetry.io/otel"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
@@ -83,8 +82,6 @@ func (e Engine) Generate(
 	generationCtx, cancel := e.Deps.Runtime.NewGenerationContext(ctx, generationTimeout)
 	defer cancel()
 
-	generationCtx, llmSpan := otel.Tracer("chatbotgo/llm").Start(generationCtx, "llm.generate")
-
 	generateStartedAt := time.Now()
 
 	attrs := []slog.Attr{
@@ -98,7 +95,6 @@ func (e Engine) Generate(
 	e.Deps.Runtime.LogAnswerPipelineStage(generationCtx, meta, commandKind, "generation_started", attrs)
 
 	answer, err := e.Execute(generationCtx, messages, generate)
-	endLLMSpan(llmSpan, answer, err)
 	e.observeWebSearchCalls(answer.WebSearchCalls)
 
 	if err != nil {

@@ -23,7 +23,7 @@ func buildIrisDurableWebhookHandler(ctx context.Context, logger *slog.Logger, me
 
 	webhookOptions = append(webhookOptions, webhook.WithAdmitTimeout(cfg.WebhookEnqueueTimeout))
 
-	wh, err := webhook.NewDurableHandler(newTracingAdmitter(admitter), webhookOptions...)
+	wh, err := webhook.NewDurableHandler(admitter, webhookOptions...)
 	if err != nil {
 		return nil, fmt.Errorf("new iris durable webhook handler: %w", err)
 	}

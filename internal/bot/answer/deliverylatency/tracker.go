@@ -5,10 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
 
@@ -22,7 +18,6 @@ type trackerContextKey struct{}
 type tracker struct {
 	mu        sync.Mutex
 	observer  Observer
-	span      trace.Span
 	startedAt time.Time
 	phases    map[answermetrics.DeliveryPhase]time.Duration
 	finished  bool
@@ -37,10 +32,8 @@ var orderedPhases = [...]answermetrics.DeliveryPhase{
 }
 
 func Start(ctx context.Context, candidate any) context.Context {
-	ctx, span := otel.Tracer("chatbotgo/answer").Start(ctx, "answer.post_generation")
 	value := &tracker{
 		observer:  observerFrom(candidate),
-		span:      span,
 		startedAt: time.Now(),
 		phases:    make(map[answermetrics.DeliveryPhase]time.Duration, len(orderedPhases)),
 	}
@@ -62,13 +55,6 @@ func Add(ctx context.Context, phase answermetrics.DeliveryPhase, duration time.D
 	}
 
 	value.phases[phase] += duration
-}
-
-func Fail(ctx context.Context) {
-	value := fromContext(ctx)
-	if value != nil {
-		value.span.SetStatus(codes.Error, "delivery_failed")
-	}
 }
 
 func Finish(ctx context.Context) {
@@ -109,8 +95,6 @@ func (t *tracker) finish() {
 			t.observer.ObserveAnswerDeliveryPhase(observation.phase, observation.duration)
 		}
 	}
-
-	t.span.End()
 }
 
 type phaseObservation struct {

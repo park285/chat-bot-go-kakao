@@ -32,11 +32,6 @@ func (c *Config) validateSharedBase() []string {
 	problems = appendMinInt(problems, c.LogMaxBackups, 1, "LOG_MAX_BACKUPS must be >= 1")
 	problems = appendMinInt(problems, c.LogMaxAgeDays, 1, "LOG_MAX_AGE_DAYS must be >= 1")
 
-	if c.OTelExporterEndpoint != "" && c.OTelServiceName == "" {
-		problems = append(problems, "OTEL_SERVICE_NAME is required when OTEL_EXPORTER_OTLP_ENDPOINT is set")
-	}
-
-	problems = appendFloatRange(problems, c.OTelTraceSampleRatio, 0, 1, "OTEL_TRACE_SAMPLE_RATIO must be between 0 and 1")
 	if c.ReadyCacheTTL < 0 {
 		problems = append(problems, "READY_CACHE_TTL must be >= 0")
 	}

@@ -157,7 +157,7 @@ func TestHandlerStatus(t *testing.T) {
 
 	startedAt := time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC)
 	handler := NewHandler("secret", []string{testAdminID}, nil, startedAt, func(context.Context) StatusResponse {
-		return StatusResponse{Status: "ready", Runtime: RuntimeSummary{TraceConfigured: true}}
+		return StatusResponse{Status: "ready", Runtime: RuntimeSummary{MetricsEnabled: true}}
 	}, &fakeSessions{}, &fakeAuditLog{})
 
 	handler.now = func() time.Time { return startedAt.Add(30 * time.Second) }
@@ -175,7 +175,7 @@ func TestHandlerStatus(t *testing.T) {
 
 	body := rec.Body.String()
 
-	for _, want := range []string{`"status":"ready"`, `"uptimeSeconds":30`, `"traceConfigured":true`, `"adminUserId":"admin-1"`, `"adminRole":"admin"`} {
+	for _, want := range []string{`"status":"ready"`, `"uptimeSeconds":30`, `"metricsEnabled":true`, `"adminUserId":"admin-1"`, `"adminRole":"admin"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %q:\n%s", want, body)
 		}

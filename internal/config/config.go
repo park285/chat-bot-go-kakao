@@ -235,12 +235,6 @@ type H3Config struct {
 }
 
 type ObservabilityConfig struct {
-	OTelServiceName      string
-	OTelServiceVersion   string
-	OTelEnvironment      string
-	OTelExporterEndpoint string
-	OTelExporterInsecure bool
-	OTelTraceSampleRatio float64
 	MetricsEnabled       bool
 	MetricsPublicEnabled bool
 	ReadyCacheTTL        time.Duration

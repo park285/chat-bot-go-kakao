@@ -23,7 +23,7 @@ var (
 	ErrNoticePersistenceRequired   = errors.New("preparation notice requires a durable reply outbox")
 )
 
-//nolint:gocyclo,maintidx,nestif,wsl_v5,nlreturn // 전달 상태별 fail-closed 전이를 한곳에서 조율한다.
+//nolint:gocyclo,maintidx,nestif,wsl_v5 // 전달 상태별 fail-closed 전이를 한곳에서 조율한다.
 func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, promptText string, commandKind parse.CommandKind, staged contracts.StagedReply) {
 	writer := finalization.New(c.Deps.Sessions, c.Deps.MetadataRepo, c.Deps.Metrics, c.Deps.Logger, c.Deps.SessionAppendTimeout)
 
@@ -53,12 +53,10 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 		}
 		delivery, sent := c.Deps.Runtime.SendAnswerConfirmed(ctx, meta, staged, mention)
 		if delivery == contracts.DeliveryConflict {
-			deliverylatency.Fail(ctx)
 			c.Deps.Runtime.ReportQuestionDeliveryConflict(ctx, meta)
 			return
 		}
 		if !sent || delivery == contracts.DeliveryUnknown {
-			deliverylatency.Fail(ctx)
 			c.Deps.Runtime.ReportQuestionUsageFailure(ctx)
 			return
 		}
@@ -66,7 +64,6 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 		markedDelivered := c.Deps.Runtime.MarkQuestionReplyDelivered(ctx, meta)
 		deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutboxMarkDelivered, time.Since(markStartedAt))
 		if !markedDelivered {
-			deliverylatency.Fail(ctx)
 			c.Deps.Runtime.ReportQuestionUsageFailure(ctx)
 			return
 		}

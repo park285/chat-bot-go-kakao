@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/park285/shared-go/v2/pkg/telemetry"
 	"github.com/stretchr/testify/require"
 	"github.com/valkey-io/valkey-go"
 
@@ -37,7 +36,6 @@ func newRetryTestValkeyClient(t *testing.T) valkey.Client {
 
 func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 	oldCreateLogger := createLogger
-	oldCreateTelemetryProvider := createTelemetryProvider
 	oldCreateValkeyClient := createValkeyClient
 	oldPingValkeyClient := pingValkeyClient
 	oldMaxWait := valkeyBootstrapMaxWait
@@ -47,7 +45,6 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 
 	t.Cleanup(func() {
 		createLogger = oldCreateLogger
-		createTelemetryProvider = oldCreateTelemetryProvider
 		createValkeyClient = oldCreateValkeyClient
 		pingValkeyClient = oldPingValkeyClient
 		valkeyBootstrapMaxWait = oldMaxWait
@@ -62,9 +59,6 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 
 	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
 		return slog.New(slog.DiscardHandler), &runtimekitCloser{}, nil
-	}
-	createTelemetryProvider = func(context.Context, telemetry.Config) (telemetryProvider, error) {
-		return &runtimekitTelemetryProvider{}, nil
 	}
 	createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) { return client, nil }
 	pingValkeyClient = func(context.Context, valkey.Client) error {
@@ -104,7 +98,6 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 
 func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T) {
 	oldCreateLogger := createLogger
-	oldCreateTelemetryProvider := createTelemetryProvider
 	oldCreateValkeyClient := createValkeyClient
 	oldMaxWait := valkeyBootstrapMaxWait
 	oldRetryInterval := valkeyBootstrapRetryInterval
@@ -113,7 +106,6 @@ func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T)
 
 	t.Cleanup(func() {
 		createLogger = oldCreateLogger
-		createTelemetryProvider = oldCreateTelemetryProvider
 		createValkeyClient = oldCreateValkeyClient
 		valkeyBootstrapMaxWait = oldMaxWait
 		valkeyBootstrapRetryInterval = oldRetryInterval
@@ -124,17 +116,9 @@ func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T)
 	now := time.Unix(1, 0)
 	createAttempts := 0
 	logCloser := &runtimekitCloser{}
-	traceClosed := false
 
 	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
 		return slog.New(slog.DiscardHandler), logCloser, nil
-	}
-	createTelemetryProvider = func(context.Context, telemetry.Config) (telemetryProvider, error) {
-		return &runtimekitTelemetryProvider{shutdown: func(context.Context) error {
-			traceClosed = true
-
-			return nil
-		}}, nil
 	}
 	createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) {
 		createAttempts++
@@ -171,10 +155,6 @@ func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T)
 
 	if !logCloser.closed {
 		t.Fatal("logger closer was not called on exhausted valkey retry budget")
-	}
-
-	if !traceClosed {
-		t.Fatal("trace shutdown was not called on exhausted valkey retry budget")
 	}
 }
 

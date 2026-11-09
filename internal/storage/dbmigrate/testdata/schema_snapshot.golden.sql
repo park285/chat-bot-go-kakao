@@ -52,7 +52,6 @@ chat_summary_cursors.thread_id text NOT NULL DEFAULT ''::text
 chat_summary_cursors.last_message_id bigint NOT NULL
 chat_summary_cursors.updated_at timestamp with time zone NOT NULL DEFAULT now()
 chatbot_webhook_inbox_metadata.inbox_id bigint NOT NULL
-chatbot_webhook_inbox_metadata.traceparent text
 chatbot_webhook_inbox_metadata.last_error text NOT NULL DEFAULT ''::text
 chatbot_webhook_inbox_metadata.retry_scheduled boolean NOT NULL DEFAULT false
 chatbot_webhook_inbox_metadata.resolved_at timestamp with time zone

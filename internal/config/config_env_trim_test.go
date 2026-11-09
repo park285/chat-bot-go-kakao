@@ -56,27 +56,3 @@ func TestApplyBotOpenAIEnvConfigTrimsWhitespace(t *testing.T) {
 		t.Fatalf("ChatReasoningEffort = %q", cfg.ChatReasoningEffort)
 	}
 }
-
-func TestApplySharedBaseEnvConfigTrimsOTelWhitespace(t *testing.T) {
-	cfg := &Config{}
-
-	t.Setenv("OTEL_SERVICE_VERSION", "  1.2.3  ")
-	t.Setenv("OTEL_ENVIRONMENT", "  staging  ")
-	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "  localhost:4317  ")
-
-	if err := applySharedBaseEnvConfig(cfg); err != nil {
-		t.Fatalf("applySharedBaseEnvConfig() error = %v", err)
-	}
-
-	if cfg.OTelServiceVersion != "1.2.3" {
-		t.Fatalf("OTelServiceVersion = %q", cfg.OTelServiceVersion)
-	}
-
-	if cfg.OTelEnvironment != "staging" {
-		t.Fatalf("OTelEnvironment = %q", cfg.OTelEnvironment)
-	}
-
-	if cfg.OTelExporterEndpoint != "localhost:4317" {
-		t.Fatalf("OTelExporterEndpoint = %q", cfg.OTelExporterEndpoint)
-	}
-}

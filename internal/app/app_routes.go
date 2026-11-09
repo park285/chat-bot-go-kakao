@@ -9,9 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/park285/iris-client-go/v5/webhook"
-	"github.com/park285/shared-go/v2/pkg/telemetry"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
@@ -25,7 +23,7 @@ const (
 )
 
 func (a *App) routes() http.Handler {
-	// crosscutting:allow webhook 경로는 webhook handler의 HMAC 검증으로, admin 경로는 admin.Authorizer로 보호되며, telemetry는 tracing만 감싼다
+	// crosscutting:allow webhook 경로는 webhook handler의 HMAC 검증으로, admin 경로는 admin.Authorizer로 보호된다
 	mux := http.NewServeMux()
 	mux.Handle(webhook.PathWebhook, a.webhook)
 
@@ -66,17 +64,7 @@ func (a *App) routes() http.Handler {
 		ReadyIncludeDependency: false,
 	})
 
-	return telemetry.NewPublicHTTPHandler(mux, "http.server", telemetry.HTTPHandlerOptions{
-		Filter: func(r *http.Request) bool {
-			switch r.URL.Path {
-			case iris.PathHealth, iris.PathReady, "/ready/runtime", "/metrics":
-				return false
-			default:
-				return true
-			}
-		},
-		SpanRoutePattern: true,
-	})
+	return mux
 }
 
 func (a *App) metricsRouteEnabled() bool {

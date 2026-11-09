@@ -23,7 +23,6 @@ type DependencyStatus struct {
 }
 
 type RuntimeSummary struct {
-	TraceConfigured       bool                       `json:"traceConfigured"`
 	MetricsEnabled        bool                       `json:"metricsEnabled"`
 	GuardEnabled          bool                       `json:"guardEnabled"`
 	StackWorkerProfile    *StackWorkerProfileSummary `json:"stackWorkerProfile,omitempty"`

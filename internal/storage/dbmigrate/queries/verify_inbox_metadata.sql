@@ -1,5 +1,5 @@
 WITH expected(column_name, udt_name, nullable, default_value) AS (
-    VALUES ('inbox_id', 'int8', 'NO', NULL), ('traceparent', 'text', 'YES', NULL),
+    VALUES ('inbox_id', 'int8', 'NO', NULL),
         ('last_error', 'text', 'NO', '''''::text'), ('retry_scheduled', 'bool', 'NO', 'false'),
         ('resolved_at', 'timestamptz', 'YES', NULL), ('resolved_by', 'text', 'YES', NULL),
         ('resolution_disposition', 'text', 'YES', NULL)

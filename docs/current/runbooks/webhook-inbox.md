@@ -23,7 +23,7 @@ The common table has four states:
 - `manual_review`: permanent failure, decode failure, exhausted attempts, or a durable draw with an unknown provider outcome; no automatic replay
 
 Public transition labels remain `succeeded`, `retry`, `dead`, and `stale`. The metadata side table
-`chatbot_webhook_inbox_metadata` stores trace context, failure detail, retry observation, and operational
+`chatbot_webhook_inbox_metadata` stores failure detail, retry observation, and operational
 resolution. `retry_scheduled` distinguishes a scheduled retry from an unattempted queue return;
 it does not own claim eligibility. The core row owns status, identity, attempts, lease, and retention.
 
@@ -216,6 +216,6 @@ COMMIT;
 
 ## Shutdown and recovery
 
-Shutdown order is ingress, admission, maintenance loops, inbox consumer, command/draw/summary/capture pools, compaction, then Iris/DB/Valkey/telemetry resources. `HTTP_SHUTDOWN_TIMEOUT` is HTTP-owned; the worker shutdown budget is owned only by `webhook_inbox.settings.shutdown_timeout_ms` in `STACK_WORKER_PROFILE_FILE`. Queued jobs are finalized and in-flight jobs are canceled before PostgreSQL closes. Signal cancellation뿐 아니라 listener failure와 writer-guard loss도 동일한 staged shutdown을 실행합니다.
+Shutdown order is ingress, admission, maintenance loops, inbox consumer, command/draw/summary/capture pools, compaction, then Iris/DB/Valkey resources. `HTTP_SHUTDOWN_TIMEOUT` is HTTP-owned; the worker shutdown budget is owned only by `webhook_inbox.settings.shutdown_timeout_ms` in `STACK_WORKER_PROFILE_FILE`. Queued jobs are finalized and in-flight jobs are canceled before PostgreSQL closes. Signal cancellation뿐 아니라 listener failure와 writer-guard loss도 동일한 staged shutdown을 실행합니다.
 
 Do not manually change `processing` rows during an ordinary restart. Lease recovery applies the draw-aware classification above before requeueing safe abandoned claims. Manual row mutation, deployment, restart, and static-secret changes require their normal separate approval and owning ops-skill route.
