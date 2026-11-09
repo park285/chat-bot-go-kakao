@@ -8,6 +8,8 @@
 ## 미출시
 
 - **정본 PostgreSQL 이미지 zlib 1.4-r0 빌드로 교체:** helper가 고정하는 정본 PostgreSQL을 Hololive `4a64b7bc` recipe 빌드(`iris-stack-postgres:18.6-gosu-4a64b7bc3…`, zlib `1.4-r0`, CVE-2026-4738)로 바꿨습니다. provenance 검사는 새 revision을 요구하고 gosu `go1.27.3`은 같습니다. PostgreSQL 18.6·데이터 디렉터리·UID는 그대로라 dump 없이 `ALLOW_PG_IMAGE_SWAP=1`로 재생성합니다.
+- **검사 정책 정리:** 릴리즈 문서 동기화와 문서 식별자 재등장 검사·해시 목록·pre-push 연결을 지웠습니다. 소비자가 없어진 Python runner·runtime helper·버전 pin도 제거했습니다. SQL migration 안전성·runtime DDL·공유 inbox 쓰기 검사는 제품 결함 경계이므로 유지합니다.
+- **미사용 통계 인덱스 검토:** 관측 창이 약 3일인 사용량 0 인덱스 12개는 모두 현행 조회·보존 정리 또는 session 삭제의 FK cascade가 소비하므로 유지합니다. 운영 통계만으로 삭제하지 않습니다.
 - **구 binary 호환 경로 퇴역(migration 0051):** 0032 이전 binary는 rollback 대상이 아니므로, 그 binary가 `session_metadata.thread_id`를 UPDATE해 implicit alias를 만들던 경로를 지웠습니다. `thread_id` UPDATE는 이제 `55000`으로 거절하고, 그 경로 전용이던 `bind_session_thread_internal`의 try-lock(`55P03`)과 `lock_session` 인자를 없앴습니다(새 시그니처의 PUBLIC EXECUTE는 같은 migration에서 회수). 현재 binary는 `thread_id`를 바꾸지 않습니다.
 - **Podman 전환 보호 검사 제거:** hololive-seoul 이전 수용으로 제거 조건(TODO D단계)을 채운 env 파일 문법 검사(`require_podman_env_file_compatible`), `common.env` 보간·인라인 주석·escape 거부, `POSTGRES_HOST_PORT` 5432 외 거부를 지웠습니다. 값 읽기는 그대로입니다.
 - **alias·문서 정리:** `answerOutput` 타입 alias를 지우고 `answercontracts.AnswerOutput`을 직접 씁니다. README의 옛 `X-Iris-Token` 서술과 퇴역 키 목록을 현재 계약으로 고쳤습니다.
