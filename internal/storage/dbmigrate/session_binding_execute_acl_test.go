@@ -114,6 +114,7 @@ func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 	err := runAsRole(t, pool, roles.monitor, func(tx pgx.Tx) error {
 		_, execErr := tx.Exec(ctx, "SELECT public.bind_session_thread_internal($1, $2, $3, $4, now())",
 			"room-acl", "user-acl", "thread-monitor", "session-acl")
+
 		return execErr
 	})
 
