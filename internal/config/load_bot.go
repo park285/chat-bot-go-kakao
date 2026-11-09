@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/park285/iris-client-go/v5/iris"
 	"github.com/park285/shared-go/v2/pkg/envutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
@@ -164,7 +165,7 @@ func applyBotH3ServerEnvConfig(cfg *Config) {
 
 func applyBotIrisEnvConfig(cfg *Config) error {
 	cfg.IrisBaseURL = envutil.String("IRIS_BASE_URL", "")
-	cfg.IrisTransport = envutil.String("IRIS_TRANSPORT", "h3")
+	cfg.IrisTransport = envutil.String("IRIS_TRANSPORT", iris.TransportH3)
 	cfg.IrisH3CACertFile = envutil.String(irisH3CAFileEnv, "")
 	cfg.IrisH3ServerName = envutil.String("IRIS_H3_SERVER_NAME", "")
 
