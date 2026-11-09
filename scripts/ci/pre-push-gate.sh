@@ -11,7 +11,7 @@ repo_python_init
 GOVULNCHECK_VERSION="v1.9.0"
 DEFAULT_DB_TEST_IMAGE="docker.io/library/postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873"
 # hololive-bot local-ci-integration.sh와 같은 공식 이미지다. DELIFEQ(9.0+)와 SET IFEQ(8.1+)를 지원한다.
-DEFAULT_VALKEY_TEST_IMAGE="docker.io/valkey/valkey:9.1.2-alpine3.24@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11"
+DEFAULT_VALKEY_TEST_IMAGE="docker.io/valkey/valkey:9.1.3-alpine3.24@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b"
 source "${ROOT_DIR}/scripts/ci/lib/nilaway.sh"
 
 cd "${ROOT_DIR}"
