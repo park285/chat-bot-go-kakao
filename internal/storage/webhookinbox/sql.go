@@ -11,7 +11,7 @@ var queryFS embed.FS
 
 var (
 	insertMetadataSQL      = sqlutil.MustQuery(queryFS, "queries/insert_metadata.sql")
-	readTraceparentsSQL    = sqlutil.MustQuery(queryFS, "queries/read_traceparents.sql")
+	countClaimMetadataSQL  = sqlutil.MustQuery(queryFS, "queries/count_claim_metadata.sql")
 	updateRetryErrorsSQL   = sqlutil.MustQuery(queryFS, "queries/update_retry_errors.sql")
 	lockExpiredInboxSQL    = sqlutil.MustQuery(queryFS, "queries/lock_expired_inbox.sql")
 	lockStaleInboxSQL      = sqlutil.MustQuery(queryFS, "queries/lock_stale_inbox.sql")

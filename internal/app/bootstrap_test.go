@@ -21,15 +21,14 @@ func testBootstrapConfig(t *testing.T, metricsEnabled bool) *config.Config {
 	t.Helper()
 
 	return &config.Config{
-		LogLevel:        slog.LevelInfo,
-		LogDir:          t.TempDir(),
-		LogFile:         defaultLogFileName,
-		LogMaxSizeMB:    5,
-		LogMaxBackups:   5,
-		LogMaxAgeDays:   30,
-		ValkeyURL:       testValkeyURL,
-		MetricsEnabled:  metricsEnabled,
-		OTelServiceName: testServiceName,
+		LogLevel:       slog.LevelInfo,
+		LogDir:         t.TempDir(),
+		LogFile:        defaultLogFileName,
+		LogMaxSizeMB:   5,
+		LogMaxBackups:  5,
+		LogMaxAgeDays:  30,
+		ValkeyURL:      testValkeyURL,
+		MetricsEnabled: metricsEnabled,
 	}
 }
 
@@ -65,7 +64,7 @@ func TestBuildRuntimeBootstrapDelegatesWithStubbedValkeyClient(t *testing.T) {
 		}
 	}()
 
-	if runtime.Logger == nil || runtime.LogCloser == nil || runtime.ValkeyClient == nil || runtime.TraceShutdown == nil {
+	if runtime.Logger == nil || runtime.LogCloser == nil || runtime.ValkeyClient == nil {
 		t.Fatalf("runtime = %#v", runtime)
 	}
 }

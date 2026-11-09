@@ -9,7 +9,7 @@
 - `quadlet/chat-bot-go-kakao/`: rootful Podman Quadlet units installed to `/etc/containers/systemd/chat-bot-go-kakao/` by `scripts/chatbotgo-redeploy.sh` only. `chatbotgo-postgres` and `chatbotgo-bot` start at boot; the preflight and migration one-shots have no `[Install]` and run only from the helper.
 - `chatbotgo-runtime.conf` and `chatbotgo-migrator.conf` are shared drop-ins (symlinked per unit, dereferenced on install) so that preflights run with exactly the bot or migrator configuration.
 - `postgres/`: `pg_hba.conf`, the unauthenticated liveness script used by `HealthCmd`/`HealthStartupCmd`, and the runtime-role check the redeploy helper runs with `podman exec` after role reconciliation, mounted read-only into `chatbotgo-postgres`. `chatbotgo-postgres` and `chatbotgo-bot` use `HealthOnFailure=stop`, so an unhealthy container gets its stop signal and `StopTimeout` before `Restart=always` starts it again.
-- The bot joins only `chatbotgo.network` (`chat-bot-go-kakao_default`, `172.24.0.0/16`, interface `pm-cbgk`). OTLP traces go over the tailnet to the kapu Jaeger receiver, so the bot does not join hololive-bot's `observability-traces.network`.
+- The bot joins only `chatbotgo.network` (`chat-bot-go-kakao_default`, `172.24.0.0/16`, interface `pm-cbgk`).
 - Every read-only unit sets `ReadOnlyTmpfs=false`; the only writable paths are the explicit `Tmpfs=` mounts (`noexec,nosuid,nodev`) and bind mounts.
 
 ## Valkey

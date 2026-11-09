@@ -1,7 +1,6 @@
 package admin
 
 import (
-	"strings"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -30,7 +29,6 @@ func BuildRuntimeSummary(cfg *config.Config, metrics *observability.Metrics) Run
 	}
 
 	return RuntimeSummary{
-		TraceConfigured:       strings.TrimSpace(cfg.OTelExporterEndpoint) != "",
 		MetricsEnabled:        cfg.MetricsEnabled,
 		GuardEnabled:          cfg.GuardEnabled,
 		StackWorkerProfile:    buildStackWorkerProfileSummary(cfg),

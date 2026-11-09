@@ -44,14 +44,6 @@ func appendPositiveDuration(problems []string, value int64, message string) []st
 	return problems
 }
 
-func appendFloatRange(problems []string, value, minValue, maxValue float64, message string) []string {
-	if value < minValue || value > maxValue {
-		return append(problems, message)
-	}
-
-	return problems
-}
-
 func appendOptionalURL(problems []string, raw, message string) []string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {

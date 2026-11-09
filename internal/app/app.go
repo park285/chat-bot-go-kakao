@@ -34,7 +34,6 @@ type App struct {
 	botCloser         interface{ CloseContext(context.Context) error }
 	metrics           *observability.Metrics
 	analytics         *analytics.Repository
-	traceShutdown     func(context.Context) error
 	startedAt         time.Time
 	sessionStore      *session.Store
 	sessionTargets    admin.SessionManager

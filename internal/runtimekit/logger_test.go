@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"go.opentelemetry.io/otel/trace"
 )
 
 func TestNewLoggerRejectsZeroRotation(t *testing.T) {
@@ -42,20 +40,7 @@ func TestNewLoggerWritesFileWithRotationApplied(t *testing.T) {
 		t.Fatal("slog.Default() was not replaced with file logger")
 	}
 
-	traceID, err := trace.TraceIDFromHex("1234567890abcdef1234567890abcdef")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	spanID, err := trace.SpanIDFromHex("1234567890abcdef")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	ctx := trace.ContextWithSpanContext(t.Context(), trace.NewSpanContext(trace.SpanContextConfig{
-		TraceID: traceID, SpanID: spanID, TraceFlags: trace.FlagsSampled,
-	}))
-	logger.InfoContext(ctx, "rotation_probe")
+	logger.InfoContext(t.Context(), "rotation_probe")
 
 	if closer != nil {
 		if closeErr := closer.Close(); closeErr != nil {
@@ -70,10 +55,6 @@ func TestNewLoggerWritesFileWithRotationApplied(t *testing.T) {
 
 	if !strings.Contains(string(data), "rotation_probe") {
 		t.Fatalf("log file missing rotation_probe: %q", string(data))
-	}
-
-	if !strings.Contains(string(data), traceID.String()) || !strings.Contains(string(data), spanID.String()) {
-		t.Fatal("request trace correlation is missing from the runtime log")
 	}
 }
 

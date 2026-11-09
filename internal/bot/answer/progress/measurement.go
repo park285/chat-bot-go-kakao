@@ -1,13 +1,7 @@
 package progress
 
 import (
-	"context"
 	"time"
-
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -21,26 +15,15 @@ const (
 
 type firstProgressRecorder struct {
 	observer contracts.FirstProgressMetrics
-	span     trace.Span
 	finished bool
 }
 
-func newFirstProgressRecorderWithMetrics(
-	ctx context.Context,
-	meta *types.MessageContext,
-	candidate any,
-) (context.Context, *firstProgressRecorder) {
+func newFirstProgressRecorderWithMetrics(meta *types.MessageContext, candidate any) *firstProgressRecorder {
 	if meta == nil || !meta.QuestionProgressEligible {
-		return ctx, nil
+		return nil
 	}
 
-	spanCtx, span := otel.Tracer("chatbotgo/answer").Start(ctx, "answer.first_progress")
-	observer := firstProgressMetrics(candidate)
-
-	return spanCtx, &firstProgressRecorder{
-		observer: observer,
-		span:     span,
-	}
+	return &firstProgressRecorder{observer: firstProgressMetrics(candidate)}
 }
 
 func (r *firstProgressRecorder) finish(observation answermetrics.FirstProgressObservation) {
@@ -53,29 +36,6 @@ func (r *firstProgressRecorder) finish(observation answermetrics.FirstProgressOb
 	if r.observer != nil {
 		r.observer.ObserveQuestionFirstProgress(observation)
 	}
-
-	r.span.SetAttributes(attribute.String("answer.first_progress.outcome", string(observation.Outcome)))
-
-	if observation.Outcome == answermetrics.FirstProgressOutcomeSent {
-		r.span.SetAttributes(attribute.Int64("answer.first_progress.e2e_ms", observation.E2EDuration.Milliseconds()))
-
-		for _, phase := range observation.Phases {
-			if key := firstProgressPhaseAttribute(phase.Phase); key != "" {
-				r.span.SetAttributes(attribute.Int64(key, phase.Duration.Milliseconds()))
-			}
-		}
-	}
-
-	switch observation.Outcome {
-	case answermetrics.FirstProgressOutcomeSent,
-		answermetrics.FirstProgressOutcomeNotTriggered:
-	case answermetrics.FirstProgressOutcomeSendFailed,
-		answermetrics.FirstProgressOutcomeCanceled,
-		answermetrics.FirstProgressOutcomeInvalidSourceTime:
-		r.span.SetStatus(codes.Error, string(observation.Outcome))
-	}
-
-	r.span.End()
 }
 
 func sentFirstProgressObservation(
@@ -145,21 +105,4 @@ func durationAbs(duration time.Duration) time.Duration {
 	}
 
 	return duration
-}
-
-func firstProgressPhaseAttribute(phase answermetrics.FirstProgressPhase) string {
-	switch phase {
-	case answermetrics.FirstProgressPhaseSourceToAdmission:
-		return "answer.first_progress.source_to_admission_ms"
-	case answermetrics.FirstProgressPhaseInboxWait:
-		return "answer.first_progress.inbox_wait_ms"
-	case answermetrics.FirstProgressPhasePreGeneration:
-		return "answer.first_progress.pre_generation_ms"
-	case answermetrics.FirstProgressPhaseTimerWait:
-		return "answer.first_progress.timer_wait_ms"
-	case answermetrics.FirstProgressPhaseIrisConfirmation:
-		return "answer.first_progress.iris_confirmation_ms"
-	default:
-		return ""
-	}
 }

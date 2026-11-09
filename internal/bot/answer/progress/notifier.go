@@ -51,7 +51,7 @@ func (n Notifier) Run(
 
 func (n Notifier) RunStream(ctx context.Context, meta *types.MessageContext, doneCh <-chan struct{}) {
 	notifierStartedAt := time.Now()
-	firstProgressCtx, recorder := newFirstProgressRecorderWithMetrics(ctx, meta, n.Deps.Metrics)
+	recorder := newFirstProgressRecorderWithMetrics(meta, n.Deps.Metrics)
 	firstTimer := time.NewTimer(n.Deps.StreamNotifyFirstDelay)
 
 	defer firstTimer.Stop()
@@ -68,10 +68,10 @@ func (n Notifier) RunStream(ctx context.Context, meta *types.MessageContext, don
 		default:
 		}
 
-		if !n.maybeSend(firstProgressCtx, meta, "bot.notify.progress", "progress") {
+		if !n.maybeSend(ctx, meta, "bot.notify.progress", "progress") {
 			outcome := answermetrics.FirstProgressOutcomeSendFailed
 
-			if firstProgressCtx.Err() != nil {
+			if ctx.Err() != nil {
 				outcome = answermetrics.FirstProgressOutcomeCanceled
 			}
 

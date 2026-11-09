@@ -55,10 +55,6 @@ func applySharedBaseEnvConfig(cfg *Config) error {
 	cfg.LogFormat = envutil.String("LOG_FORMAT", "json")
 	cfg.LogDir = envutil.String("LOG_DIR", "logs")
 	cfg.LogFile = envutil.String("LOG_FILE", "bot.log")
-	cfg.OTelServiceName = envutil.String("OTEL_SERVICE_NAME", "chat-bot-go-kakao")
-	cfg.OTelServiceVersion = envutil.String("OTEL_SERVICE_VERSION", "")
-	cfg.OTelEnvironment = envutil.String("OTEL_ENVIRONMENT", "")
-	cfg.OTelExporterEndpoint = envutil.String("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	cfg.MetricsListenAddr = envutil.String("CHATBOTGO_METRICS_ADDR", "")
 	cfg.PprofListenAddr = envutil.String("CHATBOTGO_PPROF_ADDR", "")
 
@@ -68,8 +64,6 @@ func applySharedBaseEnvConfig(cfg *Config) error {
 		loadEnvInto(envutil.IntE, "LOG_MAX_BACKUPS", 5, &cfg.LogMaxBackups),
 		loadEnvInto(envutil.IntE, "LOG_MAX_AGE_DAYS", 30, &cfg.LogMaxAgeDays),
 		loadEnvInto(envutil.BoolE, "LOG_COMPRESS", true, &cfg.LogCompress),
-		loadEnvInto(envutil.BoolE, "OTEL_EXPORTER_OTLP_INSECURE", false, &cfg.OTelExporterInsecure),
-		loadEnvInto(envutil.FloatE, "OTEL_TRACE_SAMPLE_RATIO", 0.1, &cfg.OTelTraceSampleRatio),
 		loadEnvInto(envutil.BoolE, "METRICS_ENABLED", false, &cfg.MetricsEnabled),
 		loadEnvInto(envutil.BoolE, "METRICS_PUBLIC_ENABLED", false, &cfg.MetricsPublicEnabled),
 		loadEnvInto(envutil.BoolE, "CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK", false, &cfg.MetricsAllowNonLoopback),

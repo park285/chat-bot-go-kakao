@@ -33,7 +33,7 @@ func (s Controller) RunAnswerPipeline(
 	s.runPipeline(ctx, meta, promptText, commandKind, generationTimeout, generate)
 }
 
-//nolint:maintidx,wsl_v5,nlreturn // 답변 수명 주기의 단계별 조기 종료를 한곳에서 조율한다.
+//nolint:maintidx,wsl_v5 // 답변 수명 주기의 단계별 조기 종료를 한곳에서 조율한다.
 func (s Controller) runPipeline(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -101,7 +101,6 @@ func (s Controller) runPipeline(
 	output, err := s.Deps.Runtime.PrepareAnswerOutput(ctx, meta, promptText, commandKind, answerResult)
 	if err != nil {
 		deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutputPrepare, time.Since(outputStartedAt))
-		deliverylatency.Fail(ctx)
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("prepare answer output: %w", err))
 
 		return
@@ -109,7 +108,6 @@ func (s Controller) runPipeline(
 
 	if err := validation.Outputs(protection, output); err != nil {
 		deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutputPrepare, time.Since(outputStartedAt))
-		deliverylatency.Fail(ctx)
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)
 
 		return
@@ -126,7 +124,6 @@ func (s Controller) runPipeline(
 	})
 	deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutboxStage, time.Since(stageStartedAt))
 	if stageErr != nil {
-		deliverylatency.Fail(ctx)
 		s.Deps.Runtime.HandleQuestionReplyError(ctx, meta, stageErr)
 		return
 	}

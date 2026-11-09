@@ -3,123 +3,16 @@ package runtimekit
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"strings"
 	"testing"
 
-	"github.com/park285/shared-go/v2/pkg/telemetry"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
-
-func TestBuildRuntimeBootstrapCleansUpOnTracingFailure(t *testing.T) {
-	oldCreateLogger := createLogger
-	oldCreateTelemetryProvider := createTelemetryProvider
-
-	t.Cleanup(func() {
-		createLogger = oldCreateLogger
-		createTelemetryProvider = oldCreateTelemetryProvider
-	})
-
-	logCloser := &runtimekitCloser{}
-
-	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
-		return slog.New(slog.DiscardHandler), logCloser, nil
-	}
-	createTelemetryProvider = func(context.Context, telemetry.Config) (telemetryProvider, error) {
-		return nil, errors.New("trace setup failed")
-	}
-
-	_, err := BuildRuntimeBootstrap(t.Context(), &config.Config{})
-	if err == nil || !strings.Contains(err.Error(), "setup tracing") {
-		t.Fatalf("BuildRuntimeBootstrap() error = %v, want setup tracing error", err)
-	}
-
-	if !logCloser.closed {
-		t.Fatal("log closer was not closed after tracing failure")
-	}
-}
-
-func TestBuildRuntimeBootstrapMapsTelemetryConfigAndShutdown(t *testing.T) {
-	oldCreateLogger := createLogger
-	oldCreateTelemetryProvider := createTelemetryProvider
-	oldCreateValkeyClient := createValkeyClient
-	oldPingValkeyClient := pingValkeyClient
-	oldMaxWait := valkeyBootstrapMaxWait
-	client := newRetryTestValkeyClient(t)
-
-	t.Cleanup(func() {
-		createLogger = oldCreateLogger
-		createTelemetryProvider = oldCreateTelemetryProvider
-		createValkeyClient = oldCreateValkeyClient
-		pingValkeyClient = oldPingValkeyClient
-		valkeyBootstrapMaxWait = oldMaxWait
-	})
-
-	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
-		return slog.New(slog.DiscardHandler), &runtimekitCloser{}, nil
-	}
-
-	wantConfig := telemetry.Config{
-		Enabled:        true,
-		ServiceName:    "chat-bot-go-kakao",
-		ServiceVersion: "1.2.3",
-		Environment:    "production",
-		OTLPEndpoint:   "otel-collector:4317",
-		OTLPInsecure:   true,
-		SampleRate:     0.25,
-	}
-
-	var (
-		gotConfig      telemetry.Config
-		shutdownCalled bool
-	)
-
-	createTelemetryProvider = func(_ context.Context, cfg telemetry.Config) (telemetryProvider, error) {
-		gotConfig = cfg
-
-		return &runtimekitTelemetryProvider{shutdown: func(context.Context) error {
-			shutdownCalled = true
-
-			return nil
-		}}, nil
-	}
-	createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) { return client, nil }
-	pingValkeyClient = func(context.Context, valkey.Client) error { return nil }
-	valkeyBootstrapMaxWait = 0
-
-	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
-		OTelServiceName:      wantConfig.ServiceName,
-		OTelServiceVersion:   wantConfig.ServiceVersion,
-		OTelEnvironment:      wantConfig.Environment,
-		OTelExporterEndpoint: wantConfig.OTLPEndpoint,
-		OTelExporterInsecure: wantConfig.OTLPInsecure,
-		OTelTraceSampleRatio: wantConfig.SampleRate,
-	})
-	if err != nil {
-		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
-	}
-
-	if gotConfig != wantConfig {
-		t.Fatalf("telemetry config = %#v, want %#v", gotConfig, wantConfig)
-	}
-
-	if runtime.TraceShutdown == nil {
-		t.Fatal("runtime.TraceShutdown = nil")
-	}
-
-	if err := runtime.Close(t.Context()); err != nil {
-		t.Fatalf("runtime.Close() error = %v", err)
-	}
-
-	if !shutdownCalled {
-		t.Fatal("telemetry provider shutdown was not called")
-	}
-}
 
 func TestBuildRuntimeBootstrapReturnsLoggerCreationError(t *testing.T) {
 	oldCreateLogger := createLogger
@@ -140,7 +33,6 @@ func TestBuildRuntimeBootstrapReturnsLoggerCreationError(t *testing.T) {
 
 func TestBuildRuntimeBootstrapMetricsFactoryHook(t *testing.T) {
 	oldCreateLogger := createLogger
-	oldCreateTelemetryProvider := createTelemetryProvider
 	oldCreateValkeyClient := createValkeyClient
 	oldPingValkeyClient := pingValkeyClient
 	oldMaxWait := valkeyBootstrapMaxWait
@@ -148,7 +40,6 @@ func TestBuildRuntimeBootstrapMetricsFactoryHook(t *testing.T) {
 
 	t.Cleanup(func() {
 		createLogger = oldCreateLogger
-		createTelemetryProvider = oldCreateTelemetryProvider
 		createValkeyClient = oldCreateValkeyClient
 		pingValkeyClient = oldPingValkeyClient
 		valkeyBootstrapMaxWait = oldMaxWait
@@ -156,9 +47,6 @@ func TestBuildRuntimeBootstrapMetricsFactoryHook(t *testing.T) {
 
 	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
 		return slog.New(slog.DiscardHandler), &runtimekitCloser{}, nil
-	}
-	createTelemetryProvider = func(context.Context, telemetry.Config) (telemetryProvider, error) {
-		return &runtimekitTelemetryProvider{}, nil
 	}
 	createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) { return client, nil }
 	pingValkeyClient = func(context.Context, valkey.Client) error { return nil }
@@ -187,7 +75,6 @@ func TestBuildRuntimeBootstrapMetricsFactoryHook(t *testing.T) {
 
 func TestBuildRuntimeBootstrapDefaultMetricsGatedByConfig(t *testing.T) {
 	oldCreateLogger := createLogger
-	oldCreateTelemetryProvider := createTelemetryProvider
 	oldCreateValkeyClient := createValkeyClient
 	oldPingValkeyClient := pingValkeyClient
 	oldMaxWait := valkeyBootstrapMaxWait
@@ -195,7 +82,6 @@ func TestBuildRuntimeBootstrapDefaultMetricsGatedByConfig(t *testing.T) {
 
 	t.Cleanup(func() {
 		createLogger = oldCreateLogger
-		createTelemetryProvider = oldCreateTelemetryProvider
 		createValkeyClient = oldCreateValkeyClient
 		pingValkeyClient = oldPingValkeyClient
 		valkeyBootstrapMaxWait = oldMaxWait
@@ -203,9 +89,6 @@ func TestBuildRuntimeBootstrapDefaultMetricsGatedByConfig(t *testing.T) {
 
 	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
 		return slog.New(slog.DiscardHandler), &runtimekitCloser{}, nil
-	}
-	createTelemetryProvider = func(context.Context, telemetry.Config) (telemetryProvider, error) {
-		return &runtimekitTelemetryProvider{}, nil
 	}
 	createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) { return client, nil }
 	pingValkeyClient = func(context.Context, valkey.Client) error { return nil }
@@ -238,21 +121,5 @@ type runtimekitCloser struct {
 
 func (c *runtimekitCloser) Close() error {
 	c.closed = true
-	return nil
-}
-
-type runtimekitTelemetryProvider struct {
-	shutdown func(context.Context) error
-}
-
-func (p *runtimekitTelemetryProvider) Shutdown(ctx context.Context) error {
-	if p == nil || p.shutdown == nil {
-		return nil
-	}
-
-	if err := p.shutdown(ctx); err != nil {
-		return fmt.Errorf("shutdown test telemetry provider: %w", err)
-	}
-
 	return nil
 }

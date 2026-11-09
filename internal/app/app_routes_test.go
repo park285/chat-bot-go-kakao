@@ -301,7 +301,6 @@ func adminRoutesTestConfig() *config.Config {
 			MaxListSize:        20,
 			IndexPruneInterval: time.Hour,
 		},
-		OTelExporterEndpoint: "otel-collector:4317",
 
 		MetricsEnabled: true,
 		AdminEnabled:   true,

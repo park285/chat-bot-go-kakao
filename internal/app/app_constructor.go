@@ -26,11 +26,11 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 
 	logger, logCloser, metrics := runtime.Logger, runtime.LogCloser, runtime.Metrics
-	traceShutdown, valkeyClient, writerGuard := runtime.TraceShutdown, runtime.ValkeyClient, runtime.WriterGuard
+	valkeyClient, writerGuard := runtime.ValkeyClient, runtime.WriterGuard
 
 	owned := &App{
 		cfg: cfg, logger: logger, logCloser: logCloser, metrics: metrics,
-		traceShutdown: traceShutdown, valkeyClient: valkeyClient, writerGuard: writerGuard,
+		valkeyClient: valkeyClient, writerGuard: writerGuard,
 	}
 	fail := func(step string, err error) error {
 		return errors.Join(fmt.Errorf("%s: %w", step, err), owned.Close(context.WithoutCancel(ctx)))
@@ -82,7 +82,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	metrics.SetStackWorkerRegistry(workerRegistry)
 
-	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, inboxRuntime, botRuntime, metrics, bundle.quotaPool, bundle.metadataPool)
+	app := newApp(cfg, logger, logCloser, bundle.sessionStore, valkeyClient, writerGuard, wh, inboxRuntime, botRuntime, metrics, bundle.quotaPool, bundle.metadataPool)
 
 	app.workerRegistry = workerRegistry
 	app.startWorkerProfileChecker(ctx, checker)
@@ -101,7 +101,6 @@ func newApp(
 	cfg *config.Config,
 	logger *slog.Logger,
 	logCloser io.Closer,
-	traceShutdown func(context.Context) error,
 	sessionStore *session.Store,
 	valkeyClient valkey.Client,
 	writerGuard *runtimekit.ValkeyWriterGuard,
@@ -121,7 +120,6 @@ func newApp(
 		botCloser:      botRuntime.Service,
 		analytics:      botRuntime.Analytics,
 		metrics:        metrics,
-		traceShutdown:  traceShutdown,
 		startedAt:      time.Now().UTC(),
 		sessionStore:   sessionStore,
 		sessionTargets: botRuntime.Service.SessionTargets(),

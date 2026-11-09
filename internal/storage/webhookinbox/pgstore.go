@@ -109,8 +109,7 @@ func (r *Repository) decodeClaims(ctx context.Context, claims []pgstore.InboxCla
 		ids = append(ids, claims[i].ID)
 	}
 
-	parents, err := r.traceparents(ctx, ids)
-	if err != nil {
+	if err := r.requireClaimMetadata(ctx, ids); err != nil {
 		return ClaimResult{}, err
 	}
 
@@ -120,7 +119,7 @@ func (r *Repository) decodeClaims(ctx context.Context, claims []pgstore.InboxCla
 
 		item := Item{
 			ID: claim.ID, MessageID: claim.MessageID, Attempts: claim.Attempts,
-			CreatedAt: claim.CreatedAt, ClaimToken: claim.ClaimToken, Traceparent: parents[claim.ID],
+			CreatedAt: claim.CreatedAt, ClaimToken: claim.ClaimToken,
 			EligibleAt: claim.EligibleAt,
 		}
 
@@ -168,40 +167,22 @@ func (r *Repository) releaseUnreturnedClaims(ctx context.Context, core *pgstore.
 	return nil
 }
 
-func (r *Repository) traceparents(ctx context.Context, ids []int64) (map[int64]string, error) {
-	parents := make(map[int64]string, len(ids))
+func (r *Repository) requireClaimMetadata(ctx context.Context, ids []int64) error {
 	if len(ids) == 0 {
-		return parents, nil
+		return nil
 	}
 
-	rows, err := r.pool.Query(ctx, readTraceparentsSQL, ids)
-	if err != nil {
-		return nil, fmt.Errorf("read inbox trace metadata: %w", err)
-	}
-	defer rows.Close()
+	var found int
 
-	for rows.Next() {
-		var (
-			id     int64
-			parent string
-		)
-
-		if err := rows.Scan(&id, &parent); err != nil {
-			return nil, fmt.Errorf("scan inbox trace metadata: %w", err)
-		}
-
-		parents[id] = parent
+	if err := r.pool.QueryRow(ctx, countClaimMetadataSQL, ids).Scan(&found); err != nil {
+		return fmt.Errorf("read inbox claim metadata: %w", err)
 	}
 
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate inbox trace metadata: %w", err)
+	if found != len(ids) {
+		return errors.New("webhook inbox metadata missing for claim")
 	}
 
-	if len(parents) != len(ids) {
-		return nil, errors.New("webhook inbox metadata missing for claim")
-	}
-
-	return parents, nil
+	return nil
 }
 
 func (r *Repository) RecoverExpiredClaims(ctx context.Context, before time.Time, maxAttempts, limit int) (RecoveryResult, error) {

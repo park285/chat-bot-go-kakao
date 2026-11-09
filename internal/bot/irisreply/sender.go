@@ -8,9 +8,6 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v5/iris"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -55,26 +52,16 @@ func NewSender(c Client) *Sender {
 
 // SendReplyConfirmed는 text reply의 확인된 delivery outcome을 반환한다.
 func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyCommand) (DeliveryOutcome, error) {
-	ctx, span := otel.Tracer("chatbotgo/reply").Start(ctx, "iris.reply.send")
-	defer span.End()
-
 	outcome, err := a.sendConfirmedReply(ctx, command.RoomID, command.Message, buildReplyCommandSendOptions(command), false)
 	if err != nil {
-		span.SetStatus(codes.Error, "reply send failed")
-
 		return DeliveryUnknown, fmt.Errorf("send confirmed iris reply command: %w", err)
 	}
-
-	span.SetAttributes(attribute.String("iris.reply.outcome", outcome.String()))
 
 	return outcome, nil
 }
 
 // SendMarkdownReplyConfirmed는 오픈채팅 Markdown을 Iris RichText로 보내고 Plaintext 요청은 평문으로 렌더링해 보낸다.
 func (a *Sender) SendMarkdownReplyConfirmed(ctx context.Context, command bottypes.MarkdownReplyCommand) (DeliveryOutcome, error) {
-	ctx, span := otel.Tracer("chatbotgo/reply").Start(ctx, "iris.reply.send")
-	defer span.End()
-
 	message := command.Markdown
 	if command.Plaintext {
 		if command.Mention != nil {
@@ -92,12 +79,8 @@ func (a *Sender) SendMarkdownReplyConfirmed(ctx context.Context, command bottype
 
 	outcome, err := a.sendConfirmedReply(ctx, command.RoomID, message, opts, !command.Plaintext)
 	if err != nil {
-		span.SetStatus(codes.Error, "reply send failed")
-
 		return DeliveryUnknown, fmt.Errorf("send confirmed iris markdown reply command: %w", err)
 	}
-
-	span.SetAttributes(attribute.String("iris.reply.outcome", outcome.String()))
 
 	return outcome, nil
 }
@@ -230,18 +213,18 @@ func mergeDeliveryOutcome(current, next DeliveryOutcome) DeliveryOutcome {
 //nolint:wsl_v5 // 각 최종 입장 분기에서 대응하는 확인 결과를 즉시 기록한다.
 func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.ReplyAcceptedResponse, replyKind string) error {
 	if accepted == nil {
-		image.ObserveImmediateIrisReplyConfirmation(ctx, image.ImmediateReplyConfirmationNotRequired, false)
+		image.ObserveImmediateIrisReplyConfirmation(ctx)
 		return nil
 	}
 
 	if !accepted.Success {
-		image.ObserveImmediateIrisReplyConfirmation(ctx, image.ImmediateReplyConfirmationFailed, true)
+		image.ObserveImmediateIrisReplyConfirmation(ctx)
 		return fmt.Errorf("send iris %s reply not accepted: delivery=%s request_id=%s", replyKind, accepted.Delivery, accepted.RequestID)
 	}
 
 	switch iris.ClassifyReplyStatus(accepted.Delivery) {
 	case iris.ReplyStatusHandoffCompleted:
-		image.ObserveImmediateIrisReplyConfirmation(ctx, image.ImmediateReplyConfirmationDelivered, false)
+		image.ObserveImmediateIrisReplyConfirmation(ctx)
 		return nil
 	case iris.ReplyStatusPending:
 	case iris.ReplyStatusFailed:
@@ -252,7 +235,7 @@ func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.Rep
 
 	requestID := strings.TrimSpace(accepted.RequestID)
 	if requestID == "" {
-		image.ObserveImmediateIrisReplyConfirmation(ctx, image.ImmediateReplyConfirmationInvalid, true)
+		image.ObserveImmediateIrisReplyConfirmation(ctx)
 		return fmt.Errorf("confirm iris %s delivery: missing request_id", replyKind)
 	}
 
