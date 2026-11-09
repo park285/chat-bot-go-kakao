@@ -31,7 +31,7 @@ func main() {
 	flag.StringVar(&targetURL, "url", "https://127.0.0.1:31001/webhook/iris", "HTTP/3 webhook URL")
 	flag.StringVar(&caFile, "ca", "", "PEM CA file")
 	flag.StringVar(&serverName, "server-name", "", "TLS server name override")
-	flag.StringVar(&tokenEnv, "token-env", "IRIS_WEBHOOK_TOKEN", "environment variable containing X-Iris-Token")
+	flag.StringVar(&tokenEnv, "token-env", "IRIS_WEBHOOK_TOKEN", "environment variable containing the webhook signing secret")
 	flag.StringVar(&messageID, "message-id", "", "optional X-Iris-Message-Id value; must match stdin JSON messageId")
 	flag.DurationVar(&timeout, "timeout", 20*time.Second, "request timeout")
 	flag.Parse()
@@ -98,7 +98,6 @@ func main() {
 		fatalf("create request: %v", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Iris-Token", token)
 	req.Header.Set("X-Iris-Message-Id", messageID)
 	if err := webhooksign.SignRequest(req, token, body); err != nil {
 		fatalf("sign request: %v", err)
