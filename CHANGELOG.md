@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **의존성 갱신:** pgx v5.12.0, grpc v1.85.0, goldmark v2.1.15, yaml v3.0.6로 올렸습니다. 실행 중인 운영 이미지는 다음 배포부터 반영됩니다.
 - **PostgreSQL 운영 예산:** hololive-seoul의 컨테이너 한도를 512m, `shared_buffers`를 128MB, `effective_cache_size`를 384MB, `max_connections`를 40으로 맞춥니다. 앱 풀 크기·DB 이미지·자격·권한은 바꾸지 않습니다. 정본 full redeploy가 기존 writer를 정지한 구간에서 DB를 재시작하며, `--app-only`로 이 설정 변경을 우회하지 않습니다.
 - **Iris 기동 epoch 인증 동시 전환(파괴적):** SDK import와 pin을 `iris-client-go/v5 v5.0.0`으로 옮깁니다. 보호 호출은 같은 H3/TLS 대상의 `/auth/epoch`를 먼저 확인하고, `401 AUTH_EPOCH_MISMATCH`에서만 원래 deadline·본문·`ClientRequestID`를 유지해 논리 호출당 최대 한 번 새 epoch로 재서명합니다. bootstrap 실패는 보호 요청을 보내지 않으며 구형 인증으로 대체하지 않습니다. 일반 오류의 앱 재시도·결과 불명·파일 소유권·webhook v3·inbox 계약은 유지합니다. 새 Iris와 소비자를 같은 배포 창에서 교체해야 하며, SDK 정식 tag 게시와 공식 Go checksum 생성 전에는 운영 빌드·배포하지 않습니다.
 - **이미지 명령 mute 우회 차단:** 첨부·참조·관찰 이미지와 저장된 준비 안내의 조기 반환보다 먼저 명령 mute를 확인합니다. 닉네임 이벤트·비명령 이미지 관찰은 유지합니다.
