@@ -40,7 +40,8 @@ migration ledger(`schema_migrations`)는 filename과 적용 시각만 기록합�
 grant는 golden 밖이므로 migration이 정한 함수 EXECUTE 계약은 별도 DB 테스트가 고정합니다.
 `0042_revoke_public_session_binding_execute.sql`은 `bind_explicit_session_thread(text,text,text,text)`,
 `bind_session_thread(text,text,text,text)`, `bind_session_thread_internal(text,text,text,text,boolean,timestamptz)`의
-PUBLIC EXECUTE만 회수합니다. 세 함수의 EXECUTE는 함수 소유자(migrator)와 runtime의 명시 grant만 남고,
+PUBLIC EXECUTE만 회수합니다. 0051은 `bind_session_thread_internal`을 `(text,text,text,text,timestamptz)`로 다시 만들고
+같은 migration에서 PUBLIC EXECUTE를 회수합니다. 세 함수의 EXECUTE는 함수 소유자(migrator)와 runtime의 명시 grant만 남고,
 `TestSessionBindingExecuteMigrationRevokesOnlyPublic`이 운영과 같은 소유·grant 형태에서 소유 migrator 적용과
 재실행, runtime의 `bind_explicit_session_thread` 호출 성공, 모니터형 비앱 role의 세 함수 호출 거부(`42501`)를
 확인합니다. 전역 default privilege는 바꾸지 않았으므로 이후 migration이 새로 만드는 함수는 다시 PUBLIC

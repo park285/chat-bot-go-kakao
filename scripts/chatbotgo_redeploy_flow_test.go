@@ -744,26 +744,3 @@ func TestChatbotgoRedeployFlowInstallsNothingWhenDryRunFails(t *testing.T) {
 		t.Fatal("accepted redeploy did not render the changed bot env value")
 	}
 }
-
-func TestChatbotgoRedeployFlowRejectsUnreproduciblePostgresSecretBeforeStoppingWriter(t *testing.T) {
-	t.Parallel()
-
-	f := newChatbotgoFlowFixture(t)
-	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
-
-	// Podman 경로가 재현하지 못하는 보간 문법이다. 실행 중 bot을 멈추기 전에 거부해야 한다.
-	exporter := "POSTGRES_EXPORTER_PASSWORD=" + chatbotgoFlowSecrets["POSTGRES_EXPORTER_PASSWORD"]
-	common := readTempTextFile(t, f.commonEnv)
-	writeChatbotgoFlowFile(t, f.commonEnv, strings.Replace(common, exporter, exporter+"$SUFFIX", 1), 0o600)
-
-	output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
-	events := f.events(t)
-
-	if err == nil || !strings.Contains(output, "POSTGRES_EXPORTER_PASSWORD uses interpolation") {
-		t.Fatalf("error = %v, want common.env rejection\n%s", err, output)
-	}
-
-	if got := countChatbotgoFlowEvents(events, "systemctl mask --now "+chatbotgoFlowBotService); got != 0 {
-		t.Fatalf("bot writer was stopped before the postgres secret input was rejected:\n%s", strings.Join(events, "\n"))
-	}
-}

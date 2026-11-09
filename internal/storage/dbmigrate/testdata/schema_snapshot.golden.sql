@@ -377,9 +377,9 @@ session_metadata.session_metadata_thread_guard enabled=O :: CREATE TRIGGER sessi
 == functions ==
 bind_explicit_session_thread(requested_room_id text, requested_user_id text, requested_thread_id text, requested_session_id text) kind=f md5=1156d7c859d53cf0f0da214de9428c6c
 bind_question_reply_thread() kind=f md5=c28236b2a2208c91a8a2ed6b90cd9710
-bind_session_thread(requested_room_id text, requested_user_id text, requested_thread_id text, requested_session_id text) kind=f md5=a0d8d4e5a55399bdc60bb47ec35a8910
-bind_session_thread_internal(requested_room_id text, requested_user_id text, requested_thread_id text, requested_session_id text, lock_session boolean, requested_bound_at timestamp with time zone) kind=f md5=442a48dac791d3bffe85ac6af4b371af
+bind_session_thread(requested_room_id text, requested_user_id text, requested_thread_id text, requested_session_id text) kind=f md5=9f5fa908b31a4dd5f7d345cbed689cf7
+bind_session_thread_internal(requested_room_id text, requested_user_id text, requested_thread_id text, requested_session_id text, requested_bound_at timestamp with time zone) kind=f md5=da202dedcb2ba16870885033d7d19c96
 check_chatbot_inbox_resolution() kind=f md5=ef4c82232aeb3cd73693b02936d85195
 check_chatbot_inbox_resolved_state() kind=f md5=e6f1f178357ebd6689bd5582a3d94fd7
-guard_session_metadata_thread() kind=f md5=3f75d1e8407b9142fab1fc2b281c6290
+guard_session_metadata_thread() kind=f md5=c24c59c24342222fa22cc3ecb19af15e
 set_mention_digest_first_attempt_at() kind=f md5=f663756162d98cb9286550c714e487e0
