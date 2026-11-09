@@ -2,7 +2,7 @@
 # 이미지 identity 계약: 'sha256:' + podman image inspect .Id(config digest). 실행 중 컨테이너는 'sha256:' + .Image로 확인한다.
 # platform은 이 helper가 도는 대상 호스트의 podman platform(CHATBOTGO_TARGET_PLATFORM)과 같아야 한다.
 
-CHATBOTGO_POSTGRES_OWNED_REF='localhost/iris-stack-postgres:18.6-gosu-58fc86436df42957524cc21e5aa7cab9336e86a1'
+CHATBOTGO_POSTGRES_OWNED_REF='localhost/iris-stack-postgres:18.6-gosu-4a64b7bc340e17e828288d2dcefb7f6dd0ffdc8b'
 CHATBOTGO_POSTGRES_VOLUME=chat-bot-go-kakao_pgdata18
 
 chatbotgo_image_id() {
@@ -56,7 +56,7 @@ bind_verified_postgres_candidate() {
     revision="$(podman image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image_id" 2>/dev/null || true)"
     toolchain="$(podman image inspect --format '{{index .Config.Labels "io.hololive.gosu.toolchain"}}' "$image_id" 2>/dev/null || true)"
     source="$(podman image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$image_id" 2>/dev/null || true)"
-    if [[ "$revision" != 58fc86436df42957524cc21e5aa7cab9336e86a1 ||
+    if [[ "$revision" != 4a64b7bc340e17e828288d2dcefb7f6dd0ffdc8b ||
           "$toolchain" != go1.27.3 || "$source" != https://github.com/park285/hololive-bot ]]; then
       echo "[chatbotgo-redeploy] source-built PostgreSQL image provenance mismatch" >&2
       return 1
