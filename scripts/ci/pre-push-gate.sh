@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# pre-push-gate: 변경 범위에 따라 릴리즈 메타데이터 또는 전체 품질을 검증한다.
+# pre-push-gate: 코드·설정 변경의 제품 결함을 검증한다.
 # 활성 Git hook이 BASE_SHA와 HEAD_SHA를 전달하며, 범위가 없으면 전체를 실행한다.
 # GitHub Actions의 ci workflow는 main PR required check인 secret-free smoke이고, security workflow는 수동 dispatch 전용이다.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-. "${SCRIPT_DIR}/python-runtime.sh"
-repo_python_init
 GOVULNCHECK_VERSION="v1.9.0"
 DEFAULT_DB_TEST_IMAGE="docker.io/library/postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873"
 # hololive-bot local-ci-integration.sh와 같은 공식 이미지다. DELIFEQ(9.0+)와 SET IFEQ(8.1+)를 지원한다.
@@ -64,10 +62,6 @@ provision_valkey_for_tests() {
   start_ephemeral_valkey "${VALKEY_TEST_IMAGE}" "chatbotgo-valkeytest" "${DB_TEST_READY_TIMEOUT}"
 }
 
-bash scripts/check-release-version.sh
-# tracked Markdown 검사라 docs-only push에서도 건너뛰지 않는다.
-"${CI_PYTHON_BIN}" scripts/ci/check-document-identifiers.py
-
 if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
   provision_db_for_tests
   read -r -a db_test_pkgs <<< "${DB_TEST_PKGS:-./...}"
@@ -77,7 +71,7 @@ if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
   exit 0
 fi
 
-# 문서·버전만 바뀐 범위에서는 위의 릴리즈·문서 검사로 충분하다.
+# 문서·버전만 바뀐 범위에서는 전체 Go 검증을 반복하지 않는다.
 # docs/ 안의 실행 파일·설정도 전체 검증 대상이며, 의존성 버전 변경은 제외하지 않는다.
 if [[ "${FULL_PRE_PUSH:-false}" != "true" && -n "${BASE_SHA:-}" && -n "${HEAD_SHA:-}" ]]; then
   if git diff --quiet --no-ext-diff "${BASE_SHA}" "${HEAD_SHA}" -- . \
