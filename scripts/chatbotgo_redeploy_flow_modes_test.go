@@ -99,3 +99,49 @@ func TestChatbotgoRedeployFlowInfraOnlyRefusesHostWithDeployedBot(t *testing.T) 
 		t.Fatalf("refused --infra-only must not touch units or systemd:\n%s", strings.Join(events, "\n"))
 	}
 }
+
+func TestChatbotgoRedeployFlowRefusesStateWithoutDeployedBotImage(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name      string
+		imageLine string
+	}{
+		{name: "missing key"},
+		{name: "empty value", imageLine: "CHATBOTGO_IMAGE="},
+		{name: "blank value", imageLine: "CHATBOTGO_IMAGE= "},
+		{name: "quoted value", imageLine: `CHATBOTGO_IMAGE="` + chatbotgoFlowOldImage + `"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newChatbotgoFlowFixture(t)
+			f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
+
+			var kept []string
+
+			for line := range strings.SplitSeq(strings.TrimRight(readTempTextFile(t, f.stateFile), "\n"), "\n") {
+				if !strings.HasPrefix(line, "CHATBOTGO_IMAGE=") {
+					kept = append(kept, line)
+				}
+			}
+
+			if tc.imageLine != "" {
+				kept = append(kept, tc.imageLine)
+			}
+
+			writeChatbotgoFlowFile(t, f.stateFile, strings.Join(kept, "\n")+"\n", 0o600)
+
+			output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, "--infra-only"}, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
+			events := f.events(t)
+
+			if err == nil || !strings.Contains(output, "CHATBOTGO_IMAGE is unreadable") {
+				t.Fatalf("error = %v, want refusal for a state without the deployed bot image\n%s", err, output)
+			}
+
+			if countChatbotgoFlowEvents(events, "quadlet -dryrun") != 0 || countChatbotgoFlowEvents(events, "systemctl") != 0 {
+				t.Fatalf("refused redeploy must not touch units or systemd:\n%s", strings.Join(events, "\n"))
+			}
+		})
+	}
+}
