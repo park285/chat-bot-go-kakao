@@ -135,13 +135,17 @@ write_chatbotgo_bot_interpolated_env() {
 }
 
 # quadlet.env에는 systemd가 그대로 치환할 단순 값만 쓴다(공백·따옴표·$ 없음).
+chatbotgo_state_value_is_plain() {
+  [[ "$1" =~ ^[A-Za-z0-9_./:@+=-]+$ ]]
+}
+
 write_chatbotgo_state_file() {
   local tmp line key value
 
   for line in "$@"; do
     key="${line%%=*}"
     value="${line#*=}"
-    if [[ ! "$key" =~ ^[A-Z][A-Z0-9_]*$ || ! "$value" =~ ^[A-Za-z0-9_./:@+=-]+$ ]]; then
+    if [[ ! "$key" =~ ^[A-Z][A-Z0-9_]*$ ]] || ! chatbotgo_state_value_is_plain "$value"; then
       echo "[chatbotgo-redeploy] refusing to write unsafe Quadlet state value for ${key}" >&2
       return 1
     fi

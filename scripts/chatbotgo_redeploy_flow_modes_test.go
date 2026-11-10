@@ -109,6 +109,8 @@ func TestChatbotgoRedeployFlowRefusesStateWithoutDeployedBotImage(t *testing.T) 
 	}{
 		{name: "missing key"},
 		{name: "empty value", imageLine: "CHATBOTGO_IMAGE="},
+		{name: "blank value", imageLine: "CHATBOTGO_IMAGE= "},
+		{name: "quoted value", imageLine: `CHATBOTGO_IMAGE="` + chatbotgoFlowOldImage + `"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

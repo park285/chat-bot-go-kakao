@@ -310,8 +310,8 @@ if [[ -e "$CHATBOTGO_STATE_FILE" || -L "$CHATBOTGO_STATE_FILE" ]]; then
   # state가 있는데 배포 이미지를 읽지 못하면 첫 설치로 보지 않는다. 첫 설치 분기는 아래 --infra-only 거절을 건너뛰고 bot을 mask한다.
   if [[ ! -f "$CHATBOTGO_STATE_FILE" ]] ||
     ! CURRENT_BOT_IMAGE_ID="$(read_env_assignment "$CHATBOTGO_STATE_FILE" CHATBOTGO_IMAGE)" ||
-    [[ -z "$CURRENT_BOT_IMAGE_ID" ]]; then
-    echo "[chatbotgo-redeploy] $CHATBOTGO_STATE_FILE exists but CHATBOTGO_IMAGE is unreadable; restore the deployed bot image ID in it before redeploying" >&2
+    ! chatbotgo_state_value_is_plain "$CURRENT_BOT_IMAGE_ID"; then
+    echo "[chatbotgo-redeploy] $CHATBOTGO_STATE_FILE exists but CHATBOTGO_IMAGE is unreadable or not a plain state value; restore a verified previous state before redeploying" >&2
     exit 1
   fi
 fi
