@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **재배포 state 손상 거절:** `quadlet.env`가 있는데 `CHATBOTGO_IMAGE`를 읽지 못하거나 값이 비어 있으면 `chatbotgo-redeploy.sh`가 첫 설치로 진행하던 것을 고쳐, unit 설치와 systemd 접근 전에 오류로 끝냅니다. 이전에는 이 상태에서 `--infra-only` 거절이 우회되고 배포된 bot이 mask됐습니다. 파일이 없는 첫 설치 동작은 그대로입니다.
 - **`READY_CACHE_TTL=0` 거부:** 0이면 ready 캐시와 warmer가 만들어지지 않아 `/ready`가 계속 503이었습니다. 설정 검증이 이제 0 이하를 `READY_CACHE_TTL must be > 0`으로 거절합니다. 기본값 10초는 그대로입니다.
 - **OpenTelemetry tracing 퇴역(Jaeger 퇴역):** OTLP trace export, HTTP·webhook 입장·답변 생성·Iris 전송/확인 span, 로그의 `trace_id`·`span_id` 상관을 제거했습니다. `OTEL_SERVICE_NAME`·`OTEL_SERVICE_VERSION`·`OTEL_ENVIRONMENT`·`OTEL_EXPORTER_OTLP_ENDPOINT`·`OTEL_EXPORTER_OTLP_INSECURE`·`OTEL_TRACE_SAMPLE_RATIO`는 더 읽지 않으며 남은 키는 무시합니다. 관리 API `/admin/status`의 `runtime.traceConfigured`를 뺐습니다(Console은 같은 배포 묶음에서 이 필드를 읽지 않게 바뀝니다). 답변 지연 단계·첫 진행 알림 지표는 그대로입니다. webhook inbox는 `traceparent`를 저장·조회하지 않고, migration `0052`가 `chatbot_webhook_inbox_metadata.traceparent` 열을 지웁니다. claim마다 metadata 행이 있는지 확인하는 검사는 유지합니다. 0052 적용 뒤에는 이 열을 요구하던 이전 binary로 되돌릴 수 없습니다.
 - **의존성:** shared-go v2.20.0(OpenTelemetry 계측 제거)과 iris-client-go v5.0.1(OTLP 관련 간접 의존성 제거)로 올렸습니다. 남은 `go.opentelemetry.io` 모듈은 외부 SDK의 간접 의존성뿐입니다.
