@@ -92,7 +92,7 @@ func TestValidate(t *testing.T) {
 		"RESPONSE_SCHEMA_DIR is required",
 		"UI_LABELS_PATH is required",
 		"RESPONSE_RENDERER_PATH is required",
-		"READY_CACHE_TTL must be >= 0",
+		"READY_CACHE_TTL must be > 0",
 		"READY_TIMEOUT must be >= 0",
 		"ADMIN_TOKEN is required when ADMIN_ENABLED is true",
 		"ADMIN_USER_IDS is required when ADMIN_ENABLED is true",
@@ -371,4 +371,15 @@ func TestValidateBotRequiresOnlySelectedDirectAPIKeys(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestValidateRejectsZeroReadyCacheTTL(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	// TTL이 0이면 ready 캐시와 warmer가 만들어지지 않아 /ready가 계속 503이다.
+	cfg.ReadyCacheTTL = 0
+
+	assertErrorContainsAll(t, cfg.Validate(), "READY_CACHE_TTL must be > 0")
 }

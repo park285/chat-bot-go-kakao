@@ -32,8 +32,8 @@ func (c *Config) validateSharedBase() []string {
 	problems = appendMinInt(problems, c.LogMaxBackups, 1, "LOG_MAX_BACKUPS must be >= 1")
 	problems = appendMinInt(problems, c.LogMaxAgeDays, 1, "LOG_MAX_AGE_DAYS must be >= 1")
 
-	if c.ReadyCacheTTL < 0 {
-		problems = append(problems, "READY_CACHE_TTL must be >= 0")
+	if c.ReadyCacheTTL <= 0 {
+		problems = append(problems, "READY_CACHE_TTL must be > 0")
 	}
 
 	if c.ReadyTimeout < 0 {
