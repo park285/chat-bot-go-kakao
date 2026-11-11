@@ -7,11 +7,7 @@ import (
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
-const (
-	reasonCurrentInputEmergencyBudget = "current_input_emergency_budget"
-	// Gemini models.get의 inputTokenLimit. 대화 압축 기준과 별개인 공급자 입력 한도다.
-	argonInputTokenLimit = 1048576
-)
+const reasonCurrentInputEmergencyBudget = "current_input_emergency_budget"
 
 type TriggerDecision struct {
 	ShouldCompact bool
@@ -110,7 +106,7 @@ func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.Rec
 
 	if window > 0 {
 		_, decision.SoftBudget, decision.Emergency = policy.Thresholds(window, ai.ModelUsesReasoningBudget(model))
-		decision.AdmissionLimit = admissionLimit(policy, model, window, source)
+		decision.AdmissionLimit = admissionLimit(policy, model, windows)
 	}
 
 	// provider가 보고한 overflow는 window를 몰라도 압축한다. window가 필요한 것은 아래 예산 판정뿐이다.
@@ -150,23 +146,16 @@ func InputAdmissionLimit(policy *memtypes.BudgetPolicy, model string, windows ai
 		return 0
 	}
 
-	window, source := windows.Lookup(model)
-
-	return admissionLimit(policy, model, window, source)
+	return admissionLimit(policy, model, windows)
 }
 
-func admissionLimit(policy *memtypes.BudgetPolicy, model string, window int, source ai.ContextWindowSource) int {
-	if window <= 0 {
+func admissionLimit(policy *memtypes.BudgetPolicy, model string, windows ai.ContextWindowResolver) int {
+	limit := windows.InputTokenLimit(model)
+	if limit <= 0 {
 		return 0
 	}
 
-	// Argon의 작은 window는 대화 압축 정책이지 영상 등 현재 입력의 최대 크기가 아니다.
-	// 운영자가 지정한 override와 다른 모델의 기존 제한은 그대로 유지한다.
-	if source == ai.ContextWindowSourceKnown && strings.EqualFold(model, "gemini-4-argon") {
-		window = argonInputTokenLimit
-	}
-
-	_, _, emergency := policy.Thresholds(window, ai.ModelUsesReasoningBudget(model))
+	_, _, emergency := policy.Thresholds(limit, ai.ModelUsesReasoningBudget(model))
 
 	return emergency
 }

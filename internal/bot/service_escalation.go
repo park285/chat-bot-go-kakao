@@ -55,10 +55,6 @@ func escalationKey(meta *types.MessageContext) string {
 // rejectIfMuted는 임시 mute된 사용자의 명령을 조용히 무시한다. 매번 응답하면 mute 자체가
 // 스팸 증폭이 되므로 응답 없이 ignore로만 집계한다. Valkey 오류는 fail-open(정상 사용자 보호).
 func (e escalationController) rejectIfMuted(ctx context.Context, meta *types.MessageContext) bool {
-	if e.tracker == nil {
-		return false
-	}
-
 	key := escalationKey(meta)
 	if key == "" {
 		return false
@@ -67,10 +63,7 @@ func (e escalationController) rejectIfMuted(ctx context.Context, meta *types.Mes
 	muted, err := e.tracker.Muted(ctx, key)
 	if err != nil {
 		e.metrics.ObserveGuardEscalationFailOpen(escalationStageMutedCheck)
-
-		if e.logger != nil {
-			e.logger.Warn("guard_escalation_check_failed", slog.String("room", meta.RoomID), slog.String("user_id", privacylog.Ref(meta.UserID)), slog.Any("error", err))
-		}
+		e.logger.Warn("guard_escalation_check_failed", slog.String("room", meta.RoomID), slog.String("user_id", privacylog.Ref(meta.UserID)), slog.Any("error", err))
 
 		return false
 	}
@@ -79,23 +72,14 @@ func (e escalationController) rejectIfMuted(ctx context.Context, meta *types.Mes
 		return false
 	}
 
-	if e.metrics != nil {
-		e.metrics.ObserveBotIgnored()
-	}
-
-	if e.logger != nil {
-		e.logger.Info("guard_escalation_muted_ignored", slog.String("room", meta.RoomID), slog.String("user_id", privacylog.Ref(meta.UserID)))
-	}
+	e.metrics.ObserveBotIgnored()
+	e.logger.Info("guard_escalation_muted_ignored", slog.String("room", meta.RoomID), slog.String("user_id", privacylog.Ref(meta.UserID)))
 
 	return true
 }
 
 // 백엔드 오류 시에도 차단하지 않는 fail-open 정책이다.
 func (e escalationController) recordViolation(ctx context.Context, meta *types.MessageContext) {
-	if e.tracker == nil {
-		return
-	}
-
 	key := escalationKey(meta)
 	if key == "" {
 		return
@@ -104,15 +88,12 @@ func (e escalationController) recordViolation(ctx context.Context, meta *types.M
 	result, err := e.tracker.Record(ctx, key)
 	if err != nil {
 		e.metrics.ObserveGuardEscalationFailOpen(escalationStageRecord)
-
-		if e.logger != nil {
-			e.logger.Warn("guard_escalation_record_failed", slog.String("room", meta.RoomID), slog.String("user_id", privacylog.Ref(meta.UserID)), slog.Any("error", err))
-		}
+		e.logger.Warn("guard_escalation_record_failed", slog.String("room", meta.RoomID), slog.String("user_id", privacylog.Ref(meta.UserID)), slog.Any("error", err))
 
 		return
 	}
 
-	if result.Muted && e.logger != nil {
+	if result.Muted {
 		e.logger.Warn("guard_escalation_muted",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", privacylog.Ref(meta.UserID)),

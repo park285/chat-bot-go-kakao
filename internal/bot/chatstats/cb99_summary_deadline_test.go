@@ -2,6 +2,7 @@ package chatstats
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -135,6 +136,7 @@ func newSummaryDeadlineController(t *testing.T, gen *deadlineRecordingGenerator,
 	t.Helper()
 
 	return Controller{Deps: Deps{
+		Logger:                 slog.New(slog.DiscardHandler),
 		Analytics:              stubSummaryAnalytics{},
 		Cursors:                stubSummaryCursors{},
 		EnqueueSummaryJob:      enqueueSummaryAsync,

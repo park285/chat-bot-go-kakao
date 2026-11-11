@@ -22,7 +22,7 @@ func commandInboxOutcome(
 		return outcome
 	}
 
-	if service == nil || meta == nil {
+	if meta == nil {
 		return outcome
 	}
 
@@ -46,13 +46,11 @@ func commandInboxOutcome(
 		return outcome
 	}
 
-	if service.logger != nil {
-		service.logger.Warn("command_timeout_finalized",
-			slog.String("command_kind", commandKind),
-			slog.String("room", meta.RoomID),
-			slog.String("user_id", privacylog.Ref(meta.UserID)),
-		)
-	}
+	service.logger.Warn("command_timeout_finalized",
+		slog.String("command_kind", commandKind),
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
+	)
 
 	return webhookinbox.JobOutcomePermanentFailure
 }

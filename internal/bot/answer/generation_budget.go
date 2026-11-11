@@ -147,9 +147,7 @@ func (e GenerationEngine) logInputTokenCountOutcome(
 		slog.Any("error", err),
 	})
 
-	if e.Deps.Logger != nil {
-		e.Deps.Logger.WarnContext(ctx, stage, slog.String("reason", string(reason)), slog.Any("error", err))
-	}
+	e.Deps.Logger.WarnContext(ctx, stage, slog.String("reason", string(reason)), slog.Any("error", err))
 }
 
 func (e GenerationEngine) fillMissingInputTokens(

@@ -89,7 +89,7 @@ func (c Controller) RememberObservedSources(ctx context.Context, meta *types.Mes
 
 	err := c.Deps.ObservedImages.StoreSources(storeCtx, meta, sources)
 	if err != nil {
-		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
+		if !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_store_failed",
 				slog.Any("error", err),
 				slog.String("room_ref", privacylog.Ref(meta.RoomID)),
@@ -116,7 +116,7 @@ func (c Controller) observedImageSources(ctx context.Context, meta *types.Messag
 
 	sources, ok, err := c.Deps.ObservedImages.GetSources(loadCtx, meta)
 	if err != nil {
-		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
+		if !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_lookup_failed",
 				slog.Any("error", err),
 				slog.String("room_ref", privacylog.Ref(meta.RoomID)),

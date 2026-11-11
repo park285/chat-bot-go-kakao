@@ -81,7 +81,7 @@ func handlePersonaSet(ctx context.Context, s *Service, meta *types.MessageContex
 }
 
 func logPersonaPreferenceWriteFailure(s *Service, meta *types.MessageContext, err error) {
-	if s == nil || s.logger == nil || err == nil {
+	if err == nil {
 		return
 	}
 
@@ -109,7 +109,7 @@ func personaChoiceList() string {
 }
 
 func personaDeveloperParts(s *Service, meta *types.MessageContext) persona.DeveloperParts {
-	if s == nil || meta == nil || meta.PersonaID == "" {
+	if meta == nil || meta.PersonaID == "" {
 		return persona.DeveloperParts{}
 	}
 
@@ -126,9 +126,5 @@ func personaDeveloperParts(s *Service, meta *types.MessageContext) persona.Devel
 }
 
 func logPersonaPromptMissing(s *Service, meta *types.MessageContext) {
-	if s == nil || s.logger == nil || meta == nil {
-		return
-	}
-
 	s.logger.Warn("persona_prompt_missing", slog.String("room", meta.RoomID), slog.String("persona", meta.PersonaID))
 }

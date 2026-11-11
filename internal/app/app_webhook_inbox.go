@@ -23,7 +23,7 @@ func buildWebhookInboxRuntime(
 	cfg *config.Config,
 	logger *slog.Logger,
 	recorder analytics.Recorder,
-	metricSources ...mentioninbox.AdmissionMetrics,
+	admissionMetrics mentioninbox.AdmissionMetrics,
 ) (*webhookinbox.Runtime, error) {
 	if pool == nil {
 		return nil, errors.New("create durable webhook inbox runtime: postgres pool is nil")
@@ -38,20 +38,12 @@ func buildWebhookInboxRuntime(
 	}
 
 	if cfg != nil && cfg.MentionInboxEnabled {
-		var metrics mentioninbox.AdmissionMetrics
-
-		if len(metricSources) > 0 {
-			metrics = metricSources[0]
-		}
-
 		repositoryOptions = append(repositoryOptions,
-			webhookinbox.WithAdmissionRecorder(mentioninbox.NewAdmissionRecorder(mentionInboxPolicy(cfg), metrics)),
+			webhookinbox.WithAdmissionRecorder(mentioninbox.NewAdmissionRecorder(mentionInboxPolicy(cfg), admissionMetrics)),
 		)
 	}
 
-	repository, err := webhookinbox.NewRepository(pool, webhookinbox.InboxPolicy{
-		Lease: runtimeConfig.ProcessingLease, TerminalRetention: runtimeConfig.TerminalRetention,
-	}, quota.InboxDrawReconciler{}, repositoryOptions...)
+	repository, err := webhookinbox.NewRepository(pool, webhookInboxPolicy(cfg), quota.InboxDrawReconciler{}, repositoryOptions...)
 	if err != nil {
 		return nil, fmt.Errorf("create durable webhook inbox repository: %w", err)
 	}
@@ -62,6 +54,10 @@ func buildWebhookInboxRuntime(
 	}
 
 	return runtime, nil
+}
+
+func webhookInboxPolicy(cfg *config.Config) webhookinbox.InboxPolicy {
+	return webhookinbox.InboxPolicy{Lease: cfg.InboxProcessingLease, TerminalRetention: cfg.InboxTerminalRetention}
 }
 
 func webhookInboxRuntimeConfig(cfg *config.Config, logger *slog.Logger) webhookinbox.RuntimeConfig {
@@ -80,10 +76,8 @@ func webhookInboxRuntimeConfig(cfg *config.Config, logger *slog.Logger) webhooki
 		FinalizeCapacity:    cfg.InboxFinalizeCapacity,
 		PollInterval:        cfg.InboxPollInterval,
 		ClaimBatchSize:      cfg.InboxClaimBatchSize,
-		ProcessingLease:     cfg.InboxProcessingLease,
 		RetryBaseDelay:      cfg.InboxRetryBaseDelay,
 		MaxAttempts:         cfg.InboxMaxAttempts,
-		TerminalRetention:   cfg.InboxTerminalRetention,
 		PruneInterval:       cfg.InboxPruneInterval,
 		PruneBatchSize:      cfg.InboxPruneBatchSize,
 		PruneMaxBatches:     cfg.InboxPruneMaxBatches,

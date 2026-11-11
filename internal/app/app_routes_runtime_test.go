@@ -12,19 +12,20 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 func TestRoutesReadyRuntimeIncludesStackWorkerIdentity(t *testing.T) {
 	t.Parallel()
 
 	cache := newReadyStatusCache()
-	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
+	cache.Store(time.Now().UTC(), runtimekit.DependencyStatus{Valkey: true, Iris: true}, nil)
 
 	metrics := observability.NewMetrics()
 	metrics.ObserveDrawAccepted()
 	metrics.ObserveDrawQueueFull()
 
-	app := &App{
+	app := withAdminAccess(&App{
 		cfg: &config.Config{
 			AdminEnabled:    true,
 			AdminToken:      "ready-secret",
@@ -41,7 +42,7 @@ func TestRoutesReadyRuntimeIncludesStackWorkerIdentity(t *testing.T) {
 		webhook:    newTestWebhook(t.Context()),
 		metrics:    metrics,
 		readyCache: cache,
-	}
+	})
 	handler := app.routes()
 
 	rec := httptest.NewRecorder()
@@ -76,9 +77,9 @@ func TestRoutesReadyRuntimeIncludesZeroDrawCountersWithoutMetricsBackend(t *test
 	t.Parallel()
 
 	cache := newReadyStatusCache()
-	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
+	cache.Store(time.Now().UTC(), runtimekit.DependencyStatus{Valkey: true, Iris: true}, nil)
 
-	app := &App{
+	app := withAdminAccess(&App{
 		cfg: &config.Config{
 			AdminEnabled:    true,
 			AdminToken:      "ready-secret",
@@ -91,7 +92,7 @@ func TestRoutesReadyRuntimeIncludesZeroDrawCountersWithoutMetricsBackend(t *test
 		},
 		webhook:    newTestWebhook(t.Context()),
 		readyCache: cache,
-	}
+	})
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ready/runtime", http.NoBody)

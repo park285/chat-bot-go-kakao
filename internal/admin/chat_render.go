@@ -6,10 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-func RenderStatusChat(principal Principal, deps DependencyStatus, problems []string, runtime *RuntimeSummary) string {
+func RenderStatusChat(principal Principal, deps runtimekit.DependencyStatus, problems []string, runtime *RuntimeSummary) string {
 	status := "ready"
 
 	if len(problems) > 0 {

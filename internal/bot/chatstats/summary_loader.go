@@ -113,15 +113,13 @@ func (c Controller) fetchSinglePage(ctx context.Context, meta *types.MessageCont
 func (c Controller) initialChatSummaryPageCursor(ctx context.Context, scope Scope) chatSummaryPageCursor {
 	storedCursor, ok, err := c.Deps.Cursors.Load(ctx, scope)
 	if err != nil {
-		if c.Deps.Logger != nil {
-			c.Deps.Logger.Warn(
-				"chat_summary_cursor_load_failed",
-				slog.Any("error", err),
-				slog.String("room", scope.RoomID),
-				slog.String("user_id", privacylog.Ref(scope.UserID)),
-				slog.String("thread_id", scope.ThreadID),
-			)
-		}
+		c.Deps.Logger.Warn(
+			"chat_summary_cursor_load_failed",
+			slog.Any("error", err),
+			slog.String("room", scope.RoomID),
+			slog.String("user_id", privacylog.Ref(scope.UserID)),
+			slog.String("thread_id", scope.ThreadID),
+		)
 
 		return chatSummaryPageCursor{}
 	}

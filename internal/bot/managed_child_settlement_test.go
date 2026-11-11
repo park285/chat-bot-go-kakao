@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -101,8 +102,9 @@ func newCommandSettlementService(t *testing.T) (*Service, *workerpool.ManagedPoo
 	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 
 	return &Service{
-		serviceCoreDeps:  &serviceCoreDeps{metrics: &stubMetrics{}},
+		serviceCoreDeps:  &serviceCoreDeps{logger: slog.New(slog.DiscardHandler), metrics: &stubMetrics{}},
 		serviceAsyncDeps: &serviceAsyncDeps{commandPool: pool},
+		paidWork:         newPaidWorkLimiter(defaultPaidWorkMaxWaiters, defaultPaidWorkWait),
 		serviceRuntimeConfig: &serviceRuntimeConfig{workerPolicy: managedWorkerPolicy{
 			commandAskJobTimeout: time.Minute, commandImageJobTimeout: time.Minute,
 		}},

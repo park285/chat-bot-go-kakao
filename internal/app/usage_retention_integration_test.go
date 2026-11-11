@@ -1,11 +1,14 @@
-package usage
+package app
 
 import (
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
 const (
@@ -14,8 +17,80 @@ const (
 	retentionStateStaged    = "staged"
 )
 
+// 한 번의 정리 pass가 조립된 일곱 대상을 모두 실행한다.
+func TestUsageRetentionPassPrunesEveryTargetIntegration(t *testing.T) {
+	db := newUsageRetentionTestPool(t)
+	old := time.Now().UTC().Add(-60 * 24 * time.Hour)
+
+	if _, err := db.Exec(t.Context(), `INSERT INTO image_quota_usage(user_id,used_date,usage_count)
+		VALUES ('expire-user',current_date,1), ('aged-quota-user',current_date-60,1)`); err != nil {
+		t.Fatalf("seed image quota usage: %v", err)
+	}
+
+	if _, err := db.Exec(t.Context(), `INSERT INTO draw_operations
+		(message_id,room_id,user_id,session_id,thread_id,thread_scope,quota_date,charged,remaining,state,claim_token,claim_expires_at,terminal_at)
+		VALUES ('expired-claim','room','expire-user','session','',0,current_date,true,0,'reserved','token-expired',now()-interval '1 second',NULL),
+		       ('terminal-draw','room','terminal-user','session','',0,current_date-60,false,0,'handoff_completed','token-terminal',now()-interval '60 days',now()-interval '60 days')`); err != nil {
+		t.Fatalf("seed draw operations: %v", err)
+	}
+
+	insertRetentionOutbox(t, db, "aged-reply", retentionStateFinalized, old)
+	insertRetentionSession(t, db, "retention-session")
+	insertRetentionTurn(t, db, "retention-session", "aged-turn", old)
+	insertRetentionLedger(t, db, "aged-ledger", retentionStateDelivered, old)
+
+	if _, err := db.Exec(t.Context(), `INSERT INTO session_deletion_tombstones (session_id, state, deleted_at)
+		VALUES ('aged-deleted-session', 'deleted', $1)`, old); err != nil {
+		t.Fatalf("seed deletion tombstone: %v", err)
+	}
+
+	deleted, err := newUsageRetention(db).PruneBefore(t.Context(), time.Now().Add(-30*24*time.Hour), question.MaxPruneBatch)
+	if err != nil {
+		t.Fatalf("PruneBefore() error = %v", err)
+	}
+
+	if deleted != 1 {
+		t.Fatalf("PruneBefore() deleted = %d, want maximum target count 1", deleted)
+	}
+
+	var (
+		expiredState string
+		expiredUsage int
+	)
+
+	if err := db.QueryRow(t.Context(), `SELECT d.state, COALESCE((SELECT sum(q.usage_count) FROM image_quota_usage q WHERE q.user_id=d.user_id),0)
+		FROM draw_operations d WHERE d.message_id = 'expired-claim'`).Scan(&expiredState, &expiredUsage); err != nil {
+		t.Fatalf("read expired draw claim: %v", err)
+	}
+
+	if expiredState != "released" || expiredUsage != 0 {
+		t.Fatalf("expired draw claim = %s/%d, want released/0", expiredState, expiredUsage)
+	}
+
+	for _, remaining := range []struct {
+		target, query string
+	}{
+		{target: "terminal draw operations", query: `SELECT count(*) FROM draw_operations WHERE message_id = 'terminal-draw'`},
+		{target: "staged question replies", query: `SELECT count(*) FROM question_reply_outbox WHERE canonical_message_id = 'aged-reply'`},
+		{target: "session turn applications", query: `SELECT count(*) FROM session_turn_applications WHERE canonical_message_id = 'aged-turn'`},
+		{target: "session deletion tombstones", query: `SELECT count(*) FROM session_deletion_tombstones WHERE session_id = 'aged-deleted-session'`},
+		{target: "AI usage", query: `SELECT count(*) FROM ai_usage_ledger WHERE canonical_message_id = 'aged-ledger'`},
+		{target: "image quota usage", query: `SELECT count(*) FROM image_quota_usage WHERE user_id = 'aged-quota-user'`},
+	} {
+		var count int
+
+		if err := db.QueryRow(t.Context(), remaining.query).Scan(&count); err != nil {
+			t.Fatalf("count %s: %v", remaining.target, err)
+		}
+
+		if count != 0 {
+			t.Errorf("%s rows after one pass = %d, want 0", remaining.target, count)
+		}
+	}
+}
+
 func TestPruneBeforeRemovesAgedOutboxOrphansButProtectsActiveInboxIntegration(t *testing.T) {
-	db := newRetentionTestDB(t)
+	db := newUsageRetentionTestPool(t)
 	old := time.Now().UTC().Add(-60 * 24 * time.Hour)
 	recent := time.Now().UTC()
 	fixtures := []struct {
@@ -45,7 +120,7 @@ func TestPruneBeforeRemovesAgedOutboxOrphansButProtectsActiveInboxIntegration(t 
 		}
 	}
 
-	deleted, err := NewRepository(db).PruneBefore(t.Context(), recent.Add(-30*24*time.Hour), 100)
+	deleted, err := newUsageRetention(db).PruneBefore(t.Context(), recent.Add(-30*24*time.Hour), 100)
 	if err != nil {
 		t.Fatalf("PruneBefore() error = %v", err)
 	}
@@ -66,7 +141,7 @@ func TestPruneBeforeRemovesAgedOutboxOrphansButProtectsActiveInboxIntegration(t 
 }
 
 func TestPruneBeforeRemovesConvergedSessionTurnsAndPreservesReplayDependenciesIntegration(t *testing.T) {
-	db := newRetentionTestDB(t)
+	db := newUsageRetentionTestPool(t)
 	old := time.Now().UTC().Add(-60 * 24 * time.Hour)
 	recent := time.Now().UTC()
 
@@ -82,7 +157,7 @@ func TestPruneBeforeRemovesConvergedSessionTurnsAndPreservesReplayDependenciesIn
 	insertRetentionOutbox(t, db, "old-turn-live-outbox", retentionStateStaged, recent)
 	insertRetentionTurn(t, db, "retention-session", "recent-turn-no-outbox", recent)
 
-	deleted, err := NewRepository(db).PruneBefore(t.Context(), recent.Add(-30*24*time.Hour), 100)
+	deleted, err := newUsageRetention(db).PruneBefore(t.Context(), recent.Add(-30*24*time.Hour), 100)
 	if err != nil {
 		t.Fatalf("PruneBefore() error = %v", err)
 	}
@@ -116,7 +191,7 @@ func TestPruneBeforeRemovesConvergedSessionTurnsAndPreservesReplayDependenciesIn
 }
 
 func TestPruneBeforeReportsFullSessionTurnBatchIntegration(t *testing.T) {
-	db := newRetentionTestDB(t)
+	db := newUsageRetentionTestPool(t)
 	old := time.Now().UTC().Add(-60 * 24 * time.Hour)
 	cutoff := time.Now().UTC().Add(-30 * 24 * time.Hour)
 
@@ -124,10 +199,10 @@ func TestPruneBeforeReportsFullSessionTurnBatchIntegration(t *testing.T) {
 	insertRetentionTurn(t, db, "bounded-session", "bounded-turn-1", old)
 	insertRetentionTurn(t, db, "bounded-session", "bounded-turn-2", old)
 
-	repository := NewRepository(db)
+	retention := newUsageRetention(db)
 
 	for call, wantRemaining := range []int{1, 0} {
-		deleted, err := repository.PruneBefore(t.Context(), cutoff, 1)
+		deleted, err := retention.PruneBefore(t.Context(), cutoff, 1)
 		if err != nil {
 			t.Fatalf("PruneBefore() call %d error = %v", call+1, err)
 		}
@@ -141,7 +216,7 @@ func TestPruneBeforeReportsFullSessionTurnBatchIntegration(t *testing.T) {
 		}
 	}
 
-	deleted, err := repository.PruneBefore(t.Context(), cutoff, 1)
+	deleted, err := retention.PruneBefore(t.Context(), cutoff, 1)
 	if err != nil {
 		t.Fatalf("final PruneBefore() error = %v", err)
 	}
@@ -153,7 +228,7 @@ func TestPruneBeforeReportsFullSessionTurnBatchIntegration(t *testing.T) {
 
 // image_quota_usage.used_date는 KST 날짜다. UTC 날짜로 경계를 자르면 KST 자정 직후 하루치가 남는다.
 func TestPruneBeforeRemovesAgedImageQuotaRowsAtKSTBoundaryIntegration(t *testing.T) {
-	db := newRetentionTestDB(t)
+	db := newUsageRetentionTestPool(t)
 	before := time.Date(2026, time.July, 18, 15, 30, 0, 0, time.UTC)
 
 	if _, err := db.Exec(t.Context(), `
@@ -165,10 +240,10 @@ func TestPruneBeforeRemovesAgedImageQuotaRowsAtKSTBoundaryIntegration(t *testing
 		t.Fatalf("seed image quota usage: %v", err)
 	}
 
-	repository := NewRepository(db)
+	retention := newUsageRetention(db)
 
 	for call, wantOldest := range []string{"2026-07-18", "2026-07-19"} {
-		deleted, err := repository.PruneBefore(t.Context(), before, 1)
+		deleted, err := retention.PruneBefore(t.Context(), before, 1)
 		if err != nil {
 			t.Fatalf("PruneBefore() call %d error = %v", call+1, err)
 		}
@@ -182,7 +257,7 @@ func TestPruneBeforeRemovesAgedImageQuotaRowsAtKSTBoundaryIntegration(t *testing
 		}
 	}
 
-	deleted, err := repository.PruneBefore(t.Context(), before, 1)
+	deleted, err := retention.PruneBefore(t.Context(), before, 1)
 	if err != nil || deleted != 0 {
 		t.Fatalf("final PruneBefore() = %d, %v, want 0 with KST boundary day retained", deleted, err)
 	}
@@ -204,72 +279,16 @@ func oldestImageQuotaDate(t *testing.T, db *pgxpool.Pool) string {
 	return oldest
 }
 
-func TestDeliveryFinalizationFailsClosedWithoutUsageReservationIntegration(t *testing.T) {
-	db := newRetentionTestDB(t)
-
-	const messageID = "missing-usage-reservation"
-
-	insertRetentionOutbox(t, db, messageID, retentionStateStaged, time.Now().UTC())
-
-	repository := NewRepository(db)
-	err := repository.MarkReplyDelivered(t.Context(), messageID)
-
-	if err == nil || !strings.Contains(err.Error(), "reservation is missing") {
-		t.Fatalf("MarkReplyDelivered() error = %v, want missing reservation", err)
-	}
-
-	loaded, found, err := repository.LoadReply(t.Context(), messageID)
-	if err != nil || !found || loaded.Delivered {
-		t.Fatalf("LoadReply() after failed delivery = %#v, found=%v error=%v, want staged rollback", loaded, found, err)
-	}
-}
-
-func TestZeroUsageReplyDeliveryAndFinalizationWithoutLedgerIntegration(t *testing.T) {
-	db := newRetentionTestDB(t)
-	repository := NewRepository(db)
-	staged := StagedReply{
-		CanonicalMessageID: "zero-usage-reply", UserID: "zero-user", RoomID: "zero-room",
-		ClientRequestID: "zero-request", ReplyText: "zero usage exact reply", StorageText: "zero usage storage",
-		SessionThreadID: "zero-thread",
-	}
-
-	result, err := repository.StageReply(t.Context(), staged)
-	if err != nil {
-		t.Fatalf("StageReply() error = %v", err)
-	}
-
-	if result.TotalTokens != 0 || result.InputTokens != 0 || result.OutputTokens != 0 {
-		t.Fatalf("StageReply() = %#v, want persisted zero-token reply", result)
-	}
-
-	if rows := retentionRowCount(t, db, "ai_usage_ledger"); rows != 0 {
-		t.Fatalf("usage ledger rows after zero-token stage = %d, want 0", rows)
-	}
-
-	for attempt := 1; attempt <= 2; attempt++ {
-		if markErr := repository.MarkReplyDelivered(t.Context(), staged.CanonicalMessageID); markErr != nil {
-			t.Fatalf("MarkReplyDelivered() attempt %d error = %v", attempt, markErr)
-		}
-	}
-
-	if clearErr := repository.ClearReply(t.Context(), staged.CanonicalMessageID); clearErr != nil {
-		t.Fatalf("ClearReply() error = %v", clearErr)
-	}
-
-	loaded, found, err := repository.LoadReply(t.Context(), staged.CanonicalMessageID)
-	if err != nil || !found || !loaded.Finalized || loaded.ReplyText != "[finalized]" || loaded.StorageText != "" {
-		t.Fatalf("LoadReply() after zero usage finalization = %#v, found=%v error=%v", loaded, found, err)
-	}
-
-	if rows := retentionRowCount(t, db, "ai_usage_ledger"); rows != 0 {
-		t.Fatalf("usage ledger rows after zero-token finalization = %d, want 0", rows)
-	}
-}
-
-func newRetentionTestDB(t *testing.T) *pgxpool.Pool {
+func newUsageRetentionTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
-	return newUsageTestPool(t)
+	pool := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
+
+	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+
+	return pool
 }
 
 func insertRetentionOutbox(t *testing.T, db *pgxpool.Pool, messageID, state string, createdAt time.Time) {
@@ -337,7 +356,8 @@ func insertRetentionSession(t *testing.T, db *pgxpool.Pool, sessionID string) {
 
 	if _, err := db.Exec(t.Context(), `
 		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
-		VALUES ($1, 'retention-room', 'retention-user', 1)`, sessionID); err != nil {
+		SELECT $1, 'retention-room', 'retention-user', COALESCE(max(seq), 0) + 1
+		FROM session_metadata WHERE room_id = 'retention-room' AND user_id = 'retention-user'`, sessionID); err != nil {
 		t.Fatalf("insert session %q: %v", sessionID, err)
 	}
 }

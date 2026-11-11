@@ -107,10 +107,14 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, opt *Clien
 }
 
 // ErrRequiredWebSearchNotObserved는 RequireWebSearch 요청이 완료된 web_search 호출 없이 끝났다는 요청 단위 결과다.
-// 공급자 호출 자체는 정상 완료됐으므로 breaker와 analytics는 이 경우를 성공으로 집계한다.
+// 공급자 장애가 아니라 모델 행동이므로 breaker는 정상 완료된 공급자 호출로 집계하고, analytics는 요청 실패로 기록한다.
 var ErrRequiredWebSearchNotObserved = errors.New("openaicompat required web_search was not observed")
 
-func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error) {
+func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (observedResult ai.CompletionResult, observedErr error) {
+	finish := c.observeCompletion(ctx, req, "generation")
+
+	defer func() { finish(observedResult, observedErr) }()
+
 	result, err := c.complete(ctx, req)
 	if err != nil {
 		return result, err
@@ -123,11 +127,7 @@ func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (ai.Co
 	return result, nil
 }
 
-func (c *Client) complete(ctx context.Context, req *ai.CompletionRequest) (observedResult ai.CompletionResult, observedErr error) {
-	finish := c.observeCompletion(ctx, req, "generation")
-
-	defer func() { finish(observedResult, observedErr) }()
-
+func (c *Client) complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error) {
 	if req != nil && len(req.InputVideoURLs) > 0 {
 		return ai.CompletionResult{}, ai.ErrVideoInputUnsupported
 	}
@@ -152,17 +152,7 @@ func (c *Client) complete(ctx context.Context, req *ai.CompletionRequest) (obser
 		return ai.CompletionResult{}, fmt.Errorf("build streaming request body: %w", err)
 	}
 
-	breaker := c.currentBreaker()
-	if breaker == nil {
-		output, streamErr := c.runStream(ctx, req, payload, resolvedModel)
-		if streamErr != nil {
-			return output, fmt.Errorf("streaming completion: %w", streamErr)
-		}
-
-		return output, nil
-	}
-
-	output, err := breaker.execute(ctx, func() (ai.CompletionResult, error) {
+	output, err := c.breaker.execute(ctx, func() (ai.CompletionResult, error) {
 		return c.runStream(ctx, req, payload, resolvedModel)
 	})
 	if err != nil {
@@ -197,15 +187,6 @@ func (c *Client) GenerateImage(ctx context.Context, req *ai.ImageGenerationReque
 	model := c.resolvedImageGenerationModel(req)
 	outputFormat := defaultImageGenerationOutputFormat(req.OutputFormat)
 
-	if c.breaker == nil {
-		result, streamErr := c.runImageGenerationStream(ctx, payload, model, outputFormat)
-		if streamErr != nil {
-			return nil, fmt.Errorf("create image generation response: %w", streamErr)
-		}
-
-		return result, nil
-	}
-
 	result, err := c.breaker.execute(ctx, func() (*ai.ImageGenerationResult, error) {
 		result, streamErr := c.runImageGenerationStream(ctx, payload, model, outputFormat)
 		if streamErr != nil && imageGenerationBreakerExempt(req, streamErr) {
@@ -239,14 +220,6 @@ func (c *Client) resolvedModel(req *ai.CompletionRequest) string {
 	}
 
 	return strings.TrimSpace(c.defaultModel)
-}
-
-func (c *Client) currentBreaker() *responseBreaker {
-	if c == nil {
-		return nil
-	}
-
-	return c.breaker
 }
 
 func (c *Client) usesChatCompletions() bool {

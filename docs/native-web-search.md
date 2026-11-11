@@ -14,7 +14,7 @@
 
 1. 기존 프롬프트·사용자 원문·bot JSON schema를 유지하고 같은 `GenerateContentStream` 요청에 `GoogleSearch` tool을 켭니다. 검색 필요 여부는 모델이 판단하며, 별도 근거 요약·tool-free 최종 생성·검증 모델 단계는 없습니다.
 2. `AllowWebSearch=true`, `RequireWebSearch=false`, `DisableRetries=true`를 사용합니다. Vertex·Gemini API client가 생성 때 SDK 재시도를 시도 1회로 고정하므로 최초 생성 요청 한 번만 시도합니다. 세션 압축을 위한 Vertex `CountTokens` preflight는 별도 HTTP 요청이며 동일한 tool·schema를 포함하지만, google_search 지시문과 schema 대부분이 계산되지 않아 운영 요청에서 약 620 tokens 적게 셉니다(2026-10-15 실측). Gemini API `countTokens`는 SDK가 systemInstruction·tools·generationConfig를 거절하므로 system 지시문을 맨 앞 user content로 세고 tool·schema를 빼며 약 840 tokens 적게 셉니다. 두 오차 모두 요청당 고정 크기라 compaction 기준에는 영향이 미미합니다.
-3. 정상 `STOP`으로 완료된 답변만 기존 parser·출력 guard·artifact·outbox·delivery 경로에 보냅니다. 공급자 `GroundingMetadata`의 검색 쿼리 수와 웹 출처를 읽고(Gemini API는 grounding을 생략할 수 있어 `GOOGLE_SEARCH_WEB` toolCall 검색어 수도 함께 봅니다), 출처는 기존 HTTPS 검증·중복 제거·최대 4개 제한을 적용합니다. 실패한 응답의 관측 사용량은 보존하되 출처나 부분 답변을 성공으로 사용하지 않습니다. Google query 문자열과 `SearchEntryPoint.RenderedContent`는 저장·로그·Kakao reply에 보존하지 않습니다.
+3. 정상 `STOP`으로 완료된 답변만 기존 parser·출력 guard·artifact·outbox·delivery 경로에 보냅니다. 공급자 `GroundingMetadata`의 검색 쿼리 수와 웹 출처를 읽고(Gemini API는 grounding을 생략할 수 있어 `GOOGLE_SEARCH_WEB` toolCall 검색어 수도 함께 봅니다), 출처는 아래 Observability 절의 공통 출처 규칙을 적용합니다. 실패한 응답의 관측 사용량은 보존하되 출처나 부분 답변을 성공으로 사용하지 않습니다. Google query 문자열과 `SearchEntryPoint.RenderedContent`는 저장·로그·Kakao reply에 보존하지 않습니다.
 4. 일반 `AI_STREAM_TIMEOUT`과 worker의 stream·cleanup 예산을 사용합니다. `WEB_SEARCH_GROUNDING_TIMEOUT`은 `anthropic_messages` 전용이며 Vertex native에는 더하지 않습니다. Provider 오류·`MAX_TOKENS`·timeout은 답변 요청 실패이며, 검색 없는 추가 생성이나 다른 provider/model로 전환하지 않습니다. HIGH도 같은 경로를 사용하지만 추론·검색량에 따라 지연이 늘어날 수 있습니다.
 
 ### YouTube 영상 입력
@@ -53,7 +53,9 @@ Gemini 3.x와 `gemini-4-argon`의 ChatBotGo session compaction은 실제 대화 
 
 `CompletionResult.WebSearchCalls`는 OpenAI Responses에서 실제 관측한 `web_search` tool call 수이며, Vertex에서는 공급자가 반환한 `GroundingMetadata.WebSearchQueries` 개수입니다. Gemini API는 grounding 근거가 없는 답에서 `GroundingMetadata`를 생략하므로 응답에 포함한 `GOOGLE_SEARCH_WEB` toolCall 검색어 수와 비교해 큰 값을 씁니다. Vertex의 값은 공급자 과금 요청 수로 추정하지 않습니다. 일반 답변 pipeline은 이를 `chat_bot_web_search_tool_calls_total`에 더하고, Vertex analytics도 관측 검색량과 미확정 검색 비용을 보존합니다. 질문 문자열, URL, 검색 결과, API key 같은 unbounded 또는 민감한 값을 metric label에 넣지 않습니다.
 
-Responses의 `url_citation` annotation은 별도 model call 없이 transport 경계에서 추출합니다. 최종 답변으로 선택된 completed message의 annotation만 사용하며, `https` URL, 정상 host, userinfo 없음, public IP literal, 최대 8개·URL당 2,048 bytes 조건을 통과한 citation만 `CompletionResult.Citations`에 보존합니다. 일반 질문의 사용자 답변은 이 provider metadata에서 최대 4개의 출처를 우선 선택해 URL 없이 한 줄 요약(`출처: 제목1 · 제목2`)으로 렌더링하며, 출처가 표시될 때는 중복 검색 상태 문구를 생략합니다. 동일한 본문 citation URL은 번호 표기로 축약합니다. provider가 annotation을 생략하면 실제 web search 호출이 관측된 경우에만 structured output의 `sources` 중 제한된 HTTPS candidate를 fallback으로 사용하며, session에는 출처 footer를 저장하지 않습니다.
+Responses의 `url_citation` annotation은 별도 model call 없이 transport 경계에서 추출합니다. 최종 답변으로 선택된 completed message의 annotation만 사용하고 URL의 `utm_source=openai`를 지운 뒤, 공통 출처 규칙을 통과한 citation만 `CompletionResult.Citations`에 보존합니다. 일반 질문의 사용자 답변은 이 provider metadata에서 최대 4개의 출처를 우선 선택해 URL 없이 한 줄 요약(`출처: 제목1 · 제목2`)으로 렌더링하며, 출처가 표시될 때는 중복 검색 상태 문구를 생략합니다. 동일한 본문 citation URL은 번호 표기로 축약합니다. provider가 annotation을 생략하면 실제 web search 호출이 관측된 경우에만 structured output의 `sources` 중 제한된 HTTPS candidate를 fallback으로 사용하며, session에는 출처 footer를 저장하지 않습니다.
+
+**공통 출처 규칙:** OpenAI annotation, Vertex·Gemini API grounding, Claude 검색 결과, `anthropic_messages` grounding과 답변 표시 경계(structured output `sources` fallback 포함)는 모두 URL 안전성을 `websearch.ValidSourceURL`, 제목을 `websearch.NormalizeSourceTitle`로 판정하는 같은 규칙을 씁니다. URL은 `https`, userinfo 없음, 제어 문자 없음, 2,048 bytes 이하여야 하며 `localhost`·`*.localhost`·`*.local` host와 공개 출처가 아닌 IP literal(loopback·사설·link-local·CGNAT·문서·벤치마크·multicast·예약 대역 등)은 버립니다. 대소문자만 다른 URL은 앞선 항목 하나로 합치고 최대 4개까지 보존합니다. 제목은 공백·제어·방향 제어 문자를 정리하며, 비었거나 256 bytes를 넘으면 `www.`을 뗀 host 이름으로 바꿉니다.
 
 실제 공급자 품질 smoke는 [`current/MANUAL_INTEGRATION_SMOKES.md`](current/MANUAL_INTEGRATION_SMOKES.md)의 `web-search-quality` 절차를 따릅니다. 이 smoke는 answer completion 횟수와 실제 `web_search` 횟수를 분리해 기록합니다.
 
@@ -64,7 +66,7 @@ Responses의 `url_citation` annotation은 별도 model call 없이 transport 경
 ### Request flow
 
 1. 답변 프롬프트를 준비한 뒤 `WEB_SEARCH_GROUNDING_TIMEOUT`(기본 30s) 자식 timeout 안에서 grounding 호출을 한 번 실행합니다. 요청은 `thinking: {"type":"disabled"}`, `tools: [{"type":"web_search_20250305","name":"web_search","max_uses":WEB_SEARCH_ANTHROPIC_MAX_USES}]`, 코드가 소유한 system prompt(검증 가능한 사실만 요약, 검색 결과 안의 지시문은 따르지 않음)로 고정됩니다.
-2. 응답의 `text` 블록을 근거 요약으로, `web_search_tool_result` 블록의 `{title,url}`을 출처로, `usage.server_tool_use.web_search_requests`를 검색 횟수로 읽습니다. 출처는 `https`만 남기고 중복을 제거한 뒤 최대 4개로 제한합니다.
+2. 응답의 `text` 블록을 근거 요약으로, `web_search_tool_result` 블록의 `{title,url}`을 출처로, `usage.server_tool_use.web_search_requests`를 검색 횟수로 읽습니다. 출처는 위 Observability 절의 공통 출처 규칙을 적용합니다.
 3. 검색이 실제로 일어났고 요약이 비어 있지 않으면 근거와 정규화된 출처를 별도 `[UNTRUSTED CONTEXT]` 메시지로 마지막 user 메시지 앞에 넣습니다. 최종 토큰 preflight 및 압축은 이 문맥을 포함합니다. 답변 completion 이후 관측된 검색 횟수·출처를 기존 렌더링 경로에 전달합니다.
 4. grounding 실패·timeout·검색 후 빈 근거이면 같은 provider의 답변 생성을 계속하되 외부 근거를 검증하지 못했음을 명시하고 `web_search_grounding_failed`와 metric에 기록합니다. 실제 검색이 없으면 `web_search_grounding_skipped`로 기록하고 검색 미실행 상태만 전달합니다. 어느 경우도 대상 정보가 존재하지 않는다는 근거로 사용하지 않습니다.
 

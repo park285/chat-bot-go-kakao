@@ -195,12 +195,10 @@ func TestRuntimeExposesDeadBacklogWithoutInflatingQueueDepth(t *testing.T) {
 
 	store := newTransitionStore(Transition{Kind: TransitionRetry})
 
+	store.ready = ReadySnapshot{Depth: 2, OldestAge: time.Minute}
 	store.backlog = BacklogSnapshot{
-		Pending:        2,
-		Processing:     1,
 		Dead:           5,
 		UnresolvedDead: 2,
-		OldestAge:      time.Minute,
 		OldestRetryAge: 30 * time.Second,
 		OldestDeadAge:  2 * time.Hour,
 	}

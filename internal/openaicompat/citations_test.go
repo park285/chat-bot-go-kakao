@@ -6,13 +6,24 @@ import (
 	"testing"
 
 	"github.com/openai/openai-go/v3/responses"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
-func TestExtractResponseCitationsAppliesBoundsAndURLPolicy(t *testing.T) {
+func TestExtractResponseCitationsAppliesSharedSourceRules(t *testing.T) {
 	t.Parallel()
 
-	annotations := make([]responses.ResponseOutputTextAnnotationUnion, 0, maxCompletionCitations+6)
-	for i := range maxCompletionCitations + 2 {
+	rejected := []responses.ResponseOutputTextAnnotationUnion{
+		{Type: responseAnnotationURLCitation, URL: "https://10.0.0.1/private"},
+		{Type: responseAnnotationURLCitation, URL: "https://192.0.2.1/documentation"},
+		{Type: responseAnnotationURLCitation, URL: "https://user@example.com/credential"},
+		{Type: responseAnnotationURLCitation, URL: "https://example.com/" + strings.Repeat("x", websearch.MaxSourceURLBytes)},
+		{Type: "file_citation", URL: "https://example.com/file"},
+	}
+
+	annotations := append(make([]responses.ResponseOutputTextAnnotationUnion, 0, len(rejected)+websearch.MaxSources+2), rejected...)
+
+	for i := range websearch.MaxSources + 2 {
 		annotations = append(annotations, responses.ResponseOutputTextAnnotationUnion{
 			Type:  responseAnnotationURLCitation,
 			Title: fmt.Sprintf("Source %d", i),
@@ -20,22 +31,15 @@ func TestExtractResponseCitationsAppliesBoundsAndURLPolicy(t *testing.T) {
 		})
 	}
 
-	annotations = append(annotations,
-		responses.ResponseOutputTextAnnotationUnion{Type: responseAnnotationURLCitation, URL: "https://10.0.0.1/private"},
-		responses.ResponseOutputTextAnnotationUnion{Type: responseAnnotationURLCitation, URL: "https://[fe80::1]/link-local"},
-		responses.ResponseOutputTextAnnotationUnion{Type: responseAnnotationURLCitation, URL: "https://user@example.com/credential"},
-		responses.ResponseOutputTextAnnotationUnion{Type: responseAnnotationURLCitation, URL: "https://example.com/" + strings.Repeat("x", maxCitationURLBytes)},
-	)
-
 	got := extractResponseCitations([]responses.ResponseOutputItemUnion{{
 		Type: payloadTypeMessage, Status: responseStatusCompleted,
 		Content: []responses.ResponseOutputMessageContentUnion{{
-			Type: "output_text", Text: "final", Annotations: annotations,
+			Type: responseOutputContentTypeText, Text: "final", Annotations: annotations,
 		}},
 	}}, "final")
 
-	if len(got) != maxCompletionCitations {
-		t.Fatalf("citations = %#v, want %d bounded values", got, maxCompletionCitations)
+	if len(got) != websearch.MaxSources {
+		t.Fatalf("citations = %#v, want %d bounded values", got, websearch.MaxSources)
 	}
 
 	for i := range got {
@@ -43,6 +47,27 @@ func TestExtractResponseCitationsAppliesBoundsAndURLPolicy(t *testing.T) {
 		if got[i].URL != want {
 			t.Fatalf("citation[%d] = %q, want %q", i, got[i].URL, want)
 		}
+	}
+}
+
+func TestExtractResponseCitationsUsesSharedTitleLimit(t *testing.T) {
+	t.Parallel()
+
+	withinLimit := strings.Repeat("a", websearch.MaxSourceTitleBytes)
+
+	got := extractResponseCitations([]responses.ResponseOutputItemUnion{{
+		Type: payloadTypeMessage, Status: responseStatusCompleted,
+		Content: []responses.ResponseOutputMessageContentUnion{{
+			Type: responseOutputContentTypeText, Text: "final",
+			Annotations: []responses.ResponseOutputTextAnnotationUnion{
+				{Type: responseAnnotationURLCitation, Title: withinLimit, URL: "https://example.com/within"},
+				{Type: responseAnnotationURLCitation, Title: withinLimit + "a", URL: "https://www.example.org/over"},
+			},
+		}},
+	}}, "final")
+
+	if len(got) != 2 || got[0].Title != withinLimit || got[1].Title != "example.org" {
+		t.Fatalf("citations = %#v, want title kept up to %d bytes and host title beyond it", got, websearch.MaxSourceTitleBytes)
 	}
 }
 
@@ -94,30 +119,6 @@ func TestExtractResponseCitationsUsesOnlySelectedFinalMessage(t *testing.T) {
 	got := extractResponseCitations(items, "final")
 	if len(got) != 1 || got[0].URL != "https://example.com/final" {
 		t.Fatalf("citations = %#v, want final message citation only", got)
-	}
-}
-
-func TestNormalizeCitationURLRejectsSpecialUseIPLiteral(t *testing.T) {
-	t.Parallel()
-
-	for _, raw := range []string{
-		"https://100.64.0.1/cgnat",
-		"https://192.0.2.1/documentation",
-		"https://198.18.0.1/benchmark",
-		"https://198.51.100.1/documentation",
-		"https://203.0.113.1/documentation",
-		"https://224.0.0.1/multicast",
-		"https://240.0.0.1/reserved",
-		"https://[2001:db8::1]/documentation",
-		"https://[ff02::1]/multicast",
-	} {
-		t.Run(raw, func(t *testing.T) {
-			t.Parallel()
-
-			if _, _, ok := normalizeCitationURL(raw); ok {
-				t.Fatalf("normalizeCitationURL(%q) accepted special-use IP literal", raw)
-			}
-		})
 	}
 }
 

@@ -221,10 +221,6 @@ func (c Controller) handleUnavailableDirectSource(ctx context.Context, meta *typ
 }
 
 func (c Controller) LogImageDownloadFailure(userID string, err error, imageURL string) {
-	if c.Deps.Logger == nil {
-		return
-	}
-
 	c.Deps.Logger.Error("image_download_failed",
 		slog.String("user_id", privacylog.Ref(userID)),
 		slog.String("source_kind", imageDownloadSourceKind(imageURL)),

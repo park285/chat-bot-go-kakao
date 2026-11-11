@@ -9,6 +9,8 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
@@ -52,6 +54,8 @@ type botBuildInput struct {
 	Logger          *slog.Logger
 	Metrics         *observability.Metrics
 	ValkeyClient    valkey.Client
+	AdminAuthorizer *admin.Authorizer
+	AdminAudit      *audit.ValkeyAuditLog
 	SessionStore    *session.Store
 	Catalog         *session.ValkeySessionCatalog // nil이면 세션 관리 비활성화
 	MetadataRepo    *session.PGMetadataRepo       // nil이면 메타데이터 비활성화

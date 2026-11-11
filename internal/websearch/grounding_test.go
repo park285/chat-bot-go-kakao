@@ -43,3 +43,37 @@ func TestResultSearchedRequiresBriefAndRequests(t *testing.T) {
 		t.Fatal("Searched() = true, want false without both brief and search requests")
 	}
 }
+
+func TestValidSourceURLRejectsNonPublicIPLiteral(t *testing.T) {
+	t.Parallel()
+
+	for _, raw := range []string{
+		"https://10.0.0.1/private",
+		"https://[fe80::1]/link-local",
+		"https://[fe80::1%25eth0]/zoned-link-local",
+		"https://[::ffff:10.0.0.1]/mapped-private",
+		"https://100.64.0.1/cgnat",
+		"https://192.0.2.1/documentation",
+		"https://198.18.0.1/benchmark",
+		"https://198.51.100.1/documentation",
+		"https://203.0.113.1/documentation",
+		"https://224.0.0.1/multicast",
+		"https://240.0.0.1/reserved",
+		"https://[2001:db8::1]/documentation",
+		"https://[ff02::1]/multicast",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			t.Parallel()
+
+			if ValidSourceURL(raw) {
+				t.Fatalf("ValidSourceURL(%q) accepted a non-public IP literal", raw)
+			}
+		})
+	}
+
+	for _, raw := range []string{"https://8.8.8.8/dns", "https://[2606:4700:4700::1111]/dns", "https://example.com/doc"} {
+		if !ValidSourceURL(raw) {
+			t.Fatalf("ValidSourceURL(%q) rejected a public source", raw)
+		}
+	}
+}

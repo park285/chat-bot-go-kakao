@@ -25,10 +25,3 @@ func TestPrepareBotInitRequiresDatabaseStorage(t *testing.T) {
 		t.Fatalf("prepareBotInit() error = %v, want missing DATABASE_URL guidance", err)
 	}
 }
-
-func TestValidateRequiredQuotaPoolRejectsNil(t *testing.T) {
-	err := validateRequiredQuotaPool(nil)
-	if err == nil || !strings.Contains(err.Error(), "required usage database pool is nil") {
-		t.Fatalf("validateRequiredQuotaPool() error = %v, want nil usage database pool failure", err)
-	}
-}

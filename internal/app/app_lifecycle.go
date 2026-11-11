@@ -24,7 +24,7 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	if a.pprofListenerEnabled() {
-		a.pprofServer = newPprofListener(a.cfg)
+		a.pprofServer = newPprofListener(a.cfg, a.adminAuthorizer)
 	}
 
 	errCh := make(chan error, 4)

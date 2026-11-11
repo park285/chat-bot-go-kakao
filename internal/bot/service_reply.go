@@ -57,20 +57,18 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 	}
 
 	s.metrics.ObserveBotReplyFailure()
-	if s.logger != nil {
-		// HTTP 오류 본문에는 사용자 입력이 섞일 수 있어 상태와 검증된 코드만 기록한다.
-		statusCode := 0
-		if httpErr, ok := errors.AsType[*iris.HTTPError](err); ok && httpErr != nil {
-			statusCode = httpErr.StatusCode
-		}
-		s.logger.Error("send_answer_failed",
-			slog.String("room", staged.RoomID),
-			slog.String("client_request_id", staged.ClientRequestID),
-			slog.String("delivery_outcome", outcome.String()),
-			slog.Int("http_status", statusCode),
-			slog.String("iris_error_code", iris.HTTPErrorCode(err)),
-		)
+	// HTTP 오류 본문에는 사용자 입력이 섞일 수 있어 상태와 검증된 코드만 기록한다.
+	statusCode := 0
+	if httpErr, ok := errors.AsType[*iris.HTTPError](err); ok && httpErr != nil {
+		statusCode = httpErr.StatusCode
 	}
+	s.logger.Error("send_answer_failed",
+		slog.String("room", staged.RoomID),
+		slog.String("client_request_id", staged.ClientRequestID),
+		slog.String("delivery_outcome", outcome.String()),
+		slog.Int("http_status", statusCode),
+		slog.String("iris_error_code", iris.HTTPErrorCode(err)),
+	)
 	return mapDeliveryOutcome(outcome), false
 }
 
@@ -85,19 +83,17 @@ func sendStagedNoticeConfirmed(ctx context.Context, s *Service, staged usage.Sta
 		return mapDeliveryOutcome(outcome), true
 	}
 
-	if s.logger != nil {
-		statusCode := 0
-		if httpErr, ok := errors.AsType[*iris.HTTPError](err); ok && httpErr != nil {
-			statusCode = httpErr.StatusCode
-		}
-		s.logger.Error("send_question_notice_failed",
-			slog.String("room", staged.RoomID),
-			slog.String("client_request_id", staged.ClientRequestID),
-			slog.String("delivery_outcome", outcome.String()),
-			slog.Int("http_status", statusCode),
-			slog.String("iris_error_code", iris.HTTPErrorCode(err)),
-		)
+	statusCode := 0
+	if httpErr, ok := errors.AsType[*iris.HTTPError](err); ok && httpErr != nil {
+		statusCode = httpErr.StatusCode
 	}
+	s.logger.Error("send_question_notice_failed",
+		slog.String("room", staged.RoomID),
+		slog.String("client_request_id", staged.ClientRequestID),
+		slog.String("delivery_outcome", outcome.String()),
+		slog.Int("http_status", statusCode),
+		slog.String("iris_error_code", iris.HTTPErrorCode(err)),
+	)
 
 	return mapDeliveryOutcome(outcome), false
 }
@@ -160,10 +156,6 @@ func (s *Service) ownQuestionCausedGuardBlock(meta *types.MessageContext) bool {
 		return true
 	}
 
-	if s.guard == nil {
-		return false
-	}
-
 	_, err := s.guard.Check(promptguard.CheckRequest{
 		Text: meta.OwnQuestionPrompt, Source: promptguard.SourceUserPrompt, Enforcement: promptguard.EnforcementInteractive,
 	})
@@ -173,7 +165,7 @@ func (s *Service) ownQuestionCausedGuardBlock(meta *types.MessageContext) bool {
 }
 
 func logGuardBlock(logger *slog.Logger, meta *types.MessageContext, blocked *promptguard.BlockedError) {
-	if logger == nil || blocked == nil {
+	if blocked == nil {
 		return
 	}
 
@@ -212,10 +204,6 @@ func (s *Service) applyReplyPolicy(err error, meta *types.MessageContext, policy
 
 	if policy.ObserveFailure != nil {
 		policy.ObserveFailure(s.metrics)
-	}
-
-	if s.logger == nil {
-		return false
 	}
 
 	failureLog := policy.FailureLog

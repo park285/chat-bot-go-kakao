@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -178,8 +179,8 @@ func TestHandleAdminCommand_Status_WithDeps(t *testing.T) {
 
 	chat := newTestChat([]string{testRoomID}, []string{"u1"}, nil)
 
-	chat.dependencyStatus = func(_ context.Context) (admin.DependencyStatus, []string) {
-		return admin.DependencyStatus{Valkey: true, Iris: true}, nil
+	chat.dependencyStatus = func(_ context.Context) (runtimekit.DependencyStatus, []string) {
+		return runtimekit.DependencyStatus{Valkey: true, Iris: true}, nil
 	}
 
 	reply := &replyCapture{}
@@ -439,8 +440,8 @@ func newAllActionsDispatchController(t *testing.T) Controller {
 
 	chat := newTestChat([]string{testRoomID}, []string{testAdminID}, nil)
 
-	chat.dependencyStatus = func(_ context.Context) (admin.DependencyStatus, []string) {
-		return admin.DependencyStatus{}, nil
+	chat.dependencyStatus = func(_ context.Context) (runtimekit.DependencyStatus, []string) {
+		return runtimekit.DependencyStatus{}, nil
 	}
 	chat.audit = auditLog
 

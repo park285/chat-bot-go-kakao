@@ -97,15 +97,6 @@ func (r serviceRuntime) EnqueueImageJob(ctx context.Context, meta *types.Message
 	})
 }
 
-func (r serviceRuntime) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
-	result, err := r.downloadImageFn(ctx, imageURL)
-	if err != nil {
-		return nil, fmt.Errorf("download image: %w", err)
-	}
-
-	return result, nil
-}
-
 func imageDepsVal(s *Service) image.Deps {
 	return image.Deps{
 		Runtime: serviceRuntime{s},

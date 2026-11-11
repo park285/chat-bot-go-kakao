@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -132,13 +131,9 @@ func boundProviderErrorBody(req *http.Request, next option.MiddlewareNext) (*htt
 
 	defer func() { _ = resp.Body.Close() }()
 
-	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxProviderErrorBodyBytes+1))
+	body, readErr := readBoundedErrorBody(resp.Body)
 	if readErr != nil {
-		return nil, fmt.Errorf("read provider error body: %w", readErr)
-	}
-
-	if len(body) > maxProviderErrorBodyBytes {
-		body = nil
+		return nil, readErr
 	}
 
 	bounded := *resp

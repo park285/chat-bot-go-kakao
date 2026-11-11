@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -125,7 +126,7 @@ func TestOpenChatChatLogGraftCannotRebindExactThreadAndQ2RestoresOwnerThroughPos
 
 	usageRepo := usage.NewRepository(db)
 	service := &Service{
-		serviceCoreDeps: &serviceCoreDeps{},
+		serviceCoreDeps: &serviceCoreDeps{logger: slog.New(slog.DiscardHandler)},
 		questionStatus: question.State{
 			Usage: usageRepo, WriteTimeout: time.Second,
 		},
@@ -288,7 +289,7 @@ func stageRootOpenedA1(t *testing.T, db *pgxpool.Pool, q1 *types.MessageContext)
 	t.Helper()
 
 	service := &Service{
-		serviceCoreDeps: &serviceCoreDeps{},
+		serviceCoreDeps: &serviceCoreDeps{logger: slog.New(slog.DiscardHandler)},
 		questionStatus: question.State{
 			Usage: usage.NewRepository(db), WriteTimeout: time.Second,
 		},

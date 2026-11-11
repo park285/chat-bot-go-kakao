@@ -54,9 +54,7 @@ func (s *Service) handleStockCommand(ctx context.Context, meta *types.MessageCon
 
 	enqueueCommandJob(ctx, s, string(parse.CommandStock), meta, nil, func(jobCtx context.Context, jobMeta *types.MessageContext) {
 		if err := s.runStockCommand(jobCtx, jobMeta, query); err != nil {
-			if s.logger != nil {
-				s.logger.Warn("stock_command_delivery_failed", slog.Any("error", err), slog.String("room", stockRoomID(jobMeta)))
-			}
+			s.logger.Warn("stock_command_delivery_failed", slog.Any("error", err), slog.String("room", stockRoomID(jobMeta)))
 
 			if errors.Is(err, errStockImageDeliveryUnknown) {
 				// 이미지 전송 오류는 사용자가 카드를 받았는지 확정하지 못하므로 draw와 같이 manual_review로 보낸다.
@@ -138,9 +136,7 @@ func (s *Service) handleStockError(ctx context.Context, meta *types.MessageConte
 		}
 	}
 
-	if s.logger != nil {
-		s.logger.Warn("stock_cards_failed", slog.String("error_class", class), slog.String("room", stockRoomID(meta)))
-	}
+	s.logger.Warn("stock_cards_failed", slog.String("error_class", class), slog.String("room", stockRoomID(meta)))
 
 	return s.sendReplyWithPolicy(ctx, meta, s.messages.Get(messageKey, params...), types.ReplyPolicy{FailureLog: "send_stock_error_failed"})
 }

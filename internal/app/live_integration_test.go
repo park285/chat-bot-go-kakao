@@ -20,28 +20,10 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
-
-type liveHandler struct {
-	replyClient *iris.APIClient
-	replyErr    chan<- error
-}
-
-func (h liveHandler) HandleMessage(ctx context.Context, msg *webhook.Message) {
-	if h.replyClient == nil || msg == nil {
-		return
-	}
-	var opts []iris.SendOption
-	if msg.JSON != nil && msg.JSON.ThreadID != nil && *msg.JSON.ThreadID != "" {
-		opts = append(opts, iris.WithThreadID(*msg.JSON.ThreadID))
-	}
-	if _, err := h.replyClient.SendMessageAccepted(ctx, msg.Room, "e2e-answer", opts...); err != nil && h.replyErr != nil {
-		h.replyErr <- err
-	}
-}
 
 func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	if os.Getenv("CHATBOT_LIVE_E2E") != "1" {
@@ -68,7 +50,6 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	configDir := filepath.Join("..", "..", "configs")
 
 	replyCh := make(chan testutil.IrisReplyWire, 1)
-	replyErrCh := make(chan error, 1)
 	irisStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case iris.PathReady:
@@ -86,100 +67,56 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	}))
 	defer irisStub.Close()
 
-	oldBuildBotRuntimeForApp := buildBotRuntimeForApp
-	defer func() {
-		buildBotRuntimeForApp = oldBuildBotRuntimeForApp
-	}()
-
-	buildBotRuntimeForApp = func(ctx context.Context, in *botBuildInput) (builtBotRuntime, error) {
-		irisClient, irisClientErr := buildIrisClient(ctx, in)
-		if irisClientErr != nil {
-			return builtBotRuntime{}, irisClientErr
-		}
-		return builtBotRuntime{
-			Handler:    liveHandler{replyClient: irisClient, replyErr: replyErrCh},
-			IrisClient: irisClient,
-		}, nil
-	}
-
 	t.Setenv("IRIS_BASE_URL", "")
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
 	t.Setenv("IRIS_BOT_TOKEN", "")
 
-	app, err := New(context.Background(), &config.Config{
-		ServerPort:    30001,
-		LogLevel:      slog.LevelInfo,
-		LogFormat:     "json",
-		LogDir:        t.TempDir(),
-		LogFile:       "live-e2e.log",
-		LogMaxSizeMB:  5,
-		LogMaxBackups: 5,
-		LogMaxAgeDays: 30,
-		LogCompress:   true,
-
-		ValkeyURL:          valkeyURL,
-		ValkeyDisableCache: true,
-
-		Session: config.SessionConfig{
-			TTL:                24 * time.Hour,
-			MaxCount:           50,
-			MaxPinned:          10,
-			MaxListSize:        20,
-			IndexPruneInterval: time.Hour,
-		}, ObservabilityConfig: config.ObservabilityConfig{
-			MetricsEnabled: true,
-
-			ReadyCacheTTL: time.Second,
-		}, AdminConfig: config.AdminConfig{
-			AdminEnabled:         true,
-			AdminToken:           "admin-secret",
-			AdminUserIDs:         []string{"admin-user"},
-			AdminRateLimit:       10,
-			AdminRateWindow:      time.Minute,
-			AdminAuditMaxEntries: 100,
-			AdminAuditRetention:  24 * time.Hour,
-		}, IrisConfig: config.IrisConfig{
-			IrisBaseURL:      irisStub.URL,
-			IrisWebhookToken: "webhook-secret",
-			IrisBotToken:     "bot-secret",
-			IrisTransport:    "http1",
-
-			IrisClientTimeout: 3 * time.Second,
-		}, AIConfig: config.AIConfig{
-			OpenAIAPIKey: "dummy",
-			ChatModel:    "dummy",
-
-			AITimeout:               5 * time.Second,
-			AIDialTimeout:           time.Second,
-			AIResponseHeaderTimeout: 2 * time.Second,
-			AIIdleConnTimeout:       90 * time.Second,
-			AIMaxIdleConns:          10,
-			AIMaxIdleConnsPerHost:   10,
-			AIBreakerEnabled:        false,
-		}, DatabaseConfig: config.DatabaseConfig{
-			DatabaseURL:          databaseURL,
-			DatabaseMaxOpenConns: 4,
-		}, WebhookConfig: config.WebhookConfig{
-			WebhookEnqueueTimeout: 100 * time.Millisecond,
-			WebhookDedupTimeout:   100 * time.Millisecond,
-		}, WorkerJobConfig: config.WorkerJobConfig{
-			InboxWorkers:    1,
-			InboxQueueSize:  8,
-			InboxJobTimeout: 3 * time.Second,
-		}, HTTPServerConfig: config.HTTPServerConfig{
-			HTTPReadHeaderTimeout: 5 * time.Second,
-			HTTPIdleTimeout:       30 * time.Second,
-			HTTPShutdownTimeout:   5 * time.Second,
-		}, AssetPathsConfig: config.AssetPathsConfig{
-			MessagesPath: filepath.Join(configDir, "messages.ko.yml"),
-			PromptsPath:  filepath.Join(configDir, "prompts.ko.yml"),
-			PersonasPath: filepath.Join(configDir, "personas.yml"),
-		}, GuardConfig: config.GuardConfig{
-			GuardEnabled:   false,
-			GuardCacheSize: 1000,
-			GuardCacheTTL:  time.Hour,
-		},
+	// 실제 bot runtime을 조립하므로 외부 AI 호출이 없는 명령(!변환 사용법 안내)으로 webhook→Iris reply 경로를 확인한다.
+	cfg := newBotHTTPTransportConfig(repoFilePaths{
+		messagesPath: filepath.Join(configDir, "messages.ko.yml"),
+		promptsPath:  filepath.Join(configDir, "prompts.ko.yml"),
+		personasPath: filepath.Join(configDir, "personas.yml"),
 	})
+	cfg.ServerPort = 30001
+	cfg.LogLevel = slog.LevelInfo
+	cfg.LogFormat = "json"
+	cfg.LogDir = t.TempDir()
+	cfg.LogFile = "live-e2e.log"
+	cfg.LogMaxSizeMB = 5
+	cfg.LogMaxBackups = 5
+	cfg.LogMaxAgeDays = 30
+	cfg.LogCompress = true
+	cfg.ValkeyURL = valkeyURL
+	cfg.ValkeyDisableCache = true
+	cfg.Session.TTL = 24 * time.Hour
+	cfg.Session.IndexPruneInterval = time.Hour
+	cfg.MetricsEnabled = true
+	cfg.ReadyCacheTTL = time.Second
+	cfg.ReadyTimeout = time.Second
+	cfg.AdminEnabled = true
+	cfg.AdminToken = "admin-secret"
+	cfg.AdminUserIDs = []string{"admin-user"}
+	cfg.AdminRateLimit = 10
+	cfg.AdminRateWindow = time.Minute
+	cfg.IrisBaseURL = irisStub.URL
+	cfg.IrisWebhookToken = "webhook-secret"
+	cfg.IrisBotToken = "bot-secret"
+	migratePool, liveDatabaseURL := dbtest.NewTempDBWithDSN(t, databaseURL, t.Name())
+	if err := dbmigrate.Apply(t.Context(), migratePool); err != nil {
+		t.Fatalf("dbmigrate.Apply() error = %v", err)
+	}
+	cfg.DatabaseURL = liveDatabaseURL
+	cfg.DatabaseMaxOpenConns = 4
+	cfg.DatabaseQuotaMaxOpenConns = 4
+	cfg.WebhookEnqueueTimeout = 100 * time.Millisecond
+	cfg.WebhookDedupTimeout = 100 * time.Millisecond
+	cfg.HTTPReadHeaderTimeout = 5 * time.Second
+	cfg.HTTPIdleTimeout = 30 * time.Second
+	cfg.HTTPShutdownTimeout = 5 * time.Second
+	cfg.GuardCacheSize = 1000
+	cfg.GuardCacheTTL = time.Hour
+
+	app, err := New(context.Background(), cfg)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -189,7 +126,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	server := httptest.NewServer(app.routes())
 	defer server.Close()
 
-	webhookBody := `{"text":"!질문 hello","room":"room-live","sender":"user","userId":"user-live","threadId":"101","messageId":"mid-live-1"}`
+	webhookBody := `{"text":"!변환","room":"room-live","sender":"user","userId":"user-live","threadId":"101","messageId":"mid-live-1"}`
 	reqBody := bytes.NewBufferString(webhookBody)
 	req, err := http.NewRequest(http.MethodPost, server.URL+webhook.PathWebhook, reqBody)
 	if err != nil {
@@ -209,11 +146,9 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 
 	select {
 	case reply := <-replyCh:
-		if reply.Room != "room-live" || reply.Data != "e2e-answer" {
+		if reply.Room != "room-live" || reply.Data == "" {
 			t.Fatalf("reply = %#v", reply)
 		}
-	case replyErr := <-replyErrCh:
-		t.Fatalf("Iris reply failed: %v", replyErr)
 	case <-time.After(3 * time.Second):
 		t.Fatal("timed out waiting for Iris /reply")
 	}

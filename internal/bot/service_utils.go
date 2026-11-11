@@ -15,12 +15,10 @@ func withDetachedCleanupTimeout(ctx context.Context, timeout time.Duration) (con
 }
 
 func (s *Service) sendLoggedFailureReply(ctx context.Context, meta *types.MessageContext, logKey, detail, messageKey, failureLog string) {
-	if s.logger != nil {
-		s.logger.Warn(logKey,
-			slog.String("error", detail),
-			slog.String("room", meta.RoomID),
-		)
-	}
+	s.logger.Warn(logKey,
+		slog.String("error", detail),
+		slog.String("room", meta.RoomID),
+	)
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(messageKey), types.ReplyPolicy{
 		FailureLog: failureLog,

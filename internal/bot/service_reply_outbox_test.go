@@ -67,7 +67,7 @@ type blockFailOutbox struct{}
 func (blockFailOutbox) Get(context.Context, string) (usage.DailyUsage, error) {
 	return usage.DailyUsage{}, nil
 }
-func (blockFailOutbox) PruneBefore(context.Context, time.Time, int) (int64, error) { return 0, nil }
+
 func (blockFailOutbox) LoadReply(context.Context, string) (usage.StagedReply, bool, error) {
 	return usage.StagedReply{}, false, nil
 }

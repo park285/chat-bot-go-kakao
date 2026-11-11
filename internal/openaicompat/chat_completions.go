@@ -22,17 +22,7 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *ai.Completion
 
 	resolvedModel := c.resolvedModel(req)
 
-	breaker := c.currentBreaker()
-	if breaker == nil {
-		output, err := c.runChatCompletionStream(ctx, req, &params, resolvedModel)
-		if err != nil {
-			return ai.CompletionResult{}, fmt.Errorf("stream chat completion: %w", err)
-		}
-
-		return output, nil
-	}
-
-	output, err := breaker.execute(ctx, func() (ai.CompletionResult, error) {
+	output, err := c.breaker.execute(ctx, func() (ai.CompletionResult, error) {
 		return c.runChatCompletionStream(ctx, req, &params, resolvedModel)
 	})
 	if err != nil {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,8 +16,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
-
-const MaxPruneBatch = 1000
 
 var (
 	ErrSessionDeletionInProgress = errors.New("managed session deletion is in progress")
@@ -102,9 +99,6 @@ type database interface {
 type Repository struct {
 	db  database
 	now func() time.Time
-
-	pruneMu     sync.Mutex
-	pruneCursor int
 }
 
 func NewRepository(db *pgxpool.Pool) *Repository {

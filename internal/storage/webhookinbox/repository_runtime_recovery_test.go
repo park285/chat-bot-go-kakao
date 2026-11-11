@@ -11,7 +11,7 @@ import (
 func TestRuntimeRedactsCrashedClaimPastQueueAge(t *testing.T) {
 	t.Parallel()
 
-	repo, db := newTestRepository(t)
+	repo, db := newTestRepositoryWithPolicy(t, InboxPolicy{Lease: time.Second, TerminalRetention: testInboxPolicy.TerminalRetention})
 	message := &webhook.Message{
 		Msg:  "recover after crash",
 		Room: testInboxRoom,
@@ -47,7 +47,6 @@ func TestRuntimeRedactsCrashedClaimPastQueueAge(t *testing.T) {
 	config.MaxQueueAge = 100 * time.Millisecond
 	config.JobTimeout = 100 * time.Millisecond
 	config.CleanupTimeout = 50 * time.Millisecond
-	config.ProcessingLease = time.Second
 
 	runtime, runtimeErr := NewRuntime(t.Context(), repo, handler, config)
 	if runtimeErr != nil {

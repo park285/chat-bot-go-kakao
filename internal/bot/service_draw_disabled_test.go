@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ func TestServiceDisabledDrawHasNoExecutorOrAdmission(t *testing.T) {
 	opts.DrawCleanupTimeout = 0
 
 	svc, err := NewService(&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier,
-		allowGuard{}, testMessages(t), testPrompts(t), nil, &opts, nil)
+		allowGuard{}, testMessages(t), testPrompts(t), nil, &opts, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -66,6 +66,7 @@ chat_summary:
 
 	recorder := &summaryRequestRecorder{}
 	controller := Controller{Deps: Deps{
+		Logger:     slog.New(slog.DiscardHandler),
 		Generator:  recorder,
 		Guard:      &summaryTestGuard{},
 		Prompts:    store,
@@ -148,6 +149,7 @@ func TestGenerateChatSummaryDoesNotCallModelWhenGuardUnavailable(t *testing.T) {
 
 	recorder := &summaryRequestRecorder{}
 	controller := Controller{Deps: Deps{
+		Logger:    slog.New(slog.DiscardHandler),
 		Generator: recorder,
 		Guard:     &summaryTestGuard{unavailable: true},
 	}}
@@ -171,6 +173,7 @@ chat_summary:
 
 	recorder := &summaryRequestRecorder{result: protected}
 	controller := Controller{Deps: Deps{
+		Logger:    slog.New(slog.DiscardHandler),
 		Generator: recorder, Guard: &summaryTestGuard{}, Prompts: store, Metrics: noopSummaryMetrics{},
 		JobTimeout: time.Minute,
 	}}

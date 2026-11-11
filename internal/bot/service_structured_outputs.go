@@ -166,10 +166,6 @@ func logStructuredOutputFallback(
 		logAnswerPipelineStage(ctx, meta, commandKind, structuredOutputFallbackEvent, attrs)
 	}
 
-	if logger == nil {
-		return
-	}
-
 	logAttrs := append([]slog.Attr{
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", privacylog.Ref(meta.UserID)),

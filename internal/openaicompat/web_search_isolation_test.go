@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -341,7 +342,8 @@ func TestSupportsNativeWebSearchOnlyForResponsesProvider(t *testing.T) {
 	}
 }
 
-// RequireWebSearch 사후조건 실패는 요청 단위 결과라서 breaker는 지금처럼 공급자 호출 성공으로 집계해야 한다.
+// RequireWebSearch 사후조건 실패는 공급자 장애가 아닌 모델 행동이라 breaker는 공급자 호출 성공으로 집계하고,
+// analytics는 Claude·Vertex와 같이 요청 실패로 기록해야 한다.
 func TestRequiredWebSearchWithoutCompletedCallFailsAndKeepsBreakerSuccess(t *testing.T) {
 	t.Parallel()
 
@@ -364,8 +366,9 @@ func TestRequiredWebSearchWithoutCompletedCallFailsAndKeepsBreakerSuccess(t *tes
 
 	defer server.Close()
 
+	recorder := &observationRecorder{}
 	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{
-		Timeout: time.Second, BreakerEnabled: true, BreakerFailureCount: 2, BreakerOpenTimeout: time.Minute,
+		Recorder: recorder, Timeout: time.Second, BreakerEnabled: true, BreakerFailureCount: 2, BreakerOpenTimeout: time.Minute,
 	})
 
 	req := &ai.CompletionRequest{
@@ -385,4 +388,22 @@ func TestRequiredWebSearchWithoutCompletedCallFailsAndKeepsBreakerSuccess(t *tes
 	if got := hits.Load(); got != 4 {
 		t.Fatalf("provider hits = %d, want 4 (missing search must reset breaker failures)", got)
 	}
+
+	if len(recorder.observations) != 4 {
+		t.Fatalf("observations = %d, want 4", len(recorder.observations))
+	}
+
+	for attempt, observation := range recorder.observations {
+		if observation.Operation != "grounding" || observation.Outcome != "failed" {
+			t.Fatalf("attempt %d observation operation/outcome = %q/%q, want grounding/failed", attempt+1, observation.Operation, observation.Outcome)
+		}
+	}
+}
+
+type observationRecorder struct {
+	observations []analytics.Observation
+}
+
+func (recorder *observationRecorder) Record(_ context.Context, observation analytics.Observation) {
+	recorder.observations = append(recorder.observations, observation)
 }

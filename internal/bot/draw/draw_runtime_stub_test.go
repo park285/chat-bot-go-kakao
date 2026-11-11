@@ -14,8 +14,15 @@ type drawRuntimeStub struct {
 
 var _ Runtime = drawRuntimeStub{}
 
-func (r drawRuntimeStub) DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
+func (r drawRuntimeStub) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	return r.h.downloadImage(ctx, imageURL)
+}
+
+func (r drawRuntimeStub) ReportProcessingUnknown(context.Context) {
+	r.h.mu.Lock()
+
+	r.h.processingUnknown++
+	r.h.mu.Unlock()
 }
 
 func (r drawRuntimeStub) ReserveQuota(ctx context.Context, userID string) (QuotaReservation, *QuotaExceeded, bool, error) {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
@@ -15,18 +16,15 @@ import (
 )
 
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
-	runtime, err := BuildRuntimeBootstrap(ctx, cfg)
+	runtime, err := runtimekit.BuildRuntimeBootstrap(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("build runtime bootstrap: %w", err)
+		// 접두어 두 번은 지운 app wrapper가 붙이던 것까지 포함한 기존 기동 오류 문구다.
+		return nil, fmt.Errorf("build runtime bootstrap: build runtime bootstrap: %w", err)
 	}
 
-	logger, metrics, valkeyClient := runtime.Logger, runtime.Metrics, runtime.ValkeyClient
+	app := newBootstrappedApp(cfg, runtime)
+	logger, metrics, valkeyClient := app.logger, app.metrics, app.valkeyClient
 
-	app := &App{
-		cfg: cfg, logger: logger, logCloser: runtime.LogCloser, metrics: metrics,
-		valkeyClient: valkeyClient, writerGuard: runtime.WriterGuard,
-		readyCache: runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL),
-	}
 	fail := func(step string, err error) error {
 		return errors.Join(fmt.Errorf("%s: %w", step, err), app.Close(context.WithoutCancel(ctx)))
 	}
@@ -40,7 +38,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	app.metadataPool = bundle.metadataPool
 	app.quotaPool = bundle.quotaPool
 
-	botRuntime, err := buildBotRuntimeForApp(ctx, bundle.toBotBuildInput(cfg, logger, metrics, valkeyClient))
+	botRuntime, err := buildBotRuntime(ctx, bundle.toBotBuildInput(app))
 
 	app.botCloser = botRuntime.Service
 
@@ -83,6 +81,18 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	startAppBackgroundLoops(ctx, app, bundle, checker)
 
 	return app, nil
+}
+
+// newBootstrappedApp은 bootstrap 자원을 소유하는 App을 만든다. 관리 표면(HTTP admin·/ready/runtime·pprof·채팅 명령)은
+// 여기서 한 번 만든 Authorizer의 한도와 감사 로그를 함께 쓴다.
+func newBootstrappedApp(cfg *config.Config, runtime *runtimekit.RuntimeBootstrap) *App {
+	return &App{
+		cfg: cfg, logger: runtime.Logger, logCloser: runtime.LogCloser, metrics: runtime.Metrics,
+		valkeyClient: runtime.ValkeyClient, writerGuard: runtime.WriterGuard,
+		readyCache:      runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL),
+		adminAuthorizer: newAdminAuthorizer(cfg),
+		adminAudit:      audit.NewValkeyAuditLog(runtime.ValkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention),
+	}
 }
 
 func bindAppMetrics(metrics *observability.Metrics, registry *workercontract.Registry, inbox *webhookinbox.Runtime, bundle botInitBundle) {

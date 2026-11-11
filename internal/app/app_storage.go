@@ -13,6 +13,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 )
 
 // webhook handler 예산(운영 worker profile 35s)보다 짧게 잡아 지연된 statement가 예산 소진 전에 실패하게 한다.
@@ -61,20 +62,12 @@ func openQuotaPool(ctx context.Context, databaseURL string, cfg *config.Config, 
 }
 
 func openVerifiedMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo, error) {
-	pool, repo, err := openSessionMetadataRepo(ctx, databaseURL, cfg, logger)
+	pool, repo, err := openMetadataRepo(ctx, databaseURL, cfg, logger)
 	if err != nil {
 		return nil, nil, fmt.Errorf("open session metadata repo: %w", err)
 	}
 
-	if repo == nil {
-		if pool != nil {
-			pool.Close()
-		}
-
-		return nil, nil, errors.New("session metadata repo must not be nil")
-	}
-
-	if verifyErr := verifyRequiredSchema(ctx, pool); verifyErr != nil {
+	if verifyErr := dbmigrate.VerifyRequiredSchema(ctx, pool); verifyErr != nil {
 		pool.Close()
 
 		return nil, nil, fmt.Errorf("verify database schema: %w", verifyErr)

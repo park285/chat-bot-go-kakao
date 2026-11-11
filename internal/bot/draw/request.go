@@ -171,9 +171,7 @@ func (s Controller) buildDrawPromptWithSessionContext(ctx context.Context, meta 
 
 	sess, err := s.Deps.Sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
 	if err != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("draw_session_context_load_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
-		}
+		s.Deps.Logger.Warn("draw_session_context_load_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 
 		return promptText
 	}
@@ -206,9 +204,7 @@ func (s Controller) renderDrawSessionContext(sess session.Session) string {
 		}
 
 		if err := checkDrawGuard(s.Deps.Guard, content, promptguard.SourceSessionContext, promptguard.EnforcementPersistent); err != nil {
-			if s.Deps.Logger != nil {
-				s.Deps.Logger.Warn("draw_session_context_blocked", slog.String("role", role), slog.Any("error", err))
-			}
+			s.Deps.Logger.Warn("draw_session_context_blocked", slog.String("role", role), slog.Any("error", err))
 
 			continue
 		}
@@ -237,9 +233,7 @@ func truncateDrawContextText(text string, maxRunes int) string {
 func (s Controller) loadDrawSystemInstruction() string {
 	text, err := s.Deps.Prompts.Static("image_generation.system")
 	if err != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("draw_system_instruction_load_failed", slog.Any("error", err))
-		}
+		s.Deps.Logger.Warn("draw_system_instruction_load_failed", slog.Any("error", err))
 
 		return ""
 	}

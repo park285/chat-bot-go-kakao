@@ -30,7 +30,7 @@ func NewIrisMessageHandler(service *Service) webhookinbox.Dispatcher {
 }
 
 func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webhook.Message) {
-	if a == nil || a.service == nil || msg == nil {
+	if msg == nil {
 		return
 	}
 
@@ -75,12 +75,7 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 }
 
 func (a *irisMessageHandlerAdapter) observeMissingIdentity(roomID, route string) {
-	core := a.service.serviceCoreDeps
-	if core == nil || core.logger == nil {
-		return
-	}
-
-	core.logger.Warn(
+	a.service.logger.Warn(
 		"iris_message_identity_missing",
 		slog.String("room", roomID),
 		slog.Bool("route_present", route != ""),
@@ -88,20 +83,13 @@ func (a *irisMessageHandlerAdapter) observeMissingIdentity(roomID, route string)
 }
 
 func (a *irisMessageHandlerAdapter) observeRejectedRoute(route string) {
-	core := a.service.serviceCoreDeps
-	if core == nil {
-		return
-	}
+	a.service.logger.Warn(
+		"iris_webhook_route_rejected",
+		slog.String("reason", "unknown_route"),
+		slog.Bool("route_present", route != ""),
+	)
 
-	if core.logger != nil {
-		core.logger.Warn(
-			"iris_webhook_route_rejected",
-			slog.String("reason", "unknown_route"),
-			slog.Bool("route_present", route != ""),
-		)
-	}
-
-	core.metrics.ObserveIrisWebhookRouteRejected()
+	a.service.metrics.ObserveIrisWebhookRouteRejected()
 }
 
 func canonicalMessageIDFromIrisContext(ctx context.Context) string {

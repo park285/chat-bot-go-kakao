@@ -2,6 +2,7 @@ package chatstats
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -60,6 +61,7 @@ func TestRunChatSummaryRebasesRegressedSourceCursorAfterFinalReply(t *testing.T)
 
 	analytics := &regressedSummaryAnalytics{t: t}
 	controller := Controller{Deps: Deps{
+		Logger:     slog.New(slog.DiscardHandler),
 		Analytics:  analytics,
 		Cursors:    cursors,
 		Generator:  &summaryRequestRecorder{},

@@ -60,7 +60,7 @@ func TestInputTokenPreflightHTTPFailuresKeepPolicyAndExposeBoundedReasons(t *tes
 			client := openaicompattest.NewClient(t, server.URL+"/v1", "test-key", "test-model", "low", &openaicompat.ClientOptions{Timeout: time.Second})
 			_, err := client.CountInputTokens(t.Context(), &ai.CompletionRequest{})
 			metrics := &preflightMetrics{}
-			engine := GenerationEngine{Deps: Deps{Metrics: metrics}}
+			engine := GenerationEngine{Deps: Deps{Logger: testLogger(), Metrics: metrics}}
 			engine.observeInputTokenPreflight(err)
 
 			if metrics.calls != 1 || metrics.outcome != tc.outcome || metrics.reason != tc.reason {

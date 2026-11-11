@@ -62,7 +62,7 @@ func closeManagedTaskQueue(pool managedTaskQueue, name string, logger *slog.Logg
 		return
 	}
 
-	if err := pool.CloseContext(context.Background()); err != nil && logger != nil {
+	if err := pool.CloseContext(context.Background()); err != nil {
 		logger.Warn("worker_pool_close_failed", slog.String("pool", name), slog.Any("error", err))
 	}
 }

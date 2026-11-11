@@ -131,3 +131,54 @@ func TestValidateBotGeminiRequiresKeyModelAndKnownThinkingLevel(t *testing.T) {
 		t.Fatalf("ValidateBot() error = %v", err)
 	}
 }
+
+func TestValidateBotRejectsChatModelFromAnotherProviderFamily(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name        string
+		provider    ChatProvider
+		chatModel   string
+		visionModel string
+		want        string
+	}{
+		{name: "openai default", provider: ChatProviderOpenAI, chatModel: DefaultChatModel},
+		{name: "deepseek vision", provider: ChatProviderDeepSeek, chatModel: "deepseek-v4-flash-vision-exp", visionModel: "deepseek-v4-flash-vision-exp"},
+		{name: "anthropic claude", provider: ChatProviderAnthropic, chatModel: "claude-opus-5-5", visionModel: "claude-sonnet-5-5"},
+		{name: "vertex argon", provider: ChatProviderVertex, chatModel: DefaultVertexChatModel},
+		{name: "gemini argon", provider: ChatProviderGemini, chatModel: DefaultVertexChatModel},
+		{name: "openai claude chat", provider: ChatProviderOpenAI, chatModel: "claude-opus-5-5", want: "CHAT_MODEL must not be a claude-* model when CHAT_PROVIDER=openai"},
+		{name: "deepseek claude chat", provider: ChatProviderDeepSeek, chatModel: " Claude-Opus-5-5 ", want: "CHAT_MODEL must not be a claude-* model when CHAT_PROVIDER=deepseek"},
+		{name: "deepseek claude vision", provider: ChatProviderDeepSeek, chatModel: "deepseek-v4-pro", visionModel: "claude-sonnet-5-5", want: "IMAGE_VISION_MODEL must not be a claude-* model when CHAT_PROVIDER=deepseek"},
+		{name: "anthropic gpt chat", provider: ChatProviderAnthropic, chatModel: DefaultChatModel, want: "CHAT_MODEL must be a claude-* model when CHAT_PROVIDER=anthropic"},
+		{name: "anthropic gemini vision", provider: ChatProviderAnthropic, chatModel: "claude-opus-5-5", visionModel: "gemini-4-argon", want: "IMAGE_VISION_MODEL must be a claude-* model when CHAT_PROVIDER=anthropic"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := newValidSplitBotConfig()
+
+			cfg.ChatProvider = test.provider
+			cfg.ChatModel = test.chatModel
+			cfg.ImageVisionModel = test.visionModel
+			cfg.DeepSeekAPIKey = testProviderAPIKey
+			cfg.AnthropicAPIKey = testProviderAPIKey
+			cfg.GeminiAPIKey = testProviderAPIKey
+			cfg.VertexProject = "test-project"
+			cfg.VertexLocation = "global"
+			cfg.WebSearchMode = WebSearchModeDisabled
+
+			err := cfg.ValidateBot()
+
+			if test.want == "" {
+				if err != nil {
+					t.Fatalf("ValidateBot() error = %v, want provider/model pair accepted", err)
+				}
+
+				return
+			}
+
+			assertErrorContainsAll(t, err, test.want)
+		})
+	}
+}

@@ -3,6 +3,7 @@ package chatstats
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
@@ -17,6 +18,7 @@ func TestLoadChatStatsNicknameHistoryUsesProfileHistory(t *testing.T) {
 		{OldNickname: "그전", NewNickname: "안영", Timestamp: 1},
 	}
 	ctrl := Controller{Deps: Deps{
+		Logger:         slog.New(slog.DiscardHandler),
 		ProfileHistory: &stubProfileHistoryLookup{history: profileHistory},
 	}}
 
@@ -36,6 +38,7 @@ func TestLoadChatStatsNicknameHistoryReturnsEmptyOnProfileHistoryError(t *testin
 	t.Parallel()
 
 	ctrl := Controller{Deps: Deps{
+		Logger:         slog.New(slog.DiscardHandler),
 		ProfileHistory: &stubProfileHistoryLookup{err: errors.New("iris unavailable")},
 	}}
 
@@ -61,7 +64,7 @@ func TestCB03aChatStatsNicknameHistoryUsesBoundedLimit_7f98ddd6(t *testing.T) {
 	t.Parallel()
 
 	lookup := &stubProfileHistoryLookup{}
-	ctrl := Controller{Deps: Deps{ProfileHistory: lookup}}
+	ctrl := Controller{Deps: Deps{Logger: slog.New(slog.DiscardHandler), ProfileHistory: lookup}}
 
 	ctrl.loadChatStatsNicknameHistory(t.Context(), &types.MessageContext{RoomID: "room-1"}, "user-1")
 

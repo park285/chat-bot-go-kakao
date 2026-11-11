@@ -2,6 +2,7 @@ package chatstats
 
 import (
 	"context"
+	"log/slog"
 	"path/filepath"
 	"testing"
 	"time"
@@ -45,7 +46,7 @@ func TestIncrementalSummaryKeepsFirstFullPageAndContinuesWithoutGaps(t *testing.
 	require.NoError(t, cursors.Store(t.Context(), scope, 10))
 
 	analytics := &incrementalSummaryAnalytics{}
-	controller := Controller{Deps: Deps{Analytics: analytics, Cursors: cursors}}
+	controller := Controller{Deps: Deps{Logger: slog.New(slog.DiscardHandler), Analytics: analytics, Cursors: cursors}}
 
 	first, rebase, err := controller.loadChatSummaryMessages(t.Context(), meta, 1, scope)
 	require.NoError(t, err)
@@ -108,6 +109,7 @@ bot:
 	} {
 		meta := &types.MessageContext{RoomID: "1", UserID: "7"}
 		controller := Controller{Deps: Deps{
+			Logger:    slog.New(slog.DiscardHandler),
 			Analytics: &fixedSummaryAnalytics{messages: messages},
 			Cursors:   newFakeCursorStore(),
 			Messages:  test.messages,

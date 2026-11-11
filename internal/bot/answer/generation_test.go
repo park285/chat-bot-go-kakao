@@ -167,7 +167,7 @@ func TestEnsureGenerationRequestBudget(t *testing.T) {
 			t.Parallel()
 
 			ctrl := Controller{
-				Deps: Deps{ImageVisionMinBudget: tt.minBudget},
+				Deps: Deps{Logger: testLogger(), ImageVisionMinBudget: tt.minBudget},
 			}
 
 			ctx := t.Context()

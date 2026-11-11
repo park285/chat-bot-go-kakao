@@ -2,14 +2,6 @@ package bot
 
 import "strings"
 
-func skillDeveloperPrompt(service *Service) string {
-	if service == nil {
-		return ""
-	}
-
-	return service.skillDeveloper
-}
-
 func snapshotSkillDeveloperPrompt(catalog skillPromptCatalog) string {
 	if catalog == nil {
 		return ""

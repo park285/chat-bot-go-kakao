@@ -49,7 +49,7 @@ bot:
 		testPrompts(t),
 		metrics,
 		opts,
-		nil,
+		slog.New(slog.DiscardHandler),
 	)
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)

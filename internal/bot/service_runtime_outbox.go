@@ -74,14 +74,12 @@ func (r serviceRuntime) reportThreadBindingPermanentFailure(meta *types.MessageC
 
 	r.metrics.ObserveSessionThreadBindingFailure(sqlState)
 
-	if r.logger != nil {
-		r.logger.Warn("question_thread_binding_permanent_failure",
-			slog.Any("error", err),
-			slog.String("room", meta.RoomID),
-			slog.String("user_id", privacylog.Ref(meta.UserID)),
-			slog.String("sqlstate", sqlState),
-		)
-	}
+	r.logger.Warn("question_thread_binding_permanent_failure",
+		slog.Any("error", err),
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
+		slog.String("sqlstate", sqlState),
+	)
 }
 
 func (r serviceRuntime) ReportQuestionDeliveryConflict(ctx context.Context, meta *types.MessageContext) {

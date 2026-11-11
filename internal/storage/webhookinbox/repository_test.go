@@ -158,7 +158,7 @@ func TestRepositoryRetryDeadAndLeaseRecovery(t *testing.T) {
 		t.Fatalf("age processing claim: %v", execErr)
 	}
 
-	recovery, err := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Minute), 3, 1000)
+	recovery, err := repo.RecoverExpiredClaims(t.Context(), time.Now(), 3, 1000)
 	if err != nil || recovery != (RecoveryResult{Retried: 1}) {
 		t.Fatalf("RecoverExpiredClaims() = %#v, %v, want one retry, nil", recovery, err)
 	}
@@ -246,11 +246,6 @@ func TestRepositoryBacklogAndStaleTransitions(t *testing.T) {
 		t.Fatalf("age inbox row: %v", err)
 	}
 
-	snapshot, err := repo.ReadActiveBacklogSnapshot(t.Context())
-	if err != nil || snapshot.Pending != 1 || snapshot.Processing != 0 || snapshot.OldestAge < time.Minute {
-		t.Fatalf("ReadActiveBacklogSnapshot() = %#v, %v", snapshot, err)
-	}
-
 	marked, err := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Minute), 1000)
 	if err != nil || marked != (RecoveryResult{Stale: 1}) {
 		t.Fatalf("MarkStaleBefore() = %+v, %v, want one stale row", marked, err)
@@ -289,7 +284,7 @@ func TestRepositoryRecoveryIsBoundedSkipsLocksAndConverges(t *testing.T) {
 		t.Fatalf("lock oldest recovery row: %v", lockErr)
 	}
 
-	recovery, err := repo.RecoverExpiredClaims(t.Context(), now.Add(-time.Minute), 3, 2)
+	recovery, err := repo.RecoverExpiredClaims(t.Context(), now, 3, 2)
 	if err != nil || recovery != (RecoveryResult{Retried: 2}) {
 		t.Fatalf("locked RecoverExpiredClaims() = %#v, %v, want two unlocked rows", recovery, err)
 	}
@@ -298,12 +293,12 @@ func TestRepositoryRecoveryIsBoundedSkipsLocksAndConverges(t *testing.T) {
 		t.Fatalf("commit recovery lock: %v", commitErr)
 	}
 
-	recovery, err = repo.RecoverExpiredClaims(t.Context(), now.Add(-time.Minute), 3, 2)
+	recovery, err = repo.RecoverExpiredClaims(t.Context(), now, 3, 2)
 	if err != nil || recovery != (RecoveryResult{Retried: 1}) {
 		t.Fatalf("second RecoverExpiredClaims() = %#v, %v, want locked remainder", recovery, err)
 	}
 
-	recovery, err = repo.RecoverExpiredClaims(t.Context(), now.Add(-time.Minute), 3, 2)
+	recovery, err = repo.RecoverExpiredClaims(t.Context(), now, 3, 2)
 	if err != nil || recovery != (RecoveryResult{}) {
 		t.Fatalf("converged RecoverExpiredClaims() = %#v, %v, want empty", recovery, err)
 	}

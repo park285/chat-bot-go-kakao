@@ -10,7 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -58,14 +57,7 @@ func (e GenerationEngine) generateAsk(
 		return ai.CompletionResult{}, fmt.Errorf("prepare ask request: %w", err)
 	}
 
-	requestProtection, err := prompt.NewGenerationProtection(req.Messages)
-	if err != nil {
-		return ai.CompletionResult{}, fmt.Errorf("protect prepared ask request: %w", err)
-	}
-
-	answer, err := e.Complete(ctx, meta, parse.CommandAsk, &req, requestProtection, CompletionSteps{
-		ValidateLateOutput: true, CorrectPromiseOnly: true, FillInputTokens: true,
-	})
+	answer, err := e.Complete(ctx, meta, parse.CommandAsk, &req, CompletionSteps{CorrectPromiseOnly: true, FillInputTokens: true})
 	if err != nil {
 		return answer, fmt.Errorf("complete ask request: %w", err)
 	}
@@ -182,9 +174,7 @@ func (e GenerationEngine) handleComposeError(ctx context.Context, meta *types.Me
 
 	e.Deps.Metrics.ObserveBotTemplateFailure()
 
-	if e.Deps.Logger != nil {
-		e.Deps.Logger.Error("prompt_build_failed", slog.Any("error", err))
-	}
+	e.Deps.Logger.Error("prompt_build_failed", slog.Any("error", err))
 
 	e.Deps.Runtime.SendReplyWithPolicy(ctx, meta, e.Deps.Messages.Get("bot.errors.template_failed"), types.ReplyPolicy{FailureLog: "send_template_failure_message_failed"})
 }

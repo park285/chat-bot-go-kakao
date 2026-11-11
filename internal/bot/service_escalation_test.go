@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -310,7 +311,7 @@ func TestEscalationControllerCountsFailOpenPerStage(t *testing.T) {
 	t.Parallel()
 
 	metrics := &failOpenStubMetrics{}
-	ctl := newEscalationController(failingTracker{}, metrics, nil)
+	ctl := newEscalationController(failingTracker{}, metrics, slog.New(slog.DiscardHandler))
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	if ctl.rejectIfMuted(t.Context(), meta) {

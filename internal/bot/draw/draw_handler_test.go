@@ -43,6 +43,7 @@ type drawHandlerHarness struct {
 	quotaExemptUsers  map[string]bool
 	ignored           int
 	alreadyProcessing int
+	processingUnknown int
 
 	downloadImage        func(context.Context, string) (*types.ImageDownloadResult, error)
 	reserveQuota         func(context.Context, string) (QuotaReservation, *QuotaExceeded, bool, error)
@@ -72,6 +73,7 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 		heldLocks:     map[string]bool{},
 		blockedScopes: map[types.LockScope]bool{},
 		drawStates:    fixedDrawStateRepository{},
+		logger:        slog.New(slog.DiscardHandler),
 		downloadImage: func(context.Context, string) (*types.ImageDownloadResult, error) {
 			return &types.ImageDownloadResult{Data: []byte("downloaded-image"), MIMEType: "image/jpeg"}, nil
 		},

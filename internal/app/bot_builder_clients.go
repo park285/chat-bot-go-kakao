@@ -116,12 +116,8 @@ func buildStockCardGenerator(cfg *config.Config) (*stock.CardGenerator, error) {
 	return generator, nil
 }
 
-type vertexGeneratorFactory func(context.Context, vertexai.Config) (chatGenerator, error)
-
 func buildChatGenerator(ctx context.Context, in *botBuildInput, openAIClient *openaicompat.Client) (chatGenerator, error) {
-	generator, err := buildChatGeneratorWithVertexFactory(ctx, in, openAIClient, func(ctx context.Context, cfg vertexai.Config) (chatGenerator, error) {
-		return vertexai.NewClient(ctx, cfg)
-	})
+	generator, err := selectChatGenerator(ctx, in, openAIClient)
 	if err != nil {
 		return nil, fmt.Errorf("select chat generator: %w", err)
 	}
@@ -129,12 +125,7 @@ func buildChatGenerator(ctx context.Context, in *botBuildInput, openAIClient *op
 	return generator, nil
 }
 
-func buildChatGeneratorWithVertexFactory(
-	ctx context.Context,
-	in *botBuildInput,
-	openAIClient *openaicompat.Client,
-	vertexFactory vertexGeneratorFactory,
-) (chatGenerator, error) {
+func selectChatGenerator(ctx context.Context, in *botBuildInput, openAIClient *openaicompat.Client) (chatGenerator, error) {
 	provider := in.Cfg.ChatProvider
 
 	switch provider {
@@ -158,11 +149,7 @@ func buildChatGeneratorWithVertexFactory(
 
 		return client, nil
 	case config.ChatProviderVertex:
-		if vertexFactory == nil {
-			return nil, errors.New("vertex ai client factory is required")
-		}
-
-		generator, err := vertexFactory(ctx, vertexai.Config{
+		generator, err := vertexai.NewClient(ctx, vertexai.Config{
 			Project:       in.Cfg.VertexProject,
 			Location:      in.Cfg.VertexLocation,
 			Model:         in.Cfg.ChatModel,

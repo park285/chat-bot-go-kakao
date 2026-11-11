@@ -5,19 +5,12 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
-func ReadyStatusText(problems []string) string {
-	if len(problems) > 0 {
-		return "degraded"
-	}
-
-	return "ready"
-}
-
-func BuildStatusResponse(cfg *config.Config, metrics *observability.Metrics, deps DependencyStatus, problems []string) StatusResponse {
+func BuildStatusResponse(cfg *config.Config, metrics *observability.Metrics, deps runtimekit.DependencyStatus, problems []string) StatusResponse {
 	return StatusResponse{
-		Status:       ReadyStatusText(problems),
+		Status:       runtimekit.ReadyStatusText(problems),
 		Dependencies: deps,
 		Runtime:      BuildRuntimeSummary(cfg, metrics),
 	}

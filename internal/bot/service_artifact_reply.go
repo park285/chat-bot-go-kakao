@@ -5,8 +5,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/park285/shared-go/v2/pkg/reflectutil"
-
 	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -28,7 +26,7 @@ func sendStagedArtifactConfirmed(
 
 	hasCompanion := strings.TrimSpace(staged.ReplyText) != ""
 
-	if hasCompanion && (companion.ClientRequestID == "" || reflectutil.IsNil(s.markdownReplier)) {
+	if hasCompanion && companion.ClientRequestID == "" {
 		s.metrics.ObserveBotReplyFailure()
 
 		return botanswer.DeliveryUnknown, false

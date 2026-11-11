@@ -61,12 +61,15 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRun
 		return result, fmt.Errorf("build bot core: %w", err)
 	}
 
-	return builtBotRuntime{
-		Analytics:  in.Analytics,
-		Handler:    bot.NewKakaoFeedEventHandler(in.Logger, in.Metrics, bot.NewIrisMessageHandler(service)),
-		Service:    service,
-		IrisClient: clients.IrisClient,
-	}, nil
+	// 오류여도 Service를 돌려줘야 호출자가 이미 시작한 worker를 닫는다.
+	result = builtBotRuntime{Analytics: in.Analytics, Service: service, IrisClient: clients.IrisClient}
+
+	result.Handler, err = bot.NewKakaoFeedEventHandler(in.Logger, in.Metrics, bot.NewIrisMessageHandler(service))
+	if err != nil {
+		return result, fmt.Errorf("build kakao feed event handler: %w", err)
+	}
+
+	return result, nil
 }
 
 func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {

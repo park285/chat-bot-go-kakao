@@ -3,6 +3,7 @@ package draw
 import (
 	"bytes"
 	"errors"
+	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
@@ -127,7 +128,7 @@ func TestReusableDrawStateScopesRequireImageContinuity(t *testing.T) {
 func TestBuildDrawGenerationRequestRootPromptDoesNotReuseStoredImage(t *testing.T) {
 	store := newTestDrawStateStore(t)
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
-	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: store}}
+	ctrl := Controller{Deps: Deps{Logger: slog.New(slog.DiscardHandler), Runtime: &drawTestRuntime{}, DrawStates: store}}
 
 	if err := store.Store(t.Context(), &ImageState{
 		Prompt: stateTestOldPrompt,
@@ -150,7 +151,7 @@ func TestBuildDrawGenerationRequestRootPromptDoesNotReuseStoredImage(t *testing.
 func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 	store := newTestDrawStateStore(t)
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
-	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: store, Prompts: testDrawPrompts(t)}}
+	ctrl := Controller{Deps: Deps{Logger: slog.New(slog.DiscardHandler), Runtime: &drawTestRuntime{}, DrawStates: store, Prompts: testDrawPrompts(t)}}
 
 	request, err := ctrl.buildDrawGenerationRequest(t.Context(), meta, "draw a new city", "system")
 	if err != nil {
@@ -233,7 +234,7 @@ func TestBuildDrawPromptWithSessionContext(t *testing.T) {
 			{Role: "user", Content: ""},
 		},
 	}}
-	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, Sessions: sessions, Guard: guard}}
+	ctrl := Controller{Deps: Deps{Logger: slog.New(slog.DiscardHandler), Runtime: &drawTestRuntime{}, Sessions: sessions, Guard: guard}}
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ActiveSessionID: "active-session"}
 
 	got := ctrl.buildDrawPromptWithSessionContext(t.Context(), meta, "draw them again")

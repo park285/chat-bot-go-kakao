@@ -243,15 +243,13 @@ func (c Controller) HandleUnavailableReferencedImageCommand(
 		threadScope = meta.ThreadScope
 	}
 
-	if c.Deps.Logger != nil {
-		c.Deps.Logger.Info("referenced_image_unavailable",
-			slog.String("room", roomID),
-			slog.String("user_id", privacylog.Ref(userID)),
-			slog.String("type", strings.TrimSpace(msgType)),
-			slog.Int("thread_scope", threadScope),
-			slog.Bool("attachment_present", attachmentPresent),
-		)
-	}
+	c.Deps.Logger.Info("referenced_image_unavailable",
+		slog.String("room", roomID),
+		slog.String("user_id", privacylog.Ref(userID)),
+		slog.String("type", strings.TrimSpace(msgType)),
+		slog.Int("thread_scope", threadScope),
+		slog.Bool("attachment_present", attachmentPresent),
+	)
 
 	if userID == "" {
 		c.Deps.Runtime.ObserveIgnoredCommand()
@@ -304,7 +302,7 @@ func (c Controller) prepareAnswerImages(ctx context.Context, meta *types.Message
 	userID := strings.TrimSpace(meta.UserID)
 
 	// Debug가 꺼져 있으면 privacylog.Ref의 해시 계산까지 건너뛴다.
-	if c.Deps.Logger != nil && c.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
+	if c.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
 		c.Deps.Logger.Debug("image_download_attempt",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", privacylog.Ref(userID)),
@@ -322,7 +320,7 @@ func (c Controller) prepareAnswerImages(ctx context.Context, meta *types.Message
 		return AnswerImagesPreparation{ReplyText: c.Deps.Messages.Get("bot.image.download_failed")}
 	}
 
-	if c.Deps.Logger != nil && c.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
+	if c.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
 		c.Deps.Logger.Debug("image_download_success",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", privacylog.Ref(userID)),
@@ -335,12 +333,10 @@ func (c Controller) prepareAnswerImages(ctx context.Context, meta *types.Message
 }
 
 func (c Controller) visionUnavailableReply(meta *types.MessageContext) string {
-	if c.Deps.Logger != nil {
-		c.Deps.Logger.Info("image_question_vision_unsupported",
-			slog.String("room", meta.RoomID),
-			slog.String("user_id", privacylog.Ref(strings.TrimSpace(meta.UserID))),
-		)
-	}
+	c.Deps.Logger.Info("image_question_vision_unsupported",
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", privacylog.Ref(strings.TrimSpace(meta.UserID))),
+	)
 
 	return c.Deps.Messages.Get("bot.image.vision_unavailable")
 }

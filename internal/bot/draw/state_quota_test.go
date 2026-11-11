@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
@@ -32,6 +33,7 @@ func TestControllerSendDrawResultAndQuotaPaths(t *testing.T) {
 		isImageQuotaExemptUser: func(*types.MessageContext) bool { return false },
 	}
 	ctrl := Controller{Deps: Deps{
+		Logger:       slog.New(slog.DiscardHandler),
 		Runtime:      rt,
 		Operations:   &testDrawOperations{runtime: rt},
 		ImageReplier: replier,

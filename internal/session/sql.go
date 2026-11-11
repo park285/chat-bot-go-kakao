@@ -22,4 +22,5 @@ var (
 	incrementTurnCountOnceSQL  = sqlutil.MustQuery(queryFS, "queries/increment_turn_count_once.sql")
 	resetTurnCountSQL          = sqlutil.MustQuery(queryFS, "queries/reset_turn_count.sql")
 	countPinnedSQL             = sqlutil.MustQuery(queryFS, "queries/count_pinned.sql")
+	pruneTurnApplicationsSQL   = sqlutil.MustQuery(queryFS, "queries/prune_turn_applications_before.sql")
 )

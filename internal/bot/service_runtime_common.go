@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
@@ -14,6 +15,15 @@ type serviceRuntime struct{ *Service }
 
 func (r serviceRuntime) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
 	return r.acquireUserLock(ctx, meta, scope, ttl)
+}
+
+func (r serviceRuntime) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
+	result, err := r.downloadImageFn(ctx, imageURL)
+	if err != nil {
+		return nil, fmt.Errorf("download image: %w", err)
+	}
+
+	return result, nil
 }
 
 func (r serviceRuntime) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage ai.TokenUsage, model string) bool {

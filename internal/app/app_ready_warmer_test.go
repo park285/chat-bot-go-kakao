@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 func TestReadyCacheWarmInterval(t *testing.T) {
@@ -41,7 +41,7 @@ func TestWarmReadyCacheOnceAlwaysRecomputes(t *testing.T) {
 		readyCache: newReadyStatusCache(),
 	}
 
-	app.readyCache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
+	app.readyCache.Store(time.Now().UTC(), runtimekit.DependencyStatus{Valkey: true, Iris: true}, nil)
 
 	app.warmReadyCacheOnce(t.Context())
 

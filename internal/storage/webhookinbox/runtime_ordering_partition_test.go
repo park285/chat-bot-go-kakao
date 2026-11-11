@@ -132,7 +132,6 @@ func partitionRuntimeConfig() RuntimeConfig {
 	config.ClaimBatchSize = 4
 	config.JobTimeout = 2 * time.Second
 	config.MaxQueueAge = 2 * time.Second
-	config.ProcessingLease = 10 * time.Second
 
 	return config
 }

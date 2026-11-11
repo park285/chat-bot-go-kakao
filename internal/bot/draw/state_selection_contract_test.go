@@ -2,6 +2,7 @@ package draw
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
@@ -24,7 +25,7 @@ func (r fixedDrawStateRepository) Get(context.Context, *types.MessageContext) (*
 func TestDrawEditIntentIgnoresPromptKeywordsWithoutImageEvidence(t *testing.T) {
 	t.Parallel()
 
-	controller := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: fixedDrawStateRepository{}}}
+	controller := Controller{Deps: Deps{Logger: slog.New(slog.DiscardHandler), Runtime: &drawTestRuntime{}, DrawStates: fixedDrawStateRepository{}}}
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	for _, prompt := range []string{
@@ -53,6 +54,7 @@ func TestDrawStateWithoutImageBytesIsNotEditEvidence(t *testing.T) {
 	t.Parallel()
 
 	controller := Controller{Deps: Deps{
+		Logger:  slog.New(slog.DiscardHandler),
 		Runtime: &drawTestRuntime{},
 		DrawStates: fixedDrawStateRepository{
 			state: &ImageState{Prompt: stateTestOldPrompt, Image: types.ImageDownloadResult{MIMEType: testImageMimePng}, EditCount: 2},
@@ -73,6 +75,7 @@ func TestDrawStateWithoutImageBytesIsNotEditEvidence(t *testing.T) {
 
 func TestOversizedDrawStateIsRejectedBeforeEditRequestCopy(t *testing.T) {
 	controller := Controller{Deps: Deps{
+		Logger:  slog.New(slog.DiscardHandler),
 		Runtime: &drawTestRuntime{},
 		DrawStates: fixedDrawStateRepository{
 			state: &ImageState{
@@ -102,6 +105,7 @@ func TestThreadDrawStateWithImageBytesIsEditEvidence(t *testing.T) {
 	t.Parallel()
 
 	controller := Controller{Deps: Deps{
+		Logger:  slog.New(slog.DiscardHandler),
 		Runtime: &drawTestRuntime{},
 		DrawStates: fixedDrawStateRepository{
 			state: &ImageState{

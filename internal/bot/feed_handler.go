@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"log/slog"
 
 	"github.com/park285/iris-client-go/v5/webhook"
@@ -22,12 +23,16 @@ type kakaoFeedEventHandler struct {
 	next    webhookinbox.Dispatcher
 }
 
-func NewKakaoFeedEventHandler(logger *slog.Logger, metrics botMetrics, next webhookinbox.Dispatcher) webhookinbox.Dispatcher {
-	return &kakaoFeedEventHandler{logger: logger, metrics: metrics, next: next}
+func NewKakaoFeedEventHandler(logger *slog.Logger, metrics botMetrics, next webhookinbox.Dispatcher) (webhookinbox.Dispatcher, error) {
+	if logger == nil {
+		return nil, errors.New("kakao feed event handler logger must not be nil")
+	}
+
+	return &kakaoFeedEventHandler{logger: logger, metrics: metrics, next: next}, nil
 }
 
 func (h *kakaoFeedEventHandler) HandleMessage(ctx context.Context, msg *webhook.Message) {
-	if h == nil || msg == nil {
+	if msg == nil {
 		return
 	}
 
@@ -67,10 +72,6 @@ func (h *kakaoFeedEventHandler) observeFeedEvent(mc webhook.MessageContext) {
 }
 
 func (h *kakaoFeedEventHandler) logFeedEvent(mc webhook.MessageContext, status string, schemaVersion int) {
-	if h.logger == nil {
-		return
-	}
-
 	args := []any{
 		slog.String("status", status),
 		slog.String("kind", mc.EventKind()),
@@ -86,13 +87,11 @@ func (h *kakaoFeedEventHandler) logFeedEvent(mc webhook.MessageContext, status s
 }
 
 func (h *kakaoFeedEventHandler) observeRejectedFeedRoute(route string) {
-	if h.logger != nil {
-		h.logger.Warn(
-			"iris_webhook_route_rejected",
-			slog.String("reason", "kakao_feed_non_primary_route"),
-			slog.Bool("route_present", route != ""),
-		)
-	}
+	h.logger.Warn(
+		"iris_webhook_route_rejected",
+		slog.String("reason", "kakao_feed_non_primary_route"),
+		slog.Bool("route_present", route != ""),
+	)
 
 	h.metrics.ObserveIrisWebhookRouteRejected()
 }

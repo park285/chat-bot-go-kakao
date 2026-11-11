@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -219,7 +220,7 @@ func newMinimalServiceWithStreamGenOptions(t *testing.T, replier *stubReplier, g
 		testPrompts(t),
 		nil,
 		opts,
-		nil,
+		slog.New(slog.DiscardHandler),
 	)
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)

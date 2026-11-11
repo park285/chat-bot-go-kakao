@@ -31,6 +31,9 @@ type processingStore interface {
 }
 
 type maintenanceStore interface {
+	// Policy는 저장소가 claim lease와 종단 보존에 쓰는 정책이다. Runtime은 lease 하한 검증, 회수 주기,
+	// 종단 정리 기준을 이 값에서만 읽는다.
+	Policy() InboxPolicy
 	RecoverExpiredClaims(context.Context, time.Time, int, int) (RecoveryResult, error)
 	MarkStaleBefore(context.Context, time.Time, int) (RecoveryResult, error)
 	PruneTerminalBefore(context.Context, time.Time, int) (int64, error)
@@ -56,24 +59,17 @@ type Dispatcher interface {
 	HandleMessage(ctx context.Context, msg *webhook.Message)
 }
 
-// BacklogSnapshot은 아직 managed pool로 전달되지 않은 durable backlog 상태다.
-// Dead 계열 필드는 backlog에 포함되지 않는 영구 유실 잔량이므로 Pending/OldestAge에 합산하지 않는다.
+// BacklogSnapshot은 진단에 노출하는 durable backlog 상태다. Dead 계열 필드는 backlog에 포함되지 않는 영구 유실 잔량이다.
 type BacklogSnapshot struct {
-	Pending    int
-	Processing int
-	Dead       int
+	Dead int
 	// UnresolvedDead는 보존된 Dead 중 운영상 종결 메타데이터가 없는 행 수다.
 	UnresolvedDead int
-	OldestAge      time.Duration
 	OldestRetryAge time.Duration
 	OldestDeadAge  time.Duration
 }
 
-// ActiveBacklogSnapshot은 짧은 주기로 갱신하는 pending/processing backlog 조회 결과다.
+// ActiveBacklogSnapshot은 짧은 주기로 갱신하는 retry 대기 backlog 조회 결과다.
 type ActiveBacklogSnapshot struct {
-	Pending        int
-	Processing     int
-	OldestAge      time.Duration
 	OldestRetryAge time.Duration
 }
 
@@ -103,22 +99,20 @@ type RuntimeConfig struct {
 	FinalizeCapacity    int
 	PollInterval        time.Duration
 	ClaimBatchSize      int
-	ProcessingLease     time.Duration
 	RetryBaseDelay      time.Duration
 	MaxAttempts         int
-	TerminalRetention   time.Duration
 	PruneInterval       time.Duration
 	PruneBatchSize      int
 	PruneMaxBatches     int
 	Logger              *slog.Logger
 }
 
-func validateRuntimeConfig(config RuntimeConfig) error {
+func validateRuntimeConfig(config RuntimeConfig, policy InboxPolicy) error {
 	problems := make([]error, 0, 13)
 
-	problems = append(problems, validateExecutionConfig(config)...)
+	problems = append(problems, validateExecutionConfig(config, policy)...)
 	problems = append(problems, validateRetryConfig(config)...)
-	problems = append(problems, validateMaintenanceConfig(config)...)
+	problems = append(problems, validateMaintenanceConfig(config, policy)...)
 
 	if len(problems) > 0 {
 		return fmt.Errorf("invalid webhook inbox runtime config: %w", errors.Join(problems...))
@@ -127,7 +121,7 @@ func validateRuntimeConfig(config RuntimeConfig) error {
 	return nil
 }
 
-func validateExecutionConfig(config RuntimeConfig) []error {
+func validateExecutionConfig(config RuntimeConfig, policy InboxPolicy) []error {
 	problems := make([]error, 0, 9)
 
 	if config.Workers < 1 {
@@ -166,7 +160,7 @@ func validateExecutionConfig(config RuntimeConfig) []error {
 		problems = append(problems, errors.New("claim batch size must be >= 1"))
 	}
 
-	if config.ProcessingLease <= config.MaxQueueAge+config.JobTimeout+config.CleanupTimeout {
+	if policy.Lease <= config.MaxQueueAge+config.JobTimeout+config.CleanupTimeout {
 		problems = append(problems, errors.New("processing lease must exceed max queue age plus job timeout and cleanup timeout"))
 	}
 
@@ -187,10 +181,10 @@ func validateRetryConfig(config RuntimeConfig) []error {
 	return problems
 }
 
-func validateMaintenanceConfig(config RuntimeConfig) []error {
+func validateMaintenanceConfig(config RuntimeConfig, policy InboxPolicy) []error {
 	problems := make([]error, 0, 4)
 
-	if config.TerminalRetention <= 0 {
+	if policy.TerminalRetention <= 0 {
 		problems = append(problems, errors.New("terminal retention must be > 0"))
 	}
 

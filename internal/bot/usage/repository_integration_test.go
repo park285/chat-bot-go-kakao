@@ -25,7 +25,7 @@ func newUsageTestPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-func TestRepositoryIdempotencyKSTAndBoundedPruneIntegration(t *testing.T) {
+func TestRepositoryIdempotencyAndKSTIntegration(t *testing.T) {
 	pool := newUsageTestPool(t)
 	repository := NewRepository(pool)
 
@@ -51,27 +51,6 @@ func TestRepositoryIdempotencyKSTAndBoundedPruneIntegration(t *testing.T) {
 
 	if daily.Tokens != 12 || daily.UsedDate.Day() != 19 {
 		t.Fatalf("DailyUsage = %#v, want 12 tokens on KST July 19", daily)
-	}
-
-	if _, insertErr := pool.Exec(t.Context(), `
-		INSERT INTO ai_usage_ledger (canonical_message_id, user_id, used_date, token_count)
-		VALUES ('old:1', 'user-1', DATE '2026-07-01', 1),
-		       ('old:2', 'user-1', DATE '2026-07-02', 1)`); insertErr != nil {
-		t.Fatalf("insert old usage: %v", insertErr)
-	}
-
-	deleted, err := repository.PruneBefore(t.Context(), time.Date(2026, time.July, 10, 0, 0, 0, 0, time.UTC), 1)
-	if err != nil {
-		t.Fatalf("PruneBefore() error = %v", err)
-	}
-
-	if deleted != 1 {
-		t.Fatalf("PruneBefore() deleted = %d, want bounded 1", deleted)
-	}
-
-	daily, err = repository.Get(t.Context(), "user-1")
-	if err != nil || daily.Tokens != 12 {
-		t.Fatalf("current daily usage after prune = %#v, %v", daily, err)
 	}
 }
 
@@ -184,19 +163,9 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 	if err := repository.MarkReplyDelivered(t.Context(), blocked.CanonicalMessageID); err == nil {
 		t.Fatal("MarkReplyDelivered() error = nil for blocked outbox")
 	}
-	if _, err := pool.Exec(t.Context(), `UPDATE question_reply_outbox SET terminal_at = now() - interval '60 days' WHERE canonical_message_id = $1`, blocked.CanonicalMessageID); err != nil {
-		t.Fatalf("age blocked fixture: %v", err)
-	}
-	if _, err := repository.PruneBefore(t.Context(), time.Now().Add(-30*24*time.Hour), 10); err != nil {
-		t.Fatalf("PruneBefore() blocked outbox error = %v", err)
-	}
-	if _, found, err := repository.LoadReply(t.Context(), blocked.CanonicalMessageID); err != nil || found {
-		t.Fatalf("blocked LoadReply() after retention found=%v error=%v", found, err)
-	}
-	assertDurableThreadBinding(t, pool, first)
 }
 
-//nolint:gocyclo,wsl_v5 // notice의 stage부터 retention까지 단일 DB lifecycle로 검증한다.
+//nolint:wsl_v5 // notice의 stage부터 finalization까지 단일 DB lifecycle로 검증한다.
 func TestRepositoryPreservesFirstNoticeKindAndPayloadIntegration(t *testing.T) {
 	pool := newUsageTestPool(t)
 	repository := NewRepository(pool)
@@ -239,15 +208,6 @@ func TestRepositoryPreservesFirstNoticeKindAndPayloadIntegration(t *testing.T) {
 	}
 	if rows := retentionRowCount(t, pool, "ai_usage_ledger"); rows != 0 {
 		t.Fatalf("AI usage rows after notice delivery = %d, want 0", rows)
-	}
-	if _, err := pool.Exec(t.Context(), `UPDATE question_reply_outbox SET terminal_at = now() - interval '60 days' WHERE canonical_message_id = $1`, first.CanonicalMessageID); err != nil {
-		t.Fatalf("age finalized notice: %v", err)
-	}
-	if _, err := repository.PruneBefore(t.Context(), time.Now().Add(-30*24*time.Hour), 10); err != nil {
-		t.Fatalf("PruneBefore() finalized notice error = %v", err)
-	}
-	if _, found, err := repository.LoadReply(t.Context(), first.CanonicalMessageID); err != nil || found {
-		t.Fatalf("LoadReply() after notice retention found=%v error=%v", found, err)
 	}
 }
 
@@ -313,44 +273,6 @@ func TestRepositoryThreadBindingConflictRollsBackOutboxAndUsageIntegration(t *te
 		if count != 0 {
 			t.Fatalf("%s rows after binding conflict = %d, want 0", table, count)
 		}
-	}
-}
-
-func TestPruneBeforeReportsFullOutboxBatchIntegration(t *testing.T) {
-	pool := newUsageTestPool(t)
-
-	if _, err := pool.Exec(t.Context(), `
-		INSERT INTO question_reply_outbox (
-			canonical_message_id, user_id, room_id, thread_id, thread_scope,
-			client_request_id, reply_text, storage_text, input_tokens,
-			output_tokens, total_tokens, cached_input_tokens,
-			reasoning_output_tokens, model, state, created_at, delivered_at, terminal_at
-		) VALUES
-			('message:outbox-old-1', 'user-1', 'room-1', '', 0,
-			 'request-1', '[finalized]', '', 1, 1, 2, 0, 0, '', 'finalized', now() - interval '60 days', now() - interval '60 days', now() - interval '60 days'),
-			('message:outbox-old-2', 'user-1', 'room-1', '', 0,
-			 'request-2', '[finalized]', '', 1, 1, 2, 0, 0, '', 'finalized', now() - interval '60 days', now() - interval '60 days', now() - interval '60 days')
-	`); err != nil {
-		t.Fatalf("insert old outbox rows: %v", err)
-	}
-
-	deleted, err := NewRepository(pool).PruneBefore(t.Context(), time.Now().Add(-30*24*time.Hour), 1)
-	if err != nil {
-		t.Fatalf("PruneBefore() error = %v", err)
-	}
-
-	if deleted != 1 {
-		t.Fatalf("PruneBefore() deleted = %d, want full outbox batch signal 1", deleted)
-	}
-
-	var remaining int
-
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM question_reply_outbox`).Scan(&remaining); err != nil {
-		t.Fatalf("count remaining outbox rows: %v", err)
-	}
-
-	if remaining != 1 {
-		t.Fatalf("remaining outbox rows = %d, want 1", remaining)
 	}
 }
 
@@ -422,4 +344,89 @@ func TestRepositoryPreservesReplyFormatAcrossRestaging(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDeliveryFinalizationFailsClosedWithoutUsageReservationIntegration(t *testing.T) {
+	db := newUsageTestPool(t)
+
+	const messageID = "missing-usage-reservation"
+
+	if _, err := db.Exec(t.Context(), `
+		INSERT INTO question_reply_outbox (
+			canonical_message_id, user_id, room_id, thread_id, thread_scope,
+			client_request_id, reply_text, storage_text, input_tokens, output_tokens,
+			total_tokens, cached_input_tokens, reasoning_output_tokens, model, state
+		) VALUES ($1, 'retention-user', 'retention-room', '', 0, $2, 'exact reply',
+			'exact storage', 1, 1, 2, 0, 0, 'retention-model', 'staged')`,
+		messageID, "request:"+messageID); err != nil {
+		t.Fatalf("insert outbox %q: %v", messageID, err)
+	}
+
+	repository := NewRepository(db)
+	err := repository.MarkReplyDelivered(t.Context(), messageID)
+
+	if err == nil || !strings.Contains(err.Error(), "reservation is missing") {
+		t.Fatalf("MarkReplyDelivered() error = %v, want missing reservation", err)
+	}
+
+	loaded, found, err := repository.LoadReply(t.Context(), messageID)
+	if err != nil || !found || loaded.Delivered {
+		t.Fatalf("LoadReply() after failed delivery = %#v, found=%v error=%v, want staged rollback", loaded, found, err)
+	}
+}
+
+func TestZeroUsageReplyDeliveryAndFinalizationWithoutLedgerIntegration(t *testing.T) {
+	db := newUsageTestPool(t)
+	repository := NewRepository(db)
+	staged := StagedReply{
+		CanonicalMessageID: "zero-usage-reply", UserID: "zero-user", RoomID: "zero-room",
+		ClientRequestID: "zero-request", ReplyText: "zero usage exact reply", StorageText: "zero usage storage",
+		SessionThreadID: "zero-thread",
+	}
+
+	result, err := repository.StageReply(t.Context(), staged)
+	if err != nil {
+		t.Fatalf("StageReply() error = %v", err)
+	}
+
+	if result.TotalTokens != 0 || result.InputTokens != 0 || result.OutputTokens != 0 {
+		t.Fatalf("StageReply() = %#v, want persisted zero-token reply", result)
+	}
+
+	if rows := retentionRowCount(t, db, "ai_usage_ledger"); rows != 0 {
+		t.Fatalf("usage ledger rows after zero-token stage = %d, want 0", rows)
+	}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		if markErr := repository.MarkReplyDelivered(t.Context(), staged.CanonicalMessageID); markErr != nil {
+			t.Fatalf("MarkReplyDelivered() attempt %d error = %v", attempt, markErr)
+		}
+	}
+
+	if clearErr := repository.ClearReply(t.Context(), staged.CanonicalMessageID); clearErr != nil {
+		t.Fatalf("ClearReply() error = %v", clearErr)
+	}
+
+	loaded, found, err := repository.LoadReply(t.Context(), staged.CanonicalMessageID)
+	if err != nil || !found || !loaded.Finalized || loaded.ReplyText != "[finalized]" || loaded.StorageText != "" {
+		t.Fatalf("LoadReply() after zero usage finalization = %#v, found=%v error=%v", loaded, found, err)
+	}
+
+	if rows := retentionRowCount(t, db, "ai_usage_ledger"); rows != 0 {
+		t.Fatalf("usage ledger rows after zero-token finalization = %d, want 0", rows)
+	}
+}
+
+func retentionRowCount(t *testing.T, db *pgxpool.Pool, table string) int {
+	t.Helper()
+
+	query := "SELECT count(*) FROM " + table
+
+	var count int
+
+	if err := db.QueryRow(t.Context(), query).Scan(&count); err != nil {
+		t.Fatalf("count %s rows: %v", table, err)
+	}
+
+	return count
 }

@@ -35,18 +35,18 @@ func TestEnqueueDrawRejectedFinalizerOwnership(t *testing.T) {
 
 			released := make(chan struct{}, 2)
 
-			// draw는 quota 정산 뒤에 잠금을 풀기 위해 Release를 비우고 Settle 안에서 푼다.
 			accepted := serviceRuntime{svc}.EnqueueDrawJob(
 				t.Context(),
 				&types.MessageContext{RoomID: testRoomID, UserID: captureTestUserID},
 				types.ManagedChildJob{
 					Kind: "draw.generate",
-					Run:  func(context.Context, *types.MessageContext) {},
-					Settle: func(_ context.Context, _ *types.MessageContext, outcome workerpool.JobOutcome) workerpool.JobOutcome {
+					Release: func() {
 						releaseCalls.Add(1)
 
 						released <- struct{}{}
-
+					},
+					Run: func(context.Context, *types.MessageContext) {},
+					Settle: func(_ context.Context, _ *types.MessageContext, outcome workerpool.JobOutcome) workerpool.JobOutcome {
 						return outcome
 					},
 				},

@@ -64,9 +64,7 @@ func (s Controller) sendDrawImage(ctx context.Context, meta *types.MessageContex
 	s.Deps.Runtime.SendResponseMention(ctx, meta, "send_draw_mention_failed")
 
 	if err := s.Deps.ImageReplier.SendImageReply(ctx, imageReplyCommand(meta, imageData)); err != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Error("draw_image_send_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
-		}
+		s.Deps.Logger.Error("draw_image_send_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 
 		return false
 	}
@@ -99,25 +97,23 @@ func (s Controller) handleDrawGenerationError(ctx context.Context, meta *types.M
 func (s Controller) logDrawGenerationError(meta *types.MessageContext, err error) {
 	s.Deps.Metrics.ObserveBotGenerationFailure()
 
-	if s.Deps.Logger != nil {
-		if errors.Is(err, ErrImageGenerationRefused) {
-			s.Deps.Logger.Warn("draw_generation_refused",
-				slog.String("reason", "provider_safety_refusal"),
-				slog.String("room", meta.RoomID))
+	if errors.Is(err, ErrImageGenerationRefused) {
+		s.Deps.Logger.Warn("draw_generation_refused",
+			slog.String("reason", "provider_safety_refusal"),
+			slog.String("room", meta.RoomID))
 
-			return
-		}
-
-		if errors.Is(err, ErrNoImageGenerated) {
-			s.Deps.Logger.Warn("draw_generation_no_image",
-				slog.String("reason", "no_image_part"),
-				slog.String("room", meta.RoomID))
-
-			return
-		}
-
-		s.Deps.Logger.Error("draw_generation_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
+		return
 	}
+
+	if errors.Is(err, ErrNoImageGenerated) {
+		s.Deps.Logger.Warn("draw_generation_no_image",
+			slog.String("reason", "no_image_part"),
+			slog.String("room", meta.RoomID))
+
+		return
+	}
+
+	s.Deps.Logger.Error("draw_generation_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 }
 
 func (s Controller) sendDrawFailureReply(ctx context.Context, meta *types.MessageContext) {

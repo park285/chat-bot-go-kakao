@@ -92,9 +92,7 @@ func shouldMention(commandKind parse.CommandKind, kind usage.StagedReplyKind) bo
 }
 
 func (c DeliveryCoordinator) reportSessionMarkerCleanupFailure(ctx context.Context, err error) {
-	if c.Deps.Logger != nil {
-		c.Deps.Logger.Warn("session_idempotency_cleanup_failed", slog.Any("error", err))
-	}
+	c.Deps.Logger.Warn("session_idempotency_cleanup_failed", slog.Any("error", err))
 
 	c.Deps.Runtime.ReportQuestionUsageFailure(ctx)
 }

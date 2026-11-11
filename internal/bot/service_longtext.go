@@ -31,9 +31,7 @@ func (s *Service) restoreLongText(ctx context.Context, msg *types.IncomingMessag
 		return msg, true
 	}
 
-	if s.logger != nil {
-		s.logger.Info("long_text_restored", slog.Int("preview_runes", utf8.RuneCountInString(msg.Text)), slog.Int("full_runes", utf8.RuneCountInString(text)))
-	}
+	s.logger.Info("long_text_restored", slog.Int("preview_runes", utf8.RuneCountInString(msg.Text)), slog.Int("full_runes", utf8.RuneCountInString(text)))
 
 	restored := *msg
 
@@ -43,9 +41,7 @@ func (s *Service) restoreLongText(ctx context.Context, msg *types.IncomingMessag
 }
 
 func (s *Service) handleLongTextFailure(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand, err error) {
-	if s.logger != nil {
-		s.logger.Warn("long_text_restore_failed", slog.Any("error", err))
-	}
+	s.logger.Warn("long_text_restore_failed", slog.Any("error", err))
 
 	if parsed.Kind.IsQuestion() {
 		_, found, loadErr := loadQuestionReply(ctx, s, meta)

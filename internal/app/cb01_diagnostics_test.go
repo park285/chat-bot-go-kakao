@@ -9,6 +9,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 func TestCB01PprofRequiresAdminTokenWhenEnabled_9c149273(t *testing.T) {
@@ -24,7 +25,7 @@ func TestCB01PprofRequiresAdminTokenWhenEnabled_9c149273(t *testing.T) {
 	cfg.AdminRateLimit = 100
 	cfg.AdminRateWindow = time.Minute
 
-	server := newPprofListener(cfg)
+	server := newPprofListener(cfg, newAdminAuthorizer(cfg))
 
 	for _, path := range []string{"/debug/pprof/", "/debug/pprof/goroutineleak?debug=1"} {
 		t.Run(path, func(t *testing.T) {
@@ -58,9 +59,9 @@ func TestCB01ReadyRuntimeRequiresAdminAuth_e40db99f(t *testing.T) {
 	t.Parallel()
 
 	cache := newReadyStatusCache()
-	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
+	cache.Store(time.Now().UTC(), runtimekit.DependencyStatus{Valkey: true, Iris: true}, nil)
 
-	app := &App{
+	app := withAdminAccess(&App{
 		cfg: &config.Config{
 			AdminEnabled:    true,
 			AdminToken:      "ready-secret",
@@ -71,7 +72,7 @@ func TestCB01ReadyRuntimeRequiresAdminAuth_e40db99f(t *testing.T) {
 		},
 		webhook:    newTestWebhook(t.Context()),
 		readyCache: cache,
-	}
+	})
 	handler := app.routes()
 
 	rec := httptest.NewRecorder()
@@ -96,7 +97,7 @@ func TestCB01ReadyRuntimePublicRedactsQueueInternals_e40db99f(t *testing.T) {
 	t.Parallel()
 
 	cache := newReadyStatusCache()
-	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
+	cache.Store(time.Now().UTC(), runtimekit.DependencyStatus{Valkey: true, Iris: true}, nil)
 
 	app := &App{
 		cfg: &config.Config{
@@ -126,7 +127,7 @@ func TestCB01ReadyRuntimeNotRegisteredWithoutAdminOrPublic_e40db99f(t *testing.T
 	t.Parallel()
 
 	cache := newReadyStatusCache()
-	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
+	cache.Store(time.Now().UTC(), runtimekit.DependencyStatus{Valkey: true, Iris: true}, nil)
 
 	app := &App{
 		cfg:        &config.Config{},

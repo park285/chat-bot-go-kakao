@@ -65,10 +65,6 @@ func TestRepositoryRejectsInvalidInputsBeforeDatabase(t *testing.T) {
 			t.Fatalf("StageReply(%#v) error = %v, want validation failure before database", staged, err)
 		}
 	}
-
-	if _, err := repository.PruneBefore(t.Context(), time.Now(), MaxPruneBatch+1); err == nil {
-		t.Fatal("PruneBefore() error = nil with unavailable repository")
-	}
 }
 
 func TestRepositoryWithNilPoolReportsUnavailable(t *testing.T) {
@@ -81,10 +77,6 @@ func TestRepositoryWithNilPoolReportsUnavailable(t *testing.T) {
 
 	if _, err := repository.StageReply(t.Context(), staged); err == nil {
 		t.Fatal("StageReply() error = nil with unavailable repository")
-	}
-
-	if _, err := repository.PruneBefore(t.Context(), time.Now(), 1); err == nil {
-		t.Fatal("PruneBefore() error = nil with unavailable repository")
 	}
 }
 

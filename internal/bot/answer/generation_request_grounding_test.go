@@ -167,6 +167,7 @@ func checkGroundingRequest(t *testing.T, state groundingRequestState, compact bo
 	sessions := &groundingRequestSessions{compact: compact}
 	generator := &groundingRequestGenerator{}
 	engine := GenerationEngine{Deps: Deps{
+		Logger:  testLogger(),
 		Runtime: runtime, Sessions: sessions, Generator: generator, Metrics: noopMetrics{},
 		WebSearchGrounder: grounder, ChatModel: "same-provider-model",
 		NativeWebSearchEnabled: true,

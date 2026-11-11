@@ -55,9 +55,7 @@ func (w FinalizationWriter) finalizeForTarget(ctx context.Context, target answer
 			w.metrics.ObserveBotSessionAppendFailure()
 		}
 
-		if w.logger != nil {
-			w.logger.Warn("session_append_failed", slog.String("reason", "missing idempotency key"))
-		}
+		w.logger.Warn("session_append_failed", slog.String("reason", "missing idempotency key"))
 
 		return false
 	}
@@ -71,17 +69,13 @@ func (w FinalizationWriter) finalizeForTarget(ctx context.Context, target answer
 			w.metrics.ObserveBotSessionAppendFailure()
 		}
 
-		if w.logger != nil {
-			w.logger.Warn("session_append_failed", slog.Any("error", appendErr))
-		}
+		w.logger.Warn("session_append_failed", slog.Any("error", appendErr))
 
 		return false
 	}
 
 	if metadataErr := w.updateSessionMetadata(pgxdb.WithControlAcquire(appendCtx), target, promptText); metadataErr != nil {
-		if w.logger != nil {
-			w.logger.Warn("session_metadata_incr_failed", slog.Any("error", metadataErr), slog.String("session_id", target.ActiveSessionID))
-		}
+		w.logger.Warn("session_metadata_incr_failed", slog.Any("error", metadataErr), slog.String("session_id", target.ActiveSessionID))
 
 		return false
 	}

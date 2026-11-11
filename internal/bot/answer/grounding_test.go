@@ -123,6 +123,7 @@ func newGroundingEngine(grounder websearch.Grounder, timeout time.Duration) (Gen
 	metrics := &stubGroundingMetrics{}
 
 	engine := GenerationEngine{Deps: Deps{
+		Logger:                    testLogger(),
 		Runtime:                   runtime,
 		Metrics:                   metrics,
 		WebSearchGrounder:         grounder,

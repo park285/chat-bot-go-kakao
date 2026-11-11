@@ -61,6 +61,8 @@ worker 수, queue size, claim 제한 제거로 이 계약을 대체하지 않습
 
 paid-work limiter는 `ExecutionPartition.PaidWorkKey()`만 사용합니다. 같은 사용자라도 `standard`와 `draw`는 서로 다른 slot을 사용하고, 같은 lane의 동시 진입은 제한합니다. durable inbox partition과 limiter key의 기준이 다르면 DB 단계와 admission 단계가 서로 다른 순서를 보장하게 되므로 별도 key builder를 만들지 않습니다.
 
+경합으로 admission이 거절되면 core가 `bot.errors.already_processing`을 한 번 보내고, command·image·draw·summary 작업은 그 위에 실패 안내를 덧붙이지 않습니다. partition 해석 실패는 사용자 안내 없이 처리 실패로 기록합니다. draw는 거절된 작업의 quota를 released로 정산합니다.
+
 ## Command timeout budget
 
 command ask worker의 바깥 deadline은 provider stream과 cleanup을 모두 포함해야 합니다.
@@ -90,6 +92,8 @@ managed command job이 timeout되면 generation context는 이미 취소되어 �
 - shutdown, panic, cancellation: 기존 retry 정책 유지
 
 command/draw finalizer는 `sync.Once` 또는 동등한 보장으로 lock release, quota cleanup, durable child completion, outcome 기록을 한 번만 수행해야 합니다. `BeginManagedChild`의 completion callback도 자체 exactly-once guard를 유지합니다.
+
+일반 명령·image·draw·summary 자식 작업은 모두 정산(quota 정산·실패 안내·inbox 결과 결정) → 사용자 잠금 해제 → inbox child completion 순서로 끝납니다. 정산이 panic해도 잠금은 풉니다. 정산 안내가 나가는 동안에는 잠금이 남아 있으므로 같은 사용자의 다음 유료 명령은 `bot.errors.already_processing`을 받을 수 있습니다. 정산 안에서는 사용자 잠금을 다시 잡지 않습니다. TTL이 있는 ask·image·summary 잠금은 queue + job + cleanup + slack 예산으로 잡으므로 cleanup 예산 안의 정산 시간을 덮습니다.
 
 Draw mutation 잠금은 동기 준비·durable 예약부터 `finalizeDrawJob`의 실제 정산·응답 종료까지
 release-owned로 유지합니다. 준비 시간이 끝난 뒤 새 child timeout이 시작되므로 queue/job budget을
@@ -122,7 +126,11 @@ metadata만 있고 bytes가 없는 state는 폐기합니다. room root의 오래
 
 `ErrNoGeneratedImage`는 개별 요청에서 이미지가 생성되지 않은 정상적 결과이며 provider 전체 장애가 아닙니다. 반복되어도 circuit breaker를 열어서는 안 됩니다.
 
-SSE `error`, `response.error`, `response.failed`, `response.incomplete` 이벤트는 위 result envelope와 구별되는 종단 실패이며 즉시 `ErrStreamFailed`를 반환합니다. 이후 이벤트를 읽지 않으므로 뒤따르는 `response.completed`가 성공으로 바꾸거나 EOF가 no-image로 바꾸지 못합니다. 오류에는 공급자 응답 본문을 포함하지 않으며 breaker failure로 집계합니다.
+텍스트와 이미지 `/responses` SSE는 같은 이벤트 규칙을 따릅니다. 실패 판정은 header `event:` type을 우선하고, header가 없으면 payload `type`을 쓰며 둘 다 앞뒤 공백을 지운 값으로 비교합니다. `error`, `response.error`, `response.failed`, `response.incomplete` 이벤트는 위 result envelope와 구별되는 종단 실패이며, header만 실패 type이고 payload가 JSON이 아니거나 payload type이 달라도 즉시 `ErrStreamFailed`를 반환합니다. 이후 이벤트를 읽지 않으므로 뒤따르는 `response.completed`가 성공으로 바꾸거나 EOF가 no-image로 바꾸지 못합니다. 오류에는 공급자 응답 본문을 포함하지 않으며 breaker failure로 집계합니다.
+
+실패가 아닌 이벤트는 header와 payload type이 같아야 합니다. `response.output_text.delta`, `response.output_item.done`(이미지), `response.completed` 같은 의미 이벤트는 payload type이 공백 없이 정확히 일치해야 합니다. 그 밖의 type은 요청하지 않는 partial image 이벤트를 포함해 JSON 전체를 엄격히 풀어 검증한 뒤 무시하며, 풀 수 없는 JSON이나 범위를 넘는 숫자는 malformed envelope입니다.
+
+이미지 생성 스트림의 비200 응답은 오류 본문을 64KiB까지 최대 5초 동안 읽어 정제된 code·type·param과 header request ID만 남깁니다. 본문 읽기가 실패하거나 시간 상한에 걸리면 본문을 버리고 상태와 request ID만 남기며, HTTP status 분류와 breaker 집계는 본문과 무관합니다.
 
 ## Change checklist
 

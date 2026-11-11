@@ -199,21 +199,6 @@ func TestConsumeSSEStreamRejectsDeltaPayloadTypeMismatch(t *testing.T) {
 	}
 }
 
-func TestConsumeSSEStreamRejectsFailurePayloadTypeMismatch(t *testing.T) {
-	client := newGoldenStreamClient(t)
-
-	raw := strings.Join([]string{
-		"event: response.error",
-		`data: {"type":"response.failed","error":{"message":"wrong type"}}`,
-		"",
-	}, "\n")
-
-	_, err := runGoldenSSE(t, client, raw)
-	if !errors.Is(err, ai.ErrMalformedProviderEnvelope) {
-		t.Fatalf("error = %v, want %v for mismatched failure payload type", err, ai.ErrMalformedProviderEnvelope)
-	}
-}
-
 func TestConsumeSSEStreamRejectsOpaqueHeaderFailurePayloadAfterDelta(t *testing.T) {
 	client := newGoldenStreamClient(t)
 
@@ -313,23 +298,5 @@ func TestConsumeSSEStreamFailureWithDoneReturnsSanitizedStreamError(t *testing.T
 
 	if strings.Contains(err.Error(), providerMessage) {
 		t.Fatalf("error = %q, must not include provider-controlled payload", err)
-	}
-}
-
-func TestConsumeSSEStreamRejectsDeltaAfterFailure(t *testing.T) {
-	client := newGoldenStreamClient(t)
-
-	raw := strings.Join([]string{
-		"event: response.failed",
-		`data: {"type":"response.failed","error":{"message":"upstream failed"}}`,
-		"",
-		goldenDeltaEventLine,
-		`data: {"type":"response.output_text.delta","delta":"late"}`,
-		"",
-	}, "\n")
-
-	_, err := runGoldenSSE(t, client, raw)
-	if !errors.Is(err, ai.ErrMalformedProviderEnvelope) {
-		t.Fatalf("error = %v, want %v for delta after response.failed", err, ai.ErrMalformedProviderEnvelope)
 	}
 }

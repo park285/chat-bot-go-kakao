@@ -45,7 +45,7 @@ func TestWriterUsesOnlyAppendCapabilitiesAndStoredTarget(t *testing.T) {
 			events := []string{}
 			appender := &recordingAppender{events: &events}
 			metadata := &recordingMetadata{events: &events}
-			writer := NewFinalizationWriter(appender, metadata, nil, nil, time.Second)
+			writer := NewFinalizationWriter(appender, metadata, nil, testLogger(), time.Second)
 			staged := writerStagedReply()
 			want := appendRecord{roomID: writerRoom, threadID: writerThread, userID: writerUser, prompt: writerPrompt, answer: writerAnswer, model: writerModel, key: writerKey, usage: ai.TokenUsage{
 				InputTokens: 101, OutputTokens: 23, TotalTokens: 124, CachedInput: 17, ReasoningOutput: 5,
@@ -113,7 +113,7 @@ func TestWriterFailureStopsRemainingEffects(t *testing.T) {
 				metadata.err = errors.New("metadata unavailable")
 			}
 
-			require.False(t, NewFinalizationWriter(appender, metadata, metrics, nil, time.Second).finalizeStaged(t.Context(), staged, writerPrompt))
+			require.False(t, NewFinalizationWriter(appender, metadata, metrics, testLogger(), time.Second).finalizeStaged(t.Context(), staged, writerPrompt))
 			require.Len(t, appender.calls, tc.wantAppend)
 			require.Len(t, metadata.calls, tc.wantMeta)
 			require.Equal(t, tc.wantMetric, metrics.failures)
@@ -126,7 +126,7 @@ func TestWriterRetryPreservesOnceKeyAfterMetadataFailure(t *testing.T) {
 
 	appender := &recordingAppender{}
 	metadata := &recordingMetadata{err: errors.New("metadata interrupted")}
-	writer := NewFinalizationWriter(appender, metadata, nil, nil, time.Second)
+	writer := NewFinalizationWriter(appender, metadata, nil, testLogger(), time.Second)
 	staged := writerStagedReply()
 
 	staged.ActiveSessionID = writerSession
@@ -145,13 +145,13 @@ func TestWriterCleanupPreservesOptionalCapabilityAndErrorCause(t *testing.T) {
 	t.Parallel()
 
 	staged := writerStagedReply()
-	withoutCleaner := NewFinalizationWriter(&recordingAppender{}, nil, nil, nil, time.Second)
+	withoutCleaner := NewFinalizationWriter(&recordingAppender{}, nil, nil, testLogger(), time.Second)
 
 	require.ErrorContains(t, withoutCleaner.cleanupStagedMarker(t.Context(), staged), "capability unavailable")
 
 	cause := errors.New("cleanup interrupted")
 	cleaner := &recordingCleaner{recordingAppender: &recordingAppender{}, err: cause}
-	writer := NewFinalizationWriter(cleaner, nil, nil, nil, time.Second)
+	writer := NewFinalizationWriter(cleaner, nil, nil, testLogger(), time.Second)
 
 	require.ErrorIs(t, writer.cleanupStagedMarker(t.Context(), staged), cause)
 	require.NoError(t, cleaner.errorsAtCall[0])

@@ -19,6 +19,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -123,14 +124,14 @@ func TestRoutesAdminViewerForbiddenForReset(t *testing.T) {
 	valkeyEnv := newTestValkeyClient(t)
 	defer valkeyEnv.cleanup()
 
-	app := &App{
+	app := withAdminAccess(&App{
 		readyCache:   newReadyStatusCache(),
 		cfg:          &config.Config{AdminEnabled: true, AdminToken: "secret", AdminUserIDs: []string{testViewerUserID}, AdminUserRoles: map[string]string{testViewerUserID: "viewer"}, AdminRateLimit: 10, AdminRateWindow: time.Minute, AdminAuditMaxEntries: 100, AdminAuditRetention: 24 * time.Hour},
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
 		sessionStore: session.NewStore(valkeyEnv.client, time.Minute),
 		valkeyClient: valkeyEnv.client,
-	}
+	})
 	handler := app.routes()
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1"}`))
@@ -173,7 +174,7 @@ func TestRoutesReadyAndCache(t *testing.T) {
 		valkeyClient: valkeyEnv.client,
 		irisClient:   testutil.NewIrisClient(t, irisReady, "ready-token"),
 	}
-	app.readyCache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
+	app.readyCache.Store(time.Now().UTC(), runtimekit.DependencyStatus{Valkey: true, Iris: true}, nil)
 
 	handler := app.routes()
 
@@ -205,7 +206,7 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 	t.Parallel()
 
 	cache := newReadyStatusCache()
-	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: false, Postgres: false}, []string{"iris", "postgres"})
+	cache.Store(time.Now().UTC(), runtimekit.DependencyStatus{Valkey: true, Iris: false, Postgres: false}, []string{"iris", "postgres"})
 
 	app := &App{
 		cfg:        &config.Config{},
@@ -262,7 +263,7 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 	irisReady := newReadyServer(iris.PathReady)
 	defer irisReady.Close()
 
-	app := &App{
+	app := withAdminAccess(&App{
 		readyCache:   newReadyStatusCache(),
 		cfg:          adminRoutesTestConfig(),
 		webhook:      newTestWebhook(t.Context()),
@@ -271,7 +272,7 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 		sessionStore: session.NewStore(valkeyEnv.client, 24*time.Hour),
 		valkeyClient: valkeyEnv.client,
 		irisClient:   testutil.NewIrisClient(t, irisReady, "ready-token"),
-	}
+	})
 
 	app.sessionTargets = routeSessionTargets{store: app.sessionStore, room: "room-b", thread: "thread-1", user: "user-b"}
 

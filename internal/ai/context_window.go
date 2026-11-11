@@ -12,6 +12,7 @@ const (
 	contextWindowClaude  = 300000
 	claudeModelPrefix    = "claude-"
 	contextWindowGemini3 = 272000
+	modelGeminiArgon     = "gemini-4-argon"
 	modelGPT54           = "gpt-5.4"
 	modelGPT55           = "gpt-5.5"
 )
@@ -26,7 +27,7 @@ const (
 
 var knownContextWindows = map[string]int{
 	// Argon은 공급자 최대 한도가 아니라 장기 대화 품질을 위한 압축 기준을 쓴다.
-	"gemini-4-argon":      272000,
+	modelGeminiArgon:      272000,
 	"gpt-5.1-codex-max":   272000,
 	"gpt-5.1-codex-mini":  272000,
 	"gpt-5.2":             272000,
@@ -56,6 +57,12 @@ var knownContextWindowPrefixes = []struct {
 	{prefix: "gemini-3.", window: contextWindowGemini3},
 	{prefix: claudeModelPrefix, window: contextWindowClaude},
 	{prefix: "deepseek-v4", window: 1000000},
+}
+
+// knownInputTokenLimits는 압축 기준(knownContextWindows)을 공급자 입력 한도보다 작게 둔 모델의 공급자 입력 한도다.
+var knownInputTokenLimits = map[string]int{
+	// Gemini models.get의 inputTokenLimit.
+	modelGeminiArgon: 1048576,
 }
 
 // ContextWindowResolver는 부팅 시 1회 파싱·검증된 모델별 override와 fallback을 담아
@@ -98,6 +105,21 @@ func (r ContextWindowResolver) Lookup(model string) (int, ContextWindowSource) {
 	return r.fallbackWindow(), ContextWindowSourceFallback
 }
 
+// InputTokenLimit는 압축할 대화가 없어도 넘을 수 없는 model의 현재 입력 크기이며 모르면 0이다.
+// 압축 기준이 공급자 입력 한도보다 작은 알려진 모델만 공급자 한도를 쓰고, 운영자 override와 그 밖의 모델은 Lookup의 window를 쓴다.
+func (r ContextWindowResolver) InputTokenLimit(model string) int {
+	window, source := r.Lookup(model)
+	if source != ContextWindowSourceKnown {
+		return window
+	}
+
+	if limit, ok := knownInputTokenLimits[strings.ToLower(strings.TrimSpace(model))]; ok {
+		return limit
+	}
+
+	return window
+}
+
 func (r ContextWindowResolver) fallbackWindow() int {
 	if r.fallback <= 0 {
 		return 0
@@ -111,7 +133,7 @@ func IsGPT56Family(model string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), gpt56ModelPrefix)
 }
 
-// IsClaudeFamily는 context window가 고정된 Claude 계열 모델인지 알려 준다.
+// IsClaudeFamily는 claude-* 계열 모델인지 알려 준다. Context window 고정과 기동 시 공급자·모델 계열 검사가 이 판정을 쓴다.
 func IsClaudeFamily(model string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), claudeModelPrefix)
 }

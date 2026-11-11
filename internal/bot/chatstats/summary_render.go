@@ -108,9 +108,7 @@ func RenderChatSummaryReply(count int, summary string) string {
 func (c Controller) loadChatSummaryNicknames(ctx context.Context, meta *types.MessageContext, roomID int64) map[int64]string {
 	members, err := c.Deps.Analytics.GetMembers(ctx, roomID)
 	if err != nil {
-		if c.Deps.Logger != nil {
-			c.Deps.Logger.Warn("chat_summary_member_lookup_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
-		}
+		c.Deps.Logger.Warn("chat_summary_member_lookup_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 
 		return nil
 	}

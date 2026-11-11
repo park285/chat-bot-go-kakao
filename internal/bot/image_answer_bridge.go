@@ -8,7 +8,6 @@ import (
 	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerRequest, prepare botimage.PrepareAnswerImages) {
@@ -52,7 +51,7 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 			}
 
 			// 이미지 분석은 질문 답변의 후처리 단계를 거치지 않는다.
-			return engine.Complete(ctx, meta, parse.CommandAskImage, &req, prompt.GenerationProtection{}, botanswer.CompletionSteps{})
+			return engine.Complete(ctx, meta, parse.CommandAskImage, &req, botanswer.CompletionSteps{})
 		})
 		if err != nil {
 			return result, fmt.Errorf("run with progress notifiers: %w", err)

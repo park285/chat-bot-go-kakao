@@ -86,12 +86,15 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) error {
 		return errors.New("memoryv2 patch and compaction timeouts must be positive")
 	}
 
+	defaultModel := firstNonEmptyString(opts.DefaultModel, opts.PatchModel)
+	if defaultModel == "" {
+		return errors.New("memoryv2 default model is required")
+	}
+
 	s.memoryV2.logger = opts.Logger
 	s.memoryV2.guard = opts.Guard
 	s.memoryV2.contextWindows = ai.NewContextWindowResolver(opts.ModelContextWindows, opts.ModelContextWindowFallback)
 	s.memoryV2.repo.SetLogger(opts.Logger)
-
-	defaultModel := resolveMemoryV2DefaultModel(opts)
 
 	s.memoryV2.defaultModel = defaultModel
 

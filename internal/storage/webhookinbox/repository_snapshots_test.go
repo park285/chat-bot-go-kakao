@@ -50,16 +50,8 @@ func TestRepositoryBacklogSnapshotsSeparateDeadFromBacklog(t *testing.T) {
 		t.Fatalf("ReadTerminalBacklogSnapshot() error = %v", err)
 	}
 
-	if active.Pending != 2 || active.Processing != 0 {
-		t.Fatalf("active snapshot = %#v, want pending+retry=2 processing=0", active)
-	}
-
-	if active.OldestRetryAge < 2*time.Minute {
-		t.Fatalf("active oldest retry age = %v, want >= 2m", active.OldestRetryAge)
-	}
-
-	if active.OldestAge < 2*time.Minute || active.OldestAge > time.Hour {
-		t.Fatalf("active oldest age = %v, want backlog-only age", active.OldestAge)
+	if active.OldestRetryAge < 2*time.Minute || active.OldestRetryAge > time.Hour {
+		t.Fatalf("active oldest retry age = %v, want retry row age without dead row age", active.OldestRetryAge)
 	}
 
 	if terminal.Dead != 1 || terminal.UnresolvedDead != 1 || terminal.OldestDeadAge < time.Hour {
@@ -89,15 +81,6 @@ func TestRepositoryReadySnapshotUsesClaimDueAndOrderingPredicate(t *testing.T) {
 
 	if snapshot.Depth != 3 || snapshot.OldestAge < 0 || snapshot.OldestAge > 5*time.Second {
 		t.Fatalf("ReadReadySnapshot() = %#v, want three newly eligible rows without historical admission age", snapshot)
-	}
-
-	active, err := repo.ReadActiveBacklogSnapshot(t.Context())
-	if err != nil {
-		t.Fatalf("ReadActiveBacklogSnapshot() error = %v", err)
-	}
-
-	if active.Pending != 5 || active.Processing != 0 || active.OldestAge < time.Hour {
-		t.Fatalf("active backlog = %#v, want all five pending rows including blocked and future work", active)
 	}
 }
 

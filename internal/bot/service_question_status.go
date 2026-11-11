@@ -11,7 +11,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 // loadUserPreferences는 user_preferences 행을 한 번 읽어 요청한 필드만 meta에 채운다. 조회가 실패하면 어느 필드도
@@ -43,7 +42,7 @@ func loadUserPreferences(ctx context.Context, s *Service, meta *types.MessageCon
 }
 
 func logUserPreferenceLookupFailure(s *Service, meta *types.MessageContext, err error) {
-	if s == nil || s.logger == nil || err == nil {
+	if err == nil {
 		return
 	}
 
@@ -89,12 +88,6 @@ func handleThreadReplyToggle(ctx context.Context, s *Service, meta *types.Messag
 }
 
 func reportQuestionProcessingFailure(ctx context.Context, s *Service) {
-	if s == nil {
-		webhookinbox.ReportProcessingFailure(ctx)
-
-		return
-	}
-
 	s.questionStatus.ReportProcessingFailure(ctx)
 }
 

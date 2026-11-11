@@ -3,6 +3,9 @@ package openaicompat
 import (
 	jsonv2 "encoding/json/v2"
 	"errors"
+	"fmt"
+	"io"
+	"time"
 
 	"github.com/openai/openai-go/v3"
 
@@ -10,6 +13,22 @@ import (
 )
 
 const providerRequestIDHeader = "X-Request-Id"
+
+// 이미지 스트림 client는 전체 timeout이 없어 오류 본문을 이 시간까지만 기다린다. 텍스트 경로는 client 전체 timeout이 이 역할을 한다.
+const providerErrorBodyReadTimeout = 5 * time.Second
+
+func readBoundedErrorBody(body io.Reader) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(body, maxProviderErrorBodyBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read provider error body: %w", err)
+	}
+
+	if len(raw) > maxProviderErrorBodyBytes {
+		return nil, nil
+	}
+
+	return raw, nil
+}
 
 func providerStatusErrorFromAPI(operation string, apiErr *openai.Error) *ai.ProviderStatusError {
 	statusErr := &ai.ProviderStatusError{

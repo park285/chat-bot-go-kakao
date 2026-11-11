@@ -33,6 +33,7 @@ func TestConfigureMemoryV2RequiresExplicitTimeouts(t *testing.T) {
 
 	store := newTestStore(t)
 	if err := store.ConfigureMemoryV2(MemoryV2Options{
+		DefaultModel: unknownMemoryV2TestModel,
 		PatchTimeout: time.Second, CompactTimeout: 2 * time.Second,
 		CompactionWorkers: 1, CompactionQueueSize: 1,
 		CompactionMaxQueueAge: time.Second, CompactionCleanupTimeout: time.Second,
@@ -43,6 +44,25 @@ func TestConfigureMemoryV2RequiresExplicitTimeouts(t *testing.T) {
 
 	if store.memoryV2.compactTimeout != 2*time.Second {
 		t.Fatalf("compaction timeout silently changed: %v", store.memoryV2.compactTimeout)
+	}
+}
+
+func TestConfigureMemoryV2RejectsMissingModel(t *testing.T) {
+	t.Parallel()
+
+	for _, models := range [][2]string{{"", ""}, {" ", "\t"}} {
+		store := newTestStore(t)
+
+		err := store.ConfigureMemoryV2(MemoryV2Options{
+			DefaultModel: models[0], PatchModel: models[1],
+			PatchTimeout: time.Second, CompactTimeout: time.Second,
+			CompactionWorkers: 1, CompactionQueueSize: 1,
+			CompactionMaxQueueAge: time.Second, CompactionCleanupTimeout: time.Second,
+			CompactionFinalizeConcurrency: 1, CompactionFinalizeCapacity: 2,
+		})
+		if err == nil {
+			t.Fatalf("ConfigureMemoryV2(default=%q, patch=%q) accepted a missing model; default model = %q", models[0], models[1], store.memoryV2.defaultModel)
+		}
 	}
 }
 

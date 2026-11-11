@@ -11,15 +11,11 @@ import (
 func (c *Client) consumeSSEStream(body io.Reader, requestedModel string) (ai.CompletionResult, error) {
 	state := &sseStreamState{model: strings.TrimSpace(requestedModel)}
 
-	if err := readResponseSSE(body, &state.sseStreamOrder, responseSSEWording, state.processSSEEvent); err != nil {
+	if err := readResponseSSE(body, &state.sseStreamOrder, state.sseHandlers()); err != nil {
 		return streamPartialResult(state), err
 	}
 
 	result := streamPartialResult(state)
-	if state.failure != nil {
-		return result, fmt.Errorf("streaming response failed: %w", state.failure)
-	}
-
 	if !state.terminal {
 		return result, ai.ErrStreamIncomplete
 	}

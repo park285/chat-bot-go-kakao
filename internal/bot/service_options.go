@@ -56,6 +56,7 @@ type Options struct {
 	NicknameProjection            profile.NicknameProjectionStore
 	QuotaEnforcer                 *quota.Enforcer
 	UsageRepository               question.Repository
+	UsageRetention                *question.PruneRotation
 	AIUsageRetentionDays          int
 	QuestionStatusLookupTimeout   time.Duration
 	AIUsageWriteTimeout           time.Duration

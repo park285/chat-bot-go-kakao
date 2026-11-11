@@ -5,6 +5,7 @@ import (
 	"context"
 	jsonv2 "encoding/json/v2"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -22,6 +23,7 @@ import (
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -105,7 +107,7 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 		opts.AnswerRenderer = identityAnswerRenderer
 	}
 
-	svc, err := NewService(sessions, preferences, generator, replier, guard, testMessages(t), testPrompts(t), metrics, &opts, nil)
+	svc, err := NewService(sessions, preferences, generator, replier, guard, testMessages(t), testPrompts(t), metrics, &opts, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
 	}
@@ -351,8 +353,8 @@ func withAdminOptions(opts Options) Options {
 			GuardEnabled:   true,
 			Transport:      "h3",
 		},
-		DependencyStatus: func(context.Context) (admin.DependencyStatus, []string) {
-			return admin.DependencyStatus{Valkey: true, Iris: true}, nil
+		DependencyStatus: func(context.Context) (runtimekit.DependencyStatus, []string) {
+			return runtimekit.DependencyStatus{Valkey: true, Iris: true}, nil
 		},
 	}
 

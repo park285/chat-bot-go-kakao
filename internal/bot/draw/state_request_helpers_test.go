@@ -27,9 +27,11 @@ type drawTestRuntime struct {
 
 var _ Runtime = (*drawTestRuntime)(nil)
 
-func (r *drawTestRuntime) DownloadDrawImage(context.Context, string) (*types.ImageDownloadResult, error) {
+func (r *drawTestRuntime) DownloadImage(context.Context, string) (*types.ImageDownloadResult, error) {
 	return &types.ImageDownloadResult{}, nil
 }
+
+func (r *drawTestRuntime) ReportProcessingUnknown(context.Context) {}
 
 func (r *drawTestRuntime) ReserveQuota(ctx context.Context, userID string) (QuotaReservation, *QuotaExceeded, bool, error) {
 	if r.reserveQuota == nil {
@@ -206,6 +208,7 @@ func TestFinalizeDrawStoresStateAndAppendsSessionAnswer(t *testing.T) {
 	)
 
 	ctrl := Controller{Deps: Deps{
+		Logger: slog.New(slog.DiscardHandler),
 		Runtime: &drawTestRuntime{
 			finalizeAnswer: func(_ context.Context, _ *types.MessageContext, promptText, answer string, _ ai.TokenUsage, _ string) bool {
 				finalizedPrompt = promptText

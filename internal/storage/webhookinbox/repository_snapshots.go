@@ -13,25 +13,13 @@ func (r *Repository) ReadActiveBacklogSnapshot(ctx context.Context) (ActiveBackl
 		return ActiveBacklogSnapshot{}, errors.New("webhook inbox repository unavailable")
 	}
 
-	var (
-		snapshot           ActiveBacklogSnapshot
-		oldestSeconds      float64
-		oldestRetrySeconds float64
-	)
+	var oldestRetrySeconds float64
 
-	if err := r.pool.QueryRow(ctx, readActiveBacklogSnapshotSQL).Scan(
-		&snapshot.Pending,
-		&snapshot.Processing,
-		&oldestSeconds,
-		&oldestRetrySeconds,
-	); err != nil {
+	if err := r.pool.QueryRow(ctx, readActiveBacklogSnapshotSQL).Scan(&oldestRetrySeconds); err != nil {
 		return ActiveBacklogSnapshot{}, fmt.Errorf("read active webhook inbox backlog snapshot: %w", err)
 	}
 
-	snapshot.OldestAge = backlogAge(oldestSeconds)
-	snapshot.OldestRetryAge = backlogAge(oldestRetrySeconds)
-
-	return snapshot, nil
+	return ActiveBacklogSnapshot{OldestRetryAge: backlogAge(oldestRetrySeconds)}, nil
 }
 
 func (r *Repository) ReadTerminalBacklogSnapshot(ctx context.Context) (TerminalBacklogSnapshot, error) {

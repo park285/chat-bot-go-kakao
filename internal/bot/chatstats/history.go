@@ -73,10 +73,6 @@ func (c Controller) hasOlderChatStatsRoomEvents(ctx context.Context, roomID, tar
 }
 
 func (c Controller) logChatStatsTruncationCheckFailure(roomID, targetUserID int64, err error) {
-	if c.Deps.Logger == nil {
-		return
-	}
-
 	c.Deps.Logger.Warn(
 		"chat_stats_truncation_check_failed",
 		slog.String("room_id", strconv.FormatInt(roomID, 10)),
@@ -142,10 +138,6 @@ func chatStatsMemberNicknameResolved(nickname string, targetUserID int64) bool {
 }
 
 func (c Controller) logChatStatsNicknameHistoryFailure(meta *types.MessageContext, userID string, err error) {
-	if c.Deps.Logger == nil {
-		return
-	}
-
 	c.Deps.Logger.Warn(
 		"chat_stats_nickname_history_lookup_failed",
 		slog.String("room", meta.RoomID),
@@ -155,10 +147,6 @@ func (c Controller) logChatStatsNicknameHistoryFailure(meta *types.MessageContex
 }
 
 func (c Controller) logChatStatsMemberLookupFailure(meta *types.MessageContext, targetUserID int64, err error) {
-	if c.Deps.Logger == nil {
-		return
-	}
-
 	roomID := ""
 
 	if meta != nil {

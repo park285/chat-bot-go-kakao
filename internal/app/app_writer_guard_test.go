@@ -92,7 +92,7 @@ func TestAppDependencyStatusReportsWriterGuardLoss(t *testing.T) {
 	awaitWriterGuardLoss(t, guard)
 
 	app := &App{
-		cfg:          testBootstrapConfig(t, false),
+		cfg:          &config.Config{},
 		valkeyClient: client,
 		irisClient:   &trackingAppIrisClient{},
 		writerGuard:  guard,

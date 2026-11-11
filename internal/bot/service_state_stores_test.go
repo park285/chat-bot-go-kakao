@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
@@ -45,6 +47,10 @@ func applyTestStateStores(t *testing.T, opts *Options) {
 	if opts.UsageRepository == nil {
 		opts.UsageRepository = noopReplyOutbox{}
 	}
+
+	if opts.UsageRetention == nil {
+		opts.UsageRetention = question.NewPruneRotation()
+	}
 }
 
 // noopReplyOutbox는 outbox 동작을 검증하지 않는 테스트가 필수 usage 저장소 계약을 채우게 한다.
@@ -54,8 +60,6 @@ type noopReplyOutbox struct{}
 func (noopReplyOutbox) Get(context.Context, string) (usage.DailyUsage, error) {
 	return usage.DailyUsage{}, nil
 }
-
-func (noopReplyOutbox) PruneBefore(context.Context, time.Time, int) (int64, error) { return 0, nil }
 
 func (noopReplyOutbox) LoadReply(context.Context, string) (usage.StagedReply, bool, error) {
 	return usage.StagedReply{}, false, nil
@@ -129,6 +133,7 @@ func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
 		{"user locker", func(o *Options) { o.UserLocker = nil }},
 		{"usage repository", func(o *Options) { o.UsageRepository = nil }},
 		{"usage repository typed nil", func(o *Options) { o.UsageRepository = (*usage.Repository)(nil) }},
+		{"usage retention", func(o *Options) { o.UsageRetention = nil }},
 		{"observed image store typed nil", func(o *Options) { o.ObservedImageStore = (*imageobserved.ValkeyStore)(nil) }},
 	} {
 		t.Run(entry.name, func(t *testing.T) {
@@ -141,11 +146,30 @@ func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
 			entry.removeStore(opts)
 
 			service, err := NewService(&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier,
-				allowGuard{}, testMessages(t), testPrompts(t), nil, opts, nil)
+				allowGuard{}, testMessages(t), testPrompts(t), nil, opts, slog.New(slog.DiscardHandler))
 			require.Nil(t, service)
 			require.ErrorContains(t, err, "is required")
 		})
 	}
+}
+
+func TestNewServiceRejectsNilLogger(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	opts := &Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}, AnswerRenderer: identityAnswerRenderer}
+	applyTestWorkerOptions(opts)
+	applyTestStateStores(t, opts)
+	applyStructuredOutputTestOptions(t, opts)
+
+	service, err := NewService(&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier,
+		allowGuard{}, testMessages(t), testPrompts(t), nil, opts, nil)
+	if service != nil {
+		require.NoError(t, service.Close())
+	}
+
+	require.Nil(t, service)
+	require.ErrorContains(t, err, "must not be nil")
 }
 
 // 테스트용 miniredis의 네트워크 goroutine은 durable block이 아니어서 bubble 안에서 synctest.Wait를 끝내지 못한다.
@@ -237,7 +261,7 @@ func TestNewServiceRejectsNonPositiveBudgets(t *testing.T) {
 			mutate(opts)
 
 			service, err := NewService(&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier,
-				allowGuard{}, testMessages(t), testPrompts(t), nil, opts, nil)
+				allowGuard{}, testMessages(t), testPrompts(t), nil, opts, slog.New(slog.DiscardHandler))
 			require.Nil(t, service)
 			require.ErrorContains(t, err, "must be positive")
 		})

@@ -170,7 +170,7 @@ func TestRuntimeSnapshotDoesNotCountDurableProcessingAsLocalAttempts(t *testing.
 
 	store := newFakeStore()
 
-	store.backlog = BacklogSnapshot{Pending: 4, Processing: 3, OldestAge: time.Minute}
+	store.ready = ReadySnapshot{Depth: 4, OldestAge: time.Minute}
 
 	runtime, err := NewRuntime(t.Context(), store, &recordingHandler{}, testRuntimeConfig())
 	if err != nil {
@@ -215,7 +215,7 @@ func TestRuntimeCloseDeadlineStillCancelsManagedJobs(t *testing.T) {
 	config := testRuntimeConfig()
 
 	config.JobTimeout = 10 * time.Second
-	config.ProcessingLease = 20 * time.Second
+	baseStore.policy.Lease = 20 * time.Second
 
 	runtime, err := NewRuntime(t.Context(), store, handler, config)
 	if err != nil {

@@ -34,10 +34,6 @@ var debugAnswerPipelineStages = map[string]struct{}{
 }
 
 func (s *Service) logAnswerPipelineStage(ctx context.Context, meta *types.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr) {
-	if s == nil || s.logger == nil {
-		return
-	}
-
 	attrs := []slog.Attr{
 		slog.String("room", meta.RoomID),
 		slog.String("thread_id", meta.ThreadID),
@@ -63,9 +59,7 @@ func (s *Service) logAnswerPipelineStage(ctx context.Context, meta *types.Messag
 func (s *Service) handleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error) {
 	s.metrics.ObserveBotSafetyBlocked()
 
-	if s.logger != nil {
-		s.logger.Warn("answer_output_blocked", slog.Any("error", err), slog.String("room", meta.RoomID))
-	}
+	s.logger.Warn("answer_output_blocked", slog.Any("error", err), slog.String("room", meta.RoomID))
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.answer_blocked"), types.ReplyPolicy{FailureLog: "send_answer_blocked_message_failed"})
 }
@@ -76,22 +70,20 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *types.Message
 	s.metrics.ObserveBotGenerationFailure()
 	s.metrics.ObserveLLMGenerationFailure(failureReason)
 
-	if s.logger != nil {
-		attrs := []slog.Attr{
-			slog.Any("error", err),
-			slog.String("room", meta.RoomID),
-			slog.String("thread_id", meta.ThreadID),
-			slog.String("session_thread_id", meta.SessionThreadKey()),
-			slog.String("user_id", privacylog.Ref(meta.UserID)),
-			slog.String("failure_class", string(failureReason)),
-			slog.Duration("generation_timeout", generationTimeout),
-			slog.Int("question_length", utf8.RuneCountInString(strings.TrimSpace(promptText))),
-		}
-
-		attrs = appendRequestTimeoutRemaining(ctx, attrs)
-		attrs = appendRequestContextErr(ctx, attrs)
-		s.logger.LogAttrs(context.WithoutCancel(ctx), slog.LevelError, "generation_failed", attrs...)
+	attrs := []slog.Attr{
+		slog.Any("error", err),
+		slog.String("room", meta.RoomID),
+		slog.String("thread_id", meta.ThreadID),
+		slog.String("session_thread_id", meta.SessionThreadKey()),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
+		slog.String("failure_class", string(failureReason)),
+		slog.Duration("generation_timeout", generationTimeout),
+		slog.Int("question_length", utf8.RuneCountInString(strings.TrimSpace(promptText))),
 	}
+
+	attrs = appendRequestTimeoutRemaining(ctx, attrs)
+	attrs = appendRequestContextErr(ctx, attrs)
+	s.logger.LogAttrs(context.WithoutCancel(ctx), slog.LevelError, "generation_failed", attrs...)
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(generationFailureMessageKey(promptText, err)), types.ReplyPolicy{FailureLog: "send_failure_message_failed"})
 }

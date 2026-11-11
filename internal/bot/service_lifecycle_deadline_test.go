@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -81,7 +82,7 @@ func TestServiceCloseContextHonorsDeadline(t *testing.T) {
 
 	<-started
 
-	svc := &Service{serviceAsyncDeps: &serviceAsyncDeps{commandPool: pool}}
+	svc := &Service{serviceCoreDeps: &serviceCoreDeps{logger: slog.New(slog.DiscardHandler)}, serviceAsyncDeps: &serviceAsyncDeps{commandPool: pool}}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
@@ -116,7 +117,7 @@ func TestServiceCloseContextHonorsDeadline(t *testing.T) {
 func TestServiceCloseContextReportsPoolPanic(t *testing.T) {
 	t.Parallel()
 
-	service := &Service{serviceAsyncDeps: &serviceAsyncDeps{commandPool: panickingClosePool{}}}
+	service := &Service{serviceCoreDeps: &serviceCoreDeps{logger: slog.New(slog.DiscardHandler)}, serviceAsyncDeps: &serviceAsyncDeps{commandPool: panickingClosePool{}}}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 
 	defer cancel()
@@ -132,7 +133,7 @@ func TestServiceCloseContextStopsAllPoolsConcurrently(t *testing.T) {
 
 	first := &blockingClosePool{started: make(chan struct{}), release: make(chan struct{})}
 	second := &blockingClosePool{started: make(chan struct{}), release: make(chan struct{})}
-	svc := &Service{serviceAsyncDeps: &serviceAsyncDeps{commandPool: first, drawPool: second}}
+	svc := &Service{serviceCoreDeps: &serviceCoreDeps{logger: slog.New(slog.DiscardHandler)}, serviceAsyncDeps: &serviceAsyncDeps{commandPool: first, drawPool: second}}
 	done := make(chan error, 1)
 
 	go func() { done <- svc.CloseContext(t.Context()) }()

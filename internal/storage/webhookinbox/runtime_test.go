@@ -26,7 +26,9 @@ type fakeStore struct {
 	retryDetails  []string
 	stale         []Item
 	released      []Item
+	policy        InboxPolicy
 	backlog       BacklogSnapshot
+	ready         ReadySnapshot
 	activeReads   int
 	terminalReads int
 	admitErr      error
@@ -42,7 +44,11 @@ type retryContextState struct {
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{resultReady: make(chan struct{}, 8)}
+	return &fakeStore{resultReady: make(chan struct{}, 8), policy: InboxPolicy{Lease: time.Second, TerminalRetention: time.Hour}}
+}
+
+func (s *fakeStore) Policy() InboxPolicy {
+	return s.policy
 }
 
 func (s *fakeStore) AdmitResult(_ context.Context, message *webhook.Message, _ []byte) (workercontract.AdmissionResult, error) {
@@ -169,12 +175,7 @@ func (s *fakeStore) ReadActiveBacklogSnapshot(context.Context) (ActiveBacklogSna
 
 	s.activeReads++
 
-	return ActiveBacklogSnapshot{
-		Pending:        s.backlog.Pending,
-		Processing:     s.backlog.Processing,
-		OldestAge:      s.backlog.OldestAge,
-		OldestRetryAge: s.backlog.OldestRetryAge,
-	}, nil
+	return ActiveBacklogSnapshot{OldestRetryAge: s.backlog.OldestRetryAge}, nil
 }
 
 func (s *fakeStore) ReadTerminalBacklogSnapshot(context.Context) (TerminalBacklogSnapshot, error) {
@@ -194,7 +195,7 @@ func (s *fakeStore) ReadReadySnapshot(context.Context) (ReadySnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return ReadySnapshot{Depth: s.backlog.Pending, OldestAge: s.backlog.OldestAge}, nil
+	return s.ready, nil
 }
 
 type saturatedMaintenanceStore struct {
@@ -278,9 +279,9 @@ func TestRuntimeMaintenancePassIsBoundedAndAccountsEveryBatch(t *testing.T) {
 
 	store := &saturatedMaintenanceStore{fakeStore: newFakeStore()}
 	runtime := &Runtime{
-		store: store,
+		store:  store,
+		policy: InboxPolicy{Lease: time.Minute},
 		config: RuntimeConfig{
-			ProcessingLease: time.Minute,
 			MaxQueueAge:     time.Hour,
 			MaxAttempts:     3,
 			PruneBatchSize:  2,
@@ -322,15 +323,14 @@ func TestRuntimeMaintenanceCleanersHaveIndependentDeadlines(t *testing.T) {
 	var logs bytes.Buffer
 
 	runtime := &Runtime{
-		store: store,
+		store:  store,
+		policy: InboxPolicy{Lease: 90 * time.Millisecond, TerminalRetention: time.Hour},
 		config: RuntimeConfig{
-			ProcessingLease:   90 * time.Millisecond,
-			MaxQueueAge:       time.Hour,
-			MaxAttempts:       3,
-			TerminalRetention: time.Hour,
-			PruneInterval:     time.Minute,
-			PruneBatchSize:    2,
-			PruneMaxBatches:   3,
+			MaxQueueAge:     time.Hour,
+			MaxAttempts:     3,
+			PruneInterval:   time.Minute,
+			PruneBatchSize:  2,
+			PruneMaxBatches: 3,
 		},
 		logger:      slog.New(slog.NewJSONHandler(&logs, nil)),
 		transitions: make(map[TransitionKind]uint64),
@@ -363,15 +363,14 @@ func TestRuntimeMaintenanceParentCancellationIsNotReportedAsCleanerDeadline(t *t
 	var logs bytes.Buffer
 
 	runtime := &Runtime{
-		store: store,
+		store:  store,
+		policy: InboxPolicy{Lease: 90 * time.Millisecond, TerminalRetention: time.Hour},
 		config: RuntimeConfig{
-			ProcessingLease:   90 * time.Millisecond,
-			MaxQueueAge:       time.Hour,
-			MaxAttempts:       3,
-			TerminalRetention: time.Hour,
-			PruneInterval:     time.Minute,
-			PruneBatchSize:    2,
-			PruneMaxBatches:   3,
+			MaxQueueAge:     time.Hour,
+			MaxAttempts:     3,
+			PruneInterval:   time.Minute,
+			PruneBatchSize:  2,
+			PruneMaxBatches: 3,
 		},
 		logger:      slog.New(slog.NewJSONHandler(&logs, nil)),
 		transitions: make(map[TransitionKind]uint64),
@@ -401,9 +400,9 @@ func TestRuntimeMaintenancePreservesCommittedBatchAccountingOnNextError(t *testi
 	var logs bytes.Buffer
 
 	runtime := &Runtime{
-		store: store,
+		store:  store,
+		policy: InboxPolicy{Lease: time.Minute},
 		config: RuntimeConfig{
-			ProcessingLease: time.Minute,
 			MaxAttempts:     3,
 			PruneBatchSize:  2,
 			PruneMaxBatches: 3,
@@ -591,10 +590,8 @@ func testRuntimeConfig() RuntimeConfig {
 		FinalizeCapacity:    3,
 		PollInterval:        time.Millisecond,
 		ClaimBatchSize:      2,
-		ProcessingLease:     time.Second,
 		RetryBaseDelay:      time.Millisecond,
 		MaxAttempts:         3,
-		TerminalRetention:   time.Hour,
 		PruneInterval:       time.Minute,
 		PruneBatchSize:      100,
 		PruneMaxBatches:     2,

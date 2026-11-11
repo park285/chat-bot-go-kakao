@@ -113,10 +113,6 @@ func (d *userLockDeps) rejectFailure(
 }
 
 func logUserLockFailure(logger *slog.Logger, meta *types.MessageContext, scope types.LockScope, key, event string, err error) {
-	if logger == nil {
-		return
-	}
-
 	attrs := []any{
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", privacylog.Ref(meta.UserID)),
@@ -144,15 +140,13 @@ func rejectAlreadyProcessing(
 ) (func(), bool) {
 	metrics.ObserveBotAlreadyProcessing()
 
-	if logger != nil {
-		logger.Info("bot_ask_rejected_already_processing",
-			slog.String("room", meta.RoomID),
-			slog.String("user_id", privacylog.Ref(meta.UserID)),
-			slog.String("thread_id", meta.ThreadID),
-			slog.String("session_thread_id", meta.SessionThreadKey()),
-			slog.String("scope", string(scope)),
-		)
-	}
+	logger.Info("bot_ask_rejected_already_processing",
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
+		slog.String("thread_id", meta.ThreadID),
+		slog.String("session_thread_id", meta.SessionThreadKey()),
+		slog.String("scope", string(scope)),
+	)
 
 	sendReplyWithPolicy(ctx, meta,
 		message,
@@ -173,7 +167,7 @@ func (d *userLockDeps) newReleaseFunc(
 		releaseCtx, cancel := withDetachedCleanupTimeout(ctx, time.Second)
 		defer cancel()
 
-		if releaseErr := handle.Release(releaseCtx); releaseErr != nil && d.logger != nil {
+		if releaseErr := handle.Release(releaseCtx); releaseErr != nil {
 			d.logger.Warn("bot_user_lock_release_failed",
 				slog.String("room", meta.RoomID),
 				slog.String("user_id", privacylog.Ref(meta.UserID)),

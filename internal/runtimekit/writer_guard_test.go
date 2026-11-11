@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -200,219 +202,69 @@ func getWriterGuardValue(t *testing.T, client valkey.Client, key string) string 
 	return value
 }
 
-func TestValkeyWriterGuardRenewRetriesTransientFailure(t *testing.T) {
-	t.Parallel()
-
-	guard, cleanup := newWriterGuardRetryTestGuard(t, time.Minute)
-	defer cleanup()
-
-	var attempts atomic.Int32
-
-	guard.renewOwnedKey = func(context.Context) error {
-		if attempts.Add(1) == 1 {
-			return errors.New("temporary valkey failure")
-		}
-
-		return nil
-	}
-
-	if err := guard.renewNow(t.Context()); err != nil {
-		t.Fatalf("Renew() error = %v", err)
-	}
-
-	if got := attempts.Load(); got != 2 {
-		t.Fatalf("renew attempts = %d, want 2", got)
-	}
-
-	if err := guard.Err(); err != nil {
-		t.Fatalf("Err() = %v, want nil", err)
-	}
-
-	select {
-	case <-guard.Lost():
-		t.Fatal("Lost channel closed after a recovered transient failure")
-	default:
-	}
+// renewScript는 갱신 명령에 돌려줄 Valkey 응답이다. 실제 miniredis 응답을 bubble 밖에서 만들어 두고
+// synctest bubble 안에서는 네트워크 없이 차례로 돌려준다.
+type renewScript struct {
+	ok        valkey.ValkeyResult
+	ownerLost valkey.ValkeyResult
+	transient valkey.ValkeyResult
+	client    valkey.Client
 }
 
-func TestValkeyWriterGuardRenewPersistentFailureLosesWithinLeaseTTL(t *testing.T) {
-	t.Parallel()
-
-	const ttl = 30 * time.Second
-
-	guard, cleanup := newWriterGuardRetryTestGuard(t, ttl)
-
-	defer cleanup()
-
-	startedAt := time.Unix(1_700_000_000, 0)
-	currentTime := startedAt
-
-	guard.now = func() time.Time { return currentTime }
-	guard.leaseDeadline = startedAt.Add(ttl)
-	guard.renewRetryWait = func(_ context.Context, delay time.Duration) error {
-		currentTime = currentTime.Add(delay)
-
-		return nil
-	}
-
-	var attempts atomic.Int32
-
-	persistentErr := errors.New("valkey unavailable")
-
-	guard.renewOwnedKey = func(context.Context) error {
-		attempts.Add(1)
-
-		return persistentErr
-	}
-
-	if err := guard.renewNow(t.Context()); !errors.Is(err, persistentErr) {
-		t.Fatalf("Renew() error = %v, want %v", err, persistentErr)
-	}
-
-	if got := attempts.Load(); got != 3 {
-		t.Fatalf("renew attempts = %d, want 3", got)
-	}
-
-	if currentTime.After(startedAt.Add(ttl)) {
-		t.Fatalf("loss recorded at %s, after lease deadline %s", currentTime, startedAt.Add(ttl))
-	}
-
-	select {
-	case <-guard.Lost():
-	default:
-		t.Fatal("Lost channel remained open after persistent renew failures")
-	}
-}
-
-func TestValkeyWriterGuardRenewOwnerMismatchLosesWithoutRetry(t *testing.T) {
-	t.Parallel()
-
-	guard, cleanup := newWriterGuardRetryTestGuard(t, time.Minute)
-	defer cleanup()
-
-	var attempts atomic.Int32
-
-	guard.renewOwnedKey = func(context.Context) error {
-		attempts.Add(1)
-
-		return ErrWriterGuardLost
-	}
-
-	if err := guard.renewNow(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
-		t.Fatalf("Renew() error = %v, want %v", err, ErrWriterGuardLost)
-	}
-
-	if got := attempts.Load(); got != 1 {
-		t.Fatalf("renew attempts = %d, want 1", got)
-	}
-
-	select {
-	case <-guard.Lost():
-	default:
-		t.Fatal("Lost channel remained open after owner mismatch")
-	}
-}
-
-func TestValkeyWriterGuardRenewExpiredLeaseDoesNotAttemptCAS(t *testing.T) {
-	t.Parallel()
-
-	guard, cleanup := newWriterGuardRetryTestGuard(t, time.Minute)
-	defer cleanup()
-
-	expiredAt := time.Unix(1_700_000_000, 0)
-
-	guard.leaseDeadline = expiredAt
-	guard.now = func() time.Time { return expiredAt }
-
-	var attempts atomic.Int32
-
-	guard.renewOwnedKey = func(context.Context) error {
-		attempts.Add(1)
-
-		return nil
-	}
-
-	if err := guard.renewNow(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
-		t.Fatalf("Renew() error = %v, want %v", err, ErrWriterGuardLost)
-	}
-
-	if got := attempts.Load(); got != 0 {
-		t.Fatalf("renew attempts = %d, want 0 after lease expiry", got)
-	}
-}
-
-func TestValkeyWriterGuardRenewSuccessAfterLeaseExpiryIsLost(t *testing.T) {
-	t.Parallel()
-
-	const ttl = 30 * time.Second
-
-	guard, cleanup := newWriterGuardRetryTestGuard(t, ttl)
-
-	defer cleanup()
-
-	startedAt := time.Unix(1_700_000_000, 0)
-	currentTime := startedAt
-
-	guard.leaseDeadline = startedAt.Add(ttl)
-	guard.now = func() time.Time { return currentTime }
-	guard.renewOwnedKey = func(context.Context) error {
-		currentTime = startedAt.Add(ttl)
-
-		return nil
-	}
-
-	if err := guard.renewNow(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
-		t.Fatalf("Renew() error = %v, want %v", err, ErrWriterGuardLost)
-	}
-
-	select {
-	case <-guard.Lost():
-	default:
-		t.Fatal("Lost channel remained open after renew completed beyond the lease deadline")
-	}
-}
-
-func TestValkeyWriterGuardRenewDoesNotRetryWithoutDelayBudget(t *testing.T) {
-	t.Parallel()
-
-	const ttl = 30 * time.Second
-
-	guard, cleanup := newWriterGuardRetryTestGuard(t, ttl)
-
-	defer cleanup()
-
-	startedAt := time.Unix(1_700_000_000, 0)
-	currentTime := startedAt
-
-	guard.leaseDeadline = startedAt.Add(ttl)
-	guard.now = func() time.Time { return currentTime }
-
-	var attempts atomic.Int32
-
-	persistentErr := errors.New("valkey unavailable")
-
-	guard.renewOwnedKey = func(context.Context) error {
-		attempts.Add(1)
-
-		currentTime = startedAt.Add(ttl - ttl/writerGuardRenewRetryDivisor)
-
-		return persistentErr
-	}
-
-	if err := guard.renewNow(t.Context()); !errors.Is(err, persistentErr) {
-		t.Fatalf("Renew() error = %v, want %v", err, persistentErr)
-	}
-
-	if got := attempts.Load(); got != 1 {
-		t.Fatalf("renew attempts = %d, want 1 without retry delay budget", got)
-	}
-}
-
-func newWriterGuardRetryTestGuard(t *testing.T, ttl time.Duration) (*ValkeyWriterGuard, func()) {
+func newRenewScript(t *testing.T) renewScript {
 	t.Helper()
 
-	client, cleanup := newWriterGuardTestClient(t)
-	now := time.Now()
+	server := testutil.RunMiniredis(t)
+
+	client, err := valkey.NewClient(valkey.ClientOption{InitAddress: []string{server.Addr()}, DisableCache: true})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+
+	t.Cleanup(client.Close)
+
+	ok := client.Do(t.Context(), client.B().Set().Key("renew-script").Value("owner-1").Build())
+	ownerLost := client.Do(t.Context(), client.B().Get().Key("renew-script-missing").Build())
+
+	server.SetError("ERR temporary valkey failure")
+
+	transient := client.Do(t.Context(), client.B().Ping().Build())
+
+	server.SetError("")
+
+	script := renewScript{client: client, ok: ok, ownerLost: ownerLost, transient: transient}
+
+	if script.ok.Error() != nil || !valkey.IsValkeyNil(script.ownerLost.Error()) || script.transient.Error() == nil {
+		t.Fatalf("renew script = ok:%v lost:%v transient:%v", script.ok.Error(), script.ownerLost.Error(), script.transient.Error())
+	}
+
+	return script
+}
+
+// scriptedRenewClient는 Do마다 steps를 차례로 실행해 그 응답을 돌려준다. 각 step의 time.Sleep은 synctest의
+// 가짜 시계를 움직여 Valkey 왕복 동안 흐른 시간을 흉내 낸다.
+type scriptedRenewClient struct {
+	valkey.Client
+
+	steps []func() valkey.ValkeyResult
+	calls atomic.Int32
+}
+
+func (c *scriptedRenewClient) Do(context.Context, valkey.Completed) valkey.ValkeyResult {
+	call := int(c.calls.Add(1)) - 1
+	if call >= len(c.steps) {
+		panic(fmt.Sprintf("unexpected renew call %d", call+1))
+	}
+
+	return c.steps[call]()
+}
+
+func respond(result valkey.ValkeyResult) func() valkey.ValkeyResult {
+	return func() valkey.ValkeyResult { return result }
+}
+
+func newScriptedWriterGuard(script renewScript, ttl time.Duration, steps ...func() valkey.ValkeyResult) (*ValkeyWriterGuard, *scriptedRenewClient) {
+	client := &scriptedRenewClient{Client: script.client, steps: steps}
 
 	return &ValkeyWriterGuard{
 		client:        client,
@@ -422,12 +274,162 @@ func newWriterGuardRetryTestGuard(t *testing.T, ttl time.Duration) (*ValkeyWrite
 		stop:          make(chan struct{}),
 		done:          make(chan struct{}),
 		lost:          make(chan struct{}),
-		leaseDeadline: now.Add(ttl),
-		now:           time.Now,
-		renewRetryWait: func(context.Context, time.Duration) error {
-			return nil
-		},
-	}, cleanup
+		leaseDeadline: time.Now().Add(ttl),
+	}, client
+}
+
+func TestValkeyWriterGuardRenewRetriesTransientFailure(t *testing.T) {
+	t.Parallel()
+
+	script := newRenewScript(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		guard, client := newScriptedWriterGuard(script, time.Minute, respond(script.transient), respond(script.ok))
+
+		if err := guard.renewNow(t.Context()); err != nil {
+			t.Fatalf("Renew() error = %v", err)
+		}
+
+		if got := client.calls.Load(); got != 2 {
+			t.Fatalf("renew attempts = %d, want 2", got)
+		}
+
+		if err := guard.Err(); err != nil {
+			t.Fatalf("Err() = %v, want nil", err)
+		}
+
+		select {
+		case <-guard.Lost():
+			t.Fatal("Lost channel closed after a recovered transient failure")
+		default:
+		}
+	})
+}
+
+func TestValkeyWriterGuardRenewPersistentFailureLosesWithinLeaseTTL(t *testing.T) {
+	t.Parallel()
+
+	const ttl = 30 * time.Second
+
+	script := newRenewScript(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		startedAt := time.Now()
+		guard, client := newScriptedWriterGuard(script, ttl,
+			respond(script.transient), respond(script.transient), respond(script.transient))
+
+		if err := guard.renewNow(t.Context()); err == nil || !strings.Contains(err.Error(), "temporary valkey failure") {
+			t.Fatalf("Renew() error = %v, want the persistent Valkey error", err)
+		}
+
+		if got := client.calls.Load(); got != 3 {
+			t.Fatalf("renew attempts = %d, want 3", got)
+		}
+
+		if lostAt := time.Now(); lostAt.After(startedAt.Add(ttl)) {
+			t.Fatalf("loss recorded at %s, after lease deadline %s", lostAt, startedAt.Add(ttl))
+		}
+
+		select {
+		case <-guard.Lost():
+		default:
+			t.Fatal("Lost channel remained open after persistent renew failures")
+		}
+	})
+}
+
+func TestValkeyWriterGuardRenewOwnerMismatchLosesWithoutRetry(t *testing.T) {
+	t.Parallel()
+
+	script := newRenewScript(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		guard, client := newScriptedWriterGuard(script, time.Minute, respond(script.ownerLost))
+
+		if err := guard.renewNow(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
+			t.Fatalf("Renew() error = %v, want %v", err, ErrWriterGuardLost)
+		}
+
+		if got := client.calls.Load(); got != 1 {
+			t.Fatalf("renew attempts = %d, want 1", got)
+		}
+
+		select {
+		case <-guard.Lost():
+		default:
+			t.Fatal("Lost channel remained open after owner mismatch")
+		}
+	})
+}
+
+func TestValkeyWriterGuardRenewExpiredLeaseDoesNotAttemptCAS(t *testing.T) {
+	t.Parallel()
+
+	script := newRenewScript(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		guard, client := newScriptedWriterGuard(script, time.Minute)
+
+		guard.leaseDeadline = time.Now()
+
+		if err := guard.renewNow(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
+			t.Fatalf("Renew() error = %v, want %v", err, ErrWriterGuardLost)
+		}
+
+		if got := client.calls.Load(); got != 0 {
+			t.Fatalf("renew attempts = %d, want 0 after lease expiry", got)
+		}
+	})
+}
+
+func TestValkeyWriterGuardRenewSuccessAfterLeaseExpiryIsLost(t *testing.T) {
+	t.Parallel()
+
+	const ttl = 30 * time.Second
+
+	script := newRenewScript(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		guard, _ := newScriptedWriterGuard(script, ttl, func() valkey.ValkeyResult {
+			time.Sleep(ttl)
+
+			return script.ok
+		})
+
+		if err := guard.renewNow(t.Context()); !errors.Is(err, ErrWriterGuardLost) {
+			t.Fatalf("Renew() error = %v, want %v", err, ErrWriterGuardLost)
+		}
+
+		select {
+		case <-guard.Lost():
+		default:
+			t.Fatal("Lost channel remained open after renew completed beyond the lease deadline")
+		}
+	})
+}
+
+func TestValkeyWriterGuardRenewDoesNotRetryWithoutDelayBudget(t *testing.T) {
+	t.Parallel()
+
+	const ttl = 30 * time.Second
+
+	script := newRenewScript(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		guard, client := newScriptedWriterGuard(script, ttl, func() valkey.ValkeyResult {
+			time.Sleep(ttl - ttl/writerGuardRenewRetryDivisor)
+
+			return script.transient
+		})
+
+		if err := guard.renewNow(t.Context()); err == nil || !strings.Contains(err.Error(), "temporary valkey failure") {
+			t.Fatalf("Renew() error = %v, want the Valkey error without retry", err)
+		}
+
+		if got := client.calls.Load(); got != 1 {
+			t.Fatalf("renew attempts = %d, want 1 without retry delay budget", got)
+		}
+	})
 }
 
 func TestValkeyWriterGuardCloseContextHonorsContextWhileRenewLoopIsBlocked(t *testing.T) {

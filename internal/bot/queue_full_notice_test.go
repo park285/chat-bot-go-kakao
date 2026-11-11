@@ -24,7 +24,7 @@ func TestQueueFullNoticeGateAllowsOncePerWindowAcrossGates(t *testing.T) {
 
 	gate, mini := newQueueFullNoticeTestGate(t)
 	// 같은 Valkey를 쓰는 두 번째 gate는 재시작하거나 인계받은 writer를 뜻한다.
-	restarted := newQueueFullNoticeGate(gate.windows, nil)
+	restarted := newQueueFullNoticeGate(gate.windows, slog.New(slog.DiscardHandler))
 
 	if _, ok := gate.allow(t.Context(), testRoomA, "bot.errors.queue_full"); !ok {
 		t.Fatal("first notice should be allowed")
@@ -133,7 +133,7 @@ func newQueueFullNoticeTestGate(t *testing.T) (*queueFullNoticeGate, *miniredis.
 
 	t.Cleanup(client.Close)
 
-	return newQueueFullNoticeGate(ttlwindow.NewValkeyStore(client), nil), mini
+	return newQueueFullNoticeGate(ttlwindow.NewValkeyStore(client), slog.New(slog.DiscardHandler)), mini
 }
 
 func TestHandleAskCommandQueueFullNoticeSuppressedWithinWindow(t *testing.T) {
@@ -242,7 +242,7 @@ func TestQueueFullNoticeGateReleasesWindowOpenedByUnknownReserve(t *testing.T) {
 	t.Parallel()
 
 	store := &appliedThenLostStore{owners: map[string]string{}}
-	gate := newQueueFullNoticeGate(store, nil)
+	gate := newQueueFullNoticeGate(store, slog.New(slog.DiscardHandler))
 
 	token, ok := gate.allow(t.Context(), testRoomA, "bot.errors.queue_full")
 	if !ok {

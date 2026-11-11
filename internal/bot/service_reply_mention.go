@@ -95,7 +95,7 @@ func (s *Service) sendResponseMention(ctx context.Context, meta *types.MessageCo
 		err = outcome.RequireConfirmation()
 	}
 
-	if err != nil && s.logger != nil {
+	if err != nil {
 		s.logger.Warn(failureLog, slog.Any("error", err), slog.String("room", meta.RoomID))
 	}
 }

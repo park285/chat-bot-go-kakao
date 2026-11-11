@@ -157,6 +157,10 @@ func (stub *webhookInboxStoreStub) MarkUnattempted(
 	return webhookinbox.Transition{Kind: webhookinbox.TransitionReleased}, nil
 }
 
+func (*webhookInboxStoreStub) Policy() webhookinbox.InboxPolicy {
+	return webhookinbox.InboxPolicy{Lease: 10 * time.Second, TerminalRetention: time.Hour}
+}
+
 func (stub *webhookInboxStoreStub) RecoverExpiredClaims(
 	context.Context,
 	time.Time,

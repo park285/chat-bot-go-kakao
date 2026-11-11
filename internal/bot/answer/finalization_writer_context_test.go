@@ -20,7 +20,7 @@ func TestWriterPreservesParentDeadlineValuesAndReleasesChild(t *testing.T) {
 	parent = context.WithValue(parent, writerContextKey{}, writerKey)
 
 	appender := &recordingAppender{}
-	writer := NewFinalizationWriter(appender, nil, nil, nil, time.Hour)
+	writer := NewFinalizationWriter(appender, nil, nil, testLogger(), time.Hour)
 
 	require.True(t, writer.finalizeStaged(parent, writerStagedReply(), writerPrompt))
 	require.Len(t, appender.contexts, 1)
@@ -46,7 +46,7 @@ func TestWriterManagedMetadataSharesRemainingAppendBudget(t *testing.T) {
 
 	staged.ActiveSessionID = writerSession
 
-	writer := NewFinalizationWriter(appender, metadata, nil, nil, time.Second)
+	writer := NewFinalizationWriter(appender, metadata, nil, testLogger(), time.Second)
 
 	require.True(t, writer.finalizeStaged(parent, staged, writerPrompt))
 	require.Len(t, appender.contexts, 1)
@@ -76,7 +76,7 @@ func TestWriterParentCancellationStopsMetadata(t *testing.T) {
 
 	staged.ActiveSessionID = writerSession
 
-	writer := NewFinalizationWriter(appender, metadata, metrics, nil, time.Second)
+	writer := NewFinalizationWriter(appender, metadata, metrics, testLogger(), time.Second)
 
 	require.False(t, writer.finalizeStaged(parent, staged, writerPrompt))
 	require.ErrorIs(t, appender.contexts[0].Err(), context.Canceled)
@@ -101,7 +101,7 @@ func TestWriterAppendDeadlineStopsMetadataAndReleasesTimer(t *testing.T) {
 
 	staged.ActiveSessionID = writerSession
 
-	writer := NewFinalizationWriter(appender, metadata, metrics, nil, 10*time.Millisecond)
+	writer := NewFinalizationWriter(appender, metadata, metrics, testLogger(), 10*time.Millisecond)
 
 	require.False(t, writer.finalizeStaged(parent, staged, writerPrompt))
 	require.NoError(t, parent.Err())
@@ -117,7 +117,7 @@ func TestWriterCleanupUsesCanceledParentAndReleasesChild(t *testing.T) {
 	cancel()
 
 	cleaner := &recordingCleaner{recordingAppender: &recordingAppender{}, err: context.Canceled}
-	writer := NewFinalizationWriter(cleaner, nil, nil, nil, time.Second)
+	writer := NewFinalizationWriter(cleaner, nil, nil, testLogger(), time.Second)
 
 	require.ErrorIs(t, writer.cleanupStagedMarker(parent, writerStagedReply()), context.Canceled)
 	require.Len(t, cleaner.contexts, 1)

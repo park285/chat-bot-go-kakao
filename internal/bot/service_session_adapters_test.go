@@ -19,7 +19,6 @@ func TestServiceProfileRuntimeRejectsUnavailableImageReplier(t *testing.T) {
 	var typedNil *unavailableProfileImageReplier
 
 	for _, service := range []*Service{
-		nil,
 		{},
 		{imageReplier: typedNil},
 	} {

@@ -21,4 +21,6 @@ var (
 	lockInboxDrawsSQL   = sqlutil.MustQuery(queryFS, "queries/lock_inbox_draws.sql")
 	transitionDrawSQL   = sqlutil.MustQuery(queryFS, "queries/transition_draw.sql")
 	reclaimDrawSQL      = sqlutil.MustQuery(queryFS, "queries/reclaim_draw.sql")
+	pruneDrawsSQL       = sqlutil.MustQuery(queryFS, "queries/prune_draw_operations.sql")
+	pruneUsageSQL       = sqlutil.MustQuery(queryFS, "queries/prune_usage_before.sql")
 )

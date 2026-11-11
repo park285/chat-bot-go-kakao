@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -55,7 +56,7 @@ type Options struct {
 	RoomIDs          []string
 	Authorizer       *admin.Authorizer
 	Runtime          admin.RuntimeSummary
-	DependencyStatus func(context.Context) (admin.DependencyStatus, []string)
+	DependencyStatus func(context.Context) (runtimekit.DependencyStatus, []string)
 	Audit            AuditLogger
 }
 
@@ -63,7 +64,7 @@ type Chat struct {
 	rooms            map[string]struct{}
 	authorizer       *admin.Authorizer
 	runtime          admin.RuntimeSummary
-	dependencyStatus func(context.Context) (admin.DependencyStatus, []string)
+	dependencyStatus func(context.Context) (runtimekit.DependencyStatus, []string)
 	audit            AuditLogger
 }
 

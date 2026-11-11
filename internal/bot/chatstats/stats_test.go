@@ -2,6 +2,7 @@ package chatstats
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -79,6 +80,7 @@ func TestBuildMentionChatStatsUsesCurrentRoomMemberNicknameWhenMentionNameMissin
 	currentNickname := "현재닉"
 	now := time.Now().UnixMilli()
 	ctrl := Controller{Deps: Deps{
+		Logger: slog.New(slog.DiscardHandler),
 		Analytics: mentionStatsAnalyticsStub{
 			members: []iris.MemberInfo{{UserID: targetUserID, Nickname: &currentNickname}},
 			events: []iris.RoomEventRecord{{
@@ -119,6 +121,7 @@ func TestBuildMentionChatStatsIgnoresUnresolvedMemberNicknameBeforeHistory(t *te
 	unresolvedNickname := "456"
 	historyNickname := "이력닉"
 	ctrl := Controller{Deps: Deps{
+		Logger: slog.New(slog.DiscardHandler),
 		Analytics: mentionStatsAnalyticsStub{
 			members: []iris.MemberInfo{{UserID: targetUserID, Nickname: &unresolvedNickname}},
 			events:  []iris.RoomEventRecord{},
@@ -156,7 +159,7 @@ func TestBuildMentionChatStatsMarksTruncatedWhenHistoryExceedsCap(t *testing.T) 
 		events[i] = iris.RoomEventRecord{ID: int64(i + 1), UserID: 456, EventType: "1", Payload: `{"text":"message"}`, CreatedAtMs: createdAtMs}
 	}
 
-	ctrl := Controller{Deps: Deps{Analytics: pagedMentionStatsAnalyticsStub{events: events}}}
+	ctrl := Controller{Deps: Deps{Logger: slog.New(slog.DiscardHandler), Analytics: pagedMentionStatsAnalyticsStub{events: events}}}
 
 	stats, err := ctrl.buildMentionChatStats(
 		t.Context(),
@@ -200,7 +203,7 @@ func TestBuildMentionChatStatsIncludesTodayInsideLatestCappedWindow(t *testing.T
 		}
 	}
 
-	ctrl := Controller{Deps: Deps{Analytics: pagedMentionStatsAnalyticsStub{events: events}}}
+	ctrl := Controller{Deps: Deps{Logger: slog.New(slog.DiscardHandler), Analytics: pagedMentionStatsAnalyticsStub{events: events}}}
 
 	stats, err := ctrl.buildMentionChatStats(
 		t.Context(),

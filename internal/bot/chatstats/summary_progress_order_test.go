@@ -2,6 +2,7 @@ package chatstats
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"testing"
 
@@ -97,6 +98,7 @@ func newSummaryProgressController(t *testing.T, analytics *orderingSummaryAnalyt
 	t.Helper()
 
 	return Controller{Deps: Deps{
+		Logger:            slog.New(slog.DiscardHandler),
 		Analytics:         analytics,
 		EnqueueSummaryJob: enqueueSummarySynchronously,
 		Cursors:           newFakeCursorStore(),

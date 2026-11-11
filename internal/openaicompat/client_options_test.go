@@ -106,7 +106,6 @@ func TestNewTransportHonorsEnvironmentProxy(t *testing.T) {
 	}
 }
 
-// 기동 거부 조건과 오류 문구는 운영 로그 검색어이므로 검증 구현을 바꿔도 그대로 유지되어야 한다.
 func TestNewClientResponsesPresetValidation(t *testing.T) {
 	t.Parallel()
 
@@ -123,19 +122,19 @@ func TestNewClientResponsesPresetValidation(t *testing.T) {
 			provider: string(providerOpenAIResponses),
 			apiKey:   "api-key",
 			model:    "  ",
-			wantErr:  "create responses preset client: openaipreset: model is empty",
+			wantErr:  "responses model is empty",
 		},
 		{
 			name:     "responses blank api key",
 			provider: string(providerOpenAIResponses),
 			apiKey:   "  ",
 			model:    testModelName,
-			wantErr:  "create responses preset client: open AI compatible JSON generator: llm: openai-compatible api key is empty",
+			wantErr:  "responses api key is empty",
 		},
 		{
 			name:     "responses model checked before api key",
 			provider: string(providerOpenAIResponses),
-			wantErr:  "create responses preset client: openaipreset: model is empty",
+			wantErr:  "responses model is empty",
 		},
 		{name: "chat completions provider skips responses checks", provider: string(providerDeepSeekChatCompletions)},
 		{

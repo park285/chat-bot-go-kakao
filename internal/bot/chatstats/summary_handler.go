@@ -181,16 +181,14 @@ func (c Controller) runChatSummary(ctx context.Context, meta *types.MessageConte
 	}
 
 	if err := storeCursor(ctx, scope, cursor); err != nil {
-		if c.Deps.Logger != nil {
-			c.Deps.Logger.Warn(
-				"chat_summary_cursor_store_failed",
-				slog.Any("error", err),
-				slog.String("operation", operation),
-				slog.String("room", meta.RoomID),
-				slog.String("user_id", privacylog.Ref(scope.UserID)),
-				slog.String("thread_id", scope.ThreadID),
-			)
-		}
+		c.Deps.Logger.Warn(
+			"chat_summary_cursor_store_failed",
+			slog.Any("error", err),
+			slog.String("operation", operation),
+			slog.String("room", meta.RoomID),
+			slog.String("user_id", privacylog.Ref(scope.UserID)),
+			slog.String("thread_id", scope.ThreadID),
+		)
 	}
 
 	return nil

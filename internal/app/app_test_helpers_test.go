@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v5/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
@@ -25,6 +26,14 @@ type repoFilePaths struct {
 
 func newReadyStatusCache() *runtimekit.ReadyStatusCache {
 	return runtimekit.NewReadyStatusCache(time.Second)
+}
+
+// withAdminAccess는 New가 한 번 만들어 모든 관리 표면에 넘기는 Authorizer와 감사 로그를 테스트 App에 채운다.
+func withAdminAccess(app *App) *App {
+	app.adminAuthorizer = newAdminAuthorizer(app.cfg)
+	app.adminAudit = audit.NewValkeyAuditLog(app.valkeyClient, app.cfg.AdminAuditMaxEntries, app.cfg.AdminAuditRetention)
+
+	return app
 }
 
 type noopMessageAdmitter struct{}
@@ -258,24 +267,6 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 	applyTestWorkerProfile(cfg)
 
 	return cfg
-}
-
-func newStubSessionMetadataRepoOpener(t *testing.T) func(context.Context, string, *config.Config, *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo, error) {
-	t.Helper()
-
-	return func(ctx context.Context, _ string, _ *config.Config, _ *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo, error) {
-		poolCfg, err := pgxpool.ParseConfig(testUnavailablePostgresURL)
-		if err != nil {
-			t.Fatalf("pgxpool.ParseConfig() error = %v", err)
-		}
-
-		pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
-		if err != nil {
-			t.Fatalf("pgxpool.NewWithConfig() error = %v", err)
-		}
-
-		return pool, &session.PGMetadataRepo{}, nil
-	}
 }
 
 func newBuildBotRuntimeTestSetup(t *testing.T) buildBotRuntimeTestSetup {

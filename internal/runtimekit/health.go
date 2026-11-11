@@ -7,13 +7,27 @@ import (
 	"time"
 
 	"github.com/valkey-io/valkey-go"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 )
+
+// DependencyStatus는 /ready/runtime·/admin/status 응답의 dependencies JSON 필드다.
+type DependencyStatus struct {
+	Valkey   bool `json:"valkey"`
+	Postgres bool `json:"postgres"`
+	Iris     bool `json:"iris"`
+	QuotaDB  bool `json:"quotaDB"`
+}
+
+func ReadyStatusText(problems []string) string {
+	if len(problems) > 0 {
+		return "degraded"
+	}
+
+	return "ready"
+}
 
 type ReadyStatusCache struct {
 	mu        sync.Mutex
-	deps      admin.DependencyStatus
+	deps      DependencyStatus
 	problems  []string
 	expiresAt time.Time
 	ttl       time.Duration
@@ -23,18 +37,18 @@ func NewReadyStatusCache(ttl time.Duration) *ReadyStatusCache {
 	return &ReadyStatusCache{ttl: ttl}
 }
 
-func (c *ReadyStatusCache) Load(now time.Time) (admin.DependencyStatus, []string, bool) {
+func (c *ReadyStatusCache) Load(now time.Time) (DependencyStatus, []string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if now.After(c.expiresAt) || c.expiresAt.IsZero() {
-		return admin.DependencyStatus{}, nil, false
+		return DependencyStatus{}, nil, false
 	}
 
 	return c.deps, append([]string(nil), c.problems...), true
 }
 
-func (c *ReadyStatusCache) Store(now time.Time, deps admin.DependencyStatus, problems []string) {
+func (c *ReadyStatusCache) Store(now time.Time, deps DependencyStatus, problems []string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -47,7 +61,7 @@ func (c *ReadyStatusCache) Store(now time.Time, deps admin.DependencyStatus, pro
 type DependencyCheck struct {
 	name string
 	ok   func(context.Context) bool
-	mark func(*admin.DependencyStatus)
+	mark func(*DependencyStatus)
 }
 
 type errorDependencyPinger interface {
@@ -55,20 +69,20 @@ type errorDependencyPinger interface {
 }
 
 type HealthRoutesOptions struct {
-	DependencyStatus func(context.Context) (admin.DependencyStatus, []string)
+	DependencyStatus func(context.Context) (DependencyStatus, []string)
 	ReadyTimeout     time.Duration
 }
 
 type DependencyStatusSnapshot struct {
-	Deps     admin.DependencyStatus
+	Deps     DependencyStatus
 	Problems []string
 }
 
-func NewDependencyCheck(name string, ok func(context.Context) bool, mark func(*admin.DependencyStatus)) DependencyCheck {
+func NewDependencyCheck(name string, ok func(context.Context) bool, mark func(*DependencyStatus)) DependencyCheck {
 	return DependencyCheck{name: name, ok: ok, mark: mark}
 }
 
-func NewErrorPingDependencyCheck(name string, pinger errorDependencyPinger, mark func(*admin.DependencyStatus)) DependencyCheck {
+func NewErrorPingDependencyCheck(name string, pinger errorDependencyPinger, mark func(*DependencyStatus)) DependencyCheck {
 	return NewDependencyCheck(name, func(ctx context.Context) bool {
 		return pinger != nil && pinger.Ping(ctx) == nil
 	}, mark)
@@ -77,13 +91,13 @@ func NewErrorPingDependencyCheck(name string, pinger errorDependencyPinger, mark
 func NewValkeyDependencyCheck(client valkey.Client) DependencyCheck {
 	return NewDependencyCheck("valkey", func(ctx context.Context) bool {
 		return client != nil && client.Do(ctx, client.B().Ping().Build()).Error() == nil
-	}, func(report *admin.DependencyStatus) {
+	}, func(report *DependencyStatus) {
 		report.Valkey = true
 	})
 }
 
 func EvaluateDependencyStatus(ctx context.Context, checks ...DependencyCheck) DependencyStatusSnapshot {
-	report := admin.DependencyStatus{}
+	report := DependencyStatus{}
 	problems := make([]string, 0, len(checks))
 
 	for _, check := range checks {
@@ -132,7 +146,7 @@ func RegisterHealthRoutes(mux *http.ServeMux, opts HealthRoutesOptions) {
 		}
 
 		_, problems := opts.DependencyStatus(checkCtx)
-		statusText := admin.ReadyStatusText(problems)
+		statusText := ReadyStatusText(problems)
 		statusCode := http.StatusOK
 
 		if statusText != "ready" {

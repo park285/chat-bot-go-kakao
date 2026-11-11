@@ -22,7 +22,7 @@ func (r serviceRuntime) DownloadProfileMedia(ctx context.Context, imageURL strin
 }
 
 func (r serviceRuntime) SendImageReply(ctx context.Context, cmd types.ImageReplyCommand) error {
-	if r.Service == nil || reflectutil.IsNil(r.imageReplier) {
+	if reflectutil.IsNil(r.imageReplier) {
 		return errors.New("profile image replier unavailable")
 	}
 

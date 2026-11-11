@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"log/slog"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -45,7 +46,7 @@ func TestEnqueueCommandJobRejectedFinalizerOwnership(t *testing.T) {
 				FinalizerClaimed: tt.finalizerClaimed,
 			}}
 			svc := &Service{
-				serviceCoreDeps:      &serviceCoreDeps{metrics: &stubMetrics{}},
+				serviceCoreDeps:      &serviceCoreDeps{logger: slog.New(slog.DiscardHandler), metrics: &stubMetrics{}},
 				serviceAsyncDeps:     &serviceAsyncDeps{commandPool: queue},
 				serviceRuntimeConfig: &serviceRuntimeConfig{workerPolicy: managedWorkerPolicy{commandAskJobTimeout: time.Second}},
 			}
@@ -105,7 +106,7 @@ func TestCommandAdmissionRejectsMissingFiniteBudget(t *testing.T) {
 		for _, kind := range []string{string(parse.CommandAsk), "image", "stock", "unknown"} {
 			queue := &commandOwnershipQueue{result: workerpool.ManagedSubmitResult{Accepted: true}}
 			svc := &Service{
-				serviceCoreDeps:  &serviceCoreDeps{metrics: &stubMetrics{}},
+				serviceCoreDeps:  &serviceCoreDeps{logger: slog.New(slog.DiscardHandler), metrics: &stubMetrics{}},
 				serviceAsyncDeps: &serviceAsyncDeps{commandPool: queue},
 				serviceRuntimeConfig: &serviceRuntimeConfig{workerPolicy: managedWorkerPolicy{
 					commandAskJobTimeout: budget, commandImageJobTimeout: budget, commandStockJobTimeout: budget,

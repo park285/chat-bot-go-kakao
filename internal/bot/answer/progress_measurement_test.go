@@ -189,6 +189,7 @@ func runFirstProgressOutcomeCase(t *testing.T, test firstProgressOutcomeCase) {
 	}
 
 	notifier := ProgressNotifier{Deps: Deps{
+		Logger:                  testLogger(),
 		Runtime:                 runtime,
 		Messages:                messages,
 		Metrics:                 metrics,
@@ -210,6 +211,7 @@ func TestRunStreamDoesNotRecordNonQuestionProgress(t *testing.T) {
 
 	metrics := &recordedFirstProgressMetrics{}
 	notifier := ProgressNotifier{Deps: Deps{
+		Logger:                  testLogger(),
 		Metrics:                 metrics,
 		StreamNotifyFirstDelay:  time.Hour,
 		StreamNotifySecondDelay: 2 * time.Hour,

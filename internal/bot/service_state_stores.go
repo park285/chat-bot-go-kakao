@@ -17,6 +17,7 @@ func validateServiceStateStores(opts *Options) error {
 		{"user locker", opts.UserLocker},
 		{"ttl window store", opts.TTLWindows},
 		{"usage repository", opts.UsageRepository},
+		{"usage retention", opts.UsageRetention},
 	} {
 		if reflectutil.IsNil(store.value) {
 			return fmt.Errorf("%s is required", store.name)

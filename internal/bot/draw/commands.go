@@ -13,7 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 const drawImageRefreshAfterEdits = 4
@@ -110,7 +109,6 @@ func drawAcceptedMessageKey(request drawGenerationRequest) string {
 
 type drawJobState struct {
 	started           bool
-	admissionDenied   bool
 	providerAttempted bool
 	operation         quota.DrawOperation
 	result            quota.DrawState
@@ -137,7 +135,7 @@ func (s Controller) enqueueDrawJob(
 		releaseDrawLock(release)
 
 		if reservation.State == quota.DrawReserved || reservation.State == quota.DrawProviderStarted || reservation.State == quota.DrawUnknown {
-			webhookinbox.ReportProcessingUnknown(ctx)
+			s.Deps.Runtime.ReportProcessingUnknown(ctx)
 		}
 
 		return true
@@ -149,12 +147,12 @@ func (s Controller) enqueueDrawJob(
 		Kind:        drawJobKind(jobRequest),
 		Timeout:     s.Deps.JobTimeout,
 		MaxQueueAge: s.Deps.MaxQueueAge,
+		Release:     release,
 		Run: func(jobCtx context.Context, jobMeta *types.MessageContext) {
 			s.executeDrawJob(jobCtx, jobMeta, promptText, jobRequest, acceptedMessageKey, state)
 		},
-		// draw 잠금은 quota 정산이 끝난 뒤에 풀어야 하므로 Release를 비우고 finalizeDrawJob이 푼다.
 		Settle: func(cleanupCtx context.Context, jobMeta *types.MessageContext, outcome workerpool.JobOutcome) workerpool.JobOutcome {
-			return s.finalizeDrawJob(cleanupCtx, jobMeta, reservation, state, release, outcome)
+			return s.finalizeDrawJob(cleanupCtx, jobMeta, reservation, state, outcome)
 		},
 	})
 }
@@ -170,8 +168,6 @@ func (s Controller) executeDrawJob(
 	if s.Deps.AcquirePaidWork != nil {
 		releasePaidWork, admitted := s.Deps.AcquirePaidWork(ctx, meta)
 		if !admitted {
-			state.admissionDenied = true
-
 			return
 		}
 
@@ -203,11 +199,8 @@ func (s Controller) finalizeDrawJob(
 	meta *types.MessageContext,
 	reservation quota.DrawOperation,
 	state *drawJobState,
-	release func(),
 	outcome workerpool.JobOutcome,
 ) workerpool.JobOutcome {
-	defer releaseDrawLock(release)
-
 	remaining := reservation.Remaining
 	result := state.result
 
@@ -222,9 +215,7 @@ func (s Controller) finalizeDrawJob(
 	if err := s.Deps.Operations.FinishDraw(ctx, reservation, result); err != nil {
 		result = quota.DrawUnknown
 
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Error("draw_operation_finalize_failed", slog.Any("error", err))
-		}
+		s.Deps.Logger.Error("draw_operation_finalize_failed", slog.Any("error", err))
 	}
 
 	if result == quota.DrawReleased && remaining >= 0 {
@@ -242,7 +233,9 @@ func (s Controller) finalizeDrawJob(
 			s.sendDrawQuotaRemainingIfKnown(ctx, meta, remaining)
 		}
 
-		return webhookinbox.JobOutcomeUnknown
+		s.Deps.Runtime.ReportProcessingUnknown(ctx)
+
+		return outcome
 	}
 
 	switch outcome {
@@ -255,9 +248,6 @@ func (s Controller) finalizeDrawJob(
 	case workerpool.JobOutcomeStale, workerpool.JobOutcomeTimeout, workerpool.JobOutcomeCanceled:
 		s.sendDrawFailureReply(ctx, meta)
 	case workerpool.JobOutcomeSuccess, workerpool.JobOutcomeShutdown:
-		if state.admissionDenied {
-			s.sendDrawFailureReply(ctx, meta)
-		}
 	}
 
 	if state.started {
@@ -282,7 +272,7 @@ func drawJobKind(request drawGenerationRequest) string {
 }
 
 func logDrawQueueFull(logger *slog.Logger, meta *types.MessageContext) {
-	if logger == nil || meta == nil {
+	if meta == nil {
 		return
 	}
 

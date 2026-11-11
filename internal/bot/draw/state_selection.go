@@ -34,9 +34,7 @@ func (s Controller) LoadPreviousDrawState(ctx context.Context, meta *types.Messa
 
 	state, ok, err := s.Deps.DrawStates.Get(stateCtx, meta)
 	if err != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("draw_state_lookup_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
-		}
+		s.Deps.Logger.Warn("draw_state_lookup_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 
 		return nil, false
 	}
@@ -46,12 +44,10 @@ func (s Controller) LoadPreviousDrawState(ctx context.Context, meta *types.Messa
 	}
 
 	if err := validateDrawStateInput(state, meta, defaultDrawStateLimits()); err != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("draw_state_candidate_rejected",
-				slog.Any("error", err),
-				slog.String("room", meta.RoomID),
-			)
-		}
+		s.Deps.Logger.Warn("draw_state_candidate_rejected",
+			slog.Any("error", err),
+			slog.String("room", meta.RoomID),
+		)
 
 		return nil, false
 	}

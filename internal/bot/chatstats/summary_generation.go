@@ -28,7 +28,7 @@ func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messag
 		return "", fmt.Errorf("filter chat summary messages: %w", err)
 	}
 
-	if rejectedFields > 0 && c.Deps.Logger != nil {
+	if rejectedFields > 0 {
 		c.Deps.Logger.Warn("chat_summary_content_omitted", slog.Int("rejected_fields", rejectedFields))
 	}
 

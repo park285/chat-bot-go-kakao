@@ -30,6 +30,7 @@ func (s *Service) Close() error {
 }
 
 func (s *Service) CloseContext(ctx context.Context) error {
+	// app은 생성 실패 시에도 nil *Service를 closer로 넘기므로 nil 수신자를 정상 종료로 받는다.
 	if s == nil {
 		return nil
 	}
@@ -60,14 +61,9 @@ func (s *Service) CloseContext(ctx context.Context) error {
 	}
 
 	result := make(chan error, len(targets))
-	logger := slog.Default()
-
-	if core := s.serviceCoreDeps; core != nil && core.logger != nil {
-		logger = core.logger
-	}
 
 	for _, target := range targets {
-		go panicguard.Run(logger, goroutinelog.Contract, "worker_pool_close", func() {
+		go panicguard.Run(s.logger, goroutinelog.Contract, "worker_pool_close", func() {
 			closeErr := errWorkerPoolClosePanic
 
 			defer func() { result <- closeErr }()
@@ -232,10 +228,6 @@ func isPlainImageMessage(msg *types.IncomingMessage, parsed parse.ParsedCommand)
 }
 
 func logIncomingMessage(logger *slog.Logger, msg *types.IncomingMessage, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if logger == nil {
-		return
-	}
-
 	attrs := []any{
 		slog.String("room", meta.RoomID),
 		slog.String("thread_id", meta.ThreadID),
@@ -367,13 +359,11 @@ func resolveActiveSession(ctx context.Context, s *Service, meta *types.MessageCo
 
 func reportSessionResolution(ctx context.Context, s *Service, meta *types.MessageContext, err error) bool {
 	if err != nil {
-		if s.logger != nil {
-			s.logger.Warn("resolve_active_session_failed",
-				slog.Any("error", err),
-				slog.String("room", meta.RoomID),
-				slog.String("user_id", privacylog.Ref(meta.UserID)),
-			)
-		}
+		s.logger.Warn("resolve_active_session_failed",
+			slog.Any("error", err),
+			slog.String("room", meta.RoomID),
+			slog.String("user_id", privacylog.Ref(meta.UserID)),
+		)
 
 		s.sendReplyWithPolicy(ctx, meta,
 			s.messages.Get("bot.errors.generation_failed"),

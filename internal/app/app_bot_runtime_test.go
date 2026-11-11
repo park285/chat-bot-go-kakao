@@ -1,19 +1,13 @@
 package app
 
 import (
-	"context"
 	"log/slog"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/valkey-io/valkey-go"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -67,68 +61,20 @@ func TestIrisTransportH3PassesTransportToSDK(t *testing.T) {
 }
 
 func TestNew(t *testing.T) {
-	t.Run("success with injected seams", func(t *testing.T) {
-		valkeyEnv := newTestValkeyClient(t)
-		defer valkeyEnv.cleanup()
+	app, err := New(t.Context(), newLiveStorageAppConfig(t))
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
 
-		dir := t.TempDir()
-		paths := writeRepoFiles(t, dir)
-		oldCreateValkeyClient := createValkeyClient
-		oldNewMetrics := newMetrics
-		oldOpenQuotaPoolForBotInit := openQuotaPoolForBotInit
-		oldOpenSessionMetadataRepo := openSessionMetadataRepo
-		oldVerifyRequiredSchema := verifyRequiredSchema
-
-		defer func() {
-			createValkeyClient = oldCreateValkeyClient
-			newMetrics = oldNewMetrics
-			openQuotaPoolForBotInit = oldOpenQuotaPoolForBotInit
-			openSessionMetadataRepo = oldOpenSessionMetadataRepo
-			verifyRequiredSchema = oldVerifyRequiredSchema
-		}()
-
-		newMetrics = observability.NewMetrics
-		createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) { return valkeyEnv.client, nil }
-		openQuotaPoolForBotInit = func(ctx context.Context, _ string, _ *config.Config, _ *slog.Logger) (*pgxpool.Pool, error) {
-			return pgxpool.New(ctx, testUnavailablePostgresURL)
+	defer func() {
+		if closeErr := app.Close(t.Context()); closeErr != nil {
+			t.Fatalf("app.Close() error = %v", closeErr)
 		}
-		openSessionMetadataRepo = newStubSessionMetadataRepoOpener(t)
-		verifyRequiredSchema = func(context.Context, dbmigrate.Queryer) error { return nil }
+	}()
 
-		cfg := newBotHTTPTransportConfig(paths)
-
-		cfg.ServerPort = 30001
-		cfg.LogLevel = slog.LevelInfo
-		cfg.LogDir = dir
-		cfg.LogFile = defaultLogFileName
-		cfg.LogMaxSizeMB = 5
-		cfg.LogMaxBackups = 5
-		cfg.LogMaxAgeDays = 30
-		cfg.LogCompress = true
-		cfg.ValkeyURL = testValkeyURL
-		cfg.MetricsEnabled = true
-		cfg.DatabaseURL = testUnavailablePostgresURL
-		cfg.IrisBaseURL = "http://127.0.0.1:1"
-		cfg.IrisBotToken = "stub-token"
-		cfg.IrisWebhookToken = "webhook-token"
-		cfg.HTTPReadHeaderTimeout = time.Second
-		cfg.HTTPIdleTimeout = time.Second
-
-		app, err := New(t.Context(), cfg)
-		if err != nil {
-			t.Fatalf("New() error = %v", err)
-		}
-
-		defer func() {
-			if closeErr := app.Close(t.Context()); closeErr != nil {
-				t.Fatalf("app.Close() error = %v", closeErr)
-			}
-		}()
-
-		if app == nil || app.webhook == nil || app.metrics == nil {
-			t.Fatalf("app = %#v", app)
-		}
-	})
+	if app.webhook == nil || app.metrics == nil || app.webhookInbox == nil || app.writerGuard == nil {
+		t.Fatalf("app = %#v", app)
+	}
 }
 
 func TestBuildBoundaryClientsRejectsMissingHangangComments(t *testing.T) {

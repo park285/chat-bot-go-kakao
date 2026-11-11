@@ -72,7 +72,9 @@ type Metrics interface {
 //nolint:interfacebloat // 그림 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
 	types.PolicyReplier
-	DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
+	DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
+	// ReportProcessingUnknown은 사용자가 그림 결과를 받았는지 알 수 없는 현재 inbox 처리를 재시도 대신 수동 검토로 넘긴다.
+	ReportProcessingUnknown(ctx context.Context)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	ImageLockTimeout() time.Duration

@@ -96,7 +96,7 @@ func TestCorrectPromiseOnlyAnswerDisabledRunsOneCorrectiveCompletion(t *testing.
 
 	generator := &completionSequenceGenerator{results: []ai.CompletionResult{{Text: "완결된 답변입니다.", Model: testModel}}}
 	metrics := &stubMetrics{}
-	ctrl := Controller{Deps: Deps{Generator: generator, Metrics: metrics}}
+	ctrl := Controller{Deps: Deps{Logger: testLogger(), Generator: generator, Metrics: metrics}}
 	req := &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "최신 정보를 알려줘"}},
 		Model:    testModel,
@@ -127,7 +127,7 @@ func TestCorrectPromiseOnlyAnswerStopsAfterOneRetry(t *testing.T) {
 
 	generator := &completionSequenceGenerator{results: []ai.CompletionResult{{Text: "확인해보겠습니다."}}}
 	metrics := &stubMetrics{}
-	ctrl := Controller{Deps: Deps{Generator: generator, Metrics: metrics}}
+	ctrl := Controller{Deps: Deps{Logger: testLogger(), Generator: generator, Metrics: metrics}}
 	req := &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: answerTestQuestion}}}
 
 	answer, _, err := (GenerationEngine{Deps: ctrl.Deps}).correctPromiseOnly(t.Context(), req, ai.CompletionResult{Text: "검색해볼게요."})
@@ -144,7 +144,7 @@ func TestCorrectPromiseOnlyAnswerRejectsCorrectiveInstructionEcho(t *testing.T) 
 	t.Parallel()
 
 	generator := &completionSequenceGenerator{results: []ai.CompletionResult{{Text: promiseCorrectionText, Model: testModel}}}
-	ctrl := Controller{Deps: Deps{Generator: generator, Metrics: &stubMetrics{}}}
+	ctrl := Controller{Deps: Deps{Logger: testLogger(), Generator: generator, Metrics: &stubMetrics{}}}
 	req := &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "current request"}}}
 
 	answer, _, err := (GenerationEngine{Deps: ctrl.Deps}).correctPromiseOnly(t.Context(), req, ai.CompletionResult{Text: "찾아볼게요."})
@@ -157,7 +157,7 @@ func TestCorrectPromiseOnlyAnswerDoesNotRetryCompleteAnswer(t *testing.T) {
 	t.Parallel()
 
 	generator := &completionSequenceGenerator{}
-	ctrl := Controller{Deps: Deps{Generator: generator}}
+	ctrl := Controller{Deps: Deps{Logger: testLogger(), Generator: generator}}
 	initial := ai.CompletionResult{Text: "현재 확인된 답은 A입니다.", Model: testModel}
 	answer, _, err := (GenerationEngine{Deps: ctrl.Deps}).correctPromiseOnly(t.Context(), &ai.CompletionRequest{}, initial)
 

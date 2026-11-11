@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const testComponentValkey = "valkey"
@@ -30,7 +30,7 @@ func TestReadyStatusCacheStoresCopiesAndExpires(t *testing.T) {
 	now := time.Date(2026, time.May, 24, 12, 0, 0, 0, time.UTC)
 	cache := NewReadyStatusCache(time.Minute)
 	problems := []string{testComponentValkey}
-	cache.Store(now, admin.DependencyStatus{Valkey: true}, problems)
+	cache.Store(now, DependencyStatus{Valkey: true}, problems)
 
 	problems[0] = "mutated"
 
@@ -59,16 +59,16 @@ func TestEvaluateDependencyStatusChecks(t *testing.T) {
 	t.Parallel()
 
 	result := EvaluateDependencyStatus(t.Context(),
-		NewDependencyCheck("postgres", func(context.Context) bool { return true }, func(deps *admin.DependencyStatus) {
+		NewDependencyCheck("postgres", func(context.Context) bool { return true }, func(deps *DependencyStatus) {
 			deps.Postgres = true
 		}),
-		NewDependencyCheck("iris", func(context.Context) bool { return false }, func(deps *admin.DependencyStatus) {
+		NewDependencyCheck("iris", func(context.Context) bool { return false }, func(deps *DependencyStatus) {
 			deps.Iris = true
 		}),
-		NewDependencyCheck("quota", nil, func(deps *admin.DependencyStatus) {
+		NewDependencyCheck("quota", nil, func(deps *DependencyStatus) {
 			deps.QuotaDB = true
 		}),
-		NewErrorPingDependencyCheck("error-ok", runtimekitErrorPinger{}, func(deps *admin.DependencyStatus) {
+		NewErrorPingDependencyCheck("error-ok", runtimekitErrorPinger{}, func(deps *DependencyStatus) {
 			deps.Valkey = true
 		}),
 		NewErrorPingDependencyCheck("error-fail", runtimekitErrorPinger{err: errors.New("down")}, nil),
@@ -91,7 +91,7 @@ func TestEvaluateDependencyStatusChecks(t *testing.T) {
 func TestNewValkeyDependencyCheckUsesClient(t *testing.T) {
 	t.Parallel()
 
-	client := newRetryTestValkeyClient(t)
+	client := testutil.NewValkeyClient(t)
 	result := EvaluateDependencyStatus(t.Context(), NewValkeyDependencyCheck(client))
 
 	if !result.Deps.Valkey {
@@ -112,7 +112,7 @@ func TestCachedDependencyStatusUsesFreshLoadOncePerTTL(t *testing.T) {
 		loads++
 
 		return DependencyStatusSnapshot{
-			Deps:     admin.DependencyStatus{Iris: true},
+			Deps:     DependencyStatus{Iris: true},
 			Problems: []string{"first"},
 		}
 	}
@@ -138,12 +138,12 @@ func TestRegisterHealthRoutes(t *testing.T) {
 	degraded := false
 
 	RegisterHealthRoutes(mux, HealthRoutesOptions{
-		DependencyStatus: func(context.Context) (admin.DependencyStatus, []string) {
+		DependencyStatus: func(context.Context) (DependencyStatus, []string) {
 			if degraded {
-				return admin.DependencyStatus{Valkey: false}, []string{testComponentValkey}
+				return DependencyStatus{Valkey: false}, []string{testComponentValkey}
 			}
 
-			return admin.DependencyStatus{Valkey: true}, nil
+			return DependencyStatus{Valkey: true}, nil
 		},
 		ReadyTimeout: time.Second,
 	})

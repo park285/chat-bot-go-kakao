@@ -13,7 +13,6 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
-	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
@@ -34,16 +33,13 @@ func (a *App) routes() http.Handler {
 	a.registerReadyRuntimeRoute(mux)
 
 	if a.cfg != nil && a.cfg.AdminEnabled && a.sessionStore != nil {
-		adminLimiter := newAdminRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
-
-		adminAuthorizer := admin.NewAuthorizer(a.cfg.AdminToken, a.cfg.AdminUserIDs, a.cfg.AdminUserRoles, adminLimiter)
-		mux.Handle("/admin/analytics", admin.NewAnalyticsHandler(adminAuthorizer, a.analytics))
+		mux.Handle("/admin/analytics", admin.NewAnalyticsHandler(a.adminAuthorizer, a.analytics))
 
 		if a.metrics != nil && a.cfg.MetricsEnabled {
-			mux.Handle("/admin/metrics", adminAuthorizer.Wrap(admin.RoleViewer, a.metrics.Handler()))
+			mux.Handle("/admin/metrics", a.adminAuthorizer.Wrap(admin.RoleViewer, a.metrics.Handler()))
 		}
 
-		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
+		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(a.adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
 			// /ready/runtime과 같은 cache·시간 예산을 써서 console 관측 주기마다 의존성을 직접 호출하지 않고,
 			// 멈춘 의존성 하나가 응답을 console GET 예산 밖으로 밀어내지 않게 한다.
 			checkCtx, cancel := context.WithTimeout(ctx, a.cfg.ReadyTimeout)
@@ -52,11 +48,11 @@ func (a *App) routes() http.Handler {
 			status := a.cachedDependencyStatus(checkCtx)
 
 			return admin.BuildStatusResponse(a.cfg, a.metrics, status.Deps, status.Problems)
-		}, a.sessionTargets, audit.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention), a.logger))
+		}, a.sessionTargets, a.adminAudit, a.logger))
 	}
 
 	runtimekit.RegisterHealthRoutes(mux, runtimekit.HealthRoutesOptions{
-		DependencyStatus: func(ctx context.Context) (admin.DependencyStatus, []string) {
+		DependencyStatus: func(ctx context.Context) (runtimekit.DependencyStatus, []string) {
 			status := a.publicReadyStatus(ctx)
 			return status.Deps, status.Problems
 		},
@@ -80,9 +76,7 @@ func (a *App) registerReadyRuntimeRoute(mux *http.ServeMux) {
 	}
 
 	if a.cfg.AdminEnabled && strings.TrimSpace(a.cfg.AdminToken) != "" {
-		adminLimiter := newAdminRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
-		adminAuthorizer := admin.NewAuthorizer(a.cfg.AdminToken, a.cfg.AdminUserIDs, a.cfg.AdminUserRoles, adminLimiter)
-		mux.Handle("/ready/runtime", adminAuthorizer.Wrap(admin.RoleViewer, http.HandlerFunc(a.readyRuntime)))
+		mux.Handle("/ready/runtime", a.adminAuthorizer.Wrap(admin.RoleViewer, http.HandlerFunc(a.readyRuntime)))
 
 		return
 	}
@@ -112,7 +106,7 @@ func (a *App) readyRuntimePublic(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	status := a.cachedDependencyStatus(checkCtx)
-	statusText := admin.ReadyStatusText(status.Problems)
+	statusText := runtimekit.ReadyStatusText(status.Problems)
 	statusCode := http.StatusOK
 
 	if statusText != readyStatusText {
@@ -148,15 +142,15 @@ func (a *App) publicReadyStatus(_ context.Context) runtimekit.DependencyStatusSn
 func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, valkeyClient valkey.Client, metadataPool *pgxpool.Pool, irisReady func(context.Context) bool, quotaPool *pgxpool.Pool) runtimekit.DependencyStatusSnapshot {
 	checks := []runtimekit.DependencyCheck{
 		runtimekit.NewValkeyDependencyCheck(valkeyClient),
-		runtimekit.NewDependencyCheck("iris", irisReady, func(report *admin.DependencyStatus) { report.Iris = true }),
+		runtimekit.NewDependencyCheck("iris", irisReady, func(report *runtimekit.DependencyStatus) { report.Iris = true }),
 	}
 
 	if metadataPool != nil {
-		checks = append(checks, runtimekit.NewErrorPingDependencyCheck("postgres", metadataPool, func(report *admin.DependencyStatus) { report.Postgres = true }))
+		checks = append(checks, runtimekit.NewErrorPingDependencyCheck("postgres", metadataPool, func(report *runtimekit.DependencyStatus) { report.Postgres = true }))
 	}
 
 	if quotaPool != nil {
-		checks = append(checks, runtimekit.NewErrorPingDependencyCheck("quota-db", quotaPool, func(report *admin.DependencyStatus) {
+		checks = append(checks, runtimekit.NewErrorPingDependencyCheck("quota-db", quotaPool, func(report *runtimekit.DependencyStatus) {
 			report.QuotaDB = true
 		}))
 	}

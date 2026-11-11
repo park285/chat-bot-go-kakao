@@ -113,6 +113,7 @@ func TestHandleDrawImage_QuotaGenerationFailed_ShowsRemaining(t *testing.T) {
 	assert.Equal(t, 2, operations.operation.Remaining)
 	assert.Len(t, h.replySnapshot(), 3, "admission, terminal notice and quota notice")
 	assert.Empty(t, h.replier.snapshot())
+	assert.Equal(t, 1, h.processingUnknown, "result-unknown draw must leave the inbox row for manual review")
 }
 
 func TestHandleDrawImage_FailOpenGenerationFailureDoesNotReleaseQuota(t *testing.T) {
@@ -178,6 +179,7 @@ func TestHandleDrawImage_QuotaNoImage_ShowsRemaining(t *testing.T) {
 	assert.Equal(t, 2, operations.operation.Remaining)
 	assert.Len(t, h.replySnapshot(), 3, "admission, terminal notice and quota notice")
 	assert.Empty(t, h.replier.snapshot())
+	assert.Zero(t, h.processingUnknown, "a known draw failure must not be sent to manual review")
 }
 
 func TestHandleDrawImage_QuotaNoImageConsumesReservation(t *testing.T) {

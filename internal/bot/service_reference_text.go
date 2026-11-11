@@ -39,12 +39,10 @@ func (s *Service) handleUnavailableThreadReference(
 		return true
 	}
 
-	if s.logger != nil {
-		s.logger.Warn("thread_reference_unavailable",
-			slog.Bool("source_matches_thread", reference.MatchesThread),
-			slog.Bool("text_present", reference.SourceText != ""),
-		)
-	}
+	s.logger.Warn("thread_reference_unavailable",
+		slog.Bool("source_matches_thread", reference.MatchesThread),
+		slog.Bool("text_present", reference.SourceText != ""),
+	)
 
 	_, found, err := loadQuestionReply(ctx, s, meta)
 	if err != nil || found {

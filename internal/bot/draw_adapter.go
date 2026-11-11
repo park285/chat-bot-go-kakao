@@ -2,23 +2,18 @@ package bot
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
-
-func (r serviceRuntime) DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
-	result, err := r.downloadImageFn(ctx, imageURL)
-	if err != nil {
-		return nil, fmt.Errorf("download draw image: %w", err)
-	}
-
-	return result, nil
-}
 
 func (r serviceRuntime) EnqueueDrawJob(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool {
 	return submitManagedChildJob(ctx, r.drawPool, meta, job)
+}
+
+func (r serviceRuntime) ReportProcessingUnknown(ctx context.Context) {
+	webhookinbox.ReportProcessingUnknown(ctx)
 }
 
 func (r serviceRuntime) IsImageQuotaExemptRoom(meta *types.MessageContext) bool {

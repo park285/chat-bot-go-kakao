@@ -66,9 +66,7 @@ func (g *queueFullNoticeGate) release(ctx context.Context, roomID, messageKey, t
 }
 
 func (g *queueFullNoticeGate) warn(event, roomID, messageKey string, err error) {
-	if g.logger != nil {
-		g.logger.Warn(event, slog.String("room", roomID), slog.String("message_key", messageKey), slog.Any("error", err))
-	}
+	g.logger.Warn(event, slog.String("room", roomID), slog.String("message_key", messageKey), slog.Any("error", err))
 }
 
 func notifyQueueFull(ctx context.Context, s *Service, meta *types.MessageContext, messageKey, failureLog string) {

@@ -132,7 +132,7 @@ func (n ProgressNotifier) maybeSend(ctx context.Context, meta *types.MessageCont
 
 func (n ProgressNotifier) log(ctx context.Context, meta *types.MessageContext, msgKey, event string) {
 	// Debug가 꺼져 있으면 privacylog.Ref의 해시 계산까지 건너뛴다.
-	if n.Deps.Logger == nil || !n.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
+	if !n.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
 		return
 	}
 

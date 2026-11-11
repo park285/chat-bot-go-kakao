@@ -19,15 +19,34 @@ const AddrEnv = "TEST_VALKEY_ADDR"
 func NewClient(tb testing.TB) valkey.Client {
 	tb.Helper()
 
+	return connect(tb, valkey.ClientOption{})
+}
+
+// NewExclusiveDBClient는 key 이름을 시험마다 바꿀 수 없는 저장소를 위해 논리 DB db를 비운 뒤 그 DB에 접속한다.
+// NewClient가 쓰는 DB 0이 아닌 패키지 전용 db를 고르고, 같은 db를 쓰는 시험은 병렬로 돌리지 않는다.
+func NewExclusiveDBClient(tb testing.TB, db int) valkey.Client {
+	tb.Helper()
+
+	client := connect(tb, valkey.ClientOption{SelectDB: db, ForceSingleClient: true})
+	if err := client.Do(tb.Context(), client.B().Flushdb().Build()).Error(); err != nil {
+		tb.Fatalf("flush real Valkey db %d: %v", db, err)
+	}
+
+	return client
+}
+
+func connect(tb testing.TB, option valkey.ClientOption) valkey.Client {
+	tb.Helper()
+
 	addr := strings.TrimSpace(os.Getenv(AddrEnv))
 	if addr == "" {
 		tb.Skipf("%s not set, skipping real Valkey test", AddrEnv)
 	}
 
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{addr},
-		DisableCache: true,
-	})
+	option.InitAddress = []string{addr}
+	option.DisableCache = true
+
+	client, err := valkey.NewClient(option)
 	if err != nil {
 		tb.Fatalf("connect real Valkey %s: %v", addr, err)
 	}

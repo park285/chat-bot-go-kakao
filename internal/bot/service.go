@@ -56,11 +56,7 @@ func NewService(
 	opts *Options,
 	logger *slog.Logger,
 ) (*Service, error) {
-	if logger == nil {
-		logger = slog.Default()
-	}
-
-	if err := validateServiceDependencies(sessions, preferences, generator, irisClient, guard, messages, prompts); err != nil {
+	if err := validateServiceDependencies(sessions, preferences, generator, irisClient, guard, messages, prompts, logger); err != nil {
 		return nil, fmt.Errorf("validate service dependencies: %w", err)
 	}
 
@@ -126,6 +122,7 @@ func validateServiceDependencies(
 	guard promptGuard,
 	messages *messageprovider.Provider,
 	prompts *prompt.Store,
+	logger *slog.Logger,
 ) error {
 	if reflectutil.IsNil(sessions) ||
 		reflectutil.IsNil(preferences) ||
@@ -133,7 +130,8 @@ func validateServiceDependencies(
 		reflectutil.IsNil(irisClient) ||
 		reflectutil.IsNil(guard) ||
 		reflectutil.IsNil(messages) ||
-		reflectutil.IsNil(prompts) {
+		reflectutil.IsNil(prompts) ||
+		logger == nil {
 		return errors.New("bot service dependencies must not be nil")
 	}
 
@@ -175,7 +173,7 @@ func buildService(
 
 	service.controllers = buildCommandControllers(service)
 	service.commands = newCommandRouter(service)
-	service.questionPruner = service.questionStatus.StartPruner(questionUsageLogger(service), questionUsageObserver(service), question.PruneInterval)
+	service.questionPruner = service.questionStatus.StartPruner(core.logger, core.metrics, question.PruneInterval)
 	service.userLock = userLockDeps{
 		locker:    safetyDeps.userLocker,
 		logger:    core.logger,

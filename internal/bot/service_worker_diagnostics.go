@@ -9,10 +9,6 @@ import (
 func (s *serviceAsyncDeps) WorkerPoolSnapshots() map[string]workerpool.ManagedSnapshot {
 	snapshots := make(map[string]workerpool.ManagedSnapshot, 3)
 
-	if s == nil {
-		return snapshots
-	}
-
 	for lane, pool := range map[string]managedTaskQueue{
 		config.WorkerCommand: s.commandPool,
 		config.WorkerDraw:    s.drawPool,

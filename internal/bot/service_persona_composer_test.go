@@ -188,7 +188,6 @@ func TestPersonaDeveloperPartsRejectsMissingInputs(t *testing.T) {
 		meta *types.MessageContext
 		want persona.DeveloperParts
 	}{
-		{name: "nil service", svc: nil, meta: &types.MessageContext{PersonaID: testPersonaMikuID}},
 		{name: "nil meta", svc: svc, meta: nil},
 		{name: "default persona", svc: svc, meta: &types.MessageContext{PersonaID: ""}},
 		{name: "resolved persona", svc: svc, meta: &types.MessageContext{PersonaID: testPersonaMikuID}, want: wantParts},

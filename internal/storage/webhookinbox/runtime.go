@@ -28,6 +28,7 @@ type Runtime struct {
 	workerSampler *workercontract.QueueSampler
 	workerTotals  workercontract.Counters
 	config        RuntimeConfig
+	policy        InboxPolicy
 	logger        *slog.Logger
 
 	cancel          context.CancelFunc
@@ -63,7 +64,9 @@ func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg 
 		return nil, errors.New("webhook inbox downstream handler is required")
 	}
 
-	if err := validateRuntimeConfig(cfg); err != nil {
+	policy := store.Policy()
+
+	if err := validateRuntimeConfig(cfg, policy); err != nil {
 		return nil, fmt.Errorf("validate webhook inbox runtime config: %w", err)
 	}
 
@@ -88,6 +91,7 @@ func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg 
 		store:      store,
 		downstream: downstream,
 		config:     cfg,
+		policy:     policy,
 		logger:     cfg.Logger,
 		cancel:     cancel,
 		done:       make(chan struct{}),
@@ -267,7 +271,7 @@ func (r *Runtime) poll(ctx context.Context) {
 }
 
 func (r *Runtime) maintenanceInterval() time.Duration {
-	return min(30*time.Second, r.config.ProcessingLease/3)
+	return min(30*time.Second, r.policy.Lease/3)
 }
 
 // maintain은 lease 회수·stale sweep·terminal prune을 claim loop와 분리해 주기 실행한다.
@@ -325,12 +329,7 @@ func (r *Runtime) recoverExpiredClaims(ctx context.Context, now time.Time) {
 	var recovered int64
 
 	for range r.config.PruneMaxBatches {
-		recovery, err := r.store.RecoverExpiredClaims(
-			ctx,
-			now.Add(-r.config.ProcessingLease),
-			r.config.MaxAttempts,
-			r.config.PruneBatchSize,
-		)
+		recovery, err := r.store.RecoverExpiredClaims(ctx, now, r.config.MaxAttempts, r.config.PruneBatchSize)
 		if err != nil {
 			if !isContextDone(err) {
 				r.logger.Warn("webhook_inbox_lease_recovery_failed", slog.Int64("recovered", recovered), slog.Any("error", err))
@@ -466,7 +465,7 @@ func (r *Runtime) pruneTerminalRowsIfDue(ctx context.Context, now time.Time) {
 
 	r.lastPrune = now
 
-	before := now.UTC().Add(-r.config.TerminalRetention)
+	before := now.UTC().Add(-r.policy.TerminalRetention)
 
 	var total int64
 

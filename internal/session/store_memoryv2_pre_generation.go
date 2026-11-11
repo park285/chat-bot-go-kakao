@@ -17,7 +17,7 @@ func (s *Store) CompactBeforeGeneration(ctx context.Context, roomID, threadID, u
 
 	if client == nil || !s.canScheduleMemoryV2Compaction() || inputTokens <= 0 {
 		if requireBudget {
-			return false, errors.New("native video requires an available counted-input budget")
+			return false, errors.New("counted-input budget is required but unavailable")
 		}
 
 		return false, nil

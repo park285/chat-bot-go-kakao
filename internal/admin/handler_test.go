@@ -13,6 +13,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -136,10 +137,14 @@ func (f *fakeSessions) Reset(_ context.Context, roomID, threadID, userID string)
 	return nil
 }
 
+func newTestHandler(startedAt time.Time, build statusBuilder, sessions SessionManager, auditLogger audit.AuditLogger) *Handler {
+	return NewHandlerWithAuthorizer(NewAuthorizer("secret", []string{testAdminID}, nil, nil), startedAt, build, sessions, auditLogger, nil)
+}
+
 func TestHandlerUnauthorized(t *testing.T) {
 	t.Parallel()
 
-	handler := NewHandler("secret", []string{testAdminID}, nil, time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC), func(context.Context) StatusResponse {
+	handler := newTestHandler(time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC), func(context.Context) StatusResponse {
 		return StatusResponse{Status: "ok"}
 	}, &fakeSessions{}, &fakeAuditLog{})
 
@@ -156,7 +161,7 @@ func TestHandlerStatus(t *testing.T) {
 	t.Parallel()
 
 	startedAt := time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC)
-	handler := NewHandler("secret", []string{testAdminID}, nil, startedAt, func(context.Context) StatusResponse {
+	handler := newTestHandler(startedAt, func(context.Context) StatusResponse {
 		return StatusResponse{Status: "ready", Runtime: RuntimeSummary{MetricsEnabled: true}}
 	}, &fakeSessions{}, &fakeAuditLog{})
 
@@ -189,7 +194,7 @@ func TestHandlerSessionReset(t *testing.T) {
 
 	sessions := &fakeSessions{}
 	auditLog := &fakeAuditLog{}
-	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, auditLog)
+	handler := newTestHandler(time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, auditLog)
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1","threadId":"thread-1","userId":"user-1"}`))
 	req.Header.Set(HeaderAdminToken, "secret")
@@ -224,7 +229,7 @@ func TestHandlerSessionResetFailsClosedWhenAuditAppendFails(t *testing.T) {
 
 	sessions := &fakeSessions{}
 	auditLog := &fakeAuditLog{appendErr: errors.New("sensitive backend detail")}
-	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, auditLog)
+	handler := newTestHandler(time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, auditLog)
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1","userId":"user-1"}`))
 	req.Header.Set(HeaderAdminToken, "secret")
@@ -259,7 +264,7 @@ func TestHandlerSessionsGet(t *testing.T) {
 			},
 		},
 	}
-	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, &fakeAuditLog{})
+	handler := newTestHandler(time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, &fakeAuditLog{})
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/sessions?roomId=room-1&threadId=thread-1&userId=user-1&limit=1", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
@@ -284,7 +289,7 @@ func TestHandlerSessionsGet(t *testing.T) {
 func TestHandlerSessionResetRejectsUnsupportedMediaType(t *testing.T) {
 	t.Parallel()
 
-	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse {
+	handler := newTestHandler(time.Now().UTC(), func(context.Context) StatusResponse {
 		return StatusResponse{Status: "ok"}
 	}, &fakeSessions{}, &fakeAuditLog{})
 
@@ -304,7 +309,7 @@ func TestHandlerSessionResetRejectsUnsupportedMediaType(t *testing.T) {
 func TestHandlerSessionResetRejectsTooLargeRequest(t *testing.T) {
 	t.Parallel()
 
-	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse {
+	handler := newTestHandler(time.Now().UTC(), func(context.Context) StatusResponse {
 		return StatusResponse{Status: "ok"}
 	}, &fakeSessions{}, &fakeAuditLog{})
 
@@ -334,7 +339,7 @@ func TestHandlerAuditList(t *testing.T) {
 			{Action: testActionSessionReset, AdminUserID: testAdminID, UserID: "user-2", CreatedAt: "2026-03-13T01:02:00Z"},
 		},
 	}
-	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, auditLog)
+	handler := newTestHandler(time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, auditLog)
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?limit=1&offset=0&since=2026-03-13T01:01:00Z", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
@@ -372,7 +377,7 @@ func TestHandlerAuditList(t *testing.T) {
 func TestHandlerAuditListEncodesEmptyItemsAsArray(t *testing.T) {
 	t.Parallel()
 
-	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeAuditLog{})
+	handler := newTestHandler(time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeAuditLog{})
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?limit=10&offset=0", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
@@ -400,7 +405,7 @@ func TestHandlerAuditListWithCursor(t *testing.T) {
 			{Action: testActionSessionReset, AdminUserID: testAdminID, UserID: "user-2", CreatedAt: "2026-03-13T01:02:00Z"},
 		},
 	}
-	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, auditLog)
+	handler := newTestHandler(time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, auditLog)
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?limit=1&cursor="+audit.EncodeAuditCursor(1), http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
@@ -431,7 +436,7 @@ func TestHandlerAuditListWithCursor(t *testing.T) {
 func TestHandlerAuditListInvalidCursor(t *testing.T) {
 	t.Parallel()
 
-	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeAuditLog{})
+	handler := newTestHandler(time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeAuditLog{})
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?cursor=bad-cursor", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
@@ -450,7 +455,7 @@ func TestBuildStatusResponse(t *testing.T) {
 
 	resp := BuildStatusResponse(&config.Config{
 		GuardEnabled: true,
-	}, nil, DependencyStatus{}, nil)
+	}, nil, runtimekit.DependencyStatus{}, nil)
 
 	if !resp.Runtime.GuardEnabled {
 		t.Fatal("GuardEnabled = false, want true")

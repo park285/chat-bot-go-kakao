@@ -314,7 +314,7 @@ func TestHandleIncomingImageDrawEdit_DownloadFailed(t *testing.T) {
 	assert.Contains(t, h.downloadFailures[0], "https://example.invalid/image.png")
 }
 
-func TestHandleDrawImage_PaidWorkGateDeniedRepliesFailure(t *testing.T) {
+func TestHandleDrawImage_PaidWorkGateDeniedLeavesOnlyAdmissionNotice(t *testing.T) {
 	releaseCalls := 0
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
@@ -328,14 +328,17 @@ func TestHandleDrawImage_PaidWorkGateDeniedRepliesFailure(t *testing.T) {
 		}
 	})
 
-	h.ctrl.Deps.AcquirePaidWork = func(context.Context, *types.MessageContext) (func(), bool) {
+	// core admission은 거절할 때 already_processing 안내를 직접 보낸다.
+	h.ctrl.Deps.AcquirePaidWork = func(ctx context.Context, jobMeta *types.MessageContext) (func(), bool) {
+		h.sendReplyWithPolicy(ctx, jobMeta, testAlreadyProcessing, types.ReplyPolicy{})
+
 		return nil, false
 	}
 
 	h.handleDraw(t, "cat", meta)
 	h.wait(t)
 
-	assert.Equal(t, []string{"draw_failed"}, h.replySnapshot())
+	assert.Equal(t, []string{testAlreadyProcessing}, h.replySnapshot())
 	assert.Equal(t, 0, h.creator.calls)
 	assert.Empty(t, h.replier.snapshot())
 	assert.Equal(t, 0, h.metrics.drawAccepted)

@@ -147,7 +147,7 @@ func newRejectedDrawController(t *testing.T, pool *pgxpool.Pool, locker userlock
 		irisClient: &stubReplier{}, messages: testMessages(t), metrics: newBotMetrics(nil), userLocker: locker,
 	})
 
-	svc.queueFullNotices = newQueueFullNoticeGate(ttlwindow.NewValkeyStore(testutil.NewValkeyClient(t)), nil)
+	svc.queueFullNotices = newQueueFullNoticeGate(ttlwindow.NewValkeyStore(testutil.NewValkeyClient(t)), slog.New(slog.DiscardHandler))
 	svc.guard = allowGuard{}
 	svc.prompts = testPrompts(t)
 	svc.logger = slog.New(slog.DiscardHandler)

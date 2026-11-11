@@ -30,7 +30,7 @@ func (r serviceRuntime) NewStructuredPromptComposer(meta *types.MessageContext, 
 	return promptcomposer.NewStructuredComposer(prompts, guard, logger).
 		WithClock(r.currentTime).
 		WithPersonaDeveloper(personaDeveloperParts(r.Service, meta)).
-		WithSkillDeveloper(skillDeveloperPrompt(r.Service))
+		WithSkillDeveloper(r.skillDeveloper)
 }
 
 func answerDepsVal(s *Service) botanswer.Deps {

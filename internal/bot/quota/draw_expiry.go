@@ -25,8 +25,7 @@ func ExpireDraws(ctx context.Context, tx pgx.Tx, messageIDs []string) (int64, er
 	return expired, nil
 }
 
-// ExpireDueDraws는 lease가 지난 미종결 draw를 최대 limit개 잠가 정본 전이로 종결한다.
-func ExpireDueDraws(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
+func expireDueDraws(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
 	rows, err := tx.Query(ctx, lockDueDrawsSQL, limit)
 	if err != nil {
 		return 0, fmt.Errorf("lock expired draws: %w", err)
