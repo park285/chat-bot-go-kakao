@@ -304,7 +304,7 @@ func TestHandleIncomingImageDrawEdit_DownloadFailed(t *testing.T) {
 		}
 	})
 
-	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: testUserID}, "https://example.invalid/image.png", "더 선명하게", true)
+	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: testUserID}, "https://example.invalid/image.png", "더 선명하게")
 	h.wait(t)
 
 	assert.Equal(t, []string{"image_download_failed"}, h.replySnapshot())
@@ -576,7 +576,7 @@ func TestHandleDrawImage_UsesTenMinuteGenerationTimeout(t *testing.T) {
 func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	h := newDrawHandlerHarness(t)
-	releaseDraw, ok := h.acquireUserLock(t.Context(), meta, types.LockScopeDraw, h.ctrl.Deps.JobTimeout+lockSlack)
+	releaseDraw, ok := h.acquireUserLock(t.Context(), meta, types.LockScopeDraw, 0)
 	require.True(t, ok)
 
 	defer releaseDraw()
@@ -626,19 +626,6 @@ func TestHandleDrawImage_QueueFullLogsWarn(t *testing.T) {
 	assert.Equal(t, "WARN", entries[0]["level"])
 	assert.Equal(t, testRoomID, entries[0]["room"])
 	assert.Equal(t, privacylog.Ref(testUserID), entries[0]["user_id"])
-}
-
-func TestHandleDrawImage_BannedUser(t *testing.T) {
-	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
-		h.bannedUsers["banned"] = true
-	})
-
-	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: "banned"})
-	h.wait(t)
-
-	assert.Equal(t, 0, h.creator.calls)
-	assert.Empty(t, h.replySnapshot())
-	assert.Equal(t, 1, h.ignored)
 }
 
 func TestHandleDrawImage_ThreadPropagation(t *testing.T) {

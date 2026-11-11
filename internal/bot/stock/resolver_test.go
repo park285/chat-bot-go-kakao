@@ -515,7 +515,7 @@ func (s *catalogStub) ListStocks(
 func newTestResolver(t *testing.T, client CatalogClient) *Resolver {
 	t.Helper()
 
-	resolver, err := NewResolver(client, nil)
+	resolver, err := NewResolver(client)
 	require.NoError(t, err)
 
 	resolver.catalogRequestInterval = 0

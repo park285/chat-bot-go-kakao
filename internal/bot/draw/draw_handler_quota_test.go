@@ -45,7 +45,7 @@ func TestHandleIncomingImageDrawEdit_QuotaExceededDoesNotSendAccepted(t *testing
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2,
-	}, "https://example.test/image.jpg", "더 선명하게", true)
+	}, "https://example.test/image.jpg", "더 선명하게")
 	h.wait(t)
 
 	assert.Equal(t, 0, h.creator.editCalls, "image editor must not be called when quota is exceeded")

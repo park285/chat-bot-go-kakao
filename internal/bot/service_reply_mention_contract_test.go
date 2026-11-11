@@ -160,7 +160,7 @@ func TestStoredAnswerReplayKeepsOriginalWireFormat(t *testing.T) {
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{MarkdownReplier: sender})
 			stored := usage.StagedReply{
 				RoomID: "100", ThreadID: "42", ThreadScope: 2, ClientRequestID: "stored:answer",
-				ReplyText: "@*별칭*_<&\\\n\n**본문**", RichText: richText, Persisted: true,
+				ReplyText: "@*별칭*_<&\\\n\n**본문**", RichText: richText,
 			}
 			meta := &types.MessageContext{RoomID: "100", UserID: "12345"}
 

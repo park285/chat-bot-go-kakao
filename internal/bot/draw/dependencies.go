@@ -80,7 +80,6 @@ type Runtime interface {
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	ImageLockTimeout() time.Duration
-	RejectIfBanned(meta *types.MessageContext) bool
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	ObserveIgnoredCommand()
 	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
@@ -110,9 +109,10 @@ type Deps struct {
 	AcquirePaidWork func(ctx context.Context, meta *types.MessageContext) (func(), bool)
 	JobTimeout      time.Duration
 	MaxQueueAge     time.Duration
-	CleanupTimeout  time.Duration
-	QuotaLimit      int
-	AskLockTimeout  time.Duration
+	// QuotaLease는 worker 예산을 덮는 영속 quota claim lease로, release가 소유하는 draw 잠금과는 분리된다.
+	QuotaLease     time.Duration
+	QuotaLimit     int
+	AskLockTimeout time.Duration
 }
 
 type Controller struct {

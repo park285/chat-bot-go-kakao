@@ -9,10 +9,17 @@ import (
 	"github.com/park285/shared-go/v2/pkg/obsmetrics"
 )
 
+// InboxLabelCount는 inbox가 소유한 닫힌 label 집합의 한 series 값이다.
+type InboxLabelCount struct {
+	Label string
+	Count uint64
+}
+
 // InboxDiagnostics는 inbox 저장소 전이와 보존 잔량을 도메인 지표로 전달한다.
+// Transitions와 DeadReasons는 inbox가 정한 닫힌 label 집합을 그 순서대로 담는다.
 type InboxDiagnostics struct {
-	Transitions map[string]uint64
-	DeadReasons map[string]uint64
+	Transitions []InboxLabelCount
+	DeadReasons []InboxLabelCount
 	DeadRows    int
 	// UnresolvedDeadRows는 보존된 dead 행 중 운영상 종결되지 않은 행 수다.
 	UnresolvedDeadRows     int
@@ -21,13 +28,6 @@ type InboxDiagnostics struct {
 	LocalBufferedDepth     int
 	OldestLocalBufferedAge time.Duration
 }
-
-const permanentLabel = "permanent"
-
-var (
-	inboxTransitionKinds = []string{"succeeded", "retry", "dead", "stale", "claim_lost", "failed"}
-	inboxDeadReasons     = []string{permanentLabel, "max_attempts", "decode_failure"}
-)
 
 type webhookInboxMetrics struct {
 	mu     sync.RWMutex
@@ -76,11 +76,11 @@ func (m *webhookInboxMetrics) writeInboxDiagnostics(w io.Writer) bool {
 }
 
 func writeInboxTransitionCounters(w io.Writer, diagnostics InboxDiagnostics) bool {
-	transitions := make([]obsmetrics.CounterSeries, 0, len(inboxTransitionKinds))
-	for _, kind := range inboxTransitionKinds {
+	transitions := make([]obsmetrics.CounterSeries, 0, len(diagnostics.Transitions))
+	for _, transition := range diagnostics.Transitions {
 		transitions = append(transitions, obsmetrics.CounterSeries{
-			Labels: obsmetrics.Labels{"transition": kind},
-			Value:  diagnostics.Transitions[kind],
+			Labels: obsmetrics.Labels{"transition": transition.Label},
+			Value:  transition.Count,
 		})
 	}
 
@@ -93,11 +93,11 @@ func writeInboxTransitionCounters(w io.Writer, diagnostics InboxDiagnostics) boo
 		return false
 	}
 
-	deadReasons := make([]obsmetrics.CounterSeries, 0, len(inboxDeadReasons))
-	for _, reason := range inboxDeadReasons {
+	deadReasons := make([]obsmetrics.CounterSeries, 0, len(diagnostics.DeadReasons))
+	for _, reason := range diagnostics.DeadReasons {
 		deadReasons = append(deadReasons, obsmetrics.CounterSeries{
-			Labels: obsmetrics.Labels{"reason": reason},
-			Value:  diagnostics.DeadReasons[reason],
+			Labels: obsmetrics.Labels{"reason": reason.Label},
+			Value:  reason.Count,
 		})
 	}
 

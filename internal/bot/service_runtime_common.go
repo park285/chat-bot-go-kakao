@@ -60,10 +60,6 @@ func (r serviceRuntime) PromptCacheKey(meta *types.MessageContext) string {
 	return promptCacheKey(meta)
 }
 
-func (r serviceRuntime) RejectIfBanned(meta *types.MessageContext) bool {
-	return r.rejectIfBanned(meta)
-}
-
 func (r serviceRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	return r.resolveActiveSessionUnderLock(ctx, meta)
 }

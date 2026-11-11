@@ -1,4 +1,4 @@
-package image
+package irisreply
 
 import (
 	"context"
@@ -84,8 +84,4 @@ func SendWithClientRequestIDReissue(
 	}
 
 	return accepted, nil
-}
-
-func IsUnrecoverableClientRequestIDConflict(err error) bool {
-	return iris.IsUnrecoverableClientRequestIDConflict(err)
 }

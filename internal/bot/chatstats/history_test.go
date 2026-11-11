@@ -5,13 +5,14 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestLoadChatStatsNicknameHistoryUsesProfileHistory(t *testing.T) {
 	t.Parallel()
 
-	profileHistory := []NicknameHistoryEntry{
+	profileHistory := []profile.NicknameHistoryEntry{
 		{OldNickname: "안영", NewNickname: "배부른 춘식이", Timestamp: 2},
 		{OldNickname: "그전", NewNickname: "안영", Timestamp: 1},
 	}
@@ -45,15 +46,15 @@ func TestLoadChatStatsNicknameHistoryReturnsEmptyOnProfileHistoryError(t *testin
 }
 
 type stubProfileHistoryLookup struct {
-	history   []NicknameHistoryEntry
+	history   []profile.NicknameHistoryEntry
 	err       error
 	lastLimit int
 }
 
-func (s *stubProfileHistoryLookup) ListNicknameHistory(_ context.Context, _, _ string, limit int) ([]NicknameHistoryEntry, error) {
+func (s *stubProfileHistoryLookup) ListNicknameHistory(_ context.Context, _, _ string, limit int) ([]profile.NicknameHistoryEntry, error) {
 	s.lastLimit = limit
 
-	return append([]NicknameHistoryEntry(nil), s.history...), s.err
+	return append([]profile.NicknameHistoryEntry(nil), s.history...), s.err
 }
 
 func TestCB03aChatStatsNicknameHistoryUsesBoundedLimit_7f98ddd6(t *testing.T) {

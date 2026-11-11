@@ -32,10 +32,6 @@ func (c Controller) HandleIncomingObservedImageCommand(ctx context.Context, meta
 		return false
 	}
 
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return true
-	}
-
 	if strings.TrimSpace(meta.UserID) == "" {
 		c.Deps.Runtime.ObserveIgnoredCommand()
 
@@ -70,14 +66,14 @@ func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *ty
 	}
 
 	if sources[0].MediaRef != nil {
-		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt, true)
+		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt)
 	} else {
 		imageURL, ok := singleURLSource(sources)
 		if !ok {
 			return c.handleUnavailableDirectSource(ctx, meta, parsed)
 		}
 
-		c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+		c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt)
 	}
 
 	return true

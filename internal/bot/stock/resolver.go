@@ -63,11 +63,6 @@ func (e *AmbiguousError) Unwrap() error {
 	return ErrAmbiguousStock
 }
 
-type ResolverOptions struct {
-	CatalogTTL             time.Duration
-	CatalogRequestInterval time.Duration
-}
-
 type catalogFailure struct {
 	err        error
 	retryAfter time.Time
@@ -97,7 +92,7 @@ type Resolver struct {
 	failure  *catalogFailure
 }
 
-func NewResolver(client CatalogClient, options *ResolverOptions) (*Resolver, error) {
+func NewResolver(client CatalogClient) (*Resolver, error) {
 	if client == nil {
 		return nil, errors.New("stock catalog client is required")
 	}
@@ -107,24 +102,11 @@ func NewResolver(client CatalogClient, options *ResolverOptions) (*Resolver, err
 		return nil, fmt.Errorf("load stock aliases: %w", err)
 	}
 
-	ttl := defaultCatalogTTL
-	interval := defaultCatalogRequestInterval
-
-	if options != nil {
-		if options.CatalogTTL > 0 {
-			ttl = options.CatalogTTL
-		}
-
-		if options.CatalogRequestInterval > 0 {
-			interval = options.CatalogRequestInterval
-		}
-	}
-
 	return &Resolver{
 		client:                 client,
 		aliases:                newStockSearchAliases(aliases),
-		catalogTTL:             ttl,
-		catalogRequestInterval: interval,
+		catalogTTL:             defaultCatalogTTL,
+		catalogRequestInterval: defaultCatalogRequestInterval,
 		now:                    time.Now,
 		wait:                   waitContext,
 	}, nil

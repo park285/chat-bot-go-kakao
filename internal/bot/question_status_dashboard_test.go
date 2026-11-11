@@ -67,7 +67,6 @@ func (r *statusUsageRepo) StageReply(_ context.Context, staged usage.StagedReply
 		r.staged = make(map[string]usage.StagedReply)
 	}
 
-	staged.Persisted = true
 	r.staged[staged.CanonicalMessageID] = staged
 
 	return staged, nil

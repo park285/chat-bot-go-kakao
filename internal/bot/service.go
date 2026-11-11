@@ -8,7 +8,7 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	mentiondelivery "github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox/delivery"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
@@ -167,7 +167,7 @@ func buildService(
 		questionStatus:       newQuestionState(opts),
 		mentionInboxDelivery: mentionDelivery,
 		escalationCtl:        newEscalationController(safetyDeps.escalation, core.metrics, core.logger),
-		downloadImageFn:      image.DownloadImage,
+		downloadImageFn:      media.DownloadImage,
 		nicknameEvents:       memberidentity.NewNicknameEventDeduper(),
 		paidWork:             newPaidWorkLimiter(defaultPaidWorkMaxWaiters, defaultPaidWorkWait),
 		queueFullNotices:     newQueueFullNoticeGate(opts.TTLWindows, core.logger),

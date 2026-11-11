@@ -78,7 +78,7 @@ func (c *Client) runStream(ctx context.Context, req *ai.CompletionRequest, paylo
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		return ai.CompletionResult{}, contentFreeProviderStatusError("streaming", resp.StatusCode)
+		return ai.CompletionResult{}, &ai.ProviderStatusError{Operation: "streaming", StatusCode: resp.StatusCode}
 	}
 
 	result, err := c.consumeSSEStream(resp.Body, requestedModel)

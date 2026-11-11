@@ -39,12 +39,6 @@ func TestQuestionStatusConfigDefaultsAndOverrides(t *testing.T) {
 	})
 }
 
-func TestQuestionStatusConfigAllowsEntirelyUnsetUsageConfig(t *testing.T) {
-	if problems := (&Config{}).validateBotAIUsage(); len(problems) != 0 {
-		t.Fatalf("validateBotAIUsage() problems = %v, want entirely unset config skipped", problems)
-	}
-}
-
 func TestQuestionStatusConfigRejectsInvalidValuesAndShortRetention(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -63,7 +57,6 @@ func TestQuestionStatusConfigRejectsInvalidValuesAndShortRetention(t *testing.T)
 				QuestionStatusLookupTimeout: 2 * time.Second,
 				AIUsageWriteTimeout:         2 * time.Second,
 				AIUsagePruneTimeout:         5 * time.Second,
-				aiUsageConfigLoaded:         true,
 			}
 			test.mutate(cfg)
 

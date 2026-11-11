@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -50,7 +49,7 @@ func TestIrisReplySenderRejectsMissingClientRequestID(t *testing.T) {
 	sender := NewSender(fake)
 
 	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
-	require.ErrorIs(t, err, image.ErrReplyClientRequestIDRequired)
+	require.ErrorIs(t, err, ErrReplyClientRequestIDRequired)
 
 	require.Empty(t, fake.sentMessages)
 }

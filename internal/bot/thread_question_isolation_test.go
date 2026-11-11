@@ -263,7 +263,6 @@ func (o *questionReplayOutbox) LoadReply(_ context.Context, id string) (usage.St
 }
 
 func (o *questionReplayOutbox) StageReply(_ context.Context, reply usage.StagedReply) (usage.StagedReply, error) {
-	reply.Persisted = true
 	o.replies[reply.CanonicalMessageID] = reply
 
 	return reply, nil

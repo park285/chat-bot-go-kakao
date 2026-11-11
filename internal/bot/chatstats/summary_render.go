@@ -12,6 +12,7 @@ import (
 	iris "github.com/park285/iris-client-go/v5/iris"
 	stringutil "github.com/park285/shared-go/v2/pkg/stringutil"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -71,7 +72,7 @@ func sanitizeChatSummaryField(value string, maxRunes int) string {
 }
 
 func sanitizeChatSummarySpeaker(value string, userID int64) string {
-	value = sanitizeChatSummaryField(chatStatsDisplayName(value), 80)
+	value = sanitizeChatSummaryField(profile.DisplayNickname(value), 80)
 	if value != "" {
 		return value
 	}
@@ -91,7 +92,7 @@ func parseSummaryInt64(raw, label string) (int64, error) {
 func RenderChatSummaryReply(count int, summary string) string {
 	var b strings.Builder
 
-	b.WriteString("✅ 채팅 ")
+	b.WriteString(chatSummaryReplyHeading)
 	b.WriteString(strconv.Itoa(count))
 	b.WriteString("건의 요약 완료\n\n")
 	b.WriteString(chatSummarySeparator)

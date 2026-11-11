@@ -3,13 +3,11 @@ package openaicompat
 import (
 	"strings"
 
-	"github.com/openai/openai-go/v3/shared"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 func (c *Client) applyStreamWebSearchPayload(payload map[string]any, req *ai.CompletionRequest, mode responsePayloadMode) {
-	if req == nil || !req.AllowWebSearch {
+	if req == nil || (!req.AllowWebSearch && !req.RequireWebSearch) {
 		return
 	}
 
@@ -45,14 +43,7 @@ func (c *Client) applyStreamResponseFormatPayload(payload map[string]any, req *a
 }
 
 func (c *Client) applyStreamReasoningPayload(payload map[string]any, req *ai.CompletionRequest) {
-	effort := c.reasoningEffort
-
-	if req != nil {
-		if override := shared.ReasoningEffort(strings.TrimSpace(req.ReasoningEffort)); override != "" {
-			effort = override
-		}
-	}
-
+	effort := c.resolveReasoningEffort(req)
 	if effort == "" {
 		return
 	}

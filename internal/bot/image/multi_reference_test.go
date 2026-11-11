@@ -90,7 +90,7 @@ func TestProcessImageQuestionsSharesPhaseDeadlineAndShrinksReadLimit(t *testing.
 
 		deadlines = append(deadlines, deadline)
 		remainingBudgets = append(remainingBudgets, time.Until(deadline))
-		byteLimits = append(byteLimits, imageDownloadByteLimit(ctx))
+		byteLimits = append(byteLimits, media.DownloadByteLimit(ctx))
 
 		return &types.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImagePNG}, nil
 	}
@@ -134,10 +134,8 @@ func TestMultipleReferencedImagesPreserveUserGates(t *testing.T) {
 	for _, tt := range []struct {
 		name        string
 		userID      string
-		wantBanned  int
 		wantIgnored int
 	}{
-		{name: "banned user", userID: testBannedUser, wantBanned: 1},
 		{name: "missing user", wantIgnored: 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -159,13 +157,11 @@ func TestMultipleReferencedImagesPreserveUserGates(t *testing.T) {
 				t.Fatal("multi-image draw was not consumed")
 			}
 
-			if h.rejectedCommands != tt.wantBanned || h.ignoredCommands != tt.wantIgnored || len(h.replies) != 0 {
+			if h.ignoredCommands != tt.wantIgnored || len(h.replies) != 0 {
 				t.Fatalf(
-					"gates = (banned=%d ignored=%d replies=%d), want (%d %d 0)",
-					h.rejectedCommands,
+					"gates = (ignored=%d replies=%d), want (%d 0)",
 					h.ignoredCommands,
 					len(h.replies),
-					tt.wantBanned,
 					tt.wantIgnored,
 				)
 			}

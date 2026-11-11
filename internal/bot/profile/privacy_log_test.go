@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -88,7 +87,7 @@ type historyErrProfileLookup struct {
 
 func (h *historyErrProfileLookup) ListNicknameHistory(
 	context.Context, string, string, int,
-) ([]chatstats.NicknameHistoryEntry, error) {
+) ([]NicknameHistoryEntry, error) {
 	return nil, errors.New("nickname history backend unavailable")
 }
 

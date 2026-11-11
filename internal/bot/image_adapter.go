@@ -36,22 +36,22 @@ func imageMetaFromMessageContext(meta *types.MessageContext) *types.MessageConte
 
 type imageDrawBridgeAdapter struct{ s *Service }
 
-func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, prompt string, observeAccepted bool) {
-	a.s.controllers.draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, prompt, observeAccepted)
+func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, prompt string) {
+	a.s.controllers.draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, prompt)
 }
 
-func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEditSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string, observeAccepted bool) {
-	a.s.controllers.draw.HandleIncomingDrawImageEditBlob(ctx, meta, prompt, observeAccepted, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
+func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEditSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string) {
+	a.s.controllers.draw.HandleIncomingDrawImageEditBlob(ctx, meta, prompt, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
 		return assembleDrawImageSource(loadCtx, a.s.mediaAssembler, source)
 	})
 }
 
 func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImage(ctx context.Context, meta *types.MessageContext, imageURL, prompt string) {
-	draw.NewThreadReferenceHandler(a.s.controllers.draw).HandleIncomingDrawImage(ctx, meta, imageURL, prompt)
+	a.s.controllers.draw.HandleIncomingThreadReferencedDrawImage(ctx, meta, imageURL, prompt)
 }
 
 func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImageSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string) {
-	draw.NewThreadReferenceHandler(a.s.controllers.draw).HandleIncomingDrawImageBlob(ctx, meta, prompt, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
+	a.s.controllers.draw.HandleIncomingThreadReferencedDrawImageBlob(ctx, meta, prompt, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
 		return assembleDrawImageSource(loadCtx, a.s.mediaAssembler, source)
 	})
 }
@@ -82,7 +82,7 @@ func (r serviceRuntime) ResolveImageSessionUnderLock(ctx context.Context, meta *
 		return true
 	}
 
-	release, ok := r.acquireUserLock(ctx, meta, types.LockScopeSession, sessionResolveLockTimeout)
+	release, ok := r.acquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return false
 	}

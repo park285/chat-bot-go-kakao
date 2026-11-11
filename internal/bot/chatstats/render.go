@@ -9,19 +9,20 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	types "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type chatStatsNicknameHistoryGroup struct {
 	root      string
 	timestamp int64
-	changes   []NicknameHistoryEntry
+	changes   []profile.NicknameHistoryEntry
 }
 
 func RenderMentionChatStats(stats ChatStatsResult) string {
 	var b strings.Builder
 
-	nickname := chatStatsDisplayName(stats.Nickname)
+	nickname := profile.DisplayNickname(stats.Nickname)
 	if nickname == "" {
 		nickname = "알 수 없는 사용자"
 	}
@@ -113,7 +114,7 @@ func renderChatStatsWeekday(b *strings.Builder, weekday [7]int) {
 	}
 }
 
-func renderChatStatsNicknameHistory(b *strings.Builder, history []NicknameHistoryEntry) {
+func renderChatStatsNicknameHistory(b *strings.Builder, history []profile.NicknameHistoryEntry) {
 	groups := chatStatsNicknameHistoryGroups(history)
 	if len(groups) == 0 {
 		b.WriteString("변경 이력이 없습니다.")
@@ -126,7 +127,7 @@ func renderChatStatsNicknameHistory(b *strings.Builder, history []NicknameHistor
 			b.WriteByte('\n')
 		}
 
-		fmt.Fprintf(b, "• %s", nicknameHistoryDisplayValue(group.root, "(이전 없음)"))
+		fmt.Fprintf(b, "• %s", profile.NicknameHistoryDisplayValue(group.root, "(이전 없음)"))
 
 		if group.timestamp > 0 {
 			fmt.Fprintf(b, " (%s)", chatStatsHistoryTimestamp(group.timestamp))
@@ -136,15 +137,15 @@ func renderChatStatsNicknameHistory(b *strings.Builder, history []NicknameHistor
 			fmt.Fprintf(
 				b,
 				"\n    ↳ %s (%s)",
-				nicknameHistoryDisplayValue(entry.NewNickname, "(현재 없음)"),
+				profile.NicknameHistoryDisplayValue(entry.NewNickname, "(현재 없음)"),
 				chatStatsHistoryTimestamp(entry.Timestamp),
 			)
 		}
 	}
 }
 
-func chatStatsNicknameHistoryGroups(history []NicknameHistoryEntry) []chatStatsNicknameHistoryGroup {
-	entries := append([]NicknameHistoryEntry(nil), history...)
+func chatStatsNicknameHistoryGroups(history []profile.NicknameHistoryEntry) []chatStatsNicknameHistoryGroup {
+	entries := append([]profile.NicknameHistoryEntry(nil), history...)
 	sortNicknameHistoryAscending(entries)
 
 	if len(entries) == 0 {
@@ -199,9 +200,9 @@ func appendChatStatsHistoryGroup(groups []chatStatsNicknameHistoryGroup, group c
 	return append(groups, group)
 }
 
-func sortNicknameHistoryAscending(history []NicknameHistoryEntry) {
-	slices.SortStableFunc(history, func(a, b NicknameHistoryEntry) int {
-		return cmp.Compare(normalizeEventTimestamp(a.Timestamp), normalizeEventTimestamp(b.Timestamp))
+func sortNicknameHistoryAscending(history []profile.NicknameHistoryEntry) {
+	slices.SortStableFunc(history, func(a, b profile.NicknameHistoryEntry) int {
+		return cmp.Compare(profile.NormalizeEventTimestamp(a.Timestamp), profile.NormalizeEventTimestamp(b.Timestamp))
 	})
 }
 
@@ -210,7 +211,7 @@ func chatStatsHistoryTimestamp(timestamp int64) string {
 		return "시간 정보 없음"
 	}
 
-	return time.Unix(normalizeEventTimestamp(timestamp), 0).In(types.KSTZone).Format("2006-01-02 15:04")
+	return time.Unix(profile.NormalizeEventTimestamp(timestamp), 0).In(types.KSTZone).Format("2006-01-02 15:04")
 }
 
 func chatStatsAverageChars(total ChatStatsPeriodCounters) float64 {

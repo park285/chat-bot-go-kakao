@@ -14,6 +14,7 @@ import (
 
 	iris "github.com/park285/iris-client-go/v5/iris"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
@@ -64,7 +65,7 @@ func runCase(ctx context.Context, client *iris.APIClient, c profileCase, timeout
 	}
 
 	parsedURL, _ := url.Parse(profileURL)
-	download, err := profile.DownloadMedia(caseCtx, profileURL)
+	download, err := media.DownloadMedia(caseCtx, profileURL, profile.MediaContentType)
 	if err != nil {
 		return fmt.Errorf("download profile media: %w", err)
 	}

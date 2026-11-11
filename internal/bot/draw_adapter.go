@@ -2,12 +2,7 @@ package bot
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"strings"
-
-	"github.com/park285/shared-go/v2/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
@@ -35,24 +30,9 @@ func imageReplyCommandWithMIME(meta *types.MessageContext, imageData []byte, mim
 		RoomID:          meta.RoomID,
 		ImageData:       append([]byte(nil), imageData...),
 		MIMEType:        mimeType,
-		ClientRequestID: imageReplyClientRequestID(meta, imageData),
+		ClientRequestID: irisreply.ImageClientRequestID(meta, imageData),
 		ThreadID:        threadID,
 	}
-}
-
-func imageReplyClientRequestID(meta *types.MessageContext, imageData []byte) string {
-	if meta == nil {
-		return ""
-	}
-
-	seed := irisreply.ContentReplyIdentity(meta)
-	if seed == "" {
-		return ""
-	}
-
-	sum := sha256.Sum256(imageData)
-
-	return strings.Join([]string{"chatbotgo", stringutil.TruncatedLogHash(seed), "image", stringutil.TruncatedLogHash(hex.EncodeToString(sum[:]))}, ":")
 }
 
 func (r serviceRuntime) DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
@@ -102,7 +82,7 @@ func drawDepsVal(s *Service) draw.Deps {
 		},
 		JobTimeout:     s.workerPolicy.drawJobTimeout,
 		MaxQueueAge:    s.workerPolicy.drawMaxQueueAge,
-		CleanupTimeout: s.workerPolicy.drawCleanupTimeout,
+		QuotaLease:     drawQuotaLease(s),
 		QuotaLimit:     quotaLimit,
 		AskLockTimeout: askLockTimeout(s),
 	}

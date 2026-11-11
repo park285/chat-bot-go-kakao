@@ -3,8 +3,6 @@ package profile
 import (
 	"fmt"
 	"testing"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
 func TestLookupCapsPerUserHistory(t *testing.T) {
@@ -19,9 +17,9 @@ func TestLookupCapsPerUserHistory(t *testing.T) {
 		queried = "alice"
 	)
 
-	history := make([]chatstats.NicknameHistoryEntry, 0, total)
+	history := make([]NicknameHistoryEntry, 0, total)
 	for i := range total {
-		history = append(history, chatstats.NicknameHistoryEntry{
+		history = append(history, NicknameHistoryEntry{
 			OldNickname: queried,
 			NewNickname: fmt.Sprintf("nick-%03d", i),
 			Timestamp:   baseTS + int64(i),

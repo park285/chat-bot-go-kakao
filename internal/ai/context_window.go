@@ -1,4 +1,4 @@
-package memoryv2
+package ai
 
 import "strings"
 
@@ -14,8 +14,6 @@ const (
 	contextWindowGemini3 = 272000
 	modelGPT54           = "gpt-5.4"
 	modelGPT55           = "gpt-5.5"
-	// Gemini models.get의 inputTokenLimit. 대화 압축 기준과 별개인 공급자 입력 한도다.
-	argonInputTokenLimit = 1048576
 )
 
 type ContextWindowSource string
@@ -116,4 +114,24 @@ func IsGPT56Family(model string) bool {
 // IsClaudeFamily는 context window가 고정된 Claude 계열 모델인지 알려 준다.
 func IsClaudeFamily(model string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), claudeModelPrefix)
+}
+
+func ModelUsesReasoningBudget(model string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(model))
+	if normalized == "" {
+		return false
+	}
+
+	// Claude 5.x는 thinking을 끌 수 없어 출력 예약을 reasoning 기준으로 잡는다.
+	if IsGPT56Family(normalized) || IsClaudeFamily(normalized) {
+		return true
+	}
+
+	for _, hint := range []string{"thinking", "reasoning", "codex"} {
+		if strings.Contains(normalized, hint) {
+			return true
+		}
+	}
+
+	return false
 }

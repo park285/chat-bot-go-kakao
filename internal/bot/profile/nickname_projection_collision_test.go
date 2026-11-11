@@ -3,15 +3,13 @@ package profile
 import (
 	"math"
 	"testing"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
 func collidingTimestamp(t *testing.T, roomID, userA, userB string, tsA int64) int64 {
 	t.Helper()
 
-	target := projectionEventSourceLogID(roomID, userA, 0, chatstats.NicknameHistoryEntry{Timestamp: tsA})
-	zero := projectionEventSourceLogID(roomID, userB, 0, chatstats.NicknameHistoryEntry{Timestamp: 0})
+	target := projectionEventSourceLogID(roomID, userA, 0, NicknameHistoryEntry{Timestamp: tsA})
+	zero := projectionEventSourceLogID(roomID, userB, 0, NicknameHistoryEntry{Timestamp: 0})
 
 	bases := []int64{zero, -zero, zero + math.MinInt64}
 	wants := []int64{target, -target, target + math.MinInt64}
@@ -23,7 +21,7 @@ func collidingTimestamp(t *testing.T, roomID, userA, userB string, tsA int64) in
 				continue
 			}
 
-			if projectionEventSourceLogID(roomID, userB, 0, chatstats.NicknameHistoryEntry{Timestamp: ts}) == target {
+			if projectionEventSourceLogID(roomID, userB, 0, NicknameHistoryEntry{Timestamp: ts}) == target {
 				return ts
 			}
 		}
@@ -42,10 +40,10 @@ func TestProjectionEventSourceLogIDNeverNegative(t *testing.T) {
 		userID = "user-min64"
 	)
 
-	zero := projectionEventSourceLogID(roomID, userID, 0, chatstats.NicknameHistoryEntry{Timestamp: 0})
+	zero := projectionEventSourceLogID(roomID, userID, 0, NicknameHistoryEntry{Timestamp: 0})
 
 	for _, ts := range []int64{math.MinInt64 - zero, math.MinInt64 + zero, math.MinInt64 + zero + math.MinInt64} {
-		if got := projectionEventSourceLogID(roomID, userID, 0, chatstats.NicknameHistoryEntry{Timestamp: ts}); got < 0 {
+		if got := projectionEventSourceLogID(roomID, userID, 0, NicknameHistoryEntry{Timestamp: ts}); got < 0 {
 			t.Fatalf("projectionEventSourceLogID(ts=%d) = %d, want non-negative", ts, got)
 		}
 	}
@@ -64,8 +62,8 @@ func TestCollectProjectionEventRowsKeepsCrossUserCollision(t *testing.T) {
 	tsB := collidingTimestamp(t, roomID, userA, userB, tsA)
 
 	matches := []NicknameLookupResult{
-		{UserID: userA, History: []chatstats.NicknameHistoryEntry{{OldNickname: "a1", NewNickname: "a2", Timestamp: tsA}}},
-		{UserID: userB, History: []chatstats.NicknameHistoryEntry{{OldNickname: "b1", NewNickname: "b2", Timestamp: tsB}}},
+		{UserID: userA, History: []NicknameHistoryEntry{{OldNickname: "a1", NewNickname: "a2", Timestamp: tsA}}},
+		{UserID: userB, History: []NicknameHistoryEntry{{OldNickname: "b1", NewNickname: "b2", Timestamp: tsB}}},
 	}
 
 	rows := collectProjectionEventRows(roomID, matches)
@@ -103,8 +101,8 @@ func TestWriteThroughPreservesCrossUserCollidingEvents(t *testing.T) {
 		durableHeadSourceLogID: 700,
 		query:                  "a1",
 		matches: []NicknameLookupResult{
-			{UserID: userA, History: []chatstats.NicknameHistoryEntry{{OldNickname: "a1", NewNickname: "a2", Timestamp: tsA}}},
-			{UserID: userB, History: []chatstats.NicknameHistoryEntry{{OldNickname: "b1", NewNickname: "b2", Timestamp: tsB}}},
+			{UserID: userA, History: []NicknameHistoryEntry{{OldNickname: "a1", NewNickname: "a2", Timestamp: tsA}}},
+			{UserID: userB, History: []NicknameHistoryEntry{{OldNickname: "b1", NewNickname: "b2", Timestamp: tsB}}},
 		},
 	}
 

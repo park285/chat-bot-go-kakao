@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -28,15 +29,11 @@ type ChatStatsResult struct {
 	Total     ChatStatsPeriodCounters
 	Hourly    [24]int
 	Weekday   [7]int
-	History   []NicknameHistoryEntry
+	History   []profile.NicknameHistoryEntry
 	Truncated bool
 }
 
 func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if c.Deps.RejectIfBanned(meta) {
-		return
-	}
-
 	if c.Deps.Analytics == nil {
 		c.Deps.SendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
 
@@ -107,14 +104,14 @@ func (c Controller) buildMentionChatStats(
 	stats.Truncated = truncated
 
 	stats.History = c.loadChatStatsNicknameHistory(ctx, meta, target.UserID)
-	stats.Nickname = chatStatsDisplayName(target.Nickname)
+	stats.Nickname = profile.DisplayNickname(target.Nickname)
 
 	if stats.Nickname == "" {
-		stats.Nickname = chatStatsDisplayName(c.loadChatStatsMemberNickname(ctx, meta, roomID, targetUserID))
+		stats.Nickname = profile.DisplayNickname(c.loadChatStatsMemberNickname(ctx, meta, roomID, targetUserID))
 	}
 
 	if stats.Nickname == "" {
-		stats.Nickname = chatStatsDisplayName(latestNicknameFromHistory(stats.History))
+		stats.Nickname = profile.DisplayNickname(profile.LatestNicknameFromHistory(stats.History))
 	}
 
 	if stats.Nickname == "" {

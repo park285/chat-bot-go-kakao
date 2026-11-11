@@ -44,10 +44,6 @@ func resumeQuestionPreparationNotice(
 		return false
 	}
 
-	if s.rejectIfBanned(meta) {
-		return true
-	}
-
 	(delivery.Coordinator{Deps: answerDepsVal(s)}).Deliver(
 		ctx,
 		meta,

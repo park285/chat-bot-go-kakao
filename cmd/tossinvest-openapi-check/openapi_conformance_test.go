@@ -1,4 +1,4 @@
-package tossinvest
+package main
 
 import (
 	"bytes"
@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/integrations/tossinvest"
 )
 
 func TestDecodeOpenAPIProvenanceRejectsMalformedMetadata(t *testing.T) {
@@ -82,6 +84,7 @@ func provenanceObject(t *testing.T) map[string]any {
 }
 
 func TestCheckOpenAPISpecRejectsDrift(t *testing.T) {
+	pricesMethod, pricesPath := pinnedRoute(t, "/api/v1/prices")
 	tests := []openAPIDriftTest{
 		{name: "malformed", malformed: true, want: "decode Toss OpenAPI spec"},
 		{name: "digest", badDigest: true, want: crypto.SHA256.String()},
@@ -107,13 +110,9 @@ func TestCheckOpenAPISpecRejectsDrift(t *testing.T) {
 					return
 				}
 
-				delete(paths, runtimeOperations[operationPrices].contract.Path)
+				delete(paths, pricesPath)
 			},
-			want: fmt.Sprintf(
-				"operation is missing: %s %s",
-				runtimeOperations[operationPrices].contract.Method,
-				runtimeOperations[operationPrices].contract.Path,
-			),
+			want: "operation is missing: " + pricesMethod + " " + pricesPath,
 		},
 	}
 
@@ -177,15 +176,16 @@ func runOpenAPIDriftTest(t *testing.T, test openAPIDriftTest) {
 }
 
 func syntheticOpenAPISpec(provenance openAPIProvenance) map[string]any {
-	paths := make(map[string]any, len(runtimeOperations))
-	for _, operation := range runtimeOperations {
-		path, exists := paths[operation.contract.Path].(map[string]any)
+	paths := make(map[string]any)
+
+	for method, routePath := range tossinvest.PinnedRoutes() {
+		path, exists := paths[routePath].(map[string]any)
 		if !exists {
 			path = make(map[string]any)
-			paths[operation.contract.Path] = path
+			paths[routePath] = path
 		}
 
-		path[strings.ToLower(operation.contract.Method)] = map[string]any{"responses": map[string]any{}}
+		path[strings.ToLower(method)] = map[string]any{"responses": map[string]any{}}
 	}
 
 	return map[string]any{
@@ -193,4 +193,18 @@ func syntheticOpenAPISpec(provenance openAPIProvenance) map[string]any {
 		"info":    map[string]any{"version": provenance.APIVersion},
 		"paths":   paths,
 	}
+}
+
+func pinnedRoute(t *testing.T, path string) (string, string) {
+	t.Helper()
+
+	for method, candidate := range tossinvest.PinnedRoutes() {
+		if candidate == path {
+			return method, candidate
+		}
+	}
+
+	t.Fatalf("pinned route %q is missing", path)
+
+	return "", ""
 }

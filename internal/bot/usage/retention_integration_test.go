@@ -238,7 +238,7 @@ func TestZeroUsageReplyDeliveryAndFinalizationWithoutLedgerIntegration(t *testin
 		t.Fatalf("StageReply() error = %v", err)
 	}
 
-	if !result.Persisted || result.TotalTokens != 0 || result.InputTokens != 0 || result.OutputTokens != 0 {
+	if result.TotalTokens != 0 || result.InputTokens != 0 || result.OutputTokens != 0 {
 		t.Fatalf("StageReply() = %#v, want persisted zero-token reply", result)
 	}
 

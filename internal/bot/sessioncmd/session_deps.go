@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -30,7 +29,7 @@ type Deps struct {
 
 type Runtime interface {
 	SendSessionReply(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
-	AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
+	AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope) (func(), bool)
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	// AcquireTargetLock은 관리 대상 변경 잠금을 얻는다. 점유는 ErrSessionTargetBusy를 감싸고, 키 해석·backend 오류는
 	// 그 원인을 감싸 돌려줘야 호출자가 정상 경쟁과 장애를 구분한다.
@@ -39,7 +38,7 @@ type Runtime interface {
 
 //nolint:interfacebloat // 세션 카탈로그의 CRUD + 고정 해제 기능은 모두 필수적이다.
 type Catalog interface {
-	CreateSession(ctx context.Context, roomID, userID, threadID, sessionID string) (session.SessionRef, error)
+	CreateSession(ctx context.Context, roomID, userID, sessionID string) (session.SessionRef, error)
 	DeleteSession(ctx context.Context, roomID, userID, sessionID string) error
 	ListSessions(ctx context.Context, roomID, userID string, limit int) ([]session.SessionRef, error)
 	GetActiveSession(ctx context.Context, roomID, userID string) (string, error)

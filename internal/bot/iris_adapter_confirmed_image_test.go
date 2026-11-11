@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -228,7 +228,7 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 	client := testutil.NewIrisClient(t, server, "bot-token",
 		iris.WithHTTPClient(server.Client()),
 	)
-	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
+	sender := irisreply.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
 	sender.SetPollInterval(5 * time.Millisecond)
 	sender.SetPollTimeout(time.Second)

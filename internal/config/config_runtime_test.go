@@ -50,7 +50,6 @@ func TestApplyBotH3ServerEnvConfigLoadsH3Settings(t *testing.T) {
 	t.Setenv("CHATBOTGO_H3_ADDR", ":31001")
 	t.Setenv("CHATBOTGO_H3_CERT_FILE", "/run/chatbotgo/certs/chatbotgo-h3.crt")
 	t.Setenv("CHATBOTGO_H3_KEY_FILE", "/run/chatbotgo/certs/chatbotgo-h3.key")
-	t.Setenv("CHATBOTGO_H3_QLOG_DIR", "/var/log/chatbotgo/qlog")
 
 	applyBotH3ServerEnvConfig(cfg)
 
@@ -64,10 +63,6 @@ func TestApplyBotH3ServerEnvConfigLoadsH3Settings(t *testing.T) {
 
 	if cfg.H3KeyFile != "/run/chatbotgo/certs/chatbotgo-h3.key" {
 		t.Fatalf("H3KeyFile = %q", cfg.H3KeyFile)
-	}
-
-	if cfg.H3QlogDir != "/var/log/chatbotgo/qlog" {
-		t.Fatalf("H3QlogDir = %q", cfg.H3QlogDir)
 	}
 }
 

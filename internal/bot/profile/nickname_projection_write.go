@@ -9,8 +9,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
 func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, roomID string, resp irisNicknameSearchResult) (err error) {
@@ -286,7 +284,7 @@ func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomI
 	return nil
 }
 
-func projectionEventSourceLogID(roomID, userID string, idx int, entry chatstats.NicknameHistoryEntry) int64 {
+func projectionEventSourceLogID(roomID, userID string, idx int, entry NicknameHistoryEntry) int64 {
 	h := int64(idx + 1)
 
 	for _, r := range roomID + ":" + userID {

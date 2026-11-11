@@ -77,14 +77,6 @@ func (s *stubRuntime) PrepareMentionedAnswer(_ context.Context, _ *types.Message
 	return answer
 }
 
-func (s *stubRuntime) SendAnswer(_ context.Context, _ *types.MessageContext, answer string, mention bool) bool {
-	s.events = append(s.events, "send_answer")
-	s.answerSent = append(s.answerSent, answer)
-	s.mentionSent = mention
-
-	return true
-}
-
 func (s *stubRuntime) LogAnswerPipelineStage(_ context.Context, _ *types.MessageContext, _ parse.CommandKind, stage string, _ []slog.Attr) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

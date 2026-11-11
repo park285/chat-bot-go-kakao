@@ -3,6 +3,7 @@ package session
 import (
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
@@ -14,7 +15,7 @@ func TestRequiredVideoBudgetRejectsUnresolvedProviderModel(t *testing.T) {
 	generator := &stubMemoryV2PatchGenerator{patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}}
 
 	store.memoryV2.generator = generator
-	store.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(nil, 0)
+	store.memoryV2.contextWindows = ai.NewContextWindowResolver(nil, 0)
 
 	const model = "publishers/google/models/gemini-4-argon"
 
@@ -29,7 +30,7 @@ func TestRequiredVideoBudgetRejectsUnresolvedProviderModel(t *testing.T) {
 		t.Fatalf("ordinary text unknown-window contract changed: compacted=%t err=%v", compacted, err)
 	}
 
-	store.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(map[string]int{model: 272000}, 0)
+	store.memoryV2.contextWindows = ai.NewContextWindowResolver(map[string]int{model: 272000}, 0)
 	compacted, err = store.CompactBeforeGeneration(t.Context(), "video-budget", "", "", model, 999999, true)
 
 	if err == nil || compacted {
@@ -68,7 +69,7 @@ func TestArgonInputAdmissionSeparatesCompactionBudget(t *testing.T) {
 			store.memoryV2.generator = generator
 
 			if tc.override > 0 {
-				store.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(map[string]int{"gemini-4-argon": tc.override}, 0)
+				store.memoryV2.contextWindows = ai.NewContextWindowResolver(map[string]int{"gemini-4-argon": tc.override}, 0)
 			}
 
 			compacted, err := store.CompactBeforeGeneration(t.Context(), "argon-admission", "", "", "gemini-4-argon", tc.inputTokens, tc.requireBudget)
@@ -141,7 +142,7 @@ func TestInputAdmissionLimitMatchesPreGenerationRejection(t *testing.T) {
 			store.memoryV2.generator = &stubMemoryV2PatchGenerator{patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}}
 
 			if tc.override > 0 {
-				store.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(map[string]int{"gemini-4-argon": tc.override}, 0)
+				store.memoryV2.contextWindows = ai.NewContextWindowResolver(map[string]int{"gemini-4-argon": tc.override}, 0)
 			}
 
 			limit := store.InputAdmissionLimit("gemini-4-argon")

@@ -9,6 +9,7 @@ import (
 
 	iris "github.com/park285/iris-client-go/v5/iris"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -122,7 +123,7 @@ func TestBuildMentionChatStatsIgnoresUnresolvedMemberNicknameBeforeHistory(t *te
 			members: []iris.MemberInfo{{UserID: targetUserID, Nickname: &unresolvedNickname}},
 			events:  []iris.RoomEventRecord{},
 		},
-		ProfileHistory: &stubProfileHistoryLookup{history: []NicknameHistoryEntry{{
+		ProfileHistory: &stubProfileHistoryLookup{history: []profile.NicknameHistoryEntry{{
 			OldNickname: "예전닉",
 			NewNickname: historyNickname,
 			Timestamp:   time.Now().UnixMilli(),

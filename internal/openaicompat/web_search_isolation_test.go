@@ -2,6 +2,7 @@ package openaicompat
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -180,7 +181,7 @@ func TestIsolatedResearchPayloadCombinesWebSearchAndStrictSchema(t *testing.T) {
 
 		assertStructuredResponseFormat(t, body["text"])
 
-		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{}","annotations":[]}]}]}`)
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"research"}},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{}","annotations":[]}]}]}`)
 	}))
 	defer server.Close()
 
@@ -337,5 +338,51 @@ func TestSupportsNativeWebSearchOnlyForResponsesProvider(t *testing.T) {
 	chat := newTestClient(t, "http://example.com/v1", "key", "model", "", &ClientOptions{Provider: string(providerDeepSeekChatCompletions)})
 	if chat.SupportsNativeWebSearch() {
 		t.Fatal("chat-completions provider reports native web search support")
+	}
+}
+
+// RequireWebSearch 사후조건 실패는 요청 단위 결과라서 breaker는 지금처럼 공급자 호출 성공으로 집계해야 한다.
+func TestRequiredWebSearchWithoutCompletedCallFailsAndKeepsBreakerSuccess(t *testing.T) {
+	t.Parallel()
+
+	var hits atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1)%2 == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+
+			return
+		}
+
+		body := decodeRequestBody(t, r)
+		if tools, ok := body["tools"].([]any); !ok || len(tools) != 1 || body["tool_choice"] != toolChoiceRequired {
+			t.Errorf("tools/tool_choice = %#v/%#v, want web_search required without AllowWebSearch", body["tools"], body["tool_choice"])
+		}
+
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"failed","action":{"type":"search","query":"subject"}},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"answer","annotations":[]}]}]}`)
+	}))
+
+	defer server.Close()
+
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{
+		Timeout: time.Second, BreakerEnabled: true, BreakerFailureCount: 2, BreakerOpenTimeout: time.Minute,
+	})
+
+	req := &ai.CompletionRequest{
+		Messages:         []ai.Message{{Role: testRoleUser, Content: testResearchPrompt}},
+		RequireWebSearch: true, DisableRetries: true,
+	}
+
+	for attempt := 1; attempt <= 4; attempt++ {
+		_, err := client.Complete(t.Context(), req)
+
+		missingSearch := errors.Is(err, ErrRequiredWebSearchNotObserved)
+		if wantMissingSearch := attempt%2 == 0; err == nil || missingSearch != wantMissingSearch {
+			t.Fatalf("attempt %d error = %v, want missing-search sentinel %v", attempt, err, wantMissingSearch)
+		}
+	}
+
+	if got := hits.Load(); got != 4 {
+		t.Fatalf("provider hits = %d, want 4 (missing search must reset breaker failures)", got)
 	}
 }

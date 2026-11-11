@@ -14,7 +14,6 @@ import (
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
@@ -113,16 +112,33 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage
 	s.handleIncomingCommand(ctx, msg, meta)
 }
 
-// handleIdentityEventOrMutedCommand는 닉네임 이벤트를 처리하거나, 명령이면 모든 이미지 분기와
-// 저장된 준비 안내보다 먼저 mute를 확인한다. 닉네임 이벤트와 비명령 이미지 관찰은 명령 제한에 포함하지 않는다.
-func (s *Service) handleIdentityEventOrMutedCommand(
+// handleIdentityEventOrRejectedCommand는 닉네임 이벤트를 처리하거나, 명령이면 사용자 설정·저장된 준비 안내 조회와
+// 모든 이미지 분기보다 먼저 mute와 ban을 확인한다. 수락된 명령의 ban 확인은 이곳 한 번뿐이다.
+// 닉네임 이벤트와 비명령 이미지 관찰은 명령 제한에 포함하지 않는다. 금지 사용자의 명령도 직접 첨부한 이미지의
+// 관찰 저장과 수신 로그는 mute와 달리 그대로 남긴다.
+func (s *Service) handleIdentityEventOrRejectedCommand(
 	ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext, parsed parse.ParsedCommand,
 ) bool {
 	if (memberidentity.Controller{Deps: memberIdentityDepsVal(s)}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(meta)) {
 		return true
 	}
 
-	return parsed.Accepted && s.escalationCtl.rejectIfMuted(ctx, meta)
+	if !parsed.Accepted {
+		return false
+	}
+
+	if s.escalationCtl.rejectIfMuted(ctx, meta) {
+		return true
+	}
+
+	if !s.rejectIfBanned(meta) {
+		return false
+	}
+
+	observeIncomingAttachedImage(ctx, s, msg, meta)
+	logIncomingMessage(s.logger, msg, meta, parsed)
+
+	return true
 }
 
 func (s *Service) handleIncomingCommand(ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext) {
@@ -139,7 +155,7 @@ func (s *Service) handleIncomingCommand(ctx context.Context, msg *types.Incoming
 		meta.OwnQuestionPrompt = ownPrompt
 	}
 
-	if s.handleIdentityEventOrMutedCommand(ctx, msg, meta, parsed) {
+	if s.handleIdentityEventOrRejectedCommand(ctx, msg, meta, parsed) {
 		return
 	}
 
@@ -286,10 +302,6 @@ func logHandledImageCommand(logger *slog.Logger, msg *types.IncomingMessage, met
 }
 
 func (s *Service) handleAskCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if s.rejectIfBanned(meta) {
-		return
-	}
-
 	release, ok := resolveSessionAndAcquireAsk(ctx, s, meta)
 	if !ok {
 		return
@@ -313,7 +325,7 @@ func resolveSessionAndAcquireAsk(ctx context.Context, s *Service, meta *types.Me
 		return s.acquireUserLock(ctx, meta, types.LockScopeAsk, askLockTimeout(s))
 	}
 
-	releaseSession, ok := s.acquireUserLock(ctx, meta, types.LockScopeSession, sessioncmd.SessionLockTimeout)
+	releaseSession, ok := s.acquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return nil, false
 	}
@@ -338,7 +350,7 @@ func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *types
 		return true
 	}
 
-	releaseSession, ok := s.acquireUserLock(ctx, meta, types.LockScopeSession, sessionResolveLockTimeout)
+	releaseSession, ok := s.acquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return false
 	}

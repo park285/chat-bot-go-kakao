@@ -102,12 +102,12 @@ func (r testSessionRuntime) SendSessionReply(ctx context.Context, meta *types.Me
 	return r.replier.SendReply(ctx, ReplyCommand{RoomID: meta.RoomID, Message: message}) == nil
 }
 
-func (r testSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
+func (r testSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope) (func(), bool) {
 	if r.locker == nil {
 		return func() {}, true
 	}
 
-	handle, ok, err := r.locker.Acquire(ctx, userLockKey(meta, scope), ttl)
+	handle, ok, err := r.locker.Acquire(ctx, userLockKey(meta, scope), 0)
 	if err != nil || !ok {
 		return nil, false
 	}
@@ -128,7 +128,7 @@ func (r testSessionRuntime) ResolveActiveSessionUnderLock(ctx context.Context, m
 }
 
 func (r testSessionRuntime) AcquireTargetLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope) (func(), error) {
-	release, ok := r.AcquireSessionUserLock(ctx, meta, scope, SessionLockTimeout)
+	release, ok := r.AcquireSessionUserLock(ctx, meta, scope)
 	if !ok {
 		return nil, fmt.Errorf("%s lock: %w", scope, ErrSessionTargetBusy)
 	}

@@ -11,13 +11,14 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 func TestValidateLateAskOutputDefersOnlyStrictStructuredEnvelope(t *testing.T) {
 	t.Parallel()
 
-	protection, err := types.NewGenerationProtectionFromInstructions(strings.Repeat("canonical instruction token ", 12))
+	protection, err := prompt.NewGenerationProtectionFromInstructions(strings.Repeat("canonical instruction token ", 12))
 	require.NoError(t, err)
 
 	field := nestedEncodedSafeText()
@@ -31,7 +32,7 @@ func TestValidateLateAskOutputDefersOnlyStrictStructuredEnvelope(t *testing.T) {
 func TestAskCompletionDefersStrictStructuredEnvelopeForStreamingAndNonStreaming(t *testing.T) {
 	t.Parallel()
 
-	protection, err := types.NewGenerationProtectionFromInstructions(strings.Repeat("canonical instruction token ", 12))
+	protection, err := prompt.NewGenerationProtectionFromInstructions(strings.Repeat("canonical instruction token ", 12))
 	require.NoError(t, err)
 
 	output := strictAnswerEnvelope(nestedEncodedSafeText())
@@ -40,7 +41,9 @@ func TestAskCompletionDefersStrictStructuredEnvelopeForStreamingAndNonStreaming(
 	generator := &stubGenerator{result: ai.CompletionResult{Text: output, Usage: ai.TokenUsage{InputTokens: 1}}}
 	controller := Controller{Deps: contracts.Deps{Generator: generator, Metrics: &stubMetrics{}}}
 
-	result, completeErr := (generation.Engine{Deps: controller.Deps}).Complete(t.Context(), testMeta(), req, protection)
+	result, completeErr := (generation.Engine{Deps: controller.Deps}).Complete(t.Context(), testMeta(), parse.CommandAsk, req, protection, generation.CompletionSteps{
+		ValidateLateOutput: true, CorrectPromiseOnly: true, FillInputTokens: true,
+	})
 	require.NoError(t, completeErr)
 	require.Equal(t, output, result.Text)
 }

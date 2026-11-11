@@ -41,7 +41,7 @@ func TestAuditTimeoutMustPreservePendingStagedRecovery(t *testing.T) {
 	replier := &confirmedMarkdownReplyStub{outcome: irisreply.DeliveryUnknown}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{MarkdownReplier: replier})
 	meta := &types.MessageContext{RoomID: "audit-room", UserID: "audit-user", CanonicalMessageID: "audit-timeout"}
-	outbox := &auditPendingOutbox{staged: usage.StagedReply{CanonicalMessageID: meta.CanonicalMessageID, RoomID: meta.RoomID, UserID: meta.UserID, ClientRequestID: "audit-staged", ReplyText: "staged answer", Persisted: true}}
+	outbox := &auditPendingOutbox{staged: usage.StagedReply{CanonicalMessageID: meta.CanonicalMessageID, RoomID: meta.RoomID, UserID: meta.UserID, ClientRequestID: "audit-staged", ReplyText: "staged answer"}}
 	retries := 0
 
 	svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second, ReportFailure: func(context.Context) { retries++ }}
@@ -76,7 +76,7 @@ func TestAuditRealAdapterConflictMustBlockOutbox(t *testing.T) {
 	svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second, ReportFailure: func(context.Context) { retries++ }}
 
 	meta := &types.MessageContext{RoomID: "audit-room", UserID: "audit-user", CanonicalMessageID: "audit-conflict"}
-	staged := contracts.StagedReply{CanonicalMessageID: meta.CanonicalMessageID, RoomID: meta.RoomID, UserID: meta.UserID, ClientRequestID: "audit-request", ReplyText: "answer", Persisted: true}
+	staged := contracts.StagedReply{CanonicalMessageID: meta.CanonicalMessageID, RoomID: meta.RoomID, UserID: meta.UserID, ClientRequestID: "audit-request", ReplyText: "answer"}
 	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, false)
 	t.Logf("real adapter outcome=%v sent=%v", outcome, sent)
 	(delivery.Coordinator{Deps: answerDepsVal(svc)}).Deliver(t.Context(), meta, "prompt", parse.CommandAsk, staged)
@@ -97,7 +97,6 @@ type delayedCommitOutbox struct {
 func (o *delayedCommitOutbox) StageReply(_ context.Context, staged usage.StagedReply) (usage.StagedReply, error) {
 	o.stageCalls++
 
-	staged.Persisted = true
 	o.staged = staged
 
 	return usage.StagedReply{}, context.DeadlineExceeded

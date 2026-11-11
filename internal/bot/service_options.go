@@ -12,15 +12,14 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/ttlwindow"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
@@ -56,7 +55,7 @@ type Options struct {
 	ProfileLookup                 profile.LookupClient
 	NicknameProjection            profile.NicknameProjectionStore
 	QuotaEnforcer                 *quota.Enforcer
-	UsageRepository               *usage.Repository
+	UsageRepository               question.Repository
 	AIUsageRetentionDays          int
 	QuestionStatusLookupTimeout   time.Duration
 	AIUsageWriteTimeout           time.Duration
@@ -165,7 +164,7 @@ func validateServiceOptions(opts *Options) error {
 	if err := workerbudget.ValidateImageTimeout(
 		opts.CommandImageJobTimeout,
 		media.MaxMediaCount,
-		image.ImageDownloadTimeout,
+		media.ImageDownloadTimeout,
 		opts.ImageVisionTimeout,
 	); err != nil {
 		return fmt.Errorf("validate command image timeout budget: %w", err)

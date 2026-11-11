@@ -15,8 +15,8 @@ func TestExpositionEmitsSingleFamilyHeader(t *testing.T) {
 	m.ObserveHandlerDuration(40 * time.Millisecond)
 	m.SetInboxDiagnosticsSource(func() (InboxDiagnostics, bool) {
 		return InboxDiagnostics{
-			Transitions: map[string]uint64{"succeeded": 4, "retry": 5},
-			DeadReasons: map[string]uint64{permanentLabel: 6},
+			Transitions: []InboxLabelCount{{Label: "succeeded", Count: 4}, {Label: "retry", Count: 5}},
+			DeadReasons: []InboxLabelCount{{Label: "permanent", Count: 6}},
 			DeadRows:    7,
 		}, true
 	})

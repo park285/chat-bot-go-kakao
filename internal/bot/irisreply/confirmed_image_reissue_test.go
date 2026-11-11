@@ -1,4 +1,4 @@
-package image
+package irisreply
 
 import (
 	"context"
@@ -9,7 +9,6 @@ import (
 	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -122,7 +121,7 @@ func TestConfirmedMultipleImagesReplyReissuesBatchClientRequestID(t *testing.T) 
 	second.ClientRequestID = testImageReplyBase + "-2"
 
 	commands := []bottypes.ImageReplyCommand{first, second}
-	base := draw.BatchClientRequestID(commands)
+	base := BatchClientRequestID(commands)
 
 	server, recorder := newReissueImageServer(t, respondConflict(map[string]string{
 		base: iris.HTTPErrorCodeClientRequestIDFailed,
@@ -185,7 +184,7 @@ func TestSendWithClientRequestIDReissueKeepsOptionsWhenBaseIsUnusable(t *testing
 			require.Nil(t, accepted)
 			require.ErrorIs(t, err, conflict)
 			require.Equal(t, 1, attempts)
-			require.True(t, IsUnrecoverableClientRequestIDConflict(err))
+			require.True(t, iris.IsUnrecoverableClientRequestIDConflict(err))
 		})
 	}
 }

@@ -13,7 +13,7 @@ import (
 	"github.com/park285/iris-client-go/v5/iris"
 	"github.com/park285/shared-go/v2/pkg/envutil"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 const (
@@ -151,8 +151,6 @@ func applyBotAIUsageEnvConfig(cfg *Config) error {
 		return err
 	}
 
-	cfg.aiUsageConfigLoaded = true
-
 	return nil
 }
 
@@ -160,7 +158,6 @@ func applyBotH3ServerEnvConfig(cfg *Config) {
 	cfg.H3Addr = envutil.String("CHATBOTGO_H3_ADDR", ":31001")
 	cfg.H3CertFile = envutil.String("CHATBOTGO_H3_CERT_FILE", "")
 	cfg.H3KeyFile = envutil.String("CHATBOTGO_H3_KEY_FILE", "")
-	cfg.H3QlogDir = envutil.String("CHATBOTGO_H3_QLOG_DIR", "")
 }
 
 func applyBotIrisEnvConfig(cfg *Config) error {
@@ -297,12 +294,12 @@ func parseModelContextWindows(raw string) (map[string]int, error) {
 			return nil, fmt.Errorf("entry %q: empty model key", trimmed)
 		}
 
-		// gpt-5.6 계열 window는 memoryv2가 고정한다. override를 받아 두고 조회에서 무시하지 않고 기동을 거절한다.
-		if memoryv2.IsGPT56Family(model) {
+		// gpt-5.6 계열 window는 internal/ai가 고정한다. override를 받아 두고 조회에서 무시하지 않고 기동을 거절한다.
+		if ai.IsGPT56Family(model) {
 			return nil, fmt.Errorf("entry %q: gpt-5.6 context window is fixed and cannot be overridden", trimmed)
 		}
 
-		if memoryv2.IsClaudeFamily(model) {
+		if ai.IsClaudeFamily(model) {
 			return nil, fmt.Errorf("entry %q: claude context window is fixed and cannot be overridden", trimmed)
 		}
 

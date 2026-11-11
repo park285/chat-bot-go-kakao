@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -242,8 +243,12 @@ func TestCompleteDoesNotRetryOrExposeProviderErrorBody(t *testing.T) {
 		`{"type":"error","error":{"type":"rate_limit_error","message":"echo user prompt secret"}}`)
 
 	_, err := client.Complete(t.Context(), &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "q"}}})
-	if !errors.Is(err, ErrProviderRequest) || !strings.Contains(err.Error(), "HTTP 429") {
+	if !errors.Is(err, ErrProviderRequest) || !strings.Contains(err.Error(), "claude status 429 type=rate_limit_error") {
 		t.Fatalf("Complete() error = %v", err)
+	}
+
+	if status, ok := ai.ProviderStatusCode(err); !ok || status != http.StatusTooManyRequests {
+		t.Fatalf("ProviderStatusCode() = (%d, %v), want (429, true)", status, ok)
 	}
 
 	if strings.Contains(err.Error(), "secret") {
@@ -252,6 +257,27 @@ func TestCompleteDoesNotRetryOrExposeProviderErrorBody(t *testing.T) {
 
 	if hits.Load() != 1 {
 		t.Fatalf("provider hits = %d, want 1 (no SDK retry)", hits.Load())
+	}
+}
+
+func TestCompleteTransportErrorKeepsNetErrorWithoutMessage(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.NotFoundHandler())
+	server.Close()
+
+	client, err := NewClient(Config{APIKey: "transport-test-key", Model: testModel, BaseURL: server.URL})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+
+	_, err = client.Complete(t.Context(), &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "q"}}})
+	if _, ok := errors.AsType[net.Error](err); !ok || !errors.Is(err, ErrProviderRequest) {
+		t.Fatalf("Complete() error = %v, want net.Error wrapping ErrProviderRequest", err)
+	}
+
+	if strings.Contains(err.Error(), server.URL) || strings.Contains(err.Error(), "refused") {
+		t.Fatalf("transport error message leaked: %v", err)
 	}
 }
 
@@ -530,7 +556,7 @@ func newSequenceServer(t *testing.T, bodies ...string) (*Client, *atomic.Int32, 
 	}))
 	t.Cleanup(server.Close)
 
-	client, err := NewClient(Config{APIKey: "test-key", Model: testModel, BaseURL: server.URL})
+	client, err := NewClient(Config{APIKey: "transport-test-key", Model: testModel, BaseURL: server.URL})
 	if err != nil {
 		t.Fatalf("NewClient() error = %v", err)
 	}

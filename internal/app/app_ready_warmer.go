@@ -2,55 +2,23 @@ package app
 
 import (
 	"context"
-	"log/slog"
 	"time"
-
-	"github.com/park285/shared-go/v2/pkg/panicguard"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
 
 func (a *App) startReadyCacheWarmer(ctx context.Context) {
-	if a == nil || a.readyCache == nil || a.cfg == nil || a.cfg.ReadyCacheTTL <= 0 {
+	if a == nil || a.cfg == nil {
 		return
 	}
 
 	interval := readyCacheWarmInterval(a.cfg.ReadyCacheTTL)
 
-	warmCtx, cancel := context.WithCancel(ctx)
-
-	a.stopReadyWarm = cancel
-	a.readyWarmDone = make(chan struct{})
-
-	go func() {
-		defer close(a.readyWarmDone)
-
-		panicguard.Run(a.logger, goroutinelog.Contract, "ready_cache_warmer", func() {
-			runReadyCacheWarmLoop(warmCtx, interval, a.warmReadyCacheOnce)
-		})
-	}()
-}
-
-func (a *App) stopReadyCacheWarmer(ctx context.Context) {
-	if a.stopReadyWarm != nil {
-		a.stopReadyWarm()
-	}
-
-	if a.readyWarmDone == nil {
-		return
-	}
-
-	select {
-	case <-a.readyWarmDone:
-	case <-ctx.Done():
-		if a.logger != nil {
-			a.logger.Warn("ready_cache_warmer_stop_timeout", slog.Any("error", ctx.Err()))
-		}
-	}
+	a.readyWarmer = startBackgroundLoop(ctx, a.logger, "ready_cache_warmer", func(warmCtx context.Context) {
+		runReadyCacheWarmLoop(warmCtx, interval, a.warmReadyCacheOnce)
+	})
 }
 
 func (a *App) warmReadyCacheOnce(ctx context.Context) {
-	checkCtx, cancel := context.WithTimeout(ctx, a.readyTimeout())
+	checkCtx, cancel := context.WithTimeout(ctx, a.cfg.ReadyTimeout)
 	defer cancel()
 
 	status := a.dependencyStatus(checkCtx)

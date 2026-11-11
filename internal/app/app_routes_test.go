@@ -31,6 +31,7 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 
 	certFile, keyFile := writeH3ServerCertificate(t)
 	app := &App{
+		readyCache: newReadyStatusCache(),
 		cfg: &config.Config{
 			ServerPort:          0,
 			HTTPShutdownTimeout: 20 * time.Millisecond,
@@ -49,6 +50,7 @@ func TestAppShutdownClosesIrisClient(t *testing.T) {
 
 	irisClient := &trackingAppIrisClient{}
 	app := &App{
+		readyCache: newReadyStatusCache(),
 		cfg:        &config.Config{HTTPShutdownTimeout: 20 * time.Millisecond},
 		logger:     slog.New(slog.DiscardHandler),
 		irisClient: irisClient,
@@ -80,7 +82,7 @@ func (c *trackingAppIrisClient) Close() error {
 func TestRoutesHealthAndMetrics(t *testing.T) {
 	t.Parallel()
 
-	app := &App{cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: true, MetricsAuthToken: testMetricsAuthToken}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
+	app := &App{readyCache: newReadyStatusCache(), cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: true, MetricsAuthToken: testMetricsAuthToken}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
 	handler := app.routes()
 
 	healthRec := httptest.NewRecorder()
@@ -104,7 +106,7 @@ func TestRoutesHealthAndMetrics(t *testing.T) {
 func TestRoutesMetricsDisabledWhenConfigured(t *testing.T) {
 	t.Parallel()
 
-	app := &App{cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: false}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
+	app := &App{readyCache: newReadyStatusCache(), cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: false}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
 	handler := app.routes()
 
 	rec := httptest.NewRecorder()
@@ -122,6 +124,7 @@ func TestRoutesAdminViewerForbiddenForReset(t *testing.T) {
 	defer valkeyEnv.cleanup()
 
 	app := &App{
+		readyCache:   newReadyStatusCache(),
 		cfg:          &config.Config{AdminEnabled: true, AdminToken: "secret", AdminUserIDs: []string{testViewerUserID}, AdminUserRoles: map[string]string{testViewerUserID: "viewer"}, AdminRateLimit: 10, AdminRateWindow: time.Minute, AdminAuditMaxEntries: 100, AdminAuditRetention: 24 * time.Hour},
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
@@ -260,6 +263,7 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 	defer irisReady.Close()
 
 	app := &App{
+		readyCache:   newReadyStatusCache(),
 		cfg:          adminRoutesTestConfig(),
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
@@ -303,6 +307,7 @@ func adminRoutesTestConfig() *config.Config {
 		},
 
 		MetricsEnabled: true,
+		ReadyTimeout:   4 * time.Second,
 		AdminEnabled:   true,
 		AdminToken:     "secret",
 		AdminUserIDs:   []string{"admin-1"},

@@ -1,4 +1,4 @@
-package image
+package irisreply
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
+
+const testImageDeliveryQueued = "queued"
 
 type fakeConfirmedIrisSender struct {
 	sentImages         []fakeConfirmedSentImage
@@ -75,13 +77,13 @@ func (f *fakeConfirmedIrisSender) SendMarkdown(_ context.Context, room, _ string
 func (f *fakeConfirmedIrisSender) GetReplyStatus(_ context.Context, requestID string) (*iris.ReplyStatusSnapshot, error) {
 	f.statusRequests = append(f.statusRequests, requestID)
 
-	return &iris.ReplyStatusSnapshot{RequestID: requestID, State: "handoff_completed"}, nil
+	return &iris.ReplyStatusSnapshot{RequestID: requestID, State: testFileDeliverySent}, nil
 }
 
 func fakeConfirmedAccepted(room, replyType string) *iris.ReplyAcceptedResponse {
 	return &iris.ReplyAcceptedResponse{
 		Success:   true,
-		Delivery:  "handoff_completed",
+		Delivery:  testFileDeliverySent,
 		RequestID: "req-confirmed",
 		Room:      room,
 		Type:      replyType,
@@ -128,7 +130,7 @@ func TestConfirmedIrisImageReplySenderRejectsUnconfirmableAdmissionAsRetryable(t
 		accepted *iris.ReplyAcceptedResponse
 	}{
 		{name: "missing accepted response"},
-		{name: "queued without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: "queued"}},
+		{name: "queued without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: testImageDeliveryQueued}},
 		{name: "preparing without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: "preparing"}},
 		{name: "prepared without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: "prepared"}},
 		{name: "sending without request id", accepted: &iris.ReplyAcceptedResponse{Success: true, Delivery: "sending"}},

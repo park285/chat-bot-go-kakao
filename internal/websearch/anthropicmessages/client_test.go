@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 const (
@@ -237,9 +239,9 @@ func TestGroundNon2xxExposesStatusAndTypeOnly(t *testing.T) {
 		name, body, want string
 		status           int
 	}{
-		{name: "json", status: http.StatusUnauthorized, want: `status 401 type "authentication_error"`, body: `{"type":"error","error":{"type":"authentication_error","message":"invalid key sk-test-secret-key leaked"}}`},
-		{name: "plain", status: http.StatusBadGateway, want: `status 502 type ""`, body: "gateway exploded"},
-		{name: "long", status: http.StatusTooManyRequests, want: `status 429 type "` + strings.Repeat("a", maxProviderToken) + `"`, body: `{"error":{"type":"` + strings.Repeat("a", 1000) + `","message":"leaked"}}`},
+		{name: "json", status: http.StatusUnauthorized, want: "anthropic messages status 401 type=authentication_error", body: `{"type":"error","error":{"type":"authentication_error","message":"invalid key sk-test-secret-key leaked"}}`},
+		{name: "plain", status: http.StatusBadGateway, want: "anthropic messages status 502", body: "gateway exploded"},
+		{name: "long", status: http.StatusTooManyRequests, want: "anthropic messages status 429", body: `{"error":{"type":"` + strings.Repeat("a", 1000) + `","message":"leaked"}}`},
 	} {
 		server := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(t, w, tc.status, tc.body)
@@ -251,8 +253,8 @@ func TestGroundNon2xxExposesStatusAndTypeOnly(t *testing.T) {
 		}
 
 		msg := err.Error()
-		if !strings.Contains(msg, tc.want) || strings.Contains(msg, "leaked") || strings.Contains(msg, "exploded") || strings.Contains(msg, testAPIKey) || strings.Contains(msg, strings.Repeat("a", maxProviderToken+1)) {
-			t.Fatalf("%s: Ground() error = %q, want %q without provider message, api key, or uncapped type", tc.name, msg, tc.want)
+		if msg != tc.want || !ai.IsProviderStatus(err, tc.status) || strings.Contains(msg, "leaked") || strings.Contains(msg, "exploded") || strings.Contains(msg, testAPIKey) {
+			t.Fatalf("%s: Ground() error = %q, want %q without provider message, api key, or non-token type", tc.name, msg, tc.want)
 		}
 	}
 }

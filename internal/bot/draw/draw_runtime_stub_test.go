@@ -50,10 +50,6 @@ func (r drawRuntimeStub) ImageLockTimeout() time.Duration {
 	return r.h.ctrl.Deps.JobTimeout
 }
 
-func (r drawRuntimeStub) RejectIfBanned(meta *types.MessageContext) bool {
-	return r.h.rejectIfBanned(meta)
-}
-
 func (r drawRuntimeStub) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	return r.h.resolveActiveSessionUnderLock(ctx, meta)
 }

@@ -7,14 +7,14 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func (r serviceRuntime) DownloadProfileMedia(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
-	result, err := image.DownloadMedia(ctx, imageURL, profile.MediaContentType)
+	result, err := media.DownloadMedia(ctx, imageURL, profile.MediaContentType)
 	if err != nil {
 		return nil, fmt.Errorf("download profile image: %w", err)
 	}

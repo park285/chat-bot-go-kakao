@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/questionhelp"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -200,7 +200,7 @@ func TestQuestionHelpFallsBackToFullPlaintextWithoutImageReplier(t *testing.T) {
 }
 
 func TestQuestionHelpFallsBackToFullPlaintextWithTypedNilImageReplier(t *testing.T) {
-	var imageReplies *botimage.ConfirmedIrisImageReplySender
+	var imageReplies *irisreply.ConfirmedIrisImageReplySender
 
 	messages, err := messageprovider.NewFromPath(filepath.Join("..", "..", "configs", "messages.ko.yml"))
 	if err != nil {

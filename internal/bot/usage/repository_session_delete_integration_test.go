@@ -107,7 +107,7 @@ func TestStageReplyAfterSessionDeletionCreatesTerminalTombstoneWithoutUsageInteg
 		t.Fatalf("StageReply() after deletion error = %v", err)
 	}
 
-	if !staged.Canceled || !staged.Persisted || staged.ReplyText != "[canceled]" || staged.StorageText != "" || staged.TotalTokens != 0 {
+	if !staged.Canceled || staged.ReplyText != "[canceled]" || staged.StorageText != "" || staged.TotalTokens != 0 {
 		t.Fatalf("StageReply() after deletion = %#v, want scrubbed canceled tombstone", staged)
 	}
 

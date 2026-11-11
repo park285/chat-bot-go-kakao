@@ -2,7 +2,6 @@ package delivery
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"time"
 
@@ -18,19 +17,10 @@ type Coordinator struct {
 	Deps contracts.Deps
 }
 
-var (
-	ErrArtifactPersistenceRequired = errors.New("generated artifact requires a durable reply outbox")
-	ErrNoticePersistenceRequired   = errors.New("preparation notice requires a durable reply outbox")
-)
-
-//nolint:gocyclo,maintidx,nestif,wsl_v5 // 전달 상태별 fail-closed 전이를 한곳에서 조율한다.
+//nolint:nestif,wsl_v5 // 전달 상태별 fail-closed 전이를 한곳에서 조율한다.
 func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, promptText string, commandKind parse.CommandKind, staged contracts.StagedReply) {
 	writer := finalization.New(c.Deps.Sessions, c.Deps.MetadataRepo, c.Deps.Metrics, c.Deps.Logger, c.Deps.SessionAppendTimeout)
 
-	if !staged.Persisted {
-		c.deliverUnpersisted(ctx, writer, meta, promptText, commandKind, staged)
-		return
-	}
 	if staged.Finalized || staged.Canceled {
 		if staged.Kind == contracts.StagedReplyNotice {
 			return
@@ -47,7 +37,7 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 	}
 
 	if !staged.Delivered {
-		mention := staged.Kind != contracts.StagedReplyNotice && ShouldMention(commandKind)
+		mention := ShouldMention(commandKind, staged.Kind)
 		if shouldSendSeparateResponseMention(mention, staged.Artifact != nil) {
 			c.Deps.Runtime.SendResponseMention(ctx, meta, "send_answer_mention_failed")
 		}
@@ -92,55 +82,14 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 	}
 }
 
-// Notice와 artifact는 durable outbox 없이 보내지 않는다.
-func (c Coordinator) deliverUnpersisted(ctx context.Context, writer finalization.Writer, meta *types.MessageContext, promptText string, commandKind parse.CommandKind, staged contracts.StagedReply) {
-	if staged.Kind == contracts.StagedReplyNotice {
-		c.Deps.Runtime.HandleQuestionReplyError(ctx, meta, ErrNoticePersistenceRequired)
-
-		return
-	}
-
-	if staged.Artifact != nil {
-		c.Deps.Runtime.HandleQuestionReplyError(ctx, meta, ErrArtifactPersistenceRequired)
-
-		return
-	}
-
-	if !c.Send(ctx, meta, commandKind, staged.ReplyText) {
-		return
-	}
-
-	// 전송 receipt가 없어 inbox 재처리가 같은 답변을 다시 보내므로 세션 기록 실패를 처리 실패로 보고하지 않는다.
-	// 실패는 writer의 session_append_failed 로그·metric과 이 stage로 남긴다.
-	if !writer.Finalize(ctx, meta, promptText, staged.StorageText, staged.Usage, staged.Model) {
-		c.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "session_finalize_failed", nil)
-	}
-}
-
 func shouldSendSeparateResponseMention(mention, artifact bool) bool {
 	return mention && artifact
 }
 
-func (c Coordinator) Send(ctx context.Context, meta *types.MessageContext, commandKind parse.CommandKind, answer string) bool {
-	sendStartedAt := time.Now()
-
-	if !c.Deps.Runtime.SendAnswer(ctx, meta, answer, ShouldMention(commandKind)) {
-		c.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "reply_failed", []slog.Attr{
-			slog.Duration("elapsed", time.Since(sendStartedAt)),
-		})
-
-		return false
-	}
-
-	c.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "reply_sent", []slog.Attr{
-		slog.Duration("elapsed", time.Since(sendStartedAt)),
-	})
-
-	return true
-}
-
-func ShouldMention(commandKind parse.CommandKind) bool {
-	return commandKind == parse.CommandAsk || commandKind == parse.CommandAskImage
+// ShouldMention은 답변에 질문자 mention을 붙일지 정하는 유일한 판단이다. 생성 단계의 본문 mention과
+// 전달 단계의 mention 전송은 모두 이 결과를 따른다. 준비 안내(notice)에는 mention을 붙이지 않는다.
+func ShouldMention(commandKind parse.CommandKind, kind contracts.StagedReplyKind) bool {
+	return kind != contracts.StagedReplyNotice && (commandKind == parse.CommandAsk || commandKind == parse.CommandAskImage)
 }
 
 func (c Coordinator) reportSessionMarkerCleanupFailure(ctx context.Context, err error) {

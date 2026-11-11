@@ -338,3 +338,55 @@ func candleFixtures(start, count int) []tossinvest.Candle {
 func session(start, end time.Time) *tossinvest.Session {
 	return &tossinvest.Session{StartTime: start, EndTime: end}
 }
+
+func TestCardGeneratorClassifiesProviderErrors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		kind     tossinvest.ErrorKind
+		category error
+		class    string
+	}{
+		{kind: tossinvest.ErrorForbidden, category: ErrProviderAccessBlocked, class: "ip_forbidden"},
+		{kind: tossinvest.ErrorRateLimited, category: ErrProviderRateLimited, class: "rate_limited"},
+		{kind: tossinvest.ErrorBadRequest, category: ErrProviderFailure, class: "provider_bad_request"},
+		{kind: tossinvest.ErrorUnauthorized, category: ErrProviderFailure, class: "provider_unauthorized"},
+		{kind: tossinvest.ErrorNotFound, category: ErrProviderFailure, class: "provider_not_found"},
+		{kind: tossinvest.ErrorProvider, category: ErrProviderFailure, class: "provider_provider_error"},
+		{kind: "teapot", category: ErrProviderFailure, class: "provider_unknown"},
+	}
+
+	for _, test := range tests {
+		apiError := &tossinvest.APIError{Operation: "list stocks", Kind: test.kind}
+		generator := cardGeneratorFailingWith(t, fmt.Errorf("load catalog: %w", apiError))
+
+		_, err := generator.Generate(t.Context(), testSamsungName)
+
+		providerError, ok := errors.AsType[*ProviderError](err)
+		require.True(t, ok, "kind %s: error = %v, want ProviderError", test.kind, err)
+		require.Equal(t, test.class, providerError.Class)
+		require.ErrorIs(t, err, test.category)
+		require.ErrorIs(t, err, apiError)
+		require.Equal(t, "build stock snapshot: resolve stock query: load catalog: "+apiError.Error(), err.Error())
+	}
+
+	for _, domainErr := range []error{ErrStockNotFound, errors.New("render failed")} {
+		_, err := cardGeneratorFailingWith(t, domainErr).Generate(t.Context(), testSamsungName)
+
+		_, ok := errors.AsType[*ProviderError](err)
+		require.False(t, ok, "error = %v, want no provider classification", err)
+		require.ErrorIs(t, err, domainErr)
+	}
+}
+
+func cardGeneratorFailingWith(t *testing.T, err error) *CardGenerator {
+	t.Helper()
+
+	builder, buildErr := NewSnapshotBuilder(fixedResolver{err: err}, validSnapshotClient(time.Now()))
+	require.NoError(t, buildErr)
+
+	generator, buildErr := NewCardGenerator(builder, &Renderer{})
+	require.NoError(t, buildErr)
+
+	return generator
+}

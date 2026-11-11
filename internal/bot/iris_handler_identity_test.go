@@ -18,7 +18,7 @@ import (
 func irisIdentityContext(t *testing.T) context.Context {
 	t.Helper()
 
-	return types.WithCanonicalMessageID(t.Context(), "message:"+t.Name())
+	return webhookinbox.WithCanonicalMessageID(t.Context(), "message:"+t.Name())
 }
 
 func newIrisIdentityTestService(t *testing.T, sessions *stubSessionStore, generator *stubGenerator, replier *stubReplier) *Service {
@@ -31,7 +31,7 @@ func newIrisIdentityTestService(t *testing.T, sessions *stubSessionStore, genera
 }
 
 func TestCanonicalMessageIDFromIrisContextPrefersRuntimeIdentity(t *testing.T) {
-	ctx := types.WithCanonicalMessageID(t.Context(), "source:account:3:4")
+	ctx := webhookinbox.WithCanonicalMessageID(t.Context(), "source:account:3:4")
 
 	if got := canonicalMessageIDFromIrisContext(ctx); got != "source:account:3:4" {
 		t.Fatalf("canonicalMessageIDFromIrisContext() = %q, want runtime identity", got)
@@ -57,7 +57,7 @@ func TestIrisMessageHandlerSeededIdentityReachesService(t *testing.T) {
 	sessions := &stubSessionStore{}
 	replier := &stubReplier{}
 	service := newIrisIdentityTestService(t, sessions, &stubGenerator{reply: structuredAnswerPayload(t, "ok")}, replier)
-	ctx := types.WithCanonicalMessageID(t.Context(), identity)
+	ctx := webhookinbox.WithCanonicalMessageID(t.Context(), identity)
 
 	NewIrisMessageHandler(service).HandleMessage(ctx, &webhook.Message{Msg: testAskHello, Room: "1", JSON: &webhook.MessageJSON{UserID: "123"}})
 

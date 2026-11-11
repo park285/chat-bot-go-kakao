@@ -10,11 +10,10 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/delivery"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/finalization"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/validation"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 func TestFinalizeAnswer_ThreadBased_AppendTurnPair(t *testing.T) {
@@ -192,7 +191,7 @@ func TestValidateAnswerOutputs(t *testing.T) {
 	t.Parallel()
 
 	protected := strings.Repeat("canonical instruction token ", 12)
-	protection, err := bottypes.NewGenerationProtectionFromInstructions(protected)
+	protection, err := prompt.NewGenerationProtectionFromInstructions(protected)
 	require.NoError(t, err)
 
 	t.Run("passes_when_validation_succeeds", func(t *testing.T) {
@@ -252,42 +251,6 @@ func TestValidateAnswerOutputs(t *testing.T) {
 
 		require.NoError(t, err)
 	})
-}
-
-// outbox에 저장되지 않은 답변은 전송 뒤 durable receipt가 없어 inbox 재처리가 같은 답변을 다시 보낸다.
-func TestDeliverUnpersistedReplyRecordsSessionFinalizeFailureWithoutRetry(t *testing.T) {
-	t.Parallel()
-
-	for name, appendErr := range map[string]error{
-		"append_ok":     nil,
-		"append_failed": errors.New("store unavailable"),
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			runtime := &stubRuntime{}
-			sessions := &stubSessionStore{appendErr: appendErr}
-			metrics := &stubMetrics{}
-			deps := contracts.Deps{Runtime: runtime, Sessions: sessions, Metrics: metrics, Logger: testLogger()}
-			staged := contracts.StagedReply{ReplyText: testAnswerText, StorageText: testAnswerText, Model: testModel}
-
-			delivery.Coordinator{Deps: deps}.Deliver(t.Context(), testMeta(), "prompt", parse.CommandAsk, staged)
-
-			assert.Equal(t, []string{testAnswerText}, runtime.answerSent)
-			assert.Equal(t, 1, sessions.appendCalls)
-			assert.Zero(t, runtime.usageFailureReports)
-
-			if appendErr == nil {
-				assert.NotContains(t, runtime.logStages, "session_finalize_failed")
-				assert.Zero(t, metrics.sessionAppendFailed)
-
-				return
-			}
-
-			assert.Contains(t, runtime.logStages, "session_finalize_failed")
-			assert.Equal(t, 1, metrics.sessionAppendFailed)
-		})
-	}
 }
 
 func TestControllerFinalizeAnswerReturnsSessionFinalizeResult(t *testing.T) {

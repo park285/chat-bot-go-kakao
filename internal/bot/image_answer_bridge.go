@@ -10,6 +10,7 @@ import (
 	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
 	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerRequest, prepare botimage.PrepareAnswerImages) {
@@ -52,7 +53,8 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 				return ai.CompletionResult{}, fmt.Errorf("prepare image and video question: %w", err)
 			}
 
-			return s.generator.Complete(ctx, &req)
+			// 이미지 분석은 질문 답변의 후처리 단계를 거치지 않는다.
+			return engine.Complete(ctx, meta, parse.CommandAskImage, &req, prompt.GenerationProtection{}, answergeneration.CompletionSteps{})
 		})
 	})
 }

@@ -143,9 +143,8 @@ func newSummaryDeadlineController(t *testing.T, gen *deadlineRecordingGenerator,
 		Messages:                testSummaryMessages(t),
 		Prompts:                 testSummaryPrompts(t),
 		Metrics:                 noopSummaryMetrics{},
-		GenerationTimeout:       generationTimeout,
+		JobTimeout:              generationTimeout,
 		NewGenerationContext:    context.WithTimeout,
-		RejectIfBanned:          func(*types.MessageContext) bool { return false },
 		SendReplyWithPolicy:     func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool { return true },
 		SendChatAnalyticsError:  func(context.Context, *types.MessageContext, string) {},
 		ValidateGeneratedAnswer: func(string) error { return nil },
@@ -197,11 +196,11 @@ func TestCB99SummaryDetachedJobUsesTimeoutWhenRequestDeadlineLonger_e26dd55a(t *
 
 	deadline, hasDeadline := runSummaryDeadlineCase(t, 30*time.Minute, 8*time.Second)
 	if !hasDeadline {
-		t.Fatal("summary generation ctx has no deadline; expected GenerationTimeout upper bound")
+		t.Fatal("summary generation ctx has no deadline; expected JobTimeout upper bound")
 	}
 
 	remaining := time.Until(deadline)
 	if remaining <= 6*time.Second || remaining > 8*time.Second {
-		t.Fatalf("summary generation deadline remaining = %v, want bounded by GenerationTimeout 8s when request deadline is longer", remaining)
+		t.Fatalf("summary generation deadline remaining = %v, want bounded by JobTimeout 8s when request deadline is longer", remaining)
 	}
 }

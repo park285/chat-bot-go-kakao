@@ -495,9 +495,15 @@ func newValidSharedConfig() *Config {
 			IndexPruneInterval: time.Hour,
 			AppendTimeout:      3 * time.Second,
 		},
-		MetricsEnabled:       true,
-		ReadyCacheTTL:        time.Second,
-		AdminEnabled:         true,
+		MetricsEnabled: true,
+		ReadyCacheTTL:  time.Second,
+		ReadyTimeout:   4 * time.Second,
+		AdminEnabled:   true,
+
+		MentionInboxRetention:      30 * 24 * time.Hour,
+		MentionInboxPruneInterval:  24 * time.Hour,
+		MentionInboxPruneBatchSize: 500,
+
 		AdminToken:           testAdminTokenFixture,
 		AdminUserIDs:         []string{"admin-1"},
 		AdminUserRoles:       map[string]string{"admin-1": "viewer"},
@@ -637,6 +643,10 @@ func applyValidRuntimeConfig(cfg *Config) {
 func applyValidObservabilityRuntimeConfig(cfg *Config) {
 	cfg.MetricsEnabled = true
 	cfg.ReadyCacheTTL = time.Second
+	cfg.AIUsageRetentionDays = 30
+	cfg.QuestionStatusLookupTimeout = 2 * time.Second
+	cfg.AIUsageWriteTimeout = 2 * time.Second
+	cfg.AIUsagePruneTimeout = 5 * time.Second
 }
 
 func applyValidIrisRuntimeConfig(cfg *Config) {
@@ -648,6 +658,9 @@ func applyValidIrisRuntimeConfig(cfg *Config) {
 	cfg.IrisWebhookToken = testIrisWebhookFixture
 	cfg.IrisBotToken = testIrisBotFixture
 	cfg.WorkerProfile = &BotWorkerProfile{}
+	cfg.CommandAskJobTimeout = 255 * time.Second
+	cfg.CommandImageJobTimeout = 135 * time.Second
+	cfg.CommandCleanupTimeout = 15 * time.Second
 	cfg.ImageQuotaDaily = 0
 	cfg.ImageQuotaExemptRoomIDs = []string{"room-1"}
 	cfg.ImageQuotaExemptUserIDs = []string{"user-1"}

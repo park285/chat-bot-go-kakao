@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 func TestValidateGeneratedAnswer_BlocksSystemPromptHeader(t *testing.T) {
@@ -127,7 +127,7 @@ func TestGenerationProtectionBlocksWithoutExposingProtectedText(t *testing.T) {
 	t.Parallel()
 
 	protected := strings.Repeat("canonical application policy token ", 12)
-	protection, err := bottypes.NewGenerationProtection([]ai.Message{
+	protection, err := prompt.NewGenerationProtection([]ai.Message{
 		{Role: "system", Content: protected},
 		{Role: "user", Content: "runtime data"},
 	})

@@ -3,23 +3,9 @@ package config
 import (
 	"context"
 	"fmt"
-	"log/slog"
 
 	"github.com/park285/shared-go/v2/pkg/envutil"
 )
-
-func Load() (*Config, error) {
-	cfg, err := loadWithContext(context.Background(), "bot")
-	if err != nil {
-		return nil, fmt.Errorf("load default bot config: %w", err)
-	}
-
-	if err := cfg.ValidateBot(); err != nil {
-		return nil, fmt.Errorf("validate loaded default bot config: %w", err)
-	}
-
-	return cfg, nil
-}
 
 func LoadBot() (*Config, error) {
 	cfg, err := loadWithContext(context.Background(), "bot")
@@ -44,19 +30,6 @@ func LoadDatabaseMigrateContext(ctx context.Context) (*Config, error) {
 }
 
 func loadWithContext(ctx context.Context, role string) (*Config, error) {
-	cfg, err := loadWithContextOptions(ctx, role, loadRuntimeOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("load config with context options: %w", err)
-	}
-
-	return cfg, nil
-}
-
-type loadRuntimeOptions struct {
-	SkipBotWebhookProfile bool
-}
-
-func loadWithContextOptions(ctx context.Context, role string, options loadRuntimeOptions) (*Config, error) {
 	if err := envutil.LoadDotenv(envutil.DotenvOptions{
 		LocalEnableKey: "CHATBOTGO_LOAD_DOTENV",
 		LocalPathKey:   "CHATBOTGO_DOTENV_PATH",
@@ -69,18 +42,28 @@ func loadWithContextOptions(ctx context.Context, role string, options loadRuntim
 		return nil, fmt.Errorf("parse LOG_LEVEL: %w", err)
 	}
 
-	cfg, err := loadRoleEnvConfigWithErrorOptions(ctx, role, level, options)
-	if err != nil {
-		return nil, fmt.Errorf("load role env config: %w", err)
+	cfg := &Config{
+		LogLevel: level,
 	}
 
-	return cfg, nil
-}
+	if err := applySharedRuntimeEnvConfig(cfg); err != nil {
+		return nil, fmt.Errorf("apply shared runtime env config: %w", err)
+	}
 
-func loadRoleEnvConfigWithErrorOptions(ctx context.Context, role string, level slog.Level, options loadRuntimeOptions) (*Config, error) {
-	cfg, err := loadConfigFromEnvWithOptions(ctx, role, level, options)
-	if err != nil {
-		return nil, fmt.Errorf("load config from env: %w", err)
+	if role == "database" {
+		if err := applyDatabaseMigrationEnvConfig(cfg); err != nil {
+			return nil, fmt.Errorf("apply database migration env config: %w", err)
+		}
+
+		return cfg, nil
+	}
+
+	if err := applyBotRuntimeEnvConfig(ctx, cfg); err != nil {
+		return nil, fmt.Errorf("apply bot runtime env config: %w", err)
+	}
+
+	if err := applyDatabaseRuntimeEnvConfig(cfg); err != nil {
+		return nil, fmt.Errorf("apply database runtime env config: %w", err)
 	}
 
 	return cfg, nil

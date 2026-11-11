@@ -114,7 +114,6 @@ func (o *deletingSessionOutbox) StageReply(context.Context, usage.StagedReply) (
 
 func (s *snapshotOutbox) StageReply(_ context.Context, staged usage.StagedReply) (usage.StagedReply, error) {
 	s.staged = staged
-	staged.Persisted = true
 
 	return staged, nil
 }
@@ -125,12 +124,12 @@ func TestSendAnswerConfirmedUsesRequiredMarkdownReplier(t *testing.T) {
 		MarkdownReplier: replier,
 	})
 
-	outcome, sent := sendAnswerConfirmed(t.Context(), svc, &types.MessageContext{
+	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, &types.MessageContext{
 		RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:confirmed-required",
-	}, testActionAnswer)
+	}, contracts.StagedReply{RoomID: captureTestRoomID, ClientRequestID: "confirmed-required", ReplyText: testActionAnswer}, false)
 
 	if !sent || outcome != contracts.DeliveryFresh {
-		t.Fatalf("sendAnswerConfirmed() = %v, %v, want fresh/true", outcome, sent)
+		t.Fatalf("sendStagedAnswerConfirmed() = %v, %v, want fresh/true", outcome, sent)
 	}
 	if len(replier.messages) != 1 || replier.messages[0] != testActionAnswer {
 		t.Fatalf("confirmed markdown replies = %#v, want answer", replier.messages)
@@ -334,6 +333,29 @@ func TestDeliveryConflictRetriesWhenBlockedStateCannotPersist(t *testing.T) {
 
 	if reports != 1 {
 		t.Fatalf("retry reports = %d, want 1", reports)
+	}
+}
+
+// 식별자가 빠진 답변은 outbox 없이 보내는 대신 저장 단계에서 처리 실패로 끝난다.
+func TestStageQuestionReplyRejectsMissingIdentity(t *testing.T) {
+	for name, meta := range map[string]*types.MessageContext{
+		"nil meta":          nil,
+		"canonical missing": {UserID: captureTestUserID, RoomID: captureTestRoomID},
+		"user missing":      {CanonicalMessageID: "message:no-user", RoomID: captureTestRoomID},
+		"room missing":      {CanonicalMessageID: "message:no-room", UserID: captureTestUserID},
+	} {
+		t.Run(name, func(t *testing.T) {
+			outbox := &snapshotOutbox{}
+			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{UsageRepository: outbox})
+
+			_, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, contracts.StagedReply{ReplyText: testActionAnswer, StorageText: "stored"})
+			if !errors.Is(err, question.ErrReplyIdentityRequired) {
+				t.Fatalf("StageQuestionReply() error = %v, want ErrReplyIdentityRequired", err)
+			}
+			if outbox.staged.ReplyText != "" {
+				t.Fatalf("outbox staged = %#v, want no write", outbox.staged)
+			}
+		})
 	}
 }
 

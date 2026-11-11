@@ -9,7 +9,6 @@ import (
 	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -34,7 +33,7 @@ func (a *Sender) SendFileReplyConfirmed(
 	}
 
 	file := iris.NewReplyFile(command.FileName, command.ContentType, command.ByteLength, command.ReaderAt)
-	opts := image.NewReplySendOptions(
+	opts := NewReplySendOptions(
 		command.ClientRequestID,
 		buildSendOptions(command.ThreadID, command.ClientRequestID),
 	)
@@ -43,8 +42,8 @@ func (a *Sender) SendFileReplyConfirmed(
 	// admission과 delivery 확인을 하나의 재시도 단위로 묶는다. 같은 ClientRequestID와
 	// caller-owned ReaderAt을 재사용하므로 Iris의 semantic dedup 계약이 각 시도에 유지된다.
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		accepted, err := image.ObserveIrisReplyAdmission(attemptCtx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
-			return image.SendWithClientRequestIDReissue(
+		accepted, err := ObserveIrisReplyAdmission(attemptCtx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
+			return SendWithClientRequestIDReissue(
 				admissionCtx,
 				opts,
 				func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
@@ -53,7 +52,7 @@ func (a *Sender) SendFileReplyConfirmed(
 			)
 		})
 		if err != nil {
-			if image.IsUnrecoverableClientRequestIDConflict(err) {
+			if iris.IsUnrecoverableClientRequestIDConflict(err) {
 				outcome = DeliveryConflict
 
 				return nil

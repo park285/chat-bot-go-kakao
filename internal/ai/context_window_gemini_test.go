@@ -1,4 +1,4 @@
-package memoryv2
+package ai
 
 import "testing"
 

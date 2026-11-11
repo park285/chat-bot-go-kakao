@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 )
 
 func attachmentURL(metadata attachment) (string, error) {
@@ -50,7 +50,7 @@ func (r Resolver) download(ctx context.Context, metadata attachment, preview str
 	client.Jar = nil
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-	result, err := image.DownloadMediaWithClient(image.WithDownloadByteLimit(ctx, maxBytes), endpoint, &client,
+	result, err := media.DownloadMediaWithClient(media.WithDownloadByteLimit(ctx, maxBytes), endpoint, &client,
 		func(rawContentType string, body []byte) (string, error) {
 			return validateContent(rawContentType, body, metadata.Size, preview)
 		})

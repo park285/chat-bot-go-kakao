@@ -27,6 +27,9 @@ func (loop PruneLoop) Run(ctx context.Context) {
 		slog.Int("batch_size", loop.effectiveBatchSize()),
 	)
 
+	// 재기동 주기가 interval보다 짧아도 보존 기간이 지난 행이 남지 않게 기동 직후 한 번 정리한다.
+	loop.pruneOnce(ctx)
+
 	ticker := time.NewTicker(loop.Interval)
 	defer ticker.Stop()
 

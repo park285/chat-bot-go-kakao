@@ -34,7 +34,7 @@ func NewValkeyClient(cfg config.ValkeyConfig) (valkey.Client, error) {
 }
 
 func valkeyClientOptions(cfg config.ValkeyConfig) (valkey.ClientOption, error) {
-	if err := cfg.Validate(); err != nil {
+	if err := cfg.ValidateValkey(); err != nil {
 		return valkey.ClientOption{}, fmt.Errorf("validate valkey configuration: %w", err)
 	}
 

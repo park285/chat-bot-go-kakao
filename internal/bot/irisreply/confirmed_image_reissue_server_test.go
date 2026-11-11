@@ -1,4 +1,4 @@
-package image
+package irisreply
 
 import (
 	jsonv2 "encoding/json/v2"
@@ -9,63 +9,17 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"sync"
 	"testing"
-
-	iris "github.com/park285/iris-client-go/v5/iris"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const (
-	testImageDeliverySent  = "handoff_completed"
 	testImageReplyBase     = "chatbotgo:image:test-1"
 	testImageMultipartForm = "image"
+	testMIMEImagePNG       = "image/png"
 )
-
-type reissueResponse struct {
-	statusCode int
-	code       string
-	duplicate  bool
-}
-
-type reissueRequest struct {
-	clientRequestID string
-	room            string
-	replyType       string
-	payloads        [][]byte
-}
-
-type reissueRecorder struct {
-	mu       sync.Mutex
-	requests []reissueRequest
-}
-
-func (r *reissueRecorder) record(request reissueRequest) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.requests = append(r.requests, request)
-}
-
-func (r *reissueRecorder) snapshot() []reissueRequest {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	return append([]reissueRequest(nil), r.requests...)
-}
-
-func (r *reissueRecorder) clientRequestIDs() []string {
-	requests := r.snapshot()
-	ids := make([]string, 0, len(requests))
-
-	for _, request := range requests {
-		ids = append(ids, request.clientRequestID)
-	}
-
-	return ids
-}
 
 type imageReplyMetadata struct {
 	ClientRequestID string `json:"clientRequestId"`
@@ -101,7 +55,7 @@ func newReissueImageServer(
 			replyType:       metadata.Type,
 			payloads:        payloads,
 		})
-		writeReissueResponse(t, w, respond(metadata.ClientRequestID))
+		writeReissueResponse(t, w, respond(metadata.ClientRequestID), "image")
 	})))
 
 	return server, recorder
@@ -163,56 +117,6 @@ func readImageReplyPayloads(reader *multipart.Reader, expected int) ([][]byte, e
 		if closeErr := part.Close(); closeErr != nil {
 			return nil, fmt.Errorf("close image part: %w", closeErr)
 		}
-	}
-}
-
-func writeReissueResponse(t *testing.T, w http.ResponseWriter, response reissueResponse) {
-	t.Helper()
-
-	if response.statusCode >= http.StatusBadRequest {
-		w.WriteHeader(response.statusCode)
-
-		payload := map[string]string{"message": "clientRequestId conflict"}
-
-		if response.code != "" {
-			payload["code"] = response.code
-		}
-
-		if err := jsonv2.MarshalWrite(w, payload); err != nil {
-			t.Errorf("encode conflict response: %v", err)
-		}
-
-		return
-	}
-
-	accepted := iris.ReplyAcceptedResponse{
-		Success:   true,
-		Delivery:  testImageDeliverySent,
-		RequestID: "reply-request-1",
-		Room:      captureTestRoomID,
-		Type:      "image",
-	}
-
-	if response.duplicate {
-		duplicate := true
-
-		accepted.Duplicate = &duplicate
-	}
-
-	w.WriteHeader(http.StatusAccepted)
-
-	if err := jsonv2.MarshalWrite(w, accepted); err != nil {
-		t.Errorf("encode accepted response: %v", err)
-	}
-}
-
-func respondConflict(failed map[string]string, duplicate map[string]bool) func(string) reissueResponse {
-	return func(clientRequestID string) reissueResponse {
-		if code, ok := failed[clientRequestID]; ok {
-			return reissueResponse{statusCode: http.StatusConflict, code: code}
-		}
-
-		return reissueResponse{statusCode: http.StatusAccepted, duplicate: duplicate[clientRequestID]}
 	}
 }
 

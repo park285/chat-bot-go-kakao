@@ -37,7 +37,6 @@ func (s *stubRuntime) StageQuestionReply(_ context.Context, meta *types.MessageC
 	staged.CanonicalMessageID = meta.CanonicalMessageID
 	staged.ActiveSessionID = meta.ActiveSessionID
 	staged.SessionThreadID = meta.SessionThreadKey()
-	staged.Persisted = true
 
 	return staged, nil
 }
@@ -58,8 +57,11 @@ func (s *stubRuntime) ClearQuestionReply(context.Context, *types.MessageContext)
 	return true
 }
 
-func (s *stubRuntime) SendAnswerConfirmed(ctx context.Context, meta *types.MessageContext, staged contracts.StagedReply, mention bool) (contracts.DeliveryOutcome, bool) {
+func (s *stubRuntime) SendAnswerConfirmed(_ context.Context, _ *types.MessageContext, staged contracts.StagedReply, mention bool) (contracts.DeliveryOutcome, bool) {
 	s.sentStaged = append(s.sentStaged, staged)
+	s.events = append(s.events, "send_answer")
+	s.answerSent = append(s.answerSent, staged.ReplyText)
+	s.mentionSent = mention
 
 	outcome := s.deliveryOutcome
 
@@ -67,7 +69,7 @@ func (s *stubRuntime) SendAnswerConfirmed(ctx context.Context, meta *types.Messa
 		outcome = contracts.DeliveryFresh
 	}
 
-	return outcome, s.SendAnswer(ctx, meta, staged.ReplyText, mention)
+	return outcome, true
 }
 
 func (s *stubRuntime) SendResponseMention(_ context.Context, _ *types.MessageContext, _ string) {

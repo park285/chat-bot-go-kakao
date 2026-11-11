@@ -61,10 +61,6 @@ func (r *drawTestRuntime) ImageLockTimeout() time.Duration {
 	return time.Minute
 }
 
-func (r *drawTestRuntime) RejectIfBanned(*types.MessageContext) bool {
-	return false
-}
-
 func (r *drawTestRuntime) ResolveActiveSessionUnderLock(context.Context, *types.MessageContext) bool {
 	return true
 }

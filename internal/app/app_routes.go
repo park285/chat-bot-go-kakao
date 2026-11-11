@@ -46,7 +46,7 @@ func (a *App) routes() http.Handler {
 		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
 			// /ready/runtime과 같은 cache·시간 예산을 써서 console 관측 주기마다 의존성을 직접 호출하지 않고,
 			// 멈춘 의존성 하나가 응답을 console GET 예산 밖으로 밀어내지 않게 한다.
-			checkCtx, cancel := context.WithTimeout(ctx, a.readyTimeout())
+			checkCtx, cancel := context.WithTimeout(ctx, a.cfg.ReadyTimeout)
 			defer cancel()
 
 			status := a.cachedDependencyStatus(checkCtx)
@@ -60,8 +60,7 @@ func (a *App) routes() http.Handler {
 			status := a.publicReadyStatus(ctx)
 			return status.Deps, status.Problems
 		},
-		ReadyTimeout:           a.readyTimeout(),
-		ReadyIncludeDependency: false,
+		ReadyTimeout: a.cfg.ReadyTimeout,
 	})
 
 	return mux
@@ -94,7 +93,7 @@ func (a *App) registerReadyRuntimeRoute(mux *http.ServeMux) {
 }
 
 func (a *App) readyRuntime(w http.ResponseWriter, r *http.Request) {
-	checkCtx, cancel := context.WithTimeout(r.Context(), a.readyTimeout())
+	checkCtx, cancel := context.WithTimeout(r.Context(), a.cfg.ReadyTimeout)
 	defer cancel()
 
 	status := a.cachedDependencyStatus(checkCtx)
@@ -105,11 +104,11 @@ func (a *App) readyRuntime(w http.ResponseWriter, r *http.Request) {
 		statusCode = http.StatusServiceUnavailable
 	}
 
-	writeJSON(w, statusCode, payload)
+	runtimekit.WriteJSON(w, statusCode, payload)
 }
 
 func (a *App) readyRuntimePublic(w http.ResponseWriter, r *http.Request) {
-	checkCtx, cancel := context.WithTimeout(r.Context(), a.readyTimeout())
+	checkCtx, cancel := context.WithTimeout(r.Context(), a.cfg.ReadyTimeout)
 	defer cancel()
 
 	status := a.cachedDependencyStatus(checkCtx)
@@ -120,7 +119,7 @@ func (a *App) readyRuntimePublic(w http.ResponseWriter, r *http.Request) {
 		statusCode = http.StatusServiceUnavailable
 	}
 
-	writeJSON(w, statusCode, map[string]string{"status": statusText})
+	runtimekit.WriteJSON(w, statusCode, map[string]string{"status": statusText})
 }
 
 func (a *App) dependencyStatus(ctx context.Context) runtimekit.DependencyStatusSnapshot {
@@ -138,24 +137,12 @@ func (a *App) cachedDependencyStatus(ctx context.Context) runtimekit.DependencyS
 }
 
 func (a *App) publicReadyStatus(_ context.Context) runtimekit.DependencyStatusSnapshot {
-	if a == nil || a.readyCache == nil {
-		return runtimekit.DependencyStatusSnapshot{Problems: []string{readyCacheProblemName}}
-	}
-
 	deps, problems, ok := a.readyCache.Load(time.Now().UTC())
 	if !ok {
 		return runtimekit.DependencyStatusSnapshot{Problems: []string{readyCacheProblemName}}
 	}
 
 	return runtimekit.DependencyStatusSnapshot{Deps: deps, Problems: problems}
-}
-
-func (a *App) readyTimeout() time.Duration {
-	if a == nil || a.cfg == nil || a.cfg.ReadyTimeout <= 0 {
-		return 4 * time.Second
-	}
-
-	return a.cfg.ReadyTimeout
 }
 
 func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, valkeyClient valkey.Client, metadataPool *pgxpool.Pool, irisReady func(context.Context) bool, quotaPool *pgxpool.Pool) runtimekit.DependencyStatusSnapshot {

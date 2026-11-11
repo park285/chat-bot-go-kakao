@@ -157,8 +157,16 @@ func TestStockCommandMapsBoundedDomainAndProviderErrors(t *testing.T) {
 			message: "후보 하나 · AAA (NASDAQ)\n후보 둘 · BBB (NYSE)",
 		},
 		{name: "insufficient", err: fmt.Errorf("snapshot: %w", stock.ErrInsufficientData), message: "거래 이력이 부족"},
-		{name: "forbidden", err: &tossinvest.APIError{Kind: tossinvest.ErrorForbidden}, message: "등록된 서버 IP가 아니어서"},
-		{name: "rate limited", err: &tossinvest.APIError{Kind: tossinvest.ErrorRateLimited}, message: "호출 한도를 초과"},
+		{
+			name:    "forbidden",
+			err:     &stock.ProviderError{Category: stock.ErrProviderAccessBlocked, Class: "ip_forbidden", Err: &tossinvest.APIError{Kind: tossinvest.ErrorForbidden}},
+			message: "등록된 서버 IP가 아니어서",
+		},
+		{
+			name:    "rate limited",
+			err:     &stock.ProviderError{Category: stock.ErrProviderRateLimited, Class: "rate_limited", Err: &tossinvest.APIError{Kind: tossinvest.ErrorRateLimited}},
+			message: "호출 한도를 초과",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

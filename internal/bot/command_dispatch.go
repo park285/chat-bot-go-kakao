@@ -61,10 +61,6 @@ func (r *commandRouter) dispatch(ctx context.Context, meta *types.MessageContext
 		return false
 	}
 
-	if r.service.rejectIfBanned(meta) {
-		return true
-	}
-
 	handler(r, ctx, meta, parsed)
 
 	return true
@@ -313,6 +309,11 @@ func summaryLockTimeout(s *Service) time.Duration {
 	}
 
 	return s.workerPolicy.chatSummaryMaxQueueAge + s.workerPolicy.chatSummaryJobTimeout + s.workerPolicy.chatSummaryCleanupTimeout + userLockSlack
+}
+
+// drawQuotaLease는 그림 quota claim이 대기·실행·정리 예산과 잠금 여유를 모두 덮게 잡는 lease다.
+func drawQuotaLease(s *Service) time.Duration {
+	return s.workerPolicy.drawMaxQueueAge + s.workerPolicy.drawJobTimeout + max(s.workerPolicy.drawCleanupTimeout, 0) + userLockSlack
 }
 
 func commandJobTimeout(s *Service, commandKind string) time.Duration {

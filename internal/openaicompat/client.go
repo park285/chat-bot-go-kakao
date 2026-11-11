@@ -106,7 +106,24 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, opt *Clien
 	}, nil
 }
 
-func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (observedResult ai.CompletionResult, observedErr error) {
+// ErrRequiredWebSearchNotObserved는 RequireWebSearch 요청이 완료된 web_search 호출 없이 끝났다는 요청 단위 결과다.
+// 공급자 호출 자체는 정상 완료됐으므로 breaker와 analytics는 이 경우를 성공으로 집계한다.
+var ErrRequiredWebSearchNotObserved = errors.New("openaicompat required web_search was not observed")
+
+func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error) {
+	result, err := c.complete(ctx, req)
+	if err != nil {
+		return result, err
+	}
+
+	if req != nil && req.RequireWebSearch && result.WebSearchCalls < 1 {
+		return result, ErrRequiredWebSearchNotObserved
+	}
+
+	return result, nil
+}
+
+func (c *Client) complete(ctx context.Context, req *ai.CompletionRequest) (observedResult ai.CompletionResult, observedErr error) {
 	finish := c.observeCompletion(ctx, req, "generation")
 
 	defer func() { finish(observedResult, observedErr) }()

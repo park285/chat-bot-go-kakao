@@ -1,4 +1,4 @@
-package types
+package webhookinbox
 
 import (
 	"context"
@@ -36,8 +36,7 @@ type ProcessingTiming struct {
 
 type processingTimingContextKey struct{}
 
-// WithProcessingTiming은 처리 관측 시각을 자식 context에 담는다. 부모 context는 변경하지 않는다.
-func WithProcessingTiming(ctx context.Context, timing ProcessingTiming) context.Context {
+func withProcessingTiming(ctx context.Context, timing ProcessingTiming) context.Context {
 	return context.WithValue(ctx, processingTimingContextKey{}, timing)
 }
 

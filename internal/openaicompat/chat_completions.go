@@ -178,12 +178,26 @@ func (c *Client) resolveReasoningEffort(req *ai.CompletionRequest) shared.Reason
 	effort := c.reasoningEffort
 
 	if req != nil {
-		if override := shared.ReasoningEffort(strings.TrimSpace(req.ReasoningEffort)); override != "" {
-			effort = override
+		override := strings.TrimSpace(req.ReasoningEffort)
+		if override == ai.ReasoningEffortLowest {
+			return lowestReasoningEffort(c.resolvedModel(req))
+		}
+
+		if override != "" {
+			effort = shared.ReasoningEffort(override)
 		}
 	}
 
 	return effort
+}
+
+func lowestReasoningEffort(model string) shared.ReasoningEffort {
+	// gpt-6.1-sol은 none을 지원하지 않는다.
+	if model == "gpt-6.1-sol" {
+		return shared.ReasoningEffortLow
+	}
+
+	return shared.ReasoningEffortNone
 }
 
 func (c *Client) logChatCompletionsUnsupportedFields(req *ai.CompletionRequest) {

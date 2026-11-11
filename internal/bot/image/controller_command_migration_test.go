@@ -113,7 +113,7 @@ func TestHandleIncomingImageSourcesCommand_DrawCommandUsesUploadedImage(t *testi
 	}
 
 	call := h.draw.editCalls[0]
-	if call.imageURL != testImageURL || call.prompt != "귀여운 고양이" || !call.observeAccepted {
+	if call.imageURL != testImageURL || call.prompt != "귀여운 고양이" {
 		t.Fatalf("draw edit call = %#v, want uploaded image command", call)
 	}
 
@@ -141,7 +141,7 @@ func TestHandleIncomingReferencedImagesCommand_DrawCommandUsesReferencedImage(t 
 	}
 
 	call := h.draw.editCalls[0]
-	if call.imageURL != "https://example.test/problem.jpg" || call.prompt != "이 공지를 한국어로 번역해줘" || !call.observeAccepted {
+	if call.imageURL != "https://example.test/problem.jpg" || call.prompt != "이 공지를 한국어로 번역해줘" {
 		t.Fatalf("draw edit call = %#v, want referenced image command", call)
 	}
 }
@@ -196,26 +196,6 @@ func TestHandleUnavailableReferencedImageCommand(t *testing.T) {
 func TestHandleUnavailableReferencedImageCommandPreservesUserGates(t *testing.T) {
 	t.Parallel()
 
-	t.Run("banned user", func(t *testing.T) {
-		t.Parallel()
-
-		h := newImageControllerHarness(t)
-		meta := testImageMeta()
-
-		meta.UserID = testBannedUser
-
-		if !h.controller().HandleUnavailableReferencedImageCommand(
-			t.Context(), meta, webhook.MessageTypeReply, false,
-			parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "upscale"},
-		) {
-			t.Fatal("banned unavailable reference command was not consumed")
-		}
-
-		if h.rejectedCommands != 1 || len(h.replies) != 0 {
-			t.Fatalf("banned gate = (rejected=%d, replies=%d), want (1,0)", h.rejectedCommands, len(h.replies))
-		}
-	})
-
 	t.Run("missing user", func(t *testing.T) {
 		t.Parallel()
 
@@ -266,7 +246,7 @@ func TestLogImageDownloadFailureClassifiesBoundedReasons(t *testing.T) {
 
 	testImageDownloadFailureLog(
 		t, "invalid URL source", "https://cdn.invalid/image?token=secret",
-		&url.Error{Op: "Get", URL: "https://cdn.invalid/image?token=secret", Err: ErrImageDownloadRedirect},
+		&url.Error{Op: "Get", URL: "https://cdn.invalid/image?token=secret", Err: media.ErrImageDownloadRedirect},
 		imageDownloadSourceURL, imageDownloadFailureInvalid,
 	)
 	testImageDownloadFailureLog(t, "Iris client error", "",
@@ -320,30 +300,6 @@ func testImageDownloadFailureLog(
 			t.Fatal("image download failure log leaked URL or error details")
 		}
 	})
-}
-
-func TestHandleIncomingImageSourcesCommand_BannedUserIgnored(t *testing.T) {
-	t.Parallel()
-
-	h := newImageControllerHarness(t)
-	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: testBannedUser}
-
-	handled := h.controller().HandleIncomingImageSourcesCommand(t.Context(), meta, URLSources([]string{testImageURL}), parse.ParsedCommand{
-		Accepted: true,
-		Kind:     parse.CommandAsk,
-		Prompt:   testPromptDescribeImage,
-	})
-	if !handled {
-		t.Fatal("HandleIncomingImageSourcesCommand() = false, want true for consumed banned command")
-	}
-
-	if h.rejectedCommands != 1 {
-		t.Fatalf("rejectedCommands = %d, want 1", h.rejectedCommands)
-	}
-
-	if h.metrics.askAccepted != 0 || len(h.answer.snapshotCalls()) != 0 || len(h.replies) != 0 {
-		t.Fatalf("askAccepted=%d answer=%#v replies=%#v, want ignored", h.metrics.askAccepted, h.answer.snapshotCalls(), h.replies)
-	}
 }
 
 func TestHandleIncomingImageSourcesCommand_UserIDRequired(t *testing.T) {

@@ -1,4 +1,4 @@
-package image
+package media
 
 import (
 	"context"
@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
@@ -40,21 +39,22 @@ type imageDownloadByteLimitContextKey struct{}
 // WithDownloadByteLimit은 미디어 다운로드에 기본 20 MiB보다 작은 양의 바이트 상한을 적용한다.
 // 범위 밖 값은 기존 기본 상한을 유지하며, 반환 context는 다운로드 요청에 전달해야 한다.
 func WithDownloadByteLimit(ctx context.Context, maxBytes int) context.Context {
-	if maxBytes <= 0 || maxBytes >= media.MaxImageBytes {
+	if maxBytes <= 0 || maxBytes >= MaxImageBytes {
 		return ctx
 	}
 
 	return context.WithValue(ctx, imageDownloadByteLimitContextKey{}, maxBytes)
 }
 
-func imageDownloadByteLimit(ctx context.Context) int {
+// DownloadByteLimit은 WithDownloadByteLimit이 ctx에 둔 상한을, 없으면 MaxImageBytes를 반환한다.
+func DownloadByteLimit(ctx context.Context) int {
 	if ctx != nil {
-		if maxBytes, ok := ctx.Value(imageDownloadByteLimitContextKey{}).(int); ok && maxBytes > 0 && maxBytes < media.MaxImageBytes {
+		if maxBytes, ok := ctx.Value(imageDownloadByteLimitContextKey{}).(int); ok && maxBytes > 0 && maxBytes < MaxImageBytes {
 			return maxBytes
 		}
 	}
 
-	return media.MaxImageBytes
+	return MaxImageBytes
 }
 
 func ValidateImageDownloadURL(rawURL string) (*url.URL, error) {
@@ -149,7 +149,7 @@ func DownloadMediaWithClient(ctx context.Context, mediaURL string, client *http.
 		return nil, fmt.Errorf("download image status %d", resp.StatusCode)
 	}
 
-	maxBytes := imageDownloadByteLimit(ctx)
+	maxBytes := DownloadByteLimit(ctx)
 	reader := io.LimitReader(resp.Body, int64(maxBytes)+1)
 
 	data, err := io.ReadAll(reader)

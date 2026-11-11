@@ -9,15 +9,9 @@ import (
 )
 
 func newQuestionState(opts *Options) question.State {
-	var usageRepository question.Repository
-
-	if opts.UsageRepository != nil {
-		usageRepository = opts.UsageRepository
-	}
-
 	return question.State{
 		HelpCards:       questionhelp.NewLimiter(opts.TTLWindows, questionhelp.DefaultWindow),
-		Usage:           usageRepository,
+		Usage:           opts.UsageRepository,
 		RetentionDays:   opts.AIUsageRetentionDays,
 		LookupTimeout:   opts.QuestionStatusLookupTimeout,
 		WriteTimeout:    opts.AIUsageWriteTimeout,

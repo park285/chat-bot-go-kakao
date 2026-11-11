@@ -26,7 +26,6 @@ const (
 	testOpenChatID            = "open-chat-1"
 	testAnchorID              = "anchor-1"
 	testImageChatLogID        = "image-chat-log-1"
-	testBannedUser            = "banned-user"
 )
 
 const testControllerMessagesYAML = `
@@ -60,7 +59,6 @@ type imageControllerHarness struct {
 	replies          []string
 	replyPolicies    []types.ReplyPolicy
 	ignoredCommands  int
-	rejectedCommands int
 	resolveCalls     int
 	resolveOK        bool
 	resolveFn        func(context.Context, *types.MessageContext) bool
@@ -121,16 +119,6 @@ type imageRuntimeStub struct {
 }
 
 var _ Runtime = imageRuntimeStub{}
-
-func (r imageRuntimeStub) RejectIfBanned(meta *types.MessageContext) bool {
-	if meta != nil && meta.UserID == testBannedUser {
-		r.h.rejectedCommands++
-
-		return true
-	}
-
-	return false
-}
 
 func (r imageRuntimeStub) ObserveIgnoredCommand() {
 	r.h.ignoredCommands++
@@ -250,12 +238,11 @@ func (m *stubImageMetrics) ObserveBotAskAccepted() {
 }
 
 type imageDrawEditCall struct {
-	meta            types.MessageContext
-	imageURL        string
-	source          media.ImageSource
-	hasSource       bool
-	prompt          string
-	observeAccepted bool
+	meta      types.MessageContext
+	imageURL  string
+	source    media.ImageSource
+	hasSource bool
+	prompt    string
 }
 
 type stubImageDrawBridge struct {
@@ -265,22 +252,20 @@ type stubImageDrawBridge struct {
 	hasPreviousState     bool
 }
 
-func (d *stubImageDrawBridge) HandleIncomingDrawImageEdit(_ context.Context, meta *types.MessageContext, imageURL, prompt string, observeAccepted bool) {
+func (d *stubImageDrawBridge) HandleIncomingDrawImageEdit(_ context.Context, meta *types.MessageContext, imageURL, prompt string) {
 	d.editCalls = append(d.editCalls, imageDrawEditCall{
-		meta:            *meta,
-		imageURL:        imageURL,
-		prompt:          prompt,
-		observeAccepted: observeAccepted,
+		meta:     *meta,
+		imageURL: imageURL,
+		prompt:   prompt,
 	})
 }
 
-func (d *stubImageDrawBridge) HandleIncomingDrawImageEditSource(_ context.Context, meta *types.MessageContext, source media.ImageSource, prompt string, observeAccepted bool) {
+func (d *stubImageDrawBridge) HandleIncomingDrawImageEditSource(_ context.Context, meta *types.MessageContext, source media.ImageSource, prompt string) {
 	d.editCalls = append(d.editCalls, imageDrawEditCall{
-		meta:            *meta,
-		source:          source,
-		hasSource:       true,
-		prompt:          prompt,
-		observeAccepted: observeAccepted,
+		meta:      *meta,
+		source:    source,
+		hasSource: true,
+		prompt:    prompt,
 	})
 }
 

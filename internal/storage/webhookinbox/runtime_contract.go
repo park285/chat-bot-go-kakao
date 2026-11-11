@@ -92,7 +92,8 @@ type ReadySnapshot struct {
 
 // RuntimeConfig는 durable inbox consumer의 immutable startup policy다.
 type RuntimeConfig struct {
-	Analytics           analytics.Store
+	Analytics           analytics.Recorder
+	WorkerKind          string
 	Workers             int
 	QueueSize           int
 	JobTimeout          time.Duration

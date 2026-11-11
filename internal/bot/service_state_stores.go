@@ -16,6 +16,7 @@ func validateServiceStateStores(opts *Options) error {
 		{"chat summary cursor store", opts.ChatSummaryCursorStore},
 		{"user locker", opts.UserLocker},
 		{"ttl window store", opts.TTLWindows},
+		{"usage repository", opts.UsageRepository},
 	} {
 		if reflectutil.IsNil(store.value) {
 			return fmt.Errorf("%s is required", store.name)

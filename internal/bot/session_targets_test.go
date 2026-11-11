@@ -515,9 +515,9 @@ func invokeSessionTargetDraw(ctx context.Context, controller draw.Controller, me
 	case sessionTargetDrawCommand:
 		controller.HandleDrawImageCommand(ctx, meta, parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "cat"})
 	case sessionTargetDrawUpload:
-		controller.HandleIncomingDrawImageEditBlob(ctx, meta, "cat", true, loader)
+		controller.HandleIncomingDrawImageEditBlob(ctx, meta, "cat", loader)
 	case sessionTargetDrawReference:
-		draw.NewThreadReferenceHandler(controller).HandleIncomingDrawImageBlob(ctx, meta, "cat", loader)
+		controller.HandleIncomingThreadReferencedDrawImageBlob(ctx, meta, "cat", loader)
 	}
 }
 

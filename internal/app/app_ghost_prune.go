@@ -4,10 +4,7 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/park285/shared-go/v2/pkg/panicguard"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/ghostprune"
@@ -26,12 +23,7 @@ func startGhostPruneLoopIfEnabled(
 		return
 	}
 
-	pruneCtx, pruneCancel := context.WithCancel(ctx)
-
-	app.stopGhostPrune = pruneCancel
-	app.ghostPruneDone = make(chan struct{})
-
-	loop := ghostprune.Loop{
+	loop := &ghostprune.Loop{
 		Catalog:      catalog,
 		MetadataRepo: repo,
 		Metrics:      metrics,
@@ -39,11 +31,5 @@ func startGhostPruneLoopIfEnabled(
 		Interval:     cfg.Session.IndexPruneInterval,
 	}
 
-	go func() {
-		defer close(app.ghostPruneDone)
-
-		panicguard.Run(logger, goroutinelog.Contract, "ghost_prune_loop", func() {
-			loop.Run(pruneCtx)
-		})
-	}()
+	app.ghostPrune = startBackgroundLoop(ctx, logger, "ghost_prune_loop", loop.Run)
 }

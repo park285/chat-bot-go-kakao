@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"net"
 	"runtime"
 	"strings"
 
@@ -13,6 +14,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
+
+const providerOperation = "vertex ai"
 
 var (
 	ErrProviderRequest = errors.New("vertex ai provider request failed")
@@ -366,14 +369,15 @@ func sanitizeProviderError(err error) error {
 	}
 
 	if apiErr, ok := errors.AsType[genai.APIError](err); ok {
-		if status := canonicalStatus(apiErr.Status); status != "" {
-			return fmt.Errorf("HTTP %d %s: %w", apiErr.Code, status, ErrProviderRequest)
-		}
-
-		return fmt.Errorf("HTTP %d: %w", apiErr.Code, ErrProviderRequest)
+		statusErr := &ai.ProviderStatusError{Operation: providerOperation, StatusCode: apiErr.Code, Type: canonicalStatus(apiErr.Status)}
+		return fmt.Errorf("%w: %w", statusErr, ErrProviderRequest)
 	}
 
-	// SDK 프레임 오류에 응답 본문이 포함될 수 있으므로 작업명과 오류 식별자만 남긴다.
+	// SDK 프레임·전송 오류 문구에 응답 본문이 포함될 수 있으므로 전송 오류 여부와 오류 식별자만 남긴다.
+	if netErr, ok := errors.AsType[net.Error](err); ok {
+		return fmt.Errorf("%w: %w", ai.NewProviderTransportError(providerOperation, netErr), ErrProviderRequest)
+	}
+
 	return ErrProviderRequest
 }
 

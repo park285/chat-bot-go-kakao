@@ -224,7 +224,7 @@ func TestHandleIncomingImage_WithInlineDrawCommandUsesUploadedImage(t *testing.T
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2,
-	}, "https://example.test/image.jpg", "더 선명하게", true)
+	}, "https://example.test/image.jpg", "더 선명하게")
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawEditAccepted}, h.replySnapshot())
@@ -242,7 +242,7 @@ func TestHandleIncomingReferencedImage_WithDrawCommandUsesReferenceImage(t *test
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2,
-	}, "https://example.test/problem.jpg", "이 문제 풀이를 설명하는 만화를 그려줘", true)
+	}, "https://example.test/problem.jpg", "이 문제 풀이를 설명하는 만화를 그려줘")
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawEditAccepted}, h.replySnapshot())
@@ -269,7 +269,7 @@ func TestHandleIncomingReferencedImage_WithOpenChatDrawCommandReplyUsesReference
 		RoomLinkID:  testOpenChatID,
 		ThreadID:    "reply-chat-log-1",
 		ThreadScope: 2,
-	}, "https://example.test/openchat.jpg", "배경을 밤하늘로 바꿔줘", true)
+	}, "https://example.test/openchat.jpg", "배경을 밤하늘로 바꿔줘")
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawEditAccepted}, h.replySnapshot())
@@ -290,7 +290,7 @@ func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testImageChatLogID, ThreadScope: 3,
 		ChatLogID: "ask-chat-log-1", RoomType: "OD", RoomLinkID: testOpenChatID,
-	}, "https://example.test/problem.jpg", "이 문제 풀이를 설명하는 만화를 그려줘", true)
+	}, "https://example.test/problem.jpg", "이 문제 풀이를 설명하는 만화를 그려줘")
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawEditAccepted}, h.replySnapshot())
@@ -310,7 +310,7 @@ func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T)
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testImageChatLogID, ThreadScope: 3,
 		ChatLogID: "ask-chat-log-1", RoomType: "OD", RoomLinkID: testOpenChatID,
-	}, "https://example.test/source.jpg", "배경만 밤하늘로 수정해줘", true)
+	}, "https://example.test/source.jpg", "배경만 밤하늘로 수정해줘")
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawEditAccepted}, h.replySnapshot())
@@ -335,7 +335,7 @@ func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoo
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("first-edit"), MIMEType: testImageMimePng}
 
-	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), meta, "https://example.test/root.jpg", "배경을 밤하늘로 바꿔줘", true)
+	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), meta, "https://example.test/root.jpg", "배경을 밤하늘로 바꿔줘")
 	h.wait(t)
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("second-edit"), MIMEType: testImageMimePng}

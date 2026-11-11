@@ -157,8 +157,7 @@ func conservativeTextTokenEstimate(text string) int {
 }
 
 func wrapInputTokenCountStatus(statusCode int, body []byte) error {
-	statusErr := contentFreeProviderStatusError("input token", statusCode)
-	applyProviderErrorMeta(statusErr, decodeProviderErrorMeta(body))
+	statusErr := providerStatusErrorFromBody("input token", statusCode, body)
 
 	if inputTokenCountStatusUnavailable(statusCode) {
 		return fmt.Errorf("%w: %w", ai.ErrInputTokenCountUnsupported, statusErr)

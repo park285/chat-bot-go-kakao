@@ -47,14 +47,15 @@ func TestWorkerProfileCheckerCloseKeepsParentAlive(t *testing.T) {
 	}
 
 	app := &App{cfg: cfg, workerRegistry: registry}
-	app.startWorkerProfileChecker(t.Context(), checker)
+
+	app.workerProfileLoop = startBackgroundLoop(t.Context(), nil, "worker_profile_checker", checker.Run)
 
 	if err := app.Close(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
 	select {
-	case <-app.workerProfileDone:
+	case <-app.workerProfileLoop.done:
 	default:
 		t.Fatal("profile checker survived App.Close")
 	}
@@ -102,9 +103,9 @@ func TestWorkerProfileCheckerWaitHonorsShutdownBudget(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	app := &App{workerProfileDone: make(chan struct{})}
+	loop := &backgroundLoop{name: "worker_profile_checker", cancel: func() {}, done: make(chan struct{})}
 
-	if err := app.stopWorkerProfileChecker(ctx); err == nil {
+	if err := loop.stop(ctx); err == nil {
 		t.Fatal("unfinished checker must report the expired shutdown budget")
 	}
 }

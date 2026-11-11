@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
@@ -13,25 +12,21 @@ import (
 
 func chatstatsDepsVal(s *Service) chatstats.Deps {
 	return chatstats.Deps{
-		Analytics:         s.chatAnalytics,
-		Cursors:           s.chatSummaryCursors,
-		SummaryPool:       serviceChatSummaryQueue{s: s},
-		Generator:         s.generator,
-		Guard:             s.guard,
-		Messages:          s.messages,
-		Prompts:           s.prompts,
-		Metrics:           s.metrics,
-		Logger:            s.logger,
-		ProfileHistory:    chatstatsProfileHistoryAdapter{s: s},
-		GenerationTimeout: s.workerPolicy.chatSummaryJobTimeout,
-		ChatModel:         s.defaultChatModel,
-		JobTimeout:        s.workerPolicy.chatSummaryJobTimeout,
-		MaxQueueAge:       s.workerPolicy.chatSummaryMaxQueueAge,
+		Analytics:      s.chatAnalytics,
+		Cursors:        s.chatSummaryCursors,
+		SummaryPool:    serviceChatSummaryQueue{s: s},
+		Generator:      s.generator,
+		Guard:          s.guard,
+		Messages:       s.messages,
+		Prompts:        s.prompts,
+		Metrics:        s.metrics,
+		Logger:         s.logger,
+		ProfileHistory: s.profileLookup,
+		ChatModel:      s.defaultChatModel,
+		JobTimeout:     s.workerPolicy.chatSummaryJobTimeout,
+		MaxQueueAge:    s.workerPolicy.chatSummaryMaxQueueAge,
 		AcquirePaidWork: func(ctx context.Context, meta *types.MessageContext) (func(), bool) {
 			return acquirePaidWork(ctx, s, meta, types.ExecutionLaneStandard)
-		},
-		RejectIfBanned: func(meta *types.MessageContext) bool {
-			return s.rejectIfBanned(meta)
 		},
 		SendReplyWithPolicy: func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
 			return s.sendReplyWithPolicy(ctx, meta, message, policy)
@@ -58,25 +53,4 @@ func (q serviceChatSummaryQueue) TrySubmitResult(task workerpool.JobSpec) worker
 	}
 
 	return q.s.chatSummaryPool.TrySubmitResult(task)
-}
-
-type chatstatsProfileHistoryAdapter struct {
-	s *Service
-}
-
-func (a chatstatsProfileHistoryAdapter) ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]chatstats.NicknameHistoryEntry, error) {
-	if a.s == nil || a.s.profileLookup == nil {
-		return nil, nil
-	}
-
-	if limit <= 0 {
-		limit = nicknameHistoryDisplayLimit(a.s.nicknameHistoryDisplayLimits, roomID, userID)
-	}
-
-	history, err := a.s.profileLookup.ListNicknameHistory(ctx, roomID, userID, limit)
-	if err != nil {
-		return nil, fmt.Errorf("list profile nickname history: %w", err)
-	}
-
-	return history, nil
 }

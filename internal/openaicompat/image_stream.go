@@ -58,7 +58,7 @@ func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, r
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, contentFreeProviderStatusError("image generation streaming", resp.StatusCode)
+		return nil, &ai.ProviderStatusError{Operation: "image generation streaming", StatusCode: resp.StatusCode}
 	}
 
 	state, err := c.consumeImageGenerationSSEStream(resp.Body, requestedModel, outputFormat)

@@ -6,6 +6,8 @@ import (
 	"unicode"
 
 	iris "github.com/park285/iris-client-go/v5/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
 func TestChatStatsRenderersStripBidiControlsAndUseFallbacks(t *testing.T) {
@@ -13,7 +15,7 @@ func TestChatStatsRenderersStripBidiControlsAndUseFallbacks(t *testing.T) {
 
 	stats := RenderMentionChatStats(ChatStatsResult{
 		Nickname: bidi,
-		History:  []NicknameHistoryEntry{{OldNickname: bidi, NewNickname: "새" + bidi + "닉", Timestamp: 1}},
+		History:  []profile.NicknameHistoryEntry{{OldNickname: bidi, NewNickname: "새" + bidi + "닉", Timestamp: 1}},
 	})
 	nickname := "이" + bidi + "름"
 	volume := renderChatVolumeReply(&iris.StatsResponse{TopMembers: []iris.MemberStats{{UserID: 7, Nickname: &nickname, MessageCount: 1}}})

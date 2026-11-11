@@ -1,4 +1,4 @@
-package image
+package media
 
 import (
 	"errors"
@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 )
+
+const testMIMEImagePNG = "image/png"
 
 type imageURLValidationCase struct {
 	name    string

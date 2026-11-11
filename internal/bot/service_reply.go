@@ -31,10 +31,6 @@ func replyCommand(meta *types.MessageContext, message string) types.ReplyCommand
 	}
 }
 
-func sendAnswerConfirmed(ctx context.Context, s *Service, meta *types.MessageContext, answer string) (contracts.DeliveryOutcome, bool) {
-	return sendAnswerConfirmedWithMention(ctx, s, meta, answer, false)
-}
-
 func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.MessageContext, staged contracts.StagedReply, mention bool) (contracts.DeliveryOutcome, bool) {
 	if staged.Kind == contracts.StagedReplyNotice {
 		return sendStagedNoticeConfirmed(ctx, s, staged)
@@ -118,24 +114,6 @@ func mapDeliveryOutcome(outcome irisreply.DeliveryOutcome) contracts.DeliveryOut
 	}
 
 	return contracts.DeliveryUnknown
-}
-
-func (s *Service) sendAnswer(ctx context.Context, meta *types.MessageContext, answer string, mention bool) bool {
-	_, delivered := sendAnswerConfirmedWithMention(ctx, s, meta, answer, mention)
-
-	return delivered
-}
-
-func sendAnswerConfirmedWithMention(ctx context.Context, s *Service, meta *types.MessageContext, answer string, mention bool) (contracts.DeliveryOutcome, bool) {
-	staged := contracts.StagedReply{
-		ReplyText: answer, ClientRequestID: irisreply.AnswerClientRequestID(meta), RichText: types.IsOpenChatContext(meta),
-	}
-	if meta != nil {
-		staged.RoomID = meta.RoomID
-		staged.ThreadID, _ = meta.OutboundThread()
-	}
-
-	return sendStagedAnswerConfirmed(ctx, s, meta, staged, mention)
 }
 
 func (s *Service) renderAnswerOutput(answer string) string {

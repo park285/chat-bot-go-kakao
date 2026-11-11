@@ -6,21 +6,6 @@ import (
 	"strings"
 )
 
-func (c *Config) Validate() error {
-	if err := joinValidationProblems(
-		c.validateShared(),
-		c.validateDatabase(),
-		c.validateBotSpecific(),
-		c.validateCommandTimeoutBudget(),
-		c.validateBotMentionInbox(),
-		c.validateStackWorkerProfile(),
-	); err != nil {
-		return fmt.Errorf("validate config: %w", err)
-	}
-
-	return nil
-}
-
 func (c *Config) ValidateBot() error {
 	if err := joinValidationProblems(
 		c.validateShared(),

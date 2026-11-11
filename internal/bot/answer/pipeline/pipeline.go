@@ -16,6 +16,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 var errInvalidGenerationPreparation = errors.New("invalid generation preparation result")
@@ -83,7 +84,7 @@ func (s Controller) runPipeline(
 		return
 	}
 
-	protection, err := types.NewGenerationProtection(messages)
+	protection, err := prompt.NewGenerationProtection(messages)
 	if err != nil {
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("create answer generation protection: %w", err))
 
@@ -111,7 +112,7 @@ func (s Controller) runPipeline(
 
 		return
 	}
-	if delivery.ShouldMention(commandKind) && output.Artifact == nil {
+	if delivery.ShouldMention(commandKind, contracts.StagedReplyAnswer) && output.Artifact == nil {
 		output.ReplyText = s.Deps.Runtime.PrepareMentionedAnswer(ctx, meta, output.ReplyText)
 	}
 	deliverylatency.Add(ctx, answermetrics.DeliveryPhaseOutputPrepare, time.Since(outputStartedAt))

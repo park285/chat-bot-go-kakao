@@ -14,7 +14,7 @@ func TestCB03bSessionIndexTrimmedToCap_00028de2(t *testing.T) {
 	ctx := t.Context()
 
 	for range sessionIndexMaxEntries + 50 {
-		if _, err := catalog.CreateSession(ctx, "room", "user", "thread", mustNewSessionID(t)); err != nil {
+		if _, err := catalog.CreateSession(ctx, "room", "user", mustNewSessionID(t)); err != nil {
 			t.Fatalf("CreateSession() error = %v", err)
 		}
 	}
@@ -38,7 +38,7 @@ func TestCB03bSessionIndexKeepsNewest_ee71bffa(t *testing.T) {
 	var lastID string
 
 	for range sessionIndexMaxEntries + 10 {
-		ref, err := catalog.CreateSession(ctx, "room", "user", "thread", mustNewSessionID(t))
+		ref, err := catalog.CreateSession(ctx, "room", "user", mustNewSessionID(t))
 		if err != nil {
 			t.Fatalf("CreateSession() error = %v", err)
 		}

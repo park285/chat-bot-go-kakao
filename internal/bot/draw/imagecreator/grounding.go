@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 )
 
 const (
@@ -42,10 +43,6 @@ func (a *Creator) groundImagePrompt(ctx context.Context, userPrompt string) (str
 		return "", fmt.Errorf("complete forced image grounding: %w", imageGroundingRequestError(err))
 	}
 
-	if result.WebSearchCalls < 1 {
-		return "", errors.New("forced image grounding did not execute web_search")
-	}
-
 	brief, err := decodeImageGroundingBrief(result.Text)
 	if err != nil {
 		return "", fmt.Errorf("decode forced image grounding: %w", err)
@@ -69,6 +66,10 @@ func imageGroundingRequestError(err error) error {
 
 	if errors.Is(err, context.DeadlineExceeded) {
 		return context.DeadlineExceeded
+	}
+
+	if errors.Is(err, openaicompat.ErrRequiredWebSearchNotObserved) {
+		return openaicompat.ErrRequiredWebSearchNotObserved
 	}
 
 	if statusCode, ok := ai.ProviderStatusCode(err); ok {

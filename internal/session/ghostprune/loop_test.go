@@ -309,12 +309,12 @@ func TestRunOncePreservesLifecycleChangesBetweenPasses(t *testing.T) {
 	server, client := newTestValkeyClient(t)
 	catalog := session.NewValkeySessionCatalog(client, time.Hour)
 
-	first, err := catalog.CreateSession(t.Context(), "room-a", "user", "", mustSessionID(t))
+	first, err := catalog.CreateSession(t.Context(), "room-a", "user", mustSessionID(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	deleted, err := catalog.CreateSession(t.Context(), "room-b", "user", "", mustSessionID(t))
+	deleted, err := catalog.CreateSession(t.Context(), "room-b", "user", mustSessionID(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +341,7 @@ func TestRunOncePreservesLifecycleChangesBetweenPasses(t *testing.T) {
 		t.Fatal(runErr)
 	}
 
-	created, err := catalog.CreateSession(t.Context(), "room-new", "user", "", mustSessionID(t))
+	created, err := catalog.CreateSession(t.Context(), "room-new", "user", mustSessionID(t))
 	if err != nil {
 		t.Fatal(err)
 	}

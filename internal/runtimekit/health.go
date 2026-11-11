@@ -20,18 +20,10 @@ type ReadyStatusCache struct {
 }
 
 func NewReadyStatusCache(ttl time.Duration) *ReadyStatusCache {
-	if ttl <= 0 {
-		return nil
-	}
-
 	return &ReadyStatusCache{ttl: ttl}
 }
 
 func (c *ReadyStatusCache) Load(now time.Time) (admin.DependencyStatus, []string, bool) {
-	if c == nil {
-		return admin.DependencyStatus{}, nil, false
-	}
-
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -43,10 +35,6 @@ func (c *ReadyStatusCache) Load(now time.Time) (admin.DependencyStatus, []string
 }
 
 func (c *ReadyStatusCache) Store(now time.Time, deps admin.DependencyStatus, problems []string) {
-	if c == nil {
-		return
-	}
-
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -67,10 +55,8 @@ type errorDependencyPinger interface {
 }
 
 type HealthRoutesOptions struct {
-	DependencyStatus       func(context.Context) (admin.DependencyStatus, []string)
-	ReadyTimeout           time.Duration
-	ReadyIncludeDependency bool
-	DependencyPayload      func(admin.DependencyStatus) any
+	DependencyStatus func(context.Context) (admin.DependencyStatus, []string)
+	ReadyTimeout     time.Duration
 }
 
 type DependencyStatusSnapshot struct {
@@ -145,7 +131,7 @@ func RegisterHealthRoutes(mux *http.ServeMux, opts HealthRoutesOptions) {
 			defer cancel()
 		}
 
-		deps, problems := opts.DependencyStatus(checkCtx)
+		_, problems := opts.DependencyStatus(checkCtx)
 		statusText := admin.ReadyStatusText(problems)
 		statusCode := http.StatusOK
 
@@ -153,16 +139,6 @@ func RegisterHealthRoutes(mux *http.ServeMux, opts HealthRoutesOptions) {
 			statusCode = http.StatusServiceUnavailable
 		}
 
-		payload := map[string]any{"status": statusText}
-
-		if opts.ReadyIncludeDependency {
-			if opts.DependencyPayload != nil {
-				payload["dependencies"] = opts.DependencyPayload(deps)
-			} else {
-				payload["dependencies"] = deps
-			}
-		}
-
-		WriteJSON(w, statusCode, payload)
+		WriteJSON(w, statusCode, map[string]any{"status": statusText})
 	})
 }

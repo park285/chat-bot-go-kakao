@@ -58,7 +58,6 @@ func TestEnqueueDrawRejectedFinalizerOwnership(t *testing.T) {
 
 					released <- struct{}{}
 				},
-				true,
 			)
 			if accepted {
 				t.Fatal("enqueueDrawJob() = true, want false")

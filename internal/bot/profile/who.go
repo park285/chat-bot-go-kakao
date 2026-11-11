@@ -8,7 +8,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -26,10 +25,6 @@ func (c Controller) HandleWhoTipCommand(ctx context.Context, meta *types.Message
 }
 
 func (c Controller) HandleWhoCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return
-	}
-
 	mentions := mentionTargets(c.Deps.Runtime, meta, parsed.Prompt)
 	if len(mentions) == 0 {
 		c.HandleWhoTipCommand(ctx, meta, parse.ParsedCommand{})
@@ -176,7 +171,7 @@ func (c Controller) lookupWhoHistories(ctx context.Context, meta *types.MessageC
 	return results, true
 }
 
-func (c Controller) lookupNicknameHistory(ctx context.Context, meta *types.MessageContext, userID string) ([]chatstats.NicknameHistoryEntry, error) {
+func (c Controller) lookupNicknameHistory(ctx context.Context, meta *types.MessageContext, userID string) ([]NicknameHistoryEntry, error) {
 	limit := c.nicknameHistoryDisplayLimit(meta.RoomID, userID)
 
 	history, err := c.Deps.ProfileLookup.ListNicknameHistory(ctx, meta.RoomID, userID, limit)
@@ -203,7 +198,7 @@ func renderWhoNicknameHistoryMessages(results []NicknameLookupResult, designated
 }
 
 func whoResultTargetLabel(result NicknameLookupResult) string {
-	if nickname := displayNickname(result.Nickname); nickname != "" {
+	if nickname := DisplayNickname(result.Nickname); nickname != "" {
 		return nickname
 	}
 
@@ -211,8 +206,8 @@ func whoResultTargetLabel(result NicknameLookupResult) string {
 }
 
 func DesignatedNameLine(userID, nickname string, designatedNames map[string]string) string {
-	designated := displayNickname(designatedNames[strings.TrimSpace(userID)])
-	if designated == "" || designated == displayNickname(nickname) {
+	designated := DisplayNickname(designatedNames[strings.TrimSpace(userID)])
+	if designated == "" || designated == DisplayNickname(nickname) {
 		return ""
 	}
 
@@ -265,8 +260,8 @@ func renderWhoNicknameHistoryMessage(targetNickname, designatedLine string, resu
 }
 
 func formatNicknameHistoryTransition(oldNickname, newNickname string) string {
-	oldDisplay := nicknameHistoryDisplayValue(oldNickname, "(이전 없음)")
-	newDisplay := nicknameHistoryDisplayValue(newNickname, "(현재 없음)")
+	oldDisplay := NicknameHistoryDisplayValue(oldNickname, "(이전 없음)")
+	newDisplay := NicknameHistoryDisplayValue(newNickname, "(현재 없음)")
 
 	if shouldSplitNicknameHistoryTransition(oldDisplay, newDisplay) {
 		return "\n   " + oldDisplay + "\n   → " + newDisplay
@@ -289,13 +284,13 @@ func shouldSplitNicknameHistoryTransition(oldDisplay, newDisplay string) bool {
 	return utf8.RuneCountInString(oldDisplay)+utf8.RuneCountInString(newDisplay) > compactTransitionRuneLimit
 }
 
-func buildFullNicknameHistoryEntries(history []chatstats.NicknameHistoryEntry) []chatstats.NicknameHistoryEntry {
-	normalized := append([]chatstats.NicknameHistoryEntry(nil), history...)
-	slices.SortStableFunc(normalized, func(a, b chatstats.NicknameHistoryEntry) int {
+func buildFullNicknameHistoryEntries(history []NicknameHistoryEntry) []NicknameHistoryEntry {
+	normalized := append([]NicknameHistoryEntry(nil), history...)
+	slices.SortStableFunc(normalized, func(a, b NicknameHistoryEntry) int {
 		return cmp.Compare(NormalizeEventTimestamp(b.Timestamp), NormalizeEventTimestamp(a.Timestamp))
 	})
 
-	entries := make([]chatstats.NicknameHistoryEntry, 0, len(normalized))
+	entries := make([]NicknameHistoryEntry, 0, len(normalized))
 	for i := range normalized {
 		if strings.TrimSpace(normalized[i].OldNickname) == "" && strings.TrimSpace(normalized[i].NewNickname) == "" {
 			continue

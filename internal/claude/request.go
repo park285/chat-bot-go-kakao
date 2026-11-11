@@ -47,8 +47,13 @@ func (c *Client) buildGenerationRequest(req *ai.CompletionRequest) (generationRe
 		return generationRequest{}, errors.New("claude model is required")
 	}
 
-	// 요청별 effort(memoryv2 patch 등)가 설정 기본값보다 우선한다.
-	effort, err := ParseEffort(cmp.Or(strings.TrimSpace(req.ReasoningEffort), string(c.effort)))
+	// 요청별 effort(memoryv2 patch 등)가 설정 기본값보다 우선한다. Claude effort는 none을 받지 않아 최저 지원값이 low다.
+	requestedEffort := strings.TrimSpace(req.ReasoningEffort)
+	if requestedEffort == ai.ReasoningEffortLowest {
+		requestedEffort = string(anthropic.OutputConfigEffortLow)
+	}
+
+	effort, err := ParseEffort(cmp.Or(requestedEffort, string(c.effort)))
 	if err != nil {
 		return generationRequest{}, fmt.Errorf("claude request effort: %w", err)
 	}

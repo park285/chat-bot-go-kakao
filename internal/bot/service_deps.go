@@ -6,8 +6,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/longtext"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -87,7 +87,7 @@ func newServiceCommandDeps(opts *Options) serviceCommandDeps {
 		stockCards:         opts.StockCards,
 		chatAnalytics:      opts.ChatAnalytics,
 		chatSummaryCursors: opts.ChatSummaryCursorStore,
-		longText:           longtext.Resolver{Events: opts.ChatAnalytics, Client: image.ImageHTTPClient},
+		longText:           longtext.Resolver{Events: opts.ChatAnalytics, Client: media.ImageHTTPClient},
 		admin:              adminchat.NewChat(opts.Admin),
 	}
 }

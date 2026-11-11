@@ -53,7 +53,7 @@ func applySharedStorageEnvConfig(cfg *Config) error {
 	return nil
 }
 
-func (c ValkeyConfig) Validate() error {
+func (c ValkeyConfig) ValidateValkey() error {
 	sentinel := c.ValkeySentinelMasterSet != "" || len(c.ValkeySentinelAddrs) != 0 ||
 		c.ValkeySentinelUsername != "" || c.ValkeySentinelPassword != ""
 	if !sentinel {

@@ -26,7 +26,7 @@ func NewCardGenerator(builder *SnapshotBuilder, renderer *Renderer) (*CardGenera
 func (g *CardGenerator) Generate(ctx context.Context, query string) ([][]byte, error) {
 	snapshot, err := g.builder.Build(ctx, query)
 	if err != nil {
-		return nil, fmt.Errorf("build stock snapshot: %w", err)
+		return nil, fmt.Errorf("build stock snapshot: %w", classifyProviderError(err))
 	}
 
 	images, err := g.renderer.Render(snapshot)

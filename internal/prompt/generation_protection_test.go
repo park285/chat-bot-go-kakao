@@ -1,4 +1,4 @@
-package types
+package prompt
 
 import (
 	"encoding/base64"

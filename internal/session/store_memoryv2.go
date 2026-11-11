@@ -26,7 +26,7 @@ type MemoryV2Runtime struct {
 	generator      memoryV2PatchGenerator
 	budget         memtypes.BudgetPolicy
 	prune          memoryv2.PrunePolicy
-	contextWindows memoryv2.ContextWindowResolver
+	contextWindows ai.ContextWindowResolver
 	ttlSeconds     int
 	defaultModel   string
 	compactTimeout time.Duration
@@ -88,7 +88,7 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) error {
 
 	s.memoryV2.logger = opts.Logger
 	s.memoryV2.guard = opts.Guard
-	s.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(opts.ModelContextWindows, opts.ModelContextWindowFallback)
+	s.memoryV2.contextWindows = ai.NewContextWindowResolver(opts.ModelContextWindows, opts.ModelContextWindowFallback)
 	s.memoryV2.repo.SetLogger(opts.Logger)
 
 	defaultModel := resolveMemoryV2DefaultModel(opts)

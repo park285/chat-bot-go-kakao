@@ -13,6 +13,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/progress"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -60,12 +61,14 @@ func (e Engine) generateAsk(
 		return ai.CompletionResult{}, fmt.Errorf("prepare ask request: %w", err)
 	}
 
-	requestProtection, err := types.NewGenerationProtection(req.Messages)
+	requestProtection, err := prompt.NewGenerationProtection(req.Messages)
 	if err != nil {
 		return ai.CompletionResult{}, fmt.Errorf("protect prepared ask request: %w", err)
 	}
 
-	answer, err := e.Complete(ctx, meta, &req, requestProtection)
+	answer, err := e.Complete(ctx, meta, parse.CommandAsk, &req, requestProtection, CompletionSteps{
+		ValidateLateOutput: true, CorrectPromiseOnly: true, FillInputTokens: true,
+	})
 	if err != nil {
 		return answer, fmt.Errorf("complete ask request: %w", err)
 	}

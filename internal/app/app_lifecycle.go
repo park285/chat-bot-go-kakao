@@ -116,7 +116,7 @@ func (a *App) Close(ctx context.Context) error {
 		return nil
 	}
 
-	httpTimeout, workerTimeout := a.shutdownTimeouts()
+	httpTimeout, workerTimeout := a.cfg.HTTPShutdownTimeout, a.cfg.WorkerShutdownTimeout
 
 	var closeErrs []error
 
@@ -129,15 +129,19 @@ func (a *App) Close(ctx context.Context) error {
 	}
 
 	maintenanceCtx, maintenanceCancel := boundedShutdownContext(ctx, workerTimeout)
-	a.stopGhostPruneLoop(maintenanceCtx)
-	a.stopReadyCacheWarmer(maintenanceCtx)
 
-	if err := a.stopWorkerProfileChecker(maintenanceCtx); err != nil {
+	if err := a.workerProfileLoop.stop(maintenanceCtx); err != nil {
 		closeErrs = append(closeErrs, err)
 	}
 
-	if err := a.stopValkeySampler(maintenanceCtx); err != nil {
-		closeErrs = append(closeErrs, err)
+	loopsStopped := true
+
+	for _, loop := range []*backgroundLoop{a.ghostPrune, a.readyWarmer, a.valkeySampler, a.mentionPrune, a.analyticsPrune} {
+		if err := loop.stop(maintenanceCtx); err != nil {
+			loopsStopped = false
+
+			closeErrs = append(closeErrs, err)
+		}
 	}
 
 	maintenanceCancel()
@@ -150,7 +154,7 @@ func (a *App) Close(ctx context.Context) error {
 		closeErrs = append(closeErrs, fmt.Errorf("stop workers: %w", err))
 	}
 
-	if workersDrained {
+	if workersDrained && loopsStopped {
 		resourceSteps := append(a.resourceCloseSteps(), a.runtimeTailCloseStep())
 		if err := runCloseStage(ctx, httpTimeout, resourceSteps, a.logger); err != nil {
 			closeErrs = append(closeErrs, fmt.Errorf("close runtime resources: %w", err))
@@ -162,23 +166,6 @@ func (a *App) Close(ctx context.Context) error {
 	}
 
 	return nil
-}
-
-func (a *App) shutdownTimeouts() (time.Duration, time.Duration) {
-	httpTimeout := 10 * time.Second
-	workerTimeout := 30 * time.Second
-
-	if a != nil && a.cfg != nil {
-		if a.cfg.HTTPShutdownTimeout > 0 {
-			httpTimeout = a.cfg.HTTPShutdownTimeout
-		}
-
-		if a.cfg.WorkerShutdownTimeout > 0 {
-			workerTimeout = a.cfg.WorkerShutdownTimeout
-		}
-	}
-
-	return httpTimeout, workerTimeout
 }
 
 func runCloseStage(parent context.Context, timeout time.Duration, steps []lifecycle.CloseStep, logger *slog.Logger) error {
@@ -209,11 +196,6 @@ func (a *App) runtimeTailCloseStep() lifecycle.CloseStep {
 	return lifecycle.CloseStep{
 		Name: "runtime tail",
 		Close: func(ctx context.Context) error {
-			// 관측 goroutine이 끝나기 전에는 공유 Valkey와 logger를 닫지 않는다.
-			if err := a.stopValkeySampler(ctx); err != nil {
-				return err
-			}
-
 			return lifecycle.RunCloseSteps(ctx, a.logger, []lifecycle.CloseStep{
 				{Name: "log closer", Close: func(context.Context) error {
 					if a.logCloser == nil {
@@ -231,24 +213,6 @@ func (a *App) runtimeTailCloseStep() lifecycle.CloseStep {
 				}},
 			})
 		},
-	}
-}
-
-func (a *App) stopGhostPruneLoop(ctx context.Context) {
-	if a.stopGhostPrune != nil {
-		a.stopGhostPrune()
-	}
-
-	if a.ghostPruneDone == nil {
-		return
-	}
-
-	select {
-	case <-a.ghostPruneDone:
-	case <-ctx.Done():
-		if a.logger != nil {
-			a.logger.Warn("ghost_prune_stop_timeout", slog.Any("error", ctx.Err()))
-		}
 	}
 }
 

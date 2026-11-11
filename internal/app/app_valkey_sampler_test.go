@@ -11,6 +11,7 @@ import (
 
 	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
@@ -60,13 +61,13 @@ func TestValkeySamplerImmediateBoundedQueryAndScrapeIsolation(t *testing.T) {
 	t.Cleanup(env.cleanup)
 
 	client := &valkeySamplerTestClient{Client: env.client, calls: make(chan valkeySampleCall, 1)}
-	app := &App{valkeyClient: client, metrics: observability.NewMetrics()}
+	app := &App{cfg: &config.Config{}, valkeyClient: client, metrics: observability.NewMetrics()}
 	app.startValkeySampler(t.Context())
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), time.Second)
 		defer cancel()
 
-		if err := app.stopValkeySampler(ctx); err != nil {
+		if err := app.valkeySampler.stop(ctx); err != nil {
 			t.Error(err)
 		}
 	})
@@ -95,7 +96,7 @@ func TestValkeySamplerImmediateBoundedQueryAndScrapeIsolation(t *testing.T) {
 	default:
 	}
 
-	if err := app.stopValkeySampler(t.Context()); err != nil {
+	if err := app.valkeySampler.stop(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -106,7 +107,7 @@ func TestValkeySamplerImmediateBoundedQueryAndScrapeIsolation(t *testing.T) {
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if err := app.stopValkeySampler(canceled); err != nil {
+	if err := app.valkeySampler.stop(canceled); err != nil {
 		t.Fatalf("joined sampler rejected canceled close context: %v", err)
 	}
 }
@@ -122,7 +123,7 @@ func TestCloseRetainsValkeyUntilSamplerJoins(t *testing.T) {
 		calls:   make(chan valkeySampleCall, 1),
 		release: make(chan struct{}),
 	}
-	app := &App{valkeyClient: client, metrics: observability.NewMetrics()}
+	app := &App{cfg: &config.Config{}, valkeyClient: client, metrics: observability.NewMetrics()}
 	app.startValkeySampler(t.Context())
 	t.Cleanup(func() {
 		select {
@@ -135,7 +136,7 @@ func TestCloseRetainsValkeyUntilSamplerJoins(t *testing.T) {
 
 		defer cancel()
 
-		if err := app.stopValkeySampler(ctx); err != nil {
+		if err := app.valkeySampler.stop(ctx); err != nil {
 			t.Error(err)
 		}
 	})

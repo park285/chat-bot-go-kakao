@@ -127,7 +127,6 @@ type AIUsageConfig struct {
 	QuestionStatusLookupTimeout time.Duration
 	AIUsageWriteTimeout         time.Duration
 	AIUsagePruneTimeout         time.Duration
-	aiUsageConfigLoaded         bool
 }
 
 type DatabaseConfig struct {
@@ -227,7 +226,6 @@ type H3Config struct {
 	H3Addr     string
 	H3CertFile string
 	H3KeyFile  string
-	H3QlogDir  string
 }
 
 type ObservabilityConfig struct {

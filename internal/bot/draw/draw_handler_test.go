@@ -39,7 +39,6 @@ type drawHandlerHarness struct {
 	downloadFailures  []string
 	heldLocks         map[string]bool
 	blockedScopes     map[types.LockScope]bool
-	bannedUsers       map[string]bool
 	quotaExemptRooms  map[string]bool
 	quotaExemptUsers  map[string]bool
 	ignored           int
@@ -72,7 +71,6 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 		metrics:       &drawTestMetrics{},
 		heldLocks:     map[string]bool{},
 		blockedScopes: map[types.LockScope]bool{},
-		bannedUsers:   map[string]bool{},
 		drawStates:    fixedDrawStateRepository{},
 		downloadImage: func(context.Context, string) (*types.ImageDownloadResult, error) {
 			return &types.ImageDownloadResult{Data: []byte("downloaded-image"), MIMEType: "image/jpeg"}, nil
@@ -226,16 +224,6 @@ func drawHandlerLockKey(meta *types.MessageContext, scope types.LockScope) strin
 	return fmt.Sprintf("%s:%s:%s:%s", scope, roomID, threadID, meta.UserID)
 }
 
-func (h *drawHandlerHarness) rejectIfBanned(meta *types.MessageContext) bool {
-	if meta != nil && h.bannedUsers[meta.UserID] {
-		h.observeIgnoredCommand()
-
-		return true
-	}
-
-	return false
-}
-
 func (h *drawHandlerHarness) resolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	if h.resolveActiveSession != nil {
 		return h.resolveActiveSession(ctx, meta)
@@ -334,17 +322,6 @@ func TestHandleDrawImageTip(t *testing.T) {
 	h.ctrl.HandleDrawImageTipCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: testUserID}, parse.ParsedCommand{Kind: parse.CommandDrawImageTip})
 
 	assert.Equal(t, []string{"draw_usage"}, h.replySnapshot())
-}
-
-func TestHandleDrawImageTip_BannedUser(t *testing.T) {
-	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
-		h.bannedUsers["banned"] = true
-	})
-
-	h.ctrl.HandleDrawImageTipCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "banned"}, parse.ParsedCommand{Kind: parse.CommandDrawImageTip})
-
-	assert.Empty(t, h.replySnapshot())
-	assert.Equal(t, 1, h.ignored)
 }
 
 func TestHandleDrawImage_Success_TextAndImage(t *testing.T) {

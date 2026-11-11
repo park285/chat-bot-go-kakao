@@ -56,13 +56,11 @@ func NewValkeySessionCatalog(client valkey.Client, sessionTTL time.Duration) *Va
 }
 
 // CreateSession은 이미 영속화된 metadata의 동일 ID를 인덱스와 active pointer에 공개한다.
-func (c *ValkeySessionCatalog) CreateSession(ctx context.Context, roomID, userID, threadID, sessionID string) (SessionRef, error) {
+func (c *ValkeySessionCatalog) CreateSession(ctx context.Context, roomID, userID, sessionID string) (SessionRef, error) {
 	ref := SessionRef{SessionID: sessionID, LastActivity: time.Now().UTC().Truncate(time.Second)}
 	if err := c.setActiveSessionAt(ctx, roomID, userID, sessionID, ref.LastActivity); err != nil {
 		return SessionRef{}, fmt.Errorf("create session publication: %w", err)
 	}
-
-	_ = threadID
 
 	return ref, nil
 }

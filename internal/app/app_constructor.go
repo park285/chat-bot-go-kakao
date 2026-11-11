@@ -4,18 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"log/slog"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/iris-client-go/v5/webhook"
-	"github.com/valkey-io/valkey-go"
+	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
@@ -25,15 +20,15 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("build runtime bootstrap: %w", err)
 	}
 
-	logger, logCloser, metrics := runtime.Logger, runtime.LogCloser, runtime.Metrics
-	valkeyClient, writerGuard := runtime.ValkeyClient, runtime.WriterGuard
+	logger, metrics, valkeyClient := runtime.Logger, runtime.Metrics, runtime.ValkeyClient
 
-	owned := &App{
-		cfg: cfg, logger: logger, logCloser: logCloser, metrics: metrics,
-		valkeyClient: valkeyClient, writerGuard: writerGuard,
+	app := &App{
+		cfg: cfg, logger: logger, logCloser: runtime.LogCloser, metrics: metrics,
+		valkeyClient: valkeyClient, writerGuard: runtime.WriterGuard,
+		readyCache: runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL),
 	}
 	fail := func(step string, err error) error {
-		return errors.Join(fmt.Errorf("%s: %w", step, err), owned.Close(context.WithoutCancel(ctx)))
+		return errors.Join(fmt.Errorf("%s: %w", step, err), app.Close(context.WithoutCancel(ctx)))
 	}
 
 	bundle, err := prepareBotInit(ctx, cfg, logger, valkeyClient)
@@ -41,19 +36,19 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fail("prepare bot init", err)
 	}
 
-	owned.sessionStore = bundle.sessionStore
-	owned.metadataPool = bundle.metadataPool
-	owned.quotaPool = bundle.quotaPool
+	app.sessionStore = bundle.sessionStore
+	app.metadataPool = bundle.metadataPool
+	app.quotaPool = bundle.quotaPool
 
 	botRuntime, err := buildBotRuntimeForApp(ctx, bundle.toBotBuildInput(cfg, logger, metrics, valkeyClient))
 
-	owned.botCloser = botRuntime.Service
+	app.botCloser = botRuntime.Service
 
 	if botRuntime.IrisClient != nil {
-		owned.irisClient = botRuntime.IrisClient
+		app.irisClient = botRuntime.IrisClient
 	}
 
-	owned.analytics = botRuntime.Analytics
+	app.analytics = botRuntime.Analytics
 
 	if err != nil {
 		return nil, fail("build bot service", err)
@@ -64,14 +59,14 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fail("build durable webhook inbox", err)
 	}
 
-	owned.webhookInbox = inboxRuntime
+	app.webhookInbox = inboxRuntime
 
 	wh, err := buildIrisDurableWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, inboxRuntime)
 	if err != nil {
 		return nil, fail("create iris webhook handler", err)
 	}
 
-	owned.webhook = wh
+	app.webhook = wh
 
 	bindWebhookSignatureDiagnostics(metrics, wh)
 
@@ -80,58 +75,29 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fail("build stack worker registry", err)
 	}
 
-	metrics.SetStackWorkerRegistry(workerRegistry)
+	bindAppMetrics(metrics, workerRegistry, inboxRuntime, bundle)
 
-	app := newApp(cfg, logger, logCloser, bundle.sessionStore, valkeyClient, writerGuard, wh, inboxRuntime, botRuntime, metrics, bundle.quotaPool, bundle.metadataPool)
-
+	app.startedAt = time.Now().UTC()
+	app.sessionTargets = botRuntime.Service.SessionTargets()
 	app.workerRegistry = workerRegistry
-	app.startWorkerProfileChecker(ctx, checker)
-	startAppBackgroundLoops(ctx, app, cfg, bundle, logger, metrics)
+	startAppBackgroundLoops(ctx, app, bundle, checker)
 
 	return app, nil
 }
 
-func startAppBackgroundLoops(ctx context.Context, app *App, cfg *config.Config, bundle botInitBundle, logger *slog.Logger, metrics *observability.Metrics) {
+func bindAppMetrics(metrics *observability.Metrics, registry *workercontract.Registry, inbox *webhookinbox.Runtime, bundle botInitBundle) {
+	metrics.SetStackWorkerRegistry(registry)
+	bindInboxDiagnostics(metrics, inbox.Diagnostics)
+	metrics.SetDatabasePools(bundle.metadataPool, bundle.quotaPool)
+}
+
+func startAppBackgroundLoops(ctx context.Context, app *App, bundle botInitBundle, checker *workercontract.ProfileFileChecker) {
+	cfg, logger, metrics := app.cfg, app.logger, app.metrics
+
+	app.workerProfileLoop = startBackgroundLoop(ctx, logger, "worker_profile_checker", checker.Run)
 	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, logger, metrics)
 	app.startReadyCacheWarmer(ctx)
 	app.startValkeySampler(ctx)
-}
-
-func newApp(
-	cfg *config.Config,
-	logger *slog.Logger,
-	logCloser io.Closer,
-	sessionStore *session.Store,
-	valkeyClient valkey.Client,
-	writerGuard *runtimekit.ValkeyWriterGuard,
-	wh *webhook.Handler,
-	webhookInbox *webhookinbox.Runtime,
-	botRuntime builtBotRuntime,
-	metrics *observability.Metrics,
-	quotaPool *pgxpool.Pool,
-	metadataPool *pgxpool.Pool,
-) *App {
-	app := &App{
-		cfg:            cfg,
-		logger:         logger,
-		logCloser:      logCloser,
-		webhook:        wh,
-		webhookInbox:   webhookInbox,
-		botCloser:      botRuntime.Service,
-		analytics:      botRuntime.Analytics,
-		metrics:        metrics,
-		startedAt:      time.Now().UTC(),
-		sessionStore:   sessionStore,
-		sessionTargets: botRuntime.Service.SessionTargets(),
-		readyCache:     runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL),
-		irisClient:     botRuntime.IrisClient,
-		valkeyClient:   valkeyClient,
-		writerGuard:    writerGuard,
-		quotaPool:      quotaPool,
-		metadataPool:   metadataPool,
-	}
-	bindInboxDiagnostics(metrics, webhookInbox.Diagnostics)
-	metrics.SetDatabasePools(metadataPool, quotaPool)
-
-	return app
+	app.startMentionInboxPruneLoop(ctx, bundle.metadataPool)
+	app.startAnalyticsPruneLoop(ctx)
 }

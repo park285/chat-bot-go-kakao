@@ -1,4 +1,4 @@
-package image
+package irisreply
 
 import (
 	"context"
@@ -11,7 +11,6 @@ import (
 	iris "github.com/park285/iris-client-go/v5/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/deliverylatency"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
@@ -105,7 +104,7 @@ func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, co
 		images[i] = command.ImageData
 	}
 
-	batchClientRequestID := draw.BatchClientRequestID(commands)
+	batchClientRequestID := BatchClientRequestID(commands)
 	// SendMultipleImages는 per-image content type override를 거부한다.
 	opts := NewReplySendOptions(
 		batchClientRequestID,

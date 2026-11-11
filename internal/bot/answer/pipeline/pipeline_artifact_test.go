@@ -10,7 +10,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/delivery"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
@@ -39,29 +38,4 @@ func TestRunPipeline_StagesGeneratedArtifact(t *testing.T) {
 	assert.Equal(t, "answer.txt", runtime.sentStaged[0].Artifact.FileName)
 	assert.Equal(t, "artifact body", string(runtime.sentStaged[0].Artifact.Content))
 	assert.True(t, runtime.responseMentionSent, "artifact transport needs a separate mention reply")
-}
-
-func TestRunPipeline_RefusesNonDurableArtifactDelivery(t *testing.T) {
-	t.Parallel()
-
-	runtime := &stubRuntime{
-		stagedReplyFound: true,
-		stagedReply: contracts.StagedReply{
-			ReplyText: "파일입니다.", StorageText: "파일입니다.",
-			Artifact: &artifact.Prepared{Format: artifact.FormatTXT, FileName: "answer.txt", ContentType: "text/plain", Content: []byte("artifact")},
-		},
-	}
-	ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Logger: testLogger()}}
-
-	ctrl.runPipeline(t.Context(), testMeta(), "파일", parse.CommandAsk, time.Second,
-		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
-			t.Fatal("generation must not run when a staged artifact exists")
-
-			return ai.CompletionResult{}, nil
-		})
-
-	require.Len(t, runtime.questionReplyErrors, 1)
-	require.ErrorIs(t, runtime.questionReplyErrors[0], delivery.ErrArtifactPersistenceRequired)
-	assert.Empty(t, runtime.answerSent)
-	assert.Empty(t, runtime.sentStaged)
 }

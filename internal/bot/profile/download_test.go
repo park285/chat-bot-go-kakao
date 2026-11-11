@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -22,7 +22,7 @@ func TestDownloadMediaWithClientRejectsNilResponse(t *testing.T) {
 
 	client := &http.Client{Transport: nilResponseRoundTripper{}}
 
-	_, err := image.DownloadMediaWithClient(t.Context(), "https://example.com/profile.jpg", client, MediaContentType)
+	_, err := media.DownloadMediaWithClient(t.Context(), "https://example.com/profile.jpg", client, MediaContentType)
 	if err == nil {
 		t.Fatal("DownloadMediaWithClient() error = nil, want missing response error")
 	}
@@ -39,7 +39,7 @@ func TestDownloadMediaWithClientAcceptsVideoMP4(t *testing.T) {
 
 	defer server.Close()
 
-	result, err := image.DownloadMediaWithClient(t.Context(), server.URL+"/profile.mp4", server.Client(), MediaContentType)
+	result, err := media.DownloadMediaWithClient(t.Context(), server.URL+"/profile.mp4", server.Client(), MediaContentType)
 	if err != nil {
 		t.Fatalf("DownloadMediaWithClient() error = %v", err)
 	}
@@ -67,7 +67,7 @@ func TestDownloadMediaWithClientSniffsOctetStreamMP4(t *testing.T) {
 
 	defer server.Close()
 
-	result, err := image.DownloadMediaWithClient(t.Context(), server.URL+"/profile.bin", server.Client(), MediaContentType)
+	result, err := media.DownloadMediaWithClient(t.Context(), server.URL+"/profile.bin", server.Client(), MediaContentType)
 	if err != nil {
 		t.Fatalf("DownloadMediaWithClient() error = %v", err)
 	}
@@ -92,8 +92,8 @@ func TestDownloadMediaWithClientRejectsUnknownOctetStream(t *testing.T) {
 
 	defer server.Close()
 
-	_, err := image.DownloadMediaWithClient(t.Context(), server.URL+"/profile.bin", server.Client(), MediaContentType)
-	if !errors.Is(err, image.ErrImageDownloadContentType) {
+	_, err := media.DownloadMediaWithClient(t.Context(), server.URL+"/profile.bin", server.Client(), MediaContentType)
+	if !errors.Is(err, media.ErrImageDownloadContentType) {
 		t.Fatalf("DownloadMediaWithClient() error = %v, want content type error", err)
 	}
 }
@@ -109,8 +109,8 @@ func TestDownloadMediaWithClientRejectsHTML(t *testing.T) {
 
 	defer server.Close()
 
-	_, err := image.DownloadMediaWithClient(t.Context(), server.URL+"/profile.html", server.Client(), MediaContentType)
-	if !errors.Is(err, image.ErrImageDownloadContentType) {
+	_, err := media.DownloadMediaWithClient(t.Context(), server.URL+"/profile.html", server.Client(), MediaContentType)
+	if !errors.Is(err, media.ErrImageDownloadContentType) {
 		t.Fatalf("DownloadMediaWithClient() error = %v, want content type error", err)
 	}
 }

@@ -12,10 +12,6 @@ import (
 )
 
 func (s *Service) handleAskUsageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if s.rejectIfBanned(meta) {
-		return
-	}
-
 	s.metrics.ObserveBotAskAccepted()
 
 	usePlaintext := parsed.Kind == parse.CommandAskUsageText || reflectutil.IsNil(s.imageReplier)

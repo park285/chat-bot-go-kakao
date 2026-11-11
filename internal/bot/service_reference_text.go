@@ -35,7 +35,7 @@ func (s *Service) handleUnavailableThreadReference(
 		return false
 	}
 
-	if s.rejectIfBanned(meta) || strings.TrimSpace(meta.UserID) == "" || s.escalationCtl.rejectIfMuted(ctx, meta) {
+	if strings.TrimSpace(meta.UserID) == "" || s.escalationCtl.rejectIfMuted(ctx, meta) {
 		return true
 	}
 

@@ -90,7 +90,6 @@ type StagedReply struct {
 	Blocked   bool
 	Finalized bool
 	Canceled  bool
-	Persisted bool
 }
 
 //nolint:interfacebloat // 답변 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
@@ -109,7 +108,6 @@ type Runtime interface {
 	ReportQuestionUsageFailure(ctx context.Context)
 	ReportQuestionDeliveryConflict(ctx context.Context, meta *bottypes.MessageContext)
 	PrepareMentionedAnswer(ctx context.Context, meta *bottypes.MessageContext, answer string) string
-	SendAnswer(ctx context.Context, meta *bottypes.MessageContext, answer string, mention bool) bool
 	SendResponseMention(ctx context.Context, meta *bottypes.MessageContext, failureLog string)
 	LogAnswerPipelineStage(ctx context.Context, meta *bottypes.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr)
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)

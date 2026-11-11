@@ -27,18 +27,6 @@ func (p runtimekitErrorPinger) Ping(context.Context) error {
 func TestReadyStatusCacheStoresCopiesAndExpires(t *testing.T) {
 	t.Parallel()
 
-	if cache := NewReadyStatusCache(0); cache != nil {
-		t.Fatalf("NewReadyStatusCache(0) = %#v, want nil", cache)
-	}
-
-	var nilCache *ReadyStatusCache
-
-	if _, _, ok := nilCache.Load(time.Now()); ok {
-		t.Fatal("nil cache Load() ok = true, want false")
-	}
-
-	nilCache.Store(time.Now(), admin.DependencyStatus{Valkey: true}, []string{"ignored"})
-
 	now := time.Date(2026, time.May, 24, 12, 0, 0, 0, time.UTC)
 	cache := NewReadyStatusCache(time.Minute)
 	problems := []string{testComponentValkey}
@@ -139,17 +127,6 @@ func TestCachedDependencyStatusUsesFreshLoadOncePerTTL(t *testing.T) {
 	if !reflect.DeepEqual(first, second) {
 		t.Fatalf("cached result = %#v, want %#v", second, first)
 	}
-
-	noCacheLoads := 0
-
-	_ = CachedDependencyStatus(t.Context(), nil, func(context.Context) DependencyStatusSnapshot {
-		noCacheLoads++
-		return DependencyStatusSnapshot{}
-	})
-
-	if noCacheLoads != 1 {
-		t.Fatalf("nil cache load calls = %d, want 1", noCacheLoads)
-	}
 }
 
 func TestRegisterHealthRoutes(t *testing.T) {
@@ -168,11 +145,7 @@ func TestRegisterHealthRoutes(t *testing.T) {
 
 			return admin.DependencyStatus{Valkey: true}, nil
 		},
-		ReadyTimeout:           time.Second,
-		ReadyIncludeDependency: true,
-		DependencyPayload: func(deps admin.DependencyStatus) any {
-			return map[string]bool{testComponentValkey: deps.Valkey}
-		},
+		ReadyTimeout: time.Second,
 	})
 
 	healthRecorder := httptest.NewRecorder()
@@ -203,9 +176,8 @@ func TestRegisterHealthRoutes(t *testing.T) {
 		t.Fatalf("/ready status field = %#v, want ready", readyPayload["status"])
 	}
 
-	deps, ok := readyPayload["dependencies"].(map[string]any)
-	if !ok || deps[testComponentValkey] != true {
-		t.Fatalf("/ready dependencies = %#v, want valkey true", readyPayload["dependencies"])
+	if _, ok := readyPayload["dependencies"]; ok {
+		t.Fatalf("/ready exposed dependencies = %#v, want status only", readyPayload["dependencies"])
 	}
 
 	degraded = true

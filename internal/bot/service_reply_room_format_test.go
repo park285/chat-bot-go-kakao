@@ -61,14 +61,17 @@ func TestNewAnswerWireFormatFollowsRoomType(t *testing.T) {
 
 			sender := irisreply.NewSender(testutil.NewIrisClient(t, server, ""))
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
-				MarkdownReplier: sender,
+				MarkdownReplier: sender, UsageRepository: &snapshotOutbox{},
 			})
 			meta := &types.MessageContext{
 				CanonicalMessageID: "message:room-format", UserID: "12345", RoomID: "100",
 				RoomType: test.roomType, RoomLinkID: test.roomLinkID,
 			}
 
-			_, sent := sendAnswerConfirmedWithMention(t.Context(), svc, meta, answer, false)
+			staged, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, contracts.StagedReply{ReplyText: answer, StorageText: answer})
+			require.NoError(t, err)
+
+			_, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, false)
 			require.True(t, sent)
 			require.Equal(t, test.wantType, got.Type)
 			require.Equal(t, test.wantData, got.Data)

@@ -5,13 +5,13 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 func TestOutputsRejectsNULBeforeOutbox(t *testing.T) {
 	t.Parallel()
 
-	protection, err := bottypes.NewGenerationProtectionFromInstructions("Explain mathematical expressions accurately and keep the user's original code examples unchanged.")
+	protection, err := prompt.NewGenerationProtectionFromInstructions("Explain mathematical expressions accurately and keep the user's original code examples unchanged.")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -254,7 +254,7 @@ func newTestStore(t *testing.T) *Store {
 
 	store.memoryV2.guard = allowMemoryV2Guard{}
 	store.memoryV2.compactTimeout = 5 * time.Second
-	store.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(nil, 32000)
+	store.memoryV2.contextWindows = ai.NewContextWindowResolver(nil, 32000)
 
 	return store
 }

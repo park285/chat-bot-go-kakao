@@ -90,7 +90,6 @@ type StagedReply struct {
 	Blocked            bool
 	Finalized          bool
 	Canceled           bool
-	Persisted          bool
 }
 
 type database interface {
@@ -191,7 +190,6 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (_ Stag
 	if err = tx.Commit(ctx); err != nil {
 		return StagedReply{}, fmt.Errorf("commit question reply stage: %w", err)
 	}
-	result.Persisted = true
 
 	return result, nil
 }
@@ -212,7 +210,6 @@ func (r *Repository) LoadReply(ctx context.Context, canonicalMessageID string) (
 	if err != nil {
 		return StagedReply{}, false, fmt.Errorf("load question reply: %w", err)
 	}
-	staged.Persisted = true
 
 	return staged, true, nil
 }

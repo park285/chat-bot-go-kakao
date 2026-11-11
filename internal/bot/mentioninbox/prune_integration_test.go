@@ -1,6 +1,8 @@
 package mentioninbox_test
 
 import (
+	"context"
+	"log/slog"
 	"strconv"
 	"testing"
 	"time"
@@ -26,6 +28,56 @@ func TestPostgresRepositoryPruneExpiresAndDeletesBoundedTerminalData(t *testing.
 	assertPruneResult(t, result)
 	assertPrunedFixture(t, pool)
 }
+
+func TestPruneLoopPrunesOnceAtStart(t *testing.T) {
+	pool := newMentionInboxTestPool(t)
+	seedPruneFixture(t, pool, time.Now().UTC().Add(-2*time.Hour))
+
+	finished := make(chan struct{}, 1)
+	ctx, cancel := context.WithCancel(t.Context())
+	loopDone := make(chan struct{})
+
+	go func() {
+		defer close(loopDone)
+
+		mentioninbox.PruneLoop{
+			Repository: mentioninbox.NewPostgresRepository(pool, nil),
+			Retention:  time.Hour,
+			Interval:   24 * time.Hour,
+			BatchSize:  10,
+			Logger:     slog.New(pruneFinishedHandler{finished: finished}),
+		}.Run(ctx)
+	}()
+
+	select {
+	case <-finished:
+	case <-time.After(10 * time.Second):
+		t.Fatal("PruneLoop did not prune before its first interval tick")
+	}
+
+	cancel()
+	<-loopDone
+
+	assertPrunedFixture(t, pool)
+}
+
+type pruneFinishedHandler struct {
+	finished chan<- struct{}
+}
+
+func (pruneFinishedHandler) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h pruneFinishedHandler) Handle(_ context.Context, record slog.Record) error {
+	if record.Message == "mention_inbox_prune_finished" {
+		h.finished <- struct{}{}
+	}
+
+	return nil
+}
+
+func (h pruneFinishedHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+
+func (h pruneFinishedHandler) WithGroup(string) slog.Handler { return h }
 
 func seedPruneFixture(t *testing.T, pool *pgxpool.Pool, old time.Time) {
 	t.Helper()

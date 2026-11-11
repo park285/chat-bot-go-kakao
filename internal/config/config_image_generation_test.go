@@ -15,9 +15,9 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 	t.Setenv("IMAGE_GENERATION_GROUNDING_TIMEOUT", "")
 	t.Setenv("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", "")
 
-	cfg, err := Load()
+	cfg, err := LoadBot()
 	if err != nil {
-		t.Fatalf("Load() error = %v", err)
+		t.Fatalf("LoadBot() error = %v", err)
 	}
 
 	if cfg.ImageGenerationModel != "gpt-5.6-terra" {
@@ -55,9 +55,9 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 	t.Setenv("IMAGE_GENERATION_GROUNDING_TIMEOUT", "7m")
 	t.Setenv("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", "4m")
 
-	cfg, err := Load()
+	cfg, err := LoadBot()
 	if err != nil {
-		t.Fatalf("Load() error = %v", err)
+		t.Fatalf("LoadBot() error = %v", err)
 	}
 
 	if cfg.ImageGenerationModel != "gpt-image-orchestrator" {

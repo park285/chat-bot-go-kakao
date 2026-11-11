@@ -5,10 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
-
-	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
-	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -26,97 +22,41 @@ var (
 	errDrawImageDownloadNoResult = errors.New("draw image download returned no result")
 )
 
-func (s Controller) HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, promptText string, observeAccepted bool) {
-	s.handleIncomingDrawImageEditWithLoader(ctx, meta, promptText, observeAccepted, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
-		result, err := s.Deps.Runtime.DownloadDrawImage(loadCtx, imageURL)
-		if err != nil {
-			return types.ImageDownloadResult{}, fmt.Errorf("download draw edit image: %w", err)
-		}
-
-		if result == nil {
-			return types.ImageDownloadResult{}, errDrawImageDownloadNoResult
-		}
-
-		return types.ImageDownloadResult{Data: result.Data, MIMEType: result.MIMEType}, nil
-	}, imageURL, true)
+func (s Controller) HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, promptText string) {
+	s.handleUploadedDrawEdit(ctx, meta, promptText, func(loadCtx context.Context) (types.ImageDownloadResult, bool) {
+		return s.downloadDrawEditBaseImage(loadCtx, meta, imageURL)
+	})
 }
 
-func (s Controller) handleIncomingDrawImageEditWithLoader(
+func (s Controller) HandleIncomingDrawImageEditBlob(ctx context.Context, meta *types.MessageContext, promptText string, loader DrawImageLoader) {
+	s.handleUploadedDrawEdit(ctx, meta, promptText, func(loadCtx context.Context) (types.ImageDownloadResult, bool) {
+		return s.loadDrawEditBaseImage(loadCtx, meta, loader, "", false)
+	})
+}
+
+func (s Controller) handleUploadedDrawEdit(
 	ctx context.Context,
 	meta *types.MessageContext,
 	promptText string,
-	observeAccepted bool,
-	loader DrawImageLoader,
-	failureURL string,
-	validationAsGenerationFailure bool,
+	loadImage func(context.Context) (types.ImageDownloadResult, bool),
 ) {
-	if s.Deps.Runtime.RejectIfBanned(meta) {
+	if s.rejectMissingDrawUser(meta) {
 		return
 	}
 
-	userID := strings.TrimSpace(meta.UserID)
-	if userID == "" {
-		s.Deps.Runtime.ObserveIgnoredCommand()
+	s.admitDraw(ctx, meta, promptText, func(ctx context.Context) (drawGenerationRequest, bool) {
+		snapshot, ok := s.buildDrawEditPromptSnapshot(ctx, meta, promptText)
+		if !ok {
+			return drawGenerationRequest{}, false
+		}
 
-		return
-	}
+		baseImage, ok := loadImage(ctx)
+		if !ok {
+			return drawGenerationRequest{}, false
+		}
 
-	if reflectutil.IsNil(s.Deps.ImageCreator) || reflectutil.IsNil(s.Deps.ImageReplier) {
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.unavailable"), types.ReplyPolicy{
-			FailureLog: "send_draw_unavailable_message_failed",
-		})
-
-		return
-	}
-
-	if err := checkDrawGuard(s.Deps.Guard, promptText, promptguard.SourceImagePrompt, promptguard.EnforcementInteractive); err != nil {
-		s.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
-
-		return
-	}
-
-	if !s.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
-		return
-	}
-
-	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, 0)
-	if !locked {
-		return
-	}
-
-	defer func() { releaseDrawLock(release) }()
-
-	snapshot, ok := s.buildDrawEditPromptSnapshot(ctx, meta, promptText)
-	if !ok {
-		return
-	}
-
-	baseImage, ok := s.loadDrawEditBaseImage(ctx, meta, loader, failureURL, validationAsGenerationFailure)
-	if !ok {
-		return
-	}
-
-	request := s.buildUploadedDrawEditRequest(snapshot.prompt, snapshot.systemInstruction, baseImage)
-
-	jobRelease := release
-
-	release = nil
-
-	if !s.enqueueDrawEdit(ctx, meta, promptText, request, jobRelease, observeAccepted) {
-		s.Deps.Runtime.NotifyDrawQueueFull(ctx, meta, "send_draw_queue_full_message_failed")
-
-		return
-	}
-}
-
-func (s Controller) HandleIncomingDrawImageEditBlob(
-	ctx context.Context,
-	meta *types.MessageContext,
-	promptText string,
-	observeAccepted bool,
-	loader DrawImageLoader,
-) {
-	s.handleIncomingDrawImageEditWithLoader(ctx, meta, promptText, observeAccepted, loader, "", false)
+		return s.buildUploadedDrawEditRequest(snapshot.prompt, snapshot.systemInstruction, baseImage), true
+	})
 }
 
 func (s Controller) buildDrawEditPromptSnapshot(ctx context.Context, meta *types.MessageContext, promptText string) (drawEditPromptSnapshot, bool) {
@@ -216,10 +156,7 @@ func (s Controller) reserveDrawQuota(ctx context.Context, meta *types.MessageCon
 	err := quota.ErrUnavailable
 
 	if s.Deps.Operations != nil {
-		// 영속 claim lease는 worker 예산을 유지하고 release 소유 draw 잠금과 분리한다.
-		lease := s.Deps.MaxQueueAge + s.Deps.JobTimeout + max(s.Deps.CleanupTimeout, 0) + lockSlack
-
-		reservation, err = s.Deps.Operations.ReserveDraw(ctx, meta, exempt, lease)
+		reservation, err = s.Deps.Operations.ReserveDraw(ctx, meta, exempt, s.Deps.QuotaLease)
 	}
 
 	if err == nil {

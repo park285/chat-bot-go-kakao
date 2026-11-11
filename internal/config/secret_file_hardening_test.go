@@ -1,7 +1,6 @@
 package config
 
 import (
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -314,16 +313,16 @@ func TestLoadConfigFromEnvFailsClosedOnInsecureSecretFile(t *testing.T) {
 	t.Setenv("ADMIN_TOKEN", "")
 	t.Setenv("ADMIN_TOKEN_FILE", path)
 
-	cfg, err := loadConfigFromEnvWithOptions(t.Context(), "database", slog.LevelInfo, loadRuntimeOptions{})
+	cfg, err := loadWithContext(t.Context(), "database")
 	if err == nil {
-		t.Fatal("loadConfigFromEnvWithOptions() succeeded with insecure ADMIN_TOKEN_FILE, want fail-closed startup error")
+		t.Fatal("loadWithContext() succeeded with insecure ADMIN_TOKEN_FILE, want fail-closed startup error")
 	}
 
 	if cfg != nil {
-		t.Fatalf("loadConfigFromEnvWithOptions() config = %#v, want nil on rejection", cfg)
+		t.Fatalf("loadWithContext() config = %#v, want nil on rejection", cfg)
 	}
 
 	if !strings.Contains(err.Error(), "ADMIN_TOKEN") {
-		t.Fatalf("loadConfigFromEnvWithOptions() error = %v, want error naming ADMIN_TOKEN", err)
+		t.Fatalf("loadWithContext() error = %v, want error naming ADMIN_TOKEN", err)
 	}
 }

@@ -7,15 +7,12 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
-
-const SessionLockTimeout = 30 * time.Second
 
 func (s Controller) HandleSessionLoadCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
@@ -32,7 +29,7 @@ func (s Controller) HandleSessionLoadCommand(ctx context.Context, meta *types.Me
 	}
 
 	// 1. 세션 변경 락 (room:user 단위)
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession, SessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession)
 	if !ok {
 		return
 	}
@@ -54,7 +51,7 @@ func (s Controller) HandleSessionLoadCommand(ctx context.Context, meta *types.Me
 
 	meta.ActiveSessionID = md.SessionID
 
-	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeAsk, SessionLockTimeout)
+	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeAsk)
 	if !askOK {
 		meta.ActiveSessionID = previousActiveSessionID
 
@@ -142,7 +139,7 @@ func (s Controller) HandleSessionPinCommand(ctx context.Context, meta *types.Mes
 		return
 	}
 
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession, SessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession)
 	if !ok {
 		return
 	}
@@ -243,7 +240,7 @@ func (s Controller) HandleSessionUnpinCommand(ctx context.Context, meta *types.M
 		return
 	}
 
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession, SessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession)
 	if !ok {
 		return
 	}
@@ -294,7 +291,7 @@ func (s Controller) HandleSessionNewCommand(ctx context.Context, meta *types.Mes
 	}
 
 	// 세션 변경 락 획득
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession, SessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession)
 	if !ok {
 		return
 	}
@@ -357,7 +354,7 @@ func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *ty
 		return 0, fmt.Errorf("store new session metadata: %w", upsertErr)
 	}
 
-	ref, createErr := s.Deps.Catalog.CreateSession(ctx, meta.RoomID, meta.UserID, threadID, sessionID)
+	ref, createErr := s.Deps.Catalog.CreateSession(ctx, meta.RoomID, meta.UserID, sessionID)
 	if createErr != nil {
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Warn("session_new_publish_failed", slog.Any("error", createErr), slog.String("session_id", sessionID))

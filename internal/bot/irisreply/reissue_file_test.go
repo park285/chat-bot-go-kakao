@@ -32,7 +32,7 @@ func newReissueFileServer(
 			replyType:       metadata.Type,
 			payload:         payload,
 		})
-		writeReissueResponse(t, w, respond(metadata.ClientRequestID))
+		writeReissueResponse(t, w, respond(metadata.ClientRequestID), testReplyTypeText)
 	})))
 
 	return server, recorder

@@ -51,11 +51,11 @@ func TestLoadRejectsUnparsableTypedEnvValues(t *testing.T) {
 				setLoadTestEnv(t)
 				t.Setenv(key, group.value)
 
-				_, err := Load()
-				assertErrorContainsAll(t, err, "load default bot config", "load "+key+":")
+				_, err := LoadBot()
+				assertErrorContainsAll(t, err, "load bot config", "load "+key+":")
 
 				if strings.Contains(err.Error(), group.value) {
-					t.Fatalf("Load() error = %v, must not echo the raw env value", err)
+					t.Fatalf("LoadBot() error = %v, must not echo the raw env value", err)
 				}
 			})
 		}
@@ -118,7 +118,7 @@ func TestLoadRejectsOutOfRangeOpenAIBreakerCounts(t *testing.T) {
 				t.Setenv("AI_BREAKER_ENABLED", "false")
 				t.Setenv(key, value)
 
-				_, err := Load()
+				_, err := LoadBot()
 				assertErrorContainsAll(t, err, "load "+key+":")
 			})
 		}
@@ -129,9 +129,9 @@ func TestLoadRejectsOutOfRangeOpenAIBreakerCounts(t *testing.T) {
 		t.Setenv("AI_BREAKER_FAILURE_COUNT", "4294967295")
 		t.Setenv("AI_BREAKER_HALF_OPEN_MAX_REQUESTS", "4294967295")
 
-		cfg, err := Load()
+		cfg, err := LoadBot()
 		if err != nil {
-			t.Fatalf("Load() error = %v", err)
+			t.Fatalf("LoadBot() error = %v", err)
 		}
 
 		if cfg.AIBreakerFailureCount != math.MaxUint32 || cfg.AIBreakerHalfOpenMax != math.MaxUint32 {

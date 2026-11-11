@@ -2,6 +2,7 @@ package question
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -19,6 +20,8 @@ import (
 
 // StatusUnavailable은 조회하지 못한 상태를 성공 값과 구분하는 표시다.
 const StatusUnavailable = "확인 불가"
+
+var ErrReplyIdentityRequired = errors.New("question reply requires canonical message, user and room identity")
 
 func (d *State) ReportProcessingFailure(ctx context.Context) {
 	if d.ReportFailure != nil {
@@ -49,7 +52,7 @@ func (d *State) LoadPreparationNotice(
 	logger *slog.Logger,
 	meta *types.MessageContext,
 ) (usage.StagedReply, bool, error) {
-	if d.Usage == nil || meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
+	if meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
 		return usage.StagedReply{}, false, nil
 	}
 
@@ -72,7 +75,7 @@ func (d *State) LoadPreparationNotice(
 }
 
 func (d *State) LoadReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) (usage.StagedReply, bool, error) {
-	if d.Usage == nil || meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
+	if meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
 		return usage.StagedReply{}, false, nil
 	}
 
@@ -104,12 +107,8 @@ func (d *State) LoadReply(ctx context.Context, logger *slog.Logger, meta *types.
 
 // DB 호출 시작 flag는 성공 receipt가 아니다.
 func (d *State) StageReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext, staged usage.StagedReply) (usage.StagedReply, error) {
-	if meta == nil {
-		return staged, nil
-	}
-
-	if strings.TrimSpace(meta.CanonicalMessageID) == "" || strings.TrimSpace(meta.UserID) == "" || strings.TrimSpace(meta.RoomID) == "" {
-		return staged, nil
+	if meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" || strings.TrimSpace(meta.UserID) == "" || strings.TrimSpace(meta.RoomID) == "" {
+		return usage.StagedReply{}, ErrReplyIdentityRequired
 	}
 
 	staged.CanonicalMessageID = meta.CanonicalMessageID
@@ -130,11 +129,6 @@ func (d *State) StageReply(ctx context.Context, logger *slog.Logger, meta *types
 	if staged.Kind != usage.StagedReplyNotice {
 		staged.ActiveSessionID = meta.ActiveSessionID
 		staged.SessionThreadID = meta.SessionThreadKey()
-	}
-
-	// Usage 저장소가 구성되지 않은 런타임은 outbox 없이 미저장 답변을 그대로 전달한다.
-	if d.Usage == nil {
-		return staged, nil
 	}
 
 	writeCtx, cancel := d.usageWriteContext(ctx)
@@ -161,7 +155,7 @@ func (d *State) StageReply(ctx context.Context, logger *slog.Logger, meta *types
 
 // MarkReplyDelivered는 확인된 전송의 outbox 전달 상태와 예약 usage를 함께 확정한다. 저장소 실패는 false다.
 func (d *State) MarkReplyDelivered(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) bool {
-	if d.Usage == nil || meta == nil {
+	if meta == nil {
 		return true
 	}
 
@@ -178,9 +172,8 @@ func (d *State) MarkReplyDelivered(ctx context.Context, logger *slog.Logger, met
 	return true
 }
 
-// Usage 저장소가 없으면 정리할 행이 없으므로 성공한 no-op이다.
 func (d *State) ClearReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) bool {
-	if d.Usage == nil || meta == nil {
+	if meta == nil {
 		return true
 	}
 

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
@@ -76,16 +76,9 @@ func (g *StructuredPatchGenerator) GeneratePatch(ctx context.Context, input Patc
 		return memtypes.Patch{}, fmt.Errorf("render patch user prompt: %w", err)
 	}
 
-	protection, err := bottypes.NewGenerationProtectionFromInstructions(systemPrompt, developerPrompt)
+	protection, err := prompt.NewGenerationProtectionFromInstructions(systemPrompt, developerPrompt)
 	if err != nil {
 		return memtypes.Patch{}, fmt.Errorf("create patch generation protection: %w", err)
-	}
-
-	effort := "none"
-
-	if g.model == "gpt-6.1-sol" || IsClaudeFamily(g.model) {
-		// Sol 6.1과 Claude effort는 none을 지원하지 않아 최소 지원 추론 레벨을 사용합니다.
-		effort = "low"
 	}
 
 	req := &ai.CompletionRequest{
@@ -96,7 +89,7 @@ func (g *StructuredPatchGenerator) GeneratePatch(ctx context.Context, input Patc
 			{Role: OwnerUser, Content: userPrompt},
 		},
 		ResponseFormat:  &ai.ResponseFormat{Name: "session_memory_patch", Schema: g.schema, Strict: true},
-		ReasoningEffort: effort,
+		ReasoningEffort: ai.ReasoningEffortLowest,
 	}
 
 	cctx, cancel := context.WithTimeout(ctx, g.timeout)

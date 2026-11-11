@@ -18,8 +18,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	answerpresentation "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/presentation"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -88,6 +88,9 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 func newTestService(t *testing.T, sessions sessionStore, preferences userPreferencesStore, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
 	t.Helper()
 	applyTestWorkerOptions(&opts)
+
+	defaultUsage := opts.UsageRepository == nil
+
 	applyTestStateStores(t, &opts)
 
 	// 질문 답변은 structured output 한 경로만 쓰므로 Service는 schema와 renderer를 항상 요구한다.
@@ -108,10 +111,18 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 		t.Fatalf("NewService() error = %v", err)
 	}
 
+	// 기본 noop 저장소에는 정리할 행이 없다. 정리 goroutine을 멈춰 두어야 테스트가 questionStatus를
+	// 바꿔 끼울 때 그 goroutine의 읽기와 경합하지 않는다.
+	if defaultUsage {
+		if err := svc.questionPruner.Stop(t.Context()); err != nil {
+			t.Fatalf("stop default question pruner: %v", err)
+		}
+	}
+
 	// 테스트에서는 URL 신뢰 경계 검증을 우회하여 HTTP 테스트 서버에 접근한다.
 	// URL 검증 자체는 attachment_test.go에서 별도로 보호한다.
 	svc.downloadImageFn = func(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
-		return image.DownloadMediaWithClient(ctx, imageURL, nil, image.ImageContentType)
+		return media.DownloadMediaWithClient(ctx, imageURL, nil, media.ImageContentType)
 	}
 	svc.commandPool = finalizeAwaitingCommandPool{managedTaskQueue: svc.commandPool}
 

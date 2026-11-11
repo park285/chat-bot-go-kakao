@@ -91,10 +91,8 @@ func newSummaryProgressController(t *testing.T, analytics *orderingSummaryAnalyt
 	return Controller{Deps: Deps{
 		Analytics:   analytics,
 		SummaryPool: synchronousSummaryPool{},
+		Cursors:     newFakeCursorStore(),
 		Messages:    testSummaryMessages(t),
-		RejectIfBanned: func(*types.MessageContext) bool {
-			return false
-		},
 		SendReplyWithPolicy: func(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
 			if message == "summary_progress" {
 				analytics.record("progress")

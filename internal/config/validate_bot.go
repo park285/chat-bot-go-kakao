@@ -199,20 +199,8 @@ func (c *Config) validateBotMessagesAndSession() []string {
 func (c *Config) validateBotWebhookAndStorage() []string {
 	var problems []string
 
-	problems = appendMinInt(problems, c.InboxWorkers, 1, "receive.workers must be >= 1")
-	problems = appendMinInt(problems, c.InboxQueueSize, 1, "receive.queue_size must be >= 1")
 	problems = appendMinInt(problems, c.DrawWorkers, 1, "draw configured_workers must be >= 1")
 	problems = appendMinInt(problems, c.DrawQueueSize, 1, "draw queue capacity must be >= 1")
-
-	problems = appendPositiveDuration(problems, int64(c.WebhookEnqueueTimeout), "receive.enqueue_timeout_ms must be > 0")
-	problems = appendPositiveDuration(problems, int64(c.InboxJobTimeout), "receive.handler_timeout_ms must be > 0")
-
-	problems = appendPositiveDuration(problems, int64(c.WebhookDedupTimeout), "receive.dedup_timeout_ms must be > 0")
-	if c.WebhookMaxBodyBytes < 1 {
-		problems = append(problems, "receive.max_body_bytes must be >= 1")
-	}
-
-	problems = appendRequiredString(problems, c.DatabaseURL, "DATABASE_URL is required")
 
 	return problems
 }

@@ -9,6 +9,7 @@ import (
 
 	iris "github.com/park285/iris-client-go/v5/iris"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
@@ -85,14 +86,14 @@ func (c Controller) logChatStatsTruncationCheckFailure(roomID, targetUserID int6
 	)
 }
 
-func (c Controller) loadChatStatsNicknameHistory(ctx context.Context, meta *types.MessageContext, userID string) []NicknameHistoryEntry {
+func (c Controller) loadChatStatsNicknameHistory(ctx context.Context, meta *types.MessageContext, userID string) []profile.NicknameHistoryEntry {
 	if c.Deps.ProfileHistory == nil {
 		return nil
 	}
 
 	history, err := c.Deps.ProfileHistory.ListNicknameHistory(ctx, meta.RoomID, userID, chatStatsNicknameHistoryCap)
 	if err != nil {
-		c.logChatStatsNicknameHistoryFailure(meta, userID, err)
+		c.logChatStatsNicknameHistoryFailure(meta, userID, fmt.Errorf("list profile nickname history: %w", err))
 
 		return nil
 	}

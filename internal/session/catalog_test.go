@@ -19,7 +19,7 @@ func TestCreateSessionGeneratesULIDAndAddsToIndex(t *testing.T) {
 	catalog, _, client := newTestCatalog(t)
 	ctx := t.Context()
 
-	ref, err := catalog.CreateSession(ctx, "room", "user", "thread", mustNewSessionID(t))
+	ref, err := catalog.CreateSession(ctx, "room", "user", mustNewSessionID(t))
 	if err != nil {
 		t.Fatalf("CreateSession() error = %v", err)
 	}

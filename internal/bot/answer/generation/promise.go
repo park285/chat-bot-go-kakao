@@ -12,8 +12,8 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contextmessages"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 var ErrPromiseOnlyAnswer = errors.New("generated answer contains only a future-action promise")
@@ -83,7 +83,7 @@ func (e Engine) CorrectPromiseOnly(
 	correctedReq.Messages = contextmessages.Insert(req.Messages, corrective)
 	correctedReq.AllowWebSearch = false
 
-	correctedProtection, err := bottypes.NewGenerationProtection(correctedReq.Messages)
+	correctedProtection, err := prompt.NewGenerationProtection(correctedReq.Messages)
 	if err != nil {
 		e.Deps.Metrics.ObservePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
 
@@ -115,7 +115,7 @@ func (e Engine) CorrectPromiseOnly(
 	return corrected, &correctedReq, nil
 }
 
-func checkCorrectedAnswer(protection bottypes.GenerationProtection, text string) (answermetrics.PromiseCorrectionStatus, error) {
+func checkCorrectedAnswer(protection prompt.GenerationProtection, text string) (answermetrics.PromiseCorrectionStatus, error) {
 	if err := protection.Validate(text); err != nil {
 		return answermetrics.PromiseCorrectionStatusStillPromise, fmt.Errorf("validate corrective answer: %w", err)
 	}

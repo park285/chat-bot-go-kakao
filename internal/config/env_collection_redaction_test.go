@@ -129,7 +129,7 @@ func TestAdminRoleProblemsRedactUserIDs(t *testing.T) {
 	cfg.AdminUserIDs = []string{knownUserID}
 	cfg.AdminUserRoles = map[string]string{knownUserID: "super", unknownUserID: "operator"}
 
-	err := cfg.Validate()
+	err := cfg.ValidateBot()
 	if err == nil {
 		t.Fatal("Validate() = nil, want ADMIN_USER_ROLES problems")
 	}

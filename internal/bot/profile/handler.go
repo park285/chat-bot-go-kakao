@@ -16,10 +16,6 @@ func (c Controller) HandleProfileTipCommand(ctx context.Context, meta *types.Mes
 }
 
 func (c Controller) HandleProfileCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return
-	}
-
 	mentions := mentionTargets(c.Deps.Runtime, meta, parsed.Prompt)
 	if len(mentions) == 0 {
 		c.HandleProfileTipCommand(ctx, meta, parse.ParsedCommand{})

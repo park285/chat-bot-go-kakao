@@ -22,7 +22,7 @@ func buildWebhookInboxRuntime(
 	downstream webhookinbox.Dispatcher,
 	cfg *config.Config,
 	logger *slog.Logger,
-	recorder analytics.Store,
+	recorder analytics.Recorder,
 	metricSources ...mentioninbox.AdmissionMetrics,
 ) (*webhookinbox.Runtime, error) {
 	if pool == nil {
@@ -70,6 +70,7 @@ func webhookInboxRuntimeConfig(cfg *config.Config, logger *slog.Logger) webhooki
 	}
 
 	return webhookinbox.RuntimeConfig{
+		WorkerKind:          config.WorkerWebhookInbox,
 		Workers:             cfg.InboxWorkers,
 		QueueSize:           cfg.InboxQueueSize,
 		JobTimeout:          cfg.InboxJobTimeout,

@@ -16,6 +16,7 @@ func TestRoutesMetricsAuthDoesNotGateHealth(t *testing.T) {
 
 	token := "0123456789abcdef0123456789abcdef"
 	app := &App{
+		readyCache: newReadyStatusCache(),
 		cfg: &config.Config{
 			MetricsEnabled:       true,
 			MetricsPublicEnabled: true,
@@ -54,7 +55,7 @@ func TestRoutesMetricsAuthDoesNotGateHealth(t *testing.T) {
 func TestRoutesWithoutConfigDoNotPublishMetrics(t *testing.T) {
 	t.Parallel()
 
-	app := &App{webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
+	app := &App{cfg: &config.Config{}, readyCache: newReadyStatusCache(), webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
 
 	rec := httptest.NewRecorder()
 	app.routes().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))

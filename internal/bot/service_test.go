@@ -19,6 +19,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 type stubSessionStore struct {
@@ -453,8 +454,8 @@ func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) 
 		msg.JSON.MessageID = "message:test"
 	}
 
-	if types.CanonicalMessageID(ctx) == "" {
-		ctx = types.WithCanonicalMessageID(ctx, "message:"+msg.JSON.MessageID)
+	if webhookinbox.CanonicalMessageID(ctx) == "" {
+		ctx = webhookinbox.WithCanonicalMessageID(ctx, "message:"+msg.JSON.MessageID)
 	}
 
 	NewIrisMessageHandler(svc).HandleMessage(ctx, msg)
@@ -548,7 +549,7 @@ bot:
 		t.Fatalf("Static(bot.system) error = %v", err)
 	}
 
-	if _, err := types.NewGenerationProtectionFromInstructions(systemPrompt); err != nil {
+	if _, err := prompt.NewGenerationProtectionFromInstructions(systemPrompt); err != nil {
 		t.Fatalf("bot.system generation protection error = %v", err)
 	}
 

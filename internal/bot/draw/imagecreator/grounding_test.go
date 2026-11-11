@@ -46,7 +46,7 @@ func TestImageGroundingFailsClosedWithoutWebSearch(t *testing.T) {
 	}
 
 	_, err := creator.GenerateImage(t.Context(), "draw subject", testDrawSafely)
-	if err == nil || !strings.Contains(err.Error(), "did not execute web_search") {
+	if !errors.Is(err, openaicompat.ErrRequiredWebSearchNotObserved) {
 		t.Fatalf("GenerateImage() error = %v, want forced grounding failure", err)
 	}
 
@@ -77,7 +77,7 @@ func TestImageGroundingFailsClosedWhenAllWebSearchCallsFail(t *testing.T) {
 	}
 
 	_, err := creator.GenerateImage(t.Context(), "draw subject", testDrawSafely)
-	if err == nil || !strings.Contains(err.Error(), "did not execute web_search") {
+	if !errors.Is(err, openaicompat.ErrRequiredWebSearchNotObserved) {
 		t.Fatalf("GenerateImage() error = %v, want failed-search grounding rejection", err)
 	}
 

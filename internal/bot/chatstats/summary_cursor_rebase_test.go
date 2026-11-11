@@ -67,7 +67,7 @@ func TestRunChatSummaryRebasesRegressedSourceCursorAfterFinalReply(t *testing.T)
 		Messages:                testSummaryMessages(t),
 		Prompts:                 testSummaryPrompts(t),
 		Metrics:                 noopSummaryMetrics{},
-		GenerationTimeout:       time.Second,
+		JobTimeout:              time.Second,
 		NewGenerationContext:    context.WithTimeout,
 		SendReplyWithPolicy:     func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool { return true },
 		ValidateGeneratedAnswer: func(string) error { return nil },

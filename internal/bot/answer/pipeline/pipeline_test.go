@@ -85,7 +85,7 @@ func TestRunPipeline_ReusesExactStagedReplyBeforeGeneration(t *testing.T) {
 		ReplyText:          exactStagedReplyText, StorageText: exactStagedStorageText, RoomID: "room-original",
 		ThreadID: "thread-original", ClientRequestID: "request-original",
 		Usage: ai.TokenUsage{InputTokens: 7, OutputTokens: 3, TotalTokens: 10},
-		Model: "model-original", Persisted: true,
+		Model: "model-original",
 	}
 	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
 	sessions := &stubSessionStore{}
@@ -110,7 +110,7 @@ func TestRunPipeline_ReusesExactStagedReplyBeforeGeneration(t *testing.T) {
 //nolint:wsl_v5 // restart 후 delivered branch를 직접 구성한다.
 func TestRunPipeline_DeliveredStageSkipsNetworkAndCompletesSession(t *testing.T) {
 	t.Parallel()
-	staged := contracts.StagedReply{CanonicalMessageID: "message:delivered", ReplyText: exactStagedReplyText, StorageText: exactStagedStorageText, Model: "model-a", Persisted: true, Delivered: true}
+	staged := contracts.StagedReply{CanonicalMessageID: "message:delivered", ReplyText: exactStagedReplyText, StorageText: exactStagedStorageText, Model: "model-a", Delivered: true}
 	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
 	sessions := &stubSessionStore{}
 	ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
@@ -127,7 +127,7 @@ func TestRunPipeline_DeliveredStageSkipsNetworkAndCompletesSession(t *testing.T)
 //nolint:wsl_v5 // session failure와 outbox retention의 인접 상태를 검증한다.
 func TestRunPipeline_SessionFailureRetainsDeliveredStageForRetry(t *testing.T) {
 	t.Parallel()
-	staged := contracts.StagedReply{CanonicalMessageID: "message:retry", ReplyText: "retry answer", StorageText: "retry storage", Persisted: true, Delivered: true}
+	staged := contracts.StagedReply{CanonicalMessageID: "message:retry", ReplyText: "retry answer", StorageText: "retry storage", Delivered: true}
 	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
 	sessions := &stubSessionStore{appendErr: errors.New("session unavailable")}
 	ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
@@ -201,7 +201,7 @@ func TestRunPipeline_StoredNoticeBypassesChangedPromptGuard(t *testing.T) {
 
 	staged := contracts.StagedReply{
 		CanonicalMessageID: "message:stored-notice", Kind: contracts.StagedReplyNotice,
-		ReplyText: "stored preparation notice", ClientRequestID: "stored-request", Persisted: true,
+		ReplyText: "stored preparation notice", ClientRequestID: "stored-request",
 	}
 	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
 	ctrl := Controller{
@@ -417,7 +417,7 @@ func TestRunPipeline_SendAnswerFailed_SkipsFinalize(t *testing.T) {
 		},
 	}
 
-	// SendAnswer 가 false를 반환하도록 override
+	// SendAnswerConfirmed가 false를 반환하도록 override
 	sendFailRuntime := &sendFailStubRuntime{stubRuntime: runtime}
 
 	sessions := &stubSessionStore{}
@@ -578,14 +578,10 @@ func TestRunPipeline_StructuredOutputsComposer(t *testing.T) {
 	assert.Equal(t, "structured", receivedMessages[0].Content)
 }
 
-// -- sendFailStubRuntime: SendAnswer 실패를 시뮬레이션 --
+// -- sendFailStubRuntime: SendAnswerConfirmed 실패를 시뮬레이션 --
 
 type sendFailStubRuntime struct {
 	*stubRuntime
-}
-
-func (s *sendFailStubRuntime) SendAnswer(_ context.Context, _ *types.MessageContext, _ string, _ bool) bool {
-	return false
 }
 
 func (s *sendFailStubRuntime) SendAnswerConfirmed(context.Context, *types.MessageContext, contracts.StagedReply, bool) (contracts.DeliveryOutcome, bool) {

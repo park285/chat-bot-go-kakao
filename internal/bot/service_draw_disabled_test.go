@@ -56,7 +56,7 @@ func TestServiceDisabledDrawHasNoExecutorOrAdmission(t *testing.T) {
 	controller.HandleDrawImageCommand(t.Context(), meta, parse.ParsedCommand{
 		Accepted: true, Kind: parse.CommandDrawImage, Prompt: "cat",
 	})
-	controller.HandleIncomingDrawImageEditBlob(t.Context(), meta, "edit cat", true,
+	controller.HandleIncomingDrawImageEditBlob(t.Context(), meta, "edit cat",
 		func(context.Context) (types.ImageDownloadResult, error) {
 			t.Fatal("disabled draw loaded an input image")
 

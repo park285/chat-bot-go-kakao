@@ -348,7 +348,7 @@ type continuityCatalog struct {
 	createIndex       int
 }
 
-func (catalog *continuityCatalog) CreateSession(_ context.Context, _, _, _, sessionID string) (session.SessionRef, error) {
+func (catalog *continuityCatalog) CreateSession(_ context.Context, _, _, sessionID string) (session.SessionRef, error) {
 	if catalog.createIndex >= len(catalog.createdSessionIDs) {
 		return session.SessionRef{}, fmt.Errorf("continuity catalog session fixture exhausted at %d", catalog.createIndex)
 	}

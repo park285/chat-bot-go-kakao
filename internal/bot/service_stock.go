@@ -10,7 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/stock"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/integrations/tossinvest"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
@@ -126,18 +125,14 @@ func (s *Service) handleStockError(ctx context.Context, meta *types.MessageConte
 			messageKey = "bot.stock.ambiguous"
 			params = []messageprovider.Param{messageprovider.P("Candidates", formatStockCandidates(ambiguous.Candidates))}
 			class = "ambiguous"
-		} else if apiError, ok := errors.AsType[*tossinvest.APIError](err); ok {
-			switch apiError.Kind {
-			case tossinvest.ErrorForbidden:
+		} else if providerError, ok := errors.AsType[*stock.ProviderError](err); ok {
+			class = providerError.Class
+
+			switch {
+			case errors.Is(providerError.Category, stock.ErrProviderAccessBlocked):
 				messageKey = "bot.stock.ip_forbidden"
-				class = "ip_forbidden"
-			case tossinvest.ErrorRateLimited:
+			case errors.Is(providerError.Category, stock.ErrProviderRateLimited):
 				messageKey = "bot.stock.rate_limited"
-				class = "rate_limited"
-			case tossinvest.ErrorBadRequest, tossinvest.ErrorUnauthorized, tossinvest.ErrorNotFound, tossinvest.ErrorProvider:
-				class = "provider_" + string(apiError.Kind)
-			default:
-				class = "provider_unknown"
 			}
 		}
 	}

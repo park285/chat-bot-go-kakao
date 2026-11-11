@@ -77,6 +77,39 @@ func (r *Runtime) Snapshot() workerpool.ManagedSnapshot {
 	return snapshot
 }
 
+// LabelCount는 닫힌 label 집합의 한 값과 그 누적 횟수다.
+type LabelCount struct {
+	Label string
+	Count uint64
+}
+
+// exposedTransitionKinds와 exposedDeadReasons는 Prometheus label로 노출하는 닫힌 집합과 그 순서다.
+var (
+	exposedTransitionKinds = []TransitionKind{
+		TransitionSucceeded, TransitionRetry, TransitionDead, TransitionStale, TransitionClaimLost, TransitionFailed, TransitionReleased,
+	}
+	exposedDeadReasons = []DeadReason{DeadReasonPermanent, DeadReasonMaxAttempts, DeadReasonDecodeFailure, DeadReasonUnknown}
+)
+
+// TransitionCounts는 모든 전이 종류를 고정 순서로 돌려주며 집계되지 않은 종류는 0이다.
+func (d Diagnostics) TransitionCounts() []LabelCount {
+	return labelCounts(exposedTransitionKinds, d.Transitions)
+}
+
+// DeadReasonCounts는 모든 dead 사유를 고정 순서로 돌려주며 집합 밖의 키는 버린다.
+func (d Diagnostics) DeadReasonCounts() []LabelCount {
+	return labelCounts(exposedDeadReasons, d.DeadReasons)
+}
+
+func labelCounts[K ~string](labels []K, counts map[K]uint64) []LabelCount {
+	result := make([]LabelCount, 0, len(labels))
+	for _, label := range labels {
+		result = append(result, LabelCount{Label: string(label), Count: counts[label]})
+	}
+
+	return result
+}
+
 func (r *Runtime) Diagnostics() Diagnostics {
 	if r == nil {
 		return Diagnostics{}

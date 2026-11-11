@@ -21,10 +21,6 @@ var (
 )
 
 func (c Controller) HandleAskImageCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return
-	}
-
 	userID := strings.TrimSpace(meta.UserID)
 	if userID == "" {
 		c.Deps.Runtime.ObserveIgnoredCommand()
@@ -115,7 +111,7 @@ func (c Controller) handleDirectDrawSources(
 	}
 
 	if sources[0].MediaRef != nil {
-		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt, true)
+		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt)
 
 		return true
 	}
@@ -125,7 +121,7 @@ func (c Controller) handleDirectDrawSources(
 		return c.handleUnavailableDirectSource(ctx, meta, parsed)
 	}
 
-	c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+	c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt)
 
 	return true
 }
@@ -146,7 +142,7 @@ func (c Controller) handleReferencedDrawSources(
 	}
 
 	if sources[0].MediaRef != nil {
-		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt, true)
+		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt)
 
 		return true
 	}
@@ -156,16 +152,12 @@ func (c Controller) handleReferencedDrawSources(
 		return c.HandleUnavailableReferencedImageCommand(ctx, meta, "", true, parsed)
 	}
 
-	c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+	c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt)
 
 	return true
 }
 
 func (c Controller) rejectMultipleReferencedDrawSources(ctx context.Context, meta *types.MessageContext) bool {
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return true
-	}
-
 	if meta == nil || strings.TrimSpace(meta.UserID) == "" {
 		c.Deps.Runtime.ObserveIgnoredCommand()
 
@@ -207,10 +199,6 @@ func (c Controller) handleImageQuestionSources(
 	sources []media.ImageSource,
 	prompt string,
 ) bool {
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return true
-	}
-
 	if strings.TrimSpace(meta.UserID) == "" {
 		c.Deps.Runtime.ObserveIgnoredCommand()
 
@@ -262,10 +250,6 @@ func (c Controller) HandleUnavailableReferencedImageCommand(
 			slog.Int("thread_scope", threadScope),
 			slog.Bool("attachment_present", attachmentPresent),
 		)
-	}
-
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return true
 	}
 
 	if userID == "" {

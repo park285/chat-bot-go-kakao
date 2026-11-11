@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"slices"
 	"strings"
 
@@ -14,6 +15,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
+
+const providerOperation = "claude"
 
 var (
 	ErrProviderRequest = errors.New("claude provider request failed")
@@ -266,9 +269,17 @@ func sanitizeProviderError(err error) error {
 
 	if apiErr, ok := errors.AsType[*anthropic.Error](err); ok {
 		// 오류 type은 공급자 고정 분류값이라 남기고, 입력을 되풀이할 수 있는 message 본문은 버린다.
-		return fmt.Errorf("HTTP %d %s request_id %q: %w", apiErr.StatusCode, apiErr.Type(), apiErr.RequestID, ErrProviderRequest)
+		statusErr := &ai.ProviderStatusError{
+			Operation: providerOperation, StatusCode: apiErr.StatusCode, Type: string(apiErr.Type()), RequestID: apiErr.RequestID,
+		}
+
+		return fmt.Errorf("%w: %w", statusErr, ErrProviderRequest)
 	}
 
-	// SDK 오류 문자열에 요청·응답 본문이 포함될 수 있으므로 오류 식별자만 남긴다.
+	// SDK 오류 문자열에 요청·응답 본문이 포함될 수 있으므로 전송 오류 여부와 오류 식별자만 남긴다.
+	if netErr, ok := errors.AsType[net.Error](err); ok {
+		return fmt.Errorf("%w: %w", ai.NewProviderTransportError(providerOperation, netErr), ErrProviderRequest)
+	}
+
 	return ErrProviderRequest
 }

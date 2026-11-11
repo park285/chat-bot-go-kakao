@@ -10,10 +10,6 @@ import (
 )
 
 func (c Controller) HandleDesignatedSearchCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return
-	}
-
 	query := strings.TrimSpace(parsed.Prompt)
 	if query == "" {
 		c.HandleDesignatedListCommand(ctx, meta, parse.ParsedCommand{})
@@ -48,7 +44,7 @@ func renderDesignatedSearch(query string, userIDs []string, currentByID map[stri
 	fmt.Fprintf(&builder, "\n검색 결과 %d명", len(userIDs))
 
 	for i, userID := range userIDs {
-		currentNick := displayNickname(currentByID[userID])
+		currentNick := DisplayNickname(currentByID[userID])
 		if currentNick == "" {
 			currentNick = "(현재 닉 불명)"
 		}

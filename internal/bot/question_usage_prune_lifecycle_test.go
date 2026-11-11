@@ -14,22 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 )
 
-type noopReplyOutbox struct{}
-
-func (noopReplyOutbox) LoadReply(context.Context, string) (usage.StagedReply, bool, error) {
-	return usage.StagedReply{}, false, nil
-}
-
-func (noopReplyOutbox) StageReply(_ context.Context, staged usage.StagedReply) (usage.StagedReply, error) {
-	return staged, nil
-}
-
-func (noopReplyOutbox) MarkReplyDelivered(context.Context, string) error { return nil }
-
-func (noopReplyOutbox) ClearReply(context.Context, string) error { return nil }
-
-func (noopReplyOutbox) BlockReply(context.Context, string) error { return nil }
-
 type maintenanceUsageRepo struct {
 	noopReplyOutbox
 

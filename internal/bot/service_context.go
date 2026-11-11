@@ -175,19 +175,6 @@ func isBannedRoom(bannedRoomIDs map[string]struct{}, meta *types.MessageContext)
 	return ok
 }
 
-func nicknameHistoryDisplayLimit(limits map[string]map[string]int, roomID, userID string) int {
-	if len(limits) == 0 {
-		return 0
-	}
-
-	roomLimits := limits[strings.TrimSpace(roomID)]
-	if len(roomLimits) == 0 {
-		return 0
-	}
-
-	return roomLimits[strings.TrimSpace(userID)]
-}
-
 func isImageQuotaExemptRoom(imageQuotaExemptRooms map[string]struct{}, meta *types.MessageContext) bool {
 	if len(imageQuotaExemptRooms) == 0 || meta == nil {
 		return false

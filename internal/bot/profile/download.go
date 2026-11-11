@@ -5,7 +5,7 @@ import (
 	"mime"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 )
 
 const contentTypeVideoMP4 = "video/mp4"
@@ -16,7 +16,7 @@ func MediaContentType(rawContentType string, data []byte) (string, error) {
 
 	mediaType, _, err := mime.ParseMediaType(mimeType)
 	if err != nil {
-		return "", fmt.Errorf("%w: %s", image.ErrImageDownloadContentType, mimeType)
+		return "", fmt.Errorf("%w: %s", media.ErrImageDownloadContentType, mimeType)
 	}
 
 	mediaType = strings.ToLower(strings.TrimSpace(mediaType))
@@ -27,7 +27,7 @@ func MediaContentType(rawContentType string, data []byte) (string, error) {
 	}
 
 	if !strings.HasPrefix(mediaType, "image/") && mediaType != contentTypeVideoMP4 {
-		return "", fmt.Errorf("%w: %s", image.ErrImageDownloadContentType, mimeType)
+		return "", fmt.Errorf("%w: %s", media.ErrImageDownloadContentType, mimeType)
 	}
 
 	return mediaType, nil

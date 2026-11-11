@@ -10,7 +10,6 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -59,7 +58,7 @@ func TestMemoryV2AppendAndIdleCompactionChecksSkipRecentListRead(t *testing.T) {
 
 	store.memoryV2.defaultModel = unknownMemoryV2TestModel
 	store.memoryV2.compactTimeout = 5 * time.Second
-	store.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(nil, 32000)
+	store.memoryV2.contextWindows = ai.NewContextWindowResolver(nil, 32000)
 
 	generator := &stubMemoryV2PatchGenerator{
 		patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},

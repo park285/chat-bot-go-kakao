@@ -43,16 +43,16 @@ type App struct {
 	valkeyClient      valkey.Client
 	writerGuard       *runtimekit.ValkeyWriterGuard
 	quotaPool         *pgxpool.Pool
-	metadataPool      *pgxpool.Pool      // 세션 메타데이터용 pgx pool (nil이면 비활성화)
-	stopGhostPrune    context.CancelFunc // ghost prune goroutine 중지 (nil이면 미실행)
-	ghostPruneDone    chan struct{}      // ghost prune goroutine 종료 신호
-	stopReadyWarm     context.CancelFunc
-	readyWarmDone     chan struct{}
+	metadataPool      *pgxpool.Pool // 세션 메타데이터용 pgx pool (nil이면 비활성화)
 	workerRegistry    *workercontract.Registry
-	stopWorkerProfile context.CancelFunc
-	workerProfileDone chan struct{}
-	stopValkeySample  context.CancelFunc
-	valkeySampleDone  chan struct{}
+	workerProfileLoop *backgroundLoop
+
+	// 아래 loop는 공유 pool·Valkey를 쓰므로 하나라도 멈추지 않으면 Close가 공유 자원을 닫지 않는다.
+	ghostPrune     *backgroundLoop
+	readyWarmer    *backgroundLoop
+	valkeySampler  *backgroundLoop
+	mentionPrune   *backgroundLoop
+	analyticsPrune *backgroundLoop
 }
 
 type appIrisClient interface {

@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"sync"
 	"testing"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
 const (
@@ -53,7 +51,7 @@ func TestWriteThroughSkipsStaleHead(t *testing.T) {
 		query:                  testGuardQueryNick,
 		matches: []NicknameLookupResult{{
 			UserID: "u1",
-			History: []chatstats.NicknameHistoryEntry{
+			History: []NicknameHistoryEntry{
 				{OldNickname: testGuardQueryNick, NewNickname: testGuardFirstNick, Timestamp: 1000},
 				{OldNickname: testGuardFirstNick, NewNickname: "carol", Timestamp: 2000},
 			},
@@ -70,7 +68,7 @@ func TestWriteThroughSkipsStaleHead(t *testing.T) {
 		query:                  testGuardQueryNick,
 		matches: []NicknameLookupResult{{
 			UserID: "u1",
-			History: []chatstats.NicknameHistoryEntry{
+			History: []NicknameHistoryEntry{
 				{OldNickname: testGuardQueryNick, NewNickname: testGuardFirstNick, Timestamp: 1000},
 			},
 		}},
@@ -101,7 +99,7 @@ func TestWriteThroughSameHeadStillRewrites(t *testing.T) {
 		query:                  testGuardQueryNick,
 		matches: []NicknameLookupResult{{
 			UserID:  "u1",
-			History: []chatstats.NicknameHistoryEntry{{OldNickname: testGuardQueryNick, NewNickname: testGuardFirstNick, Timestamp: 1000}},
+			History: []NicknameHistoryEntry{{OldNickname: testGuardQueryNick, NewNickname: testGuardFirstNick, Timestamp: 1000}},
 		}},
 	}
 
@@ -113,7 +111,7 @@ func TestWriteThroughSameHeadStillRewrites(t *testing.T) {
 
 	second.matches = []NicknameLookupResult{{
 		UserID: "u1",
-		History: []chatstats.NicknameHistoryEntry{
+		History: []NicknameHistoryEntry{
 			{OldNickname: testGuardQueryNick, NewNickname: testGuardFirstNick, Timestamp: 1000},
 			{OldNickname: testGuardFirstNick, NewNickname: "carol", Timestamp: 2000},
 		},
@@ -150,7 +148,7 @@ func TestWriteThroughConcurrentSameRoomNoDeadlock(t *testing.T) {
 				for j, user := range users {
 					matches = append(matches, NicknameLookupResult{
 						UserID: user,
-						History: []chatstats.NicknameHistoryEntry{{
+						History: []NicknameHistoryEntry{{
 							OldNickname: testGuardQueryNick,
 							NewNickname: fmt.Sprintf("n-%d-%d-%d", worker, i, j),
 							Timestamp:   int64(1000 + worker*1000 + i*10 + j),

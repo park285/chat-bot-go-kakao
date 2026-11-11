@@ -6,7 +6,6 @@ import (
 
 	iris "github.com/park285/iris-client-go/v5/iris"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -60,7 +59,7 @@ func TestIrisProfileLookupListsMembers(t *testing.T) {
 func TestControllerLookupNicknameHistoryUsesIrisAsSSOT(t *testing.T) {
 	t.Parallel()
 
-	irisHistory := []chatstats.NicknameHistoryEntry{
+	irisHistory := []NicknameHistoryEntry{
 		{OldNickname: "안영", NewNickname: testFullNickname, Timestamp: 2},
 		{OldNickname: "그전", NewNickname: "안영", Timestamp: 1},
 	}
@@ -87,7 +86,7 @@ func TestControllerLookupNicknameHistoryUsesIrisAsSSOT(t *testing.T) {
 func TestControllerLookupNicknameHistoryUsesIrisWhenLocalStoreIsMissing(t *testing.T) {
 	t.Parallel()
 
-	irisHistory := []chatstats.NicknameHistoryEntry{
+	irisHistory := []NicknameHistoryEntry{
 		{OldNickname: "안영", NewNickname: testFullNickname, Timestamp: 2},
 	}
 	ctrl := Controller{Deps: Deps{
@@ -107,7 +106,7 @@ func TestControllerLookupNicknameHistoryUsesIrisWhenLocalStoreIsMissing(t *testi
 func TestControllerLookupNicknameHistoryAppliesRoomUserDisplayLimit(t *testing.T) {
 	t.Parallel()
 
-	lookup := &stubProfileLookup{history: []chatstats.NicknameHistoryEntry{
+	lookup := &stubProfileLookup{history: []NicknameHistoryEntry{
 		{OldNickname: "닉4", NewNickname: "닉5", Timestamp: 5},
 	}}
 	ctrl := Controller{Deps: Deps{
@@ -135,7 +134,7 @@ func TestControllerLookupNicknameHistoryAppliesRoomUserDisplayLimit(t *testing.T
 }
 
 type stubProfileLookup struct {
-	history            []chatstats.NicknameHistoryEntry
+	history            []NicknameHistoryEntry
 	members            []NicknameMember
 	membersByUserID    []NicknameMember
 	searchResults      []NicknameLookupResult
@@ -162,11 +161,11 @@ func (s *stubProfileLookup) ListMembersByUserID(context.Context, string, []strin
 	return append([]NicknameMember(nil), s.membersByUserID...), nil
 }
 
-func (s *stubProfileLookup) ListNicknameHistory(_ context.Context, _, userID string, limit int) ([]chatstats.NicknameHistoryEntry, error) {
+func (s *stubProfileLookup) ListNicknameHistory(_ context.Context, _, userID string, limit int) ([]NicknameHistoryEntry, error) {
 	s.lastHistoryLimit = limit
 	s.historyLookupUsers = append(s.historyLookupUsers, userID)
 
-	return append([]chatstats.NicknameHistoryEntry(nil), s.history...), nil
+	return append([]NicknameHistoryEntry(nil), s.history...), nil
 }
 
 func (s *stubProfileLookup) SearchNicknameByExact(context.Context, string, string) ([]NicknameLookupResult, error) {

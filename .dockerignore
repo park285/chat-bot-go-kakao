@@ -12,8 +12,6 @@ bot
 **/*_test.go
 **/testdata
 **/testdata/**
-!internal/integrations/tossinvest/testdata/
-!internal/integrations/tossinvest/testdata/openapi-provenance.json
 
 # Untracked vendor tree must never override the checksum-verified module cache.
 vendor/

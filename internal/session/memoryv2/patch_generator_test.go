@@ -92,7 +92,7 @@ func TestStructuredPatchGeneratorGeneratePatchBuildsStructuredOutputRequest(t *t
 		t.Fatalf("GeneratePatch() patch = %#v", patch)
 	}
 
-	if client.req.Model != "gpt-5.4-nano" || client.req.ReasoningEffort != "none" {
+	if client.req.Model != "gpt-5.4-nano" || client.req.ReasoningEffort != ai.ReasoningEffortLowest {
 		t.Fatalf("CompletionRequest = %#v", client.req)
 	}
 
@@ -158,27 +158,6 @@ func TestStructuredPatchGeneratorKeepsSnapshotsAndTurnsInUserLayer(t *testing.T)
 
 	if !strings.Contains(client.req.Messages[1].Content, "delta compactor") || !strings.Contains(client.req.Messages[1].Content, "Workflow:") {
 		t.Fatalf("developer prompt = %q, want compaction procedure", client.req.Messages[1].Content)
-	}
-}
-
-func TestStructuredPatchGeneratorUsesSupportedLowReasoningEffort(t *testing.T) {
-	t.Parallel()
-
-	for _, model := range []string{"gpt-6.1-sol", "claude-opus-5-5"} {
-		t.Run(model, func(t *testing.T) {
-			t.Parallel()
-
-			client := &stubCompletionClient{}
-			generator := newTestPatchGenerator(t, client, EmbeddedPromptRenderer{}, model, PatchSchemaJSON)
-
-			if _, err := generator.GeneratePatch(t.Context(), PatchGenInput{}); err != nil {
-				t.Fatalf("GeneratePatch() error = %v", err)
-			}
-
-			if client.req.Model != model || client.req.ReasoningEffort != "low" {
-				t.Fatalf("CompletionRequest = %#v, want %s with low reasoning", client.req, model)
-			}
-		})
 	}
 }
 

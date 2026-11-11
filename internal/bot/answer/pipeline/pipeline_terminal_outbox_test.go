@@ -17,7 +17,7 @@ func TestRunPipeline_FinalizedTransitionFailureReopensSafely(t *testing.T) {
 	t.Parallel()
 
 	clearOK := false
-	staged := contracts.StagedReply{CanonicalMessageID: "message:cleanup-transition", ReplyText: "cleanup answer", StorageText: "cleanup storage", Persisted: true, Delivered: true}
+	staged := contracts.StagedReply{CanonicalMessageID: "message:cleanup-transition", ReplyText: "cleanup answer", StorageText: "cleanup storage", Delivered: true}
 	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true, clearOK: &clearOK}
 	ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 
@@ -34,9 +34,9 @@ func TestRunPipeline_TerminalStageSkipsSendAndSideEffects(t *testing.T) {
 	t.Parallel()
 
 	for _, terminal := range []contracts.StagedReply{
-		{CanonicalMessageID: "message:finalized", ActiveSessionID: "session-1", Persisted: true, Finalized: true},
-		{CanonicalMessageID: "message:canceled", ActiveSessionID: "session-1", Persisted: true, Canceled: true},
-		{CanonicalMessageID: "message:unmanaged", RoomID: "room-1", UserID: "user-1", SessionThreadID: "thread-original", Persisted: true, Finalized: true},
+		{CanonicalMessageID: "message:finalized", ActiveSessionID: "session-1", Finalized: true},
+		{CanonicalMessageID: "message:canceled", ActiveSessionID: "session-1", Canceled: true},
+		{CanonicalMessageID: "message:unmanaged", RoomID: "room-1", UserID: "user-1", SessionThreadID: "thread-original", Finalized: true},
 	} {
 		runtime := &stubRuntime{stagedReply: terminal, stagedReplyFound: true}
 		sessions := &recordingIdempotentSessionStore{stubSessionStore: &stubSessionStore{}}
@@ -65,7 +65,7 @@ func TestRunPipeline_TerminalStageSkipsSendAndSideEffects(t *testing.T) {
 func TestRunPipeline_FinalizedMarkerCleanupFailureRetriesOnlyCleanup(t *testing.T) {
 	t.Parallel()
 
-	staged := contracts.StagedReply{CanonicalMessageID: "message:cleanup", ActiveSessionID: "session-1", Persisted: true, Finalized: true}
+	staged := contracts.StagedReply{CanonicalMessageID: "message:cleanup", ActiveSessionID: "session-1", Finalized: true}
 	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
 	sessions := &recordingIdempotentSessionStore{stubSessionStore: &stubSessionStore{cleanupErr: errors.New("valkey unavailable")}}
 	ctrl := Controller{Deps: contracts.Deps{Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}

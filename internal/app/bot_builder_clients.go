@@ -93,7 +93,7 @@ func buildStockCardGenerator(cfg *config.Config) (*stock.CardGenerator, error) {
 		return nil, fmt.Errorf("create Toss Invest client: %w", err)
 	}
 
-	resolver, err := stock.NewResolver(client, nil)
+	resolver, err := stock.NewResolver(client)
 	if err != nil {
 		return nil, fmt.Errorf("create stock resolver: %w", err)
 	}
@@ -314,7 +314,7 @@ func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.APIClient, e
 	baseURL := strings.TrimSpace(in.Cfg.IrisBaseURL)
 	botToken := strings.TrimSpace(in.Cfg.IrisBotToken)
 
-	configOptions, err := irisClientOptionsFromConfig(
+	configOptions, err := irisClientOptions(
 		ctx,
 		in.Cfg,
 		in.Logger,

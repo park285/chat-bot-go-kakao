@@ -37,5 +37,5 @@ func TestValidateRequiresPersonasPath(t *testing.T) {
 
 	cfg.PersonasPath = ""
 
-	assertErrorContainsAll(t, cfg.Validate(), "PERSONAS_PATH is required")
+	assertErrorContainsAll(t, cfg.ValidateBot(), "PERSONAS_PATH is required")
 }

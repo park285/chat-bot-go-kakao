@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
@@ -205,7 +206,7 @@ func (c *Client) Ground(ctx context.Context, query string) (result websearch.Res
 	}
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return websearch.Result{}, fmt.Errorf("anthropic messages status %d type %q", resp.StatusCode, errorType(raw))
+		return websearch.Result{}, statusError(resp.StatusCode, raw)
 	}
 
 	if err = jsonv2.Unmarshal(raw, &decoded); err != nil {
@@ -250,19 +251,21 @@ func readBoundedBody(body io.Reader) ([]byte, error) {
 	return raw, nil
 }
 
-// 공급자 오류의 message는 공급자가 제어하는 자유 문자열이라 오류 문구에 싣지 않고 type만 길이를 잘라 꺼낸다.
-func errorType(raw []byte) string {
+// 공급자 오류의 message는 공급자가 제어하는 자유 문자열이라 오류 문구에 싣지 않고 type만 꺼낸다.
+func statusError(statusCode int, raw []byte) *ai.ProviderStatusError {
+	statusErr := &ai.ProviderStatusError{Operation: "anthropic messages", StatusCode: statusCode}
+
 	var envelope struct {
 		Error struct {
 			Type string `json:"type"`
 		} `json:"error"`
 	}
 
-	if err := jsonv2.Unmarshal(raw, &envelope); err != nil {
-		return ""
+	if err := jsonv2.Unmarshal(raw, &envelope); err == nil {
+		statusErr.Type = envelope.Error.Type
 	}
 
-	return providerToken(envelope.Error.Type)
+	return statusErr
 }
 
 func providerToken(value string) string {

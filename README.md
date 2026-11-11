@@ -266,7 +266,7 @@ bash scripts/ci/manual-smokes.sh --help
 | GET | `/ready/runtime` | 챗봇 백엔드의 전반적인 기동 및 자원 상태 진단 |
 | GET | `/metrics` | Prometheus 포맷 기반의 서비스 성능 카운터 메트릭 |
 
-관리 API(`/admin/*`, `/ready/runtime`, `/admin/metrics`)는 인증·권한·한도 거절에 `{"status":"error","error":"<HTTP status text>"}` JSON 본문을 씁니다. `X-Admin-User-Id`별 한도(`ADMIN_RATE_LIMIT`/`ADMIN_RATE_WINDOW`, 기본 분당 60회)를 넘으면 429와 `Retry-After`(초, window 길이 올림)를 냅니다. `GET /admin/status`는 `/ready/runtime`과 같은 ready cache(`READY_CACHE_TTL`)와 `READY_TIMEOUT` 시간 예산을 써서, 의존성 하나가 멈춰도 예산 안에 degraded snapshot으로 응답합니다. `GET /admin/audit`는 쓰기 명령을 보내지 않고 보존 기간 밖 항목을 목록에서 거를 뿐이며, 만료 항목 정리는 감사 기록(`Append`) 뒤에만 하고 그 정리 실패는 기록 성공을 바꾸지 않습니다(`admin_audit_prune_failed` 경고).
+관리 API(`/admin/*`, `/ready/runtime`, `/admin/metrics`)는 인증·권한·한도 거절에 `{"status":"error","error":"<HTTP status text>"}` JSON 본문을 씁니다. `X-Admin-User-Id`별 한도(`ADMIN_RATE_LIMIT`/`ADMIN_RATE_WINDOW`, 기본 분당 60회)를 넘으면 429와 `Retry-After`(초, window 길이 올림)를 냅니다. `GET /admin/status`는 `/ready/runtime`과 같은 ready cache(`READY_CACHE_TTL`)와 `READY_TIMEOUT` 시간 예산을 써서, 의존성 하나가 멈춰도 예산 안에 degraded snapshot으로 응답합니다. `READY_TIMEOUT`은 0보다 커야 하며 0 이하이면 기동을 거절합니다. `GET /admin/audit`는 쓰기 명령을 보내지 않고 보존 기간 밖 항목을 목록에서 거를 뿐이며, 만료 항목 정리는 감사 기록(`Append`) 뒤에만 하고 그 정리 실패는 기록 성공을 바꾸지 않습니다(`admin_audit_prune_failed` 경고).
 
 `GET /admin/analytics?window=24h|7d|30d`의 `groups[].provider`는 `internal/platform/analytics.Provider` 닫힌 집합 `openai`·`deepseek`·`vertex`·`gemini_api`·`anthropic`·`anthropic_compatible`이 정본입니다. webhook 요청 관측의 `chatbot`은 `operation=request`에만 쓰고 `requests`·`requestSeries`로만 집계하므로 `groups`에 나오지 않습니다. 집합 밖 이름이나 `chatbot`이 아닌 `request` 관측은 저장하지 않고 `recordingErrors`로 셉니다. 소비자(Iris Console)는 provider·model·operation의 형식(`[A-Za-z0-9._-]{1,128}`)만 검사합니다. 이름을 추가할 때는 이 집합·adapter·README를 함께 바꾸고, 제거할 때는 `admin_ai_observations` 30일 보존 범위에 그 이름의 행이 0건인지 먼저 확인합니다.
 
@@ -301,6 +301,8 @@ Sentinel의 TCP 연결·TLS handshake에도 일반 Valkey 연결과 같은 5초 
 `job`/`instance`는 기존 scrape 라벨을 유지합니다. node identity와 두 counter의 `valkey_endpoint`는 장애 전환 전후 다른 노드의 누적값이 섞이지 않게 합니다. 최신 조회 실패, 필수 섹션·필드 누락, 잘못된 값 또는 32초 초과 정체 시 success는 즉시 0이고 현재 메모리·counter·정책·node·AOF 값은 **생략**합니다. 마지막 성공 시각만 보존하며 새 정상 조회가 오면 복원합니다. `aof_last_write_status=err` 또는 `aof_last_bgrewrite_status=err`는 관측 성공이지만 AOF healthy=0인 유효한 오류 상태입니다. 원문 INFO와 서버 오류 문자열은 로그에 남기지 않습니다. 지원되는 Errorstats 섹션이 확인된 경우에만 OOM 행 부재를 0건으로 해석하고, 섹션 누락·비활성 통계는 정상 0으로 바꾸지 않습니다.
 
 sampler는 기동 성공 조건·readiness 의미·worker attempt/outcome 계상과 독립적입니다. 종료 시 취소 후 join하고 공유 Valkey client를 닫습니다. join이 종료 예산 안에 끝나지 않으면 오류를 반환하고 해당 client를 보존합니다. 종료된 sampler는 현재 관측을 unavailable로 전환합니다.
+
+ghost prune·ready cache warmer·Valkey sampler·mention inbox prune·analytics prune loop 중 하나라도 종료 예산 안에 멈추지 않으면 Close는 오류를 반환하고 resource 단계(Iris client, writer guard, quota·metadata pool, metrics·pprof 서버, logger, Valkey)를 건너뜁니다. durable inbox의 queue sampler도 CloseContext에서 join합니다.
 
 사용량 비율은 양수인 maxmemory에서만 계산합니다. RSS/컨테이너 한도는 `valkey_endpoint`가 같은 노드끼리만 결합하며, 다른 호스트나 봇 컨테이너의 한도를 차용하지 않습니다. counter는 노드별 reset과 증가량을 평가해야 합니다. high-memory, OOM 쓰기 거절, 예상 밖 eviction, AOF 비활성화·쓰기/rewrite 오류, missing/stale 관측을 구분하고 unavailable을 정상으로 해석하지 않습니다. 소스 준비·격리 검증은 운영 활성화·메모리 여유·실제 알림 전달의 증명이 아닙니다.
 

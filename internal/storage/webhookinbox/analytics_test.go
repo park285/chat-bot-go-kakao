@@ -2,8 +2,6 @@ package webhookinbox
 
 import (
 	"context"
-	"log/slog"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,7 +14,6 @@ import (
 type analyticsRecorder struct{ observations chan analytics.Observation }
 
 func (r analyticsRecorder) Record(_ context.Context, o analytics.Observation) { r.observations <- o }
-func (analyticsRecorder) Prune(context.Context) error                         { return nil }
 
 func TestAnalyticsWaitsForChildAndKeepsFailedProcessing(t *testing.T) {
 	t.Parallel()
@@ -56,49 +53,5 @@ func TestAnalyticsWaitsForChildAndKeepsFailedProcessing(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("no analytics after child completion")
-	}
-}
-
-type countingAnalyticsStore struct {
-	analyticsRecorder
-
-	prunes atomic.Int32
-}
-
-func (s *countingAnalyticsStore) Prune(context.Context) error {
-	s.prunes.Add(1)
-
-	return nil
-}
-
-func TestRuntimeMaintenancePrunesAnalyticsOnPruneInterval(t *testing.T) {
-	t.Parallel()
-
-	analyticsStore := &countingAnalyticsStore{}
-	runtime := &Runtime{
-		store: newFakeStore(),
-		config: RuntimeConfig{
-			ProcessingLease:   90 * time.Second,
-			MaxQueueAge:       time.Hour,
-			MaxAttempts:       3,
-			TerminalRetention: time.Hour,
-			PruneInterval:     5 * time.Minute,
-			PruneBatchSize:    2,
-			PruneMaxBatches:   3,
-			Analytics:         analyticsStore,
-		},
-		logger:      slog.New(slog.DiscardHandler),
-		transitions: make(map[TransitionKind]uint64),
-		deadReasons: make(map[DeadReason]uint64),
-	}
-
-	started := time.Now()
-
-	for _, offset := range []time.Duration{0, 30 * time.Second, 4 * time.Minute, 5 * time.Minute} {
-		runtime.runMaintenance(t.Context(), started.Add(offset))
-	}
-
-	if got := analyticsStore.prunes.Load(); got != 2 {
-		t.Fatalf("analytics prunes = %d, want 2 (start and after PruneInterval)", got)
 	}
 }

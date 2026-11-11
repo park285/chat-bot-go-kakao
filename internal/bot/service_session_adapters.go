@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	answercontracts "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
@@ -16,8 +15,8 @@ func (r serviceRuntime) SendSessionReply(ctx context.Context, meta *types.Messag
 	return r.sendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: failureLog})
 }
 
-func (r serviceRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
-	return r.acquireUserLock(ctx, meta, scope, ttl)
+func (r serviceRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope) (func(), bool) {
+	return r.acquireUserLock(ctx, meta, scope, sessionCommandLockTimeout)
 }
 
 // 채팅 /reset 경로의 잠금 거절이다. 점유·키·backend 오류는 acquireUserLock이 이미 기록하고 사용자에게
@@ -25,7 +24,7 @@ func (r serviceRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.
 var errChatTargetLockRejected = errors.New("chat session target lock rejected")
 
 func (r serviceRuntime) AcquireTargetLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope) (func(), error) {
-	ttl := sessioncmd.SessionLockTimeout
+	ttl := sessionCommandLockTimeout
 
 	if scope == types.LockScopeAsk {
 		ttl += userLockSlack

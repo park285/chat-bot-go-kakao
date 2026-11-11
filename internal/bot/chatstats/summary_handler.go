@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
-	"time"
 
 	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
@@ -18,8 +17,10 @@ import (
 )
 
 const (
-	chatSummaryPageLimit = 1000
-	chatSummarySeparator = "════════════════════"
+	chatSummaryPageLimit          = 1000
+	chatSummarySeparator          = "════════════════════"
+	chatSummaryReplyHeading       = "✅ 채팅 "
+	chatSummaryProgressMessageKey = "bot.chat_summary.progress"
 )
 
 type chatSummarySourceMessage struct {
@@ -31,12 +32,6 @@ type chatSummarySourceMessage struct {
 }
 
 func (c Controller) HandleChatSummaryCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand, release func()) {
-	if c.Deps.RejectIfBanned(meta) {
-		releaseSummaryLock(release)
-
-		return
-	}
-
 	if c.Deps.Analytics == nil {
 		releaseSummaryLock(release)
 		c.Deps.SendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
@@ -93,7 +88,7 @@ func (c Controller) enqueueChatSummary(ctx context.Context, meta *types.MessageC
 	job := workerpool.JobSpec{
 		Context:     ctx,
 		Kind:        config.WorkerSummary,
-		Timeout:     c.summaryJobTimeout(),
+		Timeout:     c.Deps.JobTimeout,
 		MaxQueueAge: c.Deps.MaxQueueAge,
 		Run: func(jobCtx context.Context) {
 			c.runQueuedChatSummary(jobCtx, jobMeta, state)
@@ -119,7 +114,7 @@ func (c Controller) runQueuedChatSummary(ctx context.Context, meta *types.Messag
 		defer releasePaidWork()
 	}
 
-	state.progressSent = c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.progress"), types.ReplyPolicy{
+	state.progressSent = c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get(chatSummaryProgressMessageKey), types.ReplyPolicy{
 		// 진행 안내와 최종 결과는 같은 입력에서 발생하는 서로 다른 발화다.
 		RequestPhase: "summary-progress",
 		FailureLog:   "send_chat_summary_progress_failed",
@@ -143,14 +138,6 @@ type summaryJobState struct {
 	failureDetail   string
 	failureReported bool
 	progressSent    bool
-}
-
-func (c Controller) summaryJobTimeout() time.Duration {
-	if c.Deps.JobTimeout > 0 {
-		return c.Deps.JobTimeout
-	}
-
-	return c.Deps.GenerationTimeout
 }
 
 func summaryOutcomeDetail(outcome workerpool.JobOutcome) string {
@@ -234,10 +221,6 @@ func (c Controller) runChatSummary(ctx context.Context, meta *types.MessageConte
 }
 
 func (c Controller) HandleChatVolumeCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	if c.Deps.RejectIfBanned(meta) {
-		return
-	}
-
 	if c.Deps.Analytics == nil {
 		c.Deps.SendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
 

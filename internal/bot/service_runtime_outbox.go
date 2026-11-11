@@ -125,7 +125,7 @@ func stagedReplyToAnswer(staged usage.StagedReply) contracts.StagedReply {
 		Kind: contracts.StagedReplyKind(staged.Kind), RichText: staged.RichText,
 		Usage: ai.TokenUsage{InputTokens: staged.InputTokens, OutputTokens: staged.OutputTokens, TotalTokens: staged.TotalTokens, CachedInput: staged.CachedInput, ReasoningOutput: staged.ReasoningOutput},
 		Model: staged.Model, Delivered: staged.Delivered, Blocked: staged.Blocked,
-		Finalized: staged.Finalized, Canceled: staged.Canceled, Persisted: staged.Persisted,
+		Finalized: staged.Finalized, Canceled: staged.Canceled,
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/ttlwindow"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
@@ -40,7 +41,35 @@ func applyTestStateStores(t *testing.T, opts *Options) {
 	if opts.TTLWindows == nil {
 		opts.TTLWindows = ttlwindow.NewValkeyStore(testutil.NewValkeyClient(t))
 	}
+
+	if opts.UsageRepository == nil {
+		opts.UsageRepository = noopReplyOutbox{}
+	}
 }
+
+// noopReplyOutbox는 outbox 동작을 검증하지 않는 테스트가 필수 usage 저장소 계약을 채우게 한다.
+// 답변은 저장된 것처럼 그대로 돌려주고 재처리용 행은 남기지 않는다.
+type noopReplyOutbox struct{}
+
+func (noopReplyOutbox) Get(context.Context, string) (usage.DailyUsage, error) {
+	return usage.DailyUsage{}, nil
+}
+
+func (noopReplyOutbox) PruneBefore(context.Context, time.Time, int) (int64, error) { return 0, nil }
+
+func (noopReplyOutbox) LoadReply(context.Context, string) (usage.StagedReply, bool, error) {
+	return usage.StagedReply{}, false, nil
+}
+
+func (noopReplyOutbox) StageReply(_ context.Context, staged usage.StagedReply) (usage.StagedReply, error) {
+	return staged, nil
+}
+
+func (noopReplyOutbox) MarkReplyDelivered(context.Context, string) error { return nil }
+
+func (noopReplyOutbox) ClearReply(context.Context, string) error { return nil }
+
+func (noopReplyOutbox) BlockReply(context.Context, string) error { return nil }
 
 func newTestObservedStore(t *testing.T) *imageobserved.ValkeyStore {
 	t.Helper()
@@ -98,6 +127,8 @@ func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
 		{"draw state store", func(o *Options) { o.DrawStateStore = nil }},
 		{"chat summary cursor store", func(o *Options) { o.ChatSummaryCursorStore = nil }},
 		{"user locker", func(o *Options) { o.UserLocker = nil }},
+		{"usage repository", func(o *Options) { o.UsageRepository = nil }},
+		{"usage repository typed nil", func(o *Options) { o.UsageRepository = (*usage.Repository)(nil) }},
 		{"observed image store typed nil", func(o *Options) { o.ObservedImageStore = (*imageobserved.ValkeyStore)(nil) }},
 	} {
 		t.Run(entry.name, func(t *testing.T) {

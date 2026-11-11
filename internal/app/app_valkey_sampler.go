@@ -2,12 +2,7 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"time"
-
-	"github.com/park285/shared-go/v2/pkg/panicguard"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
 
 const (
@@ -16,35 +11,30 @@ const (
 )
 
 func (a *App) startValkeySampler(ctx context.Context) {
-	if a == nil || a.valkeyClient == nil || a.metrics == nil || a.valkeySampleDone != nil {
+	if a == nil || a.valkeyClient == nil || a.metrics == nil || a.valkeySampler != nil {
 		return
 	}
 
-	sampleCtx, cancel := context.WithCancel(ctx)
+	a.valkeySampler = startBackgroundLoop(ctx, a.logger, "valkey_observation_sampler", a.runValkeySampler)
+}
 
-	a.stopValkeySample = cancel
-	a.valkeySampleDone = make(chan struct{})
+// runValkeySampler는 종료(panic 포함) 시 현재 관측을 unavailable로 전환한다.
+func (a *App) runValkeySampler(ctx context.Context) {
+	defer a.metrics.ObserveValkeyUnavailable()
 
-	go func() {
-		defer close(a.valkeySampleDone)
-		defer a.metrics.ObserveValkeyUnavailable()
+	ticker := time.NewTicker(valkeySampleInterval)
+	defer ticker.Stop()
 
-		panicguard.Run(a.logger, goroutinelog.Contract, "valkey_observation_sampler", func() {
-			ticker := time.NewTicker(valkeySampleInterval)
-			defer ticker.Stop()
+	a.sampleValkeyOnce(ctx)
 
-			a.sampleValkeyOnce(sampleCtx)
-
-			for {
-				select {
-				case <-sampleCtx.Done():
-					return
-				case <-ticker.C:
-					a.sampleValkeyOnce(sampleCtx)
-				}
-			}
-		})
-	}()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			a.sampleValkeyOnce(ctx)
+		}
+	}
 }
 
 func (a *App) sampleValkeyOnce(ctx context.Context) {
@@ -71,29 +61,5 @@ func (a *App) sampleValkeyOnce(ctx context.Context) {
 		if err != nil && ctx.Err() == nil && a.logger != nil {
 			a.logger.Warn("valkey_observation_unavailable")
 		}
-	}
-}
-
-func (a *App) stopValkeySampler(ctx context.Context) error {
-	if a.stopValkeySample != nil {
-		a.stopValkeySample()
-	}
-
-	if a.valkeySampleDone == nil {
-		return nil
-	}
-
-	// 이미 종료된 sampler는 취소된 종료 context에서도 안전하게 회수한다.
-	select {
-	case <-a.valkeySampleDone:
-		return nil
-	default:
-	}
-
-	select {
-	case <-a.valkeySampleDone:
-		return nil
-	case <-ctx.Done():
-		return fmt.Errorf("stop valkey sampler: %w", ctx.Err())
 	}
 }

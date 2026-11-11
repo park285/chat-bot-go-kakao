@@ -9,7 +9,6 @@ import (
 
 	iris "github.com/park285/iris-client-go/v5/iris"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
@@ -38,7 +37,7 @@ const replyKindMessage = "message"
 // 이 간격은 text reply의 전달 확인에만 쓰인다. 실측상 그 확인은 0.5~0.9초에 끝나므로
 // (chat_bot_answer_delivery_phase_duration_seconds phase=iris_confirmation) 이미지용 300ms 간격은
 // 확인 시점을 최대 그만큼 늦춘다. 전달이 훨씬 오래 걸리는 이미지 확인은 별도 타입인
-// image.ConfirmedIrisImageReplySender가 폴링 부하를 아끼려고 300ms를 유지한다.
+// ConfirmedIrisImageReplySender가 폴링 부하를 아끼려고 300ms를 유지한다.
 const defaultTextReplyPollInterval = 100 * time.Millisecond
 
 func NewSender(c Client) *Sender {
@@ -46,7 +45,7 @@ func NewSender(c Client) *Sender {
 		client:       c,
 		retry:        defaultRetryPolicy(),
 		pollInterval: defaultTextReplyPollInterval,
-		pollTimeout:  image.DefaultImageReplyPollTimeout,
+		pollTimeout:  DefaultImageReplyPollTimeout,
 	}
 }
 
@@ -71,7 +70,7 @@ func (a *Sender) SendMarkdownReplyConfirmed(ctx context.Context, command bottype
 		message = literalLeadingMention(command.Markdown, command.Mention.Nickname)
 	}
 
-	opts := image.NewReplySendOptions(command.ClientRequestID, appendMentionSendOption(
+	opts := NewReplySendOptions(command.ClientRequestID, appendMentionSendOption(
 		buildSendOptions(command.ThreadID, command.ClientRequestID), command.Mention,
 	))
 
@@ -109,8 +108,8 @@ func literalLeadingMention(markdown, nickname string) string {
 	return literal.String()
 }
 
-func buildReplyCommandSendOptions(command bottypes.ReplyCommand) image.ReplySendOptions {
-	return image.NewReplySendOptions(command.ClientRequestID, appendMentionSendOption(
+func buildReplyCommandSendOptions(command bottypes.ReplyCommand) ReplySendOptions {
+	return NewReplySendOptions(command.ClientRequestID, appendMentionSendOption(
 		buildSendOptions(command.ThreadID, command.ClientRequestID),
 		command.Mention,
 	))
@@ -131,7 +130,7 @@ func (a *Sender) sendConfirmedReply(
 	ctx context.Context,
 	room string,
 	message string,
-	opts image.ReplySendOptions,
+	opts ReplySendOptions,
 	richText bool,
 ) (DeliveryOutcome, error) {
 	if a == nil || a.client == nil {
@@ -143,8 +142,8 @@ func (a *Sender) sendConfirmedReply(
 	// 이 재시도 클로저는 send와 confirm(confirmAcceptedDelivery)을 함께 감싼다. confirm의 retryable 실패도
 	// send를 재실행시켜 재발송이 되지만, opts에 실린 결정적 ClientRequestID로 Iris admission dedup이 중복 발송을 흡수하는 데 의존한다.
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		accepted, err := image.ObserveIrisReplyAdmission(attemptCtx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
-			return image.SendWithClientRequestIDReissue(
+		accepted, err := ObserveIrisReplyAdmission(attemptCtx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
+			return SendWithClientRequestIDReissue(
 				admissionCtx,
 				opts,
 				func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
@@ -159,7 +158,7 @@ func (a *Sender) sendConfirmedReply(
 		if err != nil {
 			// 409만으로 기존 payload, 상태, handoff 완료 여부를 증명할 수 없다. Iris가
 			// clientRequestId terminal code를 명시한 경우에만 비성공 conflict로 반환한다.
-			if image.IsUnrecoverableClientRequestIDConflict(err) {
+			if iris.IsUnrecoverableClientRequestIDConflict(err) {
 				outcome = DeliveryConflict
 				return nil
 			}
@@ -208,18 +207,18 @@ func mergeDeliveryOutcome(current, next DeliveryOutcome) DeliveryOutcome {
 //nolint:wsl_v5 // 각 최종 입장 분기에서 대응하는 확인 결과를 즉시 기록한다.
 func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.ReplyAcceptedResponse, replyKind string) error {
 	if accepted == nil {
-		image.ObserveImmediateIrisReplyConfirmation(ctx)
+		ObserveImmediateIrisReplyConfirmation(ctx)
 		return nil
 	}
 
 	if !accepted.Success {
-		image.ObserveImmediateIrisReplyConfirmation(ctx)
+		ObserveImmediateIrisReplyConfirmation(ctx)
 		return fmt.Errorf("send iris %s reply not accepted: delivery=%s request_id=%s", replyKind, accepted.Delivery, accepted.RequestID)
 	}
 
 	switch iris.ClassifyReplyStatus(accepted.Delivery) {
 	case iris.ReplyStatusHandoffCompleted:
-		image.ObserveImmediateIrisReplyConfirmation(ctx)
+		ObserveImmediateIrisReplyConfirmation(ctx)
 		return nil
 	case iris.ReplyStatusPending:
 	case iris.ReplyStatusFailed:
@@ -230,11 +229,11 @@ func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.Rep
 
 	requestID := strings.TrimSpace(accepted.RequestID)
 	if requestID == "" {
-		image.ObserveImmediateIrisReplyConfirmation(ctx)
+		ObserveImmediateIrisReplyConfirmation(ctx)
 		return fmt.Errorf("confirm iris %s delivery: missing request_id", replyKind)
 	}
 
-	if err := image.WaitForIrisReplyDelivery(ctx, a.client, a.pollInterval, a.pollTimeout, requestID, replyKind); err != nil {
+	if err := WaitForIrisReplyDelivery(ctx, a.client, a.pollInterval, a.pollTimeout, requestID, replyKind); err != nil {
 		return confirmDeliveryError(replyKind, err)
 	}
 

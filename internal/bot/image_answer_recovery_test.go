@@ -100,7 +100,6 @@ func (o *imageNoticeOutbox) StageReply(ctx context.Context, staged usage.StagedR
 	}
 
 	if !o.found {
-		staged.Persisted = true
 		o.staged = staged
 		o.found = true
 	}
@@ -201,7 +200,7 @@ func testImageAnswerRecovery(t *testing.T, tt imageRecoveryCase) {
 		ThreadID: "1234", ThreadScope: 2, ClientRequestID: "original-request",
 		ReplyText: "exact reply", StorageText: "exact storage", SessionThreadID: "original-session-thread",
 		InputTokens: 11, OutputTokens: 7, TotalTokens: 18, Model: "original-model",
-		Persisted: true, Delivered: tt.delivered, Finalized: tt.finalized,
+		Delivered: tt.delivered, Finalized: tt.finalized,
 	}}
 	failures := 0
 	downloads := 0
@@ -263,7 +262,7 @@ func TestImageAnswerRecoveryPreservesPromptGuard(t *testing.T) {
 	generator := &stubGenerator{}
 	replier := &stubReplier{}
 	service := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, blockedGuard{}, nil, Options{})
-	outbox := &imageRecoveryOutbox{staged: usage.StagedReply{Persisted: true}}
+	outbox := &imageRecoveryOutbox{staged: usage.StagedReply{}}
 
 	service.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 
@@ -551,7 +550,7 @@ func TestHandleIncomingRestoresNoticeBeforeMutableImageRouting(t *testing.T) {
 				staged: usage.StagedReply{
 					CanonicalMessageID: test.message.CanonicalMessageID, UserID: noticeTestUserID, RoomID: "original-room",
 					ThreadID: "original-thread", ThreadScope: 2, ClientRequestID: "stored-notice-request",
-					Kind: usage.StagedReplyNotice, ReplyText: "stored preparation notice", Persisted: true,
+					Kind: usage.StagedReplyNotice, ReplyText: "stored preparation notice",
 				},
 			}
 			service.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
@@ -596,7 +595,7 @@ func TestHandleIncomingDoesNotRestoreNoticeForBannedUser(t *testing.T) {
 		staged: usage.StagedReply{
 			CanonicalMessageID: "image:banned-notice", UserID: testBannedUser, RoomID: "banned-room",
 			ClientRequestID: "banned-notice-request", Kind: usage.StagedReplyNotice,
-			ReplyText: "must not send", Persisted: true,
+			ReplyText: "must not send",
 		},
 	}
 
@@ -608,7 +607,7 @@ func TestHandleIncomingDoesNotRestoreNoticeForBannedUser(t *testing.T) {
 	})
 
 	assert.Empty(t, replier.commands)
-	assert.Equal(t, 1, outbox.loadCalls)
+	assert.Zero(t, outbox.loadCalls, "ban gate must reject before the stored notice lookup")
 	assert.Zero(t, outbox.markCalls)
 	assert.Zero(t, outbox.clearCalls)
 }

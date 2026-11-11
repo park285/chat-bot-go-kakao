@@ -19,8 +19,8 @@ type Metrics interface {
 }
 
 type DrawBridge interface {
-	HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, prompt string, observeAccepted bool)
-	HandleIncomingDrawImageEditSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string, observeAccepted bool)
+	HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, prompt string)
+	HandleIncomingDrawImageEditSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string)
 	HandleIncomingThreadReferencedDrawImage(ctx context.Context, meta *types.MessageContext, imageURL, prompt string)
 	HandleIncomingThreadReferencedDrawImageSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string)
 }
@@ -46,7 +46,6 @@ type AnswerBridge interface {
 
 //nolint:interfacebloat // 이미지 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
-	RejectIfBanned(meta *types.MessageContext) bool
 	ObserveIgnoredCommand()
 	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
 	NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)

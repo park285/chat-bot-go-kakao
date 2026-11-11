@@ -1,4 +1,4 @@
-package tossinvest
+package main
 
 import (
 	"crypto/sha256"
@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/integrations/tossinvest"
 )
 
 const (
@@ -83,14 +85,14 @@ func checkOpenAPISpec(specPath string, provenance openAPIProvenance) error {
 		return fmt.Errorf("toss API version = %q, want %q", document.Info.Version, provenance.APIVersion)
 	}
 
-	for _, operation := range runtimeOperations {
-		pathItem, exists := document.Paths[operation.contract.Path]
+	for method, path := range tossinvest.PinnedRoutes() {
+		pathItem, exists := document.Paths[path]
 		if !exists {
-			return fmt.Errorf("toss OpenAPI operation is missing: %s %s", operation.contract.Method, operation.contract.Path)
+			return fmt.Errorf("toss OpenAPI operation is missing: %s %s", method, path)
 		}
 
-		if _, exists := pathItem[strings.ToLower(operation.contract.Method)]; !exists {
-			return fmt.Errorf("toss OpenAPI method is missing: %s %s", operation.contract.Method, operation.contract.Path)
+		if _, exists := pathItem[strings.ToLower(method)]; !exists {
+			return fmt.Errorf("toss OpenAPI method is missing: %s %s", method, path)
 		}
 	}
 

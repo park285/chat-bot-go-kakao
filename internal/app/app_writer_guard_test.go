@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/valkeytest"
@@ -23,7 +24,7 @@ func TestAppCloseReleasesWriterGuard(t *testing.T) {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
-	app := &App{writerGuard: guard, valkeyClient: client}
+	app := &App{cfg: &config.Config{}, writerGuard: guard, valkeyClient: client}
 	if closeErr := app.Close(t.Context()); closeErr != nil {
 		t.Fatalf("Close() error = %v", closeErr)
 	}

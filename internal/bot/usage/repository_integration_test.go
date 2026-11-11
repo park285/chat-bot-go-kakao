@@ -119,7 +119,7 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 	}
 	if staged.ReplyText != first.ReplyText || staged.ThreadID != first.ThreadID || staged.ClientRequestID != first.ClientRequestID ||
 		staged.ActiveSessionID != first.ActiveSessionID || staged.SessionThreadID != first.SessionThreadID ||
-		staged.Artifact == nil || string(staged.Artifact.Content) != "exact artifact" || !staged.Persisted {
+		staged.Artifact == nil || string(staged.Artifact.Content) != "exact artifact" {
 		t.Fatalf("staged reply = %#v, want exact first payload", staged)
 	}
 	assertDurableThreadBinding(t, pool, first)
@@ -210,7 +210,7 @@ func TestRepositoryPreservesFirstNoticeKindAndPayloadIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StageReply(notice) error = %v", err)
 	}
-	if !staged.Persisted || staged.Kind != StagedReplyNotice || staged.ReplyText != first.ReplyText || staged.ClientRequestID != first.ClientRequestID {
+	if staged.Kind != StagedReplyNotice || staged.ReplyText != first.ReplyText || staged.ClientRequestID != first.ClientRequestID {
 		t.Fatalf("StageReply(notice) = %#v, want exact persisted notice", staged)
 	}
 
