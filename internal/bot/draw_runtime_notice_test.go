@@ -31,7 +31,6 @@ func newDrawNoticeTestService(t *testing.T, replier *stubReplier) *Service {
 	return svc
 }
 
-// 유료 작업 admission이 거절되면 다른 자식 작업처럼 already_processing 한 번만 안내한다.
 func TestDrawPaidWorkContentionSendsOnlyAlreadyProcessing(t *testing.T) {
 	t.Parallel()
 
@@ -81,7 +80,6 @@ func (d drawCommandDispatcher) HandleMessage(ctx context.Context, _ *webhook.Mes
 	d.controller.HandleDrawImageCommand(ctx, d.meta, parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "unknown"})
 }
 
-// 그림 정산 결과를 확정하지 못하면 실제 pool의 cleanup context를 거쳐 inbox 행이 결과 불명으로 끝난다.
 func TestDrawUnsettledOperationMarksInboxOutcomeUnknown(t *testing.T) {
 	t.Parallel()
 
@@ -122,7 +120,6 @@ func (r *drawDownloadFailureRuntime) LogImageDownloadFailure(_ string, err error
 	r.failures = append(r.failures, err)
 }
 
-// 그림 편집 원본 다운로드는 이미지 질문과 같은 core 다운로드의 오류 문맥을 쓴다.
 func TestDrawEditDownloadFailureUsesSharedDownloadContext(t *testing.T) {
 	t.Parallel()
 

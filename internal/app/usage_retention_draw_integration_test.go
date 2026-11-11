@@ -45,7 +45,6 @@ func TestDrawReconciliationNormalPrunePass(t *testing.T) {
 	}
 }
 
-// 보존 기간이 지난 날짜라도 결과 불명 draw가 참조하는 사용량은 남고, 시도하지 않은 예약은 환불된다.
 func TestPruneKeepsUnknownDrawUsageAndRefundsUnattemptedReservation(t *testing.T) {
 	db := newUsageRetentionTestPool(t)
 

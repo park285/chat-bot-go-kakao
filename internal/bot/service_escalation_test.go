@@ -56,7 +56,6 @@ func TestServiceIgnoresMutedUser(t *testing.T) {
 	}
 }
 
-// guardedImageRoutes는 명령 제한(mute·ban)이 이미지 분기보다 먼저 막아야 하는 질문 경로다.
 var guardedImageRoutes = []string{"direct", "reference", "observed", "preparation notice", "missing reference"}
 
 func TestServiceMutedImageQuestionsHaveNoSideEffects(t *testing.T) {

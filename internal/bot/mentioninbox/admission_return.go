@@ -15,7 +15,6 @@ import (
 // 남긴 채 빠져나와 다음 복귀 메시지가 새 claim으로 가져가게 한다.
 var errClaimAlreadyRecorded = errors.New("mention digest claim already recorded")
 
-// returnWindow는 복귀 발신자에 대해 수락 batch가 읽어 온 결과다.
 type returnWindow struct {
 	cutoff      time.Time
 	expired     int

@@ -63,8 +63,6 @@ func applyTestStateStores(t *testing.T, opts *Options) {
 	}
 }
 
-// noopReplyOutbox는 outbox 동작을 검증하지 않는 테스트가 필수 usage 저장소 계약을 채우게 한다.
-// 답변은 저장된 것처럼 그대로 돌려주고 재처리용 행은 남기지 않는다.
 type noopReplyOutbox struct{}
 
 func (noopReplyOutbox) Get(context.Context, string) (usage.DailyUsage, error) {

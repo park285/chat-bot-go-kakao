@@ -30,8 +30,7 @@ type RuntimeBootstrap struct {
 	WriterGuard  *ValkeyWriterGuard
 }
 
-// BuildRuntimeBootstrap은 logger, metrics, Valkey client, writer guard를 차례로 만든다. 도중에 실패하면
-// 이미 만든 자원을 닫고 nil을 돌려준다.
+// 도중에 실패하면 이미 만든 자원을 닫고 nil을 돌려준다.
 func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBootstrap, error) {
 	runtime := &RuntimeBootstrap{}
 
@@ -73,7 +72,6 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBoo
 	return runtime, nil
 }
 
-// createBootstrapValkeyClient는 connect를 valkeyBootstrapMaxWait 안에서 valkeyBootstrapRetryInterval 간격으로 다시 시도한다.
 // 연결 설정 오류(errValkeyConfiguration)는 재시도해도 바뀌지 않으므로 바로 돌려준다.
 func createBootstrapValkeyClient(
 	ctx context.Context,

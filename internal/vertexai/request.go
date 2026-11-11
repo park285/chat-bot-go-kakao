@@ -92,7 +92,6 @@ func (c *Client) buildGenerationRequest(req *ai.CompletionRequest) (generationRe
 	return generationRequest{model: model, contents: contents, config: config, videos: videos}, nil
 }
 
-// requestHTTPOptions는 요청 단위 SDK 옵션이다.
 // Vertex v1 Part에는 mediaProcessing이 없어(v1beta1에만 있음) agentic 영상 요청만 v1beta1로 보낸다.
 // 사전 집계도 같은 API로 세도록 countTokensConfig와 contentsOnlyCountRequest가 같은 옵션을 넘긴다.
 func (c *Client) requestHTTPOptions(agenticVideo bool) *genai.HTTPOptions {

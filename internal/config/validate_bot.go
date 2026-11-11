@@ -96,7 +96,6 @@ func (c *Config) validateBotChatProvider() []string {
 	}
 }
 
-// validateBotChatModelFamily는 일반 답변 client로 보내는 모델이 직접 API 공급자의 계열인지 확인한다.
 // Anthropic 직접 API는 claude-* 모델만, OpenAI·DeepSeek 직접 API는 claude-* 외 모델만 받는다.
 // 호환 endpoint로 보내는 WEB_SEARCH_ANTHROPIC_MODEL과 항상 OpenAI로 가는 draw 모델은 대상이 아니다.
 func (c *Config) validateBotChatModelFamily() []string {

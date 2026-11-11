@@ -73,8 +73,6 @@ type admissionCaseStep struct {
 	claims     []admissionClaimRow
 }
 
-// 멘션 없음, 멘션 수집, 중복 재전달, 복귀(만료·최근·due), 활성 claim 존재를 한 흐름으로 지나며
-// 단계마다 남는 행 전체와 커밋 후 훅 계수 전체를 고정한다.
 func TestAdmissionRecorderKeepsRowsAndHookCountersPerAdmissionCase(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	metrics := &admissionCounterRecorder{counts: make(map[string]int)}
@@ -277,7 +275,6 @@ func assertAdmissionCaseRows(t *testing.T, pool *pgxpool.Pool, name string, want
 	}
 }
 
-// 수락 문장 하나가 실패하면 수락 전체가 실패하고, 같은 트랜잭션을 그대로 롤백할 수 있어야 한다.
 func TestAdmissionRecorderFailsWholeAdmissionWhenLockStatementFails(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	metrics := &admissionCounterRecorder{counts: make(map[string]int)}

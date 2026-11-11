@@ -17,7 +17,6 @@ const (
 	retentionStateStaged    = "staged"
 )
 
-// 한 번의 정리 pass가 조립된 일곱 대상을 모두 실행한다.
 func TestUsageRetentionPassPrunesEveryTargetIntegration(t *testing.T) {
 	db := newUsageRetentionTestPool(t)
 	old := time.Now().UTC().Add(-60 * 24 * time.Hour)

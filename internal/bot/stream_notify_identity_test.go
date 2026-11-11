@@ -105,7 +105,6 @@ func TestProgressNoticesDoNotSuppressTerminalFailure(t *testing.T) {
 	}
 }
 
-// awaitSentMessage는 진행 안내 goroutine이 want 본문을 보낼 때까지 생성 완료를 늦춘다.
 func awaitSentMessage(sent <-chan string, want string) error {
 	timeout := time.After(time.Second)
 

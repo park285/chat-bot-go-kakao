@@ -70,7 +70,8 @@ func TestAggregationPersistenceCoverageAndRetentionIntegration(t *testing.T) {
 	assertRetention(t, repo, first, now)
 }
 
-// planner가 잠금 subquery를 nested-loop 안쪽에서 재스캔하더라도
+// planner가 잠금 subquery를 nested-loop 안쪽에서 재스캔하더라도 한 번에 가장 오래된 1000행만 지우고,
+// 다른 트랜잭션이 잠근 행과 30일 이내 행은 남겨야 합니다.
 func TestPruneDeletesOneOldestBatchIntegration(t *testing.T) {
 	const plannerOff = "off"
 

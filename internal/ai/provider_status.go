@@ -38,10 +38,8 @@ func (e *ProviderStatusError) Error() string {
 	return msg
 }
 
-// HTTPStatusCode는 본문을 제거한 공급자 상태만 공통 오류 계약에 노출한다.
 func (e *ProviderStatusError) HTTPStatusCode() int { return e.StatusCode }
 
-// ProviderCode는 전송 계층에서 정제한 코드만 반환한다.
 func (e *ProviderStatusError) ProviderCode() string { return providerErrorToken(e.Code) }
 
 // ProviderTransportError는 전송 실패 문구를 버리고 net.Error 분류만 남긴 오류다.

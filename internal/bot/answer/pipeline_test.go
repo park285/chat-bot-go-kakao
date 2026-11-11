@@ -416,7 +416,6 @@ func TestRunPipeline_SendAnswerFailed_SkipsFinalize(t *testing.T) {
 		},
 	}
 
-	// SendAnswerConfirmed가 false를 반환하도록 override
 	sendFailRuntime := &sendFailStubRuntime{stubRuntime: runtime}
 
 	sessions := &stubSessionStore{}
@@ -576,8 +575,6 @@ func TestRunPipeline_StructuredOutputsComposer(t *testing.T) {
 	require.Len(t, receivedMessages, 2)
 	assert.Equal(t, "structured", receivedMessages[0].Content)
 }
-
-// -- sendFailStubRuntime: SendAnswerConfirmed 실패를 시뮬레이션 --
 
 type sendFailStubRuntime struct {
 	*stubRuntime

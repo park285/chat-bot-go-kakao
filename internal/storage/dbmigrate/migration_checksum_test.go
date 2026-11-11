@@ -18,7 +18,7 @@ const migrationChecksumPath = "testdata/applied_migrations.sha256"
 
 var sha256HexPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// 적용 ledger인 schema_migrations는 filename만 기록하므로, 이미 적용된 파일을 고쳐도 운영 DB에는 반영되지 않고 fresh DB와 운영 스키마만 갈라진다
+// 적용 ledger인 schema_migrations는 filename만 기록하므로, 이미 적용된 파일을 고쳐도 운영 DB에는 반영되지 않고 fresh DB와 운영 스키마만 갈라진다.
 func TestAppliedMigrationChecksumsPinned(t *testing.T) {
 	t.Parallel()
 

@@ -103,10 +103,8 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage
 	s.handleIncomingCommand(ctx, msg, meta)
 }
 
-// handleIdentityEventOrRejectedCommand는 닉네임 이벤트를 처리하거나, 명령이면 사용자 설정·저장된 준비 안내 조회와
-// 모든 이미지 분기보다 먼저 mute와 ban을 확인한다. 수락된 명령의 ban 확인은 이곳 한 번뿐이다.
-// 닉네임 이벤트와 비명령 이미지 관찰은 명령 제한에 포함하지 않는다. 금지 사용자의 명령도 직접 첨부한 이미지의
-// 관찰 저장과 수신 로그는 mute와 달리 그대로 남긴다.
+// 명령은 사용자 설정·저장된 준비 안내 조회와 모든 이미지 분기보다 먼저 mute와 ban을 확인하며, 수락된 명령의 ban 확인은 이곳뿐이다.
+// 금지 사용자의 명령도 직접 첨부한 이미지의 관찰 저장과 수신 로그는 mute와 달리 그대로 남긴다.
 func (s *Service) handleIdentityEventOrRejectedCommand(
 	ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext, parsed parse.ParsedCommand,
 ) bool {

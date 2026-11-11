@@ -120,7 +120,6 @@ type PromptGuard interface {
 	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
 }
 
-// Metrics는 답변 경로가 관측하는 계측 계약이며 역할별 인터페이스의 합이다.
 type Metrics interface {
 	BotMetrics
 	BotLLMMetrics

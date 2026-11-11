@@ -233,7 +233,6 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	})
 }
 
-// submitManagedChildJob은 현재 inbox 처리에 자식 작업 하나를 등록하고 pool에 제출한다.
 // 제출이 finalizer 예약 없이 거절되면(pool 없음 포함) 요청 context의 취소만 떼어 여기서 바로 정산한다.
 // 정산은 작업당 한 번이며 Settle → Release → inbox 완료 순서를 지킨다.
 func submitManagedChildJob(ctx context.Context, pool managedTaskQueue, meta *types.MessageContext, job types.ManagedChildJob) bool {
@@ -270,7 +269,7 @@ func submitManagedChildJob(ctx context.Context, pool managedTaskQueue, meta *typ
 	return result.Accepted
 }
 
-// settleThenRelease는 Settle이 panic해도 잠금을 푼다. TTL 없는 draw 잠금이 사용자에게 영구히 남지 않게 한다.
+// Settle이 panic해도 잠금을 푼다. TTL 없는 draw 잠금이 사용자에게 영구히 남지 않게 한다.
 func settleThenRelease(ctx context.Context, job types.ManagedChildJob, meta *types.MessageContext, outcome workerpool.JobOutcome) workerpool.JobOutcome {
 	if job.Release != nil {
 		defer job.Release()
@@ -340,7 +339,7 @@ func summaryLockTimeout(s *Service) time.Duration {
 	return s.workerPolicy.chatSummaryMaxQueueAge + s.workerPolicy.chatSummaryJobTimeout + s.workerPolicy.chatSummaryCleanupTimeout + userLockSlack
 }
 
-// drawQuotaLease는 그림 quota claim이 대기·실행·정리 예산과 잠금 여유를 모두 덮게 잡는 lease다.
+// 그림 quota claim lease는 대기·실행·정리 예산과 잠금 여유를 모두 덮어야 한다.
 func drawQuotaLease(s *Service) time.Duration {
 	return s.workerPolicy.drawMaxQueueAge + s.workerPolicy.drawJobTimeout + max(s.workerPolicy.drawCleanupTimeout, 0) + userLockSlack
 }

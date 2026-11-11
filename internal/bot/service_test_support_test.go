@@ -132,7 +132,6 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 
 func identityAnswerRenderer(answer string) string { return answer }
 
-// finalizeAwaitingCommandPool은 실제 command pool에 제출한 뒤 그 작업의 finalizer가 반환할 때까지 제출자를 붙잡는다.
 // 작업과 finalizer는 pool goroutine에서 실행되고, 제출 호출이 돌아온 뒤에는 작업이 남긴 결과를 동기화 없이 읽을 수 있다.
 // 작업 안에서 t.FailNow를 부르면 worker가 finalizer 없이 끝나 제출자가 깨어나지 않는다.
 type finalizeAwaitingCommandPool struct {
@@ -157,7 +156,6 @@ func (p finalizeAwaitingCommandPool) TrySubmitResult(spec workerpool.JobSpec) wo
 	return result
 }
 
-// submitCommandJobsWithoutWaiting은 실행 중인 작업을 테스트가 직접 관측하도록 제출 대기를 걷어 낸다.
 func submitCommandJobsWithoutWaiting(t *testing.T, svc *Service) {
 	t.Helper()
 
@@ -391,6 +389,7 @@ type blockingGenerator struct {
 
 func (g *blockingGenerator) Complete(_ context.Context, _ *ai.CompletionRequest) (ai.CompletionResult, error) {
 	g.calls++
+
 	var shouldBlock bool
 
 	g.once.Do(func() { shouldBlock = true })

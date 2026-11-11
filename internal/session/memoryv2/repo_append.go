@@ -74,7 +74,6 @@ type appendPrecheck struct {
 	pinned     bool
 }
 
-// loadAppendPrecheck는 멱등 marker, 순번, 번들 형태, pin 여부를 한 번의 왕복으로 읽는다.
 // 멱등 판정은 process-local session lock과 단일 writer guard를 전제로 한다.
 // 여러 writer가 생기면 원자적 compare-and-append 프로토콜로 다시 설계해야 한다.
 func (r *ValkeyRepository) loadAppendPrecheck(ctx context.Context, client valkey.Client, sid, idempotencyKey string) (appendPrecheck, error) {

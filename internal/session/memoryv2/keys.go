@@ -57,7 +57,6 @@ func SessionIndexKey(roomID, userID string) string {
 	return fmt.Sprintf(sessionIndexKeyPrefix+"{%s}:%s", strings.TrimSpace(roomID), strings.TrimSpace(userID))
 }
 
-// IsSessionIndexKey는 key가 SessionIndexKey가 만들 수 있는 형식인지 판정한다.
 func IsSessionIndexKey(key string) bool {
 	rest, ok := strings.CutPrefix(key, sessionIndexKeyPrefix+"{")
 	if !ok {

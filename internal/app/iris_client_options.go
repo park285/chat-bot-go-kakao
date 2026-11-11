@@ -12,7 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
-// irisClientOptions는 transport 옵션만 만든다. 호출자는 WithBotToken으로 bot-control 서명 자격을 넘긴다.
+// 호출자는 WithBotToken으로 bot-control 서명 자격을 넘긴다.
 func irisClientOptions(
 	ctx context.Context,
 	cfg *config.Config,

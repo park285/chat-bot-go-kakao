@@ -69,7 +69,7 @@ func (r *ValkeyRepository) Load(ctx context.Context, sid string) (memtypes.Snaps
 	return snapshot, nil
 }
 
-// LoadRecentMeta는 압축 판정에 쓰는 recent_meta 해시만 읽는다. 번들 형태와 본문은 검증하지 않으며 그 검증은 Load가 맡는다.
+// 번들 형태와 본문은 검증하지 않으며 그 검증은 Load가 맡는다.
 func (r *ValkeyRepository) LoadRecentMeta(ctx context.Context, sid string) (memtypes.RecentMeta, error) {
 	client, err := r.clientOrError()
 	if err != nil {

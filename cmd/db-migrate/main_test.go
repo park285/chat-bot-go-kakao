@@ -122,7 +122,7 @@ func TestRunAppliesMigrationsAndReleasesAdvisoryLock(t *testing.T) {
 	}
 }
 
-// 마이그레이션 DDL이 잠금을 무기한 기다리지 않도록
+// 마이그레이션 DDL이 잠금을 무기한 기다리지 않도록 명령이 소유한 conn에 세션 timeout이 실제로 걸려야 한다.
 func TestApplyMigrationsWithSessionGuardSetsSessionTimeouts(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()

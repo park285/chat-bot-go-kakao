@@ -21,7 +21,6 @@ type State struct {
 	ReportPermanent func(context.Context)
 }
 
-// Repository는 exact-reply outbox와 사용량 조회의 필수 저장소 계약이다.
 // 사용량 회계는 StageReply의 예약과 MarkReplyDelivered의 확정으로만 이뤄진다.
 // Outbox를 구현하지 않는 저장소로 강등해 ledger에 직접 기록하는 경로는 두지 않는다.
 type Repository interface {

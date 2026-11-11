@@ -16,8 +16,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// 금지 사용자의 수락된 명령은 경로와 관계없이 사용자 설정·저장된 준비 안내 조회 전에 한 번만 거절되고,
-// 수신 로그와 직접 첨부한 이미지의 관찰 저장은 그대로 남는다.
 func TestBannedUserCommandRejectedOnceBeforeLookups(t *testing.T) {
 	t.Parallel()
 

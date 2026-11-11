@@ -14,7 +14,6 @@ import (
 
 type patchProviderClientFactory func(t *testing.T, baseURL, model string) ProviderCompletionClient
 
-// patch 생성기의 최저 reasoning effort 요청이 공급자 경계에서 실제로 전송하는 값을 모델별로 고정한다.
 func TestStructuredPatchGeneratorTransmitsLowestSupportedEffort(t *testing.T) {
 	t.Parallel()
 

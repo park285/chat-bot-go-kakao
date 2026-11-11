@@ -9,7 +9,6 @@ import (
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
 )
 
-// ExpireDueDrawClaims는 lease가 지난 미종결 draw를 최대 limit개 잠가 ExpireDraws 정본 전이로 종결한다.
 // 만료는 보존 경계가 아니라 lease 기준이라 before를 쓰지 않으며, 보존 정리 대상과 같은 시그니처를 맞추려고 받는다.
 func ExpireDueDrawClaims(ctx context.Context, pool *pgxpool.Pool, _ time.Time, limit int) (_ int64, err error) {
 	tx, err := pool.Begin(ctx)

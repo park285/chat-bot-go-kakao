@@ -342,8 +342,6 @@ func TestSupportsNativeWebSearchOnlyForResponsesProvider(t *testing.T) {
 	}
 }
 
-// RequireWebSearch 사후조건 실패는 공급자 장애가 아닌 모델 행동이라 breaker는 공급자 호출 성공으로 집계하고,
-// analytics는 Claude·Vertex와 같이 요청 실패로 기록해야 한다.
 func TestRequiredWebSearchWithoutCompletedCallFailsAndKeepsBreakerSuccess(t *testing.T) {
 	t.Parallel()
 

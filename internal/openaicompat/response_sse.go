@@ -26,18 +26,15 @@ type sseStreamOrder struct {
 	done     bool
 }
 
-// responseStreamEnvelope은 이벤트마다 한 번만 푸는 공통 부분이다. 이벤트의 delta는 output_text.delta가 아니면
-// 문자열이 아닐 수 있어 원문으로 받는다.
+// 이벤트의 delta는 output_text.delta가 아니면 문자열이 아닐 수 있어 원문으로 받는다.
 type responseStreamEnvelope struct {
 	Type  string         `json:"type"`
 	Delta jsontext.Value `json:"delta"`
 }
 
-// sseEventHandler는 경로가 아는 의미 이벤트 하나를 처리하고, 그 이벤트로 스트림이 종단에 들어섰는지 돌려준다.
 type sseEventHandler func(envelope responseStreamEnvelope, payload string) (terminal bool, err error)
 
-// responseSSEHandlers는 한 /responses 스트림 경로의 이벤트 처리 함수다. 실패 판정, type 검증, 모르는 이벤트 처리는
-// readResponseSSE가 두 경로에 같은 규칙으로 적용한다.
+// 실패 판정, type 검증, 모르는 이벤트 처리는 readResponseSSE가 두 경로에 같은 규칙으로 적용한다.
 type responseSSEHandlers struct {
 	// semantic의 key는 payload type과 정확히 일치해야 하는 의미 이벤트 type이다.
 	semantic map[string]sseEventHandler
@@ -45,8 +42,7 @@ type responseSSEHandlers struct {
 	failure func(payload string)
 }
 
-// readResponseSSE는 /responses SSE 본문을 읽고 [DONE]·종단 순서를 order에 기록한다. 실패 이벤트나 처리 오류를
-// 만나면 그 자리에서 읽기를 멈추므로 뒤따르는 이벤트가 결과를 바꾸지 못한다.
+// 실패 이벤트나 처리 오류를 만나면 그 자리에서 읽기를 멈추므로 뒤따르는 이벤트가 결과를 바꾸지 못한다.
 func readResponseSSE(body io.Reader, order *sseStreamOrder, handlers responseSSEHandlers) error {
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 0, 64*1024), maxSSEScannerLineSize)
@@ -172,7 +168,6 @@ func isStreamFailureEventType(eventType string) bool {
 	}
 }
 
-// appendOutputTextDelta는 delta가 없으면 빈 문자열로 본다.
 func appendOutputTextDelta(text *boundedTextAccumulator, envelope responseStreamEnvelope) error {
 	if envelope.Type != outputTextDeltaEventType {
 		return fmt.Errorf("validate output_text.delta type: %w", ai.ErrMalformedProviderEnvelope)

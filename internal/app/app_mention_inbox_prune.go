@@ -8,7 +8,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 )
 
-// startMentionInboxPruneLoop는 MENTION_INBOX_ENABLED와 무관하게 보존 기간이 지난 mention inbox 행을 정리한다.
+// MENTION_INBOX_ENABLED와 무관하게 실행한다.
 func (a *App) startMentionInboxPruneLoop(ctx context.Context, pool *pgxpool.Pool) {
 	if a == nil || a.cfg == nil || pool == nil {
 		return

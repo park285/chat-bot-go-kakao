@@ -7,7 +7,6 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
 
-// ManagedChildJob은 durable inbox 처리 하나에 속해 managed pool에서 실행되는 자식 작업이다.
 // Run과 Settle은 제출 시점에 복제한 MessageContext를 받는다.
 type ManagedChildJob struct {
 	Kind        string

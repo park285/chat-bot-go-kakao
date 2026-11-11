@@ -33,7 +33,6 @@ func decodeTerminalGeneratedImageCall(imageCall responses.ResponseOutputItemImag
 	return imageData, mimeType, nil
 }
 
-// decodeCompletedGeneratedImageCall은 completed 응답의 image call을 분류하고 result를 푼다.
 // 호출자가 이미 풀어 보유한 원문(receivedResult)과 같은 result는 새 이미지가 아니므로 풀지 않고 ErrNoGeneratedImage로 넘긴다.
 func decodeCompletedGeneratedImageCall(
 	imageCall responses.ResponseOutputItemImageGenerationCall,

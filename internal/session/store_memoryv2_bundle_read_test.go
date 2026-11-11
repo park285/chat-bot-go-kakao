@@ -49,7 +49,6 @@ func (c *commandRecordingClient) sawCommand(name string) bool {
 	return slices.Contains(c.names, name)
 }
 
-// 압축이 필요 없는 턴은 recent 리스트 본문을 내려받지 않아야 한다. 본문은 프롬프트 구성용 Load만 읽는다.
 func TestMemoryV2AppendAndIdleCompactionChecksSkipRecentListRead(t *testing.T) {
 	t.Parallel()
 

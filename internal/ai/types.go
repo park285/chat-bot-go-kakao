@@ -46,7 +46,6 @@ type VideoClip struct {
 
 func (c VideoClip) IsZero() bool { return c.End == 0 }
 
-// ReasoningEffortLowest는 CompletionRequest.ReasoningEffort에 넣는 공급자 중립 값이다.
 // 각 공급자 어댑터가 요청 모델이 받는 가장 낮은 effort로 바꿔 전송한다.
 const ReasoningEffortLowest = "lowest"
 

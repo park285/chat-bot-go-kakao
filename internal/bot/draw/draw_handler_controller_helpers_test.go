@@ -102,7 +102,6 @@ type asyncTaskQueue struct {
 	wg     sync.WaitGroup
 }
 
-// submit은 core EnqueueDrawJob 계약대로 복제한 meta로 작업을 실행하고 Settle → Release를 한 번 호출한다.
 func (q *asyncTaskQueue) submit(ctx context.Context, meta *bottypes.MessageContext, job bottypes.ManagedChildJob) bool {
 	jobMeta := *meta
 	settle := func(outcome workerpool.JobOutcome) {

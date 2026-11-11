@@ -153,8 +153,7 @@ type drawStateIndexEntry struct {
 	bytes     int64
 }
 
-// measureStateKeys는 SCAN 뒤 사라진 키를 빼고 남은 키의 만료 시각과 크기를 읽는다. TTL이 없는 키는 지워질 때까지
-// 상한에 계속 세도록 만료 시각을 +Inf로 둔다.
+// TTL이 없는 키는 지워질 때까지 상한에 계속 세도록 만료 시각을 +Inf로 둔다.
 func (s *ValkeyDrawStateStore) measureStateKeys(ctx context.Context, keys []string, now time.Time) ([]drawStateIndexEntry, error) {
 	if len(keys) == 0 {
 		return nil, nil
@@ -240,8 +239,7 @@ func (s *ValkeyDrawStateStore) scanStateKeys(ctx context.Context) ([]string, err
 	return keys, nil
 }
 
-// pruneExpiredIndex는 Valkey가 이미 만료시킨 상태 키의 인덱스 항목을 지운다. Valkey는 만료 시각과 같은 순간까지
-// 키를 살려 두므로 만료 시각이 now보다 앞선 항목만 지운다.
+// Valkey는 만료 시각과 같은 순간까지 키를 살려 두므로 만료 시각이 now보다 앞선 항목만 지운다.
 func (s *ValkeyDrawStateStore) pruneExpiredIndex(ctx context.Context, now time.Time) error {
 	expired, err := s.client.Do(ctx, s.client.B().Zrange().Key(drawStateIndexExpiryKey).
 		Min("-inf").Max("("+strconv.FormatInt(now.UnixMilli(), 10)).Byscore().Build()).AsStrSlice()

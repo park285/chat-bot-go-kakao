@@ -18,7 +18,7 @@ func (a *App) startValkeySampler(ctx context.Context) {
 	a.valkeySampler = startBackgroundLoop(ctx, a.logger, "valkey_observation_sampler", a.runValkeySampler)
 }
 
-// runValkeySampler는 종료(panic 포함) 시 현재 관측을 unavailable로 전환한다.
+// 종료(panic 포함) 시 현재 관측을 unavailable로 전환한다.
 func (a *App) runValkeySampler(ctx context.Context) {
 	defer a.metrics.ObserveValkeyUnavailable()
 

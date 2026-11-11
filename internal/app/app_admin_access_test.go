@@ -17,7 +17,6 @@ import (
 
 const testAdminAccessUserID = "admin-user"
 
-// newLiveStorageAppConfig는 migration을 적용한 임시 PostgreSQL과 miniredis를 가리키는 New용 설정이다.
 // New는 프로세스 기본 logger를 바꾸므로 테스트가 끝나면 되돌린다.
 func newLiveStorageAppConfig(t *testing.T) *config.Config {
 	t.Helper()

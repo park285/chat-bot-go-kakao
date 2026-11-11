@@ -89,8 +89,7 @@ func (recorder *AdmissionRecorder) RecordAdmission(
 	return observation.commitHook(recorder.metrics), nil
 }
 
-// runAdmissionStatements는 수락 트랜잭션의 흔한 경로를 한 번의 왕복으로 실행한다. 서버는 큐에 넣은 순서대로
-// 실행하므로 advisory lock이 수집·복귀 문장보다 먼저 잡히고, 한 문장이 실패하면 뒤 문장은 실행되지 않는다.
+// 서버는 큐에 넣은 순서대로 실행하므로 advisory lock이 수집·복귀 문장보다 먼저 잡히고, 한 문장이 실패하면 뒤 문장은 실행되지 않는다.
 // 모든 결과를 순서대로 읽고 batch를 닫은 뒤에만 tx를 다시 쓸 수 있다.
 func (recorder *AdmissionRecorder) runAdmissionStatements(
 	ctx context.Context,

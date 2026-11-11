@@ -47,8 +47,8 @@ func TestSummarizeChatStatsEventsUsesRecordFieldsOnly(t *testing.T) {
 	}
 }
 
-// Kakao chat_logs의 message_type이 NULL이라 Iris가 eventType을 빈 문자열로 싣는 record(direct_rows.rs·ingress/poller/decode.rs의
-// unwrap_or_default)
+// Kakao chat_logs의 message_type이 NULL이면 Iris가 eventType을 빈 문자열로 싣는다(direct_rows.rs·ingress/poller/decode.rs의
+// unwrap_or_default). 그런 record는 종류를 payload type으로 추측하지 않고 건너뛴다.
 func TestSummarizeChatStatsEventsSkipsEmptyEventType(t *testing.T) {
 	t.Parallel()
 

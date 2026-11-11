@@ -112,7 +112,7 @@ type sseStreamState struct {
 	terminalText          string
 }
 
-// sseHandlers는 텍스트 경로의 의미 이벤트 처리 함수다. 실패 이벤트에 사용량이 있으면 멈추기 전에 보존한다.
+// 실패 이벤트에 사용량이 있으면 멈추기 전에 보존한다.
 func (state *sseStreamState) sseHandlers() responseSSEHandlers {
 	return responseSSEHandlers{
 		semantic: map[string]sseEventHandler{

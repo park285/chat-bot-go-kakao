@@ -288,7 +288,6 @@ func (g *ctxAwareGenerator) Complete(ctx context.Context, _ *ai.CompletionReques
 	return ai.CompletionResult{Text: g.reply}, nil
 }
 
-// fileReplyUnsupported는 파일 전송을 다루지 않는 replier 대역이 embed한다.
 type fileReplyUnsupported struct{}
 
 func (fileReplyUnsupported) SendFileReplyConfirmed(context.Context, types.FileReplyCommand) (irisreply.DeliveryOutcome, error) {

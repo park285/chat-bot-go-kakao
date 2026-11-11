@@ -16,8 +16,8 @@ type tokenPrice struct {
 	Version          string    `json:"version"`
 }
 
-// openAIPrices는 조회 시 기존 unpriced 관측에도 사용하는 Standard 토큰 단가입니다. …
-// https://developers.openai.com/api/docs/models/gpt-6-luna … https://developers.openai.com/api/docs/changelog
+// openAIPrices는 조회 시 기존 unpriced 관측에도 사용하는 Standard 토큰 단가이며, Terra는 단가 인하 이후 가격입니다.
+// 출처: https://developers.openai.com/api/docs/models (gpt-6-luna·gpt-6.1-sol·gpt-5.6-terra), https://developers.openai.com/api/docs/changelog
 var openAIPrices = []tokenPrice{
 	{Model: "gpt-5.6-terra", Since: time.Date(2026, time.July, 30, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 200, CacheWrite: 2500, Output: 12000, LongContextAbove: 272000, Version: "openai-standard-2026-07-30"},
 	{Model: "gpt-6-luna", Since: time.Date(2026, time.September, 22, 0, 0, 0, 0, time.UTC), Input: 100, CachedInput: 10, CacheWrite: 125, Output: 500, LongContextAbove: 272000, Version: "openai-standard-2026-09-22"},

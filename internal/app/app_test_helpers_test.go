@@ -28,7 +28,6 @@ func newReadyStatusCache() *runtimekit.ReadyStatusCache {
 	return runtimekit.NewReadyStatusCache(time.Second)
 }
 
-// withAdminAccess는 New가 한 번 만들어 모든 관리 표면에 넘기는 Authorizer와 감사 로그를 테스트 App에 채운다.
 func withAdminAccess(app *App) *App {
 	app.adminAuthorizer = newAdminAuthorizer(app.cfg)
 	app.adminAudit = audit.NewValkeyAuditLog(app.valkeyClient, app.cfg.AdminAuditMaxEntries, app.cfg.AdminAuditRetention)

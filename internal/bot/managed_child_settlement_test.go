@@ -21,7 +21,6 @@ import (
 
 const childSettlementPanic = "child job panic"
 
-// childSettlementProbe는 한 자식 작업 경로를 실제 managed pool에 제출하고 그 정산 횟수를 센다.
 type childSettlementProbe struct {
 	submit  func()
 	settled <-chan struct{}
@@ -149,7 +148,7 @@ func newImageSettlementProbe(t *testing.T, panicRun bool) childSettlementProbe {
 	}
 }
 
-// countingDrawLocker는 draw 잠금 해제만 센다. 이 잠금은 quota 정산을 끝낸 draw finalizer 안에서만 풀린다.
+// 이 잠금은 quota 정산을 끝낸 draw finalizer 안에서만 풀린다.
 type countingDrawLocker struct {
 	userlock.Locker
 

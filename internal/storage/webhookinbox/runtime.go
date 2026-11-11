@@ -274,7 +274,6 @@ func (r *Runtime) maintenanceInterval() time.Duration {
 	return min(30*time.Second, r.policy.Lease/3)
 }
 
-// maintain은 lease 회수·stale sweep·terminal prune을 claim loop와 분리해 주기 실행한다.
 // DB가 느려 cleaner가 예산을 다 써도 claim과 wake 처리는 멈추지 않는다.
 func (r *Runtime) maintain(ctx context.Context) {
 	defer close(r.maintenanceDone)

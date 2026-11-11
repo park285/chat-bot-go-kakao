@@ -19,7 +19,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
-// dependencyCallTimeout은 생성 전 저장소·외부 조회 한 번의 상한이다.
 const dependencyCallTimeout = 10 * time.Second
 
 func (s *Service) newDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {

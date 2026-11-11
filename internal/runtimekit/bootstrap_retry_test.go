@@ -22,7 +22,6 @@ type bootstrapStubClient struct {
 	valkey.Client
 }
 
-// bootstrapAttempts는 처음 failures번은 err로 실패하고 그 뒤에는 연결에 성공한다.
 type bootstrapAttempts struct {
 	calls    int
 	failures int

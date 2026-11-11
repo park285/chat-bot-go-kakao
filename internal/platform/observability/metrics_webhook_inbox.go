@@ -9,7 +9,6 @@ import (
 	"github.com/park285/shared-go/v2/pkg/obsmetrics"
 )
 
-// InboxLabelCount는 inbox가 소유한 닫힌 label 집합의 한 series 값이다.
 type InboxLabelCount struct {
 	Label string
 	Count uint64

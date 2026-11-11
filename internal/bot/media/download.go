@@ -46,7 +46,6 @@ func WithDownloadByteLimit(ctx context.Context, maxBytes int) context.Context {
 	return context.WithValue(ctx, imageDownloadByteLimitContextKey{}, maxBytes)
 }
 
-// DownloadByteLimit은 WithDownloadByteLimit이 ctx에 둔 상한을, 없으면 MaxImageBytes를 반환한다.
 func DownloadByteLimit(ctx context.Context) int {
 	if ctx != nil {
 		if maxBytes, ok := ctx.Value(imageDownloadByteLimitContextKey{}).(int); ok && maxBytes > 0 && maxBytes < MaxImageBytes {

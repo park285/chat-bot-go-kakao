@@ -68,7 +68,6 @@ func ArtifactClientRequestID(meta *types.MessageContext, prepared *artifact.Prep
 	}, ":")
 }
 
-// DrawImageClientRequestID는 그림 생성 결과 reply ID다. 공백을 잘라낸 canonical message ID를 그대로 seed로 쓰며
 // ImageClientRequestID와 hash·seed 형식이 달라 서로 바꿔 쓸 수 없다.
 func DrawImageClientRequestID(meta *types.MessageContext, payload string) string {
 	if meta == nil {
@@ -90,7 +89,6 @@ func DrawImageClientRequestID(meta *types.MessageContext, payload string) string
 	return strings.Join(parts, ":")
 }
 
-// ImageClientRequestID는 카드·주식·프로필처럼 내용으로 식별하는 이미지 reply ID이며 ContentReplyIdentity를 seed로 쓴다.
 func ImageClientRequestID(meta *types.MessageContext, imageData []byte) string {
 	if meta == nil {
 		return ""
@@ -106,7 +104,6 @@ func ImageClientRequestID(meta *types.MessageContext, imageData []byte) string {
 	return strings.Join([]string{"chatbotgo", stringutil.TruncatedLogHash(seed), "image", stringutil.TruncatedLogHash(hex.EncodeToString(sum[:]))}, ":")
 }
 
-// ImageReplyCommand는 내용 기반 ImageClientRequestID와 meta의 발신 스레드로 이미지 reply 명령을 만든다.
 // 이미지 바이트는 복사해 호출자 버퍼와 분리한다.
 func ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand {
 	if meta == nil {
@@ -124,8 +121,7 @@ func ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType st
 	}
 }
 
-// BatchClientRequestID는 모든 command가 식별자를 가질 때만 batch 식별자를 만든다. 하나라도 비면 빈 값을
-// 돌려 전송 경계에서 거절되게 하며, 식별자가 있는 일부만으로 batch ID를 만들지 않는다.
+// 하나라도 비면 빈 값을 돌려 전송 경계에서 거절되게 하며, 식별자가 있는 일부만으로 batch ID를 만들지 않는다.
 func BatchClientRequestID(commands []types.ImageReplyCommand) string {
 	ids := make([]string, 0, len(commands))
 

@@ -8,9 +8,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
-// validateOutputs는 strict schema로 해석한 답변의 표시·저장 텍스트를 검증하고 PostgreSQL text에 저장할 수 없는 NUL을
-// 거부한다. 질문 답변은 structured output 한 경로만 쓰므로 모든 필드를 decoded structured 기준으로 검사한다.
-// 첨부 파일의 바이너리 내용에는 문자열 저장 제약을 적용하지 않는다.
+// PostgreSQL text에 저장할 수 없는 NUL을 거부하되, 첨부 파일의 바이너리 내용에는 이 제약을 적용하지 않는다.
 func validateOutputs(
 	protection prompt.GenerationProtection,
 	output AnswerOutput,

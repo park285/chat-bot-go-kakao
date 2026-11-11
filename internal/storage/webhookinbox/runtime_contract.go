@@ -31,8 +31,7 @@ type processingStore interface {
 }
 
 type maintenanceStore interface {
-	// Policy는 저장소가 claim lease와 종단 보존에 쓰는 정책이다. Runtime은 lease 하한 검증, 회수 주기,
-	// 종단 정리 기준을 이 값에서만 읽는다.
+	// Runtime은 lease 하한 검증, 회수 주기, 종단 정리 기준을 이 값에서만 읽는다.
 	Policy() InboxPolicy
 	RecoverExpiredClaims(context.Context, time.Time, int, int) (RecoveryResult, error)
 	MarkStaleBefore(context.Context, time.Time, int) (RecoveryResult, error)
@@ -59,7 +58,7 @@ type Dispatcher interface {
 	HandleMessage(ctx context.Context, msg *webhook.Message)
 }
 
-// BacklogSnapshot은 진단에 노출하는 durable backlog 상태다. Dead 계열 필드는 backlog에 포함되지 않는 영구 유실 잔량이다.
+// Dead 계열 필드는 backlog에 포함되지 않는 영구 유실 잔량이다.
 type BacklogSnapshot struct {
 	Dead int
 	// UnresolvedDead는 보존된 Dead 중 운영상 종결 메타데이터가 없는 행 수다.
@@ -68,7 +67,6 @@ type BacklogSnapshot struct {
 	OldestDeadAge  time.Duration
 }
 
-// ActiveBacklogSnapshot은 짧은 주기로 갱신하는 retry 대기 backlog 조회 결과다.
 type ActiveBacklogSnapshot struct {
 	OldestRetryAge time.Duration
 }

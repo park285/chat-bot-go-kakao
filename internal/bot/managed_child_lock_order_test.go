@@ -17,7 +17,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 )
 
-// settlementLockProbe는 정산 안내를 보내는 순간 같은 사용자 잠금이 아직 잡혀 있는지 기록하는 replier다.
 type settlementLockProbe struct {
 	stubReplier
 
@@ -211,7 +210,6 @@ func submitSummaryLockOrderJob(t *testing.T) (*settlementLockProbe, *capturingCo
 	return probe, queue
 }
 
-// 네 자식 작업 경로 모두 정산 안내를 보낸 뒤에야 사용자 잠금을 푼다.
 func TestManagedChildSettlementNoticeKeepsUserLock(t *testing.T) {
 	t.Parallel()
 
@@ -234,7 +232,6 @@ func TestManagedChildSettlementNoticeKeepsUserLock(t *testing.T) {
 	}
 }
 
-// Settle이 panic해도 자식 작업의 잠금은 풀린다.
 func TestManagedChildReleasesLockWhenSettlementPanics(t *testing.T) {
 	t.Parallel()
 

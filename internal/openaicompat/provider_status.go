@@ -63,7 +63,6 @@ func sanitizeCompletionError(operation string, err error) error {
 	return err
 }
 
-// providerStatusErrorFromBody는 오류 본문에서 code/type/param만 꺼내고 나머지 본문은 버린다.
 func providerStatusErrorFromBody(operation string, statusCode int, raw []byte) *ai.ProviderStatusError {
 	statusErr := &ai.ProviderStatusError{Operation: operation, StatusCode: statusCode}
 

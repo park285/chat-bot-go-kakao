@@ -209,7 +209,7 @@ func loadSharedRoomDisplayEnvConfig() (sharedAccessControlConfig, error) {
 	}, nil
 }
 
-// 방 격리 전 전역 key(userID)는 runtime이 조용히 버리던 형식이라 config 로드에서 거절한다. … 오류에는 사용자 식별자를 싣지 않고 위치나 개수만 싣는다.
+// 전역 key(userID)는 runtime이 조용히 버리는 형식이라 config 로드에서 거절한다. 오류에는 사용자 식별자를 싣지 않고 위치나 개수만 싣는다.
 func roomScopedKey(key string) bool {
 	roomID, userID, ok := strings.Cut(strings.TrimSpace(key), "/")
 

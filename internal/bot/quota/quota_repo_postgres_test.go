@@ -24,7 +24,6 @@ func testDB(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// reserveTestUsage는 ReserveDraw가 transaction 안에서 실행하는 예약 SQL을 단독으로 실행한다.
 func reserveTestUsage(t *testing.T, db *pgxpool.Pool, userID string, date time.Time, limit int) ReserveResult {
 	t.Helper()
 

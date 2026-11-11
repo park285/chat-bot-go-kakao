@@ -335,7 +335,6 @@ func TestDeliveryConflictRetriesWhenBlockedStateCannotPersist(t *testing.T) {
 	}
 }
 
-// 식별자가 빠진 답변은 outbox 없이 보내는 대신 저장 단계에서 처리 실패로 끝난다.
 func TestStageQuestionReplyRejectsMissingIdentity(t *testing.T) {
 	for name, meta := range map[string]*types.MessageContext{
 		"nil meta":          nil,

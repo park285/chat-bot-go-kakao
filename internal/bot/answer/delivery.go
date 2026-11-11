@@ -85,8 +85,7 @@ func shouldSendSeparateResponseMention(mention, artifact bool) bool {
 	return mention && artifact
 }
 
-// shouldMention은 답변에 질문자 mention을 붙일지 정하는 유일한 판단이다. 생성 단계의 본문 mention과
-// 전달 단계의 mention 전송은 모두 이 결과를 따른다. 준비 안내(notice)에는 mention을 붙이지 않는다.
+// 생성 단계의 본문 mention과 전달 단계의 mention 전송은 모두 이 결과만 따른다.
 func shouldMention(commandKind parse.CommandKind, kind usage.StagedReplyKind) bool {
 	return kind != usage.StagedReplyNotice && (commandKind == parse.CommandAsk || commandKind == parse.CommandAskImage)
 }

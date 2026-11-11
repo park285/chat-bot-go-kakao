@@ -110,7 +110,7 @@ type imageGenerationCompletedEvent struct {
 	Response *responses.Response `json:"response"`
 }
 
-// sseHandlers는 이미지 경로의 의미 이벤트 처리 함수다. 이미지 스트림의 종단은 response.completed뿐이다.
+// 이미지 스트림의 종단은 response.completed뿐이다.
 func (state *imageGenerationStreamState) sseHandlers(outputFormat string) responseSSEHandlers {
 	return responseSSEHandlers{semantic: map[string]sseEventHandler{
 		outputTextDeltaEventType: func(envelope responseStreamEnvelope, _ string) (bool, error) {

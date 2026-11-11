@@ -18,8 +18,6 @@ const (
 	responseOutputContentTypeText = "output_text"
 )
 
-// extractResponseCitations는 최종 답변 message의 url_citation만 골라 OpenAI 추적 매개변수를 지운 뒤
-// 다른 공급자와 같은 websearch 출처 규칙(URL 안전성·중복 제거·제목·개수)으로 정규화한다.
 func extractResponseCitations(items []responses.ResponseOutputItemUnion, selectedText string) ai.CitationMetadata {
 	item := selectedResponseMessage(items, selectedText)
 	if item == nil {

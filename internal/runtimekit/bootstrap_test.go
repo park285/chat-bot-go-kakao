@@ -12,7 +12,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-// bootstrapTestConfig는 임시 로그 디렉터리와 miniredis 주소를 쓰는 실제 bootstrap 설정이다.
 // BuildRuntimeBootstrap은 프로세스 기본 logger를 바꾸므로 테스트가 끝나면 되돌린다.
 func bootstrapTestConfig(t *testing.T) (*config.Config, *miniredis.Miniredis) {
 	t.Helper()

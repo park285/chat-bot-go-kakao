@@ -9,15 +9,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// CompletionSteps는 생성 직후 적용할 후처리 단계다. 이미지 분석은 지금까지 어느 단계도 거치지 않았고,
-// 단계별 적용 여부는 ledger 입력 토큰과 추가 LLM 호출을 바꾸므로 별도로 결정한다.
+// 단계별 적용 여부는 ledger 입력 토큰과 추가 LLM 호출 수를 바꾼다.
 // 질문 답변은 생성자가 강제한 strict structured output이라 생성 원문의 출력 보호 검사는 최종 출력 검증이 맡는다.
 type CompletionSteps struct {
 	CorrectPromiseOnly bool
 	FillInputTokens    bool
 }
 
-// Complete는 답변 생성 호출과 steps가 켠 후처리를 순서대로 수행하는 유일한 생성 완료 경로다.
 func (e GenerationEngine) Complete(
 	ctx context.Context,
 	meta *types.MessageContext,

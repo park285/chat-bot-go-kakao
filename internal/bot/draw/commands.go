@@ -39,7 +39,7 @@ func (s Controller) HandleDrawImageCommand(ctx context.Context, meta *types.Mess
 	})
 }
 
-// admitDraw는 모든 그림 요청이 거치는 수락 절차다. 잠금은 세션 해석 → Draw 잠금 → build 안의 Ask·Image 스냅샷 잠금
+// 모든 그림 요청이 거친다. 잠금은 세션 해석 → Draw 잠금 → build 안의 Ask·Image 스냅샷 잠금
 // 순서로 잡는다. 경로별 생성 요청과 그 실패 안내는 build가 맡고, Draw 잠금 해제 책임은 enqueue가 인수한다.
 func (s Controller) admitDraw(
 	ctx context.Context,
@@ -88,7 +88,7 @@ func (s Controller) admitDraw(
 	}
 }
 
-// rejectMissingDrawUser는 업로드·스레드 참조 경로만 수락 절차 전에 거치는 빈 UserID 거절이다.
+// 업로드·스레드 참조 경로만 수락 절차 전에 이 빈 UserID 거절을 거친다.
 func (s Controller) rejectMissingDrawUser(meta *types.MessageContext) bool {
 	if strings.TrimSpace(meta.UserID) != "" {
 		return false

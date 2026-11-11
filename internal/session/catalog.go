@@ -281,7 +281,7 @@ func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID strin
 	return nil
 }
 
-// ScanSessionIndexKeys는 cursor부터 세션 인덱스 키 한 쪽을 읽는다. 돌려준 cursor가 0이면 순회가 끝난 것이다.
+// 돌려준 cursor가 0이면 순회가 끝난 것이다.
 // 돌려준 키는 SessionIndexMembers와 GhostPrune에만 넘기는 불투명 값이다.
 func (c *ValkeySessionCatalog) ScanSessionIndexKeys(ctx context.Context, cursor uint64, count int64) ([]string, uint64, error) {
 	client, err := c.clientOrError()
@@ -297,7 +297,7 @@ func (c *ValkeySessionCatalog) ScanSessionIndexKeys(ctx context.Context, cursor 
 	return scan.Elements, scan.Cursor, nil
 }
 
-// SessionIndexMembers는 인덱스 키 하나의 세션 ID를 모두 읽는다. 응답이 nil이면 exists가 false다.
+// 응답이 nil이면 exists가 false다.
 func (c *ValkeySessionCatalog) SessionIndexMembers(ctx context.Context, indexKey string) (sessionIDs []string, exists bool, err error) {
 	client, err := c.clientOrError()
 	if err != nil {

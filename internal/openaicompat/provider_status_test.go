@@ -46,7 +46,6 @@ func TestProviderStatusCodeReadsSanitizedSDKErrorWithoutBody(t *testing.T) {
 	}
 }
 
-// streamHTTP client에는 전체 timeout이 없으므로 오류 본문이 멈춰도 읽기 상한 뒤에는 상태 오류로 끝나야 한다.
 func TestStreamHTTPStatusErrorBoundsStalledProviderBody(t *testing.T) {
 	tests := []struct {
 		name      string

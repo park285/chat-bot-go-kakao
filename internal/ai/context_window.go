@@ -59,7 +59,7 @@ var knownContextWindowPrefixes = []struct {
 	{prefix: "deepseek-v4", window: 1000000},
 }
 
-// knownInputTokenLimits는 압축 기준(knownContextWindows)을 공급자 입력 한도보다 작게 둔 모델의 공급자 입력 한도다.
+// 압축 기준(knownContextWindows)을 공급자 입력 한도보다 작게 둔 모델만 담는다.
 var knownInputTokenLimits = map[string]int{
 	// Gemini models.get의 inputTokenLimit.
 	modelGeminiArgon: 1048576,
@@ -133,7 +133,6 @@ func IsGPT56Family(model string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), gpt56ModelPrefix)
 }
 
-// IsClaudeFamily는 claude-* 계열 모델인지 알려 준다. Context window 고정과 기동 시 공급자·모델 계열 검사가 이 판정을 쓴다.
 func IsClaudeFamily(model string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), claudeModelPrefix)
 }

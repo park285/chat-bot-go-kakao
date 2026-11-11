@@ -123,7 +123,7 @@ func (s *Store) Reset(ctx context.Context, sessionID string) error {
 	return nil
 }
 
-// storeSessionID는 빈 ID를 거절한다. 빈 ID는 모든 호출자가 `chatbot:session:{}:*` 번들 하나를 공유하게 만든다.
+// 빈 ID는 모든 호출자가 `chatbot:session:{}:*` 번들 하나를 공유하게 만들므로 거절한다.
 func storeSessionID(sessionID string) (string, error) {
 	sid := strings.TrimSpace(sessionID)
 	if sid == "" {

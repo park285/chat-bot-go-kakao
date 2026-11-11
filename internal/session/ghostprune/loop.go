@@ -12,7 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
-// Catalog는 세션 인덱스 순회와 ghost entry 제거 기능만 요구한다. 인덱스 키는 Catalog가 돌려준 값을 그대로 되넘긴다.
+// 인덱스 키는 Catalog가 돌려준 값을 그대로 되넘긴다.
 type Catalog interface {
 	ScanSessionIndexKeys(ctx context.Context, cursor uint64, count int64) (indexKeys []string, next uint64, err error)
 	SessionIndexMembers(ctx context.Context, indexKey string) (sessionIDs []string, exists bool, err error)

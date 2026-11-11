@@ -18,8 +18,7 @@ type ReplyPolicy struct {
 	ObserveFailure func(ReplyObserver)
 }
 
-// PolicyReplier는 여러 기능이 공유하는 텍스트 reply 전송 계약이다. Iris 전송 확인까지 성공해야 true이며,
-// 실패하면 policy.FailureLog(비어 있으면 send_reply_failed) 이벤트로 기록한다.
+// Iris 전송 확인까지 성공해야 true이며, 실패하면 policy.FailureLog(비어 있으면 send_reply_failed) 이벤트로 기록한다.
 type PolicyReplier interface {
 	SendReplyWithPolicy(ctx context.Context, meta *MessageContext, message string, policy ReplyPolicy) bool
 }

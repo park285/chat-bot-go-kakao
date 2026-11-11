@@ -239,8 +239,7 @@ func ReplyStatusDetail(status *iris.ReplyStatusSnapshot) string {
 	return strings.TrimSpace(*status.Detail)
 }
 
-// BuildIrisSendOptions는 이미지 전송 옵션을 만든다. Iris는 threadId가 있으면 항상 thread 범위로 전달하므로
-// threadScope는 보내지 않는다.
+// Iris는 threadId가 있으면 항상 thread 범위로 전달하므로 threadScope는 보내지 않는다.
 func BuildIrisSendOptions(threadID, clientRequestID string) []iris.SendOption {
 	var opts []iris.SendOption
 

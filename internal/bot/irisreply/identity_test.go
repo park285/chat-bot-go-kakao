@@ -123,8 +123,6 @@ func TestDrawImageClientRequestIDUsesCanonicalMessageIDOnly(t *testing.T) {
 	}
 }
 
-// TestDrawImageClientRequestIDRequiresCanonicalMessageID는 chatLogID 또는 room·user·thread 합성 seed로
-// 식별자를 만들던 폴백이 없어졌는지 고정한다. 빈 식별자는 전송 경계에서 거절된다.
 func TestDrawImageClientRequestIDRequiresCanonicalMessageID(t *testing.T) {
 	t.Parallel()
 

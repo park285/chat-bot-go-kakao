@@ -58,7 +58,6 @@ func runtimeOperationByID(id operationID) (runtimeOperation, error) {
 	return runtimeOperation{}, fmt.Errorf("%w: id %d", errOperationNotAllowed, id)
 }
 
-// PinnedRoutes는 client가 호출하도록 고정한 operation의 HTTP method와 path를 표 순서대로 돌려준다.
 func PinnedRoutes() iter.Seq2[string, string] {
 	return func(yield func(method, path string) bool) {
 		for _, operation := range runtimeOperations {

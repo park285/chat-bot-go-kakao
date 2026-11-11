@@ -77,7 +77,6 @@ func (r *Runtime) Snapshot() workerpool.ManagedSnapshot {
 	return snapshot
 }
 
-// LabelCount는 닫힌 label 집합의 한 값과 그 누적 횟수다.
 type LabelCount struct {
 	Label string
 	Count uint64

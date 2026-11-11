@@ -14,18 +14,14 @@ import (
 )
 
 const (
-	// PruneInterval은 기존 사용량 정리 주기를 보존한다.
-	PruneInterval = time.Hour
-	// MaxPruneBatch는 정리 대상 하나가 한 batch에서 지우는 최대 행 수다.
+	PruneInterval   = time.Hour
 	MaxPruneBatch   = 1000
 	maxPruneBatches = 4
 )
 
-// PruneTarget은 보존 정리 대상 하나를 before 이전 행 최대 limit개만큼 정리하고 정리한 행 수를 돌려준다.
 // 오류에는 대상 이름이 담겨 있어야 한다.
 type PruneTarget func(ctx context.Context, before time.Time, limit int) (int64, error)
 
-// PruneRotation은 app이 조립한 보존 정리 대상 목록을 batch마다 모두 실행한다.
 type PruneRotation struct {
 	targets []PruneTarget
 
@@ -33,13 +29,13 @@ type PruneRotation struct {
 	cursor int
 }
 
-// NewPruneRotation은 targets 순서를 회전의 기준 순서로 쓰는 PruneRotation을 만든다.
+// targets 순서가 회전의 기준 순서다.
 func NewPruneRotation(targets ...PruneTarget) *PruneRotation {
 	return &PruneRotation{targets: targets}
 }
 
-// PruneBefore는 모든 대상을 한 번씩 실행하고 대상별 정리 수의 최댓값을 돌려준다. 최댓값이 limit이면 남은 행이 있을 수
-// 있다는 포화 신호다. 대상 하나가 실패하면 뒤 대상은 실행하지 않고 그때까지의 최댓값과 오류를 돌려준다.
+// 돌려준 최댓값이 limit이면 남은 행이 있을 수 있다는 포화 신호다. 대상 하나가 실패하면 뒤 대상은 실행하지 않고
+// 그때까지의 최댓값과 오류를 돌려준다.
 func (r *PruneRotation) PruneBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
 	if before.IsZero() {
 		return 0, errors.New("prune boundary is required")

@@ -195,8 +195,8 @@ func TestConvertRawCacheAwareMessagesMergesBreakpointWithImages(t *testing.T) {
 	}
 }
 
-// OpenAI /responses/input_tokens가 받아들이는 최상위 요청 인자다. …
-// temperature·prompt_cache_key·max_tool_calls·prompt_cache_options·store를 실으면 400 unknown_parameter로 거부되고, 아래 필드만 200으로
+// OpenAI /responses/input_tokens가 받아들이는 최상위 요청 인자다.
+// 실측에서 temperature·prompt_cache_key·max_tool_calls·prompt_cache_options·store를 실으면 400 unknown_parameter로 거부되고, 아래 필드만 200으로
 // 통과한다.
 var inputTokenSchemaFields = []string{
 	payloadFieldModel,

@@ -19,7 +19,6 @@ func (a *App) startAnalyticsPruneLoop(ctx context.Context) {
 	})
 }
 
-// 보존 정리는 기동 직후와 interval마다 실행하며, context 종료로 끝난 정리는 실패로 기록하지 않는다.
 func runAnalyticsPruneLoop(ctx context.Context, interval time.Duration, prune func(context.Context) error, logger *slog.Logger) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()

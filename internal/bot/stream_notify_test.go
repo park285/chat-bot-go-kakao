@@ -53,7 +53,6 @@ func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
 	svc.streamNotifyFirstDelay = 50 * time.Millisecond
 	svc.streamNotifySecondDelay = 100 * time.Millisecond
 
-	// 생성이 첫 안내 전에 즉시 끝난다.
 	_, err := (botanswer.ProgressNotifier{Deps: answerDepsVal(svc)}).Run(t.Context(), &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID},
 		func() (ai.CompletionResult, error) { return ai.CompletionResult{}, nil })
 	if err != nil {

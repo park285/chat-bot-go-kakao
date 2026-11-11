@@ -29,8 +29,8 @@ func (a *Sender) withTransientReplyRetry(ctx context.Context, send func(context.
 	return nil
 }
 
-// RetryingImageReplier는 전달 확인까지 포함한 이미지 전송 전체를 하나의 재시도 단위로 다시 보낸다.
-// 여러 장 묶음도 묶음 전체를 다시 보내며, 같은 clientRequestId로 Iris admission dedup에 기댄다.
+// 전달 확인까지 포함한 이미지 전송 전체가 재시도 단위다. 여러 장 묶음도 묶음 전체를 다시 보내며,
+// 같은 clientRequestId로 Iris admission dedup에 기댄다.
 type RetryingImageReplier struct {
 	delegate *ConfirmedIrisImageReplySender
 }
@@ -71,7 +71,6 @@ func (r RetryingImageReplier) SendImageReplies(ctx context.Context, commands []b
 	return nil
 }
 
-// retryTransientOperation은 callback이 수행하는 delivery 확인까지 하나의 Iris reply 단위로 재시도한다.
 func retryTransientOperation(ctx context.Context, send func(context.Context) error) error {
 	if err := retryTransient(ctx, defaultRetryPolicy(), send); err != nil {
 		return fmt.Errorf("retry transient Iris reply operation: %w", err)

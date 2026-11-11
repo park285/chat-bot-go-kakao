@@ -571,7 +571,6 @@ func TestRunStopsPromptlyOnContextCancellation(t *testing.T) {
 	}
 }
 
-// stubCatalog는 인덱스 순회와 멤버 조회는 실제 catalog에 맡기고 제거만 가로챈다.
 type stubCatalog struct {
 	*session.ValkeySessionCatalog
 

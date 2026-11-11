@@ -102,8 +102,6 @@ func TestRealValkeyAppendExchangeKeepsPinnedSessionWithoutTTL(t *testing.T) {
 	}
 }
 
-// newRealValkeyAppendFixture는 여러 시험이 함께 쓰는 서버에서 append가 갱신하는 세션 index가 섞이지 않도록
-// 시험마다 room을 따로 쓰고, index와 TTL이 없는 pin 시험의 키까지 시험이 끝나면 지운다.
 func newRealValkeyAppendFixture(t *testing.T) (*ValkeyRepository, valkey.Client, AppendParams) {
 	t.Helper()
 

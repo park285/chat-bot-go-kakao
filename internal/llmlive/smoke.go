@@ -180,7 +180,8 @@ func videoInput(t *testing.T, client Provider, opts Options) {
 	requireJSONObject(t, result.Text)
 }
 
-// 영상 하나씩의 static 집계로 환산한 길이가 실제와 맞아야 5분 기준 선택이 의미 있고
+// 영상 하나씩의 static 집계로 환산한 길이가 실제와 맞아야 5분 기준 선택이 의미 있고,
+// 탐색형 요청은 사전 집계와 처리 증거가 있는 정상 완료가 모두 되어야 한다.
 func agenticVideoInput(t *testing.T, client Provider, opts Options) {
 	t.Helper()
 

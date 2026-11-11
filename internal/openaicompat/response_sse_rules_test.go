@@ -12,7 +12,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-// 텍스트와 이미지 /responses 스트림은 실패 판정, type 검증, 모르는 이벤트 처리 규칙이 같아야 한다.
 func TestResponseSSERulesMatchAcrossTextAndImagePaths(t *testing.T) {
 	const providerSecret = "provider-secret-must-not-escape"
 
