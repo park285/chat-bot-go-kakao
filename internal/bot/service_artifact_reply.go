@@ -7,17 +7,18 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 )
 
 func sendStagedArtifactConfirmed(
 	ctx context.Context,
 	s *Service,
 	meta *types.MessageContext,
-	staged contracts.StagedReply,
-) (contracts.DeliveryOutcome, bool) {
+	staged usage.StagedReply,
+) (botanswer.DeliveryOutcome, bool) {
 	companion := staged
 
 	companion.Artifact = nil
@@ -30,7 +31,7 @@ func sendStagedArtifactConfirmed(
 	if hasCompanion && (companion.ClientRequestID == "" || reflectutil.IsNil(s.markdownReplier)) {
 		s.metrics.ObserveBotReplyFailure()
 
-		return contracts.DeliveryUnknown, false
+		return botanswer.DeliveryUnknown, false
 	}
 
 	command := types.FileReplyCommand{
@@ -61,11 +62,11 @@ func sendStagedArtifactConfirmed(
 		return textOutcome, false
 	}
 
-	if outcome == irisreply.DeliveryFresh || textOutcome == contracts.DeliveryFresh {
-		return contracts.DeliveryFresh, true
+	if outcome == irisreply.DeliveryFresh || textOutcome == botanswer.DeliveryFresh {
+		return botanswer.DeliveryFresh, true
 	}
 
-	return contracts.DeliveryDuplicate, true
+	return botanswer.DeliveryDuplicate, true
 }
 
 type artifactReplyMetrics interface {

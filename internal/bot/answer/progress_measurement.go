@@ -1,0 +1,97 @@
+package answer
+
+import (
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
+)
+
+const (
+	maxFirstProgressSourceAge = 24 * time.Hour
+	firstProgressTolerance    = 1100 * time.Millisecond
+)
+
+type firstProgressRecorder struct {
+	observer FirstProgressMetrics
+	finished bool
+}
+
+func newFirstProgressRecorderWithMetrics(meta *types.MessageContext, observer FirstProgressMetrics) *firstProgressRecorder {
+	if meta == nil || !meta.QuestionProgressEligible {
+		return nil
+	}
+
+	return &firstProgressRecorder{observer: observer}
+}
+
+func (r *firstProgressRecorder) finish(observation answermetrics.FirstProgressObservation) {
+	if r == nil || r.finished {
+		return
+	}
+
+	r.finished = true
+
+	if r.observer != nil {
+		r.observer.ObserveQuestionFirstProgress(observation)
+	}
+}
+
+func sentFirstProgressObservation(
+	meta *types.MessageContext,
+	notifierStartedAt time.Time,
+	timerFiredAt time.Time,
+	confirmedAt time.Time,
+) (answermetrics.FirstProgressObservation, bool) {
+	invalid := answermetrics.FirstProgressObservation{
+		Outcome: answermetrics.FirstProgressOutcomeInvalidSourceTime,
+	}
+
+	if meta == nil || meta.SourceCreatedAtMS <= 0 || meta.InboxAdmittedAt.IsZero() ||
+		meta.ProcessingStartedAt.IsZero() || notifierStartedAt.IsZero() || timerFiredAt.IsZero() ||
+		confirmedAt.IsZero() {
+		return invalid, false
+	}
+
+	sourceAt := time.UnixMilli(meta.SourceCreatedAtMS)
+	phases := []answermetrics.FirstProgressPhaseObservation{
+		{Phase: answermetrics.FirstProgressPhaseSourceToAdmission, Duration: meta.InboxAdmittedAt.Sub(sourceAt)},
+		{Phase: answermetrics.FirstProgressPhaseInboxWait, Duration: meta.ProcessingStartedAt.Sub(meta.InboxAdmittedAt)},
+		{Phase: answermetrics.FirstProgressPhasePreGeneration, Duration: notifierStartedAt.Sub(meta.ProcessingStartedAt)},
+		{Phase: answermetrics.FirstProgressPhaseTimerWait, Duration: timerFiredAt.Sub(notifierStartedAt)},
+		{Phase: answermetrics.FirstProgressPhaseIrisConfirmation, Duration: confirmedAt.Sub(timerFiredAt)},
+	}
+	total := confirmedAt.Sub(sourceAt)
+
+	if total < 0 || total > maxFirstProgressSourceAge {
+		return invalid, false
+	}
+
+	var phaseTotal time.Duration
+
+	for _, phase := range phases {
+		if phase.Duration < 0 || phase.Duration > total+firstProgressTolerance {
+			return invalid, false
+		}
+
+		phaseTotal += phase.Duration
+	}
+
+	if durationAbs(total-phaseTotal) > firstProgressTolerance {
+		return invalid, false
+	}
+
+	return answermetrics.FirstProgressObservation{
+		Outcome:     answermetrics.FirstProgressOutcomeSent,
+		E2EDuration: total,
+		Phases:      phases,
+	}, true
+}
+
+func durationAbs(duration time.Duration) time.Duration {
+	if duration < 0 {
+		return -duration
+	}
+
+	return duration
+}

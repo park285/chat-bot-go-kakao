@@ -10,9 +10,10 @@ import (
 	iris "github.com/park285/iris-client-go/v5/iris"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
@@ -31,8 +32,8 @@ func replyCommand(meta *types.MessageContext, message string) types.ReplyCommand
 	}
 }
 
-func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.MessageContext, staged contracts.StagedReply, mention bool) (contracts.DeliveryOutcome, bool) {
-	if staged.Kind == contracts.StagedReplyNotice {
+func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.MessageContext, staged usage.StagedReply, mention bool) (botanswer.DeliveryOutcome, bool) {
+	if staged.Kind == usage.StagedReplyNotice {
 		return sendStagedNoticeConfirmed(ctx, s, staged)
 	}
 
@@ -73,7 +74,7 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 	return mapDeliveryOutcome(outcome), false
 }
 
-func sendStagedNoticeConfirmed(ctx context.Context, s *Service, staged contracts.StagedReply) (contracts.DeliveryOutcome, bool) {
+func sendStagedNoticeConfirmed(ctx context.Context, s *Service, staged usage.StagedReply) (botanswer.DeliveryOutcome, bool) {
 	command := types.ReplyCommand{
 		RoomID: staged.RoomID, Message: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
 		ThreadID: staged.ThreadID,
@@ -101,19 +102,19 @@ func sendStagedNoticeConfirmed(ctx context.Context, s *Service, staged contracts
 	return mapDeliveryOutcome(outcome), false
 }
 
-func mapDeliveryOutcome(outcome irisreply.DeliveryOutcome) contracts.DeliveryOutcome {
+func mapDeliveryOutcome(outcome irisreply.DeliveryOutcome) botanswer.DeliveryOutcome {
 	switch outcome {
 	case irisreply.DeliveryFresh:
-		return contracts.DeliveryFresh
+		return botanswer.DeliveryFresh
 	case irisreply.DeliveryDuplicate:
-		return contracts.DeliveryDuplicate
+		return botanswer.DeliveryDuplicate
 	case irisreply.DeliveryConflict:
-		return contracts.DeliveryConflict
+		return botanswer.DeliveryConflict
 	case irisreply.DeliveryUnknown:
-		return contracts.DeliveryUnknown
+		return botanswer.DeliveryUnknown
 	}
 
-	return contracts.DeliveryUnknown
+	return botanswer.DeliveryUnknown
 }
 
 func (s *Service) renderAnswerOutput(answer string) string {

@@ -6,7 +6,7 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
@@ -20,7 +20,7 @@ type sessionStore interface {
 	Reset(ctx context.Context, roomID, threadID, userID string) error
 	AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
 	AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
-	contracts.GenerationBudgetCompactor
+	botanswer.GenerationBudgetCompactor
 }
 
 type userPreferencesStore interface {

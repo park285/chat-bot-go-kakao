@@ -6,7 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -17,24 +17,24 @@ func (r serviceRuntime) LogAnswerPipelineStage(ctx context.Context, meta *types.
 	r.logAnswerPipelineStage(ctx, meta, commandKind, stage, extra)
 }
 
-func (r serviceRuntime) PrepareAnswerOutput(ctx context.Context, meta *types.MessageContext, promptText string, commandKind parse.CommandKind, completion ai.CompletionResult) (contracts.AnswerOutput, error) {
+func (r serviceRuntime) PrepareAnswerOutput(ctx context.Context, meta *types.MessageContext, promptText string, commandKind parse.CommandKind, completion ai.CompletionResult) (botanswer.AnswerOutput, error) {
 	out, err := prepareQuestionAnswerOutput(ctx, r.Service, meta, promptText, commandKind, completion)
 	if err != nil {
-		return contracts.AnswerOutput{}, fmt.Errorf("prepare service answer output: %w", err)
+		return botanswer.AnswerOutput{}, fmt.Errorf("prepare service answer output: %w", err)
 	}
 
 	return out, nil
 }
 
-func (r serviceRuntime) NewStructuredPromptComposer(meta *types.MessageContext, prompts *prompt.Store, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
+func (r serviceRuntime) NewStructuredPromptComposer(meta *types.MessageContext, prompts *prompt.Store, guard botanswer.PromptGuard, logger *slog.Logger) botanswer.PromptComposer {
 	return promptcomposer.NewStructuredComposer(prompts, guard, logger).
 		WithClock(r.currentTime).
 		WithPersonaDeveloper(personaDeveloperParts(r.Service, meta)).
 		WithSkillDeveloper(skillDeveloperPrompt(r.Service))
 }
 
-func answerDepsVal(s *Service) contracts.Deps {
-	return contracts.Deps{
+func answerDepsVal(s *Service) botanswer.Deps {
+	return botanswer.Deps{
 		Runtime: serviceRuntime{s},
 
 		Sessions:  s.sessions,
@@ -60,4 +60,4 @@ func answerDepsVal(s *Service) contracts.Deps {
 	}
 }
 
-var _ contracts.Runtime = serviceRuntime{}
+var _ botanswer.Runtime = serviceRuntime{}

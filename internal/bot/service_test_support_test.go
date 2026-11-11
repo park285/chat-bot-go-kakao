@@ -17,7 +17,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
-	answerpresentation "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/presentation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
@@ -373,10 +372,10 @@ func assertCasualAskReply(t *testing.T, reply string) {
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 뭐해", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
-	assertSingleReply(t, replier.messages, answerpresentation.CompactCasualReply)
+	assertSingleReply(t, replier.messages, compactCasualReply)
 
-	if got := sessions.appendedAnswer; got != answerpresentation.CompactCasualReply {
-		t.Fatalf("persisted answer = %q, want %q", got, answerpresentation.CompactCasualReply)
+	if got := sessions.appendedAnswer; got != compactCasualReply {
+		t.Fatalf("persisted answer = %q, want %q", got, compactCasualReply)
 	}
 }
 

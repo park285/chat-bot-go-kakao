@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	answergeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 )
@@ -30,7 +30,7 @@ func TestClassifyGenerationError(t *testing.T) {
 	}{
 		{
 			name: "insufficient generation budget",
-			err:  fmt.Errorf("wrapped: %w", answergeneration.ErrInsufficientImageVisionBudget),
+			err:  fmt.Errorf("wrapped: %w", botanswer.ErrInsufficientImageVisionBudget),
 			want: llmmetrics.FailureReasonInsufficientGenerationBudget,
 		},
 		{

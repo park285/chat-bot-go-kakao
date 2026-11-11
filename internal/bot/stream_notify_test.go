@@ -11,8 +11,7 @@ import (
 	"github.com/park285/iris-client-go/v5/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/progress"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -53,10 +52,13 @@ func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
 	svc.streamNotifyFirstDelay = 50 * time.Millisecond
 	svc.streamNotifySecondDelay = 100 * time.Millisecond
 
-	doneCh := make(chan struct{})
-	close(doneCh) // 즉시 완료
+	// 생성이 첫 안내 전에 즉시 끝난다.
+	_, err := (botanswer.ProgressNotifier{Deps: answerDepsVal(svc)}).Run(t.Context(), &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID},
+		func() (ai.CompletionResult, error) { return ai.CompletionResult{}, nil })
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
 
-	(progress.Notifier{Deps: answerDepsVal(svc)}).RunStream(t.Context(), &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 	assertNoReplies(t, replier.messages)
 }
 
@@ -81,27 +83,30 @@ func assertStreamNotifierCount(t *testing.T, firstDelay, secondDelay time.Durati
 	svc.streamNotifyFirstDelay = firstDelay
 	svc.streamNotifySecondDelay = secondDelay
 
-	doneCh := make(chan struct{})
-	finished := make(chan struct{})
+	finished := make(chan error, 1)
 
 	go func() {
-		(progress.Notifier{Deps: answerDepsVal(svc)}).RunStream(t.Context(), &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
-		close(finished)
+		_, err := (botanswer.ProgressNotifier{Deps: answerDepsVal(svc)}).Run(t.Context(), &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID},
+			func() (ai.CompletionResult, error) {
+				for range wantMessages {
+					select {
+					case <-replier.started:
+					case <-time.After(time.Second):
+						return ai.CompletionResult{}, errors.New("timed out waiting for stream notification")
+					}
+				}
+
+				return ai.CompletionResult{}, nil
+			})
+		finished <- err
 	}()
 
-	for range wantMessages {
-		select {
-		case <-replier.started:
-		case <-time.After(time.Second):
-			t.Fatal("timed out waiting for stream notification")
-		}
-	}
-
-	close(doneCh)
-
 	select {
-	case <-finished:
-	case <-time.After(time.Second):
+	case err := <-finished:
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+	case <-time.After(time.Duration(wantMessages+1) * time.Second):
 		t.Fatal("stream notifier did not stop after completion")
 	}
 
@@ -122,12 +127,20 @@ func TestRunStreamNotifiers_ContextCancelStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel() // 즉시 취소
 
-	doneCh := make(chan struct{})
-	(progress.Notifier{Deps: answerDepsVal(svc)}).RunStream(ctx, &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
+	_, err := (botanswer.ProgressNotifier{Deps: answerDepsVal(svc)}).Run(ctx, &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID},
+		func() (ai.CompletionResult, error) {
+			<-ctx.Done()
+
+			return ai.CompletionResult{}, nil
+		})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+
 	assertNoReplies(t, replier.messages)
 }
 
-func TestRunWithProgressNotifiersJoinsInFlightReply(t *testing.T) {
+func TestProgressNotifierRunJoinsInFlightReply(t *testing.T) {
 	replier := &stubReplier{started: make(chan struct{}, 1), release: make(chan struct{})}
 	svc := newMinimalServiceWithStreamGen(t, replier, &stubStreamGenerator{answer: "ok"})
 
@@ -137,7 +150,7 @@ func TestRunWithProgressNotifiersJoinsInFlightReply(t *testing.T) {
 	result := make(chan error, 1)
 
 	go func() {
-		_, err := (answerpipeline.Controller{Deps: answerDepsVal(svc)}).RunWithProgressNotifiers(
+		_, err := (botanswer.ProgressNotifier{Deps: answerDepsVal(svc)}).Run(
 			t.Context(),
 			&types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID},
 			func() (ai.CompletionResult, error) {
@@ -155,7 +168,7 @@ func TestRunWithProgressNotifiersJoinsInFlightReply(t *testing.T) {
 
 	select {
 	case err := <-result:
-		t.Fatalf("RunWithProgressNotifiers() returned before notifier joined: %v", err)
+		t.Fatalf("Run() returned before notifier joined: %v", err)
 	case <-time.After(20 * time.Millisecond):
 	}
 
@@ -164,10 +177,10 @@ func TestRunWithProgressNotifiersJoinsInFlightReply(t *testing.T) {
 	select {
 	case err := <-result:
 		if err != nil {
-			t.Fatalf("RunWithProgressNotifiers() error = %v", err)
+			t.Fatalf("Run() error = %v", err)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("RunWithProgressNotifiers() did not return after notifier completed")
+		t.Fatal("Run() did not return after notifier completed")
 	}
 }
 

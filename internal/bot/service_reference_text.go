@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/delivery"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
@@ -64,7 +64,7 @@ func (s *Service) handleUnavailableThreadReference(
 		return true
 	}
 
-	(delivery.Coordinator{Deps: answerDepsVal(s)}).Deliver(ctx, meta, parsed.Prompt, parsed.Kind, stagedReplyToAnswer(staged))
+	(botanswer.DeliveryCoordinator{Deps: answerDepsVal(s)}).Deliver(ctx, meta, parsed.Prompt, parsed.Kind, staged)
 
 	return true
 }

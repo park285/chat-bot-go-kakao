@@ -3,7 +3,7 @@ package bot
 import (
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
@@ -11,7 +11,7 @@ import (
 
 //nolint:interfacebloat // Bot metrics는 no-op 구현과 함께 하나의 명시적 계약으로 의도적으로 유지한다.
 type botMetrics interface {
-	contracts.Metrics
+	botanswer.Metrics
 	sessionThreadBindingMetrics
 	artifactReplyMetrics
 	escalationFailOpenMetrics

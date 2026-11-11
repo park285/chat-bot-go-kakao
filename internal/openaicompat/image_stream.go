@@ -1,7 +1,6 @@
 package openaicompat
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -20,6 +19,8 @@ import (
 )
 
 type imageGenerationStreamState struct {
+	sseStreamOrder
+
 	usage         ai.TokenUsage
 	usageReported bool
 	text          boundedTextAccumulator
@@ -30,7 +31,6 @@ type imageGenerationStreamState struct {
 	mimeType         string
 	model            string
 	completed        bool
-	done             bool
 }
 
 func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, requestedModel, outputFormat string) (*ai.ImageGenerationResult, error) {
@@ -57,8 +57,11 @@ func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, r
 		}
 	}()
 
+	// 이 client에는 전체 timeout이 없어 오류 본문을 읽지 않고 header의 request ID만 남긴다.
 	if resp.StatusCode != http.StatusOK {
-		return nil, &ai.ProviderStatusError{Operation: "image generation streaming", StatusCode: resp.StatusCode}
+		return nil, &ai.ProviderStatusError{
+			Operation: "image generation streaming", StatusCode: resp.StatusCode, RequestID: resp.Header.Get(providerRequestIDHeader),
+		}
 	}
 
 	state, err := c.consumeImageGenerationSSEStream(resp.Body, requestedModel, outputFormat)
@@ -85,35 +88,13 @@ func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, r
 }
 
 func (c *Client) consumeImageGenerationSSEStream(body io.Reader, requestedModel, outputFormat string) (*imageGenerationStreamState, error) {
-	scanner := bufio.NewScanner(body)
-	scanner.Buffer(make([]byte, 0, 64*1024), maxSSEScannerLineSize)
-
 	state := &imageGenerationStreamState{model: strings.TrimSpace(requestedModel)}
-	event := sseEventBuffer{}
 
-	for scanner.Scan() {
-		line := scanner.Text()
-		if line == "" {
-			if err := processImageGenerationSSEEvent(state, event.eventType, event.dataLines, outputFormat); err != nil {
-				return nil, fmt.Errorf("process image generation sse event: %w", err)
-			}
-
-			event.reset()
-
-			continue
-		}
-
-		if err := event.addLine(line); err != nil {
-			return nil, fmt.Errorf("buffer image generation sse event: %w", err)
-		}
-	}
-
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("scan image generation streaming response: %w", err)
-	}
-
-	if err := processImageGenerationSSEEvent(state, event.eventType, event.dataLines, outputFormat); err != nil {
-		return nil, fmt.Errorf("process trailing image generation sse event: %w", err)
+	err := readResponseSSE(body, &state.sseStreamOrder, imageSSEWording, func(eventType, payload string) (bool, error) {
+		return processImageGenerationSSEEvent(state, eventType, payload, outputFormat)
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	return state, nil
@@ -143,42 +124,19 @@ type imageGenerationEventEnvelope struct {
 	Type string `json:"type"`
 }
 
-func processImageGenerationSSEEvent(state *imageGenerationStreamState, eventType string, dataLines []string, outputFormat string) error {
-	if len(dataLines) == 0 {
-		return nil
-	}
-
-	payload := strings.Join(dataLines, "\n")
-	isDone := payload == "[DONE]"
-
-	if isDone && strings.TrimSpace(eventType) != "" {
-		return fmt.Errorf("semantic header on image generation [DONE] event: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	if isDone {
-		if !state.completed || state.done {
-			return fmt.Errorf("invalid image generation [DONE] event: %w", ai.ErrMalformedProviderEnvelope)
-		}
-
-		state.done = true
-
-		return nil
-	}
-
-	if state.completed {
-		return fmt.Errorf("semantic image event after terminal state: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
+// processImageGenerationSSEEvent는 실패 이벤트를 곧바로 ErrStreamFailed로 돌려주어 이후 이벤트를 읽지 않게 한다.
+// 그래서 이미지 스트림의 종단은 response.completed뿐이다.
+func processImageGenerationSSEEvent(state *imageGenerationStreamState, eventType, payload, outputFormat string) (bool, error) {
 	effectiveType, err := resolveImageGenerationEventType(eventType, payload)
 	if err != nil {
-		return fmt.Errorf("resolve image generation event type: %w", err)
+		return false, fmt.Errorf("resolve image generation event type: %w", err)
 	}
 
 	if err := processKnownImageGenerationSSEEvent(state, effectiveType, payload, outputFormat); err != nil {
-		return fmt.Errorf("process known image generation sse event: %w", err)
+		return false, fmt.Errorf("process known image generation sse event: %w", err)
 	}
 
-	return nil
+	return state.completed, nil
 }
 
 func resolveImageGenerationEventType(eventType, payload string) (string, error) {
@@ -232,7 +190,7 @@ func processKnownImageGenerationSSEEvent(state *imageGenerationStreamState, even
 			return fmt.Errorf("validate image generation failure event: %w", err)
 		}
 
-		return fmt.Errorf("%w: %s", ai.ErrStreamFailed, eventType)
+		return fmt.Errorf("%w: %s", ai.ErrStreamFailed, describeStreamFailure(eventType, payload))
 	default:
 		return nil
 	}

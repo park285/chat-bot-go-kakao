@@ -11,7 +11,7 @@ import (
 	"github.com/park285/iris-client-go/v5/webhook"
 	"github.com/park285/shared-go/v2/pkg/panicguard"
 
-	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -308,7 +308,7 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *types.MessageConte
 	}
 
 	if !enqueueCommandJob(ctx, s, string(parse.CommandAsk), meta, release, func(jobCtx context.Context, jobMeta *types.MessageContext) {
-		(answerpipeline.Controller{Deps: answerDepsVal(s)}).HandleAsk(jobCtx, jobMeta, parsed.Prompt)
+		(botanswer.Controller{Deps: answerDepsVal(s)}).HandleAsk(jobCtx, jobMeta, parsed.Prompt)
 	}) {
 		notifyQueueFull(ctx, s, meta, "bot.errors.queue_full", "send_ask_queue_full_message_failed")
 

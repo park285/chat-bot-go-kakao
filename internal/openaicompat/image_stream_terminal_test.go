@@ -72,6 +72,84 @@ func TestImageGenerationSSEFailureErrorsAreContentFree(t *testing.T) {
 	}
 }
 
+func TestImageGenerationSSEFailureDescribesProviderCodeLikeText(t *testing.T) {
+	const providerSecret = "provider-secret-must-not-escape"
+
+	for _, test := range []struct {
+		name      string
+		eventType string
+		payload   string
+		want      string
+	}{
+		{name: "bare code", eventType: bareErrorEventType, payload: `{"type":"error","code":"server_error","message":"` + providerSecret + `"}`, want: "error (server_error)"},
+		{name: "nested code", eventType: "response.failed", payload: `{"type":"response.failed","error":{"code":"rate_limit_exceeded","message":"` + providerSecret + `"}}`, want: "response.failed (rate_limit_exceeded)"},
+		{name: "incomplete reason", eventType: "response.incomplete", payload: `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}`, want: "response.incomplete (max_output_tokens)"},
+		{name: "free text code", eventType: "response.error", payload: `{"type":"response.error","code":"` + providerSecret + ` sk-abc"}`, want: "response.error"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			raw := imageSSEEvent(test.eventType, test.payload)
+			_, imageErr := consumeImageSSEForTest(raw)
+			_, textErr := runGoldenSSE(t, newGoldenStreamClient(t), raw)
+
+			for path, err := range map[string]error{"image": imageErr, "text": textErr} {
+				if !errors.Is(err, ai.ErrStreamFailed) {
+					t.Fatalf("%s error = %v, want ErrStreamFailed", path, err)
+				}
+
+				if want := ai.ErrStreamFailed.Error() + ": " + test.want; !strings.HasSuffix(err.Error(), want) {
+					t.Fatalf("%s error = %q, want suffix %q", path, err, want)
+				}
+
+				if strings.Contains(err.Error(), providerSecret) {
+					t.Fatalf("%s error leaked provider payload: %v", path, err)
+				}
+			}
+		})
+	}
+}
+
+func TestGenerateImageStatusErrorKeepsSanitizedRequestID(t *testing.T) {
+	t.Parallel()
+
+	const providerSecret = "provider-secret-must-not-escape"
+
+	for _, test := range []struct {
+		name      string
+		requestID string
+		want      string
+	}{
+		{name: "token request id", requestID: "req_image123", want: "image generation streaming status 400 request_id=req_image123"},
+		{name: "unsafe request id", requestID: providerSecret + " injected", want: "image generation streaming status 400"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("X-Request-Id", test.requestID)
+				w.WriteHeader(http.StatusBadRequest)
+				testutil.WriteResponse(t, w, `{"error":{"message":"`+providerSecret+`","type":"invalid_request_error","code":"unknown_parameter"}}`)
+			}))
+			defer server.Close()
+
+			client := newTestClient(t, server.URL+"/v1", "test-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
+
+			image, err := client.GenerateImage(t.Context(), &ai.ImageGenerationRequest{Prompt: "draw", Model: "gpt-test"})
+			if image != nil || !ai.IsProviderStatus(err, http.StatusBadRequest) {
+				t.Fatalf("GenerateImage() = (%v, %v), want status 400 without image", image, err)
+			}
+
+			if !strings.HasSuffix(err.Error(), test.want) {
+				t.Fatalf("GenerateImage() error = %q, want suffix %q", err, test.want)
+			}
+
+			if strings.Contains(err.Error(), providerSecret) {
+				t.Fatalf("GenerateImage() error leaked provider payload: %v", err)
+			}
+		})
+	}
+}
+
 func TestGenerateImageRejectsBareErrorBeforeEOFOrCompletion(t *testing.T) {
 	t.Parallel()
 

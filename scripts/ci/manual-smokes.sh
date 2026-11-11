@@ -49,7 +49,7 @@ case "$1" in
   web-search-quality)
     export RUN_NATIVE_WEB_SEARCH_QUALITY_E2E=true
     exec go test -timeout 60m -count=1 -tags=integration -v \
-      -run '^TestNativeWebSearchQualityE2E$' ./internal/bot/answer/pipeline
+      -run '^TestNativeWebSearchQualityE2E$' ./internal/bot/answer
     ;;
   claude-live)
     export RUN_CLAUDE_LIVE_SMOKE=true

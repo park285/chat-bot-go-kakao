@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	answergeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
@@ -115,7 +115,7 @@ func generationFailureMessageKey(promptText string, err error) string {
 
 func classifyGenerationError(err error) llmmetrics.FailureReason {
 	switch {
-	case errors.Is(err, answergeneration.ErrInsufficientImageVisionBudget):
+	case errors.Is(err, botanswer.ErrInsufficientImageVisionBudget):
 		return llmmetrics.FailureReasonInsufficientGenerationBudget
 	case errors.Is(err, context.DeadlineExceeded):
 		return llmmetrics.FailureReasonDeadlineExceeded

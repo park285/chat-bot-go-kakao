@@ -19,10 +19,6 @@ import (
 
 const (
 	maxTextStreamBytes         = 1 << 20
-	maxSSEEventBytes           = 10 << 20
-	maxSSEEventTypeBytes       = 256
-	maxSSEEventDataLines       = 1024
-	maxSSEScannerLineSize      = maxSSEEventBytes
 	responseCompletedEventType = "response.completed"
 )
 
@@ -112,15 +108,9 @@ type responseStreamEnvelope struct {
 	decoded bool
 }
 
-type sseStreamPhase uint8
-
-const (
-	sseStreamOpen sseStreamPhase = iota
-	sseStreamCompleted
-	sseStreamFailed
-)
-
 type sseStreamState struct {
+	sseStreamOrder
+
 	buf                   boundedTextAccumulator
 	usage                 ai.TokenUsage
 	usageReported         bool
@@ -130,120 +120,42 @@ type sseStreamState struct {
 	webSearchCalls        int
 	citations             ai.CitationMetadata
 	terminalText          string
-	phase                 sseStreamPhase
-	done                  bool
 	failure               error
 }
 
-type sseEventBuffer struct {
-	eventType string
-	dataLines []string
-	dataBytes int
-}
-
-func (event *sseEventBuffer) reset() {
-	event.eventType = ""
-	event.dataLines = nil
-	event.dataBytes = 0
-}
-
-func (event *sseEventBuffer) addLine(line string) error {
-	if value, ok := strings.CutPrefix(line, "event:"); ok {
-		if len(value) > maxSSEEventTypeBytes {
-			return fmt.Errorf("sse event type exceeds %d bytes: %w", maxSSEEventTypeBytes, ai.ErrMalformedProviderEnvelope)
-		}
-
-		event.eventType = strings.TrimSpace(value)
-
-		return nil
-	}
-
-	value, ok := strings.CutPrefix(line, "data:")
-	if !ok {
-		return nil
-	}
-
-	if len(event.dataLines) >= maxSSEEventDataLines {
-		return fmt.Errorf("sse event exceeds %d data lines: %w", maxSSEEventDataLines, ai.ErrMalformedProviderEnvelope)
-	}
-
-	separatorBytes := 0
-
-	if len(event.dataLines) > 0 {
-		separatorBytes = 1
-	}
-
-	remaining := maxSSEEventBytes - event.dataBytes
-	if separatorBytes > remaining || len(value) > remaining-separatorBytes {
-		return fmt.Errorf("sse event data exceeds %d bytes: %w", maxSSEEventBytes, ai.ErrMalformedProviderEnvelope)
-	}
-
-	event.dataLines = append(event.dataLines, strings.TrimSpace(value))
-
-	event.dataBytes += separatorBytes + len(value)
-
-	return nil
-}
-
-func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLines []string) error {
-	if len(dataLines) == 0 {
-		return nil
-	}
-
-	payload := strings.Join(dataLines, "\n")
-	isDone := payload == "[DONE]"
-
-	if isDone && strings.TrimSpace(eventType) != "" {
-		return fmt.Errorf("semantic header on [DONE] event: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	if isDone {
-		if state.phase == sseStreamOpen || state.done {
-			return fmt.Errorf("invalid [DONE] event: %w", ai.ErrMalformedProviderEnvelope)
-		}
-
-		state.done = true
-
-		return nil
-	}
-
-	if state.phase != sseStreamOpen {
-		return fmt.Errorf("semantic event after stream terminal state: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
+// processSSEEvent는 실패 이벤트를 오류로 돌려주지 않고 state.failure에 남긴 뒤 종단으로 알린다.
+// 그래서 텍스트 스트림은 실패 뒤의 [DONE]을 받고, 그 밖의 이벤트는 malformed로 거절한다.
+func (state *sseStreamState) processSSEEvent(eventType, payload string) (bool, error) {
 	effectiveType, envelope, err := resolveResponseStreamEvent(eventType, payload)
 	if err != nil {
-		return fmt.Errorf("resolve response stream event type: %w", err)
+		return false, fmt.Errorf("resolve response stream event type: %w", err)
 	}
 
 	switch effectiveType {
 	case "response.output_text.delta":
 		if err := decodeOutputTextDelta(state, envelope); err != nil {
-			return fmt.Errorf("output_text.delta event: %w", err)
+			return false, fmt.Errorf("output_text.delta event: %w", err)
 		}
 
-		return nil
+		return false, nil
 	case responseCompletedEventType:
 		if err := decodeCompletedEvent(state, payload); err != nil {
-			return fmt.Errorf("completed event: %w", err)
+			return false, fmt.Errorf("completed event: %w", err)
 		}
 
-		state.phase = sseStreamCompleted
-
-		return nil
+		return true, nil
 	case bareErrorEventType, "response.error", "response.failed", "response.incomplete":
 		captureFailureBilling(state, payload)
 
 		state.failure = fmt.Errorf("%w: %s", ai.ErrStreamFailed, describeStreamFailure(effectiveType, payload))
-		state.phase = sseStreamFailed
 
-		return nil
+		return true, nil
 	default:
 		if err := decodeOpaqueStreamEvent(payload); err != nil {
-			return fmt.Errorf("opaque stream event: %w", err)
+			return false, fmt.Errorf("opaque stream event: %w", err)
 		}
 
-		return nil
+		return false, nil
 	}
 }
 

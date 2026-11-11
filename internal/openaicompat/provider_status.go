@@ -9,12 +9,14 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
+const providerRequestIDHeader = "X-Request-Id"
+
 func providerStatusErrorFromAPI(operation string, apiErr *openai.Error) *ai.ProviderStatusError {
 	statusErr := &ai.ProviderStatusError{
 		Operation: operation, StatusCode: apiErr.StatusCode, Code: apiErr.Code, Type: apiErr.Type, Param: apiErr.Param,
 	}
 	if apiErr.Response != nil {
-		statusErr.RequestID = apiErr.Response.Header.Get("X-Request-Id")
+		statusErr.RequestID = apiErr.Response.Header.Get(providerRequestIDHeader)
 	}
 
 	return statusErr

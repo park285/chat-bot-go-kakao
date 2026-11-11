@@ -13,8 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
@@ -126,9 +125,9 @@ func TestSendAnswerConfirmedUsesRequiredMarkdownReplier(t *testing.T) {
 
 	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, &types.MessageContext{
 		RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:confirmed-required",
-	}, contracts.StagedReply{RoomID: captureTestRoomID, ClientRequestID: "confirmed-required", ReplyText: testActionAnswer}, false)
+	}, usage.StagedReply{RoomID: captureTestRoomID, ClientRequestID: "confirmed-required", ReplyText: testActionAnswer}, false)
 
-	if !sent || outcome != contracts.DeliveryFresh {
+	if !sent || outcome != botanswer.DeliveryFresh {
 		t.Fatalf("sendStagedAnswerConfirmed() = %v, %v, want fresh/true", outcome, sent)
 	}
 	if len(replier.messages) != 1 || replier.messages[0] != testActionAnswer {
@@ -142,13 +141,13 @@ func TestSendStagedAnswerConfirmedSendsArtifactThroughConfirmedFileCapability(t 
 	prepared := &artifact.Prepared{
 		Format: artifact.FormatTXT, FileName: "notes.txt", ContentType: "text/plain", Content: []byte("hello"),
 	}
-	staged := contracts.StagedReply{
+	staged := usage.StagedReply{
 		RoomID: captureTestRoomID, ThreadID: captureTestThreadID,
 		ClientRequestID: "artifact-request-1", Artifact: prepared,
 	}
 
 	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, nil, staged, false)
-	if !sent || outcome != contracts.DeliveryDuplicate {
+	if !sent || outcome != botanswer.DeliveryDuplicate {
 		t.Fatalf("sendStagedAnswerConfirmed() = %v, %v, want duplicate/true", outcome, sent)
 	}
 	if got := string(fileReply.payload); got != "hello" {
@@ -165,13 +164,13 @@ func TestSendStagedAnswerConfirmedCarriesMentionOnMarkdownReply(t *testing.T) {
 		MarkdownReplier: replier,
 	})
 	meta := &types.MessageContext{UserID: "12345", SenderName: testCanonicalMentionNickname, RoomType: "OM"}
-	staged := contracts.StagedReply{
+	staged := usage.StagedReply{
 		RoomID: captureTestRoomID, ClientRequestID: "mention-request-1",
 		ReplyText: "@" + testCanonicalMentionNickname + "\n\nanswer",
 	}
 
 	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, true)
-	if !sent || outcome != contracts.DeliveryFresh {
+	if !sent || outcome != botanswer.DeliveryFresh {
 		t.Fatalf("sendStagedAnswerConfirmed() = %v, %v, want fresh/true", outcome, sent)
 	}
 	if replier.command.Mention == nil || replier.command.Mention.UserID != 12345 || replier.command.Mention.Nickname != testCanonicalMentionNickname {
@@ -226,7 +225,7 @@ func TestSessionDeletionGuardTerminatesQuestionBeforeGeneration(t *testing.T) {
 				RoomID: captureTestRoomID, UserID: captureTestUserID,
 			}
 
-			(answerpipeline.Controller{Deps: answerDepsVal(svc)}).HandleAsk(t.Context(), meta, "stale session question")
+			(botanswer.Controller{Deps: answerDepsVal(svc)}).HandleAsk(t.Context(), meta, "stale session question")
 
 			if generator.calls != 0 || outbox.loadCalls != 1 || outbox.stageCalls != 0 {
 				t.Fatalf("calls generator=%d load=%d stage=%d, want generation/persistence skipped", generator.calls, outbox.loadCalls, outbox.stageCalls)
@@ -348,7 +347,7 @@ func TestStageQuestionReplyRejectsMissingIdentity(t *testing.T) {
 			outbox := &snapshotOutbox{}
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{UsageRepository: outbox})
 
-			_, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, contracts.StagedReply{ReplyText: testActionAnswer, StorageText: "stored"})
+			_, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, usage.StagedReply{ReplyText: testActionAnswer, StorageText: "stored"})
 			if !errors.Is(err, question.ErrReplyIdentityRequired) {
 				t.Fatalf("StageQuestionReply() error = %v, want ErrReplyIdentityRequired", err)
 			}
@@ -368,7 +367,7 @@ func TestStageQuestionReplySnapshotsSessionDestination(t *testing.T) {
 		ThreadID: "delivery-thread", ActiveSessionID: "session-original",
 	}
 
-	result, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, contracts.StagedReply{ReplyText: testActionAnswer, StorageText: "stored"})
+	result, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, usage.StagedReply{ReplyText: testActionAnswer, StorageText: "stored"})
 	if err != nil {
 		t.Fatalf("stageQuestionReply() error = %v", err)
 	}
@@ -408,8 +407,7 @@ func TestStageQuestionReplyNoticeClearsGenerationEffectsAndPreservesKind(t *test
 	if outbox.staged.ClientRequestID != irisreply.ClientRequestID(meta, "reply", 0) {
 		t.Fatalf("notice request id = %q, want canonical reply id", outbox.staged.ClientRequestID)
 	}
-	converted := stagedReplyToAnswer(result)
-	if converted.Kind != contracts.StagedReplyNotice || converted.ReplyText != notice {
-		t.Fatalf("converted notice = %#v, want preserved kind and body", converted)
+	if result.Kind != usage.StagedReplyNotice || result.ReplyText != notice {
+		t.Fatalf("staged notice result = %#v, want preserved kind and body", result)
 	}
 }

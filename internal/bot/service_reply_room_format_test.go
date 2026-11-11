@@ -10,11 +10,11 @@ import (
 	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -68,7 +68,7 @@ func TestNewAnswerWireFormatFollowsRoomType(t *testing.T) {
 				RoomType: test.roomType, RoomLinkID: test.roomLinkID,
 			}
 
-			staged, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, contracts.StagedReply{ReplyText: answer, StorageText: answer})
+			staged, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, usage.StagedReply{ReplyText: answer, StorageText: answer})
 			require.NoError(t, err)
 
 			_, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, false)
@@ -83,12 +83,12 @@ func TestStageQuestionReplyFormatFollowsRoomType(t *testing.T) {
 	for _, test := range []struct {
 		name     string
 		roomType string
-		kind     contracts.StagedReplyKind
+		kind     usage.StagedReplyKind
 		want     bool
 	}{
 		{name: "open chat answer", roomType: "OM", want: true},
 		{name: "group chat answer", roomType: contextIDMultiChatRoomType, want: false},
-		{name: "open chat notice", roomType: "OM", kind: contracts.StagedReplyNotice, want: false},
+		{name: "open chat notice", roomType: "OM", kind: usage.StagedReplyNotice, want: false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			outbox := &snapshotOutbox{}
@@ -100,7 +100,7 @@ func TestStageQuestionReplyFormatFollowsRoomType(t *testing.T) {
 				CanonicalMessageID: "message:room-format", UserID: captureTestUserID, RoomID: "room-1", RoomType: test.roomType,
 			}
 
-			result, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, contracts.StagedReply{
+			result, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, usage.StagedReply{
 				ReplyText: testActionAnswer, StorageText: "stored", Kind: test.kind,
 			})
 			require.NoError(t, err)

@@ -5,9 +5,7 @@ import (
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	answergeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
-	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -18,12 +16,12 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 
 	var inputImages []ai.ImageGenerationInputImage
 
-	ac := answerpipeline.Controller{
+	ac := botanswer.Controller{
 		Deps: answerDepsVal(s),
-		PrepareGeneration: func(prepareCtx context.Context) contracts.GenerationPreparation {
+		PrepareGeneration: func(prepareCtx context.Context) botanswer.GenerationPreparation {
 			prepared := prepare(prepareCtx)
 			if !prepared.Ready {
-				return contracts.GenerationPreparation{ReplyText: prepared.ReplyText}
+				return botanswer.GenerationPreparation{ReplyText: prepared.ReplyText}
 			}
 
 			inputImages = make([]ai.ImageGenerationInputImage, 0, len(prepared.Images))
@@ -33,7 +31,7 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 				})
 			}
 
-			return contracts.GenerationPreparation{Ready: true}
+			return botanswer.GenerationPreparation{Ready: true}
 		},
 	}
 
@@ -47,15 +45,20 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 			ResponseFormat: s.structuredResponseFormat(parse.CommandAskImage),
 		}
 
-		return ac.RunWithProgressNotifiers(ctx, meta, func() (ai.CompletionResult, error) {
-			engine := answergeneration.Engine{Deps: ac.Deps}
+		result, err := (botanswer.ProgressNotifier{Deps: ac.Deps}).Run(ctx, meta, func() (ai.CompletionResult, error) {
+			engine := botanswer.GenerationEngine{Deps: ac.Deps}
 			if err := engine.PrepareQuestionRequest(ctx, meta, pending.prompt, parse.CommandAskImage, &req, nil); err != nil {
 				return ai.CompletionResult{}, fmt.Errorf("prepare image and video question: %w", err)
 			}
 
 			// 이미지 분석은 질문 답변의 후처리 단계를 거치지 않는다.
-			return engine.Complete(ctx, meta, parse.CommandAskImage, &req, prompt.GenerationProtection{}, answergeneration.CompletionSteps{})
+			return engine.Complete(ctx, meta, parse.CommandAskImage, &req, prompt.GenerationProtection{}, botanswer.CompletionSteps{})
 		})
+		if err != nil {
+			return result, fmt.Errorf("run with progress notifiers: %w", err)
+		}
+
+		return result, nil
 	})
 }
 

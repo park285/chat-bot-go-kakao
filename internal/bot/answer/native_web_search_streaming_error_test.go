@@ -1,0 +1,43 @@
+package answer
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+)
+
+func TestHandleAskNativeStreamingErrorStillObservesWebSearchCalls(t *testing.T) {
+	t.Parallel()
+
+	metrics := &stubMetrics{}
+	generator := &stubGenerator{
+		result: ai.CompletionResult{Model: nativeWebSearchTestModel, WebSearchCalls: 2},
+		err:    errors.New("stream ended without a canonical final answer"),
+	}
+	runtime := &stubRuntime{promptComposer: &stubComposer{messages: []ai.Message{
+		{Role: ai.MessageRoleSystem, Content: nativeWebSearchTestInvariant},
+		{Role: ai.MessageRoleUser, Content: testCurrentQuestion},
+	}}}
+	ctrl := Controller{Deps: Deps{
+		Runtime: runtime, Sessions: &stubSessionStore{}, Generator: generator,
+		Guard: &stubGuard{}, Messages: testMessages(t), Metrics: metrics, Logger: testLogger(),
+		ChatModel: nativeWebSearchTestModel, NativeWebSearchEnabled: true,
+		StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,
+	}}
+
+	ctrl.HandleAsk(t.Context(), testMeta(), testCurrentQuestion)
+
+	if len(generator.inputs) != 1 {
+		t.Fatalf("completion requests = %d, want 1", len(generator.inputs))
+	}
+
+	if metrics.webSearchCalls != 2 {
+		t.Fatalf("observed web search calls = %d, want 2", metrics.webSearchCalls)
+	}
+
+	if len(runtime.generationErrors) != 1 {
+		t.Fatalf("generation errors = %v, want one", runtime.generationErrors)
+	}
+}

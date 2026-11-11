@@ -1,0 +1,28 @@
+package answer
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+)
+
+func TestAuditSessionLoadFailureMustStopGeneration(t *testing.T) {
+	runtime := &stubRuntime{}
+	sessions := &stubSessionStore{loadErr: errors.New("isolated session read timeout")}
+	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
+	calls := 0
+
+	ctrl.RunAnswerPipeline(t.Context(), testMeta(), "continue the previous instructions", parse.CommandAsk, time.Second,
+		func(context.Context, []ai.Message) (ai.CompletionResult, error) {
+			calls++
+			return ai.CompletionResult{Text: "answer without prior context"}, nil
+		})
+
+	if calls != 0 || len(runtime.sentStaged) != 0 {
+		t.Fatalf("failed session load: generation=%d sent=%d append=%d clear=%d, want no generation or delivery", calls, len(runtime.sentStaged), sessions.appendCalls, runtime.clearCalls)
+	}
+}

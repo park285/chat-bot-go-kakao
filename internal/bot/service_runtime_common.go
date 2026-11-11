@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	answerpipeline "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/pipeline"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -17,7 +17,9 @@ func (r serviceRuntime) AcquireUserLock(ctx context.Context, meta *types.Message
 }
 
 func (r serviceRuntime) FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage ai.TokenUsage, model string) bool {
-	return (answerpipeline.Controller{Deps: answerDepsVal(r.Service)}).FinalizeAnswer(ctx, meta, promptText, answer, usage, model)
+	writer := botanswer.NewFinalizationWriter(r.sessions, r.metadataRepo, r.metrics, r.logger, r.sessionAppendTimeout)
+
+	return writer.Finalize(ctx, meta, promptText, answer, usage, model)
 }
 
 func (r serviceRuntime) HandleAnswerBlocked(ctx context.Context, meta *types.MessageContext, err error) {

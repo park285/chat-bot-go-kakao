@@ -11,7 +11,7 @@ import (
 	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -65,7 +65,7 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 
 			meta := &types.MessageContext{UserID: "12345", RoomID: "100", RoomType: "OM"}
 			answer := "**답변 본문**\n\n`" + nickname + "`"
-			staged := contracts.StagedReply{
+			staged := usage.StagedReply{
 				RoomID: "100", ThreadID: "42", ClientRequestID: "mention-contract:answer",
 				ReplyText: prepareMentionedAnswer(t.Context(), svc, meta, answer),
 				RichText:  true,
@@ -73,7 +73,7 @@ func TestMentionedAnswerWirePreservesLiteralNicknameAndStagedReply(t *testing.T)
 
 			outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, true)
 			require.True(t, sent)
-			require.Equal(t, contracts.DeliveryFresh, outcome)
+			require.Equal(t, botanswer.DeliveryFresh, outcome)
 			require.Equal(t, "richtext", got.Type)
 			require.Equal(t, test.literal+"\n\n"+answer, got.Data)
 			require.Equal(t, new(staged.ClientRequestID), got.ClientRequestID)
@@ -107,13 +107,13 @@ func TestStagedAnswerFailureLogsHTTPMetadataWithoutResponseBody(t *testing.T) {
 
 	svc.logger = slog.New(slog.NewJSONHandler(&logs, nil))
 
-	staged := contracts.StagedReply{
+	staged := usage.StagedReply{
 		RoomID: "100", ClientRequestID: "mention-contract:failed", ReplyText: "private answer body",
 		RichText: true,
 	}
 	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, nil, staged, false)
 	require.False(t, sent)
-	require.Equal(t, contracts.DeliveryUnknown, outcome)
+	require.Equal(t, botanswer.DeliveryUnknown, outcome)
 
 	entries := logEntries(t, &logs)
 	require.Len(t, entries, 1)
@@ -164,8 +164,8 @@ func TestStoredAnswerReplayKeepsOriginalWireFormat(t *testing.T) {
 			}
 			meta := &types.MessageContext{RoomID: "100", UserID: "12345"}
 
-			for _, want := range []contracts.DeliveryOutcome{contracts.DeliveryFresh, contracts.DeliveryDuplicate} {
-				outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, stagedReplyToAnswer(stored), true)
+			for _, want := range []botanswer.DeliveryOutcome{botanswer.DeliveryFresh, botanswer.DeliveryDuplicate} {
+				outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, stored, true)
 				require.True(t, sent)
 				require.Equal(t, want, outcome)
 			}

@@ -1,7 +1,6 @@
 package openaicompat
 
 import (
-	"bufio"
 	"fmt"
 	"io"
 	"strings"
@@ -10,35 +9,10 @@ import (
 )
 
 func (c *Client) consumeSSEStream(body io.Reader, requestedModel string) (ai.CompletionResult, error) {
-	scanner := bufio.NewScanner(body)
-	scanner.Buffer(make([]byte, 0, 64*1024), maxSSEScannerLineSize)
-
 	state := &sseStreamState{model: strings.TrimSpace(requestedModel)}
-	event := sseEventBuffer{}
 
-	for scanner.Scan() {
-		line := scanner.Text()
-		if line == "" {
-			if err := c.processSSEEvent(state, event.eventType, event.dataLines); err != nil {
-				return streamPartialResult(state), fmt.Errorf("process sse event: %w", err)
-			}
-
-			event.reset()
-
-			continue
-		}
-
-		if err := event.addLine(line); err != nil {
-			return streamPartialResult(state), fmt.Errorf("buffer sse event: %w", err)
-		}
-	}
-
-	if err := scanner.Err(); err != nil {
-		return streamPartialResult(state), fmt.Errorf("scan streaming response: %w", err)
-	}
-
-	if err := c.processSSEEvent(state, event.eventType, event.dataLines); err != nil {
-		return streamPartialResult(state), fmt.Errorf("process trailing sse event: %w", err)
+	if err := readResponseSSE(body, &state.sseStreamOrder, responseSSEWording, state.processSSEEvent); err != nil {
+		return streamPartialResult(state), err
 	}
 
 	result := streamPartialResult(state)
@@ -46,7 +20,7 @@ func (c *Client) consumeSSEStream(body io.Reader, requestedModel string) (ai.Com
 		return result, fmt.Errorf("streaming response failed: %w", state.failure)
 	}
 
-	if state.phase != sseStreamCompleted {
+	if !state.terminal {
 		return result, ai.ErrStreamIncomplete
 	}
 

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	answercontracts "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -80,5 +80,5 @@ func newServiceSessionDeps(opts *Options) *serviceSessionDeps {
 
 type sessionMetadataRepo interface {
 	sessioncmd.MetadataRepo
-	answercontracts.SessionMetadataRepo
+	botanswer.SessionMetadataRepo
 }
